@@ -915,16 +915,114 @@
     ));
   }
 
+  const TP_INTERACTIVE_TAGS = new Set([
+    'BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION',
+    'SUMMARY', 'DETAILS', 'AREA', 'AUDIO', 'VIDEO', 'IFRAME'
+  ]);
+  const TP_NON_INTERACTIVE_ROLES = new Set(['presentation', 'none']);
+
+  function getDeepActiveElement(doc) {
+    let cur = doc?.activeElement || null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 10) {
+      const next = cur.shadowRoot.activeElement;
+      if (!next || next === cur) break;
+      cur = next;
+      depth += 1;
+    }
+    return cur && cur.nodeType === 1 ? cur : null;
+  }
+
+  function getDeepEventTarget(e) {
+    try {
+      if (typeof e?.composedPath === 'function') {
+        const path = e.composedPath();
+        if (Array.isArray(path)) {
+          for (let i = 0; i < path.length; i += 1) {
+            if (path[i] && path[i].nodeType === 1) return path[i];
+          }
+        }
+      }
+    } catch { }
+    const t = e?.target;
+    if (!t) return null;
+    if (t.nodeType === 1) return t;
+    return t.parentElement && t.parentElement.nodeType === 1 ? t.parentElement : null;
+  }
+
+  function isInsideDifferentShadowRoot(node, targetEl) {
+    if (!node) return false;
+    try {
+      const nodeRoot = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
+      if (!nodeRoot || !nodeRoot.host) return false;
+      const targetRoot = typeof targetEl?.getRootNode === 'function' ? targetEl.getRootNode() : null;
+      return !targetRoot || nodeRoot !== targetRoot;
+    } catch {
+      return false;
+    }
+  }
+
+  function isInteractiveControlOutsideEditor(node, targetEl, doc) {
+    if (!node || node.nodeType !== 1) return false;
+    if (targetEl && (node === targetEl || targetEl.contains?.(node))) return false;
+    if (doc && (node === doc.body || node === doc.documentElement)) return false;
+    if (isOtherEditableInputEl(node, targetEl)) return true;
+    if (isInsideBlockingOverlayEl(node)) return true;
+    if (isInsideDifferentShadowRoot(node, targetEl)) return true;
+    const composerShell = targetEl?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || null;
+    let cur = node;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && depth < 16) {
+      if (doc && (cur === doc.body || cur === doc.documentElement)) break;
+      if (targetEl && (cur === targetEl || cur.contains?.(targetEl))) {
+        if (composerShell && cur === composerShell) break;
+        if (cur.contains?.(targetEl)) break;
+      }
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (TP_INTERACTIVE_TAGS.has(tag)) return true;
+      if (tag === 'ASIDE' || tag === 'NAV' || tag === 'HEADER' || tag === 'PRE' || tag === 'CODE') return true;
+      const ce = cur.getAttribute?.('contenteditable');
+      if (ce === 'true' || ce === '' || ce === 'plaintext-only') return true;
+      const role = String(cur.getAttribute?.('role') || '').trim().toLowerCase();
+      if (role && !TP_NON_INTERACTIVE_ROLES.has(role)) return true;
+      const tabAttr = cur.getAttribute?.('tabindex');
+      if (tabAttr !== null && tabAttr !== undefined && String(tabAttr).trim() !== '') return true;
+      const tid = String(cur.getAttribute?.('data-testid') || '').toLowerCase();
+      if (tid && /(?:sidebar|conversation-item|session-item|menu|popover|dropdown|toolbar|code-block|tab-)/.test(tid)) {
+        return true;
+      }
+      cur = cur.parentElement;
+      depth += 1;
+    }
+    return false;
+  }
+
   function canSafelyInterceptGlobalKey(e, targetEl, doc, win = null, opts = {}) {
     if (!targetEl) return false;
-    const evTarget = e?.target && e.target.nodeType === 1 ? e.target : null;
-    const activeEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
-    if (isOtherEditableInputEl(evTarget, targetEl)) return false;
-    if (activeEl && activeEl !== doc.body && isOtherEditableInputEl(activeEl, targetEl)) return false;
-    if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
+    const evTarget = getDeepEventTarget(e);
+    const rawActiveEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
+    const deepActiveEl = getDeepActiveElement(doc);
+    if (rawActiveEl && deepActiveEl && deepActiveEl !== rawActiveEl) {
+      if (deepActiveEl !== targetEl && !targetEl.contains?.(deepActiveEl)) return false;
+    }
+    if (isInteractiveControlOutsideEditor(evTarget, targetEl, doc)) return false;
+    if (isInteractiveControlOutsideEditor(rawActiveEl, targetEl, doc)) return false;
+    if (isInteractiveControlOutsideEditor(deepActiveEl, targetEl, doc)) return false;
     if (hasVisibleBlockingModalOverlay(doc, win)) return false;
-    const isEmptyOrFollowup = opts.mode === 'followup' || readEditorText(targetEl).trim() === '';
-    if (!isEmptyOrFollowup && isNativeCompletionMenuOpen(targetEl, doc, win)) return false;
+    if (isNativeCompletionMenuOpen(targetEl, doc, win)) return false;
+    if (opts.mode !== 'followup' && readEditorText(targetEl).trim() !== '') {
+      const composerShell = targetEl.closest?.('.surface-composer, [data-testid="agent-input-box"]') || null;
+      const focusNode = deepActiveEl || rawActiveEl || evTarget;
+      const insideEditorOrShell = Boolean(
+        focusNode
+        && (
+          focusNode === targetEl
+          || targetEl.contains?.(focusNode)
+          || (composerShell && (focusNode === composerShell || composerShell.contains?.(focusNode)))
+        )
+      );
+      if (!insideEditorOrShell) return false;
+    }
     return true;
   }
 
@@ -1278,10 +1376,6 @@
   function isNativeCompletionMenuOpen(editorEl, doc, win = null) {
     try {
       if (!editorEl) return false;
-      const fullDraft = readEditorText(editorEl);
-      if (isBlankTextFast(fullDraft)) return false;
-      const beforeCaret = sliceBoundedTailWindow(readTextBeforeCaret(editorEl, doc, win), 256);
-      if (!/(?:^|\s)[@/][^\s]*$/.test(beforeCaret)) return false;
       const items = typeof doc?.querySelectorAll === 'function'
         ? Array.from(doc.querySelectorAll('[role="option"][id^="typeahead-item-"]') || [])
         : [];
@@ -1722,6 +1816,9 @@
         return;
       }
       if (observedEditorEl === ed) return;
+      if (observedEditorEl && observedEditorEl !== ed) {
+        isComposing = false;
+      }
       detachEditorObserver();
       observedEditorEl = ed;
       lastObservedDrafts.set(ed, readEditorText(ed));
@@ -1731,6 +1828,7 @@
       editorObserver = new Observer(records => {
         if (disposed || !enabled || observedEditorEl !== ed) return;
         if (ed.isConnected === false) {
+          isComposing = false;
           detachEditorObserver();
           return;
         }
@@ -2237,7 +2335,7 @@
       if (!isFollowupOrEmpty && !isCaretAtEnd(targetEl, doc, win)) {
         return { ok: false, reason: 'caret_not_at_end' };
       }
-      if (!isFollowupOrEmpty && isNativeCompletionMenuOpen(targetEl, doc, win)) {
+      if (isNativeCompletionMenuOpen(targetEl, doc, win)) {
         return { ok: false, reason: 'native_completion_open' };
       }
 
@@ -2273,6 +2371,7 @@
     const onCompositionStart = (e) => {
       const ed = resolveEditorFromEvent(e);
       if (!ed) return;
+      activeEditorEl = ed;
       isComposing = true;
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'compositionstart' });
     };
@@ -2328,6 +2427,7 @@
     const onFocusIn = (e) => {
       const ed = resolveEditorFromEvent(e);
       if (!ed) {
+        if (isComposing) isComposing = false;
         if (isActiveEmptyFollowup()) {
           const tNode = e?.target && e.target.nodeType === 1 ? e.target : null;
           if (isOtherEditableInputEl(tNode, activeState.editorEl) || isInsideBlockingOverlayEl(tNode)) {
@@ -2335,6 +2435,9 @@
           }
         }
         return;
+      }
+      if (isComposing && (!activeEditorEl || activeEditorEl !== ed || activeEditorEl.isConnected === false)) {
+        isComposing = false;
       }
       activeEditorEl = ed;
       if (!enabled || disposed || !started) return;
@@ -2344,9 +2447,12 @@
     };
 
     const onFocusOut = (e) => {
-      if (!activeState.editorEl && !inFlightController && debounceTimer === null) return;
       const next = e?.relatedTarget;
       const curEd = activeState.editorEl || activeEditorEl;
+      if (isComposing && (!next || !curEd || (next !== curEd && !curEd.contains?.(next)))) {
+        isComposing = false;
+      }
+      if (!activeState.editorEl && !inFlightController && debounceTimer === null) return;
       if (next && curEd && (next === curEd || curEd.contains?.(next))) return;
       if (activeState.suggestion) {
         if (!next || next === doc?.body || next === doc?.documentElement) return;
@@ -2386,6 +2492,13 @@
         if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key?.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
           keyboardEdits.set(ed, nowFn());
         }
+      }
+      if (activeEditorEl && activeEditorEl.isConnected === false) {
+        isComposing = false;
+        activeEditorEl = null;
+      }
+      if (ed && activeEditorEl && activeEditorEl !== ed) {
+        isComposing = false;
       }
       const inIme = Boolean(
         e.isComposing
@@ -2465,8 +2578,9 @@
         && activeState.suggestion
         && (activeState.editorEl === ed || activeState.editorEl?.isConnected === false)
         && (isEmptyTarget || isCaretAtEnd(ed, doc, win))
-        && (isEmptyTarget || !isNativeCompletionMenuOpen(ed, doc, win))
+        && !isNativeCompletionMenuOpen(ed, doc, win)
         && !hasVisibleBlockingModalOverlay(doc, win)
+        && !isInteractiveControlOutsideEditor(getDeepActiveElement(doc), ed, doc)
       ) {
         if (activeState.editorEl !== ed) activeState.editorEl = ed;
         e.preventDefault?.();
@@ -2545,6 +2659,7 @@
       unbindListeners();
       started = false;
       disposed = true;
+      isComposing = false;
       activeEditorEl = null;
       cachedConvView = null;
     }
@@ -2554,6 +2669,7 @@
       if (val === enabled) return enabled;
       enabled = val;
       if (!enabled) {
+        isComposing = false;
         detachEditorObserver();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'toggled_off' });
         if (lastFailureReason || lastFailureAt) {
@@ -2592,8 +2708,15 @@
     function notifyTurnCompleted(opts = {}) {
       if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
       if (resolvePredictBackend() === 'local_only') return Promise.resolve({ ok: true, skipped: true, reason: 'local_only_mode' });
-      if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
+      if (activeEditorEl && activeEditorEl.isConnected === false) {
+        isComposing = false;
+        activeEditorEl = null;
+      }
       const ed = opts.editorEl || findFocusedOrVisibleChatEditor(opts.routeId || null);
+      if (ed && activeEditorEl && activeEditorEl !== ed) {
+        isComposing = false;
+      }
+      if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
       if (!ed) return Promise.resolve({ skipped: true, reason: 'no_editor' });
       if (readEditorText(ed).trim() !== '') return Promise.resolve({ skipped: true, reason: 'draft_non_empty' });
       const allowUnfocused = opts.requireFocus === false || opts.forceShowWhenUnfocused === true;
@@ -2617,6 +2740,8 @@
     }
 
     function notifyRouteChanged() {
+      isComposing = false;
+      activeEditorEl = null;
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'route_changed' });
       if (observedEditorEl && observedEditorEl.isConnected === false) {
         detachEditorObserver();

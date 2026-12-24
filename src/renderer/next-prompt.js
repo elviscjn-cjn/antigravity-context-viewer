@@ -404,9 +404,6 @@
   function isHostNativeCompletionOpen(editor) {
     try {
       if (!editor) return false;
-      const draft = readEditorDraftText(editor);
-      if (!draft || draft.trim() === '') return false;
-      if (!/(?:^|\s)[@/][^\s]*$/.test(draft)) return false;
       if (typeof document?.querySelectorAll === 'function') {
         const items = Array.from(document.querySelectorAll('[role="option"][id^="typeahead-item-"]') || []);
         for (const item of items) {
@@ -554,6 +551,7 @@
     nextPromptObserver = new Observer((records) => {
       if ((typeof state !== 'undefined' && state?.disposed) || nextPromptState.editorEl !== editor || !nextPromptState.suggestion) return;
       if (editor?.isConnected === false) {
+        nextPromptState.isComposing = false;
         dismissNextPromptSuggestion(true);
         return;
       }
@@ -591,7 +589,7 @@
     getNextPromptVoice()?.observe(nextPromptObserver, editor);
   }
 
-  function dismissNextPromptSuggestion(invalidateInFlight = false) {
+  function dismissNextPromptSuggestion(invalidateInFlight = false, opts = {}) {
     nextPromptObserver?.disconnect();
     nextPromptObserver = null;
     if (nextPromptState.enterRafId !== null && nextPromptState.enterRafId !== undefined) {
@@ -600,6 +598,7 @@
     }
     cancelNextPromptAccepting();
     if (invalidateInFlight) {
+      if (opts?.keepComposing !== true) nextPromptState.isComposing = false;
       nextPromptState.seq++;
       nextPromptState.inFlight = false;
     }
@@ -739,15 +738,104 @@
     ));
   }
 
+  const NP_INTERACTIVE_TAGS = new Set([
+    'BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION',
+    'SUMMARY', 'DETAILS', 'AREA', 'AUDIO', 'VIDEO', 'IFRAME'
+  ]);
+  const NP_NON_INTERACTIVE_ROLES = new Set(['presentation', 'none']);
+
+  function getNextPromptDeepActiveElement() {
+    if (typeof document === 'undefined') return null;
+    let cur = document.activeElement || null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 10) {
+      const next = cur.shadowRoot.activeElement;
+      if (!next || next === cur) break;
+      cur = next;
+      depth += 1;
+    }
+    return cur && cur.nodeType === 1 ? cur : null;
+  }
+
+  function getNextPromptDeepEventTarget(e) {
+    try {
+      if (typeof e?.composedPath === 'function') {
+        const path = e.composedPath();
+        if (Array.isArray(path)) {
+          for (let i = 0; i < path.length; i += 1) {
+            if (path[i] && path[i].nodeType === 1) return path[i];
+          }
+        }
+      }
+    } catch { }
+    const t = e?.target;
+    if (!t) return null;
+    if (t.nodeType === 1) return t;
+    return t.parentElement && t.parentElement.nodeType === 1 ? t.parentElement : null;
+  }
+
+  function isInsideDifferentShadowRootForNextPrompt(node, targetEditor) {
+    if (!node) return false;
+    try {
+      const nodeRoot = typeof node.getRootNode === 'function' ? node.getRootNode() : null;
+      if (!nodeRoot || !nodeRoot.host) return false;
+      const targetRoot = typeof targetEditor?.getRootNode === 'function' ? targetEditor.getRootNode() : null;
+      return !targetRoot || nodeRoot !== targetRoot;
+    } catch {
+      return false;
+    }
+  }
+
+  function isInteractiveControlOutsideNextPromptEditor(node, targetEditor) {
+    if (!node || node.nodeType !== 1) return false;
+    if (targetEditor && (node === targetEditor || targetEditor.contains?.(node))) return false;
+    if (typeof document !== 'undefined' && (node === document.body || node === document.documentElement)) return false;
+    if (isOtherEditableInputEl(node, targetEditor)) return true;
+    if (isInsideBlockingOverlayEl(node)) return true;
+    if (isInsideDifferentShadowRootForNextPrompt(node, targetEditor)) return true;
+    const composerShell = targetEditor?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || null;
+    let cur = node;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && depth < 16) {
+      if (typeof document !== 'undefined' && (cur === document.body || cur === document.documentElement)) break;
+      if (targetEditor && (cur === targetEditor || cur.contains?.(targetEditor))) {
+        if (composerShell && cur === composerShell) break;
+        if (cur.contains?.(targetEditor)) break;
+      }
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (NP_INTERACTIVE_TAGS.has(tag)) return true;
+      if (tag === 'ASIDE' || tag === 'NAV' || tag === 'HEADER' || tag === 'PRE' || tag === 'CODE') return true;
+      const ce = cur.getAttribute?.('contenteditable');
+      if (ce === 'true' || ce === '' || ce === 'plaintext-only') return true;
+      const role = String(cur.getAttribute?.('role') || '').trim().toLowerCase();
+      if (role && !NP_NON_INTERACTIVE_ROLES.has(role)) return true;
+      const tabAttr = cur.getAttribute?.('tabindex');
+      if (tabAttr !== null && tabAttr !== undefined && String(tabAttr).trim() !== '') return true;
+      const tid = String(cur.getAttribute?.('data-testid') || '').toLowerCase();
+      if (tid && /(?:sidebar|conversation-item|session-item|menu|popover|dropdown|toolbar|code-block|tab-)/.test(tid)) {
+        return true;
+      }
+      cur = cur.parentElement;
+      depth += 1;
+    }
+    return false;
+  }
+
   function canSafelyInterceptGlobalKeyForNextPrompt(e, targetEditor) {
-    const evTarget = e?.target && e.target.nodeType === 1 ? e.target : null;
-    const activeEl = typeof document !== 'undefined' && document.activeElement && document.activeElement.nodeType === 1
+    if (!targetEditor) return false;
+    const evTarget = getNextPromptDeepEventTarget(e);
+    const rawActiveEl = typeof document !== 'undefined' && document.activeElement && document.activeElement.nodeType === 1
       ? document.activeElement
       : null;
-    if (isOtherEditableInputEl(evTarget, targetEditor)) return false;
-    if (activeEl && activeEl !== document.body && isOtherEditableInputEl(activeEl, targetEditor)) return false;
-    if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
+    const deepActiveEl = getNextPromptDeepActiveElement();
+    if (rawActiveEl && deepActiveEl && deepActiveEl !== rawActiveEl) {
+      if (deepActiveEl !== targetEditor && !targetEditor.contains?.(deepActiveEl)) return false;
+    }
+    if (isInteractiveControlOutsideNextPromptEditor(evTarget, targetEditor)) return false;
+    if (isInteractiveControlOutsideNextPromptEditor(rawActiveEl, targetEditor)) return false;
+    if (isInteractiveControlOutsideNextPromptEditor(deepActiveEl, targetEditor)) return false;
     if (hasVisibleBlockingModalOverlay()) return false;
+    if (isHostNativeCompletionOpen(targetEditor)) return false;
     return true;
   }
 
@@ -1498,9 +1586,12 @@
     if (unbindNextPromptListeners) return;
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
     const onCompStart = (e) => {
-      if (e.target?.closest?.('.surface-composer')) {
+      const comp = e.target?.closest?.('.surface-composer');
+      if (comp) {
+        nextPromptState.composerEl = comp;
+        nextPromptState.editorEl = resolveComposerEditorEl(comp);
         nextPromptState.isComposing = true;
-        dismissNextPromptSuggestion(true);
+        dismissNextPromptSuggestion(true, { keepComposing: true });
       }
     };
     const onCompEnd = (e) => {
@@ -1520,8 +1611,12 @@
       }
     };
     const onFocusOut = (e) => {
-      if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
       const nextTarget = e.relatedTarget;
+      const curComp = nextPromptState.composerEl || e.target?.closest?.('.surface-composer') || null;
+      if (nextPromptState.isComposing && (!nextTarget || !curComp || !curComp.contains?.(nextTarget))) {
+        nextPromptState.isComposing = false;
+      }
+      if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
       if (!nextTarget || nextTarget === document.body || nextTarget === document.documentElement) return;
       if (nextPromptState.composerEl.contains?.(nextTarget)) return;
       const nextComp = nextTarget.closest?.('.surface-composer');
@@ -1538,8 +1633,16 @@
       }
     };
     const onFocusIn = (e) => {
-      if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
       const comp = e.target?.closest?.('.surface-composer');
+      if (nextPromptState.isComposing) {
+        const remountedOrSwitched = Boolean(
+          !comp
+          || (nextPromptState.composerEl && comp !== nextPromptState.composerEl)
+          || (nextPromptState.editorEl && nextPromptState.editorEl.isConnected === false)
+        );
+        if (remountedOrSwitched) nextPromptState.isComposing = false;
+      }
+      if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
       if (comp && comp === nextPromptState.composerEl) {
         const editor = resolveComposerEditorEl(comp);
         if (editor && readEditorDraftText(editor).trim() === '' && nextPromptState.ghostEl) {
@@ -1587,6 +1690,7 @@
       let comp = nextPromptState.composerEl;
       let editor = comp && comp.isConnected !== false ? resolveComposerEditorEl(comp) : null;
       if (!comp || comp.isConnected === false || !editor || editor.isConnected === false) {
+        nextPromptState.isComposing = false;
         comp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
         editor = comp ? resolveComposerEditorEl(comp) : null;
         if (comp && editor) {
@@ -1714,6 +1818,16 @@
     const scope = resolveComposerSessionScope(editor || composer, opts.routeId || null);
     const routeId = scope.routeId || null;
     if (!routeId) return { skipped: true, reason: 'no_route' };
+    if (
+      nextPromptState.isComposing
+      && (
+        (nextPromptState.routeId && !sameRouteId(nextPromptState.routeId, routeId))
+        || (nextPromptState.editorEl && (nextPromptState.editorEl !== editor || nextPromptState.editorEl.isConnected === false))
+        || (nextPromptState.composerEl && (nextPromptState.composerEl !== composer || nextPromptState.composerEl.isConnected === false))
+      )
+    ) {
+      nextPromptState.isComposing = false;
+    }
     if (nextPromptState.isComposing) return { skipped: true, reason: 'ime_composing' };
     if (!editor || editor.disabled || editor.getAttribute?.('aria-disabled') === 'true') {
       return { skipped: true, reason: 'editor_disabled' };
@@ -2013,6 +2127,7 @@
     nextPromptState.composerEl = null;
     nextPromptState.editorEl = null;
     nextPromptState.anchorHostEl = null;
+    nextPromptState.isComposing = false;
     nextPromptState.tabHintEl = null;
     nextPromptState.accepting = null;
     cachedNextPromptConvView = null;
