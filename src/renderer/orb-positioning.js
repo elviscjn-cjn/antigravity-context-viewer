@@ -10,6 +10,7 @@
   const DEFAULT_FLICK_VELOCITY_PX_MS = 0.55;
   const SPRING_EASING = 'cubic-bezier(0.22, 1.28, 0.36, 1)';
   const SNAP_DURATION_MS = 260;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
   function isReducedMotionPreferred(win = null, override = undefined) {
     if (typeof override === 'boolean') return override;
@@ -85,21 +86,20 @@
       ? Math.max(0, Number(opts.topRightExclusionHeight))
       : TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION.height;
     if (exclW <= 0 || exclH <= 0) return { x, y, avoidedTopRight: false };
-    if (bounds.safeW < exclW + bounds.orbSize + bounds.minX || bounds.safeH < exclH + bounds.orbSize) {
-      return { x, y, avoidedTopRight: false };
-    }
     const distFromRight = bounds.safeW - (x + bounds.orbSize);
     const inTopRightZone = (distFromRight < exclW) && (y < exclH);
     if (!inTopRightZone) return { x, y, avoidedTopRight: false };
 
-    const safeY = Math.min(bounds.maxY, Math.max(bounds.minY, exclH));
-    if (safeY >= exclH) {
-      y = Math.round(safeY);
-    } else {
-      const safeX = Math.max(bounds.minX, Math.min(bounds.maxX, Math.floor(bounds.safeW - exclW - bounds.orbSize)));
-      x = Math.round(safeX);
+    if (bounds.maxY >= exclH) {
+      y = Math.round(Math.min(bounds.maxY, Math.max(bounds.minY, exclH)));
+      return { x, y, avoidedTopRight: true };
     }
-    return { x, y, avoidedTopRight: true };
+    const safeLeftX = Math.floor(bounds.safeW - exclW - bounds.orbSize);
+    if (safeLeftX >= bounds.minX) {
+      x = Math.round(Math.min(bounds.maxX, safeLeftX));
+      return { x, y, avoidedTopRight: true };
+    }
+    return { x, y, avoidedTopRight: false };
   }
 
   function clampOrbCoord(pos, vw, vh, orbSize = ORB_SIZE_PX, opts = {}) {
@@ -306,19 +306,71 @@
       };
     };
 
+    const computeAnchorYRatio = (y, bounds) => {
+      const span = bounds.maxY - bounds.minY;
+      if (span <= 0) return 0;
+      return Math.max(0, Math.min(1, (y - bounds.minY) / span));
+    };
+
+    const buildUserAnchor = (pos, vw, vh, snapEdgeOverride = undefined, yRatioOverride = undefined) => {
+      const bounds = computeSafeOrbBounds(vw, vh, orbSize);
+      const clamped = clampOrbCoord(pos, vw, vh, orbSize);
+      let snapEdge = null;
+      if (snapEdgeOverride === 'left' || snapEdgeOverride === 'right') {
+        snapEdge = snapEdgeOverride;
+      } else if (snapEdgeOverride === null) {
+        snapEdge = null;
+      } else if (pos && (pos.snapEdge === 'left' || pos.snapEdge === 'right')) {
+        snapEdge = pos.snapEdge;
+      } else if (pos && pos.snapEdge === null) {
+        snapEdge = null;
+      } else if (bounds.maxX > bounds.minX) {
+        if (clamped.x <= bounds.minX) snapEdge = 'left';
+        else if (clamped.x >= bounds.maxX) snapEdge = 'right';
+      }
+      const rawRatio = Number.isFinite(Number(yRatioOverride))
+        ? Number(yRatioOverride)
+        : (pos && Number.isFinite(Number(pos.yRatio))
+          ? Number(pos.yRatio)
+          : computeAnchorYRatio(clamped.y, bounds));
+      const yRatio = Math.max(0, Math.min(1, rawRatio));
+      return { x: clamped.x, y: clamped.y, snapEdge, yRatio };
+    };
+
+    const serializeUserAnchor = (anchor) => {
+      if (anchor.snapEdge === 'left' || anchor.snapEdge === 'right') {
+        return { x: anchor.x, y: anchor.y, snapEdge: anchor.snapEdge, yRatio: anchor.yRatio };
+      }
+      return { x: anchor.x, y: anchor.y };
+    };
+
+    const resolveAnchorForViewport = (anchor, vw, vh) => {
+      if (anchor.snapEdge === 'left' || anchor.snapEdge === 'right') {
+        const bounds = computeSafeOrbBounds(vw, vh, orbSize);
+        const targetX = anchor.snapEdge === 'left' ? bounds.minX : bounds.maxX;
+        const ratio = Number.isFinite(Number(anchor.yRatio))
+          ? Math.max(0, Math.min(1, Number(anchor.yRatio)))
+          : computeAnchorYRatio(anchor.y, bounds);
+        const targetY = Math.round(bounds.minY + ratio * Math.max(0, bounds.maxY - bounds.minY));
+        return clampOrbCoord({ x: targetX, y: targetY }, vw, vh, orbSize);
+      }
+      return clampOrbCoord(anchor, vw, vh, orbSize);
+    };
+
     const computeAvoided = (anchor, vw, vh) => {
-      const clamped = clampOrbCoord(anchor, vw, vh, orbSize);
+      const resolved = resolveAnchorForViewport(anchor, vw, vh);
       if (typeof deps.computeAvoidance === 'function') {
-        const out = deps.computeAvoidance(clamped, vw, vh);
+        const out = deps.computeAvoidance(resolved, vw, vh);
         if (out && Number.isFinite(Number(out.x)) && Number.isFinite(Number(out.y))) {
           return clampOrbCoord(out, vw, vh, orbSize);
         }
       }
-      return clamped;
+      return resolved;
     };
 
-    let userAnchor = clampOrbCoord(deps.initialAnchor || null, getViewport().width, getViewport().height, orbSize);
-    let displayPos = { ...userAnchor };
+    const initialViewport = getViewport();
+    let userAnchor = buildUserAnchor(deps.initialAnchor || null, initialViewport.width, initialViewport.height);
+    let displayPos = { x: userAnchor.x, y: userAnchor.y };
     let enabled = deps.enabled !== false;
     let hiddenByModal = false;
     let hiddenReason = null;
@@ -484,13 +536,13 @@
         cancelled: true,
         cancelReason: reason,
         restoredPos: { ...prevDrag.startDisplayPos },
-        savedAnchor: { ...userAnchor }
+        savedAnchor: serializeUserAnchor(userAnchor)
       };
       return true;
     }
 
     function syncVisibilityAndPosition(opts = {}) {
-      if (disposed) return { visible: false, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+      if (disposed) return { visible: false, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
       const { width: vw, height: vh } = getViewport();
       const modalState = detectBlockingHostModal(doc, {
         hostSettingsModalOpen: Boolean(opts.hostSettingsModalOpen ?? deps.isHostSettingsModalOpen?.()),
@@ -523,7 +575,7 @@
         if (typeof deps.onCloseRadialMenu === 'function') {
           deps.onCloseRadialMenu(true);
         }
-        return { visible: false, reason: hiddenReason, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+        return { visible: false, reason: hiddenReason, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
       }
 
       const wasHiddenByModal = hiddenByModal;
@@ -540,31 +592,40 @@
       }
 
       if (drag && drag.moved) {
-        return { visible: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+        return { visible: true, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
       }
 
       const curVpKey = buildViewportKey(vw, vh);
       const blockerSig = typeof deps.getBlockerSignature === 'function' ? String(deps.getBlockerSignature() || '') : '';
-      const nextLayoutSig = `${curVpKey}|${blockerSig}|${userAnchor.x},${userAnchor.y}`;
+      const nextLayoutSig = `${curVpKey}|${blockerSig}|${userAnchor.x},${userAnchor.y}|${userAnchor.snapEdge || ''}`;
 
       if (wasHiddenByModal && preModalDisplayPos && preModalViewportKey === curVpKey && !opts.forceRecompute) {
         clearSnapAnimation();
         writePositionToDom(preModalDisplayPos);
         preModalDisplayPos = null;
         lastLayoutSig = nextLayoutSig;
-        return { visible: true, restoredPreModal: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+        return { visible: true, restoredPreModal: true, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
       }
       preModalDisplayPos = null;
 
       if (!opts.forceRecompute && lastLayoutSig && nextLayoutSig === lastLayoutSig) {
-        return { visible: true, skippedUnchanged: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+        return { visible: true, skippedUnchanged: true, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
       }
 
       clearSnapAnimation();
+      if (userAnchor.snapEdge === 'left' || userAnchor.snapEdge === 'right') {
+        const resolved = resolveAnchorForViewport(userAnchor, vw, vh);
+        userAnchor = {
+          x: resolved.x,
+          y: resolved.y,
+          snapEdge: userAnchor.snapEdge,
+          yRatio: userAnchor.yRatio
+        };
+      }
       const avoided = computeAvoided(userAnchor, vw, vh);
       writePositionToDom(avoided);
-      lastLayoutSig = nextLayoutSig;
-      return { visible: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
+      lastLayoutSig = `${curVpKey}|${blockerSig}|${userAnchor.x},${userAnchor.y}|${userAnchor.snapEdge || ''}`;
+      return { visible: true, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
     }
 
     function onPointerDown(ev) {
@@ -582,9 +643,11 @@
         return;
       }
 
-      clearSnapAnimation(displayPos);
       const { width: vw, height: vh } = getViewport();
-      const startDisplayPos = readVisiblePositionFromDom(vw, vh);
+      const isSnappingNow = Boolean(snapTimer != null || snapEndCleanup != null || orbEl.classList?.contains?.('is-snapping'));
+      const liveSnapPos = isSnappingNow ? readVisiblePositionFromDom(vw, vh) : null;
+      clearSnapAnimation(liveSnapPos);
+      const startDisplayPos = liveSnapPos || readVisiblePositionFromDom(vw, vh);
       writePositionToDom(startDisplayPos);
       const clientX = Number(ev?.clientX ?? 0);
       const clientY = Number(ev?.clientY ?? 0);
@@ -605,7 +668,7 @@
         trace: {
           pointerDownClient: { x: clientX, y: clientY },
           startDisplayPos: { ...startDisplayPos },
-          startAnchor: { ...userAnchor },
+          startAnchor: serializeUserAnchor(userAnchor),
           firstMovePos: null,
           dropPos: null,
           snapped: false,
@@ -623,6 +686,10 @@
     function onPointerMove(ev) {
       if (disposed || !drag) return;
       if (drag.pointerId != null && ev?.pointerId != null && ev.pointerId !== drag.pointerId) return;
+      if (typeof ev?.buttons === 'number' && ev.buttons === 0) {
+        onPointerUp(ev);
+        return;
+      }
       metrics.pointerMoveEvents += 1;
       const cx = Number(ev?.clientX ?? 0);
       const cy = Number(ev?.clientY ?? 0);
@@ -649,11 +716,12 @@
       }
     }
 
-    function commitSnapDrop(startBasePos, dropPos, snapResult) {
+    function commitSnapDrop(startBasePos, dropPos, snapResult, vw, vh) {
       const reduced = isReducedMotion();
       const finalPos = { x: snapResult.x, y: snapResult.y };
-      userAnchor = { ...finalPos };
-      displayPos = { ...finalPos };
+      const nextSnapEdge = snapResult.edge === 'left' || snapResult.edge === 'right' ? snapResult.edge : null;
+      userAnchor = buildUserAnchor(finalPos, vw, vh, nextSnapEdge);
+      displayPos = { x: userAnchor.x, y: userAnchor.y };
 
       const needsSnapAnim = Boolean(
         snapResult.snapped
@@ -750,26 +818,33 @@
           velocityX: snap.vx,
           velocityY: snap.vy
         });
-        commitSnapDrop(snap.startDisplayPos, snap.currentPos, snappedRes);
+        commitSnapDrop(snap.startDisplayPos, snap.currentPos, snappedRes, vw, vh);
         const blockerSig = typeof deps.getBlockerSignature === 'function' ? String(deps.getBlockerSignature() || '') : '';
-        lastLayoutSig = `${buildViewportKey(vw, vh)}|${blockerSig}|${userAnchor.x},${userAnchor.y}`;
+        lastLayoutSig = `${buildViewportKey(vw, vh)}|${blockerSig}|${userAnchor.x},${userAnchor.y}|${userAnchor.snapEdge || ''}`;
+        const serializedAnchor = serializeUserAnchor(userAnchor);
         lastDragTrace = {
           ...snap.trace,
           cancelled: false,
-          dropPos: { ...userAnchor },
-          savedAnchor: { ...userAnchor },
+          dropPos: { x: userAnchor.x, y: userAnchor.y },
+          savedAnchor: serializedAnchor,
           snapped: snappedRes.snapped,
           snapEdge: snappedRes.edge,
           reducedMotion: isReducedMotion()
         };
         if (typeof deps.onPersistAnchor === 'function') {
-          deps.onPersistAnchor({ ...userAnchor });
+          deps.onPersistAnchor(serializedAnchor);
         }
       } else if (orbEl?.style) {
         orbEl.style.transition = '';
         orbEl.style.transform = '';
         orbEl.style.willChange = '';
       }
+    }
+
+    function onLostPointerCapture(ev) {
+      if (disposed || !drag) return;
+      if (drag.pointerId != null && ev?.pointerId != null && ev.pointerId !== drag.pointerId) return;
+      onPointerUp(ev);
     }
 
     function onPointerCancel() {
@@ -783,7 +858,7 @@
     function isDocHiddenOrMinimized() {
       try {
         if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
-        if (win && (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000)) return true;
+        if (win && (Number(win.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(win.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) return true;
       } catch { }
       return false;
     }
@@ -836,6 +911,7 @@
       detach();
       orbEl = element;
       orbEl.addEventListener('pointerdown', onPointerDown);
+      orbEl.addEventListener('lostpointercapture', onLostPointerCapture);
       orbEl.addEventListener('click', onOrbClick);
       win?.addEventListener?.('pointermove', onPointerMove);
       win?.addEventListener?.('pointerup', onPointerUp);
@@ -854,6 +930,7 @@
       clearSnapAnimation();
       if (orbEl) {
         orbEl.removeEventListener('pointerdown', onPointerDown);
+        orbEl.removeEventListener('lostpointercapture', onLostPointerCapture);
         orbEl.removeEventListener('click', onOrbClick);
       }
       win?.removeEventListener?.('pointermove', onPointerMove);
@@ -870,7 +947,7 @@
       if (drag && drag.moved) return false;
       clearSnapAnimation();
       const { width: vw, height: vh } = getViewport();
-      userAnchor = clampOrbCoord(anchor, vw, vh, orbSize);
+      userAnchor = buildUserAnchor(anchor, vw, vh);
       syncVisibilityAndPosition({ forceRecompute: Boolean(opts.forceRecompute) });
       return true;
     }
@@ -897,7 +974,9 @@
         hiddenByModal,
         hiddenReason,
         isDragging: Boolean(drag?.moved),
-        userAnchor: { ...userAnchor },
+        userAnchor: serializeUserAnchor(userAnchor),
+        snapEdge: userAnchor.snapEdge,
+        yRatio: userAnchor.yRatio,
         displayPos: { ...displayPos },
         lastDragTrace: lastDragTrace ? { ...lastDragTrace } : null,
         metrics: { ...metrics },
@@ -915,6 +994,7 @@
     DEFAULT_EDGE_SNAP_THRESHOLD_PX,
     SPRING_EASING,
     SNAP_DURATION_MS,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     isReducedMotionPreferred,
     buildRadialMotionProfile,
     computeSafeOrbBounds,

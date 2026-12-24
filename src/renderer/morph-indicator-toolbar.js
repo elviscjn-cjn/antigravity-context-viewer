@@ -10,6 +10,7 @@
   const STATUS_PIN_STORAGE_KEY = 'ag_mtb_status_pin_mode';
   const VALID_STATUS_PIN_MODES = ['auto', 'ttft', 'tok-speed'];
   const VALID_CLI_COLOR_MODES = ['accent', 'mono', 'custom'];
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
   const INSTANCE_MAP = new WeakMap();
 
@@ -873,6 +874,7 @@
       outline: none;
       z-index: 2;
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
       transform: translateX(calc((var(--ag-mtb-idx, 0) - var(--ag-mtb-active-idx, 0)) * 8px)) scale(0.76);
       transition:
@@ -883,9 +885,13 @@
     }
     .ag-v2-mtb-sub-btn[data-active="true"] {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       z-index: 3;
       transform: translateX(0px) scale(1);
+    }
+    .ag-v2-mtb-group[data-open="false"] .ag-v2-mtb-sub-btn[data-active="false"] {
+      visibility: hidden;
     }
     .ag-v2-mtb-group[data-open="false"] .ag-v2-mtb-sub-btn[data-active="true"]:hover {
       background: var(--ag-mtb-btn-hover);
@@ -898,6 +904,7 @@
     }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       transform: translateX(
         calc(var(--ag-mtb-close-offset) + var(--ag-mtb-idx, 0) * var(--ag-mtb-step))
@@ -974,6 +981,7 @@
     }
     .ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able .ag-v2-mtb-sub-btn {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       z-index: 2;
       transform: translateX(
@@ -1364,7 +1372,9 @@
       btn.className = 'ag-v2-mtb-close-btn';
       btn.type = 'button';
       btn.setAttribute('data-group-close', groupId);
+      btn.tabIndex = -1;
       btn.setAttribute('tabindex', '-1');
+      if (btn.style) btn.style.visibility = 'hidden';
       btn.setAttribute('aria-label', ariaLabel);
       btn.appendChild(svgEl(doc, 'svg', {
         class: 'ag-v2-mtb-close-svg',
@@ -1433,7 +1443,6 @@
     ttftGroup.setAttribute('data-group', 'ttft-group');
     ttftGroup.setAttribute('data-open', 'false');
     ttftGroup.setAttribute('data-active-tool', 'ttft');
-    ttftGroup.setAttribute('aria-expanded', 'false');
     ttftGroup.style.setProperty('--ag-mtb-active-idx', '0');
     ttftGroup.style.setProperty('--ag-mtb-count', '3');
 
@@ -1448,11 +1457,15 @@
     btnTtft.id = 'ag-v2-mtb-tool-ttft';
     btnTtft.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--metric';
     btnTtft.type = 'button';
+    btnTtft.tabIndex = 0;
+    btnTtft.setAttribute('tabindex', '0');
+    if (btnTtft.style) btnTtft.style.visibility = 'visible';
     btnTtft.setAttribute('data-group-item', 'ttft-group');
     btnTtft.setAttribute('data-tool', 'ttft');
     btnTtft.setAttribute('data-idx', '0');
     btnTtft.setAttribute('data-active', 'true');
     btnTtft.setAttribute('aria-pressed', 'true');
+    btnTtft.setAttribute('aria-expanded', 'false');
     btnTtft.setAttribute('aria-label', copy.ttftAria);
     btnTtft.style.setProperty('--ag-mtb-idx', '0');
 
@@ -1515,6 +1528,9 @@
     btnSpeed.id = 'ag-v2-mtb-tool-tok-speed';
     btnSpeed.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--metric';
     btnSpeed.type = 'button';
+    btnSpeed.tabIndex = -1;
+    btnSpeed.setAttribute('tabindex', '-1');
+    if (btnSpeed.style) btnSpeed.style.visibility = 'hidden';
     btnSpeed.setAttribute('data-group-item', 'ttft-group');
     btnSpeed.setAttribute('data-tool', 'tok-speed');
     btnSpeed.setAttribute('data-idx', '1');
@@ -1591,6 +1607,9 @@
     btnAccount.id = 'ag-v2-mtb-tool-account-switch';
     btnAccount.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--icon-only';
     btnAccount.type = 'button';
+    btnAccount.tabIndex = -1;
+    btnAccount.setAttribute('tabindex', '-1');
+    if (btnAccount.style) btnAccount.style.visibility = 'hidden';
     btnAccount.setAttribute('data-group-item', 'ttft-group');
     btnAccount.setAttribute('data-tool', 'account-switch');
     btnAccount.setAttribute('data-idx', '2');
@@ -1649,7 +1668,6 @@
     statsGroup.setAttribute('data-group', 'stats-group');
     statsGroup.setAttribute('data-open', 'false');
     statsGroup.setAttribute('data-active-tool', 'stats-bars');
-    statsGroup.setAttribute('aria-expanded', 'false');
     statsGroup.style.setProperty('--ag-mtb-active-idx', '0');
     statsGroup.style.setProperty('--ag-mtb-count', '3');
 
@@ -1665,11 +1683,15 @@
       btn.id = id;
       btn.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--accent';
       btn.type = 'button';
+      btn.tabIndex = active ? 0 : -1;
+      btn.setAttribute('tabindex', active ? '0' : '-1');
+      if (btn.style) btn.style.visibility = active ? 'visible' : 'hidden';
       btn.setAttribute('data-group-item', 'stats-group');
       btn.setAttribute('data-tool', toolId);
       btn.setAttribute('data-idx', String(idx));
       btn.setAttribute('data-active', active ? 'true' : 'false');
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) btn.setAttribute('aria-expanded', 'false');
       btn.setAttribute('aria-label', ariaLabel);
       btn.style.setProperty('--ag-mtb-idx', String(idx));
       btn.appendChild(svgNode);
@@ -1896,31 +1918,72 @@
     }
   }
 
+  function syncGroupAccessibility(st, groupEl) {
+    if (!groupEl) return;
+    removeAttrIfPresent(groupEl, 'aria-expanded');
+    const isFlatGroup = Boolean(
+      st.layoutMode === 'flat'
+      && groupEl.classList?.contains?.('ag-v2-mtb-group--flat-able')
+    );
+    const isOpen = !isFlatGroup && groupEl.getAttribute('data-open') === 'true';
+    const closeBtn = groupEl.querySelector?.('.ag-v2-mtb-close-btn');
+    if (closeBtn) {
+      const closeTabIdx = isOpen ? 0 : -1;
+      if (closeBtn.tabIndex !== closeTabIdx) closeBtn.tabIndex = closeTabIdx;
+      setAttrIfChanged(closeBtn, 'tabindex', String(closeTabIdx));
+      if (closeBtn.style) {
+        const nextCloseVis = isOpen ? 'visible' : 'hidden';
+        if (closeBtn.style.visibility !== nextCloseVis) closeBtn.style.visibility = nextCloseVis;
+      }
+    }
+    const items = Array.from(groupEl.querySelectorAll?.('.ag-v2-mtb-sub-btn') || []);
+    for (const btn of items) {
+      const isActive = btn.getAttribute('data-active') === 'true';
+      const isInteractive = isFlatGroup || isOpen || isActive;
+      const nextTabIdx = isInteractive ? 0 : -1;
+      if (btn.tabIndex !== nextTabIdx) btn.tabIndex = nextTabIdx;
+      setAttrIfChanged(btn, 'tabindex', String(nextTabIdx));
+      if (btn.style) {
+        const nextVis = isInteractive ? 'visible' : 'hidden';
+        if (btn.style.visibility !== nextVis) btn.style.visibility = nextVis;
+      }
+      if (!isFlatGroup && isActive) {
+        setAttrIfChanged(btn, 'aria-expanded', isOpen ? 'true' : 'false');
+      } else {
+        removeAttrIfPresent(btn, 'aria-expanded');
+      }
+    }
+  }
+
+  function syncAllGroupsAccessibility(st) {
+    const groups = Array.from(st.root?.querySelectorAll?.('.ag-v2-mtb-group') || []);
+    for (const groupEl of groups) {
+      syncGroupAccessibility(st, groupEl);
+    }
+  }
+
   function setGroupOpenState(st, groupId, isOpen, emitCallback) {
     const groups = Array.from(st.root.querySelectorAll('.ag-v2-mtb-group') || []);
     let changed = false;
 
     for (const groupEl of groups) {
       const id = groupEl.getAttribute('data-group');
+      removeAttrIfPresent(groupEl, 'aria-expanded');
       if (st.layoutMode === 'flat' && groupEl.classList?.contains?.('ag-v2-mtb-group--flat-able')) {
-        groupEl.setAttribute('data-open', 'false');
-        groupEl.setAttribute('aria-expanded', 'false');
+        setAttrIfChanged(groupEl, 'data-open', 'false');
+        syncGroupAccessibility(st, groupEl);
         continue;
       }
       const shouldOpen = Boolean(isOpen && id === groupId);
       const wasOpen = groupEl.getAttribute('data-open') === 'true';
       if (wasOpen !== shouldOpen) {
         groupEl.setAttribute('data-open', shouldOpen ? 'true' : 'false');
-        groupEl.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
-        const closeBtn = groupEl.querySelector('.ag-v2-mtb-close-btn');
-        if (closeBtn) {
-          closeBtn.setAttribute('tabindex', shouldOpen ? '0' : '-1');
-        }
         changed = true;
         if (emitCallback && typeof st.callbacks.onGroupToggle === 'function') {
           st.callbacks.onGroupToggle(id, shouldOpen);
         }
       }
+      syncGroupAccessibility(st, groupEl);
     }
 
     st.openGroupId = isOpen ? groupId : null;
@@ -1943,6 +2006,7 @@
       && items[matchedIdx]?.getAttribute('data-active') === 'true'
       && (!groupId || st.activeTools[groupId] === toolId)
     ) {
+      syncGroupAccessibility(st, groupEl);
       return matchedIdx;
     }
 
@@ -1954,6 +2018,7 @@
 
     setAttrIfChanged(groupEl, 'data-active-tool', toolId);
     setStylePropIfChanged(groupEl, '--ag-mtb-active-idx', String(matchedIdx));
+    syncGroupAccessibility(st, groupEl);
     if (groupId) st.activeTools[groupId] = toolId;
     bumpMorphInteractionEpoch(st);
     return matchedIdx;
@@ -2199,6 +2264,92 @@
       if (!el || typeof el.focus !== 'function') return;
       try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch { } }
     };
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const getVisualOrderWeight = (btn) => {
+      const id = btn.id || '';
+      if (id === 'ag-v2-mtb-slot-ring-primary') return 10;
+      if (id === 'ag-v2-mtb-slot-ring-secondary') return 20;
+      if (id === 'ag-v2-mtb-slot-merged') return 30;
+      if (btn.closest?.('#ag-v2-mtb-group-ttft')) {
+        if (btn.classList?.contains?.('ag-v2-mtb-close-btn')) return 31;
+        return 32 + (Number(btn.getAttribute?.('data-idx')) || 0);
+      }
+      if (btn.closest?.('#ag-v2-mtb-group-stats')) {
+        if (btn.classList?.contains?.('ag-v2-mtb-close-btn')) return 41;
+        return 42 + (Number(btn.getAttribute?.('data-idx')) || 0);
+      }
+      if (id === 'ag-v2-mtb-slot-cli') return 50;
+      return 60;
+    };
+    const getVisibleToolbarButtons = () => {
+      if (st.root.hidden || st.root.getAttribute('data-retracted') === 'true') return [];
+      const widthTier = st.root.getAttribute('data-width-tier') || 'full';
+      const mergedExpanded = st.root.getAttribute('data-merged-expanded') === 'true';
+      const rawButtons = Array.from(shell.querySelectorAll?.('button') || []);
+      const visibleButtons = [];
+      for (const btn of rawButtons) {
+        if (!btn || btn.hidden || btn.disabled) continue;
+        if (btn.getAttribute?.('aria-disabled') === 'true') continue;
+        const tabAttr = btn.getAttribute?.('tabindex');
+        if (tabAttr === '-1' || (typeof btn.tabIndex === 'number' && btn.tabIndex < 0)) continue;
+        if (btn.style?.display === 'none' || btn.style?.visibility === 'hidden') continue;
+        if (btn.id === 'ag-v2-mtb-slot-merged' && widthTier !== 'merged') continue;
+        if (btn.id === 'ag-v2-mtb-slot-ring-secondary' && widthTier === 'minimal') continue;
+        const ownerGroup = btn.closest?.('.ag-v2-mtb-group');
+        if (ownerGroup) {
+          if (widthTier === 'minimal') continue;
+          if (widthTier === 'merged' && !mergedExpanded) continue;
+          const isFlatGroup = Boolean(
+            st.layoutMode === 'flat'
+            && ownerGroup.classList?.contains?.('ag-v2-mtb-group--flat-able')
+          );
+          const groupOpen = !isFlatGroup && ownerGroup.getAttribute?.('data-open') === 'true';
+          if (btn.classList?.contains?.('ag-v2-mtb-close-btn') && !groupOpen) continue;
+          if (btn.classList?.contains?.('ag-v2-mtb-sub-btn') && !isFlatGroup && !groupOpen && btn.getAttribute?.('data-active') !== 'true') {
+            continue;
+          }
+        }
+        let hiddenAncestor = false;
+        let cur = btn.parentElement;
+        while (cur && cur !== shell) {
+          if (cur.hidden || cur.style?.display === 'none' || cur.style?.visibility === 'hidden') {
+            hiddenAncestor = true;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+        if (hiddenAncestor) continue;
+        if (ownerWin && typeof ownerWin.getComputedStyle === 'function') {
+          try {
+            const cs = ownerWin.getComputedStyle(btn);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+          } catch { }
+        }
+        visibleButtons.push(btn);
+      }
+      visibleButtons.sort((a, b) => getVisualOrderWeight(a) - getVisualOrderWeight(b));
+      return visibleButtons;
+    };
+    const handleShellKeyDown = (evt) => {
+      const key = evt?.key;
+      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+      const buttons = getVisibleToolbarButtons();
+      if (buttons.length === 0) return;
+      const rootNode = typeof st.root.getRootNode === 'function' ? st.root.getRootNode() : null;
+      const activeEl = rootNode?.activeElement || ownerDoc?.activeElement || null;
+      const targetBtn = (evt?.target && typeof evt.target.closest === 'function' ? evt.target.closest('button') : null)
+        || (activeEl && typeof activeEl.closest === 'function' ? activeEl.closest('button') : activeEl);
+      const currentIdx = buttons.indexOf(targetBtn);
+      if (currentIdx < 0) return;
+      evt.preventDefault?.();
+      evt.stopPropagation?.();
+      let nextIdx = currentIdx;
+      if (key === 'ArrowRight') nextIdx = (currentIdx + 1) % buttons.length;
+      else if (key === 'ArrowLeft') nextIdx = (currentIdx - 1 + buttons.length) % buttons.length;
+      else if (key === 'Home') nextIdx = 0;
+      else if (key === 'End') nextIdx = buttons.length - 1;
+      focusSafely(buttons[nextIdx]);
+    };
     const handleKeyDown = (evt) => {
       if (evt?.key === 'Escape') {
         st.hideQuotaPreview?.();
@@ -2224,23 +2375,25 @@
         }
       }
     };
+    syncAllGroupsAccessibility(st);
     shell.addEventListener('click', handleShellClick);
     shell.addEventListener('contextmenu', handleShellContextMenu);
     shell.addEventListener('pointerover', handlePointerOver);
     shell.addEventListener('pointerleave', handlePointerLeave);
+    shell.addEventListener('keydown', handleShellKeyDown);
     st.cleanupFns.push(() => {
       shell.removeEventListener('click', handleShellClick);
       shell.removeEventListener('contextmenu', handleShellContextMenu);
       shell.removeEventListener('pointerover', handlePointerOver);
       shell.removeEventListener('pointerleave', handlePointerLeave);
+      shell.removeEventListener('keydown', handleShellKeyDown);
     });
-    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
       let blurSyncTimer = null;
       const isMtbPageHidden = () => {
         try {
           if (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden') return true;
-          if (ownerWin && (Number(ownerWin.screenX) <= -10000 || Number(ownerWin.screenY) <= -10000)) return true;
+          if (ownerWin && (Number(ownerWin.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(ownerWin.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) return true;
         } catch { }
         return false;
       };
@@ -2300,8 +2453,7 @@
         ownerDoc.removeEventListener('click', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('keydown', handleKeyDown);
       });
-    }
-    if (ownerWin && typeof ownerWin.addEventListener === 'function') {
+    } else if (ownerWin && typeof ownerWin.addEventListener === 'function') {
       ownerWin.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => ownerWin.removeEventListener('keydown', handleKeyDown));
     }
@@ -2414,6 +2566,7 @@
           clearPendingCollapseTimer(st);
           setGroupOpenState(st, 'ttft-group', false, false);
         }
+        syncAllGroupsAccessibility(st);
       }
     }
 
@@ -3290,6 +3443,7 @@
     STATUS_PIN_STORAGE_KEY,
     VALID_STATUS_PIN_MODES,
     VALID_CLI_COLOR_MODES,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     MTB_I18N,
     MTB_PROD_CSS,
     getMtbCopy,

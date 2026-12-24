@@ -8,6 +8,7 @@
   const AUX_NATIVE_NEW_TAB_CARD_ID = 'ag-aux-new-tab-card-cm';
   const AUX_NATIVE_PLUS_MENU_ITEM_ID = 'ag-aux-plus-menu-item-cm';
   const MIN_SIDE_BY_SIDE_WIDTH_PX = 620;
+  const SPLIT_HYSTERESIS_PX = 24;
   const MIN_MAIN_CHAT_SAFE_WIDTH_PX = 360;
 
   const AUX_QS_I18N = Object.freeze({
@@ -715,42 +716,63 @@
       mode: currentState?.mode === 'browser' || currentState?.mode === 'both' ? currentState.mode : 'plugin',
       lastSingleMode: currentState?.lastSingleMode === 'browser' ? 'browser' : 'plugin',
       paneOrder: currentState?.paneOrder === 'browser-first' ? 'browser-first' : 'plugin-first',
+      splitAutoCollapsed: Boolean(currentState?.splitAutoCollapsed),
       availableWidth: Number.isFinite(Number(opts.availableWidth ?? currentState?.availableWidth))
         ? Number(opts.availableWidth ?? currentState?.availableWidth)
         : 900,
       minSplitWidth: Number.isFinite(Number(opts.minSplitWidth))
         ? Number(opts.minSplitWidth)
-        : MIN_SIDE_BY_SIDE_WIDTH_PX
+        : MIN_SIDE_BY_SIDE_WIDTH_PX,
+      hysteresisPx: Number.isFinite(Number(opts.hysteresisPx)) && Number(opts.hysteresisPx) >= 0
+        ? Number(opts.hysteresisPx)
+        : SPLIT_HYSTERESIS_PX
     };
 
     const canSplit = prev.availableWidth >= prev.minSplitWidth;
-    const next = { ...prev, canSplit, changed: false, shouldPausePluginWork: false, shouldResumePluginWork: false };
+    const canRestoreSplit = prev.availableWidth >= (prev.minSplitWidth + prev.hysteresisPx);
+    const next = {
+      ...prev,
+      canSplit,
+      canRestoreSplit,
+      changed: false,
+      shouldPausePluginWork: false,
+      shouldResumePluginWork: false
+    };
 
     if (action === 'select-browser') {
       next.mode = 'browser';
       next.lastSingleMode = 'browser';
+      next.splitAutoCollapsed = false;
       next.changed = prev.mode !== 'browser';
     } else if (action === 'select-plugin') {
       next.mode = 'plugin';
       next.lastSingleMode = 'plugin';
+      next.splitAutoCollapsed = false;
       next.changed = prev.mode !== 'plugin';
     } else if (action === 'toggle-split') {
       if (prev.mode === 'both') {
         next.mode = prev.lastSingleMode || 'plugin';
+        next.splitAutoCollapsed = false;
         next.changed = true;
       } else if (canSplit) {
         next.lastSingleMode = prev.mode === 'browser' ? 'browser' : 'plugin';
         next.mode = 'both';
+        next.splitAutoCollapsed = false;
         next.changed = true;
       }
     } else if (action === 'swap-order') {
-      if (prev.mode === 'both') {
+      if (prev.mode === 'both' && canSplit) {
         next.paneOrder = prev.paneOrder === 'plugin-first' ? 'browser-first' : 'plugin-first';
         next.changed = true;
       }
     } else if (action === 'resize') {
       if (prev.mode === 'both' && !canSplit) {
         next.mode = prev.lastSingleMode || 'plugin';
+        next.splitAutoCollapsed = true;
+        next.changed = true;
+      } else if (prev.splitAutoCollapsed && prev.mode !== 'both' && canRestoreSplit) {
+        next.mode = 'both';
+        next.splitAutoCollapsed = false;
         next.changed = true;
       }
     }
@@ -1708,15 +1730,26 @@
     const minSplitWidth = Number.isFinite(Number(deps.minSplitWidth))
       ? Number(deps.minSplitWidth)
       : MIN_SIDE_BY_SIDE_WIDTH_PX;
+    const hysteresisPx = Number.isFinite(Number(deps.hysteresisPx)) && Number(deps.hysteresisPx) >= 0
+      ? Number(deps.hysteresisPx)
+      : SPLIT_HYSTERESIS_PX;
+    const initAvailableWidth = Number.isFinite(Number(deps.availableWidth)) ? Number(deps.availableWidth) : 960;
+    const initLayoutMode = deps.initialLayoutMode === 'split' ? 'split' : 'tab';
+    const initMode = deps.initialMode === 'browser' || deps.initialMode === 'both' ? deps.initialMode : 'plugin';
+    const initAutoCollapsed = Boolean(
+      deps.initialSplitAutoCollapsed
+      || ((initLayoutMode === 'split' || initMode === 'both') && initAvailableWidth < minSplitWidth)
+    );
 
     let state = {
-      mode: deps.initialMode === 'browser' || deps.initialMode === 'both' ? deps.initialMode : 'plugin',
-      lastSingleMode: deps.initialMode === 'browser' ? 'browser' : 'plugin',
+      mode: initAutoCollapsed ? (initMode === 'browser' ? 'browser' : 'plugin') : initMode,
+      lastSingleMode: initMode === 'browser' ? 'browser' : 'plugin',
       paneOrder: deps.initialPaneOrder === 'browser-first' ? 'browser-first' : 'plugin-first',
-      layoutMode: deps.initialLayoutMode === 'split' ? 'split' : 'tab',
+      layoutMode: initLayoutMode,
+      splitAutoCollapsed: initAutoCollapsed,
       showLayoutModeSwitch: Boolean(deps.showLayoutModeSwitch),
       compactForNativeTab: Boolean(deps.compactForNativeTab),
-      availableWidth: Number.isFinite(Number(deps.availableWidth)) ? Number(deps.availableWidth) : 960,
+      availableWidth: initAvailableWidth,
       lang: resolveLang(deps.lang),
       nativeViewKind: String(deps.nativeViewKind || 'browser'),
       visible: deps.visible !== false,
@@ -1804,10 +1837,14 @@
         state.nativeViewKind && !/^(browser|context|plugin|both|empty)$/i.test(state.nativeViewKind)
       );
       const shouldHide = !state.visible || isNativeNonBrowser;
-      const isSplitLayout = state.layoutMode === 'split';
-      const tabActive = !isSplitLayout;
-      const showSwap = isSplitLayout && state.canSwap !== false;
-      const nextDomSig = `${shouldHide ? 1 : 0}|${state.mode}|${state.paneOrder}|${state.layoutMode}|${state.lang}|${showSwap ? 1 : 0}`;
+      const canSplitNow = state.availableWidth >= minSplitWidth;
+      const isAutoCollapsed = Boolean(state.splitAutoCollapsed);
+      const effectiveSplitActive = state.layoutMode === 'split' && !isAutoCollapsed && canSplitNow;
+      const splitDisabled = !canSplitNow;
+      const tabActive = !effectiveSplitActive;
+      const showSwap = effectiveSplitActive && state.canSwap !== false;
+      const effectiveLayoutAttr = effectiveSplitActive ? 'split' : 'tab';
+      const nextDomSig = `${shouldHide ? 1 : 0}|${state.mode}|${state.paneOrder}|${effectiveLayoutAttr}|${state.lang}|${showSwap ? 1 : 0}|${splitDisabled ? 1 : 0}|${isAutoCollapsed ? 1 : 0}`;
       if (lastAppliedDomSig === nextDomSig && barEl.isConnected !== false) {
         skippedDomApplyCount += 1;
         return;
@@ -1819,7 +1856,8 @@
       setAttrIfChanged(barEl, 'aria-label', copy.barAria);
       setAttrIfChanged(barEl, 'data-aux-mode', state.mode);
       setAttrIfChanged(barEl, 'data-aux-order', state.paneOrder);
-      setAttrIfChanged(barEl, 'data-aux-layout-mode', state.layoutMode);
+      setAttrIfChanged(barEl, 'data-aux-layout-mode', effectiveLayoutAttr);
+      setAttrIfChanged(barEl, 'data-aux-split-collapsed', isAutoCollapsed ? 'true' : 'false');
 
       if (layoutGroupEl) {
         setPropIfChanged(layoutGroupEl, 'hidden', false);
@@ -1834,10 +1872,12 @@
         if (lbl) setTextIfChanged(lbl, copy.layoutTab);
       }
       if (btnLayoutSplit) {
-        setAttrIfChanged(btnLayoutSplit, 'aria-selected', isSplitLayout ? 'true' : 'false');
-        setAttrIfChanged(btnLayoutSplit, 'tabindex', isSplitLayout ? '0' : '-1');
-        toggleClassIfChanged(btnLayoutSplit, 'active', isSplitLayout);
-        setPropIfChanged(btnLayoutSplit, 'title', copy.layoutSplitTitle);
+        setPropIfChanged(btnLayoutSplit, 'disabled', splitDisabled);
+        setAttrIfChanged(btnLayoutSplit, 'aria-disabled', splitDisabled ? 'true' : 'false');
+        setAttrIfChanged(btnLayoutSplit, 'aria-selected', effectiveSplitActive ? 'true' : 'false');
+        setAttrIfChanged(btnLayoutSplit, 'tabindex', effectiveSplitActive ? '0' : '-1');
+        toggleClassIfChanged(btnLayoutSplit, 'active', effectiveSplitActive);
+        setPropIfChanged(btnLayoutSplit, 'title', splitDisabled ? copy.sideBySideNarrowTitle : copy.layoutSplitTitle);
         setAttrIfChanged(btnLayoutSplit, 'aria-label', copy.layoutSplit);
         const lbl = btnLayoutSplit.querySelector('.ag-aux-qs-label');
         if (lbl) setTextIfChanged(lbl, copy.layoutSplit);
@@ -1857,18 +1897,25 @@
 
     function dispatchAction(action, extraOpts = {}) {
       if (disposed) return state;
-      if (action === 'swap-order' && state.layoutMode === 'split' && state.mode !== 'both') {
+      const prevAutoCollapsed = Boolean(state.splitAutoCollapsed);
+      if (action === 'swap-order' && state.layoutMode === 'split' && !state.splitAutoCollapsed && state.availableWidth >= minSplitWidth && state.mode !== 'both') {
         state.mode = 'both';
+      }
+      if (action === 'resize' && state.layoutMode === 'split' && !state.splitAutoCollapsed && state.mode !== 'both') {
+        const nextW = Number.isFinite(Number(extraOpts.availableWidth)) ? Number(extraOpts.availableWidth) : state.availableWidth;
+        if (nextW < minSplitWidth) state.mode = 'both';
       }
       const transition = computeAuxQuickSwitchTransition(state, action, {
         availableWidth: extraOpts.availableWidth ?? state.availableWidth,
-        minSplitWidth
+        minSplitWidth,
+        hysteresisPx
       });
       state = {
         ...state,
         mode: transition.mode,
         lastSingleMode: transition.lastSingleMode,
         paneOrder: transition.paneOrder,
+        splitAutoCollapsed: transition.splitAutoCollapsed,
         availableWidth: transition.availableWidth
       };
       applyStateToDom();
@@ -1884,8 +1931,16 @@
             paneOrder: state.paneOrder,
             cssOrder: transition.cssOrder,
             pluginShellHidden: transition.pluginShellHidden,
-            preserveBrowserInstance: true
+            preserveBrowserInstance: true,
+            splitAutoCollapsed: state.splitAutoCollapsed
           });
+        }
+        if (action === 'resize' && typeof deps.onLayoutModeChange === 'function') {
+          if (!prevAutoCollapsed && state.splitAutoCollapsed) {
+            deps.onLayoutModeChange('tab', { autoCollapsed: true, reason: 'narrow-width' });
+          } else if (prevAutoCollapsed && !state.splitAutoCollapsed && state.mode === 'both') {
+            deps.onLayoutModeChange('split', { autoRestored: true, reason: 'width-restored' });
+          }
         }
         if (action === 'swap-order' && typeof deps.onSwapPaneOrder === 'function') {
           deps.onSwapPaneOrder(state.paneOrder, transition.cssOrder);
@@ -1897,10 +1952,18 @@
     function setLayoutModeAction(nextLayout) {
       if (disposed) return;
       const clean = nextLayout === 'split' ? 'split' : 'tab';
-      if (state.layoutMode === clean && !(clean === 'split' && state.mode !== 'both')) return;
-      state.layoutMode = clean;
-      if (clean === 'split') state.mode = 'both';
-      else if (state.mode === 'both') state.mode = 'plugin';
+      if (clean === 'split') {
+        if (state.availableWidth < minSplitWidth) return;
+        if (state.layoutMode === 'split' && !state.splitAutoCollapsed && state.mode === 'both') return;
+        state.layoutMode = 'split';
+        state.mode = 'both';
+        state.splitAutoCollapsed = false;
+      } else {
+        if (state.layoutMode === 'tab' && !state.splitAutoCollapsed && state.mode !== 'both') return;
+        state.layoutMode = 'tab';
+        state.splitAutoCollapsed = false;
+        if (state.mode === 'both') state.mode = state.lastSingleMode || 'plugin';
+      }
       applyStateToDom();
       if (typeof deps.onLayoutModeChange === 'function') {
         deps.onLayoutModeChange(clean);
@@ -1911,8 +1974,13 @@
       if (disposed || !barEl) return;
       const target = ev.target;
       if (target !== btnLayoutTab && target !== btnLayoutSplit) return;
+      const canSplitNow = state.availableWidth >= minSplitWidth;
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
         ev.preventDefault?.();
+        if (!canSplitNow) {
+          btnLayoutTab?.focus?.();
+          return;
+        }
         const nextBtn = target === btnLayoutTab ? btnLayoutSplit : btnLayoutTab;
         nextBtn?.focus?.();
         setLayoutModeAction(nextBtn === btnLayoutSplit ? 'split' : 'tab');
@@ -1922,6 +1990,10 @@
         setLayoutModeAction('tab');
       } else if (ev.key === 'End') {
         ev.preventDefault?.();
+        if (!canSplitNow) {
+          btnLayoutTab?.focus?.();
+          return;
+        }
         btnLayoutSplit?.focus?.();
         setLayoutModeAction('split');
       }
@@ -1996,12 +2068,14 @@
       if (patch.mode === 'browser' || patch.mode === 'plugin' || patch.mode === 'both') {
         state.mode = patch.mode;
         if (patch.mode !== 'both') state.lastSingleMode = patch.mode;
+        else state.splitAutoCollapsed = false;
       }
       if (patch.paneOrder === 'plugin-first' || patch.paneOrder === 'browser-first') {
         state.paneOrder = patch.paneOrder;
       }
       if (patch.layoutMode === 'tab' || patch.layoutMode === 'split') {
         state.layoutMode = patch.layoutMode;
+        if (patch.layoutMode === 'tab') state.splitAutoCollapsed = false;
       }
       if (typeof patch.showLayoutModeSwitch === 'boolean') {
         state.showLayoutModeSwitch = patch.showLayoutModeSwitch;
@@ -2016,7 +2090,10 @@
       if (Number.isFinite(Number(patch.availableWidth))) {
         const nextW = Number(patch.availableWidth);
         state.availableWidth = nextW;
-        if (state.mode === 'both' && nextW < minSplitWidth) {
+        if (
+          ((state.mode === 'both' || (state.layoutMode === 'split' && !state.splitAutoCollapsed)) && nextW < minSplitWidth)
+          || state.splitAutoCollapsed
+        ) {
           return dispatchAction('resize', { availableWidth: nextW });
         }
       }
@@ -2054,6 +2131,8 @@
       getState: () => ({
         ...state,
         canSplit: state.availableWidth >= minSplitWidth,
+        canRestoreSplit: state.availableWidth >= (minSplitWidth + hysteresisPx),
+        splitHysteresisPx: hysteresisPx,
         pendingHiddenSync: qsPendingHiddenSync,
         skippedDomApplyCount,
         disposed
@@ -2075,6 +2154,7 @@
     AUX_NATIVE_PLUS_MENU_ITEM_ID,
     AUX_NATIVE_TAB_CSS,
     MIN_SIDE_BY_SIDE_WIDTH_PX,
+    SPLIT_HYSTERESIS_PX,
     MIN_MAIN_CHAT_SAFE_WIDTH_PX,
     getAuxQuickSwitchCopy,
     detectNativeAuxPanelStructure,

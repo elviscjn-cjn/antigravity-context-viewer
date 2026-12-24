@@ -844,7 +844,24 @@
       return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
     }
 
-    const container = resolveActiveConversationContainer(doc, link.cascadeId || activeSessionId);
+    const expectedSessionId = link.cascadeId || activeSessionId;
+    const isStaleSessionOrAborted = () => {
+      if (typeof opts.shouldAbort === 'function' && opts.shouldAbort()) {
+        return 'stale_jump';
+      }
+      if (typeof opts.getActiveSessionId === 'function' && expectedSessionId) {
+        const currentSessionId = normalizeSessionId(opts.getActiveSessionId());
+        if (currentSessionId !== expectedSessionId) return 'session_mismatch';
+      }
+      return null;
+    };
+
+    const initialAbort = isStaleSessionOrAborted();
+    if (initialAbort) {
+      return { ok: false, reasonCode: initialAbort, aborted: true, stepIndex: link.stepIndex };
+    }
+
+    let container = resolveActiveConversationContainer(doc, expectedSessionId);
     if (!container) {
       return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
     }
@@ -852,16 +869,39 @@
     const maxOlderClicks = Number.isInteger(opts.maxLoadOlderAttempts) ? opts.maxLoadOlderAttempts : 3;
     const waitMs = Number.isFinite(Number(opts.loadOlderWaitMs)) ? Number(opts.loadOlderWaitMs) : 260;
 
-    let hit = findNativeMessageElementForStep(container, link.stepIndex, link.cascadeId || activeSessionId);
+    let hit = findNativeMessageElementForStep(container, link.stepIndex, expectedSessionId);
     let attempts = 0;
     while (!hit.element && attempts < maxOlderClicks) {
+      const preAbort = isStaleSessionOrAborted();
+      if (preAbort) {
+        return { ok: false, reasonCode: preAbort, aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
+      }
       const olderBtn = container.querySelector?.('[data-testid="load-older-messages-button"]');
       if (!olderBtn || olderBtn.disabled) break;
       if (hit.minRenderedStep !== null && link.stepIndex >= hit.minRenderedStep) break;
       attempts++;
       try { olderBtn.click(); } catch { break; }
       await new Promise(r => setTimeout(r, waitMs));
-      hit = findNativeMessageElementForStep(container, link.stepIndex, link.cascadeId || activeSessionId);
+      const postAbort = isStaleSessionOrAborted();
+      if (postAbort) {
+        return { ok: false, reasonCode: postAbort, aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
+      }
+      container = resolveActiveConversationContainer(doc, expectedSessionId);
+      if (!container) {
+        return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex, loadOlderAttempts: attempts };
+      }
+      const containerSessionId = normalizeSessionId(
+        container.getAttribute?.('data-cascade-id') || container.getAttribute?.('data-session-id')
+      );
+      if (expectedSessionId && containerSessionId && containerSessionId !== expectedSessionId) {
+        return { ok: false, reasonCode: 'session_mismatch', aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
+      }
+      hit = findNativeMessageElementForStep(container, link.stepIndex, expectedSessionId);
+    }
+
+    const finalAbort = isStaleSessionOrAborted();
+    if (finalAbort) {
+      return { ok: false, reasonCode: finalAbort, aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
     }
 
     if (!hit.element) {
@@ -1120,17 +1160,36 @@
         turnsHdr: null,
         turnsEmpty: null,
         turnsList: null,
-        turnRowsMap: new Map()
+        turnRowsMap: new Map(),
+        jumpSeq: 0,
+        lastSessionId: null
       };
       card.__agRpRefs = refs;
     }
+
+    const nextNormSessionId = normalizeSessionId(detail.sessionId);
+    if (refs.lastSessionId !== null && refs.lastSessionId !== nextNormSessionId) {
+      refs.jumpSeq += 1;
+      if (refs.feedbackBox) refs.feedbackBox.hidden = true;
+    }
+    refs.lastSessionId = nextNormSessionId;
 
     const triggerJump = async (rec, linkInfo) => {
       const fb = refs.feedbackBox;
       const curCopy = card.__agRpState?.copy || copy;
       const curOpts = card.__agRpState?.opts || opts;
       const curDetail = card.__agRpState?.detail || detail;
+      const targetSessionId = normalizeSessionId(curDetail.sessionId);
+      const jumpSeq = ++refs.jumpSeq;
+      const isJumpStillCurrent = () => {
+        if (refs.jumpSeq !== jumpSeq) return false;
+        if (card.isConnected === false) return false;
+        const latestSessionId = normalizeSessionId(card.__agRpState?.detail?.sessionId);
+        if (targetSessionId !== latestSessionId) return false;
+        return true;
+      };
       if (!linkInfo?.linkable) {
+        if (!isJumpStillCurrent()) return;
         fb.hidden = false;
         setClassIfDiff(fb, 'ag-rp-jump-feedback is-warn');
         setTextIfDiff(fb, getJumpReasonText(curCopy, linkInfo?.reasonCode));
@@ -1140,16 +1199,20 @@
         ? curOpts.onJumpToMessage
         : (r) => locateAndJumpToNativeMessage(r, {
           document: curOpts.hostDocument || (typeof document !== 'undefined' ? document : doc),
-          activeSessionId: curDetail.sessionId
+          activeSessionId: targetSessionId,
+          getActiveSessionId: () => normalizeSessionId(card.__agRpState?.detail?.sessionId),
+          shouldAbort: () => !isJumpStillCurrent()
         });
-      const res = await jumpFn(rec, curDetail);
+      const res = await jumpFn(rec, curDetail, { jumpSeq, targetSessionId, isCurrent: isJumpStillCurrent });
+      if (!isJumpStillCurrent()) return;
+      const latestCopy = card.__agRpState?.copy || curCopy;
       fb.hidden = false;
       if (res && res.ok) {
         setClassIfDiff(fb, 'ag-rp-jump-feedback is-ok');
-        setTextIfDiff(fb, formatCopy(curCopy.jumpSuccess, { step: res.stepIndex ?? linkInfo.stepIndex }));
+        setTextIfDiff(fb, formatCopy(latestCopy.jumpSuccess, { step: res.stepIndex ?? linkInfo.stepIndex }));
       } else {
         setClassIfDiff(fb, 'ag-rp-jump-feedback is-warn');
-        setTextIfDiff(fb, getJumpReasonText(curCopy, res?.reasonCode || 'message_not_in_dom'));
+        setTextIfDiff(fb, getJumpReasonText(latestCopy, res?.reasonCode || 'message_not_in_dom'));
       }
     };
 
@@ -1714,11 +1777,14 @@
 
     const scheduleMountAttempts = () => {
       if (disposed || !enabled) return;
+      clearTimers();
       if (mountEntryIntoPanel()) return;
       for (const delay of [30, 110, 260]) {
         const tid = setTimeout(() => {
           timers.delete(tid);
-          mountEntryIntoPanel();
+          if (mountEntryIntoPanel()) {
+            clearTimers();
+          }
         }, delay);
         timers.add(tid);
       }
@@ -1751,7 +1817,12 @@
       },
       syncNow() {
         if (!enabled || disposed) return false;
-        return mountEntryIntoPanel();
+        const mounted = mountEntryIntoPanel();
+        if (mounted) clearTimers();
+        return mounted;
+      },
+      getPendingTimerCount() {
+        return timers.size;
       },
       dispose() {
         disposed = true;
