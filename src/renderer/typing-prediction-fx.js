@@ -3713,6 +3713,7 @@
 
     const onBlur = () => {
       isFocused = false;
+      isComposing = false;
       pendingAccept = null;
       cancelPostKeyMeasure();
       const keepFollowupGhost = Boolean(
@@ -4092,6 +4093,7 @@
       },
       pauseImmediate() {
         if (disposed) return;
+        isComposing = false;
         pendingAccept = null;
         clearAllMaskedNodes(true);
         if (getReducedMotion()) {
@@ -4104,6 +4106,7 @@
       },
       forceStopWhenHidden() {
         if (disposed) return;
+        isComposing = false;
         beamAlpha = 0;
         lineAlpha = 0;
         particles.length = 0;
@@ -4148,6 +4151,7 @@
       dispose() {
         if (disposed) return;
         disposed = true;
+        isComposing = false;
         stopLoop();
         cancelCaretSyncRaf();
         particles.length = 0;
@@ -4293,7 +4297,11 @@
       if (win && typeof win.matchMedia === 'function') {
         try {
           motionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
-          motionMql?.addEventListener?.('change', onMotionChange);
+          if (typeof motionMql?.addEventListener === 'function') {
+            motionMql.addEventListener('change', onMotionChange);
+          } else if (typeof motionMql?.addListener === 'function') {
+            motionMql.addListener(onMotionChange);
+          }
         } catch {
           motionMql = null;
         }
@@ -4426,8 +4434,16 @@
       started = false;
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { win?.removeEventListener?.('resize', onWindowResize); } catch { }
-      try { motionMql?.removeEventListener?.('change', onMotionChange); } catch { }
-      motionMql = null;
+      if (motionMql) {
+        try {
+          if (typeof motionMql.removeEventListener === 'function') {
+            motionMql.removeEventListener('change', onMotionChange);
+          } else if (typeof motionMql.removeListener === 'function') {
+            motionMql.removeListener(onMotionChange);
+          }
+        } catch { }
+        motionMql = null;
+      }
       for (const sess of sessions.values()) {
         sess.dispose();
       }
@@ -4472,6 +4488,25 @@
     };
   }
 
+  const activeTypingPreviewByDoc = new WeakMap();
+  let lastActiveTypingPreview = null;
+
+  function disposeStaleTypingPreviewForDoc(doc, currentSec = null, forceDispose = false) {
+    const entry = doc ? activeTypingPreviewByDoc.get(doc) : lastActiveTypingPreview;
+    if (!entry || !entry.ctrl) return;
+    const isDifferentSec = currentSec ? entry.sec !== currentSec : false;
+    const isDetached = entry.sec?.isConnected === false || entry.cardEl?.isConnected === false;
+    if (forceDispose || isDifferentSec || isDetached) {
+      try { entry.ctrl.dispose(); } catch { }
+      if (doc && activeTypingPreviewByDoc.get(doc) === entry) {
+        activeTypingPreviewByDoc.delete(doc);
+      }
+      if (lastActiveTypingPreview === entry) {
+        lastActiveTypingPreview = null;
+      }
+    }
+  }
+
   function createTypingPredictionPreviewController(root, opts = {}) {
     const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
     const advBody = findInRoot(root, 'ag-tfx-advanced-body');
@@ -4485,6 +4520,12 @@
     if (!sec || !advBody || !cardEl || !stageEl || !canvasEl) return null;
 
     const doc = opts.document || cardEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (sec.__agTfxPreviewCtrl) {
+      try { sec.__agTfxPreviewCtrl.dispose(); } catch { }
+      sec.__agTfxPreviewCtrl = null;
+    }
+    disposeStaleTypingPreviewForDoc(doc, sec, true);
+
     const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     const nowMsFn = typeof opts.nowMs === 'function'
       ? opts.nowMs
@@ -4507,6 +4548,7 @@
     let tFn = typeof opts.t === 'function' ? opts.t : null;
     let isIntersecting = true;
     let disposed = false;
+    let wasConnected = cardEl.isConnected !== false;
     let rafId = null;
     let pausedReason = 'collapsed';
     let frameCount = 0;
@@ -4520,6 +4562,8 @@
     let keystrokeEnergy = 0;
     let io = null;
     let mo = null;
+    let detachMo = null;
+    const boundThemeListeners = [];
 
     const resolveEffectiveDark = () => {
       if (themeMode === 'light') return false;
@@ -4737,8 +4781,22 @@
       frameCount += 1;
     };
 
+    const checkDisconnectedAndDispose = (forceOnDisconnected = false) => {
+      if (disposed) return true;
+      if (cardEl.isConnected === true) {
+        wasConnected = true;
+        return false;
+      }
+      if (cardEl.isConnected === false && (wasConnected || forceOnDisconnected)) {
+        dispose();
+        return true;
+      }
+      return false;
+    };
+
     const onFrame = (nowMs) => {
       rafId = null;
+      if (checkDisconnectedAndDispose(true)) return;
       const check = canRunNow();
       if (!check.ok) {
         stopRaf(check.reason);
@@ -4749,6 +4807,7 @@
     };
 
     const syncVisibility = () => {
+      if (checkDisconnectedAndDispose(false)) return false;
       const check = canRunNow();
       if (!check.ok) {
         stopRaf(check.reason);
@@ -4763,6 +4822,7 @@
     };
 
     const setThemeMode = (nextTheme) => {
+      if (checkDisconnectedAndDispose(false)) return;
       if (nextTheme !== 'auto' && nextTheme !== 'dark' && nextTheme !== 'light') return;
       themeMode = nextTheme;
       syncStageAttrs();
@@ -4773,6 +4833,7 @@
     };
 
     const setHostLightTheme = (isLight) => {
+      if (checkDisconnectedAndDispose(false)) return;
       hostIsLight = Boolean(isLight);
       syncStageAttrs();
       if (canRunNow().ok) {
@@ -4781,11 +4842,13 @@
     };
 
     const setLocale = (nextLang, nextTFn) => {
+      if (checkDisconnectedAndDispose(false)) return;
       if (nextLang) lang = nextLang;
       if (typeof nextTFn === 'function') tFn = nextTFn;
     };
 
     const setConfig = (nextRaw) => {
+      if (checkDisconnectedAndDispose(false)) return;
       const prevPalette = cfg.palette;
       const prevSweep = cfg.acceptSweep;
       cfg = normalizeTypingPredictionFxConfig(nextRaw);
@@ -4805,13 +4868,17 @@
       }
     };
 
-    const onVisibilityChange = () => { syncVisibility(); };
+    const onVisibilityChange = () => {
+      if (checkDisconnectedAndDispose(true)) return;
+      syncVisibility();
+    };
     doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
     const IO = opts.IntersectionObserver || (typeof win?.IntersectionObserver === 'function' ? win.IntersectionObserver : null);
     if (IO) {
       try {
         io = new IO((entries) => {
+          if (checkDisconnectedAndDispose(true)) return;
           const hit = Array.isArray(entries) && entries.length > 0 ? entries[entries.length - 1] : null;
           if (hit) {
             isIntersecting = Boolean(hit.isIntersecting && (hit.intersectionRatio === undefined || hit.intersectionRatio > 0));
@@ -4825,21 +4892,39 @@
     const MO = opts.MutationObserver || (typeof win?.MutationObserver === 'function' ? win.MutationObserver : null);
     if (MO) {
       try {
-        mo = new MO(() => { syncVisibility(); });
+        mo = new MO(() => {
+          if (checkDisconnectedAndDispose(true)) return;
+          syncVisibility();
+        });
         mo.observe(advBody, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
         mo.observe(sec, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
       } catch { mo = null; }
+
+      try {
+        const detachTargets = new Set();
+        if (sec.parentElement) detachTargets.add(sec.parentElement);
+        if (root && root.parentElement) detachTargets.add(root.parentElement);
+        if (detachTargets.size > 0) {
+          detachMo = new MO(() => {
+            checkDisconnectedAndDispose(true);
+          });
+          for (const parentNode of detachTargets) {
+            detachMo.observe(parentNode, { childList: true });
+          }
+        }
+      } catch { detachMo = null; }
     }
 
     const themeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-tfx-pv-theme]')) : [];
     for (const btn of themeBtns) {
-      btn.addEventListener?.('click', () => {
+      const onClick = () => {
         setThemeMode(btn.getAttribute('data-ag-tfx-pv-theme'));
-      });
+      };
+      btn.addEventListener?.('click', onClick);
+      boundThemeListeners.push([btn, onClick]);
     }
 
-    syncStageAttrs();
-    syncVisibility();
+    let registryEntry = null;
 
     const dispose = () => {
       if (disposed) return;
@@ -4848,13 +4933,28 @@
       particles = [];
       sweepAnim = null;
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      for (const [btn, fn] of boundThemeListeners) {
+        try { btn.removeEventListener?.('click', fn); } catch { }
+      }
+      boundThemeListeners.length = 0;
       try { io?.disconnect?.(); } catch { }
       try { mo?.disconnect?.(); } catch { }
+      try { detachMo?.disconnect?.(); } catch { }
       io = null;
       mo = null;
+      detachMo = null;
+      if (sec.__agTfxPreviewCtrl === controller) {
+        sec.__agTfxPreviewCtrl = null;
+      }
+      if (doc && registryEntry && activeTypingPreviewByDoc.get(doc) === registryEntry) {
+        activeTypingPreviewByDoc.delete(doc);
+      }
+      if (lastActiveTypingPreview === registryEntry) {
+        lastActiveTypingPreview = null;
+      }
     };
 
-    return {
+    const controller = {
       setConfig,
       setThemeMode,
       setHostLightTheme,
@@ -4862,6 +4962,7 @@
       syncVisibility,
       setIntersectingForTest: (val) => { isIntersecting = Boolean(val); syncVisibility(); },
       getMetrics: () => ({
+        disposed,
         rafActive: rafId !== null,
         pausedReason,
         frameCount,
@@ -4873,6 +4974,16 @@
       }),
       dispose
     };
+
+    registryEntry = { ctrl: controller, sec, cardEl };
+    if (doc) activeTypingPreviewByDoc.set(doc, registryEntry);
+    lastActiveTypingPreview = registryEntry;
+    sec.__agTfxPreviewCtrl = controller;
+
+    syncStageAttrs();
+    syncVisibility();
+
+    return controller;
   }
 
   function buildTypingPredictionSettingsCss() {
@@ -5615,7 +5726,20 @@
 
   function initTypingPredictionSettings(root, handlers = {}) {
     const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
-    if (!sec || sec.__agTfxInitialized) return;
+    if (!sec) return;
+    const ownerDoc = handlers.document || sec.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    disposeStaleTypingPreviewForDoc(ownerDoc, sec, false);
+    if (sec.__agTfxInitialized) {
+      if (sec.__agTfxPreviewCtrl && sec.__agTfxPreviewCtrl.getMetrics?.()?.disposed) {
+        sec.__agTfxPreviewCtrl = createTypingPredictionPreviewController(root, {
+          document: ownerDoc,
+          window: handlers.window,
+          initialConfig: sec.__agTfxLastCfg || handlers.initialConfig,
+          isLightTheme: Boolean(handlers.isLightTheme)
+        });
+      }
+      return;
+    }
     sec.__agTfxInitialized = true;
 
     const onPatch = typeof handlers.onPatch === 'function' ? handlers.onPatch : () => { };
@@ -5694,18 +5818,20 @@
     };
 
     sec.__agTfxTriggerLoadModels = () => {
-      if (!loadExternalModelsFn || sec.__agTfxLoadingModels) return;
+      if (!loadExternalModelsFn || sec.__agTfxLoadingModels || sec.isConnected === false) return;
       sec.__agTfxLoadingModels = true;
       Promise.resolve()
         .then(() => loadExternalModelsFn())
         .then((res) => {
+          if (sec.isConnected === false) return;
           sec.__agTfxExternalModelsLoaded = true;
           sec.__agTfxExternalModelsList = extractExternalModelItems(res);
-          if (sec.__agTfxLastCfg) {
+          if (sec.__agTfxLastCfg && sec.isConnected !== false) {
             renderTypingPredictionSettings(root, sec.__agTfxLastCfg, sec.__agTfxLastRenderOpts || {});
           }
         })
         .catch(() => {
+          if (sec.isConnected === false) return;
           sec.__agTfxExternalModelsLoaded = true;
           if (!Array.isArray(sec.__agTfxExternalModelsList)) sec.__agTfxExternalModelsList = [];
         })
@@ -5761,6 +5887,7 @@
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           debounceTimer = null;
+          if (sec.isConnected === false) return;
           onPatch({ [def.key]: String(inp.value || '') });
         }, 220);
       });
@@ -5779,6 +5906,8 @@
     }
 
     const previewCtrl = createTypingPredictionPreviewController(root, {
+      document: ownerDoc,
+      window: handlers.window,
       initialConfig: handlers.initialConfig,
       isLightTheme: Boolean(handlers.isLightTheme)
     });

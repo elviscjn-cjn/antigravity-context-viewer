@@ -1377,7 +1377,8 @@
       canvas.addEventListener('webglcontextrestored', onContextRestored, false);
     }
 
-    function releaseWebGLObjects() {
+    function releaseWebGLObjects(opts = {}) {
+      const shouldLoseContext = Boolean(opts && opts.loseContext);
       if (gl) {
         try {
           if (glBuffer) gl.deleteBuffer?.(glBuffer);
@@ -1385,6 +1386,14 @@
           if (glFragShader) gl.deleteShader?.(glFragShader);
           if (glProgram) gl.deleteProgram?.(glProgram);
         } catch { }
+        if (shouldLoseContext && !instState.contextLost) {
+          try {
+            const isLost = typeof gl.isContextLost === 'function' ? gl.isContextLost() : false;
+            if (!isLost && typeof gl.getExtension === 'function') {
+              gl.getExtension('WEBGL_lose_context')?.loseContext?.();
+            }
+          } catch { }
+        }
       }
       glBuffer = null;
       glVertShader = null;
@@ -1502,7 +1511,7 @@
     function onContextLost(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
       instState.contextLost = true;
-      releaseWebGLObjects();
+      releaseWebGLObjects({ loseContext: false });
       gl = null;
       switchToFallback();
       onWake('webglcontextlost');
@@ -1852,6 +1861,7 @@
     }
 
     function onFocusOut() {
+      instState.imeComposing = false;
       Promise.resolve().then(() => {
         if (disposed) return;
         refreshDomInputState(false);
@@ -1973,6 +1983,7 @@
     function rebindEditorObserver() {
       const cfg = getConfig();
       if (!cfg.enabled) {
+        instState.imeComposing = false;
         try { editorMutationObserver?.disconnect?.(); } catch { }
         editorMutationObserver = null;
         observedEditor = null;
@@ -1980,6 +1991,7 @@
       }
       const ed = findEditorInShell(shell);
       if (ed === observedEditor && editorMutationObserver) return;
+      instState.imeComposing = false;
       try { editorMutationObserver?.disconnect?.(); } catch { }
       editorMutationObserver = null;
       observedEditor = ed;
@@ -2201,6 +2213,7 @@
     function forceStopAndHide() {
       cancelInputRecheckTimer();
       cancelResizeSyncRaf();
+      instState.imeComposing = false;
       instState.sendActive = false;
       instState.visibility = 0;
       hideLayersImmediate();
@@ -2216,6 +2229,7 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
+      instState.imeComposing = false;
       cancelInputRecheckTimer();
       cancelResizeSyncRaf();
       try { resizeObserver?.disconnect?.(); } catch { }
@@ -2242,7 +2256,7 @@
           canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
         } catch { }
       }
-      releaseWebGLObjects();
+      releaseWebGLObjects({ loseContext: true });
       gl = null;
       try { canvas?.remove?.(); } catch { }
       try { fallbackEl?.remove?.(); } catch { }
@@ -3360,6 +3374,7 @@
 
     let disposed = false;
     let active = false;
+    let contextLost = false;
     let isLightTheme = Boolean(options.isLightTheme);
     let config = normalizeComposerGlowConfig(options.initialConfig || COMPOSER_GLOW_DEFAULTS);
     let engine = 'webgl';
@@ -3411,7 +3426,8 @@
       }
     }
 
-    function releaseGL() {
+    function releaseGL(opts = {}) {
+      const shouldLoseContext = Boolean(opts && opts.loseContext);
       if (gl) {
         try {
           if (glBuffer) gl.deleteBuffer?.(glBuffer);
@@ -3419,6 +3435,14 @@
           if (glFragShader) gl.deleteShader?.(glFragShader);
           if (glProgram) gl.deleteProgram?.(glProgram);
         } catch { }
+        if (shouldLoseContext && !contextLost) {
+          try {
+            const isLost = typeof gl.isContextLost === 'function' ? gl.isContextLost() : false;
+            if (!isLost && typeof gl.getExtension === 'function') {
+              gl.getExtension('WEBGL_lose_context')?.loseContext?.();
+            }
+          } catch { }
+        }
       }
       glBuffer = null;
       glVertShader = null;
@@ -3491,9 +3515,10 @@
           uFoundersGold: gl.getUniformLocation(glProgram, 'uFoundersGold'),
           uWeights: gl.getUniformLocation(glProgram, 'uWeights')
         };
+        contextLost = false;
         return true;
       } catch {
-        releaseGL();
+        releaseGL({ loseContext: false });
         gl = null;
         return false;
       }
@@ -3734,7 +3759,8 @@
 
     function onContextLost(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
-      releaseGL();
+      contextLost = true;
+      releaseGL({ loseContext: false });
       gl = null;
       engine = 'css-fallback';
       if (canvas) canvas.style.display = 'none';
@@ -3743,6 +3769,7 @@
     }
 
     function onContextRestored() {
+      contextLost = false;
       if (disposed) return;
       if (initGL()) {
         engine = 'webgl';
@@ -3809,7 +3836,11 @@
         try {
           reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
           reducedMotionActive = Boolean(reducedMotionMql?.matches);
-          reducedMotionMql?.addEventListener?.('change', onReducedChange);
+          if (typeof reducedMotionMql?.addEventListener === 'function') {
+            reducedMotionMql.addEventListener('change', onReducedChange);
+          } else if (typeof reducedMotionMql?.addListener === 'function') {
+            reducedMotionMql.addListener(onReducedChange);
+          }
         } catch { }
       }
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
@@ -3906,15 +3937,23 @@
         try { resizeObserver?.disconnect?.(); } catch { }
         resizeObserver = null;
         try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
-        try { reducedMotionMql?.removeEventListener?.('change', onReducedChange); } catch { }
-        reducedMotionMql = null;
+        if (reducedMotionMql) {
+          try {
+            if (typeof reducedMotionMql.removeEventListener === 'function') {
+              reducedMotionMql.removeEventListener('change', onReducedChange);
+            } else if (typeof reducedMotionMql.removeListener === 'function') {
+              reducedMotionMql.removeListener(onReducedChange);
+            }
+          } catch { }
+          reducedMotionMql = null;
+        }
         if (canvas) {
           try {
             canvas.removeEventListener('webglcontextlost', onContextLost, false);
             canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
           } catch { }
         }
-        releaseGL();
+        releaseGL({ loseContext: true });
         gl = null;
         try { canvas?.remove?.(); } catch { }
         try { fallbackEl?.remove?.(); } catch { }
