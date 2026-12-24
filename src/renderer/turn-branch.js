@@ -26,8 +26,42 @@
   const TOAST_ID = 'ag-turn-branch-toast';
   const STYLE_ID = 'ag-turn-branch-styles';
   const MORE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>';
-  const BRANCH_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="6.5" r="1.75"/><path d="M4.5 5.25v5.5"/><path d="M11.5 8.25c0 2.1-1.6 3-7 3"/></svg>';
   const CASCADE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+
+  function createBranchIconEl(doc) {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const makeEl = (tag) => (typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, tag) : doc.createElement(tag));
+    const svg = makeEl('svg');
+    svg.setAttribute('xmlns', svgNs);
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.45');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const circles = [
+      ['4.5', '3.5', '1.75'],
+      ['4.5', '12.5', '1.75'],
+      ['11.5', '6.5', '1.75']
+    ];
+    for (let i = 0; i < circles.length; i++) {
+      const c = makeEl('circle');
+      c.setAttribute('cx', circles[i][0]);
+      c.setAttribute('cy', circles[i][1]);
+      c.setAttribute('r', circles[i][2]);
+      svg.appendChild(c);
+    }
+    const paths = ['M4.5 5.25v5.5', 'M11.5 8.25c0 2.1-1.6 3-7 3'];
+    for (let i = 0; i < paths.length; i++) {
+      const p = makeEl('path');
+      p.setAttribute('d', paths[i]);
+      svg.appendChild(p);
+    }
+    return svg;
+  }
   const HOST_PROVIDER_CACHE_TTL_MS = 5000;
   const SLICE_BUDGET_MS = 6;
   const MAX_PENDING_DIRTY_NODES = 1200;
@@ -485,6 +519,8 @@
         `#${MENU_ID}{position:fixed;z-index:2147483640;-webkit-app-region:no-drag;app-region:no-drag;min-width:172px;padding:4px;border-radius:10px;border:1px solid var(--ag-host-border,rgba(255,255,255,0.12));background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#1c1e24))) 97%,transparent);color:var(--ag-host-fg,#f4f4f5);box-shadow:0 10px 28px rgba(0,0,0,0.36);font-size: 12.5px; line-height: 1.35; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);box-sizing:border-box;transform-origin:top left;will-change:transform,opacity;transition:opacity 140ms ease,transform 150ms cubic-bezier(0.22,1,0.36,1);animation:agTbMenuIn 150ms cubic-bezier(0.22,1,0.36,1) both;}`,
         `#${MENU_ID}[data-placement="top"]{transform-origin:bottom left;animation-name:agTbMenuInTop;}`,
         `#${MENU_ID}[data-theme="light"]{background:color-mix(in srgb,var(--ag-panel-elevated,var(--ag-host-surface-elevated,var(--ag-host-card,#ffffff))) 98%,transparent);color:var(--ag-host-fg,#18181b);border-color:var(--ag-host-border,rgba(15,23,42,0.12));box-shadow:0 10px 28px rgba(15,23,42,0.16);}`,
+        `#${MENU_ID}:focus{outline:none;}`,
+        `#${MENU_ID}:focus-visible{outline:2px solid var(--ag-accent,#338ced);outline-offset:-1px;}`,
         `#${MENU_ID}[hidden]{display:none !important;}`,
         `#${MENU_ID} .ag-tb-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap;transition:transform 120ms cubic-bezier(0.22,1,0.36,1),background-color 120ms ease;}`,
         `#${MENU_ID} .ag-tb-item:hover:not(:disabled){background:rgba(128,128,128,0.18);}`,
@@ -644,16 +680,22 @@
         return openExistingFork(pendingNavRecord);
       }
 
+      const curHrefBeforeStart = readCurrentHref();
+      if (curHrefBeforeStart) lastKnownHref = curHrefBeforeStart;
+      const startEpoch = routeEpoch;
+
       inFlight = true;
       showToast(tFn('turnBranch.creating'), { durationMs: 0 });
       try {
         const point = await resolveSafeForkStepIndex(service, target);
+        if (disposed) return { ok: false, skipped: true, disposed: true };
         const requestPayload = {
           sourceCascadeId: target.sourceCascadeId,
           forkAtStepIndex: point.forkAtStepIndex,
           targetForkWorkspace: 1
         };
         const response = await service.forkConversation(requestPayload);
+        if (disposed) return { ok: false, skipped: true, disposed: true };
         const newCascadeId = String(response?.newCascadeId || '').trim();
         const newProjectId = String(response?.newProjectId || '').trim();
         if (!newCascadeId) {
@@ -675,6 +717,24 @@
         };
         lastForkResult = resultRecord;
 
+        checkRouteChangedAndDiscard();
+        if (routeEpoch !== startEpoch) {
+          resultRecord.navigated = false;
+          resultRecord.deferredByRouteChange = true;
+          pendingNavRecord = resultRecord;
+          const deferredMsg = resultRecord.warnings.length > 0
+            ? tFn('turnBranch.createdWithWarning', { warning: resultRecord.warnings.join(' ') })
+            : (typeof rootScope?.__AG_TR__ === 'function'
+              ? rootScope.__AG_TR__(null, '新分支聊天已创建', '新分支聊天已建立', 'New branched chat created')
+              : tFn('turnBranch.openCreated'));
+          showToast(deferredMsg, {
+            durationMs: 0,
+            actionLabel: tFn('turnBranch.openCreated'),
+            onAction: () => openExistingFork(resultRecord)
+          });
+          return resultRecord;
+        }
+
         const router = findHostRouter(tb, doc);
         const navRes = await navigateToForkedConversation(router, {
           sourceCascadeId: target.sourceCascadeId,
@@ -683,6 +743,7 @@
           parseLayout,
           sameRouteId
         });
+        if (disposed) return { ok: false, skipped: true, disposed: true };
         resultRecord.navigated = Boolean(navRes.ok);
         resultRecord.navDetail = navRes;
 
@@ -704,6 +765,7 @@
         }
         return resultRecord;
       } catch (err) {
+        if (disposed) return { ok: false, skipped: true, disposed: true };
         const msg = describeForkFailure(err, tFn);
         showToast(msg, { durationMs: 5500 });
         return { ok: false, error: msg, code: err?.code || 'fork_failed' };
@@ -725,10 +787,15 @@
         menuEl = doc.getElementById?.(MENU_ID) || doc.createElement('div');
         menuEl.id = MENU_ID;
         menuEl.setAttribute('role', 'menu');
+        menuEl.tabIndex = -1;
+        menuEl.setAttribute('tabindex', '-1');
         menuEl.setAttribute('data-ag-ws-owned', 'true');
         menuEl.setAttribute('data-ag-plugin-i18n', 'true');
         menuEl.classList?.add?.('ag-i18n-skip-editor-instance');
         if (!menuEl.parentElement) doc.body.appendChild(menuEl);
+      } else {
+        menuEl.tabIndex = -1;
+        menuEl.setAttribute('tabindex', '-1');
       }
 
       const target = resolveTurnTargetFromToolbar(tb, { resolvePaneSessionId });
@@ -746,7 +813,10 @@
       itemBtn.setAttribute('role', 'menuitem');
       itemBtn.setAttribute('data-ag-turn-branch-action', 'branch');
       itemBtn.disabled = !canBranch;
-      itemBtn.innerHTML = `${BRANCH_SVG}<span>${tFn('turnBranch.actionLabel')}</span>`;
+      itemBtn.appendChild(createBranchIconEl(doc));
+      const labelSpan = doc.createElement('span');
+      labelSpan.textContent = String(tFn('turnBranch.actionLabel') || '');
+      itemBtn.appendChild(labelSpan);
       itemBtn.addEventListener('click', (ev) => {
         ev.preventDefault?.();
         ev.stopPropagation?.();
@@ -785,8 +855,9 @@
       activeMenuAnchor = btn;
       activeMenuToolbar = tb;
       menuOpenedAtMs = Date.now();
-      try { itemBtn.focus?.({ preventScroll: true }); } catch {
-        try { itemBtn.focus?.(); } catch { }
+      const focusTarget = itemBtn.disabled ? menuEl : itemBtn;
+      try { focusTarget.focus?.({ preventScroll: true }); } catch {
+        try { focusTarget.focus?.(); } catch { }
       }
     }
 
@@ -1107,7 +1178,7 @@
       };
       const onKeyDown = (ev) => {
         if (disposed) return;
-        if (ev.key === 'Escape' && menuEl && !menuEl.hidden) {
+        if ((ev.key === 'Escape' || ev.key === 'Tab') && menuEl && !menuEl.hidden) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
           closeMenu({ restoreFocus: true });
