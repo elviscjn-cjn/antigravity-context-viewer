@@ -1645,7 +1645,7 @@
       const so = st.sortR;
       const max = Math.max(...rows.map((r) => r.k)) || 1;
       rows.sort(so.k === 'name' ? (a, b) => (a.i - b.i) * so.d : sorter(so));
-      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
+      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0" aria-selected="${st.seg === r.id ? 'true' : 'false'}"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
       const tot = sum(rows.map((r) => r.delta));
       return `<div class="tph">${escHtml(t('fsp.c01.tblCtx'))}<span>${escHtml(t('fsp.c01.tblCtxSub', { res: fK(m.res), dyn: fK(Math.max(0, m.ctx - m.res)) }))}</span></div><div class="tw"><table><thead><tr>${thHTML(RCOL, 'R', so, null)}</tr></thead><tbody>${tr}</tbody><tfoot><tr><td>${escHtml(t('fsp.c01.tblTotal'))}</td><td></td><td>${fK(m.ctx)}</td><td>${pctF(m.ctx / W)}%</td><td>100%</td><td>${prev ? dlK(tot) : '—'}</td></tr></tfoot></table></div>`;
     }
@@ -1662,7 +1662,7 @@
       rows.sort(sorter(st.sortL));
       const hc = CELL2COL[st.cell];
       const td = (k, v) => `<td${hc === k ? ' class="hl"' : ''}>${v}</td>`;
-      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
+      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0" aria-selected="${st.round === r.pi ? 'true' : 'false'}"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
       return `<div class="tb2"><div class="tp"><div class="tph">${escHtml(t('fsp.c01.tblPrompt'))}<span>${escHtml(t('fsp.c01.tblPromptSub', { n: N.turns.length }))}</span></div><div class="tw"><table><thead><tr>${thHTML(LCOL, 'L', st.sortL, hc)}</tr></thead><tbody>${tr}</tbody></table></div></div><div class="tp">${rightTableHTML(m)}</div></div>`;
     }
 
@@ -2336,12 +2336,37 @@
     };
     const onGridMouseLeave = () => { syncHostFloatTip(false); };
 
+    const onKeyDown = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        if (st.seg || st.cell || st.round != null || st.rng) {
+          e.preventDefault();
+          e.stopPropagation();
+          st.seg = st.cell = st.round = st.rng = null;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ seg: null, rng: null, round: null, cell: null });
+        }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      const tag = String(target && target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const item = target && target.closest && target.closest('.cell[data-k], tr[data-seg], tr[data-round], [data-wb]');
+      if (item && String(item.tagName || '').toUpperCase() !== 'BUTTON') {
+        e.preventDefault();
+        e.stopPropagation();
+        item.click();
+      }
+    };
+
     cardEl.addEventListener('pointermove', onPointerMove);
     cardEl.addEventListener('mousemove', onGridMouseMove);
     cardEl.addEventListener('mouseleave', onGridMouseLeave);
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -2409,6 +2434,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -2674,7 +2700,7 @@
       }).join('');
       let body = shown.map((r) => {
         const sel = st.sel === r.n;
-        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
+        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}" aria-selected="${sel ? 'true' : 'false'}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
         return sel ? row + `<tr class="dx"><td colspan="${cols.length}">${dxHTML(r, w)}</td></tr>` : row;
       }).join('');
       if (!shown.length) body = `<tr class="none"><td colspan="${cols.length}">${escHtml(t('fsp.c02.noMatch'))}<button type="button" data-a="clr">${escHtml(t('fsp.c02.clearBtn'))}</button></td></tr>`;
@@ -3096,8 +3122,14 @@
         if (k === 'fold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(true); else { st.folded = true; render(); } }
         else if (k === 'unfold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(false); else { st.folded = false; render(); } }
         else if (k === 'fs' && typeof st.opts.onFullscreen === 'function') st.opts.onFullscreen();
-        else if (k === 'clr') { st.filter = 'all'; st.range = null; render(); }
-        else if (k === 'close') { st.sel = null; render(); }
+        else if (k === 'clr') {
+          st.filter = 'all'; st.range = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        }
+        else if (k === 'close') {
+          st.sel = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: null });
+        }
         else if (k === 'prev' || k === 'next') {
           const L = subset();
           const i = L.findIndex((r) => r.n === st.sel);
@@ -3106,9 +3138,70 @@
         }
         return;
       }
-      if (f) { const k = f.dataset.f; st.filter = st.filter === k && k !== 'all' ? 'all' : k; render(); return; }
+      if (f) {
+        const k = f.dataset.f;
+        st.filter = st.filter === k && k !== 'all' ? 'all' : k;
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
       if (th) { const k = th.dataset.k; st.sort = st.sort.k === k ? { k, d: -st.sort.d } : { k, d: -1 }; render(); return; }
       if (tr) { const n = Number(tr.dataset.n); st.sel = st.sel === n ? null : n; render(); }
+    };
+
+    const onKeyDown02 = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        hideSharedTip(tip);
+        if (st.sel != null) st.sel = null;
+        else if (st.range) st.range = null;
+        else if (st.filter !== 'all') st.filter = 'all';
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-rp]');
+      if (cv && st.pg && st.pg.bars.length) {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const G = st.pg;
+          const n = G.bars.length;
+          const curIdx = st.sel != null ? G.bars.findIndex((b, idx) => repOf(idx).n === st.sel) : -1;
+          const k0 = curIdx >= 0 ? curIdx : n;
+          const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
+          st.sel = repOf(k).n;
+          st.scrollTo = st.sel;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (st.sel != null) st.sel = null;
+          else {
+            const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+            st.sel = repOf(idx).n;
+            st.scrollTo = st.sel;
+          }
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const tr = e.target.closest && e.target.closest('tr.r[data-n]');
+      if (tr) {
+        e.preventDefault();
+        e.stopPropagation();
+        tr.click();
+      }
     };
 
     const onMouseHover02 = (e) => {
@@ -3130,6 +3223,7 @@
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown02);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -3174,6 +3268,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown02);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -4060,19 +4155,43 @@
       const cv = e.target.closest && e.target.closest('canvas[data-tr]');
       if (cv && st.pg && st.pg.bars.length && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
+        e.stopPropagation();
         const G = st.pg;
         const n = G.bars.length;
         const k0 = G.sk >= 0 ? G.sk : n;
         const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
         st.sel = G.bars[k].q.n;
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (cv && st.pg && st.pg.bars.length && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.sel != null) st.sel = null;
+        else {
+          const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+          st.sel = st.pg.bars[idx].q.n;
+        }
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        const tag = String(e.target && e.target.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+        const row = e.target.closest && e.target.closest('tr.r[data-n], tr.r[data-cat]');
+        if (row) {
+          e.preventDefault();
+          e.stopPropagation();
+          row.click();
+        }
       } else if (e.key === 'Escape') {
         hideSharedTip(tip);
         if (st.sel != null) st.sel = null;
         else if (st.range) st.range = null;
         else if (st.cat) st.cat = null;
         else return;
+        e.preventDefault();
+        e.stopPropagation();
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
       }
     };
 
