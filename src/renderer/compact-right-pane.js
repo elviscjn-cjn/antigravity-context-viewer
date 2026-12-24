@@ -6998,6 +6998,7 @@
     let adjustingTailOrder = false;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
+    let seenTopbarHostEl = null;
     let cooldownTickTimer = null;
     let cacheWarmthTickTimer = null;
     let pendingRestoreAfterViewerClose = null;
@@ -7372,6 +7373,15 @@
       }, 180);
     }
 
+    function clearRemountBurstTimers() {
+      if (remountBurstTimers.size > 0) {
+        for (const tid of Array.from(remountBurstTimers)) {
+          try { clearTimeout(tid); } catch { }
+        }
+        remountBurstTimers.clear();
+      }
+    }
+
     function scheduleFastRemountBurst() {
       if (disposed || !activeDesired) return;
       if (isDocHidden(doc)) {
@@ -7379,6 +7389,7 @@
         pendingHiddenSync = true;
         return;
       }
+      clearRemountBurstTimers();
       if (typeof requestAnimationFrame === 'function') {
         if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
           try { cancelAnimationFrame(remountBurstRaf); } catch { }
@@ -7830,7 +7841,35 @@
           return;
         }
       }
+      const keyName = String(ev?.key || '');
+      if (
+        ev?.repeat === true
+        || keyName === 'Control'
+        || keyName === 'Meta'
+        || keyName === 'Alt'
+        || keyName === 'Shift'
+        || keyName === 'AltGraph'
+      ) {
+        return;
+      }
       if (activeDesired && (ev?.ctrlKey || ev?.metaKey || ev?.altKey)) {
+        const rightHealthy = Boolean(
+          rootEl
+          && rootEl.isConnected
+          && mountedScrollEl
+          && mountedScrollEl.isConnected
+          && rootEl.parentElement === mountedScrollEl
+        );
+        const curTopbarEl = doc?.getElementById?.(COMPACT_TOPBAR_HOST_ID)
+          || doc?.querySelector?.('[data-ag-compact-topbar="true"]')
+          || null;
+        if (curTopbarEl) seenTopbarHostEl = curTopbarEl;
+        const topbarHealthy = typeof opts.isTopbarMounted === 'function'
+          ? Boolean(opts.isTopbarMounted())
+          : (curTopbarEl
+            ? Boolean(curTopbarEl.isConnected)
+            : (!seenTopbarHostEl || Boolean(seenTopbarHostEl.isConnected)));
+        if (rightHealthy && topbarHealthy) return;
         scheduleFastRemountBurst();
       }
     }
@@ -7908,6 +7947,10 @@
       }
 
       stopRemountWatch();
+      const existingTopbarEl = doc?.getElementById?.(COMPACT_TOPBAR_HOST_ID)
+        || doc?.querySelector?.('[data-ag-compact-topbar="true"]')
+        || null;
+      if (existingTopbarEl) seenTopbarHostEl = existingTopbarEl;
       ensureGlobalListeners();
       return { mounted: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl, isCardLayout: target.isCardLayout };
     }
@@ -9789,6 +9832,7 @@
       removeDuplicateInstances(null);
       mountedScrollEl = null;
       mountedOverviewEl = null;
+      seenTopbarHostEl = null;
     }
 
     function dispose() {
