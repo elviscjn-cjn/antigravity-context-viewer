@@ -5,6 +5,8 @@
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const FILTER_RESULTS_SELECTOR = '[data-testid="ag-sidebar-status-filter-results"]';
   const FILTER_RESULT_ROW_SELECTOR = '[data-ag-sb-result-row="true"]';
+  const RECENT_SECTION_SELECTOR = '[data-testid="ag-sidebar-recent-section"]';
+  const RECENT_ROW_SELECTOR = '[data-ag-recent-row="true"]';
   const SIDEBAR_LIST_SELECTOR = '[data-testid="conversation-list-sidebar"]';
   const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
@@ -573,8 +575,16 @@
       .ag-sbm-row-checkbox:active {
         transform: scale(0.97);
       }
-      ${ROW_SELECTOR}[data-ag-batch-selected="true"] {
+      ${ROW_SELECTOR}[data-ag-batch-selected="true"],
+      ${FILTER_RESULT_ROW_SELECTOR}[data-ag-batch-selected="true"],
+      ${RECENT_ROW_SELECTOR}[data-ag-batch-selected="true"] {
         background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 11%, transparent) !important;
+      }
+      ${FILTER_RESULT_ROW_SELECTOR} .ag-sbm-row-checkbox {
+        margin-right: 0;
+      }
+      ${RECENT_ROW_SELECTOR} .ag-sbm-row-checkbox {
+        margin-right: 6px;
       }
 
       /* 对话主区居中、聊天输入框上方防碰撞单行批量操作动作坞（纯 transform + opacity GPU 动画） */
@@ -1217,13 +1227,18 @@
 
     const sidebarList = doc.querySelector(SIDEBAR_LIST_SELECTOR);
     if (sidebarList && sidebarList.parentElement && sidebarList.parentElement !== doc.body) {
-      const filterBar = typeof sidebarList.parentElement.querySelector === 'function'
-        ? sidebarList.parentElement.querySelector('[data-ag-sidebar-filter="bar"]')
-        : null;
-      if (filterBar && filterBar.parentElement === sidebarList.parentElement) {
-        return { mode: 'before', parent: sidebarList.parentElement, beforeNode: filterBar };
-      }
-      return { mode: 'before', parent: sidebarList.parentElement, beforeNode: sidebarList };
+      const parent = sidebarList.parentElement;
+      const topPluginChild = Array.from(parent.children || []).find((ch) => (
+        ch
+        && ch.nodeType === 1
+        && (
+          ch.getAttribute?.('data-ag-sidebar-filter') === 'bar'
+          || ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-bar'
+          || ch.getAttribute?.('data-testid') === 'ag-sidebar-recent-section'
+          || ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-results'
+        )
+      ));
+      return { mode: 'before', parent, beforeNode: topPluginChild || sidebarList };
     }
 
     const firstRow = doc.querySelector(ROW_SELECTOR);
@@ -1241,6 +1256,11 @@
   function resolveRowCheckboxInsertion(row) {
     if (!row) return null;
     if (typeof row.getAttribute === 'function' && row.getAttribute('data-ag-sb-result-row') === 'true') {
+      return { parent: row, beforeNode: row.firstChild || null };
+    }
+    if (typeof row.getAttribute === 'function' && row.getAttribute('data-ag-recent-row') === 'true') {
+      const leftWrap = typeof row.querySelector === 'function' ? row.querySelector('.ag-sbr-row-left') : null;
+      if (leftWrap) return { parent: leftWrap, beforeNode: leftWrap.firstChild || null };
       return { parent: row, beforeNode: row.firstChild || null };
     }
     if (typeof row.querySelector === 'function') {
@@ -1292,6 +1312,7 @@
     let started = false;
     let disposed = false;
     let lastClickedSessionId = '';
+    let lastClickedSection = '';
     let activeSubpanel = '';
     let activeConfirmSpec = null;
     let latestUndoTx = null;
@@ -1300,6 +1321,7 @@
     let undoCountdownTimer = null;
     let observer = null;
     let filterRenderedHandler = null;
+    let recentRenderedHandler = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
     let batchActionBusy = false;
@@ -1385,10 +1407,24 @@
       return panel;
     }
 
+    function getActiveRecentSection() {
+      if (!doc || typeof doc.querySelector !== 'function') return null;
+      const sec = doc.querySelector(RECENT_SECTION_SELECTOR);
+      if (!sec || sec.isConnected === false || sec.hidden === true) return null;
+      if (sec.style && sec.style.display === 'none') return null;
+      return sec;
+    }
+
     function queryFilterResultRows() {
       const panel = getActiveFilterResultsPanel();
       if (!panel || typeof panel.querySelectorAll !== 'function') return [];
       return Array.from(panel.querySelectorAll(FILTER_RESULT_ROW_SELECTOR) || []);
+    }
+
+    function queryRecentRows() {
+      const sec = getActiveRecentSection();
+      if (!sec || typeof sec.querySelectorAll !== 'function') return [];
+      return Array.from(sec.querySelectorAll(RECENT_ROW_SELECTOR) || []);
     }
 
     function queryNativeRows() {
@@ -1398,10 +1434,10 @@
 
     function queryAllRows() {
       const filterRows = queryFilterResultRows();
+      const recentRows = queryRecentRows();
       const nativeRows = queryNativeRows();
-      if (filterRows.length === 0) return nativeRows;
-      if (nativeRows.length === 0) return filterRows;
-      return [...filterRows, ...nativeRows];
+      if (filterRows.length === 0 && recentRows.length === 0) return nativeRows;
+      return [...filterRows, ...recentRows, ...nativeRows];
     }
 
     function queryVisibleRows() {
@@ -1409,7 +1445,31 @@
       if (panel) {
         return queryFilterResultRows().filter(isRowVisibleInCurrentFilter);
       }
-      return queryNativeRows().filter(isRowVisibleInCurrentFilter);
+      const recentRows = queryRecentRows().filter(isRowVisibleInCurrentFilter);
+      const nativeRows = queryNativeRows().filter(isRowVisibleInCurrentFilter);
+      if (recentRows.length === 0) return nativeRows;
+      return [...recentRows, ...nativeRows];
+    }
+
+    function getRowSectionKind(row) {
+      if (!row || typeof row.getAttribute !== 'function') return 'native';
+      if (row.getAttribute('data-ag-sb-result-row') === 'true') return 'filter';
+      if (row.getAttribute('data-ag-recent-row') === 'true') return 'recent';
+      return 'native';
+    }
+
+    function getVisibleRowEntriesForSection(sectionKind) {
+      let rows;
+      if (sectionKind === 'filter') rows = queryFilterResultRows().filter(isRowVisibleInCurrentFilter);
+      else if (sectionKind === 'recent') rows = queryRecentRows().filter(isRowVisibleInCurrentFilter);
+      else if (sectionKind === 'native') rows = queryNativeRows().filter(isRowVisibleInCurrentFilter);
+      else rows = queryVisibleRows();
+      const entries = [];
+      for (const row of rows) {
+        const sid = extractRowSessionId(row);
+        if (sid) entries.push({ row, sessionId: sid });
+      }
+      return entries;
     }
 
     function getVisibleRowEntries() {
@@ -1419,6 +1479,22 @@
         if (sid) entries.push({ row, sessionId: sid });
       }
       return entries;
+    }
+
+    function dispatchBatchMutated(detail = {}) {
+      try {
+        const target = (win && typeof win.dispatchEvent === 'function')
+          ? win
+          : (doc && typeof doc.dispatchEvent === 'function' ? doc : null);
+        if (!target) return;
+        const EvtCtor = (win && typeof win.CustomEvent === 'function')
+          ? win.CustomEvent
+          : (typeof CustomEvent === 'function' ? CustomEvent : null);
+        const evt = EvtCtor
+          ? new EvtCtor('ag-sidebar-batch-mutated', { detail })
+          : { type: 'ag-sidebar-batch-mutated', detail };
+        target.dispatchEvent(evt);
+      } catch { }
     }
 
     function clearUndoCountdownTimer() {
@@ -1437,7 +1513,7 @@
       }
     }
 
-    function handleRowSelectionToggle(sessionId, event = null) {
+    function handleRowSelectionToggle(sessionId, event = null, sectionKind = '') {
       if (disposed) return;
       const cleanId = String(sessionId || '').trim();
       if (!cleanId) return;
@@ -1445,22 +1521,30 @@
         selectionMode = true;
       }
 
-      const visibleEntries = getVisibleRowEntries();
-      const isShift = Boolean(event && event.shiftKey && lastClickedSessionId && lastClickedSessionId !== cleanId);
+      const activeSection = sectionKind || (getActiveFilterResultsPanel() ? 'filter' : 'native');
+      const canShiftRange = Boolean(
+        event
+        && event.shiftKey
+        && lastClickedSessionId
+        && lastClickedSessionId !== cleanId
+        && (!lastClickedSection || lastClickedSection === activeSection)
+      );
 
-      if (isShift) {
-        const idxA = visibleEntries.findIndex((e) => e.sessionId === lastClickedSessionId);
-        const idxB = visibleEntries.findIndex((e) => e.sessionId === cleanId);
+      if (canShiftRange) {
+        const scopedEntries = getVisibleRowEntriesForSection(activeSection);
+        const idxA = scopedEntries.findIndex((e) => e.sessionId === lastClickedSessionId);
+        const idxB = scopedEntries.findIndex((e) => e.sessionId === cleanId);
         if (idxA >= 0 && idxB >= 0) {
           const startIdx = Math.min(idxA, idxB);
           const endIdx = Math.max(idxA, idxB);
           const shouldSelect = !selectedIds.has(cleanId) || selectedIds.has(lastClickedSessionId);
           for (let i = startIdx; i <= endIdx; i += 1) {
-            const targetSid = visibleEntries[i].sessionId;
+            const targetSid = scopedEntries[i].sessionId;
             if (shouldSelect) selectedIds.add(targetSid);
             else selectedIds.delete(targetSid);
           }
           lastClickedSessionId = cleanId;
+          lastClickedSection = activeSection;
           syncUI();
           return;
         }
@@ -1472,6 +1556,7 @@
         selectedIds.add(cleanId);
       }
       lastClickedSessionId = cleanId;
+      lastClickedSection = activeSection;
       syncUI();
     }
 
@@ -1479,6 +1564,7 @@
       if (!doc || !row) return;
       const sid = extractRowSessionId(row);
       if (!sid) return;
+      const rowSection = getRowSectionKind(row);
 
       let cb = typeof row.querySelector === 'function'
         ? row.querySelector(`[${CHECKBOX_ATTR}="true"]`)
@@ -1500,7 +1586,7 @@
           ev?.preventDefault?.();
           ev?.stopPropagation?.();
           ev?.stopImmediatePropagation?.();
-          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
+          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev, rowSection);
         });
 
         const ins = resolveRowCheckboxInsertion(row);
@@ -1521,7 +1607,7 @@
           ev?.preventDefault?.();
           ev?.stopPropagation?.();
           ev?.stopImmediatePropagation?.();
-          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
+          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev, rowSection);
         };
         row.addEventListener?.('click', onRowClick, true);
         row.setAttribute?.(ROW_BOUND_ATTR, 'true');
@@ -2299,6 +2385,7 @@
           const msg = formatCopy(copy.feedbackPinOk, { count: ids.length });
           showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
           notifyFeedback(msg, 'ok', res);
+          dispatchBatchMutated({ action: 'set_pinned', sessionIds: ids, pinned: nextPinned });
           syncUI();
         } else {
           notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Pin failed' }), 'err', res);
@@ -2441,6 +2528,7 @@
           const msg = formatCopy(copy.feedbackArchiveOk, { count: ids.length });
           showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
           notifyFeedback(msg, 'ok', res);
+          dispatchBatchMutated({ action: 'set_archived', sessionIds: ids, archived: true });
           selectedIds.clear();
           syncUI();
         } else {
@@ -2772,6 +2860,11 @@
           backupDir: res.backupDir
         });
         notifyFeedback(msg, 'ok', res);
+        dispatchBatchMutated({
+          action: isMigrate ? 'migrate' : 'delete',
+          sessionIds: ids,
+          targetProject: isMigrate ? (res.targetProject?.projectName || specRef.targetProject) : undefined
+        });
         syncUI();
         return res;
       } catch (err) {
@@ -2837,6 +2930,12 @@
           if (typeof options.onUndoRestored === 'function') {
             try { options.onUndoRestored(res); } catch { }
           }
+          dispatchBatchMutated({
+            action: 'undo',
+            txId: res.txId,
+            undoneAction: res.action,
+            restoredIds: Array.from(restoredSet)
+          });
           syncUI();
         } else {
           notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Undo failed' }), 'err', res);
@@ -2925,6 +3024,7 @@
         try { doc.body.removeAttribute('data-ag-batch-mode'); } catch { }
       }
       try { doc?.querySelector?.(FILTER_RESULTS_SELECTOR)?.removeAttribute?.('data-ag-batch-mode'); } catch { }
+      try { doc?.querySelector?.(RECENT_SECTION_SELECTOR)?.removeAttribute?.('data-ag-batch-mode'); } catch { }
     }
 
     function removeHeaderBarOnly() {
@@ -2955,6 +3055,13 @@
         try { evtTarget?.removeEventListener?.('ag-sidebar-filter-rendered', filterRenderedHandler); } catch { }
       }
       filterRenderedHandler = null;
+      if (recentRenderedHandler) {
+        const evtTarget = (win && typeof win.removeEventListener === 'function')
+          ? win
+          : (doc && typeof doc.removeEventListener === 'function' ? doc : null);
+        try { evtTarget?.removeEventListener?.('ag-sidebar-recent-rendered', recentRenderedHandler); } catch { }
+      }
+      recentRenderedHandler = null;
     }
 
     function ensureActiveWatchers() {
@@ -3053,11 +3160,26 @@
         }
       }
 
+      if (!recentRenderedHandler) {
+        const evtTarget = (win && typeof win.addEventListener === 'function')
+          ? win
+          : (doc && typeof doc.addEventListener === 'function' ? doc : null);
+        if (evtTarget) {
+          recentRenderedHandler = () => {
+            if (disposed || !started) return;
+            syncUI();
+          };
+          evtTarget.addEventListener('ag-sidebar-recent-rendered', recentRenderedHandler);
+        }
+      }
+
       const isFilterResultsRelevantNode = (n) => {
         if (!n || n.nodeType !== 1) return false;
         if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return false;
         if (n.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-results') return true;
         if (n.getAttribute?.('data-ag-sb-result-row') === 'true') return true;
+        if (n.getAttribute?.('data-testid') === 'ag-sidebar-recent-section') return true;
+        if (n.getAttribute?.('data-ag-recent-row') === 'true') return true;
         return false;
       };
       const isBatchPluginOwnedNode = (n) => {
@@ -3165,6 +3287,11 @@
         if (selectionMode) filterPanel.setAttribute('data-ag-batch-mode', 'true');
         else filterPanel.removeAttribute?.('data-ag-batch-mode');
       }
+      const recentSection = doc.querySelector?.(RECENT_SECTION_SELECTOR);
+      if (recentSection && typeof recentSection.setAttribute === 'function') {
+        if (selectionMode) recentSection.setAttribute('data-ag-batch-mode', 'true');
+        else recentSection.removeAttribute?.('data-ag-batch-mode');
+      }
 
       const rows = queryAllRows();
       for (const row of rows) {
@@ -3190,6 +3317,7 @@
       selectionMode = false;
       selectedIds.clear();
       lastClickedSessionId = '';
+      lastClickedSection = '';
       activeSubpanel = '';
       syncUI();
     }
@@ -3215,6 +3343,7 @@
       if (disposed) return [];
       selectedIds.clear();
       lastClickedSessionId = '';
+      lastClickedSection = '';
       syncUI();
       return [];
     }
@@ -3222,9 +3351,13 @@
     function invertSelection() {
       if (disposed) return [];
       if (!selectionMode) selectionMode = true;
+      const uniqueVisibleIds = new Set();
       for (const entry of getVisibleRowEntries()) {
-        if (selectedIds.has(entry.sessionId)) selectedIds.delete(entry.sessionId);
-        else selectedIds.add(entry.sessionId);
+        uniqueVisibleIds.add(entry.sessionId);
+      }
+      for (const sid of uniqueVisibleIds) {
+        if (selectedIds.has(sid)) selectedIds.delete(sid);
+        else selectedIds.add(sid);
       }
       syncUI();
       return Array.from(selectedIds);

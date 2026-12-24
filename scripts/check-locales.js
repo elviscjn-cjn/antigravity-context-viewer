@@ -167,6 +167,7 @@ function buildSourceCatalog() {
     ['aux-file-tabs.js', 'AUX_FILE_TABS_I18N', 'auxFileTabs'],
     ['composer-drafts.js', 'COMPOSER_DRAFTS_I18N', 'composerDrafts'],
     ['sidebar-status.js', 'SIDEBAR_STATUS_I18N', 'sidebarStatus'],
+    ['sidebar-recent.js', 'SIDEBAR_RECENT_I18N', 'sidebarRecent'],
     ['compact-right-pane.js', 'COMPACT_I18N', 'compactRightPane'],
     ['main.js', 'SESSION_FOUR_VIEWS_I18N', 'sessionFourViews'],
     ['model-speed-compare.js', 'SPEED_COMPARE_I18N', 'speedCompare'],

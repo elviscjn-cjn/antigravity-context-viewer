@@ -683,7 +683,7 @@
     doc.head.appendChild(st);
   }
   const TREE_MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|bmp|avif|mp4|webm|og[gv]|heic|heif|tiff?|psd|raw|dng|cr[23]|nef|arw|raf|orf|rw2|mkv|avi|mov|m4v|wmv|flv)$/i;
-  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
+  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"], [data-ag-recent-row="true"]';
   const SIDEBAR_CONTEXT_MENU_MODES = Object.freeze(['enhanced', 'compat', 'native']);
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(SIDEBAR_CONTEXT_MENU_MODES);
 
@@ -1137,7 +1137,8 @@
     if (!el || typeof el.closest !== 'function') return null;
     const row = el.closest(SIDEBAR_ROW_SELECTOR);
     if (!row) return null;
-    const isFilterResultRow = row.getAttribute?.('data-ag-sb-result-row') === 'true';
+    const isFilterResultRow = row.getAttribute?.('data-ag-sb-result-row') === 'true'
+      || row.getAttribute?.('data-ag-recent-row') === 'true';
     if (!isFilterResultRow && el.closest('[data-ag-ws-owned="true"]')) return null;
     let sessionId = String(row.getAttribute?.('data-cascade-id') || '').trim();
     if (!sessionId) {
@@ -3744,7 +3745,15 @@
       menu.appendChild(statusTrigger);
       menu.appendChild(exportBtn);
 
-      const kebabBtn = row?.querySelector?.('button[data-testid="conversation-kebab"]');
+      let kebabBtn = row?.querySelector?.('button[data-testid="conversation-kebab"]') || null;
+      if (!kebabBtn && sessionId && doc && typeof doc.querySelectorAll === 'function') {
+        const sidLower = String(sessionId).trim().toLowerCase();
+        const nativeRows = Array.from(doc.querySelectorAll('[data-testid="conversation-row-sidebar"]') || []);
+        const matchedNative = nativeRows.find((r) => String(r.getAttribute?.('data-cascade-id') || '').trim().toLowerCase() === sidLower);
+        if (matchedNative) {
+          kebabBtn = matchedNative.querySelector?.('button[data-testid="conversation-kebab"]') || null;
+        }
+      }
       if (kebabBtn) {
         const sep = doc.createElement('div');
         sep.className = 'ag-cm-sep';
@@ -3794,7 +3803,8 @@
         if (sidebarContextMenuMode === 'native') {
           return;
         }
-        const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
+        const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true'
+          || rowHit.row?.getAttribute?.('data-ag-recent-row') === 'true';
         if (sidebarContextMenuMode === 'compat' && !isFilterResultRow && isNativeContextMenuCompatSupported(win, options)) {
           closeMenu();
           stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
