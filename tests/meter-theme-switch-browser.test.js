@@ -507,7 +507,7 @@ test('主题三态开关：主线程被阻塞时滑块位移仍按时间推进�
         rafTicksAfterBlock: ticksAfterBlock,
         xBefore,
         xAfterFrame,
-        travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 192,
+        travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 176,
         finalState: ctrl.getState(),
         startX: before
       };
@@ -526,10 +526,10 @@ test('主题三态开关：主线程被阻塞时滑块位移仍按时间推进�
   const diag = `dur=${res.dur}ms block=${res.blockMs}ms | x ${res.xBefore}→${res.xAfterFrame} | animT ${res.animCurrentTimeBefore}→${res.animCurrentTimeAfterFrame} | timeline ${res.timelineBefore}→${res.timelineAfterBlock} | startTime ${res.startTimeBefore} | pending ${res.pendingBefore} | rAF ${res.rafTicksDuringBlock}`;
   console.log(`[theme-block] ${diag} | final=${JSON.stringify(res.finalState)}`);
   assert.ok(
-    (timeAdvance != null && timeAdvance >= res.blockMs - 5) || (res.xAfterFrame >= (res.travelPx || 192) - 2),
+    (timeAdvance != null && timeAdvance >= res.blockMs - 5) || (res.xAfterFrame >= (res.travelPx || 176) - 2),
     `动画时间轴必须不受主线程阻塞影响：${diag}`
   );
-  assert.ok(xAdvance >= (res.travelPx || 192) * 0.2, `滑块视觉位置必须在阻塞结束后同步追平：${diag}`);
+  assert.ok(xAdvance >= (res.travelPx || 176) * 0.2, `滑块视觉位置必须在阻塞结束后同步追平：${diag}`);
   assert.equal(res.finalState.animating, false);
   assert.equal(res.finalState.thumbAnimating, false);
   assert.ok(Math.abs(res.finalState.progress - 1) < 0.001, `最终必须精确落在浅色档：${res.finalState.progress}`);
@@ -547,7 +547,7 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
       await new Promise(r => setTimeout(r, 1400));
       const frames = fx.frames;
       const facts = fx.readSurfaceFacts();
-      return { frames, facts, travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 192, hostBounds: ctrl.host.getBoundingClientRect().toJSON ? ctrl.host.getBoundingClientRect().toJSON() : null };
+      return { frames, facts, travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 176, hostBounds: ctrl.host.getBoundingClientRect().toJSON ? ctrl.host.getBoundingClientRect().toJSON() : null };
     })()`);
   });
   if (res.skipped) {
@@ -556,7 +556,7 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
   }
   const frames = res.frames.filter(f => f.thumbX != null);
   assert.ok(frames.length > 60, `采样帧数不足：${frames.length}`);
-  const travel = res.travelPx || 192;
+  const travel = res.travelPx || 176;
   let maxJump = 0;
   let maxGap = 0;
   for (let i = 1; i < frames.length; i++) {
@@ -858,7 +858,7 @@ test('主题三态开关：6 种客户端×系统组合均与标题栏协调（�
   }
 });
 
-test('7. Issue #179 / v1.1.14: 紧凑三态主题开关真实尺寸(约56x21px)、三档直点、拖动换算与窄窗不挤压原生菜单', async (t) => {
+test('7. Issue #179 / v1.1.14+: 紧凑三态主题开关真实尺寸(约62x26px)、三档直点、拖动换算与窄窗不挤压原生菜单', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
     t.skip('未检测到本机 Chrome/Edge，跳过真实 Chromium 浏览器验收');
@@ -959,8 +959,8 @@ test('7. Issue #179 / v1.1.14: 紧凑三态主题开关真实尺寸(约56x21px)�
       };
     })()`);
 
-    assert.ok(layout.host.width >= 52 && layout.host.width <= 60, `收窄后开关实际宽度应约 56px，实测 ${layout.host.width}`);
-    assert.ok(layout.host.height >= 19 && layout.host.height <= 23, `开关高度应保持约 21px 不撑高菜单栏，实测 ${layout.host.height}`);
+    assert.ok(layout.host.width >= 58 && layout.host.width <= 66, `紧凑优化后开关实际宽度应约 62px，实测 ${layout.host.width}`);
+    assert.ok(layout.host.height >= 24 && layout.host.height <= 28, `开关高度应保持约 26px 不撑高菜单栏，实测 ${layout.host.height}`);
     assert.equal(layout.staticIcons, 3, '轨道底层必须含 3 枚静态档位轮廓图标使三态一眼可辨');
     assert.ok(layout.menus[2].right < layout.host.left, `360px 窄窗下不得挤压原生菜单: viewRight=${layout.menus[2].right}, switchLeft=${layout.host.left}`);
     assert.ok(layout.host.right <= layout.menubar.width + 1, '360px 窄窗下开关不得溢出菜单栏');
