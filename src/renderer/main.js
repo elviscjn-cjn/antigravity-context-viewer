@@ -80278,11 +80278,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               getTheme: getThemeFn,
               getLang: getLangFn,
               activeConversationId: state.route || '',
+              getActiveConversationId: () => state.route || '',
               getCurrentSessionId: () => state.route || '',
               fetchStorageStats: (payload) => invokePluginBackendRoute('/session-storage-stats', payload),
-              invokeReclaim: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
-              reclaimTempStorage: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
-              restoreReclaimedStorage: (txId) => invokePluginBackendRoute('/session-storage-reclaim', { action: 'restore', txId })
+              onReclaimStorage: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
+              onRestoreStorage: (txId) => invokePluginBackendRoute('/session-storage-reclaim', { action: 'restore', txId })
             });
             if (typeof sessionStorageUiCtrl?.mount === 'function') sessionStorageUiCtrl.mount();
             else if (typeof sessionStorageUiCtrl?.start === 'function') sessionStorageUiCtrl.start();
@@ -80290,12 +80290,66 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         } catch { }
         try {
           if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
+            let lastNavTurnIdx = null;
+            const collectNativeDomUserMessages = () => {
+              if (typeof document?.querySelectorAll !== 'function') return [];
+              const nodes = Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]'));
+              return nodes.map((elNode, idx) => ({
+                role: 'user',
+                stepIndex: Number(elNode.getAttribute?.('data-ag-step-index') ?? idx),
+                turnIndex: idx + 1,
+                text: String(elNode.textContent || '').trim().slice(0, 240),
+                _domEl: elNode
+              }));
+            };
             cmdPaletteNavUiCtrl = globalThis.__AGCommandPaletteAndNav.createCommandPaletteAndNavController({
               document,
               window: typeof window !== 'undefined' ? window : null,
               getTheme: getThemeFn,
               getLang: getLangFn,
               getCurrentSessionId: () => state.route || '',
+              getCurrentStepIndex: () => lastNavTurnIdx,
+              getCurrentSessionMessages: () => {
+                const domTurns = collectNativeDomUserMessages();
+                if (domTurns.length > 0) return domTurns;
+                const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
+                return tlTurns.map((tItem, idx) => ({
+                  role: 'user',
+                  stepIndex: Number(tItem?.userStepIndex ?? tItem?.startStepIndex ?? idx),
+                  turnIndex: idx + 1,
+                  text: String(tItem?.preview || tItem?.userPreview || '').slice(0, 240)
+                }));
+              },
+              onJumpToMessage: (targetInfo = {}) => {
+                const targetCid = String(targetInfo?.cascadeId || state.route || '').trim();
+                const stepIdx = Number(targetInfo?.stepIndex ?? 0);
+                lastNavTurnIdx = Number.isFinite(stepIdx) ? stepIdx : null;
+                const performLocalScroll = () => {
+                  try {
+                    const rpJump = globalThis.__AGRightPaneSession?.locateAndJumpToNativeMessage;
+                    if (typeof rpJump === 'function') {
+                      const jr = rpJump({ sessionId: targetCid, stepIndex: stepIdx, hostDocument: document });
+                      if (jr && jr.ok) return true;
+                    }
+                  } catch { }
+                  const domTurns = collectNativeDomUserMessages();
+                  const hit = domTurns.find(x => x.stepIndex === stepIdx) || domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))];
+                  if (hit?._domEl && typeof hit._domEl.scrollIntoView === 'function') {
+                    hit._domEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return true;
+                  }
+                  return false;
+                };
+                if (targetCid && state.route && !sameRouteId(targetCid, state.route)) {
+                  const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, a[href*="/c/${targetCid}"]`);
+                  if (rowLink && typeof rowLink.click === 'function') {
+                    rowLink.click();
+                    setTimeout(performLocalScroll, 240);
+                    return { ok: true, switchedSession: true };
+                  }
+                }
+                return { ok: performLocalScroll() };
+              },
               getDisplayMode: () => displayMode,
               onToggleDisplayMode: () => {
                 if (displayMode === 'compact') switchToFullModeAndReveal();

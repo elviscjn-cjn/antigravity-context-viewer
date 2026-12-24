@@ -3555,10 +3555,42 @@
         dom.keydownBound = true;
       }
       renderAll();
+      try {
+        enhanceCodeBlocks();
+        enhanceMessageStars();
+        const MutationObs = (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
+        if (MutationObs && doc.body && options.observeChatDom !== false && !dom.chatObserver) {
+          let enhanceRaf = null;
+          dom.chatObserver = new MutationObs((mutations) => {
+            if (enhanceRaf != null) return;
+            let relevant = false;
+            for (const m of mutations) {
+              const tgt = m?.target;
+              if (tgt && (tgt.id === 'ag-cmdk-nav-root' || (typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root, #ag-context-meter, [data-ag-ws-owned="true"]')))) {
+                continue;
+              }
+              relevant = true;
+              break;
+            }
+            if (!relevant) return;
+            const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 60);
+            enhanceRaf = sched(() => {
+              enhanceRaf = null;
+              try { enhanceCodeBlocks(); } catch { }
+              try { enhanceMessageStars(); } catch { }
+            });
+          });
+          dom.chatObserver.observe(doc.body, { childList: true, subtree: true });
+        }
+      } catch { }
       return api;
     }
 
     function dispose() {
+      if (dom.chatObserver) {
+        try { dom.chatObserver.disconnect(); } catch { }
+        dom.chatObserver = null;
+      }
       if (typeof doc !== 'undefined' && doc && typeof doc.removeEventListener === 'function' && dom.keydownBound) {
         doc.removeEventListener('keydown', handleKeyDown, true);
         dom.keydownBound = false;
@@ -3681,8 +3713,9 @@
     function enhanceMessageStars(scope) {
       const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
       if (!target || typeof target.querySelectorAll !== 'function') return 0;
-      const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index]');
+      const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]');
       let attached = 0;
+      let nativeFallbackStep = 0;
       for (const node of nodes) {
         if (!node || typeof node.getAttribute !== 'function') continue;
         if (hasClassToken(node, 'ag-msg-star')) continue;
@@ -3690,7 +3723,13 @@
         if (typeof node.closest === 'function' && node.closest('.ag-msg-star')) continue;
         if (node.getAttribute(STAR_ATTACHED_ATTR) === 'true') continue;
         if (typeof node.querySelector === 'function' && node.querySelector('.ag-msg-star')) continue;
-        const stepRaw = node.getAttribute('data-ag-step-index');
+        let stepRaw = node.getAttribute('data-ag-step-index');
+        const isNativeUserNode = node.getAttribute('data-testid') === 'user-message' || node.getAttribute('data-testid') === 'user-input-step';
+        if ((stepRaw == null || stepRaw === '') && isNativeUserNode) {
+          stepRaw = String(nativeFallbackStep);
+          try { node.setAttribute('data-ag-step-index', stepRaw); } catch { }
+        }
+        if (isNativeUserNode) nativeFallbackStep += 1;
         if (stepRaw == null || stepRaw === '') continue;
         const stepIndex = Number(stepRaw);
         if (!Number.isFinite(stepIndex)) continue;
