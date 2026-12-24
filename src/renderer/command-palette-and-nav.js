@@ -1991,8 +1991,33 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
   font-size: 13px;
+}
+#ag-cmdk-nav-root .ag-cp-drawer-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add:hover {
+  background: var(--ag-cp-hover);
+  border-color: var(--ag-cp-border-strong);
 }
 #ag-cmdk-nav-root .ag-cp-bookmark-row,
 #ag-cmdk-nav-root .ag-sc-row {
@@ -2056,6 +2081,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
 }
 .ag-msg-star,
 #ag-cmdk-nav-root .ag-msg-star {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2066,18 +2093,23 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ag-cp-muted, rgba(161, 161, 170, 0.72));
+  color: var(--ag-cp-muted, rgba(161, 161, 170, 0.78));
   cursor: pointer;
-  opacity: 0.36;
+  pointer-events: auto;
+  opacity: 0.48;
   vertical-align: middle;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity 120ms ease, transform 120ms ease, color 120ms ease;
 }
 .ag-msg-star:hover,
-.ag-msg-star.is-active,
-#ag-cmdk-nav-root .ag-msg-star:hover,
-#ag-cmdk-nav-root .ag-msg-star.is-active {
+#ag-cmdk-nav-root .ag-msg-star:hover {
   opacity: 1;
   color: var(--ag-cp-accent, #4f8cff);
+  transform: translate3d(0, -1px, 0);
+}
+.ag-msg-star.is-active,
+#ag-cmdk-nav-root .ag-msg-star.is-active {
+  opacity: 1;
+  color: var(--ag-cp-star-active, #f59e0b);
   transform: translate3d(0, -1px, 0);
 }
 .ag-cb-bar,
@@ -2271,7 +2303,11 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     const initialLangRaw = options.lang != null ? options.lang : safeInvoke(options.getLang, '');
     let lang = normalizeLang(initialLangRaw);
     let copy = getCopy(lang);
-    const storage = resolveStorage(options.storage);
+    const storageCandidate = options.storage
+      || (options.window && options.window.localStorage)
+      || (doc && doc.defaultView && doc.defaultView.localStorage)
+      || null;
+    const storage = resolveStorage(storageCandidate);
     const envSource = options.env !== undefined
       ? options.env
       : (typeof process !== 'undefined' && process.env ? process.env : {});
@@ -2553,6 +2589,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       ? options.getCurrentSessionMessages
       : () => [];
     const onJumpToMessage = typeof options.onJumpToMessage === 'function' ? options.onJumpToMessage : null;
+    const onBookmarkToggle = typeof options.onBookmarkToggle === 'function' ? options.onBookmarkToggle : null;
     const resolveNavigationTarget = typeof options.resolveNavigationTarget === 'function' ? options.resolveNavigationTarget : null;
     const hoverCollapseDelayMs = Number.isFinite(Number(options.hoverCollapseDelayMs)) ? Math.max(0, Number(options.hoverCollapseDelayMs)) : 500;
     const throttleMs = Number.isFinite(Number(options.throttleMs)) ? Math.max(0, Number(options.throttleMs)) : 16;
@@ -2586,6 +2623,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     };
 
     const mountedStars = new Set();
+    const handledStarEvents = new WeakSet();
+    const boundStarButtons = new WeakSet();
+    let controllerDisposed = false;
     let questionCountThrottleTimer = null;
     let questionCountDirty = false;
     let lastQuestionCountRefreshAt = 0;
@@ -3193,15 +3233,218 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       return next;
     }
 
-    function resolveActiveSession() {
+    function extractSessionIdFromPathname(winObj) {
+      try {
+        const pathStr = String((winObj && winObj.location && winObj.location.pathname) || '');
+        const match = pathStr.match(/\/c\/([^/?#]+)/);
+        if (match && match[1]) {
+          const decoded = decodeURIComponent(match[1]).trim();
+          if (decoded && decoded !== 'default') return decoded;
+        }
+      } catch { }
+      return '';
+    }
+
+    function extractDomActiveSessionId() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return '';
+      try {
+        const views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
+        for (const view of views) {
+          if (!view || view.hidden === true || typeof view.getAttribute !== 'function') continue;
+          const cid = String(view.getAttribute('data-cascade-id') || view.getAttribute('data-session-id') || '').trim();
+          if (cid && cid !== 'default') return cid;
+        }
+      } catch { }
+      return '';
+    }
+
+    function resolveActiveSession(opts) {
+      const fastOnly = Boolean(opts && opts.fastOnly);
       const session = getCurrentSession();
       if (typeof session === 'string') {
         const cascadeId = session.trim();
-        return cascadeId ? { cascadeId } : {};
+        if (cascadeId && cascadeId !== 'default') return { cascadeId };
+      } else if (session && typeof session === 'object') {
+        const cascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
+        if (cascadeId && cascadeId !== 'default') {
+          return !session.cascadeId ? { ...session, cascadeId } : session;
+        }
       }
-      if (!session || typeof session !== 'object') return {};
-      const cascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
-      return cascadeId && !session.cascadeId ? { ...session, cascadeId } : session;
+      if (dom.observedConvEl && dom.observedConvEl.isConnected !== false && dom.observedConvEl.hidden !== true && typeof dom.observedConvEl.getAttribute === 'function') {
+        const cachedDomId = String(dom.observedConvEl.getAttribute('data-cascade-id') || dom.observedConvEl.getAttribute('data-session-id') || '').trim();
+        if (cachedDomId && cachedDomId !== 'default') {
+          return (session && typeof session === 'object') ? { ...session, cascadeId: cachedDomId } : { cascadeId: cachedDomId };
+        }
+      }
+      const pathId = extractSessionIdFromPathname(navWindow);
+      if (pathId) {
+        return (session && typeof session === 'object') ? { ...session, cascadeId: pathId } : { cascadeId: pathId };
+      }
+      if (!fastOnly) {
+        const domId = extractDomActiveSessionId();
+        if (domId) {
+          return (session && typeof session === 'object') ? { ...session, cascadeId: domId } : { cascadeId: domId };
+        }
+      }
+      return (session && typeof session === 'object') ? session : {};
+    }
+
+    function extractStepIndexFromFiber(node) {
+      if (!node || typeof node !== 'object') return null;
+      try {
+        const keys = Object.keys(node);
+        const fiberKey = keys.find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+        if (!fiberKey) return null;
+        let fiber = node[fiberKey];
+        let hops = 0;
+        while (fiber && hops < 12) {
+          const props = fiber.memoizedProps;
+          if (props && typeof props === 'object') {
+            const raw = props.stepIndex
+              ?? props.step?.metadata?.sourceTrajectoryStepInfo?.stepIndex
+              ?? props.step?.stepIndex
+              ?? props.step?.index;
+            if (raw != null && raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0) {
+              return Math.trunc(Number(raw));
+            }
+          }
+          fiber = fiber.return;
+          hops += 1;
+        }
+      } catch { }
+      return null;
+    }
+
+    function findHostMessageNodeForStar(starEl) {
+      if (!starEl) return null;
+      let cur = starEl.parentNode;
+      let guard = 0;
+      while (cur && guard < 8) {
+        if (typeof cur.getAttribute === 'function') {
+          if (
+            cur.getAttribute(STAR_ATTACHED_ATTR) === 'true'
+            || cur.getAttribute('data-ag-step-index') != null
+            || cur.getAttribute('data-ag-message-role') != null
+            || cur.getAttribute('data-testid') === 'user-message'
+            || cur.getAttribute('data-testid') === 'user-input-step'
+            || cur.getAttribute('data-message-author-role') != null
+          ) {
+            return cur;
+          }
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return starEl.parentNode || null;
+    }
+
+    function resolveCascadeIdForNode(starEl, msgNode) {
+      const explicitFlag = starEl && typeof starEl.getAttribute === 'function'
+        ? starEl.getAttribute('data-ag-explicit-cascade-id') === 'true'
+        : false;
+      if (explicitFlag) {
+        const explicitCid = String(starEl.getAttribute('data-ag-cascade-id') || '').trim();
+        if (explicitCid && explicitCid !== 'default') return explicitCid;
+      }
+      let cur = msgNode || (starEl && starEl.parentNode) || starEl;
+      let guard = 0;
+      while (cur && guard < 24) {
+        if (typeof cur.getAttribute === 'function') {
+          const domCid = String(
+            cur.getAttribute('data-ag-cascade-id')
+            || cur.getAttribute('data-cascade-id')
+            || cur.getAttribute('data-session-id')
+            || ''
+          ).trim();
+          if (domCid && domCid !== 'default') return domCid;
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      const activeCid = String(resolveActiveSession().cascadeId || '').trim();
+      if (activeCid && activeCid !== 'default') return activeCid;
+      const fallbackAttr = starEl && typeof starEl.getAttribute === 'function'
+        ? String(starEl.getAttribute('data-ag-cascade-id') || '').trim()
+        : '';
+      return fallbackAttr && fallbackAttr !== 'default' ? fallbackAttr : '';
+    }
+
+    function extractMessagePreviewFromNode(msgNode) {
+      if (!msgNode) return '';
+      try {
+        const rawText = typeof msgNode.textContent === 'string' ? msgNode.textContent : '';
+        return rawText.replace(/\s+/g, ' ').trim().slice(0, 140);
+      } catch {
+        return '';
+      }
+    }
+
+    function resolveFallbackCurrentPosition(messages) {
+      const msgList = Array.isArray(messages) ? messages : [];
+      const candidateStars = [];
+      if (mountedStars.size > 0) {
+        for (const s of Array.from(mountedStars)) {
+          if (s && s.isConnected !== false) candidateStars.push(s);
+        }
+      } else if (doc && typeof doc.querySelectorAll === 'function') {
+        try {
+          for (const s of doc.querySelectorAll('.ag-msg-star')) {
+            if (s && s.isConnected !== false) candidateStars.push(s);
+          }
+        } catch { }
+      }
+      if (candidateStars.length > 0) {
+        const winH = Number((navWindow && navWindow.innerHeight) || (doc && doc.documentElement && doc.documentElement.clientHeight) || 0) || 0;
+        const centerY = winH > 0 ? winH * 0.45 : 0;
+        let bestStar = null;
+        let bestDist = Infinity;
+        for (const star of candidateStars) {
+          const hostNode = findHostMessageNodeForStar(star);
+          const rectHost = hostNode && typeof hostNode.getBoundingClientRect === 'function'
+            ? hostNode.getBoundingClientRect()
+            : (typeof star.getBoundingClientRect === 'function' ? star.getBoundingClientRect() : null);
+          if (rectHost && rectHost.height > 0 && winH > 0) {
+            const mid = (rectHost.top + rectHost.bottom) / 2;
+            const inView = rectHost.bottom >= 0 && rectHost.top <= winH;
+            const dist = Math.abs(mid - centerY) + (inView ? 0 : 10000);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestStar = star;
+            }
+          }
+        }
+        const chosenStar = bestStar || candidateStars[candidateStars.length - 1];
+        if (chosenStar && typeof chosenStar.getAttribute === 'function') {
+          const sRaw = chosenStar.getAttribute('data-ag-step-index');
+          const tRaw = chosenStar.getAttribute('data-ag-turn-index');
+          const stepIdx = sRaw != null && sRaw !== '' && Number.isFinite(Number(sRaw)) ? Math.trunc(Number(sRaw)) : null;
+          const turnIdx = tRaw != null && tRaw !== '' && Number.isFinite(Number(tRaw)) ? Math.trunc(Number(tRaw)) : null;
+          if (stepIdx != null || turnIdx != null) {
+            const hostNode = findHostMessageNodeForStar(chosenStar);
+            return {
+              stepIndex: stepIdx,
+              turnIndex: turnIdx,
+              role: chosenStar.getAttribute('data-ag-role') || 'user',
+              preview: extractMessagePreviewFromNode(hostNode)
+            };
+          }
+        }
+      }
+      for (let i = msgList.length - 1; i >= 0; i -= 1) {
+        const m = msgList[i];
+        if (!m) continue;
+        const stepIdx = m.stepIndex != null && Number.isFinite(Number(m.stepIndex)) ? Math.trunc(Number(m.stepIndex)) : null;
+        const turnIdx = m.turnIndex != null && Number.isFinite(Number(m.turnIndex)) ? Math.trunc(Number(m.turnIndex)) : null;
+        if (stepIdx != null || turnIdx != null) {
+          return {
+            stepIndex: stepIdx,
+            turnIndex: turnIdx,
+            role: m.role || 'user',
+            preview: String(m.text || '').trim()
+          };
+        }
+      }
+      return null;
     }
 
     function toggleBookmarkAt(bookmarkInput = {}) {
@@ -3209,12 +3452,21 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       const cascadeId = String(bookmarkInput.cascadeId || session.cascadeId || '').trim();
       if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
       let stepIndex = bookmarkInput.stepIndex;
+      if (stepIndex === '') stepIndex = null;
       if (stepIndex == null) stepIndex = getCurrentStepIndex();
       if (stepIndex != null && !Number.isFinite(Number(stepIndex))) stepIndex = null;
-      let turnIndex = bookmarkInput.turnIndex != null && Number.isFinite(Number(bookmarkInput.turnIndex))
+      let turnIndex = bookmarkInput.turnIndex != null && bookmarkInput.turnIndex !== '' && Number.isFinite(Number(bookmarkInput.turnIndex))
         ? Math.trunc(Number(bookmarkInput.turnIndex))
         : null;
       const messages = getCurrentSessionMessages() || [];
+      let fallbackPos = null;
+      if (stepIndex == null && turnIndex == null) {
+        fallbackPos = resolveFallbackCurrentPosition(messages);
+        if (fallbackPos) {
+          stepIndex = fallbackPos.stepIndex;
+          turnIndex = fallbackPos.turnIndex;
+        }
+      }
       let message = null;
       if (stepIndex != null) {
         message = messages.find((m) => m && m.stepIndex != null && Number(m.stepIndex) === Math.trunc(Number(stepIndex))) || null;
@@ -3231,13 +3483,19 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         cascadeId,
         stepIndex: normalizedStep,
         turnIndex,
-        role: bookmarkInput.role || (message && message.role) || 'user',
-        preview: bookmarkInput.preview || (message && message.text) || session.title || '',
+        role: bookmarkInput.role || (fallbackPos && fallbackPos.role) || (message && message.role) || 'user',
+        preview: bookmarkInput.preview || (message && message.text) || (fallbackPos && fallbackPos.preview) || session.title || '',
         createdAt: bookmarkInput.createdAt != null ? bookmarkInput.createdAt : nowFn()
       };
       const result = bookmarkStore.toggle(payload);
       renderAll();
       refreshStarStates();
+      if (result && result.ok) {
+        showNavToast(result.bookmarked ? (copy.addBookmark || '') : (copy.removeBookmark || ''));
+        if (onBookmarkToggle) {
+          try { onBookmarkToggle(result); } catch { }
+        }
+      }
       return result;
     }
 
@@ -3245,6 +3503,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       const result = bookmarkStore.remove(String(id == null ? '' : id));
       renderAll();
       refreshStarStates();
+      if (result && result.ok && result.removed && onBookmarkToggle) {
+        try { onBookmarkToggle({ ok: true, bookmarked: false, removed: true, bookmark: result.bookmark }); } catch { }
+      }
       return result;
     }
 
@@ -3684,6 +3945,16 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         closeArtifactsPanel();
         return true;
       }
+      if (state.shortcutsPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+        safePrevent(event);
+        closeShortcutPanel();
+        return true;
+      }
+      if (state.bookmarksPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+        safePrevent(event);
+        closeBookmarksPanel();
+        return true;
+      }
       if (state.open) {
         if (event.key === 'Escape' || event.key === 'Esc') {
           safePrevent(event);
@@ -3892,7 +4163,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
             <button type="button" class="ag-cp-bookmark-remove" data-ag-bookmark-remove="${escapeHtml(bm.id)}" title="${escapeHtml(copy.removeBookmark)}">${escapeHtml(copy.removeBookmark)}</button>
           </div>`).join('')
         : `<div class="ag-cp-empty">${escapeHtml(copy.noBookmarks)}</div>`;
-      return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.bookmarksTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="bookmarks" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>${rows}`;
+      const addBtnHtml = `<button type="button" class="ag-cp-bookmark-add" data-ag-bookmark-add-current="1" title="${escapeHtml(copy.bookmarkThis)}">${ICONS.star}<span>${escapeHtml(copy.addBookmark)}</span></button>`;
+      return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.bookmarksTitle)}${items.length ? ` (${items.length})` : ''}</span><span class="ag-cp-drawer-head-actions">${addBtnHtml}<button type="button" class="ag-cp-close" data-ag-panel-close="bookmarks" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></span></div>${rows}`;
     }
 
     function renderShortcutPanelMarkup() {
@@ -3981,32 +4253,59 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
     }
 
-    function refreshStarStates() {
-      const session = resolveActiveSession();
-      const cascadeId = String(session.cascadeId || '').trim();
-      let stars = [];
+    function refreshStarStates(opts) {
+      const scanDom = Boolean(opts && opts.scanDom);
+      const starSet = new Set();
       if (mountedStars.size > 0) {
         for (const star of Array.from(mountedStars)) {
           if (!star || star.isConnected === false) {
             mountedStars.delete(star);
             continue;
           }
-          stars.push(star);
+          starSet.add(star);
         }
-      } else if (dom.root && typeof dom.root.querySelectorAll === 'function') {
-        stars = dom.root.querySelectorAll('.ag-msg-star');
       }
+      if (scanDom && doc && typeof doc.querySelectorAll === 'function') {
+        try {
+          for (const star of doc.querySelectorAll('.ag-msg-star')) starSet.add(star);
+        } catch { }
+      } else if (!starSet.size && dom.root && typeof dom.root.querySelectorAll === 'function') {
+        try {
+          for (const star of dom.root.querySelectorAll('.ag-msg-star')) starSet.add(star);
+        } catch { }
+      }
+      if (!starSet.size) return 0;
       let updated = 0;
-      for (const star of stars) {
+      for (const star of starSet) {
         if (!star || typeof star.getAttribute !== 'function') continue;
-        const starCascade = star.getAttribute('data-ag-cascade-id') || cascadeId;
+        const hostNode = findHostMessageNodeForStar(star);
+        const starCascade = resolveCascadeIdForNode(star, hostNode);
         const stepRaw = star.getAttribute('data-ag-step-index');
-        const stepIndex = stepRaw != null && stepRaw !== '' ? Number(stepRaw) : null;
-        const active = stepIndex != null && bookmarkStore.has(starCascade, stepIndex, null);
+        const stepIndex = stepRaw != null && stepRaw !== '' && Number.isFinite(Number(stepRaw)) ? Math.trunc(Number(stepRaw)) : null;
+        const turnRaw = star.getAttribute('data-ag-turn-index');
+        const turnIndex = turnRaw != null && turnRaw !== '' && Number.isFinite(Number(turnRaw)) ? Math.trunc(Number(turnRaw)) : null;
+        const active = Boolean(starCascade && (stepIndex != null || turnIndex != null) && bookmarkStore.has(starCascade, stepIndex, turnIndex));
         star.className = `ag-msg-star${active ? ' is-active' : ''}`;
         star.innerHTML = active ? ICONS.starFilled : ICONS.star;
+        if (typeof star.setAttribute === 'function') {
+          star.setAttribute('aria-pressed', active ? 'true' : 'false');
+          const tip = active ? copy.removeBookmark : copy.bookmarkThis;
+          star.setAttribute('title', tip);
+          star.setAttribute('aria-label', tip);
+        }
         updated += 1;
       }
+      return updated;
+    }
+
+    function syncSessionScope(explicitNextKey) {
+      if (controllerDisposed) return 0;
+      checkSessionRouteChange(explicitNextKey);
+      if (isNavCapsuleEnabledNow()) {
+        try { enhanceMessageStars(); } catch { }
+      }
+      const updated = refreshStarStates({ scanDom: mountedStars.size === 0 });
+      if (state.bookmarksPanelOpen) renderDrawers();
       return updated;
     }
 
@@ -4467,6 +4766,41 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       return null;
     }
 
+    function handleStarAction(btn, event) {
+      if (controllerDisposed || !isNavCapsuleEnabledNow() || !btn || typeof btn.getAttribute !== 'function') return false;
+      if (event && typeof event === 'object') {
+        if (handledStarEvents.has(event)) return true;
+        handledStarEvents.add(event);
+        safePrevent(event);
+      }
+      const hostNode = findHostMessageNodeForStar(btn);
+      const cascadeId = resolveCascadeIdForNode(btn, hostNode);
+      const stepRaw = btn.getAttribute('data-ag-step-index');
+      const hostStepRaw = hostNode && typeof hostNode.getAttribute === 'function' ? hostNode.getAttribute('data-ag-step-index') : null;
+      const turnRaw = btn.getAttribute('data-ag-turn-index');
+      const hostTurnRaw = hostNode && typeof hostNode.getAttribute === 'function' ? hostNode.getAttribute('data-ag-turn-index') : null;
+      const role = btn.getAttribute('data-ag-role')
+        || (hostNode && typeof hostNode.getAttribute === 'function' ? hostNode.getAttribute('data-ag-message-role') : '')
+        || 'user';
+      const preview = extractMessagePreviewFromNode(hostNode);
+      toggleBookmarkAt({
+        cascadeId,
+        stepIndex: (stepRaw != null && stepRaw !== '') ? stepRaw : hostStepRaw,
+        turnIndex: (turnRaw != null && turnRaw !== '') ? turnRaw : hostTurnRaw,
+        role,
+        preview
+      });
+      return true;
+    }
+
+    function bindStarButtonClick(btn) {
+      if (!btn || boundStarButtons.has(btn) || typeof btn.addEventListener !== 'function') return;
+      boundStarButtons.add(btn);
+      btn.addEventListener('click', (event) => {
+        handleStarAction(btn, event);
+      });
+    }
+
     function onRootClick(event) {
       const target = event && event.target;
       if (!target) return;
@@ -4478,6 +4812,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         'data-ag-result-index',
         'data-ag-item-index',
         'data-ag-nav-action',
+        'data-ag-bookmark-add-current',
         'data-ag-bookmark-jump',
         'data-ag-bookmark-remove',
         'data-ag-shortcut-record',
@@ -4521,9 +4856,16 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       if (attr === 'data-ag-nav-action') {
         if (value === 'prev') jumpToQuestion('prev');
         else if (value === 'next') jumpToQuestion('next');
-        else if (value === 'bookmarks') openBookmarksPanel();
+        else if (value === 'bookmarks') {
+          if (state.bookmarksPanelOpen) closeBookmarksPanel();
+          else openBookmarksPanel();
+        }
         else if (value === 'toggle-collapse') toggleNavCapsuleCollapsed();
         else if (value === 'hide') setNavCapsuleEnabled(false, { source: 'capsule-close' });
+        return;
+      }
+      if (attr === 'data-ag-bookmark-add-current') {
+        toggleBookmarkAt({});
         return;
       }
       if (attr === 'data-ag-bookmark-jump') {
@@ -4572,13 +4914,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         return;
       }
       if (attr === 'data-ag-star-action') {
-        if (!isNavCapsuleEnabledNow()) return;
-        toggleBookmarkAt({
-          cascadeId: node.getAttribute('data-ag-cascade-id') || '',
-          stepIndex: node.getAttribute('data-ag-step-index'),
-          turnIndex: node.getAttribute('data-ag-turn-index'),
-          role: node.getAttribute('data-ag-role') || 'user'
-        });
+        handleStarAction(node, event);
       }
     }
 
@@ -4597,7 +4933,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     }
 
     function resolveSessionRouteKey() {
-      const session = resolveActiveSession();
+      const session = resolveActiveSession({ fastOnly: true });
       const cid = String(session.cascadeId || '').trim();
       if (cid) return cid;
       const loc = navWindow && navWindow.location;
@@ -4649,60 +4985,99 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       if (!isElementLike(node) || typeof node.getAttribute !== 'function') return false;
       if (hasClassToken(node, 'ag-msg-star')) return false;
       if (node.getAttribute('data-ag-star-action') != null) return false;
-      if (node.getAttribute(STAR_ATTACHED_ATTR) === 'true') return false;
+      if (node.getAttribute(STAR_ATTACHED_ATTR) === 'true' && typeof node.querySelector === 'function' && node.querySelector('.ag-msg-star')) {
+        return false;
+      }
       if (isNestedNativeUserNode(node)) return false;
       if (node.getAttribute('data-ag-message-role') != null) return true;
       if (node.getAttribute('data-ag-step-index') != null) return true;
       const tid = node.getAttribute('data-testid');
-      return tid === 'user-message' || tid === 'user-input-step';
+      if (tid === 'user-message' || tid === 'user-input-step') return true;
+      return node.getAttribute('data-message-author-role') === 'user';
     }
 
     function isUserQuestionDomNode(node) {
       if (!node || typeof node.getAttribute !== 'function') return false;
-      const role = node.getAttribute('data-ag-message-role');
+      const role = node.getAttribute('data-ag-message-role') || node.getAttribute('data-message-author-role');
       if (role === 'user' || role === 'USER_INPUT') return true;
       const tid = node.getAttribute('data-testid');
       return tid === 'user-message' || tid === 'user-input-step';
     }
 
     function attachStarToMessageNode(node, fallbackStepCounterRef) {
-      if (!doc || !isStarCandidateElement(node)) return false;
+      if (!doc || controllerDisposed || !isStarCandidateElement(node)) return false;
       if (typeof node.closest === 'function' && node.closest('.ag-msg-star')) return false;
-      if (typeof node.querySelector === 'function' && node.querySelector('.ag-msg-star')) {
+      const existingBtn = typeof node.querySelector === 'function' ? node.querySelector('.ag-msg-star') : null;
+      if (existingBtn) {
+        bindStarButtonClick(existingBtn);
+        mountedStars.add(existingBtn);
         node.setAttribute(STAR_ATTACHED_ATTR, 'true');
         return false;
       }
-      let stepRaw = node.getAttribute('data-ag-step-index');
       const tid = node.getAttribute('data-testid');
-      const isNativeUserNode = tid === 'user-message' || tid === 'user-input-step';
-      if ((stepRaw == null || stepRaw === '') && isNativeUserNode) {
-        const nextIdx = fallbackStepCounterRef ? fallbackStepCounterRef.value : incQueue.fallbackStarStep;
-        stepRaw = String(nextIdx);
-        try { node.setAttribute('data-ag-step-index', stepRaw); } catch { }
+      const authorRole = node.getAttribute('data-message-author-role');
+      const isNativeUserNode = tid === 'user-message' || tid === 'user-input-step' || authorRole === 'user';
+      const isAutoStep = node.getAttribute('data-ag-star-auto-step') === 'true';
+      let stepRaw = node.getAttribute('data-ag-step-index');
+      if (isAutoStep && isNativeUserNode) {
+        const liveFiberStep = extractStepIndexFromFiber(node);
+        if (liveFiberStep != null) {
+          stepRaw = String(liveFiberStep);
+          try { node.setAttribute('data-ag-step-index', stepRaw); } catch { }
+        }
       }
-      if (isNativeUserNode) {
-        if (fallbackStepCounterRef) fallbackStepCounterRef.value += 1;
-        else incQueue.fallbackStarStep += 1;
+      if (stepRaw == null || stepRaw === '') {
+        const nativeStepAttr = node.getAttribute('data-step-index');
+        if (nativeStepAttr != null && nativeStepAttr !== '' && Number.isFinite(Number(nativeStepAttr))) {
+          stepRaw = String(Math.trunc(Number(nativeStepAttr)));
+        }
+      }
+      if ((stepRaw == null || stepRaw === '') && isNativeUserNode) {
+        const fiberStep = extractStepIndexFromFiber(node);
+        if (fiberStep != null) {
+          stepRaw = String(fiberStep);
+        } else {
+          const nextIdx = fallbackStepCounterRef ? fallbackStepCounterRef.value : incQueue.fallbackStarStep;
+          stepRaw = String(nextIdx);
+          if (fallbackStepCounterRef) fallbackStepCounterRef.value += 1;
+          else incQueue.fallbackStarStep += 1;
+        }
+        try {
+          node.setAttribute('data-ag-step-index', stepRaw);
+          node.setAttribute('data-ag-star-auto-step', 'true');
+        } catch { }
       }
       if (stepRaw == null || stepRaw === '') return false;
       const stepIndex = Number(stepRaw);
       if (!Number.isFinite(stepIndex)) return false;
-      const session = resolveActiveSession();
-      const cascadeId = node.getAttribute('data-ag-cascade-id') || session.cascadeId || '';
       const truncStep = Math.trunc(stepIndex);
-      const isActive = bookmarkStore.has(cascadeId, truncStep, null);
+      if (fallbackStepCounterRef && truncStep >= fallbackStepCounterRef.value) {
+        fallbackStepCounterRef.value = truncStep + 1;
+      } else if (!fallbackStepCounterRef && truncStep >= incQueue.fallbackStarStep) {
+        incQueue.fallbackStarStep = truncStep + 1;
+      }
+      const explicitCascadeId = String(node.getAttribute('data-ag-cascade-id') || '').trim();
+      const resolvedCascadeId = explicitCascadeId || resolveCascadeIdForNode(null, node);
+      const turnRaw = node.getAttribute('data-ag-turn-index');
+      const turnIdx = turnRaw != null && turnRaw !== '' && Number.isFinite(Number(turnRaw)) ? Math.trunc(Number(turnRaw)) : null;
+      const isActive = Boolean(resolvedCascadeId && bookmarkStore.has(resolvedCascadeId, truncStep, turnIdx));
       const btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = `ag-msg-star${isActive ? ' is-active' : ''}`;
       btn.setAttribute('data-ag-star-action', 'toggle');
-      btn.setAttribute('data-ag-cascade-id', cascadeId);
+      if (explicitCascadeId) {
+        btn.setAttribute('data-ag-cascade-id', explicitCascadeId);
+        btn.setAttribute('data-ag-explicit-cascade-id', 'true');
+      }
       btn.setAttribute('data-ag-step-index', String(truncStep));
-      btn.setAttribute('data-ag-role', node.getAttribute('data-ag-message-role') || 'user');
-      const turnRaw = node.getAttribute('data-ag-turn-index');
+      btn.setAttribute('data-ag-role', node.getAttribute('data-ag-message-role') || authorRole || 'user');
       if (turnRaw != null && turnRaw !== '') btn.setAttribute('data-ag-turn-index', turnRaw);
-      btn.setAttribute('title', copy.bookmarkThis);
-      btn.setAttribute('aria-label', copy.bookmarkThis);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      const tip = isActive ? copy.removeBookmark : copy.bookmarkThis;
+      btn.setAttribute('title', tip);
+      btn.setAttribute('aria-label', tip);
       btn.innerHTML = isActive ? ICONS.starFilled : ICONS.star;
+      bindStarButtonClick(btn);
       node.appendChild(btn);
       node.setAttribute(STAR_ATTACHED_ATTR, 'true');
       mountedStars.add(btn);
@@ -4751,6 +5126,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         resetIncrementalWorkQueue();
         rebindNavResizeObserverConvTarget();
         scheduleQuestionCountRefresh();
+        try { refreshStarStates(); } catch { }
+        if (state.bookmarksPanelOpen) renderDrawers();
         return true;
       }
       return false;
@@ -4967,7 +5344,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
           dom.navPointerMoveHandler = null;
         }
         if (dom.starDocClickHandler) {
-          try { doc.removeEventListener('click', dom.starDocClickHandler); } catch { }
+          try { doc.removeEventListener('click', dom.starDocClickHandler, true); } catch { }
           dom.starDocClickHandler = null;
         }
         if (dom.navDocClickHandler) {
@@ -5018,21 +5395,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
           }
           if (!dom.starDocClickHandler) {
             dom.starDocClickHandler = (ev) => {
-              if (!isNavCapsuleEnabledNow()) return;
+              if (controllerDisposed || !isNavCapsuleEnabledNow()) return;
               const tgt = ev && ev.target;
               if (!tgt) return;
               const hit = findAttrTarget(tgt, ['data-ag-star-action']);
               if (!hit) return;
-              if (dom.root && typeof dom.root.contains === 'function' && dom.root.contains(hit.node)) return;
-              try { if (typeof ev.stopPropagation === 'function') ev.stopPropagation(); } catch { }
-              toggleBookmarkAt({
-                cascadeId: hit.node.getAttribute('data-ag-cascade-id') || '',
-                stepIndex: hit.node.getAttribute('data-ag-step-index'),
-                turnIndex: hit.node.getAttribute('data-ag-turn-index'),
-                role: hit.node.getAttribute('data-ag-role') || 'user'
-              });
+              handleStarAction(hit.node, ev);
             };
-            doc.addEventListener('click', dom.starDocClickHandler);
+            doc.addEventListener('click', dom.starDocClickHandler, true);
           }
           if (!dom.navDocClickHandler) {
             dom.navDocClickHandler = () => scheduleNavGeo();
@@ -5071,6 +5441,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     function start() {
       if (!doc || typeof doc.createElement !== 'function') return api;
       if (dom.root && dom.root.parentNode) return api;
+      controllerDisposed = false;
       refreshLang();
       incQueue.sessionRouteKey = resolveSessionRouteKey();
       const existingStyle = typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
@@ -5188,14 +5559,24 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
                   if (enqueueSingleElement(n)) addedWork += 1;
                 }
               }
-              if (!needNavGeo) {
-                const removed = m && m.removedNodes;
-                if (removed && removed.length > 0) {
+              const removed = m && m.removedNodes;
+              if (removed && removed.length > 0) {
+                const watchRemovedStars = !controllerDisposed && isNavCapsuleEnabledNow() && mountedStars.size > 0;
+                if (!needNavGeo || watchRemovedStars) {
                   for (let i = 0; i < removed.length; i += 1) {
                     const n = removed[i];
-                    if (n && n.nodeType === 1 && isOverlayRelatedNodeQuick(n)) {
+                    if (!n || n.nodeType !== 1) continue;
+                    if (!needNavGeo && isOverlayRelatedNodeQuick(n)) {
                       needNavGeo = true;
-                      break;
+                      if (!watchRemovedStars) break;
+                    }
+                    if (watchRemovedStars && mountedStars.has(n)) {
+                      mountedStars.delete(n);
+                      if (tgt && tgt.isConnected !== false && isStarCandidateElement(tgt) && !incQueue.starSet.has(tgt)) {
+                        incQueue.starSet.add(tgt);
+                        incQueue.starList.push(tgt);
+                        addedWork += 1;
+                      }
                     }
                   }
                 }
@@ -5216,6 +5597,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     }
 
     function dispose() {
+      controllerDisposed = true;
       resetIncrementalWorkQueue();
       if (questionCountThrottleTimer != null && clearTimer) {
         try { clearTimer(questionCountThrottleTimer); } catch { }
@@ -5358,6 +5740,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }),
       enhanceCodeBlocks,
       enhanceMessageStars,
+      refreshStarStates,
+      syncSessionScope,
       clearMessageStars,
       saveCodeBlock,
       openCodeBlockWithEditor,
@@ -5429,10 +5813,10 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     }
 
     function enhanceMessageStars(scope) {
-      if (!isNavCapsuleEnabledNow()) return 0;
+      if (controllerDisposed || !isNavCapsuleEnabledNow()) return 0;
       const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
       if (!target || typeof target.querySelectorAll !== 'function') return 0;
-      const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]');
+      const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]');
       let attached = 0;
       let maxExistingStep = -1;
       for (const node of nodes) {

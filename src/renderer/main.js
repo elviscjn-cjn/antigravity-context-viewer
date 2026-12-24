@@ -65435,6 +65435,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     syncSessionTabsUiSelection();
     scheduleSessionViewsPosition();
+    try { cmdPaletteNavUiCtrl?.syncSessionScope?.(nextRouteKey); } catch { }
   }
 
   function unmountSessionFourViews() {
@@ -79116,6 +79117,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
         try { auxFileTabsCtrl?.syncConversationScope?.(id || resolveActiveConversationIdForStatusPill?.() || '__draft__'); } catch { }
         try { composerDraftsCtrl?.syncScope?.(); } catch { }
+        if (id !== prevRoute) {
+          try { cmdPaletteNavUiCtrl?.syncSessionScope?.(id || resolveActiveConversationIdForStatusPill?.() || ''); } catch { }
+        }
         if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
           syncBackgroundSplitPaneSessions(nextLayout);
         }
@@ -82176,6 +82180,25 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             return visible || views[0] || document;
           };
 
+          const resolveCmdPaletteSessionId = () => {
+            try {
+              if (typeof resolveActiveConversationIdForStatusPill === 'function') {
+                const activeId = String(resolveActiveConversationIdForStatusPill() || '').trim();
+                if (activeId && activeId !== 'default') return activeId;
+              }
+            } catch { }
+            const routeId = String(state.route || '').trim();
+            if (routeId && routeId !== 'default') return routeId;
+            try {
+              const m = String(window?.location?.pathname || '').match(/\/c\/([^/?#]+)/);
+              if (m && m[1]) {
+                const decoded = decodeURIComponent(m[1]).trim();
+                if (decoded && decoded !== 'default') return decoded;
+              }
+            } catch { }
+            return '';
+          };
+
           const collectNativeDomUserMessages = () => {
             const root = getActiveConvRoot();
             if (!root || typeof root.querySelectorAll !== 'function') return [];
@@ -82192,13 +82215,52 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               }
               topLevel.push(elNode);
             }
-            return topLevel.map((elNode, idx) => ({
-              role: 'user',
-              stepIndex: idx,
-              turnIndex: idx + 1,
-              text: String(elNode.textContent || '').trim().slice(0, 240),
-              _domEl: elNode
-            }));
+            return topLevel.map((elNode, idx) => {
+              const attrStep = elNode.getAttribute?.('data-ag-step-index') ?? elNode.getAttribute?.('data-step-index');
+              const parsedStep = attrStep != null && attrStep !== '' && Number.isFinite(Number(attrStep)) ? Math.trunc(Number(attrStep)) : idx;
+              return {
+                role: 'user',
+                stepIndex: parsedStep,
+                turnIndex: idx + 1,
+                text: String(elNode.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+                _domEl: elNode
+              };
+            });
+          };
+
+          const resolveViewportCurrentStepIndex = () => {
+            if (lastNavTurnIdx != null && Number.isFinite(Number(lastNavTurnIdx))) {
+              return Math.trunc(Number(lastNavTurnIdx));
+            }
+            const domTurns = collectNativeDomUserMessages();
+            if (domTurns.length > 0) {
+              const winH = Number(window?.innerHeight || document?.documentElement?.clientHeight || 0) || 0;
+              if (winH > 0) {
+                const centerY = winH * 0.45;
+                let best = null;
+                let bestDist = Infinity;
+                for (const item of domTurns) {
+                  const r = item._domEl?.getBoundingClientRect?.();
+                  if (!r || r.height <= 0) continue;
+                  const mid = (r.top + r.bottom) / 2;
+                  const inView = r.bottom >= 0 && r.top <= winH;
+                  const dist = Math.abs(mid - centerY) + (inView ? 0 : 10000);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    best = item;
+                  }
+                }
+                if (best) return best.stepIndex;
+              }
+              return domTurns[domTurns.length - 1].stepIndex;
+            }
+            const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
+            if (tlTurns.length > 0) {
+              const last = tlTurns[tlTurns.length - 1];
+              const idx = Number(last?.userStepIndex ?? last?.startStepIndex ?? (tlTurns.length - 1));
+              if (Number.isFinite(idx)) return Math.trunc(idx);
+            }
+            return null;
           };
 
           const findScrollContainer = (sampleEl) => {
@@ -82344,8 +82406,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 source: meta?.source || 'nav-capsule'
               });
             },
-            getCurrentSessionId: () => state.route || '',
-            getCurrentStepIndex: () => lastNavTurnIdx,
+            getCurrentSessionId: resolveCmdPaletteSessionId,
+            getCurrentStepIndex: resolveViewportCurrentStepIndex,
             getCurrentSessionMessages: () => {
               const domTurns = collectNativeDomUserMessages();
               if (domTurns.length > 0) return domTurns;
@@ -82356,6 +82418,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 turnIndex: idx + 1,
                 text: String(tItem?.preview || tItem?.userPreview || '').slice(0, 240)
               }));
+            },
+            onBookmarkToggle: (res = {}) => {
+              if (!res || !res.ok) return;
+              if (res.bookmark && res.bookmark.stepIndex != null && Number.isFinite(Number(res.bookmark.stepIndex))) {
+                lastNavTurnIdx = Math.trunc(Number(res.bookmark.stepIndex));
+              }
             },
             resolveNavigationTarget: (direction, turns, session, helpers = {}) => {
               const cid = String(session?.cascadeId || state.route || '').trim();
@@ -82449,22 +82517,41 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               return { handled: true, target: domTurns[targetIdx] };
             },
             onJumpToMessage: (targetInfo = {}) => {
-              const targetCid = String(targetInfo?.cascadeId || state.route || '').trim();
-              const stepIdx = Number(targetInfo?.stepIndex ?? 0);
-              lastNavTurnIdx = Number.isFinite(stepIdx) ? stepIdx : null;
+              const activeCid = resolveCmdPaletteSessionId();
+              const targetCid = String(targetInfo?.cascadeId || activeCid || '').trim();
+              const rawStep = targetInfo?.stepIndex;
+              const stepIdx = rawStep != null && rawStep !== '' && Number.isFinite(Number(rawStep)) ? Math.trunc(Number(rawStep)) : null;
+              const rawTurn = targetInfo?.turnIndex;
+              const turnIdx = rawTurn != null && rawTurn !== '' && Number.isFinite(Number(rawTurn)) ? Math.trunc(Number(rawTurn)) : null;
+              if (stepIdx != null) lastNavTurnIdx = stepIdx;
               const performLocalScroll = () => {
                 if (targetInfo?._domEl && targetInfo._domEl.isConnected !== false) {
-                  return scrollElementIntoViewport(targetInfo._domEl, targetCid, Number.isFinite(stepIdx) ? stepIdx : 0);
+                  return scrollElementIntoViewport(targetInfo._domEl, targetCid, stepIdx != null ? stepIdx : 0);
+                }
+                if (stepIdx != null && typeof document?.querySelectorAll === 'function') {
+                  try {
+                    const convRoot = getActiveConvRoot() || document;
+                    const directMatches = Array.from(convRoot.querySelectorAll(`[data-ag-step-index="${stepIdx}"], [data-step-index="${stepIdx}"]`));
+                    const directMsg = directMatches.find((n) => n && !n.classList?.contains?.('ag-msg-star') && n.getAttribute?.('data-ag-star-action') == null);
+                    if (directMsg) {
+                      return scrollElementIntoViewport(directMsg, targetCid, stepIdx);
+                    }
+                    const starMatch = directMatches.find((n) => n && (n.classList?.contains?.('ag-msg-star') || n.getAttribute?.('data-ag-star-action') != null));
+                    if (starMatch?.parentElement) {
+                      return scrollElementIntoViewport(starMatch.parentElement, targetCid, stepIdx);
+                    }
+                  } catch { }
                 }
                 const domTurns = collectNativeDomUserMessages();
-                const hit = domTurns.find(x => x.stepIndex === stepIdx)
-                  || (Number.isFinite(stepIdx) && domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))]);
+                const hit = (stepIdx != null ? domTurns.find(x => x.stepIndex === stepIdx) : null)
+                  || (turnIdx != null ? domTurns.find(x => x.turnIndex === turnIdx) : null)
+                  || (stepIdx != null && stepIdx >= 0 && stepIdx < domTurns.length ? domTurns[stepIdx] : null);
                 if (hit?._domEl) {
                   return scrollElementIntoViewport(hit._domEl, targetCid, hit.stepIndex);
                 }
                 try {
                   const rpJump = globalThis.__AGRightPaneSession?.locateAndJumpToNativeMessage;
-                  if (typeof rpJump === 'function') {
+                  if (typeof rpJump === 'function' && stepIdx != null) {
                     void Promise.resolve(rpJump(
                       { cascadeId: targetCid, stepIndex: stepIdx },
                       { document, activeSessionId: targetCid }
@@ -82474,8 +82561,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 } catch { }
                 return false;
               };
-              if (targetCid && state.route && !sameRouteId(targetCid, state.route)) {
-                const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, a[href*="/c/${targetCid}"]`);
+              if (targetCid && activeCid && !sameRouteId(targetCid, activeCid)) {
+                const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, [data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"], a[href*="/c/${targetCid}"]`);
                 if (rowLink && typeof rowLink.click === 'function') {
                   cancelActiveNavScroll();
                   navAnchor = null;
@@ -82552,6 +82639,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
             openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
           });
+          if (cmdPaletteNavUiCtrl && typeof cmdPaletteNavUiCtrl.syncSessionScope === 'function') {
+            const origSyncScope = cmdPaletteNavUiCtrl.syncSessionScope;
+            cmdPaletteNavUiCtrl.syncSessionScope = (nextRouteKey) => {
+              lastNavTurnIdx = null;
+              navAnchor = null;
+              cancelActiveNavScroll();
+              return origSyncScope(nextRouteKey);
+            };
+          }
           if (cmdPaletteNavUiCtrl && typeof cmdPaletteNavUiCtrl.dispose === 'function') {
             const origNavDispose = cmdPaletteNavUiCtrl.dispose;
             cmdPaletteNavUiCtrl.dispose = () => {
