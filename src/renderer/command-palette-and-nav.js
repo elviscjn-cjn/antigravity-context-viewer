@@ -4931,6 +4931,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     }
 
     function scheduleNavGeo() {
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
       if (!isNavCapsuleEnabledNow()) return;
       if (dom.navGeoRaf != null) return;
       dom.navGeoRaf = requestRafFn(() => {
@@ -5361,8 +5362,11 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       openCodeBlockWithEditor,
       openCodeBlockInEditor,
       renderAll,
+      refreshLang,
       syncNavCapsuleGeometry,
       setNavCapsuleVisible,
+      setNavCapsuleHidden: (hidden, opts) => setNavCapsuleEnabled(!Boolean(hidden), opts || {}),
+      toggleNavCapsule: (opts) => toggleNavCapsuleEnabled(opts || {}),
       isNavCapsuleVisible: () => isNavCapsuleEnabledNow(),
       isNavCapsuleEnabled: isNavCapsuleEnabledNow,
       setNavCapsuleEnabled,

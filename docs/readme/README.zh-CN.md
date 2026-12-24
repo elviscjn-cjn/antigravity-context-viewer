@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.22 (2026-12-24)</b> · 新增 11 项桌面端细粒度界面元素显隐开关 (涵盖经典顶栏五单元、概览模式切换键、顶栏与侧栏磁盘体积微标、侧栏社区讨论与批量管理入口、提问导航悬浮条及消息楼层收藏星标, 关闭时同步卸载 DOM 与观察器并保留快捷键按需调用, #519), 并包含 v1.1.21 空闲 GPU 零无限动画与 Windows <code>file:///</code> 路径修复 (#515)、90 分钟长会话切换 6ms 分帧重构 (#516)、精简模式文件预览保留 (#512) 与导航浮条弹窗避让 (#513, #514, #517, #518) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.23 (2026-12-24)</b> · 移除导航浮层全局 <code>body:has()</code> 选择器压降 92.8% 布局树重算耗时并为宿主字体同步新增 5 秒 TTL 缓存与非主框架加载守卫 (#521, #515), 实现虚拟列表逐帧稳像提问跳转、去重单调索引、收起态鼠标靠近自动滑出及后台隐藏跳过几何重算 (#520, #522), 并完整集成 11 项细粒度界面显隐开关 (#519) 与空闲零 GPU 无限动画及千步会话分帧切换修复 (#512–#518) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

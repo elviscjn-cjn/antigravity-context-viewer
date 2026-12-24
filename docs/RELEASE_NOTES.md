@@ -1,3 +1,57 @@
+# v1.1.23
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.23_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.23_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.23_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.23.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **移除全局 `body:has()` 布局树重算瓶颈、宿主字体 5 秒 TTL 缓存与非主框架加载守卫 (#521, #515)**. 移除 `command-palette-and-nav.js` 中 11 条全局 `body:has(...:not([hidden]))` 选择器, 改用根节点轻量属性 `html[data-ag-nav-obscured="true"]` 驱动零延迟隐藏, 实测 3 秒 `UpdateLayoutTree` 耗时从 `414.1ms` 降至 `29.8ms` (下降 `92.8%`, 单次最大重算元素从 `6,311` 降至 `20`). 同时为 `syncHostTypographyCssVars()` 增加 5 秒 TTL 缓存 (支持主题变更即时失效刷新) 跳过高频重复 `getComputedStyle(document.body)`, 并在 `lib/meter-main.js` 的 `onDidStartLoading` 中增加 `wc.isLoadingMainFrame() === false` 守卫以防子框架加载击穿 60 秒页内探活冷却.
+- **虚拟列表逐帧稳像提问跳转、单调去重星标与贴边收起态悬停滑出 (#520, #522)**. 过滤嵌套在 `user-message` 内的 `user-input-step` 消除双星标与双倍计数, 修正增量队列保持正向单调 `data-ag-step-index`, 新增视口感知 `resolveNavigationTarget` 与 900ms 逐帧追踪稳像滚动 (免疫虚拟列表顶部旧消息卸载导致的 `scrollHeight` 骤减冲底, 到顶自动触发加载更早历史并续跳, 21 语 `7,787` 键同步补齐边界轻提示), 支持文档级 `.ag-msg-star` 点击收藏、贴边收起态鼠标靠近自动滑出展开 (`hover-to-peek`, 离开 500ms 平滑收回) 以及 `document.hidden` 后台静默跳过几何重算 `rAF` 调度.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及提交高性能与交互打磨 PR 的 zhoujinha (#521)、liujunchao-nju (#520) 与 wzdxhd (#522).
+
+</details>
+
+<details id="v1123-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.23_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.23_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.23_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.23.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero `body:has()` Layout-Tree Thrashing, 5s TTL Host Typography Cache & Main-Frame Loading Guard (#521, #515)**. Replaced all 11 global `body:has(...:not([hidden]))` rules in `command-palette-and-nav.js` with a lightweight root attribute `html[data-ag-nav-obscured="true"]`—cutting 3-second `UpdateLayoutTree` cost by `92.8%` (`414.1ms -> 29.8ms`, max elements recalculated per pass `6,311 -> 20`). Added a 5-second TTL cache to `syncHostTypographyCssVars()` (with instant invalidation on theme palette changes) to avoid redundant `getComputedStyle(document.body)` calls, and guarded `onDidStartLoading` in `lib/meter-main.js` with `wc.isLoadingMainFrame() === false` so subframe loads do not reset the 60s SPA probe cooldown.
+- **Drift-Compensated Question Jumps Across Virtualized Chat Lists, Monotonic Star Deduplication & Hover-to-Peek Edge Dock (#520, #522)**. Deduplicated nested `user-input-step` nodes inside `user-message`, preserved forward monotonic `data-ag-step-index` ordering across incremental slices, replaced fixed-offset smooth scrolling with viewport-aware `resolveNavigationTarget` + 900ms element-tracking drift compensation (preventing virtual-list top unmounts from clamping downward jumps to the bottom and auto-loading older history at the top, synced across all 21 languages / `7,787` keys), added delegated `.ag-msg-star` bookmark clicks, hover-to-peek auto-expansion when edge-collapsed (`500ms` grace collapse), and `document.hidden` `rAF` geometry skipping.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, zhoujinha (#521), liujunchao-nju (#520), and wzdxhd (#522).
+
+</details>
+
+## v1.1.23 - 2026-12-24
+
+### 简体中文
+- 移除 `command-palette-and-nav.js` 中全部 11 条全局 `body:has()` 选择器改用 `html[data-ag-nav-obscured="true"]` 压降 `92.8%` `UpdateLayoutTree` 耗时, 为 `syncHostTypographyCssVars` 增加 5 秒 TTL 缓存并在 `lib/meter-main.js` 补齐 `isLoadingMainFrame() === false` 守卫 (#521, #515).
+- 修复虚拟列表长会话中上一提问/下一提问跳楼层与下翻冲底问题, 消除嵌套 `user-input-step` 双星标并补齐文档级 `.ag-msg-star` 点击委托、贴边收起态鼠标靠近自动滑出展开 (`hover-to-peek`)、21 语 `7,787` 键边界轻提示与 `document.hidden` 后台跳过几何重算 (#520, #522), 新增 `tests/meter-nav-capsule-jump-and-autodock.test.js`.
+
+### English
+- Replaced all 11 global `body:has()` rules in `command-palette-and-nav.js` with `html[data-ag-nav-obscured="true"]` (`UpdateLayoutTree` time ↓92.8%), added a 5s TTL cache to `syncHostTypographyCssVars`, and guarded `onDidStartLoading` with `isLoadingMainFrame() === false` (#521, #515).
+- Added drift-compensated prev/next question navigation across virtualized chat lists, nested `user-input-step` star deduplication, delegated `.ag-msg-star` clicks, hover-to-peek edge auto-expansion, 21-language boundary toasts (`7,787` keys), and `document.hidden` geometry `rAF` skipping (#520, #522), covered by `tests/meter-nav-capsule-jump-and-autodock.test.js`.
+
 # v1.1.22
 
 <details open>
@@ -322,7 +376,61 @@
 
 </details>
 
-## v1.1.22
+## v1.1.23
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.23_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.23_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.23_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.23.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **移除全局 `body:has()` 布局树重算瓶颈、宿主字体 5 秒 TTL 缓存与非主框架加载守卫 (#521, #515)**. 移除 `command-palette-and-nav.js` 中 11 条全局 `body:has(...:not([hidden]))` 选择器, 改用根节点轻量属性 `html[data-ag-nav-obscured="true"]` 驱动零延迟隐藏, 实测 3 秒 `UpdateLayoutTree` 耗时从 `414.1ms` 降至 `29.8ms` (下降 `92.8%`, 单次最大重算元素从 `6,311` 降至 `20`). 同时为 `syncHostTypographyCssVars()` 增加 5 秒 TTL 缓存 (支持主题变更即时失效刷新) 跳过高频重复 `getComputedStyle(document.body)`, 并在 `lib/meter-main.js` 的 `onDidStartLoading` 中增加 `wc.isLoadingMainFrame() === false` 守卫以防子框架加载击穿 60 秒页内探活冷却.
+- **虚拟列表逐帧稳像提问跳转、单调去重星标与贴边收起态悬停滑出 (#520, #522)**. 过滤嵌套在 `user-message` 内的 `user-input-step` 消除双星标与双倍计数, 修正增量队列保持正向单调 `data-ag-step-index`, 新增视口感知 `resolveNavigationTarget` 与 900ms 逐帧追踪稳像滚动 (免疫虚拟列表顶部旧消息卸载导致的 `scrollHeight` 骤减冲底, 到顶自动触发加载更早历史并续跳, 21 语 `7,787` 键同步补齐边界轻提示), 支持文档级 `.ag-msg-star` 点击收藏、贴边收起态鼠标靠近自动滑出展开 (`hover-to-peek`, 离开 500ms 平滑收回) 以及 `document.hidden` 后台静默跳过几何重算 `rAF` 调度.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及提交高性能与交互打磨 PR 的 zhoujinha (#521)、liujunchao-nju (#520) 与 wzdxhd (#522).
+
+</details>
+
+<details id="v1123-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.23_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.23_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.23_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.23.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero `body:has()` Layout-Tree Thrashing, 5s TTL Host Typography Cache & Main-Frame Loading Guard (#521, #515)**. Replaced all 11 global `body:has(...:not([hidden]))` rules in `command-palette-and-nav.js` with a lightweight root attribute `html[data-ag-nav-obscured="true"]`—cutting 3-second `UpdateLayoutTree` cost by `92.8%` (`414.1ms -> 29.8ms`, max elements recalculated per pass `6,311 -> 20`). Added a 5-second TTL cache to `syncHostTypographyCssVars()` (with instant invalidation on theme palette changes) to avoid redundant `getComputedStyle(document.body)` calls, and guarded `onDidStartLoading` in `lib/meter-main.js` with `wc.isLoadingMainFrame() === false` so subframe loads do not reset the 60s SPA probe cooldown.
+- **Drift-Compensated Question Jumps Across Virtualized Chat Lists, Monotonic Star Deduplication & Hover-to-Peek Edge Dock (#520, #522)**. Deduplicated nested `user-input-step` nodes inside `user-message`, preserved forward monotonic `data-ag-step-index` ordering across incremental slices, replaced fixed-offset smooth scrolling with viewport-aware `resolveNavigationTarget` + 900ms element-tracking drift compensation (preventing virtual-list top unmounts from clamping downward jumps to the bottom and auto-loading older history at the top, synced across all 21 languages / `7,787` keys), added delegated `.ag-msg-star` bookmark clicks, hover-to-peek auto-expansion when edge-collapsed (`500ms` grace collapse), and `document.hidden` `rAF` geometry skipping.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, zhoujinha (#521), liujunchao-nju (#520), and wzdxhd (#522).
+
+</details>
+
+## v1.1.23 - 2026-12-24
+
+### 简体中文
+- 移除 `command-palette-and-nav.js` 中全部 11 条全局 `body:has()` 选择器改用 `html[data-ag-nav-obscured="true"]` 压降 `92.8%` `UpdateLayoutTree` 耗时, 为 `syncHostTypographyCssVars` 增加 5 秒 TTL 缓存并在 `lib/meter-main.js` 补齐 `isLoadingMainFrame() === false` 守卫 (#521, #515).
+- 修复虚拟列表长会话中上一提问/下一提问跳楼层与下翻冲底问题, 消除嵌套 `user-input-step` 双星标并补齐文档级 `.ag-msg-star` 点击委托、贴边收起态鼠标靠近自动滑出展开 (`hover-to-peek`)、21 语 `7,787` 键边界轻提示与 `document.hidden` 后台跳过几何重算 (#520, #522), 新增 `tests/meter-nav-capsule-jump-and-autodock.test.js`.
+
+### English
+- Replaced all 11 global `body:has()` rules in `command-palette-and-nav.js` with `html[data-ag-nav-obscured="true"]` (`UpdateLayoutTree` time ↓92.8%), added a 5s TTL cache to `syncHostTypographyCssVars`, and guarded `onDidStartLoading` with `isLoadingMainFrame() === false` (#521, #515).
+- Added drift-compensated prev/next question navigation across virtualized chat lists, nested `user-input-step` star deduplication, delegated `.ag-msg-star` clicks, hover-to-peek edge auto-expansion, 21-language boundary toasts (`7,787` keys), and `document.hidden` geometry `rAF` skipping (#520, #522), covered by `tests/meter-nav-capsule-jump-and-autodock.test.js`.
+
+# v1.1.22
 
 <details open>
 <summary><b>简体中文</b></summary>
