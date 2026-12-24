@@ -114,7 +114,10 @@ for (const protocol of ['responses', 'chat', 'deepseek', 'claude']) {
     const post = (name, model) =>
       fetch(state.localUrl + '/v1internal:' + name, {
         method: 'POST',
-        headers: { authorization: 'Bearer native' },
+        headers: {
+          authorization: 'Bearer native',
+          'content-type': 'application/json'
+        },
         body: JSON.stringify({
           model,
           request: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] }
@@ -537,4 +540,178 @@ test('listExperiments rewrite disables use-aicode-mendel so periodic Mendel refr
   assert.equal(byName('use-aicode-mendel').boolValue, false, 'use-aicode-mendel must be forced false');
   assert.equal(byName('shadow-call-aicode-mendel').bool_value, false, 'shadow-call-aicode-mendel must be forced false');
   assert.equal(byName('unrelated-flag').boolValue, true, 'unrelated flags must remain untouched');
+});
+
+test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, and non-JSON POST Content-Type', async (t) => {
+  const upstreamHits = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const c of req) raw += c;
+    upstreamHits.push({ method: req.method, url: req.url, headers: req.headers, raw });
+    if (req.url === '/v1beta/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ models: [] }));
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      status: 'completed',
+      output: [{ type: 'message', content: [{ text: 'ok' }] }]
+    }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const cfg = {
+    enabled: true,
+    providers: [{
+      baseUrl: base + '/v1',
+      protocol: 'responses',
+      id: 'example',
+      apiKey: 'secret-provider-key',
+      models: [{ slot: 1650, id: 'demo', roles: ['orchestrator'] }]
+    }]
+  };
+  const proxy = createCloudCodeContextProxy({
+    allowLoopbackUpstreamForTest: true,
+    upstreamUrl: base,
+    customModels: cfg
+  });
+  t.after(async () => {
+    await proxy.stop({ restoreUpstream: false });
+    server.closeAllConnections?.();
+    server.close();
+  });
+  const state = await proxy.applyConfig({
+    enabled: true,
+    overrides: {},
+    syncLs: false,
+    skipProbe: true
+  });
+  const proxyPort = new URL(state.localUrl).port;
+  const payloadStr = JSON.stringify({
+    model: 'MODEL_PLACEHOLDER_M1650',
+    request: { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] }
+  });
+
+  const sendRaw = ({ method = 'POST', path = '/v1internal:generateContent', headers = {}, body = payloadStr }) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port: Number(proxyPort), method, path, headers },
+        async (res) => {
+          let text = '';
+          for await (const chunk of res) text += chunk;
+          resolve({ status: res.statusCode, text });
+        }
+      );
+      req.on('error', reject);
+      if (body !== undefined && body !== null) req.write(body);
+      req.end();
+    });
+
+  // 1. Non-loopback Host (DNS rebinding) -> 403
+  const badHost = await sendRaw({
+    headers: {
+      Host: `attacker.example:${proxyPort}`,
+      'Content-Type': 'application/json'
+    }
+  });
+  assert.equal(badHost.status, 403);
+
+  // 2. Wrong port on loopback Host -> 403
+  const wrongPort = await sendRaw({
+    headers: {
+      Host: `127.0.0.1:${Number(proxyPort) + 1}`,
+      'Content-Type': 'application/json'
+    }
+  });
+  assert.equal(wrongPort.status, 403);
+
+  // 3. Browser Origin header -> 403
+  const withOrigin = await sendRaw({
+    headers: {
+      Host: `127.0.0.1:${proxyPort}`,
+      Origin: 'https://attacker.example',
+      'Content-Type': 'application/json'
+    }
+  });
+  assert.equal(withOrigin.status, 403);
+
+  // 4. Browser Sec-Fetch-Site header -> 403
+  for (const fetchSite of ['cross-site', 'same-origin', 'none']) {
+    const withFetchSite = await sendRaw({
+      headers: {
+        Host: `127.0.0.1:${proxyPort}`,
+        'Sec-Fetch-Site': fetchSite,
+        'Content-Type': 'application/json'
+      }
+    });
+    assert.equal(withFetchSite.status, 403, `Sec-Fetch-Site: ${fetchSite} must be rejected`);
+  }
+
+  // 5. GET requests still enforce Host, Origin, and Sec-Fetch-Site
+  const badGetOrigin = await sendRaw({
+    method: 'GET',
+    path: '/v1beta/models',
+    headers: {
+      Host: `127.0.0.1:${proxyPort}`,
+      Origin: 'https://attacker.example'
+    },
+    body: null
+  });
+  assert.equal(badGetOrigin.status, 403);
+
+  const badGetHost = await sendRaw({
+    method: 'GET',
+    path: '/v1beta/models',
+    headers: {
+      Host: `attacker.example:${proxyPort}`
+    },
+    body: null
+  });
+  assert.equal(badGetHost.status, 403);
+
+  // 6. Non-JSON Content-Type on POST -> 415
+  for (const ct of ['text/plain', 'text/plain; charset=utf-8', 'application/jsonx', '']) {
+    const headers = { Host: `127.0.0.1:${proxyPort}` };
+    if (ct) headers['Content-Type'] = ct;
+    const badCt = await sendRaw({ headers });
+    assert.equal(badCt.status, 415, `Content-Type "${ct}" must be rejected with 415`);
+  }
+
+  // 7. Combined CSRF / DNS-rebinding attack payload -> 403
+  const combined = await sendRaw({
+    headers: {
+      Host: `attacker.example:${proxyPort}`,
+      Origin: 'https://attacker.example',
+      'Sec-Fetch-Site': 'cross-site',
+      'Content-Type': 'text/plain'
+    }
+  });
+  assert.equal(combined.status, 403);
+
+  // None of the rejected requests may reach the custom LLM upstream
+  assert.equal(upstreamHits.length, 0);
+
+  // 8. Legitimate GET without Content-Type succeeds
+  const okGet = await sendRaw({
+    method: 'GET',
+    path: '/v1beta/models',
+    headers: {
+      Host: `127.0.0.1:${proxyPort}`
+    },
+    body: null
+  });
+  assert.equal(okGet.status, 200);
+
+  // 9. Legitimate POST with Application/JSON; charset=utf-8 succeeds
+  const okPost = await sendRaw({
+    headers: {
+      Host: `127.0.0.1:${proxyPort}`,
+      'Content-Type': 'Application/JSON; charset=utf-8'
+    }
+  });
+  assert.equal(okPost.status, 200);
+  assert.match(okPost.text, /"text":"ok"/);
+  assert.equal(upstreamHits.length, 2);
 });

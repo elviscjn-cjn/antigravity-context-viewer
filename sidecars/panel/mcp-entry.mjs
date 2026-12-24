@@ -3,6 +3,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  READ_CACHE_DEFAULT_MAX_ENTRIES,
+  stableSerializeKey,
+  createSingleFlightReadCache
+} from './single-flight-cache.mjs';
 
 const require = createRequire(import.meta.url);
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -179,104 +184,20 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05'
 ]);
 
-function stableSerializeMcpKey(value) {
-  if (value === null || value === undefined) return '';
-  if (typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableSerializeMcpKey(item)).join(',')}]`;
-  }
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerializeMcpKey(value[k])}`).join(',')}}`;
-}
-
 function isTruthyRefreshFlag(raw) {
   return raw === true || String(raw || '').trim().toLowerCase() === 'true';
 }
 
 export function createMcpReadSingleFlightCache({
   windowMs = MCP_READ_SINGLE_FLIGHT_WINDOW_MS,
+  maxEntries = READ_CACHE_DEFAULT_MAX_ENTRIES,
   now = () => Date.now()
 } = {}) {
-  const cache = new Map();
-  const inFlight = new Map();
-  let epoch = 0;
-  const stats = {
-    executions: 0,
-    cacheHits: 0,
-    coalescedHits: 0,
-    invalidations: 0
-  };
-
-  const run = async (key, loader, {
-    ttlMs = windowMs,
-    bypassCache = false,
-    coalesceInFlight = true,
-    shouldCache = null
-  } = {}) => {
-    const safeTtlMs = Math.max(0, Number(ttlMs) || 0);
-    const currentNow = Number(now());
-
-    if (!bypassCache && safeTtlMs > 0) {
-      const hit = cache.get(key);
-      if (hit && (currentNow - hit.at) < safeTtlMs) {
-        stats.cacheHits += 1;
-        return hit.value;
-      }
-      if (hit) cache.delete(key);
-    }
-
-    if (!bypassCache && coalesceInFlight) {
-      const existing = inFlight.get(key);
-      if (existing) {
-        stats.coalescedHits += 1;
-        return existing;
-      }
-    }
-
-    const startEpoch = epoch;
-    stats.executions += 1;
-    let rawPromise;
-    try {
-      rawPromise = Promise.resolve(loader());
-    } catch (syncErr) {
-      rawPromise = Promise.reject(syncErr);
-    }
-    const promise = rawPromise
-      .then((value) => {
-        if (inFlight.get(key) === promise) inFlight.delete(key);
-        const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
-        if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
-          cache.set(key, { at: Number(now()), value });
-        }
-        return value;
-      }, (err) => {
-        if (inFlight.get(key) === promise) inFlight.delete(key);
-        throw err;
-      });
-
-    if (!bypassCache && coalesceInFlight) {
-      inFlight.set(key, promise);
-    }
-    return promise;
-  };
-
-  const invalidate = () => {
-    epoch += 1;
-    cache.clear();
-    inFlight.clear();
-    stats.invalidations += 1;
-  };
-
-  return {
-    run,
-    invalidate,
-    getStats: () => ({
-      ...stats,
-      epoch,
-      cacheSize: cache.size,
-      inFlightSize: inFlight.size
-    })
-  };
+  return createSingleFlightReadCache({
+    defaultWindowMs: windowMs,
+    maxEntries,
+    now
+  });
 }
 
 const defaultMcpReadCache = createMcpReadSingleFlightCache();
@@ -291,7 +212,7 @@ export function classifyMcpEntryRequest(msg) {
     const toolName = String(params.name || '').trim();
     const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
     if (MCP_READ_ONLY_TOOLS.has(toolName)) {
-      const key = `tools/call:${toolName}:${stableSerializeMcpKey(args)}`;
+      const key = `tools/call:${toolName}:${stableSerializeKey(args)}`;
       if (isTruthyRefreshFlag(args.refresh)) {
         return { kind: 'read_bypass', key };
       }
@@ -306,7 +227,7 @@ export function classifyMcpEntryRequest(msg) {
   if (method === 'prompts/get') {
     const promptName = String(params.name || '').trim();
     const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-    const key = `prompts/get:${promptName}:${stableSerializeMcpKey(args)}`;
+    const key = `prompts/get:${promptName}:${stableSerializeKey(args)}`;
     if (isTruthyRefreshFlag(args.refresh)) {
       return { kind: 'read_bypass', key };
     }

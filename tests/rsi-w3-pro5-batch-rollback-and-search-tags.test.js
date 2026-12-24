@@ -17,6 +17,7 @@ const {
   scanDirectoryManifestSync,
   issueBatchConfirmToken,
   verifyBackupIntegrity,
+  batchSetPinned,
   batchUpdateTags,
   batchMigrateSessionsProject,
   batchDeleteSessionsWithBackup,
@@ -560,4 +561,323 @@ test('R3-05: 批量迁移中途失败仅回滚已触碰的前 k 项且单项回�
       seeded.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
     );
   }
+});
+
+test('R3-05: 批量删除中途 EBUSY 失败时自动从校验备份回滚已删会话并保持元数据不变', (t) => {
+  const sandbox = createSandbox(t, 'acv-r305-del-rollback-');
+  const s1 = seedSession(sandbox, 'd1000001-1111-4111-8111-111111111111', '批量删除回滚 1', sandbox.project1Dir);
+  const s2 = seedSession(sandbox, 'd2000002-2222-4222-8222-222222222222', '批量删除回滚 2', sandbox.project1Dir);
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#keep-s1'] }, sandbox.opts);
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#keep-s2'] }, sandbox.opts);
+  const stateBefore = getSessionBatchState(sandbox.opts);
+
+  const ids = [s1.sessionId, s2.sessionId];
+  const token = issueBatchConfirmToken({ action: 'delete', sessionIds: ids });
+
+  const busyFs = Object.create(fs);
+  busyFs.rmSync = (target, opts) => {
+    if (path.resolve(target) === path.resolve(s2.sessionDir)) {
+      const err = new Error(`EBUSY: resource busy or locked, rmdir '${target}'`);
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return fs.rmSync(target, opts);
+  };
+
+  const res = batchDeleteSessionsWithBackup({
+    sessionIds: ids,
+    confirmed: true,
+    confirmToken: token
+  }, {
+    ...sandbox.opts,
+    fs: busyFs
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'EBUSY');
+  assert.equal(res.rolledBack, true);
+  assert.deepEqual(res.rolledBackSessionIds, [s1.sessionId]);
+  assert.deepEqual(res.deletedIds, []);
+  assert.ok(res.txId);
+  assert.equal(fs.existsSync(res.backupDir), true, '失败回滚后不得删除已校验备份目录');
+
+  assert.equal(fs.existsSync(s1.sessionDir), true);
+  assert.equal(fs.existsSync(s2.sessionDir), true);
+  for (const seeded of [s1, s2]) {
+    const scan = scanDirectoryManifestSync(seeded.sessionDir);
+    assert.deepEqual(
+      scan.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 })),
+      seeded.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
+    );
+  }
+
+  const stateAfter = getSessionBatchState(sandbox.opts);
+  assert.deepEqual(stateAfter.userTags[s1.sessionId], stateBefore.userTags[s1.sessionId]);
+  assert.deepEqual(stateAfter.userTags[s2.sessionId], stateBefore.userTags[s2.sessionId]);
+  assert.equal(stateAfter.transactions.some((tx) => tx.txId === res.txId), false);
+});
+
+test('R3-05: 批量删除中途失败且自动回滚也失败时持久化部分事务，支持 undoBatchTransaction 恢复已删会话', (t) => {
+  const sandbox = createSandbox(t, 'acv-r305-del-partial-tx-');
+  const s1 = seedSession(sandbox, 'd3000003-3333-4333-8333-333333333333', '部分事务恢复 1', sandbox.project1Dir);
+  const s2 = seedSession(sandbox, 'd4000004-4444-4444-8444-444444444444', '部分事务恢复 2', sandbox.project1Dir);
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#recover-s1'] }, sandbox.opts);
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#intact-s2'] }, sandbox.opts);
+
+  const ids = [s1.sessionId, s2.sessionId];
+  const token = issueBatchConfirmToken({ action: 'delete', sessionIds: ids });
+
+  const doubleFailFs = Object.create(fs);
+  doubleFailFs.rmSync = (target, opts) => {
+    if (path.resolve(target) === path.resolve(s2.sessionDir)) {
+      const err = new Error(`EBUSY: resource busy or locked, rmdir '${target}'`);
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return fs.rmSync(target, opts);
+  };
+
+  const res = batchDeleteSessionsWithBackup({
+    sessionIds: ids,
+    confirmed: true,
+    confirmToken: token
+  }, {
+    ...sandbox.opts,
+    fs: doubleFailFs,
+    faultHook(ctx) {
+      if (ctx.phase === 'before_rollback_session' && ctx.sessionId === s1.sessionId) {
+        const rbErr = new Error('Simulated EACCES during s1 rollback');
+        rbErr.code = 'EACCES';
+        throw rbErr;
+      }
+    }
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'EBUSY');
+  assert.equal(res.rolledBack, false);
+  assert.equal(res.partialTransactionPersisted, true);
+  assert.deepEqual(res.stillDeletedIds, [s1.sessionId]);
+  assert.equal(res.rollbackErrors.length, 1);
+  assert.equal(res.rollbackErrors[0].sessionId, s1.sessionId);
+  assert.ok(res.txId);
+  assert.equal(fs.existsSync(res.backupDir), true);
+  assert.equal(fs.existsSync(s1.sessionDir), false);
+  assert.equal(fs.existsSync(s2.sessionDir), true);
+
+  const stateAfterFail = getSessionBatchState(sandbox.opts);
+  const partialTx = stateAfterFail.transactions.find((tx) => tx.txId === res.txId);
+  assert.ok(partialTx, 'batchMeta.transactions 必须包含可撤销的部分事务记录');
+  assert.deepEqual(partialTx.sessionIds, [s1.sessionId]);
+  assert.equal(partialTx.undoneAt, null);
+  assert.equal(stateAfterFail.userTags[s1.sessionId], undefined);
+  assert.deepEqual(stateAfterFail.userTags[s2.sessionId], ['intact-s2']);
+
+  const undoRes = undoBatchTransaction(res.txId, sandbox.opts);
+  assert.equal(undoRes.ok, true);
+  assert.equal(fs.existsSync(s1.sessionDir), true);
+  assert.equal(fs.existsSync(s2.sessionDir), true);
+
+  const restoredScan = scanDirectoryManifestSync(s1.sessionDir);
+  assert.deepEqual(
+    restoredScan.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 })),
+    s1.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
+  );
+
+  const stateAfterUndo = getSessionBatchState(sandbox.opts);
+  assert.deepEqual(stateAfterUndo.userTags[s1.sessionId], ['recover-s1']);
+  assert.deepEqual(stateAfterUndo.userTags[s2.sessionId], ['intact-s2']);
+});
+
+test('R3-05: 批量删除中途在会话2已部分删除 artifact.md 后抛出 EBUSY 时必须校验并恢复在途会话', (t) => {
+  const sandbox = createSandbox(t, 'acv-r305-del-partial-rm-');
+  const s1 = seedSession(sandbox, 'd5000005-5555-4555-8555-555555555555', '在途部分删除回滚 1', sandbox.project1Dir);
+  const s2 = seedSession(sandbox, 'd6000006-6666-4666-8666-666666666666', '在途部分删除回滚 2', sandbox.project1Dir);
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#keep-partial-s1'] }, sandbox.opts);
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#keep-partial-s2'] }, sandbox.opts);
+  const stateBefore = getSessionBatchState(sandbox.opts);
+
+  const ids = [s1.sessionId, s2.sessionId];
+  const token = issueBatchConfirmToken({ action: 'delete', sessionIds: ids });
+
+  const partialRmFs = Object.create(fs);
+  partialRmFs.rmSync = (target, opts) => {
+    if (path.resolve(target) === path.resolve(s2.sessionDir)) {
+      const artifactPath = path.join(s2.sessionDir, 'artifact.md');
+      if (fs.existsSync(artifactPath)) {
+        fs.unlinkSync(artifactPath);
+      }
+      const err = new Error(`EBUSY: resource busy or locked, rmdir '${target}'`);
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return fs.rmSync(target, opts);
+  };
+
+  const res = batchDeleteSessionsWithBackup({
+    sessionIds: ids,
+    confirmed: true,
+    confirmToken: token
+  }, {
+    ...sandbox.opts,
+    fs: partialRmFs
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'EBUSY');
+  assert.equal(res.rolledBack, true);
+  assert.deepEqual(res.rolledBackSessionIds, [s1.sessionId, s2.sessionId]);
+  assert.deepEqual(res.deletedIds, []);
+  assert.equal(fs.existsSync(path.join(s2.sessionDir, 'artifact.md')), true, '会话 2 被部分删除的 artifact.md 必须已恢复');
+
+  for (const seeded of [s1, s2]) {
+    const scan = scanDirectoryManifestSync(seeded.sessionDir);
+    assert.deepEqual(
+      scan.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 })),
+      seeded.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
+    );
+  }
+
+  const stateAfter = getSessionBatchState(sandbox.opts);
+  assert.deepEqual(stateAfter.userTags[s1.sessionId], stateBefore.userTags[s1.sessionId]);
+  assert.deepEqual(stateAfter.userTags[s2.sessionId], stateBefore.userTags[s2.sessionId]);
+  assert.equal(stateAfter.transactions.some((tx) => tx.txId === res.txId), false);
+});
+
+test('R3-05: 部分回滚失败后执行 undoBatchTransaction 仅恢复受损会话，不覆盖未受影响会话新增文件与元数据', (t) => {
+  const sandbox = createSandbox(t, 'acv-r305-del-scoped-undo-');
+  const s1 = seedSession(sandbox, 'd7000007-7777-4777-8777-777777777777', '定向撤销 1', sandbox.project1Dir);
+  const s2 = seedSession(sandbox, 'd8000008-8888-4888-8888-888888888888', '定向撤销 2', sandbox.project1Dir);
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#orig-s1'] }, sandbox.opts);
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#orig-s2'] }, sandbox.opts);
+
+  const ids = [s1.sessionId, s2.sessionId];
+  const token = issueBatchConfirmToken({ action: 'delete', sessionIds: ids });
+
+  const failFs = Object.create(fs);
+  failFs.rmSync = (target, opts) => {
+    if (path.resolve(target) === path.resolve(s2.sessionDir)) {
+      const err = new Error(`EBUSY: resource busy or locked, rmdir '${target}'`);
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return fs.rmSync(target, opts);
+  };
+
+  const res = batchDeleteSessionsWithBackup({
+    sessionIds: ids,
+    confirmed: true,
+    confirmToken: token
+  }, {
+    ...sandbox.opts,
+    fs: failFs,
+    faultHook(ctx) {
+      if (ctx.phase === 'before_rollback_session' && ctx.sessionId === s1.sessionId) {
+        const rbErr = new Error('Simulated EACCES during s1 rollback');
+        rbErr.code = 'EACCES';
+        throw rbErr;
+      }
+    }
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.rolledBack, false);
+  assert.equal(res.partialTransactionPersisted, true);
+  assert.deepEqual(res.stillDeletedIds, [s1.sessionId]);
+
+  const addedFilePath = path.join(s2.sessionDir, 'added-after-error.md');
+  fs.writeFileSync(addedFilePath, '# Created after partial delete error\n', 'utf8');
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#post-error-s2'] }, sandbox.opts);
+  batchSetPinned({ sessionIds: [s2.sessionId], pinned: true }, sandbox.opts);
+
+  const undoRes = undoBatchTransaction(res.txId, sandbox.opts);
+  assert.equal(undoRes.ok, true);
+  assert.deepEqual(undoRes.restoredIds, [s1.sessionId]);
+  assert.equal(undoRes.count, 1);
+
+  const s1RestoredScan = scanDirectoryManifestSync(s1.sessionDir);
+  assert.deepEqual(
+    s1RestoredScan.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 })),
+    s1.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
+  );
+
+  assert.equal(fs.existsSync(addedFilePath), true, '未受影响会话新增的 added-after-error.md 不得被撤销删除');
+  assert.equal(fs.readFileSync(addedFilePath, 'utf8'), '# Created after partial delete error\n');
+
+  const stateAfterUndo = getSessionBatchState(sandbox.opts);
+  assert.deepEqual(stateAfterUndo.userTags[s1.sessionId], ['orig-s1']);
+  assert.deepEqual(stateAfterUndo.userTags[s2.sessionId], ['orig-s2', 'post-error-s2']);
+  assert.equal(stateAfterUndo.sessions[s2.sessionId]?.pinned, true);
+});
+
+test('R3-05: 在途会话部分删除且自动回滚失败时持久化部分事务并仅恢复受损的在途会话', (t) => {
+  const sandbox = createSandbox(t, 'acv-r305-del-partial-inprog-undo-');
+  const s1 = seedSession(sandbox, 'd9000009-9999-4999-8999-999999999999', '在途回滚失败 1', sandbox.project1Dir);
+  const s2 = seedSession(sandbox, 'da00000a-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '在途回滚失败 2', sandbox.project1Dir);
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#s1-tag'] }, sandbox.opts);
+  batchUpdateTags({ sessionIds: [s2.sessionId], mode: 'add', tags: ['#s2-tag'] }, sandbox.opts);
+
+  const ids = [s1.sessionId, s2.sessionId];
+  const token = issueBatchConfirmToken({ action: 'delete', sessionIds: ids });
+
+  const partialRmFs = Object.create(fs);
+  partialRmFs.rmSync = (target, opts) => {
+    if (path.resolve(target) === path.resolve(s2.sessionDir)) {
+      const artifactPath = path.join(s2.sessionDir, 'artifact.md');
+      if (fs.existsSync(artifactPath)) {
+        fs.unlinkSync(artifactPath);
+      }
+      const err = new Error(`EBUSY: resource busy or locked, rmdir '${target}'`);
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return fs.rmSync(target, opts);
+  };
+
+  const res = batchDeleteSessionsWithBackup({
+    sessionIds: ids,
+    confirmed: true,
+    confirmToken: token
+  }, {
+    ...sandbox.opts,
+    fs: partialRmFs,
+    faultHook(ctx) {
+      if (ctx.phase === 'before_rollback_session' && ctx.sessionId === s2.sessionId) {
+        const rbErr = new Error('Simulated EBUSY during s2 rollback');
+        rbErr.code = 'EBUSY';
+        throw rbErr;
+      }
+    }
+  });
+
+  assert.equal(res.ok, false);
+  assert.equal(res.rolledBack, false);
+  assert.equal(res.partialTransactionPersisted, true);
+  assert.deepEqual(res.rolledBackSessionIds, [s1.sessionId]);
+  assert.deepEqual(res.stillDeletedIds, [s2.sessionId]);
+  assert.equal(fs.existsSync(path.join(s2.sessionDir, 'artifact.md')), false);
+
+  const s1NewFile = path.join(s1.sessionDir, 'added-after-error.md');
+  fs.writeFileSync(s1NewFile, '# Added to already-rolled-back s1\n', 'utf8');
+  batchUpdateTags({ sessionIds: [s1.sessionId], mode: 'add', tags: ['#s1-after'] }, sandbox.opts);
+
+  const undoRes = undoBatchTransaction(res.txId, sandbox.opts);
+  assert.equal(undoRes.ok, true);
+  assert.deepEqual(undoRes.restoredIds, [s2.sessionId]);
+
+  const s2RestoredScan = scanDirectoryManifestSync(s2.sessionDir);
+  assert.deepEqual(
+    s2RestoredScan.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 })),
+    s2.initialManifest.files.map((f) => ({ relPath: f.relPath, size: f.size, sha256: f.sha256 }))
+  );
+  assert.equal(fs.existsSync(s1NewFile), true, '已成功自动回滚的会话 1 新增文件不得被撤销覆盖');
+
+  const stateAfterUndo = getSessionBatchState(sandbox.opts);
+  assert.deepEqual(stateAfterUndo.userTags[s1.sessionId], ['s1-tag', 's1-after']);
+  assert.deepEqual(stateAfterUndo.userTags[s2.sessionId], ['s2-tag']);
 });

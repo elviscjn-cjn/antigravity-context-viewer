@@ -12,6 +12,8 @@ const { pathToFileURL } = require('node:url');
 
 const ROOT = path.resolve(__dirname, '..');
 const SIDECAR_MAIN_URL = pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href;
+const SIDECAR_MCP_URL = pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs')).href;
+const SINGLE_FLIGHT_CACHE_URL = pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'single-flight-cache.mjs')).href;
 
 function makeTmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -737,4 +739,81 @@ test('R7-05 4: createSingleFlightReadCache 默认 256 上限 LRU 淘汰与 /api/
   const recoveredFeed = await rt.dispatchPanelApi('/api/community-lounge-feed', { mode: 'thread', number: 99 });
   assert.equal(recoveredFeed.ok, true);
   assert.equal(recoveredFeed.version, 4);
+});
+
+test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 256 上限、自定义 maxEntries 与 LRU 淘汰统计', async () => {
+  const mcpMod = await import(SIDECAR_MCP_URL);
+  const sharedMod = await import(SINGLE_FLIGHT_CACHE_URL);
+
+  assert.equal(sharedMod.READ_CACHE_DEFAULT_MAX_ENTRIES, 256);
+  assert.equal(
+    sharedMod.stableSerializeKey({ b: 2, a: [1, { d: 4, c: 3 }] }),
+    sharedMod.stableSerializeKey({ a: [1, { c: 3, d: 4 }], b: 2 })
+  );
+
+  let fakeNow = 20000;
+  const defaultCache = mcpMod.createMcpReadSingleFlightCache({ windowMs: 60000, now: () => fakeNow });
+  assert.equal(defaultCache.getStats().maxEntries, 256);
+  assert.equal(defaultCache.getStats().evictions, 0);
+
+  let defaultExecs = 0;
+  for (let i = 0; i < 320; i += 1) {
+    const val = await defaultCache.run(`mcp-key-${i}`, () => {
+      defaultExecs += 1;
+      return `mcp-val-${i}`;
+    });
+    assert.equal(val, `mcp-val-${i}`);
+  }
+  const defaultStats = defaultCache.getStats();
+  assert.equal(defaultStats.cacheSize, 256);
+  assert.equal(defaultStats.evictions, 64);
+  assert.equal(defaultStats.maxEntries, 256);
+  assert.equal(defaultExecs, 320);
+
+  const recentHit = await defaultCache.run('mcp-key-319', () => {
+    defaultExecs += 1;
+    return 'should-not-run';
+  });
+  assert.equal(recentHit, 'mcp-val-319');
+  assert.equal(defaultExecs, 320);
+  assert.equal(defaultCache.getStats().cacheHits, 1);
+
+  const evictedReload = await defaultCache.run('mcp-key-0', () => {
+    defaultExecs += 1;
+    return 'reloaded-mcp-0';
+  });
+  assert.equal(evictedReload, 'reloaded-mcp-0');
+  assert.equal(defaultExecs, 321);
+  assert.equal(defaultCache.getStats().evictions, 65);
+
+  const lruCache = mcpMod.createMcpReadSingleFlightCache({ windowMs: 60000, maxEntries: 3, now: () => fakeNow });
+  assert.equal(lruCache.getStats().maxEntries, 3);
+  let lruExecs = 0;
+  const load = (k) => lruCache.run(k, () => {
+    lruExecs += 1;
+    return `${k}#${lruExecs}`;
+  });
+  await load('a');
+  await load('b');
+  await load('c');
+  assert.equal(lruExecs, 3);
+
+  const aHit = await load('a');
+  assert.equal(aHit, 'a#1');
+  assert.equal(lruExecs, 3);
+
+  await load('d');
+  assert.equal(lruExecs, 4);
+  assert.equal(lruCache.getStats().cacheSize, 3);
+  assert.equal(lruCache.getStats().evictions, 1);
+
+  assert.equal(await load('a'), 'a#1');
+  assert.equal(await load('c'), 'c#3');
+  assert.equal(await load('d'), 'd#4');
+  assert.equal(lruExecs, 4);
+
+  const bReloaded = await load('b');
+  assert.equal(bReloaded, 'b#5');
+  assert.equal(lruExecs, 5);
+  assert.equal(lruCache.getStats().evictions, 2);
 });
