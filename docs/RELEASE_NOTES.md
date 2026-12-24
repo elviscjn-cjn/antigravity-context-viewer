@@ -1,20 +1,20 @@
-# v1.1.25
+# v1.1.26
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.25_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.25_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.25_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.25.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.26_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.26_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.26.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **交互体验、无障碍焦点闭环与多语言实时同步优化**. 修复悬浮额度窗口与顶栏标签拖拽移出边界或切换窗口时的指针粘连漂移, 补齐确认弹窗、社区讨论抽屉、存储清理中心与批量会话面板的最顶层 `Escape` 退出、焦点环循环与关闭后焦点归还, 修复切换面板语言后代码块操作按钮与思考步骤实时翻译缓存简繁串味问题, 统一配置备份卡片定制复选框与无外圈输入框聚焦视觉, 并在后台隐藏或折叠状态下彻底暂停社区弹幕动画帧实现零空转能耗.
-- **凭据原子落盘、云同步防覆盖保护与远程实例生命周期加固**. 多账号切号凭据及回滚全路径、热会话状态印记与 CLI `settings.json` 并发合并统一升级为 `0o600` 原子替换写入, 账号页额度刷新接入统一代次门控防止慢请求回包跳回旧值, 配置云同步升级为异步非阻塞 `PBKDF2` 加解密并新增远端较新版本防误覆盖检测 (`ERR_REMOTE_NEWER`), 同时为手机端 Remote Control 隔离实例补齐按账号 PID 状态锁与 `stop_account_remote_control` 受控停止工具.
-- **继续优化**. 持续提升渲染包加载体积与全链路响应流畅度.
+- **会话标签双端存储统一、回退安全增量索引与 SQLite 繁忙锁重试加固**. 统一批量会话管理与全文检索的 `session_user_tags_v1.json` 读写结构并支持按文件修改时间热重载, 为会话全文增量索引引入尾部 128 字节锚点与换行边界校验 (遇到对话分支回退重写自动降级全量重建, 消除残留词条与 UTF-8 半字乱码, 且并发扫描期间不丢失 `force` 强刷请求), 收紧跨项目批量迁移恢复目录路径边界校验与仅回滚已触碰项保护, 并为 `meter-storage` 的 SQLite 全表与 4 个流式账本读取函数补齐繁忙锁退避重试与幂等去重.
+- **Sidecar 自动查额度门禁隔离、保 Canvas 局部增量渲染与视图焦点保持**. 解耦 Sidecar 本地配置刷新与手动远端查额度标志 (关闭自动查额度总开关后修改代理或双模等本地设置不再触发远端额度查询), 引入快照请求代次门控与候选框 `Escape` 焦点还原; 热力图精简与月度浮层支持内容变长动态重测防越界; 计费中心切换已用/剩余及展开列表改为就地增量 DOM 更新以保留全部 Canvas 实例并监听跨屏高 DPI 缩放重绘; 全页洞察与个人主页互切返回时还原原生对话滚动条与输入框光标选区, 右栏文件编辑器 `Ctrl+S` 保存保持光标位置并将关闭键升级为独立可访问按钮.
+- **隐藏面板动画休眠与继续优化**. 额度看板与模型速度对比在深层容器隐藏或折叠时挂起 `requestAnimationFrame` 与看门狗循环并引入节流几何缓存减少同步回流, 修复含特殊字符模型 ID 在对比视图的选择器异常, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1125-en">
+<details id="v1126-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.25_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.25_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.25_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.25.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.26_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.26_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.26.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Interaction Fluidity, Keyboard Accessibility & Live Localization Sync**. Eliminated pointer-drag sticking when dragging the floating quota window or tab strip across window focus transitions, added top-layer `Escape` dismissal, Tab focus trapping, and trigger focus restoration across confirmation modals, Community Hub drawers, Storage Cleanup Center, and Batch Session dialogs, synchronized live panel language switches across mounted code-block action toolbars and language-scoped work-step translation caches, unified custom checkbox and focus styles in the backup card, and paused danmaku animation frames while hidden or collapsed for zero idle CPU/GPU usage.
-- **Atomic Persistence, Cloud-Sync Conflict Protection & Remote Instance Lifecycle Controls**. Upgraded credential switching/rollback writes, live-session stamps, and optimistic-concurrency CLI `settings.json` merges to `0o600` atomic replacements, gated manual account quota refreshes by request generation to prevent stale response rollbacks, upgraded cloud configuration sync to non-blocking async `PBKDF2` with `ERR_REMOTE_NEWER` conflict detection, and added per-account PID lockfiles plus a `stop_account_remote_control` tool for isolated Remote Control instances.
-- **Continued Optimizations**. Continued performance and stability optimizations across bundle footprint and runtime responsiveness.
+- **Unified Session Tag Schema, Rollback-Safe Incremental Indexing & SQLite Busy-Retry Hardening**. Unified the `session_user_tags_v1.json` read/write schema across batch management and full-text search with automatic `mtimeMs` hot-reloading, added 128-byte tail anchor verification for incremental transcript indexing (falling back to clean full rebuilds after conversation rollbacks and queuing concurrent `force` rebuilds), tightened authorized `brain/<uuid>` directory containment and touched-only rollback during batch project migration, and wrapped SQLite full and streaming ledger readers in `SQLITE_BUSY` retry snapshots with idempotent emission.
+- **Sidecar Auto-Quota Gate Isolation, Flicker-Free Canvas Updates & Scroll/Focus Preservation**. Decoupled Sidecar local cache bypass from manual remote quota refreshes so non-quota setting edits respect the global auto-quota switch, added snapshot epoch gating and `Escape` dismissal for model choice popovers, enabled dynamic popover re-measurement in compact/monthly heatmaps, preserved live Canvas nodes and added multi-monitor `devicePixelRatio` redrawing in Usage & Billing toggles, and preserved native conversation scroll offsets and editor caret selections across full-page views and `Ctrl+S` file tab saves.
+- **Zero Hidden-Panel Churn & Continued Optimizations**. Suspended `requestAnimationFrame` loops and throttled layout-read checks when Quota Board or Model Speed Compare panels are hidden inside deep containers, eliminated unescaped model-ID selector errors, and continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.26 - 2026-12-24
+
+### 简体中文
+- 统一批量管理与全文检索的 `session_user_tags_v1.json` 存储结构并支持热重载, 新增会话增量索引尾部锚点回退检测与 `force` 排队, 加固批量迁移路径边界与 SQLite 流式账本繁忙锁退避重试.
+- 解耦 Sidecar 本地快照刷新与远端手动查额度门禁并补齐代次守卫, 实现热力图浮层动态尺寸防越界、计费中心保 Canvas 局部更新与跨屏高 DPI 重绘、全页视图返回对话滚动焦点还原及右栏文件 Tab 保存保持光标与独立键盘关闭按钮.
+- 消除额度看板与模型竞速在深层隐藏态下的动画帧空转与同步回流, 修复特殊字符模型 ID 渲染兼容并继续优化整体流畅性与稳定性.
+
+### English
+- Unified `session_user_tags_v1.json` schema across batch and search modules with `mtimeMs` hot-reload, added tail-anchor rollback detection and queued `force` rebuilds for incremental search indexing, and hardened batch migration path containment and SQLite `SQLITE_BUSY` streaming retry guards.
+- Decoupled Sidecar local snapshot refreshes from manual remote quota probes with epoch gating, added dynamic heatmap tooltip sizing, preserved Canvas instances with DPR listeners on billing toggles, and restored native chat scroll/focus across full-page views and `Ctrl+S` file-tab saves.
+- Eliminated hidden-panel `requestAnimationFrame` and synchronous reflow churn across Quota Board and Model Speed Compare, fixed special-character model ID lookups, and continued performance and stability optimizations.
 
 ## v1.1.25 - 2026-12-24
 
@@ -446,23 +458,23 @@
 
 </details>
 
-## v1.1.25
+## v1.1.26
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.25_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.25_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.25_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.25.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.26_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.26_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.26.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **交互体验、无障碍焦点闭环与多语言实时同步优化**. 修复悬浮额度窗口与顶栏标签拖拽移出边界或切换窗口时的指针粘连漂移, 补齐确认弹窗、社区讨论抽屉、存储清理中心与批量会话面板的最顶层 `Escape` 退出、焦点环循环与关闭后焦点归还, 修复切换面板语言后代码块操作按钮与思考步骤实时翻译缓存简繁串味问题, 统一配置备份卡片定制复选框与无外圈输入框聚焦视觉, 并在后台隐藏或折叠状态下彻底暂停社区弹幕动画帧实现零空转能耗.
-- **凭据原子落盘、云同步防覆盖保护与远程实例生命周期加固**. 多账号切号凭据及回滚全路径、热会话状态印记与 CLI `settings.json` 并发合并统一升级为 `0o600` 原子替换写入, 账号页额度刷新接入统一代次门控防止慢请求回包跳回旧值, 配置云同步升级为异步非阻塞 `PBKDF2` 加解密并新增远端较新版本防误覆盖检测 (`ERR_REMOTE_NEWER`), 同时为手机端 Remote Control 隔离实例补齐按账号 PID 状态锁与 `stop_account_remote_control` 受控停止工具.
-- **继续优化**. 持续提升渲染包加载体积与全链路响应流畅度.
+- **会话标签双端存储统一、回退安全增量索引与 SQLite 繁忙锁重试加固**. 统一批量会话管理与全文检索的 `session_user_tags_v1.json` 读写结构并支持按文件修改时间热重载, 为会话全文增量索引引入尾部 128 字节锚点与换行边界校验 (遇到对话分支回退重写自动降级全量重建, 消除残留词条与 UTF-8 半字乱码, 且并发扫描期间不丢失 `force` 强刷请求), 收紧跨项目批量迁移恢复目录路径边界校验与仅回滚已触碰项保护, 并为 `meter-storage` 的 SQLite 全表与 4 个流式账本读取函数补齐繁忙锁退避重试与幂等去重.
+- **Sidecar 自动查额度门禁隔离、保 Canvas 局部增量渲染与视图焦点保持**. 解耦 Sidecar 本地配置刷新与手动远端查额度标志 (关闭自动查额度总开关后修改代理或双模等本地设置不再触发远端额度查询), 引入快照请求代次门控与候选框 `Escape` 焦点还原; 热力图精简与月度浮层支持内容变长动态重测防越界; 计费中心切换已用/剩余及展开列表改为就地增量 DOM 更新以保留全部 Canvas 实例并监听跨屏高 DPI 缩放重绘; 全页洞察与个人主页互切返回时还原原生对话滚动条与输入框光标选区, 右栏文件编辑器 `Ctrl+S` 保存保持光标位置并将关闭键升级为独立可访问按钮.
+- **隐藏面板动画休眠与继续优化**. 额度看板与模型速度对比在深层容器隐藏或折叠时挂起 `requestAnimationFrame` 与看门狗循环并引入节流几何缓存减少同步回流, 修复含特殊字符模型 ID 在对比视图的选择器异常, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -470,27 +482,39 @@
 
 </details>
 
-<details id="v1125-en">
+<details id="v1126-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.25_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.25_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.25_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.25.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.26_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.26_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.26_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.26.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Interaction Fluidity, Keyboard Accessibility & Live Localization Sync**. Eliminated pointer-drag sticking when dragging the floating quota window or tab strip across window focus transitions, added top-layer `Escape` dismissal, Tab focus trapping, and trigger focus restoration across confirmation modals, Community Hub drawers, Storage Cleanup Center, and Batch Session dialogs, synchronized live panel language switches across mounted code-block action toolbars and language-scoped work-step translation caches, unified custom checkbox and focus styles in the backup card, and paused danmaku animation frames while hidden or collapsed for zero idle CPU/GPU usage.
-- **Atomic Persistence, Cloud-Sync Conflict Protection & Remote Instance Lifecycle Controls**. Upgraded credential switching/rollback writes, live-session stamps, and optimistic-concurrency CLI `settings.json` merges to `0o600` atomic replacements, gated manual account quota refreshes by request generation to prevent stale response rollbacks, upgraded cloud configuration sync to non-blocking async `PBKDF2` with `ERR_REMOTE_NEWER` conflict detection, and added per-account PID lockfiles plus a `stop_account_remote_control` tool for isolated Remote Control instances.
-- **Continued Optimizations**. Continued performance and stability optimizations across bundle footprint and runtime responsiveness.
+- **Unified Session Tag Schema, Rollback-Safe Incremental Indexing & SQLite Busy-Retry Hardening**. Unified the `session_user_tags_v1.json` read/write schema across batch management and full-text search with automatic `mtimeMs` hot-reloading, added 128-byte tail anchor verification for incremental transcript indexing (falling back to clean full rebuilds after conversation rollbacks and queuing concurrent `force` rebuilds), tightened authorized `brain/<uuid>` directory containment and touched-only rollback during batch project migration, and wrapped SQLite full and streaming ledger readers in `SQLITE_BUSY` retry snapshots with idempotent emission.
+- **Sidecar Auto-Quota Gate Isolation, Flicker-Free Canvas Updates & Scroll/Focus Preservation**. Decoupled Sidecar local cache bypass from manual remote quota refreshes so non-quota setting edits respect the global auto-quota switch, added snapshot epoch gating and `Escape` dismissal for model choice popovers, enabled dynamic popover re-measurement in compact/monthly heatmaps, preserved live Canvas nodes and added multi-monitor `devicePixelRatio` redrawing in Usage & Billing toggles, and preserved native conversation scroll offsets and editor caret selections across full-page views and `Ctrl+S` file tab saves.
+- **Zero Hidden-Panel Churn & Continued Optimizations**. Suspended `requestAnimationFrame` loops and throttled layout-read checks when Quota Board or Model Speed Compare panels are hidden inside deep containers, eliminated unescaped model-ID selector errors, and continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.26 - 2026-12-24
+
+### 简体中文
+- 统一批量管理与全文检索的 `session_user_tags_v1.json` 存储结构并支持热重载, 新增会话增量索引尾部锚点回退检测与 `force` 排队, 加固批量迁移路径边界与 SQLite 流式账本繁忙锁退避重试.
+- 解耦 Sidecar 本地快照刷新与远端手动查额度门禁并补齐代次守卫, 实现热力图浮层动态尺寸防越界、计费中心保 Canvas 局部更新与跨屏高 DPI 重绘、全页视图返回对话滚动焦点还原及右栏文件 Tab 保存保持光标与独立键盘关闭按钮.
+- 消除额度看板与模型竞速在深层隐藏态下的动画帧空转与同步回流, 修复特殊字符模型 ID 渲染兼容并继续优化整体流畅性与稳定性.
+
+### English
+- Unified `session_user_tags_v1.json` schema across batch and search modules with `mtimeMs` hot-reload, added tail-anchor rollback detection and queued `force` rebuilds for incremental search indexing, and hardened batch migration path containment and SQLite `SQLITE_BUSY` streaming retry guards.
+- Decoupled Sidecar local snapshot refreshes from manual remote quota probes with epoch gating, added dynamic heatmap tooltip sizing, preserved Canvas instances with DPR listeners on billing toggles, and restored native chat scroll/focus across full-page views and `Ctrl+S` file-tab saves.
+- Eliminated hidden-panel `requestAnimationFrame` and synchronous reflow churn across Quota Board and Model Speed Compare, fixed special-character model ID lookups, and continued performance and stability optimizations.
 
 ## v1.1.25 - 2026-12-24
 

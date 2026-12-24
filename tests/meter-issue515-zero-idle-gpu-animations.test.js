@@ -141,7 +141,7 @@ function isAllowedActiveOrInteractiveInfiniteSelector(sel) {
     /\.st-working\b/,
     /\.speed-wait-svg:not\(\[hidden\]\)/,
     /\.ag-om-aux-skeleton-(?:bar|card)\b/,
-    /#ag-community-(?:lounge-page|floating-card):not\(\[hidden\]\):not\(\[data-cl-paused="true"\]\):not\(\[data-cl-page-hidden="true"\]\)\s+\.ag-cl-marquee-track\b/,
+    /#ag-community-(?:lounge-page|floating-card):not\(\[hidden\]\):not\(\[data-cl-paused="true"\]\):not\(\[data-cl-page-hidden="true"\]\)(?::not\(\[data-collapsed="true"\]\))?\s+\.ag-cl-marquee-track\b/,
     /#fsp-card-agent-collab\s+\.card:not\(\.paused\):not\(\.frozen\)\s+\.topo-pt\.(?:fwd|rev)\b/
   ];
   return allowedPatterns.some((re) => re.test(s));
