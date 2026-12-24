@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { fileURLToPath } = require('url');
 
 const FILE_WRITE_TOOLS = new Set([
@@ -148,6 +149,30 @@ function extractToolTarget(toolCall) {
   return { kind: 'other', toolName: name, target: JSON.stringify(args).slice(0, 300) };
 }
 
+function resolveRealPathOrNearestAncestor(resolvedPath) {
+  const realpathFn = typeof fs.realpathSync?.native === 'function'
+    ? fs.realpathSync.native
+    : fs.realpathSync;
+  try {
+    return realpathFn(resolvedPath);
+  } catch { }
+  let current = resolvedPath;
+  const tailSegments = [];
+  for (let depth = 0; depth < 64; depth++) {
+    const parent = path.dirname(current);
+    if (!parent || parent === current) break;
+    tailSegments.push(path.basename(current));
+    current = parent;
+    try {
+      const realAncestor = realpathFn(current);
+      return tailSegments.length > 0
+        ? path.join(realAncestor, ...tailSegments.reverse())
+        : realAncestor;
+    } catch { }
+  }
+  return resolvedPath;
+}
+
 function normalizeForCompare(rawPath) {
   let p = String(rawPath || '').trim();
   if (!p) return '';
@@ -158,8 +183,10 @@ function normalizeForCompare(rawPath) {
       p = p.replace(/^file:\/\/\/?/i, '');
     }
   }
-  const resolved = path.resolve(p).replace(/[\\/]+$/, '');
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  const resolved = path.resolve(p);
+  const physical = resolveRealPathOrNearestAncestor(resolved);
+  const trimmed = physical.replace(/[\\/]+$/, '') || physical;
+  return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
 }
 
 function isPathInsideWorkspaces(filePath, workspacePaths, homeDir = os.homedir()) {
@@ -176,7 +203,8 @@ function isPathInsideWorkspaces(filePath, workspacePaths, homeDir = os.homedir()
   for (const root of safeRoots) {
     const rootNorm = normalizeForCompare(root);
     if (!rootNorm) continue;
-    if (targetNorm === rootNorm || targetNorm.startsWith(`${rootNorm}${path.sep}`)) {
+    const prefix = rootNorm.endsWith(path.sep) ? rootNorm : `${rootNorm}${path.sep}`;
+    if (targetNorm === rootNorm || targetNorm.startsWith(prefix)) {
       return true;
     }
   }
@@ -337,9 +365,13 @@ function appendAuditEntrySafe(stateDir, entry) {
     });
     if (list.length > 60) list.length = 60;
     fs.mkdirSync(stateDir, { recursive: true });
-    const tmp = `${auditPath}.tmp_${process.pid}_${Date.now()}`;
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2) + '\n', 'utf8');
-    fs.renameSync(tmp, auditPath);
+    const tmp = `${auditPath}.tmp_${process.pid}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(list, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+      fs.renameSync(tmp, auditPath);
+    } catch {
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch { }
+    }
   } catch {}
 }
 
