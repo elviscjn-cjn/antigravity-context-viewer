@@ -855,13 +855,61 @@
     let lastKnownHref = '';
 
     const barMap = new Map();
+    const copyFeedbackTimers = new Map();
+    const copyActionSeqMap = new WeakMap();
     const preFingerprintMap = new WeakMap();
     const dirtyPres = new Set();
     const pendingAddedNodes = new Set();
     const pendingCharTargets = new Set();
     const pendingPreQueue = [];
     const pendingPreQueuedSet = new Set();
+    let copyActionSeq = 0;
     let needsFullScan = false;
+
+    function isCopyTargetConnected(copyBtn, barEl, preEl) {
+      if (!copyBtn || !barEl || !preEl) return false;
+      if (copyBtn.isConnected === false || barEl.isConnected === false || preEl.isConnected === false) return false;
+      if (!copyBtn.parentNode || !barEl.parentNode || !preEl.parentNode) return false;
+      return true;
+    }
+
+    function clearCopyFeedbackTimer(preEl) {
+      const entry = copyFeedbackTimers.get(preEl);
+      if (!entry) return;
+      if (entry.timerId !== null && entry.timerId !== undefined) {
+        clearTimeout(entry.timerId);
+      }
+      copyFeedbackTimers.delete(preEl);
+    }
+
+    function clearAllCopyFeedbackTimers() {
+      for (const entry of copyFeedbackTimers.values()) {
+        if (entry && entry.timerId !== null && entry.timerId !== undefined) {
+          clearTimeout(entry.timerId);
+        }
+      }
+      copyFeedbackTimers.clear();
+    }
+
+    function isPreEnhancedOrMapped(preEl) {
+      if (!preEl) return false;
+      if (barMap.has(preEl)) return true;
+      return typeof preEl.getAttribute === 'function' && preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
+    }
+
+    function enqueueAncestorPresForNode(node, onlyEnhanced) {
+      let anc = node && node.parentNode;
+      let guard = 0;
+      while (anc && guard < 64) {
+        if (isElementLike(anc) && isPreTag(anc) && !isExcludedNode(anc)) {
+          if (!onlyEnhanced || isPreEnhancedOrMapped(anc)) {
+            enqueuePreForSlice(anc);
+          }
+        }
+        anc = anc.parentNode;
+        guard += 1;
+      }
+    }
 
     function nowPerfMs() {
       return (typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -1006,6 +1054,8 @@
     }
 
     function detachBar(preEl, knownBar) {
+      clearCopyFeedbackTimer(preEl);
+      try { copyActionSeqMap.delete(preEl); } catch { }
       const bar = knownBar !== undefined ? knownBar : findExistingBar(preEl);
       isMutatingOwnDom = true;
       try {
@@ -1078,17 +1128,31 @@
           copyBtn.setAttribute('data-ag-cc-action', 'copy');
           copyBtn.addEventListener('click', (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            clearCopyFeedbackTimer(preEl);
+            const reqSeq = ++copyActionSeq;
+            copyActionSeqMap.set(preEl, reqSeq);
             const text = extractCodeText(preEl);
             const customCopy = typeof deps.copyText === 'function'
               ? Promise.resolve(deps.copyText(text))
               : copyTextToClipboard(text, win, doc);
             customCopy.then((ok) => {
+              if (copyActionSeqMap.get(preEl) !== reqSeq) return;
+              if (barMap.get(preEl) !== bar || !isCopyTargetConnected(copyBtn, bar, preEl)) return;
+              clearCopyFeedbackTimer(preEl);
               copyBtn.setAttribute('data-ag-cc-copied', 'true');
               copyBtn.textContent = ok ? translateKey('copied') : translateKey('copyFailed');
-              setTimeout(() => {
+              const timerId = setTimeout(() => {
+                const cur = copyFeedbackTimers.get(preEl);
+                if (cur && cur.timerId === timerId) {
+                  copyFeedbackTimers.delete(preEl);
+                }
+                if (copyActionSeqMap.get(preEl) !== reqSeq) return;
+                if (barMap.get(preEl) !== bar || !isCopyTargetConnected(copyBtn, bar, preEl)) return;
                 copyBtn.removeAttribute('data-ag-cc-copied');
                 copyBtn.textContent = translateKey('copy');
               }, 1500);
+              timerId?.unref?.();
+              copyFeedbackTimers.set(preEl, { timerId, copyBtn, seq: reqSeq });
             });
           });
 
@@ -1183,6 +1247,8 @@
       try {
         for (const [preEl, barEl] of Array.from(barMap.entries())) {
           if (!preEl || !preEl.parentNode || preEl.isConnected === false) {
+            clearCopyFeedbackTimer(preEl);
+            try { copyActionSeqMap.delete(preEl); } catch { }
             if (barEl && barEl.parentNode) {
               try { barEl.parentNode.removeChild(barEl); } catch { }
             }
@@ -1193,6 +1259,8 @@
           const oldestEntry = barMap.entries().next().value;
           if (!oldestEntry) break;
           const [oldPre, oldBar] = oldestEntry;
+          clearCopyFeedbackTimer(oldPre);
+          try { copyActionSeqMap.delete(oldPre); } catch { }
           barMap.delete(oldPre);
           if (oldBar && oldBar.parentNode) {
             try { oldBar.parentNode.removeChild(oldBar); } catch { }
@@ -1339,17 +1407,16 @@
           pendingAddedNodes.delete(addedNode);
           if (addedNode && addedNode.isConnected !== false && isElementLike(addedNode) && !isFastPluginOwnNode(addedNode) && !isExcludedNode(addedNode)) {
             if (isPreTag(addedNode)) {
+              enqueueAncestorPresForNode(addedNode, true);
               enqueuePreForSlice(addedNode);
-            } else {
-              let anc = addedNode.parentNode;
-              let guard = 0;
-              while (anc && guard < 64) {
-                if (isElementLike(anc) && isPreTag(anc) && !isExcludedNode(anc)) {
-                  enqueuePreForSlice(anc);
+              if (hasNestedPre(addedNode) && typeof addedNode.querySelectorAll === 'function') {
+                const nested = addedNode.querySelectorAll('pre');
+                for (let k = 0; k < nested.length; k += 1) {
+                  if (!isExcludedNode(nested[k])) enqueuePreForSlice(nested[k]);
                 }
-                anc = anc.parentNode;
-                guard += 1;
               }
+            } else {
+              enqueueAncestorPresForNode(addedNode, false);
               const hasChildren = (typeof addedNode.childElementCount === 'number'
                 ? addedNode.childElementCount > 0
                 : (addedNode.children && addedNode.children.length > 0));
@@ -1369,11 +1436,27 @@
 
       if (pendingPreQueue.length > 0 && (nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
         const batchPres = [];
+        const batchSet = new Set();
         while (pendingPreQueue.length > 0 && batchPres.length < MAX_PRES_PER_SLICE_BATCH) {
           const nextPre = pendingPreQueue.shift();
           pendingPreQueuedSet.delete(nextPre);
           if (nextPre && nextPre.parentNode && nextPre.isConnected !== false) {
-            batchPres.push(nextPre);
+            if (barMap.size > 0) {
+              let anc = nextPre.parentNode;
+              let guard = 0;
+              while (anc && guard < 64) {
+                if (isElementLike(anc) && isPreTag(anc) && isPreEnhancedOrMapped(anc) && !batchSet.has(anc)) {
+                  batchSet.add(anc);
+                  batchPres.push(anc);
+                }
+                anc = anc.parentNode;
+                guard += 1;
+              }
+            }
+            if (!batchSet.has(nextPre)) {
+              batchSet.add(nextPre);
+              batchPres.push(nextPre);
+            }
           }
           if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
         }
@@ -1517,12 +1600,7 @@
               if (!an || isFastPluginOwnNode(an)) continue;
               hasNonOwnAdded = true;
               if (isElementLike(an)) {
-                if (isPreTag(an)) {
-                  enqueuePreForSlice(an);
-                  if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
-                    pendingCharTargets.add(target);
-                  }
-                } else if (pendingAddedNodes.size < MAX_PENDING_ADDED_NODES) {
+                if (pendingAddedNodes.size < MAX_PENDING_ADDED_NODES) {
                   pendingAddedNodes.add(an);
                 } else {
                   needsFullScan = true;
@@ -1697,6 +1775,7 @@
         try { doc.removeEventListener('visibilitychange', visibilityListener); } catch { }
       }
       visibilityListener = null;
+      clearAllCopyFeedbackTimers();
       for (const preEl of Array.from(barMap.keys())) {
         detachBar(preEl);
       }
@@ -1720,6 +1799,7 @@
         started,
         observerActive: Boolean(observer),
         barMapSize: barMap.size,
+        copyFeedbackTimerCount: copyFeedbackTimers.size,
         pendingAddedCount: pendingAddedNodes.size,
         pendingPreQueueLength: pendingPreQueue.length,
         routeEpoch
