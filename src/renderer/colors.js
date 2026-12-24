@@ -4229,6 +4229,7 @@ async function setPluginThemeMode(mode, opts = {}) {
 }
 
 function applyTheme(opts = {}) {
+  invalidateHostThemeProbeCache();
   const activeTheme = (opts?.effectiveOverride === 'light' || opts?.effectiveOverride === 'dark')
     ? opts.effectiveOverride
     : resolveTheme();
@@ -4413,7 +4414,9 @@ function applyTheme(opts = {}) {
   ) ? prewarmedFspVisibleCardIds.ids : null;
   if (opts?.atomicCommit) prewarmedFspVisibleCardIds = null;
   syncFspRootToneClassesFast(isLight);
-  fanoutThemeToAllSurfaces(activeTheme, { surfaceTokens: surfaceSync, atomicCommit: Boolean(opts?.atomicCommit) });
+  if (needsFanout || hadPendingFanout || opts?.atomicCommit) {
+    fanoutThemeToAllSurfaces(activeTheme, { surfaceTokens: surfaceSync, atomicCommit: Boolean(opts?.atomicCommit) });
+  }
   if (!opts?.atomicCommit) {
     try { if (typeof syncObservedHeadHostColors === 'function') syncObservedHeadHostColors(stylePair); } catch { }
   }
@@ -4897,12 +4900,7 @@ try {
         const allPluginOwned = records.every((rec) => isPluginOwnedStyleNode(rec?.target));
         if (allPluginOwned) return;
       }
-      if (typeof requestAnimationFrame === 'function') {
-        if (_themeObserverRafId != null) return;
-        _themeObserverRafId = requestAnimationFrame(flushThemeObserverMutation);
-      } else {
-        flushThemeObserverMutation();
-      }
+      flushThemeObserverMutation();
     });
     themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme'] });
     if (document.documentElement) {
