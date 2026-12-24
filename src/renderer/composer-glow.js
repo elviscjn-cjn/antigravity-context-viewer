@@ -776,9 +776,16 @@
       .ag-composer-glow-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-halo,
       .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-ring,
       .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo,
+      html.ag-page-hidden .ag-composer-glow-fallback .ag-composer-glow-fallback-ring,
+      html.ag-page-hidden .ag-composer-glow-fallback .ag-composer-glow-fallback-halo,
       html[data-ag-idle-sleep="true"] .ag-composer-glow-fallback .ag-composer-glow-fallback-ring,
       html[data-ag-idle-sleep="true"] .ag-composer-glow-fallback .ag-composer-glow-fallback-halo {
         animation: none !important;
+        will-change: auto !important;
+      }
+      html.ag-page-hidden .ag-composer-glow-fallback,
+      html[data-ag-idle-sleep="true"] .ag-composer-glow-fallback {
+        will-change: auto !important;
       }
     `;
     doc.head.appendChild(style);
@@ -2209,6 +2216,13 @@
       hideLayersImmediate();
     }
 
+    function pauseForIdleSleep() {
+      cancelResizeSyncRaf();
+      if (fallbackEl && fallbackEl.getAttribute?.('data-anim-state') !== 'paused') {
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+      }
+    }
+
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -2370,6 +2384,7 @@
       isActiveBurstOrTransition,
       stepAndRender,
       forceStopAndHide,
+      pauseForIdleSleep,
       triggerSendBurst,
       simulateContextLost: () => onContextLost({ preventDefault() { } }),
       simulateContextRestored: () => onContextRestored(),
@@ -2477,6 +2492,9 @@
       idleSleeping = true;
       syncIdleSleepAttr(true);
       cancelLoop();
+      for (const inst of instances.values()) {
+        inst.pauseForIdleSleep?.();
+      }
     };
     const scheduleIdleSleepTimer = (delayMs = COMPOSER_GLOW_DEEP_SLEEP_MS) => {
       clearIdleSleepTimer();
@@ -2838,6 +2856,11 @@
       syncTargetsScheduled = false;
       if (disposed || !doc) return 0;
 
+      // 默认关闭态且尚无实例时直接短路，避免后台扫描 DOM、创建 WebGL/fallback 与挂载 56 节点 ResizeObserver (#515)
+      if (!config.enabled && instances.size === 0) {
+        return 0;
+      }
+
       // 检测宿主原生 Settings 中是否打开了发送消息快捷键设置
       const domSendPref = detectSendKeyFromNativeSettingsDom(doc);
       if (domSendPref) hostSendKeyPref = domSendPref;
@@ -2949,18 +2972,33 @@
       wake('reduced_motion_change');
     }
 
+    function disconnectRuntimeObservers() {
+      try { docObserver?.disconnect?.(); } catch { }
+      try { rootResizeObserver?.disconnect?.(); } catch { }
+      docObserver = null;
+      rootResizeObserver = null;
+    }
+
+    let attachRuntimeObservers = null;
+
     function setConfig(nextRaw) {
       config = normalizeComposerGlowConfig(nextRaw);
       if (!config.enabled || isHostOverlayBlocking()) {
         clearIdleSleepTimer();
         clearBlurCheckTimer();
         cancelLoop();
+        if (!config.enabled) {
+          disconnectRuntimeObservers();
+        }
         for (const inst of instances.values()) {
           inst.forceStopAndHide();
           inst.rebindEditorObserver();
         }
       } else {
         ensureGlobalGlowStyles(doc);
+        if (typeof attachRuntimeObservers === 'function') {
+          attachRuntimeObservers();
+        }
         if (instances.size === 0) {
           syncTargets();
         }
@@ -3012,7 +3050,7 @@
     function start() {
       if (disposed || started || !doc || !win) return;
       started = true;
-      ensureGlobalGlowStyles(doc);
+      if (config.enabled) ensureGlobalGlowStyles(doc);
 
       if (typeof win.matchMedia === 'function') {
         try {
@@ -3053,24 +3091,6 @@
       doc.addEventListener?.('pointermove', onPointerActivityWake, { passive: true });
       doc.addEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
       doc.addEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
-
-      const RootResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
-      if (typeof RootResizeObserverCtor === 'function' && doc.documentElement) {
-        rootResizeObserver = new RootResizeObserverCtor(() => {
-          if (disposed || !config.enabled || isDocumentHidden() || isHostOverlayBlocking()) return;
-          if (rootResizeRafId !== null) return;
-          const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
-          if (rafFn) {
-            rootResizeRafId = rafFn(() => {
-              rootResizeRafId = null;
-              if (!disposed) onWindowResizeOrScroll();
-            });
-          } else {
-            onWindowResizeOrScroll();
-          }
-        });
-        try { rootResizeObserver.observe(doc.documentElement); } catch { }
-      }
 
       const CG_PLUGIN_OWN_ROOT_IDS = new Set([
         'ag-context-meter',
@@ -3164,35 +3184,60 @@
         return false;
       }
 
-      if (watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
-        docObserver = new MutationObserver((mutations) => {
-          if (disposed || !config.enabled || isDocumentHidden()) return;
-          const shellsHealthy = allCachedShellsConnected();
-          let externalLayoutMutated = false;
-          for (const m of mutations || []) {
-            const target = m?.target;
-            if (!target || isPluginOwnedMutationNode(target)) continue;
-            const added = Array.from(m?.addedNodes || []);
-            const removed = Array.from(m?.removedNodes || []);
-            const changed = added.length && removed.length ? added.concat(removed) : (added.length ? added : removed);
-            if (changed.length > 0 && changed.every((n) => isPluginOwnedMutationNode(n))) continue;
-            // 当已缓存输入框 shell 均保持连接且变更发生在无关消息分支且不含新输入框时，O(1) 短路跳过重探测
-            if (shellsHealthy && isIrrelevantMessageBranch(target) && !changed.some(nodeMayContainComposer)) {
-              continue;
+      attachRuntimeObservers = () => {
+        if (disposed || !config.enabled) return;
+        const RootResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+        if (!rootResizeObserver && typeof RootResizeObserverCtor === 'function' && doc.documentElement) {
+          rootResizeObserver = new RootResizeObserverCtor(() => {
+            if (disposed || !config.enabled || isDocumentHidden() || isHostOverlayBlocking()) return;
+            if (rootResizeRafId !== null) return;
+            const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+            if (rafFn) {
+              rootResizeRafId = rafFn(() => {
+                rootResizeRafId = null;
+                if (!disposed) onWindowResizeOrScroll();
+              });
+            } else {
+              onWindowResizeOrScroll();
             }
-            if (!isTargetInsideAnyComposerShell(target)) {
-              externalLayoutMutated = true;
+          });
+          try { rootResizeObserver.observe(doc.documentElement); } catch { }
+        }
+        if (!docObserver && watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
+          docObserver = new MutationObserver((mutations) => {
+            if (disposed || !config.enabled || isDocumentHidden()) return;
+            const shellsHealthy = allCachedShellsConnected();
+            let externalLayoutMutated = false;
+            for (const m of mutations || []) {
+              const target = m?.target;
+              if (!target || isPluginOwnedMutationNode(target)) continue;
+              const added = Array.from(m?.addedNodes || []);
+              const removed = Array.from(m?.removedNodes || []);
+              const changed = added.length && removed.length ? added.concat(removed) : (added.length ? added : removed);
+              if (changed.length > 0 && changed.every((n) => isPluginOwnedMutationNode(n))) continue;
+              // 当已缓存输入框 shell 均保持连接且变更发生在无关消息分支且不含新输入框时，O(1) 短路跳过重探测
+              if (shellsHealthy && isIrrelevantMessageBranch(target) && !changed.some(nodeMayContainComposer)) {
+                continue;
+              }
+              if (!isTargetInsideAnyComposerShell(target)) {
+                externalLayoutMutated = true;
+              }
+              scheduleSyncTargets();
+              if (externalLayoutMutated) {
+                startLayoutFollowPulse('dom_layout_mutation');
+              }
+              return;
             }
-            scheduleSyncTargets();
-            if (externalLayoutMutated) {
-              startLayoutFollowPulse('dom_layout_mutation');
-            }
-            return;
-          }
-        });
-        try {
-          docObserver.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
-        } catch { }
+          });
+          try {
+            docObserver.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+          } catch { }
+        }
+      };
+
+      // 仅在启用输入框流光时才挂载全局 DOM/Resize 观察器，默认关闭态零常驻观察器开销 (#515)
+      if (config.enabled) {
+        attachRuntimeObservers();
       }
 
       if (isDocumentHidden()) {

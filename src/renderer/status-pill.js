@@ -458,10 +458,19 @@ const AGStatusPill = (function () {
 
   const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
 
+  /* 状态图标动效门控：非活跃态（draft/todo/in_review/completed/shipped/paused）常态严禁 infinite 空转，
+     仅在悬停/聚焦或状态切换形变时单次播放；仅真实运行态 in_progress 保留旋转并在隐藏或空闲休眠时彻底停帧 (#515) */
   const SHARED_STATUS_ANIMATION_CSS = `
-    .ag-status-pill-scope[data-animated="true"][data-status="draft"] .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 16s linear infinite; }
-    .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-left,
-    .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-right { animation: ag-status-pill-blink 4.2s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="draft"]:hover .ag-status-pill-ring-dashed,
+    .ag-status-pill-scope[data-animated="true"][data-status="draft"]:focus-visible .ag-status-pill-ring-dashed,
+    .ag-status-pill-scope[data-animated="true"][data-status="draft"]:has(:focus-visible) .ag-status-pill-ring-dashed,
+    .ag-status-pill-scope[data-animated="true"][data-status="draft"].ag-status-pill-is-morphing .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 1.6s linear 1; }
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"]:hover .ag-status-pill-eye-left,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"]:hover .ag-status-pill-eye-right,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"]:focus-visible .ag-status-pill-eye-left,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"]:focus-visible .ag-status-pill-eye-right,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"].ag-status-pill-is-morphing .ag-status-pill-eye-left,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"].ag-status-pill-is-morphing .ag-status-pill-eye-right { animation: ag-status-pill-blink 0.8s ease-in-out 1; }
     .ag-status-pill-scope[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group {
       transform-box: view-box;
       transform-origin: 12px 12px;
@@ -469,10 +478,18 @@ const AGStatusPill = (function () {
       animation: ag-status-pill-spin-medium 3.4s linear infinite;
       animation-delay: var(--ag-sb-spin-offset, 0s);
     }
-    .ag-status-pill-scope[data-animated="true"][data-status="in_review"] .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 3.2s ease-in-out infinite; }
-    .ag-status-pill-scope[data-animated="true"][data-status="completed"] .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 2.6s ease-in-out infinite; }
-    .ag-status-pill-scope[data-animated="true"][data-status="shipped"] .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 2.2s ease-in-out infinite; }
-    .ag-status-pill-scope[data-animated="true"][data-status="paused"] .ag-status-pill-svg { animation: ag-status-pill-breathe 3.6s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="in_review"]:hover .ag-status-pill-review-eyes,
+    .ag-status-pill-scope[data-animated="true"][data-status="in_review"]:focus-visible .ag-status-pill-review-eyes,
+    .ag-status-pill-scope[data-animated="true"][data-status="in_review"].ag-status-pill-is-morphing .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 1.1s ease-in-out 1; }
+    .ag-status-pill-scope[data-animated="true"][data-status="completed"]:hover .ag-status-pill-face-completed,
+    .ag-status-pill-scope[data-animated="true"][data-status="completed"]:focus-visible .ag-status-pill-face-completed,
+    .ag-status-pill-scope[data-animated="true"][data-status="completed"].ag-status-pill-is-morphing .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 0.8s ease-in-out 1; }
+    .ag-status-pill-scope[data-animated="true"][data-status="shipped"]:hover .ag-status-pill-face-shipped,
+    .ag-status-pill-scope[data-animated="true"][data-status="shipped"]:focus-visible .ag-status-pill-face-shipped,
+    .ag-status-pill-scope[data-animated="true"][data-status="shipped"].ag-status-pill-is-morphing .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 0.85s ease-in-out 1; }
+    .ag-status-pill-scope[data-animated="true"][data-status="paused"]:hover .ag-status-pill-svg,
+    .ag-status-pill-scope[data-animated="true"][data-status="paused"]:focus-visible .ag-status-pill-svg,
+    .ag-status-pill-scope[data-animated="true"][data-status="paused"].ag-status-pill-is-morphing .ag-status-pill-svg { animation: ag-status-pill-breathe 0.9s ease-in-out 1; }
     @keyframes ag-status-pill-spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     @keyframes ag-status-pill-spin-medium { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     @keyframes ag-status-pill-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(0.15); } }
@@ -486,11 +503,16 @@ const AGStatusPill = (function () {
     @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
     .ag-status-pill-scope[data-page-hidden="true"] *,
     .ag-status-pill-scope[data-page-hidden="true"] *::before,
-    .ag-status-pill-scope[data-page-hidden="true"] *::after {
+    .ag-status-pill-scope[data-page-hidden="true"] *::after,
+    html[data-ag-idle-sleep="true"] .ag-status-pill-scope *,
+    html[data-ag-idle-sleep="true"] .ag-status-pill-scope *::before,
+    html[data-ag-idle-sleep="true"] .ag-status-pill-scope *::after {
+      animation: none !important;
       animation-play-state: paused !important;
+      will-change: auto !important;
     }
     @media (prefers-reduced-motion: reduce) {
-      .ag-status-pill-scope *, .ag-status-pill-scope *::before, .ag-status-pill-scope *::after { animation: none !important; }
+      .ag-status-pill-scope *, .ag-status-pill-scope *::before, .ag-status-pill-scope *::after { animation: none !important; will-change: auto !important; }
     }
   `;
 
@@ -681,7 +703,6 @@ const AGStatusPill = (function () {
       color: var(--ag-host-fg, #f4f4f6);
       pointer-events: auto;
       transform-origin: top left;
-      will-change: transform, opacity;
       animation: agSpMenuIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     .ag-sp-menu[data-placement="top"] {
@@ -822,6 +843,7 @@ const AGStatusPill = (function () {
     let morphTimer = null;
     let widthTimer = null;
     let feedbackTimer = null;
+    let blurCheckTimer = null;
     let deferredHiddenPatch = null;
     let appliedCount = 0;
     let skippedCount = 0;
@@ -924,18 +946,31 @@ const AGStatusPill = (function () {
       try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
     }
 
+    function scheduleTimeout(fn, delayMs) {
+      if (typeof win?.setTimeout === 'function') return win.setTimeout(fn, delayMs);
+      return setTimeout(fn, delayMs);
+    }
+
+    function cancelTimeout(id) {
+      if (id == null) return;
+      try {
+        if (typeof win?.clearTimeout === 'function') win.clearTimeout(id);
+        else clearTimeout(id);
+      } catch { }
+    }
+
     function scheduleFrame(fn) {
       if (typeof win?.requestAnimationFrame === 'function') {
         return { kind: 'raf', id: win.requestAnimationFrame(fn) };
       }
-      return { kind: 'timer', id: setTimeout(fn, 16) };
+      return { kind: 'timer', id: scheduleTimeout(fn, 16) };
     }
 
     function cancelFrame(handle) {
       if (!handle) return;
       try {
         if (handle.kind === 'raf') win?.cancelAnimationFrame?.(handle.id);
-        else clearTimeout(handle.id);
+        else cancelTimeout(handle.id);
       } catch { }
     }
 
@@ -1027,17 +1062,17 @@ const AGStatusPill = (function () {
 
       if (changed) {
         animatePillWidth(shellEl, prevW, animated);
-        if (morphTimer) { clearTimeout(morphTimer); morphTimer = null; }
-        if (widthTimer) { clearTimeout(widthTimer); widthTimer = null; }
+        if (morphTimer) { cancelTimeout(morphTimer); morphTimer = null; }
+        if (widthTimer) { cancelTimeout(widthTimer); widthTimer = null; }
         if (animated) {
           rootBox.classList.remove('ag-status-pill-is-morphing');
           void rootBox.offsetWidth;
           rootBox.classList.add('ag-status-pill-is-morphing');
-          morphTimer = setTimeout(() => {
+          morphTimer = scheduleTimeout(() => {
             rootBox.classList.remove('ag-status-pill-is-morphing');
             morphTimer = null;
           }, 460);
-          widthTimer = setTimeout(() => {
+          widthTimer = scheduleTimeout(() => {
             shellEl.style.width = '';
             widthTimer = null;
           }, 480);
@@ -1481,7 +1516,16 @@ const AGStatusPill = (function () {
     };
     const onPillBlurCheck = () => {
       syncPillPageHidden();
-      try { setTimeout(syncPillPageHidden, 80); } catch { }
+      if (blurCheckTimer) {
+        cancelTimeout(blurCheckTimer);
+        blurCheckTimer = null;
+      }
+      try {
+        blurCheckTimer = scheduleTimeout(() => {
+          blurCheckTimer = null;
+          if (!disposed) syncPillPageHidden();
+        }, 80);
+      } catch { }
     };
     syncPillPageHidden();
     doc.addEventListener?.('visibilitychange', syncPillPageHidden);
@@ -1589,8 +1633,9 @@ const AGStatusPill = (function () {
       try { win.removeEventListener?.('focus', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('blur', onPillBlurCheck); } catch { }
       closeMenu({ restoreFocus: false });
-      if (morphTimer) clearTimeout(morphTimer);
-      if (widthTimer) clearTimeout(widthTimer);
+      if (morphTimer) cancelTimeout(morphTimer);
+      if (widthTimer) cancelTimeout(widthTimer);
+      if (blurCheckTimer) { cancelTimeout(blurCheckTimer); blurCheckTimer = null; }
       try { menuHost?.remove?.(); } catch { }
       try { hostEl.remove?.(); } catch { }
       menuHost = null;

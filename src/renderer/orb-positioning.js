@@ -819,9 +819,26 @@
       cancelActiveDrag('blur');
     }
 
+    function isDocHiddenOrMinimized() {
+      try {
+        if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
+        if (win && (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000)) return true;
+      } catch { }
+      return false;
+    }
+
+    function onVisibilityChange() {
+      if (disposed) return;
+      if (isDocHiddenOrMinimized()) {
+        cancelActiveDrag('hidden');
+        cancelPendingResizeRaf();
+        clearSnapAnimation();
+      }
+    }
+
     function onWindowResize() {
       if (disposed || !orbEl || hiddenByModal) return;
-      if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return;
+      if (isDocHiddenOrMinimized()) return;
       const runResizeRelayout = () => {
         resizeRafId = null;
         if (disposed || !orbEl || hiddenByModal) return;
@@ -864,6 +881,7 @@
       win?.addEventListener?.('pointercancel', onPointerCancel);
       win?.addEventListener?.('blur', onWindowBlur);
       win?.addEventListener?.('keydown', onKeyDown, true);
+      doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
       syncVisibilityAndPosition({ forceRecompute: true });
     }
@@ -882,6 +900,7 @@
       win?.removeEventListener?.('pointercancel', onPointerCancel);
       win?.removeEventListener?.('blur', onWindowBlur);
       win?.removeEventListener?.('keydown', onKeyDown, true);
+      doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
       if (listenResize) win?.removeEventListener?.('resize', onWindowResize);
       orbEl = null;
     }

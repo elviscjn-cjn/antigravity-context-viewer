@@ -34,6 +34,7 @@
   const VALID_STATES = Object.freeze(['entrance', 'typing', 'thinking', 'answering', 'done']);
   const DYNAMIC_BG_LIVE_POLL_MS = 350;
   const DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC = 1.05;
+  const DYNAMIC_BG_TYPING_IDLE_SLEEP_MS = 12000;
   const DYNAMIC_BG_FADE_OUT_RATE = 10.0;
   const DYNAMIC_BG_FADE_DONE_EPSILON = 0.008;
 
@@ -1687,14 +1688,20 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   filter: blur(18px);
   opacity: 0.55;
   pointer-events: none;
-  animation: agDynbgLogoIdleBreath 5.2s ease-in-out infinite;
+  /* 稳态零无限模糊重绘：仅开场单次绽放，静止后保持静谧柔和光晕 (#515) */
+  animation: none;
 }
 [data-ag-dynbg-color-logo="true"].is-intro-bloom {
   animation: agDynbgLogoIntroBloom 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 [data-ag-dynbg-color-logo="true"].is-intro-bloom .ag-dynbg-logo-aura {
-  animation: agDynbgLogoAuraPulse 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards,
-             agDynbgLogoIdleBreath 5.2s ease-in-out 1.25s infinite;
+  animation: agDynbgLogoAuraPulse 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+html.ag-page-hidden [data-ag-dynbg-color-logo="true"],
+html.ag-page-hidden [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-aura,
+html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"],
+html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-aura {
+  animation: none !important;
 }
 [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-svg {
   position: relative;
@@ -2384,6 +2391,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let lastFps = 0;
     let pausedReason = 'disabled';
     let canvasNeedsPaint = false;
+    let typingIdleSettled = false;
+    let lastTypingActivityMs = 0;
+    let blurHiddenCheckTimer = null;
 
     let lastAmbientUpdateMs = 0;
     let lastAmbientRgb = [-1, -1, -1];
@@ -4567,6 +4577,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         entranceStartSec = nowMsFn() * 0.001;
         entranceSettled = false;
       }
+      if (nextState === 'typing') {
+        lastTypingActivityMs = nowMsFn();
+        typingIdleSettled = false;
+      } else {
+        typingIdleSettled = false;
+      }
 
       // 切走再切回仍在思考或回答有效期的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
       resumeFastFade = Boolean((nextState === 'thinking' || nextState === 'answering') && opts.isResume);
@@ -4664,12 +4680,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf('reduced_motion_static');
         return;
       }
-      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧不留黑
+      // 空会话开场点阵已播完静置、或打字态长时间无输入休眠时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧不留黑
       if (activeState === 'entrance' && entranceSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
         if (canvasNeedsPaint) {
           renderSingleFrame(nowMsFn());
         }
         stopRaf('entrance_settled');
+        return;
+      }
+      if (activeState === 'typing' && typingIdleSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
+        if (canvasNeedsPaint) {
+          renderSingleFrame(nowMsFn());
+        }
+        stopRaf('typing_idle');
         return;
       }
       lastFrameMs = nowMsFn();
@@ -4823,6 +4846,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
 
+      // 输入态长时间无键入时自动停帧休眠（保留静谧末帧，再次输入即刻唤醒，空闲 0 rAF）(#515)
+      if (activeState === 'typing' && !forcedStateForTest) {
+        if (lastTypingActivityMs <= 0) lastTypingActivityMs = nowMs;
+        if ((nowMs - lastTypingActivityMs) >= DYNAMIC_BG_TYPING_IDLE_SLEEP_MS && isThemeMixSettled() && areWeightsSettled()) {
+          typingIdleSettled = true;
+          stopRaf('typing_idle');
+          return;
+        }
+      }
+
       scheduleNextRaf();
     }
 
@@ -4919,6 +4952,26 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       notifyThemeChange();
     }
 
+    function clearBlurHiddenCheckTimer() {
+      if (blurHiddenCheckTimer !== null) {
+        try { clearTimeout(blurHiddenCheckTimer); } catch { }
+        blurHiddenCheckTimer = null;
+      }
+    }
+
+    function handleWindowBlur() {
+      if (disposed) return;
+      handleVisibilityChange();
+      clearBlurHiddenCheckTimer();
+      if (!isVisuallyActive() || isDocumentHiddenNow()) return;
+      try {
+        blurHiddenCheckTimer = setTimeout(() => {
+          blurHiddenCheckTimer = null;
+          if (!disposed) handleVisibilityChange();
+        }, 80);
+      } catch { }
+    }
+
     function handleComposerInputEvent(ev) {
       if (!isVisuallyActive()) return;
       if (activeState !== 'entrance' && activeState !== 'typing') return;
@@ -4926,9 +4979,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (target && isExcludedHostNode(target)) return;
       const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
       const hasInput = detectComposerInputText(doc, stageEl);
-      if (hasInput && activeState === 'entrance') {
-        transitionState('typing');
+      if (hasInput) {
+        lastTypingActivityMs = nowMsFn();
+        const wasIdle = typingIdleSettled;
+        typingIdleSettled = false;
+        if (activeState === 'entrance') {
+          transitionState('typing');
+        } else if (wasIdle) {
+          maybeWakeRaf();
+        }
       } else if (!hasInput && activeState === 'typing') {
+        typingIdleSettled = false;
         transitionState('entrance', { forceEntrancePulse: false });
       }
     }
@@ -4947,6 +5008,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.addEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.addEventListener?.('resize', handleWindowResize);
       win?.addEventListener?.('focus', handleWindowFocus);
+      win?.addEventListener?.('blur', handleWindowBlur);
       win?.addEventListener?.('pagehide', handleVisibilityChange);
       try {
         if (typeof win?.matchMedia === 'function') {
@@ -4961,6 +5023,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     function detachGlobalListeners() {
       if (!listenersAttached) return;
       listenersAttached = false;
+      clearBlurHiddenCheckTimer();
       doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
       doc?.removeEventListener?.('input', handleComposerInputEvent, true);
       doc?.removeEventListener?.('compositionend', handleComposerInputEvent, true);
@@ -4971,6 +5034,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.removeEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.removeEventListener?.('resize', handleWindowResize);
       win?.removeEventListener?.('focus', handleWindowFocus);
+      win?.removeEventListener?.('blur', handleWindowBlur);
       win?.removeEventListener?.('pagehide', handleVisibilityChange);
       try { colorSchemeMql?.removeEventListener?.('change', handleSystemColorSchemeChange); } catch { }
       colorSchemeMql = null;
@@ -5856,12 +5920,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   border: 2px solid var(--ag-ns-bg-content, #ffffff);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  will-change: transform, box-shadow;
   transform: scale(1);
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
 }
 .ag-dbg-range:not(:disabled):hover::-webkit-slider-thumb,
 .ag-dbg-range:not(:disabled):focus-visible::-webkit-slider-thumb {
+  will-change: transform, box-shadow;
   transform: scale(1.18);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-ns-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
 }

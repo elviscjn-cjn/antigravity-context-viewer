@@ -453,16 +453,15 @@
 /* === 5K 纪念赛博铭牌与 24K 流光黑金外观 === */
 @keyframes agFounderGoldSweep {
   0%   { transform: translate3d(-120%, 0, 0) skewX(-22deg); opacity: 0; }
-  12%  { opacity: 0.42; }
-  42%  { opacity: 0.56; }
-  58%  { transform: translate3d(240%, 0, 0) skewX(-22deg); opacity: 0; }
+  22%  { opacity: 0.42; }
+  68%  { opacity: 0.56; }
   100% { transform: translate3d(240%, 0, 0) skewX(-22deg); opacity: 0; }
 }
 
 @keyframes agFounderBadgeSheen {
   0%   { transform: translate3d(-135%, 0, 0) skewX(-20deg); opacity: 0; }
-  20%  { opacity: 0.52; }
-  45%  { transform: translate3d(210%, 0, 0) skewX(-20deg); opacity: 0; }
+  28%  { opacity: 0.54; }
+  74%  { opacity: 0.36; }
   100% { transform: translate3d(210%, 0, 0) skewX(-20deg); opacity: 0; }
 }
 
@@ -518,15 +517,25 @@
   font-weight: 500;
 }
 
+/* 常态静止零扫光空转，仅在鼠标悬停或键盘聚焦时单次扫光 (#515) */
 .ag-star-corner-pill.is-founder::after {
   content: '';
   position: absolute;
   inset: 0;
   width: 44%;
   pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-135%, 0, 0) skewX(-20deg);
   background: linear-gradient(90deg, transparent, rgba(255, 244, 210, 0.45), transparent);
-  will-change: transform;
-  animation: agFounderBadgeSheen 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: auto;
+  animation: none;
+}
+
+.ag-star-corner-pill.is-founder:hover::after,
+.ag-star-corner-pill.is-founder:focus-visible::after,
+.ag-star-corner-pill.is-founder:has(:focus-visible)::after {
+  will-change: transform, opacity;
+  animation: agFounderBadgeSheen 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }
 
 .ag-star-corner-seg-btn {
@@ -837,15 +846,25 @@
   color: #d6f1ff;
 }
 
+/* 铭牌常态无循环扫光，仅在悬停或键盘聚焦时单次流光掠过 (#515) */
 .ag-star-cyber-nameplate.is-founder::after {
   content: '';
   position: absolute;
   inset: 0;
   width: 38%;
   pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-135%, 0, 0) skewX(-20deg);
   background: linear-gradient(90deg, transparent, rgba(255, 248, 220, 0.24), transparent);
-  will-change: transform;
-  animation: agFounderBadgeSheen 6.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: auto;
+  animation: none;
+}
+
+.ag-star-cyber-nameplate.is-founder:hover::after,
+.ag-star-cyber-nameplate.is-founder:focus-visible::after,
+.ag-star-cyber-nameplate.is-founder:has(:focus-visible)::after {
+  will-change: transform, opacity;
+  animation: agFounderBadgeSheen 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }
 
 .ag-star-nameplate-top {
@@ -1017,6 +1036,7 @@
   overflow: hidden;
 }
 
+/* 24K 流光黑金顶栏与卡片常态静谧无扫光空转，仅在悬停或聚焦时单次流光掠过 (#515) */
 :host([data-founder-gold-theme="true"]) .panel-header-bar::after,
 [data-founder-gold-theme="true"] .panel-header-bar::after,
 :host([data-founder-gold-theme="true"]) .ag-ns-card::after,
@@ -1028,9 +1048,25 @@
   left: 0;
   width: 34%;
   pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-120%, 0, 0) skewX(-22deg);
   background: linear-gradient(90deg, transparent, rgba(255, 232, 168, 0.16), transparent);
-  will-change: transform;
-  animation: agFounderGoldSweep 7.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: auto;
+  animation: none;
+}
+
+:host([data-founder-gold-theme="true"]) .panel-header-bar:hover::after,
+[data-founder-gold-theme="true"] .panel-header-bar:hover::after,
+:host([data-founder-gold-theme="true"]) .panel-header-bar:focus-visible::after,
+[data-founder-gold-theme="true"] .panel-header-bar:focus-visible::after,
+:host([data-founder-gold-theme="true"]) .ag-ns-card:hover::after,
+[data-founder-gold-theme="true"] .ag-ns-card:hover::after,
+:host([data-founder-gold-theme="true"]) .ag-ns-card:focus-visible::after,
+[data-founder-gold-theme="true"] .ag-ns-card:focus-visible::after,
+:host([data-founder-gold-theme="true"]) .ag-ns-card:has(:focus-visible)::after,
+[data-founder-gold-theme="true"] .ag-ns-card:has(:focus-visible)::after {
+  will-change: transform, opacity;
+  animation: agFounderGoldSweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }
 
 :host([data-founder-gold-theme="true"]) .ag-ns-card,
@@ -1768,7 +1804,7 @@
   border-color: rgba(154, 100, 12, 0.22);
 }
 
-/* 后台不可见与减弱动效时零 CPU 消耗暂停动画 */
+/* 后台不可见与减弱动效时零 CPU 消耗暂停并解除动画合成层 */
 [data-founder-gold-paused="true"] .panel-header-bar::after,
 [data-founder-gold-paused="true"] .ag-ns-card::after,
 [data-founder-gold-paused="true"] .ag-star-corner-pill.is-founder::after,
@@ -1777,7 +1813,9 @@
 :host([data-founder-gold-paused="true"]) .ag-ns-card::after,
 :host([data-founder-gold-paused="true"]) .ag-star-corner-pill.is-founder::after,
 :host([data-founder-gold-paused="true"]) .ag-star-cyber-nameplate.is-founder::after {
+  animation: none !important;
   animation-play-state: paused !important;
+  will-change: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
