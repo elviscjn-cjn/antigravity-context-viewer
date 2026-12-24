@@ -853,7 +853,7 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       return { tabsText, stageText, presetActionsText };
     })()`);
     assert.ok(!/覆盖保存|删除预设/.test(traceAudit.presetActionsText), `右侧预设栏切 English 后不应残留中文按钮: ${traceAudit.presetActionsText}`);
-    assert.ok(traceAudit.tabsText.includes('Chat') && traceAudit.tabsText.includes('Trace') && traceAudit.tabsText.includes('Full Studio'), `四视角标签应为英文: ${traceAudit.tabsText}`);
+    assert.ok(traceAudit.tabsText.includes('Chat') && traceAudit.tabsText.includes('Trace') && traceAudit.tabsText.includes('Full Panel'), `四视角标签应为英文: ${traceAudit.tabsText}`);
     assert.ok(!traceAudit.tabsText.includes('Context') && !traceAudit.tabsText.includes('Turn Stream'), `顶栏不应再展示已移除的 Context 或 Turn Stream 标签: ${traceAudit.tabsText}`);
     assert.ok(traceAudit.stageText.includes('请帮我检查 AntigravityContextMeter 的日志'), 'Trace 应保留中文用户原文');
     assert.ok(traceAudit.stageText.includes('run_command'), 'Trace 应保留工具标识 run_command');

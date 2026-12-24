@@ -256,7 +256,11 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主题切换',
       showTopbarThemeSwitchDesc: '在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口',
       sessionFourViewsTitle: '会话内检视视图',
-      sessionFourViewsDesc: '在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面',
+      sessionFourViewsDesc: '在主会话标题下方显示对话、时间线、完整面板与 Swarm 页签，关闭后完全回到原生界面',
+      timelineMagneticSnapTitle: '会话时间线边界吸附与因果瀑布连线',
+      timelineMagneticSnapDesc: '在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线',
+      secondClickToggleDismissTitle: '二次点击原处收起详情与取消选中',
+      secondClickToggleDismissDesc: '再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板',
       profileHomeTitle: '个人 Token 用量主页',
       profileHomeDesc: '在主内容区提供独立个人用量主页与左起热力图，关闭后隐藏全部入口并移除页面',
       statusPillTitle: '会话状态胶囊',
@@ -291,7 +295,7 @@ const {
       modePresetsItemRadialOrb: '快捷悬浮球',
       modePresetsItemRadialOrbDesc: '环形快捷功能入口',
       modePresetsItemFourViews: '会话内检视视图',
-      modePresetsItemFourViewsDesc: '对话、时间线、完整工作台与 Swarm',
+      modePresetsItemFourViewsDesc: '对话、时间线、完整面板与 Swarm',
       modePresetsItemProfileHome: '个人主页与侧栏入口',
       modePresetsItemProfileHomeDesc: '独立 Token 用量主页与热力图',
       sidebarStatusIconTitle: '侧栏显示会话状态图标',
@@ -466,7 +470,11 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主題切換',
       showTopbarThemeSwitchDesc: '在視窗左上角選單列顯示淺色、自動、深色快捷切換開關，關閉後隱藏該入口',
       sessionFourViewsTitle: '工作階段檢視頁籤',
-      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、時間線、完整工作台與 Swarm 頁籤，關閉後完全回到原生介面',
+      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、時間線、完整面板與 Swarm 頁籤，關閉後完全回到原生介面',
+      timelineMagneticSnapTitle: '工作階段時間線邊界吸附與因果瀑布連線',
+      timelineMagneticSnapDesc: '在工作階段時間線框選區間時自動吸附步驟與輪次邊界，並在底部因果呼叫樹右側算繪瀑布流連接線',
+      secondClickToggleDismissTitle: '二次點擊原處收起詳情與取消選取',
+      secondClickToggleDismissDesc: '再次點擊目前已選取的頂欄檢視、輪次、圖表節點或清單項目時，直接取消選取並關閉右側詳情面板',
       profileHomeTitle: '個人 Token 用量主頁',
       profileHomeDesc: '在主內容區提供獨立個人用量主頁與左起熱力圖，關閉後隱藏全部入口並移除頁面',
       statusPillTitle: '工作階段狀態膠囊',
@@ -501,7 +509,7 @@ const {
       modePresetsItemRadialOrb: '快捷懸浮球',
       modePresetsItemRadialOrbDesc: '環形快捷功能入口',
       modePresetsItemFourViews: '工作階段檢視頁籤',
-      modePresetsItemFourViewsDesc: '對話、時間線、完整工作台與 Swarm',
+      modePresetsItemFourViewsDesc: '對話、時間線、完整面板與 Swarm',
       modePresetsItemProfileHome: '個人主頁與側欄入口',
       modePresetsItemProfileHomeDesc: '獨立 Token 用量主頁與熱力圖',
       sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
@@ -676,7 +684,11 @@ const {
       showTopbarThemeSwitchTitle: 'Top-left theme switcher',
       showTopbarThemeSwitchDesc: 'Show the quick Light, Auto, and Dark theme switcher in the top-left title bar; turn off to hide it',
       sessionFourViewsTitle: 'In-session telemetry views',
-      sessionFourViewsDesc: 'Show Chat, Timeline, Full Studio and Swarm tabs below the session header; turn off to restore native UI',
+      sessionFourViewsDesc: 'Show Chat, Timeline, Full Panel and Swarm tabs below the session header; turn off to restore native UI',
+      timelineMagneticSnapTitle: 'Session Timeline boundary snap & waterfall links',
+      timelineMagneticSnapDesc: 'Snap brush selections to step and turn boundaries in Session Timeline and render waterfall connectors on the right side of the bottom causal call tree',
+      secondClickToggleDismissTitle: 'Second-click same item to deselect & close details',
+      secondClickToggleDismissDesc: 'Click an already-selected topbar view, turn, chart node, or list item again to deselect it and close the right-side detail panel',
       profileHomeTitle: 'Personal Token Usage Home',
       profileHomeDesc: 'Provide a standalone Token Usage profile page with left-to-right heatmap; turn off to hide entries and unmount',
       statusPillTitle: 'Session status pill',
@@ -711,7 +723,7 @@ const {
       modePresetsItemRadialOrb: 'Quick floating orb',
       modePresetsItemRadialOrbDesc: 'Radial shortcut orb overlay',
       modePresetsItemFourViews: 'In-session telemetry views',
-      modePresetsItemFourViewsDesc: 'Chat, Timeline, Full Studio & Swarm',
+      modePresetsItemFourViewsDesc: 'Chat, Timeline, Full Panel & Swarm',
       modePresetsItemProfileHome: 'Personal usage home',
       modePresetsItemProfileHomeDesc: 'Standalone Token Usage page & heatmap',
       sidebarStatusIconTitle: 'Show session status icons in sidebar',
@@ -1221,7 +1233,9 @@ const {
     'ag-ns-row-sidebar-recent-scope': '1.1.35',
     'ag-ns-row-sidebar-recent-sync-filter-limit': '1.1.35',
     'ag-ns-row-code-block-quick-actions-enabled': '1.1.35',
-    'ag-ns-row-show-setting-version-tags': '1.1.35'
+    'ag-ns-row-show-setting-version-tags': '1.1.35',
+    'ag-ns-row-timeline-magnetic-snap-enabled': '1.1.39',
+    'ag-ns-row-second-click-toggle-dismiss-enabled': '1.1.39'
   });
 
   const SETTING_SWITCH_SINCE_VERSIONS = Object.freeze({
@@ -1298,7 +1312,9 @@ const {
     sidebarRecentEnabled: '1.1.35',
     sidebarRecentSyncFilterLimit: '1.1.35',
     codeBlockQuickActionsEnabled: '1.1.35',
-    showSettingVersionTags: '1.1.35'
+    showSettingVersionTags: '1.1.35',
+    timelineMagneticSnapEnabled: '1.1.39',
+    secondClickToggleDismissEnabled: '1.1.39'
   });
 
   function resolveSettingSinceVersionFromKey(rawKey) {
@@ -5768,12 +5784,38 @@ svg[hidden] {
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内检视视图</div>
-          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面</div>
+          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、时间线、完整面板与 Swarm 页签，关闭后完全回到原生界面</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sessionFourViewsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sessionFourViewsEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-sessionFourViewsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sessionFourViewsEnabled" aria-labelledby="ag-ns-title-sessionFourViewsEnabled" aria-describedby="ag-ns-desc-sessionFourViewsEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-timeline-magnetic-snap-enabled" class="ag-ns-row is-switch-row" data-switch-row="timelineMagneticSnapEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-timelineMagneticSnapEnabled" class="ag-ns-row-title">会话时间线边界吸附与因果瀑布连线</div>
+          <div id="ag-ns-desc-timelineMagneticSnapEnabled" class="ag-ns-row-desc">在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-timelineMagneticSnapEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="timelineMagneticSnapEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-timelineMagneticSnapEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="timelineMagneticSnapEnabled" aria-labelledby="ag-ns-title-timelineMagneticSnapEnabled" aria-describedby="ag-ns-desc-timelineMagneticSnapEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-second-click-toggle-dismiss-enabled" class="ag-ns-row is-switch-row" data-switch-row="secondClickToggleDismissEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-secondClickToggleDismissEnabled" class="ag-ns-row-title">二次点击原处收起详情与取消选中</div>
+          <div id="ag-ns-desc-secondClickToggleDismissEnabled" class="ag-ns-row-desc">再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-secondClickToggleDismissEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="secondClickToggleDismissEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-secondClickToggleDismissEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="secondClickToggleDismissEnabled" aria-labelledby="ag-ns-title-secondClickToggleDismissEnabled" aria-describedby="ag-ns-desc-secondClickToggleDismissEnabled"></button>
           </div>
         </div>
       </div>
@@ -6251,7 +6293,7 @@ svg[hidden] {
           <div class="ag-ns-preset-item" data-preset-feature="sessionFourViews">
             <div class="ag-ns-preset-meta">
               <span id="ag-ns-preset-name-sessionFourViews" class="ag-ns-preset-name">会话内检视视图</span>
-              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、时间线、完整工作台与 Swarm</span>
+              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、时间线、完整面板与 Swarm</span>
             </div>
             <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="sessionFourViews"></button>
           </div>
@@ -10769,6 +10811,50 @@ svg[hidden] {
               }
             } catch { }
           }
+          if (key === 'timelineMagneticSnapEnabled' || key === 'secondClickToggleDismissEnabled') {
+            var tlPrefWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+            var tlPrefStore = (tlPrefWin && tlPrefWin.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+            var snapKey = 'ag_timeline_magnetic_snap_enabled';
+            var secondClickKey = 'ag_second_click_toggle_dismiss_enabled';
+            try {
+              if (tlPrefStore && typeof tlPrefStore.setItem === 'function') {
+                tlPrefStore.setItem(key === 'timelineMagneticSnapEnabled' ? snapKey : secondClickKey, nextVal ? 'true' : 'false');
+              }
+            } catch { }
+            if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+              container._agNsLastSettings[key] = nextVal;
+            }
+            var snapPrefVal = key === 'timelineMagneticSnapEnabled'
+              ? nextVal
+              : (container._agNsLastSettings && typeof container._agNsLastSettings.timelineMagneticSnapEnabled === 'boolean'
+                ? container._agNsLastSettings.timelineMagneticSnapEnabled
+                : (tlPrefStore && typeof tlPrefStore.getItem === 'function' ? tlPrefStore.getItem(snapKey) !== 'false' : true));
+            var secondClickPrefVal = key === 'secondClickToggleDismissEnabled'
+              ? nextVal
+              : (container._agNsLastSettings && typeof container._agNsLastSettings.secondClickToggleDismissEnabled === 'boolean'
+                ? container._agNsLastSettings.secondClickToggleDismissEnabled
+                : (tlPrefStore && typeof tlPrefStore.getItem === 'function' ? tlPrefStore.getItem(secondClickKey) !== 'false' : true));
+            try {
+              if (tlPrefWin && typeof tlPrefWin.dispatchEvent === 'function') {
+                var TlPrefEvt = typeof tlPrefWin.CustomEvent === 'function' ? tlPrefWin.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+                var tlPrefEv = TlPrefEvt
+                  ? new TlPrefEvt('ag-timeline-prefs-change', {
+                    detail: {
+                      timelineMagneticSnapEnabled: snapPrefVal,
+                      secondClickToggleDismissEnabled: secondClickPrefVal
+                    }
+                  })
+                  : {
+                    type: 'ag-timeline-prefs-change',
+                    detail: {
+                      timelineMagneticSnapEnabled: snapPrefVal,
+                      secondClickToggleDismissEnabled: secondClickPrefVal
+                    }
+                  };
+                tlPrefWin.dispatchEvent(tlPrefEv);
+              }
+            } catch { }
+          }
           if (typeof cbs.onChange === 'function') {
             var swRet;
             try {
@@ -11726,6 +11812,19 @@ svg[hidden] {
       if (swKey === 'showSettingVersionTags' && settings[swKey] === undefined) {
         isOn = readShowSettingVersionTagsPref(root, settings);
       }
+      if ((swKey === 'timelineMagneticSnapEnabled' || swKey === 'secondClickToggleDismissEnabled') && settings[swKey] === undefined) {
+        try {
+          var tlWinRead = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+          var tlStoreRead = (tlWinRead && tlWinRead.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+          var tlStorageKey = swKey === 'timelineMagneticSnapEnabled'
+            ? 'ag_timeline_magnetic_snap_enabled'
+            : 'ag_second_click_toggle_dismiss_enabled';
+          var tlSaved = tlStoreRead && typeof tlStoreRead.getItem === 'function' ? tlStoreRead.getItem(tlStorageKey) : null;
+          isOn = tlSaved !== 'false';
+        } catch {
+          isOn = true;
+        }
+      }
       if (swKey === 'quotaAutoStartFive' && quotaWeeklyOff) isOn = false;
       if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
         isOn = false;
@@ -12092,6 +12191,10 @@ svg[hidden] {
       setTextById('ag-ns-desc-showSettingVersionTags', versionTagCopy.desc);
       setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
       setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
+      setTextById('ag-ns-title-timelineMagneticSnapEnabled', extraCopy.timelineMagneticSnapTitle);
+      setTextById('ag-ns-desc-timelineMagneticSnapEnabled', extraCopy.timelineMagneticSnapDesc);
+      setTextById('ag-ns-title-secondClickToggleDismissEnabled', extraCopy.secondClickToggleDismissTitle);
+      setTextById('ag-ns-desc-secondClickToggleDismissEnabled', extraCopy.secondClickToggleDismissDesc);
       setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
       setTextById('ag-ns-desc-profileHomeEnabled', extraCopy.profileHomeDesc);
       setTextById('ag-ns-title-sessionStatusPillEnabled', extraCopy.statusPillTitle);
@@ -19081,7 +19184,23 @@ svg[hidden] {
       description: extra.sessionFourViewsDesc,
       subpage: 'session',
       targetId: 'ag-ns-row-session-four-views-enabled',
-      keywords: ['four views', 'tabs', '对话', '轨迹', '上下文', 'swarm', '四视角', '标签条']
+      keywords: ['four views', 'tabs', '对话', '时间线', '完整面板', 'swarm', '四视角', '标签条']
+    });
+    add({
+      id: 'cvSession.timelineMagneticSnapEnabled',
+      label: extra.timelineMagneticSnapTitle,
+      description: extra.timelineMagneticSnapDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-timeline-magnetic-snap-enabled',
+      keywords: ['timeline', 'magnetic', 'snap', 'waterfall', 'causal', 'boundary', '时间线', '吸附', '边界', '瀑布', '连线', '因果']
+    });
+    add({
+      id: 'cvSession.secondClickToggleDismissEnabled',
+      label: extra.secondClickToggleDismissTitle,
+      description: extra.secondClickToggleDismissDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-second-click-toggle-dismiss-enabled',
+      keywords: ['second click', 'toggle', 'dismiss', 'deselect', 'close', '二次点击', '原处收起', '取消选中', '关闭详情']
     });
     add({
       id: 'cvSession.profileHomeEnabled',

@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Analisis konteks",
   "deck.stream": "Alur permintaan",
-  "deck.studio": "Studio lengkap",
+  "deck.studio": "Panel lengkap",
   "deck.headroom": "Sisa sebelum kompresi",
   "deck.ballast": "Beban dasar",
   "deck.live": "Percakapan aktif",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Pengalih tema kiri atas",
   "settingsExtra.showTopbarThemeSwitchDesc": "Tampilkan pengalih cepat Terang, Otomatis, dan Gelap di bilah judul kiri atas; matikan untuk menyembunyikannya",
   "settingsExtra.sessionFourViewsTitle": "Tampilan telemetri sesi",
-  "settingsExtra.sessionFourViewsDesc": "Tampilkan tab Obrolan, Anatomi Konteks, Alur Giliran, dan Studio Penuh di bawah tajuk sesi; matikan untuk kembali ke UI bawaan",
+  "settingsExtra.sessionFourViewsDesc": "Tampilkan tab Obrolan, Linimasa, Panel lengkap, dan Swarm di bawah tajuk sesi; matikan untuk mengembalikan UI bawaan",
   "settingsExtra.profileHomeTitle": "Beranda Penggunaan Token Pribadi",
   "settingsExtra.profileHomeDesc": "Menyediakan halaman profil Penggunaan Token mandiri dengan peta panas kiri ke kanan; matikan untuk menyembunyikan entri dan melepasnya",
   "settingsExtra.statusPillTitle": "Pil status sesi",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Bola mengambang cepat",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Pintasan melingkar mengambang",
   "settingsExtra.modePresetsItemFourViews": "Tampilan telemetri sesi",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Obrolan, Anatomi Konteks, Alur Giliran & Studio Penuh",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Obrolan, Linimasa, Panel lengkap & Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Beranda penggunaan pribadi",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Halaman penggunaan token mandiri dan peta panas",
   "settingsExtra.sidebarStatusIconTitle": "Tampilkan ikon status sesi di bilah sisi",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} hr",
   "sidebarRecent.relWeek": "{n} mg",
   "cmdPalette.starGuideTip": "Klik bintang untuk menandai pesan ini (petunjuk satu kali)",
-  "cmdPalette.starGuideDismiss": "Tutup petunjuk"
+  "cmdPalette.starGuideDismiss": "Tutup petunjuk",
+  "settingsExtra.timelineMagneticSnapTitle": "Snap batas Linimasa Sesi & tautan air terjun kausal",
+  "settingsExtra.timelineMagneticSnapDesc": "Otomatis menempelkan pemilihan rentang ke batas langkah dan giliran pada Linimasa Sesi serta menampilkan penghubung air terjun di kanan pohon panggilan bawah",
+  "settingsExtra.secondClickToggleDismissTitle": "Klik kedua untuk batal pilih & tutup detail",
+  "settingsExtra.secondClickToggleDismissDesc": "Klik ulang tampilan bilah atas, giliran, simpul grafik, atau item daftar yang sedang dipilih untuk membatalkan pilihan dan menutup panel detail kanan",
+  "settings.timelineMagneticSnap.title": "Snap batas Linimasa Sesi & tautan air terjun kausal",
+  "settings.timelineMagneticSnap.desc": "Otomatis menempelkan pemilihan rentang ke batas langkah dan giliran pada Linimasa Sesi serta menampilkan penghubung air terjun di kanan pohon panggilan bawah",
+  "settings.secondClickToggleDismiss.title": "Klik kedua untuk batal pilih & tutup detail",
+  "settings.secondClickToggleDismiss.desc": "Klik ulang tampilan bilah atas, giliran, simpul grafik, atau item daftar yang sedang dipilih untuk membatalkan pilihan dan menutup panel detail kanan"
 }

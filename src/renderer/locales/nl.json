@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Contextanalyse",
   "deck.stream": "Verzoekstroom",
-  "deck.studio": "Volledige studio",
+  "deck.studio": "Volledig paneel",
   "deck.headroom": "Ruimte tot compressie",
   "deck.ballast": "Basislast",
   "deck.live": "Actief gesprek",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Themaschakelaar linksboven",
   "settingsExtra.showTopbarThemeSwitchDesc": "Toont de snelle Licht-, Auto- en Donker-schakelaar linksboven in de titelbalk; schakel uit om te verbergen",
   "settingsExtra.sessionFourViewsTitle": "Sessie-telemetrieweergaven",
-  "settingsExtra.sessionFourViewsDesc": "Toon tabbladen Chat, Contextanatomie, Beurtstroom en Volledige studio onder de sessiekop; schakel uit voor de standaardinterface",
+  "settingsExtra.sessionFourViewsDesc": "Toon tabbladen Chat, Tijdlijn, Volledig paneel en Swarm onder de sessiekop; schakel uit om de standaardinterface te herstellen",
   "settingsExtra.profileHomeTitle": "Persoonlijk tokengebruik Thuis",
   "settingsExtra.profileHomeDesc": "Zorg voor een zelfstandige profielpagina voor tokengebruik met een heatmap van links naar rechts; schakel uit om vermeldingen te verbergen en te ontkoppelen",
   "settingsExtra.statusPillTitle": "Sessiestatuspil",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Zwevende snelbol",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Radiale snelkoppelingsbol",
   "settingsExtra.modePresetsItemFourViews": "Sessie-telemetrieweergaven",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Contextanatomie, Beurtstroom & Volledige studio",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Tijdlijn, Volledig paneel & Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Persoonlijke gebruikspagina",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Zelfstandige tokenpagina met heatmap",
   "settingsExtra.sidebarStatusIconTitle": "Statuspictogrammen in zijbalk tonen",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} d",
   "sidebarRecent.relWeek": "{n} wk",
   "cmdPalette.starGuideTip": "Klik op de ster om dit bericht als bladwijzer op te slaan (eenmalige tip)",
-  "cmdPalette.starGuideDismiss": "Tip sluiten"
+  "cmdPalette.starGuideDismiss": "Tip sluiten",
+  "settingsExtra.timelineMagneticSnapTitle": "Grensuitlijning van sessietijdlijn en watervalverbindingen",
+  "settingsExtra.timelineMagneticSnapDesc": "Klik bereikselecties automatisch vast op stap- en beurtgrenzen in de sessietijdlijn en toon watervalverbindingen rechts van de onderste causale aanroepboom",
+  "settingsExtra.secondClickToggleDismissTitle": "Tweede klik heft selectie op en sluit details",
+  "settingsExtra.secondClickToggleDismissDesc": "Klik opnieuw op een al geselecteerde bovenste weergave, beurt, grafiekknoop of lijstitem om te deselecteren en het rechter detailpaneel te sluiten",
+  "settings.timelineMagneticSnap.title": "Grensuitlijning van sessietijdlijn en watervalverbindingen",
+  "settings.timelineMagneticSnap.desc": "Klik bereikselecties automatisch vast op stap- en beurtgrenzen in de sessietijdlijn en toon watervalverbindingen rechts van de onderste causale aanroepboom",
+  "settings.secondClickToggleDismiss.title": "Tweede klik heft selectie op en sluit details",
+  "settings.secondClickToggleDismiss.desc": "Klik opnieuw op een al geselecteerde bovenste weergave, beurt, grafiekknoop of lijstitem om te deselecteren en het rechter detailpaneel te sluiten"
 }

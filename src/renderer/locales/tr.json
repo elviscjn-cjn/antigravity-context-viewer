@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Bağlam analizi",
   "deck.stream": "İstek akışı",
-  "deck.studio": "Tam çalışma alanı",
+  "deck.studio": "Tam panel",
   "deck.headroom": "Sıkıştırmaya kalan",
   "deck.ballast": "Temel yük",
   "deck.live": "Canlı diyalog",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Sol üst tema değiştirici",
   "settingsExtra.showTopbarThemeSwitchDesc": "Üst sol başlık çubuğunda Açık, Otomatik ve Koyu hızlı tema değiştiriciyi gösterir; gizlemek için kapatın",
   "settingsExtra.sessionFourViewsTitle": "Oturum içi telemetri görünümleri",
-  "settingsExtra.sessionFourViewsDesc": "Oturum başlığının altında Sohbet, Bağlam Anatomisi, Tur Akışı ve Tam Stüdyo sekmelerini gösterir; yerel arayüze dönmek için kapatın",
+  "settingsExtra.sessionFourViewsDesc": "Oturum başlığının altında Sohbet, Zaman Çizelgesi, Tam panel ve Swarm sekmelerini gösterir; yerel arayüze dönmek için kapatın",
   "settingsExtra.profileHomeTitle": "Kişisel Token Kullanımı",
   "settingsExtra.profileHomeDesc": "Soldan sağa ısı haritasına sahip bağımsız bir Token Kullanımı profil sayfası sağlayın; girişleri gizlemek ve bağlantıyı kesmek için kapatın",
   "settingsExtra.statusPillTitle": "Oturum durumu hapı",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Hızlı yüzen küre",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Dairesel hızlı kısayol küresi",
   "settingsExtra.modePresetsItemFourViews": "Oturum içi telemetri görünümleri",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Sohbet, Bağlam Anatomisi, Tur Akışı ve Tam Stüdyo",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Sohbet, Zaman Çizelgesi, Tam panel ve Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Kişisel kullanım sayfası",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Bağımsız jeton kullanımı ve ısı haritası",
   "settingsExtra.sidebarStatusIconTitle": "Kenar çubuğunda oturum durum simgelerini göster",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} g",
   "sidebarRecent.relWeek": "{n} hf",
   "cmdPalette.starGuideTip": "Bu mesajı yer imlerine eklemek için yıldıza tıklayın (tek seferlik ipucu)",
-  "cmdPalette.starGuideDismiss": "İpucunu kapat"
+  "cmdPalette.starGuideDismiss": "İpucunu kapat",
+  "settingsExtra.timelineMagneticSnapTitle": "Oturum Zaman Çizelgesi sınır mıknatısı ve şelale bağlantıları",
+  "settingsExtra.timelineMagneticSnapDesc": "Oturum Zaman Çizelgesi aralık seçiminde adım ve tur sınırlarına otomatik yapışır ve alttaki nedensel çağrı ağacının sağında şelale bağlantı çizgileri çizer",
+  "settingsExtra.secondClickToggleDismissTitle": "İkinci tıklamada seçimi kaldır ve ayrıntıları kapat",
+  "settingsExtra.secondClickToggleDismissDesc": "Seçili üst görünüm, tur, grafik düğümü veya liste öğesine tekrar tıklandığında seçimi kaldırır ve sağ ayrıntı panelini kapatır",
+  "settings.timelineMagneticSnap.title": "Oturum Zaman Çizelgesi sınır mıknatısı ve şelale bağlantıları",
+  "settings.timelineMagneticSnap.desc": "Oturum Zaman Çizelgesi aralık seçiminde adım ve tur sınırlarına otomatik yapışır ve alttaki nedensel çağrı ağacının sağında şelale bağlantı çizgileri çizer",
+  "settings.secondClickToggleDismiss.title": "İkinci tıklamada seçimi kaldır ve ayrıntıları kapat",
+  "settings.secondClickToggleDismiss.desc": "Seçili üst görünüm, tur, grafik düğümü veya liste öğesine tekrar tıklandığında seçimi kaldırır ve sağ ayrıntı panelini kapatır"
 }

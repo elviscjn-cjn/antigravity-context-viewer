@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "컨텍스트 분석",
   "deck.stream": "요청 흐름",
-  "deck.studio": "전체 작업대",
+  "deck.studio": "전체 패널",
   "deck.headroom": "압축 전 여유",
   "deck.ballast": "기본 부하",
   "deck.live": "진행 중인 대화",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "왼쪽 상단 테마 전환",
   "settingsExtra.showTopbarThemeSwitchDesc": "창 왼쪽 상단 제목 표시줄에 라이트·자동·다크 빠른 전환 스위치를 표시합니다. 끄면 숨겨집니다",
   "settingsExtra.sessionFourViewsTitle": "세션 내 텔레메트리 뷰",
-  "settingsExtra.sessionFourViewsDesc": "세션 헤더 아래에 채팅, 컨텍스트 해부, 턴 스트림 및 풀 스튜디오 탭을 표시합니다. 끄면 기본 UI로 복원됩니다",
+  "settingsExtra.sessionFourViewsDesc": "세션 헤더 아래에 채팅, 타임라인, 전체 패널 및 Swarm 탭을 표시합니다. 끄면 기본 UI로 복원됩니다",
   "settingsExtra.profileHomeTitle": "개인 토큰 사용량 홈",
   "settingsExtra.profileHomeDesc": "좌우 히트맵이 포함된 독립 토큰 사용량 프로필 페이지를 제공합니다. 끄면 진입점을 숨기고 언마운트합니다",
   "settingsExtra.statusPillTitle": "세션 상태 알약 배지",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "빠른 플로팅 오브",
   "settingsExtra.modePresetsItemRadialOrbDesc": "원형 단축 메뉴 오버레이",
   "settingsExtra.modePresetsItemFourViews": "세션 내 텔레메트리 뷰",
-  "settingsExtra.modePresetsItemFourViewsDesc": "채팅, 컨텍스트 해부, 턴 스트림 및 풀 스튜디오",
+  "settingsExtra.modePresetsItemFourViewsDesc": "채팅, 타임라인, 전체 패널 및 Swarm",
   "settingsExtra.modePresetsItemProfileHome": "개인 사용량 홈",
   "settingsExtra.modePresetsItemProfileHomeDesc": "독립 토큰 사용량 페이지 및 히트맵",
   "settingsExtra.sidebarStatusIconTitle": "사이드바에 세션 상태 아이콘 표시",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n}일",
   "sidebarRecent.relWeek": "{n}주",
   "cmdPalette.starGuideTip": "별표를 클릭하면 이 메시지를 북마크할 수 있습니다 (1회 안내)",
-  "cmdPalette.starGuideDismiss": "안내 닫기"
+  "cmdPalette.starGuideDismiss": "안내 닫기",
+  "settingsExtra.timelineMagneticSnapTitle": "세션 타임라인 경계 스냅 및 인과 워터폴 연결선",
+  "settingsExtra.timelineMagneticSnapDesc": "세션 타임라인에서 구간을 선택할 때 단계와 턴 경계에 자동 스냅하고 하단 인과 호출 트리 오른쪽에 워터폴 연결선을 렌더링합니다",
+  "settingsExtra.secondClickToggleDismissTitle": "같은 항목 다시 클릭 시 선택 해제 및 상세 닫기",
+  "settingsExtra.secondClickToggleDismissDesc": "이미 선택된 상단 뷰, 턴, 차트 노드 또는 목록 항목을 다시 클릭하면 선택을 해제하고 오른쪽 상세 패널을 닫습니다",
+  "settings.timelineMagneticSnap.title": "세션 타임라인 경계 스냅 및 인과 워터폴 연결선",
+  "settings.timelineMagneticSnap.desc": "세션 타임라인에서 구간을 선택할 때 단계와 턴 경계에 자동 스냅하고 하단 인과 호출 트리 오른쪽에 워터폴 연결선을 렌더링합니다",
+  "settings.secondClickToggleDismiss.title": "같은 항목 다시 클릭 시 선택 해제 및 상세 닫기",
+  "settings.secondClickToggleDismiss.desc": "이미 선택된 상단 뷰, 턴, 차트 노드 또는 목록 항목을 다시 클릭하면 선택을 해제하고 오른쪽 상세 패널을 닫습니다"
 }

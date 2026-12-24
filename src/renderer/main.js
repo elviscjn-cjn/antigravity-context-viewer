@@ -3342,6 +3342,62 @@
       return saved === 'true';
     } catch { return false; }
   })();
+  const TIMELINE_MAGNETIC_SNAP_STORAGE_KEY = 'ag_timeline_magnetic_snap_enabled';
+  const SECOND_CLICK_TOGGLE_DISMISS_STORAGE_KEY = 'ag_second_click_toggle_dismiss_enabled';
+  let timelineMagneticSnapEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(TIMELINE_MAGNETIC_SNAP_STORAGE_KEY) : null;
+      return saved !== 'false';
+    } catch { return true; }
+  })();
+  let secondClickToggleDismissEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(SECOND_CLICK_TOGGLE_DISMISS_STORAGE_KEY) : null;
+      return saved !== 'false';
+    } catch { return true; }
+  })();
+  function isSecondClickToggleDismissActive() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem(SECOND_CLICK_TOGGLE_DISMISS_STORAGE_KEY);
+        if (saved === 'false') return false;
+        if (saved === 'true') return true;
+      }
+    } catch { }
+    return secondClickToggleDismissEnabled !== false;
+  }
+  function dispatchTimelinePrefsChange() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        const EvtCtor = typeof window.CustomEvent === 'function' ? window.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+        const detail = {
+          timelineMagneticSnapEnabled: timelineMagneticSnapEnabled !== false,
+          secondClickToggleDismissEnabled: secondClickToggleDismissEnabled !== false
+        };
+        if (EvtCtor) {
+          window.dispatchEvent(new EvtCtor('ag-timeline-prefs-change', { detail }));
+        }
+      }
+    } catch { }
+  }
+  const onExternalTimelinePrefsChange = (ev) => {
+    const detail = ev?.detail;
+    if (!detail || typeof detail !== 'object') return;
+    if (typeof detail.timelineMagneticSnapEnabled === 'boolean') {
+      timelineMagneticSnapEnabled = detail.timelineMagneticSnapEnabled;
+    }
+    if (typeof detail.secondClickToggleDismissEnabled === 'boolean') {
+      secondClickToggleDismissEnabled = detail.secondClickToggleDismissEnabled;
+    }
+  };
+  try {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('ag-timeline-prefs-change', onExternalTimelinePrefsChange);
+      activeDisposers.add(() => {
+        try { window.removeEventListener('ag-timeline-prefs-change', onExternalTimelinePrefsChange); } catch { }
+      });
+    }
+  } catch { }
   let profileHomeEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_profile_home_enabled') : null;
@@ -46498,6 +46554,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           sessionFourViewsEnabled = savedSessionFourViews === true;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_session_four_views_enabled', sessionFourViewsEnabled ? 'true' : 'false'); } catch { }
         }
+        const prevTimelineMagneticSnapEnabled = timelineMagneticSnapEnabled;
+        const prevSecondClickToggleDismissEnabled = secondClickToggleDismissEnabled;
+        const savedTimelineMagneticSnap = settingsRes.timelineMagneticSnapEnabled ?? settingsRes.uiPreferences?.timelineMagneticSnapEnabled;
+        if (savedTimelineMagneticSnap !== undefined) {
+          timelineMagneticSnapEnabled = savedTimelineMagneticSnap !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem(TIMELINE_MAGNETIC_SNAP_STORAGE_KEY, timelineMagneticSnapEnabled ? 'true' : 'false'); } catch { }
+        }
+        const savedSecondClickToggleDismiss = settingsRes.secondClickToggleDismissEnabled ?? settingsRes.uiPreferences?.secondClickToggleDismissEnabled;
+        if (savedSecondClickToggleDismiss !== undefined) {
+          secondClickToggleDismissEnabled = savedSecondClickToggleDismiss !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem(SECOND_CLICK_TOGGLE_DISMISS_STORAGE_KEY, secondClickToggleDismissEnabled ? 'true' : 'false'); } catch { }
+        }
+        if (timelineMagneticSnapEnabled !== prevTimelineMagneticSnapEnabled || secondClickToggleDismissEnabled !== prevSecondClickToggleDismissEnabled) {
+          dispatchTimelinePrefsChange();
+        }
         const savedProfileHome = settingsRes.profileHomeEnabled ?? settingsRes.uiPreferences?.profileHomeEnabled;
         if (savedProfileHome !== undefined) {
           profileHomeEnabled = savedProfileHome === true;
@@ -53985,6 +54056,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             mainCapsuleEnabled: Boolean(mainCapsuleEnabled),
             topbarUsageStyle,
             sessionFourViewsEnabled: Boolean(sessionFourViewsEnabled),
+            timelineMagneticSnapEnabled: timelineMagneticSnapEnabled !== false,
+            secondClickToggleDismissEnabled: secondClickToggleDismissEnabled !== false,
             profileHomeEnabled: Boolean(profileHomeEnabled),
             sessionStatusPillEnabled: Boolean(sessionStatusPillEnabled),
             sessionStatusPillLang: normalizeSessionStatusPillLang(sessionStatusPillLang),
@@ -54151,6 +54224,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               hoverCardsEnabled: buildSwFb('hoverCardsEnabled', hoverCardsEnabled),
               showTurnFooter: buildSwFb('showTurnFooterStats', showTurnFooterStats),
               sessionStatusPillEnabled: buildSwFb('sessionStatusPillEnabled', sessionStatusPillEnabled),
+              timelineMagneticSnapEnabled: buildSwFb('timelineMagneticSnapEnabled', timelineMagneticSnapEnabled !== false),
+              secondClickToggleDismissEnabled: buildSwFb('secondClickToggleDismissEnabled', secondClickToggleDismissEnabled !== false),
               rightPaneNativePopoverEntry: buildSwFb('rightPaneNativePopoverEntry', rightPaneNativePopoverEntry),
               rightPaneShowRecentTurns: buildSwFb('rightPaneShowRecentTurns', rightPaneShowRecentTurns),
               compactAutoOpenOverviewOnNewSession: buildSwFb('compactAutoOpenOverviewOnNewSession', compactAutoOpenOverviewOnNewSession),
@@ -54601,6 +54676,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'topbarUsageStyle') { setTopbarUsageStyle(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'capsuleMetricFontSize') { setCapsuleMetricFontSize(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionFourViewsEnabled') { setSessionFourViewsEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'timelineMagneticSnapEnabled') { setTimelineMagneticSnapEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'secondClickToggleDismissEnabled') { setSecondClickToggleDismissEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'profileHomeEnabled') { setProfileHomeEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillEnabled') { void setSessionStatusPillEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillLang') { setSessionStatusPillLang(value, { persist: true }); syncHostSettingsUi(); return; }
@@ -65710,6 +65787,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       restoreConversationScrollPositions(anchor?.convView || sessionViewHiddenConvEl);
       return { tab: 'chat', mounted: false };
     }
+    if (prevTab === 'chat' && nextTab !== 'chat' && anchor?.convView) {
+      saveConversationScrollPositions(anchor.convView);
+    }
     if (nextTab === 'studio') {
       cancelNativeSwarmMountAttempts();
       try { restoreNativeSwarmView(); } catch { }
@@ -65782,6 +65862,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
       }
       clearSessionViewsChatOverlayState(anchor?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);
+      restoreConversationScrollPositions(anchor?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);
       sessionViewHiddenConvEl = null;
       pageDockHiddenConvEl = null;
       scheduleSessionViewsPosition();
@@ -65937,6 +66018,44 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
     }
     return sessionFourViewsEnabled;
+  }
+
+  function setTimelineMagneticSnapEnabled(enabled, opts = {}) {
+    const next = enabled !== false;
+    timelineMagneticSnapEnabled = next;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(TIMELINE_MAGNETIC_SNAP_STORAGE_KEY, next ? 'true' : 'false');
+    } catch { }
+    dispatchTimelinePrefsChange();
+    if (opts.syncUi !== false) {
+      try { hostSettingsCtrl?.sync?.(); } catch { }
+    }
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      void saveSettingsPayloadBridge({
+        timelineMagneticSnapEnabled: next,
+        uiPreferences: { timelineMagneticSnapEnabled: next }
+      });
+    }
+    return timelineMagneticSnapEnabled;
+  }
+
+  function setSecondClickToggleDismissEnabled(enabled, opts = {}) {
+    const next = enabled !== false;
+    secondClickToggleDismissEnabled = next;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(SECOND_CLICK_TOGGLE_DISMISS_STORAGE_KEY, next ? 'true' : 'false');
+    } catch { }
+    dispatchTimelinePrefsChange();
+    if (opts.syncUi !== false) {
+      try { hostSettingsCtrl?.sync?.(); } catch { }
+    }
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      void saveSettingsPayloadBridge({
+        secondClickToggleDismissEnabled: next,
+        uiPreferences: { secondClickToggleDismissEnabled: next }
+      });
+    }
+    return secondClickToggleDismissEnabled;
   }
 
   let sessionStatusPillCtrl = null;
@@ -66355,7 +66474,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation?.();
-          switchSessionViewTab(k);
+          const targetTab = (isSecondClickToggleDismissActive() && k !== 'chat' && activeSessionViewTab === k) ? 'chat' : k;
+          switchSessionViewTab(targetTab);
           if (tablist.getAttribute('data-om-overflow') !== 'true' && tablist.scrollLeft !== 0) {
             tablist.scrollLeft = 0;
           }
@@ -66460,7 +66580,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const tabKey = capturedTabBtn.getAttribute?.('data-om-tab');
             if (tabKey) {
               ev.stopPropagation?.();
-              switchSessionViewTab(tabKey);
+              const targetTab = (isSecondClickToggleDismissActive() && tabKey !== 'chat' && activeSessionViewTab === tabKey) ? 'chat' : tabKey;
+              switchSessionViewTab(targetTab);
             }
             return;
           }
@@ -68882,7 +69003,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         chip.type = 'button';
         chip.className = `tl-filter-chip${state.timelineFileFilter === fKey ? ' active' : ''}`;
         chip.textContent = t(lblKey);
-        chip.addEventListener('click', () => { state.timelineFileFilter = fKey; renderSessionTimeline(); });
+        chip.addEventListener('click', () => {
+          state.timelineFileFilter = (isSecondClickToggleDismissActive() && fKey !== 'all' && state.timelineFileFilter === fKey) ? 'all' : fKey;
+          renderSessionTimeline();
+        });
         filterRow.appendChild(chip);
       }
       const qInput = document.createElement('input');
@@ -68974,7 +69098,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         chip.type = 'button';
         chip.className = `tl-filter-chip${state.timelineCmdFilter === cKey ? ' active' : ''}`;
         chip.textContent = t(lblKey);
-        chip.addEventListener('click', () => { state.timelineCmdFilter = cKey; renderSessionTimeline(); });
+        chip.addEventListener('click', () => {
+          state.timelineCmdFilter = (isSecondClickToggleDismissActive() && cKey !== 'all' && state.timelineCmdFilter === cKey) ? 'all' : cKey;
+          renderSessionTimeline();
+        });
         filterRow.appendChild(chip);
       }
       const qInput = document.createElement('input');
@@ -69382,6 +69509,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function focusCompositionTreeCategory(catKey) {
     if (!catKey) return;
     if (!state.expandedTreeCats) state.expandedTreeCats = new Set();
+    if (isSecondClickToggleDismissActive() && catKey !== 'all' && state.ctxFocusedTreeCat === catKey) {
+      state.ctxFocusedTreeCat = null;
+      state.expandedTreeCats.delete(catKey);
+      renderSessionBentoSections();
+      return;
+    }
     state.expandedTreeCats.add(catKey);
     state.ctxFocusedTreeCat = catKey;
     renderSessionBentoSections();
@@ -71134,8 +71267,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         row.appendChild(main);
         row.appendChild(stats);
         const inspectCall = () => {
-          state.pinnedCallRecord = call;
-          state.latestCallDetailOpen = true;
+          const isSamePinned = Boolean(
+            state.pinnedCallRecord
+            && state.latestCallDetailOpen
+            && (
+              (call.callId && state.pinnedCallRecord.callId === call.callId)
+              || (!call.callId && call.stepIndex != null && state.pinnedCallRecord.stepIndex === call.stepIndex)
+            )
+          );
+          if (isSecondClickToggleDismissActive() && isSamePinned) {
+            state.pinnedCallRecord = null;
+            state.latestCallDetailOpen = false;
+          } else {
+            state.pinnedCallRecord = call;
+            state.latestCallDetailOpen = true;
+          }
           renderLatestCallCard({ fromUserAction: true, skipAnim: false });
           renderSessionTimeline();
         };
@@ -80599,6 +80745,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     openDetailedContextView: (opts = {}) => openDetailedContextView(opts),
     setSessionFourViewsEnabled: (enabled, opts = {}) => setSessionFourViewsEnabled(enabled, opts),
     getSessionFourViewsEnabled: () => sessionFourViewsEnabled,
+    setTimelineMagneticSnapEnabled: (enabled, opts = {}) => setTimelineMagneticSnapEnabled(enabled, opts),
+    getTimelineMagneticSnapEnabled: () => timelineMagneticSnapEnabled !== false,
+    setSecondClickToggleDismissEnabled: (enabled, opts = {}) => setSecondClickToggleDismissEnabled(enabled, opts),
+    getSecondClickToggleDismissEnabled: () => secondClickToggleDismissEnabled !== false,
     switchSessionViewTab: (tab, opts = {}) => switchSessionViewTab(tab, opts),
     getSessionFourViewsState: () => getSessionFourViewsState(),
     getFullSessionPanelStateForTest: () => fullSessionPanelCtrl?.getState?.() || null,

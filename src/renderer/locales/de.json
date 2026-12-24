@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Kontextanalyse",
   "deck.stream": "Anfragen",
-  "deck.studio": "Arbeitsbereich",
+  "deck.studio": "Vollständiges Panel",
   "deck.headroom": "Puffer bis zur Komprimierung",
   "deck.ballast": "Grundlast",
   "deck.live": "Dialogverlauf",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Design-Umschalter oben links",
   "settingsExtra.showTopbarThemeSwitchDesc": "Zeigt den schnellen Hell-, Auto- und Dunkel-Umschalter oben links in der Titelleiste an; zum Ausblenden deaktivieren",
   "settingsExtra.sessionFourViewsTitle": "Sitzungs-Telemetrieansichten",
-  "settingsExtra.sessionFourViewsDesc": "Zeigt die Tabs Chat, Kontext-Anatomie, Turn-Stream und Vollstudio unter dem Sitzungskopf; zum Wiederherstellen der nativen Oberfläche deaktivieren",
+  "settingsExtra.sessionFourViewsDesc": "Zeigt die Tabs Chat, Zeitachse, Vollständiges Panel und Swarm unter dem Sitzungskopf; zum Wiederherstellen der nativen Oberfläche deaktivieren",
   "settingsExtra.profileHomeTitle": "Persönliche Token-Nutzungs-Startseite",
   "settingsExtra.profileHomeDesc": "Stellt eine eigenständige Token-Nutzungsprofilseite mit Links-nach-rechts-Heatmap bereit; deaktivieren blendet Einträge aus und hängt die Ansicht aus",
   "settingsExtra.statusPillTitle": "Sitzungsstatus-Pill",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Schwebende Schnellkugel",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Radialer Schnellzugriff auf Funktionen",
   "settingsExtra.modePresetsItemFourViews": "Sitzungs-Telemetrieansichten",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Kontext-Anatomie, Turn-Stream und Vollstudio",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Zeitachse, Vollständiges Panel & Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Persönliche Nutzungsseite",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Eigene Token-Übersicht und Heatmap",
   "settingsExtra.sidebarStatusIconTitle": "Statussymbole in der Seitenleiste anzeigen",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} T.",
   "sidebarRecent.relWeek": "{n} W.",
   "cmdPalette.starGuideTip": "Klicken Sie auf den Stern, um diese Nachricht zu merken (einmaliger Hinweis)",
-  "cmdPalette.starGuideDismiss": "Hinweis schließen"
+  "cmdPalette.starGuideDismiss": "Hinweis schließen",
+  "settingsExtra.timelineMagneticSnapTitle": "Grenzen-Einrasten der Sitzungs-Zeitachse & Wasserfall-Links",
+  "settingsExtra.timelineMagneticSnapDesc": "Rastet Bereichsauswahlen in der Sitzungs-Zeitachse automatisch an Schritt- und Runden-Grenzen ein und zeigt Wasserfall-Verbindungen rechts im unteren Kausalbaum",
+  "settingsExtra.secondClickToggleDismissTitle": "Zweiter Klick hebt Auswahl auf & schließt Details",
+  "settingsExtra.secondClickToggleDismissDesc": "Erneutes Klicken auf eine bereits ausgewählte Ansicht, Runde, Diagrammknoten oder Listenzeile hebt die Auswahl auf und schließt das rechte Detailpanel",
+  "settings.timelineMagneticSnap.title": "Grenzen-Einrasten der Sitzungs-Zeitachse & Wasserfall-Links",
+  "settings.timelineMagneticSnap.desc": "Rastet Bereichsauswahlen in der Sitzungs-Zeitachse automatisch an Schritt- und Runden-Grenzen ein und zeigt Wasserfall-Verbindungen rechts im unteren Kausalbaum",
+  "settings.secondClickToggleDismiss.title": "Zweiter Klick hebt Auswahl auf & schließt Details",
+  "settings.secondClickToggleDismiss.desc": "Erneutes Klicken auf eine bereits ausgewählte Ansicht, Runde, Diagrammknoten oder Listenzeile hebt die Auswahl auf und schließt das rechte Detailpanel"
 }

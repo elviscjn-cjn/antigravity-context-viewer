@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "تحليل السياق",
   "deck.stream": "تدفق الطلبات",
-  "deck.studio": "مساحة العمل الكاملة",
+  "deck.studio": "اللوحة الكاملة",
   "deck.headroom": "المتبقي قبل الضغط",
   "deck.ballast": "الحمل الأساسي",
   "deck.live": "المحادثة الجارية",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "مبدّل السمة في أعلى اليسار",
   "settingsExtra.showTopbarThemeSwitchDesc": "إظهار مبدّل السمة السريع للفاتح والتلقائي والداكن في شريط العنوان أعلى اليسار؛ أوقفه لإخفائه",
   "settingsExtra.sessionFourViewsTitle": "عروض قياس الجلسة",
-  "settingsExtra.sessionFourViewsDesc": "إظهار تبويبات المحادثة وتشريح السياق وتدفق الطلبات والاستوديو الكامل أسفل عنوان الجلسة؛ أوقفها لاستعادة الواجهة الأصلية",
+  "settingsExtra.sessionFourViewsDesc": "إظهار تبويبات المحادثة والخط الزمني واللوحة الكاملة وSwarm أسفل عنوان الجلسة؛ أوقفها لاستعادة الواجهة الأصلية",
   "settingsExtra.profileHomeTitle": "الصفحة الرئيسية لاستخدام الرمز الشخصي",
   "settingsExtra.profileHomeDesc": "توفير صفحة ملف تعريف مستقلة لاستخدام الرمز المميز مع خريطة حرارية من اليسار إلى اليمين؛ إيقاف لإخفاء الإدخالات وإلغاء التحميل",
   "settingsExtra.statusPillTitle": "حبوب منع الحمل حالة الجلسة",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "الكرة العائمة السريعة",
   "settingsExtra.modePresetsItemRadialOrbDesc": "قائمة اختصارات دائرية عائمة",
   "settingsExtra.modePresetsItemFourViews": "عروض قياس الجلسة",
-  "settingsExtra.modePresetsItemFourViewsDesc": "المحادثة، تشريح السياق، تدفق الطلبات والاستوديو الكامل",
+  "settingsExtra.modePresetsItemFourViewsDesc": "المحادثة، الخط الزمني، اللوحة الكاملة وSwarm",
   "settingsExtra.modePresetsItemProfileHome": "صفحة الاستخدام الشخصي",
   "settingsExtra.modePresetsItemProfileHomeDesc": "صفحة مستقلة لاستهلاك الرموز وخريطة النشاط",
   "settingsExtra.sidebarStatusIconTitle": "إظهار أيقونات حالة الجلسة في الشريط الجانبي",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} ي",
   "sidebarRecent.relWeek": "{n} أ",
   "cmdPalette.starGuideTip": "انقر على النجمة لحفظ هذه الرسالة في الإشارات المرجعية (تلميح لمرة واحدة)",
-  "cmdPalette.starGuideDismiss": "إغلاق التلميح"
+  "cmdPalette.starGuideDismiss": "إغلاق التلميح",
+  "settingsExtra.timelineMagneticSnapTitle": "محاذاة حدود الخط الزمني للجلسة وروابط الشلال السببي",
+  "settingsExtra.timelineMagneticSnapDesc": "محاذاة تحديد النطاق تلقائيًا مع حدود الخطوات والدورات في الخط الزمني للجلسة وعرض خطوط الشلال على يمين شجرة الاستدعاءات السفلية",
+  "settingsExtra.secondClickToggleDismissTitle": "النقر الثاني لإلغاء التحديد وإغلاق التفاصيل",
+  "settingsExtra.secondClickToggleDismissDesc": "انقر مرة أخرى على العرض العلوي أو الدورة أو عقدة الرسم البياني أو عنصر القائمة المحدد لإلغاء التحديد وإغلاق لوحة التفاصيل اليمنى",
+  "settings.timelineMagneticSnap.title": "محاذاة حدود الخط الزمني للجلسة وروابط الشلال السببي",
+  "settings.timelineMagneticSnap.desc": "محاذاة تحديد النطاق تلقائيًا مع حدود الخطوات والدورات في الخط الزمني للجلسة وعرض خطوط الشلال على يمين شجرة الاستدعاءات السفلية",
+  "settings.secondClickToggleDismiss.title": "النقر الثاني لإلغاء التحديد وإغلاق التفاصيل",
+  "settings.secondClickToggleDismiss.desc": "انقر مرة أخرى على العرض العلوي أو الدورة أو عقدة الرسم البياني أو عنصر القائمة المحدد لإلغاء التحديد وإغلاق لوحة التفاصيل اليمنى"
 }

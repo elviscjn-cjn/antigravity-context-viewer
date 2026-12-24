@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Nút chuyển giao diện góc trên trái",
   "settingsExtra.showTopbarThemeSwitchDesc": "Hiển thị nút chuyển nhanh Sáng, Tự động và Tối ở góc trên bên trái thanh tiêu đề; tắt để ẩn đi",
   "settingsExtra.sessionFourViewsTitle": "Chế độ xem đo từ xa trong phiên",
-  "settingsExtra.sessionFourViewsDesc": "Hiển thị thẻ Trò chuyện, Giải phẫu ngữ cảnh, Luồng lượt và Studio đầy đủ dưới tiêu đề phiên; tắt để khôi phục giao diện gốc",
+  "settingsExtra.sessionFourViewsDesc": "Hiển thị thẻ Trò chuyện, Dòng thời gian, Toàn bộ bảng và Swarm dưới tiêu đề phiên; tắt để khôi phục giao diện gốc",
   "settingsExtra.profileHomeTitle": "Trang chủ sử dụng token cá nhân",
   "settingsExtra.profileHomeDesc": "Cung cấp trang hồ sơ Sử dụng mã thông báo độc lập với bản đồ nhiệt từ trái sang phải; tắt để ẩn các mục và ngắt kết nối",
   "settingsExtra.statusPillTitle": "Thuốc trạng thái phiên",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Cầu nổi thao tác nhanh",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Phím tắt tròn nổi nhanh",
   "settingsExtra.modePresetsItemFourViews": "Chế độ xem đo từ xa trong phiên",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Trò chuyện, Giải phẫu ngữ cảnh, Luồng lượt & Studio đầy đủ",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Trò chuyện, Dòng thời gian, Toàn bộ bảng & Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Trang dùng cá nhân",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Trang thống kê token độc lập và bản đồ nhiệt",
   "settingsExtra.sidebarStatusIconTitle": "Hiện biểu tượng trạng thái phiên ở thanh bên",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n}ng",
   "sidebarRecent.relWeek": "{n}t",
   "cmdPalette.starGuideTip": "Nhấp vào ngôi sao để đánh dấu tin nhắn này (gợi ý một lần)",
-  "cmdPalette.starGuideDismiss": "Đóng gợi ý"
+  "cmdPalette.starGuideDismiss": "Đóng gợi ý",
+  "settingsExtra.timelineMagneticSnapTitle": "Hút ranh giới Dòng thời gian phiên & đường nối thác nước",
+  "settingsExtra.timelineMagneticSnapDesc": "Tự động hút vùng chọn theo ranh giới bước và lượt trong Dòng thời gian phiên, đồng thời hiển thị đường nối thác nước bên phải cây gọi nhân quả phía dưới",
+  "settingsExtra.secondClickToggleDismissTitle": "Nhấp lần hai để bỏ chọn & đóng chi tiết",
+  "settingsExtra.secondClickToggleDismissDesc": "Nhấp lại vào chế độ xem thanh trên, lượt, nút biểu đồ hoặc mục danh sách đang chọn để bỏ chọn và đóng bảng chi tiết bên phải",
+  "settings.timelineMagneticSnap.title": "Hút ranh giới Dòng thời gian phiên & đường nối thác nước",
+  "settings.timelineMagneticSnap.desc": "Tự động hút vùng chọn theo ranh giới bước và lượt trong Dòng thời gian phiên, đồng thời hiển thị đường nối thác nước bên phải cây gọi nhân quả phía dưới",
+  "settings.secondClickToggleDismiss.title": "Nhấp lần hai để bỏ chọn & đóng chi tiết",
+  "settings.secondClickToggleDismiss.desc": "Nhấp lại vào chế độ xem thanh trên, lượt, nút biểu đồ hoặc mục danh sách đang chọn để bỏ chọn và đóng bảng chi tiết bên phải"
 }
