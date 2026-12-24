@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.43 (2026-12-25)</b> · 加固 CLI 三阶段账号匹配与本地凭据路径黑名单、剥离侧栏 HTML 票据预览同源标志并保护 JSONC 配置文件、适配 Antigravity 2.43.1 双栏预测绑定与切换焦点队列保活、修复空快照覆盖当日回填额度与夏令时跨日对齐并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.44 (2026-12-25)</b> · 补齐主进程 IPC 主帧校验与 PDF 导出超时回收、对齐 Antigravity 2.43.1 Helium 任务配额池与多厂商缓存读取计费口径、隔离多账号自定义套餐配置与输入法选词守卫、清理关闭态视觉特效监听空转并适配左向多联 4K 显示器坐标、回收设置页 WebGL 预览资源并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
