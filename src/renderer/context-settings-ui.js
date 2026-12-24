@@ -201,6 +201,17 @@ const {
     return null;
   }
 
+  // @ag-ide-exclude-start:config-backup-sync
+  function resolveConfigBackupSyncHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGConfigBackupSyncUI) return globalThis.AGConfigBackupSyncUI;
+    if (typeof window !== 'undefined' && window.AGConfigBackupSyncUI) return window.AGConfigBackupSyncUI;
+    if (typeof require === 'function') {
+      try { return require('./config-backup-sync-ui.js'); } catch { }
+    }
+    return null;
+  }
+  // @ag-ide-exclude-end:config-backup-sync
+
   function nsT(key, vars, fallback) {
     if (typeof t === 'function') {
       var res = t(key, vars);
@@ -840,7 +851,7 @@ const {
   }
 
   function buildNativeSettingsPageCss() {
-    return `
+    var cssResult = `
 /* =========================================================
  * Context Meter / 压缩进度 / 账号与额度 原生融合样式
  * 对齐宿主 Settings max-w-2xl mx-auto p-6，透明画布卡片与动态 Accent
@@ -4481,9 +4492,18 @@ svg[hidden] {
   display: none !important;
 }
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (resolveQuickPortalHelper()?.buildQuickPortalCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
+    // @ag-ide-exclude-start:config-backup-sync
+    var cbsCss = resolveConfigBackupSyncHelper()?.buildConfigBackupSyncCss?.() || '';
+    if (cbsCss) cssResult += '\n' + cbsCss;
+    // @ag-ide-exclude-end:config-backup-sync
+    return cssResult;
   }
 
   function buildNativeSettingsPageHtml() {
+    var cfgSyncCardHtml = '';
+    // @ag-ide-exclude-start:config-backup-sync
+    cfgSyncCardHtml = resolveConfigBackupSyncHelper()?.buildConfigBackupSyncCardHtml?.() || '';
+    // @ag-ide-exclude-end:config-backup-sync
     return `
 <section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="flat" data-ag-ns-flat-active="panel">
   <header id="ag-ns-header-hub" class="ag-ns-header">
@@ -6227,6 +6247,9 @@ svg[hidden] {
       </div>
     </div>
   </div>
+
+  <!-- 配置备份、跨设备同步与 Remote Control MCP 联动（语言与关于） -->
+  ` + cfgSyncCardHtml + `
 
   <!-- 本地数据与诊断（语言与关于） -->
   <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="about" hidden>
@@ -10233,6 +10256,28 @@ svg[hidden] {
         }
       });
     }
+
+    // @ag-ide-exclude-start:config-backup-sync
+    var cbsHelper = resolveConfigBackupSyncHelper();
+    if (cbsHelper && typeof cbsHelper.initConfigBackupSyncSettings === 'function') {
+      cbsHelper.initConfigBackupSyncSettings(root, {
+        t: typeof cbs.t === 'function' ? cbs.t : (typeof t === 'function' ? t : null),
+        onSettingChange: function (key, value, meta) {
+          if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+            container._agNsLastSettings[key] = Boolean(value);
+          }
+          if (typeof cbs.onChange === 'function') {
+            cbs.onChange(key, Boolean(value), meta);
+          }
+        },
+        onRefreshSettings: function (detail) {
+          if (typeof cbs.onAction === 'function') {
+            cbs.onAction('refreshConfigSyncSettings', detail || null);
+          }
+        }
+      });
+    }
+    // @ag-ide-exclude-end:config-backup-sync
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -11764,6 +11809,18 @@ svg[hidden] {
         runtimeMeta: status.quickPortalMeta || null
       });
     }
+
+    // @ag-ide-exclude-start:config-backup-sync
+    var cbsHelper = resolveConfigBackupSyncHelper();
+    if (cbsHelper && typeof cbsHelper.renderConfigBackupSyncSettings === 'function') {
+      cbsHelper.renderConfigBackupSyncSettings(root, {
+        t: resolvedT,
+        settings: settings,
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        isLightTheme: resolvedLightTheme
+      });
+    }
+    // @ag-ide-exclude-end:config-backup-sync
 
     if (data.toastMessage) showToast(root, data.toastMessage);
     if (nsScrollGuard && !container._agNsPendingLinkedFocus) {
@@ -17291,6 +17348,12 @@ svg[hidden] {
     'updates': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
     'settings-about-update-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
     'ag-ns-sec-update': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    // @ag-ide-exclude-start:config-backup-sync
+    'config-sync': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-config-sync' },
+    'settings-config-sync-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-config-sync' },
+    'ag-ns-sec-config-sync': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-config-sync' },
+    'remote-mcp': { page: 'settings', subpage: 'updates', targetId: 'ag-cbs-remote-mcp-card' },
+    // @ag-ide-exclude-end:config-backup-sync
     'settings-diag-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
     'ag-ns-sec-data': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
     'settings-accounts-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
@@ -18523,6 +18586,40 @@ svg[hidden] {
       targetId: 'ag-ns-row-clear-cache',
       keywords: ['clear cache', 'cleanup', '清理缓存', '统计缓存', '本地缓存']
     });
+    // @ag-ide-exclude-start:config-backup-sync
+    add({
+      id: 'updates.configBackup',
+      label: tx('cfgSync.blockBackupTitle', 'One-Click Backup Export & Import'),
+      description: tx('cfgSync.blockBackupDesc', ''),
+      subpage: 'updates',
+      targetId: 'ag-cbs-block-backup',
+      keywords: ['backup', 'export', 'import', 'json', 'aes', 'passphrase', '配置备份', '导出配置', '导入配置', '加密口令']
+    });
+    add({
+      id: 'updates.configSync',
+      label: tx('cfgSync.blockSyncTitle', 'Cross-Device Cloud Sync'),
+      description: tx('cfgSync.blockSyncDesc', ''),
+      subpage: 'updates',
+      targetId: 'ag-cbs-block-sync',
+      keywords: ['sync', 'cloud', 'gist', 'webdav', 'onedrive', 'icloud', 'nas', '跨设备同步', '云同步', '同步渠道']
+    });
+    add({
+      id: 'updates.configSnapshots',
+      label: tx('cfgSync.blockSnapTitle', 'Local Safety Snapshot Rollback'),
+      description: tx('cfgSync.blockSnapDesc', ''),
+      subpage: 'updates',
+      targetId: 'ag-cbs-block-snapshots',
+      keywords: ['snapshot', 'rollback', 'restore', '安全快照', '回滚', '还原配置']
+    });
+    add({
+      id: 'updates.remoteControlMcp',
+      label: tx('remoteMcp.secTitle', 'Mobile Remote Control Multi-Account MCP'),
+      description: tx('remoteMcp.secDesc', ''),
+      subpage: 'updates',
+      targetId: 'ag-cbs-remote-mcp-card',
+      keywords: ['remote control', 'mcp', 'mobile', 'webhook', '手机端', '远程控制', '多账号联动', '远程切号']
+    });
+    // @ag-ide-exclude-end:config-backup-sync
 
     // --- 独立页 1：压缩进度 (page: 'compaction') ---
     var cpPageTitle = tx('compactProgress.navLabel', '压缩进度');

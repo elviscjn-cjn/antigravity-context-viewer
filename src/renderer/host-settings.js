@@ -170,6 +170,11 @@ function createHostSettingsController(deps = {}) {
   const boundSearchResultsLists = typeof WeakSet === 'function' ? new WeakSet() : null;
   let questionNavSyncHandler = null;
   let questionNavStorageHandler = null;
+  let configBackupImportedHandler = null;
+  const remoteControlLocalCache = {
+    remoteControlMcpEnabled: undefined,
+    remoteControlAllowSwitch: undefined
+  };
 
   function readQuestionNavCapsulePref() {
     try {
@@ -5353,6 +5358,9 @@ function createHostSettingsController(deps = {}) {
           if (key === 'questionNavCapsuleEnabled') {
             persistQuestionNavCapsulePref(Boolean(value), { emitEvent: !meta?.sourceEl });
           }
+          if (key === 'remoteControlMcpEnabled' || key === 'remoteControlAllowSwitch') {
+            remoteControlLocalCache[key] = Boolean(value);
+          }
           if (typeof onNativeSettingChange === 'function') {
             onNativeSettingChange(key, value, meta);
           }
@@ -5368,6 +5376,15 @@ function createHostSettingsController(deps = {}) {
           }
         },
         onAction: (actionName, payload) => {
+          if (actionName === 'refreshConfigSyncSettings') {
+            remoteControlLocalCache.remoteControlMcpEnabled = undefined;
+            remoteControlLocalCache.remoteControlAllowSwitch = undefined;
+            if (typeof onNativeAction === 'function') {
+              onNativeAction(actionName, payload);
+            }
+            if (!disposed) renderPage({ activeOnly: true });
+            return;
+          }
           if (typeof onNativeAction === 'function') {
             return onNativeAction(actionName, payload);
           }
@@ -5504,10 +5521,27 @@ function createHostSettingsController(deps = {}) {
       const nativeData = getNativeSettingsSnapshot();
       if (nativeData) {
         const mergedSettings = nativeData.settings && typeof nativeData.settings === 'object'
-          ? (nativeData.settings.questionNavCapsuleEnabled === undefined
-            ? { ...nativeData.settings, questionNavCapsuleEnabled: readQuestionNavCapsulePref() }
-            : nativeData.settings)
-          : { questionNavCapsuleEnabled: readQuestionNavCapsulePref() };
+          ? {
+            ...nativeData.settings,
+            ...(nativeData.settings.questionNavCapsuleEnabled === undefined
+              ? { questionNavCapsuleEnabled: readQuestionNavCapsulePref() }
+              : {}),
+            ...(typeof remoteControlLocalCache.remoteControlMcpEnabled === 'boolean'
+              ? { remoteControlMcpEnabled: remoteControlLocalCache.remoteControlMcpEnabled }
+              : {}),
+            ...(typeof remoteControlLocalCache.remoteControlAllowSwitch === 'boolean'
+              ? { remoteControlAllowSwitch: remoteControlLocalCache.remoteControlAllowSwitch }
+              : {})
+          }
+          : {
+            questionNavCapsuleEnabled: readQuestionNavCapsulePref(),
+            ...(typeof remoteControlLocalCache.remoteControlMcpEnabled === 'boolean'
+              ? { remoteControlMcpEnabled: remoteControlLocalCache.remoteControlMcpEnabled }
+              : {}),
+            ...(typeof remoteControlLocalCache.remoteControlAllowSwitch === 'boolean'
+              ? { remoteControlAllowSwitch: remoteControlLocalCache.remoteControlAllowSwitch }
+              : {})
+          };
         renderContextSettingsUI(getActiveUiRoot(), { ...nativeData, settings: mergedSettings });
       }
     }
@@ -7384,6 +7418,15 @@ function createHostSettingsController(deps = {}) {
       window.addEventListener('ag:question-nav-capsule-toggle', questionNavSyncHandler);
       window.addEventListener('storage', questionNavStorageHandler);
     }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !configBackupImportedHandler) {
+      configBackupImportedHandler = () => {
+        if (disposed) return;
+        remoteControlLocalCache.remoteControlMcpEnabled = undefined;
+        remoteControlLocalCache.remoteControlAllowSwitch = undefined;
+        if (hostSelected && activeCustomPage === 'settings') renderPage({ activeOnly: true });
+      };
+      window.addEventListener('ag:config-backup-imported', configBackupImportedHandler);
+    }
   }
 
   function dispose() {
@@ -7397,6 +7440,10 @@ function createHostSettingsController(deps = {}) {
       if (questionNavStorageHandler) {
         try { window.removeEventListener('storage', questionNavStorageHandler); } catch { }
         questionNavStorageHandler = null;
+      }
+      if (configBackupImportedHandler) {
+        try { window.removeEventListener('ag:config-backup-imported', configBackupImportedHandler); } catch { }
+        configBackupImportedHandler = null;
       }
     }
     unbindTriSwitchPassThrough();
