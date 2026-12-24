@@ -1,0 +1,2231 @@
+/* global __AG_LOCALIZE_DICT__ */
+/**
+ * Antigravity 全能型会话批量操作与跨项目会话迁移前端交互模块 (session-batch-manager.js)
+ *
+ * 核心职责与设计红线：
+ * 1. 导出并挂载 globalThis.__AGSessionBatchManager = { createSessionBatchController, buildSessionBatchCss, mount, start }，
+ *    控制器实例与顶层导出对象均同时暴露幂等 mount() 与 start() 方法，供总控线一键接入渲染包与左栏/顶栏入口。
+ * 2. 在左栏「会话列表」标题旁挂载极简原生的「多选管理」切换图标按钮；开启多选模式后，每条会话行左侧浮现
+ *    原生圆角复选框，支持单击勾选、Shift 连选、全选当前筛选可见会话与反选。
+ * 3. 勾选 >= 1 个会话时，在底部/左栏下方丝滑弹出纯 transform + opacity GPU 合成层动画的「批量操作动作坞」：
+ *    一键批量置顶、批量归档、批量打 #tag、批量导出（MD / HTML / JSON）、跨项目迁移...、批量删除。
+ * 4. 点击「跨项目迁移...」或「批量删除」弹出清晰的二次确认安全对话框（实时列出受影响会话数量、总大小、
+ *    自动备份路径承诺，并绑定防篡改 confirmToken）；执行后浮现带 15 秒快捷倒计时入口与历史备份列表的
+ *    「已自动备份 · 一键撤销」安全横条。
+ * 5. 全程零彩色 Windows Emoji，全部采用 14~16px 干净线性 SVG 图标，完整适配深浅主题变量与 prefers-reduced-motion。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const STYLE_ID = 'ag-session-batch-manager-styles';
+  const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const SIDEBAR_LIST_SELECTOR = '[data-testid="conversation-list-sidebar"]';
+  const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
+  const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
+  const PLUGIN_OWNED_ATTR = 'data-ag-ws-owned';
+  const DEFAULT_UNDO_QUICK_SECONDS = 15;
+
+  const SESSION_BATCH_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
+      toggleTitle: '多选批量管理会话',
+      toggleActiveTitle: '退出多选管理',
+      toggleLabel: '批量管理',
+      selectAll: '全选当前',
+      deselectAll: '取消全选',
+      invertSelect: '反选',
+      exitBatch: '完成',
+      selectedCount: '已选 {count} 项',
+      dockAria: '会话批量操作动作坞',
+      actPin: '置顶',
+      actUnpin: '取消置顶',
+      actArchive: '归档',
+      actTags: '标签',
+      actExport: '导出',
+      actMigrate: '跨项目迁移...',
+      actDelete: '删除',
+      tagInputPlaceholder: '输入 #tag（多个用空格分隔）',
+      tagApplyAdd: '添加标签',
+      tagApplyRemove: '移除标签',
+      exportTitle: '选择批量导出格式',
+      exportMd: 'Markdown (.md)',
+      exportHtml: '单文件网页 (.html)',
+      exportJson: '结构化数据 (.json)',
+      confirmMigrateTitle: '跨项目批量迁移会话',
+      confirmDeleteTitle: '批量安全删除会话（自动备份可撤销）',
+      confirmTargetLabel: '目标项目路径或 Workspace URI',
+      confirmTargetPlaceholder: '例如 D:/Projects/NewRepo 或 file:///D:/Projects/NewRepo',
+      confirmImpactSessions: '受影响会话',
+      confirmImpactSize: '预计数据总大小',
+      confirmImpactBackup: '自动原子备份路径承诺',
+      confirmSafetyPromise: '执行前自动生成完整快照并逐文件校验 SHA-256 哈希，任何异常立即自动回滚，执行后可随时一键无损撤销。',
+      confirmCancel: '取消',
+      confirmSubmitMigrate: '确认迁移并自动备份',
+      confirmSubmitDelete: '确认移入备份并删除',
+      confirmBusy: '正在校验与备份...',
+      confirmTargetRequired: '请输入有效的目标项目路径或 Workspace URI',
+      undoBannerTitle: '已自动备份 · 一键撤销',
+      undoBtnQuick: '一键撤销 ({sec}s)',
+      undoBtnNormal: '一键撤销',
+      undoBusy: '正在还原并核验 SHA-256...',
+      undoDoneMsg: '已无损撤销并恢复 {count} 个会话（SHA-256 校验通过）',
+      historyBtn: '历史备份 ({count})',
+      historyTitle: '历史自动备份与撤销记录',
+      historyEmpty: '暂无批量操作备份记录',
+      historyRestoreBtn: '撤销恢复',
+      historyUndoneTag: '已撤销',
+      rowCheckboxAria: '勾选会话 {title}',
+      feedbackPinOk: '已批量更新 {count} 个会话的置顶状态',
+      feedbackArchiveOk: '已批量归档 {count} 个会话',
+      feedbackTagsOk: '已批量更新 {count} 个会话的 #tag 标签',
+      feedbackExportOk: '已批量导出 {count} 个会话 ({format})',
+      feedbackMigrateOk: '已将 {count} 个会话安全迁移至 {project}',
+      feedbackDeleteOk: '已安全备份并移除 {count} 个会话',
+      feedbackError: '批量操作未完成：{error}'
+    }),
+    'zh-TW': Object.freeze({
+      toggleTitle: '多選批次管理工作階段',
+      toggleActiveTitle: '結束多選管理',
+      toggleLabel: '批次管理',
+      selectAll: '全選目前',
+      deselectAll: '取消全選',
+      invertSelect: '反選',
+      exitBatch: '完成',
+      selectedCount: '已選 {count} 項',
+      dockAria: '工作階段批次操作塢',
+      actPin: '置頂',
+      actUnpin: '取消置頂',
+      actArchive: '封存',
+      actTags: '標籤',
+      actExport: '匯出',
+      actMigrate: '跨專案遷移...',
+      actDelete: '刪除',
+      tagInputPlaceholder: '輸入 #tag（多個以空格分隔）',
+      tagApplyAdd: '新增標籤',
+      tagApplyRemove: '移除標籤',
+      exportTitle: '選擇批次匯出格式',
+      exportMd: 'Markdown (.md)',
+      exportHtml: '單檔案網頁 (.html)',
+      exportJson: '結構化資料 (.json)',
+      confirmMigrateTitle: '跨專案批次遷移工作階段',
+      confirmDeleteTitle: '批次安全刪除工作階段（自動備份可復原）',
+      confirmTargetLabel: '目標專案路徑或 Workspace URI',
+      confirmTargetPlaceholder: '例如 D:/Projects/NewRepo 或 file:///D:/Projects/NewRepo',
+      confirmImpactSessions: '受影響工作階段',
+      confirmImpactSize: '預估資料總大小',
+      confirmImpactBackup: '自動原子備份路徑承諾',
+      confirmSafetyPromise: '執行前自動建立完整快照並逐檔校驗 SHA-256 雜湊，任何異常立即自動回滾，執行後可隨時一鍵無損復原。',
+      confirmCancel: '取消',
+      confirmSubmitMigrate: '確認遷移並自動備份',
+      confirmSubmitDelete: '確認移入備份並刪除',
+      confirmBusy: '正在校驗與備份...',
+      confirmTargetRequired: '請輸入有效的目標專案路徑或 Workspace URI',
+      undoBannerTitle: '已自動備份 · 一鍵復原',
+      undoBtnQuick: '一鍵復原 ({sec}s)',
+      undoBtnNormal: '一鍵復原',
+      undoBusy: '正在還原並核驗 SHA-256...',
+      undoDoneMsg: '已無損復原 {count} 個工作階段（SHA-256 校驗通過）',
+      historyBtn: '歷史備份 ({count})',
+      historyTitle: '歷史自動備份與復原紀錄',
+      historyEmpty: '暫無批次操作備份紀錄',
+      historyRestoreBtn: '復原',
+      historyUndoneTag: '已復原',
+      rowCheckboxAria: '勾選工作階段 {title}',
+      feedbackPinOk: '已批次更新 {count} 個工作階段的置頂狀態',
+      feedbackArchiveOk: '已批次封存 {count} 個工作階段',
+      feedbackTagsOk: '已批次更新 {count} 個工作階段的 #tag 標籤',
+      feedbackExportOk: '已批次匯出 {count} 個工作階段 ({format})',
+      feedbackMigrateOk: '已將 {count} 個工作階段安全遷移至 {project}',
+      feedbackDeleteOk: '已安全備份並移除 {count} 個工作階段',
+      feedbackError: '批次操作未完成：{error}'
+    }),
+    en: Object.freeze({
+      toggleTitle: 'Batch manage conversations',
+      toggleActiveTitle: 'Exit batch selection',
+      toggleLabel: 'Select',
+      selectAll: 'Select visible',
+      deselectAll: 'Clear all',
+      invertSelect: 'Invert',
+      exitBatch: 'Done',
+      selectedCount: '{count} selected',
+      dockAria: 'Batch actions dock',
+      actPin: 'Pin',
+      actUnpin: 'Unpin',
+      actArchive: 'Archive',
+      actTags: 'Tag',
+      actExport: 'Export',
+      actMigrate: 'Migrate project...',
+      actDelete: 'Delete',
+      tagInputPlaceholder: 'Enter #tag (space separated)',
+      tagApplyAdd: 'Add tags',
+      tagApplyRemove: 'Remove',
+      exportTitle: 'Choose batch export format',
+      exportMd: 'Markdown (.md)',
+      exportHtml: 'Standalone HTML (.html)',
+      exportJson: 'Structured JSON (.json)',
+      confirmMigrateTitle: 'Migrate Conversations Across Projects',
+      confirmDeleteTitle: 'Safe Batch Delete (Backed Up & Undoable)',
+      confirmTargetLabel: 'Target project path or Workspace URI',
+      confirmTargetPlaceholder: 'e.g. D:/Projects/NewRepo or file:///D:/Projects/NewRepo',
+      confirmImpactSessions: 'Affected sessions',
+      confirmImpactSize: 'Total data size',
+      confirmImpactBackup: 'Automatic backup path',
+      confirmSafetyPromise: 'A full atomic snapshot with per-file SHA-256 verification is created prior to changes, with instant rollback on error and 1-click lossless undo.',
+      confirmCancel: 'Cancel',
+      confirmSubmitMigrate: 'Confirm Migrate & Backup',
+      confirmSubmitDelete: 'Backup & Delete',
+      confirmBusy: 'Verifying & backing up...',
+      confirmTargetRequired: 'Please enter a valid target project path or Workspace URI',
+      undoBannerTitle: 'Auto-backed up · 1-Click Undo',
+      undoBtnQuick: 'Undo ({sec}s)',
+      undoBtnNormal: 'Undo',
+      undoBusy: 'Restoring & verifying SHA-256...',
+      undoDoneMsg: 'Restored {count} conversations (100% SHA-256 verified)',
+      historyBtn: 'Backups ({count})',
+      historyTitle: 'Automatic Backup & Undo History',
+      historyEmpty: 'No batch backup transactions yet',
+      historyRestoreBtn: 'Undo',
+      historyUndoneTag: 'Undone',
+      rowCheckboxAria: 'Select conversation {title}',
+      feedbackPinOk: 'Updated pin state for {count} conversations',
+      feedbackArchiveOk: 'Archived {count} conversations',
+      feedbackTagsOk: 'Updated #tag labels for {count} conversations',
+      feedbackExportOk: 'Exported {count} conversations ({format})',
+      feedbackMigrateOk: 'Migrated {count} conversations to {project}',
+      feedbackDeleteOk: 'Safely backed up and removed {count} conversations',
+      feedbackError: 'Batch action failed: {error}'
+    })
+  });
+
+  /**
+   * 全套 14~16px 纯线性 SVG 图标库（零彩色 Emoji）。
+   */
+  const BATCH_ICONS_SVG = Object.freeze({
+    multiSelect: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="m4.6 7 1.1 1.1 2-2.1"/><line x1="13" y1="7" x2="21" y2="7"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><line x1="13" y1="17" x2="21" y2="17"/></svg>',
+    check: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    pin: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>',
+    archive: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>',
+    tag: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>',
+    exportDoc: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><polyline points="16 7 12 3 8 7"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    migrate: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M21 15H9"/><polyline points="13 11 9 15 13 19"/><path d="M3 11v7a2 2 0 0 0 2 2h2"/></svg>',
+    trash: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 4v2"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+    shieldCheck: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+    undo: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    history: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>',
+    close: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+  });
+
+  function resolveBatchCopy(lang) {
+    const raw = String(lang || 'zh-CN').trim();
+    const low = raw.toLowerCase();
+    const norm = (low.startsWith('zh-tw') || low.startsWith('zh-hk'))
+      ? 'zh-TW'
+      : (low.startsWith('zh') ? 'zh-CN' : 'en');
+    if (typeof __AG_LOCALIZE_DICT__ === 'function') {
+      try {
+        return __AG_LOCALIZE_DICT__(norm, SESSION_BATCH_I18N, 'sessionBatch');
+      } catch { }
+    }
+    return SESSION_BATCH_I18N[norm] || SESSION_BATCH_I18N.en;
+  }
+
+  function formatCopy(template, vars = {}) {
+    let out = String(template || '');
+    for (const [k, v] of Object.entries(vars)) {
+      out = out.split(`{${k}}`).join(String(v ?? ''));
+    }
+    return out;
+  }
+
+  function normalizeInlineTagsInput(rawInput) {
+    const parts = String(rawInput || '').split(/[\s,，;；]+/).filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (const part of parts) {
+      const clean = part.replace(/[\x00-\x1f\x7f]+/g, '').trim().replace(/^#+/, '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out;
+  }
+
+  function extractRowSessionId(row) {
+    if (!row || typeof row.getAttribute !== 'function') return '';
+    const direct = String(
+      row.getAttribute('data-cascade-id')
+      || row.getAttribute('data-session-id')
+      || row.getAttribute('data-conversation-id')
+      || ''
+    ).trim();
+    if (direct) return direct;
+    if (typeof row.querySelector === 'function') {
+      const link = row.querySelector('a[href*="/c/"]');
+      const href = String(link?.getAttribute?.('href') || '');
+      const m = href.match(/\/c\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    }
+    return '';
+  }
+
+  function extractRowTitleText(row, fallbackId = '') {
+    if (!row) return fallbackId;
+    if (typeof row.querySelector === 'function') {
+      const titleEl = row.querySelector('[data-testid="conversation-title"], span.truncate, .truncate');
+      const txt = String(titleEl?.textContent || '').trim();
+      if (txt) return txt;
+    }
+    const raw = String(row.textContent || '').trim();
+    return raw || fallbackId;
+  }
+
+  function isRowVisibleInCurrentFilter(row) {
+    if (!row) return false;
+    if (row.hidden === true) return false;
+    if (typeof row.getAttribute === 'function') {
+      if (row.getAttribute('data-ag-sb-filtered-out') === 'true') return false;
+      if (row.getAttribute('data-ag-filtered-out') === 'true') return false;
+      if (row.getAttribute('aria-hidden') === 'true') return false;
+    }
+    if (row.style && row.style.display === 'none') return false;
+    return true;
+  }
+
+  /**
+   * 构建批量管理全部样式表：
+   * 严格保证所有动画与过渡 100% 仅使用 GPU 合成属性 transform 与 opacity，零布局重排动画。
+   */
+  function buildSessionBatchCss() {
+    return `
+      .ag-sbm-header-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 4px 8px;
+        box-sizing: border-box;
+        font-size: 12px;
+        color: var(--foreground, #e4e4e7);
+      }
+      .ag-sbm-header-bar[data-theme="light"] {
+        color: var(--foreground, #18181b);
+      }
+      .ag-sbm-toggle-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 7px;
+        border-radius: 6px;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
+        background: transparent;
+        color: var(--muted-foreground, #a1a1aa);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1;
+        cursor: pointer;
+        user-select: none;
+        will-change: transform, opacity;
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-header-bar[data-theme="light"] .ag-sbm-toggle-btn {
+        color: var(--muted-foreground, #52525b);
+        border-color: var(--border, rgba(24, 24, 27, 0.16));
+      }
+      .ag-sbm-toggle-btn:hover {
+        color: var(--foreground, #f4f4f5);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, transparent);
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 36%, transparent);
+      }
+      .ag-sbm-header-bar[data-theme="light"] .ag-sbm-toggle-btn:hover {
+        color: var(--foreground, #18181b);
+      }
+      .ag-sbm-toggle-btn:active {
+        transform: scale(0.95);
+      }
+      .ag-sbm-toggle-btn[aria-pressed="true"] {
+        color: var(--ag-host-accent, var(--primary, #3274f6));
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 52%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent);
+      }
+
+      .ag-sbm-select-tools {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        opacity: 0;
+        transform: translate3d(0, -4px, 0) scale(0.98);
+        pointer-events: none;
+        will-change: transform, opacity;
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-select-tools[data-open="true"] {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+        pointer-events: auto;
+      }
+      .ag-sbm-select-tools[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-mini-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 22px;
+        padding: 0 7px;
+        border-radius: 5px;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
+        background: rgba(128, 128, 128, 0.08);
+        color: inherit;
+        font-family: inherit;
+        font-size: 11px;
+        cursor: pointer;
+        will-change: transform, opacity;
+        transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
+      }
+      .ag-sbm-mini-btn:hover {
+        opacity: 0.92;
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 45%, transparent);
+      }
+      .ag-sbm-mini-btn:active {
+        transform: scale(0.94);
+      }
+      .ag-sbm-count-pill {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-host-accent, var(--primary, #3274f6));
+        font-weight: 600;
+        padding: 0 4px;
+      }
+
+      /* 会话行左侧原生圆角复选框 */
+      .ag-sbm-row-checkbox {
+        appearance: none;
+        position: relative;
+        z-index: 3;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        margin-right: 6px;
+        padding: 0;
+        border-radius: 5px;
+        border: 1.5px solid var(--muted-foreground, rgba(161, 161, 170, 0.65));
+        background: transparent;
+        color: #ffffff;
+        cursor: pointer;
+        flex-shrink: 0;
+        opacity: 0;
+        transform: scale(0.82);
+        pointer-events: none;
+        will-change: transform, opacity;
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      [data-ag-batch-mode="true"] .ag-sbm-row-checkbox,
+      .ag-sbm-row-checkbox[data-visible="true"] {
+        opacity: 1;
+        transform: scale(1);
+        pointer-events: auto;
+      }
+      .ag-sbm-row-checkbox[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-row-checkbox svg {
+        opacity: 0;
+        transform: scale(0.6);
+        will-change: transform, opacity;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+      }
+      .ag-sbm-row-checkbox[aria-checked="true"] {
+        background: var(--ag-host-accent, var(--primary, #3274f6));
+        border-color: var(--ag-host-accent, var(--primary, #3274f6));
+      }
+      .ag-sbm-row-checkbox[aria-checked="true"] svg {
+        opacity: 1;
+        transform: scale(1);
+      }
+      .ag-sbm-row-checkbox:active {
+        transform: scale(0.9);
+      }
+      ${ROW_SELECTOR}[data-ag-batch-selected="true"] {
+        background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 11%, transparent) !important;
+      }
+
+      /* 底部 / 左栏下方批量操作动作坞（纯 transform + opacity GPU 动画） */
+      .ag-sbm-dock {
+        position: fixed;
+        left: 14px;
+        bottom: 16px;
+        z-index: 2147483640;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 280px;
+        max-width: min(520px, calc(100vw - 28px));
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+        background: var(--background, rgba(24, 24, 28, 0.96));
+        color: var(--foreground, #f4f4f5);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        opacity: 0;
+        transform: translate3d(0, 14px, 0) scale(0.97);
+        pointer-events: none;
+        will-change: transform, opacity;
+        transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+      }
+      .ag-sbm-dock[data-theme="light"] {
+        border-color: var(--border, rgba(15, 23, 42, 0.12));
+        background: var(--background, rgba(255, 255, 255, 0.97));
+        color: var(--foreground, #18181b);
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+      }
+      .ag-sbm-dock[data-open="true"] {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+        pointer-events: auto;
+      }
+      .ag-sbm-dock-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .ag-sbm-action-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
+        background: rgba(128, 128, 128, 0.10);
+        color: inherit;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        will-change: transform, opacity;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-action-btn:hover {
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 46%, transparent);
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent);
+      }
+      .ag-sbm-action-btn:active {
+        transform: scale(0.95);
+      }
+      .ag-sbm-action-btn.is-danger {
+        color: #ef4444;
+        border-color: rgba(239, 68, 68, 0.32);
+        background: rgba(239, 68, 68, 0.10);
+      }
+      .ag-sbm-dock[data-theme="light"] .ag-sbm-action-btn.is-danger {
+        color: #dc2626;
+      }
+
+      /* 动作坞内联二级面板（打 #tag / 导出格式选择） */
+      .ag-sbm-subpanel {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 6px;
+        border-top: 1px solid var(--border, rgba(128, 128, 128, 0.18));
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        will-change: transform, opacity;
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-subpanel[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-input {
+        flex: 1 1 160px;
+        min-width: 140px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.28));
+        background: rgba(128, 128, 128, 0.08);
+        color: inherit;
+        font-family: inherit;
+        font-size: 12px;
+        outline: none;
+      }
+      .ag-sbm-input:focus {
+        border-color: var(--ag-host-accent, var(--primary, #3274f6));
+      }
+
+      /* 二次确认安全对话框（跨项目迁移 / 批量删除） */
+      .ag-sbm-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483645;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(0, 0, 0, 0.52);
+        opacity: 0;
+        pointer-events: none;
+        will-change: opacity;
+        transition: opacity 160ms ease;
+      }
+      .ag-sbm-modal-backdrop[data-open="true"] {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .ag-sbm-modal-backdrop[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-modal-card {
+        width: 100%;
+        max-width: 460px;
+        padding: 18px;
+        border-radius: 14px;
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+        background: var(--background, #18181c);
+        color: var(--foreground, #f4f4f5);
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46);
+        transform: translate3d(0, 10px, 0) scale(0.97);
+        opacity: 0;
+        will-change: transform, opacity;
+        transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+      }
+      .ag-sbm-modal-backdrop[data-theme="light"] .ag-sbm-modal-card {
+        border-color: var(--border, rgba(15, 23, 42, 0.14));
+        background: var(--background, #ffffff);
+        color: var(--foreground, #18181b);
+        box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+      }
+      .ag-sbm-modal-backdrop[data-open="true"] .ag-sbm-modal-card {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+      }
+      .ag-sbm-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .ag-sbm-modal-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .ag-sbm-impact-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 7px;
+        margin: 10px 0;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+        background: rgba(128, 128, 128, 0.07);
+        font-size: 12px;
+      }
+      .ag-sbm-impact-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .ag-sbm-impact-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+        word-break: break-all;
+        text-align: right;
+      }
+      .ag-sbm-promise-note {
+        margin: 8px 0 12px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--muted-foreground, #a1a1aa);
+      }
+      .ag-sbm-modal-backdrop[data-theme="light"] .ag-sbm-promise-note {
+        color: var(--muted-foreground, #52525b);
+      }
+      .ag-sbm-field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-bottom: 10px;
+      }
+      .ag-sbm-field-label {
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .ag-sbm-err-msg {
+        margin: 4px 0 8px;
+        font-size: 11.5px;
+        color: #ef4444;
+      }
+      .ag-sbm-err-msg[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-modal-foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .ag-sbm-primary-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 13px;
+        border-radius: 8px;
+        border: 0;
+        background: var(--ag-host-accent, var(--primary, #3274f6));
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        will-change: transform, opacity;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-primary-btn.is-danger {
+        background: #dc2626;
+      }
+      .ag-sbm-primary-btn:active {
+        transform: scale(0.96);
+      }
+      .ag-sbm-primary-btn[disabled] {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      /* 「已自动备份 · 一键撤销」安全横条与历史备份列表 */
+      .ag-sbm-undo-banner {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 2147483642;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 300px;
+        max-width: min(460px, calc(100vw - 32px));
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 40%, rgba(128, 128, 128, 0.25));
+        background: var(--background, rgba(24, 24, 28, 0.97));
+        color: var(--foreground, #f4f4f5);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+        opacity: 0;
+        transform: translate3d(0, 14px, 0) scale(0.98);
+        pointer-events: none;
+        will-change: transform, opacity;
+        transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+      }
+      .ag-sbm-undo-banner[data-theme="light"] {
+        background: var(--background, rgba(255, 255, 255, 0.98));
+        color: var(--foreground, #18181b);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+      }
+      .ag-sbm-undo-banner[data-open="true"] {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+        pointer-events: auto;
+      }
+      .ag-sbm-undo-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .ag-sbm-undo-info {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .ag-sbm-undo-text-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .ag-sbm-undo-headline {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .ag-sbm-undo-sub {
+        font-size: 11px;
+        color: var(--muted-foreground, #a1a1aa);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-sbm-undo-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .ag-sbm-history-drawer {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-height: 180px;
+        overflow-y: auto;
+        padding-top: 6px;
+        border-top: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+      }
+      .ag-sbm-history-drawer[hidden] {
+        display: none !important;
+      }
+      .ag-sbm-history-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 5px 7px;
+        border-radius: 7px;
+        background: rgba(128, 128, 128, 0.08);
+        font-size: 11.5px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ag-sbm-toggle-btn,
+        .ag-sbm-select-tools,
+        .ag-sbm-mini-btn,
+        .ag-sbm-row-checkbox,
+        .ag-sbm-row-checkbox svg,
+        .ag-sbm-dock,
+        .ag-sbm-action-btn,
+        .ag-sbm-subpanel,
+        .ag-sbm-modal-backdrop,
+        .ag-sbm-modal-card,
+        .ag-sbm-primary-btn,
+        .ag-sbm-undo-banner {
+          transition: none !important;
+        }
+      }
+    `;
+  }
+
+  function markPluginOwned(el) {
+    if (!el || typeof el.setAttribute !== 'function') return;
+    try { el.setAttribute(PLUGIN_OWNED_ATTR, 'true'); } catch { }
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') {
+      try { globalThis.__AG_MARK_PLUGIN_NODE__(el); } catch { }
+    }
+  }
+
+  function createDefaultBatchTransport(options = {}) {
+    return async function invokeDefaultRoute(payload) {
+      if (typeof options.invokeBatchAction === 'function') {
+        return await options.invokeBatchAction(payload);
+      }
+      if (typeof options.transport === 'function') {
+        return await options.transport(payload);
+      }
+      const g = typeof globalThis !== 'undefined' ? globalThis : null;
+      const hostTransport = g && g.__AGContextMeterHostTransport;
+      if (hostTransport && typeof hostTransport.invoke === 'function') {
+        return await hostTransport.invoke('/session-batch-action', {
+          method: 'POST',
+          body: payload
+        });
+      }
+      const fetchFn = options.fetch || (g && typeof g.fetch === 'function' ? g.fetch.bind(g) : null);
+      if (!fetchFn) {
+        return { ok: false, code: 'NO_BATCH_TRANSPORT', error: '未配置会话批量操作后端通信桥' };
+      }
+      const base = String(options.apiBaseUrl || '').replace(/\/+$/, '');
+      const resp = await fetchFn(`${base}/session-batch-action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {})
+      });
+      return await resp.json();
+    };
+  }
+
+  /**
+   * 定位左栏「会话列表」标题栏或列表顶部的挂载锚点。
+   */
+  function findSidebarBatchHeaderAnchor(doc, customContainer = null) {
+    if (customContainer && typeof customContainer.appendChild === 'function') {
+      return { mode: 'append', parent: customContainer, beforeNode: null };
+    }
+    if (!doc || typeof doc.querySelector !== 'function') return null;
+
+    const explicitHeader = doc.querySelector(
+      '[data-testid="conversation-list-header"], [data-testid="sidebar-conversations-header"], [data-ag-sidebar-header="true"]'
+    );
+    if (explicitHeader) {
+      return { mode: 'append', parent: explicitHeader, beforeNode: null };
+    }
+
+    const sidebarList = doc.querySelector(SIDEBAR_LIST_SELECTOR);
+    if (sidebarList && sidebarList.parentElement && sidebarList.parentElement !== doc.body) {
+      return { mode: 'before', parent: sidebarList.parentElement, beforeNode: sidebarList };
+    }
+
+    const firstRow = doc.querySelector(ROW_SELECTOR);
+    if (firstRow && firstRow.parentElement) {
+      return { mode: 'before', parent: firstRow.parentElement, beforeNode: firstRow };
+    }
+
+    const leftSidebar = doc.querySelector('[data-testid="left-sidebar"], aside');
+    if (leftSidebar) {
+      return { mode: 'prepend', parent: leftSidebar, beforeNode: leftSidebar.firstChild || null };
+    }
+    return null;
+  }
+
+  function resolveRowCheckboxInsertion(row) {
+    if (!row) return null;
+    if (typeof row.querySelector === 'function') {
+      const titleEl = row.querySelector('[data-testid="conversation-title"], span.truncate, .truncate');
+      if (titleEl && titleEl.parentElement) {
+        return { parent: titleEl.parentElement, beforeNode: titleEl };
+      }
+    }
+    return { parent: row, beforeNode: row.firstChild || null };
+  }
+
+  function triggerBrowserDownloadFallback(win, doc, content, filename, format) {
+    try {
+      const BlobCtor = win?.Blob || (typeof Blob !== 'undefined' ? Blob : null);
+      const UrlObj = win?.URL || (typeof URL !== 'undefined' ? URL : null);
+      if (!BlobCtor || !UrlObj || typeof UrlObj.createObjectURL !== 'function' || !doc?.createElement) {
+        return false;
+      }
+      const mime = format === 'html'
+        ? 'text/html;charset=utf-8'
+        : (format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8');
+      const blob = new BlobCtor([content], { type: mime });
+      const url = UrlObj.createObjectURL(blob);
+      const link = doc.createElement('a');
+      link.href = url;
+      link.download = filename || `batch-export.${format}`;
+      link.style.display = 'none';
+      (doc.body || doc.documentElement)?.appendChild?.(link);
+      link.click?.();
+      try { link.remove?.(); } catch { }
+      try { UrlObj.revokeObjectURL?.(url); } catch { }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 创建全能型会话批量管理前端控制器实例。
+   * 同时暴露 start() 与 mount()（及 dispose() 与 unmount()）幂等生命周期方法。
+   */
+  function createSessionBatchController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    let mountTarget = options.container || options.mountTarget || null;
+    let currentLang = options.lang || 'zh-CN';
+    let currentTheme = options.theme === 'light' ? 'light' : 'dark';
+
+    const invokeAction = createDefaultBatchTransport(options);
+    const selectedIds = new Set();
+    let selectionMode = false;
+    let started = false;
+    let disposed = false;
+    let lastClickedSessionId = '';
+    let activeSubpanel = ''; // '' | 'tags' | 'export'
+    let activeConfirmSpec = null; // { action: 'migrate' | 'delete', preview, confirmToken, targetProject }
+    let latestUndoTx = null; // { txId, summary, countdownSec }
+    let historyTransactions = [];
+    let historyOpen = false;
+    let undoCountdownTimer = null;
+    let observer = null;
+
+    // 核心受控 DOM 节点引用
+    let headerBarEl = null;
+    let toggleBtnEl = null;
+    let selectToolsEl = null;
+    let selectAllBtnEl = null;
+    let invertBtnEl = null;
+    let countPillEl = null;
+    let exitBtnEl = null;
+
+    let dockEl = null;
+    let pinBtnEl = null;
+    let tagPanelEl = null;
+    let tagInputEl = null;
+    let exportPanelEl = null;
+
+    let modalBackdropEl = null;
+    let modalTitleEl = null;
+    let modalTargetGroupEl = null;
+    let modalTargetInputEl = null;
+    let modalImpactSessionsEl = null;
+    let modalImpactSizeEl = null;
+    let modalImpactBackupEl = null;
+    let modalErrEl = null;
+    let modalSubmitBtnEl = null;
+
+    let undoBannerEl = null;
+    let undoSubTextEl = null;
+    let undoQuickBtnEl = null;
+    let historyToggleBtnEl = null;
+    let historyDrawerEl = null;
+
+    const boundRows = new WeakSet();
+    const rowClickHandlers = new Map();
+
+    function getCopy() {
+      return resolveBatchCopy(
+        typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang
+      );
+    }
+
+    function resolveTheme() {
+      if (typeof options.getTheme === 'function') {
+        try { return options.getTheme() === 'light' ? 'light' : 'dark'; } catch { }
+      }
+      return currentTheme;
+    }
+
+    function ensureStyles() {
+      if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
+      if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
+      const style = doc.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = buildSessionBatchCss();
+      doc.head.appendChild(style);
+    }
+
+    function queryAllRows() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+      return Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
+    }
+
+    function queryVisibleRows() {
+      return queryAllRows().filter(isRowVisibleInCurrentFilter);
+    }
+
+    function getVisibleRowEntries() {
+      const entries = [];
+      for (const row of queryVisibleRows()) {
+        const sid = extractRowSessionId(row);
+        if (sid) entries.push({ row, sessionId: sid });
+      }
+      return entries;
+    }
+
+    function clearUndoCountdownTimer() {
+      if (undoCountdownTimer !== null) {
+        try { (win?.clearInterval || clearInterval)(undoCountdownTimer); } catch { }
+        undoCountdownTimer = null;
+      }
+    }
+
+    function notifyFeedback(message, tone = 'ok', detail = null) {
+      if (typeof options.onToast === 'function') {
+        try { options.onToast(message, tone, detail); } catch { }
+      }
+      if (typeof options.onFeedback === 'function') {
+        try { options.onFeedback({ message, tone, detail }); } catch { }
+      }
+    }
+
+    function handleRowSelectionToggle(sessionId, event = null) {
+      const cleanId = String(sessionId || '').trim();
+      if (!cleanId) return;
+      if (!selectionMode) {
+        selectionMode = true;
+      }
+
+      const visibleEntries = getVisibleRowEntries();
+      const isShift = Boolean(event && event.shiftKey && lastClickedSessionId && lastClickedSessionId !== cleanId);
+
+      if (isShift) {
+        const idxA = visibleEntries.findIndex((e) => e.sessionId === lastClickedSessionId);
+        const idxB = visibleEntries.findIndex((e) => e.sessionId === cleanId);
+        if (idxA >= 0 && idxB >= 0) {
+          const startIdx = Math.min(idxA, idxB);
+          const endIdx = Math.max(idxA, idxB);
+          const shouldSelect = !selectedIds.has(cleanId) || selectedIds.has(lastClickedSessionId);
+          for (let i = startIdx; i <= endIdx; i += 1) {
+            const targetSid = visibleEntries[i].sessionId;
+            if (shouldSelect) selectedIds.add(targetSid);
+            else selectedIds.delete(targetSid);
+          }
+          lastClickedSessionId = cleanId;
+          syncUI();
+          return;
+        }
+      }
+
+      if (selectedIds.has(cleanId)) {
+        selectedIds.delete(cleanId);
+      } else {
+        selectedIds.add(cleanId);
+      }
+      lastClickedSessionId = cleanId;
+      syncUI();
+    }
+
+    function ensureRowCheckbox(row) {
+      if (!doc || !row) return;
+      const sid = extractRowSessionId(row);
+      if (!sid) return;
+
+      let cb = typeof row.querySelector === 'function'
+        ? row.querySelector(`[${CHECKBOX_ATTR}="true"]`)
+        : null;
+
+      if (!cb) {
+        cb = doc.createElement('button');
+        cb.type = 'button';
+        cb.className = 'ag-sbm-row-checkbox';
+        cb.setAttribute(CHECKBOX_ATTR, 'true');
+        cb.setAttribute('data-testid', 'ag-batch-row-checkbox');
+        cb.setAttribute('data-session-id', sid);
+        cb.setAttribute('role', 'checkbox');
+        markPluginOwned(cb);
+        cb.innerHTML = BATCH_ICONS_SVG.check;
+        cb.addEventListener('click', (ev) => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
+        });
+
+        const ins = resolveRowCheckboxInsertion(row);
+        if (ins && ins.parent) {
+          ins.parent.insertBefore(cb, ins.beforeNode);
+        }
+      }
+
+      if (!boundRows.has(row)) {
+        const onRowClick = (ev) => {
+          if (!selectionMode) return;
+          const target = ev?.target;
+          if (target && typeof target.closest === 'function') {
+            if (target.closest(`[${CHECKBOX_ATTR}="true"]`) || target.closest('.agy-row-actions')) {
+              return;
+            }
+          }
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
+        };
+        row.addEventListener?.('click', onRowClick, true);
+        row.setAttribute?.(ROW_BOUND_ATTR, 'true');
+        boundRows.add(row);
+        rowClickHandlers.set(row, onRowClick);
+      }
+
+      const copy = getCopy();
+      const checked = selectedIds.has(sid);
+      const title = extractRowTitleText(row, sid);
+      cb.setAttribute('data-session-id', sid);
+      cb.setAttribute('aria-checked', checked ? 'true' : 'false');
+      cb.setAttribute('aria-label', formatCopy(copy.rowCheckboxAria, { title }));
+      cb.setAttribute('data-visible', selectionMode ? 'true' : 'false');
+      cb.hidden = !selectionMode;
+
+      if (selectionMode && checked) {
+        row.setAttribute?.('data-ag-batch-selected', 'true');
+      } else {
+        row.removeAttribute?.('data-ag-batch-selected');
+      }
+    }
+
+    function ensureHeaderBar() {
+      if (!doc) return;
+      const anchor = findSidebarBatchHeaderAnchor(doc, mountTarget);
+      if (!anchor || !anchor.parent) return;
+      const copy = getCopy();
+      const theme = resolveTheme();
+
+      if (!headerBarEl || headerBarEl.isConnected === false) {
+        headerBarEl = doc.createElement('div');
+        headerBarEl.className = 'ag-sbm-header-bar';
+        headerBarEl.setAttribute('data-testid', 'ag-batch-header-bar');
+        markPluginOwned(headerBarEl);
+
+        toggleBtnEl = doc.createElement('button');
+        toggleBtnEl.type = 'button';
+        toggleBtnEl.className = 'ag-sbm-toggle-btn';
+        toggleBtnEl.setAttribute('data-testid', 'ag-batch-toggle-btn');
+        toggleBtnEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          toggleSelectionMode();
+        });
+
+        selectToolsEl = doc.createElement('div');
+        selectToolsEl.className = 'ag-sbm-select-tools';
+        selectToolsEl.setAttribute('data-testid', 'ag-batch-select-tools');
+
+        selectAllBtnEl = doc.createElement('button');
+        selectAllBtnEl.type = 'button';
+        selectAllBtnEl.className = 'ag-sbm-mini-btn';
+        selectAllBtnEl.setAttribute('data-testid', 'ag-batch-select-all');
+        selectAllBtnEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          const visible = getVisibleRowEntries();
+          const allSelected = visible.length > 0 && visible.every((e) => selectedIds.has(e.sessionId));
+          if (allSelected) clearSelection();
+          else selectAllVisible();
+        });
+
+        invertBtnEl = doc.createElement('button');
+        invertBtnEl.type = 'button';
+        invertBtnEl.className = 'ag-sbm-mini-btn';
+        invertBtnEl.setAttribute('data-testid', 'ag-batch-invert-select');
+        invertBtnEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          invertSelection();
+        });
+
+        countPillEl = doc.createElement('span');
+        countPillEl.className = 'ag-sbm-count-pill';
+        countPillEl.setAttribute('data-testid', 'ag-batch-selected-count');
+
+        exitBtnEl = doc.createElement('button');
+        exitBtnEl.type = 'button';
+        exitBtnEl.className = 'ag-sbm-mini-btn';
+        exitBtnEl.setAttribute('data-testid', 'ag-batch-exit-btn');
+        exitBtnEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          exitSelectionMode();
+        });
+
+        selectToolsEl.appendChild(selectAllBtnEl);
+        selectToolsEl.appendChild(invertBtnEl);
+        selectToolsEl.appendChild(countPillEl);
+        selectToolsEl.appendChild(exitBtnEl);
+
+        headerBarEl.appendChild(toggleBtnEl);
+        headerBarEl.appendChild(selectToolsEl);
+
+        if (anchor.mode === 'before' && anchor.beforeNode) {
+          anchor.parent.insertBefore(headerBarEl, anchor.beforeNode);
+        } else if (anchor.mode === 'prepend' && anchor.beforeNode) {
+          anchor.parent.insertBefore(headerBarEl, anchor.beforeNode);
+        } else {
+          anchor.parent.appendChild(headerBarEl);
+        }
+      }
+
+      headerBarEl.setAttribute('data-theme', theme);
+      toggleBtnEl.setAttribute('aria-pressed', selectionMode ? 'true' : 'false');
+      toggleBtnEl.setAttribute('title', selectionMode ? copy.toggleActiveTitle : copy.toggleTitle);
+      toggleBtnEl.setAttribute('aria-label', selectionMode ? copy.toggleActiveTitle : copy.toggleTitle);
+      toggleBtnEl.innerHTML = `${BATCH_ICONS_SVG.multiSelect}<span>${copy.toggleLabel}</span>`;
+
+      const visible = getVisibleRowEntries();
+      const allVisibleSelected = visible.length > 0 && visible.every((e) => selectedIds.has(e.sessionId));
+      selectAllBtnEl.textContent = allVisibleSelected ? copy.deselectAll : copy.selectAll;
+      invertBtnEl.textContent = copy.invertSelect;
+      countPillEl.textContent = formatCopy(copy.selectedCount, { count: selectedIds.size });
+      exitBtnEl.textContent = copy.exitBatch;
+
+      selectToolsEl.hidden = !selectionMode;
+      selectToolsEl.setAttribute('data-open', selectionMode ? 'true' : 'false');
+    }
+
+    function ensureActionDock() {
+      if (!doc || !doc.body) return;
+      const copy = getCopy();
+      const theme = resolveTheme();
+
+      if (!dockEl || dockEl.isConnected === false) {
+        dockEl = doc.createElement('div');
+        dockEl.className = 'ag-sbm-dock';
+        dockEl.setAttribute('data-testid', 'ag-batch-action-dock');
+        dockEl.setAttribute('role', 'toolbar');
+        markPluginOwned(dockEl);
+
+        const actionsRow = doc.createElement('div');
+        actionsRow.className = 'ag-sbm-dock-actions';
+
+        const makeDockBtn = (actionKey, iconSvg, labelText, extraCls = '') => {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = `ag-sbm-action-btn${extraCls ? ` ${extraCls}` : ''}`;
+          btn.setAttribute('data-batch-action', actionKey);
+          btn.setAttribute('data-testid', `ag-batch-act-${actionKey}`);
+          btn.innerHTML = `${iconSvg}<span data-role="label">${labelText}</span>`;
+          return btn;
+        };
+
+        pinBtnEl = makeDockBtn('pin', BATCH_ICONS_SVG.pin, copy.actPin);
+        pinBtnEl.addEventListener('click', () => { void executeQuickPinBatch(); });
+
+        const archiveBtn = makeDockBtn('archive', BATCH_ICONS_SVG.archive, copy.actArchive);
+        archiveBtn.addEventListener('click', () => { void executeQuickArchiveBatch(); });
+
+        const tagsBtn = makeDockBtn('tags', BATCH_ICONS_SVG.tag, copy.actTags);
+        tagsBtn.addEventListener('click', () => {
+          activeSubpanel = activeSubpanel === 'tags' ? '' : 'tags';
+          syncUI();
+          if (activeSubpanel === 'tags') tagInputEl?.focus?.();
+        });
+
+        const exportBtn = makeDockBtn('export', BATCH_ICONS_SVG.exportDoc, copy.actExport);
+        exportBtn.addEventListener('click', () => {
+          activeSubpanel = activeSubpanel === 'export' ? '' : 'export';
+          syncUI();
+        });
+
+        const migrateBtn = makeDockBtn('migrate', BATCH_ICONS_SVG.migrate, copy.actMigrate);
+        migrateBtn.addEventListener('click', () => { void openConfirmDialog('migrate'); });
+
+        const deleteBtn = makeDockBtn('delete', BATCH_ICONS_SVG.trash, copy.actDelete, 'is-danger');
+        deleteBtn.addEventListener('click', () => { void openConfirmDialog('delete'); });
+
+        actionsRow.appendChild(pinBtnEl);
+        actionsRow.appendChild(archiveBtn);
+        actionsRow.appendChild(tagsBtn);
+        actionsRow.appendChild(exportBtn);
+        actionsRow.appendChild(migrateBtn);
+        actionsRow.appendChild(deleteBtn);
+
+        // #tag 内联批量编辑条
+        tagPanelEl = doc.createElement('div');
+        tagPanelEl.className = 'ag-sbm-subpanel';
+        tagPanelEl.setAttribute('data-testid', 'ag-batch-tags-panel');
+        tagPanelEl.hidden = true;
+
+        tagInputEl = doc.createElement('input');
+        tagInputEl.type = 'text';
+        tagInputEl.className = 'ag-sbm-input';
+        tagInputEl.setAttribute('data-testid', 'ag-batch-tag-input');
+        tagInputEl.placeholder = copy.tagInputPlaceholder;
+
+        const addTagBtn = doc.createElement('button');
+        addTagBtn.type = 'button';
+        addTagBtn.className = 'ag-sbm-mini-btn';
+        addTagBtn.setAttribute('data-testid', 'ag-batch-tag-add-btn');
+        addTagBtn.textContent = copy.tagApplyAdd;
+        addTagBtn.addEventListener('click', () => { void executeTagUpdateBatch('add'); });
+
+        const removeTagBtn = doc.createElement('button');
+        removeTagBtn.type = 'button';
+        removeTagBtn.className = 'ag-sbm-mini-btn';
+        removeTagBtn.setAttribute('data-testid', 'ag-batch-tag-remove-btn');
+        removeTagBtn.textContent = copy.tagApplyRemove;
+        removeTagBtn.addEventListener('click', () => { void executeTagUpdateBatch('remove'); });
+
+        tagPanelEl.appendChild(tagInputEl);
+        tagPanelEl.appendChild(addTagBtn);
+        tagPanelEl.appendChild(removeTagBtn);
+
+        // 批量导出格式选择条 (MD / HTML / JSON)
+        exportPanelEl = doc.createElement('div');
+        exportPanelEl.className = 'ag-sbm-subpanel';
+        exportPanelEl.setAttribute('data-testid', 'ag-batch-export-panel');
+        exportPanelEl.hidden = true;
+
+        for (const fmt of [
+          { key: 'md', label: copy.exportMd },
+          { key: 'html', label: copy.exportHtml },
+          { key: 'json', label: copy.exportJson }
+        ]) {
+          const fmtBtn = doc.createElement('button');
+          fmtBtn.type = 'button';
+          fmtBtn.className = 'ag-sbm-mini-btn';
+          fmtBtn.setAttribute('data-export-format', fmt.key);
+          fmtBtn.setAttribute('data-testid', `ag-batch-export-${fmt.key}`);
+          fmtBtn.textContent = fmt.label;
+          fmtBtn.addEventListener('click', () => { void executeExportBatch(fmt.key); });
+          exportPanelEl.appendChild(fmtBtn);
+        }
+
+        dockEl.appendChild(actionsRow);
+        dockEl.appendChild(tagPanelEl);
+        dockEl.appendChild(exportPanelEl);
+        doc.body.appendChild(dockEl);
+      }
+
+      dockEl.setAttribute('data-theme', theme);
+      dockEl.setAttribute('aria-label', copy.dockAria);
+
+      const shouldShowDock = selectionMode && selectedIds.size >= 1;
+      dockEl.setAttribute('data-open', shouldShowDock ? 'true' : 'false');
+      if (!shouldShowDock) {
+        activeSubpanel = '';
+      }
+
+      // 若所选会话在当前 DOM 中全部都是已置顶，按钮自动展示「取消置顶」
+      const allRows = queryAllRows();
+      const selectedRows = allRows.filter((r) => selectedIds.has(extractRowSessionId(r)));
+      const allPinned = selectedRows.length > 0 && selectedRows.every(
+        (r) => String(r.getAttribute?.('data-pinned') || '').toLowerCase() === 'true'
+      );
+      const pinLbl = pinBtnEl?.querySelector?.('[data-role="label"]');
+      if (pinLbl) pinLbl.textContent = allPinned ? copy.actUnpin : copy.actPin;
+      pinBtnEl?.setAttribute?.('data-next-pinned', allPinned ? 'false' : 'true');
+
+      if (tagPanelEl) tagPanelEl.hidden = activeSubpanel !== 'tags';
+      if (exportPanelEl) exportPanelEl.hidden = activeSubpanel !== 'export';
+    }
+
+    function ensureConfirmModal() {
+      if (!doc || !doc.body) return;
+      if (modalBackdropEl && modalBackdropEl.isConnected !== false) return;
+
+      const copy = getCopy();
+      modalBackdropEl = doc.createElement('div');
+      modalBackdropEl.className = 'ag-sbm-modal-backdrop';
+      modalBackdropEl.setAttribute('data-testid', 'ag-batch-confirm-dialog');
+      modalBackdropEl.setAttribute('role', 'dialog');
+      modalBackdropEl.setAttribute('aria-modal', 'true');
+      modalBackdropEl.hidden = true;
+      markPluginOwned(modalBackdropEl);
+
+      const card = doc.createElement('div');
+      card.className = 'ag-sbm-modal-card';
+
+      const head = doc.createElement('div');
+      head.className = 'ag-sbm-modal-head';
+
+      modalTitleEl = doc.createElement('h3');
+      modalTitleEl.className = 'ag-sbm-modal-title';
+
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ag-sbm-mini-btn';
+      closeBtn.setAttribute('data-testid', 'ag-batch-confirm-close');
+      closeBtn.innerHTML = BATCH_ICONS_SVG.close;
+      closeBtn.addEventListener('click', () => closeConfirmDialog());
+
+      head.appendChild(modalTitleEl);
+      head.appendChild(closeBtn);
+
+      modalTargetGroupEl = doc.createElement('div');
+      modalTargetGroupEl.className = 'ag-sbm-field-group';
+      const targetLbl = doc.createElement('label');
+      targetLbl.className = 'ag-sbm-field-label';
+      targetLbl.textContent = copy.confirmTargetLabel;
+      modalTargetInputEl = doc.createElement('input');
+      modalTargetInputEl.type = 'text';
+      modalTargetInputEl.className = 'ag-sbm-input';
+      modalTargetInputEl.setAttribute('data-testid', 'ag-batch-migrate-target-input');
+      modalTargetInputEl.placeholder = copy.confirmTargetPlaceholder;
+      modalTargetInputEl.addEventListener('change', () => {
+        if (activeConfirmSpec && activeConfirmSpec.action === 'migrate') {
+          void refreshConfirmPreview(modalTargetInputEl.value);
+        }
+      });
+      modalTargetGroupEl.appendChild(targetLbl);
+      modalTargetGroupEl.appendChild(modalTargetInputEl);
+
+      const impactGrid = doc.createElement('div');
+      impactGrid.className = 'ag-sbm-impact-grid';
+
+      const makeImpactRow = (labelText, testId) => {
+        const row = doc.createElement('div');
+        row.className = 'ag-sbm-impact-row';
+        const k = doc.createElement('span');
+        k.textContent = labelText;
+        const v = doc.createElement('span');
+        v.className = 'ag-sbm-impact-val';
+        v.setAttribute('data-testid', testId);
+        row.appendChild(k);
+        row.appendChild(v);
+        impactGrid.appendChild(row);
+        return v;
+      };
+
+      modalImpactSessionsEl = makeImpactRow(copy.confirmImpactSessions, 'ag-batch-impact-sessions');
+      modalImpactSizeEl = makeImpactRow(copy.confirmImpactSize, 'ag-batch-impact-size');
+      modalImpactBackupEl = makeImpactRow(copy.confirmImpactBackup, 'ag-batch-impact-backup');
+
+      const promiseNote = doc.createElement('p');
+      promiseNote.className = 'ag-sbm-promise-note';
+      promiseNote.setAttribute('data-testid', 'ag-batch-safety-promise');
+      promiseNote.textContent = copy.confirmSafetyPromise;
+
+      modalErrEl = doc.createElement('div');
+      modalErrEl.className = 'ag-sbm-err-msg';
+      modalErrEl.setAttribute('data-testid', 'ag-batch-confirm-error');
+      modalErrEl.hidden = true;
+
+      const foot = doc.createElement('div');
+      foot.className = 'ag-sbm-modal-foot';
+
+      const cancelBtn = doc.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'ag-sbm-mini-btn';
+      cancelBtn.setAttribute('data-testid', 'ag-batch-confirm-cancel');
+      cancelBtn.textContent = copy.confirmCancel;
+      cancelBtn.addEventListener('click', () => closeConfirmDialog());
+
+      modalSubmitBtnEl = doc.createElement('button');
+      modalSubmitBtnEl.type = 'button';
+      modalSubmitBtnEl.className = 'ag-sbm-primary-btn';
+      modalSubmitBtnEl.setAttribute('data-testid', 'ag-batch-confirm-submit');
+      modalSubmitBtnEl.addEventListener('click', () => { void submitConfirmedAction(); });
+
+      foot.appendChild(cancelBtn);
+      foot.appendChild(modalSubmitBtnEl);
+
+      card.appendChild(head);
+      card.appendChild(modalTargetGroupEl);
+      card.appendChild(impactGrid);
+      card.appendChild(promiseNote);
+      card.appendChild(modalErrEl);
+      card.appendChild(foot);
+      modalBackdropEl.appendChild(card);
+      doc.body.appendChild(modalBackdropEl);
+    }
+
+    function ensureUndoBanner() {
+      if (!doc || !doc.body) return;
+      const copy = getCopy();
+      const theme = resolveTheme();
+
+      if (!undoBannerEl || undoBannerEl.isConnected === false) {
+        undoBannerEl = doc.createElement('div');
+        undoBannerEl.className = 'ag-sbm-undo-banner';
+        undoBannerEl.setAttribute('data-testid', 'ag-batch-undo-banner');
+        undoBannerEl.setAttribute('role', 'status');
+        markPluginOwned(undoBannerEl);
+
+        const topRow = doc.createElement('div');
+        topRow.className = 'ag-sbm-undo-top';
+
+        const infoWrap = doc.createElement('div');
+        infoWrap.className = 'ag-sbm-undo-info';
+        const shieldSpan = doc.createElement('span');
+        shieldSpan.innerHTML = BATCH_ICONS_SVG.shieldCheck;
+        const textWrap = doc.createElement('div');
+        textWrap.className = 'ag-sbm-undo-text-wrap';
+        const headline = doc.createElement('div');
+        headline.className = 'ag-sbm-undo-headline';
+        headline.textContent = copy.undoBannerTitle;
+        undoSubTextEl = doc.createElement('div');
+        undoSubTextEl.className = 'ag-sbm-undo-sub';
+        undoSubTextEl.setAttribute('data-testid', 'ag-batch-undo-summary');
+        textWrap.appendChild(headline);
+        textWrap.appendChild(undoSubTextEl);
+        infoWrap.appendChild(shieldSpan);
+        infoWrap.appendChild(textWrap);
+
+        const actWrap = doc.createElement('div');
+        actWrap.className = 'ag-sbm-undo-actions';
+
+        undoQuickBtnEl = doc.createElement('button');
+        undoQuickBtnEl.type = 'button';
+        undoQuickBtnEl.className = 'ag-sbm-primary-btn';
+        undoQuickBtnEl.setAttribute('data-testid', 'ag-batch-undo-btn');
+        undoQuickBtnEl.addEventListener('click', () => {
+          void triggerUndo(latestUndoTx ? latestUndoTx.txId : '');
+        });
+
+        historyToggleBtnEl = doc.createElement('button');
+        historyToggleBtnEl.type = 'button';
+        historyToggleBtnEl.className = 'ag-sbm-mini-btn';
+        historyToggleBtnEl.setAttribute('data-testid', 'ag-batch-history-btn');
+        historyToggleBtnEl.addEventListener('click', () => {
+          historyOpen = !historyOpen;
+          void refreshHistoryList();
+        });
+
+        const dismissBtn = doc.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'ag-sbm-mini-btn';
+        dismissBtn.setAttribute('data-testid', 'ag-batch-undo-dismiss');
+        dismissBtn.innerHTML = BATCH_ICONS_SVG.close;
+        dismissBtn.addEventListener('click', () => {
+          clearUndoCountdownTimer();
+          latestUndoTx = null;
+          historyOpen = false;
+          syncUndoBannerUI();
+        });
+
+        actWrap.appendChild(undoQuickBtnEl);
+        actWrap.appendChild(historyToggleBtnEl);
+        actWrap.appendChild(dismissBtn);
+
+        topRow.appendChild(infoWrap);
+        topRow.appendChild(actWrap);
+
+        historyDrawerEl = doc.createElement('div');
+        historyDrawerEl.className = 'ag-sbm-history-drawer';
+        historyDrawerEl.setAttribute('data-testid', 'ag-batch-history-list');
+        historyDrawerEl.hidden = true;
+
+        undoBannerEl.appendChild(topRow);
+        undoBannerEl.appendChild(historyDrawerEl);
+        doc.body.appendChild(undoBannerEl);
+      }
+
+      undoBannerEl.setAttribute('data-theme', theme);
+      syncUndoBannerUI();
+    }
+
+    function renderHistoryDrawerItems() {
+      if (!historyDrawerEl || !doc) return;
+      const copy = getCopy();
+      historyDrawerEl.innerHTML = '';
+      if (!Array.isArray(historyTransactions) || historyTransactions.length === 0) {
+        const empty = doc.createElement('div');
+        empty.className = 'ag-sbm-history-item';
+        empty.textContent = copy.historyEmpty;
+        historyDrawerEl.appendChild(empty);
+        return;
+      }
+      for (const tx of historyTransactions.slice(0, 12)) {
+        const row = doc.createElement('div');
+        row.className = 'ag-sbm-history-item';
+        row.setAttribute('data-tx-id', tx.txId || '');
+
+        const lbl = doc.createElement('span');
+        lbl.textContent = tx.summary || `${tx.action} (${tx.sessionCount || 0})`;
+        row.appendChild(lbl);
+
+        if (tx.undoneAt) {
+          const tag = doc.createElement('span');
+          tag.textContent = copy.historyUndoneTag;
+          row.appendChild(tag);
+        } else {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ag-sbm-mini-btn';
+          btn.setAttribute('data-testid', `ag-batch-restore-${tx.txId}`);
+          btn.innerHTML = `${BATCH_ICONS_SVG.undo}<span>${copy.historyRestoreBtn}</span>`;
+          btn.addEventListener('click', () => { void triggerUndo(tx.txId); });
+          row.appendChild(btn);
+        }
+        historyDrawerEl.appendChild(row);
+      }
+    }
+
+    function syncUndoBannerUI() {
+      if (!undoBannerEl) return;
+      const copy = getCopy();
+      const isOpen = Boolean(latestUndoTx || historyOpen);
+      undoBannerEl.setAttribute('data-open', isOpen ? 'true' : 'false');
+
+      if (undoSubTextEl) {
+        undoSubTextEl.textContent = latestUndoTx
+          ? `${latestUndoTx.summary} · ${latestUndoTx.backupDir || latestUndoTx.txId}`
+          : copy.historyTitle;
+      }
+      if (undoQuickBtnEl) {
+        const label = (latestUndoTx && latestUndoTx.countdownSec > 0)
+          ? formatCopy(copy.undoBtnQuick, { sec: latestUndoTx.countdownSec })
+          : copy.undoBtnNormal;
+        undoQuickBtnEl.innerHTML = `${BATCH_ICONS_SVG.undo}<span>${label}</span>`;
+        undoQuickBtnEl.hidden = !latestUndoTx;
+      }
+      if (historyToggleBtnEl) {
+        const undoableCount = historyTransactions.filter((t) => t && !t.undoneAt).length;
+        historyToggleBtnEl.innerHTML = `${BATCH_ICONS_SVG.history}<span>${formatCopy(copy.historyBtn, { count: undoableCount })}</span>`;
+      }
+      if (historyDrawerEl) {
+        historyDrawerEl.hidden = !historyOpen;
+        if (historyOpen) renderHistoryDrawerItems();
+      }
+    }
+
+    async function refreshHistoryList() {
+      try {
+        const res = await invokeAction({ action: 'transactions' });
+        if (res && res.ok && Array.isArray(res.transactions)) {
+          historyTransactions = res.transactions;
+        }
+      } catch { }
+      syncUndoBannerUI();
+    }
+
+    function showUndoSafetyBanner(txSpec) {
+      clearUndoCountdownTimer();
+      const quickSec = Number.isFinite(Number(options.undoQuickSeconds))
+        ? Math.max(0, Number(options.undoQuickSeconds))
+        : DEFAULT_UNDO_QUICK_SECONDS;
+
+      latestUndoTx = {
+        txId: txSpec.txId,
+        summary: txSpec.summary || '',
+        backupDir: txSpec.backupDir || '',
+        countdownSec: quickSec
+      };
+      ensureUndoBanner();
+      void refreshHistoryList();
+
+      if (quickSec > 0) {
+        const setInt = win?.setInterval ? win.setInterval.bind(win) : setInterval;
+        undoCountdownTimer = setInt(() => {
+          if (!latestUndoTx) {
+            clearUndoCountdownTimer();
+            return;
+          }
+          latestUndoTx.countdownSec = Math.max(0, latestUndoTx.countdownSec - 1);
+          syncUndoBannerUI();
+          if (latestUndoTx.countdownSec <= 0) {
+            clearUndoCountdownTimer();
+          }
+        }, 1000);
+        // 避免定时器在 Node 单测环境中阻止事件循环正常退出
+        if (undoCountdownTimer && typeof undoCountdownTimer.unref === 'function') {
+          undoCountdownTimer.unref();
+        }
+      }
+    }
+
+    async function executeQuickPinBatch() {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      const copy = getCopy();
+      const nextPinned = pinBtnEl?.getAttribute?.('data-next-pinned') !== 'false';
+      const res = await invokeAction({
+        action: 'set_pinned',
+        sessionIds: ids,
+        pinned: nextPinned
+      });
+      if (res && res.ok) {
+        for (const row of queryAllRows()) {
+          const sid = extractRowSessionId(row);
+          if (selectedIds.has(sid)) {
+            row.setAttribute?.('data-pinned', nextPinned ? 'true' : 'false');
+          }
+        }
+        const msg = formatCopy(copy.feedbackPinOk, { count: ids.length });
+        showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
+        notifyFeedback(msg, 'ok', res);
+        syncUI();
+      } else {
+        notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Pin failed' }), 'err', res);
+      }
+      return res;
+    }
+
+    async function executeQuickArchiveBatch() {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      const copy = getCopy();
+      const res = await invokeAction({
+        action: 'set_archived',
+        sessionIds: ids,
+        archived: true
+      });
+      if (res && res.ok) {
+        const msg = formatCopy(copy.feedbackArchiveOk, { count: ids.length });
+        showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
+        notifyFeedback(msg, 'ok', res);
+        selectedIds.clear();
+        syncUI();
+      } else {
+        notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Archive failed' }), 'err', res);
+      }
+      return res;
+    }
+
+    async function executeTagUpdateBatch(mode = 'add', explicitTags = null) {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      const copy = getCopy();
+      const tags = explicitTags !== null
+        ? normalizeInlineTagsInput(Array.isArray(explicitTags) ? explicitTags.join(' ') : explicitTags)
+        : normalizeInlineTagsInput(tagInputEl ? tagInputEl.value : '');
+      if (tags.length === 0) return { ok: false, code: 'EMPTY_TAG_PATCH', error: 'Empty tags' };
+
+      const res = await invokeAction({
+        action: 'update_tags',
+        sessionIds: ids,
+        mode,
+        tags
+      });
+      if (res && res.ok) {
+        if (tagInputEl) tagInputEl.value = '';
+        activeSubpanel = '';
+        const msg = formatCopy(copy.feedbackTagsOk, { count: ids.length });
+        showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
+        notifyFeedback(msg, 'ok', res);
+        syncUI();
+      } else {
+        notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Tag update failed' }), 'err', res);
+      }
+      return res;
+    }
+
+    async function executeExportBatch(format = 'md', extraPayload = {}) {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      const copy = getCopy();
+      const res = await invokeAction({
+        action: 'export',
+        sessionIds: ids,
+        format,
+        ...extraPayload
+      });
+      if (res && res.ok) {
+        if (!res.bundlePath && typeof res.content === 'string') {
+          triggerBrowserDownloadFallback(win, doc, res.content, res.suggestedFilename, format);
+        }
+        activeSubpanel = '';
+        const msg = formatCopy(copy.feedbackExportOk, { count: res.exportedCount || ids.length, format: format.toUpperCase() });
+        notifyFeedback(msg, 'ok', res);
+        syncUI();
+      } else {
+        notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Export failed' }), 'err', res);
+      }
+      return res;
+    }
+
+    async function refreshConfirmPreview(targetProjectValue = '') {
+      if (!activeConfirmSpec) return null;
+      const ids = Array.from(selectedIds);
+      const backendAction = activeConfirmSpec.action === 'migrate' ? 'migrate_project' : 'delete';
+      const cleanTarget = String(targetProjectValue || '').trim();
+      const res = await invokeAction({
+        action: 'preview',
+        targetAction: backendAction,
+        sessionIds: ids,
+        ...(activeConfirmSpec.action === 'migrate' ? { targetProject: cleanTarget } : {})
+      });
+      if (res && res.ok) {
+        activeConfirmSpec.preview = res;
+        activeConfirmSpec.confirmToken = res.confirmToken;
+        activeConfirmSpec.targetProject = cleanTarget;
+        if (modalImpactSessionsEl) modalImpactSessionsEl.textContent = `${res.sessionCount} (${res.totalFiles || 0} files)`;
+        if (modalImpactSizeEl) modalImpactSizeEl.textContent = res.humanSize || '0 B';
+        if (modalImpactBackupEl) modalImpactBackupEl.textContent = res.backupPathPromise || res.backupsRoot || '';
+      }
+      return res;
+    }
+
+    async function openConfirmDialog(actionType, initialTargetProject = '') {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return { ok: false, code: 'EMPTY_SESSION_IDS' };
+      ensureConfirmModal();
+      const copy = getCopy();
+      const theme = resolveTheme();
+      const isMigrate = actionType === 'migrate';
+
+      activeConfirmSpec = {
+        action: isMigrate ? 'migrate' : 'delete',
+        preview: null,
+        confirmToken: '',
+        targetProject: String(initialTargetProject || '').trim()
+      };
+
+      modalBackdropEl.setAttribute('data-theme', theme);
+      modalBackdropEl.setAttribute('data-confirm-action', activeConfirmSpec.action);
+      modalBackdropEl.hidden = false;
+      modalBackdropEl.setAttribute('data-open', 'true');
+
+      modalTitleEl.innerHTML = `${isMigrate ? BATCH_ICONS_SVG.migrate : BATCH_ICONS_SVG.shieldCheck}<span>${isMigrate ? copy.confirmMigrateTitle : copy.confirmDeleteTitle}</span>`;
+      modalTargetGroupEl.hidden = !isMigrate;
+      if (modalTargetInputEl) {
+        modalTargetInputEl.value = activeConfirmSpec.targetProject;
+      }
+      modalErrEl.hidden = true;
+      modalErrEl.textContent = '';
+
+      modalSubmitBtnEl.textContent = isMigrate ? copy.confirmSubmitMigrate : copy.confirmSubmitDelete;
+      if (isMigrate) {
+        modalSubmitBtnEl.className = 'ag-sbm-primary-btn';
+      } else {
+        modalSubmitBtnEl.className = 'ag-sbm-primary-btn is-danger';
+      }
+      modalSubmitBtnEl.disabled = false;
+
+      await refreshConfirmPreview(activeConfirmSpec.targetProject);
+      return { ok: true, confirmToken: activeConfirmSpec.confirmToken, preview: activeConfirmSpec.preview };
+    }
+
+    function closeConfirmDialog() {
+      activeConfirmSpec = null;
+      if (modalBackdropEl) {
+        modalBackdropEl.setAttribute('data-open', 'false');
+        modalBackdropEl.hidden = true;
+      }
+    }
+
+    async function submitConfirmedAction() {
+      if (!activeConfirmSpec) return null;
+      const copy = getCopy();
+      const isMigrate = activeConfirmSpec.action === 'migrate';
+      const ids = Array.from(selectedIds);
+
+      if (isMigrate) {
+        const targetVal = String(modalTargetInputEl ? modalTargetInputEl.value : activeConfirmSpec.targetProject).trim();
+        if (!targetVal) {
+          modalErrEl.textContent = copy.confirmTargetRequired;
+          modalErrEl.hidden = false;
+          return { ok: false, code: 'INVALID_TARGET_PROJECT', error: copy.confirmTargetRequired };
+        }
+        if (targetVal !== activeConfirmSpec.targetProject || !activeConfirmSpec.confirmToken) {
+          await refreshConfirmPreview(targetVal);
+        }
+      } else if (!activeConfirmSpec.confirmToken) {
+        await refreshConfirmPreview('');
+      }
+
+      modalSubmitBtnEl.disabled = true;
+      const prevBtnText = modalSubmitBtnEl.textContent;
+      modalSubmitBtnEl.textContent = copy.confirmBusy;
+      modalErrEl.hidden = true;
+
+      try {
+        const reqPayload = isMigrate
+          ? {
+              action: 'migrate_project',
+              sessionIds: ids,
+              targetProject: activeConfirmSpec.targetProject,
+              confirmed: true,
+              confirmToken: activeConfirmSpec.confirmToken
+            }
+          : {
+              action: 'delete',
+              sessionIds: ids,
+              confirmed: true,
+              confirmToken: activeConfirmSpec.confirmToken
+            };
+
+        const res = await invokeAction(reqPayload);
+        if (!res || res.ok === false) {
+          modalErrEl.textContent = res?.error || 'Action failed';
+          modalErrEl.hidden = false;
+          modalSubmitBtnEl.disabled = false;
+          modalSubmitBtnEl.textContent = prevBtnText;
+          return res;
+        }
+
+        if (!isMigrate) {
+          // 从当前 DOM 移除已被安全备份删除的会话行或标记已删除，避免幽灵残留
+          for (const row of queryAllRows()) {
+            const sid = extractRowSessionId(row);
+            if (selectedIds.has(sid)) {
+              row.setAttribute?.('data-ag-batch-deleted', 'true');
+              row.hidden = true;
+            }
+          }
+        }
+
+        const msg = isMigrate
+          ? formatCopy(copy.feedbackMigrateOk, {
+              count: res.count || ids.length,
+              project: res.targetProject?.projectName || activeConfirmSpec.targetProject
+            })
+          : formatCopy(copy.feedbackDeleteOk, { count: res.count || ids.length });
+
+        selectedIds.clear();
+        closeConfirmDialog();
+        showUndoSafetyBanner({
+          txId: res.txId,
+          summary: msg,
+          backupDir: res.backupDir
+        });
+        notifyFeedback(msg, 'ok', res);
+        syncUI();
+        return res;
+      } catch (err) {
+        modalErrEl.textContent = err?.message || String(err);
+        modalErrEl.hidden = false;
+        modalSubmitBtnEl.disabled = false;
+        modalSubmitBtnEl.textContent = prevBtnText;
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+
+    async function triggerUndo(txId = '') {
+      const copy = getCopy();
+      if (undoQuickBtnEl) {
+        undoQuickBtnEl.disabled = true;
+        undoQuickBtnEl.textContent = copy.undoBusy;
+      }
+      try {
+        const res = await invokeAction({
+          action: 'undo',
+          txId: String(txId || (latestUndoTx ? latestUndoTx.txId : '') || '').trim()
+        });
+        if (res && res.ok) {
+          // 恢复在当前 DOM 中被软隐藏的已删会话行
+          const restoredSet = new Set(res.restoredIds || []);
+          for (const row of queryAllRows()) {
+            const sid = extractRowSessionId(row);
+            if (restoredSet.has(sid) && row.getAttribute?.('data-ag-batch-deleted') === 'true') {
+              row.removeAttribute?.('data-ag-batch-deleted');
+              row.hidden = false;
+            }
+          }
+          clearUndoCountdownTimer();
+          if (latestUndoTx && (!txId || latestUndoTx.txId === res.txId)) {
+            latestUndoTx = null;
+          }
+          await refreshHistoryList();
+          const msg = formatCopy(copy.undoDoneMsg, { count: res.count || restoredSet.size });
+          notifyFeedback(msg, 'ok', res);
+          if (typeof options.onUndoRestored === 'function') {
+            try { options.onUndoRestored(res); } catch { }
+          }
+          syncUI();
+        } else {
+          notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Undo failed' }), 'err', res);
+        }
+        return res;
+      } finally {
+        if (undoQuickBtnEl) {
+          undoQuickBtnEl.disabled = false;
+        }
+        syncUndoBannerUI();
+      }
+    }
+
+    function syncUI() {
+      if (disposed || !doc) return;
+      ensureStyles();
+      const rootContainer = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc.body;
+      if (rootContainer && typeof rootContainer.setAttribute === 'function') {
+        if (selectionMode) rootContainer.setAttribute('data-ag-batch-mode', 'true');
+        else rootContainer.removeAttribute?.('data-ag-batch-mode');
+      }
+
+      const rows = queryAllRows();
+      for (const row of rows) {
+        ensureRowCheckbox(row);
+      }
+      ensureHeaderBar();
+      ensureActionDock();
+      if (undoBannerEl) syncUndoBannerUI();
+    }
+
+    function enterSelectionMode() {
+      selectionMode = true;
+      syncUI();
+    }
+
+    function exitSelectionMode() {
+      selectionMode = false;
+      selectedIds.clear();
+      lastClickedSessionId = '';
+      activeSubpanel = '';
+      syncUI();
+    }
+
+    function toggleSelectionMode() {
+      if (selectionMode) exitSelectionMode();
+      else enterSelectionMode();
+      return selectionMode;
+    }
+
+    function selectAllVisible() {
+      if (!selectionMode) selectionMode = true;
+      for (const entry of getVisibleRowEntries()) {
+        selectedIds.add(entry.sessionId);
+      }
+      syncUI();
+      return Array.from(selectedIds);
+    }
+
+    function clearSelection() {
+      selectedIds.clear();
+      lastClickedSessionId = '';
+      syncUI();
+      return [];
+    }
+
+    function invertSelection() {
+      if (!selectionMode) selectionMode = true;
+      for (const entry of getVisibleRowEntries()) {
+        if (selectedIds.has(entry.sessionId)) selectedIds.delete(entry.sessionId);
+        else selectedIds.add(entry.sessionId);
+      }
+      syncUI();
+      return Array.from(selectedIds);
+    }
+
+    function start(customTarget = null) {
+      if (disposed) disposed = false;
+      if (customTarget && typeof customTarget.appendChild === 'function') {
+        mountTarget = customTarget;
+      }
+      if (started) {
+        syncUI();
+        return api;
+      }
+      started = true;
+      syncUI();
+
+      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (MutationObs && doc?.body && !observer) {
+        observer = new MutationObs((mutations) => {
+          if (disposed || !started) return;
+          let shouldSync = false;
+          for (const m of mutations) {
+            if (m.target && typeof m.target.getAttribute === 'function' && m.target.getAttribute(PLUGIN_OWNED_ATTR) === 'true') {
+              continue;
+            }
+            if (m.addedNodes?.length || m.removedNodes?.length) {
+              shouldSync = true;
+              break;
+            }
+          }
+          if (shouldSync) syncUI();
+        });
+        try {
+          observer.observe(doc.body, { childList: true, subtree: true });
+        } catch { }
+      }
+      return api;
+    }
+
+    // mount() 与 start() 完整等价并支持传入自定义宿主挂载容器
+    function mount(targetOrOpts = null) {
+      if (targetOrOpts && typeof targetOrOpts === 'object') {
+        if (typeof targetOrOpts.appendChild === 'function') {
+          return start(targetOrOpts);
+        }
+        if (targetOrOpts.container && typeof targetOrOpts.container.appendChild === 'function') {
+          return start(targetOrOpts.container);
+        }
+      }
+      return start();
+    }
+
+    function setTheme(nextTheme) {
+      if (nextTheme === 'light' || nextTheme === 'dark') {
+        currentTheme = nextTheme;
+        if (started) syncUI();
+      }
+    }
+
+    function setLang(nextLang) {
+      if (nextLang) {
+        currentLang = String(nextLang);
+        if (started) syncUI();
+      }
+    }
+
+    function dispose() {
+      started = false;
+      disposed = true;
+      selectionMode = false;
+      selectedIds.clear();
+      clearUndoCountdownTimer();
+      closeConfirmDialog();
+
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+
+      for (const [row, handler] of rowClickHandlers.entries()) {
+        try { row.removeEventListener?.('click', handler, true); } catch { }
+        try { row.removeAttribute?.(ROW_BOUND_ATTR); } catch { }
+        try { row.removeAttribute?.('data-ag-batch-selected'); } catch { }
+        try { row.querySelector?.(`[${CHECKBOX_ATTR}="true"]`)?.remove?.(); } catch { }
+      }
+      rowClickHandlers.clear();
+
+      try { headerBarEl?.remove?.(); } catch { }
+      try { dockEl?.remove?.(); } catch { }
+      try { modalBackdropEl?.remove?.(); } catch { }
+      try { undoBannerEl?.remove?.(); } catch { }
+      try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
+
+      headerBarEl = null;
+      dockEl = null;
+      modalBackdropEl = null;
+      undoBannerEl = null;
+    }
+
+    const unmount = dispose;
+
+    const api = {
+      start,
+      mount,
+      dispose,
+      unmount,
+      sync: syncUI,
+      setTheme,
+      setLang,
+      enterSelectionMode,
+      exitSelectionMode,
+      toggleSelectionMode,
+      isSelectionMode: () => selectionMode,
+      getSelectedIds: () => Array.from(selectedIds),
+      selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
+      selectAllVisible,
+      clearSelection,
+      invertSelection,
+      executeQuickPinBatch,
+      executeQuickArchiveBatch,
+      executeTagUpdateBatch,
+      executeExportBatch,
+      openConfirmDialog,
+      closeConfirmDialog,
+      submitConfirmedAction,
+      triggerUndo,
+      refreshHistoryList
+    };
+
+    return api;
+  }
+
+  // 顶层默认单例快捷入口，确保直接调用 __AGSessionBatchManager.mount(opts) 或 .start(opts) 同样开箱即用
+  let defaultControllerInstance = null;
+
+  function startDefaultController(options = {}) {
+    if (!defaultControllerInstance) {
+      defaultControllerInstance = createSessionBatchController(options);
+    }
+    defaultControllerInstance.start(options?.container || null);
+    return defaultControllerInstance;
+  }
+
+  function mountDefaultController(options = {}) {
+    if (!defaultControllerInstance) {
+      defaultControllerInstance = createSessionBatchController(options);
+    }
+    defaultControllerInstance.mount(options);
+    return defaultControllerInstance;
+  }
+
+  function disposeDefaultController() {
+    if (defaultControllerInstance) {
+      defaultControllerInstance.dispose();
+      defaultControllerInstance = null;
+    }
+  }
+
+  const exported = {
+    SESSION_BATCH_I18N,
+    BATCH_ICONS_SVG,
+    buildSessionBatchCss,
+    resolveBatchCopy,
+    normalizeInlineTagsInput,
+    extractRowSessionId,
+    isRowVisibleInCurrentFilter,
+    createSessionBatchController,
+    start: startDefaultController,
+    mount: mountDefaultController,
+    dispose: disposeDefaultController,
+    unmount: disposeDefaultController
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.__AGSessionBatchManager = exported;
+    rootScope.AGSessionBatchManager = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
