@@ -236,7 +236,8 @@ function createProjectMemory(deps) {
     });
 
     let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
-    let lastModalRenderSig = '', lastEnabledListSig = '', lastEnabledDetailSig = '', detailInteractiveOverride = false;
+    let lastModalRenderSig = '', lastEnabledListSig = '', lastEnabledDetailSig = '';
+    let interactiveState = null;
     let enabledShell = null;
     const noteButtonMap = new Map();
     body.append(el('p', 'ag-ws-muted', tr('projMem.loading')));
@@ -298,7 +299,10 @@ function createProjectMemory(deps) {
       schedule();
       if (next.ok) {
         if (next.workspacePath) boundWorkspacePath = next.workspacePath;
-        render(next, { forceDetail: true });
+        body.querySelector('.ag-ws-error')?.remove();
+        const exitInteractive = action === 'edit' || action === 'delete' || action === 'toggle';
+        if (exitInteractive) interactiveState = null;
+        render(next, { forceDetail: exitInteractive, exitInteractive });
       } else {
         let msg = $('.ag-ws-error', body);
         if (!msg) { msg = el('p', 'ag-ws-error'); msg.setAttribute('role', 'alert'); body.append(msg); }
@@ -322,7 +326,7 @@ function createProjectMemory(deps) {
         lastEnabledDetailSig = '';
         enabledShell = null;
         noteButtonMap.clear();
-        detailInteractiveOverride = false;
+        interactiveState = null;
         dialog.setAttribute('data-ag-pm-sig', errSig);
         body.replaceChildren();
         const empty = el('div', 'ag-ws-memory-empty');
@@ -344,7 +348,7 @@ function createProjectMemory(deps) {
         lastEnabledDetailSig = '';
         enabledShell = null;
         noteButtonMap.clear();
-        detailInteractiveOverride = false;
+        interactiveState = null;
         dialog.setAttribute('data-ag-pm-sig', offSig);
         body.replaceChildren();
         const list = el('aside', 'ag-ws-notes');
@@ -374,13 +378,50 @@ function createProjectMemory(deps) {
       const showConsolidate = Boolean(scope && scope === conversation);
       const notesDigest = notes.map(n => `${n.id}|${n.day || ''}|${n.at || 0}|${n.title || ''}|${n.source || ''}|${n.path || ''}|${hashNoteText(n.text)}`).join(';;');
       const fullSig = `on|${data.scopeKind || ''}|${data.project || ''}|${langTag}|${dateLocale}|${pluginFlag}|${showConsolidate ? '1' : '0'}|${currentId}|${notesDigest}`;
-      if (!renderOpts.force && !renderOpts.forceDetail && !detailInteractiveOverride && lastModalRenderSig === fullSig) {
+      const hasShell = Boolean(enabledShell && enabledShell.list.parentElement === body && enabledShell.detail.parentElement === body);
+      const activeDetail = hasShell ? enabledShell.detail : null;
+      const isSameNoteEdit = Boolean(
+        !renderOpts.exitInteractive
+        && interactiveState
+        && interactiveState.mode === 'edit'
+        && current
+        && interactiveState.noteId === current.id
+        && activeDetail
+        && interactiveState.textarea
+        && interactiveState.textarea.isConnected
+        && activeDetail.contains(interactiveState.textarea)
+      );
+      const isSameNoteDelete = Boolean(
+        !renderOpts.exitInteractive
+        && interactiveState
+        && interactiveState.mode === 'delete'
+        && current
+        && interactiveState.noteId === current.id
+        && activeDetail
+        && interactiveState.confirmBtn
+        && interactiveState.confirmBtn.isConnected
+        && activeDetail.contains(interactiveState.confirmBtn)
+      );
+      const syncInteractiveLabels = () => {
+        if (isSameNoteEdit) {
+          setAttrIfDiff(interactiveState.textarea, 'aria-label', memoryTitle());
+          setTextIfDiff(interactiveState.saveBtn, tr('projMem.save'));
+          setTextIfDiff(interactiveState.cancelBtn, tr('projMem.cancel'));
+        } else if (isSameNoteDelete) {
+          const authorText = current.source === 'agent' ? tr('projMem.savedByAgent') : tr('projMem.savedFromChat');
+          setTextIfDiff(interactiveState.metaEl, authorText + ' · ' + dayOf(current).toLocaleDateString(dateLocale));
+          setTextIfDiff(interactiveState.confirmBtn, tr('projMem.confirmDelete'));
+          setTextIfDiff(interactiveState.cancelBtn, tr('projMem.cancel'));
+        }
+      };
+      if (!renderOpts.force && !renderOpts.forceDetail && !renderOpts.exitInteractive && lastModalRenderSig === fullSig) {
+        syncInteractiveLabels();
         return;
       }
       lastModalRenderSig = fullSig;
       dialog.setAttribute('data-ag-pm-sig', fullSig);
 
-      if (!enabledShell || enabledShell.list.parentElement !== body || enabledShell.detail.parentElement !== body) {
+      if (!hasShell) {
         body.replaceChildren();
         const list = el('aside', 'ag-ws-notes');
         const detail = el('article', 'ag-ws-detail');
@@ -389,6 +430,7 @@ function createProjectMemory(deps) {
         lastEnabledListSig = '';
         lastEnabledDetailSig = '';
         noteButtonMap.clear();
+        interactiveState = null;
       }
       const { list, detail } = enabledShell;
 
@@ -415,8 +457,13 @@ function createProjectMemory(deps) {
           if (!link) {
             const noteId = note.id;
             link = button(noteTitle, () => {
+              if (interactiveState && interactiveState.noteId === noteId) {
+                selected = noteId;
+                return;
+              }
               selected = noteId;
-              if (lastData) render(lastData, { forceDetail: true });
+              interactiveState = null;
+              if (lastData) render(lastData, { forceDetail: true, exitInteractive: true });
             }, 'ag-ws-note');
             link.setAttribute('data-note-id', noteId);
             noteButtonMap.set(noteId, link);
@@ -448,14 +495,19 @@ function createProjectMemory(deps) {
         }
       }
 
+      if (isSameNoteEdit || isSameNoteDelete) {
+        syncInteractiveLabels();
+        return;
+      }
+
       const detailSig = current
         ? `${current.id}|${current.title || ''}|${current.path || ''}|${current.source || ''}|${current.day || ''}|${current.at || 0}|${hashNoteText(current.text)}|${langTag}|${dateLocale}`
         : `empty|${langTag}|${pluginFlag}`;
-      if (!renderOpts.force && !renderOpts.forceDetail && !detailInteractiveOverride && lastEnabledDetailSig === detailSig) {
+      if (!renderOpts.force && !renderOpts.forceDetail && !renderOpts.exitInteractive && lastEnabledDetailSig === detailSig) {
         return;
       }
       lastEnabledDetailSig = detailSig;
-      detailInteractiveOverride = false;
+      interactiveState = null;
       const prevDetailScrollTop = detail.scrollTop;
       detail.replaceChildren();
 
@@ -470,29 +522,46 @@ function createProjectMemory(deps) {
       detail.append(heading(titleText));
       if (current.path) detail.append(el('code', 'ag-ws-note-path', current.path));
       const author = current.source === 'agent' ? tr('projMem.savedByAgent') : tr('projMem.savedFromChat');
-      detail.append(el('small', 'ag-ws-muted', author + ' · ' + dayOf(current).toLocaleDateString(dateLocale)));
+      const metaEl = el('small', 'ag-ws-muted', author + ' · ' + dayOf(current).toLocaleDateString(dateLocale));
+      detail.append(metaEl);
       const actions = el('div', 'ag-ws-tabs');
       detail.append(actions);
       actions.append(
         button(tr('projMem.edit'), () => {
-          detailInteractiveOverride = true;
           const edit = el('textarea', 'ag-ws-edit');
           edit.value = current.text;
           edit.maxLength = current.source === 'agent' ? 32768 : 600;
           edit.setAttribute('aria-label', memoryTitle());
-          detail.replaceChildren(edit);
-          detail.append(
-            button(tr('projMem.save'), () => change('edit', { id: current.id, previous: current.text, text: edit.value })),
-            button(tr('projMem.cancel'), () => render(lastData || data, { forceDetail: true }))
-          );
+          const saveBtn = button(tr('projMem.save'), () => change('edit', { id: current.id, previous: current.text, text: edit.value }));
+          const cancelBtn = button(tr('projMem.cancel'), () => {
+            interactiveState = null;
+            render(lastData || data, { forceDetail: true, exitInteractive: true });
+          });
+          interactiveState = {
+            mode: 'edit',
+            noteId: current.id,
+            textarea: edit,
+            saveBtn,
+            cancelBtn
+          };
+          detail.replaceChildren(edit, saveBtn, cancelBtn);
           edit.focus();
         }),
         button(tr('projMem.delete'), () => {
-          detailInteractiveOverride = true;
-          actions.replaceChildren(
-            button(tr('projMem.confirmDelete'), () => change('delete', { id: current.id, previous: current.text })),
-            button(tr('projMem.cancel'), () => render(lastData || data, { forceDetail: true }))
-          );
+          const confirmBtn = button(tr('projMem.confirmDelete'), () => change('delete', { id: current.id, previous: current.text }));
+          const cancelBtn = button(tr('projMem.cancel'), () => {
+            interactiveState = null;
+            render(lastData || data, { forceDetail: true, exitInteractive: true });
+          });
+          interactiveState = {
+            mode: 'delete',
+            noteId: current.id,
+            textarea: null,
+            metaEl,
+            confirmBtn,
+            cancelBtn
+          };
+          actions.replaceChildren(confirmBtn, cancelBtn);
         })
       );
       const content = el('div', 'ag-ws-note-body');
@@ -504,6 +573,20 @@ function createProjectMemory(deps) {
     const data = await request('read', scope, { draft });
     if (modal === dialog && !isStaleScope()) render(data);
     else if (modal === dialog) closeMemory();
+  }
+
+  function applySettingResult(targetRow, res, expectedScopeKey, expectedEpoch) {
+    const refs = targetRow?.__agPmRefs;
+    if (!refs || row !== targetRow || currentScopeSignature() !== expectedScopeKey) return;
+    if (expectedEpoch !== refs.opEpoch) return;
+    if (res.ok && res.workspacePath) refs.boundWorkspacePath = res.workspacePath;
+    const nextMsg = res.ok ? memoryLabel(res) : fail(res.code);
+    if (refs.msg.textContent !== nextMsg) refs.msg.textContent = nextMsg;
+    const nextDisabled = !res.ok;
+    if (refs.toggle.disabled !== nextDisabled) refs.toggle.disabled = nextDisabled;
+    if (refs.manage.disabled !== nextDisabled) refs.manage.disabled = nextDisabled;
+    const nextChecked = !!res.enabled;
+    if (refs.toggle.checked !== nextChecked) refs.toggle.checked = nextChecked;
   }
 
   function syncSetting() {
@@ -522,6 +605,7 @@ function createProjectMemory(deps) {
     const patchInPlace = Boolean(row && row.parentElement === card && row.__agPmRefs);
     let current = row;
     let refs = patchInPlace ? row.__agPmRefs : null;
+    let scopeChanged = !patchInPlace;
 
     if (!patchInPlace) {
       row?.remove();
@@ -556,6 +640,8 @@ function createProjectMemory(deps) {
         draft,
         scopeKey,
         boundWorkspacePath: '',
+        opEpoch: 0,
+        togglePending: false,
         headingEl,
         descEl,
         privacyEl,
@@ -572,11 +658,14 @@ function createProjectMemory(deps) {
           schedule();
           return;
         }
+        const opEpoch = ++st.opEpoch;
+        st.togglePending = true;
         toggle.disabled = true;
         const params = { enabled: toggle.checked, draft: st.draft };
         if (st.boundWorkspacePath) params.expectedWorkspacePath = st.boundWorkspacePath;
         const res = await request('toggle', st.id, params);
-        apply(res, st.scopeKey);
+        if (st.opEpoch === opEpoch) st.togglePending = false;
+        applySettingResult(current, res, st.scopeKey, opEpoch);
       });
     } else {
       refs.id = id;
@@ -584,6 +673,8 @@ function createProjectMemory(deps) {
       if (refs.scopeKey !== scopeKey) {
         refs.scopeKey = scopeKey;
         refs.boundWorkspacePath = '';
+        refs.togglePending = false;
+        scopeChanged = true;
       }
       const nextTitle = memoryTitle();
       if (refs.headingEl.textContent !== nextTitle) refs.headingEl.textContent = nextTitle;
@@ -603,18 +694,9 @@ function createProjectMemory(deps) {
     row = current;
     rowKey = key;
 
-    function apply(res, expectedScopeKey = scopeKey) {
-      if (row !== current || currentScopeSignature() !== expectedScopeKey) return;
-      if (res.ok && res.workspacePath) refs.boundWorkspacePath = res.workspacePath;
-      const nextMsg = res.ok ? memoryLabel(res) : fail(res.code);
-      if (refs.msg.textContent !== nextMsg) refs.msg.textContent = nextMsg;
-      const nextDisabled = !res.ok;
-      if (refs.toggle.disabled !== nextDisabled) refs.toggle.disabled = nextDisabled;
-      if (refs.manage.disabled !== nextDisabled) refs.manage.disabled = nextDisabled;
-      const nextChecked = !!res.enabled;
-      if (refs.toggle.checked !== nextChecked) refs.toggle.checked = nextChecked;
-    }
-    request('read', id, { draft }).then(res => apply(res, scopeKey));
+    if (!scopeChanged && refs.togglePending) return;
+    const readEpoch = ++refs.opEpoch;
+    request('read', id, { draft }).then(res => applySettingResult(current, res, scopeKey, readEpoch));
   }
 
   function schedule() {
@@ -641,9 +723,11 @@ function createProjectMemory(deps) {
     const draft = conversation ? null : memoryDraft(container);
     const boundScopeKey = JSON.stringify([conversation || '', draft]);
     let boundWorkspacePath = '';
+    let opEpoch = 0;
 
-    function reflect(result) {
+    function reflect(result, expectedEpoch) {
       if (!toggle.isConnected) return;
+      if (expectedEpoch !== opEpoch) return;
       if (result.ok && result.workspacePath) boundWorkspacePath = result.workspacePath;
       toggle.checked = Boolean(result.enabled);
       toggle.disabled = !result.ok;
@@ -655,16 +739,18 @@ function createProjectMemory(deps) {
         toggle.disabled = true;
         return;
       }
+      const changeEpoch = ++opEpoch;
       toggle.disabled = true;
       const params = { enabled: toggle.checked, draft };
       if (boundWorkspacePath) params.expectedWorkspacePath = boundWorkspacePath;
-      reflect(await request('toggle', conversation, params));
+      reflect(await request('toggle', conversation, params), changeEpoch);
       rowKey = '';
       schedule();
     });
     memoryRow.append(link, toggle);
     container.append(memoryRow);
-    request('read', conversation, { draft }).then(reflect);
+    const readEpoch = ++opEpoch;
+    request('read', conversation, { draft }).then(res => reflect(res, readEpoch));
   }
 
   const isTypingActive = () => {
