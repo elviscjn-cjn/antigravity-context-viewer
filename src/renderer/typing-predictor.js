@@ -1500,22 +1500,157 @@
       return id;
     }
 
+    function isValidSingleSplitRouteId(raw) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value) return false;
+      const lower = value.toLowerCase();
+      if (lower === 'default' || lower === '_new' || lower === '.' || lower === '..' || lower.startsWith('new:')) return false;
+      if (value.includes('+') || value.includes('/') || value.includes('?') || value.includes('#') || value.includes('..')) {
+        return false;
+      }
+      return true;
+    }
+
+    function decodeRouteTokenSafe(raw) {
+      try { return decodeURIComponent(String(raw == null ? '' : raw)).trim(); } catch { return String(raw == null ? '' : raw).trim(); }
+    }
+
+    function readActiveLocation() {
+      try {
+        if (win && win.location) return win.location;
+      } catch { }
+      try {
+        if (doc && doc.defaultView && doc.defaultView.location) return doc.defaultView.location;
+      } catch { }
+      try {
+        if (typeof globalThis !== 'undefined' && globalThis.location) return globalThis.location;
+      } catch { }
+      return null;
+    }
+
+    function parseSplitPaneRouteInfo() {
+      const loc = readActiveLocation();
+      let pathname = '';
+      let search = '';
+      if (loc) {
+        pathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+        search = typeof loc.search === 'string' ? loc.search : '';
+        if ((!pathname || !search) && typeof loc.href === 'string' && loc.href) {
+          const href = loc.href;
+          const qIdx = href.indexOf('?');
+          const hIdx = href.indexOf('#');
+          if (!search && qIdx >= 0) {
+            const endIdx = hIdx >= 0 && hIdx > qIdx ? hIdx : href.length;
+            search = href.slice(qIdx, endIdx);
+          }
+          if (!pathname) {
+            const pathPart = qIdx >= 0 ? href.slice(0, qIdx) : (hIdx >= 0 ? href.slice(0, hIdx) : href);
+            const schemeIdx = pathPart.indexOf('://');
+            if (schemeIdx >= 0) {
+              const slashIdx = pathPart.indexOf('/', schemeIdx + 3);
+              pathname = slashIdx >= 0 ? pathPart.slice(slashIdx) : '';
+            } else {
+              pathname = pathPart;
+            }
+          }
+        }
+      }
+      let rawSlots = [];
+      let hasPlusInPath = false;
+      const match = pathname.match(/\/c\/([^/?#]+)/);
+      if (match && match[1]) {
+        const decodedSeg = decodeRouteTokenSafe(match[1]);
+        if (decodedSeg.includes('+')) {
+          hasPlusInPath = true;
+          rawSlots = decodedSeg.split('+').map((part) => part.trim());
+        } else if (decodedSeg) {
+          rawSlots = [decodedSeg];
+        }
+      }
+      const slotIds = rawSlots.map((s) => (isValidSingleSplitRouteId(s) ? s : ''));
+      let rawFocused = '';
+      if (search) {
+        const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
+        if (focusMatch && focusMatch[1] !== undefined) {
+          rawFocused = decodeRouteTokenSafe(focusMatch[1]);
+        }
+      }
+      const focusedId = isValidSingleSplitRouteId(rawFocused) ? rawFocused : '';
+      let focusedSlotIndex = -1;
+      if (rawFocused && rawSlots.length > 0) {
+        const targetLower = rawFocused.toLowerCase();
+        focusedSlotIndex = rawSlots.findIndex((s) => s && s.toLowerCase() === targetLower);
+      }
+      if (focusedSlotIndex < 0 && focusedId && slotIds.length > 0) {
+        const targetLower = focusedId.toLowerCase();
+        focusedSlotIndex = slotIds.findIndex((s) => s && s.toLowerCase() === targetLower);
+      }
+      if (focusedSlotIndex < 0 && rawSlots.length === 1 && !hasPlusInPath) {
+        focusedSlotIndex = 0;
+      }
+      const isSplit = hasPlusInPath || rawSlots.length > 1;
+      return { isSplit, rawSlots, slotIds, rawFocused, focusedId, focusedSlotIndex };
+    }
+
+    function normalizeSingleRoute(raw, routeInfoOpt = null) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value) return '';
+      if (isValidSingleSplitRouteId(value)) return value;
+      if (value.includes('+')) {
+        const routeInfo = routeInfoOpt || parseSplitPaneRouteInfo();
+        if (routeInfo.rawFocused && !routeInfo.focusedId) return '';
+        const parts = value.split('+').map((p) => p.trim()).filter(isValidSingleSplitRouteId);
+        if (routeInfo.focusedId && parts.some((p) => p.toLowerCase() === routeInfo.focusedId.toLowerCase())) {
+          return routeInfo.focusedId;
+        }
+        if (routeInfo.focusedId) return routeInfo.focusedId;
+        return parts[0] || '';
+      }
+      return '';
+    }
+
+    function isExcludedConvView(view) {
+      if (!view || view.isConnected === false || view.hidden === true) return true;
+      try {
+        if (
+          view.closest?.('#ag-context-meter')
+          || view.closest?.('[role="dialog"]')
+          || view.closest?.('.settings-modal-container')
+          || view.closest?.('[data-testid="side-question-tab-conversation"]')
+          || view.closest?.('[data-subagent-id]')
+          || view.closest?.('[data-testid*="subagent"]')
+        ) {
+          return true;
+        }
+      } catch { }
+      return false;
+    }
+
+    function listPrimaryConversationViews() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+      const raw = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]') || []);
+      return raw.filter((v) => !isExcludedConvView(v));
+    }
+
     function resolveEditorScope(editorEl) {
       let domRoute = '';
       let domProject = '';
       let isSubagent = false;
+      let convView = null;
       try {
         const subRoot = editorEl?.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]');
         isSubagent = Boolean(subRoot);
+        convView = !isSubagent ? (editorEl?.closest?.('[data-testid="conversation-view"]') || null) : null;
         const idHost = editorEl?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]');
         if (idHost && typeof idHost.getAttribute === 'function') {
-          domRoute = String(
+          const rawDom = String(
             idHost.getAttribute('data-cascade-id')
             || idHost.getAttribute('data-session-id')
             || idHost.getAttribute('data-conversation-id')
             || idHost.getAttribute('data-subagent-id')
             || ''
           ).trim();
+          if (isValidSingleSplitRouteId(rawDom)) domRoute = rawDom;
         }
         const projHost = editorEl?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]');
         if (projHost && typeof projHost.getAttribute === 'function') {
@@ -1528,8 +1663,33 @@
           ).trim();
         }
       } catch { }
-      const rawRoute = domRoute || (isSubagent ? '' : String(getRouteId(editorEl) || '').trim());
-      const cleanRoute = (rawRoute && rawRoute.toLowerCase() !== 'default') ? rawRoute : '';
+      const routeInfo = parseSplitPaneRouteInfo();
+      const views = !isSubagent ? listPrimaryConversationViews() : [];
+      const slotIndex = convView ? views.indexOf(convView) : -1;
+      let slotRoute = '';
+      let hasExplicitBlankSlot = false;
+      if (!isSubagent && !domRoute) {
+        if (slotIndex >= 0 && slotIndex < routeInfo.rawSlots.length) {
+          const validSlot = routeInfo.slotIds[slotIndex] || '';
+          if (validSlot) slotRoute = validSlot;
+          else if (routeInfo.rawSlots[slotIndex]) hasExplicitBlankSlot = true;
+        } else if (views.length === 1 && convView === views[0]) {
+          slotRoute = routeInfo.focusedId || (routeInfo.slotIds.length === 1 ? (routeInfo.slotIds[0] || '') : '');
+        }
+      }
+      const isSplitPane = routeInfo.isSplit || views.length > 1;
+      let cleanRoute = '';
+      if (domRoute) {
+        cleanRoute = domRoute;
+      } else if (isSubagent) {
+        cleanRoute = '';
+      } else if (slotRoute) {
+        cleanRoute = slotRoute;
+      } else if (hasExplicitBlankSlot) {
+        cleanRoute = '';
+      } else if (!isSplitPane) {
+        cleanRoute = normalizeSingleRoute(getRouteId(editorEl), routeInfo) || routeInfo.focusedId || routeInfo.slotIds[0] || '';
+      }
       const rawProj = domProject || String(getProjectKey(editorEl) || '').trim();
       const projNorm = rawProj.replace(/[\\/]+$/, '').toLowerCase();
       const edKey = getEditorInstanceId(editorEl);
@@ -1541,7 +1701,12 @@
         projectKey: projNorm,
         scopeKey,
         isSubagent,
-        isNewSession: !cleanRoute
+        isNewSession: !cleanRoute,
+        domRoute,
+        slotRoute,
+        slotIndex,
+        hasExplicitBlankSlot,
+        isSplitPane
       };
     }
 
@@ -1561,16 +1726,37 @@
     let pendingBeforeInputTimer = null;
     let editorObserver = null;
     let observedEditorEl = null;
-    let cachedConvView = null;
+    const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
+    const PREDICTOR_CONV_ANCESTOR_MAX_DEPTH = 32;
+    const LAST_TURN_HINT_LIMIT = 256;
     const voiceGuard = createVoiceGuard();
     const keyboardEdits = new WeakMap();
     const lastTurnHintByRoute = new Map();
 
+    function setLastTurnHint(routeKey, hint) {
+      const k = String(routeKey || '').trim().toLowerCase();
+      if (!k) return;
+      if (lastTurnHintByRoute.has(k)) lastTurnHintByRoute.delete(k);
+      lastTurnHintByRoute.set(k, String(hint));
+      while (lastTurnHintByRoute.size > LAST_TURN_HINT_LIMIT) {
+        const oldest = lastTurnHintByRoute.keys().next().value;
+        if (oldest === undefined) break;
+        lastTurnHintByRoute.delete(oldest);
+      }
+    }
+
+    function getLastTurnHint(routeKey) {
+      const k = String(routeKey || '').trim().toLowerCase();
+      if (!k || !lastTurnHintByRoute.has(k)) return '';
+      const val = lastTurnHintByRoute.get(k);
+      lastTurnHintByRoute.delete(k);
+      lastTurnHintByRoute.set(k, val);
+      return val || '';
+    }
+
     function isValidSessionRouteId(id) {
-      const s = String(id || '').trim();
-      if (!s) return false;
-      const lower = s.toLowerCase();
-      return lower !== 'default' && !lower.startsWith('new:');
+      return isValidSingleSplitRouteId(id);
     }
 
     function isVoiceDictationActive(editorEl) {
@@ -1781,6 +1967,38 @@
       'autoscroll-viewport'
     ]);
 
+    function pruneDisconnectedConvViews() {
+      let pruned = false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function refreshCachedConvViews(force = false) {
+      const pruned = pruneDisconnectedConvViews();
+      const now = nowFn();
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
+          }
+        } catch { }
+      }
+      return cachedConvViews;
+    }
+
     function isChatMessageSubtreeOutsideComposerFast(target, composerRoot, editorEl) {
       if (!target) return false;
       const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
@@ -1789,19 +2007,23 @@
       if (composerRoot && (el === composerRoot || composerRoot.contains?.(el))) return false;
       const directTid = el.getAttribute?.('data-testid');
       if (directTid && PREDICTOR_CHAT_FLOW_TESTIDS.has(directTid)) {
-        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvViews.add(el);
         return true;
       }
-      if (cachedConvView && cachedConvView.isConnected && (el === cachedConvView || cachedConvView.contains?.(el))) {
-        return true;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          continue;
+        }
+        if (el === view || view.contains?.(el)) return true;
       }
       let cur = el.parentElement;
-      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      for (let step = 0; step < PREDICTOR_CONV_ANCESTOR_MAX_DEPTH && cur && cur.nodeType === 1; step += 1) {
         if (cur === doc?.body || cur === doc?.documentElement) return false;
         if (composerRoot && cur === composerRoot) return false;
         const tid = cur.getAttribute?.('data-testid');
         if (tid === 'conversation-view') {
-          cachedConvView = cur;
+          if (cur.isConnected !== false) cachedConvViews.add(cur);
           return true;
         }
         if (tid && PREDICTOR_CHAT_FLOW_TESTIDS.has(tid)) return true;
@@ -1833,9 +2055,7 @@
           return;
         }
         if (!records || records.length === 0) return;
-        if (!cachedConvView || !cachedConvView.isConnected) {
-          cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-        }
+        refreshCachedConvViews();
         let changedDraft = false;
         let changedControl = false;
         let inspectedAdded = 0;
@@ -1904,18 +2124,63 @@
     function findFocusedOrVisibleChatEditor(preferredRouteId = null) {
       if (!doc) return null;
       const act = doc.activeElement;
-      if (act && isManagedChatEditor(act)) return act;
+      if (act) {
+        if (isManagedChatEditor(act)) return act;
+        const activeClosest = act.closest?.('div[data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"][role="combobox"], .surface-composer textarea');
+        if (activeClosest && isManagedChatEditor(activeClosest)) return activeClosest;
+      }
       const allEditors = Array.from(doc.querySelectorAll?.('div[data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], .surface-composer textarea') || [])
-        .filter((el) => isManagedChatEditor(el));
+        .filter((el) => el && el.isConnected !== false && isManagedChatEditor(el));
       if (allEditors.length === 1) return allEditors[0];
       if (allEditors.length > 1) {
-        const curRoute = String(preferredRouteId || getRouteId(null) || '').trim().toLowerCase();
-        if (curRoute && curRoute !== 'default') {
-          const matched = allEditors.find((ed) => {
+        const routeInfo = parseSplitPaneRouteInfo();
+        const views = listPrimaryConversationViews();
+        const matchEditorInView = (view) => {
+          if (!view) return null;
+          const matches = allEditors.filter((ed) => view.contains?.(ed) || ed.closest?.('[data-testid="conversation-view"]') === view);
+          return matches.length === 1 ? matches[0] : null;
+        };
+
+        const desiredRoute = normalizeSingleRoute(preferredRouteId, routeInfo)
+          || routeInfo.focusedId
+          || (!routeInfo.isSplit ? normalizeSingleRoute(getRouteId(null), routeInfo) : '');
+        if (desiredRoute) {
+          const desiredLower = desiredRoute.toLowerCase();
+          const scopedMatches = allEditors.filter((ed) => {
             const sc = resolveEditorScope(ed);
-            return sc.routeId && sc.routeId.toLowerCase() === curRoute;
+            return sc.routeId && sc.routeId.toLowerCase() === desiredLower;
           });
-          if (matched) return matched;
+          if (scopedMatches.length === 1) return scopedMatches[0];
+          const slotIdx = routeInfo.slotIds.findIndex((id) => id && id.toLowerCase() === desiredLower);
+          if (slotIdx >= 0) {
+            if (slotIdx < views.length) {
+              const viewEd = matchEditorInView(views[slotIdx]);
+              if (viewEd) return viewEd;
+            }
+            if (views.length === 0 && allEditors.length === routeInfo.rawSlots.length && allEditors[slotIdx]) {
+              return allEditors[slotIdx];
+            }
+          }
+        }
+        if (routeInfo.focusedSlotIndex >= 0) {
+          if (routeInfo.focusedSlotIndex < views.length) {
+            const focusedViewEd = matchEditorInView(views[routeInfo.focusedSlotIndex]);
+            if (focusedViewEd) return focusedViewEd;
+          }
+          if (views.length === 0 && allEditors.length === routeInfo.rawSlots.length && allEditors[routeInfo.focusedSlotIndex]) {
+            return allEditors[routeInfo.focusedSlotIndex];
+          }
+        }
+        if (views.length > 1) {
+          const markedView = views.find((v) => (
+            v.getAttribute?.('data-focused') === 'true'
+            || v.getAttribute?.('data-active') === 'true'
+            || v.getAttribute?.('aria-current') === 'true'
+          ));
+          if (markedView) {
+            const markedEd = matchEditorInView(markedView);
+            if (markedEd) return markedEd;
+          }
         }
         const visibleEditors = allEditors.filter((ed) => isElementVisiblyShown(ed, win));
         if (visibleEditors.length === 1) return visibleEditors[0];
@@ -1941,15 +2206,16 @@
       }
 
       const scope = resolveEditorScope(editorEl);
-      const fallbackRoute = (!scope.routeId && !scope.isSubagent && isValidSessionRouteId(reqMeta?.routeId))
-        ? String(reqMeta.routeId).trim()
+      const normReqRoute = normalizeSingleRoute(reqMeta?.routeId);
+      const fallbackRoute = (!scope.routeId && !scope.isSubagent && !scope.hasExplicitBlankSlot && !scope.isSplitPane && isValidSessionRouteId(normReqRoute))
+        ? normReqRoute
         : '';
       const routeId = scope.routeId || fallbackRoute || null;
       const scopeKey = (!scope.routeId && fallbackRoute)
         ? `session|${scope.projectKey}|${fallbackRoute.toLowerCase()}`
         : scope.scopeKey;
       if (isValidSessionRouteId(routeId) && reqMeta?.turnHint) {
-        lastTurnHintByRoute.set(String(routeId).toLowerCase(), String(reqMeta.turnHint));
+        setLastTurnHint(routeId, reqMeta.turnHint);
       }
       const turns = getRecentTurns(editorEl) || [];
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
@@ -1977,7 +2243,7 @@
       lastObservedDrafts.set(editorEl, readEditorText(editorEl));
       const effectiveTurnHint = String(
         reqMeta?.turnHint
-        || (validBackendRoute ? (lastTurnHintByRoute.get(String(routeId).toLowerCase()) || '') : '')
+        || (validBackendRoute ? getLastTurnHint(routeId) : '')
       ).trim();
       const ctxSigInput = contextSummary
         ? contextSummary.slice(-420)
@@ -2080,7 +2346,7 @@
           return { ok: false, stale: true, reason: 'editor_changed' };
         }
         const postScope = resolveEditorScope(editorEl);
-        const postScopeKey = (!postScope.routeId && !postScope.isSubagent && fallbackRoute)
+        const postScopeKey = (!postScope.routeId && !postScope.isSubagent && !postScope.hasExplicitBlankSlot && !postScope.isSplitPane && fallbackRoute)
           ? `session|${postScope.projectKey}|${fallbackRoute.toLowerCase()}`
           : postScope.scopeKey;
         if (postScopeKey !== scopeKey || (!isFollowupEmptyCheck && !isCaretAtEnd(editorEl, doc, win))) {
@@ -2312,7 +2578,7 @@
         return { ok: false, reason: 'no_active_suggestion' };
       }
       if (!targetEl || targetEl.isConnected === false) {
-        const liveEd = findFocusedOrVisibleChatEditor();
+        const liveEd = findFocusedOrVisibleChatEditor(activeState.routeId || null);
         if (liveEd) {
           targetEl = liveEd;
           activeState.editorEl = liveEd;
@@ -2510,7 +2776,7 @@
       const resolveLiveTargetEditor = () => {
         let targetEl = activeState.editorEl;
         if (!targetEl || targetEl.isConnected === false) {
-          const liveEd = findFocusedOrVisibleChatEditor();
+          const liveEd = findFocusedOrVisibleChatEditor(activeState.routeId || null);
           if (liveEd) {
             targetEl = liveEd;
             activeState.editorEl = liveEd;
@@ -2661,7 +2927,9 @@
       disposed = true;
       isComposing = false;
       activeEditorEl = null;
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
+      lastTurnHintByRoute.clear();
     }
 
     function setEnabled(nextEnabled) {
@@ -2712,7 +2980,8 @@
         isComposing = false;
         activeEditorEl = null;
       }
-      const ed = opts.editorEl || findFocusedOrVisibleChatEditor(opts.routeId || null);
+      const preferredRoute = normalizeSingleRoute(opts.routeId || null) || null;
+      const ed = opts.editorEl || findFocusedOrVisibleChatEditor(preferredRoute);
       if (ed && activeEditorEl && activeEditorEl !== ed) {
         isComposing = false;
       }
@@ -2729,7 +2998,7 @@
       const isFocusedNow = !doc?.activeElement || doc.activeElement === ed || Boolean(ed.contains?.(doc.activeElement));
       return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed', {
         allowUnfocusedEmptyFollowup: allowUnfocused || isFocusedNow || opts.source === 'focus-empty',
-        routeId: opts.routeId || null,
+        routeId: preferredRoute,
         hasCompletedSessionActivity: Boolean(opts.hasCompletedSessionActivity),
         turnHint: opts.turnHint != null ? String(opts.turnHint) : ''
       });
