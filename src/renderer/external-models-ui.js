@@ -110,19 +110,39 @@ const {
     }
   }
 
+  const THINKING_SUFFIX_CLIENT_RE = /\s*(?:[\u00b7\u2022\-\u2014]\s*|\()?(?:Extra\s+High|Off|Minimal|Low|Medium|High|XHigh|Max|\u5173\u95ed|\u95dc\u9589|\u6781\u4f4e|\u6975\u4f4e|\u6700\u5c0f|\u4f4e\u601d\u8003|\u4f4e|\u4e2d\u7b49|\u4e2d|\u9ad8\u601d\u8003|\u9ad8|\u8d85\u9ad8|\u6700\u9ad8|\u6700\u5927)\)?\s*$/i;
+  const KNOWN_BRAND_KEYS = new Set(['openai', 'deepseek', 'claude', 'gemini', 'qwen', 'grok', 'kimi', 'minimax', 'zhipu', 'mistral', 'meta']);
+  let brandSvgGradientSeq = 0;
+  let extUiElementSeq = 0;
+
+  function stripThinkingSuffixClient(raw) {
+    let text = raw == null ? '' : String(raw).trim();
+    for (let i = 0; i < 3; i += 1) {
+      const next = text.replace(THINKING_SUFFIX_CLIENT_RE, '').trim();
+      if (!next || next === text) break;
+      text = next;
+    }
+    return text;
+  }
+
   function resolveBrandClient(meta) {
     const input = typeof meta === 'string' ? { id: meta } : (meta && typeof meta === 'object' ? meta : {});
+    const explicitBrand = String(input.brand || '').trim().toLowerCase();
+    if (explicitBrand && KNOWN_BRAND_KEYS.has(explicitBrand)) {
+      return explicitBrand;
+    }
     const cands = [input.upstreamId, input.id, input.label].map((v) => String(v || '').trim()).filter(Boolean);
     for (const raw of cands) {
-      const tail = raw.includes('/') ? raw.split('/').pop() : raw;
-      for (const c of [tail, raw]) {
+      const cleaned = stripThinkingSuffixClient(raw);
+      const tail = cleaned.includes('/') ? cleaned.split('/').pop() : cleaned;
+      for (const c of [tail, cleaned]) {
         for (const [b, re] of BRAND_PATTERNS) {
           if (re.test(c)) return b;
         }
       }
     }
     const preset = String(input.preset || '').trim().toLowerCase();
-    if (preset && ['openai', 'deepseek', 'claude', 'gemini', 'qwen', 'grok', 'kimi', 'minimax', 'zhipu', 'mistral', 'meta'].includes(preset)) {
+    if (preset && KNOWN_BRAND_KEYS.has(preset)) {
       return preset;
     }
     const pText = `${input.baseUrl || ''} ${input.providerName || ''} ${input.providerId || ''}`.toLowerCase();
@@ -137,7 +157,62 @@ const {
     if (/bigmodel\.cn|zhipuai|\bzhipu\b|\bglm\b/.test(pText)) return 'zhipu';
     if (/mistral\.ai|\bmistral\b/.test(pText)) return 'mistral';
     if (/googleapis\.com|generativelanguage|\bgemini\b/.test(pText)) return 'gemini';
+    if (/meta\.ai|\bmeta\b|\bllama\b/.test(pText)) return 'meta';
     return 'custom';
+  }
+
+  function rewriteSvgSubtreeIds(rootSvg) {
+    const idMap = new Map();
+    const nodes = [];
+    const stack = Array.from(rootSvg.children || []);
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node) continue;
+      nodes.push(node);
+      const kids = Array.from(node.children || []);
+      for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
+    }
+    let suffix = '';
+    for (const node of nodes) {
+      const oldId = typeof node.getAttribute === 'function' ? node.getAttribute('id') : (node.id || '');
+      if (oldId) {
+        if (!suffix) suffix = `-cv${++brandSvgGradientSeq}`;
+        const nextId = `${oldId}${suffix}`;
+        idMap.set(oldId, nextId);
+        if (typeof node.setAttribute === 'function') node.setAttribute('id', nextId);
+        else node.id = nextId;
+      }
+    }
+    if (idMap.size === 0) return;
+    const refAttrNames = ['fill', 'stroke', 'clip-path', 'mask', 'filter', 'href', 'xlink:href', 'style'];
+    const replaceUrlRefs = (rawVal) => String(rawVal).replace(/url\(\s*(['"]?)#([^)'"]+)\1\s*\)/g, (full, quote, refId) => {
+      const mapped = idMap.get(refId);
+      return mapped ? `url(${quote}#${mapped}${quote})` : full;
+    });
+    for (const node of nodes) {
+      const attrNames = new Set(refAttrNames);
+      if (node.attributes && typeof node.attributes.length === 'number') {
+        for (let i = 0; i < node.attributes.length; i += 1) {
+          const attr = node.attributes[i];
+          if (attr && attr.name) attrNames.add(attr.name);
+        }
+      }
+      for (const attrName of attrNames) {
+        if (attrName === 'id' || typeof node.getAttribute !== 'function') continue;
+        const val = node.getAttribute(attrName);
+        if (!val || typeof val !== 'string') continue;
+        let nextVal = val;
+        if (val.includes('url(')) {
+          nextVal = replaceUrlRefs(nextVal);
+        } else if ((attrName === 'href' || attrName === 'xlink:href') && val.startsWith('#')) {
+          const mapped = idMap.get(val.slice(1));
+          if (mapped) nextVal = `#${mapped}`;
+        }
+        if (nextVal !== val && typeof node.setAttribute === 'function') {
+          node.setAttribute(attrName, nextVal);
+        }
+      }
+    }
   }
 
   function createBrandSvgElement(doc, brand, sizePx = 16) {
@@ -159,6 +234,7 @@ const {
       for (const child of Array.from(sym.children)) {
         svg.appendChild(targetDoc.importNode(child, true));
       }
+      rewriteSvgSubtreeIds(svg);
     }
     return svg;
   }
@@ -1034,20 +1110,37 @@ const {
       .ctx-ext-model-card:hover {
         border-color: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 34%, var(--ag-ns-border, rgba(127, 127, 127, 0.24)));
       }
-      .ctx-ext-model-head {
+      .ctx-ext-model-head-row {
         display: flex;
         align-items: center;
         gap: 10px;
         min-width: 0;
         padding: 9px 12px;
         border-radius: 8px;
+      }
+      .ctx-ext-model-head {
+        appearance: none;
+        -webkit-appearance: none;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1 1 auto;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border-radius: 6px;
         cursor: pointer;
         user-select: none;
         transition: background-color 140ms ease;
       }
       .ctx-ext-model-head:focus-visible {
         outline: 2px solid var(--ag-ns-accent, #3b82f6);
-        outline-offset: -2px;
+        outline-offset: 2px;
       }
       .ctx-ext-model-meta {
         display: flex;
@@ -1330,6 +1423,9 @@ const {
     const callApi = options.callCustomModelsApi;
     const onRestartLs = options.onRestartLanguageServer;
     const getContainer = options.getContainer;
+    const detectTimeoutMs = Number.isFinite(Number(options.detectTimeoutMs)) && Number(options.detectTimeoutMs) > 0
+      ? Number(options.detectTimeoutMs)
+      : 20000;
 
     let draftConfig = { enabled: false, providers: [], subagentRouting: { mode: 'default', targetModelId: '', slotOverrides: {} } };
     let presets = [];
@@ -1340,6 +1436,9 @@ const {
     let expandedModelKeys = new Set();
     let subagentSlotsExpanded = false;
     let detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
+    let detectReqSeq = 0;
+    let detectTimeoutId = null;
+    let editEpoch = 0;
     let removedRecords = [];
     let feedbackText = '';
     let feedbackTone = '';
@@ -1388,6 +1487,18 @@ const {
       detectFilterMemo.result = [];
     }
 
+    function clearDetectTimeout() {
+      if (detectTimeoutId !== null) {
+        clearTimeout(detectTimeoutId);
+        detectTimeoutId = null;
+      }
+    }
+
+    function invalidatePendingDetect() {
+      detectReqSeq += 1;
+      clearDetectTimeout();
+    }
+
     function cancelDetectSearchRaf() {
       if (detectSearchRafId && detectSearchWin && typeof detectSearchWin.cancelAnimationFrame === 'function') {
         try { detectSearchWin.cancelAnimationFrame(detectSearchRafId); } catch { }
@@ -1407,6 +1518,9 @@ const {
           m.enabled !== false ? 1 : 0,
           m.context || '',
           m.output || '',
+          m.budget || '',
+          typeof m.thinking === 'boolean' ? (m.thinking ? 1 : 0) : '',
+          typeof m.codex === 'boolean' ? (m.codex ? 1 : 0) : '',
           m.effort || '',
           Array.isArray(m.levels) ? m.levels.join(',') : '',
           m.tools !== false ? 1 : 0,
@@ -1606,6 +1720,7 @@ const {
 
     function markDirtyInPlace() {
       isDirty = true;
+      editEpoch += 1;
       if (feedbackTone === 'ok') {
         feedbackTone = '';
         feedbackText = '';
@@ -1623,6 +1738,7 @@ const {
 
     function markDirty() {
       isDirty = true;
+      editEpoch += 1;
       if (feedbackTone === 'ok') {
         feedbackTone = '';
         feedbackText = '';
@@ -1881,6 +1997,7 @@ const {
           return Array.isArray(c.aliases) && c.aliases.includes(v);
         };
         const selectedItem = choices.find((c) => matchesChoiceValue(c, value)) || null;
+        const resolvedMenuId = menuId || `ctx-ext-select-menu-${++extUiElementSeq}`;
         const trigger = doc.createElement('button');
         trigger.type = 'button';
         if (id) trigger.id = id;
@@ -1888,6 +2005,7 @@ const {
         trigger.setAttribute('role', 'combobox');
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-controls', resolvedMenuId);
         trigger.setAttribute('data-value', selectedItem ? selectedItem.value : (value || ''));
 
         const valMain = doc.createElement('span');
@@ -1918,7 +2036,7 @@ const {
         trigger.appendChild(chevronSvg);
 
         const menu = doc.createElement('div');
-        if (menuId) menu.id = menuId;
+        menu.id = resolvedMenuId;
         menu.className = 'ctx-ext-select-menu' + (scrollable ? ' is-scrollable' : '');
         menu.setAttribute('role', 'listbox');
         menu.hidden = true;
@@ -2337,6 +2455,7 @@ const {
 
       const switchProviderInPlace = (nextKey) => {
         if (activeProviderKey === nextKey && !detectState.providerKey) return;
+        invalidatePendingDetect();
         cancelDetectSearchRaf();
         resetDetectFilterMemo();
         activeProviderKey = nextKey;
@@ -2381,6 +2500,8 @@ const {
       addCustomBtn.setAttribute('data-action', 'add-custom-provider');
       addCustomBtn.textContent = '+ ' + trExt('extModels.addCustomProvider', null, 'Custom Provider');
       addCustomBtn.addEventListener('click', () => {
+        invalidatePendingDetect();
+        detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
         const newId = 'custom_' + Math.random().toString(36).slice(2, 8);
         workingProviders.push({
           id: newId,
@@ -2557,15 +2678,37 @@ const {
         const detectBtn = doc.createElement('button');
         detectBtn.type = 'button';
         detectBtn.className = 'ctx-ext-btn';
-        detectBtn.disabled = detectState.loading && detectState.providerKey === cur._key;
-        detectBtn.textContent = (detectState.loading && detectState.providerKey === cur._key)
-          ? trExt('extModels.btn.detecting', null, 'Detecting…')
-          : trExt('extModels.btn.detect', null, 'Detect Models');
+        const syncDetectBtnState = (isDetecting) => {
+          detectBtn.disabled = false;
+          detectBtn.setAttribute('data-action', isDetecting ? 'cancel-detect' : 'detect-models');
+          detectBtn.setAttribute('data-detect-loading', isDetecting ? 'true' : 'false');
+          detectBtn.textContent = isDetecting
+            ? `${trExt('extModels.btn.detecting', null, 'Detecting…')} · ${trExt('plan.form.cancel', null, 'Cancel')}`
+            : trExt('extModels.btn.detect', null, 'Detect Models');
+        };
+        syncDetectBtnState(Boolean(detectState.loading && detectState.providerKey === cur._key));
         detectBtn.addEventListener('click', async () => {
+          if (detectState.loading && detectState.providerKey === cur._key) {
+            invalidatePendingDetect();
+            cancelDetectSearchRaf();
+            resetDetectFilterMemo();
+            detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
+            renderActiveProviderPanelInPlace();
+            inPlacePatchCount += 1;
+            lastRenderSignature = computeRenderSignature();
+            return;
+          }
           if (typeof callApi !== 'function') return;
-          detectState = { providerKey: cur._key, loading: true, query: '', entries: null, error: '' };
-          detectBtn.disabled = true;
-          detectBtn.textContent = trExt('extModels.btn.detecting', null, 'Detecting…');
+          cancelDetectSearchRaf();
+          resetDetectFilterMemo();
+          const reqSeq = ++detectReqSeq;
+          const targetProviderKey = cur._key;
+          clearDetectTimeout();
+          detectState = { providerKey: targetProviderKey, loading: true, query: '', entries: null, error: '' };
+          syncDetectBtnState(true);
+          const prevDetectBox = panel.querySelector?.('.ctx-ext-detect-box');
+          if (prevDetectBox) prevDetectBox.remove();
+          let timedOut = false;
           try {
             const effectiveAllowLan = cur.allowLanHttp === true;
             const detectApiKey = cur.apiKey || (
@@ -2573,7 +2716,7 @@ const {
                 ? LOCAL_HTTP_FALLBACK_KEY
                 : undefined
             );
-            const res = await callApi({
+            const detectPromise = (async () => callApi({
               detect: {
                 id: cur.id,
                 preset: cur.preset,
@@ -2582,16 +2725,40 @@ const {
                 apiKey: detectApiKey,
                 allowLanHttp: effectiveAllowLan
               }
+            }))();
+            detectPromise.catch(() => {});
+            const timeoutPromise = new Promise((_, reject) => {
+              detectTimeoutId = setTimeout(() => {
+                detectTimeoutId = null;
+                timedOut = true;
+                const timeoutErr = new Error(trExt('diag.net.defDiag', null, 'Connection dropped or timed out'));
+                timeoutErr.code = 'ETIMEDOUT';
+                reject(timeoutErr);
+              }, detectTimeoutMs);
             });
+            const res = await Promise.race([detectPromise, timeoutPromise]);
+            if (disposed || reqSeq !== detectReqSeq) return;
+            clearDetectTimeout();
             if (!res?.ok) throw new Error(res?.error || trExt('extModels.err.detectFailed', null, 'Detection failed'));
             const detectedEntries = prepareDetectEntriesSearchIndex(Array.isArray(res.entries) ? res.entries : [], detectFilterMemo);
             resetDetectFilterMemo();
-            detectState = { providerKey: cur._key, loading: false, query: '', entries: detectedEntries, error: '' };
+            detectState = { providerKey: targetProviderKey, loading: false, query: '', entries: detectedEntries, error: '' };
           } catch (err) {
+            if (disposed || reqSeq !== detectReqSeq) return;
+            if (timedOut) {
+              detectReqSeq += 1;
+            }
+            clearDetectTimeout();
             resetDetectFilterMemo();
-            detectState = { providerKey: cur._key, loading: false, query: '', entries: null, error: err?.message || 'Error' };
+            detectState = {
+              providerKey: targetProviderKey,
+              loading: false,
+              query: '',
+              entries: null,
+              error: err?.message || trExt('extModels.err.detectFailed', null, 'Detection failed')
+            };
           }
-          if (!disposed && activeProviderKey === cur._key) {
+          if (!disposed && activeProviderKey === targetProviderKey) {
             renderActiveProviderPanelInPlace();
             lastRenderSignature = computeRenderSignature();
           }
@@ -2689,6 +2856,8 @@ const {
           delProvBtn.className = 'ctx-ext-btn ctx-ext-btn-danger';
           delProvBtn.textContent = trExt('extModels.btn.removeDraft', null, 'Remove Draft');
           delProvBtn.addEventListener('click', () => {
+            invalidatePendingDetect();
+            detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
             workingProviders = workingProviders.filter((x) => x._key !== cur._key);
             activeProviderKey = workingProviders[0]?._key || 'deepseek';
             markDirty();
@@ -2846,14 +3015,46 @@ const {
             inPlacePatchCount += 1;
           });
           const pricingSum = doc.createElement('summary');
-          const baseRate = Object.prototype.hasOwnProperty.call(prices, String(m.id || '').toLowerCase()) ? prices[String(m.id || '').toLowerCase()] : null;
-          const rateSrc = m.pricing || baseRate || {};
-          pricingSum.textContent = trExt('extModels.pricing.title', null, 'API Pricing ($ / 1M tokens)') +
-            ' · ' + (m.pricing ? trExt('extModels.pricing.custom', null, 'Custom') : (baseRate ? trExt('extModels.pricing.reference', null, 'Reference') : trExt('extModels.pricing.unpriced', null, 'Unpriced')));
+          const idRateKey = String(m.id || '').toLowerCase();
+          const upRateKey = String(m.upstreamId || '').toLowerCase();
+          const baseRate = Object.prototype.hasOwnProperty.call(prices, idRateKey)
+            ? prices[idRateKey]
+            : (upRateKey && Object.prototype.hasOwnProperty.call(prices, upRateKey) ? prices[upRateKey] : null);
+          const hasValidCustomPricing = (pricingObj) => Boolean(
+            pricingObj && typeof pricingObj === 'object'
+            && Object.values(pricingObj).some((val) => sanitizeExtPrice(val) !== undefined)
+          );
+          if (m.pricing && !hasValidCustomPricing(m.pricing)) {
+            m.pricing = undefined;
+          }
+          const syncPricingSummary = () => {
+            const isCustom = hasValidCustomPricing(m.pricing);
+            pricingSum.textContent = trExt('extModels.pricing.title', null, 'API Pricing ($ / 1M tokens)') +
+              ' · ' + (isCustom
+                ? trExt('extModels.pricing.custom', null, 'Custom')
+                : (baseRate ? trExt('extModels.pricing.reference', null, 'Reference') : trExt('extModels.pricing.unpriced', null, 'Unpriced')));
+          };
+          const rateSrc = (hasValidCustomPricing(m.pricing) ? m.pricing : baseRate) || {};
+          syncPricingSummary();
           pricingDetails.appendChild(pricingSum);
           const pGrid = doc.createElement('div');
           pGrid.className = 'ctx-ext-form-grid';
           pGrid.style.marginTop = '8px';
+          const priceInputs = {};
+          const syncPricingFromInputs = () => {
+            const nextPricing = {};
+            let hasAny = false;
+            for (const [k, inpEl] of Object.entries(priceInputs)) {
+              const sp = sanitizeExtPrice(inpEl.value);
+              if (sp !== undefined) {
+                nextPricing[k] = sp;
+                hasAny = true;
+              }
+            }
+            m.pricing = hasAny ? nextPricing : undefined;
+            syncPricingSummary();
+            markDirtyInPlace();
+          };
           for (const [pk, pKey] of [['input', 'extModels.pricing.input'], ['output', 'extModels.pricing.output'], ['cache', 'extModels.pricing.cache'], ['write', 'extModels.pricing.write']]) {
             const pInp = doc.createElement('input');
             pInp.type = 'number';
@@ -2862,11 +3063,8 @@ const {
             pInp.className = 'ctx-ext-input';
             pInp.setAttribute('data-ext-model-input', `${cardKey}:price:${pk}`);
             pInp.value = rateSrc[pk] != null ? String(rateSrc[pk]) : '';
-            pInp.addEventListener('input', () => {
-              const sanitizedPrice = sanitizeExtPrice(pInp.value);
-              m.pricing = { ...(m.pricing || baseRate || {}), [pk]: sanitizedPrice };
-              markDirtyInPlace();
-            });
+            priceInputs[pk] = pInp;
+            pInp.addEventListener('input', syncPricingFromInputs);
             pGrid.appendChild(makeField(trExt(pKey, null, pk), pInp));
           }
           pricingDetails.appendChild(pGrid);
@@ -2913,17 +3111,18 @@ const {
             card.className = 'ctx-ext-model-card';
             card.setAttribute('data-ext-model-id', m.id || '');
 
-            const head = doc.createElement('div');
-            head.className = 'ctx-ext-model-head';
-            head.tabIndex = 0;
-            head.setAttribute('role', 'button');
-            head.setAttribute('aria-expanded', String(isOpen));
+            const drawerId = `ctx-ext-model-drawer-${++extUiElementSeq}`;
+            const displayName = m.label || m.upstreamId || m.id || trExt('extModels.untitledModel', null, 'New Model');
+
+            const headRow = doc.createElement('div');
+            headRow.className = 'ctx-ext-model-head-row';
 
             const sw = doc.createElement('button');
             sw.type = 'button';
             sw.className = 'ctx-ext-switch ctx-ext-switch-sm';
             sw.setAttribute('role', 'switch');
             sw.setAttribute('aria-checked', String(m.enabled !== false));
+            sw.setAttribute('aria-label', displayName);
             sw.addEventListener('click', (ev) => {
               ev.stopPropagation();
               m.enabled = !(m.enabled !== false);
@@ -2933,7 +3132,13 @@ const {
               inPlacePatchCount += 1;
               markDirtyInPlace();
             });
-            head.appendChild(sw);
+            headRow.appendChild(sw);
+
+            const head = doc.createElement('button');
+            head.type = 'button';
+            head.className = 'ctx-ext-model-head';
+            head.setAttribute('aria-expanded', String(isOpen));
+            head.setAttribute('aria-controls', drawerId);
 
             const brand = resolveBrandClient({
               id: m.id,
@@ -2953,7 +3158,6 @@ const {
             titleLine.className = 'ctx-ext-model-title-line';
             const nameSpan = doc.createElement('span');
             nameSpan.className = 'ctx-ext-model-name';
-            const displayName = m.label || m.upstreamId || m.id || trExt('extModels.untitledModel', null, 'New Model');
             nameSpan.textContent = displayName;
             nameSpan.title = displayName;
             titleLine.appendChild(nameSpan);
@@ -2995,6 +3199,22 @@ const {
             meta.appendChild(tags);
             head.appendChild(meta);
 
+            const caretSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            caretSvg.setAttribute('viewBox', '0 0 16 16');
+            caretSvg.setAttribute('fill', 'none');
+            caretSvg.setAttribute('aria-hidden', 'true');
+            caretSvg.classList.add('ctx-ext-model-chevron');
+            if (isOpen) caretSvg.classList.add('is-open');
+            const caretPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            caretPath.setAttribute('d', 'M6 4L10 8L6 12');
+            caretPath.setAttribute('stroke', 'currentColor');
+            caretPath.setAttribute('stroke-width', '1.7');
+            caretPath.setAttribute('stroke-linecap', 'round');
+            caretPath.setAttribute('stroke-linejoin', 'round');
+            caretSvg.appendChild(caretPath);
+            head.appendChild(caretSvg);
+            headRow.appendChild(head);
+
             const quickRmBtn = doc.createElement('button');
             quickRmBtn.type = 'button';
             quickRmBtn.className = 'ctx-ext-model-quick-remove';
@@ -3016,24 +3236,10 @@ const {
               inPlacePatchCount += 1;
               markDirtyInPlace();
             });
-            head.appendChild(quickRmBtn);
-
-            const caretSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            caretSvg.setAttribute('viewBox', '0 0 16 16');
-            caretSvg.setAttribute('fill', 'none');
-            caretSvg.setAttribute('aria-hidden', 'true');
-            caretSvg.classList.add('ctx-ext-model-chevron');
-            if (isOpen) caretSvg.classList.add('is-open');
-            const caretPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-            caretPath.setAttribute('d', 'M6 4L10 8L6 12');
-            caretPath.setAttribute('stroke', 'currentColor');
-            caretPath.setAttribute('stroke-width', '1.7');
-            caretPath.setAttribute('stroke-linecap', 'round');
-            caretPath.setAttribute('stroke-linejoin', 'round');
-            caretSvg.appendChild(caretPath);
-            head.appendChild(caretSvg);
+            headRow.appendChild(quickRmBtn);
 
             const drawer = doc.createElement('div');
+            drawer.id = drawerId;
             drawer.className = 'ctx-ext-model-drawer';
             drawer.hidden = !isOpen;
             let drawerPopulated = false;
@@ -3063,17 +3269,13 @@ const {
 
             head.addEventListener('click', toggleDrawerInPlace);
             head.addEventListener('keydown', (ev) => {
-              if (ev.target !== head) return;
-              if (ev.key === 'Enter' || ev.key === ' ') {
-                ev.preventDefault();
-                toggleDrawerInPlace();
-              } else if (ev.key === 'Escape' && expandedModelKeys.has(cardKey)) {
+              if (ev.key === 'Escape' && expandedModelKeys.has(cardKey)) {
                 ev.preventDefault();
                 toggleDrawerInPlace();
               }
             });
 
-            card.appendChild(head);
+            card.appendChild(headRow);
             card.appendChild(drawer);
             modelsList.appendChild(card);
           });
@@ -3211,6 +3413,7 @@ const {
             doneBtn.className = 'ctx-ext-btn ctx-ext-detect-btn';
             doneBtn.textContent = trExt('extModels.detect.done', null, 'Done');
             doneBtn.addEventListener('click', () => {
+              invalidatePendingDetect();
               cancelDetectSearchRaf();
               resetDetectFilterMemo();
               detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
@@ -3258,23 +3461,38 @@ const {
     async function load(force = false) {
       if (disposed || loading || (loadedOnce && !force)) return;
       if (typeof callApi !== 'function') return;
+      const loadStartEpoch = editEpoch;
       loading = true;
       try {
         const res = await callApi({});
+        if (disposed) return;
         if (res && res.ok && res.config) {
-          const prevConfigJson = loadedOnce ? JSON.stringify(draftConfig) : '';
-          const prevPresetsJson = loadedOnce ? JSON.stringify(presets) : '';
-          const prevPricesJson = loadedOnce ? JSON.stringify(prices) : '';
           const nextLsAttached = Boolean(res.lsAttached || res.connected);
           const nextNeedsLsRestart = Boolean(res.needsLsRestart);
           const nextPresets = Array.isArray(res.presets) ? res.presets : presets;
           const nextPrices = res.prices || prices;
+          const containerNow = typeof getContainer === 'function' ? getContainer() : null;
+          if ((!force && isDirty) || saving || editEpoch !== loadStartEpoch) {
+            if (!presets.length && nextPresets.length) presets = nextPresets;
+            if (!Object.keys(prices).length && nextPrices) prices = nextPrices;
+            lsAttached = nextLsAttached;
+            needsLsRestart = nextNeedsLsRestart;
+            loadedOnce = true;
+            loading = false;
+            lastRenderSkipped = true;
+            syncLsBannerInPlace(containerNow);
+            syncSaveButtonEl(containerNow?.querySelector?.('#ctx-ext-btn-save'));
+            lastRenderSignature = computeRenderSignature();
+            return;
+          }
+          const prevConfigJson = loadedOnce ? JSON.stringify(draftConfig) : '';
+          const prevPresetsJson = loadedOnce ? JSON.stringify(presets) : '';
+          const prevPricesJson = loadedOnce ? JSON.stringify(prices) : '';
           const configUnchanged = loadedOnce
             && !isDirty
             && prevConfigJson === JSON.stringify(res.config)
             && prevPresetsJson === JSON.stringify(nextPresets)
             && prevPricesJson === JSON.stringify(nextPrices);
-          const containerNow = typeof getContainer === 'function' ? getContainer() : null;
           if (configUnchanged && containerNow?.getAttribute?.('data-ext-rendered') === 'true') {
             lsAttached = nextLsAttached;
             needsLsRestart = nextNeedsLsRestart;
@@ -3284,6 +3502,8 @@ const {
             syncSaveButtonEl(containerNow.querySelector?.('#ctx-ext-btn-save'));
             lastRenderSignature = computeRenderSignature();
           } else {
+            invalidatePendingDetect();
+            detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
             draftConfig = structuredClone(res.config);
             presets = nextPresets;
             prices = nextPrices;
@@ -3335,8 +3555,12 @@ const {
               if (m.upstreamId) out.upstreamId = String(m.upstreamId).trim();
               const safeContext = sanitizeExtPositiveInt(m.context, 1, MAX_EXT_TOKENS);
               const safeOutput = sanitizeExtPositiveInt(m.output, 1, MAX_EXT_TOKENS);
+              const safeBudget = sanitizeExtPositiveInt(m.budget, 1, MAX_EXT_TOKENS);
               if (safeContext !== undefined) out.context = safeContext;
               if (safeOutput !== undefined) out.output = safeOutput;
+              if (typeof m.thinking === 'boolean') out.thinking = m.thinking;
+              if (safeBudget !== undefined) out.budget = safeBudget;
+              if (typeof m.codex === 'boolean') out.codex = m.codex;
               if (Array.isArray(m.levels) && m.levels.length > 1) {
                 out.levels = m.levels.slice();
                 out.effort = m.levels.includes(m.effort) ? m.effort : (m.levels.includes('high') ? 'high' : m.levels[0]);
@@ -3398,6 +3622,8 @@ const {
           const curBtn = typeof getContainer === 'function' ? getContainer()?.querySelector?.('#ctx-ext-btn-save') : null;
           if (curBtn) syncSaveButtonEl(curBtn);
         }
+        invalidatePendingDetect();
+        detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
         draftConfig = structuredClone(res.config);
         presets = Array.isArray(res.presets) ? res.presets : presets;
         prices = res.prices || prices;
@@ -3446,6 +3672,7 @@ const {
     }
 
     function unmount() {
+      invalidatePendingDetect();
       cancelDetectSearchRaf();
       inPlaceSwitchProviderFn = null;
       if (typeof outsideClickCleanup === 'function') {
@@ -3479,8 +3706,10 @@ const {
           inPlaceSwitchProviderFn(key);
           return;
         }
+        invalidatePendingDetect();
         cancelDetectSearchRaf();
         resetDetectFilterMemo();
+        detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
         activeProviderKey = key;
         render();
       },
@@ -3491,6 +3720,9 @@ const {
         lsAttached,
         needsLsRestart,
         isDirty,
+        editEpoch,
+        detectReqSeq,
+        detectLoading: Boolean(detectState.loading),
         providerCount: workingProviders.length,
         renderCount,
         lastRenderSkipped,
@@ -3511,7 +3743,9 @@ const {
     createExternalModelsController,
     buildExternalModelsCenterCss,
     prepareDetectEntriesSearchIndex,
-    filterDetectEntries
+    filterDetectEntries,
+    resolveBrandClient,
+    createBrandSvgElement
   };
 
   if (typeof module !== 'undefined' && module.exports) {
