@@ -27,9 +27,21 @@ const nativePluginFiles = files(nativeInstaller, /const NATIVE_PLUGIN_FILES = \[
 const restoreSrc = fs.readFileSync(resolveRepoSource('restore.js'), 'utf8');
 const restoreAdditions = files(restoreSrc, /const additions = \[([\s\S]*?)\];/);
 const mandatoryRuntimeModules = [
+  'cloudcode-proxy.js',
+  'custom-generation.js',
+  'custom-models.js',
+  'host-guard.js',
+  'host-recovery.js',
+  'live-i18n.js',
+  'local-api.js',
+  'meter-accounts.js',
+  'meter-autoguard.js',
   'meter-cli-monitor.js',
   'meter-cli-launcher.js',
   'meter-context-unlock.js',
+  'meter-enhance.js',
+  'meter-file-reveal.js',
+  'meter-rehydrate.js',
   'meter-renderer.js',
   'meter-core.js',
   'meter-collector.js',
@@ -43,6 +55,7 @@ const mandatoryRuntimeModules = [
   'meter-community-submit.js',
   'meter-metrics-spec.js',
   'meter-session-batch.js',
+  'meter-session-export.js',
   'meter-session-storage-stats.js',
   'meter-session-search-index.js',
   'meter-workspace-fs.js',
@@ -50,6 +63,12 @@ const mandatoryRuntimeModules = [
   'meter-webhook.js',
   'meter-mcp.js',
   'meter-config-sync.js',
+  'model-icons.js',
+  'model-pricing.js',
+  'native-bin.js',
+  'provider-catalog.js',
+  'role-picker.js',
+  'swarm-native-bridge.js',
   'wsl-bridge-utils.js'
 ];
 for (const file of mandatoryRuntimeModules) {
@@ -70,6 +89,104 @@ for (const file of common) {
 }
 for (const file of nativePluginFiles) {
   if (!fs.existsSync(resolveRepoSource(file))) throw new Error('Missing native plugin source. ' + file);
+}
+function normalizeManifestRelPath(absFilePath) {
+  const rel = path.relative(root, absFilePath).replace(/\\/g, '/');
+  if (rel.startsWith('lib/')) return rel.slice(4);
+  return rel;
+}
+function resolveLocalDependencyFile(fromFilePath, specifier, isPluginRootRelative) {
+  if (!specifier || typeof specifier !== 'string') return null;
+  const cleaned = specifier.trim();
+  if (!cleaned) return null;
+  if (!isPluginRootRelative && !cleaned.startsWith('.')) return null;
+  const baseDir = isPluginRootRelative ? root : path.dirname(fromFilePath);
+  const candidates = [];
+  const rawTargets = isPluginRootRelative
+    ? [path.resolve(root, cleaned), path.resolve(root, 'lib', cleaned)]
+    : [path.resolve(baseDir, cleaned)];
+  for (const target of rawTargets) {
+    if (path.extname(target)) {
+      candidates.push(target);
+    } else {
+      candidates.push(target + '.js', target + '.mjs', target + '.cjs', target + '.json');
+    }
+  }
+  for (const cand of candidates) {
+    const rel = path.relative(root, cand);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    try {
+      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) return cand;
+    } catch { }
+  }
+  return null;
+}
+function collectStaticLocalDependencies(entryRelPaths) {
+  const queue = [];
+  const visited = new Set();
+  const discovered = new Map();
+  for (const entryRel of entryRelPaths) {
+    const full = resolveRepoSource(entryRel);
+    if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+      const normalized = path.resolve(full);
+      if (!visited.has(normalized)) {
+        visited.add(normalized);
+        queue.push(normalized);
+      }
+    }
+  }
+  while (queue.length > 0) {
+    const currentFile = queue.shift();
+    let src = '';
+    try { src = fs.readFileSync(currentFile, 'utf8'); } catch { continue; }
+    if (!src.trim()) continue;
+    const refs = [];
+    for (const m of src.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      refs.push({ spec: m[1], pluginRoot: false });
+    }
+    for (const m of src.matchAll(/\bresolvePluginModule\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      refs.push({ spec: m[1], pluginRoot: true });
+    }
+    for (const m of src.matchAll(/\brequire\s*\(\s*join\s*\(\s*PLUGIN_ROOT\s*,\s*['"]([^'"]+)['"]\s*\)\s*\)/g)) {
+      refs.push({ spec: m[1], pluginRoot: true });
+    }
+    for (const m of src.matchAll(/\bimport\s+(?:[^'"\n]*?\s+from\s+)?['"]([^'"]+)['"]/g)) {
+      refs.push({ spec: m[1], pluginRoot: false });
+    }
+    for (const m of src.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      refs.push({ spec: m[1], pluginRoot: false });
+    }
+    const fromRel = path.relative(root, currentFile).replace(/\\/g, '/');
+    for (const ref of refs) {
+      const resolved = resolveLocalDependencyFile(currentFile, ref.spec, ref.pluginRoot);
+      if (!resolved) continue;
+      const manifestRel = normalizeManifestRelPath(resolved);
+      if (!discovered.has(manifestRel)) {
+        discovered.set(manifestRel, fromRel);
+      }
+      if (!visited.has(resolved) && /\.(?:[cm]?js)$/i.test(resolved)) {
+        visited.add(resolved);
+        queue.push(resolved);
+      }
+    }
+  }
+  return discovered;
+}
+const commonSet = new Set(common);
+const nativePluginSet = new Set(nativePluginFiles);
+const staticGraphEntries = [
+  'sidecars/panel/main.mjs',
+  'lib/live-host.js',
+  'lib/native-plugin-installer.js'
+];
+const staticDependencies = collectStaticLocalDependencies(staticGraphEntries);
+for (const [depRel, importedBy] of staticDependencies.entries()) {
+  if (!commonSet.has(depRel)) {
+    throw new Error(`Missing static runtime dependency in COMMON_FILES: ${depRel} (referenced by ${importedBy})`);
+  }
+  if (!nativePluginSet.has(depRel)) {
+    throw new Error(`Missing static runtime dependency in NATIVE_PLUGIN_FILES: ${depRel} (referenced by ${importedBy})`);
+  }
 }
 const nativeBinJsPath = resolveRepoSource('native-bin.js');
 const versionRsPath = path.join(root, 'native', 'acv-native', 'src', 'version.rs');
