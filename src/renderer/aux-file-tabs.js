@@ -271,19 +271,40 @@
     return allowScripts === true ? 'allow-scripts' : '';
   }
 
+  function appendPreviewTicketScriptsParam(ticketUrl, allowScripts) {
+    const raw = String(ticketUrl || '').trim();
+    const scriptsVal = allowScripts === true ? '1' : '0';
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw);
+      parsed.searchParams.set('scripts', scriptsVal);
+      return parsed.toString();
+    } catch {
+      const hashIdx = raw.indexOf('#');
+      const base = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+      const hash = hashIdx >= 0 ? raw.slice(hashIdx) : '';
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}scripts=${scriptsVal}${hash}`;
+    }
+  }
+
   function buildSafeHtmlSandboxSrcdoc(rawHtml, allowScripts = false) {
     const cspPolicy = allowScripts === true
       ? "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none';"
       : "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none';";
     const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspPolicy}">`;
     const html = String(rawHtml || '').replace(/^\ufeff/, '');
+    const headOpenMatch = html.match(/^((?:\s*<!doctype\b[^>]*>)?\s*(?:<html\b[^>]*>\s*)?<head\b[^>]*>)/i);
+    if (headOpenMatch) {
+      return `${headOpenMatch[1]}${metaTag}${html.slice(headOpenMatch[1].length)}`;
+    }
+    const htmlOpenMatch = html.match(/^((?:\s*<!doctype\b[^>]*>)?\s*<html\b[^>]*>)/i);
+    if (htmlOpenMatch) {
+      return `${htmlOpenMatch[1]}<head>${metaTag}</head>${html.slice(htmlOpenMatch[1].length)}`;
+    }
     const doctypeMatch = html.match(/^(\s*<!doctype\b[^>]*>)/i);
     if (doctypeMatch) {
-      const rest = html.slice(doctypeMatch[1].length);
-      return `${doctypeMatch[1]}${metaTag}${rest}`;
-    }
-    if (/^\s*<html\b[^>]*>/i.test(html)) {
-      return html.replace(/^(\s*<html\b[^>]*>)/i, `$1${metaTag}`);
+      return `${doctypeMatch[1]}<head>${metaTag}</head>${html.slice(doctypeMatch[1].length)}`;
     }
     return `<!doctype html><html><head><meta charset="utf-8">${metaTag}</head><body>${html}</body></html>`;
   }
@@ -982,8 +1003,25 @@
         return k === 'Enter' || k === ' ' || k === 'Spacebar';
       };
 
-      for (const tab of bucket.tabs) {
+      const focusTabButtonById = (targetTabId) => {
+        if (!targetTabId) return;
+        const roots = [currentStripEl, doc].filter(Boolean);
+        for (const root of roots) {
+          if (typeof root.querySelector !== 'function') continue;
+          const nextBtn = root.querySelector(`button[data-ag-aux-file-tab="true"][data-tab-id="${targetTabId}"]`);
+          if (nextBtn && typeof nextBtn.focus === 'function') {
+            try { nextBtn.focus(); } catch { }
+            return;
+          }
+        }
+      };
+
+      const hasActiveFileTab = bucket.tabs.some((t) => t.id === bucket.activeTabId);
+
+      for (let tabIdx = 0; tabIdx < bucket.tabs.length; tabIdx += 1) {
+        const tab = bucket.tabs[tabIdx];
         const isAct = tab.id === bucket.activeTabId;
+        const isTabbable = hasActiveFileTab ? isAct : tabIdx === 0;
         const wrap = doc.createElement('div');
         wrap.className = 'agy-aux-tab ag-aux-file-tab-wrap';
         wrap.setAttribute('data-ag-aux-file-tab-wrap', 'true');
@@ -996,7 +1034,7 @@
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = 'ag-aux-file-tab-activate';
-        btn.tabIndex = 0;
+        btn.tabIndex = isTabbable ? 0 : -1;
         btn.setAttribute('role', 'tab');
         btn.setAttribute('data-tab-id', tab.id);
         btn.setAttribute('data-ag-aux-file-tab', 'true');
@@ -1042,7 +1080,27 @@
             e.preventDefault();
             e.stopPropagation();
             activateTab(tab.id);
+            return;
           }
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          const k = String(e?.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          const curBucket = getConvState();
+          const count = curBucket.tabs.length;
+          if (!count) return;
+          const curIdx = curBucket.tabs.findIndex((t) => t.id === tab.id);
+          if (curIdx < 0) return;
+          let nextIdx = curIdx;
+          if (k === 'ArrowRight') nextIdx = (curIdx + 1) % count;
+          else if (k === 'ArrowLeft') nextIdx = (curIdx - 1 + count) % count;
+          else if (k === 'Home') nextIdx = 0;
+          else if (k === 'End') nextIdx = count - 1;
+          e.preventDefault();
+          e.stopPropagation();
+          const nextTab = curBucket.tabs[nextIdx];
+          if (!nextTab) return;
+          activateTab(nextTab.id);
+          focusTabButtonById(nextTab.id);
         });
         btn.addEventListener('auxclick', (e) => {
           if (e.button === 1) {
@@ -1083,6 +1141,9 @@
           if (!tab.dirty) tab._pendingCloseWarned = false;
           tab.conflictMtime = null;
           emitToast(copy.savedToast, 'ok');
+          if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) {
+            scheduleHtmlTicketRefreshForTabs([tab]);
+          }
         } else if (res?.errorCode === 'conflict_mtime') {
           tab.conflictMtime = res.currentMtimeMs || Date.now();
         } else {
@@ -1388,12 +1449,10 @@
         const iframe = doc.createElement('iframe');
         iframe.setAttribute('data-testid', 'ag-aux-html-sandbox-iframe');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
+        iframe.setAttribute('sandbox', getSandboxAttr(tab.allowScripts));
         if (tab.previewTicket?.url) {
-
-          iframe.setAttribute('sandbox', tab.allowScripts ? 'allow-scripts allow-same-origin' : '');
-          iframe.src = `${tab.previewTicket.url}?scripts=${tab.allowScripts ? '1' : '0'}`;
+          iframe.src = appendPreviewTicketScriptsParam(tab.previewTicket.url, tab.allowScripts);
         } else {
-          iframe.setAttribute('sandbox', getSandboxAttr(tab.allowScripts));
           iframe.srcdoc = buildSafeHtmlSandboxSrcdoc(tab.content, tab.allowScripts);
         }
         stage.appendChild(iframe);
@@ -1626,14 +1685,30 @@
       return key.endsWith(sep) ? key : `${key}${sep}`;
     }
 
+    function scheduleHtmlTicketRefreshForTabs(tabs) {
+      if (!Array.isArray(tabs) || tabs.length === 0 || typeof options.onWorkspaceFs !== 'function') return;
+      const seen = new Set();
+      for (const tab of tabs) {
+        if (!tab || seen.has(tab)) continue;
+        seen.add(tab);
+        if (!HTML_EXT_RE.test(tab.name) || tab.isBinary) continue;
+        void refreshTabHtmlPreviewTicket(tab, null).then((shouldRender) => {
+          if (shouldRender && !disposed && isTabStillOpen(tab) && getConvState().activeTabId === tab.id) {
+            renderActiveTabBody();
+          }
+        });
+      }
+    }
+
     function applyPathRelocation(oldPath, newPath, explicitName = '') {
       const oldKey = normalizePathKey(oldPath);
-      if (!oldKey || !newPath) return;
+      if (!oldKey || !newPath) return [];
       const oldPrefix = pathPrefixForKey(oldKey);
       const oldBaseLen = extractDisplayLocalPath(oldPath).length;
       const newBase = String(newPath).replace(/[\\/]+$/, '');
       const useBackslash = /^[A-Za-z]:\\/.test(newBase) || (newBase.includes('\\') && !newBase.includes('/'));
       const sep = useBackslash ? '\\' : '/';
+      const relocatedHtmlTabs = [];
       for (const bucket of tabsByConversation.values()) {
         for (const tab of bucket.tabs) {
           if (tab.pathKey === oldKey) {
@@ -1641,6 +1716,8 @@
             tab.realPath = newPath;
             tab.pathKey = normalizePathKey(newPath);
             tab.name = explicitName || newPath.split(/[\\/]/).pop() || tab.name;
+            tab.ext = tab.name.includes('.') ? '.' + tab.name.split('.').pop().toLowerCase() : '';
+            if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) relocatedHtmlTabs.push(tab);
           } else if (tab.pathKey.startsWith(oldPrefix)) {
             releaseTabPreviewTicket(tab);
             const curDisplay = extractDisplayLocalPath(tab.realPath);
@@ -1648,9 +1725,12 @@
             const nextFull = relTail ? `${newBase}${sep}${useBackslash ? relTail.replace(/\//g, '\\') : relTail.replace(/\\/g, '/')}` : newBase;
             tab.realPath = nextFull;
             tab.pathKey = normalizePathKey(nextFull);
+            if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) relocatedHtmlTabs.push(tab);
           }
         }
       }
+      scheduleHtmlTicketRefreshForTabs(relocatedHtmlTabs);
+      return relocatedHtmlTabs;
     }
 
     function handleWorkspaceFileMutated(res) {
@@ -1667,6 +1747,20 @@
         }
         renderTabStrip();
         if (getConvState().activeTabId) renderActiveTabBody();
+      } else if (
+        (res.action === 'write' || res.action === 'modify' || res.action === 'update' || res.action === 'change' || res.action === 'save')
+        && (res.realPath || res.path)
+      ) {
+        const modKey = normalizePathKey(res.realPath || res.path);
+        const affectedHtmlTabs = [];
+        for (const bucket of tabsByConversation.values()) {
+          for (const tab of bucket.tabs) {
+            if (tab.pathKey === modKey && HTML_EXT_RE.test(tab.name) && !tab.isBinary) {
+              affectedHtmlTabs.push(tab);
+            }
+          }
+        }
+        scheduleHtmlTicketRefreshForTabs(affectedHtmlTabs);
       } else if (res.action === 'trash' && res.realPath) {
         const delKey = normalizePathKey(res.realPath);
         const delPrefix = pathPrefixForKey(delKey);
@@ -1759,6 +1853,7 @@
     AUX_FILE_TABS_I18N,
     isNativePassthroughFile,
     getSandboxAttr,
+    appendPreviewTicketScriptsParam,
     buildSafeHtmlSandboxSrcdoc,
     createAuxFileTabsController
   };
