@@ -1,3 +1,63 @@
+# v1.1.18
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.18_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.18_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.18_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.18.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **全局流畅度重构、53% Shadow DOM 瘦身与 30ms 内零黑洞模式秒切**. 挂载新版 `#fsp-root` 工作台时跳过旧版 `#ctx-bento-grid` 重复渲染, 引入 `computeMemoizedSessionBreakdown` 步级指纹缓存、隐藏设置页按需渲染、`getPalette` 计算样式 TTL 缓存、精简态心跳静默短路与 16 会话 LRU 回收, 将 Shadow DOM 节点压减 53.3% (`10,125 -> 4,724`) 且点击同步切入耗时压至 `30.5ms`. 同时在完整切回精简模式时立即释放宿主百分比弹性壳宽度 (`rightVoidPx = 0`), 彻底消除右侧空白黑洞.
+- **右侧工作台侧边栏自愈拖宽 (`340px–680px`)、窄宽自适应排版与布局防抖修复**. 修复多轮切换后 `#dock-aux-resizer` 隐藏状态与 `<340px` 过窄锁死问题并增加自动安全宽度恢复, 实现 `<460px` 双列与 `<300px` 单列 KPI 自适应卡片、命令审计单空态收敛、固定比例零跳动图片预览灯箱、左栏 `Ctrl+1..5` 残留快捷键徽标自愈、右上角窗口控制区悬浮球避让及宽幅底栏展示.
+- **13 项核心指标统一数据源与双缓存口径规范**. 新增 `lib/meter-metrics-spec.js` 与 `docs/METRICS_SPECIFICATION.md`, 统一全界面上下文占用率为 1 位小数百分比, 明确区分 `本轮缓存` 与 `累计缓存` 双标签展示, 并收敛多账号额度回退链路.
+- **全能型会话批量管理、实时磁盘占用清理中心与 `Ctrl+K` 四维检索实用套件 (21 国语言对齐)**. 新增左栏会话批量多选动作坞 (支持批量置顶、归档、`#tag` 标签、状态切换、合并导出、跨窗口交接简报、带 SHA-256 备份与一键撤销的跨项目无损迁移及安全删除), 新增左栏占用微标、顶栏四分类悬浮磁盘明细与存储清理中心 (含空间膨胀健康快诊顾问与安全回收过期临时缓存), 新增 `Ctrl+K` 全局命令面板、中英双字组全文 + `#tag` 组合检索、代码块另存为与表格 TSV 提取、长会话上下问跳转与书签及自定义快捷键, 全链路打通 ASAR Preload IPC、`live-host` 与原生插件 Sidecar.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+</details>
+
+<details id="v1118-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.18_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.18_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.18_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.18.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Global Smoothness Refactoring, 53.3% Shadow DOM Reduction, and Sub-Frame Zero-Void Mode Switching**. Skipped duplicate legacy `#ctx-bento-grid` rendering when `#fsp-root` is mounted, added `computeMemoizedSessionBreakdown`, lazy settings rendering, `getPalette` computed-style TTL caching, idle heartbeat short-circuiting, and 16-entry LRU cache compaction (`10,125 -> 4,724` Shadow DOM nodes, `30.5ms` average click switch). Collapsed percentage flex host shells on `Full -> Compact` transitions (`rightVoidPx = 0`) to eliminate right-side blank voids.
+- **Self-Healing `340px–680px` Aux Dock Resizer, Narrow-Width Responsive Layout, and Zero-Jitter Lightbox**. Restored `#dock-aux-resizer` visibility across rapid mode cycles with automatic `<340px -> 380px` safe width recovery, responsive 2-col/1-col KPI grids, single Command Audit empty state, fixed-ratio zero-shift media lightbox, stuck `Ctrl+1..5` sidebar shortcut badge healing, top-right window-controls orb exclusion, and full-width bottom status bar.
+- **Unified 13-Metric Specification and Distinct Turn vs. Cumulative Cache Labels**. Added `lib/meter-metrics-spec.js` and `docs/METRICS_SPECIFICATION.md` enforcing 1-decimal context percentages, explicit Turn Cache vs. Cumulative Cache labeling, and account-scoped quota fallback.
+- **Session Batch Manager, Live Disk Usage & Storage Cleanup Center, and `Ctrl+K` Productivity Suite (21 Locales)**. Added multi-select session batch actions (pin, archive, `#tag`, status, export, cross-window handoff brief, and SHA-256 vaulted undoable cross-project migration/delete), sidebar disk micro-badges with topbar 4-category breakdown popover and Storage Cleanup Center (with Storage Health Quick-Advisor), plus `Ctrl+K` command palette, CJK bigram + `#tag` 4D search, code Save As / Markdown TSV table extractor, question navigation/bookmarks, and customizable shortcuts across ASAR IPC, `live-host`, and native plugin sidecar.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+
+</details>
+
+## v1.1.18 - 2026-12-24
+
+### 简体中文
+- 完成全局流畅度重构与渲染瘦身, 跳过旧版重复 Bento 渲染并引入步级分解记忆化、隐藏面板懒渲染、`getPalette` TTL 缓存、精简态静默心跳短路、`MutationObserver` 零自激重入锁与 16 会话 LRU 缓存回收, Shadow DOM 节点减少 53.3% (`10,125 -> 4,724`), `Compact <-> Full` 连续 20 次切换零右侧黑洞 (`rightVoidPx = 0`).
+- 修复右侧辅助侧边栏 `#dock-aux-resizer` 显隐与 `<340px` 过窄自愈恢复 (`340px / 380px / 680px` 自由拖宽), 实装窄宽 `2 列 / 1 列` 自适应 KPI 卡片、顶栏紧邻标签排序 (`对话 / 上下文解剖 / 请求流谱 / 时间线 / 完整工作台 / 编队`)、`>150` 行请求流谱虚拟滚动、固定比例零抽搐灯箱、左栏残留快捷键徽标自愈、右上角悬浮球避让及 `lib/meter-metrics-spec.js` 十三项统一指标口径.
+- 新增会话批量多选管理与跨项目无损迁移 (`lib/meter-session-batch.js` + `src/renderer/session-batch-manager.js`)、会话实时磁盘占用微标与存储清理中心及空间膨胀快诊 (`lib/meter-session-storage-stats.js` + `src/renderer/session-storage-ui.js`)、`Ctrl+K` 全局命令面板与中英 `#tag` 四维检索/代码块另存为/表格 TSV 提取/长会话书签导航 (`lib/meter-session-search-index.js` + `src/renderer/command-palette-and-nav.js`), 全量补齐 21 国语言包 (`7,756` 键) 与 ASAR / `live-host` / Sidecar 三端路由.
+
+### English
+- Shipped global performance refactoring skipping duplicate legacy Bento rendering, adding memoized session breakdown, lazy hidden-panel rendering, `getPalette` TTL caching, compact heartbeat short-circuiting, reentrancy-locked `MutationObserver` filtering, and 16-entry LRU cache compaction (`53.3%` fewer Shadow DOM nodes; `0px` right void across 20 `Full <-> Compact` cycles).
+- Fixed `#dock-aux-resizer` visibility and `<340px -> 380px` safe width self-healing across `340px–680px` drag ranges, added narrow-width 2-col/1-col responsive KPI grids, adjacent topbar view tabs, `>150`-row virtualized request table, zero-jitter fixed-flex lightbox, sidebar shortcut badge healing, top-right orb exclusion, and the 13-metric `lib/meter-metrics-spec.js` specification.
+- Added Session Batch Manager & SHA-256 vaulted undoable cross-project migration, live per-session disk micro-badges & Storage Cleanup Center with Bloat Health Quick-Advisor, and `Ctrl+K` Command Palette with CJK bigram + `#tag` 4D search, code Save As, TSV table extraction, question bookmarks, and customizable shortcuts across all 21 locales (`7,756` keys) and ASAR / `live-host` / Sidecar bridges.
+
 # v1.1.17
 
 <details open>
@@ -42,7 +102,67 @@
 
 </details>
 
-## v1.1.17 - 2026-12-24
+## v1.1.18
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.18_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.18_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.18_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.18.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **全局流畅度重构、53% Shadow DOM 瘦身与 30ms 内零黑洞模式秒切**. 挂载新版 `#fsp-root` 工作台时跳过旧版 `#ctx-bento-grid` 重复渲染, 引入 `computeMemoizedSessionBreakdown` 步级指纹缓存、隐藏设置页按需渲染、`getPalette` 计算样式 TTL 缓存、精简态心跳静默短路与 16 会话 LRU 回收, 将 Shadow DOM 节点压减 53.3% (`10,125 -> 4,724`) 且点击同步切入耗时压至 `30.5ms`. 同时在完整切回精简模式时立即释放宿主百分比弹性壳宽度 (`rightVoidPx = 0`), 彻底消除右侧空白黑洞.
+- **右侧工作台侧边栏自愈拖宽 (`340px–680px`)、窄宽自适应排版与布局防抖修复**. 修复多轮切换后 `#dock-aux-resizer` 隐藏状态与 `<340px` 过窄锁死问题并增加自动安全宽度恢复, 实现 `<460px` 双列与 `<300px` 单列 KPI 自适应卡片、命令审计单空态收敛、固定比例零跳动图片预览灯箱、左栏 `Ctrl+1..5` 残留快捷键徽标自愈、右上角窗口控制区悬浮球避让及宽幅底栏展示.
+- **13 项核心指标统一数据源与双缓存口径规范**. 新增 `lib/meter-metrics-spec.js` 与 `docs/METRICS_SPECIFICATION.md`, 统一全界面上下文占用率为 1 位小数百分比, 明确区分 `本轮缓存` 与 `累计缓存` 双标签展示, 并收敛多账号额度回退链路.
+- **全能型会话批量管理、实时磁盘占用清理中心与 `Ctrl+K` 四维检索实用套件 (21 国语言对齐)**. 新增左栏会话批量多选动作坞 (支持批量置顶、归档、`#tag` 标签、状态切换、合并导出、跨窗口交接简报、带 SHA-256 备份与一键撤销的跨项目无损迁移及安全删除), 新增左栏占用微标、顶栏四分类悬浮磁盘明细与存储清理中心 (含空间膨胀健康快诊顾问与安全回收过期临时缓存), 新增 `Ctrl+K` 全局命令面板、中英双字组全文 + `#tag` 组合检索、代码块另存为与表格 TSV 提取、长会话上下问跳转与书签及自定义快捷键, 全链路打通 ASAR Preload IPC、`live-host` 与原生插件 Sidecar.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+</details>
+
+<details id="v1118-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.18_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.18_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.18_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.18.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Global Smoothness Refactoring, 53.3% Shadow DOM Reduction, and Sub-Frame Zero-Void Mode Switching**. Skipped duplicate legacy `#ctx-bento-grid` rendering when `#fsp-root` is mounted, added `computeMemoizedSessionBreakdown`, lazy settings rendering, `getPalette` computed-style TTL caching, idle heartbeat short-circuiting, and 16-entry LRU cache compaction (`10,125 -> 4,724` Shadow DOM nodes, `30.5ms` average click switch). Collapsed percentage flex host shells on `Full -> Compact` transitions (`rightVoidPx = 0`) to eliminate right-side blank voids.
+- **Self-Healing `340px–680px` Aux Dock Resizer, Narrow-Width Responsive Layout, and Zero-Jitter Lightbox**. Restored `#dock-aux-resizer` visibility across rapid mode cycles with automatic `<340px -> 380px` safe width recovery, responsive 2-col/1-col KPI grids, single Command Audit empty state, fixed-ratio zero-shift media lightbox, stuck `Ctrl+1..5` sidebar shortcut badge healing, top-right window-controls orb exclusion, and full-width bottom status bar.
+- **Unified 13-Metric Specification and Distinct Turn vs. Cumulative Cache Labels**. Added `lib/meter-metrics-spec.js` and `docs/METRICS_SPECIFICATION.md` enforcing 1-decimal context percentages, explicit Turn Cache vs. Cumulative Cache labeling, and account-scoped quota fallback.
+- **Session Batch Manager, Live Disk Usage & Storage Cleanup Center, and `Ctrl+K` Productivity Suite (21 Locales)**. Added multi-select session batch actions (pin, archive, `#tag`, status, export, cross-window handoff brief, and SHA-256 vaulted undoable cross-project migration/delete), sidebar disk micro-badges with topbar 4-category breakdown popover and Storage Cleanup Center (with Storage Health Quick-Advisor), plus `Ctrl+K` command palette, CJK bigram + `#tag` 4D search, code Save As / Markdown TSV table extractor, question navigation/bookmarks, and customizable shortcuts across ASAR IPC, `live-host`, and native plugin sidecar.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+
+</details>
+
+## v1.1.18 - 2026-12-24
+
+### 简体中文
+- 完成全局流畅度重构与渲染瘦身, 跳过旧版重复 Bento 渲染并引入步级分解记忆化、隐藏面板懒渲染、`getPalette` TTL 缓存、精简态静默心跳短路、`MutationObserver` 零自激重入锁与 16 会话 LRU 缓存回收, Shadow DOM 节点减少 53.3% (`10,125 -> 4,724`), `Compact <-> Full` 连续 20 次切换零右侧黑洞 (`rightVoidPx = 0`).
+- 修复右侧辅助侧边栏 `#dock-aux-resizer` 显隐与 `<340px` 过窄自愈恢复 (`340px / 380px / 680px` 自由拖宽), 实装窄宽 `2 列 / 1 列` 自适应 KPI 卡片、顶栏紧邻标签排序 (`对话 / 上下文解剖 / 请求流谱 / 时间线 / 完整工作台 / 编队`)、`>150` 行请求流谱虚拟滚动、固定比例零抽搐灯箱、左栏残留快捷键徽标自愈、右上角悬浮球避让及 `lib/meter-metrics-spec.js` 十三项统一指标口径.
+- 新增会话批量多选管理与跨项目无损迁移 (`lib/meter-session-batch.js` + `src/renderer/session-batch-manager.js`)、会话实时磁盘占用微标与存储清理中心及空间膨胀快诊 (`lib/meter-session-storage-stats.js` + `src/renderer/session-storage-ui.js`)、`Ctrl+K` 全局命令面板与中英 `#tag` 四维检索/代码块另存为/表格 TSV 提取/长会话书签导航 (`lib/meter-session-search-index.js` + `src/renderer/command-palette-and-nav.js`), 全量补齐 21 国语言包 (`7,756` 键) 与 ASAR / `live-host` / Sidecar 三端路由.
+
+### English
+- Shipped global performance refactoring skipping duplicate legacy Bento rendering, adding memoized session breakdown, lazy hidden-panel rendering, `getPalette` TTL caching, compact heartbeat short-circuiting, reentrancy-locked `MutationObserver` filtering, and 16-entry LRU cache compaction (`53.3%` fewer Shadow DOM nodes; `0px` right void across 20 `Full <-> Compact` cycles).
+- Fixed `#dock-aux-resizer` visibility and `<340px -> 380px` safe width self-healing across `340px–680px` drag ranges, added narrow-width 2-col/1-col responsive KPI grids, adjacent topbar view tabs, `>150`-row virtualized request table, zero-jitter fixed-flex lightbox, sidebar shortcut badge healing, top-right orb exclusion, and the 13-metric `lib/meter-metrics-spec.js` specification.
+- Added Session Batch Manager & SHA-256 vaulted undoable cross-project migration, live per-session disk micro-badges & Storage Cleanup Center with Bloat Health Quick-Advisor, and `Ctrl+K` Command Palette with CJK bigram + `#tag` 4D search, code Save As, TSV table extraction, question bookmarks, and customizable shortcuts across all 21 locales (`7,756` keys) and ASAR / `live-host` / Sidecar bridges.
+
+# v1.1.17 - 2026-12-24
 
 ### 简体中文
 - 修复仓库更名为 `elvisc06/antigravity-context-viewer` 后在线更新器 `isOfficialAssetDownloadUrl` 拒绝安装及外链白名单拦截问题 (#509), 同时兼容新旧双仓库路径并保持第三方地址与路径穿越严格拦截 (`v1.1.16` 及更早版本用户手动覆盖升级一次即可恢复应用内自动更新).

@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.17 (2026-12-24)</b> · 修复仓库所有者更名为 <code>elvisc06/antigravity-context-viewer</code> 后在线更新下载白名单误拦与社区讨论 HTTP 301 断连问题, 支持新旧双仓库路径校验、4 跳安全重定向跟随、ETag 304 条件请求与限流离线持久化缓存兜底 (解决 #509) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.18 (2026-12-24)</b> · 全局流畅度重构压减 53% Shadow DOM 节点并实现 30ms 内精简与完整模式零黑洞秒切, 修复右侧工作台侧边栏拖拽与 340–680px 自适应排版, 统一 13 项指标口径, 新增会话批量管理与跨项目无损迁移、会话实时磁盘占用与存储清理中心、以及 <code>Ctrl+K</code> 全局命令面板与中英 <code>#tag</code> 四维检索 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
