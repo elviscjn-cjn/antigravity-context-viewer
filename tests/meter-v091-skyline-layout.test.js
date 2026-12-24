@@ -393,7 +393,7 @@ test('v0.9.1 第20轮 / A: Skyline 拖拽保持 absolute 不切 fixed，结束�
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   assert.match(src, /const skylineEngine = grid\.getAttribute\?\.\('data-layout-engine'\) === 'skyline';/,
     'Skyline 拖拽必须先判定排版引擎');
-  assert.match(src, /if \(skylineEngine\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*card\.style\.position = 'absolute';/,
+  assert.match(src, /if \(skylineEngine\) \{\s*(?:\/\/[^\n]*\n\s*)*card\.style\.position = 'absolute';/,
     'Skyline 下必须保持 absolute，严禁切 fixed');
   assert.match(src, /card\.style\.zIndex = '100';/, 'Skyline 拖拽只抬 z-index');
   assert.match(src, /card\.style\.willChange = 'translate';/, '必须用 translate 跟随指针');

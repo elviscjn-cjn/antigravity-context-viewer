@@ -91,7 +91,7 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
 
   // 1.1a 自定义目录宿主路径自动探测闭环（process.resourcesPath & host-guard-state.json & 默认进入首屏自动刷新）
-  assert.match(MAIN_SRC, /未指定具体子页时[\s\S]{0,260}refreshHostInstallPathStatus\(\)/, '首次进入 Context Viewer 默认首屏必须主动刷新宿主安装路径状态');
+  assert.match(MAIN_SRC, /activeSub === 'visual'\)\s*\{[\s\S]{0,650}return;\s*\}[\s\S]{0,260}refreshHostInstallPathStatus\(\)/, '首次进入 Context Viewer 默认首屏必须主动刷新宿主安装路径状态');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-r2-hostpath-'));
   try {
     const resDir = path.join(tmpDir, 'CustomApp', 'resources');

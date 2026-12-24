@@ -464,7 +464,7 @@ test('Batch03 归档弹窗不应被误判为宿主设置页、三栏共存与 PR
 test('Batch03 Gemini 4 Neon 归属不被末尾空子调用挤掉、Issue #114 速度口径与 Issue #117 设置', () => {
   // 3.1 本轮汇总模型归属函数存在且处理单调用/多调用/末尾空子调用/全缺证据
   assert.match(MAIN_SOURCE, /const resolveTurnFooterModelInfo = \(\) =>/, '必须实现独立本轮汇总模型归属函数');
-  assert.match(MAIN_SOURCE, /未返回可靠模型标识/, '全部子调用缺模型时必须记录明确原因而非盲猜');
+  assert.match(MAIN_SOURCE, /unknownReason:\s*rawMissing\s*\?\s*t\('turnHover\.unknownModelId'[^)]*\)\s*:\s*t\('turnHover\.unknownModelNoId'\)/, '全部子调用缺模型时必须记录明确原因而非盲猜');
 
   // 3.2 Issue #114 速度口径精确数值验证（123575 / 1377.42s = 89.7 tok/s，123575 / 3031.97s = 40.8 tok/s）
   const outTokens = 123575;

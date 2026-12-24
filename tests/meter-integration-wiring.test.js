@@ -532,7 +532,10 @@ test('双轨手动刷新动画接线：退零 180ms / 空槽 60ms / 回长 420ms
   assert.match(mainJs, /const animateTrack = Boolean\(el\('ctx-main-track'\)\) && !isReducedMotionPreferred\(\);/);
   assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*\.ctx-main-track\[data-track-phase\]/);
   // 只改 transform，不改宽度
-  assert.doesNotMatch(css.slice(css.indexOf('双轨手动刷新动画'), css.indexOf('@keyframes agRefreshSpin')), /\bwidth\s*:/);
+  const trackAnimStart = css.indexOf('.ctx-main-track[data-track-phase] > .key-bar-fill,');
+  const trackAnimEnd = css.indexOf('@keyframes agRefreshSpin', trackAnimStart);
+  assert.ok(trackAnimStart > 0 && trackAnimEnd > trackAnimStart);
+  assert.doesNotMatch(css.slice(trackAnimStart, trackAnimEnd), /\bwidth\s*:/);
   // 成功路径不再触发扫光
   assert.doesNotMatch(mainJs, /scheduleRefreshTerminal\('done'\);\s*triggerOverviewTrackShimmer\(\);/);
 });
@@ -557,7 +560,7 @@ test('编队标签：只接同会话的官方 Swarm，不先渲染自制 Fleet�
   assert.doesNotMatch(src, /setTimeout\(\(\) => \{ try \{ tryMountNativeSwarmView\(\); \} catch \{ \} \}, 90\)/, '不得再延时 90ms 才挂原生 Swarm');
   assert.match(src, /if \(tabKey === 'collab'\) return null;/, 'renderSessionViewPane 对编队永远不渲染自制 Fleet');
   assert.match(src, /startNativeSwarmMountAttempts\(\);\s*\n\s*\} else \{\s*\n\s*cancelNativeSwarmMountAttempts\(\);\s*\n\s*renderSessionViewPane\(nextTab/);
-  assert.match(src, /attempt\(0\); \/\/ 第一次同步执行/);
+  assert.match(src, /swarmMountAttemptTimers\.push\(tm\);\s*\};\s*attempt\(0\);/);
   assert.match(src, /data-om-swarm-state/);
   for (const fn of ['resetSessionViewsForConversationSwitch', 'unmountSessionFourViews']) {
     const i = src.indexOf(`function ${fn}(`);

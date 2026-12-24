@@ -280,8 +280,8 @@ test('2. 真实 Chromium 端到端验收：12 卡多视图切换、WizTree 下�
   }
 
   const fspStart = TEMPLATE_SRC.indexOf('<div id="fsp-root"');
-  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 设置与系统配置');
-  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd).replace(/<\/div>\s*$/, '');
+  const fspEnd = TEMPLATE_SRC.lastIndexOf('</div>', TEMPLATE_SRC.indexOf('<div id="pane-ctx-settings"'));
+  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd);
 
   const localesDir = path.join(ROOT, 'src/renderer/locales');
   const localeBundlesObj = {};

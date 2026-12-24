@@ -220,8 +220,7 @@ async function launchFspBrowserFixture(t, viewport = { width: 1440, height: 860 
   const coreSrc = fs.readFileSync(CORE_PATH, 'utf8');
   const fspSrc = fs.readFileSync(FSP_PATH, 'utf8');
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   const server = http.createServer((req, res) => {
     const map = { '/core.js': coreSrc, '/i18n.js': i18nSrc, '/tri.js': triSrc, '/fsp.js': fspSrc };

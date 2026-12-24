@@ -545,8 +545,7 @@ test('Phase 3 & 4 (Real Chromium Full Workbench 12 Cards / 2,191 Requests Benchm
   const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   // Build synthetic 2,191-request ledger across 88 turns, 32 files, 28 commands, 24 events
   const nowMs = Date.now();
@@ -892,8 +891,7 @@ test('Phase 4 (Adversarial Real Chromium Audit): 12-card pixel parity (Card 05 b
   const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   const nowMs = Date.now(), baseTs = nowMs - 3600000;
   const calls = Array.from({ length: 300 }, (_, k) => {
@@ -1190,8 +1188,7 @@ test('Phase 5 (Real Topbar Slider Async Pipeline): deferHeavy -> async writeHost
   const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   const nowMs = Date.now(), baseTs = nowMs - 3600000;
   const calls = Array.from({ length: 180 }, (_, k) => ({
@@ -1466,8 +1463,7 @@ test('Phase 6 (Wide 1280px Full Workbench Viewport Lazy Mount + Zero-Reflow redr
   const coreSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const fspHtml = templateSrc
-    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.indexOf('<!-- 设置与系统配置'))
-    .replace(/<\/div>\s*$/, '');
+    .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
   const nowMs = Date.now(), baseTs = nowMs - 1800000;
   const calls = Array.from({ length: 180 }, (_, k) => ({
