@@ -24,6 +24,8 @@ const {
   resolveSubpageForSection,
   setContextSettingsView,
   bindLiquidGlassPillTabs,
+  enhanceNativeSelect,
+  closeAllNativeDropdowns,
   buildPluginSettingsSearchIndex,
   getPluginSettingsSearchIndexCacheStats,
   clearPluginSettingsSearchIndexCacheForTest,
@@ -6305,13 +6307,20 @@ svg[hidden] {
 
   function closeAllNativeDropdowns(container, exceptWrap) {
     if (!container || typeof container.querySelectorAll !== 'function') return;
-    var openWraps = container.querySelectorAll('.ag-ns-dd-wrap.is-open');
+    var openWraps = container.querySelectorAll('.ag-ns-dd-wrap.is-open, .ag-ns-dd-wrap.is-external-popover');
     for (var i = 0; i < openWraps.length; i++) {
       var w = openWraps[i];
       if (w === exceptWrap) continue;
-      w.classList?.remove?.('is-open', 'open-up', 'align-right');
+      if (w._agNsDdCtrl && typeof w._agNsDdCtrl.close === 'function') {
+        w._agNsDdCtrl.close(false);
+        continue;
+      }
+      w.classList?.remove?.('is-open', 'is-external-popover', 'open-up', 'align-right');
       var trig = w.querySelector ? w.querySelector('.ag-ns-dd-trigger') : null;
-      if (trig) trig.setAttribute?.('aria-expanded', 'false');
+      if (trig) {
+        trig.setAttribute?.('aria-expanded', 'false');
+        trig.removeAttribute?.('aria-activedescendant');
+      }
     }
     var raised = container.querySelectorAll('.ag-ns-row.is-dropdown-open, .ag-ns-card.is-dropdown-open, .ag-ns-group.is-dropdown-open, .ag-ac-details-section.is-dropdown-open');
     for (var j = 0; j < raised.length; j++) {
@@ -6397,11 +6406,14 @@ svg[hidden] {
     return curVal;
   }
 
+  var _agNsDdInstanceSeq = 0;
+
   function enhanceNativeSelect(container, sel) {
     if (!container || !sel || sel._agNsDdCtrl) return sel?._agNsDdCtrl || null;
     var doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
     if (!doc || typeof doc.createElement !== 'function' || !sel.parentNode) return null;
 
+    var ddBaseId = sel.id ? sel.id : ('ag-ns-dd-' + (++_agNsDdInstanceSeq));
     var key = sel.getAttribute?.('data-ag-ns-select') || sel.id || '';
     sel.classList?.add?.('is-enhanced');
     sel.setAttribute?.('aria-hidden', 'true');
@@ -6419,7 +6431,7 @@ svg[hidden] {
     trigger.setAttribute('role', 'combobox');
     trigger.setAttribute('aria-haspopup', 'listbox');
     trigger.setAttribute('aria-expanded', 'false');
-    if (sel.id) trigger.setAttribute('aria-controls', sel.id + '-menu');
+    trigger.setAttribute('aria-controls', ddBaseId + '-menu');
 
     var labelEl = doc.createElement('span');
     labelEl.className = 'ag-ns-dd-label';
@@ -6435,11 +6447,116 @@ svg[hidden] {
     var menu = doc.createElement('div');
     menu.className = 'ag-ns-dd-menu';
     menu.setAttribute('role', 'listbox');
-    if (sel.id) menu.id = sel.id + '-menu';
+    menu.id = ddBaseId + '-menu';
 
     wrap.appendChild(trigger);
     wrap.appendChild(menu);
     sel.parentNode.insertBefore(wrap, sel.nextSibling);
+
+    function extractLabelNodeText(lblNode) {
+      if (!lblNode) return '';
+      var containsControl = Boolean(
+        typeof lblNode.contains === 'function'
+        && (lblNode.contains(sel) || lblNode.contains(wrap))
+      );
+      if (containsControl) {
+        if (typeof lblNode.cloneNode === 'function') {
+          var cloned = lblNode.cloneNode(true);
+          if (cloned && typeof cloned.querySelectorAll === 'function') {
+            var toStrip = cloned.querySelectorAll('select, .ag-ns-dd-wrap');
+            for (var s = 0; s < toStrip.length; s++) {
+              toStrip[s].remove?.();
+            }
+            return String(cloned.textContent || '').replace(/\s+/g, ' ').trim();
+          }
+        }
+        var childList = lblNode.childNodes ? Array.from(lblNode.childNodes) : [];
+        if (childList.length) {
+          var chunks = [];
+          for (var c = 0; c < childList.length; c++) {
+            var ch = childList[c];
+            if (!ch || ch === sel || ch === wrap) continue;
+            if (ch.nodeType === 1 && (String(ch.tagName || '').toUpperCase() === 'SELECT' || ch.classList?.contains?.('ag-ns-dd-wrap'))) continue;
+            var piece = String(ch.textContent ?? ch.nodeValue ?? '').trim();
+            if (piece) chunks.push(piece);
+          }
+          if (chunks.length) return chunks.join(' ').replace(/\s+/g, ' ').trim();
+        }
+      }
+      return String(lblNode.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function resolveSelectAccessibleLabel() {
+      var directAria = String(sel.getAttribute?.('aria-label') || '').trim();
+      if (directAria) return directAria;
+      var parts = [];
+      if (sel.labels && sel.labels.length) {
+        for (var li = 0; li < sel.labels.length; li++) {
+          var lt = extractLabelNodeText(sel.labels[li]);
+          if (lt) parts.push(lt);
+        }
+      }
+      if (!parts.length && sel.id) {
+        var searchScope = (typeof sel.getRootNode === 'function' ? sel.getRootNode() : null) || container || doc;
+        var allLabels = searchScope && typeof searchScope.querySelectorAll === 'function'
+          ? searchScope.querySelectorAll('label[for]')
+          : [];
+        for (var fi = 0; fi < allLabels.length; fi++) {
+          if (allLabels[fi].getAttribute?.('for') === sel.id) {
+            var ft = extractLabelNodeText(allLabels[fi]);
+            if (ft) parts.push(ft);
+          }
+        }
+      }
+      if (!parts.length && typeof sel.closest === 'function') {
+        var wrapLabel = sel.closest('label');
+        if (wrapLabel) {
+          var wt = extractLabelNodeText(wrapLabel);
+          if (wt) parts.push(wt);
+        }
+      }
+      if (parts.length) return parts.join(' ');
+      if (!String(sel.getAttribute?.('aria-labelledby') || '').trim() && typeof sel.closest === 'function') {
+        var rowEl = sel.closest('.ag-ns-row');
+        var rowTitle = rowEl && typeof rowEl.querySelector === 'function' ? rowEl.querySelector('.ag-ns-row-title') : null;
+        var rt = String(rowTitle?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (rt) return rt;
+      }
+      return '';
+    }
+
+    function syncTriggerAriaAttributes() {
+      var labelledBy = String(sel.getAttribute?.('aria-labelledby') || '').trim();
+      if (labelledBy) {
+        trigger.setAttribute('aria-labelledby', labelledBy);
+      } else {
+        trigger.removeAttribute?.('aria-labelledby');
+      }
+      var ariaLabelText = resolveSelectAccessibleLabel();
+      if (ariaLabelText) {
+        trigger.setAttribute('aria-label', ariaLabelText);
+      } else {
+        trigger.removeAttribute?.('aria-label');
+      }
+      var describedBy = String(sel.getAttribute?.('aria-describedby') || '').trim();
+      if (describedBy) {
+        trigger.setAttribute('aria-describedby', describedBy);
+      } else {
+        trigger.removeAttribute?.('aria-describedby');
+      }
+    }
+
+    function syncActiveDescendant(activeItemEl) {
+      var searchInputEl = menu.querySelector ? menu.querySelector('.ag-ns-dd-search-input') : null;
+      var activeId = (activeItemEl && activeItemEl.id) ? String(activeItemEl.id) : '';
+      if (activeId) {
+        trigger.setAttribute('aria-activedescendant', activeId);
+        if (searchInputEl) searchInputEl.setAttribute('aria-activedescendant', activeId);
+      } else {
+        trigger.removeAttribute?.('aria-activedescendant');
+        if (searchInputEl) searchInputEl.removeAttribute?.('aria-activedescendant');
+      }
+    }
 
     var focusIdx = -1;
     var visibleOpts = [];
@@ -6529,6 +6646,7 @@ svg[hidden] {
       if (card) card.classList?.remove?.('is-dropdown-open');
       if (group) group.classList?.remove?.('is-dropdown-open');
       focusIdx = -1;
+      syncActiveDescendant(null);
       if (restoreFocus) focusTriggerNoScroll();
     }
 
@@ -6559,11 +6677,16 @@ svg[hidden] {
 
     function setKeyboardFocus(nextIdx) {
       var itemEls = menu.querySelectorAll ? menu.querySelectorAll('.ag-ns-dd-item') : [];
-      if (!itemEls.length) return;
+      if (!itemEls.length) {
+        focusIdx = -1;
+        syncActiveDescendant(null);
+        return;
+      }
       focusIdx = Math.max(0, Math.min(nextIdx, itemEls.length - 1));
       for (var i = 0; i < itemEls.length; i++) {
         itemEls[i].classList?.toggle?.('is-focus', i === focusIdx);
       }
+      syncActiveDescendant(itemEls[focusIdx] || null);
       try { itemEls[focusIdx]?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
@@ -6618,9 +6741,12 @@ svg[hidden] {
         emptyDiv.textContent = tFnEmpty ? tFnEmpty(lang, 'common.noMatchingOptions') : 'No matching options';
         listBox.appendChild(emptyDiv);
         focusIdx = -1;
+        syncActiveDescendant(null);
         return;
       }
 
+      focusIdx = -1;
+      var activeOptEl = null;
       var optCursor = 0;
       for (var j = 0; j < filtered.length; j++) {
         var it = filtered[j];
@@ -6635,6 +6761,7 @@ svg[hidden] {
         var optIdx = optCursor++;
         var isSel = !isLegacy && it.value === curVal;
         var itemEl = doc.createElement('div');
+        itemEl.id = ddBaseId + '-opt-' + optIdx;
         itemEl.className = 'ag-ns-dd-item' + (isSel ? ' is-selected' : '');
         itemEl.setAttribute('role', 'option');
         itemEl.setAttribute('aria-selected', isSel ? 'true' : 'false');
@@ -6654,7 +6781,13 @@ svg[hidden] {
         itemEl.appendChild(txt);
         itemEl.appendChild(chk);
         listBox.appendChild(itemEl);
-        if (isSel) focusIdx = optIdx;
+        if (isSel) {
+          focusIdx = optIdx;
+          activeOptEl = itemEl;
+        }
+      }
+      if (wrap.classList?.contains?.('is-open')) {
+        syncActiveDescendant(activeOptEl);
       }
       if (!kw) restoreSettingsScrollGuard(menuScrollGuard);
     }
@@ -6827,6 +6960,11 @@ svg[hidden] {
 
       wrap.classList?.add?.('is-open');
       trigger.setAttribute('aria-expanded', 'true');
+      if (focusIdx >= 0) {
+        setKeyboardFocus(focusIdx);
+      } else {
+        syncActiveDescendant(null);
+      }
 
       if (searchInput && typeof searchInput.focus === 'function') {
         try { searchInput.focus({ preventScroll: true }); } catch { searchInput.focus(); }
@@ -6924,6 +7062,7 @@ svg[hidden] {
         trigger.title = txt;
       }
       trigger.disabled = Boolean(sel.disabled);
+      syncTriggerAriaAttributes();
       if (wrap.classList?.contains?.('is-open') && !activeLangWheelOverlay) {
         renderMenuItems(currentFilterKw, false);
       }
@@ -6932,6 +7071,7 @@ svg[hidden] {
     syncLabel();
     var ctrl = { wrap: wrap, trigger: trigger, menu: menu, sync: syncLabel, close: closeMenu, open: openMenu };
     sel._agNsDdCtrl = ctrl;
+    wrap._agNsDdCtrl = ctrl;
     return ctrl;
   }
 
@@ -7748,22 +7888,69 @@ svg[hidden] {
 
   function bindLiquidGlassPillTabs(trackEl, options) {
     if (!trackEl) return null;
-    if (trackEl._agGlassPillCtrl) {
-      if (options && typeof trackEl._agGlassPillCtrl.setOptions === 'function') {
-        trackEl._agGlassPillCtrl.setOptions(options);
-      }
-      return trackEl._agGlassPillCtrl;
-    }
 
     var opts = Object.assign({}, options || {});
     var itemSelector = opts.itemSelector || '.ag-ns-flat-tab, .ag-ns-seg-btn';
     var pillClass = opts.pillClass || 'ag-ns-glass-pill';
     var readyTrackClass = opts.readyTrackClass || 'has-glass-pill';
+
+    var rootScopeForRegistry = typeof trackEl.getRootNode === 'function' ? trackEl.getRootNode() : null;
+    if (rootScopeForRegistry && rootScopeForRegistry._agGlassPillCtrls instanceof Set) {
+      rootScopeForRegistry._agGlassPillCtrls.forEach(function (entry) {
+        if (!entry || !entry.ctrl || !entry.trackEl) {
+          rootScopeForRegistry._agGlassPillCtrls.delete(entry);
+          return;
+        }
+        if (entry.trackEl !== trackEl && entry.trackEl.isConnected === false) {
+          try { entry.ctrl.destroy(); } catch (e) { }
+          rootScopeForRegistry._agGlassPillCtrls.delete(entry);
+        }
+      });
+    }
+
+    if (trackEl._agGlassPillCtrl) {
+      var prevCtrl = trackEl._agGlassPillCtrl;
+      var prevCfg = prevCtrl._config || null;
+      var configChanged = Boolean(
+        prevCfg && (
+          prevCfg.itemSelector !== itemSelector
+          || prevCfg.pillClass !== pillClass
+          || prevCfg.readyTrackClass !== readyTrackClass
+        )
+      );
+      var shouldRecreate = Boolean(
+        opts.reinit === true
+        || opts.forceRebind === true
+        || configChanged
+        || prevCtrl.isDestroyed?.() === true
+        || typeof prevCtrl.setOptions !== 'function'
+      );
+      if (!shouldRecreate) {
+        if (options) {
+          prevCtrl.setOptions(options);
+        }
+        return prevCtrl;
+      }
+      try { prevCtrl.destroy?.(); } catch (e) { }
+    }
+
     var isSegControl = pillClass === 'ag-ns-seg-indicator' || Boolean(trackEl.classList?.contains?.('ag-ns-seg'));
     var growX = typeof opts.growX === 'number' ? opts.growX : (isSegControl ? 18 : 24);
     var growY = typeof opts.growY === 'number' ? opts.growY : (isSegControl ? 10 : 14);
     var doc = trackEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
     var win = (doc && doc.defaultView) ? doc.defaultView : (typeof window !== 'undefined' ? window : null);
+    var ctrl = null;
+    var registryEntry = null;
+    var isTrackDisconnected = function () {
+      return trackEl.isConnected === false;
+    };
+    var destroyIfTrackDisconnected = function () {
+      if (isTrackDisconnected()) {
+        if (ctrl) ctrl.destroy();
+        return true;
+      }
+      return false;
+    };
 
     var ensureThumbEl = function () {
       var el = trackEl.querySelector ? trackEl.querySelector(':scope > .' + pillClass) : null;
@@ -7815,6 +8002,7 @@ svg[hidden] {
     var reducedMotionCached = null;
     var reducedMotionSubscribed = false;
     var onReducedMotionChange = function (ev) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       reducedMotionCached = Boolean(ev && ev.matches);
     };
     try {
@@ -8243,13 +8431,9 @@ svg[hidden] {
 
     var stepLoop = function (now) {
       rafId = 0;
-      if (destroyed) return;
+      if (destroyed || destroyIfTrackDisconnected()) return;
       var tStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       frameCount += 1;
-      if (trackEl.isConnected === false) {
-        ctrl.destroy();
-        return;
-      }
       var dt = lastTs ? clamp((now - lastTs) / 1000, 0.0005, 0.08) : (1 / 60);
       lastTs = now;
 
@@ -8574,6 +8758,7 @@ svg[hidden] {
     };
 
     var onWindowPointerMove = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       if (!isPointerDown) return;
       if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
       var dx = e.clientX - startClientX;
@@ -8603,14 +8788,17 @@ svg[hidden] {
     };
 
     var onWindowPointerUp = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       finishPointerSession(e, false);
     };
 
     var onWindowPointerCancel = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       finishPointerSession(e, true);
     };
 
     var onTrackLostPointerCapture = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       if (e && e.target !== trackEl) return;
       if (isPointerDown && isDragging) {
         finishPointerSession(e, false);
@@ -8618,7 +8806,7 @@ svg[hidden] {
     };
 
     var onTrackPointerDown = function (e) {
-      if (destroyed || isPointerDown) return;
+      if (destroyed || isPointerDown || destroyIfTrackDisconnected()) return;
       if (e.isPrimary === false) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -8711,7 +8899,8 @@ svg[hidden] {
     };
 
     var onWindowStrayCapture = function (e) {
-      if (!e || e.isTrusted === false || destroyed) return;
+      if (destroyed || destroyIfTrackDisconnected()) return;
+      if (!e || e.isTrusted === false) return;
       var t = nowMs();
       var type = e.type;
       if (t <= eatStrayUntil) {
@@ -8735,7 +8924,8 @@ svg[hidden] {
     };
 
     var onWindowPointerDownCapture = function (e) {
-      if (!e || e.isTrusted === false || destroyed) return;
+      if (destroyed || destroyIfTrackDisconnected()) return;
+      if (!e || e.isTrusted === false) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (pathHasTrack(e)) return;
       foreignDownAt = nowMs();
@@ -8750,6 +8940,7 @@ svg[hidden] {
     };
 
     var onTrackClickCapture = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       if (bypassClickSuppress) return;
       if (!e || e.isTrusted === false || e.detail === 0) return;
       if (suppressNativeClickUntil > 0) {
@@ -8764,21 +8955,24 @@ svg[hidden] {
     };
 
     var onTrackClickBubble = function (e) {
+      if (destroyed || destroyIfTrackDisconnected()) return;
       if (opts.containClicks && e) e.stopPropagation();
-      if (destroyed || isPointerDown || isDragging) return;
+      if (isPointerDown || isDragging) return;
       if (typeof Promise === 'function') {
         Promise.resolve().then(function () {
-          if (!destroyed && !isPointerDown && !isDragging) sync({ animate: true });
+          if (!destroyed && !isPointerDown && !isDragging && !destroyIfTrackDisconnected()) sync({ animate: true });
         });
       } else {
         sync({ animate: true });
       }
     };
 
-    trackEl.addEventListener('pointerdown', onTrackPointerDown);
-    trackEl.addEventListener('lostpointercapture', onTrackLostPointerCapture);
-    trackEl.addEventListener('click', onTrackClickCapture, true);
-    trackEl.addEventListener('click', onTrackClickBubble, false);
+    if (typeof trackEl.addEventListener === 'function') {
+      trackEl.addEventListener('pointerdown', onTrackPointerDown);
+      trackEl.addEventListener('lostpointercapture', onTrackLostPointerCapture);
+      trackEl.addEventListener('click', onTrackClickCapture, true);
+      trackEl.addEventListener('click', onTrackClickBubble, false);
+    }
     var STRAY_TYPES = ['mouseup', 'click', 'auxclick', 'dblclick'];
     if (win && typeof win.addEventListener === 'function') {
       win.addEventListener('pointerdown', onWindowPointerDownCapture, true);
@@ -8793,7 +8987,8 @@ svg[hidden] {
         var rootNodeForMo = typeof trackEl.getRootNode === 'function' ? trackEl.getRootNode() : null;
         var hostForMo = rootNodeForMo && rootNodeForMo.host ? rootNodeForMo.host : null;
         themeMo = new MutationObserver(function () {
-          if (!destroyed) refreshOpticsIfNeeded(false);
+          if (destroyed || destroyIfTrackDisconnected()) return;
+          refreshOpticsIfNeeded(false);
         });
         if (hostForMo) {
           themeMo.observe(hostForMo, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone', 'class'] });
@@ -8810,7 +9005,8 @@ svg[hidden] {
     if (typeof ResizeObserver === 'function') {
       try {
         ro = new ResizeObserver(function () {
-          if (destroyed || isPointerDown || isDragging) return;
+          if (destroyed || destroyIfTrackDisconnected()) return;
+          if (isPointerDown || isDragging) return;
           if (!(trackEl.offsetWidth > 0 && trackEl.offsetHeight > 0)) {
             hasInitialSnap = false;
             stopLoop();
@@ -8828,7 +9024,12 @@ svg[hidden] {
       }
     }
 
-    var ctrl = {
+    ctrl = {
+      _config: {
+        itemSelector: itemSelector,
+        pillClass: pillClass,
+        readyTrackClass: readyTrackClass
+      },
       sync: sync,
       setOptions: function (next) {
         if (!next) return;
@@ -8838,6 +9039,7 @@ svg[hidden] {
         if (typeof next.ghostGuard === 'boolean') opts.ghostGuard = next.ghostGuard;
       },
       refreshOptics: function () { refreshOpticsIfNeeded(true); },
+      isDestroyed: function () { return destroyed; },
       isAnimating: function () { return rafId !== 0; },
       isDragging: function () { return isDragging; },
       isLifted: function () { return isPointerDown || isDragging || spLift.value > 0.04; },
@@ -8866,13 +9068,20 @@ svg[hidden] {
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
+        isPointerDown = false;
+        isDragging = false;
+        activePointerId = null;
+        gestureBox = null;
+        pressedBtn = null;
         stopLoop();
         removeWindowDragListeners();
         setHoveredBtn(null);
-        trackEl.removeEventListener('pointerdown', onTrackPointerDown);
-        trackEl.removeEventListener('lostpointercapture', onTrackLostPointerCapture);
-        trackEl.removeEventListener('click', onTrackClickCapture, true);
-        trackEl.removeEventListener('click', onTrackClickBubble, false);
+        if (typeof trackEl.removeEventListener === 'function') {
+          trackEl.removeEventListener('pointerdown', onTrackPointerDown);
+          trackEl.removeEventListener('lostpointercapture', onTrackLostPointerCapture);
+          trackEl.removeEventListener('click', onTrackClickCapture, true);
+          trackEl.removeEventListener('click', onTrackClickBubble, false);
+        }
         if (win && typeof win.removeEventListener === 'function') {
           win.removeEventListener('pointerdown', onWindowPointerDownCapture, true);
           for (var sdi = 0; sdi < STRAY_TYPES.length; sdi++) {
@@ -8899,11 +9108,22 @@ svg[hidden] {
           try { ro.disconnect(); } catch (e) { }
           ro = null;
         }
+        if (registryEntry && rootScopeForRegistry && rootScopeForRegistry._agGlassPillCtrls instanceof Set) {
+          rootScopeForRegistry._agGlassPillCtrls.delete(registryEntry);
+        }
         if (trackEl._agGlassPillCtrl === ctrl) {
           delete trackEl._agGlassPillCtrl;
         }
       }
     };
+
+    if (rootScopeForRegistry) {
+      if (!(rootScopeForRegistry._agGlassPillCtrls instanceof Set)) {
+        rootScopeForRegistry._agGlassPillCtrls = new Set();
+      }
+      registryEntry = { trackEl: trackEl, ctrl: ctrl };
+      rootScopeForRegistry._agGlassPillCtrls.add(registryEntry);
+    }
 
     trackEl._agGlassPillCtrl = ctrl;
     sync({ animate: false });
@@ -19078,6 +19298,8 @@ svg[hidden] {
     resolveSubpageForSection,
     setContextSettingsView,
     bindLiquidGlassPillTabs,
+    enhanceNativeSelect,
+    closeAllNativeDropdowns,
     buildPluginSettingsSearchIndex,
     getPluginSettingsSearchIndexCacheStats,
     clearPluginSettingsSearchIndexCacheForTest,
@@ -19111,6 +19333,8 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveSubpageForSection,
     setContextSettingsView,
     bindLiquidGlassPillTabs,
+    enhanceNativeSelect,
+    closeAllNativeDropdowns,
     buildPluginSettingsSearchIndex,
     getPluginSettingsSearchIndexCacheStats,
     clearPluginSettingsSearchIndexCacheForTest,

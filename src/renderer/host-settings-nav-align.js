@@ -131,9 +131,11 @@
       if (token === '${NAV_ACCOUNTS_ID}') return 'ag-cm-host-settings-accounts-nav';
       if (token === '${NAV_MODELS_ID}') return 'ag-cm-host-settings-models-nav';
       if (token === '${NAV_GLOW_ID}') return 'ag-cm-host-settings-glow-nav';
+      if (token === '${NAV_BILLING_ID}') return 'ag-cm-host-settings-billing-nav';
+      if (token === '${NAV_USAGE_BILLING_ID}') return 'ag-cm-host-settings-usage-billing-nav';
       return 'ag-cm-placeholder';
     });
-    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav|models-nav|glow-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
+    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav|models-nav|glow-nav|billing-nav|usage-billing-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
     let m;
     while ((m = activeBlockRe.exec(normalized)) !== null) {
       if (/font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)/i.test(m[1])) {
@@ -192,15 +194,19 @@
     }
   }
 
-  function resolveNavAlignNowMs(win, opts) {
-    if (Number.isFinite(opts?.nowMs)) return Number(opts.nowMs);
+  function resolveNavAlignClock(win, opts) {
+    if (Number.isFinite(opts?.nowMs)) {
+      return { nowMs: Number(opts.nowMs), clockDomain: 'opts' };
+    }
     try {
       if (typeof win?.performance?.now === 'function') {
         const t = Number(win.performance.now());
-        if (Number.isFinite(t)) return t;
+        if (Number.isFinite(t)) {
+          return { nowMs: t, clockDomain: 'win-perf' };
+        }
       }
     } catch { }
-    return Date.now();
+    return { nowMs: Date.now(), clockDomain: 'date' };
   }
 
   function resolveNavThemeSignature(doc, opts) {
@@ -232,38 +238,44 @@
     ].join('|');
   }
 
-  function readNavRefGeometrySignature(nativeRefBtn, activeRefBtn, opts) {
-    if (opts && opts.refGeometry !== undefined && opts.refGeometry !== null) {
-      return typeof opts.refGeometry === 'object'
-        ? JSON.stringify(opts.refGeometry)
-        : String(opts.refGeometry);
-    }
-    let boxKey = 'no-box';
-    try {
-      if (typeof nativeRefBtn?.getBoundingClientRect === 'function') {
-        const r = nativeRefBtn.getBoundingClientRect();
-        if (r && typeof r === 'object') {
-          boxKey = `${Math.round(Number(r.width) || 0)}x${Math.round(Number(r.height) || 0)}@${Math.round(Number(r.left) || 0)}`;
-        }
-      } else if (Number.isFinite(nativeRefBtn?.offsetWidth) || Number.isFinite(nativeRefBtn?.clientWidth)) {
-        const w = Math.round(Number(nativeRefBtn.offsetWidth ?? nativeRefBtn.clientWidth) || 0);
-        const h = Math.round(Number(nativeRefBtn.offsetHeight ?? nativeRefBtn.clientHeight) || 0);
-        boxKey = `${w}x${h}`;
-      }
-    } catch { }
+  function readNavRefLightSignature(nativeRefBtn, activeRefBtn, opts) {
+    const explicitGeomKey = (opts && opts.refGeometry !== undefined && opts.refGeometry !== null)
+      ? (typeof opts.refGeometry === 'object' ? JSON.stringify(opts.refGeometry) : String(opts.refGeometry))
+      : '';
+    const refStyle = nativeRefBtn?.style || null;
     const inlineKey = [
+      String(nativeRefBtn?.id || ''),
       String(nativeRefBtn?.className || ''),
-      String(nativeRefBtn?.style?.fontSize || ''),
-      String(nativeRefBtn?.style?.fontWeight || ''),
-      String(nativeRefBtn?.style?.paddingLeft || ''),
-      String(nativeRefBtn?.style?.height || ''),
-      String(nativeRefBtn?.style?.gap || ''),
+      String(refStyle?.cssText || ''),
+      String(refStyle?.fontFamily || ''),
+      String(refStyle?.fontSize || ''),
+      String(refStyle?.fontWeight || ''),
+      String(refStyle?.lineHeight || ''),
+      String(refStyle?.letterSpacing || ''),
+      String(refStyle?.paddingLeft || ''),
+      String(refStyle?.paddingRight || ''),
+      String(refStyle?.paddingTop || ''),
+      String(refStyle?.paddingBottom || ''),
+      String(refStyle?.height || ''),
+      String(refStyle?.borderRadius || ''),
+      String(refStyle?.gap || ''),
+      String(refStyle?.columnGap || ''),
+      String(refStyle?.color || ''),
+      String(refStyle?.opacity || ''),
       nativeRefBtn?._computedStyle ? JSON.stringify(nativeRefBtn._computedStyle) : ''
     ].join(':');
+    const activeStyle = activeRefBtn?.style || null;
     const activeKey = activeRefBtn
-      ? `${String(activeRefBtn.id || '')}:${String(activeRefBtn.className || '')}:${activeRefBtn._computedStyle ? JSON.stringify(activeRefBtn._computedStyle) : ''}`
+      ? [
+        String(activeRefBtn.id || ''),
+        String(activeRefBtn.className || ''),
+        String(activeStyle?.cssText || ''),
+        String(activeStyle?.backgroundColor || ''),
+        String(activeStyle?.color || ''),
+        activeRefBtn._computedStyle ? JSON.stringify(activeRefBtn._computedStyle) : ''
+      ].join(':')
       : 'none';
-    return `${boxKey}|${inlineKey}|${activeKey}`;
+    return `${explicitGeomKey}|${inlineKey}|${activeKey}`;
   }
 
   function pruneDisconnectedNavAlignCache() {
@@ -276,7 +288,7 @@
     }
   }
 
-  function lookupNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, geomSig, nowMs, ttlMs) {
+  function lookupNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, lightSig, nowMs, clockDomain, ttlMs) {
     pruneDisconnectedNavAlignCache();
     for (let i = 0; i < _navAlignStyleCache.length; i += 1) {
       const entry = _navAlignStyleCache[i];
@@ -287,7 +299,13 @@
         && entry.activeRefBtn === activeRefBtn
       ) {
         const ageMs = nowMs - entry.sampledAt;
-        if (entry.themeSig === themeSig && entry.geomSig === geomSig && ageMs >= 0 && ageMs <= ttlMs) {
+        if (
+          entry.clockDomain === clockDomain
+          && entry.themeSig === themeSig
+          && entry.lightSig === lightSig
+          && ageMs >= 0
+          && ageMs <= ttlMs
+        ) {
           _navAlignStyleCache.splice(i, 1);
           _navAlignStyleCache.push(entry);
           _navAlignCacheStats.hits += 1;
@@ -301,7 +319,7 @@
     return null;
   }
 
-  function storeNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, geomSig, nowMs, snapshot) {
+  function storeNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, lightSig, nowMs, clockDomain, snapshot) {
     for (let i = _navAlignStyleCache.length - 1; i >= 0; i -= 1) {
       const entry = _navAlignStyleCache[i];
       if (
@@ -323,8 +341,9 @@
       nativeRefBtn,
       activeRefBtn,
       themeSig,
-      geomSig,
+      lightSig,
       sampledAt: nowMs,
+      clockDomain,
       snapshot
     });
   }
@@ -425,9 +444,11 @@
     const ttlMs = Number.isFinite(opts?.cacheTtlMs) && opts.cacheTtlMs >= 0
       ? Number(opts.cacheTtlMs)
       : NAV_ALIGN_STYLE_CACHE_TTL_MS;
-    const nowMs = resolveNavAlignNowMs(win, opts);
+    const clock = resolveNavAlignClock(win, opts);
+    const nowMs = clock.nowMs;
+    const clockDomain = clock.clockDomain;
     const themeSig = resolveNavThemeSignature(doc, opts);
-    const geomSig = readNavRefGeometrySignature(nativeRefBtn, activeRefBtn, opts);
+    const lightSig = readNavRefLightSignature(nativeRefBtn, activeRefBtn, opts);
 
     if (bypassCache) {
       _navAlignCacheStats.bypasses += 1;
@@ -438,8 +459,9 @@
         nativeRefBtn,
         activeRefBtn,
         themeSig,
-        geomSig,
+        lightSig,
         nowMs,
+        clockDomain,
         ttlMs
       );
       if (cachedSnapshot) {
@@ -530,7 +552,7 @@
       hasLiveHostThemeVars
     };
     if (!bypassCache && ttlMs > 0) {
-      storeNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, geomSig, nowMs, snapshot);
+      storeNavAlignSnapshot(win, rootEl, nativeRefBtn, activeRefBtn, themeSig, lightSig, nowMs, clockDomain, snapshot);
     }
 
     applyNavTypographySnapshotToTargets(targets, snapshot);
