@@ -8,7 +8,7 @@
  * 3. 当用户在 Customizations 中关闭插件开关导致 `stdin` 结束或管道断开时，及时退出并释放资源。
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,18 +34,155 @@ function loadRemoteMcpModule() {
   return cachedRemoteMcpModule;
 }
 
-export function isRemoteControlMcpEnabled(env = process.env, argv = process.argv) {
+const REMOTE_SETTINGS_CACHE_TTL_MS = 2000;
+const MAX_REMOTE_SETTINGS_CACHE_ENTRIES = 32;
+const remoteControlSettingsCache = new Map();
+
+/**
+ * 清空 settings.json 的 Remote Control 开关缓存（主要用于测试或强制热刷新）。
+ */
+export function clearRemoteControlSettingsCache() {
+  remoteControlSettingsCache.clear();
+}
+
+function isRunningInTestMode(env = process.env) {
+  return String(env?.AG_METER_TEST_MODE || process.env.AG_METER_TEST_MODE || '').trim() === '1'
+    || Boolean(env?.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT);
+}
+
+/**
+ * 解析用于读取 settings.json 的 stateDir。
+ * 在测试态下仅当显式传入 options.stateDir 或 env.AG_METER_STATE_DIR 时读取，
+ * 避免误读宿主本机真实用户目录中的 settings.json 污染默认保活单测。
+ */
+export function resolveRemoteSettingsStateDir(env = process.env, options = {}) {
+  const optDir = typeof options?.stateDir === 'string' ? options.stateDir.trim() : '';
+  if (optDir) return optDir;
+  const envDir = typeof env?.AG_METER_STATE_DIR === 'string' ? env.AG_METER_STATE_DIR.trim() : '';
+  if (envDir) return envDir;
+  if (isRunningInTestMode(env)) return null;
+  try {
+    return getStateDir({ env });
+  } catch {
+    return null;
+  }
+}
+
+function extractRemoteFlagsFromSettingsObj(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
+  }
+  const uiPrefs = (raw.uiPreferences && typeof raw.uiPreferences === 'object' && !Array.isArray(raw.uiPreferences))
+    ? raw.uiPreferences
+    : {};
+  const mcpEnabled = typeof raw.remoteControlMcpEnabled === 'boolean'
+    ? raw.remoteControlMcpEnabled
+    : uiPrefs.remoteControlMcpEnabled === true;
+  const allowSwitch = typeof raw.remoteControlAllowSwitch === 'boolean'
+    ? raw.remoteControlAllowSwitch
+    : uiPrefs.remoteControlAllowSwitch === true;
+  return {
+    remoteControlMcpEnabled: mcpEnabled === true,
+    remoteControlAllowSwitch: allowSwitch === true
+  };
+}
+
+/**
+ * 读取 stateDir/settings.json 中的 Remote Control MCP 开关配置。
+ * 使用基于 mtimeMs / size 与 2000ms TTL 的轻量缓存，既避免高频 I/O 抖动，
+ * 又能确保用户切换开关改写文件后立即感知生效。
+ */
+export function readRemoteControlSettingsFlags(env = process.env, options = {}) {
+  const stateDir = resolveRemoteSettingsStateDir(env, options);
+  if (!stateDir) {
+    return { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false, source: 'none' };
+  }
+  const settingsPath = join(stateDir, 'settings.json');
+  const nowFn = typeof options?.now === 'function' ? options.now : Date.now;
+  const nowMs = Number(nowFn());
+  const ttlMs = options?.settingsCacheTtlMs !== undefined
+    ? Math.max(0, Number(options.settingsCacheTtlMs) || 0)
+    : REMOTE_SETTINGS_CACHE_TTL_MS;
+  const cached = remoteControlSettingsCache.get(settingsPath);
+
+  let st = null;
+  try {
+    st = statSync(settingsPath);
+  } catch {
+    st = null;
+  }
+
+  if (!st || !st.isFile()) {
+    if (cached && cached.exists === false && ttlMs > 0 && (nowMs - cached.checkedAtMs) < ttlMs) {
+      return cached.value;
+    }
+    const emptyVal = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false, source: 'missing' };
+    if (remoteControlSettingsCache.size >= MAX_REMOTE_SETTINGS_CACHE_ENTRIES) {
+      const oldestKey = remoteControlSettingsCache.keys().next().value;
+      if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
+    }
+    remoteControlSettingsCache.set(settingsPath, {
+      exists: false,
+      mtimeMs: -1,
+      size: -1,
+      checkedAtMs: nowMs,
+      value: emptyVal
+    });
+    return emptyVal;
+  }
+
+  if (
+    cached
+    && cached.exists === true
+    && cached.mtimeMs === st.mtimeMs
+    && cached.size === st.size
+    && ttlMs > 0
+    && (nowMs - cached.checkedAtMs) < ttlMs
+  ) {
+    return cached.value;
+  }
+
+  let parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
+  try {
+    const text = readFileSync(settingsPath, 'utf8').replace(/^\uFEFF/, '').trim();
+    if (text) {
+      parsedFlags = extractRemoteFlagsFromSettingsObj(JSON.parse(text));
+    }
+  } catch {
+    parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
+  }
+
+  const nextVal = { ...parsedFlags, source: 'settings.json' };
+  if (remoteControlSettingsCache.size >= MAX_REMOTE_SETTINGS_CACHE_ENTRIES) {
+    const oldestKey = remoteControlSettingsCache.keys().next().value;
+    if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
+  }
+  remoteControlSettingsCache.set(settingsPath, {
+    exists: true,
+    mtimeMs: st.mtimeMs,
+    size: st.size,
+    checkedAtMs: nowMs,
+    value: nextVal
+  });
+  return nextVal;
+}
+
+export function isRemoteControlMcpEnabled(env = process.env, argv = process.argv, options = {}) {
   const flagEnv = String(env?.AG_METER_REMOTE_MCP || '').trim().toLowerCase();
   if (flagEnv === '1' || flagEnv === 'true' || flagEnv === 'yes') return true;
   if (flagEnv === '0' || flagEnv === 'false' || flagEnv === 'no') return false;
-  return Array.isArray(argv) && argv.includes('--remote-control');
+  if (Array.isArray(argv) && argv.includes('--remote-control')) return true;
+  const settingsFlags = readRemoteControlSettingsFlags(env, options);
+  return settingsFlags.remoteControlMcpEnabled === true;
 }
 
-export function isRemoteSwitchAllowed(env = process.env, argv = process.argv) {
+export function isRemoteSwitchAllowed(env = process.env, argv = process.argv, options = {}) {
   const flagEnv = String(env?.AG_METER_ALLOW_REMOTE_SWITCH || '').trim().toLowerCase();
   if (flagEnv === '1' || flagEnv === 'true' || flagEnv === 'yes') return true;
   if (flagEnv === '0' || flagEnv === 'false' || flagEnv === 'no') return false;
-  return Array.isArray(argv) && argv.includes('--allow-remote-switch');
+  if (Array.isArray(argv) && argv.includes('--allow-remote-switch')) return true;
+  const settingsFlags = readRemoteControlSettingsFlags(env, options);
+  return settingsFlags.remoteControlAllowSwitch === true;
 }
 
 const LEASE_TTL_MS = 12_000;
@@ -241,7 +378,7 @@ function scrubEntryErrorToken(text) {
     .slice(0, 120);
 }
 
-export function handleMcpJsonRpcMessage(msg) {
+export function handleMcpJsonRpcMessage(msg, options = {}) {
   if (Array.isArray(msg)) {
     if (msg.length === 0) {
       return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request: empty batch' } };
@@ -251,7 +388,7 @@ export function handleMcpJsonRpcMessage(msg) {
     }
     const out = [];
     for (const item of msg) {
-      const r = handleMcpJsonRpcMessage(item);
+      const r = handleMcpJsonRpcMessage(item, options);
       if (r) out.push(r);
     }
     return out.length ? out : null;
@@ -263,12 +400,15 @@ export function handleMcpJsonRpcMessage(msg) {
   if (method === 'initialize') {
     const requested = typeof params?.protocolVersion === 'string' ? params.protocolVersion : '';
     const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.has(requested) ? requested : '2025-03-26';
+    const capabilities = options?.enableRemoteControl === true
+      ? { tools: {}, resources: {}, prompts: {} }
+      : { tools: {} };
     return hasId ? {
       jsonrpc: '2.0',
       id,
       result: {
         protocolVersion,
-        capabilities: { tools: {} },
+        capabilities,
         serverInfo: {
           name: 'context-meter-host',
           version: PROJECT_VERSION
@@ -326,19 +466,21 @@ export function handleMcpJsonRpcMessage(msg) {
 export async function dispatchMcpEntryMessage(msg, options = {}) {
   const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
     ? options.enableRemoteControl
-    : isRemoteControlMcpEnabled(options.env, options.argv);
+    : isRemoteControlMcpEnabled(options.env, options.argv, options);
   if (remoteEnabled) {
     const remoteMod = options.remoteMcpModule || loadRemoteMcpModule();
     if (remoteMod && typeof remoteMod.handleMcpJsonRpcMessage === 'function') {
       const allowRemoteSwitch = typeof options.allowRemoteSwitch === 'boolean'
         ? options.allowRemoteSwitch
-        : isRemoteSwitchAllowed(options.env, options.argv);
+        : isRemoteSwitchAllowed(options.env, options.argv, options);
       const readCache = options.readCache || defaultMcpReadCache;
       const ttlMs = options.singleFlightWindowMs !== undefined
         ? Math.max(0, Number(options.singleFlightWindowMs) || 0)
         : MCP_READ_SINGLE_FLIGHT_WINDOW_MS;
+      const resolvedStateDir = resolveRemoteSettingsStateDir(options.env, options) || '';
       const rpcOptions = {
         ...options,
+        ...(resolvedStateDir ? { stateDir: resolvedStateDir } : {}),
         allowRemoteSwitch
       };
 
@@ -364,7 +506,7 @@ export async function dispatchMcpEntryMessage(msg, options = {}) {
 
       const cls = classifyMcpEntryRequest(msg);
       if (cls.kind === 'read' && cls.key) {
-        const scopeSuffix = allowRemoteSwitch ? ':sw1' : ':sw0';
+        const scopeSuffix = `${allowRemoteSwitch ? ':sw1' : ':sw0'}${resolvedStateDir ? `:${resolvedStateDir}` : ''}`;
         const baseResp = await readCache.run(
           `${cls.key}${scopeSuffix}`,
           () => remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions),
@@ -387,28 +529,40 @@ export async function dispatchMcpEntryMessage(msg, options = {}) {
       }
       return await remoteMod.handleMcpJsonRpcMessage(msg, rpcOptions);
     }
+    return handleMcpJsonRpcMessage(msg, { enableRemoteControl: true });
   }
-  return handleMcpJsonRpcMessage(msg);
+  return handleMcpJsonRpcMessage(msg, { enableRemoteControl: false });
 }
 
 /**
  * 创建可测试的 MCP Entry Stdio 运行时（支持 NDJSON 与 Content-Length 双帧；
- * 默认保活零工具；开启 Remote Control 时经 dispatchMcpEntryMessage 桥接并启用只读 Single-Flight 合并）。
+ * 默认保活零工具；动态感知 settings.json / 环境变量 / CLI 标志，开启 Remote Control 时
+ * 经 dispatchMcpEntryMessage 桥接并启用只读 Single-Flight 合并，关闭后即时恢复零工具保活）。
  */
 export function createMcpEntryTransport(options = {}) {
   const input = options.input || process.stdin;
   const output = options.output || process.stdout;
-  const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
+  const explicitRemoteToggle = typeof options.enableRemoteControl === 'boolean'
     ? options.enableRemoteControl
-    : isRemoteControlMcpEnabled(options.env, options.argv);
+    : null;
   const transportReadCache = options.readCache || createMcpReadSingleFlightCache({
     windowMs: options.singleFlightWindowMs !== undefined
       ? Math.max(0, Number(options.singleFlightWindowMs) || 0)
       : MCP_READ_SINGLE_FLIGHT_WINDOW_MS
   });
+  let lastDynamicRemoteEnabled = null;
+  const resolveCurrentRemoteEnabled = () => {
+    const enabled = explicitRemoteToggle !== null
+      ? explicitRemoteToggle
+      : isRemoteControlMcpEnabled(options.env, options.argv, options);
+    if (lastDynamicRemoteEnabled !== null && lastDynamicRemoteEnabled !== enabled) {
+      transportReadCache.invalidate();
+    }
+    lastDynamicRemoteEnabled = enabled;
+    return enabled;
+  };
   const dispatchOpts = {
     ...options,
-    enableRemoteControl: remoteEnabled,
     readCache: transportReadCache
   };
 
@@ -454,13 +608,14 @@ export function createMcpEntryTransport(options = {}) {
       }, mode);
       return;
     }
-    if (!remoteEnabled) {
-      writeMsg(handleMcpJsonRpcMessage(msg), mode);
+    const remoteEnabled = resolveCurrentRemoteEnabled();
+    if (!remoteEnabled && pendingTasks.size === 0) {
+      writeMsg(handleMcpJsonRpcMessage(msg, { enableRemoteControl: false }), mode);
       return;
     }
-    const writeOp = isWritePayload(msg);
+    const writeOp = remoteEnabled ? isWritePayload(msg) : false;
     const prevWrite = writeBarrier;
-    const prevAll = writeOp ? Array.from(pendingTasks) : null;
+    const prevAll = (writeOp || !remoteEnabled) ? Array.from(pendingTasks) : null;
     const runTask = async () => {
       await prevWrite.catch(() => { });
       if (prevAll && prevAll.length > 0) {
@@ -468,7 +623,9 @@ export function createMcpEntryTransport(options = {}) {
       }
       if (closed) return;
       try {
-        const resp = await dispatchMcpEntryMessage(msg, dispatchOpts);
+        const resp = remoteEnabled
+          ? await dispatchMcpEntryMessage(msg, { ...dispatchOpts, enableRemoteControl: true })
+          : handleMcpJsonRpcMessage(msg, { enableRemoteControl: false });
         if (!closed && resp) writeMsg(resp, mode);
       } catch (err) {
         if (!closed && msg && typeof msg === 'object' && msg.id !== undefined && msg.id !== null) {
