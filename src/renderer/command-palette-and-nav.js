@@ -2659,6 +2659,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       navToastTimer: null,
       navHoverCollapseTimer: null,
       navDockAnchor: null,
+      navResizeObserver: null,
+      observedConvEl: null,
       navPointerMoveHandler: null,
       starDocClickHandler: null,
       keydownBound: false,
@@ -4224,6 +4226,41 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
     }
 
+    function resolveActiveConversationView() {
+      if (!doc) return null;
+      const allConvViews = typeof doc.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'))
+        : (typeof doc.querySelector === 'function' ? [doc.querySelector('[data-testid="conversation-view"]')].filter(Boolean) : []);
+      const connectedViews = allConvViews.filter((el) => el && el.isConnected !== false);
+      const candidates = connectedViews.length > 0 ? connectedViews : allConvViews;
+      return candidates.find((el) => isElementVisibleForOverlay(el, 80, 80)) || candidates[0] || null;
+    }
+
+    function rebindNavResizeObserverConvTarget(explicitConvEl) {
+      const ro = dom.navResizeObserver;
+      if (!ro) {
+        dom.observedConvEl = null;
+        return null;
+      }
+      const nextConvEl = explicitConvEl !== undefined ? explicitConvEl : resolveActiveConversationView();
+      const prevConvEl = dom.observedConvEl;
+      if (prevConvEl && (prevConvEl !== nextConvEl || prevConvEl.isConnected === false)) {
+        if (typeof ro.unobserve === 'function') {
+          try { ro.unobserve(prevConvEl); } catch { }
+        }
+        dom.observedConvEl = null;
+      }
+      if (nextConvEl && nextConvEl.isConnected !== false && dom.observedConvEl !== nextConvEl) {
+        if (typeof ro.observe === 'function') {
+          try {
+            ro.observe(nextConvEl);
+            dom.observedConvEl = nextConvEl;
+          } catch { }
+        }
+      }
+      return dom.observedConvEl;
+    }
+
     function syncNavCapsuleGeometry() {
       const cap = dom.navCapsule;
       if (!cap || !doc) return { visible: false, rightPx: 12, reason: 'unmounted', collapsed: false, autoCollapsed: false };
@@ -4236,6 +4273,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
 
       if (isStandalonePageVisibleNow()) {
+        if (dom.observedConvEl && dom.observedConvEl.isConnected === false) {
+          rebindNavResizeObserverConvTarget(null);
+        }
         syncRootNavObscuredAttr(true);
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'standalone');
@@ -4243,10 +4283,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
       syncRootNavObscuredAttr(false);
 
-      const allConvViews = typeof doc.querySelectorAll === 'function'
-        ? Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'))
-        : (typeof doc.querySelector === 'function' ? [doc.querySelector('[data-testid="conversation-view"]')].filter(Boolean) : []);
-      const convView = allConvViews.find((el) => isElementVisibleForOverlay(el, 80, 80)) || allConvViews[0] || null;
+      const convView = resolveActiveConversationView();
+      rebindNavResizeObserverConvTarget(convView);
       const winObj = doc.defaultView || (typeof rootScope !== 'undefined' ? rootScope : null);
       const winW = Number(winObj?.innerWidth || doc.documentElement?.clientWidth || 0) || 0;
 
@@ -4755,6 +4793,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       if (nextKey !== incQueue.sessionRouteKey) {
         incQueue.sessionRouteKey = nextKey;
         resetIncrementalWorkQueue();
+        rebindNavResizeObserverConvTarget();
         scheduleQuestionCountRefresh();
         return true;
       }
@@ -4938,6 +4977,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     function scheduleNavGeo() {
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
       if (!isNavCapsuleEnabledNow()) return;
+      rebindNavResizeObserverConvTarget();
       if (dom.navGeoRaf != null) return;
       dom.navGeoRaf = requestRafFn(() => {
         dom.navGeoRaf = null;
@@ -4957,9 +4997,13 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         dom.navAttrObserver = null;
       }
       if (dom.navResizeObserver) {
+        if (dom.observedConvEl && typeof dom.navResizeObserver.unobserve === 'function') {
+          try { dom.navResizeObserver.unobserve(dom.observedConvEl); } catch { }
+        }
         try { dom.navResizeObserver.disconnect(); } catch { }
         dom.navResizeObserver = null;
       }
+      dom.observedConvEl = null;
       if (navWindow && typeof navWindow.removeEventListener === 'function' && dom.navWinResizeHandler) {
         try { navWindow.removeEventListener('resize', dom.navWinResizeHandler); } catch { }
         dom.navWinResizeHandler = null;
@@ -4992,8 +5036,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         if (ResizeObs && doc.body && !dom.navResizeObserver) {
           dom.navResizeObserver = new ResizeObs(() => scheduleNavGeo());
           try { dom.navResizeObserver.observe(doc.body); } catch { }
-          const convEl = typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="conversation-view"]') : null;
-          if (convEl) { try { dom.navResizeObserver.observe(convEl); } catch { } }
+        }
+        if (dom.navResizeObserver) {
+          rebindNavResizeObserverConvTarget();
         }
         if (winObj && typeof winObj.addEventListener === 'function' && !dom.navWinResizeHandler) {
           dom.navWinResizeHandler = () => scheduleNavGeo();
@@ -5290,6 +5335,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       dom.navCapsule = null;
       dom.navToast = null;
       dom.navDockAnchor = null;
+      dom.observedConvEl = null;
       dom.navCollapseBtn = null;
       dom.navHideBtn = null;
       state.open = false;
