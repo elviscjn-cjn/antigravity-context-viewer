@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Перемикач теми вгорі ліворуч",
   "settingsExtra.showTopbarThemeSwitchDesc": "Показує швидкий перемикач світлої, автоматичної та темної теми у верхньому лівому кутку; вимкніть, щоб приховати",
   "settingsExtra.sessionFourViewsTitle": "Вкладки телеметрії сесії",
-  "settingsExtra.sessionFourViewsDesc": "Показувати вкладки Чат, Анатомія контексту, Потік кроків і Повна студія під заголовком сесії; вимкніть для повернення до рідного UI",
+  "settingsExtra.sessionFourViewsDesc": "Показувати вкладки Чат, Хронологія, Повна панель і Swarm під заголовком сесії; вимкніть для повернення до рідного інтерфейсу",
   "settingsExtra.profileHomeTitle": "Головна сторінка використання особистих маркерів",
   "settingsExtra.profileHomeDesc": "Надайте окрему сторінку профілю використання маркерів із тепловою картою зліва направо; вимкніть, щоб приховати записи та відключити",
   "settingsExtra.statusPillTitle": "Індикатор стану сеансу",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Плаваюча швидка сфера",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Радіальне меню швидкого доступу",
   "settingsExtra.modePresetsItemFourViews": "Вкладки телеметрії сесії",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Чат, Анатомія контексту, Потік кроків і Повна студія",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Чат, Хронологія, Повна панель і Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Особиста сторінка витрат",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Окрема сторінка токенів і теплова карта",
   "settingsExtra.sidebarStatusIconTitle": "Показувати значки статусу на бічній панелі",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} д",
   "sidebarRecent.relWeek": "{n} тиж",
   "cmdPalette.starGuideTip": "Натисніть зірочку, щоб додати повідомлення в закладки (одноразова підказка)",
-  "cmdPalette.starGuideDismiss": "Закрити підказку"
+  "cmdPalette.starGuideDismiss": "Закрити підказку",
+  "settingsExtra.timelineMagneticSnapTitle": "Прив’язка меж хронології сесії та каскадні зв’язки",
+  "settingsExtra.timelineMagneticSnapDesc": "Автоматично прив’язує виділення діапазону до меж кроків і ходів у хронології сесії та відображає каскадні лінії праворуч від нижнього дерева викликів",
+  "settingsExtra.secondClickToggleDismissTitle": "Повторний клік знімає вибір і закриває деталі",
+  "settingsExtra.secondClickToggleDismissDesc": "Повторне натискання на вже вибрану верхню вкладку, хід, вузол графіка або елемент списку знімає виділення та закриває праву панель деталей",
+  "settings.timelineMagneticSnap.title": "Прив’язка меж хронології сесії та каскадні зв’язки",
+  "settings.timelineMagneticSnap.desc": "Автоматично прив’язує виділення діапазону до меж кроків і ходів у хронології сесії та відображає каскадні лінії праворуч від нижнього дерева викликів",
+  "settings.secondClickToggleDismiss.title": "Повторний клік знімає вибір і закриває деталі",
+  "settings.secondClickToggleDismiss.desc": "Повторне натискання на вже вибрану верхню вкладку, хід, вузол графіка або елемент списку знімає виділення та закриває праву панель деталей"
 }

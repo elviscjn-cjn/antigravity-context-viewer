@@ -464,7 +464,11 @@ try {
 const PANEL_I18N = {
   'deck.anatomy': { 'zh-CN': '上下文解剖', 'zh-TW': '上下文剖析', en: 'Context Anatomy' },
   'deck.stream': { 'zh-CN': '请求流谱', 'zh-TW': '請求流', en: 'Turn Stream' },
-  'deck.studio': { 'zh-CN': '完整工作台', 'zh-TW': '完整工作台', en: 'Full Studio' },
+  'deck.studio': { 'zh-CN': '完整面板', 'zh-TW': '完整面板', en: 'Full Panel' },
+  'settings.timelineMagneticSnap.title': { 'zh-CN': '会话时间线边界吸附与因果瀑布连线', 'zh-TW': '工作階段時間線邊界吸附與因果瀑布連線', en: 'Session Timeline boundary snap & waterfall links' },
+  'settings.timelineMagneticSnap.desc': { 'zh-CN': '在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线', 'zh-TW': '在工作階段時間線框選區間時自動吸附步驟與輪次邊界，並在底部因果呼叫樹右側算繪瀑布流連接線', en: 'Snap brush selections to step and turn boundaries in Session Timeline and render waterfall connectors on the right side of the bottom causal call tree' },
+  'settings.secondClickToggleDismiss.title': { 'zh-CN': '二次点击原处收起详情与取消选中', 'zh-TW': '二次點擊原處收起詳情與取消選取', en: 'Second-click same item to deselect & close details' },
+  'settings.secondClickToggleDismiss.desc': { 'zh-CN': '再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板', 'zh-TW': '再次點擊目前已選取的頂欄檢視、輪次、圖表節點或清單項目時，直接取消選取並關閉右側詳情面板', en: 'Click an already-selected topbar view, turn, chart node, or list item again to deselect it and close the right-side detail panel' },
   'deck.headroom': { 'zh-CN': '压缩前余量', 'zh-TW': '壓縮前餘量', en: 'Headroom' },
   'deck.ballast': { 'zh-CN': '常驻底座', 'zh-TW': '常駐基底', en: 'Base load' },
   'deck.live': { 'zh-CN': '动态对话', 'zh-TW': '動態對話', en: 'Live trajectory' },

@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Kontekstanalyse",
   "deck.stream": "Forespørsler",
-  "deck.studio": "Fullt arbeidsområde",
+  "deck.studio": "Fullt panel",
   "deck.headroom": "Margin før komprimering",
   "deck.ballast": "Grunnlast",
   "deck.live": "Aktiv samtale",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Temavelger øverst til venstre",
   "settingsExtra.showTopbarThemeSwitchDesc": "Vis hurtigvelger for lyst, automatisk og mørkt tema øverst til venstre på tittellinjen; slå av for å skjule den",
   "settingsExtra.sessionFourViewsTitle": "Telemetrivisninger i økten",
-  "settingsExtra.sessionFourViewsDesc": "Vis fanene Chat, Kontekstanatomi, Turstrøm og Fullt studio under øktoverskriften; slå av for å gjenopprette standardgrensesnittet",
+  "settingsExtra.sessionFourViewsDesc": "Vis fanene Chat, Tidslinje, Fullt panel og Swarm under øktoverskriften; slå av for å gjenopprette standardgrensesnittet",
   "settingsExtra.profileHomeTitle": "Personlig oversikt for tokenbruk",
   "settingsExtra.profileHomeDesc": "Tilby en frittstående profilside for tokenbruk med varmekart fra venstre til høyre; slå av for å skjule innganger og avmontere",
   "settingsExtra.statusPillTitle": "Statusbrikke for økt",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Flytende hurtigkule",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Overlegg med sirkulær hurtigmeny",
   "settingsExtra.modePresetsItemFourViews": "Telemetrivisninger i økten",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Kontekstanatomi, Turstrøm og Fullt studio",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Tidslinje, Fullt panel og Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Personlig bruksoversikt",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Frittstående side for tokenbruk og varmekart",
   "settingsExtra.sidebarStatusIconTitle": "Vis statusikoner for økter i sidefeltet",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} d",
   "sidebarRecent.relWeek": "{n} u",
   "cmdPalette.starGuideTip": "Klikk på stjernen for å bokmerke denne meldingen (engangstips)",
-  "cmdPalette.starGuideDismiss": "Lukk tips"
+  "cmdPalette.starGuideDismiss": "Lukk tips",
+  "settingsExtra.timelineMagneticSnapTitle": "Grensefesting i økttidslinje og kausale fossekoblinger",
+  "settingsExtra.timelineMagneticSnapDesc": "Fest områdevalg automatisk til steg- og turgrenser i økttidslinjen, og tegn fossekoblinger til høyre i det nedre kausale kalltreet",
+  "settingsExtra.secondClickToggleDismissTitle": "Andre klikk fjerner valg og lukker detaljer",
+  "settingsExtra.secondClickToggleDismissDesc": "Klikk igjen på valgt toppvisning, tur, diagramnode eller listeelement for å fjerne valget og lukke detaljpanelet til høyre",
+  "settings.timelineMagneticSnap.title": "Grensefesting i økttidslinje og kausale fossekoblinger",
+  "settings.timelineMagneticSnap.desc": "Fest områdevalg automatisk til steg- og turgrenser i økttidslinjen, og tegn fossekoblinger til høyre i det nedre kausale kalltreet",
+  "settings.secondClickToggleDismiss.title": "Andre klikk fjerner valg og lukker detaljer",
+  "settings.secondClickToggleDismiss.desc": "Klikk igjen på valgt toppvisning, tur, diagramnode eller listeelement for å fjerne valget og lukke detaljpanelet til høyre"
 }

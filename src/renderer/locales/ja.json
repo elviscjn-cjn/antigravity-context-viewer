@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "左上の明暗テーマ切替",
   "settingsExtra.showTopbarThemeSwitchDesc": "ウィンドウ左上のタイトルバーにライト・自動・ダークのクイック切替を表示します。オフで非表示にします",
   "settingsExtra.sessionFourViewsTitle": "セッション内検視ビュー",
-  "settingsExtra.sessionFourViewsDesc": "セッション見出しの下にチャット、コンテキスト解剖、ターンストリーム、フルスタジオを表示します。オフで元のUIに戻ります",
+  "settingsExtra.sessionFourViewsDesc": "セッション見出しの下にチャット、タイムライン、全体パネル、Swarm タブを表示します。オフで元のUIに戻ります",
   "settingsExtra.profileHomeTitle": "個人トークン利用ホーム",
   "settingsExtra.profileHomeDesc": "左から右のヒートマップを備えた独立トークン利用プロファイルページを提供します（オフで導線を隠しアンマウントします）",
   "settingsExtra.statusPillTitle": "セッションステータスピル",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "クイックフローティング球",
   "settingsExtra.modePresetsItemRadialOrbDesc": "リング型ショートカットエントリー",
   "settingsExtra.modePresetsItemFourViews": "セッション内検視ビュー",
-  "settingsExtra.modePresetsItemFourViewsDesc": "チャット、コンテキスト解剖、ターンストリーム、フルスタジオ",
+  "settingsExtra.modePresetsItemFourViewsDesc": "チャット、タイムライン、全体パネル、Swarm",
   "settingsExtra.modePresetsItemProfileHome": "個人使用量ホーム",
   "settingsExtra.modePresetsItemProfileHomeDesc": "独立トークン使用量ページとヒートマップ",
   "settingsExtra.sidebarStatusIconTitle": "サイドバーにセッション状態アイコンを表示",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n}日",
   "sidebarRecent.relWeek": "{n}週",
   "cmdPalette.starGuideTip": "星をクリックするとこのメッセージをブックマークできます（一度のみ表示）",
-  "cmdPalette.starGuideDismiss": "ガイドを閉じる"
+  "cmdPalette.starGuideDismiss": "ガイドを閉じる",
+  "settingsExtra.timelineMagneticSnapTitle": "セッションタイムライン境界スナップと因果ウォーターフォール線",
+  "settingsExtra.timelineMagneticSnapDesc": "セッションタイムラインの範囲選択時にステップとターンの境界へ自動吸着し、下部因果コールツリー右側にウォーターフォール接続線を描画します",
+  "settingsExtra.secondClickToggleDismissTitle": "再クリックで選択解除と詳細パネルを閉じる",
+  "settingsExtra.secondClickToggleDismissDesc": "選択中の上部ビュー、ターン、チャートノード、または一覧項目をもう一度クリックすると選択を解除して右側の詳細パネルを閉じます",
+  "settings.timelineMagneticSnap.title": "セッションタイムライン境界スナップと因果ウォーターフォール線",
+  "settings.timelineMagneticSnap.desc": "セッションタイムラインの範囲選択時にステップとターンの境界へ自動吸着し、下部因果コールツリー右側にウォーターフォール接続線を描画します",
+  "settings.secondClickToggleDismiss.title": "再クリックで選択解除と詳細パネルを閉じる",
+  "settings.secondClickToggleDismiss.desc": "選択中の上部ビュー、ターン、チャートノード、または一覧項目をもう一度クリックすると選択を解除して右側の詳細パネルを閉じます"
 }

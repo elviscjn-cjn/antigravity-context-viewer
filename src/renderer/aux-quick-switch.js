@@ -1373,6 +1373,18 @@
       btn.appendChild(lbl);
       btn.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
+        let allowSecondClickToggle = true;
+        try {
+          const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+          const storeRef = winRef?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+          if (storeRef && storeRef.getItem('ag_second_click_toggle_dismiss_enabled') === 'false') {
+            allowSecondClickToggle = false;
+          }
+        } catch { }
+        if (active && tabOpen && allowSecondClickToggle) {
+          deactivateContextMeter('native-tab-toggle');
+          return;
+        }
         activateContextMeter('native-tab-click');
       });
 

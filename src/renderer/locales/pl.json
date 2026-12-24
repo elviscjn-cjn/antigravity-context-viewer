@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Przełącznik motywu w lewym górnym rogu",
   "settingsExtra.showTopbarThemeSwitchDesc": "Pokazuje szybki przełącznik Jasny, Auto i Ciemny w lewym górnym pasku tytułu; wyłącz, aby go ukryć",
   "settingsExtra.sessionFourViewsTitle": "Widoki telemetrii sesji",
-  "settingsExtra.sessionFourViewsDesc": "Pokaż karty Czat, Anatomia kontekstu, Strumień tur i Pełne studio pod nagłówkiem sesji; wyłącz, aby przywrócić natywny interfejs",
+  "settingsExtra.sessionFourViewsDesc": "Pokaż karty Czat, Oś czasu, Pełny panel i Swarm pod nagłówkiem sesji; wyłącz, aby przywrócić natywny interfejs",
   "settingsExtra.profileHomeTitle": "Strona główna wykorzystania tokena osobistego",
   "settingsExtra.profileHomeDesc": "Udostępnij samodzielną stronę profilu użycia tokenu z mapą cieplną od lewej do prawej; wyłącz, aby ukryć wpisy i odmontować",
   "settingsExtra.statusPillTitle": "Pigułka stanu sesji",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Pływająca kula skrótów",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Okrągłe menu szybkiego dostępu",
   "settingsExtra.modePresetsItemFourViews": "Widoki telemetrii sesji",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Czat, Anatomia kontekstu, Strumień tur i Pełne studio",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Czat, Oś czasu, Pełny panel i Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Strona własnego zużycia",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Niezależna strona tokenów i mapa aktywności",
   "settingsExtra.sidebarStatusIconTitle": "Pokaż ikony statusu sesji na pasku bocznym",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} d",
   "sidebarRecent.relWeek": "{n} tyg.",
   "cmdPalette.starGuideTip": "Kliknij gwiazdkę, aby dodać tę wiadomość do zakładek (jednorazowa wskazówka)",
-  "cmdPalette.starGuideDismiss": "Zamknij wskazówkę"
+  "cmdPalette.starGuideDismiss": "Zamknij wskazówkę",
+  "settingsExtra.timelineMagneticSnapTitle": "Przyciąganie granic osi czasu sesji i połączenia kaskadowe",
+  "settingsExtra.timelineMagneticSnapDesc": "Automatycznie przyciąga zaznaczenie zakresu do granic kroków i tur na osi czasu sesji oraz rysuje połączenia kaskadowe po prawej stronie dolnego drzewa przyczynowego",
+  "settingsExtra.secondClickToggleDismissTitle": "Drugie kliknięcie odznacza i zamyka szczegóły",
+  "settingsExtra.secondClickToggleDismissDesc": "Ponowne kliknięcie zaznaczonego widoku górnego, tury, węzła wykresu lub elementu listy odznacza go i zamyka prawy panel szczegółów",
+  "settings.timelineMagneticSnap.title": "Przyciąganie granic osi czasu sesji i połączenia kaskadowe",
+  "settings.timelineMagneticSnap.desc": "Automatycznie przyciąga zaznaczenie zakresu do granic kroków i tur na osi czasu sesji oraz rysuje połączenia kaskadowe po prawej stronie dolnego drzewa przyczynowego",
+  "settings.secondClickToggleDismiss.title": "Drugie kliknięcie odznacza i zamyka szczegóły",
+  "settings.secondClickToggleDismiss.desc": "Ponowne kliknięcie zaznaczonego widoku górnego, tury, węzła wykresu lub elementu listy odznacza go i zamyka prawy panel szczegółów"
 }

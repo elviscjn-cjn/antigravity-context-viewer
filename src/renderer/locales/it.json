@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Analisi del contesto",
   "deck.stream": "Flusso richieste",
-  "deck.studio": "Studio completo",
+  "deck.studio": "Pannello completo",
   "deck.headroom": "Margine di compressione",
   "deck.ballast": "Carico di base",
   "deck.live": "Conversazione attiva",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Selettore tema in alto a sinistra",
   "settingsExtra.showTopbarThemeSwitchDesc": "Mostra il selettore rapido Chiaro, Auto e Scuro nella barra del titolo in alto a sinistra; disattivalo per nasconderlo",
   "settingsExtra.sessionFourViewsTitle": "Viste di telemetria in sessione",
-  "settingsExtra.sessionFourViewsDesc": "Mostra le schede Chat, Anatomia contesto, Flusso turni e Studio completo sotto l’intestazione; disattiva per ripristinare l’interfaccia nativa",
+  "settingsExtra.sessionFourViewsDesc": "Mostra le schede Chat, Timeline, Pannello completo e Swarm sotto l’intestazione della sessione; disattiva per ripristinare l’interfaccia nativa",
   "settingsExtra.profileHomeTitle": "Home Utilizzo token personale",
   "settingsExtra.profileHomeDesc": "Fornire una pagina del profilo di utilizzo dei token autonoma con mappa termica da sinistra a destra; disattivare per nascondere le voci e smontare",
   "settingsExtra.statusPillTitle": "Pillola stato sessione",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Sfera fluttuante rapida",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Accesso rapido radiale fluttuante",
   "settingsExtra.modePresetsItemFourViews": "Viste di telemetria in sessione",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Anatomia contesto, Flusso turni e Studio completo",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Timeline, Pannello completo e Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Home utilizzo personale",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Pagina dedicata ai token e mappa termica",
   "settingsExtra.sidebarStatusIconTitle": "Mostra icone di stato nella barra laterale",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} g",
   "sidebarRecent.relWeek": "{n} sett",
   "cmdPalette.starGuideTip": "Fai clic sulla stella per salvare questo messaggio nei segnalibri (avviso unico)",
-  "cmdPalette.starGuideDismiss": "Chiudi suggerimento"
+  "cmdPalette.starGuideDismiss": "Chiudi suggerimento",
+  "settingsExtra.timelineMagneticSnapTitle": "Aggancio ai bordi della Timeline sessione e collegamenti a cascata",
+  "settingsExtra.timelineMagneticSnapDesc": "Aggancia automaticamente la selezione ai bordi di passaggi e turni nella Timeline sessione e mostra i collegamenti a cascata a destra dell’albero causale inferiore",
+  "settingsExtra.secondClickToggleDismissTitle": "Secondo clic per deselezionare e chiudere i dettagli",
+  "settingsExtra.secondClickToggleDismissDesc": "Fai clic di nuovo su una vista superiore, un turno, un nodo del grafico o un elemento già selezionato per deselezionarlo e chiudere il pannello dettagli destro",
+  "settings.timelineMagneticSnap.title": "Aggancio ai bordi della Timeline sessione e collegamenti a cascata",
+  "settings.timelineMagneticSnap.desc": "Aggancia automaticamente la selezione ai bordi di passaggi e turni nella Timeline sessione e mostra i collegamenti a cascata a destra dell’albero causale inferiore",
+  "settings.secondClickToggleDismiss.title": "Secondo clic per deselezionare e chiudere i dettagli",
+  "settings.secondClickToggleDismiss.desc": "Fai clic di nuovo su una vista superiore, un turno, un nodo del grafico o un elemento già selezionato per deselezionarlo e chiudere il pannello dettagli destro"
 }

@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "Analyse du contexte",
   "deck.stream": "Flux des requêtes",
-  "deck.studio": "Atelier complet",
+  "deck.studio": "Panneau complet",
   "deck.headroom": "Marge avant compression",
   "deck.ballast": "Charge de base",
   "deck.live": "Dialogue en cours",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "Sélecteur de thème en haut à gauche",
   "settingsExtra.showTopbarThemeSwitchDesc": "Affiche le sélecteur rapide Clair, Auto et Sombre en haut à gauche de la barre de titre ; désactivez-le pour le masquer",
   "settingsExtra.sessionFourViewsTitle": "Vues de télémétrie en session",
-  "settingsExtra.sessionFourViewsDesc": "Affiche les onglets Chat, Anatomie du contexte, Flux de tours et Studio complet sous l’en-tête ; désactivez pour restaurer l’interface native",
+  "settingsExtra.sessionFourViewsDesc": "Affiche les onglets Chat, Chronologie, Panneau complet et Swarm sous l’en-tête de session ; désactivez pour restaurer l’interface native",
   "settingsExtra.profileHomeTitle": "Accueil d'usage personnel des jetons",
   "settingsExtra.profileHomeDesc": "Fournit une page dédiée de profil d'usage des jetons avec carte thermique de gauche à droite ; désactivez pour masquer et démonter",
   "settingsExtra.statusPillTitle": "Pastille d'état de session",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "Orbe flottant rapide",
   "settingsExtra.modePresetsItemRadialOrbDesc": "Raccourci radial flottant",
   "settingsExtra.modePresetsItemFourViews": "Vues de télémétrie en session",
-  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Anatomie du contexte, Flux de tours et Studio complet",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat, Chronologie, Panneau complet et Swarm",
   "settingsExtra.modePresetsItemProfileHome": "Accueil d’usage personnel",
   "settingsExtra.modePresetsItemProfileHomeDesc": "Page dédiée aux jetons et carte thermique",
   "settingsExtra.sidebarStatusIconTitle": "Afficher les icônes de statut dans la barre latérale",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} j",
   "sidebarRecent.relWeek": "{n} sem",
   "cmdPalette.starGuideTip": "Cliquez sur l’étoile pour mettre ce message en favori (rappel unique)",
-  "cmdPalette.starGuideDismiss": "Fermer l’astuce"
+  "cmdPalette.starGuideDismiss": "Fermer l’astuce",
+  "settingsExtra.timelineMagneticSnapTitle": "Aimantation des limites de chronologie et liens en cascade",
+  "settingsExtra.timelineMagneticSnapDesc": "Aligne automatiquement la sélection sur les limites d’étapes et de tours dans la chronologie de session et affiche les liens en cascade à droite de l’arbre causal inférieur",
+  "settingsExtra.secondClickToggleDismissTitle": "Second clic pour désélectionner et fermer les détails",
+  "settingsExtra.secondClickToggleDismissDesc": "Cliquez à nouveau sur une vue supérieure, un tour, un nœud de graphique ou un élément déjà sélectionné pour le désélectionner et fermer le panneau de détails droit",
+  "settings.timelineMagneticSnap.title": "Aimantation des limites de chronologie et liens en cascade",
+  "settings.timelineMagneticSnap.desc": "Aligne automatiquement la sélection sur les limites d’étapes et de tours dans la chronologie de session et affiche les liens en cascade à droite de l’arbre causal inférieur",
+  "settings.secondClickToggleDismiss.title": "Second clic pour désélectionner et fermer les détails",
+  "settings.secondClickToggleDismiss.desc": "Cliquez à nouveau sur une vue supérieure, un tour, un nœud de graphique ou un élément déjà sélectionné pour le désélectionner et fermer le panneau de détails droit"
 }

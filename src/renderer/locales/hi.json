@@ -1,7 +1,7 @@
 {
   "deck.anatomy": "संदर्भ विश्लेषण",
   "deck.stream": "अनुरोध प्रवाह",
-  "deck.studio": "पूरा कार्यक्षेत्र",
+  "deck.studio": "पूर्ण पैनल",
   "deck.headroom": "संपीड़न से पहले शेष",
   "deck.ballast": "मूल भार",
   "deck.live": "सक्रिय संवाद",
@@ -6144,7 +6144,7 @@
   "settingsExtra.showTopbarThemeSwitchTitle": "ऊपरी-बाएँ थीम स्विचर",
   "settingsExtra.showTopbarThemeSwitchDesc": "ऊपरी-बाएँ टाइटल बार में लाइट, ऑटो और डार्क क्विक थीम स्विचर दिखाएँ; छिपाने के लिए इसे बंद करें",
   "settingsExtra.sessionFourViewsTitle": "इन-सेशन टेलीमेट्री व्यू",
-  "settingsExtra.sessionFourViewsDesc": "सेशन हेडर के नीचे चैट, कॉन्टेक्स्ट एनाटॉमी, टर्न स्ट्रीम और फुल स्टूडियो टैब दिखाएं; मूल UI पर लौटने के लिए बंद करें",
+  "settingsExtra.sessionFourViewsDesc": "सेशन हेडर के नीचे चैट, टाइमलाइन, पूर्ण पैनल और Swarm टैब दिखाएं; मूल UI पर लौटने के लिए बंद करें",
   "settingsExtra.profileHomeTitle": "व्यक्तिगत टोकन उपयोग होम",
   "settingsExtra.profileHomeDesc": "बाएं से दाएं हीटमैप के साथ एक स्टैंडअलोन टोकन उपयोग प्रोफ़ाइल पृष्ठ प्रदान करें; प्रविष्टियाँ छिपाने और अनमाउंट करने के लिए बंद करें",
   "settingsExtra.statusPillTitle": "सत्र स्थिति गोली",
@@ -6179,7 +6179,7 @@
   "settingsExtra.modePresetsItemRadialOrb": "त्वरित फ़्लोटिंग ऑर्ब",
   "settingsExtra.modePresetsItemRadialOrbDesc": "गोलाकार शॉर्टकट ओवरले",
   "settingsExtra.modePresetsItemFourViews": "इन-सेशन टेलीमेट्री व्यू",
-  "settingsExtra.modePresetsItemFourViewsDesc": "चैट, कॉन्टेक्स्ट एनाटॉमी, टर्न स्ट्रीम और फुल स्टूडियो",
+  "settingsExtra.modePresetsItemFourViewsDesc": "चैट, टाइमलाइन, पूर्ण पैनल और Swarm",
   "settingsExtra.modePresetsItemProfileHome": "व्यक्तिगत उपयोग होम",
   "settingsExtra.modePresetsItemProfileHomeDesc": "अलग टोकन उपयोग पृष्ठ और हीटमैप",
   "settingsExtra.sidebarStatusIconTitle": "साइडबार में सत्र स्थिति आइकन दिखाएं",
@@ -8084,5 +8084,13 @@
   "sidebarRecent.relDay": "{n} दि",
   "sidebarRecent.relWeek": "{n} स",
   "cmdPalette.starGuideTip": "इस संदेश को बुकमार्क करने के लिए तारे पर क्लिक करें (एक बार का संकेत)",
-  "cmdPalette.starGuideDismiss": "संकेत बंद करें"
+  "cmdPalette.starGuideDismiss": "संकेत बंद करें",
+  "settingsExtra.timelineMagneticSnapTitle": "सेशन टाइमलाइन सीमा स्नैप और वॉटरफ़ॉल कनेक्टर",
+  "settingsExtra.timelineMagneticSnapDesc": "सेशन टाइमलाइन में रेंज चयन को चरण और टर्न सीमाओं पर स्वतः स्नैप करें और निचले कॉज़ल कॉल ट्री के दाईं ओर वॉटरफ़ॉल कनेक्टर दिखाएं",
+  "settingsExtra.secondClickToggleDismissTitle": "दूसरी बार क्लिक पर चयन हटाएं और विवरण बंद करें",
+  "settingsExtra.secondClickToggleDismissDesc": "पहले से चयनित टॉपबार व्यू, टर्न, चार्ट नोड या सूची आइटम पर दोबारा क्लिक करने पर चयन हट जाता है और दायाँ विवरण पैनल बंद हो जाता है",
+  "settings.timelineMagneticSnap.title": "सेशन टाइमलाइन सीमा स्नैप और वॉटरफ़ॉल कनेक्टर",
+  "settings.timelineMagneticSnap.desc": "सेशन टाइमलाइन में रेंज चयन को चरण और टर्न सीमाओं पर स्वतः स्नैप करें और निचले कॉज़ल कॉल ट्री के दाईं ओर वॉटरफ़ॉल कनेक्टर दिखाएं",
+  "settings.secondClickToggleDismiss.title": "दूसरी बार क्लिक पर चयन हटाएं और विवरण बंद करें",
+  "settings.secondClickToggleDismiss.desc": "पहले से चयनित टॉपबार व्यू, टर्न, चार्ट नोड या सूची आइटम पर दोबारा क्लिक करने पर चयन हट जाता है और दायाँ विवरण पैनल बंद हो जाता है"
 }
