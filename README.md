@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.41 (2026-12-25)</b> · Eliminates macOS/Electron repeated SQLite Node binary probing, uncached session-switch annotation scans, synchronous system-proxy checks &amp; periodic WSL blocking spawns, adds dedicated <b>Gemini Helium</b> quota-pool accounting &amp; isolated pool color slots, pairs Antigravity 2.43.1 split-pane composer drafts per pane, hardens two-phase storage vault manifests, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.42 (2026-12-25)</b> · Eliminates Win32 fallback restore disk churn while locked, protects Antigravity 2.43.1 split-pane layouts &amp; right-pane 120Hz streaming across sidebars, turn branches &amp; session export, adds WSL2 transcript export &amp; lossless inline Markdown code boundaries, caches weekly/cumulative heatmap signatures, unlocks cross-session status-pill archiving, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
