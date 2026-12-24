@@ -285,10 +285,25 @@
     return POOL_PALETTES[paletteId] || POOL_PALETTES['gemini-7d'];
   }
 
-  function pickPoolColor(paletteId, anchorEl, afterChange) {
-    if (typeof document === 'undefined' || !document.body) return;
-    const input = document.createElement('input');
+  let activePoolColorPicker = null;
+
+  function disposeActivePoolColorPicker(ownerKey = null) {
+    const cur = activePoolColorPicker;
+    if (!cur) return false;
+    if (ownerKey !== null && cur.ownerKey !== ownerKey) return false;
+    activePoolColorPicker = null;
+    try { cur.cleanup(); } catch { }
+    return true;
+  }
+
+  function pickPoolColor(paletteId, anchorEl, afterChange, pickerOpts = {}) {
+    const ownerDoc = anchorEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!ownerDoc || !ownerDoc.body) return null;
+    disposeActivePoolColorPicker();
+    const ownerWin = ownerDoc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const input = ownerDoc.createElement('input');
     input.type = 'color';
+    input.setAttribute('data-ag-pool-color-picker', 'true');
     input.setAttribute('aria-label', typeof t === 'function' ? t('quota.board.pickColorAria') : 'Select progress bar color');
     if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(input);
     input.style.position = 'fixed';
@@ -298,17 +313,104 @@
     input.style.pointerEvents = 'none';
     const rect = anchorEl?.getBoundingClientRect?.();
     if (rect) { input.style.left = `${Math.round(rect.left)}px`; input.style.top = `${Math.round(rect.bottom)}px`; }
-    document.body.appendChild(input);
+    ownerDoc.body.appendChild(input);
     const overrides = readPoolColorOverrides();
     input.value = overrides[paletteId] || getPoolPalette(paletteId).steps[8] || '#3CC999';
-    const commit = () => {
-      savePoolColorOverride(paletteId, input.value);
+
+    let disposed = false;
+    let rafId = null;
+    let rafUsesTimer = false;
+    let pendingHex = null;
+    let lastCommittedHex = null;
+    let expireTimer = null;
+
+    const cancelScheduledCommit = () => {
+      if (rafId === null) return;
+      const id = rafId;
+      rafId = null;
+      if (rafUsesTimer) {
+        clearTimeout(id);
+      } else {
+        const caf = ownerWin?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+        try { caf?.(id); } catch { }
+      }
+    };
+
+    const flushCommit = (hexVal) => {
+      const nextHex = String(hexVal || input.value || '').trim();
+      if (!nextHex) return;
+      if (nextHex.toUpperCase() === lastCommittedHex) return;
+      lastCommittedHex = nextHex.toUpperCase();
+      savePoolColorOverride(paletteId, nextHex);
       if (typeof afterChange === 'function') afterChange();
     };
-    input.addEventListener('input', commit);
-    input.addEventListener('change', () => { commit(); input.remove(); });
+
+    const scheduleFrameCommit = () => {
+      pendingHex = input.value;
+      if (rafId !== null || disposed) return;
+      const raf = ownerWin?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (typeof raf === 'function') {
+        rafUsesTimer = false;
+        rafId = raf(() => {
+          rafId = null;
+          if (disposed) return;
+          const val = pendingHex;
+          pendingHex = null;
+          flushCommit(val);
+        });
+      } else {
+        rafUsesTimer = true;
+        rafId = setTimeout(() => {
+          rafId = null;
+          if (disposed) return;
+          const val = pendingHex;
+          pendingHex = null;
+          flushCommit(val);
+        }, 16);
+      }
+    };
+
+    const onInput = () => {
+      if (disposed) return;
+      scheduleFrameCommit();
+    };
+
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      cancelScheduledCommit();
+      if (expireTimer !== null) {
+        clearTimeout(expireTimer);
+        expireTimer = null;
+      }
+      try { input.removeEventListener('input', onInput); } catch { }
+      try { input.removeEventListener('change', onChange); } catch { }
+      try { input.remove(); } catch { }
+      if (activePoolColorPicker && activePoolColorPicker.input === input) {
+        activePoolColorPicker = null;
+      }
+    };
+
+    const onChange = () => {
+      if (disposed) return;
+      cancelScheduledCommit();
+      pendingHex = null;
+      flushCommit(input.value);
+      cleanup();
+    };
+
+    input.addEventListener('input', onInput);
+    input.addEventListener('change', onChange);
+    expireTimer = setTimeout(cleanup, 60000);
+
+    activePoolColorPicker = {
+      input,
+      ownerKey: pickerOpts?.ownerKey ?? null,
+      cleanup
+    };
+
     input.click();
-    setTimeout(() => { try { input.remove(); } catch { } }, 60000);
+    return cleanup;
   }
 
   function qbFiniteNumOrNull(val) {
@@ -497,6 +599,14 @@
   }
 
   const QB_HIDDEN_ANCESTOR_SELECTOR = '[hidden], [aria-hidden="true"], [data-collapsed="true"]';
+  const QB_VIS_CACHE_TTL_MS = 250;
+  const qbLayoutVisCache = new WeakMap();
+
+  function qbNowMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
 
   function qbHasHiddenAttrOrInlineStyle(node) {
     if (!node || typeof node !== 'object') return false;
@@ -510,7 +620,7 @@
     return false;
   }
 
-  function qbIsDocumentHidden(boardNode) {
+  function qbIsQuickHidden(boardNode) {
     const ownerDoc = boardNode?.ownerDocument || (typeof document !== 'undefined' ? document : null);
     if (ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden')) {
       return true;
@@ -523,25 +633,69 @@
         if (boardNode.closest(QB_HIDDEN_ANCESTOR_SELECTOR)) return true;
       } catch { }
     }
-    let cur = boardNode.parentElement || boardNode.parentNode || null;
-    while (cur && cur !== ownerDoc) {
+    let cur = boardNode.parentElement || boardNode.parentNode || boardNode.host || null;
+    let steps = 0;
+    while (cur && cur !== ownerDoc && steps < 64) {
       if (qbHasHiddenAttrOrInlineStyle(cur)) return true;
-      cur = cur.parentElement || cur.parentNode || null;
+      if (cur.host && cur.nodeType === 11) {
+        const shadowHost = cur.host;
+        if (shadowHost.isConnected === false) return true;
+        if (qbHasHiddenAttrOrInlineStyle(shadowHost)) return true;
+        if (typeof shadowHost.closest === 'function') {
+          try {
+            if (shadowHost.closest(QB_HIDDEN_ANCESTOR_SELECTOR)) return true;
+          } catch { }
+        }
+        cur = shadowHost.parentElement || shadowHost.parentNode || shadowHost.host || null;
+      } else {
+        cur = cur.parentElement || cur.parentNode || cur.host || null;
+      }
+      steps += 1;
     }
+    return false;
+  }
+
+  function qbMeasureLayoutHidden(boardNode) {
+    if (!boardNode || typeof boardNode !== 'object') return false;
+    const ownerDoc = boardNode.ownerDocument || (typeof document !== 'undefined' ? document : null);
     const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    let hidden = false;
     if (ownerWin && typeof ownerWin.getComputedStyle === 'function') {
       try {
         const cs = ownerWin.getComputedStyle(boardNode);
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) hidden = true;
       } catch { }
     }
-    if (typeof boardNode.getBoundingClientRect === 'function') {
+    if (!hidden && typeof boardNode.getBoundingClientRect === 'function') {
       try {
         const rect = boardNode.getBoundingClientRect();
-        if (rect && rect.width === 0 && rect.height === 0) return true;
+        if (rect && rect.width === 0 && rect.height === 0) hidden = true;
       } catch { }
     }
-    return false;
+    qbLayoutVisCache.set(boardNode, { hidden, measuredAt: qbNowMs() });
+    return hidden;
+  }
+
+  function qbUpdateLayoutVisCache(boardNode, hidden) {
+    if (!boardNode || typeof boardNode !== 'object') return;
+    qbLayoutVisCache.set(boardNode, { hidden: Boolean(hidden), measuredAt: qbNowMs() });
+  }
+
+  function qbIsDocumentHidden(boardNode, opts = null) {
+    if (qbIsQuickHidden(boardNode)) return true;
+    if (!boardNode || typeof boardNode !== 'object') return false;
+    if (opts && opts.skipLayout === true) {
+      const cached = qbLayoutVisCache.get(boardNode);
+      return cached ? Boolean(cached.hidden) : false;
+    }
+    if (opts && opts.useCache === true && opts.forceLayout !== true) {
+      const cached = qbLayoutVisCache.get(boardNode);
+      const ttl = Number.isFinite(Number(opts.cacheTtlMs)) ? Number(opts.cacheTtlMs) : QB_VIS_CACHE_TTL_MS;
+      if (cached && (qbNowMs() - cached.measuredAt) < ttl) {
+        return Boolean(cached.hidden);
+      }
+    }
+    return qbMeasureLayoutHidden(boardNode);
   }
 
   function qbCreateEl(tag, className, text) {
@@ -1742,13 +1896,17 @@
       return false;
     }
 
+    function isBoardHidden(checkOpts = null) {
+      return qbIsDocumentHidden(boardEl, checkOpts || { useCache: true });
+    }
+
     function resumeActiveScanIfVisible() {
       if (
         ctrlState.refreshCycleActive &&
         ctrlState.activeScanControl &&
         ctrlState.activeScanControl.isPaused() &&
         !ctrlState.activeScanControl.isStopped() &&
-        !qbIsDocumentHidden(boardEl)
+        !isBoardHidden({ useCache: true })
       ) {
         return ctrlState.activeScanControl.resume();
       }
@@ -2220,7 +2378,7 @@
         if (slotKey && typeof openColorPicker === 'function') {
           try { openColorPicker(slotKey, colorDot, item.title || item.paletteId); return; } catch { }
         }
-        pickPoolColor(item.paletteId, colorDot, () => { try { syncStatic(); } catch { } });
+        pickPoolColor(item.paletteId, colorDot, () => { try { syncStatic(); } catch { } }, { ownerKey: uidPrefix });
       };
       colorDot.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -2395,7 +2553,7 @@
         };
       });
 
-      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+      if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
         ctrlState.skippedByHiddenCount += 1;
         return;
       }
@@ -2572,7 +2730,7 @@
 
       function scheduleNextScanFrame() {
         if (stopped || paused || ctrlState.runId !== runId) return;
-        if (qbIsDocumentHidden(boardEl)) {
+        if (isBoardHidden({ skipLayout: true })) {
           pauseForHidden();
           return;
         }
@@ -2600,7 +2758,7 @@
 
       function resumeFromHidden() {
         if (stopped || !paused || ctrlState.runId !== runId) return false;
-        if (qbIsDocumentHidden(boardEl)) return false;
+        if (isBoardHidden({ useCache: true })) return false;
         paused = false;
         setDialsFetching(true);
         recordEvent('scan_resume_visible');
@@ -2614,7 +2772,7 @@
           setDialsFetching(false);
           return;
         }
-        if (qbIsDocumentHidden(boardEl)) {
+        if (isBoardHidden({ skipLayout: true })) {
           pauseForHidden();
           return;
         }
@@ -2643,7 +2801,7 @@
       };
       ctrlState.activeScanControl = scanControl;
 
-      if (qbIsDocumentHidden(boardEl)) {
+      if (isBoardHidden({ useCache: true })) {
         pauseForHidden();
       } else {
         setDialsFetching(true);
@@ -2812,7 +2970,7 @@
         ctrlState.hasRenderedOnce &&
         ctrlState.rows.length > 0 &&
         opts.forceWhenHidden !== true &&
-        qbIsDocumentHidden(boardEl)
+        isBoardHidden({ useCache: true })
       ) {
         ctrlState.pendingHiddenItems = effItems.map(it => ({ ...it }));
         ctrlState.pendingHiddenOpts = { ...opts };
@@ -2858,7 +3016,7 @@
     }
 
     function tickLiveCountdowns(nowMs = Date.now()) {
-      if (qbIsDocumentHidden(boardEl)) {
+      if (isBoardHidden({ useCache: true })) {
         pauseActiveScanForHidden();
         if (ctrlState.hasRenderedOnce) {
           ctrlState.skippedByHiddenCount += 1;
@@ -2914,7 +3072,7 @@
         ? ctrlState.rows.map(r => ({ ...r.committed }))
         : (Array.isArray(fallbackItems) ? fallbackItems.map(it => ({ ...it })) : null);
 
-      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+      if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
         ctrlState.skippedByHiddenCount += 1;
         ctrlState.drainDonePromise = Promise.resolve(true);
         return myRunId;
@@ -2964,7 +3122,7 @@
         ? targetItems
         : ctrlState.preRefreshItems;
 
-      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+      if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
         cancelAllAnimations();
         setDialsFetching(false);
         ctrlState.refreshCycleActive = false;
@@ -3048,7 +3206,7 @@
       resolveCurrentSurfaceTone();
       if (!ctrlState.refreshCycleActive && ctrlState.rows.length) {
         const snapshotItems = ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }));
-        if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
           if (prev !== next) recordContainerSignature('');
           if (!ctrlState.pendingHiddenItems) {
             ctrlState.pendingHiddenItems = snapshotItems;
@@ -3075,7 +3233,7 @@
       const nextTone = resolveCurrentSurfaceTone(forceTone);
       if (!ctrlState.refreshCycleActive && ctrlState.rows.length) {
         const snapshotItems = ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }));
-        if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
+        if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
           if (prevTone !== nextTone) recordContainerSignature('');
           if (!ctrlState.pendingHiddenItems) {
             ctrlState.pendingHiddenItems = snapshotItems;
@@ -3113,7 +3271,7 @@
     }
 
     function triggerPoolSwitchTransition() {
-      if (isReducedMotionFn() || (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl))) {
+      if (isReducedMotionFn() || (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true }))) {
         for (const row of ctrlState.rows) {
           qbToggleClass(row.el, 'is-pool-switching', false);
         }
@@ -3131,8 +3289,17 @@
     }
 
     const ownerDocForVis = boardEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    function handleVisibilityChange() {
-      if (qbIsDocumentHidden(boardEl)) {
+    let lastVisHiddenState = null;
+    function handleVisibilityChange(visOpts = null) {
+      const checkOpts = visOpts && visOpts.fromResize
+        ? { skipLayout: true }
+        : { useCache: true, forceLayout: true };
+      const hiddenNow = isBoardHidden(checkOpts);
+      if (visOpts && visOpts.fromResize && lastVisHiddenState === hiddenNow) {
+        return;
+      }
+      lastVisHiddenState = hiddenNow;
+      if (hiddenNow) {
         pauseActiveScanForHidden();
         return;
       }
@@ -3152,8 +3319,9 @@
         tickLiveCountdowns(Date.now());
       }
     }
+    const onDocVisibilityChange = () => handleVisibilityChange({ fromResize: false });
     if (ownerDocForVis && typeof ownerDocForVis.addEventListener === 'function') {
-      ownerDocForVis.addEventListener('visibilitychange', handleVisibilityChange);
+      ownerDocForVis.addEventListener('visibilitychange', onDocVisibilityChange);
     }
 
     const ownerWinForObs = ownerDocForVis?.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -3161,7 +3329,24 @@
     let boardResizeObs = null;
     if (boardEl && typeof BoardRO === 'function') {
       try {
-        boardResizeObs = new BoardRO(() => handleVisibilityChange());
+        boardResizeObs = new BoardRO((entries) => {
+          const list = Array.isArray(entries) ? entries : [];
+          let matchedEntry = null;
+          for (const entry of list) {
+            if (!entry) continue;
+            if (!entry.target || entry.target === boardEl) {
+              matchedEntry = entry;
+              break;
+            }
+          }
+          const rect = matchedEntry?.contentRect || null;
+          if (rect && Number.isFinite(Number(rect.width)) && Number.isFinite(Number(rect.height))) {
+            qbUpdateLayoutVisCache(boardEl, Number(rect.width) === 0 && Number(rect.height) === 0);
+            handleVisibilityChange({ fromResize: true });
+          } else {
+            handleVisibilityChange({ fromResize: false });
+          }
+        });
         boardResizeObs.observe(boardEl);
       } catch {
         boardResizeObs = null;
@@ -3170,11 +3355,13 @@
 
     function destroy() {
       ctrlState.runId += 1;
+      disposeActivePoolColorPicker(uidPrefix);
       if (ownerDocForVis && typeof ownerDocForVis.removeEventListener === 'function') {
-        ownerDocForVis.removeEventListener('visibilitychange', handleVisibilityChange);
+        ownerDocForVis.removeEventListener('visibilitychange', onDocVisibilityChange);
       }
       try { boardResizeObs?.disconnect?.(); } catch { }
       boardResizeObs = null;
+      qbLayoutVisCache.delete(boardEl);
       cancelAllAnimations();
       setDialsFetching(false);
       ctrlState.refreshCycleActive = false;

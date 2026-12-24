@@ -403,14 +403,36 @@
 
     let pendingUpdateRaf = null;
     let initRafId = null;
+    let smoothSettleTimer = null;
     let pendingWheelDelta = 0;
     let pendingThemeSync = false;
     let deferredWhileHidden = false;
+    let wasConnected = stripEl.isConnected === true;
     const perfStats = {
       rafScheduled: 0,
       rafExecuted: 0,
       attrWrites: 0,
       dirtySkips: 0
+    };
+
+    const checkDisconnectedAndDispose = () => {
+      if (handle.disposed) return true;
+      if (stripEl.isConnected === true) {
+        wasConnected = true;
+        return false;
+      }
+      if (wasConnected && stripEl.isConnected === false) {
+        handle.dispose();
+        return true;
+      }
+      return false;
+    };
+
+    const clearSmoothSettleTimer = () => {
+      if (smoothSettleTimer !== null) {
+        clearTimeout(smoothSettleTimer);
+        smoothSettleTimer = null;
+      }
     };
 
     const getRaf = () => {
@@ -502,7 +524,7 @@
     };
 
     const flushUpdate = (opts = {}) => {
-      if (handle.disposed) return;
+      if (handle.disposed || checkDisconnectedAndDispose()) return;
       const force = Boolean(opts.force);
       const needTheme = force || opts.syncTheme !== false || pendingThemeSync;
       pendingThemeSync = false;
@@ -579,7 +601,7 @@
     };
 
     const scheduleUpdate = (opts = {}) => {
-      if (handle.disposed) return;
+      if (handle.disposed || checkDisconnectedAndDispose()) return;
       if (opts.syncTheme) pendingThemeSync = true;
       if (doc?.hidden === true && pendingWheelDelta === 0) {
         deferredWhileHidden = true;
@@ -600,21 +622,42 @@
       flushUpdate({ syncTheme: true });
     };
 
+    const scheduleSmoothSettleCheck = (prevLeft = Number(stripEl.scrollLeft || 0), remainingAttempts = 3) => {
+      clearSmoothSettleTimer();
+      if (handle.disposed || checkDisconnectedAndDispose()) return;
+      smoothSettleTimer = setTimeout(() => {
+        smoothSettleTimer = null;
+        if (handle.disposed || checkDisconnectedAndDispose()) return;
+        const curLeft = Number(stripEl.scrollLeft || 0);
+        flushUpdate({ force: true, syncTheme: false });
+        if (remainingAttempts > 1 && Math.abs(curLeft - prevLeft) >= 1) {
+          scheduleSmoothSettleCheck(curLeft, remainingAttempts - 1);
+        }
+      }, 360);
+    };
+
     const scrollByStep = (dir) => {
+      if (handle.disposed || checkDisconnectedAndDispose()) return;
       const step = stepPxOpt > 0 ? stepPxOpt : Math.max(110, Math.round((stripEl.clientWidth || 200) * 0.65));
       const delta = dir === 'left' ? -step : step;
+      const startLeft = Number(stripEl.scrollLeft || 0);
+      let usedSmoothScrollBy = false;
       if (typeof stripEl.scrollBy === 'function') {
         try {
           stripEl.scrollBy({ left: delta, behavior: 'smooth' });
+          usedSmoothScrollBy = true;
         } catch {
           const ov = computeOverflow(true);
-          stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
+          stripEl.scrollLeft = clampScroll(startLeft + delta, ov.maxScroll, ov.rtl);
         }
       } else {
         const ov = computeOverflow(true);
-        stripEl.scrollLeft = clampScroll(Number(stripEl.scrollLeft || 0) + delta, ov.maxScroll, ov.rtl);
+        stripEl.scrollLeft = clampScroll(startLeft + delta, ov.maxScroll, ov.rtl);
       }
       scheduleUpdate();
+      if (usedSmoothScrollBy) {
+        scheduleSmoothSettleCheck(startLeft, 3);
+      }
     };
 
     const onLeftClick = (e) => {
@@ -630,11 +673,20 @@
     leftBtn?.addEventListener('click', onLeftClick);
     rightBtn?.addEventListener('click', onRightClick);
 
-    const onScroll = () => scheduleUpdate();
+    const onScroll = () => {
+      if (checkDisconnectedAndDispose()) return;
+      scheduleUpdate();
+    };
+    const onScrollEnd = () => {
+      clearSmoothSettleTimer();
+      if (handle.disposed || checkDisconnectedAndDispose()) return;
+      flushUpdate({ force: true, syncTheme: false });
+    };
     stripEl.addEventListener('scroll', onScroll, { passive: true });
+    stripEl.addEventListener('scrollend', onScrollEnd, { passive: true });
 
     const onWheel = (e) => {
-      if (!e || e.ctrlKey || e.metaKey) return;
+      if (!e || e.ctrlKey || e.metaKey || checkDisconnectedAndDispose()) return;
       const { maxScroll, rtl } = computeOverflow(pendingWheelDelta === 0);
       if (maxScroll <= 1) return;
       const dx = Number(e.deltaX || 0);
@@ -676,6 +728,8 @@
 
     let dragging = false;
     let moved = false;
+    let activePointerId = null;
+    let hasPointerCapture = false;
     let startX = 0;
     let startScrollLeft = 0;
     let dragMaxScroll = 0;
@@ -689,39 +743,77 @@
       winBound = false;
       win?.removeEventListener?.('pointermove', onPointerMove);
       win?.removeEventListener?.('pointerup', onPointerUp);
-      win?.removeEventListener?.('pointercancel', onPointerUp);
+      win?.removeEventListener?.('pointercancel', onPointerCancel);
+      win?.removeEventListener?.('blur', onWindowBlur);
+    };
+    const finishDrag = (aborted = false) => {
+      unbindWin();
+      const pid = activePointerId;
+      const hadCapture = hasPointerCapture;
+      activePointerId = null;
+      hasPointerCapture = false;
+      if (hadCapture && pid !== null && typeof stripEl.releasePointerCapture === 'function') {
+        try { stripEl.releasePointerCapture(pid); } catch { }
+      }
+      if (!dragging) return;
+      const wasMoved = moved;
+      dragging = false;
+      moved = false;
+      removeClassSafe(stripEl, 'is-panning');
+      if (wasMoved || aborted) {
+        suppressClick = true;
+        if (suppressTimer) clearTimeout(suppressTimer);
+        suppressTimer = setTimeout(() => { suppressClick = false; suppressTimer = null; }, 120);
+      }
     };
     const onPointerMove = (e) => {
-      if (!dragging) return;
+      if (!dragging || !e) return;
+      if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      if (typeof e.buttons === 'number' && e.buttons === 0) {
+        finishDrag(true);
+        return;
+      }
       const dx = Number(e.clientX || 0) - startX;
       if (!moved && Math.abs(dx) >= 5) {
         moved = true;
         addClassSafe(stripEl, 'is-panning');
+        if (!hasPointerCapture && activePointerId !== null && typeof stripEl.setPointerCapture === 'function') {
+          try {
+            stripEl.setPointerCapture(activePointerId);
+            hasPointerCapture = true;
+          } catch { }
+        }
       }
       if (moved) {
         stripEl.scrollLeft = clampScroll(startScrollLeft - dx, dragMaxScroll, dragRtl);
         scheduleUpdate();
       }
     };
-    const onPointerUp = () => {
-      unbindWin();
-      if (!dragging) return;
-      dragging = false;
-      removeClassSafe(stripEl, 'is-panning');
-      if (moved) {
-        suppressClick = true;
-        if (suppressTimer) clearTimeout(suppressTimer);
-        suppressTimer = setTimeout(() => { suppressClick = false; }, 120);
-      }
+    const onPointerUp = (e) => {
+      if (e && activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      finishDrag(false);
+    };
+    const onPointerCancel = (e) => {
+      if (e && activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      finishDrag(true);
+    };
+    const onWindowBlur = () => {
+      if (dragging) finishDrag(true);
+    };
+    const onLostPointerCapture = () => {
+      hasPointerCapture = false;
+      if (dragging) finishDrag(true);
     };
     const onPointerDown = (e) => {
-      if (!enableDrag) return;
+      if (!enableDrag || checkDisconnectedAndDispose()) return;
       if (e.pointerType === 'touch') return;
       if (e.button !== undefined && e.button !== 0) return;
       const ov = computeOverflow(true);
       if (ov.maxScroll <= 1) return;
       dragging = true;
       moved = false;
+      activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+      hasPointerCapture = false;
       startX = Number(e.clientX || 0);
       startScrollLeft = Number(stripEl.scrollLeft || 0);
       dragMaxScroll = ov.maxScroll;
@@ -730,7 +822,8 @@
         winBound = true;
         win.addEventListener('pointermove', onPointerMove, { passive: true });
         win.addEventListener('pointerup', onPointerUp, { passive: true });
-        win.addEventListener('pointercancel', onPointerUp, { passive: true });
+        win.addEventListener('pointercancel', onPointerCancel, { passive: true });
+        win.addEventListener('blur', onWindowBlur);
       }
     };
     const onClickCapture = (e) => {
@@ -741,14 +834,17 @@
     };
     if (enableDrag) {
       stripEl.addEventListener('pointerdown', onPointerDown);
+      stripEl.addEventListener('lostpointercapture', onLostPointerCapture);
       stripEl.addEventListener('click', onClickCapture, true);
     }
 
     const onThemeChange = () => {
+      if (checkDisconnectedAndDispose()) return;
       invalidateStripRtlCache(stripEl);
       if (!handle.disposed) scheduleUpdate({ syncTheme: true });
     };
     const onVisibilityChange = () => {
+      if (checkDisconnectedAndDispose()) return;
       if (handle.disposed || doc?.hidden === true || !deferredWhileHidden) return;
       deferredWhileHidden = false;
       scheduleUpdate({ syncTheme: pendingThemeSync });
@@ -759,7 +855,10 @@
     let resizeObs = null;
     if (typeof ResizeObserver === 'function') {
       try {
-        resizeObs = new ResizeObserver(() => scheduleUpdate());
+        resizeObs = new ResizeObserver(() => {
+          if (checkDisconnectedAndDispose()) return;
+          scheduleUpdate();
+        });
         resizeObs.observe(stripEl);
       } catch { resizeObs = null; }
     }
@@ -767,6 +866,7 @@
     if (typeof MutationObserver === 'function') {
       try {
         mutObs = new MutationObserver((records) => {
+          if (checkDisconnectedAndDispose()) return;
           if (Array.isArray(records) && records.some(r => r && r.type === 'attributes' && r.attributeName === 'dir')) {
             invalidateStripRtlCache(stripEl);
           }
@@ -774,6 +874,18 @@
         });
         mutObs.observe(stripEl, { childList: true, subtree: false, attributes: true, attributeFilter: ['dir'] });
       } catch { mutObs = null; }
+    }
+    let parentDisconnectObs = null;
+    if (wasConnected && typeof MutationObserver === 'function') {
+      const hostParent = (boxEl || stripEl).parentNode;
+      if (hostParent && typeof hostParent === 'object') {
+        try {
+          parentDisconnectObs = new MutationObserver(() => {
+            checkDisconnectedAndDispose();
+          });
+          parentDisconnectObs.observe(hostParent, { childList: true, subtree: false });
+        } catch { parentDisconnectObs = null; }
+      }
     }
 
     const handle = {
@@ -795,22 +907,27 @@
           try { cancelRaf?.(initRafId); } catch { }
           initRafId = null;
         }
-        unbindWin();
+        clearSmoothSettleTimer();
+        finishDrag(true);
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         win?.removeEventListener?.('ag-host-theme-palette-change', onThemeChange);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         deferredWhileHidden = false;
         stripEl.removeEventListener('scroll', onScroll);
+        stripEl.removeEventListener('scrollend', onScrollEnd);
         stripEl.removeEventListener('wheel', onWheel);
         stripEl.removeEventListener('focusin', onFocusIn);
         if (enableDrag) {
           stripEl.removeEventListener('pointerdown', onPointerDown);
+          stripEl.removeEventListener('lostpointercapture', onLostPointerCapture);
           stripEl.removeEventListener('click', onClickCapture, true);
         }
         leftBtn?.removeEventListener('click', onLeftClick);
         rightBtn?.removeEventListener('click', onRightClick);
         try { resizeObs?.disconnect?.(); } catch { }
         try { mutObs?.disconnect?.(); } catch { }
+        try { parentDisconnectObs?.disconnect?.(); } catch { }
+        parentDisconnectObs = null;
         const boxParent = boxEl ? (boxEl.parentElement || boxEl.parentNode) : null;
         if (createdBox && boxEl && boxParent) {
           try {

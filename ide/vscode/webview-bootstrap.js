@@ -38,6 +38,7 @@
     ? bootConfig.defaultPanel
     : 'context';
   let pendingReqSeq = 0;
+  let filesDrawerReqSeq = 0;
   const pendingRequests = new Map();
   let bootSettled = false;
   let bootWatcherTimer = null;
@@ -162,7 +163,17 @@
       const active = btn.getAttribute('data-ide-panel') === clean;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.tabIndex = active ? 0 : -1;
+      btn.setAttribute('tabindex', active ? '0' : '-1');
     }
+  }
+
+  function resolveAutoSessionId() {
+    if (!Array.isArray(currentSessions) || currentSessions.length === 0) return null;
+    const matched = currentSessions.find(s => s && s.workspaceMatched && s.id);
+    if (matched) return matched.id;
+    if (noWorkspaceFolder || workspaceUnmatched) return null;
+    return currentSessions.find(s => s && s.id)?.id || null;
   }
 
   function syncStatusDot() {
@@ -171,7 +182,7 @@
     let state = 'waiting';
     let label = msg('webview.statusWaiting');
     if (isConnected) {
-      if ((workspaceUnmatched || noWorkspaceFolder) && (!Array.isArray(currentSessions) || currentSessions.length === 0)) {
+      if ((workspaceUnmatched || noWorkspaceFolder) && !pinnedSessionId && !currentSessionId) {
         state = 'unmatched';
         label = msg('webview.statusUnmatched');
       } else {
@@ -341,12 +352,27 @@
   }
 
   async function refreshContextFilesDrawer() {
+    const reqSeq = ++filesDrawerReqSeq;
     try {
       const res = await window.__AGContextMeterHostTransport.invoke('/context-env-inventory', {});
+      if (reqSeq !== filesDrawerReqSeq) return;
       if (res && res.ok && res.inventory) {
         renderContextFilesList(res.inventory);
       }
     } catch { }
+  }
+
+  function closeContextFilesDrawer(restoreFocus = false) {
+    const filesBtn = document.getElementById('ag-ide-btn-files');
+    const filesDrawer = document.getElementById('ag-ide-files-drawer');
+    filesDrawerReqSeq += 1;
+    if (filesDrawer) filesDrawer.hidden = true;
+    if (filesBtn) {
+      filesBtn.setAttribute('aria-pressed', 'false');
+      if (restoreFocus && typeof filesBtn.focus === 'function') {
+        try { filesBtn.focus({ preventScroll: true }); } catch { try { filesBtn.focus(); } catch { } }
+      }
+    }
   }
 
   function isLightVsCodeTheme() {
@@ -610,17 +636,49 @@
     sel?.addEventListener('change', () => {
       const nextPinned = sel.value || null;
       pinnedSessionId = nextPinned;
-      if (nextPinned) {
-        currentSessionId = nextPinned;
-      }
+      currentSessionId = nextPinned || resolveAutoSessionId();
+      renderSessionOptions();
+      syncStatusDot();
       postToHost({ type: 'select-session', sessionId: nextPinned });
+      try { globalThis.__AGContextMeter?.tick?.(); } catch { }
     });
 
-    for (const tabBtn of document.querySelectorAll('#ag-ide-view-tabs [data-ide-panel]')) {
+    const tabButtons = Array.from(document.querySelectorAll('#ag-ide-view-tabs [data-ide-panel]'));
+    for (let idx = 0; idx < tabButtons.length; idx += 1) {
+      const tabBtn = tabButtons[idx];
       tabBtn.addEventListener('click', () => {
         const nextPanel = tabBtn.getAttribute('data-ide-panel') || 'context';
         openMeterPanel(nextPanel);
         postToHost({ type: 'panel-changed', panel: nextPanel });
+      });
+      tabBtn.addEventListener('keydown', ev => {
+        if (!ev || tabButtons.length === 0) return;
+        const isRtl = document.documentElement?.dir === 'rtl' || Boolean(bootConfig.rtl);
+        const key = ev.key;
+        let nextIdx = -1;
+        if (key === 'ArrowRight') {
+          nextIdx = isRtl
+            ? (idx - 1 + tabButtons.length) % tabButtons.length
+            : (idx + 1) % tabButtons.length;
+        } else if (key === 'ArrowLeft') {
+          nextIdx = isRtl
+            ? (idx + 1) % tabButtons.length
+            : (idx - 1 + tabButtons.length) % tabButtons.length;
+        } else if (key === 'Home') {
+          nextIdx = 0;
+        } else if (key === 'End') {
+          nextIdx = tabButtons.length - 1;
+        } else {
+          return;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const nextBtn = tabButtons[nextIdx];
+        if (!nextBtn) return;
+        const nextPanel = nextBtn.getAttribute('data-ide-panel') || 'context';
+        openMeterPanel(nextPanel);
+        postToHost({ type: 'panel-changed', panel: nextPanel });
+        try { nextBtn.focus({ preventScroll: true }); } catch { try { nextBtn.focus(); } catch { } }
       });
     }
 
@@ -629,10 +687,26 @@
     filesBtn?.addEventListener('click', () => {
       if (!filesDrawer) return;
       const nextOpen = filesDrawer.hidden;
-      filesDrawer.hidden = !nextOpen;
-      filesBtn.setAttribute('aria-pressed', nextOpen ? 'true' : 'false');
       if (nextOpen) {
+        filesDrawer.hidden = false;
+        filesBtn.setAttribute('aria-pressed', 'true');
         void refreshContextFilesDrawer();
+      } else {
+        closeContextFilesDrawer(false);
+      }
+    });
+    filesDrawer?.addEventListener('keydown', ev => {
+      if (ev?.key === 'Escape' && !filesDrawer.hidden) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeContextFilesDrawer(true);
+      }
+    });
+    document.addEventListener('keydown', ev => {
+      if (ev?.key === 'Escape' && filesDrawer && !filesDrawer.hidden) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeContextFilesDrawer(true);
       }
     });
     document.getElementById('ag-ide-btn-export')?.addEventListener('click', () => {

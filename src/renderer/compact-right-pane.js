@@ -2783,7 +2783,7 @@
   }
 
   function isGeminiModelSignal(signalText) {
-    return /gemini|google|neon|pro-high|pro-low|flash/i.test(String(signalText || ''));
+    return /gemini|google|neon|helium|hydrogen|pro-high|pro-low|flash|(?:^|[^a-z0-9])m5(?:2[5-9]|[34]\d|5\d)(?=$|[^0-9])/i.test(String(signalText || ''));
   }
 
   function isClaudePoolObj(pool) {
@@ -2840,7 +2840,7 @@
     if (effectiveSig && isGeminiModelSignal(effectiveSig) && !isClaudeModelSignal(effectiveSig)) {
       const mainExact = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === 'shared_gemini_main');
       if (mainExact) return mainExact;
-      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && !isCarbonPoolObj(p) && !isArgonPoolObj(p) && /gemini/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
+      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && !isCarbonPoolObj(p) && !isArgonPoolObj(p) && /gemini|helium|hydrogen/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
       if (geminiFromList) return geminiFromList;
     }
 
@@ -7215,7 +7215,11 @@
           ensureTailOrder();
         }
         try {
-          const curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
+          let curW = lastMeasuredPaneWidth;
+          if (!paneResizeObserver && !hasResizeMeasuredWidth) {
+            curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
+            if (Number.isFinite(curW) && curW > 0) lastMeasuredPaneWidth = curW;
+          }
           setAttrIfChanged(rootEl, 'data-wide', curW >= 420 ? 'true' : 'false');
         } catch { }
       }
@@ -7439,6 +7443,15 @@
         try { clearTimeout(scrollObsFallbackTimer); } catch { }
         scrollObsFallbackTimer = null;
       }
+      if (paneResizeRaf !== null && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(paneResizeRaf); } catch { }
+      }
+      paneResizeRaf = null;
+      if (paneResizeObserver) {
+        try { paneResizeObserver.disconnect(); } catch { }
+        paneResizeObserver = null;
+      }
+      hasResizeMeasuredWidth = false;
       lastNativeSlotsSig = '';
       lastNativeChildrenSnap = null;
       if (observer) {
@@ -7570,6 +7583,87 @@
     }
 
     let lastMeasuredPaneWidth = 0;
+    let paneResizeObserver = null;
+    let paneResizeRaf = null;
+    let hasResizeMeasuredWidth = false;
+
+    function extractResizeEntryWidth(entry) {
+      if (!entry || typeof entry !== 'object') return 0;
+      const crW = Number(entry.contentRect?.width);
+      if (Number.isFinite(crW) && crW > 0) return crW;
+      const bbs = entry.borderBoxSize;
+      if (Array.isArray(bbs) && bbs.length > 0) {
+        const inlineW = Number(bbs[0]?.inlineSize);
+        if (Number.isFinite(inlineW) && inlineW > 0) return inlineW;
+      } else if (bbs && typeof bbs === 'object') {
+        const inlineW = Number(bbs.inlineSize);
+        if (Number.isFinite(inlineW) && inlineW > 0) return inlineW;
+      }
+      return 0;
+    }
+
+    function attachPaneResizeObserver(scrollEl) {
+      if (paneResizeRaf !== null && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(paneResizeRaf); } catch { }
+      }
+      paneResizeRaf = null;
+      if (paneResizeObserver) {
+        try { paneResizeObserver.disconnect(); } catch { }
+        paneResizeObserver = null;
+      }
+      hasResizeMeasuredWidth = false;
+      const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      const ROCtor = winRef?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof ROCtor !== 'function') return;
+      const targets = [scrollEl, mountedOverviewEl, rootEl].filter((el, idx, arr) => el && arr.indexOf(el) === idx);
+      if (!targets.length) return;
+      try {
+        paneResizeObserver = new ROCtor((entries) => {
+          if (disposed || !activeDesired) return;
+          const list = Array.isArray(entries) ? entries : [];
+          let scrollW = 0;
+          let ovW = 0;
+          let rootW = 0;
+          for (const entry of list) {
+            const w = extractResizeEntryWidth(entry);
+            if (!(w > 0)) continue;
+            if (entry.target === mountedScrollEl) scrollW = w;
+            else if (entry.target === mountedOverviewEl) ovW = w;
+            else if (entry.target === rootEl) rootW = w;
+            else if (!(scrollW > 0)) scrollW = w;
+          }
+          const nextW = scrollW > 0 ? scrollW : (ovW > 0 ? ovW : rootW);
+          if (!(nextW > 0)) return;
+          const prevW = lastMeasuredPaneWidth;
+          lastMeasuredPaneWidth = nextW;
+          hasResizeMeasuredWidth = true;
+          if (rootEl && !explicitHidden && !isDocHidden(doc)) {
+            setAttrIfChanged(rootEl, 'data-wide', nextW >= 420 ? 'true' : 'false');
+          }
+          if (Math.abs(nextW - prevW) < 1) return;
+          if (!lastContextModel || explicitHidden || isDocHidden(doc)) return;
+          const nextBottomSig = buildBottomRenderSig(lastContextModel, lastQuotaModel, nextW);
+          if (nextBottomSig === lastBottomSig) return;
+          const rafFn = winRef?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (rafFn) {
+            if (paneResizeRaf !== null) return;
+            paneResizeRaf = rafFn(() => {
+              paneResizeRaf = null;
+              if (!disposed && activeDesired && !explicitHidden && !isDocHidden(doc) && lastContextModel) {
+                render(lastContextModel, lastQuotaModel);
+              }
+            });
+          } else {
+            render(lastContextModel, lastQuotaModel);
+          }
+        });
+        for (const target of targets) {
+          paneResizeObserver.observe(target);
+        }
+      } catch {
+        paneResizeObserver = null;
+      }
+    }
 
     function isCompactPluginOwnedNode(node) {
       if (!node || typeof node !== 'object') return false;
@@ -7661,6 +7755,7 @@
       } catch {
         observer = null;
       }
+      attachPaneResizeObserver(scrollEl);
     }
 
     function applyHighlightKey(nextKey) {
@@ -8347,7 +8442,7 @@
       }
       const prevMeasuredPaneWidth = lastMeasuredPaneWidth;
       let measuredPaneWidth = prevMeasuredPaneWidth;
-      if (!pageHiddenNow) {
+      if (!pageHiddenNow && !paneResizeObserver && !hasResizeMeasuredWidth) {
         try {
           const scrollW = mountedScrollEl?.getBoundingClientRect?.().width || 0;
           const ovW = scrollW > 0 ? scrollW : (mountedOverviewEl?.getBoundingClientRect?.().width || 0);
@@ -9815,6 +9910,7 @@
       lastBottomSig = '';
       cachedHostBodyFont = null;
       lastMeasuredPaneWidth = 0;
+      hasResizeMeasuredWidth = false;
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
       lastValidQuotaModelByAccount.clear();
@@ -11650,10 +11746,16 @@
       }
     }
 
+    function getActiveDialogScope() {
+      if (lightboxEl && lightboxEl.isConnected !== false) return lightboxEl;
+      return overlayEl;
+    }
+
     function getDialogFocusables() {
-      if (!overlayEl || typeof overlayEl.querySelectorAll !== 'function') return [];
-      return Array.from(overlayEl.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-        .filter((el) => el && el.isConnected !== false);
+      const scope = getActiveDialogScope();
+      if (!scope || typeof scope.querySelectorAll !== 'function') return [];
+      return Array.from(scope.querySelectorAll('button:not([disabled]):not([hidden]), [href], [tabindex]:not([tabindex="-1"])'))
+        .filter((el) => el && el.isConnected !== false && !el.hidden);
     }
 
     function restorePrevFocus() {
@@ -11775,17 +11877,23 @@
             return;
           }
           if (ev?.key === 'Tab') {
+            const scope = getActiveDialogScope();
             const focusables = getDialogFocusables();
-            if (!focusables.length) return;
+            if (!focusables.length) {
+              if (lightboxEl && lightboxEl.isConnected !== false) {
+                ev.preventDefault?.();
+              }
+              return;
+            }
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
             const cur = doc.activeElement;
             if (ev.shiftKey) {
-              if (cur === first || !overlayEl?.contains?.(cur)) {
+              if (cur === first || !scope?.contains?.(cur)) {
                 ev.preventDefault?.();
                 try { last.focus(); } catch { }
               }
-            } else if (cur === last || !overlayEl?.contains?.(cur)) {
+            } else if (cur === last || !scope?.contains?.(cur)) {
               ev.preventDefault?.();
               try { first.focus(); } catch { }
             }
@@ -12662,13 +12770,21 @@
             item.className = 'agy-overlay-item group w-full pr-2 pl-2 text-left cursor-pointer flex items-center rounded-md';
             item.style.cssText = 'display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 10px 5px 8px;border-radius:6px;cursor:pointer;';
           }
-          item.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
+          const activateMenuItem = (ev) => {
+            ev?.preventDefault?.();
+            ev?.stopPropagation?.();
             try {
-              doc.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              if (typeof KeyboardEvent === 'function') {
+                doc.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              }
             } catch { }
             try { opts.onToggleFullPanel?.(); } catch { }
+          };
+          item.addEventListener('click', activateMenuItem);
+          item.addEventListener('keydown', (ev) => {
+            if (ev?.key === 'Enter' || ev?.key === ' ' || ev?.key === 'Spacebar') {
+              activateMenuItem(ev);
+            }
           });
           hit.container.appendChild(item);
         }
@@ -12725,11 +12841,14 @@
 
     const scheduleProbe = () => {
       if (disposed) return;
+      clearTimers();
       if (mountIntoPluginsMenu()) return;
       for (const delay of [20, 80, 180, 360, 600]) {
         const tid = setTimeout(() => {
           timers.delete(tid);
-          mountIntoPluginsMenu();
+          if (mountIntoPluginsMenu()) {
+            clearTimers();
+          }
         }, delay);
         timers.add(tid);
       }
