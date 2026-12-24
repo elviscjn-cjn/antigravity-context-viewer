@@ -9,6 +9,7 @@
     colsGeom: new WeakMap(),
     nodeRects: new WeakMap(),
     tipSize: null,
+    tipSig: '',
     viewportDirty: true,
     vw: 0,
     vh: 0,
@@ -20,6 +21,7 @@
     _compactGeomCache.colsGeom = new WeakMap();
     _compactGeomCache.nodeRects = new WeakMap();
     _compactGeomCache.tipSize = null;
+    _compactGeomCache.tipSig = '';
     _compactGeomCache.viewportDirty = true;
   }
 
@@ -61,6 +63,37 @@
     return rect;
   }
 
+  function measureCompactTipTextLen(node) {
+    if (!node) return 0;
+    const raw = typeof node.textContent === 'string' ? node.textContent : '';
+    if (raw.length > 0) return raw.length;
+    const kids = node.children;
+    if (!kids || !kids.length) return 0;
+    let total = 0;
+    for (let i = 0; i < kids.length; i++) {
+      total += measureCompactTipTextLen(kids[i]);
+    }
+    return total;
+  }
+
+  function computeCompactHeatPopSig(popEl) {
+    if (!popEl) return '';
+    const childCount = typeof popEl.childElementCount === 'number'
+      ? popEl.childElementCount
+      : (popEl.children ? popEl.children.length : 0);
+    const textLen = measureCompactTipTextLen(popEl);
+    const detEl = typeof heatPopDet !== 'undefined' ? heatPopDet : null;
+    if (!detEl) return `${childCount}:${textLen >> 4}`;
+    const detVisible = detEl.style?.display === 'none' ? 0 : 1;
+    const detChildCount = typeof detEl.childElementCount === 'number'
+      ? detEl.childElementCount
+      : (detEl.children ? detEl.children.length : 0);
+    const detLen = detVisible
+      ? (measureCompactTipTextLen(detEl) || (typeof detEl.innerHTML === 'string' ? detEl.innerHTML.length : 0))
+      : 0;
+    return `${childCount}:${textLen >> 4}:${detVisible}:${detChildCount}:${detLen >> 4}`;
+  }
+
   function positionCompactHeatPop(anchorRect) {
     if (typeof heatPop === 'undefined' || !heatPop) return;
     ensureCompactHeatGeomListeners();
@@ -77,6 +110,24 @@
     const rawTop = (Number(r.top) || 0);
     const rawBottom = rawTop + (Number(r.height) || 10);
     const pad = 8;
+    heatPop.hidden = false;
+    heatPop.setAttribute?.('aria-hidden', 'false');
+    const nextTipSig = computeCompactHeatPopSig(heatPop);
+    if (!_compactGeomCache.tipSize || _compactGeomCache.tipSig !== nextTipSig) {
+      const offW = Number(heatPop.offsetWidth);
+      const offH = Number(heatPop.offsetHeight);
+      let measuredW = offW > 20 ? offW : 0;
+      let measuredH = offH > 16 ? offH : 0;
+      if ((!(measuredW > 20) || !(measuredH > 16)) && typeof heatPop.getBoundingClientRect === 'function') {
+        const tr = heatPop.getBoundingClientRect();
+        if (tr && Number(tr.width) > 20 && !(measuredW > 20)) measuredW = Number(tr.width);
+        if (tr && Number(tr.height) > 16 && !(measuredH > 16)) measuredH = Number(tr.height);
+      }
+      if (measuredW > 20 && measuredH > 16) {
+        _compactGeomCache.tipSize = { width: measuredW, height: measuredH };
+        _compactGeomCache.tipSig = nextTipSig;
+      }
+    }
     const halfW = _compactGeomCache.tipSize ? _compactGeomCache.tipSize.width / 2 : 96;
     const tipH = _compactGeomCache.tipSize ? _compactGeomCache.tipSize.height : 62;
     let cx = Number.isFinite(rawX) ? rawX : pad;
@@ -87,30 +138,31 @@
     } else {
       cx = Math.max(0, cx);
     }
-    const flipBelow = rawTop < (tipH + pad + 8) && (vh <= 0 || rawBottom + tipH + pad < vh);
+    const topRequired = pad + tipH + 6;
+    const bottomRequired = tipH + pad + 8;
+    const canFitAbove = rawTop >= topRequired;
+    const canFitBelow = vh <= 0 || (rawBottom + bottomRequired <= vh);
+    const flipBelow = !canFitAbove && (canFitBelow || (vh > 0 && (vh - rawBottom) >= rawTop));
     let cy = flipBelow ? rawBottom : rawTop;
-    if (!Number.isFinite(cy)) cy = pad;
+    if (!Number.isFinite(cy)) cy = flipBelow ? pad : topRequired;
     if (vh > 0) {
-      cy = flipBelow
-        ? Math.max(pad, Math.min(Math.max(pad, vh - tipH - pad), cy))
-        : Math.max(pad, Math.min(vh - pad, cy));
+      if (flipBelow) {
+        const maxBelowCy = Math.max(pad, vh - tipH - pad - 8);
+        cy = Math.max(pad, Math.min(maxBelowCy, cy));
+      } else {
+        const minAboveCy = pad + tipH + 6;
+        const maxAboveCy = Math.max(minAboveCy, vh - pad);
+        cy = Math.max(minAboveCy, Math.min(maxAboveCy, cy));
+      }
     } else {
-      cy = Math.max(0, cy);
+      cy = flipBelow ? Math.max(0, cy) : Math.max(topRequired, cy);
     }
-    heatPop.hidden = false;
-    heatPop.setAttribute?.('aria-hidden', 'false');
     heatPop.style.left = '0px';
     heatPop.style.top = '0px';
     heatPop.style.transform = flipBelow
       ? `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0) translate(-50%, 0%) translateY(8px)`
       : `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0) translate(-50%, -100%) translateY(-6px)`;
     heatPop.style.opacity = '1';
-    if (!_compactGeomCache.tipSize && typeof heatPop.getBoundingClientRect === 'function') {
-      const tr = heatPop.getBoundingClientRect();
-      if (tr && tr.width > 20 && tr.height > 16) {
-        _compactGeomCache.tipSize = { width: tr.width, height: tr.height };
-      }
-    }
   }
 
   function resetCumSelectionState() {
@@ -9203,6 +9255,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           svgEl: null,
           tipW: 0,
           tipH: 0,
+          tipSig: '',
           rafId: 0,
           lastX: 6,
           lastY: 6
@@ -9213,6 +9266,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           mGeom.svgRect = null;
           mGeom.tipW = 0;
           mGeom.tipH = 0;
+          mGeom.tipSig = '';
         };
         const readMonthStageRect = () => {
           if (!mGeom.dirty && mGeom.stageRect) return mGeom.stageRect;
@@ -9287,13 +9341,46 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           tipEl.style.transform = `translate3d(${mGeom.lastX.toFixed(1)}px, ${(mGeom.lastY + 4).toFixed(1)}px, 0)`;
         };
 
+        const measureMonthTipTextLen = (node) => {
+          if (!node) return 0;
+          const raw = typeof node.textContent === 'string' ? node.textContent : '';
+          if (raw.length > 0) return raw.length;
+          const kids = node.children;
+          if (!kids || !kids.length) return 0;
+          let sum = 0;
+          for (let i = 0; i < kids.length; i++) sum += measureMonthTipTextLen(kids[i]);
+          return sum;
+        };
+        const computeMonthTipSig = (node) => {
+          if (!node) return '';
+          const childCount = typeof node.childElementCount === 'number'
+            ? node.childElementCount
+            : (node.children ? node.children.length : 0);
+          let nestedCount = 0;
+          const kids = node.children;
+          if (kids && kids.length) {
+            for (let i = 0; i < kids.length; i++) {
+              const gc = kids[i];
+              nestedCount += typeof gc?.childElementCount === 'number'
+                ? gc.childElementCount
+                : (gc?.children ? gc.children.length : 0);
+            }
+          }
+          const textLen = measureMonthTipTextLen(node);
+          return `${childCount}:${nestedCount}:${textLen >> 4}`;
+        };
+
         const positionMonthTooltip = (pxX, pxY) => {
           const stageRect = readMonthStageRect();
           const sW = stageRect.width > 80 ? stageRect.width : 640;
           const sH = stageRect.height > 80 ? stageRect.height : 240;
-          if (!(mGeom.tipW > 40) || !(mGeom.tipH > 40)) {
-            mGeom.tipW = (Number(tipEl.offsetWidth) > 40 ? Number(tipEl.offsetWidth) : 212);
-            mGeom.tipH = (Number(tipEl.offsetHeight) > 40 ? Number(tipEl.offsetHeight) : 116);
+          const nextTipSig = computeMonthTipSig(tipEl);
+          if (!(mGeom.tipW > 40) || !(mGeom.tipH > 40) || mGeom.tipSig !== nextTipSig) {
+            const measuredW = Number(tipEl.offsetWidth);
+            const measuredH = Number(tipEl.offsetHeight);
+            mGeom.tipW = (measuredW > 40 ? measuredW : 212);
+            mGeom.tipH = (measuredH > 40 ? measuredH : 116);
+            mGeom.tipSig = nextTipSig;
           }
           const pad = 6;
           const tipW = Math.min(mGeom.tipW, Math.max(80, sW - pad * 2));
