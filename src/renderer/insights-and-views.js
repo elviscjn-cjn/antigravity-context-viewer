@@ -4604,7 +4604,8 @@
         route: 'conversation',
         active: false,
         restoredConversation: restored,
-        viaNativeNav: Boolean(closeOpts?.viaNativeNav)
+        viaNativeNav: Boolean(closeOpts?.viaNativeNav),
+        viaSwitch: Boolean(closeOpts?.viaSwitch)
       });
       return { active: false, restoredConversation: restored };
     }
@@ -7170,8 +7171,223 @@
     let pageEl = null;
     let profileEl = null;
     let lastAnchor = null;
-    let savedFocusEl = null;
+    let savedNativeFocusEl = null;
+    let savedNativeSelection = null;
+    let savedNativeScrollSnap = null;
+    let nativeSessionSnapshotCaptured = false;
+    let nativeScrollRestoreRafId = 0;
     let fetchedTokenHistoryCache = null;
+
+    function cancelNativeScrollRestoreRaf() {
+      if (nativeScrollRestoreRafId) {
+        try { win?.cancelAnimationFrame?.(nativeScrollRestoreRafId); } catch { }
+        nativeScrollRestoreRafId = 0;
+      }
+    }
+
+    function isInsideFullPageOverlay(el) {
+      if (!el) return false;
+      if (el === pageEl || el === profileEl) return true;
+      if (pageEl?.contains?.(el) || profileEl?.contains?.(el)) return true;
+      const clNode = doc?.getElementById?.(COMMUNITY_FULLPAGE_ID);
+      if (clNode && (el === clNode || clNode.contains?.(el))) return true;
+      return Boolean(el.closest?.('[data-ag-insights-page="true"], [data-ag-profile-home-page="true"], #ag-community-lounge-page'));
+    }
+
+    function isExcludedFromNativeScrollSnap(el) {
+      if (!el || el === doc?.body || el === doc?.documentElement) return true;
+      if (isInsideFullPageOverlay(el)) return true;
+      if (boundSidebarContainer && (el === boundSidebarContainer || boundSidebarContainer.contains?.(el))) return true;
+      if (el.closest?.('[data-testid="left-sidebar"], [data-ag-ws-owned="true"], #ag-context-meter')) return true;
+      return false;
+    }
+
+    function readTextInputSelection(el) {
+      if (!el) return null;
+      const tag = String(el.tagName || '').toUpperCase();
+      if (tag !== 'TEXTAREA' && tag !== 'INPUT') return null;
+      if (tag === 'INPUT') {
+        const inputType = String(el.type || 'text').toLowerCase();
+        if (!['text', 'search', 'url', 'tel', 'password', ''].includes(inputType)) return null;
+      }
+      try {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        if (typeof start === 'number' && typeof end === 'number' && Number.isFinite(start) && Number.isFinite(end)) {
+          return {
+            start,
+            end,
+            direction: typeof el.selectionDirection === 'string' ? el.selectionDirection : 'none'
+          };
+        }
+      } catch { }
+      return null;
+    }
+
+    function captureNativeDialogScrollSnapshot(focusEl) {
+      if (!doc) return null;
+      const entries = [];
+      const seen = new Set();
+      const pushNode = (node) => {
+        if (!node || seen.has(node) || isExcludedFromNativeScrollSnap(node)) return;
+        seen.add(node);
+        entries.push({
+          el: node,
+          scrollTop: Math.max(0, Number(node.scrollTop) || 0),
+          scrollLeft: Math.max(0, Number(node.scrollLeft) || 0)
+        });
+      };
+      const collectScrollableDescendants = (root, maxDepth, maxNodes) => {
+        if (!root) return;
+        let scanned = 0;
+        const walk = (node, depth) => {
+          if (!node || depth > maxDepth || scanned >= maxNodes) return;
+          const list = node.children || [];
+          for (let i = 0; i < list.length && scanned < maxNodes; i++) {
+            const ch = list[i];
+            if (!ch || ch.nodeType !== 1) continue;
+            scanned += 1;
+            if (isExcludedFromNativeScrollSnap(ch)) continue;
+            const st = Number(ch.scrollTop || 0);
+            const sl = Number(ch.scrollLeft || 0);
+            const sh = Number(ch.scrollHeight || 0);
+            const chH = Number(ch.clientHeight || 0);
+            if (st > 0 || sl > 0 || (sh > chH && chH > 0)) {
+              pushNode(ch);
+            }
+            walk(ch, depth + 1);
+          }
+        };
+        walk(root, 0);
+      };
+
+      const explicitSelectors = [
+        '[data-testid="conversation-view"]',
+        '[data-testid="conversation-messages"]',
+        '[data-testid="chat-messages"]',
+        '[data-cascade-id]',
+        'main',
+        '[role="main"]'
+      ];
+      if (typeof doc.querySelectorAll === 'function') {
+        for (const sel of explicitSelectors) {
+          let matches = [];
+          try { matches = Array.from(doc.querySelectorAll(sel) || []); } catch { matches = []; }
+          for (const m of matches) {
+            if (isExcludedFromNativeScrollSnap(m)) continue;
+            pushNode(m);
+            collectScrollableDescendants(m, 6, 48);
+          }
+        }
+      }
+      const hasPositiveScroll = entries.some((e) => e.scrollTop > 0 || e.scrollLeft > 0);
+      if (!hasPositiveScroll) {
+        if (focusEl && !isExcludedFromNativeScrollSnap(focusEl)) {
+          let cur = focusEl.parentElement || null;
+          let hops = 0;
+          while (cur && hops < 12) {
+            if (!isExcludedFromNativeScrollSnap(cur) && (Number(cur.scrollTop || 0) > 0 || Number(cur.scrollLeft || 0) > 0)) {
+              pushNode(cur);
+            }
+            cur = cur.parentElement || null;
+            hops += 1;
+          }
+        }
+        const hostArea = doc.querySelector?.('.agy-sheet, [data-testid="aux-pane-split"]') || null;
+        if (hostArea && !isExcludedFromNativeScrollSnap(hostArea)) {
+          collectScrollableDescendants(hostArea, 6, 48);
+        }
+      }
+      return entries.length > 0 ? { entries } : null;
+    }
+
+    function captureNativeDialogSnapshotIfNeeded() {
+      if (nativeSessionSnapshotCaptured || !doc) return;
+      cancelNativeScrollRestoreRaf();
+      const activeEl = doc.activeElement || null;
+      const validFocus = Boolean(
+        activeEl
+        && activeEl !== doc.body
+        && activeEl !== doc.documentElement
+        && !isInsideFullPageOverlay(activeEl)
+      );
+      savedNativeFocusEl = validFocus ? activeEl : null;
+      savedNativeSelection = validFocus ? readTextInputSelection(activeEl) : null;
+      savedNativeScrollSnap = captureNativeDialogScrollSnapshot(savedNativeFocusEl);
+      nativeSessionSnapshotCaptured = true;
+    }
+
+    function restoreNativeDialogSnapshot(opts = {}) {
+      const focusEl = savedNativeFocusEl;
+      const selection = savedNativeSelection;
+      const scrollSnap = savedNativeScrollSnap;
+      savedNativeFocusEl = null;
+      savedNativeSelection = null;
+      savedNativeScrollSnap = null;
+      nativeSessionSnapshotCaptured = false;
+      cancelNativeScrollRestoreRaf();
+      if (opts.viaNativeNav) return;
+
+      const applyScrollEntries = (onlyIfDeviated) => {
+        if (!scrollSnap || !Array.isArray(scrollSnap.entries)) return;
+        for (const entry of scrollSnap.entries) {
+          const el = entry?.el;
+          if (!el || el.isConnected === false) continue;
+          if (typeof entry.scrollTop === 'number') {
+            const curTop = Number(el.scrollTop || 0);
+            if (!onlyIfDeviated || curTop !== entry.scrollTop) {
+              if (curTop !== entry.scrollTop) {
+                try { el.scrollTop = entry.scrollTop; } catch { }
+              }
+            }
+          }
+          if (typeof entry.scrollLeft === 'number') {
+            const curLeft = Number(el.scrollLeft || 0);
+            if (!onlyIfDeviated || curLeft !== entry.scrollLeft) {
+              if (curLeft !== entry.scrollLeft) {
+                try { el.scrollLeft = entry.scrollLeft; } catch { }
+              }
+            }
+          }
+        }
+      };
+
+      applyScrollEntries(false);
+      if (focusEl && typeof focusEl.focus === 'function' && focusEl.isConnected !== false) {
+        try {
+          focusEl.focus({ preventScroll: true });
+        } catch {
+          try { focusEl.focus(); } catch { }
+        }
+        if (selection) {
+          const maxLen = typeof focusEl.value === 'string' ? focusEl.value.length : null;
+          const rawStart = Number(selection.start);
+          const rawEnd = Number(selection.end);
+          const start = maxLen !== null ? Math.max(0, Math.min(maxLen, rawStart)) : Math.max(0, rawStart);
+          const end = maxLen !== null ? Math.max(start, Math.min(maxLen, rawEnd)) : Math.max(start, rawEnd);
+          if (typeof focusEl.setSelectionRange === 'function') {
+            try {
+              focusEl.setSelectionRange(start, end, selection.direction || 'none');
+            } catch {
+              try { focusEl.setSelectionRange(start, end); } catch { }
+            }
+          } else {
+            try {
+              focusEl.selectionStart = start;
+              focusEl.selectionEnd = end;
+            } catch { }
+          }
+        }
+      }
+      applyScrollEntries(false);
+      if (scrollSnap && Array.isArray(scrollSnap.entries) && scrollSnap.entries.length > 0 && typeof win?.requestAnimationFrame === 'function') {
+        nativeScrollRestoreRafId = win.requestAnimationFrame(() => {
+          nativeScrollRestoreRafId = 0;
+          if (disposed || pageCtrl.getState().active || profileActive) return;
+          applyScrollEntries(true);
+        });
+      }
+    }
     let hoverTipEl = null;
     let hoverTipTarget = null;
     let archiveMenuEl = null;
@@ -7199,7 +7415,7 @@
           if (profileActive) closeProfileHome({ viaSwitch: true });
           presentFullPage();
         } else {
-          hideFullPage({ viaNativeNav: Boolean(ev?.viaNativeNav) });
+          hideFullPage({ viaNativeNav: Boolean(ev?.viaNativeNav), viaSwitch: Boolean(ev?.viaSwitch) });
         }
         deps.onRouteChange?.(ev);
       },
@@ -12659,7 +12875,7 @@
       ensureSidebarInsightsHostStyle(doc);
       const pg = ensureFullPageContainer();
       if (!pg) return;
-      savedFocusEl = doc?.activeElement || null;
+      captureNativeDialogSnapshotIfNeeded();
       muteOtherSidebarItems();
       if (sidebarBtnEl) {
         sidebarBtnEl.setAttribute('data-active', 'true');
@@ -12698,15 +12914,14 @@
         sidebarBtnEl.setAttribute('data-active', 'false');
         sidebarBtnEl.setAttribute('aria-current', 'false');
       }
-      if (!profileActive) {
+      if (!profileActive && !opts.viaSwitch) {
         restoreMutedSidebarItems(!opts.viaNativeNav);
-        if (!opts.viaNativeNav && savedFocusEl && typeof savedFocusEl.focus === 'function' && savedFocusEl.isConnected !== false) {
-          try { savedFocusEl.focus(); } catch { }
-        }
-        savedFocusEl = null;
+        restoreNativeDialogSnapshot({ viaNativeNav: Boolean(opts.viaNativeNav) });
       }
-      syncFullpageActiveAttr();
-      deps.onRouteChange?.({ route: profileActive ? 'profile-home' : 'conversation', active: profileActive });
+      if (!opts.viaSwitch) {
+        syncFullpageActiveAttr();
+        deps.onRouteChange?.({ route: profileActive ? 'profile-home' : 'conversation', active: profileActive });
+      }
     }
 
     function resolveProfileOpenAccountScope(detail) {
@@ -12726,6 +12941,9 @@
 
     function openProfileHome(detail = null) {
       if (disposed || !doc || !profileEnabled) return { active: false, disabled: !profileEnabled };
+      if (!pageCtrl.getState().active && !profileActive) {
+        captureNativeDialogSnapshotIfNeeded();
+      }
       profileAccountScope = resolveProfileOpenAccountScope(detail);
       const reqSubtabRaw = String(detail?.subtab || '').trim();
       const reqSubtab = reqSubtabRaw === 'plan-settings' ? 'plan' : reqSubtabRaw;
@@ -12740,13 +12958,12 @@
       }
       if (section === 'trend') profileHeatmapRange = 'week';
       if (pageCtrl.getState().active) {
-        pageCtrl.closePage({ viaNativeNav: true });
+        pageCtrl.closePage({ viaNativeNav: false, viaSwitch: true });
       }
       ensureSidebarInsightsHostStyle(doc);
       const pg = ensureProfilePageContainer();
       if (!pg) return { active: false };
       const wasHidden = pg.hidden || !profileActive;
-      if (!profileActive) savedFocusEl = doc?.activeElement || null;
       profileActive = true;
       muteOtherSidebarItems();
       if (sidebarBtnEl) {
@@ -12819,13 +13036,12 @@
       releaseMainHostPositionIfIdle();
       if (!opts.viaSwitch) {
         restoreMutedSidebarItems(!opts.viaNativeNav);
-        if (!opts.viaNativeNav && savedFocusEl && typeof savedFocusEl.focus === 'function' && savedFocusEl.isConnected !== false) {
-          try { savedFocusEl.focus(); } catch { }
+        if (!pageCtrl.getState().active) {
+          restoreNativeDialogSnapshot({ viaNativeNav: Boolean(opts.viaNativeNav) });
         }
-        savedFocusEl = null;
+        syncFullpageActiveAttr();
+        deps.onRouteChange?.({ route: 'conversation', active: false, viaNativeNav: Boolean(opts.viaNativeNav) });
       }
-      syncFullpageActiveAttr();
-      deps.onRouteChange?.({ route: 'conversation', active: false, viaNativeNav: Boolean(opts.viaNativeNav) });
       return { active: false };
     }
 
@@ -12859,7 +13075,9 @@
 
     function openContextDetails(ctx = null) {
       if (disposed) return { active: false };
-
+      if (!pageCtrl.getState().active && !profileActive) {
+        captureNativeDialogSnapshotIfNeeded();
+      }
       if (profileActive) closeProfileHome({ viaSwitch: true });
       return pageCtrl.openPage(ctx || (typeof deps.getConversationSnapshot === 'function' ? deps.getConversationSnapshot() : null));
     }
@@ -13644,6 +13862,11 @@
       cancelSidebarHostMutationRaf();
       cancelSearchInputRaf();
       cancelAllScrollRestoreRafs();
+      cancelNativeScrollRestoreRaf();
+      savedNativeFocusEl = null;
+      savedNativeSelection = null;
+      savedNativeScrollSnap = null;
+      nativeSessionSnapshotCaptured = false;
       destroyFullPageShell();
       clearSidebarRepositionTimer();
       clearSidebarToggleTimers();

@@ -6,6 +6,92 @@
   const HTML_EXT_RE = /\.(?:html|htm)$/i;
   const MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|svg|bmp|avif|mp4|webm|og[gv])$/i;
   const NATIVE_PASSTHROUGH_EXT_RE = /\.(?:md|markdown|mdx|pdf)$/i;
+  const AUX_FILE_TABS_STYLE_ID = 'ag-aux-file-tabs-strip-style';
+  const AUX_FILE_TABS_STRIP_CSS = `
+    .ag-aux-file-tab-wrap {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      max-width: 196px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .ag-aux-file-tab-wrap[data-ag-aux-file-tab-active="true"] {
+      border-color: var(--ag-host-accent-border, #60a5fa);
+      background: var(--ag-host-accent-soft-bg, rgba(59, 130, 246, 0.18));
+    }
+    .ag-aux-file-tab-wrap:not([data-ag-aux-file-tab-active="true"]):hover {
+      background: var(--ag-panel-row-bg, rgba(128, 128, 128, 0.12));
+    }
+    .ag-aux-file-tab-activate {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 158px;
+      padding: 4px 4px 4px 8px;
+      border: 0;
+      border-radius: 6px 0 0 6px;
+      background: transparent;
+      color: var(--ag-host-fg-secondary, inherit);
+      font-size: 12px;
+      line-height: 1.3;
+      cursor: pointer;
+      outline: none;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+    }
+    .ag-aux-file-tab-wrap[data-ag-aux-file-tab-active="true"] .ag-aux-file-tab-activate {
+      color: var(--ag-host-accent-on-soft, inherit);
+    }
+    .ag-aux-file-tab-activate:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, #60a5fa);
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+    .ag-aux-file-tab-activate:active {
+      opacity: 0.82;
+      transform: scale(0.98);
+    }
+    .ag-aux-file-tab-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      min-width: 20px;
+      height: 20px;
+      margin-right: 3px;
+      padding: 0 4px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--ag-host-fg-secondary, inherit);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      outline: none;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+      transition: background-color 110ms ease, color 110ms ease, transform 90ms ease;
+    }
+    .ag-aux-file-tab-close:hover {
+      background: var(--ag-panel-row-bg, rgba(128, 128, 128, 0.22));
+      color: var(--ag-host-fg, inherit);
+    }
+    .ag-aux-file-tab-close:focus-visible {
+      outline: 2px solid var(--ag-host-accent-border, #60a5fa);
+      outline-offset: 1px;
+      background: var(--ag-host-accent-soft-bg, rgba(59, 130, 246, 0.22));
+      color: var(--ag-host-fg, inherit);
+    }
+    .ag-aux-file-tab-close:active {
+      background: var(--ag-host-accent-soft-bg, rgba(59, 130, 246, 0.32));
+      transform: scale(0.92);
+    }
+  `;
 
   const FORBIDDEN_SANDBOX_FLAGS = Object.freeze([
     'allow-same-origin',
@@ -226,6 +312,104 @@
     let nativeStripClickListener = null;
     let panelCollapseObserver = null;
     let panelCollapseObservedEl = null;
+    let editorRestoreRafId = 0;
+
+    const cancelEditorRestoreRaf = () => {
+      if (editorRestoreRafId) {
+        try { win?.cancelAnimationFrame?.(editorRestoreRafId); } catch { }
+        editorRestoreRafId = 0;
+      }
+    };
+
+    const ensureStripStyle = () => {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(AUX_FILE_TABS_STYLE_ID) || null;
+      if (st) {
+        if (st.textContent !== AUX_FILE_TABS_STRIP_CSS) st.textContent = AUX_FILE_TABS_STRIP_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = AUX_FILE_TABS_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = AUX_FILE_TABS_STRIP_CSS;
+      doc.head.appendChild(st);
+    };
+
+    const findTabById = (tabId) => {
+      if (!tabId) return null;
+      for (const bucket of tabsByConversation.values()) {
+        const hit = bucket.tabs.find((t) => t.id === tabId);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const captureEditorStateFromElement = (ta, tab) => {
+      if (!ta || !tab) return;
+      tab.scrollTop = Math.max(0, Number(ta.scrollTop) || 0);
+      tab.scrollLeft = Math.max(0, Number(ta.scrollLeft) || 0);
+      if (typeof ta.selectionStart === 'number' && Number.isFinite(ta.selectionStart)) {
+        tab.selectionStart = ta.selectionStart;
+      }
+      if (typeof ta.selectionEnd === 'number' && Number.isFinite(ta.selectionEnd)) {
+        tab.selectionEnd = ta.selectionEnd;
+      }
+      if (typeof ta.selectionDirection === 'string') {
+        tab.selectionDirection = ta.selectionDirection;
+      }
+    };
+
+    const captureActiveEditorViewState = (overrideTab = null) => {
+      if (!bodyShadow) return;
+      const ta = bodyShadow.querySelector?.('[data-testid="ag-aux-text-editor"]') || null;
+      if (!ta) return;
+      const renderedTabId = ta.getAttribute?.('data-ag-aux-editor-tab-id') || '';
+      const tab = overrideTab || (renderedTabId ? findTabById(renderedTabId) : null);
+      if (!tab || (renderedTabId && tab.id !== renderedTabId)) return;
+      captureEditorStateFromElement(ta, tab);
+    };
+
+    const restoreEditorViewState = (ta, tab) => {
+      if (!ta || !tab) return;
+      cancelEditorRestoreRaf();
+      const savedTop = Math.max(0, Number(tab.scrollTop) || 0);
+      const savedLeft = Math.max(0, Number(tab.scrollLeft) || 0);
+      const hasSel = typeof tab.selectionStart === 'number'
+        && typeof tab.selectionEnd === 'number'
+        && Number.isFinite(tab.selectionStart)
+        && Number.isFinite(tab.selectionEnd);
+      if (hasSel) {
+        const maxPos = String(ta.value || '').length;
+        const start = Math.max(0, Math.min(maxPos, tab.selectionStart));
+        const end = Math.max(start, Math.min(maxPos, tab.selectionEnd));
+        if (typeof ta.setSelectionRange === 'function') {
+          try {
+            ta.setSelectionRange(start, end, tab.selectionDirection || 'none');
+          } catch {
+            try { ta.setSelectionRange(start, end); } catch { }
+          }
+        } else {
+          try {
+            ta.selectionStart = start;
+            ta.selectionEnd = end;
+          } catch { }
+        }
+      }
+      try { ta.scrollTop = savedTop; } catch { }
+      try { ta.scrollLeft = savedLeft; } catch { }
+      if ((savedTop > 0 || savedLeft > 0) && typeof win?.requestAnimationFrame === 'function') {
+        editorRestoreRafId = win.requestAnimationFrame(() => {
+          editorRestoreRafId = 0;
+          if (disposed || ta.isConnected === false) return;
+          if (savedTop > 0 && Number(ta.scrollTop || 0) !== savedTop) {
+            try { ta.scrollTop = savedTop; } catch { }
+          }
+          if (savedLeft > 0 && Number(ta.scrollLeft || 0) !== savedLeft) {
+            try { ta.scrollLeft = savedLeft; } catch { }
+          }
+        });
+      }
+    };
 
     const countLinesFast = (str) => {
       const s = String(str || '');
@@ -601,11 +785,15 @@
           border: 1px solid var(--ag-host-control-border, rgba(128,128,128,0.28)); }
         .seg button { border: 0; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; cursor: pointer;
           background: transparent; color: var(--ag-host-fg-secondary, inherit); }
+        .seg button:focus-visible { outline: 2px solid var(--ag-host-accent-border, #60a5fa); outline-offset: 1px; }
+        .seg button:active { transform: scale(0.96); }
         .seg button.is-active { background: var(--ag-host-accent-soft-bg, rgba(59,130,246,0.2));
           color: var(--ag-host-accent-on-soft, inherit); font-weight: 500; }
         .btn { padding: 4px 9px; border-radius: 7px; font-size: 11.5px; cursor: pointer;
           background: var(--ag-panel-row-bg, rgba(128,128,128,0.12)); color: inherit;
           border: 1px solid var(--ag-host-control-border, rgba(128,128,128,0.32)); }
+        .btn:focus-visible { outline: 2px solid var(--ag-host-accent-border, #60a5fa); outline-offset: 1px; }
+        .btn:active:not(:disabled) { transform: scale(0.96); }
         .btn.primary { background: var(--ag-host-accent-soft-bg, rgba(59,130,246,0.22));
           color: var(--ag-host-accent-on-soft, inherit); border-color: var(--ag-host-accent-border, #60a5fa); font-weight: 500; }
         .btn:disabled { opacity: 0.5; cursor: default; }
@@ -659,11 +847,13 @@
       }
       currentStripEl = stripEl;
       nativeStripClickListener = (ev) => {
+        if (ev?.target?.closest?.('[data-ag-aux-file-tab-wrap="true"]')) return;
         const btn = ev?.target?.closest?.('button[data-tab-id], [data-testid="side-panel-new-tab-button"]');
         if (!btn) return;
         if (btn.getAttribute?.('data-ag-aux-file-tab') === 'true') return;
         const bucket = getConvState();
         if (bucket.activeTabId) {
+          captureActiveEditorViewState();
           bucket.activeTabId = '';
           releaseNativeOcclusion();
           renderTabStrip();
@@ -673,6 +863,7 @@
     }
 
     function deactivateFileTabs() {
+      captureActiveEditorViewState();
       const bucket = getConvState();
       bucket.activeTabId = '';
       releaseNativeOcclusion();
@@ -682,6 +873,7 @@
     function syncConversationScope(nextKey) {
       const resolved = resolveConvKey(nextKey);
       if (resolved === currentConvKey) return;
+      captureActiveEditorViewState();
       currentConvKey = resolved;
       releaseNativeOcclusion();
       removeAllPluginTabWraps();
@@ -692,12 +884,83 @@
       if (bucket.activeTabId) renderActiveTabBody();
     }
 
+    function updateTabDirtyTitleInPlace(tab) {
+      if (!tab) return false;
+      const targets = [currentStripEl, doc].filter(Boolean);
+      for (const root of targets) {
+        if (typeof root.querySelector !== 'function') continue;
+        const titleEl = root.querySelector(`[data-ag-aux-tab-id="${tab.id}"] [data-ag-aux-file-title="true"]`);
+        if (titleEl) {
+          titleEl.textContent = (tab.dirty ? '● ' : '') + tab.name;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function createConflictBanner(tab, copy) {
+      const b = doc.createElement('div');
+      b.className = 'banner err';
+      b.setAttribute('data-testid', 'ag-aux-conflict-banner');
+      const msg = doc.createElement('span');
+      msg.textContent = copy.conflictMsg;
+      const rBtn = doc.createElement('button');
+      rBtn.type = 'button';
+      rBtn.className = 'btn';
+      rBtn.textContent = copy.reloadBtn;
+      rBtn.addEventListener('click', () => void reloadTab(tab));
+      const fBtn = doc.createElement('button');
+      fBtn.type = 'button';
+      fBtn.className = 'btn primary';
+      fBtn.textContent = copy.forceSaveBtn;
+      fBtn.addEventListener('click', () => void saveTab(tab, true));
+      b.append(msg, rBtn, fBtn);
+      return b;
+    }
+
+    function syncTabDirtyAndSaveUiInPlace(tab) {
+      if (!tab) return;
+      if (!updateTabDirtyTitleInPlace(tab)) {
+        renderTabStrip();
+      }
+      const bucket = getConvState();
+      if (bucket.activeTabId !== tab.id) return;
+      if (!bodyShadow) return;
+      const rootWrap = bodyShadow.querySelector?.('.root') || null;
+      if (!rootWrap || rootWrap.getAttribute?.('data-ag-aux-rendered-tab-id') !== tab.id) {
+        renderActiveTabBody();
+        return;
+      }
+      const copy = getCopy(getLangNow());
+      const saveBtn = rootWrap.querySelector?.('[data-testid="ag-aux-save-file"]') || null;
+      if (saveBtn) {
+        saveBtn.disabled = !tab.dirty || tab.saving;
+        saveBtn.textContent = tab.saving ? copy.savingBtn : copy.saveBtn;
+      }
+      const existingConflict = rootWrap.querySelector?.('[data-testid="ag-aux-conflict-banner"]') || null;
+      if (tab.conflictMtime) {
+        if (!existingConflict) {
+          const banner = createConflictBanner(tab, copy);
+          const stageEl = rootWrap.querySelector?.('.stage') || null;
+          if (stageEl && stageEl.parentElement === rootWrap) rootWrap.insertBefore(banner, stageEl);
+          else rootWrap.appendChild(banner);
+        }
+      } else if (existingConflict) {
+        try { existingConflict.remove(); } catch { }
+      }
+      const leftInfo = rootWrap.querySelector?.('[data-ag-aux-foot-left="true"]') || null;
+      if (leftInfo && !tab.isBinary) {
+        leftInfo.textContent = `${countLinesFast(tab.content)} ${copy.linesLabel} · ${formatBytes(tab.sizeBytes)}`;
+      }
+    }
+
     function renderTabStrip() {
       const aux = detectHostAux();
       if (!aux) {
         removeAllPluginTabWraps();
         return;
       }
+      ensureStripStyle();
       bindNativeStripListener(aux.stripEl);
       ensurePanelCollapseObserver(aux.stripEl);
       currentBodyEl = aux.bodyEl;
@@ -714,46 +977,72 @@
         ? aux.plusBtn
         : ((aux.dragSpacer && aux.dragSpacer.parentElement === scrollContainer) ? aux.dragSpacer : null);
 
+      const isKeyboardActivateKey = (ev) => {
+        const k = String(ev?.key || '');
+        return k === 'Enter' || k === ' ' || k === 'Spacebar';
+      };
+
       for (const tab of bucket.tabs) {
+        const isAct = tab.id === bucket.activeTabId;
         const wrap = doc.createElement('div');
-        wrap.className = 'agy-aux-tab';
+        wrap.className = 'agy-aux-tab ag-aux-file-tab-wrap';
         wrap.setAttribute('data-ag-aux-file-tab-wrap', 'true');
         wrap.setAttribute('data-ag-aux-tab-id', tab.id);
+        wrap.setAttribute('data-ag-aux-file-tab-active', isAct ? 'true' : 'false');
         wrap.setAttribute('data-ag-ws-owned', 'true');
         wrap.setAttribute('data-ag-plugin-i18n', 'true');
-        wrap.style.cssText = 'display:inline-flex;align-items:center;flex-shrink:0;max-width:180px;-webkit-app-region:no-drag;app-region:no-drag;';
+        wrap.style.cssText = `display:inline-flex;align-items:center;flex-shrink:0;max-width:196px;border-radius:7px;border:1px solid ${isAct ? 'var(--ag-host-accent-border, #60a5fa)' : 'transparent'};background:${isAct ? 'var(--ag-host-accent-soft-bg, rgba(59,130,246,0.18))' : 'transparent'};-webkit-app-region:no-drag;app-region:no-drag;`;
 
         const btn = doc.createElement('button');
         btn.type = 'button';
+        btn.className = 'ag-aux-file-tab-activate';
+        btn.tabIndex = 0;
+        btn.setAttribute('role', 'tab');
         btn.setAttribute('data-tab-id', tab.id);
         btn.setAttribute('data-ag-aux-file-tab', 'true');
-        btn.setAttribute('aria-selected', tab.id === bucket.activeTabId ? 'true' : 'false');
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
         btn.title = tab.realPath;
-        const isAct = tab.id === bucket.activeTabId;
-        btn.style.cssText = `display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:7px;font-size:12px;cursor:pointer;border:1px solid ${isAct ? 'var(--ag-host-accent-border, #60a5fa)' : 'transparent'};background:${isAct ? 'var(--ag-host-accent-soft-bg, rgba(59,130,246,0.18))' : 'transparent'};color:${isAct ? 'var(--ag-host-accent-on-soft, inherit)' : 'var(--ag-host-fg-secondary, inherit)'};max-width:176px;-webkit-app-region:no-drag;app-region:no-drag;`;
+        btn.style.cssText = `display:inline-flex;align-items:center;gap:5px;padding:4px 4px 4px 8px;border:0;border-radius:6px 0 0 6px;font-size:12px;cursor:pointer;background:transparent;color:${isAct ? 'var(--ag-host-accent-on-soft, inherit)' : 'var(--ag-host-fg-secondary, inherit)'};max-width:158px;-webkit-app-region:no-drag;app-region:no-drag;`;
 
         const titleSpan = doc.createElement('span');
+        titleSpan.setAttribute('data-ag-aux-file-title', 'true');
         titleSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
         titleSpan.textContent = (tab.dirty ? '● ' : '') + tab.name;
         btn.appendChild(titleSpan);
 
-        const closeBtn = doc.createElement('span');
-        closeBtn.setAttribute('role', 'button');
+        const closeBtn = doc.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'ag-aux-file-tab-close';
+        closeBtn.tabIndex = 0;
         closeBtn.setAttribute('aria-label', copy.closeTabAria);
         closeBtn.setAttribute('data-ag-aux-file-close', tab.id);
+        closeBtn.setAttribute('data-ag-ws-owned', 'true');
         closeBtn.textContent = '×';
-        closeBtn.style.cssText = 'font-size:13px;line-height:1;padding:0 3px;border-radius:4px;color:var(--ag-host-fg-secondary,inherit);-webkit-app-region:no-drag;app-region:no-drag;cursor:pointer;';
+        closeBtn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-width:20px;height:20px;margin-right:3px;border:0;font-size:13px;line-height:1;padding:0 4px;border-radius:4px;background:transparent;color:var(--ag-host-fg-secondary,inherit);-webkit-app-region:no-drag;app-region:no-drag;cursor:pointer;';
         closeBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
           closeTab(tab.id, false, wrap);
         });
-        btn.appendChild(closeBtn);
+        closeBtn.addEventListener('keydown', (e) => {
+          if (isKeyboardActivateKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeTab(tab.id, false, wrap);
+          }
+        });
 
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
           activateTab(tab.id);
+        });
+        btn.addEventListener('keydown', (e) => {
+          if (isKeyboardActivateKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            activateTab(tab.id);
+          }
         });
         btn.addEventListener('auxclick', (e) => {
           if (e.button === 1) {
@@ -764,6 +1053,7 @@
         });
 
         wrap.appendChild(btn);
+        wrap.appendChild(closeBtn);
         if (insertBeforeEl) scrollContainer.insertBefore(wrap, insertBeforeEl);
         else scrollContainer.appendChild(wrap);
       }
@@ -775,7 +1065,7 @@
       const contentSnapshot = tab.content;
       tab.saving = true;
       tab.conflictMtime = null;
-      renderActiveTabBody();
+      syncTabDirtyAndSaveUiInPlace(tab);
       try {
         const res = await options.onWriteFile({
           path: tab.realPath,
@@ -803,8 +1093,7 @@
       } finally {
         tab.saving = false;
         if (!disposed && isTabStillOpen(tab)) {
-          renderTabStrip();
-          renderActiveTabBody();
+          syncTabDirtyAndSaveUiInPlace(tab);
         }
       }
     }
@@ -851,7 +1140,7 @@
       if ((tab.previewTicket?.url || tab._usesPreviewTicket) && typeof options.onWorkspaceFs === 'function') {
         shouldRender = await refreshTabHtmlPreviewTicket(tab, null);
       }
-      if (shouldRender && !disposed && isTabStillOpen(tab)) renderActiveTabBody();
+      if (shouldRender && !disposed && isTabStillOpen(tab) && getConvState().activeTabId === tab.id) renderActiveTabBody();
     }
 
     async function reloadTab(tab) {
@@ -861,7 +1150,7 @@
       tab.error = '';
       tab.conflictMtime = null;
       tab._pendingCloseWarned = false;
-      renderActiveTabBody();
+      if (getConvState().activeTabId === tab.id) renderActiveTabBody();
       try {
         const res = await options.onReadFile({
           path: tab.realPath,
@@ -899,7 +1188,7 @@
         if (tab._loadGen === loadGen) tab.loading = false;
         if (!disposed && isTabStillOpen(tab)) {
           renderTabStrip();
-          renderActiveTabBody();
+          if (getConvState().activeTabId === tab.id) renderActiveTabBody();
         }
       }
     }
@@ -910,6 +1199,7 @@
       currentBodyEl = aux.bodyEl;
       const bucket = getConvState();
       if (!bucket.activeTabId) {
+        captureActiveEditorViewState();
         releaseNativeOcclusion();
         return;
       }
@@ -919,10 +1209,12 @@
         releaseNativeOcclusion();
         return;
       }
+      captureActiveEditorViewState();
       const sr = ensureBodyHost(aux.bodyEl);
       occludeNativeBody(aux.bodyEl, aux.stripEl);
       const rootWrap = sr.querySelector('.root');
       rootWrap.innerHTML = '';
+      rootWrap.setAttribute('data-ag-aux-rendered-tab-id', tab.id);
       const copy = getCopy(getLangNow());
       const isHtml = HTML_EXT_RE.test(tab.name);
       const isMedia = MEDIA_EXT_RE.test(tab.name);
@@ -943,13 +1235,13 @@
         btnRender.textContent = copy.modeRender;
         btnRender.className = tab.viewMode !== 'source' ? 'is-active' : '';
         btnRender.setAttribute('data-testid', 'ag-aux-html-mode-render');
-        btnRender.addEventListener('click', () => { tab.viewMode = 'render'; renderActiveTabBody(); });
+        btnRender.addEventListener('click', () => { captureActiveEditorViewState(tab); tab.viewMode = 'render'; renderActiveTabBody(); });
         const btnSource = doc.createElement('button');
         btnSource.type = 'button';
         btnSource.textContent = copy.modeSource;
         btnSource.className = tab.viewMode === 'source' ? 'is-active' : '';
         btnSource.setAttribute('data-testid', 'ag-aux-html-mode-source');
-        btnSource.addEventListener('click', () => { tab.viewMode = 'source'; renderActiveTabBody(); });
+        btnSource.addEventListener('click', () => { captureActiveEditorViewState(tab); tab.viewMode = 'source'; renderActiveTabBody(); });
         seg.appendChild(btnRender);
         seg.appendChild(btnSource);
         bar.appendChild(seg);
@@ -1013,23 +1305,7 @@
         rootWrap.appendChild(b);
       }
       if (tab.conflictMtime) {
-        const b = doc.createElement('div');
-        b.className = 'banner err';
-        b.setAttribute('data-testid', 'ag-aux-conflict-banner');
-        const msg = doc.createElement('span');
-        msg.textContent = copy.conflictMsg;
-        const rBtn = doc.createElement('button');
-        rBtn.type = 'button';
-        rBtn.className = 'btn';
-        rBtn.textContent = copy.reloadBtn;
-        rBtn.addEventListener('click', () => void reloadTab(tab));
-        const fBtn = doc.createElement('button');
-        fBtn.type = 'button';
-        fBtn.className = 'btn primary';
-        fBtn.textContent = copy.forceSaveBtn;
-        fBtn.addEventListener('click', () => void saveTab(tab, true));
-        b.append(msg, rBtn, fBtn);
-        rootWrap.appendChild(b);
+        rootWrap.appendChild(createConflictBanner(tab, copy));
       } else if (tab.truncated && (!isHtml || tab.viewMode === 'source')) {
         const b = doc.createElement('div');
         b.className = 'banner';
@@ -1040,6 +1316,7 @@
       const stage = doc.createElement('div');
       stage.className = 'stage';
 
+      let pendingEditorTa = null;
       if (tab.loading) {
         const card = doc.createElement('div');
         card.className = 'card';
@@ -1131,38 +1408,50 @@
         }
         const ta = doc.createElement('textarea');
         ta.setAttribute('data-testid', 'ag-aux-text-editor');
+        ta.setAttribute('data-ag-aux-editor-tab-id', tab.id);
         ta.setAttribute('spellcheck', 'false');
         ta.readOnly = !tab.editable || isRiskyHtml;
         ta.value = isRiskyHtml ? String(tab.content || '').slice(0, HTML_SOURCE_SLICE_LIMIT) : String(tab.content || '');
+        const persistEditorView = () => captureEditorStateFromElement(ta, tab);
+        ta.addEventListener('scroll', persistEditorView);
+        ta.addEventListener('keyup', persistEditorView);
+        ta.addEventListener('mouseup', persistEditorView);
+        ta.addEventListener('select', persistEditorView);
+        ta.addEventListener('blur', persistEditorView);
         if (!ta.readOnly) {
           ta.addEventListener('input', () => {
             tab.content = ta.value;
             tab._pendingCloseWarned = false;
+            persistEditorView();
             const nextDirty = tab.content !== tab.savedContent;
             if (nextDirty !== tab.dirty) {
               tab.dirty = nextDirty;
-              renderTabStrip();
-              const sb = rootWrap.querySelector('[data-testid="ag-aux-save-file"]');
-              if (sb) sb.disabled = !tab.dirty;
+              syncTabDirtyAndSaveUiInPlace(tab);
             }
           });
           ta.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 's') {
               e.preventDefault();
               e.stopPropagation();
+              persistEditorView();
               if (tab.dirty) void saveTab(tab, false);
             }
           });
         }
         stage.appendChild(ta);
+        pendingEditorTa = ta;
       }
 
       rootWrap.appendChild(stage);
+      if (pendingEditorTa) {
+        restoreEditorViewState(pendingEditorTa, tab);
+      }
 
       const foot = doc.createElement('div');
       foot.className = 'foot';
       const lineCount = tab.isBinary ? 0 : countLinesFast(tab.content);
       const leftInfo = doc.createElement('span');
+      leftInfo.setAttribute('data-ag-aux-foot-left', 'true');
       leftInfo.textContent = tab.isBinary
         ? formatBytes(tab.sizeBytes)
         : `${lineCount} ${copy.linesLabel} · ${formatBytes(tab.sizeBytes)}`;
@@ -1178,6 +1467,7 @@
       const bucket = getConvState();
       const target = bucket.tabs.find(t => t.id === tabId);
       if (!target) return;
+      captureActiveEditorViewState();
       bucket.activeTabId = tabId;
       if (typeof options.onPluginTabActivated === 'function') {
         try { options.onPluginTabActivated(tabId); } catch { }
@@ -1301,7 +1591,12 @@
         conflictMtime: null,
         deleted: false,
         loading: true,
-        error: ''
+        error: '',
+        scrollTop: 0,
+        scrollLeft: 0,
+        selectionStart: null,
+        selectionEnd: null,
+        selectionDirection: 'none'
       };
       bucket.tabs.push(tab);
       activateTab(id);
@@ -1421,6 +1716,7 @@
 
     function dispose() {
       disposed = true;
+      cancelEditorRestoreRaf();
       clearAllTabs();
       try { panelCollapseObserver?.disconnect?.(); } catch { }
       panelCollapseObserver = null;
