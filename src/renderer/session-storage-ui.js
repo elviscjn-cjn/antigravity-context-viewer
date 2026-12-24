@@ -729,7 +729,7 @@
         box-sizing: border-box;
       }
       .ag-scc-drawer {
-        width: min(680px, 100%);
+        width: min(708px, 100%);
         max-height: min(86vh, 760px);
         display: flex;
         flex-direction: column;
@@ -815,7 +815,7 @@
       }
       .ag-scc-kpi-card {
         min-width: 0;
-        padding: 10px 12px;
+        padding: 10px 10px;
         border-radius: 10px;
         border: 1px solid var(--ag-scc-border);
         background: var(--ag-scc-bg);
@@ -837,6 +837,8 @@
       .ag-scc-kpi-sub {
         margin-top: 3px;
         font-size: 10.5px;
+        line-height: 1.4;
+        text-wrap: pretty;
         color: var(--ag-scc-muted);
       }
       .ag-scc-legend {
@@ -1116,6 +1118,85 @@
       .ag-scc-row:hover {
         background: var(--ag-scc-surface-hover);
       }
+      .ag-scc-row-checkbox {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        padding: 0;
+        border-radius: 5px;
+        border: 1.5px solid rgba(161, 161, 170, 0.58);
+        background: transparent;
+        flex-shrink: 0;
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 140ms ease;
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-row-checkbox {
+        border-color: rgba(100, 116, 139, 0.52);
+        background: #ffffff;
+      }
+      .ag-scc-row-checkbox::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 45%;
+        width: 4.5px;
+        height: 8.5px;
+        border-right: 2px solid var(--ag-scc-accent-fg, #ffffff);
+        border-bottom: 2px solid var(--ag-scc-accent-fg, #ffffff);
+        opacity: 0;
+        transform: translate(-50%, -50%) rotate(42deg) scale(0.55);
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+      }
+      .ag-scc-row-checkbox:hover:not(:disabled) {
+        border-color: var(--ag-scc-accent);
+        background: color-mix(in srgb, var(--ag-scc-accent) 10%, transparent);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-row-checkbox:hover:not(:disabled) {
+        border-color: var(--ag-scc-accent);
+        background: color-mix(in srgb, var(--ag-scc-accent) 9%, #ffffff);
+      }
+      .ag-scc-row-checkbox:active:not(:disabled) {
+        transform: scale(0.95);
+      }
+      .ag-scc-row-checkbox:checked,
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-row-checkbox:checked {
+        background: var(--ag-scc-accent);
+        border-color: var(--ag-scc-accent);
+      }
+      .ag-scc-row-checkbox:checked:hover:not(:disabled),
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-row-checkbox:checked:hover:not(:disabled) {
+        background: var(--ag-scc-accent);
+        border-color: var(--ag-scc-accent);
+        opacity: 0.92;
+      }
+      .ag-scc-row-checkbox:checked::after {
+        opacity: 1;
+        transform: translate(-50%, -50%) rotate(42deg) scale(1);
+      }
+      .ag-scc-row-checkbox:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-row-checkbox:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+        border-color: rgba(161, 161, 170, 0.36);
+        background: rgba(128, 128, 128, 0.08);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-row-checkbox:disabled {
+        border-color: rgba(100, 116, 139, 0.32);
+        background: rgba(15, 23, 42, 0.05);
+      }
       .ag-scc-row-main {
         flex: 1 1 auto;
         min-width: 0;
@@ -1291,6 +1372,8 @@
         .ag-scc-sort-btn,
         .ag-scc-chip-btn,
         .ag-scc-select-btn,
+        .ag-scc-row-checkbox,
+        .ag-scc-row-checkbox::after,
         .ag-scc-undo-btn,
         .ag-scc-primary-btn {
           transition: none !important;
@@ -1302,6 +1385,7 @@
         .ag-scc-sort-btn:active,
         .ag-scc-chip-btn:active,
         .ag-scc-select-btn:active,
+        .ag-scc-row-checkbox:active:not(:disabled),
         .ag-scc-undo-btn:active,
         .ag-scc-primary-btn:active {
           transform: none !important;

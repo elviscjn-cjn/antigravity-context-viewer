@@ -5,10 +5,14 @@
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const FILTER_RESULTS_SELECTOR = '[data-testid="ag-sidebar-status-filter-results"]';
   const FILTER_RESULT_ROW_SELECTOR = '[data-ag-sb-result-row="true"]';
+  const SWEEP_ROW_SELECTOR = `${ROW_SELECTOR}, ${FILTER_RESULT_ROW_SELECTOR}`;
   const SIDEBAR_LIST_SELECTOR = '[data-testid="conversation-list-sidebar"]';
   const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
   const PLUGIN_OWNED_ATTR = 'data-ag-ws-owned';
+  const SWEEPING_ATTR = 'data-ag-batch-sweeping';
+  const CTRL_SWEEP_MOVE_THRESHOLD_PX = 2;
+  const SWEEP_CLICK_SUPPRESS_MS = 400;
   const DEFAULT_UNDO_QUICK_SECONDS = 15;
   const MAX_ROW_CLICK_HANDLERS = 1500;
   const MUTATION_SYNC_DEBOUNCE_MS = 100;
@@ -262,6 +266,33 @@
     return SESSION_BATCH_I18N[fallbackKey] || SESSION_BATCH_I18N.en;
   }
 
+  function resolveSweepHintPhrase(zhCn, zhTw, en, lang) {
+    const raw = String(lang || 'zh-CN').trim() || 'zh-CN';
+    const low = raw.toLowerCase();
+    if (low.startsWith('zh-tw') || low.startsWith('zh-hk')) {
+      return zhTw;
+    }
+    if (low.startsWith('zh')) {
+      return zhCn;
+    }
+    if (rootScope && typeof rootScope.__AG_TR__ === 'function') {
+      try {
+        const hit = rootScope.__AG_TR__(zhCn);
+        if (typeof hit === 'string' && hit && hit !== zhCn) return hit;
+      } catch { }
+    }
+    return en;
+  }
+
+  function resolveSweepHintCopy(lang) {
+    const __AG_TR__ = (zhCn, zhTw, en) => resolveSweepHintPhrase(zhCn, zhTw, en, lang);
+    return {
+      ctrlKey: 'Ctrl',
+      sweepLabel: __AG_TR__('扫过即选', '掃過即選', 'Sweep'),
+      sweepTitle: __AG_TR__('按住 Ctrl 扫过会话即可多选', '按住 Ctrl 掃過工作階段即可多選', 'Hold Ctrl and sweep across rows to multi-select')
+    };
+  }
+
   function formatCopy(template, vars = {}) {
     let out = String(template || '');
     for (const [k, v] of Object.entries(vars)) {
@@ -411,6 +442,111 @@
       }
       .ag-sbm-header-bar[data-theme="light"] {
         color: var(--foreground, #18181b);
+      }
+      .ag-sbm-header-lead {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex-wrap: nowrap;
+      }
+      .ag-sbm-ctrl-hint {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 18px;
+        max-height: 20px;
+        line-height: 1;
+        font-size: 10px;
+        color: var(--muted-foreground, #8e8e98);
+        white-space: nowrap;
+        flex-shrink: 0;
+        user-select: none;
+        pointer-events: none;
+        opacity: 0.78;
+        transition: opacity 140ms ease;
+      }
+      .ag-sbm-header-bar[data-theme="light"] .ag-sbm-ctrl-hint {
+        color: var(--muted-foreground, #64748b);
+      }
+      .ag-sbm-header-bar:hover .ag-sbm-ctrl-hint,
+      .ag-sbm-header-bar[data-ctrl-pressed="true"] .ag-sbm-ctrl-hint {
+        opacity: 0.96;
+      }
+      .ag-sbm-ctrl-keycap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 16px;
+        min-width: 24px;
+        padding: 0 4px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-bottom-width: 2px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%);
+        box-shadow: 0 1px 0 rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        color: var(--foreground, #d4d4d8);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Segoe UI", monospace;
+        font-size: 9.5px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.01em;
+        box-sizing: border-box;
+        transform: translate3d(0, 0, 0);
+        animation-name: agSbmCtrlKeycapPress;
+        animation-duration: 1.35s;
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        animation-delay: 0.25s;
+        animation-iteration-count: 2;
+        animation-fill-mode: both;
+      }
+      .ag-sbm-header-bar[data-theme="light"] .ag-sbm-ctrl-keycap {
+        border-color: rgba(15, 23, 42, 0.20);
+        background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+        box-shadow: 0 1px 0 rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+        color: #27272a;
+      }
+      .ag-sbm-header-bar:hover .ag-sbm-ctrl-keycap {
+        animation-name: agSbmCtrlKeycapHoverPress;
+        animation-duration: 0.85s;
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        animation-delay: 0s;
+        animation-iteration-count: 1;
+        animation-fill-mode: both;
+      }
+      .ag-sbm-header-bar[data-ctrl-pressed="true"] .ag-sbm-ctrl-keycap {
+        animation: none;
+        transform: translate3d(0, 1.5px, 0);
+        border-bottom-width: 1px;
+        border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 65%, transparent);
+        color: var(--ag-host-accent, var(--primary, #3274f6));
+        box-shadow: none;
+      }
+      .ag-sbm-ctrl-hint-text {
+        font-size: 10px;
+        line-height: 1;
+        letter-spacing: 0.01em;
+      }
+      @keyframes agSbmCtrlKeycapPress {
+        0%, 24%, 76%, 100% {
+          transform: translate3d(0, 0, 0);
+        }
+        42%, 58% {
+          transform: translate3d(0, 1.5px, 0);
+        }
+      }
+      @keyframes agSbmCtrlKeycapHoverPress {
+        0%, 100% {
+          transform: translate3d(0, 0, 0);
+        }
+        45%, 60% {
+          transform: translate3d(0, 1.5px, 0);
+        }
+      }
+      [${SWEEPING_ATTR}="true"],
+      [${SWEEPING_ATTR}="true"] * {
+        user-select: none !important;
+        -webkit-user-select: none !important;
       }
       .ag-sbm-toggle-btn {
         appearance: none;
@@ -573,7 +709,8 @@
       .ag-sbm-row-checkbox:active {
         transform: scale(0.97);
       }
-      ${ROW_SELECTOR}[data-ag-batch-selected="true"] {
+      ${ROW_SELECTOR}[data-ag-batch-selected="true"],
+      ${FILTER_RESULT_ROW_SELECTOR}[data-ag-batch-selected="true"] {
         background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 11%, transparent) !important;
       }
 
@@ -1133,6 +1270,8 @@
 
       @media (prefers-reduced-motion: reduce) {
         .ag-sbm-toggle-btn,
+        .ag-sbm-ctrl-hint,
+        .ag-sbm-ctrl-keycap,
         .ag-sbm-select-tools,
         .ag-sbm-mini-btn,
         .ag-sbm-row-checkbox,
@@ -1147,6 +1286,11 @@
         .ag-sbm-primary-btn,
         .ag-sbm-undo-banner {
           transition: none !important;
+        }
+        .ag-sbm-ctrl-keycap,
+        .ag-sbm-header-bar:hover .ag-sbm-ctrl-keycap {
+          animation: none !important;
+          transform: none !important;
         }
         .ag-sbm-toggle-btn:active,
         .ag-sbm-mini-btn:active,
@@ -1310,7 +1454,11 @@
     let confirmReturnFocusEl = null;
 
     let headerBarEl = null;
+    let headerLeadEl = null;
     let toggleBtnEl = null;
+    let ctrlHintEl = null;
+    let ctrlKeycapEl = null;
+    let ctrlHintTextEl = null;
     let selectToolsEl = null;
     let selectAllBtnEl = null;
     let invertBtnEl = null;
@@ -1352,6 +1500,32 @@
 
     const boundRows = new WeakSet();
     const rowClickHandlers = new Map();
+    const sweepState = {
+      active: false,
+      mode: '',
+      selectValue: true,
+      visitedIds: new Set(),
+      lastRowId: '',
+      originRowId: '',
+      hasSwipedMultiple: false,
+      ctrlPressed: false,
+      ctrlComboUsed: false,
+      ctrlLastX: null,
+      ctrlLastY: null,
+      ctrlAnchorRow: null,
+      ctrlAnchorRowId: '',
+      suppressClickUntil: 0,
+      suppressClickIds: new Set()
+    };
+    let sweepKeyupHandler = null;
+    let sweepPointerDownHandler = null;
+    let sweepPointerMoveHandler = null;
+    let sweepPointerOverHandler = null;
+    let sweepPointerUpHandler = null;
+    let sweepWinPointerUpHandler = null;
+    let sweepPointerCancelHandler = null;
+    let sweepClickSuppressHandler = null;
+    let sweepBlurHandler = null;
 
     function getActiveLang() {
       return typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang;
@@ -1558,6 +1732,9 @@
         headerBarEl.setAttribute('data-testid', 'ag-batch-header-bar');
         markPluginOwned(headerBarEl);
 
+        headerLeadEl = doc.createElement('div');
+        headerLeadEl.className = 'ag-sbm-header-lead';
+
         toggleBtnEl = doc.createElement('button');
         toggleBtnEl.type = 'button';
         toggleBtnEl.className = 'ag-sbm-toggle-btn';
@@ -1566,6 +1743,23 @@
           ev?.stopPropagation?.();
           toggleSelectionMode();
         });
+
+        ctrlHintEl = doc.createElement('span');
+        ctrlHintEl.className = 'ag-sbm-ctrl-hint';
+        ctrlHintEl.setAttribute('data-testid', 'ag-batch-ctrl-hint');
+
+        ctrlKeycapEl = doc.createElement('kbd');
+        ctrlKeycapEl.className = 'ag-sbm-ctrl-keycap';
+        ctrlKeycapEl.setAttribute('data-testid', 'ag-batch-ctrl-keycap');
+
+        ctrlHintTextEl = doc.createElement('span');
+        ctrlHintTextEl.className = 'ag-sbm-ctrl-hint-text';
+        ctrlHintTextEl.setAttribute('data-testid', 'ag-batch-ctrl-hint-text');
+
+        ctrlHintEl.appendChild(ctrlKeycapEl);
+        ctrlHintEl.appendChild(ctrlHintTextEl);
+        headerLeadEl.appendChild(toggleBtnEl);
+        headerLeadEl.appendChild(ctrlHintEl);
 
         selectToolsEl = doc.createElement('div');
         selectToolsEl.className = 'ag-sbm-select-tools';
@@ -1610,7 +1804,7 @@
         selectToolsEl.appendChild(countPillEl);
         selectToolsEl.appendChild(exitBtnEl);
 
-        headerBarEl.appendChild(toggleBtnEl);
+        headerBarEl.appendChild(headerLeadEl);
         headerBarEl.appendChild(selectToolsEl);
 
         if (anchor.mode === 'before' && anchor.beforeNode) {
@@ -1622,11 +1816,24 @@
         }
       }
 
+      const sweepCopy = resolveSweepHintCopy(getActiveLang());
       headerBarEl.setAttribute('data-theme', theme);
+      if (sweepState.ctrlPressed) headerBarEl.setAttribute('data-ctrl-pressed', 'true');
+      else headerBarEl.removeAttribute('data-ctrl-pressed');
       toggleBtnEl.setAttribute('aria-pressed', selectionMode ? 'true' : 'false');
       toggleBtnEl.setAttribute('title', selectionMode ? copy.toggleActiveTitle : copy.toggleTitle);
       toggleBtnEl.setAttribute('aria-label', selectionMode ? copy.toggleActiveTitle : copy.toggleTitle);
       toggleBtnEl.innerHTML = `${BATCH_ICONS_SVG.multiSelect}<span>${copy.toggleLabel}</span>`;
+      if (ctrlHintEl) {
+        ctrlHintEl.setAttribute('title', sweepCopy.sweepTitle);
+        ctrlHintEl.setAttribute('aria-label', sweepCopy.sweepTitle);
+      }
+      if (ctrlKeycapEl && ctrlKeycapEl.textContent !== sweepCopy.ctrlKey) {
+        ctrlKeycapEl.textContent = sweepCopy.ctrlKey;
+      }
+      if (ctrlHintTextEl && ctrlHintTextEl.textContent !== sweepCopy.sweepLabel) {
+        ctrlHintTextEl.textContent = sweepCopy.sweepLabel;
+      }
 
       const visible = getVisibleRowEntries();
       const allVisibleSelected = visible.length > 0 && visible.every((e) => selectedIds.has(e.sessionId));
@@ -2930,7 +3137,11 @@
     function removeHeaderBarOnly() {
       try { headerBarEl?.remove?.(); } catch { }
       headerBarEl = null;
+      headerLeadEl = null;
       toggleBtnEl = null;
+      ctrlHintEl = null;
+      ctrlKeycapEl = null;
+      ctrlHintTextEl = null;
       selectToolsEl = null;
       selectAllBtnEl = null;
       invertBtnEl = null;
@@ -2938,12 +3149,275 @@
       exitBtnEl = null;
     }
 
+    function isEditableTarget(el) {
+      if (!el) return false;
+      const tag = String(el.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable === true) return true;
+      if (typeof el.getAttribute === 'function' && el.getAttribute('contenteditable') === 'true') return true;
+      return false;
+    }
+
+    function isExcludedRowTarget(target) {
+      if (!target) return false;
+      if (typeof target.closest === 'function' && target.closest('.agy-row-actions')) return true;
+      return false;
+    }
+
+    function isPureCtrlModifier(ev) {
+      return Boolean(ev && ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey);
+    }
+
+    function isNoModifier(ev) {
+      return Boolean(ev && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey);
+    }
+
+    function isSweepRowElement(el) {
+      if (!el || typeof el.getAttribute !== 'function') return false;
+      return el.getAttribute('data-testid') === 'conversation-row-sidebar'
+        || el.getAttribute('data-ag-sb-result-row') === 'true';
+    }
+
+    function findSweepRowFromNode(node) {
+      if (!node) return null;
+      let row = null;
+      if (typeof node.closest === 'function') {
+        row = node.closest(SWEEP_ROW_SELECTOR);
+      }
+      if (!row && isSweepRowElement(node)) {
+        row = node;
+      }
+      if (!row || !isRowVisibleInCurrentFilter(row)) return null;
+      const sessionId = extractRowSessionId(row);
+      if (!sessionId) return null;
+      return { row, sessionId };
+    }
+
+    function findSweepRowAtEvent(ev) {
+      if (!ev) return null;
+      if (
+        doc
+        && typeof doc.elementFromPoint === 'function'
+        && Number.isFinite(ev.clientX)
+        && Number.isFinite(ev.clientY)
+      ) {
+        try {
+          const hitEl = doc.elementFromPoint(ev.clientX, ev.clientY);
+          const fromPoint = findSweepRowFromNode(hitEl);
+          if (fromPoint) return fromPoint;
+        } catch { }
+      }
+      return findSweepRowFromNode(ev.target);
+    }
+
+    function setSweepUserSelectDisabled(active) {
+      const targets = [
+        doc?.body,
+        doc?.querySelector?.(SIDEBAR_LIST_SELECTOR),
+        doc?.querySelector?.(FILTER_RESULTS_SELECTOR)
+      ];
+      for (const el of targets) {
+        if (!el) continue;
+        try {
+          if (active) el.setAttribute?.(SWEEPING_ATTR, 'true');
+          else el.removeAttribute?.(SWEEPING_ATTR);
+        } catch { }
+      }
+    }
+
+    function syncCtrlPressedVisual() {
+      if (!headerBarEl) return;
+      if (sweepState.ctrlPressed) headerBarEl.setAttribute('data-ctrl-pressed', 'true');
+      else headerBarEl.removeAttribute('data-ctrl-pressed');
+    }
+
+    function canAcceptSweepInteraction() {
+      if (disposed || !started) return false;
+      if (!entryVisible && !selectionMode) return false;
+      if (isBatchWriteLocked()) return false;
+      if (activeConfirmSpec && modalBackdropEl && !modalBackdropEl.hidden) return false;
+      return true;
+    }
+
+    function startSweepSession(mode, row, sessionId) {
+      if (disposed || !sessionId) return;
+      if (!selectionMode) {
+        selectionMode = true;
+      }
+      const nextValue = !selectedIds.has(sessionId);
+      sweepState.active = true;
+      sweepState.mode = mode;
+      sweepState.selectValue = nextValue;
+      sweepState.visitedIds.clear();
+      sweepState.visitedIds.add(sessionId);
+      sweepState.originRowId = sessionId;
+      sweepState.lastRowId = sessionId;
+      sweepState.hasSwipedMultiple = false;
+      if (nextValue) selectedIds.add(sessionId);
+      else selectedIds.delete(sessionId);
+      lastClickedSessionId = sessionId;
+      setSweepUserSelectDisabled(true);
+      syncUI();
+    }
+
+    function applySweepToRow(row, sessionId) {
+      if (!sweepState.active || !sessionId) return;
+      if (sweepState.visitedIds.has(sessionId)) return;
+      sweepState.visitedIds.add(sessionId);
+      sweepState.lastRowId = sessionId;
+      if (sessionId !== sweepState.originRowId) {
+        sweepState.hasSwipedMultiple = true;
+      }
+      if (sweepState.selectValue) selectedIds.add(sessionId);
+      else selectedIds.delete(sessionId);
+      lastClickedSessionId = sessionId;
+      syncUI();
+    }
+
+    function endSweepSession(endOpts = {}) {
+      const suppressNextClick = Boolean(endOpts && endOpts.suppressNextClick);
+      if (suppressNextClick && sweepState.visitedIds.size > 0) {
+        sweepState.suppressClickUntil = Date.now() + SWEEP_CLICK_SUPPRESS_MS;
+        sweepState.suppressClickIds = new Set(sweepState.visitedIds);
+      }
+      sweepState.active = false;
+      sweepState.mode = '';
+      sweepState.visitedIds.clear();
+      sweepState.lastRowId = '';
+      sweepState.originRowId = '';
+      sweepState.hasSwipedMultiple = false;
+      setSweepUserSelectDisabled(false);
+    }
+
+    function resetAllSweepState() {
+      endSweepSession({ suppressNextClick: false });
+      sweepState.ctrlPressed = false;
+      sweepState.ctrlComboUsed = false;
+      sweepState.ctrlLastX = null;
+      sweepState.ctrlLastY = null;
+      sweepState.ctrlAnchorRow = null;
+      sweepState.ctrlAnchorRowId = '';
+      sweepState.suppressClickUntil = 0;
+      sweepState.suppressClickIds.clear();
+      syncCtrlPressedVisual();
+    }
+
+    function handleCtrlHoverSweepEvent(ev) {
+      if (!canAcceptSweepInteraction()) return;
+      if (isEditableTarget(doc?.activeElement) || isEditableTarget(ev?.target)) {
+        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+          endSweepSession({ suppressNextClick: false });
+        }
+        return;
+      }
+      if (sweepState.ctrlComboUsed) return;
+      if (!isPureCtrlModifier(ev)) {
+        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+          endSweepSession({ suppressNextClick: false });
+        }
+        return;
+      }
+      if (typeof ev.buttons === 'number' && ev.buttons !== 0) return;
+
+      const hasCoords = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY);
+      const hit = findSweepRowAtEvent(ev);
+      const prevX = sweepState.ctrlLastX;
+      const prevY = sweepState.ctrlLastY;
+      const movedDistance = (hasCoords && prevX !== null && prevY !== null)
+        ? Math.hypot(ev.clientX - prevX, ev.clientY - prevY)
+        : 0;
+
+      if (hasCoords) {
+        sweepState.ctrlLastX = ev.clientX;
+        sweepState.ctrlLastY = ev.clientY;
+      }
+
+      if (!hit) return;
+
+      if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+        applySweepToRow(hit.row, hit.sessionId);
+        return;
+      }
+
+      const crossedRow = Boolean(sweepState.ctrlAnchorRowId && sweepState.ctrlAnchorRowId !== hit.sessionId);
+      const movedEnough = movedDistance >= CTRL_SWEEP_MOVE_THRESHOLD_PX;
+      if (movedEnough || crossedRow) {
+        if (crossedRow && sweepState.ctrlAnchorRow && isRowVisibleInCurrentFilter(sweepState.ctrlAnchorRow)) {
+          startSweepSession('ctrl-hover', sweepState.ctrlAnchorRow, sweepState.ctrlAnchorRowId);
+          applySweepToRow(hit.row, hit.sessionId);
+        } else {
+          startSweepSession('ctrl-hover', hit.row, hit.sessionId);
+        }
+        sweepState.ctrlAnchorRow = null;
+        sweepState.ctrlAnchorRowId = '';
+        return;
+      }
+
+      if (!sweepState.ctrlAnchorRowId) {
+        sweepState.ctrlAnchorRow = hit.row;
+        sweepState.ctrlAnchorRowId = hit.sessionId;
+      }
+    }
+
+    function handleDragSweepMoveEvent(ev) {
+      if (!sweepState.active) return;
+      if (sweepState.mode !== 'ctrl-drag' && sweepState.mode !== 'selection-drag') return;
+      if (typeof ev.buttons === 'number' && (ev.buttons & 1) === 0) {
+        endSweepSession({ suppressNextClick: false });
+        return;
+      }
+      const hit = findSweepRowAtEvent(ev);
+      if (!hit) return;
+      applySweepToRow(hit.row, hit.sessionId);
+    }
+
     function detachActiveWatchers() {
       cancelPendingBatchMutationSync();
-      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
+      resetAllSweepState();
+      if (doc && typeof doc.removeEventListener === 'function') {
+        if (batchKeydownHandler) {
+          try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
+        }
+        if (sweepKeyupHandler) {
+          try { doc.removeEventListener('keyup', sweepKeyupHandler, true); } catch { }
+        }
+        if (sweepPointerDownHandler) {
+          try { doc.removeEventListener('pointerdown', sweepPointerDownHandler, true); } catch { }
+        }
+        if (sweepPointerMoveHandler) {
+          try { doc.removeEventListener('pointermove', sweepPointerMoveHandler, true); } catch { }
+        }
+        if (sweepPointerOverHandler) {
+          try { doc.removeEventListener('pointerover', sweepPointerOverHandler, true); } catch { }
+        }
+        if (sweepPointerUpHandler) {
+          try { doc.removeEventListener('pointerup', sweepPointerUpHandler, true); } catch { }
+        }
+        if (sweepPointerCancelHandler) {
+          try { doc.removeEventListener('pointercancel', sweepPointerCancelHandler, true); } catch { }
+        }
+        if (sweepClickSuppressHandler) {
+          try { doc.removeEventListener('click', sweepClickSuppressHandler, true); } catch { }
+        }
+      }
+      if (win && typeof win.removeEventListener === 'function') {
+        if (sweepBlurHandler) {
+          try { win.removeEventListener('blur', sweepBlurHandler); } catch { }
+        }
+        if (sweepWinPointerUpHandler) {
+          try { win.removeEventListener('pointerup', sweepWinPointerUpHandler); } catch { }
+        }
       }
       batchKeydownHandler = null;
+      sweepKeyupHandler = null;
+      sweepPointerDownHandler = null;
+      sweepPointerMoveHandler = null;
+      sweepPointerOverHandler = null;
+      sweepPointerUpHandler = null;
+      sweepWinPointerUpHandler = null;
+      sweepPointerCancelHandler = null;
+      sweepClickSuppressHandler = null;
+      sweepBlurHandler = null;
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;
@@ -2962,6 +3436,26 @@
       if (!batchKeydownHandler && typeof doc.addEventListener === 'function') {
         batchKeydownHandler = (ev) => {
           if (disposed || !ev || ev.isComposing) return;
+          if (ev.key === 'Control') {
+            if (!ev.altKey && !ev.shiftKey && !ev.metaKey && !isEditableTarget(doc?.activeElement)) {
+              if (!sweepState.ctrlPressed) {
+                sweepState.ctrlPressed = true;
+                sweepState.ctrlComboUsed = false;
+                sweepState.ctrlLastX = null;
+                sweepState.ctrlLastY = null;
+                sweepState.ctrlAnchorRow = null;
+                sweepState.ctrlAnchorRowId = '';
+                syncCtrlPressedVisual();
+              }
+            }
+          } else if (ev.ctrlKey) {
+            sweepState.ctrlComboUsed = true;
+            sweepState.ctrlAnchorRow = null;
+            sweepState.ctrlAnchorRowId = '';
+            if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+              endSweepSession({ suppressNextClick: false });
+            }
+          }
           if (ev.key === 'Tab' && activeConfirmSpec && modalBackdropEl && !modalBackdropEl.hidden) {
             const container = modalCardEl || modalBackdropEl;
             const focusables = collectModalFocusableElements(container);
@@ -2989,6 +3483,9 @@
             return;
           }
           if (ev.key === 'Escape') {
+            if (sweepState.active) {
+              endSweepSession({ suppressNextClick: false });
+            }
             if (activeConfirmSpec) {
               ev.preventDefault?.();
               ev.stopPropagation?.();
@@ -3038,6 +3535,168 @@
           }
         };
         doc.addEventListener('keydown', batchKeydownHandler, true);
+      }
+
+      if (!sweepKeyupHandler && typeof doc.addEventListener === 'function') {
+        sweepKeyupHandler = (ev) => {
+          if (disposed || !ev) return;
+          if (ev.key === 'Control' || !ev.ctrlKey) {
+            sweepState.ctrlPressed = false;
+            sweepState.ctrlComboUsed = false;
+            sweepState.ctrlLastX = null;
+            sweepState.ctrlLastY = null;
+            sweepState.ctrlAnchorRow = null;
+            sweepState.ctrlAnchorRowId = '';
+            syncCtrlPressedVisual();
+            if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+              endSweepSession({ suppressNextClick: false });
+            }
+          }
+        };
+        doc.addEventListener('keyup', sweepKeyupHandler, true);
+      }
+
+      if (!sweepPointerDownHandler && typeof doc.addEventListener === 'function') {
+        sweepPointerDownHandler = (ev) => {
+          if (!ev) return;
+          sweepState.suppressClickUntil = 0;
+          sweepState.suppressClickIds.clear();
+          if (!canAcceptSweepInteraction()) return;
+          if (typeof ev.button === 'number' && ev.button !== 0) return;
+          if (isExcludedRowTarget(ev.target)) return;
+          const hit = findSweepRowFromNode(ev.target);
+          if (!hit) return;
+
+          if (isPureCtrlModifier(ev) && !isEditableTarget(ev.target)) {
+            sweepState.ctrlPressed = true;
+            sweepState.ctrlComboUsed = false;
+            sweepState.ctrlAnchorRow = null;
+            sweepState.ctrlAnchorRowId = '';
+            syncCtrlPressedVisual();
+            ev.preventDefault?.();
+            startSweepSession('ctrl-drag', hit.row, hit.sessionId);
+            return;
+          }
+
+          if (selectionMode && isNoModifier(ev)) {
+            ev.preventDefault?.();
+            startSweepSession('selection-drag', hit.row, hit.sessionId);
+          }
+        };
+        doc.addEventListener('pointerdown', sweepPointerDownHandler, true);
+      }
+
+      if (!sweepPointerMoveHandler && typeof doc.addEventListener === 'function') {
+        sweepPointerMoveHandler = (ev) => {
+          if (disposed || !ev) return;
+          if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+            handleDragSweepMoveEvent(ev);
+            return;
+          }
+          if (
+            !sweepState.active
+            && canAcceptSweepInteraction()
+            && isPureCtrlModifier(ev)
+            && !isEditableTarget(doc?.activeElement)
+            && typeof ev.buttons === 'number'
+            && (ev.buttons & 1) !== 0
+          ) {
+            const hit = findSweepRowAtEvent(ev);
+            if (hit && !isExcludedRowTarget(ev.target)) {
+              startSweepSession('ctrl-drag', hit.row, hit.sessionId);
+              return;
+            }
+          }
+          if (isPureCtrlModifier(ev) || (sweepState.active && sweepState.mode === 'ctrl-hover')) {
+            if (isPureCtrlModifier(ev) && !sweepState.ctrlPressed) {
+              sweepState.ctrlPressed = true;
+              syncCtrlPressedVisual();
+            }
+            handleCtrlHoverSweepEvent(ev);
+          }
+        };
+        doc.addEventListener('pointermove', sweepPointerMoveHandler, true);
+      }
+
+      if (!sweepPointerOverHandler && typeof doc.addEventListener === 'function') {
+        sweepPointerOverHandler = (ev) => {
+          if (disposed || !ev) return;
+          if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+            handleDragSweepMoveEvent(ev);
+            return;
+          }
+          if (isPureCtrlModifier(ev) && (typeof ev.buttons !== 'number' || ev.buttons === 0)) {
+            handleCtrlHoverSweepEvent(ev);
+          }
+        };
+        doc.addEventListener('pointerover', sweepPointerOverHandler, true);
+      }
+
+      if (!sweepPointerUpHandler && typeof doc.addEventListener === 'function') {
+        sweepPointerUpHandler = () => {
+          if (disposed) return;
+          if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+            endSweepSession({ suppressNextClick: true });
+          }
+        };
+        doc.addEventListener('pointerup', sweepPointerUpHandler, true);
+      }
+
+      if (!sweepPointerCancelHandler && typeof doc.addEventListener === 'function') {
+        sweepPointerCancelHandler = () => {
+          if (disposed) return;
+          if (sweepState.active) {
+            endSweepSession({ suppressNextClick: false });
+          }
+        };
+        doc.addEventListener('pointercancel', sweepPointerCancelHandler, true);
+      }
+
+      if (!sweepClickSuppressHandler && typeof doc.addEventListener === 'function') {
+        sweepClickSuppressHandler = (ev) => {
+          if (disposed || !ev) return;
+          if (sweepState.suppressClickUntil <= 0) return;
+          if (Date.now() > sweepState.suppressClickUntil) {
+            sweepState.suppressClickUntil = 0;
+            sweepState.suppressClickIds.clear();
+            return;
+          }
+          const target = ev.target;
+          if (isExcludedRowTarget(target)) return;
+          const hit = findSweepRowFromNode(target);
+          const isCheckbox = Boolean(
+            target
+            && typeof target.closest === 'function'
+            && target.closest(`[${CHECKBOX_ATTR}="true"]`)
+          );
+          if ((hit && sweepState.suppressClickIds.has(hit.sessionId)) || (isCheckbox && sweepState.suppressClickIds.size > 0)) {
+            sweepState.suppressClickUntil = 0;
+            sweepState.suppressClickIds.clear();
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            ev.stopImmediatePropagation?.();
+          }
+        };
+        doc.addEventListener('click', sweepClickSuppressHandler, true);
+      }
+
+      if (win && typeof win.addEventListener === 'function') {
+        if (!sweepBlurHandler) {
+          sweepBlurHandler = () => {
+            if (disposed) return;
+            resetAllSweepState();
+          };
+          win.addEventListener('blur', sweepBlurHandler);
+        }
+        if (!sweepWinPointerUpHandler) {
+          sweepWinPointerUpHandler = () => {
+            if (disposed) return;
+            if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+              endSweepSession({ suppressNextClick: true });
+            }
+          };
+          win.addEventListener('pointerup', sweepWinPointerUpHandler);
+        }
       }
 
       if (!filterRenderedHandler) {
@@ -3187,6 +3846,7 @@
 
     function exitSelectionMode() {
       if (disposed) return;
+      endSweepSession({ suppressNextClick: false });
       selectionMode = false;
       selectedIds.clear();
       lastClickedSessionId = '';
@@ -3411,6 +4071,8 @@
         rowHandlerCount: rowClickHandlers.size,
         selectedCount: selectedIds.size,
         selectionMode,
+        sweepActive: sweepState.active,
+        sweepMode: sweepState.mode,
         hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
       }),
       selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
