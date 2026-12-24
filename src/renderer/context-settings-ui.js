@@ -29,7 +29,13 @@ const {
   buildPluginSettingsSearchIndex,
   getPluginSettingsSearchIndexCacheStats,
   clearPluginSettingsSearchIndexCacheForTest,
-  matchPluginSettingsSearch
+  matchPluginSettingsSearch,
+  SETTING_SINCE_VERSIONS,
+  normalizeSettingVersion,
+  isSettingNewInCurrentVersion,
+  resolveSettingSinceVersion,
+  syncSettingVersionBadges,
+  AGContextSettingsUI
 } = (function () {
   'use strict';
 
@@ -806,6 +812,745 @@ const {
     })
   });
 
+  const SETTING_VERSION_TAG_STORAGE_KEY = 'ag_show_setting_version_tags';
+
+  const SETTING_VERSION_TAG_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
+      title: '设置项显示引入版本标签',
+      desc: '在每项设置名称下方显示该功能引入的版本号，方便直观区分新旧功能'
+    }),
+    'zh-TW': Object.freeze({
+      title: '設定項目顯示引入版本標籤',
+      desc: '在每項設定名稱下方顯示該功能引入的版本號，方便直覺區分新舊功能'
+    }),
+    en: Object.freeze({
+      title: 'Show introduced version tag on settings',
+      desc: 'Display the version number each setting was introduced below its label to distinguish newer and older options'
+    }),
+    ja: Object.freeze({
+      title: '設定項目に導入バージョンを表示',
+      desc: '各設定名の下に導入バージョン番号を表示し、新旧機能をひと目で区別します'
+    }),
+    ko: Object.freeze({
+      title: '설정 항목에 도입 버전 태그 표시',
+      desc: '각 설정 이름 아래에 기능이 도입된 버전 번호를 표시하여 신구 기능을 쉽게 구분합니다'
+    }),
+    es: Object.freeze({
+      title: 'Mostrar versión de introducción en ajustes',
+      desc: 'Muestra debajo de cada ajuste la versión en que se añadió para distinguir funciones nuevas y antiguas'
+    }),
+    fr: Object.freeze({
+      title: 'Afficher la version d’introduction des réglages',
+      desc: 'Affiche sous chaque réglage la version d’ajout pour distinguer les fonctions récentes des anciennes'
+    }),
+    de: Object.freeze({
+      title: 'Einführungsversion bei Einstellungen anzeigen',
+      desc: 'Zeigt unter jeder Einstellung die eingeführte Version an, um neue und ältere Funktionen klar zu unterscheiden'
+    }),
+    'pt-BR': Object.freeze({
+      title: 'Mostrar versão de introdução nas configurações',
+      desc: 'Exibe abaixo de cada opção a versão em que foi lançada para diferenciar recursos novos e antigos'
+    }),
+    it: Object.freeze({
+      title: 'Mostra versione di introduzione nelle impostazioni',
+      desc: 'Mostra sotto ogni impostazione la versione di introduzione per distinguere funzioni nuove e precedenti'
+    }),
+    ru: Object.freeze({
+      title: 'Показывать версию добавления у настроек',
+      desc: 'Отображает под названием каждой настройки версию её появления для быстрого различения новых и старых функций'
+    }),
+    uk: Object.freeze({
+      title: 'Показувати версію появи у налаштуваннях',
+      desc: 'Відображає під назвою кожного налаштування версію його додавання для зручного розрізнення нових і старих функцій'
+    }),
+    ar: Object.freeze({
+      title: 'عرض إصدار الإضافة أسفل كل إعداد',
+      desc: 'يعرض رقم الإصدار الذي أُضيفت فيه كل ميزة أسفل اسم الإعداد لتمييز الميزات الجديدة والقديمة بوضوح'
+    }),
+    hi: Object.freeze({
+      title: 'सेटिंग्स पर परिचय संस्करण टैग दिखाएं',
+      desc: 'नई और पुरानी सुविधाओं को आसानी से पहचानने के लिए प्रत्येक सेटिंग के नीचे उसका परिचय संस्करण दिखाता है'
+    }),
+    id: Object.freeze({
+      title: 'Tampilkan tag versi rilis pada pengaturan',
+      desc: 'Menampilkan nomor versi saat fitur diperkenalkan di bawah nama pengaturan untuk membedakan fitur baru dan lama'
+    }),
+    vi: Object.freeze({
+      title: 'Hiển thị nhãn phiên bản ra mắt trên mục cài đặt',
+      desc: 'Hiển thị số phiên bản tính năng được thêm vào bên dưới tên mục cài đặt để dễ phân biệt tính năng mới và cũ'
+    }),
+    th: Object.freeze({
+      title: 'แสดงป้ายเวอร์ชันที่เปิดตัวใต้รายการตั้งค่า',
+      desc: 'แสดงหมายเลขเวอร์ชันที่เพิ่มฟีเจอร์ไว้ใต้ชื่อการตั้งค่าแต่ละรายการเพื่อแยกแยะฟีเจอร์ใหม่และเก่าได้ชัดเจน'
+    }),
+    tr: Object.freeze({
+      title: 'Ayarlarda eklendiği sürüm etiketini göster',
+      desc: 'Yeni ve eski özellikleri ayırt etmek için her ayarın adının altında eklendiği sürüm numarasını gösterir'
+    }),
+    nl: Object.freeze({
+      title: 'Introductieversie bij instellingen tonen',
+      desc: 'Toont onder elke instelling de versie waarin deze is toegevoegd om nieuwe en oudere opties te onderscheiden'
+    }),
+    pl: Object.freeze({
+      title: 'Pokazuj wersję wprowadzenia przy ustawieniach',
+      desc: 'Wyświetla pod nazwą każdego ustawienia numer wersji jego dodania, ułatwiając rozróżnienie nowych i starszych funkcji'
+    }),
+    'nb-NO': Object.freeze({
+      title: 'Vis introdusert versjon på innstillinger',
+      desc: 'Viser versjonsnummeret under hver innstilling for enkelt å skille nye og eldre funksjoner'
+    })
+  });
+
+  const SETTING_VERSION_TAG_LANG_ALIASES = Object.freeze({
+    'zh-hk': 'zh-TW',
+    'zh-mo': 'zh-TW',
+    'zh-hant': 'zh-TW',
+    'zh-hans': 'zh-CN',
+    'zh-sg': 'zh-CN',
+    pt: 'pt-BR',
+    nb: 'nb-NO',
+    no: 'nb-NO'
+  });
+
+  function resolveSettingVersionTagCopy(lang) {
+    var norm = '';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      norm = String(globalThis.__AG_NORMALIZE_PANEL_LANG__(lang) || '');
+    } else {
+      norm = String(lang || '').trim();
+    }
+    if (norm && Object.prototype.hasOwnProperty.call(SETTING_VERSION_TAG_I18N, norm)) {
+      return SETTING_VERSION_TAG_I18N[norm];
+    }
+    var low = norm.toLowerCase().replace(/_/g, '-');
+    if (low && Object.prototype.hasOwnProperty.call(SETTING_VERSION_TAG_LANG_ALIASES, low)) {
+      return SETTING_VERSION_TAG_I18N[SETTING_VERSION_TAG_LANG_ALIASES[low]];
+    }
+    if (low) {
+      var keys = Object.keys(SETTING_VERSION_TAG_I18N);
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].toLowerCase() === low) return SETTING_VERSION_TAG_I18N[keys[i]];
+      }
+      var prefix = low.split('-')[0];
+      for (var j = 0; j < keys.length; j++) {
+        if (keys[j].toLowerCase().split('-')[0] === prefix) return SETTING_VERSION_TAG_I18N[keys[j]];
+      }
+    }
+    return SETTING_VERSION_TAG_I18N['zh-CN'];
+  }
+
+  function readShowSettingVersionTagsPref(root, settings) {
+    if (settings && typeof settings.showSettingVersionTags === 'boolean') {
+      return settings.showSettingVersionTags;
+    }
+    try {
+      var doc = (root && root.ownerDocument) || (root && root.nodeType === 9 ? root : null) || (typeof document !== 'undefined' ? document : null);
+      var win = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+      var store = (win && win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.getItem === 'function') {
+        var saved = store.getItem(SETTING_VERSION_TAG_STORAGE_KEY);
+        if (saved === 'false') return false;
+        if (saved === 'true') return true;
+      }
+    } catch { }
+    return true;
+  }
+
+  function normalizeSettingVersion(rawVersion) {
+    if (rawVersion === undefined || rawVersion === null) return '';
+    var cleaned = String(rawVersion).trim();
+    if (!cleaned) return '';
+    return cleaned.replace(/^[vV]+/, '').trim();
+  }
+
+  function isSettingNewInCurrentVersion(sinceVersion, currentVersion) {
+    var normSince = normalizeSettingVersion(sinceVersion);
+    var normCurrent = normalizeSettingVersion(currentVersion);
+    return Boolean(normSince && normCurrent && normSince === normCurrent);
+  }
+
+  const SETTING_SINCE_VERSIONS = Object.freeze({
+    'ag-ns-row-auto-check-update': '0.8.0',
+    'check-auto-update': '0.8.0',
+    'row-auto-update': '0.8.0',
+    'ag-ns-row-proxy-url': '0.8.1',
+    'ag-ns-row-custom-colors': '0.8.3',
+    'ag-ns-row-client-lang': '0.8.3',
+    'ag-ns-row-brand-title': '0.8.3',
+    'ag-ns-row-enhance-prompt': '0.8.3',
+    'ag-ns-row-enhance-chinese-title': '0.8.3',
+    'chk-enhance-chinese-title': '0.8.3',
+    'chk-rec-prompt': '0.8.3',
+    'chk-rec-title': '0.8.3',
+    'chk-rec-lang': '0.8.3',
+    'chk-rec-ctx': '0.8.3',
+    'ag-ns-row-display-mode': '0.8.4',
+    'row-panel-display-mode': '0.8.4',
+    'ag-ac-row-autoSwitchCandidates': '0.8.8',
+    'ag-ns-row-beta-channel': '0.8.9',
+    'check-allow-beta-updates': '0.8.9',
+    'row-allow-beta-updates': '0.8.9',
+    'ag-ns-row-show-composer-bar': '0.9.0',
+    'ag-ns-row-show-turn-footer': '0.9.0',
+    'ag-ns-row-rehydrate': '0.9.0',
+    'row-composer-quota': '0.9.0',
+    'row-turn-footer': '0.9.0',
+    'row-palette': '0.9.0',
+    'chk-rec-rehydrate': '0.9.0',
+    'ag-ns-row-radial-topbar': '0.9.1',
+    'ag-ns-row-panel-dock-mode': '0.9.1',
+    'ag-ns-row-quick-actions': '0.9.1',
+    'ag-ns-row-radial-bottombar': '0.9.1',
+    'ag-ns-row-radial-orb': '0.9.1',
+    'row-panel-dock-mode': '0.9.1',
+    'row-quick-actions': '0.9.1',
+    'row-radial-orb': '0.9.1',
+    'row-radial-bottombar': '0.9.1',
+    'ag-ns-row-theme-mode': '0.9.3',
+    'ag-ns-row-next-prompt': '0.9.3',
+    'ag-ns-row-panel-lang': '0.9.3',
+    'ag-ns-row-auto-compact': '0.9.3',
+    'ag-ns-row-proxy-enabled': '0.9.3',
+    'ag-ns-row-version-update': '0.9.3',
+    'ag-ns-row-diagnostics': '0.9.3',
+    'ag-ns-row-clear-cache': '0.9.3',
+    'ag-ns-row-autoSwitchEnabled': '0.9.3',
+    'ag-ac-row-autoSwitchTarget': '0.9.3',
+    'ag-ac-row-autoSwitchRule': '0.9.3',
+    'row-next-prompt': '0.9.3',
+    'ag-ns-row-cli-icon-color': '0.9.4',
+    'ag-ns-row-session-four-views-enabled': '0.9.4',
+    'ag-ns-row-session-status-pill-enabled': '0.9.4',
+    'ag-ns-row-session-status-pill-lang': '0.9.4',
+    'ag-ns-row-profile-home-enabled': '0.9.4',
+    'ag-ns-row-aux-coexist-mode': '0.9.4',
+    'ag-ns-row-aux-layout-shortcut': '0.9.4',
+    'ag-ns-row-speed-display-mode': '0.9.4',
+    'ag-ns-row-bar-font-scale': '0.9.4',
+    'ag-ns-row-footer-contrast': '0.9.4',
+    'ag-ns-row-auto-quota-refresh': '0.9.4',
+    'ag-ns-row-autoQuotaRefreshIntervalMin': '0.9.4',
+    'ag-ns-row-perTurnQuotaStatsEnabled': '0.9.4',
+    'ag-ns-row-shortcuts': '0.9.4',
+    'ag-ns-row-autoguard': '0.9.4',
+    'ag-ns-row-install-path': '0.9.4',
+    'ag-ns-row-host-guard': '0.9.4',
+    'ag-ac-row-perTurnQuotaStatsEnabled': '0.9.4',
+    'ag-ac-row-directBackupAccountQuotaQueryEnabled': '0.9.4',
+    'row-speed-display-mode': '0.9.4',
+    'row-session-status-pill': '0.9.4',
+    'row-session-status-pill-lang': '0.9.4',
+    'ag-ns-row-topbar-usage-style': '0.9.6',
+    'ag-ns-row-capsule-metric-font-size': '0.9.6',
+    'ag-ns-row-composer-glow-inline': '0.9.9',
+    'ag-ns-row-composerBarAlign': '0.9.9',
+    'ag-cg-row-enabled': '0.9.9',
+    'ag-cg-row-disable-halo': '0.9.9',
+    'ag-cg-row-style': '0.9.9',
+    'ag-cg-row-trigger': '0.9.9',
+    'ag-cg-row-preset': '0.9.9',
+    'ag-cg-row-advanced-toggle': '0.9.9',
+    'ag-cg-row-weights': '0.9.9',
+    'ag-cg-row-period': '0.9.9',
+    'ag-cg-row-arc': '0.9.9',
+    'ag-cg-row-line-width': '0.9.9',
+    'ag-cg-row-intensity': '0.9.9',
+    'ag-cg-row-typing-pulse': '0.9.9',
+    'ag-cg-row-reset': '0.9.9',
+    'ag-cg-row-speed': '1.0.0',
+    'ag-ns-row-sidebar-status-icon-enabled': '1.0.2',
+    'ag-ns-row-sidebar-status-reserve-space': '1.0.2',
+    'ag-ns-row-sidebar-status-filter-bar-enabled': '1.0.2',
+    'ag-ns-row-sidebar-status-remember-filter': '1.0.2',
+    'ag-ns-row-file-link-context-menu-enabled': '1.0.2',
+    'ag-ns-row-export-session': '1.0.2',
+    'ag-ns-row-right-pane-native-popover-entry': '1.0.2',
+    'ag-ns-row-right-pane-show-recent-turns': '1.0.2',
+    'ag-ac-row-autoSwitchAutoRestart': '1.0.2',
+    'ag-cg-row-brightness': '1.0.2',
+    'ag-cg-row-sharpness': '1.0.2',
+    'ag-tfx-row-enabled': '1.0.2',
+    'ag-tfx-row-predict-enabled': '1.0.2',
+    'ag-tfx-row-trigger-mode': '1.0.2',
+    'ag-tfx-row-palette': '1.0.2',
+    'ag-tfx-row-advanced-toggle': '1.0.2',
+    'ag-tfx-row-beam-range': '1.0.2',
+    'ag-tfx-row-beam-spread': '1.0.2',
+    'ag-tfx-row-beam-alpha': '1.0.2',
+    'ag-tfx-row-particle-density': '1.0.2',
+    'ag-tfx-row-ghost-opacity': '1.0.2',
+    'ag-tfx-row-accept-sweep': '1.0.2',
+    'ag-tfx-row-reset': '1.0.2',
+    'ag-dbg-row-enabled': '1.0.2',
+    'ag-dbg-row-color-logo': '1.0.2',
+    'ag-dbg-row-scope': '1.0.2',
+    'ag-dbg-row-spread': '1.0.2',
+    'ag-dbg-row-ambient-tint': '1.0.2',
+    'ag-dbg-row-translucent-bubbles': '1.0.2',
+    'ag-dbg-row-advanced-toggle': '1.0.2',
+    'ag-dbg-row-intensity': '1.0.2',
+    'ag-dbg-row-speed': '1.0.2',
+    'ag-dbg-row-spatial-lag': '1.0.2',
+    'ag-dbg-row-depth': '1.0.2',
+    'ag-dbg-row-dot-pitch': '1.0.2',
+    'ag-dbg-row-dot-glow': '1.0.2',
+    'ag-dbg-row-dot-duration': '1.0.2',
+    'ag-dbg-row-reset': '1.0.2',
+    'ag-dbg-row-dot-trigger': '1.0.3',
+    'ag-dbg-row-thinking-mode': '1.0.3',
+    'ag-dbg-row-thinking-duration-mode': '1.0.3',
+    'ag-dbg-row-thinking-duration-sec': '1.0.3',
+    'ag-dbg-row-keep-in-settings': '1.0.4',
+    'ag-ns-row-share-button-position': '1.0.5',
+    'ag-ns-row-share-button-show-label': '1.0.5',
+    'ag-ns-row-mode-presets': '1.0.7',
+    'ag-ns-row-show-topbar-theme-switch': '1.0.9',
+    'ag-ns-row-sidebar-context-menu-mode': '1.0.15',
+    'ag-ns-row-proxy-reset-direct': '1.0.15',
+    'ag-ns-row-code-collapse-enabled': '1.0.16',
+    'ag-ns-row-code-collapse-threshold': '1.0.16',
+    'row-code-block-collapse': '1.0.16',
+    'ag-ns-row-turn-branch-enabled': '1.0.17',
+    'ag-ns-row-sidebar-quick-pin-enabled': '1.0.17',
+    'ag-ns-row-sidebar-account-widget-enabled': '1.0.17',
+    'ag-tfx-row-params-toggle': '1.0.19',
+    'ag-dbg-row-params-toggle': '1.0.19',
+    'ag-ac-row-webhookEnabled': '1.0.21',
+    'ag-ac-row-webhookEndpoint': '1.0.21',
+    'ag-ac-row-webhookActions': '1.0.21',
+    'ag-ns-row-anti-silence-nudge': '1.0.37',
+    'ag-ns-row-work-steps-i18n': '1.0.42',
+    'ag-tfx-row-predict-backend': '1.0.52',
+    'ag-tfx-row-predict-ext-model': '1.0.52',
+    'ag-tfx-row-predict-custom-endpoint': '1.0.52',
+    'ag-tfx-row-predict-strict-isolation': '1.0.52',
+    'ag-ns-row-hover-cards': '1.0.64',
+    'row-hover-cards': '1.0.64',
+    'ag-ns-row-scheduledQuotaSnapshotEnabled': '1.0.67',
+    'ag-ns-row-quotaSnapshotGranularity': '1.0.67',
+    'ag-ns-row-quotaAutoStartWeekly': '1.0.67',
+    'ag-ns-row-quotaAutoStartFive': '1.0.67',
+    'ag-ns-quota-probe': '1.0.67',
+    'ag-ns-row-ws-tree-ctx-menu': '1.0.95',
+    'ag-ns-row-aux-file-tabs': '1.0.95',
+    'ag-ns-row-ws-tree-single-click-tab': '1.0.95',
+    'ag-ns-row-local-html-guard-enabled': '1.0.95',
+    'ag-ns-row-panel-rescue': '1.0.95',
+    'ag-ns-row-panel-rescue-position': '1.0.95',
+    'ag-ns-row-inline-media': '1.0.95',
+    'ag-ns-row-file-lightbox-enabled': '1.0.95',
+    'ag-ns-row-composer-draft-persistence': '1.0.95',
+    'ag-ns-row-visual-explain': '1.0.95',
+    'ag-ns-row-founder-gold-theme': '1.0.96',
+    'ag-star-card-theme-row': '1.0.96',
+    'ag-ns-row-compact-auto-open-overview-on-new-session': '1.1.0',
+    'ag-ns-row-cc-auto-rebind': '1.1.0',
+    'ag-ns-row-question-nav-capsule-enabled': '1.1.21',
+    'ag-ns-row-classic-topbar-show-quota': '1.1.22',
+    'ag-ns-row-classic-topbar-show-context': '1.1.22',
+    'ag-ns-row-classic-topbar-show-speed': '1.1.22',
+    'ag-ns-row-classic-topbar-show-tokens': '1.1.22',
+    'ag-ns-row-classic-topbar-show-cli': '1.1.22',
+    'ag-ns-row-topbar-overview-mode-toggle-enabled': '1.1.22',
+    'ag-ns-row-topbar-storage-badge-enabled': '1.1.22',
+    'ag-ns-row-sidebar-community-entry-enabled': '1.1.22',
+    'ag-ns-row-sidebar-batch-manage-enabled': '1.1.22',
+    'ag-ns-row-sidebar-storage-badge-enabled': '1.1.22',
+    'ag-cbs-row-auto-sync': '1.1.24',
+    'ag-cbs-row-remote-mcp-read': '1.1.24',
+    'ag-cbs-row-remote-mcp-switch': '1.1.24',
+    'ag-cbs-block-backup': '1.1.24',
+    'ag-cbs-block-snapshots': '1.1.24',
+    'ag-cbs-block-sync': '1.1.24',
+    'ag-ns-row-update-proxy': '1.1.29',
+    'update-proxy-settings-block': '1.1.29',
+    'ag-ns-row-show-setting-version-tags': '1.1.35'
+  });
+
+  const SETTING_SWITCH_SINCE_VERSIONS = Object.freeze({
+    autoCheckUpdate: '0.8.0',
+    enhanceChineseTitle: '0.8.3',
+    betaChannel: '0.8.9',
+    showComposerBar: '0.9.0',
+    showTurnFooter: '0.9.0',
+    radialTopbar: '0.9.1',
+    radialBottombar: '0.9.1',
+    radialOrb: '0.9.1',
+    nextPromptEnabled: '0.9.3',
+    autoCompactEnabled: '0.9.3',
+    proxyEnabled: '0.9.3',
+    autoSwitchEnabled: '0.9.3',
+    sessionFourViewsEnabled: '0.9.4',
+    sessionStatusPillEnabled: '0.9.4',
+    profileHomeEnabled: '0.9.4',
+    autoQuotaRefreshEnabled: '0.9.4',
+    perTurnQuotaStatsEnabled: '0.9.4',
+    directBackupAccountQuotaQueryEnabled: '0.9.4',
+    hostGuardEnabled: '0.9.4',
+    composerGlowEnabled: '0.9.9',
+    sidebarStatusIconEnabled: '1.0.2',
+    sidebarStatusReserveSpace: '1.0.2',
+    sidebarStatusFilterBarEnabled: '1.0.2',
+    sidebarStatusRememberFilter: '1.0.2',
+    fileLinkContextMenuEnabled: '1.0.2',
+    rightPaneNativePopoverEntry: '1.0.2',
+    rightPaneShowRecentTurns: '1.0.2',
+    autoSwitchAutoRestart: '1.0.2',
+    enabled: '1.0.2',
+    predictEnabled: '1.0.2',
+    acceptSweep: '1.0.2',
+    dynamicBgEnabled: '1.0.2',
+    dynamicBgColorLogo: '1.0.2',
+    dynamicBgAmbientTint: '1.0.2',
+    dynamicBgTranslucentBubbles: '1.0.2',
+    dynamicBgKeepInSettings: '1.0.4',
+    shareButtonShowLabel: '1.0.5',
+    showTopbarThemeSwitch: '1.0.9',
+    codeCollapseEnabled: '1.0.16',
+    turnBranchEnabled: '1.0.17',
+    sidebarQuickPinEnabled: '1.0.17',
+    sidebarAccountWidgetEnabled: '1.0.17',
+    webhookEnabled: '1.0.21',
+    antiSilenceNudgeEnabled: '1.0.37',
+    workStepsTranslateEnabled: '1.0.42',
+    predictStrictIsolation: '1.0.52',
+    hoverCardsEnabled: '1.0.64',
+    scheduledQuotaSnapshotEnabled: '1.0.67',
+    quotaAutoStartWeekly: '1.0.67',
+    quotaAutoStartFive: '1.0.67',
+    workspaceFileTreeContextMenuEnabled: '1.0.95',
+    auxFileTabsEnabled: '1.0.95',
+    workspaceFileTreeSingleClickNewTab: '1.0.95',
+    localHtmlGuardEnabled: '1.0.95',
+    fileLightboxEnabled: '1.0.95',
+    composerDraftPersistenceEnabled: '1.0.95',
+    visualExplainEnabled: '1.0.95',
+    compactAutoOpenOverviewOnNewSession: '1.1.0',
+    cloudCodeAutoRebind: '1.1.0',
+    questionNavCapsuleEnabled: '1.1.21',
+    classicTopbarShowQuota: '1.1.22',
+    classicTopbarShowContext: '1.1.22',
+    classicTopbarShowSpeed: '1.1.22',
+    classicTopbarShowTokens: '1.1.22',
+    classicTopbarShowCli: '1.1.22',
+    topbarOverviewModeToggleEnabled: '1.1.22',
+    topbarStorageBadgeEnabled: '1.1.22',
+    sidebarCommunityEntryEnabled: '1.1.22',
+    sidebarBatchManageEnabled: '1.1.22',
+    sidebarStorageBadgeEnabled: '1.1.22',
+    showSettingVersionTags: '1.1.35'
+  });
+
+  function resolveSettingSinceVersionFromKey(rawKey) {
+    var key = String(rawKey || '').trim();
+    if (!key) return '';
+    if (Object.prototype.hasOwnProperty.call(SETTING_SINCE_VERSIONS, key)) {
+      return SETTING_SINCE_VERSIONS[key];
+    }
+    if (Object.prototype.hasOwnProperty.call(SETTING_SWITCH_SINCE_VERSIONS, key)) {
+      return SETTING_SWITCH_SINCE_VERSIONS[key];
+    }
+    if (key.indexOf('ag-tfx-row-') === 0) return '1.0.2';
+    if (key.indexOf('ag-dbg-row-') === 0) return '1.0.2';
+    if (key.indexOf('ag-cbs-block-') === 0 || key.indexOf('ag-cbs-row-') === 0) return '1.1.24';
+    return '';
+  }
+
+  function resolveSettingSinceVersion(rowOrKey) {
+    if (!rowOrKey) return '';
+    if (typeof rowOrKey === 'string') {
+      return normalizeSettingVersion(resolveSettingSinceVersionFromKey(rowOrKey));
+    }
+    var el = rowOrKey;
+    var explicitSince = el.getAttribute ? el.getAttribute('data-ag-setting-since') : '';
+    if (explicitSince) return normalizeSettingVersion(explicitSince);
+    var ownId = el.id || (el.getAttribute ? el.getAttribute('id') : '') || '';
+    var hit = resolveSettingSinceVersionFromKey(ownId);
+    if (hit) return normalizeSettingVersion(hit);
+    if (el.classList && typeof el.classList.contains === 'function' && el.classList.contains('ag-star-card-theme-row')) {
+      return '1.0.96';
+    }
+    var attrKeys = ['data-ag-dbg-switch-row', 'data-ag-tfx-switch-row', 'data-ag-ns-switch', 'data-ag-ac-switch', 'data-switch-row'];
+    for (var ai = 0; ai < attrKeys.length; ai++) {
+      var av = el.getAttribute ? el.getAttribute(attrKeys[ai]) : '';
+      if (av) {
+        var aHit = resolveSettingSinceVersionFromKey(av);
+        if (aHit) return normalizeSettingVersion(aHit);
+      }
+    }
+    if (typeof el.querySelectorAll === 'function') {
+      var swNodes = el.querySelectorAll('[data-ag-ns-switch], [data-ag-ac-switch], [data-ag-dbg-switch-row], [data-ag-tfx-switch-row]');
+      for (var si = 0; si < swNodes.length; si++) {
+        var sn = swNodes[si];
+        var sk = (sn.getAttribute && (sn.getAttribute('data-ag-ns-switch') || sn.getAttribute('data-ag-ac-switch') || sn.getAttribute('data-ag-dbg-switch-row') || sn.getAttribute('data-ag-tfx-switch-row'))) || '';
+        var sHit = resolveSettingSinceVersionFromKey(sk);
+        if (sHit) return normalizeSettingVersion(sHit);
+      }
+      var idNodes = el.querySelectorAll('[id]');
+      for (var ii = 0; ii < idNodes.length; ii++) {
+        var cid = idNodes[ii].id || (idNodes[ii].getAttribute ? idNodes[ii].getAttribute('id') : '') || '';
+        if (!cid) continue;
+        if (Object.prototype.hasOwnProperty.call(SETTING_SINCE_VERSIONS, cid)) {
+          return normalizeSettingVersion(SETTING_SINCE_VERSIONS[cid]);
+        }
+      }
+    }
+    return '';
+  }
+
+  function resolveCurrentMeterVersion(root, data, explicitVersion) {
+    var fromExplicit = normalizeSettingVersion(explicitVersion);
+    if (fromExplicit) return fromExplicit;
+    var fromData = normalizeSettingVersion(data && data.rendererVersion);
+    if (fromData) return fromData;
+    var doc = (root && root.ownerDocument) || (root && root.nodeType === 9 ? root : null) || (typeof document !== 'undefined' ? document : null);
+    var fromDocEl = normalizeSettingVersion(doc && doc.documentElement && typeof doc.documentElement.getAttribute === 'function'
+      ? doc.documentElement.getAttribute('data-ag-meter-version')
+      : '');
+    if (fromDocEl) return fromDocEl;
+    var meterHost = doc && typeof doc.getElementById === 'function' ? doc.getElementById('ag-context-meter') : null;
+    var fromMeterHost = normalizeSettingVersion(meterHost && typeof meterHost.getAttribute === 'function'
+      ? meterHost.getAttribute('data-meter-version')
+      : '');
+    if (fromMeterHost) return fromMeterHost;
+    var fromRootAttr = normalizeSettingVersion(root && typeof root.getAttribute === 'function'
+      ? (root.getAttribute('data-meter-version') || root.getAttribute('data-ag-meter-version'))
+      : '');
+    if (fromRootAttr) return fromRootAttr;
+    var fromHostAttr = normalizeSettingVersion(root && root.host && typeof root.host.getAttribute === 'function'
+      ? (root.host.getAttribute('data-meter-version') || root.host.getAttribute('data-ag-meter-version'))
+      : '');
+    return fromHostAttr;
+  }
+
+  function findDirectChildByAttr(parent, attrName, attrVal) {
+    if (!parent || !parent.children) return null;
+    for (var i = 0; i < parent.children.length; i++) {
+      var ch = parent.children[i];
+      if (ch && ch.getAttribute && ch.getAttribute(attrName) === attrVal) return ch;
+    }
+    return null;
+  }
+
+  function hasOwnSettingRowId(el) {
+    if (!el) return false;
+    var cid = el.id || (el.getAttribute ? el.getAttribute('id') : '') || '';
+    if (!cid) return false;
+    return cid.indexOf('ag-ns-row-') === 0
+      || cid.indexOf('ag-ac-row-') === 0
+      || cid.indexOf('ag-cg-row-') === 0
+      || cid.indexOf('ag-tfx-row-') === 0
+      || cid.indexOf('ag-dbg-row-') === 0
+      || cid.indexOf('ag-cbs-row-') === 0
+      || cid.indexOf('ag-cbs-block-') === 0
+      || cid === 'ag-star-card-theme-row'
+      || cid === 'ag-ns-quota-probe'
+      || cid === 'update-proxy-settings-block'
+      || cid.indexOf('row-') === 0;
+  }
+
+  function isStandaloneSettingRowElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (hasOwnSettingRowId(el)) return true;
+    if (el.classList && el.classList.contains('ag-star-card-theme-row')) return true;
+    if (el.classList && (el.classList.contains('ag-cbs-inline-switch-row') || el.classList.contains('ag-cbs-remote-row') || el.classList.contains('ctx-prefs-row') || el.classList.contains('ctx-toggle-row') || el.classList.contains('ctx-preset-check-item'))) {
+      return true;
+    }
+    if (el.classList && (el.classList.contains('ag-ns-row') || el.classList.contains('ag-ns-shortcut-row') || el.classList.contains('ag-ns-collapse-toggle-row'))) {
+      var anc = el.parentElement;
+      while (anc) {
+        if (hasOwnSettingRowId(anc) || (anc.classList && anc.classList.contains('ag-ns-row'))) {
+          return false;
+        }
+        anc = anc.parentElement;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function isElementNestedInsideAnotherSettingRow(node, rowEl) {
+    var cur = node && node.parentElement;
+    while (cur && cur !== rowEl) {
+      if (isStandaloneSettingRowElement(cur)) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function findSettingRowTextHost(rowEl) {
+    if (!rowEl || typeof rowEl.querySelectorAll !== 'function') return null;
+    var preferredSelectors = [
+      '.ag-ns-row-text',
+      '.ctx-prefs-row-main',
+      '.ctx-toggle-row-text',
+      '.ctx-preset-check-meta'
+    ];
+    for (var pi = 0; pi < preferredSelectors.length; pi++) {
+      var candidates = rowEl.querySelectorAll(preferredSelectors[pi]);
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var cand = candidates[ci];
+        if (!cand || (cand.hasAttribute && cand.hasAttribute('data-i18n'))) continue;
+        if (isElementNestedInsideAnotherSettingRow(cand, rowEl)) continue;
+        return cand;
+      }
+    }
+    var cbsTitles = rowEl.querySelectorAll('.ag-cbs-block-title');
+    for (var bi = 0; bi < cbsTitles.length; bi++) {
+      var bt = cbsTitles[bi];
+      var btParent = bt && bt.parentElement;
+      if (btParent && btParent !== rowEl && !(btParent.hasAttribute && btParent.hasAttribute('data-i18n')) && !isElementNestedInsideAnotherSettingRow(btParent, rowEl)) {
+        return btParent;
+      }
+    }
+    if (rowEl.id === 'update-proxy-settings-block' && rowEl.children && rowEl.children.length > 0) {
+      var firstChild = rowEl.children[0];
+      if (firstChild && !(firstChild.hasAttribute && firstChild.hasAttribute('data-i18n'))) {
+        return firstChild;
+      }
+    }
+    var fallbackTitle = rowEl.querySelector('.ag-ns-row-title, .ctx-prefs-row-title, .ctx-toggle-row-title');
+    if (fallbackTitle && fallbackTitle.parentElement && !(fallbackTitle.parentElement.hasAttribute && fallbackTitle.parentElement.hasAttribute('data-i18n')) && !isElementNestedInsideAnotherSettingRow(fallbackTitle.parentElement, rowEl)) {
+      return fallbackTitle.parentElement;
+    }
+    return !(rowEl.hasAttribute && rowEl.hasAttribute('data-i18n')) ? rowEl : null;
+  }
+
+  function collectSettingRowElements(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    var selector = [
+      '.ag-ns-row',
+      '.ag-ns-shortcut-row',
+      '.ag-ns-collapse-toggle-row',
+      '[id^="ag-ns-row-"]',
+      '[id^="ag-ac-row-"]',
+      '[id^="ag-cg-row-"]',
+      '[id^="ag-tfx-row-"]',
+      '[id^="ag-dbg-row-"]',
+      '[id^="ag-cbs-row-"]',
+      '[id^="ag-cbs-block-"]',
+      '#ag-star-card-theme-row',
+      '.ag-star-card-theme-row',
+      '#ag-ns-quota-probe',
+      '.ctx-prefs-row',
+      '.ctx-toggle-row',
+      '.ctx-preset-check-item',
+      '#update-proxy-settings-block'
+    ].join(', ');
+    var rows = [];
+    var seen = new Set();
+    var matched = root.querySelectorAll(selector);
+    for (var i = 0; i < matched.length; i++) {
+      var el = matched[i];
+      if (el && !seen.has(el) && isStandaloneSettingRowElement(el)) {
+        seen.add(el);
+        rows.push(el);
+      }
+    }
+    var standaloneControlIds = ['check-auto-update', 'check-allow-beta-updates', 'chk-enhance-chinese-title'];
+    for (var si = 0; si < standaloneControlIds.length; si++) {
+      var ctrl = byId(root, standaloneControlIds[si]);
+      if (!ctrl) continue;
+      var hostRow = (ctrl.closest && ctrl.closest('.ctx-toggle-row, .ctx-prefs-row, label')) || ctrl.parentElement;
+      if (hostRow && !seen.has(hostRow)) {
+        seen.add(hostRow);
+        rows.push(hostRow);
+      }
+    }
+    return rows;
+  }
+
+  function syncSettingVersionBadges(root, options) {
+    var emptyResult = {
+      totalRows: 0,
+      taggedCount: 0,
+      newCount: 0,
+      currentVersion: '',
+      showVersionTags: true
+    };
+    if (!root) return emptyResult;
+    var opts = (options && typeof options === 'object') ? options : {};
+    var dataObj = opts.data && typeof opts.data === 'object' ? opts.data : opts;
+    var settingsObj = (opts.settings && typeof opts.settings === 'object')
+      ? opts.settings
+      : (dataObj && dataObj.settings && typeof dataObj.settings === 'object' ? dataObj.settings : null);
+    var currentVersion = resolveCurrentMeterVersion(root, dataObj, opts.currentVersion);
+    var showVersionTags = typeof opts.showVersionTags === 'boolean'
+      ? opts.showVersionTags
+      : readShowSettingVersionTagsPref(root, settingsObj);
+    var doc = root.ownerDocument || (root.nodeType === 9 ? root : null) || (typeof document !== 'undefined' ? document : null);
+    var rows = collectSettingRowElements(root);
+    var taggedCount = 0;
+    var newCount = 0;
+
+    for (var i = 0; i < rows.length; i++) {
+      var rowEl = rows[i];
+      var sinceVer = resolveSettingSinceVersion(rowEl);
+      var textHost = findSettingRowTextHost(rowEl);
+      var existingVer = textHost ? findDirectChildByAttr(textHost, 'data-ag-setting-ver', 'true') : null;
+      var existingNew = findDirectChildByAttr(rowEl, 'data-ag-setting-new', 'true');
+
+      if (!sinceVer) {
+        if (existingVer && typeof existingVer.remove === 'function') existingVer.remove();
+        if (existingNew && typeof existingNew.remove === 'function') existingNew.remove();
+        if (rowEl.removeAttribute) rowEl.removeAttribute('data-ag-has-new-badge');
+        continue;
+      }
+
+      if (showVersionTags && textHost && doc) {
+        var verLabel = 'v' + sinceVer;
+        var verNode = existingVer;
+        if (!verNode) {
+          verNode = doc.createElement('span');
+          verNode.className = 'ag-setting-ver-tag';
+          verNode.setAttribute('data-ag-setting-ver', 'true');
+          textHost.appendChild(verNode);
+        }
+        if (verNode.getAttribute('data-since-version') !== sinceVer) {
+          verNode.setAttribute('data-since-version', sinceVer);
+        }
+        if (verNode.textContent !== verLabel) {
+          verNode.textContent = verLabel;
+        }
+        if (verNode.hidden) verNode.hidden = false;
+        taggedCount += 1;
+      } else if (existingVer && typeof existingVer.remove === 'function') {
+        existingVer.remove();
+      }
+
+      var isNew = isSettingNewInCurrentVersion(sinceVer, currentVersion);
+      if (isNew && doc) {
+        var newNode = existingNew;
+        if (!newNode) {
+          newNode = doc.createElement('span');
+          newNode.className = 'ag-setting-new-badge';
+          newNode.setAttribute('data-ag-setting-new', 'true');
+          newNode.setAttribute('aria-hidden', 'true');
+          newNode.textContent = 'New';
+          rowEl.appendChild(newNode);
+        } else {
+          if (newNode.textContent !== 'New') newNode.textContent = 'New';
+          if (newNode.getAttribute('aria-hidden') !== 'true') newNode.setAttribute('aria-hidden', 'true');
+        }
+        if (rowEl.setAttribute) rowEl.setAttribute('data-ag-has-new-badge', 'true');
+        newCount += 1;
+      } else {
+        if (existingNew && typeof existingNew.remove === 'function') existingNew.remove();
+        if (rowEl.removeAttribute) rowEl.removeAttribute('data-ag-has-new-badge');
+      }
+    }
+
+    return {
+      totalRows: rows.length,
+      taggedCount: taggedCount,
+      newCount: newCount,
+      currentVersion: currentVersion,
+      showVersionTags: showVersionTags
+    };
+  }
+
   function resolveLocalExtraCopy(lang) {
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
       return globalThis.__AG_LOCALIZE_DICT__(lang, LOCAL_EXTRA_I18N, 'settingsExtra');
@@ -1513,6 +2258,7 @@ svg[hidden] {
 }
 
 .ag-ns-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1533,6 +2279,7 @@ svg[hidden] {
 
 .ag-ns-shortcut-row,
 .ag-ns-collapse-toggle-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1541,6 +2288,43 @@ svg[hidden] {
   padding: 12px 16px;
   border-top: 1px solid var(--ag-ns-border-divider);
   transition: background-color 120ms ease;
+}
+
+.ag-cbs-block,
+.ag-cbs-inline-switch-row,
+.ag-cbs-remote-row,
+[data-ag-has-new-badge="true"] {
+  position: relative;
+}
+
+.ag-setting-ver-tag {
+  display: block;
+  font-size: 9.5px;
+  line-height: 1.25;
+  margin-top: 2px;
+  opacity: 0.44;
+  color: var(--ag-ns-text-muted, var(--ag-text-muted, rgba(161, 161, 170, 0.78)));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ag-setting-new-badge {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: var(--ag-ns-accent, var(--ag-host-accent, #3b82f6));
+  background: color-mix(in srgb, var(--ag-ns-accent, var(--ag-host-accent, #3b82f6)) 14%, transparent);
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
 }
 
 .ag-ns-row.is-switch-row,
@@ -5870,6 +6654,19 @@ svg[hidden] {
           </select>
         </div>
       </div>
+
+      <div id="ag-ns-row-show-setting-version-tags" class="ag-ns-row is-switch-row" data-switch-row="showSettingVersionTags">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-showSettingVersionTags" class="ag-ns-row-title">设置项显示引入版本标签</div>
+          <div id="ag-ns-desc-showSettingVersionTags" class="ag-ns-row-desc">在每项设置名称下方显示该功能引入的版本号，方便直观区分新旧功能</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-showSettingVersionTags" class="ag-ns-switch-state" data-ag-ns-sw-status="showSettingVersionTags" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-showSettingVersionTags" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="showSettingVersionTags" aria-labelledby="ag-ns-title-showSettingVersionTags" aria-describedby="ag-ns-desc-showSettingVersionTags"></button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -9804,6 +10601,31 @@ svg[hidden] {
               }
             } catch { }
           }
+          if (key === 'showSettingVersionTags') {
+            var vtWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+            try {
+              var vtStore = (vtWin && vtWin.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+              if (vtStore && typeof vtStore.setItem === 'function') {
+                vtStore.setItem(SETTING_VERSION_TAG_STORAGE_KEY, nextVal ? 'true' : 'false');
+              }
+            } catch { }
+            if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+              container._agNsLastSettings.showSettingVersionTags = nextVal;
+            }
+            syncSettingVersionBadges(root, {
+              data: container._agNsLastRenderData || { settings: container._agNsLastSettings || {} },
+              showVersionTags: nextVal
+            });
+            try {
+              if (vtWin && typeof vtWin.dispatchEvent === 'function') {
+                var VtEvt = typeof vtWin.CustomEvent === 'function' ? vtWin.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+                var vtEv = VtEvt
+                  ? new VtEvt('ag:setting-version-tags-toggle', { detail: { enabled: nextVal, source: 'settings-ui' } })
+                  : { type: 'ag:setting-version-tags-toggle', detail: { enabled: nextVal, source: 'settings-ui' } };
+                vtWin.dispatchEvent(vtEv);
+              }
+            } catch { }
+          }
           if (typeof cbs.onChange === 'function') {
             var swRet;
             try {
@@ -10524,6 +11346,7 @@ svg[hidden] {
     var status = data.status || {};
     var swFbMap = status.switchFeedback || {};
     container._agNsLastSettings = settings;
+    container._agNsLastRenderData = data;
 
     var syncSegSlider = function (group) {
       var ctrl = ensureLiquidGlassSegControl(group);
@@ -10707,6 +11530,9 @@ svg[hidden] {
         } catch {
           isOn = true;
         }
+      }
+      if (swKey === 'showSettingVersionTags' && settings[swKey] === undefined) {
+        isOn = readShowSettingVersionTagsPref(root, settings);
       }
       if (swKey === 'quotaAutoStartFive' && quotaWeeklyOff) isOn = false;
       if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
@@ -11067,6 +11893,9 @@ svg[hidden] {
       setTextById('ag-ns-btn-topbar-usage-off', extraCopy.topbarUsageStyleOff);
       setTextById('ag-ns-title-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchTitle);
       setTextById('ag-ns-desc-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchDesc);
+      var versionTagCopy = resolveSettingVersionTagCopy(data.lang || settings.panelLanguage || 'zh-CN');
+      setTextById('ag-ns-title-showSettingVersionTags', versionTagCopy.title);
+      setTextById('ag-ns-desc-showSettingVersionTags', versionTagCopy.desc);
       setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
       setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
       setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
@@ -11981,6 +12810,11 @@ svg[hidden] {
       });
     }
     // @ag-ide-exclude-end:config-backup-sync
+
+    syncSettingVersionBadges(root, {
+      data: data,
+      showVersionTags: readShowSettingVersionTagsPref(root, settings)
+    });
 
     if (data.toastMessage) showToast(root, data.toastMessage);
     if (nsScrollGuard && !container._agNsPendingLinkedFocus) {
@@ -16566,6 +17400,8 @@ svg[hidden] {
       }
     }
 
+    syncSettingVersionBadges(root, { data: data });
+
     if (data.toastMessage) showToast(root, data.toastMessage);
     restoreSettingsScrollGuard(acScrollGuard);
   }
@@ -17376,6 +18212,7 @@ svg[hidden] {
         cgToast._agCgToastTimer = setTimeout(function () { cgToast.hidden = true; }, 2400);
       }
     }
+    syncSettingVersionBadges(root, { data: data });
     restoreSettingsScrollGuard(cgScrollGuard);
   }
 
@@ -17899,6 +18736,15 @@ svg[hidden] {
         'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język', 'Språk',
         '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski', 'Norsk bokmål', 'Norsk', 'Norwegian'
       ]
+    });
+    var verTagSearchCopy = resolveSettingVersionTagCopy(opts.lang);
+    add({
+      id: 'appearance.showSettingVersionTags',
+      label: verTagSearchCopy.title,
+      description: verTagSearchCopy.desc,
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-show-setting-version-tags',
+      keywords: ['version', 'tag', 'badge', 'new', 'since', 'introduced', '版本', '版本号', '版本标签', '引入版本', '新功能', '微标']
     });
 
     add({
@@ -19272,7 +20118,7 @@ svg[hidden] {
     return scored.map(function (s) { return s.entry; });
   }
 
-  return {
+  var exportedApi = {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
     doesPredictionTouchGoogleDirectApi,
@@ -19303,8 +20149,21 @@ svg[hidden] {
     buildPluginSettingsSearchIndex,
     getPluginSettingsSearchIndexCacheStats,
     clearPluginSettingsSearchIndexCacheForTest,
-    matchPluginSettingsSearch
+    matchPluginSettingsSearch,
+    SETTING_SINCE_VERSIONS,
+    normalizeSettingVersion,
+    isSettingNewInCurrentVersion,
+    resolveSettingSinceVersion,
+    syncSettingVersionBadges
   };
+  exportedApi.AGContextSettingsUI = exportedApi;
+  if (typeof globalThis !== 'undefined') {
+    globalThis.AGContextSettingsUI = exportedApi;
+  }
+  if (typeof window !== 'undefined') {
+    window.AGContextSettingsUI = exportedApi;
+  }
+  return exportedApi;
 })();
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -19338,6 +20197,12 @@ if (typeof module !== 'undefined' && module.exports) {
     buildPluginSettingsSearchIndex,
     getPluginSettingsSearchIndexCacheStats,
     clearPluginSettingsSearchIndexCacheForTest,
-    matchPluginSettingsSearch
+    matchPluginSettingsSearch,
+    SETTING_SINCE_VERSIONS,
+    normalizeSettingVersion,
+    isSettingNewInCurrentVersion,
+    resolveSettingSinceVersion,
+    syncSettingVersionBadges,
+    AGContextSettingsUI
   };
 }
