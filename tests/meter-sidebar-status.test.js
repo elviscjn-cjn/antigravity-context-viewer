@@ -1050,7 +1050,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
     matchMedia: () => ({ matches: false })
   };
 
-  // 构造带虚拟列表 [data-index] 的宿主侧栏结构（触发 sidebar-status 独立覆盖结果面板模式）
   const leftAside = doc.createElement('aside');
   leftAside.setAttribute('data-testid', 'left-sidebar');
   const sidebarHostWrap = doc.createElement('div');
@@ -1152,7 +1151,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   batchCtrl.mount();
   t.after(() => batchCtrl.dispose());
 
-  // 1. 开启「已完成」状态过滤 -> 触发独立结果面板渲染 3 条 .ag-sb-result-row 且覆盖原生列表
   sidebarCtrl.setSelectedStatuses(['completed']);
   const resultsPanel = doc.querySelector('[data-testid="ag-sidebar-status-filter-results"]');
   assert.ok(resultsPanel && resultsPanel.hidden === false, '筛选结果面板应处于可见态');
@@ -1160,7 +1158,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   const resultRows = Array.from(resultsPanel.querySelectorAll('[data-ag-sb-result-row="true"]'));
   assert.equal(resultRows.length, 3);
 
-  // 2. 开启批量管理 -> 每条 .ag-sb-result-row 注入 <span role="checkbox">（严禁 button 嵌套 button）且位于状态图标左侧
   batchCtrl.enterSelectionMode();
   assert.equal(resultsPanel.getAttribute('data-ag-batch-mode'), 'true');
   for (const r of resultRows) {
@@ -1172,7 +1169,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
     assert.equal(r.firstChild, cb, '复选框应位于筛选结果行最左侧（状态图标之前）');
   }
 
-  // 3. 单击筛选结果行直接选中，不误触发会话跳转；Shift 连选跨 3 行生效
   resultRows[0].click();
   assert.deepEqual(batchCtrl.getSelectedIds(), ['s1']);
   assert.equal(resultRows[0].getAttribute('data-ag-batch-selected'), 'true');
@@ -1182,8 +1178,7 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['s1', 's2', 's3']);
   assert.equal(navTriggered, 0);
 
-  // 4. 反选与全选当前：严格仅作用于当前筛选可见的 3 条，绝不混选被覆盖的 s4 / s5
-  resultRows[1].click(); // 取消 s2，剩 s1, s3
+  resultRows[1].click();
   batchCtrl.invertSelection();
   assert.deepEqual(batchCtrl.getSelectedIds(), ['s2']);
 
@@ -1192,7 +1187,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   assert.equal(batchCtrl.getSelectedIds().includes('s4'), false);
   assert.equal(batchCtrl.getSelectedIds().includes('s5'), false);
 
-  // 5. 批量将选中的 s1, s2 改为 shipped -> 离开「已完成」筛选结果并自动清理离筛选中项，剩余 s3 仍在结果面板
   batchCtrl.clearSelection();
   resultRows[0].click();
   resultRows[1].click();
@@ -1204,7 +1198,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   assert.ok(remainRows[0].querySelector('[data-ag-batch-checkbox="true"]'), '刷新后剩余筛选结果行应自动保留复选框');
   assert.deepEqual(batchCtrl.getSelectedIds(), [], '离开当前筛选结果的已选项应自动清理避免脏计数');
 
-  // 5b. 将最后剩余的 s3 也批量移出「已完成」-> 空筛选自动退出恢复完整侧栏，且 s3 不残留为幽灵选中
   remainRows[0].click();
   assert.deepEqual(batchCtrl.getSelectedIds(), ['s3']);
   const batchClearLastRes = await batchCtrl.executeStatusUpdateBatch('shipped');
@@ -1212,7 +1205,6 @@ test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：�
   assert.equal(resultsPanel.hidden, true, '所有匹配项移出筛选状态后应自动退出空筛选恢复完整侧栏');
   assert.deepEqual(batchCtrl.getSelectedIds(), [], '空筛选自动关闭时原离筛会话应同步清理，不得残留幽灵选中');
 
-  // 6. 清除状态过滤 -> 恢复原生列表全选 5 条会话
   sidebarCtrl.clearFilter();
   assert.equal(resultsPanel.hidden, true);
   batchCtrl.selectAllVisible();

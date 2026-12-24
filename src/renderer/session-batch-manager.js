@@ -432,7 +432,6 @@
         flex-shrink: 0;
         cursor: pointer;
         user-select: none;
-        will-change: transform, opacity;
         transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-header-bar[data-theme="light"] .ag-sbm-toggle-btn {
@@ -470,7 +469,6 @@
         opacity: 0;
         transform: translate3d(0, -4px, 0) scale(0.98);
         pointer-events: none;
-        will-change: transform, opacity;
         transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-select-tools[data-open="true"] {
@@ -497,7 +495,6 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
-        will-change: transform, opacity;
         transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
       }
       .ag-sbm-mini-btn:hover {
@@ -542,7 +539,6 @@
         opacity: 0;
         transform: scale(0.82);
         pointer-events: none;
-        will-change: transform, opacity;
         transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       [data-ag-batch-mode="true"] .ag-sbm-row-checkbox,
@@ -557,7 +553,6 @@
       .ag-sbm-row-checkbox svg {
         opacity: 0;
         transform: scale(0.6);
-        will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
       }
       .ag-sbm-row-checkbox[aria-checked="true"] {
@@ -604,7 +599,6 @@
         opacity: 0;
         transform: translate3d(-50%, 14px, 0) scale(0.97);
         pointer-events: none;
-        will-change: transform, opacity;
         transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
       }
       .ag-sbm-dock[data-theme="light"] {
@@ -646,7 +640,6 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
-        will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-action-btn:hover:not(:disabled) {
@@ -683,7 +676,6 @@
         border-top: 1px solid var(--border, rgba(128, 128, 128, 0.18));
         opacity: 1;
         transform: translate3d(0, 0, 0);
-        will-change: transform, opacity;
         transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-subpanel[hidden] {
@@ -719,7 +711,6 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
-        will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-status-chip:hover {
@@ -845,7 +836,6 @@
         white-space: nowrap;
         flex-shrink: 0;
         cursor: pointer;
-        will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-dock[data-theme="light"] .ag-sbm-status-clear-btn {
@@ -910,7 +900,6 @@
         box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46);
         transform: translate3d(0, 10px, 0) scale(0.97);
         opacity: 0;
-        will-change: transform, opacity;
         transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
       }
       .ag-sbm-modal-backdrop[data-theme="light"] .ag-sbm-modal-card {
@@ -1022,7 +1011,6 @@
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
-        will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
       }
       .ag-sbm-primary-btn:hover:not(:disabled) {
@@ -1063,7 +1051,6 @@
         opacity: 0;
         transform: translate3d(0, 14px, 0) scale(0.98);
         pointer-events: none;
-        will-change: transform, opacity;
         transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
       }
       .ag-sbm-undo-banner[data-theme="light"] {

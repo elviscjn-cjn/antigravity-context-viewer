@@ -1382,7 +1382,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
 
   const dualOpts = { ...sandbox.opts, statusStorePath };
 
-  // 1. 批量修改为 completed -> 同时落盘 session_batch_meta_v1.json 与权威 session_status_v1.json
   const setRes = batchSetStatus({
     sessionIds: [s1.sessionId, s2.sessionId, s3.sessionId],
     status: 'completed'
@@ -1402,7 +1401,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.equal(storeAfterSet.entries[s3.sessionId].status, 'completed');
   assert.equal(storeAfterSet.entries[sUntouched].status, 'todo', '未选中的会话状态必须完全保留');
 
-  // 2. 一键撤销 -> 精准恢复 s1=in_progress、s2=删除、s3=blocked，且返回 restoredStatuses 供前端实时回滚
   const undoRes = undoBatchTransaction(setRes.txId, dualOpts);
   assert.equal(undoRes.ok, true);
   assert.equal(undoRes.action, 'set_status');
@@ -1418,7 +1416,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.equal(storeAfterUndo.entries[s3.sessionId].status, 'blocked');
   assert.equal(storeAfterUndo.entries[sUntouched].status, 'todo');
 
-  // 3. 批量清除状态 (status: null) 及二次撤销恢复
   const clearRes = batchSetStatus({
     sessionIds: [s1.sessionId, s3.sessionId],
     status: null
@@ -1440,7 +1437,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.equal(storeAfterUndoClear.entries[s1.sessionId].status, 'in_progress');
   assert.equal(storeAfterUndoClear.entries[s3.sessionId].status, 'blocked');
 
-  // 4. 沙盒铁律校验：statusStorePath 越界指向临时沙盒外目录必须被严格拦截
   const escapedRes = await dispatchSessionBatchAction({
     action: 'set_status',
     sessionIds: [s1.sessionId],
@@ -1450,7 +1446,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.equal(escapedRes.ok, false);
   assert.equal(escapedRes.code, 'SANDBOX_VIOLATION');
 
-  // 5. 前端动作坞「状态」按钮、9 态 + 清除子面板、前端实时回流与一键撤销联动验证
   const { document: doc, window: win } = createLightweightDomHarness();
   const listEl = doc.createElement('div');
   listEl.setAttribute('data-testid', 'conversation-list-sidebar');
@@ -1496,7 +1491,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.ok(statusBtn, '动作坞必须提供批量修改状态按钮');
   assert.equal(/\p{Extended_Pictographic}/u.test(statusBtn.outerHTML), false);
 
-  // 点击展开 9 态状态面板，与其他子面板互斥
   statusBtn.click();
   const statusPanel = doc.querySelector('[data-testid="ag-batch-status-panel"]');
   assert.ok(statusPanel);
@@ -1507,12 +1501,10 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.ok(doc.querySelector('[data-testid="ag-batch-status-clear"]'), '状态面板应包含清除状态按钮');
   assert.equal(/\p{Extended_Pictographic}/u.test(statusPanel.outerHTML), false);
 
-  // Esc 收起状态子面板但不退出多选模式
   doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: doc.body, preventDefault() {} });
   assert.equal(statusPanel.hidden, true);
   assert.equal(controller.isSelectionMode(), true);
 
-  // 重新打开并批量切换为 shipped
   statusBtn.click();
   const resUiSet = await controller.executeStatusUpdateBatch('shipped');
   assert.equal(resUiSet.ok, true);
@@ -1524,7 +1516,6 @@ test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json
   assert.equal(statusPanel.hidden, true);
   assert.ok(toasts.some((item) => item.tone === 'ok' && item.msg.includes('3')));
 
-  // 点击一键撤销 -> 前端实时回滚至各自原始状态 (s1=in_progress, s2=null, s3=blocked)
   const uiUndoRes = await controller.triggerUndo();
   assert.equal(uiUndoRes.ok, true);
   assert.equal(appliedEvents.length, 2);
@@ -1561,7 +1552,6 @@ test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt
 
   const dualOpts = { ...sandbox.opts, statusStorePath };
 
-  // 1. prevStatuses 传入对象且 sManual.updatedAt 为 null 时，不得把磁盘 origManualTs 覆盖为 0
   const setRes = batchSetStatus({
     sessionIds: [sAuto.sessionId, sManual.sessionId],
     status: 'completed',
@@ -1574,7 +1564,6 @@ test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt
   assert.equal(setRes.statusEntriesBySession[sAuto.sessionId].status, 'completed');
   assert.equal(setRes.statusEntriesBySession[sAuto.sessionId].source, 'manual');
 
-  // 2. 显式 syncStatusStore: false 撤销时，不得绕过选项改写磁盘 session_status_v1.json
   const setRes2 = batchSetStatus({
     sessionIds: [sAuto.sessionId],
     status: 'blocked'
@@ -1585,7 +1574,6 @@ test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt
   assert.equal(undoSkippedRes.statusStorePath, undefined);
   assert.equal(fs.readFileSync(statusStorePath, 'utf8'), diskBeforeSkipUndo, 'syncStatusStore:false 时撤销不得触碰磁盘 session_status_v1.json');
 
-  // 3. 正常双轨撤销首次事务 -> restoredStatusEntries 与磁盘文件完整还原 auto source 与原始 updatedAt
   const undoRes = undoBatchTransaction(setRes.txId, dualOpts);
   assert.equal(undoRes.ok, true);
   assert.deepEqual(undoRes.restoredStatusEntries[sAuto.sessionId], {
@@ -1603,7 +1591,6 @@ test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt
   assert.equal(diskAfterUndo.entries[sAuto.sessionId].updatedAt, origAutoTs);
   assert.equal(diskAfterUndo.entries[sManual.sessionId].updatedAt, origManualTs);
 
-  // 3b. 当未水合前端传入 prevStatuses[sid] = null 但权威磁盘 session_status_v1.json 存在真实状态时，不得用 null 覆盖磁盘原状态
   const setFromColdFrontend = batchSetStatus({
     sessionIds: [sAuto.sessionId],
     status: 'shipped',
@@ -1619,7 +1606,6 @@ test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt
     source: 'auto'
   });
 
-  // 4. 前端并发双击防重入：前一次状态更新尚未返回时，第二次 executeStatusUpdateBatch 被拦截返回 null
   const { document: doc, window: win } = createLightweightDomHarness();
   const listEl = doc.createElement('div');
   listEl.setAttribute('data-testid', 'conversation-list-sidebar');
@@ -1669,7 +1655,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
 
   assert.equal(SESSION_STATUS_STORE_FILENAME, 'session_status_v1.json');
 
-  // 1. 沙盒/单测态默认返回 null（不隐式触碰宿主机 .gemini/antigravity/session_status_v1.json）
   const sandbox = createIsolatedBatchSandbox(t);
   assert.equal(resolveSessionStatusStorePath(sandbox.opts), null, '测试态未显式配置状态存储路径时必须返回 null');
   assert.equal(
@@ -1678,7 +1663,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
     'syncStatusStore:false 必须显式跳过状态存储同步'
   );
 
-  // 2. statusStoreDir 兼容目录路径与 .json 文件路径（对齐 collector.getSessionStatusStorePath(overridePathOrDir)）
   const expectedDirPath = path.resolve(collector.getSessionStatusStorePath(sandbox.appDataDir));
   assert.equal(resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: sandbox.appDataDir }), expectedDirPath);
   const planJsonPath = path.join(sandbox.appDataDir, 'custom_plan_v1.json');
@@ -1697,7 +1681,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
     '空白 agDir 应继续回退至后续有效沙盒目录而非静默返回 null'
   );
 
-  // 3. 沙盒越界与磁盘根目录必须继续被严格拦截
   assert.throws(
     () => resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: path.join(os.homedir(), '.gemini', 'antigravity') }),
     (err) => err && err.code === 'SANDBOX_VIOLATION'
@@ -1707,7 +1690,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
     (err) => err && err.code === 'UNSAFE_ROOT_DIRECTORY'
   );
 
-  // 4. 纯目录推导函数与不同 env/homedir 组合的跨平台 parity
   const customAg = path.join(sandbox.rootDir, 'custom-ag');
   const fakeHome = path.join(sandbox.rootDir, 'fake-home');
   assert.equal(
@@ -1723,7 +1705,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
     path.resolve(path.join(fakeHome, '.gemini', 'antigravity', 'session_status_v1.json'))
   );
 
-  // 5. 非测试生产态实测 parity（隔离无 NODE_TEST_CONTEXT / AG_METER_TEST_MODE 的只读子进程，不写磁盘）
   const repoRoot = path.resolve(__dirname, '..');
   const probeScript = [
     "const path = require('node:path');",
@@ -1739,7 +1720,6 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
   delete baseEnv.NODE_TEST_CONTEXT;
   delete baseEnv.AG_METER_TEST_MODE;
 
-  // (a) AG_DIR 覆写（含目录名本身以 .json 结尾的边界场景，仍与 collector 逐字节一致）
   const envWithAgDir = { ...baseEnv, AG_DIR: customAg };
   const outAg = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithAgDir, encoding: 'utf8' }));
   assert.equal(outAg.resolved, path.resolve(path.join(customAg, 'session_status_v1.json')));
@@ -1749,13 +1729,11 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
   const outDotJsonAg = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithDotJsonAgDir, encoding: 'utf8' }));
   assert.equal(outDotJsonAg.resolved, path.resolve(path.join(dotJsonAgDir, 'session_status_v1.json')));
 
-  // (b) USERPROFILE 覆写（无 AG_DIR）
   const envWithUserProfile = { ...baseEnv, USERPROFILE: fakeHome };
   delete envWithUserProfile.AG_DIR;
   const outProfile = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithUserProfile, encoding: 'utf8' }));
   assert.equal(outProfile.resolved, path.resolve(path.join(fakeHome, '.gemini', 'antigravity', 'session_status_v1.json')));
 
-  // (c) 无 AG_DIR 且无 USERPROFILE -> os.homedir() 回退（跨平台 POSIX/Windows parity）
   const envHomedirFallback = { ...baseEnv };
   delete envHomedirFallback.AG_DIR;
   delete envHomedirFallback.USERPROFILE;

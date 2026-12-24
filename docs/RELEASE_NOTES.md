@@ -1,48 +1,60 @@
-# v1.1.30
+# v1.1.31
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.30_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.30_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.30_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.30.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.31_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.31_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.31_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.31.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **侧栏账号卡 3D 国旗滚轮、快捷置顶与状态胶囊交互深化**. 为 3D 国旗语言滚轮补齐指针捕获与窗口失焦复位防拖拽粘连, 通过 `aria-activedescendant` 实现搜索框、滚轮视口与确认胶囊三步 `Tab` 直达, 解除账号项按钮嵌套并对矮视口顶边防溢出钳制; 合并快捷置顶 Kebab 回退为单条受管轮询链杜绝连点置顶反转, 移除侧栏双模块全局 `pointermove` 同步回流扫描, 为状态胶囊与筛选工具栏补齐完整方向键循环导航及切会话自动关菜单防串标.
-- **项目记忆编辑草稿保护、右键子菜单精准定锚与流式嵌套代码块解折**. 修复项目记忆面板在编辑文本期间遇后台刷新或切语言重绘直接清空未保存 `textarea` 草稿的隐患, 为快捷提单门户补齐授权状态代次门控防已断开状态回写与弹窗焦点环; 右键子菜单纵轴精准锚定触发行并补齐 Shadow 弹窗循环焦点陷阱, 流式动态插入内层 `pre` 代码块时自动回溯摘除外层祖先折叠栏防双栏腰斩.
-- **代理协议栈 IPv6 支持、Webhook 可靠告警与跨平台安装定位自愈**. 为 SOCKS5 隧道补齐 16 字节 IPv6 `ATYP=0x04` 二进制地址编码、含裸 `%` 密码容错解码与统一截止时间 Socket 销毁, Webhook 低额度通知改为 HTTP 发送成功后才扣减 30 分钟冷却并对短密钥路径段与 `#hash` 完整脱敏; 修复 Windows 文件定位将 `:L42` 行号后缀误判为 NTFS 备用数据流拦截的问题, 升级原生插件恢复脚本为无 BOM UTF-8 原子写入及失败逆序回滚并继续优化整体流畅性与稳定性.
+- **顶栏三态主题胶囊优化 (#531 / #532)、状态筛选态批量管理与批量改状态 (#533 / #534) 及全局 Tab 焦点与 WebGL 恢复**. 在严格不越出 `256px` 最小左侧栏边界 (实测 `186px → 248px`, 留足 `8px` 安全余量) 前提下将顶栏三态主题胶囊优化为 `62×26 px` 并实现三档图标 `0.0px` 同心贴合与失焦拖拽复位; 修复会话状态过滤面板下开启批量管理无法勾选会话的问题, 并在底部批量动作坞新增「状态」9 态批量修改与清除子面板, 打通权威 `session_status_v1.json` 双轨同步与逐会话原状态元数据一键无损撤销; 收紧打字幽灵预测与下一句追问的全局 `Tab` 键采纳门禁以保护全页非编辑器控件的键盘焦点遍历, 修复动态背景 WebGL 上下文丢失降级与静止恢复补帧, 销毁流光时显式释放 WebGL 槽位并加固套餐双 3D 滚轮防粘连.
+- **CLI-UI 本地看板安全加固、括号路径启动兼容与导出/设备流防护**. 将 CLI-UI 看板全面升级为全字段 HTML 转义与 `dataset` 事件委托以消除存储型 XSS 及 Windows 路径反斜杠点击报错, 增加回环 `Host` 头与实例级 CSRF 令牌校验及后台隐藏态轮询挂起; 修复 Windows 含右括号 `(x86)` 工作目录生成批处理的语法退出问题并为三平台脱离终端子进程挂齐 `error` 兜底; 会话导出强制约束目标格式扩展名与符号链接检查, GitHub 浏览器认证设备流增加取消纪元与在途信号中断防止取消后慢响应回写凭证.
+- **ASAR 流式原子封包、回环 UTF-8 分片拼接与跨时区/夏令时账本对齐**. 升级 ASAR 打包为同目录临时文件流式拷贝与原子重命名并拦截缺失 `unpacked` 外部文件静默生成空文件, 回环 `local-api` HTTP/CDP 响应改用 `Buffer.concat` 防止多字节 UTF-8 中文跨包截断并增加 WebSocket 64 位帧长安全上限; 统一跨时区计费对账动态日历键重算与配额账本跨越秋季 25 小时夏令时回拨日的本地午夜阈值, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及提交 Issue `#531` / `#533` 与 PR `#532` / `#534` 的 Leon40818.
 
 </details>
 
-<details id="v1130-en">
+<details id="v1131-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.30_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.30_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.30_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.30.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.31_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.31_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.31_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.31.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Sidebar Account 3D Flag Wheel, Quick-Pin Single-Chain Guard & Keyboard-Accessible Status Pills**. Added pointer-capture and window-blur drag recovery plus 3-stop `Tab` navigation (`aria-activedescendant`), unnested account action buttons, and short-viewport top clamping in the sidebar account popover; unified quick-pin fallback timers to prevent toggle inversions, removed global `pointermove` style-reflow scans across sidebar modules, and added full arrow-key navigation and session-switch menu closing to Status Pills.
-- **Project Memory Draft Protection, Submenu Trigger Anchoring & Streaming Nested Code Unfolding**. Protected active Project Memory `textarea` edits from background refresh wipeouts with operation-epoch switch guards, gated quick Issue/PR auth probes by mutation epoch with modal focus trapping, anchored context submenus to their trigger row with Shadow DOM dialog focus rings, and automatically detached outer `pre` collapse bars when streaming inserts nested inner code blocks.
-- **SOCKS5 IPv6 Tunneling, Reliable Webhook Cooldowns & Cross-Platform Reveal/Installer Hardening**. Implemented 16-byte IPv6 `ATYP=0x04` binary encoding, tolerant `%` credential decoding, bounded handshake buffers, and deadline-enforced socket cleanup in `meter-proxy`; committed 30-minute Webhook cooldowns strictly after successful HTTP delivery with expanded path/`#hash` secret masking; accepted `:L42` and `(42,10)` line suffixes in Windows file reveal without false NTFS ADS rejection; upgraded native plugin fallback scripts to BOM-free UTF-8 atomic writes with full config rollback, and continued performance and stability optimizations.
+- **62×26 px Topbar Tri-State Switch (#531 / #532), Status-Filtered Batch Multi-Select & 9-State Batch Status Editing (#533 / #534), Tab Focus Protection & WebGL Recovery**. Enlarged the compact topbar tri-state theme capsule to `62×26 px` with `0.0px` concentric icons while keeping its right edge at `248px` strictly inside the `256px` minimum sidebar bound; enabled batch checkbox selection across status-filtered conversation lists and added a 9-state + Clear Status batch action subpanel synchronized with `session_status_v1.json` and lossless per-session metadata undo; restricted empty-composer ghost predictions and follow-up prompts from hijacking global `Tab` focus traversal across non-editor controls, added spec-compliant WebGL context-loss fallback and idle-restore repainting with explicit `WEBGL_lose_context` release, and hardened tri-state switches and Plan/Language 3D wheels against window-blur drag locks.
+- **CLI-UI Loopback Security, Parenthesized Windows CLI Paths & Export/Device-Flow Guards**. Replaced inline `onclick` path interpolation with escaped templates and `dataset` event delegation in CLI-UI, added loopback `Host` header and per-instance CSRF token validation plus hidden-tab polling suspension; fixed parenthesized `(x86)` directory handling in Windows CLI batch launchers and attached detached `error` listeners across Win/macOS/Linux spawns; enforced format-matched extensions and symlink checks in session exports, and added cancellation epochs with `AbortController` to GitHub device-flow polling.
+- **Streaming Atomic ASAR Packaging, Multi-Chunk UTF-8 Loopback Decoding & Timezone/DST Ledger Alignment**. Upgraded ASAR packaging to streaming temporary-file atomic renames while rejecting missing `unpacked` sources, switched `local-api` HTTP decoding to `Buffer.concat` with bounded 64-bit CDP WebSocket frame guards, aligned explicit `tzOffsetMinutes` billing reconciliation with calendar-day DST midnight boundaries in the quota ledger, and continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Leon40818 (#531, #532, #533, #534).
 
 </details>
+
+## v1.1.31 - 2026-12-24
+
+### 简体中文
+- 在严格不越出 `256px` 最小左侧栏边界 (`186px → 248px`) 前提下将顶栏三态主题切换胶囊优化至 `62×26 px` (#531 / #532), 支持状态筛选面板下的批量多选与 9 态批量修改/清除会话状态及一键无损撤销 (#533 / #534), 收紧空框打字预测与追问全局 `Tab` 门禁不劫持非编辑器控件焦点并补齐动态背景 WebGL 丢失恢复与双滚轮防粘连.
+- 升级 CLI-UI 看板为全字段 HTML 转义与事件委托并补齐回环 `Host`/CSRF 鉴权, 修复 Windows 含括号目录 CLI 启动脚本语法退出与三平台 `spawn` 异常监听, 加固会话导出扩展名约束与 GitHub 设备流取消纪元防回写.
+- 升级 ASAR 流式临时文件原子封包与缺失 `unpacked` 完整性校验、回环 `local-api` 跨分片 UTF-8 解码与 WebSocket 帧长上限及跨时区对账与夏令时午夜账本对齐, 继续优化整体流畅性与稳定性.
+
+### English
+- Enlarged the compact topbar tri-state theme switch to `62×26 px` strictly inside the `256px` minimum sidebar bound (#531 / #532), enabled status-filtered batch multi-select and 9-state batch status editing with lossless undo (#533 / #534), prevented empty-composer ghost suggestions from hijacking non-editor `Tab` focus traversal, and added WebGL context-loss recovery plus wheel drag resilience.
+- Hardened CLI-UI with escaped `dataset` delegation and loopback `Host`/CSRF validation, fixed parenthesized Windows CLI batch paths and cross-platform detached `spawn` error handling, and added format extension locks to session export plus cancellation epochs to GitHub device-flow auth.
+- Added streaming atomic ASAR packaging with missing-`unpacked` checks, multi-chunk UTF-8 `local-api` decoding with CDP WebSocket frame bounds, and timezone/DST midnight ledger alignment with continued performance and stability optimizations.
 
 ## v1.1.30 - 2026-12-24
 

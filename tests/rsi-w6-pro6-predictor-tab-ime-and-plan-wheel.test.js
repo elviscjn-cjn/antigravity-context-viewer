@@ -1025,8 +1025,8 @@ test('R6-12A: theme-tri-switch 移除非法 aria-valuemin/max、失焦拖拽收�
   assert.equal(track.getAttribute('role'), 'radiogroup');
   assert.equal(track.getAttribute('aria-valuemin'), null);
   assert.equal(track.getAttribute('aria-valuemax'), null);
-  assert.equal(canvas.width, 68);
-  assert.equal(canvas.height, 68);
+  assert.equal(canvas.width, 72);
+  assert.equal(canvas.height, 72);
 
   track.dispatchEvent({ type: 'pointerdown', button: 0, pointerType: 'mouse', pointerId: 10, clientX: 50 });
   assert.equal(sw.getState().dragging, true);
@@ -1054,13 +1054,13 @@ test('R6-12A: theme-tri-switch 移除非法 aria-valuemin/max、失焦拖拽收�
 
   env.win.devicePixelRatio = 2;
   env.win.dispatchEvent({ type: 'resize' });
-  assert.equal(canvas.width, 136);
-  assert.equal(canvas.height, 136);
+  assert.equal(canvas.width, 144);
+  assert.equal(canvas.height, 144);
   assert.deepEqual(canvas._ctx2d.transformCalls.at(-1), [2, 0, 0, 2, 0, 0]);
 
   env.triggerDprChange(1.5);
-  assert.equal(canvas.width, 102);
-  assert.equal(canvas.height, 102);
+  assert.equal(canvas.width, 108);
+  assert.equal(canvas.height, 108);
   assert.deepEqual(canvas._ctx2d.transformCalls.at(-1), [1.5, 0, 0, 1.5, 0, 0]);
 
   sw.dispose();

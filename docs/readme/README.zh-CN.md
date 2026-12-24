@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.30 (2026-12-24)</b> · 修复侧栏 3D 国旗滚轮失焦拖拽粘连与按钮违规嵌套并实现三步 Tab 直达、消除快捷置顶双定时器反转及全局 <code>pointermove</code> 同步回流并补齐状态胶囊全键盘导航、保护项目记忆编辑期草稿不被后台刷新清空、补齐 SOCKS5 代理 IPv6 二进制编码与 Webhook 发送成功后才扣减冷却、修复 Windows <code>:L42</code> 行号文件定位误判与无 BOM 原生插件回滚并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.31 (2026-12-24)</b> · 在严格收束于 <code>256px</code> 最小左侧栏边界内将顶栏三态主题胶囊优化至清晰易辨的 <code>62×26 px</code> (#531 / #532)、支持会话状态筛选态下的批量多选与 9 态批量修改/清除状态及一键无损撤销 (#533 / #534)、禁止空框幽灵追问劫持非编辑器控件 <code>Tab</code> 焦点遍历并补齐动态背景 WebGL 丢失恢复与输入法切会话复位、加固 CLI-UI 看板事件委托防 XSS 及回环 Host/CSRF 鉴权与含括号 Windows 目录启动、升级 ASAR 流式临时文件原子封包并对齐跨时区对账与夏令时午夜账本边界, 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
