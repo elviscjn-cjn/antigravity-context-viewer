@@ -1,48 +1,60 @@
-# v1.1.27
+# v1.1.28
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.27_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.27_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.27.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.28_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.28_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.28_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.28.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **外部模型配置保全、品牌渐变图标防黑与支持者 Star 验证加固**. 修复外部模型配置中心保存时漏存 `thinking`、`budget` 与 `codex` 字段、清空自定义单价无法回退参考价及快捷切换思考强度将 `deepseek` 协议改写为 `chat` 的缺陷, 新增探测请求代次取消机制与卡片平级无障碍按钮; 为克隆挂载的品牌 SVG 图标重写唯一渐变 ID 防止隐藏容器导致 Gemini / Qwen / MiniMax / Meta 渐变图标变黑并过滤聊天流式观察器重扫; 全面加固支持者 Star 验证链路, 自动兼容 `@用户名` 与 GitHub 主页链接输入、兼容仓库改名 `elvisc06` 路由回退、复用本地已授权 GitHub 令牌与只读 `gh` CLI 突破共享代理出口 IP 匿名限流, 并在代理隧道异常时自动降级直连重试.
-- **草稿附件与输入法保护、媒体灯箱双指捏合缩放与十二卡工作台栅格加固**. 修复输入框绑定文件附件后继续打字导致草稿附件列表被清空及中文输入法组合态直接切换会话导致 `isComposing` 卡死停存的问题; 媒体预览灯箱支持触控板双指捏合与围绕鼠标光标锚点平滑缩放; 会话导出弹窗补齐属性安全转义、焦点环与 `afterprint` 打印帧保活; 十二卡完整工作台补齐拖拽指针捕获、窄屏双列动态最小宽防锁死与 24 栅格行宽守恒, 轮次分支异步返回时若已切换对话不再强制跳走打断当前操作.
-- **跨端桥接与继续优化**. 修复 `ide-bridge` HTTP 服务跨 TCP 分片拼接多字节 UTF-8 中文产生乱码及销毁后孤儿端口释放问题, 为 VS Code 扩展补齐切换固定会话的刷新代次门控, 修复记忆回注尾部扫描行首对齐丢首条摘要及结构化消息提取盲区, 继续优化整体流畅性与稳定性.
+- **斜杠与提及补全菜单防误触首字响应计时 (#524 / #526)**. 修复输入框弹出 `/` 斜杠指令或 `@` 提及补全菜单按 `Enter` 选取候选项时误触发悬浮球 TTFT 首字响应计时与输入框发送流光的问题, 同步对齐发送快捷键模式校验、输入法组合态 `keyCode === 229` 过滤与禁用态发送按钮守卫.
+- **会话状态胶囊多态自动检测状态机 (#525 / #527)**. 升级会话顶部状态胶囊与左侧栏的自动状态监测为确定性多态有限状态机 (FSM), 利用宿主运行信号、等待审批步骤、异常状态与终态判定完整覆盖进行中、待确认、异常阻塞、暂停与已完成状态, 并提供手动标注优先级与交互防抖保护, 解决会话结束后状态标签立即消失的问题.
+- **单张上传图片高清原图渐进升级与工作步骤画廊防截断 (#528 / #529)**. 加固单张上传图片在输入框、排队消息、已发送消息及暂存迁移窗口下的高清原图识别与渐进升级链路, 兼容扩展本地化占位文案并保持分帧观察器切换对话流畅度; 同时为思维链与单行水平工作步骤内的内联图片画廊增加安全逃逸挂载与动态清理, 消除水平挤压与右侧裁切, 并完整保留灯箱触控板双指捏合与光标锚点缩放, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及在 `#161` 反馈 Star 识别体验的 yfy2333.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及提交 Issue `#524` / `#525` / `#528` 与 PR `#526` / `#527` / `#529` 的 Leon40818.
 
 </details>
 
-<details id="v1127-en">
+<details id="v1128-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.27_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.27_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.27_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.27.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.28_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.28_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.28_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.28.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **External Model Config Fidelity, Unique Brand SVG Gradient IDs & Resilient Supporter Star Verification**. Preserved `thinking`, `budget`, and `codex` fields on external model saves, preserved `deepseek` protocols during quick effort switches under file locks, added cancellable provider model detection and unnested ARIA card controls, assigned unique gradient IDs per cloned brand SVG so hidden containers never black out Gemini / Qwen / MiniMax / Meta icons, and hardened supporter Star verification to accept `@handle` or GitHub profile URLs, fall back across the `elvisc06` repository rename, reuse authorized local GitHub tokens / read-only `gh` CLI on rate-limited shared proxy IPs, and retry direct connections when proxy tunnels fail.
-- **Composer Draft Attachment & IME Protection, Trackpad Pinch-to-Zoom Lightbox & 24-Column Studio Grid**. Preserved bound file attachments on subsequent typing, reset stuck `isComposing` state when switching sessions mid-IME composition, enabled trackpad pinch-to-zoom (`ctrlKey + wheel`) and cursor-anchored scaling in the media lightbox, added HTML escaping, focus trapping, and `afterprint` frame retention to Session Export, and hardened 12-card Full Studio pointer capture, narrow split-column minimums, 24-column row conservation, and non-disruptive background turn branching.
-- **IDE Bridge UTF-8 Safety & Continued Optimizations**. Fixed multi-chunk `Buffer.concat` UTF-8 decoding and `dispose()` server cleanup in `lib/ide-bridge.js`, added `refreshMutationEpoch` gating in the VS Code extension, preserved line-aligned first records and structured content arrays in memory rehydration, and continued performance and stability optimizations.
+- **Slash & Mention Completion Menu Guard for TTFT & Composer Glow (#524 / #526)**. Prevented floating-orb TTFT timers and composer send glow animations from misfiring when pressing `Enter` to confirm `/` slash commands or `@` mention menus, while honoring active send-shortcut modes, IME composition `keyCode === 229` guards, and disabled send-button states.
+- **Multi-State Automatic Session Status FSM (#525 / #527)**. Upgraded automatic session status detection across the top status pill and sidebar into a deterministic multi-state finite state machine covering running, waiting-approval, error/blocked, paused, canceled, and completed states with manual-override guards so status badges persist cleanly after turns finish.
+- **Single-Image HD Progressive Upgrade & Thinking-Step Inline Gallery Escape (#528 / #529)**. Hardened single-image HD resolution upgrades across composer attachments, queued messages, sent bubbles, and staging transitions while preserving frame-sliced observer fluidity, escaped inline image galleries out of single-line truncated thinking/work-step rows while retaining trackpad pinch-to-zoom and cursor-anchored lightbox scaling, and continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and yfy2333 (#161).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Leon40818 (#524, #525, #526, #527, #528, #529).
 
 </details>
+
+## v1.1.28 - 2026-12-24
+
+### 简体中文
+- 修复输入框选取 `/` 斜杠或 `@` 提及补全菜单按 `Enter` 时误启动悬浮球 TTFT 首字计时与发送流光的问题, 补齐发送快捷键模式与输入法组合态校验 (#524 / #526).
+- 升级会话顶部状态胶囊与侧边栏自动监测为多态有限状态机 (FSM), 完整覆盖进行中、待确认、异常阻塞、暂停与已完成终态并保护手动标注优先级 (#525 / #527).
+- 加固单张上传图片高清原图渐进升级并解除思维链单行工作步骤内联图片画廊水平截断, 同时完整保留灯箱触控板双指捏合与光标锚点缩放并继续优化整体流畅性与稳定性 (#528 / #529).
+
+### English
+- Guarded floating-orb TTFT timers and composer send glow against `Enter` keydowns inside `/` slash and `@` mention completion menus, honoring send-shortcut modes and IME composition guards (#524 / #526).
+- Upgraded automatic session status detection in the top status pill and sidebar to a deterministic multi-state FSM covering running, waiting-approval, error, paused, canceled, and completed turns with manual-override protection (#525 / #527).
+- Hardened single-image HD progressive upgrades and escaped thinking-step inline image galleries from horizontal truncation while retaining trackpad pinch-to-zoom lightbox scaling and continued performance and stability optimizations (#528 / #529).
 
 ## v1.1.27 - 2026-12-24
 

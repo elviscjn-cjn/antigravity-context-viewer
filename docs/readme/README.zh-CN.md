@@ -29,8 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.27 (2026-12-24)</b> · 完整保留外部模型思考预算与 DeepSeek 协议及渐变品牌图标唯一 ID 防变黑、加固支持者 Star 验证 (兼容仓库改名重定向、共享代理限流自动回退本地凭证与 <code>@</code>/主页链接输入)、修复输入框继续打字误清已绑草稿附件与中文输入法切会话停存、新增图片灯箱触控板双指捏合与光标锚点缩放、修复 IDE 桥接跨分片 UTF-8 中文截断并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
-<!-- END_LATEST_RELEASE_MID -->
+<p align="center"><b>最新版本 v1.1.28 (2026-12-24)</b> · 修复输入框选取 <code>/</code> 斜杠或 <code>@</code> 提及菜单按回车误启动悬浮球首字响应计时与发送流光的问题 (#524 / #526)、升级会话顶部状态胶囊为多态自动状态机完整覆盖已完成/待确认/异常阻塞/暂停/已取消 (#525 / #527)、加固单张上传图片高清原图渐进升级并解除思维链工作步骤内联图片画廊水平截断 (#528 / #529), 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
