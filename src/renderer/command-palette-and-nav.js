@@ -1,0 +1,3774 @@
+'use strict';
+/**
+ * Antigravity 超级生产力套件前端模块 (command-palette-and-nav.js)
+ *
+ * 模块组成：
+ * A. Ctrl+K 全局命令面板与全文 + #tag 筛选检索中心；
+ * B. 代码块操作栏增强（另存为文件 / 用默认编辑器打开，测试态先行拦截）；
+ * C. 长会话右侧导航胶囊与消息书签（持久化书签存储、上一提问/下一提问与星标）；
+ * D. 全局快捷键管理器（默认组合、输入框避让、冲突检测、按键录制与恢复默认）。
+ *
+ * 所有图标均为精细单色 SVG 线性图标，动效仅使用 transform 与 opacity。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const MODULE_NAME = 'AGCommandPaletteAndNav';
+  const GLOBAL_KEY = '__AGCommandPaletteAndNav';
+  const STYLE_ID = 'ag-command-palette-and-nav-styles';
+  const SHORTCUTS_STORAGE_KEY = 'ag.commandPalette.shortcuts.v1';
+  const BOOKMARKS_STORAGE_KEY = 'ag.sessionBookmarks.v1';
+  const ENHANCED_PRE_ATTR = 'data-ag-cb-enhanced';
+  const COLLAPSE_BAR_ATTR = 'data-ag-cc-bar';
+  const STAR_ATTACHED_ATTR = 'data-ag-star-attached';
+
+  const COPY = {
+    'zh-CN': {
+      paletteTitle: '全局命令与检索',
+      commandPlaceholder: '输入命令名称，或输入 > 过滤快捷动作',
+      searchPlaceholder: '搜索会话标题、消息全文、#标签或 project:项目名',
+      modeCommand: '命令',
+      modeSearch: '全文检索',
+      close: '关闭',
+      timeAll: '全部时间',
+      timeToday: '今日',
+      time7d: '近 7 天',
+      time30d: '近 30 天',
+      allProjects: '全部项目',
+      tagCloud: '标签',
+      noTags: '暂无标签',
+      noCommands: '没有匹配的命令',
+      noResults: '没有匹配的会话',
+      searchError: '检索失败',
+      bookmarkJump: '书签楼层',
+      bookmarksTitle: '消息书签',
+      noBookmarks: '当前会话暂无书签',
+      addBookmark: '添加书签',
+      removeBookmark: '移除书签',
+      bookmarkThis: '收藏此楼层',
+      prevQuestion: '上一提问',
+      nextQuestion: '下一提问',
+      bookmarks: '书签',
+      shortcutsTitle: '快捷键自定义',
+      recordingHint: '请按下新的按键组合…',
+      reset: '恢复默认',
+      resetAll: '全部恢复默认',
+      shortcutConflict: '快捷键冲突',
+      roleUser: '提问',
+      roleAssistant: '回复',
+      turnPrefix: '第',
+      turnSuffix: '轮',
+      saveCode: '另存为文件',
+      openEditor: '用默认编辑器打开',
+      saved: '已保存',
+      blockedInTest: '测试环境已拦截外部打开',
+      copyNewTagPrompt: '输入标签名称',
+      tagRemove: '移除标签',
+      selected: '已选中',
+      cmdExtractArtifacts: '提取当前会话全部代码块与表格',
+      artifactsTitle: '代码块与表格提取',
+      artifactsEmpty: '当前会话暂无可提取的代码块或表格',
+      artifactsCodeSection: '代码块',
+      artifactsTableSection: 'Markdown 表格',
+      artifactsCopy: '复制',
+      artifactsCopied: '已复制',
+      artifactsCopyFailed: '复制失败',
+      artifactsCopyTsv: '复制为 TSV',
+      artifactsCopyMarkdown: '复制为 Markdown',
+      artifactsLines: '行',
+      artifactsColumns: '列',
+      artifactsNoCode: '暂无代码块',
+      artifactsNoTable: '暂无表格',
+      artifactsCopyCode: '复制代码',
+      footerHint: 'Enter 执行 · Esc 关闭 · Tab 切换模式'
+    },
+    en: {
+      paletteTitle: 'Global commands & search',
+      commandPlaceholder: 'Type a command, or use > to filter quick actions',
+      searchPlaceholder: 'Search titles, messages, #tags or project:name',
+      modeCommand: 'Commands',
+      modeSearch: 'Full-text search',
+      close: 'Close',
+      timeAll: 'All time',
+      timeToday: 'Today',
+      time7d: 'Last 7 days',
+      time30d: 'Last 30 days',
+      allProjects: 'All projects',
+      tagCloud: 'Tags',
+      noTags: 'No tags yet',
+      noCommands: 'No matching commands',
+      noResults: 'No matching sessions',
+      searchError: 'Search failed',
+      bookmarkJump: 'Bookmarked floor',
+      bookmarksTitle: 'Message bookmarks',
+      noBookmarks: 'No bookmarks in this session yet',
+      addBookmark: 'Add bookmark',
+      removeBookmark: 'Remove bookmark',
+      bookmarkThis: 'Bookmark this floor',
+      prevQuestion: 'Previous question',
+      nextQuestion: 'Next question',
+      bookmarks: 'Bookmarks',
+      shortcutsTitle: 'Shortcut customization',
+      recordingHint: 'Press a new key combination…',
+      reset: 'Reset',
+      resetAll: 'Reset all to defaults',
+      shortcutConflict: 'Shortcut conflict',
+      roleUser: 'Question',
+      roleAssistant: 'Reply',
+      turnPrefix: 'Turn ',
+      turnSuffix: '',
+      saveCode: 'Save as file',
+      openEditor: 'Open in default editor',
+      saved: 'Saved',
+      blockedInTest: 'External open blocked in test environment',
+      copyNewTagPrompt: 'Enter tag name',
+      tagRemove: 'Remove tag',
+      selected: 'Selected',
+      cmdExtractArtifacts: 'Extract all code blocks & tables in this session',
+      artifactsTitle: 'Code block & table extractor',
+      artifactsEmpty: 'No code blocks or tables to extract in this session',
+      artifactsCodeSection: 'Code blocks',
+      artifactsTableSection: 'Markdown tables',
+      artifactsCopy: 'Copy',
+      artifactsCopied: 'Copied',
+      artifactsCopyFailed: 'Copy failed',
+      artifactsCopyTsv: 'Copy as TSV',
+      artifactsCopyMarkdown: 'Copy as Markdown',
+      artifactsLines: 'lines',
+      artifactsColumns: 'columns',
+      artifactsNoCode: 'No code blocks',
+      artifactsNoTable: 'No tables',
+      artifactsCopyCode: 'Copy code',
+      footerHint: 'Enter run · Esc close · Tab switch mode'
+    }
+  };
+
+  const ICONS = {
+    search: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.4 10.4 14 14"/></svg>',
+    command: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M3 8h6M3 11.5h8"/></svg>',
+    close: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+    chevron: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>',
+    arrowUp: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V4M4.5 7.5 8 4l3.5 3.5"/></svg>',
+    arrowDown: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v8M4.5 8.5 8 12l3.5-3.5"/></svg>',
+    star: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.4l1.7 3.5 3.8.55-2.75 2.7.65 3.8L8 11.15 4.6 12.95l.65-3.8L2.5 6.45l3.8-.55z"/></svg>',
+    starFilled: '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.4l1.7 3.5 3.8.55-2.75 2.7.65 3.8L8 11.15 4.6 12.95l.65-3.8L2.5 6.45l3.8-.55z"/></svg>',
+    bookmark: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3h7v10.5L8 10.8l-3.5 2.7z"/></svg>',
+    download: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 6.8 8 9.8l3-3M3.5 12.5h9"/></svg>',
+    editor: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>',
+    keyboard: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="1.6"/><path d="M4.5 6.5h.01M7 6.5h.01M9.5 6.5h.01M12 6.5h.01M5 9.5h6"/></svg>'
+  };
+
+  const TIME_RANGE_PRESETS = [
+    { key: 'all', zh: '全部时间', en: 'All time' },
+    { key: 'today', zh: '今日', en: 'Today' },
+    { key: '7d', zh: '近 7 天', en: 'Last 7 days' },
+    { key: '30d', zh: '近 30 天', en: 'Last 30 days' }
+  ];
+
+  const COMMANDS = [
+    { id: 'mode.toggle', handler: 'toggleMode', group: 'view', zh: '切换精简/完整模式', en: 'Toggle compact / full mode', keywords: ['mode', 'compact', 'full', '精简', '完整', '模式', '切换'] },
+    { id: 'theme.cycle', handler: 'cycleTheme', group: 'theme', zh: '切换深色/浅色/跟随系统主题', en: 'Cycle dark / light / system theme', keywords: ['theme', 'dark', 'light', 'system', '主题', '深色', '浅色', '跟随系统'] },
+    { id: 'theme.dark', handler: 'setTheme', args: { theme: 'dark' }, group: 'theme', zh: '切换到深色主题', en: 'Switch to dark theme', keywords: ['theme', 'dark', '深色'] },
+    { id: 'theme.light', handler: 'setTheme', args: { theme: 'light' }, group: 'theme', zh: '切换到浅色主题', en: 'Switch to light theme', keywords: ['theme', 'light', '浅色'] },
+    { id: 'theme.system', handler: 'setTheme', args: { theme: 'system' }, group: 'theme', zh: '跟随系统主题', en: 'Follow system theme', keywords: ['theme', 'system', '跟随系统'] },
+    { id: 'storage.cleanup', handler: 'openStorageCleanup', group: 'tools', zh: '打开存储清理中心', en: 'Open storage cleanup center', keywords: ['storage', 'cleanup', 'clean', '存储', '清理'] },
+    { id: 'session.batchManage', handler: 'openBatchManage', group: 'session', zh: '开启会话批量管理', en: 'Open batch session management', keywords: ['batch', 'manage', 'sessions', '批量', '会话'] },
+    { id: 'session.export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', zh: '导出当前会话 (MD)', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
+    { id: 'session.export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', zh: '导出当前会话 (HTML)', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
+    { id: 'session.export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', zh: '导出当前会话 (JSON)', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
+    { id: 'session.extractArtifacts', internal: 'artifacts.extract', group: 'session', zh: '提取当前会话全部代码块与表格', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
+    { id: 'community.open', handler: 'openCommunity', group: 'tools', zh: '打开社区讨论', en: 'Open community discussions', keywords: ['community', 'discuss', '社区', '讨论'] },
+    { id: 'context.summary', handler: 'openContextSummary', group: 'tools', zh: '打开上下文汇总', en: 'Open context summary', keywords: ['context', 'summary', '上下文', '汇总'] },
+    { id: 'nav.prevQuestion', internal: 'nav.prevQuestion', group: 'nav', zh: '跳到上一条用户提问', en: 'Jump to previous user question', keywords: ['prev', 'previous', 'question', '上一', '提问', '跳转'] },
+    { id: 'nav.nextQuestion', internal: 'nav.nextQuestion', group: 'nav', zh: '跳到下一条用户提问', en: 'Jump to next user question', keywords: ['next', 'question', '下一', '提问', '跳转'] },
+    { id: 'bookmarks.toggle', internal: 'bookmark.toggle', group: 'bookmarks', zh: '收藏或取消收藏当前楼层', en: 'Bookmark or unbookmark current floor', keywords: ['bookmark', 'star', '书签', '收藏', '楼层'] },
+    { id: 'bookmarks.list', internal: 'bookmarks.list', group: 'bookmarks', zh: '打开书签列表', en: 'Open bookmark list', keywords: ['bookmark', 'list', '书签', '列表'] },
+    { id: 'shortcuts.customize', internal: 'shortcuts.customize', group: 'shortcuts', zh: '打开快捷键自定义面板', en: 'Open shortcut customization panel', keywords: ['shortcut', 'keyboard', 'hotkey', '快捷键', '自定义'] }
+  ];
+
+  const DEFAULT_SHORTCUTS = [
+    { action: 'palette.open', combo: 'Ctrl+K', zh: '打开命令面板', en: 'Open command palette' },
+    { action: 'nav.prevQuestion', combo: 'Alt+[', zh: '跳到上一条用户提问', en: 'Previous user question' },
+    { action: 'nav.nextQuestion', combo: 'Alt+]', zh: '跳到下一条用户提问', en: 'Next user question' },
+    { action: 'bookmark.toggle', combo: 'Alt+B', zh: '收藏当前楼层书签', en: 'Bookmark current floor' },
+    { action: 'mode.toggle', combo: 'Alt+M', zh: '切换精简/完整模式', en: 'Toggle compact / full mode' },
+    { action: 'storage.cleanup', combo: 'Alt+Shift+S', zh: '打开存储清理中心', en: 'Open storage cleanup center' }
+  ];
+
+  const DEFAULT_SHORTCUT_MAP = DEFAULT_SHORTCUTS.reduce((acc, item) => {
+    acc[item.action] = item.combo;
+    return acc;
+  }, {});
+
+  const CODE_LANGUAGE_EXTENSIONS = {
+    javascript: 'js',
+    js: 'js',
+    mjs: 'mjs',
+    cjs: 'cjs',
+    jsx: 'jsx',
+    typescript: 'ts',
+    ts: 'ts',
+    tsx: 'tsx',
+    python: 'py',
+    py: 'py',
+    rust: 'rs',
+    rs: 'rs',
+    json: 'json',
+    shell: 'sh',
+    bash: 'sh',
+    sh: 'sh',
+    zsh: 'sh',
+    powershell: 'ps1',
+    ps1: 'ps1',
+    markdown: 'md',
+    md: 'md',
+    html: 'html',
+    css: 'css',
+    sql: 'sql',
+    yaml: 'yml',
+    yml: 'yml',
+    go: 'go',
+    java: 'java',
+    c: 'c',
+    cpp: 'cpp',
+    'c++': 'cpp',
+    csharp: 'cs',
+    cs: 'cs',
+    ruby: 'rb',
+    php: 'php',
+    xml: 'xml',
+    text: 'txt',
+    txt: 'txt'
+  };
+
+  function normalizeLang(lang) {
+    const raw = String(lang == null ? '' : lang).trim().toLowerCase();
+    if (raw === 'en' || raw.startsWith('en-')) return 'en';
+    return 'zh-CN';
+  }
+
+  function getCopy(lang) {
+    return COPY[normalizeLang(lang)] || COPY['zh-CN'];
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderHighlightedHtml(text, highlights) {
+    const src = String(text == null ? '' : text);
+    const list = Array.isArray(highlights)
+      ? highlights
+        .filter((h) => h && Number.isFinite(h.start) && Number.isFinite(h.end) && h.start >= 0 && h.end <= src.length && h.end > h.start)
+        .sort((a, b) => a.start - b.start)
+      : [];
+    if (!list.length) return escapeHtml(src);
+    let out = '';
+    let cursor = 0;
+    for (const h of list) {
+      if (h.start < cursor) continue;
+      out += escapeHtml(src.slice(cursor, h.start));
+      out += `<mark class="ag-cp-hl">${escapeHtml(src.slice(h.start, h.end))}</mark>`;
+      cursor = h.end;
+    }
+    out += escapeHtml(src.slice(cursor));
+    return out;
+  }
+
+  function normalizeLocalTag(rawTag) {
+    let s = String(rawTag == null ? '' : rawTag).trim();
+    if (!s) return '';
+    s = s.replace(/^#+/, '').trim();
+    if (!s) return '';
+    s = s.replace(/[\s,，、;；]+/g, '-');
+    s = s.replace(/^-+|-+$/g, '');
+    return s.slice(0, 32).toLowerCase();
+  }
+
+  function isTestEnvironment(env) {
+    const source = env || {};
+    if (String(source.AG_METER_TEST_MODE || '').trim() === '1') return true;
+    return Boolean(source.NODE_TEST_CONTEXT && String(source.NODE_TEST_CONTEXT).trim());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 快捷键规范化、冲突检测与管理器
+  // ---------------------------------------------------------------------------
+
+  function normalizeShortcut(rawCombo) {
+    const raw = String(rawCombo == null ? '' : rawCombo).trim();
+    if (!raw) return '';
+    const parts = raw.split('+').map((p) => p.trim()).filter(Boolean);
+    if (parts.length < 2) {
+      const onlyKey = parts[0] || '';
+      if (!/^F(?:[1-9]|1[0-2])$/i.test(onlyKey)) return '';
+      return onlyKey.toUpperCase();
+    }
+    const mods = new Set();
+    for (const part of parts.slice(0, -1)) {
+      const lower = part.toLowerCase();
+      if (lower === 'ctrl' || lower === 'control') mods.add('Ctrl');
+      else if (lower === 'alt' || lower === 'option') mods.add('Alt');
+      else if (lower === 'shift') mods.add('Shift');
+      else if (lower === 'meta' || lower === 'cmd' || lower === 'command' || lower === 'win' || lower === 'super') mods.add('Meta');
+      else return '';
+    }
+    let key = parts[parts.length - 1];
+    if (key.length === 1) {
+      key = key.toUpperCase();
+    } else {
+      const keyMap = {
+        escape: 'Esc',
+        esc: 'Esc',
+        space: 'Space',
+        spacebar: 'Space',
+        enter: 'Enter',
+        tab: 'Tab',
+        backspace: 'Backspace',
+        delete: 'Delete',
+        arrowup: 'Up',
+        arrowdown: 'Down',
+        arrowleft: 'Left',
+        arrowright: 'Right',
+        up: 'Up',
+        down: 'Down',
+        left: 'Left',
+        right: 'Right'
+      };
+      key = keyMap[key.toLowerCase()] || (key.charAt(0).toUpperCase() + key.slice(1));
+    }
+    const order = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+    const orderedMods = order.filter((m) => mods.has(m));
+    const hasStrongMod = mods.has('Ctrl') || mods.has('Alt') || mods.has('Meta');
+    if (!hasStrongMod && !/^F(?:[1-9]|1[0-2])$/i.test(key)) return '';
+    return orderedMods.concat([key]).join('+');
+  }
+
+  function eventToShortcut(event) {
+    if (!event || typeof event !== 'object') return '';
+    const keyRaw = event.key != null ? String(event.key) : '';
+    const codeRaw = event.code != null ? String(event.code) : '';
+    if (['Control', 'Alt', 'Shift', 'Meta', 'OS', 'AltGraph', 'Dead', 'Unidentified', 'Process'].includes(keyRaw)) return '';
+    let key = keyRaw;
+    if (!key || key === 'Unidentified') {
+      key = codeRaw.replace(/^Key/, '').replace(/^Digit/, '');
+    }
+    if (codeRaw === 'BracketLeft') key = '[';
+    if (codeRaw === 'BracketRight') key = ']';
+    if (codeRaw === 'Space' || key === ' ') key = 'Space';
+    if (key.length === 1) key = key.toUpperCase();
+    const parts = [];
+    if (event.ctrlKey) parts.push('Ctrl');
+    if (event.altKey) parts.push('Alt');
+    if (event.shiftKey) parts.push('Shift');
+    if (event.metaKey) parts.push('Meta');
+    if (!parts.length) return '';
+    return normalizeShortcut(parts.concat([key]).join('+'));
+  }
+
+  function findShortcutConflicts(shortcutsMap) {
+    const groups = new Map();
+    for (const [action, rawCombo] of Object.entries(shortcutsMap || {})) {
+      const combo = normalizeShortcut(rawCombo);
+      if (!combo) continue;
+      if (!groups.has(combo)) groups.set(combo, []);
+      groups.get(combo).push(action);
+    }
+    const conflicts = [];
+    for (const [shortcut, actions] of groups.entries()) {
+      if (actions.length > 1) conflicts.push({ shortcut, actions });
+    }
+    return conflicts;
+  }
+
+  function createMemoryStorage() {
+    const map = new Map();
+    return {
+      getItem(key) {
+        return map.has(String(key)) ? map.get(String(key)) : null;
+      },
+      setItem(key, value) {
+        map.set(String(key), String(value));
+      },
+      removeItem(key) {
+        map.delete(String(key));
+      }
+    };
+  }
+
+  function resolveStorage(candidate) {
+    if (candidate && typeof candidate.getItem === 'function' && typeof candidate.setItem === 'function') {
+      return candidate;
+    }
+    try {
+      if (rootScope && rootScope.localStorage && typeof rootScope.localStorage.getItem === 'function') {
+        return rootScope.localStorage;
+      }
+    } catch { }
+    return createMemoryStorage();
+  }
+
+  function createShortcutManager(options = {}) {
+    const storage = resolveStorage(options.storage);
+    const storageKey = options.storageKey || SHORTCUTS_STORAGE_KEY;
+    const defaults = { ...DEFAULT_SHORTCUT_MAP, ...(options.defaults || {}) };
+    let overrides = loadOverrides();
+
+    function loadOverrides() {
+      try {
+        const raw = storage.getItem(storageKey);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        const source = parsed && parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {};
+        const clean = {};
+        for (const [action, combo] of Object.entries(source)) {
+          if (!(action in defaults)) continue;
+          const normalized = normalizeShortcut(combo);
+          if (normalized) clean[action] = normalized;
+        }
+        return clean;
+      } catch {
+        return {};
+      }
+    }
+
+    function persist() {
+      try {
+        storage.setItem(storageKey, JSON.stringify({ version: 1, overrides }));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function getAll() {
+      const out = {};
+      for (const action of Object.keys(defaults)) {
+        const fallback = normalizeShortcut(defaults[action]) || defaults[action];
+        out[action] = overrides[action] || fallback;
+      }
+      return out;
+    }
+
+    function get(action) {
+      return getAll()[action] || '';
+    }
+
+    function set(action, comboRaw) {
+      if (!(action in defaults)) return { ok: false, error: 'UNKNOWN_ACTION', action };
+      const combo = normalizeShortcut(comboRaw);
+      if (!combo) return { ok: false, error: 'INVALID_SHORTCUT', action };
+      const all = getAll();
+      for (const [other, otherCombo] of Object.entries(all)) {
+        if (other !== action && otherCombo === combo) {
+          return { ok: false, error: 'SHORTCUT_CONFLICT', conflictWith: other, shortcut: combo, action };
+        }
+      }
+      const defaultCombo = normalizeShortcut(defaults[action]) || defaults[action];
+      if (combo === defaultCombo) delete overrides[action];
+      else overrides[action] = combo;
+      persist();
+      return { ok: true, action, shortcut: combo };
+    }
+
+    function record(action, eventOrCombo) {
+      const combo = typeof eventOrCombo === 'string'
+        ? normalizeShortcut(eventOrCombo)
+        : eventToShortcut(eventOrCombo);
+      if (!combo) return { ok: false, error: 'INVALID_SHORTCUT', action };
+      return set(action, combo);
+    }
+
+    function resetAction(action) {
+      if (!(action in defaults)) return { ok: false, error: 'UNKNOWN_ACTION', action };
+      if (Object.prototype.hasOwnProperty.call(overrides, action)) {
+        delete overrides[action];
+        persist();
+      }
+      return { ok: true, action, shortcut: get(action) };
+    }
+
+    function resetAll() {
+      overrides = {};
+      persist();
+      return { ok: true, shortcuts: getAll() };
+    }
+
+    function match(event) {
+      const combo = eventToShortcut(event);
+      if (!combo) return null;
+      const all = getAll();
+      for (const [action, value] of Object.entries(all)) {
+        if (value === combo) return action;
+      }
+      return null;
+    }
+
+    function getConflicts() {
+      return findShortcutConflicts(getAll());
+    }
+
+    return {
+      storageKey,
+      defaults: { ...defaults },
+      getAll,
+      get,
+      set,
+      record,
+      resetAction,
+      resetAll,
+      match,
+      getConflicts
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 命令过滤
+  // ---------------------------------------------------------------------------
+
+  function toCommandView(cmd, lang) {
+    const normalizedLang = normalizeLang(lang);
+    return {
+      id: cmd.id,
+      group: cmd.group || 'general',
+      title: normalizedLang === 'en' ? cmd.en : cmd.zh,
+      description: normalizedLang === 'en' ? cmd.zh : cmd.en,
+      keywords: Array.isArray(cmd.keywords) ? cmd.keywords.slice() : [],
+      hasHandler: Boolean(cmd.handler || cmd.internal)
+    };
+  }
+
+  function filterCommands(rawQuery, options = {}) {
+    const lang = normalizeLang(options.lang);
+    const query = String(rawQuery == null ? '' : rawQuery).trim().toLowerCase().replace(/^>+/, '').trim();
+    const list = Array.isArray(options.commands) ? options.commands : COMMANDS;
+    if (!query) {
+      return list.map((cmd) => ({ cmd, score: 0 }))
+        .sort((a, b) => a.score - b.score)
+        .map((entry) => toCommandView(entry.cmd, lang));
+    }
+    const tokens = query.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const cmd of list) {
+      const title = lang === 'en' ? cmd.en : cmd.zh;
+      const haystack = [cmd.id, cmd.zh, cmd.en, cmd.handler || '', cmd.internal || '', ...(cmd.keywords || [])]
+        .join(' ')
+        .toLowerCase();
+      if (!tokens.every((token) => haystack.includes(token))) continue;
+      let score = 0;
+      const lowerTitle = title.toLowerCase();
+      if (lowerTitle.startsWith(tokens[0])) score += 20;
+      else if (lowerTitle.includes(tokens[0])) score += 10;
+      if (cmd.id.toLowerCase().includes(query)) score += 5;
+      scored.push({ cmd, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((entry) => toCommandView(entry.cmd, lang));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 消息书签存储
+  // ---------------------------------------------------------------------------
+
+  function makeBookmarkId(cascadeId, stepIndex, turnIndex) {
+    if (stepIndex != null && Number.isFinite(Number(stepIndex))) {
+      return `${cascadeId}:s${Math.trunc(Number(stepIndex))}`;
+    }
+    return `${cascadeId}:t${turnIndex != null && Number.isFinite(Number(turnIndex)) ? Math.trunc(Number(turnIndex)) : 0}`;
+  }
+
+  function normalizeBookmark(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const cascadeId = String(raw.cascadeId == null ? '' : raw.cascadeId).trim();
+    if (!cascadeId) return null;
+    const stepIndex = raw.stepIndex != null && Number.isFinite(Number(raw.stepIndex))
+      ? Math.trunc(Number(raw.stepIndex))
+      : null;
+    const turnIndex = raw.turnIndex != null && Number.isFinite(Number(raw.turnIndex))
+      ? Math.trunc(Number(raw.turnIndex))
+      : null;
+    if (stepIndex == null && turnIndex == null) return null;
+    const role = raw.role === 'assistant' ? 'assistant' : 'user';
+    const preview = String(raw.preview != null ? raw.preview : (raw.text != null ? raw.text : ''))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+    const createdAt = raw.createdAt != null && Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : null;
+    return {
+      id: raw.id ? String(raw.id) : makeBookmarkId(cascadeId, stepIndex, turnIndex),
+      cascadeId,
+      stepIndex,
+      turnIndex,
+      role,
+      preview,
+      createdAt
+    };
+  }
+
+  function createBookmarkStore(options = {}) {
+    const storage = resolveStorage(options.storage);
+    const storageKey = options.storageKey || BOOKMARKS_STORAGE_KEY;
+    let bookmarks = load();
+
+    function load() {
+      try {
+        const raw = storage.getItem(storageKey);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.bookmarks) ? parsed.bookmarks : []);
+        const seen = new Set();
+        const out = [];
+        for (const item of list) {
+          const bm = normalizeBookmark(item);
+          if (!bm || seen.has(bm.id)) continue;
+          seen.add(bm.id);
+          out.push(bm);
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    }
+
+    function persist() {
+      try {
+        storage.setItem(storageKey, JSON.stringify({ version: 1, bookmarks }));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function sortBookmarks(list) {
+      return list.slice().sort((a, b) => {
+        const aStep = a.stepIndex == null ? Number.MAX_SAFE_INTEGER : a.stepIndex;
+        const bStep = b.stepIndex == null ? Number.MAX_SAFE_INTEGER : b.stepIndex;
+        if (aStep !== bStep) return aStep - bStep;
+        const aTurn = a.turnIndex == null ? 0 : a.turnIndex;
+        const bTurn = b.turnIndex == null ? 0 : b.turnIndex;
+        return aTurn - bTurn;
+      });
+    }
+
+    function list(cascadeId) {
+      const filter = cascadeId != null && String(cascadeId).trim() ? String(cascadeId).trim() : '';
+      const items = filter ? bookmarks.filter((bm) => bm.cascadeId === filter) : bookmarks;
+      return sortBookmarks(items).map((bm) => ({ ...bm }));
+    }
+
+    function getById(id) {
+      const hit = bookmarks.find((bm) => bm.id === id);
+      return hit ? { ...hit } : null;
+    }
+
+    function has(cascadeId, stepIndex, turnIndex) {
+      const id = makeBookmarkId(String(cascadeId == null ? '' : cascadeId).trim(), stepIndex, turnIndex);
+      return bookmarks.some((bm) => bm.id === id);
+    }
+
+    function add(raw) {
+      const bm = normalizeBookmark(raw);
+      if (!bm) return { ok: false, error: 'INVALID_BOOKMARK' };
+      const existing = bookmarks.find((item) => item.id === bm.id);
+      if (existing) return { ok: true, added: false, bookmark: { ...existing } };
+      bookmarks.push(bm);
+      persist();
+      return { ok: true, added: true, bookmark: { ...bm } };
+    }
+
+    function remove(id) {
+      const idx = bookmarks.findIndex((bm) => bm.id === id);
+      if (idx < 0) return { ok: true, removed: false };
+      const [removed] = bookmarks.splice(idx, 1);
+      persist();
+      return { ok: true, removed: true, bookmark: { ...removed } };
+    }
+
+    function removeByKey(cascadeId, stepIndex, turnIndex) {
+      const id = makeBookmarkId(String(cascadeId == null ? '' : cascadeId).trim(), stepIndex, turnIndex);
+      return remove(id);
+    }
+
+    function toggle(raw) {
+      const bm = normalizeBookmark(raw);
+      if (!bm) return { ok: false, error: 'INVALID_BOOKMARK' };
+      const existing = bookmarks.find((item) => item.id === bm.id);
+      if (existing) {
+        const res = remove(existing.id);
+        return { ok: true, bookmarked: false, bookmark: { ...existing }, removed: res.removed };
+      }
+      bookmarks.push(bm);
+      persist();
+      return { ok: true, bookmarked: true, bookmark: { ...bm }, added: true };
+    }
+
+    function clear(cascadeId) {
+      const filter = cascadeId != null && String(cascadeId).trim() ? String(cascadeId).trim() : '';
+      const before = bookmarks.length;
+      bookmarks = filter ? bookmarks.filter((bm) => bm.cascadeId !== filter) : [];
+      const changed = bookmarks.length !== before;
+      if (changed) persist();
+      return { ok: true, changed, removedCount: before - bookmarks.length };
+    }
+
+    function getStats() {
+      const bySession = new Map();
+      for (const bm of bookmarks) bySession.set(bm.cascadeId, (bySession.get(bm.cascadeId) || 0) + 1);
+      return { total: bookmarks.length, sessions: bySession.size };
+    }
+
+    function reload() {
+      bookmarks = load();
+      return list();
+    }
+
+    return {
+      storageKey,
+      list,
+      getById,
+      has,
+      add,
+      remove,
+      removeByKey,
+      toggle,
+      clear,
+      getStats,
+      reload
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 代码块增强：扩展名推断、文本提取、语言识别与默认编辑器安全调用
+  // ---------------------------------------------------------------------------
+
+  function inferCodeExtension(language) {
+    const key = String(language == null ? '' : language).trim().toLowerCase().replace(/^language-/, '');
+    if (!key) return 'txt';
+    if (Object.prototype.hasOwnProperty.call(CODE_LANGUAGE_EXTENSIONS, key)) {
+      return CODE_LANGUAGE_EXTENSIONS[key];
+    }
+    const cleaned = key.replace(/[^a-z0-9+#]/g, '');
+    return cleaned && cleaned.length <= 12 ? cleaned : 'txt';
+  }
+
+  function sanitizeFileBase(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/\.[A-Za-z0-9]{1,8}$/, '')
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'code-snippet';
+  }
+
+  function buildCodeBlockFileName(language, options = {}) {
+    const ext = inferCodeExtension(language);
+    const base = sanitizeFileBase(options.baseName || 'code-snippet');
+    const stamp = options.timestamp != null ? options.timestamp : Date.now();
+    return `${base}-${stamp}.${ext}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 会话代码块与 Markdown 表格提取
+  // ---------------------------------------------------------------------------
+
+  function getArtifactMessageText(message) {
+    if (typeof message === 'string') return message;
+    if (!message || typeof message !== 'object') return '';
+    const candidate = message.text != null
+      ? message.text
+      : (message.content != null ? message.content : (message.message != null ? message.message : message.body));
+    if (typeof candidate === 'string') return candidate;
+    if (Array.isArray(candidate)) {
+      return candidate.map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object' && typeof part.text === 'string') return part.text;
+        return '';
+      }).filter(Boolean).join('\n');
+    }
+    if (candidate && typeof candidate === 'object' && typeof candidate.text === 'string') return candidate.text;
+    return '';
+  }
+
+  function extractCodeBlocksFromText(text) {
+    const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let inFence = false;
+    let fenceMarker = '';
+    let language = '';
+    let buffer = [];
+    for (const line of lines) {
+      if (!inFence) {
+        const open = line.match(/^\s{0,3}(`{3,}|~{3,})\s*([^\s`~]*)\s*$/);
+        if (open) {
+          inFence = true;
+          fenceMarker = open[1][0];
+          language = String(open[2] || '').trim().toLowerCase();
+          buffer = [];
+        }
+        continue;
+      }
+      const close = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/);
+      if (close && close[1][0] === fenceMarker) {
+        const code = buffer.join('\n');
+        if (code.trim()) {
+          blocks.push({
+            language: language || 'text',
+            code,
+            lineCount: code.split('\n').length
+          });
+        }
+        inFence = false;
+        fenceMarker = '';
+        language = '';
+        buffer = [];
+        continue;
+      }
+      buffer.push(line);
+    }
+    return blocks;
+  }
+
+  function parseMarkdownTableRow(line) {
+    let s = String(line == null ? '' : line).trim();
+    if (!s.includes('|')) return null;
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = [];
+    let cur = '';
+    let escaped = false;
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s[i];
+      if (escaped) {
+        cur += ch === '|' ? '|' : `\\${ch}`;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '|') {
+        cells.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    if (escaped) cur += '\\';
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function escapeTsvCell(value) {
+    const raw = String(value == null ? '' : value);
+    if (/[\t\n\r"]/.test(raw)) {
+      return `"${raw.replace(/"/g, '""')}"`;
+    }
+    return raw;
+  }
+
+  function tableToTsv(table) {
+    const headers = table && Array.isArray(table.headers) ? table.headers : [];
+    const rows = table && Array.isArray(table.rows) ? table.rows : [];
+    return [headers, ...rows]
+      .map((row) => (Array.isArray(row) ? row : []).map(escapeTsvCell).join('\t'))
+      .join('\n');
+  }
+
+  function extractTablesFromText(text) {
+    const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    const tables = [];
+    let inFence = false;
+    let fenceChar = '';
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker;
+        } else if (fenceChar === marker) {
+          inFence = false;
+          fenceChar = '';
+        }
+        i += 1;
+        continue;
+      }
+      if (inFence) {
+        i += 1;
+        continue;
+      }
+      const headerCells = parseMarkdownTableRow(line);
+      if (headerCells && headerCells.length > 0 && i + 1 < lines.length) {
+        const sepCells = parseMarkdownTableRow(lines[i + 1]);
+        const isSeparator = Boolean(sepCells)
+          && sepCells.length === headerCells.length
+          && sepCells.every((c) => /^:?-{1,}:?$/.test(c));
+        if (isSeparator) {
+          const alignments = sepCells.map((c) => {
+            const left = c.startsWith(':');
+            const right = c.endsWith(':');
+            if (left && right) return 'center';
+            if (right) return 'right';
+            if (left) return 'left';
+            return '';
+          });
+          const rows = [];
+          let j = i + 2;
+          while (j < lines.length) {
+            const raw = lines[j];
+            if (!raw.trim()) break;
+            const cells = parseMarkdownTableRow(raw);
+            if (!cells) break;
+            rows.push(headerCells.map((_, idx) => (idx < cells.length ? cells[idx] : '')));
+            j += 1;
+          }
+          const table = {
+            headers: headerCells.slice(),
+            alignments,
+            rows,
+            rowCount: rows.length,
+            columnCount: headerCells.length,
+            markdown: lines.slice(i, j).join('\n')
+          };
+          table.tsv = tableToTsv(table);
+          tables.push(table);
+          i = j;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    return tables;
+  }
+
+  function extractSessionArtifacts(messages) {
+    const list = Array.isArray(messages) ? messages : [];
+    const codeBlocks = [];
+    const tables = [];
+    for (const message of list) {
+      const text = getArtifactMessageText(message);
+      if (!text) continue;
+      const isObj = Boolean(message && typeof message === 'object');
+      const meta = isObj
+        ? {
+          role: message.role || '',
+          stepIndex: message.stepIndex != null && Number.isFinite(Number(message.stepIndex))
+            ? Math.trunc(Number(message.stepIndex))
+            : null,
+          turnIndex: message.turnIndex != null && Number.isFinite(Number(message.turnIndex))
+            ? Math.trunc(Number(message.turnIndex))
+            : null
+        }
+        : { role: '', stepIndex: null, turnIndex: null };
+      for (const block of extractCodeBlocksFromText(text)) {
+        const blockIndex = codeBlocks.length;
+        codeBlocks.push({
+          id: `code:${blockIndex}`,
+          index: blockIndex,
+          ...meta,
+          language: block.language,
+          code: block.code,
+          lineCount: block.lineCount,
+          ext: inferCodeExtension(block.language)
+        });
+      }
+      for (const table of extractTablesFromText(text)) {
+        const tableIndex = tables.length;
+        tables.push({
+          id: `table:${tableIndex}`,
+          index: tableIndex,
+          ...meta,
+          headers: table.headers,
+          alignments: table.alignments,
+          rows: table.rows,
+          rowCount: table.rowCount,
+          columnCount: table.columnCount,
+          markdown: table.markdown,
+          tsv: table.tsv
+        });
+      }
+    }
+    return {
+      codeBlocks,
+      tables,
+      totalCodeBlocks: codeBlocks.length,
+      totalTables: tables.length,
+      total: codeBlocks.length + tables.length
+    };
+  }
+
+  function isElementLike(node) {
+    return Boolean(node && typeof node === 'object' && (node.nodeType === 1 || typeof node.tagName === 'string'));
+  }
+
+  function hasClassToken(node, token) {
+    if (!node) return false;
+    if (node.classList && typeof node.classList.contains === 'function') return node.classList.contains(token);
+    return new RegExp(`(?:^|\\s)${token}(?:\\s|$)`).test(String(node.className || ''));
+  }
+
+  function isPreElement(node) {
+    return Boolean(node && String(node.tagName || '').toUpperCase() === 'PRE');
+  }
+
+  function getOwnCodeLines(preEl) {
+    const out = [];
+    if (!preEl || typeof preEl.querySelectorAll !== 'function') return out;
+    const walk = (node, depth) => {
+      if (!node || depth > 12) return;
+      const children = node.children || [];
+      for (const ch of children) {
+        if (!isElementLike(ch)) continue;
+        if (isPreElement(ch)) continue;
+        if (hasClassToken(ch, 'code-line')) {
+          out.push(ch);
+          continue;
+        }
+        walk(ch, depth + 1);
+      }
+    };
+    walk(preEl, 0);
+    return out;
+  }
+
+  function extractLineText(lineEl) {
+    if (!lineEl) return '';
+    const content = typeof lineEl.querySelector === 'function' ? lineEl.querySelector('.line-content') : null;
+    if (content) return String(content.textContent || '');
+    return String(lineEl.textContent || '');
+  }
+
+  function extractCodeBlockText(preEl) {
+    if (!preEl) return '';
+    const lineNodes = getOwnCodeLines(preEl);
+    if (lineNodes.length) return lineNodes.map(extractLineText).join('\n');
+    const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
+    if (codeEl) return String(codeEl.textContent || '');
+    return String(preEl.textContent || '');
+  }
+
+  function detectCodeBlockLanguage(preEl) {
+    if (!preEl || typeof preEl.getAttribute !== 'function') return '';
+    const direct = preEl.getAttribute('data-language') || preEl.getAttribute('data-lang');
+    if (direct && String(direct).trim()) return String(direct).trim().toLowerCase();
+    const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
+    if (codeEl) {
+      const cls = String(codeEl.className || '');
+      const m = cls.match(/(?:language|lang)-([a-z0-9+#]+)/i);
+      if (m) return m[1].toLowerCase();
+    }
+    const cls = String(preEl.className || '');
+    const m2 = cls.match(/(?:language|lang)-([a-z0-9+#]+)/i);
+    if (m2) return m2[1].toLowerCase();
+    const surface = typeof preEl.querySelector === 'function' ? preEl.querySelector('.md-code-surface') : null;
+    if (surface) {
+      const header = Array.isArray(surface.children) && surface.children.length ? surface.children[0] : null;
+      if (header && typeof header.getAttribute === 'function') {
+        const attrLang = header.getAttribute('data-language') || header.getAttribute('data-lang');
+        if (attrLang && String(attrLang).trim()) return String(attrLang).trim().toLowerCase();
+      }
+      if (header && header.textContent) {
+        const label = String(header.textContent).trim().toLowerCase();
+        if (label && label.length <= 24) return label;
+      }
+    }
+    return '';
+  }
+
+  /**
+   * 渲染层调用默认编辑器打开代码块：测试态返回 { ok: true, blockedInTestMode: true }，
+   * 其余情况优先使用后端桥接回调或配置的 HTTP 后端地址。
+   */
+  async function openCodeBlockInEditor(payload = {}, callOptions = {}) {
+    const envSource = callOptions.env !== undefined
+      ? callOptions.env
+      : (typeof process !== 'undefined' && process.env ? process.env : {});
+    if (callOptions.testMode === true || isTestEnvironment(envSource)) {
+      return { ok: true, blockedInTestMode: true };
+    }
+    const code = String(payload.code == null ? '' : payload.code);
+    if (!code.trim()) return { ok: false, error: 'EMPTY_CODE_BLOCK' };
+    const language = payload.language || '';
+    const nowValue = typeof callOptions.now === 'function'
+      ? callOptions.now()
+      : (callOptions.now != null ? callOptions.now : Date.now());
+    const fileName = payload.fileName || buildCodeBlockFileName(language, { timestamp: nowValue });
+    const opener = typeof callOptions.openCodeBlock === 'function'
+      ? callOptions.openCodeBlock
+      : (typeof callOptions.editorBridge === 'function' ? callOptions.editorBridge
+        : (callOptions.editorBridge && typeof callOptions.editorBridge.open === 'function' ? callOptions.editorBridge.open : null));
+    if (opener) {
+      try {
+        const res = await opener({ code, language, fileName });
+        return res && typeof res === 'object' ? res : { ok: true, status: 'opened', fileName };
+      } catch (err) {
+        return { ok: false, error: 'OPEN_EDITOR_FAILED', detail: String(err && err.message ? err.message : err) };
+      }
+    }
+    const fetchFn = typeof callOptions.fetch === 'function'
+      ? callOptions.fetch
+      : (typeof fetch === 'function' ? fetch : null);
+    const backendUrl = callOptions.backendUrl || callOptions.editorBackendUrl || '';
+    if (fetchFn && backendUrl) {
+      try {
+        const resp = await fetchFn(backendUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, language, fileName })
+        });
+        const data = resp && typeof resp.json === 'function' ? await resp.json() : null;
+        if (data && typeof data === 'object') return data;
+        return { ok: Boolean(resp && resp.ok), status: resp && resp.ok ? 'opened' : 'failed' };
+      } catch (err) {
+        return { ok: false, error: 'BACKEND_REQUEST_FAILED', detail: String(err && err.message ? err.message : err) };
+      }
+    }
+    return { ok: false, error: 'OPEN_EDITOR_BACKEND_UNAVAILABLE' };
+  }
+
+  function createCodeBlockEnhancer(options = {}) {
+    const doc = options.document || (rootScope && rootScope.document) || null;
+    let copy = options.copy || getCopy(options.lang);
+    let lang = normalizeLang(options.lang);
+    const testModeResolver = () => {
+      if (typeof options.testMode === 'function') return Boolean(options.testMode());
+      if (options.testMode === true) return true;
+      if (options.env !== undefined) return isTestEnvironment(options.env);
+      return false;
+    };
+    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
+    const openSnippetBridge = typeof options.openSnippetInEditor === 'function'
+      ? async (payload = {}) => {
+        const code = String(payload.code != null ? payload.code : (payload.content != null ? payload.content : ''));
+        const language = payload.language || '';
+        const ext = payload.ext || inferCodeExtension(language);
+        const fileName = payload.fileName || buildCodeBlockFileName(language, { timestamp: nowFn() });
+        const res = await options.openSnippetInEditor({ content: code, ext, language, fileName, code });
+        if (res && typeof res === 'object') return res;
+        return { ok: Boolean(res), status: res ? 'opened' : 'failed', fileName };
+      }
+      : null;
+    const mountedBars = new Set();
+    const mountedPres = new Set();
+
+    function isInsidePluginRoot(el) {
+      let cur = isElementLike(el) ? el : null;
+      let guard = 0;
+      while (cur && guard < 24) {
+        const id = cur.id ? String(cur.id) : '';
+        if (id === 'ag-meter-root' || id === 'ag-cmdk-nav-root') return true;
+        if (cur.getAttribute) {
+          if (cur.getAttribute('data-ag-command-palette-ignore') === 'true') return true;
+          if (cur.getAttribute(COLLAPSE_BAR_ATTR) === 'true') return true;
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return false;
+    }
+
+    function makeIconButton(action, iconSvg, label) {
+      if (!doc || typeof doc.createElement !== 'function') return null;
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ag-cb-btn';
+      btn.setAttribute('data-ag-cb-action', action);
+      btn.setAttribute('title', label);
+      btn.setAttribute('aria-label', label);
+      btn.innerHTML = `${iconSvg}<span>${escapeHtml(label)}</span>`;
+      return btn;
+    }
+
+    function mountActions(preEl) {
+      if (!preEl || typeof preEl.getAttribute !== 'function') return false;
+      if (preEl.getAttribute(ENHANCED_PRE_ATTR) === 'true') return false;
+      if (isInsidePluginRoot(preEl)) return false;
+      if (typeof preEl.closest === 'function') {
+        if (preEl.closest('#ag-meter-root, #ag-cmdk-nav-root, [data-ag-cb-ignore="true"], .ag-cp-drawer, .ag-cp-overlay')) return false;
+      }
+      const parent = preEl.parentNode || preEl.parentElement;
+      if (!parent || typeof parent.insertBefore !== 'function' || typeof doc.createElement !== 'function') return false;
+
+      const bar = doc.createElement('div');
+      bar.className = 'ag-cb-bar';
+      bar.setAttribute('data-ag-cb-bar', 'true');
+      const saveBtn = makeIconButton('save', ICONS.download, copy.saveCode);
+      const editorBtn = makeIconButton('open-editor', ICONS.editor, copy.openEditor);
+      if (!saveBtn || !editorBtn) return false;
+      bar.appendChild(saveBtn);
+      bar.appendChild(editorBtn);
+
+      const nextSibling = preEl.nextElementSibling || null;
+      const collapseBar = nextSibling && nextSibling.getAttribute && nextSibling.getAttribute(COLLAPSE_BAR_ATTR) === 'true'
+        ? nextSibling
+        : null;
+      if (collapseBar && typeof collapseBar.appendChild === 'function') {
+        // 与已有代码折叠条共存：动作按钮挂入折叠条，不再额外插入同级节点
+        bar.className = 'ag-cb-bar is-inline';
+        collapseBar.appendChild(bar);
+        mountedBars.add(bar);
+      } else if (nextSibling) {
+        parent.insertBefore(bar, nextSibling);
+        mountedBars.add(bar);
+      } else {
+        parent.appendChild(bar);
+        mountedBars.add(bar);
+      }
+
+      const runAction = (action) => {
+        if (action === 'save') {
+          const code = extractCodeBlockText(preEl);
+          const language = detectCodeBlockLanguage(preEl);
+          return api.saveCodeBlock({ code, language, pre: preEl });
+        }
+        return api.openCodeBlockWithEditor({
+          code: extractCodeBlockText(preEl),
+          language: detectCodeBlockLanguage(preEl),
+          pre: preEl
+        });
+      };
+
+      saveBtn.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+        if (event && typeof event.preventDefault === 'function') event.preventDefault();
+        runAction('save');
+      });
+      editorBtn.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+        if (event && typeof event.preventDefault === 'function') event.preventDefault();
+        runAction('open-editor');
+      });
+
+      preEl.setAttribute(ENHANCED_PRE_ATTR, 'true');
+      mountedPres.add(preEl);
+      return true;
+    }
+
+    function enhanceAll(scope) {
+      const target = scope || doc;
+      if (!target || typeof target.querySelectorAll !== 'function') return 0;
+      const pres = target.querySelectorAll('pre');
+      let count = 0;
+      for (const pre of pres) {
+        if (mountActions(pre)) count += 1;
+      }
+      return count;
+    }
+
+    async function openCodeBlockWithEditor(payload = {}) {
+      const pre = payload.pre || null;
+      const code = payload.code != null ? String(payload.code) : extractCodeBlockText(pre);
+      const language = payload.language != null ? payload.language : detectCodeBlockLanguage(pre);
+      const isTest = testModeResolver();
+      if (isTest) return { ok: true, blockedInTestMode: true };
+      const result = await openCodeBlockInEditor(
+        {
+          code,
+          language,
+          fileName: payload.fileName || buildCodeBlockFileName(language, { timestamp: nowFn() }),
+          pre
+        },
+        {
+          env: { AG_METER_TEST_MODE: '0', NODE_TEST_CONTEXT: '' },
+          testMode: false,
+          now: nowFn(),
+          openCodeBlock: options.openCodeBlock,
+          editorBridge: options.editorBridge || openSnippetBridge,
+          fetch: options.fetch,
+          backendUrl: options.editorBackendUrl,
+          editorBackendUrl: options.editorBackendUrl
+        }
+      );
+      return result;
+    }
+
+    async function saveCodeBlock(payload = {}) {
+      const pre = payload.pre || null;
+      const code = String(payload.code != null ? payload.code : extractCodeBlockText(pre));
+      if (!code) return { ok: false, error: 'EMPTY_CODE_BLOCK' };
+      const language = payload.language != null ? payload.language : detectCodeBlockLanguage(pre);
+      const ext = inferCodeExtension(language);
+      const fileName = payload.fileName || buildCodeBlockFileName(language, { timestamp: nowFn() });
+      if (typeof options.onSaveCodeBlock === 'function') {
+        return options.onSaveCodeBlock({ code, language, ext, fileName, pre });
+      }
+      if (testModeResolver()) return { ok: true, blockedInTestMode: true, fileName, ext };
+      const BlobCtor = rootScope && typeof rootScope.Blob === 'function' ? rootScope.Blob : null;
+      const urlApi = rootScope && rootScope.URL && typeof rootScope.URL.createObjectURL === 'function' ? rootScope.URL : null;
+      if (!doc || !BlobCtor || !urlApi) return { ok: false, error: 'DOWNLOAD_UNAVAILABLE' };
+      const blob = new BlobCtor([code], { type: 'text/plain;charset=utf-8' });
+      const url = urlApi.createObjectURL(blob);
+      const anchor = doc.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      const host = doc.body || doc.documentElement;
+      if (host && typeof host.appendChild === 'function') {
+        host.appendChild(anchor);
+        if (typeof anchor.click === 'function') anchor.click();
+        if (typeof host.removeChild === 'function') host.removeChild(anchor);
+      }
+      const revoke = rootScope && typeof rootScope.setTimeout === 'function' ? rootScope.setTimeout : null;
+      if (revoke && typeof urlApi.revokeObjectURL === 'function') revoke(() => urlApi.revokeObjectURL(url), 1000);
+      return { ok: true, blockedInTestMode: false, saved: true, fileName, ext };
+    }
+
+    function dispose() {
+      for (const bar of mountedBars) {
+        if (bar && bar.parentNode && typeof bar.parentNode.removeChild === 'function') {
+          bar.parentNode.removeChild(bar);
+        }
+      }
+      for (const pre of mountedPres) {
+        if (pre && typeof pre.removeAttribute === 'function') {
+          pre.removeAttribute(ENHANCED_PRE_ATTR);
+        }
+        if (pre && typeof pre.getAttribute === 'function' && pre.getAttribute(ENHANCED_PRE_ATTR) === 'true') {
+          pre.removeAttribute(ENHANCED_PRE_ATTR);
+        }
+      }
+      mountedBars.clear();
+      mountedPres.clear();
+    }
+
+    const api = {
+      enhanceAll,
+      saveCodeBlock,
+      openCodeBlockWithEditor,
+      openCodeBlockInEditor: (payload, callOptions) => openCodeBlockInEditor(payload, callOptions),
+      setCopy(nextCopy, nextLang) {
+        if (nextCopy && typeof nextCopy === 'object') copy = nextCopy;
+        if (nextLang != null) lang = normalizeLang(nextLang);
+      },
+      dispose
+    };
+    return api;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 样式
+  // ---------------------------------------------------------------------------
+
+  function buildCommandPaletteAndNavCss() {
+    return `
+#ag-cmdk-nav-root {
+  --ag-cp-bg: rgba(22, 24, 28, 0.86);
+  --ag-cp-panel: rgba(30, 33, 39, 0.78);
+  --ag-cp-border: rgba(255, 255, 255, 0.12);
+  --ag-cp-border-strong: rgba(255, 255, 255, 0.22);
+  --ag-cp-text: #f1f4f8;
+  --ag-cp-muted: rgba(226, 232, 240, 0.62);
+  --ag-cp-accent: #4f8cff;
+  --ag-cp-hover: rgba(255, 255, 255, 0.08);
+  --ag-cp-mark: rgba(79, 140, 255, 0.32);
+  --ag-cp-shadow: 0 24px 64px rgba(0, 0, 0, 0.46);
+  font-family: inherit;
+  color: var(--ag-cp-text);
+}
+#ag-cmdk-nav-root *,
+#ag-cmdk-nav-root *::before,
+#ag-cmdk-nav-root *::after {
+  box-sizing: border-box;
+}
+#ag-cmdk-nav-root .ag-cp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 20px 20px;
+  background: rgba(8, 9, 12, 0.46);
+  backdrop-filter: blur(4px);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  animation: ag-cp-fade-in 140ms ease-out both;
+}
+#ag-cmdk-nav-root .ag-cp-overlay[hidden] {
+  display: none;
+}
+#ag-cmdk-nav-root .ag-cp-panel {
+  width: min(720px, 100%);
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-bg);
+  box-shadow: var(--ag-cp-shadow);
+  backdrop-filter: blur(20px) saturate(1.2);
+  transform-origin: top center;
+  animation: ag-cp-panel-in 160ms ease-out both;
+}
+#ag-cmdk-nav-root .ag-cp-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ag-cp-border);
+}
+#ag-cmdk-nav-root .ag-cp-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-cp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+#ag-cmdk-nav-root .ag-cp-mode-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#ag-cmdk-nav-root .ag-cp-mode-btn.is-active {
+  color: var(--ag-cp-text);
+  background: var(--ag-cp-hover);
+  border-color: var(--ag-cp-border-strong);
+}
+#ag-cmdk-nav-root .ag-cp-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-muted);
+  cursor: pointer;
+}
+#ag-cmdk-nav-root .ag-cp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ag-cp-border);
+}
+#ag-cmdk-nav-root .ag-cp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-cp-chip:hover {
+  opacity: 0.86;
+  transform: translate3d(0, -1px, 0);
+}
+#ag-cmdk-nav-root .ag-cp-chip.is-active {
+  color: var(--ag-cp-text);
+  border-color: var(--ag-cp-accent);
+  background: var(--ag-cp-mark);
+}
+#ag-cmdk-nav-root .ag-cp-chip-count {
+  opacity: 0.7;
+}
+#ag-cmdk-nav-root .ag-cp-select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-panel);
+  color: var(--ag-cp-text);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+#ag-cmdk-nav-root .ag-cp-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#ag-cmdk-nav-root .ag-cp-item {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-text);
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-cp-item:hover,
+#ag-cmdk-nav-root .ag-cp-item.is-selected {
+  background: var(--ag-cp-hover);
+  border-color: var(--ag-cp-border);
+  transform: translate3d(2px, 0, 0);
+}
+#ag-cmdk-nav-root .ag-cp-item-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-cp-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ag-cmdk-nav-root .ag-cp-item-meta,
+#ag-cmdk-nav-root .ag-cp-result-meta {
+  color: var(--ag-cp-muted);
+  font-size: 11px;
+}
+#ag-cmdk-nav-root .ag-cp-result {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+#ag-cmdk-nav-root .ag-cp-result-title {
+  font-size: 13px;
+}
+#ag-cmdk-nav-root .ag-cp-result-snippet {
+  color: var(--ag-cp-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#ag-cmdk-nav-root .ag-cp-hl {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--ag-cp-mark);
+  color: var(--ag-cp-text);
+}
+#ag-cmdk-nav-root .ag-cp-muted {
+  color: var(--ag-cp-muted);
+  font-size: 12px;
+}
+#ag-cmdk-nav-root .ag-cp-empty {
+  padding: 18px 12px;
+  color: var(--ag-cp-muted);
+  font-size: 13px;
+  text-align: center;
+}
+#ag-cmdk-nav-root .ag-cp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ag-cp-border);
+  color: var(--ag-cp-muted);
+  font-size: 11px;
+}
+#ag-cmdk-nav-root .ag-nav-capsule {
+  position: fixed;
+  right: 10px;
+  top: 50%;
+  z-index: 2147481500;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(14px);
+  transform: translate3d(0, -50%, 0);
+  opacity: 0.72;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+#ag-cmdk-nav-root .ag-nav-capsule:hover {
+  opacity: 1;
+  transform: translate3d(-2px, -50%, 0);
+}
+#ag-cmdk-nav-root .ag-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#ag-cmdk-nav-root .ag-nav-btn:hover {
+  background: var(--ag-cp-hover);
+}
+#ag-cmdk-nav-root .ag-cp-drawer {
+  position: fixed;
+  right: 16px;
+  top: 12vh;
+  z-index: 2147481800;
+  width: min(360px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-bg);
+  box-shadow: var(--ag-cp-shadow);
+  backdrop-filter: blur(18px);
+  animation: ag-cp-drawer-in 150ms ease-out both;
+}
+#ag-cmdk-nav-root .ag-cp-drawer[hidden] {
+  display: none;
+}
+#ag-cmdk-nav-root .ag-cp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-row,
+#ag-cmdk-nav-root .ag-sc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--ag-cp-border);
+  font-size: 12px;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-jump {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ag-cp-text);
+  text-align: left;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-remove,
+#ag-cmdk-nav-root .ag-sc-btn,
+#ag-cmdk-nav-root .ag-sc-key,
+#ag-cmdk-nav-root .ag-sc-reset-all {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-muted);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#ag-cmdk-nav-root .ag-sc-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ag-cmdk-nav-root .ag-sc-key.is-recording {
+  color: var(--ag-cp-text);
+  border-color: var(--ag-cp-accent);
+}
+#ag-cmdk-nav-root .ag-cp-conflict {
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(240, 160, 80, 0.42);
+  color: #f0b070;
+  font-size: 11px;
+}
+#ag-cmdk-nav-root .ag-sc-reset-all {
+  margin-top: 10px;
+  width: 100%;
+}
+#ag-cmdk-nav-root .ag-msg-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-muted);
+  cursor: pointer;
+  opacity: 0.32;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-msg-star:hover,
+#ag-cmdk-nav-root .ag-msg-star.is-active {
+  opacity: 1;
+  color: var(--ag-cp-accent);
+  transform: translate3d(0, -1px, 0);
+}
+#ag-cmdk-nav-root .ag-cb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--ag-cp-panel);
+  border: 1px solid var(--ag-cp-border);
+  margin-top: -2px;
+}
+#ag-cmdk-nav-root .ag-cb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-cb-btn:hover {
+  opacity: 0.86;
+  transform: translate3d(0, -1px, 0);
+}
+@media (prefers-color-scheme: light) {
+  #ag-cmdk-nav-root {
+    --ag-cp-bg: rgba(250, 251, 253, 0.9);
+    --ag-cp-panel: rgba(255, 255, 255, 0.86);
+    --ag-cp-border: rgba(15, 23, 42, 0.12);
+    --ag-cp-border-strong: rgba(15, 23, 42, 0.22);
+    --ag-cp-text: #1c2128;
+    --ag-cp-muted: rgba(51, 65, 85, 0.66);
+    --ag-cp-hover: rgba(15, 23, 42, 0.06);
+    --ag-cp-mark: rgba(79, 140, 255, 0.2);
+    --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+  }
+  #ag-cmdk-nav-root .ag-cp-overlay {
+    background: rgba(226, 232, 240, 0.5);
+  }
+}
+#ag-cmdk-nav-root.light-theme,
+.light-theme #ag-cmdk-nav-root,
+[data-theme="light"] #ag-cmdk-nav-root {
+  --ag-cp-bg: rgba(250, 251, 253, 0.9);
+  --ag-cp-panel: rgba(255, 255, 255, 0.86);
+  --ag-cp-border: rgba(15, 23, 42, 0.12);
+  --ag-cp-border-strong: rgba(15, 23, 42, 0.22);
+  --ag-cp-text: #1c2128;
+  --ag-cp-muted: rgba(51, 65, 85, 0.66);
+  --ag-cp-hover: rgba(15, 23, 42, 0.06);
+  --ag-cp-mark: rgba(79, 140, 255, 0.2);
+  --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+}
+#ag-cmdk-nav-root .ag-art-section-title {
+  padding: 8px 14px 4px;
+  font-size: 12px;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-art-section {
+  padding: 0 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#ag-cmdk-nav-root .ag-art-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ag-cp-border);
+  background: var(--ag-cp-panel);
+}
+#ag-cmdk-nav-root .ag-art-row-title {
+  font-size: 12px;
+  color: var(--ag-cp-text);
+}
+#ag-cmdk-nav-root .ag-art-preview {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-art-row-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+#ag-cmdk-nav-root .ag-art-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-cp-border);
+  background: transparent;
+  color: var(--ag-cp-text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-art-btn:hover {
+  opacity: 0.86;
+  transform: translate3d(0, -1px, 0);
+}
+@keyframes ag-cp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ag-cp-panel-in {
+  from { opacity: 0; transform: translate3d(0, -8px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ag-cp-drawer-in {
+  from { opacity: 0; transform: translate3d(16px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ag-cmdk-nav-root .ag-cp-overlay,
+  #ag-cmdk-nav-root .ag-cp-panel,
+  #ag-cmdk-nav-root .ag-cp-drawer,
+  #ag-cmdk-nav-root .ag-nav-capsule,
+  #ag-cmdk-nav-root .ag-cp-item,
+  #ag-cmdk-nav-root .ag-cp-chip,
+  #ag-cmdk-nav-root .ag-msg-star,
+  #ag-cmdk-nav-root .ag-cb-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 命令面板与导航主控制器
+  // ---------------------------------------------------------------------------
+
+  function createCommandPaletteAndNavController(options = {}) {
+    const doc = options.document || (rootScope && rootScope.document) || null;
+    const safeInvoke = (fn, fallback) => {
+      if (typeof fn !== 'function') return fallback;
+      try {
+        const value = fn();
+        return value == null ? fallback : value;
+      } catch {
+        return fallback;
+      }
+    };
+    const initialLangRaw = options.lang != null ? options.lang : safeInvoke(options.getLang, '');
+    let lang = normalizeLang(initialLangRaw);
+    let copy = getCopy(lang);
+    const storage = resolveStorage(options.storage);
+    const envSource = options.env !== undefined
+      ? options.env
+      : (typeof process !== 'undefined' && process.env ? process.env : {});
+    const testMode = options.testMode === true || isTestEnvironment(envSource);
+    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
+    const shortcutManager = options.shortcutManager || createShortcutManager({
+      storage,
+      storageKey: options.shortcutStorageKey || SHORTCUTS_STORAGE_KEY
+    });
+    const bookmarkStore = options.bookmarkStore || createBookmarkStore({
+      storage,
+      storageKey: options.bookmarkStorageKey || BOOKMARKS_STORAGE_KEY
+    });
+    const searchIndex = options.searchIndex || null;
+    const searchBackend = typeof options.searchBackend === 'function' ? options.searchBackend : null;
+    const tagsBackend = typeof options.tagsBackend === 'function' ? options.tagsBackend : null;
+    const getDisplayMode = typeof options.getDisplayMode === 'function' ? options.getDisplayMode : null;
+    const baseHandlers = { ...(options.handlers || {}), ...(options.actionHandlers || {}) };
+    const handlerAliases = {
+      toggleMode: options.onToggleDisplayMode,
+      openStorageCleanup: options.onOpenStorageCleanup,
+      openBatchManage: options.onToggleBatchMode,
+      exportSession: options.onExportCurrentSession,
+      openCommunity: options.onOpenCommunityLounge,
+      openContextSummary: options.onOpenContextInsights,
+      cycleTheme: options.onCycleTheme,
+      setTheme: options.onSetTheme
+    };
+    const actionHandlers = { ...baseHandlers };
+    for (const [name, fn] of Object.entries(handlerAliases)) {
+      if (typeof actionHandlers[name] !== 'function' && typeof fn === 'function') actionHandlers[name] = fn;
+    }
+    const getCurrentSessionId = typeof options.getCurrentSessionId === 'function' ? options.getCurrentSessionId : null;
+    const getCurrentSession = typeof options.getCurrentSession === 'function'
+      ? options.getCurrentSession
+      : (getCurrentSessionId
+        ? () => ({ cascadeId: String(safeInvoke(getCurrentSessionId, '') || '').trim() })
+        : () => null);
+    const getCurrentStepIndex = typeof options.getCurrentStepIndex === 'function' ? options.getCurrentStepIndex : () => null;
+    const getCurrentSessionMessages = typeof options.getCurrentSessionMessages === 'function'
+      ? options.getCurrentSessionMessages
+      : () => [];
+    const onJumpToMessage = typeof options.onJumpToMessage === 'function' ? options.onJumpToMessage : null;
+    const throttleMs = Number.isFinite(Number(options.throttleMs)) ? Math.max(0, Number(options.throttleMs)) : 16;
+    const setTimer = typeof options.setTimeout === 'function' ? options.setTimeout : (typeof setTimeout === 'function' ? setTimeout : null);
+    const clearTimer = typeof options.clearTimeout === 'function' ? options.clearTimeout : (typeof clearTimeout === 'function' ? clearTimeout : null);
+
+    const state = {
+      open: false,
+      mode: 'command',
+      modeOverride: null,
+      input: '',
+      selectedIndex: 0,
+      commandItems: [],
+      searchResults: [],
+      searchTotal: 0,
+      searchError: null,
+      searchPending: false,
+      filters: { tags: [], project: '', timeRange: 'all' },
+      tagCloud: null,
+      shortcutsPanelOpen: false,
+      recordingAction: null,
+      bookmarksPanelOpen: false,
+      artifactsPanelOpen: false,
+      artifacts: { codeBlocks: [], tables: [], totalCodeBlocks: 0, totalTables: 0, total: 0 },
+      lastCopied: null,
+      lastShortcutError: null
+    };
+
+    let pendingSearch = false;
+    let throttleTimer = null;
+    let backendSearchSeq = 0;
+    let activeSearchPromise = null;
+    let activeTagPromise = null;
+    const dom = {
+      root: null,
+      overlay: null,
+      input: null,
+      modeCommandBtn: null,
+      modeSearchBtn: null,
+      filtersEl: null,
+      listEl: null,
+      footerEl: null,
+      bookmarksPanel: null,
+      shortcutsPanel: null,
+      artifactsPanel: null,
+      navCapsule: null,
+      keydownBound: false,
+      enhancer: null
+    };
+
+    const openSnippetBridge = typeof options.openSnippetInEditor === 'function'
+      ? async (payload = {}) => {
+        const code = String(payload.code != null ? payload.code : (payload.content != null ? payload.content : ''));
+        const snippetLang = payload.language || '';
+        const ext = payload.ext || inferCodeExtension(snippetLang);
+        const fileName = payload.fileName || buildCodeBlockFileName(snippetLang, { timestamp: nowFn() });
+        const res = await options.openSnippetInEditor({ content: code, ext, language: snippetLang, fileName, code });
+        if (res && typeof res === 'object') return res;
+        return { ok: Boolean(res), status: res ? 'opened' : 'failed', fileName };
+      }
+      : null;
+
+    const codeEnhancer = createCodeBlockEnhancer({
+      document: doc,
+      lang,
+      copy,
+      testMode: () => testMode,
+      now: nowFn,
+      openCodeBlock: options.openCodeBlock || openSnippetBridge || undefined,
+      editorBridge: options.editorBridge || openSnippetBridge || undefined,
+      editorBackendUrl: options.editorBackendUrl,
+      fetch: options.fetch,
+      onSaveCodeBlock: options.onSaveCodeBlock
+    });
+    dom.enhancer = codeEnhancer;
+
+    function refreshLang() {
+      if (typeof options.getLang !== 'function') return;
+      const nextLang = normalizeLang(safeInvoke(options.getLang, lang));
+      if (nextLang !== lang) {
+        lang = nextLang;
+        copy = getCopy(lang);
+        codeEnhancer.setCopy(copy, lang);
+      }
+    }
+
+    function resolveTheme() {
+      const raw = typeof options.getTheme === 'function' ? safeInvoke(options.getTheme, '') : options.theme;
+      const value = String(raw == null ? '' : raw).toLowerCase();
+      if (value.includes('light')) return 'light';
+      if (value.includes('dark')) return 'dark';
+      return 'system';
+    }
+
+    function applyRootTheme() {
+      if (!dom.root) return;
+      const theme = resolveTheme();
+      dom.root.className = theme === 'light' ? 'ag-cp-nav-root light-theme' : 'ag-cp-nav-root';
+      if (typeof dom.root.setAttribute === 'function') {
+        dom.root.setAttribute('data-ag-cp-theme', theme);
+      }
+    }
+
+    function refreshCommandItems() {
+      const query = state.mode === 'command'
+        ? (state.input.startsWith('>') ? state.input.slice(1) : state.input)
+        : '';
+      state.commandItems = filterCommands(query, { lang });
+    }
+
+    function paletteItems() {
+      const items = state.commandItems.map((cmd) => ({ kind: 'command', ...cmd }));
+      const rawQuery = state.mode === 'command'
+        ? (state.input.startsWith('>') ? state.input.slice(1) : state.input)
+        : state.input;
+      const query = String(rawQuery || '').trim().toLowerCase();
+      if (!query) return items;
+      for (const bm of bookmarkStore.list()) {
+        const haystack = `${bm.preview} ${bm.cascadeId} ${bm.role}`.toLowerCase();
+        if (!haystack.includes(query)) continue;
+        items.push({
+          kind: 'bookmark',
+          id: `bookmark:${bm.id}`,
+          group: 'bookmarks',
+          title: bm.preview || bm.cascadeId,
+          subtitle: bm.cascadeId,
+          bookmark: bm
+        });
+      }
+      return items;
+    }
+
+    function getTagPills() {
+      let cloud = [];
+      if (searchIndex && typeof searchIndex.getTagCloud === 'function') {
+        const res = searchIndex.getTagCloud();
+        cloud = res && Array.isArray(res.cloud) ? res.cloud : [];
+      } else if (Array.isArray(state.tagCloud)) {
+        cloud = state.tagCloud;
+      }
+      return cloud.map((item) => ({
+        tag: item.tag,
+        count: Number(item.count) || 0,
+        active: state.filters.tags.includes(item.tag)
+      }));
+    }
+
+    function getProjectOptions() {
+      const set = new Set();
+      const push = (value) => {
+        const v = String(value == null ? '' : value).trim();
+        if (v) set.add(v);
+      };
+      if (Array.isArray(options.projects)) {
+        for (const p of options.projects) {
+          if (p && typeof p === 'object') push(p.name || p.projectName || p.path);
+          else push(p);
+        }
+      }
+      for (const res of state.searchResults) push(res.projectName);
+      return [...set].sort((a, b) => a.localeCompare(b));
+    }
+
+    function buildSearchSpec() {
+      const timeRange = state.filters.timeRange && state.filters.timeRange !== 'all'
+        ? state.filters.timeRange
+        : null;
+      return {
+        keyword: state.input,
+        tags: state.filters.tags.slice(),
+        project: state.filters.project || undefined,
+        timeRange,
+        now: nowFn(),
+        maxHitsPerSession: 4
+      };
+    }
+
+    function applySearchResponse(res) {
+      state.searchPending = false;
+      if (!res || res.ok === false) {
+        state.searchError = res && res.error ? String(res.error) : 'SEARCH_FAILED';
+        state.searchResults = [];
+        state.searchTotal = 0;
+        return state.searchResults;
+      }
+      const payload = res && res.result && typeof res.result === 'object' && Array.isArray(res.result.results)
+        ? res.result
+        : res;
+      state.searchResults = Array.isArray(payload.results) ? payload.results : [];
+      state.searchTotal = Number(payload.total) || state.searchResults.length;
+      state.selectedIndex = Math.min(state.selectedIndex, Math.max(0, state.searchResults.length - 1));
+      return state.searchResults;
+    }
+
+    function runSearchNow() {
+      state.searchError = null;
+      if (!searchIndex || typeof searchIndex.searchSessions !== 'function') {
+        if (!searchBackend) {
+          state.searchResults = [];
+          state.searchTotal = 0;
+          state.searchPending = false;
+          return state.searchResults;
+        }
+        const spec = buildSearchSpec();
+        backendSearchSeq += 1;
+        const seq = backendSearchSeq;
+        let maybe;
+        try {
+          maybe = searchBackend(spec);
+        } catch (err) {
+          state.searchPending = false;
+          state.searchError = String(err && err.message ? err.message : err);
+          state.searchResults = [];
+          state.searchTotal = 0;
+          return state.searchResults;
+        }
+        if (maybe && typeof maybe.then === 'function') {
+          state.searchPending = true;
+          activeSearchPromise = maybe.then((res) => {
+            if (seq !== backendSearchSeq) return state.searchResults;
+            const out = applySearchResponse(res);
+            if (state.open && state.mode === 'search') {
+              renderPaletteList();
+              renderPaletteFooter();
+            }
+            return out;
+          }).catch((err) => {
+            if (seq !== backendSearchSeq) return state.searchResults;
+            state.searchPending = false;
+            state.searchError = String(err && err.message ? err.message : err);
+            state.searchResults = [];
+            state.searchTotal = 0;
+            if (state.open && state.mode === 'search') {
+              renderPaletteList();
+              renderPaletteFooter();
+            }
+            return state.searchResults;
+          });
+          return state.searchResults;
+        }
+        return applySearchResponse(maybe);
+      }
+      const spec = buildSearchSpec();
+      let res;
+      try {
+        res = searchIndex.searchSessions(spec);
+      } catch (err) {
+        state.searchPending = false;
+        state.searchError = String(err && err.message ? err.message : err);
+        state.searchResults = [];
+        state.searchTotal = 0;
+        return state.searchResults;
+      }
+      return applySearchResponse(res);
+    }
+
+    async function waitForSearch() {
+      if (activeSearchPromise) {
+        try { await activeSearchPromise; } catch { }
+      }
+      return state.searchResults.slice();
+    }
+
+    async function refreshTagCloud() {
+      if (!tagsBackend) return state.tagCloud || [];
+      if (activeTagPromise) return activeTagPromise;
+      activeTagPromise = Promise.resolve()
+        .then(() => tagsBackend({ action: 'cloud' }))
+        .then((res) => {
+          const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+          const cloud = payload && Array.isArray(payload.cloud) ? payload.cloud : [];
+          state.tagCloud = cloud.map((item) => ({ tag: item.tag, count: Number(item.count) || 0 }));
+          if (state.open) renderAll();
+          return state.tagCloud;
+        })
+        .catch(() => state.tagCloud || [])
+        .finally(() => {
+          activeTagPromise = null;
+        });
+      return activeTagPromise;
+    }
+
+    function scheduleSearch() {
+      pendingSearch = true;
+      if (throttleTimer || !setTimer) return;
+      throttleTimer = setTimer(() => {
+        throttleTimer = null;
+        if (!pendingSearch) return;
+        pendingSearch = false;
+        runSearchNow();
+        renderPaletteList();
+        renderPaletteFooter();
+      }, throttleMs);
+    }
+
+    function flushPendingSearch() {
+      if (throttleTimer && clearTimer) {
+        clearTimer(throttleTimer);
+        throttleTimer = null;
+      }
+      if (pendingSearch) {
+        pendingSearch = false;
+        runSearchNow();
+      }
+      renderPaletteList();
+      renderPaletteFooter();
+      return state.searchResults;
+    }
+
+    function resolveModeForInput(value, override) {
+      const raw = String(value == null ? '' : value);
+      if (raw.startsWith('>')) return 'command';
+      if (override === 'command' || override === 'search') return override;
+      return raw.trim() === '' ? 'command' : 'search';
+    }
+
+    function setPaletteInput(rawValue) {
+      const value = String(rawValue == null ? '' : rawValue);
+      state.input = value;
+      const prefixed = value.startsWith('>');
+      if (prefixed) state.modeOverride = null;
+      state.mode = resolveModeForInput(value, state.modeOverride);
+      state.selectedIndex = 0;
+      if (state.mode === 'command') {
+        refreshCommandItems();
+        state.searchError = null;
+        renderPaletteList();
+        renderPaletteFilters();
+        renderPaletteFooter();
+        renderModeButtons();
+      } else {
+        state.commandItems = [];
+        renderPaletteList();
+        renderPaletteFilters();
+        renderModeButtons();
+        scheduleSearch();
+      }
+      if (dom.input && dom.input.value !== state.input) dom.input.value = state.input;
+      if (dom.input && dom.input.setAttribute) {
+        dom.input.setAttribute('placeholder', state.mode === 'command' ? copy.commandPlaceholder : copy.searchPlaceholder);
+      }
+      return getPaletteState();
+    }
+
+    function setPaletteMode(mode) {
+      const next = mode === 'search' ? 'search' : 'command';
+      let value = state.input;
+      if (value.startsWith('>')) value = value.slice(1);
+      state.modeOverride = next;
+      state.input = value;
+      state.mode = next;
+      state.selectedIndex = 0;
+      if (next === 'command') {
+        refreshCommandItems();
+        state.searchError = null;
+        renderPaletteList();
+        renderPaletteFilters();
+        renderModeButtons();
+        renderPaletteFooter();
+      } else {
+        state.commandItems = [];
+        renderPaletteFilters();
+        renderModeButtons();
+        scheduleSearch();
+        renderPaletteList();
+        renderPaletteFooter();
+      }
+      if (dom.input) dom.input.value = state.input;
+      return getPaletteState();
+    }
+
+    function togglePaletteMode() {
+      return setPaletteMode(state.mode === 'command' ? 'search' : 'command');
+    }
+
+    function openPalette(openOptions = {}) {
+      refreshLang();
+      state.open = true;
+      state.shortcutsPanelOpen = false;
+      state.bookmarksPanelOpen = false;
+      state.artifactsPanelOpen = false;
+      if (typeof openOptions.mode === 'string') {
+        state.modeOverride = openOptions.mode === 'search' ? 'search' : 'command';
+      }
+      state.input = '';
+      state.selectedIndex = 0;
+      setPaletteInput(openOptions.input != null ? openOptions.input : '');
+      renderAll();
+      focusPaletteInput();
+      if (tagsBackend) refreshTagCloud();
+      return getPaletteState();
+    }
+
+    function closePalette() {
+      state.open = false;
+      state.recordingAction = null;
+      renderAll();
+      return true;
+    }
+
+    function togglePalette() {
+      if (state.open) {
+        closePalette();
+        return false;
+      }
+      openPalette();
+      return true;
+    }
+
+    const boundTriggers = new Set();
+
+    function onTriggerClick(event) {
+      safePrevent(event);
+      togglePalette();
+    }
+
+    function bindSearchTrigger(element) {
+      if (!element || typeof element.addEventListener !== 'function') return false;
+      if (boundTriggers.has(element)) return true;
+      element.addEventListener('click', onTriggerClick);
+      boundTriggers.add(element);
+      return true;
+    }
+
+    function attachSearchTriggers(scope) {
+      const target = scope || doc;
+      if (!target || typeof target.querySelectorAll !== 'function') return 0;
+      const nodes = target.querySelectorAll('[data-ag-cmd-search-trigger]');
+      let count = 0;
+      for (const node of nodes) {
+        if (bindSearchTrigger(node)) count += 1;
+      }
+      return count;
+    }
+
+    function focusPaletteInput() {
+      if (dom.input && typeof dom.input.focus === 'function') {
+        try { dom.input.focus(); } catch { }
+      }
+    }
+
+    function getPaletteState() {
+      return {
+        open: state.open,
+        mode: state.mode,
+        modeOverride: state.modeOverride,
+        input: state.input,
+        selectedIndex: state.selectedIndex,
+        commandItems: state.commandItems.slice(),
+        paletteItems: paletteItems(),
+        searchResults: state.searchResults.slice(),
+        searchTotal: state.searchTotal,
+        searchError: state.searchError,
+        searchPending: state.searchPending,
+        displayMode: getDisplayMode ? String(safeInvoke(getDisplayMode, '') || '') : '',
+        filters: {
+          tags: state.filters.tags.slice(),
+          project: state.filters.project,
+          timeRange: state.filters.timeRange
+        },
+        tagPills: getTagPills(),
+        projectOptions: getProjectOptions(),
+        shortcutsPanelOpen: state.shortcutsPanelOpen,
+        recordingAction: state.recordingAction,
+        bookmarksPanelOpen: state.bookmarksPanelOpen,
+        artifactsPanelOpen: state.artifactsPanelOpen,
+        lastShortcutError: state.lastShortcutError
+      };
+    }
+
+    function applyFilterChange() {
+      state.selectedIndex = 0;
+      if (state.open && state.mode === 'search') scheduleSearch();
+      renderAll();
+      return getPaletteState();
+    }
+
+    function toggleTagFilter(rawTag) {
+      const tag = normalizeLocalTag(rawTag);
+      if (!tag) return state.filters.tags.slice();
+      const idx = state.filters.tags.indexOf(tag);
+      if (idx >= 0) state.filters.tags.splice(idx, 1);
+      else state.filters.tags.push(tag);
+      applyFilterChange();
+      return state.filters.tags.slice();
+    }
+
+    function setFilters(patch = {}) {
+      if (Array.isArray(patch.tags)) {
+        const tags = [];
+        for (const raw of patch.tags) {
+          const tag = normalizeLocalTag(raw);
+          if (tag && !tags.includes(tag)) tags.push(tag);
+        }
+        state.filters.tags = tags;
+      }
+      if (patch.project !== undefined) {
+        state.filters.project = String(patch.project == null ? '' : patch.project).trim();
+      }
+      if (patch.timeRange !== undefined) {
+        const tr = patch.timeRange;
+        if (tr == null || tr === '' || tr === 'all') state.filters.timeRange = 'all';
+        else if (typeof tr === 'string' && ['today', '7d', '30d'].includes(tr)) state.filters.timeRange = tr;
+        else if (typeof tr === 'object') state.filters.timeRange = tr;
+      }
+      return applyFilterChange();
+    }
+
+    function setProjectFilter(project) {
+      return setFilters({ project });
+    }
+
+    function setTimeRangeFilter(timeRange) {
+      return setFilters({ timeRange });
+    }
+
+    function executeCommand(commandId, execOptions = {}) {
+      const cmd = COMMANDS.find((item) => item.id === commandId);
+      if (!cmd) return { ok: false, id: commandId, error: 'UNKNOWN_COMMAND' };
+      const args = typeof cmd.args === 'function' ? cmd.args() : (cmd.args ? { ...cmd.args } : {});
+      if (cmd.internal) {
+        let result;
+        if (cmd.internal === 'nav.prevQuestion') result = jumpToQuestion('prev');
+        else if (cmd.internal === 'nav.nextQuestion') result = jumpToQuestion('next');
+        else if (cmd.internal === 'bookmark.toggle') result = toggleBookmarkAt({});
+        else if (cmd.internal === 'bookmarks.list') result = openBookmarksPanel();
+        else if (cmd.internal === 'shortcuts.customize') result = openShortcutPanel();
+        else if (cmd.internal === 'artifacts.extract') result = openArtifactsPanel();
+        else result = { ok: false, error: 'UNKNOWN_INTERNAL_ACTION' };
+        return { ok: true, id: cmd.id, result };
+      }
+      const handler = cmd.handler ? actionHandlers[cmd.handler] : null;
+      if (typeof handler !== 'function') {
+        return { ok: false, id: cmd.id, error: 'HANDLER_UNAVAILABLE', handler: cmd.handler || '' };
+      }
+      try {
+        const result = handler(args, { command: cmd, controller: api, session: getCurrentSession() });
+        if (state.open && !execOptions.keepPaletteOpen) {
+          state.open = false;
+          renderAll();
+        }
+        return { ok: true, id: cmd.id, result };
+      } catch (err) {
+        return { ok: false, id: cmd.id, error: 'HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    function selectPaletteItem(index) {
+      const items = paletteItems();
+      const idx = Number.isInteger(index) ? index : state.selectedIndex;
+      const item = items[idx];
+      if (!item) return { ok: false, error: 'NO_ITEM' };
+      if (item.kind === 'bookmark') return jumpToBookmark(item.bookmark.id);
+      return executeCommand(item.id);
+    }
+
+    function selectSearchResult(resultOrId, hit) {
+      let result = resultOrId;
+      if (typeof resultOrId === 'string') {
+        result = state.searchResults.find((item) => item.cascadeId === resultOrId) || { cascadeId: resultOrId, messageHits: [] };
+      }
+      if (!result || !result.cascadeId) return { ok: false, error: 'RESULT_NOT_FOUND' };
+      if (!onJumpToMessage) return { ok: false, error: 'JUMP_HANDLER_UNAVAILABLE' };
+      const targetHit = hit || (Array.isArray(result.messageHits) && result.messageHits.length ? result.messageHits[0] : null);
+      const payload = {
+        cascadeId: result.cascadeId,
+        stepIndex: targetHit && targetHit.stepIndex != null ? targetHit.stepIndex : null,
+        turnIndex: targetHit && targetHit.turnIndex != null ? targetHit.turnIndex : null,
+        query: state.input,
+        source: hit ? 'search-hit' : 'search-result'
+      };
+      try {
+        onJumpToMessage(payload);
+      } catch (err) {
+        return { ok: false, error: 'JUMP_HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
+      }
+      state.open = false;
+      state.selectedIndex = 0;
+      renderAll();
+      return { ok: true, target: payload, result };
+    }
+
+    function moveSelection(delta) {
+      const length = state.mode === 'search' ? state.searchResults.length : paletteItems().length;
+      if (!length) return state.selectedIndex;
+      const next = (state.selectedIndex + delta + length) % length;
+      state.selectedIndex = next;
+      renderPaletteList();
+      return next;
+    }
+
+    // ------------------------- 书签 -------------------------
+
+    function resolveActiveSession() {
+      const session = getCurrentSession();
+      if (typeof session === 'string') {
+        const cascadeId = session.trim();
+        return cascadeId ? { cascadeId } : {};
+      }
+      if (!session || typeof session !== 'object') return {};
+      const cascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
+      return cascadeId && !session.cascadeId ? { ...session, cascadeId } : session;
+    }
+
+    function toggleBookmarkAt(bookmarkInput = {}) {
+      const session = resolveActiveSession();
+      const cascadeId = String(bookmarkInput.cascadeId || session.cascadeId || '').trim();
+      if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+      let stepIndex = bookmarkInput.stepIndex;
+      if (stepIndex == null) stepIndex = getCurrentStepIndex();
+      if (stepIndex != null && !Number.isFinite(Number(stepIndex))) stepIndex = null;
+      let turnIndex = bookmarkInput.turnIndex != null && Number.isFinite(Number(bookmarkInput.turnIndex))
+        ? Math.trunc(Number(bookmarkInput.turnIndex))
+        : null;
+      const messages = getCurrentSessionMessages() || [];
+      let message = null;
+      if (stepIndex != null) {
+        message = messages.find((m) => m && m.stepIndex != null && Number(m.stepIndex) === Math.trunc(Number(stepIndex))) || null;
+      }
+      if (!message && turnIndex != null) {
+        message = messages.find((m) => m && m.turnIndex != null && Number(m.turnIndex) === turnIndex && (!bookmarkInput.role || m.role === bookmarkInput.role)) || null;
+      }
+      if (turnIndex == null && message && message.turnIndex != null && Number.isFinite(Number(message.turnIndex))) {
+        turnIndex = Math.trunc(Number(message.turnIndex));
+      }
+      const normalizedStep = stepIndex != null ? Math.trunc(Number(stepIndex)) : null;
+      if (normalizedStep == null && turnIndex == null) return { ok: false, error: 'MISSING_MESSAGE_POSITION' };
+      const payload = {
+        cascadeId,
+        stepIndex: normalizedStep,
+        turnIndex,
+        role: bookmarkInput.role || (message && message.role) || 'user',
+        preview: bookmarkInput.preview || (message && message.text) || session.title || '',
+        createdAt: bookmarkInput.createdAt != null ? bookmarkInput.createdAt : nowFn()
+      };
+      const result = bookmarkStore.toggle(payload);
+      renderAll();
+      refreshStarStates();
+      return result;
+    }
+
+    function removeBookmark(id) {
+      const result = bookmarkStore.remove(String(id == null ? '' : id));
+      renderAll();
+      refreshStarStates();
+      return result;
+    }
+
+    function getBookmarks(cascadeId) {
+      return bookmarkStore.list(cascadeId);
+    }
+
+    function jumpToBookmark(idOrBookmark) {
+      const bookmark = typeof idOrBookmark === 'string'
+        ? bookmarkStore.getById(idOrBookmark)
+        : (idOrBookmark && typeof idOrBookmark === 'object' ? idOrBookmark : null);
+      if (!bookmark || !bookmark.cascadeId) return { ok: false, error: 'BOOKMARK_NOT_FOUND' };
+      if (!onJumpToMessage) return { ok: false, error: 'JUMP_HANDLER_UNAVAILABLE' };
+      const payload = {
+        cascadeId: bookmark.cascadeId,
+        stepIndex: bookmark.stepIndex,
+        turnIndex: bookmark.turnIndex,
+        bookmarkId: bookmark.id,
+        source: 'bookmark'
+      };
+      try {
+        onJumpToMessage(payload);
+      } catch (err) {
+        return { ok: false, error: 'JUMP_HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
+      }
+      state.bookmarksPanelOpen = false;
+      state.open = false;
+      renderAll();
+      return { ok: true, bookmark, target: payload };
+    }
+
+    function openBookmarksPanel() {
+      state.bookmarksPanelOpen = true;
+      state.shortcutsPanelOpen = false;
+      state.open = false;
+      renderAll();
+      return { ok: true, open: true };
+    }
+
+    function closeBookmarksPanel() {
+      state.bookmarksPanelOpen = false;
+      renderAll();
+      return true;
+    }
+
+    // ------------------------- 会话内提问导航 -------------------------
+
+    function getUserTurns(messages) {
+      const list = Array.isArray(messages) ? messages : [];
+      return list
+        .filter((m) => m && (m.role === 'user' || m.role === 'USER_INPUT') && m.stepIndex != null && Number.isFinite(Number(m.stepIndex)))
+        .map((m) => ({ ...m, stepIndex: Math.trunc(Number(m.stepIndex)) }))
+        .sort((a, b) => a.stepIndex - b.stepIndex);
+    }
+
+    function jumpToQuestion(direction) {
+      const session = resolveActiveSession();
+      const cascadeId = String(session.cascadeId || '').trim();
+      if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+      if (!onJumpToMessage) return { ok: false, error: 'JUMP_HANDLER_UNAVAILABLE' };
+      const turns = getUserTurns(getCurrentSessionMessages());
+      if (!turns.length) return { ok: false, error: 'NO_USER_TURNS' };
+      const rawCurrent = getCurrentStepIndex();
+      const hasCurrent = rawCurrent != null && rawCurrent !== '' && Number.isFinite(Number(rawCurrent));
+      const currentStep = hasCurrent ? Number(rawCurrent) : null;
+      let targetIdx = -1;
+      if (direction === 'prev') {
+        if (!hasCurrent) {
+          targetIdx = turns.length - 1;
+        } else {
+          for (let i = 0; i < turns.length; i += 1) {
+            if (turns[i].stepIndex < currentStep) targetIdx = i;
+          }
+        }
+      } else if (!hasCurrent) {
+        targetIdx = 0;
+      } else {
+        targetIdx = turns.findIndex((item) => item.stepIndex > currentStep);
+      }
+      if (targetIdx < 0 || targetIdx >= turns.length) {
+        return { ok: false, error: 'NO_TARGET', direction };
+      }
+      const target = turns[targetIdx];
+      const payload = {
+        cascadeId,
+        stepIndex: target.stepIndex,
+        turnIndex: target.turnIndex != null ? target.turnIndex : null,
+        source: direction === 'prev' ? 'nav-prev' : 'nav-next'
+      };
+      try {
+        onJumpToMessage(payload);
+      } catch (err) {
+        return { ok: false, error: 'JUMP_HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
+      }
+      state.open = false;
+      renderAll();
+      return { ok: true, direction, target: payload };
+    }
+
+    // ------------------------- 标签操作 -------------------------
+
+    function addCurrentSessionTag(rawTag) {
+      const session = resolveActiveSession();
+      const cascadeId = String(session.cascadeId || '').trim();
+      if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+      if (searchIndex && typeof searchIndex.addTag === 'function') {
+        const result = searchIndex.addTag(cascadeId, rawTag);
+        if (state.open && state.mode === 'search') scheduleSearch();
+        renderAll();
+        return result;
+      }
+      if (tagsBackend) {
+        return Promise.resolve()
+          .then(() => tagsBackend({ action: 'add', cascadeId, tag: rawTag }))
+          .then((res) => {
+            const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+            refreshTagCloud();
+            if (state.open && state.mode === 'search') scheduleSearch();
+            renderAll();
+            return payload;
+          })
+          .catch((err) => ({ ok: false, error: String(err && err.message ? err.message : err) }));
+      }
+      return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
+    }
+
+    function removeCurrentSessionTag(rawTag) {
+      const session = resolveActiveSession();
+      const cascadeId = String(session.cascadeId || '').trim();
+      if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+      if (searchIndex && typeof searchIndex.removeTag === 'function') {
+        const result = searchIndex.removeTag(cascadeId, rawTag);
+        if (state.open && state.mode === 'search') scheduleSearch();
+        renderAll();
+        return result;
+      }
+      if (tagsBackend) {
+        return Promise.resolve()
+          .then(() => tagsBackend({ action: 'remove', cascadeId, tag: rawTag }))
+          .then((res) => {
+            const payload = res && res.result && typeof res.result === 'object' ? res.result : res;
+            refreshTagCloud();
+            if (state.open && state.mode === 'search') scheduleSearch();
+            renderAll();
+            return payload;
+          })
+          .catch((err) => ({ ok: false, error: String(err && err.message ? err.message : err) }));
+      }
+      return { ok: false, error: 'TAG_STORE_UNAVAILABLE' };
+    }
+
+    async function reindex(indexOptions = {}) {
+      if (!searchIndex || typeof searchIndex.indexAll !== 'function') {
+        return { ok: false, error: 'SEARCH_INDEX_UNAVAILABLE' };
+      }
+      const summary = await searchIndex.indexAll(indexOptions);
+      if (state.open && state.mode === 'search') runSearchNow();
+      renderAll();
+      return { ok: true, summary };
+    }
+
+    // ------------------------- 代码块与表格提取抽屉 -------------------------
+
+    function extractCurrentSessionArtifacts(messagesOverride) {
+      const messages = messagesOverride !== undefined ? messagesOverride : (getCurrentSessionMessages() || []);
+      const extracted = extractSessionArtifacts(messages);
+      state.artifacts = extracted;
+      return extracted;
+    }
+
+    function openArtifactsPanel(messagesOverride) {
+      extractCurrentSessionArtifacts(messagesOverride);
+      state.artifactsPanelOpen = true;
+      state.bookmarksPanelOpen = false;
+      state.shortcutsPanelOpen = false;
+      state.open = false;
+      renderAll();
+      return {
+        ok: true,
+        open: true,
+        codeBlocks: state.artifacts.codeBlocks.length,
+        tables: state.artifacts.tables.length,
+        total: state.artifacts.total
+      };
+    }
+
+    function closeArtifactsPanel() {
+      state.artifactsPanelOpen = false;
+      renderAll();
+      return true;
+    }
+
+    function getArtifactsState() {
+      return {
+        open: state.artifactsPanelOpen,
+        codeBlocks: state.artifacts.codeBlocks.map((block) => ({ ...block })),
+        tables: state.artifacts.tables.map((table) => ({ ...table, rows: table.rows.map((row) => row.slice()) })),
+        totalCodeBlocks: state.artifacts.codeBlocks.length,
+        totalTables: state.artifacts.tables.length,
+        lastCopied: state.lastCopied ? { ...state.lastCopied } : null
+      };
+    }
+
+    function resolveArtifactCopyTarget(kind, index, format) {
+      const idx = Number(index);
+      if (!Number.isInteger(idx) || idx < 0) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+      if (kind === 'code') {
+        const block = state.artifacts.codeBlocks[idx];
+        if (!block) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+        return { ok: true, text: block.code, format: 'code' };
+      }
+      if (kind === 'table') {
+        const table = state.artifacts.tables[idx];
+        if (!table) return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+        const fmt = format === 'md' || format === 'markdown' ? 'markdown' : 'tsv';
+        return {
+          ok: true,
+          text: fmt === 'markdown' ? table.markdown : tableToTsv(table),
+          format: fmt
+        };
+      }
+      return { ok: false, error: 'ARTIFACT_NOT_FOUND' };
+    }
+
+    async function writeClipboardText(text) {
+      if (typeof options.writeClipboard === 'function') {
+        try {
+          const res = await options.writeClipboard(text);
+          if (res === false) return { ok: false, error: 'CLIPBOARD_FAILED' };
+          return { ok: true, copied: true, text };
+        } catch (err) {
+          return { ok: false, error: String(err && err.message ? err.message : err), text };
+        }
+      }
+      const nav = rootScope && rootScope.navigator;
+      if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+        try {
+          await nav.clipboard.writeText(text);
+          return { ok: true, copied: true, text };
+        } catch (err) {
+          return { ok: false, error: String(err && err.message ? err.message : err), text };
+        }
+      }
+      return { ok: false, error: 'CLIPBOARD_UNAVAILABLE', text };
+    }
+
+    async function copyArtifact(kind, index, format) {
+      const target = resolveArtifactCopyTarget(kind, index, format);
+      if (!target.ok) return target;
+      const res = await writeClipboardText(target.text);
+      if (res.ok) {
+        state.lastCopied = {
+          kind: String(kind),
+          index: Number(index),
+          format: target.format,
+          at: nowFn()
+        };
+      }
+      return { ...res, format: target.format, length: target.text.length };
+    }
+
+    // ------------------------- 快捷键面板 -------------------------
+
+    function getShortcutList() {
+      const all = shortcutManager.getAll();
+      return DEFAULT_SHORTCUTS.map((item) => ({
+        action: item.action,
+        combo: all[item.action] || item.combo,
+        defaultCombo: normalizeShortcut(item.combo) || item.combo,
+        label: lang === 'en' ? item.en : item.zh,
+        isDefault: (all[item.action] || item.combo) === (normalizeShortcut(item.combo) || item.combo)
+      }));
+    }
+
+    function openShortcutPanel() {
+      state.shortcutsPanelOpen = true;
+      state.bookmarksPanelOpen = false;
+      state.open = false;
+      state.recordingAction = null;
+      renderAll();
+      return { ok: true, open: true };
+    }
+
+    function closeShortcutPanel() {
+      state.shortcutsPanelOpen = false;
+      state.recordingAction = null;
+      renderAll();
+      return true;
+    }
+
+    function beginShortcutRecording(actionId) {
+      if (!actionId) return false;
+      state.recordingAction = String(actionId);
+      state.lastShortcutError = null;
+      renderAll();
+      return true;
+    }
+
+    function cancelShortcutRecording() {
+      state.recordingAction = null;
+      renderAll();
+      return true;
+    }
+
+    function recordShortcut(actionId, comboOrEvent) {
+      const result = shortcutManager.record(actionId || state.recordingAction, comboOrEvent);
+      if (result.ok) {
+        state.recordingAction = null;
+        state.lastShortcutError = null;
+      } else if (result.error === 'SHORTCUT_CONFLICT') {
+        state.lastShortcutError = result;
+      }
+      renderAll();
+      return result;
+    }
+
+    function resetShortcuts(actionId) {
+      const result = actionId ? shortcutManager.resetAction(actionId) : shortcutManager.resetAll();
+      state.recordingAction = null;
+      state.lastShortcutError = null;
+      renderAll();
+      return result;
+    }
+
+    function getShortcuts() {
+      return shortcutManager.getAll();
+    }
+
+    function getShortcutConflicts() {
+      return shortcutManager.getConflicts();
+    }
+
+    function isEditableTarget(target) {
+      if (!target || typeof target !== 'object') return false;
+      const tag = String(target.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable === true) return true;
+      if (typeof target.getAttribute === 'function' && target.getAttribute('contenteditable') === 'true') return true;
+      return false;
+    }
+
+    function safePrevent(event) {
+      if (!event || typeof event !== 'object') return;
+      if (typeof event.preventDefault === 'function') event.preventDefault();
+      if (typeof event.stopPropagation === 'function') event.stopPropagation();
+    }
+
+    function handleKeyDown(event) {
+      if (!event || typeof event !== 'object') return false;
+      if (state.recordingAction) {
+        const key = String(event.key == null ? '' : event.key);
+        if (key === 'Escape' || key === 'Esc') {
+          safePrevent(event);
+          cancelShortcutRecording();
+          return true;
+        }
+        if (['Control', 'Alt', 'Shift', 'Meta'].includes(key)) return true;
+        safePrevent(event);
+        recordShortcut(state.recordingAction, event);
+        return true;
+      }
+      if (state.artifactsPanelOpen && (event.key === 'Escape' || event.key === 'Esc')) {
+        safePrevent(event);
+        closeArtifactsPanel();
+        return true;
+      }
+      if (state.open) {
+        if (event.key === 'Escape' || event.key === 'Esc') {
+          safePrevent(event);
+          closePalette();
+          return true;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          safePrevent(event);
+          moveSelection(event.key === 'ArrowDown' ? 1 : -1);
+          return true;
+        }
+        if (event.key === 'Enter') {
+          safePrevent(event);
+          if (state.mode === 'search') {
+            const selected = state.searchResults[state.selectedIndex];
+            if (selected) selectSearchResult(selected, null);
+          } else {
+            selectPaletteItem(state.selectedIndex);
+          }
+          return true;
+        }
+        if (event.key === 'Tab') {
+          safePrevent(event);
+          togglePaletteMode();
+          return true;
+        }
+      }
+      const action = shortcutManager.match(event);
+      if (!action) return false;
+      // 普通单键打字不进入全局快捷键链路；可编辑区域仅响应带修饰键的快捷组合
+      if (isEditableTarget(event.target) && !event.ctrlKey && !event.altKey && !event.metaKey) return false;
+      if (action === 'palette.open') {
+        safePrevent(event);
+        togglePalette();
+        return true;
+      }
+      if (action === 'nav.prevQuestion') {
+        safePrevent(event);
+        jumpToQuestion('prev');
+        return true;
+      }
+      if (action === 'nav.nextQuestion') {
+        safePrevent(event);
+        jumpToQuestion('next');
+        return true;
+      }
+      if (action === 'bookmark.toggle') {
+        safePrevent(event);
+        toggleBookmarkAt({});
+        return true;
+      }
+      if (action === 'mode.toggle') {
+        safePrevent(event);
+        executeCommand('mode.toggle');
+        return true;
+      }
+      if (action === 'storage.cleanup') {
+        safePrevent(event);
+        executeCommand('storage.cleanup');
+        return true;
+      }
+      return false;
+    }
+
+    // ------------------------- 代码块增强入口 -------------------------
+
+    function enhanceCodeBlocks(scope) {
+      return codeEnhancer.enhanceAll(scope);
+    }
+
+    async function saveCodeBlock(payloadOrPre = {}) {
+      const payload = payloadOrPre && typeof payloadOrPre.getAttribute === 'function'
+        ? { pre: payloadOrPre }
+        : payloadOrPre;
+      return codeEnhancer.saveCodeBlock(payload);
+    }
+
+    async function openCodeBlockWithEditor(payloadOrPre = {}, callOptions = {}) {
+      const payload = payloadOrPre && typeof payloadOrPre.getAttribute === 'function'
+        ? { pre: payloadOrPre }
+        : payloadOrPre;
+      const callEnv = callOptions.env !== undefined ? callOptions.env : envSource;
+      if (testMode || callOptions.testMode === true || isTestEnvironment(callEnv)) {
+        return { ok: true, blockedInTestMode: true };
+      }
+      const pre = payload.pre || null;
+      const code = payload.code != null ? String(payload.code) : extractCodeBlockText(pre);
+      const language = payload.language != null ? payload.language : detectCodeBlockLanguage(pre);
+      if (!code.trim()) return { ok: false, error: 'EMPTY_CODE_BLOCK' };
+      return openCodeBlockInEditor(
+        {
+          code,
+          language,
+          fileName: payload.fileName || buildCodeBlockFileName(language, { timestamp: nowFn() })
+        },
+        {
+          ...callOptions,
+          env: options.env !== undefined ? options.env : { AG_METER_TEST_MODE: '0', NODE_TEST_CONTEXT: '' },
+          testMode: false,
+          openCodeBlock: options.openCodeBlock || openSnippetBridge || undefined,
+          editorBridge: options.editorBridge || openSnippetBridge || undefined,
+          fetch: options.fetch,
+          backendUrl: options.editorBackendUrl,
+          editorBackendUrl: options.editorBackendUrl,
+          now: nowFn()
+        }
+      );
+    }
+
+    // ------------------------- 标记渲染 -------------------------
+
+    function renderPaletteFiltersMarkup() {
+      const tags = getTagPills();
+      const tagHtml = tags.length
+        ? tags.map((item) => (
+          `<button type="button" class="ag-cp-chip${item.active ? ' is-active' : ''}" data-ag-tag-pill="${escapeHtml(item.tag)}">#${escapeHtml(item.tag)}<span class="ag-cp-chip-count">${item.count}</span></button>`
+        )).join('')
+        : `<span class="ag-cp-muted">${escapeHtml(copy.noTags)}</span>`;
+      const projectOptions = getProjectOptions();
+      const projectHtml = [
+        `<option value="">${escapeHtml(copy.allProjects)}</option>`,
+        ...projectOptions.map((name) => `<option value="${escapeHtml(name)}"${state.filters.project === name ? ' selected' : ''}>${escapeHtml(name)}</option>`)
+      ].join('');
+      const timeHtml = TIME_RANGE_PRESETS.map((preset) => {
+        const label = lang === 'en' ? preset.en : preset.zh;
+        const active = state.filters.timeRange === preset.key || (preset.key === 'all' && (!state.filters.timeRange || state.filters.timeRange === 'all'));
+        return `<button type="button" class="ag-cp-chip${active ? ' is-active' : ''}" data-ag-time-range="${preset.key}">${escapeHtml(label)}</button>`;
+      }).join('');
+      return `<span class="ag-cp-muted">${escapeHtml(copy.tagCloud)}</span>${tagHtml}<select class="ag-cp-select" data-ag-cp-project="1" aria-label="${escapeHtml(copy.allProjects)}">${projectHtml}</select>${timeHtml}`;
+    }
+
+    function renderSearchResultMarkup(result, index, selected) {
+      const titleSnippet = result.titleSnippet;
+      const titleHtml = titleSnippet && titleSnippet.text
+        ? renderHighlightedHtml(titleSnippet.text, titleSnippet.highlights)
+        : escapeHtml(result.title || result.cascadeId);
+      const firstHit = Array.isArray(result.messageHits) && result.messageHits[0] ? result.messageHits[0] : null;
+      let snippetHtml = '';
+      if (firstHit && firstHit.snippet && firstHit.snippet.text) {
+        snippetHtml = `<span class="ag-cp-result-snippet">${renderHighlightedHtml(firstHit.snippet.text, firstHit.snippet.highlights)}</span>`;
+      }
+      const metaParts = [];
+      if (result.projectName) metaParts.push(result.projectName);
+      if (Array.isArray(result.tags)) {
+        for (const tag of result.tags) metaParts.push(`#${tag}`);
+      }
+      if (firstHit) {
+        metaParts.push(firstHit.role === 'assistant' ? copy.roleAssistant : copy.roleUser);
+        if (firstHit.turnIndex) metaParts.push(`${copy.turnPrefix}${firstHit.turnIndex}${copy.turnSuffix}`);
+      }
+      const metaHtml = metaParts.map((part) => escapeHtml(part)).join(' · ');
+      return `<button type="button" class="ag-cp-item ag-cp-result${selected ? ' is-selected' : ''}" data-ag-result-index="${index}" data-cascade-id="${escapeHtml(result.cascadeId)}">
+        <span class="ag-cp-result-title">${titleHtml}</span>
+        <span class="ag-cp-result-meta">${metaHtml}</span>
+        ${snippetHtml}
+      </button>`;
+    }
+
+    function renderPaletteItemMarkup(item, index, selected) {
+      if (item.kind === 'bookmark') {
+        return `<button type="button" class="ag-cp-item ag-cp-bookmark-item${selected ? ' is-selected' : ''}" data-ag-item-index="${index}" data-ag-item-kind="bookmark" data-ag-bookmark-id="${escapeHtml(item.bookmark.id)}">
+          <span class="ag-cp-item-icon">${ICONS.starFilled}</span>
+          <span class="ag-cp-item-title">${escapeHtml(item.title)}</span>
+          <span class="ag-cp-item-meta">${escapeHtml(copy.bookmarkJump)}</span>
+        </button>`;
+      }
+      return `<button type="button" class="ag-cp-item${selected ? ' is-selected' : ''}" data-ag-item-index="${index}" data-ag-item-kind="command" data-command-id="${escapeHtml(item.id)}">
+        <span class="ag-cp-item-icon">${ICONS.chevron}</span>
+        <span class="ag-cp-item-title">${escapeHtml(item.title)}</span>
+        <span class="ag-cp-item-meta">${escapeHtml(item.id)}</span>
+      </button>`;
+    }
+
+    function renderPaletteListMarkup() {
+      if (state.mode === 'search') {
+        if (state.searchError) {
+          return `<div class="ag-cp-empty">${escapeHtml(copy.searchError)}: ${escapeHtml(state.searchError)}</div>`;
+        }
+        if (!state.searchResults.length) {
+          return `<div class="ag-cp-empty">${escapeHtml(copy.noResults)}</div>`;
+        }
+        return state.searchResults
+          .map((result, index) => renderSearchResultMarkup(result, index, index === state.selectedIndex))
+          .join('');
+      }
+      const items = paletteItems();
+      if (!items.length) return `<div class="ag-cp-empty">${escapeHtml(copy.noCommands)}</div>`;
+      return items
+        .map((item, index) => renderPaletteItemMarkup(item, index, index === state.selectedIndex))
+        .join('');
+    }
+
+    function renderPaletteFooterMarkup() {
+      if (state.mode === 'search') {
+        return `<span>${escapeHtml(copy.modeSearch)} · ${state.searchTotal}</span><span>${escapeHtml(copy.footerHint)}</span>`;
+      }
+      const count = paletteItems().length;
+      return `<span>${escapeHtml(copy.modeCommand)} · ${count}</span><span>${escapeHtml(copy.footerHint)}</span>`;
+    }
+
+    function renderBookmarksPanelMarkup() {
+      const session = resolveActiveSession();
+      const cascadeId = String(session.cascadeId || '').trim();
+      const items = cascadeId ? bookmarkStore.list(cascadeId) : bookmarkStore.list();
+      const rows = items.length
+        ? items.map((bm) => `<div class="ag-cp-bookmark-row">
+            <button type="button" class="ag-cp-bookmark-jump" data-ag-bookmark-jump="${escapeHtml(bm.id)}">${escapeHtml(bm.stepIndex != null ? `#${bm.stepIndex} · ` : '')}${escapeHtml(bm.preview || bm.cascadeId)}</button>
+            <button type="button" class="ag-cp-bookmark-remove" data-ag-bookmark-remove="${escapeHtml(bm.id)}" title="${escapeHtml(copy.removeBookmark)}">${escapeHtml(copy.removeBookmark)}</button>
+          </div>`).join('')
+        : `<div class="ag-cp-empty">${escapeHtml(copy.noBookmarks)}</div>`;
+      return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.bookmarksTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="bookmarks" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>${rows}`;
+    }
+
+    function renderShortcutPanelMarkup() {
+      const conflicts = getShortcutConflicts();
+      const conflictHtml = conflicts.length
+        ? `<div class="ag-cp-conflict">${escapeHtml(copy.shortcutConflict)}: ${conflicts.map((item) => `${escapeHtml(item.shortcut)} (${escapeHtml(item.actions.join(', '))})`).join('; ')}</div>`
+        : '';
+      const rows = getShortcutList().map((item) => `<div class="ag-sc-row">
+        <span class="ag-sc-label">${escapeHtml(item.label)}</span>
+        <button type="button" class="ag-sc-key${state.recordingAction === item.action ? ' is-recording' : ''}" data-ag-shortcut-record="${escapeHtml(item.action)}">${state.recordingAction === item.action ? escapeHtml(copy.recordingHint) : escapeHtml(item.combo)}</button>
+        <button type="button" class="ag-sc-btn" data-ag-shortcut-reset="${escapeHtml(item.action)}">${escapeHtml(copy.reset)}</button>
+      </div>`).join('');
+      return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.shortcutsTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="shortcuts" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>${conflictHtml}<div class="ag-sc-list">${rows}</div><button type="button" class="ag-sc-reset-all" data-ag-shortcut-reset-all="1">${escapeHtml(copy.resetAll)}</button>`;
+    }
+
+    function renderArtifactsPanelMarkup() {
+      const codeBlocks = Array.isArray(state.artifacts.codeBlocks) ? state.artifacts.codeBlocks : [];
+      const tables = Array.isArray(state.artifacts.tables) ? state.artifacts.tables : [];
+      const head = `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.artifactsTitle)}</span><button type="button" class="ag-cp-close" data-ag-panel-close="artifacts" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></div>`;
+      if (!codeBlocks.length && !tables.length) {
+        return `${head}<div class="ag-cp-empty">${escapeHtml(copy.artifactsEmpty)}</div>`;
+      }
+      const codeRows = codeBlocks.length
+        ? codeBlocks.map((block, idx) => {
+          const preview = String(block.code || '').split('\n')[0].slice(0, 72);
+          return `<div class="ag-art-row" data-ag-artifact-kind="code">
+            <span class="ag-art-row-title">${escapeHtml(block.language || 'text')} · ${block.lineCount} ${escapeHtml(copy.artifactsLines)}</span>
+            <span class="ag-art-preview">${escapeHtml(preview)}</span>
+            <div class="ag-art-row-actions">
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="code:${idx}" title="${escapeHtml(copy.artifactsCopyCode)}">${escapeHtml(copy.artifactsCopy)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-save="code:${idx}" title="${escapeHtml(copy.saveCode)}">${escapeHtml(copy.saveCode)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-editor="code:${idx}" title="${escapeHtml(copy.openEditor)}">${escapeHtml(copy.openEditor)}</button>
+            </div>
+          </div>`;
+        }).join('')
+        : `<div class="ag-cp-empty">${escapeHtml(copy.artifactsNoCode)}</div>`;
+      const tableRows = tables.length
+        ? tables.map((table, idx) => {
+          const preview = (table.headers || []).join(' | ').slice(0, 72);
+          return `<div class="ag-art-row" data-ag-artifact-kind="table">
+            <span class="ag-art-row-title">${table.rowCount} × ${table.columnCount}</span>
+            <span class="ag-art-preview">${escapeHtml(preview)}</span>
+            <div class="ag-art-row-actions">
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="table:${idx}:tsv" title="${escapeHtml(copy.artifactsCopyTsv)}">${escapeHtml(copy.artifactsCopyTsv)}</button>
+              <button type="button" class="ag-art-btn" data-ag-artifact-copy="table:${idx}:md" title="${escapeHtml(copy.artifactsCopyMarkdown)}">${escapeHtml(copy.artifactsCopyMarkdown)}</button>
+            </div>
+          </div>`;
+        }).join('')
+        : `<div class="ag-cp-empty">${escapeHtml(copy.artifactsNoTable)}</div>`;
+      return `${head}
+        <div class="ag-art-section-title">${escapeHtml(copy.artifactsCodeSection)} · ${codeBlocks.length}</div>
+        <div class="ag-art-section">${codeRows}</div>
+        <div class="ag-art-section-title">${escapeHtml(copy.artifactsTableSection)} · ${tables.length}</div>
+        <div class="ag-art-section">${tableRows}</div>`;
+    }
+
+    function renderModeButtons() {
+      if (dom.modeCommandBtn) dom.modeCommandBtn.className = `ag-cp-mode-btn${state.mode === 'command' ? ' is-active' : ''}`;
+      if (dom.modeSearchBtn) dom.modeSearchBtn.className = `ag-cp-mode-btn${state.mode === 'search' ? ' is-active' : ''}`;
+    }
+
+    function renderPaletteFilters() {
+      if (dom.filtersEl) dom.filtersEl.innerHTML = renderPaletteFiltersMarkup();
+    }
+
+    function renderPaletteList() {
+      if (dom.listEl) dom.listEl.innerHTML = renderPaletteListMarkup();
+    }
+
+    function renderPaletteFooter() {
+      if (dom.footerEl) dom.footerEl.innerHTML = renderPaletteFooterMarkup();
+    }
+
+    function renderDrawers() {
+      if (dom.bookmarksPanel) {
+        dom.bookmarksPanel.hidden = !state.bookmarksPanelOpen;
+        if (state.bookmarksPanelOpen) dom.bookmarksPanel.innerHTML = renderBookmarksPanelMarkup();
+      }
+      if (dom.shortcutsPanel) {
+        dom.shortcutsPanel.hidden = !state.shortcutsPanelOpen;
+        if (state.shortcutsPanelOpen) dom.shortcutsPanel.innerHTML = renderShortcutPanelMarkup();
+      }
+      if (dom.artifactsPanel) {
+        dom.artifactsPanel.hidden = !state.artifactsPanelOpen;
+        if (state.artifactsPanelOpen) dom.artifactsPanel.innerHTML = renderArtifactsPanelMarkup();
+      }
+    }
+
+    function refreshStarStates() {
+      if (!dom.root || typeof dom.root.querySelectorAll !== 'function') return 0;
+      const session = resolveActiveSession();
+      const cascadeId = String(session.cascadeId || '').trim();
+      const stars = dom.root.querySelectorAll('.ag-msg-star');
+      let updated = 0;
+      for (const star of stars) {
+        if (!star || typeof star.getAttribute !== 'function') continue;
+        const starCascade = star.getAttribute('data-ag-cascade-id') || cascadeId;
+        const stepRaw = star.getAttribute('data-ag-step-index');
+        const stepIndex = stepRaw != null && stepRaw !== '' ? Number(stepRaw) : null;
+        const active = stepIndex != null && bookmarkStore.has(starCascade, stepIndex, null);
+        star.className = `ag-msg-star${active ? ' is-active' : ''}`;
+        star.innerHTML = active ? ICONS.starFilled : ICONS.star;
+        updated += 1;
+      }
+      return updated;
+    }
+
+    function renderAll() {
+      if (!dom.root) return;
+      applyRootTheme();
+      if (dom.overlay) {
+        dom.overlay.hidden = !state.open;
+        if (typeof dom.overlay.setAttribute === 'function') {
+          dom.overlay.setAttribute('aria-hidden', state.open ? 'false' : 'true');
+        }
+      }
+      if (dom.root.setAttribute) dom.root.setAttribute('data-palette-open', state.open ? 'true' : 'false');
+      if (dom.input) {
+        if (dom.input.value !== state.input) dom.input.value = state.input;
+        if (typeof dom.input.setAttribute === 'function') {
+          dom.input.setAttribute('placeholder', state.mode === 'command' ? copy.commandPlaceholder : copy.searchPlaceholder);
+        }
+      }
+      renderModeButtons();
+      renderPaletteFilters();
+      renderPaletteList();
+      renderPaletteFooter();
+      renderDrawers();
+      refreshStarStates();
+    }
+
+    // ------------------------- DOM 挂载 -------------------------
+
+    function makeEl(tag, className, attrs) {
+      if (!doc || typeof doc.createElement !== 'function') return null;
+      const el = doc.createElement(tag);
+      if (className) el.className = className;
+      if (attrs) {
+        for (const [key, value] of Object.entries(attrs)) {
+          if (value == null) continue;
+          if (typeof el.setAttribute === 'function') el.setAttribute(key, String(value));
+        }
+      }
+      return el;
+    }
+
+    function buildRootDom() {
+      const root = makeEl('div', 'ag-cp-nav-root', { id: 'ag-cmdk-nav-root' });
+      if (!root) return false;
+
+      const overlay = makeEl('div', 'ag-cp-overlay', { 'data-ag-cp-overlay': '1' });
+      overlay.hidden = true;
+      const panel = makeEl('div', 'ag-cp-panel', { role: 'dialog', 'aria-modal': 'true', 'aria-label': copy.paletteTitle });
+
+      const header = makeEl('div', 'ag-cp-header');
+      const icon = makeEl('span', 'ag-cp-icon');
+      icon.innerHTML = ICONS.search;
+      const inputEl = makeEl('input', 'ag-cp-input', {
+        'data-ag-cp-input': '1',
+        type: 'text',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        placeholder: copy.commandPlaceholder,
+        'aria-label': copy.paletteTitle
+      });
+      const modeCommandBtn = makeEl('button', 'ag-cp-mode-btn', { 'data-ag-cp-mode': 'command', type: 'button' });
+      modeCommandBtn.textContent = copy.modeCommand;
+      const modeSearchBtn = makeEl('button', 'ag-cp-mode-btn', { 'data-ag-cp-mode': 'search', type: 'button' });
+      modeSearchBtn.textContent = copy.modeSearch;
+      const closeBtn = makeEl('button', 'ag-cp-close', { 'data-ag-cp-action': 'close', type: 'button', 'aria-label': copy.close });
+      closeBtn.innerHTML = ICONS.close;
+      for (const el of [icon, inputEl, modeCommandBtn, modeSearchBtn, closeBtn]) header.appendChild(el);
+
+      const filtersEl = makeEl('div', 'ag-cp-filters', { 'data-ag-cp-filters': '1' });
+      const listEl = makeEl('div', 'ag-cp-list', { 'data-ag-cp-list': '1', role: 'listbox' });
+      const footerEl = makeEl('div', 'ag-cp-footer', { 'data-ag-cp-footer': '1' });
+      panel.appendChild(header);
+      panel.appendChild(filtersEl);
+      panel.appendChild(listEl);
+      panel.appendChild(footerEl);
+      overlay.appendChild(panel);
+
+      const navCapsule = makeEl('div', 'ag-nav-capsule', { 'data-ag-nav-capsule': '1' });
+      const navDefs = [
+        { action: 'prev', icon: ICONS.arrowUp, label: copy.prevQuestion },
+        { action: 'next', icon: ICONS.arrowDown, label: copy.nextQuestion },
+        { action: 'bookmarks', icon: ICONS.bookmark, label: copy.bookmarks }
+      ];
+      for (const def of navDefs) {
+        const btn = makeEl('button', 'ag-nav-btn', { 'data-ag-nav-action': def.action, type: 'button', title: def.label, 'aria-label': def.label });
+        btn.innerHTML = `${def.icon}<span>${escapeHtml(def.label)}</span>`;
+        navCapsule.appendChild(btn);
+      }
+
+      const bookmarksPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-bookmarks-panel': '1' });
+      bookmarksPanel.hidden = true;
+      const shortcutsPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-shortcuts-panel': '1' });
+      shortcutsPanel.hidden = true;
+      const artifactsPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-artifacts-panel': '1' });
+      artifactsPanel.hidden = true;
+
+      root.appendChild(overlay);
+      root.appendChild(navCapsule);
+      root.appendChild(bookmarksPanel);
+      root.appendChild(shortcutsPanel);
+      root.appendChild(artifactsPanel);
+
+      const host = doc.body || doc.documentElement;
+      if (!host || typeof host.appendChild !== 'function') return false;
+      host.appendChild(root);
+
+      dom.root = root;
+      dom.overlay = overlay;
+      dom.input = inputEl;
+      dom.modeCommandBtn = modeCommandBtn;
+      dom.modeSearchBtn = modeSearchBtn;
+      dom.filtersEl = filtersEl;
+      dom.listEl = listEl;
+      dom.footerEl = footerEl;
+      dom.bookmarksPanel = bookmarksPanel;
+      dom.shortcutsPanel = shortcutsPanel;
+      dom.artifactsPanel = artifactsPanel;
+      dom.navCapsule = navCapsule;
+      return true;
+    }
+
+    function findAttrTarget(startNode, attrNames) {
+      let cur = startNode;
+      let guard = 0;
+      while (cur && guard < 16) {
+        if (typeof cur.getAttribute === 'function') {
+          for (const name of attrNames) {
+            const val = cur.getAttribute(name);
+            if (val != null) return { node: cur, attr: name, value: val };
+          }
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return null;
+    }
+
+    function onRootClick(event) {
+      const target = event && event.target;
+      if (!target) return;
+      const hit = findAttrTarget(target, [
+        'data-ag-cp-action',
+        'data-ag-cp-mode',
+        'data-ag-tag-pill',
+        'data-ag-time-range',
+        'data-ag-result-index',
+        'data-ag-item-index',
+        'data-ag-nav-action',
+        'data-ag-bookmark-jump',
+        'data-ag-bookmark-remove',
+        'data-ag-shortcut-record',
+        'data-ag-shortcut-reset',
+        'data-ag-shortcut-reset-all',
+        'data-ag-artifact-copy',
+        'data-ag-artifact-save',
+        'data-ag-artifact-editor',
+        'data-ag-panel-close',
+        'data-ag-star-action'
+      ]);
+      if (!hit) return;
+      const { node, attr, value } = hit;
+      if (attr === 'data-ag-cp-action' && value === 'close') {
+        closePalette();
+        return;
+      }
+      if (attr === 'data-ag-cp-mode') {
+        setPaletteMode(value);
+        focusPaletteInput();
+        return;
+      }
+      if (attr === 'data-ag-tag-pill') {
+        toggleTagFilter(value);
+        return;
+      }
+      if (attr === 'data-ag-time-range') {
+        setTimeRangeFilter(value);
+        return;
+      }
+      if (attr === 'data-ag-result-index') {
+        const idx = Number(value);
+        if (Number.isFinite(idx)) selectSearchResult(state.searchResults[idx], null);
+        return;
+      }
+      if (attr === 'data-ag-item-index') {
+        const idx = Number(value);
+        if (Number.isFinite(idx)) selectPaletteItem(idx);
+        return;
+      }
+      if (attr === 'data-ag-nav-action') {
+        if (value === 'prev') jumpToQuestion('prev');
+        else if (value === 'next') jumpToQuestion('next');
+        else if (value === 'bookmarks') openBookmarksPanel();
+        return;
+      }
+      if (attr === 'data-ag-bookmark-jump') {
+        jumpToBookmark(value);
+        return;
+      }
+      if (attr === 'data-ag-bookmark-remove') {
+        removeBookmark(value);
+        return;
+      }
+      if (attr === 'data-ag-shortcut-record') {
+        beginShortcutRecording(value);
+        return;
+      }
+      if (attr === 'data-ag-shortcut-reset') {
+        resetShortcuts(value);
+        return;
+      }
+      if (attr === 'data-ag-shortcut-reset-all') {
+        resetShortcuts(null);
+        return;
+      }
+      if (attr === 'data-ag-panel-close') {
+        if (value === 'shortcuts') closeShortcutPanel();
+        else if (value === 'artifacts') closeArtifactsPanel();
+        else closeBookmarksPanel();
+        return;
+      }
+      if (attr === 'data-ag-artifact-copy') {
+        const parts = String(value || '').split(':');
+        copyArtifact(parts[0], parts[1], parts[2]);
+        return;
+      }
+      if (attr === 'data-ag-artifact-save') {
+        const parts = String(value || '').split(':');
+        const idx = Number(parts[1]);
+        const block = Number.isInteger(idx) ? state.artifacts.codeBlocks[idx] : null;
+        if (block) api.saveCodeBlock({ code: block.code, language: block.language });
+        return;
+      }
+      if (attr === 'data-ag-artifact-editor') {
+        const parts = String(value || '').split(':');
+        const idx = Number(parts[1]);
+        const block = Number.isInteger(idx) ? state.artifacts.codeBlocks[idx] : null;
+        if (block) api.openCodeBlockWithEditor({ code: block.code, language: block.language });
+        return;
+      }
+      if (attr === 'data-ag-star-action') {
+        toggleBookmarkAt({
+          cascadeId: node.getAttribute('data-ag-cascade-id') || '',
+          stepIndex: node.getAttribute('data-ag-step-index'),
+          turnIndex: node.getAttribute('data-ag-turn-index'),
+          role: node.getAttribute('data-ag-role') || 'user'
+        });
+      }
+    }
+
+    function onRootInput(event) {
+      const target = event && event.target;
+      if (!target || typeof target.getAttribute !== 'function') return;
+      if (target.getAttribute('data-ag-cp-input') == null) return;
+      setPaletteInput(target.value);
+    }
+
+    function onRootChange(event) {
+      const target = event && event.target;
+      if (!target || typeof target.getAttribute !== 'function') return;
+      if (target.getAttribute('data-ag-cp-project') == null) return;
+      setProjectFilter(target.value);
+    }
+
+    function start() {
+      if (!doc || typeof doc.createElement !== 'function') return api;
+      if (dom.root && dom.root.parentNode) return api;
+      refreshLang();
+      const existingStyle = typeof doc.getElementById === 'function' ? doc.getElementById(STYLE_ID) : null;
+      if (!existingStyle) {
+        const styleEl = doc.createElement('style');
+        styleEl.id = STYLE_ID;
+        styleEl.textContent = buildCommandPaletteAndNavCss();
+        const head = doc.head || doc.documentElement || doc.body;
+        if (head && typeof head.appendChild === 'function') head.appendChild(styleEl);
+      }
+      if (!buildRootDom()) return api;
+      if (typeof dom.root.addEventListener === 'function') {
+        dom.root.addEventListener('click', onRootClick);
+        dom.root.addEventListener('input', onRootInput);
+        dom.root.addEventListener('change', onRootChange);
+      }
+      if (typeof doc.addEventListener === 'function' && !dom.keydownBound) {
+        doc.addEventListener('keydown', handleKeyDown, true);
+        dom.keydownBound = true;
+      }
+      renderAll();
+      return api;
+    }
+
+    function dispose() {
+      if (typeof doc !== 'undefined' && doc && typeof doc.removeEventListener === 'function' && dom.keydownBound) {
+        doc.removeEventListener('keydown', handleKeyDown, true);
+        dom.keydownBound = false;
+      }
+      if (dom.root && dom.root.parentNode && typeof dom.root.parentNode.removeChild === 'function') {
+        dom.root.parentNode.removeChild(dom.root);
+      }
+      if (doc && typeof doc.getElementById === 'function') {
+        const styleEl = doc.getElementById(STYLE_ID);
+        if (styleEl && styleEl.parentNode && typeof styleEl.parentNode.removeChild === 'function') {
+          styleEl.parentNode.removeChild(styleEl);
+        }
+      }
+      for (const trigger of boundTriggers) {
+        if (trigger && typeof trigger.removeEventListener === 'function') {
+          trigger.removeEventListener('click', onTriggerClick);
+        }
+      }
+      boundTriggers.clear();
+      codeEnhancer.dispose();
+      dom.root = null;
+      dom.overlay = null;
+      dom.input = null;
+      dom.modeCommandBtn = null;
+      dom.modeSearchBtn = null;
+      dom.filtersEl = null;
+      dom.listEl = null;
+      dom.footerEl = null;
+      dom.bookmarksPanel = null;
+      dom.shortcutsPanel = null;
+      dom.artifactsPanel = null;
+      dom.navCapsule = null;
+      state.open = false;
+      state.recordingAction = null;
+      state.artifactsPanelOpen = false;
+    }
+
+    const api = {
+      moduleName: MODULE_NAME,
+      getCopy: () => ({ ...copy }),
+      start,
+      mount: start,
+      dispose,
+      handleKeyDown,
+      openPalette,
+      closePalette,
+      togglePalette,
+      bindSearchTrigger,
+      attachSearchTriggers,
+      setPaletteInput,
+      setPaletteMode,
+      togglePaletteMode,
+      getPaletteState,
+      flushPendingSearch,
+      waitForSearch,
+      refreshTagCloud,
+      runSearchNow,
+      executeCommand,
+      selectPaletteItem,
+      selectSearchResult,
+      moveSelection,
+      getTagPills,
+      getProjectOptions,
+      toggleTagFilter,
+      setFilters,
+      setProjectFilter,
+      setTimeRangeFilter,
+      addCurrentSessionTag,
+      removeCurrentSessionTag,
+      reindex,
+      toggleBookmarkAt,
+      removeBookmark,
+      getBookmarks,
+      jumpToBookmark,
+      openBookmarksPanel,
+      closeBookmarksPanel,
+      openArtifactsPanel,
+      closeArtifactsPanel,
+      extractSessionArtifacts: extractCurrentSessionArtifacts,
+      getArtifactsState,
+      copyArtifact,
+      getUserTurns,
+      jumpToQuestion,
+      openShortcutPanel,
+      closeShortcutPanel,
+      beginShortcutRecording,
+      cancelShortcutRecording,
+      recordShortcut,
+      resetShortcuts,
+      getShortcutList,
+      getShortcuts,
+      getShortcutConflicts,
+      getShortcutPanelState: () => ({
+        open: state.shortcutsPanelOpen,
+        recordingAction: state.recordingAction,
+        shortcuts: getShortcutList(),
+        conflicts: getShortcutConflicts(),
+        lastShortcutError: state.lastShortcutError
+      }),
+      enhanceCodeBlocks,
+      enhanceMessageStars,
+      saveCodeBlock,
+      openCodeBlockWithEditor,
+      openCodeBlockInEditor,
+      renderAll,
+      getMarkup: () => ({
+        filters: renderPaletteFiltersMarkup(),
+        list: renderPaletteListMarkup(),
+        footer: renderPaletteFooterMarkup(),
+        bookmarks: renderBookmarksPanelMarkup(),
+        shortcuts: renderShortcutPanelMarkup(),
+        artifacts: renderArtifactsPanelMarkup()
+      }),
+      getState: () => state,
+      getCurrentSession: resolveActiveSession,
+      shortcutManager,
+      bookmarkStore
+    };
+
+    function enhanceMessageStars(scope) {
+      const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
+      if (!target || typeof target.querySelectorAll !== 'function') return 0;
+      const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index]');
+      let attached = 0;
+      for (const node of nodes) {
+        if (!node || typeof node.getAttribute !== 'function') continue;
+        if (hasClassToken(node, 'ag-msg-star')) continue;
+        if (node.getAttribute('data-ag-star-action') != null) continue;
+        if (typeof node.closest === 'function' && node.closest('.ag-msg-star')) continue;
+        if (node.getAttribute(STAR_ATTACHED_ATTR) === 'true') continue;
+        if (typeof node.querySelector === 'function' && node.querySelector('.ag-msg-star')) continue;
+        const stepRaw = node.getAttribute('data-ag-step-index');
+        if (stepRaw == null || stepRaw === '') continue;
+        const stepIndex = Number(stepRaw);
+        if (!Number.isFinite(stepIndex)) continue;
+        const session = resolveActiveSession();
+        const cascadeId = node.getAttribute('data-ag-cascade-id') || session.cascadeId || '';
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ag-msg-star';
+        btn.setAttribute('data-ag-star-action', 'toggle');
+        btn.setAttribute('data-ag-cascade-id', cascadeId);
+        btn.setAttribute('data-ag-step-index', String(Math.trunc(stepIndex)));
+        btn.setAttribute('data-ag-role', node.getAttribute('data-ag-message-role') || 'user');
+        const turnRaw = node.getAttribute('data-ag-turn-index');
+        if (turnRaw != null && turnRaw !== '') btn.setAttribute('data-ag-turn-index', turnRaw);
+        btn.setAttribute('title', copy.bookmarkThis);
+        btn.setAttribute('aria-label', copy.bookmarkThis);
+        btn.innerHTML = ICONS.star;
+        node.appendChild(btn);
+        node.setAttribute(STAR_ATTACHED_ATTR, 'true');
+        attached += 1;
+      }
+      refreshStarStates();
+      return attached;
+    }
+
+    return api;
+  }
+
+  const exported = {
+    MODULE_NAME,
+    GLOBAL_KEY,
+    STYLE_ID,
+    SHORTCUTS_STORAGE_KEY,
+    BOOKMARKS_STORAGE_KEY,
+    ENHANCED_PRE_ATTR,
+    COPY,
+    ICONS,
+    TIME_RANGE_PRESETS,
+    COMMANDS,
+    DEFAULT_SHORTCUTS,
+    DEFAULT_SHORTCUT_MAP,
+    CODE_LANGUAGE_EXTENSIONS,
+    getCopy,
+    escapeHtml,
+    renderHighlightedHtml,
+    normalizeLocalTag,
+    isTestEnvironment,
+    normalizeShortcut,
+    eventToShortcut,
+    findShortcutConflicts,
+    createMemoryStorage,
+    createShortcutManager,
+    filterCommands,
+    makeBookmarkId,
+    normalizeBookmark,
+    createBookmarkStore,
+    inferCodeExtension,
+    buildCodeBlockFileName,
+    extractCodeBlockText,
+    detectCodeBlockLanguage,
+    getArtifactMessageText,
+    extractCodeBlocksFromText,
+    parseMarkdownTableRow,
+    escapeTsvCell,
+    tableToTsv,
+    extractTablesFromText,
+    extractSessionArtifacts,
+    openCodeBlockInEditor,
+    createCodeBlockEnhancer,
+    buildCommandPaletteAndNavCss,
+    createCommandPaletteAndNavController
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope[GLOBAL_KEY] = exported;
+    rootScope.AGCommandPaletteAndNav = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
