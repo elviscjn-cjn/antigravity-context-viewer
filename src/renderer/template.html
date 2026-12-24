@@ -651,6 +651,43 @@
         </div>
 
         <div class="ctx-settings-card ctx-slim-prefs" id="ui-slim-prefs-card">
+          <style id="ag-setting-ver-styles">
+            .ctx-prefs-row,
+            .ctx-toggle-row,
+            .ctx-preset-check-item,
+            #update-proxy-settings-block,
+            [data-ag-has-new-badge="true"] {
+              position: relative;
+            }
+            .ag-setting-ver-tag {
+              display: block;
+              font-size: 9.5px;
+              line-height: 1.25;
+              margin-top: 2px;
+              opacity: 0.44;
+              color: var(--ag-ns-text-muted, var(--ag-text-muted, rgba(161, 161, 170, 0.78)));
+              font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+              font-variant-numeric: tabular-nums;
+              letter-spacing: 0.01em;
+              pointer-events: none;
+              user-select: none;
+            }
+            .ag-setting-new-badge {
+              position: absolute;
+              top: 5px;
+              right: 12px;
+              font-size: 9.5px;
+              font-weight: 500;
+              line-height: 1;
+              padding: 2px 6px;
+              border-radius: 999px;
+              color: var(--ag-ns-accent, var(--ag-host-accent, #3b82f6));
+              background: color-mix(in srgb, var(--ag-ns-accent, var(--ag-host-accent, #3b82f6)) 14%, transparent);
+              pointer-events: none;
+              user-select: none;
+              z-index: 1;
+            }
+          </style>
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="settings.appearance.title">外观、停靠位置与顶栏偏好</div>
           </div>
@@ -1538,16 +1575,16 @@
             <div class="ctx-settings-card-title" data-i18n="settings.aboutUpdate.channelTitle">版本更新通道与设置</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:11px">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ag-text-secondary)">
-              <input id="check-auto-update" type="checkbox">
-              <span data-i18n="tokens.update.auto">启动时自动检查更新（不自动安装）</span>
+            <label id="row-auto-update" class="ctx-toggle-row" style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;color:var(--ag-text-secondary)">
+              <input id="check-auto-update" type="checkbox" style="margin-top:2px">
+              <span class="ctx-toggle-row-text"><span data-i18n="tokens.update.auto">启动时自动检查更新（不自动安装）</span></span>
             </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ag-text-secondary)">
-              <input id="check-allow-beta-updates" type="checkbox">
-              <span data-i18n="tokens.update.allowBeta">接收预发布版本推送（Beta 通道）</span>
+            <label id="row-allow-beta-updates" class="ctx-toggle-row" style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;color:var(--ag-text-secondary)">
+              <input id="check-allow-beta-updates" type="checkbox" style="margin-top:2px">
+              <span class="ctx-toggle-row-text"><span data-i18n="tokens.update.allowBeta">接收预发布版本推送（Beta 通道）</span></span>
             </label>
             <div id="update-proxy-settings-block" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--ag-border-subcard);">
-              <div style="display:flex;flex-direction:column;gap:2px;">
+              <div class="ctx-prefs-row-main" style="display:flex;flex-direction:column;gap:2px;">
                 <span style="font-size:11px;font-weight:500;color:var(--ag-text-primary)" data-i18n="ns.updateProxy.title">更新代理网络</span>
                 <span style="font-size:10px;color:var(--ag-text-muted)" data-i18n="ns.updateProxy.desc">控制插件内检查更新与下载资产包时的联网方式，默认自动复用系统或插件代理</span>
               </div>
