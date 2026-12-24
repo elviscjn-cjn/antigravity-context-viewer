@@ -1,52 +1,64 @@
-# v1.1.37
+# v1.1.38
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.37_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.37_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.37.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.38_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.38_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.38_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.38.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **多账号自动切号竞态防护、Antigravity 2.43.1 独立池规则持久化与 hostGuard 自动追新升级**. 为自动切号评估加入单飞锁与瞬态忙碌延迟跳过机制以防止并发锁竞争误关总开关, 引入切号提交纪元拦截旧账号慢速宿主刷新回滚已切换的新账号, 支持 `helium`/`carbon` 等 2.43.1 动态独立配额池切号规则持久化; 同时支持 `hostGuard` 在双模共存下展示健康守护状态并在客户端释放文件锁后自动将旧版磁盘补丁追新至最新运行时版本.
-- **外部自定义模型 SSE 流式计费防归零、断流优雅闭合与多档思考快切加固**. 采用单调非零流式用量合并器防止兼容网关增量事件覆盖已记录的输入与缓存 Token, 在用户取消或流中断时兜底归账已产生用量, 在 Keepalive 发头后遇到上游异常时输出标准 SSE 错误帧并平滑闭合; 支持多档分组思考模型快切 `Off` (`none`) 并在 `Antigravity 2.43.1` 下为 `Gemini Helium` 自动推断 `pro` 子代理槽位与动态上下文窗口覆盖.
-- **热力图、账单中心与模型测速擂台跨年/夏令时校准及 120Hz 高刷稳帧优化**. 热力图采用 UTC 日历天数差免疫夏令时跳变并支持年度视图 1 月环比回查上年 12 月, 将 `ResizeObserver` 与日视图/月度表盘悬停合流至单帧 `requestAnimationFrame` 原地更新; 账单中心跨年窗口自动保留年份前缀并采用自然日二分分桶降低临时对象分配与后台隐藏轮询开销; 修复模型测速擂台空态防护、E2E 速率模式竞速筛选与 Tooltip 内容签名缓存.
-- **双分屏会话导出、轮次分支与项目记忆面板 2.43.1 适配及继续优化**. 按各分屏对话容器独立绑定分享会话 ID 与真实轮次序号, 兼容 `Antigravity 2.43.1` 的 `CORTEX_STEP_TYPE_*` 结构化数组消息与压缩检查点摘要完整导出; 为轮次分支观察器增加插件高频刷新子树短路, 完善项目记忆面板双分屏焦点定位、21 语无项目态识别与编辑态 `Esc` 防误关草稿保护, 继续优化整体流畅性与稳定性.
+- **会话批量管理原子回滚、跨进程文件锁与 120Hz Ctrl 扫动单帧合流**. 在批量删除与归档清理遇到 Windows 文件占用异常时自动从备份目录回滚已处理项并持久化撤销事务记录, 为批量元数据与会话状态读写接入跨进程文件锁合并; 将批量操作坞安全定位合流至单帧 `requestAnimationFrame` 以避免连续扫动时的同步布局回流, 并补齐最近会话行扫动兼容与剪贴板写入状态诚实反馈.
+- **存储清理中心受管路径安全护栏与 Antigravity 2.43.1 双窗格状态同步**. 恢复回收空间前校验受管 `brain` 目录归属并逐级拦截软链接与目录联接点, 支持跨进程 `mtimeMs` 缓存自动热重载与已移除会话残留键修剪; 对齐 `2.43.1` 双分屏焦点会话解析, 避免新建空白对话时误绑定首个大体积历史会话, 并补齐后台切回补偿刷新.
+- **左侧栏同帧共享 Fiber/Redux 提取缓存、子菜单键盘无障碍与超长会话代码块折叠加固**. 为侧栏状态与最近会话模块建立同帧共享上下文缓存以降低会话切换时的重复树遍历开销, 补齐最近会话配置菜单方向键导航、`Escape` 焦点归还与快捷置顶悬空菜单自动收起; 修复超长会话代码块容量淘汰时保留截断属性的问题, 支持 `2.43.1` 双分屏流式文本增长监测并完善工作步骤正体中文词表与切语言重译状态清理.
+- **额度自启动容错自愈、上下文解锁分桶缓存与原生安装器及 Swarm 看板 I/O 减负**. 为额度自启动状态存储增加坏文件备份隔离与熔断锁保留自愈, 补齐 `2.43.1` `shared_gemini_helium` 轻量探测权重映射, 将二进制解锁进程探测缓存按归一化目标路径独立分桶并补齐 PE32+ 边界守卫; 将原生延迟恢复轮询改为轻量写锁探测并扩展子目录核心资产完整性校验, 同时为大体积 Swarm `board.jsonl` 引入尾部窗口流式读取与协作拓扑唯一节点 ID 选型, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @Leon40818 提交 PR #545 完善历史紧急 ASAR 快照有界保留修剪与测试沙盒临时目录自动清理.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1137-en">
+<details id="v1138-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.37_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.37_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.37.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.38_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.38_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.38_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.38.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Multi-Account Auto-Switch Race Hardening, 2.43.1 Independent Pool Rules & hostGuard Version Catch-Up**. Added single-flight locking and transient-busy deferral so concurrent switches keep auto-switch enabled, introduced monotonic switch-commit epochs to block stale in-flight refreshes from rolling back newly switched accounts, preserved `helium`/`carbon` independent pool targets across reloads, aligned dual-mode `hostGuard` health reporting, and added lock-safe automatic version catch-up upgrades when the host unlocks `app.asar`.
-- **External Model SSE Usage Preservation, Graceful Stream Error Frames & Grouped Thinking Off Switching**. Replaced destructive `Object.assign` SSE usage merges with monotonic non-zero accumulation and `finally`-path partial usage accounting on cancellation, emitted structured SSE error frames when upstream fails after keepalive headers, enabled conflict-free `Off` (`none`) quick-effort switching on grouped thinking models, and added `Gemini Helium` subagent slot inference on Antigravity 2.43.1.
-- **Cross-Year/DST Calendar Accuracy & 120Hz High-Refresh Hover Optimization**. Adopted UTC calendar day diffs and prior-December January MoM lookups in Heatmap with single-frame `rAF` hover updates, added cross-year labels and binary-searched local day bucketing in Usage Billing Center, and fixed empty-state guards, E2E race filtering, and cached Tooltip sizing in Model Speed Arena.
-- **Split-Pane Session Export, Turn Branch & Project Memory 2.43.1 Compatibility**. Scoped per-turn share buttons to individual split conversation views, added `CORTEX_STEP_TYPE_*` array content and compaction summary export support, short-circuited plugin subtree mutations in Turn Branch, and hardened Project Memory split-pane focus resolution, 21-locale no-project detection, and `Esc` draft protection alongside continued performance and stability optimizations.
+- **Atomic Session Batch Rollback, Cross-Process File Locking & 120Hz Sweep Coalescing**. Added automatic backup rollback and durable rescue transaction records when Windows file locks interrupt batch deletion or archival cleanup, wrapped batch metadata commits in cross-process file locks, coalesced dock positioning into a single `requestAnimationFrame` during high-refresh `Ctrl` sweep selection, and aligned recent-session row sweeping and clipboard feedback.
+- **Storage Cleanup Center Managed-Path Guards & Antigravity 2.43.1 Split-Pane Sync**. Enforced managed `brain` root validation, ancestor symlink/junction rejection, and idempotent restore markers in storage vault recovery alongside `mtimeMs` cache hot-reloading, while aligning `2.43.1` focused split-pane conversation resolution so blank chats stay unbound instead of falling back to the largest historical session.
+- **Shared Sidebar Fiber/Redux Extraction Cache, Submenu Keyboard A11y & Long-Session Code Collapse Hardening**. Added a single-frame shared host sidebar context cache across status and recent-session controllers, added arrow-key cycling and `Escape` focus restoration to the recent-sessions submenu plus dangling menu cleanup in quick-pin, restored full code visibility when LRU capacity prunes older blocks beyond 600 items, and expanded Traditional Chinese work-step localization.
+- **Self-Healing Quota Autostart State, Bucketed Context-Unlock Cache & Installer/Swarm I/O Reduction**. Added corrupt-state quarantine recovery and `2.43.1` `shared_gemini_helium` minimal-model ranking in Quota Autostart, bucketed language-server process caches by normalized binary path with PE32+ bounds guards, switched deferred ASAR recovery polling to lightweight write-handle lock probes, and added tail-window streaming for large Swarm `board.jsonl` boards with unique collaboration node IDs and continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @Leon40818 for PR #545 adding bounded retention pruning for emergency ASAR snapshots and automatic test temp-directory cleanup.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.38 - 2026-12-25
+
+### 简体中文
+- 加固会话批量管理 `EBUSY` 原子回滚、跨进程文件锁合并及 120Hz `Ctrl` 扫动单帧布局合流与最近会话行兼容.
+- 增强存储清理中心受管 `brain` 目录与软链安全校验、跨进程 `mtimeMs` 缓存热重载及 2.43.1 双分屏焦点会话同步.
+- 建立左侧栏多模块同帧共享 Fiber/Redux 提取缓存, 补齐最近会话子菜单键盘无障碍, 修复超长会话代码块容量淘汰截断残留并完善工作步骤正体中文词库.
+- 升级额度自启动损坏状态自愈与 2.43.1 `Helium` 轻量探测选型、上下文解锁按路径分桶缓存、原生安装器轻量文件锁探测及大体积 Swarm 看板尾部流式读取并继续优化.
+
+### English
+- Hardened atomic backup rollback, cross-process file locking, and single-frame 120Hz `Ctrl` sweep positioning in Session Batch Manager.
+- Enforced managed `brain` path and symlink guards, `mtimeMs` cache hot-reloading, and Antigravity 2.43.1 focused split-pane session resolution in Storage Cleanup Center.
+- Added single-frame shared Fiber/Redux sidebar extraction caching, recent-sessions submenu keyboard navigation, LRU code-block collapse cleanup, and Traditional Chinese work-step localization.
+- Improved Quota Autostart state self-healing and `Helium` pool probing, bucketed Context Unlock process caching, lightweight deferred ASAR lock probing, and tail-window Swarm `board.jsonl` streaming with continued optimizations.
 
 ## v1.1.37 - 2026-12-25
 
