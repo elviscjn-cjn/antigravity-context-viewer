@@ -453,6 +453,52 @@ const AGStatusPill = (function () {
   `;
 
   const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
+  const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const THINKING_IDLE_TIMEOUT_MS = 12000;
+  let statusPillThinkingSourceSeq = 0;
+
+  function syncDocThinkingActiveSource(doc, sourceKey, active) {
+    try {
+      const rootEl = doc?.documentElement;
+      if (!rootEl || typeof rootEl.setAttribute !== 'function') return false;
+      let sources = rootEl.__agThinkingActiveSources;
+      if (!(sources instanceof Set)) {
+        sources = new Set();
+        rootEl.__agThinkingActiveSources = sources;
+      }
+      if (active) {
+        sources.add(sourceKey);
+        if (rootEl.getAttribute?.(THINKING_ACTIVE_ATTR) !== 'true') {
+          rootEl.setAttribute(THINKING_ACTIVE_ATTR, 'true');
+        }
+        return true;
+      }
+      sources.delete(sourceKey);
+      if (sources.size === 0) {
+        rootEl.removeAttribute?.(THINKING_ACTIVE_ATTR);
+      }
+      return sources.size > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function resolveThinkingActiveFromPatch(patch, resolvedStatus) {
+    if (patch && typeof patch === 'object') {
+      if (patch.thinking === false || patch.isThinking === false || patch.generating === false || patch.isGenerating === false || patch.streaming === false || patch.isStreaming === false) {
+        return false;
+      }
+      if (patch.thinking === true || patch.isThinking === true || patch.generating === true || patch.isGenerating === true || patch.streaming === true || patch.isStreaming === true) {
+        return true;
+      }
+      const rawPhase = String(patch.phase || patch.streamState || patch.rawStatus || '').trim().toLowerCase();
+      if (rawPhase === 'thinking' || rawPhase === 'generating' || rawPhase === 'streaming') return true;
+      if (rawPhase === 'idle' || rawPhase === 'done' || rawPhase === 'completed' || rawPhase === 'aborted' || rawPhase === 'failed') return false;
+      const rawStatusStr = typeof patch.status === 'string' ? patch.status.trim().toLowerCase() : '';
+      if (rawStatusStr === 'thinking' || rawStatusStr === 'generating' || rawStatusStr === 'streaming') return true;
+    }
+    return resolvedStatus === 'in_progress';
+  }
 
   const SHARED_STATUS_ANIMATION_CSS = `
     .ag-status-pill-scope[data-animated="true"][data-status="draft"]:hover .ag-status-pill-ring-dashed,
@@ -560,6 +606,23 @@ const AGStatusPill = (function () {
       border-color: color-mix(in srgb, var(--ag-status-pill-border) 62%, rgba(15, 23, 42, 0.10)) !important;
       backdrop-filter: blur(14px) saturate(1.28);
       -webkit-backdrop-filter: blur(14px) saturate(1.28);
+    }
+    html[data-ag-thinking-active="true"] .ag-status-pill-shell,
+    :host-context(html[data-ag-thinking-active="true"]) .ag-status-pill-shell,
+    :host([data-ag-thinking-active="true"]) .ag-status-pill-shell {
+      background-color: color-mix(in srgb, var(--ag-status-pill-bg) 94%, rgba(24, 24, 30, 0.96)) !important;
+      border-color: color-mix(in srgb, var(--ag-status-pill-border) 86%, rgba(255, 255, 255, 0.14)) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    html[data-ag-thinking-active="true"].ag-dynbg-light .ag-status-pill-shell,
+    :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .ag-status-pill-shell,
+    :host-context(html[data-ag-thinking-active="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    :host([data-ag-thinking-active="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell {
+      background-color: color-mix(in srgb, var(--ag-status-pill-bg) 95%, rgba(255, 255, 255, 0.98)) !important;
+      border-color: color-mix(in srgb, var(--ag-status-pill-border) 84%, rgba(15, 23, 42, 0.12)) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
     .ag-status-pill-shell:has(:focus-visible) { box-shadow: 0 0 0 2px var(--ag-status-pill-focus-ring); }
     .ag-status-pill-btn {
@@ -841,11 +904,17 @@ const AGStatusPill = (function () {
     let widthTimer = null;
     let feedbackTimer = null;
     let blurCheckTimer = null;
+    let thinkingIdleTimer = null;
+    let thinkingActive = false;
+    const thinkingSourceKey = `status-pill-${++statusPillThinkingSourceSeq}`;
     let deferredHiddenPatch = null;
     let appliedCount = 0;
     let skippedCount = 0;
     let hiddenDeferredCount = 0;
     let flushCount = 0;
+    let labelWriteCount = 0;
+    let timerSkippedCount = 0;
+    let lastLabelText = '';
 
     function isDocumentHidden() {
       try {
@@ -897,7 +966,8 @@ const AGStatusPill = (function () {
     const labelSpan = doc.createElement('span');
     labelSpan.id = 'ag-status-pill-label';
     labelSpan.className = 'ag-status-pill-label';
-    labelSpan.textContent = getStatusLabel(currentStatus, currentLangKey);
+    lastLabelText = getStatusLabel(currentStatus, currentLangKey);
+    labelSpan.textContent = lastLabelText;
     labelWrap.appendChild(labelSpan);
 
     btn.appendChild(iconWrap);
@@ -1004,6 +1074,57 @@ const AGStatusPill = (function () {
       }
     }
 
+    function clearThinkingIdleWatchdog() {
+      if (thinkingIdleTimer != null) {
+        cancelTimeout(thinkingIdleTimer);
+        thinkingIdleTimer = null;
+      }
+    }
+
+    function setThinkingActive(nextActive) {
+      const next = Boolean(nextActive);
+      if (disposed || !next) {
+        clearThinkingIdleWatchdog();
+        thinkingActive = false;
+        if (hostEl.hasAttribute?.(THINKING_ACTIVE_ATTR)) {
+          hostEl.removeAttribute(THINKING_ACTIVE_ATTR);
+        }
+        syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
+        return false;
+      }
+      thinkingActive = true;
+      if (hostEl.getAttribute?.(THINKING_ACTIVE_ATTR) !== 'true') {
+        hostEl.setAttribute(THINKING_ACTIVE_ATTR, 'true');
+      }
+      syncDocThinkingActiveSource(doc, thinkingSourceKey, true);
+      clearThinkingIdleWatchdog();
+      thinkingIdleTimer = scheduleTimeout(() => {
+        thinkingIdleTimer = null;
+        if (disposed) return;
+        thinkingActive = false;
+        if (hostEl.hasAttribute?.(THINKING_ACTIVE_ATTR)) {
+          hostEl.removeAttribute(THINKING_ACTIVE_ATTR);
+        }
+        syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
+      }, THINKING_IDLE_TIMEOUT_MS);
+      return true;
+    }
+
+    function updateThinkingTimerText(nextText) {
+      if (disposed || isDocumentHidden()) return false;
+      const textStr = String(nextText ?? '');
+      if (textStr === lastLabelText) {
+        timerSkippedCount += 1;
+        return false;
+      }
+      lastLabelText = textStr;
+      if (labelSpan.textContent !== textStr) {
+        labelSpan.textContent = textStr;
+        labelWriteCount += 1;
+      }
+      return true;
+    }
+
     function applyStatusVisual(nextStatus, { animate = true, precomputedSig = '', precomputedLabel = '', precomputedMotionAllowed = null } = {}) {
       const clean = normalizeStatus(nextStatus, { allowNone: true });
       const copy = getPillUiCopy(currentLangKey);
@@ -1028,8 +1149,8 @@ const AGStatusPill = (function () {
         return false;
       }
       appliedCount += 1;
-      const changed = clean !== currentStatus || labelSpan.textContent !== nextLabel;
-      const prevW = changed && animate && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
+      const statusChanged = clean !== currentStatus;
+      const prevW = statusChanged && animate && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
         ? Math.ceil(shellEl.getBoundingClientRect().width)
         : 0;
 
@@ -1059,9 +1180,13 @@ const AGStatusPill = (function () {
       if (btn.getAttribute('aria-label') !== nextAria) btn.setAttribute('aria-label', nextAria);
       if (caretBtn.title !== copy.menuTriggerTitle) caretBtn.title = copy.menuTriggerTitle;
       if (caretBtn.getAttribute('aria-label') !== copy.menuTriggerTitle) caretBtn.setAttribute('aria-label', copy.menuTriggerTitle);
-      if (labelSpan.textContent !== nextLabel) labelSpan.textContent = nextLabel;
+      if (lastLabelText !== nextLabel || labelSpan.textContent !== nextLabel) {
+        lastLabelText = nextLabel;
+        labelSpan.textContent = nextLabel;
+        labelWriteCount += 1;
+      }
 
-      if (changed) {
+      if (statusChanged) {
         animatePillWidth(shellEl, prevW, animated);
         if (morphTimer) { cancelTimeout(morphTimer); morphTimer = null; }
         if (widthTimer) { cancelTimeout(widthTimer); widthTimer = null; }
@@ -1532,6 +1657,7 @@ const AGStatusPill = (function () {
       const nextSt = effPatch.status !== undefined
         ? normalizeStatus(effPatch.status, { allowNone: true })
         : currentStatus;
+      setThinkingActive(resolveThinkingActiveFromPatch(effPatch, nextSt));
       const motionAllowed = !isReducedMotion();
       const nextLabel = formatPillDisplayLabel(nextSt, nextLangKey, nextPercent, nextCustomLabel);
       const effectiveTierColor = resolveStatusTierColor(nextSt, nextTheme, nextTierColor);
@@ -1693,6 +1819,7 @@ const AGStatusPill = (function () {
 
     function destroy() {
       disposed = true;
+      setThinkingActive(false);
       cancelFrame(syncRafId);
       syncRafId = 0;
       pendingSyncPatch = null;
@@ -1731,6 +1858,8 @@ const AGStatusPill = (function () {
       selectStatus,
       clearStatus,
       cycleNextStatus,
+      setThinkingActive,
+      updateThinkingTimerText,
       getState: () => ({
         sessionId: currentSessionId,
         status: currentStatus,
@@ -1743,6 +1872,7 @@ const AGStatusPill = (function () {
         menuOpen,
         label: labelSpan.textContent,
         signature: lastVisualSig,
+        thinkingActive,
         pendingHiddenSync: Boolean(deferredHiddenPatch)
       }),
       getPerfStats: () => ({
@@ -1750,11 +1880,15 @@ const AGStatusPill = (function () {
         skippedCount,
         hiddenDeferredCount,
         flushCount,
+        labelWriteCount,
+        timerSkippedCount,
+        thinkingActive,
         hasDeferredPatch: Boolean(deferredHiddenPatch),
         lastSignature: lastVisualSig
       }),
       getMenuHost: () => menuHost,
-      destroy
+      destroy,
+      dispose: destroy
     };
   }
 
@@ -1763,6 +1897,8 @@ const AGStatusPill = (function () {
     STATUS_LABELS,
     STATUS_TIER_COLORS,
     STATUS_STORAGE_KEY,
+    THINKING_ACTIVE_ATTR,
+    THINKING_IDLE_TIMEOUT_MS,
     UI_COPY,
     SHARED_STATUS_TOKEN_CSS,
     SHARED_STATUS_ANIMATION_CSS,

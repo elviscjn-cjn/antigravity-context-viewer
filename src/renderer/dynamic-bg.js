@@ -23,6 +23,8 @@
   const DYNAMIC_BG_TYPING_IDLE_SLEEP_MS = 12000;
   const DYNAMIC_BG_FADE_OUT_RATE = 10.0;
   const DYNAMIC_BG_FADE_DONE_EPSILON = 0.008;
+  const DYNAMIC_BG_THINKING_FRAME_INTERVAL_MS = 56;
+  const DYNAMIC_BG_THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
 
   const DYNAMIC_BG_BOUNDS = Object.freeze({
     dynamicBgIntensity: Object.freeze({ min: 0.4, max: 1.6, step: 0.05, decimals: 2 }),
@@ -1893,6 +1895,20 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
     animation: none !important;
   }
 }
+html[data-ag-thinking-active="true"] [data-ag-dynbg-glass="chip"]:not([role="dialog"]):not([aria-modal="true"]),
+html[data-ag-thinking-active="true"] [data-ag-dynbg-glass="chip-subtle"]:not([role="dialog"]):not([aria-modal="true"]),
+html[data-ag-thinking-active="true"] [data-ag-dynbg-glass="title-pill"]:not([role="dialog"]):not([aria-modal="true"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: rgba(28, 30, 38, 0.92) !important;
+}
+html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="chip"]:not([role="dialog"]):not([aria-modal="true"]),
+html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="chip-subtle"]:not([role="dialog"]):not([aria-modal="true"]),
+html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-pill"]:not([role="dialog"]):not([aria-modal="true"]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: rgba(248, 250, 252, 0.94) !important;
+}
 `;
   }
 
@@ -2527,6 +2543,7 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
     let durationExpiryTimer = null;
     let colorSchemeMql = null;
     let frameCount = 0;
+    let throttledSkippedFrames = 0;
     let fpsFrames = 0;
     let fpsLastMs = nowMsFn();
     let lastFps = 0;
@@ -4864,6 +4881,15 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
       frameCount += 1;
     }
 
+    function isThinkingThrottleActive() {
+      if (activeState === 'thinking' || activeState === 'answering') return true;
+      try {
+        return doc?.documentElement?.getAttribute?.(DYNAMIC_BG_THINKING_ACTIVE_ATTR) === 'true';
+      } catch {
+        return false;
+      }
+    }
+
     function onAnimationFrame(nowMs) {
       rafId = null;
       if (disposed || !isVisuallyActive()) {
@@ -4888,13 +4914,17 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
         }
       }
 
+      const thinkingThrottled = isThinkingThrottleActive();
+      const minFrameIntervalMs = thinkingThrottled ? DYNAMIC_BG_THINKING_FRAME_INTERVAL_MS : 15;
       const frameDeltaMs = nowMs - lastFrameMs;
-      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+      if (frameCount > 0 && !canvasNeedsPaint && frameDeltaMs >= 0 && frameDeltaMs < minFrameIntervalMs) {
+        throttledSkippedFrames += 1;
         scheduleNextRaf();
         return;
       }
 
-      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
+      const maxDtSec = thinkingThrottled ? 0.12 : 0.05;
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), maxDtSec);
       lastFrameMs = nowMs;
 
       const tgtTheme = isLightTheme ? 1.0 : 0.0;
@@ -5462,6 +5492,9 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
         livePollActive: livePollTimer !== null,
         documentHidden: isDocumentHiddenNow(),
         frameCount,
+        throttledSkippedFrames,
+        thinkingThrottled: isThinkingThrottleActive(),
+        targetFrameIntervalMs: isThinkingThrottleActive() ? DYNAMIC_BG_THINKING_FRAME_INTERVAL_MS : 15,
         lastFps,
         rendererMode,
         activeState,
@@ -5497,6 +5530,7 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
 
     function resetMetrics() {
       frameCount = 0;
+      throttledSkippedFrames = 0;
       fpsFrames = 0;
       lastFps = 0;
     }
@@ -5817,13 +5851,17 @@ html[data-ag-idle-sleep="true"] [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo
         stopRaf(check.reason);
         return;
       }
+      const previewThinkingThrottle = previewMode === 'thinking'
+        || previewMode === 'answering'
+        || doc?.documentElement?.getAttribute?.(DYNAMIC_BG_THINKING_ACTIVE_ATTR) === 'true';
+      const minPreviewIntervalMs = previewThinkingThrottle ? DYNAMIC_BG_THINKING_FRAME_INTERVAL_MS : 15;
       const frameDeltaMs = nowMs - lastFrameMs;
-      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < minPreviewIntervalMs) {
         rafId = rafFn(onFrame);
         return;
       }
 
-      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), previewThinkingThrottle ? 0.12 : 0.05);
       lastFrameMs = nowMs;
 
       const tgtLight = resolveEffectiveLight() ? 1.0 : 0.0;
