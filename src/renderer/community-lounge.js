@@ -5650,10 +5650,89 @@
     let inFlightIndexPromise = null;
     let indexSyncSeq = 0;
     let requestSeq = 0;
+    let activeThreadSelectionEpoch = 0;
+    const threadLoadSeqByNum = new Map();
+    const inFlightThreadLoadByNum = new Map();
+    const threadMutationEpochByNum = new Map();
     let autoSyncTimer = null;
     let rateLimitCountdownTimer = null;
     let authPollTimer = null;
     let frontendCanonicalRepoPrefix = '';
+
+    function bumpThreadMutationEpoch(num) {
+      const n = Number(num);
+      if (!Number.isInteger(n) || n <= 0) return 0;
+      const next = (threadMutationEpochByNum.get(n) || 0) + 1;
+      threadMutationEpochByNum.set(n, next);
+      return next;
+    }
+
+    function mergeReactionsPreservingMax(remoteRaw, localRaw) {
+      const remoteMap = normalizeReactionsMap(remoteRaw);
+      const localMap = normalizeReactionsMap(localRaw);
+      const merged = {};
+      for (const def of REACTION_DEFS) {
+        merged[def.id] = Math.max(remoteMap[def.id] || 0, localMap[def.id] || 0);
+      }
+      return merged;
+    }
+
+    function mergeCommentsPreservingMutations(remoteComments, localComments) {
+      const byKey = new Map();
+      const keyOf = (c) => (c?.id || (Number(c?.commentId) > 0 ? `gh-${c.commentId}` : ''));
+      for (const rc of (Array.isArray(remoteComments) ? remoteComments : [])) {
+        const k = keyOf(rc);
+        if (k) byKey.set(k, rc);
+      }
+      for (const lc of (Array.isArray(localComments) ? localComments : [])) {
+        const k = keyOf(lc);
+        if (!k) continue;
+        const existingRemote = byKey.get(k);
+        if (!existingRemote) {
+          byKey.set(k, lc);
+          continue;
+        }
+        const mergedReactions = mergeReactionsPreservingMax(existingRemote.reactions, lc.reactions);
+        const mergedReactionsCount = Math.max(
+          Number(existingRemote.reactionsCount) || 0,
+          Number(lc.reactionsCount) || 0,
+          sumReactionsMap(mergedReactions)
+        );
+        byKey.set(k, {
+          ...existingRemote,
+          reactions: mergedReactions,
+          reactionsCount: mergedReactionsCount,
+          isFresh: Boolean(existingRemote.isFresh || lc.isFresh)
+        });
+      }
+      return Array.from(byKey.values())
+        .sort((a, b) => (a.createdMs - b.createdMs) || (a.commentId - b.commentId));
+    }
+
+    function mergeThreadPreservingMutations(remoteThread, localThread, mergedCommentCount) {
+      if (!remoteThread && !localThread) return null;
+      if (!remoteThread) return localThread;
+      if (!localThread) return remoteThread;
+      const mergedReactions = mergeReactionsPreservingMax(remoteThread.reactions, localThread.reactions);
+      const mergedReactionsCount = Math.max(
+        Number(remoteThread.reactionsCount) || 0,
+        Number(localThread.reactionsCount) || 0,
+        sumReactionsMap(mergedReactions)
+      );
+      const merged = {
+        ...remoteThread,
+        reactions: mergedReactions,
+        reactionsCount: mergedReactionsCount,
+        commentsCount: Math.max(
+          Number(remoteThread.commentsCount) || 0,
+          Number(localThread.commentsCount) || 0,
+          Number(mergedCommentCount) || 0
+        ),
+        updatedMs: Math.max(Number(remoteThread.updatedMs) || 0, Number(localThread.updatedMs) || 0)
+      };
+      merged._searchText = buildThreadSearchText(merged);
+      return merged;
+    }
 
     function pruneExpiredRecentlyCreated(nowMs = Date.now()) {
       for (const [num, entry] of Array.from(recentlyCreatedThreads.entries())) {
@@ -6200,7 +6279,7 @@
 
             const activeNum = storeState.activeThreadNumber;
             const cachedActive = threadDetailsMap.get(activeNum);
-            if (activeNum && (force || !cachedActive || !cachedActive.syncedAt)) {
+            if (activeNum && (force || ((!cachedActive || !cachedActive.syncedAt) && !inFlightThreadLoadByNum.has(activeNum)))) {
               void loadThread(activeNum, { force, silent: true });
             }
 
@@ -6312,46 +6391,77 @@
       const num = Number(number);
       if (!Number.isInteger(num) || num <= 0) return { ok: false, reason: 'invalid_number' };
       const force = opts.force === true;
-      const isCurrent = num === storeState.activeThreadNumber;
+      const startedAsActive = num === storeState.activeThreadNumber;
+      const startSelectionEpoch = activeThreadSelectionEpoch;
+      const startMutationEpoch = threadMutationEpochByNum.get(num) || 0;
+      const myThreadSeq = (threadLoadSeqByNum.get(num) || 0) + 1;
+      threadLoadSeqByNum.set(num, myThreadSeq);
+      inFlightThreadLoadByNum.set(num, myThreadSeq);
       const mySeq = ++requestSeq;
       const existing = threadDetailsMap.get(num) || null;
 
-      if (isCurrent) {
+      if (startedAsActive) {
         storeState.activeThreadStatus = existing ? 'synced' : 'loading';
         storeState.activeThreadError = '';
         if (!existing) rerenderActiveSurfaces();
       }
 
+      const isActiveViewStillMatching = () => (
+        num === storeState.activeThreadNumber
+        && (!startedAsActive || activeThreadSelectionEpoch === startSelectionEpoch)
+      );
+
       try {
         const res = await fetchFeedChannel({ mode: 'thread', number: num, force });
-        if (disposed || mySeq !== requestSeq) {
-          return { ok: false, stale: true, number: num, requestSeq: mySeq };
+        if (disposed || threadLoadSeqByNum.get(num) !== myThreadSeq) {
+          return { ok: false, stale: true, number: num, requestSeq: mySeq, threadSeq: myThreadSeq };
         }
 
         if (res && typeof res.authReady === 'boolean') storeState.authReady = res.authReady;
         if (res && typeof res.authLogin === 'string' && res.authLogin.trim()) storeState.authLogin = res.authLogin.trim();
 
+        const latestExisting = threadDetailsMap.get(num) || existing || null;
+
         if (res && res.ok) {
           const nowMs = Number.isFinite(Number(res.syncedAt)) ? Number(res.syncedAt) : Date.now();
-          if (res.notModified === true && existing) {
-            existing.syncedAt = nowMs;
-            if (num === storeState.activeThreadNumber) {
+          if (res.notModified === true && latestExisting) {
+            latestExisting.syncedAt = nowMs;
+            if (isActiveViewStillMatching()) {
               storeState.activeThreadStatus = 'synced';
               rerenderActiveSurfaces();
             }
-            return { ok: true, status: 304, number: num, requestSeq: mySeq, thread: existing.thread, comments: existing.comments };
+            return {
+              ok: true,
+              status: 304,
+              number: num,
+              requestSeq: mySeq,
+              threadSeq: myThreadSeq,
+              thread: latestExisting.thread,
+              comments: latestExisting.comments
+            };
           }
 
           const rawThread = res.thread || storeState.threads.find((t) => t.number === num) || null;
-          const normThread = rawThread ? normalizeThreadItem(rawThread) : null;
+          let normThread = rawThread ? normalizeThreadItem(rawThread) : null;
           const rawComments = Array.isArray(res.comments) ? res.comments : [];
-          const normComments = rawComments
+          let normComments = rawComments
             .map((c, idx) => normalizeRealComment(c, idx + 1, num))
             .filter(Boolean)
             .sort((a, b) => (a.createdMs - b.createdMs) || (a.commentId - b.commentId));
+
+          const hadConcurrentMutation = (threadMutationEpochByNum.get(num) || 0) !== startMutationEpoch;
+          if (hadConcurrentMutation) {
+            normComments = mergeCommentsPreservingMutations(normComments, latestExisting?.comments || []);
+            const localThreadSnapshot = latestExisting?.thread
+              || storeState.threads.find((t) => t.number === num)
+              || null;
+            normThread = mergeThreadPreservingMutations(normThread, localThreadSnapshot, normComments.length);
+          }
+
           const totalComments = Math.max(
             normComments.length,
-            Number(res.totalComments ?? normThread?.commentsCount ?? 0) || 0
+            Number(res.totalComments ?? normThread?.commentsCount ?? 0) || 0,
+            hadConcurrentMutation ? (Number(latestExisting?.totalComments) || 0) : 0
           );
 
           if (normThread) {
@@ -6360,24 +6470,32 @@
           }
 
           threadDetailsMap.set(num, {
-            thread: normThread || existing?.thread || null,
+            thread: normThread || latestExisting?.thread || null,
             comments: normComments,
             totalComments,
             syncedAt: nowMs,
-            etag: typeof res.etag === 'string' ? res.etag : (existing?.etag || '')
+            etag: typeof res.etag === 'string' ? res.etag : (latestExisting?.etag || '')
           });
           persistThreadCache();
           persistIndexCache();
 
-          if (num === storeState.activeThreadNumber) {
+          if (isActiveViewStillMatching()) {
             storeState.activeThreadStatus = 'synced';
             storeState.activeThreadError = '';
             rerenderActiveSurfaces();
           }
-          return { ok: true, number: num, requestSeq: mySeq, thread: normThread, comments: normComments, totalComments };
+          return {
+            ok: true,
+            number: num,
+            requestSeq: mySeq,
+            threadSeq: myThreadSeq,
+            thread: normThread,
+            comments: normComments,
+            totalComments
+          };
         }
 
-        if (res && res.cachedFallback === true && res.thread && !existing) {
+        if (res && res.cachedFallback === true && res.thread && !latestExisting) {
           const normFallbackThread = normalizeThreadItem(res.thread);
           const normFallbackComments = Array.isArray(res.comments)
             ? res.comments.map((c, idx) => normalizeRealComment(c, idx + 1, num)).filter(Boolean)
@@ -6399,8 +6517,8 @@
         if (res?.rateLimit && typeof res.rateLimit === 'object') {
           storeState.rateLimit = res.rateLimit;
         }
-        if (num === storeState.activeThreadNumber) {
-          const hasAfterFallback = Boolean(existing || threadDetailsMap.get(num));
+        if (isActiveViewStillMatching()) {
+          const hasAfterFallback = Boolean(latestExisting || threadDetailsMap.get(num));
           storeState.activeThreadStatus = hasAfterFallback ? 'synced' : 'error';
           storeState.activeThreadError = String(res?.message || res?.reason || ex('toastSyncFail'));
           ensureRateLimitCountdownLoop();
@@ -6410,21 +6528,34 @@
           ok: false,
           number: num,
           requestSeq: mySeq,
+          threadSeq: myThreadSeq,
           reason: res?.reason || 'load_thread_failed',
           errorCategory: errCat,
           rateLimit: res?.rateLimit || null,
           message: res?.message || ex('toastSyncFail')
         };
       } catch (err) {
-        if (disposed || mySeq !== requestSeq) {
-          return { ok: false, stale: true, number: num, requestSeq: mySeq };
+        if (disposed || threadLoadSeqByNum.get(num) !== myThreadSeq) {
+          return { ok: false, stale: true, number: num, requestSeq: mySeq, threadSeq: myThreadSeq };
         }
-        if (num === storeState.activeThreadNumber) {
-          storeState.activeThreadStatus = existing ? 'synced' : 'error';
+        const latestExisting = threadDetailsMap.get(num) || existing || null;
+        if (isActiveViewStillMatching()) {
+          storeState.activeThreadStatus = latestExisting ? 'synced' : 'error';
           storeState.activeThreadError = String(err?.message || ex('toastSyncFail'));
           rerenderActiveSurfaces();
         }
-        return { ok: false, number: num, requestSeq: mySeq, reason: 'load_thread_exception', message: err?.message || ex('toastSyncFail') };
+        return {
+          ok: false,
+          number: num,
+          requestSeq: mySeq,
+          threadSeq: myThreadSeq,
+          reason: 'load_thread_exception',
+          message: err?.message || ex('toastSyncFail')
+        };
+      } finally {
+        if (inFlightThreadLoadByNum.get(num) === myThreadSeq) {
+          inFlightThreadLoadByNum.delete(num);
+        }
       }
     }
 
@@ -6432,7 +6563,7 @@
       if (disposed) return;
       const num = Number(number);
       if (!Number.isInteger(num) || num <= 0) return;
-      requestSeq += 1;
+      activeThreadSelectionEpoch += 1;
       storeState.activeThreadNumber = num;
       storeState.rightMode = 'thread';
       storeState.showAuthPrompt = false;
@@ -6471,7 +6602,7 @@
         if (win) {
           const sx = Number(win.screenX);
           const sy = Number(win.screenY);
-          if ((Number.isFinite(sx) && sx <= -10000) || (Number.isFinite(sy) && sy <= -10000)) return true;
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
         }
       } catch { }
       return false;
@@ -6579,6 +6710,7 @@
       if (!alreadyReacted) {
         storeState.localReactedKeys[reactKey] = true;
         persistLocalLikes();
+        bumpThreadMutationEpoch(targetNum);
         const entry = threadDetailsMap.get(targetNum);
         if (targetType === 'comment' && entry && Array.isArray(entry.comments)) {
           const match = entry.comments.find((c) => Number(c.commentId) === Number(commentId));
@@ -6589,13 +6721,13 @@
           }
         } else if (targetType === 'issue') {
           if (entry && entry.thread) {
-            if (!entry.thread.reactions) entry.thread.reactions = normalizeReactionsMap(entry.thread);
+            entry.thread.reactions = { ...normalizeReactionsMap(entry.thread) };
             entry.thread.reactions[content] = (Number(entry.thread.reactions[content]) || 0) + 1;
             entry.thread.reactionsCount = Math.max(entry.thread.reactionsCount + 1, sumReactionsMap(entry.thread.reactions));
           }
           const inList = storeState.threads.find((t) => t.number === targetNum);
-          if (inList) {
-            if (!inList.reactions) inList.reactions = normalizeReactionsMap(inList);
+          if (inList && inList !== entry?.thread) {
+            inList.reactions = { ...normalizeReactionsMap(inList) };
             inList.reactions[content] = (Number(inList.reactions[content]) || 0) + 1;
             inList.reactionsCount = Math.max(inList.reactionsCount + 1, sumReactionsMap(inList.reactions));
           }
@@ -6720,7 +6852,7 @@
       );
     }
 
-    async function postMessage({ number, body, fromDanmaku = false }, surfaceEl = null) {
+    async function postMessage({ number, body, fromDanmaku = false, skipLiveDanmakuInject = false }, surfaceEl = null) {
       if (disposed) return { ok: false, reason: 'disposed', message: '' };
       if (storeState.posting) return { ok: false, reason: 'busy', message: '' };
       const targetNum = Number(number || storeState.activeThreadNumber || ISSUE_NUMBER);
@@ -6736,7 +6868,7 @@
         return { ok: false, reason: 'body_too_long', message: ex('toastBodyTooLong') };
       }
 
-      if (fromDanmaku) {
+      if (fromDanmaku && !skipLiveDanmakuInject) {
         const shotItem = {
           key: `shot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: 'comment',
@@ -6785,6 +6917,7 @@
         }, nextFloor, targetNum);
 
         if (norm) {
+          bumpThreadMutationEpoch(targetNum);
           const deduped = prevEntry.comments.filter((c) => c.id !== norm.id);
           deduped.push(norm);
           prevEntry.comments = deduped;
@@ -6818,6 +6951,11 @@
             storeState.composerMode = 'write';
             storeState.insertMediaOpen = false;
             storeState.pasteImageHintVisible = false;
+          } else {
+            storeState.danmakuDraft = '';
+            if (pageShell?.ticker?.danmakuInput) {
+              pageShell.ticker.danmakuInput.value = '';
+            }
           }
           persistThreadCache();
           persistIndexCache();
@@ -6831,14 +6969,20 @@
             onAction: () => openExternalSafe(norm.htmlUrl)
           });
         }
-        return { ok: true, number: targetNum, comment: norm };
+        return { ok: true, number: targetNum, comment: norm, fromDanmaku: Boolean(fromDanmaku) };
       }
 
       if (isAuthMissingReason(res)) {
         storeState.authReady = false;
         storeState.showAuthPrompt = true;
         storeState.authPromptContext = 'comment';
-        storeState.pendingAction = { type: 'comment', number: targetNum, body: cleanMd, fromDanmaku };
+        storeState.pendingAction = {
+          type: 'comment',
+          number: targetNum,
+          body: cleanMd,
+          fromDanmaku: Boolean(fromDanmaku),
+          danmakuInjected: Boolean(fromDanmaku)
+        };
         rerenderActiveSurfaces();
         return { ok: false, reason: 'auth_required', message: ex('authNeededComment', { number: targetNum }) };
       }
@@ -6945,6 +7089,8 @@
             etag: ''
           });
           ensureCreatedThreadVisibleInFilters('issue', createdThread.number);
+          activeThreadSelectionEpoch += 1;
+          bumpThreadMutationEpoch(createdThread.number);
           storeState.activeThreadNumber = createdThread.number;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
@@ -7094,6 +7240,8 @@
             etag: ''
           });
           ensureCreatedThreadVisibleInFilters('pr', createdPr.number);
+          activeThreadSelectionEpoch += 1;
+          bumpThreadMutationEpoch(createdPr.number);
           storeState.activeThreadNumber = createdPr.number;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
@@ -7153,7 +7301,19 @@
         return;
       }
       if (pending.type === 'comment') {
-        await postMessage({ number: pending.number, body: pending.body }, surfaceEl);
+        const fromDanmaku = Boolean(pending.fromDanmaku);
+        const res = await postMessage({
+          number: pending.number,
+          body: pending.body,
+          fromDanmaku,
+          skipLiveDanmakuInject: Boolean(pending.danmakuInjected)
+        }, surfaceEl);
+        if (fromDanmaku && res && res.ok) {
+          storeState.danmakuDraft = '';
+          if (pageShell?.ticker?.danmakuInput) {
+            pageShell.ticker.danmakuInput.value = '';
+          }
+        }
       } else if (pending.type === 'issue') {
         await submitNewIssue(pending.payload, surfaceEl);
       } else if (pending.type === 'pr') {
@@ -8518,6 +8678,31 @@
       }
     }
 
+    function isTickerCloneNode(el) {
+      return Boolean(
+        el
+        && (el.getAttribute?.('data-ag-ticker-clone') === 'true' || el.getAttribute?.('aria-hidden') === 'true')
+      );
+    }
+
+    function applyCloneAccessibilityIsolation(node, explicitInteractiveNodes = []) {
+      if (!node) return;
+      node.setAttribute('aria-hidden', 'true');
+      node.setAttribute('data-ag-ticker-clone', 'true');
+      node.tabIndex = -1;
+      node.setAttribute('tabindex', '-1');
+      const seen = new Set();
+      const markNonFocusable = (el) => {
+        if (!el || seen.has(el)) return;
+        seen.add(el);
+        el.tabIndex = -1;
+        el.setAttribute('tabindex', '-1');
+      };
+      for (const el of explicitInteractiveNodes) markNonFocusable(el);
+      const descendants = node.querySelectorAll?.('button, a, input, textarea, select, [tabindex]') || [];
+      for (const el of Array.from(descendants)) markNonFocusable(el);
+    }
+
     function makeTickerBubbleNode(item, isClone = false) {
       const bubble = doc.createElement('div');
       const cls = ['ag-cl-b-bubble'];
@@ -8526,7 +8711,6 @@
       bubble.className = cls.join(' ');
       bubble.setAttribute('data-bubble-thread', String(item.threadNumber));
       if (item.isDanmakuShot) bubble.setAttribute('data-danmaku-shot', 'true');
-      if (isClone) bubble.setAttribute('aria-hidden', 'true');
 
       bubble.appendChild(makeAvatar(item.author, item.avatarUrl, false));
 
@@ -8570,25 +8754,68 @@
         ev.stopPropagation();
         openExternalSafe(item.htmlUrl);
       });
+      const xBtn = makePureXIconButton();
       dock.appendChild(extBtn);
-      dock.appendChild(makePureXIconButton());
+      dock.appendChild(xBtn);
       bubble.appendChild(dock);
 
       bubble.addEventListener('click', () => {
         selectThread(item.threadNumber);
       });
+      if (isClone) {
+        applyCloneAccessibilityIsolation(bubble, [extBtn, xBtn]);
+      }
       return bubble;
     }
 
-    function injectLiveDanmakuBubble(shotItem) {
-      if (!pageShell?.ticker?.stage) return;
-      const firstTrack = pageShell.ticker.stage.querySelector('.ag-cl-b-lane .ag-cl-marquee-track');
-      if (firstTrack) {
-        const node = makeTickerBubbleNode(shotItem, false);
-        firstTrack.insertBefore(node, firstTrack.firstChild);
-        applyTickerSpeedToTrack(firstTrack, storeState.tickerSpeed);
+    function insertSymmetricDanmakuIntoTrack(track, shotItem, maxPerHalf = TICKER_LANE_ITEM_LIMIT) {
+      if (!track || !shotItem) return false;
+      const children = Array.from(track.children || []);
+      const firstClone = children.find((el) => isTickerCloneNode(el)) || null;
+      const origNode = makeTickerBubbleNode(shotItem, false);
+      const cloneNode = makeTickerBubbleNode(shotItem, true);
+
+      if (children.length === 0) {
+        track.appendChild(origNode);
+        track.appendChild(cloneNode);
       } else {
-        syncPersistentTickerStage(true);
+        track.insertBefore(origNode, track.firstChild);
+        if (firstClone) {
+          track.insertBefore(cloneNode, firstClone);
+        } else {
+          track.appendChild(cloneNode);
+        }
+      }
+
+      const updatedChildren = Array.from(track.children || []);
+      const origNodes = updatedChildren.filter((el) => !isTickerCloneNode(el));
+      const cloneNodes = updatedChildren.filter((el) => isTickerCloneNode(el));
+      const cap = Math.max(1, Number(maxPerHalf) || TICKER_LANE_ITEM_LIMIT);
+      while (origNodes.length > cap) {
+        origNodes.pop()?.remove?.();
+      }
+      while (cloneNodes.length > cap) {
+        cloneNodes.pop()?.remove?.();
+      }
+      applyTickerSpeedToTrack(track, storeState.tickerSpeed);
+      return true;
+    }
+
+    function injectLiveDanmakuBubble(shotItem) {
+      if (!shotItem) return;
+      if (pageShell?.ticker?.stage) {
+        const firstTrack = pageShell.ticker.stage.querySelector('.ag-cl-b-lane .ag-cl-marquee-track');
+        if (firstTrack) {
+          insertSymmetricDanmakuIntoTrack(firstTrack, shotItem, TICKER_LANE_ITEM_LIMIT);
+        } else if (viewState.fullPageOpen) {
+          syncPersistentTickerStage(true);
+        }
+      }
+      if (viewState.floatingOpen && !viewState.floatingCollapsed && floatingEl) {
+        const floatingFirstTrack = floatingEl.querySelector?.('.ag-cl-b-lane .ag-cl-marquee-track') || null;
+        if (floatingFirstTrack) {
+          insertSymmetricDanmakuIntoTrack(floatingFirstTrack, shotItem, TICKER_LANE_ITEM_LIMIT);
+        }
       }
     }
 
@@ -10848,7 +11075,6 @@
         storeState.filterTab,
         (nextTab) => {
           if (storeState.filterTab === nextTab) return;
-          requestSeq += 1;
           storeState.filterTab = nextTab;
           storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
           filterSeg._agSegApi.setActive(nextTab);
@@ -10983,10 +11209,14 @@
           showToastOn(pg, tx('communityLounge.toastEmpty'));
           return;
         }
-        danmakuInput.value = '';
-        storeState.danmakuDraft = '';
+        storeState.danmakuDraft = txt;
         const res = await postMessage({ number: ISSUE_NUMBER, body: txt, fromDanmaku: true }, pg);
-        if (!res.ok && res.message) showToastOn(pg, res.message);
+        if (res.ok) {
+          danmakuInput.value = '';
+          storeState.danmakuDraft = '';
+        } else if (res.message) {
+          showToastOn(pg, res.message);
+        }
       });
       tickerWrap.appendChild(danmakuForm);
 
@@ -11098,7 +11328,6 @@
 
       searchInput.addEventListener('input', () => {
         if (searchInput.value === storeState.searchQuery) return;
-        requestSeq += 1;
         storeState.searchQuery = searchInput.value;
         storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
         searchClearBtn.hidden = !storeState.searchQuery;
@@ -11106,7 +11335,6 @@
       });
       searchClearBtn.addEventListener('click', () => {
         if (!storeState.searchQuery && !searchInput.value) return;
-        requestSeq += 1;
         storeState.searchQuery = '';
         storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
         searchInput.value = '';
@@ -12007,7 +12235,7 @@
         const makePill = (it, isClone) => {
           const pill = doc.createElement('div');
           pill.className = 'ag-cl-pulse-pill';
-          if (isClone) pill.setAttribute('aria-hidden', 'true');
+          if (isClone) applyCloneAccessibilityIsolation(pill);
           const im = resolveThreadIconMeta(it);
           pill.appendChild(createSvg(doc, im.icon, 10, `ag-cl-tone-${im.tone}`));
           const u = doc.createElement('span');
@@ -12114,7 +12342,6 @@
           { id: 'issues', label: ex('filterIssuesShort'), count: counts.issues },
           { id: 'prs', label: ex('filterPrsShort'), count: counts.prs }
         ], storeState.floatingFilter, (nextFilter) => {
-          requestSeq += 1;
           storeState.floatingFilter = nextFilter;
           const filtered = getFilteredThreads(nextFilter, '');
           if (filtered.length && !filtered.some((t) => t.number === storeState.activeThreadNumber)) {
@@ -12994,7 +13221,11 @@
     function destroy() {
       disposed = true;
       requestSeq += 1;
+      activeThreadSelectionEpoch += 1;
       indexSyncSeq += 1;
+      threadLoadSeqByNum.clear();
+      inFlightThreadLoadByNum.clear();
+      threadMutationEpochByNum.clear();
       savedFocusEl = null;
       floatingReturnFocusEl = null;
       lightboxReturnFocusEl = null;
@@ -13134,6 +13365,9 @@
         syncMountCount: syncMountExecCount,
         boundSidebarConnected: Boolean(boundSidebarContainer && boundSidebarContainer.isConnected !== false),
         requestSeq,
+        activeThreadStatus: storeState.activeThreadStatus,
+        activeThreadSelectionEpoch,
+        danmakuDraft: storeState.danmakuDraft,
         pendingTickerRafCount: tickerRafIds.size,
         posting: storeState.posting,
         creatingIssue: storeState.creatingIssue,
