@@ -255,7 +255,7 @@
     return null;
   }
 
-  function invokeNativePinAction(row, doc) {
+  function invokeNativePinAction(row, doc, fallbackOptions = null) {
     if (!row) return { ok: false, method: 'none' };
     const nativePinBtn = typeof row.querySelector === 'function'
       ? row.querySelector(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`)
@@ -273,24 +273,68 @@
     const kebab = typeof row.querySelector === 'function' ? row.querySelector(KEBAB_BTN_SELECTOR) : null;
     if (!kebab || !doc) return { ok: false, method: 'unavailable' };
 
+    const schedulePoll = typeof fallbackOptions?.setTimer === 'function'
+      ? fallbackOptions.setTimer
+      : (typeof doc?.defaultView?.setTimeout === 'function' ? doc.defaultView.setTimeout.bind(doc.defaultView) : setTimeout);
+    const cancelPoll = typeof fallbackOptions?.clearTimer === 'function'
+      ? fallbackOptions.clearTimer
+      : (typeof doc?.defaultView?.clearTimeout === 'function' ? doc.defaultView.clearTimeout.bind(doc.defaultView) : clearTimeout);
+    const onTimerChange = typeof fallbackOptions?.onTimerChange === 'function' ? fallbackOptions.onTimerChange : null;
+
+    let clicked = false;
+    let canceled = false;
+    let pollTimerId = null;
+
+    const clearCurrentPoll = () => {
+      if (pollTimerId !== null) {
+        try { cancelPoll(pollTimerId); } catch { }
+        pollTimerId = null;
+      }
+      if (onTimerChange) {
+        try { onTimerChange(null); } catch { }
+      }
+    };
+
+    const cancel = () => {
+      canceled = true;
+      clearCurrentPoll();
+    };
+
+    const tryClickMenuItem = (attempt) => {
+      if (clicked || canceled) {
+        clearCurrentPoll();
+        return false;
+      }
+      const menuItem = doc.querySelector?.(`[data-testid="${PIN_MENU_ITEM_TESTID}"]`);
+      if (menuItem && typeof menuItem.click === 'function') {
+        clicked = true;
+        clearCurrentPoll();
+        menuItem.click();
+        return true;
+      }
+      if (attempt < 6) {
+        pollTimerId = schedulePoll(() => {
+          pollTimerId = null;
+          if (onTimerChange) {
+            try { onTimerChange(null); } catch { }
+          }
+          tryClickMenuItem(attempt + 1);
+        }, 30);
+        if (onTimerChange) {
+          try { onTimerChange(pollTimerId); } catch { }
+        }
+      } else {
+        clearCurrentPoll();
+      }
+      return false;
+    };
+
     try {
       kebab.click();
-      const tryClickMenuItem = (attempt) => {
-        const menuItem = doc.querySelector?.(`[data-testid="${PIN_MENU_ITEM_TESTID}"]`);
-        if (menuItem && typeof menuItem.click === 'function') {
-          menuItem.click();
-          return true;
-        }
-        if (attempt < 6) {
-          setTimeout(() => tryClickMenuItem(attempt + 1), 30);
-        }
-        return false;
-      };
-      if (!tryClickMenuItem(0)) {
-        setTimeout(() => tryClickMenuItem(1), 20);
-      }
-      return { ok: true, method: 'kebab-fallback' };
+      tryClickMenuItem(0);
+      return { ok: true, method: 'kebab-fallback', cancel };
     } catch {
+      cancel();
       return { ok: false, method: 'error' };
     }
   }
@@ -340,10 +384,21 @@
     return false;
   }
 
+  function isModifierKeyReleaseEvent(ev) {
+    if (!ev) return false;
+    const key = String(ev.key || '');
+    if (key === 'Control' || key === 'Meta' || key === 'Alt' || key === 'Shift') return true;
+    const code = String(ev.code || '');
+    return /^(?:Control|Meta|Alt|Shift)(?:Left|Right)?$/.test(code);
+  }
+
   function healStuckSidebarShortcutBadges(doc, win) {
+    const g = typeof globalThis !== 'undefined' ? globalThis : null;
+    if (g && g.__AG_SHORTCUT_HEAL_IN_FLIGHT__) return false;
     if (!hasVisibleStuckShortcutBadge(doc, win)) return false;
     const target = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (!target || typeof target.dispatchEvent !== 'function') return false;
+    if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = true;
     try {
       const KeyEventCtor = target.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
       const ev = typeof KeyEventCtor === 'function'
@@ -356,6 +411,8 @@
       return true;
     } catch {
       return false;
+    } finally {
+      if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = false;
     }
   }
 
@@ -374,6 +431,8 @@
     let cachedConvView = null;
     let scanTimer = null;
     let toggleSyncTimer = null;
+    let kebabFallbackTimer = null;
+    let cancelPendingKebabFallback = null;
     let syncRafId = null;
     let needsFullSync = false;
     let pendingHiddenSync = false;
@@ -400,6 +459,18 @@
         return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
       } catch {
         return false;
+      }
+    }
+
+    function cancelKebabFallbackPoll() {
+      if (typeof cancelPendingKebabFallback === 'function') {
+        const cancelFn = cancelPendingKebabFallback;
+        cancelPendingKebabFallback = null;
+        try { cancelFn(); } catch { }
+      }
+      if (kebabFallbackTimer !== null) {
+        try { clearTimer(kebabFallbackTimer); } catch { }
+        kebabFallbackTimer = null;
       }
     }
 
@@ -492,7 +563,19 @@
           prevActive.tagName === 'TEXTAREA')
       );
 
-      const res = invokePinImpl(row, doc);
+      cancelKebabFallbackPoll();
+      const res = invokePinImpl === invokeNativePinAction
+        ? invokeNativePinAction(row, doc, {
+            setTimer,
+            clearTimer,
+            onTimerChange: (timerId) => {
+              kebabFallbackTimer = timerId;
+            }
+          })
+        : invokePinImpl(row, doc);
+      if (res && typeof res.cancel === 'function') {
+        cancelPendingKebabFallback = res.cancel;
+      }
       if (res && res.ok) {
         if (toggleSyncTimer !== null) {
           try { clearTimer(toggleSyncTimer); } catch { }
@@ -864,8 +947,13 @@
       tryHealStuckShortcutBadges(true);
     }
 
-    function onPointerActivityForShortcutHeal(ev) {
+    function onWindowFocusForShortcutHeal() {
+      tryHealStuckShortcutBadges(true);
+    }
+
+    function onModifierKeyUpForShortcutHeal(ev) {
       if (!ev || ev.ctrlKey || ev.metaKey) return;
+      if (!isModifierKeyReleaseEvent(ev)) return;
       tryHealStuckShortcutBadges(false);
     }
 
@@ -881,8 +969,8 @@
       }
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { win?.addEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
-      try { win?.addEventListener?.('pointermove', onPointerActivityForShortcutHeal, { passive: true }); } catch { }
-      try { win?.addEventListener?.('mousedown', onPointerActivityForShortcutHeal, { passive: true }); } catch { }
+      try { win?.addEventListener?.('focus', onWindowFocusForShortcutHeal); } catch { }
+      try { win?.addEventListener?.('keyup', onModifierKeyUpForShortcutHeal); } catch { }
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
@@ -953,10 +1041,11 @@
       pendingRows.clear();
       mutationListeners.clear();
       cancelScheduledSync();
+      cancelKebabFallbackPoll();
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { win?.removeEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
-      try { win?.removeEventListener?.('pointermove', onPointerActivityForShortcutHeal); } catch { }
-      try { win?.removeEventListener?.('mousedown', onPointerActivityForShortcutHeal); } catch { }
+      try { win?.removeEventListener?.('focus', onWindowFocusForShortcutHeal); } catch { }
+      try { win?.removeEventListener?.('keyup', onModifierKeyUpForShortcutHeal); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
       cachedConvView = null;
