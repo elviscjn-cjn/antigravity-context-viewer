@@ -5031,6 +5031,13 @@
   let activeCostMode = 'ref';
   let autoCheckUpdate = false;
   let allowBetaUpdates = false;
+  let updateProxyMode = 'auto';
+  let updateProxyUrl = '';
+  let updateProxyUrlDraft = '';
+  let updateProxyUrlDirty = false;
+  let updateProxyFeedbackText = '';
+  let updateProxyFeedbackTone = '';
+  let updateProxyFeedbackTimer = null;
   let cachedLatestRelease = null;
   let updateActionPhase = 'idle';
   let lastCheckUpdateResult = null;
@@ -46208,6 +46215,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedAllowBeta !== undefined) {
           setAllowBetaUpdatesState(savedAllowBeta === true, { persist: false });
         }
+        const savedUpdateProxyMode = settingsRes.updateProxyMode !== undefined
+          ? settingsRes.updateProxyMode
+          : settingsRes.uiPreferences?.updateProxyMode;
+        const savedUpdateProxyUrl = settingsRes.updateProxyUrl !== undefined
+          ? settingsRes.updateProxyUrl
+          : settingsRes.uiPreferences?.updateProxyUrl;
+        if (savedUpdateProxyMode !== undefined) {
+          updateProxyMode = normalizeRendererUpdateProxyMode(savedUpdateProxyMode);
+        }
+        if (typeof savedUpdateProxyUrl === 'string') {
+          updateProxyUrl = savedUpdateProxyUrl.trim();
+          if (!updateProxyUrlDirty) updateProxyUrlDraft = updateProxyUrl;
+        }
+        syncUpdateProxyPanelUi();
         const savedTopbarMode = settingsRes.topbarMode || settingsRes.uiPreferences?.topbarMode;
         const savedPanelDockMode = settingsRes.panelDockMode || settingsRes.uiPreferences?.panelDockMode;
         const savedAuxCoexistMode = settingsRes.auxCoexistMode || settingsRes.uiPreferences?.auxCoexistMode;
@@ -47202,6 +47223,161 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  function normalizeRendererUpdateProxyMode(rawMode) {
+    const s = typeof rawMode === 'string' ? rawMode.trim().toLowerCase() : '';
+    return (s === 'auto' || s === 'custom' || s === 'direct') ? s : 'auto';
+  }
+
+  function validateRendererUpdateProxyUrl(rawUrl) {
+    const trimmed = String(rawUrl ?? '').trim();
+    if (!trimmed) return { ok: true, value: '' };
+    const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`;
+    try {
+      const u = new URL(withScheme);
+      if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol) || !u.hostname) {
+        return { ok: false, error: t('ns.updateProxy.invalidUrl') };
+      }
+      if ((u.pathname && u.pathname !== '/') || u.search || u.hash) {
+        return { ok: false, error: t('ns.updateProxy.invalidUrl') };
+      }
+      if (u.port) {
+        const p = Number(u.port);
+        if (!Number.isInteger(p) || p < 1 || p > 65535) {
+          return { ok: false, error: t('ns.updateProxy.invalidUrl') };
+        }
+      }
+      return { ok: true, value: withScheme };
+    } catch {
+      return { ok: false, error: t('ns.updateProxy.invalidUrl') };
+    }
+  }
+
+  function setUpdateProxyFeedback(text, tone = '') {
+    if (updateProxyFeedbackTimer) {
+      clearTimeout(updateProxyFeedbackTimer);
+      updateProxyFeedbackTimer = null;
+    }
+    updateProxyFeedbackText = String(text || '');
+    updateProxyFeedbackTone = tone || '';
+    syncUpdateProxyPanelUi();
+    syncHostSettingsUi();
+    if (updateProxyFeedbackText && tone === 'ok') {
+      updateProxyFeedbackTimer = setTimeout(() => {
+        updateProxyFeedbackTimer = null;
+        if (updateProxyFeedbackTone === 'ok') {
+          updateProxyFeedbackText = '';
+          updateProxyFeedbackTone = '';
+          syncUpdateProxyPanelUi();
+          syncHostSettingsUi();
+        }
+      }, 3000);
+    }
+  }
+
+  function syncUpdateProxyPanelUi() {
+    const mode = normalizeRendererUpdateProxyMode(updateProxyMode);
+    const modeGroup = el('update-proxy-mode-group');
+    if (modeGroup) {
+      const btns = modeGroup.querySelectorAll('[data-update-proxy-mode]');
+      for (const btn of btns) {
+        const isAct = btn.getAttribute('data-update-proxy-mode') === mode;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+      }
+    }
+    const customWrap = el('update-proxy-custom-wrap');
+    if (customWrap) {
+      const showCustom = mode === 'custom';
+      customWrap.hidden = !showCustom;
+      if (customWrap.style) customWrap.style.display = showCustom ? 'flex' : 'none';
+    }
+    const urlInp = el('input-update-proxy-url');
+    if (urlInp && root?.activeElement !== urlInp) {
+      const nextVal = updateProxyUrlDirty ? updateProxyUrlDraft : updateProxyUrl;
+      if (urlInp.value !== nextVal) urlInp.value = nextVal;
+    }
+    const fbEl = el('update-proxy-feedback');
+    if (fbEl) {
+      if (updateProxyFeedbackText) {
+        fbEl.hidden = false;
+        fbEl.textContent = updateProxyFeedbackText;
+        if (fbEl.style) {
+          fbEl.style.display = 'block';
+          fbEl.style.color = updateProxyFeedbackTone === 'error'
+            ? 'var(--ag-danger, #ef4444)'
+            : (updateProxyFeedbackTone === 'ok' ? 'var(--ag-ok, #10b981)' : 'var(--ag-text-secondary)');
+        }
+      } else {
+        fbEl.hidden = true;
+        fbEl.textContent = '';
+        if (fbEl.style) fbEl.style.display = 'none';
+      }
+    }
+  }
+
+  function readLiveUpdateProxyConfig(override = null) {
+    const mode = normalizeRendererUpdateProxyMode(override?.updateProxyMode ?? updateProxyMode);
+    let url = updateProxyUrlDirty ? updateProxyUrlDraft : updateProxyUrl;
+    if (typeof override?.updateProxyUrl === 'string') {
+      url = override.updateProxyUrl.trim();
+    } else {
+      const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+      const hsInp = hsRoot?.getElementById ? hsRoot.getElementById('ag-ns-input-updateProxyUrl') : hsRoot?.querySelector?.('#ag-ns-input-updateProxyUrl');
+      const panelInp = el('input-update-proxy-url');
+      if (hsInp && typeof hsInp.value === 'string' && (hsRoot?.activeElement === hsInp || (hsInp.value.trim() !== updateProxyUrl && updateProxyUrlDirty))) {
+        url = hsInp.value.trim();
+      } else if (panelInp && typeof panelInp.value === 'string' && (root?.activeElement === panelInp || panelInp.value.trim() !== updateProxyUrl)) {
+        url = panelInp.value.trim();
+      }
+    }
+    return { updateProxyMode: mode, updateProxyUrl: String(url || '').trim() };
+  }
+
+  async function persistUpdateProxySettings({ mode, url, silentSuccess = false } = {}) {
+    const nextMode = mode !== undefined ? normalizeRendererUpdateProxyMode(mode) : normalizeRendererUpdateProxyMode(updateProxyMode);
+    const hasUrl = url !== undefined;
+    let nextUrl = updateProxyUrl;
+    if (hasUrl) {
+      const checked = validateRendererUpdateProxyUrl(url);
+      if (!checked.ok) {
+        setUpdateProxyFeedback(checked.error, 'error');
+        return { ok: false, error: checked.error };
+      }
+      nextUrl = checked.value;
+    }
+    updateProxyMode = nextMode;
+    if (hasUrl) {
+      updateProxyUrlDraft = nextUrl;
+      updateProxyUrlDirty = true;
+    }
+    syncUpdateProxyPanelUi();
+    syncHostSettingsUi();
+    const payload = { updateProxyMode: nextMode };
+    if (hasUrl) payload.updateProxyUrl = nextUrl;
+    const res = await saveSettingsPayloadBridge(payload);
+    if (res && res.ok) {
+      const persistedUrl = typeof res.uiPreferences?.updateProxyUrl === 'string'
+        ? res.uiPreferences.updateProxyUrl
+        : nextUrl;
+      updateProxyMode = normalizeRendererUpdateProxyMode(res.uiPreferences?.updateProxyMode ?? nextMode);
+      if (hasUrl || typeof res.uiPreferences?.updateProxyUrl === 'string') {
+        updateProxyUrl = persistedUrl;
+        updateProxyUrlDraft = persistedUrl;
+        updateProxyUrlDirty = false;
+      }
+      if (!silentSuccess) {
+        setUpdateProxyFeedback(t('ns.updateProxy.saved'), 'ok');
+      } else {
+        syncUpdateProxyPanelUi();
+        syncHostSettingsUi();
+      }
+      return res;
+    }
+    const errText = res?.error ? translateBackendText(res.error) : t('msg.unknownErr');
+    setUpdateProxyFeedback(errText, 'error');
+    return res || { ok: false, error: errText };
+  }
+
   function setAllowBetaUpdatesState(enabled, { persist = true } = {}) {
     const prev = allowBetaUpdates;
     const next = Boolean(enabled);
@@ -47298,7 +47474,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  async function checkAppUpdate(manual = false, trigger = currentUpdateTrigger) {
+  async function checkAppUpdate(manual = false, trigger = currentUpdateTrigger, proxyOverride = null) {
     const dot = el('update-badge-dot');
     const dotCtx = el('update-badge-dot-ctx');
     const pop = el('update-popover');
@@ -47356,7 +47532,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     try {
-      const checkReq = { force: manual, currentVersion: currentVer, allowBetaUpdates };
+      const liveProxy = readLiveUpdateProxyConfig(proxyOverride);
+      if (liveProxy.updateProxyMode === 'custom' && (updateProxyUrlDirty || liveProxy.updateProxyUrl !== updateProxyUrl)) {
+        const checkVal = validateRendererUpdateProxyUrl(liveProxy.updateProxyUrl);
+        if (checkVal.ok && checkVal.value) {
+          void persistUpdateProxySettings({ mode: 'custom', url: checkVal.value, silentSuccess: true });
+        }
+      }
+      const checkReq = {
+        force: manual,
+        currentVersion: currentVer,
+        allowBetaUpdates,
+        updateProxyMode: liveProxy.updateProxyMode,
+        updateProxyUrl: liveProxy.updateProxyUrl
+      };
       const out = await callBackendWithPriority({
         ipcCall: hasIpcUpdateBridge ? () => window.contextMeterAPI.checkUpdate(checkReq) : null,
         liveRoute: '/check-update',
@@ -47476,7 +47665,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  async function applyAppUpdate() {
+  async function applyAppUpdate(proxyOverride = null) {
     const pop = el('update-popover');
     const applyBtn = el('btn-apply-update');
     const restartBtn = el('btn-update-restart');
@@ -47512,10 +47701,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const hasIpcApply = typeof window !== 'undefined' && typeof window.contextMeterAPI?.applyUpdate === 'function';
       const hasLiveApply = hasLiveHttpBridge() && hasLiveRouteCapability('/apply-update');
       if (hasIpcApply || hasLiveApply) {
+        const liveProxy = readLiveUpdateProxyConfig(proxyOverride);
         const updateRequest = {
           version: cachedLatestRelease.latestVersion,
           allowBetaUpdates: Boolean(allowBetaUpdates || cachedLatestRelease.prerelease === true),
-          prerelease: cachedLatestRelease.prerelease === true
+          prerelease: cachedLatestRelease.prerelease === true,
+          updateProxyMode: liveProxy.updateProxyMode,
+          updateProxyUrl: liveProxy.updateProxyUrl
         };
         const out = await callBackendWithPriority({
           ipcCall: hasIpcApply ? () => window.contextMeterAPI.applyUpdate(updateRequest) : null,
@@ -47688,6 +47880,41 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       void setAllowBetaUpdatesState(e.target.checked === true, { persist: true });
     });
   }
+
+  const updateProxyModeGroupInit = el('update-proxy-mode-group');
+  if (updateProxyModeGroupInit) {
+    updateProxyModeGroupInit.addEventListener('click', e => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-update-proxy-mode]') : null;
+      if (!btn) return;
+      const nextMode = normalizeRendererUpdateProxyMode(btn.getAttribute('data-update-proxy-mode'));
+      if (nextMode === updateProxyMode) return;
+      void persistUpdateProxySettings({ mode: nextMode, silentSuccess: false });
+    });
+  }
+  const updateProxyUrlInputInit = el('input-update-proxy-url');
+  if (updateProxyUrlInputInit) {
+    updateProxyUrlInputInit.addEventListener('input', e => {
+      updateProxyUrlDraft = String(e.target?.value || '');
+      updateProxyUrlDirty = true;
+      if (updateProxyFeedbackTone === 'error') {
+        updateProxyFeedbackText = '';
+        updateProxyFeedbackTone = '';
+        syncUpdateProxyPanelUi();
+      }
+    });
+    const commitPanelUpdateProxyUrl = () => {
+      const nextVal = String(updateProxyUrlInputInit.value || '').trim();
+      void persistUpdateProxySettings({ mode: updateProxyMode, url: nextVal, silentSuccess: false });
+    };
+    updateProxyUrlInputInit.addEventListener('change', commitPanelUpdateProxyUrl);
+    updateProxyUrlInputInit.addEventListener('keydown', e => {
+      if (e && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault?.();
+        commitPanelUpdateProxyUrl();
+      }
+    });
+  }
+  syncUpdateProxyPanelUi();
 
   /* @INSERT_HEATMAP_MODULE */
   /* @INSERT_EXTERNAL_MODELS_UI_MODULE */
@@ -53408,6 +53635,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cloudCodeAutoRebind: Boolean(ccStatus?.savedAutoRebind ?? ccStatus?.autoRebind),
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
+            updateProxyMode: normalizeRendererUpdateProxyMode(updateProxyMode),
+            updateProxyUrl: updateProxyUrlDirty ? updateProxyUrlDraft : updateProxyUrl,
             hostGuardEnabled: isNativePluginHostGuard
               ? false
               : (hostGuardOptimisticEnabled !== null ? Boolean(hostGuardOptimisticEnabled) : Boolean(currentHostGuardStatus?.enabled)),
@@ -53556,6 +53785,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             themeSyncError: Boolean(typeof getThemeSyncState === 'function' && getThemeSyncState()?.ok === false && !getThemeSyncState()?.unsupported),
             hasCustomInstallPath: Boolean(currentHostInstallPathState?.customPath),
             savedCustomInstallPath: String(currentHostInstallPathState?.customPath || ''),
+            updateProxyFeedbackText,
+            updateProxyFeedbackTone,
             draftFolderState,
             draftPolicyState,
             draftPickerAvailable: Boolean(COMPOSER_DRAFTS_MOD && typeof window?.contextMeterAPI?.composerDrafts === 'function'),
@@ -54472,6 +54703,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'betaChannel') { void setAllowBetaUpdatesState(Boolean(value), { persist: true }); return; }
+        if (key === 'updateProxyMode') {
+          void persistUpdateProxySettings({ mode: value, silentSuccess: false });
+          return;
+        }
+        if (key === 'updateProxyUrl') {
+          const valStr = String(value ?? '');
+          if (meta?.eventType === 'commit') {
+            void persistUpdateProxySettings({ mode: updateProxyMode, url: valStr.trim(), silentSuccess: false });
+          } else {
+            updateProxyUrlDraft = valStr;
+            updateProxyUrlDirty = true;
+            if (updateProxyFeedbackTone === 'error') {
+              updateProxyFeedbackText = '';
+              updateProxyFeedbackTone = '';
+            }
+            const panelInp = el('input-update-proxy-url');
+            if (panelInp && root?.activeElement !== panelInp && panelInp.value !== valStr) {
+              panelInp.value = valStr;
+            }
+          }
+          return;
+        }
         if (key === 'hostGuardEnabled') {
           void runHostGuardToggleOrAction(Boolean(value) ? 'enable' : 'disable');
           return;
@@ -54736,7 +54989,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
           return;
         }
-        if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings');
+        if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings', payload);
         else if (actionName === 'hostGuardCheck') void refreshHostGuardStatus();
         else if (actionName === 'hostGuardRecover') void runHostGuardToggleOrAction('recover');
         else if (actionName === 'hostGuardLegacyEnable') void runHostGuardToggleOrAction('enable');
@@ -54751,7 +55004,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           openColorPicker(payload.colorKey, virtualAnchor, payload.label || payload.colorKey);
         }
         else if (actionName === 'showToast' && payload?.message) showNativeSettingsToast(payload.message);
-        else if (actionName === 'applyUpdate') void applyAppUpdate();
+        else if (actionName === 'applyUpdate') void applyAppUpdate(payload);
         else if (actionName === 'restartHost') openClientRestartConfirmFlow();
         else if (actionName === 'verifyRuntime') void verifyHotReloadAndRefreshQuota();
         else if (actionName === 'openReleasePage') openGithubRepo(cachedLatestRelease?.tagName ? `/releases/tag/${cachedLatestRelease.tagName}` : '/releases');
@@ -55130,8 +55383,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onHostPageDeactivated: () => {
         if (typeof closeColorPicker === 'function') closeColorPicker();
       },
-      onCheckUpdate: (trigger) => checkAppUpdate(true, trigger || 'host-settings'),
-      onApplyUpdate: () => applyAppUpdate(),
+      onCheckUpdate: (trigger, payload) => checkAppUpdate(true, trigger || 'host-settings', payload),
+      onApplyUpdate: (_trigger, payload) => applyAppUpdate(payload),
       onRestartHost: () => openClientRestartConfirmFlow(),
       onVerifyRuntime: () => verifyHotReloadAndRefreshQuota(),
       onOpenPluginPanel: (target) => {

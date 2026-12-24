@@ -1546,6 +1546,24 @@
               <input id="check-allow-beta-updates" type="checkbox">
               <span data-i18n="tokens.update.allowBeta">接收预发布版本推送（Beta 通道）</span>
             </label>
+            <div id="update-proxy-settings-block" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--ag-border-subcard);">
+              <div style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-size:11px;font-weight:500;color:var(--ag-text-primary)" data-i18n="ns.updateProxy.title">更新代理网络</span>
+                <span style="font-size:10px;color:var(--ag-text-muted)" data-i18n="ns.updateProxy.desc">控制插件内检查更新与下载资产包时的联网方式，默认自动复用系统或插件代理</span>
+              </div>
+              <div id="update-proxy-mode-group" class="ctx-segmented" role="radiogroup" style="display:flex;flex-wrap:wrap;gap:4px;" data-i18n-aria="ns.updateProxy.title" aria-label="更新代理网络">
+                <button id="btn-update-proxy-auto" class="ctx-seg-btn active" type="button" role="radio" aria-checked="true" data-update-proxy-mode="auto" data-i18n="ns.updateProxy.modeAuto">自动（系统 / 插件代理）</button>
+                <button id="btn-update-proxy-custom" class="ctx-seg-btn" type="button" role="radio" aria-checked="false" data-update-proxy-mode="custom" data-i18n="ns.updateProxy.modeCustom">自定义代理</button>
+                <button id="btn-update-proxy-direct" class="ctx-seg-btn" type="button" role="radio" aria-checked="false" data-update-proxy-mode="direct" data-i18n="ns.updateProxy.modeDirect">仅直连</button>
+              </div>
+              <div id="update-proxy-custom-wrap" hidden style="display:none;flex-direction:column;gap:4px;">
+                <input id="input-update-proxy-url" type="text" class="unlock-input" autocomplete="off" spellcheck="false"
+                  placeholder="http://127.0.0.1:7890 / socks5://127.0.0.1:1080"
+                  data-i18n-aria="ns.updateProxy.urlLabel" aria-label="自定义代理地址"
+                  style="width:100%;box-sizing:border-box;padding:5px 8px;font-size:11px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);color:var(--ag-text-primary);border-radius:6px;" />
+              </div>
+              <div id="update-proxy-feedback" role="status" aria-live="polite" hidden style="font-size:10.5px;color:var(--ag-text-secondary);"></div>
+            </div>
           </div>
         </div>
       </div>

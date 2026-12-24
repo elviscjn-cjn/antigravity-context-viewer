@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Bölgesel referans fiyatlandırmayı ve döviz kurunu kullanarak maliyeti tahmin eder",
   "ns.autoCheckUpdate.title": "Başlangıçta güncellemeleri otomatik olarak kontrol et",
   "ns.autoCheckUpdate.desc": "Otomatik yükleme olmadan yalnızca kullanıcı arayüzü içinde bildirimde bulunun",
+  "ns.updateProxy.title": "Güncelleme proxy ağı",
+  "ns.updateProxy.desc": "Eklenti içi güncelleme denetimi ve paket indirme bağlantı modunu seçin; varsayılan olarak sistem veya eklenti proxy kullanılır",
+  "ns.updateProxy.modeAuto": "Otomatik (Sistem / Eklenti)",
+  "ns.updateProxy.modeCustom": "Özel Proxy",
+  "ns.updateProxy.modeDirect": "Yalnızca Doğrudan",
+  "ns.updateProxy.urlLabel": "Özel proxy adresi",
+  "ns.updateProxy.saved": "Güncelleme proxy ayarı kaydedildi",
+  "ns.updateProxy.invalidUrl": "Geçersiz proxy URL. http://, https:// veya socks5:// kullanın",
+  "ns.updateProxy.emptyCustom": "Özel bir proxy URL girin (örn. http://127.0.0.1:7890) veya Otomatik/Doğrudan moduna geçin",
   "ns.hostGuard.title": "Ana Bilgisayar Güncellemesinden Sonra Otomatik Kurtarma",
   "ns.hostGuard.desc": "Ana bilgisayar güncellemelerini izleyin ve etkinleştirilmiş modülleri güvenli bir şekilde geri yükleyin",
   "ns.hostGuard.statusReading": "Okuma",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Resmi yerel eklenti modu Antigravity tarafından otomatik olarak yönetilir ve harici bir ASAR kurtarma arka plan hizmetine ihtiyaç duymaz",
     "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kalıcı koruma çalışma zamanı bileşeni bulunamadı. Lütfen eklentiyi bir kez yeniden yükleyin",
-    "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
+    "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Geçersiz güncelleme proxy modu. Desteklenen değerler: auto, custom veya direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Özel güncelleme proxy URL boş olamaz. Geçerli bir proxy URL girin veya Otomatik/Doğrudan moduna geçin"
   },
   "cmdPalette.cmd_copy_switch_profile": "Anonimleştirilmiş oturum geçiş süreleri raporunu kopyala"
 }

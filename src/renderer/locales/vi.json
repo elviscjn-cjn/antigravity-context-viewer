@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Ước tính chi phí bằng cách sử dụng giá tham chiếu khu vực và tỷ giá hối đoái",
   "ns.autoCheckUpdate.title": "Tự động kiểm tra cập nhật khi khởi động",
   "ns.autoCheckUpdate.desc": "Chỉ thông báo bên trong UI mà không cần cài đặt tự động",
+  "ns.updateProxy.title": "Mạng proxy cập nhật",
+  "ns.updateProxy.desc": "Chọn cách kết nối khi kiểm tra và tải gói cập nhật trong tiện ích; mặc định tự động dùng proxy hệ thống hoặc tiện ích",
+  "ns.updateProxy.modeAuto": "Tự động (Hệ thống / Tiện ích)",
+  "ns.updateProxy.modeCustom": "Proxy tùy chỉnh",
+  "ns.updateProxy.modeDirect": "Chỉ kết nối trực tiếp",
+  "ns.updateProxy.urlLabel": "Địa chỉ proxy tùy chỉnh",
+  "ns.updateProxy.saved": "Đã lưu cài đặt proxy cập nhật",
+  "ns.updateProxy.invalidUrl": "URL proxy không hợp lệ. Hãy dùng http://, https:// hoặc socks5://",
+  "ns.updateProxy.emptyCustom": "Nhập URL proxy tùy chỉnh (ví dụ http://127.0.0.1:7890) hoặc chuyển sang Tự động/Trực tiếp",
   "ns.hostGuard.title": "Tự động khôi phục sau khi cập nhật máy chủ",
   "ns.hostGuard.desc": "Theo dõi các bản cập nhật máy chủ và khôi phục các mô-đun đã kích hoạt một cách an toàn",
   "ns.hostGuard.statusReading": "Đọc",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Chế độ plugin gốc chính thức được Antigravity quản lý tự động và không cần tiến trình khôi phục ASAR bên ngoài",
     "Official native plugin mode does not need an external host recovery daemon": "Chế độ plugin gốc chính thức không cần tiến trình khôi phục máy chủ bên ngoài",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Không tìm thấy thành phần runtime bảo vệ thường trú. Vui lòng cài lại plugin một lần",
-    "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú"
+    "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Chế độ proxy cập nhật không hợp lệ. Giá trị hỗ trợ: auto, custom hoặc direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy cập nhật tùy chỉnh không được để trống. Hãy nhập URL hợp lệ hoặc chuyển sang Tự động/Trực tiếp"
   },
   "cmdPalette.cmd_copy_switch_profile": "Sao chép báo cáo thời gian chuyển phiên đã ẩn danh"
 }

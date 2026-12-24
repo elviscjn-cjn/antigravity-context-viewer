@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Estima o custo usando preços de referência regionais e taxa de câmbio",
   "ns.autoCheckUpdate.title": "Verifique automaticamente as atualizações na inicialização",
   "ns.autoCheckUpdate.desc": "Notificar apenas dentro da UI sem instalação automática",
+  "ns.updateProxy.title": "Rede de proxy para atualizações",
+  "ns.updateProxy.desc": "Escolha como as verificações e downloads internos de atualização se conectam; usa por padrão o proxy do sistema ou do plugin",
+  "ns.updateProxy.modeAuto": "Automático (Sistema / Plugin)",
+  "ns.updateProxy.modeCustom": "Proxy personalizado",
+  "ns.updateProxy.modeDirect": "Somente direto",
+  "ns.updateProxy.urlLabel": "Endereço de proxy personalizado",
+  "ns.updateProxy.saved": "Configuração de proxy de atualização salva",
+  "ns.updateProxy.invalidUrl": "URL de proxy inválida. Use http://, https:// ou socks5://",
+  "ns.updateProxy.emptyCustom": "Informe uma URL de proxy personalizada (ex.: http://127.0.0.1:7890) ou alterne para Automático/Direto",
   "ns.hostGuard.title": "Recuperação automática após atualização do host",
   "ns.hostGuard.desc": "Fique atento às atualizações do host e restaure os módulos habilitados com segurança",
   "ns.hostGuard.statusReading": "Lendo",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "O modo de plugin nativo oficial é gerenciado automaticamente pelo Antigravity e não precisa de um daemon externo de recuperação ASAR",
     "Official native plugin mode does not need an external host recovery daemon": "O modo de plugin nativo oficial não precisa de um daemon externo de recuperação do host",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Componente de execução da proteção persistente não encontrado. Reinstale o plugin uma vez",
-    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node independente exigido pela proteção persistente não foi encontrado"
+    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node independente exigido pela proteção persistente não foi encontrado",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Modo de proxy de atualização inválido. Valores suportados: auto, custom ou direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "A URL de proxy personalizada não pode ficar vazia. Informe uma URL válida ou alterne para Automático/Direto"
   },
   "cmdPalette.cmd_copy_switch_profile": "Copiar relatório anonimizado de tempo de troca de sessão"
 }

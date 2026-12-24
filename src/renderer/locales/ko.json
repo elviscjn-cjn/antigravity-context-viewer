@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "지역별 기준 가격과 환율을 사용하여 비용을 추정합니다",
   "ns.autoCheckUpdate.title": "시작 시 업데이트 자동 확인",
   "ns.autoCheckUpdate.desc": "자동 설치 없이 UI 내에서만 알림을 표시합니다",
+  "ns.updateProxy.title": "업데이트 프록시 네트워크",
+  "ns.updateProxy.desc": "플러그인 내부 업데이트 확인 및 패키지 다운로드 연결 방식을 선택합니다. 기본값은 시스템 또는 플러그인 프록시 자동 사용입니다",
+  "ns.updateProxy.modeAuto": "자동 (시스템 / 플러그인)",
+  "ns.updateProxy.modeCustom": "사용자 지정 프록시",
+  "ns.updateProxy.modeDirect": "직접 연결만",
+  "ns.updateProxy.urlLabel": "사용자 지정 프록시 주소",
+  "ns.updateProxy.saved": "업데이트 프록시 설정이 저장되었습니다",
+  "ns.updateProxy.invalidUrl": "잘못된 프록시 URL입니다. http://, https:// 또는 socks5:// 형식을 사용하세요",
+  "ns.updateProxy.emptyCustom": "사용자 지정 프록시 URL(예: http://127.0.0.1:7890)을 입력하거나 자동/직접 연결로 전환하세요",
   "ns.hostGuard.title": "호스트 업데이트 후 자동 복구",
   "ns.hostGuard.desc": "호스트 업데이트를 감시하고 활성화된 모듈을 안전하게 복구합니다",
   "ns.hostGuard.statusReading": "읽는 중",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "공식 네이티브 플러그인 모드는 Antigravity에서 자동으로 관리 및 로드되므로 외부 ASAR 복구 데몬을 활성화할 필요가 없습니다",
     "Official native plugin mode does not need an external host recovery daemon": "공식 네이티브 플러그인 모드에서는 외부 호스트 복구 데몬이 필요하지 않습니다",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "상주 가드 런타임 구성 요소를 찾을 수 없습니다. 플러그인을 한 번 다시 설치해 주세요",
-    "Standalone Node runtime required by the persistent guard was not found": "상주 가드에 필요한 독립 실행형 Node 런타임을 찾을 수 없습니다"
+    "Standalone Node runtime required by the persistent guard was not found": "상주 가드에 필요한 독립 실행형 Node 런타임을 찾을 수 없습니다",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "잘못된 업데이트 프록시 모드입니다. 지원 값: auto, custom, direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "사용자 지정 업데이트 프록시 URL은 비워 둘 수 없습니다. 유효한 프록시 URL을 입력하거나 자동/직접 연결로 전환하세요"
   },
   "cmdPalette.cmd_copy_switch_profile": "비식별화된 세션 전환 타이밍 보고서 복사"
 }

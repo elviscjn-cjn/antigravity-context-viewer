@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "地域別の基準価格と為替レートを用いてコストを推定します",
   "ns.autoCheckUpdate.title": "起動時にアップデートを自動確認",
   "ns.autoCheckUpdate.desc": "自動インストールは行わず UI 内でのみ通知します",
+  "ns.updateProxy.title": "更新プロキシネットワーク",
+  "ns.updateProxy.desc": "プラグイン内の更新確認とパッケージ取得の接続方式を設定します。既定ではシステムまたはプラグインプロキシを自動利用します",
+  "ns.updateProxy.modeAuto": "自動（システム / プラグイン）",
+  "ns.updateProxy.modeCustom": "カスタムプロキシ",
+  "ns.updateProxy.modeDirect": "直接接続のみ",
+  "ns.updateProxy.urlLabel": "カスタムプロキシアドレス",
+  "ns.updateProxy.saved": "更新プロキシ設定を保存しました",
+  "ns.updateProxy.invalidUrl": "プロキシ URL の形式が無効です。http://、https://、または socks5:// を指定してください",
+  "ns.updateProxy.emptyCustom": "カスタムプロキシ URL（例: http://127.0.0.1:7890）を入力するか、自動または直接接続へ切り替えてください",
   "ns.hostGuard.title": "ホスト更新後の自動復旧",
   "ns.hostGuard.desc": "ホストのアップデートを監視し、有効なモジュールを安全に復元します",
   "ns.hostGuard.statusReading": "読み取り中",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "公式ネイティブプラグインモードは Antigravity により自動で読み込まれるため、外部の ASAR 復旧デーモンは不要です",
     "Official native plugin mode does not need an external host recovery daemon": "公式ネイティブプラグインモードでは外部のホスト復旧デーモンは不要です",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "常駐ガードのランタイムコンポーネントが見つかりません。プラグインを一度再インストールしてください",
-    "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
+    "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "無効な更新プロキシモードです。auto、custom、または direct のみ指定できます",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "カスタム更新プロキシ URL を空にすることはできません。有効な URL を入力するか自動/直接接続へ切り替えてください"
   },
   "cmdPalette.cmd_copy_switch_profile": "匿名化されたセッション切替タイミングレポートをコピー"
 }

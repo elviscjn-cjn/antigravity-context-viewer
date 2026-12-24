@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "تقديرات التكلفة باستخدام التسعير المرجعي الإقليمي وسعر الصرف",
   "ns.autoCheckUpdate.title": "التحقق التلقائي من التحديثات عند بدء التشغيل",
   "ns.autoCheckUpdate.desc": "إعلام داخل واجهة المستخدم فقط دون التثبيت التلقائي",
+  "ns.updateProxy.title": "شبكة وكيل التحديث",
+  "ns.updateProxy.desc": "تحديد طريقة الاتصال عند فحص التحديثات وتنزيل الحزم داخل الإضافة؛ يستخدم وكيل النظام أو الإضافة تلقائيًا",
+  "ns.updateProxy.modeAuto": "تلقائي (وكيل النظام / الإضافة)",
+  "ns.updateProxy.modeCustom": "وكيل مخصص",
+  "ns.updateProxy.modeDirect": "اتصال مباشر فقط",
+  "ns.updateProxy.urlLabel": "عنوان الوكيل المخصص",
+  "ns.updateProxy.saved": "تم حفظ إعداد وكيل التحديث",
+  "ns.updateProxy.invalidUrl": "صيغة عنوان الوكيل غير صالحة. استخدم http:// أو https:// أو socks5://",
+  "ns.updateProxy.emptyCustom": "أدخل عنوان وكيل مخصصًا (مثل http://127.0.0.1:7890) أو بدّل إلى تلقائي/مباشر",
   "ns.hostGuard.title": "الاسترداد التلقائي بعد تحديث المضيف",
   "ns.hostGuard.desc": "راقب تحديثات المضيف واستعد الوحدات الممكّنة بأمان",
   "ns.hostGuard.statusReading": "القراءة",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "تتم إدارة وضع الإضافة الأصلية الرسمية تلقائياً بواسطة Antigravity ولا يحتاج إلى خدمة استعادة ASAR خارجية",
     "Official native plugin mode does not need an external host recovery daemon": "لا يحتاج وضع الإضافة الأصلية الرسمية إلى خدمة استعادة مضيف خارجية",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "لم يتم العثور على مكون وقت تشغيل الحماية الدائمة. يرجى إعادة تثبيت الإضافة مرة واحدة",
-    "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة"
+    "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "وضع وكيل التحديث غير صالح. القيم المدعومة: auto أو custom أو direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "لا يمكن ترك عنوان وكيل التحديث المخصص فارغًا. أدخل عنوان وكيل صالحًا أو بدّل إلى تلقائي/مباشر"
   },
   "cmdPalette.cmd_copy_switch_profile": "نسخ تقرير توقيت تبديل الجلسة المُنقَّح"
 }

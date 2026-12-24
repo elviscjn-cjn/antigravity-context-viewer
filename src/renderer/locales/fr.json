@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Estime le coût selon les tarifs régionaux de référence et le taux de change",
   "ns.autoCheckUpdate.title": "Vérifier auto les mises à jour au démarrage",
   "ns.autoCheckUpdate.desc": "Notifier uniquement dans l'interface sans installation automatique",
+  "ns.updateProxy.title": "Réseau proxy de mise à jour",
+  "ns.updateProxy.desc": "Choisissez comment les vérifications et téléchargements de mises à jour se connectent ; utilise par défaut le proxy système ou du plugin",
+  "ns.updateProxy.modeAuto": "Auto (Système / Plugin)",
+  "ns.updateProxy.modeCustom": "Proxy personnalisé",
+  "ns.updateProxy.modeDirect": "Direct uniquement",
+  "ns.updateProxy.urlLabel": "Adresse proxy personnalisée",
+  "ns.updateProxy.saved": "Paramètre du proxy de mise à jour enregistré",
+  "ns.updateProxy.invalidUrl": "URL de proxy invalide. Utilisez http://, https:// ou socks5://",
+  "ns.updateProxy.emptyCustom": "Saisissez une URL de proxy (ex. http://127.0.0.1:7890) ou passez en mode Auto/Direct",
   "ns.hostGuard.title": "Récupération auto après mise à jour hôte",
   "ns.hostGuard.desc": "Surveille les mises à jour de l'hôte et restaure les modules activés en toute sécurité",
   "ns.hostGuard.statusReading": "Lecture",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Le mode plugin natif officiel est géré automatiquement par Antigravity et ne nécessite pas de démon externe de récupération ASAR",
     "Official native plugin mode does not need an external host recovery daemon": "Le mode plugin natif officiel ne nécessite pas de démon externe de récupération de l'hôte",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Composant d’exécution de la protection persistante introuvable. Veuillez réinstaller l’extension une fois",
-    "Standalone Node runtime required by the persistent guard was not found": "Environnement d’exécution Node autonome requis par la protection persistante introuvable"
+    "Standalone Node runtime required by the persistent guard was not found": "Environnement d’exécution Node autonome requis par la protection persistante introuvable",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Mode proxy de mise à jour invalide. Valeurs prises en charge : auto, custom ou direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "L’URL du proxy personnalisé ne peut pas être vide. Saisissez une URL valide ou passez en mode Auto/Direct"
   },
   "cmdPalette.cmd_copy_switch_profile": "Copier le rapport anonymisé des temps de changement de session"
 }

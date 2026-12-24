@@ -5316,6 +5316,33 @@ function createHostSettingsController(deps = {}) {
             if (!disposed) renderPage({ activeOnly: true });
             return;
           }
+          const readLiveUpdateProxyPayload = () => {
+            const rootNode = getActiveUiRoot();
+            if (!rootNode) return undefined;
+            const activeModeBtn = rootNode.querySelector?.('[data-ag-ns-seg="updateProxyMode"] .ag-ns-seg-btn.is-active');
+            const inpEl = findElInPage('ag-ns-input-updateProxyUrl');
+            const out = {};
+            const modeVal = activeModeBtn?.getAttribute?.('data-val');
+            if (modeVal === 'auto' || modeVal === 'custom' || modeVal === 'direct') {
+              out.updateProxyMode = modeVal;
+            }
+            if (inpEl && typeof inpEl.value === 'string') {
+              out.updateProxyUrl = inpEl.value.trim();
+            }
+            return Object.keys(out).length ? out : undefined;
+          };
+          if (actionName === 'checkUpdate' || actionName === 'applyUpdate') {
+            const liveProxyPayload = readLiveUpdateProxyPayload();
+            const mergedPayload = liveProxyPayload
+              ? { ...(payload && typeof payload === 'object' ? payload : {}), ...liveProxyPayload }
+              : payload;
+            if (typeof onNativeAction === 'function') {
+              return onNativeAction(actionName, mergedPayload);
+            }
+            if (actionName === 'checkUpdate') void onCheckUpdate('host-settings', mergedPayload);
+            else if (actionName === 'applyUpdate') void onApplyUpdate('host-settings', mergedPayload);
+            return;
+          }
           if (typeof onNativeAction === 'function') {
             return onNativeAction(actionName, payload);
           }
