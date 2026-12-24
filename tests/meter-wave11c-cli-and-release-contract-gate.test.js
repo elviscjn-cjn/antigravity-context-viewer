@@ -261,23 +261,46 @@ test.describe('Group 2: 四处版本文件同构一致性与双语 Release Notes
 });
 
 test.describe('Group 3: CLI 参数解析安全边界与路径隔离防线', () => {
-  test('3.1 cli.js parseCliArgs 对帮助、未知命令、未知参数、缺值参数与多余位置参数严格拦截不回落 install', () => {
-    const { parseCliArgs } = cliMod;
+  test('3.1 cli.js parseCliArgs 对空参/帮助安全退出 0、对纯选项与非法参数严格拦截退出 1，且双语帮助全覆盖 CLI_KNOWN_COMMANDS', () => {
+    const { parseCliArgs, CLI_KNOWN_COMMANDS, formatUsage } = cliMod;
     assert.equal(typeof parseCliArgs, 'function', 'cli.js 必须导出 parseCliArgs');
+    assert.ok(CLI_KNOWN_COMMANDS instanceof Set && CLI_KNOWN_COMMANDS.size === 60, 'cli.js 必须导出 60 个已知子命令');
+    assert.equal(typeof formatUsage, 'function', 'cli.js 必须导出 formatUsage');
 
-    for (const helpArgs of [['--help'], ['-h'], ['status', '--help'], ['install', '-h']]) {
+    const bareRes = parseCliArgs([]);
+    assert.equal(bareRes.cmd, 'help', '空参数必须安全展示帮助而非回落 install');
+    assert.equal(bareRes.showHelp, true);
+    assert.equal(bareRes.exitCode, 0);
+    assert.equal(bareRes.reason, 'no_args');
+    assert.equal(bareRes.unknownArg, null);
+
+    for (const helpArgs of [
+      ['--help'],
+      ['-h'],
+      ['status', '--help'],
+      ['install', '-h'],
+      ['install', '--lang', '--help'],
+      ['install', '--path', '-h'],
+      ['uninstall', '--lang', '--help'],
+      ['uninstall', '--path', '-h']
+    ]) {
       const res = parseCliArgs(helpArgs);
       assert.equal(res.cmd, 'help', `${JSON.stringify(helpArgs)} 应解析为 help`);
       assert.equal(res.showHelp, true);
-      assert.equal(res.exitCode, 1);
+      assert.equal(res.exitCode, 0);
       assert.equal(res.reason, 'help');
     }
 
     const rejectCases = [
+      [['--path', '/tmp/app.asar'], 'missing_command', '--path'],
       [['unknown-cmd'], 'unknown_command', 'unknown-cmd'],
       [['--evil-flag'], 'unknown_flag', '--evil-flag'],
       [['status', '--not-a-flag'], 'unknown_flag', '--not-a-flag'],
       [['install', '--path'], 'missing_value', '--path'],
+      [['install', '--lang', '--force'], 'missing_flag_value', '--lang'],
+      [['install', '--path', '--pure-meter-only'], 'missing_flag_value', '--path'],
+      [['uninstall', '--path', '--all'], 'missing_flag_value', '--path'],
+      [['uninstall', '--state-dir', '--force'], 'missing_flag_value', '--state-dir'],
       [['status', '--port'], 'missing_value', '--port'],
       [['plugin-status', '--state-dir'], 'missing_value', '--state-dir'],
       [['install-plugin', '--plugin-dir'], 'missing_value', '--plugin-dir'],
@@ -295,7 +318,6 @@ test.describe('Group 3: CLI 参数解析安全边界与路径隔离防线', () =
     }
 
     const validCases = [
-      [[], 'install'],
       [['status'], 'status'],
       [['check', '--port', '9222'], 'check'],
       [['install', '--path', '/tmp/app.asar', '--pure-meter-only'], 'install'],
@@ -310,6 +332,13 @@ test.describe('Group 3: CLI 参数解析安全边界与路径隔离防线', () =
       assert.equal(res.showHelp, false);
       assert.equal(res.exitCode, 0);
       assert.equal(res.reason, null);
+    }
+
+    const enUsage = formatUsage({ locale: 'en' });
+    const zhUsage = formatUsage({ locale: 'zh-CN' });
+    for (const cmdName of CLI_KNOWN_COMMANDS) {
+      assert.ok(enUsage.includes(`node cli.js ${cmdName}`), `英文帮助缺少子命令 ${cmdName}`);
+      assert.ok(zhUsage.includes(`node cli.js ${cmdName}`), `中文帮助缺少子命令 ${cmdName}`);
     }
   });
 
