@@ -1,3 +1,53 @@
+# v1.1.22
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.22_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.22_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.22_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.22.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **11 项桌面端细粒度 UI 元素显隐开关与关闭态零观察器开销 (#519)**. 在设置面板新增 11 项默认开启的独立显隐开关并完整覆盖全部 21 种语言 (共 `7,784` 个字典键) 与设置页关键词搜索 (在嵌入式 IDE 中自动隐藏仅桌面端适用的开关). 顶栏新增 7 项开关 (`classicTopbarShowQuota`、`classicTopbarShowContext`、`classicTopbarShowSpeed`、`classicTopbarShowTokens`、`classicTopbarShowCli`、`topbarOverviewModeToggleEnabled`、`topbarStorageBadgeEnabled`), 支持按需精简顶栏各指标单元并在全关时自动卸载容器. 侧栏与对话新增 4 项联动开关 (`sidebarCommunityEntryEnabled`、`sidebarBatchManageEnabled`、`sidebarStorageBadgeEnabled`、`questionNavCapsuleEnabled`), 关闭时同步卸载对应入口 DOM、消息楼层收藏星标 `.ag-msg-star` 及关联的 `MutationObserver` / `ResizeObserver` 或冷启动磁盘扫描, 同时完整保留 `Ctrl+K` 命令面板与快捷键按需调用能力.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及提交 #519 完整 11 项细粒度显隐开关与 21 国语言对齐 PR 的 Aemilia-Lia.
+
+</details>
+
+<details id="v1122-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.22_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.22_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.22_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.22.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **11 Granular Desktop UI Visibility Toggles with Zero-Observer Overhead When Disabled (#519)**. Added 11 backward-compatible (default `true`) visibility switches in Settings across all 21 UI languages (`7,784` locale keys) with full settings-search indexing and automatic hiding in embedded IDE hosts. Includes 7 titlebar switches (`classicTopbarShowQuota`, `classicTopbarShowContext`, `classicTopbarShowSpeed`, `classicTopbarShowTokens`, `classicTopbarShowCli`, `topbarOverviewModeToggleEnabled`, `topbarStorageBadgeEnabled`) and 4 sidebar/conversation switches (`sidebarCommunityEntryEnabled`, `sidebarBatchManageEnabled`, `sidebarStorageBadgeEnabled`, `questionNavCapsuleEnabled`). Turning off a switch unmounts its DOM nodes (including `.ag-msg-star` message bookmark stars when the Question Navigation Capsule is disabled) and disconnects associated `MutationObserver` / `ResizeObserver` watchers or startup disk-size scans while keeping `Ctrl+K` commands and keyboard shortcuts available on demand.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Aemilia-Lia for contributing #519.
+
+</details>
+
+## v1.1.22 - 2026-12-24
+
+### 简体中文
+- 合入并融合 11 项桌面端细粒度界面显隐开关 (覆盖经典顶栏五单元、概览模式切换键、顶栏/侧栏磁盘占用微标、侧栏社区讨论与批量管理入口、提问导航悬浮条及消息楼层收藏星标, 21 语 `7,784` 键全对齐), 关闭时同步卸载 DOM 与观察器并保留 `Ctrl+K` 及快捷键按需调用 (#519), 新增 `tests/meter-ui-element-visibility-toggles.test.js`.
+
+### English
+- Added 11 granular desktop UI visibility toggles across titlebar cells, mode toggle, topbar/sidebar storage badges, sidebar Community/Batch entries, and the Question Navigation Capsule + `.ag-msg-star` bookmark stars across all 21 languages (`7,784` keys), unmounting DOM nodes and disconnecting observers when disabled while preserving `Ctrl+K` and keyboard shortcuts (#519), covered by `tests/meter-ui-element-visibility-toggles.test.js`.
+
 # v1.1.21
 
 <details open>
@@ -272,7 +322,57 @@
 
 </details>
 
-## v1.1.21
+## v1.1.22
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.22_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.22_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.22_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.22.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **11 项桌面端细粒度 UI 元素显隐开关与关闭态零观察器开销 (#519)**. 在设置面板新增 11 项默认开启的独立显隐开关并完整覆盖全部 21 种语言 (共 `7,784` 个字典键) 与设置页关键词搜索 (在嵌入式 IDE 中自动隐藏仅桌面端适用的开关). 顶栏新增 7 项开关 (`classicTopbarShowQuota`、`classicTopbarShowContext`、`classicTopbarShowSpeed`、`classicTopbarShowTokens`、`classicTopbarShowCli`、`topbarOverviewModeToggleEnabled`、`topbarStorageBadgeEnabled`), 支持按需精简顶栏各指标单元并在全关时自动卸载容器. 侧栏与对话新增 4 项联动开关 (`sidebarCommunityEntryEnabled`、`sidebarBatchManageEnabled`、`sidebarStorageBadgeEnabled`、`questionNavCapsuleEnabled`), 关闭时同步卸载对应入口 DOM、消息楼层收藏星标 `.ag-msg-star` 及关联的 `MutationObserver` / `ResizeObserver` 或冷启动磁盘扫描, 同时完整保留 `Ctrl+K` 命令面板与快捷键按需调用能力.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及提交 #519 完整 11 项细粒度显隐开关与 21 国语言对齐 PR 的 Aemilia-Lia.
+
+</details>
+
+<details id="v1122-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.22_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.22_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.22_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.22.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **11 Granular Desktop UI Visibility Toggles with Zero-Observer Overhead When Disabled (#519)**. Added 11 backward-compatible (default `true`) visibility switches in Settings across all 21 UI languages (`7,784` locale keys) with full settings-search indexing and automatic hiding in embedded IDE hosts. Includes 7 titlebar switches (`classicTopbarShowQuota`, `classicTopbarShowContext`, `classicTopbarShowSpeed`, `classicTopbarShowTokens`, `classicTopbarShowCli`, `topbarOverviewModeToggleEnabled`, `topbarStorageBadgeEnabled`) and 4 sidebar/conversation switches (`sidebarCommunityEntryEnabled`, `sidebarBatchManageEnabled`, `sidebarStorageBadgeEnabled`, `questionNavCapsuleEnabled`). Turning off a switch unmounts its DOM nodes (including `.ag-msg-star` message bookmark stars when the Question Navigation Capsule is disabled) and disconnects associated `MutationObserver` / `ResizeObserver` watchers or startup disk-size scans while keeping `Ctrl+K` commands and keyboard shortcuts available on demand.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Aemilia-Lia for contributing #519.
+
+</details>
+
+## v1.1.22 - 2026-12-24
+
+### 简体中文
+- 合入并融合 11 项桌面端细粒度界面显隐开关 (覆盖经典顶栏五单元、概览模式切换键、顶栏/侧栏磁盘占用微标、侧栏社区讨论与批量管理入口、提问导航悬浮条及消息楼层收藏星标, 21 语 `7,784` 键全对齐), 关闭时同步卸载 DOM 与观察器并保留 `Ctrl+K` 及快捷键按需调用 (#519), 新增 `tests/meter-ui-element-visibility-toggles.test.js`.
+
+### English
+- Added 11 granular desktop UI visibility toggles across titlebar cells, mode toggle, topbar/sidebar storage badges, sidebar Community/Batch entries, and the Question Navigation Capsule + `.ag-msg-star` bookmark stars across all 21 languages (`7,784` keys), unmounting DOM nodes and disconnecting observers when disabled while preserving `Ctrl+K` and keyboard shortcuts (#519), covered by `tests/meter-ui-element-visibility-toggles.test.js`.
+
+# v1.1.21
 
 <details open>
 <summary><b>简体中文</b></summary>
