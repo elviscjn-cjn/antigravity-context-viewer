@@ -903,6 +903,168 @@
   let lastRouteSwitchAtMs = 0;
   let lastRouteSwitchTargetId = '';
 
+  // 零隐私脱敏切会话性能采样器（Issue #516：记录最近 20 次会话切换分段毫秒耗时与 >50ms 长任务，绝不含真实会话 ID/标题/路径/正文）
+  const SWITCH_PERF_MAX_SAMPLES = 20;
+  const SWITCH_PERF_WINDOW_MS = 3500;
+  const switchPerfRing = [];
+  let switchPerfSeq = 0;
+  let activeSwitchPerfEntry = null;
+  let switchLongTaskObserver = null;
+
+  function hashRedactedSessionTag(rawId) {
+    const s = String(rawId || '').trim().toLowerCase();
+    if (!s) return '#none';
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return '#' + (h & 0xffff).toString(16).padStart(4, '0');
+  }
+
+  function nowPerfMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
+  function ensureSwitchLongTaskObserver() {
+    if (switchLongTaskObserver || typeof PerformanceObserver !== 'function') return;
+    try {
+      const supported = Array.isArray(PerformanceObserver.supportedEntryTypes)
+        ? PerformanceObserver.supportedEntryTypes.includes('longtask')
+        : true;
+      if (!supported) return;
+      switchLongTaskObserver = new PerformanceObserver((list) => {
+        if (!activeSwitchPerfEntry) return;
+        if ((nowPerfMs() - activeSwitchPerfEntry._t0) > SWITCH_PERF_WINDOW_MS) return;
+        const entries = list?.getEntries?.() || [];
+        for (let i = 0; i < entries.length; i++) {
+          const dur = Math.round(Number(entries[i]?.duration || 0) * 10) / 10;
+          if (dur >= 50) {
+            activeSwitchPerfEntry.longTaskCount += 1;
+            if (dur > activeSwitchPerfEntry.maxLongTaskMs) {
+              activeSwitchPerfEntry.maxLongTaskMs = dur;
+            }
+          }
+        }
+      });
+      switchLongTaskObserver.observe({ type: 'longtask', buffered: false });
+      activeDisposers.add(() => {
+        try { switchLongTaskObserver?.disconnect?.(); } catch { }
+        switchLongTaskObserver = null;
+      });
+    } catch {
+      switchLongTaskObserver = null;
+    }
+  }
+
+  function beginRedactedSwitchPerfSample(prevRouteId, nextRouteId, meta = {}) {
+    ensureSwitchLongTaskObserver();
+    const t0 = nowPerfMs();
+    const entry = {
+      seq: ++switchPerfSeq,
+      atIso: new Date().toISOString(),
+      fromTag: hashRedactedSessionTag(prevRouteId),
+      toTag: hashRedactedSessionTag(nextRouteId),
+      mode: String(displayMode || 'compact'),
+      restoredFromCache: Boolean(meta.restoredFromCache),
+      knownCalls: Math.max(0, Number(meta.knownCalls || 0)),
+      routeTickSyncMs: null,
+      firstPollMs: null,
+      firstScanMs: null,
+      turnFooterMs: null,
+      hostDomFlushMs: null,
+      longTaskCount: 0,
+      maxLongTaskMs: 0,
+      _t0: t0,
+      _routeKey: String(nextRouteId || '').trim().toLowerCase()
+    };
+    activeSwitchPerfEntry = entry;
+    switchPerfRing.push(entry);
+    while (switchPerfRing.length > SWITCH_PERF_MAX_SAMPLES) switchPerfRing.shift();
+    return entry;
+  }
+
+  function recordSwitchPerfPhase(phaseKey, valueMs, expectedRouteId = '') {
+    const cur = activeSwitchPerfEntry;
+    if (!cur) return;
+    if (expectedRouteId && cur._routeKey && String(expectedRouteId).trim().toLowerCase() !== cur._routeKey) return;
+    if ((nowPerfMs() - cur._t0) > SWITCH_PERF_WINDOW_MS && phaseKey !== 'routeTickSyncMs') return;
+    const rounded = Math.max(0, Math.round(Number(valueMs || 0) * 10) / 10);
+    if (phaseKey === 'turnFooterMs' || phaseKey === 'hostDomFlushMs') {
+      cur[phaseKey] = cur[phaseKey] == null ? rounded : Math.max(cur[phaseKey], rounded);
+      return;
+    }
+    if (cur[phaseKey] == null) {
+      cur[phaseKey] = rounded;
+    }
+  }
+
+  function recordSwitchPerfArrival(phaseKey, expectedRouteId = '', knownCalls = null) {
+    const cur = activeSwitchPerfEntry;
+    if (!cur) return;
+    if (expectedRouteId && cur._routeKey && String(expectedRouteId).trim().toLowerCase() !== cur._routeKey) return;
+    const elapsed = nowPerfMs() - cur._t0;
+    if (elapsed < 0 || elapsed > 30000) return;
+    if (cur[phaseKey] == null) {
+      cur[phaseKey] = Math.round(elapsed * 10) / 10;
+    }
+    if (knownCalls !== null && Number.isFinite(Number(knownCalls)) && Number(knownCalls) > cur.knownCalls) {
+      cur.knownCalls = Math.round(Number(knownCalls));
+    }
+  }
+
+  function getRedactedSwitchProfileSnapshot() {
+    const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+    const platformTag = /Mac/i.test(ua) ? 'macOS' : (/Win/i.test(ua) ? 'Windows' : (/Linux/i.test(ua) ? 'Linux' : 'unknown'));
+    const samples = switchPerfRing.map((s) => ({
+      seq: s.seq,
+      atIso: s.atIso,
+      switchPair: `${s.fromTag}->${s.toTag}`,
+      mode: s.mode,
+      cacheHit: s.restoredFromCache,
+      calls: s.knownCalls,
+      routeTickSyncMs: s.routeTickSyncMs,
+      firstPollMs: s.firstPollMs,
+      firstScanMs: s.firstScanMs,
+      turnFooterMs: s.turnFooterMs,
+      hostDomFlushMs: s.hostDomFlushMs,
+      longTaskCount: s.longTaskCount,
+      maxLongTaskMs: s.maxLongTaskMs
+    }));
+    return {
+      schema: 'ag-redacted-switch-profile/v1',
+      version: METER_RENDERER_VERSION,
+      platform: platformTag,
+      displayMode: String(displayMode || 'compact'),
+      snapshotCacheSize: sessionSnapshotCache.size,
+      sampleCount: samples.length,
+      samples
+    };
+  }
+
+  function formatRedactedSwitchProfileMarkdown() {
+    const snap = getRedactedSwitchProfileSnapshot();
+    const lines = [
+      `### AGY-Context Redacted Session-Switch Timing Report (v${snap.version})`,
+      `- Platform: \`${snap.platform}\` · Mode: \`${snap.displayMode}\` · CachedSnapshots: \`${snap.snapshotCacheSize}\` · Samples: \`${snap.sampleCount}\``,
+      '',
+      '| # | Time (UTC) | Pair | Mode | Cache | Calls | TickSync(ms) | Poll(ms) | Scan(ms) | TurnFooter(ms) | DomFlush(ms) | LongTasks(>50ms) |',
+      '| :-: | :--- | :--- | :---: | :---: | --: | --: | --: | --: | --: | --: | :--- |'
+    ];
+    if (!snap.samples.length) {
+      lines.push('| - | (no session switch recorded yet) | - | - | - | - | - | - | - | - | - | - |');
+    } else {
+      for (const s of snap.samples) {
+        const fmt = (v) => (v == null ? '—' : String(v));
+        const lt = s.longTaskCount > 0 ? `${s.longTaskCount} (max ${s.maxLongTaskMs}ms)` : '0';
+        lines.push(`| ${s.seq} | ${s.atIso.slice(11, 23)} | \`${s.switchPair}\` | ${s.mode} | ${s.cacheHit ? 'HIT' : 'COLD'} | ${s.calls} | ${fmt(s.routeTickSyncMs)} | ${fmt(s.firstPollMs)} | ${fmt(s.firstScanMs)} | ${fmt(s.turnFooterMs)} | ${fmt(s.hostDomFlushMs)} | ${lt} |`);
+      }
+    }
+    return lines.join('\n');
+  }
+
   function sanitizeSnapshotSpeedEval(evalObj) {
     if (!evalObj || typeof evalObj !== 'object') return null;
     const phase = String(evalObj.phase || '').trim().toLowerCase();
@@ -3591,7 +3753,8 @@
     'sessionTimeline', 'timelineRenderedRoute', 'lastSpeedEval',
     'sessionStats', 'allTurns'
   ];
-  const SESSION_SNAPSHOT_TTL_MS = 10 * 60 * 1000;
+  const SESSION_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
+  const MAX_SESSION_SNAPSHOT_CACHE_ENTRIES = 24;
   const sessionSnapshotCache = new Map();
   const bgPaneSyncLastAt = new Map();
   const bgPaneSyncInFlight = new Set();
@@ -3767,7 +3930,7 @@
       patch,
       callsEntries: state.sessionCallsMap ? Array.from(state.sessionCallsMap.entries()) : []
     });
-    if (sessionSnapshotCache.size > 10) {
+    if (sessionSnapshotCache.size > MAX_SESSION_SNAPSHOT_CACHE_ENTRIES) {
       sessionSnapshotCache.delete(sessionSnapshotCache.keys().next().value);
     }
   }
@@ -19012,7 +19175,9 @@
 
   function hasCompactionRelatedMutation(mutations) {
     if (!Array.isArray(mutations)) return false;
-    for (let mi = 0; mi < mutations.length; mi++) {
+    // 切入千步级历史长会话时单批可能包含数百条记录，限制压缩文本嗅探预算为最新 16 条变更与每条末尾 12 个新增节点，杜绝同步遍历整棵历史消息树
+    const startMi = mutations.length > 16 ? (mutations.length - 16) : 0;
+    for (let mi = startMi; mi < mutations.length; mi++) {
       const m = mutations[mi];
       if (!m) continue;
       if (m.type === 'characterData') {
@@ -19023,7 +19188,8 @@
       if (m.type === 'childList') {
         const added = m.addedNodes;
         if (added && added.length) {
-          for (let i = 0; i < added.length; i++) {
+          const startIdx = added.length > 12 ? (added.length - 12) : 0;
+          for (let i = startIdx; i < added.length; i++) {
             const raw = extractShortNodeTextForCompaction(added[i], 240);
             if (raw.length >= 4 && HOST_COMPACTION_FAST_HINT_RE.test(raw)) return true;
           }
@@ -19031,7 +19197,8 @@
         if (state.lastDomCompactingActive) {
           const removed = m.removedNodes;
           if (removed && removed.length) {
-            for (let i = 0; i < removed.length; i++) {
+            const startRem = removed.length > 12 ? (removed.length - 12) : 0;
+            for (let i = startRem; i < removed.length; i++) {
               const raw = extractShortNodeTextForCompaction(removed[i], 240);
               if (raw.length >= 4 && HOST_COMPACTION_FAST_HINT_RE.test(raw)) return true;
             }
@@ -19161,6 +19328,15 @@
   function flushHostDomMutationCheck() {
     domMutationThrottleTimer = null;
     if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
+    const flushT0 = nowPerfMs();
+    try {
+      return _flushHostDomMutationCheckInner();
+    } finally {
+      recordSwitchPerfPhase('hostDomFlushMs', nowPerfMs() - flushT0, state.route || '');
+    }
+  }
+
+  function _flushHostDomMutationCheckInner() {
     cachedNativeAuxSidebarAt = 0;
     lastHostDomFlushAt = Date.now();
     const urgentCompaction = compactionSignalUrgentPending;
@@ -19624,7 +19800,7 @@
                 }
                 return false;
               };
-              if (hasTurnAnchorMutation(m.addedNodes) || hasTurnAnchorMutation(m.removedNodes)) {
+              if (!turnFooterDomMutated && (hasTurnAnchorMutation(m.addedNodes) || hasTurnAnchorMutation(m.removedNodes))) {
                 turnFooterDomMutated = true;
                 hasConvChildList = true;
                 return false;
@@ -19690,6 +19866,11 @@
           }
           if (m.type === 'childList') {
             const tgt = m.target;
+            const tgtEl = tgt && tgt.nodeType === 1 ? tgt : tgt?.parentElement;
+            // 对话消息气泡容器内部绝不会包含宿主外层辅助侧边栏壳，直接 O(1) 跳过全子树 querySelector
+            if (tgtEl && cachedConvViewEl && cachedConvViewEl.isConnected && typeof cachedConvViewEl.contains === 'function' && cachedConvViewEl.contains(tgtEl)) {
+              return false;
+            }
             if (tgt && tgt.nodeType === 1 && (tgt.hasAttribute?.('data-side-panel-open') || tgt.hasAttribute?.('data-aux-pane-open'))) return true;
             for (const n of Array.from(m.addedNodes || [])) {
               if (isAuxSideNodeMutated(n)) return true;
@@ -28651,6 +28832,52 @@
   }
 
   const compactionAnchorCacheByToolbar = new WeakMap();
+  let turnFooterSliceRafId = 0;
+  let turnFooterSliceGeneration = 0;
+
+  function extractBoundedCompactBannerText(rootNode, maxChars = 360) {
+    if (!rootNode) return '';
+    if (rootNode.nodeType === 3) return String(rootNode.data || '').slice(0, maxChars);
+    if (rootNode.nodeType !== 1) return '';
+    const skipTags = new Set(['PRE', 'CODE', 'TABLE', 'SVG', 'PATH', 'STYLE', 'SCRIPT', 'CANVAS', 'VIDEO', 'AUDIO', 'TEXTAREA', 'INPUT']);
+    const rootTag = String(rootNode.tagName || '').toUpperCase();
+    if (skipTags.has(rootTag)) return '';
+    const childElCnt = typeof rootNode.childElementCount === 'number' ? rootNode.childElementCount : 0;
+    if (childElCnt <= 3 && !rootNode.querySelector?.('pre, code, table')) {
+      const direct = String(rootNode.textContent || '');
+      return direct.length > maxChars ? direct.slice(0, maxChars) : direct;
+    }
+    const parts = [];
+    let total = 0;
+    let visited = 0;
+    const stack = [rootNode];
+    while (stack.length > 0 && total < maxChars && visited < 32) {
+      const cur = stack.pop();
+      visited += 1;
+      if (!cur) continue;
+      if (cur.nodeType === 3) {
+        const txt = String(cur.data || '').trim();
+        if (txt) {
+          const slice = txt.slice(0, maxChars - total);
+          parts.push(slice);
+          total += slice.length;
+        }
+        continue;
+      }
+      if (cur.nodeType === 1) {
+        const tName = String(cur.tagName || '').toUpperCase();
+        if (skipTags.has(tName)) continue;
+        if (cur.classList?.contains?.('ag-cm-turn-footer') || cur.classList?.contains?.('ag-cm-compact-footer-detail')) continue;
+        const ch = cur.childNodes;
+        if (ch && ch.length) {
+          for (let i = Math.min(ch.length, 8) - 1; i >= 0; i--) {
+            stack.push(ch[i]);
+          }
+        }
+      }
+    }
+    return parts.join(' ').slice(0, maxChars);
+  }
 
   function detectCompactionDomAnchorForToolbar(tb) {
     try {
@@ -28668,8 +28895,8 @@
         if (!node || typeof node.querySelectorAll !== 'function') return false;
         const explicitCmd = node.querySelector?.('[data-slash-command="compact"], [data-command="compact"]');
         if (explicitCmd) return true;
-        const blockTxt = String(node.textContent || '');
-        // 先用关键词快筛：整段消息未出现 compact/压缩/壓縮 时，直接跳过昂贵的 querySelectorAll('span, div, button') 全子树遍历
+        // 严禁在包含代码块或长正文的历史消息容器上直接读取 node.textContent（千步长会话会导致数百毫秒 C++ 字符串序列化阻塞）
+        const blockTxt = extractBoundedCompactBannerText(node, 360);
         if (
           blockTxt.includes('The conversation was compacted')
           || blockTxt.includes('会话已被压缩以适应上下文窗口')
@@ -28677,10 +28904,16 @@
         ) {
           return true;
         }
+        const decorators = node.querySelectorAll?.('[data-lexical-decorator="true"]') || [];
+        for (let d = 0; d < decorators.length; d++) {
+          const dec = decorators[d];
+          const cleanDec = String(dec?.textContent || '').replace(/[\u200b-\u200d\ufeff\s]/g, '').toLowerCase();
+          if (cleanDec === 'compact') return true;
+        }
         if (!/compact/i.test(blockTxt)) return false;
-        // 核对宿主实体 compact 命令胶囊：纯文本严格为 compact（或带折叠图标），排除普通长句里提到 compact
         const chips = node.querySelectorAll('span, div, button') || [];
-        for (let i = 0; i < chips.length; i++) {
+        const chipLimit = Math.min(chips.length, 48);
+        for (let i = 0; i < chipLimit; i++) {
           const ch = chips[i];
           if (!ch || ch.closest?.('.ag-cm-turn-footer, .ag-cm-compact-footer-detail')) continue;
           const childCnt = ch.childElementCount ?? (ch.children ? ch.children.length : 0);
@@ -28779,6 +29012,15 @@
 
   function renderTurnFooterStats() {
     if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
+    const tfT0 = nowPerfMs();
+    try {
+      return _renderTurnFooterStatsInner();
+    } finally {
+      recordSwitchPerfPhase('turnFooterMs', nowPerfMs() - tfT0, state.route || '');
+    }
+  }
+
+  function _renderTurnFooterStatsInner() {
     try {
       try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
       if (typeof document?.querySelectorAll !== 'function') return;
@@ -29697,19 +29939,55 @@
             return out;
           })();
         const latestTurnRef = effectiveTurns.length > 0 ? effectiveTurns[effectiveTurns.length - 1] : null;
-        for (let i = 0; i < NM; i++) {
-          const tObj = matchedTurns[i] || null;
+        const renderSingleNormalToolbarAt = (idx) => {
+          const tbNode = normalToolbars[idx];
+          if (!tbNode || tbNode.isConnected === false) return;
+          const tObj = matchedTurns[idx] || null;
           let prevTurnObj = null;
           if (tObj && Array.isArray(effectiveTurns)) {
             const listIdx = effectiveTurns.indexOf(tObj);
             if (listIdx > 0) prevTurnObj = effectiveTurns[listIdx - 1] || null;
           }
-          if (!prevTurnObj && i > 0) prevTurnObj = matchedTurns[i - 1] || null;
-          applyFooterToToolbar(normalToolbars[i], tObj, false, paneSessionId, paneLatest, {
+          if (!prevTurnObj && idx > 0) prevTurnObj = matchedTurns[idx - 1] || null;
+          applyFooterToToolbar(tbNode, tObj, false, paneSessionId, paneLatest, {
             isLatestTurn: Boolean(tObj && tObj === latestTurnRef),
             prevTurnObj,
             domAnchored: false
           });
+        };
+        // 真实浏览器中挂载 > 24 个历史回复工具栏时：从最新楼层向上优先渲染，单帧严格控时 6.5ms，超预算自动切入下一帧渐进补齐，彻底杜绝千步长会话切入卡顿；单测与短会话保持 100% 当帧同步完成
+        const canSliceAcrossFrames = NM > 24 && isRealBrowserDomRuntime() && !isMultiPaneView && typeof requestAnimationFrame === 'function';
+        if (!canSliceAcrossFrames) {
+          for (let i = 0; i < NM; i++) renderSingleNormalToolbarAt(i);
+        } else {
+          const sliceGen = ++turnFooterSliceGeneration;
+          const sliceRoute = String(paneSessionId !== undefined ? (paneSessionId || '') : (state.route || ''));
+          const frameStart = nowPerfMs();
+          let cursor = NM - 1;
+          const minImmediateTail = Math.max(0, NM - 12);
+          while (cursor >= 0) {
+            renderSingleNormalToolbarAt(cursor);
+            cursor -= 1;
+            if (cursor < minImmediateTail && (nowPerfMs() - frameStart) >= 6.5) {
+              break;
+            }
+          }
+          if (cursor >= 0) {
+            const pumpRemainingFooters = () => {
+              turnFooterSliceRafId = 0;
+              if (state.disposed || state.pluginSuspended || sliceGen !== turnFooterSliceGeneration) return;
+              if (sliceRoute && String(state.route || '') !== sliceRoute) return;
+              const tStart = nowPerfMs();
+              while (cursor >= 0 && (nowPerfMs() - tStart) < 6.5) {
+                renderSingleNormalToolbarAt(cursor);
+                cursor -= 1;
+              }
+              if (cursor >= 0) {
+                turnFooterSliceRafId = requestAnimationFrame(pumpRemainingFooters);
+              }
+            };
+            turnFooterSliceRafId = requestAnimationFrame(pumpRemainingFooters);
+          }
         }
       };
 
@@ -71689,6 +71967,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         triggerImmediateCompactScan(id);
       }
       state.requestAt = Date.now(); state.requestError = '';
+      recordSwitchPerfArrival('firstPollMs', id, state.sessionCalls?.length ?? state.count ?? 0);
       if (typeof reconcileCompactionCompletion === 'function') {
         reconcileCompactionCompletion(id, {
           budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
@@ -71771,6 +72050,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (result?.data?.conversation && UUID_STRICT_RE.test(String(result.data.conversation)) && !sameRouteId(result.data.conversation, state.route)) return;
       if (!result?.ok) throw new Error(result?.error || t('diag.scanInvalidResult'));
       state.scan = result.data; state.scanError = '';
+      recordSwitchPerfArrival('firstScanMs', id, result.data?.generatorCount ?? result.data?.session?.steps ?? null);
       try { composerDraftsCtrl?.reconcileFromHostScan?.(state.route); } catch { }
       if (result.data.cloudCodeContextStatus && typeof applyCloudCodeContextStatus === 'function') {
         try { applyCloudCodeContextStatus(result.data.cloudCodeContextStatus); } catch { }
@@ -78426,11 +78706,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       hostLayoutDomDirty = false;
     }
     if (id !== prevRoute) {
+      const routeSwitchT0 = nowPerfMs();
+      if (turnFooterSliceRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(turnFooterSliceRafId); } catch { }
+        turnFooterSliceRafId = 0;
+      }
+      turnFooterSliceGeneration += 1;
       if (prevRoute) saveSessionSnapshotToCache(prevRoute);
       lastRouteSwitchAtMs = Date.now();
       lastRouteSwitchTargetId = String(id || '').trim();
       const sameScreenSwitch = isSameScreenSessionSwitch(prevLayout, nextLayout, prevRoute, id);
-      const cachedSnap = (sameScreenSwitch && id) ? readSessionSnapshotFromCache(id) : null;
+      // 关键修复 (Issue #516)：左栏单窗格历史对话切换同样必须命中 sessionSnapshotCache，恢复已缓存的 count/latest/scan/sessionCalls，
+      // 使 requestPoll 按 offset = Math.max(0, count - 3) 仅拉取末尾 3 条增量而非每次从 0 重拉 1,758 条全量元数据
+      const cachedSnap = id ? readSessionSnapshotFromCache(id) : null;
+      beginRedactedSwitchPerfSample(prevRoute, id, {
+        restoredFromCache: Boolean(cachedSnap),
+        knownCalls: cachedSnap?.patch?.sessionCalls?.length || cachedSnap?.patch?.count || 0
+      });
       const sanitizedSnapPatch = cachedSnap
         ? {
           ...cachedSnap.patch,
@@ -78515,11 +78807,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill({ skipAutoStatus: true }); } catch { }
-      try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
       try { turnBranchCtrl?.notifyRouteChange?.(); } catch { }
       try { workStepsTranslatorCtrl?.notifyRouteChange?.(); } catch { }
       try { mediaLightboxCtrl?.notifyRouteChange?.(); } catch { }
       try { window.__agRsiProductivityCtrls?.storage?.setActiveConversationId?.(String(id || '')); } catch { }
+      try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
       try { composerDraftsCtrl?.syncScope?.(); } catch { }
       if (sessionAutoStatusRuntime.size > 300) {
         while (sessionAutoStatusRuntime.size > 200) {
@@ -78554,6 +78846,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
         void fetchSessionTimeline(id, { force: true });
       }
+      recordSwitchPerfPhase('routeTickSyncMs', nowPerfMs() - routeSwitchT0, id);
     } else if (layoutChanged) {
       if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
         layoutMeasurementDirty = true;
@@ -78913,6 +79206,21 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',
     version: METER_RENDERER_VERSION,
+    get alive() { return !state.disposed; },
+    getRedactedSwitchProfile: () => getRedactedSwitchProfileSnapshot(),
+    exportRedactedSwitchProfile: async (opts = {}) => {
+      const markdown = formatRedactedSwitchProfileMarkdown();
+      let copied = false;
+      if (opts.copy !== false) {
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+            await navigator.clipboard.writeText(markdown);
+            copied = true;
+          }
+        } catch { }
+      }
+      return { ok: true, copied, markdown, snapshot: getRedactedSwitchProfileSnapshot() };
+    },
     runWithFeedback,
     showFeedbackToast,
     ensureUiFeedbackStyles,
@@ -81957,6 +82265,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               if (res && res.ok && typeof res.markdown === 'string') {
                 try { await navigator?.clipboard?.writeText?.(res.markdown); } catch { }
               }
+              return res;
+            },
+            onCopySwitchProfile: async () => {
+              const res = await globalThis.__AGContextMeter?.exportRedactedSwitchProfile?.({ copy: true });
+              try {
+                const copiedMsg = globalThis.__AGCommandPaletteAndNav?.getCopy?.(currentPanelLanguage)?.artifactsCopied;
+                if (copiedMsg && typeof showFeedbackToast === 'function') {
+                  showFeedbackToast(copiedMsg, 'ok');
+                }
+              } catch { }
               return res;
             },
             onToggleBatchMode: () => { try { sessionBatchUiCtrl?.toggleSelectionMode?.(); } catch { } },

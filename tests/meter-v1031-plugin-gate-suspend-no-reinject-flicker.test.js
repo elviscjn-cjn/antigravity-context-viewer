@@ -437,7 +437,7 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
     assert.ok(activateMatch && activateMatch[0].includes('force: false'), 'app.on(activate) 必须使用 force: false');
     assert.ok(secondInstMatch && secondInstMatch[0].includes('force: false'), 'app.on(second-instance) 必须使用 force: false');
     assert.ok(
-      modInstallerSrc.includes('ensureMeterInjected(wins[0], { force: false })'),
+      /ensureMeterInjected\(wins\[0\],\s*\{\s*force:\s*false\b/.test(modInstallerSrc),
       'modular-installer focusHook 必须使用 force: false'
     );
 

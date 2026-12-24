@@ -1100,12 +1100,14 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
       'SPA 页内空闲探活必须为轻量只读探测，严禁调用重型 ensureAlive() 触发布局计算'
     );
 
-    // 4. 真实页面刷新（did-start-loading + did-finish-load）：必须立刻重置存活标记并 100% 重注入
+    // 4. 真实跨文档导航/刷新（did-start-loading 不得误清页内冷却，跨文档 did-navigate 立即重置存活标记，did-finish-load 100% 重注入）
     const beforeReload = execCalls.length;
     rendererInjected = false;
     emitWc('did-start-loading');
-    assert.equal(mockWc.__agDocumentAliveConfirmed, false, 'did-start-loading 必须复位文档存活标记');
-    assert.equal(mockWc.__agLastAliveConfirmedAt, 0, 'did-start-loading 必须清零存活时间戳');
+    assert.equal(mockWc.__agDocumentAliveConfirmed, true, 'did-start-loading 不得误清 SPA 同文档存活标记');
+    emitWc('did-navigate', {}, 'https://127.0.0.1:59999/workbench.html?reload=1');
+    assert.equal(mockWc.__agDocumentAliveConfirmed, false, '跨文档 did-navigate 必须复位文档存活标记');
+    assert.equal(mockWc.__agLastAliveConfirmedAt, 0, '跨文档 did-navigate 必须清零存活时间戳');
 
     emitWc('did-finish-load');
     await new Promise((r) => setTimeout(r, 40));
