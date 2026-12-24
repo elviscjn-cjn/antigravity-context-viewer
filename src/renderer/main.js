@@ -8346,7 +8346,8 @@
         '[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] button,[class*="@container/titlebar"] [data-testid="pane-titlebar-toolbar"] [role="button"]{flex-shrink:0 !important;white-space:nowrap !important;}',
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}',
         '.surface-composer [data-lexical-editor="true"],.surface-composer-card [data-lexical-editor="true"],[data-testid="agent-input-box"] [data-lexical-editor="true"]{min-height:2.5rem;min-height:calc(var(--tw-leading,1.5rem) + var(--spacing,0.25rem) * 4);min-height:calc(1lh + var(--spacing,0.25rem) * 4);}',
-        '.surface-composer [data-lexical-editor="true"] > p:only-child:empty::before,.surface-composer-card [data-lexical-editor="true"] > p:only-child:empty::before,[data-testid="agent-input-box"] [data-lexical-editor="true"] > p:only-child:empty::before{content:"\\200B";display:inline-block;}'
+        '.surface-composer [data-lexical-editor="true"] > p:only-child:empty::before,.surface-composer-card [data-lexical-editor="true"] > p:only-child:empty::before,[data-testid="agent-input-box"] [data-lexical-editor="true"] > p:only-child:empty::before{content:"\\200B";display:inline-block;}',
+        'html:has(#ag-context-meter[data-dock="page"]) [data-testid="aux-pane-floating-composer-host"],html:has(#ag-context-meter[data-dock="page"]) .agy-floating-composer-host,html:has(#ag-context-meter[data-dock="page"]) [data-testid="aux-pane-floating-composer"],html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"]{display:none !important;visibility:hidden !important;pointer-events:none !important;}'
       ].join('\n');
       document.head.appendChild(st);
       try { markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
@@ -15281,6 +15282,7 @@
     layoutMeasurementDirty = true;
     ensureHostDocked();
     syncDockPositionUi();
+    try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
         topbarMode,
@@ -15317,6 +15319,7 @@
       syncDockPositionUi();
     }
     syncDockedPanelsAttribute();
+    try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
         panelDockMode,
@@ -17115,7 +17118,14 @@
                   if (parsed.length > 0) {
                     calls = parsed;
                     const lastC = parsed[parsed.length - 1];
-                    const used = Number(lastC?.totalInput ?? lastC?.inputTokens ?? 0) + Number(lastC?.cacheReadTokens ?? lastC?.cacheTokens ?? 0);
+                    const rawTotalInput = Number(lastC?.totalInput);
+                    const used = Number.isFinite(rawTotalInput) && rawTotalInput > 0
+                      ? rawTotalInput
+                      : (
+                        Math.max(0, Number(lastC?.inputTokens ?? 0) || 0)
+                        + Math.max(0, Number(lastC?.cacheCreationInputTokens ?? lastC?.cache_creation_input_tokens ?? 0) || 0)
+                        + Math.max(0, Number(lastC?.cacheReadTokens ?? lastC?.cacheTokens ?? 0) || 0)
+                      );
                     latest = {
                       ...(latest || {}),
                       model: lastC?.attributedModelLabel || lastC?.model || latest?.model || '',
@@ -17269,12 +17279,37 @@
     const sep2 = document.createElement('span');
     sep2.className = 'csb-sep';
 
+    const tokensBtn = makeBtn('tokens', 'csb-tokens-pill');
+    tokensBtn.setAttribute('aria-label', t('composer.tokensAria'));
+    const tokensTxt = document.createElement('span');
+    tokensTxt.className = 'csb-text csb-tokens-text';
+    tokensTxt.setAttribute('data-csb-role', 'tokens-text');
+    tokensTxt.textContent = '—';
+    tokensBtn.appendChild(tokensTxt);
+
+    const sep3 = document.createElement('span');
+    sep3.className = 'csb-sep';
+
     const ctxBtn = makeBtn('context', '');
     const ctxTxt = document.createElement('span');
     ctxTxt.className = 'csb-text csb-context-text';
     ctxTxt.setAttribute('data-csb-role', 'context-text');
     ctxTxt.textContent = '--%';
     ctxBtn.appendChild(ctxTxt);
+
+    const sep4 = document.createElement('span');
+    sep4.className = 'csb-sep';
+    sep4.setAttribute('data-csb-role', 'quota-sep');
+    sep4.hidden = true;
+
+    const quotaBtn = makeBtn('quota', 'csb-quota-pill');
+    quotaBtn.setAttribute('aria-label', t('composer.quotaAria'));
+    quotaBtn.hidden = true;
+    const quotaTxt = document.createElement('span');
+    quotaTxt.className = 'csb-text csb-quota-text';
+    quotaTxt.setAttribute('data-csb-role', 'quota-text');
+    quotaTxt.textContent = '—';
+    quotaBtn.appendChild(quotaTxt);
 
     const dailyBtn = makeBtn('daily', 'csb-daily-pill');
     dailyBtn.setAttribute('aria-haspopup', 'dialog');
@@ -17324,7 +17359,11 @@
     bar.appendChild(sep1);
     bar.appendChild(speedBtn);
     bar.appendChild(sep2);
+    bar.appendChild(tokensBtn);
+    bar.appendChild(sep3);
     bar.appendChild(ctxBtn);
+    bar.appendChild(sep4);
+    bar.appendChild(quotaBtn);
     bar.appendChild(dailyBtn);
     return bar;
   }
@@ -20029,6 +20068,7 @@
             try { restoreAllHostInlineLayoutStyles(findAuxSidebarContainer(), { sidePanelMaximized: true, preserveNativeOcclusion: host.getAttribute?.('data-aux-native-tab-active') === 'true' }); } catch { }
           }
           try { if (typeof syncSessionFourViewsHost === 'function') syncSessionFourViewsHost(); } catch { }
+          try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
         }
         if (sidebarTouched) {
           try {
@@ -25796,15 +25836,12 @@
   }
 
   function formatReqCacheHit(rec) {
-    const inp = Math.max(0, parseReqStrictNum(rec?.inputTokens) || 0);
-    const cw = extractReqCacheWriteTokens(rec);
-    const cache = Math.max(0, parseReqStrictNum(rec?.cacheReadTokens ?? rec?.cacheTokens) || 0);
-    const totalIn = inp + cw + cache;
-    if (totalIn <= 0) return '—';
-    const pctNum = parseReqStrictNum(rec?.cacheReadPct);
-    const rawPct = (cw > 0)
-      ? ((cache / totalIn) * 100)
-      : (pctNum !== null ? pctNum : ((cache / totalIn) * 100));
+    if (!rec || typeof rec !== 'object') return '—';
+    const summary = computeSessionCacheHitSummarySafe([rec]);
+    if (!summary || summary.totalInput <= 0 || summary.hitRatio === null || summary.hitRatio === undefined || !Number.isFinite(Number(summary.hitRatio))) {
+      return '—';
+    }
+    const rawPct = Math.max(0, Math.min(100, Number(summary.hitRatio) * 100));
     if (rawPct <= 0) return '0%';
     const rounded1 = Math.round(rawPct * 10) / 10;
     if (rounded1 >= 100) return '100%';
@@ -26722,13 +26759,46 @@
     }
   }
 
+  function resolveActivePaneSessionCalls() {
+    try {
+      const visiblePanes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+      const focusedPane = Array.isArray(visiblePanes) ? (visiblePanes.find(p => p && p.isFocused) || null) : null;
+      const targetSid = focusedPane?.sessionId || state.route || '';
+      if (targetSid && typeof resolveSessionDataForPane === 'function') {
+        const paneData = resolveSessionDataForPane(targetSid, true);
+        if (Array.isArray(paneData?.sessionCalls)) return paneData.sessionCalls;
+      }
+    } catch { }
+    return Array.isArray(state.sessionCalls) ? state.sessionCalls : [];
+  }
+
   function computeSessionCacheHitSummarySafe(calls) {
+    const list = Array.isArray(calls) ? calls : (calls && typeof calls === 'object' ? [calls] : []);
     const cacheFn = typeof computeCacheHitSummary === 'function' ? computeCacheHitSummary : core?.computeCacheHitSummary;
-    if (cacheFn) return cacheFn(calls);
+    if (cacheFn) {
+      const computed = cacheFn(list);
+      if (computed && typeof computed === 'object') {
+        if (computed.cacheHitPct === undefined && computed.hitPct !== undefined) {
+          return { ...computed, cacheHitPct: computed.hitPct };
+        }
+        return computed;
+      }
+    }
     let u = 0, cr = 0, outp = 0, hasData = false, hasDenom = false;
-    for (const c of (Array.isArray(calls) ? calls : [])) {
+    for (const c of list) {
       if (!c || typeof c !== 'object') continue;
-      const cc = Math.max(0, Number(c.cacheCreationInputTokens ?? c.cache_creation_input_tokens ?? 0) || 0);
+      const cc = Math.max(
+        0,
+        Number(
+          c.cacheCreationInputTokens
+          ?? c.cache_creation_input_tokens
+          ?? c.cache_creation_tokens
+          ?? c.cacheWriteTokens
+          ?? c.cacheCreationTokens
+          ?? c.cacheWrite
+          ?? 0
+        ) || 0
+      );
       const inp = Math.max(0, Number(c.inputTokens ?? c.input_tokens ?? c.input ?? 0) || 0) + cc;
       const crv = Math.max(0, Number(c.cacheReadTokens ?? c.cacheTokens ?? c.cache_read_tokens ?? c.cached ?? 0) || 0);
       const ov = Math.max(0, Number(c.outputTokens ?? c.output_tokens ?? c.output ?? 0) || 0);
@@ -26755,7 +26825,7 @@
     };
   }
 
-  function resolveSessionCacheHitDisplay(calls = state.sessionCalls) {
+  function resolveSessionCacheHitDisplay(calls = resolveActivePaneSessionCalls()) {
     const summary = computeSessionCacheHitSummarySafe(calls);
     if (summary?.hitRatio === null || summary?.hitRatio === undefined || !Number.isFinite(Number(summary.hitRatio))) {
       return '--';
@@ -27010,6 +27080,7 @@
 
     const quotaBtn = bar.querySelector?.('[data-csb-group="quota"]');
     const quotaTxt = bar.querySelector?.('[data-csb-role="quota-text"]');
+    const quotaSep = bar.querySelector?.('[data-csb-role="quota-sep"]');
     if (quotaBtn && quotaTxt) {
       const q5 = el('csb-quota-text-5h')?.textContent || '';
       const q7 = el('csb-quota-text-7d')?.textContent || '';
@@ -27021,8 +27092,10 @@
       if (showComposerQuotaSummary && parts.length > 0 && el('csb-group-quota') && !el('csb-group-quota').hidden) {
         quotaBtn.hidden = false;
         quotaTxt.textContent = parts.join(' · ');
+        if (quotaSep) quotaSep.hidden = false;
       } else {
         quotaBtn.hidden = true;
+        if (quotaSep) quotaSep.hidden = true;
       }
     }
 
@@ -27197,7 +27270,7 @@
     }
     const oCacheInline = el('overflow-cache-val');
     if (oCacheInline) {
-      oCacheInline.textContent = resolveSessionCacheHitDisplay();
+      oCacheInline.textContent = resolveSessionCacheHitDisplay(primaryData.sessionCalls);
     }
 
     for (const pane of mountedPanes) {
@@ -27226,7 +27299,7 @@
       }
       const oCache = el('overflow-cache-val');
       if (oCache) {
-        oCache.textContent = resolveSessionCacheHitDisplay();
+        oCache.textContent = resolveSessionCacheHitDisplay(resolveActivePaneSessionCalls());
       }
       const oReq = el('overflow-requests-val');
       if (oReq) {
@@ -29473,22 +29546,7 @@
         }
         const isTurnAggregate = requestedScope === 'turn';
         const activeCalls = isTurnAggregate ? turnCalls : [lastCall];
-        const cs = cacheFn
-          ? cacheFn(activeCalls)
-          : (() => {
-            const inp = activeCalls.reduce((a, c) => a + Math.max(0, Number(c?.inputTokens || 0)) + Math.max(0, Number(c?.cacheCreationInputTokens ?? 0)), 0);
-            const cr = activeCalls.reduce((a, c) => a + Math.max(0, Number(c?.cacheReadTokens ?? c?.cacheTokens ?? 0)), 0);
-            const outp = activeCalls.reduce((a, c) => a + Math.max(0, Number(c?.outputTokens || 0)), 0);
-            const ti = inp + cr;
-            return {
-              hasRealUsageData: ti > 0 || outp > 0,
-              uncachedInput: inp,
-              cacheRead: cr,
-              totalInput: ti,
-              output: outp,
-              cacheHitPct: ti > 0 ? Math.round((cr / ti) * 100) : null
-            };
-          })();
+        const cs = computeSessionCacheHitSummarySafe(activeCalls);
 
         const hasCalcUsage = Boolean(cs.hasConfirmedUsage || cs.hasRealUsageData);
         const rawHitPct = cs.hitPct ?? cs.cacheHitPct ?? null;
@@ -31066,7 +31124,12 @@
     } else if (type === 'tokens') {
       const card = miniCardTokens;
       if (!card) return;
-      const csSummary = computeSessionCacheHitSummarySafe(state.sessionCalls);
+      const cloneBarEl = anchor?.closest?.('.ag-csb-pane-clone') || null;
+      const cloneSid = cloneBarEl?.getAttribute?.('data-ag-csb-session-id') || '';
+      const targetCalls = cloneSid && typeof resolveSessionDataForPane === 'function'
+        ? resolveSessionDataForPane(cloneSid, false).sessionCalls
+        : resolveActivePaneSessionCalls();
+      const csSummary = computeSessionCacheHitSummarySafe(targetCalls);
       const tokensTotalEl = el('csb-card-tokens-total');
       const tokensHitEl = el('csb-card-tokens-hit');
       const tokensRwEl = el('csb-card-tokens-rw');
@@ -35143,6 +35206,16 @@
     return t('msg.writeFail', { err: translateBackendText(msg) || t('msg.unknownErr') });
   }
 
+  function syncEmbeddedSettingsVersionBadges() {
+    if (!paneSettings) return;
+    try {
+      const syncFn = globalThis.AGContextSettingsUI?.syncSettingVersionBadges;
+      if (typeof syncFn === 'function') {
+        syncFn(paneSettings, currentPanelLanguage);
+      }
+    } catch { }
+  }
+
   function applyContextViewVisibility(opts = {}) {
     if (ctxTabsBar) ctxTabsBar.hidden = true;
     const setPaneVis = (pane, active) => {
@@ -35151,6 +35224,9 @@
       if (pane.style) pane.style.display = active ? '' : 'none';
     };
     setPaneVis(paneSettings, activeContextTab === 'settings');
+    if (activeContextTab === 'settings') {
+      syncEmbeddedSettingsVersionBadges();
+    }
     setPaneVis(paneSession, activeContextTab !== 'settings');
     const fspRootEl = el('fsp-root');
     if (fspRootEl && activeContextTab !== 'settings') {
@@ -35586,6 +35662,7 @@
           wsNode.classList?.remove?.('is-host-mounted');
         } catch { }
       }
+      syncEmbeddedSettingsVersionBadges();
       renderSettingsFallbackBanner(true, settingsRouteState.reason);
 
       if (el('panel')?.hidden) {
@@ -40573,7 +40650,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const loadedBundle = await window.__AGContextMeterHostTransport.loadPanelLocale(nextLang);
         if (loadedBundle && typeof loadedBundle === 'object') {
           PANEL_LOCALE_BUNDLES[nextLang] = loadedBundle;
-          PANEL_LOCALIZED_DICT_CACHE.delete(nextLang);
+          const nextLangCachePrefix = `${nextLang}::`;
+          for (const dictCacheKey of Array.from(PANEL_LOCALIZED_DICT_CACHE.keys())) {
+            if (dictCacheKey === nextLang || String(dictCacheKey).startsWith(nextLangCachePrefix)) {
+              PANEL_LOCALIZED_DICT_CACHE.delete(dictCacheKey);
+            }
+          }
         }
       } catch { }
     }
@@ -40722,6 +40804,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } catch { }
       if (isContextSettingsView) {
         try { if (paneSettings) applyStaticPanelTranslations(paneSettings); } catch { }
+        syncEmbeddedSettingsVersionBadges();
         syncDrawerAndThemeToggleLangLabels();
         try { if (typeof renderEnhanceSectionUI === 'function') renderEnhanceSectionUI(); } catch { }
         try { if (typeof rerenderSettingsFeedbacks === 'function') rerenderSettingsFeedbacks(); } catch { }
@@ -57386,6 +57469,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (compactFullOverlayOpen) {
       closeCompactFullPanelOverlay();
     }
+    cleanupPageDockHostInlineStyles();
     const modeRes = setDisplayMode('compact', {
       persist: true,
       asyncPersist: true,
@@ -58387,6 +58471,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     let closedAuxInfo = null;
     if (next === 'compact') {
+      if (compactFullOverlayOpen) closeCompactFullPanelOverlay();
+      cleanupPageDockHostInlineStyles();
       try { fullSessionPanelCtrl?.stopLiveMotionLoop?.(); } catch { }
       cancelPendingFullModeNativeAuxAttach();
       cancelPendingFullModeAuxMount();
@@ -58472,6 +58558,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (!opts.deferFullRender) {
         try { syncDockPositionUi?.(); } catch { }
       }
+      try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
       const isPluginSettingsVisibleNow = Boolean(isContextSettingsView || activeContextTab === 'settings');
       if (isPluginSettingsVisibleNow) {
         cancelDeferredDisplayModeSettingsSync();
@@ -58632,6 +58719,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
     try { syncPanelSwitchCompactButton(); } catch { }
+    try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
   }
 
   function toggleCompactFullPanelOverlay(forceNext, opts = {}) {
@@ -58727,6 +58815,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
     try { syncPanelSwitchCompactButton(); } catch { }
+    try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
     return true;
   }
 
@@ -59910,6 +59999,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const scopeKeyNow = `${(typeof quotaState !== 'undefined' && quotaState?.accountScopeKey) || 'default'}::${state.route || 'none'}`;
         const effectiveCliHex = (typeof customColors === 'object' && customColors?.cliIcon) || cliIconCustomColor || '#3274f6';
         const isSessionLockedNow = Boolean(el('btn-dock-aux-lock')?.getAttribute?.('data-locked') === 'true');
+        const topbarCacheSummary = computeSessionCacheHitSummarySafe(resolveActivePaneSessionCalls());
         const sharedSnapshot = {
           lang: langTag,
           scopeKey: scopeKeyNow,
@@ -59919,7 +60009,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           quota7d: b7 ? { remainingFraction: b7.remainingFraction, status: quotaStatus7d } : (quotaStatus7d ? { status: quotaStatus7d } : null),
           contextUsed: state.latest?.actual ?? state.latest?.postCompactEstimate ?? null,
           contextBudget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
-          cacheHitPct: state.latest?.cacheHitPct ?? null,
+          cacheHitPct: topbarCacheSummary?.cacheHitPct ?? null,
           ...getMainCapsuleSpeedSnapshot(),
           cliColorMode: cliIconColorMode,
           cliCustomColor: effectiveCliHex,
@@ -69671,7 +69761,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    const cacheTotalCheck = activeCall ? ((Number(activeCall.inputTokens) || 0) + (Number(activeCall.cacheReadTokens) || 0)) : 0;
+    const bentoCacheSummary = activeCall ? computeSessionCacheHitSummarySafe([activeCall]) : null;
+    const cacheTotalCheck = bentoCacheSummary ? bentoCacheSummary.totalInput : 0;
     const effSubMode = state.ctxSubtrackMode || ((usedPctForBar !== null && usedPctForBar < 25) ? 'comp' : (cacheTotalCheck > 0 ? 'cache' : 'comp'));
     setPillActive(el('ctx-subtrack-mode-comp'), effSubMode === 'comp');
     setPillActive(el('ctx-subtrack-mode-cache'), effSubMode === 'cache');
@@ -81237,6 +81328,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         activeDirectApiGuardModalCleanup({ restoreFocus: false });
       }
       removeAllPaneCloneStatusBars();
+      try { closeCompactFullPanelOverlay(); } catch { }
+      try { compactFullOverlayCloseBar?.remove?.(); } catch { }
+      compactFullOverlayCloseBar = null;
+      try { document.getElementById(COMPACT_FULL_OVERLAY_STYLE_ID)?.remove?.(); } catch { }
       try { document.getElementById('ag-pbar-ghost-portal')?.remove?.(); } catch { }
       state.lastRequestedModelByCascade?.clear?.();
       clearLivePendingRequestWait();
@@ -82070,7 +82165,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         return { ok: false, error: err?.message || 'invoke_failed' };
       }
     };
+    let disposeRsiNavSuiteResources = null;
     const disposeRsiProductivitySuite = () => {
+      try { disposeRsiNavSuiteResources?.(); } catch { }
+      disposeRsiNavSuiteResources = null;
       try { sessionBatchUiCtrl?.dispose?.(); } catch { }
       try { sessionStorageUiCtrl?.dispose?.(); } catch { }
       try { cmdPaletteNavUiCtrl?.dispose?.(); } catch { }
@@ -82129,13 +82227,18 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       } catch { }
       try {
         if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
+          try { disposeRsiNavSuiteResources?.(); } catch { }
+          disposeRsiNavSuiteResources = null;
           const USER_MSG_SEL = '[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]';
           let lastNavTurnIdx = null;
           let navAnchor = null;
           let navLoadingOlder = false;
           let navFlashTimer = null;
+          let navLoadOlderTimer = null;
+          let navCrossSessionScrollTimer = null;
           let navFlashEl = null;
           let activeScrollCancel = null;
+          let navResourcesCleaned = false;
 
           const cancelActiveNavScroll = () => {
             if (typeof activeScrollCancel === 'function') {
@@ -82156,6 +82259,35 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             cancelActiveNavScroll();
             navAnchor = null;
           };
+
+          const cleanupNavSuiteResources = () => {
+            if (navResourcesCleaned) return;
+            navResourcesCleaned = true;
+            navLoadingOlder = false;
+            navAnchor = null;
+            try { cancelActiveNavScroll(); } catch { }
+            try {
+              if (typeof document?.removeEventListener === 'function') {
+                document.removeEventListener('wheel', clearNavAnchorOnManualInput);
+                document.removeEventListener('touchmove', clearNavAnchorOnManualInput);
+                document.removeEventListener('pointerdown', clearNavAnchorOnManualInput);
+                document.removeEventListener('keydown', clearNavAnchorOnManualInput);
+              }
+            } catch { }
+            if (navFlashTimer) { clearTimeout(navFlashTimer); navFlashTimer = null; }
+            if (navLoadOlderTimer) { clearTimeout(navLoadOlderTimer); navLoadOlderTimer = null; }
+            if (navCrossSessionScrollTimer) { clearTimeout(navCrossSessionScrollTimer); navCrossSessionScrollTimer = null; }
+            if (navFlashEl) {
+              try {
+                navFlashEl.style.removeProperty('outline');
+                navFlashEl.style.removeProperty('outline-offset');
+                navFlashEl.style.removeProperty('border-radius');
+              } catch { }
+              navFlashEl = null;
+            }
+          };
+          disposeRsiNavSuiteResources = cleanupNavSuiteResources;
+
           try {
             if (typeof document?.addEventListener === 'function') {
               document.addEventListener('wheel', clearNavAnchorOnManualInput, { passive: true });
@@ -82422,6 +82554,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                   if (navLoadingOlder) {
                     const startMs = Date.now();
                     const pollOlder = () => {
+                      navLoadOlderTimer = null;
+                      if (navResourcesCleaned || state.disposed) {
+                        navLoadingOlder = false;
+                        return;
+                      }
                       const refreshed = collectNativeDomUserMessages();
                       const newPos = refreshed.findIndex((t) => t._domEl === prevFirstEl);
                       if (newPos > 0) {
@@ -82430,13 +82567,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                         return;
                       }
                       if (Date.now() - startMs < 1500) {
-                        setTimeout(pollOlder, 90);
+                        navLoadOlderTimer = setTimeout(pollOlder, 90);
                       } else {
                         navLoadingOlder = false;
                         try { helpers?.showNavToast?.(helpers?.copy?.atFirstQuestion || ''); } catch { }
                       }
                     };
-                    setTimeout(pollOlder, 140);
+                    if (navLoadOlderTimer) { clearTimeout(navLoadOlderTimer); navLoadOlderTimer = null; }
+                    navLoadOlderTimer = setTimeout(pollOlder, 140);
                     return { handled: true, loadingOlder: true };
                   }
                 }
@@ -82480,7 +82618,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                   cancelActiveNavScroll();
                   navAnchor = null;
                   rowLink.click();
-                  setTimeout(performLocalScroll, 240);
+                  if (navCrossSessionScrollTimer) { clearTimeout(navCrossSessionScrollTimer); navCrossSessionScrollTimer = null; }
+                  navCrossSessionScrollTimer = setTimeout(() => {
+                    navCrossSessionScrollTimer = null;
+                    if (navResourcesCleaned || state.disposed) return;
+                    performLocalScroll();
+                  }, 240);
                   return { ok: true, switchedSession: true };
                 }
               }
@@ -82555,29 +82698,25 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           if (cmdPaletteNavUiCtrl && typeof cmdPaletteNavUiCtrl.dispose === 'function') {
             const origNavDispose = cmdPaletteNavUiCtrl.dispose;
             cmdPaletteNavUiCtrl.dispose = () => {
-              try {
-                cancelActiveNavScroll();
-                if (typeof document?.removeEventListener === 'function') {
-                  document.removeEventListener('wheel', clearNavAnchorOnManualInput);
-                  document.removeEventListener('touchmove', clearNavAnchorOnManualInput);
-                  document.removeEventListener('pointerdown', clearNavAnchorOnManualInput);
-                  document.removeEventListener('keydown', clearNavAnchorOnManualInput);
-                }
-                if (navFlashTimer) { clearTimeout(navFlashTimer); navFlashTimer = null; }
-                if (navFlashEl) {
-                  navFlashEl.style.removeProperty('outline');
-                  navFlashEl.style.removeProperty('outline-offset');
-                  navFlashEl.style.removeProperty('border-radius');
-                  navFlashEl = null;
-                }
-              } catch { }
+              try { cleanupNavSuiteResources(); } catch { }
+              if (disposeRsiNavSuiteResources === cleanupNavSuiteResources) {
+                disposeRsiNavSuiteResources = null;
+              }
               return origNavDispose();
             };
+          } else if (!cmdPaletteNavUiCtrl) {
+            cleanupNavSuiteResources();
+            if (disposeRsiNavSuiteResources === cleanupNavSuiteResources) {
+              disposeRsiNavSuiteResources = null;
+            }
           }
           if (typeof cmdPaletteNavUiCtrl?.mount === 'function') cmdPaletteNavUiCtrl.mount();
           else if (typeof cmdPaletteNavUiCtrl?.start === 'function') cmdPaletteNavUiCtrl.start();
         }
-      } catch { }
+      } catch {
+        try { disposeRsiNavSuiteResources?.(); } catch { }
+        disposeRsiNavSuiteResources = null;
+      }
       try {
         if (typeof window !== 'undefined') {
           window.__agRsiProductivityCtrls = {
