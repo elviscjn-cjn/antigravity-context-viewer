@@ -49,6 +49,7 @@ const mandatoryRuntimeModules = [
   'meter-media-preview.js',
   'meter-webhook.js',
   'meter-mcp.js',
+  'meter-config-sync.js',
   'wsl-bridge-utils.js'
 ];
 for (const file of mandatoryRuntimeModules) {

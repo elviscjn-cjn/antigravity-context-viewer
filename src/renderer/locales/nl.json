@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "De officiële native plug-inmodus heeft geen externe host-hersteldaemon nodig",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Runtime-onderdeel voor permanente beveiliging niet gevonden. Installeer de plug-in eenmaal opnieuw",
     "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Geanonimiseerd tijdrapport van sessiewissel kopiëren"
 }

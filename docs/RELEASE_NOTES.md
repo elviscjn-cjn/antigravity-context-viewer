@@ -1,3 +1,61 @@
+# v1.1.24
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.24_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.24_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.24_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.24.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **配置备份导出导入、AES-256-GCM 凭据加密与三通道跨设备云同步 (#523)**. 在设置页新增配置备份与跨设备同步中心并完整对齐全部 21 种语言 (共 `7,887` 个字典键). 支持一键导出与预览导入完整插件配置 (涵盖界面偏好、11 项显隐开关、功能模块状态、面板预设、模型预算、自动切号规则、会话标签与书签等, 默认安全脱敏导出, 勾选包含多账号与外部模型密钥时采用 `PBKDF2-SHA256` + `AES-256-GCM` 强加密信封并强制校验云端上传加密口令), 每次导入或拉取前自动生成最多 10 份本地滚动快照支持一键无损回滚, 并内置本地云盘同步目录 (`iCloud` / `OneDrive` / `Dropbox` / `Syncthing` / `NAS`)、GitHub 私有 Gist 与 WebDAV (含严格 HTTPS / SSRF 防护) 三种跨设备同步通道.
+- **千步级历史长会话切换全链路提速与零隐私脱敏性能采样 (#516)**. 主进程彻底移除 `onDidStartLoading` 对同文档存活态的误复位、过滤子框架 `did-navigate-in-page`、统一全非强制唤醒入口 60 秒零 IPC 免检冷却并将存活探针改为无手势伪造 (`userGesture: false`) 的 O(1) 轻量判定, 同时在 `inject:alive_already` 日志中记录精确 `trigger` 与 `ipcMs`. 渲染层修复单窗格左栏切换历史会话未命中 `sessionSnapshotCache` 导致每次从 `offset=0` 全量重拉千步元数据的缺陷 (增补锚点 `callId` 校验防后台回退串账), 将全部 9 个子模块 12 路 `MutationObserver` 对 2,000 节点聊天子树切换的耗时从均值 `73.55ms` 压降至 `0.56ms` (提速 `132` 倍), 为采集器新增 32 槽指纹级历史会话摘要 LRU 热缓存 (1,800 步长会话二次切回耗时从 `173.65ms` 降至 `0.31ms`, 提速 `563` 倍), 并在 `Ctrl+K` 命令面板内置一键复制零隐私脱敏切会话分段耗时采样报告.
+- **手机端 Remote Control 多账号动态 MCP 联动与免重启隔离实例拉起 (#242)**. `sidecars/panel/mcp-entry.mjs` 支持按需动态感知设置页开关 (`custom_plan_v1.json`) 实时暴露只读多账号余量面板 (`ui://antigravity-context-viewer/accounts`) 与配额查询工具, 并在显式授权下新增 `launch_account_remote_control` 受控工具: 无需重启桌面主客户端即可为备用账号准备三槽位隔离凭据目录、后台无弹窗拉起独立 `agy --remote-control` 实例并自动推送严格脱敏的 Webhook 切号重连通知.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及反馈详尽实测日志与功能建议的 Tumbler47 (#516)、VeiZhang (#523) 与 Dabuguo9jiaru (#242).
+
+</details>
+
+<details id="v1124-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.24_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.24_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.24_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.24.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Configuration Backup Export/Import, AES-256-GCM Credential Encryption & 3-Channel Cross-Device Cloud Sync (#523)**. Added a full Configuration Backup & Cross-Device Sync center in Settings across all 21 languages (`7,887` keys). Supports one-click redacted or AES-256-GCM passphrase-encrypted bundle export/import (enforcing encryption passphrases whenever credentials are pushed to cloud storage), automatic rolling pre-import local snapshots (retaining the latest 10 snapshots for 1-click rollback), and built-in cross-device sync via Custom Cloud Folder (iCloud / OneDrive / Dropbox / Syncthing / NAS), private GitHub Gist, and WebDAV (with strict HTTPS/loopback SSRF protection).
+- **Sub-Millisecond Historical Long-Session Switch Acceleration & Built-In Redacted Timing Profiler (#516)**. Removed false `onDidStartLoading` alive-state resets in `lib/meter-main.js`, filtered subframe `did-navigate-in-page` events, unified 60-second zero-IPC cooldown armor across non-force wake triggers with O(1) `userGesture: false` liveness probes, and added `trigger` + `ipcMs` attribution to `inject:alive_already` diagnostics. Enabled `sessionSnapshotCache` hits with anchor `callId` validation on single-pane historical switches (fetching only the last 3 incremental metadata rows instead of re-pulling 1,758+ rows from `offset=0`), isolated all 12 submodule `MutationObserver`s from 2,000-node chat bursts (`73.55ms -> 0.56ms`, `132x` faster), added a 32-slot fingerprint LRU session summary cache in `lib/meter-collector.js` (`173.65ms -> 0.31ms`, `563x` faster on 1,800-step sessions), and added a `Ctrl+K` action to copy a zero-PII redacted session-switch timing report.
+- **Dynamic Mobile Remote Control Multi-Account MCP Toggle & Isolated Instance Launcher (#242)**. `sidecars/panel/mcp-entry.mjs` now dynamically reads Settings toggles (`custom_plan_v1.json`) to expose the sanitized multi-account quota panel (`ui://antigravity-context-viewer/accounts`) and adds a controlled `launch_account_remote_control` tool that prepares isolated 3-slot OAuth profiles, spawns a background `agy --remote-control` instance for a backup account without restarting the desktop client, and dispatches redacted Webhook reconnect instructions.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, Tumbler47 (#516), VeiZhang (#523), and Dabuguo9jiaru (#242).
+
+</details>
+
+## v1.1.24 - 2026-12-24
+
+### 简体中文
+- 新增配置一键备份导出导入 (支持 AES-256-GCM 凭据加密)、本地 10 份滚动安全快照回滚及本地同步目录 / GitHub 私有 Gist / WebDAV 三通道跨设备云同步并对齐 21 国语言 (`7,887` 键) (#523).
+- 深度根治千步历史长会话切换间歇性 2 秒停顿 (#516): 主进程移除 `did-start-loading` 误复位、过滤子框架页内导航、统一 60 秒零 IPC 冷却并补齐 `trigger`/`ipcMs` 诊断日志, 渲染层打通单窗格切会话 `sessionSnapshotCache` 锚点命中、有界压缩横幅扫描、长会话尾标 6.5ms 帧预算分片、9 路子模块观察器聊天子树 O(1) 短路 (`73.55ms -> 0.56ms`), 采集器新增 32 槽指纹热缓存 (`173.65ms -> 0.31ms`), 并在 `Ctrl+K` 内置一键复制零隐私脱敏切会话耗时报告.
+- 打通手机端 Remote Control 多账号动态 MCP 设置开关与免重启拉起备用账号独立 `agy --remote-control` 实例及 Webhook 脱敏重连通知 (#242).
+
+### English
+- Added Configuration Backup Export/Import (with AES-256-GCM credential encryption), 10-slot rolling local snapshot rollback, and 3-channel cross-device sync (Custom Folder, private GitHub Gist, WebDAV) across 21 languages (`7,887` keys) (#523).
+- Eliminated historical long-session switch stalls (#516) via main-process 60s zero-IPC cooldown armor (`did-start-loading` reset removal, subframe filtering, `trigger`/`ipcMs` logging), single-pane `sessionSnapshotCache` anchor hits, bounded compaction text extraction, 6.5ms time-sliced turn footers, 9-module `MutationObserver` chat-burst isolation (`73.55ms -> 0.56ms`), a 32-slot collector fingerprint LRU cache (`173.65ms -> 0.31ms`), and a `Ctrl+K` zero-PII redacted switch timing profiler.
+- Delivered dynamic `custom_plan_v1.json` MCP toggles and `launch_account_remote_control` isolated backup-account Remote Control launching + redacted Webhook notifications (#242).
+
 # v1.1.23
 
 <details open>
@@ -376,7 +434,65 @@
 
 </details>
 
-## v1.1.23
+## v1.1.24
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.24_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.24_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.24_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.24.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **配置备份导出导入、AES-256-GCM 凭据加密与三通道跨设备云同步 (#523)**. 在设置页新增配置备份与跨设备同步中心并完整对齐全部 21 种语言 (共 `7,887` 个字典键). 支持一键导出与预览导入完整插件配置 (涵盖界面偏好、11 项显隐开关、功能模块状态、面板预设、模型预算、自动切号规则、会话标签与书签等, 默认安全脱敏导出, 勾选包含多账号与外部模型密钥时采用 `PBKDF2-SHA256` + `AES-256-GCM` 强加密信封并强制校验云端上传加密口令), 每次导入或拉取前自动生成最多 10 份本地滚动快照支持一键无损回滚, 并内置本地云盘同步目录 (`iCloud` / `OneDrive` / `Dropbox` / `Syncthing` / `NAS`)、GitHub 私有 Gist 与 WebDAV (含严格 HTTPS / SSRF 防护) 三种跨设备同步通道.
+- **千步级历史长会话切换全链路提速与零隐私脱敏性能采样 (#516)**. 主进程彻底移除 `onDidStartLoading` 对同文档存活态的误复位、过滤子框架 `did-navigate-in-page`、统一全非强制唤醒入口 60 秒零 IPC 免检冷却并将存活探针改为无手势伪造 (`userGesture: false`) 的 O(1) 轻量判定, 同时在 `inject:alive_already` 日志中记录精确 `trigger` 与 `ipcMs`. 渲染层修复单窗格左栏切换历史会话未命中 `sessionSnapshotCache` 导致每次从 `offset=0` 全量重拉千步元数据的缺陷 (增补锚点 `callId` 校验防后台回退串账), 将全部 9 个子模块 12 路 `MutationObserver` 对 2,000 节点聊天子树切换的耗时从均值 `73.55ms` 压降至 `0.56ms` (提速 `132` 倍), 为采集器新增 32 槽指纹级历史会话摘要 LRU 热缓存 (1,800 步长会话二次切回耗时从 `173.65ms` 降至 `0.31ms`, 提速 `563` 倍), 并在 `Ctrl+K` 命令面板内置一键复制零隐私脱敏切会话分段耗时采样报告.
+- **手机端 Remote Control 多账号动态 MCP 联动与免重启隔离实例拉起 (#242)**. `sidecars/panel/mcp-entry.mjs` 支持按需动态感知设置页开关 (`custom_plan_v1.json`) 实时暴露只读多账号余量面板 (`ui://antigravity-context-viewer/accounts`) 与配额查询工具, 并在显式授权下新增 `launch_account_remote_control` 受控工具: 无需重启桌面主客户端即可为备用账号准备三槽位隔离凭据目录、后台无弹窗拉起独立 `agy --remote-control` 实例并自动推送严格脱敏的 Webhook 切号重连通知.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及反馈详尽实测日志与功能建议的 Tumbler47 (#516)、VeiZhang (#523) 与 Dabuguo9jiaru (#242).
+
+</details>
+
+<details id="v1124-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.24_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.24_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.24_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.24.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Configuration Backup Export/Import, AES-256-GCM Credential Encryption & 3-Channel Cross-Device Cloud Sync (#523)**. Added a full Configuration Backup & Cross-Device Sync center in Settings across all 21 languages (`7,887` keys). Supports one-click redacted or AES-256-GCM passphrase-encrypted bundle export/import (enforcing encryption passphrases whenever credentials are pushed to cloud storage), automatic rolling pre-import local snapshots (retaining the latest 10 snapshots for 1-click rollback), and built-in cross-device sync via Custom Cloud Folder (iCloud / OneDrive / Dropbox / Syncthing / NAS), private GitHub Gist, and WebDAV (with strict HTTPS/loopback SSRF protection).
+- **Sub-Millisecond Historical Long-Session Switch Acceleration & Built-In Redacted Timing Profiler (#516)**. Removed false `onDidStartLoading` alive-state resets in `lib/meter-main.js`, filtered subframe `did-navigate-in-page` events, unified 60-second zero-IPC cooldown armor across non-force wake triggers with O(1) `userGesture: false` liveness probes, and added `trigger` + `ipcMs` attribution to `inject:alive_already` diagnostics. Enabled `sessionSnapshotCache` hits with anchor `callId` validation on single-pane historical switches (fetching only the last 3 incremental metadata rows instead of re-pulling 1,758+ rows from `offset=0`), isolated all 12 submodule `MutationObserver`s from 2,000-node chat bursts (`73.55ms -> 0.56ms`, `132x` faster), added a 32-slot fingerprint LRU session summary cache in `lib/meter-collector.js` (`173.65ms -> 0.31ms`, `563x` faster on 1,800-step sessions), and added a `Ctrl+K` action to copy a zero-PII redacted session-switch timing report.
+- **Dynamic Mobile Remote Control Multi-Account MCP Toggle & Isolated Instance Launcher (#242)**. `sidecars/panel/mcp-entry.mjs` now dynamically reads Settings toggles (`custom_plan_v1.json`) to expose the sanitized multi-account quota panel (`ui://antigravity-context-viewer/accounts`) and adds a controlled `launch_account_remote_control` tool that prepares isolated 3-slot OAuth profiles, spawns a background `agy --remote-control` instance for a backup account without restarting the desktop client, and dispatches redacted Webhook reconnect instructions.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, Tumbler47 (#516), VeiZhang (#523), and Dabuguo9jiaru (#242).
+
+</details>
+
+## v1.1.24 - 2026-12-24
+
+### 简体中文
+- 新增配置一键备份导出导入 (支持 AES-256-GCM 凭据加密)、本地 10 份滚动安全快照回滚及本地同步目录 / GitHub 私有 Gist / WebDAV 三通道跨设备云同步并对齐 21 国语言 (`7,887` 键) (#523).
+- 深度根治千步历史长会话切换间歇性 2 秒停顿 (#516): 主进程移除 `did-start-loading` 误复位、过滤子框架页内导航、统一 60 秒零 IPC 冷却并补齐 `trigger`/`ipcMs` 诊断日志, 渲染层打通单窗格切会话 `sessionSnapshotCache` 锚点命中、有界压缩横幅扫描、长会话尾标 6.5ms 帧预算分片、9 路子模块观察器聊天子树 O(1) 短路 (`73.55ms -> 0.56ms`), 采集器新增 32 槽指纹热缓存 (`173.65ms -> 0.31ms`), 并在 `Ctrl+K` 内置一键复制零隐私脱敏切会话耗时报告.
+- 打通手机端 Remote Control 多账号动态 MCP 设置开关与免重启拉起备用账号独立 `agy --remote-control` 实例及 Webhook 脱敏重连通知 (#242).
+
+### English
+- Added Configuration Backup Export/Import (with AES-256-GCM credential encryption), 10-slot rolling local snapshot rollback, and 3-channel cross-device sync (Custom Folder, private GitHub Gist, WebDAV) across 21 languages (`7,887` keys) (#523).
+- Eliminated historical long-session switch stalls (#516) via main-process 60s zero-IPC cooldown armor (`did-start-loading` reset removal, subframe filtering, `trigger`/`ipcMs` logging), single-pane `sessionSnapshotCache` anchor hits, bounded compaction text extraction, 6.5ms time-sliced turn footers, 9-module `MutationObserver` chat-burst isolation (`73.55ms -> 0.56ms`), a 32-slot collector fingerprint LRU cache (`173.65ms -> 0.31ms`), and a `Ctrl+K` zero-PII redacted switch timing profiler.
+- Delivered dynamic `custom_plan_v1.json` MCP toggles and `launch_account_remote_control` isolated backup-account Remote Control launching + redacted Webhook notifications (#242).
+
+# v1.1.23
 
 <details open>
 <summary><b>简体中文</b></summary>

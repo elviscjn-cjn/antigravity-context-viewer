@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "El modo de complemento nativo oficial no necesita un demonio externo de recuperación del host",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "No se encontró el componente de ejecución de la protección persistente. Vuelve a instalar el complemento una vez",
     "Standalone Node runtime required by the persistent guard was not found": "No se encontró el entorno de ejecución independiente de Node requerido por la protección persistente"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Copiar informe anonimizado de tiempos de cambio de sesión"
 }

@@ -246,7 +246,7 @@ test('Issue #516 主进程导航与冷却装甲：macOS 连续切 10 次会话 6
     const focusProbeRec = execRecords[execRecords.length - 1];
     assert.equal(focusProbeRec.isProbe, true);
     assert.equal(focusProbeRec.callsEnsureAliveInProbe, false, '非 force 轻量探针严禁包含或调用 ensureAlive()');
-    assert.equal(focusProbeRec.userGesture, true, '探针调用必须传 userGesture=true');
+    assert.equal(focusProbeRec.userGesture, false, '探针调用必须传 userGesture=false，严禁伪造宿主用户手势激活态');
     assert.equal(focusProbeRec.result, true);
     assert.equal(ensureAliveCalls, 0, '宿主节点正常存活时绝不得调用重型 ensureAlive()');
 

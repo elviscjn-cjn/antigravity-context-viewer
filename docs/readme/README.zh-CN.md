@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.23 (2026-12-24)</b> · 移除导航浮层全局 <code>body:has()</code> 选择器压降 92.8% 布局树重算耗时并为宿主字体同步新增 5 秒 TTL 缓存与非主框架加载守卫 (#521, #515), 实现虚拟列表逐帧稳像提问跳转、去重单调索引、收起态鼠标靠近自动滑出及后台隐藏跳过几何重算 (#520, #522), 并完整集成 11 项细粒度界面显隐开关 (#519) 与空闲零 GPU 无限动画及千步会话分帧切换修复 (#512–#518) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.24 (2026-12-24)</b> · 新增配置一键备份导出导入 (支持 AES-256-GCM 凭据加密)、本地 10 份滚动安全快照回滚与本地云盘目录 / GitHub 私有 Gist / WebDAV 三通道跨设备云同步 (#523), 深度根治千步历史长会话切换卡顿 (移除 <code>did-start-loading</code> 误清冷却、单窗格切会话命中快照、采集器 32 槽指纹热缓存 <code>0.31ms</code> 直出、9 路子模块观察器聊天子树 <code>0.56ms</code> 短路隔离及 <code>Ctrl+K</code> 脱敏切会话耗时采样报告, #516), 并打通手机端 Remote Control 多账号动态 MCP 开关与免重启隔离实例拉起 (#242) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

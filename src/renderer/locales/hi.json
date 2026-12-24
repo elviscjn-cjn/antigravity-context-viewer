@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "स्थायी सुरक्षा रनटाइम घटक नहीं मिला। कृपया प्लगइन को एक बार फिर से इंस्टॉल करें",
     "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "संशोधित सत्र-स्विच समय रिपोर्ट कॉपी करें"
 }

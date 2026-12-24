@@ -56,6 +56,7 @@ const COMMON_FILES = [
   'meter-accounts.js',
   'meter-webhook.js',
   'meter-mcp.js',
+  'meter-config-sync.js',
   'meter-task-quota.js',
   'meter-quota-ledger.js',
   'meter-next-prompt.js',

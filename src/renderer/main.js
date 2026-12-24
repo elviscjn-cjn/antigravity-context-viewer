@@ -3916,17 +3916,23 @@
   const route = () => resolveEffectiveRoute(parseConversationLayout(), true);
 
   function saveSessionSnapshotToCache(routeId) {
-    if (!routeId || (!state.latest && !state.scan && !state.sessionCalls?.length)) return;
-    const patch = { sessionCalls: Array.isArray(state.sessionCalls) ? state.sessionCalls.slice() : [] };
+    const normKey = String(routeId || '').trim().toLowerCase();
+    if (!normKey || (!state.latest && !state.scan && !state.sessionCalls?.length)) return;
+    const callsCopy = Array.isArray(state.sessionCalls) ? state.sessionCalls.slice() : [];
+    const patch = { sessionCalls: callsCopy };
     for (const k of SNAPSHOT_STATE_KEYS) {
       if (state[k] !== undefined) {
         patch[k] = k === 'lastSpeedEval' ? sanitizeSnapshotSpeedEval(state[k]) : state[k];
       }
     }
-    sessionSnapshotCache.delete(routeId);
-    sessionSnapshotCache.set(routeId, {
+    const anchorOffset = Math.max(0, (Number(state.count) || 0) - 3);
+    const anchorRec = callsCopy.find((c) => c && Number(c.generatorIndex) === anchorOffset) || null;
+    sessionSnapshotCache.delete(normKey);
+    sessionSnapshotCache.set(normKey, {
       savedAt: Date.now(),
       accountScope: quotaState.accountScopeKey || null,
+      anchorOffset,
+      anchorCallId: anchorRec?.callId ? String(anchorRec.callId) : null,
       patch,
       callsEntries: state.sessionCallsMap ? Array.from(state.sessionCallsMap.entries()) : []
     });
@@ -3936,13 +3942,15 @@
   }
 
   function readSessionSnapshotFromCache(routeId) {
-    const snap = routeId ? sessionSnapshotCache.get(routeId) : null;
+    const normKey = String(routeId || '').trim().toLowerCase();
+    const snap = normKey ? sessionSnapshotCache.get(normKey) : null;
     if (!snap) return null;
     if (
       Date.now() - snap.savedAt > SESSION_SNAPSHOT_TTL_MS ||
-      (snap.accountScope && quotaState.accountScopeKey && snap.accountScope !== quotaState.accountScopeKey)
+      (snap.accountScope && quotaState.accountScopeKey && snap.accountScope !== quotaState.accountScopeKey) ||
+      (!snap.accountScope && Boolean(quotaState.accountScopeKey))
     ) {
-      sessionSnapshotCache.delete(routeId);
+      sessionSnapshotCache.delete(normKey);
       return null;
     }
     return snap;
@@ -28842,11 +28850,6 @@
     const skipTags = new Set(['PRE', 'CODE', 'TABLE', 'SVG', 'PATH', 'STYLE', 'SCRIPT', 'CANVAS', 'VIDEO', 'AUDIO', 'TEXTAREA', 'INPUT']);
     const rootTag = String(rootNode.tagName || '').toUpperCase();
     if (skipTags.has(rootTag)) return '';
-    const childElCnt = typeof rootNode.childElementCount === 'number' ? rootNode.childElementCount : 0;
-    if (childElCnt <= 3 && !rootNode.querySelector?.('pre, code, table')) {
-      const direct = String(rootNode.textContent || '');
-      return direct.length > maxChars ? direct.slice(0, maxChars) : direct;
-    }
     const parts = [];
     let total = 0;
     let visited = 0;
@@ -29975,7 +29978,7 @@
           if (cursor >= 0) {
             const pumpRemainingFooters = () => {
               turnFooterSliceRafId = 0;
-              if (state.disposed || state.pluginSuspended || sliceGen !== turnFooterSliceGeneration) return;
+              if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.() || sliceGen !== turnFooterSliceGeneration) return;
               if (sliceRoute && String(state.route || '') !== sliceRoute) return;
               const tStart = nowPerfMs();
               while (cursor >= 0 && (nowPerfMs() - tStart) < 6.5) {
@@ -71672,7 +71675,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       let data = await response.json(); if (generation !== state.generation || state.disposed || !sameRouteId(id, state.route)) return;
       let rows = data.generatorMetadata || [];
-      if (fromCache && offset > 0 && (!rows.length || offset + rows.length < prevCount)) {
+      let anchorMismatchOnCachedTail = false;
+      if (fromCache && offset > 0 && state.restoredAnchorCallId && rows.length > 0 && parseGeneratorCall) {
+        const probeFirst = parseGeneratorCall(rows[0], id, 'desktop', { cascadeModelConfigs: state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [] });
+        if (probeFirst?.callId && String(probeFirst.callId) !== String(state.restoredAnchorCallId)) {
+          anchorMismatchOnCachedTail = true;
+        }
+      }
+      if (fromCache && offset > 0 && (!rows.length || offset + rows.length < prevCount || anchorMismatchOnCachedTail)) {
+        if (anchorMismatchOnCachedTail) {
+          sessionSnapshotCache.delete(String(id || '').trim().toLowerCase());
+          state.sessionCallsMap?.clear();
+          state.observedGeneratorIndices?.clear();
+        }
         offset = 0;
         response = await fetchMeta(0);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -71680,9 +71695,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         rows = data.generatorMetadata || [];
       }
       state.restoredFromCache = false;
+      state.restoredAnchorCallId = null;
       const nextCount = rows.length ? offset + rows.length : 0;
       if (fromCache && nextCount < prevCount) {
-        sessionSnapshotCache.delete(id);
+        sessionSnapshotCache.delete(String(id || '').trim().toLowerCase());
         state.sessionCallsMap?.clear();
         state.observedGeneratorIndices?.clear();
         if (!nextCount) Object.assign(state, { latest: null, displayedCallRecord: null, displayedCallSig: '', lastSpeedEval: null });
@@ -78728,7 +78744,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           ...cachedSnap.patch,
           sessionCalls: cachedSnap.patch.sessionCalls.slice(),
           lastSpeedEval: sanitizeSnapshotSpeedEval(cachedSnap.patch.lastSpeedEval),
-          restoredFromCache: true
+          restoredFromCache: true,
+          restoredAnchorCallId: cachedSnap.anchorCallId || null
         }
         : null;
       for (const controller of state.controllers) controller.abort(); state.controllers.clear(); state.generation++;
@@ -80624,10 +80641,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     },
     renderComposerStatusBarForTest: () => renderComposerStatusBar(),
     seedSessionSnapshotForTest: (routeId, patch = {}, opts = {}) => {
-      if (!routeId || !patch || typeof patch !== 'object') return false;
+      const normSeedKey = String(routeId || '').trim().toLowerCase();
+      if (!normSeedKey || !patch || typeof patch !== 'object') return false;
       const calls = Array.isArray(patch.sessionCalls) ? patch.sessionCalls.slice() : [];
-      sessionSnapshotCache.delete(routeId);
-      sessionSnapshotCache.set(routeId, {
+      sessionSnapshotCache.delete(normSeedKey);
+      sessionSnapshotCache.set(normSeedKey, {
         savedAt: Date.now(),
         accountScope: quotaState.accountScopeKey || null,
         patch: { ...patch, sessionCalls: calls },

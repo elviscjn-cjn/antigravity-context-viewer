@@ -97,13 +97,16 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
   if (!stateDir) {
     return { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false, source: 'none' };
   }
-  const settingsPath = join(stateDir, 'settings.json');
+  const customPlanPath = join(stateDir, 'custom_plan_v1.json');
+  const legacySettingsPath = join(stateDir, 'settings.json');
+  const settingsPath = existsSync(customPlanPath) ? customPlanPath : legacySettingsPath;
+  const sourceLabel = settingsPath === customPlanPath ? 'custom_plan_v1.json' : 'settings.json';
   const nowFn = typeof options?.now === 'function' ? options.now : Date.now;
   const nowMs = Number(nowFn());
   const ttlMs = options?.settingsCacheTtlMs !== undefined
     ? Math.max(0, Number(options.settingsCacheTtlMs) || 0)
     : REMOTE_SETTINGS_CACHE_TTL_MS;
-  const cached = remoteControlSettingsCache.get(settingsPath);
+  const cached = remoteControlSettingsCache.get(stateDir);
 
   let st = null;
   try {
@@ -121,7 +124,8 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
       const oldestKey = remoteControlSettingsCache.keys().next().value;
       if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
     }
-    remoteControlSettingsCache.set(settingsPath, {
+    remoteControlSettingsCache.set(stateDir, {
+      filePath: settingsPath,
       exists: false,
       mtimeMs: -1,
       size: -1,
@@ -134,6 +138,7 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
   if (
     cached
     && cached.exists === true
+    && cached.filePath === settingsPath
     && cached.mtimeMs === st.mtimeMs
     && cached.size === st.size
     && ttlMs > 0
@@ -152,12 +157,13 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
     parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
   }
 
-  const nextVal = { ...parsedFlags, source: 'settings.json' };
+  const nextVal = { ...parsedFlags, source: sourceLabel };
   if (remoteControlSettingsCache.size >= MAX_REMOTE_SETTINGS_CACHE_ENTRIES) {
     const oldestKey = remoteControlSettingsCache.keys().next().value;
     if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
   }
-  remoteControlSettingsCache.set(settingsPath, {
+  remoteControlSettingsCache.set(stateDir, {
+    filePath: settingsPath,
     exists: true,
     mtimeMs: st.mtimeMs,
     size: st.size,

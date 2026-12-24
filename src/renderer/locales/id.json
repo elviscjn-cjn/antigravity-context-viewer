@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Komponen runtime perlindungan persisten tidak ditemukan. Silakan pasang ulang plugin sekali",
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Salin laporan waktu perpindahan sesi yang disamarkan"
 }

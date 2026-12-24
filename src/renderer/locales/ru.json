@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "В режиме официального нативного плагина внешний демон восстановления хоста не требуется",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент среды выполнения постоянной защиты не найден. Пожалуйста, переустановите плагин один раз",
     "Standalone Node runtime required by the persistent guard was not found": "Автономная среда выполнения Node, необходимая для постоянной защиты, не найдена"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Скопировать обезличенный отчёт о времени переключения сессий"
 }

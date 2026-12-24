@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kalıcı koruma çalışma zamanı bileşeni bulunamadı. Lütfen eklentiyi bir kez yeniden yükleyin",
     "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Anonimleştirilmiş oturum geçiş süreleri raporunu kopyala"
 }

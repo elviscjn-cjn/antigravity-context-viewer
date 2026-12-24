@@ -8012,5 +8012,6 @@
     "Official native plugin mode does not need an external host recovery daemon": "Offisiell innebygd utvidelsesmodus trenger ikke en ekstern verts-gjenopprettingsbakgrunnsprosess",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kjøretidskomponent for vedvarende beskyttelse ble ikke funnet. Installer tillegget på nytt én gang",
     "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet"
-  }
+  },
+  "cmdPalette.cmd_copy_switch_profile": "Kopier anonymisert tidsrapport for øktbytte"
 }
