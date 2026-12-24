@@ -1300,7 +1300,7 @@
       </g>`;
 
           const nCls = ['topo-node', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
+          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
         <rect class="topo-node-bg" x="${sx}" y="${sy - 17}" width="160" height="34" rx="8"/>
         <g transform="translate(${sx + 5},${sy - 13})">${botSVG(ag.roleType, ag.botState, ag.colorVar, 26)}</g>
         <text x="${sx + 36}" y="${sy - 2}" fill="var(--t1)" font-size="10.5" font-weight="450">${escHtml(ag.label.slice(0, 8))}</text>
@@ -1309,7 +1309,7 @@
         });
       }
 
-      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
+      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-pressed="${mSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
     <rect class="topo-node-bg" x="14" y="${my - 36}" width="164" height="72" rx="11"/>
     <g transform="translate(22,${my - 20})">${botSVG('coordinator', mainAg.botState, mainAg.colorVar, 40)}</g>
     <text x="68" y="${my - 11}" fill="var(--t1)" font-size="11.5" font-weight="450">${escHtml(mainAg.label)}</text>
@@ -1368,7 +1368,7 @@
         const pilotHtml = ag.botState === 'working'
           ? `<span class="lane-pilot moving" style="left:${rightPct.toFixed(1)}%;--c:var(${ag.colorVar})">${botSVG(ag.roleType, 'working', ag.colorVar, 20, { noOrbit: true })}</span>`
           : '';
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="lane-hd">
         ${botSVG(ag.roleType, ag.botState, ag.colorVar, 24, { noOrbit: true })}
         <div class="lane-hd-tx">
@@ -1429,7 +1429,7 @@
         const tokW = clamp((ag.totalTokens / maxTok) * 100, 6, 100).toFixed(1);
         const spdW = clamp((ag.tokPerSec / maxSpd) * 100, 8, 100).toFixed(1);
         const cls = ['bw-row', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="bw-top">
         <span class="bw-nm"><i style="--c:var(${ag.colorVar})"></i>${escHtml(ag.label)}</span>
         <span class="bw-val">${fmtTok(ag.totalTokens)}<small>· ${ag.tokPerSec} tok/s · ${ag.toolCalls} ${escHtml(t('c11.toolUnit'))}</small></span>
@@ -2595,7 +2595,7 @@
     }
 
     function toggleAgentFilter(name) {
-      if (st.filter.agent === name && !st.filter.trange) {
+      if (st.filter.agent === name) {
         st.filter.agent = null;
         st.filter.agents = null;
       } else {
@@ -2811,13 +2811,18 @@
 
     const onCardKeyDown = (e) => {
       if (e.key === 'Escape' && hasAnyFilter()) {
+        e.preventDefault();
+        e.stopPropagation();
         clearFilter();
         return;
       }
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
       const el = e.target.closest('[data-ag]');
-      if (el) {
+      if (el && String(el.tagName || '').toUpperCase() !== 'BUTTON') {
         e.preventDefault();
+        e.stopPropagation();
         const nm = el.getAttribute('data-ag');
         if (nm) toggleAgentFilter(nm);
       }

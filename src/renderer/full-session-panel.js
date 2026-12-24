@@ -5195,7 +5195,8 @@
             const laneRows = agentStats.map((x) => {
               const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
               const pctW = clampNum(x.sub.length > 0 ? Math.max(10, (x.aDur / maxDur) * 92) : 6, 6, 94);
-              return `<div class="fsp-lane-row" style="--pod-c:${x.accentHex}" role="button" tabindex="0" data-fsp-f="agent:${escHtml(x.ag.name)}">`
+              const laneOn = activeAgent === x.ag.name ? ' fsp-on' : '';
+              return `<div class="fsp-lane-row${laneOn}" style="--pod-c:${x.accentHex}" role="button" tabindex="0" aria-pressed="${laneOn ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(x.ag.name)}">`
                 + `<div class="fsp-lane-lbl"><i class="fsp-dot" style="background:${x.accentHex}"></i><b>${escHtml(dispName)}</b></div>`
                 + `<div class="fsp-lane-track"><div class="fsp-lane-bar" style="left:0;width:${pctW.toFixed(1)}%"></div><span class="fsp-lane-bot" style="left:${pctW.toFixed(1)}%">${buildAstroBotSvg(x.astroState, x.accentHex, 21)}</span></div>`
                 + `<span class="fsp-lane-val">${x.sub.length}R · ${x.aDur > 0 ? escHtml(formatHms(x.aDur)) : '0s'}</span></div>`;
@@ -5208,7 +5209,8 @@
               const itemsHtml = gList.length
                 ? gList.map((x) => {
                   const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
-                  return `<div class="fsp-ag-bitem" role="button" tabindex="0" data-fsp-f="agent:${escHtml(x.ag.name)}">${buildAstroBotSvg(x.astroState, x.accentHex, 22)}<b>${escHtml(dispName)}</b><span class="fsp-mu">${x.sub.length}R</span></div>`;
+                  const onCls = activeAgent === x.ag.name ? ' fsp-on' : '';
+                  return `<div class="fsp-ag-card${onCls}" role="button" tabindex="0" aria-pressed="${onCls ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(x.ag.name)}">${buildAstroBotSvg(x.astroState, x.accentHex, 22)}<b>${escHtml(dispName)}</b><span class="fsp-mu">${x.sub.length}R</span></div>`;
                 }).join('')
                 : `<span class="fsp-mu" style="font-size:10px">—</span>`;
               return `<div class="fsp-ag-bcol"><div class="fsp-ag-bhd"><span>${escHtml(tr(`fsp.agState.${gk}`))}</span><b>${gList.length}</b></div>${itemsHtml}</div>`;
@@ -5582,10 +5584,12 @@
         st.chain = [];
         st.extras = [];
         st.drawerOpen = false;
+        st.drawerOpenedBy = null;
         st.isolate = false;
         notifyChanged();
         return;
       }
+      let handled = false;
       if (payload.range && payload.range.a != null && payload.range.b != null) {
         const a = Math.min(Number(payload.range.a), Number(payload.range.b));
         const b = Math.max(Number(payload.range.a), Number(payload.range.b));
@@ -5617,12 +5621,46 @@
         applyAction(`req:${payload.sel}`, { openDrawer: true });
         return;
       }
+      if (Object.prototype.hasOwnProperty.call(payload, 'sel') && payload.sel === null) {
+        const prevLen = st.chain.length;
+        const dropStep = cardId === 'execution-trace';
+        st.chain = st.chain.filter((x) => x.k !== 'req' && !(dropStep && x.k === 'step'));
+        const cleared = st.chain.length !== prevLen;
+        if (cleared || (!st.chain.length && !st.winScope && !st.extras.length)) {
+          if (!st.chain.length && !st.winScope && !st.extras.length) {
+            st.drawerOpen = false;
+            st.drawerOpenedBy = null;
+            st.isolate = false;
+          } else if (cleared && st.drawerOpenedBy && (st.drawerOpenedBy.k === 'req' || (dropStep && st.drawerOpenedBy.k === 'step'))) {
+            st.drawerOpen = false;
+            st.drawerOpenedBy = null;
+            st.isolate = false;
+          }
+          handled = true;
+        }
+      }
       if (payload.file) {
         applyAction(`file:${payload.file}`, { openDrawer: false });
         return;
       }
       if (cardId === 'agent-collab') {
-        if (Array.isArray(payload.trange) && payload.trange.length === 2) {
+        const hasTrange = Array.isArray(payload.trange) && payload.trange.length === 2;
+        if (!payload.agent && (!payload.agents || !payload.agents.length)) {
+          st.chain = st.chain.filter((x) => x.k !== 'agent');
+          if (hasTrange) {
+            st.winScope = { k: 'trange', v: `${Number(payload.trange[0])},${Number(payload.trange[1])}` };
+          } else {
+            st.winScope = null;
+          }
+          if (!st.chain.length && !st.winScope && !st.extras.length) {
+            st.drawerOpen = false;
+            st.drawerOpenedBy = null;
+            st.isolate = false;
+          }
+          notifyChanged();
+          return;
+        }
+        if (hasTrange) {
           applyAction(`trange:${Number(payload.trange[0])},${Number(payload.trange[1])}`, { openDrawer: false });
           return;
         }
@@ -5630,17 +5668,30 @@
           applyAction(`agent:${payload.agent}`, { openDrawer: false });
           return;
         }
-        if (!payload.agent && (!payload.agents || !payload.agents.length) && !payload.trange) {
-          st.winScope = null;
-          st.chain = st.chain.filter((x) => x.k !== 'agent');
+      }
+      if (payload.filter === 'all') {
+        const prevChain = st.chain.length;
+        const prevExtras = st.extras.length;
+        st.chain = st.chain.filter((x) => x.k !== 'flag');
+        st.extras = st.extras.filter((x) => x.k !== 'flag');
+        if (st.chain.length !== prevChain || st.extras.length !== prevExtras || handled) {
+          if (!st.chain.length && !st.winScope && !st.extras.length) {
+            st.drawerOpen = false;
+            st.drawerOpenedBy = null;
+            st.isolate = false;
+          }
           notifyChanged();
-          return;
         }
+        return;
       }
       if (payload.filter && payload.filter !== 'all') {
         const flagMap = { anom: 'failed', fail: 'failed', retry: 'retry', brk: 'cache_break', slow: 'slow_ttft', low: 'low_hit' };
-        if (flagMap[payload.filter]) applyAction(`flag:${flagMap[payload.filter]}`, { openDrawer: false });
+        if (flagMap[payload.filter]) {
+          applyAction(`flag:${flagMap[payload.filter]}`, { openDrawer: false });
+          return;
+        }
       }
+      if (handled) notifyChanged();
     }
 
     function ensureProtoRzHandles(id, el, cardMode) {
@@ -5724,6 +5775,7 @@
         dimFocus: typeof st.dimFocus[id] === 'string' ? st.dimFocus[id] : '',
         ctxDrillPath: id === 'context-inspector' ? st.ctxDrillPath : undefined,
         ipcDiagnostics: id === 'tech-drawer' ? computeIpcTrangeDiagnostics(getScopeVal('trange')) : undefined,
+        hostRangeDrawerOpen: id === 'tech-drawer' ? Boolean(st.drawerOpen && st.winScope && st.winScope.k === 'trange') : undefined,
         hostMatchedReqNums: mm.on ? mm.reqs : null,
         drawerEl: id === 'tech-drawer' ? null : undefined,
         externalDrawer: id === 'tech-drawer' ? true : undefined,
@@ -5740,6 +5792,11 @@
             } else {
               applyAction(String(node), { openDrawer: true });
             }
+          } else if (st.drawerOpen) {
+            st.drawerOpen = false;
+            st.drawerOpenedBy = null;
+            st.isolate = false;
+            notifyChanged();
           }
         },
         onFullscreen: (nextFs) => {
@@ -12058,7 +12115,7 @@
           if (dr.style.top !== sheetTopStr) dr.style.top = sheetTopStr;
           if (dr.style.height !== sheetHStr) dr.style.height = sheetHStr;
         } else {
-          const drW = Math.min(400, Math.max(300, Math.round(rootW * 0.52)));
+          const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
           const wStr = `${drW}px`;
           if (dr.style.left) dr.style.left = '';
           if (dr.style.right) dr.style.right = '';
@@ -12174,6 +12231,15 @@
       toggleCls(dr, 'fsp-on', on);
       dr.setAttribute?.('aria-hidden', on ? 'false' : 'true');
       if (!on) {
+        if (wasOn && st._drawerReturnEl) {
+          const retEl = st._drawerReturnEl;
+          st._drawerReturnEl = null;
+          const focusInsideClosedDrawer = Boolean(curActive && dr.contains?.(curActive));
+          const focusDroppedToBody = !curActive || curActive === document?.body || curActive === document?.documentElement;
+          if ((focusInsideClosedDrawer || focusDroppedToBody) && retEl.isConnected !== false) {
+            try { retEl.focus?.({ preventScroll: true }); } catch { }
+          }
+        }
         syncDrawerScrollBinding(false);
         toggleCls(dr, 'fsp-dock', false);
         toggleCls(dr, 'fsp-dock-fallback', false);
@@ -12198,15 +12264,6 @@
         st.lastDrawerHeadHtml = '';
         st.lastDrawerCrumbHtml = '';
         st.lastDrawerBodyHtml = '';
-        if (wasOn && st._drawerReturnEl) {
-          const retEl = st._drawerReturnEl;
-          st._drawerReturnEl = null;
-          const focusInsideClosedDrawer = Boolean(curActive && dr.contains?.(curActive));
-          const focusDroppedToBody = !curActive || curActive === document?.body || curActive === document?.documentElement;
-          if ((focusInsideClosedDrawer || focusDroppedToBody) && retEl.isConnected !== false) {
-            try { retEl.focus?.({ preventScroll: true }); } catch { }
-          }
-        }
         return;
       }
       syncDrawerGeometry();
@@ -12377,9 +12434,18 @@
       cardEl.classList.add('fsp-locate-flash');
     }
 
+    function isSecondClickToggleDismissEnabled() {
+      try {
+        return typeof localStorage === 'undefined' || localStorage.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+      } catch {
+        return true;
+      }
+    }
+
     function applyAction(f, opts = {}) {
       if (!f) return;
       const { fromDrawer = false, shift = false, navSibling = false, openDrawer = null, fromSearch = false } = opts;
+      const toggleDismissEnabled = isSecondClickToggleDismissEnabled();
       const parts = String(f).split(':');
       const k = parts[0];
       const value = parts.slice(1).join(':');
@@ -12407,15 +12473,17 @@
           if (curFiles.size === 0) {
             if (st.winScope && st.winScope.k === 'fset') st.winScope = null;
             st.selectedFmatCells = null;
-            if (!st.chain.length && !st.winScope && !st.extras.length) { st.drawerOpen = false; st.isolate = false; }
+            if (!st.chain.length && !st.winScope && !st.extras.length) { st.drawerOpen = false; st.drawerOpenedBy = null; st.isolate = false; }
           } else if (curFiles.size === 1) {
             if (st.winScope && st.winScope.k === 'fset') st.winScope = null;
             const onlyFile = Array.from(curFiles)[0];
             st.chain.push({ k: 'file', v: onlyFile });
             st.drawerOpen = true;
+            st.drawerOpenedBy = { k: 'file', v: onlyFile };
           } else {
             st.winScope = { k: 'fset', v: Array.from(curFiles).join(',') };
             st.drawerOpen = true;
+            st.drawerOpenedBy = { k: 'fset', v: st.winScope.v };
           }
           notifyChanged();
           return;
@@ -12435,22 +12503,31 @@
         st.winScope = null;
         if (curSet.length === 1 && curSet[0] === v) {
           st.selectedFmatCells = null;
-          if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; }
+          if (!st.chain.length) { st.drawerOpen = false; st.drawerOpenedBy = null; st.isolate = false; }
           notifyChanged();
           return;
         }
       }
       if (FSP_WIN_KINDS.has(k) && !fromDrawer) {
         if (st.winScope && st.winScope.k === k && st.winScope.v === v) {
-          if (openDrawer === true) {
-            st.drawerOpen = true;
-          } else {
+          if (toggleDismissEnabled) {
             st.winScope = null;
-            if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; }
+            const openedByThis = Boolean(st.drawerOpenedBy && st.drawerOpenedBy.k === k && st.drawerOpenedBy.v === v);
+            if (!st.chain.length || openedByThis) {
+              st.drawerOpen = false;
+              st.drawerOpenedBy = null;
+              st.isolate = false;
+            }
+          } else if (openDrawer === true) {
+            st.drawerOpen = true;
+            st.drawerOpenedBy = { k, v };
           }
         } else {
           st.winScope = { k, v };
-          if (openDrawer === true || k === 'mrange' || k === 'fset') st.drawerOpen = true;
+          if (openDrawer === true || k === 'mrange' || k === 'fset') {
+            st.drawerOpen = true;
+            st.drawerOpenedBy = { k, v };
+          }
         }
         notifyChanged();
         if (fromSearch) locateCardOnPanel(FSP_TARGET_CARD_OF[k]);
@@ -12459,15 +12536,27 @@
 
       const existIdx = st.chain.findIndex((x) => x.k === k && x.v === v && x.filePath === selection.filePath);
       if (existIdx >= 0 && !fromSearch) {
-        if (!st.drawerOpen && (openDrawer === true || (FSP_RANK_MAP[k] || 1) >= 2)) {
-          st.chain = st.chain.slice(0, existIdx + 1);
-          st.drawerOpen = true;
-          notifyChanged();
-          return;
-        }
-        if (existIdx === st.chain.length - 1 && !fromDrawer) {
-          st.chain.pop();
-          if (!st.chain.length && !st.winScope) { st.drawerOpen = false; st.isolate = false; }
+        if (!fromDrawer) {
+          if (toggleDismissEnabled) {
+            const openedByThis = Boolean(
+              st.drawerOpenedBy
+              && st.drawerOpenedBy.k === k
+              && st.drawerOpenedBy.v === v
+              && st.drawerOpenedBy.filePath === selection.filePath
+            );
+            st.chain.splice(existIdx, 1);
+            if (!st.chain.length || openedByThis) {
+              st.drawerOpen = false;
+              st.drawerOpenedBy = null;
+              st.isolate = false;
+            }
+          } else {
+            st.chain = st.chain.slice(0, existIdx + 1);
+            if (!st.drawerOpen && (openDrawer === true || (FSP_RANK_MAP[k] || 1) >= 2)) {
+              st.drawerOpen = true;
+              st.drawerOpenedBy = selection;
+            }
+          }
         } else {
           st.chain = st.chain.slice(0, existIdx + 1);
         }
@@ -12492,7 +12581,10 @@
       if (nr === 1) {
         st.chain = [selection];
         st.isolate = false;
-        if (openDrawer === true || k === 'cat' || k === 'tok' || k === 'phase') st.drawerOpen = true;
+        if (openDrawer === true || k === 'cat' || k === 'tok' || k === 'phase') {
+          st.drawerOpen = true;
+          st.drawerOpenedBy = selection;
+        }
       } else {
         if (!st.chain.length) st.chain = [selection];
         else {
@@ -12501,8 +12593,12 @@
           else st.chain.push(selection);
         }
         st.drawerOpen = true;
+        st.drawerOpenedBy = selection;
       }
-      if (openDrawer === true) st.drawerOpen = true;
+      if (openDrawer === true) {
+        st.drawerOpen = true;
+        st.drawerOpenedBy = selection;
+      }
       notifyChanged();
       if (fromSearch) locateCardOnPanel(FSP_TARGET_CARD_OF[k]);
     }
@@ -13758,7 +13854,7 @@
           e.stopPropagation();
           const [cid, dk] = String(dimBtn.dataset.fspDim || '').split(':');
           if (cid && dk) {
-            const nextDim = st.dimFocus[cid] === dk ? '' : dk;
+            const nextDim = (dk === 'all' || st.dimFocus[cid] === dk) ? '' : dk;
             const dimGroup = dimBtn.parentElement;
             if (dimGroup && typeof dimGroup.querySelectorAll === 'function') {
               for (const db of Array.from(dimGroup.querySelectorAll(`[data-fsp-dim^="${cid}:"]`) || [])) {
@@ -14042,6 +14138,9 @@
         const fRow = e.target?.closest?.('tr[data-fsp-f]');
         if (fRow) {
           if (e.key === 'Enter' || e.key === ' ') {
+            if (isEventInEditableTarget(e)) return;
+            const tTag = String(e.target?.tagName || '').toUpperCase();
+            if (tTag === 'BUTTON' || tTag === 'A') return;
             e.preventDefault();
             e.stopPropagation();
             applyAction(fRow.dataset.fspF, { fromDrawer: Boolean(fRow.closest?.('#fsp-drawer')), shift: e.shiftKey });
@@ -14123,8 +14222,12 @@
           try { qs('.fsp-lk[data-fsp-techexp]')?.focus?.({ preventScroll: true }); } catch { }
           return;
         }
-        const roleBtnScope = e.target?.closest?.('[role="button"][data-fsp-f]');
+        const roleBtnScope = e.target?.closest?.('[data-fsp-f][tabindex="0"], tr[data-fsp-f], [role="button"][data-fsp-f]');
         if (roleBtnScope && (e.key === 'Enter' || e.key === ' ')) {
+          if (isEventInEditableTarget(e)) return;
+          const tTag = String(e.target?.tagName || '').toUpperCase();
+          const fTag = String(roleBtnScope.tagName || '').toUpperCase();
+          if (tTag === 'BUTTON' || tTag === 'A' || fTag === 'BUTTON' || fTag === 'A') return;
           e.preventDefault();
           e.stopPropagation();
           applyAction(roleBtnScope.dataset.fspF, { fromDrawer: Boolean(roleBtnScope.closest?.('#fsp-drawer')), shift: e.shiftKey });
@@ -16638,8 +16741,8 @@
     function dispose() {
       st.disposed = true;
       st.isLiveResizing = false;
-      detachDrawerScrollSync();
       try { st.cancelActivePointerGestures?.(); } catch { }
+      detachDrawerScrollSync();
       stopLiveMotionLoop();
       if (st.resizeAnimClearTimer) {
         clearTimeout(st.resizeAnimClearTimer);
@@ -18418,7 +18521,7 @@
       const so = st.sortR;
       const max = Math.max(...rows.map((r) => r.k)) || 1;
       rows.sort(so.k === 'name' ? (a, b) => (a.i - b.i) * so.d : sorter(so));
-      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
+      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0" aria-selected="${st.seg === r.id ? 'true' : 'false'}"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
       const tot = sum(rows.map((r) => r.delta));
       return `<div class="tph">${escHtml(t('fsp.c01.tblCtx'))}<span>${escHtml(t('fsp.c01.tblCtxSub', { res: fK(m.res), dyn: fK(Math.max(0, m.ctx - m.res)) }))}</span></div><div class="tw"><table><thead><tr>${thHTML(RCOL, 'R', so, null)}</tr></thead><tbody>${tr}</tbody><tfoot><tr><td>${escHtml(t('fsp.c01.tblTotal'))}</td><td></td><td>${fK(m.ctx)}</td><td>${pctF(m.ctx / W)}%</td><td>100%</td><td>${prev ? dlK(tot) : '—'}</td></tr></tfoot></table></div>`;
     }
@@ -18435,7 +18538,7 @@
       rows.sort(sorter(st.sortL));
       const hc = CELL2COL[st.cell];
       const td = (k, v) => `<td${hc === k ? ' class="hl"' : ''}>${v}</td>`;
-      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
+      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0" aria-selected="${st.round === r.pi ? 'true' : 'false'}"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
       return `<div class="tb2"><div class="tp"><div class="tph">${escHtml(t('fsp.c01.tblPrompt'))}<span>${escHtml(t('fsp.c01.tblPromptSub', { n: N.turns.length }))}</span></div><div class="tw"><table><thead><tr>${thHTML(LCOL, 'L', st.sortL, hc)}</tr></thead><tbody>${tr}</tbody></table></div></div><div class="tp">${rightTableHTML(m)}</div></div>`;
     }
 
@@ -19207,12 +19310,37 @@
     };
     const onGridMouseLeave = () => { syncHostFloatTip(false); };
 
+    const onKeyDown = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        if (st.seg || st.cell || st.round != null || st.rng) {
+          e.preventDefault();
+          e.stopPropagation();
+          st.seg = st.cell = st.round = st.rng = null;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ seg: null, rng: null, round: null, cell: null });
+        }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      const tag = String(target && target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const item = target && target.closest && target.closest('.cell[data-k], tr[data-seg], tr[data-round], [data-wb]');
+      if (item && String(item.tagName || '').toUpperCase() !== 'BUTTON') {
+        e.preventDefault();
+        e.stopPropagation();
+        item.click();
+      }
+    };
+
     cardEl.addEventListener('pointermove', onPointerMove);
     cardEl.addEventListener('mousemove', onGridMouseMove);
     cardEl.addEventListener('mouseleave', onGridMouseLeave);
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -19297,6 +19425,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -19624,7 +19753,7 @@
       }).join('');
       let body = shown.map((r) => {
         const sel = st.sel === r.n;
-        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
+        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}" aria-selected="${sel ? 'true' : 'false'}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
         return sel ? row + `<tr class="dx"><td colspan="${cols.length}">${dxHTML(r, w)}</td></tr>` : row;
       }).join('');
       if (!shown.length) body = `<tr class="none"><td colspan="${cols.length}">${escHtml(t('fsp.c02.noMatch'))}<button type="button" data-a="clr">${escHtml(t('fsp.c02.clearBtn'))}</button></td></tr>`;
@@ -20269,8 +20398,14 @@
         if (k === 'fold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(true); else { st.folded = true; render(); } }
         else if (k === 'unfold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(false); else { st.folded = false; render(); } }
         else if (k === 'fs' && typeof st.opts.onFullscreen === 'function') st.opts.onFullscreen();
-        else if (k === 'clr') { st.filter = 'all'; st.range = null; render(); }
-        else if (k === 'close') { st.sel = null; render(); }
+        else if (k === 'clr') {
+          st.filter = 'all'; st.range = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        }
+        else if (k === 'close') {
+          st.sel = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: null });
+        }
         else if (k === 'prev' || k === 'next') {
           const L = subset();
           const i = L.findIndex((r) => r.n === st.sel);
@@ -20279,9 +20414,70 @@
         }
         return;
       }
-      if (f) { const k = f.dataset.f; st.filter = st.filter === k && k !== 'all' ? 'all' : k; render(); return; }
+      if (f) {
+        const k = f.dataset.f;
+        st.filter = st.filter === k && k !== 'all' ? 'all' : k;
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
       if (th) { const k = th.dataset.k; st.sort = st.sort.k === k ? { k, d: -st.sort.d } : { k, d: -1 }; render(); return; }
       if (tr) { const n = Number(tr.dataset.n); st.sel = st.sel === n ? null : n; render(); }
+    };
+
+    const onKeyDown02 = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        hideSharedTip(tip);
+        if (st.sel != null) st.sel = null;
+        else if (st.range) st.range = null;
+        else if (st.filter !== 'all') st.filter = 'all';
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-rp]');
+      if (cv && st.pg && st.pg.bars.length) {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const G = st.pg;
+          const n = G.bars.length;
+          const curIdx = st.sel != null ? G.bars.findIndex((b, idx) => repOf(idx).n === st.sel) : -1;
+          const k0 = curIdx >= 0 ? curIdx : n;
+          const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
+          st.sel = repOf(k).n;
+          st.scrollTo = st.sel;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (st.sel != null) st.sel = null;
+          else {
+            const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+            st.sel = repOf(idx).n;
+            st.scrollTo = st.sel;
+          }
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const tr = e.target.closest && e.target.closest('tr.r[data-n]');
+      if (tr) {
+        e.preventDefault();
+        e.stopPropagation();
+        tr.click();
+      }
     };
 
     const onMouseHover02 = (e) => {
@@ -20303,6 +20499,7 @@
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown02);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -20377,6 +20574,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown02);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -21475,19 +21673,43 @@
       const cv = e.target.closest && e.target.closest('canvas[data-tr]');
       if (cv && st.pg && st.pg.bars.length && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
+        e.stopPropagation();
         const G = st.pg;
         const n = G.bars.length;
         const k0 = G.sk >= 0 ? G.sk : n;
         const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
         st.sel = G.bars[k].q.n;
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (cv && st.pg && st.pg.bars.length && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.sel != null) st.sel = null;
+        else {
+          const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+          st.sel = st.pg.bars[idx].q.n;
+        }
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        const tag = String(e.target && e.target.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+        const row = e.target.closest && e.target.closest('tr.r[data-n], tr.r[data-cat]');
+        if (row) {
+          e.preventDefault();
+          e.stopPropagation();
+          row.click();
+        }
       } else if (e.key === 'Escape') {
         hideSharedTip(tip);
         if (st.sel != null) st.sel = null;
         else if (st.range) st.range = null;
         else if (st.cat) st.cat = null;
         else return;
+        e.preventDefault();
+        e.stopPropagation();
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
       }
     };
 
@@ -22698,14 +22920,32 @@
       return `<div class="tr-w${fh ? ' fix' : ''}"${st}>${body}${emp}</div>`;
     }
 
+    function hasTextSel04() {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function notifySel04() {
+      if (inst.opts.hostManaged && typeof inst.opts.onFilterChange === 'function' && inst.st.sel == null) {
+        inst.opts.onFilterChange({ sel: null });
+      }
+    }
+
     function focusSeg() {
       const s = inst.st.sel != null ? segById(inst.st.sel) : null;
       if (s) return { s, auto: '' };
-      const L = liveSeg();
-      if (L) return { s: L, auto: __AG_TR__(null,"自动跟随正在运行的一段","自动跟随正在运行的一段","segs") };
-      const P = segs().filter((x) => !x.par);
-      if (!P.length) return { s: null, auto: '' };
-      return { s: P.reduce((a, b) => (b.kind !== 'text' && b.d > a.d ? b : a), P[0]), auto: __AG_TR__(null,"自动选中本轮最慢一段","自动选中本轮最慢一段","segs") };
+      if (inst.st.rangeInspect && inst.st.range && Array.isArray(inst.st.range.ids) && inst.st.range.ids.length) {
+        const idSet = new Set(inst.st.range.ids);
+        const ranged = segs().filter((x) => idSet.has(x.id));
+        if (ranged.length) {
+          return { s: ranged.reduce((a, b) => (b.kind !== 'text' && b.d > a.d ? b : a), ranged[0]), auto: '' };
+        }
+      }
+      return { s: null, auto: '' };
     }
     function sizeCell(s) {
       if (s.kind === 'ttft') return `${c04Tk(s.ctx)} · ${c04PctS(s.hit || 0)}`;
@@ -22758,7 +22998,7 @@
       if (th || txSeg) kvs.push([__AG_TR__(null,"输出 Token","输出 Token","Output Token"), `${__AG_TR__(null,"思考 ","思考 ","Info")}${th ? (th.tok || 0) : 0}${__AG_TR__(null," · 正文 "," · 正文 ","·")}${txSeg ? (txSeg.tok || 0) : 0}`, false]);
       kvs.push([__AG_TR__(null,"模型","模型","Info"), s.model || (s.par && s.kind === 'bg' ? __AG_TR__(null,"本地进程","本地进程","Info") : inst.D.modelMain), false]);
       const at = attribution(s, gs);
-      return `<div class="pane fsp-pane"><div class="phdr">${esc(tFn('b.c04.drawerTitle', "Kernel Anatomy"))}<span>${esc(s.par ? s.name : s.g === 0 ? __AG_TR__(null,"发请求前","发请求前","Info") : `S${s.g}`)}${__AG_TR__(null," · 段 #"," · 段 #"," · segs #")}${s.id}</span></div><div class="dw">` +
+      return `<div class="pane fsp-pane" data-c04-inspector="1"><div class="phdr">${esc(tFn('b.c04.drawerTitle', "Kernel Anatomy"))}<span>${esc(s.par ? s.name : s.g === 0 ? __AG_TR__(null,"发请求前","发请求前","Info") : `S${s.g}`)}${__AG_TR__(null," · 段 #"," · 段 #"," · segs #")}${s.id}</span></div><div class="dw">` +
         laneTblHtml +
         `<div class="dw-h"><b>${esc(s.name)}</b>${c04Tag(`L${s.L} ${layerShort(s.L)}`, Ly.v)}<strong class="${c04SlowSeg(s) ? 'wa' : ''}">${c04Fd(s.d)}${s.live ? '…' : ''}</strong></div>` +
         `<div class="dw-s">${c04Fo(s.s)} → ${c04Fo(s.s + s.d)} · ${esc(tFn('b.c04.turnN', "Turn {n}", { n: inst.D.S.turn || 1 }))}${auto ? ' · ' + auto : ''}</div>` +
@@ -22781,7 +23021,8 @@
       const left = `<div class="pane fsp-pane"><div class="phdr">${esc(tFn('b.c04.ledgerTitle', "Atomic Step Ledger"))}<span>${esc(sub)}</span><span class="sp-f"></span>` +
         `<span class="srch">${C04_IC.search}<input data-q type="text" value="${esc(inst.st.q)}" placeholder="${esc(tFn('b.c04.searchPh', "Filter step / tool"))}" aria-label="${esc(tFn('b.c04.searchPh', "Filter step / tool"))}" spellcheck="false" autocomplete="off"><button class="sx" data-a="qx" aria-label="${esc(tFn('b.common.clear', "Clear"))}" title="${esc(tFn('b.common.clear', "Clear"))}"${inst.st.q ? '' : ' hidden'}>${C04_IC.x}</button></span></div>` +
         `<div class="tb"><table><thead><tr><th class="l">${esc(tFn('b.c04.col.seg', "Seg"))}</th><th>${esc(tFn('b.c04.col.start', "Start"))}</th><th class="l">${esc(tFn('b.c04.col.layer', "Layer"))}</th><th class="l">${esc(tFn('b.c04.col.step', "Step"))}</th><th>${esc(tFn('b.c04.col.dur', "Dur"))}</th><th>${esc(tFn('b.c04.col.vol', "Size"))}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
-      return `<div class="ldg fsp-split2">${left}${drawerHTML()}</div>`;
+      const hasInspector = Boolean(focusSeg().s);
+      return hasInspector ? `<div class="ldg fsp-split2">${left}${drawerHTML()}</div>` : `<div class="ldg">${left}</div>`;
     }
 
     function xsHTML() {
@@ -23377,6 +23618,7 @@
         const from = G.rubber ? Object.assign({}, G.rubber) : null;
         const S = closure04(G.bars, brushInit04(G, B)), ks = S ? [...S] : [];
         inst.st.brush = null; setRange04(ks.map((k) => G.bars[k].s.id)); inst.st.zoom = null;
+        inst.st.rangeInspect = Boolean(inst.st.range && inst.st.range.ids && inst.st.range.ids.length);
         const now = performance.now();
         inst.snap = from && inst.st.range && !isReducedMotion() ? { from, t0: now } : null;
         inst.fade = from && !inst.st.range && !isReducedMotion() ? { box: from, t0: now, dur: EMPTY_FADE_MS } : null;
@@ -23388,10 +23630,17 @@
         if (k >= 0) {
           const n = G.bars[k].s.id;
           inst.st.sel = inst.st.sel === n ? null : n;
+          if (inst.st.sel == null) {
+            inst.st.rangeInspect = false;
+            B.el._hit = null;
+          } else {
+            B.el._hit = `step:${n}`;
+          }
           inst.st.scrollSel = true;
           if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+          notifySel04();
         } else if (inst.st.range && B.mode === 'new') {
-          fadeRange04(); inst.st.range = null;
+          fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false;
         } else { redraw04(); return; }
       }
       render();
@@ -23403,7 +23652,7 @@
         if (k === 'fold' && typeof inst.opts.onFold === 'function') { inst.opts.onFold(true); return; }
         if (k === 'unfold' && typeof inst.opts.onFold === 'function') { inst.opts.onFold(false); return; }
         if (k === 'fs' && typeof inst.opts.onFullscreen === 'function') { inst.opts.onFullscreen(inst.tier !== 'FS'); return; }
-        if (k === 'clr') { if (inst.st.range) fadeRange04(); inst.st.range = null; inst.st.layer = null; inst.st.zoom = null; render(); }
+        if (k === 'clr') { if (inst.st.range) fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false; inst.st.layer = null; inst.st.zoom = null; render(); }
         else if (k === 'zoom') { zoomIn04(); render(); }
         else if (k === 'unzoom') { zoomOut04(); render(); }
         else if (k === 'qx') { inst.st.q = ''; render(); const inp = inst.el.querySelector('input[data-q]'); if (inp) inp.focus(); }
@@ -23417,10 +23666,19 @@
         inst.st.open.has(g2) ? inst.st.open.delete(g2) : inst.st.open.add(g2);
         render(); return;
       }
-      if (sid) { const n = +sid.dataset.sid; inst.st.sel = inst.st.sel === n ? null : n; inst.st.scrollSel = true; render(); }
+      if (sid) {
+        const n = +sid.dataset.sid;
+        inst.st.sel = inst.st.sel === n ? null : n;
+        if (inst.st.sel == null) inst.st.rangeInspect = false;
+        inst.st.scrollSel = true;
+        if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+        notifySel04();
+        render();
+      }
     };
     const onElClick = (e) => {
-      if (e.target.closest('canvas[data-fsp-v="trace"]') || e.target.closest('input')) return;
+      if (e.target.closest('canvas[data-fsp-v="trace"]') || e.target.closest('input') || e.target.closest('[data-c04-inspector], .dw')) return;
+      if (hasTextSel04()) return;
       act04(e.target);
     };
     const onElInput = (e) => {
@@ -23429,14 +23687,32 @@
     const onElKeyDown = (e) => {
       if (inst.ptr) { inst.ptr = false; inst.el.querySelectorAll('canvas.pf').forEach((v) => v.classList.remove('pf')); }
       if (e.target.matches && e.target.matches('input[data-q]')) { if (e.key === 'Escape' && inst.st.q) { e.preventDefault(); inst.st.q = ''; render(); } return; }
+      if (e.target.closest && e.target.closest('.tw[data-tg], [data-c04-inspector], .dw')) return;
       const row = e.target.closest && e.target.closest('tr.r, .tn.c');
       const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="trace"]');
-      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act04(row); return; }
+      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); act04(row); return; }
       if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault();
         const allR = [...row.parentElement.querySelectorAll(row.tagName === 'TR' ? 'tr.r' : '.tn.c')], i = allR.indexOf(row);
         const nx = allR[i + (e.key === 'ArrowDown' ? 1 : -1)];
         if (nx) nx.focus();
+        return;
+      }
+      if (cv && (e.key === 'Enter' || e.key === ' ')) {
+        const G = inst.pg; if (!G || !G.bars.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (inst.st.sel != null) {
+          inst.st.sel = null;
+          inst.st.rangeInspect = false;
+        } else {
+          const idx = inst.st.hov != null && G.bars[inst.st.hov] ? inst.st.hov : G.bars.length - 1;
+          inst.st.sel = G.bars[idx].s.id;
+          inst.st.scrollSel = true;
+        }
+        if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+        notifySel04();
+        render();
         return;
       }
       if (cv && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
@@ -23457,11 +23733,13 @@
       if (e.key === 'Escape') {
         hideTip04();
         if (inst.st.brush) { const B = inst.st.brush; try { B.el.releasePointerCapture(B.pid); } catch (_) {} inst.st.brush = null; redraw04(); return; }
-        if (inst.st.sel != null) inst.st.sel = null;
+        if (inst.st.sel != null) { inst.st.sel = null; inst.st.rangeInspect = false; notifySel04(); }
         else if (inst.st.zoom) zoomOut04();
-        else if (inst.st.range) { fadeRange04(); inst.st.range = null; }
+        else if (inst.st.range) { fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false; }
         else if (inst.st.layer) inst.st.layer = null;
         else return;
+        e.preventDefault();
+        e.stopPropagation();
         render();
       }
     };
@@ -23967,7 +24245,7 @@
       const A = E.alert;
       return tableHTML('t', cols, E.n ? E.dims : [], (d) => {
         const on = inst.st.tok === d.k, hl = inst.st.hovTok === d.k && !on, wr = d.k === 'cache_write' && A.warn;
-        return `<tr class="r${on ? ' sel' : ''}${hl ? ' hl' : ''}${wr ? ' wr' : ''}" style="--c:var(${d.v})" tabindex="0" data-f="tok:${d.k}" data-fsp-f="tok:${d.k}" aria-pressed="${on}">` +
+        return `<tr class="r${on ? ' sel' : ''}${hl ? ' hl' : ''}${wr ? ' wr' : ''}" style="--c:var(${d.v})" tabindex="0" data-f="tok:${d.k}" data-fsp-f="tok:${d.k}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}">` +
           `<td class="c-n"><span class="dt" style="--c:var(${d.v})"></span>${esc(d.l)}${wr ? `<span class="rw sm" data-tip="${esc(rwTip(A))}">${A.multS}×</span>` : ''}</td>` +
           `<td class="c-v">${c05FK(d.tok)}</td><td>${c05FPct(d.pct)}</td>${rich ? `<td>${!E.n ? '—' : d.rate == null ? `<span class="mu">${esc(tFn('b.c05.unpriced', "Unpriced"))}</span>` : c05FRate(d.rate)}</td>` : ''}<td class="c-v">${costCell(E, d.cost)}</td></tr>`;
       }, tFn('b.c05.noTokRows', "No requests yet"));
@@ -23990,7 +24268,7 @@
         const unp = tFn('b.c05.unpriced', "Unpriced");
         const cost = r.costV == null ? `<span class="mu">${esc(unp)}</span>` : c05FUSD(r.costV, unp) + (r.unpriced ? '<span class="mu">*</span>' : '');
         const dotHtml = on ? `<span class="mdt" style="--mc:${mc}"></span>` : '';
-        return `<tr class="r${on ? ' sel' : ''}" style="--mc:${mc}" tabindex="0" data-f="model:${esc(r.model)}" data-fsp-f="model:${esc(r.model)}" aria-pressed="${on}" title="${esc(r.model)}${__AG_TR__(null," · 点击按该模型独立显色\">"," · 点击按该模型独立显色\">","· \">")}` +
+        return `<tr class="r${on ? ' sel' : ''}" style="--mc:${mc}" tabindex="0" data-f="model:${esc(r.model)}" data-fsp-f="model:${esc(r.model)}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}" title="${esc(r.model)}${__AG_TR__(null," · 点击按该模型独立显色\">"," · 点击按该模型独立显色\">","· \">")}` +
           `<td class="c-n">${dotHtml}${esc(nm)}</td>${rich ? `<td>${r.n}</td>` : ''}<td class="c-v">${c05FK(r.total)}</td>` +
           `<td><span class="hp" style="--c:var(--lv${c05LvOf(r.hit)})">${c05FPct(r.hit)}</span></td><td class="c-v">${cost}</td></tr>`;
       }, inst.st.model ? tFn('b.c05.noModelMatch', "No requests for selected model") : tFn('b.c05.noModelRows', "No model usage"));
@@ -24037,7 +24315,7 @@
         const cls3 = dk === 'cache' ? ` class="dim-hi"${hiStyle}` : '';
         const cls4 = dk === 'thinking' || dk === 'out' ? ` class="dim-hi"${hiStyle}` : '';
         const cls5 = d ? ` class="c-v dim-hi"${hiStyle}` : ' class="c-v"';
-        return `<tr class="r${on ? ' sel' : ''}${lo ? ' wr' : ''}" tabindex="0" data-f="req:${r.n}" data-fsp-f="req:${r.n}" aria-pressed="${on}">` +
+        return `<tr class="r${on ? ' sel' : ''}${lo ? ' wr' : ''}" tabindex="0" data-f="req:${r.n}" data-fsp-f="req:${r.n}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}">` +
           `<td class="c-n">R${r.n}${lo ? `${__AG_TR__(null,"<span class=\"lo\" title=\"缓存命中 ","<span class=\"lo\" title=\"缓存命中 ","<span class=\"lo\" title=\"")}${c05FPct(r.hit)}">${esc(tFn('b.c05.lowHit', "Low hit"))} ${c05FPct0(r.hit)}</span>` : ''}</td>` +
           `<td${cls2}>${c05FK(v2)}</td><td${cls3}>${c05FK(v3)}</td><td${cls4}>${c05FK(v4)}</td><td${cls5}>${dc == null ? `<span class="mu">${esc(unp)}</span>` : c05FUSD(dc, unp)}</td></tr>`;
       }, tFn('b.c05.noTopRows', "No requests in current scope"));
@@ -24907,6 +25185,18 @@
           else if (inst.st.model) { inst.st.model = null; render(); }
           return;
         }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (inst.st.sel != null) {
+            inst.st.sel = null;
+          } else {
+            const idx = inst.st.hov != null && G.bars[inst.st.hov] ? inst.st.hov : G.bars.length - 1;
+            inst.st.sel = G.bars[idx].n;
+          }
+          render();
+          return;
+        }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           const idx = inst.st.sel != null && G.idx.has(inst.st.sel) ? G.idx.get(inst.st.sel) : (e.key === 'ArrowRight' ? -1 : G.bars.length);
@@ -25022,12 +25312,17 @@
     const onElClick = (e) => onAct05(e.target, e.detail === 0);
     const onElKeyDown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        const tag = String(e.target && e.target.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
         const tr = e.target.closest('tr[data-f]');
-        if (tr) { e.preventDefault(); onAct05(tr, true); }
+        if (tr) {
+          if (inst.opts.hostManaged && tr.closest('[data-fsp-dim],[data-fsp-f]')) return;
+          e.preventDefault(); e.stopPropagation(); onAct05(tr, true);
+        }
       } else if (e.key === 'Escape') {
-        if (inst.st.range || inst.st.zoom) clearRange05();
-        else if (inst.st.tok) setTok(null, { instant: true });
-        else if (inst.st.model || inst.st.sel != null) { inst.st.model = null; inst.st.sel = null; render(); }
+        if (inst.st.range || inst.st.zoom) { e.preventDefault(); e.stopPropagation(); clearRange05(); }
+        else if (inst.st.tok) { e.preventDefault(); e.stopPropagation(); setTok(null, { instant: true }); }
+        else if (inst.st.model || inst.st.sel != null) { e.preventDefault(); e.stopPropagation(); inst.st.model = null; inst.st.sel = null; render(); }
       }
     };
     const onElPointerOver = (e) => {
@@ -25470,13 +25765,13 @@
       if (so) rows = so.col === 'name' ? (so.dir < 0 ? rows.slice().reverse() : rows) : sortBy06(rows, so, (r, col) => (r.s ? r.s[col] : null));
       const sp = E.sp;
       return `<table class="fsp-tbl" data-t="p"><colgroup><col style="width:34%"><col><col><col><col></colgroup><thead><tr>${th06('p', 'name', tFn('b.c06.col.phase', "Phase"), 'l')}${th06('p', 'avg', tFn('b.c06.col.avg', "Avg"))}${th06('p', 'p50', tFn('b.c06.col.p50', 'P50'))}${th06('p', 'p95', tFn('b.c06.col.p95', 'P95'))}${th06('p', 'max', tFn('b.c06.col.max', "Max"))}</tr></thead><tbody>` +
-        rows.map((r) => `<tr class="r${ph === r.k ? ' on' : ''}" data-ph="${r.k}" tabindex="0"><td class="nm c1"><i class="sk" style="--c:var(${r.col})"></i>${esc(r.l)}</td><td>${c06Fd(r.s && r.s.avg, r.est)}</td><td class="c1">${c06Fd(r.s && r.s.p50, r.est)}</td><td>${c06Fd(r.s && r.s.p95, r.est)}</td><td>${c06Fd(r.s && r.s.max, r.est)}</td></tr>`).join('') +
+        rows.map((r) => `<tr class="r${ph === r.k ? ' on' : ''}" data-ph="${r.k}" tabindex="0" aria-selected="${ph === r.k ? 'true' : 'false'}"><td class="nm c1"><i class="sk" style="--c:var(${r.col})"></i>${esc(r.l)}</td><td>${c06Fd(r.s && r.s.avg, r.est)}</td><td class="c1">${c06Fd(r.s && r.s.p50, r.est)}</td><td>${c06Fd(r.s && r.s.p95, r.est)}</td><td>${c06Fd(r.s && r.s.max, r.est)}</td></tr>`).join('') +
         `<tr class="sh"><th class="l">${esc(tFn('b.c06.col.speed', "Speed"))}</th><th>${esc(tFn('b.c06.col.avg', "Avg"))}</th><th>${esc(tFn('b.c06.col.p50', 'P50'))}</th><th>${esc(tFn('b.c06.col.p95', 'P95'))}</th><th>${esc(tFn('b.c06.col.min', "Min"))}</th></tr>` +
-        `<tr class="r${ph === 'out' ? ' on' : ''}" data-ph="out" tabindex="0"><td class="nm c1"><i class="sk" style="--c:var(--lv1)"></i>${narrow ? __AG_TR__(null,"速度 tok/s","速度 tok/s","Speed tok/s") : __AG_TR__(null,"生成速度 tok/s","生成速度 tok/s","Speed tok/s")}</td><td>${c06Ft(sp && sp.avg)}</td><td class="c1">${c06Ft(sp && sp.p50)}</td><td>${c06Ft(sp && sp.p95)}</td><td class="${sp && sp.min < 80 ? 'fsp-bad' : sp && sp.min < 160 ? 'fsp-wa' : ''}">${c06Ft(sp && sp.min)}</td></tr></tbody></table>`;
+        `<tr class="r${ph === 'out' ? ' on' : ''}" data-ph="out" tabindex="0" aria-selected="${ph === 'out' ? 'true' : 'false'}"><td class="nm c1"><i class="sk" style="--c:var(--lv1)"></i>${narrow ? __AG_TR__(null,"速度 tok/s","速度 tok/s","Speed tok/s") : __AG_TR__(null,"生成速度 tok/s","生成速度 tok/s","Speed tok/s")}</td><td>${c06Ft(sp && sp.avg)}</td><td class="c1">${c06Ft(sp && sp.p50)}</td><td>${c06Ft(sp && sp.p95)}</td><td class="${sp && sp.min < 80 ? 'fsp-bad' : sp && sp.min < 160 ? 'fsp-wa' : ''}">${c06Ft(sp && sp.min)}</td></tr></tbody></table>`;
     }
     function tTool(E) {
       const f = inst.st.filter, list = sortBy06(E.tools, inst.st.sort.tool, (o, col) => (col === 'l' ? null : o[col]));
-      const body = list.length ? list.map((o) => `<tr class="r${f && f.k === 'tool' && f.v === o.op ? ' on' : ''}" data-tool="${esc(o.op)}" tabindex="0"><td class="nm c1" title="${esc(o.l)}">${esc(o.l)}</td><td>${o.count}</td><td class="c1">${c06Fd(o.total, E.est)}</td><td>${c06Fd(o.avg, E.est)}</td><td>${c06Fd(o.max, E.est)}</td></tr>`).join('')
+      const body = list.length ? list.map((o) => `<tr class="r${f && f.k === 'tool' && f.v === o.op ? ' on' : ''}" data-tool="${esc(o.op)}" tabindex="0" aria-selected="${f && f.k === 'tool' && f.v === o.op ? 'true' : 'false'}"><td class="nm c1" title="${esc(o.l)}">${esc(o.l)}</td><td>${o.count}</td><td class="c1">${c06Fd(o.total, E.est)}</td><td>${c06Fd(o.avg, E.est)}</td><td>${c06Fd(o.max, E.est)}</td></tr>`).join('')
         : `<tr class="fsp-emp"><td colspan="5">${esc(tFn('b.c06.noTools', "No tool calls"))}</td></tr>`;
       return `<table class="fsp-tbl" data-t="tool"><colgroup><col style="width:34%"><col style="width:13%"><col><col><col></colgroup><thead><tr><th class="l">${esc(tFn('b.c06.col.tool', "Tool"))}</th>${th06('tool', 'count', tFn('b.c06.col.count', "Calls"))}${th06('tool', 'total', tFn('b.c06.col.total', "Total"))}${th06('tool', 'avg', tFn('b.c06.col.mean', "Avg"))}${th06('tool', 'max', tFn('b.c06.col.longest', "Max"))}</tr></thead><tbody>${body}</tbody></table>`;
     }
@@ -25487,7 +25782,7 @@
       if (!all) list = list.slice(0, 45);
       const body = list.length ? list.map((r) => {
         const slow = (r.ttftSec || 0) > 6, lv = r.tps != null ? c06LvOf(r.tps) : 1;
-        return `<tr class="r${slow ? ' fsp-warnrow' : ''}${inst.st.sel === r.n ? ' sel' : ''}" data-req="${r.n}" tabindex="0"><td class="nm c1">R${r.n}</td><td class="${slow ? 'fsp-slow' : ''}">${c06Fd(r.ttftSec)}</td><td>${c06Fd(E.outOf(r))}</td><td>${r.toolDurationSec > 0 ? c06Fd(r.toolDurationSec, r.toolDurEstimated) : '—'}</td><td class="c1">${c06Fd(r.totalDurationSec)}</td><td class="${lv === 3 ? 'fsp-bad' : lv === 2 ? 'fsp-wa' : ''}">${c06Ft(r.tps)}</td></tr>`;
+        return `<tr class="r${slow ? ' fsp-warnrow' : ''}${inst.st.sel === r.n ? ' sel' : ''}" data-req="${r.n}" tabindex="0" aria-selected="${inst.st.sel === r.n ? 'true' : 'false'}"><td class="nm c1">R${r.n}</td><td class="${slow ? 'fsp-slow' : ''}">${c06Fd(r.ttftSec)}</td><td>${c06Fd(E.outOf(r))}</td><td>${r.toolDurationSec > 0 ? c06Fd(r.toolDurationSec, r.toolDurEstimated) : '—'}</td><td class="c1">${c06Fd(r.totalDurationSec)}</td><td class="${lv === 3 ? 'fsp-bad' : lv === 2 ? 'fsp-wa' : ''}">${c06Ft(r.tps)}</td></tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="6">${esc(tFn('b.c06.noReqs', "No requests"))}</td></tr>`;
       return `<table class="fsp-tbl" data-t="hist"><colgroup><col style="width:15%"><col><col><col><col><col></colgroup><thead><tr>${th06('hist', 'n', 'R#', 'l')}${th06('hist', 'ttft', tFn('b.c06.ph.ttftShort', "TTFT"))}${th06('hist', 'out', tFn('b.c06.ph.outShort', "Gen"))}${th06('hist', 'tool', tFn('b.c06.ph.toolShort', "Tool"))}${th06('hist', 'dur', tFn('b.c06.col.dur', "Total"))}${th06('hist', 'tps', all ? tFn('b.c06.col.tpsWide', "Speed tok/s") : tFn('b.c06.col.speed', "Speed"))}</tr></thead><tbody>${body}</tbody></table>`;
     }
@@ -26140,7 +26435,11 @@
     }
     function selectReq06(n) {
       inst.st.sel = inst.st.sel === n ? null : n;
-      inst.el.querySelectorAll('tr[data-req]').forEach((tr) => tr.classList.toggle('sel', Number(tr.dataset.req) === inst.st.sel));
+      inst.el.querySelectorAll('tr[data-req]').forEach((tr) => {
+        const on = Number(tr.dataset.req) === inst.st.sel;
+        tr.classList.toggle('sel', on);
+        tr.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
       if (inst.wfG) paintWfall();
       if (inst.spG) paintSpdist();
     }
@@ -26384,10 +26683,27 @@
       }
     };
     const onElKeyDown = (ev) => {
-      if (ev.key === 'Escape') { clearFilter06(); return; }
+      if (ev.key === 'Escape') {
+        if (inst.st.filter || inst.st.sel != null || inst.st.zoom) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          clearFilter06();
+        }
+        return;
+      }
       const tr = ev.target.closest('tr.r');
-      if (tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); tr.click(); return; }
+      if (tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); tr.click(); return; }
       const cv = ev.target.closest('canvas[data-fsp-v]');
+      if (cv && (ev.key === 'Enter' || ev.key === ' ')) {
+        const G = cv.dataset.fspV === 'wfall' ? inst.wfG : inst.spG;
+        const nums = G && (G.rows ? G.rows.map((o) => o.reqNum) : G.pts ? G.pts.map((p) => p.reqNum) : []);
+        if (!nums || !nums.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (inst.st.sel != null) selectReq06(inst.st.sel);
+        else selectReq06(nums[nums.length - 1]);
+        return;
+      }
       if (cv && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
         ev.preventDefault();
         const G = cv.dataset.fspV === 'wfall' ? inst.wfG : inst.spG;
@@ -26729,7 +27045,8 @@
         const cells = right
           ? `${main}<td class="count">${e.count}<i style="--c:${colors()[i]};width:${round(32 * e.count / max)}px"></i></td>`
           : `<td>${e.stepIndex == null ? '—' : 'S' + e.stepIndex}</td>${rich ? `<td>${e.reqNum ? 'R' + e.reqNum : '—'}</td><td>${timeOf(e)}</td>` : ''}${main}`;
-        return `<tr tabindex="0" data-fsp-f="${act}" data-i="${i}" ${right ? '' : 'data-id="' + e.id + '"'} class="${warn ? 'fsp-warnrow ' : ''}${!right && inst.pin === e.id ? 'on' : ''}">${cells}<td class="num ${i === 0 ? 'loss' : i === 2 ? 'reread' : ''}">${right ? impact08(i, e.total) : c08Change(e)}</td>${right ? `<td>${esc(adviceOf(i))}</td>` : ''}</tr>`;
+        const isSel08 = !right ? inst.pin === e.id : inst.type === i;
+        return `<tr tabindex="0" data-fsp-f="${act}" data-i="${i}" ${right ? '' : 'data-id="' + e.id + '"'} aria-selected="${isSel08 ? 'true' : 'false'}" class="${warn ? 'fsp-warnrow ' : ''}${!right && inst.pin === e.id ? 'on' : ''}">${cells}<td class="num ${i === 0 ? 'loss' : i === 2 ? 'reread' : ''}">${right ? impact08(i, e.total) : c08Change(e)}</td>${right ? `<td>${esc(adviceOf(i))}</td>` : ''}</tr>`;
       }).join('');
       const tbl = `<table class="fsp-tbl ${right ? 'totals' : rich ? 'fsp-li4' : 'fsp-li'}" data-table="${right ? 'ev_sum' : 'ev'}"><colgroup>${widths.map((n) => (n ? `<col style="width:${n}px">` : '<col>')).join('')}</colgroup><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
       const empTxt = right
@@ -27035,13 +27352,20 @@
     function locate08(m, scroll = false) {
       if (!m) return;
       if (m.ev.stepIndex == null) { inst.type = inst.type === m.ev.i ? null : m.ev.i; inst.pin = null; render(); return; }
-      inst.pin = m.ev.id;
+      const nextPin = inst.pin === m.ev.id ? null : m.ev.id;
+      inst.pin = nextPin;
       inst.el.querySelectorAll('tr[data-id]').forEach((r) => {
-        const on = Number(r.dataset.id) === inst.pin;
+        const on = nextPin != null && Number(r.dataset.id) === nextPin;
         r.classList.toggle('on', on);
+        r.setAttribute('aria-selected', on ? 'true' : 'false');
         if (scroll && on && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
       });
-      highlight08(m);
+      if (nextPin == null) {
+        highlight08(null);
+        if (inst.tip) inst.tip.hidden = true;
+      } else {
+        highlight08(m);
+      }
     }
     function showBox08(b) {
       if (!inst.rect) return;
@@ -27140,7 +27464,15 @@
         else {
           const m = nearest08(g, x, y);
           if (m) locate08(m, true);
-          else { inst.pin = null; highlight08(); inst.el.querySelectorAll('tr.on').forEach((r) => r.classList.remove('on')); }
+          else {
+            inst.pin = null;
+            highlight08(null);
+            if (inst.tip) inst.tip.hidden = true;
+            inst.el.querySelectorAll('tr.on').forEach((r) => {
+              r.classList.remove('on');
+              r.setAttribute('aria-selected', 'false');
+            });
+          }
         }
         inst.drag = null; document.body.classList.remove('agp-b-dragging');
       };
@@ -27150,13 +27482,22 @@
       cv.onpointerleave = () => { if (!inst.drag) { hot = null; highlight08(); } };
       cv.onkeydown = (e) => {
         const a = g.markers; if (!a.length) return;
+        if (e.key === 'Escape' && inst.pin != null) {
+          e.preventDefault();
+          e.stopPropagation();
+          inst.pin = null;
+          highlight08(null);
+          if (inst.tip) inst.tip.hidden = true;
+          inst.el.querySelectorAll('tr[data-id]').forEach((r) => { r.classList.remove('on'); r.setAttribute('aria-selected', 'false'); });
+          return;
+        }
         if (e.key.startsWith('Arrow')) {
           e.preventDefault();
           const d = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1;
           hot = a[(a.indexOf(hot) + (hot ? d : d === 1 ? 1 : 0) + a.length) % a.length];
           highlight08(hot);
         }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); locate08(hot || a[0], true); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); locate08(hot || a[0], true); }
       };
       cv.onblur = () => { if (!inst.drag) { hot = null; highlight08(); } };
     }
@@ -27242,8 +27583,22 @@
         tables08(); return;
       }
       if (fspF && fspF.startsWith('step:')) {
-        const m = inst.cv && inst.cv._geo && inst.cv._geo.markers.find((mk) => mk.ev.id === Number(id));
+        const evId = Number(id);
+        const m = inst.cv && inst.cv._geo && inst.cv._geo.markers.find((mk) => mk.ev.id === evId);
         if (m) locate08(m);
+        else if (Number.isFinite(evId)) {
+          const nextPin = inst.pin === evId ? null : evId;
+          inst.pin = nextPin;
+          inst.el.querySelectorAll('tr[data-id]').forEach((r) => {
+            const on = nextPin != null && Number(r.dataset.id) === nextPin;
+            r.classList.toggle('on', on);
+            r.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          if (nextPin == null) {
+            highlight08(null);
+            if (inst.tip) inst.tip.hidden = true;
+          }
+        }
         return;
       }
       if (fspF && fspF.startsWith('ev:')) {
@@ -27263,12 +27618,19 @@
     const onElKeyDown = (e) => {
       if (e.key === 'Escape') {
         const menu = inst.el.querySelector('.type-popup:not([hidden])');
-        if (menu) { menu.hidden = true; const p = inst.el.querySelector('.type-picker'); if (p) p.setAttribute('aria-expanded', 'false'); return; }
-        inst.range = null; inst.type = null; inst.zoom = null; inst.box = null; inst.pin = null; render(); return;
+        if (menu) { e.preventDefault(); e.stopPropagation(); menu.hidden = true; const p = inst.el.querySelector('.type-picker'); if (p) p.setAttribute('aria-expanded', 'false'); return; }
+        if (inst.range || inst.type != null || inst.zoom || inst.box || inst.pin != null) {
+          e.preventDefault();
+          e.stopPropagation();
+          inst.range = null; inst.type = null; inst.zoom = null; inst.box = null; inst.pin = null;
+          if (inst.tip) inst.tip.hidden = true;
+          render();
+        }
+        return;
       }
       const r = e.target.closest('tbody tr');
       if (!r) return;
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); r.click(); }
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); r.click(); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const nx = e.key === 'ArrowDown' ? r.nextElementSibling : r.previousElementSibling; if (nx) nx.focus(); }
     };
 
@@ -28900,7 +29262,7 @@
       const rows = sortList(list, 'c', (it, col) => ({ ord: it.ord, nm: it.nm, tok: it.v, pct: it.p, attr: it.res ? 0 : 1 }[col] ?? it.ord));
       let body = rows.map(it => {
         const sel = f && f.k === 'cat' && f.v === it.key;
-        return `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-cat-row="${it.key}">
+        return `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-cat-row="${it.key}" aria-selected="${sel ? 'true' : 'false'}">
           <td class="l c-n"><i class="cdot" style="--c:${c07Cvar(it.key)}"></i>${esc(it.nm)}</td>
           <td class="c-v">${ap()}${kTok(it.v)}</td>
           <td>${it.p.toFixed(1)}%</td>
@@ -28933,8 +29295,8 @@
         const srcTxt = opTrim && lbTrim && opTrim !== lbTrim
           ? `<span class="op">${esc(opTrim)}</span> <span class="mu">${esc(lbTrim)}</span>`
           : `<span class="op">${esc(opTrim || lbTrim)}</span>`;
-        if (nar) body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}"><td class="l c-n">S${g.stepIndex}</td><td class="l">${srcTxt}</td><td class="c-v">${tk}</td></tr>`;
-        else body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}"><td class="l c-n">S${g.stepIndex}</td><td class="l">R${g.reqNum}</td><td class="l" title="${esc(g.opName + ' ' + g.label)}">${srcTxt}</td><td class="l"><i class="cdot" style="--c:${c07Cvar(g.category)}"></i>${esc(tx(`c07.catShort.${g.category}`, g.category))}</td><td class="c-v">${tk}</td></tr>`;
+        if (nar) body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}" aria-selected="${sel ? 'true' : 'false'}"><td class="l c-n">S${g.stepIndex}</td><td class="l">${srcTxt}</td><td class="c-v">${tk}</td></tr>`;
+        else body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}" aria-selected="${sel ? 'true' : 'false'}"><td class="l c-n">S${g.stepIndex}</td><td class="l">R${g.reqNum}</td><td class="l" title="${esc(g.opName + ' ' + g.label)}">${srcTxt}</td><td class="l"><i class="cdot" style="--c:${c07Cvar(g.category)}"></i>${esc(tx(`c07.catShort.${g.category}`, g.category))}</td><td class="c-v">${tk}</td></tr>`;
       });
       return `<table class="fsp-tbl" data-fsp-tbl="src_g">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
     }
@@ -28962,8 +29324,8 @@
         const stp = x.stepIndex === 0 ? __AG_TR__(null,"开场","开场","Info") : 'S' + x.stepIndex;
         const scCls = ['user', 'workspace', 'mcp', 'event'].includes(x.scope) ? `s-${x.scope}` : 's-user';
         const nmCell = `<td class="l nm" title="${esc(x.name)}">${x.itemId ? C07_ICO.file : `<i class="cdot" style="--c:${c07Cvar(x.category)}"></i>`}${esc(x.name)}</td>`;
-        if (nar) body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td class="c-v">${tk}</td></tr>`;
-        else body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td>${stp}</td><td class="c-v">${tk}</td></tr>`;
+        if (nar) body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}" aria-expanded="${open ? 'true' : 'false'}" aria-selected="${open ? 'true' : 'false'}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td class="c-v">${tk}</td></tr>`;
+        else body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}" aria-expanded="${open ? 'true' : 'false'}" aria-selected="${open ? 'true' : 'false'}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td>${stp}</td><td class="c-v">${tk}</td></tr>`;
         if (open) body += `<tr class="pv-row"><td colspan="${nar ? 3 : 4}">${pvBoxHTML(x)}</td></tr>`;
       });
       return `<table class="fsp-tbl" data-fsp-tbl="src_i">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
@@ -29600,9 +29962,17 @@
       render();
     }
 
+    const hasTextSel07 = () => {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) { return false; }
+    };
+
     const onClick = e => {
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-wz-up],[data-fsp-wz-lv],[data-fsp-rf]')) return;
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('canvas[data-fsp-v="memmap"]')) return;
+      if (e.target && e.target.closest && e.target.closest('.pv') && !e.target.closest('[data-a="close-pv"], [data-a="copy-pv"]')) return;
       const vBtn = e.target.closest('button[data-viz]');
       if (vBtn) {
         if (state.viz === vBtn.dataset.viz) return;
@@ -29627,6 +29997,23 @@
         render();
         return;
       }
+      const actBtn = e.target.closest('[data-a]');
+      if (actBtn) {
+        const act = actBtn.dataset.a;
+        if (act === 'clr') { state.f = null; state.tmPath = []; state.selRow = null; render(); return; }
+        if (act === 'close-pv') { state.pv = null; render(); return; }
+        if (act === 'copy-pv') {
+          const id = actBtn.dataset.id;
+          const x = state.D.inj.find(it => (it.itemId || it.name) === id);
+          if (x && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.previewText || x.name).catch(() => {});
+          actBtn.textContent = tx('c07.copied', "Copied");
+          setTimeout(() => { if (actBtn.isConnected) actBtn.textContent = tx('c07.copy', "Copy"); }, 900);
+          return;
+        }
+        if (act === 'rf') { state.rot += 360; render(); if (options.onRefresh) options.onRefresh(); return; }
+        if (act === 'fs' && options.onMaximize) { options.onMaximize(); return; }
+      }
+      if (hasTextSel07()) return;
       const catBtn = e.target.closest('button[data-cat], button[data-bar-cat], button[data-rad-cat], tr[data-cat-row]');
       if (catBtn) {
         const catKey = catBtn.dataset.cat || catBtn.dataset.barCat || catBtn.dataset.radCat || catBtn.dataset.catRow;
@@ -29656,21 +30043,11 @@
         else state.sort[tbl] = { col, dir: col === 'nm' || col === 'src' || col === 'name' ? 1 : -1 };
         render(); return;
       }
-      const actBtn = e.target.closest('[data-a]');
-      if (actBtn) {
-        const act = actBtn.dataset.a;
-        if (act === 'clr') { state.f = null; state.tmPath = []; render(); return; }
-        if (act === 'close-pv') { state.pv = null; render(); return; }
-        if (act === 'copy-pv') {
-          const id = actBtn.dataset.id;
-          const x = state.D.inj.find(it => (it.itemId || it.name) === id);
-          if (x && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.previewText || x.name).catch(() => {});
-          actBtn.textContent = tx('c07.copied', "Copied");
-          setTimeout(() => { if (actBtn.isConnected) actBtn.textContent = tx('c07.copy', "Copy"); }, 900);
-          return;
-        }
-        if (act === 'rf') { state.rot += 360; render(); if (options.onRefresh) options.onRefresh(); return; }
-        if (act === 'fs' && options.onMaximize) { options.onMaximize(); return; }
+      const gRow = e.target.closest('tr[data-gstep]');
+      if (gRow) {
+        const stepId = Number(gRow.dataset.gstep);
+        state.selRow = (state.selRow && state.selRow.t === 'g' && state.selRow.id === stepId) ? null : { t: 'g', id: stepId };
+        render(); return;
       }
       const injRow = e.target.closest('tr[data-inj]');
       if (injRow) {
@@ -29706,8 +30083,20 @@
                 state.tmPath = state.tmPath.concat([{ level: 'agg', catKey: b.cat, label: b.name, members: b.members }]);
                 render(); return;
               }
+              if (b.drillType === 'leaf') {
+                if (state.tmPath.length > 0 && state.tmPath[state.tmPath.length - 1].level === 'item') {
+                  state.tmPath = state.tmPath.slice(0, -1);
+                  if (!state.tmPath.length) state.f = null;
+                  render(); return;
+                }
+              }
               if (b.drillType === 'item') {
-                state.tmPath = state.tmPath.concat([{ level: 'item', uid: b.uid }]);
+                const last = state.tmPath[state.tmPath.length - 1];
+                if (last && last.level === 'item' && last.uid === b.uid) {
+                  state.tmPath = state.tmPath.slice(0, -1);
+                } else {
+                  state.tmPath = state.tmPath.concat([{ level: 'item', uid: b.uid }]);
+                }
                 render(); return;
               }
             }
@@ -29725,6 +30114,42 @@
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.pv pre')) return;
+      if (e.key === 'Escape') {
+        if (state.pv != null) state.pv = null;
+        else if (state.selRow != null) state.selRow = null;
+        else if (state.tmPath.length > 0) {
+          state.tmPath = state.tmPath.slice(0, -1);
+          if (!state.tmPath.length) state.f = null;
+        } else if (state.f != null) state.f = null;
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const row = e.target.closest && e.target.closest('tr[data-cat-row], tr[data-gstep], tr[data-inj]');
+      if (row) {
+        e.preventDefault();
+        e.stopPropagation();
+        row.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="memmap"]');
+      if (cv && state.viz === 'treemap' && state.tmPath.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.tmPath = state.tmPath.slice(0, -1);
+        if (!state.tmPath.length) state.f = null;
+        render();
+      }
+    };
+
     const onContextMenu = e => {
       if (state.viz === 'treemap' && state.tmPath.length > 0 && e.target.closest('.v-treemap')) {
         e.preventDefault();
@@ -29735,6 +30160,7 @@
     };
 
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     el.addEventListener('contextmenu', onContextMenu);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
@@ -29790,8 +30216,8 @@
         if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
         render();
       },
-      getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
-      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('contextmenu', onContextMenu); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, selRow: state.selRow, pv: state.pv, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
+      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKeyDown); el.removeEventListener('contextmenu', onContextMenu); if (ro) ro.disconnect(); hidePcTip(el); }
     };
   }
 
@@ -30061,7 +30487,8 @@
             ${opsHtml}${diffNum}${barHtml}${showSpark ? sparkHTML(f) : ''}
           </button>`;
         }).join('');
-        return `<section class="ft-grp${folded ? ' is-fold' : ''}" data-dir="${esc(g.dir)}"><div class="ft-dir"><button type="button" class="ft-fold" data-tree-fold="${esc(g.dir)}">${C09_ICO.chev}</button><button type="button" class="ft-dir-btn" data-tree-dir="${esc(g.dir)}">${C09_ICO.folder}<span class="ft-dir-name">${esc(g.displayDir)}</span></button>${alBadge}<span class="ft-dir-stat">${g.files.length}${__AG_TR__(null,"文件","文件","Info")}${diffStat ? ` · ${diffStat}` : ''}</span></div><div class="ft-list">${rowsHtml}</div></section>`;
+        const isDirSel = Boolean(state.fset && state.fset.size === g.fileNames.length && g.fileNames.every(fn => state.fset.has(fn)));
+        return `<section class="ft-grp${folded ? ' is-fold' : ''}" data-dir="${esc(g.dir)}"><div class="ft-dir"><button type="button" class="ft-fold" data-tree-fold="${esc(g.dir)}" aria-expanded="${!folded}">${C09_ICO.chev}</button><button type="button" class="ft-dir-btn" data-tree-dir="${esc(g.dir)}" aria-pressed="${isDirSel ? 'true' : 'false'}">${C09_ICO.folder}<span class="ft-dir-name">${esc(g.displayDir)}</span></button>${alBadge}<span class="ft-dir-stat">${g.files.length}${__AG_TR__(null,"文件","文件","Info")}${diffStat ? ` · ${diffStat}` : ''}</span></div><div class="ft-list">${rowsHtml}</div></section>`;
       };
 
       if (twoCol) {
@@ -30109,7 +30536,7 @@
         const dir = c09DirOf(f.path);
         const diffHtml = (f.addedLines || f.removedLines) ? `<span class="fb-diff"><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></span>` : __AG_TR__(null,"<span class=\"fb-diff c-mu\">只读</span>","<span class=\"fb-diff c-mu\">只读</span>","<span class=\"fb-diff c-mu\"> </span>");
         const cntParts = []; if (f.writeCount) cntParts.push(`${__AG_TR__(null,"写","写","Info")}${f.writeCount}`); if (f.readCount) cntParts.push(`${__AG_TR__(null,"读","读","Info")}${f.readCount}`); if (f.searchCount && cntParts.length < 2) cntParts.push(`${__AG_TR__(null,"搜","搜","Info")}${f.searchCount}`);
-        return `<div class="fb-row${f.testStatus === 'untested' ? ' is-warn' : ''}${f.testStatus === 'tested_fail' ? ' is-bad' : ''}${isSel ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}" data-bar-file="${esc(f.basename)}" tabindex="0" role="button">
+        return `<div class="fb-row${f.testStatus === 'untested' ? ' is-warn' : ''}${f.testStatus === 'tested_fail' ? ' is-bad' : ''}${isSel ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}" data-bar-file="${esc(f.basename)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
           <div class="fb-name-col"><i class="fb-dot ${stCls}"></i><span class="fb-path">${dir !== './' ? `<span class="fb-dir">${esc(dir)}</span>` : ''}<span class="fb-fn">${esc(f.basename)}</span></span></div>
           <div class="fb-track">${segHtml}</div>
           <div class="fb-nums">${diffHtml}${showCnt ? `<span class="fb-cnt">${cntParts.join(' · ') || '—'}</span>` : ''}${showAl ? `<span class="fb-al ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus).slice(0, 2))}</span>` : ''}</div>
@@ -30396,7 +30823,7 @@
       const narrowSw = (t === 'C' || t === 'S')
         ? `<div class="vw"><div class="vw-ind"></div><button type="button" data-vw="change" aria-pressed="${state.tab === 'change'}${__AG_TR__(null,"\">变更","\">变更","\">")}</button><button type="button" data-vw="read" aria-pressed="${state.tab === 'read'}${__AG_TR__(null,"\">读取","\">读取","\">")}</button></div>`
         : '';
-      const pvBtn = state.selFile ? `<button type="button" class="ib" data-a="pv" title="${__AG_TR__(null,"代码预览","代码预览","Info")}">${C09_ICO.code}</button>` : '';
+      const pvBtn = state.selFile ? `<button type="button" class="ib" data-a="pv" aria-expanded="${state.pvOpen ? 'true' : 'false'}" title="${__AG_TR__(null,"代码预览","代码预览","Info")}">${C09_ICO.code}</button>` : '';
       const hdHtml = `<div class="hd"><span class="st"><i class="dot ${dotCls}"></i>${esc(tx('c09.title', "File Radar"))}</span>${chip}<span class="sp-f"></span><button type="button" class="tsum ${sumCls}" data-a="alert" aria-pressed="${state.onlyAlert}">${esc(sumTxt)}</button>${narrowSw}${pvBtn}<button type="button" class="ib" data-a="rf" aria-label="${__AG_TR__(null,"刷新","刷新","Info")}">${C09_ICO.refresh}</button><button type="button" class="ib" data-a="fs" aria-label="${__AG_TR__(null,"最大化","最大化","Info")}">${C09_ICO.fs}</button></div>`;
 
       const groups = c09GroupByDir(state.D.files);
@@ -30451,14 +30878,15 @@
         const stCls = STATUS_CLS[f.testStatus] || 'ro';
         const mix = `<span class="op-mix">${f.writeCount ? `<i class="cw">W${f.writeCount}</i>` : ''}${f.readCount ? `<i class="cr">R${f.readCount}</i>` : ''}${f.searchCount ? `<i class="cs">S${f.searchCount}</i>` : ''}</span>`;
         const nameCell = fk === f.basename ? esc(fk) : `<span title="${esc(fk)}">${esc(fk)}</span>`;
-        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(fk)}" data-fsp-f="file:${esc(fk)}" tabindex="0">${rich
+        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(fk)}" data-fsp-f="file:${esc(fk)}" tabindex="0" aria-selected="${isSel ? 'true' : 'false'}">${rich
           ? `<td class="l">${mix}</td><td class="l fsp-li">${nameCell}</td><td>${f.addedLines ? `<span class="c-add">+${f.addedLines}</span>` : '<span class="c-mu">—</span>'}</td><td>${f.removedLines ? `<span class="c-del">-${f.removedLines}</span>` : '<span class="c-mu">—</span>'}</td><td><span class="tst ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus))}</span></td>`
           : `<td class="l">${mix}</td><td class="l fsp-li">${nameCell}</td><td><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></td>`}</tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="${rich ? 5 : 3}">${esc(tx('c09.empty', "No local files touched in this session"))}</td></tr>`}</tbody></table></div></div>`;
 
       const tblR = `<div class="pane fsp-pane"><div class="phdr"><b>${esc(tx('c09.tbl.reads', "Read & Search Log"))}</b><span>${lRows.length}${__AG_TR__(null," 条"," 条"," rows")}</span></div><div class="tb"><table class="fsp-tbl" data-tbl="file_r">${rich ? '<colgroup><col style="width:46px"><col style="width:40px"><col style="width:44px"><col><col style="width:128px"></colgroup>' : '<colgroup><col style="width:40px"><col><col style="width:82px"></colgroup>'}<thead><tr>${rich ? `<th class="l sort${state.sortR.col === 'step' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:step\">步骤","\" data-sort=\"r:step\">步骤","\" data-sort=\"r:step\">")}${sm(state.sortR, 'step')}</th><th class="l sort${state.sortR.col === 'req' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:req\">请求","\" data-sort=\"r:req\">请求","\" data-sort=\"r:req\">")}${sm(state.sortR, 'req')}</th><th class="l sort${state.sortR.col === 'kind' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:kind\">类型","\" data-sort=\"r:kind\">类型","\" data-sort=\"r:kind\">cats")}${sm(state.sortR, 'kind')}</th><th class="l sort${state.sortR.col === 'target' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:target\">目标","\" data-sort=\"r:target\">目标","\" data-sort=\"r:target\">")}${sm(state.sortR, 'target')}</th><th class="sort${state.sortR.col === 'tok' ? ' on' : ''}${__AG_TR__(null,"\" data-sort=\"r:tok\">范围 · Token","\" data-sort=\"r:tok\">范围 · Token","\" data-sort=\"r:tok\"> · Token")}${sm(state.sortR, 'tok')}</th>` : __AG_TR__(null,"<th class=\"l\">类型</th><th class=\"l\">目标</th><th>范围</th>","<th class=\"l\">类型</th><th class=\"l\">目标</th><th>范围</th>","<th class=\"l\">cats </th><th class=\"l\"> </th><th> </th>")}</tr></thead><tbody>${lRows.length ? lRows.map(x => {
         const tagCol = x.kind === 'search' ? '--c-search' : '--c-read';
-        return `<tr class="r" data-logfile="${esc(x.basename)}" tabindex="0">${rich
+        const isLogSel = Boolean(fs && fs.has(x.basename));
+        return `<tr class="r${isLogSel ? ' sel' : ''}" data-logfile="${esc(x.basename)}" tabindex="0" aria-selected="${isLogSel ? 'true' : 'false'}">${rich
           ? `<td class="l">S${x.stepIndex}</td><td class="l c-mu">R${x.reqNum}</td><td class="l"><span class="op-tag" style="--c:var(${tagCol})">${x.kind === 'search' ? __AG_TR__(null,"检索","检索","Info") : __AG_TR__(null,"读取","读取","Info")}</span></td><td class="l fsp-li">${esc(x.target)}</td><td>${esc(x.shortRange)} · ${kTok(x.tokens)}</td>`
           : `<td class="l"><span class="op-tag" style="--c:var(${tagCol})">${x.kind === 'search' ? __AG_TR__(null,"搜","搜","Info") : __AG_TR__(null,"读","读","Info")}</span></td><td class="l fsp-li">${esc(x.target)}</td><td>${esc(x.shortRange)}</td>`}</tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="${rich ? 5 : 3}${__AG_TR__(null,"\">暂无读取或检索流水","\">暂无读取或检索流水","\">")}</td></tr>`}</tbody></table></div></div>`;
@@ -30507,12 +30935,13 @@
       }
       const dBtn = e.target.closest('button[data-fdim]');
       if (dBtn) {
-        if (state.barDim === dBtn.dataset.fdim) return;
+        const clickedDim = dBtn.dataset.fdim;
+        const nextDim = (clickedDim !== 'all' && state.barDim === clickedDim) ? 'all' : clickedDim;
         const dimWrap = dBtn.closest('.dim-bar');
         if (dimWrap) {
-          dimWrap.querySelectorAll('button[data-fdim]').forEach((b) => b.setAttribute('aria-pressed', String(b === dBtn)));
+          dimWrap.querySelectorAll('button[data-fdim]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fdim === nextDim)));
         }
-        state.barDim = dBtn.dataset.fdim;
+        state.barDim = nextDim;
         render();
         return;
       }
@@ -30547,7 +30976,18 @@
       const dirBtn = e.target.closest('button[data-tree-dir]');
       if (dirBtn) {
         const g = c09GroupByDir(state.D.files).find(x => x.dir === dirBtn.dataset.treeDir);
-        if (g) { state.fset = new Set(g.fileNames); state.selFile = g.fileNames[0] || null; render(); }
+        if (g) {
+          const sameDir = state.fset && state.fset.size === g.fileNames.length && g.fileNames.every(fn => state.fset.has(fn));
+          if (sameDir) {
+            state.fset = null;
+            state.selFile = null;
+            state.pvOpen = false;
+          } else {
+            state.fset = new Set(g.fileNames);
+            state.selFile = g.fileNames[0] || null;
+          }
+          render();
+        }
         return;
       }
       const fileHit = e.target.closest('[data-tree-file], [data-bar-file], tr[data-file], tr[data-logfile]');
@@ -30591,11 +31031,47 @@
         const py = (e.clientY - r.top) * ((geo.H || 1) / Math.max(1, r.height));
         const list = geo.tiles || geo.cells || [];
         const hit = list.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
-        if (hit) { state.fset = null; state.selFile = hit.basename; state.pvOpen = true; render(); }
+        if (hit) {
+          state.fset = null;
+          if (state.selFile === hit.basename && state.pvOpen) {
+            state.selFile = null;
+            state.pvOpen = false;
+          } else {
+            state.selFile = hit.basename;
+            state.pvOpen = true;
+          }
+          render();
+        }
+      }
+    };
+
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.pv-bar .fsp-cv-lines')) return;
+      if (e.key === 'Escape') {
+        if (state.pvOpen) state.pvOpen = false;
+        else if (state.selFile || state.fset) { state.selFile = null; state.fset = null; }
+        else if (state.onlyAlert) state.onlyAlert = false;
+        else if (state.barDim !== 'all') state.barDim = 'all';
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const item = e.target.closest && e.target.closest('[data-bar-file], tr[data-file], tr[data-logfile]');
+      if (item) {
+        e.preventDefault();
+        e.stopPropagation();
+        item.click();
       }
     };
 
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
@@ -30648,8 +31124,8 @@
         if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
         render();
       },
-      getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, pvOpen: state.pvOpen, fset: state.fset ? Array.from(state.fset) : null, theme: state.theme }; },
+      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKeyDown); if (ro) ro.disconnect(); hidePcTip(el); }
     };
   }
 
@@ -31144,7 +31620,7 @@
       const tblRecent = `<table class="fsp-tbl" data-tbl="cmd_l"><thead><tr>${isNarrow ? __AG_TR__(null,"<th class=\"l\" style=\"width:56px\">状态</th><th class=\"l\">命令</th><th style=\"width:48px\">耗时</th>","<th class=\"l\" style=\"width:56px\">状态</th><th class=\"l\">命令</th><th style=\"width:48px\">耗时</th>","<th class=\"l\" style=\"width:56px\"> </th><th class=\"l\"> </th><th style=\"width:48px\">dur</th>") : __AG_TR__(null,"<th class=\"l\" style=\"width:42px\">步骤</th><th class=\"l\" style=\"width:36px\">请求</th><th class=\"l\" style=\"width:74px\">退出状态</th><th class=\"l\">命令串</th><th style=\"width:54px\">耗时</th>","<th class=\"l\" style=\"width:42px\">步骤</th><th class=\"l\" style=\"width:36px\">请求</th><th class=\"l\" style=\"width:74px\">退出状态</th><th class=\"l\">命令串</th><th style=\"width:54px\">耗时</th>","<th class=\"l\" style=\"width:42px\"> </th><th class=\"l\" style=\"width:36px\"> </th><th class=\"l\" style=\"width:74px\"> </th><th class=\"l\"> </th><th style=\"width:54px\">dur</th>")}</tr></thead><tbody>${matched.length ? matched.slice(0, t === 'FS' ? 60 : 24).map(c => {
         const badge = `<span class="st-b ${c.status}"><i></i>${esc(statusLbl(c, isNarrow))}</span>`;
         const durCls = c.isSlow ? 'wa-tx' : (c.status === 'running' ? 'live-tx' : 'c-num');
-        return `<tr class="r${c.status === 'failed' ? ' fsp-warnrow' : ''}${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="cmd" data-id="${esc(c.id)}" tabindex="0">${isNarrow
+        return `<tr class="r${c.status === 'failed' ? ' fsp-warnrow' : ''}${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="cmd" data-id="${esc(c.id)}" tabindex="0" aria-selected="${state.selectedCmdId === c.id ? 'true' : 'false'}">${isNarrow
           ? `<td class="l">${badge}</td><td class="l c-cmd">${esc(c.command)}</td><td class="${durCls}">${fmtDur(c.durationSec)}</td>`
           : `<td class="l c-num">S${c.stepIndex}</td><td class="l">R${c.reqNum}</td><td class="l">${badge}</td><td class="l c-cmd" title="${esc(c.command)}">${esc(c.command)}</td><td class="${durCls}">${fmtDur(c.durationSec)}</td>`}</tr>`;
       }).join('') : `<tr class="none"><td colspan="${isNarrow ? 3 : 5}">${esc(tx('c10.empty', "No commands executed in this session"))}</td></tr>`}</tbody></table>`;
@@ -31153,13 +31629,13 @@
       const tblProg = `<table class="fsp-tbl" data-tbl="cmd_p"><thead><tr>${isNarrow ? __AG_TR__(null,"<th class=\"l\">程序</th><th style=\"width:42px\">次数</th><th style=\"width:42px\">失败</th>","<th class=\"l\">程序</th><th style=\"width:42px\">次数</th><th style=\"width:42px\">失败</th>","<th class=\"l\"> </th><th style=\"width:42px\"> </th><th style=\"width:42px\"> fail</th>") : __AG_TR__(null,"<th class=\"l\">程序</th><th style=\"width:38px\">次数</th><th style=\"width:38px\">失败</th><th style=\"width:56px\">总耗时</th><th style=\"width:50px\">最长</th><th style=\"width:52px\">成功率</th>","<th class=\"l\">程序</th><th style=\"width:38px\">次数</th><th style=\"width:38px\">失败</th><th style=\"width:56px\">总耗时</th><th style=\"width:50px\">最长</th><th style=\"width:52px\">成功率</th>","<th class=\"l\"> </th><th style=\"width:38px\"> </th><th style=\"width:38px\"> fail</th><th style=\"width:56px\"> dur</th><th style=\"width:50px\"> </th><th style=\"width:52px\"> </th>")}</tr></thead><tbody>${progs.length ? progs.map(g => {
         const rateTxt = g.successRatePct === null ? '—' : `${g.successRatePct}%`;
         const rateCls = g.successRatePct === null ? 'mu-tx' : (g.successRatePct === 100 ? 'ok-tx' : (g.successRatePct < 80 ? 'bad-tx' : 'wa-tx'));
-        return `<tr class="r${g.failCount ? ' fsp-warnrow' : ''}${state.filter.prog === g.program ? ' sel' : ''}" data-act="prog" data-prog="${esc(g.program)}" tabindex="0">${isNarrow
+        return `<tr class="r${g.failCount ? ' fsp-warnrow' : ''}${state.filter.prog === g.program ? ' sel' : ''}" data-act="prog" data-prog="${esc(g.program)}" tabindex="0" aria-selected="${state.filter.prog === g.program ? 'true' : 'false'}">${isNarrow
           ? `<td class="l c-prg">${esc(g.program)}</td><td class="c-num">${g.count}</td><td class="${g.failCount ? 'bad-tx' : 'mu-tx'}">${g.failCount}</td>`
           : `<td class="l c-prg">${esc(g.program)}</td><td class="c-num">${g.count}</td><td class="${g.failCount ? 'bad-tx' : 'mu-tx'}">${g.failCount}</td><td>${g.hasDur ? fmtDur(g.totalDurationSec) : '—'}</td><td>${g.hasDur ? fmtDur(g.maxDurationSec) : '—'}</td><td class="${rateCls}">${rateTxt}</td>`}</tr>`;
       }).join('') : `<tr class="none"><td colspan="${isNarrow ? 3 : 6}${__AG_TR__(null,"\">暂无程序统计","\">暂无程序统计","\">")}</td></tr>`}</tbody></table>`;
 
       const fails = matched.filter(c => c.status === 'failed');
-      const tblFail = `<table class="fsp-tbl" data-tbl="cmd_fail"><thead><tr><th class="l" style="width:44px">${__AG_TR__(null,"步骤","步骤","Step")}</th><th class="l">${__AG_TR__(null,"失败命令与退出码","失败命令与退出码","fail")}</th><th style="width:52px">${__AG_TR__(null,"耗时","耗时","dur")}</th></tr></thead><tbody>${fails.length ? fails.map(c => `<tr class="r fsp-warnrow${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="fail-step" data-id="${esc(c.id)}" data-step="${c.stepIndex}" tabindex="0"><td class="l bad-tx">S${c.stepIndex}</td><td class="l c-cmd"><span class="bad-tx">${c.exitCode !== null ? `[exit ${c.exitCode}] ` : __AG_TR__(null,"[失败] ","[失败] ","[ fail]")}</span>${esc(c.command)}</td><td class="c-num">${fmtDur(c.durationSec)}</td></tr>`).join('') : `<tr class="none"><td colspan="3">${esc(tx('c10.noFail', "No failed commands in current scope"))}</td></tr>`}</tbody></table>`;
+      const tblFail = `<table class="fsp-tbl" data-tbl="cmd_fail"><thead><tr><th class="l" style="width:44px">${__AG_TR__(null,"步骤","步骤","Step")}</th><th class="l">${__AG_TR__(null,"失败命令与退出码","失败命令与退出码","fail")}</th><th style="width:52px">${__AG_TR__(null,"耗时","耗时","dur")}</th></tr></thead><tbody>${fails.length ? fails.map(c => `<tr class="r fsp-warnrow${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="fail-step" data-id="${esc(c.id)}" data-step="${c.stepIndex}" tabindex="0" aria-selected="${state.selectedCmdId === c.id ? 'true' : 'false'}"><td class="l bad-tx">S${c.stepIndex}</td><td class="l c-cmd"><span class="bad-tx">${c.exitCode !== null ? `[exit ${c.exitCode}] ` : __AG_TR__(null,"[失败] ","[失败] ","[ fail]")}</span>${esc(c.command)}</td><td class="c-num">${fmtDur(c.durationSec)}</td></tr>`).join('') : `<tr class="none"><td colspan="3">${esc(tx('c10.noFail', "No failed commands in current scope"))}</td></tr>`}</tbody></table>`;
 
       const selCmd = state.selectedCmdId ? all.find(c => c.id === state.selectedCmdId) : null;
       const pvHtml = selCmd ? `<div class="cmd-pv"><div class="cmd-pv-h"><span class="st-b ${selCmd.status}"><i></i>${esc(statusLbl(selCmd, false))}</span><b>S${selCmd.stepIndex} · R${selCmd.reqNum}</b><span>${__AG_TR__(null,"耗时 ","耗时 ","dur ")}${fmtDur(selCmd.durationSec)}</span><span class="sp-f"></span><button type="button" class="pv-btn" data-act="close-pv">×</button></div><pre class="cmd-code">${esc(selCmd.command)}</pre><pre class="cmd-out">${esc(selCmd.outputPreview || __AG_TR__(null,"（暂无输出摘要）","（暂无输出摘要）","（ Output ）"))}</pre></div>` : '';
@@ -31186,8 +31662,16 @@
       alignScrollTablesToWholeRows(el);
     }
 
+    const hasTextSel10 = () => {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) { return false; }
+    };
+
     const onClick = e => {
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-dim]')) return;
+      if (e.target && e.target.closest && e.target.closest('.cmd-pv') && !e.target.closest('[data-act="close-pv"]')) return;
       const vzBtn = e.target.closest('button[data-vz]');
       if (vzBtn) {
         if (state.viz === vzBtn.dataset.vz) return;
@@ -31228,6 +31712,7 @@
         else { state.viz = 'bars'; state.metricDim = nextDim; }
         render(); return;
       }
+      if (hasTextSel10()) return;
       const actEl = e.target.closest('[data-act]');
       if (actEl) {
         const a = actEl.dataset.act;
@@ -31235,7 +31720,18 @@
         if (a === 'toggle-failed') { state.filter.flagFailed = !state.filter.flagFailed; render(); return; }
         if (a === 'cmd') { const id = actEl.dataset.id; state.selectedCmdId = state.selectedCmdId === id ? null : id; render(); return; }
         if (a === 'prog') { const p = actEl.dataset.prog; state.filter.prog = state.filter.prog === p ? null : p; render(); return; }
-        if (a === 'fail-step') { state.selectedCmdId = actEl.dataset.id; const stp = Number(actEl.dataset.step); state.filter.step = state.filter.step === stp ? null : stp; render(); return; }
+        if (a === 'fail-step') {
+          const id = actEl.dataset.id;
+          const stp = Number(actEl.dataset.step);
+          if (state.selectedCmdId === id) {
+            state.selectedCmdId = null;
+            state.filter.step = null;
+          } else {
+            state.selectedCmdId = id;
+            state.filter.step = stp;
+          }
+          render(); return;
+        }
         if (a === 'close-pv') { state.selectedCmdId = null; render(); return; }
         if (a === 'rf' && options.onRefresh) { options.onRefresh(); return; }
         if (a === 'fs' && options.onMaximize) { options.onMaximize(); return; }
@@ -31250,7 +31746,45 @@
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.cmd-pv pre')) return;
+      if (e.key === 'Escape') {
+        if (state.selectedCmdId != null) {
+          state.selectedCmdId = null;
+          state.filter.step = null;
+        } else if (state.filter.prog || state.filter.flagFailed || state.filter.step != null) {
+          state.filter = { prog: null, flagFailed: false, step: null };
+        } else if (state.metricDim != null) {
+          state.metricDim = null;
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const row = e.target.closest && e.target.closest('tr[data-act]');
+      if (row) {
+        e.preventDefault();
+        e.stopPropagation();
+        row.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="ticks"]');
+      if (cv && state.geo && state.geo.bars && state.geo.bars.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.selectedCmdId != null) state.selectedCmdId = null;
+        else state.selectedCmdId = state.geo.bars[state.geo.bars.length - 1].cmd.id;
+        render();
+      }
+    };
+
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
@@ -31300,8 +31834,8 @@
         if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
         render();
       },
-      getState() { return { viz: state.viz, metricDim: state.metricDim, filter: { ...state.filter }, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, metricDim: state.metricDim, selectedCmdId: state.selectedCmdId, filter: { ...state.filter }, theme: state.theme }; },
+      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKeyDown); if (ro) ro.disconnect(); hidePcTip(el); }
     };
   }
 
@@ -31717,17 +32251,17 @@
           ['dim:cmd', 'shield', __AG_TR__(null,"采集管线 IPC","采集管线 IPC","IPC"), msStr(D.latency), `#${D.refreshSeq}`, D.latency > 16.7 ? 'wa' : 'ok', __AG_TR__(null,"宿主 DB 只读连接","宿主 DB 只读连接","Main DB"), '60 fps'],
           ['dim:link', 'cpu', __AG_TR__(null,"会话附件校验","会话附件校验","Info"), `${D.attachments.length - badCnt} / ${D.attachments.length}${__AG_TR__(null," 可读"," 可读","Info")}`, badCnt ? `${badCnt}${__AG_TR__(null," 异常"," 异常","Anomalies")}` : __AG_TR__(null,"正常","正常","Info"), badCnt ? 'bad' : 'ok', __AG_TR__(null,"多媒体与文档 Token","多媒体与文档 Token","Token"), badCnt ? __AG_TR__(null,"需重扫","需重扫","retry") : __AG_TR__(null,"已核验","已核验","Info")]
         ];
-        return `<div class="alt-wrap"><div class="alt-bar"><span class="alt-score"><span class="dot${badCnt ? ' bad' : ''}"></span>${__AG_TR__(null,"健康度 ","健康度 ","Info")}${badCnt ? 94 : 98}</span><span class="alt-sep"></span><span class="alt-kv"><strong>${D.requests.length}${__AG_TR__(null," 轮"," 轮","Info")}</strong>${__AG_TR__(null," 请求"," 请求","Req")}</span><span class="alt-sep"></span><span class="alt-kv">IPC <strong>${msStr(D.latency)}</strong>${__AG_TR__(null," · 渲染 "," · 渲染 ","·")}<strong>${msStr(D.frameMs)}</strong></span></div><div class="dig-grid" data-testid="fsp-tech-digest-grid">${cards.map(([f, ic, ttl, val, badge, st, sl, sr]) => `<button type="button" class="dig-cell${state.node === f ? ' is-sel' : ''}" data-fsp-f="${f}"><div class="dig-top"><span class="dig-lbl">${c12Svg(ic)}${esc(ttl)}</span><span class="tag fsp-${st}">${esc(badge)}</span></div><div class="dig-val"><strong>${esc(val)}</strong></div><div class="mbar"><i style="width:${st === 'ok' ? 76 : 48}%;background:var(--${st === 'bad' ? 'red' : (st === 'wa' ? 'amber' : 'sea')})"></i></div><div class="dig-sub"><span>${esc(sl)}</span><span>${esc(sr)}</span></div></button>`).join('')}</div></div>`;
+        return `<div class="alt-wrap"><div class="alt-bar"><span class="alt-score"><span class="dot${badCnt ? ' bad' : ''}"></span>${__AG_TR__(null,"健康度 ","健康度 ","Info")}${badCnt ? 94 : 98}</span><span class="alt-sep"></span><span class="alt-kv"><strong>${D.requests.length}${__AG_TR__(null," 轮"," 轮","Info")}</strong>${__AG_TR__(null," 请求"," 请求","Req")}</span><span class="alt-sep"></span><span class="alt-kv">IPC <strong>${msStr(D.latency)}</strong>${__AG_TR__(null," · 渲染 "," · 渲染 ","·")}<strong>${msStr(D.frameMs)}</strong></span></div><div class="dig-grid" data-testid="fsp-tech-digest-grid">${cards.map(([f, ic, ttl, val, badge, st, sl, sr]) => `<button type="button" class="dig-cell${state.node === f ? ' is-sel' : ''}" data-fsp-f="${f}" aria-expanded="${state.node === f ? 'true' : 'false'}"><div class="dig-top"><span class="dig-lbl">${c12Svg(ic)}${esc(ttl)}</span><span class="tag fsp-${st}">${esc(badge)}</span></div><div class="dig-val"><strong>${esc(val)}</strong></div><div class="mbar"><i style="width:${st === 'ok' ? 76 : 48}%;background:var(--${st === 'bad' ? 'red' : (st === 'wa' ? 'amber' : 'sea')})"></i></div><div class="dig-sub"><span>${esc(sl)}</span><span>${esc(sr)}</span></div></button>`).join('')}</div></div>`;
       }
       if (state.viz === 'hybrid') {
         const kpis = [[__AG_TR__(null,"上下文","上下文","Context"), kTok(D.contextUsed), `${usedPct}%`, 'dim:ctx'], [__AG_TR__(null,"请求数","请求数","Info"), `${D.requests.length} R`, `${D.stepsCount} S`, 'req:' + D.requests.length], [__AG_TR__(null,"IPC 延迟","IPC 延迟","IPC"), msStr(D.latency), __AG_TR__(null,"预算 16.7ms","预算 16.7ms","Budget 16.7ms"), 'node:ipc'], [__AG_TR__(null,"渲染帧","渲染帧","Info"), msStr(D.frameMs), '60 fps', 'node:renderer'], [__AG_TR__(null,"字段覆盖","字段覆盖","segs"), `${D.fieldCoverage.length}${__AG_TR__(null," 项"," 项"," items")}`, __AG_TR__(null,"3 精确","3 精确","3"), 'dim:files'], [__AG_TR__(null,"附件状态","附件状态","Info"), `${D.attachments.length - badCnt}/${D.attachments.length}`, badCnt ? __AG_TR__(null,"1 异常","1 异常","1") : __AG_TR__(null,"全部可读","全部可读","Info"), 'req:38']];
-        return `<div class="alt-wrap"><div class="hyb-strip">${kpis.map(([k, v, s, to]) => `<button type="button" class="hyb-kpi" data-fsp-f="${to}"><small>${esc(k)}</small><strong>${esc(v)}</strong><em>${esc(s)}</em></button>`).join('')}</div><div class="hyb-cols"><div class="hyb-pane"><div class="item">${c12Svg('alert')}${__AG_TR__(null,"诊断重点","诊断重点","breakretry")}<small>${badCnt ? 2 : 1}${__AG_TR__(null," 项"," 项"," items")}</small></div><div class="diag-list"><button type="button" class="diag-item" data-fsp-f="req:38"><span class="dot ${badCnt ? 'bad' : ''}"></span><div class="diag-item-main"><b>${badCnt ? __AG_TR__(null,"存在不可读附件需重扫","存在不可读附件需重扫","retry") : __AG_TR__(null,"所有附件均可读取","所有附件均可读取","Info")}</b><small>${__AG_TR__(null,"点击在右侧抽屉核查对应请求与采样","点击在右侧抽屉核查对应请求与采样","Info")}</small></div><span class="tag ${badCnt ? 'fsp-bad' : 'fsp-ok'}">${badCnt ? __AG_TR__(null,"异常","异常","Anomalies") : __AG_TR__(null,"正常","正常","Info")}</span></button></div></div><div class="hyb-pane"><div class="item">${c12Svg('pipe')}${__AG_TR__(null,"采集管线状态","采集管线状态","Info")}<small>#${D.refreshSeq}</small></div><div class="note"><span class="dot"></span>${__AG_TR__(null,"宿主 DB 只读通道连通正常 · Shadow DOM 60 fps","宿主 DB 只读通道连通正常 · Shadow DOM 60 fps","Main DB · Shadow DOM 60 fps")}</div></div></div></div>`;
+        return `<div class="alt-wrap"><div class="hyb-strip">${kpis.map(([k, v, s, to]) => `<button type="button" class="hyb-kpi${state.node === to ? ' is-sel' : ''}" data-fsp-f="${to}" aria-expanded="${state.node === to ? 'true' : 'false'}"><small>${esc(k)}</small><strong>${esc(v)}</strong><em>${esc(s)}</em></button>`).join('')}</div><div class="hyb-cols"><div class="hyb-pane"><div class="item">${c12Svg('alert')}${__AG_TR__(null,"诊断重点","诊断重点","breakretry")}<small>${badCnt ? 2 : 1}${__AG_TR__(null," 项"," 项"," items")}</small></div><div class="diag-list"><button type="button" class="diag-item${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><span class="dot ${badCnt ? 'bad' : ''}"></span><div class="diag-item-main"><b>${badCnt ? __AG_TR__(null,"存在不可读附件需重扫","存在不可读附件需重扫","retry") : __AG_TR__(null,"所有附件均可读取","所有附件均可读取","Info")}</b><small>${__AG_TR__(null,"点击在右侧抽屉核查对应请求与采样","点击在右侧抽屉核查对应请求与采样","Info")}</small></div><span class="tag ${badCnt ? 'fsp-bad' : 'fsp-ok'}">${badCnt ? __AG_TR__(null,"异常","异常","Anomalies") : __AG_TR__(null,"正常","正常","Info")}</span></button></div></div><div class="hyb-pane"><div class="item">${c12Svg('pipe')}${__AG_TR__(null,"采集管线状态","采集管线状态","Info")}<small>#${D.refreshSeq}</small></div><div class="note"><span class="dot"></span>${__AG_TR__(null,"宿主 DB 只读通道连通正常 · Shadow DOM 60 fps","宿主 DB 只读通道连通正常 · Shadow DOM 60 fps","Main DB · Shadow DOM 60 fps")}</div></div></div></div>`;
       }
       if (state.viz === 'pipeline') {
         const nodes = [['renderer', __AG_TR__(null,"客户端渲染层","客户端渲染层","Info"), msStr(D.frameMs), '60 fps', 'ok'], ['ipc', __AG_TR__(null,"本地 IPC","本地 IPC","IPC"), msStr(D.latency), `#${D.refreshSeq}`, D.latency > 16.7 ? 'wa' : 'ok'], ['ls', 'language_server', '18.2ms', __AG_TR__(null,"宿主 DB","宿主 DB","Main DB"), 'ok'], ['gateway', __AG_TR__(null,"CloudCode 网关","CloudCode 网关","CloudCode"), '85.7%', 'HTTP/2', 'ok'], ['safety', __AG_TR__(null,"工具安全审查","工具安全审查","Info"), __AG_TR__(null,"本地直通","本地直通","Info"), __AG_TR__(null,"0 阻断","0 阻断","0 break"), 'ok'], ['mcp', __AG_TR__(null,"MCP 与子代理","MCP 与子代理","MCP"), __AG_TR__(null,"在线","在线","Info"), `${D.attachments.length}${__AG_TR__(null," 附件"," 附件","Info")}`, badCnt ? 'wa' : 'ok']];
-        return `<div class="alt-wrap" data-testid="fsp-tech-pipeline"><div class="pip-rail">${nodes.map(([id, nm, val, sub, st]) => `<button type="button" class="pip-node" data-fsp-f="node:${id}"><div class="pip-n-hd"><span class="dot${st === 'wa' ? ' wa' : ''}"></span>${esc(nm)}</div><div class="pip-n-val">${esc(val)}</div><div class="pip-n-sub">${esc(sub)}</div></button>`).join('')}</div></div>`;
+        return `<div class="alt-wrap" data-testid="fsp-tech-pipeline"><div class="pip-rail">${nodes.map(([id, nm, val, sub, st]) => `<button type="button" class="pip-node${state.node === `node:${id}` ? ' is-sel' : ''}" data-fsp-f="node:${id}" aria-expanded="${state.node === `node:${id}` ? 'true' : 'false'}"><div class="pip-n-hd"><span class="dot${st === 'wa' ? ' wa' : ''}"></span>${esc(nm)}</div><div class="pip-n-val">${esc(val)}</div><div class="pip-n-sub">${esc(sub)}</div></button>`).join('')}</div></div>`;
       }
-      return `<div class="alt-wrap" data-testid="fsp-tech-triage"><div class="tri-cols"><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"空间归因 Top 3","空间归因 Top 3","Top 3")}</b><small>${kTok(D.contextUsed)}</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="dim:ctx"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"系统提示与规则底座","系统提示与规则底座","Info")}</span><span class="tri-num">34.0%</span></div><div class="mbar"><i style="width:68%;background:var(--amber)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"耗时归因 Top 3","耗时归因 Top 3","dur Top 3")}</b><small>IPC ${msStr(D.latency)}</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="req:38"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"采集延迟与工具链路","采集延迟与工具链路","Info")}</span><span class="tri-num">${msStr(D.latency)}</span></div><div class="mbar"><i style="width:52%;background:var(--sea)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"成本与附件 Top 3","成本与附件 Top 3","Top 3")}</b><small>${D.attachments.length}${__AG_TR__(null," 项"," 项"," items")}</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="req:38"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"会话附件核验","会话附件核验","Info")}</span><span class="tri-num">${badCnt ? `${badCnt}${__AG_TR__(null," 异常"," 异常","Anomalies")}` : __AG_TR__(null,"全部可读","全部可读","Info")}</span></div><div class="mbar"><i style="width:40%;background:var(--${badCnt ? 'red' : 'ok'})"></i></div></button></div></div></div></div>`;
+      return `<div class="alt-wrap" data-testid="fsp-tech-triage"><div class="tri-cols"><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"空间归因 Top 3","空间归因 Top 3","Top 3")}</b><small>${kTok(D.contextUsed)}</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'dim:ctx' ? ' is-sel' : ''}" data-fsp-f="dim:ctx" aria-expanded="${state.node === 'dim:ctx' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"系统提示与规则底座","系统提示与规则底座","Info")}</span><span class="tri-num">34.0%</span></div><div class="mbar"><i style="width:68%;background:var(--amber)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"耗时归因 Top 3","耗时归因 Top 3","dur Top 3")}</b><small>IPC ${msStr(D.latency)}</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"采集延迟与工具链路","采集延迟与工具链路","Info")}</span><span class="tri-num">${msStr(D.latency)}</span></div><div class="mbar"><i style="width:52%;background:var(--sea)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>${__AG_TR__(null,"成本与附件 Top 3","成本与附件 Top 3","Top 3")}</b><small>${D.attachments.length}${__AG_TR__(null," 项"," 项"," items")}</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">${__AG_TR__(null,"会话附件核验","会话附件核验","Info")}</span><span class="tri-num">${badCnt ? `${badCnt}${__AG_TR__(null," 异常"," 异常","Anomalies")}` : __AG_TR__(null,"全部可读","全部可读","Info")}</span></div><div class="mbar"><i style="width:40%;background:var(--${badCnt ? 'red' : 'ok'})"></i></div></button></div></div></div></div>`;
     }
 
     function render() {
@@ -31759,13 +32293,13 @@
         renPeak: hostDg.renStat ? hostDg.renStat.max : 0,
         spikes: hostDg.spikes || []
       } : null);
-      const rangeOpen = state.node === 'trange:selection' || Boolean(hostDg);
+      const rangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
       const rangeBarHtml = rg ? `<div class="range-bar" data-testid="fsp-ipc-brush-diagbar">
         <span class="range-bar-win"><span class="range-bar-dot"></span>${Number(rg.from).toFixed(1)}s ~ ${Number(rg.to).toFixed(1)}s · ${rg.items.length}${__AG_TR__(null," 点"," 点","Info")}</span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">${__AG_TR__(null,"IPC 均","IPC 均","IPC")}<strong>${msStr(rg.ipcAvg)}</strong></span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">${__AG_TR__(null,"渲染峰","渲染峰","Info")}<strong>${msStr(rg.renPeak)}</strong></span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">${__AG_TR__(null,"超 16.7ms 预算<strong class=\"","超 16.7ms 预算<strong class=\"","16.7ms Budget<strong class=\"")}${rg.spikes.length ? 'fsp-bad' : 'fsp-ok'}">${rg.spikes.length}${__AG_TR__(null," 次"," 次"," ")}</strong></span>
-        <span class="range-bar-act"><button type="button" class="range-bar-open${rangeOpen ? ' is-active' : ''}" data-a="open-range"${rangeOpen ? ' disabled' : ''}>${esc(rangeOpen ? tx('c12.drawer.openedRange', "Drawer Open") : tx('c12.drawer.openRange', "Open Drawer ›"))}</button><button type="button" class="range-bar-clear" data-a="clear-range" data-fsp-act="clearipcbrush">${c12Svg('close')}</button></span>
+        <span class="range-bar-act"><button type="button" class="range-bar-open${rangeOpen ? ' is-active' : ''}" data-a="open-range" aria-expanded="${rangeOpen ? 'true' : 'false'}">${esc(rangeOpen ? tx('c12.drawer.openedRange', "Drawer Open") : tx('c12.drawer.openRange', "Open Drawer ›"))}</button><button type="button" class="range-bar-clear" data-a="clear-range" data-fsp-act="clearipcbrush">${c12Svg('close')}</button></span>
       </div>` : '';
 
       const overBudgetTotal = D.samples.filter(s => s.latencyMs > 16.7).length;
@@ -31794,7 +32328,7 @@
 
       const attPaneHtml = `<div class="fsp-pane">
         <div class="item">${c12Svg('att')}${esc(tx('c12.pane.att', "Attachments"))}<small>${readableCnt} / ${D.attachments.length} ${esc(tx('c12.readable', "Readable"))}</small></div>
-        <table class="fsp-tbl" data-fsp-table="tech_att"><thead><tr><th>${__AG_TR__(null,"附件","附件","Info")}</th><th>${__AG_TR__(null,"状态","状态","Info")}</th><th>Token</th><th>${__AG_TR__(null,"请求","请求","Req")}</th></tr></thead><tbody>${D.attachments.slice(0, 20).map(a => `<tr class="${a.unreadable ? 'fsp-warnrow' : ''}"${a.reqNum ? ` data-fsp-f="req:${a.reqNum}" tabindex="0"` : ''}><td><span class="bar">${c12Svg(a.icon)}${esc(a.name)}</span></td><td><span class="${a.unreadable ? 'fsp-bad' : 'fsp-ok'}">${esc(a.unreadable ? tx('c12.unreadable', "Unreadable") : tx('c12.readable', "Readable"))}</span></td><td>${a.unreadable ? '—' : fmtInt(a.tokens)}</td><td>${a.reqNum ? `R${a.reqNum}` : '—'}</td></tr>`).join('')}</tbody></table>
+        <table class="fsp-tbl" data-fsp-table="tech_att"><thead><tr><th>${__AG_TR__(null,"附件","附件","Info")}</th><th>${__AG_TR__(null,"状态","状态","Info")}</th><th>Token</th><th>${__AG_TR__(null,"请求","请求","Req")}</th></tr></thead><tbody>${D.attachments.slice(0, 20).map(a => `<tr class="${a.unreadable ? 'fsp-warnrow' : ''}${a.reqNum && state.node === `req:${a.reqNum}` ? ' sel' : ''}"${a.reqNum ? ` data-fsp-f="req:${a.reqNum}" tabindex="0" aria-selected="${state.node === `req:${a.reqNum}` ? 'true' : 'false'}"` : ''}><td><span class="bar">${c12Svg(a.icon)}${esc(a.name)}</span></td><td><span class="${a.unreadable ? 'fsp-bad' : 'fsp-ok'}">${esc(a.unreadable ? tx('c12.unreadable', "Unreadable") : tx('c12.readable', "Readable"))}</span></td><td>${a.unreadable ? '—' : fmtInt(a.tokens)}</td><td>${a.reqNum ? `R${a.reqNum}` : '—'}</td></tr>`).join('')}</tbody></table>
         <div class="note">${badAtt ? `<span class="fsp-bad">${badAtt}${__AG_TR__(null," 项附件读取异常"," 项附件读取异常","items")}</span>` : `<span class="ok">${__AG_TR__(null,"附件均可读取","附件均可读取","Info")}</span>`}<span class="sp">${fmtInt(attTotTok)} Token</span></div>
       </div>`;
 
@@ -31803,7 +32337,8 @@
         : `<div class="fsp-pane">${pipePaneInner}</div>${fieldsPaneHtml}${attPaneHtml}`;
 
       const lastReq = D.requests[D.requests.length - 1];
-      const footHtml = `<div class="foot flex"><span class="muted">${__AG_TR__(null,"90s 采集窗口 · ","90s 采集窗口 · ","90s window · ")}${overBudgetTotal ? `${overBudgetTotal}${__AG_TR__(null," 次超预算"," 次超预算"," over budget")}` : __AG_TR__(null,"全部达标","全部达标","All within budget")}</span><span class="sp"></span><button type="button" data-fsp-f="flag:cache_break">${__AG_TR__(null,"断缓归因 ›","断缓归因 ›","Cache breaks ›")}</button><button type="button" data-fsp-f="req:${lastReq ? lastReq.n : 38}${__AG_TR__(null,"\">请求 R","\">请求 R","\"> R")}${lastReq ? lastReq.n : 38} ›</button></div>`;
+      const lastReqKey = `req:${lastReq ? lastReq.n : 38}`;
+      const footHtml = `<div class="foot flex"><span class="muted">${__AG_TR__(null,"90s 采集窗口 · ","90s 采集窗口 · ","90s window · ")}${overBudgetTotal ? `${overBudgetTotal}${__AG_TR__(null," 次超预算"," 次超预算"," over budget")}` : __AG_TR__(null,"全部达标","全部达标","All within budget")}</span><span class="sp"></span><button type="button" data-fsp-f="flag:cache_break" aria-expanded="${state.node === 'flag:cache_break' ? 'true' : 'false'}">${__AG_TR__(null,"断缓归因 ›","断缓归因 ›","Cache breaks ›")}</button><button type="button" data-fsp-f="${lastReqKey}" aria-expanded="${state.node === lastReqKey ? 'true' : 'false'}">${__AG_TR__(null,"请求 R","请求 R"," R")}${lastReq ? lastReq.n : 38} ›</button></div>`;
 
       const classicBody = `<div class="chart">
           <div class="metrics"><b>${__AG_TR__(null,"采集延迟","采集延迟","IPC Latency")}</b><span class="legend flex"><i class="sea"></i>IPC <strong>${msStr(D.latency)}</strong></span><span class="legend flex"><i class="wa"></i>${__AG_TR__(null,"渲染 ","渲染 ","Render")}<strong>${msStr(D.frameMs)}</strong></span>${overBudgetTotal ? `<span class="fsp-bad">${overBudgetTotal}${__AG_TR__(null," 次超预算"," 次超预算"," over budget")}</span>` : ''}<span class="muted sp">${__AG_TR__(null,"90s · 预算 16.7ms","90s · 预算 16.7ms","90s · Budget 16.7ms")}</span></div>
@@ -31895,8 +32430,17 @@
       if (vBtn) { state.viz = vBtn.dataset.viz; render(); return; }
       const fNode = e.target.closest('[data-fsp-f]');
       if (fNode && fNode.dataset.fspF) {
-        if (state.node && state.node !== fNode.dataset.fspF) state.history.push(state.node);
-        state.node = fNode.dataset.fspF;
+        const inDrawer = Boolean(fNode.closest('#fsp-drawer'));
+        const nextNode = fNode.dataset.fspF;
+        if (!inDrawer && state.node === nextNode) {
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          return;
+        }
+        if (state.node && state.node !== nextNode) state.history.push(state.node);
+        state.node = nextNode;
         render();
         if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
         return;
@@ -31904,25 +32448,87 @@
       const dAct = e.target.closest('[data-dact]');
       if (dAct) {
         const a = dAct.dataset.dact;
-        if (a === 'close') { state.node = null; state.history = []; render(); return; }
+        if (a === 'close') { state.node = null; state.history = []; render(); if (options.onOpenDrawer) options.onOpenDrawer(null, state.range); return; }
         if (a === 'back') { state.node = state.history.pop() || null; render(); return; }
         if (a === 'iso') { state.isolated = !state.isolated; render(); return; }
         if (a === 'back-range') { state.node = 'trange:selection'; render(); return; }
         if (a === 'clear-range') { state.range = null; if (state.node === 'trange:selection') state.node = null; render(); return; }
       }
-      if (e.target.id === 'fsp-drawer-backdrop') { state.node = null; render(); return; }
+      if (e.target.id === 'fsp-drawer-backdrop') { state.node = null; state.history = []; render(); if (options.onOpenDrawer) options.onOpenDrawer(null, state.range); return; }
       const actBtn = e.target.closest('[data-a]');
       if (actBtn) {
         const a = actBtn.dataset.a;
         if (a === 'exp') { state.expanded = !state.expanded; render(); return; }
-        if (a === 'open-range') { state.node = 'trange:selection'; render(); return; }
+        if (a === 'open-range') {
+          const isRangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
+          if (isRangeOpen) {
+            state.node = null;
+            state.history = [];
+            render();
+            if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          } else {
+            state.node = 'trange:selection';
+            render();
+            if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
+          }
+          return;
+        }
         if (a === 'clear-range') { state.range = null; if (state.node === 'trange:selection') state.node = null; render(); return; }
         if (a === 'rf') { state.D.refreshSeq += 1; render(); if (options.onRefresh) options.onRefresh(); return; }
         if (a === 'fs' && options.onMaximize) { options.onMaximize(); return; }
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        if (state.node) {
+          e.preventDefault();
+          e.stopPropagation();
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          return;
+        }
+        if (state.range) {
+          e.preventDefault();
+          e.stopPropagation();
+          state.range = null;
+          render();
+        }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const fRow = e.target.closest && e.target.closest('tr[data-fsp-f]');
+      if (fRow) {
+        e.preventDefault();
+        e.stopPropagation();
+        fRow.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="ipclat"]');
+      if (cv && state.range) {
+        e.preventDefault();
+        e.stopPropagation();
+        const isRangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
+        if (isRangeOpen) {
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+        } else {
+          state.node = 'trange:selection';
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
+        }
+      }
+    };
+
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? observeCardResizeC(el, () => render()) : null;
     render();
 
@@ -31979,7 +32585,7 @@
         render();
       },
       getState() { return { viz: state.viz, node: state.node, range: state.range ? { from: state.range.from, to: state.range.to, count: state.range.items.length, spikes: state.range.spikes.length } : null, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); }
+      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKeyDown); if (ro) ro.disconnect(); }
     };
   }
 
@@ -33101,7 +33707,7 @@
       </g>`;
 
           const nCls = ['topo-node', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
+          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
         <rect class="topo-node-bg" x="${sx}" y="${sy - 17}" width="160" height="34" rx="8"/>
         <g transform="translate(${sx + 5},${sy - 13})">${botSVG(ag.roleType, ag.botState, ag.colorVar, 26)}</g>
         <text x="${sx + 36}" y="${sy - 2}" fill="var(--t1)" font-size="10.5" font-weight="450">${escHtml(ag.label.slice(0, 8))}</text>
@@ -33110,7 +33716,7 @@
         });
       }
 
-      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
+      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-pressed="${mSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
     <rect class="topo-node-bg" x="14" y="${my - 36}" width="164" height="72" rx="11"/>
     <g transform="translate(22,${my - 20})">${botSVG('coordinator', mainAg.botState, mainAg.colorVar, 40)}</g>
     <text x="68" y="${my - 11}" fill="var(--t1)" font-size="11.5" font-weight="450">${escHtml(mainAg.label)}</text>
@@ -33169,7 +33775,7 @@
         const pilotHtml = ag.botState === 'working'
           ? `<span class="lane-pilot moving" style="left:${rightPct.toFixed(1)}%;--c:var(${ag.colorVar})">${botSVG(ag.roleType, 'working', ag.colorVar, 20, { noOrbit: true })}</span>`
           : '';
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="lane-hd">
         ${botSVG(ag.roleType, ag.botState, ag.colorVar, 24, { noOrbit: true })}
         <div class="lane-hd-tx">
@@ -33230,7 +33836,7 @@
         const tokW = clamp((ag.totalTokens / maxTok) * 100, 6, 100).toFixed(1);
         const spdW = clamp((ag.tokPerSec / maxSpd) * 100, 8, 100).toFixed(1);
         const cls = ['bw-row', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="bw-top">
         <span class="bw-nm"><i style="--c:var(${ag.colorVar})"></i>${escHtml(ag.label)}</span>
         <span class="bw-val">${fmtTok(ag.totalTokens)}<small>· ${ag.tokPerSec} tok/s · ${ag.toolCalls} ${escHtml(t('c11.toolUnit'))}</small></span>
@@ -34447,7 +35053,7 @@
     }
 
     function toggleAgentFilter(name) {
-      if (st.filter.agent === name && !st.filter.trange) {
+      if (st.filter.agent === name) {
         st.filter.agent = null;
         st.filter.agents = null;
       } else {
@@ -34700,13 +35306,18 @@
 
     const onCardKeyDown = (e) => {
       if (e.key === 'Escape' && hasAnyFilter()) {
+        e.preventDefault();
+        e.stopPropagation();
         clearFilter();
         return;
       }
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
       const el = e.target.closest('[data-ag]');
-      if (el) {
+      if (el && String(el.tagName || '').toUpperCase() !== 'BUTTON') {
         e.preventDefault();
+        e.stopPropagation();
         const nm = el.getAttribute('data-ag');
         if (nm) toggleAgentFilter(nm);
       }

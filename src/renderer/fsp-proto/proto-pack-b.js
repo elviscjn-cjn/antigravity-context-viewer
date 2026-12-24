@@ -1431,14 +1431,32 @@
       return `<div class="tr-w${fh ? ' fix' : ''}"${st}>${body}${emp}</div>`;
     }
 
+    function hasTextSel04() {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function notifySel04() {
+      if (inst.opts.hostManaged && typeof inst.opts.onFilterChange === 'function' && inst.st.sel == null) {
+        inst.opts.onFilterChange({ sel: null });
+      }
+    }
+
     function focusSeg() {
       const s = inst.st.sel != null ? segById(inst.st.sel) : null;
       if (s) return { s, auto: '' };
-      const L = liveSeg();
-      if (L) return { s: L, auto: '自动跟随正在运行的一段' };
-      const P = segs().filter((x) => !x.par);
-      if (!P.length) return { s: null, auto: '' };
-      return { s: P.reduce((a, b) => (b.kind !== 'text' && b.d > a.d ? b : a), P[0]), auto: '自动选中本轮最慢一段' };
+      if (inst.st.rangeInspect && inst.st.range && Array.isArray(inst.st.range.ids) && inst.st.range.ids.length) {
+        const idSet = new Set(inst.st.range.ids);
+        const ranged = segs().filter((x) => idSet.has(x.id));
+        if (ranged.length) {
+          return { s: ranged.reduce((a, b) => (b.kind !== 'text' && b.d > a.d ? b : a), ranged[0]), auto: '' };
+        }
+      }
+      return { s: null, auto: '' };
     }
     function sizeCell(s) {
       if (s.kind === 'ttft') return `${c04Tk(s.ctx)} · ${c04PctS(s.hit || 0)}`;
@@ -1491,7 +1509,7 @@
       if (th || txSeg) kvs.push(['输出 Token', `思考 ${th ? (th.tok || 0) : 0} · 正文 ${txSeg ? (txSeg.tok || 0) : 0}`, false]);
       kvs.push(['模型', s.model || (s.par && s.kind === 'bg' ? '本地进程' : inst.D.modelMain), false]);
       const at = attribution(s, gs);
-      return `<div class="pane fsp-pane"><div class="phdr">${esc(tFn('b.c04.drawerTitle', '内核解剖'))}<span>${esc(s.par ? s.name : s.g === 0 ? '发请求前' : `S${s.g}`)} · 段 #${s.id}</span></div><div class="dw">` +
+      return `<div class="pane fsp-pane" data-c04-inspector="1"><div class="phdr">${esc(tFn('b.c04.drawerTitle', '内核解剖'))}<span>${esc(s.par ? s.name : s.g === 0 ? '发请求前' : `S${s.g}`)} · 段 #${s.id}</span></div><div class="dw">` +
         laneTblHtml +
         `<div class="dw-h"><b>${esc(s.name)}</b>${c04Tag(`L${s.L} ${layerShort(s.L)}`, Ly.v)}<strong class="${c04SlowSeg(s) ? 'wa' : ''}">${c04Fd(s.d)}${s.live ? '…' : ''}</strong></div>` +
         `<div class="dw-s">${c04Fo(s.s)} → ${c04Fo(s.s + s.d)} · ${esc(tFn('b.c04.turnN', '第 {n} 轮', { n: inst.D.S.turn || 1 }))}${auto ? ' · ' + auto : ''}</div>` +
@@ -1514,7 +1532,8 @@
       const left = `<div class="pane fsp-pane"><div class="phdr">${esc(tFn('b.c04.ledgerTitle', '步骤原子流水'))}<span>${esc(sub)}</span><span class="sp-f"></span>` +
         `<span class="srch">${C04_IC.search}<input data-q type="text" value="${esc(inst.st.q)}" placeholder="${esc(tFn('b.c04.searchPh', '搜索步骤 / 工具'))}" aria-label="${esc(tFn('b.c04.searchPh', '搜索步骤 / 工具'))}" spellcheck="false" autocomplete="off"><button class="sx" data-a="qx" aria-label="${esc(tFn('b.common.clear', '清除'))}" title="${esc(tFn('b.common.clear', '清除'))}"${inst.st.q ? '' : ' hidden'}>${C04_IC.x}</button></span></div>` +
         `<div class="tb"><table><thead><tr><th class="l">${esc(tFn('b.c04.col.seg', '段'))}</th><th>${esc(tFn('b.c04.col.start', '起始'))}</th><th class="l">${esc(tFn('b.c04.col.layer', '层'))}</th><th class="l">${esc(tFn('b.c04.col.step', '步骤'))}</th><th>${esc(tFn('b.c04.col.dur', '耗时'))}</th><th>${esc(tFn('b.c04.col.vol', '体积'))}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
-      return `<div class="ldg fsp-split2">${left}${drawerHTML()}</div>`;
+      const hasInspector = Boolean(focusSeg().s);
+      return hasInspector ? `<div class="ldg fsp-split2">${left}${drawerHTML()}</div>` : `<div class="ldg">${left}</div>`;
     }
 
     function xsHTML() {
@@ -2083,6 +2102,7 @@
         const from = G.rubber ? Object.assign({}, G.rubber) : null;
         const S = closure04(G.bars, brushInit04(G, B)), ks = S ? [...S] : [];
         inst.st.brush = null; setRange04(ks.map((k) => G.bars[k].s.id)); inst.st.zoom = null;
+        inst.st.rangeInspect = Boolean(inst.st.range && inst.st.range.ids && inst.st.range.ids.length);
         const now = performance.now();
         inst.snap = from && inst.st.range && !isReducedMotion() ? { from, t0: now } : null;
         inst.fade = from && !inst.st.range && !isReducedMotion() ? { box: from, t0: now, dur: EMPTY_FADE_MS } : null;
@@ -2094,10 +2114,17 @@
         if (k >= 0) {
           const n = G.bars[k].s.id;
           inst.st.sel = inst.st.sel === n ? null : n;
+          if (inst.st.sel == null) {
+            inst.st.rangeInspect = false;
+            B.el._hit = null;
+          } else {
+            B.el._hit = `step:${n}`;
+          }
           inst.st.scrollSel = true;
           if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+          notifySel04();
         } else if (inst.st.range && B.mode === 'new') {
-          fadeRange04(); inst.st.range = null;
+          fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false;
         } else { redraw04(); return; }
       }
       render();
@@ -2109,7 +2136,7 @@
         if (k === 'fold' && typeof inst.opts.onFold === 'function') { inst.opts.onFold(true); return; }
         if (k === 'unfold' && typeof inst.opts.onFold === 'function') { inst.opts.onFold(false); return; }
         if (k === 'fs' && typeof inst.opts.onFullscreen === 'function') { inst.opts.onFullscreen(inst.tier !== 'FS'); return; }
-        if (k === 'clr') { if (inst.st.range) fadeRange04(); inst.st.range = null; inst.st.layer = null; inst.st.zoom = null; render(); }
+        if (k === 'clr') { if (inst.st.range) fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false; inst.st.layer = null; inst.st.zoom = null; render(); }
         else if (k === 'zoom') { zoomIn04(); render(); }
         else if (k === 'unzoom') { zoomOut04(); render(); }
         else if (k === 'qx') { inst.st.q = ''; render(); const inp = inst.el.querySelector('input[data-q]'); if (inp) inp.focus(); }
@@ -2123,10 +2150,19 @@
         inst.st.open.has(g2) ? inst.st.open.delete(g2) : inst.st.open.add(g2);
         render(); return;
       }
-      if (sid) { const n = +sid.dataset.sid; inst.st.sel = inst.st.sel === n ? null : n; inst.st.scrollSel = true; render(); }
+      if (sid) {
+        const n = +sid.dataset.sid;
+        inst.st.sel = inst.st.sel === n ? null : n;
+        if (inst.st.sel == null) inst.st.rangeInspect = false;
+        inst.st.scrollSel = true;
+        if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+        notifySel04();
+        render();
+      }
     };
     const onElClick = (e) => {
-      if (e.target.closest('canvas[data-fsp-v="trace"]') || e.target.closest('input')) return;
+      if (e.target.closest('canvas[data-fsp-v="trace"]') || e.target.closest('input') || e.target.closest('[data-c04-inspector], .dw')) return;
+      if (hasTextSel04()) return;
       act04(e.target);
     };
     const onElInput = (e) => {
@@ -2135,14 +2171,32 @@
     const onElKeyDown = (e) => {
       if (inst.ptr) { inst.ptr = false; inst.el.querySelectorAll('canvas.pf').forEach((v) => v.classList.remove('pf')); }
       if (e.target.matches && e.target.matches('input[data-q]')) { if (e.key === 'Escape' && inst.st.q) { e.preventDefault(); inst.st.q = ''; render(); } return; }
+      if (e.target.closest && e.target.closest('.tw[data-tg], [data-c04-inspector], .dw')) return;
       const row = e.target.closest && e.target.closest('tr.r, .tn.c');
       const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="trace"]');
-      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act04(row); return; }
+      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); act04(row); return; }
       if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault();
         const allR = [...row.parentElement.querySelectorAll(row.tagName === 'TR' ? 'tr.r' : '.tn.c')], i = allR.indexOf(row);
         const nx = allR[i + (e.key === 'ArrowDown' ? 1 : -1)];
         if (nx) nx.focus();
+        return;
+      }
+      if (cv && (e.key === 'Enter' || e.key === ' ')) {
+        const G = inst.pg; if (!G || !G.bars.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (inst.st.sel != null) {
+          inst.st.sel = null;
+          inst.st.rangeInspect = false;
+        } else {
+          const idx = inst.st.hov != null && G.bars[inst.st.hov] ? inst.st.hov : G.bars.length - 1;
+          inst.st.sel = G.bars[idx].s.id;
+          inst.st.scrollSel = true;
+        }
+        if (typeof inst.opts.onSelect === 'function') inst.opts.onSelect({ card: 'execution-trace', segId: inst.st.sel });
+        notifySel04();
+        render();
         return;
       }
       if (cv && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
@@ -2163,11 +2217,13 @@
       if (e.key === 'Escape') {
         hideTip04();
         if (inst.st.brush) { const B = inst.st.brush; try { B.el.releasePointerCapture(B.pid); } catch (_) {} inst.st.brush = null; redraw04(); return; }
-        if (inst.st.sel != null) inst.st.sel = null;
+        if (inst.st.sel != null) { inst.st.sel = null; inst.st.rangeInspect = false; notifySel04(); }
         else if (inst.st.zoom) zoomOut04();
-        else if (inst.st.range) { fadeRange04(); inst.st.range = null; }
+        else if (inst.st.range) { fadeRange04(); inst.st.range = null; inst.st.rangeInspect = false; }
         else if (inst.st.layer) inst.st.layer = null;
         else return;
+        e.preventDefault();
+        e.stopPropagation();
         render();
       }
     };
@@ -2640,7 +2696,7 @@
       const A = E.alert;
       return tableHTML('t', cols, E.n ? E.dims : [], (d) => {
         const on = inst.st.tok === d.k, hl = inst.st.hovTok === d.k && !on, wr = d.k === 'cache_write' && A.warn;
-        return `<tr class="r${on ? ' sel' : ''}${hl ? ' hl' : ''}${wr ? ' wr' : ''}" style="--c:var(${d.v})" tabindex="0" data-f="tok:${d.k}" data-fsp-f="tok:${d.k}" aria-pressed="${on}">` +
+        return `<tr class="r${on ? ' sel' : ''}${hl ? ' hl' : ''}${wr ? ' wr' : ''}" style="--c:var(${d.v})" tabindex="0" data-f="tok:${d.k}" data-fsp-f="tok:${d.k}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}">` +
           `<td class="c-n"><span class="dt" style="--c:var(${d.v})"></span>${esc(d.l)}${wr ? `<span class="rw sm" data-tip="${esc(rwTip(A))}">${A.multS}×</span>` : ''}</td>` +
           `<td class="c-v">${c05FK(d.tok)}</td><td>${c05FPct(d.pct)}</td>${rich ? `<td>${!E.n ? '—' : d.rate == null ? `<span class="mu">${esc(tFn('b.c05.unpriced', '未定价'))}</span>` : c05FRate(d.rate)}</td>` : ''}<td class="c-v">${costCell(E, d.cost)}</td></tr>`;
       }, tFn('b.c05.noTokRows', '本会话还没有请求 · 暂无 Token 账单'));
@@ -2663,7 +2719,7 @@
         const unp = tFn('b.c05.unpriced', '未定价');
         const cost = r.costV == null ? `<span class="mu">${esc(unp)}</span>` : c05FUSD(r.costV, unp) + (r.unpriced ? '<span class="mu">*</span>' : '');
         const dotHtml = on ? `<span class="mdt" style="--mc:${mc}"></span>` : '';
-        return `<tr class="r${on ? ' sel' : ''}" style="--mc:${mc}" tabindex="0" data-f="model:${esc(r.model)}" data-fsp-f="model:${esc(r.model)}" aria-pressed="${on}" title="${esc(r.model)} · 点击按该模型独立显色">` +
+        return `<tr class="r${on ? ' sel' : ''}" style="--mc:${mc}" tabindex="0" data-f="model:${esc(r.model)}" data-fsp-f="model:${esc(r.model)}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}" title="${esc(r.model)} · 点击按该模型独立显色">` +
           `<td class="c-n">${dotHtml}${esc(nm)}</td>${rich ? `<td>${r.n}</td>` : ''}<td class="c-v">${c05FK(r.total)}</td>` +
           `<td><span class="hp" style="--c:var(--lv${c05LvOf(r.hit)})">${c05FPct(r.hit)}</span></td><td class="c-v">${cost}</td></tr>`;
       }, inst.st.model ? tFn('b.c05.noModelMatch', '当前筛选下没有该模型的请求') : tFn('b.c05.noModelRows', '暂无模型用量'));
@@ -2710,7 +2766,7 @@
         const cls3 = dk === 'cache' ? ` class="dim-hi"${hiStyle}` : '';
         const cls4 = dk === 'thinking' || dk === 'out' ? ` class="dim-hi"${hiStyle}` : '';
         const cls5 = d ? ` class="c-v dim-hi"${hiStyle}` : ' class="c-v"';
-        return `<tr class="r${on ? ' sel' : ''}${lo ? ' wr' : ''}" tabindex="0" data-f="req:${r.n}" data-fsp-f="req:${r.n}" aria-pressed="${on}">` +
+        return `<tr class="r${on ? ' sel' : ''}${lo ? ' wr' : ''}" tabindex="0" data-f="req:${r.n}" data-fsp-f="req:${r.n}" aria-pressed="${on}" aria-selected="${on ? 'true' : 'false'}">` +
           `<td class="c-n">R${r.n}${lo ? `<span class="lo" title="缓存命中 ${c05FPct(r.hit)}">${esc(tFn('b.c05.lowHit', '低命中'))} ${c05FPct0(r.hit)}</span>` : ''}</td>` +
           `<td${cls2}>${c05FK(v2)}</td><td${cls3}>${c05FK(v3)}</td><td${cls4}>${c05FK(v4)}</td><td${cls5}>${dc == null ? `<span class="mu">${esc(unp)}</span>` : c05FUSD(dc, unp)}</td></tr>`;
       }, tFn('b.c05.noTopRows', '当前作用范围内没有请求'));
@@ -3469,11 +3525,24 @@
       cv.addEventListener('keydown', (e) => {
         const G = inst.pg; if (!G || !G.bars.length) return;
         if (e.key === 'Escape') {
+          e.preventDefault();
           e.stopPropagation();
           if (inst.st.range || inst.st.zoom) clearRange05();
           else if (inst.st.sel != null) { inst.st.sel = null; render(); }
           else if (inst.st.tok) setTok(null, { instant: true });
           else if (inst.st.model) { inst.st.model = null; render(); }
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (inst.st.sel != null) {
+            inst.st.sel = null;
+          } else {
+            const idx = inst.st.hov != null && G.bars[inst.st.hov] ? inst.st.hov : G.bars.length - 1;
+            inst.st.sel = G.bars[idx].n;
+          }
+          render();
           return;
         }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -3586,12 +3655,17 @@
     const onElClick = (e) => onAct05(e.target, e.detail === 0);
     const onElKeyDown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        const tag = String(e.target && e.target.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
         const tr = e.target.closest('tr[data-f]');
-        if (tr) { e.preventDefault(); onAct05(tr, true); }
+        if (tr) {
+          if (inst.opts.hostManaged && tr.closest('[data-fsp-dim],[data-fsp-f]')) return;
+          e.preventDefault(); e.stopPropagation(); onAct05(tr, true);
+        }
       } else if (e.key === 'Escape') {
-        if (inst.st.range || inst.st.zoom) clearRange05();
-        else if (inst.st.tok) setTok(null, { instant: true });
-        else if (inst.st.model || inst.st.sel != null) { inst.st.model = null; inst.st.sel = null; render(); }
+        if (inst.st.range || inst.st.zoom) { e.preventDefault(); e.stopPropagation(); clearRange05(); }
+        else if (inst.st.tok) { e.preventDefault(); e.stopPropagation(); setTok(null, { instant: true }); }
+        else if (inst.st.model || inst.st.sel != null) { e.preventDefault(); e.stopPropagation(); inst.st.model = null; inst.st.sel = null; render(); }
       }
     };
     const onElPointerOver = (e) => {
@@ -3983,13 +4057,13 @@
       if (so) rows = so.col === 'name' ? (so.dir < 0 ? rows.slice().reverse() : rows) : sortBy06(rows, so, (r, col) => (r.s ? r.s[col] : null));
       const sp = E.sp;
       return `<table class="fsp-tbl" data-t="p"><colgroup><col style="width:34%"><col><col><col><col></colgroup><thead><tr>${th06('p', 'name', tFn('b.c06.col.phase', '阶段'), 'l')}${th06('p', 'avg', tFn('b.c06.col.avg', '均值'))}${th06('p', 'p50', tFn('b.c06.col.p50', 'P50'))}${th06('p', 'p95', tFn('b.c06.col.p95', 'P95'))}${th06('p', 'max', tFn('b.c06.col.max', '峰值'))}</tr></thead><tbody>` +
-        rows.map((r) => `<tr class="r${ph === r.k ? ' on' : ''}" data-ph="${r.k}" tabindex="0"><td class="nm c1"><i class="sk" style="--c:var(${r.col})"></i>${esc(r.l)}</td><td>${c06Fd(r.s && r.s.avg, r.est)}</td><td class="c1">${c06Fd(r.s && r.s.p50, r.est)}</td><td>${c06Fd(r.s && r.s.p95, r.est)}</td><td>${c06Fd(r.s && r.s.max, r.est)}</td></tr>`).join('') +
+        rows.map((r) => `<tr class="r${ph === r.k ? ' on' : ''}" data-ph="${r.k}" tabindex="0" aria-selected="${ph === r.k ? 'true' : 'false'}"><td class="nm c1"><i class="sk" style="--c:var(${r.col})"></i>${esc(r.l)}</td><td>${c06Fd(r.s && r.s.avg, r.est)}</td><td class="c1">${c06Fd(r.s && r.s.p50, r.est)}</td><td>${c06Fd(r.s && r.s.p95, r.est)}</td><td>${c06Fd(r.s && r.s.max, r.est)}</td></tr>`).join('') +
         `<tr class="sh"><th class="l">${esc(tFn('b.c06.col.speed', '速度'))}</th><th>${esc(tFn('b.c06.col.avg', '均值'))}</th><th>${esc(tFn('b.c06.col.p50', 'P50'))}</th><th>${esc(tFn('b.c06.col.p95', 'P95'))}</th><th>${esc(tFn('b.c06.col.min', '最低'))}</th></tr>` +
-        `<tr class="r${ph === 'out' ? ' on' : ''}" data-ph="out" tabindex="0"><td class="nm c1"><i class="sk" style="--c:var(--lv1)"></i>${narrow ? '速度 tok/s' : '生成速度 tok/s'}</td><td>${c06Ft(sp && sp.avg)}</td><td class="c1">${c06Ft(sp && sp.p50)}</td><td>${c06Ft(sp && sp.p95)}</td><td class="${sp && sp.min < 80 ? 'fsp-bad' : sp && sp.min < 160 ? 'fsp-wa' : ''}">${c06Ft(sp && sp.min)}</td></tr></tbody></table>`;
+        `<tr class="r${ph === 'out' ? ' on' : ''}" data-ph="out" tabindex="0" aria-selected="${ph === 'out' ? 'true' : 'false'}"><td class="nm c1"><i class="sk" style="--c:var(--lv1)"></i>${narrow ? '速度 tok/s' : '生成速度 tok/s'}</td><td>${c06Ft(sp && sp.avg)}</td><td class="c1">${c06Ft(sp && sp.p50)}</td><td>${c06Ft(sp && sp.p95)}</td><td class="${sp && sp.min < 80 ? 'fsp-bad' : sp && sp.min < 160 ? 'fsp-wa' : ''}">${c06Ft(sp && sp.min)}</td></tr></tbody></table>`;
     }
     function tTool(E) {
       const f = inst.st.filter, list = sortBy06(E.tools, inst.st.sort.tool, (o, col) => (col === 'l' ? null : o[col]));
-      const body = list.length ? list.map((o) => `<tr class="r${f && f.k === 'tool' && f.v === o.op ? ' on' : ''}" data-tool="${esc(o.op)}" tabindex="0"><td class="nm c1" title="${esc(o.l)}">${esc(o.l)}</td><td>${o.count}</td><td class="c1">${c06Fd(o.total, E.est)}</td><td>${c06Fd(o.avg, E.est)}</td><td>${c06Fd(o.max, E.est)}</td></tr>`).join('')
+      const body = list.length ? list.map((o) => `<tr class="r${f && f.k === 'tool' && f.v === o.op ? ' on' : ''}" data-tool="${esc(o.op)}" tabindex="0" aria-selected="${f && f.k === 'tool' && f.v === o.op ? 'true' : 'false'}"><td class="nm c1" title="${esc(o.l)}">${esc(o.l)}</td><td>${o.count}</td><td class="c1">${c06Fd(o.total, E.est)}</td><td>${c06Fd(o.avg, E.est)}</td><td>${c06Fd(o.max, E.est)}</td></tr>`).join('')
         : `<tr class="fsp-emp"><td colspan="5">${esc(tFn('b.c06.noTools', '暂无工具调用'))}</td></tr>`;
       return `<table class="fsp-tbl" data-t="tool"><colgroup><col style="width:34%"><col style="width:13%"><col><col><col></colgroup><thead><tr><th class="l">${esc(tFn('b.c06.col.tool', '工具'))}</th>${th06('tool', 'count', tFn('b.c06.col.count', '次数'))}${th06('tool', 'total', tFn('b.c06.col.total', '总耗时'))}${th06('tool', 'avg', tFn('b.c06.col.mean', '均耗时'))}${th06('tool', 'max', tFn('b.c06.col.longest', '最长'))}</tr></thead><tbody>${body}</tbody></table>`;
     }
@@ -4000,7 +4074,7 @@
       if (!all) list = list.slice(0, 45);
       const body = list.length ? list.map((r) => {
         const slow = (r.ttftSec || 0) > 6, lv = r.tps != null ? c06LvOf(r.tps) : 1;
-        return `<tr class="r${slow ? ' fsp-warnrow' : ''}${inst.st.sel === r.n ? ' sel' : ''}" data-req="${r.n}" tabindex="0"><td class="nm c1">R${r.n}</td><td class="${slow ? 'fsp-slow' : ''}">${c06Fd(r.ttftSec)}</td><td>${c06Fd(E.outOf(r))}</td><td>${r.toolDurationSec > 0 ? c06Fd(r.toolDurationSec, r.toolDurEstimated) : '—'}</td><td class="c1">${c06Fd(r.totalDurationSec)}</td><td class="${lv === 3 ? 'fsp-bad' : lv === 2 ? 'fsp-wa' : ''}">${c06Ft(r.tps)}</td></tr>`;
+        return `<tr class="r${slow ? ' fsp-warnrow' : ''}${inst.st.sel === r.n ? ' sel' : ''}" data-req="${r.n}" tabindex="0" aria-selected="${inst.st.sel === r.n ? 'true' : 'false'}"><td class="nm c1">R${r.n}</td><td class="${slow ? 'fsp-slow' : ''}">${c06Fd(r.ttftSec)}</td><td>${c06Fd(E.outOf(r))}</td><td>${r.toolDurationSec > 0 ? c06Fd(r.toolDurationSec, r.toolDurEstimated) : '—'}</td><td class="c1">${c06Fd(r.totalDurationSec)}</td><td class="${lv === 3 ? 'fsp-bad' : lv === 2 ? 'fsp-wa' : ''}">${c06Ft(r.tps)}</td></tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="6">${esc(tFn('b.c06.noReqs', '暂无请求'))}</td></tr>`;
       return `<table class="fsp-tbl" data-t="hist"><colgroup><col style="width:15%"><col><col><col><col><col></colgroup><thead><tr>${th06('hist', 'n', 'R#', 'l')}${th06('hist', 'ttft', tFn('b.c06.ph.ttftShort', '首字'))}${th06('hist', 'out', tFn('b.c06.ph.outShort', '生成'))}${th06('hist', 'tool', tFn('b.c06.ph.toolShort', '工具'))}${th06('hist', 'dur', tFn('b.c06.col.dur', '总耗时'))}${th06('hist', 'tps', all ? tFn('b.c06.col.tpsWide', '速度 tok/s') : tFn('b.c06.col.speed', '速度'))}</tr></thead><tbody>${body}</tbody></table>`;
     }
@@ -4556,7 +4630,11 @@
     }
     function selectReq06(n) {
       inst.st.sel = inst.st.sel === n ? null : n;
-      inst.el.querySelectorAll('tr[data-req]').forEach((tr) => tr.classList.toggle('sel', Number(tr.dataset.req) === inst.st.sel));
+      inst.el.querySelectorAll('tr[data-req]').forEach((tr) => {
+        const on = Number(tr.dataset.req) === inst.st.sel;
+        tr.classList.toggle('sel', on);
+        tr.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
       if (inst.wfG) paintWfall();
       if (inst.spG) paintSpdist();
     }
@@ -4800,10 +4878,27 @@
       }
     };
     const onElKeyDown = (ev) => {
-      if (ev.key === 'Escape') { clearFilter06(); return; }
+      if (ev.key === 'Escape') {
+        if (inst.st.filter || inst.st.sel != null || inst.st.zoom) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          clearFilter06();
+        }
+        return;
+      }
       const tr = ev.target.closest('tr.r');
-      if (tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); tr.click(); return; }
+      if (tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); tr.click(); return; }
       const cv = ev.target.closest('canvas[data-fsp-v]');
+      if (cv && (ev.key === 'Enter' || ev.key === ' ')) {
+        const G = cv.dataset.fspV === 'wfall' ? inst.wfG : inst.spG;
+        const nums = G && (G.rows ? G.rows.map((o) => o.reqNum) : G.pts ? G.pts.map((p) => p.reqNum) : []);
+        if (!nums || !nums.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (inst.st.sel != null) selectReq06(inst.st.sel);
+        else selectReq06(nums[nums.length - 1]);
+        return;
+      }
       if (cv && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
         ev.preventDefault();
         const G = cv.dataset.fspV === 'wfall' ? inst.wfG : inst.spG;
@@ -5112,7 +5207,8 @@
         const cells = right
           ? `${main}<td class="count">${e.count}<i style="--c:${colors()[i]};width:${round(32 * e.count / max)}px"></i></td>`
           : `<td>${e.stepIndex == null ? '—' : 'S' + e.stepIndex}</td>${rich ? `<td>${e.reqNum ? 'R' + e.reqNum : '—'}</td><td>${timeOf(e)}</td>` : ''}${main}`;
-        return `<tr tabindex="0" data-fsp-f="${act}" data-i="${i}" ${right ? '' : 'data-id="' + e.id + '"'} class="${warn ? 'fsp-warnrow ' : ''}${!right && inst.pin === e.id ? 'on' : ''}">${cells}<td class="num ${i === 0 ? 'loss' : i === 2 ? 'reread' : ''}">${right ? impact08(i, e.total) : c08Change(e)}</td>${right ? `<td>${esc(adviceOf(i))}</td>` : ''}</tr>`;
+        const isSel08 = !right ? inst.pin === e.id : inst.type === i;
+        return `<tr tabindex="0" data-fsp-f="${act}" data-i="${i}" ${right ? '' : 'data-id="' + e.id + '"'} aria-selected="${isSel08 ? 'true' : 'false'}" class="${warn ? 'fsp-warnrow ' : ''}${!right && inst.pin === e.id ? 'on' : ''}">${cells}<td class="num ${i === 0 ? 'loss' : i === 2 ? 'reread' : ''}">${right ? impact08(i, e.total) : c08Change(e)}</td>${right ? `<td>${esc(adviceOf(i))}</td>` : ''}</tr>`;
       }).join('');
       const tbl = `<table class="fsp-tbl ${right ? 'totals' : rich ? 'fsp-li4' : 'fsp-li'}" data-table="${right ? 'ev_sum' : 'ev'}"><colgroup>${widths.map((n) => (n ? `<col style="width:${n}px">` : '<col>')).join('')}</colgroup><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
       const empTxt = right
@@ -5378,13 +5474,20 @@
     function locate08(m, scroll = false) {
       if (!m) return;
       if (m.ev.stepIndex == null) { inst.type = inst.type === m.ev.i ? null : m.ev.i; inst.pin = null; render(); return; }
-      inst.pin = m.ev.id;
+      const nextPin = inst.pin === m.ev.id ? null : m.ev.id;
+      inst.pin = nextPin;
       inst.el.querySelectorAll('tr[data-id]').forEach((r) => {
-        const on = Number(r.dataset.id) === inst.pin;
+        const on = nextPin != null && Number(r.dataset.id) === nextPin;
         r.classList.toggle('on', on);
+        r.setAttribute('aria-selected', on ? 'true' : 'false');
         if (scroll && on && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
       });
-      highlight08(m);
+      if (nextPin == null) {
+        highlight08(null);
+        if (inst.tip) inst.tip.hidden = true;
+      } else {
+        highlight08(m);
+      }
     }
     function showBox08(b) {
       if (!inst.rect) return;
@@ -5483,7 +5586,15 @@
         else {
           const m = nearest08(g, x, y);
           if (m) locate08(m, true);
-          else { inst.pin = null; highlight08(); inst.el.querySelectorAll('tr.on').forEach((r) => r.classList.remove('on')); }
+          else {
+            inst.pin = null;
+            highlight08(null);
+            if (inst.tip) inst.tip.hidden = true;
+            inst.el.querySelectorAll('tr.on').forEach((r) => {
+              r.classList.remove('on');
+              r.setAttribute('aria-selected', 'false');
+            });
+          }
         }
         inst.drag = null; document.body.classList.remove('agp-b-dragging');
       };
@@ -5493,13 +5604,22 @@
       cv.onpointerleave = () => { if (!inst.drag) { hot = null; highlight08(); } };
       cv.onkeydown = (e) => {
         const a = g.markers; if (!a.length) return;
+        if (e.key === 'Escape' && inst.pin != null) {
+          e.preventDefault();
+          e.stopPropagation();
+          inst.pin = null;
+          highlight08(null);
+          if (inst.tip) inst.tip.hidden = true;
+          inst.el.querySelectorAll('tr[data-id]').forEach((r) => { r.classList.remove('on'); r.setAttribute('aria-selected', 'false'); });
+          return;
+        }
         if (e.key.startsWith('Arrow')) {
           e.preventDefault();
           const d = ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : -1;
           hot = a[(a.indexOf(hot) + (hot ? d : d === 1 ? 1 : 0) + a.length) % a.length];
           highlight08(hot);
         }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); locate08(hot || a[0], true); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); locate08(hot || a[0], true); }
       };
       cv.onblur = () => { if (!inst.drag) { hot = null; highlight08(); } };
     }
@@ -5585,8 +5705,22 @@
         tables08(); return;
       }
       if (fspF && fspF.startsWith('step:')) {
-        const m = inst.cv && inst.cv._geo && inst.cv._geo.markers.find((mk) => mk.ev.id === Number(id));
+        const evId = Number(id);
+        const m = inst.cv && inst.cv._geo && inst.cv._geo.markers.find((mk) => mk.ev.id === evId);
         if (m) locate08(m);
+        else if (Number.isFinite(evId)) {
+          const nextPin = inst.pin === evId ? null : evId;
+          inst.pin = nextPin;
+          inst.el.querySelectorAll('tr[data-id]').forEach((r) => {
+            const on = nextPin != null && Number(r.dataset.id) === nextPin;
+            r.classList.toggle('on', on);
+            r.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          if (nextPin == null) {
+            highlight08(null);
+            if (inst.tip) inst.tip.hidden = true;
+          }
+        }
         return;
       }
       if (fspF && fspF.startsWith('ev:')) {
@@ -5606,12 +5740,19 @@
     const onElKeyDown = (e) => {
       if (e.key === 'Escape') {
         const menu = inst.el.querySelector('.type-popup:not([hidden])');
-        if (menu) { menu.hidden = true; const p = inst.el.querySelector('.type-picker'); if (p) p.setAttribute('aria-expanded', 'false'); return; }
-        inst.range = null; inst.type = null; inst.zoom = null; inst.box = null; inst.pin = null; render(); return;
+        if (menu) { e.preventDefault(); e.stopPropagation(); menu.hidden = true; const p = inst.el.querySelector('.type-picker'); if (p) p.setAttribute('aria-expanded', 'false'); return; }
+        if (inst.range || inst.type != null || inst.zoom || inst.box || inst.pin != null) {
+          e.preventDefault();
+          e.stopPropagation();
+          inst.range = null; inst.type = null; inst.zoom = null; inst.box = null; inst.pin = null;
+          if (inst.tip) inst.tip.hidden = true;
+          render();
+        }
+        return;
       }
       const r = e.target.closest('tbody tr');
       if (!r) return;
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); r.click(); }
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); r.click(); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const nx = e.key === 'ArrowDown' ? r.nextElementSibling : r.previousElementSibling; if (nx) nx.focus(); }
     };
 
