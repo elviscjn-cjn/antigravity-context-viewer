@@ -1095,8 +1095,12 @@
     const n = spec.shares.length;
     const avail = Math.max(200, fullW - FSP_GAP * (n - 1));
     if (n === 1) return [avail];
-    const sh = Array.isArray(customShares) && customShares.length === n ? [...customShares] : [...spec.shares];
-    const mins = Array.isArray(customShares) && customShares.length === n ? sh.map(() => 240) : [...spec.mins];
+    const hasCustom = Array.isArray(customShares) && customShares.length === n;
+    const sh = hasCustom ? [...customShares] : [...spec.shares];
+    const customFloor = Math.min(Math.floor(avail / n), Math.max(120, Math.min(240, Math.floor((avail / n) * 0.7))));
+    const mins = hasCustom
+      ? spec.mins.map((m) => (m > 0 ? Math.min(m, customFloor) : 0))
+      : [...spec.mins];
     const out = new Array(n).fill(0);
     const locked = new Array(n).fill(false);
     let rem = avail;
@@ -1203,6 +1207,33 @@
             rem -= x.sp;
           }
         });
+        let overflow = row.reduce((a, x) => a + x.sp, 0) - 24;
+        while (overflow > 0 && row.length > 1) {
+          let bestIdx = -1;
+          let bestSp = 4;
+          for (let i = 0; i < row.length - 1; i++) {
+            if (row[i].sp > bestSp) {
+              bestSp = row[i].sp;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx < 0) break;
+          row[bestIdx].sp -= 1;
+          overflow -= 1;
+        }
+        while (overflow > 0) {
+          let bestIdx = -1;
+          let bestSp = 1;
+          for (let i = 0; i < row.length; i++) {
+            if (row[i].sp > bestSp) {
+              bestSp = row[i].sp;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx < 0) break;
+          row[bestIdx].sp -= 1;
+          overflow -= 1;
+        }
       }
     }
     return rows;
@@ -2879,8 +2910,7 @@
       return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}${rfHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}" aria-label="${escHtml(fsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(fsTxt)}</button></div>`;
     };
 
-    const buildRzHandles = (id, cardMode) => {
-      if (cardMode === 'sum' || cardMode === 'fs') return '';
+    const resolveRzEdgeFlags = (id) => {
       const b = st.lastBoxes[id];
       let hasL = false;
       let hasR = true;
@@ -2894,6 +2924,12 @@
           hasR = (b.colIdx < (b.rowLen || 1) - 1) || (b.sp24 === 24 && visCnt > 1);
         }
       }
+      return { hasL, hasR };
+    };
+
+    const buildRzHandles = (id, cardMode) => {
+      if (cardMode === 'sum' || cardMode === 'fs') return '';
+      const { hasL, hasR } = resolveRzEdgeFlags(id);
       return `<i class="fsp-rz fsp-rz-l${hasL ? '' : ' fsp-off'}" data-fsp-rz="${id}:l"></i>`
         + `<i class="fsp-rz fsp-rz-r${hasR ? '' : ' fsp-off'}" data-fsp-rz="${id}:r"></i>`
         + `<i class="fsp-rz fsp-rz-b" data-fsp-rz="${id}:b"></i>`
@@ -5598,7 +5634,13 @@
 
     function ensureProtoRzHandles(id, el, cardMode) {
       if (!el || cardMode === 'sum' || cardMode === 'fs') return;
-      if (el.querySelector(':scope > .fsp-rz')) return;
+      if (el.querySelector(':scope > .fsp-rz')) {
+        const { hasL, hasR } = resolveRzEdgeFlags(id);
+        toggleCls(el.querySelector(':scope > .fsp-rz-l'), 'fsp-off', !hasL);
+        toggleCls(el.querySelector(':scope > .fsp-rz-r'), 'fsp-off', !hasR);
+        toggleCls(el.querySelector(':scope > .fsp-rz-br'), 'fsp-off', !hasR);
+        return;
+      }
       const tmp = document.createElement('div');
       tmp.innerHTML = buildRzHandles(id, cardMode);
       while (tmp.firstElementChild) {
@@ -13839,6 +13881,14 @@
         });
       }
 
+      const releaseCapturedPointer = (drag) => {
+        if (!drag || !drag.captureEl || drag.pointerId == null) return;
+        try {
+          if (typeof drag.captureEl.hasPointerCapture === 'function' && !drag.captureEl.hasPointerCapture(drag.pointerId)) return;
+          drag.captureEl.releasePointerCapture?.(drag.pointerId);
+        } catch { }
+      };
+
       const custPopEl = qs('#fsp-custpop');
       if (custPopEl) {
         addL(custPopEl, 'pointerdown', (e) => {
@@ -13851,6 +13901,10 @@
           const cid = row.dataset.fspCid;
           if (!Number.isFinite(fromIdx) || !cid) return;
           if (handle) e.preventDefault();
+          const captureEl = handle || row;
+          if (e.pointerId != null) {
+            try { captureEl.setPointerCapture?.(e.pointerId); } catch { }
+          }
           const activateCustDrag = () => {
             if (!st.custDrag || st.custDrag.cid !== cid || st.custDrag.active) return;
             st.custDrag.active = true;
@@ -13866,7 +13920,10 @@
             rowEl: row,
             active: false,
             immediate: Boolean(handle),
-            longPressTimer: lpTimer
+            longPressTimer: lpTimer,
+            pointerId: e.pointerId,
+            captureEl,
+            sawButtons: typeof e.buttons === 'number' && e.buttons > 0
           };
         });
       }
@@ -13912,8 +13969,26 @@
           }
           cardEl.classList.add('fsp-resizing');
           root.classList.add('fsp-no-card-anim');
-          try { rz.setPointerCapture?.(e.pointerId); } catch { }
-          st.mrz = { id, dir, startX: e.clientX, startY: e.clientY, cr, gr, pr, box, wsInit, otherR, otherB, cardEl };
+          if (e.pointerId != null) {
+            try { rz.setPointerCapture?.(e.pointerId); } catch { }
+          }
+          st.mrz = {
+            id,
+            dir,
+            startX: e.clientX,
+            startY: e.clientY,
+            cr,
+            gr,
+            pr,
+            box,
+            wsInit,
+            otherR,
+            otherB,
+            cardEl,
+            pointerId: e.pointerId,
+            captureEl: rz,
+            sawButtons: typeof e.buttons === 'number' && e.buttons > 0
+          };
           return;
         }
         const dragEl = e.target.closest?.('[data-fsp-drag]');
@@ -13921,6 +13996,9 @@
           const hitInteractive = e.target.closest?.('button:not(.fsp-sumb), .fsp-lk, [data-fsp-f], [data-fsp-tab], [data-fsp-fs]');
           if (hitInteractive) return;
           const dragId = dragEl.dataset.fspDrag;
+          if (e.pointerId != null) {
+            try { dragEl.setPointerCapture?.(e.pointerId); } catch { }
+          }
           const activateGridDrag = (cx, cy) => {
             if (!st.mdrag || st.mdrag.id !== dragId || st.mdrag.active) return;
             st.mdrag.active = true;
@@ -13936,11 +14014,34 @@
           const lpTimer = setTimeout(() => {
             if (st.mdrag && st.mdrag.id === dragId) activateGridDrag(st.mdrag.lastX, st.mdrag.lastY);
           }, 160);
-          st.mdrag = { id: dragId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastY: e.clientY, active: false, overId: null, longPressTimer: lpTimer };
+          st.mdrag = {
+            id: dragId,
+            x0: e.clientX,
+            y0: e.clientY,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            active: false,
+            overId: null,
+            longPressTimer: lpTimer,
+            pointerId: e.pointerId,
+            captureEl: dragEl,
+            sawButtons: typeof e.buttons === 'number' && e.buttons > 0
+          };
         }
       });
 
       const onWinPointerMove = (e) => {
+        const activeDrag = st.mrz || st.custDrag || st.mdrag;
+        if (!activeDrag) return;
+        if (typeof e.buttons === 'number') {
+          if (e.buttons > 0) {
+            activeDrag.sawButtons = true;
+          } else if (e.buttons === 0 && (e.isTrusted !== false || activeDrag.sawButtons)) {
+            if (st.mrz) onWinPointerUp();
+            else cancelActivePointerGestures();
+            return;
+          }
+        }
         if (st.mrz) {
           const { id, dir, startX, startY, cr, gr, pr, box, wsInit, otherR, otherB } = st.mrz;
           const wasModifiedBeforeRz = Boolean(st.modified);
@@ -13954,10 +14055,12 @@
             if (box.mode === 'pan' && wsInit && wsInit.length > 1 && box.col < wsInit.length - 1) {
               const ci = box.col;
               const pairW = wsInit[ci] + wsInit[ci + 1];
-              let wantW = clampNum(wsInit[ci] + dx, 240, pairW - 240);
+              const minCol = Math.max(120, Math.min(240, Math.floor(pairW * 0.35)));
+              const hiCol = Math.max(minCol, pairW - minCol);
+              let wantW = clampNum(wsInit[ci] + dx, minCol, hiCol);
               for (const ratio of [0.333, 0.4, 0.5, 0.583, 0.667]) {
                 const cand = pairW * ratio;
-                if (Math.abs(wantW - cand) <= FSP_SNAP_PX) {
+                if (cand >= minCol && cand <= hiCol && Math.abs(wantW - cand) <= FSP_SNAP_PX) {
                   wantW = cand;
                   magX = cr.left + wantW;
                   snapped.push(`${Math.round(ratio * 100)}%`);
@@ -14125,9 +14228,11 @@
 
       const onWinPointerUp = () => {
         if (st.mrz) {
-          st.mrz.cardEl.classList.remove('fsp-resizing');
-          root.classList.remove('fsp-no-card-anim');
+          const mrz = st.mrz;
           st.mrz = null;
+          releaseCapturedPointer(mrz);
+          mrz.cardEl.classList.remove('fsp-resizing');
+          root.classList.remove('fsp-no-card-anim');
           showMagGuides(null, null, null, 0, 0);
           renderCustPopover();
           persistLayout(true);
@@ -14137,6 +14242,7 @@
           const cd = st.custDrag;
           if (cd.longPressTimer) clearTimeout(cd.longPressTimer);
           st.custDrag = null;
+          releaseCapturedPointer(cd);
           if (cd.rowEl) {
             cd.rowEl.classList.remove('fsp-crow-dragging');
             cd.rowEl.style.transform = '';
@@ -14153,9 +14259,11 @@
           flushPendingUpdateIfIdle();
         }
         if (st.mdrag) {
-          const { id, active, overId, longPressTimer } = st.mdrag;
+          const md = st.mdrag;
+          const { id, active, overId, longPressTimer } = md;
           if (longPressTimer) clearTimeout(longPressTimer);
           st.mdrag = null;
+          releaseCapturedPointer(md);
           hideDragGhost();
           root.classList.remove('fsp-no-card-anim');
           st.cardEls[id]?.classList?.remove('fsp-dragging');
@@ -14432,9 +14540,11 @@
       const cancelActivePointerGestures = () => {
         let canceled = false;
         if (st.mrz) {
-          st.mrz.cardEl?.classList?.remove('fsp-resizing');
-          root.classList.remove('fsp-no-card-anim');
+          const mrz = st.mrz;
           st.mrz = null;
+          releaseCapturedPointer(mrz);
+          mrz.cardEl?.classList?.remove('fsp-resizing');
+          root.classList.remove('fsp-no-card-anim');
           showMagGuides(null, null, null, 0, 0);
           canceled = true;
         }
@@ -14442,6 +14552,7 @@
           const cd = st.custDrag;
           if (cd.longPressTimer) clearTimeout(cd.longPressTimer);
           st.custDrag = null;
+          releaseCapturedPointer(cd);
           if (cd.rowEl) {
             cd.rowEl.classList.remove('fsp-crow-dragging');
             cd.rowEl.style.transform = '';
@@ -14454,9 +14565,11 @@
           canceled = true;
         }
         if (st.mdrag) {
-          const { id, overId, longPressTimer } = st.mdrag;
+          const md = st.mdrag;
+          const { id, overId, longPressTimer } = md;
           if (longPressTimer) clearTimeout(longPressTimer);
           st.mdrag = null;
+          releaseCapturedPointer(md);
           hideDragGhost();
           root.classList.remove('fsp-no-card-anim');
           st.cardEls[id]?.classList?.remove('fsp-dragging');
@@ -14664,7 +14777,7 @@
         }, { passive: true });
         addL(window, 'pointermove', onWinPointerMove);
         addL(window, 'pointerup', onWinPointerUp);
-        addL(window, 'pointercancel', onWinPointerUp);
+        addL(window, 'pointercancel', cancelActivePointerGestures);
         addL(window, 'mousemove', onWinMouseMove);
         addL(window, 'mouseup', onWinMouseUp);
         addL(window, 'blur', cancelActivePointerGestures);
@@ -16389,6 +16502,8 @@
     formatUsd,
     computeRobustPulseRatio,
     computeFullPanelLayout,
+    solvePanColumns,
+    packGrid24Rows,
     computeOverviewRequiredMinH,
     resolveGrid24WidthBand,
     computeCardTier,
