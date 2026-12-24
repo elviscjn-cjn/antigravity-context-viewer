@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const { buildRenderer } = require('../scripts/build-renderer');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -141,7 +142,17 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   }
 
   const coreCode = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
-  const bundleCode = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
+  let tmpBuildDir = null;
+  let bundleCode = '';
+  const envOut = process.env.AG_RENDERER_OUT ? path.resolve(process.env.AG_RENDERER_OUT) : '';
+  if (envOut && fs.existsSync(envOut)) {
+    bundleCode = fs.readFileSync(envOut, 'utf8');
+  } else {
+    tmpBuildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cm-pillbar-build-'));
+    const builtPath = path.join(tmpBuildDir, 'meter-renderer.test.js');
+    buildRenderer({ targetFile: builtPath });
+    bundleCode = fs.readFileSync(builtPath, 'utf8');
+  }
   const cid = '900f0001-900f-4900-8900-900f00000001';
 
   const html = `<!doctype html>
@@ -284,6 +295,9 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
     try { srv.close(); } catch { }
     await new Promise((r) => setTimeout(r, 150));
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+    if (tmpBuildDir) {
+      try { fs.rmSync(tmpBuildDir, { recursive: true, force: true }); } catch { }
+    }
   });
 
   const wsEndpoint = await new Promise((resolve, reject) => {
@@ -315,24 +329,29 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
       if (tablist && tablist.getBoundingClientRect().width > 120) {
         const conv = document.getElementById('conv-view');
         const bar = document.getElementById('ag-om-session-tabs');
-        const moreBtn = bar.querySelector('.om-st-more-btn');
+        const moreBtn = tablist.querySelector('.om-st-more-btn');
+        const hasLegacyMoreWrap = Boolean(bar.querySelector('.om-st-more-wrap'));
         const backTopBtn = document.getElementById('host-back-to-top');
         const ownedTabs = Array.from(tablist.querySelectorAll('.om-st-tab[data-om-tab]'));
         const firstTab = ownedTabs[0];
         const lastTab = ownedTabs[ownedTabs.length - 1];
         const cs = getComputedStyle(tablist);
-        const moreCs = getComputedStyle(moreBtn);
+        const moreCs = moreBtn ? getComputedStyle(moreBtn) : null;
         const backTopCs = getComputedStyle(backTopBtn);
         const tlRect = tablist.getBoundingClientRect().toJSON();
         const lastRect = lastTab.getBoundingClientRect().toJSON();
         const firstRect = firstTab.getBoundingClientRect().toJSON();
+        const moreBtnRect = moreBtn ? moreBtn.getBoundingClientRect().toJSON() : null;
         return resolve({
           convWidth: Math.round(conv.getBoundingClientRect().width),
           barRect: bar.getBoundingClientRect().toJSON(),
           tlRect,
           firstRect,
           lastRect,
-          rightGapAfterLastTab: tlRect.right - lastRect.right,
+          moreBtnRect,
+          moreBtnInTablist: Boolean(moreBtn && moreBtn.parentElement === tablist),
+          hasLegacyMoreWrap,
+          rightGapAfterMoreBtn: moreBtnRect ? (tlRect.right - moreBtnRect.right) : -1,
           clientWidth: tablist.clientWidth,
           scrollWidth: tablist.scrollWidth,
           offsetWidth: tablist.offsetWidth,
@@ -345,7 +364,7 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
           hasScrollbarNoneClass: tablist.classList.contains('scrollbar-none'),
           hasNativeScrollbarAttr: tablist.hasAttribute('data-native-scrollbar'),
           tablistBg: cs.backgroundColor,
-          moreBtnBg: moreCs.backgroundColor,
+          moreBtnBg: moreCs ? moreCs.backgroundColor : '',
           backTopBg: backTopCs.backgroundColor,
           ownedKeys: ownedTabs.map((b) => b.getAttribute('data-om-view'))
         });
@@ -357,14 +376,20 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   })`);
 
   assert.equal(initialGeom.convWidth, 900, '主对话列宽度应为 900px');
-  assert.deepEqual(initialGeom.ownedKeys, ['chat', 'context', 'stream', 'studio', 'trace', 'collab']);
+  assert.deepEqual(initialGeom.ownedKeys, ['chat', 'trace', 'studio', 'collab']);
+  assert.equal(initialGeom.moreBtnInTablist, true, '更多按钮必须直接内嵌在 .om-st-tablist 胶囊内部');
+  assert.equal(initialGeom.hasLegacyMoreWrap, false, '不得残留独立的外部 .om-st-more-wrap 容器');
   assert.ok(
     initialGeom.tlRect.width < 520,
     `900px 宽屏下 .om-st-tablist 必须按按钮内容紧凑贴合，禁止被拉伸成宽空槽 (实测=${initialGeom.tlRect.width}px)`
   );
   assert.ok(
-    initialGeom.rightGapAfterLastTab >= 2 && initialGeom.rightGapAfterLastTab <= 10,
-    `胶囊右缘应紧贴末尾按钮右内边距 (2~10px)，不得残留右侧空槽 (实测=${initialGeom.rightGapAfterLastTab}px)`
+    initialGeom.rightGapAfterMoreBtn >= 2 && initialGeom.rightGapAfterMoreBtn <= 10,
+    `胶囊右缘应紧贴内嵌更多按钮右内边距 (2~10px)，不得残留右侧空槽 (实测=${initialGeom.rightGapAfterMoreBtn}px)`
+  );
+  assert.ok(
+    initialGeom.moreBtnRect && initialGeom.moreBtnRect.left >= initialGeom.tlRect.left && initialGeom.moreBtnRect.right <= initialGeom.tlRect.right,
+    '内嵌更多按钮必须完全位于一体化胶囊背板边界之内'
   );
   assert.ok(
     initialGeom.scrollWidth <= initialGeom.clientWidth + 1,
@@ -382,10 +407,8 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   );
 
   const darkTablistAlpha = parseCssColorAlpha(initialGeom.tablistBg);
-  const darkMoreAlpha = parseCssColorAlpha(initialGeom.moreBtnBg);
   const darkBackTopAlpha = parseCssColorAlpha(initialGeom.backTopBg);
-  assert.ok(darkTablistAlpha >= 0.95, `深色模式胶囊条背景不透明度必须 >= 0.95，实测 ${initialGeom.tablistBg} (alpha=${darkTablistAlpha})`);
-  assert.ok(darkMoreAlpha >= 0.95, `深色模式更多按钮背景不透明度必须 >= 0.95，实测 ${initialGeom.moreBtnBg} (alpha=${darkMoreAlpha})`);
+  assert.ok(darkTablistAlpha >= 0.95, `深色模式一体化胶囊背板不透明度必须 >= 0.95，实测 ${initialGeom.tablistBg} (alpha=${darkTablistAlpha})`);
   assert.ok(darkBackTopAlpha >= 0.95, `深色模式会话回顶圆钮背景不透明度必须 >= 0.95，实测 ${initialGeom.backTopBg} (alpha=${darkBackTopAlpha})`);
 
   const occlusionAndLightCheck = await cdp.evaluate(`(async () => {
@@ -429,10 +452,8 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
 
   assert.equal(occlusionAndLightCheck.occludedByPillBar, true, '底层聊天标题滚动经过胶囊正下方时必须由胶囊条完整遮挡');
   const lightTablistAlpha = parseCssColorAlpha(occlusionAndLightCheck.lightTablistBg);
-  const lightMoreAlpha = parseCssColorAlpha(occlusionAndLightCheck.lightMoreBg);
   const lightBackTopAlpha = parseCssColorAlpha(occlusionAndLightCheck.lightBackTopBg);
-  assert.ok(lightTablistAlpha >= 0.95, `浅色模式胶囊条背景不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightTablistBg} (alpha=${lightTablistAlpha})`);
-  assert.ok(lightMoreAlpha >= 0.95, `浅色模式更多按钮背景不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightMoreBg} (alpha=${lightMoreAlpha})`);
+  assert.ok(lightTablistAlpha >= 0.95, `浅色模式一体化胶囊背板不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightTablistBg} (alpha=${lightTablistAlpha})`);
   assert.ok(lightBackTopAlpha >= 0.95, `浅色模式会话回顶圆钮背景不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightBackTopBg} (alpha=${lightBackTopAlpha})`);
 
   const tabCenters = await cdp.evaluate(`(() => {
@@ -505,7 +526,7 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   assert.equal(afterBlankClick.activeTab, 'chat', '点击胶囊内边距空白处不得误切视图');
   assert.equal(afterBlankClick.chatFullyVisible, true, '点击胶囊右侧空白后「对话」标签必须 100% 完整可见');
 
-  const switchSequence = ['chat', 'context', 'trace', 'studio', 'chat'];
+  const switchSequence = ['chat', 'trace', 'studio', 'chat'];
   for (const stepKey of switchSequence) {
     const pt = await cdp.evaluate(`(() => {
       const btn = document.querySelector('#ag-om-session-tabs .om-st-tab[data-om-tab="${stepKey}"]');

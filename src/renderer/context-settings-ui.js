@@ -256,7 +256,7 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主题切换',
       showTopbarThemeSwitchDesc: '在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口',
       sessionFourViewsTitle: '会话内检视视图',
-      sessionFourViewsDesc: '在主会话标题下方显示对话、上下文解剖、请求流谱与完整工作台页签，关闭后完全回到原生界面',
+      sessionFourViewsDesc: '在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面',
       profileHomeTitle: '个人 Token 用量主页',
       profileHomeDesc: '在主内容区提供独立个人用量主页与左起热力图，关闭后隐藏全部入口并移除页面',
       statusPillTitle: '会话状态胶囊',
@@ -291,7 +291,7 @@ const {
       modePresetsItemRadialOrb: '快捷悬浮球',
       modePresetsItemRadialOrbDesc: '环形快捷功能入口',
       modePresetsItemFourViews: '会话内检视视图',
-      modePresetsItemFourViewsDesc: '对话、上下文解剖、请求流谱与完整工作台',
+      modePresetsItemFourViewsDesc: '对话、时间线、完整工作台与 Swarm',
       modePresetsItemProfileHome: '个人主页与侧栏入口',
       modePresetsItemProfileHomeDesc: '独立 Token 用量主页与热力图',
       sidebarStatusIconTitle: '侧栏显示会话状态图标',
@@ -466,7 +466,7 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主題切換',
       showTopbarThemeSwitchDesc: '在視窗左上角選單列顯示淺色、自動、深色快捷切換開關，關閉後隱藏該入口',
       sessionFourViewsTitle: '工作階段檢視頁籤',
-      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、上下文解剖、請求流譜與完整工作台頁籤，關閉後完全回到原生介面',
+      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、時間線、完整工作台與 Swarm 頁籤，關閉後完全回到原生介面',
       profileHomeTitle: '個人 Token 用量主頁',
       profileHomeDesc: '在主內容區提供獨立個人用量主頁與左起熱力圖，關閉後隱藏全部入口並移除頁面',
       statusPillTitle: '工作階段狀態膠囊',
@@ -501,7 +501,7 @@ const {
       modePresetsItemRadialOrb: '快捷懸浮球',
       modePresetsItemRadialOrbDesc: '環形快捷功能入口',
       modePresetsItemFourViews: '工作階段檢視頁籤',
-      modePresetsItemFourViewsDesc: '對話、上下文解剖、請求流譜與完整工作台',
+      modePresetsItemFourViewsDesc: '對話、時間線、完整工作台與 Swarm',
       modePresetsItemProfileHome: '個人主頁與側欄入口',
       modePresetsItemProfileHomeDesc: '獨立 Token 用量主頁與熱力圖',
       sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
@@ -676,7 +676,7 @@ const {
       showTopbarThemeSwitchTitle: 'Top-left theme switcher',
       showTopbarThemeSwitchDesc: 'Show the quick Light, Auto, and Dark theme switcher in the top-left title bar; turn off to hide it',
       sessionFourViewsTitle: 'In-session telemetry views',
-      sessionFourViewsDesc: 'Show Chat, Context Anatomy, Turn Stream and Full Studio tabs below the session header; turn off to restore native UI',
+      sessionFourViewsDesc: 'Show Chat, Timeline, Full Studio and Swarm tabs below the session header; turn off to restore native UI',
       profileHomeTitle: 'Personal Token Usage Home',
       profileHomeDesc: 'Provide a standalone Token Usage profile page with left-to-right heatmap; turn off to hide entries and unmount',
       statusPillTitle: 'Session status pill',
@@ -711,7 +711,7 @@ const {
       modePresetsItemRadialOrb: 'Quick floating orb',
       modePresetsItemRadialOrbDesc: 'Radial shortcut orb overlay',
       modePresetsItemFourViews: 'In-session telemetry views',
-      modePresetsItemFourViewsDesc: 'Chat, Context Anatomy, Turn Stream & Full Studio',
+      modePresetsItemFourViewsDesc: 'Chat, Timeline, Full Studio & Swarm',
       modePresetsItemProfileHome: 'Personal usage home',
       modePresetsItemProfileHomeDesc: 'Standalone Token Usage page & heatmap',
       sidebarStatusIconTitle: 'Show session status icons in sidebar',
@@ -5768,7 +5768,7 @@ svg[hidden] {
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内检视视图</div>
-          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、上下文解剖、请求流谱与完整工作台页签，关闭后完全回到原生界面</div>
+          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -6251,7 +6251,7 @@ svg[hidden] {
           <div class="ag-ns-preset-item" data-preset-feature="sessionFourViews">
             <div class="ag-ns-preset-meta">
               <span id="ag-ns-preset-name-sessionFourViews" class="ag-ns-preset-name">会话内检视视图</span>
-              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、上下文解剖、请求流谱与完整工作台</span>
+              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、时间线、完整工作台与 Swarm</span>
             </div>
             <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="sessionFourViews"></button>
           </div>

@@ -442,7 +442,7 @@ test('2. 拖拽指针移出与失焦防护：tablist 横滑、悬浮额度窗拖
         dispatchPtr(tablist, 'pointermove', { clientX: 20, buttons: 1 });
         const afterPostLostCapMove = tablist.scrollLeft;
 
-        const targetTab = tablist.querySelector('.om-st-tab[data-om-tab="context"]');
+        const targetTab = tablist.querySelector('.om-st-tab[data-om-tab="trace"]');
         dispatchPtr(targetTab, 'pointerdown', { clientX: 60, buttons: 1 });
         dispatchPtr(tablist, 'pointerup', { clientX: 60, buttons: 0 });
         tablist.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -553,7 +553,7 @@ test('2. 拖拽指针移出与失焦防护：tablist 横滑、悬浮额度窗拖
     assert.equal(res.tablistRes.afterPostZeroMove, res.tablistRes.scrolledOnce);
     assert.equal(res.tablistRes.afterPostBlurMove, res.tablistRes.beforePostBlurMove);
     assert.equal(res.tablistRes.afterPostLostCapMove, res.tablistRes.beforePostLostCapMove);
-    assert.equal(res.tablistRes.activeTabAfterClick, 'context');
+    assert.equal(res.tablistRes.activeTabAfterClick, 'trace');
 
     assert.ok(res.dragRes, 'quota floating window drag scenario must execute');
     assert.equal(res.dragRes.draggingDuringDown, 'true');
