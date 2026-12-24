@@ -830,6 +830,14 @@ function omCollabIsActiveStatus(status) {
   return s === 'running' || s === 'in_progress' || s === 'working' || s === 'active';
 }
 
+function omCollabSecondClickDismissEnabled() {
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 function omCollabAllocateUniqueNodeId(primaryRaw, alternateRaw, fallbackId, usedIds) {
   const primary = String(primaryRaw || '').trim();
   const alternate = String(alternateRaw || '').trim();
@@ -1395,9 +1403,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     rootChip.type = 'button';
     rootChip.className = `om-collab-graph-root${st.selectedAgentId === 'main' ? ' is-selected' : ''}`;
     rootChip.setAttribute('data-om-graph-node', 'main');
+    rootChip.setAttribute('aria-pressed', st.selectedAgentId === 'main' ? 'true' : 'false');
     rootChip.textContent = snap.nodes[0]?.title || copy.mainAgentFallback;
     rootChip.addEventListener('click', () => {
-      st.selectedAgentId = st.selectedAgentId === 'main' ? null : 'main';
+      st.selectedAgentId = (st.selectedAgentId === 'main' && omCollabSecondClickDismissEnabled()) ? null : 'main';
       renderAll();
     });
     graphRow.appendChild(rootChip);
@@ -1410,6 +1419,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         chip.type = 'button';
         chip.className = `om-collab-graph-chip${isSel ? ' is-selected' : ''}`;
         chip.setAttribute('data-om-graph-node', sub.id);
+        chip.setAttribute('aria-pressed', isSel ? 'true' : 'false');
         const name = doc.createElement('span');
         name.className = 'om-collab-graph-name';
         name.textContent = sub.title || sub.role;
@@ -1420,7 +1430,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         chip.appendChild(name);
         chip.appendChild(tok);
         chip.addEventListener('click', () => {
-          st.selectedAgentId = isSel ? null : sub.id;
+          st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : sub.id;
           renderAll();
         });
         kids.appendChild(chip);
@@ -1500,13 +1510,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       card.appendChild(bar);
       card.appendChild(foot);
       card.addEventListener('click', () => {
-        st.selectedAgentId = isSel ? null : ag.id;
+        st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
         renderAll(null, { kind: 'node', key: ag.id });
       });
       card.addEventListener('keydown', (ev) => {
         if (ev?.key === 'Enter' || ev?.key === ' ') {
           ev.preventDefault?.();
-          st.selectedAgentId = isSel ? null : ag.id;
+          st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
           renderAll(null, { kind: 'node', key: ag.id });
         }
       });
@@ -1746,9 +1756,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       pb.type = 'button';
       pb.className = `om-collab-pill${st.taskFilter === fk ? ' is-active' : ''}`;
       pb.setAttribute('data-om-task-filter', fk);
+      pb.setAttribute('aria-pressed', st.taskFilter === fk ? 'true' : 'false');
       pb.textContent = `${fl} ${fc}`;
       pb.addEventListener('click', () => {
-        st.taskFilter = fk;
+        st.taskFilter = (fk !== 'all' && st.taskFilter === fk && omCollabSecondClickDismissEnabled()) ? 'all' : fk;
         renderAll();
       });
       tFilterSeg.appendChild(pb);
@@ -1937,9 +1948,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       eb.type = 'button';
       eb.className = `om-collab-pill${st.eventFilter === ek ? ' is-active' : ''}`;
       eb.setAttribute('data-om-event-filter', ek);
+      eb.setAttribute('aria-pressed', st.eventFilter === ek ? 'true' : 'false');
       eb.textContent = `${elbl} ${ec}`;
       eb.addEventListener('click', () => {
-        st.eventFilter = ek;
+        st.eventFilter = (ek !== 'all' && st.eventFilter === ek && omCollabSecondClickDismissEnabled()) ? 'all' : ek;
         renderAll();
       });
       eSeg.appendChild(eb);
@@ -2001,12 +2013,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       eList.className = 'om-collab-list';
       for (const rc of visReceipts.slice(0, 50)) {
         const rid = String(rc.id || `${rc.fromAgent}-${rc.toAgent}-${rc.stepIndex}`);
-        const isSel = st.selectedEventId === rid || (!st.selectedEventId && visReceipts[0] === rc);
+        const isSel = st.selectedEventId === rid;
         const row = doc.createElement('div');
         row.className = `om-collab-row${isSel ? ' is-active' : ''}`;
         row.setAttribute('data-om-collab-event-row', rid);
         row.setAttribute('role', 'button');
         row.setAttribute('tabindex', '0');
+        row.setAttribute('aria-selected', isSel ? 'true' : 'false');
         row.setAttribute('aria-pressed', isSel ? 'true' : 'false');
         const top = doc.createElement('div');
         top.className = 'om-collab-node-top';
@@ -2023,14 +2036,14 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         row.appendChild(top);
         row.appendChild(sum);
         row.addEventListener('click', () => {
-          st.selectedEventId = rid;
+          st.selectedEventId = (st.selectedEventId === rid && omCollabSecondClickDismissEnabled()) ? null : rid;
           renderAll(null, { kind: 'eventRow', key: rid });
         });
         row.addEventListener('keydown', (ev) => {
           const k = String(ev?.key || '');
           if (k === 'Enter' || k === ' ') {
             ev.preventDefault?.();
-            st.selectedEventId = rid;
+            st.selectedEventId = (st.selectedEventId === rid && omCollabSecondClickDismissEnabled()) ? null : rid;
             renderAll(null, { kind: 'eventRow', key: rid });
           } else if (k === 'ArrowDown' || k === 'ArrowUp') {
             const rows = Array.from(eList.querySelectorAll('[data-om-collab-event-row]'));
@@ -2050,7 +2063,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const evRight = doc.createElement('div');
     evRight.className = 'om-collab-detail-box';
     evRight.setAttribute('data-om-collab-event-detail', 'true');
-    const activeRc = visReceipts.find(rc => String(rc.id || `${rc.fromAgent}-${rc.toAgent}-${rc.stepIndex}`) === st.selectedEventId) || visReceipts[0] || null;
+    const activeRc = st.selectedEventId != null
+      ? (visReceipts.find(rc => String(rc.id || `${rc.fromAgent}-${rc.toAgent}-${rc.stepIndex}`) === st.selectedEventId) || null)
+      : null;
     if (!activeRc) {
       const em = doc.createElement('div');
       em.className = 'om-collab-empty';
@@ -2128,6 +2143,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       lang: st.lang,
       active: st.active,
       selectedAgentId: st.selectedAgentId,
+      selectedEventId: st.selectedEventId,
       taskFilter: st.taskFilter,
       eventFilter: st.eventFilter,
       renderCount: st.renderCount,
@@ -2287,6 +2303,9 @@ function renderAgentCollabHubWidget(tl) {
       const card = document.createElement('div');
       card.className = `ctx-collab-node-card${isSel ? ' is-selected' : ''}`;
       card.setAttribute('data-collab-agent', ag.id);
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
 
       const top = document.createElement('div');
       top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;';
@@ -2318,8 +2337,15 @@ function renderAgentCollabHubWidget(tl) {
       card.appendChild(meta);
 
       card.addEventListener('click', () => {
-        state.collabSelectedAgent = isSel ? null : ag.id;
+        state.collabSelectedAgent = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
         renderAgentCollabHubWidget(tl);
+      });
+      card.addEventListener('keydown', (ev) => {
+        if (ev?.key === 'Enter' || ev?.key === ' ') {
+          ev.preventDefault?.();
+          state.collabSelectedAgent = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
+          renderAgentCollabHubWidget(tl);
+        }
       });
       card.addEventListener('mouseenter', () => {
         if (!swimlaneBox) return;
@@ -2433,12 +2459,18 @@ function renderAgentCollabHubWidget(tl) {
       return;
     }
 
-    let selectedReceipt = visibleReceipts.find(r => r.id === state.collabSelectedReceiptId) || visibleReceipts[0];
+    const selectedReceipt = state.collabSelectedReceiptId != null
+      ? (visibleReceipts.find(r => r.id === state.collabSelectedReceiptId) || null)
+      : null;
     for (const rc of visibleReceipts.slice(0, 40)) {
-      const isSel = selectedReceipt && selectedReceipt.id === rc.id;
+      const isSel = Boolean(selectedReceipt && selectedReceipt.id === rc.id);
       const item = document.createElement('div');
       item.className = `ctx-trace-row${isSel ? ' is-active' : ''}`;
       item.setAttribute('data-receipt-id', rc.id);
+      item.setAttribute('role', 'button');
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      item.setAttribute('aria-pressed', isSel ? 'true' : 'false');
       const top = document.createElement('div');
       top.className = 'ctx-trace-row-hdr';
       const route = document.createElement('span');
@@ -2454,9 +2486,16 @@ function renderAgentCollabHubWidget(tl) {
       sum.textContent = rc.summary || '—';
       item.appendChild(top);
       item.appendChild(sum);
-      item.addEventListener('click', () => {
-        state.collabSelectedReceiptId = rc.id;
+      const toggleReceipt = () => {
+        state.collabSelectedReceiptId = (state.collabSelectedReceiptId === rc.id && omCollabSecondClickDismissEnabled()) ? null : rc.id;
         renderAgentCollabHubWidget(tl);
+      };
+      item.addEventListener('click', toggleReceipt);
+      item.addEventListener('keydown', (ev) => {
+        if (ev?.key === 'Enter' || ev?.key === ' ') {
+          ev.preventDefault?.();
+          toggleReceipt();
+        }
       });
       receiptStream.appendChild(item);
     }
@@ -2470,6 +2509,11 @@ function renderAgentCollabHubWidget(tl) {
       dBody.textContent = selectedReceipt.detail || selectedReceipt.summary || '—';
       receiptDetail.appendChild(dTop);
       receiptDetail.appendChild(dBody);
+    } else {
+      const emptyR = document.createElement('div');
+      emptyR.className = 'timeline-turn-meta';
+      emptyR.textContent = t('session.collab.receiptDetailEmpty');
+      receiptDetail.appendChild(emptyR);
     }
   }
 }

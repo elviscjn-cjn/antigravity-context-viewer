@@ -317,7 +317,9 @@
       reactRocket: 'Rocket',
       reactEyes: 'Eyes',
       reactAddAria: 'Add reaction',
-      reactSyncedToast: 'Reaction synced to GitHub'
+      reactSyncedToast: 'Reaction synced to GitHub',
+      noThreadSelectedTitle: 'No topic selected',
+      noThreadSelectedSub: 'Click any Issue or PR on the left to read details and reply.'
     }),
     'zh-cn': Object.freeze({
       hubTitle: '\u793e\u533a\u8ba8\u8bba',
@@ -523,7 +525,9 @@
       reactRocket: '\u706b\u7bad',
       reactEyes: '\u5173\u6ce8',
       reactAddAria: '\u6dfb\u52a0\u8868\u60c5\u56de\u5e94',
-      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u5e94\u81f3 GitHub'
+      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u5e94\u81f3 GitHub',
+      noThreadSelectedTitle: '\u672a\u9009\u4e2d\u8bdd\u9898',
+      noThreadSelectedSub: '\u70b9\u51fb\u5de6\u4fa7\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u5f00\u8be6\u60c5\u4e0e\u56de\u5e16.'
     }),
     'zh-tw': Object.freeze({
       hubTitle: '\u793e\u7fa4\u8a0e\u8ad6',
@@ -729,7 +733,9 @@
       reactRocket: '\u706b\u7bad',
       reactEyes: '\u95dc\u6ce8',
       reactAddAria: '\u65b0\u589e\u8868\u60c5\u56de\u61c9',
-      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u61c9\u81f3 GitHub'
+      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u61c9\u81f3 GitHub',
+      noThreadSelectedTitle: '\u672a\u9078\u53d6\u8a71\u984c',
+      noThreadSelectedSub: '\u9ede\u64ca\u5de6\u5074\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u958b\u8a73\u60c5\u8207\u56de\u5e16.'
     })
   });
 
@@ -5686,6 +5692,7 @@
 
     function getActiveThreadSummary() {
       const num = storeState.activeThreadNumber;
+      if (num == null) return null;
       const detail = threadDetailsMap.get(num)?.thread || null;
       const inList = storeState.threads.find((t) => t.number === num) || null;
       if (detail && inList) {
@@ -5699,6 +5706,7 @@
     }
 
     function getActiveThreadComments() {
+      if (storeState.activeThreadNumber == null) return [];
       const entry = threadDetailsMap.get(storeState.activeThreadNumber);
       const list = Array.isArray(entry?.comments) ? [...entry.comments] : [];
       if (storeState.commentSort === 'desc') {
@@ -6333,9 +6341,10 @@
             const activeStillValid = threads.some((t) => t.number === currentActiveNum)
               || recentlyCreatedThreads.has(currentActiveNum)
               || threadDetailsMap.has(currentActiveNum);
-            if (!activeStillValid) {
+            if (!activeStillValid && !(currentActiveNum === null && storeState.userDismissedThread)) {
               const pinned = threads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
               storeState.activeThreadNumber = pinned ? pinned.number : (threads[0]?.number || ISSUE_NUMBER);
+              storeState.userDismissedThread = false;
             }
 
             persistIndexCache();
@@ -6391,8 +6400,9 @@
               storeState.syncedAt = fallbackTs;
               storeState.cachedAtMs = fallbackTs;
               const pinned = fallbackThreads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
-              if (!fallbackThreads.some((t) => t.number === storeState.activeThreadNumber)) {
+              if (!(storeState.activeThreadNumber === null && storeState.userDismissedThread) && !fallbackThreads.some((t) => t.number === storeState.activeThreadNumber)) {
                 storeState.activeThreadNumber = pinned ? pinned.number : fallbackThreads[0].number;
+                storeState.userDismissedThread = false;
               }
               persistIndexCache();
             }
@@ -6625,12 +6635,37 @@
       }
     }
 
+    function isSecondClickToggleDismissEnabled() {
+      try {
+        const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+        return !ls || ls.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+      } catch {
+        return true;
+      }
+    }
+
     function selectThread(number, opts = {}) {
       if (disposed) return;
       const num = Number(number);
       if (!Number.isInteger(num) || num <= 0) return;
+      if (
+        storeState.rightMode === 'thread'
+        && storeState.activeThreadNumber === num
+        && !opts?.force
+        && isSecondClickToggleDismissEnabled()
+      ) {
+        activeThreadSelectionEpoch += 1;
+        storeState.activeThreadNumber = null;
+        storeState.userDismissedThread = true;
+        storeState.showAuthPrompt = false;
+        storeState.activeThreadStatus = 'idle';
+        storeState.activeThreadError = '';
+        rerenderActiveSurfaces();
+        return;
+      }
       activeThreadSelectionEpoch += 1;
       storeState.activeThreadNumber = num;
+      storeState.userDismissedThread = false;
       storeState.rightMode = 'thread';
       storeState.showAuthPrompt = false;
       const cached = threadDetailsMap.get(num);
@@ -7182,6 +7217,7 @@
           activeThreadSelectionEpoch += 1;
           bumpThreadMutationEpoch(createdThread.number);
           storeState.activeThreadNumber = createdThread.number;
+          storeState.userDismissedThread = false;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
           storeState.composerMode = 'write';
@@ -7333,6 +7369,7 @@
           activeThreadSelectionEpoch += 1;
           bumpThreadMutationEpoch(createdPr.number);
           storeState.activeThreadNumber = createdPr.number;
+          storeState.userDismissedThread = false;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
           storeState.composerMode = 'write';
@@ -8609,6 +8646,7 @@
         btn.className = item.id === activeId ? 'ag-cl-seg-btn is-active' : 'ag-cl-seg-btn';
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', item.id === activeId ? 'true' : 'false');
+        btn.setAttribute('aria-pressed', item.id === activeId ? 'true' : 'false');
         btn.setAttribute('data-filter-tab', item.id);
         if (item.icon) btn.appendChild(createSvg(doc, item.icon, 11));
         const sp = doc.createElement('span');
@@ -8634,6 +8672,7 @@
             const act = id === nextId;
             refs.btn.classList.toggle('is-active', act);
             refs.btn.setAttribute('aria-selected', act ? 'true' : 'false');
+            refs.btn.setAttribute('aria-pressed', act ? 'true' : 'false');
           }
           ctrl.syncActive();
         },
@@ -10131,7 +10170,7 @@
         ex,
         onOpenLink: (u) => openExternalSafe(u, true),
         onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-        onJumpThread: (num) => selectThread(num),
+        onJumpThread: (num) => selectThread(num, { force: true }),
         onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
       }));
 
@@ -10674,7 +10713,7 @@
           direction: 'up',
           fullWidth: false,
           options,
-          onPick: (pickedNum) => selectThread(Number(pickedNum))
+          onPick: (pickedNum) => selectThread(Number(pickedNum), { force: true })
         }));
         const compactUploader = bindImageUploadHandlers({
           inputEl: input,
@@ -11047,7 +11086,7 @@
           ex,
           onOpenLink: (u) => openExternalSafe(u, true),
           onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-          onJumpThread: (num) => selectThread(num),
+          onJumpThread: (num) => selectThread(num, { force: true }),
           onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
         }));
       };
@@ -11399,7 +11438,7 @@
           ex,
           onOpenLink: (u) => openExternalSafe(u, true),
           onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-          onJumpThread: (num) => selectThread(num),
+          onJumpThread: (num) => selectThread(num, { force: true }),
           onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
         }));
       } else {
@@ -11640,10 +11679,13 @@
         })),
         storeState.filterTab,
         (nextTab) => {
-          if (storeState.filterTab === nextTab) return;
-          storeState.filterTab = nextTab;
+          const targetTab = (nextTab !== 'all' && storeState.filterTab === nextTab && isSecondClickToggleDismissEnabled())
+            ? 'all'
+            : nextTab;
+          if (storeState.filterTab === targetTab) return;
+          storeState.filterTab = targetTab;
           storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
-          filterSeg._agSegApi.setActive(nextTab);
+          filterSeg._agSegApi.setActive(targetTab);
           populateThreadListContainer(threadListEl, leftCountBadge, true);
         },
         tx('communityLounge.navAria'),
@@ -12326,11 +12368,58 @@
       return box;
     }
 
+    function buildRightUnselectedGuideCard() {
+      const box = doc.createElement('div');
+      box.className = 'ag-cl-state-card';
+      box.setAttribute('data-testid', 'ag-cl-right-empty-selection');
+      box.setAttribute('data-state', 'unselected');
+
+      const topRow = doc.createElement('div');
+      topRow.style.display = 'flex';
+      topRow.style.alignItems = 'center';
+      topRow.style.justifyContent = 'space-between';
+      topRow.style.gap = '8px';
+      topRow.appendChild(buildExpandLeftPaneBtn());
+      box.appendChild(topRow);
+
+      const tt = doc.createElement('div');
+      tt.className = 'ag-cl-state-title';
+      tt.appendChild(createSvg(doc, 'bubbles', 14));
+      const tSp = doc.createElement('span');
+      tSp.textContent = ex('noThreadSelectedTitle');
+      tt.appendChild(tSp);
+      box.appendChild(tt);
+
+      const sub = doc.createElement('div');
+      sub.className = 'ag-cl-state-sub';
+      sub.textContent = ex('noThreadSelectedSub');
+      box.appendChild(sub);
+
+      return box;
+    }
+
     function syncPersistentDetailPane(opts = {}) {
       if (!pageShell) return;
       const shell = pageShell;
       const activeThread = getActiveThreadSummary();
       const comments = getActiveThreadComments();
+
+      if (storeState.activeThreadNumber === null && storeState.threads.length > 0) {
+        const unselFp = `unselected|${lang}`;
+        if (opts.forceOp || shell.lastOpFp !== unselFp) {
+          shell.lastOpFp = unselFp;
+          shell.opCardHost.replaceChildren(buildRightUnselectedGuideCard());
+        }
+        shell.lastDetailNumber = null;
+        shell.lastCommentsFp = 'unselected';
+        shell.commentsListHost.replaceChildren();
+        if (shell.streamHead) shell.streamHead.hidden = true;
+        if (shell.composer) shell.composer.hidden = true;
+        shell.authBarHost.replaceChildren();
+        shell.lastAuthFp = 'unselected';
+        shell.syncDetailScrollBottomPill?.();
+        return;
+      }
 
       if (!activeThread && storeState.threads.length === 0) {
         const offlineFp = `empty|${lang}|${storeState.syncStatus}|${storeState.errorCategory || ''}|${storeState.rateLimit?.resetEpochSec || 0}`;
@@ -12816,7 +12905,7 @@
             ev.stopPropagation();
             viewState.floatingCollapsed = false;
             persistCardGeom();
-            selectThread(it.threadNumber);
+            selectThread(it.threadNumber, { force: true });
           });
           return pill;
         };
@@ -12908,10 +12997,13 @@
           { id: 'issues', label: ex('filterIssuesShort'), count: counts.issues },
           { id: 'prs', label: ex('filterPrsShort'), count: counts.prs }
         ], storeState.floatingFilter, (nextFilter) => {
-          storeState.floatingFilter = nextFilter;
-          const filtered = getFilteredThreads(nextFilter, '');
+          const targetFilter = (nextFilter !== 'all' && storeState.floatingFilter === nextFilter && isSecondClickToggleDismissEnabled())
+            ? 'all'
+            : nextFilter;
+          storeState.floatingFilter = targetFilter;
+          const filtered = getFilteredThreads(targetFilter, '');
           if (filtered.length && !filtered.some((t) => t.number === storeState.activeThreadNumber)) {
-            selectThread(filtered[0].number);
+            selectThread(filtered[0].number, { force: true });
           } else {
             rerenderActiveSurfaces();
           }
@@ -12936,7 +13028,8 @@
         body.appendChild(buildDualLaneTicker(true));
 
         const isColdOffline = !activeThread && storeState.threads.length === 0 && storeState.syncStatus === 'error';
-        if (!isColdOffline) {
+        const isUnselected = storeState.activeThreadNumber === null && storeState.threads.length > 0;
+        if (!isColdOffline && !isUnselected) {
           const miniOp = doc.createElement('div');
           miniOp.className = 'ag-cl-fc-op-mini';
           const miniLeft = doc.createElement('span');
@@ -12967,6 +13060,8 @@
         stream.className = 'ag-cl-stream';
         if (isColdOffline) {
           stream.appendChild(buildRightOfflineGuideCard(fc));
+        } else if (isUnselected) {
+          stream.appendChild(buildRightUnselectedGuideCard());
         } else if (comments.length > 0) {
           comments.slice(-20).forEach((c) => stream.appendChild(buildCommentRow(fc, c, true)));
         } else {
@@ -13007,9 +13102,9 @@
         streamWrap.appendChild(fcJumpPill);
         body.appendChild(streamWrap);
 
-        const authBar = buildAuthBannerIfNeeded(fc, 'comment');
+        const authBar = isUnselected ? null : buildAuthBannerIfNeeded(fc, 'comment');
         if (authBar) body.appendChild(authBar);
-        if (!isColdOffline) {
+        if (!isColdOffline && !isUnselected) {
           body.appendChild(buildThreadComposer(fc, activeThread, true));
         }
 
