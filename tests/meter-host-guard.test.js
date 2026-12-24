@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 
 const {
   builtinAsar,
@@ -1154,4 +1154,104 @@ test('修复回归 5: Windows 路径大小写差异统一为同一 targetKey，�
   const keyPosixA = computeAsarTargetKey('/opt/antigravity/resources/app.asar', 'linux');
   const keyPosixB = computeAsarTargetKey('/opt/Antigravity/resources/app.asar', 'linux');
   assert.notEqual(keyPosixA, keyPosixB, 'Linux/POSIX 路径仍保持大小写敏感');
+});
+
+test('修复回归 6: 守护自动重启桌面客户端时剔除 AG_METER_STATE_DIR，避免自定义模型配置读偏且保留显式路径与守护自身环境', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-relaunch-env-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const fakeStateDir = path.join(root, 'guard-state');
+  const fakeHome = path.join(root, 'fake-home');
+  const explicitModelsFile = path.join(root, 'custom', 'my-models.json');
+  const fakeExec = path.join(root, 'Antigravity', 'Antigravity.exe');
+  const customModelsModPath = path.resolve(__dirname, '..', 'lib', 'custom-models.js');
+
+  const probeResolvedModelsPath = (relaunchEnv) => {
+    const childEnv = { ...relaunchEnv };
+    delete childEnv.AG_METER_TEST_MODE;
+    delete childEnv.NODE_ENV;
+    delete childEnv.NODE_TEST_CONTEXT;
+    const script = [
+      'const cm = require(process.argv[1]);',
+      'process.stdout.write(cm.resolveCustomModelsConfigPath({ homeDir: process.argv[2] }));'
+    ].join(' ');
+    return execFileSync(process.execPath, ['-e', script, customModelsModPath, fakeHome], {
+      env: childEnv,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 10000
+    }).trim();
+  };
+
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const prevCustomFile = process.env.AG_METER_CUSTOM_MODELS_FILE;
+  const prevElectronRun = process.env.ELECTRON_RUN_AS_NODE;
+  const prevUnrelated = process.env.AG_METER_UNRELATED_KEEP;
+
+  try {
+    process.env.AG_METER_STATE_DIR = fakeStateDir;
+    delete process.env.AG_METER_CUSTOM_MODELS_FILE;
+    process.env.ELECTRON_RUN_AS_NODE = '1';
+    process.env.AG_METER_UNRELATED_KEEP = 'keep-value';
+
+    let capturedDefault = null;
+    const res1 = cli.relaunchTargetHostAfterRecovery(fakeExec, {
+      _relaunchHost: (execPath, env) => {
+        capturedDefault = { execPath, env };
+        return { ok: true, pid: 9001 };
+      }
+    });
+
+    assert.equal(res1.ok, true);
+    assert.equal(capturedDefault?.execPath, fakeExec);
+    assert.ok(capturedDefault?.env && typeof capturedDefault.env === 'object', '_relaunchHost 应收到清理后的环境对象');
+    assert.equal(
+      Object.keys(capturedDefault.env).some((k) => k.toUpperCase() === 'AG_METER_STATE_DIR'),
+      false,
+      '传给重启桌面客户端的环境副本不得携带 AG_METER_STATE_DIR'
+    );
+    assert.equal(capturedDefault.env.ELECTRON_RUN_AS_NODE, undefined, 'ELECTRON_RUN_AS_NODE 仍应被剔除');
+    assert.equal(capturedDefault.env.AG_METER_UNRELATED_KEEP, 'keep-value', '无关环境变量应原样保留');
+    assert.equal(process.env.AG_METER_STATE_DIR, fakeStateDir, '守护进程自身的 process.env.AG_METER_STATE_DIR 不得被修改');
+
+    const resolvedDefault = probeResolvedModelsPath(capturedDefault.env);
+    assert.equal(
+      resolvedDefault,
+      path.join(fakeHome, '.gemini', 'config', 'context-viewer-models.json'),
+      '重启后的桌面客户端应读回默认 ~/.gemini/config/context-viewer-models.json，而非守护状态目录'
+    );
+
+    // 显式指定 AG_METER_CUSTOM_MODELS_FILE 时仍应透传生效，同时继续剔除大小写不同的 ag_meter_state_dir
+    process.env.AG_METER_CUSTOM_MODELS_FILE = explicitModelsFile;
+    let capturedExplicit = null;
+    const res2 = cli.relaunchTargetHostAfterRecovery(fakeExec, {
+      env: {
+        ...process.env,
+        ag_meter_state_dir: fakeStateDir,
+        AG_METER_CUSTOM_MODELS_FILE: explicitModelsFile
+      },
+      _relaunchHost: (execPath, env) => {
+        capturedExplicit = { execPath, env };
+        return { ok: true, pid: 9002 };
+      }
+    });
+
+    assert.equal(res2.ok, true);
+    assert.equal(
+      Object.keys(capturedExplicit.env).some((k) => k.toUpperCase() === 'AG_METER_STATE_DIR'),
+      false,
+      '大小写变体 ag_meter_state_dir 也应从桌面客户端重启环境中剔除'
+    );
+    assert.equal(capturedExplicit.env.AG_METER_CUSTOM_MODELS_FILE, explicitModelsFile, '显式自定义模型配置路径应保留');
+    assert.equal(probeResolvedModelsPath(capturedExplicit.env), explicitModelsFile, '显式自定义模型配置路径在重启子进程中应继续生效');
+  } finally {
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateDir;
+    if (prevCustomFile === undefined) delete process.env.AG_METER_CUSTOM_MODELS_FILE;
+    else process.env.AG_METER_CUSTOM_MODELS_FILE = prevCustomFile;
+    if (prevElectronRun === undefined) delete process.env.ELECTRON_RUN_AS_NODE;
+    else process.env.ELECTRON_RUN_AS_NODE = prevElectronRun;
+    if (prevUnrelated === undefined) delete process.env.AG_METER_UNRELATED_KEEP;
+    else process.env.AG_METER_UNRELATED_KEEP = prevUnrelated;
+  }
 });
