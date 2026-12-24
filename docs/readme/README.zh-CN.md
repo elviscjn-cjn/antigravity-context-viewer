@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.28 (2026-12-24)</b> · 修复输入框选取 <code>/</code> 斜杠或 <code>@</code> 提及菜单按回车误启动悬浮球首字响应计时与发送流光的问题 (#524 / #526)、升级会话顶部状态胶囊为多态自动状态机完整覆盖已完成/待确认/异常阻塞/暂停/已取消 (#525 / #527)、加固单张上传图片高清原图渐进升级并解除思维链工作步骤内联图片画廊水平截断 (#528 / #529), 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.29 (2026-12-24)</b> · 为插件内部检查更新与下载安装包新增代理网络支持 (#530), 在版本更新卡片内提供「自动 (系统 / 插件代理, 失败回退直连) / 自定义 HTTP 或 SOCKS5 代理 / 仅直连」直达切换并打通全链路回退下载通道, 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

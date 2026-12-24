@@ -24,6 +24,7 @@ const TEST_FILES = [
   'tests/meter-context-unlock.test.js',
   'tests/meter-enhance.test.js',
   'tests/meter-update-delivery.test.js',
+  'tests/meter-issue530-update-proxy.test.js',
   'tests/meter-cli-launcher.test.js',
   'tests/meter-cli-monitor.test.js',
   'tests/meter-cli-adapter.test.js',

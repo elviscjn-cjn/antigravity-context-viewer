@@ -1,48 +1,56 @@
-# v1.1.28
+# v1.1.29
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.28_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.28_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.28_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.28.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.29_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.29_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.29_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.29.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **斜杠与提及补全菜单防误触首字响应计时 (#524 / #526)**. 修复输入框弹出 `/` 斜杠指令或 `@` 提及补全菜单按 `Enter` 选取候选项时误触发悬浮球 TTFT 首字响应计时与输入框发送流光的问题, 同步对齐发送快捷键模式校验、输入法组合态 `keyCode === 229` 过滤与禁用态发送按钮守卫.
-- **会话状态胶囊多态自动检测状态机 (#525 / #527)**. 升级会话顶部状态胶囊与左侧栏的自动状态监测为确定性多态有限状态机 (FSM), 利用宿主运行信号、等待审批步骤、异常状态与终态判定完整覆盖进行中、待确认、异常阻塞、暂停与已完成状态, 并提供手动标注优先级与交互防抖保护, 解决会话结束后状态标签立即消失的问题.
-- **单张上传图片高清原图渐进升级与工作步骤画廊防截断 (#528 / #529)**. 加固单张上传图片在输入框、排队消息、已发送消息及暂存迁移窗口下的高清原图识别与渐进升级链路, 兼容扩展本地化占位文案并保持分帧观察器切换对话流畅度; 同时为思维链与单行水平工作步骤内的内联图片画廊增加安全逃逸挂载与动态清理, 消除水平挤压与右侧裁切, 并完整保留灯箱触控板双指捏合与光标锚点缩放, 继续优化整体流畅性与稳定性.
+- **插件内部更新支持连接代理网络 (#530)**. 在原生 Context Viewer 设置页与面板设置页的版本更新卡片内新增「更新网络通道」直达切换, 支持「自动 (优先复用插件代理与操作系统代理, 代理隧道不可达时自动回退直连)」「自定义代理 (支持 `http://`、`https://` 与 `socks5://` 代理地址)」与「仅直连」三种模式; 全链路补齐 GitHub Releases API、Atom 源、发布页解析以及 `checksums.txt` 与资产压缩包下载的代理隧道透传.
+- **继续优化**. 对齐主清单、原生插件清单与 VS Code 扩展清单版本校验并继续优化整体流畅性与运行稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及提交 Issue `#524` / `#525` / `#528` 与 PR `#526` / `#527` / `#529` 的 Leon40818.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及提交 `#530` 反馈建议的 linghanl46-oss.
 
 </details>
 
-<details id="v1128-en">
+<details id="v1129-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.28_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.28_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.28_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.28.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.29_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.29_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.29_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.29.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Slash & Mention Completion Menu Guard for TTFT & Composer Glow (#524 / #526)**. Prevented floating-orb TTFT timers and composer send glow animations from misfiring when pressing `Enter` to confirm `/` slash commands or `@` mention menus, while honoring active send-shortcut modes, IME composition `keyCode === 229` guards, and disabled send-button states.
-- **Multi-State Automatic Session Status FSM (#525 / #527)**. Upgraded automatic session status detection across the top status pill and sidebar into a deterministic multi-state finite state machine covering running, waiting-approval, error/blocked, paused, canceled, and completed states with manual-override guards so status badges persist cleanly after turns finish.
-- **Single-Image HD Progressive Upgrade & Thinking-Step Inline Gallery Escape (#528 / #529)**. Hardened single-image HD resolution upgrades across composer attachments, queued messages, sent bubbles, and staging transitions while preserving frame-sliced observer fluidity, escaped inline image galleries out of single-line truncated thinking/work-step rows while retaining trackpad pinch-to-zoom and cursor-anchored lightbox scaling, and continued performance and stability optimizations.
+- **Proxy Network Support for In-App Updates (#530)**. Added direct Update Network controls inside both the native Context Viewer settings page and panel update settings card, supporting Automatic mode (plugin proxy and OS system proxy auto-detection with automatic direct-connection fallback on dead tunnels), Custom Proxy mode (`http://`, `https://`, and `socks5://` endpoints), and Direct mode across GitHub Releases API, Atom/web fallback queries, `checksums.txt`, and release archive downloads.
+- **Continued Optimizations**. Aligned version parity checks across root, native-plugin, and VS Code manifests with continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Leon40818 (#524, #525, #526, #527, #528, #529).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and linghanl46-oss (#530).
 
 </details>
+
+## v1.1.29 - 2026-12-24
+
+### 简体中文
+- 为插件内部检查更新与下载安装包新增代理网络支持, 在版本更新设置卡片内提供自动系统/插件代理 (含失败回退直连)、自定义 HTTP/SOCKS5 代理与仅直连三种模式并打通全链路下载透传 (#530).
+- 对齐三端清单版本一致性校验并继续优化整体流畅性与稳定性.
+
+### English
+- Added proxy-network support for in-app update checks and package downloads, providing Automatic system/plugin proxy detection (with direct fallback), Custom HTTP/SOCKS5 proxy input, and Direct mode right inside the update settings card (#530).
+- Aligned manifest version parity checks with continued performance and stability optimizations.
 
 ## v1.1.28 - 2026-12-24
 

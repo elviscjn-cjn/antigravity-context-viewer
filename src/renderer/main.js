@@ -47292,7 +47292,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (customWrap.style) customWrap.style.display = showCustom ? 'flex' : 'none';
     }
     const urlInp = el('input-update-proxy-url');
-    if (urlInp && root?.activeElement !== urlInp) {
+    if (urlInp && (urlInp.getRootNode?.()?.activeElement || shadow?.activeElement) !== urlInp) {
       const nextVal = updateProxyUrlDirty ? updateProxyUrlDraft : updateProxyUrl;
       if (urlInp.value !== nextVal) urlInp.value = nextVal;
     }
@@ -47326,7 +47326,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const panelInp = el('input-update-proxy-url');
       if (hsInp && typeof hsInp.value === 'string' && (hsRoot?.activeElement === hsInp || (hsInp.value.trim() !== updateProxyUrl && updateProxyUrlDirty))) {
         url = hsInp.value.trim();
-      } else if (panelInp && typeof panelInp.value === 'string' && (root?.activeElement === panelInp || panelInp.value.trim() !== updateProxyUrl)) {
+      } else if (panelInp && typeof panelInp.value === 'string' && ((panelInp.getRootNode?.()?.activeElement || shadow?.activeElement) === panelInp || panelInp.value.trim() !== updateProxyUrl)) {
         url = panelInp.value.trim();
       }
     }
@@ -54719,7 +54719,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               updateProxyFeedbackTone = '';
             }
             const panelInp = el('input-update-proxy-url');
-            if (panelInp && root?.activeElement !== panelInp && panelInp.value !== valStr) {
+            if (panelInp && (panelInp.getRootNode?.()?.activeElement || shadow?.activeElement) !== panelInp && panelInp.value !== valStr) {
               panelInp.value = valStr;
             }
           }
