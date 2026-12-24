@@ -46,7 +46,9 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/model-speed-compare.js': ['SPEED_COMPARE_I18N'],
   'src/renderer/plan-page-redesign.js': ['PLAN_REDESIGN_I18N'],
   'src/renderer/host-settings.js': ['AC_UPGRADE_I18N'],
-  'src/renderer/work-steps-translator.js': ['ACTION_PREFIX_MAP', 'FIXED_SUMMARY_CLAUSE_MAP', 'SUBAGENT_TYPE_MAP', 'WORK_STEPS_ZH_DICT']
+  'src/renderer/work-steps-translator.js': ['ACTION_PREFIX_MAP', 'FIXED_SUMMARY_CLAUSE_MAP', 'SUBAGENT_TYPE_MAP', 'WORK_STEPS_ZH_DICT'],
+  'src/renderer/session-batch-manager.js': ['SESSION_BATCH_I18N'],
+  'src/renderer/command-palette-and-nav.js': ['CMD_PALETTE_I18N']
 };
 
 /**
@@ -116,8 +118,13 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/compact-right-pane.js',
-    pattern: /unitWan|unitYi|unitMatch|deferred|5H\|7D|labelTxt|切换概览面板|插件\|外掛|最小化\|最大化|toggle-sidebar\|sidebar-toggle/,
-    reason: '中文数字单位解析、宿主按钮与概览分组标题的 DOM 识别匹配正则'
+    pattern: /unitWan|unitYi|unitMatch|bareCacheRe|deferred|5H\|7D|labelTxt|切换概览面板|插件\|外掛|最小化\|最大化|toggle-sidebar\|sidebar-toggle/,
+    reason: '中文数字单位解析、行内裸缓存文本匹配正则、宿主按钮与概览分组标题的 DOM 识别匹配正则'
+  },
+  {
+    file: 'src/renderer/command-palette-and-nav.js',
+    pattern: /keywords:\s*\[/,
+    reason: '命令面板跨语种模糊搜索匹配关键词别名表，展示标题全部经由 CMD_PALETTE_I18N 与 __AG_LOCALIZE_DICT__ 本地化为 21 种语言'
   },
   {
     file: 'src/renderer/composer-glow.js',

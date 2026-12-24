@@ -22,7 +22,8 @@
   const COLLAPSE_BAR_ATTR = 'data-ag-cc-bar';
   const STAR_ATTACHED_ATTR = 'data-ag-star-attached';
 
-  const COPY = {
+  /* global __AG_LOCALIZE_DICT__ */
+  const CMD_PALETTE_I18N = {
     'zh-CN': {
       paletteTitle: '全局命令与检索',
       commandPlaceholder: '输入命令名称，或输入 > 过滤快捷动作',
@@ -80,7 +81,114 @@
       artifactsNoCode: '暂无代码块',
       artifactsNoTable: '暂无表格',
       artifactsCopyCode: '复制代码',
-      footerHint: 'Enter 执行 · Esc 关闭 · Tab 切换模式'
+      footerHint: 'Enter 执行 · Esc 关闭 · Tab 切换模式',
+      cmd_mode_toggle: '切换精简/完整模式',
+      cmd_theme_cycle: '切换深色/浅色/跟随系统主题',
+      cmd_theme_dark: '切换到深色主题',
+      cmd_theme_light: '切换到浅色主题',
+      cmd_theme_system: '跟随系统主题',
+      cmd_storage_cleanup: '打开存储清理中心',
+      cmd_session_batch: '开启会话批量管理',
+      cmd_export_md: '导出当前会话 (MD)',
+      cmd_export_html: '导出当前会话 (HTML)',
+      cmd_export_json: '导出当前会话 (JSON)',
+      cmd_extract_artifacts: '提取当前会话全部代码块与表格',
+      cmd_community_open: '打开社区讨论',
+      cmd_context_summary: '打开上下文汇总',
+      cmd_nav_prev: '跳到上一条用户提问',
+      cmd_nav_next: '跳到下一条用户提问',
+      cmd_bookmarks_toggle: '收藏或取消收藏当前楼层',
+      cmd_bookmarks_list: '打开书签列表',
+      cmd_shortcuts_customize: '打开快捷键自定义面板',
+      sc_palette_open: '打开命令面板',
+      sc_nav_prev: '跳到上一条用户提问',
+      sc_nav_next: '跳到下一条用户提问',
+      sc_bookmark_toggle: '收藏当前楼层书签',
+      sc_mode_toggle: '切换精简/完整模式',
+      sc_storage_cleanup: '打开存储清理中心'
+    },
+    'zh-TW': {
+      paletteTitle: '全域命令與檢索',
+      commandPlaceholder: '輸入命令名稱，或輸入 > 篩選快捷動作',
+      searchPlaceholder: '搜尋工作階段標題、訊息全文、#標籤或 project:專案名',
+      modeCommand: '命令',
+      modeSearch: '全文檢索',
+      close: '關閉',
+      timeAll: '全部時間',
+      timeToday: '今日',
+      time7d: '近 7 天',
+      time30d: '近 30 天',
+      allProjects: '全部專案',
+      tagCloud: '標籤',
+      noTags: '暫無標籤',
+      noCommands: '沒有符合的命令',
+      noResults: '沒有符合的工作階段',
+      searchError: '檢索失敗',
+      bookmarkJump: '書籤樓層',
+      bookmarksTitle: '訊息書籤',
+      noBookmarks: '目前工作階段暫無書籤',
+      addBookmark: '新增書籤',
+      removeBookmark: '移除書籤',
+      bookmarkThis: '收藏此樓層',
+      prevQuestion: '上一提問',
+      nextQuestion: '下一提問',
+      bookmarks: '書籤',
+      shortcutsTitle: '快捷鍵自訂',
+      recordingHint: '請按下新的按鍵組合…',
+      reset: '恢復預設',
+      resetAll: '全部恢復預設',
+      shortcutConflict: '快捷鍵衝突',
+      roleUser: '提問',
+      roleAssistant: '回覆',
+      turnPrefix: '第',
+      turnSuffix: '輪',
+      saveCode: '另存為檔案',
+      openEditor: '以預設編輯器開啟',
+      saved: '已儲存',
+      blockedInTest: '測試環境已攔截外部開啟',
+      copyNewTagPrompt: '輸入標籤名稱',
+      tagRemove: '移除標籤',
+      selected: '已選取',
+      cmdExtractArtifacts: '擷取目前工作階段全部程式碼區塊與表格',
+      artifactsTitle: '程式碼區塊與表格擷取',
+      artifactsEmpty: '目前工作階段暫無可擷取的程式碼區塊或表格',
+      artifactsCodeSection: '程式碼區塊',
+      artifactsTableSection: 'Markdown 表格',
+      artifactsCopy: '複製',
+      artifactsCopied: '已複製',
+      artifactsCopyFailed: '複製失敗',
+      artifactsCopyTsv: '複製為 TSV',
+      artifactsCopyMarkdown: '複製為 Markdown',
+      artifactsLines: '行',
+      artifactsColumns: '欄',
+      artifactsNoCode: '暫無程式碼區塊',
+      artifactsNoTable: '暫無表格',
+      artifactsCopyCode: '複製程式碼',
+      footerHint: 'Enter 執行 · Esc 關閉 · Tab 切換模式',
+      cmd_mode_toggle: '切換精簡/完整模式',
+      cmd_theme_cycle: '切換深色/淺色/跟隨系統主題',
+      cmd_theme_dark: '切換到深色主題',
+      cmd_theme_light: '切換到淺色主題',
+      cmd_theme_system: '跟隨系統主題',
+      cmd_storage_cleanup: '開啟儲存清理中心',
+      cmd_session_batch: '開啟工作階段批次管理',
+      cmd_export_md: '匯出目前工作階段 (MD)',
+      cmd_export_html: '匯出目前工作階段 (HTML)',
+      cmd_export_json: '匯出目前工作階段 (JSON)',
+      cmd_extract_artifacts: '擷取目前工作階段全部程式碼區塊與表格',
+      cmd_community_open: '開啟社群討論',
+      cmd_context_summary: '開啟上下文彙總',
+      cmd_nav_prev: '跳到上一則使用者提問',
+      cmd_nav_next: '跳到下一則使用者提問',
+      cmd_bookmarks_toggle: '收藏或取消收藏目前樓層',
+      cmd_bookmarks_list: '開啟書籤列表',
+      cmd_shortcuts_customize: '開啟快捷鍵自訂面板',
+      sc_palette_open: '開啟命令面板',
+      sc_nav_prev: '跳到上一則使用者提問',
+      sc_nav_next: '跳到下一則使用者提問',
+      sc_bookmark_toggle: '收藏目前樓層書籤',
+      sc_mode_toggle: '切換精簡/完整模式',
+      sc_storage_cleanup: '開啟儲存清理中心'
     },
     en: {
       paletteTitle: 'Global commands & search',
@@ -139,9 +247,34 @@
       artifactsNoCode: 'No code blocks',
       artifactsNoTable: 'No tables',
       artifactsCopyCode: 'Copy code',
-      footerHint: 'Enter run · Esc close · Tab switch mode'
+      footerHint: 'Enter run · Esc close · Tab switch mode',
+      cmd_mode_toggle: 'Toggle compact / full mode',
+      cmd_theme_cycle: 'Cycle dark / light / system theme',
+      cmd_theme_dark: 'Switch to dark theme',
+      cmd_theme_light: 'Switch to light theme',
+      cmd_theme_system: 'Follow system theme',
+      cmd_storage_cleanup: 'Open storage cleanup center',
+      cmd_session_batch: 'Open batch session management',
+      cmd_export_md: 'Export current session (MD)',
+      cmd_export_html: 'Export current session (HTML)',
+      cmd_export_json: 'Export current session (JSON)',
+      cmd_extract_artifacts: 'Extract all code blocks & tables in this session',
+      cmd_community_open: 'Open community discussions',
+      cmd_context_summary: 'Open context summary',
+      cmd_nav_prev: 'Jump to previous user question',
+      cmd_nav_next: 'Jump to next user question',
+      cmd_bookmarks_toggle: 'Bookmark or unbookmark current floor',
+      cmd_bookmarks_list: 'Open bookmark list',
+      cmd_shortcuts_customize: 'Open shortcut customization panel',
+      sc_palette_open: 'Open command palette',
+      sc_nav_prev: 'Previous user question',
+      sc_nav_next: 'Next user question',
+      sc_bookmark_toggle: 'Bookmark current floor',
+      sc_mode_toggle: 'Toggle compact / full mode',
+      sc_storage_cleanup: 'Open storage cleanup center'
     }
   };
+  const COPY = CMD_PALETTE_I18N;
 
   const ICONS = {
     search: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.4 10.4 14 14"/></svg>',
@@ -159,40 +292,40 @@
   };
 
   const TIME_RANGE_PRESETS = [
-    { key: 'all', zh: '全部时间', en: 'All time' },
-    { key: 'today', zh: '今日', en: 'Today' },
-    { key: '7d', zh: '近 7 天', en: 'Last 7 days' },
-    { key: '30d', zh: '近 30 天', en: 'Last 30 days' }
+    { key: 'all', labelKey: 'timeAll', en: 'All time' },
+    { key: 'today', labelKey: 'timeToday', en: 'Today' },
+    { key: '7d', labelKey: 'time7d', en: 'Last 7 days' },
+    { key: '30d', labelKey: 'time30d', en: 'Last 30 days' }
   ];
 
   const COMMANDS = [
-    { id: 'mode.toggle', handler: 'toggleMode', group: 'view', zh: '切换精简/完整模式', en: 'Toggle compact / full mode', keywords: ['mode', 'compact', 'full', '精简', '完整', '模式', '切换'] },
-    { id: 'theme.cycle', handler: 'cycleTheme', group: 'theme', zh: '切换深色/浅色/跟随系统主题', en: 'Cycle dark / light / system theme', keywords: ['theme', 'dark', 'light', 'system', '主题', '深色', '浅色', '跟随系统'] },
-    { id: 'theme.dark', handler: 'setTheme', args: { theme: 'dark' }, group: 'theme', zh: '切换到深色主题', en: 'Switch to dark theme', keywords: ['theme', 'dark', '深色'] },
-    { id: 'theme.light', handler: 'setTheme', args: { theme: 'light' }, group: 'theme', zh: '切换到浅色主题', en: 'Switch to light theme', keywords: ['theme', 'light', '浅色'] },
-    { id: 'theme.system', handler: 'setTheme', args: { theme: 'system' }, group: 'theme', zh: '跟随系统主题', en: 'Follow system theme', keywords: ['theme', 'system', '跟随系统'] },
-    { id: 'storage.cleanup', handler: 'openStorageCleanup', group: 'tools', zh: '打开存储清理中心', en: 'Open storage cleanup center', keywords: ['storage', 'cleanup', 'clean', '存储', '清理'] },
-    { id: 'session.batchManage', handler: 'openBatchManage', group: 'session', zh: '开启会话批量管理', en: 'Open batch session management', keywords: ['batch', 'manage', 'sessions', '批量', '会话'] },
-    { id: 'session.export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', zh: '导出当前会话 (MD)', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
-    { id: 'session.export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', zh: '导出当前会话 (HTML)', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
-    { id: 'session.export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', zh: '导出当前会话 (JSON)', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
-    { id: 'session.extractArtifacts', internal: 'artifacts.extract', group: 'session', zh: '提取当前会话全部代码块与表格', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
-    { id: 'community.open', handler: 'openCommunity', group: 'tools', zh: '打开社区讨论', en: 'Open community discussions', keywords: ['community', 'discuss', '社区', '讨论'] },
-    { id: 'context.summary', handler: 'openContextSummary', group: 'tools', zh: '打开上下文汇总', en: 'Open context summary', keywords: ['context', 'summary', '上下文', '汇总'] },
-    { id: 'nav.prevQuestion', internal: 'nav.prevQuestion', group: 'nav', zh: '跳到上一条用户提问', en: 'Jump to previous user question', keywords: ['prev', 'previous', 'question', '上一', '提问', '跳转'] },
-    { id: 'nav.nextQuestion', internal: 'nav.nextQuestion', group: 'nav', zh: '跳到下一条用户提问', en: 'Jump to next user question', keywords: ['next', 'question', '下一', '提问', '跳转'] },
-    { id: 'bookmarks.toggle', internal: 'bookmark.toggle', group: 'bookmarks', zh: '收藏或取消收藏当前楼层', en: 'Bookmark or unbookmark current floor', keywords: ['bookmark', 'star', '书签', '收藏', '楼层'] },
-    { id: 'bookmarks.list', internal: 'bookmarks.list', group: 'bookmarks', zh: '打开书签列表', en: 'Open bookmark list', keywords: ['bookmark', 'list', '书签', '列表'] },
-    { id: 'shortcuts.customize', internal: 'shortcuts.customize', group: 'shortcuts', zh: '打开快捷键自定义面板', en: 'Open shortcut customization panel', keywords: ['shortcut', 'keyboard', 'hotkey', '快捷键', '自定义'] }
+    { id: 'mode.toggle', handler: 'toggleMode', group: 'view', labelKey: 'cmd_mode_toggle', en: 'Toggle compact / full mode', keywords: ['mode', 'compact', 'full', '精简', '完整', '模式', '切换'] },
+    { id: 'theme.cycle', handler: 'cycleTheme', group: 'theme', labelKey: 'cmd_theme_cycle', en: 'Cycle dark / light / system theme', keywords: ['theme', 'dark', 'light', 'system', '主题', '深色', '浅色', '跟随系统'] },
+    { id: 'theme.dark', handler: 'setTheme', args: { theme: 'dark' }, group: 'theme', labelKey: 'cmd_theme_dark', en: 'Switch to dark theme', keywords: ['theme', 'dark', '深色'] },
+    { id: 'theme.light', handler: 'setTheme', args: { theme: 'light' }, group: 'theme', labelKey: 'cmd_theme_light', en: 'Switch to light theme', keywords: ['theme', 'light', '浅色'] },
+    { id: 'theme.system', handler: 'setTheme', args: { theme: 'system' }, group: 'theme', labelKey: 'cmd_theme_system', en: 'Follow system theme', keywords: ['theme', 'system', '跟随系统'] },
+    { id: 'storage.cleanup', handler: 'openStorageCleanup', group: 'tools', labelKey: 'cmd_storage_cleanup', en: 'Open storage cleanup center', keywords: ['storage', 'cleanup', 'clean', '存储', '清理'] },
+    { id: 'session.batchManage', handler: 'openBatchManage', group: 'session', labelKey: 'cmd_session_batch', en: 'Open batch session management', keywords: ['batch', 'manage', 'sessions', '批量', '会话'] },
+    { id: 'session.export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', labelKey: 'cmd_export_md', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
+    { id: 'session.export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', labelKey: 'cmd_export_html', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
+    { id: 'session.export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', labelKey: 'cmd_export_json', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
+    { id: 'session.extractArtifacts', internal: 'artifacts.extract', group: 'session', labelKey: 'cmd_extract_artifacts', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
+    { id: 'community.open', handler: 'openCommunity', group: 'tools', labelKey: 'cmd_community_open', en: 'Open community discussions', keywords: ['community', 'discuss', '社区', '讨论'] },
+    { id: 'context.summary', handler: 'openContextSummary', group: 'tools', labelKey: 'cmd_context_summary', en: 'Open context summary', keywords: ['context', 'summary', '上下文', '汇总'] },
+    { id: 'nav.prevQuestion', internal: 'nav.prevQuestion', group: 'nav', labelKey: 'cmd_nav_prev', en: 'Jump to previous user question', keywords: ['prev', 'previous', 'question', '上一', '提问', '跳转'] },
+    { id: 'nav.nextQuestion', internal: 'nav.nextQuestion', group: 'nav', labelKey: 'cmd_nav_next', en: 'Jump to next user question', keywords: ['next', 'question', '下一', '提问', '跳转'] },
+    { id: 'bookmarks.toggle', internal: 'bookmark.toggle', group: 'bookmarks', labelKey: 'cmd_bookmarks_toggle', en: 'Bookmark or unbookmark current floor', keywords: ['bookmark', 'star', '书签', '收藏', '楼层'] },
+    { id: 'bookmarks.list', internal: 'bookmarks.list', group: 'bookmarks', labelKey: 'cmd_bookmarks_list', en: 'Open bookmark list', keywords: ['bookmark', 'list', '书签', '列表'] },
+    { id: 'shortcuts.customize', internal: 'shortcuts.customize', group: 'shortcuts', labelKey: 'cmd_shortcuts_customize', en: 'Open shortcut customization panel', keywords: ['shortcut', 'keyboard', 'hotkey', '快捷键', '自定义'] }
   ];
 
   const DEFAULT_SHORTCUTS = [
-    { action: 'palette.open', combo: 'Ctrl+K', zh: '打开命令面板', en: 'Open command palette' },
-    { action: 'nav.prevQuestion', combo: 'Alt+[', zh: '跳到上一条用户提问', en: 'Previous user question' },
-    { action: 'nav.nextQuestion', combo: 'Alt+]', zh: '跳到下一条用户提问', en: 'Next user question' },
-    { action: 'bookmark.toggle', combo: 'Alt+B', zh: '收藏当前楼层书签', en: 'Bookmark current floor' },
-    { action: 'mode.toggle', combo: 'Alt+M', zh: '切换精简/完整模式', en: 'Toggle compact / full mode' },
-    { action: 'storage.cleanup', combo: 'Alt+Shift+S', zh: '打开存储清理中心', en: 'Open storage cleanup center' }
+    { action: 'palette.open', combo: 'Ctrl+K', labelKey: 'sc_palette_open', en: 'Open command palette' },
+    { action: 'nav.prevQuestion', combo: 'Alt+[', labelKey: 'sc_nav_prev', en: 'Previous user question' },
+    { action: 'nav.nextQuestion', combo: 'Alt+]', labelKey: 'sc_nav_next', en: 'Next user question' },
+    { action: 'bookmark.toggle', combo: 'Alt+B', labelKey: 'sc_bookmark_toggle', en: 'Bookmark current floor' },
+    { action: 'mode.toggle', combo: 'Alt+M', labelKey: 'sc_mode_toggle', en: 'Toggle compact / full mode' },
+    { action: 'storage.cleanup', combo: 'Alt+Shift+S', labelKey: 'sc_storage_cleanup', en: 'Open storage cleanup center' }
   ];
 
   const DEFAULT_SHORTCUT_MAP = DEFAULT_SHORTCUTS.reduce((acc, item) => {
@@ -242,13 +375,23 @@
   };
 
   function normalizeLang(lang) {
-    const raw = String(lang == null ? '' : lang).trim().toLowerCase();
-    if (raw === 'en' || raw.startsWith('en-')) return 'en';
-    return 'zh-CN';
+    const raw = String(lang == null ? '' : lang).trim();
+    if (!raw) return 'zh-CN';
+    const low = raw.toLowerCase();
+    if (low.startsWith('zh-tw') || low.startsWith('zh-hk')) return 'zh-TW';
+    if (low.startsWith('zh')) return 'zh-CN';
+    if (low.startsWith('en')) return 'en';
+    return raw;
   }
 
   function getCopy(lang) {
-    return COPY[normalizeLang(lang)] || COPY['zh-CN'];
+    const norm = normalizeLang(lang);
+    if (typeof __AG_LOCALIZE_DICT__ === 'function') {
+      try {
+        return __AG_LOCALIZE_DICT__(norm, CMD_PALETTE_I18N, 'cmdPalette');
+      } catch { }
+    }
+    return CMD_PALETTE_I18N[norm] || CMD_PALETTE_I18N.en;
   }
 
   function escapeHtml(text) {
@@ -531,13 +674,21 @@
   // 命令过滤
   // ---------------------------------------------------------------------------
 
+  function resolveCmdTitle(cmd, copyDict) {
+    if (cmd.labelKey && copyDict && copyDict[cmd.labelKey]) return copyDict[cmd.labelKey];
+    if (cmd.title) return cmd.title;
+    return cmd.zh || cmd.en || cmd.id || '';
+  }
+
   function toCommandView(cmd, lang) {
-    const normalizedLang = normalizeLang(lang);
+    const copyDict = getCopy(lang);
+    const primaryTitle = resolveCmdTitle(cmd, copyDict);
+    const altDesc = (cmd.en && primaryTitle !== cmd.en) ? cmd.en : (cmd.zh && primaryTitle !== cmd.zh ? cmd.zh : (cmd.en || primaryTitle));
     return {
       id: cmd.id,
       group: cmd.group || 'general',
-      title: normalizedLang === 'en' ? cmd.en : cmd.zh,
-      description: normalizedLang === 'en' ? cmd.zh : cmd.en,
+      title: primaryTitle,
+      description: altDesc,
       keywords: Array.isArray(cmd.keywords) ? cmd.keywords.slice() : [],
       hasHandler: Boolean(cmd.handler || cmd.internal)
     };
@@ -545,6 +696,7 @@
 
   function filterCommands(rawQuery, options = {}) {
     const lang = normalizeLang(options.lang);
+    const copyDict = getCopy(lang);
     const query = String(rawQuery == null ? '' : rawQuery).trim().toLowerCase().replace(/^>+/, '').trim();
     const list = Array.isArray(options.commands) ? options.commands : COMMANDS;
     if (!query) {
@@ -555,8 +707,9 @@
     const tokens = query.split(/\s+/).filter(Boolean);
     const scored = [];
     for (const cmd of list) {
-      const title = lang === 'en' ? cmd.en : cmd.zh;
-      const haystack = [cmd.id, cmd.zh, cmd.en, cmd.handler || '', cmd.internal || '', ...(cmd.keywords || [])]
+      const title = resolveCmdTitle(cmd, copyDict);
+      const zhAlias = (cmd.labelKey && CMD_PALETTE_I18N['zh-CN'][cmd.labelKey]) || cmd.zh || '';
+      const haystack = [cmd.id, title, zhAlias, cmd.en || '', cmd.handler || '', cmd.internal || '', ...(cmd.keywords || [])]
         .join(' ')
         .toLowerCase();
       if (!tokens.every((token) => haystack.includes(token))) continue;
@@ -2856,7 +3009,7 @@
         action: item.action,
         combo: all[item.action] || item.combo,
         defaultCombo: normalizeShortcut(item.combo) || item.combo,
-        label: lang === 'en' ? item.en : item.zh,
+        label: (item.labelKey && copy[item.labelKey]) || item.zh || item.en || item.action,
         isDefault: (all[item.action] || item.combo) === (normalizeShortcut(item.combo) || item.combo)
       }));
     }
@@ -3077,7 +3230,7 @@
         ...projectOptions.map((name) => `<option value="${escapeHtml(name)}"${state.filters.project === name ? ' selected' : ''}>${escapeHtml(name)}</option>`)
       ].join('');
       const timeHtml = TIME_RANGE_PRESETS.map((preset) => {
-        const label = lang === 'en' ? preset.en : preset.zh;
+        const label = (preset.labelKey && copy[preset.labelKey]) || preset.zh || preset.en || preset.key;
         const active = state.filters.timeRange === preset.key || (preset.key === 'all' && (!state.filters.timeRange || state.filters.timeRange === 'all'));
         return `<button type="button" class="ag-cp-chip${active ? ' is-active' : ''}" data-ag-time-range="${preset.key}">${escapeHtml(label)}</button>`;
       }).join('');

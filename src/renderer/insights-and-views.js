@@ -6204,9 +6204,7 @@
     let windowControlsInsetTop = 0;
     if (doc && typeof doc.querySelectorAll === 'function') {
       try {
-        const winCtrlNodes = Array.from(doc.querySelectorAll(
-          '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], [data-testid*="window-control"], [class*="window-controls"], button[aria-label="Close"], button[aria-label="关闭"]'
-        ) || []);
+        const winCtrlNodes = Array.from(doc.querySelectorAll('[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], [data-testid*="window-control"], [class*="window-controls"], button[aria-label="Close"], button[aria-label="关闭"]') || []);
         for (const wc of winCtrlNodes) {
           if (!wc || wc.hidden || wc.style?.display === 'none') continue;
           if (wc.closest?.(`#${INSIGHTS_FULLPAGE_ID}, #${PROFILE_HOME_PAGE_ID}, #${COMMUNITY_FULLPAGE_ID}`)) continue;

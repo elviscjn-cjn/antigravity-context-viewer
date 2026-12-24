@@ -80264,6 +80264,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               getTheme: getThemeFn,
               getLang: getLangFn,
               getCurrentSessionId: () => state.route || '',
+              invokeBatchAction: (payload) => invokePluginBackendRoute('/session-batch-action', payload),
               invokeBackend: (payload) => invokePluginBackendRoute('/session-batch-action', payload)
             });
             if (typeof sessionBatchUiCtrl?.mount === 'function') sessionBatchUiCtrl.mount();

@@ -30932,7 +30932,7 @@
 
       // 空数据单态保护：无终端命令时只渲染单一干净的空状态面板，彻底隐藏空脉冲柱空提示、空表头与第二次重复空提示
       if (!all.length) {
-        const emptyMsg = esc(tx('c10.empty', '当前会话尚未执行任何终端命令'));
+        const emptyMsg = esc(tx('c10.empty', 'No terminal commands executed in this session'));
         const singleEmptyHtml = `<div class="fsp-cmd-empty-state" data-testid="fsp-cmd-single-empty"><b>${emptyMsg}</b></div>`;
         setCardHtmlKeepRzC(el, hdHtml + singleEmptyHtml, 'command-audit');
         state.geo = { W: w, H: h, bars: [] };

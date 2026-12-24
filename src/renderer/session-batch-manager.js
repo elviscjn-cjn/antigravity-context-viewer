@@ -80,7 +80,8 @@
       feedbackExportOk: '已批量导出 {count} 个会话 ({format})',
       feedbackMigrateOk: '已将 {count} 个会话安全迁移至 {project}',
       feedbackDeleteOk: '已安全备份并移除 {count} 个会话',
-      feedbackError: '批量操作未完成：{error}'
+      feedbackError: '批量操作未完成：{error}',
+      noTransportError: '未配置会话批量操作后端通信桥'
     }),
     'zh-TW': Object.freeze({
       toggleTitle: '多選批次管理工作階段',
@@ -136,7 +137,8 @@
       feedbackExportOk: '已批次匯出 {count} 個工作階段 ({format})',
       feedbackMigrateOk: '已將 {count} 個工作階段安全遷移至 {project}',
       feedbackDeleteOk: '已安全備份並移除 {count} 個工作階段',
-      feedbackError: '批次操作未完成：{error}'
+      feedbackError: '批次操作未完成：{error}',
+      noTransportError: '未設定工作階段批次操作後端通訊橋'
     }),
     en: Object.freeze({
       toggleTitle: 'Batch manage conversations',
@@ -192,7 +194,8 @@
       feedbackExportOk: 'Exported {count} conversations ({format})',
       feedbackMigrateOk: 'Migrated {count} conversations to {project}',
       feedbackDeleteOk: 'Safely backed up and removed {count} conversations',
-      feedbackError: 'Batch action failed: {error}'
+      feedbackError: 'Batch action failed: {error}',
+      noTransportError: 'Batch session transport bridge is not configured'
     })
   });
 
@@ -215,17 +218,17 @@
   });
 
   function resolveBatchCopy(lang) {
-    const raw = String(lang || 'zh-CN').trim();
-    const low = raw.toLowerCase();
-    const norm = (low.startsWith('zh-tw') || low.startsWith('zh-hk'))
-      ? 'zh-TW'
-      : (low.startsWith('zh') ? 'zh-CN' : 'en');
+    const raw = String(lang || 'zh-CN').trim() || 'zh-CN';
     if (typeof __AG_LOCALIZE_DICT__ === 'function') {
       try {
-        return __AG_LOCALIZE_DICT__(norm, SESSION_BATCH_I18N, 'sessionBatch');
+        return __AG_LOCALIZE_DICT__(raw, SESSION_BATCH_I18N, 'sessionBatch');
       } catch { }
     }
-    return SESSION_BATCH_I18N[norm] || SESSION_BATCH_I18N.en;
+    const low = raw.toLowerCase();
+    const fallbackKey = (low.startsWith('zh-tw') || low.startsWith('zh-hk'))
+      ? 'zh-TW'
+      : (low.startsWith('zh') ? 'zh-CN' : 'en');
+    return SESSION_BATCH_I18N[fallbackKey] || SESSION_BATCH_I18N.en;
   }
 
   function formatCopy(template, vars = {}) {
@@ -839,6 +842,9 @@
       if (typeof options.invokeBatchAction === 'function') {
         return await options.invokeBatchAction(payload);
       }
+      if (typeof options.invokeBackend === 'function') {
+        return await options.invokeBackend(payload);
+      }
       if (typeof options.transport === 'function') {
         return await options.transport(payload);
       }
@@ -852,7 +858,7 @@
       }
       const fetchFn = options.fetch || (g && typeof g.fetch === 'function' ? g.fetch.bind(g) : null);
       if (!fetchFn) {
-        return { ok: false, code: 'NO_BATCH_TRANSPORT', error: '未配置会话批量操作后端通信桥' };
+        return { ok: false, code: 'NO_BATCH_TRANSPORT', error: resolveBatchCopy(options.lang).noTransportError };
       }
       const base = String(options.apiBaseUrl || '').replace(/\/+$/, '');
       const resp = await fetchFn(`${base}/session-batch-action`, {
