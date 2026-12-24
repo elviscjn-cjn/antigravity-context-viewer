@@ -7880,5 +7880,7 @@
     "Official native plugin mode does not need an external host recovery daemon": "У режимі офіційного нативного плагіна зовнішній демон відновлення хоста не потрібен",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент середовища виконання постійного захисту не знайдено. Будь ласка, перевстановіть плагін один раз",
     "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено"
-  }
+  },
+  "cmdPalette.cmd_storage_health": "Запустити діагностику обсягу сховища сесій",
+  "cmdPalette.cmd_handoff_current": "Скопіювати зведення передачі поточної сесії"
 }

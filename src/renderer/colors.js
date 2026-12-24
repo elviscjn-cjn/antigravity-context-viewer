@@ -1188,13 +1188,12 @@ function ensureHostThemeFrameCache() {
       _hostThemeProbeCache.csBody = bodyEl ? window.getComputedStyle(bodyEl) : null;
     }
   } catch { }
-  if (_hostThemeProbeCache.rafClearId == null && typeof requestAnimationFrame === 'function') {
-    try {
-      _hostThemeProbeCache.rafClearId = requestAnimationFrame(() => {
-        _hostThemeProbeCache.rafClearId = null;
-        invalidateHostThemeProbeCache();
-      });
-    } catch { }
+  if (_hostThemeProbeCache.rafClearId == null) {
+    _hostThemeProbeCache.rafClearId = 'microtask';
+    Promise.resolve().then(() => {
+      _hostThemeProbeCache.rafClearId = null;
+      invalidateHostThemeProbeCache();
+    });
   }
   return _hostThemeProbeCache;
 }

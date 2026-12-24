@@ -7880,5 +7880,7 @@
     "Official native plugin mode does not need an external host recovery daemon": "Oficjalny natywny tryb wtyczki nie wymaga zewnętrznego demona przywracania hosta",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Nie znaleziono składnika uruchomieniowego stałej ochrony. Zainstaluj wtyczkę ponownie raz",
     "Standalone Node runtime required by the persistent guard was not found": "Nie znaleziono samodzielnego środowiska uruchomieniowego Node wymaganego przez stałą ochronę"
-  }
+  },
+  "cmdPalette.cmd_storage_health": "Uruchom diagnostykę miejsca sesji",
+  "cmdPalette.cmd_handoff_current": "Kopiuj podsumowanie przekazania bieżącej sesji"
 }

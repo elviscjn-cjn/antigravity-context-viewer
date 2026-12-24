@@ -7880,5 +7880,7 @@
     "Official native plugin mode does not need an external host recovery daemon": "公式ネイティブプラグインモードでは外部のホスト復旧デーモンは不要です",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "常駐ガードのランタイムコンポーネントが見つかりません。プラグインを一度再インストールしてください",
     "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
-  }
+  },
+  "cmdPalette.cmd_storage_health": "セッション容量膨張ヘルス診断を実行",
+  "cmdPalette.cmd_handoff_current": "現在のセッション引き継ぎブリーフをコピー"
 }

@@ -69211,6 +69211,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   // 渲染上下文与全局状态（无论在主页 / 还是会话页 /c/<id>，始终保持插件栏挂载与可用）
+  let lastCompactSilentRenderSig = '';
   function render(renderOpts = null) {
     if (state.disposed || state.pluginSuspended) return;
     const skipSessionBody = Boolean(renderOpts && renderOpts.skipSessionBody);
@@ -69223,10 +69224,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       setAttrIfChanged(host, 'data-display-mode', 'compact');
       setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
       try { syncCompactRightPaneAndTopbar(); } catch { }
-      try { renderComposerStatusBar(); } catch { }
-      try { renderTurnFooterStats(); } catch { }
+      const compactSig = [
+        state.route || '',
+        state.latest?.actual ?? '',
+        state.latest?.stepIndex ?? '',
+        state.latest?.model ?? '',
+        state.scan?.session?.steps ?? '',
+        quotaState?.fetchedAtMs ?? '',
+        ANTIGRAVITY_TOKEN_DATA?.summary?.todayTokens ?? '',
+        currentPanelLanguage || '',
+        host.getAttribute?.('data-theme') || ''
+      ].join('|');
+      if (renderOpts?.force || compactSig !== lastCompactSilentRenderSig) {
+        lastCompactSilentRenderSig = compactSig;
+        try { renderComposerStatusBar(); } catch { }
+        try { renderTurnFooterStats(); } catch { }
+      }
       return;
     }
+    lastCompactSilentRenderSig = '';
     if (displayMode === 'compact' && compactFullOverlayOpen) {
       try { syncCompactRightPaneAndTopbar(); } catch { }
       try { renderComposerStatusBar(); } catch { }
@@ -80468,6 +80484,19 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 else switchToCompactModeAndReveal();
               },
               onOpenStorageCleanup: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.(); } catch { } },
+              onOpenStorageHealth: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.({ focusHealth: true }); } catch { } },
+              onCopyCurrentHandoff: async () => {
+                const curId = String(state.route || '').trim();
+                if (!curId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+                const res = await invokePluginBackendRoute('/session-batch-action', {
+                  action: 'handoff_brief',
+                  sessionIds: [curId]
+                });
+                if (res && res.ok && typeof res.markdown === 'string') {
+                  try { await navigator?.clipboard?.writeText?.(res.markdown); } catch { }
+                }
+                return res;
+              },
               onToggleBatchMode: () => { try { sessionBatchUiCtrl?.toggleSelectionMode?.(); } catch { } },
               onExportCurrentSession: () => { try { sessionExportCtrl?.openExportModal?.({ sessionId: state.route || '' }); } catch { } },
               onOpenCommunityLounge: () => { try { communityLoungeCtrl?.openFullPage?.(); } catch { } },

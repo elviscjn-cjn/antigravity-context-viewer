@@ -33,6 +33,11 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /revealObsRafPending = true/);
   assert.match(mainSrc, /const runStage3 = \(\) =>[\s\S]*const runStage2 = \(\) =>[\s\S]*const runStage1 = \(\) =>/);
   assert.match(mainSrc, /hasPercentFlexGrow/);
+  assert.match(mainSrc, /lastCompactSilentRenderSig/);
+  assert.match(mainSrc, /onCopyCurrentHandoff/);
+  assert.match(mainSrc, /onOpenStorageHealth/);
+  const colorsSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'colors.js'), 'utf8');
+  assert.match(colorsSrc, /_hostThemeProbeCache\.rafClearId = 'microtask'/);
 });
 
 test('RSI Ultra: /code-snippet-open-editor enforces test-mode external process block in live-host and sidecar runtime', async () => {
