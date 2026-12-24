@@ -16,12 +16,17 @@ function createUsageBillingCenter(deps) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
   const pad = n => String(n).padStart(2, '0');
+  const yearOf = ms => (Number.isFinite(ms) ? new Date(ms).getFullYear() : NaN);
+  const differsYear = (a, b) => Number.isFinite(a) && Number.isFinite(b) && yearOf(a) !== yearOf(b);
   const date = (ms, year = false) => {
     const d = new Date(ms);
     return (year ? d.getFullYear() + '/' : '') + pad(d.getMonth() + 1) + '/' + pad(d.getDate());
   };
   const clock = ms => pad(new Date(ms).getHours()) + ':' + pad(new Date(ms).getMinutes());
-  const stamp = (ms, now) => (date(ms, true) === date(now, true) ? tr('today') : date(ms)) + ' ' + clock(ms);
+  const stamp = (ms, now) => {
+    const sameDay = date(ms, true) === date(now, true);
+    return (sameDay ? tr('today') : date(ms, differsYear(ms, now))) + ' ' + clock(ms);
+  };
   const locale = () => deps.locale?.() || 'en';
   const amount = n => {
     const num = Number(n);
@@ -75,12 +80,29 @@ function createUsageBillingCenter(deps) {
     return Number.isFinite(num) && num > 0 ? num : 0;
   };
   const dtf = (opts) => { try { return new Intl.DateTimeFormat(locale(), opts); } catch { return new Intl.DateTimeFormat('en', opts); } };
-  const monthDay = ms => dtf({ month: 'short', day: 'numeric' }).format(ms);
-  const monthDayTime = ms => dtf({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+  const monthDay = (ms, withYear = false) => (withYear ? date(ms, true) : dtf({ month: 'short', day: 'numeric' }).format(ms));
+  const monthDayTime = (ms, withYear = false) => (withYear ? date(ms, true) + ' ' + clock(ms) : dtf({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms));
   const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '');
   const shift = (ms, n) => {
     const d = new Date(ms);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+  };
+  const buildDayBounds = (start, span) => {
+    const count = Math.max(0, Math.floor(Number(span) || 0));
+    const bounds = new Array(count + 1);
+    for (let i = 0; i <= count; i++) bounds[i] = shift(start, i);
+    return bounds;
+  };
+  const findDayBucket = (bounds, ts) => {
+    const last = bounds.length - 1;
+    if (last <= 0 || !Number.isFinite(ts) || ts < bounds[0] || ts >= bounds[last]) return -1;
+    let lo = 0, hi = last - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (bounds[mid] <= ts) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
   };
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rafSchedule = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : (fn(), 0));
@@ -335,16 +357,17 @@ function createUsageBillingCenter(deps) {
   function series(rows, state, now) {
     const { span, page, group, metric } = state;
     const start = shift(now, 1 - span * (page + 1));
-    const end = shift(start, span);
-    const days = Array.from({ length: span }, (_, i) => ({ ts: shift(start, i), values: new Map() }));
+    const bounds = buildDayBounds(start, span);
+    const end = bounds[bounds.length - 1];
+    const days = Array.from({ length: span }, (_, i) => ({ ts: bounds[i], values: new Map() }));
     const keys = group === 'source' ? ['desktop', 'cli', 'agent'] : group === 'effort' ?
       ['xhigh', 'high', 'medium', 'light', 'standard'] : group === 'parts' ? ['cache', 'input', 'output'] :
         group === 'feature' ? FEATURES : group === 'trigger' ? TRIGGERS : [];
     const totals = new Map(keys.map(k => [k, 0]));
     for (const row of rows) {
-      if (row.ts < start || row.ts >= end) continue;
-      const d = days[Math.round((shift(row.ts, 0) - start) / day)];
-      if (!d) continue;
+      const idx = findDayBucket(bounds, row.ts);
+      if (idx < 0) continue;
+      const d = days[idx];
       const add = (key, value) => {
         d.values.set(key, (d.values.get(key) || 0) + value);
         totals.set(key, (totals.get(key) || 0) + value);
@@ -352,7 +375,7 @@ function createUsageBillingCenter(deps) {
       if (group === 'parts') parts(row, metric).forEach((v, i) => add(keys[i] || 'other', v));
       else add(groupKey(row, group), metric === 'cost' ? row.cost || 0 : row[metric] || 0);
     }
-    return { days, totals, start, end, keys: [...totals.keys()] };
+    return { days, bounds, totals, start, end, keys: [...totals.keys()] };
   }
 
   function geometry(width, height, values) {
@@ -613,9 +636,9 @@ function createUsageBillingCenter(deps) {
     const data = days.map(d => keys.map(k => state.hidden.has(k) ? 0 : d.values.get(k) || 0));
     const sums = data.map(v => v.reduce((a, b) => a + b, 0));
     const ctx = c.getContext('2d');
-    let hover = -1, selected = -1;
-    let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedW = 0, cachedH = 0;
-    const perf = { paintCount: 0, rectReads: 0 };
+    let hover = -1, selected = -1, lastViaKeyboard = false;
+    let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedW = 0, cachedH = 0, cachedDpr = 1, cachedBars = null;
+    const perf = { paintCount: 0, rectReads: 0, styleReads: 0, layoutReads: 0 };
     c.pg = { bars: [], hoverBox: null, selBox: null, hover: -1, perf };
     const getRect = (force = false) => {
       const tNow = Date.now();
@@ -625,22 +648,32 @@ function createUsageBillingCenter(deps) {
       perf.rectReads += 1;
       return cachedRect;
     };
-    const invalidateCache = () => { cachedRect = null; cachedInk = null; };
+    const invalidateCache = () => { cachedRect = null; cachedInk = null; cachedBars = null; };
     function paint(forceStyle = false) {
       if (!c.isConnected) return;
       rafCancel(paintRaf);
       paintRaf = 0;
-      const dpr = readCanvasDpr(c);
-      const W = Math.max(1, Math.round(c.clientWidth * dpr));
-      const H = Math.max(1, Math.round(c.clientHeight * dpr));
-      if (W !== cachedW || H !== cachedH) {
-        c.width = cachedW = W;
-        c.height = cachedH = H;
-        cachedRect = null;
+      let dpr = cachedDpr;
+      let W = cachedW;
+      let H = cachedH;
+      if (forceStyle || !cachedBars || W <= 0 || H <= 0) {
+        dpr = cachedDpr = readCanvasDpr(c);
+        perf.layoutReads += 1;
+        W = Math.max(1, Math.round(c.clientWidth * dpr));
+        H = Math.max(1, Math.round(c.clientHeight * dpr));
+        if (W !== cachedW || H !== cachedH) {
+          c.width = cachedW = W;
+          c.height = cachedH = H;
+          cachedRect = null;
+        }
+        cachedBars = geometry(W, H - 2, sums);
       }
-      const bars = geometry(W, H - 2, sums);
+      const bars = cachedBars;
       Object.assign(c.pg, { bars, hoverBox: null, selBox: null, hover });
-      if (forceStyle || !cachedInk) cachedInk = getComputedStyle(c).color;
+      if (forceStyle || !cachedInk) {
+        cachedInk = getComputedStyle(c).color;
+        perf.styleReads += 1;
+      }
       const ink = cachedInk;
       perf.paintCount += 1;
       ctx.clearRect(0, 0, W, H);
@@ -650,7 +683,29 @@ function createUsageBillingCenter(deps) {
       ctx.globalAlpha = 1;
       const focus = state.focusKey == null ? -1 : keys.indexOf(state.focusKey);
       bars.forEach((b, i) => {
-        if (!b.h) return;
+        if (!b.h) {
+          if (i !== selected && i !== hover) return;
+          const minH = Math.max(2, Math.round(3 * dpr));
+          const barY = Math.max(0, b.botY - minH);
+          const r = Math.min(minH / 2, b.w / 3);
+          ctx.save();
+          ctx.fillStyle = ink;
+          ctx.globalAlpha = i === selected ? .85 : .55;
+          ctx.beginPath();
+          ctx.roundRect(b.x, barY, b.w, minH, [r, r, 0, 0]);
+          ctx.fill();
+          if (i === selected) {
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+          ctx.restore();
+          const box = { x: b.x - .5, y: barY - .5, w: b.w + 1, h: minH + 1, baseline: true };
+          if (i === hover) c.pg.hoverBox = box;
+          if (i === selected) c.pg.selBox = box;
+          return;
+        }
         const radius = Math.min(b.w / 3, 6 * dpr, b.h / 2);
         const dimBar = hover >= 0 && i !== hover;
         ctx.save();
@@ -684,13 +739,14 @@ function createUsageBillingCenter(deps) {
       if (paintRaf) return;
       paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
     }
-    function setHover(i, immediate = false) {
-      if (hover === i) return;
+    function setHover(i, immediate = false, viaKeyboard = false) {
+      if (hover === i && lastViaKeyboard === viaKeyboard) return;
       hover = i;
+      lastViaKeyboard = viaKeyboard;
       c.pg.hover = i;
       if (immediate) paint(false);
       else schedulePaint();
-      hooks.hover?.(i);
+      hooks.hover?.(i, { immediate, viaKeyboard });
     }
     const pick = (e, forceRect = false) => {
       const rect = getRect(forceRect);
@@ -700,21 +756,26 @@ function createUsageBillingCenter(deps) {
       return bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
     };
     c.onpointerenter = () => { cachedRect = null; };
-    c.onpointermove = e => setHover(pick(e), false);
-    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false); };
-    c.onclick = e => { setHover(pick(e, true), true); selected = selected === hover ? -1 : hover; paint(false); };
+    c.onpointermove = e => setHover(pick(e), false, false);
+    c.onpointerleave = () => { cachedRect = null; setHover(-1, false, false); };
+    c.onblur = () => { cachedRect = null; setHover(-1, true, false); };
+    c.onclick = e => { setHover(pick(e, true), true, false); selected = selected === hover ? -1 : hover; paint(false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') { selected = -1; setHover(-1, true); paint(false); }
+      if (e.key === 'Escape') { selected = -1; setHover(-1, true, false); paint(false); }
       else if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
-        const i = Math.max(0, Math.min(days.length - 1, hover + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0)));
+        if (!days.length) return;
+        const base = hover < 0 ? days.length - 1 : hover;
+        const step = hover < 0 ? 0 : (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0);
+        const i = Math.max(0, Math.min(days.length - 1, base + step));
         if (e.key === 'Enter' || e.key === ' ') selected = selected === i ? -1 : i;
-        setHover(i, true);
+        setHover(i, true, true);
         paint(false);
       }
     };
     paint(true);
     const repaint = (force = true) => { if (force) invalidateCache(); paint(force); };
+    repaint.schedule = () => schedulePaint();
     repaint.cancel = () => { rafCancel(paintRaf); paintRaf = 0; };
     return repaint;
   }
@@ -1707,10 +1768,15 @@ function createUsageBillingCenter(deps) {
       };
     }
 
+    const isBalanceCrossYear = m => differsYear(m.start, m.end)
+      || differsYear(m.asOf, now)
+      || (m.firstObservedTs != null && differsYear(m.firstObservedTs, now));
+
     function balanceCaption(m) {
-      const through = fill(tr('historyThrough'), { time: monthDayTime(m.asOf) });
+      const showYear = isBalanceCrossYear(m);
+      const through = fill(tr('historyThrough'), { time: monthDayTime(m.asOf, showYear) });
       if (m.firstObservedTs != null && m.firstObservedTs > m.start + m.binW) {
-        return `${through} · ${monthDay(m.firstObservedTs)} – ${monthDay(m.asOf)}`;
+        return `${through} · ${monthDay(m.firstObservedTs, showYear)} – ${monthDay(m.asOf, showYear)}`;
       }
       return through;
     }
@@ -1789,21 +1855,23 @@ function createUsageBillingCenter(deps) {
       const obsAttrs = m.firstObservedTs != null
         ? ` data-observed-from="${m.firstObservedTs}" data-observed-to="${m.asOf}"`
         : '';
+      const showYear = isBalanceCrossYear(m);
       return { w, m, html: `<div class="card bh"><div class="bh-read"><div class="big bh-v">${w.remaining}%</div>
         <div class="bh-sub-row"><small class="bh-c"${obsAttrs}>${esc(balanceCaption(m))}</small>${
           capHint ? `<small class="ub-trend-cap" data-ub-trend-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.trendText)}</small>` : ''
         }</div></div>
         <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
-        <div class="row axis bh-axis"><small>${esc(monthDay(m.start))}</small><small>${esc(monthDay((m.start + m.end) / 2))}</small><small>${tr('now')}</small></div></div>` };
+        <div class="row axis bh-axis"><small>${esc(monthDay(m.start, showYear))}</small><small>${esc(monthDay((m.start + m.end) / 2, showYear))}</small><small>${tr('now')}</small></div></div>` };
     }
     function historyListHtml() {
       const past = s.schedule === 'past';
       const list = past ? book.events : limits.filter(w => w.valid).sort((a, b) => a.end - b.end);
+      const hasCrossYear = list.some(e => differsYear(past ? e.resetAtMs : e.end, now));
       return (list.slice(0, s.allHistory ? undefined : 4).map(e => {
         const at = past ? e.resetAtMs : e.end;
         const w = limits.find(w => w.pool === e.pool);
         const weekday = new Date(at).toLocaleDateString(locale(), { weekday: 'short' });
-        return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
+        return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at, hasCrossYear || differsYear(at, now))} ${weekday} ${clock(at)}</small></div>`;
       }).join('') || empty()) + more('allHistory', list.length, 4);
     }
     function history() {
@@ -1863,13 +1931,15 @@ function createUsageBillingCenter(deps) {
       const c = root.querySelector('.bh-canvas');
       if (!c) return null;
       const v = root.querySelector('.bh-v'), cap = root.querySelector('.bh-c');
+      const showYear = isBalanceCrossYear(m);
       const idle = () => { v.textContent = w.remaining + '%'; cap.textContent = balanceCaption(m); };
       return drawBalance(c, m, {
         hover: (i, bin) => {
           setHovering(i >= 0);
           if (i < 0 || !bin || bin.pct == null) return idle();
+          const sampleTs = bin.sampleTs || bin.end;
           v.textContent = bin.pct.toFixed(1) + '%';
-          cap.textContent = monthDayTime(bin.sampleTs || bin.end);
+          cap.textContent = monthDayTime(sampleTs, showYear || differsYear(sampleTs, now));
         }
       });
     }
@@ -1881,14 +1951,15 @@ function createUsageBillingCenter(deps) {
       const nav = (action, path, disabled = false) => button(action, icon(path, 18),
         `class="icon-btn" aria-label="${tr(action)}" title="${tr(action)}" ${disabled ? 'disabled' : ''}`);
       const range = date(start, true) + ' – ' + date(end - 1, true);
+      const showYear = differsYear(start, end - 1) || differsYear(start, now) || differsYear(end - 1, now);
       return `<section class="mod"><h2>${tr('usage')}</h2><p>${tr('usageSub')}</p>
         <div class="row toolbar">${spanSeg('span')}<div class="set">
         ${dd('metric', ['tokens', 'cost', 'requests'], k => tr(k), tr('metric'))}
         ${dd('group', ['feature', 'model', 'source', 'trigger', 'effort'], groupLabel, tr('groupBy'))}</div></div>
-        <div class="row datebar"><span id="ub-usage-date-label" class="date-label" data-range="${esc(range)}" aria-live="polite">${esc(range)}</span>
+        <div class="row datebar"><span id="ub-usage-date-label" class="date-label" data-range="${esc(range)}" aria-live="off">${esc(range)}</span>
         <div class="set">${nav('prev', 'm15 6-6 6 6 6')}${nav('forward', 'm9 6 6 6-6 6', !s.page)}</div></div>
         <div class="plot-wrap"><div class="ub-usage-plot"><canvas class="st-canvas" tabindex="0" aria-label="${tr('usage')}"></canvas>
-        <div class="row axis">${[0, Math.floor(days.length / 2), days.length - 1].map(i => `<small>${esc(monthDay(days[i].ts))}</small>`).join('')}</div></div></div>
+        <div class="row axis">${[0, Math.floor(days.length / 2), days.length - 1].map(i => `<small>${esc(monthDay(days[i].ts, showYear))}</small>`).join('')}</div></div></div>
         ${sum ? '' : empty()}<div class="legend">${keys.map((k, i) => button('legend:' + i,
           `<i style="background:${colors[i % colors.length]}"></i><div><span class="name">${esc(keyLabel(k, s.group))}</span><span class="lg-pct" data-i="${i}">${share(totals.get(k), sum)}</span></div>`,
           `class="lg${s.focusKey === k ? ' is-focus' : ''}" title="${tr('legend')}" aria-pressed="${!s.hidden.has(k)}"`)).join('')}</div></section>`;
@@ -1896,27 +1967,65 @@ function createUsageBillingCenter(deps) {
     function mountUsage() {
       const c = root.querySelector('.st-canvas');
       if (!c) return null;
-      const { keys, totals, days } = seriesData;
+      const { keys, totals, days, start, end } = seriesData;
       const sum = [...totals.values()].reduce((a, b) => a + b, 0);
+      const showYear = differsYear(start, end - 1) || differsYear(start, now) || differsYear(end - 1, now);
       const labelEl = root.querySelector('#ub-usage-date-label');
+      const pctEls = [...root.querySelectorAll('.lg-pct')].map(el => ({ el, j: Number(el.dataset.i) }));
+      let hoverTextRaf = 0;
+      let pendingHover = null;
+      let lastAppliedHover = -2;
+      const applyHoverText = (i, viaKeyboard) => {
+        if (!c.isConnected) return;
+        if (labelEl) {
+          const liveMode = viaKeyboard && i >= 0 ? 'polite' : 'off';
+          if (labelEl.getAttribute('aria-live') !== liveMode) labelEl.setAttribute('aria-live', liveMode);
+          const nextText = i < 0 ? labelEl.dataset.range : monthDay(days[i].ts, showYear || differsYear(days[i].ts, now));
+          if (labelEl.textContent !== nextText) labelEl.textContent = nextText;
+        }
+        if (lastAppliedHover === i) return;
+        lastAppliedHover = i;
+        const vals = i < 0 ? null : keys.map(k => days[i].values.get(k) || 0);
+        const daySum = vals?.reduce((a, b) => a + b, 0);
+        for (const item of pctEls) {
+          const nextPct = i < 0 ? share(totals.get(keys[item.j]), sum) : share(vals[item.j], daySum);
+          if (item.el.textContent !== nextPct) item.el.textContent = nextPct;
+        }
+      };
       const paint = drawStacked(c, seriesData, s, {
-        hover: i => {
+        hover: (i, meta = {}) => {
           setHovering(i >= 0);
-          labelEl.textContent = i < 0 ? labelEl.dataset.range : monthDay(days[i].ts);
-          const vals = i < 0 ? null : keys.map(k => days[i].values.get(k) || 0);
-          const daySum = vals?.reduce((a, b) => a + b, 0);
-          root.querySelectorAll('.lg-pct').forEach(el => {
-            const j = Number(el.dataset.i);
-            el.textContent = i < 0 ? share(totals.get(keys[j]), sum) : share(vals[j], daySum);
+          const viaKeyboard = Boolean(meta.viaKeyboard);
+          if (meta.immediate) {
+            rafCancel(hoverTextRaf);
+            hoverTextRaf = 0;
+            pendingHover = null;
+            applyHoverText(i, viaKeyboard);
+            return;
+          }
+          pendingHover = { i, viaKeyboard };
+          if (hoverTextRaf) return;
+          hoverTextRaf = rafSchedule(() => {
+            hoverTextRaf = 0;
+            const job = pendingHover;
+            pendingHover = null;
+            if (job) applyHoverText(job.i, job.viaKeyboard);
           });
         }
       });
+      const origCancel = paint.cancel;
+      paint.cancel = () => {
+        rafCancel(hoverTextRaf);
+        hoverTextRaf = 0;
+        pendingHover = null;
+        origCancel?.();
+      };
       root.querySelectorAll('.lg').forEach(btn => {
         const k = keys[Number(btn.dataset.action.split(':')[1])];
-        const enter = () => { s.focusKey = k; btn.classList.add('is-focus'); paint(); };
-        const leave = () => { if (s.focusKey === k) s.focusKey = null; btn.classList.remove('is-focus'); paint(); };
-        btn.onpointerenter = btn.onfocus = enter;
-        btn.onpointerleave = btn.onblur = leave;
+        btn.onpointerenter = () => { s.focusKey = k; btn.classList.add('is-focus'); paint.schedule(); };
+        btn.onpointerleave = () => { if (s.focusKey === k) s.focusKey = null; btn.classList.remove('is-focus'); paint.schedule(); };
+        btn.onfocus = () => { s.focusKey = k; btn.classList.add('is-focus'); paint(false); };
+        btn.onblur = () => { if (s.focusKey === k) s.focusKey = null; btn.classList.remove('is-focus'); paint(false); };
       });
       return paint;
     }
@@ -1995,12 +2104,14 @@ function createUsageBillingCenter(deps) {
         return [...map].sort((a, b) => b[1] - a[1]).map(([k, v]) =>
           `<div class="cy-item"><span>${esc(keyLabel(k, s.limitGroup))}</span><span>${pctText(item.used * v / item.tokens)}</span></div>`).join('');
       };
+      const hasCrossYear = list.some(({ cy }) => differsYear(cy.start, now) || differsYear(cy.fullEnd, now) || differsYear(cy.start, cy.fullEnd));
       const moreKey = kind === 'five' ? 'moreFive' : 'moreWeek';
       return `${list.slice(0, s[moreKey] ? undefined : 4).map((item, i) => {
         const open = (i === 0) !== s.cycleToggled.has(item.key);
         const { cy } = item;
+        const showYear = hasCrossYear || differsYear(cy.start, now) || differsYear(cy.fullEnd, now) || differsYear(cy.start, cy.fullEnd);
         return `<div class="cy"><button type="button" class="cy-row" data-action="cycle:${esc(item.key)}" aria-expanded="${open}">${chevRight}
-          <span><span>${date(cy.start)} ${clock(cy.start)} – ${date(cy.fullEnd)} ${clock(cy.fullEnd)}</span>
+          <span><span>${date(cy.start, showYear)} ${clock(cy.start)} – ${date(cy.fullEnd, showYear)} ${clock(cy.fullEnd)}</span>
           <small>${cy.current ? tr('current') : ''}${multi ? (cy.current ? ' · ' : '') + esc(item.w.label) : ''}</small></span>
           <span>${item.used == null ? '—' : (item.estimated && !cy.current ? '≈ ' : '') + pctText(item.used)}</span></button>
           <div class="cy-detail" ${open ? '' : 'hidden'}>${breakdown(item)}</div></div>`;
@@ -2022,12 +2133,13 @@ function createUsageBillingCenter(deps) {
 
     function dailyCounts(span, keysOf, count) {
       const start = shift(now, 1 - span);
-      const days = Array.from({ length: span }, (_, i) => shift(start, i));
+      const bounds = buildDayBounds(start, span);
+      const end = bounds[bounds.length - 1];
+      const days = bounds.slice(0, span);
       const values = new Map();
       for (const r of rows) {
-        if (r.ts < start || r.ts > now) continue;
-        const i = Math.round((shift(r.ts, 0) - start) / day);
-        if (i < 0 || i >= span) continue;
+        const i = findDayBucket(bounds, r.ts);
+        if (i < 0) continue;
         for (const [k, n] of count(r)) {
           if (!values.has(k)) values.set(k, Array(span).fill(0));
           values.get(k)[i] += n;
@@ -2037,7 +2149,7 @@ function createUsageBillingCenter(deps) {
         values.get(b).reduce((x, y) => x + y, 0) - values.get(a).reduce((x, y) => x + y, 0)).slice(0, 6);
       for (const k of keys) if (!values.has(k)) values.set(k, Array(span).fill(0));
       const total = keys.reduce((a, k) => a + values.get(k).reduce((x, y) => x + y, 0), 0);
-      return { days, keys, values, total };
+      return { days, bounds, start, end, keys, values, total };
     }
     const toolCount = r => r.tools ? TOOL_KEYS.map((k, i) => [k, r.tools[i]]).filter(([, n]) => n) :
       [[r.feature === 'terminal' || r.source === 'cli' ? 'terminal' : r.feature === 'browser' ? 'browser' : r.feature === 'subagent' ? 'mcp' : 'file', 1]];
@@ -2053,12 +2165,13 @@ function createUsageBillingCenter(deps) {
       const updated = rows.reduce((a, r) => Math.max(a, r.ts), 0) || synced;
       const sub = isTools ? tr('toolsSub') + (updated ? ' · ' + tr('updated') + ' ' + stamp(updated, now) : '') : tr('messagesSub');
       const controls = isTools ? spanSeg(spanKey) : spanSeg(spanKey) + seg('msgGroup', ['model', 'surface'], k => tr(k === 'model' ? 'model' : 'bySurface'));
+      const showYear = differsYear(d.start, d.end - 1) || differsYear(d.start, now) || differsYear(d.end - 1, now);
       const html = `<section class="mod" data-lc="${kind}"><div class="row"><div><h2>${tr(isTools ? 'tools' : 'messages')}</h2><p>${esc(sub)}</p></div>
         <div class="set">${controls}</div></div>
         <div style="margin-top:14px"><small>${tr(isTools ? 'toolCalls' : 'messages')}</small><div class="big lc-total">${amount(d.total)}</div></div>
         <div class="lc"><canvas class="lc-canvas" data-lc-canvas="${kind}" tabindex="0" aria-label="${tr(isTools ? 'tools' : 'messages')}"></canvas>
         <div class="tip" role="status" hidden></div></div>
-        <div class="row axis lc-axis">${[0, Math.floor(d.days.length / 2), d.days.length - 1].map(i => `<small>${esc(monthDay(d.days[i]))}</small>`).join('')}</div>
+        <div class="row axis lc-axis">${[0, Math.floor(d.days.length / 2), d.days.length - 1].map(i => `<small>${esc(monthDay(d.days[i], showYear))}</small>`).join('')}</div>
         ${d.total ? '' : empty()}<div class="chips">${d.keys.map((k, j) => button((isTools ? 'toolKey:' : 'msgKey:') + k,
           `<i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}`, `class="chip" aria-pressed="${!hidden.has(k)}"`)).join('')}</div></section>`;
       const mountFn = () => {
@@ -2082,7 +2195,7 @@ function createUsageBillingCenter(deps) {
           const sigChanged = tipSig !== lastTipSig;
           if (sigChanged) {
             lastTipSig = tipSig;
-            tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
+            tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i], showYear || differsYear(d.days[i], now)))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
               `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
           }
           if (tip.hidden) tip.hidden = false;
@@ -2615,11 +2728,26 @@ function createUsageBillingCenter(deps) {
     let dirtyThemePaint = false;
     let themePaintRaf = 0;
     const isBillingHostVisible = () => {
+      if (doc.hidden || doc.visibilityState === 'hidden') return false;
       if (!host || !host.isConnected) return false;
-      if (host.hidden || host.style?.display === 'none') return false;
-      if (host.closest?.('[hidden]')) return false;
       if (typeof host.clientWidth === 'number' && typeof host.clientHeight === 'number' && host.clientWidth === 0 && host.clientHeight === 0) {
         return false;
+      }
+      let cur = host;
+      const seen = new Set();
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        if (cur.hidden || cur.getAttribute?.('hidden') != null || cur.closest?.('[hidden]')) return false;
+        if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return false;
+        let next = cur.parentElement || cur.parentNode || null;
+        if (next && (next.nodeType === 11 || !next.parentNode) && next.host) {
+          next = next.host;
+        } else if (!next && typeof cur.getRootNode === 'function') {
+          const rn = cur.getRootNode();
+          if (rn && rn !== cur && rn.host) next = rn.host;
+        }
+        if (next === doc) break;
+        cur = next;
       }
       return true;
     };
@@ -2699,16 +2827,21 @@ function createUsageBillingCenter(deps) {
     bindDprListener();
     let resizeRaf = 0;
     const observer = new ResizeObserver(() => {
-      if (disposed || !host.clientWidth || resizeRaf) return;
+      if (disposed || !isBillingHostVisible() || resizeRaf) return;
       resizeRaf = rafSchedule(() => {
         resizeRaf = 0;
-        if (disposed || !host.clientWidth) return;
+        if (disposed || !isBillingHostVisible()) return;
         dirtyThemePaint = false;
         placeThumbs();
         paints.forEach(p => p(true));
       });
     });
     observer.observe(root);
+    const onVisibilityChange = () => {
+      if (disposed || !isBillingHostVisible()) return;
+      flushDirtyThemePaintIfVisible();
+    };
+    doc.addEventListener?.('visibilitychange', onVisibilityChange);
     function destroy() {
       disposed = true;
       rafCancel(resizeRaf);
@@ -2726,11 +2859,12 @@ function createUsageBillingCenter(deps) {
       clearTimeout(clickTimer);
       observer.disconnect();
       doc.removeEventListener('pointerdown', outside, true);
+      doc.removeEventListener?.('visibilitychange', onVisibilityChange);
       winRef?.removeEventListener?.('ag-host-theme-palette-change', onThemePaletteChange);
       mounts.delete(host);
     }
     timer = setInterval(() => {
-      if (!host.isConnected) return;
+      if (!isBillingHostVisible()) return;
       if (inFlightPrefs.size > 0 || (Date.now() - lastPrefToggleAtMs) < 1200) return;
       if (host.clientWidth && s.tab === 'overview' && !s.open && !s.loading && !s.hovering) render();
     }, 30000);
@@ -2752,6 +2886,7 @@ function createUsageBillingCenter(deps) {
     mounts.set(host, {
       render: renderWithThemeClear,
       destroy,
+      isHostVisible: isBillingHostVisible,
       refreshQuotaStatus: refreshQuotaStatusWithThemeSync,
       flushDirtyThemePaintIfVisible,
       refresh: (refreshOpts = {}) => triggerRefresh(null, refreshOpts),
@@ -2771,6 +2906,7 @@ function createUsageBillingCenter(deps) {
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
   return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
+    buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),
     dispose: () => [...mounts.values()].forEach(m => m.destroy()) };
