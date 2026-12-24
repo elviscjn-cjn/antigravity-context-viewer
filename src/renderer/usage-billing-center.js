@@ -601,6 +601,13 @@ function createUsageBillingCenter(deps) {
   const meter = (n, warn = false) => `<div class="meter"><i style="width:${Math.max(0, Math.min(n, 100))}%;${warn ? 'background:var(--warn)' : ''}"></i></div>`;
   const empty = () => `<p class="rule">${tr('empty')}</p>`;
 
+  const readCanvasDpr = (canvasEl) => {
+    const viewDpr = Number(canvasEl?.ownerDocument?.defaultView?.devicePixelRatio);
+    if (Number.isFinite(viewDpr) && viewDpr > 0) return viewDpr;
+    const winDpr = typeof window !== 'undefined' ? Number(window.devicePixelRatio) : NaN;
+    return Number.isFinite(winDpr) && winDpr > 0 ? winDpr : 1;
+  };
+
   function drawStacked(c, sd, state, hooks = {}) {
     const { days, keys } = sd;
     const data = days.map(d => keys.map(k => state.hidden.has(k) ? 0 : d.values.get(k) || 0));
@@ -623,7 +630,7 @@ function createUsageBillingCenter(deps) {
       if (!c.isConnected) return;
       rafCancel(paintRaf);
       paintRaf = 0;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = readCanvasDpr(c);
       const W = Math.max(1, Math.round(c.clientWidth * dpr));
       const H = Math.max(1, Math.round(c.clientHeight * dpr));
       if (W !== cachedW || H !== cachedH) {
@@ -731,7 +738,7 @@ function createUsageBillingCenter(deps) {
       if (!c.isConnected) return;
       rafCancel(paintRaf);
       paintRaf = 0;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = readCanvasDpr(c);
       const W = Math.max(1, Math.round(c.clientWidth * dpr));
       const H = Math.max(1, Math.round(c.clientHeight * dpr));
       if (W !== cachedW || H !== cachedH) {
@@ -879,7 +886,7 @@ function createUsageBillingCenter(deps) {
       if (!c.isConnected) return;
       rafCancel(paintRaf);
       paintRaf = 0;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = readCanvasDpr(c);
       const W = Math.max(1, Math.round(c.clientWidth * dpr));
       const H = Math.max(1, Math.round(c.clientHeight * dpr));
       if (W !== cachedW || H !== cachedH) {
@@ -911,10 +918,11 @@ function createUsageBillingCenter(deps) {
         cachedInk = cs.color;
         cachedFont = cs.fontFamily || 'system-ui';
         const rawBg = cs.backgroundColor;
-        const resolvedCard = cs.getPropertyValue('--ag-panel-card').trim()
-          || cs.getPropertyValue('--ag-host-card').trim()
-          || cs.getPropertyValue('--card').trim()
-          || cs.getPropertyValue('--ag-host-bg').trim();
+        const cssVar = k => (typeof cs?.getPropertyValue === 'function' ? cs.getPropertyValue(k).trim() : '');
+        const resolvedCard = cssVar('--ag-panel-card')
+          || cssVar('--ag-host-card')
+          || cssVar('--card')
+          || cssVar('--ag-host-bg');
         cachedSurface = (rawBg && rawBg !== 'rgba(0, 0, 0, 0)' && rawBg !== 'transparent')
           ? rawBg
           : (resolvedCard || (isLocalLight() ? '#ffffff' : '#141418'));
@@ -1251,6 +1259,7 @@ function createUsageBillingCenter(deps) {
     const quotaLedgerCache = new Map();
     let quotaLedgerRev = 0, repaintPending = false;
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
+    let lastRecent = [];
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
     let lineChartPaints = { tools: null, messages: null };
@@ -1495,7 +1504,7 @@ function createUsageBillingCenter(deps) {
       const metaHtml = (capHint || chipHtml)
         ? `<span class="limit-meta">${chipHtml}${capHint ? `<span class="ub-cap-hint" data-ub-weekly-cap="${esc(w.key)}" title="${esc(capHint.title)}">${esc(capHint.shortText)}</span>` : ''}</span>`
         : '';
-      return `<div class="limit"><div class="row"><span>${label(w)}</span>${metaHtml}</div>
+      return `<div class="limit" data-limit-pool="${esc(w.pool)}"><div class="row"><span>${label(w)}</span>${metaHtml}</div>
         <div class="row"><small>${reset} · ${tr('last')} ${w.valid ? stamp(w.start, now) : '—'}</small>
         ${button('used', tr(s.used ? 'used' : 'remaining') + ' ' + value + '%', `class="bare" title="${tr(s.used ? 'remaining' : 'used')} ${100 - value}%"`)}</div>
         ${meter(value, w.remaining <= 15)}</div>`;
@@ -1787,16 +1796,19 @@ function createUsageBillingCenter(deps) {
         <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
         <div class="row axis bh-axis"><small>${esc(monthDay(m.start))}</small><small>${esc(monthDay((m.start + m.end) / 2))}</small><small>${tr('now')}</small></div></div>` };
     }
-    function history() {
+    function historyListHtml() {
       const past = s.schedule === 'past';
       const list = past ? book.events : limits.filter(w => w.valid).sort((a, b) => a.end - b.end);
+      return (list.slice(0, s.allHistory ? undefined : 4).map(e => {
+        const at = past ? e.resetAtMs : e.end;
+        const w = limits.find(w => w.pool === e.pool);
+        const weekday = new Date(at).toLocaleDateString(locale(), { weekday: 'short' });
+        return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
+      }).join('') || empty()) + more('allHistory', list.length, 4);
+    }
+    function history() {
       return `<section><div class="row"><h2>${tr('history')}</h2>${seg('schedule', ['upcoming', 'past'], k => tr(k))}</div>` +
-        (list.slice(0, s.allHistory ? undefined : 4).map(e => {
-          const at = past ? e.resetAtMs : e.end;
-          const w = limits.find(w => w.pool === e.pool);
-          const weekday = new Date(at).toLocaleDateString(locale(), { weekday: 'short' });
-          return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
-        }).join('') || empty()) + more('allHistory', list.length, 4) +
+        `<div data-ub-list="allHistory">${historyListHtml()}</div>` +
         `<div class="rule">${['low', 'full'].map(k => {
           const checked = resolvePrefChecked(k);
           return `<label class="row"><span class="grow">${tr(k)}</span>
@@ -1909,7 +1921,7 @@ function createUsageBillingCenter(deps) {
       return paint;
     }
 
-    function ranking(recent) {
+    function rankingListHtml(recent) {
       const sessions = new Map();
       for (const row of recent) {
         if (!row.id) continue;
@@ -1941,39 +1953,40 @@ function createUsageBillingCenter(deps) {
         return esc((avg >= 120 ? tr('fast') : tr('stdSpeed')) + ' · ' + Math.round(avg) + ' tok/s');
       };
       const visible = list.slice(0, s.moreChats ? undefined : 4);
-      return `<section class="mod"><h2>${tr('ranking')}</h2><p>${tr('rankSub')}</p>
-        <div class="chat-grid chat-head"><span>${tr('chat')}</span><span>${tr('ofFive')}</span><span>${tr('ofWeek')}</span><span>${tr('spent')}</span></div>
-        ${visible.map(a => {
-          const open = s.expandedChat === a.id;
-          return `<div class="chat" data-chat="${esc(a.id)}"><button type="button" class="chat-row chat-grid" data-action="chat:${esc(a.id)}" aria-expanded="${open}">
-            <span class="chat-name">${chevRight}<span>${esc(a.title || tr('untitled'))}</span></span>
-            <span class="num">${pctText(pctOf(a.calls, 'five'))}</span><span class="num">${pctText(pctOf(a.calls, 'week'))}</span>
-            <span class="num"${a.cost == null ? ` title="${esc(amount(a.tokens))} Token"` : ''}>${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : compactTokens(a.tokens) + ' Token'}</span></button>
-            <div class="chat-detail" ${open ? '' : 'hidden'}><dl class="kv">
-              <dt>${tr('models')}</dt><dd>${shares(a.calls, r => family(r.model), k => k)}</dd>
-              <dt>${tr('reasoning')}</dt><dd>${shares(a.calls, r => r.effort, k => tr(k))}</dd>
-              <dt>${tr('speed')}</dt><dd><span>${speed(a.calls)}</span></dd></dl>
-              ${button('openChat:' + a.id, esc(tr('openChat')) + ' ' + external, 'class="pill open-chat"')}</div></div>`;
-        }).join('') || empty()}${more('moreChats', list.length, 4)}</section>`;
+      return `${visible.map(a => {
+        const open = s.expandedChat === a.id;
+        return `<div class="chat" data-chat="${esc(a.id)}"><button type="button" class="chat-row chat-grid" data-action="chat:${esc(a.id)}" aria-expanded="${open}">
+          <span class="chat-name">${chevRight}<span>${esc(a.title || tr('untitled'))}</span></span>
+          <span class="num">${pctText(pctOf(a.calls, 'five'))}</span><span class="num">${pctText(pctOf(a.calls, 'week'))}</span>
+          <span class="num"${a.cost == null ? ` title="${esc(amount(a.tokens))} Token"` : ''}>${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : compactTokens(a.tokens) + ' Token'}</span></button>
+          <div class="chat-detail" ${open ? '' : 'hidden'}><dl class="kv">
+            <dt>${tr('models')}</dt><dd>${shares(a.calls, r => family(r.model), k => k)}</dd>
+            <dt>${tr('reasoning')}</dt><dd>${shares(a.calls, r => r.effort, k => tr(k))}</dd>
+            <dt>${tr('speed')}</dt><dd><span>${speed(a.calls)}</span></dd></dl>
+            ${button('openChat:' + a.id, esc(tr('openChat')) + ' ' + external, 'class="pill open-chat"')}</div></div>`;
+      }).join('') || empty()}${more('moreChats', list.length, 4)}`;
     }
 
-    function limitHistory() {
-      const cols = ['five', 'week'].map(kind => {
-        const list = [];
-        for (const w of limits) {
-          if (!w.valid || w.shared || w.kind !== kind) continue;
-          const rate = rateFor(w);
-          for (const cy of realCyclesOf(w, now - 30 * day)) {
-            const calls = rows.filter(r => r.pool === w.key && r.ts >= cy.start && r.ts < cy.end);
-            const tokens = calls.reduce((a, r) => a + r.tokens, 0);
-            if (!cy.current && !tokens && cy.endPct == null) continue;
-            const used = cy.endPct != null ? 100 - cy.endPct : rate != null ? Math.min(100, rate * tokens) : null;
-            list.push({ key: kind + '|' + w.pool + '|' + cy.start, w, cy, calls, tokens, used, estimated: cy.endPct == null });
-          }
+    function ranking(recent) {
+      return `<section class="mod"><h2>${tr('ranking')}</h2><p>${tr('rankSub')}</p>
+        <div class="chat-grid chat-head"><span>${tr('chat')}</span><span>${tr('ofFive')}</span><span>${tr('ofWeek')}</span><span>${tr('spent')}</span></div>
+        <div data-ub-list="moreChats">${rankingListHtml(recent)}</div></section>`;
+    }
+
+    function limitHistoryColListHtml(kind) {
+      const list = [];
+      for (const w of limits) {
+        if (!w.valid || w.shared || w.kind !== kind) continue;
+        const rate = rateFor(w);
+        for (const cy of realCyclesOf(w, now - 30 * day)) {
+          const calls = rows.filter(r => r.pool === w.key && r.ts >= cy.start && r.ts < cy.end);
+          const tokens = calls.reduce((a, r) => a + r.tokens, 0);
+          if (!cy.current && !tokens && cy.endPct == null) continue;
+          const used = cy.endPct != null ? 100 - cy.endPct : rate != null ? Math.min(100, rate * tokens) : null;
+          list.push({ key: kind + '|' + w.pool + '|' + cy.start, w, cy, calls, tokens, used, estimated: cy.endPct == null });
         }
-        list.sort((a, b) => b.cy.start - a.cy.start);
-        return { kind, list };
-      });
+      }
+      list.sort((a, b) => b.cy.start - a.cy.start);
       const multi = new Set(limits.filter(w => w.valid && !w.shared).map(w => w.key)).size > 1;
       const breakdown = item => {
         const map = new Map();
@@ -1982,24 +1995,29 @@ function createUsageBillingCenter(deps) {
         return [...map].sort((a, b) => b[1] - a[1]).map(([k, v]) =>
           `<div class="cy-item"><span>${esc(keyLabel(k, s.limitGroup))}</span><span>${pctText(item.used * v / item.tokens)}</span></div>`).join('');
       };
-      const col = ({ kind, list }) => {
+      const moreKey = kind === 'five' ? 'moreFive' : 'moreWeek';
+      return `${list.slice(0, s[moreKey] ? undefined : 4).map((item, i) => {
+        const open = (i === 0) !== s.cycleToggled.has(item.key);
+        const { cy } = item;
+        return `<div class="cy"><button type="button" class="cy-row" data-action="cycle:${esc(item.key)}" aria-expanded="${open}">${chevRight}
+          <span><span>${date(cy.start)} ${clock(cy.start)} – ${date(cy.fullEnd)} ${clock(cy.fullEnd)}</span>
+          <small>${cy.current ? tr('current') : ''}${multi ? (cy.current ? ' · ' : '') + esc(item.w.label) : ''}</small></span>
+          <span>${item.used == null ? '—' : (item.estimated && !cy.current ? '≈ ' : '') + pctText(item.used)}</span></button>
+          <div class="cy-detail" ${open ? '' : 'hidden'}>${breakdown(item)}</div></div>`;
+      }).join('') || empty()}${more(moreKey, list.length, 4)}`;
+    }
+
+    function limitHistory() {
+      const col = kind => {
         const moreKey = kind === 'five' ? 'moreFive' : 'moreWeek';
         return `<div class="lh-col" data-col="${kind}"><h3 style="margin:0;font-size:14px;font-weight:500">${tr(kind)}</h3>
           <div class="lh-head"><span>${tr('period')}</span><span>${tr('pctUsed')}</span></div>
-          ${list.slice(0, s[moreKey] ? undefined : 4).map((item, i) => {
-            const open = (i === 0) !== s.cycleToggled.has(item.key);
-            const { cy } = item;
-            return `<div class="cy"><button type="button" class="cy-row" data-action="cycle:${esc(item.key)}" aria-expanded="${open}">${chevRight}
-              <span><span>${date(cy.start)} ${clock(cy.start)} – ${date(cy.fullEnd)} ${clock(cy.fullEnd)}</span>
-              <small>${cy.current ? tr('current') : ''}${multi ? (cy.current ? ' · ' : '') + esc(item.w.label) : ''}</small></span>
-              <span>${item.used == null ? '—' : (item.estimated && !cy.current ? '≈ ' : '') + pctText(item.used)}</span></button>
-              <div class="cy-detail" ${open ? '' : 'hidden'}>${breakdown(item)}</div></div>`;
-          }).join('') || empty()}${more(moreKey, list.length, 4)}</div>`;
+          <div data-ub-list="${moreKey}">${limitHistoryColListHtml(kind)}</div></div>`;
       };
       return `<section class="mod"><div class="row"><div class="set" style="gap:6px"><h2>${tr('limitHistory')}</h2>
         <button type="button" class="info" title="${esc(tr('limitHint'))}" aria-label="${esc(tr('info'))}: ${esc(tr('limitHint'))}">${infoIcon}</button></div>
         ${dd('limitGroup', ['feature', 'model', 'source', 'trigger'], groupLabel, tr('groupBy'))}</div>
-        <div class="lh-cols">${cols.map(col).join('')}</div></section>`;
+        <div class="lh-cols">${['five', 'week'].map(col).join('')}</div></section>`;
     }
 
     function dailyCounts(span, keysOf, count) {
@@ -2061,15 +2079,21 @@ function createUsageBillingCenter(deps) {
           }
           const hiddenSig = hidden.size ? [...hidden].sort().join(',') : '';
           const tipSig = `${i}|${hiddenSig}`;
-          if (tipSig !== lastTipSig) {
+          const sigChanged = tipSig !== lastTipSig;
+          if (sigChanged) {
             lastTipSig = tipSig;
             tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
               `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
           }
           if (tip.hidden) tip.hidden = false;
-          if (!cachedTipW) cachedTipW = tip.offsetWidth || 168;
+          if (sigChanged || !cachedTipW) {
+            const measuredW = Number(tip.offsetWidth);
+            cachedTipW = (Number.isFinite(measuredW) && measuredW > 0) ? measuredW : (cachedTipW || 168);
+          }
           const cw = hostW || c.clientWidth || 320;
-          const left = Math.max(0, x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14);
+          const maxLeft = Math.max(0, cw - cachedTipW);
+          const rawLeft = x + 14 + cachedTipW > cw ? x - 14 - cachedTipW : x + 14;
+          const left = Math.max(0, Math.min(maxLeft, rawLeft));
           const nextTransform = `translate3d(${Math.round(left)}px,4px,0)`;
           if (nextTransform !== lastTipTransform) {
             lastTipTransform = nextTransform;
@@ -2235,6 +2259,7 @@ function createUsageBillingCenter(deps) {
       }
       const cutoff = shift(now, -29);
       const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
+      lastRecent = recent;
       limits = windows({ pools: snapshot?.pools?.map(p => deps.normalize?.(p, price, now) || p) }, now);
       book = remember(s.account, limits, now, recent, intervals, activeQuotaLedger?.rawTimelineByWindow || null);
       const surface = host.closest('[data-panel-tone],[data-theme],[data-ag-page-theme]');
@@ -2403,6 +2428,55 @@ function createUsageBillingCenter(deps) {
       }
       return result;
     }
+    function patchUsedLimitsInPlace() {
+      const limitNodes = root.querySelectorAll('.card.limits .limit[data-limit-pool]');
+      if (!limitNodes.length || !Array.isArray(limits)) return false;
+      const byPool = new Map(limits.filter(w => !w.shared).map(w => [w.pool, w]));
+      let patched = 0;
+      limitNodes.forEach(node => {
+        const w = byPool.get(node.dataset.limitPool);
+        if (!w) return;
+        const value = s.used ? 100 - w.remaining : w.remaining;
+        const btn = node.querySelector('[data-action="used"]');
+        if (btn) {
+          btn.textContent = tr(s.used ? 'used' : 'remaining') + ' ' + value + '%';
+          btn.title = tr(s.used ? 'remaining' : 'used') + ' ' + (100 - value) + '%';
+        }
+        const bar = node.querySelector('.meter i');
+        if (bar) {
+          bar.style.width = `${Math.max(0, Math.min(value, 100))}%`;
+        }
+        patched += 1;
+      });
+      if (!patched) return false;
+      lastRenderedHtml = '';
+      lastRenderSig = '';
+      return true;
+    }
+
+    function patchListSectionInPlace(key) {
+      const box = root.querySelector(`[data-ub-list="${key}"]`);
+      if (!box) return false;
+      const hadFocus = target.activeElement?.dataset?.action === key;
+      if (key === 'allHistory') {
+        box.innerHTML = historyListHtml();
+      } else if (key === 'moreChats') {
+        box.innerHTML = rankingListHtml(lastRecent);
+      } else if (key === 'moreFive') {
+        box.innerHTML = limitHistoryColListHtml('five');
+      } else if (key === 'moreWeek') {
+        box.innerHTML = limitHistoryColListHtml('week');
+      } else {
+        return false;
+      }
+      lastRenderedHtml = '';
+      lastRenderSig = '';
+      if (hadFocus) {
+        box.querySelector(`[data-action="${key}"]`)?.focus({ preventScroll: true });
+      }
+      return true;
+    }
+
     root.addEventListener('click', async e => {
       const toggle = e.target.closest('[data-dd-toggle]');
       if (toggle) {
@@ -2464,6 +2538,16 @@ function createUsageBillingCenter(deps) {
           return;
         }
         render();
+        return;
+      }
+      if (k === 'used') {
+        s.used = !s.used;
+        if (!patchUsedLimitsInPlace()) render();
+        return;
+      }
+      if (k === 'allHistory' || k === 'moreChats' || k === 'moreFive' || k === 'moreWeek') {
+        s[k] = !s[k];
+        if (!patchListSectionInPlace(k)) render();
         return;
       }
       if (el.closest?.('.seg')) {
@@ -2564,6 +2648,55 @@ function createUsageBillingCenter(deps) {
     };
     const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
     winRef?.addEventListener?.('ag-host-theme-palette-change', onThemePaletteChange);
+    let dprMql = null;
+    let dprRaf = 0;
+    const getCurrentDpr = () => {
+      const raw = Number(winRef?.devicePixelRatio ?? (typeof window !== 'undefined' ? window.devicePixelRatio : 1));
+      return Number.isFinite(raw) && raw > 0 ? raw : 1;
+    };
+    const detachDprListener = () => {
+      if (!dprMql) return;
+      try {
+        if (typeof dprMql.removeEventListener === 'function') dprMql.removeEventListener('change', onDprChange);
+        else if (typeof dprMql.removeListener === 'function') dprMql.removeListener(onDprChange);
+      } catch {}
+      dprMql = null;
+    };
+    const bindDprListener = () => {
+      detachDprListener();
+      if (disposed) return;
+      const mm = typeof winRef?.matchMedia === 'function'
+        ? winRef.matchMedia.bind(winRef)
+        : (typeof matchMedia === 'function' ? matchMedia : null);
+      if (!mm) return;
+      try {
+        const mql = mm(`(resolution: ${getCurrentDpr()}dppx)`);
+        if (!mql) return;
+        dprMql = mql;
+        if (typeof mql.addEventListener === 'function') mql.addEventListener('change', onDprChange);
+        else if (typeof mql.addListener === 'function') mql.addListener(onDprChange);
+      } catch {}
+    };
+    function onDprChange() {
+      if (disposed) {
+        detachDprListener();
+        return;
+      }
+      bindDprListener();
+      if (!host.isConnected) return;
+      if (!isBillingHostVisible()) {
+        dirtyThemePaint = true;
+        return;
+      }
+      if (dprRaf) return;
+      dprRaf = rafSchedule(() => {
+        dprRaf = 0;
+        if (disposed || !host.isConnected || !isBillingHostVisible()) return;
+        dirtyThemePaint = false;
+        paints.forEach(p => p(true));
+      });
+    }
+    bindDprListener();
     let resizeRaf = 0;
     const observer = new ResizeObserver(() => {
       if (disposed || !host.clientWidth || resizeRaf) return;
@@ -2582,8 +2715,11 @@ function createUsageBillingCenter(deps) {
       resizeRaf = 0;
       rafCancel(themePaintRaf);
       themePaintRaf = 0;
+      rafCancel(dprRaf);
+      dprRaf = 0;
       rafCancel(scrollRestoreRaf);
       scrollRestoreRaf = 0;
+      detachDprListener();
       paints.forEach(p => p?.cancel?.());
       quotaLedgerCache.clear();
       clearInterval(timer);
