@@ -234,6 +234,26 @@
   };
   const poolPaletteCache = Object.create(null);
 
+  function normalizePoolColorSlotToken(raw, fallback) {
+    const clean = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+    return clean || fallback;
+  }
+
+  function resolveExtraPoolPaletteId(poolKey, winShort, fallbackIndex = 0) {
+    const poolToken = normalizePoolColorSlotToken(poolKey, `extra_${fallbackIndex}`);
+    const winNorm = qbNormalizeWindowTag(winShort) || normalizePoolColorSlotToken(winShort, '5h');
+    return `pool:${poolToken}:${winNorm}`;
+  }
+
+  function resolveFallbackPaletteId(paletteId) {
+    const id = String(paletteId || '').trim().toLowerCase();
+    if (POOL_PALETTES[id]) return id;
+    const isShared = id.includes('3p') || id.includes('claude') || id.includes('gpt');
+    const isWeekly = id.endsWith(':7d') || id.endsWith(':weekly') || id.includes('-7d');
+    if (isShared) return isWeekly ? 'shared-7d' : 'shared-5h';
+    return isWeekly ? 'gemini-7d' : 'gemini-5h';
+  }
+
   function readPoolColorOverrides() {
     try {
       const raw = localStorage.getItem(POOL_COLOR_STORAGE_KEY);
@@ -282,7 +302,8 @@
       return palette;
     }
     delete poolPaletteCache[paletteId];
-    return POOL_PALETTES[paletteId] || POOL_PALETTES['gemini-7d'];
+    const fallbackId = resolveFallbackPaletteId(paletteId);
+    return POOL_PALETTES[paletteId] || POOL_PALETTES[fallbackId] || POOL_PALETTES['gemini-7d'];
   }
 
   let activePoolColorPicker = null;
@@ -385,7 +406,9 @@
       }
       try { input.removeEventListener('input', onInput); } catch { }
       try { input.removeEventListener('change', onChange); } catch { }
-      try { input.remove(); } catch { }
+      try { input.removeEventListener('cancel', onCancel); } catch { }
+      try { input.removeEventListener('blur', onBlur); } catch { }
+      try { qbRemoveNode(input); } catch { }
       if (activePoolColorPicker && activePoolColorPicker.input === input) {
         activePoolColorPicker = null;
       }
@@ -399,8 +422,18 @@
       cleanup();
     };
 
+    const onCancel = () => {
+      cleanup();
+    };
+
+    const onBlur = () => {
+      cleanup();
+    };
+
     input.addEventListener('input', onInput);
     input.addEventListener('change', onChange);
+    input.addEventListener('cancel', onCancel);
+    input.addEventListener('blur', onBlur);
     expireTimer = setTimeout(cleanup, 60000);
 
     activePoolColorPicker = {
@@ -408,6 +441,9 @@
       ownerKey: pickerOpts?.ownerKey ?? null,
       cleanup
     };
+    if (typeof pickerOpts?.onRegisterCleanup === 'function') {
+      try { pickerOpts.onRegisterCleanup(cleanup); } catch { }
+    }
 
     input.click();
     return cleanup;
@@ -698,17 +734,27 @@
     return qbMeasureLayoutHidden(boardNode);
   }
 
-  function qbCreateEl(tag, className, text) {
-    const node = document.createElement(tag);
+  function qbResolveOwnerDoc(docOrNode) {
+    if (docOrNode && typeof docOrNode.createElement === 'function') return docOrNode;
+    if (docOrNode && docOrNode.ownerDocument && typeof docOrNode.ownerDocument.createElement === 'function') {
+      return docOrNode.ownerDocument;
+    }
+    return typeof document !== 'undefined' ? document : null;
+  }
+
+  function qbCreateEl(tag, className, text, ownerDoc) {
+    const docRef = qbResolveOwnerDoc(ownerDoc);
+    const node = docRef.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
   }
 
-  function qbCreateSvgEl(tag, attrs) {
-    const node = typeof document.createElementNS === 'function'
-      ? document.createElementNS(QB_SVG_NS, tag)
-      : document.createElement(tag);
+  function qbCreateSvgEl(tag, attrs, ownerDoc) {
+    const docRef = qbResolveOwnerDoc(ownerDoc);
+    const node = typeof docRef.createElementNS === 'function'
+      ? docRef.createElementNS(QB_SVG_NS, tag)
+      : docRef.createElement(tag);
     if (attrs) {
       for (const key of Object.keys(attrs)) {
         node.setAttribute(key, String(attrs[key]));
@@ -1166,18 +1212,18 @@
     return `${t('quota.pace.overburn')} ${diff}%`;
   }
 
-  function buildMiniRingSvg() {
+  function buildMiniRingSvg(ownerDoc) {
     const svg = qbCreateSvgEl('svg', {
       class: 'mini-ring',
       viewBox: '0 0 18 18',
       'aria-hidden': 'true'
-    });
+    }, ownerDoc);
     const track = qbCreateSvgEl('circle', {
       class: 'mini-ring-track',
       cx: '9',
       cy: '9',
       r: String(QB_MINI_R)
-    });
+    }, ownerDoc);
     const arc = qbCreateSvgEl('circle', {
       class: 'mini-ring-arc',
       cx: '9',
@@ -1186,54 +1232,54 @@
       transform: 'rotate(-90 9 9)',
       'stroke-dasharray': QB_MINI_C.toFixed(3),
       'stroke-dashoffset': QB_MINI_C.toFixed(3)
-    });
+    }, ownerDoc);
     const topDot = qbCreateSvgEl('circle', {
       class: 'mini-ring-dot',
       cx: '9',
       cy: '2.2',
       r: '1.1',
       fill: '#ffffff'
-    });
+    }, ownerDoc);
     svg.appendChild(track);
     svg.appendChild(arc);
     svg.appendChild(topDot);
     return { svg, arc, topDot };
   }
 
-  function buildCircularDial(uidPrefix, rowId, title) {
+  function buildCircularDial(uidPrefix, rowId, title, ownerDoc) {
     const safeId = String(rowId || 'row').replace(/[^a-zA-Z0-9_-]/g, '_');
     const gradId = `agQbDialGrad_${uidPrefix}_${safeId}`;
 
-    const zone = qbCreateEl('div', 'row-dial-zone');
-    const wrapper = qbCreateEl('div', 'dial-wrapper');
+    const zone = qbCreateEl('div', 'row-dial-zone', undefined, ownerDoc);
+    const wrapper = qbCreateEl('div', 'dial-wrapper', undefined, ownerDoc);
     wrapper.setAttribute('tabindex', '0');
     wrapper.setAttribute('aria-label', `${title} ${t('quota.dial.aria', { time: '--:--' })}`);
 
-    const tooltip = qbCreateEl('div', 'dial-tooltip', t('quota.dial.pending'));
+    const tooltip = qbCreateEl('div', 'dial-tooltip', t('quota.dial.pending'), ownerDoc);
     tooltip.setAttribute('role', 'tooltip');
 
     const svg = qbCreateSvgEl('svg', {
       class: 'dial-svg',
       viewBox: `0 0 ${QB_DIAL_SIZE} ${QB_DIAL_SIZE}`,
       'aria-hidden': 'true'
-    });
+    }, ownerDoc);
 
-    const defs = qbCreateSvgEl('defs');
+    const defs = qbCreateSvgEl('defs', undefined, ownerDoc);
     const grad = qbCreateSvgEl('linearGradient', {
       id: gradId,
       x1: '0%',
       y1: '0%',
       x2: '100%',
       y2: '100%'
-    });
-    const stopStart = qbCreateSvgEl('stop', { offset: '0%', 'stop-color': '#3CC999' });
-    const stopEnd = qbCreateSvgEl('stop', { offset: '100%', 'stop-color': '#18A878' });
+    }, ownerDoc);
+    const stopStart = qbCreateSvgEl('stop', { offset: '0%', 'stop-color': '#3CC999' }, ownerDoc);
+    const stopEnd = qbCreateSvgEl('stop', { offset: '100%', 'stop-color': '#18A878' }, ownerDoc);
     grad.appendChild(stopStart);
     grad.appendChild(stopEnd);
     defs.appendChild(grad);
     svg.appendChild(defs);
 
-    const ticksGroup = qbCreateSvgEl('g');
+    const ticksGroup = qbCreateSvgEl('g', undefined, ownerDoc);
     for (let i = 0; i < 24; i += 1) {
       const isMajor = i % 6 === 0;
       const rad = ((i * 15 - 90) * Math.PI) / 180;
@@ -1247,7 +1293,7 @@
         y2: (QB_DIAL_CY + r2 * Math.sin(rad)).toFixed(2),
         'stroke-width': isMajor ? '1.15' : '0.85',
         'stroke-linecap': 'round'
-      });
+      }, ownerDoc);
       ticksGroup.appendChild(line);
     }
     svg.appendChild(ticksGroup);
@@ -1258,14 +1304,14 @@
       cy: String(QB_DIAL_CY),
       r: '31.5',
       stroke: 'rgba(60, 201, 153, 0.58)'
-    });
+    }, ownerDoc);
 
     const track = qbCreateSvgEl('circle', {
       class: 'dial-track',
       cx: String(QB_DIAL_CX),
       cy: String(QB_DIAL_CY),
       r: String(QB_DIAL_R)
-    });
+    }, ownerDoc);
 
     const arc = qbCreateSvgEl('circle', {
       class: 'dial-arc',
@@ -1276,7 +1322,7 @@
       stroke: `url(#${gradId})`,
       'stroke-dasharray': QB_DIAL_C.toFixed(3),
       'stroke-dashoffset': QB_DIAL_C.toFixed(3)
-    });
+    }, ownerDoc);
 
     const tipDot = qbCreateSvgEl('circle', {
       class: 'dial-tip-dot',
@@ -1284,17 +1330,17 @@
       cy: String(QB_DIAL_CY - QB_DIAL_R),
       r: '2.25',
       fill: '#ffffff'
-    });
+    }, ownerDoc);
 
     svg.appendChild(orbital);
     svg.appendChild(track);
     svg.appendChild(arc);
     svg.appendChild(tipDot);
 
-    const digits = qbCreateEl('div', 'dial-digits');
-    const leftSpan = qbCreateEl('span', 'dial-left', '--');
-    const colonSpan = qbCreateEl('span', 'dial-colon', ':');
-    const rightSpan = qbCreateEl('span', 'dial-right', '--');
+    const digits = qbCreateEl('div', 'dial-digits', undefined, ownerDoc);
+    const leftSpan = qbCreateEl('span', 'dial-left', '--', ownerDoc);
+    const colonSpan = qbCreateEl('span', 'dial-colon', ':', ownerDoc);
+    const rightSpan = qbCreateEl('span', 'dial-right', '--', ownerDoc);
     digits.appendChild(leftSpan);
     digits.appendChild(colonSpan);
     digits.appendChild(rightSpan);
@@ -1334,10 +1380,11 @@
 
     const isStandaloneGeminiVariant = (p) => {
       const pk = String(p?.poolKey || '').toLowerCase();
-      if (pk.includes('carbon') || pk.includes('argon') || pk.includes('m670') || pk.includes('m417') || pk.includes('m668')) return true;
+      if (pk === 'shared_gemini_main') return false;
+      if (pk.includes('carbon') || pk.includes('argon') || pk.includes('helium') || pk.includes('m670') || pk.includes('m667') || pk.includes('m417') || pk.includes('m668') || pk.includes('m681')) return true;
       return (p?.buckets || []).some(b => {
         const bid = String(b?.bucketId || '').toLowerCase();
-        return bid.includes('carbon') || bid.includes('argon') || bid.includes('m670') || bid.includes('m417') || bid.includes('m668');
+        return bid.includes('carbon') || bid.includes('argon') || bid.includes('helium') || bid.includes('m670') || bid.includes('m667') || bid.includes('m417') || bid.includes('m668') || bid.includes('m681');
       });
     };
     const isGeminiMainPool = (p) => {
@@ -1684,9 +1731,10 @@
         const is5h = bTag === '5h' || bidLow.includes('5h') || bidLow.includes('five_hour') || bidLow.includes('five-hour');
         const winTag = isWeekly ? '7d' : (is5h ? '5h' : (b?.windowShort || '24h'));
         const rowId = `${epGroupId}-${b?.bucketId || b?.windowKey || bIdx}`;
+        const extraPaletteId = resolveExtraPoolPaletteId(ep.poolKey || epGroupId, winTag, epIdx);
         items.push(buildRowItem({
           rowId,
-          paletteId: isWeekly ? 'gemini-7d' : 'gemini-5h',
+          paletteId: extraPaletteId,
           groupId: epGroupId,
           groupTitle: epTitle.toUpperCase(),
           groupSubtitle: t('quota.board.extraSub'),
@@ -1708,6 +1756,7 @@
 
   function createQuotaBoardController(boardEl, options = {}) {
     const uidPrefix = String(++qbInstanceCounter);
+    const boardDoc = qbResolveOwnerDoc(boardEl);
     const onRefreshIconSpin = typeof options.onRefreshIconSpin === 'function' ? options.onRefreshIconSpin : () => {};
     const onHeaderSoftened = typeof options.onHeaderSoftened === 'function' ? options.onHeaderSoftened : () => {};
     const isReducedMotionFn = typeof options.isReducedMotion === 'function'
@@ -1724,6 +1773,7 @@
       phase: 'idle',
       activeRafs: new Set(),
       activeTimers: new Set(),
+      activePickerCleanup: null,
       rows: [],
       rowMap: new Map(),
       expandedRowIds: new Set(),
@@ -2137,7 +2187,7 @@
       }
       if (!row.autoStartChip || String(row.autoStartChip.tagName || '').toLowerCase() !== tag) {
         if (row.autoStartChip) qbRemoveNode(row.autoStartChip);
-        const chip = qbCreateEl(tag, 'micro-badge qb-autostart-chip');
+        const chip = qbCreateEl(tag, 'micro-badge qb-autostart-chip', undefined, boardDoc);
         if (clickable) {
           chip.type = 'button';
           chip.addEventListener('pointerdown', (ev) => {
@@ -2209,7 +2259,7 @@
         qbClearChildren(row.badgeList);
         for (const b of (data.badges || [])) {
           const cls = b.isCurrent ? 'micro-badge is-current' : 'micro-badge';
-          row.badgeList.appendChild(qbCreateEl('span', cls, b.label));
+          row.badgeList.appendChild(qbCreateEl('span', cls, b.label, boardDoc));
         }
       }
       syncRowAutoStartChip(row, data.autoStartBadge || null, spec);
@@ -2340,27 +2390,27 @@
     }
 
     function buildRowController(item) {
-      const rowEl = qbCreateEl('article', 'quota-row');
+      const rowEl = qbCreateEl('article', 'quota-row', undefined, boardDoc);
       rowEl.setAttribute('data-row-id', item.id);
       if (item.poolKey) rowEl.setAttribute('data-pool-key', item.poolKey);
       if (item.windowKey) rowEl.setAttribute('data-window-key', item.windowKey);
 
-      const main = qbCreateEl('div', 'row-main');
+      const main = qbCreateEl('div', 'row-main', undefined, boardDoc);
 
-      const top = qbCreateEl('div', 'row-top');
+      const top = qbCreateEl('div', 'row-top', undefined, boardDoc);
       if (top.style) top.style.minWidth = '0';
-      const titleWrap = qbCreateEl('div', 'row-title-wrap');
-      const miniRing = buildMiniRingSvg();
-      const titleEl = qbCreateEl('h2', 'row-title', item.title);
-      const badgeList = qbCreateEl('span', 'badge-list');
+      const titleWrap = qbCreateEl('div', 'row-title-wrap', undefined, boardDoc);
+      const miniRing = buildMiniRingSvg(boardDoc);
+      const titleEl = qbCreateEl('h2', 'row-title', item.title, boardDoc);
+      const badgeList = qbCreateEl('span', 'badge-list', undefined, boardDoc);
       titleWrap.appendChild(miniRing.svg);
       titleWrap.appendChild(titleEl);
       titleWrap.appendChild(badgeList);
 
-      const summary = qbCreateEl('div', 'row-summary');
-      const pctEl = qbCreateEl('span', 'row-pct', '--%');
-      const sepEl = qbCreateEl('span', 'row-sep', '·');
-      const timeSummaryEl = qbCreateEl('span', 'row-time-summary', '');
+      const summary = qbCreateEl('div', 'row-summary', undefined, boardDoc);
+      const pctEl = qbCreateEl('span', 'row-pct', '--%', boardDoc);
+      const sepEl = qbCreateEl('span', 'row-sep', '·', boardDoc);
+      const timeSummaryEl = qbCreateEl('span', 'row-time-summary', '', boardDoc);
 
       summary.appendChild(pctEl);
       summary.appendChild(sepEl);
@@ -2369,16 +2419,21 @@
       top.appendChild(titleWrap);
       top.appendChild(summary);
 
-      const colorDot = qbCreateEl('button', 'row-color-dot');
+      const colorDot = qbCreateEl('button', 'row-color-dot', undefined, boardDoc);
       colorDot.type = 'button';
       colorDot.title = typeof t === 'function' ? t('quota.board.customColorTitle') : 'Customize bar color';
       colorDot.setAttribute('aria-label', typeof t === 'function' ? t('quota.board.customColorAria') : 'Customize this bar color');
       const openPick = () => {
-        const slotKey = POOL_SLOT_BY_PALETTE[item.paletteId];
+        const slotKey = Object.prototype.hasOwnProperty.call(POOL_SLOT_BY_PALETTE, item.paletteId)
+          ? POOL_SLOT_BY_PALETTE[item.paletteId]
+          : null;
         if (slotKey && typeof openColorPicker === 'function') {
           try { openColorPicker(slotKey, colorDot, item.title || item.paletteId); return; } catch { }
         }
-        pickPoolColor(item.paletteId, colorDot, () => { try { syncStatic(); } catch { } }, { ownerKey: uidPrefix });
+        pickPoolColor(item.paletteId, colorDot, () => { try { syncStatic(); } catch { } }, {
+          ownerKey: uidPrefix,
+          onRegisterCleanup: (fn) => { ctrlState.activePickerCleanup = fn; }
+        });
       };
       colorDot.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -2391,8 +2446,8 @@
       });
       top.appendChild(colorDot);
 
-      const segBarWrap = qbCreateEl('div', 'seg-bar-wrap');
-      const segGrid = qbCreateEl('div', 'seg-grid');
+      const segBarWrap = qbCreateEl('div', 'seg-bar-wrap', undefined, boardDoc);
+      const segGrid = qbCreateEl('div', 'seg-grid', undefined, boardDoc);
       segGrid.setAttribute('role', 'progressbar');
       segGrid.setAttribute('aria-valuemin', '0');
       segGrid.setAttribute('aria-valuemax', '100');
@@ -2401,31 +2456,31 @@
 
       const cells = [];
       for (let i = 0; i < QB_CELL_COUNT; i += 1) {
-        const cellEl = qbCreateEl('div', 'seg-cell');
-        const fillEl = qbCreateEl('span', 'seg-fill');
+        const cellEl = qbCreateEl('div', 'seg-cell', undefined, boardDoc);
+        const fillEl = qbCreateEl('span', 'seg-fill', undefined, boardDoc);
         cellEl.appendChild(fillEl);
         segGrid.appendChild(cellEl);
         cells.push({ el: cellEl, fillEl });
       }
       segBarWrap.appendChild(segGrid);
 
-      const pacingRailWrap = qbCreateEl('div', 'pacing-rail-wrap');
-      const pacingTrack = qbCreateEl('div', 'pacing-track');
-      const pacingBaseFill = qbCreateEl('div', 'pacing-base-fill');
-      const pacingDeltaFill = qbCreateEl('div', 'pacing-delta-fill');
+      const pacingRailWrap = qbCreateEl('div', 'pacing-rail-wrap', undefined, boardDoc);
+      const pacingTrack = qbCreateEl('div', 'pacing-track', undefined, boardDoc);
+      const pacingBaseFill = qbCreateEl('div', 'pacing-base-fill', undefined, boardDoc);
+      const pacingDeltaFill = qbCreateEl('div', 'pacing-delta-fill', undefined, boardDoc);
       pacingTrack.appendChild(pacingBaseFill);
       pacingTrack.appendChild(pacingDeltaFill);
-      const pacingMarker = qbCreateEl('div', 'pacing-marker');
+      const pacingMarker = qbCreateEl('div', 'pacing-marker', undefined, boardDoc);
       pacingRailWrap.appendChild(pacingTrack);
       pacingRailWrap.appendChild(pacingMarker);
 
-      const metaLine = qbCreateEl('div', 'row-meta-line');
-      const subtextEl = qbCreateEl('span', 'row-subtext', '');
-      const pacePillEl = qbCreateEl('span', 'pace-pill', '');
+      const metaLine = qbCreateEl('div', 'row-meta-line', undefined, boardDoc);
+      const subtextEl = qbCreateEl('span', 'row-subtext', '', boardDoc);
+      const pacePillEl = qbCreateEl('span', 'pace-pill', '', boardDoc);
       metaLine.appendChild(subtextEl);
       metaLine.appendChild(pacePillEl);
 
-      const tokenCaptionEl = qbCreateEl('div', 'row-token-caption', '');
+      const tokenCaptionEl = qbCreateEl('div', 'row-token-caption', '', boardDoc);
       if (tokenCaptionEl.style) tokenCaptionEl.style.display = 'none';
       tokenCaptionEl.hidden = true;
 
@@ -2435,7 +2490,7 @@
       main.appendChild(metaLine);
       main.appendChild(tokenCaptionEl);
 
-      const dial = buildCircularDial(uidPrefix, item.id, item.title);
+      const dial = buildCircularDial(uidPrefix, item.id, item.title, boardDoc);
       rowEl.appendChild(main);
       rowEl.appendChild(dial.zone);
 
@@ -2506,16 +2561,16 @@
       let lastGroupId = null;
       for (const item of items) {
         if (item.groupId !== lastGroupId) {
-          const header = qbCreateEl('div', 'group-header');
+          const header = qbCreateEl('div', 'group-header', undefined, boardDoc);
           header.setAttribute('data-group-id', item.groupId);
-          const left = qbCreateEl('span', 'group-header-left');
+          const left = qbCreateEl('span', 'group-header-left', undefined, boardDoc);
           const dotCls = item.groupId === 'shared' ? 'group-dot is-shared' : 'group-dot is-gemini';
-          const dot = qbCreateEl('span', dotCls);
-          const titleText = qbCreateEl('span', '', item.groupTitle);
+          const dot = qbCreateEl('span', dotCls, undefined, boardDoc);
+          const titleText = qbCreateEl('span', '', item.groupTitle, boardDoc);
           left.appendChild(dot);
           left.appendChild(titleText);
 
-          const sub = qbCreateEl('span', 'group-subtitle', item.groupSubtitle);
+          const sub = qbCreateEl('span', 'group-subtitle', item.groupSubtitle, boardDoc);
           header.appendChild(left);
           header.appendChild(sub);
           boardEl.appendChild(header);
@@ -3355,6 +3410,11 @@
 
     function destroy() {
       ctrlState.runId += 1;
+      if (typeof ctrlState.activePickerCleanup === 'function') {
+        const fn = ctrlState.activePickerCleanup;
+        ctrlState.activePickerCleanup = null;
+        try { fn(); } catch { }
+      }
       disposeActivePoolColorPicker(uidPrefix);
       if (ownerDocForVis && typeof ownerDocForVis.removeEventListener === 'function') {
         ownerDocForVis.removeEventListener('visibilitychange', onDocVisibilityChange);
@@ -3441,6 +3501,7 @@
       getSurfaceTone: () => ctrlState.surfaceTone,
       isAnimating: () => ctrlState.refreshCycleActive,
       destroy,
+      cleanup: destroy,
       getDebugState
     };
   }
