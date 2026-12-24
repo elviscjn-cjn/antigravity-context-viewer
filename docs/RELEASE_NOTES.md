@@ -1,21 +1,21 @@
-# v1.1.42
+# v1.1.43
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.42_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.42_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.42_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.42.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.43_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.43_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.43_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.43.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Win32 恢复锁探测、JSONC 配置容错与宿主守护稳态加固**. 在 Windows PowerShell 回退恢复循环顶部前置检测 `app.asar` 写锁状态以避免宿主未退出期间重复哈希与拷贝; 为安装器与宿主守护的 `config.json` 读取接入 JSONC 容错解析以准确识别 `enabled: false` 状态, 并补齐 Win32 守护参数反斜杠标准转义与系统通知 XML 控制字符过滤.
-- **Antigravity 2.43.1 双栏侧边栏 120Hz 流式短路、跨会话归档复位与悬浮球节流**. 升级侧边栏快捷置顶与状态监听支持双栏多对话容器流式短路并移除输入大写字母时的 `Shift` 释放样式重算; 在状态筛选、最近会话与回合分支回退跳转中完整保留双栏分屏结构; 修复顶部状态胶囊跨会话切换后归档按钮灰化锁死与左侧多联 4K 屏负坐标隐藏误判, 并为悬浮球补齐常态弹窗快检缓存与窗口还原视口边界夹紧.
-- **WSL2 会话日志导出、Markdown 标识符无损渲染与热力图幂等缓存**. 在 Windows 会话导出中补充 WSL2 发行版日志目录检索, 为双下划线与星号格式补齐词边界守卫以保护 `__init__.py` 与乘法算式原样输出, 并在新回合工具栏挂载与双栏焦点切换时即时同步分享入口; 为热力图周视图与累计视图补齐数据签名短路与滚动容器宽度缓存复用.
-- **自定义模型网关异步解压、桥接单飞进程合并与门户无障碍优化**. 为自定义模型网关接入异步请求解压、档位删除后主槽位自动重锚与 IPv6 映射回环地址识别, 收敛本地 API 端口探测超时并隔离 JSONC 缓存副本, 为 IDE 桥接补齐缺失 PID 命令行单飞查询与 SSE 半关闭守卫, 同时完善快速 Issue/PR 门户异步销毁保护与键盘焦点导航, 继续优化整体流畅性与稳定性.
+- **本地凭据路径黑名单、侧栏 HTML 沙箱隔离与右键行号扩展名护栏**. 将本机账号库、OAuth 令牌文件与状态数据库纳入工作区只读预览黑名单, 剥离侧栏本地票据 HTML 预览 `iframe` 的 `allow-same-origin` 标志并在文件重命名后自动续签预览票据; 右键菜单路径提取支持剥离 `:L42`、`:L10-L20` 与 `(12, 4)` 行列号后缀以保障超大 HTML 与可执行文件拦截规则生效.
+- **CLI 三阶段账号匹配、上下文扩容 JSONC 保护与冷启动代理快退**. 将 CLI 启动器升级为完整邮箱、本地名与唯一前缀三阶段账号匹配并补齐 macOS / Linux 终端上下文环境变量导出及伴侣进程文件锁; 为上下文扩容外部配置同步接入 JSONC 容错解析并禁止在解析异常时覆写原文件, 同时将 ASAR 流式读写统一收敛至 `rawFs` 并将冷启动离线代理同步探测收敛至 1.2 秒内快速回退.
+- **Antigravity 2.43.1 双栏预测绑定、右屏流式短路与焦点切换队列保活**. 为下一句预测、打字预测与项目记忆补齐双栏路由 `/c/<left>+<right>?focused=` 槽位绑定及多对话容器 120Hz 流式变更短路; 在双栏内切换左右焦点窗格时保留在树代码块折叠任务与在途工作步骤翻译队列, 并支持独立 `Gemini Helium` 配额池自动计时勾选保留.
+- **昨日同刻对比回填额度保护、夏令时对齐与右栏同调用合并**. 仅在采集到有效推进的配额桶时递增当日样本计数以避免空快照吞没账本回填额度, 动态兼容 23 小时与 25 小时夏令时切换日, 并为右栏会话列表按 `callId` 原地合并迟到的步骤索引以恢复点击定位跳转, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1142-en">
+<details id="v1143-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.42_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.42_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.42_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.42.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.43_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.43_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.43_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.43.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Win32 Lock-First Deferred Restore, JSONC Config Tolerance & Host Guard Hardening**. Probed `app.asar` write locks before hashing or copying in the Win32 PowerShell fallback restore script to prevent disk churn while the host remains open, added JSONC comment/trailing-comma tolerance for `config.json` `enabled: false` checks, and hardened Win32 `CommandLineToArgvW` backslash escaping and Toast XML control-character filtering.
-- **Antigravity 2.43.1 Split-Pane 120Hz Sidebar Short-Circuiting, Status-Pill Reset & Orb Clamping**. Extended sidebar quick-pin and status observers to short-circuit streaming mutations across multiple split-pane conversation views while ignoring plain `Shift` key releases, preserved `left+right?focused=` split-pane layouts across status-filter/recent-session navigation and turn-branch fallbacks, reset cross-session archive button state and `-30000px` multi-monitor bounds in Status Pill, and added fast modal-probe caching and post-minimize viewport clamping for the floating orb.
-- **WSL2 Session Export, Lossless Inline Markdown & Heatmap Signature Caching**. Added WSL2 distro home discovery for Windows session exports, protected `__init__.py` identifiers, arithmetic expressions, and quoted file links in inline Markdown rendering, synced share entrypoints on new turn toolbars and focused split panes, and added `data-sig` short-circuiting with preserved geometry caches across weekly and cumulative heatmaps.
-- **Async Custom-Model Decompression, Single-Flight Bridge Probing & Portal Accessibility**. Switched custom-model request decompression to bounded async streams with automatic `baseEffort` re-anchoring and IPv6-mapped loopback recognition, bounded local-API origin probes to 2.5s with cloned JSONC cache reads, coalesced IDE-bridge PID command-line lookups with SSE half-close guards, and hardened Quick Issue/PR Portal async disposal and ARIA tablist navigation with continued performance and stability optimizations.
+- **Workspace Credential Blacklists, Sandboxed HTML Previews & Line-Suffix Extension Guards**. Added local account stores, OAuth token files, and state databases to the workspace read-only preview blacklist, removed `allow-same-origin` from ticketed HTML preview iframes with automatic ticket renewal on file rename, and stripped `:L42`/`:L10-L20`/`(12, 4)` suffixes before client extension checks so large-HTML and executable guards remain active.
+- **Three-Tier CLI Account Matching, JSONC Context-Unlock Safety & Fast Proxy Fallback**. Upgraded CLI account lookup to three-tier exact-email, local-part, and unambiguous-prefix matching with macOS/Linux context env exports and file-locked companion session registries, added JSONC tolerance and non-destructive error skipping to external context-unlock config sync, routed ASAR stream operations through `rawFs`, and capped cold-start offline proxy probes to 1.2s.
+- **Antigravity 2.43.1 Split-Pane Predictor Pairing, Multi-Pane Short-Circuits & Queue Preservation**. Paired Next Prompt, Typing Predictor, and Project Memory triggers with `/c/<left>+<right>?focused=` split-pane slots while short-circuiting 120Hz streaming mutations across all active conversation views, preserved active code-collapse and work-step translation queues on pure `?focused=` switches, and retained `shared_gemini_helium` in quota autostart normalization.
+- **Daily Quota Backfill Protection, DST Day Alignment & Right-Pane Call Merging**. Incremented daily quota sample counters only when valid entitled buckets advance so empty snapshots do not suppress ledger backfill, aligned intraday comparison windows across 23h/25h DST transitions, and merged delayed `stepIndex` updates by `callId` in Right-Pane Session history with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.43 - 2026-12-25
+
+### 简体中文
+- 补齐工作区只读预览的本机 OAuth 凭据黑名单, 移除侧栏票据 HTML 预览的 `allow-same-origin` 标志, 并支持右键路径剥离 `:L42` 与 `(12, 4)` 行列号后缀.
+- 升级 CLI 启动器三阶段账号匹配与跨进程文件锁, 保护 JSONC 外部配置文件不被异常覆写, 并收敛冷启动离线代理探测超时.
+- 适配 Antigravity 2.43.1 双栏预测槽位绑定、多视图流式短路与焦点切换队列保活, 保留独立 `Gemini Helium` 池自动计时配置.
+- 修复空快照覆盖昨日同刻对比回填额度与夏令时跨日统计, 合并右栏同 `callId` 步骤索引并继续优化.
+
+### English
+- Expanded workspace preview credential blacklists, removed `allow-same-origin` from ticketed HTML preview iframes, and stripped `:L42`/`(12, 4)` line suffixes before extension guards.
+- Added three-tier CLI account matching and file-locked companion registries, protected JSONC external configs during context-unlock sync, and bounded cold-start offline proxy probes.
+- Paired Antigravity 2.43.1 split-pane predictors and multi-pane streaming observers, preserved collapse/translation queues on `?focused=` switches, and retained `shared_gemini_helium` autostart pools.
+- Protected daily quota backfill against empty snapshots across DST transitions, merged delayed `stepIndex` records by `callId`, and delivered continued optimizations.
 
 ## v1.1.42 - 2026-12-25
 

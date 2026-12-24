@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.42 (2026-12-25)</b> · Eliminates Win32 fallback restore disk churn while locked, protects Antigravity 2.43.1 split-pane layouts &amp; right-pane 120Hz streaming across sidebars, turn branches &amp; session export, adds WSL2 transcript export &amp; lossless inline Markdown code boundaries, caches weekly/cumulative heatmap signatures, unlocks cross-session status-pill archiving, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.43 (2026-12-25)</b> · Hardens CLI three-tier account matching &amp; workspace OAuth credential blacklists, removes <code>allow-same-origin</code> from ticketed HTML preview iframes, protects JSONC configs during context-unlock sync, pairs Antigravity 2.43.1 split-pane predictors &amp; project-memory observers, preserves daily quota backfill across empty snapshots &amp; DST days, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
