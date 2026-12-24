@@ -243,7 +243,7 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
   assert.equal(phase2[2].result.resources[0].uri, mcp.MCP_ACCOUNTS_UI_URI);
   assert.equal(phase2[3].result.prompts.length, 2);
 
-  // 阶段 3：在 settings.json 追加开启 remoteControlAllowSwitch: true -> 立即动态暴露 4 个工具
+  // 阶段 3：在 settings.json 追加开启 remoteControlAllowSwitch: true -> 立即动态暴露 5 个工具
   fs.writeFileSync(settingsPath, JSON.stringify({
     remoteControlMcpEnabled: true,
     remoteControlAllowSwitch: true
@@ -257,9 +257,10 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
       'get_accounts_quota',
       'get_remote_switch_status',
       'request_account_switch',
-      'launch_account_remote_control'
+      'launch_account_remote_control',
+      'stop_account_remote_control'
     ],
-    '开启 remoteControlAllowSwitch 后必须暴露完整 4 个工具'
+    '开启 remoteControlAllowSwitch 后必须暴露完整 5 个工具'
   );
 
   // 阶段 4：关闭 remoteControlMcpEnabled: false -> 立即恢复零工具保活，且清掉只读缓存
@@ -322,7 +323,7 @@ test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防
   assert.equal(launchTool.inputSchema.additionalProperties, false);
   assert.deepEqual(
     Object.keys(launchTool.inputSchema.properties).sort(),
-    ['confirm', 'dryRun', 'targetIndex', 'targetMaskedEmail', 'workspacePath']
+    ['confirm', 'dryRun', 'restart', 'targetIndex', 'targetMaskedEmail', 'workspacePath']
   );
 
   // 3) 缺少 confirm: true 必须拒绝
@@ -698,4 +699,233 @@ test('Issue #242-6: MCP App HTML 双模式指引、buildRemoteReconnectGuidance 
   assert.equal(launchSc.webhookNotified, true);
   assert.equal(webhookEvents.length, 1);
   assert.equal(JSON.stringify(webhookEvents).includes('backup.alpha@gmail.com'), false);
+});
+
+test('Issue #242-7: 隔离 Remote Control 按账号 PID 状态锁、幂等防叠起、restart 与 stop_account_remote_control 生命周期闭环', async (t) => {
+  const sandbox = makeSandboxDir('ag-i242-pidlock-');
+  t.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+
+  const accountsState = buildMockAccountsState();
+  const alivePids = new Set();
+  const launchedPids = [];
+  const killedPids = [];
+  let nextPid = 81001;
+
+  const baseOpts = {
+    stateDir: sandbox,
+    accountsState,
+    allowRemoteSwitch: true,
+    isPidAliveFn: (pid) => alivePids.has(pid),
+    sendWebhookNotification: async () => ({ ok: true })
+  };
+
+  const launch1 = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    {
+      ...baseOpts,
+      launchCliFn: async () => {
+        const pid = nextPid++;
+        alivePids.add(pid);
+        launchedPids.push(pid);
+        return { ok: true, launched: true, pid };
+      }
+    }
+  );
+  assert.equal(launch1.ok, true);
+  assert.equal(launch1.launched, true);
+  assert.equal(launch1.alreadyRunning, false);
+  assert.equal(launch1.pid, 81001);
+
+  const stateFilePath = path.join(sandbox, mcp.REMOTE_CONTROL_INSTANCES_FILENAME);
+  assert.equal(fs.existsSync(stateFilePath), true);
+  const rawStateText = fs.readFileSync(stateFilePath, 'utf8');
+  assert.equal(rawStateText.includes('backup.alpha@gmail.com'), false);
+  assert.equal(rawStateText.includes('ya29.'), false);
+
+  const launch2 = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    {
+      ...baseOpts,
+      launchCliFn: async () => {
+        const pid = nextPid++;
+        launchedPids.push(pid);
+        return { ok: true, launched: true, pid };
+      }
+    }
+  );
+  assert.equal(launch2.ok, true);
+  assert.equal(launch2.launched, false);
+  assert.equal(launch2.alreadyRunning, true);
+  assert.equal(launch2.pid, 81001);
+  assert.ok(launch2.reconnectGuidance.includes('antigravity.google.com'));
+  assert.equal(launchedPids.length, 1);
+
+  const restartBlockedNoKill = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true, restart: true },
+    {
+      ...baseOpts,
+      launchCliFn: async () => ({ ok: true, launched: true, pid: 89999 })
+    }
+  );
+  assert.equal(restartBlockedNoKill.ok, false);
+  assert.equal(restartBlockedNoKill.code, 'BLOCKED_IN_TEST_MODE');
+
+  const restarted = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true, restart: true },
+    {
+      ...baseOpts,
+      killFn: async (pid) => {
+        killedPids.push(pid);
+        alivePids.delete(pid);
+        return { ok: true };
+      },
+      launchCliFn: async () => {
+        const pid = nextPid++;
+        alivePids.add(pid);
+        launchedPids.push(pid);
+        return { ok: true, launched: true, pid };
+      }
+    }
+  );
+  assert.equal(restarted.ok, true);
+  assert.equal(restarted.launched, true);
+  assert.equal(restarted.restartedFromPid, 81001);
+  assert.equal(restarted.pid, 81002);
+  assert.deepEqual(killedPids, [81001]);
+
+  const stopDisabled = await mcp.executeStopAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    { ...baseOpts, allowRemoteSwitch: false }
+  );
+  assert.equal(stopDisabled.ok, false);
+  assert.equal(stopDisabled.code, 'REMOTE_SWITCH_DISABLED');
+
+  const stopNoConfirm = await mcp.executeStopAccountRemoteControl(
+    { targetIndex: 2, confirm: false },
+    baseOpts
+  );
+  assert.equal(stopNoConfirm.ok, false);
+  assert.equal(stopNoConfirm.code, 'CONFIRMATION_REQUIRED');
+
+  const stopBlockedInTest = await mcp.executeStopAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    baseOpts
+  );
+  assert.equal(stopBlockedInTest.ok, false);
+  assert.equal(stopBlockedInTest.code, 'BLOCKED_IN_TEST_MODE');
+  assert.equal(stopBlockedInTest.blockedInTestMode, true);
+
+  const stopViaRpc = await mcp.handleMcpJsonRpcMessage(
+    {
+      jsonrpc: '2.0',
+      id: 901,
+      method: 'tools/call',
+      params: {
+        name: 'stop_account_remote_control',
+        arguments: { targetIndex: 2, confirm: true }
+      }
+    },
+    {
+      ...baseOpts,
+      killFn: async (pid) => {
+        killedPids.push(pid);
+        alivePids.delete(pid);
+        return { ok: true };
+      }
+    }
+  );
+  assert.equal(stopViaRpc.result.isError, false);
+  const stopSc = stopViaRpc.result.structuredContent;
+  assert.equal(stopSc.ok, true);
+  assert.equal(stopSc.stopped, true);
+  assert.equal(stopSc.clearedRecord, true);
+  assert.equal(stopSc.pid, 81002);
+  assert.deepEqual(killedPids, [81001, 81002]);
+
+  const stateAfterStop = JSON.parse(fs.readFileSync(stateFilePath, 'utf8'));
+  assert.deepEqual(stateAfterStop.instances, {});
+
+  const stopAgain = await mcp.executeStopAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    {
+      ...baseOpts,
+      killFn: async () => ({ ok: true })
+    }
+  );
+  assert.equal(stopAgain.ok, false);
+  assert.equal(stopAgain.code, 'INSTANCE_NOT_RUNNING');
+
+  const launch3 = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    {
+      ...baseOpts,
+      launchCliFn: async () => {
+        const pid = nextPid++;
+        alivePids.add(pid);
+        return { ok: true, launched: true, pid };
+      }
+    }
+  );
+  assert.equal(launch3.ok, true);
+  assert.equal(launch3.pid, 81003);
+  alivePids.delete(81003);
+
+  const stopStale = await mcp.executeStopAccountRemoteControl(
+    { targetIndex: 2, confirm: true },
+    baseOpts
+  );
+  assert.equal(stopStale.ok, true);
+  assert.equal(stopStale.alreadyExited, true);
+  assert.equal(stopStale.clearedRecord, true);
+});
+
+test('Issue #242-8: workspacePath 安全边界严格拦截系统根目录与敏感目录 (UNSAFE_WORKSPACE_PATH)', async (t) => {
+  const safeWs = makeSandboxDir('ag-i242-safe-ws-');
+  t.after(() => fs.rmSync(safeWs, { recursive: true, force: true }));
+
+  const accountsState = buildMockAccountsState();
+  const unsafePaths = [
+    '/',
+    'C:\\',
+    'D:\\',
+    'C:\\Windows',
+    'C:\\Windows\\System32',
+    'C:\\Program Files',
+    'C:\\Users',
+    '/etc',
+    '/etc/ssh',
+    '/usr',
+    '/System',
+    '~',
+    '~/.ssh',
+    '~/.ssh/keys',
+    '~/.aws',
+    '~/.gnupg',
+    'C:\\Users\\alice\\.ssh',
+    '/home/alice/.ssh'
+  ];
+
+  for (const unsafePath of unsafePaths) {
+    const direct = mcp.validateRemoteControlWorkspacePath(unsafePath);
+    assert.equal(direct.ok, false, `危险目录应被拒绝: ${unsafePath}`);
+    assert.equal(direct.code, 'UNSAFE_WORKSPACE_PATH', `错误码应为 UNSAFE_WORKSPACE_PATH: ${unsafePath}`);
+
+    const execRes = await mcp.executeLaunchAccountRemoteControl(
+      { targetIndex: 2, confirm: true, workspacePath: unsafePath, dryRun: true },
+      { accountsState, allowRemoteSwitch: true }
+    );
+    assert.equal(execRes.ok, false, `executeLaunchAccountRemoteControl 应拒绝: ${unsafePath}`);
+    assert.equal(execRes.code, 'UNSAFE_WORKSPACE_PATH', `executeLaunchAccountRemoteControl 错误码不符: ${unsafePath}`);
+  }
+
+  const safeCheck = mcp.validateRemoteControlWorkspacePath(safeWs);
+  assert.equal(safeCheck.ok, true);
+  assert.equal(safeCheck.workspacePath, path.resolve(safeWs));
+
+  const drySafe = await mcp.executeLaunchAccountRemoteControl(
+    { targetIndex: 2, confirm: true, workspacePath: safeWs, dryRun: true },
+    { accountsState, allowRemoteSwitch: true }
+  );
+  assert.equal(drySafe.ok, true);
+  assert.equal(drySafe.dryRun, true);
 });
