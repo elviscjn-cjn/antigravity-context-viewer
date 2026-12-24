@@ -1334,6 +1334,7 @@
     let lastHandoffBrief = null;
 
     let modalBackdropEl = null;
+    let modalCardEl = null;
     let modalTitleEl = null;
     let modalTargetGroupEl = null;
     let modalTargetInputEl = null;
@@ -1437,6 +1438,7 @@
     }
 
     function handleRowSelectionToggle(sessionId, event = null) {
+      if (disposed) return;
       const cleanId = String(sessionId || '').trim();
       if (!cleanId) return;
       if (!selectionMode) {
@@ -1853,17 +1855,31 @@
         const lblNode = btnRef?.querySelector?.('[data-role="label"]');
         if (lblNode) lblNode.textContent = labelVal;
       }
+      const writeLocked = isBatchWriteLocked();
       for (const btnRef of [pinBtnEl, statusBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
-        if (btnRef) btnRef.disabled = batchActionBusy;
+        if (btnRef) btnRef.disabled = writeLocked;
       }
-      if (dockEl) dockEl.setAttribute('aria-busy', batchActionBusy ? 'true' : 'false');
+      if (dockEl) dockEl.setAttribute('aria-busy', writeLocked ? 'true' : 'false');
 
       if (statusPanelEl) {
         statusPanelEl.hidden = activeSubpanel !== 'status';
         if (activeSubpanel === 'status') renderStatusSubpanel();
+        for (const subBtn of Array.from(statusPanelEl.querySelectorAll?.('button') || [])) {
+          subBtn.disabled = writeLocked;
+        }
       }
-      if (tagPanelEl) tagPanelEl.hidden = activeSubpanel !== 'tags';
-      if (exportPanelEl) exportPanelEl.hidden = activeSubpanel !== 'export';
+      if (tagPanelEl) {
+        tagPanelEl.hidden = activeSubpanel !== 'tags';
+        for (const subBtn of Array.from(tagPanelEl.querySelectorAll?.('button') || [])) {
+          subBtn.disabled = writeLocked;
+        }
+      }
+      if (exportPanelEl) {
+        exportPanelEl.hidden = activeSubpanel !== 'export';
+        for (const subBtn of Array.from(exportPanelEl.querySelectorAll?.('button') || [])) {
+          subBtn.disabled = writeLocked;
+        }
+      }
     }
 
     function ensureConfirmModal() {
@@ -1886,6 +1902,8 @@
 
       const card = doc.createElement('div');
       card.className = 'ag-sbm-modal-card';
+      card.setAttribute('tabindex', '-1');
+      modalCardEl = card;
 
       const head = doc.createElement('div');
       head.className = 'ag-sbm-modal-head';
@@ -2099,8 +2117,12 @@
           btn.type = 'button';
           btn.className = 'ag-sbm-mini-btn';
           btn.setAttribute('data-testid', `ag-batch-restore-${tx.txId}`);
+          btn.disabled = isBatchWriteLocked();
           btn.innerHTML = `${BATCH_ICONS_SVG.undo}<span>${copy.historyRestoreBtn}</span>`;
-          btn.addEventListener('click', () => { void triggerUndo(tx.txId); });
+          btn.addEventListener('click', () => {
+            if (disposed || isBatchWriteLocked()) return;
+            void triggerUndo(tx.txId);
+          });
           row.appendChild(btn);
         }
         historyDrawerEl.appendChild(row);
@@ -2111,7 +2133,9 @@
       if (!undoBannerEl) return;
       const copy = getCopy();
       const isOpen = Boolean(latestUndoTx || historyOpen);
+      const writeLocked = isBatchWriteLocked();
       undoBannerEl.setAttribute('data-open', isOpen ? 'true' : 'false');
+      undoBannerEl.setAttribute('aria-busy', undoInFlight ? 'true' : 'false');
 
       if (undoSubTextEl) {
         undoSubTextEl.textContent = latestUndoTx
@@ -2119,10 +2143,16 @@
           : copy.historyTitle;
       }
       if (undoQuickBtnEl) {
-        const label = (latestUndoTx && latestUndoTx.countdownSec > 0)
-          ? formatCopy(copy.undoBtnQuick, { sec: latestUndoTx.countdownSec })
-          : copy.undoBtnNormal;
-        undoQuickBtnEl.innerHTML = `${BATCH_ICONS_SVG.undo}<span>${label}</span>`;
+        if (undoInFlight) {
+          undoQuickBtnEl.disabled = true;
+          undoQuickBtnEl.textContent = copy.undoBusy;
+        } else {
+          const label = (latestUndoTx && latestUndoTx.countdownSec > 0)
+            ? formatCopy(copy.undoBtnQuick, { sec: latestUndoTx.countdownSec })
+            : copy.undoBtnNormal;
+          undoQuickBtnEl.innerHTML = `${BATCH_ICONS_SVG.undo}<span>${label}</span>`;
+          undoQuickBtnEl.disabled = writeLocked;
+        }
         undoQuickBtnEl.hidden = !latestUndoTx;
       }
       if (historyToggleBtnEl) {
@@ -2159,11 +2189,54 @@
       return false;
     }
 
-    function syncDockBusyVisuals() {
-      for (const btnRef of [pinBtnEl, statusBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
-        if (btnRef) btnRef.disabled = batchActionBusy;
+    function isBatchWriteLocked() {
+      return Boolean(batchActionBusy || confirmSubmitting || undoInFlight);
+    }
+
+    function collectModalFocusableElements(container) {
+      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      const candidates = Array.from(container.querySelectorAll('button, a, input, select, textarea, [tabindex]') || []);
+      const result = [];
+      for (const el of candidates) {
+        if (!el || el.disabled === true) continue;
+        if (el.getAttribute?.('aria-disabled') === 'true') continue;
+        const tabIdx = el.getAttribute?.('tabindex');
+        if (tabIdx === '-1') continue;
+        if (String(el.tagName || '').toUpperCase() === 'A' && !el.getAttribute?.('href') && tabIdx === null) continue;
+        let hiddenInTree = false;
+        let cur = el;
+        while (cur) {
+          if (cur.hidden === true || cur.style?.display === 'none' || cur.style?.visibility === 'hidden') {
+            hiddenInTree = true;
+            break;
+          }
+          if (cur === container) break;
+          cur = cur.parentElement;
+        }
+        if (hiddenInTree) continue;
+        result.push(el);
       }
-      if (dockEl) dockEl.setAttribute('aria-busy', batchActionBusy ? 'true' : 'false');
+      return result;
+    }
+
+    function syncDockBusyVisuals() {
+      const writeLocked = isBatchWriteLocked();
+      for (const btnRef of [pinBtnEl, statusBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
+        if (btnRef) btnRef.disabled = writeLocked;
+      }
+      for (const panel of [statusPanelEl, tagPanelEl, exportPanelEl]) {
+        if (!panel) continue;
+        for (const subBtn of Array.from(panel.querySelectorAll?.('button') || [])) {
+          subBtn.disabled = writeLocked;
+        }
+      }
+      if (dockEl) dockEl.setAttribute('aria-busy', writeLocked ? 'true' : 'false');
+      if (modalSubmitBtnEl && !confirmSubmitting) {
+        modalSubmitBtnEl.disabled = writeLocked;
+      }
+      if (undoBannerEl) {
+        syncUndoBannerUI();
+      }
     }
 
     function showUndoSafetyBanner(txSpec) {
@@ -2202,7 +2275,7 @@
     }
 
     async function executeQuickPinBatch() {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       const copy = getCopy();
@@ -2238,7 +2311,7 @@
     }
 
     async function executeStatusUpdateBatch(nextStatus) {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       batchActionBusy = true;
@@ -2351,7 +2424,7 @@
     }
 
     async function executeQuickArchiveBatch() {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       const copy = getCopy();
@@ -2381,7 +2454,7 @@
     }
 
     async function executeTagUpdateBatch(mode = 'add', explicitTags = null) {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       const copy = getCopy();
@@ -2449,7 +2522,7 @@
     }
 
     async function executeHandoffBriefBatch(extraPayload = {}) {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       const copy = getCopy();
@@ -2486,7 +2559,7 @@
     }
 
     async function executeExportBatch(format = 'md', extraPayload = {}) {
-      if (disposed || batchActionBusy) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return null;
       const copy = getCopy();
@@ -2547,6 +2620,7 @@
 
     async function openConfirmDialog(actionType, initialTargetProject = '') {
       if (disposed) return { ok: false, code: 'DISPOSED' };
+      if (isBatchWriteLocked()) return { ok: false, code: 'BUSY' };
       const ids = Array.from(selectedIds);
       if (ids.length === 0) return { ok: false, code: 'EMPTY_SESSION_IDS' };
       ensureStyles();
@@ -2618,7 +2692,7 @@
     }
 
     async function submitConfirmedAction() {
-      if (disposed || !activeConfirmSpec || confirmSubmitting) return null;
+      if (disposed || !activeConfirmSpec || isBatchWriteLocked()) return null;
       const copy = getCopy();
       const specRef = activeConfirmSpec;
       const isMigrate = specRef.action === 'migrate';
@@ -2645,6 +2719,7 @@
       const prevBtnText = modalSubmitBtnEl.textContent;
       modalSubmitBtnEl.textContent = copy.confirmBusy;
       modalErrEl.hidden = true;
+      syncDockBusyVisuals();
 
       try {
         const reqPayload = isMigrate
@@ -2708,13 +2783,15 @@
         return { ok: false, error: err?.message || String(err) };
       } finally {
         confirmSubmitting = false;
+        if (!disposed) syncDockBusyVisuals();
       }
     }
 
     async function triggerUndo(txId = '') {
-      if (disposed || undoInFlight) return null;
+      if (disposed || isBatchWriteLocked()) return null;
       const copy = getCopy();
       undoInFlight = true;
+      syncDockBusyVisuals();
       if (undoQuickBtnEl) {
         undoQuickBtnEl.disabled = true;
         undoQuickBtnEl.textContent = copy.undoBusy;
@@ -2771,6 +2848,7 @@
           if (undoQuickBtnEl) {
             undoQuickBtnEl.disabled = false;
           }
+          syncDockBusyVisuals();
           syncUndoBannerUI();
         }
       }
@@ -2884,6 +2962,32 @@
       if (!batchKeydownHandler && typeof doc.addEventListener === 'function') {
         batchKeydownHandler = (ev) => {
           if (disposed || !ev || ev.isComposing) return;
+          if (ev.key === 'Tab' && activeConfirmSpec && modalBackdropEl && !modalBackdropEl.hidden) {
+            const container = modalCardEl || modalBackdropEl;
+            const focusables = collectModalFocusableElements(container);
+            if (focusables.length === 0) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try { container.focus?.(); } catch { }
+              return;
+            }
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = doc.activeElement;
+            const inContainer = Boolean(active && typeof container.contains === 'function' && container.contains(active));
+            if (ev.shiftKey) {
+              if (!inContainer || active === first || active === container) {
+                ev.preventDefault?.();
+                ev.stopPropagation?.();
+                try { last.focus?.(); } catch { }
+              }
+            } else if (!inContainer || active === last) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try { first.focus?.(); } catch { }
+            }
+            return;
+          }
           if (ev.key === 'Escape') {
             if (activeConfirmSpec) {
               ev.preventDefault?.();
@@ -3075,13 +3179,14 @@
     }
 
     function enterSelectionMode() {
-      if (disposed) disposed = false;
+      if (disposed) return;
       if (!started) started = true;
       selectionMode = true;
       syncUI();
     }
 
     function exitSelectionMode() {
+      if (disposed) return;
       selectionMode = false;
       selectedIds.clear();
       lastClickedSessionId = '';
@@ -3090,12 +3195,14 @@
     }
 
     function toggleSelectionMode() {
+      if (disposed) return false;
       if (selectionMode) exitSelectionMode();
       else enterSelectionMode();
       return selectionMode;
     }
 
     function selectAllVisible() {
+      if (disposed) return [];
       if (!selectionMode) selectionMode = true;
       for (const entry of getVisibleRowEntries()) {
         selectedIds.add(entry.sessionId);
@@ -3105,6 +3212,7 @@
     }
 
     function clearSelection() {
+      if (disposed) return [];
       selectedIds.clear();
       lastClickedSessionId = '';
       syncUI();
@@ -3112,6 +3220,7 @@
     }
 
     function invertSelection() {
+      if (disposed) return [];
       if (!selectionMode) selectionMode = true;
       for (const entry of getVisibleRowEntries()) {
         if (selectedIds.has(entry.sessionId)) selectedIds.delete(entry.sessionId);
@@ -3123,7 +3232,7 @@
 
     let batchKeydownHandler = null;
     function syncDockSafePosition() {
-      if (!dockEl || !doc || typeof doc.querySelector !== 'function') return null;
+      if (disposed || !dockEl || !doc || typeof doc.querySelector !== 'function') return null;
       const winH = Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0;
       const winW = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0;
       const convCandidates = typeof doc.querySelectorAll === 'function'
@@ -3184,7 +3293,7 @@
     }
 
     function start(customTarget = null) {
-      if (disposed) disposed = false;
+      if (disposed) return api;
       if (customTarget && typeof customTarget.appendChild === 'function') {
         mountTarget = customTarget;
       }
@@ -3198,9 +3307,10 @@
     }
 
     function setEntryVisible(visible) {
+      if (disposed) return false;
       const next = visible !== false;
       entryVisible = next;
-      if (disposed || !doc) return next;
+      if (!doc) return next;
       if (!next) {
         if (selectionMode) {
           exitSelectionMode();
@@ -3218,6 +3328,7 @@
     }
 
     function mount(targetOrOpts = null) {
+      if (disposed) return api;
       if (targetOrOpts && typeof targetOrOpts === 'object') {
         if (typeof targetOrOpts.appendChild === 'function') {
           return start(targetOrOpts);
@@ -3230,6 +3341,7 @@
     }
 
     function setTheme(nextTheme) {
+      if (disposed) return;
       if (nextTheme === 'light' || nextTheme === 'dark') {
         currentTheme = nextTheme;
         if (started) syncUI();
@@ -3237,6 +3349,7 @@
     }
 
     function setLang(nextLang) {
+      if (disposed) return;
       if (nextLang) {
         currentLang = String(nextLang);
         if (started) syncUI();
@@ -3269,6 +3382,7 @@
       statusPanelEl = null;
       statusPanelRenderSig = '';
       modalBackdropEl = null;
+      modalCardEl = null;
       undoBannerEl = null;
     }
 

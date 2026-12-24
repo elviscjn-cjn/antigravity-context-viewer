@@ -275,15 +275,79 @@
     };
   }
 
+  function isSessionRegionNode(node) {
+    if (!node || typeof node.getAttribute !== 'function') return false;
+    const tid = String(node.getAttribute('data-testid') || '');
+    if (tid === 'conversation-view' || tid === 'side-question-tab-conversation') return true;
+    if (node.getAttribute('role') === 'tabpanel') return true;
+    if (node.getAttribute('data-ag-session-pane') === 'true') return true;
+    return false;
+  }
+
+  function isElementTreeHidden(node, win) {
+    if (!node) return true;
+    if (node.isConnected === false || node.hidden === true) return true;
+    const getCS = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
+    let cur = node;
+    let depth = 0;
+    while (cur && depth < 18) {
+      if (cur.isConnected === false || cur.hidden === true) return true;
+      if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return true;
+      if (getCS) {
+        try {
+          const cs = getCS(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch { }
+      }
+      if (cur !== node && isSessionRegionNode(cur) && typeof cur.getBoundingClientRect === 'function') {
+        try {
+          const r = cur.getBoundingClientRect();
+          if (r && !(r.width > 0 && r.height > 0)) return true;
+        } catch { }
+      }
+      cur = cur.parentElement;
+      depth += 1;
+    }
+    return false;
+  }
+
+  function isAlignmentDocumentHidden(ghost, editor, win) {
+    const doc = win?.document || ghost?.ownerDocument || editor?.ownerDocument || null;
+    return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+  }
+
+  function isInlineGhostAlignmentInactive(ghost, editor, anchorParent, win) {
+    if (!ghost || !editor) return true;
+    if (ghost.isConnected === false || ghost.hidden === true) return true;
+    if (editor.isConnected === false || editor.hidden === true) return true;
+    if (anchorParent && (anchorParent.isConnected === false || anchorParent.hidden === true)) return true;
+    if (isAlignmentDocumentHidden(ghost, editor, win)) return true;
+    if (isElementTreeHidden(ghost, win) || isElementTreeHidden(editor, win)) return true;
+    if (anchorParent && isElementTreeHidden(anchorParent, win)) return true;
+    return false;
+  }
+
   function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
     if (!ghost || !editor) return null;
-    if (ghost.hidden) {
+    if (isInlineGhostAlignmentInactive(ghost, editor, anchorParent, win)) {
+      cancelScheduledInlineGhostGeometry(ghost, win);
       clearGhostGeometryCache(ghost);
       restoreNextPromptEditorHeight(editor);
       return null;
     }
 
     const m = measureInlineGhostGeometry(ghost, editor, anchorParent, win);
+
+    const hasMeasuredZeroBox = Boolean(
+      (m.er && !(m.er.width > 0 && m.er.height > 0))
+      || (m.pr && !(m.pr.width > 0 && m.pr.height > 0))
+    );
+    if (hasMeasuredZeroBox) {
+      cancelScheduledInlineGhostGeometry(ghost, win);
+      clearGhostGeometryCache(ghost);
+      restoreNextPromptEditorHeight(editor);
+      return null;
+    }
 
     const typoSig = [
       m.fontSize,
@@ -439,10 +503,28 @@
 
   function scheduleAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null), onSynced = null) {
     if (!ghost || !editor) return false;
+    if (isInlineGhostAlignmentInactive(ghost, editor, anchorParent, win)) {
+      cancelScheduledInlineGhostGeometry(ghost, win);
+      clearGhostGeometryCache(ghost);
+      restoreNextPromptEditorHeight(editor);
+      if (typeof onSynced === 'function') { try { onSynced(null); } catch { } }
+      return false;
+    }
+    try {
+      const er = typeof editor.getBoundingClientRect === 'function' ? editor.getBoundingClientRect() : null;
+      const pr = anchorParent && typeof anchorParent.getBoundingClientRect === 'function' ? anchorParent.getBoundingClientRect() : null;
+      if ((er && !(er.width > 0 && er.height > 0)) || (pr && !(pr.width > 0 && pr.height > 0))) {
+        cancelScheduledInlineGhostGeometry(ghost, win);
+        clearGhostGeometryCache(ghost);
+        restoreNextPromptEditorHeight(editor);
+        if (typeof onSynced === 'function') { try { onSynced(null); } catch { } }
+        return false;
+      }
+    } catch { }
     if (!pendingRafByGhost) {
       const geo = syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win);
       if (typeof onSynced === 'function') { try { onSynced(geo); } catch { } }
-      return true;
+      return Boolean(geo);
     }
     const existing = pendingRafByGhost.get(ghost);
     if (existing) {
