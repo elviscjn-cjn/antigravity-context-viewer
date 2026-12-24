@@ -1219,7 +1219,9 @@ html.ag-dynbg-active [data-ag-dynbg-surface="true"] div.pointer-events-none[styl
 html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   z-index: 1;
 }
-html.ag-dynbg-active [data-ag-dynbg-stage-static="true"],
+html.ag-dynbg-active [data-ag-dynbg-stage-static="true"] {
+  position: relative;
+}
 html.ag-dynbg-active [data-ag-dynbg-sidebar-static="true"] {
   position: relative;
 }

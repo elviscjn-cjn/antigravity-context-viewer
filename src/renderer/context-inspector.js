@@ -365,9 +365,9 @@ function omCtxEnsureStyles(containerEl) {
   st.textContent = `
     .om-ctx-scroll {
       --om-accent: var(--ag-host-accent, var(--primary, #3274f6));
-      --om-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-host-theme-bg, var(--ag-host-bg, var(--background, #141416)))));
-      --om-card: var(--ag-panel-card, var(--ag-host-card, var(--card, rgba(255, 255, 255, 0.035))));
-      --om-surface: var(--ag-panel-surface, rgba(148, 163, 184, 0.06));
+      --om-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, var(--background, #141416)))));
+      --om-card: var(--ag-panel-card, var(--ag-host-card, var(--ag-host-surface, var(--card, rgba(255, 255, 255, 0.035)))));
+      --om-surface: var(--ag-panel-surface, var(--ag-host-surface, var(--ag-host-card, rgba(148, 163, 184, 0.06))));
       --om-border: var(--ag-host-border, var(--border, rgba(148, 163, 184, 0.18)));
       --om-text: var(--ag-host-fg, var(--foreground, #ececef));
       --om-muted: var(--ag-host-fg-muted, var(--muted-foreground, color-mix(in srgb, var(--om-text) 72%, transparent)));
@@ -391,7 +391,7 @@ function omCtxEnsureStyles(containerEl) {
       gap: 12px;
     }
     .om-ctx-scroll{--om-mint:var(--ag-viz-cache-mid, #3E9E8F);--om-blue:var(--ag-viz-fresh-mid, #5F8DE8);--om-gold:var(--ag-viz-tool-mid, #B9832F);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
-    .om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]{--om-mint:var(--ag-viz-cache-strong, #23766C);--om-blue:var(--ag-viz-fresh-strong, #3B6FD8);--om-gold:var(--ag-viz-tool-strong, #946014);--om-bg:var(--ag-custom-panel-bg,var(--ag-host-chat-bg,var(--ag-host-theme-bg,var(--ag-host-bg,var(--background,#F2F2F4)))));--om-text:var(--ag-host-fg,var(--foreground,#111827));--om-muted:var(--ag-host-fg-muted,#4B5563);--om-card:var(--ag-panel-card,var(--ag-host-card,var(--card,#FCFCFD)))}
+    .om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]{--om-mint:var(--ag-viz-cache-strong, #23766C);--om-blue:var(--ag-viz-fresh-strong, #3B6FD8);--om-gold:var(--ag-viz-tool-strong, #946014);--om-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-host-theme-bg,var(--ag-host-chat-bg,var(--background,#F2F2F4)))));--om-text:var(--ag-host-fg,var(--foreground,#111827));--om-muted:var(--ag-host-fg-muted,#4B5563);--om-card:var(--ag-panel-card,var(--ag-host-card,var(--ag-host-surface,var(--card,#FCFCFD))));--om-surface:var(--ag-panel-surface,var(--ag-host-surface,var(--ag-host-card,rgba(15,23,42,0.045))))}
     @media (prefers-reduced-motion: reduce){.om-ctx-scroll *{transition:none !important;animation:none !important}}
     .om-ctx-scroll *{box-sizing:border-box;min-width:0}
     .om-ctx-scroll>*{flex:none}
