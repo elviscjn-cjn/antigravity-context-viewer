@@ -80433,10 +80433,23 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     let sessionBatchUiCtrl = null;
     let sessionStorageUiCtrl = null;
     let cmdPaletteNavUiCtrl = null;
+    const RSI_IPC_METHOD_BY_ROUTE = Object.freeze({
+      '/session-batch-action': 'sessionBatchAction',
+      '/session-storage-stats': 'getSessionStorageStats',
+      '/session-storage-reclaim': 'reclaimSessionStorage',
+      '/session-search-query': 'querySessionSearch',
+      '/session-tags-action': 'sessionTagsAction',
+      '/code-snippet-open-editor': 'openCodeSnippetInEditor'
+    });
     const invokePluginBackendRoute = async (route, body = {}) => {
       try {
+        const ipcMethod = RSI_IPC_METHOD_BY_ROUTE[route] || '';
+        const apiObj = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+        const ipcFn = (ipcMethod && typeof apiObj?.[ipcMethod] === 'function')
+          ? () => apiObj[ipcMethod](body || {})
+          : null;
         const res = await callBackendWithPriority({
-          ipcCall: null,
+          ipcCall: ipcFn,
           liveRoute: route,
           liveBody: body || {}
         });
@@ -80445,147 +80458,164 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         return { ok: false, error: err?.message || 'invoke_failed' };
       }
     };
+    const disposeRsiProductivitySuite = () => {
+      try { sessionBatchUiCtrl?.dispose?.(); } catch { }
+      try { sessionStorageUiCtrl?.dispose?.(); } catch { }
+      try { cmdPaletteNavUiCtrl?.dispose?.(); } catch { }
+      sessionBatchUiCtrl = null;
+      sessionStorageUiCtrl = null;
+      cmdPaletteNavUiCtrl = null;
+    };
+    const mountRsiProductivitySuite = () => {
+      if (isEmbeddedIde) return;
+      const getThemeFn = () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+      const getLangFn = () => currentPanelLanguage || 'zh-CN';
+      try {
+        if (!sessionBatchUiCtrl && typeof globalThis.__AGSessionBatchManager?.createSessionBatchController === 'function') {
+          sessionBatchUiCtrl = globalThis.__AGSessionBatchManager.createSessionBatchController({
+            document,
+            window: typeof window !== 'undefined' ? window : null,
+            getTheme: getThemeFn,
+            getLang: getLangFn,
+            getCurrentSessionId: () => state.route || '',
+            invokeBatchAction: (payload) => invokePluginBackendRoute('/session-batch-action', payload),
+            invokeBackend: (payload) => invokePluginBackendRoute('/session-batch-action', payload)
+          });
+          if (typeof sessionBatchUiCtrl?.mount === 'function') sessionBatchUiCtrl.mount();
+          else if (typeof sessionBatchUiCtrl?.start === 'function') sessionBatchUiCtrl.start();
+        }
+      } catch { }
+      try {
+        if (!sessionStorageUiCtrl && typeof globalThis.__AGSessionStorageUi?.createSessionStorageUiController === 'function') {
+          sessionStorageUiCtrl = globalThis.__AGSessionStorageUi.createSessionStorageUiController({
+            document,
+            window: typeof window !== 'undefined' ? window : null,
+            getTheme: getThemeFn,
+            getLang: getLangFn,
+            activeConversationId: state.route || '',
+            getActiveConversationId: () => state.route || '',
+            getCurrentSessionId: () => state.route || '',
+            fetchStorageStats: (payload) => invokePluginBackendRoute('/session-storage-stats', payload),
+            onReclaimStorage: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
+            onRestoreStorage: (txId) => invokePluginBackendRoute('/session-storage-reclaim', { action: 'restore', txId })
+          });
+          if (typeof sessionStorageUiCtrl?.mount === 'function') sessionStorageUiCtrl.mount();
+          else if (typeof sessionStorageUiCtrl?.start === 'function') sessionStorageUiCtrl.start();
+        }
+      } catch { }
+      try {
+        if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
+          let lastNavTurnIdx = null;
+          const collectNativeDomUserMessages = () => {
+            if (typeof document?.querySelectorAll !== 'function') return [];
+            const nodes = Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]'));
+            return nodes.map((elNode, idx) => ({
+              role: 'user',
+              stepIndex: Number(elNode.getAttribute?.('data-ag-step-index') ?? idx),
+              turnIndex: idx + 1,
+              text: String(elNode.textContent || '').trim().slice(0, 240),
+              _domEl: elNode
+            }));
+          };
+          cmdPaletteNavUiCtrl = globalThis.__AGCommandPaletteAndNav.createCommandPaletteAndNavController({
+            document,
+            window: typeof window !== 'undefined' ? window : null,
+            getTheme: getThemeFn,
+            getLang: getLangFn,
+            getCurrentSessionId: () => state.route || '',
+            getCurrentStepIndex: () => lastNavTurnIdx,
+            getCurrentSessionMessages: () => {
+              const domTurns = collectNativeDomUserMessages();
+              if (domTurns.length > 0) return domTurns;
+              const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
+              return tlTurns.map((tItem, idx) => ({
+                role: 'user',
+                stepIndex: Number(tItem?.userStepIndex ?? tItem?.startStepIndex ?? idx),
+                turnIndex: idx + 1,
+                text: String(tItem?.preview || tItem?.userPreview || '').slice(0, 240)
+              }));
+            },
+            onJumpToMessage: (targetInfo = {}) => {
+              const targetCid = String(targetInfo?.cascadeId || state.route || '').trim();
+              const stepIdx = Number(targetInfo?.stepIndex ?? 0);
+              lastNavTurnIdx = Number.isFinite(stepIdx) ? stepIdx : null;
+              const performLocalScroll = () => {
+                try {
+                  const rpJump = globalThis.__AGRightPaneSession?.locateAndJumpToNativeMessage;
+                  if (typeof rpJump === 'function') {
+                    const jr = rpJump({ sessionId: targetCid, stepIndex: stepIdx, hostDocument: document });
+                    if (jr && jr.ok) return true;
+                  }
+                } catch { }
+                const domTurns = collectNativeDomUserMessages();
+                const hit = domTurns.find(x => x.stepIndex === stepIdx) || domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))];
+                if (hit?._domEl && typeof hit._domEl.scrollIntoView === 'function') {
+                  hit._domEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  return true;
+                }
+                return false;
+              };
+              if (targetCid && state.route && !sameRouteId(targetCid, state.route)) {
+                const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, a[href*="/c/${targetCid}"]`);
+                if (rowLink && typeof rowLink.click === 'function') {
+                  rowLink.click();
+                  setTimeout(performLocalScroll, 240);
+                  return { ok: true, switchedSession: true };
+                }
+              }
+              return { ok: performLocalScroll() };
+            },
+            getDisplayMode: () => displayMode,
+            onToggleDisplayMode: () => {
+              if (displayMode === 'compact') switchToFullModeAndReveal();
+              else switchToCompactModeAndReveal();
+            },
+            onOpenStorageCleanup: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.(); } catch { } },
+            onOpenStorageHealth: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.({ focusHealth: true }); } catch { } },
+            onCopyCurrentHandoff: async () => {
+              const curId = String(state.route || '').trim();
+              if (!curId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
+              const res = await invokePluginBackendRoute('/session-batch-action', {
+                action: 'handoff_brief',
+                sessionIds: [curId]
+              });
+              if (res && res.ok && typeof res.markdown === 'string') {
+                try { await navigator?.clipboard?.writeText?.(res.markdown); } catch { }
+              }
+              return res;
+            },
+            onToggleBatchMode: () => { try { sessionBatchUiCtrl?.toggleSelectionMode?.(); } catch { } },
+            onExportCurrentSession: () => { try { sessionExportCtrl?.openExportModal?.({ sessionId: state.route || '' }); } catch { } },
+            onOpenCommunityLounge: () => { try { communityLoungeCtrl?.openFullPage?.(); } catch { } },
+            onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
+            searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
+            tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
+            openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
+          });
+          if (typeof cmdPaletteNavUiCtrl?.mount === 'function') cmdPaletteNavUiCtrl.mount();
+          else if (typeof cmdPaletteNavUiCtrl?.start === 'function') cmdPaletteNavUiCtrl.start();
+        }
+      } catch { }
+      try {
+        if (typeof window !== 'undefined') {
+          window.__agRsiProductivityCtrls = {
+            get batch() { return sessionBatchUiCtrl; },
+            get storage() { return sessionStorageUiCtrl; },
+            get cmd() { return cmdPaletteNavUiCtrl; }
+          };
+        }
+      } catch { }
+    };
+    activeDisposers.add(disposeRsiProductivitySuite);
+    earlyDisposeHooks.push(disposeRsiProductivitySuite);
+    if (!isEmbeddedIde && !state.pluginSuspended) {
+      mountRsiProductivitySuite();
+    }
     pluginToggleGate.register('rsi-productivity-suite', {
       order: 39.95,
-      dispose: () => {
-        try { sessionBatchUiCtrl?.dispose?.(); } catch { }
-        try { sessionStorageUiCtrl?.dispose?.(); } catch { }
-        try { cmdPaletteNavUiCtrl?.dispose?.(); } catch { }
-        sessionBatchUiCtrl = null;
-        sessionStorageUiCtrl = null;
-        cmdPaletteNavUiCtrl = null;
-      },
-      mount: () => {
-        if (isEmbeddedIde) return;
-        const getThemeFn = () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
-        const getLangFn = () => currentPanelLanguage || 'zh-CN';
-        try {
-          if (!sessionBatchUiCtrl && typeof globalThis.__AGSessionBatchManager?.createSessionBatchController === 'function') {
-            sessionBatchUiCtrl = globalThis.__AGSessionBatchManager.createSessionBatchController({
-              document,
-              window: typeof window !== 'undefined' ? window : null,
-              getTheme: getThemeFn,
-              getLang: getLangFn,
-              getCurrentSessionId: () => state.route || '',
-              invokeBatchAction: (payload) => invokePluginBackendRoute('/session-batch-action', payload),
-              invokeBackend: (payload) => invokePluginBackendRoute('/session-batch-action', payload)
-            });
-            if (typeof sessionBatchUiCtrl?.mount === 'function') sessionBatchUiCtrl.mount();
-            else if (typeof sessionBatchUiCtrl?.start === 'function') sessionBatchUiCtrl.start();
-          }
-        } catch { }
-        try {
-          if (!sessionStorageUiCtrl && typeof globalThis.__AGSessionStorageUi?.createSessionStorageUiController === 'function') {
-            sessionStorageUiCtrl = globalThis.__AGSessionStorageUi.createSessionStorageUiController({
-              document,
-              window: typeof window !== 'undefined' ? window : null,
-              getTheme: getThemeFn,
-              getLang: getLangFn,
-              activeConversationId: state.route || '',
-              getActiveConversationId: () => state.route || '',
-              getCurrentSessionId: () => state.route || '',
-              fetchStorageStats: (payload) => invokePluginBackendRoute('/session-storage-stats', payload),
-              onReclaimStorage: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
-              onRestoreStorage: (txId) => invokePluginBackendRoute('/session-storage-reclaim', { action: 'restore', txId })
-            });
-            if (typeof sessionStorageUiCtrl?.mount === 'function') sessionStorageUiCtrl.mount();
-            else if (typeof sessionStorageUiCtrl?.start === 'function') sessionStorageUiCtrl.start();
-          }
-        } catch { }
-        try {
-          if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
-            let lastNavTurnIdx = null;
-            const collectNativeDomUserMessages = () => {
-              if (typeof document?.querySelectorAll !== 'function') return [];
-              const nodes = Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]'));
-              return nodes.map((elNode, idx) => ({
-                role: 'user',
-                stepIndex: Number(elNode.getAttribute?.('data-ag-step-index') ?? idx),
-                turnIndex: idx + 1,
-                text: String(elNode.textContent || '').trim().slice(0, 240),
-                _domEl: elNode
-              }));
-            };
-            cmdPaletteNavUiCtrl = globalThis.__AGCommandPaletteAndNav.createCommandPaletteAndNavController({
-              document,
-              window: typeof window !== 'undefined' ? window : null,
-              getTheme: getThemeFn,
-              getLang: getLangFn,
-              getCurrentSessionId: () => state.route || '',
-              getCurrentStepIndex: () => lastNavTurnIdx,
-              getCurrentSessionMessages: () => {
-                const domTurns = collectNativeDomUserMessages();
-                if (domTurns.length > 0) return domTurns;
-                const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
-                return tlTurns.map((tItem, idx) => ({
-                  role: 'user',
-                  stepIndex: Number(tItem?.userStepIndex ?? tItem?.startStepIndex ?? idx),
-                  turnIndex: idx + 1,
-                  text: String(tItem?.preview || tItem?.userPreview || '').slice(0, 240)
-                }));
-              },
-              onJumpToMessage: (targetInfo = {}) => {
-                const targetCid = String(targetInfo?.cascadeId || state.route || '').trim();
-                const stepIdx = Number(targetInfo?.stepIndex ?? 0);
-                lastNavTurnIdx = Number.isFinite(stepIdx) ? stepIdx : null;
-                const performLocalScroll = () => {
-                  try {
-                    const rpJump = globalThis.__AGRightPaneSession?.locateAndJumpToNativeMessage;
-                    if (typeof rpJump === 'function') {
-                      const jr = rpJump({ sessionId: targetCid, stepIndex: stepIdx, hostDocument: document });
-                      if (jr && jr.ok) return true;
-                    }
-                  } catch { }
-                  const domTurns = collectNativeDomUserMessages();
-                  const hit = domTurns.find(x => x.stepIndex === stepIdx) || domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))];
-                  if (hit?._domEl && typeof hit._domEl.scrollIntoView === 'function') {
-                    hit._domEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    return true;
-                  }
-                  return false;
-                };
-                if (targetCid && state.route && !sameRouteId(targetCid, state.route)) {
-                  const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, a[href*="/c/${targetCid}"]`);
-                  if (rowLink && typeof rowLink.click === 'function') {
-                    rowLink.click();
-                    setTimeout(performLocalScroll, 240);
-                    return { ok: true, switchedSession: true };
-                  }
-                }
-                return { ok: performLocalScroll() };
-              },
-              getDisplayMode: () => displayMode,
-              onToggleDisplayMode: () => {
-                if (displayMode === 'compact') switchToFullModeAndReveal();
-                else switchToCompactModeAndReveal();
-              },
-              onOpenStorageCleanup: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.(); } catch { } },
-              onOpenStorageHealth: () => { try { sessionStorageUiCtrl?.openCleanupCenter?.({ focusHealth: true }); } catch { } },
-              onCopyCurrentHandoff: async () => {
-                const curId = String(state.route || '').trim();
-                if (!curId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
-                const res = await invokePluginBackendRoute('/session-batch-action', {
-                  action: 'handoff_brief',
-                  sessionIds: [curId]
-                });
-                if (res && res.ok && typeof res.markdown === 'string') {
-                  try { await navigator?.clipboard?.writeText?.(res.markdown); } catch { }
-                }
-                return res;
-              },
-              onToggleBatchMode: () => { try { sessionBatchUiCtrl?.toggleSelectionMode?.(); } catch { } },
-              onExportCurrentSession: () => { try { sessionExportCtrl?.openExportModal?.({ sessionId: state.route || '' }); } catch { } },
-              onOpenCommunityLounge: () => { try { communityLoungeCtrl?.openFullPage?.(); } catch { } },
-              onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
-              searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
-              tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
-              openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
-            });
-            if (typeof cmdPaletteNavUiCtrl?.mount === 'function') cmdPaletteNavUiCtrl.mount();
-            else if (typeof cmdPaletteNavUiCtrl?.start === 'function') cmdPaletteNavUiCtrl.start();
-          }
-        } catch { }
-      }
+      initiallyMounted: !isEmbeddedIde && !state.pluginSuspended,
+      dispose: disposeRsiProductivitySuite,
+      mount: mountRsiProductivitySuite
     });
 
     // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时释放资源，启用时按最新配置重建）

@@ -3491,7 +3491,7 @@
     }
 
     function buildRootDom() {
-      const root = makeEl('div', 'ag-cp-nav-root', { id: 'ag-cmdk-nav-root' });
+      const root = makeEl('div', 'ag-cp-nav-root', { id: 'ag-cmdk-nav-root', 'data-ag-ws-owned': 'true' });
       if (!root) return false;
 
       const overlay = makeEl('div', 'ag-cp-overlay', { 'data-ag-cp-overlay': '1' });

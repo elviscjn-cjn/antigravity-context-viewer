@@ -1160,7 +1160,23 @@
           if (val) return val;
         }
       }
+      const link = row.querySelector('a[href*="/c/"]');
+      const href = String(link?.getAttribute?.('href') || '');
+      const m = href.match(/\/c\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
     }
+    try {
+      const keys = Object.keys(row);
+      const fiberKey = keys.find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (fiberKey) {
+        let cur = row[fiberKey];
+        for (let d = 0; d < 12 && cur; d += 1, cur = cur.return) {
+          const p = cur.memoizedProps || cur.pendingProps;
+          const cand = p?.conversationId || p?.cascadeId || p?.sessionId || p?.conversation?.id || p?.item?.id || (typeof cur.key === 'string' && /^[0-9a-f-]{20,}$/i.test(cur.key) ? cur.key : '');
+          if (typeof cand === 'string' && cand.trim()) return cand.trim();
+        }
+      }
+    } catch { }
     return '';
   }
 
@@ -1381,20 +1397,28 @@
       };
     }
 
+    let isSyncingStorageDom = false;
     /**
      * 1. 同步左侧会话列表微标
      */
     function syncSidebarBadges() {
       if (!doc || typeof doc.querySelectorAll !== 'function' || disposed) return 0;
+      const prevSyncing = isSyncingStorageDom;
+      isSyncingStorageDom = true;
+      try {
       const rows = Array.from(doc.querySelectorAll(SIDEBAR_ROW_SELECTOR));
       const copy = getCopy();
       const theme = resolveThemeNow();
       let mountedCount = 0;
 
       for (const row of rows) {
-        const cid = extractRowConversationId(row);
-        if (!cid) continue;
         const rowTitle = extractRowTitle(row, '');
+        let cid = extractRowConversationId(row);
+        if (!cid && rowTitle && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
+          const byTitle = storageSnapshot.sessions.find((s) => s && String(s.title || '').trim() === rowTitle);
+          if (byTitle && byTitle.conversationId) cid = String(byTitle.conversationId).trim();
+        }
+        if (!cid) continue;
         if (rowTitle) {
           knownTitlesById.set(cid, rowTitle);
           if (storageSnapshot.sessionById[cid] && !storageSnapshot.sessionById[cid].title) {
@@ -1450,6 +1474,9 @@
       }
 
       return mountedCount;
+      } finally {
+        isSyncingStorageDom = prevSyncing;
+      }
     }
 
     function removeAllSidebarBadges() {
@@ -1473,7 +1500,10 @@
           if (custom && custom.isConnected !== false) return custom;
         } catch { }
       }
-      return doc.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || null;
+      return doc.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header')
+        || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]')?.parentElement
+        || doc.querySelector?.('[data-testid="breadcrumb-segment"]')?.closest?.('header, div.flex')
+        || null;
     }
 
     function buildPopoverContent(popoverEl, sessStats, copy) {
@@ -1590,9 +1620,18 @@
 
     function syncTopbarPill() {
       if (!doc || disposed) return null;
+      const prevSyncing = isSyncingStorageDom;
+      isSyncingStorageDom = true;
+      try {
       const header = findTopbarHeaderHost();
       const cid = resolveActiveConversationIdNow();
-      const sessStats = cid ? storageSnapshot.sessionById[cid] : null;
+      let sessStats = cid ? storageSnapshot.sessionById[cid] : null;
+      if (!sessStats && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
+        const hdrTitle = String(header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid*="title" i], .conv-title, h1, h2')?.textContent || '').trim();
+        if (hdrTitle) {
+          sessStats = storageSnapshot.sessions.find((s) => s && String(s.title || '').trim() === hdrTitle) || null;
+        }
+      }
 
       if (!header || !sessStats) {
         removeTopbarPill();
@@ -1604,6 +1643,11 @@
       const totalBytes = Math.max(0, Number(sessStats.totalBytes) || 0);
       const sizeText = formatFullBytes(totalBytes);
       const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
+      const effectiveCid = cid || sessStats.conversationId || '';
+      const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}`;
+      if (topbarWrap && topbarWrap.isConnected !== false && (topbarWrap.parentElement === header || header.contains?.(topbarWrap)) && topbarWrap._lastPillSig === pillSig) {
+        return topbarWrap;
+      }
 
       if (!topbarWrap || topbarWrap.isConnected === false) {
         topbarWrap = doc.createElement('div');
@@ -1613,11 +1657,13 @@
         topbarPill = doc.createElement('button');
         topbarPill.type = 'button';
         topbarPill.id = TOPBAR_PILL_ID;
+        topbarPill.setAttribute('data-ag-ws-owned', 'true');
         topbarPill.innerHTML = `${SVG_ICONS.drive}<span class="ag-topbar-storage-text"></span>`;
 
         topbarPopover = doc.createElement('div');
         topbarPopover.id = TOPBAR_POPOVER_ID;
         topbarPopover.setAttribute('role', 'region');
+        topbarPopover.setAttribute('data-ag-ws-owned', 'true');
 
         topbarPill.addEventListener('click', (ev) => {
           ev?.preventDefault?.();
@@ -1652,7 +1698,7 @@
       }
 
       topbarWrap.setAttribute('data-theme', theme);
-      topbarWrap.setAttribute('data-session-id', cid);
+      topbarWrap.setAttribute('data-session-id', effectiveCid);
       topbarPill.setAttribute('aria-label', formatTemplate(copy.pillAria, { size: sizeText }));
       if (isLarge) {
         topbarPill.setAttribute('data-storage-warn', 'amber');
@@ -1660,10 +1706,14 @@
         topbarPill.removeAttribute('data-storage-warn');
       }
       const textSpan = topbarPill.querySelector('.ag-topbar-storage-text');
-      if (textSpan) textSpan.textContent = sizeText;
+      if (textSpan && textSpan.textContent !== sizeText) textSpan.textContent = sizeText;
 
       buildPopoverContent(topbarPopover, sessStats, copy);
+      topbarWrap._lastPillSig = pillSig;
       return topbarWrap;
+      } finally {
+        isSyncingStorageDom = prevSyncing;
+      }
     }
 
     function removeTopbarPill() {
@@ -2372,15 +2422,30 @@
         doc.addEventListener('click', docClickHandler, true);
       }
 
+      const isPluginOwnedMutationNode = (n) => {
+        if (!n) return true;
+        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
+        if (n.id === TOPBAR_WRAP_ID || n.id === TOPBAR_POPOVER_ID || n.id === CLEANUP_MODAL_ID || n.id === STYLE_ID) return true;
+        if (n.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+        if (n.getAttribute?.(SIDEBAR_BADGE_ATTR) === 'true') return true;
+        if (n.getAttribute?.('data-ag-batch-checkbox') !== null) return true;
+        if (typeof n.closest === 'function' && n.closest('#ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-context-meter, #ag-cmdk-nav-root, #ag-community-lounge-page, #ag-context-insights-page, [data-ag-ws-owned="true"], [data-ag-session-storage-badge="true"]')) {
+          return true;
+        }
+        return false;
+      };
       const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (!observer && MutationObs && doc?.body && options.observeMutations !== false) {
         observer = new MutationObs((mutations) => {
-          if (!started || disposed) return;
+          if (!started || disposed || isSyncingStorageDom) return;
           let shouldSync = false;
           for (const m of mutations) {
             const t = m?.target;
-            if (t && t.getAttribute?.('data-ag-ws-owned') === 'true') continue;
-            if (t && t.getAttribute?.(SIDEBAR_BADGE_ATTR) === 'true') continue;
+            if (isPluginOwnedMutationNode(t)) continue;
+            const added = m?.addedNodes ? Array.from(m.addedNodes) : [];
+            const removed = m?.removedNodes ? Array.from(m.removedNodes) : [];
+            const hasHostChildChange = added.some((n) => !isPluginOwnedMutationNode(n)) || removed.some((n) => !isPluginOwnedMutationNode(n));
+            if (!hasHostChildChange) continue;
             shouldSync = true;
             break;
           }

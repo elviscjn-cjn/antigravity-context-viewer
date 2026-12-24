@@ -277,6 +277,20 @@
       const m = href.match(/\/c\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
     }
+    try {
+      const keys = Object.keys(row);
+      const fiberKey = keys.find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (fiberKey) {
+        let cur = row[fiberKey];
+        for (let d = 0; d < 12 && cur; d += 1, cur = cur.return) {
+          const p = cur.memoizedProps || cur.pendingProps;
+          const cand = p?.conversationId || p?.cascadeId || p?.sessionId || p?.conversation?.id || p?.item?.id || (typeof cur.key === 'string' && /^[0-9a-f-]{20,}$/i.test(cur.key) ? cur.key : '');
+          if (typeof cand === 'string' && cand.trim()) return cand.trim();
+        }
+      }
+    } catch { }
+    const fallbackTitle = extractRowTitleText(row, '');
+    if (fallbackTitle) return `title:${fallbackTitle}`;
     return '';
   }
 
@@ -1271,6 +1285,9 @@
 
     function ensureActionDock() {
       if (!doc || !doc.body) return;
+      if (!selectionMode && selectedIds.size === 0 && (!dockEl || dockEl.isConnected === false)) {
+        return;
+      }
       const copy = getCopy();
       const theme = resolveTheme();
 
@@ -2086,8 +2103,12 @@
       }
     }
 
+    let isSyncingBatchDom = false;
     function syncUI() {
       if (disposed || !doc) return;
+      const prevSyncing = isSyncingBatchDom;
+      isSyncingBatchDom = true;
+      try {
       ensureStyles();
       const rootContainer = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc.body;
       if (rootContainer && typeof rootContainer.setAttribute === 'function') {
@@ -2102,6 +2123,9 @@
       ensureHeaderBar();
       ensureActionDock();
       if (undoBannerEl) syncUndoBannerUI();
+      } finally {
+        isSyncingBatchDom = prevSyncing;
+      }
     }
 
     function enterSelectionMode() {
@@ -2161,16 +2185,31 @@
       started = true;
       syncUI();
 
+      const isBatchPluginOwnedNode = (n) => {
+        if (!n) return true;
+        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
+        if (n.id === STYLE_ID) return true;
+        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
+        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
+        if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
+        if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
+          return true;
+        }
+        return false;
+      };
       const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MutationObs && doc?.body && !observer) {
         observer = new MutationObs((mutations) => {
-          if (disposed || !started) return;
+          if (disposed || !started || isSyncingBatchDom) return;
           let shouldSync = false;
           for (const m of mutations) {
-            if (m.target && typeof m.target.getAttribute === 'function' && m.target.getAttribute(PLUGIN_OWNED_ATTR) === 'true') {
+            if (isBatchPluginOwnedNode(m.target)) {
               continue;
             }
-            if (m.addedNodes?.length || m.removedNodes?.length) {
+            const added = m.addedNodes ? Array.from(m.addedNodes) : [];
+            const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
+            const hasHostChange = added.some((n) => !isBatchPluginOwnedNode(n)) || removed.some((n) => !isBatchPluginOwnedNode(n));
+            if (hasHostChange) {
               shouldSync = true;
               break;
             }

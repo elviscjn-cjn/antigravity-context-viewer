@@ -50,6 +50,22 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   const fspSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.match(fspSrc, /livePaletteComputedAtMs/);
   assert.match(mainSrc, /fullSessionPanelCtrl\?\.stopLiveMotionLoop\?\.\(\)/);
+  // RSI Tri-Runtime IPC Parity & Cold-Start Auto-Mount
+  assert.match(mainSrc, /mountRsiProductivitySuite\(\)/);
+  assert.match(mainSrc, /RSI_IPC_METHOD_BY_ROUTE/);
+  const installerSrc = fs.readFileSync(path.join(rootDir, 'lib', 'modular-installer.js'), 'utf8');
+  const meterMainSrc = fs.readFileSync(path.join(rootDir, 'lib', 'meter-main.js'), 'utf8');
+  for (const ch of [
+    'context-meter:session-batch-action',
+    'context-meter:session-storage-stats',
+    'context-meter:session-storage-reclaim',
+    'context-meter:session-search-query',
+    'context-meter:session-tags-action',
+    'context-meter:code-snippet-open-editor'
+  ]) {
+    assert.ok(installerSrc.includes(ch), `modular-installer.js missing preload bridge for ${ch}`);
+    assert.ok(meterMainSrc.includes(ch), `meter-main.js missing ipcMain handler for ${ch}`);
+  }
 });
 
 test('RSI Ultra: /code-snippet-open-editor enforces test-mode external process block in live-host and sidecar runtime', async () => {

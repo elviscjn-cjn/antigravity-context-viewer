@@ -4315,6 +4315,8 @@
         && n.getAttribute?.('data-ag-sidebar-insights') !== 'true'
         && n.id !== 'ag-sidebar-community-btn'
         && n.getAttribute?.('data-ag-sidebar-community') !== 'true'
+        && n.getAttribute?.('data-ag-ws-owned') !== 'true'
+        && !(typeof n.closest === 'function' && n.closest('#ag-cmdk-nav-root, #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page, .ag-sbm-dock, [data-ag-ws-owned="true"]'))
       ));
 
     let customizationsNode = explicitPlugins || null;
