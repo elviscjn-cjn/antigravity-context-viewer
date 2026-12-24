@@ -786,12 +786,6 @@
         transform: scale(1);
         animation: agTriSyncPulse 0.72s ease-in-out infinite;
       }
-      :host([data-syncing="true"]) .bloom::before,
-      :host([data-syncing="true"]) .halo::before,
-      :host([data-syncing="true"]) .crisp::before,
-      :host([data-syncing="true"]) .reflect::before {
-        animation-duration: 0.85s;
-      }
       :host([data-syncing="true"]) .body {
         transform: scale(0.96);
       }
@@ -831,7 +825,7 @@
       .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 4px; pointer-events: none; z-index: 1; }
       .stop-hint { appearance: none; -webkit-appearance: none; background: transparent; border: none; padding: 0; margin: 0; box-sizing: border-box; font: inherit;
         cursor: pointer; outline: none; pointer-events: auto; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
-        color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72; will-change: transform, opacity;
+        color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;
         transition: opacity 180ms cubic-bezier(.22,1,.36,1), transform 150ms cubic-bezier(.22,1.12,.36,1), color 180ms ease; }
       .stop-hint[data-active="true"] { opacity: 0; transform: scale(0.88); }
       .stop-hint svg { width: 38px; height: 38px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -840,11 +834,16 @@
       .stop-hint:active:not([data-active="true"]),
       .stop-hint[data-pressed="true"]:not([data-active="true"]) { opacity: 0.98; transform: scale(0.91); }
       .stop-hint:focus-visible { outline: none; }
-      .anchor { position: absolute; top: 8px; left: 8px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
-      .anchor { transform: translate3d(0px, 0, 0); backface-visibility: hidden; }
+      .anchor { position: absolute; top: 8px; left: 8px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; pointer-events: none; background: transparent;
+        transform: translate3d(0px, 0, 0); backface-visibility: hidden; }
+      .wrap.is-switching .anchor,
+      .wrap.is-dragging .anchor,
+      :host([data-transitioning="true"]) .anchor,
+      .anchor[data-waapi="true"],
+      .anchor[data-css-glide="true"] { will-change: transform; }
       .anchor[data-css-glide="true"] { transition: transform 200ms cubic-bezier(0.22, 1.08, 0.36, 1); }
       .wrap.is-dragging .anchor { transition: none !important; }
-      /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
+      /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，且静止空闲态严格 0 动画、0 常驻 will-change，仅在交互或切换过渡期激活流光 */
       .bloom { position: absolute; inset: -8px; border-radius: 34px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
         -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%);
         mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%); }
@@ -868,19 +867,65 @@
       .reflect { position: absolute; inset: 0; border-radius: 26px; opacity: .2; pointer-events: none; overflow: hidden; }
       .reflect::before { content: ""; position: absolute; inset: -48%;
         background: conic-gradient(from 132deg, transparent 0deg, transparent 195deg, var(--glow-c1) 310deg, transparent 360deg); }
+      /* 静止空闲态完全禁用旋转动画与常驻合成层，避免高刷屏 24/7 重栅格化导致高 GPU/CPU 占用 (#515) */
       .bloom::before, .halo::before, .crisp::before, .reflect::before {
+        animation: none;
+        will-change: auto;
+      }
+      :host(:hover) .bloom::before,
+      :host(:hover) .halo::before,
+      :host(:hover) .crisp::before,
+      :host(:hover) .reflect::before,
+      .track:hover .bloom::before,
+      .track:hover .halo::before,
+      .track:hover .crisp::before,
+      .track:hover .reflect::before,
+      .track:focus-visible .bloom::before,
+      .track:focus-visible .halo::before,
+      .track:focus-visible .crisp::before,
+      .track:focus-visible .reflect::before,
+      .track:has(:focus-visible) .bloom::before,
+      .track:has(:focus-visible) .halo::before,
+      .track:has(:focus-visible) .crisp::before,
+      .track:has(:focus-visible) .reflect::before,
+      .wrap.is-switching .bloom::before,
+      .wrap.is-switching .halo::before,
+      .wrap.is-switching .crisp::before,
+      .wrap.is-switching .reflect::before,
+      .wrap.is-dragging .bloom::before,
+      .wrap.is-dragging .halo::before,
+      .wrap.is-dragging .crisp::before,
+      .wrap.is-dragging .reflect::before,
+      :host([data-transitioning="true"]) .bloom::before,
+      :host([data-transitioning="true"]) .halo::before,
+      :host([data-transitioning="true"]) .crisp::before,
+      :host([data-transitioning="true"]) .reflect::before,
+      :host([data-syncing="true"]) .bloom::before,
+      :host([data-syncing="true"]) .halo::before,
+      :host([data-syncing="true"]) .crisp::before,
+      :host([data-syncing="true"]) .reflect::before {
         will-change: transform;
         animation: agTriGlowSpin 3.6s linear infinite;
+      }
+      :host([data-syncing="true"]) .bloom::before,
+      :host([data-syncing="true"]) .halo::before,
+      :host([data-syncing="true"]) .crisp::before,
+      :host([data-syncing="true"]) .reflect::before {
+        animation-duration: 0.85s;
       }
       :host([data-page-hidden="true"]) .bloom::before,
       :host([data-page-hidden="true"]) .halo::before,
       :host([data-page-hidden="true"]) .crisp::before,
       :host([data-page-hidden="true"]) .reflect::before,
+      :host([data-page-hidden="true"]) .track::after,
       :host([data-suspended="true"]) .bloom::before,
       :host([data-suspended="true"]) .halo::before,
       :host([data-suspended="true"]) .crisp::before,
-      :host([data-suspended="true"]) .reflect::before {
+      :host([data-suspended="true"]) .reflect::before,
+      :host([data-suspended="true"]) .track::after {
+        animation: none !important;
         animation-play-state: paused !important;
+        will-change: auto !important;
       }
       @keyframes agTriGlowSpin {
         from { transform: rotate(0deg); }
@@ -983,9 +1028,32 @@
 
       const s = { progress: 0.5, mode: 'auto', animating: false, syncing: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
-        stops: null, paletteTimer: 0, paletteRafId: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        stops: null, paletteTimer: 0, paletteRafId: 0, glideTimer: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
         domCleanupFns: [], disposed: false, activePointerId: null, pressedStopKey: null, pointerHandledAt: -1e9,
         paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null };
+      const isWinHiddenNow = () => {
+        try {
+          if (doc.hidden || doc.visibilityState === 'hidden') return true;
+          if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+        } catch { }
+        return false;
+      };
+      const setSwitchingState = (active) => {
+        if (active) {
+          wrap.classList?.add?.('is-switching');
+          hostEl.setAttribute('data-transitioning', 'true');
+        } else {
+          wrap.classList?.remove?.('is-switching');
+          hostEl.removeAttribute('data-transitioning');
+        }
+      };
+      const clearCssGlideState = () => {
+        if (s.glideTimer) {
+          try { win.clearTimeout?.(s.glideTimer); } catch { }
+          s.glideTimer = 0;
+        }
+        anchor.removeAttribute?.('data-css-glide');
+      };
       const now = () => (win.performance || Date).now();
       const reducedMotion = () => { try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; } };
       const syncReducedMotionAttr = () => {
@@ -1037,9 +1105,10 @@
         } catch { }
       };
       const schedulePaletteRefresh = (delayMs = 140, overrideEffective = null) => {
-        if (s.paletteTimer) return;
+        if (s.paletteTimer || s.disposed || isWinHiddenNow()) return;
         s.paletteTimer = win.setTimeout(() => {
           s.paletteTimer = 0;
+          if (s.disposed || isWinHiddenNow()) return;
           if (s.animating || s.dragging) {
             schedulePaletteRefresh(140, overrideEffective);
             return;
@@ -1048,11 +1117,11 @@
         }, Math.max(0, Number(delayMs) || 0));
       };
       const scheduleObserverPaletteRefresh = () => {
-        if (s.paletteRafId || s.paletteTimer || s.suspended || s.animating || s.dragging) return;
+        if (s.paletteRafId || s.paletteTimer || s.suspended || s.animating || s.dragging || isWinHiddenNow()) return;
         if (typeof win.requestAnimationFrame === 'function') {
           s.paletteRafId = win.requestAnimationFrame(() => {
             s.paletteRafId = 0;
-            schedulePaletteRefresh(60);
+            if (!s.disposed && !isWinHiddenNow()) schedulePaletteRefresh(60);
           });
         } else {
           schedulePaletteRefresh(60);
@@ -1202,7 +1271,7 @@
         }
       };
 
-      // 按需绘制：流光由 CSS 合成层 rotate 动画驱动，主线程 rAF 仅在滑块切态或拖动期间运行，静止态不占用 rAF 与 CSS 变量写入。
+      // 按需绘制：流光仅在交互/切态期间激活，主线程 rAF 仅在滑块切态或拖动期间运行，静止态严格 0 动画、0 rAF 与 0 CSS 变量写入。
       const frame = (ts) => {
         s.rafId = 0;
         if (s.suspended || !hostEl.isConnected) return;
@@ -1217,9 +1286,10 @@
             s.progress = s.to;
             progressDirty = true;
             s.animating = false;
+            stopThumbAnimation(s.to);
             if (!s.applied && s.pending) { s.applied = true; s.pending(); }
             s.pending = null;
-            hostEl.removeAttribute('data-transitioning');
+            setSwitchingState(false);
           }
         }
         if (progressDirty || s.dragging) {
@@ -1296,7 +1366,7 @@
         if (isReduced) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
-          hostEl.removeAttribute('data-transitioning');
+          setSwitchingState(false);
           s.animating = false;
           s.progress = STOPS[mode];
           s.paletteBucket = -1;
@@ -1306,16 +1376,26 @@
           return;
         }
         // 仅在打断进行中的合成动画时读取视觉位置，其余场景零 getComputedStyle 直取 s.progress
-        anchor.removeAttribute?.('data-css-glide');
+        clearCssGlideState();
         s.from = clamp(s.thumbAnim ? readThumbProgress() : s.progress, 0, 1);
         s.progress = s.from;
         s.to = STOPS[mode];
+        if (Math.abs(s.to - s.from) < 0.001 && !s.thumbAnim) {
+          setSwitchingState(false);
+          s.animating = false;
+          s.progress = s.to;
+          s.paletteBucket = -1;
+          const pal = applySwitchAtProgress(s.progress, { force: true });
+          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          runSceneTransition(mode);
+          return;
+        }
         s.startAt = now();
         s.animating = true;
         s.applied = true;
         s.pending = null;
         s.glowVelocity = s.to > s.from ? 2.8 : -2.8;
-        hostEl.setAttribute('data-transitioning', 'true');
+        setSwitchingState(true);
         s.paletteBucket = -1;
         // 点击当帧立即启动合成层滑块位移与色温同步，绝不等待异步宿主往返
         const waapiStarted = startThumbAnimation(s.from, s.to, DURATION_MS);
@@ -1394,7 +1474,7 @@
         if (reducedMotion()) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
-          hostEl.removeAttribute('data-transitioning');
+          setSwitchingState(false);
           s.animating = false;
           s.progress = STOPS[mode];
           s.paletteBucket = -1;
@@ -1402,16 +1482,22 @@
           if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
           return;
         }
-        anchor.removeAttribute?.('data-css-glide');
+        clearCssGlideState();
         s.from = clamp(readThumbProgress(), 0, 1);
         s.progress = s.from;
         s.to = STOPS[mode];
+        if (Math.abs(s.to - s.from) < 0.001 && !s.thumbAnim) {
+          setSwitchingState(false);
+          s.animating = false;
+          s.progress = s.to;
+          return;
+        }
         s.startAt = now();
         s.animating = true;
         s.applied = true;
         s.pending = null;
         s.glowVelocity = s.to > s.from ? 2.0 : -2.0;
-        hostEl.setAttribute('data-transitioning', 'true');
+        setSwitchingState(true);
         s.paletteBucket = -1;
         applyPaletteAt(s.progress, true);
         startThumbAnimation(s.from, s.to, DURATION_MS);
@@ -1526,21 +1612,52 @@
       if (ctx) renderParticles(ctx, s.progress, now(), bootPal.dot);
 
       const THEME_OBSERVE_ATTRS = ['class', 'style', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
+      const stripInternalHostClasses = (cls) => String(cls || '')
+        .split(/\s+/)
+        .filter(c => c && !c.startsWith('ag-dynbg-') && c !== 'ag-page-hidden' && c !== 'agp-b-dragging' && c !== 'ag-mp-native-probing')
+        .join(' ');
+      const stripInternalInlineStyle = (txt) => String(txt || '')
+        .split(';')
+        .map(seg => seg.trim())
+        .filter(seg => seg && !seg.startsWith('--ag-') && !seg.startsWith('--acv-'))
+        .join(';');
+      const readNodeThemeSig = (el) => {
+        if (!el) return '';
+        return [
+          stripInternalHostClasses(el.className),
+          el.getAttribute?.('data-theme') || '',
+          el.getAttribute?.('data-agy-theme') || '',
+          el.getAttribute?.('data-color-scheme') || '',
+          el.getAttribute?.('data-mode') || '',
+          stripInternalInlineStyle(el.getAttribute?.('style') || el.style?.cssText || '')
+        ].join('|');
+      };
       const observeAncestors = () => {
         if (s.disposed) return;
         try {
           s.ancestorObserver?.disconnect?.();
           s.ancestorObserver = null;
           if (!hostEl.parentElement || typeof win.MutationObserver !== 'function') return;
-          const ancObs = new win.MutationObserver(() => {
-            if (!s.disposed) scheduleObserverPaletteRefresh();
-          });
+          const observedAncestors = [];
           let cur = hostEl.parentElement;
           let depth = 0;
           while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 4) {
-            ancObs.observe(cur, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+            observedAncestors.push(cur);
             cur = cur.parentElement;
             depth += 1;
+          }
+          if (observedAncestors.length === 0) return;
+          const readAncSig = () => observedAncestors.map(readNodeThemeSig).join('||');
+          let lastAncSig = readAncSig();
+          const ancObs = new win.MutationObserver(() => {
+            if (s.disposed || isWinHiddenNow()) return;
+            const nextAncSig = readAncSig();
+            if (nextAncSig === lastAncSig) return;
+            lastAncSig = nextAncSig;
+            scheduleObserverPaletteRefresh();
+          });
+          for (const anc of observedAncestors) {
+            ancObs.observe(anc, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
           }
           s.ancestorObserver = ancObs;
         } catch { }
@@ -1549,36 +1666,10 @@
       // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；过滤插件自有 --ag-* 样式与内部类名写入，消除自激采样
       try {
         if (typeof win.MutationObserver === 'function') {
-          const stripInternalHostClasses = (cls) => String(cls || '')
-            .split(/\s+/)
-            .filter(c => c && !c.startsWith('ag-dynbg-') && c !== 'ag-page-hidden' && c !== 'agp-b-dragging' && c !== 'ag-mp-native-probing')
-            .join(' ');
-          const stripInternalInlineStyle = (txt) => String(txt || '')
-            .split(';')
-            .map(seg => seg.trim())
-            .filter(seg => seg && !seg.startsWith('--ag-') && !seg.startsWith('--acv-'))
-            .join(';');
-          const readHostObsSig = () => {
-            const de = doc.documentElement;
-            const bd = doc.body;
-            return [
-              stripInternalHostClasses(de?.className),
-              de?.getAttribute?.('data-theme') || '',
-              de?.getAttribute?.('data-agy-theme') || '',
-              de?.getAttribute?.('data-color-scheme') || '',
-              de?.getAttribute?.('data-mode') || '',
-              stripInternalInlineStyle(de?.getAttribute?.('style') || de?.style?.cssText || ''),
-              stripInternalHostClasses(bd?.className),
-              bd?.getAttribute?.('data-theme') || '',
-              bd?.getAttribute?.('data-agy-theme') || '',
-              bd?.getAttribute?.('data-color-scheme') || '',
-              bd?.getAttribute?.('data-mode') || '',
-              stripInternalInlineStyle(bd?.getAttribute?.('style') || bd?.style?.cssText || '')
-            ].join('|');
-          };
+          const readHostObsSig = () => `${readNodeThemeSig(doc.documentElement)}||${readNodeThemeSig(doc.body)}`;
           let lastHostObsSig = readHostObsSig();
           s.hostObserver = new win.MutationObserver((records) => {
-            if (s.disposed) return;
+            if (s.disposed || isWinHiddenNow()) return;
             if (Array.isArray(records) && records.length > 0) {
               const nextSig = readHostObsSig();
               if (nextSig === lastHostObsSig) return;
@@ -1623,7 +1714,7 @@
               if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
               s.animating = false;
               s.progress = s.to;
-              hostEl.removeAttribute('data-transitioning');
+              setSwitchingState(false);
               const pal = applySwitchAtProgress(s.progress, { force: true });
               if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
               return;
@@ -1639,19 +1730,18 @@
             mediaCleanups.push(() => { try { rmql.removeListener(onReduced); } catch { } });
           }
         }
-        const isWinHiddenNow = () => {
-          try {
-            if (doc.hidden || doc.visibilityState === 'hidden') return true;
-            if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
-          } catch { }
-          return false;
-        };
         const syncDocHidden = () => {
           if (s.disposed) return;
           try {
-            const nextVal = isWinHiddenNow() ? 'true' : 'false';
+            const hiddenNow = isWinHiddenNow();
+            const nextVal = hiddenNow ? 'true' : 'false';
             if (hostEl.getAttribute?.('data-page-hidden') !== nextVal) {
               hostEl.setAttribute('data-page-hidden', nextVal);
+            }
+            if (hiddenNow) {
+              if (s.paletteRafId) { try { win.cancelAnimationFrame?.(s.paletteRafId); } catch { } s.paletteRafId = 0; }
+              if (s.paletteTimer) { try { win.clearTimeout?.(s.paletteTimer); } catch { } s.paletteTimer = 0; }
+              clearCssGlideState();
             }
           } catch { }
         };
@@ -1717,6 +1807,8 @@
         track.removeAttribute?.('aria-busy');
         s.animating = false;
         s.dragging = false;
+        setSwitchingState(false);
+        clearCssGlideState();
         setPressedStop(null);
         if (s.activePointerId != null) {
           try { if (track.hasPointerCapture?.(s.activePointerId)) track.releasePointerCapture(s.activePointerId); } catch { }
@@ -1771,8 +1863,16 @@
             return;
           }
           reflectStatic(mode, nextEff);
-          if (!syncReducedMotionAttr()) anchor.setAttribute?.('data-css-glide', 'true');
-          else anchor.removeAttribute?.('data-css-glide');
+          clearCssGlideState();
+          if (!syncReducedMotionAttr()) {
+            anchor.setAttribute?.('data-css-glide', 'true');
+            if (typeof win.setTimeout === 'function') {
+              s.glideTimer = win.setTimeout(() => {
+                s.glideTimer = 0;
+                anchor.removeAttribute?.('data-css-glide');
+              }, DURATION_MS + 40);
+            }
+          }
           s.progress = STOPS[mode];
           refreshHostPalette(true, nextEff);
         },

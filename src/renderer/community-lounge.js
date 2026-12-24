@@ -2424,14 +2424,20 @@
       position: relative;
       display: inline-block;
     }
+    /* 社区在线圆点常态静态显示，仅在悬停或同步态脉冲，避免后台无限扩散重绘 (#515) */
     .ag-cl-live-dot::after {
       content: "";
       position: absolute;
       inset: -3px;
       border-radius: 50%;
       border: 1.5px solid var(--cl-emerald);
-      opacity: 0.72;
-      animation: ag-cl-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      opacity: 0.45;
+      animation: none;
+    }
+    #${COMMUNITY_FULLPAGE_ID}:not([hidden]):not([data-cl-page-hidden="true"]) .ag-cl-live-dot:hover::after,
+    #${COMMUNITY_FLOATING_CARD_ID}:not([hidden]):not([data-cl-page-hidden="true"]) .ag-cl-live-dot:hover::after,
+    #${COMMUNITY_FULLPAGE_ID}:not([hidden]):not([data-cl-page-hidden="true"]) .ag-cl-sync-pill.is-syncing .ag-cl-live-dot::after {
+      animation: ag-cl-pulse 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1;
     }
     @keyframes ag-cl-pulse {
       0% { transform: scale3d(0.72, 0.72, 1); opacity: 0.75; }
@@ -2657,7 +2663,6 @@
       pointer-events: none;
       transform: translate3d(0, 0, 0);
       transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), width 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
-      will-change: transform, width;
     }
     .ag-cl-seg-thumb.is-magnetic { border-color: var(--cl-border-strong); }
     .ag-cl-seg-btn {
@@ -3055,22 +3060,39 @@
       align-items: center;
       overflow: hidden;
     }
+    /* 弹幕轨道仅在社区页/悬浮卡真实展开可见且非隐藏/非暂停时激活动画，关闭或页面隐藏时彻底停帧 0 合成层 (#515) */
     .ag-cl-marquee-track {
       display: inline-flex;
       align-items: center;
       gap: 8px;
       padding-left: 14px;
       width: max-content;
-      will-change: transform;
+      will-change: auto;
       transform: translate3d(0, 0, 0);
       backface-visibility: hidden;
       contain: layout style;
+      animation: none;
+    }
+    #${COMMUNITY_FULLPAGE_ID}:not([hidden]):not([data-cl-paused="true"]):not([data-cl-page-hidden="true"]) .ag-cl-marquee-track,
+    #${COMMUNITY_FLOATING_CARD_ID}:not([hidden]):not([data-cl-paused="true"]):not([data-cl-page-hidden="true"]) .ag-cl-marquee-track {
+      will-change: transform;
       animation: ag-cl-marquee-x var(--ag-cl-dur, 42s) linear infinite;
     }
     .ag-cl-b-lane.is-slow .ag-cl-marquee-track { animation-delay: -6s; }
     .ag-cl-b-lane:hover .ag-cl-marquee-track,
     .ag-cl-pulse-vp:hover .ag-cl-marquee-track,
     [data-cl-paused="true"] .ag-cl-marquee-track { animation-play-state: paused; }
+    #${COMMUNITY_FULLPAGE_ID}[hidden] .ag-cl-marquee-track,
+    #${COMMUNITY_FLOATING_CARD_ID}[hidden] .ag-cl-marquee-track,
+    [data-cl-page-hidden="true"] .ag-cl-marquee-track,
+    [data-cl-page-hidden="true"] .ag-cl-sync-spinner,
+    [data-cl-page-hidden="true"] .ag-cl-live-dot::after,
+    html[data-ag-idle-sleep="true"] #${COMMUNITY_FULLPAGE_ID} .ag-cl-marquee-track,
+    html[data-ag-idle-sleep="true"] #${COMMUNITY_FLOATING_CARD_ID} .ag-cl-marquee-track {
+      animation: none !important;
+      animation-play-state: paused !important;
+      will-change: auto !important;
+    }
     @keyframes ag-cl-marquee-x {
       0% { transform: translate3d(0, 0, 0); }
       100% { transform: translate3d(-50%, 0, 0); }
@@ -6423,8 +6445,20 @@
       }
     }
 
+    function isCommunityDocHidden() {
+      try {
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -10000) || (Number.isFinite(sy) && sy <= -10000)) return true;
+        }
+      } catch { }
+      return false;
+    }
+
     function ensureRateLimitCountdownLoop() {
-      const active = (viewState.fullPageOpen || viewState.floatingOpen) && !disposed;
+      const active = (viewState.fullPageOpen || viewState.floatingOpen) && !disposed && !isCommunityDocHidden();
       const needCountdown = active && storeState.errorCategory === 'rate_limited';
       if (!needCountdown) {
         stopRateLimitCountdownLoop();
@@ -6432,7 +6466,7 @@
       }
       if (rateLimitCountdownTimer) return;
       rateLimitCountdownTimer = setInterval(() => {
-        if (disposed || (!viewState.fullPageOpen && !viewState.floatingOpen) || storeState.errorCategory !== 'rate_limited') {
+        if (disposed || isCommunityDocHidden() || (!viewState.fullPageOpen && !viewState.floatingOpen) || storeState.errorCategory !== 'rate_limited') {
           stopRateLimitCountdownLoop();
           return;
         }
@@ -12175,9 +12209,41 @@
       restoreInputFocusState(focusSnap);
     }
 
+    function syncCommunityHiddenAttr() {
+      const hiddenNow = isCommunityDocHidden();
+      for (const surf of [pageEl, floatingEl]) {
+        if (!surf) continue;
+        if (hiddenNow) surf.setAttribute('data-cl-page-hidden', 'true');
+        else surf.removeAttribute('data-cl-page-hidden');
+      }
+      if (hiddenNow) {
+        stopRateLimitCountdownLoop();
+        cancelProgressiveThreadRender();
+      } else {
+        ensureRateLimitCountdownLoop();
+      }
+      return hiddenNow;
+    }
+
+    function teardownHiddenTickerTracks(surface) {
+      try {
+        if (surface === 'fullpage' && pageShell?.ticker?.lanesHost) {
+          pageShell.ticker.lanesHost.replaceChildren();
+          pageShell.ticker.lastFp = '';
+        }
+        if (surface === 'floating' && floatingEl) {
+          const tracks = Array.from(floatingEl.querySelectorAll?.('.ag-cl-marquee-track') || []);
+          for (const tr of tracks) {
+            try { tr.remove?.(); } catch { }
+          }
+        }
+      } catch { }
+    }
+
     /* === 页面与悬浮卡生命周期控制 === */
     function openFullPage() {
       if (disposed || !doc) return { active: false };
+      ensureGlobalListeners();
       if (viewState.floatingOpen) closeFloatingCard();
       closeSiblingFullPages();
       ensureStyleInjected(doc);
@@ -12190,8 +12256,11 @@
         sidebarBtnEl.setAttribute('data-active', 'true');
         sidebarBtnEl.setAttribute('aria-current', 'page');
       }
+      if (storeState.paused) pg.setAttribute('data-cl-paused', 'true');
+      else pg.removeAttribute('data-cl-paused');
       renderFullPage();
       pg.hidden = false;
+      syncCommunityHiddenAttr();
       syncTitlebarAndFullpageAttrs();
       ensureAutoSyncLoop();
       void syncHubIndex({ force: false, silent: true });
@@ -12202,8 +12271,12 @@
     function closeFullPage(opts = {}) {
       cancelProgressiveThreadRender();
       closeOpenDropdown();
+      teardownHiddenTickerTracks('fullpage');
       if (!viewState.fullPageOpen) {
-        if (pageEl) pageEl.hidden = true;
+        if (pageEl) {
+          pageEl.hidden = true;
+          pageEl.setAttribute('data-cl-paused', 'true');
+        }
         if (sidebarBtnEl) {
           sidebarBtnEl.setAttribute('data-active', 'false');
           sidebarBtnEl.setAttribute('aria-current', 'false');
@@ -12213,7 +12286,10 @@
         return { active: false };
       }
       viewState.fullPageOpen = false;
-      if (pageEl) pageEl.hidden = true;
+      if (pageEl) {
+        pageEl.hidden = true;
+        pageEl.setAttribute('data-cl-paused', 'true');
+      }
       if (sidebarBtnEl) {
         sidebarBtnEl.setAttribute('data-active', 'false');
         sidebarBtnEl.setAttribute('aria-current', 'false');
@@ -12231,14 +12307,18 @@
 
     function detachToFloatingCard(opts = {}) {
       if (disposed || !doc) return { open: false };
+      ensureGlobalListeners();
       if (viewState.fullPageOpen) closeFullPage({ viaNativeNav: false });
       ensureStyleInjected(doc);
       const fc = ensureFloatingCardEl();
       if (!fc) return { open: false };
       if (typeof opts.collapsed === 'boolean') viewState.floatingCollapsed = opts.collapsed;
       viewState.floatingOpen = true;
+      if (storeState.paused) fc.setAttribute('data-cl-paused', 'true');
+      else fc.removeAttribute('data-cl-paused');
       renderFloatingCard();
       fc.hidden = false;
+      syncCommunityHiddenAttr();
       persistCardGeom();
       ensureAutoSyncLoop();
       void syncHubIndex({ force: false, silent: true });
@@ -12248,7 +12328,11 @@
     function closeFloatingCard() {
       closeOpenDropdown();
       viewState.floatingOpen = false;
-      if (floatingEl) floatingEl.hidden = true;
+      teardownHiddenTickerTracks('floating');
+      if (floatingEl) {
+        floatingEl.hidden = true;
+        floatingEl.setAttribute('data-cl-paused', 'true');
+      }
       ensureAutoSyncLoop();
       return { open: false };
     }
@@ -12396,10 +12480,24 @@
       if (viewState.floatingOpen) applyFloatingCardGeom();
     };
 
+    let blurHiddenTimer = null;
+    const onWindowBlurHiddenCheck = () => {
+      if (disposed) return;
+      syncCommunityHiddenAttr();
+      if (blurHiddenTimer) {
+        clearTimeout(blurHiddenTimer);
+        blurHiddenTimer = null;
+      }
+      blurHiddenTimer = setTimeout(() => {
+        blurHiddenTimer = null;
+        if (!disposed) syncCommunityHiddenAttr();
+      }, 80);
+    };
+
     const onWindowFocusOrVisible = () => {
       if (disposed) return;
+      if (syncCommunityHiddenAttr()) return;
       if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
-      if (doc?.visibilityState === 'hidden') return;
       const nowMs = Date.now();
       // 处于限流锁定期或退避窗口内绝不狂刷，尊重配额重置与指数退避节律
       if (storeState.errorCategory === 'rate_limited' && getRateLimitRemainingSec(nowMs) > 0) return;
@@ -12417,6 +12515,7 @@
       doc.addEventListener('visibilitychange', onWindowFocusOrVisible);
       win.addEventListener('resize', onWindowResize);
       win.addEventListener('focus', onWindowFocusOrVisible);
+      win.addEventListener('blur', onWindowBlurHiddenCheck);
       win.addEventListener('ag-open-context-details', onSiblingOpenEvent);
       win.addEventListener('ag-open-profile-home', onSiblingOpenEvent);
       win.addEventListener('ag-host-theme-palette-change', syncAllThemes);
@@ -12730,6 +12829,10 @@
         clearTimeout(autoSyncTimer);
         autoSyncTimer = null;
       }
+      if (blurHiddenTimer) {
+        clearTimeout(blurHiddenTimer);
+        blurHiddenTimer = null;
+      }
       stopRateLimitCountdownLoop();
       if (authPollTimer) {
         clearTimeout(authPollTimer);
@@ -12752,6 +12855,7 @@
         doc.removeEventListener('visibilitychange', onWindowFocusOrVisible);
         win.removeEventListener('resize', onWindowResize);
         win.removeEventListener('focus', onWindowFocusOrVisible);
+        win.removeEventListener('blur', onWindowBlurHiddenCheck);
         win.removeEventListener('ag-open-context-details', onSiblingOpenEvent);
         win.removeEventListener('ag-open-profile-home', onSiblingOpenEvent);
         win.removeEventListener('ag-host-theme-palette-change', syncAllThemes);

@@ -278,8 +278,18 @@
 
     :host([data-page-hidden="true"]) *,
     :host([data-pane-resizing="true"]) *,
-    :host([data-marketplace-active="true"]) * {
+    :host([data-marketplace-active="true"]) *,
+    :host([data-ag-idle-sleep="true"]) * {
       animation-play-state: paused !important;
+    }
+
+    :host([data-page-hidden="true"]) .ag-om-aux-skeleton-bar,
+    :host([data-page-hidden="true"]) .ag-om-aux-skeleton-card,
+    :host([data-ag-idle-sleep="true"]) .ag-om-aux-skeleton-bar,
+    :host([data-ag-idle-sleep="true"]) .ag-om-aux-skeleton-card,
+    [hidden] .ag-om-aux-skeleton-bar,
+    [hidden] .ag-om-aux-skeleton-card {
+      animation: none !important;
     }
 
     :host([data-dock="page"]) #btn-dock-page-back {
@@ -1636,21 +1646,39 @@
       width: 14px;
       height: 14px;
       transform-origin: center;
-      animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      will-change: transform;
+      animation: none;
+      will-change: auto;
     }
 
     .ag-hourglass-sand-top {
       transform-origin: 7px 6.5px;
-      animation: ag-hg-top-drain 1.8s linear infinite;
+      animation: none;
     }
 
     .ag-hourglass-sand-bot {
       transform-origin: 7px 11.5px;
-      animation: ag-hg-bot-fill 1.8s linear infinite;
+      animation: none;
     }
 
     .ag-hourglass-stream {
+      animation: none;
+    }
+
+    /* 仅在等待首字响应容器可见时激活动画，隐藏空闲态 0 合成层与 0 动画 (#515) */
+    .speed-wait-svg:not([hidden]) .ag-hourglass-svg {
+      animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      will-change: transform;
+    }
+
+    .speed-wait-svg:not([hidden]) .ag-hourglass-sand-top {
+      animation: ag-hg-top-drain 1.8s linear infinite;
+    }
+
+    .speed-wait-svg:not([hidden]) .ag-hourglass-sand-bot {
+      animation: ag-hg-bot-fill 1.8s linear infinite;
+    }
+
+    .speed-wait-svg:not([hidden]) .ag-hourglass-stream {
       animation: ag-hg-stream 1.8s linear infinite;
     }
 
@@ -5040,6 +5068,12 @@
     .quota-dial-colon {
       display: inline-block;
       margin: 0 0.5px;
+      opacity: 0.85;
+      animation: none;
+    }
+
+    #panel-quota[data-refresh-phase="fetching"] .quota-dial-colon,
+    .quota-reset-dial.is-fetching .quota-dial-colon {
       animation: ag-quota-dial-blink 1s steps(1, end) infinite;
     }
 
@@ -5804,6 +5838,11 @@
     #panel-quota .dial-colon {
       display: inline-block;
       margin: 0 0.5px;
+      opacity: 0.85;
+      animation: none;
+    }
+
+    #panel-quota .dial-wrapper.is-fetching .dial-colon {
       animation: agQbColonBreath 1s steps(1, end) infinite;
     }
 
@@ -13805,12 +13844,20 @@
       flex-shrink: 0;
     }
 
+    /* 请求实时指示点：常态静默 0 动画，仅在流式活跃态脉冲 (#515) */
     .req-live-pulse {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background: #22c55e;
       box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+      animation: none;
+    }
+
+    .req-live-indicator.is-streaming .req-live-pulse,
+    .req-live-pulse.is-streaming,
+    .req-live-pulse.is-live,
+    :host([data-streaming="true"]) .req-live-pulse {
       animation: reqLivePulse 2.2s ease-in-out infinite;
     }
 
@@ -14460,11 +14507,14 @@
       background: #94a3b8;
       flex: 0 0 auto;
     }
-    .quota-status-lamp[data-lamp="available"] .qs-lamp { background: #34d399; animation: agStatusLampBreath 2.4s ease-in-out infinite; }
+    /* 额度状态灯：常态零 box-shadow 无限重绘，改静态柔和光环，仅悬停时单次轻闪 (#515) */
+    .quota-status-lamp[data-lamp="available"] .qs-lamp { background: #34d399; box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.22); animation: none; }
+    .quota-status-lamp[data-lamp="available"]:hover .qs-lamp { animation: agStatusLampBreath 1.2s ease-in-out 1; }
     .quota-status-lamp[data-lamp="low"] .qs-lamp,
     .quota-status-lamp[data-lamp="stale"] .qs-lamp { background: #fbbf24; }
     .quota-status-lamp[data-lamp="exhausted"] .qs-lamp { background: #f87171; }
-    .quota-status-lamp[data-lamp="error"] .qs-lamp { background: #f87171; animation: agStatusLampBlink 1.2s ease-in-out infinite; }
+    .quota-status-lamp[data-lamp="error"] .qs-lamp { background: #f87171; animation: none; }
+    .quota-status-lamp[data-lamp="error"]:hover .qs-lamp { animation: agStatusLampBlink 0.9s ease-in-out 1; }
     .quota-status-lamp[data-lamp="no_permission"] .qs-lamp { background: transparent; box-shadow: inset 0 0 0 1.5px #a78bfa; }
     .quota-status-lamp[data-lamp="unknown"] .qs-lamp { background: transparent; box-shadow: inset 0 0 0 1.5px #94a3b8; }
     @keyframes agStatusLampBreath {
@@ -22400,7 +22450,7 @@
     .fsp-st { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; min-width: 0; }
     .fsp-st .fsp-p2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .fsp-st .fsp-r { margin-inline-start: auto; display: flex; gap: 7px; align-items: center; flex: none; }
-    .fsp-run { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ag-viz-fresh-mid, var(--fsp-b)); animation: fspIdleBreathe 2.8s ease-out infinite; }
+    .fsp-run { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ag-viz-fresh-mid, var(--fsp-b)); opacity: 0.9; animation: none; }
     .fsp-run.fsp-live { animation: fspPulse 1.6s ease-out infinite; }
     @keyframes fspIdleBreathe { 0%, 100% { opacity: 0.72; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
     @keyframes fspPulse { 0%, 100% { opacity: 0.65; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.12); } }
@@ -22486,7 +22536,8 @@
     .fsp-root hr { border: 0; border-top: 1px solid var(--fsp-ln); margin: 5px 0; flex: none; width: 100%; }
     .fsp-bar { position: relative; display: flex; gap: 2px; height: 7px; border-radius: 2px; overflow: hidden; }
     .fsp-bar i { display: block; height: 100%; }
-    .fsp-req tbody tr:first-child .fsp-bar {
+    .fsp-req tbody tr.live:first-child .fsp-bar,
+    .fsp-req tbody tr.is-streaming:first-child .fsp-bar {
       animation: fspBarSoftBreath 2.8s ease-out infinite;
     }
     @keyframes fspBarSoftBreath {
@@ -23300,7 +23351,8 @@
       animation: fspAstroAnt 1.7s ease-in-out infinite;
     }
     .fsp-astro-svg.st-waiting .astro-eyes {
-      animation: fspAstroBreath 2.6s ease-in-out infinite;
+      opacity: 0.85;
+      animation: none;
     }
     .fsp-astro-deck {
       display: grid;
@@ -23462,6 +23514,12 @@
     }
     .fsp-topo-flow {
       stroke-dasharray: 4 8;
+      animation: none;
+    }
+    .fsp-topo-flow.is-live,
+    .fsp-topo-flow.is-active,
+    .fsp-topo-flow.is-streaming,
+    .fsp-topo-flow:hover {
       animation: fspTopoDash 1.35s linear infinite;
     }
     .fsp-ag-lanes {
@@ -24780,7 +24838,10 @@
 
 #fsp-card-overview-kpi .sgd { position: relative; height: var(--sgh, 10px); margin-top: var(--wbg, 4px); cursor: grab; touch-action: none; }
 #fsp-card-overview-kpi .sgd canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#fsp-card-overview-kpi .sgd-head { position: absolute; left: 0; top: 0; width: 0; height: 0; border: 1px solid var(--t1); border-radius: 2px; pointer-events: none; animation: fspProtoHb 1.6s ease-in-out infinite; display: none; }
+#fsp-card-overview-kpi .sgd-head { position: absolute; left: 0; top: 0; width: 0; height: 0; border: 1px solid var(--t1); border-radius: 2px; pointer-events: none; animation: none; display: none; }
+#fsp-card-overview-kpi .card.live .sgd-head,
+#fsp-card-overview-kpi [data-live="1"] .sgd-head,
+#fsp-card-overview-kpi .sgd-head.is-live { animation: fspProtoHb 1.6s ease-in-out infinite; }
 
 /* 构成图例 */
 #fsp-card-overview-kpi .lg { display: flex; flex-wrap: wrap; gap: 2px 2px; padding: 0 6px 6px; flex: none; }
@@ -25007,7 +25068,9 @@
 #fsp-card-request-cost .mu { color: var(--t3); }
 #fsp-card-request-cost .tg { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 36%, transparent); vertical-align: middle; white-space: nowrap; }
 #fsp-card-request-cost .tg + .tg { margin-left: 3px; }
-#fsp-card-request-cost .ld { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--lv1); margin-left: 5px; vertical-align: 1px; animation: fspProtoBreathe 1.2s ease-in-out infinite; }
+#fsp-card-request-cost .ld { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--lv1); margin-left: 5px; vertical-align: 1px; animation: none; }
+#fsp-card-request-cost tr.live .ld,
+#fsp-card-request-cost .ld.is-live { animation: fspProtoBreathe 1.2s ease-in-out infinite; }
 #fsp-card-request-cost tr.live td { color: var(--t1); }
 #fsp-card-request-cost tr.live .lvv { animation: fspProtoTick 1.2s ease-in-out infinite; }
 #fsp-card-request-cost td.dist { width: 17%; }
@@ -25572,7 +25635,8 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .xr .xr-m { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #fsp-card-execution-trace .xr b { font-weight: 450; color: var(--t1); }
 #fsp-card-execution-trace .xr .ly { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; color: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
-#fsp-card-execution-trace .xr .pz { width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: agp04-breathe 1.2s ease-in-out infinite; }
+#fsp-card-execution-trace .xr .pz { width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: none; }
+#fsp-card-execution-trace .xr[data-live="1"] .pz:not(.wa):not(.ok):not(.id) { animation: agp04-breathe 1.2s ease-in-out infinite; }
 #fsp-card-execution-trace .xr .pz.wa { background: var(--lv3); animation: none; }
 #fsp-card-execution-trace .xr .pz.ok { background: var(--ok); animation: none; }
 #fsp-card-execution-trace .xr .pz.id { background: none; box-shadow: inset 0 0 0 1.5px var(--t3); animation: none; }
@@ -28630,13 +28694,15 @@ body.agp-b-dragging * {
 }
 
 #fsp-card-agent-collab .bot-svg[data-st="waiting"] .bot-eyes {
-  animation: agpdBotWaitBreathe 3.2s ease-in-out infinite;
-  will-change: opacity;
+  opacity: 0.85;
+  animation: none;
+  will-change: auto;
 }
 
 #fsp-card-agent-collab .bot-svg[data-st="blocked"] .bot-tip {
-  animation: agpdBotWarnBlink 1.1s ease-in-out infinite;
-  will-change: opacity;
+  opacity: 0.92;
+  animation: none;
+  will-change: auto;
 }
 
 #fsp-card-agent-collab .card.paused .bot-svg *,
@@ -29093,20 +29159,24 @@ body.agp-b-dragging * {
 
 #fsp-card-agent-collab .topo-pt {
   offset-rotate: 0deg;
-  will-change: offset-distance, opacity;
+  will-change: auto;
 }
 
-#fsp-card-agent-collab .topo-pt.fwd {
+#fsp-card-agent-collab .card:not(.paused):not(.frozen) .topo-pt.fwd {
+  will-change: offset-distance, opacity;
   animation: agpdPtFwd 2.6s linear infinite;
 }
 
-#fsp-card-agent-collab .topo-pt.rev {
+#fsp-card-agent-collab .card:not(.paused):not(.frozen) .topo-pt.rev {
+  will-change: offset-distance, opacity;
   animation: agpdPtRev 3.1s linear infinite;
 }
 
 #fsp-card-agent-collab .card.paused .topo-pt,
 #fsp-card-agent-collab .card.frozen .topo-pt {
+  animation: none !important;
   animation-play-state: paused !important;
+  will-change: auto !important;
 }
 
 @keyframes agpdPtFwd {
@@ -30475,12 +30545,12 @@ input[type="range"]::-webkit-slider-thumb {
   border: 2px solid var(--ag-range-thumb-border, var(--background, #ffffff));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   cursor: pointer;
-  will-change: transform, box-shadow;
   transform: scale(1);
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
 }
 input[type="range"]:not(:disabled):hover::-webkit-slider-thumb,
 input[type="range"]:not(:disabled):focus-visible::-webkit-slider-thumb {
+  will-change: transform, box-shadow;
   transform: scale(1.18);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag-range-accent, var(--ag-host-accent, var(--primary, #3274f6))) 26%, transparent), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
