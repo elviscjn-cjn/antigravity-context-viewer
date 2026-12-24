@@ -479,6 +479,7 @@ function createLightweightDomHarness() {
     return parts.some((part) => matchesSingleCompound(el, part));
   }
 
+  const docListeners = new Map();
   const doc = {
     activeElement: null,
     createElement(tag) {
@@ -492,6 +493,27 @@ function createLightweightDomHarness() {
     },
     querySelectorAll(sel) {
       return doc.documentElement.querySelectorAll(sel);
+    },
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      docListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(eventObj = {}) {
+      const ev = {
+        type: '',
+        target: doc.body,
+        preventDefault() { this.defaultPrevented = true; },
+        stopPropagation() { this.stopped = true; },
+        ...eventObj
+      };
+      const set = docListeners.get(ev.type);
+      if (set) {
+        for (const fn of Array.from(set)) fn(ev);
+      }
+      return !ev.defaultPrevented;
     }
   };
 
@@ -1326,4 +1348,417 @@ test('跨窗口多会话交接简报生成器 (buildBatchHandoffBrief & actHando
   assert.equal(toasts[0].tone, 'ok');
   assert.ok(toasts[0].msg.includes('2'));
   assert.ok(toasts[0].msg.includes('交接简报'));
+});
+
+test('批量修改会话状态双轨闭环：同步写入 session_status_v1.json、支持清除状态与逐会话精准一键撤销', async (t) => {
+  const sandbox = createIsolatedBatchSandbox(t);
+  const s1 = seedMockSession(sandbox, {
+    sessionId: 'c1111111-1111-4111-8111-111111111111',
+    title: '会话 A：原本进行中',
+    projectDir: sandbox.project1Dir
+  });
+  const s2 = seedMockSession(sandbox, {
+    sessionId: 'c2222222-2222-4222-8222-222222222222',
+    title: '会话 B：原本无状态',
+    projectDir: sandbox.project1Dir
+  });
+  const s3 = seedMockSession(sandbox, {
+    sessionId: 'c3333333-3333-4333-8333-333333333333',
+    title: '会话 C：原本已阻塞',
+    projectDir: sandbox.project1Dir
+  });
+  const sUntouched = 'c4444444-4444-4444-8444-444444444444';
+
+  const statusStorePath = path.join(sandbox.appDataDir, 'session_status_v1.json');
+  fs.writeFileSync(statusStorePath, JSON.stringify({
+    version: '1.0.0',
+    updatedAt: '2026-12-24T00:00:00.000Z',
+    entries: {
+      [s1.sessionId]: { status: 'in_progress', updatedAt: 1700000001000, source: 'manual' },
+      [s3.sessionId]: { status: 'blocked', updatedAt: 1700000002000, source: 'manual' },
+      [sUntouched]: { status: 'todo', updatedAt: 1700000003000, source: 'manual' }
+    }
+  }, null, 2), 'utf8');
+
+  const dualOpts = { ...sandbox.opts, statusStorePath };
+
+  // 1. 批量修改为 completed -> 同时落盘 session_batch_meta_v1.json 与权威 session_status_v1.json
+  const setRes = batchSetStatus({
+    sessionIds: [s1.sessionId, s2.sessionId, s3.sessionId],
+    status: 'completed'
+  }, dualOpts);
+  assert.equal(setRes.ok, true);
+  assert.equal(setRes.status, 'completed');
+  assert.equal(setRes.statusStorePath, statusStorePath);
+  assert.deepEqual(setRes.prevStatuses, {
+    [s1.sessionId]: 'in_progress',
+    [s2.sessionId]: null,
+    [s3.sessionId]: 'blocked'
+  });
+
+  const storeAfterSet = JSON.parse(fs.readFileSync(statusStorePath, 'utf8'));
+  assert.equal(storeAfterSet.entries[s1.sessionId].status, 'completed');
+  assert.equal(storeAfterSet.entries[s2.sessionId].status, 'completed');
+  assert.equal(storeAfterSet.entries[s3.sessionId].status, 'completed');
+  assert.equal(storeAfterSet.entries[sUntouched].status, 'todo', '未选中的会话状态必须完全保留');
+
+  // 2. 一键撤销 -> 精准恢复 s1=in_progress、s2=删除、s3=blocked，且返回 restoredStatuses 供前端实时回滚
+  const undoRes = undoBatchTransaction(setRes.txId, dualOpts);
+  assert.equal(undoRes.ok, true);
+  assert.equal(undoRes.action, 'set_status');
+  assert.deepEqual(undoRes.restoredStatuses, {
+    [s1.sessionId]: 'in_progress',
+    [s2.sessionId]: null,
+    [s3.sessionId]: 'blocked'
+  });
+
+  const storeAfterUndo = JSON.parse(fs.readFileSync(statusStorePath, 'utf8'));
+  assert.equal(storeAfterUndo.entries[s1.sessionId].status, 'in_progress');
+  assert.equal(storeAfterUndo.entries[s2.sessionId], undefined, '原本无状态的会话撤销后应从 session_status_v1.json 移除');
+  assert.equal(storeAfterUndo.entries[s3.sessionId].status, 'blocked');
+  assert.equal(storeAfterUndo.entries[sUntouched].status, 'todo');
+
+  // 3. 批量清除状态 (status: null) 及二次撤销恢复
+  const clearRes = batchSetStatus({
+    sessionIds: [s1.sessionId, s3.sessionId],
+    status: null
+  }, dualOpts);
+  assert.equal(clearRes.ok, true);
+  assert.equal(clearRes.status, null);
+  const storeAfterClear = JSON.parse(fs.readFileSync(statusStorePath, 'utf8'));
+  assert.equal(storeAfterClear.entries[s1.sessionId], undefined);
+  assert.equal(storeAfterClear.entries[s3.sessionId], undefined);
+  assert.equal(storeAfterClear.entries[sUntouched].status, 'todo');
+
+  const undoClearRes = undoBatchTransaction(clearRes.txId, dualOpts);
+  assert.equal(undoClearRes.ok, true);
+  assert.deepEqual(undoClearRes.restoredStatuses, {
+    [s1.sessionId]: 'in_progress',
+    [s3.sessionId]: 'blocked'
+  });
+  const storeAfterUndoClear = JSON.parse(fs.readFileSync(statusStorePath, 'utf8'));
+  assert.equal(storeAfterUndoClear.entries[s1.sessionId].status, 'in_progress');
+  assert.equal(storeAfterUndoClear.entries[s3.sessionId].status, 'blocked');
+
+  // 4. 沙盒铁律校验：statusStorePath 越界指向临时沙盒外目录必须被严格拦截
+  const escapedRes = await dispatchSessionBatchAction({
+    action: 'set_status',
+    sessionIds: [s1.sessionId],
+    status: 'shipped',
+    statusStorePath: path.join(os.homedir(), '.gemini', 'antigravity', 'session_status_v1.json')
+  }, sandbox.opts);
+  assert.equal(escapedRes.ok, false);
+  assert.equal(escapedRes.code, 'SANDBOX_VIOLATION');
+
+  // 5. 前端动作坞「状态」按钮、9 态 + 清除子面板、前端实时回流与一键撤销联动验证
+  const { document: doc, window: win } = createLightweightDomHarness();
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  for (const seeded of [s1, s2, s3]) {
+    const row = doc.createElement('div');
+    row.setAttribute('data-testid', 'conversation-row-sidebar');
+    row.setAttribute('data-cascade-id', seeded.sessionId);
+    const span = doc.createElement('span');
+    span.className = 'truncate';
+    span.textContent = seeded.sessionId.slice(0, 8);
+    row.appendChild(span);
+    listEl.appendChild(row);
+  }
+  doc.body.appendChild(listEl);
+
+  const liveStatusMap = new Map([
+    [s1.sessionId, 'in_progress'],
+    [s3.sessionId, 'blocked']
+  ]);
+  const appliedEvents = [];
+  const toasts = [];
+  const controller = batchUiModule.createSessionBatchController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    undoQuickSeconds: 15,
+    getSessionStatus: (sid) => liveStatusMap.get(sid) || null,
+    onBatchStatusApplied: (detail) => {
+      appliedEvents.push(detail);
+      for (const [sid, st] of Object.entries(detail.statusBySession || {})) {
+        if (st) liveStatusMap.set(sid, st);
+        else liveStatusMap.delete(sid);
+      }
+    },
+    onToast: (msg, tone) => toasts.push({ msg, tone }),
+    invokeBatchAction: (payload) => dispatchSessionBatchAction(payload, dualOpts)
+  });
+  controller.mount();
+  t.after(() => controller.dispose());
+
+  controller.selectAllVisible();
+  const statusBtn = doc.querySelector('[data-testid="ag-batch-act-status"]');
+  assert.ok(statusBtn, '动作坞必须提供批量修改状态按钮');
+  assert.equal(/\p{Extended_Pictographic}/u.test(statusBtn.outerHTML), false);
+
+  // 点击展开 9 态状态面板，与其他子面板互斥
+  statusBtn.click();
+  const statusPanel = doc.querySelector('[data-testid="ag-batch-status-panel"]');
+  assert.ok(statusPanel);
+  assert.equal(statusPanel.hidden, false);
+  for (const st of VALID_SESSION_STATUSES) {
+    assert.ok(doc.querySelector(`[data-testid="ag-batch-status-${st}"]`), `状态面板应包含 ${st} 按钮`);
+  }
+  assert.ok(doc.querySelector('[data-testid="ag-batch-status-clear"]'), '状态面板应包含清除状态按钮');
+  assert.equal(/\p{Extended_Pictographic}/u.test(statusPanel.outerHTML), false);
+
+  // Esc 收起状态子面板但不退出多选模式
+  doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: doc.body, preventDefault() {} });
+  assert.equal(statusPanel.hidden, true);
+  assert.equal(controller.isSelectionMode(), true);
+
+  // 重新打开并批量切换为 shipped
+  statusBtn.click();
+  const resUiSet = await controller.executeStatusUpdateBatch('shipped');
+  assert.equal(resUiSet.ok, true);
+  assert.equal(liveStatusMap.get(s1.sessionId), 'shipped');
+  assert.equal(liveStatusMap.get(s2.sessionId), 'shipped');
+  assert.equal(liveStatusMap.get(s3.sessionId), 'shipped');
+  assert.equal(appliedEvents.length, 1);
+  assert.equal(appliedEvents[0].action, 'set_status');
+  assert.equal(statusPanel.hidden, true);
+  assert.ok(toasts.some((item) => item.tone === 'ok' && item.msg.includes('3')));
+
+  // 点击一键撤销 -> 前端实时回滚至各自原始状态 (s1=in_progress, s2=null, s3=blocked)
+  const uiUndoRes = await controller.triggerUndo();
+  assert.equal(uiUndoRes.ok, true);
+  assert.equal(appliedEvents.length, 2);
+  assert.equal(appliedEvents[1].action, 'undo_status');
+  assert.equal(liveStatusMap.get(s1.sessionId), 'in_progress');
+  assert.equal(liveStatusMap.has(s2.sessionId), false);
+  assert.equal(liveStatusMap.get(s3.sessionId), 'blocked');
+});
+
+test('批量状态撤销元数据保真：保留 auto source 与原始 updatedAt、忽略空时间戳、遵守 syncStatusStore:false 与防并发双击重入', async (t) => {
+  const sandbox = createIsolatedBatchSandbox(t);
+  const sAuto = seedMockSession(sandbox, {
+    sessionId: 'd1111111-1111-4111-8111-111111111111',
+    title: '自动进行中会话',
+    projectDir: sandbox.project1Dir
+  });
+  const sManual = seedMockSession(sandbox, {
+    sessionId: 'd2222222-2222-4222-8222-222222222222',
+    title: '手动历史时间戳会话',
+    projectDir: sandbox.project1Dir
+  });
+
+  const statusStorePath = path.join(sandbox.appDataDir, 'session_status_v1.json');
+  const origAutoTs = 1700001234000;
+  const origManualTs = 1700005678000;
+  fs.writeFileSync(statusStorePath, JSON.stringify({
+    version: '1.0.0',
+    updatedAt: '2026-12-24T00:00:00.000Z',
+    entries: {
+      [sAuto.sessionId]: { status: 'in_progress', updatedAt: origAutoTs, source: 'auto' },
+      [sManual.sessionId]: { status: 'todo', updatedAt: origManualTs, source: 'manual' }
+    }
+  }, null, 2), 'utf8');
+
+  const dualOpts = { ...sandbox.opts, statusStorePath };
+
+  // 1. prevStatuses 传入对象且 sManual.updatedAt 为 null 时，不得把磁盘 origManualTs 覆盖为 0
+  const setRes = batchSetStatus({
+    sessionIds: [sAuto.sessionId, sManual.sessionId],
+    status: 'completed',
+    prevStatuses: {
+      [sAuto.sessionId]: { status: 'in_progress', updatedAt: origAutoTs, source: 'auto' },
+      [sManual.sessionId]: { status: 'todo', updatedAt: null, source: 'manual' }
+    }
+  }, dualOpts);
+  assert.equal(setRes.ok, true);
+  assert.equal(setRes.statusEntriesBySession[sAuto.sessionId].status, 'completed');
+  assert.equal(setRes.statusEntriesBySession[sAuto.sessionId].source, 'manual');
+
+  // 2. 显式 syncStatusStore: false 撤销时，不得绕过选项改写磁盘 session_status_v1.json
+  const setRes2 = batchSetStatus({
+    sessionIds: [sAuto.sessionId],
+    status: 'blocked'
+  }, dualOpts);
+  const diskBeforeSkipUndo = fs.readFileSync(statusStorePath, 'utf8');
+  const undoSkippedRes = undoBatchTransaction(setRes2.txId, { ...sandbox.opts, syncStatusStore: false });
+  assert.equal(undoSkippedRes.ok, true);
+  assert.equal(undoSkippedRes.statusStorePath, undefined);
+  assert.equal(fs.readFileSync(statusStorePath, 'utf8'), diskBeforeSkipUndo, 'syncStatusStore:false 时撤销不得触碰磁盘 session_status_v1.json');
+
+  // 3. 正常双轨撤销首次事务 -> restoredStatusEntries 与磁盘文件完整还原 auto source 与原始 updatedAt
+  const undoRes = undoBatchTransaction(setRes.txId, dualOpts);
+  assert.equal(undoRes.ok, true);
+  assert.deepEqual(undoRes.restoredStatusEntries[sAuto.sessionId], {
+    status: 'in_progress',
+    updatedAt: origAutoTs,
+    source: 'auto'
+  });
+  assert.deepEqual(undoRes.restoredStatusEntries[sManual.sessionId], {
+    status: 'todo',
+    updatedAt: origManualTs,
+    source: 'manual'
+  });
+  const diskAfterUndo = JSON.parse(fs.readFileSync(statusStorePath, 'utf8'));
+  assert.equal(diskAfterUndo.entries[sAuto.sessionId].source, 'auto');
+  assert.equal(diskAfterUndo.entries[sAuto.sessionId].updatedAt, origAutoTs);
+  assert.equal(diskAfterUndo.entries[sManual.sessionId].updatedAt, origManualTs);
+
+  // 3b. 当未水合前端传入 prevStatuses[sid] = null 但权威磁盘 session_status_v1.json 存在真实状态时，不得用 null 覆盖磁盘原状态
+  const setFromColdFrontend = batchSetStatus({
+    sessionIds: [sAuto.sessionId],
+    status: 'shipped',
+    prevStatuses: { [sAuto.sessionId]: null }
+  }, dualOpts);
+  assert.equal(setFromColdFrontend.ok, true);
+  assert.equal(setFromColdFrontend.prevStatuses[sAuto.sessionId], 'in_progress', '磁盘存在权威状态时不得被未水合前端的 null 抹零');
+  const undoColdRes = undoBatchTransaction(setFromColdFrontend.txId, dualOpts);
+  assert.equal(undoColdRes.ok, true);
+  assert.deepEqual(undoColdRes.restoredStatusEntries[sAuto.sessionId], {
+    status: 'in_progress',
+    updatedAt: origAutoTs,
+    source: 'auto'
+  });
+
+  // 4. 前端并发双击防重入：前一次状态更新尚未返回时，第二次 executeStatusUpdateBatch 被拦截返回 null
+  const { document: doc, window: win } = createLightweightDomHarness();
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  const row = doc.createElement('div');
+  row.setAttribute('data-testid', 'conversation-row-sidebar');
+  row.setAttribute('data-cascade-id', sAuto.sessionId);
+  listEl.appendChild(row);
+  doc.body.appendChild(listEl);
+
+  let releaseFirst = null;
+  let callCount = 0;
+  const controller = batchUiModule.createSessionBatchController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getSessionStatus: () => ({ status: 'in_progress', updatedAt: origAutoTs, source: 'auto' }),
+    invokeBatchAction: async (payload) => {
+      if (payload.action === 'set_status') {
+        callCount += 1;
+        await new Promise((resolve) => { releaseFirst = resolve; });
+        return { ok: true, txId: 'tx_serial_1', status: payload.status, statusBySession: { [sAuto.sessionId]: payload.status } };
+      }
+      return { ok: true, transactions: [] };
+    }
+  });
+  controller.mount();
+  t.after(() => controller.dispose());
+  controller.selectAllVisible();
+
+  const p1 = controller.executeStatusUpdateBatch('completed');
+  const p2 = controller.executeStatusUpdateBatch('shipped');
+  assert.equal(await p2, null, '并发二次点击状态按钮必须被防重入锁拦截');
+  assert.equal(callCount, 1);
+  releaseFirst();
+  const r1 = await p1;
+  assert.equal(r1.ok, true);
+});
+
+test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatusStorePath 路径对齐且保持沙盒严格隔离', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const collector = require('../lib/meter-collector');
+  const {
+    resolveDefaultSessionStatusStoreDir,
+    resolveSessionStatusStorePath,
+    SESSION_STATUS_STORE_FILENAME
+  } = batchEngine;
+
+  assert.equal(SESSION_STATUS_STORE_FILENAME, 'session_status_v1.json');
+
+  // 1. 沙盒/单测态默认返回 null（不隐式触碰宿主机 .gemini/antigravity/session_status_v1.json）
+  const sandbox = createIsolatedBatchSandbox(t);
+  assert.equal(resolveSessionStatusStorePath(sandbox.opts), null, '测试态未显式配置状态存储路径时必须返回 null');
+  assert.equal(
+    resolveSessionStatusStorePath({ ...sandbox.opts, statusStorePath: path.join(sandbox.appDataDir, 'session_status_v1.json'), syncStatusStore: false }),
+    null,
+    'syncStatusStore:false 必须显式跳过状态存储同步'
+  );
+
+  // 2. statusStoreDir 兼容目录路径与 .json 文件路径（对齐 collector.getSessionStatusStorePath(overridePathOrDir)）
+  const expectedDirPath = path.resolve(collector.getSessionStatusStorePath(sandbox.appDataDir));
+  assert.equal(resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: sandbox.appDataDir }), expectedDirPath);
+  const planJsonPath = path.join(sandbox.appDataDir, 'custom_plan_v1.json');
+  assert.equal(
+    resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: planJsonPath }),
+    path.resolve(collector.getSessionStatusStorePath(planJsonPath)),
+    'statusStoreDir 传入 .json 文件路径时应取其目录，与 getSessionStatusStorePath 保持一致'
+  );
+  assert.equal(
+    resolveSessionStatusStorePath({ ...sandbox.opts, agDir: sandbox.appDataDir, syncStatusStore: true }),
+    expectedDirPath
+  );
+  assert.equal(
+    resolveSessionStatusStorePath({ ...sandbox.opts, agDir: '   ', syncStatusStore: true }),
+    expectedDirPath,
+    '空白 agDir 应继续回退至后续有效沙盒目录而非静默返回 null'
+  );
+
+  // 3. 沙盒越界与磁盘根目录必须继续被严格拦截
+  assert.throws(
+    () => resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: path.join(os.homedir(), '.gemini', 'antigravity') }),
+    (err) => err && err.code === 'SANDBOX_VIOLATION'
+  );
+  assert.throws(
+    () => resolveSessionStatusStorePath({ ...sandbox.opts, statusStoreDir: path.parse(sandbox.rootDir).root }),
+    (err) => err && err.code === 'UNSAFE_ROOT_DIRECTORY'
+  );
+
+  // 4. 纯目录推导函数与不同 env/homedir 组合的跨平台 parity
+  const customAg = path.join(sandbox.rootDir, 'custom-ag');
+  const fakeHome = path.join(sandbox.rootDir, 'fake-home');
+  assert.equal(
+    path.resolve(path.join(resolveDefaultSessionStatusStoreDir({ AG_DIR: customAg }, () => fakeHome), SESSION_STATUS_STORE_FILENAME)),
+    path.resolve(path.join(customAg, 'session_status_v1.json'))
+  );
+  assert.equal(
+    path.resolve(path.join(resolveDefaultSessionStatusStoreDir({ USERPROFILE: fakeHome }, () => path.join(sandbox.rootDir, 'ignored')), SESSION_STATUS_STORE_FILENAME)),
+    path.resolve(path.join(fakeHome, '.gemini', 'antigravity', 'session_status_v1.json'))
+  );
+  assert.equal(
+    path.resolve(path.join(resolveDefaultSessionStatusStoreDir({ USERPROFILE: '   ' }, () => fakeHome), SESSION_STATUS_STORE_FILENAME)),
+    path.resolve(path.join(fakeHome, '.gemini', 'antigravity', 'session_status_v1.json'))
+  );
+
+  // 5. 非测试生产态实测 parity（隔离无 NODE_TEST_CONTEXT / AG_METER_TEST_MODE 的只读子进程，不写磁盘）
+  const repoRoot = path.resolve(__dirname, '..');
+  const probeScript = [
+    "const path = require('node:path');",
+    "const batch = require('./lib/meter-session-batch');",
+    "const collector = require('./lib/meter-collector');",
+    "const a = batch.resolveSessionStatusStorePath({});",
+    "const b = path.resolve(collector.getSessionStatusStorePath());",
+    "if (a !== b) { console.error('MISMATCH:', a, '!==', b); process.exit(2); }",
+    "console.log(JSON.stringify({ resolved: a }));"
+  ].join(' ');
+
+  const baseEnv = { ...process.env };
+  delete baseEnv.NODE_TEST_CONTEXT;
+  delete baseEnv.AG_METER_TEST_MODE;
+
+  // (a) AG_DIR 覆写（含目录名本身以 .json 结尾的边界场景，仍与 collector 逐字节一致）
+  const envWithAgDir = { ...baseEnv, AG_DIR: customAg };
+  const outAg = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithAgDir, encoding: 'utf8' }));
+  assert.equal(outAg.resolved, path.resolve(path.join(customAg, 'session_status_v1.json')));
+
+  const dotJsonAgDir = path.join(sandbox.rootDir, 'profile.json');
+  const envWithDotJsonAgDir = { ...baseEnv, AG_DIR: dotJsonAgDir };
+  const outDotJsonAg = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithDotJsonAgDir, encoding: 'utf8' }));
+  assert.equal(outDotJsonAg.resolved, path.resolve(path.join(dotJsonAgDir, 'session_status_v1.json')));
+
+  // (b) USERPROFILE 覆写（无 AG_DIR）
+  const envWithUserProfile = { ...baseEnv, USERPROFILE: fakeHome };
+  delete envWithUserProfile.AG_DIR;
+  const outProfile = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envWithUserProfile, encoding: 'utf8' }));
+  assert.equal(outProfile.resolved, path.resolve(path.join(fakeHome, '.gemini', 'antigravity', 'session_status_v1.json')));
+
+  // (c) 无 AG_DIR 且无 USERPROFILE -> os.homedir() 回退（跨平台 POSIX/Windows parity）
+  const envHomedirFallback = { ...baseEnv };
+  delete envHomedirFallback.AG_DIR;
+  delete envHomedirFallback.USERPROFILE;
+  const outFallback = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envHomedirFallback, encoding: 'utf8' }));
+  assert.ok(outFallback.resolved.endsWith(path.join('.gemini', 'antigravity', 'session_status_v1.json')));
 });

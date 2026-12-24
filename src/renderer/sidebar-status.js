@@ -648,6 +648,13 @@
         background: var(--sidebar-secondary, rgba(255, 255, 255, 0.11));
         font-weight: 400;
       }
+      .ag-sb-result-row[data-ag-batch-selected="true"] {
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 34%, transparent);
+      }
+      .ag-sb-result-row .ag-sbm-row-checkbox {
+        margin-right: 0;
+      }
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row {
         color: var(--foreground, #18181b);
       }
@@ -656,6 +663,10 @@
       }
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row[data-selected="true"] {
         background: var(--sidebar-secondary, rgba(15, 23, 42, 0.09));
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row[data-ag-batch-selected="true"] {
+        background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 30%, transparent);
       }
       .ag-sb-result-main {
         flex: 1 1 auto;
@@ -1209,7 +1220,26 @@
       }
     }
 
+    function notifyFilterResultsUpdated(detail = {}) {
+      if (typeof options.onFilterResultsUpdated === 'function') {
+        try { options.onFilterResultsUpdated(detail); } catch { }
+      }
+      try {
+        const target = win || doc;
+        if (target && typeof target.dispatchEvent === 'function') {
+          const EvtCtor = (win && typeof win.CustomEvent === 'function')
+            ? win.CustomEvent
+            : (typeof CustomEvent === 'function' ? CustomEvent : null);
+          const evt = EvtCtor
+            ? new EvtCtor('ag-sidebar-filter-rendered', { detail })
+            : { type: 'ag-sidebar-filter-rendered', detail };
+          target.dispatchEvent(evt);
+        }
+      } catch { }
+    }
+
     function clearOverlayResultsPanel({ clearHostMarks = false } = {}) {
+      const wasVisible = Boolean(resultsPanelEl && resultsPanelEl.hidden !== true);
       if (resultsPanelEl && resultsPanelEl.hidden !== true) {
         resultsPanelEl.hidden = true;
         if (typeof resultsPanelEl.replaceChildren === 'function') {
@@ -1220,7 +1250,10 @@
       }
       lastResultsRenderSig = '';
       lastSidebarSnapshotSig = '';
-      if (!doc) return;
+      if (!doc) {
+        if (wasVisible) notifyFilterResultsUpdated({ active: false, count: 0 });
+        return;
+      }
       for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered="true"]') || [])) {
         el.removeAttribute('data-ag-sb-covered');
       }
@@ -1229,6 +1262,9 @@
       }
       if (clearHostMarks) {
         clearHostOverlayLayoutMarks();
+      }
+      if (wasVisible) {
+        notifyFilterResultsUpdated({ active: false, count: 0 });
       }
     }
 
@@ -1337,14 +1373,17 @@
         }
       }
 
+      const wasHidden = Boolean(!resultsPanelEl || resultsPanelEl.hidden !== false);
       if (resultsPanelEl.hidden !== false) resultsPanelEl.hidden = false;
       setAttrIfChanged(resultsPanelEl, 'data-theme', currentTheme);
 
       const activeRouteNorm = resolveCurrentActiveRouteId();
       const resSig = matchedItems.map((it) => `${it.normId}:${it.status}:${it.title}:${it.groupLabel}`).join('|')
         + `|route:${activeRouteNorm}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
+      let resultsRebuilt = false;
       if (resSig !== lastResultsRenderSig) {
         lastResultsRenderSig = resSig;
+        resultsRebuilt = true;
         const copy = getSidebarStatusCopy(currentLang);
         const nodes = [];
         for (const it of matchedItems) {
@@ -1391,6 +1430,9 @@
           btn.appendChild(ico);
           btn.appendChild(mainWrap);
           btn.addEventListener('click', (ev) => {
+            if (doc?.querySelector?.('[data-ag-batch-mode="true"]')) {
+              return;
+            }
             ev.stopPropagation?.();
             navigateToFilteredConversation(it.id, hostCtx);
             const tid = setTimeoutFn(() => {
@@ -1407,6 +1449,10 @@
           resultsPanelEl.innerHTML = '';
           for (const n of nodes) resultsPanelEl.appendChild(n);
         }
+      }
+
+      if (wasHidden || resultsRebuilt) {
+        notifyFilterResultsUpdated({ active: true, count: matchedItems.length });
       }
 
       return {
