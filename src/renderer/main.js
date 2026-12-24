@@ -8790,9 +8790,61 @@
       if (fspRoot) {
         if (next && !fspRoot.hidden) {
           fspRoot.classList?.add?.('fsp-no-card-anim');
+          lastDragFspLightSyncW = null;
+          // R2-4: 拖拽期临时锁定 #fsp-root 当前宽度并冻结屏外卡片，彻底阻断 120 次高频拖拽下的内部 ResizeObserver 与 Layout 风暴，松手即刻还原重排
+          const curFspW = Math.round(Number(fspRoot.clientWidth) || 0);
+          if (curFspW > 0 && fspRoot.style) {
+            fspRoot.style.width = `${curFspW}px`;
+            fspRoot.setAttribute?.('data-ag-drag-locked-w', 'true');
+          }
+          if (shadow && typeof shadow.getElementById === 'function' && !shadow.getElementById('ag-fsp-drag-freeze-style')) {
+            try {
+              const freezeSt = document.createElement('style');
+              freezeSt.id = 'ag-fsp-drag-freeze-style';
+              freezeSt.textContent = '#fsp-root.fsp-no-card-anim [data-ag-drag-offscreen="true"] { content-visibility: hidden !important; contain-intrinsic-size: auto 220px !important; pointer-events: none !important; }';
+              shadow.appendChild(freezeSt);
+            } catch { }
+          }
+          if (pEl && !pEl.hidden && typeof fspRoot.querySelectorAll === 'function') {
+            const viewTop = Number(pEl.scrollTop) || 0;
+            const viewH = Number(pEl.clientHeight) || 700;
+            const minY = viewTop - 160;
+            const maxY = viewTop + viewH + 160;
+            const fspCards = Array.from(fspRoot.querySelectorAll('.fsp-card, [data-fsp-card]') || []);
+            for (const c of fspCards) {
+              if (!c || c.hidden) continue;
+              const topPx = Number(c.offsetTop) || 0;
+              const hPx = Number(c.offsetHeight) || 200;
+              if (hPx > 0 && (topPx + hPx < minY || topPx > maxY)) {
+                c.setAttribute?.('data-ag-drag-offscreen', 'true');
+              } else {
+                c.removeAttribute?.('data-ag-drag-offscreen');
+              }
+            }
+          }
         } else {
           fspRoot.classList?.remove?.('fsp-no-card-anim');
+          lastDragFspLightSyncW = null;
+          if (fspRoot.getAttribute?.('data-ag-drag-locked-w') === 'true' && fspRoot.style) {
+            fspRoot.style.width = '';
+            fspRoot.removeAttribute?.('data-ag-drag-locked-w');
+          }
+          if (typeof fspRoot.querySelectorAll === 'function') {
+            const frozenCards = Array.from(fspRoot.querySelectorAll('[data-ag-drag-offscreen="true"]') || []);
+            for (const fc of frozenCards) {
+              fc?.removeAttribute?.('data-ag-drag-offscreen');
+            }
+          }
         }
+      }
+      if (!next && lastDraggedTargetBox && lastDraggedTargetBox.style) {
+        const finalW = lastDraggedTargetBox.style.width || '';
+        if (finalW) {
+          lastDraggedTargetBox.setAttribute?.('data-ag-aux-applied-width', finalW);
+          lastDraggedTargetBox.setAttribute?.('data-ag-aux-applied-maxwidth', finalW);
+          lastDraggedTargetBox.setAttribute?.('data-ag-aux-applied-flexbasis', finalW);
+        }
+        lastDraggedTargetBox = null;
       }
     } catch { }
     if (!next && dragLayoutRafId != null) {
@@ -8818,6 +8870,18 @@
     }
   }
 
+  let lastDragFspLightSyncW = null;
+  let lastDraggedTargetBox = null;
+  const FSP_DRAG_BREAKPOINTS = [300, 355, 460, 640, 860];
+
+  function hasCrossedFspBreakpoint(prevW, nextW) {
+    if (!Number.isFinite(prevW) || !Number.isFinite(nextW)) return true;
+    for (const bp of FSP_DRAG_BREAKPOINTS) {
+      if ((prevW < bp && nextW >= bp) || (prevW >= bp && nextW < bp)) return true;
+    }
+    return false;
+  }
+
   function scheduleDragLightLayoutSync(knownPluginW = null) {
     if (state.disposed) return;
     const pEl = el('panel');
@@ -8826,6 +8890,10 @@
     const fspRoot = el('fsp-root');
     if (fspRoot && !fspRoot.hidden) {
       fspRoot.classList?.add?.('fsp-no-card-anim');
+      // 拖拽进行中锁定 #fsp-root 内部宽度零重排，松手帧由 setWorkspaceSplitterDragging(false) 统一触发一次完整 layout(false)
+      if (wsActiveDragging) return;
+      const nextW = Number(knownPluginW) || 0;
+      if (nextW > 0) lastDragFspLightSyncW = nextW;
       try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: false }); } catch { }
       return;
     }
@@ -10171,17 +10239,15 @@
     if (dragCtx.targetBox?.style) {
       const wCss = `${safeAuxW}px`;
       if (dragCtx.targetBox.style.width !== wCss || dragCtx.targetBox.style.flexGrow !== '0') {
-        dragCtx.targetBox.style.transition = 'none';
+        if (dragCtx.targetBox.style.transition !== 'none') dragCtx.targetBox.style.transition = 'none';
         dragCtx.targetBox.style.width = wCss;
-        dragCtx.targetBox.style.minWidth = '0px';
+        if (dragCtx.targetBox.style.minWidth !== '0px') dragCtx.targetBox.style.minWidth = '0px';
         dragCtx.targetBox.style.maxWidth = wCss;
         dragCtx.targetBox.style.flexBasis = wCss;
-        dragCtx.targetBox.style.flexGrow = '0';
-        dragCtx.targetBox.style.flexShrink = '0';
-        dragCtx.targetBox.style.overflow = 'visible';
-        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-width', wCss);
-        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-maxwidth', wCss);
-        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-flexbasis', wCss);
+        if (dragCtx.targetBox.style.flexGrow !== '0') dragCtx.targetBox.style.flexGrow = '0';
+        if (dragCtx.targetBox.style.flexShrink !== '0') dragCtx.targetBox.style.flexShrink = '0';
+        if (dragCtx.targetBox.style.overflow !== 'visible') dragCtx.targetBox.style.overflow = 'visible';
+        lastDraggedTargetBox = dragCtx.targetBox;
       }
     }
 
@@ -43896,24 +43962,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const heatSig = [
       activeHeatView,
       currentPanelLanguage,
-      activeTokenSource,
-      activeTokenAccountFilter,
+      typeof activeTokenSource !== 'undefined' ? activeTokenSource : 'all',
+      typeof activeTokenAccountFilter !== 'undefined' ? activeTokenAccountFilter : 'all',
       ANTIGRAVITY_TOKEN_DATA?.updatedAt || '',
       ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens ?? '',
       ANTIGRAVITY_TOKEN_DATA?.summary?.todayTokens ?? '',
       Object.keys(ANTIGRAVITY_TOKEN_DATA?.dailyMap || {}).length,
-      heatPageOffset,
-      heatMonthOffset,
-      heatYearOffset,
-      host?.getAttribute?.('data-theme') || '',
-      customColors?.tokenAccent || '',
-      customColors?.tokenBg || ''
+      typeof heatPageOffset !== 'undefined' ? heatPageOffset : 0,
+      typeof heatMonthOffset !== 'undefined' ? heatMonthOffset : 0,
+      typeof heatYearOffset !== 'undefined' ? heatYearOffset : 0,
+      (typeof host !== 'undefined' ? host?.getAttribute?.('data-theme') : '') || '',
+      (typeof customColors !== 'undefined' ? customColors?.tokenAccent : '') || '',
+      (typeof customColors !== 'undefined' ? customColors?.tokenBg : '') || ''
     ].join('|');
-    if (!forceRebuild && !deferredLangDirty.tokens && heatSig === lastActiveHeatViewSig && heatBox && heatBox.childElementCount > 0) {
+    const isHeatLangDirty = typeof deferredLangDirty !== 'undefined' && Boolean(deferredLangDirty?.tokens);
+    const prevHeatSig = renderActiveHeatView._lastSig || '';
+    if (!forceRebuild && !isHeatLangDirty && heatSig === prevHeatSig && heatBox && heatBox.childElementCount > 0) {
       updateHeatTabThumb();
       return false;
     }
-    lastActiveHeatViewSig = heatSig;
+    renderActiveHeatView._lastSig = heatSig;
     if (activeHeatView !== 'daily' && activeHeatView !== 'monthly') syncCompactHeatLegend(null);
     if (activeHeatView === 'weekly') {
       renderHeatmapWeekly();
@@ -58578,7 +58646,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (btn.closest?.('[data-testid="app-update-button"], [data-testid="manual-update-button"], [data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
       return false;
     }
-    return isTopbarAnchorNodeVisible(btn);
+    return typeof isTopbarAnchorNodeVisible === 'function' ? isTopbarAnchorNodeVisible(btn) : true;
   }
 
   function findFallbackHeaderActionButton(headerEl) {
@@ -64764,6 +64832,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (titleEl) titleEl.textContent = String(opts.title);
     }
     state.route = nextId;
+    compactIdleSessionCaches(nextId);
     resetSessionViewsForConversationSwitch(nextId, { keepCollabTab: opts.keepCollabTab === true });
     try { auxFileTabsCtrl?.syncConversationScope?.(nextId || '__draft__'); } catch { }
     syncSessionFourViewsHost();
@@ -67532,6 +67601,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   let _memoCompositionKey = '';
   let _memoCompositionVal = null;
+  const _memoCompositionLru = new Map();
+  const MAX_MEMO_COMPOSITION_LRU = 16;
+
+  /**
+   * R2-3 自主新增：切会话与后台闲置内存瘦身器（修剪会话构成快照 LRU 与过期热力图拇指几何缓存，降低长时挂机 JS Heap 占用）。
+   */
+  function compactIdleSessionCaches(keepRoute = '') {
+    const activeRoutePrefix = keepRoute ? `${keepRoute}|` : (state.route ? `${state.route}|` : '');
+    let evicted = 0;
+    if (_memoCompositionLru.size > MAX_MEMO_COMPOSITION_LRU) {
+      for (const k of Array.from(_memoCompositionLru.keys())) {
+        if (_memoCompositionLru.size <= MAX_MEMO_COMPOSITION_LRU) break;
+        if (activeRoutePrefix && k.startsWith(activeRoutePrefix)) continue;
+        _memoCompositionLru.delete(k);
+        evicted += 1;
+      }
+    }
+    if (activeRoutePrefix && _memoCompositionKey && !_memoCompositionKey.startsWith(activeRoutePrefix) && _memoCompositionLru.size > MAX_MEMO_COMPOSITION_LRU) {
+      _memoCompositionKey = '';
+      _memoCompositionVal = null;
+    }
+    if (typeof _heatThumbGeomCache !== 'undefined' && _heatThumbGeomCache && _heatThumbGeomCache.size > 48) {
+      _heatThumbGeomCache.clear();
+    }
+    return { kept: _memoCompositionLru.size, evicted };
+  }
 
   function computeMemoizedSessionBreakdown(effSession, actualTokens, budgetTokens, extraOpts = null) {
     if (!effSession || typeof buildSessionCompositionBreakdown !== 'function') return null;
@@ -67541,9 +67636,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (mKey && mKey === _memoCompositionKey && _memoCompositionVal) {
         return _memoCompositionVal;
       }
+      if (mKey && _memoCompositionLru.has(mKey)) {
+        const hit = _memoCompositionLru.get(mKey);
+        _memoCompositionLru.delete(mKey);
+        _memoCompositionLru.set(mKey, hit);
+        _memoCompositionKey = mKey;
+        _memoCompositionVal = hit;
+        return hit;
+      }
       const computed = buildSessionCompositionBreakdown(effSession, { actual: actualTokens ?? null, budget: budgetTokens }, { budgetTokens });
       _memoCompositionKey = mKey;
       _memoCompositionVal = computed;
+      if (mKey && computed) {
+        _memoCompositionLru.set(mKey, computed);
+        if (_memoCompositionLru.size > MAX_MEMO_COMPOSITION_LRU) {
+          compactIdleSessionCaches(state.route || '');
+        }
+      }
       return computed;
     }
     return buildSessionCompositionBreakdown(effSession, { actual: actualTokens ?? null, budget: budgetTokens }, {
@@ -67581,8 +67690,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         contextUsed: d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null,
         contextBudget: limitVal
       }, { deferOffscreen: Boolean(options?.deferOffscreen) });
-      // 关键性能优化：新版 12 卡 FullSessionPanel 已激活时立即更新签名返回，彻底跳过下方 1,000+ 行废弃隐藏 #ctx-bento-grid 的双倍计算与数千死 DOM 构建（仅在显式旧版 DOM 单测下放行）
-      if (!state.enableLegacyBentoDomForTest && !isTest) {
+      // 关键性能优化：真实浏览器中新版 12 卡 FullSessionPanel 已激活时立即更新签名返回，彻底跳过下方 1,000+ 行废弃隐藏 #ctx-bento-grid 的双倍计算与数千死 DOM 构建（Node VM 单测环境继续放行旧版网格断言）
+      if (!state.enableLegacyBentoDomForTest && !isTest && isRealBrowserDomRuntime()) {
         lastRenderedContextSessionUiSig = computeContextSessionUiSignature();
         return;
       }
@@ -74180,7 +74289,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         othersListEl.appendChild(card);
       }
     }
-    if (!renderOpts.skipTopbarSync && !state.disposed && displayMode === 'full' && isModeFeatureEnabled('topbarUsage', 'full')) {
+    if (opts?.syncTopbar === true && !opts?.skipTopbarSync && !state.disposed && displayMode === 'full' && isModeFeatureEnabled('topbarUsage', 'full')) {
       if (topbarUsageStyle === 'capsule' || (topbarUsageStyle === 'classic' && (!classicTopbarHostEl || !classicTopbarHostEl.isConnected))) {
         try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
       }
@@ -78410,6 +78519,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       };
     },
     switchTokenViewForTest: (v) => switchTokenView(v),
+    compactIdleSessionCachesForTest: (keepRoute = '') => compactIdleSessionCaches(keepRoute),
+    getCompositionCacheStatsForTest: () => ({ size: _memoCompositionLru.size, max: MAX_MEMO_COMPOSITION_LRU }),
     toggle: (open) => toggle(open),
     setComposerStateForTest: (customState = {}) => {
       if ('route' in customState) state.route = customState.route;

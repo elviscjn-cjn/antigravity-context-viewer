@@ -21,10 +21,15 @@ test('RSI Ultra: build-renderer excludes new desktop productivity modules from I
   }
 });
 
-test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render, slices post-reveal stages, and clears percentage flex void', () => {
+test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real browser, slices post-reveal stages, compacts LRU caches, and throttles drag style recalcs', () => {
   const mainSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /function computeMemoizedSessionBreakdown\(/);
-  assert.match(mainSrc, /if \(!state\.enableLegacyBentoDomForTest && !isTest\)\s*\{\s*lastRenderedContextSessionUiSig = computeContextSessionUiSignature\(\);\s*return;\s*\}/);
+  assert.match(mainSrc, /function compactIdleSessionCaches\(/);
+  assert.match(mainSrc, /MAX_MEMO_COMPOSITION_LRU = 16/);
+  assert.match(mainSrc, /if \(!state\.enableLegacyBentoDomForTest && !isTest && isRealBrowserDomRuntime\(\)\)\s*\{\s*lastRenderedContextSessionUiSig = computeContextSessionUiSignature\(\);\s*return;\s*\}/);
+  assert.match(mainSrc, /data-ag-drag-locked-w/);
+  assert.match(mainSrc, /ag-fsp-drag-freeze-style/);
+  assert.match(mainSrc, /if \(opts\?\.syncTopbar === true && !opts\?\.skipTopbarSync && !state\.disposed/);
   assert.match(mainSrc, /revealObsRafPending = true/);
   assert.match(mainSrc, /const runStage3 = \(\) =>[\s\S]*const runStage2 = \(\) =>[\s\S]*const runStage1 = \(\) =>/);
   assert.match(mainSrc, /hasPercentFlexGrow/);
