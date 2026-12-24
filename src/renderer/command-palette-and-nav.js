@@ -3716,6 +3716,10 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       navObservedTargets: null,
       navWatchedAncestors: null,
       navTargetsDirty: true,
+      lastNavRebindAt: 0,
+      lastNavAttrBindAt: 0,
+      lastNavClickSettleAt: 0,
+      navKeydownRaf: null,
       observedConvEl: null,
       lastPrimaryConvEl: null,
       navLayoutObserver: null,
@@ -4295,14 +4299,97 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return next;
     }
 
-    function extractSessionIdFromPathname(winObj) {
+    const SINGLE_SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const SINGLE_SESSION_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
+
+    function isValidSingleSessionUuid(raw) {
+      const value = String(raw == null ? '' : raw).trim();
+      return Boolean(value && SINGLE_SESSION_UUID_RE.test(value));
+    }
+
+    function isValidSingleSessionId(raw) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value || value === 'default' || value === '.' || value === '..') return false;
+      if (value.includes('+') || value.includes('..') || value.includes('/') || value.includes('?') || value.includes('#')) {
+        return false;
+      }
+      return SINGLE_SESSION_UUID_RE.test(value) || SINGLE_SESSION_ID_RE.test(value);
+    }
+
+    function extractFocusedParamFromSearch(searchStr) {
+      const rawSearch = String(searchStr == null ? '' : searchStr).trim();
+      if (!rawSearch) return '';
+      try {
+        const query = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch;
+        if (typeof URLSearchParams === 'function') {
+          const params = new URLSearchParams(query);
+          const focused = params.get('focused');
+          return focused == null ? '' : String(focused).trim();
+        }
+        const match = query.match(/(?:^|&)focused=([^&]*)/);
+        return match && match[1] ? decodeURIComponent(match[1]).trim() : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function pickFirstValidSessionIdFromSegment(segment) {
+      const decoded = String(segment == null ? '' : segment).trim();
+      if (!decoded) return '';
+      if (decoded.includes('+')) {
+        const parts = decoded.split('+').map((part) => part.trim()).filter(Boolean);
+        const firstUuid = parts.find((part) => isValidSingleSessionUuid(part));
+        if (firstUuid) return firstUuid;
+        const firstValid = parts.find((part) => isValidSingleSessionId(part));
+        return firstValid || '';
+      }
+      return isValidSingleSessionId(decoded) ? decoded : '';
+    }
+
+    function normalizeSingleSessionId(raw, winObj) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value || value === 'default') return '';
+      if (!value.includes('+')) return isValidSingleSessionId(value) ? value : '';
+      const parts = value.split('+').map((part) => part.trim()).filter(Boolean);
+      const focusedRaw = extractFocusedParamFromSearch(winObj && winObj.location && winObj.location.search);
+      if (focusedRaw && isValidSingleSessionId(focusedRaw) && (isValidSingleSessionUuid(focusedRaw) || parts.includes(focusedRaw))) {
+        return focusedRaw;
+      }
+      return pickFirstValidSessionIdFromSegment(value);
+    }
+
+    function hasSplitPaneRouteHint(winObj) {
       try {
         const pathStr = String((winObj && winObj.location && winObj.location.pathname) || '');
-        const match = pathStr.match(/\/c\/([^/?#]+)/);
-        if (match && match[1]) {
-          const decoded = decodeURIComponent(match[1]).trim();
-          if (decoded && decoded !== 'default') return decoded;
+        const searchStr = String((winObj && winObj.location && winObj.location.search) || '');
+        const match = pathStr.match(/\/c(?:\/([^/?#]*))?/);
+        if (!match) return false;
+        const rawSeg = match[1] ? decodeURIComponent(match[1]).trim() : '';
+        if (rawSeg.includes('+')) return true;
+        const focusedRaw = extractFocusedParamFromSearch(searchStr);
+        return isValidSingleSessionUuid(focusedRaw);
+      } catch {
+        return false;
+      }
+    }
+
+    function extractSessionIdFromPathname(winObj) {
+      try {
+        const loc = winObj && winObj.location;
+        const pathStr = String((loc && loc.pathname) || '');
+        const searchStr = String((loc && loc.search) || '');
+        const match = pathStr.match(/\/c(?:\/([^/?#]*))?/);
+        if (!match) return '';
+        const decodedSegment = match[1] ? decodeURIComponent(match[1]).trim() : '';
+        const splitParts = decodedSegment.includes('+')
+          ? decodedSegment.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part))
+          : (isValidSingleSessionId(decodedSegment) ? [decodedSegment] : []);
+        const focusedRaw = extractFocusedParamFromSearch(searchStr);
+        if (focusedRaw) {
+          if (isValidSingleSessionUuid(focusedRaw)) return focusedRaw;
+          if (isValidSingleSessionId(focusedRaw) && splitParts.includes(focusedRaw)) return focusedRaw;
         }
+        return pickFirstValidSessionIdFromSegment(decodedSegment);
       } catch { }
       return '';
     }
@@ -4311,11 +4398,16 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       if (!doc || typeof doc.querySelectorAll !== 'function') return '';
       try {
         const views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
+        let fallbackCid = '';
         for (const view of views) {
           if (!view || view.hidden === true || typeof view.getAttribute !== 'function') continue;
-          const cid = String(view.getAttribute('data-cascade-id') || view.getAttribute('data-session-id') || '').trim();
-          if (cid && cid !== 'default') return cid;
+          const rawCid = String(view.getAttribute('data-cascade-id') || view.getAttribute('data-session-id') || '').trim();
+          const cid = normalizeSingleSessionId(rawCid, navWindow);
+          if (!cid) continue;
+          if (view.getAttribute('data-focused') === 'true') return cid;
+          if (!fallbackCid) fallbackCid = cid;
         }
+        return fallbackCid;
       } catch { }
       return '';
     }
@@ -4324,21 +4416,26 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       const fastOnly = Boolean(opts && opts.fastOnly);
       const session = getCurrentSession();
       if (typeof session === 'string') {
-        const cascadeId = session.trim();
-        if (cascadeId && cascadeId !== 'default') return { cascadeId };
+        const cascadeId = normalizeSingleSessionId(session, navWindow);
+        if (cascadeId) return { cascadeId };
       } else if (session && typeof session === 'object') {
-        const cascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
-        if (cascadeId && cascadeId !== 'default') {
-          return !session.cascadeId ? { ...session, cascadeId } : session;
-        }
-      }
-      if (dom.observedConvEl && dom.observedConvEl.isConnected !== false && dom.observedConvEl.hidden !== true && typeof dom.observedConvEl.getAttribute === 'function') {
-        const cachedDomId = String(dom.observedConvEl.getAttribute('data-cascade-id') || dom.observedConvEl.getAttribute('data-session-id') || '').trim();
-        if (cachedDomId && cachedDomId !== 'default') {
-          return (session && typeof session === 'object') ? { ...session, cascadeId: cachedDomId } : { cascadeId: cachedDomId };
+        const rawCascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
+        const cascadeId = normalizeSingleSessionId(rawCascadeId, navWindow);
+        if (cascadeId) {
+          return cascadeId !== session.cascadeId ? { ...session, cascadeId } : session;
         }
       }
       const pathId = extractSessionIdFromPathname(navWindow);
+      if (pathId && hasSplitPaneRouteHint(navWindow)) {
+        return (session && typeof session === 'object') ? { ...session, cascadeId: pathId } : { cascadeId: pathId };
+      }
+      if (dom.observedConvEl && dom.observedConvEl.isConnected !== false && dom.observedConvEl.hidden !== true && typeof dom.observedConvEl.getAttribute === 'function') {
+        const rawCachedDomId = String(dom.observedConvEl.getAttribute('data-cascade-id') || dom.observedConvEl.getAttribute('data-session-id') || '').trim();
+        const cachedDomId = normalizeSingleSessionId(rawCachedDomId, navWindow);
+        if (cachedDomId) {
+          return (session && typeof session === 'object') ? { ...session, cascadeId: cachedDomId } : { cascadeId: cachedDomId };
+        }
+      }
       if (pathId) {
         return (session && typeof session === 'object') ? { ...session, cascadeId: pathId } : { cascadeId: pathId };
       }
@@ -5061,6 +5158,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
 
     function handleKeyDown(event) {
       if (!event || typeof event !== 'object') return false;
+      if (event.isComposing === true || event.keyCode === 229) return false;
       if (state.recordingAction) {
         const key = String(event.key == null ? '' : event.key);
         if (key === 'Escape' || key === 'Esc') {
@@ -6714,16 +6812,87 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       }
     }
 
-    function rebindNavResizeObserverConvTarget(explicitConvEl) {
+    const NAV_REBIND_THROTTLE_MS = 300;
+    const NAV_ATTR_BIND_THROTTLE_MS = 250;
+    const NAV_CLICK_SETTLE_DEDUPE_MS = 80;
+    const NAV_MODIFIER_ONLY_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift']);
+    const CHAT_PROSE_CLICK_CONTAINER_SEL = [
+      '[data-testid="autoscroll-viewport"]',
+      '[data-testid="user-message"]',
+      '[data-testid="assistant-message"]',
+      '[data-testid="agent-response"]',
+      '[data-testid="cascade-message"]',
+      '[data-testid="conversation-messages"]',
+      '[data-testid="chat-messages"]',
+      '[data-message-author-role]',
+      'pre',
+      'code'
+    ].join(', ');
+    const NAV_INTERACTIVE_CLICK_SEL = [
+      'button',
+      '[role="button"]',
+      '[role="tab"]',
+      'a[href]',
+      'summary',
+      '[aria-expanded]',
+      '[aria-controls]',
+      '[data-side-panel-open]',
+      '[data-aux-pane-open]'
+    ].join(', ');
+
+    function isPlainChatProseClickTarget(tgt) {
+      const el = tgt && tgt.nodeType === 3 ? tgt.parentElement : tgt;
+      if (!el || el.nodeType !== 1) return false;
+      if (isEditableTarget(el)) return true;
+      if (typeof el.closest !== 'function') return false;
+      const proseHost = el.closest(CHAT_PROSE_CLICK_CONTAINER_SEL);
+      if (!proseHost) return false;
+      const interactive = el.closest(NAV_INTERACTIVE_CLICK_SEL);
+      if (!interactive) return true;
+      if (interactive === proseHost) return false;
+      if (typeof proseHost.contains === 'function' && proseHost.contains(interactive)) {
+        return false;
+      }
+      return true;
+    }
+
+    function rebindNavResizeObserverConvTarget(explicitConvEl, rebindOpts) {
+      const force = Boolean(rebindOpts && rebindOpts.force);
+      const ro = dom.navResizeObserver;
+      if (!ro) {
+        if (explicitConvEl !== undefined) {
+          dom.lastPrimaryConvEl = (explicitConvEl && explicitConvEl.isConnected !== false) ? explicitConvEl : null;
+        }
+        dom.observedConvEl = null;
+        dom.lastNavRebindAt = 0;
+        return null;
+      }
+
+      const nowMs = nowFn();
+      const observedAlive = Boolean(
+        dom.observedConvEl
+        && dom.observedConvEl.isConnected !== false
+        && dom.observedConvEl.hidden !== true
+        && dom.navObservedTargets
+        && dom.navObservedTargets.has(dom.observedConvEl)
+      );
+
+      if (!force && !dom.navTargetsDirty) {
+        const withinThrottle = dom.lastNavRebindAt > 0 && (nowMs - dom.lastNavRebindAt) < NAV_REBIND_THROTTLE_MS;
+        if (explicitConvEl === undefined && observedAlive && withinThrottle) {
+          return dom.observedConvEl;
+        }
+        if (explicitConvEl !== undefined && explicitConvEl === dom.observedConvEl && withinThrottle) {
+          if (!explicitConvEl || observedAlive) {
+            return dom.observedConvEl;
+          }
+        }
+      }
+
       const nextConvEl = explicitConvEl !== undefined ? explicitConvEl : resolveActiveConversationView();
       const connectedConv = (nextConvEl && nextConvEl.isConnected !== false) ? nextConvEl : null;
       dom.lastPrimaryConvEl = connectedConv;
 
-      const ro = dom.navResizeObserver;
-      if (!ro) {
-        dom.observedConvEl = null;
-        return null;
-      }
       const nextTargets = new Set();
       const watchedAncestors = new WeakSet();
       if (doc.body) nextTargets.add(doc.body);
@@ -6770,6 +6939,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         }
       }
       dom.observedConvEl = connectedConv;
+      dom.lastNavRebindAt = nowMs;
+      dom.navTargetsDirty = false;
       return dom.observedConvEl;
     }
 
@@ -7262,11 +7433,16 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     }
 
     function resolveSessionRouteKey() {
+      const loc = navWindow && navWindow.location;
+      const pathStr = loc ? String(loc.pathname || '') : '';
+      const searchStr = loc ? String(loc.search || '') : '';
+      const hashStr = loc ? String(loc.hash || '') : '';
       const session = resolveActiveSession({ fastOnly: true });
       const cid = String(session.cascadeId || '').trim();
-      if (cid) return cid;
-      const loc = navWindow && navWindow.location;
-      if (loc) return `${loc.pathname || ''}${loc.hash || ''}`;
+      if (cid) {
+        return searchStr ? `${cid}|${searchStr}` : cid;
+      }
+      if (loc) return `${pathStr}${searchStr}${hashStr}`;
       return '';
     }
 
@@ -7466,8 +7642,11 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       const nextKey = explicitNextKey !== undefined ? String(explicitNextKey || '') : resolveSessionRouteKey();
       if (nextKey !== incQueue.sessionRouteKey) {
         incQueue.sessionRouteKey = nextKey;
+        dom.navTargetsDirty = true;
+        dom.lastNavRebindAt = 0;
+        dom.lastNavAttrBindAt = 0;
         resetIncrementalWorkQueue();
-        rebindNavResizeObserverConvTarget();
+        rebindNavResizeObserverConvTarget(undefined, { force: true });
         scheduleQuestionCountRefresh();
         try { refreshStarStates(); } catch { }
         if (state.bookmarksPanelOpen) renderDrawers();
@@ -7672,9 +7851,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return false;
     }
 
-    function bindNavLayoutAttrTargets() {
+    function bindNavLayoutAttrTargets(force = false) {
       const obs = dom.navAttrObserver;
       if (!obs || !doc) return;
+      const nowMs = nowFn();
+      if (!force && !dom.navTargetsDirty && dom.lastNavAttrBindAt > 0 && (nowMs - dom.lastNavAttrBindAt) < NAV_ATTR_BIND_THROTTLE_MS) {
+        return;
+      }
+      dom.lastNavAttrBindAt = nowMs;
       if (!dom.observedAttrTargets) dom.observedAttrTargets = new WeakSet();
       const observeOnce = (el, attributeFilter) => {
         if (!el || el.isConnected === false || dom.observedAttrTargets.has(el)) return;
@@ -7709,8 +7893,16 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     function scheduleNavGeo(opts = {}) {
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
       if (!isNavCapsuleEnabledNow()) return;
-      rebindNavResizeObserverConvTarget();
-      bindNavLayoutAttrTargets();
+      const needsRebind = Boolean(
+        dom.navTargetsDirty
+        || !dom.observedConvEl
+        || dom.observedConvEl.isConnected === false
+        || dom.observedConvEl.hidden === true
+      );
+      if (needsRebind) {
+        rebindNavResizeObserverConvTarget();
+        bindNavLayoutAttrTargets();
+      }
       if (dom.navGeoRaf == null) {
         dom.navGeoRaf = requestRafFn(() => {
           dom.navGeoRaf = null;
@@ -7756,6 +7948,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         try { cancelRafFn(dom.navGeoRaf); } catch { }
         dom.navGeoRaf = null;
       }
+      if (dom.navKeydownRaf != null) {
+        try { cancelRafFn(dom.navKeydownRaf); } catch { }
+        dom.navKeydownRaf = null;
+      }
+      dom.lastNavRebindAt = 0;
+      dom.lastNavAttrBindAt = 0;
+      dom.lastNavClickSettleAt = 0;
+      dom.navTargetsDirty = true;
       if (dom.navAttrObserver) {
         try { dom.navAttrObserver.disconnect(); } catch { }
         dom.navAttrObserver = null;
@@ -7880,6 +8080,13 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
             dom.navDocClickHandler = (ev) => {
               const tgt = ev && ev.target;
               if (tgt && typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root')) return;
+              if (isPlainChatProseClickTarget(tgt)) return;
+              const nowMs = nowFn();
+              if (dom.lastNavClickSettleAt > 0 && (nowMs - dom.lastNavClickSettleAt) < NAV_CLICK_SETTLE_DEDUPE_MS) {
+                scheduleNavGeo({ settle: false });
+                return;
+              }
+              dom.lastNavClickSettleAt = nowMs;
               scheduleNavGeo({ settle: true });
             };
             doc.addEventListener('click', dom.navDocClickHandler, true);
@@ -7897,22 +8104,36 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
                   if (dom.navCapsule && !dom.navCapsule.hidden) applyNavCapsuleVisualState(dom.lastNavRightPx || 12);
                 }
               }
-              if (tgt && typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root')) return;
-              scheduleNavGeo({ settle: true });
             };
             doc.addEventListener('pointerdown', dom.navDocPointerdownHandler, true);
           }
           if (!dom.navDocKeydownHandler) {
             dom.navDocKeydownHandler = (ev) => {
-              if (ev && (ev.key === 'Escape' || ev.key === 'Esc' || ev.ctrlKey || ev.metaKey)) {
-                scheduleNavGeo({ settle: true });
+              if (!ev || ev.repeat === true) return;
+              if (ev.isComposing === true || ev.keyCode === 229) return;
+              const key = String(ev.key == null ? '' : ev.key);
+              if (!key || NAV_MODIFIER_ONLY_KEYS.has(key)) return;
+              const isEsc = key === 'Escape' || key === 'Esc';
+              if (!isEsc) {
+                if (!ev.ctrlKey && !ev.metaKey) return;
+                if (isEditableTarget(ev.target)) return;
+              }
+              if (dom.navKeydownRaf == null) {
+                dom.navKeydownRaf = requestRafFn(() => {
+                  dom.navKeydownRaf = null;
+                  if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+                  if (!isNavCapsuleEnabledNow()) return;
+                  try { syncNavCapsuleGeometry(); } catch { }
+                });
               }
             };
             doc.addEventListener('keydown', dom.navDocKeydownHandler, true);
           }
           if (!dom.navDocKeyupHandler) {
             dom.navDocKeyupHandler = (ev) => {
-              if (ev && (ev.key === 'Escape' || ev.key === 'Esc')) scheduleNavGeo({ settle: true, shortTail: true });
+              if (!ev || ev.repeat === true) return;
+              if (ev.isComposing === true || ev.keyCode === 229) return;
+              if (ev.key === 'Escape' || ev.key === 'Esc') scheduleNavGeo({ settle: true, shortTail: true });
             };
             doc.addEventListener('keyup', dom.navDocKeyupHandler, true);
           }
@@ -8028,7 +8249,10 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
                 }
               }
             }
-            if (relevant) scheduleNavGeo({ settle: true });
+            if (relevant) {
+              dom.navTargetsDirty = true;
+              scheduleNavGeo({ settle: true });
+            }
           });
           try {
             dom.navLayoutObserver.observe(doc.body, {
@@ -8499,6 +8723,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       flushIncrementalQueue,
       resetIncrementalWorkQueue,
       onSessionRouteChange: checkSessionRouteChange,
+      resolveSessionRouteKey,
+      extractSessionIdFromPathname: (winObj) => extractSessionIdFromPathname(winObj !== undefined ? winObj : navWindow),
       scheduleQuestionCountRefresh,
       refreshQuestionCountNow,
       getPerfStats,
