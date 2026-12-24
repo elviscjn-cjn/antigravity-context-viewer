@@ -39,8 +39,16 @@ function step(prevCursor, nextSample) {
   return ledger.computeSnapshotTransition({ prevCursor, nextSample, tzOffsetMinutes: 0 });
 }
 
+const quotaV3TmpDirs = new Set();
+process.once('exit', () => {
+  for (const dir of quotaV3TmpDirs) {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
+  }
+  quotaV3TmpDirs.clear();
+});
 function makeTempState() {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-quota-v3-'));
+  quotaV3TmpDirs.add(stateDir);
   return {
     stateDir,
     tzOffsetMinutes: 0,
