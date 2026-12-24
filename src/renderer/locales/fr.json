@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Afficher la taille des sessions dans la barre latérale",
   "settingsExtra.sidebarStorageBadgeDesc": "Affiche la taille disque à côté de chaque session ; si les deux options de stockage sont désactivées, l’analyse au démarrage est ignorée",
   "settingsExtra.questionNavCapsuleTitle": "Afficher la barre flottante de questions et signets",
-  "settingsExtra.questionNavCapsuleDesc": "Affiche la capsule flottante Question précédente/suivante et Signets à droite du chat ; conserve la palette de commandes et les raccourcis"
+  "settingsExtra.questionNavCapsuleDesc": "Affiche la capsule flottante Question précédente/suivante et Signets à droite du chat ; conserve la palette de commandes et les raccourcis",
+  "cmdPalette.atFirstQuestion": "Déjà à la première question",
+  "cmdPalette.atLastQuestion": "Déjà à la dernière question",
+  "cmdPalette.loadingOlder": "Chargement des messages précédents…"
 }

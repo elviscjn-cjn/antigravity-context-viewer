@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "แสดงขนาดพื้นที่เซสชันในแถบด้านข้าง",
   "settingsExtra.sidebarStorageBadgeDesc": "แสดงขนาดไฟล์ในเครื่องข้างแต่ละเซสชัน หากปิดตัวเลือกพื้นที่จัดเก็บทั้งสองจะข้ามการสแกนตอนเริ่มต้น",
   "settingsExtra.questionNavCapsuleTitle": "แสดงแถบลอยนำทางคำถามและบุ๊กมาร์ก",
-  "settingsExtra.questionNavCapsuleDesc": "แสดงแถบลอยคำถามก่อนหน้า ถัดไป และบุ๊กมาร์กด้านขวาของแชต โดยยังใช้งานแถบคำสั่งและคีย์ลัดได้"
+  "settingsExtra.questionNavCapsuleDesc": "แสดงแถบลอยคำถามก่อนหน้า ถัดไป และบุ๊กมาร์กด้านขวาของแชต โดยยังใช้งานแถบคำสั่งและคีย์ลัดได้",
+  "cmdPalette.atFirstQuestion": "อยู่ที่คำถามแรกแล้ว",
+  "cmdPalette.atLastQuestion": "อยู่ที่คำถามสุดท้ายแล้ว",
+  "cmdPalette.loadingOlder": "กำลังโหลดข้อความก่อนหน้า…"
 }

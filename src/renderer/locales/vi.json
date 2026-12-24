@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Hiện dung lượng phiên ở thanh bên",
   "settingsExtra.sidebarStorageBadgeDesc": "Hiển thị dung lượng đĩa cạnh mỗi phiên; khi tắt cả hai mục dung lượng, hệ thống bỏ qua quét lúc khởi động",
   "settingsExtra.questionNavCapsuleTitle": "Hiện thanh nổi điều hướng câu hỏi & dấu trang",
-  "settingsExtra.questionNavCapsuleDesc": "Hiển thị thanh nổi Câu hỏi trước/sau và Dấu trang bên phải cuộc trò chuyện; vẫn giữ Bảng lệnh và phím tắt"
+  "settingsExtra.questionNavCapsuleDesc": "Hiển thị thanh nổi Câu hỏi trước/sau và Dấu trang bên phải cuộc trò chuyện; vẫn giữ Bảng lệnh và phím tắt",
+  "cmdPalette.atFirstQuestion": "Đã ở câu hỏi đầu tiên",
+  "cmdPalette.atLastQuestion": "Đã ở câu hỏi cuối cùng",
+  "cmdPalette.loadingOlder": "Đang tải tin nhắn cũ hơn…"
 }

@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Tampilkan ukuran sesi di bilah samping",
   "settingsExtra.sidebarStorageBadgeDesc": "Tampilkan ukuran disk di samping tiap sesi; bila kedua opsi penyimpanan mati, pemindaian awal dilewati",
   "settingsExtra.questionNavCapsuleTitle": "Tampilkan bilah navigasi pertanyaan & markah",
-  "settingsExtra.questionNavCapsuleDesc": "Tampilkan kapsul melayang Pertanyaan Sebelumnya/Berikutnya dan Markah di kanan obrolan; Palet Perintah dan pintasan tetap aktif"
+  "settingsExtra.questionNavCapsuleDesc": "Tampilkan kapsul melayang Pertanyaan Sebelumnya/Berikutnya dan Markah di kanan obrolan; Palet Perintah dan pintasan tetap aktif",
+  "cmdPalette.atFirstQuestion": "Sudah berada di pertanyaan pertama",
+  "cmdPalette.atLastQuestion": "Sudah berada di pertanyaan terakhir",
+  "cmdPalette.loadingOlder": "Memuat pesan sebelumnya…"
 }

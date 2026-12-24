@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "إظهار حجم تخزين الجلسات في الشريط الجانبي",
   "settingsExtra.sidebarStorageBadgeDesc": "عرض حجم التخزين المحلي بجانب كل جلسة؛ عند إيقاف خياري التخزين معًا يتم تخطي الفحص عند بدء التشغيل",
   "settingsExtra.questionNavCapsuleTitle": "إظهار شريط التنقل بين الأسئلة والإشارات المرجعية",
-  "settingsExtra.questionNavCapsuleDesc": "عرض الكبسولة العائمة للسؤال السابق والتالي والإشارات المرجعية يمين المحادثة مع إبقاء لوحة الأوامر والاختصارات"
+  "settingsExtra.questionNavCapsuleDesc": "عرض الكبسولة العائمة للسؤال السابق والتالي والإشارات المرجعية يمين المحادثة مع إبقاء لوحة الأوامر والاختصارات",
+  "cmdPalette.atFirstQuestion": "أنت بالفعل عند السؤال الأول",
+  "cmdPalette.atLastQuestion": "أنت بالفعل عند السؤال الأخير",
+  "cmdPalette.loadingOlder": "جارٍ تحميل الرسائل الأقدم…"
 }

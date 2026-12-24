@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Sessiegrootte in zijbalk tonen",
   "settingsExtra.sidebarStorageBadgeDesc": "Toont de lokale schijfgrootte naast elke sessie; als beide opslagopties uitstaan, wordt de opstartscan overgeslagen",
   "settingsExtra.questionNavCapsuleTitle": "Zwevende vraagnavigatie en bladwijzerbalk tonen",
-  "settingsExtra.questionNavCapsuleDesc": "Toont de zwevende capsule voor vorige/volgende vraag en bladwijzers rechts van de chat; behoudt opdrachtenpalet en sneltoetsen"
+  "settingsExtra.questionNavCapsuleDesc": "Toont de zwevende capsule voor vorige/volgende vraag en bladwijzers rechts van de chat; behoudt opdrachtenpalet en sneltoetsen",
+  "cmdPalette.atFirstQuestion": "Al bij de eerste vraag",
+  "cmdPalette.atLastQuestion": "Al bij de laatste vraag",
+  "cmdPalette.loadingOlder": "Oudere berichten laden…"
 }

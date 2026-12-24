@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Размер сессий на боковой панели",
   "settingsExtra.sidebarStorageBadgeDesc": "Показывать размер диска рядом с каждой сессией; если оба параметра памяти выключены, сканирование при старте пропускается",
   "settingsExtra.questionNavCapsuleTitle": "Плавающая панель навигации по вопросам и закладкам",
-  "settingsExtra.questionNavCapsuleDesc": "Показывать плавающую капсулу перехода по вопросам и закладок справа от чата; палитра команд и горячие клавиши сохраняются"
+  "settingsExtra.questionNavCapsuleDesc": "Показывать плавающую капсулу перехода по вопросам и закладок справа от чата; палитра команд и горячие клавиши сохраняются",
+  "cmdPalette.atFirstQuestion": "Вы уже на первом вопросе",
+  "cmdPalette.atLastQuestion": "Вы уже на последнем вопросе",
+  "cmdPalette.loadingOlder": "Загрузка более ранних сообщений…"
 }

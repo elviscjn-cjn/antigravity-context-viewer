@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "साइडबार में सत्र संग्रहण आकार दिखाएं",
   "settingsExtra.sidebarStorageBadgeDesc": "प्रत्येक साइडबार सत्र के पास स्थानीय डिस्क आकार दिखाएं; दोनों संग्रहण स्विच बंद होने पर प्रारंभिक स्कैन नहीं चलेगा",
   "settingsExtra.questionNavCapsuleTitle": "प्रश्न नेविगेशन और बुकमार्क पट्टी दिखाएं",
-  "settingsExtra.questionNavCapsuleDesc": "चैट के दाईं ओर पिछला/अगला प्रश्न और बुकमार्क कैप्सूल दिखाएं; बंद करने पर कमांड पैलेट और शॉर्टकट बने रहेंगे"
+  "settingsExtra.questionNavCapsuleDesc": "चैट के दाईं ओर पिछला/अगला प्रश्न और बुकमार्क कैप्सूल दिखाएं; बंद करने पर कमांड पैलेट और शॉर्टकट बने रहेंगे",
+  "cmdPalette.atFirstQuestion": "पहले से ही पहले प्रश्न पर हैं",
+  "cmdPalette.atLastQuestion": "पहले से ही अंतिम प्रश्न पर हैं",
+  "cmdPalette.loadingOlder": "पुराने संदेश लोड हो रहे हैं…"
 }

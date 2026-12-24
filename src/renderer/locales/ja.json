@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "サイドバーにセッション容量を表示",
   "settingsExtra.sidebarStorageBadgeDesc": "左サイドバー各会話行の右にローカル容量を表示します。両方の容量表示をオフにすると起動時の走査を省きます",
   "settingsExtra.questionNavCapsuleTitle": "質問ナビゲーションとブックマーク浮動バーを表示",
-  "settingsExtra.questionNavCapsuleDesc": "チャット右側に前後の質問移動とブックマーク浮動バーを表示します。オフ時もコマンドパレットとショートカットは使えます"
+  "settingsExtra.questionNavCapsuleDesc": "チャット右側に前後の質問移動とブックマーク浮動バーを表示します。オフ時もコマンドパレットとショートカットは使えます",
+  "cmdPalette.atFirstQuestion": "最初の質問に到達しています",
+  "cmdPalette.atLastQuestion": "最後の質問に到達しています",
+  "cmdPalette.loadingOlder": "以前のメッセージを読み込み中…"
 }

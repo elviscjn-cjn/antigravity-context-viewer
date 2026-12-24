@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Kenar çubuğunda oturum depolama boyutunu göster",
   "settingsExtra.sidebarStorageBadgeDesc": "Her kenar çubuğu oturumunun yanında yerel disk boyutunu gösterir; her iki depolama seçeneği kapalıysa başlangıç taraması atlanır",
   "settingsExtra.questionNavCapsuleTitle": "Soru gezintisi ve yer imi çubuğunu göster",
-  "settingsExtra.questionNavCapsuleDesc": "Sohbetin sağında Önceki/Sonraki Soru ve Yer İmleri kapsülünü gösterir; Komut Paleti ve kısayollar korunur"
+  "settingsExtra.questionNavCapsuleDesc": "Sohbetin sağında Önceki/Sonraki Soru ve Yer İmleri kapsülünü gösterir; Komut Paleti ve kısayollar korunur",
+  "cmdPalette.atFirstQuestion": "Zaten ilk sorudasınız",
+  "cmdPalette.atLastQuestion": "Zaten son sorudasınız",
+  "cmdPalette.loadingOlder": "Eski mesajlar yükleniyor…"
 }

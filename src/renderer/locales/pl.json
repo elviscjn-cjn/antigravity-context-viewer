@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Pokaż rozmiar sesji na pasku bocznym",
   "settingsExtra.sidebarStorageBadgeDesc": "Wyświetla lokalny rozmiar dysku obok każdej sesji; gdy oba przełączniki pamięci są wyłączone, skanowanie przy starcie jest pomijane",
   "settingsExtra.questionNavCapsuleTitle": "Pokaż pływający pasek pytań i zakładek",
-  "settingsExtra.questionNavCapsuleDesc": "Wyświetla pływającą kapsułę poprzedniego/następnego pytania i zakładek po prawej stronie czatu; zachowuje paletę poleceń i skróty"
+  "settingsExtra.questionNavCapsuleDesc": "Wyświetla pływającą kapsułę poprzedniego/następnego pytania i zakładek po prawej stronie czatu; zachowuje paletę poleceń i skróty",
+  "cmdPalette.atFirstQuestion": "Jesteś już przy pierwszym pytaniu",
+  "cmdPalette.atLastQuestion": "Jesteś już przy ostatnim pytaniu",
+  "cmdPalette.loadingOlder": "Ładowanie starszych wiadomości…"
 }

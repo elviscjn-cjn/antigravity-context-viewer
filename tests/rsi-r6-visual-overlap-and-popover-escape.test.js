@@ -378,11 +378,15 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
     /#ag-cmdk-nav-root \.ag-nav-capsule\s*\{[\s\S]*?z-index:\s*2147481500/,
     '导航胶囊不得使用 2147481500 盖住顶层弹窗与账号菜单'
   );
+  assert.doesNotMatch(
+    css,
+    /body:has\(/,
+    '禁止在主文档样式表中使用 body:has(...) 选择器，防止任意 DOM 变更触发整页 UpdateLayoutTree'
+  );
   assert.ok(
     css.includes('html[data-om-fullpage-active="true"] #ag-cmdk-nav-root .ag-nav-capsule')
-      && css.includes('body:has(.settings-modal-container:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule')
-      && css.includes('body:has(#ag-cm-host-accounts-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule'),
-    '必须提供纯 CSS 零延迟隐藏规则覆盖全屏独立页、原生设置弹窗与账号额度页'
+      && css.includes('html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule'),
+    '必须通过 html 属性提供纯 CSS 隐藏规则覆盖全屏独立页、原生设置弹窗与账号额度页'
   );
 
   const { doc } = createLightDomStub();

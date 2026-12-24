@@ -1922,7 +1922,9 @@
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
       const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}${readInlineSig(rootEl, FSP_INLINE_SIG_ROOT_KEYS)}${readInlineSig(hostEl, FSP_INLINE_SIG_HOST_KEYS)}${readInlineSig(docEl, FSP_INLINE_SIG_HOST_KEYS)}`;
       const nowPalMs = Date.now();
-      if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid || (nowPalMs - livePaletteComputedAtMs) < 500)) {
+      // 仅在控制器已挂载并具备主题变更主动失效钩子时启用 500ms computed-style TTL；未挂载态退回同微任务缓存以免吞掉外部样式表更新
+      const computedTtlValid = Boolean(st?.mounted) && (nowPalMs - livePaletteComputedAtMs) < 500;
+      if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid || computedTtlValid)) {
         return livePaletteCacheObj;
       }
       const nodes = [rootEl, hostEl, docEl].filter(Boolean);

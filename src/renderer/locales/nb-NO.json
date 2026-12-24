@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Vis øktstørrelse i sidefeltet",
   "settingsExtra.sidebarStorageBadgeDesc": "Viser lokal diskstørrelse ved hver økt i sidefeltet; med begge lagringsbrytere av hoppes oppstartsskanning over",
   "settingsExtra.questionNavCapsuleTitle": "Vis flytende spørsmålsnavigasjon og bokmerker",
-  "settingsExtra.questionNavCapsuleDesc": "Viser den flytende kapselen for forrige/neste spørsmål og bokmerker til høyre i chatten; beholder kommandopalett og snarveier"
+  "settingsExtra.questionNavCapsuleDesc": "Viser den flytende kapselen for forrige/neste spørsmål og bokmerker til høyre i chatten; beholder kommandopalett og snarveier",
+  "cmdPalette.atFirstQuestion": "Allerede ved første spørsmål",
+  "cmdPalette.atLastQuestion": "Allerede ved siste spørsmål",
+  "cmdPalette.loadingOlder": "Laster inn eldre meldinger…"
 }

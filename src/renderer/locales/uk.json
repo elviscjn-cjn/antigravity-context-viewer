@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Розмір сесій на бічній панелі",
   "settingsExtra.sidebarStorageBadgeDesc": "Показувати розмір на диску біля кожної сесії; коли обидва перемикачі пам’яті вимкнені, сканування при старті пропускається",
   "settingsExtra.questionNavCapsuleTitle": "Плаваюча панель навігації по запитаннях і закладках",
-  "settingsExtra.questionNavCapsuleDesc": "Показувати плаваючу капсулу попереднього/наступного запитання й закладок праворуч від чату; палітра команд і клавіші зберігаються"
+  "settingsExtra.questionNavCapsuleDesc": "Показувати плаваючу капсулу попереднього/наступного запитання й закладок праворуч від чату; палітра команд і клавіші зберігаються",
+  "cmdPalette.atFirstQuestion": "Ви вже на першому запитанні",
+  "cmdPalette.atLastQuestion": "Ви вже на останньому запитанні",
+  "cmdPalette.loadingOlder": "Завантаження попередніх повідомлень…"
 }

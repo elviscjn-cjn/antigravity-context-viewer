@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Sitzungsgröße in Seitenleiste",
   "settingsExtra.sidebarStorageBadgeDesc": "Zeigt die lokale Speichergröße neben jeder Sitzung; sind beide Speicher-Schalter aus, entfällt der Start-Scan",
   "settingsExtra.questionNavCapsuleTitle": "Fragen-Navigation & Lesezeichenleiste",
-  "settingsExtra.questionNavCapsuleDesc": "Zeigt die schwebende Leiste für vorherige/nächste Frage und Lesezeichen rechts im Chat; Befehlspalette und Kürzel bleiben"
+  "settingsExtra.questionNavCapsuleDesc": "Zeigt die schwebende Leiste für vorherige/nächste Frage und Lesezeichen rechts im Chat; Befehlspalette und Kürzel bleiben",
+  "cmdPalette.atFirstQuestion": "Bereits bei der ersten Frage",
+  "cmdPalette.atLastQuestion": "Bereits bei der letzten Frage",
+  "cmdPalette.loadingOlder": "Ältere Nachrichten werden geladen…"
 }

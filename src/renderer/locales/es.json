@@ -7910,5 +7910,8 @@
   "settingsExtra.sidebarStorageBadgeTitle": "Mostrar tamaño de sesión en la barra lateral",
   "settingsExtra.sidebarStorageBadgeDesc": "Muestra el tamaño local junto a cada sesión; si ambos interruptores de almacenamiento están desactivados, se omite el escaneo inicial",
   "settingsExtra.questionNavCapsuleTitle": "Mostrar barra flotante de preguntas y marcadores",
-  "settingsExtra.questionNavCapsuleDesc": "Muestra la cápsula flotante de pregunta anterior/siguiente y marcadores a la derecha del chat; mantiene la paleta de comandos y los atajos"
+  "settingsExtra.questionNavCapsuleDesc": "Muestra la cápsula flotante de pregunta anterior/siguiente y marcadores a la derecha del chat; mantiene la paleta de comandos y los atajos",
+  "cmdPalette.atFirstQuestion": "Ya estás en la primera pregunta",
+  "cmdPalette.atLastQuestion": "Ya estás en la última pregunta",
+  "cmdPalette.loadingOlder": "Cargando mensajes anteriores…"
 }
