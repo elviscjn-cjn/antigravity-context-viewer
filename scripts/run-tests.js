@@ -100,6 +100,7 @@ const TEST_FILES = [
   'tests/meter-live-mount-no-asar-write.test.js',
   'tests/meter-right-pane-session.test.js',
   'tests/meter-compact-right-pane.test.js',
+  'tests/meter-compact-file-sidebar-and-overlap.test.js',
   'tests/meter-appearance-settings-wiring.test.js',
   'tests/meter-typing-predictor.test.js',
   'tests/meter-session-export.test.js',
