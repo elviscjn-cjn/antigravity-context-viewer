@@ -2795,62 +2795,211 @@
   }
 
   function isCarbonModelSignal(signalText) {
-    return /carbon|m670/i.test(String(signalText || ''));
+    return /carbon|m670|m667/i.test(String(signalText || ''));
   }
 
   function isArgonModelSignal(signalText) {
-    return /argon|m417|m668/i.test(String(signalText || ''));
+    return /argon|m417|m668|m681/i.test(String(signalText || ''));
+  }
+
+  function isHeliumModelSignal(signalText) {
+    return /helium|(?:^|[^a-z0-9])m55[6-9](?=$|[^0-9])/i.test(String(signalText || ''));
   }
 
   function isCarbonPoolObj(pool) {
     if (!pool || typeof pool !== 'object') return false;
     const text = `${pool.key || ''} ${pool.poolKey || ''} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
-    return text.includes('carbon') || text.includes('m670');
+    return text.includes('carbon') || text.includes('m670') || text.includes('m667');
   }
 
   function isArgonPoolObj(pool) {
     if (!pool || typeof pool !== 'object') return false;
     const text = `${pool.key || ''} ${pool.poolKey || ''} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
-    return text.includes('argon') || text.includes('m417') || text.includes('m668');
+    return text.includes('argon') || text.includes('m417') || text.includes('m668') || text.includes('m681');
+  }
+
+  function isHeliumPoolObj(pool) {
+    if (!pool || typeof pool !== 'object') return false;
+    const pk = String(pool.poolKey || pool.key || '').trim().toLowerCase();
+    if (pk === 'shared_gemini_main') return false;
+    const text = `${pk} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
+    return /helium|(?:^|[^a-z0-9])m55[6-9](?=$|[^0-9])/.test(text);
+  }
+
+  function extractExplicitPoolKey(modelInput) {
+    if (!modelInput || typeof modelInput !== 'object') return '';
+    return String(modelInput.poolKey || modelInput.sharedGroupKey || '').trim().toLowerCase();
+  }
+
+  function extractModelIdentityTokens(modelInput) {
+    const idTokens = new Set();
+    const labelTokens = new Set();
+    if (!modelInput) return { idTokens, labelTokens };
+    const pushClean = (set, raw) => {
+      const s = String(raw || '').trim().toLowerCase();
+      if (s) set.add(s);
+    };
+    if (typeof modelInput === 'string') {
+      pushClean(idTokens, modelInput);
+      pushClean(labelTokens, modelInput);
+      return { idTokens, labelTokens };
+    }
+    if (typeof modelInput === 'object') {
+      pushClean(idTokens, modelInput.modelId);
+      pushClean(idTokens, modelInput.modelOrAlias?.model);
+      pushClean(idTokens, modelInput.model);
+      pushClean(idTokens, modelInput.id);
+      pushClean(idTokens, modelInput.productKey);
+      pushClean(labelTokens, modelInput.productLabel);
+      pushClean(labelTokens, modelInput.label);
+    }
+    return { idTokens, labelTokens };
+  }
+
+  function findPoolByKeyExact(pools, activePool, targetKey) {
+    const want = String(targetKey || '').trim().toLowerCase();
+    if (!want) return null;
+    const hit = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === want);
+    if (hit) return hit;
+    if (activePool && String(activePool.poolKey || activePool.key || '').trim().toLowerCase() === want) {
+      return activePool;
+    }
+    return null;
+  }
+
+  function poolMatchesExactTokens(pool, tokens, includeLabels) {
+    if (!pool || typeof pool !== 'object' || !tokens || tokens.size === 0) return false;
+    const entries = [
+      ...(Array.isArray(pool.models) ? pool.models : []),
+      ...(Array.isArray(pool.modelIds) ? pool.modelIds : [])
+    ];
+    for (const entry of entries) {
+      if (!entry) continue;
+      if (typeof entry === 'string') {
+        if (tokens.has(entry.trim().toLowerCase())) return true;
+        continue;
+      }
+      if (typeof entry === 'object') {
+        const candidates = [
+          entry.modelId,
+          entry.modelOrAlias?.model,
+          entry.model,
+          entry.id,
+          entry.productKey
+        ];
+        if (includeLabels) {
+          candidates.push(entry.productLabel, entry.label);
+        }
+        for (const c of candidates) {
+          const norm = String(c || '').trim().toLowerCase();
+          if (norm && tokens.has(norm)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function findPoolByExactModel(pools, activePool, modelInput) {
+    const { idTokens, labelTokens } = extractModelIdentityTokens(modelInput);
+    if (idTokens.size === 0 && labelTokens.size === 0) return null;
+    const orderedPools = [
+      ...pools.filter(p => String(p.poolKey || p.key || '').trim().toLowerCase() !== 'shared_gemini_main'),
+      ...pools.filter(p => String(p.poolKey || p.key || '').trim().toLowerCase() === 'shared_gemini_main')
+    ];
+    if (idTokens.size > 0) {
+      const byId = orderedPools.find(p => poolMatchesExactTokens(p, idTokens, false));
+      if (byId) return byId;
+      if (activePool && poolMatchesExactTokens(activePool, idTokens, false)) return activePool;
+    }
+    if (labelTokens.size > 0) {
+      const byLabel = orderedPools.find(p => poolMatchesExactTokens(p, labelTokens, true));
+      if (byLabel) return byLabel;
+      if (activePool && poolMatchesExactTokens(activePool, labelTokens, true)) return activePool;
+    }
+    return null;
+  }
+
+  function isActiveModelAlignedWithCurrent(activeModel, currentModel, modelSig, curModelSig) {
+    if (!modelSig) return true;
+    if (!currentModel) return false;
+    if (curModelSig && modelSig === curModelSig) return true;
+    const a = extractModelIdentityTokens(activeModel);
+    const c = extractModelIdentityTokens(currentModel);
+    for (const tok of a.idTokens) {
+      if (c.idTokens.has(tok) || c.labelTokens.has(tok)) return true;
+    }
+    for (const tok of a.labelTokens) {
+      if (c.idTokens.has(tok) || c.labelTokens.has(tok)) return true;
+    }
+    return false;
   }
 
   function resolveCompactQuotaPool(view, activeModel) {
     const pools = Array.isArray(view?.pools) ? view.pools.filter(Boolean) : [];
+    const activePool = view?.activePool || null;
+    const currentModel = view?.currentModel || null;
     const modelSig = extractActiveModelSignal(activeModel);
-    const curModelSig = extractActiveModelSignal(view?.currentModel);
+    const curModelSig = extractActiveModelSignal(currentModel);
     const effectiveSig = modelSig || curModelSig;
+
+    const activePoolKey = extractExplicitPoolKey(activeModel);
+    if (activePoolKey) {
+      const byActiveKey = findPoolByKeyExact(pools, activePool, activePoolKey);
+      if (byActiveKey) return byActiveKey;
+    }
+
+    const currentPoolKey = extractExplicitPoolKey(currentModel);
+    const alignedWithCurrent = isActiveModelAlignedWithCurrent(activeModel, currentModel, modelSig, curModelSig);
+    if (currentPoolKey && alignedWithCurrent) {
+      const byCurrentKey = findPoolByKeyExact(pools, activePool, currentPoolKey);
+      if (byCurrentKey) return byCurrentKey;
+    }
+
+    if (activeModel) {
+      const byActiveExactModel = findPoolByExactModel(pools, activePool, activeModel);
+      if (byActiveExactModel) return byActiveExactModel;
+    }
+
+    if (currentModel && alignedWithCurrent) {
+      const byCurrentExactModel = findPoolByExactModel(pools, activePool, currentModel);
+      if (byCurrentExactModel) return byCurrentExactModel;
+    }
 
     if (effectiveSig && isCarbonModelSignal(effectiveSig)) {
       const carbonPool = pools.find(isCarbonPoolObj);
       if (carbonPool) return carbonPool;
-      if (view?.activePool && isCarbonPoolObj(view.activePool)) return view.activePool;
+      if (activePool && isCarbonPoolObj(activePool)) return activePool;
     }
     if (effectiveSig && isArgonModelSignal(effectiveSig)) {
       const argonPool = pools.find(isArgonPoolObj);
       if (argonPool) return argonPool;
-      if (view?.activePool && isArgonPoolObj(view.activePool)) return view.activePool;
+      if (activePool && isArgonPoolObj(activePool)) return activePool;
+    }
+    if (effectiveSig && isHeliumModelSignal(effectiveSig)) {
+      const heliumPool = pools.find(isHeliumPoolObj);
+      if (heliumPool) return heliumPool;
+      if (activePool && isHeliumPoolObj(activePool)) return activePool;
     }
 
     if (effectiveSig && isClaudeModelSignal(effectiveSig)) {
       const claudeFromList = pools.find(isClaudePoolObj);
       if (claudeFromList) return claudeFromList;
-      if (view?.activePool && isClaudePoolObj(view.activePool)) return view.activePool;
+      if (activePool && isClaudePoolObj(activePool)) return activePool;
     }
 
     if (effectiveSig && isGeminiModelSignal(effectiveSig) && !isClaudeModelSignal(effectiveSig)) {
       const mainExact = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === 'shared_gemini_main');
       if (mainExact) return mainExact;
-      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && !isCarbonPoolObj(p) && !isArgonPoolObj(p) && /gemini|helium|hydrogen/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
+      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && !isCarbonPoolObj(p) && !isArgonPoolObj(p) && !isHeliumPoolObj(p) && /gemini|helium|hydrogen/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
       if (geminiFromList) return geminiFromList;
     }
 
-    const currentPoolKey = String(view?.currentModel?.poolKey || '').trim().toLowerCase();
     if (currentPoolKey && pools.length > 0) {
-      const byCurrent = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === currentPoolKey);
-      if (byCurrent) return byCurrent;
+      const byCurrentFallback = findPoolByKeyExact(pools, activePool, currentPoolKey);
+      if (byCurrentFallback) return byCurrentFallback;
     }
 
-    return view?.activePool || pools[0] || null;
+    return activePool || pools[0] || null;
   }
 
   function resolveBucketResetAtMs(bucket) {
@@ -3439,10 +3588,82 @@
     return true;
   }
 
+  function resolveDeepActiveElement(doc) {
+    let cur = doc?.activeElement || null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 12) {
+      cur = cur.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cur;
+  }
+
+  function hasActiveFocusMarker(node) {
+    if (!node || typeof node !== 'object') return false;
+    if (typeof node.getAttribute === 'function') {
+      if (
+        node.getAttribute('data-focused') === 'true'
+        || node.getAttribute('data-active') === 'true'
+        || node.getAttribute('data-pane-active') === 'true'
+        || node.getAttribute('data-active-pane') === 'true'
+        || node.getAttribute('aria-current') === 'true'
+      ) {
+        return true;
+      }
+    }
+    if (node.classList && typeof node.classList.contains === 'function') {
+      if (
+        node.classList.contains('is-focused')
+        || node.classList.contains('is-active')
+        || node.classList.contains('focused')
+        || node.classList.contains('active-pane')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function selectPreferredOverviewPanel(doc, visiblePanels) {
+    if (visiblePanels.length <= 1) return visiblePanels[0] || null;
+
+    const activeEl = resolveDeepActiveElement(doc);
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+      const directHit = visiblePanels.find((panel) => panel === activeEl || panel.contains?.(activeEl));
+      if (directHit) return directHit;
+
+      let ancestor = activeEl.parentElement || activeEl.parentNode || activeEl.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+        const contained = visiblePanels.filter((panel) => ancestor.contains?.(panel));
+        if (contained.length === 1) return contained[0];
+        if (contained.length > 1) break;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    for (const panel of visiblePanels) {
+      if (hasActiveFocusMarker(panel)) return panel;
+      let ancestor = panel.parentElement || panel.parentNode || panel.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 24) {
+        const contained = visiblePanels.filter((p) => ancestor.contains?.(p));
+        if (contained.length > 1) break;
+        if (hasActiveFocusMarker(ancestor)) return panel;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    return visiblePanels[0];
+  }
+
   function findOverviewMountTarget(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
     const panels = Array.from(doc.querySelectorAll('[data-testid="overview-panel"]'));
-    const visiblePanel = panels.find(isVisibleElement) || panels[0] || null;
+    const visiblePanels = panels.filter(isVisibleElement);
+    const visiblePanel = selectPreferredOverviewPanel(doc, visiblePanels) || panels[0] || null;
     if (!visiblePanel) return null;
 
     const overviewCard = visiblePanel.querySelector?.('[data-testid="overview-panel-overview-card"]') || null;
@@ -12952,6 +13173,7 @@
     buildConversationDetailsContextFromModel,
     buildCompactContextModel,
     buildCompactQuotaModel,
+    resolveCompactQuotaPool,
     createContextFileViewerController,
     renderContextFileViewerDom,
     findOverviewMountTarget,

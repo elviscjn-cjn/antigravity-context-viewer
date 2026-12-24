@@ -484,24 +484,6 @@ function createSidebarAccountController(deps = {}) {
     if (pools.length === 0) return empty;
 
     const isPermittedPool = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
-    const curPoolKey = quotaView?.currentModel?.poolKey || null;
-    const matchedCurPool = curPoolKey ? (pools.find((p) => p?.poolKey === curPoolKey) || null) : null;
-    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main' && isPermittedPool(p))
-      || pools.find(isPermittedPool)
-      || pools[0]
-      || null;
-    const pool = matchedCurPool || fallbackPool || null;
-    const isFallbackPool = Boolean(!matchedCurPool && pool && (curPoolKey || !quotaView?.currentModel?.poolKey));
-    if (!pool || !isPermittedPool(pool)) {
-      return {
-        ...empty,
-        poolKey: String(pool?.poolKey || ''),
-        poolTitle: String(pool?.title || pool?.poolName || ''),
-        isFallbackPool
-      };
-    }
-
-    const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
     const match5h = (b) => {
       const wk = String(b?.windowKey || '').toLowerCase();
       const ws = String(b?.windowShort || '').toLowerCase();
@@ -514,15 +496,74 @@ function createSidebarAccountController(deps = {}) {
       const bid = String(b?.bucketId || '').toLowerCase();
       return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
     };
-    const b5h = buckets.find(match5h) || null;
-    const bWeekly = buckets.find(matchWeekly) || null;
     const parsePct = (bucket) => {
       const raw = bucket?.remainingFraction;
       if (raw === null || raw === undefined || typeof raw === 'boolean' || raw === '' || !Number.isFinite(Number(raw))) return null;
       return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
     };
-    const pct5h = parsePct(b5h);
-    const pctWeekly = parsePct(bWeekly);
+    const inspectPoolBuckets = (targetPool) => {
+      if (!targetPool) {
+        return { permitted: false, b5h: null, bWeekly: null, pct5h: null, pctWeekly: null, hasAny: false };
+      }
+      const permitted = isPermittedPool(targetPool);
+      const buckets = Array.isArray(targetPool.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const b5h = buckets.find(match5h) || null;
+      const bWeekly = buckets.find(matchWeekly) || null;
+      const pct5h = permitted ? parsePct(b5h) : null;
+      const pctWeekly = permitted ? parsePct(bWeekly) : null;
+      return {
+        permitted,
+        b5h,
+        bWeekly,
+        pct5h,
+        pctWeekly,
+        hasAny: pct5h !== null || pctWeekly !== null
+      };
+    };
+
+    const curPoolKey = String(quotaView?.currentModel?.poolKey || '').trim();
+    const matchedCurPool = curPoolKey
+      ? (pools.find((p) => String(p?.poolKey || '').trim() === curPoolKey) || null)
+      : null;
+    const matchedCurInfo = inspectPoolBuckets(matchedCurPool);
+
+    const usableMainPool = pools.find((p) => {
+      if (String(p?.poolKey || '').trim() !== 'shared_gemini_main') return false;
+      const info = inspectPoolBuckets(p);
+      return info.permitted && info.hasAny;
+    }) || null;
+    const usableAnyPool = usableMainPool || pools.find((p) => {
+      const info = inspectPoolBuckets(p);
+      return info.permitted && info.hasAny;
+    }) || null;
+    const permittedFallbackPool = pools.find((p) => String(p?.poolKey || '').trim() === 'shared_gemini_main' && isPermittedPool(p))
+      || pools.find(isPermittedPool)
+      || null;
+
+    let pool = null;
+    if (matchedCurPool && matchedCurInfo.permitted && matchedCurInfo.hasAny) {
+      pool = matchedCurPool;
+    } else if (usableAnyPool) {
+      pool = usableAnyPool;
+    } else if (matchedCurPool && matchedCurInfo.permitted) {
+      pool = matchedCurPool;
+    } else {
+      pool = permittedFallbackPool || matchedCurPool || pools[0] || null;
+    }
+
+    const resolvedPoolKey = String(pool?.poolKey || '').trim();
+    const isFallbackPool = Boolean(curPoolKey && resolvedPoolKey && resolvedPoolKey !== curPoolKey);
+    const resolvedInfo = inspectPoolBuckets(pool);
+    if (!pool || !resolvedInfo.permitted) {
+      return {
+        ...empty,
+        poolKey: resolvedPoolKey,
+        poolTitle: String(pool?.title || pool?.poolName || ''),
+        isFallbackPool
+      };
+    }
+
+    const { b5h, bWeekly, pct5h, pctWeekly, hasAny } = resolvedInfo;
 
     let credits = null;
     const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
@@ -540,13 +581,13 @@ function createSidebarAccountController(deps = {}) {
     }
 
     return {
-      hasAny: pct5h !== null || pctWeekly !== null,
+      hasAny,
       pct5h,
       pctWeekly,
-      poolKey: String(pool.poolKey || ''),
+      poolKey: resolvedPoolKey,
       poolTitle: String(pool.title || pool.poolName || ''),
       currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
-      currentModelPoolKey: String(curPoolKey || ''),
+      currentModelPoolKey: curPoolKey,
       isFallbackPool,
       reset5h: String(b5h?.countdownText || b5h?.resetTimeText || ''),
       resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || ''),
