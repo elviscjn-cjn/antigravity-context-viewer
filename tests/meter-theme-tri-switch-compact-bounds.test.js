@@ -94,19 +94,19 @@ class CdpClient {
 
 test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称关系', () => {
   const mod = loadThemeTriSwitchModule();
-  assert.equal(mod.TRACK_W, 296, 'TRACK_W 必须收窄为 296');
-  assert.equal(mod.TRACK_H, 112, 'TRACK_H 必须为 112');
+  assert.equal(mod.TRACK_W, 282, 'TRACK_W 必须为 282');
+  assert.equal(mod.TRACK_H, 118, 'TRACK_H 必须为 118');
   assert.equal(mod.THUMB_W, 88, 'THUMB_W 必须为 88');
-  assert.equal(mod.THUMB_H, 96, 'THUMB_H 必须为 96');
-  assert.equal(mod.TRAVEL_PX, mod.TRACK_W - 16 - mod.THUMB_W, 'TRAVEL_PX 必须等于 TRACK_W - 16 - THUMB_W');
-  assert.equal(mod.TRAVEL_PX, 192, 'TRAVEL_PX 必须为 192');
-  assert.equal(mod.CANVAS_CSS, 68, 'CANVAS_CSS 必须为 68');
-  assert.equal(mod.ZOOM, 0.19, 'ZOOM 必须为 0.19');
-  assert.equal(Math.round(mod.TRACK_W * mod.ZOOM), 56, '外部宽度必须为 56px');
-  assert.equal(Math.round(mod.TRACK_H * mod.ZOOM), 21, '外部高度必须为 21px');
+  assert.equal(mod.THUMB_H, 100, 'THUMB_H 必须为 100');
+  assert.equal(mod.TRAVEL_PX, mod.TRACK_W - 18 - mod.THUMB_W, 'TRAVEL_PX 必须等于 TRACK_W - 18 - THUMB_W');
+  assert.equal(mod.TRAVEL_PX, 176, 'TRAVEL_PX 必须为 176');
+  assert.equal(mod.CANVAS_CSS, 72, 'CANVAS_CSS 必须为 72');
+  assert.equal(mod.ZOOM, 0.22, 'ZOOM 必须为 0.22');
+  assert.equal(Math.round(mod.TRACK_W * mod.ZOOM), 62, '外部宽度必须为 62px');
+  assert.equal(Math.round(mod.TRACK_H * mod.ZOOM), 26, '外部高度必须为 26px');
 
-  const pad = 8;
-  const stopHintPad = 4;
+  const pad = 9;
+  const stopHintPad = 9;
   const cellW = (mod.TRACK_W - stopHintPad * 2) / 3;
   const thumbCenters = [
     pad + mod.THUMB_W / 2,
@@ -118,20 +118,20 @@ test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称�
     stopHintPad + cellW * 1.5,
     stopHintPad + cellW * 2.5
   ];
-  assert.deepEqual(thumbCenters, [52, 148, 244], '三档滑块中心应为 52 / 148 / 244');
+  assert.deepEqual(thumbCenters, [53, 141, 229], '三档滑块中心应为 53 / 141 / 229');
   assert.deepEqual(hintCenters, thumbCenters, '三档提示图标格中心应与滑块中心 0.0px 同心重合');
-  assert.equal(pad + mod.TRAVEL_PX + mod.THUMB_W, mod.TRACK_W - pad, '右档右缘应与轨道右侧对称留白 8px');
-  assert.equal(pad + mod.THUMB_H + pad, mod.TRACK_H, '上下留白各 8px 应严格等于 TRACK_H');
+  assert.equal(pad + mod.TRAVEL_PX + mod.THUMB_W, mod.TRACK_W - pad, '右档右缘应与轨道右侧对称留白 9px');
+  assert.equal(pad + mod.THUMB_H + pad, mod.TRACK_H, '上下留白各 9px 应严格等于 TRACK_H');
 
   assert.match(SWITCH_SRC, /:host\s*\{[^}]*margin-left:\s*2px;/);
-  assert.match(SWITCH_SRC, /\.stop-hints\s*\{[^}]*padding:\s*0 4px;/);
-  assert.match(SWITCH_SRC, /\.stop-hint svg\s*\{\s*width:\s*38px;\s*height:\s*38px;/);
-  assert.match(SWITCH_SRC, /\.anchor\s*\{[^}]*top:\s*8px;\s*left:\s*8px;/);
-  assert.match(SWITCH_SRC, /\.bloom\s*\{[^}]*inset:\s*-8px;\s*border-radius:\s*34px;/);
-  assert.match(SWITCH_SRC, /\.halo\s*\{[^}]*border-radius:\s*29px;/);
-  assert.match(SWITCH_SRC, /\.crisp\s*\{[^}]*border-radius:\s*27\.5px;/);
-  assert.match(SWITCH_SRC, /\.body\s*\{[^}]*border-radius:\s*26px;/);
-  assert.match(SWITCH_SRC, /\.reflect\s*\{[^}]*border-radius:\s*26px;/);
+  assert.match(SWITCH_SRC, /\.stop-hints\s*\{[^}]*padding:\s*0 9px;/);
+  assert.match(SWITCH_SRC, /\.stop-hint svg\s*\{\s*width:\s*42px;\s*height:\s*42px;/);
+  assert.match(SWITCH_SRC, /\.anchor\s*\{[^}]*top:\s*9px;\s*left:\s*9px;/);
+  assert.match(SWITCH_SRC, /\.bloom\s*\{[^}]*inset:\s*-8px;\s*border-radius:\s*40px;/);
+  assert.match(SWITCH_SRC, /\.halo\s*\{[^}]*border-radius:\s*35px;/);
+  assert.match(SWITCH_SRC, /\.crisp\s*\{[^}]*border-radius:\s*33\.5px;/);
+  assert.match(SWITCH_SRC, /\.body\s*\{[^}]*border-radius:\s*32px;/);
+  assert.match(SWITCH_SRC, /\.reflect\s*\{[^}]*border-radius:\s*32px;/);
 
   const mountFnIdx = MAIN_SRC.indexOf('function ensureMenuBarThemeSwitch()');
   assert.ok(mountFnIdx > 0, '必须存在 ensureMenuBarThemeSwitch');
@@ -139,7 +139,7 @@ test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称�
   assert.match(mountFnSlice, /menuBarThemeSwitch\.host\.style\.marginLeft\s*=\s*'0px';/);
 });
 
-test('2. 粒子点阵在 CANVAS_CSS=68 内渲染无裁切且三档节点完整', () => {
+test('2. 粒子点阵在 CANVAS_CSS=72 内渲染无裁切且三档节点完整', () => {
   const mod = loadThemeTriSwitchModule();
   const drawn = [];
   const ctx = {
@@ -163,7 +163,7 @@ test('2. 粒子点阵在 CANVAS_CSS=68 内渲染无裁切且三档节点完整',
   }
 });
 
-test('3. 模拟 256px 左侧栏与 search right=182px 顶栏挂载实测 left=186px / right=242px < 256px 且三档点击拖拽正常', async (t) => {
+test('3. 模拟 256px 左侧栏与 search right=182px 顶栏挂载实测 left=186px / right=248px < 256px 且三档点击拖拽正常', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
     t.skip('未检测到本机 Chrome/Edge，跳过真实 Chromium 几何验收');
@@ -278,9 +278,9 @@ test('3. 模拟 256px 左侧栏与 search right=182px 顶栏挂载实测 left=18
     assert.equal(Math.round(metrics.searchRight), 182, `搜索按钮右缘应为 182px，实测 ${metrics.searchRight}`);
     assert.equal(Math.round(metrics.sidebarRight), 256, `侧栏右边界应为 256px，实测 ${metrics.sidebarRight}`);
     assert.equal(Math.round(metrics.host.left), 186, `开关左缘应为 186px，实测 ${metrics.host.left}`);
-    assert.equal(Math.round(metrics.host.width), 56, `开关宽度应为 56px，实测 ${metrics.host.width}`);
-    assert.equal(Math.round(metrics.host.height), 21, `开关高度应为 21px，实测 ${metrics.host.height}`);
-    assert.equal(Math.round(metrics.host.right), 242, `开关右缘应为 242px，实测 ${metrics.host.right}`);
+    assert.equal(Math.round(metrics.host.width), 62, `开关宽度应为 62px，实测 ${metrics.host.width}`);
+    assert.equal(Math.round(metrics.host.height), 26, `开关高度应为 26px，实测 ${metrics.host.height}`);
+    assert.equal(Math.round(metrics.host.right), 248, `开关右缘应为 248px，实测 ${metrics.host.right}`);
     assert.ok(metrics.host.right < metrics.sidebarRight, `开关右缘(${metrics.host.right})必须小于侧栏边界(${metrics.sidebarRight})`);
     assert.ok(metrics.nonTransparentPixels > 100, `粒子点阵画布必须有可见渲染像素，实测 ${metrics.nonTransparentPixels}`);
 

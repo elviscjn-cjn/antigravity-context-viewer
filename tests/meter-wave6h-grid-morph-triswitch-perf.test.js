@@ -556,7 +556,7 @@ function createMorphAndTriMockEnv({ reducedMotion = false } = {}) {
       hasPointerCapture(pid) { return el._capturedPid === pid; },
       releasePointerCapture(pid) { if (el._capturedPid === pid) el._capturedPid = null; },
       getBoundingClientRect() {
-        return { left: 10, top: 6, width: 56, height: 21, right: 66, bottom: 27 };
+        return { left: 10, top: 6, width: 62, height: 26, right: 72, bottom: 32 };
       },
       matches(sel) {
         return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((part) => {
@@ -1101,7 +1101,7 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   const optAuto = sr.querySelector('.stop-hint[data-stop="auto"]');
   const optLight = sr.querySelector('.stop-hint[data-stop="light"]');
 
-  assert.equal(anchor.style.transform, 'translate3d(96.00px, 0, 0)', '跟随系统初始滑块必须定位在中间 96px translate3d');
+  assert.equal(anchor.style.transform, 'translate3d(88.00px, 0, 0)', '跟随系统初始滑块必须定位在中间 88px translate3d');
   assert.match(styleText, /\.stop-hint:active:not\(\[data-active="true"\]\)[\s\S]{0,140}scale\(0\.91\)/, '选项必须具备 :active 微缩放反馈');
   assert.equal(optAuto.getAttribute('role'), 'radio');
   assert.equal(optAuto.getAttribute('aria-checked'), 'true');
@@ -1109,14 +1109,14 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   assert.equal(optDark.getAttribute('tabindex'), '-1');
   assert.equal(optLight.getAttribute('tabindex'), '-1');
 
-  track.dispatchEvent({ type: 'pointerdown', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60 });
+  track.dispatchEvent({ type: 'pointerdown', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 66 });
   assert.equal(optLight.getAttribute('data-pressed'), 'true');
-  track.dispatchEvent({ type: 'pointerup', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60 });
+  track.dispatchEvent({ type: 'pointerup', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 66 });
   assert.equal(optLight.getAttribute('data-pressed'), null);
   assert.equal(sw.getState().mode, 'light');
   anchor.getAnimations().forEach((a) => a.finishNow());
   env.flushRafs(Date.now() + 600);
-  assert.equal(anchor.style.transform, 'translate3d(192.00px, 0, 0)');
+  assert.equal(anchor.style.transform, 'translate3d(176.00px, 0, 0)');
 
   optLight.focus();
   optLight.dispatchEvent({ type: 'keydown', key: 'Home' });
