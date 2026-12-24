@@ -1023,3 +1023,198 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.doesNotMatch(hstripSrc, /'Scroll left'|'Scroll right'|"Scroll left"|"Scroll right"/);
   assert.doesNotMatch(hstripSrc, /translateY\(-50%\)/, 'hstrip-nav buttons must not use translateY(-50%) that gets overridden into a downward sink by ui-feedback button:active');
 });
+
+test('状态筛选结果面板 (.ag-sb-filter-results) × 批量管理联动：可勾选/全选/反选/Shift连选且不误跳会话，批量改态后自动清理离筛选中项', async (t) => {
+  const batchUiMod = require('../src/renderer/session-batch-manager.js');
+  const { doc } = createMiniDom();
+  const winListeners = new Map();
+  let navTriggered = 0;
+  const win = {
+    location: { pathname: '/c/s1' },
+    history: {
+      pushState() { navTriggered += 1; }
+    },
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      winListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev) {
+      const set = winListeners.get(ev?.type);
+      if (set) {
+        for (const fn of Array.from(set)) fn(ev);
+      }
+    },
+    matchMedia: () => ({ matches: false })
+  };
+
+  // 构造带虚拟列表 [data-index] 的宿主侧栏结构（触发 sidebar-status 独立覆盖结果面板模式）
+  const leftAside = doc.createElement('aside');
+  leftAside.setAttribute('data-testid', 'left-sidebar');
+  const sidebarHostWrap = doc.createElement('div');
+  const sidebarList = doc.createElement('div');
+  sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
+  sidebarList.style.overflowY = 'auto';
+
+  const makeVirtualRow = (idx, id, title) => {
+    const slot = doc.createElement('div');
+    slot.setAttribute('data-index', String(idx));
+    const row = doc.createElement('div');
+    row.setAttribute('data-testid', 'conversation-row-sidebar');
+    row.setAttribute('data-cascade-id', id);
+    const link = doc.createElement('a');
+    link.setAttribute('href', `/c/${id}`);
+    link.addEventListener('click', (ev) => {
+      ev?.preventDefault?.();
+      navTriggered += 1;
+    });
+    const titleSpan = doc.createElement('span');
+    titleSpan.setAttribute('data-testid', 'conversation-title');
+    titleSpan.className = 'truncate';
+    titleSpan.textContent = title;
+    link.appendChild(titleSpan);
+    row.appendChild(link);
+    slot.appendChild(row);
+    return slot;
+  };
+
+  const seedList = [
+    ['s1', '已完成会话 1'],
+    ['s2', '已完成会话 2'],
+    ['s3', '已完成会话 3'],
+    ['s4', '待办会话 4'],
+    ['s5', '阻塞会话 5']
+  ];
+  seedList.forEach(([id, title], idx) => {
+    sidebarList.appendChild(makeVirtualRow(idx, id, title));
+  });
+  sidebarHostWrap.appendChild(sidebarList);
+  leftAside.appendChild(sidebarHostWrap);
+  doc.body.appendChild(leftAside);
+
+  let statusMap = {
+    s1: { status: 'completed', updatedAt: 3000, source: 'manual' },
+    s2: { status: 'completed', updatedAt: 2000, source: 'manual' },
+    s3: { status: 'completed', updatedAt: 1000, source: 'manual' },
+    s4: { status: 'todo', updatedAt: 4000, source: 'manual' },
+    s5: { status: 'blocked', updatedAt: 5000, source: 'manual' }
+  };
+
+  let filterUpdatedEvents = 0;
+  let customEventFired = 0;
+  win.addEventListener('ag-sidebar-filter-rendered', () => { customEventFired += 1; });
+
+  let batchCtrl = null;
+  const sidebarCtrl = AGSidebarStatus.createSidebarStatusController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    theme: 'dark',
+    iconEnabled: true,
+    filterBarEnabled: true,
+    readStatusMap: () => statusMap,
+    getKnownUnarchivedSessionIds: () => ['s1', 's2', 's3', 's4', 's5'],
+    onFilterResultsUpdated: () => {
+      filterUpdatedEvents += 1;
+      batchCtrl?.sync?.();
+    }
+  });
+  sidebarCtrl.start();
+  t.after(() => sidebarCtrl.dispose());
+
+  batchCtrl = batchUiMod.createSessionBatchController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    theme: 'dark',
+    getSessionStatus: (sid) => statusMap[sid]?.status || null,
+    onBatchStatusApplied: ({ statusBySession }) => {
+      const nextMap = { ...statusMap };
+      for (const [sid, st] of Object.entries(statusBySession || {})) {
+        if (st) nextMap[sid] = { status: st, updatedAt: Date.now(), source: 'manual' };
+        else delete nextMap[sid];
+      }
+      statusMap = nextMap;
+      sidebarCtrl.refresh();
+    },
+    invokeBatchAction: async (payload) => {
+      if (payload.action === 'set_status') {
+        const statusBySession = {};
+        for (const sid of payload.sessionIds || []) statusBySession[sid] = payload.status;
+        return { ok: true, txId: 'tx_filter_status_1', status: payload.status, statusBySession, count: payload.sessionIds.length };
+      }
+      if (payload.action === 'transactions') return { ok: true, transactions: [] };
+      return { ok: true };
+    }
+  });
+  batchCtrl.mount();
+  t.after(() => batchCtrl.dispose());
+
+  // 1. 开启「已完成」状态过滤 -> 触发独立结果面板渲染 3 条 .ag-sb-result-row 且覆盖原生列表
+  sidebarCtrl.setSelectedStatuses(['completed']);
+  const resultsPanel = doc.querySelector('[data-testid="ag-sidebar-status-filter-results"]');
+  assert.ok(resultsPanel && resultsPanel.hidden === false, '筛选结果面板应处于可见态');
+  assert.ok(filterUpdatedEvents >= 1 && customEventFired >= 1, '渲染筛选结果面板后应触发同步回调与自定义事件');
+  const resultRows = Array.from(resultsPanel.querySelectorAll('[data-ag-sb-result-row="true"]'));
+  assert.equal(resultRows.length, 3);
+
+  // 2. 开启批量管理 -> 每条 .ag-sb-result-row 注入 <span role="checkbox">（严禁 button 嵌套 button）且位于状态图标左侧
+  batchCtrl.enterSelectionMode();
+  assert.equal(resultsPanel.getAttribute('data-ag-batch-mode'), 'true');
+  for (const r of resultRows) {
+    const cb = r.querySelector('[data-ag-batch-checkbox="true"]');
+    assert.ok(cb, '筛选结果行必须注入批量复选框');
+    assert.equal(cb.tagName, 'SPAN', 'button 行内复选框必须使用 span 避免非法嵌套 button');
+    assert.equal(cb.getAttribute('role'), 'checkbox');
+    assert.equal(cb.hidden, false);
+    assert.equal(r.firstChild, cb, '复选框应位于筛选结果行最左侧（状态图标之前）');
+  }
+
+  // 3. 单击筛选结果行直接选中，不误触发会话跳转；Shift 连选跨 3 行生效
+  resultRows[0].click();
+  assert.deepEqual(batchCtrl.getSelectedIds(), ['s1']);
+  assert.equal(resultRows[0].getAttribute('data-ag-batch-selected'), 'true');
+  assert.equal(navTriggered, 0, '批量模式下点击筛选结果行严禁触发会话导航');
+
+  resultRows[2].click({ shiftKey: true });
+  assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['s1', 's2', 's3']);
+  assert.equal(navTriggered, 0);
+
+  // 4. 反选与全选当前：严格仅作用于当前筛选可见的 3 条，绝不混选被覆盖的 s4 / s5
+  resultRows[1].click(); // 取消 s2，剩 s1, s3
+  batchCtrl.invertSelection();
+  assert.deepEqual(batchCtrl.getSelectedIds(), ['s2']);
+
+  batchCtrl.selectAllVisible();
+  assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['s1', 's2', 's3']);
+  assert.equal(batchCtrl.getSelectedIds().includes('s4'), false);
+  assert.equal(batchCtrl.getSelectedIds().includes('s5'), false);
+
+  // 5. 批量将选中的 s1, s2 改为 shipped -> 离开「已完成」筛选结果并自动清理离筛选中项，剩余 s3 仍在结果面板
+  batchCtrl.clearSelection();
+  resultRows[0].click();
+  resultRows[1].click();
+  const batchRes = await batchCtrl.executeStatusUpdateBatch('shipped');
+  assert.equal(batchRes.ok, true);
+  const remainRows = Array.from(resultsPanel.querySelectorAll('[data-ag-sb-result-row="true"]'));
+  assert.equal(remainRows.length, 1);
+  assert.equal(remainRows[0].getAttribute('data-cascade-id'), 's3');
+  assert.ok(remainRows[0].querySelector('[data-ag-batch-checkbox="true"]'), '刷新后剩余筛选结果行应自动保留复选框');
+  assert.deepEqual(batchCtrl.getSelectedIds(), [], '离开当前筛选结果的已选项应自动清理避免脏计数');
+
+  // 5b. 将最后剩余的 s3 也批量移出「已完成」-> 空筛选自动退出恢复完整侧栏，且 s3 不残留为幽灵选中
+  remainRows[0].click();
+  assert.deepEqual(batchCtrl.getSelectedIds(), ['s3']);
+  const batchClearLastRes = await batchCtrl.executeStatusUpdateBatch('shipped');
+  assert.equal(batchClearLastRes.ok, true);
+  assert.equal(resultsPanel.hidden, true, '所有匹配项移出筛选状态后应自动退出空筛选恢复完整侧栏');
+  assert.deepEqual(batchCtrl.getSelectedIds(), [], '空筛选自动关闭时原离筛会话应同步清理，不得残留幽灵选中');
+
+  // 6. 清除状态过滤 -> 恢复原生列表全选 5 条会话
+  sidebarCtrl.clearFilter();
+  assert.equal(resultsPanel.hidden, true);
+  batchCtrl.selectAllVisible();
+  assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['s1', 's2', 's3', 's4', 's5']);
+});

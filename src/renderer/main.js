@@ -2397,6 +2397,122 @@
     notifySessionStatusChanged(sid, null);
     return true;
   }
+  function applySessionStatusBatch(statusBySession, opts = {}) {
+    const richMap = (opts.statusEntriesBySession && typeof opts.statusEntriesBySession === 'object' && !Array.isArray(opts.statusEntriesBySession))
+      ? opts.statusEntriesBySession
+      : null;
+    const sourceObj = (richMap && Object.keys(richMap).length > 0)
+      ? richMap
+      : ((statusBySession && typeof statusBySession === 'object' && !Array.isArray(statusBySession)) ? statusBySession : null);
+    if (!sourceObj) return false;
+    const entries = Object.entries(sourceObj);
+    if (entries.length === 0) return false;
+    const map = readSessionStatusMap();
+    const nowMs = Date.now();
+    const isUndo = opts.action === 'undo_status';
+    const activeSid = normalizeSessionStatusId(
+      (typeof resolveActiveConversationIdForStatusPill === 'function' ? resolveActiveConversationIdForStatusPill() : '')
+      || state.route
+      || ''
+    );
+    let activeTouched = false;
+    let mutated = false;
+    const updates = [];
+
+    for (const [rawId, rawVal] of entries) {
+      const sid = normalizeSessionStatusId(rawId);
+      if (!sid) continue;
+      const isObjVal = Boolean(rawVal && typeof rawVal === 'object' && !Array.isArray(rawVal));
+      const rawStatus = isObjVal ? rawVal.status : rawVal;
+      const isClear = rawStatus === null || rawStatus === undefined || rawStatus === '' || String(rawStatus).trim().toLowerCase() === 'none';
+      const nextStatus = isClear
+        ? null
+        : ((typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
+          ? AGStatusPill.normalizeStatus(rawStatus, { allowNone: true })
+          : String(rawStatus).trim().toLowerCase());
+      if (!isClear && (!nextStatus || nextStatus === 'none')) continue;
+
+      for (const key of Object.keys(map)) {
+        if (normalizeSessionStatusId(key) === sid) {
+          delete map[key];
+          mutated = true;
+        }
+      }
+      if (nextStatus) {
+        const hasValidTs = Boolean(
+          isObjVal
+          && rawVal.updatedAt !== null
+          && rawVal.updatedAt !== undefined
+          && rawVal.updatedAt !== ''
+          && Number.isFinite(Number(rawVal.updatedAt))
+          && Number(rawVal.updatedAt) > 0
+        );
+        const entryUpdatedAt = hasValidTs ? Math.round(Number(rawVal.updatedAt)) : nowMs;
+        const rawSrc = (isObjVal && typeof rawVal.source === 'string') ? rawVal.source.trim().toLowerCase() : '';
+        const entrySource = isUndo
+          ? ((rawSrc === 'auto' || rawSrc === 'manual') ? rawSrc : '')
+          : 'manual';
+        const entryReason = normalizeAutoStatusReason(isObjVal ? rawVal.reason : '', entrySource);
+        map[sid] = entrySource
+          ? (entryReason ? { status: nextStatus, updatedAt: entryUpdatedAt, source: entrySource, reason: entryReason } : { status: nextStatus, updatedAt: entryUpdatedAt, source: entrySource })
+          : { status: nextStatus, updatedAt: entryUpdatedAt };
+        mutated = true;
+        if (isUndo && entrySource === 'auto') {
+          const rt = getOrCreateAutoStatusRuntime(sid);
+          if (rt) {
+            rt.manualLock = false;
+            rt.manualLockEpoch = -1;
+            rt.manualClearedWhileIdle = false;
+            rt.lastAutoStatus = nextStatus;
+            rt.lastAutoReason = entryReason;
+          }
+        } else {
+          markSessionStatusManualOverride(sid);
+        }
+      } else if (isUndo) {
+        const rt = getOrCreateAutoStatusRuntime(sid);
+        if (rt) {
+          rt.manualLock = false;
+          rt.manualLockEpoch = -1;
+          rt.manualClearedWhileIdle = false;
+          rt.lastAutoStatus = null;
+          rt.lastAutoReason = '';
+        }
+      } else {
+        markSessionStatusManualClear(sid);
+      }
+      if (activeSid && sameRouteId(sid, activeSid)) {
+        activeTouched = true;
+      }
+      updates.push({ sessionId: sid, status: nextStatus });
+    }
+
+    if (mutated || updates.length > 0) {
+      writeSessionStatusMap(map, { persist: opts.persist !== false });
+    }
+    if (activeTouched) {
+      lastStatusPillSyncSig = '';
+      try { syncSessionStatusPill({ force: true, skipAutoStatus: true }); } catch { }
+    }
+    try {
+      if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
+        sidebarStatusCtrl.refresh();
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('ag-session-status-changed', {
+          detail: { batch: true, action: opts.action || 'set_status', updates }
+        }));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__agRsiProductivityCtrls?.batch?.sync) {
+        window.__agRsiProductivityCtrls.batch.sync();
+      }
+    } catch { }
+    return true;
+  }
   let pluginToggleGate = null;
   let showComposerQuotaSummary = (() => {
     try {
@@ -49832,7 +49948,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       },
       readStatusMap: () => readSessionStatusMap(),
       getArchivedSessionIds: () => resolveKnownArchivedSessionIds(),
-      getQuickPinController: () => sidebarQuickPinCtrl
+      getQuickPinController: () => sidebarQuickPinCtrl,
+      onFilterResultsUpdated: () => {
+        try { window.__agRsiProductivityCtrls?.batch?.sync?.(); } catch { }
+      }
     });
     try { sidebarStatusCtrl.start(); } catch { }
     return sidebarStatusCtrl;
@@ -81972,6 +82091,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             getLang: getLangFn,
             entryVisible: Boolean(sidebarBatchManageEnabled),
             getCurrentSessionId: () => state.route || '',
+            getSessionStatus: (sid) => readExplicitSessionStatusEntryForId(sid),
+            onBatchStatusApplied: (detail) => {
+              if (detail && (detail.statusEntriesBySession || detail.statusBySession)) {
+                applySessionStatusBatch(detail.statusBySession || {}, {
+                  statusEntriesBySession: detail.statusEntriesBySession || null,
+                  action: detail.action || 'set_status'
+                });
+              }
+            },
             invokeBatchAction: (payload) => invokePluginBackendRoute('/session-batch-action', payload),
             invokeBackend: (payload) => invokePluginBackendRoute('/session-batch-action', payload)
           });

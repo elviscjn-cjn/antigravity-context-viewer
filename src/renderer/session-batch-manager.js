@@ -3,6 +3,8 @@
 
   const STYLE_ID = 'ag-session-batch-manager-styles';
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const FILTER_RESULTS_SELECTOR = '[data-testid="ag-sidebar-status-filter-results"]';
+  const FILTER_RESULT_ROW_SELECTOR = '[data-ag-sb-result-row="true"]';
   const SIDEBAR_LIST_SELECTOR = '[data-testid="conversation-list-sidebar"]';
   const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
@@ -10,6 +12,28 @@
   const DEFAULT_UNDO_QUICK_SECONDS = 15;
   const MAX_ROW_CLICK_HANDLERS = 1500;
   const MUTATION_SYNC_DEBOUNCE_MS = 100;
+  const DEFAULT_STATUS_ORDER = Object.freeze([
+    'draft',
+    'todo',
+    'in_progress',
+    'in_review',
+    'completed',
+    'shipped',
+    'canceled',
+    'paused',
+    'blocked'
+  ]);
+  const FALLBACK_STATUS_LABELS = Object.freeze({
+    draft: 'Draft',
+    todo: 'To do',
+    in_progress: 'In progress',
+    in_review: 'In review',
+    completed: 'Completed',
+    shipped: 'Shipped',
+    canceled: 'Canceled',
+    paused: 'Paused',
+    blocked: 'Blocked'
+  });
 
   const SESSION_BATCH_I18N = Object.freeze({
     'zh-CN': Object.freeze({
@@ -24,12 +48,15 @@
       dockAria: '会话批量操作动作坞',
       actPin: '置顶',
       actUnpin: '取消置顶',
+      actStatus: '状态',
       actArchive: '归档',
       actTags: '标签',
       actExport: '导出',
       actHandoff: '交接简报',
       actMigrate: '跨项目迁移...',
       actDelete: '删除',
+      statusPanelTitle: '批量设置状态',
+      clearStatus: '清除状态',
       tagInputPlaceholder: '输入 #tag（多个用空格分隔）',
       tagApplyAdd: '添加标签',
       tagApplyRemove: '移除标签',
@@ -62,6 +89,8 @@
       historyUndoneTag: '已撤销',
       rowCheckboxAria: '勾选会话 {title}',
       feedbackPinOk: '已批量更新 {count} 个会话的置顶状态',
+      feedbackStatusOk: '已批量将 {count} 个会话状态设为「{status}」',
+      feedbackStatusClearedOk: '已批量清除 {count} 个会话的状态',
       feedbackArchiveOk: '已批量归档 {count} 个会话',
       feedbackTagsOk: '已批量更新 {count} 个会话的 #tag 标签',
       feedbackExportOk: '已批量导出 {count} 个会话 ({format})',
@@ -83,12 +112,15 @@
       dockAria: '工作階段批次操作塢',
       actPin: '置頂',
       actUnpin: '取消置頂',
+      actStatus: '狀態',
       actArchive: '封存',
       actTags: '標籤',
       actExport: '匯出',
       actHandoff: '交接簡報',
       actMigrate: '跨專案遷移...',
       actDelete: '刪除',
+      statusPanelTitle: '批次設定狀態',
+      clearStatus: '清除狀態',
       tagInputPlaceholder: '輸入 #tag（多個以空格分隔）',
       tagApplyAdd: '新增標籤',
       tagApplyRemove: '移除標籤',
@@ -121,6 +153,8 @@
       historyUndoneTag: '已復原',
       rowCheckboxAria: '勾選工作階段 {title}',
       feedbackPinOk: '已批次更新 {count} 個工作階段的置頂狀態',
+      feedbackStatusOk: '已批次將 {count} 個工作階段狀態設為「{status}」',
+      feedbackStatusClearedOk: '已批次清除 {count} 個工作階段的狀態',
       feedbackArchiveOk: '已批次封存 {count} 個工作階段',
       feedbackTagsOk: '已批次更新 {count} 個工作階段的 #tag 標籤',
       feedbackExportOk: '已批次匯出 {count} 個工作階段 ({format})',
@@ -142,12 +176,15 @@
       dockAria: 'Batch actions dock',
       actPin: 'Pin',
       actUnpin: 'Unpin',
+      actStatus: 'Status',
       actArchive: 'Archive',
       actTags: 'Tag',
       actExport: 'Export',
       actHandoff: 'Handoff brief',
       actMigrate: 'Migrate project...',
       actDelete: 'Delete',
+      statusPanelTitle: 'Set status',
+      clearStatus: 'Clear status',
       tagInputPlaceholder: 'Enter #tag (space separated)',
       tagApplyAdd: 'Add tags',
       tagApplyRemove: 'Remove',
@@ -180,6 +217,8 @@
       historyUndoneTag: 'Undone',
       rowCheckboxAria: 'Select conversation {title}',
       feedbackPinOk: 'Updated pin state for {count} conversations',
+      feedbackStatusOk: 'Updated status of {count} conversations to {status}',
+      feedbackStatusClearedOk: 'Cleared status for {count} conversations',
       feedbackArchiveOk: 'Archived {count} conversations',
       feedbackTagsOk: 'Updated #tag labels for {count} conversations',
       feedbackExportOk: 'Exported {count} conversations ({format})',
@@ -195,6 +234,8 @@
     multiSelect: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="m4.6 7 1.1 1.1 2-2.1"/><line x1="13" y1="7" x2="21" y2="7"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><line x1="13" y1="17" x2="21" y2="17"/></svg>',
     check: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
     pin: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>',
+    status: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/></svg>',
+    clearStatus: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>',
     archive: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>',
     tag: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>',
     exportDoc: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><polyline points="16 7 12 3 8 7"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -288,6 +329,42 @@
     return raw || fallbackId;
   }
 
+  function getStatusPillApi() {
+    if (typeof AGStatusPill !== 'undefined' && AGStatusPill) return AGStatusPill;
+    if (rootScope && rootScope.AGStatusPill) return rootScope.AGStatusPill;
+    if (typeof globalThis !== 'undefined' && globalThis.AGStatusPill) return globalThis.AGStatusPill;
+    return null;
+  }
+
+  function getStatusOrderSafe() {
+    const api = getStatusPillApi();
+    return (api && Array.isArray(api.STATUS_ORDER) && api.STATUS_ORDER.length > 0)
+      ? api.STATUS_ORDER
+      : DEFAULT_STATUS_ORDER;
+  }
+
+  function getStatusLabelSafe(statusKey, lang) {
+    const api = getStatusPillApi();
+    if (api && typeof api.getStatusLabel === 'function') {
+      try {
+        const lbl = api.getStatusLabel(statusKey, lang);
+        if (lbl) return lbl;
+      } catch { }
+    }
+    return FALLBACK_STATUS_LABELS[statusKey] || String(statusKey || '');
+  }
+
+  function buildStatusFaceSvgSafe(size = 14) {
+    const api = getStatusPillApi();
+    if (api && typeof api.buildFaceSvgInner === 'function') {
+      try {
+        const svg = api.buildFaceSvgInner(size);
+        if (svg) return svg;
+      } catch { }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>`;
+  }
+
   function isRowVisibleInCurrentFilter(row) {
     if (!row) return false;
     if (row.hidden === true) return false;
@@ -295,8 +372,25 @@
       if (row.getAttribute('data-ag-sb-filtered-out') === 'true') return false;
       if (row.getAttribute('data-ag-filtered-out') === 'true') return false;
       if (row.getAttribute('aria-hidden') === 'true') return false;
+      if (row.getAttribute('data-ag-sb-covered') === 'true') return false;
+      if (row.getAttribute('data-ag-sb-covered-child') === 'true') return false;
+      if (row.getAttribute('data-ag-sb-group-empty') === 'true') return false;
     }
     if (row.style && row.style.display === 'none') return false;
+    let cur = row.parentElement || row.parentNode;
+    let depth = 0;
+    while (cur && depth < 16) {
+      if (cur.hidden === true) return false;
+      if (cur.style && cur.style.display === 'none') return false;
+      if (typeof cur.getAttribute === 'function') {
+        if (cur.getAttribute('data-ag-sb-covered') === 'true') return false;
+        if (cur.getAttribute('data-ag-sb-covered-child') === 'true') return false;
+        if (cur.getAttribute('data-ag-sb-group-empty') === 'true') return false;
+        if (cur.getAttribute('aria-hidden') === 'true') return false;
+      }
+      cur = cur.parentElement || cur.parentNode;
+      depth += 1;
+    }
     return true;
   }
 
@@ -595,6 +689,174 @@
       .ag-sbm-subpanel[hidden] {
         display: none !important;
       }
+      .ag-sbm-status-panel {
+        gap: 5px;
+      }
+      .ag-sbm-status-title {
+        font-size: 11px;
+        color: var(--muted-foreground, #a1a1aa);
+        margin-right: 2px;
+        white-space: nowrap;
+      }
+      .ag-sbm-dock[data-theme="light"] .ag-sbm-status-title {
+        color: var(--muted-foreground, #52525b);
+      }
+      .ag-sbm-status-chip {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 8px 0 6px;
+        border-radius: 999px;
+        border: 1px solid var(--ag-status-pill-border, var(--border, rgba(128, 128, 128, 0.24)));
+        background: var(--ag-status-pill-bg, rgba(128, 128, 128, 0.10));
+        color: var(--ag-status-pill-text, inherit);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        will-change: transform, opacity;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-status-chip:hover {
+        opacity: 0.94;
+        transform: translate3d(0, -1px, 0);
+      }
+      .ag-sbm-status-chip:active {
+        transform: scale(0.95);
+      }
+      .ag-sbm-status-chip:focus-visible,
+      .ag-sbm-status-clear-btn:focus-visible {
+        outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+        outline-offset: 2px;
+      }
+      .ag-sbm-status-ico {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+      .ag-sbm-status-ico .ag-status-pill-svg {
+        width: 14px;
+        height: 14px;
+        display: block;
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope {
+        --ag-status-pill-bg: rgba(128, 128, 128, 0.12);
+        --ag-status-pill-text: var(--foreground, #ececef);
+        --ag-status-pill-accent: #8a8a94;
+        --ag-status-pill-border: rgba(255, 255, 255, 0.14);
+        --ag-status-pill-track: rgba(255, 255, 255, 0.18);
+        --ag-status-pill-inverse: #ffffff;
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="todo"] {
+        --ag-status-pill-bg: rgba(167, 139, 250, 0.14);
+        --ag-status-pill-accent: rgb(167, 139, 250);
+        --ag-status-pill-border: rgba(167, 139, 250, 0.30);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_progress"] {
+        --ag-status-pill-bg: rgba(251, 146, 60, 0.14);
+        --ag-status-pill-accent: #fb923c;
+        --ag-status-pill-border: rgba(251, 146, 60, 0.30);
+        --ag-status-pill-track: rgba(251, 146, 60, 0.24);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_review"] {
+        --ag-status-pill-bg: rgba(96, 165, 250, 0.14);
+        --ag-status-pill-accent: #60a5fa;
+        --ag-status-pill-border: rgba(96, 165, 250, 0.30);
+        --ag-status-pill-track: rgba(96, 165, 250, 0.24);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="completed"] {
+        --ag-status-pill-bg: rgba(34, 197, 94, 0.14);
+        --ag-status-pill-accent: #16a34a;
+        --ag-status-pill-border: rgba(34, 197, 94, 0.30);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="shipped"] {
+        --ag-status-pill-bg: rgba(236, 72, 153, 0.14);
+        --ag-status-pill-accent: #db2777;
+        --ag-status-pill-border: rgba(236, 72, 153, 0.30);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="paused"] {
+        --ag-status-pill-bg: rgba(245, 158, 11, 0.14);
+        --ag-status-pill-accent: #f59e0b;
+        --ag-status-pill-border: rgba(245, 158, 11, 0.30);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="blocked"] {
+        --ag-status-pill-bg: rgba(239, 68, 68, 0.14);
+        --ag-status-pill-accent: #ef4444;
+        --ag-status-pill-border: rgba(239, 68, 68, 0.30);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-theme="light"] {
+        --ag-status-pill-text: var(--foreground, #18181b);
+        --ag-status-pill-border: rgba(15, 23, 42, 0.16);
+      }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring,
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-progress-group,
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-face { opacity: 0; }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring-fill { fill: var(--ag-status-pill-accent); stroke: none; }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring-dashed,
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring-solid { fill: none; stroke: var(--ag-status-pill-accent); }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring-track { opacity: 1; fill: none; stroke: var(--ag-status-pill-track); }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-ring-arc { opacity: 1; fill: none; stroke: var(--ag-status-pill-accent); stroke-dasharray: 56.55; stroke-dashoffset: 27; transform: rotate(-90deg); transform-origin: 12px 12px; }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-stroke { fill: none; stroke: var(--ag-status-pill-accent); }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-dot { fill: var(--ag-status-pill-accent); }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-inverse-stroke { fill: none; stroke: var(--ag-status-pill-inverse); }
+      .ag-sbm-status-chip.ag-status-pill-scope .ag-status-pill-inverse-fill { fill: var(--ag-status-pill-inverse); }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="draft"] .ag-status-pill-ring-dashed { opacity: 1; }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="todo"] .ag-status-pill-ring-solid,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="canceled"] .ag-status-pill-ring-solid,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="paused"] .ag-status-pill-ring-solid,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="blocked"] .ag-status-pill-ring-solid { opacity: 1; }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-progress-group,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_review"] .ag-status-pill-progress-group { opacity: 1; }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_review"] .ag-status-pill-ring-arc { stroke-dashoffset: 14; }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="completed"] .ag-status-pill-ring-fill,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="shipped"] .ag-status-pill-ring-fill { opacity: 1; }
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="draft"] .ag-status-pill-face-draft,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="todo"] .ag-status-pill-face-todo,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-face-in-progress,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="in_review"] .ag-status-pill-face-in-review,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="completed"] .ag-status-pill-face-completed,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="shipped"] .ag-status-pill-face-shipped,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="canceled"] .ag-status-pill-face-canceled,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="paused"] .ag-status-pill-face-paused,
+      .ag-sbm-status-chip.ag-status-pill-scope[data-status="blocked"] .ag-status-pill-face-blocked { opacity: 1; }
+      .ag-sbm-status-clear-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(239, 68, 68, 0.30);
+        background: rgba(239, 68, 68, 0.08);
+        color: #ef4444;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        will-change: transform, opacity;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+      }
+      .ag-sbm-dock[data-theme="light"] .ag-sbm-status-clear-btn {
+        color: #dc2626;
+      }
+      .ag-sbm-status-clear-btn:hover {
+        opacity: 0.92;
+      }
+      .ag-sbm-status-clear-btn:active {
+        transform: scale(0.95);
+      }
       .ag-sbm-input {
         flex: 1 1 160px;
         min-width: 140px;
@@ -890,6 +1152,8 @@
         .ag-sbm-row-checkbox svg,
         .ag-sbm-dock,
         .ag-sbm-action-btn,
+        .ag-sbm-status-chip,
+        .ag-sbm-status-clear-btn,
         .ag-sbm-subpanel,
         .ag-sbm-modal-backdrop,
         .ag-sbm-modal-card,
@@ -901,6 +1165,8 @@
         .ag-sbm-mini-btn:active,
         .ag-sbm-row-checkbox:active,
         .ag-sbm-action-btn:active,
+        .ag-sbm-status-chip:active,
+        .ag-sbm-status-clear-btn:active,
         .ag-sbm-primary-btn:active {
           transform: none !important;
         }
@@ -964,6 +1230,12 @@
 
     const sidebarList = doc.querySelector(SIDEBAR_LIST_SELECTOR);
     if (sidebarList && sidebarList.parentElement && sidebarList.parentElement !== doc.body) {
+      const filterBar = typeof sidebarList.parentElement.querySelector === 'function'
+        ? sidebarList.parentElement.querySelector('[data-ag-sidebar-filter="bar"]')
+        : null;
+      if (filterBar && filterBar.parentElement === sidebarList.parentElement) {
+        return { mode: 'before', parent: sidebarList.parentElement, beforeNode: filterBar };
+      }
       return { mode: 'before', parent: sidebarList.parentElement, beforeNode: sidebarList };
     }
 
@@ -981,6 +1253,9 @@
 
   function resolveRowCheckboxInsertion(row) {
     if (!row) return null;
+    if (typeof row.getAttribute === 'function' && row.getAttribute('data-ag-sb-result-row') === 'true') {
+      return { parent: row, beforeNode: row.firstChild || null };
+    }
     if (typeof row.querySelector === 'function') {
       const titleEl = row.querySelector('[data-testid="conversation-title"], span.truncate, .truncate');
       if (titleEl && titleEl.parentElement) {
@@ -1037,6 +1312,7 @@
     let historyOpen = false;
     let undoCountdownTimer = null;
     let observer = null;
+    let filterRenderedHandler = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
     let batchActionBusy = false;
@@ -1056,12 +1332,15 @@
 
     let dockEl = null;
     let pinBtnEl = null;
+    let statusBtnEl = null;
     let archiveBtnEl = null;
     let tagsBtnEl = null;
     let exportBtnEl = null;
     let handoffBtnEl = null;
     let migrateBtnEl = null;
     let deleteBtnEl = null;
+    let statusPanelEl = null;
+    let statusPanelRenderSig = '';
     let tagPanelEl = null;
     let tagInputEl = null;
     let exportPanelEl = null;
@@ -1086,10 +1365,12 @@
     const boundRows = new WeakSet();
     const rowClickHandlers = new Map();
 
+    function getActiveLang() {
+      return typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang;
+    }
+
     function getCopy() {
-      return resolveBatchCopy(
-        typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang
-      );
+      return resolveBatchCopy(getActiveLang());
     }
 
     function resolveTheme() {
@@ -1108,13 +1389,39 @@
       doc.head.appendChild(style);
     }
 
-    function queryAllRows() {
+    function getActiveFilterResultsPanel() {
+      if (!doc || typeof doc.querySelector !== 'function') return null;
+      const panel = doc.querySelector(FILTER_RESULTS_SELECTOR);
+      if (!panel || panel.isConnected === false || panel.hidden === true) return null;
+      if (panel.style && panel.style.display === 'none') return null;
+      return panel;
+    }
+
+    function queryFilterResultRows() {
+      const panel = getActiveFilterResultsPanel();
+      if (!panel || typeof panel.querySelectorAll !== 'function') return [];
+      return Array.from(panel.querySelectorAll(FILTER_RESULT_ROW_SELECTOR) || []);
+    }
+
+    function queryNativeRows() {
       if (!doc || typeof doc.querySelectorAll !== 'function') return [];
       return Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
     }
 
+    function queryAllRows() {
+      const filterRows = queryFilterResultRows();
+      const nativeRows = queryNativeRows();
+      if (filterRows.length === 0) return nativeRows;
+      if (nativeRows.length === 0) return filterRows;
+      return [...filterRows, ...nativeRows];
+    }
+
     function queryVisibleRows() {
-      return queryAllRows().filter(isRowVisibleInCurrentFilter);
+      const panel = getActiveFilterResultsPanel();
+      if (panel) {
+        return queryFilterResultRows().filter(isRowVisibleInCurrentFilter);
+      }
+      return queryNativeRows().filter(isRowVisibleInCurrentFilter);
     }
 
     function getVisibleRowEntries() {
@@ -1189,8 +1496,10 @@
         : null;
 
       if (!cb) {
-        cb = doc.createElement('button');
-        cb.type = 'button';
+        const isButtonHost = String(row.tagName || '').toUpperCase() === 'BUTTON';
+        cb = doc.createElement(isButtonHost ? 'span' : 'button');
+        if (!isButtonHost) cb.type = 'button';
+        else cb.setAttribute('tabindex', '-1');
         cb.className = 'ag-sbm-row-checkbox';
         cb.setAttribute(CHECKBOX_ATTR, 'true');
         cb.setAttribute('data-testid', 'ag-batch-row-checkbox');
@@ -1201,6 +1510,7 @@
         cb.addEventListener('click', (ev) => {
           ev?.preventDefault?.();
           ev?.stopPropagation?.();
+          ev?.stopImmediatePropagation?.();
           handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
         });
 
@@ -1221,6 +1531,7 @@
           }
           ev?.preventDefault?.();
           ev?.stopPropagation?.();
+          ev?.stopImmediatePropagation?.();
           handleRowSelectionToggle(extractRowSessionId(row) || sid, ev);
         };
         row.addEventListener?.('click', onRowClick, true);
@@ -1339,6 +1650,57 @@
       selectToolsEl.setAttribute('data-open', selectionMode ? 'true' : 'false');
     }
 
+    function renderStatusSubpanel() {
+      if (!statusPanelEl || !doc) return;
+      const copy = getCopy();
+      const theme = resolveTheme();
+      const lang = getActiveLang();
+      const order = getStatusOrderSafe();
+      const sig = `${theme}|${lang}|${order.join(',')}`;
+      if (sig === statusPanelRenderSig && statusPanelEl.children && statusPanelEl.children.length > 0) {
+        return;
+      }
+      statusPanelRenderSig = sig;
+      statusPanelEl.innerHTML = '';
+
+      const titleEl = doc.createElement('span');
+      titleEl.className = 'ag-sbm-status-title';
+      titleEl.textContent = copy.statusPanelTitle;
+      statusPanelEl.appendChild(titleEl);
+
+      for (const stKey of order) {
+        const chip = doc.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ag-sbm-status-chip ag-status-pill-scope';
+        chip.setAttribute('data-batch-status', stKey);
+        chip.setAttribute('data-status', stKey);
+        chip.setAttribute('data-theme', theme);
+        chip.setAttribute('data-animated', 'false');
+        chip.setAttribute('data-testid', `ag-batch-status-${stKey}`);
+
+        const ico = doc.createElement('span');
+        ico.className = 'ag-sbm-status-ico';
+        ico.innerHTML = buildStatusFaceSvgSafe(14);
+
+        const lbl = doc.createElement('span');
+        lbl.textContent = getStatusLabelSafe(stKey, lang);
+
+        chip.appendChild(ico);
+        chip.appendChild(lbl);
+        chip.addEventListener('click', () => { void executeStatusUpdateBatch(stKey); });
+        statusPanelEl.appendChild(chip);
+      }
+
+      const clearBtn = doc.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ag-sbm-status-clear-btn';
+      clearBtn.setAttribute('data-batch-status', 'none');
+      clearBtn.setAttribute('data-testid', 'ag-batch-status-clear');
+      clearBtn.innerHTML = `${BATCH_ICONS_SVG.clearStatus}<span>${copy.clearStatus}</span>`;
+      clearBtn.addEventListener('click', () => { void executeStatusUpdateBatch(null); });
+      statusPanelEl.appendChild(clearBtn);
+    }
+
     function ensureActionDock() {
       if (!doc || !doc.body) return;
       if (!selectionMode && selectedIds.size === 0 && (!dockEl || dockEl.isConnected === false)) {
@@ -1370,6 +1732,12 @@
         pinBtnEl = makeDockBtn('pin', BATCH_ICONS_SVG.pin, copy.actPin);
         pinBtnEl.addEventListener('click', () => { void executeQuickPinBatch(); });
 
+        statusBtnEl = makeDockBtn('status', BATCH_ICONS_SVG.status, copy.actStatus);
+        statusBtnEl.addEventListener('click', () => {
+          activeSubpanel = activeSubpanel === 'status' ? '' : 'status';
+          syncUI();
+        });
+
         archiveBtnEl = makeDockBtn('archive', BATCH_ICONS_SVG.archive, copy.actArchive);
         archiveBtnEl.addEventListener('click', () => { void executeQuickArchiveBatch(); });
 
@@ -1396,12 +1764,19 @@
         deleteBtnEl.addEventListener('click', () => { void openConfirmDialog('delete'); });
 
         actionsRow.appendChild(pinBtnEl);
+        actionsRow.appendChild(statusBtnEl);
         actionsRow.appendChild(archiveBtnEl);
         actionsRow.appendChild(tagsBtnEl);
         actionsRow.appendChild(exportBtnEl);
         actionsRow.appendChild(handoffBtnEl);
         actionsRow.appendChild(migrateBtnEl);
         actionsRow.appendChild(deleteBtnEl);
+
+        statusPanelEl = doc.createElement('div');
+        statusPanelEl.className = 'ag-sbm-subpanel ag-sbm-status-panel';
+        statusPanelEl.setAttribute('data-testid', 'ag-batch-status-panel');
+        statusPanelEl.hidden = true;
+        statusPanelRenderSig = '';
 
         tagPanelEl = doc.createElement('div');
         tagPanelEl.className = 'ag-sbm-subpanel';
@@ -1453,6 +1828,7 @@
         }
 
         dockEl.appendChild(actionsRow);
+        dockEl.appendChild(statusPanelEl);
         dockEl.appendChild(tagPanelEl);
         dockEl.appendChild(exportPanelEl);
         doc.body.appendChild(dockEl);
@@ -1479,6 +1855,7 @@
       pinBtnEl?.setAttribute?.('data-next-pinned', allPinned ? 'false' : 'true');
 
       for (const [btnRef, labelVal] of [
+        [statusBtnEl, copy.actStatus],
         [archiveBtnEl, copy.actArchive],
         [tagsBtnEl, copy.actTags],
         [exportBtnEl, copy.actExport],
@@ -1489,11 +1866,15 @@
         const lblNode = btnRef?.querySelector?.('[data-role="label"]');
         if (lblNode) lblNode.textContent = labelVal;
       }
-      for (const btnRef of [pinBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
+      for (const btnRef of [pinBtnEl, statusBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
         if (btnRef) btnRef.disabled = batchActionBusy;
       }
       if (dockEl) dockEl.setAttribute('aria-busy', batchActionBusy ? 'true' : 'false');
 
+      if (statusPanelEl) {
+        statusPanelEl.hidden = activeSubpanel !== 'status';
+        if (activeSubpanel === 'status') renderStatusSubpanel();
+      }
       if (tagPanelEl) tagPanelEl.hidden = activeSubpanel !== 'tags';
       if (exportPanelEl) exportPanelEl.hidden = activeSubpanel !== 'export';
     }
@@ -1792,7 +2173,7 @@
     }
 
     function syncDockBusyVisuals() {
-      for (const btnRef of [pinBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
+      for (const btnRef of [pinBtnEl, statusBtnEl, archiveBtnEl, tagsBtnEl, exportBtnEl, handoffBtnEl, migrateBtnEl, deleteBtnEl]) {
         if (btnRef) btnRef.disabled = batchActionBusy;
       }
       if (dockEl) dockEl.setAttribute('aria-busy', batchActionBusy ? 'true' : 'false');
@@ -1861,6 +2242,119 @@
           syncUI();
         } else {
           notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Pin failed' }), 'err', res);
+        }
+        return res;
+      } finally {
+        batchActionBusy = false;
+        if (!disposed) syncDockBusyVisuals();
+      }
+    }
+
+    async function executeStatusUpdateBatch(nextStatus) {
+      if (disposed || batchActionBusy) return null;
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      batchActionBusy = true;
+      syncDockBusyVisuals();
+      const copy = getCopy();
+      const lang = getActiveLang();
+      const isClear = nextStatus === null || nextStatus === undefined || nextStatus === '' || String(nextStatus).trim().toLowerCase() === 'none';
+      const cleanStatus = isClear ? null : String(nextStatus).trim().toLowerCase();
+
+      const prevStatuses = {};
+      if (typeof options.getSessionStatus === 'function') {
+        for (const sid of ids) {
+          try {
+            const cur = options.getSessionStatus(sid);
+            if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+              const st = String(cur.status || '').trim().toLowerCase();
+              if (st && st !== 'none') {
+                const entry = { status: st };
+                if (
+                  cur.updatedAt !== null
+                  && cur.updatedAt !== undefined
+                  && cur.updatedAt !== ''
+                  && Number.isFinite(Number(cur.updatedAt))
+                  && Number(cur.updatedAt) > 0
+                ) {
+                  entry.updatedAt = Math.round(Number(cur.updatedAt));
+                }
+                if (cur.source === 'auto' || cur.source === 'manual') {
+                  entry.source = cur.source;
+                }
+                if (cur.source === 'auto' && typeof cur.reason === 'string' && cur.reason.trim()) {
+                  entry.reason = cur.reason.trim().toLowerCase().slice(0, 64);
+                }
+                prevStatuses[sid] = entry;
+              } else {
+                prevStatuses[sid] = null;
+              }
+            } else {
+              prevStatuses[sid] = (cur && cur !== 'none') ? String(cur).trim().toLowerCase() : null;
+            }
+          } catch { }
+        }
+      }
+
+      const wasInFilterPanel = Boolean(getActiveFilterResultsPanel());
+      try {
+        const res = await invokeAction({
+          action: 'set_status',
+          sessionIds: ids,
+          status: cleanStatus,
+          ...(Object.keys(prevStatuses).length > 0 ? { prevStatuses } : {})
+        });
+        if (disposed) return null;
+        if (res && res.ok) {
+          activeSubpanel = '';
+          const statusBySession = (res.statusBySession && typeof res.statusBySession === 'object')
+            ? res.statusBySession
+            : Object.fromEntries(ids.map((sid) => [sid, cleanStatus]));
+          const statusEntriesBySession = (res.statusEntriesBySession && typeof res.statusEntriesBySession === 'object')
+            ? res.statusEntriesBySession
+            : null;
+          if (typeof options.onBatchStatusApplied === 'function') {
+            try {
+              options.onBatchStatusApplied({
+                statusBySession,
+                ...(statusEntriesBySession ? { statusEntriesBySession } : {}),
+                status: cleanStatus,
+                action: 'set_status',
+                txId: res.txId,
+                res
+              });
+            } catch { }
+          }
+
+          const filterPanelAfter = getActiveFilterResultsPanel();
+          if (filterPanelAfter) {
+            const visibleSet = new Set(getVisibleRowEntries().map((e) => e.sessionId));
+            for (const sid of Array.from(selectedIds)) {
+              if (!visibleSet.has(sid)) {
+                selectedIds.delete(sid);
+              }
+            }
+          } else if (wasInFilterPanel) {
+            for (const sid of ids) {
+              selectedIds.delete(sid);
+            }
+          } else {
+            for (const row of queryNativeRows()) {
+              const sid = extractRowSessionId(row);
+              if (sid && selectedIds.has(sid) && row.getAttribute?.('data-ag-sb-filtered-out') === 'true') {
+                selectedIds.delete(sid);
+              }
+            }
+          }
+
+          const msg = cleanStatus
+            ? formatCopy(copy.feedbackStatusOk, { count: ids.length, status: getStatusLabelSafe(cleanStatus, lang) })
+            : formatCopy(copy.feedbackStatusClearedOk, { count: ids.length });
+          showUndoSafetyBanner({ txId: res.txId, summary: msg, backupDir: res.backupDir });
+          notifyFeedback(msg, 'ok', res);
+          syncUI();
+        } else {
+          notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Status update failed' }), 'err', res);
         }
         return res;
       } finally {
@@ -2253,6 +2747,21 @@
               row.hidden = false;
             }
           }
+          if (
+            res.action === 'set_status'
+            && ((res.restoredStatuses && typeof res.restoredStatuses === 'object') || (res.restoredStatusEntries && typeof res.restoredStatusEntries === 'object'))
+            && typeof options.onBatchStatusApplied === 'function'
+          ) {
+            try {
+              options.onBatchStatusApplied({
+                statusBySession: res.restoredStatuses || {},
+                ...(res.restoredStatusEntries && typeof res.restoredStatusEntries === 'object' ? { statusEntriesBySession: res.restoredStatusEntries } : {}),
+                action: 'undo_status',
+                txId: res.txId,
+                res
+              });
+            } catch { }
+          }
           clearUndoCountdownTimer();
           if (latestUndoTx && (!txId || latestUndoTx.txId === res.txId)) {
             latestUndoTx = null;
@@ -2347,6 +2856,10 @@
       if (rootContainer && typeof rootContainer.removeAttribute === 'function') {
         try { rootContainer.removeAttribute('data-ag-batch-mode'); } catch { }
       }
+      if (doc?.body && rootContainer !== doc.body && typeof doc.body.removeAttribute === 'function') {
+        try { doc.body.removeAttribute('data-ag-batch-mode'); } catch { }
+      }
+      try { doc?.querySelector?.(FILTER_RESULTS_SELECTOR)?.removeAttribute?.('data-ag-batch-mode'); } catch { }
     }
 
     function removeHeaderBarOnly() {
@@ -2370,6 +2883,13 @@
         try { observer.disconnect(); } catch { }
         observer = null;
       }
+      if (filterRenderedHandler) {
+        const evtTarget = (win && typeof win.removeEventListener === 'function')
+          ? win
+          : (doc && typeof doc.removeEventListener === 'function' ? doc : null);
+        try { evtTarget?.removeEventListener?.('ag-sidebar-filter-rendered', filterRenderedHandler); } catch { }
+      }
+      filterRenderedHandler = null;
     }
 
     function ensureActiveWatchers() {
@@ -2399,7 +2919,10 @@
               syncUI();
               ev.preventDefault?.();
               ev.stopPropagation?.();
-              restoreFocusSafely(prevSubpanel === 'tags' ? tagsBtnEl : exportBtnEl, toggleBtnEl);
+              const focusBack = prevSubpanel === 'status'
+                ? statusBtnEl
+                : (prevSubpanel === 'tags' ? tagsBtnEl : exportBtnEl);
+              restoreFocusSafely(focusBack, toggleBtnEl);
               return;
             }
             const tgt = ev.target;
@@ -2426,12 +2949,33 @@
         doc.addEventListener('keydown', batchKeydownHandler, true);
       }
 
+      if (!filterRenderedHandler) {
+        const evtTarget = (win && typeof win.addEventListener === 'function')
+          ? win
+          : (doc && typeof doc.addEventListener === 'function' ? doc : null);
+        if (evtTarget) {
+          filterRenderedHandler = () => {
+            if (disposed || !started) return;
+            syncUI();
+          };
+          evtTarget.addEventListener('ag-sidebar-filter-rendered', filterRenderedHandler);
+        }
+      }
+
+      const isFilterResultsRelevantNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return false;
+        if (n.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-results') return true;
+        if (n.getAttribute?.('data-ag-sb-result-row') === 'true') return true;
+        return false;
+      };
       const isBatchPluginOwnedNode = (n) => {
         if (!n) return true;
         if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
         if (n.id === STYLE_ID) return true;
-        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
         if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
+        if (isFilterResultsRelevantNode(n)) return false;
+        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
         if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
         if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
           return true;
@@ -2451,12 +2995,13 @@
       };
       const isSidebarRelatedNode = (n) => {
         if (!n || n.nodeType !== 1) return false;
+        if (isFilterResultsRelevantNode(n)) return true;
         const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
         if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar' || tid === 'conversation-list-header' || tid === 'sidebar-conversations-header') {
           return true;
         }
         if (n.tagName === 'ASIDE') return true;
-        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="left-sidebar"], aside')) {
+        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="ag-sidebar-status-filter-results"], [data-testid="left-sidebar"], aside')) {
           return true;
         }
         return false;
@@ -2520,6 +3065,14 @@
       if (rootContainer && typeof rootContainer.setAttribute === 'function') {
         if (selectionMode) rootContainer.setAttribute('data-ag-batch-mode', 'true');
         else rootContainer.removeAttribute?.('data-ag-batch-mode');
+      }
+      if (doc.body && rootContainer !== doc.body && typeof doc.body.removeAttribute === 'function') {
+        doc.body.removeAttribute('data-ag-batch-mode');
+      }
+      const filterPanel = doc.querySelector?.(FILTER_RESULTS_SELECTOR);
+      if (filterPanel && typeof filterPanel.setAttribute === 'function') {
+        if (selectionMode) filterPanel.setAttribute('data-ag-batch-mode', 'true');
+        else filterPanel.removeAttribute?.('data-ag-batch-mode');
       }
 
       const rows = queryAllRows();
@@ -2726,6 +3279,8 @@
       try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
 
       dockEl = null;
+      statusPanelEl = null;
+      statusPanelRenderSig = '';
       modalBackdropEl = null;
       undoBannerEl = null;
     }
@@ -2762,6 +3317,7 @@
       clearSelection,
       invertSelection,
       executeQuickPinBatch,
+      executeStatusUpdateBatch,
       executeQuickArchiveBatch,
       executeTagUpdateBatch,
       executeExportBatch,
