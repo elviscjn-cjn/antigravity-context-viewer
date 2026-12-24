@@ -3859,6 +3859,10 @@
     let activeRacePauseLabel = '';
     let pausedByVisibility = false;
     let hasMeasuredPositiveWidth = false;
+    const VISIBILITY_CACHE_TTL_MS = 120;
+    const HIDDEN_ANCESTOR_SELECTOR = '[hidden], [aria-hidden="true"], [data-collapsed="true"]';
+    let visibilityCacheValue = null;
+    let visibilityCacheAt = -Infinity;
     let visibilityBound = false;
     let toastTimer = null;
     let resizeObs = null;
@@ -4022,19 +4026,31 @@
       activePopoverTrigger = null;
     }
 
-    function isElementHiddenStyle(el) {
+    function getVisibilityNowMs() {
+      return typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now();
+    }
+
+    function invalidateVisibilityCache() {
+      visibilityCacheValue = null;
+      visibilityCacheAt = -Infinity;
+    }
+
+    function hasHiddenAttrOrInlineStyle(el) {
       if (!el || typeof el !== 'object') return false;
       if (el.hidden === true) return true;
       if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return true;
       if (typeof el.getAttribute === 'function') {
         if (el.getAttribute('aria-hidden') === 'true' || el.getAttribute('data-collapsed') === 'true') return true;
       }
-      if (typeof win?.getComputedStyle === 'function') {
-        try {
-          const cs = win.getComputedStyle(el);
-          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
-        } catch { }
-      }
+      return false;
+    }
+
+    function isComputedStyleHidden(el) {
+      if (!el || typeof win?.getComputedStyle !== 'function') return false;
+      try {
+        const cs = win.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+      } catch { }
       return false;
     }
 
@@ -4042,21 +4058,50 @@
       if (disposed) return true;
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
       if (rootEl && rootEl.isConnected === false) return true;
-      if (isElementHiddenStyle(rootEl) || isElementHiddenStyle(containerEl)) return true;
-      let cur = containerEl?.parentElement || null;
-      let depth = 0;
-      while (cur && depth < 6) {
-        if (isElementHiddenStyle(cur)) return true;
-        cur = cur.parentElement || null;
-        depth += 1;
+      if (containerEl && containerEl.isConnected === false) return true;
+
+      const nowTs = getVisibilityNowMs();
+      if (visibilityCacheValue !== null && (nowTs - visibilityCacheAt) < VISIBILITY_CACHE_TTL_MS) {
+        return visibilityCacheValue;
       }
-      if (hasMeasuredPositiveWidth && typeof wsEl?.getBoundingClientRect === 'function') {
+
+      let hidden = false;
+      if (hasHiddenAttrOrInlineStyle(rootEl) || hasHiddenAttrOrInlineStyle(containerEl)) {
+        hidden = true;
+      }
+      if (!hidden && typeof rootEl?.closest === 'function') {
         try {
-          const rect = wsEl.getBoundingClientRect();
-          if (rect && rect.width === 0 && rect.height === 0) return true;
+          if (rootEl.closest(HIDDEN_ANCESTOR_SELECTOR)) hidden = true;
         } catch { }
       }
-      return false;
+      if (!hidden && typeof containerEl?.closest === 'function') {
+        try {
+          if (containerEl.closest(HIDDEN_ANCESTOR_SELECTOR)) hidden = true;
+        } catch { }
+      }
+      if (!hidden) {
+        let cur = containerEl?.parentElement || rootEl?.parentElement || null;
+        while (cur && cur !== doc) {
+          if (hasHiddenAttrOrInlineStyle(cur)) {
+            hidden = true;
+            break;
+          }
+          cur = cur.parentElement || null;
+        }
+      }
+      if (!hidden && (isComputedStyleHidden(rootEl) || isComputedStyleHidden(containerEl))) {
+        hidden = true;
+      }
+      if (!hidden && hasMeasuredPositiveWidth && typeof wsEl?.getBoundingClientRect === 'function') {
+        try {
+          const rect = wsEl.getBoundingClientRect();
+          if (rect && rect.width === 0 && rect.height === 0) hidden = true;
+        } catch { }
+      }
+
+      visibilityCacheValue = hidden;
+      visibilityCacheAt = nowTs;
+      return hidden;
     }
 
     function stopWaterfallRace() {
@@ -4090,6 +4135,7 @@
 
     function onVisibilityChange() {
       if (disposed) return;
+      invalidateVisibilityCache();
       if (isViewportOrPanelHidden()) {
         pauseWaterfallRaceForHidden();
       }
@@ -5899,6 +5945,7 @@
           applyRaceState(state.crossTokens, { playing: false });
           return;
         }
+        invalidateVisibilityCache();
         if (isViewportOrPanelHidden()) {
           pausedByVisibility = true;
           button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
@@ -5940,6 +5987,7 @@
         }
 
         function frame(now) {
+          wfRafId = null;
           if (!state.wfRaceRunning || disposed) return;
           if (isViewportOrPanelHidden()) {
             pauseWaterfallRaceForHidden();
@@ -6002,8 +6050,14 @@
         </div>
       </div>`).join('') + `<div data-agent-empty="true" style="display:none">${empty()}</div>`;
 
+      const agentRowById = new Map();
+      host.querySelectorAll('[data-agent-row]').forEach(el => {
+        const rowId = el.getAttribute('data-agent-row');
+        if (rowId != null) agentRowById.set(rowId, el);
+      });
+
       const rowNodes = rows.map(r => {
-        const el = host.querySelector(`[data-agent-row="${r.m.id}"]`);
+        const el = agentRowById.get(String(r.m.id)) || null;
         return {
           m: r.m,
           el,
@@ -6743,6 +6797,7 @@
     let lastWidth=0;
     function onWindowResize() {
       if (disposed) return;
+      invalidateVisibilityCache();
       if (typeof invalidateKdeRectFn === 'function') {
         try { invalidateKdeRectFn(); } catch { }
       }
@@ -6813,6 +6868,7 @@
     function destroy() {
       if (disposed) return;
       disposed = true;
+      invalidateVisibilityCache();
       closeActivePopover();
       clearViewResources();
       clearDateDrag();
@@ -6886,6 +6942,7 @@
         readoutCleanupCount: readoutCleanups.length,
         wfRaceRunning: state.wfRaceRunning,
         hasWfRaf: wfRafId !== null,
+        hasWfWatchdog: wfWatchdogId !== null,
         hasToastTimer: toastTimer !== null,
         hasResizeObserver: Boolean(resizeObs),
         rootConnected: Boolean(rootEl.parentElement),
