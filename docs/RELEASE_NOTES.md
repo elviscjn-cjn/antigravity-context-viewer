@@ -1,52 +1,66 @@
-# v1.1.36
+# v1.1.37
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.36_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.36_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.36_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.36.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.37_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.37_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.37.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **顶栏一体化胶囊精简整合与 Antigravity 2.43.1 更新重启自动装回修复**. 移除顶栏冗余的「上下文解剖」与「请求流谱」页签（保留完整工作台内部全部既有卡片与指标）, 保留 Swarm 像素蜜蜂入口并将右侧外部圆形 `...` 更多菜单按钮合并收进同一胶囊内部形成统一的「对话 | 时间线 | 完整工作台 | Swarm | ...」药丸栏; 修复原生插件 `sidecar` 在存在 Windows/Linux ASAR 安装记录时误停 `hostGuard` 守护进程与开机自启的问题, 确保客户端点击 `Restart to Update` (`--updated` 无调试端口拉起) 升级至 2.43.1 后仍由 `hostGuard` 自动检测并补回补丁.
-- **社区讨论 Ctrl+V 粘贴图片、文件拖放与本地选图直传上屏**. 社区回帖与新建话题/PR 编辑器支持直接粘贴剪贴板图片、拖放本地图片及点击图片按钮选图上传, 即刻插入 `![Uploading ...]` 占位符并在校验图像格式魔数后通过已授权 GitHub 官方接口生成永久 HTTPS 图片 Markdown, 预览页与跟帖楼层即时原生渲染, 同时保留 HTTPS 外链输入兼容入口.
-- **macOS 120Hz 思考流 GPU 合成降载、应用内更新抗限流直拼兜底与 POSIX 重启脚本加固**. 在模型流式思考期间自动切换悬浮覆盖层为低开销实色合成背板并将光效与动态背景限频稳帧以降低高刷屏 GPU 占用; 应用内更新遇到 GitHub API 访问限流或 `expanded_assets` 响应为空时给出明确限流说明并自动按版本标签拼装标准资产直连地址完成校验更新; 修复 Linux `relaunchDesktopHost` 本地代理脚本换行符拼接语法及发布清单对 `custom-models.js` 等全部 sidecar 运行时依赖的强制校验.
-- **Antigravity 2.43.1 Gemini Helium 四档计价、额度重置分段归因、账本单条容错与交互体验继续优化**. 补齐 `Gemini Helium` (`m556`-`m559`) 归一化计价、上下文窗口上限与精简模式主力池识别, 升级跨日/跨周额度重置前后双段加权归因与午夜边界定时器; 为流式账本扫描与 SQLite 热路径补齐单条损坏记录隔离与账号分区同步, 修复 Windows 实体滚轮拨动 3D 国旗语言滚轮的单格步进与横向导航条窗外释放复位, 继续优化整体流畅性与稳定性.
+- **多账号自动切号竞态防护、Antigravity 2.43.1 独立池规则持久化与 hostGuard 自动追新升级**. 为自动切号评估加入单飞锁与瞬态忙碌延迟跳过机制以防止并发锁竞争误关总开关, 引入切号提交纪元拦截旧账号慢速宿主刷新回滚已切换的新账号, 支持 `helium`/`carbon` 等 2.43.1 动态独立配额池切号规则持久化; 同时支持 `hostGuard` 在双模共存下展示健康守护状态并在客户端释放文件锁后自动将旧版磁盘补丁追新至最新运行时版本.
+- **外部自定义模型 SSE 流式计费防归零、断流优雅闭合与多档思考快切加固**. 采用单调非零流式用量合并器防止兼容网关增量事件覆盖已记录的输入与缓存 Token, 在用户取消或流中断时兜底归账已产生用量, 在 Keepalive 发头后遇到上游异常时输出标准 SSE 错误帧并平滑闭合; 支持多档分组思考模型快切 `Off` (`none`) 并在 `Antigravity 2.43.1` 下为 `Gemini Helium` 自动推断 `pro` 子代理槽位与动态上下文窗口覆盖.
+- **热力图、账单中心与模型测速擂台跨年/夏令时校准及 120Hz 高刷稳帧优化**. 热力图采用 UTC 日历天数差免疫夏令时跳变并支持年度视图 1 月环比回查上年 12 月, 将 `ResizeObserver` 与日视图/月度表盘悬停合流至单帧 `requestAnimationFrame` 原地更新; 账单中心跨年窗口自动保留年份前缀并采用自然日二分分桶降低临时对象分配与后台隐藏轮询开销; 修复模型测速擂台空态防护、E2E 速率模式竞速筛选与 Tooltip 内容签名缓存.
+- **双分屏会话导出、轮次分支与项目记忆面板 2.43.1 适配及继续优化**. 按各分屏对话容器独立绑定分享会话 ID 与真实轮次序号, 兼容 `Antigravity 2.43.1` 的 `CORTEX_STEP_TYPE_*` 结构化数组消息与压缩检查点摘要完整导出; 为轮次分支观察器增加插件高频刷新子树短路, 完善项目记忆面板双分屏焦点定位、21 语无项目态识别与编辑态 `Esc` 防误关草稿保护, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢社区用户 Xiao11wa 提供 macOS 15.8.3 高刷 GPU 占用与更新/重启链路的详尽排查反馈, 感谢 @Leon40818 提交 PR #544 优化左侧栏最近会话子菜单外侧对齐与原生已置顶按钮防遮挡.
+- 感谢 @Leon40818 提交 PR #545 完善历史紧急 ASAR 快照有界保留修剪与测试沙盒临时目录自动清理.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1136-en">
+<details id="v1137-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.36_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.36_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.36_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.36.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.37_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.37_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.37.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Unified Topbar Capsule Streamlining & Antigravity 2.43.1 Post-Update Auto-Recovery Fix**. Removed the redundant Context Anatomy and Turn Stream tabs from the session topbar (preserving all cards and metrics inside Full Studio), kept the Swarm pixel-bee tab, and integrated the trailing `...` overflow action button directly inside the right end of the unified capsule (`Chat | Timeline | Full Studio | Swarm | ...`); fixed native `sidecar` coexistence so active Windows/Linux ASAR installations keep `hostGuard` armed and automatically recover across `Restart to Update` (`--updated`) upgrades on Antigravity 2.43.1.
-- **Direct Ctrl+V Clipboard Paste, Drag-and-Drop & File-Picker Image Upload in Community Lounge**. Added GitHub-style inline image upload across Community reply, new-issue, and PR editors: pasting, dropping, or selecting an image immediately inserts an `![Uploading ...]` placeholder, validates magic bytes, uploads via authorized GitHub Contents REST API to return permanent HTTPS Markdown, and renders immediately in Preview and thread floors while preserving the manual HTTPS URL fallback.
-- **macOS 120Hz Thinking-State GPU Calming, Rate-Limit-Resilient Update Fallbacks & POSIX Relaunch Fixes**. Reduced high-refresh GPU load during active model streaming by calming floating `backdrop-filter` layers and capping glow/background frame rates; added clear rate-limit diagnostics and deterministic tag-based `releases/download/<tag>/<asset>` fallbacks when GitHub API or `expanded_assets` is rate-limited; fixed Linux `relaunchDesktopHost` shell newline joining and enforced mandatory manifest checks covering `custom-models.js` and all sidecar dependencies.
-- **Antigravity 2.43.1 Gemini Helium Pricing, Two-Segment Quota Reset Attribution & Storage/UI Resilience**. Added `Gemini Helium` (`m556`-`m559`) pricing, context-window fallbacks, and compact primary-pool matching, upgraded cross-cycle quota reset attribution and midnight boundary timers, isolated corrupted single records during ledger streaming while keeping SQLite account partitions synced, and fixed Windows line-mode physical mouse wheel stepping on the 3D flag language roller alongside continued performance and stability optimizations.
+- **Multi-Account Auto-Switch Race Hardening, 2.43.1 Independent Pool Rules & hostGuard Version Catch-Up**. Added single-flight locking and transient-busy deferral so concurrent switches keep auto-switch enabled, introduced monotonic switch-commit epochs to block stale in-flight refreshes from rolling back newly switched accounts, preserved `helium`/`carbon` independent pool targets across reloads, aligned dual-mode `hostGuard` health reporting, and added lock-safe automatic version catch-up upgrades when the host unlocks `app.asar`.
+- **External Model SSE Usage Preservation, Graceful Stream Error Frames & Grouped Thinking Off Switching**. Replaced destructive `Object.assign` SSE usage merges with monotonic non-zero accumulation and `finally`-path partial usage accounting on cancellation, emitted structured SSE error frames when upstream fails after keepalive headers, enabled conflict-free `Off` (`none`) quick-effort switching on grouped thinking models, and added `Gemini Helium` subagent slot inference on Antigravity 2.43.1.
+- **Cross-Year/DST Calendar Accuracy & 120Hz High-Refresh Hover Optimization**. Adopted UTC calendar day diffs and prior-December January MoM lookups in Heatmap with single-frame `rAF` hover updates, added cross-year labels and binary-searched local day bucketing in Usage Billing Center, and fixed empty-state guards, E2E race filtering, and cached Tooltip sizing in Model Speed Arena.
+- **Split-Pane Session Export, Turn Branch & Project Memory 2.43.1 Compatibility**. Scoped per-turn share buttons to individual split conversation views, added `CORTEX_STEP_TYPE_*` array content and compaction summary export support, short-circuited plugin subtree mutations in Turn Branch, and hardened Project Memory split-pane focus resolution, 21-locale no-project detection, and `Esc` draft protection alongside continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to community user Xiao11wa for detailed macOS 15.8.3 GPU and updater/launcher diagnostics, and thanks to @Leon40818 for PR #544 keeping native Pinned sidebar controls unobstructed when Recent Sessions is open.
+- Thanks to @Leon40818 for PR #545 adding bounded retention pruning for emergency ASAR snapshots and automatic test temp-directory cleanup.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.37 - 2026-12-25
+
+### 简体中文
+- 加固多账号自动切号单飞锁与切号提交纪元防回滚, 支持 Antigravity 2.43.1 `helium`/`carbon` 独立池规则持久化, 并支持 `hostGuard` 双模共存健康状态对齐与文件锁释放后自动追新升级.
+- 修复外部模型 SSE 流式输入计费覆盖与中断归账、Keepalive 断流错误帧闭合、多档分组思考模型快切 `Off` 及 2.43.1 `Gemini Helium` 子代理槽位推断.
+- 优化热力图、账单中心与模型测速擂台的跨年/夏令时日期分桶准确性及 120Hz 悬停单帧合流防同步回流.
+- 完善双分屏会话导出与 2.43.1 `CORTEX_STEP_TYPE_*` 结构化消息及压缩摘要导出、轮次分支观察器短路、项目记忆双分屏与 `Esc` 草稿保护及继续优化.
+
+### English
+- Hardened multi-account auto-switch single-flight locking, switch-commit epoch guards, Antigravity 2.43.1 independent pool rule persistence, and lock-safe `hostGuard` version catch-up upgrades.
+- Fixed external model SSE input-usage preservation and abort accounting, keepalive error-frame closure, grouped thinking `Off` quick-switching, and `Gemini Helium` subagent slot inference.
+- Improved cross-year/DST calendar accuracy and 120Hz hover frame coalescing across Heatmap, Usage Billing Center, and Model Speed Arena.
+- Enhanced split-pane session export and 2.43.1 `CORTEX_STEP_TYPE_*` structured step/compaction export, Turn Branch observer filtering, and Project Memory split-pane and `Esc` draft protection with continued optimizations.
 
 ## v1.1.36 - 2026-12-25
 

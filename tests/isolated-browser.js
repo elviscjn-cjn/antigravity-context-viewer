@@ -62,7 +62,7 @@ async function openTestBrowser(t, homeDir, setupHost) {
       if (process.platform === 'win32') {
         try {
           spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-        } catch { /* Best-effort child tree termination for this test browser only. */ }
+        } catch {  }
       }
       await waitForShutdown(closed, 1000);
     }
@@ -70,7 +70,7 @@ async function openTestBrowser(t, homeDir, setupHost) {
     if (path.basename(dir).startsWith('browser-')) {
       try {
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
-      } catch { /* Parent isolated profile exit hook will retry if briefly locked. */ }
+      } catch {  }
     }
   });
   const deadline = Date.now() + 15000;

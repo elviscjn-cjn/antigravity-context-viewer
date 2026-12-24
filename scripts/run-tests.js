@@ -288,6 +288,12 @@ const TEST_FILES = [
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
   'tests/meter-star-verify-resilience.test.js',
   'tests/meter-orb-ttft-slash-guard.test.js',
+  'tests/rsi-w11-pro6-export-branch-and-memory-ux.test.js',
+  'tests/rsi-w11-pro5-custom-sse-usage-and-2431-models.test.js',
+  'tests/rsi-w11-pro4-accounts-switch-race-2431-and-hostguard.test.js',
+  'tests/rsi-w11-pro3-speed-arena-race-and-thrash.test.js',
+  'tests/rsi-w11-pro2-billing-year-dst-and-hover.test.js',
+  'tests/rsi-w11-pro1-heatmap-dst-year-and-perf.test.js',
   'tests/rsi-w10-pro6-compact-quotaboard-sidebar-and-ide.test.js',
   'tests/rsi-w10-pro5-2431-helium-ledger-storage-i18n.test.js',
   'tests/rsi-w10-pro4-xiao11wa-updater-launcher-manifest.test.js',
@@ -330,7 +336,7 @@ function cleanupTestTempRoot() {
     if (path.dirname(resolved).toLowerCase() !== baseTempRoot.toLowerCase()) return;
     if (!path.basename(resolved).startsWith('acv-test-run-')) return;
     fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
-  } catch { /* Best-effort cleanup of test run sandbox temp directory. */ }
+  } catch {  }
 }
 
 process.once('exit', cleanupTestTempRoot);

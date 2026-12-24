@@ -34,7 +34,6 @@ test('1. pruneSnapshotsDir: keeps latest N preinstall/prerestore snapshots, pres
       fs.utimesSync(p, baseTimeSec + i * 10, baseTimeSec + i * 10);
     }
 
-    // Unrelated files & base backup inside snapshots dir must NEVER be touched
     const baseBackupLike = path.join(snapshotsDir, 'app-2.43.1-base-backup.asar');
     const noteFile = path.join(snapshotsDir, 'README.txt');
     const subDir = path.join(snapshotsDir, 'app-2.43.1-preinstall-dir.asar');
@@ -42,7 +41,6 @@ test('1. pruneSnapshotsDir: keeps latest N preinstall/prerestore snapshots, pres
     fs.writeFileSync(noteFile, 'note', 'utf8');
     fs.mkdirSync(subDir);
 
-    // Non-snapshots directory must be rejected safely (0 scanned, 0 removed)
     const wrongDir = path.join(root, 'backups', 'other');
     fs.mkdirSync(wrongDir, { recursive: true });
     const wrongFile = path.join(wrongDir, 'app-2.43.1-preinstall-20260101-100000-00000000.asar');
@@ -52,16 +50,14 @@ test('1. pruneSnapshotsDir: keeps latest N preinstall/prerestore snapshots, pres
     assert.equal(wrongRes.removed, 0);
     assert.equal(fs.existsSync(wrongFile), true);
 
-    // Keep oldest snapshot explicitly via keepPath while pruning to maxKeep = 3
     const oldestPath = path.join(snapshotsDir, snapNames[0]);
     const res = pruneSnapshotsDir(snapshotsDir, { maxKeep: 3, keepPath: oldestPath });
     assert.equal(DEFAULT_SNAPSHOT_RETENTION_LIMIT, 5);
     assert.equal(res.scanned, 7);
-    assert.equal(res.kept, 4); // 3 newest + 1 protected keepPath
+    assert.equal(res.kept, 4);
     assert.equal(res.removed, 3);
     assert.equal(res.failed, 0);
 
-    // Protected oldest + 3 newest remain; middle 3 (indices 1, 2, 3) removed
     assert.equal(fs.existsSync(path.join(snapshotsDir, snapNames[0])), true, 'Protected keepPath must survive pruning');
     assert.equal(fs.existsSync(path.join(snapshotsDir, snapNames[1])), false);
     assert.equal(fs.existsSync(path.join(snapshotsDir, snapNames[2])), false);
@@ -70,7 +66,6 @@ test('1. pruneSnapshotsDir: keeps latest N preinstall/prerestore snapshots, pres
     assert.equal(fs.existsSync(path.join(snapshotsDir, snapNames[5])), true);
     assert.equal(fs.existsSync(path.join(snapshotsDir, snapNames[6])), true);
 
-    // Unrelated files & directory untouched
     assert.equal(fs.existsSync(baseBackupLike), true);
     assert.equal(fs.existsSync(noteFile), true);
     assert.equal(fs.existsSync(subDir), true);
@@ -92,19 +87,16 @@ test('2. pruneSnapshotsDir: respects AG_METER_MAX_SNAPSHOTS env fallback and ign
       fs.utimesSync(p, baseTimeSec + i * 10, baseTimeSec + i * 10);
     }
 
-    // Invalid env falls back to DEFAULT_SNAPSHOT_RETENTION_LIMIT (5)
     process.env.AG_METER_MAX_SNAPSHOTS = '0';
     const rDefault = pruneSnapshotsDir(snapshotsDir);
     assert.equal(rDefault.kept, 5);
     assert.equal(rDefault.removed, 1);
 
-    // Valid env limit (2) trims remaining 5 down to 2
     process.env.AG_METER_MAX_SNAPSHOTS = '2';
     const rEnv = pruneSnapshotsDir(snapshotsDir);
     assert.equal(rEnv.kept, 2);
     assert.equal(rEnv.removed, 3);
 
-    // Mock rawFs verifying symlink entry is skipped without unlink
     let unlinked = [];
     const mockRes = pruneSnapshotsDir(snapshotsDir, {
       maxKeep: 1,

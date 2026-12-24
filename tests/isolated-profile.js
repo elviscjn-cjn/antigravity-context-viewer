@@ -14,7 +14,7 @@ function cleanupRegisteredProfiles() {
       if (path.dirname(resolved).toLowerCase() !== expectedParent) continue;
       if (!path.basename(resolved).startsWith('acv-profile-')) continue;
       fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
-    } catch { /* Best-effort cleanup on process exit. */ }
+    } catch {  }
   }
   registeredProfiles.clear();
 }
