@@ -186,10 +186,19 @@
     return true;
   }
 
-  function formatCumShortDate(ymd) {
+  function formatCumShortDate(ymd, includeYear) {
     const parts = String(ymd || '').split('-');
     if (parts.length !== 3) return String(ymd || '');
-    return `${parts[1]}.${parts[2]}`;
+    let withYear = false;
+    if (typeof includeYear === 'boolean') {
+      withYear = includeYear;
+    } else if (typeof includeYear === 'string' || typeof includeYear === 'number') {
+      const refYear = String(includeYear).slice(0, 4);
+      withYear = Boolean(refYear && parts[0] !== refYear);
+    } else if (_lastCumSummary?.startDate && _lastCumSummary?.endDate) {
+      withYear = String(_lastCumSummary.startDate).slice(0, 4) !== String(_lastCumSummary.endDate).slice(0, 4);
+    }
+    return withYear ? `${parts[0]}.${parts[1]}.${parts[2]}` : `${parts[1]}.${parts[2]}`;
   }
 
   function locateDayInDailyHeatmap(ymd) {
@@ -585,7 +594,15 @@
           todayStr: formatLocalYmd(win.today)
         });
         const costStr = costAgg.totalCostUSD > 0 ? ` · ${formatUsdMetricDisplay(costAgg.totalCostUSD, { detail: true })}` : '';
-        heatPopDate.textContent = `${w.sDate.getFullYear()}.${w.sDate.getMonth() + 1}.${w.sDate.getDate()} - ${w.eDate.getMonth() + 1}.${w.eDate.getDate()}`;
+        const sYmd = formatLocalYmd(w.sDate);
+        const eYmd = formatLocalYmd(w.eDate);
+        const sParts = sYmd.split('-');
+        const eParts = eYmd.split('-');
+        const sYear = w.sDate.getFullYear();
+        const eYear = w.eDate.getFullYear();
+        heatPopDate.textContent = sYear !== eYear
+          ? `${sParts[0]}.${sParts[1]}.${sParts[2]} - ${eParts[0]}.${eParts[1]}.${eParts[2]}`
+          : `${sParts[0]}.${sParts[1]}.${sParts[2]} - ${eParts[1]}.${eParts[2]}`;
         heatPopVal.textContent = w.sum > 0 ? `${fmtYi(w.sum)} Tokens${costStr}` : (w.isFutureWeek ? t('tokens.heat.futureTip') : '0 Tokens');
         heatPopDet.innerHTML = `<span>${t('heat.weeklyTotal', { avg: costAgg.dailyAverageUSD.toFixed(2) })}</span>`;
         heatPopDet.style.display = 'block';
@@ -3214,10 +3231,23 @@ function omHmFormatDotYmd(dt) {
   return `${y}.${m}.${d}`;
 }
 
-function omHmFormatShortDot(ymd) {
+function omHmFormatShortDot(ymd, includeYear = false) {
   const parts = String(ymd || '').split('-');
   if (parts.length !== 3) return String(ymd || '');
-  return `${parts[1]}.${parts[2]}`;
+  return includeYear ? `${parts[0]}.${parts[1]}.${parts[2]}` : `${parts[1]}.${parts[2]}`;
+}
+
+function omHmFormatDotRange(startYmd, endYmd, sep = ' - ', forceYear = false) {
+  const sYear = String(startYmd || '').slice(0, 4);
+  const eYear = String(endYmd || '').slice(0, 4);
+  const includeYear = Boolean(forceYear || (sYear && eYear && sYear !== eYear));
+  return `${omHmFormatShortDot(startYmd, includeYear)}${sep}${omHmFormatShortDot(endYmd, includeYear)}`;
+}
+
+function omHmDiffCalendarDays(startDate, endDate) {
+  const sUtc = Date.UTC(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const eUtc = Date.UTC(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+  return Math.round((eUtc - sUtc) / 86400000);
 }
 
 function omHmParseYmd(str) {
@@ -6478,10 +6508,43 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     lastContainerWidth: 0,
     stageWidthDirty: true,
     resizeObserver: null,
+    resizeRafId: null,
+    hoverRafId: null,
     monthGeomCleanup: null,
     paletteEventCleanup: null,
     keydownCleanup: null
   };
+
+  function scheduleFrame(cb) {
+    const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (winRef && typeof winRef.requestAnimationFrame === 'function') {
+      return winRef.requestAnimationFrame(cb);
+    }
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      return globalThis.requestAnimationFrame(cb);
+    }
+    if (typeof setTimeout === 'function') {
+      return setTimeout(cb, 16);
+    }
+    cb();
+    return null;
+  }
+
+  function cancelFrame(id) {
+    if (id == null) return;
+    const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (winRef && typeof winRef.cancelAnimationFrame === 'function') {
+      winRef.cancelAnimationFrame(id);
+      return;
+    }
+    if (typeof globalThis.cancelAnimationFrame === 'function') {
+      globalThis.cancelAnimationFrame(id);
+      return;
+    }
+    if (typeof clearTimeout === 'function') {
+      clearTimeout(id);
+    }
+  }
 
   function persistMonthPrefs() {
     omHmSaveMonthPrefs({
@@ -6905,7 +6968,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const calendar = activity?.quotaWindow(today, norm.earliestDate, omHmParseYmd(norm.earliestDate) || today);
     if (calendar) return calendar;
     const totalDays = 52 * 7;
-    const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
+    const elapsedDays = Math.max(0, omHmDiffCalendarDays(firstDate, today)) + 1;
     const waitingAsyncQuota = Boolean(activity?.isQuota() && !st.data?.quotaLedger);
 
     let winStart;
@@ -6921,14 +6984,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const latestStart = omHmAddDays(today, -(totalDays - 1));
       const stepDays = 26 * 7;
       let candidateStart = omHmAddDays(latestStart, st.pageOffset * stepDays);
-      if (candidateStart.getTime() <= firstDate.getTime()) {
+      if (omHmDiffCalendarDays(firstDate, candidateStart) <= 0) {
         candidateStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
-        const maxBackSteps = -Math.ceil((latestStart.getTime() - firstDate.getTime()) / (stepDays * 86400000));
+        const maxBackSteps = -Math.ceil(omHmDiffCalendarDays(firstDate, latestStart) / stepDays);
         if (!waitingAsyncQuota && st.pageOffset < maxBackSteps) st.pageOffset = maxBackSteps;
       }
       winStart = candidateStart;
       winEnd = omHmAddDays(winStart, totalDays - 1);
-      canPrev = winStart.getTime() > firstDate.getTime();
+      canPrev = omHmDiffCalendarDays(firstDate, winStart) > 0;
       canNext = st.pageOffset < 0;
     }
 
@@ -7035,16 +7098,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         st.pageOffset = diffMonths >= 4 ? -Math.floor(diffMonths / 4) : 0;
       } else {
         const spanDays = st.subviews.day === 'daily_1' ? 133 : 364;
-        const diffDays = Math.floor((todayDt.getTime() - targetDt.getTime()) / 86400000);
+        const diffDays = omHmDiffCalendarDays(targetDt, todayDt);
         st.pageOffset = diffDays >= spanDays ? -Math.floor(diffDays / spanDays) : 0;
       }
     } else {
-      const elapsedDays = Math.max(0, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000)) + 1;
+      const elapsedDays = Math.max(0, omHmDiffCalendarDays(firstDt, todayDt)) + 1;
       if (elapsedDays > 364 && targetDt) {
         const latestStart = omHmAddDays(todayDt, -363);
-        if (targetDt.getTime() < latestStart.getTime()) {
+        if (omHmDiffCalendarDays(targetDt, latestStart) > 0) {
           const stepDays = 26 * 7;
-          const diffDays = Math.ceil((latestStart.getTime() - targetDt.getTime()) / 86400000);
+          const diffDays = omHmDiffCalendarDays(targetDt, latestStart);
           st.pageOffset = -Math.ceil(diffDays / stepDays);
         } else {
           st.pageOffset = 0;
@@ -7212,6 +7275,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
+    if (st.hoverRafId !== null) {
+      cancelFrame(st.hoverRafId);
+      st.hoverRafId = null;
+    }
     const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
     wrap.setAttribute('data-theme', isLight ? 'light' : 'dark');
     const effectiveScale = applyCustomLevelVars(isLight);
@@ -7744,6 +7811,76 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       return bar;
     };
 
+    const createPersistentDetailBanner = () => {
+      const bar = doc.createElement('div');
+      bar.className = 'om-v-banner';
+      bar.setAttribute('data-om-v-banner', 'true');
+      const main = doc.createElement('div');
+      main.className = 'om-v-banner-main';
+      const titleWrap = doc.createElement('span');
+      titleWrap.className = 'om-v-banner-title';
+      const lockWrap = doc.createElement('span');
+      lockWrap.setAttribute('aria-hidden', 'true');
+      lockWrap.style.display = 'none';
+      lockWrap.style.alignItems = 'center';
+      lockWrap.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"></rect><path d="M5.4 7.2V5.1a2.6 2.6 0 0 1 5.2 0v2.1"></path></svg>';
+      const titleText = doc.createElement('span');
+      titleWrap.appendChild(lockWrap);
+      titleWrap.appendChild(titleText);
+
+      const badgeEl = doc.createElement('span');
+      badgeEl.className = 'om-v-badge';
+      badgeEl.style.display = 'none';
+      const s1El = doc.createElement('span');
+      s1El.className = 'om-v-banner-s1';
+      s1El.style.display = 'none';
+      const s2El = doc.createElement('span');
+      s2El.className = 'om-v-banner-sub';
+      s2El.style.display = 'none';
+      const s3El = doc.createElement('span');
+      s3El.className = 'om-v-banner-sub';
+      s3El.style.display = 'none';
+
+      main.appendChild(titleWrap);
+      main.appendChild(badgeEl);
+      main.appendChild(s1El);
+      main.appendChild(s2El);
+      main.appendChild(s3El);
+      bar.appendChild(main);
+
+      const actionsEl = doc.createElement('div');
+      actionsEl.className = 'om-v-banner-actions';
+      actionsEl.style.display = 'none';
+      const unlockBtn = doc.createElement('button');
+      unlockBtn.type = 'button';
+      unlockBtn.className = 'om-v-mini-btn';
+      unlockBtn.textContent = omHmTr('hmDyn.unlock', null, 'Unlock');
+      let currentOnClear = null;
+      unlockBtn.addEventListener('click', () => {
+        if (typeof currentOnClear === 'function') currentOnClear();
+      });
+      actionsEl.appendChild(unlockBtn);
+      bar.appendChild(actionsEl);
+
+      const update = ({ title, badge, s1, s2, s3, isLocked, onClear }) => {
+        const locked = Boolean(isLocked);
+        lockWrap.style.display = locked ? 'inline-flex' : 'none';
+        titleText.textContent = locked ? String(title || '') : `✦ ${String(title || '')}`;
+        badgeEl.textContent = badge ? String(badge) : '';
+        badgeEl.style.display = badge ? '' : 'none';
+        s1El.textContent = s1 ? String(s1) : '';
+        s1El.style.display = s1 ? '' : 'none';
+        s2El.textContent = s2 ? String(s2) : '';
+        s2El.style.display = s2 ? '' : 'none';
+        s3El.textContent = s3 ? String(s3) : '';
+        s3El.style.display = s3 ? '' : 'none';
+        currentOnClear = typeof onClear === 'function' ? onClear : null;
+        actionsEl.style.display = (locked && currentOnClear) ? '' : 'none';
+      };
+
+      return { el: bar, update };
+    };
+
     const allPositiveInLedger = Object.values(norm.merged).map(r => Number(r?.total || 0)).filter(v => v > 0);
     const isClassicDay = st.range === 'day' && activeSubviewId === 'daily_classic';
     const usesDailyThresholdScale = omHmViewUsesDailyThresholdScale(st.range, activeSubviewId);
@@ -7780,7 +7917,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       let peakDayObj = null;
       let spanTotalTok = 0;
       let spanRunningCum = 0;
-      const spanLen = Math.min(366, Math.max(1, Math.floor((spanEndDt.getTime() - effSpanStart.getTime()) / 86400000) + 1));
+      const spanLen = Math.min(366, Math.max(1, omHmDiffCalendarDays(effSpanStart, spanEndDt) + 1));
       const actualSpanStart = spanLen >= 366 ? omHmAddDays(spanEndDt, -365) : effSpanStart;
       for (let i = 0; i < spanLen; i++) {
         const dt = omHmAddDays(actualSpanStart, i);
@@ -8044,27 +8181,29 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         gridEl.className = 'om-v-d2-grid';
         gridEl.setAttribute('data-om-hm-grid', 'true');
         gridEl.setAttribute('data-om-v-daily-bento', 'true');
+        gridEl.setAttribute('data-stage-bp', stageW < 460 ? 'narrow' : (stageW < 560 ? 'compact' : 'wide'));
 
         const bannerSlot = doc.createElement('div');
+        const d2Banner = createPersistentDetailBanner();
+        bannerSlot.appendChild(d2Banner.el);
         const focusKeyInit = st.selectedDate || peakKey || win.todayKey;
         const renderD2Banner = (dk) => {
-          bannerSlot.replaceChildren();
           const dt = omHmParseYmd(dk) || win.today;
           const wdText = weekdayShortArr[omHmGetIsoWeekday(dt) - 1] || '';
           const isFut = dk > win.todayKey;
           if (isQuota) {
-            bannerSlot.appendChild(createDetailBanner(qm.buildDayBannerProps(dk, {
+            d2Banner.update(qm.buildDayBannerProps(dk, {
               copy, tr: omHmTr, peakKey, spanTotalTok, isFut, isD2: true, wdText,
               isLocked: Boolean(st.selectedDate),
               onClear: st.selectedDate ? () => syncSelectionInPlace(null) : null
-            })));
+            }));
             return;
           }
           const rec = ensureDayRecord(dk);
           const badge = (peakKey && dk === peakKey)
             ? omHmTr('hmDyn.peakSummary', { date: dk, val: omHmShortTok(rec.total) }, `Peak ${omHmShortTok(rec.total)}`)
             : (isFut ? copy.futureTip : (rec.total === 0 ? omHmTr('hmDyn.zeroCellShort', null, 'Zero usage') : (copy.activeDaysLabel || omHmTr('hmDyn.activeShort', null, 'Active'))));
-          bannerSlot.appendChild(createDetailBanner({
+          d2Banner.update({
             title: `${dk} (${wdText})`,
             badge,
             s1: `${copy.detailTotal}: ${omHmShortTok(rec.total)}`,
@@ -8072,7 +8211,34 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             s3: spanTotalTok > 0 && rec.total > 0 ? `${copy.cumShareLbl} ${((rec.total / spanTotalTok) * 100).toFixed(1)}%` : '',
             isLocked: Boolean(st.selectedDate),
             onClear: st.selectedDate ? () => syncSelectionInPlace(null) : null
-          }));
+          });
+        };
+
+        let pendingD2Hover = null;
+        const cancelPendingD2Hover = () => {
+          pendingD2Hover = null;
+          if (st.hoverRafId !== null) {
+            cancelFrame(st.hoverRafId);
+            st.hoverRafId = null;
+          }
+        };
+        const flushD2HoverFrame = () => {
+          st.hoverRafId = null;
+          if (st.disposed || !pendingD2Hover) return;
+          const job = pendingD2Hover;
+          pendingD2Hover = null;
+          if (job.type === 'leave') {
+            hoverBar.textContent = copy.hoverHint;
+            renderD2Banner(st.selectedDate || peakKey || win.todayKey);
+            return;
+          }
+          hoverBar.textContent = formatDayHover(job.dk);
+          renderD2Banner(job.dk);
+        };
+        const scheduleD2Hover = (job) => {
+          pendingD2Hover = job;
+          if (st.hoverRafId !== null) return;
+          st.hoverRafId = scheduleFrame(flushD2HoverFrame);
         };
 
         months4.forEach((mObj, mIdx) => {
@@ -8153,20 +8319,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               btn.appendChild(pd);
             }
             btn.addEventListener('mouseenter', () => {
-              hoverBar.textContent = formatDayHover(cellItem.key);
-              renderD2Banner(cellItem.key);
+              scheduleD2Hover({ type: 'hover', dk: cellItem.key });
             });
             btn.addEventListener('focus', () => {
-              hoverBar.textContent = formatDayHover(cellItem.key);
-              renderD2Banner(cellItem.key);
+              scheduleD2Hover({ type: 'hover', dk: cellItem.key });
             });
             btn.addEventListener('mouseleave', () => {
-              hoverBar.textContent = copy.hoverHint;
-              renderD2Banner(st.selectedDate || peakKey || win.todayKey);
+              scheduleD2Hover({ type: 'leave' });
             });
             btn.addEventListener('click', (ev) => {
               if (btn.disabled) return;
               if (ev) ev.__omHmCellHandled = true;
+              cancelPendingD2Hover();
               const next = st.selectedDate === cellItem.key ? null : cellItem.key;
               syncSelectionInPlace(next);
               renderD2Banner(next || peakKey || win.todayKey);
@@ -8307,12 +8471,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         gridArea.appendChild(monthsRow);
 
         const colsBox = doc.createElement('div');
-        colsBox.className = 'om-v-d1-cols';
+        colsBox.className = `om-v-d1-cols${stageW < 460 ? ' is-full' : ''}`;
         colsBox.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
         colsBox.setAttribute('data-om-hm-grid', 'true');
         colsBox.setAttribute('data-col-count', String(colCount));
+        colsBox.setAttribute('data-stage-bp', stageW < 460 ? 'narrow' : (stageW < 560 ? 'compact' : 'wide'));
 
         const bannerSlot = doc.createElement('div');
+        const d1Banner = createPersistentDetailBanner();
+        bannerSlot.appendChild(d1Banner.el);
         const microBarMap = new Map();
         const spanLookup = new Map(spanDays.map(x => [x.key, x]));
         let activeMicroFocusDate = st.selectedDate || peakKey || win.todayKey;
@@ -8341,12 +8508,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         };
 
         const renderD1Banner = (focusDate, isHoverPreview) => {
-          bannerSlot.replaceChildren();
           const dk = focusDate || st.selectedDate || peakKey || win.todayKey;
           const spItem = spanLookup.get(dk);
           const isFut = dk > win.todayKey;
           if (isQuota) {
-            bannerSlot.appendChild(createDetailBanner(qm.buildDayBannerProps(dk, {
+            d1Banner.update(qm.buildDayBannerProps(dk, {
               copy, tr: omHmTr, peakKey, spanTotalTok, isFut, isD2: false, spItem,
               isLocked: Boolean(st.selectedDate && !isHoverPreview),
               onClear: (st.selectedDate && !isHoverPreview) ? () => {
@@ -8354,7 +8520,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 syncMicroHighlight(peakKey || win.todayKey);
                 renderD1Banner(null, false);
               } : null
-            })));
+            }));
             return;
           }
           const rec = ensureDayRecord(dk);
@@ -8365,7 +8531,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const s3Text = spItem && spanTotalTok > 0
             ? omHmIsolateRtl(`${((rec.total / spanTotalTok) * 100).toFixed(1)}% · ${copy.cumTotalLbl} ${omHmShortTok(spItem.cumTokens)}`, st.lang)
             : omHmTr('hmDyn.noRecords', null, 'No records in active span');
-          bannerSlot.appendChild(createDetailBanner({
+          d1Banner.update({
             title: dk,
             badge,
             s1: `${copy.detailTotal}: ${omHmShortTok(rec.total)}`,
@@ -8377,7 +8543,41 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               syncMicroHighlight(peakKey || win.todayKey);
               renderD1Banner(null, false);
             } : null
-          }));
+          });
+        };
+
+        let lastD1HoverKey = null;
+        let pendingD1Hover = null;
+        const cancelPendingD1Hover = () => {
+          pendingD1Hover = null;
+          if (st.hoverRafId !== null) {
+            cancelFrame(st.hoverRafId);
+            st.hoverRafId = null;
+          }
+        };
+        const flushD1HoverFrame = () => {
+          st.hoverRafId = null;
+          if (st.disposed || !pendingD1Hover) return;
+          const job = pendingD1Hover;
+          pendingD1Hover = null;
+          if (job.type === 'leave') {
+            lastD1HoverKey = null;
+            hoverBar.textContent = copy.hoverHint;
+            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
+            renderD1Banner(null, false);
+            return;
+          }
+          const dk = job.dk;
+          if (!dk || dk === lastD1HoverKey) return;
+          lastD1HoverKey = dk;
+          hoverBar.textContent = formatDayHover(dk);
+          syncMicroHighlight(dk);
+          renderD1Banner(dk, true);
+        };
+        const scheduleD1Hover = (job) => {
+          pendingD1Hover = job;
+          if (st.hoverRafId !== null) return;
+          st.hoverRafId = scheduleFrame(flushD1HoverFrame);
         };
 
         const rovingEntries = [];
@@ -8422,6 +8622,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               if (cell.disabled) return;
               if (ev && ev.__omHmCellHandled) return;
               if (ev) ev.__omHmCellHandled = true;
+              cancelPendingD1Hover();
+              lastD1HoverKey = null;
               const next = st.selectedDate === cellItem.key ? null : cellItem.key;
               syncSelectionInPlace(next);
               syncMicroHighlight(next || peakKey || win.todayKey);
@@ -8436,24 +8638,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_1');
 
-        let lastD1HoverKey = null;
         const onD1CellHover = (ev) => {
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
-          if (!dk || dk === lastD1HoverKey) return;
-          lastD1HoverKey = dk;
-          hoverBar.textContent = formatDayHover(dk);
-          syncMicroHighlight(dk);
-          renderD1Banner(dk, true);
+          if (!dk || (dk === lastD1HoverKey && !pendingD1Hover)) return;
+          scheduleD1Hover({ type: 'hover', dk });
         };
         colsBox.addEventListener('mouseover', onD1CellHover);
         colsBox.addEventListener('focusin', onD1CellHover);
         colsBox.addEventListener('mouseleave', () => {
-          lastD1HoverKey = null;
-          hoverBar.textContent = copy.hoverHint;
-          syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
-          renderD1Banner(null, false);
+          scheduleD1Hover({ type: 'leave' });
         });
         colsBox.addEventListener('click', (ev) => {
           if (ev && ev.__omHmCellHandled) return;
@@ -8462,6 +8657,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const dk = targetCell.getAttribute('data-date');
           if (!dk) return;
           if (ev) ev.__omHmCellHandled = true;
+          cancelPendingD1Hover();
+          lastD1HoverKey = null;
           const next = st.selectedDate === dk ? null : dk;
           syncSelectionInPlace(next);
           syncMicroHighlight(next || peakKey || win.todayKey);
@@ -8522,16 +8719,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           microBarMap.set(md.key, bar);
           btn.appendChild(bar);
           btn.addEventListener('mouseenter', () => {
-            hoverBar.textContent = formatDayHover(md.key);
-            syncMicroHighlight(md.key);
-            renderD1Banner(md.key, true);
+            scheduleD1Hover({ type: 'hover', dk: md.key });
           });
           btn.addEventListener('mouseleave', () => {
-            hoverBar.textContent = copy.hoverHint;
-            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
-            renderD1Banner(null, false);
+            scheduleD1Hover({ type: 'leave' });
           });
           btn.addEventListener('click', () => {
+            cancelPendingD1Hover();
+            lastD1HoverKey = null;
             const next = st.selectedDate === md.key ? null : md.key;
             syncSelectionInPlace(next);
             syncMicroHighlight(next || peakKey || win.todayKey);
@@ -8582,7 +8777,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
       const weeks16 = [];
       let maxWeekTok = 0;
-      let peakWeekCode = '';
+      let peakWeekStartKey = '';
       let globalPeakDayKey = '';
       let globalPeakDayTok = 0;
       let sum16Tok = 0;
@@ -8593,6 +8788,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const sun = omHmAddDays(mon, 6);
         const weekNum = omHmGetIsoWeekNum(mon);
         const weekCode = `W${String(weekNum).padStart(2, '0')}`;
+        const startKey = omHmFormatYmd(mon);
+        const endKey = omHmFormatYmd(sun);
         const days = [];
         let wTok = 0;
         let wCost = 0;
@@ -8639,15 +8836,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
         if (wTok > maxWeekTok) {
           maxWeekTok = wTok;
-          peakWeekCode = weekCode;
+          peakWeekStartKey = startKey;
         }
         sum16Tok += wTok;
         weeks16.push({
           weekCode,
           weekNum,
-          startKey: omHmFormatYmd(mon),
-          endKey: omHmFormatYmd(sun),
-          rangeLabel: `${omHmFormatShortDot(omHmFormatYmd(mon))} - ${omHmFormatShortDot(omHmFormatYmd(sun))}`,
+          startKey,
+          endKey,
+          rangeLabel: omHmFormatDotRange(startKey, endKey, ' - '),
           total: wTok,
           costUSD: wCost,
           activeDays: actCnt,
@@ -8660,7 +8857,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         });
       }
       weeks16.forEach((wk, idx) => {
-        wk.isPeakWeek = Boolean(peakWeekCode && wk.weekCode === peakWeekCode && wk.total > 0);
+        wk.isPeakWeek = Boolean(peakWeekStartKey && wk.startKey === peakWeekStartKey && wk.total > 0);
         const prev = weeks16[idx - 1];
         const prevValid = prev && prev.total > 0 && (!isQuota || prev.observedDays > 0);
         const curValid = wk.total > 0 && (!isQuota || wk.observedDays > 0);
@@ -10826,139 +11023,170 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           dialLayout.appendChild(dialPanel);
           mStage.appendChild(dialLayout);
 
+          const monthDayByDate = new Map(monthDays.map(x => [x.date, x]));
+          const hudLblEl = doc.createElement('div');
+          hudLblEl.className = 'om-hm-m-dial-hud-lbl';
+          const hudValEl = doc.createElement('div');
+          hudValEl.className = 'om-hm-m-dial-hud-val';
+          const hudSub1El = doc.createElement('div');
+          hudSub1El.className = 'om-hm-m-dial-hud-sub';
+          const hudSub2El = doc.createElement('div');
+          hudSub2El.className = 'om-hm-m-dial-hud-sub';
+          hudSub2El.style.display = 'none';
+          hudEl.appendChild(hudLblEl);
+          hudEl.appendChild(hudValEl);
+          hudEl.appendChild(hudSub1El);
+          hudEl.appendChild(hudSub2El);
+
+          const hudInitSentinel = Symbol('hud-init');
+          let lastHudDate = hudInitSentinel;
+
           const renderCenterHud = (dateStr) => {
-            hudEl.replaceChildren();
-            if (!dateStr) {
+            const normDate = dateStr || '';
+            if (normDate === lastHudDate) return;
+            if (!normDate) {
+              lastHudDate = '';
               innerGlow.setAttribute('stroke-opacity', '0');
-              rayGroups.forEach(item => { item.g.style.opacity = '1'; });
-              peakRowRefs.forEach(r => r.btn.classList.remove('is-active'));
+              for (let i = 0; i < rayGroups.length; i++) {
+                rayGroups[i].g.style.opacity = '1';
+              }
+              for (let i = 0; i < peakRowRefs.length; i++) {
+                peakRowRefs[i].btn.classList.remove('is-active');
+              }
               hudEl.setAttribute('data-hud-date', '');
-              const l1 = doc.createElement('div');
-              l1.className = 'om-hm-m-dial-hud-lbl';
-              l1.textContent = omHmMonthT(st.lang, 'profile.month.monthTotal');
-              const v1 = doc.createElement('div');
-              v1.className = 'om-hm-m-dial-hud-val';
-              v1.textContent = isQuota
+              hudLblEl.textContent = omHmMonthT(st.lang, 'profile.month.monthTotal');
+              hudValEl.style.fontSize = '';
+              hudValEl.textContent = isQuota
                 ? qm.formatTotal(monthStats.totalTokens, monthStats.hasEstimated, monthStats.observedCount > 0)
                 : omHmShortTok(monthStats.totalTokens);
-              const s1 = doc.createElement('div');
-              s1.className = 'om-hm-m-dial-hud-sub';
-              s1.textContent = isQuota && !monthStats.observedCount ? qm.label('missing') : omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
+              hudSub1El.textContent = isQuota && !monthStats.observedCount ? qm.label('missing') : omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
                 active: monthStats.activeCount,
                 elapsed: isQuota ? monthStats.observedCount : monthStats.elapsedCount
               });
-              hudEl.appendChild(l1);
-              hudEl.appendChild(v1);
-              hudEl.appendChild(s1);
+              hudSub1El.style.display = '';
+              hudSub2El.textContent = '';
+              hudSub2El.style.display = 'none';
               return;
             }
 
-            const d = monthDays.find(x => x.date === dateStr);
+            const d = monthDayByDate.get(normDate);
             if (!d) return;
+            lastHudDate = d.date;
             hudEl.setAttribute('data-hud-date', d.date);
             innerGlow.setAttribute('stroke-opacity', d.isFuture || (isQuota && !d.observed) ? '0.18' : '0.68');
-            rayGroups.forEach(item => {
+            for (let i = 0; i < rayGroups.length; i++) {
+              const item = rayGroups[i];
               item.g.style.opacity = item.dayObj.date === d.date ? '1' : '0.28';
-            });
-            peakRowRefs.forEach(r => {
+            }
+            for (let i = 0; i < peakRowRefs.length; i++) {
+              const r = peakRowRefs[i];
               r.btn.classList.toggle('is-active', r.dayObj.date === d.date);
-            });
+            }
 
             const shortDate = omHmMonthT(st.lang, 'profile.month.dateShortFmt', { m: d.month, d: d.day });
-            const l1 = doc.createElement('div');
-            l1.className = 'om-hm-m-dial-hud-lbl';
-            l1.textContent = `${shortDate} · ${d.weekday}`;
-            hudEl.appendChild(l1);
+            hudLblEl.textContent = `${shortDate} · ${d.weekday}`;
 
             if (d.isFuture) {
-              const v1 = doc.createElement('div');
-              v1.className = 'om-hm-m-dial-hud-val';
-              v1.style.fontSize = '13px';
-              v1.textContent = omHmMonthT(st.lang, 'profile.month.futureDate');
-              const s1 = doc.createElement('div');
-              s1.className = 'om-hm-m-dial-hud-sub';
-              s1.textContent = omHmMonthT(st.lang, 'profile.month.noRecord');
-              hudEl.appendChild(v1);
-              hudEl.appendChild(s1);
+              hudValEl.style.fontSize = '13px';
+              hudValEl.textContent = omHmMonthT(st.lang, 'profile.month.futureDate');
+              hudSub1El.textContent = omHmMonthT(st.lang, 'profile.month.noRecord');
+              hudSub1El.style.display = '';
+              hudSub2El.textContent = '';
+              hudSub2El.style.display = 'none';
               return;
             }
 
             if (isQuota && !d.observed) {
-              const v1 = doc.createElement('div');
-              v1.className = 'om-hm-m-dial-hud-val';
-              v1.style.fontSize = '13px';
-              v1.textContent = '—';
-              const s1 = doc.createElement('div');
-              s1.className = 'om-hm-m-dial-hud-sub';
-              s1.textContent = qm.label('missing');
-              hudEl.appendChild(v1);
-              hudEl.appendChild(s1);
+              hudValEl.style.fontSize = '13px';
+              hudValEl.textContent = '—';
+              hudSub1El.textContent = qm.label('missing');
+              hudSub1El.style.display = '';
+              hudSub2El.textContent = '';
+              hudSub2El.style.display = 'none';
               return;
             }
 
             const sharePct = monthStats.totalTokens > 0 ? ((d.tokens / monthStats.totalTokens) * 100).toFixed(1) : '0.0';
-            const v1 = doc.createElement('div');
-            v1.className = 'om-hm-m-dial-hud-val';
-            v1.textContent = isQuota ? qm.formatAnnotated(d.tokens, d) : omHmShortTok(d.tokens);
-            const s1 = doc.createElement('div');
-            s1.className = 'om-hm-m-dial-hud-sub';
+            hudValEl.style.fontSize = '';
+            hudValEl.textContent = isQuota ? qm.formatAnnotated(d.tokens, d) : omHmShortTok(d.tokens);
+            hudSub1El.style.display = '';
             if (isQuota) {
-              s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}%`;
-              hudEl.appendChild(v1);
-              hudEl.appendChild(s1);
+              hudSub1El.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}%`;
               if (Number.isFinite(d.subagentTokenSharePct)) {
-                const s2 = doc.createElement('div');
-                s2.className = 'om-hm-m-dial-hud-sub';
-                s2.textContent = `${qm.label('child')} ${qm.pct(d.subagentTokenSharePct)}`;
-                hudEl.appendChild(s2);
+                hudSub2El.textContent = `${qm.label('child')} ${qm.pct(d.subagentTokenSharePct)}`;
+                hudSub2El.style.display = '';
+              } else {
+                hudSub2El.textContent = '';
+                hudSub2El.style.display = 'none';
               }
             } else {
               const cacheDisp = d.cacheRate !== null ? `${d.cacheRate.toFixed(0)}%` : '0%';
-              s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}% · ${omHmFormatUsd(d.costUSD)}`;
-              const s2 = doc.createElement('div');
-              s2.className = 'om-hm-m-dial-hud-sub';
-              s2.textContent = `${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp}`;
-              hudEl.appendChild(v1);
-              hudEl.appendChild(s1);
-              hudEl.appendChild(s2);
+              hudSub1El.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}% · ${omHmFormatUsd(d.costUSD)}`;
+              hudSub2El.textContent = `${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp}`;
+              hudSub2El.style.display = '';
             }
+          };
+
+          let pendingHudPayload = null;
+          let hasPendingHud = false;
+          const cancelPendingHud = () => {
+            pendingHudPayload = null;
+            hasPendingHud = false;
+            if (st.hoverRafId !== null) {
+              cancelFrame(st.hoverRafId);
+              st.hoverRafId = null;
+            }
+          };
+          const flushCenterHudFrame = () => {
+            st.hoverRafId = null;
+            if (st.disposed || !hasPendingHud) return;
+            const next = pendingHudPayload;
+            pendingHudPayload = null;
+            hasPendingHud = false;
+            renderCenterHud(next.dateStr);
+            syncHoverBarForDay(next.dayObj);
+          };
+          const scheduleCenterHud = (dateStr, dayObj) => {
+            pendingHudPayload = { dateStr, dayObj };
+            hasPendingHud = true;
+            if (st.hoverRafId !== null) return;
+            st.hoverRafId = scheduleFrame(flushCenterHudFrame);
           };
 
           rayGroups.forEach(({ g, dayObj }) => {
             g.addEventListener('mouseenter', () => {
-              renderCenterHud(dayObj.date);
-              syncHoverBarForDay(dayObj);
+              scheduleCenterHud(dayObj.date, dayObj);
             });
             g.addEventListener('click', () => {
               if (dayObj.isFuture) return;
+              cancelPendingHud();
               syncSelectionInPlace(st.selectedDate === dayObj.date ? null : dayObj.date);
             });
           });
 
           svg.addEventListener('mouseleave', () => {
-            renderCenterHud(st.selectedDate);
-            const pinnedObj = st.selectedDate ? monthDays.find(x => x.date === st.selectedDate) : null;
-            syncHoverBarForDay(pinnedObj);
+            const pinnedObj = st.selectedDate ? (monthDayByDate.get(st.selectedDate) || null) : null;
+            scheduleCenterHud(st.selectedDate, pinnedObj);
           });
 
           peakRowRefs.forEach(({ btn, dayObj }) => {
             btn.addEventListener('mouseenter', () => {
-              renderCenterHud(dayObj.date);
-              syncHoverBarForDay(dayObj);
+              scheduleCenterHud(dayObj.date, dayObj);
             });
             btn.addEventListener('mouseleave', () => {
-              renderCenterHud(st.selectedDate);
-              const pinnedObj = st.selectedDate ? monthDays.find(x => x.date === st.selectedDate) : null;
-              syncHoverBarForDay(pinnedObj);
+              const pinnedObj = st.selectedDate ? (monthDayByDate.get(st.selectedDate) || null) : null;
+              scheduleCenterHud(st.selectedDate, pinnedObj);
             });
             btn.addEventListener('click', () => {
+              cancelPendingHud();
               syncSelectionInPlace(st.selectedDate === dayObj.date ? null : dayObj.date);
             });
           });
 
           st.onMonthSelectionChange = (nextDate) => {
+            cancelPendingHud();
             renderCenterHud(nextDate);
-            const targetObj = nextDate ? monthDays.find(x => x.date === nextDate) : null;
+            const targetObj = nextDate ? (monthDayByDate.get(nextDate) || null) : null;
             syncHoverBarForDay(targetObj);
           };
 
@@ -11112,9 +11340,34 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         });
       }
 
+      const prevYearDec = (() => {
+        const prevY = win.targetYear - 1;
+        let decTokens = 0;
+        let decObservedDays = 0;
+        for (let d = 1; d <= 31; d++) {
+          const k = omHmFormatYmd(new Date(prevY, 11, d));
+          const isFut = k > win.todayKey;
+          if (isQuota) {
+            const qMeta = qm.getDayMeta(k);
+            const observed = !isFut && qMeta.observed;
+            if (observed) {
+              decObservedDays += 1;
+              const val = qm.getDayValue(k);
+              if (val > 0) decTokens += val;
+            }
+          } else if (!isFut) {
+            decObservedDays += 1;
+            const base = norm.merged[k];
+            const val = Number(base?.total || 0);
+            if (val > 0) decTokens += val;
+          }
+        }
+        return { tokens: decTokens, observedDays: decObservedDays };
+      })();
+
       monthsData.forEach((m, idx) => {
         m.isPeak = Boolean(idx === peakMonthIdx && m.tokens > 0);
-        const prev = monthsData[idx - 1];
+        const prev = idx === 0 ? prevYearDec : monthsData[idx - 1];
         const prevOk = prev && prev.tokens > 0 && (!isQuota || prev.observedDays > 0);
         const curOk = m.tokens > 0 && (!isQuota || m.observedDays > 0);
         if (prevOk && curOk) {
@@ -11447,7 +11700,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           mRow.appendChild(track);
 
           if (m.isCurrent && projectedRemainTok > 0) {
-            const prevM = monthsData[m.monthIndex - 1];
+            const prevM = m.monthIndex === 0 ? prevYearDec : monthsData[m.monthIndex - 1];
             const vsPrevTxt = prevM && prevM.tokens > 0
               ? omHmIsolateRtl(`${omHmTr('hmDyn.daysElapsed', { elapsed: m.elapsedDays, total: m.daysCount }, `${m.elapsedDays}/${m.daysCount}d`)} · ${((m.tokens / prevM.tokens) * 100).toFixed(1)}%`, st.lang)
               : omHmTr('hmDyn.daysElapsed', { elapsed: m.elapsedDays, total: m.daysCount }, `${m.elapsedDays}/${m.daysCount} days elapsed`);
@@ -11747,6 +12000,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       rootEl.setAttribute('data-total-days', String(summary.totalDays));
       rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
 
+      const cumSpansMultiYear = Boolean(
+        summary.startDate && summary.endDate
+        && String(summary.startDate).slice(0, 4) !== String(summary.endDate).slice(0, 4)
+      );
+      const fmtCumShort = (ymd) => omHmFormatShortDot(ymd, cumSpansMultiYear);
+
       let runCum = 0;
       const spanEntries = summary.dailyEntries.map((de, idx) => {
         const fullRec = ensureDayRecord(de.date);
@@ -11757,7 +12016,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         return {
           idx,
           date: de.date,
-          shortStr: omHmFormatShortDot(de.date),
+          shortStr: fmtCumShort(de.date),
           tokens: tok,
           observed,
           estimated: Boolean(de.estimated),
@@ -12182,7 +12441,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                   tokens: w.tokens,
                   pct: pctStr(w.tokens),
                   lv: [5, 4, 3][idx] || 2,
-                  sub: omHmIsolateRtl(`${omHmFormatShortDot(w.wkKey)}–${omHmFormatShortDot(w.sun)}`, st.lang)
+                  sub: omHmIsolateRtl(omHmFormatDotRange(w.wkKey, w.sun, '–', cumSpansMultiYear), st.lang)
                 });
               });
               if (sortedWk.length > 3) {
@@ -12664,8 +12923,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const metaText = doc.createElement('span');
         metaText.className = 'om-hm-meta';
         const rangeTxt = omHmFmtTpl(copy.cumDaysMeta, {
-          start: omHmFormatShortDot(summary.startDate),
-          end: omHmFormatShortDot(summary.endDate),
+          start: fmtCumShort(summary.startDate),
+          end: fmtCumShort(summary.endDate),
           total: summary.totalDays
         });
         const activeTxt = omHmFmtTpl(copy.cumActiveMeta, { active: summary.activeDays, zero: summary.zeroDays });
@@ -12762,8 +13021,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             chip.type = 'button';
             chip.className = `om-hm-cum-peak-chip${st.cumLockedKey && sp.itemKeys.includes(st.cumLockedKey) ? ' is-active' : ''}`;
             const rStr = sp.startDate === sp.endDate
-              ? omHmFormatShortDot(sp.startDate)
-              : `${omHmFormatShortDot(sp.startDate)}–${omHmFormatShortDot(sp.endDate)}`;
+              ? fmtCumShort(sp.startDate)
+              : omHmFormatDotRange(sp.startDate, sp.endDate, '–', cumSpansMultiYear);
             chip.textContent = omHmFmtTpl(copy.cumPeakSpan, {
               range: rStr,
               pct: sp.sharePct >= 10 ? sp.sharePct.toFixed(0) : sp.sharePct.toFixed(1)
@@ -12782,7 +13041,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const zChip = doc.createElement('button');
             zChip.type = 'button';
             zChip.className = `om-hm-cum-peak-chip${st.cumLockedKey === firstZeroSeg.key ? ' is-active' : ''}`;
-            zChip.textContent = omHmIsolateRtl(`${omHmFormatShortDot(firstZeroSeg.startDate)} ${omHmTr('hmDyn.zeroDayChip', null, 'Zero Day')}`, st.lang);
+            zChip.textContent = omHmIsolateRtl(`${fmtCumShort(firstZeroSeg.startDate)} ${omHmTr('hmDyn.zeroDayChip', null, 'Zero Day')}`, st.lang);
             zChip.addEventListener('click', () => {
               st.cumLockedKey = st.cumLockedKey === firstZeroSeg.key ? null : firstZeroSeg.key;
               notifyNavState();
@@ -12866,8 +13125,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 const lbl = doc.createElement('span');
                 lbl.className = 'om-hm-cum-seg-lbl';
                 lbl.textContent = seg.isPeak
-                  ? `${omHmFormatShortDot(seg.startDate)} ${seg.sharePct.toFixed(0)}%`
-                  : omHmFormatShortDot(seg.startDate);
+                  ? `${fmtCumShort(seg.startDate)} ${seg.sharePct.toFixed(0)}%`
+                  : fmtCumShort(seg.startDate);
                 segBtn.appendChild(lbl);
               }
 
@@ -12939,8 +13198,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               const lbl = doc.createElement('span');
               lbl.className = 'om-hm-cum-axis-lbl';
               lbl.textContent = seg.isZero && !(isQuota && seg.isUnobserved)
-                ? `${omHmFormatShortDot(seg.startDate)}(0)`
-                : omHmFormatShortDot(seg.startDate);
+                ? `${fmtCumShort(seg.startDate)}(0)`
+                : fmtCumShort(seg.startDate);
               slotBtn.appendChild(lbl);
               lastShownLblPct = seg.equidistantPct;
             }
@@ -13081,7 +13340,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 dayBtn.className = `om-hm-cum-day-btn${st.cumLinkedDailyDate === dayObj.date ? ' is-active' : ''}`;
                 dayBtn.setAttribute('data-day-date', dayObj.date);
                 const lD = doc.createElement('span');
-                lD.textContent = omHmFormatShortDot(dayObj.date);
+                lD.textContent = fmtCumShort(dayObj.date);
                 const rD = doc.createElement('span');
                 if (isQuota) {
                   rD.textContent = !dayObj.observed
@@ -13657,12 +13916,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const previousGrid = isClassicDay && wrap.querySelector?.('[data-om-v-classic-scroll]');
     const previousAnchor = previousGrid?.getAttribute?.('data-om-scroll-anchor') || null;
     const previousScroll = previousGrid?.hasAttribute?.('data-om-scroll-pending') ? null : previousGrid?.scrollLeft;
-    const winSpanMs = (win.winEnd && win.winStart)
-      ? Math.max(86400000, (win.winEnd.getTime() - win.winStart.getTime()) + 86400000)
-      : 364 * 86400000;
-    const todayRatio = (!win.winEnd || !win.today || win.winEnd.getTime() <= win.today.getTime())
+    const winSpanDays = (win.winEnd && win.winStart)
+      ? Math.max(1, omHmDiffCalendarDays(win.winStart, win.winEnd) + 1)
+      : 364;
+    const todayRatio = (!win.winEnd || !win.today || omHmDiffCalendarDays(win.today, win.winEnd) <= 0)
       ? 1
-      : Math.max(0, Math.min(1, ((win.today.getTime() - win.winStart.getTime()) + 86400000) / winSpanMs));
+      : Math.max(0, Math.min(1, (omHmDiffCalendarDays(win.winStart, win.today) + 1) / winSpanDays));
     const scrollAnchor = todayRatio < 0.999 ? 'start' : 'end';
     wrap.replaceChildren(frag);
     if (isClassicDay) {
@@ -13681,8 +13940,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   if (typeof ResizeObserver === 'function') {
     try {
-      st.resizeObserver = new ResizeObserver(() => {
+      let latestResizeEntries = null;
+      const flushResizeFrame = () => {
+        st.resizeRafId = null;
         if (st.disposed) return;
+        const entries = latestResizeEntries;
+        latestResizeEntries = null;
+        if (wrap.hidden || containerEl.hidden || wrap.style?.display === 'none' || containerEl.style?.display === 'none') {
+          return;
+        }
+        const lastEntry = Array.isArray(entries) && entries.length ? entries[entries.length - 1] : null;
+        const entryW = lastEntry?.contentRect && Number.isFinite(lastEntry.contentRect.width)
+          ? Number(lastEntry.contentRect.width)
+          : null;
+        if (entryW !== null && entryW <= 0) return;
+        const rawRect = wrap.getBoundingClientRect?.() || containerEl.getBoundingClientRect?.();
+        const rectW = rawRect && Number.isFinite(rawRect.width) ? Number(rawRect.width) : null;
+        if (rectW !== null && rectW <= 0) return;
+        const measuredW = (entryW !== null && entryW > 0)
+          ? entryW
+          : (rectW !== null && rectW > 0 ? rectW : 0);
+
         const pending = wrap.querySelector?.('[data-om-scroll-pending]');
         if (pending?.scrollWidth) {
           const ratioAttr = Number(pending.getAttribute('data-om-scroll-ratio'));
@@ -13699,17 +13977,33 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           pending.removeAttribute('data-om-scroll-pending');
         }
+        if (!(measuredW > 0)) return;
         const prevW = st.lastContainerWidth;
-        st.stageWidthDirty = true;
-        const nextW = resolveStageWidth(true);
-        const crossed460 = (nextW < 460) !== (prevW < 460);
-        const crossed560 = (nextW < 560) !== (prevW < 560);
-        if (Math.abs(nextW - prevW) >= 24 || crossed460 || crossed560) {
+        const effPrevW = prevW > 0 ? prevW : 680;
+        const nextW = Math.floor(measuredW);
+        st.stageWidthDirty = false;
+        const crossed460 = (nextW < 460) !== (effPrevW < 460);
+        const crossed560 = (nextW < 560) !== (effPrevW < 560);
+        if (Math.abs(nextW - effPrevW) >= 24 || crossed460 || crossed560) {
           st.lastContainerWidth = nextW;
-          if (st.range === 'month' || st.range === 'year' || st.range === 'all' || st.range === 'week') {
+          const isResponsiveDaily = st.range === 'day'
+            && (st.subviews.day === 'daily_1' || st.subviews.day === 'daily_2');
+          if (
+            st.range === 'month'
+            || st.range === 'year'
+            || st.range === 'all'
+            || st.range === 'week'
+            || (isResponsiveDaily && (crossed460 || crossed560))
+          ) {
             renderAll();
           }
         }
+      };
+      st.resizeObserver = new ResizeObserver((entries) => {
+        if (st.disposed) return;
+        latestResizeEntries = entries;
+        if (st.resizeRafId !== null) return;
+        st.resizeRafId = scheduleFrame(flushResizeFrame);
       });
       st.resizeObserver.observe(wrap);
     } catch { }
@@ -13934,6 +14228,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function destroy() {
     if (st.disposed) return;
     st.disposed = true;
+    if (st.resizeRafId !== null) {
+      cancelFrame(st.resizeRafId);
+      st.resizeRafId = null;
+    }
+    if (st.hoverRafId !== null) {
+      cancelFrame(st.hoverRafId);
+      st.hoverRafId = null;
+    }
     try { activity?.destroy?.(); } catch { }
     try { st.resizeObserver?.disconnect?.(); } catch { }
     st.resizeObserver = null;
