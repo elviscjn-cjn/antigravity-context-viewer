@@ -156,6 +156,7 @@
   });
 
   const NATIVE_RUNNING_TEXT_RE = /^(?:\u6b63\u5728\u8fd0\u884c|\u6b63\u5728\u57f7\u884c|\u8fd0\u884c\u4e2d|\u57f7\u884c\u4e2d|running|working|generating)(?:[\s.\u2026]{0,4})$/i;
+  const NATIVE_RUNNING_SUBSTR_RE = /(?:\u6b63\u5728\u8fd0\u884c|\u6b63\u5728\u57f7\u884c|\u8fd0\u884c\u4e2d|\u57f7\u884c\u4e2d|running|working|generating)/i;
 
   function resolveLang(lang) {
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
@@ -1240,11 +1241,127 @@
     return '';
   }
 
+  function isNodeConnectedSafe(node) {
+    if (!node) return false;
+    return node.isConnected === undefined ? true : node.isConnected === true;
+  }
+
+  function isBadgeAdjacentToTarget(target, badge) {
+    if (!target || !badge) return false;
+    if (target.nextSibling === badge) return true;
+    const targetParent = target.parentElement || target.parentNode || null;
+    const badgeParent = badge.parentElement || badge.parentNode || null;
+    if (badgeParent && badgeParent === target) return true;
+    if (targetParent && badgeParent && targetParent === badgeParent) return true;
+    return false;
+  }
+
+  function isValidCachedBadgeEntry(entry) {
+    if (!entry || !entry.target || !entry.badge) return false;
+    if (!isNodeConnectedSafe(entry.target) || !isNodeConnectedSafe(entry.badge)) return false;
+    if (isInsidePluginOwnedTree(entry.target)) return false;
+    if (!isBadgeAdjacentToTarget(entry.target, entry.badge)) return false;
+    const ownText = extractOwnLabelText(entry.target);
+    if (!ownText || ownText.length > 28) return false;
+    return NATIVE_RUNNING_TEXT_RE.test(ownText);
+  }
+
+  function isNonChatUiRegion(node) {
+    let cur = node;
+    while (cur) {
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (tag === 'HEAD' || tag === 'STYLE' || tag === 'SCRIPT' || tag === 'NAV' || tag === 'HEADER' || tag === 'FOOTER' || tag === 'ASIDE' || tag === 'TITLE') {
+        return true;
+      }
+      if (typeof cur.getAttribute === 'function') {
+        const role = String(cur.getAttribute('role') || '').toLowerCase();
+        if (role === 'menubar' || role === 'menu' || role === 'toolbar' || role === 'navigation' || role === 'dialog') {
+          return true;
+        }
+        const testId = String(cur.getAttribute('data-testid') || '').toLowerCase();
+        if (testId && (testId.includes('sidebar') || testId.includes('settings') || testId.includes('titlebar') || testId.includes('toolbar') || testId.includes('menu'))) {
+          return true;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function mutationTouchesRunningTarget(mutation, cachedEntries) {
+    const tgt = mutation?.target || null;
+    if (tgt && Array.isArray(cachedEntries) && cachedEntries.length > 0) {
+      for (const entry of cachedEntries) {
+        if (!entry || !entry.target) continue;
+        if (tgt === entry.target || tgt === (entry.target.parentElement || entry.target.parentNode)) {
+          return true;
+        }
+        if (typeof entry.target.contains === 'function' && entry.target.contains(tgt)) {
+          return true;
+        }
+      }
+    }
+    const removed = mutation?.removedNodes;
+    if (removed && removed.length > 0 && Array.isArray(cachedEntries) && cachedEntries.length > 0) {
+      for (let i = 0; i < removed.length; i += 1) {
+        const rn = removed[i];
+        for (const entry of cachedEntries) {
+          if (!entry) continue;
+          if (rn === entry.target || rn === entry.badge || (typeof rn?.contains === 'function' && (rn.contains(entry.target) || rn.contains(entry.badge)))) {
+            return true;
+          }
+        }
+      }
+    }
+    const added = mutation?.addedNodes;
+    if (added && added.length > 0) {
+      for (let i = 0; i < added.length; i += 1) {
+        const an = added[i];
+        if (!an || isInsidePluginOwnedTree(an)) continue;
+        if (an.nodeType === 3) {
+          const txt = String(an.nodeValue ?? an.textContent ?? '').trim();
+          if (txt && txt.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(txt)) return true;
+          continue;
+        }
+        if (an.nodeType === 1) {
+          const own = extractOwnLabelText(an);
+          if (own && own.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(own)) return true;
+          const full = String(an.textContent || '').trim();
+          if (full && full.length <= 120 && NATIVE_RUNNING_SUBSTR_RE.test(full)) {
+            return true;
+          }
+        }
+      }
+    }
+    if (mutation?.type === 'characterData' && tgt) {
+      const parent = tgt.parentElement || tgt.parentNode || null;
+      const txt = parent ? extractOwnLabelText(parent) : String(tgt.nodeValue ?? tgt.textContent ?? '').trim();
+      if (txt && txt.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(txt)) return true;
+    }
+    return false;
+  }
+
   function clearChatRunningBadges(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return 0;
-    const existing = Array.from(doc.querySelectorAll(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+    const cached = chatBadgeSyncCache.get(doc) || null;
     let removed = 0;
+    const removedSet = new Set();
+    if (cached && Array.isArray(cached.badges) && cached.badges.length > 0) {
+      for (const node of cached.badges) {
+        if (!node || removedSet.has(node)) continue;
+        removedSet.add(node);
+        if (isNodeConnectedSafe(node)) {
+          try {
+            node.remove?.();
+            removed += 1;
+          } catch { }
+        }
+      }
+    }
+    const existing = Array.from(doc.querySelectorAll(`[${CHAT_BADGE_ATTR}="true"]`) || []);
     for (const node of existing) {
+      if (removedSet.has(node)) continue;
+      removedSet.add(node);
       try {
         node.remove?.();
         removed += 1;
@@ -1256,28 +1373,45 @@
 
   function syncChatRunningBadge(doc, snap) {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
-      return { mounted: 0, cleared: 0, text: '', skipped: false };
+      return { mounted: 0, cleared: 0, text: '', skipped: false, cacheHit: false };
     }
     const isHidden = doc.visibilityState === 'hidden';
     const cached = chatBadgeSyncCache.get(doc) || null;
 
     if (!snap || !snap.isRunning || !snap.chatMicroBadgeText) {
       if (cached && cached.idleCleared && (!cached.badges || cached.badges.length === 0)) {
-        return { mounted: 0, cleared: 0, text: '', skipped: true };
+        return { mounted: 0, cleared: 0, text: '', skipped: true, cacheHit: true };
       }
       const cleared = clearChatRunningBadges(doc);
-      chatBadgeSyncCache.set(doc, { idleCleared: true, sig: '', badges: [] });
-      return { mounted: 0, cleared, text: '', skipped: false };
+      chatBadgeSyncCache.set(doc, { idleCleared: true, sig: '', badges: [], entries: [] });
+      return { mounted: 0, cleared, text: '', skipped: false, cacheHit: false };
     }
 
     const text = String(snap.chatMicroBadgeText).trim();
     const layerCode = snap.activeLayerCode || 'L2';
     const sig = `${layerCode}|${text}|${isHidden ? 'hidden' : 'visible'}`;
 
-    if (cached && !cached.idleCleared && cached.sig === sig && Array.isArray(cached.badges) && cached.badges.length > 0) {
-      const allConnected = cached.badges.every((b) => b && (b.isConnected === undefined || b.isConnected === true));
-      if (allConnected) {
-        return { mounted: cached.badges.length, cleared: 0, text, skipped: true };
+    if (cached && !cached.idleCleared && Array.isArray(cached.entries) && cached.entries.length > 0) {
+      const validEntries = cached.entries.filter(isValidCachedBadgeEntry);
+      if (validEntries.length === cached.entries.length) {
+        if (cached.sig === sig) {
+          return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true };
+        }
+        if (isHidden) {
+          for (const entry of validEntries) {
+            try { entry.badge.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
+          }
+          cached.sig = sig;
+          return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true };
+        }
+        for (const entry of validEntries) {
+          const b = entry.badge;
+          if (b.textContent !== text) b.textContent = text;
+          b.setAttribute?.('data-kx-layer', layerCode);
+          b.removeAttribute?.('data-kx-motion-paused');
+        }
+        cached.sig = sig;
+        return { mounted: validEntries.length, cleared: 0, text, skipped: false, cacheHit: true };
       }
     }
 
@@ -1286,7 +1420,7 @@
         try { b?.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
       }
       cached.sig = sig;
-      return { mounted: cached.badges.length, cleared: 0, text, skipped: true };
+      return { mounted: cached.badges.length, cleared: 0, text, skipped: true, cacheHit: true };
     }
 
     ensureChatBadgeStyle(doc);
@@ -1303,6 +1437,7 @@
     const leafTargets = matchedTargets.filter((cand) => !matchedTargets.some((other) => other !== cand && typeof cand.contains === 'function' && cand.contains(other)));
     const targets = leafTargets.slice(-2);
     const activeBadgeSet = new Set();
+    const entries = [];
     let mounted = 0;
 
     for (const target of targets) {
@@ -1334,6 +1469,7 @@
         if (isHidden) badge.setAttribute('data-kx-motion-paused', 'true');
         else badge.removeAttribute?.('data-kx-motion-paused');
         activeBadgeSet.add(badge);
+        entries.push({ target, badge });
         mounted += 1;
       }
     }
@@ -1348,8 +1484,8 @@
         } catch { }
       }
     }
-    chatBadgeSyncCache.set(doc, { idleCleared: false, sig, badges: Array.from(activeBadgeSet) });
-    return { mounted, cleared, text, skipped: false };
+    chatBadgeSyncCache.set(doc, { idleCleared: false, sig, badges: Array.from(activeBadgeSet), entries });
+    return { mounted, cleared, text, skipped: false, cacheHit: false };
   }
 
   function installChatRunningBadgeObserver(doc, getSnapshotFn, opts = {}) {
@@ -1385,12 +1521,18 @@
           try { clearTimeout(timer); } catch { }
           timer = null;
         }
-        const badges = Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+        const cached = chatBadgeSyncCache.get(doc) || null;
+        const badges = cached && Array.isArray(cached.badges) && cached.badges.length > 0
+          ? cached.badges
+          : Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
         for (const b of badges) {
           try { b?.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
         }
       } else {
-        const badges = Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+        const cached = chatBadgeSyncCache.get(doc) || null;
+        const badges = cached && Array.isArray(cached.badges) && cached.badges.length > 0
+          ? cached.badges
+          : Array.from(doc.querySelectorAll?.(`[${CHAT_BADGE_ATTR}="true"]`) || []);
         for (const b of badges) {
           try { b?.removeAttribute?.('data-kx-motion-paused'); } catch { }
         }
@@ -1404,9 +1546,18 @@
       try {
         observer = new ObserverCtor((mutations) => {
           if (disposed || doc.visibilityState === 'hidden') return;
+          const cached = chatBadgeSyncCache.get(doc) || null;
+          const hasValidCache = Boolean(
+            cached
+            && !cached.idleCleared
+            && Array.isArray(cached.entries)
+            && cached.entries.length > 0
+            && cached.entries.every(isValidCachedBadgeEntry)
+          );
           for (const m of mutations || []) {
             const tgt = m?.target;
-            if (tgt && isInsidePluginOwnedTree(tgt)) continue;
+            if (tgt && (isInsidePluginOwnedTree(tgt) || isNonChatUiRegion(tgt))) continue;
+            if (hasValidCache && !mutationTouchesRunningTarget(m, cached.entries)) continue;
             scheduleSync();
             break;
           }
