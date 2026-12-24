@@ -5127,6 +5127,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-code-block-quick-actions-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeBlockQuickActionsEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-codeBlockQuickActionsEnabled" class="ag-ns-row-title" data-i18n="settings.codeBlockActions.title">代码块快捷操作按钮</div>
+          <div id="ag-ns-desc-codeBlockQuickActionsEnabled" class="ag-ns-row-desc" data-i18n="settings.codeBlockActions.desc">在聊天代码块头部集成另存为与用默认编辑器打开图标，关闭后立即隐藏</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-codeBlockQuickActionsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="codeBlockQuickActionsEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-codeBlockQuickActionsEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="codeBlockQuickActionsEnabled" aria-labelledby="ag-ns-title-codeBlockQuickActionsEnabled" aria-describedby="ag-ns-desc-codeBlockQuickActionsEnabled"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-turn-branch-enabled" class="ag-ns-row is-switch-row" data-switch-row="turnBranchEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-turnBranchEnabled" class="ag-ns-row-title">每轮消息分支到新聊天</div>
@@ -18163,6 +18176,14 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-code-collapse-threshold',
       keywords: ['code block', 'threshold', 'lines', '12', '折叠行数', '代码块行数']
+    });
+    add({
+      id: 'cvSession.codeBlockQuickActionsEnabled',
+      label: tx('settings.codeBlockActions.title', 'Code block quick actions'),
+      description: tx('settings.codeBlockActions.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-code-block-quick-actions-enabled',
+      keywords: ['code block', 'save as', 'open editor', 'quick actions', '代码块', '另存为', '默认编辑器', '快捷操作']
     });
     add({
       id: 'cvSession.sidebarContextMenuMode',

@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Ngưỡng số dòng tự thu gọn",
   "settings.codeCollapse.thresholdDesc": "Tự thu gọn các khối mã vượt quá số dòng này (mặc định 12, phạm vi 3 đến 200)",
   "settings.codeCollapse.thresholdUnit": "dòng",
+  "settings.codeBlockActions.title": "Thao tác nhanh cho khối mã",
+  "settings.codeBlockActions.desc": "Tích hợp biểu tượng nhỏ gọn để lưu thành tệp và mở bằng trình soạn thảo mặc định ngay trên tiêu đề khối mã; tắt sẽ ẩn ngay lập tức",
   "settings.statusPill.label": "Thuốc trạng thái phiên",
   "settings.statusPill.desc": "Hiển thị trạng thái tương tác và kho lưu trữ bên cạnh tiêu đề phiên trên các trang hội thoại.",
   "settings.statusPill.langLabel": "Ngôn ngữ viên thuốc trạng thái",

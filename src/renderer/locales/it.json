@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Soglia righe per compressione",
   "settings.codeCollapse.thresholdDesc": "Comprimi i blocchi di codice che superano questo numero di righe (predefinito 12, intervallo 3-200)",
   "settings.codeCollapse.thresholdUnit": "righe",
+  "settings.codeBlockActions.title": "Azioni rapide dei blocchi di codice",
+  "settings.codeBlockActions.desc": "Integra icone compatte per salvare come file e aprire nell'editor predefinito nell'intestazione dei blocchi di codice; disattivando si nascondono subito",
   "settings.statusPill.label": "Pillola stato sessione",
   "settings.statusPill.desc": "Mostra una pillola interattiva di stato e archivio accanto al titolo della sessione nelle pagine di conversazione.",
   "settings.statusPill.langLabel": "Lingua pillola di stato",

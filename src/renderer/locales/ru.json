@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Порог строк для сворачивания",
   "settings.codeCollapse.thresholdDesc": "Сворачивать блоки кода длиннее указанного числа строк (по умолчанию 12, диапазон от 3 до 200)",
   "settings.codeCollapse.thresholdUnit": "строк",
+  "settings.codeBlockActions.title": "Быстрые действия для блоков кода",
+  "settings.codeBlockActions.desc": "Встраивает компактные значки сохранения в файл и открытия в редакторе по умолчанию в заголовок блока кода; при отключении они сразу скрываются",
   "settings.statusPill.label": "Индикатор статуса сессии",
   "settings.statusPill.desc": "Показывать интерактивный индикатор статуса и архива рядом с заголовком сессии на страницах диалога.",
   "settings.statusPill.langLabel": "Язык индикатора статуса",

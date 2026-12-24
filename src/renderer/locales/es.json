@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Umbral de líneas para contraer",
   "settings.codeCollapse.thresholdDesc": "Contrae bloques de código que superen este número de líneas (predeterminado 12, rango 3 a 200)",
   "settings.codeCollapse.thresholdUnit": "líneas",
+  "settings.codeBlockActions.title": "Acciones rápidas de bloques de código",
+  "settings.codeBlockActions.desc": "Integra iconos compactos para guardar como archivo y abrir en el editor predeterminado en la cabecera del bloque de código; al desactivarlo se ocultan de inmediato",
   "settings.statusPill.label": "Píldora de estado de sesión",
   "settings.statusPill.desc": "Mostrar una píldora interactiva de estado y archivo junto al título de la sesión en las páginas de conversación.",
   "settings.statusPill.langLabel": "Idioma de la píldora de estado",

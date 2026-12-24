@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Limite de linhas para recolher",
   "settings.codeCollapse.thresholdDesc": "Recolhe blocos de código que excedam este número de linhas (padrão 12, intervalo de 3 a 200)",
   "settings.codeCollapse.thresholdUnit": "linhas",
+  "settings.codeBlockActions.title": "Ações rápidas em blocos de código",
+  "settings.codeBlockActions.desc": "Integra ícones compactos para salvar como arquivo e abrir no editor padrão no cabeçalho dos blocos de código; desativar oculta-os imediatamente",
   "settings.statusPill.label": "Pílula de status da sessão",
   "settings.statusPill.desc": "Mostrar uma pílula interativa de status e arquivamento ao lado do título da sessão nas páginas de conversa.",
   "settings.statusPill.langLabel": "Idioma da pílula de status",

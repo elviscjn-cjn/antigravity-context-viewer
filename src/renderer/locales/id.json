@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Batas baris penciutan kode",
   "settings.codeCollapse.thresholdDesc": "Ciutkan blok kode obrolan yang melebihi jumlah baris ini (bawaan 12, rentang 3 hingga 200)",
   "settings.codeCollapse.thresholdUnit": "baris",
+  "settings.codeBlockActions.title": "Tindakan cepat blok kode",
+  "settings.codeBlockActions.desc": "Mengintegrasikan ikon ringkas untuk simpan sebagai file dan buka di editor default pada header blok kode obrolan; menonaktifkannya langsung menyembunyikannya",
   "settings.statusPill.label": "Pil status sesi",
   "settings.statusPill.desc": "Tampilkan pil status & arsip interaktif di samping judul sesi pada halaman percakapan.",
   "settings.statusPill.langLabel": "Bahasa pil status",

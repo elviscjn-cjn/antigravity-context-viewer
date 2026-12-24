@@ -46593,6 +46593,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedCodeCollapse !== undefined) {
           applyCodeCollapsePrefs({ enabled: savedCodeCollapse === true }, { persist: false, syncUi: false });
         }
+        const savedCodeBlockQuickActions = settingsRes.codeBlockQuickActionsEnabled ?? settingsRes.uiPreferences?.codeBlockQuickActionsEnabled;
+        if (savedCodeBlockQuickActions !== undefined && typeof setCodeBlockQuickActionsEnabled === 'function') {
+          setCodeBlockQuickActionsEnabled(savedCodeBlockQuickActions !== false, { persist: true, syncUi: false });
+        }
         const savedWorkStepsTranslate = settingsRes.workStepsTranslateEnabled ?? settingsRes.uiPreferences?.workStepsTranslateEnabled;
         if (savedWorkStepsTranslate !== undefined && typeof setWorkStepsTranslateEnabled === 'function') {
           setWorkStepsTranslateEnabled(savedWorkStepsTranslate !== false, { persist: false, syncRule: false, syncUi: false });
@@ -49521,6 +49525,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     activeDisposers.add(disposeCodeBlockCollapseHook);
     earlyDisposeHooks.push(disposeCodeBlockCollapseHook);
   }
+  const CODE_BLOCK_QUICK_ACTIONS_STORAGE_KEY = 'ag_code_block_quick_actions_enabled';
+  let codeBlockQuickActionsEnabled = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      const bootVal = boot?.codeBlockQuickActionsEnabled ?? boot?.uiPreferences?.codeBlockQuickActionsEnabled;
+      if (typeof bootVal === 'boolean') return bootVal;
+      if (typeof localStorage !== 'undefined') {
+        const stored = localStorage.getItem(CODE_BLOCK_QUICK_ACTIONS_STORAGE_KEY);
+        if (stored === 'false' || stored === '0') return false;
+        if (stored === 'true' || stored === '1') return true;
+      }
+    } catch { }
+    return true;
+  })();
+  const setCodeBlockQuickActionsEnabled = (nextEnabled, opts = {}) => {
+    codeBlockQuickActionsEnabled = nextEnabled !== false;
+    if (opts.persist !== false) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(CODE_BLOCK_QUICK_ACTIONS_STORAGE_KEY, codeBlockQuickActionsEnabled ? 'true' : 'false');
+        }
+      } catch { }
+    }
+    try {
+      window.__agRsiProductivityCtrls?.cmd?.setCodeBlockActionsEnabled?.(codeBlockQuickActionsEnabled);
+    } catch { }
+    if (opts.syncUi !== false) {
+      try { syncHostSettingsUi(); } catch { }
+    }
+    return codeBlockQuickActionsEnabled;
+  };
   const WORK_STEPS_TRANSLATE_STORAGE_KEY = 'ag_work_steps_translate_enabled';
   let workStepsTranslatorCtrl = null;
   let workStepsTranslateEnabled = (() => {
@@ -53689,6 +53724,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             inlineMediaAvailable: Boolean(mediaLightboxCtrl && hasMediaReader()),
             codeCollapseEnabled: codeCollapsePrefs.enabled === true,
             codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
+            codeBlockQuickActionsEnabled: codeBlockQuickActionsEnabled !== false,
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
             shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
             shareButtonShowLabel: Boolean(shareButtonShowLabel),
@@ -53833,6 +53869,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               composerDraftPersistenceEnabled: buildSwFb('composerDraftPersistenceEnabled', composerDraftPersistenceEnabled),
               fileLightboxEnabled: buildSwFb('fileLightboxEnabled', fileLightboxEnabled),
               codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
+              codeBlockQuickActionsEnabled: buildSwFb('codeBlockQuickActionsEnabled', codeBlockQuickActionsEnabled),
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               turnBranchEnabled: buildSwFb('turnBranchEnabled', turnBranchEnabled),
               sidebarQuickPinEnabled: buildSwFb('sidebarQuickPinEnabled', sidebarQuickPinEnabled),
@@ -54517,6 +54554,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (key === 'codeCollapseEnabled') {
           applyCodeCollapsePrefs({ enabled: Boolean(value) }, { persist: true });
+          return;
+        }
+        if (key === 'codeBlockQuickActionsEnabled') {
+          const prev = codeBlockQuickActionsEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'codeBlockQuickActionsEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: CODE_BLOCK_QUICK_ACTIONS_STORAGE_KEY,
+            onApplyState: (val) => { setCodeBlockQuickActionsEnabled(val, { persist: false, syncUi: false }); },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
           return;
         }
         if (key === 'workStepsTranslateEnabled') {
@@ -82550,7 +82601,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
             searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
             tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
-            openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
+            openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload),
+            codeBlockActionsEnabled: codeBlockQuickActionsEnabled !== false
           });
           if (cmdPaletteNavUiCtrl && typeof cmdPaletteNavUiCtrl.dispose === 'function') {
             const origNavDispose = cmdPaletteNavUiCtrl.dispose;

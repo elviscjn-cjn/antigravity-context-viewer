@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Zeilenschwelle zum Einklappen",
   "settings.codeCollapse.thresholdDesc": "Codeblöcke im Chat oberhalb dieser Zeilenanzahl automatisch einklappen (Standard 12, Bereich 3 bis 200)",
   "settings.codeCollapse.thresholdUnit": "Zeilen",
+  "settings.codeBlockActions.title": "Schnellaktionen für Codeblöcke",
+  "settings.codeBlockActions.desc": "Integriert kompakte Symbole zum Speichern unter und Öffnen im Standardeditor in die Kopfzeile von Chat-Codeblöcken; beim Deaktivieren werden sie sofort ausgeblendet",
   "settings.statusPill.label": "Sitzungsstatus-Pill",
   "settings.statusPill.desc": "Interaktive Status- & Archiv-Pill neben dem Sitzungstitel auf Konversationsseiten anzeigen.",
   "settings.statusPill.langLabel": "Sprache der Status-Pill",

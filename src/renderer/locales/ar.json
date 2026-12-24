@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "حد الأسطر لطي الكود",
   "settings.codeCollapse.thresholdDesc": "طي كتل الكود في الدردشة التي تتجاوز هذا العدد من الأسطر (الافتراضي 12، النطاق من 3 إلى 200)",
   "settings.codeCollapse.thresholdUnit": "سطر",
+  "settings.codeBlockActions.title": "إجراءات سريعة لكتل الشيفرة",
+  "settings.codeBlockActions.desc": "يدمج أيقونات مدمجة للحفظ كملف والفتح في المحرر الافتراضي داخل رأس كتلة الشيفرة في الدردشة؛ عند التعطيل تختفي فورًا",
   "settings.statusPill.label": "حبوب منع الحمل حالة الجلسة",
   "settings.statusPill.desc": "إظهار الحالة التفاعلية ولوحة الأرشيف بجوار عنوان الجلسة في صفحات المحادثة.",
   "settings.statusPill.langLabel": "لغة حبوب الحالة",
