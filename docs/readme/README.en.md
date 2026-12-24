@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.40 (2026-12-25)</b> · Adds an optional default-off <b>Gemini global quota-reset announcement</b> toggle in Accounts &amp; Quota (#551, powered by Gemini Resets), eliminates blocking PBKDF2 sync &amp; repeated navigation reflow storms, aligns Antigravity 2.43.1 split-pane session focus across Sidecar, Command Palette &amp; Media Lightbox, hardens atomic config-sync secret preservation &amp; proxy tunneling, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.41 (2026-12-25)</b> · Eliminates macOS/Electron repeated SQLite Node binary probing, uncached session-switch annotation scans, synchronous system-proxy checks &amp; periodic WSL blocking spawns, adds dedicated <b>Gemini Helium</b> quota-pool accounting &amp; isolated pool color slots, pairs Antigravity 2.43.1 split-pane composer drafts per pane, hardens two-phase storage vault manifests, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

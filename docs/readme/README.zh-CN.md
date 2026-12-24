@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.40 (2026-12-25)</b> · 在「账号与额度」中新增默认关闭的 <b>Gemini 全员额度重置公告</b>可选展示（#551, 数据来自 Gemini Resets）、消除加密备份同步阻塞与悬浮导航重复重排风暴、全面适配 Antigravity 2.43.1 双栏分屏焦点与原图还原、加固配置云同步凭据保护与代理隧道并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.41 (2026-12-25)</b> · 消除 macOS 状态库重复进程探测、切换历史会话全目录扫描、系统代理同步探测与 WSL 周期阻塞调用、新增独立 <b>Gemini Helium</b> 配额池核算与独立颜色槽位、准确配对 Antigravity 2.43.1 双栏分屏草稿恢复与两阶段存储保险箱事务并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
