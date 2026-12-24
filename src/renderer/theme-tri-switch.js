@@ -945,8 +945,6 @@
       track.className = 'track';
       track.setAttribute('role', 'radiogroup');
       track.setAttribute('tabindex', '-1');
-      track.setAttribute('aria-valuemin', '0');
-      track.setAttribute('aria-valuemax', '2');
       track.setAttribute('aria-label', opts.labels?.group || 'Theme');
       const stopHints = doc.createElement('div');
       stopHints.className = 'stop-hints';
@@ -983,11 +981,17 @@
       wrap.appendChild(track);
       sr.appendChild(wrap);
       const ctx = canvas.getContext && canvas.getContext('2d');
+      let lastCanvasDpr = 0;
       const setupCanvas = () => {
         const dpr = Math.min(win.devicePixelRatio || 1, 2.5);
-        canvas.width = Math.round(CANVAS_CSS * dpr);
-        canvas.height = Math.round(CANVAS_CSS * dpr);
+        const targetPx = Math.round(CANVAS_CSS * dpr);
+        const changed = lastCanvasDpr !== dpr || canvas.width !== targetPx || canvas.height !== targetPx;
+        lastCanvasDpr = dpr;
+        if (!changed) return false;
+        canvas.width = targetPx;
+        canvas.height = targetPx;
         if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return true;
       };
       setupCanvas();
 
@@ -1287,6 +1291,7 @@
           startThumbAnimation(s.progress, s.to, Math.max(1, DURATION_MS - clamp(s.animElapsedAtSuspend || 0, 0, DURATION_MS)));
         }
         s.lastFrameTs = 0;
+        setupCanvas();
         refreshHostPalette(true);
         const pal = applySwitchAtProgress(s.progress);
         if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
@@ -1402,6 +1407,10 @@
       };
       const onTrackPointerMove = (e) => {
         if (s.disposed || !s.dragging) return;
+        if (typeof e.buttons === 'number' && e.buttons === 0) {
+          cancelDrag(e);
+          return;
+        }
         const dx = (e.clientX - s.dragX) / ZOOM;
         if (Math.abs(dx) > 4 / ZOOM * 0.5) {
           s.hasDragged = true;
@@ -1477,11 +1486,12 @@
       const cancelDrag = (e) => {
         setPressedStop(null);
         if (s.disposed || !s.dragging) return;
+        const pid = (e && e.pointerId != null) ? e.pointerId : s.activePointerId;
         s.dragging = false;
         s.hasDragged = false;
         s.activePointerId = null;
         wrap.classList.remove('is-dragging');
-        try { if (e && track.hasPointerCapture?.(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
+        try { if (pid != null && track.hasPointerCapture?.(pid)) track.releasePointerCapture(pid); } catch { }
         try { opts.onDragCancel?.(); } catch { }
         snapBackCurrentMode();
       };
@@ -1533,6 +1543,7 @@
       addDomListener(track, 'pointermove', onTrackPointerMove);
       addDomListener(track, 'pointerup', endDrag);
       addDomListener(track, 'pointercancel', cancelDrag);
+      addDomListener(track, 'lostpointercapture', cancelDrag);
       addDomListener(track, 'keydown', (e) => handleKeyDown(e, null));
       for (const stopKey of ORDER) {
         const hintBtn = stopHintNodes[stopKey];
@@ -1673,6 +1684,44 @@
             rmql.addListener(onReduced);
             mediaCleanups.push(() => { try { rmql.removeListener(onReduced); } catch { } });
           }
+          let dprMql = null;
+          const syncCanvasForDpr = () => {
+            if (s.disposed) return;
+            if (setupCanvas() && ctx) {
+              const pal = paletteAt(s.stops, s.progress);
+              renderParticles(ctx, s.progress, now(), pal.dot);
+            }
+          };
+          const onDprMediaChange = () => {
+            if (s.disposed) return;
+            syncCanvasForDpr();
+            watchDprMedia();
+          };
+          const watchDprMedia = () => {
+            if (dprMql) {
+              try { dprMql.removeEventListener?.('change', onDprMediaChange); } catch { }
+              try { dprMql.removeListener?.(onDprMediaChange); } catch { }
+              dprMql = null;
+            }
+            if (s.disposed || typeof win.matchMedia !== 'function') return;
+            const curDpr = Number(win.devicePixelRatio) || 1;
+            try {
+              const mq = win.matchMedia(`(resolution: ${curDpr}dppx)`);
+              if (mq && (typeof mq.addEventListener === 'function' || typeof mq.addListener === 'function')) {
+                dprMql = mq;
+                if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onDprMediaChange);
+                else mq.addListener(onDprMediaChange);
+              }
+            } catch { }
+          };
+          watchDprMedia();
+          mediaCleanups.push(() => {
+            if (dprMql) {
+              try { dprMql.removeEventListener?.('change', onDprMediaChange); } catch { }
+              try { dprMql.removeListener?.(onDprMediaChange); } catch { }
+              dprMql = null;
+            }
+          });
         }
         const syncDocHidden = () => {
           if (s.disposed) return;
@@ -1689,8 +1738,17 @@
             }
           } catch { }
         };
+        const onResizeSync = () => {
+          if (s.disposed) return;
+          syncDocHidden();
+          if (setupCanvas() && ctx) {
+            const pal = paletteAt(s.stops, s.progress);
+            renderParticles(ctx, s.progress, now(), pal.dot);
+          }
+        };
         const onBlurCheckHidden = () => {
           if (s.disposed) return;
+          if (s.dragging) cancelDrag();
           syncDocHidden();
           if (s.blurHiddenTimer) {
             try { win.clearTimeout(s.blurHiddenTimer); } catch { }
@@ -1705,7 +1763,7 @@
         };
         syncDocHidden();
         addDomListener(doc, 'visibilitychange', syncDocHidden);
-        addDomListener(win, 'resize', syncDocHidden);
+        addDomListener(win, 'resize', onResizeSync);
         addDomListener(win, 'focus', syncDocHidden);
         addDomListener(win, 'blur', onBlurCheckHidden);
         s.mediaCleanup = () => {

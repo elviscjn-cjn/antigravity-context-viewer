@@ -2286,7 +2286,7 @@
 
       .ag-pw-float-pill {
         position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 9;
-        min-width: 248px; max-width: calc(100% - 24px); padding: 7px 13px; border-radius: 999px;
+        min-width: min(248px, calc(100% - 24px)); max-width: calc(100% - 24px); padding: 7px 13px; border-radius: 999px;
         background: var(--ag-pt-wheel-pill); border: 1px solid var(--ag-pt-border-strong);
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
         display: flex; align-items: center; justify-content: space-between; gap: 10px; pointer-events: none;
@@ -2312,7 +2312,7 @@
 
       .ag-pw-footer {
         padding: 9px 13px; border-top: 1px solid var(--ag-pt-border);
-        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
         background: var(--ag-pt-bg-elev);
       }
       .ag-pw-foot-hint { font-size: 11px; color: var(--ag-pt-text-3); }
@@ -2543,6 +2543,41 @@
     }
   }
 
+  let wheelDialogIdSeq = 0;
+
+  function getFocusableWheelDialogControls(cardEl) {
+    if (!cardEl || typeof cardEl.querySelectorAll !== 'function') return [];
+    const nodes = Array.from(cardEl.querySelectorAll('button, input, select, textarea, a[href], [tabindex]') || []);
+    return nodes.filter((el) => {
+      if (!el || el.hidden || el.disabled) return false;
+      if (el.getAttribute?.('aria-hidden') === 'true') return false;
+      if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+      const tabAttr = el.getAttribute?.('tabindex');
+      if (tabAttr !== null && tabAttr !== undefined && Number(tabAttr) < 0) return false;
+      if (typeof el.tabIndex === 'number' && el.tabIndex < 0) return false;
+      return true;
+    });
+  }
+
+  function trapWheelDialogTabFocus(cardEl, e, doc) {
+    if (!e || e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return false;
+    const list = getFocusableWheelDialogControls(cardEl);
+    if (!list.length) return false;
+    const root = typeof cardEl?.getRootNode === 'function' ? cardEl.getRootNode() : null;
+    const active = (root && root.activeElement) || doc?.activeElement || null;
+    const idx = list.indexOf(active);
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const nextIdx = e.shiftKey
+      ? (idx <= 0 ? list.length - 1 : idx - 1)
+      : ((idx < 0 || idx >= list.length - 1) ? 0 : idx + 1);
+    const nextEl = list[nextIdx];
+    if (nextEl && typeof nextEl.focus === 'function') {
+      try { nextEl.focus({ preventScroll: true }); } catch { try { nextEl.focus(); } catch { } }
+    }
+    return true;
+  }
+
   class PlanBlurWheel {
     constructor(mount, opts) {
       this.mount = mount;
@@ -2557,6 +2592,8 @@
       this.getPlanContext = opts.getPlanContext || (() => ({ specKey: 'pro', billingCountry: 'US', billingCurrency: 'USD' }));
       this.onConfirm = opts.onConfirm || (() => { });
       this.onClose = opts.onClose || (() => { });
+      this.onDragCancel = typeof opts.onDragCancel === 'function' ? opts.onDragCancel : null;
+      this._idPrefix = `ag-pw-${++wheelDialogIdSeq}`;
 
       this.group = 'all';
       this.query = '';
@@ -2578,6 +2615,7 @@
       this._lastHandledEndEvent = null;
       this._winMoveHandler = null;
       this._winUpHandler = null;
+      this._winBlurHandler = null;
       this.arrowAngle = 0;
       this.lastIdx = -1;
       this.destroyed = false;
@@ -2694,6 +2732,7 @@
       this._nodeStates = [];
       if (!list.length) {
         this.layerEl.innerHTML = `<div class="ag-pw-empty">${escapeHtmlText(this.copy.wheelEmpty)}</div>`;
+        this.vpEl?.removeAttribute?.('aria-activedescendant');
         if (this.pillEl) this.pillEl.style.opacity = '0';
         return;
       }
@@ -2701,8 +2740,10 @@
       list.forEach((item, idx) => {
         const el = this.doc.createElement('div');
         el.className = 'ag-pw-item';
+        const optCode = this.target === 'currency' ? item.curCode : item.code;
+        el.id = `${this._idPrefix}-opt-${idx}-${String(optCode || idx).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
         el.setAttribute('role', 'option');
-        el.setAttribute('data-wheel-code', this.target === 'currency' ? item.curCode : item.code);
+        el.setAttribute('data-wheel-code', optCode);
         el.setAttribute('data-wheel-index', String(idx));
         const mainText = this.target === 'currency'
           ? `${item.curCode} · ${item.curSym.trim()}`
@@ -2888,9 +2929,13 @@
           try { targetWin.removeEventListener('pointerup', this._winUpHandler); } catch { }
           try { targetWin.removeEventListener('pointercancel', this._winUpHandler); } catch { }
         }
+        if (this._winBlurHandler) {
+          try { targetWin.removeEventListener('blur', this._winBlurHandler); } catch { }
+        }
       }
       this._winMoveHandler = null;
       this._winUpHandler = null;
+      this._winBlurHandler = null;
     }
 
     handlePointerMove(e) {
@@ -2898,6 +2943,10 @@
       if (this._lastHandledMoveEvent === e) return;
       if (this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
       this._lastHandledMoveEvent = e;
+      if (typeof e.buttons === 'number' && e.buttons === 0) {
+        this.handlePointerEnd(e, { cancelClick: true });
+        return;
+      }
       const cy = Number(e.clientY) || 0;
       const cx = Number(e.clientX) || 0;
       const dy = cy - this.lastY;
@@ -2929,14 +2978,15 @@
       this.requestFrameRender();
     }
 
-    handlePointerEnd(e) {
+    handlePointerEnd(e, endOpts = {}) {
       if (!this.dragging) return;
       if (e && this._lastHandledEndEvent === e) return;
       if (e && this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
       this._lastHandledEndEvent = e || null;
+      const cancelClick = Boolean(endOpts && endOpts.cancelClick);
       const pid = this.activePointerId;
       const hadCapture = this._hasPointerCapture;
-      const downItemIdx = this._downItemIdx;
+      const downItemIdx = cancelClick ? null : this._downItemIdx;
       const wasDragMoved = this.dragMoved;
       this.dragging = false;
       this.dragMoved = false;
@@ -2950,6 +3000,9 @@
       }
       this.vpEl?.classList?.remove?.('is-dragging');
       this.dotEl?.classList?.remove?.('is-visible');
+      if (cancelClick) {
+        try { this.onDragCancel?.(); } catch { }
+      }
       if (wasDragMoved) {
         this.suppressItemClickUntil = Date.now() + 260;
       } else if (
@@ -2993,6 +3046,10 @@
     bind() {
       if (this.cardEl) {
         this.cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Tab') {
+            trapWheelDialogTabFocus(this.cardEl, e, this.doc);
+            return;
+          }
           if (e.key === 'Escape') {
             e.preventDefault?.();
             e.stopPropagation?.();
@@ -3074,6 +3131,12 @@
           const rawIdx = hitItemEl?.getAttribute?.('data-wheel-index');
           this._downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
           this.activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+          if (!hitItemEl && this.activePointerId !== null && typeof this.vpEl.setPointerCapture === 'function') {
+            try {
+              this.vpEl.setPointerCapture(this.activePointerId);
+              this._hasPointerCapture = true;
+            } catch { }
+          }
           this.targetPos = null;
           this.vel = 0;
           this.velSamples = [];
@@ -3087,15 +3150,18 @@
           if (targetWin && typeof targetWin.addEventListener === 'function') {
             this._winMoveHandler = (ev) => this.handlePointerMove(ev);
             this._winUpHandler = (ev) => this.handlePointerEnd(ev);
+            this._winBlurHandler = () => this.handlePointerEnd(null, { cancelClick: true });
             targetWin.addEventListener('pointermove', this._winMoveHandler);
             targetWin.addEventListener('pointerup', this._winUpHandler);
             targetWin.addEventListener('pointercancel', this._winUpHandler);
+            targetWin.addEventListener('blur', this._winBlurHandler);
           }
           this.moveDot(Number(e.clientX) || 0, Number(e.clientY) || 0, true);
         });
         this.vpEl.addEventListener('pointermove', (e) => this.handlePointerMove(e));
         this.vpEl.addEventListener('pointerup', (e) => this.handlePointerEnd(e));
         this.vpEl.addEventListener('pointercancel', (e) => this.handlePointerEnd(e));
+        this.vpEl.addEventListener('lostpointercapture', (e) => this.handlePointerEnd(e, { cancelClick: true }));
         this.vpEl.addEventListener('keydown', (e) => this.handleKeydown(e));
       }
     }
@@ -3135,6 +3201,11 @@
       if (centerIdx !== this.lastIdx && this.items[centerIdx]) {
         this.lastIdx = centerIdx;
         this.updatePill(this.items[centerIdx]);
+      }
+      if (this.nodes[centerIdx]?.id) {
+        this.vpEl?.setAttribute?.('aria-activedescendant', this.nodes[centerIdx].id);
+      } else {
+        this.vpEl?.removeAttribute?.('aria-activedescendant');
       }
 
       const targetAngle = clampNum(this.vel * 38 * this.prefs.tilt, -28, 28);
@@ -3281,6 +3352,8 @@
       this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 42, blur: Number(opts.blur) || 1.45, damp: 0.91 });
       this.onSelect = opts.onSelect || (() => { });
       this.onClose = opts.onClose || (() => { });
+      this.onDragCancel = typeof opts.onDragCancel === 'function' ? opts.onDragCancel : null;
+      this._idPrefix = `ag-lw-${++wheelDialogIdSeq}`;
       this.allItems = getLanguageWheelCatalog(opts.panelLanguages, this.lang);
 
       this.group = 'all';
@@ -3302,6 +3375,7 @@
       this._lastHandledEndEvent = null;
       this._winMoveHandler = null;
       this._winUpHandler = null;
+      this._winBlurHandler = null;
       this.arrowAngle = 0;
       this.lastIdx = -1;
       this.destroyed = false;
@@ -3407,6 +3481,7 @@
         const emptyMsg = this.t('sidebarAccount.noLanguages') || this.copy.wheelEmpty || 'No matching languages';
         this.layerEl.innerHTML = `<div class="ag-pw-empty" role="status">${escapeHtmlText(emptyMsg)}</div>`;
         this.vpEl?.setAttribute?.('data-wheel-wrap', 'empty');
+        this.vpEl?.removeAttribute?.('aria-activedescendant');
         if (this.pillEl) this.pillEl.hidden = true;
         return;
       }
@@ -3416,11 +3491,13 @@
         const el = this.doc.createElement('button');
         el.type = 'button';
         el.className = 'ag-pw-item';
+        el.id = `${this._idPrefix}-opt-${idx}-${String(item.code || idx).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        el.tabIndex = -1;
+        el.setAttribute('tabindex', '-1');
         el.setAttribute('role', 'option');
         el.setAttribute('data-lang-code', item.code);
         el.setAttribute('data-flag-code', item.flagCode);
         el.setAttribute('data-wheel-index', String(idx));
-        el.setAttribute('aria-pressed', String(item.code === this.lang));
         el.style.border = '0';
         el.style.background = 'transparent';
         el.style.padding = '0';
@@ -3567,15 +3644,23 @@
           try { targetWin.removeEventListener('pointerup', this._winUpHandler); } catch { }
           try { targetWin.removeEventListener('pointercancel', this._winUpHandler); } catch { }
         }
+        if (this._winBlurHandler) {
+          try { targetWin.removeEventListener('blur', this._winBlurHandler); } catch { }
+        }
       }
       this._winMoveHandler = null;
       this._winUpHandler = null;
+      this._winBlurHandler = null;
     }
 
     handlePointerMove(e) {
       if (!this.dragging || !e || this._lastHandledMoveEvent === e) return;
       if (this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
       this._lastHandledMoveEvent = e;
+      if (typeof e.buttons === 'number' && e.buttons === 0) {
+        this.handlePointerEnd(e, { cancelClick: true });
+        return;
+      }
       const cy = Number(e.clientY) || 0;
       const cx = Number(e.clientX) || 0;
       const dy = cy - this.lastY;
@@ -3603,14 +3688,15 @@
       this.requestFrameRender();
     }
 
-    handlePointerEnd(e) {
+    handlePointerEnd(e, endOpts = {}) {
       if (!this.dragging) return;
       if (e && this._lastHandledEndEvent === e) return;
       if (e && this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
       this._lastHandledEndEvent = e || null;
+      const cancelClick = Boolean(endOpts && endOpts.cancelClick);
       const pid = this.activePointerId;
       const hadCapture = this._hasPointerCapture;
-      const downItemIdx = this._downItemIdx;
+      const downItemIdx = cancelClick ? null : this._downItemIdx;
       const wasDragMoved = this.dragMoved;
       this.dragging = false;
       this.dragMoved = false;
@@ -3624,6 +3710,9 @@
       }
       this.vpEl?.classList?.remove?.('is-dragging');
       this.dotEl?.classList?.remove?.('is-visible');
+      if (cancelClick) {
+        try { this.onDragCancel?.(); } catch { }
+      }
       if (wasDragMoved) {
         this.suppressItemClickUntil = Date.now() + 260;
       } else if (downItemIdx !== null && downItemIdx >= 0 && downItemIdx < this.items.length) {
@@ -3682,6 +3771,11 @@
       if (centerIdx >= 0 && centerIdx !== this.lastIdx && this.items[centerIdx]) {
         this.lastIdx = centerIdx;
         this.updatePill(this.items[centerIdx]);
+      }
+      if (centerIdx >= 0 && this.nodes[centerIdx]?.id) {
+        this.vpEl?.setAttribute?.('aria-activedescendant', this.nodes[centerIdx].id);
+      } else {
+        this.vpEl?.removeAttribute?.('aria-activedescendant');
       }
       const targetAngle = clampNum(this.vel * 38 * this.prefs.tilt, -28, 28);
       this.arrowAngle += (targetAngle - this.arrowAngle) * 0.24;
@@ -3782,6 +3876,10 @@
     bind() {
       if (this.cardEl) {
         this.cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Tab') {
+            trapWheelDialogTabFocus(this.cardEl, e, this.doc);
+            return;
+          }
           if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); this.onClose({ reason: 'escape' }); }
         });
       }
@@ -3831,6 +3929,12 @@
           const rawIdx = hitItemEl?.getAttribute?.('data-wheel-index');
           this._downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
           this.activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+          if (this.activePointerId !== null && typeof this.vpEl.setPointerCapture === 'function') {
+            try {
+              this.vpEl.setPointerCapture(this.activePointerId);
+              this._hasPointerCapture = true;
+            } catch { }
+          }
           this.targetPos = null;
           this.vel = 0;
           this.velSamples = [];
@@ -3844,15 +3948,18 @@
           if (targetWin && typeof targetWin.addEventListener === 'function') {
             this._winMoveHandler = (ev) => this.handlePointerMove(ev);
             this._winUpHandler = (ev) => this.handlePointerEnd(ev);
+            this._winBlurHandler = () => this.handlePointerEnd(null, { cancelClick: true });
             targetWin.addEventListener('pointermove', this._winMoveHandler);
             targetWin.addEventListener('pointerup', this._winUpHandler);
             targetWin.addEventListener('pointercancel', this._winUpHandler);
+            targetWin.addEventListener('blur', this._winBlurHandler);
           }
           this.moveDot(Number(e.clientX) || 0, Number(e.clientY) || 0, true);
         });
         this.vpEl.addEventListener('pointermove', (e) => this.handlePointerMove(e));
         this.vpEl.addEventListener('pointerup', (e) => this.handlePointerEnd(e));
         this.vpEl.addEventListener('pointercancel', (e) => this.handlePointerEnd(e));
+        this.vpEl.addEventListener('lostpointercapture', (e) => this.handlePointerEnd(e, { cancelClick: true }));
         this.vpEl.addEventListener('keydown', (e) => this.handleKeydown(e));
       }
     }
@@ -4084,6 +4191,10 @@
       if (pointerStartedInside) suppressOutsideClickUntil = Date.now() + 260;
       pointerStartedInside = false;
     };
+    const onWinBlurResetPointer = () => {
+      pointerStartedInside = false;
+      suppressOutsideClickUntil = 0;
+    };
     const onDocClick = (ev) => {
       if (closed || pointerStartedInside || Date.now() < suppressOutsideClickUntil || wheelInst?.dragging) return;
       if (!isInside(ev)) close({ restoreFocus: false });
@@ -4120,6 +4231,7 @@
       try { doc.removeEventListener('keydown', onDocKeydown, true); } catch { }
       try { doc.removeEventListener('scroll', onViewportChange, true); } catch { }
       try { win?.removeEventListener?.('resize', onViewportChange); } catch { }
+      try { win?.removeEventListener?.('blur', onWinBlurResetPointer); } catch { }
       try { wheelInst?.destroy?.(); } catch { }
       try { backdrop.remove(); } catch { }
       try { box.remove(); } catch { }
@@ -4141,6 +4253,7 @@
     doc.addEventListener('keydown', onDocKeydown, true);
     doc.addEventListener('scroll', onViewportChange, true);
     try { win?.addEventListener?.('resize', onViewportChange); } catch { }
+    try { win?.addEventListener?.('blur', onWinBlurResetPointer); } catch { }
 
     wheelInst = new LanguageBlurWheel(box, {
       doc,
@@ -4149,6 +4262,7 @@
       panelLanguages: opts.panelLanguages,
       t: opts.t,
       title: opts.title,
+      onDragCancel: onWinBlurResetPointer,
       onClose: () => close({ restoreFocus: true }),
       onSelect: (code, item) => {
         close({ restoreFocus: true });
@@ -4545,6 +4659,7 @@
     let docClickHandler = null;
     let docKeydownHandler = null;
     let winResizeHandler = null;
+    let winBlurHandler = null;
     let winResizeRaf = 0;
     const priceAnimator = createPriceCapsuleAnimator({ win, doc });
 
@@ -5069,6 +5184,10 @@
           };
         },
         onClose: () => closeWheel({ restoreFocus: true }),
+        onDragCancel: () => {
+          wheelPointerStartedInside = false;
+          wheelSuppressClickUntil = 0;
+        },
         onConfirm: (item) => {
           cancelInlinePriceEdit();
           if (target === 'account') {
@@ -5288,7 +5407,12 @@
             priceAnimator.recalibrateWidth(getEl('plan-summary-price-badge'));
           }
         };
+        winBlurHandler = () => {
+          wheelPointerStartedInside = false;
+          wheelSuppressClickUntil = 0;
+        };
         win.addEventListener('resize', winResizeHandler);
+        win.addEventListener('blur', winBlurHandler);
       }
     }
 
@@ -5313,6 +5437,7 @@
       }
       if (win && typeof win.removeEventListener === 'function' && win._agPlanResizeBound) {
         if (winResizeHandler) win.removeEventListener('resize', winResizeHandler);
+        if (winBlurHandler) win.removeEventListener('blur', winBlurHandler);
         win._agPlanResizeBound = false;
       }
     }
