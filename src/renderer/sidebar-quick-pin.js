@@ -525,9 +525,9 @@
   function isModifierKeyReleaseEvent(ev) {
     if (!ev) return false;
     const key = String(ev.key || '');
-    if (key === 'Control' || key === 'Meta' || key === 'Alt' || key === 'Shift') return true;
+    if (key === 'Control' || key === 'Meta' || key === 'Alt') return true;
     const code = String(ev.code || '');
-    return /^(?:Control|Meta|Alt|Shift)(?:Left|Right)?$/.test(code);
+    return /^(?:Control|Meta|Alt)(?:Left|Right)?$/.test(code);
   }
 
   function healStuckSidebarShortcutBadges(doc, win) {
@@ -566,7 +566,10 @@
     let started = false;
     let disposed = false;
     let observer = null;
-    let cachedConvView = null;
+    const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
+    let cachedSidebarEl = null;
+    let cachedSidebarScanAt = 0;
     let scanTimer = null;
     let toggleSyncTimer = null;
     let kebabFallbackTimer = null;
@@ -977,28 +980,106 @@
       'page-container'
     ]);
 
-    function refreshCachedConvView() {
-      if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-      cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-      return cachedConvView;
+    function pruneDisconnectedConvViews() {
+      let pruned = false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function refreshCachedConvViews(force = false) {
+      const pruned = pruneDisconnectedConvViews();
+      const now = Date.now();
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
+          }
+        } catch { }
+      }
+      return cachedConvViews;
+    }
+
+    function refreshCachedSidebarEl(force = false) {
+      if (cachedSidebarEl && cachedSidebarEl.isConnected !== false) return cachedSidebarEl;
+      const wasDisconnected = Boolean(cachedSidebarEl);
+      cachedSidebarEl = null;
+      const now = Date.now();
+      if (!force && !wasDisconnected && (now - cachedSidebarScanAt) < 400) return null;
+      cachedSidebarScanAt = now;
+      if (!doc || typeof doc.querySelector !== 'function') return null;
+      try {
+        const listEl = doc.querySelector('[data-testid="conversation-list-sidebar"]') || null;
+        if (listEl && listEl.isConnected !== false) {
+          const outer = typeof listEl.closest === 'function'
+            ? listEl.closest('[data-testid="left-sidebar"], aside, [role="navigation"]')
+            : null;
+          cachedSidebarEl = (outer && outer.isConnected !== false && outer !== doc.body && outer !== doc.documentElement)
+            ? outer
+            : listEl;
+          return cachedSidebarEl;
+        }
+        const leftEl = doc.querySelector('[data-testid="left-sidebar"]') || null;
+        if (leftEl && leftEl.isConnected !== false) {
+          cachedSidebarEl = leftEl;
+          return cachedSidebarEl;
+        }
+      } catch { }
+      return null;
     }
 
     function isIgnoredNonSidebarTargetFast(node) {
       if (!node) return false;
       const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
       if (!el || el.nodeType !== 1) return false;
-      if (cachedConvView && cachedConvView.isConnected) {
-        if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+      if (el === doc?.body || el === doc?.documentElement) return false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          continue;
+        }
+        if (el === view || (typeof view.contains === 'function' && view.contains(el))) return true;
+      }
+      const sidebarEl = refreshCachedSidebarEl();
+      if (sidebarEl && sidebarEl.isConnected !== false && typeof sidebarEl.contains === 'function') {
+        if (el === sidebarEl || sidebarEl.contains(el)) {
+          if (el.id === 'ag-context-meter' || el.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+          return false;
+        }
+        if (typeof el.contains === 'function' && el.contains(sidebarEl)) {
+          return false;
+        }
+        const directTid = el.getAttribute?.('data-testid');
+        if (
+          directTid !== 'conversation-list-sidebar'
+          && directTid !== 'conversation-row-sidebar'
+          && directTid !== 'left-sidebar'
+          && directTid !== 'ag-sidebar-recent-section'
+        ) {
+          return true;
+        }
       }
       let cur = el;
-      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      for (let step = 0; step < 32 && cur && cur.nodeType === 1; step += 1) {
         if (cur === doc?.body || cur === doc?.documentElement) return false;
         if (cur.id === 'ag-context-meter') return true;
         if (cur.getAttribute?.('data-ag-ws-owned') === 'true') return true;
         const tid = cur.getAttribute?.('data-testid');
-        if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar') return false;
+        if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar' || tid === 'left-sidebar') return false;
         if (tid && IGNORED_NON_SIDEBAR_TESTIDS.has(tid)) {
-          if (tid === 'conversation-view') cachedConvView = cur;
+          if (tid === 'conversation-view' && cur.isConnected !== false) cachedConvViews.add(cur);
           return true;
         }
         const cl = cur.classList;
@@ -1014,7 +1095,7 @@
       if (!node || node.nodeType !== 1) return false;
       const tid = node.getAttribute?.('data-testid');
       if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
-        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvViews.add(node);
         return true;
       }
       return false;
@@ -1153,7 +1234,8 @@
       if (MO && doc.body) {
         observer = new MO((mutations) => {
           if (disposed || !mutations || mutations.length === 0) return;
-          refreshCachedConvView();
+          refreshCachedConvViews();
+          refreshCachedSidebarEl();
           if (isPageHidden()) {
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
@@ -1226,7 +1308,10 @@
       try { win?.removeEventListener?.('ag-sidebar-recent-rendered', onRecentRenderedForQuickPin); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
+      cachedSidebarEl = null;
+      cachedSidebarScanAt = 0;
       if (doc && typeof doc.querySelectorAll === 'function') {
         const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
         for (const b of btns) {
@@ -1274,6 +1359,7 @@
     dismissFloatingHostMenu,
     invokeNativePinAction,
     hasVisibleStuckShortcutBadge,
+    isModifierKeyReleaseEvent,
     healStuckSidebarShortcutBadges,
     createSidebarQuickPinController
   };

@@ -2227,6 +2227,153 @@
       };
     }
 
+    function resolveRecentSplitPaneNavTarget(sid, extraRouter = null) {
+      const statusMod = (typeof AGSidebarStatus !== 'undefined' && AGSidebarStatus)
+        || win?.AGSidebarStatus
+        || null;
+      if (statusMod && typeof statusMod.resolveSplitPaneNavigationTarget === 'function') {
+        return statusMod.resolveSplitPaneNavigationTarget(win, sid, extraRouter);
+      }
+      const singlePath = `/c/${encodeURIComponent(sid)}`;
+      const fallbackSingle = {
+        inSplit: false,
+        cascadeParam: sid,
+        focused: '',
+        pathname: singlePath,
+        search: '',
+        url: singlePath
+      };
+      try {
+        let routerLoc = null;
+        const routers = [];
+        if (extraRouter && typeof extraRouter === 'object') routers.push(extraRouter);
+        if (win?.__TSR_ROUTER__ && typeof win.__TSR_ROUTER__ === 'object' && win.__TSR_ROUTER__ !== extraRouter) {
+          routers.push(win.__TSR_ROUTER__);
+        }
+        for (const r of routers) {
+          const st = (r.state && typeof r.state === 'object') ? r.state : null;
+          const candidates = [r.pendingBuiltLocation, st?.pendingBuiltLocation, st?.pendingLocation, st?.location, st?.resolvedLocation];
+          for (const loc of candidates) {
+            if (loc && typeof loc === 'object') {
+              routerLoc = loc;
+              break;
+            }
+          }
+          if (routerLoc) break;
+        }
+        const pathname = String(
+          (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+            ? routerLoc.pathname
+            : (win?.location?.pathname || '')
+        );
+        const segMatch = pathname.match(/\/c\/([^/?#]+)/i);
+        if (!segMatch || !segMatch[1]) return fallbackSingle;
+        const rawSeg = segMatch[1];
+        let panes;
+        if (rawSeg.includes('+')) {
+          panes = rawSeg.split('+').map((part) => {
+            try { return decodeURIComponent(part).trim(); } catch { return String(part || '').trim(); }
+          }).filter(Boolean);
+        } else {
+          let decoded = rawSeg;
+          try { decoded = decodeURIComponent(rawSeg); } catch { }
+          panes = decoded.includes('+')
+            ? decoded.split('+').map((part) => part.trim()).filter(Boolean)
+            : [decoded.trim()].filter(Boolean);
+        }
+        if (panes.length <= 1) return fallbackSingle;
+
+        const unwrapParam = (raw) => {
+          if (raw == null || typeof raw !== 'string') return '';
+          let val = raw.trim();
+          for (let i = 0; i < 2; i += 1) {
+            if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+              try {
+                const parsed = JSON.parse(val);
+                if (typeof parsed === 'string') {
+                  val = parsed.trim();
+                  continue;
+                }
+              } catch {
+                break;
+              }
+            }
+            break;
+          }
+          return val;
+        };
+        const readFocused = (src) => {
+          if (src == null) return '';
+          if (typeof src === 'string') {
+            const qIdx = src.indexOf('?');
+            const rawQs = qIdx >= 0 ? src.slice(qIdx + 1) : src;
+            const hIdx = rawQs.indexOf('#');
+            const cleanQs = hIdx >= 0 ? rawQs.slice(0, hIdx) : rawQs;
+            if (!cleanQs) return '';
+            try { return unwrapParam(new URLSearchParams(cleanQs).get('focused')); } catch { return ''; }
+          }
+          if (typeof src === 'object') return unwrapParam(src.focused);
+          return '';
+        };
+        let decodedFocused = readFocused(routerLoc?.search)
+          || readFocused(routerLoc?.searchStr)
+          || readFocused(routerLoc?.href)
+          || readFocused(win?.location?.search)
+          || readFocused(win?.location?.href);
+        if (decodedFocused) {
+          try { decodedFocused = decodeURIComponent(decodedFocused); } catch { }
+        }
+        const normSid = normalizeSessionIdKey(sid);
+        const focusedNorm = decodedFocused && decodedFocused !== '_new'
+          ? normalizeSessionIdKey(decodedFocused)
+          : '';
+        const existingIdx = panes.findIndex((p) => normalizeSessionIdKey(p) === normSid);
+        let nextPanes;
+        let nextFocused;
+        if (existingIdx >= 0) {
+          nextPanes = panes.slice();
+          nextFocused = panes[existingIdx] || sid;
+        } else {
+          let replaceIdx = -1;
+          if (decodedFocused === '_new') {
+            replaceIdx = panes.findIndex((p) => p === '_new');
+          } else if (focusedNorm) {
+            replaceIdx = panes.findIndex((p) => normalizeSessionIdKey(p) === focusedNorm);
+          }
+          if (replaceIdx < 0) replaceIdx = 0;
+          nextPanes = panes.map((p, idx) => (idx === replaceIdx ? sid : p));
+          nextFocused = sid;
+        }
+        const cascadeParam = nextPanes.join('+');
+        const nextPathname = `/c/${nextPanes.map((p) => encodeURIComponent(p)).join('+')}`;
+        let rawSearch = '';
+        if (routerLoc && typeof routerLoc.searchStr === 'string' && routerLoc.searchStr) {
+          rawSearch = routerLoc.searchStr;
+        } else if (routerLoc && routerLoc.search && typeof routerLoc.search === 'object') {
+          const tmp = new URLSearchParams();
+          for (const [k, v] of Object.entries(routerLoc.search)) {
+            if (v !== undefined && v !== null) tmp.set(k, typeof v === 'string' ? unwrapParam(v) : String(v));
+          }
+          rawSearch = tmp.toString();
+        } else if (typeof win?.location?.search === 'string') {
+          rawSearch = win.location.search;
+        }
+        const params = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch);
+        params.set('focused', nextFocused);
+        const nextSearch = `?${params.toString()}`;
+        return {
+          inSplit: true,
+          cascadeParam,
+          focused: nextFocused,
+          pathname: nextPathname,
+          search: nextSearch,
+          url: `${nextPathname}${nextSearch}`
+        };
+      } catch {
+        return fallbackSingle;
+      }
+    }
+
     function navigateToSession(sessionId, hostCtx) {
       if (typeof options.onNavigateSession === 'function') {
         try {
@@ -2234,22 +2381,76 @@
           if (handled === true) return true;
         } catch { }
       }
-      if (typeof AGSidebarStatus !== 'undefined' && typeof AGSidebarStatus.navigateToConversation === 'function') {
-        return AGSidebarStatus.navigateToConversation(doc, win, sessionId, hostCtx);
+      const statusMod = (typeof AGSidebarStatus !== 'undefined' && AGSidebarStatus)
+        || win?.AGSidebarStatus
+        || null;
+      if (statusMod && typeof statusMod.navigateToConversation === 'function') {
+        return statusMod.navigateToConversation(doc, win, sessionId, hostCtx);
       }
       const sid = String(sessionId || '').trim();
+      const normSid = normalizeSessionIdKey(sid);
       if (!sid) return false;
       try {
-        if (win?.history && typeof win.history.pushState === 'function') {
-          const nextPath = `/c/${encodeURIComponent(sid)}`;
-          win.history.pushState({}, '', nextPath);
-          if (typeof win.dispatchEvent === 'function' && typeof Event === 'function') {
-            win.dispatchEvent(new Event('popstate'));
+        const sidebarList = doc?.querySelector?.(SIDEBAR_LIST_SELECTOR);
+        if (sidebarList && typeof sidebarList.querySelectorAll === 'function') {
+          const domRows = Array.from(sidebarList.querySelectorAll(NATIVE_ROW_SELECTOR) || []);
+          const matchedRow = domRows.find((r) => {
+            const direct = String(r?.getAttribute?.('data-cascade-id') || '').trim();
+            if (direct) return normalizeSessionIdKey(direct) === normSid;
+            const link = r?.querySelector?.('a[href*="/c/"]');
+            const href = String(link?.getAttribute?.('href') || '');
+            const m = href.match(/\/c\/([^/?#+]+)/i);
+            return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) === normSid : false;
+          });
+          const linkEl = matchedRow?.querySelector?.('a[href]');
+          if (linkEl && typeof linkEl.click === 'function') {
+            linkEl.click();
+            return true;
+          }
+        }
+      } catch { }
+      const router = hostCtx?.router
+        || (win?.__TSR_ROUTER__ && typeof win.__TSR_ROUTER__.navigate === 'function' ? win.__TSR_ROUTER__ : null);
+      const navTarget = resolveRecentSplitPaneNavTarget(sid, router);
+      const fallbackHistoryPush = () => {
+        try {
+          if (win?.history && typeof win.history.pushState === 'function') {
+            const curFull = `${String(win.location?.pathname || '')}${String(win.location?.search || '')}`;
+            if (curFull !== navTarget.url) {
+              win.history.pushState({}, '', navTarget.url);
+              if (typeof win.dispatchEvent === 'function') {
+                const evt = typeof PopStateEvent === 'function'
+                  ? new PopStateEvent('popstate')
+                  : (typeof Event === 'function' ? new Event('popstate') : null);
+                if (evt) win.dispatchEvent(evt);
+              }
+            }
+            return true;
+          }
+        } catch { }
+        return false;
+      };
+      try {
+        if (router && typeof router.navigate === 'function') {
+          const navOptions = navTarget.inSplit
+            ? {
+              to: '/c/$cascadeId',
+              params: { cascadeId: navTarget.cascadeParam },
+              search: (prev) => {
+                const next = (prev && typeof prev === 'object') ? { ...prev } : {};
+                next.focused = navTarget.focused;
+                return next;
+              }
+            }
+            : { to: '/c/$cascadeId', params: { cascadeId: sid } };
+          const navRet = router.navigate(navOptions);
+          if (navRet && typeof navRet.then === 'function') {
+            navRet.catch(() => { fallbackHistoryPush(); });
           }
           return true;
         }
       } catch { }
-      return false;
+      return fallbackHistoryPush();
     }
 
     const SUBMENU_FOCUSABLE_SELECTOR = 'button, [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
