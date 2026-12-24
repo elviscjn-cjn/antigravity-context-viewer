@@ -1,4 +1,5 @@
 const OM_QUOTA_THRESHOLD_STORAGE_KEY = 'ag_quota_heat_threshold_config_v1';
+let omQuotaDomUidSeq = 0;
 let omQuotaEditedThresholds = null;
 let omQuotaPendingThresholdSave = null;
 let omQuotaSavingThresholds = false;
@@ -480,6 +481,99 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
   let activePopoverCleanup = null;
   let activeChartCleanup = null;
+  let dirtyWhileHidden = false;
+  let hiddenResumeCleanup = null;
+
+  function isQuotaSurfaceHidden() {
+    if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+    if (!wrap || wrap.isConnected === false) return true;
+    let cur = wrap;
+    let guard = 0;
+    while (cur && guard < 64) {
+      if (cur.hidden === true) return true;
+      if (typeof cur.getAttribute === 'function') {
+        const hiddenAttr = cur.getAttribute('hidden');
+        if (hiddenAttr !== null && hiddenAttr !== undefined && hiddenAttr !== false) return true;
+        if (cur.getAttribute('aria-hidden') === 'true') return true;
+      }
+      if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return true;
+      cur = cur.parentElement || cur.parentNode || cur.host || null;
+      guard += 1;
+    }
+    return false;
+  }
+
+  function clearDeferredVisibilityWatch() {
+    if (typeof hiddenResumeCleanup === 'function') {
+      const fn = hiddenResumeCleanup;
+      hiddenResumeCleanup = null;
+      try { fn(); } catch { }
+    }
+  }
+
+  function flushDeferredRender() {
+    if (st.disposed || !dirtyWhileHidden) return false;
+    if (isQuotaSurfaceHidden()) return false;
+    dirtyWhileHidden = false;
+    clearDeferredVisibilityWatch();
+    renderAll();
+    return true;
+  }
+
+  function armDeferredVisibilityFlush() {
+    if (st.disposed || hiddenResumeCleanup) return;
+    const cleanups = [];
+    const onResumeCheck = () => {
+      flushDeferredRender();
+    };
+    if (doc && typeof doc.addEventListener === 'function') {
+      try {
+        doc.addEventListener('visibilitychange', onResumeCheck, { passive: true });
+      } catch {
+        doc.addEventListener('visibilitychange', onResumeCheck);
+      }
+      cleanups.push(() => {
+        try { doc.removeEventListener('visibilitychange', onResumeCheck); } catch { }
+      });
+    }
+    if (typeof MutationObserver === 'function' && wrap) {
+      try {
+        const attrObserver = new MutationObserver(onResumeCheck);
+        let cur = wrap;
+        let guard = 0;
+        while (cur && guard < 64) {
+          if (cur.nodeType === 1 || typeof cur.getAttribute === 'function') {
+            try {
+              attrObserver.observe(cur, {
+                attributes: true,
+                attributeFilter: ['hidden', 'aria-hidden', 'style']
+              });
+            } catch { }
+          }
+          cur = cur.parentElement || cur.parentNode || cur.host || null;
+          guard += 1;
+        }
+        cleanups.push(() => {
+          try { attrObserver.disconnect(); } catch { }
+        });
+      } catch { }
+    }
+    if (typeof ResizeObserver === 'function' && wrap) {
+      try {
+        const ro = new ResizeObserver(onResumeCheck);
+        ro.observe(wrap);
+        cleanups.push(() => {
+          try { ro.disconnect(); } catch { }
+        });
+      } catch { }
+    }
+    hiddenResumeCleanup = () => {
+      for (const fn of cleanups) {
+        try { fn(); } catch { }
+      }
+    };
+  }
+
   function closeActivePopover() {
     if (typeof activePopoverCleanup === 'function') {
       const fn = activePopoverCleanup;
@@ -510,17 +604,28 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   function registerPopoverDismiss(container, onClose, triggerEl) {
     closeActivePopover();
     const root = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
-    const targets = new Set();
-    if (root && typeof root.addEventListener === 'function') targets.add(root);
-    if (doc && typeof doc.addEventListener === 'function') targets.add(doc);
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') targets.add(window);
+    const primaryTarget = (doc && typeof doc.addEventListener === 'function')
+      ? doc
+      : ((root && typeof root.addEventListener === 'function')
+        ? root
+        : ((typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : null));
+    const seenEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
+    let closed = false;
+    const markEventSeen = (ev) => {
+      if (!seenEvents || !ev || typeof ev !== 'object') return false;
+      if (seenEvents.has(ev)) return true;
+      seenEvents.add(ev);
+      return false;
+    };
     const onPointerDown = (ev) => {
+      if (closed || markEventSeen(ev)) return;
       const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
       if (Array.isArray(path) && path.includes(container)) return;
       if (isNodeInside(container, ev?.target)) return;
       closeActivePopover();
     };
     const onKeyDown = (ev) => {
+      if (closed || markEventSeen(ev)) return;
       if (ev?.key === 'Escape') {
         ev.preventDefault?.();
         ev.stopPropagation?.();
@@ -528,16 +633,18 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         triggerEl?.focus?.({ preventScroll: true });
       }
     };
-    for (const tgt of targets) {
-      tgt.addEventListener('pointerdown', onPointerDown, true);
-      tgt.addEventListener('mousedown', onPointerDown, true);
-      tgt.addEventListener('keydown', onKeyDown, true);
+    if (primaryTarget) {
+      primaryTarget.addEventListener('pointerdown', onPointerDown, true);
+      primaryTarget.addEventListener('mousedown', onPointerDown, true);
+      primaryTarget.addEventListener('keydown', onKeyDown, true);
     }
     activePopoverCleanup = () => {
-      for (const tgt of targets) {
-        try { tgt.removeEventListener('pointerdown', onPointerDown, true); } catch { }
-        try { tgt.removeEventListener('mousedown', onPointerDown, true); } catch { }
-        try { tgt.removeEventListener('keydown', onKeyDown, true); } catch { }
+      if (closed) return;
+      closed = true;
+      if (primaryTarget) {
+        try { primaryTarget.removeEventListener('pointerdown', onPointerDown, true); } catch { }
+        try { primaryTarget.removeEventListener('mousedown', onPointerDown, true); } catch { }
+        try { primaryTarget.removeEventListener('keydown', onKeyDown, true); } catch { }
       }
       onClose();
     };
@@ -788,6 +895,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   function header(hdr, winNav, title, firstBadge) {
     closeActivePopover();
     clearChartDismiss();
+    if (dirtyWhileHidden && !isQuotaSurfaceHidden()) {
+      dirtyWhileHidden = false;
+      clearDeferredVisibilityWatch();
+    }
     if (isQuota()) {
       title.textContent = t('quota');
       firstBadge.hidden = true;
@@ -808,12 +919,14 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const ddWrap = node(controls, 'div', 'om-qa-dropdown');
       ddWrap.setAttribute('data-om-quota-pool-wrap', 'true');
 
+      const poolMenuId = 'om-qa-pool-listbox-' + (++omQuotaDomUidSeq);
       const trigger = node(ddWrap, 'button', 'om-qa-btn om-qa-pool-trigger');
       trigger.type = 'button';
       trigger.setAttribute('data-om-quota-pool', 'true');
       trigger.setAttribute('role', 'combobox');
       trigger.setAttribute('aria-haspopup', 'listbox');
       trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-controls', poolMenuId);
       trigger.setAttribute('aria-label', t('pool'));
       trigger.setAttribute('data-value', currentPoolVal);
 
@@ -839,6 +952,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       }
 
       const menu = node(ddWrap, 'div', 'om-qa-pool-menu');
+      menu.id = poolMenuId;
+      menu.setAttribute('id', poolMenuId);
       menu.setAttribute('role', 'listbox');
       menu.setAttribute('data-om-quota-pool-menu', 'true');
       menu.setAttribute('aria-label', t('pool'));
@@ -873,6 +988,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         ddWrap.classList.remove('is-open', 'open-up', 'align-left');
         menu.hidden = true;
         trigger.setAttribute('aria-expanded', 'false');
+        trigger.removeAttribute('aria-activedescendant');
       };
 
       const commitPool = (nextPool) => {
@@ -892,12 +1008,20 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           if (i === focusIdx) elItem.classList.add('is-kb-focus');
           else elItem.classList.remove('is-kb-focus');
         });
+        const activeOpt = optionEls[focusIdx];
+        const activeId = activeOpt ? (activeOpt.id || activeOpt.getAttribute('id') || '') : '';
+        if (isOpen && activeId) {
+          trigger.setAttribute('aria-activedescendant', activeId);
+        }
       };
 
       pools.forEach((k, idx) => {
         const isSel = k === currentPoolVal;
+        const optId = poolMenuId + '-opt-' + idx;
         const optBtn = node(menu, 'button', 'om-qa-pool-option' + (isSel ? ' is-selected' : ''));
         optBtn.type = 'button';
+        optBtn.id = optId;
+        optBtn.setAttribute('id', optId);
         optBtn.setAttribute('role', 'option');
         optBtn.setAttribute('data-om-quota-pool-option', k);
         optBtn.setAttribute('aria-selected', String(isSel));
@@ -950,6 +1074,12 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           ev.preventDefault();
           if (!isOpen) openMenu();
           else highlightOption(focusIdx + (ev.key === 'ArrowDown' ? 1 : -1));
+        } else if (ev.key === 'Home' && isOpen) {
+          ev.preventDefault();
+          highlightOption(0);
+        } else if (ev.key === 'End' && isOpen) {
+          ev.preventDefault();
+          highlightOption(optionEls.length - 1);
         } else if (ev.key === 'Escape' && isOpen) {
           ev.preventDefault();
           closeActivePopover();
@@ -988,11 +1118,20 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         const split = row.byPool?.[p]?.dailyMap?.[date]?.subagentTokenSharePct;
         if (day && Number.isFinite(split)) day.subagentTokenSharePct = split;
       }
-      if (isLine() && !isQuota() && state.lineMode === 'compare' && state.comparisons.includes(date)) {
-        renderAll();
-      } else if (st.selectedDate === date) {
-        const card = wrap.querySelector('[data-quota-detail="' + date + '"]');
-        if (card) fillDetail(card, date);
+      const needsLineRender = isLine() && !isQuota() && state.lineMode === 'compare' && state.comparisons.includes(date);
+      const needsDetailRender = st.selectedDate === date;
+      if (needsLineRender || needsDetailRender) {
+        if (isQuotaSurfaceHidden()) {
+          dirtyWhileHidden = true;
+          armDeferredVisibilityFlush();
+          return;
+        }
+        if (needsLineRender) {
+          renderAll();
+        } else {
+          const card = wrap.querySelector('[data-quota-detail="' + date + '"]');
+          if (card) fillDetail(card, date);
+        }
       }
     }).catch(() => { requested.delete(date); });
   }
@@ -2084,7 +2223,66 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     };
 
+    const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
+    const scrollTargets = [];
+    if (doc && typeof doc.addEventListener === 'function') scrollTargets.push(doc);
+    if (rootNode && rootNode !== doc && typeof rootNode.addEventListener === 'function') scrollTargets.push(rootNode);
+    if (!scrollTargets.length && winRef && typeof winRef.addEventListener === 'function') scrollTargets.push(winRef);
+
+    let viewportListenersBound = false;
+    const detachChartViewportListeners = () => {
+      if (!viewportListenersBound) return;
+      viewportListenersBound = false;
+      for (const dt of scrollTargets) {
+        try { dt.removeEventListener('scroll', onChartScroll, true); } catch { }
+      }
+      if (winRef && typeof winRef.removeEventListener === 'function') {
+        try { winRef.removeEventListener('resize', onChartResize); } catch { }
+      }
+    };
+    const onChartScroll = (ev) => {
+      if (st.disposed || isQuotaSurfaceHidden()) {
+        detachChartViewportListeners();
+        return;
+      }
+      const evTarget = ev?.target;
+      if (evTarget && evTarget !== doc && evTarget !== winRef && evTarget !== rootNode && !isNodeInside(evTarget, chartStage)) {
+        return;
+      }
+      invalidateGeomCache();
+    };
+    const onChartResize = () => {
+      if (st.disposed || isQuotaSurfaceHidden()) {
+        detachChartViewportListeners();
+        return;
+      }
+      invalidateGeomCache();
+    };
+    const attachChartViewportListeners = () => {
+      if (viewportListenersBound || st.disposed || isQuotaSurfaceHidden()) return;
+      viewportListenersBound = true;
+      for (const dt of scrollTargets) {
+        dt.addEventListener('scroll', onChartScroll, { passive: true, capture: true });
+      }
+      if (winRef && typeof winRef.addEventListener === 'function') {
+        winRef.addEventListener('resize', onChartResize, { passive: true });
+      }
+    };
+    const onChartVisibilityChange = () => {
+      if (st.disposed) return;
+      if (isQuotaSurfaceHidden()) {
+        detachChartViewportListeners();
+        return;
+      }
+      if (flushDeferredRender()) return;
+      invalidateGeomCache();
+      attachChartViewportListeners();
+    };
+
     const onStagePointerEnter = () => {
+      if (!viewportListenersBound && !isQuotaSurfaceHidden()) {
+        attachChartViewportListeners();
+      }
       invalidateGeomCache();
       readStageRect();
     };
@@ -2099,7 +2297,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       scheduleHoverInspect(Math.max(0, Math.min(last, rawIdx)));
     };
 
-    const rootNode = typeof wrap.getRootNode === 'function' ? wrap.getRootNode() : doc;
     const onStageLeave = () => {
       const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
       if (keyboardFocusIdx !== null && targets.includes(activeEl)) {
@@ -2116,21 +2313,22 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
     if (typeof ResizeObserver === 'function') {
       try {
-        stageResizeObserver = new ResizeObserver(() => invalidateGeomCache());
+        stageResizeObserver = new ResizeObserver(() => {
+          if (st.disposed || isQuotaSurfaceHidden()) return;
+          invalidateGeomCache();
+        });
         stageResizeObserver.observe(chartStage);
       } catch { }
     }
 
-    const dismissTargets = new Set();
-    if (rootNode && typeof rootNode.addEventListener === 'function') dismissTargets.add(rootNode);
-    if (doc && typeof doc.addEventListener === 'function') dismissTargets.add(doc);
-    for (const dt of dismissTargets) {
-      dt.addEventListener('scroll', invalidateGeomCache, { passive: true, capture: true });
+    if (doc && typeof doc.addEventListener === 'function') {
+      try {
+        doc.addEventListener('visibilitychange', onChartVisibilityChange, { passive: true });
+      } catch {
+        doc.addEventListener('visibilitychange', onChartVisibilityChange);
+      }
     }
-    if (winRef && typeof winRef.addEventListener === 'function') {
-      winRef.addEventListener('resize', invalidateGeomCache, { passive: true });
-      winRef.addEventListener('scroll', invalidateGeomCache, { passive: true });
-    }
+    attachChartViewportListeners();
     activeChartCleanup = () => {
       if (rafMoveId) {
         const caf = (winRef && typeof winRef.cancelAnimationFrame === 'function')
@@ -2148,12 +2346,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       try { chartStage.removeEventListener('pointermove', onStagePointerMove); } catch { }
       try { chartStage.removeEventListener('mouseleave', onStageLeave); } catch { }
       try { svg.removeEventListener('mouseleave', onStageLeave); } catch { }
-      for (const dt of dismissTargets) {
-        try { dt.removeEventListener('scroll', invalidateGeomCache, true); } catch { }
-      }
-      if (winRef && typeof winRef.removeEventListener === 'function') {
-        try { winRef.removeEventListener('resize', invalidateGeomCache); } catch { }
-        try { winRef.removeEventListener('scroll', invalidateGeomCache); } catch { }
+      detachChartViewportListeners();
+      if (doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', onChartVisibilityChange); } catch { }
       }
     };
 
@@ -2914,6 +3109,8 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }
 
   function destroy() {
+    dirtyWhileHidden = false;
+    clearDeferredVisibilityWatch();
     closeActivePopover();
     clearChartDismiss();
   }
@@ -2924,6 +3121,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     nav,
     isQuota,
     isLine,
+    isQuotaSurfaceHidden,
+    isDirtyWhileHidden: () => dirtyWhileHidden,
+    flushDeferredRender,
     detail,
     slots,
     quotaWindow,
