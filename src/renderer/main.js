@@ -2821,6 +2821,13 @@
     } catch { }
     return false;
   })();
+  let geminiResetAnnouncementEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_gemini_reset_announcement_enabled') : null;
+      if (saved === 'true') return true;
+    } catch { }
+    return false;
+  })();
   const rendererAutoQuotaGate = (() => {
     const coreObj = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : (globalThis.__AGContextMeterCore || null);
     if (coreObj && typeof coreObj.createAutoQuotaGate === 'function') {
@@ -2953,6 +2960,10 @@
       directBackupAccountQuotaQueryEnabled = Boolean(patch.directBackupAccountQuotaQueryEnabled);
       try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_direct_backup_quota_query_enabled', directBackupAccountQuotaQueryEnabled ? 'true' : 'false'); } catch { }
     }
+    if (patch.geminiResetAnnouncementEnabled !== undefined) {
+      geminiResetAnnouncementEnabled = patch.geminiResetAnnouncementEnabled === true;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_gemini_reset_announcement_enabled', geminiResetAnnouncementEnabled ? 'true' : 'false'); } catch { }
+    }
     rendererAutoQuotaGate.updateSettings({
       autoQuotaRefreshEnabled,
       autoQuotaRefreshIntervalMin,
@@ -2981,11 +2992,13 @@
             autoQuotaRefreshIntervalMin,
             perTurnQuotaStatsEnabled,
             directBackupAccountQuotaQueryEnabled,
+            geminiResetAnnouncementEnabled,
             uiPreferences: {
               autoQuotaRefreshEnabled,
               autoQuotaRefreshIntervalMin,
               perTurnQuotaStatsEnabled,
-              directBackupAccountQuotaQueryEnabled
+              directBackupAccountQuotaQueryEnabled,
+              geminiResetAnnouncementEnabled
             }
           })
           : { ok: false, error: t('msg.noHostBridge') };
@@ -3014,7 +3027,8 @@
       autoQuotaRefreshEnabled,
       autoQuotaRefreshIntervalMin,
       perTurnQuotaStatsEnabled,
-      directBackupAccountQuotaQueryEnabled
+      directBackupAccountQuotaQueryEnabled,
+      geminiResetAnnouncementEnabled
     };
     Object.defineProperty(result, 'persistPromise', { value: persistPromise, enumerable: false });
     return result;
@@ -46398,17 +46412,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           const savedPerTurnQuotaStats = p.perTurnQuotaStatsEnabled ?? settingsRes.perTurnQuotaStatsEnabled;
           const savedDirectBackupQuery = p.directBackupAccountQuotaQueryEnabled ?? settingsRes.directBackupAccountQuotaQueryEnabled;
+          const savedGeminiResetAnnouncement = p.geminiResetAnnouncementEnabled ?? settingsRes.geminiResetAnnouncementEnabled;
           if (
             typeof savedAutoQuotaEnabled === 'boolean'
             || savedAutoQuotaInterval !== undefined
             || typeof savedPerTurnQuotaStats === 'boolean'
             || typeof savedDirectBackupQuery === 'boolean'
+            || typeof savedGeminiResetAnnouncement === 'boolean'
           ) {
             setAutoQuotaSettingsUnified({
               ...(typeof savedAutoQuotaEnabled === 'boolean' ? { autoQuotaRefreshEnabled: savedAutoQuotaEnabled } : {}),
               ...(savedAutoQuotaInterval !== undefined ? { autoQuotaRefreshIntervalMin: savedAutoQuotaInterval } : {}),
               ...(typeof savedPerTurnQuotaStats === 'boolean' ? { perTurnQuotaStatsEnabled: savedPerTurnQuotaStats } : {}),
-              ...(typeof savedDirectBackupQuery === 'boolean' ? { directBackupAccountQuotaQueryEnabled: savedDirectBackupQuery } : {})
+              ...(typeof savedDirectBackupQuery === 'boolean' ? { directBackupAccountQuotaQueryEnabled: savedDirectBackupQuery } : {}),
+              ...(typeof savedGeminiResetAnnouncement === 'boolean' ? { geminiResetAnnouncementEnabled: savedGeminiResetAnnouncement === true } : {})
             }, { persist: false });
           }
           let barPrefsChanged = !lastAppliedBarTypographySig;
@@ -52813,6 +52830,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       autoQuotaRefreshIntervalMin: Number(autoQuotaRefreshIntervalMin) || 15,
       perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
+      geminiResetAnnouncementEnabled: geminiResetAnnouncementEnabled === true,
       accounts: enrichedAccts,
       activeAccount: enrichedActiveAcc,
       planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
@@ -54134,6 +54152,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             quotaAutoStartPools: quotaAutoStart.enabledPools,
             perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
             directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
+            geminiResetAnnouncementEnabled: geminiResetAnnouncementEnabled === true,
             barFontScale,
             composerBarAlign,
             footerContrast,
@@ -54563,6 +54582,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             showNativeSettingsToast(t('ns.directBackupQuota.disabledNextPromptNotice'));
           }
           return;
+        }
+        if (key === 'geminiResetAnnouncementEnabled') {
+          const res = setAutoQuotaSettingsUnified({ geminiResetAnnouncementEnabled: value === true }, { persist: true });
+          return res?.persistPromise;
         }
         if (key === 'nextPromptEnableWithDirect') {
           if (Boolean(value)) {
@@ -55589,6 +55612,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (actionName === 'quickPortalOpenGuestbook') {
           const url = QUICK_PORTAL_MOD?.buildGuestbookUrl?.() || payload?.url;
           if (url) openQuickPortalUrlSafe(url);
+          return;
+        }
+        if (actionName === 'openExternalUrl') {
+          const rawExtUrl = typeof payload === 'string' ? payload : String(payload?.url || '');
+          try {
+            const parsedExt = new URL(rawExtUrl.trim());
+            if (parsedExt.protocol === 'https:' && parsedExt.hostname) {
+              void openExternalViaHostPriority(parsedExt.href);
+            }
+          } catch { }
           return;
         }
         if (actionName === 'quickPortalCopyAiPrompt') {
@@ -80421,6 +80454,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       autoQuotaRefreshIntervalMin,
       perTurnQuotaStatsEnabled,
       directBackupAccountQuotaQueryEnabled,
+      geminiResetAnnouncementEnabled,
       fgIntervalMs: getAutoQuotaIntervalMs(false),
       bgIntervalMs: getAutoQuotaIntervalMs(true),
       gateState: rendererAutoQuotaGate.getState()
@@ -80765,6 +80799,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getTimelineMagneticSnapEnabled: () => timelineMagneticSnapEnabled !== false,
     setSecondClickToggleDismissEnabled: (enabled, opts = {}) => setSecondClickToggleDismissEnabled(enabled, opts),
     getSecondClickToggleDismissEnabled: () => secondClickToggleDismissEnabled !== false,
+    setGeminiResetAnnouncementEnabled: (enabled, opts = {}) => setAutoQuotaSettingsUnified({ geminiResetAnnouncementEnabled: enabled === true }, opts),
+    getGeminiResetAnnouncementEnabled: () => geminiResetAnnouncementEnabled === true,
     switchSessionViewTab: (tab, opts = {}) => switchSessionViewTab(tab, opts),
     getSessionFourViewsState: () => getSessionFourViewsState(),
     getFullSessionPanelStateForTest: () => fullSessionPanelCtrl?.getState?.() || null,

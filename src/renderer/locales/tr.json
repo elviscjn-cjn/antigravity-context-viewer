@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Oturum Zaman Çizelgesi sınır mıknatısı ve şelale bağlantıları",
   "settings.timelineMagneticSnap.desc": "Oturum Zaman Çizelgesi aralık seçiminde adım ve tur sınırlarına otomatik yapışır ve alttaki nedensel çağrı ağacının sağında şelale bağlantı çizgileri çizer",
   "settings.secondClickToggleDismiss.title": "İkinci tıklamada seçimi kaldır ve ayrıntıları kapat",
-  "settings.secondClickToggleDismiss.desc": "Seçili üst görünüm, tur, grafik düğümü veya liste öğesine tekrar tıklandığında seçimi kaldırır ve sağ ayrıntı panelini kapatır"
+  "settings.secondClickToggleDismiss.desc": "Seçili üst görünüm, tur, grafik düğümü veya liste öğesine tekrar tıklandığında seçimi kaldırır ve sağ ayrıntı panelini kapatır",
+  "ns.geminiReset.title": "Gemini genel kota sıfırlama duyurusunu göster",
+  "ns.geminiReset.desc": "Etkinleştirildiğinde Hesaplar ve Kota sayfasında Google’ın son plan dışı genel kota sıfırlamasının zamanını, kapsamını ve orijinal gönderi bağlantısını gösterir (veriler Gemini Resets kaynaklıdır, varsayılan olarak kapalıdır)",
+  "ns.geminiReset.cardTitle": "Son genel kota sıfırlaması",
+  "ns.geminiReset.scopeAll": "Tüm kullanıcılar",
+  "ns.geminiReset.daysAgo": "{days} gün önce",
+  "ns.geminiReset.today": "Bugün",
+  "ns.geminiReset.loading": "Son sıfırlama duyurusu yükleniyor...",
+  "ns.geminiReset.empty": "Henüz genel kota sıfırlama kaydı yok",
+  "ns.geminiReset.error": "Duyuru şu anda yüklenemiyor. Lütfen daha sonra tekrar deneyin.",
+  "ns.geminiReset.viewPost": "Orijinal gönderiyi gör",
+  "ns.geminiReset.refresh": "Yenile",
+  "ns.geminiReset.sourcePrefix": "Kaynak",
+  "cfgSync.previewPassphraseRequired": "Bu yedek şifrelidir. İçe aktarmadan önce yukarıya parolayı girip \"Şifreyi Çöz ve Yeniden Önizle\" düğmesine tıklayın.",
+  "cfgSync.section.modulesConfig": "Modül Anahtarları ve Proxy Ayarları",
+  "cfgSync.section.userMetadata": "Oturum Etiketleri ve Kullanıcı Üst Verileri"
 }

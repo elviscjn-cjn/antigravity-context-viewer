@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Ajuste de limites da Linha do tempo e conexões em cascata",
   "settings.timelineMagneticSnap.desc": "Ajusta automaticamente a seleção aos limites de etapas e turnos na Linha do tempo da sessão e renderiza conectores em cascata à direita da árvore causal inferior",
   "settings.secondClickToggleDismiss.title": "Segundo clique desmarca e fecha detalhes",
-  "settings.secondClickToggleDismiss.desc": "Clique novamente em uma visualização superior, turno, nó do gráfico ou item da lista já selecionado para desmarcar e fechar o painel direito de detalhes"
+  "settings.secondClickToggleDismiss.desc": "Clique novamente em uma visualização superior, turno, nó do gráfico ou item da lista já selecionado para desmarcar e fechar o painel direito de detalhes",
+  "ns.geminiReset.title": "Exibir aviso de redefinição global de cota do Gemini",
+  "ns.geminiReset.desc": "Quando ativado, exibe na página Contas e Cotas a data, o alcance e o link da publicação original da última redefinição global extraordinária de cota do Google (dados do Gemini Resets, desativado por padrão)",
+  "ns.geminiReset.cardTitle": "Última redefinição global de cota",
+  "ns.geminiReset.scopeAll": "Todos os usuários",
+  "ns.geminiReset.daysAgo": "há {days} dias",
+  "ns.geminiReset.today": "Hoje",
+  "ns.geminiReset.loading": "Carregando último aviso de redefinição...",
+  "ns.geminiReset.empty": "Nenhum registro de redefinição global de cota ainda",
+  "ns.geminiReset.error": "Não foi possível carregar o aviso agora. Tente novamente mais tarde.",
+  "ns.geminiReset.viewPost": "Ver post original",
+  "ns.geminiReset.refresh": "Atualizar",
+  "ns.geminiReset.sourcePrefix": "Fonte",
+  "cfgSync.previewPassphraseRequired": "Este backup está criptografado. Informe a frase secreta acima e clique em \"Descriptografar e visualizar novamente\" para verificar antes de importar.",
+  "cfgSync.section.modulesConfig": "Módulos e configurações de proxy",
+  "cfgSync.section.userMetadata": "Tags de sessão e metadados do usuário"
 }

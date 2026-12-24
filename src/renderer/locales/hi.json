@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "सेशन टाइमलाइन सीमा स्नैप और वॉटरफ़ॉल कनेक्टर",
   "settings.timelineMagneticSnap.desc": "सेशन टाइमलाइन में रेंज चयन को चरण और टर्न सीमाओं पर स्वतः स्नैप करें और निचले कॉज़ल कॉल ट्री के दाईं ओर वॉटरफ़ॉल कनेक्टर दिखाएं",
   "settings.secondClickToggleDismiss.title": "दूसरी बार क्लिक पर चयन हटाएं और विवरण बंद करें",
-  "settings.secondClickToggleDismiss.desc": "पहले से चयनित टॉपबार व्यू, टर्न, चार्ट नोड या सूची आइटम पर दोबारा क्लिक करने पर चयन हट जाता है और दायाँ विवरण पैनल बंद हो जाता है"
+  "settings.secondClickToggleDismiss.desc": "पहले से चयनित टॉपबार व्यू, टर्न, चार्ट नोड या सूची आइटम पर दोबारा क्लिक करने पर चयन हट जाता है और दायाँ विवरण पैनल बंद हो जाता है",
+  "ns.geminiReset.title": "Gemini वैश्विक कोटा रीसेट घोषणा दिखाएँ",
+  "ns.geminiReset.desc": "चालू करने पर खाते और कोटा पृष्ठ पर Google के नवीनतम आकस्मिक वैश्विक कोटा रीसेट का समय, दायरा और मूल पोस्ट लिंक दिखता है (डेटा स्रोत: Gemini Resets, डिफ़ॉल्ट रूप से बंद)",
+  "ns.geminiReset.cardTitle": "नवीनतम वैश्विक कोटा रीसेट",
+  "ns.geminiReset.scopeAll": "सभी उपयोगकर्ता",
+  "ns.geminiReset.daysAgo": "{days} दिन पहले",
+  "ns.geminiReset.today": "आज",
+  "ns.geminiReset.loading": "नवीनतम रीसेट घोषणा लोड हो रही है...",
+  "ns.geminiReset.empty": "अभी कोई वैश्विक कोटा रीसेट रिकॉर्ड नहीं है",
+  "ns.geminiReset.error": "अभी घोषणा लोड नहीं हो सकी, कृपया बाद में पुनः प्रयास करें",
+  "ns.geminiReset.viewPost": "मूल पोस्ट देखें",
+  "ns.geminiReset.refresh": "ताज़ा करें",
+  "ns.geminiReset.sourcePrefix": "स्रोत",
+  "cfgSync.previewPassphraseRequired": "यह बैकअप एन्क्रिप्टेड है। आयात करने से पहले ऊपर पासफ़्रेज़ दर्ज करें और सत्यापन के लिए «फिर से डिक्रिप्ट और प्रीव्यू करें» पर क्लिक करें।",
+  "cfgSync.section.modulesConfig": "मॉड्यूल स्विच और प्रॉक्सी सेटिंग्स",
+  "cfgSync.section.userMetadata": "सत्र टैग और उपयोगकर्ता मेटाडेटा"
 }

@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Grensefesting i økttidslinje og kausale fossekoblinger",
   "settings.timelineMagneticSnap.desc": "Fest områdevalg automatisk til steg- og turgrenser i økttidslinjen, og tegn fossekoblinger til høyre i det nedre kausale kalltreet",
   "settings.secondClickToggleDismiss.title": "Andre klikk fjerner valg og lukker detaljer",
-  "settings.secondClickToggleDismiss.desc": "Klikk igjen på valgt toppvisning, tur, diagramnode eller listeelement for å fjerne valget og lukke detaljpanelet til høyre"
+  "settings.secondClickToggleDismiss.desc": "Klikk igjen på valgt toppvisning, tur, diagramnode eller listeelement for å fjerne valget og lukke detaljpanelet til høyre",
+  "ns.geminiReset.title": "Vis kunngjøring om global Gemini-kvotenullstilling",
+  "ns.geminiReset.desc": "Når aktivert, vises tidspunkt, omfang og lenke til originalinnlegget for Googles siste uplanlagte globale kvotenullstilling på Kontoer og kvote-siden (data fra Gemini Resets, av som standard)",
+  "ns.geminiReset.cardTitle": "Siste globale kvotenullstilling",
+  "ns.geminiReset.scopeAll": "Alle brukere",
+  "ns.geminiReset.daysAgo": "for {days} dager siden",
+  "ns.geminiReset.today": "I dag",
+  "ns.geminiReset.loading": "Laster siste nullstillingskunngjøring...",
+  "ns.geminiReset.empty": "Ingen registrert global kvotenullstilling ennå",
+  "ns.geminiReset.error": "Kan ikke laste kunngjøringen akkurat nå. Prøv igjen senere.",
+  "ns.geminiReset.viewPost": "Vis originalinnlegg",
+  "ns.geminiReset.refresh": "Oppdater",
+  "ns.geminiReset.sourcePrefix": "Kilde",
+  "cfgSync.previewPassphraseRequired": "Denne sikkerhetskopien er kryptert. Skriv inn passordfrasen ovenfor og klikk «Dekrypter og forhåndsvis på nytt» før import.",
+  "cfgSync.section.modulesConfig": "Modulbrytere og proxy-oppsett",
+  "cfgSync.section.userMetadata": "Øktetiketter og brukermetadata"
 }

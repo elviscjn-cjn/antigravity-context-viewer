@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "محاذاة حدود الخط الزمني للجلسة وروابط الشلال السببي",
   "settings.timelineMagneticSnap.desc": "محاذاة تحديد النطاق تلقائيًا مع حدود الخطوات والدورات في الخط الزمني للجلسة وعرض خطوط الشلال على يمين شجرة الاستدعاءات السفلية",
   "settings.secondClickToggleDismiss.title": "النقر الثاني لإلغاء التحديد وإغلاق التفاصيل",
-  "settings.secondClickToggleDismiss.desc": "انقر مرة أخرى على العرض العلوي أو الدورة أو عقدة الرسم البياني أو عنصر القائمة المحدد لإلغاء التحديد وإغلاق لوحة التفاصيل اليمنى"
+  "settings.secondClickToggleDismiss.desc": "انقر مرة أخرى على العرض العلوي أو الدورة أو عقدة الرسم البياني أو عنصر القائمة المحدد لإلغاء التحديد وإغلاق لوحة التفاصيل اليمنى",
+  "ns.geminiReset.title": "عرض إعلان إعادة تعيين حصة Gemini للجميع",
+  "ns.geminiReset.desc": "عند التفعيل، يعرض وقت الإعلان ونطاقه ورابط المنشور الأصلي لآخر إعادة تعيين عامة غير مجدولة لحصة Google في صفحة الحسابات والحصص (البيانات من Gemini Resets، معطل افتراضيًا)",
+  "ns.geminiReset.cardTitle": "آخر إعادة تعيين عامة للحصة",
+  "ns.geminiReset.scopeAll": "جميع المستخدمين",
+  "ns.geminiReset.daysAgo": "منذ {days} يومًا",
+  "ns.geminiReset.today": "اليوم",
+  "ns.geminiReset.loading": "جارٍ تحميل أحدث إعلان لإعادة التعيين...",
+  "ns.geminiReset.empty": "لا يوجد سجل لإعادة تعيين عامة للحصة حتى الآن",
+  "ns.geminiReset.error": "تعذر تحميل الإعلان حاليًا، يرجى المحاولة لاحقًا",
+  "ns.geminiReset.viewPost": "عرض المنشور الأصلي",
+  "ns.geminiReset.refresh": "تحديث",
+  "ns.geminiReset.sourcePrefix": "المصدر",
+  "cfgSync.previewPassphraseRequired": "هذه النسخة الاحتياطية مشفرة. أدخل عبارة المرور أعلاه واضغط على «إعادة فك التشفير والمعاينة» للتحقق قبل الاستيراد.",
+  "cfgSync.section.modulesConfig": "مفاتيح الوحدات وإعدادات الوكيل",
+  "cfgSync.section.userMetadata": "وسوم الجلسات وبيانات المستخدم الوصفية"
 }
