@@ -78,6 +78,7 @@
     'starBadge.corner.overLimit': '★ {stars} · Drop a Star for Cyber Nameplate',
     'starBadge.corner.offline': '★ Please drop a Star',
     'starBadge.corner.claimBtn': 'Mint',
+    'starBadge.corner.dismiss': 'Dismiss star prompt',
     'starBadge.badge.founder': '✦ GENESIS NO.{num}',
     'starBadge.badge.early': '◈ KEEPSAKE NO.{num}',
     'starBadge.card.title': 'Please Drop a Star · 5K Cyber Nameplate',
@@ -91,6 +92,8 @@
     'starBadge.card.backToPrev': '← Back to previous setting',
     'starBadge.card.themeSwitchTitle': 'Enable Founders Gold Theme',
     'starBadge.card.themeSwitchDesc': 'Applies 24K gilded accents with GPU-composited gold shimmer and unlocks the Founders Gold input glow preset',
+    'starBadge.card.showHeaderPromptTitle': 'Show GitHub star prompt in header',
+    'starBadge.card.showHeaderPromptDesc': 'Display the star progress pill in Full and Compact views',
     'starBadge.card.unlockedStatus': 'Cyber nameplate NO.{num} permanently sealed · Founders Gold unlocked',
     'starBadge.card.boundAccount': 'Sealed to @{user}',
     'starBadge.card.sealedNote': 'Sealed once on this device · Permanent',
@@ -112,6 +115,7 @@
     'starBadge.status.claimedSuccess': 'Minted successfully, your permanent cyber nameplate is NO.{num}',
     'starBadge.status.alreadyClaimed': 'Synced your permanently sealed cyber nameplate NO.{num}',
     'starBadge.inline.close': 'Close',
+    'starBadge.inline.dismiss': 'Hide prompt',
     'starBadge.inline.privacyNote': 'No OAuth needed, username stays local and uses public read-only API'
   });
 
@@ -269,6 +273,7 @@
         nameplateSerial,
         username: badge.username,
         founderThemeActive: badge.founderThemeActive,
+        hideCornerProgress: badge.hideCornerProgress,
         badgeLabel,
         unlockedText: tr(tFn, 'starBadge.card.unlockedStatus', { num: formattedNum }),
         boundAccountText: tr(tFn, 'starBadge.card.boundAccount', { user: badge.username }),
@@ -296,6 +301,7 @@
         nameplateSerial: '',
         username: badge.username,
         founderThemeActive: false,
+        hideCornerProgress: badge.hideCornerProgress,
         oneClickStarAvailable,
         detectedGithubUser: oneClickUser,
         oneClickBtnText,
@@ -326,6 +332,7 @@
         nameplateSerial: '',
         username: badge.username,
         founderThemeActive: false,
+        hideCornerProgress: badge.hideCornerProgress,
         oneClickStarAvailable,
         detectedGithubUser: oneClickUser,
         oneClickBtnText,
@@ -351,6 +358,7 @@
       nameplateSerial: '',
       username: badge.username,
       founderThemeActive: false,
+      hideCornerProgress: badge.hideCornerProgress,
       oneClickStarAvailable,
       detectedGithubUser: oneClickUser,
       oneClickBtnText,
@@ -572,6 +580,23 @@
   background: rgba(245, 196, 81, 0.34);
 }
 
+.ag-star-corner-dismiss-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ag-star-corner-dismiss-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .ag-star-corner-rem-short {
   display: none;
 }
@@ -663,6 +688,13 @@
   opacity: 0.9;
 }
 
+.ag-star-inline-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .ag-star-inline-close {
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -673,6 +705,10 @@
   font-weight: 450;
   padding: 2px 8px;
   cursor: pointer;
+}
+
+.ag-star-inline-close:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .ag-star-inline-form {
@@ -1159,6 +1195,25 @@
 [data-ag-theme="light"] .ag-star-corner-claim-chip:hover,
 [data-ag-page-theme="light"] .ag-star-corner-claim-chip:hover {
   background: rgba(183, 121, 15, 0.26);
+}
+
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-corner-dismiss-btn,
+:host([data-panel-tone="light"]) .ag-star-corner-dismiss-btn,
+[data-theme="light"]:not([data-panel-tone="dark"]) .ag-star-corner-dismiss-btn,
+[data-panel-tone="light"] .ag-star-corner-dismiss-btn,
+[data-ag-theme="light"] .ag-star-corner-dismiss-btn,
+[data-ag-page-theme="light"] .ag-star-corner-dismiss-btn {
+  color: rgba(107, 67, 0, 0.72);
+}
+
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-corner-dismiss-btn:hover,
+:host([data-panel-tone="light"]) .ag-star-corner-dismiss-btn:hover,
+[data-theme="light"]:not([data-panel-tone="dark"]) .ag-star-corner-dismiss-btn:hover,
+[data-panel-tone="light"] .ag-star-corner-dismiss-btn:hover,
+[data-ag-theme="light"] .ag-star-corner-dismiss-btn:hover,
+[data-ag-page-theme="light"] .ag-star-corner-dismiss-btn:hover {
+  color: #4a2e00;
+  background: rgba(138, 90, 0, 0.14);
 }
 
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-corner-pill.is-early,
@@ -1887,6 +1942,16 @@
         </div>
       </div>
 
+      <div id="ag-star-row-header-prompt" class="ag-ns-row ag-star-card-theme-row" data-testid="ag-star-row-header-prompt">
+        <div class="ag-ns-row-text">
+          <div id="ag-star-header-prompt-title" class="ag-ns-row-title" data-i18n="starBadge.card.showHeaderPromptTitle">Show GitHub star prompt in header</div>
+          <div id="ag-star-header-prompt-desc" class="ag-ns-row-desc" data-i18n="starBadge.card.showHeaderPromptDesc">Display the star progress pill in Full and Compact views</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-star-card-sw-header-prompt" class="ag-ns-switch" role="switch" aria-checked="true" aria-labelledby="ag-star-header-prompt-title" aria-describedby="ag-star-header-prompt-desc" data-star-action="toggleHeaderPrompt" data-testid="ag-star-card-sw-header-prompt"></button>
+        </div>
+      </div>
+
       <div id="ag-star-status-msg" class="ag-star-status-msg" role="status" aria-live="polite" hidden></div>
     </div>`;
   }
@@ -1912,6 +1977,7 @@
     const lockedBtn = byId(root, 'ag-ns-btn-founder-theme-locked');
     const rowThemeSw = byId(root, 'ag-ns-sw-founderGoldTheme');
     const cardThemeSw = byId(root, 'ag-star-card-sw-theme');
+    const headerPromptSw = byId(root, 'ag-star-card-sw-header-prompt');
     const backBtn = byId(root, 'ag-star-btn-back-prev');
     const openRepoBtn = byId(root, 'ag-star-btn-open-repo');
     const claimedRepoBtn = byId(root, 'ag-star-btn-claimed-repo');
@@ -1950,6 +2016,11 @@
     });
     rowThemeSw?.addEventListener?.('click', triggerThemeToggle);
     cardThemeSw?.addEventListener?.('click', triggerThemeToggle);
+    headerPromptSw?.addEventListener?.('click', () => {
+      if (typeof callbacks.onToggleHeaderPrompt === 'function') {
+        callbacks.onToggleHeaderPrompt();
+      }
+    });
     backBtn?.addEventListener?.('click', () => {
       if (typeof callbacks.onBackToPrevious === 'function') {
         callbacks.onBackToPrevious();
@@ -2086,6 +2157,21 @@
       }
     }
 
+    const headerPromptTitle = byId(root, 'ag-star-header-prompt-title');
+    const headerPromptDesc = byId(root, 'ag-star-header-prompt-desc');
+    const headerPromptSw = byId(root, 'ag-star-card-sw-header-prompt');
+    if (headerPromptTitle) {
+      headerPromptTitle.textContent = tr(tFn, 'starBadge.card.showHeaderPromptTitle');
+    }
+    if (headerPromptDesc) {
+      headerPromptDesc.textContent = tr(tFn, 'starBadge.card.showHeaderPromptDesc');
+    }
+    if (headerPromptSw) {
+      const showHeaderPrompt = !badge.hideCornerProgress;
+      headerPromptSw.setAttribute('aria-checked', showHeaderPrompt ? 'true' : 'false');
+      headerPromptSw.classList?.toggle?.('is-on', showHeaderPrompt);
+    }
+
     const msgEl = byId(root, 'ag-star-status-msg');
     if (msgEl) {
       msgEl.hidden = !statusMessage;
@@ -2217,8 +2303,36 @@
       }
     }
 
+    function unmountPill() {
+      inlineOpen = false;
+      if (inlineBarEl) {
+        inlineBarEl.hidden = true;
+      }
+      if (pillEl) {
+        try {
+          if (typeof pillEl.remove === 'function') pillEl.remove();
+          else if (pillEl.parentElement && typeof pillEl.parentElement.removeChild === 'function') {
+            pillEl.parentElement.removeChild(pillEl);
+          }
+        } catch { }
+        pillEl = null;
+      }
+      expandTriggerBtn = null;
+      lastTriggerBtn = null;
+    }
+
+    function triggerDismiss() {
+      currentBadge = { ...currentBadge, hideCornerProgress: true };
+      unmountPill();
+      opts.onDismiss?.();
+    }
+
     function ensureDom() {
       if (!doc || !shadow) return false;
+      if (currentBadge.hideCornerProgress) {
+        unmountPill();
+        return false;
+      }
       const actions = resolveHeaderActions();
       const panelEl = resolvePanelEl();
       if (!actions || !panelEl) return false;
@@ -2264,6 +2378,10 @@
         oneClickStarAvailable,
         detectedGithubUser
       });
+      if (vm.hideCornerProgress) {
+        unmountPill();
+        return;
+      }
       const setPillFlag = (cls, on) => {
         if (pillEl.classList && typeof pillEl.classList.toggle === 'function') {
           pillEl.classList.toggle(cls, Boolean(on));
@@ -2398,6 +2516,23 @@
         }
       });
       pillEl.appendChild(claimBtn);
+
+      const dismissLabel = tr(tFn, 'starBadge.corner.dismiss');
+      const dismissBtn = doc.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'ag-star-corner-seg-btn ag-star-corner-dismiss-btn';
+      dismissBtn.setAttribute('data-testid', 'ag-star-corner-dismiss-btn');
+      dismissBtn.setAttribute('aria-label', dismissLabel);
+      dismissBtn.title = dismissLabel;
+      const dismissGlyph = doc.createElement('span');
+      dismissGlyph.setAttribute('aria-hidden', 'true');
+      dismissGlyph.textContent = '×';
+      dismissBtn.appendChild(dismissGlyph);
+      dismissBtn.addEventListener('click', (e) => {
+        e.stopPropagation?.();
+        triggerDismiss();
+      });
+      pillEl.appendChild(dismissBtn);
     }
 
     function renderInlineBar() {
@@ -2428,6 +2563,22 @@
       const titleTxt = doc.createElement('span');
       titleTxt.textContent = vm.mode === 'claimed' ? vm.badgeLabel : tr(tFn, 'starBadge.card.title');
       title.appendChild(titleTxt);
+      const headActions = doc.createElement('div');
+      headActions.className = 'ag-star-inline-head-actions';
+      if (vm.mode !== 'claimed') {
+        const dismissLabel = tr(tFn, 'starBadge.corner.dismiss');
+        const inlineDismissBtn = doc.createElement('button');
+        inlineDismissBtn.type = 'button';
+        inlineDismissBtn.className = 'ag-star-inline-close ag-star-inline-dismiss';
+        inlineDismissBtn.setAttribute('data-testid', 'ag-star-inline-dismiss-btn');
+        inlineDismissBtn.setAttribute('aria-label', dismissLabel);
+        inlineDismissBtn.title = dismissLabel;
+        inlineDismissBtn.textContent = tr(tFn, 'starBadge.inline.dismiss');
+        inlineDismissBtn.addEventListener('click', () => {
+          triggerDismiss();
+        });
+        headActions.appendChild(inlineDismissBtn);
+      }
       const closeBtn = doc.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ag-star-inline-close';
@@ -2435,8 +2586,9 @@
       closeBtn.addEventListener('click', () => {
         closeInlineBar({ restoreFocus: true });
       });
+      headActions.appendChild(closeBtn);
       head.appendChild(title);
-      head.appendChild(closeBtn);
+      head.appendChild(headActions);
       inlineBarEl.appendChild(head);
 
       if (vm.mode === 'claimed') {
@@ -2595,6 +2747,10 @@
           ? String(extra.detectedGithubUser).trim()
           : null;
       }
+      if (currentBadge.hideCornerProgress) {
+        unmountPill();
+        return;
+      }
       if (!ensureDom()) return;
       renderPill();
       renderInlineBar();
@@ -2633,6 +2789,7 @@
   function buildCompactCornerBadgeEl(doc, rawBadge, opts = {}) {
     if (!doc || typeof doc.createElement !== 'function') return null;
     const badge = normalizeStarBadgeState(rawBadge);
+    if (badge.hideCornerProgress) return null;
     const tFn = opts.t;
     const vm = buildStarBadgeViewModel(badge, {
       t: tFn,
@@ -2701,6 +2858,23 @@
         }
       });
       pill.appendChild(claimBtn);
+
+      const dismissLabel = tr(tFn, 'starBadge.corner.dismiss');
+      const dismissBtn = doc.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'ag-star-corner-seg-btn ag-star-corner-dismiss-btn';
+      dismissBtn.setAttribute('data-testid', 'ag-compact-star-dismiss-btn');
+      dismissBtn.setAttribute('aria-label', dismissLabel);
+      dismissBtn.title = dismissLabel;
+      const dismissGlyph = doc.createElement('span');
+      dismissGlyph.setAttribute('aria-hidden', 'true');
+      dismissGlyph.textContent = '×';
+      dismissBtn.appendChild(dismissGlyph);
+      dismissBtn.addEventListener('click', (e) => {
+        e.stopPropagation?.();
+        opts.onDismiss?.();
+      });
+      pill.appendChild(dismissBtn);
     }
 
     wrap.appendChild(pill);

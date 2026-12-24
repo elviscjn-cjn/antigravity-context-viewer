@@ -1330,3 +1330,187 @@ test('14. 前端已绑定态彻底净化：无切换用户名按钮、无输入�
   assert.equal(serialEl.textContent, 'NO. 0011 / 5000');
   ctrl.dispose();
 });
+
+test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关闭卸载 DOM 及设置页开关持久化闭环', () => {
+  const vmDefault = starBadgeUi.buildStarBadgeViewModel({ cachedStars: 2410, cachedAt: Date.now() });
+  assert.equal(vmDefault.hideCornerProgress, false);
+
+  const vmHiddenProgress = starBadgeUi.buildStarBadgeViewModel({
+    cachedStars: 2410,
+    cachedAt: Date.now(),
+    hideCornerProgress: true
+  });
+  assert.equal(vmHiddenProgress.mode, 'unclaimed-progress');
+  assert.equal(vmHiddenProgress.hideCornerProgress, true);
+
+  const vmHiddenOffline = starBadgeUi.buildStarBadgeViewModel({ hideCornerProgress: true });
+  assert.equal(vmHiddenOffline.mode, 'unclaimed-offline');
+  assert.equal(vmHiddenOffline.hideCornerProgress, true);
+
+  const vmHiddenOver = starBadgeUi.buildStarBadgeViewModel({
+    cachedStars: 6200,
+    cachedAt: Date.now(),
+    hideCornerProgress: true
+  });
+  assert.equal(vmHiddenOver.mode, 'unclaimed-over-limit');
+  assert.equal(vmHiddenOver.hideCornerProgress, true);
+
+  const vmHiddenClaimed = starBadgeUi.buildStarBadgeViewModel({
+    claimed: true,
+    username: 'octocat',
+    badgeNumber: 42,
+    tier: 'founder',
+    hideCornerProgress: true
+  });
+  assert.equal(vmHiddenClaimed.mode, 'claimed');
+  assert.equal(vmHiddenClaimed.hideCornerProgress, true);
+
+  // Full header pill & inline bar dismiss unmounts #ag-star-corner-pill from DOM
+  const doc = createMiniDom();
+  const shadow = doc.createElement('div');
+  const panel = doc.createElement('section');
+  panel.id = 'panel';
+  const hdr = doc.createElement('div');
+  hdr.className = 'panel-header-bar';
+  const actions = doc.createElement('div');
+  actions.className = 'panel-header-actions';
+  const ghBtn = doc.createElement('button');
+  ghBtn.id = 'btn-github-repo';
+  actions.appendChild(ghBtn);
+  hdr.appendChild(actions);
+  panel.appendChild(hdr);
+  shadow.appendChild(panel);
+  shadow.getElementById = (id) => doc.getElementById(id);
+
+  let dismissCount = 0;
+  const ctrl = starBadgeUi.createStarBadgePanelController({
+    document: doc,
+    shadow,
+    initialBadge: { cachedStars: 2410, cachedAt: Date.now(), hideCornerProgress: false },
+    onDismiss: () => { dismissCount += 1; }
+  });
+
+  ctrl.render({ cachedStars: 2410, cachedAt: Date.now(), hideCornerProgress: false });
+  const pill = panel.querySelector('#ag-star-corner-pill');
+  const claimBtn = panel.querySelector('[data-testid="ag-star-corner-claim-btn"]');
+  const dismissBtn = panel.querySelector('[data-testid="ag-star-corner-dismiss-btn"]');
+  const inlineBar = doc.getElementById('ag-star-inline-bar');
+  assert.ok(pill && claimBtn && dismissBtn && inlineBar);
+  assert.equal(dismissBtn.getAttribute('aria-label'), 'Dismiss star prompt');
+  assert.equal(dismissBtn.title, 'Dismiss star prompt');
+
+  // Open inline bar first, then dismiss via corner pill button -> unmounts pill & closes inline bar
+  claimBtn.click();
+  assert.equal(inlineBar.hidden, false);
+  dismissBtn.click();
+  assert.equal(dismissCount, 1);
+  assert.equal(panel.querySelector('#ag-star-corner-pill'), null, '关闭后必须从 DOM 卸载 #ag-star-corner-pill');
+  assert.equal(pill.parentElement, null);
+  assert.equal(inlineBar.hidden, true, '关闭后必须收起内联条');
+
+  // Re-enabling hideCornerProgress: false remounts #ag-star-corner-pill before #btn-github-repo
+  ctrl.render({ cachedStars: 2410, cachedAt: Date.now(), hideCornerProgress: false });
+  const remountedPill = panel.querySelector('#ag-star-corner-pill');
+  assert.ok(remountedPill, '重新开启后必须重新挂载 #ag-star-corner-pill');
+  assert.equal(actions.children.indexOf(remountedPill) < actions.children.indexOf(ghBtn), true);
+
+  // Dismiss via inline popover bar button
+  const remountedClaimBtn = panel.querySelector('[data-testid="ag-star-corner-claim-btn"]');
+  remountedClaimBtn.click();
+  assert.equal(inlineBar.hidden, false);
+  const inlineDismissBtn = inlineBar.querySelector('[data-testid="ag-star-inline-dismiss-btn"]');
+  assert.ok(inlineDismissBtn, '未领取态内联条必须提供隐藏提示按钮');
+  inlineDismissBtn.click();
+  assert.equal(dismissCount, 2);
+  assert.equal(panel.querySelector('#ag-star-corner-pill'), null);
+  assert.equal(inlineBar.hidden, true);
+  ctrl.dispose();
+
+  // Compact view: dismiss button & null suppression when hideCornerProgress is true
+  let compactDismissCount = 0;
+  const compactVisible = starBadgeUi.buildCompactCornerBadgeEl(doc, {
+    cachedStars: 2410,
+    cachedAt: Date.now(),
+    hideCornerProgress: false
+  }, {
+    onDismiss: () => { compactDismissCount += 1; }
+  });
+  assert.ok(compactVisible);
+  const compactDismissBtn = compactVisible.querySelector('[data-testid="ag-compact-star-dismiss-btn"]');
+  assert.ok(compactDismissBtn);
+  assert.equal(compactDismissBtn.getAttribute('aria-label'), 'Dismiss star prompt');
+  compactDismissBtn.click();
+  assert.equal(compactDismissCount, 1);
+
+  const compactHidden = starBadgeUi.buildCompactCornerBadgeEl(doc, {
+    cachedStars: 2410,
+    cachedAt: Date.now(),
+    hideCornerProgress: true
+  });
+  assert.equal(compactHidden, null, 'hideCornerProgress 为 true 时精简视图必须返回 null');
+
+  // Settings card HTML, init, render, and backend savePluginSettings persistence
+  const cardHtml = starBadgeUi.buildStarBadgeSettingsCardHtml();
+  assert.ok(cardHtml.includes('id="ag-star-card-sw-header-prompt"'));
+  assert.ok(cardHtml.includes('data-star-action="toggleHeaderPrompt"'));
+  assert.ok(cardHtml.includes('data-i18n="starBadge.card.showHeaderPromptTitle"'));
+  assert.ok(cardHtml.includes('data-i18n="starBadge.card.showHeaderPromptDesc"'));
+
+  const sDoc = createMiniDom();
+  const sRoot = sDoc.createElement('div');
+  const card = sDoc.createElement('div');
+  card.id = 'ag-ns-star-badge-card';
+  const promptTitle = sDoc.createElement('div');
+  promptTitle.id = 'ag-star-header-prompt-title';
+  const promptDesc = sDoc.createElement('div');
+  promptDesc.id = 'ag-star-header-prompt-desc';
+  const promptSw = sDoc.createElement('button');
+  promptSw.id = 'ag-star-card-sw-header-prompt';
+  card.appendChild(promptTitle);
+  card.appendChild(promptDesc);
+  card.appendChild(promptSw);
+  sRoot.appendChild(card);
+  sRoot.getElementById = (id) => sDoc.getElementById(id);
+
+  const tmp = createTempSettingsPath();
+  try {
+    let persistedBadge = { cachedStars: 2410, cachedAt: Date.now(), hideCornerProgress: false };
+    let toggleCalls = 0;
+    starBadgeUi.initStarBadgeSettings(sRoot, {
+      onToggleHeaderPrompt: () => {
+        toggleCalls += 1;
+        const saved = collector.savePluginSettings(
+          { starBadge: { ...persistedBadge, hideCornerProgress: !persistedBadge.hideCornerProgress } },
+          { settingsPath: tmp.settingsPath }
+        );
+        persistedBadge = saved.starBadge || saved.uiPreferences?.starBadge;
+        starBadgeUi.renderStarBadgeSettings(sRoot, persistedBadge);
+      }
+    });
+
+    starBadgeUi.renderStarBadgeSettings(sRoot, persistedBadge);
+    assert.equal(promptSw.getAttribute('aria-checked'), 'true');
+    assert.equal(promptSw.classList.contains('is-on'), true);
+
+    promptSw.click();
+    assert.equal(toggleCalls, 1);
+    assert.equal(persistedBadge.hideCornerProgress, true);
+    assert.equal(promptSw.getAttribute('aria-checked'), 'false');
+    assert.equal(promptSw.classList.contains('is-on'), false);
+
+    // Reload from disk preserves dismissed state
+    const reloaded = collector.getPluginSettings({ settingsPath: tmp.settingsPath });
+    assert.equal(reloaded.starBadge.hideCornerProgress, true);
+
+    // Toggle back on in Settings
+    promptSw.click();
+    assert.equal(toggleCalls, 2);
+    assert.equal(persistedBadge.hideCornerProgress, false);
+    assert.equal(promptSw.getAttribute('aria-checked'), 'true');
+    assert.equal(promptSw.classList.contains('is-on'), true);
+    const reloadedAgain = collector.getPluginSettings({ settingsPath: tmp.settingsPath });
+    assert.equal(reloadedAgain.starBadge.hideCornerProgress, false);
+  } finally {
+    tmp.cleanup();
+  }
+});

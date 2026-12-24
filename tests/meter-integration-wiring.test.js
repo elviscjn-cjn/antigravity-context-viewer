@@ -312,7 +312,10 @@ test('Behavioral Wiring: meter-task-quota, AGMorphIndicatorToolbar, AGInsightsAn
   const viewsCtrl = iv.createSessionFourViewsController({ document: doc, lang: 'zh-CN' });
   const mountedViews = viewsCtrl.mountSwitcher(viewsHost, 'sess-1');
   assert.ok(mountedViews && mountedViews.bar);
-  assert.equal(mountedViews.bar.querySelectorAll('.ag-session-view-tab').length, 4);
+  assert.deepEqual(
+    Array.from(mountedViews.bar.querySelectorAll('.ag-session-view-tab'), btn => btn.getAttribute('data-view-key')),
+    ['chat', 'trace', 'squad']
+  );
 
   const orchTel = core.extractOrchestratorTelemetry({
     cascadeModelConfigs: [{ modelId: 'gemini-pro-orchestrator', label: 'Orchestrator', plannerModel: 'Gemini 4 Pro', executorModel: 'Gemini 3.8 Flash' }],
@@ -438,6 +441,9 @@ test('Regression #1: meter-accounts.js restores preview_tools and non-active Clo
       {
         fetchActiveHostSnapshot: async () => ({
           ok: true,
+          email: 'active@example.com',
+          accountScopeKey: accounts.buildAccountScopeKey('active@example.com'),
+          identityVerified: true,
           fetchedAtMs: Date.now(),
           snapshot: { pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.9 }] }] }
         })

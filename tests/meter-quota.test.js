@@ -4312,16 +4312,30 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rStableA.ok, true);
   assert.equal(rStableA.accountScopeKey, scopeA);
 
-  const rLegitSwitchToB = await collector.fetchQuotaSnapshotFromHost({
+  const rMidRefreshSwitchMismatch = await collector.fetchQuotaSnapshotFromHost({
     origin: origin4,
     force: true,
     expectedAccountScopeKey: scopeA,
+    nowMs: nowMs + 500,
+    connect: async () => ({
+      call: async (method) => (method === 'GetUserStatus' ? makeUserStatus(emailB) : makeQuotaSummary(0.20, 0.30))
+    })
+  });
+  assert.equal(rMidRefreshSwitchMismatch.ok, false, '显式传入 expectedAccountScopeKey === prevAccountScopeKey 但宿主已切到 B 时必须拒绝');
+  assert.equal(rMidRefreshSwitchMismatch.accountIdentityMismatch, true);
+  assert.equal(rMidRefreshSwitchMismatch.accountSwitched, false);
+  assert.equal(rMidRefreshSwitchMismatch.errorKind, 'account_mismatch');
+  assert.equal(rMidRefreshSwitchMismatch.accountScopeKey, scopeB);
+
+  const rLegitSwitchToB = await collector.fetchQuotaSnapshotFromHost({
+    origin: origin4,
+    force: true,
     nowMs: nowMs + 1000,
     connect: async () => ({
       call: async (method) => (method === 'GetUserStatus' ? makeUserStatus(emailB) : makeQuotaSummary(0.93, 0.97))
     })
   });
-  assert.equal(rLegitSwitchToB.ok, true, '合法切到 B 时必须接受可信新身份');
+  assert.equal(rLegitSwitchToB.ok, true, '无显式 expectedAccountScopeKey 的被动轮询切到 B 时必须接受可信新身份');
   assert.equal(rLegitSwitchToB.accountSwitched, true);
   assert.equal(rLegitSwitchToB.accountIdentityMismatch, false);
   assert.equal(rLegitSwitchToB.accountScopeKey, scopeB);

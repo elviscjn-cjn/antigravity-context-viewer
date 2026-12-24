@@ -696,17 +696,18 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
   });
 
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 100);
-  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-100 / 共 300 条');
+  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-100 / 共 320 条（最多加载前 300 条）');
+  assert.equal(t.getState().totalFilteredCount, 320);
   const acctText = t.shadow.querySelectorAll('tr.rt-row')[1].querySelector('td[data-col="account"]').textContent;
   assert.equal(acctText, '—');
   assert.doesNotMatch(t.shadow.textContent, /本地会话/);
 
   t.loadNextPage();
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 200);
-  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-200 / 共 300 条');
+  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-200 / 共 320 条（最多加载前 300 条）');
   t.loadNextPage();
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 300);
-  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-300 / 共 300 条');
+  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-300 / 共 320 条（最多加载前 300 条）');
 
   t.setScope({ source: 'cli', accountScope: 'all' });
   assert.equal(t.getState().sourceFilter, 'cli');
@@ -715,6 +716,132 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
   t.setScope({ source: 'all', accountScope: 'acct_a' });
   assert.equal(t.getState().accountScope, 'acct_a');
   assert.equal(t.getState().totalFilteredCount, 160);
+  assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-100 / 共 160 条');
+
+  t.destroy();
+});
+
+test('超过 300 条匹配记录时汇总栏按全量筛选结果统计、跨排序模式保持不变，页脚标注展示上限', () => {
+  const { doc, win } = createMockDom();
+  const box = doc.createElement('div');
+  doc.body.appendChild(box);
+
+  const now = Date.now();
+  const records = Array.from({ length: 450 }, (_, i) => ({
+    callId: `cap-${i}`,
+    cascadeId: `sess-${i % 10}`,
+    timestamp: now - i * 1000,
+    source: 'desktop',
+    modelKey: 'gemini-4-neon',
+    inputTokens: 500,
+    cacheReadTokens: 800,
+    outputTokens: 200,
+    durationSec: 1 + (i % 7),
+    ttftSec: 0.4,
+    status: 'final',
+    outcomeStatus: 'success'
+  }));
+
+  const t = requestsTable.createRequestsTable(box, {
+    document: doc,
+    window: win,
+    sortDropdownMod: reqSortDropdown,
+    initialWidth: 1200,
+    lang: 'en',
+    getRecords: () => records,
+    calculateCost: () => ({
+      isPriced: true,
+      costUSD: 0.1,
+      matchedTier: { inputPerMillion: 2, cacheReadPerMillion: 0.2, outputPerMillion: 12 }
+    })
+  });
+
+  const summaryEl = t.shadow.querySelector('[data-rt-summary="true"]');
+  const pagerEl = t.shadow.querySelector('[data-rt-pager="true"]');
+
+  assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 100);
+  assert.equal(t.getState().totalFilteredCount, 450);
+  assert.match(summaryEl.textContent, /450 requests/);
+  assert.match(summaryEl.textContent, /Total tokens 675\.0K/);
+  assert.match(summaryEl.textContent, /Total cost \$45\.000/);
+  assert.equal(pagerEl.textContent, 'Showing 1-100 of 450 (top 300 rows loaded)');
+
+  const baselineSummary = summaryEl.textContent;
+  for (const mode of ['time_asc', 'tokens_desc', 'cost_desc', 'duration_desc', 'cache_hit_asc', 'time_desc']) {
+    t.setSortBy(mode);
+    assert.equal(summaryEl.textContent, baselineSummary, `sortBy=${mode} should preserve full filtered summary`);
+  }
+
+  t.setLang('zh-CN');
+  assert.match(summaryEl.textContent, /450 条请求/);
+  assert.match(summaryEl.textContent, /总 Token 675\.0K/);
+  assert.match(summaryEl.textContent, /总费用 \$45\.000/);
+  assert.equal(pagerEl.textContent, '显示 1-100 / 共 450 条（最多加载前 300 条）');
+
+  t.loadNextPage();
+  t.loadNextPage();
+  t.loadNextPage();
+  assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 300, 'DOM 展示仍保持 300 行上限');
+  assert.equal(pagerEl.textContent, '显示 1-300 / 共 450 条（最多加载前 300 条）');
+
+  t.destroy();
+});
+
+test('异构记录跨排序模式与未定价记录汇总守恒，且未超上限或空结果保持原有页脚文案', () => {
+  const { doc, win } = createMockDom();
+  const box = doc.createElement('div');
+  doc.body.appendChild(box);
+
+  const now = Date.now();
+  const mixedRecords = Array.from({ length: 350 }, (_, i) => ({
+    callId: `mix-${i}`,
+    cascadeId: `sess-${i % 5}`,
+    timestamp: now - i * 1000,
+    source: 'desktop',
+    modelKey: i % 5 === 0 ? 'unknown-unpriced-model' : 'gemini-4-neon',
+    inputTokens: 100 + (i % 10) * 50,
+    cacheReadTokens: (i % 4) * 200,
+    outputTokens: 50 + (i % 5) * 20,
+    durationSec: 2 + (i % 9),
+    ttftSec: 0.5,
+    status: 'final',
+    outcomeStatus: 'success'
+  }));
+
+  const t = requestsTable.createRequestsTable(box, {
+    document: doc,
+    window: win,
+    sortDropdownMod: reqSortDropdown,
+    initialWidth: 1200,
+    lang: 'en',
+    getRecords: () => mixedRecords,
+    calculateCost: (rec) => {
+      if (rec.modelKey === 'unknown-unpriced-model') {
+        return { isPriced: false, costUSD: null, matchedTier: null };
+      }
+      return {
+        isPriced: true,
+        costUSD: (rec.inputTokens + rec.outputTokens) * 0.0001,
+        matchedTier: { inputPerMillion: 2, cacheReadPerMillion: 0.2, outputPerMillion: 12 }
+      };
+    }
+  });
+
+  const summaryEl = t.shadow.querySelector('[data-rt-summary="true"]');
+  const pagerEl = t.shadow.querySelector('[data-rt-pager="true"]');
+  const initialSummary = summaryEl.textContent;
+  assert.match(initialSummary, /350 requests/);
+  assert.equal(pagerEl.textContent, 'Showing 1-100 of 350 (top 300 rows loaded)');
+
+  for (const mode of ['time_asc', 'tokens_desc', 'cost_desc', 'duration_desc', 'cache_hit_asc']) {
+    t.setSortBy(mode);
+    assert.equal(summaryEl.textContent, initialSummary, `heterogeneous sortBy=${mode} should not alter summary`);
+  }
+
+  // Filter to error -> 0 matches -> pagerEmpty unchanged
+  t.setStatusFilter('error');
+  assert.equal(pagerEl.textContent, 'Showing 0 of 0');
+  assert.match(summaryEl.textContent, /0 requests/);
 
   t.destroy();
 });
