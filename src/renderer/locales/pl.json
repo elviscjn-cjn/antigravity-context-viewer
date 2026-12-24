@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Nie znaleziono samodzielnego środowiska uruchomieniowego Node wymaganego przez stałą ochronę"
   },
   "cmdPalette.cmd_storage_health": "Uruchom diagnostykę miejsca sesji",
-  "cmdPalette.cmd_handoff_current": "Kopiuj podsumowanie przekazania bieżącej sesji"
+  "cmdPalette.cmd_handoff_current": "Kopiuj podsumowanie przekazania bieżącej sesji",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Pokaż pierścień limitu na klasycznym pasku",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Wyświetla pierścień pozostałego limitu i okno czasu na klasycznym pasku; wyłącz, aby ukryć",
+  "settingsExtra.classicTopbarShowContextTitle": "Pokaż pierścień kontekstu na klasycznym pasku",
+  "settingsExtra.classicTopbarShowContextDesc": "Wyświetla pierścień zużycia kontekstu i procent bieżącej sesji na klasycznym pasku; wyłącz, aby ukryć",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Pokaż prędkość na klasycznym pasku",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Wyświetla prędkość generowania i wskaźnik oczekiwania na klasycznym pasku; wyłącz, aby ukryć",
+  "settingsExtra.classicTopbarShowTokensTitle": "Pokaż łączne tokeny na klasycznym pasku",
+  "settingsExtra.classicTopbarShowTokensDesc": "Wyświetla łączne zużycie tokenów na klasycznym pasku; wyłącz, aby ukryć",
+  "settingsExtra.classicTopbarShowCliTitle": "Pokaż przycisk CLI na klasycznym pasku",
+  "settingsExtra.classicTopbarShowCliDesc": "Wyświetla przycisk szybkiego uruchomienia terminala CLI na klasycznym pasku; wyłącz, aby ukryć",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Pokaż przełącznik trybu kompaktowego/pełnego na górnym pasku",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Wyświetla przełącznik trybu w prawym górnym rogu; zmianę nadal można wykonać w Ustawieniach lub palecie poleceń",
+  "settingsExtra.topbarStorageBadgeTitle": "Pokaż plakietkę pamięci sesji na górnym pasku",
+  "settingsExtra.topbarStorageBadgeDesc": "Wyświetla lokalne zajęcie dysku bieżącej sesji i szczegóły na pasku tytułu; wyłącz, aby ukryć",
+  "settingsExtra.sidebarCommunityEntryTitle": "Pokaż Społeczność na pasku bocznym",
+  "settingsExtra.sidebarCommunityEntryDesc": "Wyświetla wpis Społeczność w lewej nawigacji; po ukryciu dostęp przez paletę poleceń pozostaje zachowany",
+  "settingsExtra.sidebarBatchManageTitle": "Pokaż Zarządzanie zbiorcze na pasku bocznym",
+  "settingsExtra.sidebarBatchManageDesc": "Wyświetla przycisk wielokrotnego wyboru nad listą sesji; wyłączenie kończy wybór i ukrywa przycisk",
+  "settingsExtra.sidebarStorageBadgeTitle": "Pokaż rozmiar sesji na pasku bocznym",
+  "settingsExtra.sidebarStorageBadgeDesc": "Wyświetla lokalny rozmiar dysku obok każdej sesji; gdy oba przełączniki pamięci są wyłączone, skanowanie przy starcie jest pomijane",
+  "settingsExtra.questionNavCapsuleTitle": "Pokaż pływający pasek pytań i zakładek",
+  "settingsExtra.questionNavCapsuleDesc": "Wyświetla pływającą kapsułę poprzedniego/następnego pytania i zakładek po prawej stronie czatu; zachowuje paletę poleceń i skróty"
 }

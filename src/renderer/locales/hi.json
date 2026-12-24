@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
   },
   "cmdPalette.cmd_storage_health": "सत्र स्टोरेज स्वास्थ्य जाँच चलाएँ",
-  "cmdPalette.cmd_handoff_current": "वर्तमान सत्र हैंडऑफ़ सारांश कॉपी करें"
+  "cmdPalette.cmd_handoff_current": "वर्तमान सत्र हैंडऑफ़ सारांश कॉपी करें",
+  "settingsExtra.classicTopbarShowQuotaTitle": "क्लासिक बार में कोटा रिंग दिखाएं",
+  "settingsExtra.classicTopbarShowQuotaDesc": "क्लासिक संख्यात्मक बार में शेष कोटा रिंग और समय अवधि दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.classicTopbarShowContextTitle": "क्लासिक बार में संदर्भ रिंग दिखाएं",
+  "settingsExtra.classicTopbarShowContextDesc": "क्लासिक बार में वर्तमान सत्र का संदर्भ उपयोग रिंग और प्रतिशत दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.classicTopbarShowSpeedTitle": "क्लासिक बार में गति दिखाएं",
+  "settingsExtra.classicTopbarShowSpeedDesc": "क्लासिक बार में आउटपुट गति और प्रतीक्षा संकेतक दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.classicTopbarShowTokensTitle": "क्लासिक बार में कुल टोकन दिखाएं",
+  "settingsExtra.classicTopbarShowTokensDesc": "क्लासिक बार में संचित टोकन उपयोग सारांश दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.classicTopbarShowCliTitle": "क्लासिक बार में कमांड टर्मिनल बटन दिखाएं",
+  "settingsExtra.classicTopbarShowCliDesc": "क्लासिक बार में त्वरित टर्मिनल खोलने का बटन दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.topbarOverviewModeToggleTitle": "शीर्ष बार में संक्षिप्त/पूर्ण मोड बटन दिखाएं",
+  "settingsExtra.topbarOverviewModeToggleDesc": "शीर्ष दाएं हिस्से में संक्षिप्त और पूर्ण मोड बदलने का आइकन दिखाएं; बंद होने पर भी सेटिंग्स या कमांड पैलेट से बदला जा सकता है",
+  "settingsExtra.topbarStorageBadgeTitle": "शीर्ष बार में सत्र संग्रहण बैज दिखाएं",
+  "settingsExtra.topbarStorageBadgeDesc": "शीर्षक बार में वर्तमान सत्र की स्थानीय डिस्क खपत और विवरण कार्ड दिखाएं; बंद करने पर छिपाएं",
+  "settingsExtra.sidebarCommunityEntryTitle": "साइडबार में समुदाय प्रविष्टि दिखाएं",
+  "settingsExtra.sidebarCommunityEntryDesc": "बाएं नेविगेशन में समुदाय चर्चा प्रविष्टि दिखाएं; बंद करने पर बटन छिपता है पर कमांड पैलेट से पहुंच बनी रहती है",
+  "settingsExtra.sidebarBatchManageTitle": "साइडबार में बैच प्रबंधन बटन दिखाएं",
+  "settingsExtra.sidebarBatchManageDesc": "सत्र सूची के ऊपर बहु-चयन बैच प्रबंधन बटन दिखाएं; बंद करने पर चयन मोड समाप्त होकर बटन छिप जाएगा",
+  "settingsExtra.sidebarStorageBadgeTitle": "साइडबार में सत्र संग्रहण आकार दिखाएं",
+  "settingsExtra.sidebarStorageBadgeDesc": "प्रत्येक साइडबार सत्र के पास स्थानीय डिस्क आकार दिखाएं; दोनों संग्रहण स्विच बंद होने पर प्रारंभिक स्कैन नहीं चलेगा",
+  "settingsExtra.questionNavCapsuleTitle": "प्रश्न नेविगेशन और बुकमार्क पट्टी दिखाएं",
+  "settingsExtra.questionNavCapsuleDesc": "चैट के दाईं ओर पिछला/अगला प्रश्न और बुकमार्क कैप्सूल दिखाएं; बंद करने पर कमांड पैलेट और शॉर्टकट बने रहेंगे"
 }

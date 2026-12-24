@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú"
   },
   "cmdPalette.cmd_storage_health": "Chạy kiểm tra sức khỏe dung lượng phiên",
-  "cmdPalette.cmd_handoff_current": "Sao chép bản bàn giao phiên hiện tại"
+  "cmdPalette.cmd_handoff_current": "Sao chép bản bàn giao phiên hiện tại",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Hiện vòng hạn mức trên thanh cổ điển",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Hiển thị vòng hạn mức còn lại và khung thời gian trên thanh cổ điển; tắt để ẩn mục này",
+  "settingsExtra.classicTopbarShowContextTitle": "Hiện vòng ngữ cảnh trên thanh cổ điển",
+  "settingsExtra.classicTopbarShowContextDesc": "Hiển thị vòng mức dùng ngữ cảnh và phần trăm phiên hiện tại trên thanh cổ điển; tắt để ẩn",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Hiện tốc độ tạo trên thanh cổ điển",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Hiển thị tốc độ xuất và biểu tượng chờ trên thanh cổ điển; tắt để ẩn",
+  "settingsExtra.classicTopbarShowTokensTitle": "Hiện tổng token trên thanh cổ điển",
+  "settingsExtra.classicTopbarShowTokensDesc": "Hiển thị mục tổng lượng token tích lũy trên thanh cổ điển; tắt để ẩn",
+  "settingsExtra.classicTopbarShowCliTitle": "Hiện nút mở CLI trên thanh cổ điển",
+  "settingsExtra.classicTopbarShowCliDesc": "Hiển thị nút mở nhanh cửa sổ dòng lệnh CLI trên thanh cổ điển; tắt để ẩn",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Hiện nút đổi chế độ gọn/đầy đủ trên thanh trên",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Hiển thị nút chuyển chế độ Gọn/Đầy đủ ở góc trên phải; vẫn có thể đổi trong Cài đặt hoặc Bảng lệnh",
+  "settingsExtra.topbarStorageBadgeTitle": "Hiện huy hiệu dung lượng phiên trên thanh trên",
+  "settingsExtra.topbarStorageBadgeDesc": "Hiển thị mức dùng đĩa cục bộ của phiên hiện tại và thẻ chi tiết trên thanh tiêu đề; tắt để ẩn",
+  "settingsExtra.sidebarCommunityEntryTitle": "Hiện mục Cộng đồng ở thanh bên",
+  "settingsExtra.sidebarCommunityEntryDesc": "Hiển thị lối vào Cộng đồng ở thanh điều hướng trái; khi ẩn vẫn truy cập được qua Bảng lệnh",
+  "settingsExtra.sidebarBatchManageTitle": "Hiện nút Quản lý hàng loạt ở thanh bên",
+  "settingsExtra.sidebarBatchManageDesc": "Hiển thị nút chọn nhiều phiên phía trên danh sách; tắt sẽ thoát chế độ chọn và ẩn nút này",
+  "settingsExtra.sidebarStorageBadgeTitle": "Hiện dung lượng phiên ở thanh bên",
+  "settingsExtra.sidebarStorageBadgeDesc": "Hiển thị dung lượng đĩa cạnh mỗi phiên; khi tắt cả hai mục dung lượng, hệ thống bỏ qua quét lúc khởi động",
+  "settingsExtra.questionNavCapsuleTitle": "Hiện thanh nổi điều hướng câu hỏi & dấu trang",
+  "settingsExtra.questionNavCapsuleDesc": "Hiển thị thanh nổi Câu hỏi trước/sau và Dấu trang bên phải cuộc trò chuyện; vẫn giữ Bảng lệnh và phím tắt"
 }

@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
   },
   "cmdPalette.cmd_storage_health": "Jalankan pemeriksaan kesehatan penyimpanan sesi",
-  "cmdPalette.cmd_handoff_current": "Salin ringkasan serah terima sesi saat ini"
+  "cmdPalette.cmd_handoff_current": "Salin ringkasan serah terima sesi saat ini",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Tampilkan cincin kuota di bilah klasik",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Tampilkan cincin sisa kuota dan jendela waktu di bilah klasik; matikan untuk menyembunyikan",
+  "settingsExtra.classicTopbarShowContextTitle": "Tampilkan cincin konteks di bilah klasik",
+  "settingsExtra.classicTopbarShowContextDesc": "Tampilkan cincin pemakaian konteks dan persentase sesi di bilah klasik; matikan untuk menyembunyikan",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Tampilkan kecepatan di bilah klasik",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Tampilkan kecepatan keluaran dan indikator tunggu di bilah klasik; matikan untuk menyembunyikan",
+  "settingsExtra.classicTopbarShowTokensTitle": "Tampilkan total token di bilah klasik",
+  "settingsExtra.classicTopbarShowTokensDesc": "Tampilkan ringkasan total token di bilah klasik; matikan untuk menyembunyikan",
+  "settingsExtra.classicTopbarShowCliTitle": "Tampilkan tombol CLI di bilah klasik",
+  "settingsExtra.classicTopbarShowCliDesc": "Tampilkan tombol buka cepat terminal CLI di bilah klasik; matikan untuk menyembunyikan",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Tampilkan tombol mode ringkas/penuh di bilah atas",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Tampilkan tombol ganti mode Ringkas/Penuh di kanan atas; tetap bisa diganti lewat Pengaturan atau Palet Perintah",
+  "settingsExtra.topbarStorageBadgeTitle": "Tampilkan lencana penyimpanan di bilah atas",
+  "settingsExtra.topbarStorageBadgeDesc": "Tampilkan ukuran disk lokal sesi saat ini beserta rinciannya di bilah judul; matikan untuk menyembunyikan",
+  "settingsExtra.sidebarCommunityEntryTitle": "Tampilkan menu Komunitas di bilah samping",
+  "settingsExtra.sidebarCommunityEntryDesc": "Tampilkan entri Komunitas di navigasi kiri; saat dimatikan akses lewat Palet Perintah tetap tersedia",
+  "settingsExtra.sidebarBatchManageTitle": "Tampilkan tombol Kelola Massal di bilah samping",
+  "settingsExtra.sidebarBatchManageDesc": "Tampilkan tombol pilih massal di atas daftar sesi; mematikan akan keluar dari mode pilih dan menyembunyikannya",
+  "settingsExtra.sidebarStorageBadgeTitle": "Tampilkan ukuran sesi di bilah samping",
+  "settingsExtra.sidebarStorageBadgeDesc": "Tampilkan ukuran disk di samping tiap sesi; bila kedua opsi penyimpanan mati, pemindaian awal dilewati",
+  "settingsExtra.questionNavCapsuleTitle": "Tampilkan bilah navigasi pertanyaan & markah",
+  "settingsExtra.questionNavCapsuleDesc": "Tampilkan kapsul melayang Pertanyaan Sebelumnya/Berikutnya dan Markah di kanan obrolan; Palet Perintah dan pintasan tetap aktif"
 }

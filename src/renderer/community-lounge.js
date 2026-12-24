@@ -5111,6 +5111,7 @@
     const apiBaseUrl = String(deps.apiBaseUrl || DEFAULT_API_BASE).replace(/\/+$/, '');
     let lang = String(deps.lang || 'zh-CN');
     let disposed = false;
+    let sidebarEntryVisible = deps.sidebarEntryVisible !== false;
     const controllerInstanceId = `cl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     let adoptedExistingBtn = false;
     let boundClickBtnEl = null;
@@ -12582,6 +12583,15 @@
           themeObserver.observe(meterNode, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone', 'style'] });
         }
       }
+      if (!sidebarEntryVisible) {
+        cancelScheduledSidebarMount();
+        try { sidebarObserver?.disconnect?.(); } catch { }
+        try { bodyAnchorObserver?.disconnect?.(); } catch { }
+        sidebarObserver = null;
+        bodyAnchorObserver = null;
+        boundSidebarContainer = null;
+        return;
+      }
       if (boundSidebarContainer && boundSidebarContainer.isConnected === false) {
         try { sidebarObserver?.disconnect?.(); } catch { }
         sidebarObserver = null;
@@ -12675,6 +12685,25 @@
       }
     }
 
+    function unmountSidebarEntryOnly() {
+      cancelScheduledSidebarMount();
+      try { sidebarObserver?.disconnect?.(); } catch { }
+      try { bodyAnchorObserver?.disconnect?.(); } catch { }
+      sidebarObserver = null;
+      bodyAnchorObserver = null;
+      if (boundClickBtnEl) {
+        try { boundClickBtnEl.removeEventListener?.('click', onSidebarBtnClick, true); } catch { }
+        boundClickBtnEl = null;
+      }
+      adoptedExistingBtn = false;
+      try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
+      try { sidebarBtnEl?.remove?.(); } catch { }
+      dedupeSidebarNodes(null, null);
+      sidebarBtnEl = null;
+      sidebarRowEl = null;
+      boundSidebarContainer = null;
+    }
+
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
       if (isSupersededInstance()) { destroy(); return false; }
@@ -12683,6 +12712,12 @@
       if (nextLang) lang = String(nextLang);
       ensureStyleInjected(doc);
       ensureGlobalListeners();
+      if (!sidebarEntryVisible) {
+        unmountSidebarEntryOnly();
+        ensureObservers();
+        if (langChanged) rerenderActiveSurfaces();
+        return false;
+      }
 
       const anchor = findSidebarCommunityAnchor(doc);
       if (!anchor || !anchor.parent) {
@@ -12811,6 +12846,18 @@
       return syncMount(nextLang);
     }
 
+    function setSidebarEntryVisible(visible) {
+      const next = visible !== false;
+      sidebarEntryVisible = next;
+      if (disposed || !doc) return false;
+      if (!next) {
+        unmountSidebarEntryOnly();
+        ensureObservers();
+        return false;
+      }
+      return syncMount(lang);
+    }
+
     function notifyHostRouteChanged() {
       if (viewState.fullPageOpen) closeFullPage({ viaNativeNav: true });
     }
@@ -12901,6 +12948,8 @@
     return {
       syncMount,
       setLang,
+      setSidebarEntryVisible,
+      isSidebarEntryVisible: () => sidebarEntryVisible,
       syncTheme: syncAllThemes,
       openFullPage,
       closeFullPage,

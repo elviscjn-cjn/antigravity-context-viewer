@@ -1260,6 +1260,9 @@
     let currentLang = options.lang || 'zh-CN';
     let currentTheme = options.theme === 'light' ? 'light' : 'dark';
     let activeConversationId = String(options.activeConversationId || '').trim();
+    let showTopbarPill = options.showTopbarPill !== false;
+    let showSidebarBadges = options.showSidebarBadges !== false;
+    let hasFetchedStatsOnce = Boolean(options.initialSnapshot);
     let started = false;
     let disposed = false;
 
@@ -1322,6 +1325,7 @@
       copiedRecently: false,
       lastCopiedHealthMarkdown: '',
       selectedIds: new Set(),
+      pendingAutoSelectOnFirstFetch: false,
       busy: false,
       lastTxId: '',
       feedbackText: '',
@@ -1457,6 +1461,10 @@
      */
     function syncSidebarBadges() {
       if (!doc || typeof doc.querySelectorAll !== 'function' || disposed) return 0;
+      if (!showSidebarBadges) {
+        removeAllSidebarBadges();
+        return 0;
+      }
       const prevSyncing = isSyncingStorageDom;
       isSyncingStorageDom = true;
       try {
@@ -1761,6 +1769,10 @@
 
     function syncTopbarPill() {
       if (!doc || disposed) return null;
+      if (!showTopbarPill) {
+        removeTopbarPill();
+        return null;
+      }
       const prevSyncing = isSyncingStorageDom;
       isSyncingStorageDom = true;
       try {
@@ -2406,8 +2418,20 @@
         try {
           const fresh = await Promise.resolve(options.fetchStorageStats());
           lastRefreshAtMs = Date.now();
+          hasFetchedStatsOnce = true;
           if (fresh && typeof fresh === 'object') {
-            updateStorageSnapshot(fresh);
+            normalizeIncomingSnapshot(fresh);
+            if (modalState.pendingAutoSelectOnFirstFetch) {
+              modalState.pendingAutoSelectOnFirstFetch = false;
+              if (modalState.selectedIds.size === 0 && modalRoot && modalRoot.isConnected !== false) {
+                for (const sess of storageSnapshot.sessions) {
+                  if ((Number(sess.reclaimableBytes) || 0) > 0) {
+                    modalState.selectedIds.add(sess.conversationId);
+                  }
+                }
+              }
+            }
+            syncAllUi();
           }
           return fresh;
         } finally {
@@ -2503,11 +2527,15 @@
         modalState.sortBy = openOpts.sortBy;
       }
       // 默认自动预勾选所有存在可安全回收空间的会话，方便一键瘦身
+      modalState.pendingAutoSelectOnFirstFetch = false;
       if (modalState.selectedIds.size === 0 && openOpts?.autoSelectReclaimable !== false) {
         for (const sess of storageSnapshot.sessions) {
           if ((Number(sess.reclaimableBytes) || 0) > 0) {
             modalState.selectedIds.add(sess.conversationId);
           }
+        }
+        if (storageSnapshot.sessions.length === 0 && openOpts?.refreshOnOpen !== false && typeof options.fetchStorageStats === 'function') {
+          modalState.pendingAutoSelectOnFirstFetch = true;
         }
       }
 
@@ -2541,6 +2569,7 @@
     }
 
     function closeCleanupCenter() {
+      modalState.pendingAutoSelectOnFirstFetch = false;
       if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
       }
@@ -2554,7 +2583,9 @@
 
     function syncAllUi() {
       if (!started || disposed) return;
-      ensureStyles();
+      if (showTopbarPill || showSidebarBadges || (modalRoot && modalRoot.isConnected !== false)) {
+        ensureStyles();
+      }
       syncSidebarBadges();
       syncTopbarPill();
       if (modalRoot && modalRoot.isConnected !== false) {
@@ -2643,31 +2674,42 @@
       mutationSyncTimer?.unref?.();
     }
 
-    function start() {
-      if (disposed) return;
-      if (options.initialSnapshot && storageSnapshot.sessions.length === 0) {
-        normalizeIncomingSnapshot(options.initialSnapshot);
+    function detachLiveWatchers() {
+      cancelPendingMutationSync();
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
       }
-      if (started) {
-        syncAllUi();
+      if (docClickHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('click', docClickHandler, true); } catch { }
+      }
+      docClickHandler = null;
+    }
+
+    function ensureLiveWatchers() {
+      if (disposed || !started || !doc) return;
+      if (!showTopbarPill && !showSidebarBadges) {
+        detachLiveWatchers();
         return;
       }
-      started = true;
-      ensureStyles();
-
-      if (!docClickHandler && doc && typeof doc.addEventListener === 'function') {
-        docClickHandler = (ev) => {
-          if (!topbarPopover || !topbarWrap) return;
-          if (topbarPopover.getAttribute('data-open') === 'true') {
-            const target = ev?.target;
-            const inWrap = target && typeof topbarWrap.contains === 'function' && topbarWrap.contains(target);
-            const inPop = target && typeof topbarPopover.contains === 'function' && topbarPopover.contains(target);
-            if (target && !inWrap && !inPop) {
-              closeTopbarPopover();
+      if (showTopbarPill) {
+        if (!docClickHandler && typeof doc.addEventListener === 'function') {
+          docClickHandler = (ev) => {
+            if (!topbarPopover || !topbarWrap) return;
+            if (topbarPopover.getAttribute('data-open') === 'true') {
+              const target = ev?.target;
+              const inWrap = target && typeof topbarWrap.contains === 'function' && topbarWrap.contains(target);
+              const inPop = target && typeof topbarPopover.contains === 'function' && topbarPopover.contains(target);
+              if (target && !inWrap && !inPop) {
+                closeTopbarPopover();
+              }
             }
-          }
-        };
-        doc.addEventListener('click', docClickHandler, true);
+          };
+          doc.addEventListener('click', docClickHandler, true);
+        }
+      } else if (docClickHandler && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('click', docClickHandler, true); } catch { }
+        docClickHandler = null;
       }
 
       const isPluginOwnedMutationNode = (n) => {
@@ -2715,6 +2757,7 @@
       if (!observer && MutationObs && doc?.body && options.observeMutations !== false) {
         observer = new MutationObs((mutations) => {
           if (!started || disposed || isSyncingStorageDom) return;
+          if (!showTopbarPill && !showSidebarBadges) return;
           if (doc.hidden === true || doc.visibilityState === 'hidden') return;
           let needSidebar = false;
           let needTopbar = false;
@@ -2726,9 +2769,9 @@
             if (isChatMessageAreaMutationTarget(t)) continue;
             const zone = isSidebarOrHeaderNode(t);
             if (zone === 'sidebar') {
-              needSidebar = true;
+              if (showSidebarBadges) needSidebar = true;
             } else if (zone === 'topbar') {
-              needTopbar = true;
+              if (showTopbarPill) needTopbar = true;
             } else {
               // 仅在顶层容器直接插入/移除侧栏或顶栏节点时标记同步
               const added = m?.addedNodes || [];
@@ -2736,12 +2779,12 @@
                 const an = added[j];
                 if (!an || isPluginOwnedMutationNode(an) || isChatMessageAreaMutationTarget(an)) continue;
                 const az = isSidebarOrHeaderNode(an);
-                if (az === 'sidebar') needSidebar = true;
-                else if (az === 'topbar') needTopbar = true;
+                if (az === 'sidebar' && showSidebarBadges) needSidebar = true;
+                else if (az === 'topbar' && showTopbarPill) needTopbar = true;
               }
-              if (!topbarWrap || topbarWrap.isConnected === false) needTopbar = true;
+              if (showTopbarPill && (!topbarWrap || topbarWrap.isConnected === false)) needTopbar = true;
             }
-            if (needSidebar && needTopbar) break;
+            if ((needSidebar || !showSidebarBadges) && (needTopbar || !showTopbarPill)) break;
           }
           if (needSidebar || needTopbar) {
             scheduleMutationSync({ sidebar: needSidebar, topbar: needTopbar });
@@ -2751,7 +2794,61 @@
           observer.observe(doc.body, { childList: true, subtree: true });
         } catch { }
       }
+    }
 
+    function setDisplayOptions(nextOpts = {}) {
+      const wasAnyVisible = showTopbarPill || showSidebarBadges;
+      if (nextOpts && typeof nextOpts.showTopbarPill === 'boolean') {
+        showTopbarPill = nextOpts.showTopbarPill;
+      }
+      if (nextOpts && typeof nextOpts.showSidebarBadges === 'boolean') {
+        showSidebarBadges = nextOpts.showSidebarBadges;
+      }
+      if (disposed) return { showTopbarPill, showSidebarBadges };
+      if (!showTopbarPill) removeTopbarPill();
+      if (!showSidebarBadges) removeAllSidebarBadges();
+      const isAnyVisible = showTopbarPill || showSidebarBadges;
+      if (!isAnyVisible) {
+        detachLiveWatchers();
+        return { showTopbarPill, showSidebarBadges };
+      }
+      if (started) {
+        ensureStyles();
+        ensureLiveWatchers();
+        syncAllUi();
+        if (!wasAnyVisible && !hasFetchedStatsOnce && !refreshInFlightPromise && storageSnapshot.sessions.length === 0 && typeof options.fetchStorageStats === 'function') {
+          refreshStatsFromProvider().catch(() => {});
+        }
+      }
+      return { showTopbarPill, showSidebarBadges };
+    }
+
+    function start() {
+      if (disposed) return;
+      if (options.initialSnapshot && storageSnapshot.sessions.length === 0) {
+        normalizeIncomingSnapshot(options.initialSnapshot);
+      }
+      if (started) {
+        if (!showTopbarPill && !showSidebarBadges) {
+          removeTopbarPill();
+          removeAllSidebarBadges();
+          detachLiveWatchers();
+          return;
+        }
+        ensureStyles();
+        ensureLiveWatchers();
+        syncAllUi();
+        return;
+      }
+      started = true;
+      if (!showTopbarPill && !showSidebarBadges) {
+        removeTopbarPill();
+        removeAllSidebarBadges();
+        detachLiveWatchers();
+        return;
+      }
+      ensureStyles();
+      ensureLiveWatchers();
       syncAllUi();
       if (typeof options.fetchStorageStats === 'function') {
         refreshStatsFromProvider().catch(() => {});
@@ -2761,7 +2858,6 @@
     function dispose() {
       disposed = true;
       started = false;
-      cancelPendingMutationSync();
       if (copiedResetTimer) {
         clearTimeout(copiedResetTimer);
         copiedResetTimer = null;
@@ -2770,14 +2866,7 @@
       removeTopbarPill();
       removeAllSidebarBadges();
       removeStyles();
-      if (observer) {
-        try { observer.disconnect(); } catch { }
-        observer = null;
-      }
-      if (docClickHandler && doc && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('click', docClickHandler, true); } catch { }
-      }
-      docClickHandler = null;
+      detachLiveWatchers();
       knownTitlesById.clear();
     }
 
@@ -2788,6 +2877,9 @@
       syncAllUi,
       syncSidebarBadges,
       syncTopbarPill,
+      setDisplayOptions,
+      getDisplayOptions: () => ({ showTopbarPill, showSidebarBadges }),
+      hasStatsSnapshot: () => hasFetchedStatsOnce || storageSnapshot.sessions.length > 0,
       updateStorageSnapshot,
       refreshStatsFromProvider,
       setActiveConversationId,

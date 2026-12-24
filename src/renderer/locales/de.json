@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Eigenständige Node-Laufzeit für den dauerhaften Schutz wurde nicht gefunden"
   },
   "cmdPalette.cmd_storage_health": "Speicher-Gesundheitsprüfung für Sitzungen starten",
-  "cmdPalette.cmd_handoff_current": "Übergabezusammenfassung der aktuellen Sitzung kopieren"
+  "cmdPalette.cmd_handoff_current": "Übergabezusammenfassung der aktuellen Sitzung kopieren",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Kontingentring in klassischer Leiste",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Zeigt den Kontingentring und das Zeitfenster in der klassischen Leiste; deaktivieren zum Ausblenden",
+  "settingsExtra.classicTopbarShowContextTitle": "Kontextring in klassischer Leiste",
+  "settingsExtra.classicTopbarShowContextDesc": "Zeigt Kontextauslastung und Prozentwert der Sitzung in der klassischen Leiste; deaktivieren zum Ausblenden",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Geschwindigkeit in klassischer Leiste",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Zeigt Ausgabegeschwindigkeit und Wartesymbol in der klassischen Leiste; deaktivieren zum Ausblenden",
+  "settingsExtra.classicTopbarShowTokensTitle": "Gesamt-Tokens in klassischer Leiste",
+  "settingsExtra.classicTopbarShowTokensDesc": "Zeigt die kumulierte Token-Nutzung in der klassischen Leiste; deaktivieren zum Ausblenden",
+  "settingsExtra.classicTopbarShowCliTitle": "CLI-Starter in klassischer Leiste",
+  "settingsExtra.classicTopbarShowCliDesc": "Zeigt die Schnellstart-Schaltfläche für das CLI-Terminal in der klassischen Leiste; deaktivieren zum Ausblenden",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Kompakt/Voll-Umschalter in Titelleiste",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Zeigt den Kompakt/Voll-Umschalter oben rechts; Wechsel bleibt über Einstellungen oder Befehlspalette möglich",
+  "settingsExtra.topbarStorageBadgeTitle": "Sitzungsspeicher in Titelleiste",
+  "settingsExtra.topbarStorageBadgeDesc": "Zeigt den lokalen Speicherverbrauch der Sitzung samt Detailkarte in der Titelleiste; deaktivieren zum Ausblenden",
+  "settingsExtra.sidebarCommunityEntryTitle": "Community-Eintrag in Seitenleiste",
+  "settingsExtra.sidebarCommunityEntryDesc": "Zeigt den Community-Eintrag in der linken Navigation; deaktiviert bleibt der Zugriff über die Befehlspalette erhalten",
+  "settingsExtra.sidebarBatchManageTitle": "Stapelverwaltung in Seitenleiste",
+  "settingsExtra.sidebarBatchManageDesc": "Zeigt die Mehrfachauswahl über der Sitzungsliste; beim Deaktivieren wird die Auswahl beendet und ausgeblendet",
+  "settingsExtra.sidebarStorageBadgeTitle": "Sitzungsgröße in Seitenleiste",
+  "settingsExtra.sidebarStorageBadgeDesc": "Zeigt die lokale Speichergröße neben jeder Sitzung; sind beide Speicher-Schalter aus, entfällt der Start-Scan",
+  "settingsExtra.questionNavCapsuleTitle": "Fragen-Navigation & Lesezeichenleiste",
+  "settingsExtra.questionNavCapsuleDesc": "Zeigt die schwebende Leiste für vorherige/nächste Frage und Lesezeichen rechts im Chat; Befehlspalette und Kürzel bleiben"
 }

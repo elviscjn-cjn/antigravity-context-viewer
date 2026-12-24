@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
   },
   "cmdPalette.cmd_storage_health": "Oturum depolama sağlığı kontrolünü çalıştır",
-  "cmdPalette.cmd_handoff_current": "Mevcut oturum devir özetini kopyala"
+  "cmdPalette.cmd_handoff_current": "Mevcut oturum devir özetini kopyala",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Klasik çubukta kota halkasını göster",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Klasik sayısal çubukta kalan kota halkasını ve zaman penceresini gösterir; gizlemek için kapatın",
+  "settingsExtra.classicTopbarShowContextTitle": "Klasik çubukta bağlam halkasını göster",
+  "settingsExtra.classicTopbarShowContextDesc": "Klasik çubukta geçerli oturum bağlam halkasını ve yüzdesini gösterir; gizlemek için kapatın",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Klasik çubukta üretim hızını göster",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Klasik çubukta çıktı hızını ve bekleme göstergesini gösterir; gizlemek için kapatın",
+  "settingsExtra.classicTopbarShowTokensTitle": "Klasik çubukta toplam tokenları göster",
+  "settingsExtra.classicTopbarShowTokensDesc": "Klasik çubukta toplam token kullanım özetini gösterir; gizlemek için kapatın",
+  "settingsExtra.classicTopbarShowCliTitle": "Klasik çubukta CLI başlatıcıyı göster",
+  "settingsExtra.classicTopbarShowCliDesc": "Klasik çubukta hızlı CLI terminal başlatma düğmesini gösterir; gizlemek için kapatın",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Üst çubukta kompakt/tam mod anahtarını göster",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Sağ üst başlık çubuğunda Kompakt/Tam mod düğmesini gösterir; kapalıyken Ayarlar veya Komut Paleti ile değiştirilebilir",
+  "settingsExtra.topbarStorageBadgeTitle": "Üst çubukta oturum depolama rozetini göster",
+  "settingsExtra.topbarStorageBadgeDesc": "Başlık çubuğunda geçerli oturumun yerel disk kullanımını ve ayrıntı kartını gösterir; gizlemek için kapatın",
+  "settingsExtra.sidebarCommunityEntryTitle": "Kenar çubuğunda Topluluk girişini göster",
+  "settingsExtra.sidebarCommunityEntryDesc": "Sol gezinme alanında Topluluk öğesini gösterir; gizlense bile Komut Paleti erişimi korunur",
+  "settingsExtra.sidebarBatchManageTitle": "Kenar çubuğunda Toplu Yönetim düğmesini göster",
+  "settingsExtra.sidebarBatchManageDesc": "Oturum listesinin üstünde çoklu seçim düğmesini gösterir; kapatılınca seçimden çıkar ve düğmeyi gizler",
+  "settingsExtra.sidebarStorageBadgeTitle": "Kenar çubuğunda oturum depolama boyutunu göster",
+  "settingsExtra.sidebarStorageBadgeDesc": "Her kenar çubuğu oturumunun yanında yerel disk boyutunu gösterir; her iki depolama seçeneği kapalıysa başlangıç taraması atlanır",
+  "settingsExtra.questionNavCapsuleTitle": "Soru gezintisi ve yer imi çubuğunu göster",
+  "settingsExtra.questionNavCapsuleDesc": "Sohbetin sağında Önceki/Sonraki Soru ve Yer İmleri kapsülünü gösterir; Komut Paleti ve kısayollar korunur"
 }

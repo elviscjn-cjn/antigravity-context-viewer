@@ -2315,9 +2315,10 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
     }
 
     let lastExternalNavEnabled = isNavCapsuleEnabledFn ? safeInvoke(isNavCapsuleEnabledFn, true) !== false : null;
+    const hasExplicitShowNavCapsule = typeof options.showNavCapsule === 'boolean';
     let navCapsuleEnabledState = isNavCapsuleEnabledFn
       ? lastExternalNavEnabled
-      : readStorageFlag(NAV_CAPSULE_ENABLED_STORAGE_KEY, true);
+      : (hasExplicitShowNavCapsule ? options.showNavCapsule : readStorageFlag(NAV_CAPSULE_ENABLED_STORAGE_KEY, true));
     let navCapsuleCollapsedPref = readStorageFlag(NAV_CAPSULE_COLLAPSED_STORAGE_KEY, false);
     let navCapsuleAutoCollapsed = false;
     let navCapsuleNarrowTempExpanded = false;
@@ -2387,7 +2388,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
     }
 
     function syncNavCapsuleEnabledFromSettings() {
-      if (isNavCapsuleEnabledFn) return Promise.resolve(null);
+      if (isNavCapsuleEnabledFn || hasExplicitShowNavCapsule) return Promise.resolve(null);
       const revAtStart = navToggleRevision;
       let req = null;
       if (loadSettingsFn) {
@@ -2421,7 +2422,9 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         if (typeof rawVal !== 'boolean') return null;
         if (rawVal !== navCapsuleEnabledState) {
           navCapsuleEnabledState = rawVal;
+          state.navCapsuleEnabled = rawVal;
           writeStorageFlag(NAV_CAPSULE_ENABLED_STORAGE_KEY, rawVal);
+          applyNavCapsuleToggleSideEffects(rawVal);
           dispatchNavCapsuleToggleEvent(rawVal, 'settings-sync');
           syncNavCapsuleGeometry();
         }
@@ -2434,11 +2437,15 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       navToggleRevision += 1;
       navCapsuleEnabledState = next;
       state.navCapsuleEnabled = next;
+      if (isNavCapsuleEnabledFn) {
+        lastExternalNavEnabled = next;
+      }
       writeStorageFlag(NAV_CAPSULE_ENABLED_STORAGE_KEY, next);
       if (dom.navCapsule && !next) {
         dom.navCapsule.hidden = true;
         dom.navCapsule.setAttribute('data-ag-nav-hidden-reason', 'disabled');
       }
+      applyNavCapsuleToggleSideEffects(next);
       syncNavCapsuleGeometry();
       if (setOpts.emitEvent !== false) {
         dispatchNavCapsuleToggleEvent(next, setOpts.source || 'nav-capsule');
@@ -2447,6 +2454,18 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         persistNavCapsuleEnabledAsync(next, setOpts.source || 'nav-capsule');
       }
       return { ok: true, enabled: next };
+    }
+
+    function setNavCapsuleVisible(enabled) {
+      const next = enabled !== false;
+      navToggleRevision += 1;
+      navCapsuleEnabledState = next;
+      state.navCapsuleEnabled = next;
+      if (isNavCapsuleEnabledFn) {
+        lastExternalNavEnabled = next;
+      }
+      applyNavCapsuleToggleSideEffects(next);
+      return syncNavCapsuleGeometry();
     }
 
     function toggleNavCapsuleEnabled(toggleOpts = {}) {
@@ -4042,7 +4061,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       if (!isNavCapsuleEnabledNow()) {
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'disabled');
-        return { visible: false, rightPx: 12, reason: 'disabled', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed };
+        return { visible: false, rightPx: 12, reason: 'disabled' };
       }
 
       if (isStandalonePageVisibleNow()) {
@@ -4556,7 +4575,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         }
         return queued;
       }
-      if (isStarCandidateElement(node) && !incQueue.starSet.has(node)) {
+      if (isNavCapsuleEnabledNow() && isStarCandidateElement(node) && !incQueue.starSet.has(node)) {
         incQueue.starSet.add(node);
         incQueue.starList.push(node);
         queued = true;
@@ -4607,7 +4626,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
               }
               continue;
             }
-            if (isStarCandidateElement(child) && !incQueue.starSet.has(child)) {
+            if (isNavCapsuleEnabledNow() && isStarCandidateElement(child) && !incQueue.starSet.has(child)) {
               incQueue.starSet.add(child);
               incQueue.starList.push(child);
             }
@@ -4646,7 +4665,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         if (msgNode) {
           incQueue.starSet.delete(msgNode);
           if (msgNode.isConnected !== false) {
-            if (attachStarToMessageNode(msgNode, null)) {
+            if (isNavCapsuleEnabledNow() && attachStarToMessageNode(msgNode, null)) {
               incQueue.processedStars += 1;
             }
             if (isUserQuestionDomNode(msgNode)) sawQuestionNode = true;
@@ -4715,6 +4734,95 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       };
     }
 
+    function scheduleNavGeo() {
+      if (!isNavCapsuleEnabledNow()) return;
+      if (dom.navGeoRaf != null) return;
+      dom.navGeoRaf = requestRafFn(() => {
+        dom.navGeoRaf = null;
+        try { syncNavCapsuleGeometry(); } catch { }
+      });
+    }
+
+    function detachNavCapsuleWatchers() {
+      if (dom.navGeoRaf != null) {
+        try { cancelRafFn(dom.navGeoRaf); } catch { }
+        dom.navGeoRaf = null;
+      }
+      if (dom.navAttrObserver) {
+        try { dom.navAttrObserver.disconnect(); } catch { }
+        dom.navAttrObserver = null;
+      }
+      if (dom.navResizeObserver) {
+        try { dom.navResizeObserver.disconnect(); } catch { }
+        dom.navResizeObserver = null;
+      }
+      if (navWindow && typeof navWindow.removeEventListener === 'function' && dom.navWinResizeHandler) {
+        try { navWindow.removeEventListener('resize', dom.navWinResizeHandler); } catch { }
+        dom.navWinResizeHandler = null;
+      }
+      if (doc && typeof doc.removeEventListener === 'function') {
+        if (dom.navDocClickHandler) {
+          try { doc.removeEventListener('click', dom.navDocClickHandler, true); } catch { }
+          dom.navDocClickHandler = null;
+        }
+        if (dom.navDocKeyupHandler) {
+          try { doc.removeEventListener('keyup', dom.navDocKeyupHandler, true); } catch { }
+          dom.navDocKeyupHandler = null;
+        }
+      }
+    }
+
+    function ensureNavCapsuleWatchers() {
+      if (!doc || !dom.root || !isNavCapsuleEnabledNow()) return;
+      try {
+        const winObj = navWindow;
+        const ResizeObs = winObj?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+        if (ResizeObs && doc.body && !dom.navResizeObserver) {
+          dom.navResizeObserver = new ResizeObs(() => scheduleNavGeo());
+          try { dom.navResizeObserver.observe(doc.body); } catch { }
+          const convEl = typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="conversation-view"]') : null;
+          if (convEl) { try { dom.navResizeObserver.observe(convEl); } catch { } }
+        }
+        if (winObj && typeof winObj.addEventListener === 'function' && !dom.navWinResizeHandler) {
+          dom.navWinResizeHandler = () => scheduleNavGeo();
+          winObj.addEventListener('resize', dom.navWinResizeHandler);
+        }
+        if (typeof doc.addEventListener === 'function') {
+          if (!dom.navDocClickHandler) {
+            dom.navDocClickHandler = () => scheduleNavGeo();
+            doc.addEventListener('click', dom.navDocClickHandler, true);
+          }
+          if (!dom.navDocKeyupHandler) {
+            dom.navDocKeyupHandler = (ev) => {
+              if (ev && (ev.key === 'Escape' || ev.key === 'Esc')) scheduleNavGeo();
+            };
+            doc.addEventListener('keyup', dom.navDocKeyupHandler, true);
+          }
+        }
+        const MutationObs = (winObj && winObj.MutationObserver) || (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
+        // 仅在根节点（无 subtree）监听全屏/宿主设置页属性切换，零全树属性扫描开销
+        if (MutationObs && (doc.documentElement || doc.body) && !dom.navAttrObserver) {
+          dom.navAttrObserver = new MutationObs(() => scheduleNavGeo());
+          try {
+            dom.navAttrObserver.observe(doc.documentElement || doc.body, {
+              attributes: true,
+              attributeFilter: ['data-om-fullpage-active', 'data-ag-cm-host-open']
+            });
+          } catch { }
+        }
+      } catch { }
+    }
+
+    function applyNavCapsuleToggleSideEffects(enabled) {
+      if (enabled) {
+        ensureNavCapsuleWatchers();
+        try { enhanceMessageStars(); } catch { }
+      } else {
+        detachNavCapsuleWatchers();
+        try { clearMessageStars(); } catch { }
+      }
+    }
+
     function start() {
       if (!doc || typeof doc.createElement !== 'function') return api;
       if (dom.root && dom.root.parentNode) return api;
@@ -4744,25 +4852,7 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       void syncNavCapsuleEnabledFromSettings();
       try {
         const winObj = navWindow;
-        const scheduleNavGeo = () => {
-          if (dom.navGeoRaf != null) return;
-          dom.navGeoRaf = requestRafFn(() => {
-            dom.navGeoRaf = null;
-            try { syncNavCapsuleGeometry(); } catch { }
-          });
-        };
-        const ResizeObs = winObj?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
-        if (ResizeObs && doc.body && !dom.navResizeObserver) {
-          dom.navResizeObserver = new ResizeObs(() => scheduleNavGeo());
-          try { dom.navResizeObserver.observe(doc.body); } catch { }
-          const convEl = typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="conversation-view"]') : null;
-          if (convEl) { try { dom.navResizeObserver.observe(convEl); } catch { } }
-        }
         if (winObj && typeof winObj.addEventListener === 'function') {
-          if (!dom.navWinResizeHandler) {
-            dom.navWinResizeHandler = () => scheduleNavGeo();
-            winObj.addEventListener('resize', dom.navWinResizeHandler);
-          }
           if (!dom.navRouteHandler) {
             dom.navRouteHandler = () => {
               checkSessionRouteChange();
@@ -4781,7 +4871,11 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
               navToggleRevision += 1;
               navCapsuleEnabledState = Boolean(detail.enabled);
               state.navCapsuleEnabled = navCapsuleEnabledState;
+              if (isNavCapsuleEnabledFn) {
+                lastExternalNavEnabled = navCapsuleEnabledState;
+              }
               writeStorageFlag(NAV_CAPSULE_ENABLED_STORAGE_KEY, navCapsuleEnabledState);
+              applyNavCapsuleToggleSideEffects(navCapsuleEnabledState);
               syncNavCapsuleGeometry();
             };
             winObj.addEventListener(NAV_CAPSULE_TOGGLE_EVENT, dom.navToggleEventHandler);
@@ -4793,6 +4887,10 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
                 navToggleRevision += 1;
                 navCapsuleEnabledState = ev.newValue !== 'false';
                 state.navCapsuleEnabled = navCapsuleEnabledState;
+                if (isNavCapsuleEnabledFn) {
+                  lastExternalNavEnabled = navCapsuleEnabledState;
+                }
+                applyNavCapsuleToggleSideEffects(navCapsuleEnabledState);
                 syncNavCapsuleGeometry();
               } else if (ev.key === NAV_CAPSULE_COLLAPSED_STORAGE_KEY) {
                 navCapsuleCollapsedPref = ev.newValue === 'true';
@@ -4803,24 +4901,15 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
             winObj.addEventListener('storage', dom.navStorageHandler);
           }
         }
-        if (typeof doc.addEventListener === 'function') {
-          if (!dom.navDocClickHandler) {
-            dom.navDocClickHandler = () => scheduleNavGeo();
-            doc.addEventListener('click', dom.navDocClickHandler, true);
-          }
-          if (!dom.navDocKeyupHandler) {
-            dom.navDocKeyupHandler = (ev) => {
-              if (ev && (ev.key === 'Escape' || ev.key === 'Esc')) scheduleNavGeo();
-            };
-            doc.addEventListener('keyup', dom.navDocKeyupHandler, true);
-          }
-        }
 
         // 首次启动时以增量队列方式执行首帧预算内增强，避免打开超长历史会话时同步卡死主线程
         if (doc.body) {
           enqueueSingleElement(doc.body);
           const initialSlice = drainIncrementalWorkSlice(frameBudgetMs);
           if (!initialSlice.done) scheduleIncrementalDrain();
+        }
+        if (!isNavCapsuleEnabledNow()) {
+          try { clearMessageStars(); } catch { }
         }
 
         const MutationObs = (winObj && winObj.MutationObserver) || (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
@@ -4869,15 +4958,9 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
           dom.chatObserver.observe(doc.body, { childList: true, subtree: true });
         }
 
-        // 仅在根节点（无 subtree）监听全屏/宿主设置页属性切换，零全树属性扫描开销
-        if (MutationObs && (doc.documentElement || doc.body) && !dom.navAttrObserver) {
-          dom.navAttrObserver = new MutationObs(() => scheduleNavGeo());
-          try {
-            dom.navAttrObserver.observe(doc.documentElement || doc.body, {
-              attributes: true,
-              attributeFilter: ['data-om-fullpage-active', 'data-ag-cm-host-open']
-            });
-          } catch { }
+        // 在 chatObserver 之后按需挂载胶囊几何与根节点属性观察器（关闭开关时零 ResizeObserver 开销）
+        if (isNavCapsuleEnabledNow()) {
+          ensureNavCapsuleWatchers();
         }
       } catch { }
       return api;
@@ -4890,23 +4973,9 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         questionCountThrottleTimer = null;
       }
       questionCountDirty = false;
-      if (dom.navGeoRaf != null) {
-        try { cancelRafFn(dom.navGeoRaf); } catch { }
-        dom.navGeoRaf = null;
-      }
-      if (dom.navAttrObserver) {
-        try { dom.navAttrObserver.disconnect(); } catch { }
-        dom.navAttrObserver = null;
-      }
-      if (dom.navResizeObserver) {
-        try { dom.navResizeObserver.disconnect(); } catch { }
-        dom.navResizeObserver = null;
-      }
+      detachNavCapsuleWatchers();
+      try { clearMessageStars(); } catch { }
       if (navWindow && typeof navWindow.removeEventListener === 'function') {
-        if (dom.navWinResizeHandler) {
-          try { navWindow.removeEventListener('resize', dom.navWinResizeHandler); } catch { }
-          dom.navWinResizeHandler = null;
-        }
         if (dom.navRouteHandler) {
           try {
             navWindow.removeEventListener('popstate', dom.navRouteHandler);
@@ -4921,16 +4990,6 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
         if (dom.navStorageHandler) {
           try { navWindow.removeEventListener('storage', dom.navStorageHandler); } catch { }
           dom.navStorageHandler = null;
-        }
-      }
-      if (doc && typeof doc.removeEventListener === 'function') {
-        if (dom.navDocClickHandler) {
-          try { doc.removeEventListener('click', dom.navDocClickHandler, true); } catch { }
-          dom.navDocClickHandler = null;
-        }
-        if (dom.navDocKeyupHandler) {
-          try { doc.removeEventListener('keyup', dom.navDocKeyupHandler, true); } catch { }
-          dom.navDocKeyupHandler = null;
         }
       }
       if (dom.chatObserver) {
@@ -5041,11 +5100,14 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       }),
       enhanceCodeBlocks,
       enhanceMessageStars,
+      clearMessageStars,
       saveCodeBlock,
       openCodeBlockWithEditor,
       openCodeBlockInEditor,
       renderAll,
       syncNavCapsuleGeometry,
+      setNavCapsuleVisible,
+      isNavCapsuleVisible: () => isNavCapsuleEnabledNow(),
       isNavCapsuleEnabled: isNavCapsuleEnabledNow,
       setNavCapsuleEnabled,
       toggleNavCapsuleEnabled,
@@ -5075,7 +5137,35 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       bookmarkStore
     };
 
+    function clearMessageStars(scope) {
+      const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
+      if (!target || typeof target.querySelectorAll !== 'function') return 0;
+      let removed = 0;
+      const stars = Array.from(target.querySelectorAll('.ag-msg-star'));
+      for (const star of stars) {
+        mountedStars.delete(star);
+        if (star && star.parentNode && typeof star.parentNode.removeChild === 'function') {
+          star.parentNode.removeChild(star);
+          removed += 1;
+        }
+      }
+      const marked = Array.from(target.querySelectorAll(`[${STAR_ATTACHED_ATTR}]`));
+      for (const node of marked) {
+        if (node && typeof node.removeAttribute === 'function') {
+          node.removeAttribute(STAR_ATTACHED_ATTR);
+        }
+      }
+      if (!scope) {
+        mountedStars.clear();
+        incQueue.starList.length = 0;
+        incQueue.starHead = 0;
+        incQueue.starSet.clear();
+      }
+      return removed;
+    }
+
     function enhanceMessageStars(scope) {
+      if (!isNavCapsuleEnabledNow()) return 0;
       const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
       if (!target || typeof target.querySelectorAll !== 'function') return 0;
       const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]');

@@ -993,6 +993,7 @@
 
     const invokeAction = createDefaultBatchTransport(options);
     const selectedIds = new Set();
+    let entryVisible = options.entryVisible !== false;
     let selectionMode = false;
     let started = false;
     let disposed = false;
@@ -2139,13 +2140,203 @@
       }
     }
 
+    function cancelPendingBatchMutationSync() {
+      if (mutationSyncTimer !== null) {
+        clearTimeout(mutationSyncTimer);
+        mutationSyncTimer = null;
+      }
+      if (mutationSyncRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
+        } catch { }
+        mutationSyncRaf = null;
+      }
+    }
+
+    function scheduleBatchMutationSync() {
+      if (disposed || !started) return;
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+      if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
+      mutationSyncTimer = setTimeout(() => {
+        mutationSyncTimer = null;
+        if (disposed || !started) return;
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+        const raf = (win && typeof win.requestAnimationFrame === 'function')
+          ? win.requestAnimationFrame.bind(win)
+          : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (raf) {
+          mutationSyncRaf = raf(() => {
+            mutationSyncRaf = null;
+            if (!disposed && started) syncUI();
+          });
+        } else {
+          syncUI();
+        }
+      }, MUTATION_SYNC_DEBOUNCE_MS);
+      mutationSyncTimer?.unref?.();
+    }
+
     let isSyncingBatchDom = false;
+    function unbindRowListenersAndCheckboxes() {
+      for (const [row, handler] of rowClickHandlers.entries()) {
+        try { row.removeEventListener?.('click', handler, true); } catch { }
+        try { row.removeAttribute?.(ROW_BOUND_ATTR); } catch { }
+        try { row.removeAttribute?.('data-ag-batch-selected'); } catch { }
+        try { row.querySelector?.(`[${CHECKBOX_ATTR}="true"]`)?.remove?.(); } catch { }
+        try { boundRows.delete(row); } catch { }
+      }
+      rowClickHandlers.clear();
+      const rootContainer = doc?.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc?.body;
+      if (rootContainer && typeof rootContainer.removeAttribute === 'function') {
+        try { rootContainer.removeAttribute('data-ag-batch-mode'); } catch { }
+      }
+    }
+
+    function removeHeaderBarOnly() {
+      try { headerBarEl?.remove?.(); } catch { }
+      headerBarEl = null;
+      toggleBtnEl = null;
+      selectToolsEl = null;
+      selectAllBtnEl = null;
+      invertBtnEl = null;
+      countPillEl = null;
+      exitBtnEl = null;
+    }
+
+    function detachActiveWatchers() {
+      cancelPendingBatchMutationSync();
+      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
+      }
+      batchKeydownHandler = null;
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+    }
+
+    function ensureActiveWatchers() {
+      if (disposed || !started || !doc) return;
+      if (!batchKeydownHandler && typeof doc.addEventListener === 'function') {
+        batchKeydownHandler = (ev) => {
+          if (!selectionMode || !ev) return;
+          const tgt = ev.target;
+          const tag = String(tgt?.tagName || '').toUpperCase();
+          const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(tgt?.isContentEditable);
+          if (ev.key === 'Escape') {
+            if (activeConfirmSpec) return;
+            if (activeSubpanel) {
+              activeSubpanel = '';
+              syncUI();
+              ev.preventDefault?.();
+              return;
+            }
+            if (!isEditable) {
+              exitSelectionMode();
+              ev.preventDefault?.();
+            }
+            return;
+          }
+          if (!isEditable && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key || '').toLowerCase() === 'a') {
+            selectAllVisible();
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+          }
+        };
+        doc.addEventListener('keydown', batchKeydownHandler, true);
+      }
+
+      const isBatchPluginOwnedNode = (n) => {
+        if (!n) return true;
+        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
+        if (n.id === STYLE_ID) return true;
+        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
+        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
+        if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
+        if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
+          return true;
+        }
+        return false;
+      };
+      const isChatMessageAreaNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-view' || tid === 'chat-messages' || tid === 'conversation-messages' || tid === 'agent-response' || tid === 'user-message' || tid === 'cascade-system-message-toolbar') {
+          return true;
+        }
+        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-view"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-response"], [data-testid="user-message"]')) {
+          return true;
+        }
+        return false;
+      };
+      const isSidebarRelatedNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar' || tid === 'conversation-list-header' || tid === 'sidebar-conversations-header') {
+          return true;
+        }
+        if (n.tagName === 'ASIDE') return true;
+        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="left-sidebar"], aside')) {
+          return true;
+        }
+        return false;
+      };
+      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (MutationObs && doc?.body && !observer) {
+        observer = new MutationObs((mutations) => {
+          if (disposed || !started || isSyncingBatchDom) return;
+          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
+          let shouldSync = false;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i];
+            const t = m?.target;
+            if (!t || isBatchPluginOwnedNode(t)) continue;
+            // O(1) 忽略聊天内容区 DOM 变更，避免切换 1,758 步会话时微任务同步扫侧栏并触发 getBoundingClientRect 回流
+            if (isChatMessageAreaNode(t)) continue;
+            if (isSidebarRelatedNode(t)) {
+              shouldSync = true;
+              break;
+            }
+            const added = m?.addedNodes || [];
+            for (let j = 0; j < added.length; j += 1) {
+              const an = added[j];
+              if (!an || isBatchPluginOwnedNode(an) || isChatMessageAreaNode(an)) continue;
+              if (isSidebarRelatedNode(an)) {
+                shouldSync = true;
+                break;
+              }
+            }
+            if (shouldSync) break;
+            if (!headerBarEl || headerBarEl.isConnected === false) {
+              shouldSync = true;
+              break;
+            }
+          }
+          if (shouldSync) scheduleBatchMutationSync();
+        });
+        try {
+          observer.observe(doc.body, { childList: true, subtree: true });
+        } catch { }
+      }
+    }
+
     function syncUI() {
       if (disposed || !doc) return;
       const prevSyncing = isSyncingBatchDom;
       isSyncingBatchDom = true;
       try {
+      const shouldRenderSidebarUi = entryVisible || selectionMode;
+      if (!shouldRenderSidebarUi) {
+        unbindRowListenersAndCheckboxes();
+        removeHeaderBarOnly();
+        ensureActionDock();
+        if (undoBannerEl) syncUndoBannerUI();
+        detachActiveWatchers();
+        return;
+      }
       ensureStyles();
+      ensureActiveWatchers();
       pruneDisconnectedRowHandlers();
       const rootContainer = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc.body;
       if (rootContainer && typeof rootContainer.setAttribute === 'function') {
@@ -2166,6 +2357,8 @@
     }
 
     function enterSelectionMode() {
+      if (disposed) disposed = false;
+      if (!started) started = true;
       selectionMode = true;
       syncUI();
     }
@@ -2280,146 +2473,27 @@
       }
       started = true;
       syncUI();
-
-      if (!batchKeydownHandler && doc && typeof doc.addEventListener === 'function') {
-        batchKeydownHandler = (ev) => {
-          if (!selectionMode || !ev) return;
-          const tgt = ev.target;
-          const tag = String(tgt?.tagName || '').toUpperCase();
-          const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(tgt?.isContentEditable);
-          if (ev.key === 'Escape') {
-            if (activeConfirmSpec) return;
-            if (activeSubpanel) {
-              activeSubpanel = '';
-              syncUI();
-              ev.preventDefault?.();
-              return;
-            }
-            if (!isEditable) {
-              exitSelectionMode();
-              ev.preventDefault?.();
-            }
-            return;
-          }
-          if (!isEditable && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key || '').toLowerCase() === 'a') {
-            selectAllVisible();
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-          }
-        };
-        doc.addEventListener('keydown', batchKeydownHandler, true);
-      }
-
-      const cancelPendingBatchMutationSync = () => {
-        if (mutationSyncTimer !== null) {
-          clearTimeout(mutationSyncTimer);
-          mutationSyncTimer = null;
-        }
-        if (mutationSyncRaf !== null) {
-          try {
-            if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
-            else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
-          } catch { }
-          mutationSyncRaf = null;
-        }
-      };
-
-      const scheduleBatchMutationSync = () => {
-        if (disposed || !started) return;
-        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
-        if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
-        mutationSyncTimer = setTimeout(() => {
-          mutationSyncTimer = null;
-          if (disposed || !started) return;
-          if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
-          const raf = (win && typeof win.requestAnimationFrame === 'function')
-            ? win.requestAnimationFrame.bind(win)
-            : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
-          if (raf) {
-            mutationSyncRaf = raf(() => {
-              mutationSyncRaf = null;
-              if (!disposed && started) syncUI();
-            });
-          } else {
-            syncUI();
-          }
-        }, MUTATION_SYNC_DEBOUNCE_MS);
-        mutationSyncTimer?.unref?.();
-      };
-
-      const isBatchPluginOwnedNode = (n) => {
-        if (!n) return true;
-        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
-        if (n.id === STYLE_ID) return true;
-        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
-        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
-        if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
-        if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
-          return true;
-        }
-        return false;
-      };
-      const isChatMessageAreaNode = (n) => {
-        if (!n || n.nodeType !== 1) return false;
-        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
-        if (tid === 'conversation-view' || tid === 'chat-messages' || tid === 'conversation-messages' || tid === 'agent-response' || tid === 'user-message' || tid === 'cascade-system-message-toolbar') {
-          return true;
-        }
-        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-view"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-response"], [data-testid="user-message"]')) {
-          return true;
-        }
-        return false;
-      };
-      const isSidebarRelatedNode = (n) => {
-        if (!n || n.nodeType !== 1) return false;
-        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
-        if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar' || tid === 'conversation-list-header' || tid === 'sidebar-conversations-header') {
-          return true;
-        }
-        if (n.tagName === 'ASIDE') return true;
-        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="left-sidebar"], aside')) {
-          return true;
-        }
-        return false;
-      };
-      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      if (MutationObs && doc?.body && !observer) {
-        observer = new MutationObs((mutations) => {
-          if (disposed || !started || isSyncingBatchDom) return;
-          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
-          let shouldSync = false;
-          for (let i = 0; i < mutations.length; i += 1) {
-            const m = mutations[i];
-            const t = m?.target;
-            if (!t || isBatchPluginOwnedNode(t)) continue;
-            // O(1) 忽略聊天内容区 DOM 变更，避免切换 1,758 步会话时微任务同步扫侧栏并触发 getBoundingClientRect 回流
-            if (isChatMessageAreaNode(t)) continue;
-            if (isSidebarRelatedNode(t)) {
-              shouldSync = true;
-              break;
-            }
-            const added = m?.addedNodes || [];
-            for (let j = 0; j < added.length; j += 1) {
-              const an = added[j];
-              if (!an || isBatchPluginOwnedNode(an) || isChatMessageAreaNode(an)) continue;
-              if (isSidebarRelatedNode(an)) {
-                shouldSync = true;
-                break;
-              }
-            }
-            if (shouldSync) break;
-            if (!headerBarEl || headerBarEl.isConnected === false) {
-              shouldSync = true;
-              break;
-            }
-          }
-          if (shouldSync) scheduleBatchMutationSync();
-        });
-        try {
-          observer.observe(doc.body, { childList: true, subtree: true });
-        } catch { }
-      }
       return api;
+    }
+
+    function setEntryVisible(visible) {
+      const next = visible !== false;
+      entryVisible = next;
+      if (disposed || !doc) return next;
+      if (!next) {
+        if (selectionMode) {
+          exitSelectionMode();
+        } else {
+          syncUI();
+        }
+        return false;
+      }
+      if (!started) {
+        start();
+      } else {
+        syncUI();
+      }
+      return true;
     }
 
     // mount() 与 start() 完整等价并支持传入自定义宿主挂载容器
@@ -2457,43 +2531,14 @@
       clearUndoCountdownTimer();
       closeConfirmDialog();
 
-      if (mutationSyncTimer !== null) {
-        clearTimeout(mutationSyncTimer);
-        mutationSyncTimer = null;
-      }
-      if (mutationSyncRaf !== null) {
-        try {
-          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
-          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
-        } catch { }
-        mutationSyncRaf = null;
-      }
-
-      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
-      }
-      batchKeydownHandler = null;
-
-      if (observer) {
-        try { observer.disconnect(); } catch { }
-        observer = null;
-      }
-
-      for (const [row, handler] of rowClickHandlers.entries()) {
-        try { row.removeEventListener?.('click', handler, true); } catch { }
-        try { row.removeAttribute?.(ROW_BOUND_ATTR); } catch { }
-        try { row.removeAttribute?.('data-ag-batch-selected'); } catch { }
-        try { row.querySelector?.(`[${CHECKBOX_ATTR}="true"]`)?.remove?.(); } catch { }
-      }
-      rowClickHandlers.clear();
-
-      try { headerBarEl?.remove?.(); } catch { }
+      detachActiveWatchers();
+      unbindRowListenersAndCheckboxes();
+      removeHeaderBarOnly();
       try { dockEl?.remove?.(); } catch { }
       try { modalBackdropEl?.remove?.(); } catch { }
       try { undoBannerEl?.remove?.(); } catch { }
       try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
 
-      headerBarEl = null;
       dockEl = null;
       modalBackdropEl = null;
       undoBannerEl = null;
@@ -2510,6 +2555,8 @@
       syncDockSafePosition,
       setTheme,
       setLang,
+      setEntryVisible,
+      isEntryVisible: () => entryVisible,
       enterSelectionMode,
       exitSelectionMode,
       toggleSelectionMode,

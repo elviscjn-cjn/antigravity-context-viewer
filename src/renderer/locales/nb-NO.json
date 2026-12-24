@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet"
   },
   "cmdPalette.cmd_storage_health": "Kjør helsesjekk for øktlagring",
-  "cmdPalette.cmd_handoff_current": "Kopier overleveringssammendrag for gjeldende økt"
+  "cmdPalette.cmd_handoff_current": "Kopier overleveringssammendrag for gjeldende økt",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Vis kvotering i klassisk linje",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Viser gjenværende kvotering og tidsvindu i den klassiske linjen; slå av for å skjule",
+  "settingsExtra.classicTopbarShowContextTitle": "Vis kontekstring i klassisk linje",
+  "settingsExtra.classicTopbarShowContextDesc": "Viser kontekstbruk og prosent for økten i den klassiske linjen; slå av for å skjule",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Vis hastighet i klassisk linje",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Viser utdatahastighet og venteindikator i den klassiske linjen; slå av for å skjule",
+  "settingsExtra.classicTopbarShowTokensTitle": "Vis totale tokens i klassisk linje",
+  "settingsExtra.classicTopbarShowTokensDesc": "Viser samlet tokenbruk i den klassiske linjen; slå av for å skjule",
+  "settingsExtra.classicTopbarShowCliTitle": "Vis CLI-knapp i klassisk linje",
+  "settingsExtra.classicTopbarShowCliDesc": "Viser hurtigknapp for CLI-terminalen i den klassiske linjen; slå av for å skjule",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Vis kompakt/full-bryter i tittellinjen",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Viser knapp for kompakt/full modus øverst til høyre; du kan fortsatt bytte i Innstillinger eller kommandopaletten",
+  "settingsExtra.topbarStorageBadgeTitle": "Vis lagringsmerke for økt i tittellinjen",
+  "settingsExtra.topbarStorageBadgeDesc": "Viser lokal diskbruk for gjeldende økt og detaljkort i tittellinjen; slå av for å skjule",
+  "settingsExtra.sidebarCommunityEntryTitle": "Vis Fellesskap i sidefeltet",
+  "settingsExtra.sidebarCommunityEntryDesc": "Viser Fellesskap i venstre navigasjon; når den er skjult, fungerer fortsatt kommandopaletten",
+  "settingsExtra.sidebarBatchManageTitle": "Vis Massebehandling i sidefeltet",
+  "settingsExtra.sidebarBatchManageDesc": "Viser flervalgsknapp over øktlisten; når den slås av, avsluttes flervalg og knappen skjules",
+  "settingsExtra.sidebarStorageBadgeTitle": "Vis øktstørrelse i sidefeltet",
+  "settingsExtra.sidebarStorageBadgeDesc": "Viser lokal diskstørrelse ved hver økt i sidefeltet; med begge lagringsbrytere av hoppes oppstartsskanning over",
+  "settingsExtra.questionNavCapsuleTitle": "Vis flytende spørsmålsnavigasjon og bokmerker",
+  "settingsExtra.questionNavCapsuleDesc": "Viser den flytende kapselen for forrige/neste spørsmål og bokmerker til høyre i chatten; beholder kommandopalett og snarveier"
 }

@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden"
   },
   "cmdPalette.cmd_storage_health": "Opslaggezondheidscontrole voor sessies uitvoeren",
-  "cmdPalette.cmd_handoff_current": "Overdrachtssamenvatting van huidige sessie kopiëren"
+  "cmdPalette.cmd_handoff_current": "Overdrachtssamenvatting van huidige sessie kopiëren",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Quotaring in klassieke balk tonen",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Toont de resterende quotaring en tijdsperiode in de klassieke balk; schakel uit om te verbergen",
+  "settingsExtra.classicTopbarShowContextTitle": "Contextring in klassieke balk tonen",
+  "settingsExtra.classicTopbarShowContextDesc": "Toont de contextring en het percentage van de huidige sessie in de klassieke balk; schakel uit om te verbergen",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Generatiesnelheid in klassieke balk tonen",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Toont de uitvoersnelheid en wachtindicator in de klassieke balk; schakel uit om te verbergen",
+  "settingsExtra.classicTopbarShowTokensTitle": "Totale tokens in klassieke balk tonen",
+  "settingsExtra.classicTopbarShowTokensDesc": "Toont het totale tokenverbruik in de klassieke balk; schakel uit om te verbergen",
+  "settingsExtra.classicTopbarShowCliTitle": "CLI-knop in klassieke balk tonen",
+  "settingsExtra.classicTopbarShowCliDesc": "Toont de snelstartknop voor de CLI-terminal in de klassieke balk; schakel uit om te verbergen",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Compact/Volledig-knop in titelbalk tonen",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Toont de schakelknop voor Compact/Volledig rechtsboven; wisselen blijft mogelijk via Instellingen of het opdrachtenpalet",
+  "settingsExtra.topbarStorageBadgeTitle": "Sessieopslagbadge in titelbalk tonen",
+  "settingsExtra.topbarStorageBadgeDesc": "Toont het lokale schijfgebruik van de sessie en de detailkaart in de titelbalk; schakel uit om te verbergen",
+  "settingsExtra.sidebarCommunityEntryTitle": "Community-item in zijbalk tonen",
+  "settingsExtra.sidebarCommunityEntryDesc": "Toont de Community-ingang in de linker navigatie; verborgen blijft toegang via het opdrachtenpalet behouden",
+  "settingsExtra.sidebarBatchManageTitle": "Batchbeheer-knop in zijbalk tonen",
+  "settingsExtra.sidebarBatchManageDesc": "Toont de knop voor meervoudige selectie boven de sessielijst; uitschakelen stopt de selectie en verbergt de knop",
+  "settingsExtra.sidebarStorageBadgeTitle": "Sessiegrootte in zijbalk tonen",
+  "settingsExtra.sidebarStorageBadgeDesc": "Toont de lokale schijfgrootte naast elke sessie; als beide opslagopties uitstaan, wordt de opstartscan overgeslagen",
+  "settingsExtra.questionNavCapsuleTitle": "Zwevende vraagnavigatie en bladwijzerbalk tonen",
+  "settingsExtra.questionNavCapsuleDesc": "Toont de zwevende capsule voor vorige/volgende vraag en bladwijzers rechts van de chat; behoudt opdrachtenpalet en sneltoetsen"
 }

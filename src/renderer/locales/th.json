@@ -7888,5 +7888,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "ไม่พบรันไทม์ Node แบบสแตนด์อโลนที่จำเป็นสำหรับการป้องกันถาวร"
   },
   "cmdPalette.cmd_storage_health": "รันการตรวจสุขภาพพื้นที่จัดเก็บเซสชัน",
-  "cmdPalette.cmd_handoff_current": "คัดลอกสรุปส่งต่องานของเซสชันปัจจุบัน"
+  "cmdPalette.cmd_handoff_current": "คัดลอกสรุปส่งต่องานของเซสชันปัจจุบัน",
+  "settingsExtra.classicTopbarShowQuotaTitle": "แสดงวงแหวนโควตาในแถบคลาสสิก",
+  "settingsExtra.classicTopbarShowQuotaDesc": "แสดงวงแหวนโควตาคงเหลือและช่วงเวลาในแถบตัวเลขคลาสสิก ปิดเพื่อซ่อนรายการนี้",
+  "settingsExtra.classicTopbarShowContextTitle": "แสดงวงแหวนบริบทในแถบคลาสสิก",
+  "settingsExtra.classicTopbarShowContextDesc": "แสดงวงแหวนการใช้บริบทและเปอร์เซ็นต์ของเซสชันปัจจุบันในแถบคลาสสิก ปิดเพื่อซ่อนรายการนี้",
+  "settingsExtra.classicTopbarShowSpeedTitle": "แสดงความเร็วการสร้างในแถบคลาสสิก",
+  "settingsExtra.classicTopbarShowSpeedDesc": "แสดงความเร็วการสร้างข้อความและสัญลักษณ์รอในแถบคลาสสิก ปิดเพื่อซ่อนรายการนี้",
+  "settingsExtra.classicTopbarShowTokensTitle": "แสดงโทเค็นสะสมในแถบคลาสสิก",
+  "settingsExtra.classicTopbarShowTokensDesc": "แสดงปุ่มสรุปปริมาณโทเค็นสะสมในแถบคลาสสิก ปิดเพื่อซ่อนรายการนี้",
+  "settingsExtra.classicTopbarShowCliTitle": "แสดงปุ่มเปิดเทอร์มินัลในแถบคลาสสิก",
+  "settingsExtra.classicTopbarShowCliDesc": "แสดงปุ่มเปิดเทอร์มินัลด่วนในแถบคลาสสิก ปิดเพื่อซ่อนรายการนี้",
+  "settingsExtra.topbarOverviewModeToggleTitle": "แสดงไอคอนสลับโหมดกะทัดรัดและเต็มในแถบด้านบน",
+  "settingsExtra.topbarOverviewModeToggleDesc": "แสดงปุ่มสลับโหมดกะทัดรัดและเต็มที่มุมขวาบน ยังสลับได้ผ่านการตั้งค่าหรือแถบคำสั่งเมื่อปิดไว้",
+  "settingsExtra.topbarStorageBadgeTitle": "แสดงป้ายพื้นที่จัดเก็บเซสชันในแถบด้านบน",
+  "settingsExtra.topbarStorageBadgeDesc": "แสดงขนาดพื้นที่ดิสก์ในเครื่องและรายละเอียดของเซสชันปัจจุบันบนแถบหัวเรื่อง ปิดเพื่อซ่อน",
+  "settingsExtra.sidebarCommunityEntryTitle": "แสดงเมนูชุมชนในแถบด้านข้าง",
+  "settingsExtra.sidebarCommunityEntryDesc": "แสดงปุ่มชุมชนในแถบนำทางด้านซ้าย เมื่อปิดไว้ยังเปิดผ่านแถบคำสั่งได้",
+  "settingsExtra.sidebarBatchManageTitle": "แสดงปุ่มจัดการแบบกลุ่มในแถบด้านข้าง",
+  "settingsExtra.sidebarBatchManageDesc": "แสดงปุ่มเลือกหลายรายการเหนือรายการเซสชัน เมื่อปิดจะออกจากโหมดเลือกและซ่อนปุ่ม",
+  "settingsExtra.sidebarStorageBadgeTitle": "แสดงขนาดพื้นที่เซสชันในแถบด้านข้าง",
+  "settingsExtra.sidebarStorageBadgeDesc": "แสดงขนาดไฟล์ในเครื่องข้างแต่ละเซสชัน หากปิดตัวเลือกพื้นที่จัดเก็บทั้งสองจะข้ามการสแกนตอนเริ่มต้น",
+  "settingsExtra.questionNavCapsuleTitle": "แสดงแถบลอยนำทางคำถามและบุ๊กมาร์ก",
+  "settingsExtra.questionNavCapsuleDesc": "แสดงแถบลอยคำถามก่อนหน้า ถัดไป และบุ๊กมาร์กด้านขวาของแชต โดยยังใช้งานแถบคำสั่งและคีย์ลัดได้"
 }
