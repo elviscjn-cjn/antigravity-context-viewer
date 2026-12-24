@@ -489,6 +489,7 @@
     let disposed = false;
     let isApplyingTranslation = false;
     let sessionEpoch = 0;
+    let translationEpoch = 0;
     let observer = null;
     let scanScheduled = false;
     let scanTimer = null;
@@ -497,6 +498,33 @@
     let lastKnownHref = '';
     let activeWalker = null;
     let activeWalkStack = null;
+
+    function readOptionTargetLang() {
+      try {
+        return resolveWorkStepsTargetLang(getTargetLang());
+      } catch {
+        return 'zh-CN';
+      }
+    }
+
+    let lastOptionTargetLang = readOptionTargetLang();
+    let explicitTargetLang = null;
+    let currentTargetLang = lastOptionTargetLang;
+
+    function getEffectiveTargetLang() {
+      const optLang = readOptionTargetLang();
+      if (optLang !== lastOptionTargetLang) {
+        lastOptionTargetLang = optLang;
+        explicitTargetLang = null;
+        currentTargetLang = optLang;
+      }
+      return explicitTargetLang || currentTargetLang || optLang;
+    }
+
+    function makeTranslationCacheKey(text, targetLang) {
+      const langKey = resolveWorkStepsTargetLang(targetLang || getEffectiveTargetLang());
+      return `${langKey}\u0000${String(text || '').trim()}`;
+    }
 
     // 原文快照与防循环状态
     const origTextByNode = new WeakMap();
@@ -594,6 +622,7 @@
      */
     function notifyRouteChange() {
       sessionEpoch++;
+      translationEpoch++;
       lastKnownHref = readCurrentHref();
       if (scanTimer) {
         clearTimeout(scanTimer);
@@ -605,6 +634,7 @@
       activeWalkStack = null;
       pendingScanRoots.clear();
       pendingJobsByText.clear();
+      inFlightTexts.clear();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -622,25 +652,24 @@
       return false;
     }
 
-    // 前端翻译结果缓存（最多 1000 条）
     const translationCache = new Map();
-    // 待翻译微批队列：Map<text, Array<job>>
     const pendingJobsByText = new Map();
-    // 已发起但未返回的文本集合，避免重复请求
-    const inFlightTexts = new Map(); // text -> Array<job>
+    const inFlightTexts = new Map();
 
-    function cacheGet(text) {
-      if (!translationCache.has(text)) return undefined;
-      const v = translationCache.get(text);
-      translationCache.delete(text);
-      translationCache.set(text, v);
+    function cacheGet(text, targetLang) {
+      const cacheKey = makeTranslationCacheKey(text, targetLang);
+      if (!translationCache.has(cacheKey)) return undefined;
+      const v = translationCache.get(cacheKey);
+      translationCache.delete(cacheKey);
+      translationCache.set(cacheKey, v);
       return v;
     }
 
-    function cacheSet(text, val) {
+    function cacheSet(text, val, targetLang) {
       if (!text || !val) return;
-      if (translationCache.has(text)) translationCache.delete(text);
-      translationCache.set(text, val);
+      const cacheKey = makeTranslationCacheKey(text, targetLang);
+      if (translationCache.has(cacheKey)) translationCache.delete(cacheKey);
+      translationCache.set(cacheKey, val);
       while (translationCache.size > FRONTEND_CACHE_LIMIT) {
         const oldest = translationCache.keys().next().value;
         if (oldest === undefined) break;
@@ -658,12 +687,14 @@
       return origTextByNode.get(node);
     }
 
-    function recordProcessedNode(node, rawText, translatedText) {
+    function recordProcessedNode(node, rawText, translatedText, targetLang) {
       if (!node) return;
       processedStateByNode.set(node, {
         rawText: String(rawText ?? ''),
         translatedText: String(translatedText ?? ''),
-        epoch: sessionEpoch
+        epoch: sessionEpoch,
+        translationEpoch,
+        targetLang: resolveWorkStepsTargetLang(targetLang || getEffectiveTargetLang())
       });
     }
 
@@ -719,25 +750,37 @@
     function enqueueTranslation(sourceText, job) {
       const cleanKey = String(sourceText || '').trim();
       if (!cleanKey) return;
-      if (job?.node && typeof job.origSnapshot === 'string') {
-        queuedSnapshotByNode.set(job.node, `${sessionEpoch}|${job.origSnapshot}`);
-        recordProcessedNode(job.node, job.origSnapshot, job.node.nodeValue);
+      const targetLang = resolveWorkStepsTargetLang(job?.targetLang || getEffectiveTargetLang());
+      const cacheKey = makeTranslationCacheKey(cleanKey, targetLang);
+      const jobWithMeta = {
+        ...job,
+        epoch: Number.isFinite(job?.epoch) ? job.epoch : sessionEpoch,
+        translationEpoch: Number.isFinite(job?.translationEpoch) ? job.translationEpoch : translationEpoch,
+        targetLang
+      };
+      if (jobWithMeta.node && typeof jobWithMeta.origSnapshot === 'string') {
+        queuedSnapshotByNode.set(
+          jobWithMeta.node,
+          `${sessionEpoch}|${translationEpoch}|${targetLang}|${jobWithMeta.origSnapshot}`
+        );
+        recordProcessedNode(jobWithMeta.node, jobWithMeta.origSnapshot, jobWithMeta.node.nodeValue, targetLang);
       }
-      const cached = cacheGet(cleanKey);
+      const cached = cacheGet(cleanKey, targetLang);
       if (cached) {
-        applyJobWithTranslation(job, cached);
+        applyJobWithTranslation(jobWithMeta, cached);
         return;
       }
       if (!translateBatchFn) return;
 
-      if (inFlightTexts.has(cleanKey)) {
-        inFlightTexts.get(cleanKey).push(job);
+      const existingFlight = inFlightTexts.get(cacheKey);
+      if (existingFlight && existingFlight.translationEpoch === translationEpoch && existingFlight.epoch === sessionEpoch) {
+        existingFlight.jobs.push(jobWithMeta);
         return;
       }
-      if (!pendingJobsByText.has(cleanKey)) {
-        pendingJobsByText.set(cleanKey, []);
+      if (!pendingJobsByText.has(cacheKey)) {
+        pendingJobsByText.set(cacheKey, { text: cleanKey, targetLang, jobs: [] });
       }
-      pendingJobsByText.get(cleanKey).push(job);
+      pendingJobsByText.get(cacheKey).jobs.push(jobWithMeta);
 
       if (!batchTimer) {
         batchTimer = setTimeout(() => {
@@ -749,7 +792,8 @@
 
     function applyJobWithTranslation(job, zhText) {
       if (!job || !zhText || !isActivelyEnabled()) return;
-      if (job.epoch !== sessionEpoch) return;
+      if (job.epoch !== sessionEpoch || job.translationEpoch !== translationEpoch) return;
+      if (job.targetLang && job.targetLang !== getEffectiveTargetLang()) return;
       const node = job.node;
       if (!node || (node.isConnected === false)) return;
       if (origTextByNode.get(node) !== job.origSnapshot) return;
@@ -765,17 +809,41 @@
         pendingJobsByText.clear();
         return;
       }
-      const allKeys = Array.from(pendingJobsByText.keys());
-      if (allKeys.length === 0) return;
+      const batchTargetLang = getEffectiveTargetLang();
+      const sliceEntries = [];
+      for (const [cacheKey, entry] of pendingJobsByText.entries()) {
+        if (!entry || entry.targetLang !== batchTargetLang) {
+          pendingJobsByText.delete(cacheKey);
+          continue;
+        }
+        if (sliceEntries.length < MAX_BATCH_SIZE) {
+          sliceEntries.push({ cacheKey, text: entry.text, jobs: entry.jobs });
+          pendingJobsByText.delete(cacheKey);
+        }
+      }
+      if (sliceEntries.length === 0) return;
 
-      const sliceKeys = allKeys.slice(0, MAX_BATCH_SIZE);
+      const epochAtSend = sessionEpoch;
+      const translationEpochAtSend = translationEpoch;
       const batchJobs = new Map();
-      for (const k of sliceKeys) {
-        const jobs = pendingJobsByText.get(k) || [];
-        pendingJobsByText.delete(k);
-        batchJobs.set(k, jobs);
-        const existingFlight = inFlightTexts.get(k) || [];
-        inFlightTexts.set(k, existingFlight.concat(jobs));
+      const sliceTexts = [];
+      for (const item of sliceEntries) {
+        sliceTexts.push(item.text);
+        batchJobs.set(item.cacheKey, item.jobs);
+        const existingFlight = inFlightTexts.get(item.cacheKey);
+        const mergedJobs = (
+          existingFlight
+          && existingFlight.epoch === epochAtSend
+          && existingFlight.translationEpoch === translationEpochAtSend
+        )
+          ? existingFlight.jobs.concat(item.jobs)
+          : item.jobs.slice();
+        inFlightTexts.set(item.cacheKey, {
+          epoch: epochAtSend,
+          translationEpoch: translationEpochAtSend,
+          targetLang: batchTargetLang,
+          jobs: mergedJobs
+        });
       }
 
       if (pendingJobsByText.size > 0 && !batchTimer) {
@@ -785,28 +853,57 @@
         }, microBatchDelayMs);
       }
 
-      const epochAtSend = sessionEpoch;
       try {
         const res = await translateBatchFn({
-          texts: sliceKeys,
-          targetLang: getTargetLang()
+          texts: sliceTexts,
+          targetLang: batchTargetLang
         });
         const map = (res && res.translations && typeof res.translations === 'object') ? res.translations : {};
-        for (const k of sliceKeys) {
-          const allWaiting = inFlightTexts.get(k) || batchJobs.get(k) || [];
-          inFlightTexts.delete(k);
-          const zh = typeof map[k] === 'string' ? map[k].trim() : '';
+        const isStale = (
+          translationEpochAtSend !== translationEpoch
+          || epochAtSend !== sessionEpoch
+          || batchTargetLang !== getEffectiveTargetLang()
+          || !isActivelyEnabled()
+        );
+        for (const item of sliceEntries) {
+          const curFlight = inFlightTexts.get(item.cacheKey);
+          const allWaiting = (
+            curFlight
+            && curFlight.epoch === epochAtSend
+            && curFlight.translationEpoch === translationEpochAtSend
+          )
+            ? curFlight.jobs
+            : (batchJobs.get(item.cacheKey) || []);
+          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+            inFlightTexts.delete(item.cacheKey);
+          }
+          if (isStale) continue;
+          const zh = typeof map[item.text] === 'string' ? map[item.text].trim() : '';
           if (!zh) continue;
-          cacheSet(k, zh);
-          if (epochAtSend !== sessionEpoch || !isActivelyEnabled()) continue;
+          cacheSet(item.text, zh, batchTargetLang);
           for (const job of allWaiting) {
             applyJobWithTranslation(job, zh);
           }
         }
       } catch {
-        for (const k of sliceKeys) {
-          const failedJobs = inFlightTexts.get(k) || batchJobs.get(k) || [];
-          inFlightTexts.delete(k);
+        const isStale = (
+          translationEpochAtSend !== translationEpoch
+          || epochAtSend !== sessionEpoch
+          || batchTargetLang !== getEffectiveTargetLang()
+        );
+        for (const item of sliceEntries) {
+          const curFlight = inFlightTexts.get(item.cacheKey);
+          const failedJobs = (
+            curFlight
+            && curFlight.epoch === epochAtSend
+            && curFlight.translationEpoch === translationEpochAtSend
+          )
+            ? curFlight.jobs
+            : (batchJobs.get(item.cacheKey) || []);
+          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+            inFlightTexts.delete(item.cacheKey);
+          }
+          if (isStale) continue;
           for (const job of failedJobs) {
             if (job?.node) {
               queuedSnapshotByNode.delete(job.node);
@@ -823,21 +920,22 @@
     function processTextNode(node, ctx = {}) {
       if (!node || node.nodeType !== 3 || !isActivelyEnabled()) return;
 
-      // O(1) WeakMap 快速跳过：节点当前文本与本周期已记录的 translatedText / rawText 一致时直接返回，避免重复 DOM 爬树与正则匹配
+      const curTargetLang = getEffectiveTargetLang();
       const curNodeVal = String(node.nodeValue ?? '');
       const prevProcessed = processedStateByNode.get(node);
       if (
         prevProcessed &&
         prevProcessed.epoch === sessionEpoch &&
+        prevProcessed.translationEpoch === translationEpoch &&
+        prevProcessed.targetLang === curTargetLang &&
         (curNodeVal === prevProcessed.translatedText || curNodeVal === prevProcessed.rawText)
       ) {
         fastSkipHits++;
         return;
       }
 
-      // 若是插件自己刚刚写入的译文，同步记录并跳过
       if (lastAppliedByNode.has(node) && curNodeVal === lastAppliedByNode.get(node)) {
-        recordProcessedNode(node, origTextByNode.get(node) ?? curNodeVal, curNodeVal);
+        recordProcessedNode(node, origTextByNode.get(node) ?? curNodeVal, curNodeVal, curTargetLang);
         fastSkipHits++;
         return;
       }
@@ -845,7 +943,6 @@
       const parentEl = node.parentElement;
       if (!parentEl || isForbiddenElement(parentEl)) return;
 
-      // 若节点之前已写入过译文，但现在 nodeValue 既不等于上次译文也不等于上次原文，说明宿主 React 流式覆写了新文本
       if (prevProcessed && curNodeVal !== prevProcessed.translatedText && curNodeVal !== prevProcessed.rawText) {
         origTextByNode.set(node, curNodeVal);
         lastAppliedByNode.delete(node);
@@ -853,20 +950,19 @@
       }
 
       const rawOriginal = captureOriginalIfNeeded(node);
-      if (queuedSnapshotByNode.get(node) === `${sessionEpoch}|${rawOriginal}`) {
-        recordProcessedNode(node, rawOriginal, curNodeVal);
+      if (queuedSnapshotByNode.get(node) === `${sessionEpoch}|${translationEpoch}|${curTargetLang}|${rawOriginal}`) {
+        recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
         fastSkipHits++;
         return;
       }
       const trimmed = rawOriginal.trim();
       if (!trimmed) {
-        recordProcessedNode(node, rawOriginal, curNodeVal);
+        recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
         return;
       }
 
-      // 若已经是中文为主，记录 O(1) 跳过状态后返回
       if (isAlreadyMostlyChinese(trimmed)) {
-        recordProcessedNode(node, rawOriginal, curNodeVal);
+        recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
         return;
       }
 
@@ -1274,7 +1370,7 @@
       // 插件自己写入的变更直接 O(1) 忽略，杜绝死循环
       const prevProcessed = processedStateByNode.get(textNode);
       if (
-        (prevProcessed && prevProcessed.epoch === sessionEpoch && curVal === prevProcessed.translatedText) ||
+        (prevProcessed && prevProcessed.epoch === sessionEpoch && prevProcessed.translationEpoch === translationEpoch && curVal === prevProcessed.translatedText) ||
         (lastAppliedByNode.has(textNode) && curVal === lastAppliedByNode.get(textNode))
       ) {
         fastSkipHits++;
@@ -1301,6 +1397,7 @@
 
     function restoreAllOriginalText() {
       sessionEpoch++;
+      translationEpoch++;
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -1333,6 +1430,8 @@
               node._agyOriginal = orig;
             }
             lastAppliedByNode.delete(node);
+            queuedSnapshotByNode.delete(node);
+            processedStateByNode.delete(node);
           } catch { }
         }
         trackedNodes.clear();
@@ -1437,6 +1536,7 @@
         restoreAllOriginalText();
       } else if (started && isActivelyEnabled()) {
         sessionEpoch++;
+        translationEpoch++;
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
@@ -1445,6 +1545,31 @@
         }
       }
       return enabled;
+    }
+
+    function notifyLanguageChange(nextLang) {
+      if (disposed) return currentTargetLang;
+      const optLang = readOptionTargetLang();
+      lastOptionTargetLang = optLang;
+      if (nextLang !== undefined && nextLang !== null && String(nextLang).trim() !== '') {
+        explicitTargetLang = resolveWorkStepsTargetLang(nextLang);
+        currentTargetLang = explicitTargetLang;
+      } else {
+        explicitTargetLang = null;
+        currentTargetLang = optLang;
+      }
+      restoreAllOriginalText();
+      if (started && isActivelyEnabled()) {
+        ensureObserver();
+        const rootEl = doc?.body || doc?.documentElement;
+        if (rootEl) {
+          enqueueRootForScan(rootEl);
+          drainScanSlice();
+        }
+      } else if (!isActivelyEnabled()) {
+        disconnectObserver();
+      }
+      return currentTargetLang;
     }
 
     function scanNow() {
@@ -1473,6 +1598,8 @@
         cacheSize: translationCache.size,
         pendingCount: pendingJobsByText.size,
         sessionEpoch,
+        translationEpoch,
+        targetLang: getEffectiveTargetLang(),
         fastSkipHits,
         regexEvalCount
       };
@@ -1482,6 +1609,7 @@
       start,
       mount: start,
       setEnabled,
+      notifyLanguageChange,
       scanNow,
       notifyRouteChange,
       dispose,
