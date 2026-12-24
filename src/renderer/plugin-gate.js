@@ -156,6 +156,7 @@
 
     var pendingHiddenSync = false;
     var pendingHiddenPoll = false;
+    var pendingDisabledGuard = false;
     var resumeFrameId = null;
     var resumeFrameKind = null;
 
@@ -232,9 +233,90 @@
       return false;
     }
 
+    function isKillSwitchMutationNode(node) {
+      if (!node || typeof node !== 'object') return false;
+      if (node.id === DISABLED_STYLE_ID) return true;
+      if (typeof node.getAttribute === 'function') {
+        try {
+          if (node.getAttribute('data-ag-plugin-kill-switch') === 'true') return true;
+        } catch { }
+      }
+      return false;
+    }
+
+    function isKillSwitchIntact() {
+      var activeDoc = getActiveDocument();
+      var htmlEl = activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
+      if (htmlEl && typeof htmlEl.getAttribute === 'function') {
+        try {
+          if (htmlEl.getAttribute(DISABLED_ATTR) !== 'true') return false;
+        } catch {
+          return false;
+        }
+      }
+      if (activeDoc && typeof activeDoc.getElementById === 'function' && typeof activeDoc.createElement === 'function') {
+        try {
+          var existingStyle = activeDoc.getElementById(DISABLED_STYLE_ID);
+          if (!existingStyle || existingStyle.textContent !== DISABLED_KILL_SWITCH_CSS) return false;
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function hasAnyMountedModule() {
+      for (var entry of registry.values()) {
+        if (entry && entry.mounted === true) return true;
+      }
+      return false;
+    }
+
+    function needsDisabledGuardRecovery() {
+      return !isKillSwitchIntact() || hasAnyMountedModule();
+    }
+
+    function isKillSwitchSelfRecords(records) {
+      if (!Array.isArray(records) || records.length === 0) return false;
+      var activeDoc = getActiveDocument();
+      var htmlEl = activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (!rec) continue;
+        if (rec.type === 'attributes') {
+          if (rec.attributeName === DISABLED_ATTR && rec.target === htmlEl && isKillSwitchIntact()) {
+            continue;
+          }
+          if (isKillSwitchMutationNode(rec.target)) continue;
+          return false;
+        }
+        if (isKillSwitchMutationNode(rec.target)) continue;
+        if (rec.type === 'childList') {
+          var added = rec.addedNodes || [];
+          var removed = rec.removedNodes || [];
+          if (removed.length > 0) return false;
+          if (added.length > 0) {
+            var allKillSwitchAdded = true;
+            for (var a = 0; a < added.length; a++) {
+              if (!isKillSwitchMutationNode(added[a])) {
+                allKillSwitchAdded = false;
+                break;
+              }
+            }
+            if (allKillSwitchAdded) continue;
+          }
+        }
+        return false;
+      }
+      return true;
+    }
+
     function enforceDisabledGuard(reason) {
       if (destroyed || !suspended) return { active: false, disposedModules: [] };
       syncDisabledKillSwitch();
+      if (!hasAnyMountedModule()) {
+        return { active: true, disposedModules: [] };
+      }
       var disposedNow = [];
       var entries = getOrderedEntries().reverse();
       for (var i = 0; i < entries.length; i++) {
@@ -447,11 +529,16 @@
         } catch { }
       }
 
+      var shouldEnforceDisabled = pendingDisabledGuard;
+      pendingDisabledGuard = false;
       if (pendingHiddenSync) {
         syncDomState();
       }
-      if (suspended) {
-        enforceDisabledGuard('plugin_disabled_resume_flush');
+      if (suspended && (shouldEnforceDisabled || needsDisabledGuardRecovery())) {
+        var guardRes = enforceDisabledGuard('plugin_disabled_resume_flush');
+        if (guardRes && guardRes.disposedModules && guardRes.disposedModules.length > 0) {
+          syncDomState();
+        }
       }
 
       if (pollingActive && activeFetchState) {
@@ -607,9 +694,18 @@
       domObserver = new MutationObserverCtor(function (records) {
         if (destroyed) return;
         if (suspended) {
-          if (!isPageHiddenFn()) {
-            enforceDisabledGuard('plugin_disabled_dom_mutation');
+          if (isKillSwitchSelfRecords(records)) return;
+          if (isPageHiddenFn()) {
+            if (needsDisabledGuardRecovery()) {
+              pendingDisabledGuard = true;
+              skippedHiddenSyncs += 1;
+            }
+            return;
           }
+          if (!needsDisabledGuardRecovery()) return;
+          pendingDisabledGuard = true;
+          scheduleResumeFlush();
+          return;
         }
         if (isAllPluginHighFreqRecords(records)) return;
         if (isPageHiddenFn()) {
@@ -654,6 +750,15 @@
       var mountFn = typeof h.mount === 'function' ? h.mount : (typeof h.start === 'function' ? h.start : null);
       var disposeFn = typeof h.dispose === 'function' ? h.dispose : (typeof h.destroy === 'function' ? h.destroy : null);
       var orderVal = Number.isFinite(Number(h.order)) ? Number(h.order) : 100;
+      var existing = registry.get(key);
+      if (existing && existing.mounted === true) {
+        if (typeof existing.dispose === 'function') {
+          try {
+            existing.dispose('plugin_module_replaced');
+          } catch { }
+        }
+        existing.mounted = false;
+      }
       var entry = {
         id: key,
         order: orderVal,
@@ -671,7 +776,9 @@
       }
       syncDomState();
       return function unregisterModule() {
-        unregister(key);
+        if (registry.get(key) === entry) {
+          unregister(key);
+        }
       };
     }
 
@@ -725,28 +832,37 @@
       }
       enabled = true;
       suspended = false;
+      pendingDisabledGuard = false;
       lastReason = String(reason || 'plugin_enabled');
       lastTransitionAt = Date.now();
       transitionCount += 1;
 
       syncDisabledKillSwitch();
       var mountedModules = [];
+      var failedModules = [];
       var entries = getOrderedEntries();
       for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
-        if (entry.mounted !== true && typeof entry.mount === 'function') {
-          try {
-            entry.mount(lastReason);
-            mountedModules.push(entry.id);
-          } catch { }
+        if (entry.mounted !== true) {
+          if (typeof entry.mount === 'function') {
+            try {
+              entry.mount(lastReason);
+              entry.mounted = true;
+              mountedModules.push(entry.id);
+            } catch {
+              entry.mounted = false;
+              failedModules.push(entry.id);
+            }
+          } else {
+            entry.mounted = true;
+          }
         }
-        entry.mounted = true;
       }
       syncDomState();
       if (typeof opts.onResume === 'function') {
-        try { opts.onResume({ reason: lastReason, mountedModules: mountedModules }); } catch { }
+        try { opts.onResume({ reason: lastReason, mountedModules: mountedModules, failedModules: failedModules }); } catch { }
       }
-      return { ok: true, changed: true, suspended: false, enabled: true, mountedModules: mountedModules };
+      return { ok: true, changed: true, suspended: false, enabled: true, mountedModules: mountedModules, failedModules: failedModules };
     }
 
     function setEnabled(nextEnabled, meta) {
@@ -782,10 +898,26 @@
         ensureVisibilityListener();
         return { ok: true, skipped: true, reason: 'page_hidden', enabled: enabled, suspended: suspended, changed: false };
       }
+      var epochBeforePoll = transitionCount;
       pollInFlight = true;
       try {
         var res = await activeFetchState();
         lastPollAt = Date.now();
+        if (destroyed) {
+          return { ok: false, skipped: true, reason: 'destroyed', enabled: enabled, suspended: suspended, changed: false };
+        }
+        if (transitionCount !== epochBeforePoll) {
+          return {
+            ok: true,
+            skipped: true,
+            stale: true,
+            reason: 'stale_poll_epoch',
+            enabled: enabled,
+            suspended: suspended,
+            changed: false,
+            state: res
+          };
+        }
         if (res && typeof res === 'object') {
           var nextEnabled = res.enabled !== false;
           var transition = setEnabled(nextEnabled, {
@@ -862,6 +994,7 @@
       pollingSuspendedForHidden = false;
       pendingHiddenSync = false;
       pendingHiddenPoll = false;
+      pendingDisabledGuard = false;
       clearPollTimerOnly();
       stopObserving();
       cancelResumeFrame();
