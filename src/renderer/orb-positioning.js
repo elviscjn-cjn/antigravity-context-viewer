@@ -11,6 +11,8 @@
   const SPRING_EASING = 'cubic-bezier(0.22, 1.28, 0.36, 1)';
   const SNAP_DURATION_MS = 260;
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const ORB_THINKING_CALM_ATTR = 'data-ag-thinking-calm';
 
   function isReducedMotionPreferred(win = null, override = undefined) {
     if (typeof override === 'boolean') return override;
@@ -388,12 +390,20 @@
     let snapEndCleanup = null;
     let suppressNextClick = false;
     let lastDragTrace = null;
+    let thinkingCalmActive = false;
+    let savedInlineGlassStyle = null;
+    let thinkingAttrObserver = null;
+    let timerLeafEl = null;
+    let lastTimerText = '';
     let metrics = {
       pointerMoveEvents: 0,
       dragFrameFlushes: 0,
       snapAnimations: 0,
       reducedMotionDirectSnaps: 0,
-      resizeRelayouts: 0
+      resizeRelayouts: 0,
+      timerTextWrites: 0,
+      timerSkippedTicks: 0,
+      thinkingCalmToggles: 0
     };
 
     function buildViewportKey(vw, vh) {
@@ -906,10 +916,109 @@
       if (typeof deps.onOrbClick === 'function') deps.onOrbClick(ev);
     }
 
+    function isLightSurfaceNow() {
+      try {
+        if (doc?.documentElement?.classList?.contains?.('ag-dynbg-light')) return true;
+        const themeAttr = orbEl?.getAttribute?.('data-theme') || doc?.documentElement?.getAttribute?.('data-theme') || '';
+        return String(themeAttr).trim().toLowerCase() === 'light';
+      } catch {
+        return false;
+      }
+    }
+
+    function applyThinkingCalmSurface(active) {
+      const next = Boolean(active);
+      if (!orbEl || !orbEl.style) {
+        thinkingCalmActive = next;
+        return thinkingCalmActive;
+      }
+      if (next) {
+        if (!thinkingCalmActive) {
+          savedInlineGlassStyle = {
+            backdropFilter: orbEl.style.backdropFilter || '',
+            webkitBackdropFilter: orbEl.style.webkitBackdropFilter || '',
+            backgroundColor: orbEl.style.backgroundColor || ''
+          };
+          metrics.thinkingCalmToggles += 1;
+        }
+        thinkingCalmActive = true;
+        if (orbEl.style.backdropFilter !== 'none') orbEl.style.backdropFilter = 'none';
+        if (orbEl.style.webkitBackdropFilter !== 'none') orbEl.style.webkitBackdropFilter = 'none';
+        const calmBg = isLightSurfaceNow() ? 'rgba(252, 252, 253, 0.96)' : 'rgba(24, 24, 28, 0.94)';
+        if (orbEl.style.backgroundColor !== calmBg) orbEl.style.backgroundColor = calmBg;
+        if (orbEl.getAttribute?.(ORB_THINKING_CALM_ATTR) !== 'true') {
+          orbEl.setAttribute?.(ORB_THINKING_CALM_ATTR, 'true');
+        }
+        return true;
+      }
+      if (thinkingCalmActive) {
+        metrics.thinkingCalmToggles += 1;
+        if (savedInlineGlassStyle) {
+          if (orbEl.style.backdropFilter !== savedInlineGlassStyle.backdropFilter) {
+            orbEl.style.backdropFilter = savedInlineGlassStyle.backdropFilter;
+          }
+          if (orbEl.style.webkitBackdropFilter !== savedInlineGlassStyle.webkitBackdropFilter) {
+            orbEl.style.webkitBackdropFilter = savedInlineGlassStyle.webkitBackdropFilter;
+          }
+          if (orbEl.style.backgroundColor !== savedInlineGlassStyle.backgroundColor) {
+            orbEl.style.backgroundColor = savedInlineGlassStyle.backgroundColor;
+          }
+          savedInlineGlassStyle = null;
+        }
+      }
+      thinkingCalmActive = false;
+      orbEl.removeAttribute?.(ORB_THINKING_CALM_ATTR);
+      return false;
+    }
+
+    function syncThinkingSurfaceFromDoc() {
+      const active = doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
+      return applyThinkingCalmSurface(active);
+    }
+
+    function resolveTimerLeaf() {
+      if (timerLeafEl && timerLeafEl.isConnected !== false) return timerLeafEl;
+      if (typeof deps.getTimerLeafEl === 'function') {
+        const provided = deps.getTimerLeafEl(orbEl);
+        if (provided) {
+          timerLeafEl = provided;
+          return timerLeafEl;
+        }
+      }
+      if (orbEl && typeof orbEl.querySelector === 'function') {
+        timerLeafEl = orbEl.querySelector('[data-orb-timer-leaf="true"], .ctx-orb-timer, .ctx-orb-val') || null;
+      }
+      return timerLeafEl;
+    }
+
+    function setTimerLeafElement(el) {
+      timerLeafEl = el || null;
+      lastTimerText = timerLeafEl ? String(timerLeafEl.textContent || '') : '';
+    }
+
+    function updateThinkingTimerText(nextText) {
+      if (disposed || isDocHiddenOrMinimized()) return false;
+      const leaf = resolveTimerLeaf();
+      if (!leaf) return false;
+      const textStr = String(nextText ?? '');
+      if (textStr === lastTimerText) {
+        metrics.timerSkippedTicks += 1;
+        return false;
+      }
+      lastTimerText = textStr;
+      if (leaf.textContent !== textStr) {
+        leaf.textContent = textStr;
+        metrics.timerTextWrites += 1;
+      }
+      return true;
+    }
+
     function attach(element) {
       if (disposed || !element) return;
       detach();
       orbEl = element;
+      timerLeafEl = null;
+      lastTimerText = '';
       orbEl.addEventListener('pointerdown', onPointerDown);
       orbEl.addEventListener('lostpointercapture', onLostPointerCapture);
       orbEl.addEventListener('click', onOrbClick);
@@ -920,6 +1029,21 @@
       win?.addEventListener?.('keydown', onKeyDown, true);
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
+      const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof MoCtor === 'function' && doc?.documentElement) {
+        try {
+          thinkingAttrObserver = new MoCtor(() => {
+            if (!disposed) syncThinkingSurfaceFromDoc();
+          });
+          thinkingAttrObserver.observe(doc.documentElement, {
+            attributes: true,
+            attributeFilter: [THINKING_ACTIVE_ATTR]
+          });
+        } catch {
+          thinkingAttrObserver = null;
+        }
+      }
+      syncThinkingSurfaceFromDoc();
       syncVisibilityAndPosition({ forceRecompute: true });
     }
 
@@ -928,6 +1052,11 @@
       cancelPendingDragRaf();
       cancelPendingResizeRaf();
       clearSnapAnimation();
+      applyThinkingCalmSurface(false);
+      try { thinkingAttrObserver?.disconnect?.(); } catch { }
+      thinkingAttrObserver = null;
+      timerLeafEl = null;
+      lastTimerText = '';
       if (orbEl) {
         orbEl.removeEventListener('pointerdown', onPointerDown);
         orbEl.removeEventListener('lostpointercapture', onLostPointerCapture);
@@ -969,11 +1098,16 @@
       cancelActiveDrag,
       setAnchorFromExternal,
       setEnabled,
+      setThinkingActive: applyThinkingCalmSurface,
+      syncThinkingSurfaceFromDoc,
+      setTimerLeafElement,
+      updateThinkingTimerText,
       getState: () => ({
         enabled,
         hiddenByModal,
         hiddenReason,
         isDragging: Boolean(drag?.moved),
+        thinkingCalmActive,
         userAnchor: serializeUserAnchor(userAnchor),
         snapEdge: userAnchor.snapEdge,
         yRatio: userAnchor.yRatio,
@@ -982,7 +1116,8 @@
         metrics: { ...metrics },
         reducedMotion: isReducedMotion()
       }),
-      destroy
+      destroy,
+      dispose: destroy
     };
   }
 
@@ -995,6 +1130,8 @@
     SPRING_EASING,
     SNAP_DURATION_MS,
     MINIMIZED_SCREEN_COORD_THRESHOLD,
+    THINKING_ACTIVE_ATTR,
+    ORB_THINKING_CALM_ATTR,
     isReducedMotionPreferred,
     buildRadialMotionProfile,
     computeSafeOrbBounds,

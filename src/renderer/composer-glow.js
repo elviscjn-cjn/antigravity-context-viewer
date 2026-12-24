@@ -10,6 +10,105 @@
   const COMPOSER_GLOW_IME_GRACE_MS = 70;
   const COMPOSER_GLOW_SEND_DURATION_MS = 860;
   const COMPOSER_GLOW_IDLE_EPSILON = 0.001;
+  const COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS = 33;
+  const COMPOSER_GLOW_THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS = 12000;
+  const COMPOSER_GLOW_STANDALONE_PAGE_SELECTORS = [
+    '#ag-context-insights-page',
+    '#ag-profile-home-page',
+    '#ag-community-lounge-page',
+    '[data-ag-community-page="true"]',
+    '#ag-cm-host-settings-page',
+    '#ag-cm-host-accounts-page',
+    '[data-om-fullpage-active="true"]',
+    '[data-om-context-insights="true"]',
+    '[data-om-profile-home="true"]'
+  ].join(',');
+  let composerGlowThinkingSourceSeq = 0;
+
+  function syncDocThinkingActiveSource(doc, sourceKey, active) {
+    try {
+      const rootEl = doc?.documentElement;
+      if (!rootEl || typeof rootEl.setAttribute !== 'function') return false;
+      let sources = rootEl.__agThinkingActiveSources;
+      if (!(sources instanceof Set)) {
+        sources = new Set();
+        rootEl.__agThinkingActiveSources = sources;
+      }
+      if (active) {
+        sources.add(sourceKey);
+        if (rootEl.getAttribute?.(COMPOSER_GLOW_THINKING_ACTIVE_ATTR) !== 'true') {
+          rootEl.setAttribute(COMPOSER_GLOW_THINKING_ACTIVE_ATTR, 'true');
+        }
+        return true;
+      }
+      sources.delete(sourceKey);
+      if (sources.size === 0) {
+        rootEl.removeAttribute?.(COMPOSER_GLOW_THINKING_ACTIVE_ATTR);
+      }
+      return sources.size > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function isThinkingSignalActive(signal) {
+    if (typeof signal === 'boolean') return signal;
+    if (!signal || typeof signal !== 'object') return false;
+    if (signal.aborted === true || signal.failed === true) return false;
+    if (signal.thinking === true || signal.isThinking === true) return true;
+    if (signal.generating === true || signal.isGenerating === true) return true;
+    if (signal.streaming === true || signal.isStreaming === true) return true;
+    const phase = String(signal.phase || signal.streamState || signal.state || signal.status || '').trim().toLowerCase();
+    return phase === 'thinking' || phase === 'generating' || phase === 'streaming' || phase === 'waiting';
+  }
+
+  function isNodeDisplayedNoLayout(node) {
+    if (!node || node.isConnected === false || node.hidden === true) return false;
+    if (node.getAttribute?.('aria-hidden') === 'true') return false;
+    const disp = String(node.style?.display || '').trim().toLowerCase();
+    const vis = String(node.style?.visibility || '').trim().toLowerCase();
+    if (disp === 'none' || vis === 'hidden') return false;
+    return true;
+  }
+
+  function detectStandalonePageActiveNoLayout(doc) {
+    if (!doc) return false;
+    try {
+      const rootEl = doc.documentElement;
+      const bodyEl = doc.body;
+      if (rootEl?.getAttribute?.('data-ag-standalone-page') === 'true') return true;
+      if (rootEl?.getAttribute?.('data-om-fullpage-active') === 'true') return true;
+      if (bodyEl?.getAttribute?.('data-ag-standalone-page') === 'true') return true;
+      if (bodyEl?.getAttribute?.('data-om-fullpage-active') === 'true') return true;
+      if (typeof doc.querySelectorAll !== 'function') return false;
+      const nodes = doc.querySelectorAll(COMPOSER_GLOW_STANDALONE_PAGE_SELECTORS);
+      if (!nodes) return false;
+      for (let i = 0; i < nodes.length; i += 1) {
+        if (isNodeDisplayedNoLayout(nodes[i])) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function detectDomThinkingActiveNoLayout(doc) {
+    if (!doc) return false;
+    try {
+      if (doc.documentElement?.classList?.contains?.('ag-dynbg-thinking')) return true;
+      if (typeof doc.querySelectorAll !== 'function') return false;
+      const activeNodes = doc.querySelectorAll(
+        '[data-testid="thinking-collapsible-trigger"] .animate-shimmer-text, [data-ag-stream-state="thinking"], [data-ag-stream-state="streaming"], [data-ag-stream-state="generating"], [data-testid="stop-button"]'
+      );
+      if (!activeNodes) return false;
+      for (let i = 0; i < activeNodes.length; i += 1) {
+        const node = activeNodes[i];
+        if (!isNodeDisplayedNoLayout(node)) continue;
+        if (node.disabled === true) continue;
+        return true;
+      }
+    } catch { }
+    return false;
+  }
 
   const VALID_STYLES = Object.freeze(['comet', 'ring', 'breathe']);
   const VALID_TRIGGERS = Object.freeze(['on-send', 'has-text', 'on-focus', 'always']);
@@ -2059,14 +2158,11 @@
       if (disposed) return false;
       const cfg = getConfig();
       const reduced = getReducedMotion();
-      const geoAge = nowMs - instState.lastGeoSyncAt;
       const curRootTransform = String(instState.mountedRoot?.style?.transform || '');
       const rootTransformChanged = curRootTransform !== instState.mountedRootInlineTransform;
       if (rootTransformChanged) {
-        instState.geometryDirty = true;
-      }
-      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 2500) {
-        syncGeometry(true, nowMs, !rootTransformChanged);
+        instState.mountedRootInlineTransform = curRootTransform;
+        syncStackingZIndex(true, nowMs);
       }
       const targetVis = computeTargetVisibility();
 
@@ -2442,6 +2538,9 @@
     let throttleTimerId = null;
     let idleSleepTimerId = null;
     let blurCheckTimerId = null;
+    let thinkingIdleTimerId = null;
+    let thinkingActive = false;
+    const thinkingSourceKey = `composer-glow-${++composerGlowThinkingSourceSeq}`;
     let idleSleeping = false;
     let lastFrameMs = 0;
     let lastDrawMs = 0;
@@ -2453,12 +2552,62 @@
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
-    const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
+    const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS;
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
     const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
     const COMPOSER_GLOW_DEEP_SLEEP_MS = 30000;
     const IDLE_SLEEP_ATTR = 'data-ag-idle-sleep';
     const getNowMs = () => (typeof win?.performance?.now === 'function' ? win.performance.now() : (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const clearThinkingIdleTimer = () => {
+      if (thinkingIdleTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(thinkingIdleTimerId);
+        } catch { }
+        thinkingIdleTimerId = null;
+      }
+    };
+    const setThinkingActive = (nextActive) => {
+      const next = Boolean(nextActive);
+      if (disposed) {
+        clearThinkingIdleTimer();
+        thinkingActive = false;
+        syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
+        return false;
+      }
+      if (next) {
+        thinkingActive = true;
+        syncDocThinkingActiveSource(doc, thinkingSourceKey, true);
+        clearThinkingIdleTimer();
+        const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+        if (typeof setTimeoutFn === 'function') {
+          thinkingIdleTimerId = setTimeoutFn(() => {
+            thinkingIdleTimerId = null;
+            if (disposed) return;
+            thinkingActive = false;
+            syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
+          }, COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS);
+        }
+        return true;
+      }
+      clearThinkingIdleTimer();
+      thinkingActive = false;
+      syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
+      return false;
+    };
+    const updateHostSignal = (signal) => {
+      if (disposed) return false;
+      return setThinkingActive(isThinkingSignalActive(signal));
+    };
+    const syncDomThinkingSignal = () => {
+      if (disposed || !doc) return;
+      if (detectDomThinkingActiveNoLayout(doc)) {
+        setThinkingActive(true);
+      } else if (thinkingActive && !doc.documentElement?.classList?.contains?.('ag-dynbg-thinking')) {
+        if (!doc.querySelector?.('[data-ag-stream-state="thinking"], [data-ag-stream-state="streaming"], [data-ag-stream-state="generating"]')) {
+          return;
+        }
+      }
+    };
     const syncIdleSleepAttr = (sleeping) => {
       try {
         const rootEl = doc?.documentElement;
@@ -2549,6 +2698,7 @@
     const metrics = {
       rafCallbackCount: 0,
       drawCount: 0,
+      skippedFramesCount: 0,
       wakeCount: 0,
       lastWakeReason: '',
       frameIntervalsMs: [],
@@ -2570,9 +2720,12 @@
       return Boolean(reducedMotionActive);
     }
 
-    function isHostOverlayBlocking() {
+    function isStandalonePageBlocking() {
+      return detectStandalonePageActiveNoLayout(doc);
+    }
 
-      if (chatViewHidden) return true;
+    function isHostOverlayBlocking() {
+      if (chatViewHidden || isStandalonePageBlocking()) return true;
       return Boolean(hostOverlayHidden && !(config.enabled && config.trigger === 'always'));
     }
 
@@ -2633,6 +2786,7 @@
       metrics.rafCallbackCount += 1;
 
       if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+        cancelLoop();
         for (const inst of instances.values()) inst.forceStopAndHide();
         lastFrameMs = 0;
         lastDrawMs = 0;
@@ -2646,6 +2800,7 @@
       }
       lastRawRafMs = ts;
       const isBurst = anyInstanceActiveBurst();
+      const thinkingNow = thinkingActive || doc?.documentElement?.getAttribute?.(COMPOSER_GLOW_THINKING_ACTIVE_ATTR) === 'true';
       if (lastUserInteractionMs <= 0) lastUserInteractionMs = ts;
       if (isBurst || lastActiveMs <= 0) {
         lastActiveMs = ts;
@@ -2653,10 +2808,12 @@
       }
       const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
       const isDeepSleep = idleSleeping || (!isBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS);
-      const targetIntervalMs = isBurst
+      const baseIntervalMs = (isBurst || thinkingNow)
         ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
         : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
-      if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
+      const targetIntervalMs = Math.max(COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS, baseIntervalMs);
+      if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < targetIntervalMs) {
+        metrics.skippedFramesCount += 1;
         if (isDeepSleep) {
           enterIdleSleep();
         } else if (anyInstanceNeedsTick()) {
@@ -2666,7 +2823,7 @@
         return;
       }
 
-      let dtSec = 0.016;
+      let dtSec = 0.033;
       if (lastFrameMs > 0) {
         const deltaMs = ts - lastFrameMs;
         if (deltaMs > 0 && deltaMs < 1000) {
@@ -2687,7 +2844,7 @@
       if (anyInstanceNeedsTick() && !shouldSleepStatic) {
         const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
           ? 0
-          : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) + 2);
+          : Math.max(COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) + 2);
         scheduleNextFrame(nextDelay);
       } else {
         if (shouldSleepStatic) {
@@ -2855,6 +3012,7 @@
 
       const domSendPref = detectSendKeyFromNativeSettingsDom(doc);
       if (domSendPref) hostSendKeyPref = domSendPref;
+      syncDomThinkingSignal();
 
       const blockedByOverlay = isHostOverlayBlocking();
       const foundShells = blockedByOverlay ? [] : discoverComposerShells(doc, win, { getExtraComposers });
@@ -3243,6 +3401,9 @@
       started = false;
       clearIdleSleepTimer();
       clearBlurCheckTimer();
+      clearThinkingIdleTimer();
+      thinkingActive = false;
+      syncDocThinkingActiveSource(doc, thinkingSourceKey, false);
       idleSleeping = false;
       try { doc?.documentElement?.removeAttribute?.(IDLE_SLEEP_ATTR); } catch { }
       cancelLoop();
@@ -3301,6 +3462,10 @@
         idleTimerActive: idleSleepTimerId !== null,
         blurTimerActive: blurCheckTimerId !== null,
         idleSleeping: Boolean(idleSleeping),
+        thinkingActive: Boolean(thinkingActive),
+        standalonePageActive: isStandalonePageBlocking(),
+        minFrameIntervalMs: COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS,
+        skippedFramesCount: metrics.skippedFramesCount,
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
         wakeCount: metrics.wakeCount,
@@ -3322,6 +3487,7 @@
     function resetMetrics() {
       metrics.rafCallbackCount = 0;
       metrics.drawCount = 0;
+      metrics.skippedFramesCount = 0;
       metrics.wakeCount = 0;
       metrics.frameIntervalsMs = [];
       metrics.startedAtMs = Date.now();
@@ -3335,6 +3501,8 @@
       getConfig: () => ({ ...config, weights: { ...config.weights } }),
       setHostOverlayHidden,
       setChatViewHidden,
+      setThinkingActive,
+      updateHostSignal,
       notifyThemeChange,
       wake,
       getMetrics,
@@ -3391,6 +3559,7 @@
     let rafId = null;
     let resizeRafId = null;
     let lastFrameMs = 0;
+    let lastDrawMs = 0;
     let resizeObserver = null;
     let reducedMotionMql = null;
     let reducedMotionActive = false;
@@ -3534,6 +3703,7 @@
         rafId = null;
       }
       lastFrameMs = 0;
+      lastDrawMs = 0;
     }
 
     function hideImmediate() {
@@ -3664,15 +3834,22 @@
         pState.sendActive = false;
         hideImmediate();
         lastFrameMs = 0;
+        lastDrawMs = 0;
         return;
       }
-      if (!syncGeometry()) {
+      if (pState.width < 20 || pState.height < 20) {
         lastFrameMs = 0;
+        lastDrawMs = 0;
         return;
       }
       const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const dtSec = lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (ts - lastFrameMs) / 1000)) : 0.016;
+      if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS) {
+        if (needsTick()) scheduleNext();
+        return;
+      }
+      const dtSec = lastFrameMs > 0 ? Math.min(0.1, Math.max(0.001, (ts - lastFrameMs) / 1000)) : 0.033;
       lastFrameMs = ts;
+      lastDrawMs = ts;
 
       pState.visibility = reducedMotionActive ? 1 : Math.min(1, pState.visibility + (1 - pState.visibility) * Math.min(1, dtSec * 8.0) + 0.02);
       let arcFrac = config.arcRatio;
@@ -3969,6 +4146,9 @@
     COMPOSER_GLOW_PAD_CSS,
     COMPOSER_GLOW_EDGE_FADE_CSS,
     COMPOSER_GLOW_LAYOUT_PULSE_MS,
+    COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS,
+    COMPOSER_GLOW_THINKING_ACTIVE_ATTR,
+    COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS,
     COMPOSER_GLOW_STORAGE_KEY,
     COMPOSER_GLOW_PRESETS,
     COMPOSER_GLOW_BOUNDS,
