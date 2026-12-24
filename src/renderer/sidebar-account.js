@@ -180,6 +180,7 @@ function createSidebarAccountController(deps = {}) {
   let languageViewOpen = false;
   let languageWheelCtrl = null;
   let quotaCardOpen = false;
+  let quotaCardOpener = null;
   let hoveredQuotaArc = null;
   let lastDualQuota = null;
   let lastPlanInfo = { text: '', fullText: '', isUltra: false, unknown: true };
@@ -2022,9 +2023,20 @@ ${sharedTierBadgeCss}
   will-change: transform, width, height, opacity;
 }
 
+.sa-opt-row {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
 .sa-opt {
   position: relative;
   z-index: 2;
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
   padding: 7px 8px;
   border-radius: 8px;
@@ -2039,6 +2051,13 @@ ${sharedTierBadgeCss}
   outline: none;
   transition: color 140ms ease, transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
+.sa-opt-row.has-reauth .sa-opt {
+  padding-right: 4px;
+}
+.sa-opt-row.has-reauth:not(.is-switching) .sa-opt-check {
+  display: none;
+}
+.sa-opt:hover { color: var(--sa-text); }
 .sa-opt:active { transform: scale(0.98); }
 .sa-opt:focus-visible { outline: 2px solid var(--sa-accent-border); outline-offset: -2px; }
 .sa-opt.is-active {
@@ -2132,22 +2151,35 @@ ${sharedTierBadgeCss}
   flex-shrink: 0;
 }
 .sa-opt-reauth-inline {
+  position: relative;
+  z-index: 3;
   appearance: none;
-  margin-left: auto;
-  padding: 2px 7px;
+  margin: 0 6px 0 2px;
+  padding: 3px 7px;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--sa-accent-text) 38%, transparent);
   background: color-mix(in srgb, var(--sa-accent-text) 12%, transparent);
   color: var(--sa-accent-text);
+  font: inherit;
   font-size: 10px;
   font-weight: 450;
   line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  outline: none;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 .sa-opt-reauth-inline:hover {
   background: color-mix(in srgb, var(--sa-accent-text) 22%, transparent);
+  border-color: color-mix(in srgb, var(--sa-accent-text) 56%, transparent);
+}
+.sa-opt-reauth-inline:active {
+  transform: scale(0.96);
+}
+.sa-opt-reauth-inline:focus-visible {
+  outline: 2px solid var(--sa-accent-border);
+  outline-offset: 1px;
 }
 .sa-feedback-actions-row {
   display: flex;
@@ -2764,7 +2796,7 @@ ${sharedTierBadgeCss}
 
 @media (prefers-reduced-motion: reduce) {
   .sa-trigger, .sa-avatar-btn, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
-  .sa-opt, .sa-opt.is-switching, .sa-opt.is-switching .sa-opt-check svg,
+  .sa-opt-row, .sa-opt, .sa-opt-reauth-inline, .sa-opt.is-switching, .sa-opt.is-switching .sa-opt-check svg,
   .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
   .sa-action.is-spinning svg, .sa-action.is-spin-once svg,
@@ -2962,13 +2994,19 @@ ${sharedTierBadgeCss}
     const listEl = getPopEl('ag-sa-list');
     const pill = getPopEl('ag-sa-hover-pill');
     if (!listEl || !pill) return;
-    if (!targetEl || !menuOpen || !listEl.contains(targetEl) || !targetEl.classList?.contains?.('sa-opt')) {
+    const pillTarget = targetEl?.closest?.('.sa-opt-row') || targetEl;
+    const isValidTarget = Boolean(
+      pillTarget
+      && listEl.contains(pillTarget)
+      && (pillTarget.classList?.contains?.('sa-opt-row') || pillTarget.classList?.contains?.('sa-opt'))
+    );
+    if (!targetEl || !menuOpen || !isValidTarget) {
       pill.style.opacity = '0';
       activeHoverEl = null;
       return;
     }
     try {
-      const box = computeRelativeBoxInList(listEl, targetEl);
+      const box = computeRelativeBoxInList(listEl, pillTarget);
       if (!box) {
         pill.style.opacity = '0';
         return;
@@ -2981,7 +3019,7 @@ ${sharedTierBadgeCss}
       pill.style.width = `${box.w}px`;
       pill.style.height = `${box.h}px`;
       pill.style.opacity = '1';
-      activeHoverEl = targetEl;
+      activeHoverEl = pillTarget;
       pillReady = true;
     } catch { }
   }
@@ -3004,7 +3042,7 @@ ${sharedTierBadgeCss}
 
   function applyStaggerRevealToMenuItems() {
     if (!shadowRoot || prefersReducedMotion()) return;
-    const items = popQueryAll('#ag-sa-list .sa-opt, #ag-sa-footer .sa-action');
+    const items = popQueryAll('#ag-sa-list .sa-opt-row, #ag-sa-footer .sa-action');
     for (let i = 0; i < items.length; i++) {
       const node = items[i];
       node.classList.remove('sa-anim-item-reveal');
@@ -3109,14 +3147,17 @@ ${sharedTierBadgeCss}
           const vh = window.innerHeight || 800;
           const popW = Math.max(220, pop.offsetWidth || 244);
           const left = Math.max(8, Math.min(vw - popW - 8, Math.round(r.left)));
-          const bottom = Math.max(8, Math.round(vh - r.top + 8));
+          const pRect = pop.getBoundingClientRect?.();
+          const pw = Math.max(popW, Math.round(pRect?.width || popW));
+          const ph = Math.max(120, Math.round(pRect?.height || pop.offsetHeight || 180));
+          let bottom = Math.max(8, Math.round(vh - r.top + 8));
+          if (vh - bottom - ph < 8) {
+            bottom = Math.max(8, Math.min(bottom, vh - ph - 8));
+          }
           pop.style.left = `${left}px`;
           pop.style.bottom = `${bottom}px`;
           pop.style.top = 'auto';
           if (popoverHostEl) {
-            const pRect = pop.getBoundingClientRect?.();
-            const pw = Math.max(popW, Math.round(pRect?.width || popW));
-            const ph = Math.max(120, Math.round(pRect?.height || 180));
             popoverHostEl.style.left = `${left}px`;
             popoverHostEl.style.top = `${Math.max(8, vh - bottom - ph)}px`;
             popoverHostEl.style.bottom = 'auto';
@@ -3135,7 +3176,10 @@ ${sharedTierBadgeCss}
       pop.classList.add('is-open');
     }
     applyStaggerRevealToMenuItems();
-    const initialActiveOpt = popQuery('#ag-sa-list .sa-opt.is-active') || popQuery('#ag-sa-list .sa-opt');
+    const initialActiveOpt = popQuery('#ag-sa-list .sa-opt-row.is-active')
+      || popQuery('#ag-sa-list .sa-opt-row')
+      || popQuery('#ag-sa-list .sa-opt.is-active')
+      || popQuery('#ag-sa-list .sa-opt');
     if (initialActiveOpt) {
       updateMagneticPill(initialActiveOpt, false);
     }
@@ -3565,7 +3609,7 @@ ${sharedTierBadgeCss}
     } catch { }
   }
 
-  function openQuotaCard() {
+  function openQuotaCard(opts = {}) {
     if (disposed) return false;
     const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
     if (!ringBtn || ringBtn.hidden) return false;
@@ -3577,6 +3621,7 @@ ${sharedTierBadgeCss}
     }
     if (menuOpen) closeMenu(false, true);
     hideQuotaTooltip();
+    quotaCardOpener = opts?.opener || shadowRoot?.activeElement || ringBtn;
     quotaCardOpen = true;
     setAttrIfChanged(ringBtn, 'aria-expanded', 'true');
     if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
@@ -3594,6 +3639,13 @@ ${sharedTierBadgeCss}
     positionQuotaCard();
     void card.offsetWidth;
     card.classList.add('is-open');
+    if (opts?.focusCard || opts?.fromKeyboard || opts?.keyboard) {
+      const firstFocusable = card.querySelector?.('button:not([disabled]):not([hidden]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+        || getQuotaEl('ag-sa-quota-manage-btn');
+      if (firstFocusable && typeof firstFocusable.focus === 'function') {
+        try { firstFocusable.focus({ preventScroll: true }); } catch { try { firstFocusable.focus(); } catch { } }
+      }
+    }
     return true;
   }
 
@@ -3604,9 +3656,11 @@ ${sharedTierBadgeCss}
     }
     quotaCardOpen = false;
     const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    const focusTarget = (quotaCardOpener && quotaCardOpener.isConnected !== false ? quotaCardOpener : null) || ringBtn;
+    quotaCardOpener = null;
     if (ringBtn) setAttrIfChanged(ringBtn, 'aria-expanded', 'false');
-    if (restoreFocus && ringBtn && typeof ringBtn.focus === 'function') {
-      try { ringBtn.focus({ preventScroll: true }); } catch { ringBtn.focus(); }
+    if (restoreFocus && focusTarget && typeof focusTarget.focus === 'function') {
+      try { focusTarget.focus({ preventScroll: true }); } catch { try { focusTarget.focus(); } catch { } }
     }
     const card = getQuotaEl('ag-sa-quota-card');
     const finishQuotaHide = () => {
@@ -4112,6 +4166,13 @@ ${sharedTierBadgeCss}
             const isPendingRestartThis = Boolean(acc.pendingRestartTarget);
             const isEffectiveActive = Boolean(acc.isActive && !isPendingRestartThis);
             const isSwitchingThis = Boolean(switchingEmail && normAccEmail && switchingEmail === normAccEmail);
+            const missingCred = !acc.hasRefreshToken;
+            const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
+            const showInlineReauthBtn = Boolean(needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function');
+            const row = doc.createElement('div');
+            row.className = `sa-opt-row${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}${showInlineReauthBtn ? ' has-reauth' : ''}`;
+            row.setAttribute('role', 'presentation');
+            row.setAttribute('data-sa-magnetic', 'true');
             const btn = doc.createElement('button');
             btn.type = 'button';
             btn.className = `sa-opt${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}`;
@@ -4161,8 +4222,6 @@ ${sharedTierBadgeCss}
               pendTag.textContent = t('accounts.pendingRestartTag') || '待重启生效';
               top.appendChild(pendTag);
             }
-            const missingCred = !acc.hasRefreshToken;
-            const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
             if (needsReauthBadge) {
               const authTag = doc.createElement('span');
               authTag.className = 'sa-opt-auth-tag';
@@ -4199,26 +4258,6 @@ ${sharedTierBadgeCss}
             qTxt.textContent = qInfo.text;
             if (qInfo.text) qTxt.title = qInfo.text;
             qRow.appendChild(qTxt);
-            if (needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function') {
-              const reauthInline = doc.createElement('span');
-              reauthInline.className = 'sa-opt-reauth-inline';
-              reauthInline.setAttribute('role', 'button');
-              reauthInline.setAttribute('tabindex', '0');
-              reauthInline.setAttribute('data-sa-reauth-btn', 'true');
-              reauthInline.textContent = t('accounts.reauthOAuthBtn');
-              reauthInline.addEventListener('click', (ev) => {
-                ev?.stopPropagation?.();
-                void runAddOrReauthAction();
-              });
-              reauthInline.addEventListener('keydown', (ev) => {
-                if (ev?.key === 'Enter' || ev?.key === ' ') {
-                  ev.preventDefault?.();
-                  ev.stopPropagation?.();
-                  void runAddOrReauthAction();
-                }
-              });
-              qRow.appendChild(reauthInline);
-            }
 
             info.appendChild(top);
             info.appendChild(em);
@@ -4254,7 +4293,25 @@ ${sharedTierBadgeCss}
               void executeDirectSwitch(acc);
             });
 
-            listEl.appendChild(btn);
+            row.appendChild(btn);
+            if (showInlineReauthBtn) {
+              const reauthInline = doc.createElement('button');
+              reauthInline.type = 'button';
+              reauthInline.className = 'sa-opt-reauth-inline';
+              reauthInline.setAttribute('data-sa-reauth-btn', 'true');
+              reauthInline.setAttribute('data-account-id', acc.accountId || acc.email || '');
+              reauthInline.setAttribute('data-account-email', acc.email || '');
+              const reauthLabel = t('accounts.reauthOAuthBtn');
+              reauthInline.textContent = reauthLabel;
+              reauthInline.setAttribute('aria-label', `${reauthLabel} ${accDispName}`);
+              reauthInline.addEventListener('click', (ev) => {
+                ev?.stopPropagation?.();
+                void runAddOrReauthAction();
+              });
+              row.appendChild(reauthInline);
+            }
+
+            listEl.appendChild(row);
           }
         }
         if (prevScrollTop > 0) listEl.scrollTop = prevScrollTop;
@@ -4414,6 +4471,8 @@ ${sharedTierBadgeCss}
     let lastHandledEndEv = null;
     let winMoveHandler = null;
     let winUpHandler = null;
+    let winCancelHandler = null;
+    let winBlurHandler = null;
     let arrowAngle = 0;
     let lastIdx = -1;
     let destroyed = false;
@@ -4499,6 +4558,16 @@ ${sharedTierBadgeCss}
       if (centerIdx >= 0 && centerIdx !== lastIdx && items[centerIdx]) {
         lastIdx = centerIdx;
         updatePill(items[centerIdx]);
+      }
+      if (vpEl) {
+        const activeNode = centerIdx >= 0 ? nodes[centerIdx] : null;
+        if (activeNode && activeNode.id) {
+          if (vpEl.getAttribute?.('aria-activedescendant') !== activeNode.id) {
+            vpEl.setAttribute('aria-activedescendant', activeNode.id);
+          }
+        } else {
+          vpEl.removeAttribute?.('aria-activedescendant');
+        }
       }
       const targetAngle = clamp(vel * 38, -28, 28);
       arrowAngle += (targetAngle - arrowAngle) * 0.24;
@@ -4644,18 +4713,23 @@ ${sharedTierBadgeCss}
       const targetWin = win || doc;
       if (targetWin && typeof targetWin.removeEventListener === 'function') {
         if (winMoveHandler) { try { targetWin.removeEventListener('pointermove', winMoveHandler); } catch { } }
-        if (winUpHandler) {
-          try { targetWin.removeEventListener('pointerup', winUpHandler); } catch { }
-          try { targetWin.removeEventListener('pointercancel', winUpHandler); } catch { }
-        }
+        if (winUpHandler) { try { targetWin.removeEventListener('pointerup', winUpHandler); } catch { } }
+        if (winCancelHandler) { try { targetWin.removeEventListener('pointercancel', winCancelHandler); } catch { } }
+        if (winBlurHandler) { try { targetWin.removeEventListener('blur', winBlurHandler); } catch { } }
       }
       winMoveHandler = null;
       winUpHandler = null;
+      winCancelHandler = null;
+      winBlurHandler = null;
     };
 
     const handlePointerMove = (e) => {
       if (!dragging || !e || lastHandledMoveEv === e) return;
       if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      if (typeof e.buttons === 'number' && e.buttons === 0) {
+        handlePointerEnd(e, true);
+        return;
+      }
       lastHandledMoveEv = e;
       const cy = Number(e.clientY) || 0;
       const cx = Number(e.clientX) || 0;
@@ -4683,11 +4757,17 @@ ${sharedTierBadgeCss}
       requestFrameRender();
     };
 
-    const handlePointerEnd = (e) => {
+    const handlePointerEnd = (e, abortDrag = false) => {
       if (!dragging) return;
       if (e && lastHandledEndEv === e) return;
       if (e && activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
       lastHandledEndEv = e || null;
+      const isAborted = Boolean(
+        abortDrag
+        || e?.type === 'pointercancel'
+        || e?.type === 'lostpointercapture'
+        || e?.type === 'blur'
+      );
       const pid = activePointerId;
       const hadCap = hasPointerCapture;
       const hitIdx = downItemIdx;
@@ -4705,7 +4785,7 @@ ${sharedTierBadgeCss}
       vpEl?.classList?.remove?.('is-dragging');
       dotEl?.classList?.remove?.('is-visible');
       opts.onPointerActivity?.('end');
-      if (wasDragMoved) {
+      if (isAborted || wasDragMoved) {
         suppressItemClickUntil = Date.now() + 260;
       } else if (hitIdx !== null && hitIdx >= 0 && hitIdx < items.length) {
         suppressItemClickUntil = Date.now() + 260;
@@ -4752,6 +4832,7 @@ ${sharedTierBadgeCss}
       if (!items.length) {
         if (emptyEl) emptyEl.hidden = false;
         if (pillEl) pillEl.hidden = true;
+        vpEl?.removeAttribute?.('aria-activedescendant');
         return;
       }
       if (emptyEl) emptyEl.hidden = true;
@@ -4761,6 +4842,10 @@ ${sharedTierBadgeCss}
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = 'sa-lw-item';
+        const safeCodeId = String(item.code || idx).replace(/[^a-zA-Z0-9_-]/g, '_');
+        btn.id = `ag-sa-lw-opt-${idx}-${safeCodeId}`;
+        btn.tabIndex = -1;
+        btn.setAttribute('tabindex', '-1');
         btn.setAttribute('role', 'option');
         btn.setAttribute('data-lang-code', item.code);
         btn.setAttribute('data-flag-code', item.flagCode);
@@ -4840,6 +4925,12 @@ ${sharedTierBadgeCss}
       const rawIdx = hitItem?.getAttribute?.('data-wheel-index');
       downItemIdx = (rawIdx !== null && rawIdx !== undefined && rawIdx !== '') ? Number(rawIdx) : null;
       activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+      if (activePointerId !== null && typeof vpEl.setPointerCapture === 'function') {
+        try {
+          vpEl.setPointerCapture(activePointerId);
+          hasPointerCapture = true;
+        } catch { }
+      }
       targetPos = null;
       vel = 0;
       velSamples = [];
@@ -4851,16 +4942,24 @@ ${sharedTierBadgeCss}
       const targetWin = win || doc;
       if (targetWin && typeof targetWin.addEventListener === 'function') {
         winMoveHandler = (ev) => handlePointerMove(ev);
-        winUpHandler = (ev) => handlePointerEnd(ev);
+        winUpHandler = (ev) => handlePointerEnd(ev, false);
+        winCancelHandler = (ev) => handlePointerEnd(ev, true);
+        winBlurHandler = (ev) => {
+          if (dragging) handlePointerEnd(ev, true);
+        };
         targetWin.addEventListener('pointermove', winMoveHandler);
         targetWin.addEventListener('pointerup', winUpHandler);
-        targetWin.addEventListener('pointercancel', winUpHandler);
+        targetWin.addEventListener('pointercancel', winCancelHandler);
+        targetWin.addEventListener('blur', winBlurHandler);
       }
       moveDot(Number(e.clientX) || 0, Number(e.clientY) || 0, true);
     });
     vpEl?.addEventListener('pointermove', handlePointerMove);
-    vpEl?.addEventListener('pointerup', handlePointerEnd);
-    vpEl?.addEventListener('pointercancel', handlePointerEnd);
+    vpEl?.addEventListener('pointerup', (e) => handlePointerEnd(e, false));
+    vpEl?.addEventListener('pointercancel', (e) => handlePointerEnd(e, true));
+    vpEl?.addEventListener('lostpointercapture', (e) => {
+      if (dragging) handlePointerEnd(e, true);
+    });
     vpEl?.addEventListener('keydown', handleKeydown);
 
     refreshList(current);
@@ -5016,7 +5115,7 @@ ${sharedTierBadgeCss}
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault?.();
           if (quotaCardOpen) closeQuotaCard(false);
-          else openQuotaCard();
+          else openQuotaCard({ focusCard: true, opener: quotaRingBtn });
         } else if (ev.key === 'Escape' && quotaCardOpen) {
           ev.preventDefault?.();
           closeQuotaCard(true);
@@ -5050,9 +5149,12 @@ ${sharedTierBadgeCss}
     const listEl = getPopEl('ag-sa-list');
     const handleMagneticHit = (ev) => {
       if (!menuOpen) return;
-      const hit = ev.target && ev.target.closest ? ev.target.closest('.sa-opt[data-sa-magnetic="true"]') : null;
-      if (hit && listEl?.contains(hit) && hit !== activeHoverEl && !hit.disabled) {
-        updateMagneticPill(hit, true);
+      const hit = ev.target && ev.target.closest
+        ? ev.target.closest('.sa-opt-row[data-sa-magnetic="true"], .sa-opt[data-sa-magnetic="true"]')
+        : null;
+      const targetRow = hit?.closest?.('.sa-opt-row') || hit;
+      if (targetRow && listEl?.contains(targetRow) && targetRow !== activeHoverEl && !hit?.disabled) {
+        updateMagneticPill(targetRow, true);
       }
     };
     listEl?.addEventListener('mousemove', handleMagneticHit);
@@ -5098,7 +5200,10 @@ ${sharedTierBadgeCss}
         else nextIdx = curIdx <= 0 ? items.length - 1 : curIdx - 1;
         const nextBtn = items[nextIdx];
         nextBtn?.focus?.();
-        if (nextBtn && nextBtn.classList?.contains?.('sa-opt')) {
+        const nextRow = nextBtn?.closest?.('.sa-opt-row');
+        if (nextRow) {
+          updateMagneticPill(nextRow, true);
+        } else if (nextBtn && nextBtn.classList?.contains?.('sa-opt')) {
           updateMagneticPill(nextBtn, true);
         } else {
           updateMagneticPill(null, false);
