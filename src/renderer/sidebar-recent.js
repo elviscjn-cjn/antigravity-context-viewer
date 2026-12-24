@@ -1520,12 +1520,21 @@
     let sectionEl = null;
     let submenuEl = null;
     let submenuAnchorEl = null;
+    let submenuReturnFocusEl = null;
     let submenuNativeMenuEl = null;
     let submenuSource = '';
     let submenuCloseTimer = null;
     let submenuOpenTimer = null;
+    let detachedWatchdogTimer = null;
+    let detachedEnteredAt = 0;
     let lastSubmenuInteractAt = 0;
     let submenuPointerActive = false;
+    const detachedIdleMs = Number.isFinite(Number(options.detachedSubmenuIdleMs))
+      ? Math.max(40, Number(options.detachedSubmenuIdleMs))
+      : 8000;
+    const detachedMaxMs = Number.isFinite(Number(options.detachedSubmenuMaxMs))
+      ? Math.max(detachedIdleMs, Number(options.detachedSubmenuMaxMs))
+      : 20000;
     let nativeAutoPinDetected = false;
     let statusFilterYieldActive = false;
     let lastRenderSig = '';
@@ -1690,7 +1699,7 @@
         const wss = st.workspaces || null;
         const activeWs = st.activeWorkspace || null;
         const activeWsKey = `${ws?.activeWorkspaceUri || ws?.currentWorkspaceUri || wss?.activeWorkspaceUri || activeWs?.uri || activeWs?.path || ''}|${ws?.activeWorkspaceName || activeWs?.name || activeWs?.label || ''}`;
-        const routePath = String(win?.location?.pathname || '');
+        const routePath = `${String(win?.location?.pathname || '')}${String(win?.location?.search || '')}|${resolveCurrentActiveRouteId()}`;
         const activeCid = String(
           st.activeCascadeId
           || st.currentCascadeId
@@ -1794,6 +1803,9 @@
             nextSnap.inPlaceDigest = lastReduxSnap.inPlaceDigest;
           }
           lastReduxSnap = nextSnap;
+          if (typeof AGSidebarStatus !== 'undefined' && typeof AGSidebarStatus.invalidateHostSidebarContextCache === 'function') {
+            AGSidebarStatus.invalidateHostSidebarContextCache(doc);
+          }
           scheduleReduxSync();
         });
         unsubscribeRedux = typeof unsub === 'function' ? unsub : null;
@@ -1801,6 +1813,69 @@
         boundReduxStore = null;
         unsubscribeRedux = null;
         lastReduxSnap = null;
+      }
+    }
+
+    function clearDetachedWatchdogTimer() {
+      if (detachedWatchdogTimer !== null) {
+        try { clearTimeoutFn(detachedWatchdogTimer); } catch { }
+        detachedWatchdogTimer = null;
+      }
+    }
+
+    function checkDetachedWatchdog() {
+      if (disposed || !started || !submenuEl || submenuEl.isConnected === false || submenuSource !== 'detached-native') {
+        clearDetachedWatchdogTimer();
+        return;
+      }
+      const now = Date.now();
+      const maxRemaining = (detachedEnteredAt + detachedMaxMs) - now;
+      if (maxRemaining <= 0) {
+        closeSubmenu();
+        return;
+      }
+      if (submenuPointerActive) {
+        scheduleDetachedWatchdog();
+        return;
+      }
+      const idleBase = Math.max(lastSubmenuInteractAt, detachedEnteredAt);
+      const idleRemaining = (idleBase + detachedIdleMs) - now;
+      if (idleRemaining <= 0) {
+        closeSubmenu();
+        return;
+      }
+      scheduleDetachedWatchdog();
+    }
+
+    function scheduleDetachedWatchdog() {
+      clearDetachedWatchdogTimer();
+      if (disposed || !started || !submenuEl || submenuEl.isConnected === false || submenuSource !== 'detached-native') {
+        return;
+      }
+      const now = Date.now();
+      const maxRemaining = (detachedEnteredAt + detachedMaxMs) - now;
+      if (maxRemaining <= 0) {
+        closeSubmenu();
+        return;
+      }
+      let delay;
+      if (submenuPointerActive) {
+        delay = Math.min(maxRemaining, Math.max(20, Math.min(detachedIdleMs, 250)));
+      } else {
+        const idleBase = Math.max(lastSubmenuInteractAt, detachedEnteredAt);
+        const idleRemaining = (idleBase + detachedIdleMs) - now;
+        if (idleRemaining <= 0) {
+          closeSubmenu();
+          return;
+        }
+        delay = Math.min(maxRemaining, idleRemaining);
+      }
+      detachedWatchdogTimer = setTimeoutFn(() => {
+        detachedWatchdogTimer = null;
+        checkDetachedWatchdog();
+      }, Math.max(10, Math.round(delay)));
+      if (detachedWatchdogTimer && typeof detachedWatchdogTimer.unref === 'function') {
+        try { detachedWatchdogTimer.unref(); } catch { }
       }
     }
 
@@ -1813,6 +1888,7 @@
         try { clearTimeoutFn(submenuOpenTimer); } catch { }
         submenuOpenTimer = null;
       }
+      clearDetachedWatchdogTimer();
     }
 
     function clearActionTimers() {
@@ -1833,7 +1909,23 @@
     }
 
     function resolveCurrentActiveRouteId() {
+      if (typeof AGSidebarStatus !== 'undefined' && typeof AGSidebarStatus.resolveActiveRouteSessionId === 'function') {
+        return AGSidebarStatus.resolveActiveRouteSessionId(win);
+      }
       try {
+        const searchStr = String(win?.location?.search || '');
+        if (searchStr) {
+          const params = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
+          let focused = String(params.get('focused') || '').trim();
+          if (focused.length >= 2 && focused.startsWith('"') && focused.endsWith('"')) {
+            try { focused = String(JSON.parse(focused) || '').trim(); } catch { }
+          }
+          if (focused === '_new') return '';
+          if (focused) {
+            try { focused = decodeURIComponent(focused); } catch { }
+            return normalizeSessionIdKey(focused);
+          }
+        }
         const pathname = String(win?.location?.pathname || '');
         const m = pathname.match(/\/c\/([^/?#+]+)/i);
         return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) : '';
@@ -2160,9 +2252,121 @@
       return false;
     }
 
-    function closeSubmenu() {
+    const SUBMENU_FOCUSABLE_SELECTOR = 'button, [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+
+    function getSubmenuFocusableItems(panel) {
+      if (!panel || typeof panel.querySelectorAll !== 'function') return [];
+      return Array.from(panel.querySelectorAll(SUBMENU_FOCUSABLE_SELECTOR) || []).filter((el) => {
+        if (!el || el.disabled === true || el.hidden === true) return false;
+        if (el.getAttribute?.('aria-disabled') === 'true') return false;
+        return true;
+      });
+    }
+
+    function focusElementSafely(el) {
+      if (!el || typeof el.focus !== 'function') return false;
+      try {
+        el.focus({ preventScroll: true });
+        return true;
+      } catch {
+        try {
+          el.focus();
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    }
+
+    function focusFirstSubmenuItem(panel) {
+      if (!panel) return false;
+      const items = getSubmenuFocusableItems(panel);
+      if (items.length > 0) {
+        return focusElementSafely(items[0]);
+      }
+      return focusElementSafely(panel);
+    }
+
+    function handleSubmenuKeyDown(ev) {
+      if (disposed || !started || !submenuEl || submenuEl.isConnected === false || !ev) return false;
+      if (ev.__agSbrKeyHandled) return false;
+      const key = String(ev.key || '');
+      if (key === 'Escape') {
+        ev.__agSbrKeyHandled = true;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        closeSubmenu({ restoreFocus: true });
+        return true;
+      }
+      if (key === 'ArrowLeft' && submenuSource === 'native-menu') {
+        const tgt = ev.target;
+        const activeEl = doc?.activeElement || null;
+        const inside = Boolean(
+          (tgt && (tgt === submenuEl || submenuEl.contains?.(tgt)))
+          || (activeEl && (activeEl === submenuEl || submenuEl.contains?.(activeEl)))
+        );
+        if (inside) {
+          ev.__agSbrKeyHandled = true;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          closeSubmenu({ restoreFocus: true });
+          return true;
+        }
+      }
+      if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') {
+        return false;
+      }
+      const tgt = ev.target;
+      const activeEl = doc?.activeElement || null;
+      const inside = Boolean(
+        (tgt && (tgt === submenuEl || submenuEl.contains?.(tgt)))
+        || (activeEl && (activeEl === submenuEl || submenuEl.contains?.(activeEl)))
+      );
+      if (!inside) return false;
+      const items = getSubmenuFocusableItems(submenuEl);
+      if (items.length === 0) return false;
+      ev.__agSbrKeyHandled = true;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      ev.stopImmediatePropagation?.();
+      lastSubmenuInteractAt = Date.now();
+      if (submenuSource === 'detached-native') {
+        scheduleDetachedWatchdog();
+      }
+      if (key === 'Home') {
+        focusElementSafely(items[0]);
+        return true;
+      }
+      if (key === 'End') {
+        focusElementSafely(items[items.length - 1]);
+        return true;
+      }
+      const currentEl = (activeEl && items.includes(activeEl))
+        ? activeEl
+        : ((tgt && items.includes(tgt)) ? tgt : null);
+      const curIdx = currentEl ? items.indexOf(currentEl) : -1;
+      let nextIdx;
+      if (key === 'ArrowDown') {
+        nextIdx = curIdx === -1 ? 0 : (curIdx + 1) % items.length;
+      } else {
+        nextIdx = curIdx === -1 ? (items.length - 1) : (curIdx - 1 + items.length) % items.length;
+      }
+      focusElementSafely(items[nextIdx]);
+      return true;
+    }
+
+    function closeSubmenu(opts = null) {
+      const shouldRestoreFocus = Boolean(opts && opts.restoreFocus === true);
+      const returnTarget = (submenuAnchorEl && submenuAnchorEl.isConnected !== false)
+        ? submenuAnchorEl
+        : (submenuReturnFocusEl && submenuReturnFocusEl.isConnected !== false
+          ? submenuReturnFocusEl
+          : (sectionEl?.querySelector?.(`[data-testid="${CONFIG_TRIGGER_TESTID}"]`) || null));
       clearSubmenuTimers();
       submenuPointerActive = false;
+      detachedEnteredAt = 0;
       if (submenuAnchorEl && typeof submenuAnchorEl.setAttribute === 'function') {
         try { submenuAnchorEl.setAttribute('aria-expanded', 'false'); } catch { }
       }
@@ -2171,8 +2375,12 @@
         submenuEl = null;
       }
       submenuAnchorEl = null;
+      submenuReturnFocusEl = null;
       submenuNativeMenuEl = null;
       submenuSource = '';
+      if (shouldRestoreFocus && returnTarget && returnTarget.isConnected !== false) {
+        focusElementSafely(returnTarget);
+      }
     }
 
     function resolveSidebarRightEdge(anchorEl) {
@@ -2298,6 +2506,10 @@
     function renderSubmenuContent(panel) {
       if (!panel || !doc) return;
       const prevScrollTop = Number(panel.scrollTop || 0);
+      const activeBefore = doc.activeElement || null;
+      const focusedTestId = (activeBefore && panel.contains?.(activeBefore))
+        ? String(activeBefore.getAttribute?.('data-testid') || '')
+        : '';
       const copy = getSidebarRecentCopy(currentLang);
       setAttrIfChanged(panel, 'data-theme', currentTheme);
 
@@ -2516,9 +2728,17 @@
       if (prevScrollTop > 0) {
         try { panel.scrollTop = prevScrollTop; } catch { }
       }
+      if (focusedTestId) {
+        const restored = panel.querySelector?.(`[data-testid="${focusedTestId}"]`);
+        if (restored && !restored.disabled && restored.getAttribute?.('aria-disabled') !== 'true') {
+          focusElementSafely(restored);
+        } else {
+          focusFirstSubmenuItem(panel);
+        }
+      }
     }
 
-    function openSubmenuForAnchor(anchorEl, sourceKind, nativeMenuEl = null) {
+    function openSubmenuForAnchor(anchorEl, sourceKind, nativeMenuEl = null, openOpts = null) {
       if (!doc || !doc.body || !anchorEl) return;
       ensureStyles(doc);
       clearSubmenuTimers();
@@ -2529,17 +2749,28 @@
         try { submenuAnchorEl.setAttribute?.('aria-expanded', 'false'); } catch { }
       }
       submenuAnchorEl = anchorEl;
+      submenuReturnFocusEl = anchorEl;
       submenuNativeMenuEl = nativeMenuEl;
       submenuSource = sourceKind;
+      detachedEnteredAt = 0;
       anchorEl.setAttribute?.('aria-expanded', 'true');
 
+      const copy = getSidebarRecentCopy(currentLang);
       if (!submenuEl || submenuEl.isConnected === false) {
         submenuEl = doc.createElement('div');
         submenuEl.className = 'ag-sbr-submenu';
+        submenuEl.tabIndex = -1;
         submenuEl.setAttribute('data-testid', SUBMENU_TESTID);
         submenuEl.setAttribute('role', 'menu');
+        submenuEl.setAttribute('aria-label', copy.menuEntryLabel);
         submenuEl.setAttribute(RECENT_ATTR, 'submenu');
         markPluginOwned(submenuEl);
+        const touchDetachedActivity = () => {
+          lastSubmenuInteractAt = Date.now();
+          if (submenuSource === 'detached-native') {
+            scheduleDetachedWatchdog();
+          }
+        };
         const shouldPreventSubmenuFocusLoss = (ev) => {
           const rawTarget = ev?.target;
           if (!rawTarget || rawTarget === submenuEl) return false;
@@ -2552,50 +2783,64 @@
         };
         submenuEl.addEventListener('pointerdown', (ev) => {
           submenuPointerActive = true;
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
           if (shouldPreventSubmenuFocusLoss(ev)) {
             ev?.preventDefault?.();
           }
         }, true);
         submenuEl.addEventListener('pointerdown', (ev) => {
           submenuPointerActive = true;
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
           ev?.stopPropagation?.();
           if (shouldPreventSubmenuFocusLoss(ev)) {
             ev?.preventDefault?.();
           }
         });
         submenuEl.addEventListener('mousedown', (ev) => {
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
           ev?.stopPropagation?.();
           if (shouldPreventSubmenuFocusLoss(ev)) {
             ev?.preventDefault?.();
           }
         });
         submenuEl.addEventListener('scroll', () => {
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
         });
         submenuEl.addEventListener('wheel', () => {
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
         }, { passive: true });
         submenuEl.addEventListener('focusin', (ev) => {
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
           ev?.stopPropagation?.();
         });
         submenuEl.addEventListener('click', (ev) => {
-          lastSubmenuInteractAt = Date.now();
+          touchDetachedActivity();
           ev?.stopPropagation?.();
         });
-        submenuEl.addEventListener('mouseenter', () => { clearSubmenuTimers(); });
+        submenuEl.addEventListener('keydown', (ev) => {
+          handleSubmenuKeyDown(ev);
+        });
+        submenuEl.addEventListener('mouseenter', () => {
+          if (submenuSource === 'detached-native') {
+            touchDetachedActivity();
+          } else {
+            clearSubmenuTimers();
+          }
+        });
         submenuEl.addEventListener('mouseleave', () => {
           if (submenuSource === 'native-menu' && submenuNativeMenuEl && submenuNativeMenuEl.isConnected !== false) {
             scheduleCloseSubmenu(220);
           }
         });
         doc.body.appendChild(submenuEl);
+      } else {
+        setAttrIfChanged(submenuEl, 'aria-label', copy.menuEntryLabel);
       }
       renderSubmenuContent(submenuEl);
       positionSubmenu(submenuEl, anchorEl, sourceKind);
+      if (!openOpts || openOpts.autoFocus !== false) {
+        focusFirstSubmenuItem(submenuEl);
+      }
     }
 
     function scheduleCloseSubmenu(delayMs = 160) {
@@ -2682,7 +2927,7 @@
         submenuOpenTimer = setTimeoutFn(() => {
           submenuOpenTimer = null;
           if (!disposed && entry.isConnected !== false) {
-            openSubmenuForAnchor(entry, 'native-menu', menuEl);
+            openSubmenuForAnchor(entry, 'native-menu', menuEl, { autoFocus: false });
           }
         }, 90);
       });
@@ -2695,13 +2940,21 @@
           scheduleCloseSubmenu(220);
         }
       });
+      entry.addEventListener('keydown', (ev) => {
+        if (!ev) return;
+        if (ev.key === 'ArrowRight' || ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          openSubmenuForAnchor(entry, 'native-menu', menuEl, { autoFocus: true });
+        }
+      });
       entry.addEventListener('click', (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
         if (submenuEl && submenuEl.isConnected !== false && submenuAnchorEl === entry) {
-          closeSubmenu();
+          closeSubmenu({ restoreFocus: true });
         } else {
-          openSubmenuForAnchor(entry, 'native-menu', menuEl);
+          openSubmenuForAnchor(entry, 'native-menu', menuEl, { autoFocus: true });
         }
       });
 
@@ -2720,7 +2973,9 @@
         submenuNativeMenuEl = null;
         submenuAnchorEl = null;
         submenuSource = 'detached-native';
+        detachedEnteredAt = Date.now();
         clearSubmenuTimers();
+        scheduleDetachedWatchdog();
         return;
       }
       closeSubmenu();
@@ -2947,9 +3202,9 @@
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
         if (submenuEl && submenuEl.isConnected !== false && submenuSource === 'section-trigger') {
-          closeSubmenu();
+          closeSubmenu({ restoreFocus: true });
         } else {
-          openSubmenuForAnchor(cfgBtn, 'section-trigger', null);
+          openSubmenuForAnchor(cfgBtn, 'section-trigger', null, { autoFocus: true });
         }
       });
 
@@ -3103,6 +3358,7 @@
 
       if (submenuSource === 'section-trigger' && submenuEl && submenuEl.isConnected !== false) {
         submenuAnchorEl = cfgBtn;
+        submenuReturnFocusEl = cfgBtn;
         positionSubmenu(submenuEl, cfgBtn, 'section-trigger');
       }
 
@@ -3172,6 +3428,9 @@
       if (disposed || !started) return;
       if (isPageHiddenNow()) {
         pendingHiddenSync = true;
+        if (submenuSource === 'detached-native') {
+          closeSubmenu();
+        }
         suspendObserverForHidden();
         return;
       }
@@ -3189,6 +3448,9 @@
       if (targetEl && typeof targetEl.closest === 'function' && targetEl.closest(`[data-testid="${SUBMENU_TESTID}"]`)) {
         submenuPointerActive = true;
         lastSubmenuInteractAt = Date.now();
+        if (submenuSource === 'detached-native') {
+          scheduleDetachedWatchdog();
+        }
       }
     }
 
@@ -3196,6 +3458,9 @@
       if (!submenuPointerActive) return;
       submenuPointerActive = false;
       lastSubmenuInteractAt = Date.now();
+      if (submenuSource === 'detached-native') {
+        scheduleDetachedWatchdog();
+      }
     }
 
     function onDocPointerDown(ev) {
@@ -3205,6 +3470,9 @@
       if (!target || typeof target.closest !== 'function') return;
       if (target.closest(`[data-testid="${SUBMENU_TESTID}"]`)) {
         lastSubmenuInteractAt = Date.now();
+        if (submenuSource === 'detached-native') {
+          scheduleDetachedWatchdog();
+        }
         return;
       }
       if (submenuAnchorEl && (target === submenuAnchorEl || submenuAnchorEl.contains?.(target))) return;
@@ -3214,9 +3482,7 @@
 
     function onDocKeyDown(ev) {
       if (disposed || !started || !submenuEl) return;
-      if (ev?.key === 'Escape') {
-        closeSubmenu();
-      }
+      handleSubmenuKeyDown(ev);
     }
 
     function onDocArchiveClick(ev) {

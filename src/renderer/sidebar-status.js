@@ -310,6 +310,96 @@
     return UUID_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
   }
 
+  function unwrapRouteSearchParam(raw) {
+    if (raw == null || typeof raw !== 'string') return '';
+    let val = raw.trim();
+    for (let i = 0; i < 2; i += 1) {
+      if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+        try {
+          const parsed = JSON.parse(val);
+          if (typeof parsed === 'string') {
+            val = parsed.trim();
+            continue;
+          }
+        } catch {
+          break;
+        }
+      }
+      break;
+    }
+    return val;
+  }
+
+  function readLiveRouterLocation(win) {
+    try {
+      const router = win?.__TSR_ROUTER__;
+      if (!router || typeof router !== 'object') return null;
+      const st = (router.state && typeof router.state === 'object') ? router.state : null;
+      const candidates = [
+        router.pendingBuiltLocation,
+        st?.pendingBuiltLocation,
+        st?.pendingLocation,
+        st?.location,
+        st?.resolvedLocation
+      ];
+      for (const loc of candidates) {
+        if (loc && typeof loc === 'object') return loc;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractFocusedSessionFromSearch(searchSource) {
+    if (searchSource == null) return '';
+    if (typeof searchSource === 'string') {
+      const str = searchSource.trim();
+      if (!str) return '';
+      const qIdx = str.indexOf('?');
+      const rawQs = qIdx >= 0 ? str.slice(qIdx + 1) : str;
+      const hashIdx = rawQs.indexOf('#');
+      const cleanQs = hashIdx >= 0 ? rawQs.slice(0, hashIdx) : rawQs;
+      if (!cleanQs) return '';
+      try {
+        const params = new URLSearchParams(cleanQs);
+        return unwrapRouteSearchParam(params.get('focused'));
+      } catch {
+        return '';
+      }
+    }
+    if (typeof searchSource === 'object') {
+      return unwrapRouteSearchParam(searchSource.focused);
+    }
+    return '';
+  }
+
+  function resolveActiveRouteSessionId(win) {
+    try {
+      const routerLoc = readLiveRouterLocation(win);
+      const focusedRaw = extractFocusedSessionFromSearch(routerLoc?.search)
+        || extractFocusedSessionFromSearch(routerLoc?.searchStr)
+        || extractFocusedSessionFromSearch(routerLoc?.href)
+        || extractFocusedSessionFromSearch(win?.location?.search)
+        || extractFocusedSessionFromSearch(win?.location?.href);
+      if (focusedRaw === '_new') return '';
+      if (focusedRaw) {
+        let decodedFocused = focusedRaw;
+        try { decodedFocused = decodeURIComponent(focusedRaw); } catch { }
+        return normalizeSessionIdKey(decodedFocused);
+      }
+      const pathname = String(
+        (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+          ? routerLoc.pathname
+          : (win?.location?.pathname || '')
+      );
+      const m = pathname.match(/\/c\/([^/?#+]+)/i);
+      return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) : '';
+    } catch {
+      return '';
+    }
+  }
+
   function getSidebarStatusCopy(lang) {
     const norm = String(lang || 'zh-CN');
     if (typeof __AG_LOCALIZE_DICT__ === 'function') {
@@ -494,17 +584,85 @@
     return m ? m[1] : '';
   }
 
-  function extractHostSidebarContext(doc) {
+  const HOST_SIDEBAR_CTX_CACHE_TTL_MS = 16;
+  const hostSidebarContextCache = new WeakMap();
+  const hostSidebarContextStats = { hits: 0, misses: 0, invalidations: 0 };
+
+  function invalidateHostSidebarContextCache(doc) {
+    if (doc && typeof doc === 'object') {
+      if (hostSidebarContextCache.delete(doc)) {
+        hostSidebarContextStats.invalidations += 1;
+      }
+    }
+  }
+
+  function getHostSidebarContextCacheStats() {
+    return { ...hostSidebarContextStats };
+  }
+
+  function extractHostSidebarContext(doc, opts = null) {
     try {
-      const sb = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
-      if (!sb) return null;
+      if (!doc || typeof doc !== 'object') return null;
+      const sb = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
+      if (!sb) {
+        hostSidebarContextCache.delete(doc);
+        return null;
+      }
       const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
-      if (!fiberKey || !sb[fiberKey]) return null;
+      if (!fiberKey || !sb[fiberKey]) {
+        hostSidebarContextCache.delete(doc);
+        return null;
+      }
+
+      const fiberNode = sb[fiberKey];
+      const domRows = Array.from(sb.querySelectorAll?.(ROW_SELECTOR) || []);
+      const rowCount = domRows.length;
+      const firstRow = rowCount > 0 ? domRows[0] : null;
+      const lastRow = rowCount > 0 ? domRows[rowCount - 1] : null;
+      const nowMs = Date.now();
+      const forceRefresh = Boolean(opts && opts.forceRefresh === true);
+
+      if (!forceRefresh) {
+        const cached = hostSidebarContextCache.get(doc);
+        if (
+          cached
+          && cached.sb === sb
+          && sb.isConnected !== false
+          && cached.fiberKey === fiberKey
+          && cached.fiberRef === fiberNode
+          && cached.fiberPropsRef === fiberNode.memoizedProps
+          && cached.rowCount === rowCount
+          && cached.firstRow === firstRow
+          && cached.lastRow === lastRow
+        ) {
+          const elapsed = nowMs - cached.cachedAt;
+          if (elapsed >= 0 && elapsed <= HOST_SIDEBAR_CTX_CACHE_TTL_MS) {
+            let storeStateMatch = true;
+            if (cached.reduxStore && typeof cached.reduxStore.getState === 'function') {
+              try {
+                const curState = cached.reduxStore.getState();
+                const curSummaries = curState?.trajectorySummaries?.summaries || null;
+                storeStateMatch = curState === cached.storeStateRef && curSummaries === cached.summariesRef;
+              } catch {
+                storeStateMatch = false;
+              }
+            }
+            if (storeStateMatch) {
+              hostSidebarContextStats.hits += 1;
+              return cached.result;
+            }
+          }
+        }
+      }
+
+      hostSidebarContextStats.misses += 1;
 
       let groups = null;
       let flatItems = null;
       let reduxStore = null;
       let router = null;
+      let cachedStoreStateRef = null;
+      let cachedSummariesRef = null;
       const inspectProvider = (node) => {
         if (!node || typeof node !== 'object') return;
         const ctxVal = node.memoizedProps?.value;
@@ -524,7 +682,7 @@
         }
       };
 
-      let f = sb[fiberKey];
+      let f = fiberNode;
       for (let d = 0; d < 512 && f; d += 1, f = f.return) {
         const p = f.memoizedProps;
         if (!flatItems && p && Array.isArray(p.items) && p.items.length > 0 && p.items[0] && typeof p.items[0] === 'object' && 'type' in p.items[0]) {
@@ -563,7 +721,10 @@
         }
       }
 
-      if (!groups && !flatItems && !reduxStore) return null;
+      if (!groups && !flatItems && !reduxStore) {
+        hostSidebarContextCache.delete(doc);
+        return null;
+      }
 
       const unarchivedMap = new Map();
       const projectGroups = [];
@@ -613,7 +774,9 @@
       if (reduxStore) {
         try {
           const storeState = reduxStore.getState();
+          cachedStoreStateRef = storeState;
           const summaries = storeState?.trajectorySummaries?.summaries;
+          cachedSummariesRef = summaries || null;
           if (summaries && typeof summaries === 'object') {
             for (const [rawId, info] of Object.entries(summaries)) {
               const normId = normalizeSessionIdKey(rawId);
@@ -799,8 +962,7 @@
         for (const cid of summaryUnarchivedIds) addUnarchivedId(cid, '');
       }
 
-      const nowMs = Date.now();
-      for (const row of Array.from(sb.querySelectorAll?.(ROW_SELECTOR) || [])) {
+      for (const row of domRows) {
         const cid = extractRowSessionId(row);
         const norm = normalizeSessionIdKey(cid);
         if (!norm) continue;
@@ -830,7 +992,7 @@
         || Array.isArray(flatItems)
       );
 
-      return {
+      const result = {
         unarchivedIds: Array.from(unarchivedMap.values()),
         projectGroups,
         groupLabelById,
@@ -843,6 +1005,23 @@
         reduxStore,
         hasHostSource
       };
+
+      hostSidebarContextCache.set(doc, {
+        sb,
+        fiberKey,
+        fiberRef: fiberNode,
+        fiberPropsRef: fiberNode.memoizedProps,
+        reduxStore,
+        storeStateRef: cachedStoreStateRef,
+        summariesRef: cachedSummariesRef,
+        rowCount,
+        firstRow,
+        lastRow,
+        cachedAt: nowMs,
+        result
+      });
+
+      return result;
     } catch {
       return null;
     }
@@ -1554,13 +1733,7 @@
     }
 
     function resolveCurrentActiveRouteId() {
-      try {
-        const pathname = String(win?.location?.pathname || '');
-        const m = pathname.match(/\/c\/([^/?#+]+)/i);
-        return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) : '';
-      } catch {
-        return '';
-      }
+      return resolveActiveRouteSessionId(win);
     }
 
     function navigateToFilteredConversation(sessionId, hostCtx) {
@@ -2543,7 +2716,6 @@
         ? rowsOverride
         : Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []);
       const statusMap = getStatusMap();
-      const hostCtx = extractHostSidebarContext(doc);
       const hasAnyMapEntry = statusMap && typeof statusMap === 'object' && Object.keys(statusMap).length > 0;
       if (rows.length === 0 && !filterWrapEl && activeStatuses.size === 0 && !hasAnyMapEntry) {
         lastSidebarSnapshotSig = '';
@@ -2564,6 +2736,7 @@
         lastSnapshotVisibleCount = rows.length;
         return { rowCount: rows.length, visibleCount: rows.length, activeStatuses: [] };
       }
+      const hostCtx = extractHostSidebarContext(doc);
       const pageHidden = false;
       const motionAllowed = !isReducedMotionNow();
 
@@ -2756,6 +2929,9 @@
 
       const statusMap = getStatusMap();
       const hasAnyMapEntry = statusMap && typeof statusMap === 'object' && Object.keys(statusMap).length > 0;
+      if (!iconEnabled && !filterBarEnabled) {
+        return;
+      }
       if (!hasAnyMapEntry && !reserveEmptySpace) {
         return;
       }
@@ -2835,24 +3011,71 @@
       }
     }
 
+    const DIRECT_SIDEBAR_ARCHIVE_TESTIDS = new Set([
+      'conversation-archive-button',
+      'conversation-archive-menu-item',
+      'conversation-unarchive-menu-item',
+      'conversation-delete-menu-item'
+    ]);
+    const HOST_CONVERSATION_MENU_CLUE_RE = /\u7f6e\u9876|\u7f6e\u9802|\bpin\b|unpin|\u91cd\u547d\u540d|\u91cd\u65b0\u547d\u540d|\brename\b|\u590d\u5236\u4f1a\u8bdd|\u8907\u88fd\u5de5\u4f5c\u968e\u6bb5|\u5bfc\u51fa|\u532f\u51fa|\bexport\b/i;
+
+    function isHostConversationMenuContainer(menuEl) {
+      if (!menuEl || typeof menuEl.querySelector !== 'function') return false;
+      if (menuEl.closest?.(`[${FILTER_ATTR}], #ag-context-meter, [data-ag-ws-owned="true"], [data-testid="ag-sidebar-recent-submenu"]`)) {
+        return false;
+      }
+      if (menuEl.closest?.('[role="dialog"], [data-testid="settings-dialog"], [data-testid="settings-page"]')) {
+        return false;
+      }
+      if (menuEl.querySelector('[data-testid^="conversation-"]')) return true;
+      const items = Array.from(menuEl.querySelectorAll?.('[role="menuitem"], [role="option"]') || []);
+      if (items.length < 2) return false;
+      return items.some((item) => {
+        const t = `${item.textContent || ''} ${item.getAttribute?.('aria-label') || ''} ${item.getAttribute?.('title') || ''}`;
+        return HOST_CONVERSATION_MENU_CLUE_RE.test(t);
+      });
+    }
+
+    function isArchiveClickInSidebarOrHostMenu(btn, ev) {
+      if (!btn || typeof btn.closest !== 'function') return false;
+      if (btn.closest(`[${FILTER_ATTR}], #ag-context-meter, [data-ag-ws-owned="true"], [data-testid="ag-sidebar-recent-submenu"]`)) {
+        return false;
+      }
+      const tid = String(btn.getAttribute?.('data-testid') || '').trim();
+      if (DIRECT_SIDEBAR_ARCHIVE_TESTIDS.has(tid)) return true;
+      if (btn.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="ag-sidebar-recent-section"]')) {
+        return true;
+      }
+      const menuEl = btn.closest('[role="menu"], [data-radix-menu-content], [data-slot="dropdown-menu-content"]');
+      if (menuEl && isHostConversationMenuContainer(menuEl)) {
+        return true;
+      }
+      if (ev?.isTrusted !== true && btn.isConnected === false && !btn.parentElement) {
+        return true;
+      }
+      return false;
+    }
+
     function onDocArchiveActionClick(ev) {
       if (disposed || !started) return;
       const target = ev?.target;
       if (!target || typeof target.closest !== 'function') return;
       const btn = target.closest('button, [role="menuitem"], [role="option"]');
-      if (!btn || btn.closest?.(`[${FILTER_ATTR}]`)) return;
+      if (!btn || !isArchiveClickInSidebarOrHostMenu(btn, ev)) return;
+      const tid = String(btn.getAttribute?.('data-testid') || '').trim();
       const txt = `${btn.textContent || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`;
-      if (/归档|歸檔|archive|删除|刪除|delete/i.test(txt)) {
+      if (DIRECT_SIDEBAR_ARCHIVE_TESTIDS.has(tid) || /归档|歸檔|archive|删除|刪除|delete/i.test(txt)) {
         if (isPageHiddenNow()) {
           pendingHiddenSync = true;
           perfStats.hiddenDeferCount += 1;
           return;
         }
-        const tid = setTimeoutFn(() => {
-          filterExpandTimers.delete(tid);
+        invalidateHostSidebarContextCache(doc);
+        const tidTimer = setTimeoutFn(() => {
+          filterExpandTimers.delete(tidTimer);
           if (!disposed && started) syncAll();
         }, 360);
-        filterExpandTimers.add(tid);
+        filterExpandTimers.add(tidTimer);
       }
     }
 
@@ -3347,6 +3570,9 @@
     computeStatusCounts,
     extractRowSessionId,
     extractHostSidebarContext,
+    invalidateHostSidebarContextCache,
+    getHostSidebarContextCacheStats,
+    resolveActiveRouteSessionId,
     parseTimestampMs,
     parseRelativeTimeToMs,
     normalizeWorkspaceKey,

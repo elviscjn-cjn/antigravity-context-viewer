@@ -13,6 +13,71 @@
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
   const PIN_MENU_ITEM_TESTID = 'conversation-pin-menu-item';
+  const ROW_TIME_BADGE_RE = /^(?:now|just\s+now|\u521a\u521a|\u525b\u525b|\u521a\u624d|\u525b\u624d|\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|day|days|w|wk|wks|mo|mon|mos|y|yr|yrs|\u79d2|\u5206|\u5206\u949f|\u5206\u9418|\u5c0f\u65f6|\u5c0f\u6642|\u5929|\u5468|\u9031|\u6708|\u5e74))$/i;
+
+  function dismissFloatingHostMenu(doc, anchorEl = null) {
+    if (!doc) return false;
+    const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const KeyEventCtor = win?.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+    const buildEscapeEvent = () => {
+      if (typeof KeyEventCtor === 'function') {
+        return new KeyEventCtor('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true
+        });
+      }
+      return {
+        type: 'keydown',
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true
+      };
+    };
+    let dispatched = false;
+    let reachedDoc = false;
+    const probe = () => { reachedDoc = true; };
+    const canListenDoc = typeof doc.addEventListener === 'function' && typeof doc.removeEventListener === 'function';
+    const openMenu = doc.querySelector?.('[role="menu"], [data-radix-menu-content], [data-slot="dropdown-menu-content"]') || null;
+    if (openMenu && typeof openMenu.dispatchEvent === 'function') {
+      if (canListenDoc) {
+        try { doc.addEventListener('keydown', probe, false); } catch { }
+      }
+      try {
+        openMenu.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { } finally {
+        if (canListenDoc) {
+          try { doc.removeEventListener('keydown', probe, false); } catch { }
+        }
+      }
+    }
+    if (!reachedDoc && typeof doc.dispatchEvent === 'function') {
+      try {
+        doc.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    if (!dispatched && anchorEl && typeof anchorEl.dispatchEvent === 'function') {
+      try {
+        anchorEl.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    if (!dispatched && win && typeof win.dispatchEvent === 'function') {
+      try {
+        win.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    return dispatched;
+  }
 
   function readNodeData(el, dataKey, attrName) {
     if (!el) return '';
@@ -268,7 +333,22 @@
         const nativeRows = Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
         const targetNative = nativeRows.find((r) => String(r.getAttribute?.('data-cascade-id') || '').trim().toLowerCase() === lowerCid);
         if (targetNative) {
-          const delegated = invokeNativePinAction(targetNative, doc, fallbackOptions);
+          const delegatedOpts = fallbackOptions
+            ? {
+                ...fallbackOptions,
+                onMenuItemClicked: (info) => {
+                  const asyncPinned = targetNative.getAttribute?.('data-pinned');
+                  if (asyncPinned === 'true' || asyncPinned === 'false') {
+                    row.setAttribute?.('data-pinned', asyncPinned);
+                  }
+                  clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+                  if (typeof fallbackOptions.onMenuItemClicked === 'function') {
+                    try { fallbackOptions.onMenuItemClicked({ ...info, recentRow: row, delegatedFromRecent: true }); } catch { }
+                  }
+                }
+              }
+            : null;
+          const delegated = invokeNativePinAction(targetNative, doc, delegatedOpts);
           if (delegated && delegated.ok) {
             const updatedNativePinned = targetNative.getAttribute?.('data-pinned');
             if (updatedNativePinned === 'true' || updatedNativePinned === 'false') {
@@ -313,9 +393,11 @@
       ? fallbackOptions.clearTimer
       : (typeof doc?.defaultView?.clearTimeout === 'function' ? doc.defaultView.clearTimeout.bind(doc.defaultView) : clearTimeout);
     const onTimerChange = typeof fallbackOptions?.onTimerChange === 'function' ? fallbackOptions.onTimerChange : null;
+    const onMenuItemClicked = typeof fallbackOptions?.onMenuItemClicked === 'function' ? fallbackOptions.onMenuItemClicked : null;
 
     let clicked = false;
     let canceled = false;
+    let menuDismissed = false;
     let pollTimerId = null;
 
     const clearCurrentPoll = () => {
@@ -328,9 +410,16 @@
       }
     };
 
+    const dismissMenuOnce = () => {
+      if (clicked || menuDismissed) return;
+      menuDismissed = true;
+      dismissFloatingHostMenu(doc, kebab);
+    };
+
     const cancel = () => {
       canceled = true;
       clearCurrentPoll();
+      dismissMenuOnce();
     };
 
     const tryClickMenuItem = (attempt) => {
@@ -343,6 +432,21 @@
         clicked = true;
         clearCurrentPoll();
         menuItem.click();
+        clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+        if (onMenuItemClicked) {
+          try { onMenuItemClicked({ row, method: 'kebab-fallback', attempt }); } catch { }
+        }
+        try {
+          const target = doc.defaultView || doc;
+          if (target && typeof target.dispatchEvent === 'function') {
+            const EvtCtor = doc.defaultView?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            const detail = { cascadeId: String(row.getAttribute?.('data-cascade-id') || '').trim(), method: 'kebab-fallback' };
+            const evt = EvtCtor
+              ? new EvtCtor('ag-sidebar-pin-state-sync', { detail })
+              : { type: 'ag-sidebar-pin-state-sync', detail };
+            target.dispatchEvent(evt);
+          }
+        } catch { }
         return true;
       }
       if (attempt < 6) {
@@ -358,6 +462,7 @@
         }
       } else {
         clearCurrentPoll();
+        dismissMenuOnce();
       }
       return false;
     };
@@ -596,25 +701,7 @@
           prevActive.tagName === 'TEXTAREA')
       );
 
-      cancelKebabFallbackPoll();
-      const res = invokePinImpl === invokeNativePinAction
-        ? invokeNativePinAction(row, doc, {
-            setTimer,
-            clearTimer,
-            onFallbackTogglePinById: options.onFallbackTogglePinById,
-            onTimerChange: (timerId) => {
-              kebabFallbackTimer = timerId;
-            }
-          })
-        : invokePinImpl(row, doc, options);
-      if (res && typeof res.cancel === 'function') {
-        cancelPendingKebabFallback = res.cancel;
-      }
-      if (res && res.ok) {
-        if (res.delegatedFromRecent) {
-          clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
-          syncPinButtonState(btn, row);
-        }
+      const schedulePostToggleSync = (delayMs) => {
         if (toggleSyncTimer !== null) {
           try { clearTimer(toggleSyncTimer); } catch { }
           toggleSyncTimer = null;
@@ -631,7 +718,41 @@
               try { prevActive.focus?.({ preventScroll: true }); } catch { }
             }
           }
-        }, 60);
+        }, delayMs);
+      };
+
+      cancelKebabFallbackPoll();
+      const res = invokePinImpl === invokeNativePinAction
+        ? invokeNativePinAction(row, doc, {
+            setTimer,
+            clearTimer,
+            onFallbackTogglePinById: options.onFallbackTogglePinById,
+            onTimerChange: (timerId) => {
+              kebabFallbackTimer = timerId;
+            },
+            onMenuItemClicked: () => {
+              if (disposed) return;
+              cancelPendingKebabFallback = null;
+              clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+              syncPinButtonState(btn, row);
+              if (isPageHidden()) {
+                pendingHiddenSync = true;
+              } else {
+                syncAllRows();
+              }
+              schedulePostToggleSync(40);
+            }
+          })
+        : invokePinImpl(row, doc, options);
+      if (res && typeof res.cancel === 'function') {
+        cancelPendingKebabFallback = res.cancel;
+      }
+      if (res && res.ok) {
+        if (res.delegatedFromRecent) {
+          clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+          syncPinButtonState(btn, row);
+        }
+        schedulePostToggleSync(60);
       }
     }
 
@@ -734,13 +855,12 @@
       if (!row || typeof row.querySelectorAll !== 'function') return;
       try {
         const candidates = row.querySelectorAll('span, time, div');
-        const timeRe = /^(?:now|刚刚|刚才|\d+\s*(?:s|m|h|d|w|mo|y|秒|分|分钟|小时|天|周|月|年))$/i;
         for (const el of candidates) {
           if (!el || el === actionsEl) continue;
           if (actionsEl && typeof actionsEl.contains === 'function' && actionsEl.contains(el)) continue;
           if (el.children && el.children.length > 0) continue;
           const txt = String(el.textContent || '').trim();
-          if (txt && txt.length <= 10 && timeRe.test(txt)) {
+          if (txt && txt.length <= 16 && ROW_TIME_BADGE_RE.test(txt)) {
             if (el.getAttribute?.('data-ag-row-time') !== 'true') {
               el.setAttribute?.('data-ag-row-time', 'true');
             }
@@ -1147,9 +1267,11 @@
     PIN_OUTLINE_SVG,
     PIN_FILLED_SVG,
     SHORTCUT_BADGE_SELECTOR,
+    ROW_TIME_BADGE_RE,
     buildQuickPinStyleSheet,
     resolveQuickPinCopy,
     findPinMenuItemFromFiber,
+    dismissFloatingHostMenu,
     invokeNativePinAction,
     hasVisibleStuckShortcutBadge,
     healStuckSidebarShortcutBadges,
