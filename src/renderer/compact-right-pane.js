@@ -839,6 +839,43 @@
     return null;
   }
 
+  function resolveMetricsSpecApi() {
+    if (typeof globalThis !== 'undefined' && globalThis.__AGMetricsSpec) {
+      return globalThis.__AGMetricsSpec;
+    }
+    if (typeof require === 'function' && typeof __dirname === 'string') {
+      try {
+        const mod = require('../../lib/meter-metrics-spec.js');
+        if (mod) return mod;
+      } catch { }
+    }
+    return null;
+  }
+
+  /**
+   * 统一精简面板顶部内核脉冲条摘要中的缓存口径：
+   * - 将模糊的裸「缓存 0%」替换为清晰的「本轮缓存 0% · 累计缓存 41%」（或「本轮缓存 x%」/「累计缓存 y%」）；
+   * - 悬停 Tooltip 同时展示单轮与会话累计的分子/分母及公式，避免与底栏累计缓存口径打架.
+   */
+  function formatCompactTopbarKernelSummary(kxSnap, cacheMetrics, lang = 'zh-CN') {
+    const baseText = kxSnap?.isRunning
+      ? String(kxSnap?.activeActionText || '')
+      : String(kxSnap?.readySummaryText || '');
+    if (!kxSnap || !cacheMetrics || !cacheMetrics.shortText) {
+      return { text: baseText, tooltip: baseText };
+    }
+    if (kxSnap.isRunning) {
+      const tipParts = [baseText, cacheMetrics.tooltip].filter(Boolean);
+      return { text: baseText, tooltip: tipParts.join('\n') };
+    }
+    const bareCacheRe = /(?:缓存|快取|cache)\s+\d+(?:\.\d+)?%/i;
+    const text = bareCacheRe.test(baseText)
+      ? baseText.replace(bareCacheRe, cacheMetrics.shortText)
+      : (baseText ? `${baseText} · ${cacheMetrics.shortText}` : cacheMetrics.shortText);
+    const tipParts = [text, cacheMetrics.tooltip].filter(Boolean);
+    return { text, tooltip: tipParts.join('\n') };
+  }
+
   function toFiniteNonNeg(v) {
     if (v === null || v === undefined || typeof v === 'boolean') return null;
     if (typeof v === 'string' && !v.trim()) return null;
@@ -1021,13 +1058,25 @@
   }
 
   function formatPctDisplay(pct, opts = {}) {
-    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    const spec = resolveMetricsSpecApi();
+    if (spec) {
+      if (opts && opts.usedTokens !== undefined && opts.limitTokens !== undefined) {
+        return spec.formatContextUsedPercent(opts.usedTokens, opts.limitTokens, opts);
+      }
+      if (typeof spec.formatPercentValue === 'function') {
+        return spec.formatPercentValue(pct, opts);
+      }
+    }
+    if (pct === null || pct === undefined || pct === '' || typeof pct === 'boolean' || !Number.isFinite(Number(pct))) {
       return opts.dashWhenMissing ? '—' : getCopy(opts.lang).unknown;
     }
     const n = Math.max(0, Number(pct));
     if (n === 0) return opts.zeroWithDecimal ? '0.0%' : '0%';
     if (opts.decimals === 0) return `${Math.round(n)}%`;
-    return `${n.toFixed(1)}%`;
+    const r1 = Math.round(Math.min(100, n) * 10) / 10;
+    if (r1 >= 100 && opts.allowOverflow !== true) return '100%';
+    if (Number.isInteger(r1) && opts.keepTrailingZero !== true) return `${r1}%`;
+    return `${r1.toFixed(1)}%`;
   }
 
   function maskAccountEmail(rawEmail) {
@@ -2494,6 +2543,23 @@
       lang
     );
 
+    const metricsSpec = resolveMetricsSpecApi();
+    const effectiveCalls = Array.isArray(input.calls) && input.calls.length > 0
+      ? input.calls
+      : (Array.isArray(input.sessionTimeline?.calls) ? input.sessionTimeline.calls : []);
+    const cacheMetrics = metricsSpec && typeof metricsSpec.computeDualCacheMetrics === 'function'
+      ? metricsSpec.computeDualCacheMetrics({
+        lang,
+        calls: effectiveCalls,
+        latestCall: lastDoneCall,
+        latest,
+        sessionTimeline: input.sessionTimeline || null,
+        cacheSummary: input.cacheSummary || input.sessionTimeline?.cacheSummary || null,
+        turnCacheHitPct: input.turnCacheHitPct,
+        sessionCacheHitPct: input.sessionCacheHitPct
+      })
+      : null;
+
     const kxApi = resolveKernelXrayApi();
     let kernelXray = null;
     if (input.kernelXray && typeof input.kernelXray === 'object') {
@@ -2507,7 +2573,7 @@
           usedTokens,
           limitTokens,
           rows,
-          calls: Array.isArray(input.calls) ? input.calls : (Array.isArray(input.sessionTimeline?.calls) ? input.sessionTimeline.calls : []),
+          calls: effectiveCalls,
           sessionTimeline: input.sessionTimeline || null,
           latest,
           breakdown: input.breakdown || null,
@@ -2521,6 +2587,10 @@
       }
     }
 
+    const usedPctText = (metricsSpec && typeof metricsSpec.formatContextUsedPercent === 'function' && usedTokens !== null && limitTokens !== null)
+      ? metricsSpec.formatContextUsedPercent(usedTokens, limitTokens, { lang })
+      : (usedPct !== null ? formatPctDisplay(usedPct, { lang }) : copy.unknown);
+
     return {
       lang,
       theme,
@@ -2533,6 +2603,7 @@
       limitTokens,
       limitSource: rpDetail?.limitSource || (limitTokens ? 'host_window' : 'unavailable'),
       usedPct,
+      usedPctText,
       denomTokens,
       denomKind,
       estimateExceedsReported,
@@ -2545,6 +2616,7 @@
       inventoryLists,
       forecast,
       cacheWarmth,
+      cacheMetrics,
       ballastSummary,
       kernelXray,
       latestRequestMeta: latestRec ? {
@@ -3174,13 +3246,33 @@
     const coreRef = (typeof __AGContextMeterCore !== 'undefined' && __AGContextMeterCore)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore)
       || null;
-    const view = (rawView && coreRef?.normalizeEnterpriseQuotaSnapshot)
+    const normalizedView = (rawView && coreRef?.normalizeEnterpriseQuotaSnapshot)
       ? coreRef.normalizeEnterpriseQuotaSnapshot(
         rawView,
         input.planTier ? { tierName: input.planTier } : null,
         nowMs
       )
       : rawView;
+    const rawFallbackView = input.lastValidQuotaView || input.fallbackQuotaView || rawView?.lastValidQuotaView || null;
+    const normalizedFallbackView = (rawFallbackView && coreRef?.normalizeEnterpriseQuotaSnapshot)
+      ? coreRef.normalizeEnterpriseQuotaSnapshot(
+        rawFallbackView,
+        input.planTier ? { tierName: input.planTier } : null,
+        nowMs
+      )
+      : rawFallbackView;
+    const metricsSpec = resolveMetricsSpecApi();
+    const quotaFallbackRes = (metricsSpec && typeof metricsSpec.resolveQuotaSnapshotWithFallback === 'function')
+      ? metricsSpec.resolveQuotaSnapshotWithFallback({
+        currentView: normalizedView,
+        lastValidView: normalizedFallbackView,
+        accountScopeKey: input.accountScopeKey || normalizedView?.accountScopeKey || input.accountEmail || '',
+        accountEmail: input.accountEmail || normalizedView?.accountEmail || normalizedView?.email || '',
+        unauthenticated: input.unauthenticated === true
+      })
+      : { view: normalizedView, usedFallbackSnapshot: false, reason: 'direct' };
+    const view = quotaFallbackRes.view;
+    const usedFallbackSnapshot = Boolean(quotaFallbackRes.usedFallbackSnapshot);
     const autoQuotaEnabled = input.autoQuotaEnabled !== false;
     const refreshing = input.refreshing === true;
     const cooldownRemainSec = Math.max(0, Math.ceil(Number(input.cooldownRemainSec || 0)));
@@ -3259,8 +3351,13 @@
 
     const buildWindowRow = (winKey, shortTag) => {
       const b = findBucket(winKey);
+      const extractedQuota = (metricsSpec && typeof metricsSpec.extractValidQuotaPercent === 'function')
+        ? metricsSpec.extractValidQuotaPercent(b)
+        : null;
       const frac = toFiniteNonNeg(b?.remainingFraction);
-      const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
+      const pct = extractedQuota !== null
+        ? extractedQuota.pct
+        : (frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null);
       const resetAtMs = resolveBucketResetAtMs(b);
       const windowMs = resolveBucketWindowMs(b, winKey);
       const hasData = Boolean(b && pct !== null && !poolNoPermission && !accountMismatchWithView);
@@ -3467,7 +3564,8 @@
       statusText,
       statusTone,
       refreshing,
-      cooldownRemainSec
+      cooldownRemainSec,
+      usedFallbackSnapshot
     };
   }
 
@@ -7050,6 +7148,7 @@
     let lastQuotaModel = null;
     let lastQuotaAccountKey = '';
     const lastQuotaWindowCycles = new Map();
+    const lastValidQuotaModelByAccount = new Map();
     let remountWatchTimer = null;
     let remountWatchDeferred = false;
     let pendingHiddenSync = false;
@@ -8004,6 +8103,11 @@
         acCustomEditing ? 1 : 0,
         kernelXrayExpanded ? 1 : 0,
         (() => {
+          const cm = ctxModel?.cacheMetrics;
+          if (!cm) return 'cm:0';
+          return `cm:${cm.displayScope || 'none'}:${cm.turn?.hitPct ?? ''}:${cm.session?.hitPct ?? ''}`;
+        })(),
+        (() => {
           const kx = ctxModel?.kernelXray;
           if (!kx) return 'kx:0';
           return `kx:${kx.isRunning ? 1 : 0}:${kx.activeLayerCode || ''}:${Math.round((kx.elapsedMs || 0) / 100)}:${kx.atomicSteps?.length || 0}:${kx.contextCache?.cacheHitPct ?? ''}:${kx.safetyAudit?.totalSafetyMs || 0}`;
@@ -8167,6 +8271,40 @@
       activeDesired = true;
       lastContextModel = ctxModel;
       fileViewerCtrl.onSessionSync(ctxModel?.sessionId || '');
+
+      // 防止同账号同步中/暂态空快照误把已获取的 5H/7D 有效百分比刷回假「待同步」/「未知」
+      let effectiveQModel = qModel;
+      const acctNormKey = String(qModel?.accountScopeKey || '').trim().toLowerCase();
+      if (qModel && acctNormKey && !qModel.isUnauth && !qModel.accountMismatchWithView) {
+        const hasValidWindow = Array.isArray(qModel.windows) && qModel.windows.some((w) => w && w.hasData && !w.noPermission);
+        const allNoPerm = Array.isArray(qModel.windows) && qModel.windows.length > 0 && qModel.windows.every((w) => w && w.noPermission);
+        const syncLower = String(qModel.syncState || '').trim().toLowerCase();
+        const isTransientPending = Boolean(
+          qModel.refreshing
+          || syncLower === 'pending'
+          || syncLower === 'pending_sync'
+          || syncLower === 'syncing'
+          || syncLower === 'loading'
+        );
+        if (hasValidWindow) {
+          lastValidQuotaModelByAccount.set(acctNormKey, qModel);
+          if (lastValidQuotaModelByAccount.size > 16) {
+            const oldestKey = lastValidQuotaModelByAccount.keys().next().value;
+            if (oldestKey !== undefined) lastValidQuotaModelByAccount.delete(oldestKey);
+          }
+        } else if (!allNoPerm && isTransientPending && lastValidQuotaModelByAccount.has(acctNormKey)) {
+          const prevValid = lastValidQuotaModelByAccount.get(acctNormKey);
+          effectiveQModel = {
+            ...prevValid,
+            refreshing: Boolean(qModel.refreshing),
+            cooldownRemainSec: qModel.cooldownRemainSec ?? prevValid.cooldownRemainSec,
+            usedFallbackSnapshot: true
+          };
+        }
+      } else if (qModel && (qModel.isUnauth || qModel.accountMismatchWithView)) {
+        if (acctNormKey) lastValidQuotaModelByAccount.delete(acctNormKey);
+      }
+      qModel = effectiveQModel;
 
       // 切号、快照过期或周期重置时立即清理控制器内旧周期状态，确保不保留任何过期/跨账号预测
       const nextAcctKey = String(qModel?.accountScopeKey || qModel?.accountDisplay || '').trim();
@@ -8454,9 +8592,19 @@
         }
         kxBtn.appendChild(badgeEl);
 
-        const sumText = kxSnap.isRunning ? kxSnap.activeActionText : kxSnap.readySummaryText;
+        const topbarKxSummary = formatCompactTopbarKernelSummary(kxSnap, ctxModel?.cacheMetrics || null, lang);
+        const sumText = topbarKxSummary.text;
         const sumEl = mk('span', 'ag-cp-kx-summary', sumText);
-        sumEl.title = sumText;
+        sumEl.title = topbarKxSummary.tooltip || sumText;
+        if (ctxModel?.cacheMetrics) {
+          kxWrap.setAttribute('data-cache-scope', ctxModel.cacheMetrics.displayScope || 'none');
+          if (ctxModel.cacheMetrics.turn?.hitPct !== null && ctxModel.cacheMetrics.turn?.hitPct !== undefined) {
+            kxWrap.setAttribute('data-cache-turn-pct', String(ctxModel.cacheMetrics.turn.hitPct));
+          }
+          if (ctxModel.cacheMetrics.session?.hitPct !== null && ctxModel.cacheMetrics.session?.hitPct !== undefined) {
+            kxWrap.setAttribute('data-cache-session-pct', String(ctxModel.cacheMetrics.session.hitPct));
+          }
+        }
         kxBtn.appendChild(sumEl);
 
         if (kxSnap.isRunning) {
@@ -8506,7 +8654,7 @@
       const hdrRight = mk('div', 'ag-cp-hdr-right');
       if (contextCollapsed) {
         const shortPct = ctxModel.usedPct !== null
-          ? formatPctDisplay(ctxModel.usedPct, { lang })
+          ? formatPctDisplay(ctxModel.usedPct, { lang, usedTokens: ctxModel.usedTokens, limitTokens: ctxModel.limitTokens })
           : copy.unknown;
         hdrRight.appendChild(mk('span', 'ag-cp-collapsed-pct', shortPct));
       }
@@ -8591,7 +8739,7 @@
         usageRow.title = bs.tooltip;
       }
       const pctText = ctxModel.usedPct !== null
-        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
+        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang, usedTokens: ctxModel.usedTokens, limitTokens: ctxModel.limitTokens })}`
         : `${copy.usedPrefix} ${copy.unknown}`;
       const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
       const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
@@ -9733,6 +9881,7 @@
       lastMeasuredPaneWidth = 0;
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
+      lastValidQuotaModelByAccount.clear();
       manuallyClosedSessions.clear();
       autoOpenAttemptedSessionKey = null;
       autoOpenCooldownUntil = 0;
@@ -9872,7 +10021,7 @@
       const w7 = qModel?.windows?.find?.(w => w.windowKey === 'weekly') || null;
       const wShared = (!w5 && !w7) ? (qModel?.windows?.find?.(w => w.isEnterpriseShared) || null) : null;
       const ctxPctTxt = ctxModel?.usedPct !== null && ctxModel?.usedPct !== undefined
-        ? formatPctDisplay(ctxModel.usedPct, { lang })
+        ? formatPctDisplay(ctxModel.usedPct, { lang, usedTokens: ctxModel.usedTokens, limitTokens: ctxModel.limitTokens })
         : copy.unknown;
       const ctxTone = ctxModel?.forecast?.isNearWindowHardCap
         ? 'bad'
@@ -12405,7 +12554,7 @@
         usageRow.title = popBs.tooltip;
       }
       const pctText = ctxModel.usedPct !== null
-        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
+        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang, usedTokens: ctxModel.usedTokens, limitTokens: ctxModel.limitTokens })}`
         : `${copy.usedPrefix} ${copy.unknown}`;
       const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
       const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
@@ -12771,6 +12920,8 @@
     buildAutoCompactPresets,
     parseAutoCompactCustomInput,
     formatPctDisplay,
+    resolveMetricsSpecApi,
+    formatCompactTopbarKernelSummary,
     maskAccountEmail,
     formatShortClockHm,
     formatForecastDuration,
