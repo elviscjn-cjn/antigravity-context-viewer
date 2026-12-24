@@ -1,3 +1,53 @@
+# v1.1.20
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.20_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.20_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.20_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.20.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **官方插件包源头内置权威校验标记与手动覆盖升级自动自愈 (#510)**. 在 `scripts/package-release.js` 的 `packagePluginBundle` 与 `packageNativePluginBundle` 中源头生成并打包内置权威 `.context-meter-native-plugin.json` (含全部关键运行时文件的字节大小与 SHA-256 校验值), 使用户手动解压官方 `_plugin.zip` 覆盖旧版目录时直接同步更新隐藏标记文件. 同时在 `lib/native-plugin-installer.js` 的 `inspectNativePluginIntegrity` 与 `inspectNativeMigrationStatus` 中新增干净手动覆盖升级自动识别与原位标记自愈逻辑 (当全部必需文件齐全无临时残余且 `plugin.json`、`package.json`、`meter-renderer.js` 三端版本完全一致仅遗留旧版 marker 时自动刷新对齐, 同时对真正半覆盖或缺失损坏目录继续严格触发修复), 解决从旧版手动覆盖升级后反复误报「本地插件文件不完整」及反复提示安装同版本更新的问题.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及详尽反馈并协助定位 #510 隐藏标记文件滞留根因的 TimeseekerKK.
+
+</details>
+
+<details id="v1120-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.20_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.20_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.20_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.20.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Pre-Baked Authoritative Integrity Marker in Official Plugin Zips & Automatic Stale-Marker Reconciliation After Manual Overlay Upgrades (#510)**. `packagePluginBundle` and `packageNativePluginBundle` in `scripts/package-release.js` now embed an authoritative `.context-meter-native-plugin.json` with exact byte sizes and SHA-256 `fileDigests` so manual zip extraction directly overwrites legacy marker files. In addition, `inspectNativePluginIntegrity` and `inspectNativeMigrationStatus` in `lib/native-plugin-installer.js` now detect clean manual overlay upgrades (all required files present, zero temp residues, and `plugin.json`, `package.json`, and `meter-renderer.js` strictly aligned on the new version while only the hidden marker lags behind) and atomically reconcile the marker in place—eliminating false incomplete-file warnings and same-version update loops while still flagging genuinely partial or corrupted directories.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and TimeseekerKK for the detailed SHA-256 diagnosis on #510.
+
+</details>
+
+## v1.1.20 - 2026-12-24
+
+### 简体中文
+- 在 `scripts/package-release.js` 生成的 `_plugin.zip` 与 `_native-plugin.zip` 中源头内置权威 `.context-meter-native-plugin.json` 文件摘要清单, 并在 `lib/native-plugin-installer.js` 中对三端版本一致的完整手动解压覆盖目录自动原位自愈刷新滞后标记及 `installedVersion`, 消除手动覆盖更新后反复提示文件不完整与发现同版本更新的问题 (#510), 新增 `tests/meter-issue510-manual-overlay-marker-reconcile.test.js`.
+
+### English
+- Pre-baked authoritative `.context-meter-native-plugin.json` SHA-256 digests into `_plugin.zip` and `_native-plugin.zip` in `scripts/package-release.js`, and added automatic in-place stale-marker reconciliation for clean manual overlay upgrades in `lib/native-plugin-installer.js` to eliminate false incomplete-file warnings and same-version update loops (#510), covered by `tests/meter-issue510-manual-overlay-marker-reconcile.test.js`.
+
 # v1.1.19
 
 <details open>
@@ -160,7 +210,57 @@
 
 </details>
 
-## v1.1.19
+## v1.1.20
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.20_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.20_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.20_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.20.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **官方插件包源头内置权威校验标记与手动覆盖升级自动自愈 (#510)**. 在 `scripts/package-release.js` 的 `packagePluginBundle` 与 `packageNativePluginBundle` 中源头生成并打包内置权威 `.context-meter-native-plugin.json` (含全部关键运行时文件的字节大小与 SHA-256 校验值), 使用户手动解压官方 `_plugin.zip` 覆盖旧版目录时直接同步更新隐藏标记文件. 同时在 `lib/native-plugin-installer.js` 的 `inspectNativePluginIntegrity` 与 `inspectNativeMigrationStatus` 中新增干净手动覆盖升级自动识别与原位标记自愈逻辑 (当全部必需文件齐全无临时残余且 `plugin.json`、`package.json`、`meter-renderer.js` 三端版本完全一致仅遗留旧版 marker 时自动刷新对齐, 同时对真正半覆盖或缺失损坏目录继续严格触发修复), 解决从旧版手动覆盖升级后反复误报「本地插件文件不完整」及反复提示安装同版本更新的问题.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及详尽反馈并协助定位 #510 隐藏标记文件滞留根因的 TimeseekerKK.
+
+</details>
+
+<details id="v1120-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.20_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.20_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.20_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.20.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Pre-Baked Authoritative Integrity Marker in Official Plugin Zips & Automatic Stale-Marker Reconciliation After Manual Overlay Upgrades (#510)**. `packagePluginBundle` and `packageNativePluginBundle` in `scripts/package-release.js` now embed an authoritative `.context-meter-native-plugin.json` with exact byte sizes and SHA-256 `fileDigests` so manual zip extraction directly overwrites legacy marker files. In addition, `inspectNativePluginIntegrity` and `inspectNativeMigrationStatus` in `lib/native-plugin-installer.js` now detect clean manual overlay upgrades (all required files present, zero temp residues, and `plugin.json`, `package.json`, and `meter-renderer.js` strictly aligned on the new version while only the hidden marker lags behind) and atomically reconcile the marker in place—eliminating false incomplete-file warnings and same-version update loops while still flagging genuinely partial or corrupted directories.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and TimeseekerKK for the detailed SHA-256 diagnosis on #510.
+
+</details>
+
+## v1.1.20 - 2026-12-24
+
+### 简体中文
+- 在 `scripts/package-release.js` 生成的 `_plugin.zip` 与 `_native-plugin.zip` 中源头内置权威 `.context-meter-native-plugin.json` 文件摘要清单, 并在 `lib/native-plugin-installer.js` 中对三端版本一致的完整手动解压覆盖目录自动原位自愈刷新滞后标记及 `installedVersion`, 消除手动覆盖更新后反复提示文件不完整与发现同版本更新的问题 (#510), 新增 `tests/meter-issue510-manual-overlay-marker-reconcile.test.js`.
+
+### English
+- Pre-baked authoritative `.context-meter-native-plugin.json` SHA-256 digests into `_plugin.zip` and `_native-plugin.zip` in `scripts/package-release.js`, and added automatic in-place stale-marker reconciliation for clean manual overlay upgrades in `lib/native-plugin-installer.js` to eliminate false incomplete-file warnings and same-version update loops (#510), covered by `tests/meter-issue510-manual-overlay-marker-reconcile.test.js`.
+
+# v1.1.19
 
 <details open>
 <summary><b>简体中文</b></summary>

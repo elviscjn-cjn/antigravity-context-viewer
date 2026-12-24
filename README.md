@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.19 (2026-12-24)</b> · Pixel-perfect RSI Round 6 visual layout polish: container-query-escaped 4-category session storage breakdown popover with 1-click summary copy, conversation-pane right-edge tracking for the question/bookmark nav capsule, global host code-block Save As / Open in Editor pill styling, and composer-aware single-row collision-free batch action dock with <code>Ctrl+A</code> / <code>Esc</code> shortcuts · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.20 (2026-12-24)</b> · Pre-bakes authoritative <code>.context-meter-native-plugin.json</code> SHA-256 digests inside <code>_plugin.zip</code> / <code>_native-plugin.zip</code> and auto-reconciles stale markers after clean manual overlay upgrades so in-app update checks never loop on same-version repair prompts (resolves #510), alongside RSI Round 6 zero-void layout polish · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

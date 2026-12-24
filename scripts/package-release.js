@@ -452,6 +452,45 @@ function resolveReleaseSourceFile(relative, helperPath) {
   return candidates[0];
 }
 
+function resolvePackagedEntryBuffer(relative, helperPath, fileOverrides = null) {
+  let raw;
+  if (fileOverrides && Object.prototype.hasOwnProperty.call(fileOverrides, relative)) {
+    const ov = fileOverrides[relative];
+    raw = Buffer.isBuffer(ov) ? ov : Buffer.from(String(ov), 'utf8');
+  } else {
+    const file = resolveReleaseSourceFile(relative, helperPath);
+    if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
+    raw = fs.readFileSync(file);
+  }
+  const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative) || relative.startsWith('native/bin/');
+  if (!isBinaryAsset) {
+    const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
+    raw = Buffer.from(relative.endsWith('.bat') ? lf.replace(/\n/g, '\r\n') : lf);
+  }
+  return raw;
+}
+
+function buildPackagedPluginMarkerJson({ version, pluginName, helperPath, fileOverrides = null, requiredFiles = [] }) {
+  const fileDigests = {};
+  for (const rel of requiredFiles) {
+    const cleanRel = String(rel).replace(/\\/g, '/');
+    const buf = resolvePackagedEntryBuffer(cleanRel, helperPath, fileOverrides);
+    fileDigests[cleanRel] = {
+      size: buf.length,
+      sha256: crypto.createHash('sha256').update(buf).digest('hex')
+    };
+  }
+  return JSON.stringify({
+    managedBy: 'antigravity-context-viewer',
+    edition: 'native-plugin',
+    pluginName,
+    version,
+    rendererVersion: version,
+    packagedRelease: true,
+    fileDigests
+  }, null, 2) + '\n';
+}
+
 // Write ZIP metadata directly so timestamps, permissions and entry order do not
 // depend on the checkout filesystem or the OS archive tool.
 function createReleaseZip(fileList, helperPath, options = {}) {
@@ -464,20 +503,7 @@ function createReleaseZip(fileList, helperPath, options = {}) {
   const fileOverrides = options.fileOverrides && typeof options.fileOverrides === 'object' ? options.fileOverrides : null;
 
   for (const relative of fileList) {
-    let raw;
-    if (fileOverrides && Object.prototype.hasOwnProperty.call(fileOverrides, relative)) {
-      const ov = fileOverrides[relative];
-      raw = Buffer.isBuffer(ov) ? ov : Buffer.from(String(ov), 'utf8');
-    } else {
-      const file = resolveReleaseSourceFile(relative, helperPath);
-      if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
-      raw = fs.readFileSync(file);
-    }
-    const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative) || relative.startsWith('native/bin/');
-    if (!isBinaryAsset) {
-      const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
-      raw = Buffer.from(relative.endsWith('.bat') ? lf.replace(/\n/g, '\r\n') : lf);
-    }
+    const raw = resolvePackagedEntryBuffer(relative, helperPath, fileOverrides);
     const zipEntryName = `${entryPrefix}${relative}`;
     const name = Buffer.from(zipEntryName, 'utf8');
     const packed = deflateRawSync(raw, { level: 6 });
@@ -541,19 +567,35 @@ function packagePluginBundle(version, options = {}) {
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
   const zipFilename = `antigravity-context-viewer_${version}_plugin.zip`;
   const zipPath = path.join(targetDistDir, zipFilename);
-  const { NATIVE_PLUGIN_FILES } = require('../lib/native-plugin-installer');
-  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
+  const { NATIVE_PLUGIN_FILES, REQUIRED_NATIVE_PLUGIN_FILES, NATIVE_PLUGIN_MARKER_FILE } = require('../lib/native-plugin-installer');
+  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES, NATIVE_PLUGIN_MARKER_FILE]);
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
   }
   const allNativeKeys = options.nativeInfo?.binaries ? Object.keys(options.nativeInfo.binaries).sort() : [];
   const { fileList: nativeFiles, fileOverrides: nativeOverrides } = buildNativeZipOverrides(options.nativeInfo, allNativeKeys, version);
   for (const nf of nativeFiles) nativeFileSet.add(nf);
+  const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
+  const normalizedManifestJson = JSON.stringify({ ...pluginManifest, version, name: 'context-viewer' }, null, 2) + '\n';
+  const pkgJsonObj = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  const normalizedPkgJson = JSON.stringify({ ...pkgJsonObj, version, displayVersion: version }, null, 2) + '\n';
+  const baseOverrides = {
+    ...nativeOverrides,
+    'plugin.json': normalizedManifestJson,
+    'package.json': normalizedPkgJson
+  };
+  const markerJson = buildPackagedPluginMarkerJson({
+    version,
+    pluginName: 'context-viewer',
+    helperPath: options.helperPath,
+    fileOverrides: baseOverrides,
+    requiredFiles: REQUIRED_NATIVE_PLUGIN_FILES
+  });
   const sortedFiles = Array.from(nativeFileSet).sort();
   fs.mkdirSync(targetDistDir, { recursive: true });
   const archive = createReleaseZip(sortedFiles, options.helperPath, {
     entryPrefix: 'context-viewer',
-    fileOverrides: nativeOverrides
+    fileOverrides: { ...baseOverrides, [NATIVE_PLUGIN_MARKER_FILE]: markerJson }
   });
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
@@ -566,8 +608,8 @@ function packageNativePluginBundle(version, options = {}) {
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
   const zipFilename = `antigravity-context-viewer_${version}_native-plugin.zip`;
   const zipPath = path.join(targetDistDir, zipFilename);
-  const { NATIVE_PLUGIN_FILES } = require('../lib/native-plugin-installer');
-  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
+  const { NATIVE_PLUGIN_FILES, REQUIRED_NATIVE_PLUGIN_FILES, NATIVE_PLUGIN_MARKER_FILE } = require('../lib/native-plugin-installer');
+  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES, NATIVE_PLUGIN_MARKER_FILE]);
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
   }
@@ -577,11 +619,25 @@ function packageNativePluginBundle(version, options = {}) {
   const sortedFiles = Array.from(nativeFileSet).sort();
   // 旧版（1.0.13）自动更新兼容包：顶层文件夹和 plugin.json 的 name 保持 context-meter，其余内容与新版插件包一致
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
-  const legacyManifestJson = JSON.stringify({ ...pluginManifest, name: 'context-meter' }, null, 2) + '\n';
+  const legacyManifestJson = JSON.stringify({ ...pluginManifest, version, name: 'context-meter' }, null, 2) + '\n';
+  const pkgJsonObj = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  const normalizedPkgJson = JSON.stringify({ ...pkgJsonObj, version, displayVersion: version }, null, 2) + '\n';
+  const baseOverrides = {
+    ...nativeOverrides,
+    'plugin.json': legacyManifestJson,
+    'package.json': normalizedPkgJson
+  };
+  const markerJson = buildPackagedPluginMarkerJson({
+    version,
+    pluginName: 'context-meter',
+    helperPath: options.helperPath,
+    fileOverrides: baseOverrides,
+    requiredFiles: REQUIRED_NATIVE_PLUGIN_FILES
+  });
   fs.mkdirSync(targetDistDir, { recursive: true });
   const archive = createReleaseZip(sortedFiles, options.helperPath, {
     entryPrefix: 'context-meter',
-    fileOverrides: { ...nativeOverrides, 'plugin.json': legacyManifestJson }
+    fileOverrides: { ...baseOverrides, [NATIVE_PLUGIN_MARKER_FILE]: markerJson }
   });
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
