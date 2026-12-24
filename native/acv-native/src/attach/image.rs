@@ -2,6 +2,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+use crate::fsguard::open_rb_nofollow;
+
 const MAX_JPEG_SCAN_BYTES: u64 = 16 * 1024 * 1024;
 
 fn read_exact_at(f: &mut File, offset: u64, buf: &mut [u8]) -> bool {
@@ -198,7 +200,13 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
         let count = read_u16(&cnt_buf) as u64;
         let mut entry = [0u8; 12];
         for i in 0..count.min(4096) {
-            if !read_exact_at(f, ifd_off + 2 + i * 12, &mut entry) {
+            let Some(entry_off) = i
+                .checked_mul(12)
+                .and_then(|delta| ifd_off.checked_add(2).and_then(|base| base.checked_add(delta)))
+            else {
+                break;
+            };
+            if !read_exact_at(f, entry_off, &mut entry) {
                 break;
             }
             let tag = read_u16(&entry[0..2]);
@@ -228,7 +236,13 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
         let count = read_u64(&cnt_buf);
         let mut entry = [0u8; 20];
         for i in 0..count.min(4096) {
-            if !read_exact_at(f, ifd_off + 8 + i * 20, &mut entry) {
+            let Some(entry_off) = i
+                .checked_mul(20)
+                .and_then(|delta| ifd_off.checked_add(8).and_then(|base| base.checked_add(delta)))
+            else {
+                break;
+            };
+            if !read_exact_at(f, entry_off, &mut entry) {
                 break;
             }
             let tag = read_u16(&entry[0..2]);
@@ -260,12 +274,12 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
-    let mut f = File::open(path).ok()?;
+pub fn parse_image_dimensions_file(f: &mut File) -> Option<(u32, u32)> {
     let file_len = f.metadata().ok()?.len();
     if file_len < 8 {
         return None;
     }
+    f.seek(SeekFrom::Start(0)).ok()?;
     let mut head = [0u8; 64];
     let n = f.read(&mut head).ok()?;
     let h = &head[..n];
@@ -283,12 +297,17 @@ pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
         return Some(d);
     }
     if h.len() >= 2 && h[0] == 0xFF && h[1] == 0xD8 {
-        return parse_jpeg(&mut f, file_len);
+        return parse_jpeg(f, file_len);
     }
     if h.len() >= 8 && (&h[0..2] == b"II" || &h[0..2] == b"MM") {
-        return parse_tiff(&mut f, h);
+        return parse_tiff(f, h);
     }
     None
+}
+
+pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let mut f = open_rb_nofollow(path).ok()?;
+    parse_image_dimensions_file(&mut f)
 }
 
 pub fn calc_image_tokens(w: u32, h: u32) -> (u64, u64) {

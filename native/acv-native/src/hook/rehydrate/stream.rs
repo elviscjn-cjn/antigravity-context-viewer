@@ -1,7 +1,7 @@
 use fancy_regex::Regex as FancyRegex;
 use regex::Regex;
 use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -10,7 +10,10 @@ use serde_json::{Map, Value};
 
 use crate::fsguard::open_rb_nofollow;
 use crate::hook::rehydrate::redact::redact;
-use crate::hook::rehydrate::scan::{bytes_contains, cp_uid, find_step_index_hint};
+use crate::hook::rehydrate::scan::{
+    bytes_contains, cp_uid, find_step_index_hint, read_bounded_line, BoundedLineRead,
+    DEADLINE_CHECK_BYTES, MAX_LINE_BYTES,
+};
 use crate::hook::Abort;
 use crate::py::json::{parse_json_py, py_is_no_error, py_str, py_truthy, strict_int};
 use crate::py::strs::{py_bytes_is_blank, py_lstrip, py_strip};
@@ -278,20 +281,31 @@ pub fn stream_full(
     let mut idx: u64 = 0;
 
     loop {
-        line.clear();
-        let n = reader.read_until(b'\n', &mut line).map_err(|_| Abort)?;
-        if n == 0 {
-            break;
-        }
-        bytes_chk += n;
-        if (idx & 63) == 0 || bytes_chk >= 262_144 {
+        if (idx & 63) == 0 || bytes_chk >= DEADLINE_CHECK_BYTES {
             bytes_chk = 0;
             if Instant::now() > deadline {
                 res.timed_out = true;
                 return Ok(res);
             }
         }
-        idx += 1;
+        match read_bounded_line(&mut reader, &mut line, MAX_LINE_BYTES, deadline)? {
+            BoundedLineRead::Eof | BoundedLineRead::Incomplete { .. } => break,
+            BoundedLineRead::TimedOut { .. } => {
+                res.timed_out = true;
+                return Ok(res);
+            }
+            BoundedLineRead::Line {
+                bytes_read,
+                truncated,
+            } => {
+                bytes_chk = bytes_chk
+                    .saturating_add(bytes_read.min(DEADLINE_CHECK_BYTES as u64) as usize);
+                idx += 1;
+                if truncated {
+                    continue;
+                }
+            }
+        }
 
         if py_bytes_is_blank(&line) {
             continue;

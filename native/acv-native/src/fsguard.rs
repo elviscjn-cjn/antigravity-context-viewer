@@ -167,8 +167,10 @@ pub fn open_rb_nofollow(path: &Path) -> io::Result<File> {
         use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
         const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        const FILE_SHARE_ALL: u32 = 0x7;
         let file = OpenOptions::new()
             .read(true)
+            .share_mode(FILE_SHARE_ALL)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;
         let meta = file.metadata()?;
