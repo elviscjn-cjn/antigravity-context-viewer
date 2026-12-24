@@ -77,6 +77,7 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/community-auth-disconnect': 'communitySubmit',
   '/community-lounge-feed': 'communitySubmit',
   '/community-lounge-comment': 'communitySubmit',
+  '/community-upload-image': 'communitySubmit',
   '/launch-cli': 'launchCli',
   '/accounts-overview': 'accounts',
   '/accounts-action': 'accounts',
