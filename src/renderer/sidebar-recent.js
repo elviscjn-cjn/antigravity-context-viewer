@@ -147,6 +147,7 @@
     chevronDown: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
     chevronRight: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
     sliders: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2"/></svg>',
+    settings: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     check: '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
   });
 
@@ -739,14 +740,17 @@
         min-height: 0 !important;
       }
 
-      /* 最近会话分区容器：严守 Issue #500 零 backdrop-filter，避免与动态背景合成层产生滚动残影 */
+      /* Recent Sessions container: keep Issue #500 zero backdrop-filter, stay below native sticky headers (z-10), and cap height to preserve native Pinned controls */
       .ag-sbr-section {
         display: flex;
         flex-direction: column;
         flex-shrink: 0;
+        min-height: 0;
+        max-height: max(76px, calc(100% - 176px));
+        overflow: hidden;
         padding: 2px 8px 4px;
         position: relative;
-        z-index: 3;
+        z-index: 1;
         background: transparent;
         user-select: none;
         contain: layout style;
@@ -864,6 +868,8 @@
       .ag-sbr-list {
         display: flex;
         flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
         gap: 1px;
         max-height: min(42vh, 360px);
         overflow-y: auto;
@@ -1433,12 +1439,46 @@
     try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
   }
 
-  function findRecentSectionAnchor(doc) {
+  function isSidebarListOwnScrollContainer(sidebarList, win) {
+    if (!sidebarList) return false;
+    if (sidebarList.getAttribute?.('data-sidebar-scroll-container') === 'true') return true;
+    const parentEl = sidebarList.parentElement;
+    if (parentEl && typeof parentEl.closest === 'function') {
+      const outerScroller = parentEl.closest('[data-sidebar-scroll-container="true"]');
+      if (outerScroller && outerScroller !== sidebarList) return false;
+    }
+    try {
+      const cs = win?.getComputedStyle?.(sidebarList);
+      if (cs) {
+        const oy = String(cs.overflowY || cs.overflow || '').toLowerCase();
+        if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') return true;
+      }
+    } catch { }
+    return true;
+  }
+
+  function findRecentSectionAnchor(doc, win) {
     if (!doc) return null;
     const sidebarList = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || null;
     if (sidebarList) {
       if (sidebarList.parentElement && sidebarList.parentElement !== doc.body && sidebarList.parentElement !== doc.documentElement) {
-        return { parent: sidebarList.parentElement, beforeNode: sidebarList, sidebarList, externalToScroll: true };
+        const ownScroll = isSidebarListOwnScrollContainer(sidebarList, win);
+        if (!ownScroll) {
+          const boundsWrap = sidebarList.parentElement;
+          const grandParent = boundsWrap.parentElement;
+          const hasPluginBarInBounds = Array.from(boundsWrap.children || []).some((ch) => (
+            ch && ch.nodeType === 1 && (
+              ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-bar'
+              || ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-results'
+              || ch.classList?.contains?.('ag-sbm-header-bar')
+            )
+          ));
+          if (!hasPluginBarInBounds && grandParent && grandParent !== doc.body && grandParent !== doc.documentElement) {
+            return { parent: grandParent, beforeNode: boundsWrap, sidebarList, externalToScroll: false, ownScroll: false };
+          }
+          return { parent: boundsWrap, beforeNode: sidebarList, sidebarList, externalToScroll: false, ownScroll: false };
+        }
+        return { parent: sidebarList.parentElement, beforeNode: sidebarList, sidebarList, externalToScroll: true, ownScroll: true };
       }
       const firstReal = Array.from(sidebarList.children || []).find((ch) => {
         if (!ch || ch.nodeType !== 1) return false;
@@ -1446,7 +1486,7 @@
         if (ch.getAttribute?.(RECENT_ATTR) === 'section') return false;
         return true;
       }) || null;
-      return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
+      return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false, ownScroll: true };
     }
     const pinnedHeader = doc.querySelector?.('[data-testid="pinned-section-header"], [data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (pinnedHeader && pinnedHeader.parentElement) {
@@ -2135,6 +2175,27 @@
       submenuSource = '';
     }
 
+    function resolveSidebarRightEdge(anchorEl) {
+      let bestRight = 0;
+      const candidates = [
+        sectionEl,
+        anchorEl?.closest?.(`[data-testid="${SECTION_TESTID}"]`),
+        doc?.querySelector?.(SIDEBAR_LIST_SELECTOR),
+        anchorEl?.closest?.('[role="navigation"], aside, [data-testid="left-sidebar"]'),
+        anchorEl
+      ];
+      for (const cand of candidates) {
+        if (!cand || cand.isConnected === false || typeof cand.getBoundingClientRect !== 'function') continue;
+        try {
+          const r = cand.getBoundingClientRect();
+          if (r && r.width > 0 && r.width <= 640 && r.right > bestRight) {
+            bestRight = r.right;
+          }
+        } catch { }
+      }
+      return bestRight;
+    }
+
     function positionSubmenu(panel, anchorEl, sourceKind) {
       if (!panel || !anchorEl) return;
       const vw = Number(win?.innerWidth || 1280);
@@ -2156,9 +2217,18 @@
               }
               top = rect.top - 4;
             } else {
-              left = rect.left;
-              top = rect.bottom + 4;
-              if (left + panelW > vw - 8) left = Math.max(8, rect.right - panelW);
+              const sidebarRight = resolveSidebarRightEdge(anchorEl);
+              const outsideRight = Math.max(rect.right, sidebarRight) + 6;
+              if (outsideRight + panelW <= vw - 8) {
+                left = outsideRight;
+                top = rect.top - 4;
+              } else if (rect.left - panelW - 6 >= 8) {
+                left = rect.left - panelW - 6;
+                top = rect.top - 4;
+              } else {
+                left = Math.max(8, vw - panelW - 8);
+                top = rect.bottom + 4;
+              }
             }
           }
         } catch { }
@@ -2716,14 +2786,14 @@
       }
       ensureRelTimeTimer();
 
-      const anchor = findRecentSectionAnchor(doc);
+      const anchor = findRecentSectionAnchor(doc, win);
       if (!anchor || !anchor.parent) {
         return { enabled: true, count: 0, ids: [] };
       }
 
       ensureStyles(doc);
 
-      if (anchor.sidebarList && anchor.externalToScroll) {
+      if (anchor.sidebarList && anchor.externalToScroll && anchor.ownScroll !== false) {
         setAttrIfChanged(anchor.parent, 'data-ag-sb-host-wrap', 'true');
         setAttrIfChanged(anchor.sidebarList, 'data-ag-sb-host-scroll', 'true');
       }
@@ -2872,7 +2942,7 @@
       cfgBtn.setAttribute('aria-expanded', (submenuSource === 'section-trigger' && submenuEl && submenuEl.isConnected !== false) ? 'true' : 'false');
       cfgBtn.setAttribute('aria-label', copy.configBtnAria);
       cfgBtn.title = selected.scopeFallback ? `${copy.configBtnTitle} · ${copy.scopeFallbackBadge}` : copy.configBtnTitle;
-      cfgBtn.innerHTML = ICONS_SVG.sliders;
+      cfgBtn.innerHTML = ICONS_SVG.settings;
       cfgBtn.addEventListener('click', (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
@@ -3033,6 +3103,7 @@
 
       if (submenuSource === 'section-trigger' && submenuEl && submenuEl.isConnected !== false) {
         submenuAnchorEl = cfgBtn;
+        positionSubmenu(submenuEl, cfgBtn, 'section-trigger');
       }
 
       notifyRecentRendered({
@@ -3239,6 +3310,23 @@
       }
     }
 
+    function onWinResize() {
+      if (disposed || !started || !submenuEl || submenuEl.isConnected === false) return;
+      if (submenuAnchorEl && submenuAnchorEl.isConnected !== false) {
+        positionSubmenu(submenuEl, submenuAnchorEl, submenuSource || 'section-trigger');
+      } else if (submenuSource === 'detached-native') {
+        const vw = Number(win?.innerWidth || 1280);
+        const panelW = Number(submenuEl.offsetWidth || 244);
+        const sidebarRight = resolveSidebarRightEdge(sectionEl);
+        if (sidebarRight > 0 && sidebarRight + 6 + panelW <= vw - 8 && submenuEl.style) {
+          const curLeft = parseFloat(submenuEl.style.left || '0') || 0;
+          if (curLeft < sidebarRight + 6) {
+            submenuEl.style.left = `${Math.round(sidebarRight + 6)}px`;
+          }
+        }
+      }
+    }
+
     function attachObservers() {
       const quickPinCtrl = typeof options.getQuickPinController === 'function'
         ? options.getQuickPinController()
@@ -3340,6 +3428,7 @@
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('popstate', onRouteOrFocus); } catch { }
       try { win?.addEventListener?.('focus', onRouteOrFocus); } catch { }
+      try { win?.addEventListener?.('resize', onWinResize); } catch { }
       if (isPageHiddenNow()) {
         pendingHiddenSync = true;
         suspendObserverForHidden();
@@ -3496,6 +3585,7 @@
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('popstate', onRouteOrFocus); } catch { }
       try { win?.removeEventListener?.('focus', onRouteOrFocus); } catch { }
+      try { win?.removeEventListener?.('resize', onWinResize); } catch { }
 
       if (doc && typeof doc.querySelectorAll === 'function') {
         for (const entry of Array.from(doc.querySelectorAll(`[${MENU_ENTRY_ATTR}="true"]`) || [])) {

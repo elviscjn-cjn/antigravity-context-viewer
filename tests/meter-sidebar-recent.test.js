@@ -2089,3 +2089,397 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   assert.equal(coldSubCalls, 1, 'Cold-start empty sidebar mount must lazily bind reduxStore.subscribe()');
   coldCtrl.dispose();
 });
+
+test('10. Real Chromium E2E: native Pinned header button group (kebab + customize-sidebar-button) stays 100% uncovered and clickable with Recent Sessions (limit=10) & submenu open on normal and short viewports, plus outer-scroll mode compatibility', { timeout: 45000 }, async (t) => {
+  const browserPath = findBrowser();
+  if (!browserPath) {
+    t.skip('No local Chrome/Edge found for Chromium E2E');
+    return;
+  }
+
+  const routes = {
+    '/status-pill.js': fs.readFileSync(path.join(ROOT, 'src/renderer/status-pill.js'), 'utf8'),
+    '/sidebar-status.js': fs.readFileSync(path.join(ROOT, 'src/renderer/sidebar-status.js'), 'utf8'),
+    '/sidebar-recent.js': fs.readFileSync(path.join(ROOT, 'src/renderer/sidebar-recent.js'), 'utf8'),
+    '/session-batch-manager.js': fs.readFileSync(path.join(ROOT, 'src/renderer/session-batch-manager.js'), 'utf8')
+  };
+
+  const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100vw; height: 100vh; overflow: hidden; font-family: system-ui, sans-serif; background: #1c1f26; color: #e4e4e7; }
+  .shell { display: flex; width: 100%; height: 100%; }
+  aside[role="navigation"] {
+    width: 256px; height: 100%; background: #262b36; border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; flex-shrink: 0;
+  }
+  .top-chrome { height: 48px; flex-shrink: 0; }
+  .bounds-wrap { position: relative; flex: 1 1 0%; min-height: 0; height: 100%; width: 100%; }
+  .moe-wrap { position: relative; width: 100%; height: 100%; }
+  [data-testid="conversation-list-sidebar"] {
+    position: relative; width: 100%; height: 100%; overflow-y: auto; padding: 0 8px;
+  }
+  .virtual-inner { position: relative; width: 100%; height: 1200px; }
+  .sticky-pinned {
+    position: sticky; top: 0; z-index: 10; width: 100%; height: 32px;
+    background: #262b36; display: flex; align-items: center;
+  }
+  [data-testid="pinned-section-header"] {
+    width: 100%; height: 32px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 4px 0 6px; font-size: 13px; color: #a1a1aa;
+  }
+  .native-btn-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .native-btn {
+    width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent;
+    color: #e4e4e7; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  [data-testid="bottom-sticky-shelves"] {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 30; height: 28px;
+    background: #262b36; border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #a1a1aa;
+  }
+  main { flex: 1; height: 100%; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <aside id="left-sidebar" role="navigation">
+      <div class="top-chrome"></div>
+      <div class="bounds-wrap" id="bounds-wrap">
+        <div class="moe-wrap" id="moe-wrap">
+          <div id="conv-list" data-testid="conversation-list-sidebar" data-sidebar-scroll-container="true">
+            <div class="virtual-inner" id="virtual-inner">
+              <div class="sticky-pinned" data-index="0">
+                <div data-testid="section-header" data-title="Pinned" style="width:100%">
+                  <div data-testid="pinned-section-header">
+                    <span>已置顶</span>
+                    <div class="native-btn-group">
+                      <button type="button" class="native-btn" data-testid="pinned-kebab-button" aria-label="Pinned actions">⋮</button>
+                      <button type="button" class="native-btn" data-testid="customize-sidebar-button" aria-label="Customize sidebar">☰</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div data-index="1" style="position:absolute;top:0;left:0;width:100%;transform:translateY(42px);height:28px;padding:0 6px;font-size:12px;color:#a1a1aa;">Projects</div>
+            </div>
+          </div>
+          <div id="bottom-shelves" data-testid="bottom-sticky-shelves">Archive</div>
+        </div>
+      </div>
+    </aside>
+    <main></main>
+  </div>
+  <script src="/status-pill.js"></script>
+  <script src="/sidebar-status.js"></script>
+  <script src="/sidebar-recent.js"></script>
+  <script src="/session-batch-manager.js"></script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url || '/').split('?')[0];
+    if (reqPath === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(routes, reqPath)) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(routes[reqPath]);
+      return;
+    }
+    res.writeHead(404);
+    res.end('Not found');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-recent-occl-chrome-'));
+  let proc = null;
+  let ws = null;
+  try {
+    proc = spawn(browserPath, [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--window-size=1280,760',
+      `--user-data-dir=${userDataDir}`,
+      '--remote-debugging-port=0',
+      `http://127.0.0.1:${port}/`
+    ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+
+    let wsUrl = '';
+    const deadline = Date.now() + 15000;
+    await new Promise((resolve, reject) => {
+      let buf = '';
+      const onData = (ch) => {
+        buf += ch.toString('utf8');
+        const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) { wsUrl = m[1]; done(); resolve(); }
+      };
+      const onExit = (code) => { done(); reject(new Error(`Browser exited (${code})`)); };
+      const timer = setInterval(() => {
+        if (Date.now() > deadline) { done(); reject(new Error('DevTools timeout')); }
+      }, 100);
+      const done = () => { clearInterval(timer); proc.stderr?.off('data', onData); proc.off('exit', onExit); };
+      proc.stderr?.on('data', onData);
+      proc.on('exit', onExit);
+    });
+
+    const dbgPort = new URL(wsUrl).port;
+    let target = null;
+    for (let i = 0; i < 40; i += 1) {
+      const list = await new Promise((resolve, reject) => {
+        http.get(`http://127.0.0.1:${dbgPort}/json`, (r) => {
+          let s = '';
+          r.on('data', (d) => { s += d.toString('utf8'); });
+          r.on('end', () => { try { resolve(JSON.parse(s)); } catch (e) { reject(e); } });
+        }).on('error', reject);
+      });
+      target = (Array.isArray(list) ? list : []).find((x) => x.type === 'page' && String(x.url || '').includes(`127.0.0.1:${port}`));
+      if (target?.webSocketDebuggerUrl) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(target?.webSocketDebuggerUrl, 'Expected Chromium page target');
+
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+    let rpcId = 0;
+    const pending = new Map();
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data || '{}'));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = ++rpcId;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 760, deviceScaleFactor: 1, mobile: false });
+    await new Promise((r) => setTimeout(r, 200));
+
+    const evalAtViewport = async () => {
+      const res = await send('Runtime.evaluate', {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `(async () => {
+          const sidebar = document.getElementById('left-sidebar');
+          const convList = document.getElementById('conv-list');
+          const kebabBtn = document.querySelector('[data-testid="pinned-kebab-button"]');
+          const customizeBtn = document.querySelector('[data-testid="customize-sidebar-button"]');
+          const bottomShelves = document.getElementById('bottom-shelves');
+          const sec = document.querySelector('[data-testid="ag-sidebar-recent-section"]');
+          const sub = document.querySelector('[data-testid="ag-sidebar-recent-submenu"]');
+
+          const hitAt = (el) => {
+            const r = el.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const hit = document.elementFromPoint(cx, cy);
+            return {
+              rect: { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) },
+              hitMatches: Boolean(hit && (hit === el || el.contains(hit))),
+              hitTag: hit ? (hit.getAttribute('data-testid') || hit.className || hit.tagName) : 'null'
+            };
+          };
+
+          const sbRect = sidebar.getBoundingClientRect();
+          const secRect = sec.getBoundingClientRect();
+          const listRect = convList.getBoundingClientRect();
+          const shelvesRect = bottomShelves.getBoundingClientRect();
+          const subRect = sub ? sub.getBoundingClientRect() : null;
+          const firstTimeRect = sec.querySelector('.ag-sbr-time')?.getBoundingClientRect() || null;
+          return {
+            viewportH: window.innerHeight,
+            sidebarRight: Math.round(sbRect.right),
+            secBottom: Math.round(secRect.bottom),
+            secZIndex: getComputedStyle(sec).zIndex,
+            listTop: Math.round(listRect.top),
+            listHeight: Math.round(listRect.height),
+            shelvesTop: Math.round(shelvesRect.top),
+            submenuLeft: subRect ? Math.round(subRect.left) : null,
+            submenuTop: subRect ? Math.round(subRect.top) : null,
+            submenuRight: subRect ? Math.round(subRect.right) : null,
+            firstTimeRight: firstTimeRect ? Math.round(firstTimeRect.right) : null,
+            kebab: hitAt(kebabBtn),
+            customize: hitAt(customizeBtn)
+          };
+        })()`
+      });
+      assert.equal(res.exceptionDetails, undefined, String(res.exceptionDetails?.exception?.description || ''));
+      return res.result.value;
+    };
+
+    const initRes = await send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const now = Date.now();
+        const convList = document.getElementById('conv-list');
+        const summaries = {};
+        for (let i = 1; i <= 12; i++) {
+          summaries['s' + i] = {
+            summary: 'Recent session #' + i + ' long title stress test',
+            lastModifiedTime: now - i * 60000,
+            workspaces: [{ workspaceFolderAbsoluteUri: 'file:///d%3A/ws/antigravity-context-viewer' }]
+          };
+        }
+        convList.__reactFiber$mock = {
+          memoizedProps: { value: { store: { getState: () => ({ trajectorySummaries: { summaries } }) } } },
+          return: null
+        };
+        localStorage.setItem(window.AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+          s1: { status: 'in_review', updatedAt: now },
+          s2: { status: 'in_progress', updatedAt: now }
+        }));
+
+        window.__nativeCustomizeClicks = 0;
+        window.__nativeKebabClicks = 0;
+        document.querySelector('[data-testid="customize-sidebar-button"]').addEventListener('click', () => { window.__nativeCustomizeClicks += 1; });
+        document.querySelector('[data-testid="pinned-kebab-button"]').addEventListener('click', () => { window.__nativeKebabClicks += 1; });
+
+        window.__batchCtrl = window.AGSessionBatchManager.createSessionBatchController({
+          document, window, invokeBatchAction: async () => ({ ok: true })
+        });
+        window.__batchCtrl.start();
+        window.__statusCtrl = window.AGSidebarStatus.createSidebarStatusController({
+          document, window, storage: localStorage, iconEnabled: true, filterBarEnabled: true
+        });
+        window.__statusCtrl.start();
+        window.__recentCtrl = window.AGSidebarRecent.createSidebarRecentController({
+          document, window, storage: localStorage,
+          enabled: true, limit: 10, sortBy: 'last_active', scope: 'all',
+          statusIconEnabled: true, theme: 'dark', lang: 'zh-CN'
+        });
+        window.__recentCtrl.start();
+        await new Promise(r => setTimeout(r, 60));
+
+        const cfgBtn = document.querySelector('[data-testid="ag-sidebar-recent-config-trigger"]');
+        const cfgUsesSettingsGear = Boolean(cfgBtn.querySelector('circle[r="3"]') && cfgBtn.querySelector('path') && !cfgBtn.querySelector('line'));
+        cfgBtn.click();
+        await new Promise(r => setTimeout(r, 30));
+        return {
+          renderedCount: window.__recentCtrl.getState().renderedIds.length,
+          cfgUsesSettingsGear
+        };
+      })()`
+    });
+    assert.equal(initRes.exceptionDetails, undefined, String(initRes.exceptionDetails?.exception?.description || ''));
+    assert.equal(initRes.result.value.renderedCount, 10);
+    assert.equal(initRes.result.value.cfgUsesSettingsGear, true, 'Recent section trigger must use distinct settings icon instead of native tune sliders');
+
+    const m760 = await evalAtViewport();
+    assert.equal(m760.secZIndex, '1', 'Recent section z-index must stay below native sticky header (z-index: 10)');
+    assert.ok(m760.submenuLeft >= m760.sidebarRight + 4, `Submenu must open outside sidebar right edge (submenuLeft=${m760.submenuLeft}, sidebarRight=${m760.sidebarRight})`);
+    assert.ok(m760.firstTimeRight <= m760.submenuLeft, `Submenu must not cover row timestamps (timeRight=${m760.firstTimeRight}, submenuLeft=${m760.submenuLeft})`);
+    assert.equal(m760.kebab.hitMatches, true, `Native pinned kebab must be unobstructed at 760px viewport (got hit=${m760.kebab.hitTag})`);
+    assert.equal(m760.customize.hitMatches, true, `Native customize-sidebar-button must be unobstructed at 760px viewport (got hit=${m760.customize.hitTag})`);
+    assert.ok(m760.customize.rect.bottom <= m760.shelvesTop, 'Native customize button must remain above bottom-sticky-shelves');
+
+    await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 540, deviceScaleFactor: 1, mobile: false });
+    await new Promise((r) => setTimeout(r, 120));
+    const m540 = await evalAtViewport();
+    assert.ok(m540.submenuLeft >= m540.sidebarRight + 4, `Submenu must remain outside sidebar after resize (submenuLeft=${m540.submenuLeft}, sidebarRight=${m540.sidebarRight})`);
+    assert.equal(m540.kebab.hitMatches, true, `Native pinned kebab must remain unobstructed on 540px short viewport (got hit=${m540.kebab.hitTag})`);
+    assert.equal(m540.customize.hitMatches, true, `Native customize-sidebar-button must remain unobstructed on 540px short viewport (got hit=${m540.customize.hitTag})`);
+    assert.ok(m540.customize.rect.bottom <= m540.shelvesTop, `Native customize button must not be covered by bottom-sticky-shelves on 540px viewport (btnBottom=${m540.customize.rect.bottom}, shelvesTop=${m540.shelvesTop})`);
+
+    const clickRes = await send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const customizeBtn = document.querySelector('[data-testid="customize-sidebar-button"]');
+        const r = customizeBtn.getBoundingClientRect();
+        customizeBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 }));
+        customizeBtn.click();
+        await new Promise(r => setTimeout(r, 20));
+        const res = {
+          submenuClosed: document.querySelector('[data-testid="ag-sidebar-recent-submenu"]') === null,
+          nativeCustomizeClicks: window.__nativeCustomizeClicks
+        };
+        window.__recentCtrl.dispose();
+        window.__statusCtrl.dispose();
+        window.__batchCtrl.dispose();
+        return res;
+      })()`
+    });
+    assert.equal(clickRes.exceptionDetails, undefined);
+    assert.equal(clickRes.result.value.submenuClosed, true, 'Clicking native customize button must close open Recent submenu');
+    assert.equal(clickRes.result.value.nativeCustomizeClicks, 1, 'Clicking native customize button must fire native click handler in 1 click');
+
+    const outerRes = await send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const outerHost = document.createElement('div');
+        outerHost.setAttribute('data-sidebar-scroll-container', 'true');
+        outerHost.style.cssText = 'position:relative;width:256px;height:600px;overflow-y:auto;display:flex;flex-direction:column;';
+        const innerCol = document.createElement('div');
+        innerCol.id = 'gre-inner-col';
+        innerCol.style.cssText = 'display:flex;flex-direction:column;flex-shrink:0;';
+        const bounds = document.createElement('div');
+        bounds.id = 'gre-bounds-wrap';
+        bounds.style.cssText = 'position:relative;width:100%;flex-shrink:0;';
+        const list = document.createElement('div');
+        list.setAttribute('data-testid', 'conversation-list-sidebar');
+        list.style.cssText = 'position:relative;width:100%;';
+        list.__reactFiber$mock = {
+          memoizedProps: { value: { store: { getState: () => ({ trajectorySummaries: { summaries: { o1: { summary: 'Outer One', lastModifiedTime: Date.now() } } } }) } } },
+          return: null
+        };
+        bounds.appendChild(list);
+        innerCol.appendChild(bounds);
+        outerHost.appendChild(innerCol);
+        document.getElementById('left-sidebar').remove();
+        document.body.appendChild(outerHost);
+
+        const ctrl = window.AGSidebarRecent.createSidebarRecentController({
+          document, window, storage: localStorage, enabled: true, limit: 5, theme: 'dark', lang: 'zh-CN'
+        });
+        ctrl.start();
+        await new Promise(r => setTimeout(r, 30));
+        const sec = ctrl.getSectionEl();
+        const out = {
+          mountedParentId: sec?.parentElement?.id || '',
+          mountedBeforeBounds: sec?.nextElementSibling?.id === 'gre-bounds-wrap',
+          listHasHostScrollAttr: list.hasAttribute('data-ag-sb-host-scroll'),
+          boundsHasHostWrapAttr: bounds.hasAttribute('data-ag-sb-host-wrap'),
+          renderedCount: ctrl.getState().renderedIds.length
+        };
+        ctrl.dispose();
+        return out;
+      })()`
+    });
+    assert.equal(outerRes.exceptionDetails, undefined, String(outerRes.exceptionDetails?.exception?.description || ''));
+    assert.equal(outerRes.result.value.mountedParentId, 'gre-inner-col', 'Outer-scroll mode must mount Recent section in outer flex column before bounds-wrap so host scrollMargin updates cleanly');
+    assert.equal(outerRes.result.value.mountedBeforeBounds, true);
+    assert.equal(outerRes.result.value.listHasHostScrollAttr, false, 'Outer-scroll mode must not apply data-ag-sb-host-scroll to non-scrolling conversation-list-sidebar');
+    assert.equal(outerRes.result.value.boundsHasHostWrapAttr, false);
+    assert.equal(outerRes.result.value.renderedCount, 1);
+  } finally {
+    try { ws?.send(JSON.stringify({ id: 99999, method: 'Browser.close', params: {} })); } catch { }
+    try { ws?.close(); } catch { }
+    try { proc?.stdout?.destroy?.(); } catch { }
+    try { proc?.stderr?.destroy?.(); } catch { }
+    try { proc?.kill(); } catch { }
+    if (process.platform === 'win32' && proc?.pid) {
+      try { spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { }
+    }
+    try { proc?.unref?.(); } catch { }
+    try { server.closeAllConnections?.(); } catch { }
+    await new Promise((r) => server.close(r));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 80 }); } catch { }
+  }
+});
