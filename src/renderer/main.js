@@ -56160,6 +56160,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         inFastFullModeSwitchReveal = false;
       }
       schedulePostRevealSync();
+      try { fullSessionPanelCtrl?.startLiveMotionLoop?.(); } catch { }
     };
     try {
       activeContextTab = 'session';
@@ -56975,6 +56976,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     let closedAuxInfo = null;
     if (next === 'compact') {
+      try { fullSessionPanelCtrl?.stopLiveMotionLoop?.(); } catch { }
       cancelPendingFullModeNativeAuxAttach();
       cancelPendingFullModeAuxMount();
       cancelPendingFullModePostReveal();

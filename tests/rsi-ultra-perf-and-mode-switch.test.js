@@ -46,6 +46,10 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /const auxBarCompact = el\('dock-aux-context-bar'\)/);
   const dropdownSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'dropdown.js'), 'utf8');
   assert.match(dropdownSrc, /if \(!options\.force && next === planDetailExpanded/);
+  // RSI Round 5: 500ms getPalette computed style TTL & instant stopLiveMotionLoop on compact switch
+  const fspSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.match(fspSrc, /livePaletteComputedAtMs/);
+  assert.match(mainSrc, /fullSessionPanelCtrl\?\.stopLiveMotionLoop\?\.\(\)/);
 });
 
 test('RSI Ultra: /code-snippet-open-editor enforces test-mode external process block in live-host and sidecar runtime', async () => {

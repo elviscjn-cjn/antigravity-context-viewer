@@ -1873,6 +1873,7 @@
     let livePaletteFastKey = '';
     let livePaletteFastInlineOnly = false;
     let livePaletteSameTickValid = false;
+    let livePaletteComputedAtMs = 0;
     let livePaletteCacheObj = null;
     const readHostSurfaceVar = (varNames, nodes, csCache, meta) => {
       for (const name of varNames) {
@@ -1920,7 +1921,8 @@
       const rootEl = qs('#fsp-root');
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
       const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}${readInlineSig(rootEl, FSP_INLINE_SIG_ROOT_KEYS)}${readInlineSig(hostEl, FSP_INLINE_SIG_HOST_KEYS)}${readInlineSig(docEl, FSP_INLINE_SIG_HOST_KEYS)}`;
-      if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid)) {
+      const nowPalMs = Date.now();
+      if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid || (nowPalMs - livePaletteComputedAtMs) < 500)) {
         return livePaletteCacheObj;
       }
       const nodes = [rootEl, hostEl, docEl].filter(Boolean);
@@ -1933,6 +1935,7 @@
       const sig = `${light ? 'L' : 'D'}|${st.themePaletteRev}|${card ? card.hex : ''}|${pop ? pop.hex : ''}|${fg ? fg.hex : ''}|${sub ? sub.hex : ''}`;
       livePaletteFastKey = fastSig;
       livePaletteFastInlineOnly = !meta.usedComputed;
+      livePaletteComputedAtMs = nowPalMs;
       if (meta.usedComputed && !livePaletteSameTickValid) {
         livePaletteSameTickValid = true;
         try { Promise.resolve().then(() => { livePaletteSameTickValid = false; }); } catch { livePaletteSameTickValid = false; }
@@ -14980,7 +14983,7 @@
       const paneEl = qs('#pane-ctx-session');
       if (paneEl && (paneEl.hidden || paneEl.style?.display === 'none')) return false;
       const hostEl = getHostEl();
-      if (hostEl && hostEl.getAttribute?.('data-display-mode') === 'compact') return false;
+      if (hostEl && (hostEl.hidden || hostEl.getAttribute?.('data-display-mode') === 'compact' || hostEl.style?.opacity === '0')) return false;
       return true;
     }
 
@@ -15127,7 +15130,7 @@
       const paneEl = qs('#pane-ctx-session');
       if (paneEl && (paneEl.hidden || paneEl.style?.display === 'none')) return false;
       const hostEl = getHostEl();
-      if (hostEl && hostEl.getAttribute?.('data-display-mode') === 'compact') return false;
+      if (hostEl && (hostEl.hidden || hostEl.getAttribute?.('data-display-mode') === 'compact' || hostEl.style?.opacity === '0')) return false;
       return true;
     }
 
@@ -16102,6 +16105,7 @@
       livePaletteFastKey = '';
       livePaletteFastInlineOnly = false;
       livePaletteSameTickValid = false;
+      livePaletteComputedAtMs = 0;
       livePaletteCacheObj = null;
       if (!st.mounted || st.disposed) {
         st.dirtyThemePending = true;
@@ -16270,6 +16274,7 @@
       livePaletteFastKey = '';
       livePaletteFastInlineOnly = false;
       livePaletteSameTickValid = false;
+      livePaletteComputedAtMs = 0;
       livePaletteCacheObj = null;
       st.protoLiveDataBaseCache = { key: '', base: null };
       st.lastFastPollSig = '';
