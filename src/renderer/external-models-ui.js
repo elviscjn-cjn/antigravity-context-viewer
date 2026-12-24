@@ -514,6 +514,7 @@ const {
       }
       .ctx-ext-switch:focus-visible,
       .ctx-ext-provider-pill:focus-visible,
+      .ctx-ext-provider-add-btn:focus-visible,
       .ctx-ext-btn:focus-visible,
       .ctx-ext-model-quick-remove:focus-visible,
       .ctx-ext-effort-pill:focus-visible,
@@ -533,6 +534,7 @@ const {
         .ctx-ext-switch::after,
         .ctx-ext-switch-sm::after,
         .ctx-ext-provider-pill,
+        .ctx-ext-provider-add-btn,
         .ctx-ext-btn,
         .ctx-ext-model-card,
         .ctx-ext-model-head,
@@ -548,6 +550,7 @@ const {
           animation: none !important;
         }
         .ctx-ext-provider-pill:active,
+        .ctx-ext-provider-add-btn:active,
         .ctx-ext-btn:active:not(:disabled),
         .ctx-ext-model-quick-remove:active,
         .ctx-ext-detect-item:active,
@@ -592,13 +595,20 @@ const {
         background: #10b981;
         box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
       }
+      .ctx-ext-provider-tabs-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
       .ctx-ext-provider-tabs {
         display: flex;
         align-items: center;
         gap: 6px;
         flex-wrap: wrap;
       }
-      .ctx-ext-provider-pill {
+      .ctx-ext-provider-pill,
+      .ctx-ext-provider-add-btn {
         appearance: none;
         display: inline-flex;
         align-items: center;
@@ -614,10 +624,12 @@ const {
         font-family: inherit;
         transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms ease, transform 120ms ease;
       }
-      .ctx-ext-provider-pill:hover {
+      .ctx-ext-provider-pill:hover,
+      .ctx-ext-provider-add-btn:hover {
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 10%, var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.12)));
       }
-      .ctx-ext-provider-pill:active {
+      .ctx-ext-provider-pill:active,
+      .ctx-ext-provider-add-btn:active {
         transform: scale(0.97);
       }
       .ctx-ext-provider-pill.is-active {
@@ -2439,6 +2451,12 @@ const {
       subCard.appendChild(subDynamicWrap);
       container.appendChild(subCard);
 
+      const toProviderDomIdPart = (rawKey) => String(rawKey || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const getProviderTabId = (key) => `ctx-ext-provider-tab-${toProviderDomIdPart(key)}`;
+      const getProviderPanelId = (key) => `ctx-ext-provider-panel-${toProviderDomIdPart(key)}`;
+
+      const tabsHeader = doc.createElement('div');
+      tabsHeader.className = 'ctx-ext-provider-tabs-header';
       const tabsBar = doc.createElement('div');
       tabsBar.className = 'ctx-ext-provider-tabs';
       tabsBar.setAttribute('role', 'tablist');
@@ -2446,10 +2464,11 @@ const {
       providerHost.className = 'ctx-ext-provider-host';
 
       const syncProviderTabPillsInPlace = () => {
-        for (const pBtn of tabsBar.querySelectorAll('[data-provider-tab]')) {
+        for (const pBtn of tabsBar.querySelectorAll('[role="tab"][data-provider-tab]')) {
           const isAct = pBtn.getAttribute('data-provider-tab') === activeProviderKey;
           toggleClassSafe(pBtn, 'is-active', isAct);
           pBtn.setAttribute('aria-selected', String(isAct));
+          pBtn.tabIndex = isAct ? 0 : -1;
         }
       };
 
@@ -2468,11 +2487,15 @@ const {
       inPlaceSwitchProviderFn = switchProviderInPlace;
 
       for (const p of workingProviders) {
+        const isActiveTab = p._key === activeProviderKey;
         const pill = doc.createElement('button');
         pill.type = 'button';
-        pill.className = 'ctx-ext-provider-pill' + (p._key === activeProviderKey ? ' is-active' : '');
+        pill.id = getProviderTabId(p._key);
+        pill.className = 'ctx-ext-provider-pill' + (isActiveTab ? ' is-active' : '');
         pill.setAttribute('role', 'tab');
-        pill.setAttribute('aria-selected', String(p._key === activeProviderKey));
+        pill.setAttribute('aria-selected', String(isActiveTab));
+        pill.setAttribute('aria-controls', getProviderPanelId(p._key));
+        pill.tabIndex = isActiveTab ? 0 : -1;
         pill.setAttribute('data-provider-tab', p._key);
         const brand = resolveBrandClient({ preset: p.preset, baseUrl: p.baseUrl, providerName: p.name, providerId: p.id, protocol: p.protocol });
         pill.appendChild(createBrandSvgElement(doc, brand, 15));
@@ -2494,9 +2517,32 @@ const {
         });
         tabsBar.appendChild(pill);
       }
+      tabsBar.addEventListener('keydown', (ev) => {
+        const key = ev?.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        const tabs = Array.from(tabsBar.querySelectorAll('[role="tab"][data-provider-tab]'));
+        if (tabs.length === 0) return;
+        const eventTab = ev.target && typeof ev.target.closest === 'function'
+          ? ev.target.closest('[role="tab"][data-provider-tab]')
+          : null;
+        const focusedIdx = tabs.indexOf(eventTab || doc.activeElement);
+        const activeIdx = tabs.findIndex((t) => t.getAttribute('data-provider-tab') === activeProviderKey);
+        const curIdx = focusedIdx >= 0 ? focusedIdx : (activeIdx >= 0 ? activeIdx : 0);
+        let nextIdx = curIdx;
+        if (key === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+        else if (key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+        else if (key === 'Home') nextIdx = 0;
+        else if (key === 'End') nextIdx = tabs.length - 1;
+        ev.preventDefault();
+        const targetTab = tabs[nextIdx];
+        if (!targetTab) return;
+        const nextKey = targetTab.getAttribute('data-provider-tab');
+        if (nextKey) switchProviderInPlace(nextKey);
+        targetTab.focus?.({ preventScroll: true });
+      });
       const addCustomBtn = doc.createElement('button');
       addCustomBtn.type = 'button';
-      addCustomBtn.className = 'ctx-ext-provider-pill';
+      addCustomBtn.className = 'ctx-ext-provider-add-btn';
       addCustomBtn.setAttribute('data-action', 'add-custom-provider');
       addCustomBtn.textContent = '+ ' + trExt('extModels.addCustomProvider', null, 'Custom Provider');
       addCustomBtn.addEventListener('click', () => {
@@ -2520,12 +2566,13 @@ const {
         markDirty();
         render();
       });
-      tabsBar.appendChild(addCustomBtn);
       const attachExtGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
-      if (attachExtGlider) attachExtGlider(tabsBar, '.ctx-ext-provider-pill');
-      container.appendChild(tabsBar);
+      if (attachExtGlider) attachExtGlider(tabsBar, '.ctx-ext-provider-pill[role="tab"]');
+      tabsHeader.appendChild(tabsBar);
+      tabsHeader.appendChild(addCustomBtn);
+      container.appendChild(tabsHeader);
 
       const renderActiveProviderPanelInPlace = () => {
         cancelDetectSearchRaf();
@@ -2534,7 +2581,10 @@ const {
         const cur = workingProviders.find((p) => p._key === activeProviderKey);
         if (!cur) return;
         const panel = doc.createElement('div');
+        panel.id = getProviderPanelId(cur._key);
         panel.className = 'ctx-ext-provider-panel';
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', getProviderTabId(cur._key));
         panel.setAttribute('data-active-provider', cur._key);
 
         const grid = doc.createElement('div');
@@ -3403,6 +3453,7 @@ const {
               syncProviderCountInPlace(container, cur);
               renderDetectGrid();
               renderModelsListInPlace();
+              if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
               inPlacePatchCount += 1;
               markDirtyInPlace();
             });

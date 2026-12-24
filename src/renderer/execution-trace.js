@@ -16,9 +16,57 @@ const TRACE_CAT_COLORS = {
   subagent: 'var(--ag-viz-injection-mid, #8A9947)'
 };
 
+const OM_TRACE_SECOND_CLICK_PREF_KEY = 'ag_second_click_toggle_dismiss_enabled';
+
+function omTraceAppend(parent, ...nodes) {
+  if (!parent || typeof parent.appendChild !== 'function') return parent;
+  for (let i = 0; i < nodes.length; i += 1) {
+    if (nodes[i]) parent.appendChild(nodes[i]);
+  }
+  return parent;
+}
+
+function omTraceReadBoolPref(key, fallback) {
+  try {
+    const ls = typeof globalThis !== 'undefined' && globalThis.localStorage
+      ? globalThis.localStorage
+      : (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!ls || typeof ls.getItem !== 'function') return fallback;
+    const v = ls.getItem(key);
+    if (v == null) return fallback;
+    return v !== 'false';
+  } catch {
+    return fallback;
+  }
+}
+
+function omTraceFindByAttr(parent, attrName, value) {
+  if (!parent) return null;
+  const list = typeof parent.querySelectorAll === 'function'
+    ? Array.from(parent.querySelectorAll(`[${attrName}]`) || [])
+    : [];
+  const target = String(value ?? '');
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i].getAttribute?.(attrName) === target) return list[i];
+  }
+  return null;
+}
+
+var renderExecutionTraceInto = function () {
+  return {
+    update() {},
+    setActive() {},
+    setLang() {},
+    setView() {},
+    cleanup() {},
+    destroy() {},
+    getState() { return {}; }
+  };
+};
+
+// @ag-ide-exclude-start:desktop-fullpage-timeline
 const OM_TRACE_STYLE_ID = 'ag-om-execution-trace-view-style';
 const OM_TRACE_SNAP_PREF_KEY = 'ag_timeline_magnetic_snap_enabled';
-const OM_TRACE_SECOND_CLICK_PREF_KEY = 'ag_second_click_toggle_dismiss_enabled';
 
 const OM_TRACE_I18N = {
   'zh-CN': {
@@ -249,14 +297,6 @@ function omTraceBuildExtendedCopy(rawLang) {
   return out;
 }
 
-function omTraceAppend(parent, ...nodes) {
-  if (!parent || typeof parent.appendChild !== 'function') return parent;
-  for (let i = 0; i < nodes.length; i += 1) {
-    if (nodes[i]) parent.appendChild(nodes[i]);
-  }
-  return parent;
-}
-
 function omTraceLocalizeNodeLabel(node, copy) {
   const raw = String(node?.label || '').trim();
   if (!raw) return '';
@@ -287,20 +327,6 @@ function omTraceResolveLang(lang) {
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
-}
-
-function omTraceReadBoolPref(key, fallback) {
-  try {
-    const ls = typeof globalThis !== 'undefined' && globalThis.localStorage
-      ? globalThis.localStorage
-      : (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!ls || typeof ls.getItem !== 'function') return fallback;
-    const v = ls.getItem(key);
-    if (v == null) return fallback;
-    return v !== 'false';
-  } catch {
-    return fallback;
-  }
 }
 
 function omTraceWriteBoolPref(key, val) {
@@ -450,18 +476,6 @@ function omTraceFnv1aMix(hash, str) {
     h = Math.imul(h, 16777619) >>> 0;
   }
   return h;
-}
-
-function omTraceFindByAttr(parent, attrName, value) {
-  if (!parent) return null;
-  const list = typeof parent.querySelectorAll === 'function'
-    ? Array.from(parent.querySelectorAll(`[${attrName}]`) || [])
-    : [];
-  const target = String(value ?? '');
-  for (let i = 0; i < list.length; i += 1) {
-    if (list[i].getAttribute?.(attrName) === target) return list[i];
-  }
-  return null;
 }
 
 function omTraceResolveKernelXray() {
@@ -2568,7 +2582,7 @@ function omTraceBuildFusionModel(data, norm, copy) {
   };
 }
 
-function renderExecutionTraceInto(containerEl, data, opts = {}) {
+renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
   const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -6462,7 +6476,8 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   containerEl.__omTraceCtrl = handle;
   renderAll();
   return handle;
-}
+};
+// @ag-ide-exclude-end:desktop-fullpage-timeline
 
 if (typeof window !== 'undefined') {
   window.renderExecutionTraceInto = renderExecutionTraceInto;

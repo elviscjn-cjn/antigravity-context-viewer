@@ -881,31 +881,58 @@
         cur = cur.parentElement;
       }
       const ownView = node?.closest?.('[data-testid="conversation-view"]') || null;
+      const allViews = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
+        : [];
       if (ownView) {
         const ownCid = readUsableDomConversationIdAttr(ownView);
         if (ownCid) return ownCid;
-      } else if (typeof document !== 'undefined') {
-
-        const views = typeof document.querySelectorAll === 'function'
-          ? Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
-          : [];
-        if (views.length === 1) {
-          const singleCid = readUsableDomConversationIdAttr(views[0]);
-          if (singleCid) return singleCid;
-        }
+      } else if (allViews.length === 1) {
+        const singleCid = readUsableDomConversationIdAttr(allViews[0]);
+        if (singleCid) return singleCid;
       }
       if (typeof location !== 'undefined' && typeof location.pathname === 'string') {
-        const pm = location.pathname.match(/\/(?:c|conversation|cascade)\/([A-Za-z0-9._-]{8,128})(?:\/|$)/i);
-        if (pm && isUsableConversationId(pm[1], true)) return pm[1].trim();
+        let focusedId = '';
+        if (typeof location.search === 'string' && location.search) {
+          try {
+            const sp = new URLSearchParams(location.search);
+            const focusedParam = String(sp.get('focused') || '').trim();
+            if (isUsableConversationId(focusedParam, true)) focusedId = focusedParam;
+          } catch { }
+        }
+        const splitMatch = location.pathname.match(/\/(?:c|conversation|cascade)\/([^/?#]+)(?:\/|$)/i);
+        if (splitMatch) {
+          let rawSegment = splitMatch[1];
+          try { rawSegment = decodeURIComponent(rawSegment); } catch { }
+          const urlIds = rawSegment
+            .split('+')
+            .map(part => part.trim())
+            .filter(part => isUsableConversationId(part, true));
+          if (urlIds.length === 1) return urlIds[0];
+          if (urlIds.length >= 2) {
+            const paneIdx = ownView ? allViews.indexOf(ownView) : -1;
+            if (ownView && allViews.length >= 2 && paneIdx >= 0 && paneIdx < urlIds.length) {
+              return urlIds[paneIdx];
+            }
+            if (focusedId) return focusedId;
+            if (paneIdx >= 0 && paneIdx < urlIds.length) return urlIds[paneIdx];
+            if (allViews.length >= 2) {
+              const focusedViewIdx = allViews.findIndex(v => v.getAttribute?.('data-focused') === 'true');
+              if (focusedViewIdx >= 0 && focusedViewIdx < urlIds.length) return urlIds[focusedViewIdx];
+            }
+            return urlIds[0];
+          }
+        }
+        if (focusedId) {
+          const inNonFocusedPane = allViews.length > 1 && ownView && ownView.getAttribute?.('data-focused') !== 'true';
+          if (!inNonFocusedPane) return focusedId;
+        }
       }
       if (typeof getConversationId === 'function') {
         const external = String(getConversationId() || '').trim();
         if (isUsableConversationId(external, false)) {
           const urlHexPrefix = extractShortUrlHexPrefix();
-          const viewsCount = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
-            ? document.querySelectorAll('[data-testid="conversation-view"]').length
-            : 0;
-          const inMultiPaneOtherView = viewsCount > 1 && ownView && ownView.getAttribute?.('data-focused') !== 'true';
+          const inMultiPaneOtherView = allViews.length > 1 && ownView && ownView.getAttribute?.('data-focused') !== 'true';
           if (!inMultiPaneOtherView && (!urlHexPrefix || external.toLowerCase().startsWith(urlHexPrefix))) {
             return external;
           }
@@ -2239,7 +2266,9 @@
     rateBtn.setAttribute('aria-label', t('media.speed'));
     rateBtn.setAttribute('aria-haspopup', 'menu');
     rateBtn.setAttribute('aria-expanded', 'false');
+    rateBtn.setAttribute('aria-controls', 'ag-lb-rate-menu');
     const rateMenu = element('div');
+    rateMenu.id = 'ag-lb-rate-menu';
     rateMenu.className = 'ag-lb-rate-menu';
     rateMenu.dataset.testid = 'ag-lb-rate-menu';
     rateMenu.setAttribute('role', 'menu');
@@ -2252,6 +2281,7 @@
       optBtn.className = 'ag-lb-rate-opt';
       optBtn.setAttribute('role', 'menuitemradio');
       optBtn.setAttribute('aria-checked', speed === 1 ? 'true' : 'false');
+      optBtn.tabIndex = speed === 1 ? 0 : -1;
       optBtn.dataset.speedVal = String(speed);
       rateMenu.append(optBtn);
       speedOpts.push(optBtn);
@@ -2392,6 +2422,20 @@
       });
     }
 
+    function focusRateOption(targetIdx) {
+      if (!speedOpts.length) return;
+      const idx = ((targetIdx % speedOpts.length) + speedOpts.length) % speedOpts.length;
+      for (let i = 0; i < speedOpts.length; i++) {
+        speedOpts[i].tabIndex = i === idx ? 0 : -1;
+      }
+      speedOpts[idx].focus({ preventScroll: true });
+    }
+
+    function getCheckedRateIndex() {
+      const idx = speedOpts.findIndex(optBtn => optBtn.getAttribute('aria-checked') === 'true');
+      return idx >= 0 ? idx : 0;
+    }
+
     function closeRateMenu() {
       rateMenu.hidden = true;
       rateBtn.setAttribute('aria-expanded', 'false');
@@ -2403,7 +2447,9 @@
       rate.value = String(num);
       rateBtn.textContent = num + '×';
       for (const optBtn of speedOpts) {
-        optBtn.setAttribute('aria-checked', optBtn.dataset.speedVal === String(num) ? 'true' : 'false');
+        const isChecked = optBtn.dataset.speedVal === String(num);
+        optBtn.setAttribute('aria-checked', isChecked ? 'true' : 'false');
+        optBtn.tabIndex = isChecked ? 0 : -1;
       }
       if (media?.tagName === 'VIDEO') media.playbackRate = num;
     }
@@ -3227,9 +3273,15 @@
     rateBtn.onclick = ev => {
       ev.stopPropagation();
       const willOpen = rateMenu.hidden;
-      rateMenu.hidden = !willOpen;
-      rateBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      wakeChrome(!willOpen);
+      if (willOpen) {
+        rateMenu.hidden = false;
+        rateBtn.setAttribute('aria-expanded', 'true');
+        focusRateOption(getCheckedRateIndex());
+        wakeChrome(false);
+      } else {
+        closeRateMenu();
+        wakeChrome(true);
+      }
     };
     rateMenu.onclick = ev => {
       const optBtn = ev.target.closest('[data-speed-val]');
@@ -3237,6 +3289,7 @@
       ev.stopPropagation();
       applyPlaybackRate(optBtn.dataset.speedVal);
       closeRateMenu();
+      rateBtn.focus({ preventScroll: true });
       wakeChrome(true);
     };
     scrub.oninput = () => {
@@ -3285,12 +3338,58 @@
     dialog.addEventListener('keydown', event => {
       wakeChrome(true);
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-      if (event.key === 'Escape' && !rateMenu.hidden) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeRateMenu();
-        rateBtn.focus({ preventScroll: true });
-        return;
+      if (!rateMenu.hidden) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeRateMenu();
+          rateBtn.focus({ preventScroll: true });
+          return;
+        }
+        const activeEl = root.activeElement || document.activeElement;
+        const focusedOpt = (event.target && typeof event.target.closest === 'function' ? event.target.closest('[data-speed-val]') : null)
+          || (activeEl && typeof activeEl.closest === 'function' ? activeEl.closest('[data-speed-val]') : null);
+        let curIdx = speedOpts.indexOf(focusedOpt);
+        if (curIdx < 0) curIdx = getCheckedRateIndex();
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          event.stopPropagation();
+          focusRateOption(curIdx + 1);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          focusRateOption(curIdx - 1);
+          return;
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          event.stopPropagation();
+          focusRateOption(0);
+          return;
+        }
+        if (event.key === 'End') {
+          event.preventDefault();
+          event.stopPropagation();
+          focusRateOption(speedOpts.length - 1);
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          const chosen = speedOpts[curIdx];
+          if (chosen) applyPlaybackRate(chosen.dataset.speedVal);
+          closeRateMenu();
+          rateBtn.focus({ preventScroll: true });
+          wakeChrome(true);
+          return;
+        }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
       }
       if (event.target === rate && event.key !== 'Escape') return;
       if (event.target === scrub || event.target === volSlider) {
@@ -5764,6 +5863,7 @@
 
   rootScope.AGMediaLightbox = {
     createMediaLightbox,
+    extractConversationIdFromDomOrUrl,
     buildThemedShowcaseHtml,
     planGalleryLayout,
     assignMasonryColumns,
