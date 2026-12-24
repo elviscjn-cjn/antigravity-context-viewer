@@ -1274,63 +1274,300 @@
       }
     }
 
+    function getReactFiberFromNode(node) {
+      if (!node || typeof node !== 'object') return null;
+      try {
+        const keys = Object.keys(node);
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) {
+            return node[k] || null;
+          }
+        }
+      } catch { }
+      return null;
+    }
+
+    function readStepIndexFromObject(step) {
+      if (!step || typeof step !== 'object') return -1;
+      const raw = step.metadata?.sourceTrajectoryStepInfo?.stepIndex
+        ?? step.metadata?.index
+        ?? step.stepIndex
+        ?? step.step_index;
+      const num = Number(raw);
+      return Number.isInteger(num) && num >= 0 ? num : -1;
+    }
+
+    function isUserStepLike(step) {
+      if (!step || typeof step !== 'object') return false;
+      if (step.step?.case === 'userInput') return true;
+      if (step.userInput && typeof step.userInput === 'object') return true;
+      const rawType = String(step.type || '').trim().toUpperCase();
+      return rawType === 'USER_INPUT' || rawType === 'CORTEX_STEP_TYPE_USER_INPUT';
+    }
+
+    function resolvePaneSessionIdForContainer(container, sampleTb, fallbackSid) {
+      if (typeof options.resolvePaneSessionId === 'function') {
+        try {
+          const resolved = String(options.resolvePaneSessionId(sampleTb || container, container) || '').trim();
+          if (resolved) return resolved;
+        } catch { }
+      }
+      const probeNodes = [sampleTb, container].filter(Boolean);
+      for (const node of probeNodes) {
+        let hops = 0;
+        for (let f = getReactFiberFromNode(node); f && hops < 240; f = f.return, hops += 1) {
+          const provider = f.tag === 10 ? f.memoizedProps?.value?.cascadeContext?.state?.agentStateProvider : null;
+          if (provider && typeof provider === 'object') {
+            try {
+              const snap = typeof provider.getState === 'function' ? provider.getState() : provider.state;
+              const cid = String(snap?.conversationId || snap?.cascadeId || '').trim();
+              if (cid) return cid;
+            } catch { }
+          }
+        }
+      }
+      const attrNames = ['data-cascade-id', 'data-conversation-id', 'data-session-id'];
+      for (const node of probeNodes) {
+        for (const attr of attrNames) {
+          const direct = String(node.getAttribute?.(attr) || '').trim();
+          if (direct) return direct;
+        }
+        const host = node.closest?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+        if (host) {
+          for (const attr of attrNames) {
+            const val = String(host.getAttribute?.(attr) || '').trim();
+            if (val) return val;
+          }
+        }
+      }
+      return String(fallbackSid || '').trim();
+    }
+
+    function inspectTurnMetadata(tb, indexInPane, totalVisibleInPane, container, paneVirtualized) {
+      let explicitTurnOrder = 0;
+      let isLast = null;
+      let firstStepIdx = -1;
+      let lastStepIdx = -1;
+      let virtualDataIndex = -1;
+      let allTrajectorySteps = null;
+
+      const turnAttrHost = tb.closest?.('[data-turn-number], [data-turn-order], [data-turn-index]') || tb;
+      const rawTurnNum = turnAttrHost?.getAttribute?.('data-turn-number') || turnAttrHost?.getAttribute?.('data-turn-order');
+      if (rawTurnNum !== null && rawTurnNum !== undefined && rawTurnNum !== '') {
+        const parsed = Number(rawTurnNum);
+        if (Number.isInteger(parsed) && parsed > 0) explicitTurnOrder = parsed;
+      }
+      if (!explicitTurnOrder) {
+        const rawTurnIdx = turnAttrHost?.getAttribute?.('data-turn-index');
+        if (rawTurnIdx !== null && rawTurnIdx !== undefined && rawTurnIdx !== '') {
+          const parsed = Number(rawTurnIdx);
+          if (Number.isInteger(parsed) && parsed >= 0) explicitTurnOrder = parsed + 1;
+        }
+      }
+
+      const virtualItemHost = tb.closest?.('[data-index]');
+      if (virtualItemHost) {
+        const rawDataIdx = virtualItemHost.getAttribute?.('data-index');
+        if (rawDataIdx !== null && rawDataIdx !== undefined && rawDataIdx !== '') {
+          const parsed = Number(rawDataIdx);
+          if (Number.isInteger(parsed) && parsed >= 0) virtualDataIndex = parsed;
+        }
+      }
+
+      let hops = 0;
+      for (let f = getReactFiberFromNode(tb); f && hops < 240; f = f.return, hops += 1) {
+        const props = f.memoizedProps;
+        if (props && typeof props === 'object') {
+          if (!explicitTurnOrder) {
+            const pTurnNum = Number(props.turnNumber);
+            if (Number.isInteger(pTurnNum) && pTurnNum > 0) {
+              explicitTurnOrder = pTurnNum;
+            } else {
+              const pTurnIdx = Number(props.turnIndex);
+              if (Number.isInteger(pTurnIdx) && pTurnIdx >= 0) {
+                explicitTurnOrder = pTurnIdx + 1;
+              }
+            }
+          }
+          if (isLast === null && typeof props.isLatest === 'boolean') {
+            isLast = props.isLatest;
+          }
+          if (firstStepIdx < 0 && Array.isArray(props.steps) && props.steps.length > 0) {
+            for (let s = 0; s < props.steps.length; s += 1) {
+              const idx = readStepIndexFromObject(props.steps[s]);
+              if (idx >= 0) {
+                if (firstStepIdx < 0 || idx < firstStepIdx) firstStepIdx = idx;
+                if (idx > lastStepIdx) lastStepIdx = idx;
+              }
+            }
+          }
+          if (!allTrajectorySteps && f.tag === 10 && props.value?.cascadeContext?.state?.agentStateProvider) {
+            try {
+              const provider = props.value.cascadeContext.state.agentStateProvider;
+              const snap = typeof provider.getState === 'function' ? provider.getState() : provider.state;
+              const candidateSteps = snap?.trajectory?.steps || snap?.steps;
+              if (Array.isArray(candidateSteps) && candidateSteps.length > 0) {
+                allTrajectorySteps = candidateSteps;
+              }
+            } catch { }
+          }
+        }
+      }
+
+      if (!explicitTurnOrder && allTrajectorySteps && lastStepIdx >= 0) {
+        let userTurnsUpToStep = 0;
+        for (let s = 0; s < allTrajectorySteps.length; s += 1) {
+          const st = allTrajectorySteps[s];
+          const stIdx = readStepIndexFromObject(st);
+          const effIdx = stIdx >= 0 ? stIdx : s;
+          if (effIdx > lastStepIdx) break;
+          if (isUserStepLike(st)) userTurnsUpToStep += 1;
+        }
+        if (userTurnsUpToStep > 0) explicitTurnOrder = userTurnsUpToStep;
+      }
+
+      const resolvedIsLast = isLast !== null ? isLast : (indexInPane === totalVisibleInPane - 1);
+      if (explicitTurnOrder > 0) {
+        return { turnOrder: explicitTurnOrder, reliable: true, isLast: resolvedIsLast, firstStepIdx, virtualDataIndex };
+      }
+
+      const containerTotalTurns = Number(container?.getAttribute?.('data-total-turns') || 0);
+      const hasVirtualHint = Boolean(
+        paneVirtualized
+        || (Number.isFinite(containerTotalTurns) && containerTotalTurns > totalVisibleInPane)
+        || (virtualDataIndex > indexInPane)
+        || (indexInPane === 0 && firstStepIdx > 2)
+      );
+      if (hasVirtualHint) {
+        return { turnOrder: 0, reliable: false, isLast: resolvedIsLast, firstStepIdx, virtualDataIndex };
+      }
+      return { turnOrder: indexInPane + 1, reliable: true, isLast: resolvedIsLast, firstStepIdx, virtualDataIndex };
+    }
+
+    function filterValidTurnToolbars(list) {
+      return Array.from(list || []).filter((tb) => tb && tb.isConnected !== false && !(
+        tb.closest?.('[data-testid="side-question-tab-conversation"], [data-side-question], .side-question-container, #ag-context-meter')
+        || tb.getAttribute?.('data-side-question') === 'true'
+      ));
+    }
+
+    function detectVirtualizedContainer(container, tbs) {
+      if (!container) return false;
+      if (container.getAttribute?.('data-virtualized') === 'true') return true;
+      const totalTurnsAttr = Number(container.getAttribute?.('data-total-turns') || 0);
+      if (Number.isFinite(totalTurnsAttr) && totalTurnsAttr > tbs.length) return true;
+      if (tbs.length > 0) {
+        const firstTb = tbs[0];
+        const vHost = firstTb.closest?.('[data-index]');
+        const firstDataIdx = vHost ? Number(vHost.getAttribute?.('data-index')) : NaN;
+        if (Number.isInteger(firstDataIdx) && firstDataIdx > 0) return true;
+        let hops = 0;
+        for (let f = getReactFiberFromNode(firstTb); f && hops < 240; f = f.return, hops += 1) {
+          const steps = f.memoizedProps?.steps;
+          if (Array.isArray(steps) && steps.length > 0) {
+            let minIdx = -1;
+            for (let s = 0; s < steps.length; s += 1) {
+              const idx = readStepIndexFromObject(steps[s]);
+              if (idx >= 0 && (minIdx < 0 || idx < minIdx)) minIdx = idx;
+            }
+            if (minIdx > 2) return true;
+            break;
+          }
+        }
+      }
+      return false;
+    }
+
     function syncTurnShareButtons(copy, activeSid) {
       if (!doc || typeof doc.querySelectorAll !== 'function') return 0;
-      const allTbs = Array.from(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || [])
-        .filter((tb) => tb && tb.isConnected !== false && !(
-          tb.closest?.('[data-testid="side-question-tab-conversation"], [data-side-question], .side-question-container, #ag-context-meter')
-          || tb.getAttribute?.('data-side-question') === 'true'
-        ));
-      if (!allTbs.length) return 0;
+      const convViews = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]') || [])
+        .filter((v) => v && v.isConnected !== false && !v.closest?.('#ag-context-meter'));
+      const groups = [];
+      const seenTbs = new Set();
+
+      for (let g = 0; g < convViews.length; g += 1) {
+        const view = convViews[g];
+        const viewTbs = filterValidTurnToolbars(view.querySelectorAll?.('[data-testid="cascade-system-message-toolbar"]'))
+          .filter((tb) => {
+            if (seenTbs.has(tb)) return false;
+            seenTbs.add(tb);
+            return true;
+          });
+        if (viewTbs.length > 0) {
+          groups.push({ container: view, tbs: viewTbs });
+        }
+      }
+
+      const orphanTbs = filterValidTurnToolbars(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'))
+        .filter((tb) => !seenTbs.has(tb));
+      if (orphanTbs.length > 0) {
+        groups.push({ container: null, tbs: orphanTbs });
+      }
+
+      if (groups.length === 0) return 0;
 
       ensureHostShareStyles();
       let mountedCount = 0;
-      const totalVisible = allTbs.length;
-      for (let i = 0; i < totalVisible; i += 1) {
-        const tb = allTbs[i];
-        const row = tb.firstElementChild || tb;
-        const copyBtn = row.querySelector?.(
-          'button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn]):not([data-ag-turn-share-btn])'
-        ) || null;
-        const btnContainer = (copyBtn && copyBtn.parentElement && row.contains?.(copyBtn.parentElement)) ? copyBtn.parentElement : row;
-        if (!btnContainer) continue;
 
-        let btn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
-        const inheritHostClass = Boolean(copyBtn && copyBtn.className);
-        const expectedClassName = inheritHostClass
-          ? `${copyBtn.className} ag-cm-turn-share-btn`
-          : 'ag-cm-turn-share-btn';
-        if (!btn) {
-          btn = doc.createElement('button');
-          btn.type = 'button';
-          btn.setAttribute(TURN_SHARE_BTN_ATTR, 'true');
-          btn.setAttribute('data-ag-ws-owned', 'true');
-          btn.setAttribute('data-testid', 'ag-turn-share-session');
-          btn.className = expectedClassName;
-          if (inheritHostClass) btn.setAttribute('data-ag-inherit-host-btn', 'true');
-          btn.innerHTML = SHARE_ICON_SVG;
-          btnContainer.appendChild?.(btn);
-        } else {
-          if (btn.className !== expectedClassName) btn.className = expectedClassName;
-          if (inheritHostClass) {
-            if (btn.getAttribute('data-ag-inherit-host-btn') !== 'true') {
-              btn.setAttribute('data-ag-inherit-host-btn', 'true');
+      for (let g = 0; g < groups.length; g += 1) {
+        const { container, tbs } = groups[g];
+        const totalVisible = tbs.length;
+        const paneSid = resolvePaneSessionIdForContainer(container, tbs[0], activeSid);
+        const paneVirtualized = detectVirtualizedContainer(container, tbs);
+
+        for (let i = 0; i < totalVisible; i += 1) {
+          const tb = tbs[i];
+          const row = tb.firstElementChild || tb;
+          const copyBtn = row.querySelector?.(
+            'button[data-agy-original-aria-label="Copy"], button[data-agy-original-aria-label="Copied"], button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn]):not([data-ag-turn-share-btn])'
+          ) || null;
+          const btnContainer = (copyBtn && copyBtn.parentElement && row.contains?.(copyBtn.parentElement)) ? copyBtn.parentElement : row;
+          if (!btnContainer) continue;
+
+          let btn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
+          const inheritHostClass = Boolean(copyBtn && copyBtn.className);
+          const expectedClassName = inheritHostClass
+            ? `${copyBtn.className} ag-cm-turn-share-btn`
+            : 'ag-cm-turn-share-btn';
+          if (!btn) {
+            btn = doc.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute(TURN_SHARE_BTN_ATTR, 'true');
+            btn.setAttribute('data-ag-ws-owned', 'true');
+            btn.setAttribute('data-testid', 'ag-turn-share-session');
+            btn.className = expectedClassName;
+            if (inheritHostClass) btn.setAttribute('data-ag-inherit-host-btn', 'true');
+            btn.innerHTML = SHARE_ICON_SVG;
+            btnContainer.appendChild?.(btn);
+          } else {
+            if (btn.className !== expectedClassName) btn.className = expectedClassName;
+            if (inheritHostClass) {
+              if (btn.getAttribute('data-ag-inherit-host-btn') !== 'true') {
+                btn.setAttribute('data-ag-inherit-host-btn', 'true');
+              }
+            } else if (btn.getAttribute('data-ag-inherit-host-btn')) {
+              btn.removeAttribute('data-ag-inherit-host-btn');
             }
-          } else if (btn.getAttribute('data-ag-inherit-host-btn')) {
-            btn.removeAttribute('data-ag-inherit-host-btn');
           }
+          const turnMeta = inspectTurnMetadata(tb, i, totalVisible, container, paneVirtualized);
+          if (turnMeta.reliable && turnMeta.turnOrder > 0) {
+            btn.setAttribute('data-ag-turn-order', String(turnMeta.turnOrder));
+            btn.setAttribute('data-ag-turn-order-reliable', 'true');
+          } else {
+            btn.removeAttribute('data-ag-turn-order');
+            btn.setAttribute('data-ag-turn-order-reliable', 'false');
+          }
+          btn.setAttribute('data-ag-turn-is-last', turnMeta.isLast ? 'true' : 'false');
+          const resolvedSid = resolvePaneSessionIdForContainer(container, tb, paneSid || activeSid);
+          btn.setAttribute('data-ag-turn-session-id', resolvedSid || '');
+          const tip = turnMeta.isLast ? copy.shareBtnTitle : copy.turnShareTitle;
+          if (btn.getAttribute('aria-label') !== tip) {
+            btn.setAttribute('aria-label', tip);
+            btn.title = tip;
+          }
+          mountedCount += 1;
         }
-        const turnOrder = i + 1;
-        const isLast = i === totalVisible - 1;
-        btn.setAttribute('data-ag-turn-order', String(turnOrder));
-        btn.setAttribute('data-ag-turn-is-last', isLast ? 'true' : 'false');
-        btn.setAttribute('data-ag-turn-session-id', activeSid || '');
-        const tip = isLast ? copy.shareBtnTitle : copy.turnShareTitle;
-        if (btn.getAttribute('aria-label') !== tip) {
-          btn.setAttribute('aria-label', tip);
-          btn.title = tip;
-        }
-        mountedCount += 1;
       }
       return mountedCount;
     }
@@ -1362,6 +1599,7 @@
         lastShareAnchorBefore = null;
         lastCornerRectSig = '';
         removeTopbarShareButton();
+        removeAllTurnShareButtons();
         return { topbarMounted: false, turnButtonsMounted: 0 };
       }
       const syncSig = `${sid}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
@@ -1457,11 +1695,12 @@
         ev.stopPropagation?.();
         const sid = String(btn.getAttribute?.('data-ag-turn-session-id') || '').trim();
         const isLast = btn.getAttribute?.('data-ag-turn-is-last') === 'true';
+        const orderReliable = btn.getAttribute?.('data-ag-turn-order-reliable') !== 'false';
         const turnOrder = Number(btn.getAttribute?.('data-ag-turn-order') || 0);
         openExportModal({
           triggerElement: btn,
           ...(sid ? { sessionId: sid } : {}),
-          ...(!isLast && Number.isFinite(turnOrder) && turnOrder > 0 ? { initialMaxTurn: turnOrder } : {})
+          ...(!isLast && orderReliable && Number.isFinite(turnOrder) && turnOrder > 0 ? { initialMaxTurn: turnOrder } : {})
         });
       };
       doc.addEventListener('click', turnClickHandler, true);
@@ -1517,7 +1756,7 @@
         modalReturnFocusEl = activeBeforeOpen;
       }
       closeModal({ restoreFocus: false });
-      const currentGen = ++modalGeneration;
+      let activeModalGen = ++modalGeneration;
 
       const lang = resolveLangNow();
       const theme = resolveThemeNow();
@@ -1751,22 +1990,62 @@
         }
       };
 
-      const setFormat = (fmt) => {
+      const formatCards = [
+        { btn: fmtPdfBtn, key: 'pdf' },
+        { btn: fmtMdBtn, key: 'md' },
+        { btn: fmtHtmlBtn, key: 'html' }
+      ];
+      const formatListEl = sr.querySelector('.ag-se-format-list');
+
+      const setFormat = (fmt, focusSelected = false) => {
         const next = (fmt === 'html' || fmt === 'md' || fmt === 'pdf') ? fmt : 'pdf';
         state.format = next;
-        for (const [btn, key] of [[fmtPdfBtn, 'pdf'], [fmtMdBtn, 'md'], [fmtHtmlBtn, 'html']]) {
+        let selectedBtn = null;
+        for (let idx = 0; idx < formatCards.length; idx += 1) {
+          const { btn, key } = formatCards[idx];
           const active = next === key;
           btn?.classList?.toggle?.('is-active', active);
           btn?.setAttribute?.('aria-checked', active ? 'true' : 'false');
+          btn?.setAttribute?.('tabindex', active ? '0' : '-1');
+          if (active) selectedBtn = btn;
         }
         if (layoutBox) layoutBox.hidden = next === 'md';
         if (submitBtn) submitBtn.textContent = next === 'pdf' ? copy.exportPdfBtn : copy.exportBtn;
+        if (focusSelected && selectedBtn && typeof selectedBtn.focus === 'function') {
+          try { selectedBtn.focus({ preventScroll: true }); } catch { try { selectedBtn.focus(); } catch { } }
+        }
       };
       setFormat(state.format);
 
       fmtPdfBtn.addEventListener('click', () => setFormat('pdf'));
       fmtMdBtn.addEventListener('click', () => setFormat('md'));
       fmtHtmlBtn.addEventListener('click', () => setFormat('html'));
+
+      formatListEl?.addEventListener('keydown', (ev) => {
+        const key = ev.key;
+        let delta = 0;
+        if (key === 'ArrowRight' || key === 'ArrowDown') delta = 1;
+        else if (key === 'ArrowLeft' || key === 'ArrowUp') delta = -1;
+        else if (key === 'Home') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          setFormat(formatCards[0].key, true);
+          return;
+        } else if (key === 'End') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          setFormat(formatCards[formatCards.length - 1].key, true);
+          return;
+        } else {
+          return;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const curIdx = formatCards.findIndex((item) => item.key === state.format);
+        const baseIdx = curIdx >= 0 ? curIdx : 0;
+        const nextIdx = (baseIdx + delta + formatCards.length) % formatCards.length;
+        setFormat(formatCards[nextIdx].key, true);
+      });
 
       fontSizeInput.addEventListener('input', () => {
         const v = Number(fontSizeInput.value) || 11;
@@ -1845,7 +2124,7 @@
       try { initialFocusTarget?.focus?.({ preventScroll: true }); } catch { try { initialFocusTarget?.focus?.(); } catch { } }
 
       keydownHandler = (ev) => {
-        if (currentGen !== modalGeneration || modalHost !== currentHost) return;
+        if (activeModalGen !== modalGeneration || modalHost !== currentHost) return;
         if (ev.key === 'Escape' && !state.busy) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -1897,7 +2176,7 @@
 
       if (sessionId && typeof options.fetchExportMeta === 'function') {
         Promise.resolve(options.fetchExportMeta(sessionId)).then((meta) => {
-          if (currentGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
+          if (activeModalGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
           if (meta && meta.ok) {
             state.totalTurns = Number(meta.totalTurns || 0);
             if (!sessionTitle && meta.title) sNameEl.textContent = meta.title;
@@ -1917,7 +2196,7 @@
             sMetaEl.textContent = meta?.error || sessionId;
           }
         }).catch(() => {
-          if (currentGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
+          if (activeModalGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
           if (sMetaEl) sMetaEl.textContent = sessionId;
         });
       } else if (sessionId) {
@@ -1931,8 +2210,17 @@
         if (cancelBtn) cancelBtn.disabled = busy;
       };
 
+      const isStaleExportRun = (runGen) => (
+        runGen !== modalGeneration
+        || modalHost !== currentHost
+        || !currentHost
+        || !currentHost.isConnected
+      );
+
       copyMdBtn.addEventListener('click', async () => {
         if (state.busy || !sessionId) return;
+        const runGen = ++modalGeneration;
+        activeModalGen = runGen;
         setBusy(true);
         setStatus(copy.exporting, 'info');
         try {
@@ -1941,10 +2229,12 @@
             ...buildRequestPayload('md', false),
             returnContent: true
           });
+          if (isStaleExportRun(runGen)) return;
           if (!res || res.ok === false || typeof res.content !== 'string') {
             setStatus(formatStr(copy.exportFailed, { reason: res?.error || 'Empty export payload' }), 'err');
           } else {
             const copied = await copyTextToClipboard(win, doc, res.content);
+            if (isStaleExportRun(runGen)) return;
             if (copied) {
               setStatus(copy.copyMdSuccess, 'ok');
               if (typeof options.onToast === 'function') options.onToast(copy.copyMdSuccess);
@@ -1953,14 +2243,17 @@
             }
           }
         } catch (err) {
+          if (isStaleExportRun(runGen)) return;
           setStatus(formatStr(copy.exportFailed, { reason: err?.message || String(err) }), 'err');
         } finally {
-          setBusy(false);
+          if (!isStaleExportRun(runGen)) setBusy(false);
         }
       });
 
       submitBtn.addEventListener('click', async () => {
         if (state.busy || !sessionId) return;
+        const runGen = ++modalGeneration;
+        activeModalGen = runGen;
         setBusy(true);
         setStatus(copy.exporting, 'info');
         const reqPayload = buildRequestPayload(null, true);
@@ -1970,6 +2263,7 @@
             throw new Error('Export bridge unavailable');
           }
           const res = await options.runExport(reqPayload);
+          if (isStaleExportRun(runGen)) return;
           if (!res || res.ok === false) {
             setStatus(formatStr(copy.exportFailed, { reason: res?.error || 'Unknown error' }), 'err');
           } else if (res.canceled) {
@@ -1981,6 +2275,7 @@
           } else if (state.format === 'pdf' && typeof res.pdfBase64 === 'string' && res.pdfBase64.length > 0) {
             const fname = res.suggestedFilename || 'session.pdf';
             const saved = await saveViaBrowserFallback(win, doc, res.pdfBase64, fname, 'pdf', true);
+            if (isStaleExportRun(runGen)) return;
             if (saved.canceled) {
               setStatus(copy.exportCanceled, 'info');
             } else if (saved.ok) {
@@ -1992,6 +2287,7 @@
             }
           } else if (state.format === 'pdf' && typeof (res.printHtml || res.content) === 'string') {
             const printed = await printHtmlViaHiddenIframe(win, doc, res.printHtml || res.content);
+            if (isStaleExportRun(runGen)) return;
             if (printed.ok) {
               setStatus(copy.exportSuccessPrint, 'ok');
               if (typeof options.onToast === 'function') options.onToast(copy.exportSuccessPrint);
@@ -2001,6 +2297,7 @@
           } else if (typeof res.content === 'string') {
             const fname = res.suggestedFilename || `session.${state.format}`;
             const saved = await saveViaBrowserFallback(win, doc, res.content, fname, state.format, false);
+            if (isStaleExportRun(runGen)) return;
             if (saved.canceled) {
               setStatus(copy.exportCanceled, 'info');
             } else if (saved.ok) {
@@ -2014,9 +2311,10 @@
             setStatus(formatStr(copy.exportFailed, { reason: 'Empty export payload' }), 'err');
           }
         } catch (err) {
+          if (isStaleExportRun(runGen)) return;
           setStatus(formatStr(copy.exportFailed, { reason: err?.message || String(err) }), 'err');
         } finally {
-          setBusy(false);
+          if (!isStaleExportRun(runGen)) setBusy(false);
         }
       });
 

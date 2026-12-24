@@ -104,21 +104,109 @@ function createProjectMemory(deps) {
     return tr('projMem.ioFailed');
   };
 
-  let modal = null, modalScopeKey = '', modalScopeTimer = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, cachedConvView = null;
+  let modal = null, modalScopeKey = '', modalScopeTimer = null, modalVisibilityCleanup = null, modalReturnFocusEl = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, cachedConvView = null, lastFocusedPaneEl = null;
+
+  const trackPaneFocus = (ev) => {
+    const target = ev?.target;
+    if (!target || target.nodeType !== 1) return;
+    if (modal && (target === modal || modal.contains?.(target))) return;
+    const pane = target.closest?.('[data-pane-id], [data-testid="conversation-view"]');
+    if (pane) lastFocusedPaneEl = pane;
+  };
+  document.addEventListener('focusin', trackPaneFocus, true);
+  document.addEventListener('pointerdown', trackPaneFocus, true);
+
+  function pickFocusedProjectTrigger(candidates) {
+    if (!candidates || candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0];
+    const paneSelector = '[data-pane-id], [data-testid="conversation-view"]';
+    const matchInPane = (pane) => {
+      if (!pane || pane.isConnected === false) return null;
+      const inPane = candidates.filter((c) => pane.contains?.(c) || c.closest?.(paneSelector) === pane);
+      return inPane.length === 1 ? inPane[0] : null;
+    };
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.nodeType === 1) {
+      const hitActive = matchInPane(activeEl.closest?.(paneSelector));
+      if (hitActive) return hitActive;
+    }
+    const explicitFocusedPane = document.querySelector?.(
+      '[data-pane-id][data-focused="true"], [data-pane-id][data-active="true"], [data-pane-id][aria-current="true"], [data-testid="conversation-view"][data-focused="true"], [data-testid="conversation-view"][data-active="true"]'
+    );
+    const hitExplicit = matchInPane(explicitFocusedPane);
+    if (hitExplicit) return hitExplicit;
+    try {
+      const search = String(document.defaultView?.location?.search || '');
+      if (search) {
+        const focusedParam = new URLSearchParams(search).get('focused');
+        if (focusedParam) {
+          const paneMatch = candidates.filter((c) => {
+            const p = c.closest?.('[data-pane-id], [data-cascade-id]');
+            return p && (p.getAttribute?.('data-pane-id') === focusedParam || p.getAttribute?.('data-cascade-id') === focusedParam);
+          });
+          if (paneMatch.length === 1) return paneMatch[0];
+        }
+      }
+    } catch { }
+    const hitLastFocused = matchInPane(lastFocusedPaneEl);
+    if (hitLastFocused) return hitLastFocused;
+    return null;
+  }
+
+  function detectStandaloneProjectTrigger(project, display) {
+    if (!project) return false;
+    if (project.querySelector?.('[data-project-icon]')) return false;
+    const origLabel = String(project.getAttribute?.('data-agy-original-aria-label') || '').trim();
+    const label = String(project.getAttribute?.('aria-label') || '').trim();
+    for (const candidateLabel of [origLabel, label]) {
+      if (!candidateLabel) continue;
+      const currentMatch = /^Select project,\s*current:\s*(.+)$/i.exec(candidateLabel);
+      if (currentMatch) {
+        return /^no\s+project$/i.test(currentMatch[1].trim());
+      }
+      if (/^no\s+project$/i.test(candidateLabel)) return true;
+    }
+    if (
+      project.getAttribute?.('data-no-project') === 'true'
+      || project.getAttribute?.('data-project-scope') === 'standalone'
+      || project.getAttribute?.('data-project-scope') === 'none'
+    ) {
+      return true;
+    }
+    if (project.querySelector?.('[data-no-project-icon], [data-testid="no-project-icon"], svg[data-icon*="folder-off" i], svg[data-icon*="no-project" i], svg.lucide-folder-off, svg.lucide-circle-dashed')) {
+      return true;
+    }
+    const truncateEl = project.querySelector?.('.truncate');
+    if (truncateEl) {
+      const icons = Array.from(project.querySelectorAll?.('svg, img') || []);
+      if (icons.length > 0 && typeof truncateEl.compareDocumentPosition === 'function') {
+        const hasLeadingIcon = icons.some((ic) => (ic.compareDocumentPosition(truncateEl) & 4) !== 0);
+        const hasTrailingIcon = icons.some((ic) => (truncateEl.compareDocumentPosition(ic) & 4) !== 0);
+        if (!hasLeadingIcon && hasTrailingIcon) return true;
+      }
+    }
+    return display === 'No Project' || display === '\u65e0\u9879\u76ee' || display === '\u7121\u5c08\u6848';
+  }
 
   function memoryDraft(scopeNode = null) {
-    const scoped = scopeNode?.closest?.('[data-pane-id]') || null;
+    const scoped = scopeNode?.closest?.('[data-pane-id], [data-testid="conversation-view"]') || null;
     const all = (scoped || document).querySelectorAll(tid('project-selector-trigger'));
-    const candidates = all.length > 1 ? [...all].filter(n => n.getClientRects().length) : all;
-    if (candidates.length !== 1) return null;
-    const project = candidates[0];
-    const location = $(tid('location-selector-trigger'), project.closest('[data-pane-id]') || document);
+    const allArr = [...all];
+    const candidates = allArr.length > 1
+      ? allArr.filter(n => typeof n.getClientRects !== 'function' || n.getClientRects().length > 0)
+      : allArr;
+    const project = pickFocusedProjectTrigger(candidates);
+    if (!project) return null;
+    const paneScope = project.closest?.('[data-pane-id], [data-testid="conversation-view"]') || document;
+    const location = $(tid('location-selector-trigger'), paneScope) || $(tid('location-selector-trigger'), document);
     if (!location) return null;
-    const remote = /cloud|remote|ssh|\u8fdc\u7a0b|\u9060\u7aef/i.test([location.textContent, location.getAttribute('aria-label')].join(' '));
-    const label = project.getAttribute('aria-label') || '';
+    const remote = /cloud|remote|ssh|\u8fdc\u7a0b|\u9060\u7aef/i.test([
+      location.textContent,
+      location.getAttribute?.('aria-label'),
+      location.getAttribute?.('data-agy-original-aria-label')
+    ].join(' '));
     const display = project.querySelector('.truncate')?.textContent.trim() || project.textContent.trim();
-    const standalone = !project.querySelector('[data-project-icon]') &&
-      (label === 'Select project, current: No Project' || display === 'No Project' || display === '\u65e0\u9879\u76ee' || display === '\u7121\u5c08\u6848');
+    const standalone = detectStandaloneProjectTrigger(project, display);
     return { kind: standalone ? 'standalone' : 'project', name: display, remote };
   }
 
@@ -149,7 +237,7 @@ function createProjectMemory(deps) {
   };
 
   async function goSettings(tab, destination = null) {
-    closeMemory();
+    closeMemory({ restoreFocus: false });
     if (!$(tid('settings-sidebar'))) deps.openSettings();
     const wait = async find => {
       for (let i = 0; i < 50 && !disposed; i++) {
@@ -168,17 +256,40 @@ function createProjectMemory(deps) {
     }
   }
 
-  function closeMemory() {
+  function restoreModalFocus() {
+    const target = modalReturnFocusEl;
+    modalReturnFocusEl = null;
+    if (target && target.isConnected !== false && typeof target.focus === 'function') {
+      try { target.focus({ preventScroll: true }); } catch { try { target.focus(); } catch { } }
+    }
+  }
+
+  function clearModalProbeHandles() {
     if (modalScopeTimer) {
       clearInterval(modalScopeTimer);
       modalScopeTimer = null;
     }
-    if (!modal) return;
-    if (modal.open) modal.close();
-    modal.remove();
+    if (modalVisibilityCleanup) {
+      try { modalVisibilityCleanup(); } catch { }
+      modalVisibilityCleanup = null;
+    }
+  }
+
+  function closeMemory(opts = {}) {
+    clearModalProbeHandles();
+    if (!modal) {
+      if (opts?.restoreFocus === false) modalReturnFocusEl = null;
+      return;
+    }
+    const closingDialog = modal;
+    const shouldRestore = opts?.restoreFocus !== false;
+    if (!shouldRestore) modalReturnFocusEl = null;
     modal = null;
     modalScopeKey = '';
     refreshModalLang = null;
+    if (closingDialog.open) closingDialog.close();
+    closingDialog.remove();
+    if (shouldRestore) restoreModalFocus();
   }
 
   function showNoteBody(container, note) {
@@ -199,8 +310,16 @@ function createProjectMemory(deps) {
     }
   }
 
-  async function showMemory(conversation) {
-    closeMemory();
+  async function showMemory(conversation, triggerEl = null) {
+    const activeBeforeOpen = document.activeElement
+      && document.activeElement !== document.body
+      && document.activeElement !== document.documentElement
+      && document.activeElement !== modal
+      ? document.activeElement
+      : null;
+    const nextReturnFocusEl = (triggerEl && triggerEl.nodeType === 1) ? triggerEl : activeBeforeOpen;
+    closeMemory({ restoreFocus: false });
+    modalReturnFocusEl = nextReturnFocusEl;
     const scope = conversation;
     const draft = scope ? null : memoryDraft();
     const openedScopeKey = JSON.stringify([scope || '', draft]);
@@ -208,9 +327,20 @@ function createProjectMemory(deps) {
     dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
     modal = dialog;
     modalScopeKey = openedScopeKey;
+    let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
+    let lastModalRenderSig = '', lastEnabledListSig = '', lastEnabledDetailSig = '';
+    let interactiveState = null;
+    let enabledShell = null;
+    const noteButtonMap = new Map();
+
+    const tryCloseModal = () => {
+      if (busy) return;
+      closeMemory({ restoreFocus: true });
+    };
+
     const top = el('header', 'ag-ws-line');
     const titleHeading = heading(memoryTitle());
-    const closeBtn = button('×', closeMemory);
+    const closeBtn = button('×', tryCloseModal);
     closeBtn.setAttribute('aria-label', tr('projMem.close'));
     top.append(titleHeading, closeBtn);
     dialog.setAttribute('aria-label', memoryTitle());
@@ -219,27 +349,98 @@ function createProjectMemory(deps) {
     document.body.append(dialog);
     dialog.showModal();
     dialog.addEventListener('close', () => {
-      if (modalScopeTimer) { clearInterval(modalScopeTimer); modalScopeTimer = null; }
-      dialog.remove();
-      if (modal === dialog) { modal = null; modalScopeKey = ''; refreshModalLang = null; }
-    });
-    modalScopeTimer = setInterval(() => {
-      if (disposed || modal !== dialog || currentScopeSignature() !== openedScopeKey) {
-        closeMemory();
-      }
-    }, 300);
-    dialog.addEventListener('click', e => {
-      if (e.target === dialog) {
-        const r = dialog.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeMemory();
+      if (modal === dialog) {
+        clearModalProbeHandles();
+        modal = null;
+        modalScopeKey = '';
+        refreshModalLang = null;
+        dialog.remove();
+        restoreModalFocus();
+      } else {
+        dialog.remove();
       }
     });
 
-    let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
-    let lastModalRenderSig = '', lastEnabledListSig = '', lastEnabledDetailSig = '';
-    let interactiveState = null;
-    let enabledShell = null;
-    const noteButtonMap = new Map();
+    const isDocHiddenNow = () => (
+      typeof document.visibilityState === 'string'
+        ? document.visibilityState === 'hidden'
+        : document.hidden === true
+    );
+    const stopScopeProbe = () => {
+      if (modalScopeTimer) {
+        clearInterval(modalScopeTimer);
+        modalScopeTimer = null;
+      }
+    };
+    const startScopeProbe = () => {
+      if (modalScopeTimer || disposed || modal !== dialog || isDocHiddenNow()) return;
+      modalScopeTimer = setInterval(() => {
+        if (isDocHiddenNow()) {
+          stopScopeProbe();
+          return;
+        }
+        if (disposed || modal !== dialog || currentScopeSignature() !== openedScopeKey) {
+          closeMemory({ restoreFocus: true });
+        }
+      }, 300);
+    };
+    const onVisibilityChange = () => {
+      if (disposed || modal !== dialog) {
+        stopScopeProbe();
+        return;
+      }
+      if (isDocHiddenNow()) {
+        stopScopeProbe();
+        return;
+      }
+      if (currentScopeSignature() !== openedScopeKey) {
+        closeMemory({ restoreFocus: true });
+        return;
+      }
+      startScopeProbe();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    modalVisibilityCleanup = () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+    startScopeProbe();
+
+    let lastEscapeExitAt = 0;
+    const handleEscapeOrCancel = (ev, fromCancelEvent = false) => {
+      if (busy) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        return;
+      }
+      if (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete')) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        if (!fromCancelEvent) lastEscapeExitAt = Date.now();
+        interactiveState = null;
+        if (lastData) render(lastData, { forceDetail: true, exitInteractive: true });
+        return;
+      }
+      if (fromCancelEvent && (Date.now() - lastEscapeExitAt) < 120) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+      }
+    };
+    dialog.addEventListener('cancel', (ev) => handleEscapeOrCancel(ev, true));
+    dialog.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        if (busy || (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete'))) {
+          handleEscapeOrCancel(ev, false);
+        }
+      }
+    });
+
+    dialog.addEventListener('click', e => {
+      if (e.target === dialog) {
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) tryCloseModal();
+      }
+    });
+
     body.append(el('p', 'ag-ws-muted', tr('projMem.loading')));
 
     const isStaleScope = () => modal !== dialog || currentScopeSignature() !== openedScopeKey;
@@ -628,7 +829,7 @@ function createProjectMemory(deps) {
       toggle.disabled = true;
 
       const controls = el('div', 'ag-ws-tabs');
-      const manage = button(tr('projMem.manage'), () => showMemory(current.__agPmRefs.id));
+      const manage = button(tr('projMem.manage'), (btnNode) => showMemory(current.__agPmRefs.id, btnNode));
       manage.disabled = true;
       controls.append(manage, toggle);
       current.append(copy, controls);
@@ -706,7 +907,7 @@ function createProjectMemory(deps) {
   function mountEnvironment(event) {
     const { container, conversation, remote, close } = event.detail || {};
     if (!container || remote) return;
-    const link = button(memoryTitle(), () => { close?.(); showMemory(conversation); }, 'ag-ws-action ag-ws-env-row');
+    const link = button(memoryTitle(), (btnNode) => { close?.(); showMemory(conversation, btnNode); }, 'ag-ws-action ag-ws-env-row');
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.setAttribute('viewBox', '0 0 24 24');
     icon.setAttribute('width', '16');
@@ -984,11 +1185,14 @@ function createProjectMemory(deps) {
       frame = 0;
       observer.disconnect();
       document.removeEventListener('ag-conversation-environment', mountEnvironment);
-      closeMemory();
+      document.removeEventListener('focusin', trackPaneFocus, true);
+      document.removeEventListener('pointerdown', trackPaneFocus, true);
+      closeMemory({ restoreFocus: false });
       row?.remove();
       row = null;
       rowKey = '';
       cachedConvView = null;
+      lastFocusedPaneEl = null;
       refreshModalLang = null;
       style.remove();
     }

@@ -158,9 +158,63 @@
     if (!step || typeof step !== 'object') return -1;
     const raw = step.metadata?.sourceTrajectoryStepInfo?.stepIndex
       ?? step.metadata?.index
-      ?? step.stepIndex;
+      ?? step.stepIndex
+      ?? step.step_index;
     const num = Number(raw);
     return Number.isInteger(num) && num >= 0 ? num : -1;
+  }
+
+  function isUserInputStep(step) {
+    if (!step || typeof step !== 'object') return false;
+    if (step.step?.case === 'userInput') return true;
+    if (step.userInput && typeof step.userInput === 'object') return true;
+    const rawType = String(step.type || '').trim().toUpperCase();
+    return rawType === 'CORTEX_STEP_TYPE_USER_INPUT' || rawType === 'USER_INPUT';
+  }
+
+  const PLUGIN_OWNED_ROOT_IDS = new Set([
+    'ag-context-meter',
+    'context-meter-root',
+    'ag-meter-root',
+    'ag-context-meter-panel',
+    'ag-compact-right-pane-root',
+    'ag-context-meter-radial-host',
+    'ag-context-meter-csb-float-host',
+    'ag-context-meter-modal-host',
+    'ag-ns-root',
+    MENU_ID,
+    TOAST_ID
+  ]);
+
+  function isPluginOwnedSubtreeNode(node) {
+    if (!node) return false;
+    let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    let hops = 0;
+    while (cur && hops < 16) {
+      if (cur.nodeType === 1) {
+        const tag = cur.tagName;
+        if (tag === 'BODY' || tag === 'HTML') return false;
+        const id = cur.id;
+        if (id && (
+          PLUGIN_OWNED_ROOT_IDS.has(id)
+          || id.startsWith('ag-sidebar-account-')
+          || id.startsWith('ag-sidebar-quota-')
+          || id.startsWith('ag-cm-host-')
+        )) {
+          return true;
+        }
+        if (typeof cur.getAttribute === 'function') {
+          if (cur.getAttribute('data-ag-ws-owned') === 'true') return true;
+          const meterUi = cur.getAttribute('data-ag-meter-ui');
+          if (meterUi !== null && meterUi !== undefined && meterUi !== 'false') return true;
+          const pluginI18n = cur.getAttribute('data-ag-plugin-i18n');
+          if (pluginI18n !== null && pluginI18n !== undefined && pluginI18n !== 'false') return true;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      hops += 1;
+    }
+    return false;
   }
 
   function isStepIncomplete(step) {
@@ -281,13 +335,20 @@
     let maxStepIdx = -1;
     let foundBaseStep = false;
     let nextUserIdx = -1;
+    let hasExplicitIndex = false;
+    for (let i = 0; i < steps.length; i++) {
+      if (extractStepIndex(steps[i]) >= 0) {
+        hasExplicitIndex = true;
+        break;
+      }
+    }
     for (let i = 0; i < steps.length; i++) {
       const st = steps[i];
-      const idx = extractStepIndex(st);
+      const idx = hasExplicitIndex ? extractStepIndex(st) : i;
       if (idx < 0) continue;
       if (idx > maxStepIdx) maxStepIdx = idx;
       if (idx === baseIdx) foundBaseStep = true;
-      if (idx > baseIdx && st?.step?.case === 'userInput') {
+      if (idx > baseIdx && isUserInputStep(st)) {
         if (nextUserIdx < 0 || idx < nextUserIdx) nextUserIdx = idx;
       }
     }
@@ -388,7 +449,7 @@
         return /^fork(?:\s+conversation)?$/i.test(orig) || /^fork(?:\s+conversation)?$/i.test(aria);
       })
       : null);
-    const nativeMore = row.querySelector(`button[aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="更多操作"]:not([${MORE_BTN_ATTR}])`);
+    const nativeMore = row.querySelector(`button[data-agy-original-aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[data-agy-original-aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="更多操作"]:not([${MORE_BTN_ATTR}])`);
     return { hasNativeFork: Boolean(nativeFork), hasNativeMore: Boolean(nativeMore) };
   }
 
@@ -635,7 +696,9 @@
         hideToast();
         return navRes;
       }
-      if (win?.location && typeof win.location.assign === 'function') {
+      const locProtocol = String(win?.location?.protocol || '').toLowerCase();
+      const canUseLocationAssign = locProtocol === 'http:' || locProtocol === 'https:';
+      if (canUseLocationAssign && win?.location && typeof win.location.assign === 'function') {
         try {
           const targetPath = navRes.targetParam || record.newCascadeId;
           const q = record.newProjectId ? `?project=${encodeURIComponent(record.newProjectId)}` : '';
@@ -890,7 +953,7 @@
         return null;
       }
 
-      const copyBtn = row.querySelector?.('button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn])') || null;
+      const copyBtn = row.querySelector?.('button[data-agy-original-aria-label="Copy"], button[data-agy-original-aria-label="Copied"], button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn])') || null;
       const hasFiber = Boolean(getReactFiber(tb));
       if (!copyBtn && !hasFiber) return null;
       const btnContainer = (copyBtn && copyBtn.parentElement && row.contains?.(copyBtn.parentElement)) ? copyBtn.parentElement : row;
@@ -968,7 +1031,7 @@
 
     function collectToolbarsInSubtree(node, outSet) {
       if (!node || node.nodeType !== 1 || node.isConnected === false) return;
-      if (node.getAttribute?.('data-ag-ws-owned') === 'true') return;
+      if (isPluginOwnedSubtreeNode(node)) return;
       if (node.matches?.(TOOLBAR_SEL)) {
         outSet.add(node);
         return;
@@ -1083,7 +1146,7 @@
         const list = Array.isArray(dirtyNodes) ? dirtyNodes : [dirtyNodes];
         for (let i = 0; i < list.length; i++) {
           const n = list[i];
-          if (n && n.nodeType === 1 && n.getAttribute?.('data-ag-ws-owned') !== 'true') {
+          if (n && n.nodeType === 1 && !isPluginOwnedSubtreeNode(n)) {
             if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
               pendingDirtyNodes.add(n);
             } else {
@@ -1117,11 +1180,12 @@
         for (let i = 0; i < records.length; i++) {
           const rec = records[i];
           if (rec.type !== 'childList') continue;
+          if (isPluginOwnedSubtreeNode(rec.target)) continue;
           const added = rec.addedNodes || [];
           for (let j = 0; j < added.length; j++) {
             const an = added[j];
             if (!an || an.nodeType !== 1) continue;
-            if (an.getAttribute?.('data-ag-ws-owned') === 'true') continue;
+            if (isPluginOwnedSubtreeNode(an)) continue;
             if (getToolbarReadyState(an) === 'mounted' && an.__agTurnMoreBtn?.isConnected !== false) continue;
             if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
               pendingDirtyNodes.add(an);
