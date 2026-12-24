@@ -448,7 +448,7 @@
         --ag-st-muted: #a1a1aa;
         --ag-st-shadow: 0 18px 44px rgba(0, 0, 0, 0.50);
         --ag-st-accent: var(--ag-host-accent, #3b82f6);
-        --ag-st-cat-transcript: #6366f1;
+        --ag-st-cat-transcript: #3b82f6;
         --ag-st-cat-media: #0ea5e9;
         --ag-st-cat-temp: #f59e0b;
         --ag-st-cat-artifact: #10b981;
@@ -507,6 +507,13 @@
         background: var(--ag-st-pill-hover);
         color: var(--ag-st-fg);
       }
+      #${TOPBAR_PILL_ID}:focus-visible {
+        outline: 2px solid var(--ag-st-accent);
+        outline-offset: 2px;
+      }
+      #${TOPBAR_PILL_ID}:active {
+        transform: scale(0.97);
+      }
       #${TOPBAR_PILL_ID}[data-storage-warn="amber"] {
         color: var(--ag-st-warn-fg);
         background: var(--ag-st-warn-bg);
@@ -517,7 +524,7 @@
         top: 42px;
         right: 148px;
         z-index: 2147483636;
-        width: 300px;
+        width: min(300px, calc(100vw - 24px));
         padding: 12px 13px;
         border-radius: 12px;
         border: 1px solid var(--ag-st-border);
@@ -566,8 +573,12 @@
         color: var(--ag-st-fg);
         background: var(--ag-st-pill-hover);
       }
+      .ag-st-pop-copy-btn:focus-visible {
+        outline: 2px solid var(--ag-st-accent);
+        outline-offset: 2px;
+      }
       .ag-st-pop-copy-btn:active {
-        transform: scale(0.92);
+        transform: scale(0.97);
       }
       .ag-st-pop-head {
         display: flex;
@@ -575,11 +586,16 @@
         justify-content: space-between;
         gap: 8px;
         margin-bottom: 9px;
+        min-width: 0;
       }
       .ag-st-pop-title {
         font-size: 12px;
         font-weight: 500;
         color: var(--ag-st-fg);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ag-st-pop-total {
         font-size: 12px;
@@ -675,11 +691,19 @@
         font-size: 11.5px;
         font-weight: 500;
         cursor: pointer;
-        transition: background-color 140ms ease, border-color 140ms ease;
+        transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
       }
       .ag-st-open-center-btn:hover,
       .ag-st-open-center-btn:focus-visible {
         background: var(--ag-st-pill-hover);
+        border-color: var(--ag-st-accent);
+      }
+      .ag-st-open-center-btn:focus-visible {
+        outline: 2px solid var(--ag-st-accent);
+        outline-offset: 2px;
+      }
+      .ag-st-open-center-btn:active {
+        transform: scale(0.97);
       }
 
       /* === 3. 存储清理中心模态抽屉 (Storage Cleanup Center) === */
@@ -696,7 +720,7 @@
         --ag-scc-amber-bg: rgba(245, 158, 11, 0.13);
         --ag-scc-ok-fg: #34d399;
         --ag-scc-ok-bg: rgba(16, 185, 129, 0.13);
-        --ag-scc-cat-transcript: #6366f1;
+        --ag-scc-cat-transcript: #3b82f6;
         --ag-scc-cat-media: #0ea5e9;
         --ag-scc-cat-temp: #f59e0b;
         --ag-scc-cat-artifact: #10b981;
@@ -748,6 +772,11 @@
         gap: 12px;
         padding: 16px 18px 13px;
         border-bottom: 1px solid var(--ag-scc-border);
+        min-width: 0;
+      }
+      .ag-scc-title-wrap {
+        min-width: 0;
+        flex: 1 1 auto;
       }
       .ag-scc-title-row {
         display: flex;
@@ -756,12 +785,20 @@
         font-size: 15px;
         font-weight: 500;
         color: var(--ag-scc-fg);
+        min-width: 0;
+      }
+      .ag-scc-title-row > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ag-scc-subtitle {
         margin-top: 4px;
         font-size: 12px;
         line-height: 1.45;
         color: var(--ag-scc-muted);
+        word-break: break-word;
       }
       .ag-scc-close-btn {
         appearance: none;
@@ -776,10 +813,18 @@
         color: var(--ag-scc-muted);
         cursor: pointer;
         flex-shrink: 0;
+        transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
       }
       .ag-scc-close-btn:hover {
         background: var(--ag-scc-surface-hover);
         color: var(--ag-scc-fg);
+      }
+      .ag-scc-close-btn:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-close-btn:active {
+        transform: scale(0.97);
       }
       .ag-scc-overview {
         padding: 14px 18px;
@@ -793,6 +838,7 @@
         margin-bottom: 12px;
       }
       .ag-scc-kpi-card {
+        min-width: 0;
         padding: 10px 12px;
         border-radius: 10px;
         border: 1px solid var(--ag-scc-border);
@@ -839,15 +885,27 @@
         gap: 8px;
         padding: 11px 18px;
         border-bottom: 1px solid var(--ag-scc-border);
+        min-width: 0;
+      }
+      .ag-scc-toolbar-right {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1 1 200px;
+        justify-content: flex-end;
       }
       .ag-scc-sort-group {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 4px;
         padding: 2px;
         border-radius: 8px;
         background: var(--ag-scc-surface);
         border: 1px solid var(--ag-scc-border);
+        max-width: 100%;
       }
       .ag-scc-sort-btn {
         appearance: none;
@@ -860,6 +918,18 @@
         font-size: 11.5px;
         font-weight: 450;
         cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+      }
+      .ag-scc-sort-btn:hover {
+        color: var(--ag-scc-fg);
+        background: var(--ag-scc-surface-hover);
+      }
+      .ag-scc-sort-btn:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-sort-btn:active {
+        transform: scale(0.97);
       }
       .ag-scc-sort-btn[data-active="true"] {
         background: var(--ag-scc-bg);
@@ -876,7 +946,9 @@
         border: 1px solid var(--ag-scc-border);
         background: var(--ag-scc-surface);
         color: var(--ag-scc-muted);
-        min-width: 190px;
+        min-width: 0;
+        flex: 1 1 150px;
+        max-width: 100%;
       }
       .ag-scc-search-box:focus-within {
         outline: none;
@@ -990,9 +1062,14 @@
       }
       .ag-scc-chip-btn:hover {
         color: var(--ag-scc-fg);
+        background: var(--ag-scc-surface-hover);
+      }
+      .ag-scc-chip-btn:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
       }
       .ag-scc-chip-btn:active {
-        transform: translate3d(0, 0, 0) scale(0.98);
+        transform: translate3d(0, 0, 0) scale(0.97);
       }
       .ag-scc-chip-btn[data-active="true"] {
         color: var(--ag-scc-amber-fg);
@@ -1025,7 +1102,21 @@
         color: var(--ag-scc-fg);
         font-family: inherit;
         font-size: 11.5px;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
+        transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+      }
+      .ag-scc-select-btn:hover {
+        background: var(--ag-scc-surface-hover);
+        border-color: var(--ag-scc-accent);
+      }
+      .ag-scc-select-btn:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-select-btn:active {
+        transform: scale(0.97);
       }
       .ag-scc-list {
         flex: 1 1 auto;
@@ -1059,8 +1150,11 @@
         justify-content: space-between;
         gap: 8px;
         margin-bottom: 5px;
+        min-width: 0;
       }
       .ag-scc-row-title {
+        flex: 1 1 auto;
+        min-width: 0;
         font-size: 12.5px;
         font-weight: 500;
         color: var(--ag-scc-fg);
@@ -1080,12 +1174,19 @@
       }
       .ag-scc-row-meta {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 4px 8px;
         margin-top: 5px;
         font-size: 11px;
         color: var(--ag-scc-muted);
+        min-width: 0;
+      }
+      .ag-scc-row-meta > span:first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .ag-scc-reclaim-pill {
         display: inline-flex;
@@ -1133,6 +1234,17 @@
         font-weight: 500;
         cursor: pointer;
         flex-shrink: 0;
+        transition: opacity 120ms ease, transform 120ms ease;
+      }
+      .ag-scc-undo-btn:hover {
+        opacity: 0.85;
+      }
+      .ag-scc-undo-btn:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+      .ag-scc-undo-btn:active {
+        transform: scale(0.97);
       }
       .ag-scc-footer {
         display: flex;
@@ -1164,18 +1276,59 @@
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
-        transition: opacity 120ms ease;
+        transition: opacity 120ms ease, transform 120ms ease;
+      }
+      .ag-scc-primary-btn:hover:not(:disabled) {
+        opacity: 0.92;
+      }
+      .ag-scc-primary-btn:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-primary-btn:active:not(:disabled) {
+        transform: scale(0.97);
       }
       .ag-scc-primary-btn:disabled {
         opacity: 0.48;
         cursor: not-allowed;
       }
+      @media (max-width: 560px) {
+        .ag-scc-kpi-grid {
+          grid-template-columns: 1fr;
+        }
+        .ag-scc-toolbar-right {
+          width: 100%;
+          justify-content: stretch;
+        }
+        .ag-scc-feedback {
+          flex-wrap: wrap;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         span[${SIDEBAR_BADGE_ATTR}="true"],
         #${TOPBAR_PILL_ID},
         #${TOPBAR_POPOVER_ID},
-        .ag-st-seg-part {
+        .ag-st-seg-part,
+        .ag-st-pop-copy-btn,
+        .ag-st-open-center-btn,
+        .ag-scc-close-btn,
+        .ag-scc-sort-btn,
+        .ag-scc-chip-btn,
+        .ag-scc-select-btn,
+        .ag-scc-undo-btn,
+        .ag-scc-primary-btn {
           transition: none !important;
+        }
+        #${TOPBAR_PILL_ID}:active,
+        .ag-st-pop-copy-btn:active,
+        .ag-st-open-center-btn:active,
+        .ag-scc-close-btn:active,
+        .ag-scc-sort-btn:active,
+        .ag-scc-chip-btn:active,
+        .ag-scc-select-btn:active,
+        .ag-scc-undo-btn:active,
+        .ag-scc-primary-btn:active {
+          transform: none !important;
         }
       }
     `;
@@ -1308,6 +1461,7 @@
     let topbarPopover = null;
     let modalRoot = null;
     let keydownHandler = null;
+    let popoverKeydownHandler = null;
     let docClickHandler = null;
     let observer = null;
     let mutationSyncTimer = null;
@@ -1315,7 +1469,10 @@
     let pendingSidebarSync = false;
     let pendingTopbarSync = false;
     let refreshInFlightPromise = null;
+    let statsRequestSeq = 0;
     let lastRefreshAtMs = 0;
+    let cleanupReturnFocusEl = null;
+    let popoverReturnFocusEl = null;
 
     // 模态抽屉状态
     const modalState = {
@@ -1707,8 +1864,8 @@
       openBtn.addEventListener('click', (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
-        topbarPopover?.removeAttribute?.('data-open');
-        openCleanupCenter();
+        closeTopbarPopover({ restoreFocus: false });
+        openCleanupCenter({ triggerEl: topbarPill || openBtn });
       });
       popoverEl.appendChild(openBtn);
     }
@@ -1726,7 +1883,7 @@
       const rect = topbarPill.getBoundingClientRect();
       if (!rect || (rect.width === 0 && rect.height === 0)) return null;
       const winW = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 1280) || 1280;
-      const popW = 300;
+      const popW = Math.min(300, Math.max(220, winW - 24));
       const topPx = Math.max(34, Math.round(rect.bottom + 8));
       const idealLeft = Math.round(rect.right - popW);
       const leftPx = Math.max(12, Math.min(Math.max(12, winW - popW - 12), idealLeft));
@@ -1738,17 +1895,41 @@
       return { top: topPx, left: leftPx, width: popW };
     }
 
+    function restoreFocusSafely(el, fallbackEl = null) {
+      const candidates = [el, fallbackEl];
+      for (const node of candidates) {
+        if (!node || typeof node.focus !== 'function' || node.isConnected === false) continue;
+        if (topbarPopover && topbarPopover.contains?.(node) && topbarPopover.getAttribute?.('data-open') !== 'true') {
+          continue;
+        }
+        try {
+          node.focus();
+          return true;
+        } catch { }
+      }
+      return false;
+    }
+
     function openTopbarPopover() {
-      if (!topbarPopover) return null;
+      if (!topbarPopover || disposed) return null;
       clearPopoverHoverTimer();
+      if (topbarPopover.getAttribute('data-open') !== 'true') {
+        popoverReturnFocusEl = (doc?.activeElement && doc.activeElement !== doc.body) ? doc.activeElement : topbarPill;
+      }
       const coords = positionTopbarPopover();
       topbarPopover.setAttribute('data-open', 'true');
       return coords;
     }
 
-    function closeTopbarPopover() {
+    function closeTopbarPopover(closeOpts = {}) {
       clearPopoverHoverTimer();
+      const wasOpen = topbarPopover?.getAttribute?.('data-open') === 'true';
       topbarPopover?.removeAttribute?.('data-open');
+      const targetFocus = popoverReturnFocusEl;
+      popoverReturnFocusEl = null;
+      if (wasOpen && closeOpts?.restoreFocus === true) {
+        restoreFocusSafely(targetFocus, topbarPill);
+      }
     }
 
     function isStandaloneFullpageOpenNow() {
@@ -1941,6 +2122,7 @@
       const header = doc.createElement('div');
       header.className = 'ag-scc-header';
       const titleBox = doc.createElement('div');
+      titleBox.className = 'ag-scc-title-wrap';
       const titleRow = doc.createElement('div');
       titleRow.className = 'ag-scc-title-row';
       titleRow.innerHTML = `${SVG_ICONS.drive}<span></span>`;
@@ -2181,9 +2363,7 @@
       toolbar.appendChild(sortGroup);
 
       const rightControls = doc.createElement('div');
-      rightControls.style.display = 'inline-flex';
-      rightControls.style.alignItems = 'center';
-      rightControls.style.gap = '6px';
+      rightControls.className = 'ag-scc-toolbar-right';
 
       const searchBox = doc.createElement('div');
       searchBox.className = 'ag-scc-search-box';
@@ -2404,8 +2584,8 @@
     }
 
     async function refreshStatsFromProvider(refreshOpts = {}) {
-      if (typeof options.fetchStorageStats !== 'function') return null;
-      if (refreshInFlightPromise) return refreshInFlightPromise;
+      if (disposed || typeof options.fetchStorageStats !== 'function') return null;
+      if (refreshInFlightPromise && refreshOpts?.force !== true) return refreshInFlightPromise;
       const nowMs = Date.now();
       if (
         refreshOpts && refreshOpts.passive === true && refreshOpts.force !== true
@@ -2414,9 +2594,11 @@
       ) {
         return storageSnapshot;
       }
-      refreshInFlightPromise = (async () => {
+      const mySeq = ++statsRequestSeq;
+      const task = (async () => {
         try {
           const fresh = await Promise.resolve(options.fetchStorageStats());
+          if (disposed || mySeq !== statsRequestSeq) return null;
           lastRefreshAtMs = Date.now();
           hasFetchedStatsOnce = true;
           if (fresh && typeof fresh === 'object') {
@@ -2435,14 +2617,15 @@
           }
           return fresh;
         } finally {
-          refreshInFlightPromise = null;
+          if (refreshInFlightPromise === task) refreshInFlightPromise = null;
         }
       })();
-      return refreshInFlightPromise;
+      refreshInFlightPromise = task;
+      return task;
     }
 
     async function handleExecuteReclaim() {
-      if (modalState.busy || typeof options.onReclaimStorage !== 'function') return;
+      if (disposed || modalState.busy || typeof options.onReclaimStorage !== 'function') return;
       const ids = Array.from(modalState.selectedIds);
       if (ids.length === 0) return;
 
@@ -2455,6 +2638,7 @@
           confirmed: true,
           conversationIds: ids
         }));
+        if (disposed) return;
         modalState.busy = false;
         if (res && res.ok) {
           const reclaimedBytes = Number(res.reclaimedBytes) || 0;
@@ -2467,26 +2651,28 @@
                 files: deletedFiles
               })
             : copy.reclaimZeroMsg;
-          await refreshStatsFromProvider();
+          await refreshStatsFromProvider({ force: true });
+          if (disposed) return;
         } else {
           modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
             reason: String(res?.error || res?.errorCode || 'unknown')
           });
         }
       } catch (err) {
+        if (disposed) return;
         modalState.busy = false;
         modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
           reason: String(err?.message || err)
         });
       }
 
-      if (modalRoot && modalRoot.isConnected !== false) {
+      if (!disposed && modalRoot && modalRoot.isConnected !== false) {
         renderCleanupModalContents();
       }
     }
 
     async function handleRestoreTransaction(txId) {
-      if (!txId || modalState.busy || typeof options.onRestoreStorage !== 'function') return;
+      if (disposed || !txId || modalState.busy || typeof options.onRestoreStorage !== 'function') return;
       const copy = getCopy();
       modalState.busy = true;
       modalState.feedbackText = copy.restoringBusy;
@@ -2494,6 +2680,7 @@
 
       try {
         const res = await Promise.resolve(options.onRestoreStorage(txId));
+        if (disposed) return;
         modalState.busy = false;
         if (res && res.ok) {
           modalState.lastTxId = '';
@@ -2501,20 +2688,22 @@
             size: formatFullBytes(res.restoredBytes || 0),
             files: Number(res.restoredFileCount) || 0
           });
-          await refreshStatsFromProvider();
+          await refreshStatsFromProvider({ force: true });
+          if (disposed) return;
         } else {
           modalState.feedbackText = formatTemplate(copy.restoreErrorMsg, {
             reason: String(res?.error || res?.errorCode || 'unknown')
           });
         }
       } catch (err) {
+        if (disposed) return;
         modalState.busy = false;
         modalState.feedbackText = formatTemplate(copy.restoreErrorMsg, {
           reason: String(err?.message || err)
         });
       }
 
-      if (modalRoot && modalRoot.isConnected !== false) {
+      if (!disposed && modalRoot && modalRoot.isConnected !== false) {
         renderCleanupModalContents();
       }
     }
@@ -2522,6 +2711,13 @@
     function openCleanupCenter(openOpts = {}) {
       if (!doc || !doc.body || disposed) return null;
       ensureStyles();
+
+      const alreadyOpen = Boolean(modalRoot && modalRoot.isConnected !== false);
+      if (!alreadyOpen) {
+        const explicitTrigger = openOpts?.triggerEl || null;
+        const activeEl = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+        cleanupReturnFocusEl = explicitTrigger || activeEl || topbarPill || null;
+      }
 
       if (openOpts && VALID_SORT_KEYS.has(openOpts.sortBy)) {
         modalState.sortBy = openOpts.sortBy;
@@ -2551,16 +2747,19 @@
 
       if (!keydownHandler && typeof doc.addEventListener === 'function') {
         keydownHandler = (ev) => {
-          if (ev && ev.key === 'Escape' && !modalState.busy) {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-            closeCleanupCenter();
-          }
+          if (!ev || ev.key !== 'Escape' || ev.isComposing) return;
+          if (!modalRoot || modalRoot.isConnected === false) return;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          if (!modalState.busy) closeCleanupCenter();
         };
         doc.addEventListener('keydown', keydownHandler, true);
       }
 
       renderCleanupModalContents();
+      if (!alreadyOpen) {
+        try { modalRoot.querySelector?.('#ag-scc-close-btn')?.focus?.(); } catch { }
+      }
 
       if (openOpts?.refreshOnOpen !== false && typeof options.fetchStorageStats === 'function') {
         refreshStatsFromProvider().catch(() => {});
@@ -2568,17 +2767,23 @@
       return modalRoot;
     }
 
-    function closeCleanupCenter() {
+    function closeCleanupCenter(closeOpts = {}) {
       modalState.pendingAutoSelectOnFirstFetch = false;
       if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
       }
       keydownHandler = null;
+      const wasOpen = Boolean(modalRoot && modalRoot.isConnected !== false);
       if (modalRoot) {
         try { modalRoot.remove(); } catch { }
       }
       modalRoot = null;
       try { doc?.getElementById?.(CLEANUP_MODAL_ID)?.remove?.(); } catch { }
+      const returnFocusTarget = cleanupReturnFocusEl;
+      cleanupReturnFocusEl = null;
+      if (wasOpen && !disposed && closeOpts?.restoreFocus !== false) {
+        restoreFocusSafely(returnFocusTarget, topbarPill);
+      }
     }
 
     function syncAllUi() {
@@ -2684,6 +2889,10 @@
         try { doc.removeEventListener('click', docClickHandler, true); } catch { }
       }
       docClickHandler = null;
+      if (popoverKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('keydown', popoverKeydownHandler, true); } catch { }
+      }
+      popoverKeydownHandler = null;
     }
 
     function ensureLiveWatchers() {
@@ -2707,9 +2916,27 @@
           };
           doc.addEventListener('click', docClickHandler, true);
         }
-      } else if (docClickHandler && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('click', docClickHandler, true); } catch { }
-        docClickHandler = null;
+        if (!popoverKeydownHandler && typeof doc.addEventListener === 'function') {
+          popoverKeydownHandler = (ev) => {
+            if (disposed || !ev || ev.key !== 'Escape' || ev.isComposing) return;
+            if (modalRoot && modalRoot.isConnected !== false) return;
+            if (topbarPopover && topbarPopover.getAttribute('data-open') === 'true') {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              closeTopbarPopover({ restoreFocus: true });
+            }
+          };
+          doc.addEventListener('keydown', popoverKeydownHandler, true);
+        }
+      } else {
+        if (docClickHandler && typeof doc.removeEventListener === 'function') {
+          try { doc.removeEventListener('click', docClickHandler, true); } catch { }
+          docClickHandler = null;
+        }
+        if (popoverKeydownHandler && typeof doc.removeEventListener === 'function') {
+          try { doc.removeEventListener('keydown', popoverKeydownHandler, true); } catch { }
+          popoverKeydownHandler = null;
+        }
       }
 
       const isPluginOwnedMutationNode = (n) => {
@@ -2858,11 +3085,14 @@
     function dispose() {
       disposed = true;
       started = false;
+      statsRequestSeq += 1;
+      cleanupReturnFocusEl = null;
+      popoverReturnFocusEl = null;
       if (copiedResetTimer) {
         clearTimeout(copiedResetTimer);
         copiedResetTimer = null;
       }
-      closeCleanupCenter();
+      closeCleanupCenter({ restoreFocus: false });
       removeTopbarPill();
       removeAllSidebarBadges();
       removeStyles();
