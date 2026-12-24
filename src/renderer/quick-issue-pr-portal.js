@@ -2447,6 +2447,7 @@
         refs.successAnotherBtn.textContent = tr(tFn, 'quickPortal.modal.submitAnother');
       }
 
+      refs.tokenToggle.setAttribute('aria-expanded', state.tokenExpanded ? 'true' : 'false');
       refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
       const metaTag = formatRuntimeMetaCompact(getMeta());
       const nextEnvText = `${tr(tFn, 'quickPortal.modal.envBadgeLabel')}: ${metaTag}`;
@@ -2484,12 +2485,17 @@
       const isIssue = state.activeTab !== 'pr';
       refs.tabIssueBtn.classList.toggle('is-active', isIssue);
       refs.tabIssueBtn.setAttribute('aria-selected', isIssue ? 'true' : 'false');
+      refs.tabIssueBtn.tabIndex = isIssue ? 0 : -1;
+      refs.tabIssueBtn.setAttribute('tabindex', isIssue ? '0' : '-1');
       refs.tabPrBtn.classList.toggle('is-active', !isIssue);
       refs.tabPrBtn.setAttribute('aria-selected', !isIssue ? 'true' : 'false');
+      refs.tabPrBtn.tabIndex = !isIssue ? 0 : -1;
+      refs.tabPrBtn.setAttribute('tabindex', !isIssue ? '0' : '-1');
       refs.issuePanel.hidden = !isIssue;
       refs.prPanel.hidden = isIssue;
 
       refs.tokenPanel.hidden = !state.tokenExpanded;
+      refs.tokenToggle.setAttribute('aria-expanded', state.tokenExpanded ? 'true' : 'false');
 
       const immediate = Boolean(syncOpts && syncOpts.immediate);
       if (tabGliderCtrl && typeof tabGliderCtrl.sync === 'function') {
@@ -2499,6 +2505,7 @@
     };
 
     const openWebIssueFallback = async () => {
+      if (disposed || !refs) return null;
       const title = String(refs?.issueTitleInput?.value || '');
       const body = String(refs?.issueBodyInput?.value || '');
       const url = buildQuickIssueUrl(getMeta(), {
@@ -2508,11 +2515,13 @@
         body
       });
       await openExternalUrlSafe(url, opts);
+      if (disposed || !refs) return { ok: true, channel: 'web-fallback', url };
       showAlert(tr(currentT, 'quickPortal.modal.webOpenedHint'), 'info');
       return { ok: true, channel: 'web-fallback', url };
     };
 
     const openWebPrFallback = async () => {
+      if (disposed || !refs) return null;
       const head = String(refs?.prHeadInput?.value || '');
       const base = String(refs?.prBaseInput?.value || 'main');
       const title = String(refs?.prTitleInput?.value || '');
@@ -2528,23 +2537,26 @@
         t: currentT
       });
       await openExternalUrlSafe(url, opts);
+      if (disposed || !refs) return { ok: true, channel: 'web-fallback', url };
       showAlert(tr(currentT, 'quickPortal.modal.webOpenedHint'), 'info');
       return { ok: true, channel: 'web-fallback', url };
     };
 
     const openAuthorXChannel = async () => {
+      if (disposed || !refs) return null;
       const isPr = state.activeTab === 'pr';
       const title = String((isPr ? refs?.prTitleInput?.value : refs?.issueTitleInput?.value) || '');
       const body = String((isPr ? refs?.prBodyInput?.value : refs?.issueBodyInput?.value) || '');
       const url = buildAuthorXRequestUrl({ title, body });
       await openExternalUrlSafe(url, opts);
+      if (disposed || !refs) return { ok: true, channel: 'x-channel', url };
       showAlert(tr(currentT, 'quickPortal.modal.xOpenedHint'), 'info');
       return { ok: true, channel: 'x-channel', url };
     };
 
     const scheduleNextAuthPoll = (delayMs) => {
       stopAuthPolling();
-      if (disposed || !state.open || !state.browserAuth.active || !state.browserAuth.sessionId) return;
+      if (disposed || !refs || !state.open || !state.browserAuth.active || !state.browserAuth.sessionId) return;
       const ms = Number.isFinite(Number(opts.authPollIntervalMs)) && Number(opts.authPollIntervalMs) > 0
         ? Number(opts.authPollIntervalMs)
         : Math.max(25, Math.round(Number(delayMs) || (state.browserAuth.intervalSec * 1000) || 5000));
@@ -2555,13 +2567,13 @@
     };
 
     const pollBrowserAuthOnce = async () => {
-      if (disposed || !state.browserAuth.active || !state.browserAuth.sessionId) return null;
+      if (disposed || !refs || !state.browserAuth.active || !state.browserAuth.sessionId) return null;
       if (typeof opts.pollBrowserAuth !== 'function') return null;
       const sessionId = state.browserAuth.sessionId;
       const pollEpoch = authMutationEpoch;
       try {
         const res = await Promise.resolve(opts.pollBrowserAuth({ sessionId }));
-        if (disposed || state.browserAuth.sessionId !== sessionId || authMutationEpoch !== pollEpoch) return res;
+        if (disposed || !refs || state.browserAuth.sessionId !== sessionId || authMutationEpoch !== pollEpoch) return res;
         if (res && res.status === 'authorized') {
           bumpAuthMutationEpoch();
           const login = typeof res.login === 'string' ? res.login.trim() : '';
@@ -2621,6 +2633,7 @@
         scheduleNextAuthPoll(state.browserAuth.intervalSec * 1000);
         return res;
       } catch {
+        if (disposed || !refs) return null;
         scheduleNextAuthPoll(Math.max(2000, state.browserAuth.intervalSec * 1000));
         return null;
       }
@@ -2630,6 +2643,7 @@
       if (disposed || !refs || state.browserAuth.starting) return null;
       if (typeof opts.startBrowserAuth !== 'function') {
         await openExternalUrlSafe(GITHUB_DEVICE_VERIFICATION_URL, opts);
+        if (disposed || !refs) return { ok: false, fallbackManual: true };
         showAlert(tr(currentT, 'quickPortal.modal.browserAuthFailed'), 'info');
         return { ok: false, fallbackManual: true };
       }
@@ -2640,7 +2654,7 @@
       syncDynamicLabels();
       try {
         const res = await Promise.resolve(opts.startBrowserAuth({ force: false }));
-        if (disposed || authMutationEpoch !== startEpoch) {
+        if (disposed || !refs || authMutationEpoch !== startEpoch) {
           state.browserAuth.starting = false;
           return res;
         }
@@ -2677,13 +2691,13 @@
             ? Number(res.intervalSec)
             : 5;
           const copied = await copyTextSafe(state.browserAuth.userCode, { ...opts, document: doc });
-          if (disposed || authMutationEpoch !== startEpoch) return res;
+          if (disposed || !refs || authMutationEpoch !== startEpoch) return res;
           state.browserAuth.codeCopied = Boolean(copied);
           syncDynamicLabels();
           if (res.openedInBrowser !== true) {
             await openExternalUrlSafe(verifyUri, opts);
           }
-          if (disposed || authMutationEpoch !== startEpoch) return res;
+          if (disposed || !refs || authMutationEpoch !== startEpoch) return res;
           scheduleNextAuthPoll(state.browserAuth.intervalSec * 1000);
           return res;
         }
@@ -2694,7 +2708,7 @@
         showAlert(`${tr(currentT, 'quickPortal.modal.browserAuthFailed')}${detail}`, 'error');
         return res || { ok: false, fallbackManual: true };
       } catch (err) {
-        if (disposed || authMutationEpoch !== startEpoch) {
+        if (disposed || !refs || authMutationEpoch !== startEpoch) {
           state.browserAuth.starting = false;
           return { ok: false, fallbackManual: true };
         }
@@ -2710,21 +2724,25 @@
       const hadAuthFlow = Boolean(sid || state.browserAuth.active || state.browserAuth.starting);
       if (hadAuthFlow) bumpAuthMutationEpoch();
       resetBrowserAuthState();
-      syncDynamicLabels();
+      if (!disposed && refs) syncDynamicLabels();
       if (sid && typeof opts.cancelBrowserAuth === 'function') {
         try { await Promise.resolve(opts.cancelBrowserAuth({ sessionId: sid })); } catch { }
       }
+      if (disposed || !refs) return { ok: true, cancelled: Boolean(sid) };
       return { ok: true, cancelled: Boolean(sid) };
     };
 
     const disconnectGithubAuth = async () => {
+      if (disposed || !refs) return null;
       bumpAuthMutationEpoch();
       await cancelBrowserAuthFlow();
+      if (disposed || !refs) return null;
       if (typeof opts.disconnectAuth === 'function') {
         try { await Promise.resolve(opts.disconnectAuth({ clearPat: true })); } catch { }
       } else if (typeof opts.clearSavedToken === 'function') {
         try { await Promise.resolve(opts.clearSavedToken()); } catch { }
       }
+      if (disposed || !refs) return null;
       bumpAuthMutationEpoch();
       state.capability.oauthAuthenticated = false;
       state.capability.oauthLogin = '';
@@ -2740,7 +2758,7 @@
     };
 
     const handleSubmitIssue = async () => {
-      if (!refs || state.submitting) return null;
+      if (disposed || !refs || state.submitting) return null;
       const rawTitle = String(refs.issueTitleInput.value || '').trim();
       const rawBody = String(refs.issueBodyInput.value || '').trim();
 
@@ -2775,6 +2793,7 @@
           saveToken
         }));
         state.submitting = false;
+        if (disposed || !refs) return res;
         if (res && res.ok) {
           if (saveToken) {
             bumpAuthMutationEpoch();
@@ -2791,6 +2810,7 @@
         return res || { ok: false, fallbackWeb: true };
       } catch (err) {
         state.submitting = false;
+        if (disposed || !refs) return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
         showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${err?.message ? ` (${err.message})` : ''}`, 'error');
         syncDynamicLabels();
         return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
@@ -2798,7 +2818,7 @@
     };
 
     const handleSubmitPr = async () => {
-      if (!refs || state.submitting) return null;
+      if (disposed || !refs || state.submitting) return null;
       const rawHead = String(refs.prHeadInput.value || '').trim();
       const rawBase = String(refs.prBaseInput.value || 'main').trim() || 'main';
       const rawTitle = String(refs.prTitleInput.value || '').trim();
@@ -2843,6 +2863,7 @@
           saveToken
         }));
         state.submitting = false;
+        if (disposed || !refs) return res;
         if (res && res.ok) {
           if (saveToken) {
             bumpAuthMutationEpoch();
@@ -2859,6 +2880,7 @@
         return res || { ok: false, fallbackWeb: true };
       } catch (err) {
         state.submitting = false;
+        if (disposed || !refs) return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
         showAlert(`${tr(currentT, 'quickPortal.modal.errDirectFallback')}${err?.message ? ` (${err.message})` : ''}`, 'error');
         syncDynamicLabels();
         return { ok: false, fallbackWeb: true, reason: 'submit_exception' };
@@ -2916,19 +2938,55 @@
 
       const tabIssueBtn = doc.createElement('button');
       tabIssueBtn.type = 'button';
+      tabIssueBtn.id = 'acv-submit-tab-issue';
       tabIssueBtn.className = 'acv-qsm-tab';
       tabIssueBtn.setAttribute('role', 'tab');
       tabIssueBtn.setAttribute('data-tab', 'issue');
       tabIssueBtn.setAttribute('data-testid', 'acv-submit-tab-issue');
+      tabIssueBtn.setAttribute('aria-controls', 'acv-submit-panel-issue');
+      tabIssueBtn.setAttribute('aria-selected', 'true');
+      tabIssueBtn.tabIndex = 0;
+      tabIssueBtn.setAttribute('tabindex', '0');
       tabIssueBtn.addEventListener('click', () => setTab('issue'));
 
       const tabPrBtn = doc.createElement('button');
       tabPrBtn.type = 'button';
+      tabPrBtn.id = 'acv-submit-tab-pr';
       tabPrBtn.className = 'acv-qsm-tab';
       tabPrBtn.setAttribute('role', 'tab');
       tabPrBtn.setAttribute('data-tab', 'pr');
       tabPrBtn.setAttribute('data-testid', 'acv-submit-tab-pr');
+      tabPrBtn.setAttribute('aria-controls', 'acv-submit-panel-pr');
+      tabPrBtn.setAttribute('aria-selected', 'false');
+      tabPrBtn.tabIndex = -1;
+      tabPrBtn.setAttribute('tabindex', '-1');
       tabPrBtn.addEventListener('click', () => setTab('pr'));
+
+      const onTabKeyDown = (ev) => {
+        if (disposed || !refs) return;
+        const k = ev?.key || ev?.code || '';
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        if (ev && handledKeyEvents) {
+          if (handledKeyEvents.has(ev)) return;
+          handledKeyEvents.add(ev);
+        }
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        const orderedTabs = ['issue', 'pr'];
+        const curIdx = ev?.target === tabPrBtn
+          ? 1
+          : (ev?.target === tabIssueBtn ? 0 : (state.activeTab === 'pr' ? 1 : 0));
+        let nextIdx = curIdx;
+        if (k === 'ArrowRight') nextIdx = (curIdx + 1) % orderedTabs.length;
+        else if (k === 'ArrowLeft') nextIdx = (curIdx - 1 + orderedTabs.length) % orderedTabs.length;
+        else if (k === 'Home') nextIdx = 0;
+        else if (k === 'End') nextIdx = orderedTabs.length - 1;
+        setTab(orderedTabs[nextIdx], { focusTab: true });
+      };
+
+      tabsBar.addEventListener('keydown', onTabKeyDown);
+      tabIssueBtn.addEventListener('keydown', onTabKeyDown);
+      tabPrBtn.addEventListener('keydown', onTabKeyDown);
 
       tabsBar.appendChild(tabIssueBtn);
       tabsBar.appendChild(tabPrBtn);
@@ -3009,12 +3067,15 @@
       const authCopyBtnText = doc.createElement('span');
       authCopyBtn.appendChild(authCopyBtnText);
       authCopyBtn.addEventListener('click', async () => {
+        if (disposed || !refs) return;
         const ok = await copyTextSafe(state.browserAuth.userCode, { ...opts, document: doc });
+        if (disposed || !refs) return;
         if (ok) {
           if (authCodeCopiedTimer) clearTimeout(authCodeCopiedTimer);
           authCopyBtnText.textContent = tr(currentT, 'quickPortal.modal.browserAuthCopied');
           authCodeCopiedTimer = setTimeout(() => {
             authCodeCopiedTimer = null;
+            if (disposed || !refs) return;
             authCopyBtnText.textContent = tr(currentT, 'quickPortal.modal.browserAuthCopyCode');
           }, feedbackMs);
         }
@@ -3059,17 +3120,22 @@
       tokenToggle.type = 'button';
       tokenToggle.className = 'acv-qsm-token-toggle';
       tokenToggle.setAttribute('data-testid', 'acv-submit-token-toggle');
+      tokenToggle.setAttribute('aria-expanded', 'false');
+      tokenToggle.setAttribute('aria-controls', 'acv-submit-token-panel');
       const tokenToggleLabel = doc.createElement('span');
       const tokenToggleChevron = doc.createElement('span');
       tokenToggle.appendChild(tokenToggleLabel);
       tokenToggle.appendChild(tokenToggleChevron);
       tokenToggle.addEventListener('click', () => {
+        if (disposed || !refs) return;
         state.tokenExpanded = !state.tokenExpanded;
         refs.tokenPanel.hidden = !state.tokenExpanded;
+        refs.tokenToggle.setAttribute('aria-expanded', state.tokenExpanded ? 'true' : 'false');
         refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
       });
 
       const tokenPanel = doc.createElement('div');
+      tokenPanel.id = 'acv-submit-token-panel';
       tokenPanel.className = 'acv-qsm-token-panel';
       tokenPanel.hidden = true;
       const tokenInput = doc.createElement('input');
@@ -3102,10 +3168,12 @@
       tokenClearBtn.setAttribute('data-testid', 'acv-submit-token-clear');
       tokenClearBtn.hidden = true;
       tokenClearBtn.addEventListener('click', async () => {
+        if (disposed || !refs) return;
         bumpAuthMutationEpoch();
         if (typeof opts.clearSavedToken === 'function') {
           try { await Promise.resolve(opts.clearSavedToken()); } catch { }
         }
+        if (disposed || !refs) return;
         bumpAuthMutationEpoch();
         state.capability.hasSavedToken = false;
         if (!state.capability.ghAuthenticated && !state.capability.oauthAuthenticated) {
@@ -3170,7 +3238,10 @@
       bodyScroll.appendChild(successEl);
 
       const issuePanel = doc.createElement('div');
+      issuePanel.id = 'acv-submit-panel-issue';
       issuePanel.className = 'acv-qsm-panel';
+      issuePanel.setAttribute('role', 'tabpanel');
+      issuePanel.setAttribute('aria-labelledby', 'acv-submit-tab-issue');
       issuePanel.setAttribute('data-testid', 'acv-submit-panel-issue');
 
       const segGroup = doc.createElement('div');
@@ -3257,7 +3328,10 @@
       bodyScroll.appendChild(issuePanel);
 
       const prPanel = doc.createElement('div');
+      prPanel.id = 'acv-submit-panel-pr';
       prPanel.className = 'acv-qsm-panel';
+      prPanel.setAttribute('role', 'tabpanel');
+      prPanel.setAttribute('aria-labelledby', 'acv-submit-tab-pr');
       prPanel.setAttribute('data-testid', 'acv-submit-panel-pr');
       prPanel.hidden = true;
 
@@ -3372,7 +3446,9 @@
         const draftFeature = String(prTitleInput.value || issueTitleInput.value || '').trim();
         const promptText = buildAiPrPrompt(getMeta(), { t: currentT, featureTitle: draftFeature });
         const runCopy = async () => {
+          if (disposed || !refs) return;
           const ok = await copyTextSafe(promptText, { ...opts, document: doc });
+          if (disposed || !refs) return;
           if (aiCopiedTimer) clearTimeout(aiCopiedTimer);
           aiCopyBtn.classList.toggle('is-copied', Boolean(ok));
           aiCopyBtn.textContent = ok
@@ -3380,6 +3456,7 @@
             : tr(currentT, 'quickPortal.settings.copyFailed');
           aiCopiedTimer = setTimeout(() => {
             aiCopiedTimer = null;
+            if (disposed || !refs) return;
             aiCopyBtn.classList.remove('is-copied');
             aiCopyBtn.textContent = tr(currentT, 'quickPortal.modal.copyAiCodePrompt');
           }, feedbackMs);
@@ -3540,14 +3617,23 @@
       return { ...state.capability };
     }
 
-    function setTab(tab) {
+    function setTab(tab, tabOpts = {}) {
+      if (disposed) return;
       const nextTab = tab === 'pr' ? 'pr' : 'issue';
-      if (state.activeTab === nextTab) return;
+      const focusTab = Boolean(tabOpts && tabOpts.focusTab);
+      if (state.activeTab === nextTab) {
+        if (focusTab && state.open && refs) {
+          (nextTab === 'pr' ? refs.tabPrBtn : refs.tabIssueBtn)?.focus?.();
+        }
+        return;
+      }
       state.activeTab = nextTab;
       syncTabAndCategoryVisuals();
       clearAlerts();
       if (state.open && refs) {
-        if (state.activeTab === 'pr') {
+        if (focusTab) {
+          (state.activeTab === 'pr' ? refs.tabPrBtn : refs.tabIssueBtn)?.focus?.();
+        } else if (state.activeTab === 'pr') {
           refs.prHeadInput?.focus?.();
         } else {
           refs.issueTitleInput?.focus?.();
@@ -3910,6 +3996,7 @@
     bar.__acvQuickPortalBound = true;
 
     let copiedTimer = null;
+    let disposed = false;
     let currentT = typeof callbacks.t === 'function' ? callbacks.t : null;
     let latestRuntimeMeta = callbacks.runtimeMeta || null;
     const feedbackMs = Number.isFinite(Number(callbacks.copiedFeedbackMs)) && Number(callbacks.copiedFeedbackMs) > 0
@@ -4006,6 +4093,7 @@
     copyBtn?.addEventListener?.('click', () => {
       const promptText = buildAiPrPrompt(getMeta(), { t: currentT });
       const runCopy = async () => {
+        if (disposed) return false;
         let ok = false;
         if (typeof callbacks.onCopyAiPrompt === 'function') {
           try {
@@ -4017,6 +4105,7 @@
         } else {
           ok = await copyTextSafe(promptText, callbacks);
         }
+        if (disposed) return false;
         showCopiedState(ok);
         return ok;
       };
@@ -4034,6 +4123,7 @@
         return Boolean(copiedTimer);
       },
       dispose() {
+        disposed = true;
         restoreCopyBtnState();
       }
     };
