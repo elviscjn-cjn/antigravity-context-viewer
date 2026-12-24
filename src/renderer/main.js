@@ -81082,18 +81082,207 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       } catch { }
       try {
         if (!cmdPaletteNavUiCtrl && typeof globalThis.__AGCommandPaletteAndNav?.createCommandPaletteAndNavController === 'function') {
+          const USER_MSG_SEL = '[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]';
           let lastNavTurnIdx = null;
+          let navAnchor = null;
+          let navLoadingOlder = false;
+          let navFlashTimer = null;
+          let navFlashEl = null;
+          let activeScrollCancel = null;
+
+          const cancelActiveNavScroll = () => {
+            if (typeof activeScrollCancel === 'function') {
+              try { activeScrollCancel(); } catch { }
+              activeScrollCancel = null;
+            }
+          };
+
+          const clearNavAnchorOnManualInput = (ev) => {
+            const tgt = ev && ev.target;
+            if (ev && ev.type === 'pointerdown' && tgt && typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root')) {
+              return;
+            }
+            if (ev && ev.type === 'keydown') {
+              const k = String(ev.key || '');
+              if (k !== 'PageUp' && k !== 'PageDown' && k !== 'Home' && k !== 'End') return;
+            }
+            cancelActiveNavScroll();
+            navAnchor = null;
+          };
+          try {
+            if (typeof document?.addEventListener === 'function') {
+              document.addEventListener('wheel', clearNavAnchorOnManualInput, { passive: true });
+              document.addEventListener('touchmove', clearNavAnchorOnManualInput, { passive: true });
+              document.addEventListener('pointerdown', clearNavAnchorOnManualInput, { passive: true });
+              document.addEventListener('keydown', clearNavAnchorOnManualInput, { passive: true });
+            }
+          } catch { }
+
+          const getActiveConvRoot = () => {
+            if (typeof document?.querySelectorAll !== 'function') return document || null;
+            const views = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'));
+            const visible = views.find((v) => {
+              if (!v || v.hidden) return false;
+              const r = typeof v.getBoundingClientRect === 'function' ? v.getBoundingClientRect() : null;
+              return Boolean(r && r.width > 80 && r.height > 80);
+            });
+            return visible || views[0] || document;
+          };
+
           const collectNativeDomUserMessages = () => {
-            if (typeof document?.querySelectorAll !== 'function') return [];
-            const nodes = Array.from(document.querySelectorAll('[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]'));
-            return nodes.map((elNode, idx) => ({
+            const root = getActiveConvRoot();
+            if (!root || typeof root.querySelectorAll !== 'function') return [];
+            const rawNodes = Array.from(root.querySelectorAll(USER_MSG_SEL));
+            const topLevel = [];
+            for (const elNode of rawNodes) {
+              if (!elNode || elNode.hidden) continue;
+              // Deduplicate nested user-input-step inside user-message
+              if (elNode.parentElement && typeof elNode.parentElement.closest === 'function' && elNode.parentElement.closest(USER_MSG_SEL)) {
+                continue;
+              }
+              if (typeof elNode.getBoundingClientRect === 'function') {
+                const r = elNode.getBoundingClientRect();
+                if (!r || (r.width <= 0 && r.height <= 0)) continue;
+              }
+              topLevel.push(elNode);
+            }
+            return topLevel.map((elNode, idx) => ({
               role: 'user',
-              stepIndex: Number(elNode.getAttribute?.('data-ag-step-index') ?? idx),
+              stepIndex: idx,
               turnIndex: idx + 1,
               text: String(elNode.textContent || '').trim().slice(0, 240),
               _domEl: elNode
             }));
           };
+
+          const findScrollContainer = (sampleEl) => {
+            const root = getActiveConvRoot();
+            const known = root?.querySelector?.('[data-testid="autoscroll-viewport"]');
+            if (known && known.clientHeight > 60) return known;
+            let cur = sampleEl?.parentElement || null;
+            while (cur && cur !== document.body && cur !== document.documentElement) {
+              try {
+                const cs = typeof getComputedStyle === 'function' ? getComputedStyle(cur) : null;
+                if (cur.scrollHeight > cur.clientHeight + 16 && (!cs || /(auto|scroll|overlay)/.test(cs.overflowY))) {
+                  return cur;
+                }
+              } catch { }
+              cur = cur.parentElement;
+            }
+            return known || null;
+          };
+
+          const flashNavTargetEl = (el) => {
+            if (!el) return;
+            try {
+              if (navFlashTimer) { clearTimeout(navFlashTimer); navFlashTimer = null; }
+              if (navFlashEl && navFlashEl !== el) {
+                navFlashEl.style.removeProperty('outline');
+                navFlashEl.style.removeProperty('outline-offset');
+                navFlashEl.style.removeProperty('border-radius');
+              }
+              navFlashEl = el;
+              el.style.outline = '2px solid rgba(79, 140, 255, 0.72)';
+              el.style.outlineOffset = '4px';
+              el.style.borderRadius = '12px';
+              navFlashTimer = setTimeout(() => {
+                navFlashTimer = null;
+                try {
+                  el.style.removeProperty('outline');
+                  el.style.removeProperty('outline-offset');
+                  el.style.removeProperty('border-radius');
+                } catch { }
+                if (navFlashEl === el) navFlashEl = null;
+              }, 1150);
+            } catch { }
+          };
+
+          const scrollElementIntoViewport = (el, cid, idx) => {
+            if (!el) return false;
+            cancelActiveNavScroll();
+            const scroller = findScrollContainer(el);
+            const textSig = String(el.textContent || '').trim().slice(0, 80);
+
+            if (scroller && typeof scroller.getBoundingClientRect === 'function' && typeof el.getBoundingClientRect === 'function') {
+              const TARGET_OFFSET = 18;
+              const ANIM_MS = 180;
+              const STABILIZE_MS = 900;
+              const startTime = Date.now();
+              let cancelled = false;
+              let rafId = null;
+              const rafFn = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+              const cancelRafFn = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
+
+              const computeDelta = () => {
+                if (!el || el.isConnected === false) return null;
+                const scRect = scroller.getBoundingClientRect();
+                const elRect = el.getBoundingClientRect();
+                return (elRect.top - scRect.top) - TARGET_OFFSET;
+              };
+
+              const applyClampedDelta = (stepDelta) => {
+                if (!Number.isFinite(stepDelta)) return;
+                const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+                const nextTop = Math.max(0, Math.min(maxTop, scroller.scrollTop + stepDelta));
+                if (Math.abs(nextTop - scroller.scrollTop) >= 0.5) {
+                  scroller.scrollTop = nextTop;
+                }
+              };
+
+              const tick = () => {
+                if (cancelled) return;
+                const elapsed = Date.now() - startTime;
+                const delta = computeDelta();
+                if (delta === null) {
+                  cancelled = true;
+                  activeScrollCancel = null;
+                  return;
+                }
+                if (elapsed < ANIM_MS) {
+                  const remaining = Math.max(1, ANIM_MS - elapsed);
+                  const frac = Math.min(1, (16 / remaining) * 1.9);
+                  const stepDelta = Math.abs(delta) <= 2 ? delta : delta * frac;
+                  applyClampedDelta(stepDelta);
+                } else if (Math.abs(delta) > 2) {
+                  // Compensate virtualizer top-prepend / top-unmount height shifts without overshooting
+                  applyClampedDelta(delta);
+                }
+                if (elapsed < ANIM_MS + STABILIZE_MS) {
+                  rafId = rafFn(tick);
+                } else {
+                  activeScrollCancel = null;
+                }
+              };
+
+              activeScrollCancel = () => {
+                cancelled = true;
+                if (rafId != null) {
+                  try { cancelRafFn(rafId); } catch { }
+                  rafId = null;
+                }
+              };
+
+              const initDelta = computeDelta();
+              if (initDelta !== null) {
+                applyClampedDelta(Math.abs(initDelta) <= 28 ? initDelta : initDelta * 0.38);
+              }
+              rafId = rafFn(tick);
+            } else if (typeof el.scrollIntoView === 'function') {
+              try { el.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch { }
+            }
+
+            flashNavTargetEl(el);
+            navAnchor = {
+              sessionId: String(cid || state.route || ''),
+              el,
+              textSig,
+              index: idx,
+              ts: Date.now()
+            };
+            lastNavTurnIdx = idx;
+            return true;
+          };
+
           cmdPaletteNavUiCtrl = globalThis.__AGCommandPaletteAndNav.createCommandPaletteAndNavController({
             document,
             window: typeof window !== 'undefined' ? window : null,
@@ -81112,29 +81301,128 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 text: String(tItem?.preview || tItem?.userPreview || '').slice(0, 240)
               }));
             },
+            resolveNavigationTarget: (direction, turns, session, helpers = {}) => {
+              const cid = String(session?.cascadeId || state.route || '').trim();
+              const domTurns = turns.filter((t) => t && t._domEl);
+              if (!domTurns.length) return { handled: false };
+
+              const scroller = findScrollContainer(domTurns[0]._domEl);
+              if (navAnchor && navAnchor.sessionId !== cid) {
+                cancelActiveNavScroll();
+                navAnchor = null;
+              }
+
+              let targetIdx = -1;
+              if (navAnchor) {
+                let curIdx = domTurns.findIndex((t) => t._domEl === navAnchor.el);
+                if (curIdx < 0 && navAnchor.textSig) {
+                  curIdx = domTurns.findIndex((t) => String(t._domEl.textContent || '').trim().slice(0, 80) === navAnchor.textSig);
+                }
+                if (curIdx >= 0) {
+                  const ageMs = Date.now() - Number(navAnchor.ts || 0);
+                  const curEl = domTurns[curIdx]._domEl;
+                  const scRect = scroller && typeof scroller.getBoundingClientRect === 'function' ? scroller.getBoundingClientRect() : null;
+                  const elRect = curEl && typeof curEl.getBoundingClientRect === 'function' ? curEl.getBoundingClientRect() : null;
+                  const relTop = (scRect && elRect) ? (elRect.top - scRect.top) : 18;
+                  const farOutsideViewport = scRect && elRect && (elRect.bottom < scRect.top - 120 || elRect.top > scRect.bottom + 120);
+                  if (ageMs > 1200 && farOutsideViewport && Math.abs(relTop - 18) > 200) {
+                    navAnchor = null;
+                  } else {
+                    targetIdx = direction === 'prev' ? curIdx - 1 : curIdx + 1;
+                  }
+                } else {
+                  navAnchor = null;
+                }
+              }
+
+              if (!navAnchor) {
+                const scRect = scroller && typeof scroller.getBoundingClientRect === 'function'
+                  ? scroller.getBoundingClientRect()
+                  : { top: 46, bottom: (typeof window !== 'undefined' ? window.innerHeight : 800) - 80 };
+                const vpTop = scRect.top;
+                if (direction === 'prev') {
+                  for (let i = 0; i < domTurns.length; i += 1) {
+                    const r = domTurns[i]._domEl.getBoundingClientRect();
+                    if (r.top < vpTop - 16) targetIdx = i;
+                  }
+                } else {
+                  for (let i = 0; i < domTurns.length; i += 1) {
+                    const r = domTurns[i]._domEl.getBoundingClientRect();
+                    if (r.top > vpTop + 72) {
+                      targetIdx = i;
+                      break;
+                    }
+                  }
+                }
+              }
+
+              if (direction === 'prev' && targetIdx < 0) {
+                const convRoot = getActiveConvRoot();
+                const olderBtn = convRoot?.querySelector?.('[data-testid="load-older-messages-button"]');
+                if (olderBtn && !olderBtn.disabled && !navLoadingOlder) {
+                  navLoadingOlder = true;
+                  const prevFirstEl = domTurns[0]._domEl;
+                  try { olderBtn.click(); } catch { navLoadingOlder = false; }
+                  if (navLoadingOlder) {
+                    const startMs = Date.now();
+                    const pollOlder = () => {
+                      const refreshed = collectNativeDomUserMessages();
+                      const newPos = refreshed.findIndex((t) => t._domEl === prevFirstEl);
+                      if (newPos > 0) {
+                        navLoadingOlder = false;
+                        scrollElementIntoViewport(refreshed[newPos - 1]._domEl, cid, newPos - 1);
+                        return;
+                      }
+                      if (Date.now() - startMs < 1500) {
+                        setTimeout(pollOlder, 90);
+                      } else {
+                        navLoadingOlder = false;
+                        try { helpers?.showNavToast?.(helpers?.copy?.atFirstQuestion || ''); } catch { }
+                      }
+                    };
+                    setTimeout(pollOlder, 140);
+                    return { handled: true, loadingOlder: true };
+                  }
+                }
+                return { handled: true, boundary: true };
+              }
+
+              if (targetIdx < 0 || targetIdx >= domTurns.length) {
+                return { handled: true, boundary: true };
+              }
+              return { handled: true, target: domTurns[targetIdx] };
+            },
             onJumpToMessage: (targetInfo = {}) => {
               const targetCid = String(targetInfo?.cascadeId || state.route || '').trim();
               const stepIdx = Number(targetInfo?.stepIndex ?? 0);
               lastNavTurnIdx = Number.isFinite(stepIdx) ? stepIdx : null;
               const performLocalScroll = () => {
+                if (targetInfo?._domEl && targetInfo._domEl.isConnected !== false) {
+                  return scrollElementIntoViewport(targetInfo._domEl, targetCid, Number.isFinite(stepIdx) ? stepIdx : 0);
+                }
+                const domTurns = collectNativeDomUserMessages();
+                const hit = domTurns.find(x => x.stepIndex === stepIdx)
+                  || (Number.isFinite(stepIdx) && domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))]);
+                if (hit?._domEl) {
+                  return scrollElementIntoViewport(hit._domEl, targetCid, hit.stepIndex);
+                }
                 try {
                   const rpJump = globalThis.__AGRightPaneSession?.locateAndJumpToNativeMessage;
                   if (typeof rpJump === 'function') {
-                    const jr = rpJump({ sessionId: targetCid, stepIndex: stepIdx, hostDocument: document });
-                    if (jr && jr.ok) return true;
+                    void Promise.resolve(rpJump(
+                      { cascadeId: targetCid, stepIndex: stepIdx },
+                      { document, activeSessionId: targetCid }
+                    )).catch(() => { });
+                    return true;
                   }
                 } catch { }
-                const domTurns = collectNativeDomUserMessages();
-                const hit = domTurns.find(x => x.stepIndex === stepIdx) || domTurns[Math.max(0, Math.min(domTurns.length - 1, stepIdx))];
-                if (hit?._domEl && typeof hit._domEl.scrollIntoView === 'function') {
-                  hit._domEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  return true;
-                }
                 return false;
               };
               if (targetCid && state.route && !sameRouteId(targetCid, state.route)) {
                 const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, a[href*="/c/${targetCid}"]`);
                 if (rowLink && typeof rowLink.click === 'function') {
+                  cancelActiveNavScroll();
+                  navAnchor = null;
                   rowLink.click();
                   setTimeout(performLocalScroll, 240);
                   return { ok: true, switchedSession: true };
@@ -81169,6 +81457,28 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
             openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
           });
+          if (cmdPaletteNavUiCtrl && typeof cmdPaletteNavUiCtrl.dispose === 'function') {
+            const origNavDispose = cmdPaletteNavUiCtrl.dispose;
+            cmdPaletteNavUiCtrl.dispose = () => {
+              try {
+                cancelActiveNavScroll();
+                if (typeof document?.removeEventListener === 'function') {
+                  document.removeEventListener('wheel', clearNavAnchorOnManualInput);
+                  document.removeEventListener('touchmove', clearNavAnchorOnManualInput);
+                  document.removeEventListener('pointerdown', clearNavAnchorOnManualInput);
+                  document.removeEventListener('keydown', clearNavAnchorOnManualInput);
+                }
+                if (navFlashTimer) { clearTimeout(navFlashTimer); navFlashTimer = null; }
+                if (navFlashEl) {
+                  navFlashEl.style.removeProperty('outline');
+                  navFlashEl.style.removeProperty('outline-offset');
+                  navFlashEl.style.removeProperty('border-radius');
+                  navFlashEl = null;
+                }
+              } catch { }
+              return origNavDispose();
+            };
+          }
           if (typeof cmdPaletteNavUiCtrl?.mount === 'function') cmdPaletteNavUiCtrl.mount();
           else if (typeof cmdPaletteNavUiCtrl?.start === 'function') cmdPaletteNavUiCtrl.start();
         }

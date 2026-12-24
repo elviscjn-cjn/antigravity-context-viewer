@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة"
   },
   "cmdPalette.cmd_storage_health": "تشغيل فحص صحة مساحة الجلسات",
-  "cmdPalette.cmd_handoff_current": "نسخ ملخص تسليم الجلسة الحالية"
+  "cmdPalette.cmd_handoff_current": "نسخ ملخص تسليم الجلسة الحالية",
+  "cmdPalette.atFirstQuestion": "أنت بالفعل عند السؤال الأول",
+  "cmdPalette.atLastQuestion": "أنت بالفعل عند السؤال الأخير",
+  "cmdPalette.loadingOlder": "جارٍ تحميل الرسائل الأقدم…"
 }

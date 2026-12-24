@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet"
   },
   "cmdPalette.cmd_storage_health": "Kjør helsesjekk for øktlagring",
-  "cmdPalette.cmd_handoff_current": "Kopier overleveringssammendrag for gjeldende økt"
+  "cmdPalette.cmd_handoff_current": "Kopier overleveringssammendrag for gjeldende økt",
+  "cmdPalette.atFirstQuestion": "Allerede ved første spørsmål",
+  "cmdPalette.atLastQuestion": "Allerede ved siste spørsmål",
+  "cmdPalette.loadingOlder": "Laster inn eldre meldinger…"
 }

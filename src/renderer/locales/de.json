@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Eigenständige Node-Laufzeit für den dauerhaften Schutz wurde nicht gefunden"
   },
   "cmdPalette.cmd_storage_health": "Speicher-Gesundheitsprüfung für Sitzungen starten",
-  "cmdPalette.cmd_handoff_current": "Übergabezusammenfassung der aktuellen Sitzung kopieren"
+  "cmdPalette.cmd_handoff_current": "Übergabezusammenfassung der aktuellen Sitzung kopieren",
+  "cmdPalette.atFirstQuestion": "Bereits bei der ersten Frage",
+  "cmdPalette.atLastQuestion": "Bereits bei der letzten Frage",
+  "cmdPalette.loadingOlder": "Ältere Nachrichten werden geladen…"
 }

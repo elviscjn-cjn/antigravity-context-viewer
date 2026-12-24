@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node autonomo richiesto dalla protezione persistente non trovato"
   },
   "cmdPalette.cmd_storage_health": "Esegui diagnosi dello spazio delle sessioni",
-  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale"
+  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale",
+  "cmdPalette.atFirstQuestion": "Sei già alla prima domanda",
+  "cmdPalette.atLastQuestion": "Sei già all'ultima domanda",
+  "cmdPalette.loadingOlder": "Caricamento dei messaggi precedenti…"
 }

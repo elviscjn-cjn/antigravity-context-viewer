@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "상주 가드에 필요한 독립 실행형 Node 런타임을 찾을 수 없습니다"
   },
   "cmdPalette.cmd_storage_health": "세션 저장소 비대화 상태 진단 실행",
-  "cmdPalette.cmd_handoff_current": "현재 세션 인수인계 브리프 복사"
+  "cmdPalette.cmd_handoff_current": "현재 세션 인수인계 브리프 복사",
+  "cmdPalette.atFirstQuestion": "이미 첫 번째 질문입니다",
+  "cmdPalette.atLastQuestion": "이미 마지막 질문입니다",
+  "cmdPalette.loadingOlder": "이전 메시지를 불러오는 중…"
 }

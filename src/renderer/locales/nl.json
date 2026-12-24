@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden"
   },
   "cmdPalette.cmd_storage_health": "Opslaggezondheidscontrole voor sessies uitvoeren",
-  "cmdPalette.cmd_handoff_current": "Overdrachtssamenvatting van huidige sessie kopiëren"
+  "cmdPalette.cmd_handoff_current": "Overdrachtssamenvatting van huidige sessie kopiëren",
+  "cmdPalette.atFirstQuestion": "Al bij de eerste vraag",
+  "cmdPalette.atLastQuestion": "Al bij de laatste vraag",
+  "cmdPalette.loadingOlder": "Oudere berichten laden…"
 }

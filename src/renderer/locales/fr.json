@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Environnement d’exécution Node autonome requis par la protection persistante introuvable"
   },
   "cmdPalette.cmd_storage_health": "Lancer le diagnostic de santé du stockage",
-  "cmdPalette.cmd_handoff_current": "Copier le brief de passation de la session actuelle"
+  "cmdPalette.cmd_handoff_current": "Copier le brief de passation de la session actuelle",
+  "cmdPalette.atFirstQuestion": "Déjà à la première question",
+  "cmdPalette.atLastQuestion": "Déjà à la dernière question",
+  "cmdPalette.loadingOlder": "Chargement des messages précédents…"
 }

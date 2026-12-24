@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
   },
   "cmdPalette.cmd_storage_health": "Jalankan pemeriksaan kesehatan penyimpanan sesi",
-  "cmdPalette.cmd_handoff_current": "Salin ringkasan serah terima sesi saat ini"
+  "cmdPalette.cmd_handoff_current": "Salin ringkasan serah terima sesi saat ini",
+  "cmdPalette.atFirstQuestion": "Sudah berada di pertanyaan pertama",
+  "cmdPalette.atLastQuestion": "Sudah berada di pertanyaan terakhir",
+  "cmdPalette.loadingOlder": "Memuat pesan sebelumnya…"
 }

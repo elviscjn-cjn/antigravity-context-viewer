@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Nie znaleziono samodzielnego środowiska uruchomieniowego Node wymaganego przez stałą ochronę"
   },
   "cmdPalette.cmd_storage_health": "Uruchom diagnostykę miejsca sesji",
-  "cmdPalette.cmd_handoff_current": "Kopiuj podsumowanie przekazania bieżącej sesji"
+  "cmdPalette.cmd_handoff_current": "Kopiuj podsumowanie przekazania bieżącej sesji",
+  "cmdPalette.atFirstQuestion": "Jesteś już przy pierwszym pytaniu",
+  "cmdPalette.atLastQuestion": "Jesteś już przy ostatnim pytaniu",
+  "cmdPalette.loadingOlder": "Ładowanie starszych wiadomości…"
 }

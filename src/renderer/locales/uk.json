@@ -7888,5 +7888,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено"
   },
   "cmdPalette.cmd_storage_health": "Запустити діагностику обсягу сховища сесій",
-  "cmdPalette.cmd_handoff_current": "Скопіювати зведення передачі поточної сесії"
+  "cmdPalette.cmd_handoff_current": "Скопіювати зведення передачі поточної сесії",
+  "cmdPalette.atFirstQuestion": "Ви вже на першому запитанні",
+  "cmdPalette.atLastQuestion": "Ви вже на останньому запитанні",
+  "cmdPalette.loadingOlder": "Завантаження попередніх повідомлень…"
 }
