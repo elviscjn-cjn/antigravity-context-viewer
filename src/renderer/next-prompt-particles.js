@@ -21,6 +21,10 @@
   const HANDOVER_SEC = 0.34;
   const HANDOFF_ALIGN_MS = 190;
 
+  let composeGenerationSeq = 0;
+  const latestGenerationByEl = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const activeControllerByEl = typeof WeakMap === 'function' ? new WeakMap() : null;
+
   const PARTICLE_CSS = `
 .ag-np-ghost-text { transition: opacity 220ms ease; }
 .ag-np-ghost-text.ag-np-particle-pending { opacity: 0; transition: none; } /* 进入组字态时不过渡，避免文字先闪现再淡出；揭示时才淡入 */
@@ -149,6 +153,103 @@
     } catch { return false; }
   }
 
+  function resolveAssociatedEditor(opts, ghostEl) {
+    if (opts && opts.editorEl) return opts.editorEl;
+    try {
+      const anchorParent = ghostEl && ghostEl.parentElement;
+      if (anchorParent && typeof anchorParent.querySelector === 'function') {
+        return anchorParent.querySelector('[data-lexical-editor="true"][contenteditable="true"], textarea, [contenteditable="true"]');
+      }
+    } catch { }
+    return null;
+  }
+
+  function restoreExpandedEditorMinHeight(editor, win) {
+    if (!editor) return false;
+    try {
+      const alignMod = win ? win.AGNextPromptAlignment : null;
+      if (alignMod && typeof alignMod.restoreNextPromptEditorHeight === 'function') {
+        return Boolean(alignMod.restoreNextPromptEditorHeight(editor));
+      }
+      if (editor.getAttribute?.('data-ag-np-expanded') === 'true') {
+        const hasSharedOrig = editor.hasAttribute?.('data-ag-orig-inline-min-height');
+        const origMinH = hasSharedOrig
+          ? (editor.getAttribute?.('data-ag-orig-inline-min-height') ?? '')
+          : (editor.getAttribute?.('data-ag-np-orig-min-height') ?? '');
+        if (editor.style) {
+          if (origMinH) {
+            if (typeof editor.style.setProperty === 'function') editor.style.setProperty('min-height', origMinH);
+            else editor.style.minHeight = origMinH;
+          } else if (typeof editor.style.removeProperty === 'function') {
+            editor.style.removeProperty('min-height');
+          } else {
+            editor.style.minHeight = '';
+          }
+        }
+        editor.removeAttribute?.('data-ag-np-expanded');
+        editor.removeAttribute?.('data-ag-np-orig-min-height');
+        editor.removeAttribute?.('data-ag-np-base-height');
+        editor.removeAttribute?.('data-ag-np-applied-min-height');
+        if (editor.getAttribute?.('data-ag-tfx-expanded') !== 'true') {
+          editor.removeAttribute?.('data-ag-orig-inline-min-height');
+        }
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isSessionContainerNode(node) {
+    if (!node || typeof node.getAttribute !== 'function') return false;
+    const tid = String(node.getAttribute('data-testid') || '');
+    if (tid === 'conversation-view' || tid === 'side-question-tab-conversation') return true;
+    if (node.getAttribute('role') === 'tabpanel') return true;
+    if (node.getAttribute('data-ag-session-pane') === 'true') return true;
+    return false;
+  }
+
+  function hasZeroBoundingBox(el) {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r) return false;
+      return !(r.width > 0 && r.height > 0);
+    } catch {
+      return false;
+    }
+  }
+
+  function isNodeHiddenInDom(node, win, checkOwnRect) {
+    if (!node) return true;
+    if (node.isConnected === false || node.hidden === true) return true;
+    if (checkOwnRect && hasZeroBoundingBox(node)) return true;
+    const getCS = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
+    let cur = node;
+    let depth = 0;
+    while (cur && depth < 18) {
+      if (cur.isConnected === false || cur.hidden === true) return true;
+      if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return true;
+      if (getCS) {
+        try {
+          const cs = getCS(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch { }
+      }
+      if (cur !== node && isSessionContainerNode(cur) && hasZeroBoundingBox(cur)) return true;
+      cur = cur.parentElement;
+      depth += 1;
+    }
+    return false;
+  }
+
+  function isComposeTargetHidden(ghostEl, textEl, stageEl, editorEl, win) {
+    if (isNodeHiddenInDom(ghostEl, win, true)) return true;
+    if (isNodeHiddenInDom(textEl, win, false)) return true;
+    if (stageEl && stageEl !== ghostEl && isNodeHiddenInDom(stageEl, win, true)) return true;
+    if (editorEl && isNodeHiddenInDom(editorEl, win, true)) return true;
+    return false;
+  }
+
   function parseRgb(raw) {
     const m = String(raw || '').match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -215,22 +316,48 @@
     const win = opts.window || (typeof window !== 'undefined' ? window : null);
     const { ghostEl, textEl, text } = opts;
     const reveal = () => { try { textEl && textEl.classList && textEl.classList.remove('ag-np-particle-pending'); } catch { } };
+    const myGeneration = ++composeGenerationSeq;
+    const trackedTargets = [textEl, ghostEl].filter(Boolean);
+    const supersededControllers = new Set();
+    for (const target of trackedTargets) {
+      if (latestGenerationByEl) latestGenerationByEl.set(target, myGeneration);
+      const prevCtrl = activeControllerByEl ? activeControllerByEl.get(target) : null;
+      if (prevCtrl) supersededControllers.add(prevCtrl);
+    }
+    for (const prevCtrl of supersededControllers) {
+      try { prevCtrl.dispose({ preserveText: true }); } catch { }
+    }
     if (!doc || !ghostEl || !textEl || !text) { reveal(); return null; }
+    const stageEl = opts.stageEl || ghostEl;
+    const initialEditor = resolveAssociatedEditor(opts, ghostEl);
+    if (isComposeTargetHidden(ghostEl, textEl, stageEl, initialEditor, win)) {
+      restoreExpandedEditorMinHeight(initialEditor, win);
+      reveal();
+      return null;
+    }
     if (prefersReducedMotion(win) || isDocumentHidden(doc)) { reveal(); return null; }
     ensureParticleStyles(doc);
 
-    const stageEl = opts.stageEl || ghostEl;
     let stage;
     try {
       const sr = stageEl.getBoundingClientRect();
       const tr = textEl.getBoundingClientRect();
-      if (!(tr.width > 0 && tr.height > 0) || !(sr.width > 0 && sr.height > 0)) { reveal(); return null; }
+      if (!(tr.width > 0 && tr.height > 0) || !(sr.width > 0 && sr.height > 0)) {
+        restoreExpandedEditorMinHeight(initialEditor, win);
+        reveal();
+        return null;
+      }
       const top = Math.min(sr.top, tr.top - 6);
       const bottom = Math.max(sr.bottom, tr.bottom + 24);
       stage = { left: sr.left, top, width: sr.width, height: bottom - top };
     } catch { reveal(); return null; }
 
-    const originalNodes = Array.from(textEl.childNodes || []);
+    const rawChildNodes = Array.from(textEl.childNodes || []);
+    const hasResidualGlyphNodes = Boolean(
+      textEl.classList?.contains?.('ag-np-composing')
+      || rawChildNodes.some((n) => n && (n.className === 'ag-np-glyph-token' || n.classList?.contains?.('ag-np-glyph-token')))
+    );
+    const originalNodes = hasResidualGlyphNodes ? [] : rawChildNodes;
     const tokens = tokenizeText(text);
     const spans = [];
     try {
@@ -400,12 +527,54 @@
 
     let raf = 0;
     let stopped = false;
+    let disposed = false;
     let paused = false;
     let lastTs = null;
     const raf_ = (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(() => cb(Date.now()), 16));
     const caf_ = (id) => (win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame(id) : clearTimeout(id));
+    const setTimer_ = (fn, ms) => (win && typeof win.setTimeout === 'function' ? win.setTimeout(fn, ms) : setTimeout(fn, ms));
+    const clearTimer_ = (id) => (win && typeof win.clearTimeout === 'function' ? win.clearTimeout(id) : clearTimeout(id));
+    const managedTimers = new Set();
     let reducedMotionMql = null;
     let listenersCleaned = false;
+    let controller = null;
+
+    const isCurrentGeneration = () => {
+      if (disposed) return false;
+      if (latestGenerationByEl) {
+        if (latestGenerationByEl.get(textEl) !== myGeneration) return false;
+        if (latestGenerationByEl.get(ghostEl) !== myGeneration) return false;
+      }
+      return true;
+    };
+
+    const detachActiveRegistration = () => {
+      if (!activeControllerByEl || !controller) return;
+      for (const target of trackedTargets) {
+        if (activeControllerByEl.get(target) === controller) {
+          activeControllerByEl.delete(target);
+        }
+      }
+    };
+
+    const clearManagedTimers = () => {
+      for (const tid of Array.from(managedTimers)) {
+        try { clearTimer_(tid); } catch { }
+      }
+      managedTimers.clear();
+    };
+
+    const scheduleManagedTimer = (fn, delayMs) => {
+      if (disposed) return null;
+      let tid = null;
+      tid = setTimer_(() => {
+        managedTimers.delete(tid);
+        if (!isCurrentGeneration()) return;
+        fn();
+      }, delayMs);
+      managedTimers.add(tid);
+      return tid;
+    };
 
     const releaseTransientParticles = () => {
       particles.length = 0;
@@ -431,8 +600,9 @@
         finish(true);
         return;
       }
-      if (textEl.isConnected === false || ghostEl.isConnected === false) {
-        finish(false);
+      const activeEditor = resolveAssociatedEditor(opts, ghostEl);
+      if (isComposeTargetHidden(ghostEl, textEl, stageEl, activeEditor, win)) {
+        finish(false, { immediateCanvasRemove: true, restoreEditorHeight: true });
         return;
       }
       paused = false;
@@ -544,7 +714,7 @@
       }
     };
 
-    const finish = (completed) => {
+    const finish = (completed, finishOpts = {}) => {
       if (stopped) return;
       stopped = true;
       paused = false;
@@ -553,30 +723,86 @@
       releaseTransientParticles();
       reveals.length = 0;
       triggered.clear();
+      if (finishOpts.restoreEditorHeight === true) {
+        restoreExpandedEditorMinHeight(resolveAssociatedEditor(opts, ghostEl), win);
+      }
       for (const sp of spans) {
         sp.classList.remove('is-crystallizing');
         sp.classList.add('is-crystallized');
       }
+      if (!completed) {
+        clearManagedTimers();
+        if (finishOpts.immediateCanvasRemove === true) {
+          try { canvas.remove(); } catch { }
+        } else {
+          canvas.classList.add('ag-np-particle-fading');
+          scheduleManagedTimer(() => {
+            try { canvas.remove(); } catch { }
+            if (managedTimers.size === 0) detachActiveRegistration();
+          }, 210);
+        }
+        if (finishOpts.preserveText !== true && isCurrentGeneration()) {
+          restoreText();
+          reveal();
+        }
+        if (managedTimers.size === 0) detachActiveRegistration();
+        return;
+      }
       canvas.classList.add('ag-np-particle-fading');
-      setTimeout(() => { try { canvas.remove(); } catch { } }, 210);
-      if (!completed) { restoreText(); reveal(); return; }
+      scheduleManagedTimer(() => {
+        try { canvas.remove(); } catch { }
+        if (managedTimers.size === 0) detachActiveRegistration();
+      }, 210);
       const handoff = () => {
+        if (!isCurrentGeneration()) return;
         if (typeof opts.onDone === 'function') { try { opts.onDone(); } catch { } }
-        setTimeout(() => {
+        scheduleManagedTimer(() => {
           try {
-            if (textEl.isConnected) { restoreText(); reveal(); }
+            if (isCurrentGeneration() && textEl.isConnected) { restoreText(); reveal(); }
           } catch { }
+          if (managedTimers.size === 0) detachActiveRegistration();
         }, 260);
       };
       if (!alignGhostForHandoff()) { handoff(); return; }
-      setTimeout(handoff, HANDOFF_ALIGN_MS);
+      scheduleManagedTimer(handoff, HANDOFF_ALIGN_MS);
+    };
+
+    const disposeInstance = (disposeOpts = {}) => {
+      const wasCurrent = isCurrentGeneration();
+      disposed = true;
+      stopped = true;
+      paused = false;
+      if (raf) { caf_(raf); raf = 0; }
+      clearManagedTimers();
+      cleanupListeners();
+      releaseTransientParticles();
+      reveals.length = 0;
+      triggered.clear();
+      try { canvas.remove(); } catch { }
+      if (disposeOpts.restoreEditorHeight === true) {
+        restoreExpandedEditorMinHeight(resolveAssociatedEditor(opts, ghostEl), win);
+      }
+      if (disposeOpts.preserveText !== true && wasCurrent) {
+        restoreText();
+        reveal();
+      }
+      detachActiveRegistration();
     };
 
     const frame = (ts) => {
       raf = 0;
-      if (stopped || paused) return;
+      if (stopped || disposed || paused) return;
+      if (!isCurrentGeneration()) {
+        disposeInstance({ preserveText: true });
+        return;
+      }
       if (isDocumentHidden(doc)) {
         pauseForBackground();
+        return;
+      }
+      const activeEditor = resolveAssociatedEditor(opts, ghostEl);
+      if (isComposeTargetHidden(ghostEl, textEl, stageEl, activeEditor, win)) {
+        finish(false, { immediateCanvasRemove: true, restoreEditorHeight: true });
         return;
       }
       if (prefersReducedMotion(win)) {
@@ -674,18 +900,37 @@
       }
       raf = raf_(frame);
     };
-    raf = raf_(frame);
-
-    return {
-      cancel() { finish(false); },
+    controller = {
+      cancel() {
+        clearManagedTimers();
+        if (stopped) {
+          try { canvas.remove(); } catch { }
+          detachActiveRegistration();
+          return;
+        }
+        finish(false, { immediateCanvasRemove: true });
+      },
+      dispose(disposeOpts) { disposeInstance(disposeOpts); },
       finishNow() { finish(true); },
-      isRunning() { return !stopped; },
+      isRunning() { return !stopped && !disposed; },
       isPaused() { return paused; },
       hasActiveFrame() { return Boolean(raf); },
       getParticleCount() { return particles.length + sparks.length; },
+      getGeneration() { return myGeneration; },
+      getPendingTimerCount() { return managedTimers.size; },
       tokenCount: spans.length,
       totalSec: schedule.totalSec
     };
+
+    if (activeControllerByEl) {
+      for (const target of trackedTargets) {
+        activeControllerByEl.set(target, controller);
+      }
+    }
+
+    raf = raf_(frame);
+
+    return controller;
   }
 
   const exported = {

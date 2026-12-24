@@ -1431,6 +1431,8 @@
     let topbarPill = null;
     let topbarPopover = null;
     let modalRoot = null;
+    let modalRefs = null;
+    let searchComposing = false;
     let keydownHandler = null;
     let popoverKeydownHandler = null;
     let docClickHandler = null;
@@ -1873,6 +1875,32 @@
       return false;
     }
 
+    function collectModalFocusableElements(container) {
+      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      const candidates = Array.from(container.querySelectorAll('button, a, input, select, textarea, [tabindex]') || []);
+      const result = [];
+      for (const el of candidates) {
+        if (!el || el.disabled === true) continue;
+        if (el.getAttribute?.('aria-disabled') === 'true') continue;
+        const tabIdx = el.getAttribute?.('tabindex');
+        if (tabIdx === '-1') continue;
+        if (String(el.tagName || '').toUpperCase() === 'A' && !el.getAttribute?.('href') && tabIdx === null) continue;
+        let hiddenInTree = false;
+        let cur = el;
+        while (cur) {
+          if (cur.hidden === true || cur.style?.display === 'none' || cur.style?.visibility === 'hidden') {
+            hiddenInTree = true;
+            break;
+          }
+          if (cur === container) break;
+          cur = cur.parentElement;
+        }
+        if (hiddenInTree) continue;
+        result.push(el);
+      }
+      return result;
+    }
+
     function openTopbarPopover() {
       if (!topbarPopover || disposed) return null;
       clearPopoverHoverTimer();
@@ -1881,6 +1909,7 @@
       }
       const coords = positionTopbarPopover();
       topbarPopover.setAttribute('data-open', 'true');
+      topbarPill?.setAttribute?.('aria-expanded', 'true');
       return coords;
     }
 
@@ -1888,6 +1917,7 @@
       clearPopoverHoverTimer();
       const wasOpen = topbarPopover?.getAttribute?.('data-open') === 'true';
       topbarPopover?.removeAttribute?.('data-open');
+      topbarPill?.setAttribute?.('aria-expanded', 'false');
       const targetFocus = popoverReturnFocusEl;
       popoverReturnFocusEl = null;
       if (wasOpen && closeOpts?.restoreFocus === true) {
@@ -1963,6 +1993,9 @@
         topbarPill.type = 'button';
         topbarPill.id = TOPBAR_PILL_ID;
         topbarPill.setAttribute('data-ag-ws-owned', 'true');
+        topbarPill.setAttribute('aria-haspopup', 'true');
+        topbarPill.setAttribute('aria-controls', TOPBAR_POPOVER_ID);
+        topbarPill.setAttribute('aria-expanded', 'false');
         topbarPill.innerHTML = `${SVG_ICONS.drive}<span class="ag-topbar-storage-text"></span>`;
 
         topbarPopover = doc.createElement('div');
@@ -1981,7 +2014,7 @@
         const scheduleHoverClose = () => {
           clearPopoverHoverTimer();
           popoverHoverCloseTimer = setTimeout(() => {
-            topbarPopover?.removeAttribute?.('data-open');
+            closeTopbarPopover({ restoreFocus: false });
           }, 160);
         };
 
@@ -2017,6 +2050,7 @@
       topbarPopover.setAttribute('data-theme', theme);
       topbarWrap.setAttribute('data-session-id', effectiveCid);
       topbarPill.setAttribute('aria-label', formatTemplate(copy.pillAria, { size: sizeText }));
+      topbarPill.setAttribute('aria-expanded', topbarPopover.getAttribute('data-open') === 'true' ? 'true' : 'false');
       if (isLarge) {
         topbarPill.setAttribute('data-storage-warn', 'amber');
       } else {
@@ -2061,12 +2095,8 @@
       return { selectedCount, estimatedBytes };
     }
 
-    function renderCleanupModalContents() {
-      if (!modalRoot || !doc) return;
-      const copy = getCopy();
-      const theme = resolveThemeNow();
-      modalRoot.setAttribute('data-theme', theme);
-
+    function buildCleanupModalShell() {
+      if (!modalRoot || !doc) return null;
       while (modalRoot.firstChild) {
         modalRoot.removeChild(modalRoot.firstChild);
       }
@@ -2075,6 +2105,7 @@
       drawer.className = 'ag-scc-drawer';
       drawer.setAttribute('role', 'dialog');
       drawer.setAttribute('aria-modal', 'true');
+      drawer.setAttribute('tabindex', '-1');
       drawer.addEventListener('click', (ev) => ev?.stopPropagation?.());
 
       const header = doc.createElement('div');
@@ -2084,10 +2115,9 @@
       const titleRow = doc.createElement('div');
       titleRow.className = 'ag-scc-title-row';
       titleRow.innerHTML = `${SVG_ICONS.drive}<span></span>`;
-      titleRow.querySelector('span').textContent = copy.modalTitle;
+      const titleSpan = titleRow.querySelector('span');
       const subRow = doc.createElement('div');
       subRow.className = 'ag-scc-subtitle';
-      subRow.textContent = copy.modalSubtitle;
       titleBox.appendChild(titleRow);
       titleBox.appendChild(subRow);
 
@@ -2095,7 +2125,6 @@
       closeBtn.type = 'button';
       closeBtn.id = 'ag-scc-close-btn';
       closeBtn.className = 'ag-scc-close-btn';
-      closeBtn.setAttribute('aria-label', copy.closeAria);
       closeBtn.innerHTML = SVG_ICONS.close;
       closeBtn.addEventListener('click', () => {
         if (!modalState.busy) closeCleanupCenter();
@@ -2104,95 +2133,49 @@
       header.appendChild(closeBtn);
       drawer.appendChild(header);
 
-      const totals = storageSnapshot.totals;
-      const protectedAndArtifactBytes = (Number(totals.transcriptBytes) || 0)
-        + (Number(totals.mediaBytes) || 0)
-        + (Number(totals.artifactOtherBytes) || 0);
-
       const overview = doc.createElement('div');
       overview.className = 'ag-scc-overview';
       const kpiGrid = doc.createElement('div');
       kpiGrid.className = 'ag-scc-kpi-grid';
 
-      const makeKpi = (id, label, valText, subText, tone = '') => {
+      const makeKpi = (id, tone = '') => {
         const card = doc.createElement('div');
         card.className = 'ag-scc-kpi-card';
         const lb = doc.createElement('div');
         lb.className = 'ag-scc-kpi-label';
-        lb.textContent = label;
         const vl = doc.createElement('div');
         vl.id = id;
         vl.className = 'ag-scc-kpi-val';
         if (tone) vl.setAttribute('data-tone', tone);
-        vl.textContent = valText;
         const sb = doc.createElement('div');
         sb.className = 'ag-scc-kpi-sub';
-        sb.textContent = subText;
         card.appendChild(lb);
         card.appendChild(vl);
         card.appendChild(sb);
-        return card;
+        return { card, lb, vl, sb };
       };
 
-      kpiGrid.appendChild(makeKpi(
-        'ag-scc-total-bytes',
-        copy.overviewTotalLabel,
-        formatFullBytes(totals.totalBytes),
-        formatTemplate(copy.overviewSessionCount, {
-          count: Number(totals.sessionCount) || storageSnapshot.sessions.length,
-          files: Number(totals.fileCount) || 0
-        })
-      ));
-      kpiGrid.appendChild(makeKpi(
-        'ag-scc-reclaimable-bytes',
-        copy.overviewReclaimLabel,
-        formatFullBytes(totals.reclaimableBytes),
-        copy.overviewReclaimHint,
-        'amber'
-      ));
-      kpiGrid.appendChild(makeKpi(
-        'ag-scc-protected-bytes',
-        copy.overviewProtectedLabel,
-        formatFullBytes(protectedAndArtifactBytes),
-        copy.overviewProtectedHint
-      ));
+      const totalKpi = makeKpi('ag-scc-total-bytes');
+      const reclaimKpi = makeKpi('ag-scc-reclaimable-bytes', 'amber');
+      const protectedKpi = makeKpi('ag-scc-protected-bytes');
+      kpiGrid.appendChild(totalKpi.card);
+      kpiGrid.appendChild(reclaimKpi.card);
+      kpiGrid.appendChild(protectedKpi.card);
       overview.appendChild(kpiGrid);
 
       const globalSegBar = doc.createElement('div');
       globalSegBar.id = 'ag-scc-global-seg-bar';
       globalSegBar.className = 'ag-st-seg-bar';
-      renderSegmentedBarParts(doc, globalSegBar, totals);
       overview.appendChild(globalSegBar);
 
       const legend = doc.createElement('div');
       legend.className = 'ag-scc-legend';
-      const globalPcts = computeCategoryPercentages(totals);
-      const legendItems = [
-        ['transcript', copy.catTranscript, totals.transcriptBytes, globalPcts.transcriptPct],
-        ['media', copy.catMedia, totals.mediaBytes, globalPcts.mediaPct],
-        ['temp', copy.catTemp, totals.tempSystemBytes, globalPcts.tempPct],
-        ['artifact', copy.catArtifact, totals.artifactOtherBytes, globalPcts.artifactPct]
-      ];
-      for (const [cat, lb, bytes, pct] of legendItems) {
-        const item = doc.createElement('span');
-        item.className = 'ag-scc-legend-item';
-        const dot = doc.createElement('span');
-        dot.className = 'ag-st-dot';
-        dot.setAttribute('data-cat', cat);
-        const text = doc.createElement('span');
-        text.textContent = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
-        item.appendChild(dot);
-        item.appendChild(text);
-        legend.appendChild(item);
-      }
       overview.appendChild(legend);
       drawer.appendChild(overview);
 
-      const healthReport = buildFrontendHealthReport(storageSnapshot, { copy });
       const healthBar = doc.createElement('div');
       healthBar.id = 'ag-scc-health-advisor-bar';
       healthBar.className = 'ag-scc-health-bar';
-      healthBar.setAttribute('data-health-grade', healthReport.grade);
 
       const healthLeft = doc.createElement('div');
       healthLeft.className = 'ag-scc-health-left';
@@ -2200,31 +2183,15 @@
       const healthTitle = doc.createElement('span');
       healthTitle.className = 'ag-scc-health-title';
       healthTitle.innerHTML = `${SVG_ICONS.pulse}<span></span>`;
-      healthTitle.querySelector('span').textContent = copy.healthBarLabel;
+      const healthTitleSpan = healthTitle.querySelector('span');
 
       const gradeBadge = doc.createElement('span');
       gradeBadge.id = 'ag-scc-health-grade-badge';
       gradeBadge.className = 'ag-scc-health-badge';
-      gradeBadge.setAttribute('data-grade', healthReport.grade);
-      gradeBadge.textContent = healthReport.gradeLabel;
 
       const healthMeta = doc.createElement('span');
       healthMeta.id = 'ag-scc-health-summary-text';
       healthMeta.className = 'ag-scc-health-meta';
-      const diagBase = formatTemplate(copy.healthDiagMetrics, {
-        huge: healthReport.hugeSessionCount,
-        media: healthReport.heavyMediaSessionCount,
-        reclaim: formatFullBytes(healthReport.reclaimableBytes)
-      });
-      if (healthReport.topHugeSessions.length > 0) {
-        const topSummary = healthReport.topHugeSessions
-          .slice(0, 2)
-          .map((s) => `${s.title || knownTitlesById.get(s.conversationId) || s.conversationId} (${formatCompactBytes(s.totalBytes)})`)
-          .join(' / ');
-        healthMeta.textContent = `${diagBase} · ${formatTemplate(copy.healthTopPrefix, { items: topSummary })}`;
-      } else {
-        healthMeta.textContent = diagBase;
-      }
 
       healthLeft.appendChild(healthTitle);
       healthLeft.appendChild(gradeBadge);
@@ -2238,12 +2205,7 @@
       hugeChipBtn.type = 'button';
       hugeChipBtn.id = 'ag-scc-filter-huge-chip';
       hugeChipBtn.className = 'ag-scc-chip-btn';
-      hugeChipBtn.setAttribute('data-active', modalState.onlyHugeSessions ? 'true' : 'false');
-      hugeChipBtn.setAttribute('aria-pressed', modalState.onlyHugeSessions ? 'true' : 'false');
       hugeChipBtn.innerHTML = `${SVG_ICONS.filter}<span></span>`;
-      hugeChipBtn.querySelector('span').textContent = healthReport.hugeSessionCount > 0
-        ? formatTemplate(copy.filterHugeChipWithCount, { count: healthReport.hugeSessionCount })
-        : copy.filterHugeChip;
       hugeChipBtn.addEventListener('click', () => {
         modalState.onlyHugeSessions = !modalState.onlyHugeSessions;
         if (modalState.onlyHugeSessions && modalState.sortBy !== 'total') {
@@ -2257,15 +2219,14 @@
       copyHealthBtn.type = 'button';
       copyHealthBtn.id = 'ag-scc-copy-health-btn';
       copyHealthBtn.className = 'ag-scc-chip-btn';
-      if (modalState.copiedRecently) copyHealthBtn.setAttribute('data-copied', 'true');
-      copyHealthBtn.innerHTML = `${modalState.copiedRecently ? SVG_ICONS.check : SVG_ICONS.copy}<span></span>`;
-      copyHealthBtn.querySelector('span').textContent = modalState.copiedRecently ? copy.copiedHealthBtn : copy.copyHealthBtn;
+      copyHealthBtn.innerHTML = `${SVG_ICONS.copy}<span></span>`;
       copyHealthBtn.addEventListener('click', () => {
-        const freshReport = buildFrontendHealthReport(storageSnapshot, { copy });
+        const copyNow = getCopy();
+        const freshReport = buildFrontendHealthReport(storageSnapshot, { copy: copyNow });
         const mdText = freshReport.markdownSummary;
         modalState.lastCopiedHealthMarkdown = mdText;
         modalState.copiedRecently = true;
-        modalState.feedbackText = formatTemplate(copy.copiedHealthFeedback, {
+        modalState.feedbackText = formatTemplate(copyNow.copiedHealthFeedback, {
           count: storageSnapshot.sessions.length,
           size: formatFullBytes(freshReport.totalBytes)
         });
@@ -2281,7 +2242,7 @@
         copiedResetTimer = setTimeout(() => {
           copiedResetTimer = null;
           modalState.copiedRecently = false;
-          if (modalRoot && modalRoot.isConnected !== false) {
+          if (!disposed && modalRoot && modalRoot.isConnected !== false) {
             renderCleanupModalContents();
           }
         }, 1800);
@@ -2298,22 +2259,18 @@
 
       const sortGroup = doc.createElement('div');
       sortGroup.className = 'ag-scc-sort-group';
-      for (const [sortKey, label] of [
-        ['total', copy.sortByTotal],
-        ['media', copy.sortByMedia],
-        ['reclaimable', copy.sortByReclaimable]
-      ]) {
+      const sortButtons = new Map();
+      for (const sortKey of ['total', 'media', 'reclaimable']) {
         const sBtn = doc.createElement('button');
         sBtn.type = 'button';
         sBtn.className = 'ag-scc-sort-btn';
         sBtn.setAttribute('data-ag-scc-sort', sortKey);
-        sBtn.setAttribute('data-active', modalState.sortBy === sortKey ? 'true' : 'false');
-        sBtn.textContent = label;
         sBtn.addEventListener('click', () => {
           modalState.sortBy = sortKey;
           renderCleanupModalContents();
         });
         sortGroup.appendChild(sBtn);
+        sortButtons.set(sortKey, sBtn);
       }
       toolbar.appendChild(sortGroup);
 
@@ -2327,27 +2284,36 @@
       searchInput.type = 'search';
       searchInput.id = 'ag-scc-search-input';
       searchInput.className = 'ag-scc-search-input';
-      searchInput.placeholder = copy.searchPlaceholder;
       searchInput.value = modalState.searchQuery;
+      searchInput.addEventListener('compositionstart', () => {
+        searchComposing = true;
+      });
+      searchInput.addEventListener('compositionend', () => {
+        searchComposing = false;
+        modalState.searchQuery = String(searchInput.value || '');
+        if (modalRefs) {
+          renderSessionListAndFooter(modalRefs.listContainer, modalRefs.selectedInfoEl, modalRefs.reclaimBtn);
+        }
+      });
       searchInput.addEventListener('input', () => {
         modalState.searchQuery = String(searchInput.value || '');
-        renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn);
+        if (modalRefs) {
+          renderSessionListAndFooter(modalRefs.listContainer, modalRefs.selectedInfoEl, modalRefs.reclaimBtn);
+        }
       });
       searchBox.appendChild(searchInput);
       rightControls.appendChild(searchBox);
-
-      const reclaimableIds = storageSnapshot.sessions
-        .filter((s) => (Number(s.reclaimableBytes) || 0) > 0)
-        .map((s) => s.conversationId);
-      const allReclaimableSelected = reclaimableIds.length > 0
-        && reclaimableIds.every((id) => modalState.selectedIds.has(id));
 
       const selectAllBtn = doc.createElement('button');
       selectAllBtn.type = 'button';
       selectAllBtn.id = 'ag-scc-select-all-btn';
       selectAllBtn.className = 'ag-scc-select-btn';
-      selectAllBtn.textContent = allReclaimableSelected ? copy.deselectAll : copy.selectAllReclaimable;
       selectAllBtn.addEventListener('click', () => {
+        const reclaimableIds = storageSnapshot.sessions
+          .filter((s) => (Number(s.reclaimableBytes) || 0) > 0)
+          .map((s) => s.conversationId);
+        const allReclaimableSelected = reclaimableIds.length > 0
+          && reclaimableIds.every((id) => modalState.selectedIds.has(id));
         if (allReclaimableSelected) {
           modalState.selectedIds.clear();
         } else {
@@ -2368,25 +2334,9 @@
       const feedbackBar = doc.createElement('div');
       feedbackBar.id = 'ag-scc-feedback-bar';
       feedbackBar.className = 'ag-scc-feedback';
-      feedbackBar.hidden = !modalState.feedbackText;
       const fbMsg = doc.createElement('span');
       fbMsg.id = 'ag-scc-feedback-msg';
-      fbMsg.textContent = modalState.feedbackText;
       feedbackBar.appendChild(fbMsg);
-
-      if (modalState.lastTxId) {
-        const undoBtn = doc.createElement('button');
-        undoBtn.type = 'button';
-        undoBtn.id = 'ag-scc-undo-restore-btn';
-        undoBtn.className = 'ag-scc-undo-btn';
-        undoBtn.disabled = modalState.busy;
-        undoBtn.innerHTML = `${SVG_ICONS.undo}<span></span>`;
-        undoBtn.querySelector('span').textContent = copy.undoRestoreBtn;
-        undoBtn.addEventListener('click', () => {
-          handleRestoreTransaction(modalState.lastTxId);
-        });
-        feedbackBar.appendChild(undoBtn);
-      }
       drawer.appendChild(feedbackBar);
 
       const footer = doc.createElement('div');
@@ -2408,8 +2358,193 @@
       footer.appendChild(reclaimBtn);
       drawer.appendChild(footer);
 
-      renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn);
       modalRoot.appendChild(drawer);
+      modalRefs = {
+        drawer,
+        titleSpan,
+        subRow,
+        closeBtn,
+        totalKpi,
+        reclaimKpi,
+        protectedKpi,
+        globalSegBar,
+        legend,
+        healthBar,
+        healthTitleSpan,
+        gradeBadge,
+        healthMeta,
+        hugeChipBtn,
+        copyHealthBtn,
+        sortButtons,
+        searchInput,
+        selectAllBtn,
+        listContainer,
+        feedbackBar,
+        fbMsg,
+        undoBtn: null,
+        selectedInfoEl,
+        reclaimBtn
+      };
+      return modalRefs;
+    }
+
+    function renderCleanupModalContents() {
+      if (!modalRoot || !doc) return;
+      const copy = getCopy();
+      const theme = resolveThemeNow();
+      modalRoot.setAttribute('data-theme', theme);
+
+      const hasMountedShell = Boolean(
+        modalRefs
+        && modalRefs.drawer
+        && modalRefs.drawer.isConnected !== false
+        && modalRefs.searchInput
+        && modalRefs.searchInput.isConnected !== false
+        && (typeof modalRoot.contains !== 'function' || modalRoot.contains(modalRefs.searchInput))
+      );
+      if (!hasMountedShell) {
+        buildCleanupModalShell();
+      }
+      if (!modalRefs) return;
+
+      if (modalRefs.titleSpan) modalRefs.titleSpan.textContent = copy.modalTitle;
+      modalRefs.subRow.textContent = copy.modalSubtitle;
+      modalRefs.closeBtn.setAttribute('aria-label', copy.closeAria);
+
+      const totals = storageSnapshot.totals;
+      const protectedAndArtifactBytes = (Number(totals.transcriptBytes) || 0)
+        + (Number(totals.mediaBytes) || 0)
+        + (Number(totals.artifactOtherBytes) || 0);
+
+      modalRefs.totalKpi.lb.textContent = copy.overviewTotalLabel;
+      modalRefs.totalKpi.vl.textContent = formatFullBytes(totals.totalBytes);
+      modalRefs.totalKpi.sb.textContent = formatTemplate(copy.overviewSessionCount, {
+        count: Number(totals.sessionCount) || storageSnapshot.sessions.length,
+        files: Number(totals.fileCount) || 0
+      });
+
+      modalRefs.reclaimKpi.lb.textContent = copy.overviewReclaimLabel;
+      modalRefs.reclaimKpi.vl.textContent = formatFullBytes(totals.reclaimableBytes);
+      modalRefs.reclaimKpi.sb.textContent = copy.overviewReclaimHint;
+
+      modalRefs.protectedKpi.lb.textContent = copy.overviewProtectedLabel;
+      modalRefs.protectedKpi.vl.textContent = formatFullBytes(protectedAndArtifactBytes);
+      modalRefs.protectedKpi.sb.textContent = copy.overviewProtectedHint;
+
+      renderSegmentedBarParts(doc, modalRefs.globalSegBar, totals);
+
+      while (modalRefs.legend.firstChild) {
+        modalRefs.legend.removeChild(modalRefs.legend.firstChild);
+      }
+      const globalPcts = computeCategoryPercentages(totals);
+      const legendItems = [
+        ['transcript', copy.catTranscript, totals.transcriptBytes, globalPcts.transcriptPct],
+        ['media', copy.catMedia, totals.mediaBytes, globalPcts.mediaPct],
+        ['temp', copy.catTemp, totals.tempSystemBytes, globalPcts.tempPct],
+        ['artifact', copy.catArtifact, totals.artifactOtherBytes, globalPcts.artifactPct]
+      ];
+      for (const [cat, lb, bytes, pct] of legendItems) {
+        const item = doc.createElement('span');
+        item.className = 'ag-scc-legend-item';
+        const dot = doc.createElement('span');
+        dot.className = 'ag-st-dot';
+        dot.setAttribute('data-cat', cat);
+        const text = doc.createElement('span');
+        text.textContent = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
+        item.appendChild(dot);
+        item.appendChild(text);
+        modalRefs.legend.appendChild(item);
+      }
+
+      const healthReport = buildFrontendHealthReport(storageSnapshot, { copy });
+      modalRefs.healthBar.setAttribute('data-health-grade', healthReport.grade);
+      if (modalRefs.healthTitleSpan) modalRefs.healthTitleSpan.textContent = copy.healthBarLabel;
+      modalRefs.gradeBadge.setAttribute('data-grade', healthReport.grade);
+      modalRefs.gradeBadge.textContent = healthReport.gradeLabel;
+
+      const diagBase = formatTemplate(copy.healthDiagMetrics, {
+        huge: healthReport.hugeSessionCount,
+        media: healthReport.heavyMediaSessionCount,
+        reclaim: formatFullBytes(healthReport.reclaimableBytes)
+      });
+      if (healthReport.topHugeSessions.length > 0) {
+        const topSummary = healthReport.topHugeSessions
+          .slice(0, 2)
+          .map((s) => `${s.title || knownTitlesById.get(s.conversationId) || s.conversationId} (${formatCompactBytes(s.totalBytes)})`)
+          .join(' / ');
+        modalRefs.healthMeta.textContent = `${diagBase} · ${formatTemplate(copy.healthTopPrefix, { items: topSummary })}`;
+      } else {
+        modalRefs.healthMeta.textContent = diagBase;
+      }
+
+      modalRefs.hugeChipBtn.setAttribute('data-active', modalState.onlyHugeSessions ? 'true' : 'false');
+      modalRefs.hugeChipBtn.setAttribute('aria-pressed', modalState.onlyHugeSessions ? 'true' : 'false');
+      const hugeChipLabel = modalRefs.hugeChipBtn.querySelector('span');
+      if (hugeChipLabel) {
+        hugeChipLabel.textContent = healthReport.hugeSessionCount > 0
+          ? formatTemplate(copy.filterHugeChipWithCount, { count: healthReport.hugeSessionCount })
+          : copy.filterHugeChip;
+      }
+
+      if (modalState.copiedRecently) modalRefs.copyHealthBtn.setAttribute('data-copied', 'true');
+      else modalRefs.copyHealthBtn.removeAttribute('data-copied');
+      modalRefs.copyHealthBtn.innerHTML = `${modalState.copiedRecently ? SVG_ICONS.check : SVG_ICONS.copy}<span></span>`;
+      const copyBtnLabel = modalRefs.copyHealthBtn.querySelector('span');
+      if (copyBtnLabel) {
+        copyBtnLabel.textContent = modalState.copiedRecently ? copy.copiedHealthBtn : copy.copyHealthBtn;
+      }
+
+      const sortLabels = {
+        total: copy.sortByTotal,
+        media: copy.sortByMedia,
+        reclaimable: copy.sortByReclaimable
+      };
+      for (const [sortKey, sBtn] of modalRefs.sortButtons.entries()) {
+        sBtn.setAttribute('data-active', modalState.sortBy === sortKey ? 'true' : 'false');
+        sBtn.textContent = sortLabels[sortKey];
+      }
+
+      modalRefs.searchInput.placeholder = copy.searchPlaceholder;
+      if (doc.activeElement === modalRefs.searchInput || searchComposing) {
+        modalState.searchQuery = String(modalRefs.searchInput.value || '');
+      } else if (modalRefs.searchInput.value !== modalState.searchQuery) {
+        modalRefs.searchInput.value = modalState.searchQuery;
+      }
+
+      const reclaimableIds = storageSnapshot.sessions
+        .filter((s) => (Number(s.reclaimableBytes) || 0) > 0)
+        .map((s) => s.conversationId);
+      const allReclaimableSelected = reclaimableIds.length > 0
+        && reclaimableIds.every((id) => modalState.selectedIds.has(id));
+      modalRefs.selectAllBtn.textContent = allReclaimableSelected ? copy.deselectAll : copy.selectAllReclaimable;
+
+      modalRefs.feedbackBar.hidden = !modalState.feedbackText;
+      modalRefs.fbMsg.textContent = modalState.feedbackText;
+
+      if (modalState.lastTxId) {
+        if (!modalRefs.undoBtn || modalRefs.undoBtn.isConnected === false) {
+          const undoBtn = doc.createElement('button');
+          undoBtn.type = 'button';
+          undoBtn.id = 'ag-scc-undo-restore-btn';
+          undoBtn.className = 'ag-scc-undo-btn';
+          undoBtn.innerHTML = `${SVG_ICONS.undo}<span></span>`;
+          undoBtn.addEventListener('click', () => {
+            if (modalState.lastTxId) {
+              handleRestoreTransaction(modalState.lastTxId);
+            }
+          });
+          modalRefs.feedbackBar.appendChild(undoBtn);
+          modalRefs.undoBtn = undoBtn;
+        }
+        modalRefs.undoBtn.disabled = modalState.busy;
+        const undoLabel = modalRefs.undoBtn.querySelector('span');
+        if (undoLabel) undoLabel.textContent = copy.undoRestoreBtn;
+      } else if (modalRefs.undoBtn) {
+        try { modalRefs.undoBtn.remove(); } catch { }
+        modalRefs.undoBtn = null;
+      }
+
+      renderSessionListAndFooter(modalRefs.listContainer, modalRefs.selectedInfoEl, modalRefs.reclaimBtn);
     }
 
     function renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn) {
@@ -2606,6 +2741,7 @@
           await refreshStatsFromProvider({ force: true });
           if (disposed) return;
         } else {
+          modalState.lastTxId = '';
           modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
             reason: String(res?.error || res?.errorCode || 'unknown')
           });
@@ -2613,6 +2749,7 @@
       } catch (err) {
         if (disposed) return;
         modalState.busy = false;
+        modalState.lastTxId = '';
         modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
           reason: String(err?.message || err)
         });
@@ -2698,11 +2835,39 @@
 
       if (!keydownHandler && typeof doc.addEventListener === 'function') {
         keydownHandler = (ev) => {
-          if (!ev || ev.key !== 'Escape' || ev.isComposing) return;
+          if (!ev || ev.isComposing) return;
           if (!modalRoot || modalRoot.isConnected === false) return;
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          if (!modalState.busy) closeCleanupCenter();
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            if (!modalState.busy) closeCleanupCenter();
+            return;
+          }
+          if (ev.key === 'Tab') {
+            const drawer = modalRefs?.drawer || modalRoot.querySelector?.('.ag-scc-drawer') || modalRoot;
+            const focusables = collectModalFocusableElements(drawer);
+            if (focusables.length === 0) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try { drawer.focus?.(); } catch { }
+              return;
+            }
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = doc.activeElement;
+            const inDrawer = Boolean(active && typeof drawer.contains === 'function' && drawer.contains(active));
+            if (ev.shiftKey) {
+              if (!inDrawer || active === first || active === drawer) {
+                ev.preventDefault?.();
+                ev.stopPropagation?.();
+                try { last.focus?.(); } catch { }
+              }
+            } else if (!inDrawer || active === last) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try { first.focus?.(); } catch { }
+            }
+          }
         };
         doc.addEventListener('keydown', keydownHandler, true);
       }
@@ -2729,6 +2894,8 @@
         try { modalRoot.remove(); } catch { }
       }
       modalRoot = null;
+      modalRefs = null;
+      searchComposing = false;
       try { doc?.getElementById?.(CLEANUP_MODAL_ID)?.remove?.(); } catch { }
       const returnFocusTarget = cleanupReturnFocusEl;
       cleanupReturnFocusEl = null;
