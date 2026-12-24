@@ -64,7 +64,8 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'quick-issue-pr-portal.js',
   'session-batch-manager.js',
   'session-storage-ui.js',
-  'command-palette-and-nav.js'
+  'command-palette-and-nav.js',
+  'config-backup-sync-ui.js'
 ]);
 
 /**
@@ -534,7 +535,8 @@ function buildRenderer(options = {}) {
   const nextPrompt = shouldIncludeModule('next-prompt.js')
     ? readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim()
     : "let nextPromptEnabled = false;\n  const nextPromptState = { suggestion: '', isComposing: false, inFlight: false, diagLog: [] };\n  const renderNextPromptGhost = () => {};";
-  const contextSettingsUi = readVerifiedRendererSource(effSrcDir, 'context-settings-ui.js').trim();
+  const rawContextSettingsUi = readVerifiedRendererSource(effSrcDir, 'context-settings-ui.js');
+  const contextSettingsUi = (isIdeTarget ? stripIdeExcludedBlocks(rawContextSettingsUi) : rawContextSettingsUi).trim();
   const hostSettings = shouldIncludeModule('host-settings.js') ? readVerifiedRendererSource(effSrcDir, 'host-settings.js').trim() : '';
   const effComposerGlowDir = fs.existsSync(path.join(effSrcDir, 'composer-glow.js')) ? effSrcDir : srcDir;
   const composerGlow = shouldIncludeModule('composer-glow.js') ? readVerifiedRendererSource(effComposerGlowDir, 'composer-glow.js').trim() : '';
@@ -674,6 +676,7 @@ function buildRenderer(options = {}) {
   const sessionBatchManager = readOptionalRendererModule('session-batch-manager.js');
   const sessionStorageUi = readOptionalRendererModule('session-storage-ui.js');
   const commandPaletteAndNav = readOptionalRendererModule('command-palette-and-nav.js');
+  const configBackupSyncUi = readOptionalRendererModule('config-backup-sync-ui.js');
   const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let externalModelsUi = readOptionalRendererModule('external-models-ui.js');
   const modelIconsLib = require(path.join(rootDir, 'lib', 'model-icons.js'));
@@ -731,7 +734,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */', () => planPageRedesign)
     .replace('  /* @INSERT_DASHBOARD_GRID_MODULE */', () => dashboardGrid)
     .replace('  /* @INSERT_NEXT_PROMPT_MODULE */', () => nextPrompt)
-    .replace('  /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */', () => contextSettingsUi)
+    .replace('  /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */', () => [configBackupSyncUi, contextSettingsUi].filter(Boolean).join('\n\n'))
     .replace('  /* @INSERT_USAGE_BILLING_MODULE */', () => usageBillingCenter)
     .replace('  /* @INSERT_HOST_SETTINGS_MODULE */', () => hostSettings)
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
