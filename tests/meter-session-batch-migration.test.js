@@ -34,6 +34,7 @@ const {
   batchUpdateTags,
   batchSetStatus,
   batchExportSessions,
+  buildBatchHandoffBrief,
   batchMigrateSessionsProject,
   batchDeleteSessionsWithBackup,
   undoBatchTransaction,
@@ -1240,4 +1241,159 @@ test('前端控制器端到端交互测试：多选切换、Shift 连选、筛�
   assert.equal(restoredImg1.sha256, origImg1.sha256);
   assert.equal(row3.getAttribute('data-ag-sb-filtered-out'), 'true');
   assert.ok(toasts.length >= 3);
+});
+
+test('跨窗口多会话交接简报生成器 (buildBatchHandoffBrief & actHandoff)：只读解析多轮会话、提取重点文件与前端一键复制剪贴板', async (t) => {
+  const sandbox = createIsolatedBatchSandbox(t);
+  const s1 = seedMockSession(sandbox, {
+    sessionId: 'h1111111-1111-4111-8111-111111111111',
+    title: '重构会话批量引擎与交接简报',
+    projectDir: sandbox.project1Dir,
+    assistantReply: '已在 `lib/meter-session-batch.js` 完成只读流式解析，详情见 [check-locales.js](file:///D:/Repo/scripts/check-locales.js#L150-L180)。'
+  });
+
+  // 为会话 2 构造包含多轮首尾不同提问与工具调用路径的真实 transcript.jsonl
+  const s2 = seedMockSession(sandbox, {
+    sessionId: 'h2222222-2222-4222-8222-222222222222',
+    title: '初步排查多语言词典同步缺口',
+    projectDir: sandbox.project2Dir
+  });
+  const multiTurnLines = [
+    JSON.stringify({
+      type: 'USER_INPUT',
+      step_index: 0,
+      created_at: '2026-12-24T08:10:00.000Z',
+      content: '<USER_REQUEST>\n第一轮目标：排查 `src/renderer/locales/ja.json` 与 `scripts/check-locales.js` 的缺失键\n</USER_REQUEST>'
+    }),
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      step_index: 1,
+      created_at: '2026-12-24T08:10:08.000Z',
+      model: 'Gemini Carbon (High)',
+      content: '第一轮回复：已定位到 2 个未注册命名空间。',
+      tool_calls: [{ name: 'read_file', args: { Path: 'src/renderer/command-palette-and-nav.js' } }]
+    }),
+    JSON.stringify({
+      type: 'USER_INPUT',
+      step_index: 2,
+      created_at: '2026-12-24T08:15:00.000Z',
+      content: '<USER_REQUEST>\n最后一轮推进：补齐 18 语翻译并校验 `tests/meter-20-languages.test.js` 全绿\n</USER_REQUEST>'
+    }),
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      step_index: 3,
+      created_at: '2026-12-24T08:15:12.000Z',
+      model: 'Gemini Carbon (High)',
+      content: '最终结论：21 语词典同步完毕，所有占位符与非拉丁字符占比均达标，详见 `src/renderer/session-batch-manager.js`。'
+    })
+  ];
+  fs.writeFileSync(s2.transcriptPath, `${multiTurnLines.join('\n')}\n`, 'utf8');
+
+  batchUpdateTags({ sessionIds: [s1.sessionId], tags: ['#handoff', '#r2'] }, sandbox.opts);
+  batchSetStatus({ sessionIds: [s2.sessionId], status: 'in_review' }, sandbox.opts);
+
+  const beforeS1Scan = scanDirectoryManifestSync(s1.sessionDir);
+  const beforeS2Scan = scanDirectoryManifestSync(s2.sessionDir);
+
+  // 1. 直接调用 buildBatchHandoffBrief 校验结构化返回与 Markdown 交接提示词
+  const briefRes = await buildBatchHandoffBrief({
+    sessionIds: [s1.sessionId, s2.sessionId]
+  }, sandbox.opts);
+
+  assert.equal(briefRes.ok, true);
+  assert.equal(briefRes.sessionCount, 2);
+  assert.equal(briefRes.sessions.length, 2);
+  assert.ok(typeof briefRes.markdown === 'string' && briefRes.markdown.length > 180);
+
+  const rec1 = briefRes.sessions[0];
+  const rec2 = briefRes.sessions[1];
+  assert.equal(rec1.sessionId, s1.sessionId);
+  assert.ok(rec1.workspacePath.includes('project-alpha'));
+  assert.ok(rec1.mentionedFiles.includes('lib/meter-session-batch.js'));
+  assert.ok(rec1.mentionedFiles.some((f) => f.endsWith('scripts/check-locales.js')));
+
+  assert.equal(rec2.sessionId, s2.sessionId);
+  assert.ok(rec2.workspacePath.includes('project-beta'));
+  assert.equal(rec2.totalTurns, 2);
+  assert.equal(rec2.hasDistinctLatestPrompt, true);
+  assert.ok(rec2.firstUserPrompt.includes('第一轮目标'));
+  assert.ok(rec2.latestUserPrompt.includes('最后一轮推进'));
+  assert.ok(rec2.latestAssistantSummary.includes('最终结论：21 语词典同步完毕'));
+  assert.ok(rec2.mentionedFiles.includes('src/renderer/locales/ja.json'));
+  assert.ok(rec2.mentionedFiles.includes('src/renderer/command-palette-and-nav.js'));
+  assert.ok(rec2.mentionedFiles.includes('src/renderer/session-batch-manager.js'));
+
+  assert.ok(briefRes.markdown.includes('# 跨窗口会话交接简报'));
+  assert.ok(briefRes.markdown.includes(s1.sessionId));
+  assert.ok(briefRes.markdown.includes(s2.sessionId));
+  assert.ok(briefRes.markdown.includes('初始目标提问'));
+  assert.ok(briefRes.markdown.includes('最新推进提问'));
+  assert.ok(briefRes.markdown.includes('最近核心结论'));
+  assert.ok(briefRes.markdown.includes('重点文件路径'));
+  assert.ok(briefRes.markdown.includes('#handoff'));
+
+  // 严格只读验证：生成交接简报前后会话目录逐文件 SHA-256 零变动
+  assert.deepEqual(scanDirectoryManifestSync(s1.sessionDir).files, beforeS1Scan.files);
+  assert.deepEqual(scanDirectoryManifestSync(s2.sessionDir).files, beforeS2Scan.files);
+
+  // 2. 前端动作坞 actHandoff 按钮点击、剪贴板一键写入与成功提示验证
+  const { document: doc, window: win } = createLightweightDomHarness();
+  const listEl = doc.createElement('div');
+  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
+  for (const seeded of [s1, s2]) {
+    const row = doc.createElement('div');
+    row.setAttribute('data-testid', 'conversation-row-sidebar');
+    row.setAttribute('data-cascade-id', seeded.sessionId);
+    const span = doc.createElement('span');
+    span.className = 'truncate';
+    span.textContent = seeded.sessionId.slice(0, 8);
+    row.appendChild(span);
+    listEl.appendChild(row);
+  }
+  doc.body.appendChild(listEl);
+
+  const clipboardWrites = [];
+  const toasts = [];
+  const controller = batchUiModule.createSessionBatchController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    invokeBatchAction: (payload) => dispatchSessionBatchAction(payload, sandbox.opts),
+    writeClipboard: async (txt) => {
+      clipboardWrites.push(txt);
+      return true;
+    },
+    onToast: (msg, tone) => toasts.push({ msg, tone })
+  });
+  controller.mount();
+  t.after(() => controller.dispose());
+
+  controller.selectAllVisible();
+  const handoffBtn = doc.querySelector('[data-testid="ag-batch-act-handoff"]');
+  assert.ok(handoffBtn, '批量操作动作坞必须渲染 actHandoff 按钮');
+  assert.ok(handoffBtn.innerHTML.includes('<svg'), 'actHandoff 必须使用纯线性 SVG 图标');
+  assert.equal(/\p{Extended_Pictographic}/u.test(handoffBtn.outerHTML), false, '严禁含有彩色 Emoji');
+  assert.ok(handoffBtn.textContent.includes('交接简报'));
+
+  // 切换英文与繁体中文验证按钮文案动态同步
+  controller.setLang('en');
+  assert.ok(handoffBtn.textContent.includes('Handoff brief'));
+  controller.setLang('zh-TW');
+  assert.ok(handoffBtn.textContent.includes('交接簡報'));
+  controller.setLang('zh-CN');
+
+  // 点击按钮（或调用控制器动作）一键生成并写入剪贴板
+  handoffBtn.click();
+  // 等待异步 transcript 流式读取与剪贴板通知完成
+  for (let i = 0; i < 50 && clipboardWrites.length === 0; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+
+  assert.equal(clipboardWrites.length, 1);
+  assert.equal(clipboardWrites[0], controller.getLastHandoffBrief()?.markdown);
+  assert.ok(clipboardWrites[0].includes('最终结论：21 语词典同步完毕'));
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].tone, 'ok');
+  assert.ok(toasts[0].msg.includes('2'));
+  assert.ok(toasts[0].msg.includes('交接简报'));
 });

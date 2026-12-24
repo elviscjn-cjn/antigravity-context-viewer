@@ -179,7 +179,9 @@ function buildSourceCatalog() {
     ['main.js', 'SESSION_FOUR_VIEWS_I18N', 'sessionFourViews'],
     ['model-speed-compare.js', 'SPEED_COMPARE_I18N', 'speedCompare'],
     ['plan-page-redesign.js', 'PLAN_REDESIGN_I18N', 'planRedesign'],
-    ['heatmap.js', 'OM_ACTIVITY_SUBVIEW_I18N', 'activitySubview']
+    ['heatmap.js', 'OM_ACTIVITY_SUBVIEW_I18N', 'activitySubview'],
+    ['session-batch-manager.js', 'SESSION_BATCH_I18N', 'sessionBatch'],
+    ['command-palette-and-nav.js', 'CMD_PALETTE_I18N', 'cmdPalette']
   ];
   for (const [file, constName, ns] of submoduleSpecs) {
     const dict = extractConstBlock(file, constName);

@@ -41,6 +41,7 @@
       actArchive: '归档',
       actTags: '标签',
       actExport: '导出',
+      actHandoff: '交接简报',
       actMigrate: '跨项目迁移...',
       actDelete: '删除',
       tagInputPlaceholder: '输入 #tag（多个用空格分隔）',
@@ -78,6 +79,7 @@
       feedbackArchiveOk: '已批量归档 {count} 个会话',
       feedbackTagsOk: '已批量更新 {count} 个会话的 #tag 标签',
       feedbackExportOk: '已批量导出 {count} 个会话 ({format})',
+      feedbackHandoffOk: '已复制 {count} 个会话的交接简报到剪贴板',
       feedbackMigrateOk: '已将 {count} 个会话安全迁移至 {project}',
       feedbackDeleteOk: '已安全备份并移除 {count} 个会话',
       feedbackError: '批量操作未完成：{error}',
@@ -98,6 +100,7 @@
       actArchive: '封存',
       actTags: '標籤',
       actExport: '匯出',
+      actHandoff: '交接簡報',
       actMigrate: '跨專案遷移...',
       actDelete: '刪除',
       tagInputPlaceholder: '輸入 #tag（多個以空格分隔）',
@@ -135,6 +138,7 @@
       feedbackArchiveOk: '已批次封存 {count} 個工作階段',
       feedbackTagsOk: '已批次更新 {count} 個工作階段的 #tag 標籤',
       feedbackExportOk: '已批次匯出 {count} 個工作階段 ({format})',
+      feedbackHandoffOk: '已複製 {count} 個工作階段的交接簡報到剪貼簿',
       feedbackMigrateOk: '已將 {count} 個工作階段安全遷移至 {project}',
       feedbackDeleteOk: '已安全備份並移除 {count} 個工作階段',
       feedbackError: '批次操作未完成：{error}',
@@ -155,6 +159,7 @@
       actArchive: 'Archive',
       actTags: 'Tag',
       actExport: 'Export',
+      actHandoff: 'Handoff brief',
       actMigrate: 'Migrate project...',
       actDelete: 'Delete',
       tagInputPlaceholder: 'Enter #tag (space separated)',
@@ -192,6 +197,7 @@
       feedbackArchiveOk: 'Archived {count} conversations',
       feedbackTagsOk: 'Updated #tag labels for {count} conversations',
       feedbackExportOk: 'Exported {count} conversations ({format})',
+      feedbackHandoffOk: 'Copied handoff brief for {count} conversations to clipboard',
       feedbackMigrateOk: 'Migrated {count} conversations to {project}',
       feedbackDeleteOk: 'Safely backed up and removed {count} conversations',
       feedbackError: 'Batch action failed: {error}',
@@ -209,6 +215,7 @@
     archive: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>',
     tag: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>',
     exportDoc: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><polyline points="16 7 12 3 8 7"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    handoff: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="m13 9 3 3-3 3"/></svg>',
     migrate: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M21 15H9"/><polyline points="13 11 9 15 13 19"/><path d="M3 11v7a2 2 0 0 0 2 2h2"/></svg>',
     trash: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 4v2"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
     shieldCheck: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
@@ -404,7 +411,7 @@
         font-size: 11px;
         font-variant-numeric: tabular-nums;
         color: var(--ag-host-accent, var(--primary, #3274f6));
-        font-weight: 600;
+        font-weight: 500;
         padding: 0 4px;
       }
 
@@ -567,8 +574,11 @@
         font-size: 12px;
         outline: none;
       }
-      .ag-sbm-input:focus {
-        border-color: var(--ag-host-accent, var(--primary, #3274f6));
+      .ag-sbm-input:focus,
+      .ag-sbm-input:focus-visible {
+        outline: none;
+        box-shadow: none;
+        border-color: rgba(128, 128, 128, 0.35);
       }
 
       /* 二次确认安全对话框（跨项目迁移 / 批量删除） */
@@ -630,7 +640,7 @@
         gap: 7px;
         margin: 0;
         font-size: 14px;
-        font-weight: 600;
+        font-weight: 500;
       }
       .ag-sbm-impact-grid {
         display: grid;
@@ -703,7 +713,7 @@
         color: #ffffff;
         font-family: inherit;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
         cursor: pointer;
         will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
@@ -772,7 +782,7 @@
       }
       .ag-sbm-undo-headline {
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 500;
       }
       .ag-sbm-undo-sub {
         font-size: 11px;
@@ -976,9 +986,16 @@
 
     let dockEl = null;
     let pinBtnEl = null;
+    let archiveBtnEl = null;
+    let tagsBtnEl = null;
+    let exportBtnEl = null;
+    let handoffBtnEl = null;
+    let migrateBtnEl = null;
+    let deleteBtnEl = null;
     let tagPanelEl = null;
     let tagInputEl = null;
     let exportPanelEl = null;
+    let lastHandoffBrief = null;
 
     let modalBackdropEl = null;
     let modalTitleEl = null;
@@ -1280,34 +1297,38 @@
         pinBtnEl = makeDockBtn('pin', BATCH_ICONS_SVG.pin, copy.actPin);
         pinBtnEl.addEventListener('click', () => { void executeQuickPinBatch(); });
 
-        const archiveBtn = makeDockBtn('archive', BATCH_ICONS_SVG.archive, copy.actArchive);
-        archiveBtn.addEventListener('click', () => { void executeQuickArchiveBatch(); });
+        archiveBtnEl = makeDockBtn('archive', BATCH_ICONS_SVG.archive, copy.actArchive);
+        archiveBtnEl.addEventListener('click', () => { void executeQuickArchiveBatch(); });
 
-        const tagsBtn = makeDockBtn('tags', BATCH_ICONS_SVG.tag, copy.actTags);
-        tagsBtn.addEventListener('click', () => {
+        tagsBtnEl = makeDockBtn('tags', BATCH_ICONS_SVG.tag, copy.actTags);
+        tagsBtnEl.addEventListener('click', () => {
           activeSubpanel = activeSubpanel === 'tags' ? '' : 'tags';
           syncUI();
           if (activeSubpanel === 'tags') tagInputEl?.focus?.();
         });
 
-        const exportBtn = makeDockBtn('export', BATCH_ICONS_SVG.exportDoc, copy.actExport);
-        exportBtn.addEventListener('click', () => {
+        exportBtnEl = makeDockBtn('export', BATCH_ICONS_SVG.exportDoc, copy.actExport);
+        exportBtnEl.addEventListener('click', () => {
           activeSubpanel = activeSubpanel === 'export' ? '' : 'export';
           syncUI();
         });
 
-        const migrateBtn = makeDockBtn('migrate', BATCH_ICONS_SVG.migrate, copy.actMigrate);
-        migrateBtn.addEventListener('click', () => { void openConfirmDialog('migrate'); });
+        handoffBtnEl = makeDockBtn('handoff', BATCH_ICONS_SVG.handoff, copy.actHandoff);
+        handoffBtnEl.addEventListener('click', () => { void executeHandoffBriefBatch(); });
 
-        const deleteBtn = makeDockBtn('delete', BATCH_ICONS_SVG.trash, copy.actDelete, 'is-danger');
-        deleteBtn.addEventListener('click', () => { void openConfirmDialog('delete'); });
+        migrateBtnEl = makeDockBtn('migrate', BATCH_ICONS_SVG.migrate, copy.actMigrate);
+        migrateBtnEl.addEventListener('click', () => { void openConfirmDialog('migrate'); });
+
+        deleteBtnEl = makeDockBtn('delete', BATCH_ICONS_SVG.trash, copy.actDelete, 'is-danger');
+        deleteBtnEl.addEventListener('click', () => { void openConfirmDialog('delete'); });
 
         actionsRow.appendChild(pinBtnEl);
-        actionsRow.appendChild(archiveBtn);
-        actionsRow.appendChild(tagsBtn);
-        actionsRow.appendChild(exportBtn);
-        actionsRow.appendChild(migrateBtn);
-        actionsRow.appendChild(deleteBtn);
+        actionsRow.appendChild(archiveBtnEl);
+        actionsRow.appendChild(tagsBtnEl);
+        actionsRow.appendChild(exportBtnEl);
+        actionsRow.appendChild(handoffBtnEl);
+        actionsRow.appendChild(migrateBtnEl);
+        actionsRow.appendChild(deleteBtnEl);
 
         // #tag 内联批量编辑条
         tagPanelEl = doc.createElement('div');
@@ -1384,6 +1405,18 @@
       const pinLbl = pinBtnEl?.querySelector?.('[data-role="label"]');
       if (pinLbl) pinLbl.textContent = allPinned ? copy.actUnpin : copy.actPin;
       pinBtnEl?.setAttribute?.('data-next-pinned', allPinned ? 'false' : 'true');
+
+      for (const [btnRef, labelVal] of [
+        [archiveBtnEl, copy.actArchive],
+        [tagsBtnEl, copy.actTags],
+        [exportBtnEl, copy.actExport],
+        [handoffBtnEl, copy.actHandoff],
+        [migrateBtnEl, copy.actMigrate],
+        [deleteBtnEl, copy.actDelete]
+      ]) {
+        const lblNode = btnRef?.querySelector?.('[data-role="label"]');
+        if (lblNode) lblNode.textContent = labelVal;
+      }
 
       if (tagPanelEl) tagPanelEl.hidden = activeSubpanel !== 'tags';
       if (exportPanelEl) exportPanelEl.hidden = activeSubpanel !== 'export';
@@ -1767,6 +1800,64 @@
       } else {
         notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Tag update failed' }), 'err', res);
       }
+      return res;
+    }
+
+    async function writeTextToClipboard(text) {
+      const content = String(text ?? '');
+      if (typeof options.writeClipboard === 'function') {
+        const customRes = await options.writeClipboard(content);
+        return customRes !== false;
+      }
+      const navClip = win?.navigator?.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
+      if (navClip && typeof navClip.writeText === 'function') {
+        await navClip.writeText(content);
+        return true;
+      }
+      if (doc && typeof doc.createElement === 'function' && typeof doc.execCommand === 'function') {
+        const ta = doc.createElement('textarea');
+        ta.value = content;
+        ta.setAttribute('readonly', 'readonly');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        (doc.body || doc.documentElement)?.appendChild?.(ta);
+        ta.select?.();
+        let copied = false;
+        try {
+          copied = Boolean(doc.execCommand('copy'));
+        } finally {
+          try { ta.remove?.(); } catch { }
+        }
+        if (copied) return true;
+      }
+      return false;
+    }
+
+    async function executeHandoffBriefBatch(extraPayload = {}) {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return null;
+      const copy = getCopy();
+      const res = await invokeAction({
+        action: 'handoff_brief',
+        sessionIds: ids,
+        ...extraPayload
+      });
+      if (res && res.ok && typeof res.markdown === 'string') {
+        lastHandoffBrief = res;
+        let clipboardOk = false;
+        try {
+          clipboardOk = await writeTextToClipboard(res.markdown);
+        } catch {
+          clipboardOk = false;
+        }
+        activeSubpanel = '';
+        const msg = formatCopy(copy.feedbackHandoffOk, { count: res.sessionCount || ids.length });
+        notifyFeedback(msg, 'ok', { ...res, clipboardOk });
+        syncUI();
+        return { ...res, clipboardOk };
+      }
+      notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Handoff brief failed' }), 'err', res);
       return res;
     }
 
@@ -2176,6 +2267,8 @@
       executeQuickArchiveBatch,
       executeTagUpdateBatch,
       executeExportBatch,
+      executeHandoffBriefBatch,
+      getLastHandoffBrief: () => lastHandoffBrief,
       openConfirmDialog,
       closeConfirmDialog,
       submitConfirmedAction,

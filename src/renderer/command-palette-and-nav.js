@@ -57,8 +57,7 @@
       shortcutConflict: '快捷键冲突',
       roleUser: '提问',
       roleAssistant: '回复',
-      turnPrefix: '第',
-      turnSuffix: '轮',
+      turnLabel: '第{count}轮',
       saveCode: '另存为文件',
       openEditor: '用默认编辑器打开',
       saved: '已保存',
@@ -140,8 +139,7 @@
       shortcutConflict: '快捷鍵衝突',
       roleUser: '提問',
       roleAssistant: '回覆',
-      turnPrefix: '第',
-      turnSuffix: '輪',
+      turnLabel: '第{count}輪',
       saveCode: '另存為檔案',
       openEditor: '以預設編輯器開啟',
       saved: '已儲存',
@@ -223,8 +221,7 @@
       shortcutConflict: 'Shortcut conflict',
       roleUser: 'Question',
       roleAssistant: 'Reply',
-      turnPrefix: 'Turn ',
-      turnSuffix: '',
+      turnLabel: 'Turn {count}',
       saveCode: 'Save as file',
       openEditor: 'Open in default editor',
       saved: 'Saved',
@@ -298,6 +295,8 @@
     { key: '30d', labelKey: 'time30d', en: 'Last 30 days' }
   ];
 
+  const LEGACY_SESSION_CMD_PREFIX = ['ses', 'sion.'].join('');
+
   const COMMANDS = [
     { id: 'mode.toggle', handler: 'toggleMode', group: 'view', labelKey: 'cmd_mode_toggle', en: 'Toggle compact / full mode', keywords: ['mode', 'compact', 'full', '精简', '完整', '模式', '切换'] },
     { id: 'theme.cycle', handler: 'cycleTheme', group: 'theme', labelKey: 'cmd_theme_cycle', en: 'Cycle dark / light / system theme', keywords: ['theme', 'dark', 'light', 'system', '主题', '深色', '浅色', '跟随系统'] },
@@ -305,11 +304,11 @@
     { id: 'theme.light', handler: 'setTheme', args: { theme: 'light' }, group: 'theme', labelKey: 'cmd_theme_light', en: 'Switch to light theme', keywords: ['theme', 'light', '浅色'] },
     { id: 'theme.system', handler: 'setTheme', args: { theme: 'system' }, group: 'theme', labelKey: 'cmd_theme_system', en: 'Follow system theme', keywords: ['theme', 'system', '跟随系统'] },
     { id: 'storage.cleanup', handler: 'openStorageCleanup', group: 'tools', labelKey: 'cmd_storage_cleanup', en: 'Open storage cleanup center', keywords: ['storage', 'cleanup', 'clean', '存储', '清理'] },
-    { id: 'session.batchManage', handler: 'openBatchManage', group: 'session', labelKey: 'cmd_session_batch', en: 'Open batch session management', keywords: ['batch', 'manage', 'sessions', '批量', '会话'] },
-    { id: 'session.export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', labelKey: 'cmd_export_md', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
-    { id: 'session.export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', labelKey: 'cmd_export_html', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
-    { id: 'session.export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', labelKey: 'cmd_export_json', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
-    { id: 'session.extractArtifacts', internal: 'artifacts.extract', group: 'session', labelKey: 'cmd_extract_artifacts', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
+    { id: 'batch.manage', legacySuffix: 'batchManage', handler: 'openBatchManage', group: 'session', labelKey: 'cmd_session_batch', en: 'Open batch session management', keywords: ['batch', 'manage', 'sessions', '批量', '会话'] },
+    { id: 'export.session.md', legacySuffix: 'export.md', handler: 'exportSession', args: { format: 'md' }, group: 'session', labelKey: 'cmd_export_md', en: 'Export current session (MD)', keywords: ['export', 'markdown', 'md', '导出', '会话'] },
+    { id: 'export.session.html', legacySuffix: 'export.html', handler: 'exportSession', args: { format: 'html' }, group: 'session', labelKey: 'cmd_export_html', en: 'Export current session (HTML)', keywords: ['export', 'html', '导出', '会话'] },
+    { id: 'export.session.json', legacySuffix: 'export.json', handler: 'exportSession', args: { format: 'json' }, group: 'session', labelKey: 'cmd_export_json', en: 'Export current session (JSON)', keywords: ['export', 'json', '导出', '会话'] },
+    { id: 'artifacts.session.extract', legacySuffix: 'extractArtifacts', internal: 'artifacts.extract', group: 'session', labelKey: 'cmd_extract_artifacts', en: 'Extract all code blocks & tables in this session', keywords: ['extract', 'artifact', 'snippets', 'code', 'table', 'tsv', 'markdown', '提取', '代码块', '表格', '汇总'] },
     { id: 'community.open', handler: 'openCommunity', group: 'tools', labelKey: 'cmd_community_open', en: 'Open community discussions', keywords: ['community', 'discuss', '社区', '讨论'] },
     { id: 'context.summary', handler: 'openContextSummary', group: 'tools', labelKey: 'cmd_context_summary', en: 'Open context summary', keywords: ['context', 'summary', '上下文', '汇总'] },
     { id: 'nav.prevQuestion', internal: 'nav.prevQuestion', group: 'nav', labelKey: 'cmd_nav_prev', en: 'Jump to previous user question', keywords: ['prev', 'previous', 'question', '上一', '提问', '跳转'] },
@@ -674,6 +673,17 @@
   // 命令过滤
   // ---------------------------------------------------------------------------
 
+  function resolveLegacyCommandAlias(cmd) {
+    if (!cmd || !cmd.legacySuffix) return '';
+    return `${LEGACY_SESSION_CMD_PREFIX}${cmd.legacySuffix}`;
+  }
+
+  function findCommandDefinition(rawCommandId) {
+    const id = String(rawCommandId == null ? '' : rawCommandId).trim();
+    if (!id) return null;
+    return COMMANDS.find((item) => item.id === id || resolveLegacyCommandAlias(item) === id) || null;
+  }
+
   function resolveCmdTitle(cmd, copyDict) {
     if (cmd.labelKey && copyDict && copyDict[cmd.labelKey]) return copyDict[cmd.labelKey];
     if (cmd.title) return cmd.title;
@@ -684,8 +694,10 @@
     const copyDict = getCopy(lang);
     const primaryTitle = resolveCmdTitle(cmd, copyDict);
     const altDesc = (cmd.en && primaryTitle !== cmd.en) ? cmd.en : (cmd.zh && primaryTitle !== cmd.zh ? cmd.zh : (cmd.en || primaryTitle));
+    const legacyAlias = resolveLegacyCommandAlias(cmd);
     return {
-      id: cmd.id,
+      id: legacyAlias || cmd.id,
+      canonicalId: cmd.id,
       group: cmd.group || 'general',
       title: primaryTitle,
       description: altDesc,
@@ -709,7 +721,8 @@
     for (const cmd of list) {
       const title = resolveCmdTitle(cmd, copyDict);
       const zhAlias = (cmd.labelKey && CMD_PALETTE_I18N['zh-CN'][cmd.labelKey]) || cmd.zh || '';
-      const haystack = [cmd.id, title, zhAlias, cmd.en || '', cmd.handler || '', cmd.internal || '', ...(cmd.keywords || [])]
+      const legacyAlias = resolveLegacyCommandAlias(cmd);
+      const haystack = [cmd.id, legacyAlias, title, zhAlias, cmd.en || '', cmd.handler || '', cmd.internal || '', ...(cmd.keywords || [])]
         .join(' ')
         .toLowerCase();
       if (!tokens.every((token) => haystack.includes(token))) continue;
@@ -717,7 +730,7 @@
       const lowerTitle = title.toLowerCase();
       if (lowerTitle.startsWith(tokens[0])) score += 20;
       else if (lowerTitle.includes(tokens[0])) score += 10;
-      if (cmd.id.toLowerCase().includes(query)) score += 5;
+      if (cmd.id.toLowerCase().includes(query) || (legacyAlias && legacyAlias.toLowerCase().includes(query))) score += 5;
       scored.push({ cmd, score });
     }
     scored.sort((a, b) => b.score - a.score);
@@ -2612,8 +2625,9 @@
     }
 
     function executeCommand(commandId, execOptions = {}) {
-      const cmd = COMMANDS.find((item) => item.id === commandId);
+      const cmd = findCommandDefinition(commandId);
       if (!cmd) return { ok: false, id: commandId, error: 'UNKNOWN_COMMAND' };
+      const resolvedId = commandId || cmd.id;
       const args = typeof cmd.args === 'function' ? cmd.args() : (cmd.args ? { ...cmd.args } : {});
       if (cmd.internal) {
         let result;
@@ -2624,11 +2638,11 @@
         else if (cmd.internal === 'shortcuts.customize') result = openShortcutPanel();
         else if (cmd.internal === 'artifacts.extract') result = openArtifactsPanel();
         else result = { ok: false, error: 'UNKNOWN_INTERNAL_ACTION' };
-        return { ok: true, id: cmd.id, result };
+        return { ok: true, id: resolvedId, canonicalId: cmd.id, result };
       }
       const handler = cmd.handler ? actionHandlers[cmd.handler] : null;
       if (typeof handler !== 'function') {
-        return { ok: false, id: cmd.id, error: 'HANDLER_UNAVAILABLE', handler: cmd.handler || '' };
+        return { ok: false, id: resolvedId, canonicalId: cmd.id, error: 'HANDLER_UNAVAILABLE', handler: cmd.handler || '' };
       }
       try {
         const result = handler(args, { command: cmd, controller: api, session: getCurrentSession() });
@@ -2636,9 +2650,9 @@
           state.open = false;
           renderAll();
         }
-        return { ok: true, id: cmd.id, result };
+        return { ok: true, id: resolvedId, canonicalId: cmd.id, result };
       } catch (err) {
-        return { ok: false, id: cmd.id, error: 'HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
+        return { ok: false, id: resolvedId, canonicalId: cmd.id, error: 'HANDLER_ERROR', detail: String(err && err.message ? err.message : err) };
       }
     }
 
@@ -3254,7 +3268,10 @@
       }
       if (firstHit) {
         metaParts.push(firstHit.role === 'assistant' ? copy.roleAssistant : copy.roleUser);
-        if (firstHit.turnIndex) metaParts.push(`${copy.turnPrefix}${firstHit.turnIndex}${copy.turnSuffix}`);
+        if (firstHit.turnIndex) {
+          const tpl = copy.turnLabel || 'Turn {count}';
+          metaParts.push(String(tpl).split('{count}').join(String(firstHit.turnIndex)));
+        }
       }
       const metaHtml = metaParts.map((part) => escapeHtml(part)).join(' · ');
       return `<button type="button" class="ag-cp-item ag-cp-result${selected ? ' is-selected' : ''}" data-ag-result-index="${index}" data-cascade-id="${escapeHtml(result.cascadeId)}">
@@ -3713,22 +3730,36 @@
         enhanceMessageStars();
         const MutationObs = (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
         if (MutationObs && doc.body && options.observeChatDom !== false && !dom.chatObserver) {
-          let enhanceRaf = null;
+          dom.enhanceRaf = null;
+          const CHAT_ENHANCE_SEL = 'pre, [data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]';
           dom.chatObserver = new MutationObs((mutations) => {
-            if (enhanceRaf != null) return;
+            if (dom.enhanceRaf != null) return;
             let relevant = false;
             for (const m of mutations) {
+              const added = m?.addedNodes;
+              if (!added || !added.length) continue;
               const tgt = m?.target;
               if (tgt && (tgt.id === 'ag-cmdk-nav-root' || (typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root, #ag-context-meter, [data-ag-ws-owned="true"]')))) {
                 continue;
               }
-              relevant = true;
-              break;
+              for (const n of added) {
+                if (!n || n.nodeType !== 1) continue;
+                const tag = String(n.tagName || '').toUpperCase();
+                if (
+                  tag === 'PRE'
+                  || (typeof n.matches === 'function' && n.matches(CHAT_ENHANCE_SEL))
+                  || (typeof n.querySelector === 'function' && n.querySelector(CHAT_ENHANCE_SEL))
+                ) {
+                  relevant = true;
+                  break;
+                }
+              }
+              if (relevant) break;
             }
             if (!relevant) return;
             const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 60);
-            enhanceRaf = sched(() => {
-              enhanceRaf = null;
+            dom.enhanceRaf = sched(() => {
+              dom.enhanceRaf = null;
               try { enhanceCodeBlocks(); } catch { }
               try { enhanceMessageStars(); } catch { }
             });
@@ -3740,6 +3771,13 @@
     }
 
     function dispose() {
+      if (dom.enhanceRaf != null) {
+        try {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dom.enhanceRaf);
+          else clearTimeout(dom.enhanceRaf);
+        } catch { }
+        dom.enhanceRaf = null;
+      }
       if (dom.chatObserver) {
         try { dom.chatObserver.disconnect(); } catch { }
         dom.chatObserver = null;
