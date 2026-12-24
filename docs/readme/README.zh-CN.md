@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.31 (2026-12-24)</b> · 在严格收束于 <code>256px</code> 最小左侧栏边界内将顶栏三态主题胶囊优化至清晰易辨的 <code>62×26 px</code> (#531 / #532)、支持会话状态筛选态下的批量多选与 9 态批量修改/清除状态及一键无损撤销 (#533 / #534)、禁止空框幽灵追问劫持非编辑器控件 <code>Tab</code> 焦点遍历并补齐动态背景 WebGL 丢失恢复与输入法切会话复位、加固 CLI-UI 看板事件委托防 XSS 及回环 Host/CSRF 鉴权与含括号 Windows 目录启动、升级 ASAR 流式临时文件原子封包并对齐跨时区对账与夏令时午夜账本边界, 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.32 (2026-12-24)</b> · 实现同源 SPA 切换历史对话零重复 CDP 建连探测并加固 WSL2 单引号防注入与 Linux 路径转换、升级守护进程排他锁与官方更新器识别及 0 字节/超龄文件锁自愈、加固 Sidecar 启动期信号收敛与单飞 LRU 缓存、实现社区讨论按帖隔离加载与写纪元保护及实时弹幕 50%:50% 对称注入、补齐悬浮球多联 4K 负坐标与贴边比例缩放和右栏分屏 24px 滞回防抖并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

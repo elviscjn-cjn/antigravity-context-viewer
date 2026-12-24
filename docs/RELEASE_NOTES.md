@@ -1,48 +1,60 @@
-# v1.1.31
+# v1.1.32
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.31_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.31_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.31_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.31.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.32_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.32_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.32_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.32.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **顶栏三态主题胶囊优化 (#531 / #532)、状态筛选态批量管理与批量改状态 (#533 / #534) 及全局 Tab 焦点与 WebGL 恢复**. 在严格不越出 `256px` 最小左侧栏边界 (实测 `186px → 248px`, 留足 `8px` 安全余量) 前提下将顶栏三态主题胶囊优化为 `62×26 px` 并实现三档图标 `0.0px` 同心贴合与失焦拖拽复位; 修复会话状态过滤面板下开启批量管理无法勾选会话的问题, 并在底部批量动作坞新增「状态」9 态批量修改与清除子面板, 打通权威 `session_status_v1.json` 双轨同步与逐会话原状态元数据一键无损撤销; 收紧打字幽灵预测与下一句追问的全局 `Tab` 键采纳门禁以保护全页非编辑器控件的键盘焦点遍历, 修复动态背景 WebGL 上下文丢失降级与静止恢复补帧, 销毁流光时显式释放 WebGL 槽位并加固套餐双 3D 滚轮防粘连.
-- **CLI-UI 本地看板安全加固、括号路径启动兼容与导出/设备流防护**. 将 CLI-UI 看板全面升级为全字段 HTML 转义与 `dataset` 事件委托以消除存储型 XSS 及 Windows 路径反斜杠点击报错, 增加回环 `Host` 头与实例级 CSRF 令牌校验及后台隐藏态轮询挂起; 修复 Windows 含右括号 `(x86)` 工作目录生成批处理的语法退出问题并为三平台脱离终端子进程挂齐 `error` 兜底; 会话导出强制约束目标格式扩展名与符号链接检查, GitHub 浏览器认证设备流增加取消纪元与在途信号中断防止取消后慢响应回写凭证.
-- **ASAR 流式原子封包、回环 UTF-8 分片拼接与跨时区/夏令时账本对齐**. 升级 ASAR 打包为同目录临时文件流式拷贝与原子重命名并拦截缺失 `unpacked` 外部文件静默生成空文件, 回环 `local-api` HTTP/CDP 响应改用 `Buffer.concat` 防止多字节 UTF-8 中文跨包截断并增加 WebSocket 64 位帧长安全上限; 统一跨时区计费对账动态日历键重算与配额账本跨越秋季 25 小时夏令时回拨日的本地午夜阈值, 继续优化整体流畅性与稳定性.
+- **同源 SPA 切换对话零重复 CDP 探测、Sidecar 并发收敛与守护锁加固**. 将 `live-host` 页面直连缓存签名升级为同源 `origin` 加远程标题标志, 使同源窗口切换历史会话时不再重复建立临时 CDP 连接执行探针; 为 Sidecar 补齐启动半途退场信号安全收敛、切纯 Sidecar 模式 `mountModeEpoch` 纪元防二次重注入及单飞只读缓存 LRU 容量上限; 升级 `host-guard` 为排他守护锁并识别 `inno_updater.exe` 官方静默升级进程, 同时为全局文件锁增加 0 字节残锁与超龄 PID 复用锁自愈回收及 WSL2 导出片段严格单引号转义.
+- **社区讨论按帖并发隔离、双轨弹幕对称注入与隐藏看板零空转**. 将社区讨论帖子加载序号与乐观写纪元按帖子编号独立隔离, 防止后台静默同步中断前台帖子加载或旧响应覆盖刚发送成功的回帖, 实时弹幕成对维护原区与克隆区 `50%:50%` 对称节点并禁用克隆气泡内隐形按钮焦点; 配额活动看板在隐藏态挂起全局捕获滚动监听并推迟重绘, 插件总门控增加操作纪元守卫防止慢轮询覆盖手动停用操作.
+- **悬浮球多联 4K 副屏与贴边比例缩放、变形顶栏无障碍与分屏滞回防抖**. 将窗口最小化负坐标阈值统一校准至 `<= -30000` 以完整兼容主屏左侧多联 4K 副屏, 悬浮球新增贴边方向与纵向比例记忆以及动画半途重按瞬时落点采样; 变形顶栏收起态隐藏非激活透明子按钮焦点并补齐工具栏方向键循环导航; 右栏会话跳楼增加会话代次校验, 快捷切换分屏引入 `24px` 宽度滞回死区消除临界拖拽闪烁, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei、antigravity-cn-community 贡献者及提交 Issue `#531` / `#533` 与 PR `#532` / `#534` 的 Leon40818.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1131-en">
+<details id="v1132-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.31_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.31_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.31_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.31.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.32_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.32_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.32_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.32.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **62×26 px Topbar Tri-State Switch (#531 / #532), Status-Filtered Batch Multi-Select & 9-State Batch Status Editing (#533 / #534), Tab Focus Protection & WebGL Recovery**. Enlarged the compact topbar tri-state theme capsule to `62×26 px` with `0.0px` concentric icons while keeping its right edge at `248px` strictly inside the `256px` minimum sidebar bound; enabled batch checkbox selection across status-filtered conversation lists and added a 9-state + Clear Status batch action subpanel synchronized with `session_status_v1.json` and lossless per-session metadata undo; restricted empty-composer ghost predictions and follow-up prompts from hijacking global `Tab` focus traversal across non-editor controls, added spec-compliant WebGL context-loss fallback and idle-restore repainting with explicit `WEBGL_lose_context` release, and hardened tri-state switches and Plan/Language 3D wheels against window-blur drag locks.
-- **CLI-UI Loopback Security, Parenthesized Windows CLI Paths & Export/Device-Flow Guards**. Replaced inline `onclick` path interpolation with escaped templates and `dataset` event delegation in CLI-UI, added loopback `Host` header and per-instance CSRF token validation plus hidden-tab polling suspension; fixed parenthesized `(x86)` directory handling in Windows CLI batch launchers and attached detached `error` listeners across Win/macOS/Linux spawns; enforced format-matched extensions and symlink checks in session exports, and added cancellation epochs with `AbortController` to GitHub device-flow polling.
-- **Streaming Atomic ASAR Packaging, Multi-Chunk UTF-8 Loopback Decoding & Timezone/DST Ledger Alignment**. Upgraded ASAR packaging to streaming temporary-file atomic renames while rejecting missing `unpacked` sources, switched `local-api` HTTP decoding to `Buffer.concat` with bounded 64-bit CDP WebSocket frame guards, aligned explicit `tzOffsetMinutes` billing reconciliation with calendar-day DST midnight boundaries in the quota ledger, and continued performance and stability optimizations.
+- **Zero Same-Origin CDP Re-Probing on SPA Switches, Sidecar Lifecycle Guards & Exclusive File Locks**. Keyed `live-host` loopback probe caches by origin and remote-SSH title state so SPA conversation switches trigger zero redundant CDP probes; hardened Sidecar mid-boot signal cleanup, `mountModeEpoch` guards against stale re-injection, and bounded LRU single-flight read caches; added exclusive `wx` daemon locks and `inno_updater.exe` installer detection in `host-guard`, zero-byte and TTL stale-lock recovery in `modules-config`, and strict POSIX single-quote escaping plus Linux path normalization in WSL2 bridge utilities.
+- **Per-Thread Community Isolation, Symmetric Dual-Track Danmaku & Hidden-Surface Idle Guards**. Isolated Community Hub load sequences and mutation epochs per thread number so background syncs never stall active threads or overwrite freshly posted replies, paired live danmaku insertions symmetrically across primary and `tabIndex=-1` clone tracks, suspended global scroll listeners and deferred SVG redraws while Quota Activity is hidden, and gated `plugin-gate` polls by transition epoch.
+- **Multi-Monitor 4K Negative-Coordinate Support, Edge-Proportional Orb Scaling & 24px Split Hysteresis**. Tightened minimized-window coordinate thresholds to `<= -30000` for left-positioned multi-4K displays, preserved floating-orb `snapEdge` and `yRatio` across window resizes with mid-glide pointer-down sampling, removed hidden submenu buttons from `Tab` focus order while adding arrow-key toolbar navigation, and added session-gated jump sequences plus `24px` split-width hysteresis with continued performance and stability optimizations.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, and Leon40818 (#531, #532, #533, #534).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.32 - 2026-12-24
+
+### 简体中文
+- 将 `live-host` 页面探测缓存改为同源签名消除切会话重复 CDP 探针, 加固 Sidecar 启动信号收敛、切模式纪元防重注入与单飞 LRU 缓存, 升级 `host-guard` 排他锁与 `inno_updater.exe` 识别、全局文件锁残锁自愈及 WSL2 单引号安全转义.
+- 实现社区讨论按帖隔离加载序号与发帖写纪元防抹除、实时弹幕原区与克隆区 `50%:50%` 对称注入与克隆禁焦, 配额活动看板隐藏态挂起滚动捕获与延迟重绘并为插件总门控补齐纪元守卫.
+- 校准多联 4K 副屏 `<= -30000` 最小化阈值、悬浮球贴边比例缩放与动画中途落点采样、变形顶栏收起子按钮禁焦与方向键导航及右栏分屏 `24px` 滞回防抖, 继续优化整体流畅性与稳定性.
+
+### English
+- Eliminated redundant CDP probes across same-origin SPA session switches, hardened Sidecar mid-boot shutdown, `mountModeEpoch` guards, and LRU read caches, and upgraded exclusive `host-guard` locks, `inno_updater.exe` detection, stale file-lock recovery, and POSIX-safe WSL2 quoting.
+- Isolated Community Hub load sequences and mutation epochs per thread, paired symmetric `50%:50%` live danmaku insertions with `tabIndex=-1` clones, suspended Quota Activity scroll hooks while hidden, and added transition-epoch guards to `plugin-gate`.
+- Supported left-side multi-4K displays (`<= -30000`), edge-proportional floating-orb scaling, non-focusable collapsed toolbar sub-buttons with arrow-key navigation, and `24px` split-width hysteresis with continued performance and stability optimizations.
 
 ## v1.1.31 - 2026-12-24
 
