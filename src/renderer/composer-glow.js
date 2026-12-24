@@ -1888,6 +1888,34 @@
       instState.imeEndedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     }
 
+    function isNativeCompletionPopupOpenForGlow(editorEl) {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+      const isVisiblePopupNode = (node) => {
+        if (!node || node.isConnected === false || node.hidden === true) return false;
+        if (node.getAttribute?.('aria-hidden') === 'true') return false;
+        if (node.closest?.('#ag-context-meter, [data-ag-ws-owned="true"]')) return false;
+        const disp = String(node.style?.display || '').trim().toLowerCase();
+        const vis = String(node.style?.visibility || '').trim().toLowerCase();
+        return disp !== 'none' && vis !== 'hidden';
+      };
+      try {
+        for (const item of Array.from(doc.querySelectorAll('[role="option"][id^="typeahead-item-"]') || [])) {
+          if (isVisiblePopupNode(item)) return true;
+        }
+        for (const menu of Array.from(doc.querySelectorAll('[data-mention-menu], [data-lexical-typeahead-menu]') || [])) {
+          if (isVisiblePopupNode(menu)) return true;
+        }
+        const ariaEl = editorEl?.closest?.('[role="combobox"], [contenteditable="true"], textarea') || editorEl;
+        if (ariaEl?.getAttribute?.('aria-expanded') === 'true') return true;
+        const activeDesc = String(ariaEl?.getAttribute?.('aria-activedescendant') || '').trim();
+        if (activeDesc) {
+          const activeNode = typeof doc.getElementById === 'function' ? doc.getElementById(activeDesc) : null;
+          if (!activeNode || isVisiblePopupNode(activeNode)) return true;
+        }
+      } catch { }
+      return false;
+    }
+
     function onKeyDown(e) {
       if (disposed) return;
       if (e.key !== 'Enter') return;
@@ -1897,6 +1925,8 @@
       }
       const sendKeyMode = resolveHostSendKeyMode(shell, doc, win, getHostSendKeyPref());
       if (!shouldTriggerKeyboardSend(e, sendKeyMode)) return;
+      const editorEl = e.target?.closest?.('[data-lexical-editor="true"], [contenteditable="true"], textarea') || findEditorInShell(shell);
+      if (isNativeCompletionPopupOpenForGlow(editorEl)) return;
       const sendBtn = findSendButtonInShell(shell);
       if (sendBtn && isSendButtonDisabled(sendBtn)) return;
       if (!hasNonEmptyComposerContent(shell)) return;
