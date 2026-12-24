@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { CdpClient, createHostFixtureHtml, findBrowserExecutable, waitForPageReady } = require('./host-settings-browser-fixture');
 
@@ -35,7 +35,7 @@ async function openTestBrowser(t, homeDir, setupHost) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const proc = spawn(browser, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
-    '--disable-extensions', '--disable-sync', '--remote-debugging-port=0', '--user-data-dir=' + dir,
+    '--disable-crash-reporter', '--disable-extensions', '--disable-sync', '--remote-debugging-port=0', '--user-data-dir=' + dir,
     '--window-size=1120,820', origin + '/'
   ], { stdio: 'ignore', windowsHide: true });
   let launchError;
@@ -57,8 +57,21 @@ async function openTestBrowser(t, homeDir, setupHost) {
       cdp.close();
       await waitForShutdown(closed, 1000);
     }
-    if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
+    if (proc.pid && proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      if (process.platform === 'win32') {
+        try {
+          spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+        } catch { /* Best-effort child tree termination for this test browser only. */ }
+      }
+      await waitForShutdown(closed, 1000);
+    }
     proc.unref();
+    if (path.basename(dir).startsWith('browser-')) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+      } catch { /* Parent isolated profile exit hook will retry if briefly locked. */ }
+    }
   });
   const deadline = Date.now() + 15000;
   while (!cdp && Date.now() < deadline) {

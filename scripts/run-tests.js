@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
@@ -298,18 +300,57 @@ const TEST_FILES = [
   'tests/rsi-w9-pro3-fsp-drawer-viewport-follow.test.js',
   'tests/rsi-w9-pro2-nav-isolation-anim-and-star-guide.test.js',
   'tests/rsi-w9-pro1-batch-sweep-and-storage-checkbox.test.js',
-  'tests/meter-message-bookmarks-star-fix.test.js'
+  'tests/meter-message-bookmarks-star-fix.test.js',
+  'tests/meter-snapshot-retention-and-temp-cleanup.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
-const result = spawnSync(
-  process.execPath,
-  ['--test', '--test-concurrency=1', ...TEST_FILES, ...extraArgs],
-  {
-    cwd: ROOT_DIR,
-    stdio: 'inherit'
+const baseTempRoot = path.resolve(os.tmpdir());
+const testTempRoot = fs.mkdtempSync(path.join(baseTempRoot, 'acv-test-run-'));
+
+function buildTestChildEnv(baseEnv, tempRoot) {
+  const nextEnv = {};
+  for (const [k, v] of Object.entries(baseEnv || {})) {
+    const lower = k.toLowerCase();
+    if (lower === 'temp' || lower === 'tmp' || lower === 'tmpdir') continue;
+    nextEnv[k] = v;
   }
-);
+  nextEnv.TEMP = tempRoot;
+  nextEnv.TMP = tempRoot;
+  nextEnv.TMPDIR = tempRoot;
+  return nextEnv;
+}
+
+let tempCleaned = false;
+function cleanupTestTempRoot() {
+  if (tempCleaned) return;
+  tempCleaned = true;
+  try {
+    const resolved = path.resolve(testTempRoot);
+    if (path.dirname(resolved).toLowerCase() !== baseTempRoot.toLowerCase()) return;
+    if (!path.basename(resolved).startsWith('acv-test-run-')) return;
+    fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+  } catch { /* Best-effort cleanup of test run sandbox temp directory. */ }
+}
+
+process.once('exit', cleanupTestTempRoot);
+process.once('SIGINT', () => { cleanupTestTempRoot(); process.exit(130); });
+process.once('SIGTERM', () => { cleanupTestTempRoot(); process.exit(143); });
+
+let result;
+try {
+  result = spawnSync(
+    process.execPath,
+    ['--test', '--test-concurrency=1', ...TEST_FILES, ...extraArgs],
+    {
+      cwd: ROOT_DIR,
+      stdio: 'inherit',
+      env: buildTestChildEnv(process.env, testTempRoot)
+    }
+  );
+} finally {
+  cleanupTestTempRoot();
+}
 
 if (result.error) {
   console.error(result.error);
