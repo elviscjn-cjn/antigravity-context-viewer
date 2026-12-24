@@ -1407,7 +1407,7 @@
       };
       const onTrackPointerMove = (e) => {
         if (s.disposed || !s.dragging) return;
-        if (typeof e.buttons === 'number' && e.buttons === 0) {
+        if (e.isTrusted !== false && e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
           cancelDrag(e);
           return;
         }

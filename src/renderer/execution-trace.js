@@ -2425,7 +2425,12 @@ function omTraceBuildFusionModel(data, norm, copy) {
     if (!rt) continue;
     const tn = Number(rt.turnIndex ?? rt.turn ?? 0);
     if (tn > 0 && (rt.title || rt.preview)) {
-      turnTitleByIdx.set(tn, omTraceSanitizeText(rt.title || rt.preview, 48));
+      turnTitleByIdx.set(tn, omTraceSanitizeText(rt.title || rt.preview, 80));
+    }
+  }
+  for (const ev of events) {
+    if (ev.cat === 'user' && ev.summary) {
+      turnTitleByIdx.set(ev.turn, omTraceSanitizeText(ev.summary, 80));
     }
   }
 

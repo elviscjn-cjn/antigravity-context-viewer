@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.38 (2026-12-25)</b> · 加固批量会话管理 EBUSY 原子回滚与跨进程文件锁及 120Hz Ctrl 扫动单帧合流、增强存储清理中心受管目录与软链安全校验、为左侧栏多模块建立同帧共享 Fiber/Redux 提取缓存、修复超长会话代码块折叠容量淘汰锁死并完善工作步骤正体中文词库、升级额度自启动状态文件容错自愈与 2.43.1 Helium 探测选型、优化延迟恢复轻量文件锁探测与大体积 Swarm 看板尾部流式读取并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.39 (2026-12-25)</b> · 优化会话时间线、完整面板及 Swarm（升级完整模式左上角悬浮四界面之一的时间线, 支持全轮次耗时展开、2D 自由矩形边界吸附框选、毫秒级深度缩放及因果调用树右侧对齐瀑布流时间条与悬停详情, 并将界面内完整工作台统一更名为完整面板）、全项目统一二次点击原处取消选中与关闭详情抽屉交互并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

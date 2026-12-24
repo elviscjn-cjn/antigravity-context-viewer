@@ -64690,7 +64690,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.9'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
-      ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
+      ? {
+        ...baseData,
+        ...(sessionViewsMockDataOverrideForTest.executionTrace || sessionViewsMockDataOverrideForTest.sessionCalls
+          ? {
+            timeline: null,
+            tl: null,
+            turns: [],
+            fileActivity: [],
+            fileActivities: [],
+            commandExecutions: [],
+            commandActivities: [],
+            contextEvents: [],
+            contextChangeEvents: []
+          }
+          : {}),
+        ...sessionViewsMockDataOverrideForTest
+      }
       : baseData;
     const dataSig = JSON.stringify({
       route: mergedData.route,
