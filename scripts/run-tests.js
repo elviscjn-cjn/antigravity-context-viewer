@@ -239,7 +239,17 @@ const TEST_FILES = [
   'tests/meter-star-climb-live-svg.test.js',
   'tests/meter-theme-tri-switch-compact-bounds.test.js',
   'tests/meter-community-collapse-scrollbottom-and-auxhide.test.js',
-  'tests/meter-community-composer-bare-dot-grip.test.js'
+  'tests/meter-community-composer-bare-dot-grip.test.js',
+  'tests/rsi-github-301-etag-cache.test.js',
+  'tests/meter-issue509-repo-rename-and-update.test.js',
+  'tests/meter-metrics-unification.test.js',
+  'tests/rsi-layout-sidebar-lightbox.test.js',
+  'tests/rsi-topbar-tabs-order.test.js',
+  'tests/meter-session-batch-migration.test.js',
+  'tests/meter-session-storage-stats.test.js',
+  'tests/rsi-session-health-advisor.test.js',
+  'tests/meter-search-tags-cmdk-nav.test.js',
+  'tests/rsi-ultra-perf-and-mode-switch.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

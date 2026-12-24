@@ -29,6 +29,8 @@
   const FLOATING_CARD_Z_INDEX = 9200;
 
   const REPO_FULL_NAME = 'elviscjn-cjn/antigravity-context-viewer';
+  const KNOWN_REPO_OWNER_LOGINS = new Set(['elvisc06', 'elviscjn-cjn']);
+  const isKnownRepoOwnerLogin = (login) => KNOWN_REPO_OWNER_LOGINS.has(String(login || '').trim().toLowerCase());
   const REPO_URL = `https://github.com/${REPO_FULL_NAME}`;
   const REPO_ISSUES_URL = `${REPO_URL}/issues`;
   const ISSUE_NUMBER = 161;
@@ -1400,7 +1402,7 @@
     const avatarRaw = String(raw.avatarUrl || raw.user?.avatar_url || '').trim();
     const avatarUrl = SAFE_AVATAR_RE.test(avatarRaw) ? avatarRaw : '';
     const assoc = String(raw.authorAssociation || raw.author_association || 'NONE').trim().toUpperCase();
-    const isAuthor = assoc === 'OWNER' || author.toLowerCase() === 'elviscjn-cjn';
+    const isAuthor = assoc === 'OWNER' || isKnownRepoOwnerLogin(author);
 
     const labels = Array.isArray(raw.labels)
       ? raw.labels.map((l) => {
@@ -1504,7 +1506,7 @@
     const avatarRaw = String(raw.avatarUrl || raw.user?.avatar_url || '').trim();
     const avatarUrl = SAFE_AVATAR_RE.test(avatarRaw) ? avatarRaw : '';
     const assoc = String(raw.authorAssociation || raw.author_association || 'NONE').trim().toUpperCase();
-    const isOwner = assoc === 'OWNER' || author.toLowerCase() === 'elviscjn-cjn';
+    const isOwner = assoc === 'OWNER' || isKnownRepoOwnerLogin(author);
 
     const rawHtmlUrl = String(raw.htmlUrl || raw.html_url || raw.url || '').trim();
     const derivedNum = Number(raw.threadNumber)
@@ -6689,7 +6691,7 @@
           state: 'open',
           author: storeState.authLogin || 'community',
           avatarUrl: '',
-          isAuthor: storeState.authLogin?.toLowerCase() === 'elviscjn-cjn',
+          isAuthor: isKnownRepoOwnerLogin(storeState.authLogin),
           isFresh: true,
           isDanmakuShot: true,
           text: sanitizePlainText(cleanMd, 160),
@@ -6845,7 +6847,7 @@
         const resolvedAuthor = String(res.author || backendThread?.author || storeState.authLogin || 'github_user').trim() || 'github_user';
         const resolvedAssoc = String(
           backendThread?.authorAssociation
-          || (resolvedAuthor.toLowerCase() === 'elviscjn-cjn' || storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE')
+          || (isKnownRepoOwnerLogin(resolvedAuthor) || isKnownRepoOwnerLogin(storeState.authLogin) ? 'OWNER' : 'NONE')
         );
         const maxNonPinnedUpdated = storeState.threads.reduce((m, t) => (t.isPinned ? m : Math.max(m, Number(t.updatedMs) || 0)), 0);
         const nowMs = Math.max(Date.now(), Number(backendThread?.updatedMs) || 0, maxNonPinnedUpdated + 1);
@@ -6990,7 +6992,7 @@
         const resolvedAuthor = String(res.author || backendThread?.author || storeState.authLogin || 'github_user').trim() || 'github_user';
         const resolvedAssoc = String(
           backendThread?.authorAssociation
-          || (resolvedAuthor.toLowerCase() === 'elviscjn-cjn' || storeState.authLogin?.toLowerCase() === 'elviscjn-cjn' ? 'OWNER' : 'NONE')
+          || (isKnownRepoOwnerLogin(resolvedAuthor) || isKnownRepoOwnerLogin(storeState.authLogin) ? 'OWNER' : 'NONE')
         );
         const maxNonPinnedUpdated = storeState.threads.reduce((m, t) => (t.isPinned ? m : Math.max(m, Number(t.updatedMs) || 0)), 0);
         const nowMs = Math.max(Date.now(), Number(backendThread?.updatedMs) || 0, maxNonPinnedUpdated + 1);

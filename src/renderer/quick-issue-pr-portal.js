@@ -408,7 +408,9 @@
       if (u.hostname === 'github.com') {
         const p = u.pathname.replace(/\/+$/, '');
         return (
-          p === '/elviscjn-cjn/antigravity-context-viewer'
+          p === '/elvisc06/antigravity-context-viewer'
+          || p.startsWith('/elvisc06/antigravity-context-viewer/')
+          || p === '/elviscjn-cjn/antigravity-context-viewer'
           || p.startsWith('/elviscjn-cjn/antigravity-context-viewer/')
           || p === '/login/device'
         );
