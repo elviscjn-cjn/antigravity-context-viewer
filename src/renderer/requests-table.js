@@ -1128,6 +1128,14 @@
     actionsEl.className = 'rt-actions';
 
     const rtT = (key, vars = null) => rtTranslate(state.lang, key, vars);
+    const rtIsSecondClickToggleDismissEnabled = () => {
+      try {
+        const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+        return !ls || ls.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+      } catch {
+        return true;
+      }
+    };
 
     const filterSeg = doc.createElement('div');
     filterSeg.className = 'rt-seg';
@@ -1147,8 +1155,11 @@
       btn.setAttribute('aria-pressed', state.statusFilter === fk ? 'true' : 'false');
       btn.textContent = rtT(i18nKey);
       btn.addEventListener('click', () => {
-        if (state.statusFilter === fk) return;
-        state.statusFilter = fk;
+        const nextFk = (fk !== 'all' && state.statusFilter === fk && rtIsSecondClickToggleDismissEnabled())
+          ? 'all'
+          : fk;
+        if (state.statusFilter === nextFk) return;
+        state.statusFilter = nextFk;
         state.loadedCount = PAGE_STEP;
         syncFilterButtons();
         render({ reuseSortCache: true });
@@ -1766,6 +1777,7 @@
       const isExpanded = state.expandedCallId === rowKey;
       tr.className = `rt-row${cacheInfo.isZero ? ' is-cache-zero' : ''}${statusInfo.isError ? ' is-error' : ''}${isExpanded ? ' is-expanded' : ''}`;
       tr.setAttribute('data-rt-row-key', rowKey);
+      tr.setAttribute('tabindex', '0');
       tr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
       const timeInfo = formatTableTime(rec, nowDate, state.lang);
@@ -1927,6 +1939,15 @@
       tr.addEventListener('click', () => {
         const nextKey = state.expandedCallId === rowKey ? null : rowKey;
         toggleExpandedRowInPlace(nextKey);
+      });
+      tr.addEventListener('keydown', (ev) => {
+        if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        if (ev.target && ev.target !== tr && ev.target.closest?.('button, a, input, textarea, select')) return;
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault?.();
+          const nextKey = state.expandedCallId === rowKey ? null : rowKey;
+          toggleExpandedRowInPlace(nextKey);
+        }
       });
 
       const detailTr = isExpanded
@@ -2186,7 +2207,8 @@
               tbodyEl.insertBefore(built.tr, oldTr);
               oldTr.remove();
               if (built.detailTr) {
-                const oldDetail = tbodyEl.querySelector?.(`tr.rt-detail-row[data-rt-detail-for="${rowKey}"]`);
+                const detailRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
+                const oldDetail = detailRows.find((d) => d.getAttribute?.('data-rt-detail-for') === rowKey) || null;
                 if (oldDetail) oldDetail.remove();
                 if (built.tr.nextSibling) tbodyEl.insertBefore(built.detailTr, built.tr.nextSibling);
                 else tbodyEl.appendChild(built.detailTr);
@@ -2273,7 +2295,10 @@
       state.scrollTop = savedScrollTop;
     }
 
-    function onTableScroll() {
+    let scrollRafId = null;
+
+    function flushTableScroll() {
+      scrollRafId = null;
       if (state.disposed) return;
       state.scrollTop = scrollWrap.scrollTop || 0;
       const nearBottom = (scrollWrap.scrollTop + scrollWrap.clientHeight) >= (scrollWrap.scrollHeight - 40);
@@ -2286,7 +2311,22 @@
         render({ virtualWindowRefresh: true, preserveScroll: true, reuseSortCache: true });
       }
     }
-    scrollWrap.addEventListener('scroll', onTableScroll);
+
+    function onTableScroll() {
+      if (state.disposed) return;
+      state.scrollTop = scrollWrap.scrollTop || 0;
+      if (win && typeof win.requestAnimationFrame === 'function') {
+        if (scrollRafId != null) return;
+        scrollRafId = win.requestAnimationFrame(flushTableScroll);
+      } else {
+        flushTableScroll();
+      }
+    }
+    try {
+      scrollWrap.addEventListener('scroll', onTableScroll, { passive: true });
+    } catch {
+      scrollWrap.addEventListener('scroll', onTableScroll);
+    }
 
     async function handleRefreshClick() {
       if (state.refreshBusy || state.disposed) return;
@@ -2378,14 +2418,77 @@
     }
     syncPriceBtn.addEventListener('click', () => { void handleSyncPricingClick(); });
 
+    function isHostConnected() {
+      if (hostEl.isConnected === false) return false;
+      if (hostEl.isConnected === true) return true;
+      let cur = hostEl;
+      while (cur) {
+        if (cur === doc.body || cur === doc.documentElement || cur === doc) return true;
+        cur = cur.parentNode || cur.host || null;
+      }
+      return false;
+    }
+
+    function isFocusInsideComponent() {
+      const shadowActive = shadow?.activeElement || null;
+      if (shadowActive && rootEl.contains?.(shadowActive)) return true;
+      const docActive = doc?.activeElement || null;
+      if (!docActive) return false;
+      return docActive === hostEl || Boolean(hostEl.contains?.(docActive)) || Boolean(rootEl.contains?.(docActive));
+    }
+
+    function isHostActuallyVisible() {
+      let cur = hostEl;
+      while (cur && cur.nodeType === 1) {
+        if (cur.hidden === true) return false;
+        if (cur.getAttribute?.('aria-hidden') === 'true') return false;
+        if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return false;
+        if (typeof win?.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(cur);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+          } catch { }
+        }
+        cur = cur.parentElement || cur.parentNode || cur.host || null;
+      }
+      if (typeof hostEl.getBoundingClientRect === 'function') {
+        const rect = hostEl.getBoundingClientRect();
+        if (rect && (Number(rect.width) <= 0 || Number(rect.height) <= 0)) return false;
+      }
+      return true;
+    }
+
+    function destroy() {
+      if (state.disposed) return;
+      state.disposed = true;
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      if (scrollRafId != null) {
+        try { win?.cancelAnimationFrame?.(scrollRafId); } catch { }
+        scrollRafId = null;
+      }
+      try { resizeObserver?.disconnect?.(); } catch { }
+      try { doc.removeEventListener?.('keydown', onKeyDown, true); } catch { }
+      try { scrollWrap.removeEventListener?.('scroll', onTableScroll); } catch { }
+      try { sortCtrl?.destroy?.(); } catch { }
+      try { rowNodeCache.clear(); } catch { }
+      try { hostEl.remove?.(); } catch { }
+    }
+
     function onKeyDown(ev) {
       if (state.disposed) return;
-      if (ev?.key === 'Escape' && state.expandedCallId) {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        ev.stopImmediatePropagation?.();
-        toggleExpandedRowInPlace(null);
+      if (!isHostConnected()) {
+        destroy();
+        return;
       }
+      if (ev?.key !== 'Escape' || !state.expandedCallId) return;
+      if (!isFocusInsideComponent() && !isHostActuallyVisible()) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      ev.stopImmediatePropagation?.();
+      toggleExpandedRowInPlace(null);
     }
     doc.addEventListener?.('keydown', onKeyDown, true);
 
@@ -2491,20 +2594,7 @@
         toast: toastState ? { ...toastState } : null,
         perfStats: { ...perfStats }
       }),
-      destroy() {
-        if (state.disposed) return;
-        state.disposed = true;
-        if (toastTimer) {
-          clearTimeout(toastTimer);
-          toastTimer = null;
-        }
-        try { resizeObserver?.disconnect?.(); } catch { }
-        try { doc.removeEventListener?.('keydown', onKeyDown, true); } catch { }
-        try { scrollWrap.removeEventListener?.('scroll', onTableScroll); } catch { }
-        try { sortCtrl?.destroy?.(); } catch { }
-        try { rowNodeCache.clear(); } catch { }
-        try { hostEl.remove?.(); } catch { }
-      }
+      destroy
     };
   }
 
