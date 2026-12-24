@@ -515,14 +515,12 @@ test('RSI R6-7: 遮挡物可见性精准识别——排除 overview-panel-host �
   convView._rect = { left: 256, top: 40, right: 1357, bottom: 900, width: 1101, height: 860 };
   host.appendChild(convView);
 
-  // 关闭态概览面板（visibility: hidden / opacity: 0 / pointer-events: none）
   const closedOv = doc.createElement('div');
   closedOv.setAttribute('data-testid', 'overview-panel');
   closedOv._rect = { left: 960, top: 40, right: 1357, bottom: 900, width: 397, height: 860 };
   closedOv._computedStyle = { visibility: 'hidden', opacity: '0', pointerEvents: 'none' };
   host.appendChild(closedOv);
 
-  // 关闭态右侧侧栏（data-side-panel-open="false" 且祖先 overflow:hidden;width:0px）
   const closedSlot = doc.createElement('div');
   closedSlot._rect = { left: 1357, top: 40, right: 1357, bottom: 900, width: 0, height: 860 };
   closedSlot.style = { overflow: 'hidden', width: '0px' };
@@ -546,7 +544,6 @@ test('RSI R6-7: 遮挡物可见性精准识别——排除 overview-panel-host �
   assert.equal(geoClosed.visible, true);
   assert.equal(geoClosed.rightPx, 20, '关闭态概览/侧栏及 overview-panel-host 外壳绝不得误判为遮挡物，胶囊必须紧贴有效右缘 (1365-1357+12=20)');
 
-  // 展开精简概览壳 -> 立即左移避让且书签抽屉同步右距
   const activeCompactOv = doc.createElement('div');
   activeCompactOv.setAttribute('data-ag-cs-overview-shell', '1');
   activeCompactOv._rect = { left: 1020, top: 40, right: 1357, bottom: 900, width: 337, height: 860 };
@@ -557,7 +554,6 @@ test('RSI R6-7: 遮挡物可见性精准识别——排除 overview-panel-host �
   const bmDrawer = doc.querySelector('[data-ag-bookmarks-panel]');
   assert.equal(bmDrawer.style.right, '361px', '书签抽屉应同步右距避开右侧概览');
 
-  // 精简概览滑出关闭（opacity: 0）-> 立即归位
   activeCompactOv._computedStyle = { opacity: '0', pointerEvents: 'none' };
   const geoAfterClose = ctrl.syncNavCapsuleGeometry();
   assert.equal(geoAfterClose.rightPx, 20, '精简概览关闭变为 opacity:0 后必须立刻归位到 20px 不滞留正文中央');
@@ -575,7 +571,7 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   convView.setAttribute('data-testid', 'conversation-view');
   convView.setAttribute('data-focused', 'true');
   convView._rect = { left: 240, top: 40, right: 1440, bottom: 900, width: 1200, height: 860 };
-  convView.clientWidth = 1185; // 15px 纵向滚动条
+  convView.clientWidth = 1185;
   doc.body.appendChild(convView);
 
   const ctrl = cmdkMod.createCommandPaletteAndNavController({
@@ -590,7 +586,6 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   const cap = doc.querySelector('[data-ag-nav-capsule]');
   assert.ok(cap);
 
-  // 1. 1440px 宽屏无右侧面板 + 外层带 padding 的全宽 agent-response 内含居中 768px .prose -> 真实右留白 ~208px -> 保持展开
   const wideWrap = doc.createElement('div');
   wideWrap.setAttribute('data-testid', 'agent-response');
   wideWrap._rect = { left: 264, top: 80, right: 1416, bottom: 260, width: 1152, height: 180 };
@@ -609,7 +604,6 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   assert.equal(geoWide.autoCollapsed, false);
   assert.equal(geoWide.collapsed, false);
 
-  // 1b. 全宽 [data-testid="user-message"] 内部仅含纯 <div> 居中容器与气泡（无 <p> / .prose）时也必须穿透全宽壳测得真实居中右缘
   const pureDivUserMsg = doc.createElement('div');
   pureDivUserMsg.setAttribute('data-testid', 'user-message');
   pureDivUserMsg._rect = { left: 264, top: 20, right: 1416, bottom: 72, width: 1152, height: 52 };
@@ -625,7 +619,6 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   assert.equal(geoPureDivUser.collapsed, false);
   pureDivUserMsg.remove();
 
-  // 2. 打开右侧精简概览（left=1040），对话窗格仍有 800px（远大于 520px），但正文右缘扩至 1018 -> 真实余宽 22px -> 立即自动折叠为 16x40px 贴边拉耳
   const compactOv = doc.createElement('div');
   compactOv.setAttribute('data-testid', 'overview-panel');
   compactOv._rect = { left: 1040, top: 40, right: 1440, bottom: 900, width: 400, height: 860 };
@@ -644,10 +637,9 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   assert.equal(cap.getAttribute('data-ag-nav-collapsed'), 'true');
   assert.equal(cap.className.includes('is-narrow-compact'), false, '非极窄窗格(<520px)不得隐藏展开文字标签');
 
-  // 3. 纯 Tailwind 无 .prose/agent-response 布局 + 底部全宽 Composer（textarea + contenteditable + 兄弟 <p>）严格隔离，且消息内联编辑 textarea 不误杀其余消息
   compactOv.remove();
   for (const ch of convView.children.slice()) ch.remove();
-  convView.clientWidth = 1200; // 无滚动条
+  convView.clientWidth = 1200;
   const headerEl = doc.createElement('header');
   headerEl._rect = { left: 240, top: 40, right: 1440, bottom: 88, width: 1200, height: 48 };
   const h1 = doc.createElement('h1');
@@ -666,7 +658,7 @@ test('RSI R6-8: 真实正文右侧留白宽度自动折叠为 16x40px 贴边拉�
   codeMsg._rect = { left: 240, top: 170, right: 1440, bottom: 320, width: 1200, height: 150 };
   const codeSurface = doc.createElement('div');
   codeSurface.className = 'md-code-surface';
-  codeSurface._rect = { left: 264, top: 180, right: 1412, bottom: 300, width: 1148, height: 120 }; // 真实留白 = 28px
+  codeSurface._rect = { left: 264, top: 180, right: 1412, bottom: 300, width: 1148, height: 120 };
   codeMsg.appendChild(codeSurface);
   msgList.appendChild(inlineEdit);
   msgList.appendChild(codeMsg);
@@ -705,7 +697,7 @@ test('RSI R6-9: 悬停展开后点击按钮移开自动收回并清空残余焦�
   convView._rect = { left: 256, top: 40, right: 1037, bottom: 900, width: 781, height: 860 };
   const msg = doc.createElement('div');
   msg.setAttribute('data-testid', 'agent-response');
-  msg._rect = { left: 274, top: 100, right: 1019, bottom: 360, width: 745, height: 260 }; // 留白 18px -> 折叠态
+  msg._rect = { left: 274, top: 100, right: 1019, bottom: 360, width: 745, height: 260 };
   convView.appendChild(msg);
   doc.body.appendChild(convView);
 
@@ -756,7 +748,6 @@ test('RSI R6-9: 悬停展开后点击按钮移开自动收回并清空残余焦�
   prevBtn.blur = () => { blurCount += 1; if (doc.activeElement === prevBtn) doc.activeElement = doc.body; };
   bmBtn.blur = () => { blurCount += 1; if (doc.activeElement === bmBtn) doc.activeElement = doc.body; };
 
-  // 1. 鼠标悬停展开 -> 点击上一提问（触发 pointerdown + focusin）-> 移开鼠标 240ms -> 必须自动收回并 blur 残余焦点
   cap.dispatchEvent({ type: 'mouseenter' });
   assert.equal(ctrl.getNavCapsuleState().hoverExpanded, true);
   cap.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', target: prevBtn });
@@ -773,7 +764,6 @@ test('RSI R6-9: 悬停展开后点击按钮移开自动收回并清空残余焦�
   assert.equal(ctrl.getNavCapsuleState().hoverExpanded, false, '离开 240ms 后必须收回贴边拉耳');
   assert.ok(blurCount >= 1, '收回时应清理胶囊内残余焦点');
 
-  // 2. 折叠态悬停打开书签抽屉 -> 点抽屉 × 关闭（无新 mouseleave）-> 立即收回拉耳
   cap.dispatchEvent({ type: 'mouseenter' });
   doc.activeElement = bmBtn;
   root.dispatchEvent({ type: 'click', target: bmBtn });
@@ -790,7 +780,6 @@ test('RSI R6-9: 悬停展开后点击按钮移开自动收回并清空残余焦�
   assert.equal(ctrl.getNavCapsuleState().focused, false);
   assert.equal(ctrl.getNavCapsuleState().hoverExpanded, false, '关闭书签抽屉后必须立即收回拉耳不卡死');
 
-  // 3. 再次打开书签抽屉 -> 点书签项跳转 -> 同样立即收回拉耳
   cap.dispatchEvent({ type: 'mouseenter' });
   root.dispatchEvent({ type: 'click', target: bmBtn });
   const jumpEl = doc.createElement('button');
@@ -905,13 +894,11 @@ test('RSI R6-10 (真 Chromium E2E): 打开精简概览自动收为 16x40px 贴�
     await cdp.send('Runtime.enable');
     await waitForPageReady(cdp, 'window.__ready === true', 8000);
 
-    // 1. 1600px 宽屏 + px-6 外壳 -> 真实右留白 >= 240px -> 保持常驻展开
     const wide = await cdp.evaluate('window.__ctrl.syncNavCapsuleGeometry()');
     assert.equal(wide.freeGutterSource, 'prose');
     assert.ok(wide.freeGutterPx >= 240, `宽屏应穿透 px-6 外壳测得大留白，实得 ${wide.freeGutterPx}`);
     assert.equal(wide.collapsed, false);
 
-    // 2. 1220px 打开精简概览（对话窗格仍有 660px > 520px）-> 因正文余宽仅 24px 自动折叠为 16x40px 贴边拉耳且右缘 0px 贴齐概览
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1220, height: 820, deviceScaleFactor: 1, mobile: false });
     await delay(80);
     const earGeo = await cdp.evaluate(`(() => {
@@ -935,7 +922,6 @@ test('RSI R6-10 (真 Chromium E2E): 打开精简概览自动收为 16x40px 贴�
     assert.equal(earGeo.h, 40);
     assert.equal(earGeo.gap, 0, '贴边拉耳必须 0px 严丝合缝贴齐右侧概览左边界');
 
-    // 3. 真实鼠标移入拉耳 -> 展开 -> 真鼠标点击「上一提问」-> 移开回正文 380ms -> 必须自动收回贴边拉耳
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: earGeo.x, y: earGeo.y });
     await delay(120);
     const prevPos = await cdp.evaluate(`(() => {
@@ -954,7 +940,6 @@ test('RSI R6-10 (真 Chromium E2E): 打开精简概览自动收为 16x40px 贴�
     assert.equal(afterLeave.st.hoverExpanded, false, '真实鼠标点击上一提问并移开后必须自动收回贴边拉耳');
     assert.equal(afterLeave.st.focused, false);
 
-    // 4. 150% DPR 缩放下依然 16x40px 且 0px 贴合
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1220, height: 820, deviceScaleFactor: 1.5, mobile: false });
     await delay(100);
     const dpr = await cdp.evaluate(`(() => {
@@ -967,7 +952,6 @@ test('RSI R6-10 (真 Chromium E2E): 打开精简概览自动收为 16x40px 贴�
     assert.equal(dpr.h, 40);
     assert.equal(dpr.gap, 0);
 
-    // 5. 概览变为 visibility:hidden / opacity:0 隐藏关闭态 -> 胶囊立即归位最右边缘，零滞留
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await delay(80);
     const afterFade = await cdp.evaluate(`(() => {

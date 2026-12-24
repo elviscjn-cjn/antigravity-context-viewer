@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} h",
   "sidebarRecent.relDay": "{n} g",
-  "sidebarRecent.relWeek": "{n} sett"
+  "sidebarRecent.relWeek": "{n} sett",
+  "cmdPalette.starGuideTip": "Fai clic sulla stella per salvare questo messaggio nei segnalibri (avviso unico)",
+  "cmdPalette.starGuideDismiss": "Chiudi suggerimento"
 }

@@ -325,7 +325,6 @@ test('宿主气泡阻断冒泡时捕获阶段仍能收藏星标、写入楼层�
   assert.equal(star.getAttribute('aria-pressed'), 'true');
   assert.ok(star.innerHTML.includes('fill="currentColor"'));
 
-  // 再次点击取消收藏
   star.click();
   assert.equal(ctrl.getBookmarks('sess-capture-1').length, 0);
   assert.ok(!star.className.includes('is-active'));
@@ -357,7 +356,6 @@ test('启动时会话 ID 延迟就绪、切换会话复用 DOM 与 React 擦除�
   ctrl.start();
   ctrl.flushIncrementalQueue();
 
-  // 启动后会话 A 才就绪（不应受建按钮时为空的静态 data-ag-cascade-id 影响）
   activeSessionId = 'sess-A';
   conv.setAttribute('data-cascade-id', 'sess-A');
   const star = msg.querySelector('.ag-msg-star');
@@ -368,7 +366,6 @@ test('启动时会话 ID 延迟就绪、切换会话复用 DOM 与 React 擦除�
   assert.equal(ctrl.getBookmarks('sess-A').length, 1, '延迟就绪后点击星标应写入 sess-A');
   assert.ok(star.className.includes('is-active'));
 
-  // 切换到会话 B（React 复用同一消息容器）并打开书签抽屉同步
   ctrl.openBookmarksPanel();
   assert.ok(ctrl.getMarkup().bookmarks.includes('复用 DOM 的消息节点'));
   activeSessionId = 'sess-B';
@@ -382,7 +379,6 @@ test('启动时会话 ID 延迟就绪、切换会话复用 DOM 与 React 擦除�
   assert.equal(ctrl.getBookmarks('sess-B').length, 1, '在 sess-B 点击星标应写入 sess-B 而非旧会话 sess-A');
   assert.equal(ctrl.getBookmarks('sess-A').length, 1, 'sess-A 原书签应保留');
 
-  // 模拟宿主 React 重渲染清掉了星标按钮但保留外层 data-ag-star-attached="true"
   msg.removeChild(star);
   assert.equal(msg.querySelector('.ag-msg-star'), null);
   const reattached = ctrl.enhanceMessageStars();
@@ -425,7 +421,6 @@ test('未点过上下提问（getCurrentStepIndex 返回 null）时 Alt+B / book
   ctrl.start();
   ctrl.flushIncrementalQueue();
 
-  // 1) 未点过上下问时执行 bookmarks.toggle 应自动定位楼层并成功收藏
   const cmdRes = ctrl.executeCommand('bookmarks.toggle');
   assert.equal(cmdRes.ok, true);
   assert.equal(cmdRes.result.ok, true, 'bookmarks.toggle 在未点上下问时也应自动解析楼层并收藏');
@@ -435,7 +430,6 @@ test('未点过上下提问（getCurrentStepIndex 返回 null）时 Alt+B / book
   const activeStars = doc.querySelectorAll('.ag-msg-star').filter((s) => s.className.includes('is-active'));
   assert.equal(activeStars.length, 1, '命令收藏后页面对应星标应同步点亮');
 
-  // 2) 打开书签抽屉后按 Esc 应关闭抽屉
   ctrl.openBookmarksPanel();
   assert.equal(ctrl.getPaletteState().bookmarksPanelOpen, true);
   assert.ok(ctrl.getMarkup().bookmarks.includes('data-ag-bookmark-add-current="1"'), '书签抽屉应提供快捷添加书签按钮');
@@ -573,7 +567,6 @@ test('真实 Chromium 浏览器 E2E：阻断冒泡的气泡点击星标（含内
     }
   };
 
-  // 1) 点击阻断冒泡的 #m1 内星形按钮（实际命中内部 SVG path）
   await clickCenter('#m1 .ag-msg-star');
   const afterStar = await cdp.evaluate(`(() => {
     const star = document.querySelector('#m1 .ag-msg-star');
@@ -592,7 +585,6 @@ test('真实 Chromium 浏览器 E2E：阻断冒泡的气泡点击星标（含内
   assert.equal(afterStar.filled, true);
   assert.equal(afterStar.hostClicks, 0, '点击星标不得误触发宿主消息 click');
 
-  // 2) 打开书签抽屉 -> 验证条目 -> 点击跳转 -> 再次打开并移除 -> 点抽屉一键“添加书签”
   await clickCenter('[data-ag-nav-action="bookmarks"]');
   const drawerInfo = await cdp.evaluate(`(() => {
     const d = document.querySelector('[data-ag-bookmarks-panel]');

@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} mnt",
   "sidebarRecent.relHour": "{n} jam",
   "sidebarRecent.relDay": "{n} hr",
-  "sidebarRecent.relWeek": "{n} mg"
+  "sidebarRecent.relWeek": "{n} mg",
+  "cmdPalette.starGuideTip": "Klik bintang untuk menandai pesan ini (petunjuk satu kali)",
+  "cmdPalette.starGuideDismiss": "Tutup petunjuk"
 }

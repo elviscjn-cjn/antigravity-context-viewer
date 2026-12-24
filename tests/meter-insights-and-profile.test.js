@@ -474,8 +474,8 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
   assert.equal(ctrl.syncMount('zh-CN'), true);
   assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
   assert.equal(ctrl.getButtonEl().textContent, '上下文汇总');
-  assert.equal(insightsMod.FULLPAGE_Z_INDEX, 20);
-  assert.match(insightsMod.SIDEBAR_INSIGHTS_HOST_CSS, /z-index:\s*20\s*!important/);
+  assert.equal(insightsMod.FULLPAGE_Z_INDEX, 45);
+  assert.match(insightsMod.SIDEBAR_INSIGHTS_HOST_CSS, /z-index:\s*45\s*!important/);
 
   win.dispatchEvent({ type: 'ag-open-context-details' });
   const pageEl = ctrl.getPageEl();

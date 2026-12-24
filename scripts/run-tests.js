@@ -286,6 +286,12 @@ const TEST_FILES = [
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
   'tests/meter-star-verify-resilience.test.js',
   'tests/meter-orb-ttft-slash-guard.test.js',
+  'tests/rsi-w9-pro6-cli-install-and-rust-sharelock.test.js',
+  'tests/rsi-w9-pro5-main-cache-metrics-and-cleanup.test.js',
+  'tests/rsi-w9-pro4-settings-version-and-dynamic-new.test.js',
+  'tests/rsi-w9-pro3-fsp-drawer-viewport-follow.test.js',
+  'tests/rsi-w9-pro2-nav-isolation-anim-and-star-guide.test.js',
+  'tests/rsi-w9-pro1-batch-sweep-and-storage-checkbox.test.js',
   'tests/meter-message-bookmarks-star-fix.test.js'
 ];
 

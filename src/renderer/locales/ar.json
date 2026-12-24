@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} د",
   "sidebarRecent.relHour": "{n} س",
   "sidebarRecent.relDay": "{n} ي",
-  "sidebarRecent.relWeek": "{n} أ"
+  "sidebarRecent.relWeek": "{n} أ",
+  "cmdPalette.starGuideTip": "انقر على النجمة لحفظ هذه الرسالة في الإشارات المرجعية (تلميح لمرة واحدة)",
+  "cmdPalette.starGuideDismiss": "إغلاق التلميح"
 }

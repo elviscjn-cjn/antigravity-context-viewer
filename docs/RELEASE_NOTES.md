@@ -1,48 +1,62 @@
-# v1.1.34
+# v1.1.35
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.34_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.34_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.34_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.34.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.35_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.35_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.35_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.35.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **应用内更新网页回退通道兼容新旧官方仓库别名 (#535)**. 在 `parseExpandedAssetsHtml`、`parseLatestReleaseHtml` 与 `parseReleasesAtom` 中统一采用 `OFFICIAL_REPO_ALIASES` 校验下载与标签路径, 修复当 GitHub REST API 限流回退至网页通道且旧仓库路径 301 重定向至 `elvisc06/antigravity-context-viewer` 时资产列表被误过滤为空的问题, 同时严格拒绝非受信任仓库与跨标签链接.
-- **CLI 伴侣进程 ACP/MCP 非交互管道零轮询省内存透传与 Antigravity 2.43.1 兼容验证**. 为 `meter-cli-companion` 新增非交互机器协议识别机制, 在 `acp`、`mcp`、`--version` 及无 TTY 管道调用下自动进入零轮询纯透传模式并停止无控制台 `cmd.exe /c title` 派生, 消除多并发 ACP 会话后台重复全盘扫描导致的内存膨胀; 同步完成针对最新 Antigravity `2.43.1` 客户端包的挂载与还原全链路兼容性核验, 继续优化整体流畅性与稳定性.
+- **侧栏「最近会话」Top-N 动态滑窗 (#538 / PR #539)、3 模式扫动批量多选与存储清理主题复选框**. 在左侧栏已置顶上方新增可折叠的「最近会话」滑窗分区并无感融入宿主原生自定义侧栏菜单; 升级批量管理支持按住 `Ctrl` 免按左键悬停扫动自动进入多选、`Ctrl` 加左键扫动及批量态直接左键扫动多选 (跨最近会话与常规列表双向同步, 配备无常驻动画的极简 `Ctrl` 键帽按压微动画); 重构存储清理中心圆角主题复选框并修复统计卡单字孤行折行.
+- **非对话独立页双悬浮无穿透、导航胶囊 16x40 贴边拉耳折叠 (#540 / PR #541)、书签星标加固 (#536 / PR #537) 与代码块原生顶栏快捷操作 (#542 / PR #543)**. 严格限定提问导航浮条与最大化底部 `Ask anything` 浮动输入框仅在真实对话页显示; 实测正文右留白不足时自动收拢为 `16x40px` 贴边半圆拉耳并在关闭右侧面板后即时归位无滞留, 配备纯合成层进出过渡、收藏星标捕获阶段动态会话绑定与一次性永久持久化引导; 将代码块另存为与默认编辑器打开无感融入原生 `.md-code-surface` 头部消除紧凑列表正文撕裂, 并统一收口至三级纯文本安全打开门禁.
+- **图表框选详情抽屉视口右侧跟随、设置项真实引入版本号与动态 `New` 角标及 Antigravity 2.43.1 底层加固**. 修复全景看板靠下位置框选图表范围后结果面板停在页面最顶部导致当前视口右侧出现空白黑洞的问题, 使抽屉始终紧贴当前视口右侧; 为全部设置项标注真实引入版本号与随下版本自动消失的动态 `New` 角标; 统一全局缓存命中率公式并修复分屏双计缓存, 为 `acv-native` 补齐 Windows `FILE_SHARE_DELETE` 与 16 MiB 有界流式 JSONL 读取, 修复 macOS Dock 6 秒等待并新增只读目录安装预检与继续优化.
 
 ### 致谢
 
-- 感谢社区贡献者 NekomiyaRinko 提交 PR #535.
+- 感谢社区贡献者 Leon40818 提交 PR #537、#539、#541 与 #543.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1134-en">
+<details id="v1135-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.34_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.34_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.34_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.34.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.35_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.35_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.35_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.35.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Web Fallback Release Parsers Aligned with `OFFICIAL_REPO_ALIASES` (#535)**. Updated `parseExpandedAssetsHtml`, `parseLatestReleaseHtml`, and `parseReleasesAtom` to validate against `OFFICIAL_REPO_ALIASES`, ensuring in-app web-channel fallback updates resolve all 10 release assets cleanly across 301 redirects to `elvisc06/antigravity-context-viewer` while rejecting untrusted repositories.
-- **Zero-Poll Headless CLI Companion Passthrough & Antigravity 2.43.1 Verification**. Switched `meter-cli-companion` into zero-poll passive passthrough for `acp`, `mcp`, and non-TTY pipe invocations without spawning headless `cmd.exe /c title` processes, eliminating multi-session memory bloat alongside full compatibility verification on Antigravity `2.43.1` and continued performance and stability optimizations.
+- **Sidebar Recent Sessions Sliding Window (#538 / PR #539), 3-Mode Batch Sweep Multi-Select & Theme-Aligned Storage Checkboxes**. Added a configurable top-N Recent Sessions sidebar section integrated into the native sidebar customizer menu, upgraded Batch Manage with `Ctrl` hover-sweep auto-entry, `Ctrl` + left-drag sweep, and batch-mode direct left-drag sweep plus a compact zero-idle-GPU `Ctrl` keycap press hint, and redesigned Storage Cleanup checkboxes to match plugin theme tokens.
+- **Strict Non-Chat Floating Overlay Isolation, 16x40 Edge-Ear Nav Auto-Collapse (#540 / PR #541), Bookmark Star Hardening (#536 / PR #537) & Native Code-Block Header Actions (#542 / PR #543)**. Prevented the question-navigation capsule and maximized `Ask anything` composer from bleeding into standalone tabs, auto-collapsed the nav capsule into a `16x40px` edge ear on tight prose gutters with composited slide transitions, dynamic bookmark star session binding, and a one-time persistent star guide, and integrated code-block quick actions directly into native `.md-code-surface` headers with hardened plain-text snippet opening.
+- **Viewport-Following Selection Drawer, Per-Setting Version & Dynamic `New` Badges, and Antigravity 2.43.1 Core Hardening**. Anchored range-selection inspector drawers to the active viewport right edge across scroll positions, annotated every setting row with its authentic introduced version and auto-expiring `New` badge, unified cache hit-rate formulas, enabled `FILE_SHARE_DELETE` and 16 MiB bounded JSONL streaming in `acv-native`, and fixed macOS Dock 6s waits alongside read-only install prechecks and continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to community contributor NekomiyaRinko for PR #535.
+- Thanks to community contributor Leon40818 for PR #537, #539, #541, and #543.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.35 - 2026-12-25
+
+### 简体中文
+- 新增左侧栏「最近会话」Top-N 动态滑窗与原生自定义菜单融合 (#538 / PR #539), 升级批量管理 3 模式 `Ctrl`/左键扫动连续多选与键帽微动画引导, 重构存储清理中心圆角主题复选框并消除统计卡单字孤行折行.
+- 严格隔离提问导航浮条与最大化底部 `Ask anything` 浮动框防跨页穿透, 落地窄留白 `16x40px` 贴边拉耳自动折叠与无滞留归位 (#540 / PR #541)、书签星标动态会话绑定 (#536 / PR #537)、收藏星一次性永久引导及代码块原生头部快捷操作与安全打开门禁 (#542 / PR #543).
+- 修复全景看板框选详情抽屉紧贴当前视口右侧消除下方黑洞, 为全部设置项标注真实引入版本号与动态 `New` 角标, 统一全局缓存命中率公式并在 Antigravity 2.43.1 下加固 `acv-native` `FILE_SHARE_DELETE`、16 MiB 有界流式读取、macOS 启动器与继续优化.
+
+### English
+- Added the sidebar Recent Sessions top-N sliding window (#538 / PR #539), 3-mode `Ctrl`/drag sweep multi-select with compact keycap hint in Batch Manage, and theme-aligned custom checkboxes in Storage Cleanup.
+- Isolated chat-only floating nav and maximized composer from standalone pages, added `16x40px` edge-ear prose-gutter auto-collapse (#540 / PR #541), dynamic bookmark star session binding (#536 / PR #537), one-time persistent star guidance, and native `.md-code-surface` header code-block quick actions with safe snippet opening (#542 / PR #543).
+- Anchored range-selection inspector drawers to the active viewport right edge, added per-setting introduced version tags and auto-expiring `New` badges, unified cache hit-rate formulas, and hardened `acv-native` `FILE_SHARE_DELETE` and 16 MiB bounded JSONL streaming on Antigravity 2.43.1 with continued optimizations.
 
 ## v1.1.34 - 2026-12-24
 

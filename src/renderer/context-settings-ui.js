@@ -1215,6 +1215,12 @@ const {
     'ag-cbs-block-sync': '1.1.24',
     'ag-ns-row-update-proxy': '1.1.29',
     'update-proxy-settings-block': '1.1.29',
+    'ag-ns-row-sidebar-recent-enabled': '1.1.35',
+    'ag-ns-row-sidebar-recent-limit': '1.1.35',
+    'ag-ns-row-sidebar-recent-sort-by': '1.1.35',
+    'ag-ns-row-sidebar-recent-scope': '1.1.35',
+    'ag-ns-row-sidebar-recent-sync-filter-limit': '1.1.35',
+    'ag-ns-row-code-block-quick-actions-enabled': '1.1.35',
     'ag-ns-row-show-setting-version-tags': '1.1.35'
   });
 
@@ -1289,6 +1295,9 @@ const {
     sidebarCommunityEntryEnabled: '1.1.22',
     sidebarBatchManageEnabled: '1.1.22',
     sidebarStorageBadgeEnabled: '1.1.22',
+    sidebarRecentEnabled: '1.1.35',
+    sidebarRecentSyncFilterLimit: '1.1.35',
+    codeBlockQuickActionsEnabled: '1.1.35',
     showSettingVersionTags: '1.1.35'
   });
 

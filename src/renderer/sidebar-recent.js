@@ -1,17 +1,3 @@
-/* global __AG_LOCALIZE_DICT__, AGStatusPill, AGSidebarStatus */
-/**
- * Antigravity 左侧会话栏「最近会话」滑窗分区与原生自定义菜单融合模块 (sidebar-recent.js)
- *
- * 职责：
- * 1. 在原生「已置顶」上方（[data-ag-sb-host-wrap="true"] 外层弹性布局内，绝不修改宿主虚拟滚动列表内部）
- *    渲染可折叠的「最近会话」滑窗分区，按最新排序展示前 N 条未归档会话，超出 N 自动淘汰，不触碰原生置顶态。
- * 2. 明确不做置顶去重（已置顶会话仍按排序口径参与前 N 滑窗）。
- * 3. 无感融合宿主侧边栏原生自定义菜单（滑块图标触发的 Radix/Popover 菜单）：通过多语言指纹与位置校验精准识别
- *    （排除单行 kebab 菜单），在「仅已归档」下方 / 「高级」分隔线上方注入原生风格「最近会话」入口项与匹配子菜单。
- * 4. 完整支持 3 种排序口径（最近活跃 / 最新创建 / 状态优先）、2 种范围（全部项目 / 仅当前项目含优雅回退）、
- *    状态图标复用、状态筛选覆盖层自动退让、批量管理双向同步、右键菜单、快捷置顶图钉及 256px 窄栏单行不折行。
- * 5. 合规 Issue #500 全窗口动态背景零重影规范，暴露幂等 start() / dispose() 供 plugin-gate.js 统一启停。
- */
 (function (rootScope) {
   'use strict';
 
@@ -141,7 +127,6 @@
   });
   const UUID_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  // 多语言原生侧边栏自定义菜单指纹匹配正则（仅用于 DOM 探测，不作界面展示）
   const NATIVE_CUSTOMIZER_GROUP_SORT_RE = /(?:分组依据|分組依據|分组方式|分組方式|group\s+by|排序方式|sort\s+by|グループ|정렬|gruppieren|trier\s+par|agrupar\s+por)/i;
   const NATIVE_CUSTOMIZER_FILTER_RE = /(?:最近活动|最近活動|last\s+activity|仅已归档|僅已封存|archived\s+only|不限时间|不限時間|全部时间|全部時間|all\s+time|筛选器|篩選器|过滤|過濾|filters?)/i;
   const NATIVE_CUSTOMIZER_ADVANCED_RE = /(?:自动置顶|自動置頂|auto[\s-]*pin|全部标为已读|全部標為已讀|全部标记为已读|全部標記為已讀|mark\s+all\s+as\s+read|副标题|副標題|subtitles?|装饰标识|裝飾標識|decorations?|高级|進階|advanced)/i;
@@ -411,10 +396,6 @@
     return false;
   }
 
-  /**
-   * 纯计算核心：对全量未归档会话进行范围筛选、按选定排序口径排序并截断至前 N 条。
-   * 明确不做置顶去重：pinned 会话与普通会话一视同仁参与 Top-N 滑窗。
-   */
   function selectRecentSessions(candidates, statusMap, config = {}) {
     const limit = clampRecentLimit(config.limit);
     const sortBy = normalizeRecentSortBy(config.sortBy);
@@ -523,9 +504,6 @@
     '[data-radix-popper-content-wrapper] > *'
   ].join(', ');
 
-  /**
-   * 精准指纹识别宿主侧边栏原生自定义菜单（滑块按钮触发的 Radix/Popover 菜单），严格排除单行 kebab 菜单与插件菜单。
-   */
   function detectNativeSidebarCustomizerMenu(node, win) {
     if (!node || node.nodeType !== 1 || isElementHiddenOrClosed(node)) return false;
     if (node.getAttribute?.('data-ag-ws-owned') === 'true') return false;
@@ -545,7 +523,6 @@
       || String(node.getAttribute?.('data-testid') || '').toLowerCase().includes('sidebar-customize');
     if (!isMenuLike) return false;
 
-    // 严格排除单行会话 kebab / 右键菜单
     if (typeof node.querySelector === 'function') {
       if (node.querySelector('[data-testid="conversation-pin-menu-item"], [data-testid="conversation-archive-menu-item"], [data-testid="conversation-delete-menu-item"], [data-testid="conversation-rename-menu-item"]')) {
         return false;
@@ -561,12 +538,10 @@
     if (NATIVE_CUSTOMIZER_ADVANCED_RE.test(fullText)) fingerprintHits += 1;
     if (fingerprintHits < 2 || !NATIVE_CUSTOMIZER_STRONG_RE.test(fullText)) return false;
 
-    // 再次排除仅含重命名+删除而无分组/过滤特征的菜单
     if (SINGLE_ROW_KEBAB_RE.test(fullText) && SINGLE_ROW_DELETE_RE.test(fullText) && !NATIVE_CUSTOMIZER_GROUP_SORT_RE.test(fullText)) {
       return false;
     }
 
-    // 在真实布局环境下校验左半区定位与菜单宽度，防止误注入大弹窗或右侧菜单
     if (typeof node.getBoundingClientRect === 'function') {
       try {
         const rect = node.getBoundingClientRect();
@@ -580,10 +555,6 @@
     return true;
   }
 
-  /**
-   * 检测原生侧边栏自定义菜单中的「自动置顶 / Auto pin」开关当前是否开启。
-   * 仅匹配最紧凑的单一开关行容器，避免把同容器内的「仅已归档」等其他开关误判为自动置顶。
-   */
   function detectNativeAutoPinEnabled(menuEl) {
     if (!menuEl || typeof menuEl.querySelectorAll !== 'function') return false;
     const isSwitchChecked = (sw) => Boolean(
@@ -617,15 +588,9 @@
     return isSwitchChecked(bestRow.sw);
   }
 
-  /**
-   * 在原生自定义菜单内精确定位插入锚点：
-   * 先展开单一内层包装容器（避免 <div role="menu"><div class="p-1">...</div></div> 被整块误判插到顶部），
-   * 优先插在「高级 / Advanced」分隔线或标题之前；其次插在「仅已归档 / Archived only」之后；最后插在「全部标记为已读」之前。
-   */
   function findNativeMenuInsertionPoint(menuEl) {
     if (!menuEl) return null;
 
-    // 展开单一包装容器层，找到并列存放菜单项/分组的真实列表容器
     let container = menuEl;
     for (let depth = 0; depth < 4; depth += 1) {
       const kids = Array.from(container.children || []).filter(
@@ -682,7 +647,6 @@
       return { parent: leaf.parentElement, beforeNode: isSepLike(prev) ? prev : leaf };
     };
 
-    // 1. 查找「高级 / Advanced」分组标题或独立「自动置顶」行（限定长度避免匹配整段混合容器）
     for (let i = 0; i < directChildren.length; i += 1) {
       const ch = directChildren[i];
       const txt = String(ch.textContent || '').replace(/\s+/g, ' ').trim();
@@ -696,7 +660,6 @@
       }
     }
 
-    // 2. 查找「仅已归档 / Archived only」并插在其正下方
     for (let i = 0; i < directChildren.length; i += 1) {
       const ch = directChildren[i];
       const txt = String(ch.textContent || '').replace(/\s+/g, ' ').trim();
@@ -705,7 +668,6 @@
       }
     }
 
-    // 3. 嵌套分组场景（如 Radix Collapsible 包装的「高级」展开区块）：深度查找并向上提升至外层分组边界
     if (typeof container.querySelectorAll === 'function') {
       const allItems = Array.from(container.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"], [role="group"], label, div, button') || []);
       let archivedLeaf = null;
@@ -726,7 +688,6 @@
       }
     }
 
-    // 4. 兜底插在「全部标为已读 / 全部标记为已读」及其上方分隔线之前
     for (let i = 0; i < directChildren.length; i += 1) {
       const ch = directChildren[i];
       const txt = String(ch.textContent || '').replace(/\s+/g, ' ').trim();
@@ -1520,7 +1481,7 @@
     let submenuEl = null;
     let submenuAnchorEl = null;
     let submenuNativeMenuEl = null;
-    let submenuSource = ''; // 'native-menu' | 'detached-native' | 'section-trigger'
+    let submenuSource = '';
     let submenuCloseTimer = null;
     let submenuOpenTimer = null;
     let lastSubmenuInteractAt = 0;
@@ -1981,7 +1942,6 @@
         createdAtMs: parseTimestampMsSafe(col?.createdAt || col?.firstTimestamp || col?.startedAt || 0)
       });
 
-      // 1. 宿主 React Fiber / Redux 元数据：严格以 hostCtx.unarchivedIds 为候选白名单（过滤掉子代理与隐藏内部会话），再用 metaById 补齐元数据
       if (Array.isArray(hostCtx?.unarchivedIds) && hostCtx.unarchivedIds.length > 0) {
         for (let i = 0; i < hostCtx.unarchivedIds.length; i += 1) {
           const cid = hostCtx.unarchivedIds[i];
@@ -2031,7 +1991,6 @@
         }
       }
 
-      // 2. DOM 回退与实时属性校准（显式 data-pinned 覆盖陈旧缓存、标题、相对时间、批量删除隐藏状态）
       const domRows = Array.from(doc?.querySelectorAll?.(NATIVE_ROW_SELECTOR) || []);
       const nowMs = Date.now();
       for (let i = 0; i < domRows.length; i += 1) {
@@ -2078,7 +2037,6 @@
         }
       }
 
-      // 3. 当宿主 DOM 与 Fiber 均为空（如冷启动尚未渲染）时，可选接入外部候选列表
       if (candidateMap.size === 0 && typeof options.getFallbackCandidates === 'function') {
         try {
           const fb = options.getFallbackCandidates();
@@ -2099,7 +2057,6 @@
         } catch { }
       }
 
-      // 推断当前活跃工作区
       let activeWorkspace = null;
       if (typeof options.getActiveWorkspace === 'function') {
         try {
@@ -2276,7 +2233,6 @@
 
       const children = [];
 
-      // 1. 开关：显示最近会话
       const toggleRow = doc.createElement('div');
       toggleRow.className = 'ag-sbr-sub-row';
       toggleRow.setAttribute('data-testid', 'ag-sbr-sub-toggle-row');
@@ -2300,7 +2256,6 @@
       toggleRow.appendChild(toggleSw);
       children.push(toggleRow);
 
-      // 2. 显示数量预设 + 紧凑步进器
       const sep1 = doc.createElement('div');
       sep1.className = 'ag-sbr-sub-sep';
       children.push(sep1);
@@ -2367,7 +2322,6 @@
       limitBar.appendChild(stepper);
       children.push(limitBar);
 
-      // 3. 排序方式
       const sep2 = doc.createElement('div');
       sep2.className = 'ag-sbr-sub-sep';
       children.push(sep2);
@@ -2412,7 +2366,6 @@
         children.push(btn);
       }
 
-      // 4. 会话范围
       const sep3 = doc.createElement('div');
       sep3.className = 'ag-sbr-sub-sep';
       children.push(sep3);
@@ -2447,7 +2400,6 @@
         children.push(btn);
       }
 
-      // 5. 状态筛选条联动截断开关
       const sep4 = doc.createElement('div');
       sep4.className = 'ag-sbr-sub-sep';
       children.push(sep4);
@@ -2477,7 +2429,6 @@
       syncRow.appendChild(syncSw);
       children.push(syncRow);
 
-      // 6. 原生自动置顶开启时的柔和不打扰提示
       if (nativeAutoPinDetected && enabled) {
         const hintBox = doc.createElement('div');
         hintBox.className = 'ag-sbr-hint-box';
@@ -2694,8 +2645,7 @@
 
     function handleNativeMenuClosed() {
       if (submenuSource !== 'native-menu' || !submenuEl) return;
-      // 若原生 Radix/Popover 的 capture DismissableLayer 在用户点击/拖动子菜单滚动条期间关闭了原生菜单，
-      // 平滑解绑并保留子菜单存活，确保当前交互与后续连续配置不受中断，直到点击外部或按 Esc 关闭。
+
       if (submenuPointerActive || (Date.now() - lastSubmenuInteractAt) < 400) {
         submenuNativeMenuEl = null;
         submenuAnchorEl = null;
@@ -2716,7 +2666,6 @@
         seen.add(el);
         if (detectNativeSidebarCustomizerMenu(el, win)) matched.push(el);
       }
-      // 若父子节点同时命中指纹，仅保留最内层实际菜单内容节点，避免重复注入
       const leafMenus = matched.filter((el) => !matched.some((other) => other !== el && typeof el.contains === 'function' && el.contains(other)));
       let injectedCount = 0;
       let activeNativeMenuStillOpen = false;
@@ -2752,7 +2701,6 @@
       resumeObserverFromHidden();
       pendingHiddenSync = false;
 
-      // 始终扫描原生自定义菜单，确保即使「最近会话」当前关闭，用户也能在原生菜单里一键打开它！
       scanNativeCustomizerMenus();
 
       if (!enabled) {
@@ -2780,7 +2728,6 @@
         setAttrIfChanged(anchor.sidebarList, 'data-ag-sb-host-scroll', 'true');
       }
 
-      // 定位挂载顺序：状态筛选条之下，筛选结果面板与原虚拟滚动列表之前
       const resultsEl = doc.querySelector?.(FILTER_RESULTS_SELECTOR);
       const targetBefore = (resultsEl && resultsEl.parentElement === anchor.parent)
         ? resultsEl
@@ -2812,7 +2759,6 @@
         }
       }
 
-      // 若顶部状态筛选激活，自动退让隐藏避免双列表和双滚动条
       const yieldedByFilter = isStatusFilterCurrentlyActive();
       if (yieldedByFilter) {
         const wasVisible = sectionEl.hidden !== true;
@@ -2886,7 +2832,6 @@
         lastReduxSnap = readReduxTrackSnapshot(boundReduxStore, { includeDigest: true });
       }
 
-      // 构建头部
       const header = doc.createElement('div');
       header.className = 'ag-sbr-header';
       header.setAttribute('data-testid', 'ag-sidebar-recent-header');
@@ -2941,7 +2886,6 @@
       header.appendChild(toggleBtn);
       header.appendChild(cfgBtn);
 
-      // 构建列表容器
       const listEl = doc.createElement('div');
       listEl.className = 'ag-sbr-list';
       listEl.setAttribute('role', 'list');

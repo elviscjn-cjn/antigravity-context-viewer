@@ -2778,7 +2778,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   border-right-width: 0;
   gap: 0;
   opacity: 0.46;
-  transform: translate3d(0, -50%, 0) scale(0.98);
+  transform: translate3d(0, -50%, 0) scale(1);
   transform-origin: right center;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
 }

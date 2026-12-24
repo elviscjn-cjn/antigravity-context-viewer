@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} h",
   "sidebarRecent.relDay": "{n} d",
-  "sidebarRecent.relWeek": "{n} sem"
+  "sidebarRecent.relWeek": "{n} sem",
+  "cmdPalette.starGuideTip": "Clique na estrela para favoritar esta mensagem (dica única)",
+  "cmdPalette.starGuideDismiss": "Fechar dica"
 }

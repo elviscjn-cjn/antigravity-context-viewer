@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} u",
   "sidebarRecent.relDay": "{n} d",
-  "sidebarRecent.relWeek": "{n} wk"
+  "sidebarRecent.relWeek": "{n} wk",
+  "cmdPalette.starGuideTip": "Klik op de ster om dit bericht als bladwijzer op te slaan (eenmalige tip)",
+  "cmdPalette.starGuideDismiss": "Tip sluiten"
 }

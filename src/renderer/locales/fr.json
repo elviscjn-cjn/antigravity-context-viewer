@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} h",
   "sidebarRecent.relDay": "{n} j",
-  "sidebarRecent.relWeek": "{n} sem"
+  "sidebarRecent.relWeek": "{n} sem",
+  "cmdPalette.starGuideTip": "Cliquez sur l’étoile pour mettre ce message en favori (rappel unique)",
+  "cmdPalette.starGuideDismiss": "Fermer l’astuce"
 }

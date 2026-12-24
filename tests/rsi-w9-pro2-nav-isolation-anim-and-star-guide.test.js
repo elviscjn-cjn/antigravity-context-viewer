@@ -508,7 +508,7 @@ test('2: 提问导航条采用纯 GPU 合成层 transform/opacity 平滑进出�
   assert.doesNotMatch(css, /\bwill-change\b/i);
   assert.doesNotMatch(css, /\binfinite\b/i);
   assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\s*\{[\s\S]*?transition:\s*transform 220ms cubic-bezier\(0\.22, 1, 0\.36, 1\), opacity 180ms ease;/);
-  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\.is-collapsed:not\(\.is-hover-expanded\)\s*\{[\s\S]*?transform:\s*translate3d\(0, -50%, 0\) scale\(0\.98\);/);
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\.is-collapsed:not\(\.is-hover-expanded\)\s*\{[\s\S]*?transform:\s*translate3d\(0, -50%, 0\) scale\(1\);/);
   assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\.is-collapsed:not\(\.is-hover-expanded\) \.ag-nav-capsule-body,[\s\S]*?pointer-events:\s*none;/);
   const collapsedBodyBlock = css.match(/#ag-cmdk-nav-root \.ag-nav-capsule\.is-collapsed:not\(\.is-hover-expanded\) \.ag-nav-capsule-body,[\s\S]*?\}/);
   assert.ok(collapsedBodyBlock);

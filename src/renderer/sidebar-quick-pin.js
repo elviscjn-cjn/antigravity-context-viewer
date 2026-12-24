@@ -261,7 +261,6 @@
 
   function invokeNativePinAction(row, doc, fallbackOptions = null) {
     if (!row) return { ok: false, method: 'none' };
-    // 最近会话行通过 cascadeId 委托给同 ID 的原生侧栏会话行触发原生置顶
     if (row.getAttribute?.('data-ag-recent-row') === 'true') {
       const cid = String(row.getAttribute?.('data-cascade-id') || '').trim();
       if (cid && doc && typeof doc.querySelectorAll === 'function') {

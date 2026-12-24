@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.34 (2026-12-24)</b> · 统一应用内更新网页回退通道的官方仓库别名匹配 (#535)、消除 CLI 伴侣进程在 ACP/MCP 非交互管道模式下的后台扫描内存占用与无控制台标题派生开销、完成 Antigravity 2.43.1 最新客户端兼容性验证并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.35 (2026-12-25)</b> · 新增左侧栏「最近会话」Top-N 动态滑窗与原生自定义菜单集成 (#538/#539) 及批量管理 3 模式 Ctrl/左键扫动多选与存储清理主题复选框、将代码块快捷操作无感并入原生顶栏并收口脚本安全打开门禁 (#542/#543)、加固消息书签星标动态会话绑定 (#536/#537) 与导航胶囊窄留白 16x40 贴边拉耳折叠 (#540/#541) 并严格隔离非对话独立页双悬浮组件、修复图表框选详情抽屉紧贴当前视口右侧消除下方黑洞、为全部设置项标注真实引入版本号与动态自动过期 New 角标、统一全局缓存命中率口径、加固 Antigravity 2.43.1 下 acv-native 删除共享锁与 16 MiB 流式读取并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n}분",
   "sidebarRecent.relHour": "{n}시간",
   "sidebarRecent.relDay": "{n}일",
-  "sidebarRecent.relWeek": "{n}주"
+  "sidebarRecent.relWeek": "{n}주",
+  "cmdPalette.starGuideTip": "별표를 클릭하면 이 메시지를 북마크할 수 있습니다 (1회 안내)",
+  "cmdPalette.starGuideDismiss": "안내 닫기"
 }

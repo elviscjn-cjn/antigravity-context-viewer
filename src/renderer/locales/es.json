@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} h",
   "sidebarRecent.relDay": "{n} d",
-  "sidebarRecent.relWeek": "{n} sem"
+  "sidebarRecent.relWeek": "{n} sem",
+  "cmdPalette.starGuideTip": "Haz clic en la estrella para marcar este mensaje (aviso único)",
+  "cmdPalette.starGuideDismiss": "Cerrar aviso"
 }

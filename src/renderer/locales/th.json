@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} นาที",
   "sidebarRecent.relHour": "{n} ชม.",
   "sidebarRecent.relDay": "{n} วัน",
-  "sidebarRecent.relWeek": "{n} สัปดาห์"
+  "sidebarRecent.relWeek": "{n} สัปดาห์",
+  "cmdPalette.starGuideTip": "คลิกที่ดาวเพื่อบุ๊กมาร์กข้อความนี้ (คำแนะนำครั้งเดียว)",
+  "cmdPalette.starGuideDismiss": "ปิดคำแนะนำ"
 }

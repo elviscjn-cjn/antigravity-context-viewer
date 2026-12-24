@@ -198,7 +198,6 @@ function createMiniDom() {
         path.push(cur);
         cur = cur.parentElement;
       }
-      // Capture phase (top-down)
       for (let i = path.length - 1; i >= 0; i -= 1) {
         const node = path[i];
         evt.currentTarget = node;
@@ -209,7 +208,6 @@ function createMiniDom() {
         }
         if (evt._stopped) return !evt.defaultPrevented;
       }
-      // Bubble phase (bottom-up)
       for (let i = 0; i < path.length; i += 1) {
         const node = path[i];
         evt.currentTarget = node;
@@ -258,7 +256,6 @@ function createMiniDom() {
   function matchSingleToken(el, token) {
     let rest = token.trim();
     if (!rest) return false;
-    // Handle :not(...)
     const notRe = /:not\(([^)]+)\)/g;
     let mNot;
     while ((mNot = notRe.exec(rest)) !== null) {
@@ -406,7 +403,6 @@ test('1. collector preferences: defaults, persistence and clamping for all 6 sid
     assert.equal(def.sidebarRecentSyncFilterLimit, false);
     assert.equal(def.sidebarRecentCollapsed, false);
 
-    // Save valid custom values via top-level payload
     collector.savePluginSettings({
       sidebarRecentEnabled: true,
       sidebarRecentLimit: 12,
@@ -423,7 +419,6 @@ test('1. collector preferences: defaults, persistence and clamping for all 6 sid
     assert.equal(loaded.sidebarRecentSyncFilterLimit, true);
     assert.equal(loaded.sidebarRecentCollapsed, true);
 
-    // Boundary & invalid clamping via uiPreferences
     collector.savePluginSettings({
       uiPreferences: {
         sidebarRecentLimit: 999,
@@ -462,12 +457,10 @@ test('2. selectRecentSessions: Top-N eviction, no pinned deduplication, 3 sort m
     s5: { status: 'in_progress', updatedAt: base + 50000 }
   };
 
-  // A) last_active + limit=3 -> includes pinned s1 (no pinned deduplication!)
   const r1 = AGSidebarRecent.selectRecentSessions(candidates, statusMap, { limit: 3, sortBy: 'last_active', scope: 'all' });
   assert.deepEqual(r1.items.map((x) => x.id), ['s1', 's5', 's2']);
   assert.equal(r1.items[0].pinned, true, 'pinned sessions must remain in Recent Sessions (no deduplication)');
 
-  // B) Archive s5 -> immediately evicted & s3 backfills slot #3
   const r1Backfill = AGSidebarRecent.selectRecentSessions(candidates, statusMap, {
     limit: 3,
     sortBy: 'last_active',
@@ -476,15 +469,12 @@ test('2. selectRecentSessions: Top-N eviction, no pinned deduplication, 3 sort m
   });
   assert.deepEqual(r1Backfill.items.map((x) => x.id), ['s1', 's2', 's3']);
 
-  // C) created_at sort
   const r2 = AGSidebarRecent.selectRecentSessions(candidates, statusMap, { limit: 3, sortBy: 'created_at', scope: 'all' });
   assert.deepEqual(r2.items.map((x) => x.id), ['s2', 's5', 's3']);
 
-  // D) status_priority sort: blocked > in_review > in_progress > others (tie-break by last_active)
   const r3 = AGSidebarRecent.selectRecentSessions(candidates, statusMap, { limit: 4, sortBy: 'status_priority', scope: 'all' });
   assert.deepEqual(r3.items.map((x) => x.id), ['s4', 's3', 's5', 's1']);
 
-  // E) current_project scope
   const r4 = AGSidebarRecent.selectRecentSessions(candidates, statusMap, {
     limit: 5,
     sortBy: 'last_active',
@@ -494,7 +484,6 @@ test('2. selectRecentSessions: Top-N eviction, no pinned deduplication, 3 sort m
   assert.equal(r4.scopeFallback, false);
   assert.deepEqual(r4.items.map((x) => x.id), ['s1', 's2', 's4', 's6']);
 
-  // F) current_project graceful fallback when no active workspace
   const r5 = AGSidebarRecent.selectRecentSessions(candidates, statusMap, {
     limit: 3,
     sortBy: 'last_active',
@@ -520,7 +509,6 @@ test('3. Native sidebar customizer menu detection, insertion position, submenu i
   });
   ctrl.start();
 
-  // 1) Single-row kebab menu must be rejected
   const kebabMenu = doc.createElement('div');
   kebabMenu.setAttribute('role', 'menu');
   const pinItem = doc.createElement('div');
@@ -542,7 +530,6 @@ test('3. Native sidebar customizer menu detection, insertion position, submenu i
   assert.equal(ctrl.scanNativeCustomizerMenus(), 0);
   assert.equal(kebabMenu.querySelector('[data-ag-recent-menu-entry="true"]'), null);
 
-  // 2) Authentic native sidebar customizer menu (Chinese) with Auto pin ON
   const customizerMenu = doc.createElement('div');
   customizerMenu.setAttribute('role', 'menu');
   customizerMenu.setAttribute('data-radix-menu-content', '');
@@ -581,7 +568,6 @@ test('3. Native sidebar customizer menu detection, insertion position, submenu i
 
   const injectedEntry = customizerMenu.querySelector('[data-ag-recent-menu-entry="true"]');
   assert.ok(injectedEntry, 'Recent Sessions entry must be injected into native customizer menu');
-  // Verify exact order: right after "仅已归档" and before Advanced separator
   const idxArchived = customizerMenu.children.indexOf(archivedItem);
   const idxInjected = customizerMenu.children.indexOf(injectedEntry);
   const idxSep = customizerMenu.children.indexOf(sepAdv);
@@ -589,7 +575,6 @@ test('3. Native sidebar customizer menu detection, insertion position, submenu i
   assert.equal(idxInjected, idxSep - 1);
   assert.equal(injectedEntry.querySelector('[data-testid="ag-sbr-menu-entry-summary"]').textContent, '关');
 
-  // Click entry -> open submenu -> enable, pick limit 8, pick status_priority, check Auto-pin conflict hint
   injectedEntry.click();
   const submenu = doc.querySelector('[data-testid="ag-sidebar-recent-submenu"]');
   assert.ok(submenu, 'Submenu must open when clicking injected entry');
@@ -621,7 +606,6 @@ test('3. Native sidebar customizer menu detection, insertion position, submenu i
   assert.ok(configChanges.some((p) => p.sidebarRecentScope === 'current_project'));
   assert.ok(configChanges.some((p) => p.sidebarRecentSyncFilterLimit === true));
 
-  // English native menu detection check
   const enMenu = doc.createElement('div');
   enMenu.setAttribute('role', 'menu');
   enMenu.appendChild(mkItem('Group by Workspace'));
@@ -748,7 +732,6 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
   });
   batchCtrl.start();
 
-  // A) Mounting order: filter bar -> recent section -> native sidebar list (never inside virtualInner!)
   const sec = recentCtrl.getSectionEl();
   assert.ok(sec);
   assert.equal(sec.parentElement, hostWrap);
@@ -757,7 +740,6 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
   assert.equal(virtualInner.querySelector('[data-ag-recent-row="true"]'), null, 'Must never mutate native virtual scroll list');
   const recentRows = Array.from(sec.querySelectorAll('[data-ag-recent-row="true"]'));
   assert.deepEqual(recentRows.map((r) => r.getAttribute('data-cascade-id')), ['c1', 'c2', 'c3']);
-  // Verify non-nested interactive markup (div[role=listitem][tabindex=0], no button inside button)
   for (const r of recentRows) {
     assert.equal(r.tagName, 'DIV');
     assert.equal(r.getAttribute('role'), 'listitem');
@@ -765,22 +747,18 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
     assert.ok(r.querySelector('[data-ag-sidebar-status="icon"]'), 'Recent row reuses 14px status icon');
   }
 
-  // B) Quick-pin button compatibility on Recent rows
   const c2RecentPinBtn = recentRows[1].querySelector('button[data-ag-quick-pin="true"]');
   assert.ok(c2RecentPinBtn, 'Quick-pin button must mount on recent row actions');
   c2RecentPinBtn.click();
   assert.deepEqual(pinCalls, ['c2'], 'Clicking quick-pin on recent row delegates to native row pin action');
 
-  // C) Context menu hub recognizes recent rows
   const ctxHit = AGContextMenuHub.extractSidebarRowFromEvent(recentRows[0].querySelector('[data-testid="conversation-title"]'));
   assert.ok(ctxHit);
   assert.equal(ctxHit.sessionId, 'c1');
   assert.equal(ctxHit.sessionTitle, 'Session Alpha');
 
-  // D) Batch management: bi-directional sync, dedup count, click guard, invertSelection, scoped Shift
   batchCtrl.enterSelectionMode();
   assert.equal(sec.getAttribute('data-ag-batch-mode'), 'true');
-  // Click recent row c1 -> intercepted (no navigation!), both recent c1 and native c1 checked, count = 1
   recentRows[0].click();
   assert.deepEqual(navigatedIds, [], 'Batch mode click on recent row must not navigate');
   assert.deepEqual(batchCtrl.getSelectedIds(), ['c1']);
@@ -789,32 +767,26 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
   assert.equal(nativeC1Cb.getAttribute('aria-checked'), 'true');
   assert.equal(recentC1Cb.getAttribute('aria-checked'), 'true');
 
-  // Scoped Shift range in Recent section: click c1 -> Shift+click c3 => selects c1, c2, c3 (NOT c4/c5)
   recentRows[2].click({ shiftKey: true });
   assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['c1', 'c2', 'c3']);
 
-  // Invert selection: c1,c2,c3 appear in BOTH recent & native rows; invert must flip once -> c4, c5!
   batchCtrl.invertSelection();
   assert.deepEqual(batchCtrl.getSelectedIds().sort(), ['c4', 'c5'], 'invertSelection must deduplicate IDs shared by Recent and Native rows');
 
-  // Archive c1 via batch action -> immediately evicted from Recent Sessions and c4 backfills slot #3
   batchCtrl.clearSelection();
-  recentRows[0].click(); // select c1
+  recentRows[0].click();
   await batchCtrl.executeQuickArchiveBatch();
   const afterArchiveIds = Array.from(sec.querySelectorAll('[data-ag-recent-row="true"]')).map((r) => r.getAttribute('data-cascade-id'));
   assert.deepEqual(afterArchiveIds, ['c2', 'c3', 'c4'], 'Archived session evicted immediately & c4 backfilled');
 
-  // Undo batch archive -> c1 returns to slot #1
   await batchCtrl.triggerUndo('tx-arch-1');
   const afterUndoIds = Array.from(sec.querySelectorAll('[data-ag-recent-row="true"]')).map((r) => r.getAttribute('data-cascade-id'));
   assert.deepEqual(afterUndoIds, ['c1', 'c2', 'c3'], 'Undoing archive restores c1 into Recent Sessions');
   batchCtrl.exitSelectionMode();
 
-  // Normal click outside batch mode navigates properly
   sec.querySelectorAll('[data-ag-recent-row="true"]')[0].click();
   assert.deepEqual(navigatedIds, ['c1']);
 
-  // E) Status filter overlay integration: Recent Sessions yields/hides, banner shows "Recent 2" chip auto-enabled
   statusCtrl.toggleStatusSelection('in_review', false);
   assert.equal(sec.hidden, true, 'Recent Sessions must hide when status filter overlay is active');
   assert.equal(sec.getAttribute('data-yielded-by-filter'), 'true');
@@ -823,15 +795,12 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
   assert.equal(recentChip.getAttribute('aria-pressed'), 'true', 'Auto-enabled when recentSyncFilterLimit is true');
   assert.equal(statusCtrl.getFilterResultsEl().querySelectorAll('[data-ag-sb-result-row="true"]').length, 2, 'Truncated to top 2 matching sessions');
 
-  // Toggle chip off -> all 4 matching in_review sessions shown
   recentChip.click();
   assert.equal(statusCtrl.getFilterResultsEl().querySelectorAll('[data-ag-sb-result-row="true"]').length, 4);
 
-  // Clear filter -> Recent Sessions immediately restored
   statusCtrl.clearFilter();
   assert.equal(sec.hidden, false, 'Recent Sessions restores when status filter is cleared');
 
-  // F) Clean dispose & idempotent re-start (plugin-gate contract)
   batchCtrl.dispose();
   recentCtrl.dispose();
   statusCtrl.dispose();
@@ -1373,10 +1342,8 @@ test('6. Edge cases: cross-section Shift guard, live status_priority re-sort on 
   });
   batchCtrl.start();
 
-  // Initial order under status_priority: x2 (in_progress) first, then x1, x3
   assert.deepEqual(recentCtrl.getState().renderedIds, ['x2', 'x1', 'x3']);
 
-  // Live status change: mark x5 as blocked -> dispatches ag-session-status-changed -> x5 jumps to #1!
   storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
     x2: { status: 'in_progress', updatedAt: base + 40000 },
     x5: { status: 'blocked', updatedAt: base + 60000 }
@@ -1385,7 +1352,6 @@ test('6. Edge cases: cross-section Shift guard, live status_priority re-sort on 
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['x5', 'x2', 'x1'], 'status_priority must re-sort live on ag-session-status-changed');
 
-  // Cross-section Shift guard: click x5 in Recent section, then Shift+click native x4 -> must NOT select x2/x3 in between
   batchCtrl.enterSelectionMode();
   const recentX5 = recentCtrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="x5"]');
   const nativeX4 = sidebarList.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="x4"]');
@@ -1397,7 +1363,6 @@ test('6. Edge cases: cross-section Shift guard, live status_priority re-sort on 
   batchCtrl.dispose();
   recentCtrl.dispose();
 
-  // Verify settings UI contains all mirrored controls & search entries
   const settingsUiSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/context-settings-ui.js'), 'utf8');
   for (const id of [
     'ag-ns-row-sidebar-recent-enabled',
@@ -1442,7 +1407,7 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
     const actions = doc.createElement('div');
     actions.className = 'agy-row-actions';
     const archBtn = doc.createElement('button');
-    archBtn.setAttribute('data-testid', 'conversation-archive-button'); // icon-only, no text/aria-label!
+    archBtn.setAttribute('data-testid', 'conversation-archive-button');
     const kebabBtn = doc.createElement('button');
     kebabBtn.setAttribute('data-testid', 'conversation-kebab');
     actions.appendChild(archBtn);
@@ -1458,7 +1423,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
     sidebarList.appendChild(r);
   }
 
-  // Redux summaries include newer subagent rows (nestingDepth > 0 / parentConversationId) that MUST NOT pollute Recent Sessions!
   const allSummaries = {
     ...Object.fromEntries(topSessions.map((s) => [s.id, {
       summary: s.title,
@@ -1542,10 +1506,8 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   });
   batchCtrl.start();
 
-  // 1) Subagents completely excluded, AND multi-workspace t1 (ws-a + ws-b) matched for active workspace D:\ws-b
   assert.deepEqual(recentCtrl.getState().renderedIds, ['t1', 't3', 't4'], 'Subagents excluded & multi-workspace URI matched');
 
-  // 2) Stable vertical mounting order in hostWrap: batch header -> filter bar -> recent section -> native sidebar list
   const topIds = hostWrap.children.map((c) => c.getAttribute('data-testid'));
   assert.deepEqual(topIds, [
     'ag-batch-header-bar',
@@ -1556,7 +1518,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   recentCtrl.refresh();
   assert.deepEqual(hostWrap.children.map((c) => c.getAttribute('data-testid')), topIds, 'refresh must not disturb mounting order');
 
-  // 3) Unpin sync: t1 starts pinned=true in Redux AND DOM; clicking Recent row quick-pin unpins it -> DOM & button update immediately (no stale || true bug)
   const sec = recentCtrl.getSectionEl();
   const t1RecentRow = sec.querySelector('[data-ag-recent-row="true"][data-cascade-id="t1"]');
   assert.equal(t1RecentRow.getAttribute('data-pinned'), 'true');
@@ -1568,7 +1529,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   recentCtrl.refresh();
   assert.equal(sec.querySelector('[data-ag-recent-row="true"][data-cascade-id="t1"]').getAttribute('data-pinned'), 'false', 'Refresh must honor explicit DOM data-pinned=false over stale Redux pinned=true');
 
-  // 4) Keyboard child-button isolation: pressing Space/Enter on child quick-pin or batch checkbox must NOT trigger row navigation or double toggle
   t1PinBtn.dispatchEvent({ type: 'keydown', key: 'Enter' });
   assert.deepEqual(navCalls, [], 'Keydown Enter on child pin button must not navigate');
   batchCtrl.enterSelectionMode();
@@ -1580,7 +1540,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   assert.deepEqual(batchCtrl.getSelectedIds(), ['t3'], 'Keydown Space on child checkbox must not double-toggle via row keydown listener');
   batchCtrl.exitSelectionMode();
 
-  // 5) Icon-only native archive button immediately evicts t1 from Recent Sessions & batch unarchive restores it
   recentCtrl.setConfig({ scope: 'all', limit: 3 });
   assert.deepEqual(recentCtrl.getState().renderedIds, ['t1', 't2', 't3']);
   const nativeT1ArchBtn = sidebarList.querySelector('[data-cascade-id="t1"] [data-testid="conversation-archive-button"]');
@@ -1588,15 +1547,13 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['t2', 't3', 't4'], 'Icon-only archive button must immediately evict t1 and backfill t4');
 
-  // Batch unarchive (archived: false) must remove t1 from locallyRemovedIds!
   win.dispatchEvent(new win.CustomEvent('ag-sidebar-batch-mutated', {
     detail: { action: 'set_archived', archived: false, sessionIds: ['t1'] }
   }));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['t1', 't2', 't3'], 'Batch unarchive must clear locallyRemovedIds');
 
-  // 6) Non-overlay filter mode: disabling filterBarEnabled recovers Recent Sessions & preserves its status icons!
   const origFiber = sidebarList.__reactFiber$mock;
-  delete sidebarList.__reactFiber$mock; // force non-overlay DOM filter path
+  delete sidebarList.__reactFiber$mock;
   statusCtrl.toggleStatusSelection('in_progress', false);
   assert.equal(sec.hidden, true, 'Recent Sessions yields in non-overlay filter mode too');
   statusCtrl.setConfig({ filterBarEnabled: false, iconEnabled: false });
@@ -1604,7 +1561,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   assert.ok(sec.querySelector('[data-ag-sidebar-status="icon"]'), 'sidebar-status removeAllInjectedNodes must NOT strip Recent Sessions status icons');
   sidebarList.__reactFiber$mock = origFiber;
 
-  // 7) Submenu stepper auto-enables when Recent Sessions is disabled
   recentCtrl.setConfig({ enabled: false, limit: 5 });
   const cfgMenu = doc.createElement('div');
   cfgMenu.setAttribute('role', 'dialog');
@@ -1622,7 +1578,6 @@ test('7. Hardening regressions: subagent isolation, multi-workspace JSON URIs, u
   assert.equal(recentCtrl.getState().enabled, true, 'Clicking stepper [+] while off should auto-enable Recent Sessions');
   assert.equal(recentCtrl.getState().limit, 6);
 
-  // 8) Verify non-overlay status filter truncation honors recentSortBy (created_at) consistently with overlay mode
   recentCtrl.setConfig({ enabled: true, limit: 3 });
   delete sidebarList.__reactFiber$mock;
   const statusCtrlSortCheck = AGSidebarStatus.createSidebarStatusController({
@@ -1661,7 +1616,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   const storage = createMemoryStorage();
   const base = 1768000000000;
 
-  // --- Issue A: Exact real localized zh-CN & zh-TW native customizer menu labels (collapsed & expanded) ---
   const mkItem = (txt, role = 'menuitem') => {
     const d = doc.createElement('div');
     if (role) d.setAttribute('role', role);
@@ -1669,7 +1623,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
     return d;
   };
 
-  // A1: Real zh-CN menu with "高级" collapsed: 分组依据 / 筛选器 / 副标题 / 装饰标识 / 高级 / 全部标为已读
   const zhRealCollapsed = doc.createElement('div');
   zhRealCollapsed.setAttribute('role', 'dialog');
   zhRealCollapsed.setAttribute('data-slot', 'popover-content');
@@ -1695,7 +1648,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   const insCollapsed = AGSidebarRecent.findNativeMenuInsertionPoint(zhRealCollapsed);
   assert.equal(insCollapsed.beforeNode, zhSep1, 'Collapsed zh-CN menu must insert before 高级 separator');
 
-  // A2: Real zh-CN fallback without 高级/仅已归档 -> insert before 全部标为已读 separator
   const zhFallbackMenu = doc.createElement('div');
   zhFallbackMenu.setAttribute('role', 'menu');
   const zf1 = mkItem('分组依据 工作区');
@@ -1716,7 +1668,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   const insFallback = AGSidebarRecent.findNativeMenuInsertionPoint(zhFallbackMenu);
   assert.equal(insFallback.beforeNode, zfSep, 'Fallback must insert before 全部标为已读 separator');
 
-  // A3: Real zh-TW labels: 分組依據 / 篩選器 / 副標題 / 裝飾標識 / 全部標為已讀
   const zhTwMenu = doc.createElement('div');
   zhTwMenu.setAttribute('role', 'menu');
   zhTwMenu.appendChild(mkItem('分組依據'));
@@ -1734,11 +1685,9 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   zhFallbackMenu.remove();
   zhTwMenu.remove();
 
-  // --- Issue B & C: Live Redux store.subscribe() reactivity (no DOM mutations) + cross-project sub-label visibility ---
   const hostWrap = doc.createElement('div');
   const sidebarList = doc.createElement('div');
   sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
-  // Intentionally render ONLY visible row r1 in DOM; r2, r3, r4 live in collapsed/virtualized Redux groups!
   const domRow1 = doc.createElement('div');
   domRow1.setAttribute('data-testid', 'conversation-row-sidebar');
   domRow1.setAttribute('data-cascade-id', 'r1');
@@ -1817,7 +1766,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   assert.equal(subscribeCalls, 1, 'Controller must bind reduxStore.subscribe() lazily on start');
   assert.deepEqual(recentCtrl.getState().renderedIds, ['r1', 'r2', 'r3']);
 
-  // Issue C check 1: 'all' scope shows compact project sub-labels on every row with groupLabel
   const getVisibleGroupLabels = () => Array.from(recentCtrl.getSectionEl().querySelectorAll('[data-ag-recent-row="true"]'))
     .map((r) => ({
       id: r.getAttribute('data-cascade-id'),
@@ -1830,7 +1778,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
     { id: 'r3', hasGroup: true, label: 'Project Beta' }
   ]);
 
-  // Issue B check 1: Unrelated high-frequency Redux actions must NOT trigger re-renders
   const rendersBeforeNoise = renderNotifyCount;
   for (let i = 0; i < 20; i += 1) {
     reduxState = { ...reduxState, editorCursor: { line: i + 2 } };
@@ -1839,7 +1786,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(renderNotifyCount, rendersBeforeNoise, 'Unrelated Redux actions must not trigger Recent Sessions churn');
 
-  // Issue B check 2: Off-screen/collapsed session r4 receives a new message in Redux (ZERO DOM mutations!) -> jumps to #1 & evicts r3
   reduxState = {
     ...reduxState,
     trajectorySummaries: {
@@ -1853,7 +1799,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['r4', 'r1', 'r2'], 'Live Redux update on collapsed session must re-sort & evict without DOM mutation');
 
-  // Issue B check 3: Archive r4 via Redux only (ZERO DOM mutations!) -> immediately evicted and r3 backfills slot #3
   reduxState = {
     ...reduxState,
     trajectorySummaries: {
@@ -1867,7 +1812,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   await new Promise((r) => setTimeout(r, 160));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['r1', 'r2', 'r3'], 'Redux archive update must evict r4 and backfill r3 cleanly after throttle window');
 
-  // Issue B check 4: Hidden page suspends Redux-triggered rendering until visibility resumes
   const rendersBeforeHidden = renderNotifyCount;
   doc.hidden = true;
   doc.visibilityState = 'hidden';
@@ -1892,14 +1836,12 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(recentCtrl.getState().renderedIds, ['r3', 'r1', 'r2'], 'Visibility recovery must immediately apply deferred Redux update');
 
-  // Issue C check 2: current_project scope hides redundant sub-label; scopeFallback restores sub-label
   recentCtrl.setConfig({ scope: 'current_project' });
   assert.deepEqual(getVisibleGroupLabels(), [
     { id: 'r1', hasGroup: false, label: '' },
     { id: 'r2', hasGroup: false, label: '' }
   ], 'current_project scope without fallback must keep sleek single-line rows without project sub-label');
 
-  // Clear active workspace in Redux so current_project triggers scopeFallback -> sub-labels appear again!
   reduxState = {
     ...reduxState,
     workspace: { activeWorkspaceUri: '', activeWorkspaceName: '' }
@@ -1912,7 +1854,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
     { id: 'r2', hasGroup: true, label: 'Project Alpha' }
   ], 'scopeFallback mode must display project sub-labels to distinguish projects');
 
-  // --- Issue D: Submenu pointerdown/mousedown preventDefault() guard (unit verification) ---
   const cfgBtn = recentCtrl.getSectionEl().querySelector('[data-testid="ag-sidebar-recent-config-trigger"]');
   cfgBtn.click();
   const submenu = recentCtrl.getSubmenuEl();
@@ -1933,7 +1874,6 @@ test('8. Independent review fixes: real zh-CN/zh-TW customizer labels, live Redu
   assert.equal(btnPtrPrevented, true, 'pointerdown on interactive submenu button must call preventDefault()');
   assert.equal(btnMousePrevented, true, 'mousedown on interactive submenu button must call preventDefault()');
 
-  // Issue B check 5: Clean unsubscribe on disable & dispose
   recentCtrl.setConfig({ enabled: false });
   assert.equal(unsubscribeCalls, 1, 'Disabling Recent Sessions must unsubscribe from reduxStore');
   assert.equal(reduxListeners.size, 0);
@@ -1959,7 +1899,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
     return d;
   };
 
-  // 1) Reject false-positive "高级筛选" / "Advanced Filter" popovers that are NOT sidebar customizer menus
   const fakeZhAdvFilter = doc.createElement('div');
   fakeZhAdvFilter.setAttribute('role', 'dialog');
   fakeZhAdvFilter.setAttribute('data-slot', 'popover-content');
@@ -1978,7 +1917,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   fakeZhAdvFilter.remove();
   fakeEnAdvFilter.remove();
 
-  // 2) Nested expanded Radix Collapsible "高级" (containing 副标题 + 装饰标识, no 自动置顶) & leading chevron "▸ 高级"
   const collapsibleMenu = doc.createElement('div');
   collapsibleMenu.setAttribute('role', 'dialog');
   collapsibleMenu.setAttribute('data-slot', 'popover-content');
@@ -2007,11 +1945,9 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   assert.equal(insColl.beforeNode, sepBeforeAdv, 'Must insert before separator above Collapsible "▸ 高级"');
   collapsibleMenu.remove();
 
-  // 3) In-place Redux summary mutation (same object reference!), history.pushState route sync & fake "已置顶"/"Pinned" label suppression
   const hostWrap = doc.createElement('div');
   const sidebarList = doc.createElement('div');
   sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
-  // Intentionally ZERO visible conversation-row-sidebar nodes (all groups collapsed on cold start)
   const mutableSummaries = {
     m1: { summary: 'Pinned Without Workspace', lastModifiedTime: base + 50000, annotations: { pinned: true } },
     m2: { summary: 'Alpha One', lastModifiedTime: base + 40000, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///d%3A/ws/alpha?tab=1#top' }] },
@@ -2057,19 +1993,16 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   });
   ctrl.start();
 
-  // Verify fake "已置顶" group label without workspaceUri is suppressed (not rendered as project sub-label), while URI query/hash is stripped
   const m1Row = ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="m1"]');
   const m2Row = ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="m2"]');
   assert.equal(m1Row.querySelector('[data-testid="ag-sidebar-recent-group"]'), null, 'Pinned session with no workspace must not render fake "已置顶" project sub-label');
   assert.equal(m2Row.querySelector('[data-testid="ag-sidebar-recent-group"]')?.textContent, 'alpha');
 
-  // Mutate m4 lastModifiedTime IN-PLACE (exact same summaries object reference!) -> must still detect & re-sort live!
   mutableSummaries.m4.lastModifiedTime = base + 99000;
   mutableStore.emit();
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(ctrl.getState().renderedIds, ['m4', 'm1', 'm2'], 'In-place mutation on summaries must still trigger live re-sort and eviction');
 
-  // Host switches route via history.pushState('/c/m2') (NO popstate event!) + Redux dispatch -> selected row updates live
   win.location.pathname = '/c/m2';
   mutableStore.emit();
   await new Promise((r) => setTimeout(r, 160));
@@ -2079,7 +2012,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
     'Route change via pushState + Redux dispatch must refresh data-selected without popstate'
   );
 
-  // 4) Submenu survival when dragging scrollbar for >450ms (active pointerdown held until native menu unmounts) + Text node target preventDefault
   const nativeMenu = doc.createElement('div');
   nativeMenu.setAttribute('role', 'menu');
   nativeMenu.appendChild(mkItem('分组依据 工作区'));
@@ -2092,7 +2024,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   const sub = ctrl.getSubmenuEl();
   assert.ok(sub);
 
-  // Press scrollbar (target === sub) -> hold >450ms -> native menu removed while still dragging -> submenu MUST stay alive!
   sub.dispatchEvent({ type: 'pointerdown', target: sub, preventDefault() {}, stopPropagation() {} });
   await new Promise((r) => setTimeout(r, 450));
   nativeMenu.remove();
@@ -2100,7 +2031,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
   assert.ok(ctrl.getSubmenuEl(), 'Submenu must survive native menu unmount while scrollbar pointer drag is active (>400ms)');
   win.dispatchEvent({ type: 'pointerup' });
 
-  // Text node target inside interactive button still calls preventDefault()
   const btn8 = sub.querySelector('[data-testid="ag-sbr-sub-limit-8"]');
   const fakeTextNode = { nodeType: 3, parentElement: btn8 };
   let textNodePrevented = false;
@@ -2109,9 +2039,6 @@ test('9. Adversarial hardening: false-positive customizer rejection, nested Coll
 
   ctrl.dispose();
 
-  // 5) Cold-start MutationObserver test: controller starts BEFORE sidebar mounts; mounting an empty
-  //    conversation-list-sidebar (zero conversation-row-sidebar nodes, all project groups collapsed)
-  //    must trigger scheduleSync(), bind reduxStore, and render collapsed sessions.
   const coldDom = createMiniDom();
   let moCallback = null;
   coldDom.win.MutationObserver = class MockMO {

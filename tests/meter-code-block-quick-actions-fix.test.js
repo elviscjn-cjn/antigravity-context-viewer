@@ -23,12 +23,6 @@ function makeTmpDir(t, prefix) {
   return dir;
 }
 
-/**
- * 真实感 DOM 模拟：
- * - 严格区分 childNodes (含 TextNode) 与 children (非 Array 的类 HTMLCollection 对象)；
- * - 严格区分 nextSibling (可返回 TextNode) 与 nextElementSibling (跳过 TextNode)；
- * - 支持基础属性、class、id、tag 与逗号分隔选择器。
- */
 function createRealisticDom() {
   function makeHtmlCollection(getElements) {
     return new Proxy({}, {
@@ -64,7 +58,6 @@ function createRealisticDom() {
   function matchSingleToken(el, token) {
     let rest = String(token || '').trim();
     if (!rest) return false;
-    // tag prefix
     const tagMatch = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
     if (tagMatch) {
       if (String(el.tagName || '').toUpperCase() !== tagMatch[0].toUpperCase()) return false;
@@ -422,10 +415,6 @@ function buildNativeSurfacePre(doc, langLabel, lines, opts = {}) {
   return { pre, surface, header, actionsGroup, mentionBtn, copyBtn };
 }
 
-// ============================================================================
-// 1. P0 DOM 回归：紧致列表 + 原生 .md-code-surface 头部集成 + 文本流零劈裂
-// ============================================================================
-
 test('P0 回归: 紧致列表原生 .md-code-surface 头部集成紧凑单色图标，零兄弟 DOM 插入且 100% 保留原生 @ 与复制按钮', () => {
   const { doc } = createRealisticDom();
   const conv = doc.createElement('div');
@@ -456,7 +445,6 @@ test('P0 回归: 紧致列表原生 .md-code-surface 头部集成紧凑单色图
   ol.appendChild(li);
   conv.appendChild(ol);
 
-  // 确认测试环境确实使用非 Array 的 HTMLCollection 类数组
   assert.equal(Array.isArray(surface.children), false);
   assert.equal(cmdkMod.detectCodeBlockLanguage(pre), 'powershell', '真实 HTMLCollection 下必须精准提取 powershell 且不拼入 @/Copy');
 
@@ -476,13 +464,11 @@ test('P0 回归: 紧致列表原生 .md-code-surface 头部集成紧凑单色图
   assert.equal(mounted, 1);
   assert.equal(enhancer.enhanceAll(), 0, '重复扫描严格幂等');
 
-  // <li> 子节点完全不被插入任何同级 bar，文本流完整连续
   assert.equal(li.childNodes.length, 7);
   assert.equal(pre.nextSibling, confirmText, 'pre 后方紧跟的 TextNode("确认 ") 绝不能被替换或劈裂');
   assert.equal(confirmText.nextSibling, code1);
   assert.equal(li.querySelectorAll('[data-ag-cb-bar="true"]').length, 1);
 
-  // 按钮组干净地插在原生按钮组内、@ 与 Copy 左侧
   assert.equal(actionsGroup.children.length, 3);
   const headerBar = actionsGroup.children[0];
   assert.equal(headerBar.getAttribute('data-ag-cb-bar'), 'true');
@@ -490,7 +476,6 @@ test('P0 回归: 紧致列表原生 .md-code-surface 头部集成紧凑单色图
   assert.equal(actionsGroup.children[1], mentionBtn, '原生 @ 按钮原位保留');
   assert.equal(actionsGroup.children[2], copyBtn, '原生 Copy 按钮原位保留');
 
-  // 紧凑单色图标按钮带 title/aria-label 且无多余文字节点（不会污染语言检测）
   const saveBtn = headerBar.querySelector('[data-ag-cb-action="save"]');
   const editorBtn = headerBar.querySelector('[data-ag-cb-action="open-editor"]');
   assert.ok(saveBtn && editorBtn);
@@ -528,13 +513,11 @@ test('P0 回归: Radix Tooltip 包装器与单按钮直挂 header 变体均不�
   const enhancer = cmdkMod.createCodeBlockEnhancer({ document: doc, lang: 'en', testMode: () => true });
   assert.equal(enhancer.enhanceAll(), 2);
 
-  // Tooltip 包装器场景：bar 插在 actionsGroup 中第一个 <span data-state="closed"> 之前，而不是塞进 Tooltip span 内部
   const wrappedBar = wrapped.actionsGroup.children[0];
   assert.equal(wrappedBar.getAttribute('data-ag-cb-bar'), 'true');
   assert.equal(wrapped.mentionBtn.parentNode.getAttribute('data-state'), 'closed');
   assert.equal(wrapped.mentionBtn.parentNode.children.length, 1, '绝不侵入原生 Tooltip wrapper 内部');
 
-  // 单按钮直挂 header 场景：bar 插在 Copy 按钮左侧并带 is-header-direct
   const directBar = direct.header.children[1];
   assert.equal(directBar.getAttribute('data-ag-cb-bar'), 'true');
   assert.ok(directBar.className.includes('is-header-direct'));
@@ -550,7 +533,6 @@ test('P0 回归: 无原生头部降级路径严格使用 preEl.nextSibling，绝
   conv.setAttribute('data-testid', 'conversation-view');
   doc.body.appendChild(conv);
 
-  // 场景 A: 紧致列表 <pre> 后紧跟 "确认 " TextNode 和 <code>
   const liA = doc.createElement('li');
   liA.appendChild(doc.createTextNode('步骤 1：'));
   const preA = doc.createElement('pre');
@@ -566,7 +548,6 @@ test('P0 回归: 无原生头部降级路径严格使用 preEl.nextSibling，绝
   liA.appendChild(inlineCode);
   conv.appendChild(liA);
 
-  // 场景 B: <pre> 后只有纯文本节点（nextElementSibling === null）
   const liB = doc.createElement('li');
   const preB = doc.createElement('pre');
   const codeB = doc.createElement('code');
@@ -583,14 +564,12 @@ test('P0 回归: 无原生头部降级路径严格使用 preEl.nextSibling，绝
   const enhancer = cmdkMod.createCodeBlockEnhancer({ document: doc, lang: 'zh-CN', testMode: () => true });
   assert.equal(enhancer.enhanceAll(), 2);
 
-  // 场景 A 顺序必须是：[Text("步骤 1："), <pre>, bar, Text("确认 "), <code>]
   assert.equal(liA.childNodes[1], preA);
   assert.equal(liA.childNodes[2].getAttribute('data-ag-cb-bar'), 'true');
   assert.equal(liA.childNodes[2].getAttribute('data-ag-cb-placement'), 'fallback-bar');
   assert.equal(liA.childNodes[3], textConfirm, 'bar 必须插在 TextNode("确认 ") 之前，绝不拆散确认与行内代码');
   assert.equal(liA.childNodes[4], inlineCode);
 
-  // 场景 B 顺序必须是：[<pre>, bar, Text("后续仅纯文本说明。")]，绝不被 appendChild 推到文本后
   assert.equal(liB.childNodes[0], preB);
   assert.equal(liB.childNodes[1].getAttribute('data-ag-cb-bar'), 'true');
   assert.equal(liB.childNodes[2], tailOnlyText);
@@ -598,17 +577,12 @@ test('P0 回归: 无原生头部降级路径严格使用 preEl.nextSibling，绝
   enhancer.dispose();
 });
 
-// ============================================================================
-// 2. P0 回归：真实 code-block-collapse.js 与 command-palette-and-nav.js 双向共存
-// ============================================================================
-
 test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏，且取消折叠后安全还原降级条', () => {
   assert.equal(cmdkMod.COLLAPSE_BAR_ATTR, collapseMod.CODE_COLLAPSE_BAR_ATTR);
   assert.equal(cmdkMod.COLLAPSE_BAR_ATTR, 'data-ag-code-collapse-bar');
 
   const longLines = Array.from({ length: 18 }, (_, i) => `console.log(${i + 1});`).join('\n');
 
-  // --- 顺序 1：先 code-block-collapse，后 command-palette-and-nav ---
   {
     const { doc, win } = createRealisticDom();
     const conv = doc.createElement('div');
@@ -634,7 +608,6 @@ test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏
     assert.equal(enhancer.enhanceAll(), 1);
     assert.equal(enhancer.enhanceAll(), 0);
 
-    // <pre> 外部只有 1 个折叠条，快捷动作内联在 .ag-cc-actions 中
     assert.equal(conv.children.length, 2, '只能有 <pre> 和 1 个折叠条，不得出现双栏');
     const collapseBar = conv.children[1];
     assert.equal(collapseBar.getAttribute('data-ag-code-collapse-bar'), 'true');
@@ -646,7 +619,6 @@ test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏
     collapseCtrl.dispose();
   }
 
-  // --- 顺序 2：先 command-palette-and-nav，后 code-block-collapse，再关闭折叠 ---
   {
     const { doc, win } = createRealisticDom();
     const conv = doc.createElement('div');
@@ -677,7 +649,6 @@ test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏
     });
     collapseCtrl.start();
 
-    // 折叠条启动后自动吸收已存在的外部降级条，li 下仍是 [<pre>, collapseBar, trailingText]，零双栏！
     assert.equal(li.childNodes.length, 3);
     assert.equal(li.childNodes[0], pre);
     assert.equal(li.childNodes[1].getAttribute('data-ag-code-collapse-bar'), 'true');
@@ -685,13 +656,11 @@ test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏
     const absorbedBar = li.childNodes[1].querySelector('[data-ag-cb-bar="true"]');
     assert.ok(absorbedBar && absorbedBar.className.includes('is-inline'));
 
-    // 重复扫描双向幂等
     collapseCtrl.scanOnce({ force: true });
     assert.equal(enhancer.enhanceAll(), 0);
     assert.equal(li.querySelectorAll('[data-ag-code-collapse-bar="true"]').length, 1);
     assert.equal(li.querySelectorAll('[data-ag-cb-bar="true"]').length, 1);
 
-    // 调高阈值取消折叠：折叠条移除，但被吸收的动作条还原回 <pre> 后方且仍在 trailingText 前
     collapseCtrl.setPrefs({ enabled: true, thresholdLines: 50 }, { persist: false });
     assert.equal(li.querySelectorAll('[data-ag-code-collapse-bar="true"]').length, 0);
     assert.equal(li.childNodes.length, 3);
@@ -705,20 +674,14 @@ test('P0 回归: 真实 data-ag-code-collapse-bar 双向挂载顺序均零双栏
   }
 });
 
-// ============================================================================
-// 3. P1 回归：范围隔离、嵌套 <pre> 隔离与设置开关持久化/热切换
-// ============================================================================
-
 test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏/弹窗/嵌套外层 pre，且支持开关热切换与持久化', (t) => {
   const { doc } = createRealisticDom();
   const conv = doc.createElement('div');
   conv.setAttribute('data-testid', 'conversation-view');
 
-  // 正常消息代码块
   const msgPre = buildNativeSurfacePre(doc, 'typescript', ['const ok: boolean = true;']).pre;
   conv.appendChild(msgPre);
 
-  // 嵌套复合 <pre>（外层包含内层 <pre>）：只应增强内层，绝不增强外层
   const outerPre = doc.createElement('pre');
   const innerPre = doc.createElement('pre');
   const innerCode = doc.createElement('code');
@@ -727,7 +690,6 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
   outerPre.appendChild(innerPre);
   conv.appendChild(outerPre);
 
-  // 聊天输入框内 <pre> 跳过
   const composer = doc.createElement('div');
   composer.setAttribute('contenteditable', 'true');
   const composerPre = doc.createElement('pre');
@@ -735,7 +697,6 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
   conv.appendChild(composer);
   doc.body.appendChild(conv);
 
-  // 各种排除容器中的 <pre> 均应跳过
   const excludedContainers = [
     ['div', 'data-testid', 'file-viewer'],
     ['div', 'class', 'monaco-editor'],
@@ -757,7 +718,6 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
     excludedPres.push(p);
   }
 
-  // 初始禁用时零挂载
   const ctrl = cmdkMod.createCommandPaletteAndNavController({
     document: doc,
     lang: 'zh-CN',
@@ -769,7 +729,6 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
   assert.equal(ctrl.enhanceCodeBlocks(), 0);
   assert.equal(msgPre.getAttribute('data-ag-cb-enhanced'), null);
 
-  // 热开启：只增强 msgPre 与 innerPre
   ctrl.setCodeBlockActionsEnabled(true);
   assert.equal(ctrl.isCodeBlockActionsEnabled(), true);
   assert.equal(msgPre.getAttribute('data-ag-cb-enhanced'), 'true');
@@ -780,14 +739,12 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
     assert.equal(ep.getAttribute('data-ag-cb-enhanced'), null, '排除容器内 <pre> 绝不能挂载');
   }
 
-  // 热关闭：立即清空全部已挂载节点
   ctrl.setCodeBlockActionsEnabled(false);
   assert.equal(doc.querySelectorAll('[data-ag-cb-bar="true"]').length, 0);
   assert.equal(msgPre.getAttribute('data-ag-cb-enhanced'), null);
   assert.equal(innerPre.getAttribute('data-ag-cb-enhanced'), null);
   ctrl.dispose();
 
-  // 设置持久化检查
   const tmpStateDir = makeTmpDir(t, 'acv-cb-actions-setting-');
   const defaults = collector.getPluginSettings({ stateDir: tmpStateDir });
   assert.equal(defaults.codeBlockQuickActionsEnabled, true);
@@ -799,14 +756,9 @@ test('P1 回归: 范围限定聊天区、跳过文件查看器/Monaco/PDF/侧栏
   assert.equal(reloadedOn.codeBlockQuickActionsEnabled, true);
 });
 
-// ============================================================================
-// 4. P0 安全回归：统一安全闸门消灭脚本 FileProtocolHandler 执行风险与临时文件有界清理
-// ============================================================================
-
 test('P0 安全回归: openCodeSnippetSafe 与 openCodeBlockWithDefaultEditor 对 ps1/bat/cmd/js/exe/html 均绝不调用 FileProtocolHandler 执行脚本', async (t) => {
   const tmpDir = makeTmpDir(t, 'acv-snippet-sec-');
 
-  // 1) 脚本类后缀在 Windows 上必须路由到 openLocalFileSafe 的安全纯文本打开（notepad.exe），绝不调用 rundll32 FileProtocolHandler
   for (const scriptCase of [
     { ext: 'powershell', expectedExt: 'ps1', code: 'Write-Host "safe"' },
     { ext: 'ps1', expectedExt: 'ps1', code: 'Get-ChildItem' },
@@ -839,7 +791,6 @@ test('P0 安全回归: openCodeSnippetSafe 与 openCodeBlockWithDefaultEditor �
     assert.ok(!calls[0].args.some((a) => String(a).includes('FileProtocolHandler')), `${scriptCase.ext} 严禁调用 FileProtocolHandler`);
   }
 
-  // 2) BLOCKED_BINARY_EXTENSIONS、双后缀伪装与未知后缀一律降级为 .txt
   for (const badExt of ['exe', '.msi', 'lnk', 'com', 'scr', 'payload.ps1.exe', '../../evil.exe', 'weirdunknown']) {
     const calls = [];
     const res = await fileReveal.openCodeSnippetSafe(
@@ -861,7 +812,6 @@ test('P0 安全回归: openCodeSnippetSafe 与 openCodeBlockWithDefaultEditor �
     assert.equal(calls.length, 1);
   }
 
-  // 3) openCodeBlockWithDefaultEditor 对 powershell/bat/cmd/js/exe 同样走安全闸门
   for (const lang of ['powershell', 'bat', 'cmd', 'js']) {
     const calls = [];
     const res = await searchIndex.openCodeBlockWithDefaultEditor(
@@ -882,7 +832,6 @@ test('P0 安全回归: openCodeSnippetSafe 与 openCodeBlockWithDefaultEditor �
     assert.equal(calls[0].cmd, 'notepad.exe', `openCodeBlockWithDefaultEditor(${lang}) 必须走 notepad.exe`);
   }
 
-  // exe 经 openCodeBlockWithDefaultEditor 降级为 .txt
   {
     const calls = [];
     const res = await searchIndex.openCodeBlockWithDefaultEditor(
@@ -945,7 +894,6 @@ test('P0 安全回归: live-host /code-snippet-open-editor 使用安全闸门且
     await new Promise((resolve) => server.close(resolve));
   }
 
-  // 静态源码审计：meter-main / live-host / meter-session-search-index 不得再对代码片段裸调 FileProtocolHandler
   const mainSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-main.js'), 'utf8');
   const liveSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'live-host.js'), 'utf8');
   const idxSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-session-search-index.js'), 'utf8');
@@ -971,7 +919,6 @@ test('P0 安全回归: 临时代码片段目录有界清理（清除 >24h 过期
   const oldDate = new Date(nowMs - 26 * 60 * 60 * 1000);
   fs.utimesSync(oldFile, oldDate, oldDate);
 
-  // 写入 6 个新文件，设置 maxFiles = 3
   const recentFiles = [];
   for (let i = 0; i < 6; i += 1) {
     const fp = path.join(tmpDir, `snippet-recent-${i}.txt`);
@@ -996,7 +943,6 @@ test('P0 安全回归: 临时代码片段目录有界清理（清除 >24h 过期
 });
 
 test('P0/P1 边界回归: 原生头部按钮延迟水合自动从降级栏无缝升级，且控制字符/超大片段/macOS 纯文本打开符合安全边界', async (t) => {
-  // 1) 延迟水合无缝升级测试
   const { doc } = createRealisticDom();
   const conv = doc.createElement('div');
   conv.setAttribute('data-testid', 'conversation-view');
@@ -1029,7 +975,6 @@ test('P0/P1 边界回归: 原生头部按钮延迟水合自动从降级栏无缝
   assert.equal(li.childNodes[1].getAttribute('data-ag-cb-placement'), 'fallback-bar');
   assert.equal(li.childNodes[2], trailing);
 
-  // 随后宿主异步渲染出原生按钮组
   const actionsGroup = doc.createElement('div');
   const copyBtn = doc.createElement('button');
   copyBtn.textContent = 'Copy';
@@ -1043,7 +988,6 @@ test('P0/P1 边界回归: 原生头部按钮延迟水合自动从降级栏无缝
   assert.equal(actionsGroup.children[1], copyBtn);
   enhancer.dispose();
 
-  // 2) openCodeSnippetSafe 异常输入与 macOS 安全文本路径
   const tmpDir = makeTmpDir(t, 'acv-snippet-edge-');
   const emptyRes = await fileReveal.openCodeSnippetSafe({ content: '', ext: 'ps1' }, { snippetDir: tmpDir });
   assert.equal(emptyRes.ok, false);
@@ -1084,17 +1028,12 @@ test('P0/P1 边界回归: 原生头部按钮延迟水合自动从降级栏无缝
   assert.equal(macCalls[0].args[0], '-t', 'macOS 脚本类片段必须使用 open -t 以纯文本打开');
 });
 
-// ============================================================================
-// 5. 深度审查回归：左按钮避让、sr-only 防误判、collapse-bar 延迟升级、安全/磁盘零污染与真实 Chromium E2E
-// ============================================================================
-
 test('深度回归: 左侧折叠按钮头、包装层嵌套 header 与 sr-only/行数徽章不污染语言检测及正文提取', () => {
   const { doc } = createRealisticDom();
   const conv = doc.createElement('div');
   conv.setAttribute('data-testid', 'conversation-view');
   doc.body.appendChild(conv);
 
-  // 场景 1：header 左侧有折叠按钮，右侧有 @ 与 Copy 按钮
   const preLeftBtn = doc.createElement('pre');
   const surf1 = doc.createElement('div');
   surf1.className = 'md-code-surface';
@@ -1123,7 +1062,6 @@ test('深度回归: 左侧折叠按钮头、包装层嵌套 header 与 sr-only/�
   preLeftBtn.appendChild(surf1);
   conv.appendChild(preLeftBtn);
 
-  // 场景 2：无语言代码块，但动作组含 <span class="sr-only">Copy</span> 和 <span>3 lines</span>
   const preNoLang = doc.createElement('pre');
   const surf2 = doc.createElement('div');
   surf2.className = 'md-code-surface';
@@ -1168,23 +1106,19 @@ test('深度回归: 左侧折叠按钮头、包装层嵌套 header 与 sr-only/�
   });
   assert.equal(enhancer.enhanceAll(), 2);
 
-  // 场景 1 必须挂在右侧 rightGroup 内 @ 左侧，绝不插在左侧 foldBtn 前
   assert.equal(hdr1.children[0], leftGroup);
   assert.equal(rightGroup.children.length, 3);
   assert.equal(rightGroup.children[0].getAttribute('data-ag-cb-placement'), 'header');
   assert.equal(rightGroup.children[1], mentionBtn);
   assert.equal(rightGroup.children[2], copyBtn);
 
-  // 场景 2 穿透单子包装器 innerWrap 与 hdr2Inner，正确挂在 act2 内 copyBtn2 左侧
   assert.equal(act2.querySelector('[data-ag-cb-placement="header"]')?.nextSibling, copyBtn2);
 
-  // 保存场景 1 时正文提取不混入 header 的 powershell / @ / Copy 文本
   rightGroup.children[0].querySelector('[data-ag-cb-action="save"]').click();
   assert.equal(saved.length, 1);
   assert.equal(saved[0].code, 'Write-Host "clean body"');
   assert.equal(saved[0].ext, 'ps1');
 
-  // 保存场景 2 时扩展名为 .txt（不是 .copy / .3）
   act2.querySelector('[data-ag-cb-action="save"]').click();
   assert.equal(saved.length, 2);
   assert.equal(saved[1].ext, 'txt');
@@ -1196,7 +1130,6 @@ test('深度回归: 左侧折叠按钮头、包装层嵌套 header 与 sr-only/�
 test('深度回归: 长代码块原生 .md-code-surface 与折叠条双向共存，以及 collapse-bar 延迟水合无缝升级到 header', () => {
   const longLines = Array.from({ length: 18 }, (_, i) => `Write-Host "line ${i + 1}"`);
 
-  // 1) 原生头部就绪的长代码块：先折叠后增强 & 先增强后折叠，均保持头部图标 + 底部独立折叠条且零重复
   for (const collapseFirst of [true, false]) {
     const { doc, win } = createRealisticDom();
     const conv = doc.createElement('div');
@@ -1234,7 +1167,6 @@ test('深度回归: 长代码块原生 .md-code-surface 与折叠条双向共存
     collapseCtrl.dispose();
   }
 
-  // 2) 长代码块先因延迟水合走 fallback-bar -> 被折叠条吸收成 collapse-bar -> 随后原生头部按钮水合 -> 自动从折叠条升级迁移到原生头部
   {
     const { doc, win } = createRealisticDom();
     const conv = doc.createElement('div');
@@ -1276,7 +1208,6 @@ test('深度回归: 长代码块原生 .md-code-surface 与折叠条双向共存
     assert.equal(collapseBar.getAttribute('data-ag-code-collapse-bar'), 'true');
     assert.equal(collapseBar.querySelector('[data-ag-cb-bar="true"]')?.getAttribute('data-ag-cb-placement'), 'collapse-bar');
 
-    // 异步水合原生头部按钮组
     const actionsGroup = doc.createElement('div');
     const copyBtn = doc.createElement('button');
     copyBtn.textContent = 'Copy';
@@ -1295,7 +1226,6 @@ test('深度回归: 长代码块原生 .md-code-surface 与折叠条双向共存
 });
 
 test('深度安全回归: 测试态外部进程拦截且不拉起 OS 进程、Windows 盘符大小写保活、csv/xsl/xslt/xml 纯文本降级与多字节 UTF-8 上限校验', async (t) => {
-  // 1) 测试态严格拦截外部进程（保留 sanitized filePath 契约兼容既有 live-host/RSI 契约）
   const parentTmp = makeTmpDir(t, 'acv-snippet-no-io-');
   const blockedDir = path.join(parentTmp, 'blocked-snippets');
   const blockedExplicit = await fileReveal.openCodeSnippetSafe(
@@ -1316,7 +1246,6 @@ test('深度安全回归: 测试态外部进程拦截且不拉起 OS 进程、Wi
   assert.equal(blockedByEnv.extension, 'txt', '被拦截的可执行扩展名同样必须先降级为 .txt');
   assert.equal(blockedByEnv.downgradedExtension, true);
 
-  // 2) 空白片段与多字节 UTF-8 超限拦截（绝不写盘）
   const noWriteDir = path.join(parentTmp, 'must-not-write');
   const wsRes = await fileReveal.openCodeSnippetSafe({ content: '   \n\t  ', ext: 'ps1' }, { snippetDir: noWriteDir });
   assert.equal(wsRes.ok, false);
@@ -1331,7 +1260,6 @@ test('深度安全回归: 测试态外部进程拦截且不拉起 OS 进程、Wi
   assert.equal(utf8Over.error, 'invalid_or_oversized_snippet');
   assert.equal(fs.existsSync(noWriteDir), false);
 
-  // 3) csv / xsl / xslt / xml 片段在 Windows 均走纯文本编辑器（防 Excel DDE 公式执行与 XSLT 执行）
   const safeTmp = makeTmpDir(t, 'acv-snippet-data-text-');
   for (const activeExt of ['csv', 'xsl', 'xslt', 'xml']) {
     const calls = [];
@@ -1353,7 +1281,6 @@ test('深度安全回归: 测试态外部进程拦截且不拉起 OS 进程、Wi
     assert.equal(calls[0].cmd, 'notepad.exe', `Windows 下 ${activeExt} 代码片段必须走 notepad.exe 防止 Excel/XSLT 执行`);
   }
 
-  // openCodeBlockWithDefaultEditor 支持 payload.ext 并同样对 csv/xsl 强制纯文本
   {
     const calls = [];
     const res = await searchIndex.openCodeBlockWithDefaultEditor(
@@ -1371,14 +1298,12 @@ test('深度安全回归: 测试态外部进程拦截且不拉起 OS 进程、Wi
     assert.equal(calls[0].cmd, 'notepad.exe');
   }
 
-  // 4) Windows 盘符大小写差异下 cleanupCodeSnippetDir 仍精确保活 keepFilePath
   const caseTmp = makeTmpDir(t, 'acv-snippet-wincase-');
   const nowMs = Date.now();
   const f1 = path.join(caseTmp, 'snippet-1.txt');
   const f2 = path.join(caseTmp, 'snippet-2.txt');
   fs.writeFileSync(f1, 'one', 'utf8');
   fs.writeFileSync(f2, 'two', 'utf8');
-  // 故意令 keepFilePath 比另一文件更旧且盘符大小写翻转，验证即便超过 maxFiles=1 也不会误删 keepFilePath
   fs.utimesSync(f1, new Date(nowMs - 5000), new Date(nowMs - 5000));
   fs.utimesSync(f2, new Date(nowMs - 1000), new Date(nowMs - 1000));
   const flippedKeep = /^[A-Za-z]:/.test(f1)
@@ -1674,7 +1599,6 @@ test('真实 Chromium E2E: 紧致列表零换行劈裂、原生头部图标水�
 });
 
 test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点击异步错误无未捕获拒绝、且测试已注册到 run-tests.js', async (t) => {
-  // 1) 前后端语言 -> 扩展名映射完全一致（含 meter-file-reveal / command-palette-and-nav / meter-session-search-index 三端一致）
   for (const [lang, expectedExt] of Object.entries(fileReveal.CODE_SNIPPET_LANGUAGE_TO_EXT)) {
     assert.equal(
       cmdkMod.CODE_LANGUAGE_EXTENSIONS[lang],
@@ -1713,7 +1637,6 @@ test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点
     assert.equal(searchIndex.resolveCodeBlockExtension(inp), expected, `resolveCodeBlockExtension(${JSON.stringify(inp)})`);
   }
 
-  // 2) bindButtons 与 onRootClick 抽屉按钮在异步拒绝/同步抛错下均绝不冒泡 unhandledRejection
   const unhandled = [];
   const onUnhandled = (reason) => { unhandled.push(reason); };
   process.on('unhandledRejection', onUnhandled);
@@ -1756,7 +1679,6 @@ test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点
   assert.equal(editorCalls, 1);
   enhancer.dispose();
 
-  // 2b) 强制让 runAction('open-editor') 本身返回 rejected Promise（通过 now() 抛错）以及同步抛错 onSaveCodeBlock
   let syncSaveCalls = 0;
   let editorNowThrows = 0;
   const rejectEnhancer = cmdkMod.createCodeBlockEnhancer({
@@ -1783,7 +1705,6 @@ test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点
   assert.ok(editorNowThrows >= 2, 'save 与 open-editor 的 async rejection 均应真实触发并被捕获');
   rejectEnhancer.dispose();
 
-  // 2c) onRootClick 抽屉动作 (data-ag-artifact-save / data-ag-artifact-editor / data-ag-artifact-copy) 拒绝与抛错保护
   const artDom = createRealisticDom();
   let artSaveCalls = 0;
   let artCopyCalls = 0;
@@ -1838,7 +1759,6 @@ test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点
   assert.equal(unhandled.length, 0, 'bindButtons 与 onRootClick 注入桥接异步失败均绝不能产生 unhandledRejection');
   artCtrl.dispose();
 
-  // 3) 确认本测试文件已注册到 scripts/run-tests.js
   const runnerSrc = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'run-tests.js'), 'utf8');
   assert.ok(
     runnerSrc.includes("'tests/meter-code-block-quick-actions-fix.test.js'"),
@@ -1849,7 +1769,6 @@ test('收尾审查回归: 扩展名映射前后端一致(pwsh/bat/cmd 等)、点
 test('深挖边界回归: ext-only 透传、callOptions 覆盖、空白 ext 回退、null options 与 Windows 保留设备名及离树孤立降级栏清理', async (t) => {
   const tmpDir = makeTmpDir(t, 'acv-snippet-deep-edge-');
 
-  // 1) openCodeSnippetSafe: 空白 ext 正确回退到 language；null options 不崩溃；Windows 保留设备名 CON 安全前缀化
   const wsExtRes = await fileReveal.openCodeSnippetSafe(
     { content: 'Write-Host 1', ext: '   ', language: 'pwsh' },
     { snippetDir: tmpDir, blockedInTestMode: true }
@@ -1870,7 +1789,6 @@ test('深挖边界回归: ext-only 透传、callOptions 覆盖、空白 ext 回�
   assert.ok(!/^con\./i.test(reservedRes.fileName), `Windows 保留设备名不得裸用作文件名: ${reservedRes.fileName}`);
   assert.ok(reservedRes.filePath && fs.existsSync(reservedRes.filePath));
 
-  // openCodeBlockWithDefaultEditor: 空白 language 回退到 ext
   const idxCalls = [];
   const idxRes = await searchIndex.openCodeBlockWithDefaultEditor(
     { code: 'Write-Host 2', language: '   ', ext: 'pwsh' },
@@ -1886,7 +1804,6 @@ test('深挖边界回归: ext-only 透传、callOptions 覆盖、空白 ext 回�
   assert.equal(idxRes.openedAsText, true);
   assert.equal(idxCalls[0].cmd, 'notepad.exe');
 
-  // 2) controller.openCodeBlockWithEditor: 仅传 ext 时正确透传 .ps1；单次 callOptions.openCodeBlock 覆盖生效
   let snippetBridgeGot = null;
   let overrideGot = null;
   const ctrl = cmdkMod.createCommandPaletteAndNavController({
@@ -1909,7 +1826,6 @@ test('深挖边界回归: ext-only 透传、callOptions 覆盖、空白 ext 回�
   assert.equal(overrideGot.fileName, 'code-snippet-1700000000000.ps1');
   ctrl.dispose();
 
-  // 3) React 卸载 <pre> 后自动清理孤立的兄弟 fallback-bar 并释放离树引用
   const { doc } = createRealisticDom();
   const conv = doc.createElement('div');
   conv.setAttribute('data-testid', 'conversation-view');
@@ -1931,7 +1847,6 @@ test('深挖边界回归: ext-only 透传、callOptions 覆盖、空白 ext 回�
   assert.equal(orphanCandidate.getAttribute('data-ag-cb-placement'), 'fallback-bar');
   assert.equal(enhancer.isTrackedPre(pre), true);
 
-  // 模拟 React 移除 <pre>（但不了解我们插入的兄弟 fallback-bar）
   li.removeChild(pre);
   assert.equal(li.childNodes.length, 2, '移除 <pre> 瞬间兄弟 bar 暂留');
   enhancer.enhanceAll();

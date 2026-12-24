@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} dk",
   "sidebarRecent.relHour": "{n} sa",
   "sidebarRecent.relDay": "{n} g",
-  "sidebarRecent.relWeek": "{n} hf"
+  "sidebarRecent.relWeek": "{n} hf",
+  "cmdPalette.starGuideTip": "Bu mesajı yer imlerine eklemek için yıldıza tıklayın (tek seferlik ipucu)",
+  "cmdPalette.starGuideDismiss": "İpucunu kapat"
 }

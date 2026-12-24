@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n}分",
   "sidebarRecent.relHour": "{n}時間",
   "sidebarRecent.relDay": "{n}日",
-  "sidebarRecent.relWeek": "{n}週"
+  "sidebarRecent.relWeek": "{n}週",
+  "cmdPalette.starGuideTip": "星をクリックするとこのメッセージをブックマークできます（一度のみ表示）",
+  "cmdPalette.starGuideDismiss": "ガイドを閉じる"
 }

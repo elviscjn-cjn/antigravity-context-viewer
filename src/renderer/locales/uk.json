@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} хв",
   "sidebarRecent.relHour": "{n} год",
   "sidebarRecent.relDay": "{n} д",
-  "sidebarRecent.relWeek": "{n} тиж"
+  "sidebarRecent.relWeek": "{n} тиж",
+  "cmdPalette.starGuideTip": "Натисніть зірочку, щоб додати повідомлення в закладки (одноразова підказка)",
+  "cmdPalette.starGuideDismiss": "Закрити підказку"
 }

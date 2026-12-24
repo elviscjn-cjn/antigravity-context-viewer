@@ -609,7 +609,7 @@ test('renderContextSettingsUI renders real version tags, shows dynamic New only 
   assert.equal(autoCheckRow.querySelector('[data-ag-setting-ver="true"]').textContent, 'v0.8.0');
 
   const allNewBadgesAt1135 = root.querySelectorAll('[data-ag-setting-new="true"]');
-  assert.equal(allNewBadgesAt1135.length, 1);
+  assert.equal(allNewBadgesAt1135.length, 7);
 
   const allNativeRows = root.querySelectorAll('[id^="ag-ns-row-"], #ag-ns-quota-probe');
   for (const r of allNativeRows) {

@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n}p",
   "sidebarRecent.relHour": "{n}g",
   "sidebarRecent.relDay": "{n}ng",
-  "sidebarRecent.relWeek": "{n}t"
+  "sidebarRecent.relWeek": "{n}t",
+  "cmdPalette.starGuideTip": "Nhấp vào ngôi sao để đánh dấu tin nhắn này (gợi ý một lần)",
+  "cmdPalette.starGuideDismiss": "Đóng gợi ý"
 }

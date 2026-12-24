@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} мин",
   "sidebarRecent.relHour": "{n} ч",
   "sidebarRecent.relDay": "{n} д",
-  "sidebarRecent.relWeek": "{n} н"
+  "sidebarRecent.relWeek": "{n} н",
+  "cmdPalette.starGuideTip": "Нажмите на звезду, чтобы добавить сообщение в закладки (однократная подсказка)",
+  "cmdPalette.starGuideDismiss": "Закрыть подсказку"
 }

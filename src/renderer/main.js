@@ -9806,35 +9806,9 @@
         if (next && !fspRoot.hidden) {
           fspRoot.classList?.add?.('fsp-no-card-anim');
           lastDragFspLightSyncW = null;
-          const curFspW = Math.round(Number(fspRoot.clientWidth) || 0);
-          if (curFspW > 0 && fspRoot.style) {
-            fspRoot.style.width = `${curFspW}px`;
-            fspRoot.setAttribute?.('data-ag-drag-locked-w', 'true');
-          }
-          if (shadow && typeof shadow.getElementById === 'function' && !shadow.getElementById('ag-fsp-drag-freeze-style')) {
-            try {
-              const freezeSt = document.createElement('style');
-              freezeSt.id = 'ag-fsp-drag-freeze-style';
-              freezeSt.textContent = '#fsp-root.fsp-no-card-anim [data-ag-drag-offscreen="true"] { content-visibility: hidden !important; contain-intrinsic-size: auto 220px !important; pointer-events: none !important; }';
-              shadow.appendChild(freezeSt);
-            } catch { }
-          }
-          if (pEl && !pEl.hidden && typeof fspRoot.querySelectorAll === 'function') {
-            const viewTop = Number(pEl.scrollTop) || 0;
-            const viewH = Number(pEl.clientHeight) || 700;
-            const minY = viewTop - 160;
-            const maxY = viewTop + viewH + 160;
-            const fspCards = Array.from(fspRoot.querySelectorAll('.fsp-card, [data-fsp-card]') || []);
-            for (const c of fspCards) {
-              if (!c || c.hidden) continue;
-              const topPx = Number(c.offsetTop) || 0;
-              const hPx = Number(c.offsetHeight) || 200;
-              if (hPx > 0 && (topPx + hPx < minY || topPx > maxY)) {
-                c.setAttribute?.('data-ag-drag-offscreen', 'true');
-              } else {
-                c.removeAttribute?.('data-ag-drag-offscreen');
-              }
-            }
+          if (fspRoot.getAttribute?.('data-ag-drag-locked-w') === 'true' && fspRoot.style) {
+            fspRoot.style.width = '';
+            fspRoot.removeAttribute?.('data-ag-drag-locked-w');
           }
         } else {
           fspRoot.classList?.remove?.('fsp-no-card-anim');
@@ -9903,7 +9877,6 @@
     const fspRoot = el('fsp-root');
     if (fspRoot && !fspRoot.hidden) {
       fspRoot.classList?.add?.('fsp-no-card-anim');
-      if (wsActiveDragging) return;
       const nextW = Number(knownPluginW) || 0;
       if (nextW > 0) lastDragFspLightSyncW = nextW;
       try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: false }); } catch { }

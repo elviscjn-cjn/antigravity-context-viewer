@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} मि",
   "sidebarRecent.relHour": "{n} घं",
   "sidebarRecent.relDay": "{n} दि",
-  "sidebarRecent.relWeek": "{n} स"
+  "sidebarRecent.relWeek": "{n} स",
+  "cmdPalette.starGuideTip": "इस संदेश को बुकमार्क करने के लिए तारे पर क्लिक करें (एक बार का संकेत)",
+  "cmdPalette.starGuideDismiss": "संकेत बंद करें"
 }

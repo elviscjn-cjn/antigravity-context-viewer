@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} godz.",
   "sidebarRecent.relDay": "{n} d",
-  "sidebarRecent.relWeek": "{n} tyg."
+  "sidebarRecent.relWeek": "{n} tyg.",
+  "cmdPalette.starGuideTip": "Kliknij gwiazdkę, aby dodać tę wiadomość do zakładek (jednorazowa wskazówka)",
+  "cmdPalette.starGuideDismiss": "Zamknij wskazówkę"
 }

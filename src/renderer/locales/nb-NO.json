@@ -8082,5 +8082,7 @@
   "sidebarRecent.relMin": "{n} min",
   "sidebarRecent.relHour": "{n} t",
   "sidebarRecent.relDay": "{n} d",
-  "sidebarRecent.relWeek": "{n} u"
+  "sidebarRecent.relWeek": "{n} u",
+  "cmdPalette.starGuideTip": "Klikk på stjernen for å bokmerke denne meldingen (engangstips)",
+  "cmdPalette.starGuideDismiss": "Lukk tips"
 }
