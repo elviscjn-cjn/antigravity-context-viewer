@@ -8,7 +8,6 @@ const crypto = require('node:crypto');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 
-// 设置隔离环境：避免 tryHotInject 探测宿主真实端口超时
 const isolatedAppData = path.join(os.tmpdir(), 'ag-meter-isolated-appdata');
 fs.mkdirSync(isolatedAppData, { recursive: true });
 process.env.APPDATA = isolatedAppData;
@@ -35,9 +34,6 @@ const core = require('../lib/meter-core');
 
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
-/**
- * 辅助写入可写流并等待完全落盘
- */
 function writeStreamAsync(stream, chunk) {
   return new Promise((resolve, reject) => {
     stream.on('finish', resolve);
@@ -46,9 +42,6 @@ function writeStreamAsync(stream, chunk) {
   });
 }
 
-/**
- * 辅助函数：快速在临时目录生成一个合法的 mock ASAR
- */
 async function createMockHostAsar(dir, version = '0.1.0', utilsContent = null) {
   const rand = Math.random().toString(36).slice(2, 8);
   const src = path.join(dir, `mock-src-${version}-${rand}`);
@@ -71,22 +64,16 @@ function createWindow(url, storageManager, options) {
   return asarPath;
 }
 
-// ============================================================================
-// 问题 1 测试集：修复重新安装可能覆盖新版宿主的问题
-// ============================================================================
-
 test('安装安全性 1.1：宿主升级后重新安装，以新版宿主为打包基底，不覆盖降回旧版本', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-install-upgrade-'));
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = path.join(tmpDir, 'state');
 
   try {
-    // 1. 初始化旧版本宿主 0.1.0
     const targetAsar = path.join(tmpDir, 'app.asar');
     const v1Path = await createMockHostAsar(tmpDir, '0.1.0');
     fs.copyFileSync(v1Path, targetAsar);
 
-    // 2. 首次安装到 0.1.0
     const manifestV1 = await install({ path: targetAsar });
     const { inspectDiskModules, loadModulesConfig } = require('../lib/modules-config');
     const firstDisk = inspectDiskModules(targetAsar);
@@ -101,16 +88,13 @@ test('安装安全性 1.1：宿主升级后重新安装，以新版宿主为打�
     assert.ok(fs.existsSync(manifestV1.backup));
     assert.match(manifestV1.backup, /app-0\.1\.0-.*-base\.asar/);
 
-    // 3. 模拟宿主自身升级到 0.2.0（ASAR 内容被宿主更新覆盖）
     const v2Path = await createMockHostAsar(tmpDir, '0.2.0');
     fs.copyFileSync(v2Path, targetAsar);
     const hostV2Sha = sha256(fs.readFileSync(targetAsar));
     assert.notEqual(hostV2Sha, manifestV1.patchedSha256);
 
-    // 4. 用户再次运行安装
     const manifestV2 = await install({ path: targetAsar });
 
-    // 验证：必须基于 0.2.0 打包，记录版本必须是 0.2.0，且备份也是 0.2.0
     assert.equal(manifestV2.version, '0.2.0', '重新安装后记录的版本必须是新宿主版本 0.2.0');
     assert.match(manifestV2.backup, /app-0\.2\.0-.*-base\.asar/);
     const installedPkg = JSON.parse(builtinAsar.extractFile(targetAsar, 'package.json').toString('utf8'));
@@ -132,11 +116,9 @@ test('安装安全性 1.2：正常重新安装（当前文件匹配已知补丁�
     const v1Path = await createMockHostAsar(tmpDir, '0.1.0');
     fs.copyFileSync(v1Path, targetAsar);
 
-    // 首次安装
     const m1 = await install({ path: targetAsar });
     assert.equal(sha256(fs.readFileSync(targetAsar)), m1.patchedSha256);
 
-    // 第二次重装：当前 ASAR 匹配 m1.patchedSha256
     const m2 = await install({ path: targetAsar });
     assert.equal(m2.version, '0.1.0');
     assert.equal(sha256(fs.readFileSync(targetAsar)), m2.patchedSha256);
@@ -160,10 +142,8 @@ test('安装安全性 1.3：安装记录目标路径不同，不选用旧记录�
     fs.copyFileSync(v1Path, asarA);
     fs.copyFileSync(v2Path, asarB);
 
-    // 先安装到 A
     await install({ path: asarA });
 
-    // 随后安装到 B（不同路径）
     const mB = await install({ path: asarB });
     assert.equal(mB.version, '0.2.0', '安装到路径 B 时必须以 B 自身为基底，不得使用 A 的旧备份');
   } finally {
@@ -180,7 +160,6 @@ test('安装安全性 1.4：当前文件包含未知补丁痕迹且哈希不匹�
 
   try {
     const targetAsar = path.join(tmpDir, 'app.asar');
-    // 创建一个包含未知补丁痕迹的 mock utils
     const unknownUtils = `"use strict";
 function setupNodeWrapper(env) {
 }
@@ -193,7 +172,6 @@ function createWindow(url, storageManager, options) {
     fs.copyFileSync(asarPath, targetAsar);
     const beforeSha = sha256(fs.readFileSync(targetAsar));
 
-    // 执行安装，必须报错
     await assert.rejects(
       async () => { await install({ path: targetAsar }); },
       /当前 ASAR 包含未知的补丁修改痕迹且哈希不匹配安装记录/
@@ -215,7 +193,6 @@ test('安装安全性 1.5：接口签名不兼容时明确报错，保持原文�
 
   try {
     const targetAsar = path.join(tmpDir, 'app.asar');
-    // 缺少 setupNodeWrapper 标记
     const incompatibleUtils = `"use strict";
 function createWindow(url, storageManager, options) {
     void win.loadURL(url);
@@ -248,7 +225,6 @@ test('安装安全性 1.6：同版本不同安装目标的备份物理隔离，�
     const asarA = path.join(tmpDir, 'appA.asar');
     const asarB = path.join(tmpDir, 'appB.asar');
 
-    // 创建两份同为 0.1.0 但内部 utils 注释不同的 ASAR
     const utilsA = `"use strict";\n// Unique package A identifier\nfunction setupNodeWrapper(env) {}\nfunction createWindow(url, storageManager, options) {\n    void win.loadURL(url);\n}\n`;
     const utilsB = `"use strict";\n// Unique package B identifier\nfunction setupNodeWrapper(env) {}\nfunction createWindow(url, storageManager, options) {\n    void win.loadURL(url);\n}\n`;
 
@@ -265,23 +241,18 @@ test('安装安全性 1.6：同版本不同安装目标的备份物理隔离，�
     const origShaB = sha256(fs.readFileSync(asarB));
     assert.notEqual(origShaA, origShaB, 'A 和 B 的原始 ASAR 内容必须不同');
 
-    // 1. 先安装到 A
     const manifestA = await install({ path: asarA });
     assert.equal(manifestA.version, '0.1.0');
 
-    // 2. 接着安装到 B（同版本 0.1.0 但不同目标路径）
     const manifestB = await install({ path: asarB });
     assert.equal(manifestB.version, '0.1.0');
 
-    // 验证备份文件路径与名称已按目标路径隔离
     assert.notEqual(manifestA.backup, manifestB.backup, 'A 和 B 的 backup 路径必须物理隔离');
     assert.notEqual(manifestA.previousInstalledBackup, manifestB.previousInstalledBackup, 'A 和 B 的 previousInstalledBackup 必须物理隔离');
 
-    // 3. 执行 restore()，此时系统 manifest 记录的是 B
     const restoreRes = await restore();
     assert.equal(restoreRes.restored, asarB);
 
-    // 4. 关键验证：B 还原后内容必须严格等于 B 的原始包哈希，绝不等于 A 的原始包
     const restoredShaB = sha256(fs.readFileSync(asarB));
     assert.equal(restoredShaB, origShaB, 'B 还原后的内容必须严格等于 B 原始包');
     assert.notEqual(restoredShaB, origShaA, 'B 绝对不能被错误还原为 A 的内容');
@@ -291,10 +262,6 @@ test('安装安全性 1.6：同版本不同安装目标的备份物理隔离，�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
-
-// ============================================================================
-// 问题 2 测试集：修复卸载缺少当前文件归属校验的问题
-// ============================================================================
 
 test('卸载安全性 2.1：当前文件匹配 patchedSha256 且备份哈希正确时允许还原', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-restore-ok-'));
@@ -307,11 +274,9 @@ test('卸载安全性 2.1：当前文件匹配 patchedSha256 且备份哈希正�
     fs.copyFileSync(v1Path, targetAsar);
     const origSha = sha256(fs.readFileSync(targetAsar));
 
-    // 安装
     const manifest = await install({ path: targetAsar });
     assert.notEqual(sha256(fs.readFileSync(targetAsar)), origSha);
 
-    // 卸载还原
     const res = await restore();
     assert.equal(res.restored, targetAsar);
     assert.equal(sha256(fs.readFileSync(targetAsar)), origSha, '还原后文件哈希必须恢复为原始备份哈希');
@@ -364,11 +329,9 @@ test('卸载安全性 2.2：当前文件已经等于目标备份时，幂等返�
     fs.copyFileSync(v1Path, targetAsar);
     await install({ path: targetAsar });
 
-    // 第一次还原
     const res1 = await restore();
     assert.equal(res1.alreadyRestored, undefined);
 
-    // 第二次重复还原：幂等返回
     const res2 = await restore();
     assert.equal(res2.alreadyRestored, true, '已还原状态下再次卸载必须幂等成功');
   } finally {
@@ -389,18 +352,15 @@ test('卸载安全性 2.3：宿主已升级或文件被外部改变后，拒绝�
     fs.copyFileSync(v1Path, targetAsar);
     await install({ path: targetAsar });
 
-    // 模拟宿主在此期间升级了（文件内容变为新版本 0.2.0）
     const v2Path = await createMockHostAsar(tmpDir, '0.2.0');
     fs.copyFileSync(v2Path, targetAsar);
     const upgradedSha = sha256(fs.readFileSync(targetAsar));
 
-    // 尝试执行 restore，必须被拒绝！
     await assert.rejects(
       async () => { await restore(); },
       /已被宿主升级、第三方补丁或其他操作改变.*拒绝覆盖还原以保护宿主文件/
     );
 
-    // 校验文件保持未被破坏
     assert.equal(sha256(fs.readFileSync(targetAsar)), upgradedSha, '拒绝覆盖后宿主新文件未被篡改');
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
@@ -420,7 +380,6 @@ test('卸载安全性 2.4：备份文件被损坏时拒绝还原，不修改当�
     fs.copyFileSync(v1Path, targetAsar);
     const m = await install({ path: targetAsar });
 
-    // 破坏所有备份文件
     if (m.backup && fs.existsSync(m.backup)) fs.writeFileSync(m.backup, 'corrupted backup');
     if (m.previousInstalledBackup && fs.existsSync(m.previousInstalledBackup)) fs.writeFileSync(m.previousInstalledBackup, 'corrupted backup');
     const currentSha = sha256(fs.readFileSync(targetAsar));
@@ -449,23 +408,18 @@ test('安装异常恢复 1.7：当前文件包含补丁痕迹且哈希与清单�
     fs.copyFileSync(v1Path, targetAsar);
     const origSha = sha256(fs.readFileSync(targetAsar));
 
-    // 1. 初次正常安装
     const m1 = await install({ path: targetAsar });
     assert.equal(m1.originalSha256, origSha);
 
-    // 2. 模拟文件被外部二次改动（例如热更新或重新打补丁），导致当前文件哈希与清单中的 patchedSha256 脱节
-    // 但内部依旧保留着本插件的补丁痕迹
     fs.appendFileSync(targetAsar, '\n');
 
     const desyncedSha = sha256(fs.readFileSync(targetAsar));
     assert.notEqual(desyncedSha, m1.patchedSha256, '模拟文件哈希已与安装清单脱节');
 
-    // 3. 再次运行安装：安装器必须能够自动识别该脱节状态，并通过校验匹配的官方原版备份安全重新注入！
     const m2 = await install({ path: targetAsar });
     assert.equal(m2.originalSha256, origSha, '重新安装必须继承并核验原版备份');
     assert.notEqual(m2.patchedSha256, desyncedSha, '必须生成新的合法补丁哈希');
 
-    // 验证重新注入后的文件包含合法补丁
     const newUtils = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     assert.ok(newUtils.includes('installContextMeter(win)'));
   } finally {
@@ -486,18 +440,14 @@ test('卸载异常恢复 2.5：当前文件包含补丁痕迹且哈希与清单�
     fs.copyFileSync(v1Path, targetAsar);
     const origSha = sha256(fs.readFileSync(targetAsar));
 
-    // 1. 初次正常安装
     const m1 = await install({ path: targetAsar });
 
-    // 2. 模拟文件哈希脱节但包含补丁痕迹
     fs.appendFileSync(targetAsar, '\n');
 
-    // 3. 运行 restore --force：必须能够将文件完整还原为官方原版！
     const res = await restore({ path: targetAsar, force: true });
     assert.equal(sha256(fs.readFileSync(targetAsar)), origSha, '必须成功还原为官方纯净原版');
     assert.equal(res.restored, targetAsar);
 
-    // 4. 重复卸载：幂等返回 alreadyRestored
     const res2 = await restore({ path: targetAsar, force: true });
     assert.equal(res2.alreadyRestored, true, '自愈后再次卸载必须幂等成功');
   } finally {
@@ -507,15 +457,11 @@ test('卸载异常恢复 2.5：当前文件包含补丁痕迹且哈希与清单�
   }
 });
 
-// ============================================================================
-// 问题 4 & 3 测试集：更新入口来源校验、受控重定向与异步子进程执行
-// ============================================================================
-
 test('更新安全 4.1：渲染层传入伪造下载 URL 被完全忽略，强制向官方固定仓库 API 查询', async () => {
   let queriedUrl = null;
   const mockFetcher = async (url) => {
     queriedUrl = url;
-    return JSON.stringify([]); // 空版本列表
+    return JSON.stringify([]);
   };
 
   const maliciousOptions = {
@@ -541,7 +487,6 @@ test('更新安全 4.2：资产文件名校验（官方标准无 v 前缀与带 
   const osName = process.platform === 'win32' ? 'windows' : (process.platform === 'darwin' ? 'darwin' : 'linux');
   const archName = (process.arch === 'x64' || process.arch === 'amd64') ? 'amd64' : 'arm64';
 
-  // 1. 非法文件名
   const badAssetName = 'custom-backdoor.zip';
   const mockFetcherBad = async (url) => {
     return JSON.stringify([{
@@ -557,7 +502,6 @@ test('更新安全 4.2：资产文件名校验（官方标准无 v 前缀与带 
   assert.equal(resBad.ok, false);
   assert.match(resBad.error, /不符合官方命名规范|未提供对应系统架构资产/);
 
-  // 2. 带 v 前缀的兼容包名：能通过包名校验（进入后续校验）
   const legacyPkgName = `antigravity-context-viewer_v0.9.0_${osName}_${archName}.zip`;
   const mockFetcherLegacy = async (url) => {
     return JSON.stringify([{
@@ -612,7 +556,6 @@ test('更新安全 4.5：checksums.txt 缺失哈希记录或哈希不匹配时�
   const archName = (process.arch === 'x64' || process.arch === 'amd64') ? 'amd64' : 'arm64';
   const pkgName = `antigravity-context-viewer_0.9.0_${osName}_${archName}.zip`;
 
-  // 1. checksums.txt 缺少对应记录
   const mockFetcherMissingSha = async (url, opts = {}) => {
     if (url.endsWith('/releases')) {
       return JSON.stringify([{
@@ -638,7 +581,6 @@ test('更新安全 4.5：checksums.txt 缺失哈希记录或哈希不匹配时�
   assert.equal(res1.ok, false);
   assert.match(res1.error, /未找到合法的 64 位 SHA-256 校验记录/);
 
-  // 2. 哈希不匹配
   const mockFetcherWrongSha = async (url, opts = {}) => {
     if (url.endsWith('/releases')) {
       return JSON.stringify([{
@@ -652,7 +594,6 @@ test('更新安全 4.5：checksums.txt 缺失哈希记录或哈希不匹配时�
     }
     if (opts.streamTo) {
       if (url.endsWith('checksums.txt')) {
-        // 提供一个错误的哈希
         await writeStreamAsync(opts.streamTo, `0000000000000000000000000000000000000000000000000000000000000000  ${pkgName}\n`);
       } else {
         await writeStreamAsync(opts.streamTo, 'mock-content');
@@ -711,14 +652,12 @@ test('更新安全 4.6：模拟慢速 I/O 延迟打开写入流配合网络请�
 });
 
 test('子进程更新 3.1：运行时解析区分 Node 与 Electron 运行环境', () => {
-  // 1. 模拟非 Electron 环境
   const prevElectronVer = process.versions.electron;
   delete process.versions.electron;
   const nodeRuntime = resolveNodeRuntime();
   assert.equal(nodeRuntime.isElectron, false);
   assert.equal(nodeRuntime.env.ELECTRON_RUN_AS_NODE, undefined);
 
-  // 2. 模拟 Electron 环境
   process.versions.electron = '32.1.0';
   try {
     const electronRuntime = resolveNodeRuntime();
@@ -741,15 +680,12 @@ test('子进程更新 3.2：防重复点击并发控制', async () => {
     return JSON.stringify([]);
   };
 
-  // 启动第一个更新
   const p1 = applyUpdateAsync({ version: '0.9.0', currentVersion: '0.8.10', _requestGithubUrl: slowFetcher });
 
-  // 在 p1 尚未完成时，并发调用 p2
   const res2 = await applyUpdateAsync({ version: '0.9.0', currentVersion: '0.8.10', _requestGithubUrl: slowFetcher });
   assert.equal(res2.ok, false);
   assert.match(res2.error, /更新任务正在执行中，请勿重复操作/);
 
-  // 释放 p1
   releaseQueryPromiseResolve();
   await p1;
 });
@@ -817,7 +753,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
     _extractZip: mockExtractZip
   };
 
-  // 1. 解压后缺少 cli.js：终止安装并报错
   const mockExtractNoCli = async (zipPath, extractDir) => ({ status: 0 });
   const resNoCli = await applyUpdateAsync({
     ...updateOptions,
@@ -826,7 +761,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.equal(resNoCli.ok, false);
   assert.match(resNoCli.error, /缺少 cli\.js/);
 
-  // 2. 覆盖断言一：执行期间事件循环不阻塞（eventLoopTicked === true）
   let eventLoopTicked = false;
   setImmediate(() => { eventLoopTicked = true; });
   const spawnerNormal = createMockSpawner(0, '✅ ASAR 持久化注入完成\n✅ 运行中窗口热挂载状态: 已即时生效（无需重启）\n', '', 25);
@@ -837,7 +771,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.equal(resNormal.ok, true);
   assert.equal(eventLoopTicked, true, '子进程异步执行期间 Node 事件循环绝不阻塞');
 
-  // 3. 覆盖断言二：非零退出码返回错误
   const spawnerFail = createMockSpawner(1, '', '磁盘空间不足，写入失败', 10);
   const resFail = await applyUpdateAsync({
     ...updateOptions,
@@ -846,7 +779,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.equal(resFail.ok, false);
   assert.match(resFail.error, /热安装执行失败: 磁盘空间不足，写入失败/);
 
-  // 4. 覆盖断言三：超时触发 kill 并返回超时错误，等待子进程 close 后安全清理
   let childKillCalled = false;
   const spawnerTimeout = (runtime, args, options) => {
     const ee = new EventEmitter();
@@ -867,7 +799,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.match(resTimeout.error, /更新安装子进程执行超时 \(30ms\)/);
   assert.equal(childKillCalled, true, '超时必须触发 child.kill');
 
-  // 5. 覆盖断言四：liveInjected 为 true 与 false 的精确解析与临时目录清理
   const spawnerLiveTrue = createMockSpawner(0, '✅ ASAR 持久化注入完成\n✅ 运行中窗口热挂载状态: 已即时生效（无需重启）\n', '', 10);
   const resTrue = await applyUpdateAsync({
     ...updateOptions,
@@ -884,7 +815,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.equal(resFalse.ok, true);
   assert.equal(resFalse.liveInjected, false, '未包含即时生效提示时 liveInjected 为 false');
 
-  // 6. 验证子进程参数包含记录的自定义安装路径 --path（问题 3）
   let capturedArgs = null;
   const spawnerInspectArgs = (runtime, args, options) => {
     capturedArgs = args;
@@ -902,10 +832,6 @@ test('子进程更新 3.3：异步子进程非阻塞、超时、非零退出码�
   assert.ok(capturedArgs.includes('--path'));
   assert.equal(capturedArgs[capturedArgs.indexOf('--path') + 1], targetPath);
 });
-
-// ============================================================================
-// 问题 5 测试集：修复无法检查更新却显示“最新”的问题
-// ============================================================================
 
 function setupRendererHarness() {
   const elements = new Map();
@@ -1000,10 +926,8 @@ function setupRendererHarness() {
 
 test('界面状态 5.1：缺少 checkUpdate 桥接时显示 (更新不可用)，不应显示最新', async () => {
   const h = setupRendererHarness();
-  // 移除 checkUpdate 桥接
   delete h.sandbox.window.contextMeterAPI.checkUpdate;
 
-  // 点击检查更新按钮
   h.elements.get('btn-check-update').click();
   await h.flush();
 
@@ -1022,7 +946,6 @@ test('界面状态 5.1：缺少 checkUpdate 桥接时显示 (更新不可用)，
 test('界面状态 5.2：checkUpdate 返回 null、ok:false 或抛出异常时显示 (检查失败)，不应显示最新', async () => {
   const h = setupRendererHarness();
 
-  // 1. 测试返回 null
   h.sandbox.window.contextMeterAPI.checkUpdate = async () => null;
   h.elements.get('btn-check-update').click();
   await h.flush();
@@ -1030,7 +953,6 @@ test('界面状态 5.2：checkUpdate 返回 null、ok:false 或抛出异常时�
   assert.doesNotMatch(h.elements.get('up-pop-ver').textContent, /最新/);
   assert.equal(h.elements.get('btn-apply-update').style.display, 'none');
 
-  // 2. 测试返回 ok: false（重置 popover 避免触发 toggle 关闭）
   h.elements.get('update-popover').style.display = 'none';
   h.sandbox.window.contextMeterAPI.checkUpdate = async () => ({ ok: false, error: '网络连接超时' });
   h.elements.get('btn-check-update').click();
@@ -1039,7 +961,6 @@ test('界面状态 5.2：checkUpdate 返回 null、ok:false 或抛出异常时�
   assert.match(h.elements.get('up-pop-body').textContent, /网络连接超时/);
   assert.doesNotMatch(h.elements.get('up-pop-ver').textContent, /最新/);
 
-  // 3. 测试抛出异常
   h.elements.get('update-popover').style.display = 'none';
   h.sandbox.window.contextMeterAPI.checkUpdate = async () => { throw new Error('ERR_CONNECTION_REFUSED'); };
   h.elements.get('btn-check-update').click();
@@ -1111,20 +1032,16 @@ test('界面状态 5.5：应用更新文案区分热注入即时生效与需重�
   h.elements.get('btn-check-update').click();
   await h.flush();
 
-  // 点击更新按钮
   h.elements.get('btn-apply-update').click();
   await h.flush();
 
-  // 验证仅传版本标识
   assert.equal(appliedPayload.version, '0.8.1');
   assert.equal(appliedPayload.release, undefined, '不能传递外部 release 资产对象');
 
-  // liveInjected 为 false，必须提示需重启生效，绝不假称已热注入
   const statusEl = h.elements.get('up-pop-status');
   assert.match(statusEl.textContent, /需完全重启 Antigravity 后生效/);
   assert.doesNotMatch(statusEl.textContent, /已完成热注入即时生效/);
 
-  // 再次测试 liveInjected 为 true
   h.sandbox.window.contextMeterAPI.applyUpdate = async () => ({
     ok: true,
     diskInstalled: true,
@@ -1170,7 +1087,6 @@ test('界面状态 5.6：在线更新完成后再次检查更新呈现已是最�
     version: currentVer
   });
 
-  // 1. 首次检查并应用更新
   h.elements.get('btn-check-update').click();
   await h.flush();
   h.elements.get('btn-apply-update').click();
@@ -1182,7 +1098,6 @@ test('界面状态 5.6：在线更新完成后再次检查更新呈现已是最�
   const dot = h.elements.get('update-badge-dot');
   const pop = h.elements.get('update-popover');
 
-  // 2. 前后端版本均已对齐后弹窗关闭，用户再次主动触发“检查更新”
   pop.style.display = 'none';
   h.elements.get('btn-check-update').click();
   await h.flush();
@@ -1208,18 +1123,15 @@ test('界面状态 5.7：汉化状态检测在随后面板打开时即时自愈�
   const badge = h.elements.get('chinese-badge');
   const toggleBtn = h.elements.get('btn-toggle-chinese');
 
-  // 1. 初始展开抽屉，由于此时宿主尚未翻译，显示待重启
   toggleBtn.click();
   await h.flush();
   assert.match(badge.textContent, /待重启应用中文/);
 
-  // 2. 模拟随后宿主汉化完成（注入运行时数据）
   h.sandbox.window.__AGY_I18N_DATA__ = { loaded: true };
 
-  // 3. 用户再次进入面板或展开抽屉，验证自动即时自愈为已生效
-  toggleBtn.click(); // 收起
+  toggleBtn.click();
   await h.flush();
-  toggleBtn.click(); // 再次展开，触发即时刷新
+  toggleBtn.click();
   await h.flush();
 
   assert.match(badge.textContent, /当前是中文客户端/);
@@ -1229,7 +1141,6 @@ test('界面状态 5.7：汉化状态检测在随后面板打开时即时自愈�
 test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定失败返回 false，无异常时返回 true', async () => {
   const http = require('node:http');
 
-  // 解码客户端发来的 WebSocket 文本帧
   function decodeWsFrame(buf) {
     if (buf.length < 2) return null;
     let len = buf[1] & 0x7f;
@@ -1261,7 +1172,6 @@ test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定�
     };
   }
 
-  // 构造发送给客户端的 WebSocket 文本帧
   function encodeWsText(text) {
     const payload = Buffer.from(text, 'utf8');
     let header;
@@ -1357,18 +1267,15 @@ test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定�
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
 
-  // 写入 DevToolsActivePort 文件
   const portDir = path.join(tmpDir, 'Antigravity');
   fs.mkdirSync(portDir, { recursive: true });
   fs.writeFileSync(path.join(portDir, 'DevToolsActivePort'), `${port}\n/devtools/browser/mock\n`);
 
   try {
-    // 1. 模拟 CDP 返回 exceptionDetails：tryHotInject 必须返回 false
     mockReturnException = true;
     const failRes = await tryHotInject();
     assert.equal(failRes, false, '当 CDP 返回 exceptionDetails 时，tryHotInject 必须判定注入失败并返回 false');
 
-    // 2. 模拟 CDP 正常无异常：tryHotInject 返回 true
     mockReturnException = false;
     const okRes = await tryHotInject();
     assert.equal(okRes, true, '当 CDP 执行无异常时，tryHotInject 必须返回 true');
@@ -1386,10 +1293,6 @@ test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
-
-// ============================================================================
-// 专项复核测试集：识别误覆盖、保护无关内容、防跨版本回退与失败恢复
-// ============================================================================
 
 test('专项复核 1：同版本不同构建与第三方修改并存（必须保留第三方代码，不应误丢弃）', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-preserve-third-party-'));
@@ -1411,16 +1314,12 @@ function createWindow(url, storageManager, options) {
     const hostPath = await createMockHostAsar(tmpDir, '2.31.2', thirdPartyUtils);
     fs.copyFileSync(hostPath, targetAsar);
 
-    // 1. 初次安装
     await install({ path: targetAsar });
 
-    // 2. 模拟文件哈希微变（脱节）但带有第三方修改与旧插件痕迹
     fs.appendFileSync(targetAsar, '\n');
 
-    // 3. 再次运行安装（重装升级）
     await install({ path: targetAsar });
 
-    // 4. 断言：第三方修改必须完好保留！
     const resUtils = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     assert.ok(resUtils.includes('Third-Party Custom Localization Patch v2'), '必须完整保留第三方的自定义注释');
     assert.ok(resUtils.includes('globalThis.__customChineseLocalization = true;'), '必须完整保留第三方定义的全局变量');
@@ -1440,13 +1339,11 @@ test('专项复核 2：新版宿主仍含插件痕迹（不应宿主版本意外
 
   try {
     const targetAsar = path.join(tmpDir, 'app.asar');
-    // 1. 在旧版宿主 2.30.0 上安装本插件，留下 2.30.0 的备份
     const v1Path = await createMockHostAsar(tmpDir, '2.30.0');
     fs.copyFileSync(v1Path, targetAsar);
     const m1 = await install({ path: targetAsar });
     assert.equal(m1.version, '2.30.0');
 
-    // 2. 宿主跨版本升级到了 2.31.2，外部操作残留了插件痕迹
     const v2ResidualUtils = `"use strict";
 function setupNodeWrapper(env) {}
 function createWindow(url, storageManager, options) {
@@ -1457,7 +1354,6 @@ function createWindow(url, storageManager, options) {
     const v2Path = await createMockHostAsar(tmpDir, '2.31.2', v2ResidualUtils);
     fs.copyFileSync(v2Path, targetAsar);
 
-    // 3. 执行安装：必须基于当前 2.31.2 打包，严禁将宿主版本回退为旧备份 2.30.0！
     const m2 = await install({ path: targetAsar });
     assert.equal(m2.version, '2.31.2', '宿主版本必须继承当前宿主 2.31.2，绝不能回退为旧备份 2.30.0');
     const installedPkg = JSON.parse(builtinAsar.extractFile(targetAsar, 'package.json').toString('utf8'));
@@ -1484,7 +1380,6 @@ test('专项复核 3：当前文件不含插件但清单陈旧（卸载时必须
     fs.copyFileSync(cleanHost, targetAsar);
     const cleanSha = sha256(fs.readFileSync(targetAsar));
 
-    // 执行卸载：必须拒绝覆盖，保护用户的新文件！
     await assert.rejects(
       async () => { await restore({ path: targetAsar }); },
       /拒绝覆盖还原以保护宿主文件/
@@ -1508,13 +1403,11 @@ test('专项复核 4：外部备份属于不同版本或无效（--backup 严格
     fs.copyFileSync(vHost, targetAsar);
     const beforeSha = sha256(fs.readFileSync(targetAsar));
 
-    // 1. 传入不存在的文件路径
     await assert.rejects(
       async () => { await install({ path: targetAsar, backup: path.join(tmpDir, 'nonexistent.asar') }); },
       /指定的 --backup 文件不存在或无效/
     );
 
-    // 2. 传入版本不匹配的备份 (2.30.0 vs 2.31.2)
     const mismatchedBackup = await createMockHostAsar(tmpDir, '2.30.0');
     await assert.rejects(
       async () => { await install({ path: targetAsar, backup: mismatchedBackup }); },
@@ -1722,7 +1615,6 @@ test('三模块组合验证 10：单模块、双模块、三模块按需开启�
     const { TAGS, validateSyntax } = require('../lib/modular-installer');
     const { loadModulesConfig, saveModulesConfig, testProxyHealth } = require('../lib/modules-config');
 
-    // 1. 初始状态：仅安装上下文模块 (ContextMeter)，显式指定 pureMeterOnly
     const m1 = await install({ path: targetAsar, pureMeterOnly: true, modules: { meter: { enabled: true }, chinese: { enabled: false }, proxy: { enabled: false } } });
     let u1 = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     let p1 = builtinAsar.extractFile(targetAsar, 'dist/preload.js').toString('utf8');
@@ -1734,7 +1626,6 @@ test('三模块组合验证 10：单模块、双模块、三模块按需开启�
     assert.ok(validateSyntax(u1, 'dist/utils.js'));
     assert.ok(validateSyntax(p1, 'dist/preload.js'));
 
-    // 2. 独立增量启用免 TUN 代理模块
     await install({ path: targetAsar, injectChinese: false, modules: { proxy: { enabled: true, proxyUrl: 'http://127.0.0.1:9999' } } });
     let u2 = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     assert.ok(u2.includes(TAGS.PROXY_START), '免 TUN 代理成对标记必须成功注入');
@@ -1742,7 +1633,6 @@ test('三模块组合验证 10：单模块、双模块、三模块按需开启�
     assert.ok(u2.includes(TAGS.METER_UTILS_START), '原上下文模块必须完好保留');
     assert.ok(validateSyntax(u2, 'dist/utils.js'));
 
-    // 3. 独立增量启用汉化模块（三模块同时启用）
     await install({ path: targetAsar, modules: { chinese: { enabled: true } } });
     let u3 = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     let p3 = builtinAsar.extractFile(targetAsar, 'dist/preload.js').toString('utf8');
@@ -1752,7 +1642,6 @@ test('三模块组合验证 10：单模块、双模块、三模块按需开启�
     assert.ok(validateSyntax(u3, 'dist/utils.js'));
     assert.ok(validateSyntax(p3, 'dist/preload.js'));
 
-    // 4. 独立关闭免 TUN 模块并原位清洗标记
     await install({ path: targetAsar, injectProxy: false, modules: { proxy: { enabled: false } } });
     let u4 = builtinAsar.extractFile(targetAsar, 'dist/utils.js').toString('utf8');
     let p4 = builtinAsar.extractFile(targetAsar, 'dist/preload.js').toString('utf8');
@@ -1761,14 +1650,12 @@ test('三模块组合验证 10：单模块、双模块、三模块按需开启�
     assert.ok(p4.includes(TAGS.CHINESE_START), '关闭免 TUN 模块时，汉化模块必须完好保留');
     assert.ok(validateSyntax(u4, 'dist/utils.js'));
 
-    // 5. 独立关闭汉化模块并原位清洗标记
     await install({ path: targetAsar, injectProxy: false, injectChinese: false, modules: { chinese: { enabled: false } } });
     let p5 = builtinAsar.extractFile(targetAsar, 'dist/preload.js').toString('utf8');
     assert.equal(p5.includes(TAGS.CHINESE_START), false, '汉化模块清洗后，其标记与代码必须被干净移除');
     assert.ok(p5.includes(TAGS.METER_PRELOAD_START), '关闭汉化模块时，上下文模块必须完好保留');
     assert.ok(validateSyntax(p5, 'dist/preload.js'));
 
-    // 6. 代理健康分层检测断言
     const invalidRes = await testProxyHealth('not_a_valid_url');
     assert.equal(invalidRes.configValid, false);
     assert.match(invalidRes.error, /格式错误/);
@@ -1795,7 +1682,6 @@ test('专项复核 11：restore 原位卸载写入目标时发生 I/O 异常时�
     fs.copyFileSync(v1Path, targetAsar);
     await install({ path: targetAsar });
 
-    // 增加第三方修改使其进入原位解构卸载路径
     const staging = path.join(tmpDir, 'staging-mod');
     fs.mkdirSync(staging);
     builtinAsar.extractAll(targetAsar, staging);
@@ -1805,7 +1691,6 @@ test('专项复核 11：restore 原位卸载写入目标时发生 I/O 异常时�
 
     const beforeRestoreSha = sha256(fs.readFileSync(targetAsar));
 
-    // Mock: 模拟在将原位清洗后的文件写回目标时抛出 I/O 错误（兼容 renameSync 与 copyFileSync 两种替换路径）
     const origCopy = fs.copyFileSync;
     const origRename = fs.renameSync;
     let didThrow = false;
@@ -1830,7 +1715,6 @@ test('专项复核 11：restore 原位卸载写入目标时发生 I/O 异常时�
         /Simulated disk full or I\/O failure while writing restored ASAR/
       );
 
-      // 断言：必须真实从快照回滚，目标文件完整保留原状，绝不留下损坏文件！
       const afterRestoreSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterRestoreSha, beforeRestoreSha, '原位卸载写入失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
@@ -1864,7 +1748,6 @@ test('专项复核 12：restore 原位卸载替换成功后写清单失败时的
 
     const beforeRestoreSha = sha256(fs.readFileSync(targetAsar));
 
-    // Mock: 模拟在写回 targetAsar 成功后，写入 installation.json 失败
     const origWriteFile = fs.writeFileSync;
     fs.writeFileSync = (p, data, opt) => {
       if (typeof p === 'string' && p.endsWith('installation.json')) {
@@ -1879,7 +1762,6 @@ test('专项复核 12：restore 原位卸载替换成功后写清单失败时的
         /Simulated disk full while updating installation.json during restore/
       );
 
-      // 断言：写清单失败后必须自动回滚目标文件，确保文件与清单不脱节
       const afterRestoreSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterRestoreSha, beforeRestoreSha, '卸载写清单失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
@@ -1904,29 +1786,24 @@ test('专项复核 13：汉化与三模块重复安装、资源缺失防护与�
 
     const { TAGS, validateSyntax, generateChinesePreloadCode } = require('../lib/modular-installer');
 
-    // 1. 静态代码审查断言：源码中绝对不残留作者本地绝对开发路径
     const installSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'install.js'), 'utf8');
     assert.equal(installSrc.includes('D:\\AI_plugin'), false, 'install.js 严禁包含作者绝对开发路径');
     const restoreSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'restore.js'), 'utf8');
     assert.equal(restoreSrc.includes('D:\\AI_plugin'), false, 'restore.js 严禁包含作者绝对开发路径');
 
-    // 2. 首次安装带汉化与代理
     await install({ path: targetAsar, modules: { meter: { enabled: true }, chinese: { enabled: true }, proxy: { enabled: true } } });
     const p1 = builtinAsar.extractFile(targetAsar, 'dist/preload.js').toString('utf8');
     assert.ok(p1.includes(TAGS.CHINESE_START), '首次安装汉化标记必须存在');
 
-    // 3. 重复执行带汉化的安装：必须平滑通过，绝不能因 dist/i18n 未在 allowedChanges 而崩溃
     await assert.doesNotReject(async () => {
       await install({ path: targetAsar, modules: { meter: { enabled: true }, chinese: { enabled: true }, proxy: { enabled: true } } });
     }, '同版本或已有 i18n 资源存在时重新安装必须平滑通过');
 
-    // 4. 原位解构卸载：必须同时清洗 dist/i18n 资源
     await restore({ path: targetAsar });
     const entriesAfterRestore = builtinAsar.listPackage(targetAsar);
     assert.equal(entriesAfterRestore.includes('/dist/i18n/zh-CN.json'), false, '原位解构卸载后 dist/i18n 必须被干净移除');
     assert.equal(entriesAfterRestore.includes('/dist/i18n/i18n-runtime.js'), false, '原位解构卸载后 i18n-runtime.js 必须被移除');
 
-    // 5. 校验 preload 汉化注入代码门禁语法
     const dummyDict = '{"exact":{}}';
     const dummyRuntime = 'console.log("rt");';
     const code = generateChinesePreloadCode(dummyDict, dummyRuntime);
@@ -1953,7 +1830,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     const { handleToggleModule, handleModulesStatus } = require('../lib/meter-main');
     const { TAGS } = require('../lib/modular-installer');
 
-    // 0. 权威版本一致性断言：模块配置 PROJECT_VERSION 必须严格等于 package.json 版本
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
     assert.equal(PROJECT_VERSION, pkg.version, 'PROJECT_VERSION 必须与 package.json 绝对一致');
 
@@ -1963,10 +1839,8 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
       }
     };
 
-    // 1. 模拟未注入任何扩展模块的宿主环境（显式指定 pureMeterOnly）
     await install({ path: targetAsar, pureMeterOnly: true, modules: { meter: { enabled: true }, chinese: { enabled: false }, proxy: { enabled: false } } });
     
-    // 检查磁盘初始状态
     const initDisk = inspectDiskModules(targetAsar);
     assert.equal(initDisk.chinese, false, '初始磁盘 preload 未注入汉化代码');
     assert.equal(initDisk.chineseReady, false);
@@ -1977,7 +1851,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     assert.equal(status1.data.modules.chinese.enabled, false);
     assert.equal(status1.disk.chinese, false);
 
-    // 2. 首次明确启用汉化时写入隔离宿主，重启前保留原运行状态。
     const firstEnable = await handleToggleModule(fakeEvent, 'chinese', true, { asarPath: targetAsar });
     assert.equal(firstEnable.ok, true, firstEnable.error);
     assert.equal(firstEnable.status, 'config_toggled');
@@ -1986,7 +1859,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     assert.equal(firstEnable.restartRequired, true);
     assert.equal(loadModulesConfig().modules.chinese.enabled, true);
 
-    // 3. 在全新隔离会话目录与纯净宿主副本上安装完整汉化包，模拟“客户端已开启汉化启动”，再测切回启动态的一致性判断
     process.env.AG_METER_STATE_DIR = path.join(tmpDir, 'state-boot-zh');
     const targetAsarBootZh = path.join(tmpDir, 'app-boot-zh.asar');
     fs.copyFileSync(host, targetAsarBootZh);
@@ -1996,7 +1868,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     assert.equal(readyDisk.chineseReady, true, '此时磁盘深层核实完整运行时与字典已就绪');
     assert.equal(readyDisk.chineseStatus, 'ready');
 
-    // 4. 客户端内关闭汉化 (偏离启动态 enabled: true，必须提示需重启客户端生效)
     const resClose = await handleToggleModule(fakeEvent, 'chinese', false, { asarPath: targetAsarBootZh });
     assert.equal(resClose.ok, true);
     assert.equal(resClose.status, 'config_toggled', '必须命中 config_toggled 结果类型');
@@ -2004,7 +1875,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     const cfgClosed = loadModulesConfig();
     assert.equal(cfgClosed.modules.chinese.enabled, false, '配置已正确更新为关闭');
 
-    // 5. 客户端内重新开启汉化 (切回与启动态 enabled: true 一致，不误报需重启)
     const resReOpen = await handleToggleModule(fakeEvent, 'chinese', true, { asarPath: targetAsarBootZh });
     assert.equal(resReOpen.ok, true);
     assert.equal(resReOpen.status, 'config_toggled');
@@ -2012,7 +1882,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     const cfgReOpen = loadModulesConfig();
     assert.equal(cfgReOpen.modules.chinese.enabled, true, '配置已正确更新为开启');
 
-    // 6. 深层能力判定反例测试 A: 标记存在但字典为空字典字面量 {}（缺少条目资源）
     const brokenDictStaging = path.join(tmpDir, 'mock-broken-dict');
     fs.mkdirSync(path.join(brokenDictStaging, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(brokenDictStaging, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.31.2' }));
@@ -2027,7 +1896,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     assert.equal(brokenDisk.chineseReady, false, '但字典为空，不能判定为 ready');
     assert.equal(brokenDisk.chineseStatus, 'missing_resources', '状态必须判定为 missing_resources');
 
-    // 7. 深层能力判定反例测试 B: 标记与字典存在但缺少配置门禁
     const noGateStaging = path.join(tmpDir, 'mock-no-gate');
     fs.mkdirSync(path.join(noGateStaging, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(noGateStaging, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.31.2' }));
@@ -2043,8 +1911,6 @@ test('专项复核 14：隔离集成测试：状态机三分模型、目标定�
     assert.equal(noGateDisk.chineseReady, false);
     assert.equal(noGateDisk.chineseStatus, 'missing_gate', '缺少门禁必须判定为 missing_gate');
 
-    // 8. 免 TUN 代理模块失败防护测试
-    // 若代理原本未注入，客户端内尝试开启必须报错并拒绝修改配置为 true
     const cleanHostForProxy = await createMockHostAsar(tmpDir, '2.31.2');
     const resProxyFail = await handleToggleModule(fakeEvent, 'proxy', true, { asarPath: cleanHostForProxy });
     assert.equal(resProxyFail.ok, false);
@@ -2069,7 +1935,6 @@ test('专项复核 15：真实 Electron/ASAR 模块加载环境验证：运行�
     const host = await createMockHostAsar(tmpDir, '2.31.2');
     fs.copyFileSync(host, targetAsar);
 
-    // 1. 执行全量模块安装注入，生成包含 additions（asar-engine, modules-config, modular-installer, meter-main 等）的真实完整 ASAR
     await install({
       path: targetAsar,
       modules: {
@@ -2079,7 +1944,6 @@ test('专项复核 15：真实 Electron/ASAR 模块加载环境验证：运行�
       }
     });
 
-    // 2. 纯 Node 环境断言：引入 modules-config 和 inspectDiskModules 前后绝对不污染 process.noAsar
     const { inspectDiskModules, loadModulesConfig } = require('../lib/modules-config');
     const beforeNodeNoAsar = process.noAsar;
     const diskFromNode = inspectDiskModules(targetAsar);
@@ -2088,8 +1952,6 @@ test('专项复核 15：真实 Electron/ASAR 模块加载环境验证：运行�
     assert.equal(diskFromNode.chinese, true);
     assert.equal(diskFromNode.proxy, true);
 
-    // 3. 真实 Electron/ASAR 模块加载环境复现验证
-    // 探测本机 Antigravity 或 Electron 可执行文件
     const electronCandidates = [
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'antigravity', 'Antigravity.exe'),
       path.join(process.env.ProgramFiles || '', 'antigravity', 'Antigravity.exe'),
@@ -2167,13 +2029,11 @@ test('专项复核 16：Electron original-fs 回退、ASAR 路径分隔符统一
 
     const { inspectDiskModules } = require('../lib/modules-config');
 
-    // 1. 普通 Node 下检测应当全部就绪
     const nodeDisk = inspectDiskModules(targetAsar);
     assert.equal(nodeDisk.found, true);
     assert.equal(nodeDisk.meterReady, true);
     assert.equal(nodeDisk.chineseReady, true);
 
-    // 2. 路径分隔符差异（反斜杠 + 无前导斜杠）应标准化后判为 ready
     const winSlashDisk = inspectDiskModules(targetAsar, {
       _builtinAsar: {
         extractFile: (p, rel) => require('../lib/asar-engine').builtinAsar.extractFile(p, rel),
@@ -2182,18 +2042,16 @@ test('专项复核 16：Electron original-fs 回退、ASAR 路径分隔符统一
     });
     assert.equal(winSlashDisk.meterReady, true, 'Windows 反斜杠与无前导斜杠清单不得导致 meterReady 误报 false');
 
-    // 3. 当核心组件真实缺失时，meterReady 必须如实报告 false
     const missingFileDisk = inspectDiskModules(targetAsar, {
       _builtinAsar: {
         extractFile: (p, rel) => require('../lib/asar-engine').builtinAsar.extractFile(p, rel),
-        listPackage: () => ['/dist/meter-main.js'] // 故意缺失 meter-core.js
+        listPackage: () => ['/dist/meter-main.js']
       }
     });
     assert.equal(missingFileDisk.found, true);
     assert.equal(missingFileDisk.meter, true);
     assert.equal(missingFileDisk.meterReady, false, '真实缺失 meter-core.js 时不得错报 meterReady = true');
 
-    // 4. 模拟 Electron 环境下 fs 被劫持读取 .asar 失败，验证自动切换 original-fs 仍正常检测
     const origLoad = Module._load;
     const prevElectronVer = process.versions.electron;
     let originalFsCalled = false;
@@ -2269,10 +2127,8 @@ test('专项复核 17：更新浮层在应用内更新或 diskPendingRestart 时
   });
 
   try {
-    // 1. 更新前重启按钮隐藏
     assert.equal(h.elements.get('btn-update-restart').hidden, true);
 
-    // 2. 检查并应用更新后，重启按钮立即可见，弹窗不自动消失
     h.elements.get('btn-check-update').click();
     await h.flush();
     assert.equal(h.elements.get('btn-update-restart').hidden, true);
@@ -2282,7 +2138,6 @@ test('专项复核 17：更新浮层在应用内更新或 diskPendingRestart 时
     assert.equal(h.elements.get('btn-update-restart').hidden, false);
     assert.equal(h.elements.get('btn-update-restart').style.display, 'inline-block');
 
-    // 3. 点击更新浮层重启按钮，打开全局确认弹窗（不强杀也不跳过确认直接退出）
     h.elements.get('btn-update-restart').click();
     await h.flush();
     assert.equal(restartCalled, false);
@@ -2293,7 +2148,6 @@ test('专项复核 17：更新浮层在应用内更新或 diskPendingRestart 时
 });
 
 test('Issue #263: 更新安装/解压默认超时提升至 180s/120s、环境变量夹取与超时临界写盘成功自愈校验', async () => {
-  // 1. 默认超时常量与 AG_UPDATE_INSTALL_TIMEOUT_MS / AG_UPDATE_EXTRACT_TIMEOUT_MS [30000, 1800000] 夹取核验
   assert.ok(DEFAULT_UPDATE_INSTALL_TIMEOUT_MS >= 180000, '默认安装子进程超时应 >= 180000ms');
   assert.equal(DEFAULT_UPDATE_INSTALL_TIMEOUT_MS, 180000);
   assert.equal(DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS, 120000);
@@ -2310,7 +2164,6 @@ test('Issue #263: 更新安装/解压默认超时提升至 180s/120s、环境变
   assert.equal(resolveUpdateExtractTimeoutMs({ env: { AG_UPDATE_EXTRACT_TIMEOUT_MS: '300000' } }), 300000);
   assert.equal(resolveUpdateExtractTimeoutMs({ env: { AG_UPDATE_EXTRACT_TIMEOUT_MS: '5000000' } }), 1800000);
 
-  // 2. 超时临界点磁盘已实际完成目标版本写盘与 SHA256 校验时，自动自愈判定为更新成功
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-meter-selfheal-263-'));
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   const stateDir = path.join(tmpDir, 'state');
@@ -2354,7 +2207,6 @@ test('Issue #263: 更新安装/解压默认超时提升至 180s/120s、环境变
       return { status: 0 };
     };
 
-    // 模拟子进程在超时前已完成 ASAR 写盘与 installation.json (meterVersion=9.9.9 + 匹配 patchedSha256)，但在收尾阶段触发超时
     const spawnerDiskDoneBeforeTimeout = () => {
       const actualSha = sha256(fs.readFileSync(targetAsar));
       const prevManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -2394,7 +2246,6 @@ test('Issue #263: 更新安装/解压默认超时提升至 180s/120s、环境变
     assert.equal(healedRes.recoveredFromTimeout, true);
     assert.equal(healedRes.installedVersion, '9.9.9');
 
-    // 反向校验：若 patchedSha256 与磁盘真实文件不一致（写盘未闭环/残损），绝不可误判自愈成功
     fs.writeFileSync(manifestPath, JSON.stringify({
       installed: targetAsar,
       meterVersion: '9.9.9',

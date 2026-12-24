@@ -290,12 +290,10 @@ test('W5-A host-transport: 只读并发 Single-Flight 合并，不同签名与�
   };
 
   try {
-    // 1. 相同只读路由 + 键序不同的等价参数并发调用 -> 合并为 1 次底层调用
     const p1 = hostTransport.invokeHostTransport('/get-settings', { scope: 'panel', includeMeta: true });
     const p2 = hostTransport.invokeHostTransport('/get-settings', { includeMeta: true, scope: 'panel' });
     assert.equal(invokeLog.length, 1, '等价只读并发请求必须复用到同一次底层传输');
 
-    // 不同参数签名不合并
     const p3 = hostTransport.invokeHostTransport('/get-settings', { scope: 'host' });
     assert.equal(invokeLog.length, 2, '不同参数的只读请求应独立发出');
 
@@ -306,14 +304,12 @@ test('W5-A host-transport: 只读并发 Single-Flight 合并，不同签名与�
     assert.deepEqual(r2, { ok: true, seq: 1 });
     assert.deepEqual(r3, { ok: true, seq: 2 });
 
-    // 完成后立即从在途表移除，下一次顺序请求重新拉取
     assert.equal(hostTransport.getHostTransportSingleFlightStats().inFlightSize, 0, '完成后在途表必须清空');
     const p4 = hostTransport.invokeHostTransport('/get-settings', { scope: 'panel', includeMeta: true });
     assert.equal(invokeLog.length, 3, '在途请求完成后下一次相同只读请求必须发出新请求');
     pendingByCall[2].resolve({ ok: true, seq: 3 });
     assert.deepEqual(await p4, { ok: true, seq: 3 });
 
-    // 2. 写操作绝不合并
     const w1 = hostTransport.invokeHostTransport('/save-settings', { theme: 'dark' });
     const w2 = hostTransport.invokeHostTransport('/save-settings', { theme: 'dark' });
     assert.equal(invokeLog.length, 5, '写操作 /save-settings 并发时绝不能合并');
@@ -321,7 +317,6 @@ test('W5-A host-transport: 只读并发 Single-Flight 合并，不同签名与�
     pendingByCall[4].resolve({ ok: true, w: 2 });
     assert.deepEqual(await Promise.all([w1, w2]), [{ ok: true, w: 1 }, { ok: true, w: 2 }]);
 
-    // 3. 带 force/refresh 标记或 bypassSingleFlight 的请求绝不合并
     const f1 = hostTransport.invokeHostTransport('/quota', { force: true });
     const f2 = hostTransport.invokeHostTransport('/quota', { force: true });
     assert.equal(invokeLog.length, 7, '带 force:true 的刷新请求不得合并');
@@ -352,7 +347,6 @@ test('W5-A host-transport: 完成、异常、AbortController 与超时下 100% �
   };
 
   try {
-    // A. 正常完成：timer 立即 clearTimeout
     const pOk = hostTransport.invokeHostTransport('/plugin-state', {}, {
       timeoutMs: 3000,
       setTimeout: timers.setTimeout,
@@ -363,7 +357,6 @@ test('W5-A host-transport: 完成、异常、AbortController 与超时下 100% �
     assert.deepEqual(await pOk, { ok: true, enabled: true });
     assert.equal(timers.activeCount, 0, '请求完成后超时定时器必须清理');
 
-    // B. 异常拒绝：timer 立即 clearTimeout 且在途表清空
     const pErr = hostTransport.invokeHostTransport('/plugin-state', {}, {
       timeoutMs: 3000,
       setTimeout: timers.setTimeout,
@@ -375,7 +368,6 @@ test('W5-A host-transport: 完成、异常、AbortController 与超时下 100% �
     assert.equal(timers.activeCount, 0, '请求异常后超时定时器必须清理');
     assert.equal(hostTransport.getHostTransportSingleFlightStats().inFlightSize, 0);
 
-    // C. 两个并发等待者：仅一方 abort 不打断另一方；双方各自 timer 全部清理
     const ac1 = new AbortController();
     const ac2 = new AbortController();
     const shared1 = hostTransport.invokeHostTransport('/host-theme', { k: 1 }, {
@@ -402,7 +394,6 @@ test('W5-A host-transport: 完成、异常、AbortController 与超时下 100% �
     assert.deepEqual(await shared2, { ok: true, theme: 'dark' });
     assert.equal(timers.activeCount, 0);
 
-    // D. 唯一等待者超时：抛出 TimeoutError 并中止底层 controller，timer 归零
     const pTimeout = hostTransport.invokeHostTransport('/accounts-overview', {}, {
       timeoutMs: 1200,
       setTimeout: timers.setTimeout,
@@ -423,7 +414,6 @@ test('W5-A host-transport: 完成、异常、AbortController 与超时下 100% �
 });
 
 test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与幂等降噪', async () => {
-  // 1. plugin-gate 隐藏态静默 + 状态未变幂等不重跑 mount/dispose
   let pageHidden = true;
   let fetchCalls = 0;
   let mountCalls = 0;
@@ -448,13 +438,11 @@ test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与�
   assert.equal(fetchCalls, 0, 'document.visibilityState === hidden 时 pollOnce 必须跳过查询');
   assert.equal(gate.getStatus().skippedHiddenPolls, 1);
 
-  // 状态未变幂等调用
   const noopEnable = gate.setEnabled(true);
   assert.equal(noopEnable.changed, false);
   assert.equal(mountCalls, 0);
   assert.equal(disposeCalls, 0);
 
-  // 可见后正常拉取，状态相同仍不触发多余 mount/dispose
   pageHidden = false;
   const visiblePoll = await gate.pollOnce();
   assert.equal(visiblePoll.ok, true);
@@ -463,13 +451,11 @@ test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与�
   assert.equal(mountCalls, 0);
   assert.equal(disposeCalls, 0);
 
-  // 切到 false 再重复调用 false：仅执行一次 dispose
   assert.equal(gate.setEnabled(false).changed, true);
   assert.equal(gate.setEnabled(false).changed, false);
   assert.equal(disposeCalls, 1);
   gate.destroy();
 
-  // 2. quota-scroll-guard 被动监听全覆盖 + 隐藏态跳过 DOM 扫描 + 幂等无多余 scrollTop 写入
   const listenerLog = [];
   const docListenerLog = [];
   let scrollTopWrites = 0;
@@ -533,7 +519,6 @@ test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与�
   assert.equal(docListenerLog[0]?.type, 'visibilitychange');
   assert.equal(docListenerLog[0]?.opts?.passive, true);
 
-  // 抓取快照后位置未变 -> applyRestoreOnce 幂等返回且 0 次 scrollTop 写入
   const snap = guard.captureSnapshot();
   const noopRestore = guard.applyRestoreOnce(snap, 'noop');
   assert.equal(noopRestore.applied, true);
@@ -541,14 +526,12 @@ test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与�
   assert.equal(noopRestore.writeCount, 0);
   assert.equal(scrollTopWrites, 0, '位置未变化时不得写入 scrollTop');
 
-  // 宿主重置 scrollTop 到 0 -> 恢复写入 1 次
   curScrollTop = 0;
   const realRestore = guard.applyRestoreOnce(snap, 'redraw');
   assert.equal(realRestore.changed, true);
   assert.equal(realRestore.writeCount, 1);
   assert.equal(curScrollTop, 180);
 
-  // 隐藏态下跳过 DOM 重扫与写入，且 visibilitychange 切入隐藏时自动停掉延迟定时器
   guard.armRestoreAfterRedraw(snap, 'redraw');
   assert.equal(timers.activeCount, 1);
   guardHidden = true;
@@ -568,7 +551,6 @@ test('W5-A plugin-gate & quota-scroll-guard: 被动监听、隐藏态静默与�
 });
 
 test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键盘无障碍（Arrow/Home/End/Escape 归还焦点）', () => {
-  // 1. 纯算法边界验证：底部溢出向上翻转、右侧溢出向左翻转
   const bottomRightPlacement = reqSortMod.computeReqSortMenuPlacement(
     { left: 1120, top: 750, right: 1260, bottom: 776, width: 140, height: 26 },
     { width: 184, height: 220 },
@@ -589,7 +571,6 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
   assert.equal(topLeftPlacement.placementX, 'left');
   assert.equal(topLeftPlacement.flipX, false);
 
-  // 2. 运行期 DOM 行为 + 键盘导航 + Escape 焦点归还 + 被动 resize/scroll 监听清理
   const { doc, win, winListeners } = createLightDomMock({ width: 1280, height: 800 });
   const container = doc.createElement('div');
   doc.body.appendChild(container);
@@ -606,11 +587,9 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
 
   const trigger = container.querySelector('#btn-req-sort-trigger');
   const menu = container.querySelector('#req-sort-menu');
-  // 模拟触发器位于视口右下角
   trigger._rect = { left: 1120, top: 748, right: 1260, bottom: 774, width: 140, height: 26 };
   menu._rect = { left: 0, top: 0, right: 184, bottom: 220, width: 184, height: 220 };
 
-  // ArrowDown 打开菜单并验证视口翻转标记与被动重定位监听
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   assert.equal(ctrl.getState().open, true);
   assert.equal(menu.getAttribute('data-placement-y'), 'top');
@@ -620,7 +599,6 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
   assert.ok(winListeners.some((l) => l.type === 'resize' && l.options?.passive === true), 'resize 重算监听必须开启 passive');
   assert.ok(winListeners.some((l) => l.type === 'scroll' && l.options?.passive === true), 'scroll 重算监听必须开启 passive');
 
-  // ArrowDown / ArrowUp / End / Home 键盘导航与 aria-activedescendant 联动
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   assert.equal(ctrl.getState().highlightedIndex, 1);
   assert.equal(trigger.getAttribute('aria-activedescendant'), 'req-sort-menu-opt-1');
@@ -636,7 +614,6 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowUp' });
   assert.equal(ctrl.getState().highlightedIndex, reqSortMod.REQ_SORT_EXTENDED_OPTIONS.length - 1, '首项按 ArrowUp 应循环到末项');
 
-  // 焦点移走后按 Escape：关闭菜单、归还焦点给触发按钮、解绑窗口监听
   doc.activeElement = doc.body;
   const escEvent = menu.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(escEvent.defaultPrevented, true);
@@ -646,7 +623,6 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
   assert.equal(trigger.getAttribute('aria-activedescendant'), null);
   assert.equal(winListeners.length, 0, '关闭菜单后必须移除 resize/scroll 监听');
 
-  // 再次键盘打开并 Enter 选中第 2 项
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   trigger.dispatchEvent({ type: 'keydown', key: 'Enter' });
@@ -658,7 +634,6 @@ test('W5-A req-sort-dropdown: 视口底部/右侧防溢出自动翻转与全键�
 });
 
 test('W5-A GPU 合成层动效、prefers-reduced-motion 降级、隐藏态暂停及全局样式/词条防卫', async () => {
-  // 1. 静态 CSS 核验：GPU 合成层 transform translate3d/scale + opacity + reduced-motion + hidden pause
   const fbCss = uiFeedbackMod.AG_UI_FEEDBACK_CSS;
   assert.match(fbCss, /translate3d\(/, 'ui-feedback 必须采用 GPU 合成层 translate3d');
   assert.match(fbCss, /scale\(0\.97\)/, 'ui-feedback 按压态应使用 GPU scale');
@@ -672,7 +647,6 @@ test('W5-A GPU 合成层动效、prefers-reduced-motion 降级、隐藏态暂停
   assert.match(sortCss, /animation-play-state:\s*paused\s*!important/, 'req-sort-dropdown 必须支持后台隐藏态动画暂停');
   assert.match(sortCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*animation:\s*none\s*!important/, 'req-sort-dropdown reduced-motion 必须禁用过渡与动画');
 
-  // 2. 运行时校验：syncUiFeedbackVisibilityState 幂等同步 + agSpinRefreshIcon 隐藏态暂停与恢复
   const { doc, docListeners } = createLightDomMock();
   assert.equal(uiFeedbackMod.syncUiFeedbackVisibilityState(doc), false);
   assert.equal(doc.documentElement.getAttribute('data-ag-page-hidden'), 'false');
@@ -687,7 +661,6 @@ test('W5-A GPU 合成层动效、prefers-reduced-motion 降级、隐藏态暂停
   assert.equal(doc.documentElement.getAttribute('data-ag-page-hidden'), 'true');
   assert.equal(doc.documentElement.classList.contains('ag-page-hidden'), true);
 
-  // 验证 agSpinRefreshIcon 使用 translate3d 且响应隐藏态暂停/恢复
   let capturedKeyframes = null;
   let pausedCount = 0;
   let playedCount = 0;
@@ -727,7 +700,6 @@ test('W5-A GPU 合成层动效、prefers-reduced-motion 降级、隐藏态暂停
   animObj.onfinish();
   await spinPromise;
 
-  // 3. 全局红线防卫：禁止 font-weight >= 600 / bold、刺眼亮紫色硬编码与违禁词条
   const targetFiles = [
     'src/renderer/host-transport.js',
     'src/renderer/plugin-gate.js',

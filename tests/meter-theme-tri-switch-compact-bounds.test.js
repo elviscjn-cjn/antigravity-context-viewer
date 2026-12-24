@@ -105,7 +105,6 @@ test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称�
   assert.equal(Math.round(mod.TRACK_W * mod.ZOOM), 56, '外部宽度必须为 56px');
   assert.equal(Math.round(mod.TRACK_H * mod.ZOOM), 21, '外部高度必须为 21px');
 
-  // 三档中心与 .stop-hints 三等分格中心严格 0.0px 重合
   const pad = 8;
   const stopHintPad = 4;
   const cellW = (mod.TRACK_W - stopHintPad * 2) / 3;
@@ -124,7 +123,6 @@ test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称�
   assert.equal(pad + mod.TRAVEL_PX + mod.THUMB_W, mod.TRACK_W - pad, '右档右缘应与轨道右侧对称留白 8px');
   assert.equal(pad + mod.THUMB_H + pad, mod.TRACK_H, '上下留白各 8px 应严格等于 TRACK_H');
 
-  // 样式像素与圆角契约校验
   assert.match(SWITCH_SRC, /:host\s*\{[^}]*margin-left:\s*2px;/);
   assert.match(SWITCH_SRC, /\.stop-hints\s*\{[^}]*padding:\s*0 4px;/);
   assert.match(SWITCH_SRC, /\.stop-hint svg\s*\{\s*width:\s*38px;\s*height:\s*38px;/);
@@ -135,7 +133,6 @@ test('1. 紧凑三态切换胶囊导出几何常量与三档 0.0px 同心对称�
   assert.match(SWITCH_SRC, /\.body\s*\{[^}]*border-radius:\s*26px;/);
   assert.match(SWITCH_SRC, /\.reflect\s*\{[^}]*border-radius:\s*26px;/);
 
-  // main.js 顶栏挂载收敛为 0px 外边距（直接复用宿主 flex gap-1）
   const mountFnIdx = MAIN_SRC.indexOf('function ensureMenuBarThemeSwitch()');
   assert.ok(mountFnIdx > 0, '必须存在 ensureMenuBarThemeSwitch');
   const mountFnSlice = MAIN_SRC.slice(mountFnIdx, mountFnIdx + 2400);
@@ -287,7 +284,6 @@ test('3. 模拟 256px 左侧栏与 search right=182px 顶栏挂载实测 left=18
     assert.ok(metrics.host.right < metrics.sidebarRight, `开关右缘(${metrics.host.right})必须小于侧栏边界(${metrics.sidebarRight})`);
     assert.ok(metrics.nonTransparentPixels > 100, `粒子点阵画布必须有可见渲染像素，实测 ${metrics.nonTransparentPixels}`);
 
-    // 三档直点与拖拽验证
     const cy = metrics.track.top + metrics.track.height / 2;
     const xDark = metrics.track.left + metrics.track.width * 0.16;
     const xAuto = metrics.track.left + metrics.track.width * 0.5;
@@ -307,7 +303,6 @@ test('3. 模拟 256px 左侧栏与 search right=182px 顶栏挂载实测 left=18
     await clickAt(xDark);
     assert.equal(await cdp.evaluate('window.__mode'), 'dark', '点击左档应切换为 dark');
 
-    // 拖拽从 dark -> light
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: xDark, y: cy, button: 'left', clickCount: 1 });
     for (let i = 1; i <= 6; i++) {
       const xi = xDark + ((xLight - xDark) * i) / 6;

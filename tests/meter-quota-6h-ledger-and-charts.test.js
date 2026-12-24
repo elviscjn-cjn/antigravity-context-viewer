@@ -89,7 +89,6 @@ test('a reset retains consumption before it and starts a new cycle without negat
   assert.deepEqual([after.deltaPp, after.resetCrossed, after.estimated], [2, true, true]);
   assert.equal(step(before, sample(10, .25, at(11, 1))).slotDeltas[0].deltaPp, 5);
   assert.equal(step(before, sample(10, .25, at(11, 2))).slotDeltas[0].deltaPp, 75);
-  // Same resetAtMs before expiry is a same-cycle rebound/recovery, never a cycle reset.
   assert.deepEqual(step(before, sample(10, .4, at(11))).slotDeltas, []);
   assert.equal(step(before, sample(10, .4, at(35))).slotDeltas[0].deltaPp, 60);
   assert.equal(step(before, sample(11, .2, null)).slotDeltas[0].deltaPp, 80);
@@ -276,7 +275,7 @@ test('boundary clock targets local hh:00:05, runs at most once on resume, recalc
   assert.equal(delay, 14405000);
   now = at(24) + 5000;
   next();
-  assert.equal(delay, 21600000); // a live preference can change between processes
+  assert.equal(delay, 21600000);
   assert.equal(due.at(-1).dayYmd, tomorrow);
   clock.dispose();
   assert.equal(next, null);
@@ -798,7 +797,6 @@ test('a delayed settings response cannot mask the saved scheduledQuotaSnapshotEn
   const during = consent.revision();
   finish({ ok: true, uiPreferences: { quotaAutoStart: { weeklyEnabled: true }, scheduledQuotaSnapshotEnabled: true } });
   await pending;
-  // restoreSettingsFromHost discards receipts predating a user action.
   assert.ok(during > before && consent.revision() > during);
 });
 
@@ -897,7 +895,7 @@ test('weekly capacity aligns account and pool calls with raw drops, carrying pla
   const opts = localState();
   const neon = 'gemini-4-neon';
   capacitySample(opts, [[1, 1], [3, 1], [4, .9], [6, .7], [8, .64]], [
-    [1, neon, { inputTokens: 9999 }], // open left edge
+    [1, neon, { inputTokens: 9999 }],
     [2, 'gemini-3.8-flash', { inputTokens: 1000, source: 'cli' }],
     [3, neon, { inputTokens: 9900, accountScopeKey: other }],
     [4, 'claude-sonnet-5-5', { inputTokens: 9900 }],
@@ -963,7 +961,6 @@ test('weekly capacity uses a common price date and source-specific cache writes'
 test('quota totals and paging follow the visible weeks and four-month calendar including sparse history', () => {
   const data = activityFixture();
   const days = data.quotaLedger.byPool[pool].dailyMap = {};
-  // Saturday 19 Dec. One sample in the latest week, one only visible on the 16-week runway.
   for (const [day, value] of [['2026-12-19', 8], ['2026-10-11', 4], ['2026-08-30', 2], ['2026-06-01', 1]]) {
     days[day] = { totalPp: value, slots: [] };
   }
@@ -1143,7 +1140,7 @@ test('weekly estimates and split weights ignore external IDs, reserved provider 
   const day = out.byPool[pool].dailyMap[today];
   assert.deepEqual(day.slots.map(s => s.pp), [0, 10, 0, 0]);
   assert.equal(day.subagentTokenSharePct, 0);
-  assert.deepEqual(out.tokenSlots[today], [10000, 1000, 0, 0]); // local Token view includes native non-subscription calls
+  assert.deepEqual(out.tokenSlots[today], [10000, 1000, 0, 0]);
   assert.equal(out.byPool[pool].weeklyCapacity.approxTotalTokens, 10000);
   const viaWorker = await require('../lib/meter-collector').getQuotaLedger({
     accountScopeKey: account, startDayYmd: today, endDayYmd: today, customModelsFile: 'untrusted.json'
@@ -1744,7 +1741,6 @@ test('an omitted resetTime cannot erase a known boundary or extend pricing acros
   assert.equal(result.dailyMap[today].totalPp, 27);
   assert.equal(result.dailyMap[today].resetCrossed, true);
   assert.equal(result.weeklyCapacity.matchedPp, 2);
-  // Pre-upgrade raw samples with a gap must also exclude the reset.
   readDb(opts, db => db.prepare('UPDATE quota_boundary_snapshots SET reset_at_ms=NULL WHERE sampled_at_ms=?').run(at(11)), true);
   assert.equal(summary(opts).byPool[pool].weeklyCapacity.matchedTokens, 1000);
 });
@@ -1790,8 +1786,7 @@ test('Claude one-hour writes survive parsing and duplicate merges before mixed-m
   const cap = summary(opts).byPool[thirdParty].weeklyCapacity;
   assert.deepEqual(cap.models.map(m => m.equivalentTokens), [33333, 16667]);
   assert.equal(cap.matchedTokens, 2000);
-  // Two incompatible splits for the same total are not a price sample.
-  // Replaying either one cannot silently clear the ambiguity.
+
   assert.equal(record(opus, { ...write, cache_creation: { ephemeral_1h_input_tokens: 0 } }).changed, true);
   assert.equal(record(opus, { ...write, cache_creation: { ephemeral_1h_input_tokens: 1000 } }).changed, false);
   const conflict = summary(opts).byPool[thirdParty].weeklyCapacity;
@@ -2278,7 +2273,6 @@ test('all 5 ranges x 15 original author views render natively in quota mode with
   const { ctrl, get, all } = activityPage(data);
   get('[data-om-metric="quota"]').click();
 
-  // 1. Day: all 4 subviews
   for (const sub of ['daily_classic', 'daily_1', 'daily_2', 'daily_slots_line']) {
     ctrl.setSubview('day', sub);
     assert.equal(get('[data-om-hm-stage]').getAttribute('data-om-v-active-subview'), sub);
@@ -2289,7 +2283,6 @@ test('all 5 ranges x 15 original author views render natively in quota mode with
   assert.equal(get('[data-om-hm-cell="true"][data-date="2026-12-15"]').classList.contains('is-unobserved'), false);
   assert.equal(get('[data-om-hm-cell="true"][data-date="2026-12-15"]').getAttribute('data-observed'), 'true');
 
-  // 2. Week: weekly_1 + weekly_2 + week detail expansion
   ctrl.setRange('week');
   ctrl.setSubview('week', 'weekly_1');
   assert.ok(get('[data-om-v-weekly-list="true"]'));
@@ -2301,7 +2294,6 @@ test('all 5 ranges x 15 original author views render natively in quota mode with
   assert.ok(get('[data-om-v-weekly-runway="true"]'));
   assert.ok(all('[data-quota-day-cell="true"]').length >= 7);
 
-  // 3. Month: pulse + ridgeline + dial + hybrid/linear/cumulative/alignment + adaptive >100% ceiling + spline breaks
   ctrl.setRange('month');
   assert.ok(get('[data-om-hm-month-shell="true"]'));
   for (const mv of ['pulse', 'ridgeline', 'dial']) {
@@ -2339,7 +2331,6 @@ test('all 5 ranges x 15 original author views render natively in quota mode with
   }
   assert.equal(get('[data-om-hm-summary="true"]').getAttribute('data-summary-observed-days'), '18');
 
-  // 4. Year: yearly_1 + yearly_2 + month-end estimate + month detail
   ctrl.setRange('year');
   ctrl.setSubview('year', 'yearly_1');
   assert.ok(get('[data-om-v-yearly-trio="true"]'));
@@ -2351,7 +2342,6 @@ test('all 5 ranges x 15 original author views render natively in quota mode with
   assert.ok(get('[data-om-v-yearly-bento="true"]'));
   assert.ok(get('.om-v-hatch'), 'yearly_2 renders observed-pace month-end projection hatch');
 
-  // 5. All: cum_1 + cum_2 + cum_3 (slot/pool/month/week) + cum_4 (5 quota tiers)
   ctrl.setRange('all');
   ctrl.setSubview('all', 'cum_1');
   assert.ok(get('[data-om-hm-cum="true"]'));
@@ -2438,19 +2428,16 @@ test('palette drawer quota thresholds validate, preview live across views, handl
   const collector = require('../lib/meter-collector');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-quota-thresh-'));
   try {
-    // Reject invalid non-increasing thresholds on a fresh store
     const freshBad = collector.savePluginSettings({
       uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [20, 10, 30] } }
     }, { stateDir: tmpDir });
     assert.equal(freshBad.uiPreferences.quotaHeatThresholdConfig, undefined);
-    // Persist valid custom decimal thresholds
     const saved = collector.savePluginSettings({
       uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] } }
     }, { stateDir: tmpDir });
     assert.deepEqual(saved.uiPreferences.quotaHeatThresholdConfig, { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
     const loaded = collector.getPluginSettings({ stateDir: tmpDir });
     assert.deepEqual(loaded.uiPreferences.quotaHeatThresholdConfig, { mode: 'custom', thresholdsPct: [2.5, 10.25, 30.5] });
-    // Invalid update preserves previously saved valid config
     const preserved = collector.savePluginSettings({
       uiPreferences: { quotaHeatThresholdConfig: { mode: 'custom', thresholdsPct: [20, 10, 30] } }
     }, { stateDir: tmpDir });
@@ -2502,19 +2489,16 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   const { ctrl, get, all, context } = activityPage(data, null, 23, false, { saveBridge });
   get('[data-om-metric="quota"]').click();
 
-  // 1. Async boot restore updates mounted chart before any local edit, without triggering a host write
   assert.equal(context.omQuotaRestoreThresholdConfig({ mode: 'custom', thresholdsPct: [4, 14, 28] }), true);
   assert.deepEqual(JSON.parse(JSON.stringify(ctrl.getQuotaHeatThresholdConfig())), { mode: 'custom', thresholdsPct: [4, 14, 28] });
   assert.equal(saveLog.length, 0);
 
-  // 2. Open drawer: verify cuts label uses (%) not (M), and invalid draft reverts live preview
   ctrl.setSubview('day', 'daily_2');
   get('[data-om-hm-palette-toggle="true"]').click();
   const customRowText = get('[data-om-hm-threshold-custom="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' ');
   assert.match(customRowText, /\(%\)/);
   assert.doesNotMatch(customRowText, /\(M\)/);
 
-  // Switch preset in place (purple -> green) on day range, then preview valid draft -> must use fresh green scale!
   const beforeColor = get('[data-om-hm-cell="true"][data-date="' + today + '"]').getAttribute('data-heat-color');
   get('[data-om-hm-preset="green"]').click();
   const greenL3 = ctrl.getState().effectiveScale[3];
@@ -2531,7 +2515,6 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   assert.equal(todayCell.getAttribute('data-heat-color'), greenL3, 'live preview after preset switch uses fresh green color');
   assert.match(get('[data-om-hm-lvl-range="1"]').textContent, /< 2%/);
 
-  // Typing invalid cut MUST revert live preview back to committed [4, 14, 28]
   inputs[0].value = '20';
   inputs[0].fire('input');
   assert.equal(get('[data-quota-error="true"]').hidden, false);
@@ -2539,17 +2522,14 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   assert.equal(todayCell.getAttribute('data-level'), '3');
   assert.equal(todayCell.getAttribute('data-heat-color'), greenL3);
 
-  // 3. Serialized writes + userActionSeq + late boot response cannot overwrite active local edit
   const seq0 = context.userActionSeq;
   ctrl.setQuotaHeatThresholdConfig({ mode: 'custom', thresholdsPct: [3, 12, 24] });
   assert.ok(context.userActionSeq > seq0);
   ctrl.setQuotaHeatThresholdConfig({ mode: 'custom', thresholdsPct: [2, 8, 18] });
   assert.equal(maxConcurrent, 1, 'at most one host save in flight at a time');
   assert.equal(saveLog.length, 1);
-  // Late boot restore arrives while write is still in flight -> ignored!
   assert.equal(context.omQuotaRestoreThresholdConfig({ mode: 'custom', thresholdsPct: [9, 19, 29] }), false);
   assert.deepEqual([...ctrl.getQuotaHeatThresholdConfig().thresholdsPct], [2, 8, 18]);
-  // Finish first write -> queued latest write flushes with [2, 8, 18]
   pendingWrites.shift()({ ok: true });
   await new Promise(r => setImmediate(r));
   assert.equal(saveLog.length, 2);
@@ -2560,8 +2540,6 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
   assert.equal(todayCell.getAttribute('data-heat-color') !== '', true);
   assert.equal(greenL4 !== '', true);
 
-  // 4. Zero Token-unit copy leaks & ≈ + formatting across views
-  // daily_1 & daily_2 banners must not say "Total Tokens"
   assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
   ctrl.setSubview('day', 'daily_1');
   assert.doesNotMatch(get('[data-om-v-banner="true"]').querySelectorAll('*').map(n => n.textContent || '').join(' '), /Total Tokens/);
@@ -2590,7 +2568,6 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
     assert.ok(card.title && card.title !== 'undefined');
   }
 
-  // 5. Arabic RTL math isolation on drawer rangeLabels, legend, cum_4 buckets, and cum_1 ruler
   ctrl.setLang('ar');
   for (let l = 1; l <= 4; l++) {
     const lbl = get('[data-om-hm-lvl-range="' + l + '"]').textContent;
@@ -2610,8 +2587,7 @@ test('quota mode isolates RTL math, reverts invalid draft previews, syncs fresh 
 test('same-cycle host replica oscillations never fabricate resets or inflate weekly slot consumption', () => {
   const opts = localState();
   const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
-  // Real-world Google backend oscillation pattern: same resetAtMs, remainingFraction
-  // ping-pongs by ~0.45pp across 20 polls while dropping only 3pp net (0.992 -> 0.962).
+
   const series = [
     [0, 0.9920], [1, 0.9875], [2, 0.9920], [3, 0.9875], [4, 0.9920],
     [5, 0.9875], [6, 0.9920], [7, 0.9850], [8, 0.9895], [9, 0.9840],
@@ -2629,7 +2605,6 @@ test('same-cycle host replica oscillations never fabricate resets or inflate wee
   assert.equal(day.slots[0].pp, 3);
   assert.equal(day.slots[0].resetCrossed, false);
 
-  // Subsequent same-cycle rebound with omitted resetAtMs must preserve the known reset deadline and low-water mark.
   const reboundMissingReset = snap(1, 0.9665, { fetchedAtMs: at(1, 25) });
   reboundMissingReset.pools[pool].buckets.weekly.resetAtMs = null;
   assert.equal(ledger.ingestHostQuotaSnapshotToLedger(reboundMissingReset, opts).ok, true);
@@ -2645,17 +2620,14 @@ test('server rollover lag with unchanged resetAtMs avoids premature double-reset
   const reset1 = at(10, 0);
   const reset2 = at(15, 0);
   const c0 = step(null, sample(9, 0.95, reset1, { sampledAtMs: at(9, 50) })).nextCursor;
-  // 2 seconds past reset1, server still returns reset1 (clock skew / rollover lag)
   const lag = step(c0, sample(10, 0.94, reset1, { sampledAtMs: reset1 + 2000 }));
   assert.deepEqual(lag.slotDeltas, [{ dayYmd: today, slotIdx: 1, deltaPp: 1, estimated: false, resetCrossed: false }]);
 
-  // Path A: server rolls over with new future reset2 -> single reset
   const rolledA = step(lag.nextCursor, sample(10, 0.98, reset2, { sampledAtMs: reset1 + 600000 }));
   assert.equal(rolledA.slotDeltas.length, 1);
   assert.equal(rolledA.slotDeltas[0].resetCrossed, true);
   assert.equal(rolledA.slotDeltas[0].deltaPp, 2);
 
-  // Path B: server rolls over to full untouched cycle with resetAtMs = null -> single reset, next tick is clean
   const rolledB = step(lag.nextCursor, sample(10, 1.0, null, { sampledAtMs: reset1 + 600000 }));
   assert.equal(rolledB.slotDeltas.length, 1);
   assert.equal(rolledB.slotDeltas[0].resetCrossed, true);
@@ -2664,11 +2636,9 @@ test('server rollover lag with unchanged resetAtMs avoids premature double-reset
   assert.equal(afterB.slotDeltas[0].resetCrossed, false);
   assert.equal(afterB.slotDeltas[0].deltaPp, 1);
 
-  // Path C: even beyond 5m grace, a tiny same-resetAtMs replica bounce (<=5pp) must NOT fabricate a full cycle reset
   const lateBounce = step(lag.nextCursor, sample(10, 0.945, reset1, { sampledAtMs: reset1 + 600000 }));
   assert.deepEqual(lateBounce.slotDeltas, []);
   assert.equal(lateBounce.nextCursor.cycleMinFrac, 0.94);
-  // Whereas a >5pp recovery or full reset past 5m grace with unchanged resetAtMs DOES mark reset
   const lateRealReset = step(lag.nextCursor, sample(10, 1.0, reset1, { sampledAtMs: reset1 + 600000 }));
   assert.equal(lateRealReset.slotDeltas.length, 1);
   assert.equal(lateRealReset.slotDeltas[0].resetCrossed, true);
@@ -2678,7 +2648,6 @@ test('server rollover lag with unchanged resetAtMs avoids premature double-reset
 test('cross-slot apportioning anchors at cycleMinTs when an intervening same-cycle rebound crosses a slot boundary', () => {
   const opts = localState();
   const resetAt = at(96);
-  // Call happened at 05:58 (slot 0) before the 06:00 boundary; slot 1 had no calls.
   assert.equal(storage.upsertSqliteLedgerCallsSync(opts.ledgerJsonPath, {
     upserts: [{ key: 'pre-boundary', value: { accountScopeKey: account, timestamp: at(5, 58), model: 'gemini-4-neon', totalTokens: 5000 } }]
   }).ok, true);
@@ -2697,8 +2666,7 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
   const opts = localState();
   const neon = 'gemini-4-neon';
   const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
-  // True consumption: 0.990 -> 0.950 (4.0pp) across 4 hours, 400,000 tokens -> 100,000 tokens/pp -> 10,000,000 weekly capacity.
-  // Interleave repeated -0.45pp replica dips that bounce right back up.
+
   const calls = [
     [1, 30, 100000],
     [2, 30, 100000],
@@ -2713,18 +2681,18 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
   }).ok, true);
   const rawSnaps = [
     [1, 0, 0.99257],
-    [1, 10, 0.98807], // idle replica dip (-0.45pp)
-    [1, 20, 0.99257], // bounce back (+0.45pp)
-    [2, 0, 0.98257],  // real -1pp drop (100k tokens)
-    [2, 10, 0.97807], // idle replica dip
-    [2, 20, 0.98257], // bounce back
-    [3, 0, 0.97257],  // real -1pp drop (100k tokens)
-    [3, 10, 0.96807], // idle replica dip
-    [3, 20, 0.97257], // bounce back
-    [4, 0, 0.96257],  // real -1pp drop (100k tokens)
-    [4, 10, 0.95807], // idle replica dip
-    [4, 20, 0.96257], // bounce back
-    [5, 0, 0.95257]   // real -1pp drop (100k tokens)
+    [1, 10, 0.98807],
+    [1, 20, 0.99257],
+    [2, 0, 0.98257],
+    [2, 10, 0.97807],
+    [2, 20, 0.98257],
+    [3, 0, 0.97257],
+    [3, 10, 0.96807],
+    [3, 20, 0.97257],
+    [4, 0, 0.96257],
+    [4, 10, 0.95807],
+    [4, 20, 0.96257],
+    [5, 0, 0.95257]
   ];
   for (const [h, m, f] of rawSnaps) {
     const s = snap(h, f, { fetchedAtMs: at(h, m) });
@@ -2739,8 +2707,6 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
   assert.equal(cap.tokensPerPp, 100000);
   assert.equal(cap.approxTotalTokens, 10000000);
 
-  // Off-envelope transient dip before real call: [0.90123, 0.88123 (idle dip), 0.89123 (100k tokens)]
-  // Endpoints MUST sit on the upper envelope (0.90123 -> 0.89123), never on the off-envelope dip at t1!
   const opts2 = localState();
   assert.equal(storage.upsertSqliteLedgerCallsSync(opts2.ledgerJsonPath, {
     upserts: [{ key: 'after-dip', value: { accountScopeKey: account, timestamp: at(1, 25), model: neon, inputTokens: 100000 } }]
@@ -2757,7 +2723,6 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
   assert.equal(cap2.matchedTokens, 100000);
   assert.equal(cap2.approxTotalTokens, 10000000);
 
-  // Multi-step same-cycle refund totaling >5pp (0.80 -> 0.83 -> 0.86) must break the run against runMinFrac
   const opts3 = localState();
   assert.equal(storage.upsertSqliteLedgerCallsSync(opts3.ledgerJsonPath, {
     upserts: [
@@ -2772,7 +2737,6 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
     assert.equal(ledger.ingestHostQuotaSnapshotToLedger(s, opts3).ok, true);
   }
   const cap3 = summary(opts3).byPool[pool].weeklyCapacity;
-  // Run 1 ends at [0.95, 0.80, 0.83] (12pp matched) and Run 2 is [0.86, 0.70] (16pp matched); never swallowed into [0.95 -> 0.86]
   assert.ok(cap3.matchedPp >= 28 && cap3.matchedPp <= 31, `expected segmented matchedPp >= 28, got ${cap3.matchedPp}`);
   assert.equal(cap3.matchedTokens, 310000);
 });
@@ -2780,9 +2744,7 @@ test('weeklyCapacity upper monotonic envelope eliminates replica-oscillation inf
 test('legacy v1 corrupted quota_slot_ledger heals read-only on query/export and rebuilds atomically on next write', () => {
   const opts = localState();
   const resetAt = Date.UTC(2026, 11, 26, 21, 46, 52);
-  // Seed a legacy v1 DB (no quota_ledger_accounting_v2 meta, no cycle_min_* cursor columns)
-  // with a prior backfill-only day (2026-12-18) plus corrupted 2026-12-19 slot rows (586%, reset_crossed=1)
-  // alongside authentic raw snapshots in quota_boundary_snapshots.
+
   readDb(opts, db => {
     db.exec(`
       CREATE TABLE calls (
@@ -2815,10 +2777,8 @@ test('legacy v1 corrupted quota_slot_ledger heals read-only on query/export and 
         PRIMARY KEY (account_scope_key, pool_key, window_key)
       );
     `);
-    // Legacy backfill-only day before first raw snapshot (must be preserved!)
     db.prepare(`INSERT INTO quota_slot_ledger VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(account, pool, 'weekly', '2026-12-18', 2, 4.5, 0, null, null, 0, 1, 0, null, null, at(1, 0, 18));
-    // Corrupted v1 row on 2026-12-19 claiming 586% and reset_crossed = 1
     db.prepare(`INSERT INTO quota_slot_ledger VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(account, pool, 'weekly', today, 0, 586.72, 4, 0.90, 0.88, 5, 1, 1, at(1, 0), at(1, 3), at(1, 3));
     const insSnap = db.prepare(`INSERT INTO quota_boundary_snapshots
@@ -2831,7 +2791,6 @@ test('legacy v1 corrupted quota_slot_ledger heals read-only on query/export and 
       .run(account, pool, 'weekly', at(1, 3), 0.880, resetAt, 5);
   }, true);
 
-  // 1. Read-only query heals immediately without writing to disk
   const ro = summary(opts, { startDayYmd: '2026-12-18', endDayYmd: today });
   assert.equal(ro.byPool[pool].dailyMap['2026-12-18'].totalPp, 4.5, 'preserves prior backfill-only day');
   assert.equal(ro.byPool[pool].dailyMap[today].totalPp, 2, 'replays raw snapshots cleanly');
@@ -2840,7 +2799,6 @@ test('legacy v1 corrupted quota_slot_ledger heals read-only on query/export and 
   assert.equal(exported.slots.find(s => s.day_ymd === today).consumed_pp, 2);
   assert.equal(readDb(opts, db => db.prepare("SELECT value FROM ledger_meta WHERE key='quota_ledger_accounting_v2'").get()), undefined);
 
-  // 2. Next write atomically upgrades cursor schema, rebuilds quota_slot_ledger, and stamps v2
   const rebound = snap(1, 0.884, { fetchedAtMs: at(1, 10) });
   rebound.pools[pool].buckets.weekly.resetAtMs = resetAt;
   assert.equal(ledger.ingestHostQuotaSnapshotToLedger(rebound, opts).ok, true);
@@ -2867,7 +2825,6 @@ test('classic 52-week heatmap month axis never skips January on Dec 23..Dec 21 o
   get('[data-om-metric="quota"]').click();
   const labels = all('.om-hm-month-item').map(el => el.textContent.trim());
   assert.deepEqual(labels, ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']);
-  // Also verify every single day of a leap year (2024) and non-leap year (2026) never skips an interior month
   for (const [yr, days] of [[2024, 366], [2026, 365]]) {
     for (let i = 0; i < days; i += 3) {
       const dt = new Date(yr, 0, 1 + i);

@@ -1,14 +1,3 @@
-/**
- * 统一界面交互反馈公共模块 (ui-feedback.js)
- *
- * 职责：
- * 1. 提供全插件统一的交互反馈公共 CSS（悬停手型与亮度、纯 CSS :active 按压反馈、
- *    :focus-visible 焦点框、禁用态灰显与禁用光标、加载态旋转、拖拽态半透明投影、3 秒 Toast）；
- * 2. 提供公共异步按钮反馈函数 runWithFeedback(button, asyncFn, opts)，
- *    确保所有异步按钮在 100ms 内进入加载与防重复点击状态，完成后弹出 3 秒自动消失的结果提示，
- *    失败后恢复按钮可点击并写明原因；
- * 3. 可同时注入到宿主 Light DOM 与各独立 Shadow DOM，避免每个按钮和视图各写一套。
- */
 const AG_REFRESH_SPIN_SELECTOR = [
   '[data-ag-ci-action="refresh"]',
   '[data-ag-ph-action="refresh"]',
@@ -43,7 +32,6 @@ const {
   const AG_UI_FEEDBACK_STYLE_ID = 'ag-ui-feedback-common-style';
   const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
 
-  // 用 :where() 将开关排除子句降为零权重，避免抬高全局 button:active 优先级覆盖组件自身的 transform 位移（采用链式 :not() 避免括号内逗号干扰选择器列表拆分）
   const SWITCH_NOT_CLAUSE = ':where(:not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch):not(#ag-overview-mode-toggle-btn):not([data-ag-overview-mode-toggle="true"]))';
 
   const SWITCH_EXPLICIT_SELS = [
@@ -755,7 +743,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
 `.trim();
   }
 
-  // Shadow DOM 内部无须前缀，Light DOM 限定在插件所有容器下，避免影响 Antigravity 原生页面按钮
   const LIGHT_SCOPES = [
     '#acv-quick-submit-modal ',
     '#ag-context-insights-page ',
@@ -783,7 +770,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     for (const sc of LIGHT_SCOPES) {
       parts.push(buildFeedbackCss(sc));
     }
-    // 宿主设置左侧栏我们插入的 3 个导航项
     parts.push(`
 .ag-cm-host-nav-item:hover:not(:disabled) { cursor: pointer; filter: brightness(1.06); transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), filter 110ms ease, opacity 110ms ease; }
 .ag-cm-host-nav-item:active:not(:disabled) { transform: translate3d(0, 0, 0) scale(0.97); filter: brightness(0.92); transition: transform 65ms cubic-bezier(0.2, 0, 0, 1), filter 65ms ease, opacity 65ms ease; }
@@ -867,10 +853,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     return typeVal.toLowerCase() === 'range';
   }
 
-  /**
-   * 纯数学计算连续拉杆滑块已滑过比例 (0 ~ 100)：
-   * 仅读取 value / min / max 属性，绝不访问 offsetWidth / getBoundingClientRect / getComputedStyle，零同步回流抖动。
-   */
   function computeRangeSliderPercent(input) {
     if (!input) return 0;
     const rawMin = input.min !== undefined && input.min !== '' ? input.min : input.getAttribute?.('min');
@@ -988,7 +970,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
       }
       const docObj = isDoc ? target : (target.ownerDocument || (typeof document !== 'undefined' ? document : null));
       if (!docObj || typeof docObj.createElement !== 'function') return null;
-      // 避免向精简模拟 ShadowRoot（无真实 head/querySelector 支持）额外 appendChild 干扰子节点计数
       if (!isDoc && typeof target.querySelector !== 'function') return null;
       const st = docObj.createElement('style');
       st.id = AG_UI_FEEDBACK_STYLE_ID;
@@ -1225,13 +1206,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     }
   }
 
-  /**
-   * 统一异步按钮交互反馈封装：
-   * - 同步（<100ms）进入加载态并禁用防重入；
-   * - 执行 asyncFn；
-   * - 完成后弹出 3 秒自动消失的结果提示（成功 / 无变化 / 失败原因）；
-   * - 失败或完成后恢复按钮原始文案与可点击状态。
-   */
   async function runWithFeedback(button, asyncFn, opts = {}) {
     if (typeof asyncFn !== 'function') return { ok: false, error: 'missing_async_fn' };
     if (button && (button.dataset?.agFbBusy === '1' || button.getAttribute?.('data-ag-fb-loading') === 'true')) {
@@ -1345,13 +1319,6 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
   };
 })();
 
-/**
- * 全插件刷新键统一整圈旋转动画。
- * - 首圈 560ms cubic-bezier(0.23, 1, 0.32, 1)，即使请求 10ms 即返回也保证转满 360deg；
- * - 仍在异步等待（Promise 未完成或 busy 判定函数为真）时以 720ms 线性整圈续转，完成后在整圈相位停稳；
- * - 旋转期间挂 .is-spin-once，并取消按钮内与之冲突的 CSS 无限旋转，避免双重旋转与半圈跳断；
- * - prefers-reduced-motion 下不旋转，仅保留按压与状态反馈。
- */
 function agSpinRefreshIcon(button, pending) {
   if (!button) return Promise.resolve();
   if (button.__agSpinActive) return button.__agSpinActive;
@@ -1452,7 +1419,6 @@ function isOverviewModeToggleExcludedNode(node) {
   return false;
 }
 
-/** 在文档捕获阶段统一接管全部刷新键点击（含各开放 Shadow DOM），保证每次点击至少整圈旋转。 */
 function installRefreshSpinDelegate(doc) {
   if (!doc || typeof doc.addEventListener !== 'function' || doc.__agRefreshSpinDelegate) return false;
   doc.__agRefreshSpinDelegate = true;
@@ -1515,13 +1481,6 @@ function isAgSegButtonActive(btn) {
   return false;
 }
 
-/**
- * 通用 GPU 磁性分段滑块增强器：
- * - 第 1 层 .ag-seg-hover-pill：指针移入未禁用按钮时 135ms 弹性滑行追随，移出滑块栏自然消隐；
- * - 第 2 层 .ag-seg-active-pill：切换选中项时 185ms 弹性滑行；JSDOM/未测量 (offsetWidth === 0) 时保留原按钮背景兜底，
- *   测量到真实几何 (offsetWidth > 0) 后标记 data-glider-ready="true" 由 GPU 滑块接管；
- * - 严格先批量读 offsetLeft/offsetTop/offsetWidth/offsetHeight，再纯写 transform/opacity，零读写交错。
- */
 const AG_GENERIC_SEG_BUTTON_SELECTOR = 'button, [role="tab"], [role="radio"]';
 
 function resolveDefaultSegButtonSelector(containerEl) {
@@ -1701,7 +1660,6 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
 
   function sync(syncOpts = {}) {
     if (!useActivePill || !activePill || destroyed) return;
-    // 阶段 1：一次性批量读取几何与圆角
     const buttons = collectButtons();
     let activeIdx = -1;
     let activeBtn = null;
@@ -1717,7 +1675,6 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     const { x, y, w, h } = geom;
     const btnRadius = (activeBtn && w > 0 && h > 0) ? readButtonRadius(activeBtn) : '';
 
-    // 阶段 2：纯写入样式与状态属性
     if (!activeBtn) {
       containerEl.removeAttribute?.('data-glider-ready');
       activePill.setAttribute('data-active-index', '-1');
@@ -1806,7 +1763,6 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
       hideHover();
       return;
     }
-    // 阶段 1：一次性批量读取几何与圆角
     const buttons = collectButtons();
     const hoverIdx = buttons.indexOf(btn);
     if (hoverIdx < 0) {
@@ -1816,7 +1772,6 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     const { x, y, w, h } = measureButtonOffset(btn, hoverIdx);
     const btnRadius = (w > 0 && h > 0) ? readButtonRadius(btn) : '';
 
-    // 阶段 2：纯写 transform 与 opacity
     hoverPill.setAttribute('data-hover-active', 'true');
     hoverPill.setAttribute('data-hover-index', String(hoverIdx));
     if (w > 0 && w !== lastHoverW) {

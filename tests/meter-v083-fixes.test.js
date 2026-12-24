@@ -5,7 +5,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 const core = require('../lib/meter-core');
 
-// 引入构建后的 renderer 脚本进行纯隔离测试
 const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
 
 function createTestHarness(options = {}) {
@@ -217,7 +216,6 @@ function createTestHarness(options = {}) {
   sandbox.globalThis = sandbox;
   sandbox.window.window = sandbox.window;
 
-  // 预创建影子节点挂载宿主
   const hostEl = makeElement('div');
   hostEl.remove = () => { };
   hostEl.attachShadow = () => shadow;
@@ -244,7 +242,6 @@ test('单会话顶栏合一结构、模型设置迁入设置页与 setting 英�
   const h = createTestHarness();
   const api = h.api;
 
-  // 1. 验证旧主分页栏、速度对比与账号与共享池分页已从模板移除，模型设置迁入设置页容器
   const tplSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/template.html'), 'utf8');
   assert.equal(tplSrc.includes('id="ctx-tabs-bar"'), false, '旧主分页栏 #ctx-tabs-bar 必须已移除');
   assert.equal(tplSrc.includes('id="tab-ctx-speed"'), false, '旧速度对比 Tab 必须已移除');
@@ -254,7 +251,6 @@ test('单会话顶栏合一结构、模型设置迁入设置页与 setting 英�
   assert.ok(h.elements.get('pane-ctx-session'), '当前会话监控主容器必须存在');
   assert.ok(h.elements.get('pane-ctx-models'), '模型设置容器必须保留在设置页内');
 
-  // 2. 检查三语文案保留与统一
   api.setPanelLanguage('zh-CN');
   assert.equal(api.translateForTest('tab.accounts'), '账号与共享池', '简体中文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), '配置', '简体中文必须保留「配置」');
@@ -262,12 +258,10 @@ test('单会话顶栏合一结构、模型设置迁入设置页与 setting 英�
   assert.equal(api.translateForTest('tab.accounts'), '帳號與共享池', '繁體中文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), '配置', '繁體中文必须严格显示「配置」，不生造异体词');
 
-  // 3. 检查英文模式下标签名称
   api.setPanelLanguage('en');
   assert.equal(api.translateForTest('tab.accounts'), 'Accounts & Pools', '英文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), 'setting', '英文必须严格显示「setting」');
 
-  // 4. 打开设置页（无宿主设置弹窗时降级面板）-> 模型设置区块可见
   api.openContextSettingsForTest({ forceFallbackPane: true });
   const st = api.getContextPreferencesState();
   assert.equal(st.activeContextTab, 'settings', '当前活动视图应为 settings');
@@ -283,17 +277,14 @@ test('面板语言移至设置入口后仍支持即时切换与持久化，且�
   assert.equal(h.elements.get('btn-top-lang-zh-TW'), undefined, '顶栏已移除旧繁体按钮');
   assert.equal(h.elements.get('btn-top-lang-en'), undefined, '顶栏已移除旧英文按钮');
 
-  // 1. 切换繁体
   await api.setPanelLanguage('zh-TW');
   assert.equal(api.getPanelLanguage(), 'zh-TW');
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'zh-TW');
 
-  // 2. 切换英文
   await api.setPanelLanguage('en');
   assert.equal(api.getPanelLanguage(), 'en');
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'en');
 
-  // 3. 切换日语与阿拉伯语（20 种语言支持）
   await api.setPanelLanguage('ja');
   assert.equal(api.getPanelLanguage(), 'ja');
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'ja');
@@ -301,7 +292,6 @@ test('面板语言移至设置入口后仍支持即时切换与持久化，且�
   assert.equal(api.getPanelLanguage(), 'ar');
   assert.equal(h.elements.get('panel')?.getAttribute?.('dir'), 'rtl');
 
-  // 4. 切回简体
   await api.setPanelLanguage('zh-CN');
   assert.equal(api.getPanelLanguage(), 'zh-CN');
   assert.equal(h.elements.get('panel')?.getAttribute?.('dir'), 'ltr');
@@ -318,37 +308,30 @@ test('居中统一模态重启弹窗、立即可见、不顺带保存草稿', as
   modal.showModal = () => { modal.open = true; };
   modal.close = () => { modal.open = false; };
 
-  // 模拟用户在模型设置中有未保存的脏草稿
   h.api.switchContextTabForTest('models');
   let draftSaved = false;
-  // 注入监听检测是否有草稿被误保存
   const origSaveSettings = h.sandbox.window.contextMeterAPI.saveSettings;
   h.sandbox.window.contextMeterAPI.saveSettings = async (payload) => {
     if (payload.contextPreferences) draftSaved = true;
     return origSaveSettings(payload);
   };
 
-  // 从下方应用结果框点击重启
   const btnUnlockRestart = h.elements.get('btn-unlock-result-restart');
   btnUnlockRestart.click();
 
-  // 弹窗必须立即可见，无论滚动到哪里
   assert.equal(modal.hidden, false, '模态居中弹窗必须展开且可见');
   assert.equal(modal.open, true, '重启确认应通过原生 dialog 进入顶层');
 
-  // 1. 点击取消 -> 弹窗隐藏，绝不触发重启
   btnModalCancel.click();
   assert.equal(modal.hidden, true, '点击取消后弹窗必须关闭');
   assert.equal(modal.open, false, '取消应退出原生模态层');
   assert.equal(h.getRestartCalled(), false, '取消不得触发重启');
   assert.equal(draftSaved, false, '取消绝不得顺带保存草稿');
 
-  // 2. 再次打开并点击确认重启
   btnUnlockRestart.click();
   assert.equal(modal.hidden, false);
   btnModalConfirm.click();
 
-  // 等待异步调用完成
   await new Promise(r => setTimeout(r, 10));
   assert.equal(h.getRestartCalled(), true, '确认必须触发重启 API');
   assert.equal(draftSaved, false, '重启操作绝不得顺带保存未提交的模型草稿');
@@ -356,7 +339,6 @@ test('居中统一模态重启弹窗、立即可见、不顺带保存草稿', as
 });
 
 test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.title', async () => {
-  // 导入运行时核心脚本进行单元测试
   const runtimeCode = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
   const root = {
     setTimeout: (fn) => setTimeout(fn, 0),
@@ -379,7 +361,6 @@ test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.titl
   assert.equal(typeof formatTitle, 'function');
   assert.equal(typeof applyBrand, 'function');
 
-  // 模拟桌面客户端左上角品牌节点（通过视口几何坐标或拖拽特征识别，不依赖 VS Code class）
   const mockDesktopClientBrand = {
     tagName: 'SPAN',
     className: 'app-logo-text',
@@ -387,11 +368,9 @@ test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.titl
     closest: () => null
   };
 
-  // 1. 测试「隐藏」模式：文字隐藏，但 document.title 绝对保持原样不修改
   root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'hidden' };
   assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity', '不顺带修改 document.title');
 
-  // 模拟顶栏元素
   const mockParentTitlebar = {
     tagName: 'DIV',
     className: 'part titlebar',
@@ -401,7 +380,6 @@ test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.titl
   assert.equal(applyBrand('Google Antigravity', mockParentTitlebar), '');
   assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), '', '桌面客户端左上角品牌位必须能被正确隐藏');
 
-  // 模拟正文普通元素（非标题栏，如段落、聊天内容，严防误伤正文）
   const mockParentBody = {
     tagName: 'P',
     className: 'chat-content',
@@ -410,7 +388,6 @@ test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.titl
   assert.equal(applyBrand('Antigravity', mockParentBody), null, '非标题栏正文绝不误伤隐藏');
   assert.equal(applyBrand('Google Antigravity', mockParentBody), null, '非标题栏正文绝不误伤隐藏');
 
-  // 2. 测试「反重力」模式：文字替换，document.title 保持原样
   root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'translated' };
   assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity', '不顺带修改 document.title');
   assert.equal(applyBrand('Antigravity', mockParentTitlebar), '反重力');
@@ -418,7 +395,6 @@ test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.titl
   assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), '反重力', '桌面客户端左上角品牌位必须能被正确翻译为反重力');
   assert.equal(applyBrand('Antigravity', mockParentBody), null, '非标题栏正文绝不误伤翻译');
 
-  // 3. 测试「保留 Antigravity」模式
   root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'english' };
   assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity');
   assert.equal(applyBrand('Antigravity', mockParentTitlebar), null, 'english 模式下应返回 null 保持原文本');
@@ -429,7 +405,6 @@ test('订阅二级菜单英文与繁体无中文残留（正常付费、月付�
   const h = createTestHarness();
   const api = h.api;
 
-  // 构造真实订阅 payload（包含中文旧数据）
   const testPlan = {
     tierName: 'Google AI Pro',
     status: 'identified',
@@ -442,14 +417,12 @@ test('订阅二级菜单英文与繁体无中文残留（正常付费、月付�
     cnyFormatted: '折合 ≈ ¥134.3 CNY'
   };
 
-  // 1. 切换为英文并注入真实带中文订阅数据
   api.setTokenHistoryForTest({
     summary: { grandTotalTokens: 10000, todayTokens: 1000 },
     planStatus: testPlan
   });
   api.setPanelLanguage('en');
 
-  // 验证来源与周期不残留中文
   const detAcq = h.elements.get('p-det-acq');
   const detPrice = h.elements.get('p-det-price');
   assert.match(detAcq.textContent, /Standard (paid subscription|Paid Plan)/i, '英文下订阅来源必须为英文，绝不显示正常付费订阅');
@@ -457,7 +430,6 @@ test('订阅二级菜单英文与繁体无中文残留（正常付费、月付�
   assert.doesNotMatch(detPrice.textContent, /CNY|¥/, 'en 下默认 USD 订阅不再展示人民币 CNY');
   assert.equal(/正常付费|月付|折合/.test(detPrice.textContent), false, '英文价格字段内绝无中文残留');
 
-  // 非 USD 订阅在 en 下才附带 approx. $... USD
   api.setTokenHistoryForTest({
     summary: { grandTotalTokens: 10000, todayTokens: 1000 },
     planStatus: { ...testPlan, currency: 'JPY', currencySymbol: '¥', actualPricePaid: 2900, region: '日本 (JPY)', cnyFormatted: '折合 ≈ ¥123.3 CNY' }
@@ -468,7 +440,6 @@ test('订阅二级菜单英文与繁体无中文残留（正常付费、月付�
     planStatus: testPlan
   });
 
-  // 2. 切换为繁体
   api.setPanelLanguage('zh-TW');
   assert.match(detAcq.textContent, /正常(官方)?付費訂閱/, '繁体下来源应为规范繁体');
   assert.match(detPrice.textContent, /月付/, '繁体下周期应为月付');
@@ -479,51 +450,42 @@ test('「回答与工具使用规则」主标题、两层说明与客观证据�
   const h = createTestHarness();
   const api = h.api;
 
-  // 1. 检查标题多语言
   assert.equal(api.translateForTest('enhance.prompt.title'), '回答与工具使用规则');
   api.setPanelLanguage('en');
   assert.equal(api.translateForTest('enhance.prompt.title'), 'Response & Tool Usage Rules');
   api.setPanelLanguage('zh-TW');
   assert.equal(api.translateForTest('enhance.prompt.title'), '回答與工具使用規則');
 
-  // 2. 检查第一层白话说明与两层架构
   api.setPanelLanguage('zh-CN');
   const intro = api.translateForTest('enhance.prompt.plainIntro');
   assert.match(intro, /更重视证据/);
   assert.match(intro, /没读过的文件不猜/);
   assert.match(intro, /不能保证回答永远正确/);
 
-  // 3. 绝无“绝对防止幻觉”“最聪明模型”等绝对化承诺
   assert.equal(/绝对防止幻觉|最聪明模型|全面防护/.test(intro), false);
 
-  // 4. 各档位客观说明与实际底层补丁动作深度一致性核验（绝无文案与行为脱节）
-  // Tier 0: 原版还原，无清空无替换
   h.elements.get('enhance-tier-0').click();
   assert.equal(h.elements.get('enhance-tier-clears').textContent, '无');
   assert.equal(h.elements.get('enhance-tier-replaces').textContent, '无');
   assert.match(h.elements.get('enhance-tier-keeps').textContent, /全部官方系统提示词模板/);
 
-  // Tier 1: 实际清空 2 份推销模板，绝不声称替换编码准则
   h.elements.get('enhance-tier-1').click();
   assert.match(h.elements.get('enhance-tier-clears').textContent, /slash_commands\.tmpl.*plugins\.tmpl/);
   assert.equal(/替换编码准则|编码准则/.test(h.elements.get('enhance-tier-replaces').textContent), false, '1档绝无替换编码准则行为');
   assert.match(h.elements.get('enhance-tier-replaces').textContent, /无/);
   assert.match(h.elements.get('enhance-tier-matrix-title').textContent, /仅清空.*推销/);
 
-  // Tier 2: 实际清空 7 份辅助模板，保留 4 份核心模板原版，绝不声称替换推理纪律
   h.elements.get('enhance-tier-2').click();
   assert.match(h.elements.get('enhance-tier-clears').textContent, /7 份辅助指引模板|artifacts/);
   assert.match(h.elements.get('enhance-tier-keeps').textContent, /4 份核心模板.*官方原版未修改/);
   assert.equal(/轻量化推理纪律|推理纪律/.test(h.elements.get('enhance-tier-replaces').textContent), false, '2档绝无替换推理纪律行为');
   assert.match(h.elements.get('enhance-tier-replaces').textContent, /无/);
 
-  // Tier 3: 实际重写 3 份核心行为规则，不能只描述为删减格式要求
   h.elements.get('enhance-tier-3').click();
   assert.match(h.elements.get('enhance-tier-keeps').textContent, /identity\.tmpl.*官方原版身份未修改/);
   assert.match(h.elements.get('enhance-tier-replaces').textContent, /重写 guidelines、function_call、communication_style/);
   assert.match(h.elements.get('enhance-tier-replaces').textContent, /精简工程规范/);
 
-  // Tier 4: 保留 identity 原版未修改，严禁声称修改或极简身份定义；明确重写 3 份规则注入防幻觉护栏
   h.elements.get('enhance-tier-4').click();
   assert.match(h.elements.get('enhance-tier-keeps').textContent, /identity\.tmpl.*官方原版身份未修改/);
   assert.equal(/极简身份|精简身份/.test(h.elements.get('enhance-tier-keeps').textContent), false, '4档严禁声称极简身份');
@@ -533,7 +495,6 @@ test('「回答与工具使用规则」主标题、两层说明与客观证据�
   assert.match(h.elements.get('enhance-tier-meaning').textContent, /不升级底层模型智能/);
   assert.match(h.elements.get('enhance-tier-meaning').textContent, /不能保证绝对不犯错/);
 
-  // 5. 校验三语言（zh-CN, zh-TW, en）同步覆盖
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     api.setPanelLanguage(lang);
     for (let t = 0; t <= 4; t++) {
@@ -565,7 +526,6 @@ test('v0.8.3 i18n-runtime 针对 data-testid="title-menu-bar-item" 识别与三�
   const applyBrand = context.window.__AGY_APPLY_BRAND_TEXT__;
   assert.equal(typeof applyBrand, 'function');
 
-  // 1. 真实节点：button[data-testid="title-menu-bar-item"]
   const brandBtn = {
     tagName: 'BUTTON',
     className: 'agy-button agy-button-sm',
@@ -574,20 +534,16 @@ test('v0.8.3 i18n-runtime 针对 data-testid="title-menu-bar-item" 识别与三�
     getBoundingClientRect() { return { top: 3.5, left: 8, width: 90, height: 28 }; }
   };
 
-  // translated 态：替换为 反重力
   assert.equal(applyBrand('Antigravity', brandBtn), '反重力');
 
-  // hidden 态：返回空字符串
   context.window.__AGY_I18N_CONFIG__.brandTitle = 'hidden';
   assert.equal(applyBrand('Antigravity', brandBtn), '');
   assert.equal(applyBrand('反重力', brandBtn), '');
 
-  // english 态：恢复为 Antigravity（原文本保持不变返回 null，反重力恢复为 Antigravity）
   context.window.__AGY_I18N_CONFIG__.brandTitle = 'english';
   assert.equal(applyBrand('反重力', brandBtn), 'Antigravity');
   assert.equal(applyBrand('Antigravity', brandBtn), null);
 
-  // 2. 严密排除测试：正文容器（如聊天气泡、Markdown、代码块）即使包含 Antigravity 也绝对不替换
   const chatNode = {
     tagName: 'SPAN',
     className: 'message-content',
@@ -611,7 +567,6 @@ test('v0.8.3 modular-installer 生成 preload 代码包含同步 IPC 获取与�
 test('v0.8.3 真实客户端左上角品牌节点三态切换与 DOM 即时生效测试', async () => {
   const h = createTestHarness();
 
-  // 1. 模拟真实环境顶栏共存多个相同 data-testid="title-menu-bar-item" 的菜单按钮
   const hostBrandBtn = h.doc.createElement('button');
   hostBrandBtn.id = 'host-brand-item';
   hostBrandBtn.setAttribute('data-testid', 'title-menu-bar-item');
@@ -650,7 +605,6 @@ test('v0.8.3 真实客户端左上角品牌节点三态切换与 DOM 即时生�
     data: { modules: { chinese: { enabled: true, language: 'zh-CN', brandTitle: currentMockBrand } } }
   });
 
-  // 2. 点击“隐藏”模式：文字隐藏为空，保留菜单入口可用（不设置 display: none），且打上专属身份标记
   const btnHidden = h.elements.get('btn-brand-hidden');
   assert.ok(btnHidden, '应存在隐藏按钮');
   btnHidden.click();
@@ -664,7 +618,6 @@ test('v0.8.3 真实客户端左上角品牌节点三态切换与 DOM 即时生�
   assert.equal(hostViewBtn.textContent, '视图', '视图菜单按钮绝不受影响');
   assert.equal(h.doc.title, initialDocTitle, '不顺带修改 document.title');
 
-  // 3. 点击“反重力”模式：凭借专属标记无损恢复并显示为 反重力
   const btnTranslated = h.elements.get('btn-brand-translated');
   assert.ok(btnTranslated, '应存在反重力按钮');
   btnTranslated.click();
@@ -677,7 +630,6 @@ test('v0.8.3 真实客户端左上角品牌节点三态切换与 DOM 即时生�
   assert.equal(hostViewBtn.textContent, '视图');
   assert.equal(h.doc.title, initialDocTitle);
 
-  // 4. 点击“保留”模式：恢复为 Antigravity
   const btnEnglish = h.elements.get('btn-brand-english');
   assert.ok(btnEnglish, '应存在保留按钮');
   btnEnglish.click();
@@ -742,7 +694,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 1. 简中下切换品牌为「反重力」并验证单句已应用反馈（无重启生效提示）
     h.elements.get('btn-brand-translated').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(toggleCalls, 1);
@@ -756,7 +707,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     assert.equal(brandFeedback.textContent, '已保存并应用：左上角品牌已更新为「反重力」.');
     assert.equal(h.elements.get('btn-enhance-restart-host').hidden, true);
 
-    // 2. 保持反馈显示，切换面板语言到 EN：只改界面与反馈语言，不调用 toggleModule，不改宿主/品牌
     const callsBeforeEn = toggleCalls;
     await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
@@ -768,13 +718,11 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     assert.equal(brandFeedback.textContent, 'Header name updated to "反重力" (applied).');
     assert.doesNotMatch(globalResText.textContent, /Restart|重启|（|）/);
 
-    // 3. 切换到繁中：反馈单语言更新且保留「反重力」设置值
     await h.api.setPanelLanguage('zh-TW');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(toggleCalls, callsBeforeEn);
     assert.equal(globalResText.textContent, '已儲存並套用：左上角品牌已更新為「反重力」.');
 
-    // 4. 在 EN 下测试「Antigravity」与「Hide」热更新结果，及未检测到节点时不假报已应用
     await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     h.elements.get('btn-brand-english').click();
@@ -785,7 +733,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await new Promise(r => setTimeout(r, 25));
     assert.equal(globalResText.textContent, 'Header name hidden (applied).');
 
-    // 移除品牌节点模拟运行时未找到目标（不假报已应用）
     hostBrandBtn.setAttribute('data-testid', 'removed');
     hostBrandBtn.removeAttribute('data-agy-brand-item');
     hostBrandBtn.classList.remove('agy-button');
@@ -797,7 +744,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     );
     assert.match(h.elements.get('enhance-global-result').className, /result-error/);
 
-    // 5. 测试失败提示及切语言重译
     failToggleWith = '写入失败';
     h.elements.get('btn-apply-brand-title').click();
     await new Promise(r => setTimeout(r, 25));
@@ -807,7 +753,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     assert.equal(globalResText.textContent, '保存品牌设置失败：写入失败');
     failToggleWith = null;
 
-    // 6. 在 EN 下测试提示词应用、LS 重启、推荐确认栏实时切换与部分失败（含中文错误翻译，不残留中文）
     await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     h.elements.get('btn-enhance-apply-prompt').click();
@@ -818,7 +763,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await new Promise(r => setTimeout(r, 25));
     assert.match(globalResText.textContent, /Language server signaled to reload \(2 process\(es\) cycled\)/);
 
-    // 确认框弹出后切换语言（mock harness 需显式设置默认勾选态）
     h.elements.get('chk-rec-prompt').checked = true;
     h.elements.get('chk-rec-title').checked = true;
     h.elements.get('btn-enhance-preset-apply').click();
@@ -828,7 +772,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await new Promise(r => setTimeout(r, 25));
     assert.match(confirmText.textContent, /即将执行以下已勾选项：/);
 
-    // 恢复默认触发部分失败，随后切换 EN 验证全部条目与分隔符重译
     h.elements.get('btn-enhance-restore-all').click();
     assert.match(confirmText.textContent, /全部恢复官方默认/);
     await h.api.setPanelLanguage('en');
@@ -921,7 +864,6 @@ test('品牌热更新清理旧 brandObserver，且切换隐藏与还原时不破
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 1. 切换为反重力：内层 <span> 保留，全局 __AGContextMeterBrandObserver 绑定，__AGY_I18N_CONFIG__ 同步
     h.elements.get('btn-brand-translated').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(innerSpan.parentNode === hostBrandBtn, true, '不得破坏 React 内层 <span> 子节点');
@@ -931,7 +873,6 @@ test('品牌热更新清理旧 brandObserver，且切换隐藏与还原时不破
     const obsTranslated = h.sandbox.globalThis.__AGContextMeterBrandObserver;
     assert.ok(obsTranslated && obsTranslated.connected === true);
 
-    // 2. 切换为隐藏：自动先断开上一个观察者再切换文本节点为 ""
     h.elements.get('btn-brand-hidden').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(innerSpan.parentNode === hostBrandBtn, true);
@@ -941,27 +882,23 @@ test('品牌热更新清理旧 brandObserver，且切换隐藏与还原时不破
     const obsHidden = h.sandbox.globalThis.__AGContextMeterBrandObserver;
     assert.ok(obsHidden && obsHidden.connected === true && obsHidden !== obsTranslated);
 
-    // 模拟外部误改文字后触发 observer：先断后连且安全还原为 ""，触发多次也不会遗留未保护死循环
     innerSpan.textContent = 'Antigravity';
     obsHidden.trigger();
     assert.equal(innerSpan.textContent, '');
     assert.equal(obsHidden.connected, true);
 
-    // 触发超过 8 次高频互搏后自动熔断断开
     for (let i = 0; i < 10; i++) {
       innerSpan.textContent = 'Antigravity';
       obsHidden.trigger();
     }
     assert.equal(obsHidden.connected, false, '高频冲突互搏时应自动熔断停止监听');
 
-    // 3. 切回 Antigravity：observer 断开且文字恢复
     h.elements.get('btn-brand-english').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(innerSpan.parentNode === hostBrandBtn, true);
     assert.equal(innerSpan.textContent, 'Antigravity');
     assert.equal(h.sandbox.globalThis.__AGContextMeterBrandObserver, null);
 
-    // 4. 再设为 translated 后调用 dispose()，必须彻底断开 brandObserver
     h.elements.get('btn-brand-translated').click();
     await new Promise(r => setTimeout(r, 25));
     const activeBeforeDispose = h.sandbox.globalThis.__AGContextMeterBrandObserver;
@@ -993,12 +930,10 @@ test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语
       })
     };
 
-    // 切换面板语言为 EN 并打开设置页
     await h.api.setPanelLanguage('en');
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 触发品牌切换失败反馈
     h.elements.get('btn-brand-english').click();
     await new Promise(r => setTimeout(r, 25));
 
@@ -1008,7 +943,6 @@ test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语
     assert.equal(/[\u4e00-\u9fa5]/.test(brandFb.textContent), false, 'EN 反馈不得残留任何中文字符');
     assert.equal(globalFbText.textContent, brandFb.textContent);
 
-    // 不重新触发请求，直接切换面板语言 zh-TW -> zh-CN -> en，已显示反馈立即重译
     await h.api.setPanelLanguage('zh-TW');
     await new Promise(r => setTimeout(r, 10));
     assert.match(brandFb.textContent, /^儲存品牌設定失敗：目前用戶端磁碟 ASAR 尚未注入漢化元件/);
@@ -1017,7 +951,6 @@ test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语
     await new Promise(r => setTimeout(r, 10));
     assert.match(brandFb.textContent, /^保存品牌设置失败：当前客户端磁盘 ASAR 未注入汉化组件/);
 
-    // 再切回 EN，验证未收录未知中文报错也不发生英文主句+中文后缀混拼
     mockNextError = '尚未记录的新增后端错误说明';
     await h.api.setPanelLanguage('en');
     h.elements.get('btn-brand-hidden').click();
@@ -1053,7 +986,6 @@ test('PR #11/#12 沙箱 preload 汉化门禁必须 fail-closed，且同步 IPC �
     return sandbox.window;
   };
 
-  // 1. 沙箱无 fs 且无 IPC（或 resolved=false）时：默认 fail-closed，绝不强制启动汉化
   const winNoIpc = runSandboxPreload(undefined);
   assert.equal(winNoIpc.__AGY_I18N_BOOTED__, undefined);
 
@@ -1062,20 +994,17 @@ test('PR #11/#12 沙箱 preload 汉化门禁必须 fail-closed，且同步 IPC �
   });
   assert.equal(winUnresolved.__AGY_I18N_BOOTED__, undefined);
 
-  // 2. 明确关闭（enabled=false 且 brandTitle=english）时：不启动汉化
   const winDisabled = runSandboxPreload({
     ipcRenderer: { sendSync: () => ({ enabled: false, language: 'en', brandTitle: 'english', resolved: true }), on: () => { } }
   });
   assert.equal(winDisabled.__AGY_I18N_BOOTED__, undefined);
 
-  // 3. IPC 返回已开启时：沙箱环境下允许启动，并绑定品牌切换监听
   const winEnabled = runSandboxPreload({
     ipcRenderer: { sendSync: () => ({ enabled: true, language: 'zh-CN', brandTitle: 'english', resolved: true }), on: () => { } }
   });
   assert.equal(winEnabled.__AGY_I18N_BOOTED__, true);
   assert.equal(winEnabled.__AGY_I18N_CONFIG__.language, 'zh-CN');
 
-  // 4. meter-main.js 中的同步配置通道必须拒绝非本地主窗口请求
   const syncHandlers = {};
   const mockIpcMain = {
     handle: () => { },
@@ -1197,7 +1126,6 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
       return new Promise((resolve) => { resolveApply = resolve; });
     };
 
-    // 1. 触发迟到的旧状态刷新，在它回包之前用户点选 Tier 4 并勾选中文标题
     const pendingRefresh = h.api.refreshEnhanceStatusForTest();
     h.elements.get('enhance-tier-4').click();
     const titleChk = h.elements.get('chk-enhance-chinese-title');
@@ -1207,11 +1135,9 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     resolveDelayedStatus();
     await pendingRefresh;
 
-    // 异步回包绝不能把用户的 Tier 4 和勾选状态冲成 1 / false
     assert.equal(h.api.getEnhanceStateForTest().selectedEnhanceTier, 4);
     assert.equal(h.elements.get('chk-enhance-chinese-title').checked, true);
 
-    // 切语言也不能冲掉草稿
     await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(h.api.getEnhanceStateForTest().selectedEnhanceTier, 4);
@@ -1219,7 +1145,6 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     await h.api.setPanelLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 25));
 
-    // 2. 点击应用按钮：同步立即可见忙态且禁重入，yield 后才发出 IPC，防止卡顿假死
     const applyBtn = h.elements.get('btn-enhance-apply-prompt');
     const t0 = Date.now();
     applyBtn.click();
@@ -1229,19 +1154,16 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     assert.equal(h.elements.get('enhance-prompt-result-text').textContent, '正在应用并重启…');
     assert.ok(Date.now() - t0 < 100);
 
-    // 等待 yield 后真实发出请求，并验证防重复点击
     await new Promise(r => setTimeout(r, 25));
     assert.equal(applyPayloads.length, 1);
     applyBtn.click();
     assert.equal(applyPayloads.length, 1, '忙态期间重复点击必须被防重入拦截');
 
-    // 3. 后端返回失败后，控件必须恢复可操作
     resolveApply({ ok: false, error: '目标文件被锁定' });
     await new Promise(r => setTimeout(r, 25));
     assert.equal(applyBtn.disabled, false);
     assert.match(h.elements.get('enhance-prompt-result-text').textContent, /目标文件被锁定/);
 
-    // 4. 再次点击应用成功：结果文案严格反映真实写入（中文标题：已开启），不再矛盾报「原版英文」
     h.sandbox.window.contextMeterAPI.applyEnhancePatch = async (payload) => {
       applyPayloads.push(payload);
       return {
@@ -1269,7 +1191,6 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     assert.match(h.elements.get('enhance-prompt-result-text').textContent, /中文标题：已写入磁盘/);
     assert.equal(h.elements.get('enhance-stat-title').textContent, '已写入磁盘（待重新加载）');
 
-    // 5. 幂等重应用（changed: false, needsRestart: false）：提示无需重复写入且不提示重启语言服务
     h.sandbox.window.contextMeterAPI.applyEnhancePatch = async () => ({
       ok: true,
       changed: false,
@@ -1322,26 +1243,22 @@ test('免 TUN 前端生命周期：输入保留不冲掉、区分待重启/运�
     h.elements.get('btn-toggle-proxy').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 配置开启但启动时未激活 -> 明确展示待重启生效
     assert.equal(h.elements.get('proxy-badge').textContent, '已配置 · 待重启生效');
     const urlInput = h.elements.get('input-proxy-url');
     urlInput.value = 'http://127.0.0.1:17890';
     urlInput.trigger('input');
 
-    // 未保存前后台刷新不得覆盖用户输入，且保存配置按钮自动显示
     h.elements.get('btn-toggle-chinese').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(urlInput.value, 'http://127.0.0.1:17890');
     assert.equal(h.elements.get('btn-save-proxy-config').hidden, false);
 
-    // 点击保存代理地址按钮直接保存新端口并维持开启态
     h.elements.get('btn-save-proxy-config').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(toggleArgs[0].name, 'proxy');
     assert.equal(toggleArgs[0].enable, true);
     assert.equal(toggleArgs[0].opts.proxyUrl, 'http://127.0.0.1:17890');
 
-    // 验证 Live HTTP 模式无 contextMeterAPI.testProxy 时 fallback 到 /test-proxy
     delete h.sandbox.window.contextMeterAPI.testProxy;
     h.sandbox.window.__AGContextMeterLive = { port: 45678, token: 'live-secret' };
     h.sandbox.fetch = async (url, init) => {
@@ -1468,7 +1385,6 @@ test('冷启动与连续5次会话切换性能隔离：切路由不强刷全量�
 
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 数据未就绪时：初始触发一次非强制 getTokenHistory(false)，同时顶栏面板立即可打开关闭
     assert.equal(historyCalls.length, 1);
     assert.equal(historyCalls[0], false, '冷启动历史采集必须使用非强制 force=false');
     const initialPercentText = elements.get('percent').textContent;
@@ -1484,7 +1400,6 @@ test('冷启动与连续5次会话切换性能隔离：切路由不强刷全量�
     assert.equal(elements.get('panel-quota').hidden, false, '额度未就绪时额度面板仍须立即打开');
     elements.get('badge-quota').click();
 
-    // 解决初始历史数据
     pendingHistory[0]({
       ok: true,
       data: {
@@ -1495,7 +1410,6 @@ test('冷启动与连续5次会话切换性能隔离：切路由不强刷全量�
     });
     await new Promise(r => setTimeout(r, 15));
 
-    // 先让会话 1111 拿到有效数据
     pendingFetches[0].resolve({
       ok: true,
       json: async () => ({
@@ -1506,12 +1420,10 @@ test('冷启动与连续5次会话切换性能隔离：切路由不强刷全量�
     assert.match(elements.get('percent').textContent, /^40\.0%/);
     assert.match(elements.get('amount').textContent, /80K \(40%\)/);
 
-    // 2. 打开 tokens 面板时有效缓存 (<15s) 存在 -> 秒开且不得触发强制刷新
     elements.get('badge-tokens').click();
     assert.equal(elements.get('panel-tokens').hidden, false);
     assert.equal(historyCalls.length, 1, '打开 Token 面板复用有效缓存，不重新全盘重扫');
 
-    // 3. 连续快速切换 5 个会话，验证：绝不触发 getTokenHistory(true)，每次立即清空旧会话值，且旧扫描结果绝不覆盖新会话
     const routes = ['22222222', '33333333', '44444444', '55555555', '66666666'];
     for (const r of routes) {
       const p = `/c/${r}-1111-1111-1111-111111111111`;
@@ -1525,7 +1437,6 @@ test('冷启动与连续5次会话切换性能隔离：切路由不强刷全量�
     assert.equal(historyCalls.includes(true), false, '连续 5 次切路由绝不能触发强制 getTokenHistory(true)');
     assert.equal(historyCalls.length, 1, '切路由期间不得新增任何全量历史重扫');
 
-    // 旧会话 scan 迟到返回，不得污染最终会话 66666666
     const oldScan = pendingScans[0];
     oldScan.resolve({
       ok: true,
@@ -1595,7 +1506,6 @@ test('recordModelCallsAsync 后台 Worker 串行入账与 O(S+R) 索引化消重
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-record-async-'));
 
   try {
-    // 构造 2000 条已落盘真实调用 + 120 条待消重 step fallback 记录
     const seedCalls = [];
     for (let i = 0; i < 2000; i++) {
       seedCalls.push({
@@ -1776,7 +1686,6 @@ test('禁用汉化但开品牌不误报重启恢复英文；组件不完整识�
   const { inspectDiskModules, invalidateDiskModulesCache } = require('../lib/modules-config');
   const { builtinAsar } = require('../lib/asar-engine');
 
-  // 1. 仅开启品牌翻译、汉化关闭时，window.__AGY_I18N_DATA__ 虽因品牌监听器而加载，但面板绝不能误报「需重启恢复英文」
   const h = createTestHarness({
     setupSandbox(sb) {
       sb.window.__AGY_I18N_CONFIG__ = { enabled: false, language: 'en', brandTitle: 'translated' };
@@ -1818,7 +1727,6 @@ test('禁用汉化但开品牌不误报重启恢复英文；组件不完整识�
     h.api.dispose();
   }
 
-  // 验证初始化时关闭汉化+开启品牌翻译展示「已关闭 (官方英文)」而非「需重启恢复英文」
   const h2 = createTestHarness({
     setupSandbox(sb) {
       sb.localStorage.setItem('ag_panel_language', 'zh-CN');
@@ -1845,7 +1753,6 @@ test('禁用汉化但开品牌不误报重启恢复英文；组件不完整识�
     h2.api.dispose();
   }
 
-  // 2. 隔离 AG_METER_STATE_DIR 下，preload 读取对应状态目录；损坏 JSON 时 fail-closed
   const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ch-state-'));
   try {
     fs.writeFileSync(path.join(tmpState, 'modules.json'), '{ broken json', 'utf8');
@@ -1861,7 +1768,6 @@ test('禁用汉化但开品牌不误报重启恢复英文；组件不完整识�
     vm.runInNewContext(preloadCode, sbBroken);
     assert.equal(sbBroken.window.__AGY_BOOTED_TEST__, undefined, 'modules.json 损坏时 preload 必须 fail-closed');
 
-    // 3. 字典内含 "};" 时 inspectDiskModules 不得被截断误判为缺失资源
     const tmpRoot = path.join(tmpState, 'asar-root');
     const distDir = path.join(tmpRoot, 'dist');
     fs.mkdirSync(distDir, { recursive: true });
@@ -1900,12 +1806,10 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
       httpProxy: 'http://127.0.0.1:7897'
     }), 'utf8');
 
-    // 1. modules.json 损坏时不得滑落激活旧 proxy.json
     fs.writeFileSync(unifiedFile, '{ invalid json', 'utf8');
     const brokenDetect = detectProxyConfig({ candidates: [unifiedFile, legacyProxyFile] });
     assert.equal(brokenDetect.enabled, false, '损坏的 modules.json 必须拦截回落旧 proxy.json');
 
-    // 2. modules.json 启用 socks5h 并带有尾部斜杠时，utils 注入块必须覆写污染环境变量，且向 Electron 映射为 socks5://
     fs.writeFileSync(unifiedFile, JSON.stringify({
       schemaVersion: '0.8.3',
       modules: {
@@ -1967,7 +1871,6 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     assert.ok(sessionCalls.some(c => c.target === 'default' && c.proxyRules === 'socks5://127.0.0.1:17898'));
     assert.ok(sessionCalls.some(c => c.target === 'webview-anon' && c.proxyRules === 'socks5://127.0.0.1:17898'));
 
-    // 2b. 代理不可用时：跳过本次插件代理，不注入 switch 与 session，不改动 modules.json，保留用户原环境变量
     const unavailSwitches = [];
     const unavailSessions = [];
     const unavailMockCp = {
@@ -2013,7 +1916,6 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.active, true);
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.proxyUrl, 'socks5://127.0.0.1:17898');
 
-    // 3. 验证 inspectDiskModules 对新生成 Proxy 代码仍判定 proxyReady=true，且 applyProxyEnvironment({ overrideExisting: true }) 覆盖旧 env
     const pkgDir = path.join(tmpDir, 'pkg');
     fs.mkdirSync(path.join(pkgDir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(pkgDir, 'dist', 'utils.js'), `${proxyCode}\n"use strict";`, 'utf8');
@@ -2051,7 +1953,6 @@ test('bootProxySnapshot 不应未注入即虚报 active，部分注入 ASAR 返�
     delete process.env.HTTPS_PROXY;
     delete globalThis.__AG_PROXY_BOOT_INFO__;
 
-    // 写入开启免 TUN 的配置，但当前进程并未启动注入 -> bootProxySnapshot 不应虚报 active
     fs.writeFileSync(path.join(tmpDir, 'modules.json'), JSON.stringify({
       schemaVersion: '0.8.3',
       modules: {
@@ -2060,7 +1961,6 @@ test('bootProxySnapshot 不应未注入即虚报 active，部分注入 ASAR 返�
       }
     }), 'utf8');
 
-    // 重新加载 meter-main 模拟新启动进程（未走 utils.js 代理注入）
     delete require.cache[require.resolve('../lib/meter-main')];
     const { registerMeterIpcHandlers } = require('../lib/meter-main');
     const handlers = {};
@@ -2068,7 +1968,6 @@ test('bootProxySnapshot 不应未注入即虚报 active，部分注入 ASAR 返�
     const localFrame = { url: 'https://127.0.0.1:5173/' };
     const ev = { senderFrame: localFrame, sender: { mainFrame: localFrame } };
 
-    // 构造一个带标记但实际缺失资源的残缺 ASAR
     const pkgDir = path.join(tmpDir, 'partial-pkg');
     fs.mkdirSync(path.join(pkgDir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(pkgDir, 'dist', 'utils.js'), '// --- Antigravity Proxy NoTun Injection Start ---\n"use strict";\n// --- Antigravity Proxy NoTun Injection End ---', 'utf8');
@@ -2102,12 +2001,10 @@ test('bootProxySnapshot 不应未注入即虚报 active，部分注入 ASAR 返�
 });
 
 test('Electron 沙箱隔离且侧边栏含中文项目名时，不误判英文宿主为已汉化，切换汉化准确提示待重启', async () => {
-  // 模拟 Electron contextIsolation 隔离场景：Main World 读不到 __AGY_I18N_CONFIG__，但主进程返回 runtime.chineseActive=false
   let mockChineseEnabled = false;
   const h = createTestHarness({
     setupSandbox(sb) {
       sb.localStorage.setItem('ag_panel_language', 'zh-CN');
-      // 模拟侧边栏用户自定义中文项目名（包含“项目”“设置”字样）但宿主本身是英文
       const origQsa = sb.document.querySelectorAll.bind(sb.document);
       sb.document.querySelectorAll = (sel) => {
         if (sel.includes('new-conversation-button')) return [{ textContent: 'New Conversation' }];
@@ -2157,7 +2054,6 @@ test('Electron 沙箱隔离且侧边栏含中文项目名时，不误判英文�
     await new Promise(r => setTimeout(r, 560));
     assert.equal(h.elements.get('chinese-badge').textContent, '当前是英语客户端', '英文宿主不能受隔离上下文影响误报待重启恢复英文');
 
-    // 在英文宿主中开启简体中文，重启前必须提示待重启，不能提前误报已翻译生效
     h.elements.get('btn-toggle-chinese-module').click();
     await new Promise(r => setTimeout(r, 50));
     assert.equal(h.elements.get('chinese-badge').textContent, '待重启应用中文');
@@ -2245,7 +2141,6 @@ test('PR #47 / Issue #46: 推荐配置复选框按磁盘真实开关同步、仅
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 80));
 
-    // 1. 磁盘上仅 promptTier=4 与 configuredMode='dynamic' 为开启，复选框必须按磁盘真实同步
     const chkPrompt = h.elements.get('chk-rec-prompt');
     const chkTitle = h.elements.get('chk-rec-title');
     const chkLang = h.elements.get('chk-rec-lang');
@@ -2255,13 +2150,11 @@ test('PR #47 / Issue #46: 推荐配置复选框按磁盘真实开关同步、仅
     assert.equal(chkLang.checked, false);
     assert.equal(chkCtx.checked, true);
 
-    // 2. 用户未做任何改动直接点应用：差异为空，确认前绝不写入
     h.elements.get('btn-enhance-preset-apply').click();
     assert.equal(applyEnhanceCalls.length, 0);
     assert.equal(toggleCalls.length, 0);
     assert.equal(restoreUnlockCalls.length, 0);
 
-    // 3. 用户取消勾选已开启的 ctx，并勾选未开启的 title；触发 change 标记 dirty 后，后台状态刷新不能冲掉用户草稿
     chkCtx.checked = false;
     chkCtx.trigger('change', { target: chkCtx });
     chkTitle.checked = true;
@@ -2271,7 +2164,6 @@ test('PR #47 / Issue #46: 推荐配置复选框按磁盘真实开关同步、仅
     assert.equal(chkCtx.checked, false, '用户已编辑的复选框不能被后台刷新冲掉');
     assert.equal(chkTitle.checked, true, '用户已编辑的复选框不能被后台刷新冲掉');
 
-    // 4. 点应用再点确认：仅提交差异项（title 开启、ctx 恢复），未变动的 prompt 与 lang 不触发写入
     h.elements.get('btn-enhance-preset-apply').click();
     assert.equal(h.elements.get('enhance-preset-confirm').hidden, false);
     assert.equal(applyEnhanceCalls.length, 0, '确认前绝不写入磁盘');

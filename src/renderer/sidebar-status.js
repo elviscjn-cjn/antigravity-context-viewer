@@ -1,17 +1,3 @@
-/* global __AG_LOCALIZE_DICT__, AGStatusPill */
-/**
- * Antigravity 左侧会话栏动态状态图标与状态索引筛选条模块 (sidebar-status.js)
- *
- * 职责：
- * 1. 与 status-pill.js 读写同一份持久化源 ag_session_status_map_v1，共用 buildFaceSvgInner 与纯 CSS
- *    transform/opacity 常驻动效，将状态图标原样渲染至左侧会话标题正左侧（14px 紧凑尺寸）。
- * 2. 未设状态的会话默认不显示图标且不占空位；支持可选子开关「未设状态保留对齐空位」。
- * 3. 在「已置顶」上方渲染紧凑横向状态筛选胶囊条：最左侧提供「待我处理」合并快捷胶囊
- *    (in_review + blocked)，仅展示计数 > 0 的状态；全量未归档计数；全部未标状态时整条自动隐藏。
- * 4. 支持单选、Ctrl/Cmd 多选叠加、自动隐藏空分组标题、防迷路筛选提示与一键清除，以及可选记住筛选。
- * 5. 与 sidebar-quick-pin.js 共用同一套侧栏 MutationObserver，避免重复扫描与强制回流。
- * 6. 暴露幂等 start() / dispose() 供主渲染层与启停门禁统一卸载与恢复。
- */
 (function (rootScope) {
   'use strict';
 
@@ -250,9 +236,6 @@
     } catch { }
   }
 
-  /**
-   * 仅返回该会话当前唯一显式状态；未设置过的会话返回 null（不在侧栏显示图标）。
-   */
   function getExplicitStatusEntryFromMap(statusMap, sessionId) {
     const rawSid = String(sessionId || '').trim();
     const normSid = normalizeSessionIdKey(rawSid);
@@ -284,11 +267,6 @@
     return entry ? entry.status : null;
   }
 
-  /**
-   * 统计全量未归档会话的各状态分布与「待我处理」计数。
-   * 覆盖：1) 当前 DOM 中可见的侧栏会话行；2) 调用方提供的全量未归档会话列表（含折叠分组/项目内会话）；
-   *       3) 持久化状态 map 中未标为已归档的会话。
-   */
   function computeStatusCounts(statusMap, options = {}) {
     const order = getStatusOrder();
     const counts = {};
@@ -326,7 +304,6 @@
     if (Array.isArray(options.domSessionIds)) {
       for (const sid of options.domSessionIds) registerSid(sid);
     }
-    // 仅当未接入宿主全量未归档列表时，才兜底读取持久化 map（避免已归档/已删除会话残留在筛选计数中）
     if (!hasKnownHostSource && statusMap && typeof statusMap === 'object') {
       for (const sid of Object.keys(statusMap)) {
         registerSid(sid);
@@ -347,11 +324,6 @@
     return m ? m[1] : '';
   }
 
-  /**
-   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话、标题、项目分组、Redux store 与路由器实例。
-   * 归档或删除的会话会从宿主侧栏分组中移除，避免残留无效计数；独立筛选结果面板依赖此只读快照直达会话，不触碰宿主虚拟列表。
-   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持兼容。
-   */
   function extractHostSidebarContext(doc) {
     try {
       const sb = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
@@ -935,12 +907,8 @@
     try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
   }
 
-  /**
-   * 定位会话行内标题文本的插入宿主及锚点，保证图标紧贴标题正左侧，不影响全行点击遮罩与右侧动作区。
-   */
   function resolveRowTitleInsertionPoint(row) {
     if (!row || typeof row.querySelector !== 'function') return null;
-    // 2.38.0 真实结构中 a[href^="/c/"] 是 absolute inset-0 全行遮罩，必须跳过它，直接找标题 span.truncate
     const titleCandidates = Array.from(row.querySelectorAll?.('[data-testid="conversation-title"], span.truncate, .truncate') || []);
     const titleEl = titleCandidates.find((el) => {
       if (!el || el.getAttribute?.(ICON_ATTR)) return false;
@@ -959,11 +927,6 @@
     return { parent: fallbackWrap, beforeNode: fallbackWrap.firstChild || null };
   }
 
-  /**
-   * 定位侧栏筛选胶囊条的挂载位置：
-   * 1. 宿主虚拟列表容器存在有效外层包裹容器时，挂在其外层作为前置兄弟节点，不介入虚拟列表内部滚动计算；
-   * 2. 其余场景（单测或传统嵌套分组）挂在侧栏或已置顶分组之前。
-   */
   function findFilterBarAnchor(doc) {
     if (!doc) return null;
     const sidebarList = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
@@ -985,9 +948,6 @@
     return firstRow.parentElement ? { parent: firstRow.parentElement, beforeNode: firstRow, sidebarList: null, externalToScroll: false } : null;
   }
 
-  /**
-   * 判断当前侧栏是否由宿主虚拟滚动列表或 React Fiber 驱动（应走独立筛选结果面板，避免篡改虚拟列表节点）。
-   */
   function shouldUseOverlayFilterResults(doc, hostCtx) {
     const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
     if (!sidebarList) return false;
@@ -998,9 +958,6 @@
     return false;
   }
 
-  /**
-   * 同步常规嵌套分组容器的空分组隐藏（仅用于非虚拟列表 DOM）。
-   */
   function syncEmptyGroupVisibility(doc, rows, hasActiveFilter) {
     if (!doc) return;
     if (!hasActiveFilter || !rows.length) {
@@ -1191,7 +1148,6 @@
       const normSid = normalizeSessionIdKey(sid);
       if (!sid) return false;
       try {
-        // 1. 优先复用原侧栏已挂载会话行上的原生链接，避免任何路由不一致
         const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
         if (sidebarList && typeof sidebarList.querySelectorAll === 'function') {
           const domRows = Array.from(sidebarList.querySelectorAll(ROW_SELECTOR) || []);
@@ -1222,7 +1178,6 @@
         return false;
       };
       try {
-        // 2. 折叠分组或虚拟列表视口外的会话：直接调用宿主 TanStack Router 原生 SPA 导航，不触碰虚拟列表状态
         const router = hostCtx?.router || extractHostSidebarContext(doc)?.router || null;
         if (router && typeof router.navigate === 'function') {
           const navRet = router.navigate({ to: '/c/$cascadeId', params: { cascadeId: sid } });
@@ -1276,9 +1231,6 @@
       }
     }
 
-    /**
-     * 在宿主虚拟列表场景下，用独立结果面板展示匹配的唯一会话列表，保持宿主虚拟列表 DOM 与折叠态不被改动。
-     */
     function syncOverlayFilterResults(rows, statusMap, hostCtx, archivedSet, pageHidden, motionAllowed) {
       const hasFilter = filterBarEnabled && activeStatuses.size > 0;
       if (!hasFilter) {
@@ -1292,7 +1244,6 @@
         return { visibleCount: 0, totalCount: 0, matchedTotal: 0 };
       }
 
-      // 构建按规范化 ID 去重的全量未归档候选集，确保每个会话仅出现一次
       const domTitleById = new Map();
       const candidateOrder = [];
       const seenNorm = new Set();
@@ -1456,7 +1407,6 @@
       };
     }
 
-    // 若用户开启了「记住侧栏状态筛选」，启动时优先用磁盘传入的筛选条件恢复，否则回退 localStorage
     function restoreSavedFilterIfEnabled() {
       activeStatuses.clear();
       if (!rememberFilter) return;
@@ -1622,7 +1572,6 @@
         return;
       }
 
-      // 动态状态图标节点
       let badge = (existingIcon && existingIcon.getAttribute(ICON_ATTR) === 'icon') ? existingIcon : null;
       if (!badge) {
         if (existingIcon) existingIcon.remove();
@@ -1637,7 +1586,6 @@
           try { badge.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
         }
         badge.innerHTML = buildSvgSafe(14);
-        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能连续接续无闪烁
         try {
           const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
           badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
@@ -1762,7 +1710,6 @@
       });
 
       const hasFilter = activeStatuses.size > 0;
-      // 全部未归档会话均未标状态且未处于筛选态时整条自动隐藏
       if (totalTagged === 0 && !hasFilter) {
         if (filterWrapEl && filterWrapEl.hidden !== true) filterWrapEl.hidden = true;
         clearOverlayResultsPanel({ clearHostMarks: true });
@@ -1835,7 +1782,6 @@
 
       const isAttentionActive = NEEDS_ATTENTION_STATUSES.every((s) => activeStatuses.has(s));
 
-      // 最左侧「待我处理」合并快捷胶囊 (in_review + blocked)
       if (needsAttention > 0 || isAttentionActive) {
         const attBtn = doc.createElement('button');
         attBtn.type = 'button';
@@ -1858,7 +1804,6 @@
         strip.appendChild(attBtn);
       }
 
-      // 各状态胶囊（仅展示计数 > 0 或当前已被选中的状态）
       for (const st of getStatusOrder()) {
         const cnt = counts[st] || 0;
         const selected = activeStatuses.has(st);
@@ -1895,7 +1840,6 @@
         strip.appendChild(chip);
       }
 
-      // 防迷路提示条与一键清除按钮
       const banner = doc.createElement('div');
       banner.className = 'ag-sb-filter-banner';
       banner.setAttribute('data-testid', 'ag-sb-filter-banner');
@@ -2011,7 +1955,6 @@
         hasHostSource
       });
 
-      // 当激活筛选曾有匹配项但状态归零（如最后一个进行中会话完成后自动清除状态），自动退出空筛选恢复完整侧栏
       if (activeStatuses.size > 0) {
         const selectedCountNow = Array.from(activeStatuses).reduce((sum, s) => sum + (countRes.counts[s] || 0), 0);
         if (selectedCountNow > 0) {
@@ -2127,7 +2070,6 @@
 
       let filterStats;
       if (useOverlay) {
-        // 清理可能残留的旧行级过滤标记，避免干扰宿主虚拟列表测量
         for (const row of rows) {
           if (row.getAttribute?.('data-ag-sb-filtered-out') === 'true') {
             row.removeAttribute('data-ag-sb-filtered-out');
@@ -2272,7 +2214,6 @@
     }
 
     function attachSidebarObserver() {
-      // 优先复用 sidebar-quick-pin.js 共享 MutationObserver
       const quickPinCtrl = typeof options.getQuickPinController === 'function'
         ? options.getQuickPinController()
         : options.quickPinController;
@@ -2296,7 +2237,6 @@
         });
         return;
       }
-      // 独立运行兜底（例如单测环境未传 quickPinController）：聊天子树 O(1) 免疫 + 增量行单帧 rAF 批处理
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc?.body) {
         const CHAT_CONTAINER_TESTIDS = new Set([
@@ -2395,7 +2335,6 @@
           for (let i = 0; i < mutations.length; i += 1) {
             const m = mutations[i];
             if (!m || m.type !== 'childList') continue;
-            // O(1) 短路免疫：纯聊天消息流与插件节点内部变动一律跳过，绝不遍历数千 addedNodes
             if (isIgnoredNonSidebarTargetFast(m.target)) continue;
 
             const added = m.addedNodes;
@@ -2587,7 +2526,6 @@
       const lightOnly = Boolean(opts && opts.lightOnly);
       currentTheme = nextTheme;
       if (!started || disposed) return;
-      // Immediately reflect data-theme on mounted filter bar, chips, results panel, and row badges at t=0ms
       try {
         if (filterWrapEl && filterWrapEl.isConnected !== false) {
           setAttrIfChanged(filterWrapEl, 'data-theme', currentTheme);

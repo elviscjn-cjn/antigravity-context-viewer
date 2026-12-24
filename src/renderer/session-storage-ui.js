@@ -1,15 +1,3 @@
-/**
- * Antigravity 会话本地磁盘占用展示与存储清理中心前端模块 (src/renderer/session-storage-ui.js)
- *
- * 职责：
- * 1. 左侧会话列表轻量微标：在 [data-testid="conversation-row-sidebar"] 内以 10px 低对比度等宽数字展示会话占用，
- *    超过 50MB 显示柔和琥珀色提醒，不挤压标题，悬停或聚焦会话行时平滑退让给行内操作按钮。
- * 2. 顶部会话标题栏磁盘占用胶囊与悬浮四分类明细卡：展示线性硬盘 SVG + 精确占用，
- *    悬停/聚焦时以 GPU transform + opacity 弹出四分类占比条与明细数值，并提供「存储清理中心」入口。
- * 3. 存储清理中心模态抽屉：展示本地全部会话总占用、四分类分段占比条、可安全回收临时空间大盘，
- *    以及支持按总占用/附件/可回收倒序、搜索过滤、多选勾选与自动备份可撤销还原的会话排行榜。
- * 4. 全程单色线性 SVG（无彩色 Emoji），深浅双主题原生配色自适应，dispose() 完整清理所有注入节点与监听。
- */
 (function (rootScope) {
   'use strict';
 
@@ -38,7 +26,6 @@
 
   const VALID_SORT_KEYS = new Set(['total', 'media', 'reclaimable']);
 
-  // 单色线性 SVG 图标库（无任何彩色 Emoji）
   const SVG_ICONS = Object.freeze({
     drive: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>',
     lock: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -150,11 +137,6 @@
     return String(numStr).replace(/\.0$/, '');
   }
 
-  /**
-   * 紧凑字节格式化：
-   * - 默认微标模式（options.fullUnit = false）：输出如 0B / 512B / 4.2K / 420K / 3.8M / 128M / 1.4G
-   * - 完整模式（options.fullUnit = true）：输出如 0 B / 512 B / 420 KB / 12.4 MB / 128.5 MB / 1.42 GB
-   */
   function formatCompactBytes(bytes, options = {}) {
     const fullUnit = Boolean(options && options.fullUnit === true);
     const n = Number(bytes);
@@ -253,9 +235,6 @@
     return (media / total) >= HEAVY_MEDIA_RATIO_THRESHOLD;
   }
 
-  /**
-   * 前端同步空间健康快诊计算器（与后端 buildStorageHealthReport 口径一致，纯内存零阻塞）。
-   */
   function buildFrontendHealthReport(snapshot = {}, options = {}) {
     const copy = options.copy || buildStorageUiCopy(options.lang || 'zh-CN', options.tr);
     const sessions = Array.isArray(snapshot?.sessions) ? snapshot.sessions : [];
@@ -373,9 +352,6 @@
     };
   }
 
-  /**
-   * 构建深浅双主题自适应样式表（零彩色 Emoji，悬浮动效纯 GPU transform + opacity）。
-   */
   function buildSessionStorageCss() {
     return `
       /* === 1. 左侧会话列表极简轻量存储微标 === */
@@ -1403,9 +1379,6 @@
     }
   }
 
-  /**
-   * 创建会话存储展示与存储清理中心控制器。
-   */
   function createSessionStorageUiController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -1419,7 +1392,6 @@
     let started = false;
     let disposed = false;
 
-    // 归一化快照数据：{ totals, sessions, sessionById }
     let storageSnapshot = {
       totals: {
         totalBytes: 0,
@@ -1436,7 +1408,6 @@
       sessionById: {}
     };
 
-    // Map<conversationId, title> 从 DOM 或传入标题表中补齐可读标题（带 LRU 硬容量上限防 90 分钟无限增长）
     const knownTitlesById = new Map();
     function rememberKnownTitle(cid, title) {
       const k = String(cid || '').trim();
@@ -1474,7 +1445,6 @@
     let cleanupReturnFocusEl = null;
     let popoverReturnFocusEl = null;
 
-    // 模态抽屉状态
     const modalState = {
       sortBy: 'reclaimable',
       searchQuery: '',
@@ -1515,7 +1485,6 @@
         } catch { }
       }
       if (activeConversationId) return activeConversationId;
-      // 尝试从左栏当前激活会话行推断
       if (doc && typeof doc.querySelectorAll === 'function') {
         const rows = Array.from(doc.querySelectorAll(SIDEBAR_ROW_SELECTOR));
         const activeRow = rows.find((r) => (
@@ -1613,9 +1582,6 @@
     }
 
     let isSyncingStorageDom = false;
-    /**
-     * 1. 同步左侧会话列表微标
-     */
     function syncSidebarBadges() {
       if (!doc || typeof doc.querySelectorAll !== 'function' || disposed) return 0;
       if (!showSidebarBadges) {
@@ -1708,9 +1674,6 @@
       }
     }
 
-    /**
-     * 2. 同步顶栏完整磁盘占用胶囊 + 悬浮四分类明细卡
-     */
     function findTopbarHeaderHost() {
       if (!doc) return null;
       if (typeof options.getHeaderElement === 'function') {
@@ -2031,7 +1994,6 @@
         (doc.body || header).appendChild(topbarPopover);
       }
 
-      // 优先挂载至顶栏操作工具栏最左侧或会话标题旁，严格避开右上角原生窗口控制三键 (custom-window-controls)
       if (topbarWrap.parentElement !== header && !header.contains?.(topbarWrap)) {
         const paneToolbar = header.querySelector?.('[data-testid="pane-titlebar-toolbar"]')
           || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]');
@@ -2087,9 +2049,6 @@
       try { doc?.getElementById?.(TOPBAR_POPOVER_ID)?.remove?.(); } catch { }
     }
 
-    /**
-     * 3. 存储清理中心（Storage Cleanup Center 模态抽屉）
-     */
     function computeSelectedReclaimSummary() {
       let selectedCount = 0;
       let estimatedBytes = 0;
@@ -2118,7 +2077,6 @@
       drawer.setAttribute('aria-modal', 'true');
       drawer.addEventListener('click', (ev) => ev?.stopPropagation?.());
 
-      // Header
       const header = doc.createElement('div');
       header.className = 'ag-scc-header';
       const titleBox = doc.createElement('div');
@@ -2146,7 +2104,6 @@
       header.appendChild(closeBtn);
       drawer.appendChild(header);
 
-      // Overview Dashboard
       const totals = storageSnapshot.totals;
       const protectedAndArtifactBytes = (Number(totals.transcriptBytes) || 0)
         + (Number(totals.mediaBytes) || 0)
@@ -2231,7 +2188,6 @@
       overview.appendChild(legend);
       drawer.appendChild(overview);
 
-      // Health Quick-Advisor Strip (空间健康快诊横条 + 仅看巨型会话过滤芯片 + 复制体检摘要)
       const healthReport = buildFrontendHealthReport(storageSnapshot, { copy });
       const healthBar = doc.createElement('div');
       healthBar.id = 'ag-scc-health-advisor-bar';
@@ -2337,7 +2293,6 @@
       healthBar.appendChild(healthActions);
       drawer.appendChild(healthBar);
 
-      // Toolbar: Sort tabs + Search input + Select all toggle
       const toolbar = doc.createElement('div');
       toolbar.className = 'ag-scc-toolbar';
 
@@ -2405,13 +2360,11 @@
       toolbar.appendChild(rightControls);
       drawer.appendChild(toolbar);
 
-      // Session Leaderboard List
       const listContainer = doc.createElement('div');
       listContainer.id = 'ag-scc-session-list';
       listContainer.className = 'ag-scc-list';
       drawer.appendChild(listContainer);
 
-      // Feedback & Undo Restore Banner
       const feedbackBar = doc.createElement('div');
       feedbackBar.id = 'ag-scc-feedback-bar';
       feedbackBar.className = 'ag-scc-feedback';
@@ -2436,7 +2389,6 @@
       }
       drawer.appendChild(feedbackBar);
 
-      // Footer Action Bar
       const footer = doc.createElement('div');
       footer.className = 'ag-scc-footer';
       const selectedInfoEl = doc.createElement('div');
@@ -2722,7 +2674,6 @@
       if (openOpts && VALID_SORT_KEYS.has(openOpts.sortBy)) {
         modalState.sortBy = openOpts.sortBy;
       }
-      // 默认自动预勾选所有存在可安全回收空间的会话，方便一键瘦身
       modalState.pendingAutoSelectOnFirstFetch = false;
       if (modalState.selectedIds.size === 0 && openOpts?.autoSelectReclaimable !== false) {
         for (const sess of storageSnapshot.sessions) {
@@ -2992,7 +2943,6 @@
             const m = mutations[i];
             const t = m?.target;
             if (!t || isPluginOwnedMutationNode(t)) continue;
-            // O(1) 跳过聊天消息区内部增删（如切换 1,758 步长会话），彻底零阻塞
             if (isChatMessageAreaMutationTarget(t)) continue;
             const zone = isSidebarOrHeaderNode(t);
             if (zone === 'sidebar') {
@@ -3000,7 +2950,6 @@
             } else if (zone === 'topbar') {
               if (showTopbarPill) needTopbar = true;
             } else {
-              // 仅在顶层容器直接插入/移除侧栏或顶栏节点时标记同步
               const added = m?.addedNodes || [];
               for (let j = 0; j < added.length; j += 1) {
                 const an = added[j];

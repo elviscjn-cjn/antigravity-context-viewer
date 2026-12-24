@@ -26,7 +26,6 @@ test('Round 15-1: getSessionDetail 走 SQLite 热+冷索引直查（零全表读
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
     const oldTsMs = nowMs - 45 * 86400_000;
 
-    // 1. 构造含 800 条其它会话噪音的热库 + 1 条 45 天前的目标会话，执行冷归档迁入 .cold-archive.sqlite
     const calls = {};
     for (let i = 0; i < 800; i++) {
       calls[`noise_hot_${i}`] = {
@@ -63,7 +62,6 @@ test('Round 15-1: getSessionDetail 走 SQLite 热+冷索引直查（零全表读
     assert.equal(archRes.ok, true);
     assert.equal(archRes.archivedCount, 1);
 
-    // 2. 查询已迁入冷归档的 sess-cold-detail：零全表读 (ledgerFullReads === 0) 且完整还原写缓存
     collector.clearIncrementalReadCachesForTest();
     const detail = cliMonitor.getSessionDetail({
       sessionId: 'sess-cold-detail',
@@ -77,14 +75,12 @@ test('Round 15-1: getSessionDetail 走 SQLite 热+冷索引直查（零全表读
     assert.equal(collector.getIncrementalReadStatsForTest().ledgerFullReads, 0, 'getSessionDetail 应走 cascadeId 索引直查，严禁全表反序列化账本');
     assert.equal(detail.ok, true);
     assert.equal(detail.sessionId, 'sess-cold-detail');
-    // groupSessionCallsByTurns 口径下 sessionInputTokens 为 uncachedInput (input 20k + cacheWrite 80k = 100k)
     assert.equal(detail.sessionInputTokens, 100_000);
     assert.equal(detail.sessionCacheCreationTokens, 80_000);
     assert.equal(detail.sessionCacheTokens, 100_000);
     assert.equal(detail.sessionOutputTokens, 5_000);
     assert.equal(detail.sessionTotalTokens, 205_000);
     assert.equal(detail.contextUsedTokens, 205_000);
-    // 100k / (20k + 80k + 100k) = 50%（绝不双计写缓存）
     assert.equal(detail.cacheHitRate, 50);
     assert.equal(detail.lastActiveMs, oldTsMs);
   } finally {
@@ -153,7 +149,6 @@ test('Round 15-2: collectTokenHistoryAsync 账号缓存命中率、sessionArchiv
     assert.ok(acct, '应生成目标账号历史聚合');
     assert.equal(acct.totalCacheCreationTokens, 80_000);
     assert.equal(acct.currentMonthCacheCreation, 80_000);
-    // 含写缓存分母：100k / (20k + 80k + 100k) = 50%（而非漏算写缓存的 83.3%）
     assert.equal(acct.cacheReadStats?.cacheReadPct, 50);
     assert.equal(acct.currentMonthCacheReadStats?.cacheReadPct, 50);
 

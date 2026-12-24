@@ -53,7 +53,6 @@ test('1. meter-main maybeStartMainCloudCodeProxyBootRestore 在静态挂载本�
     assert.deepEqual(applyCalls[0].overrides, { 'MODEL_PLACEHOLDER_M26': '95%' });
     assert.equal(applyCalls[0].autoRebind, true);
 
-    // 未静态挂载时，仍走正常 startBootRestore(syncLs: true) 流程
     meterMain.resetMainCloudCodeProxyBootStateForTest();
     const resUnattached = meterMain.maybeStartMainCloudCodeProxyBootRestore({
       forceForTest: true,
@@ -87,7 +86,6 @@ test('2. parseLoopbackCloudCodeEndpointFromCommandLine 与 detectExternalHostClo
     '远端官方地址不得误判为本地宿主反代'
   );
 
-  // 宿主 LS 已挂载 http://127.0.0.1:53954，而 Sidecar 自身端口为 55734 -> 判定 externalManaged=true
   const detected = await detectExternalHostCloudCodeEndpoint({
     lsAddress: '127.0.0.1:42100',
     selfPort: 55734,
@@ -101,7 +99,6 @@ test('2. parseLoopbackCloudCodeEndpointFromCommandLine 与 detectExternalHostClo
   assert.equal(detected.port, 53954);
   assert.equal(detected.pid, 9001);
 
-  // 若命令行端口等于自身端口，不误判为外部接管
   const selfSame = await detectExternalHostCloudCodeEndpoint({
     lsAddress: '127.0.0.1:42100',
     selfPort: 53954,
@@ -112,7 +109,6 @@ test('2. parseLoopbackCloudCodeEndpointFromCommandLine 与 detectExternalHostClo
   });
   assert.equal(selfSame.externalManaged, false);
 
-  // 宿主 LS 未挂 --cloud_code_endpoint -> externalManaged=false
   const cleanHost = await detectExternalHostCloudCodeEndpoint({
     lsAddress: '127.0.0.1:42100',
     selfPort: 55734,
@@ -178,7 +174,6 @@ test('4. meter-accounts setUnifiedSessionFlag(true) 仅在 ~/.gemini/antigravity
   const tmpCliHome = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-unified-cli-'));
   const tmpHubHome = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-unified-hub-'));
   try {
-    // 4a. 纯 CLI 环境：~/.gemini/antigravity 不存在 -> 只写 ~/.gemini/antigravity-unified-session，绝不创建 antigravity 目录
     const cliStore = createDefaultSystemCredentialStore({
       homeDir: tmpCliHome,
       appDataDir: path.join(tmpCliHome, 'AppData', 'Roaming'),
@@ -196,7 +191,6 @@ test('4. meter-accounts setUnifiedSessionFlag(true) 仅在 ~/.gemini/antigravity
     assert.equal(cliClearRes.ok, true);
     assert.equal(fs.existsSync(cliPrimary), false);
 
-    // 4b. 桌面 Hub 环境：~/.gemini/antigravity 已存在 -> 同步双写两处 unified 标志，关闭时同时清理
     const hubAppDataDir = path.join(tmpHubHome, '.gemini', 'antigravity');
     fs.mkdirSync(hubAppDataDir, { recursive: true });
     const hubStore = createDefaultSystemCredentialStore({

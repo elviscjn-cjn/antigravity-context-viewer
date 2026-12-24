@@ -1,17 +1,4 @@
 'use strict';
-/**
- * 仅使用标准库纯 Node.js 渲染层构建脚本 (build-renderer.js)
- *
- * 职责：
- * 将 src/renderer/ 下按职责拆分的子模块：
- *  - styles.css (纯 CSS 样式定义)
- *  - template.html (Shadow DOM 结构模板)
- *  - colors.js (色彩空间转换、色相/明度/饱和度算法与拾色器组件)
- *  - dropdown.js (自定义下拉菜单、国家/地区/货币搜索过滤与键盘高亮)
- *  - heatmap.js (热力图网格、周视图、累计视图与悬浮 Popover)
- *  - main.js (宿主挂载、状态机、数据轮询、布局响应式及生命周期销毁)
- * 组合输出至根目录的 meter-renderer.js；修改渲染层时以 src/renderer 为准。
- */
 const fs = require('fs');
 const path = require('path');
 
@@ -51,7 +38,6 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'aux-quick-switch.js',
   'aux-file-tabs.js',
   'plan-page-redesign.js',
-  // The comparison module is mounted exclusively by the desktop profile.
   'model-speed-compare.js',
   'insights-and-views.js',
   'community-lounge.js',
@@ -68,10 +54,6 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'config-backup-sync-ui.js'
 ]);
 
-/**
- * 检查源码文件是否混入编辑器/工具预览截断标记；
- * 一旦发现立即抛出带准确文件路径与行号的错误中止构建，不自动覆盖源码或写入产物。
- */
 function assertNoTruncationMarker(filePath, content) {
   const match = TRUNCATION_PATTERN.exec(content);
   if (!match) return;
@@ -131,24 +113,24 @@ function tryScanJsRegexEnd(source, start) {
   while (j < len) {
     const ch = source.charCodeAt(j);
     if (ch === 10 || ch === 13) return -1;
-    if (ch === 92) { // '\\'
+    if (ch === 92) {
       if (j + 1 >= len) return -1;
       const nextCh = source.charCodeAt(j + 1);
       if (nextCh === 10 || nextCh === 13) return -1;
       j += 2;
       continue;
     }
-    if (ch === 91) { // '['
+    if (ch === 91) {
       inClass = true;
       j += 1;
       continue;
     }
-    if (ch === 93) { // ']'
+    if (ch === 93) {
       inClass = false;
       j += 1;
       continue;
     }
-    if (ch === 47 && !inClass) { // '/'
+    if (ch === 47 && !inClass) {
       j += 1;
       while (j < len) {
         const fc = source.charCodeAt(j);
@@ -162,13 +144,6 @@ function tryScanJsRegexEnd(source, start) {
   return -1;
 }
 
-/**
- * 100% 词法安全的 IDE JS 瘦身器：
- * - 完整区分单/双引号字符串、模板字面量（含任意深度嵌套 `${...}`）、正则字面量与注释；
- * - 模板字面量文本、字符串与正则字面量逐字节原样保留，绝不破坏多行模板缩进或正则内容；
- * - 在纯代码上下文中剥离非指令注释（保留 `@INSERT_` / `@ag-` 注释）、行首缩进、行尾空白与连续空行，
- *   同时保留语句间换行以 100% 保持 ASI（自动分号插入）语义。
- */
 function slimIdeJsSource(source) {
   const src = String(source || '').replace(/\r\n/g, '\n');
   const len = src.length;
@@ -193,11 +168,11 @@ function slimIdeJsSource(source) {
       const start = i;
       while (i < len) {
         const ch = src.charCodeAt(i);
-        if (ch === 92) { // '\\'
+        if (ch === 92) {
           i += (i + 1 < len ? 2 : 1);
           continue;
         }
-        if (ch === 96) { // '`'
+        if (ch === 96) {
           i += 1;
           out.push(src.slice(start, i));
           inTemplateText = false;
@@ -206,7 +181,7 @@ function slimIdeJsSource(source) {
           lastToken = { type: 'value' };
           break;
         }
-        if (ch === 36 && i + 1 < len && src.charCodeAt(i + 1) === 123) { // '${'
+        if (ch === 36 && i + 1 < len && src.charCodeAt(i + 1) === 123) {
           i += 2;
           out.push(src.slice(start, i));
           inTemplateText = false;
@@ -226,14 +201,12 @@ function slimIdeJsSource(source) {
 
     const ch = src.charCodeAt(i);
 
-    // 水平空白（空格 / Tab）
     if (ch === 32 || ch === 9) {
       while (i < len && (src.charCodeAt(i) === 32 || src.charCodeAt(i) === 9)) i += 1;
       if (!atLineStart) pendingSpace = true;
       continue;
     }
 
-    // 换行
     if (ch === 10 || ch === 13) {
       i += 1;
       pendingSpace = false;
@@ -244,10 +217,9 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 注释或正则或除号
-    if (ch === 47) { // '/'
+    if (ch === 47) {
       const nextCh = i + 1 < len ? src.charCodeAt(i + 1) : 0;
-      if (nextCh === 47) { // '//'
+      if (nextCh === 47) {
         const start = i;
         i += 2;
         while (i < len && src.charCodeAt(i) !== 10 && src.charCodeAt(i) !== 13) i += 1;
@@ -259,7 +231,7 @@ function slimIdeJsSource(source) {
         }
         continue;
       }
-      if (nextCh === 42) { // '/*'
+      if (nextCh === 42) {
         const start = i;
         i += 2;
         let hasNewline = false;
@@ -300,7 +272,7 @@ function slimIdeJsSource(source) {
         }
       }
       flushSpace();
-      if (nextCh === 61) { // '/='
+      if (nextCh === 61) {
         out.push('/=');
         i += 2;
         lastToken = { type: 'punct', value: '/=' };
@@ -313,7 +285,6 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 单引号 / 双引号字符串
     if (ch === 39 || ch === 34) {
       const quote = ch;
       const start = i;
@@ -334,8 +305,7 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 模板字面量开始
-    if (ch === 96) { // '`'
+    if (ch === 96) {
       flushSpace();
       out.push('`');
       i += 1;
@@ -344,7 +314,6 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 标识符 / 关键字
     if (isJsIdentStart(ch)) {
       const start = i;
       i += 1;
@@ -362,7 +331,6 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 数字字面量（含 .5 形式）
     if ((ch >= 48 && ch <= 57) || (ch === 46 && i + 1 < len && src.charCodeAt(i + 1) >= 48 && src.charCodeAt(i + 1) <= 57)) {
       const start = i;
       i += 1;
@@ -385,8 +353,7 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 大括号（追踪模板插值 `${...}` 嵌套深度）
-    if (ch === 123) { // '{'
+    if (ch === 123) {
       if (templateBraceStack.length > 0) {
         templateBraceStack[templateBraceStack.length - 1] += 1;
       }
@@ -397,7 +364,7 @@ function slimIdeJsSource(source) {
       lastToken = { type: 'punct', value: '{' };
       continue;
     }
-    if (ch === 125) { // '}'
+    if (ch === 125) {
       if (templateBraceStack.length > 0) {
         if (templateBraceStack[templateBraceStack.length - 1] === 0) {
           templateBraceStack.pop();
@@ -418,8 +385,7 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 圆括号（追踪 if/while/for/with 后的 `)` 以便准确判定其后正则）
-    if (ch === 40) { // '('
+    if (ch === 40) {
       const allowsRegexAfter = Boolean(lastToken && lastToken.type === 'keyword' && IDE_PAREN_REGEX_KEYWORDS.has(lastToken.value));
       parenAllowsRegexStack.push(allowsRegexAfter);
       flushSpace();
@@ -429,7 +395,7 @@ function slimIdeJsSource(source) {
       lastToken = { type: 'punct', value: '(' };
       continue;
     }
-    if (ch === 41) { // ')'
+    if (ch === 41) {
       const allowsRegexAfter = parenAllowsRegexStack.length > 0 ? parenAllowsRegexStack.pop() : false;
       flushSpace();
       out.push(')');
@@ -439,7 +405,6 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    // 多字符标点：..., ?., ++, --
     flushSpace();
     if (ch === 46 && i + 2 < len && src.charCodeAt(i + 1) === 46 && src.charCodeAt(i + 2) === 46) {
       out.push('...');
@@ -493,7 +458,6 @@ function buildRenderer(options = {}) {
   const displayVersion = rawDisplay || `v${meterVersion}`;
 
   const rawStyles = readVerifiedRendererSource(effSrcDir, 'styles.css').trim();
-  // Preserve CSS newlines (selector whitespace) while stripping desktop-only FSP proto CSS, comments and indentation in the slim webview.
   const styles = isIdeTarget
     ? rawStyles
       .replace(/\/\* === BEGIN FSP_PROTO_CSS === \*\/[\s\S]*?\/\* === END FSP_PROTO_CSS === \*\//g, '')
@@ -703,7 +667,6 @@ function buildRenderer(options = {}) {
   }
   const antigravitySvgDataUri = 'data:image/svg+xml;utf8,' + encodeURIComponent(antigravitySvgRaw);
 
-  // 注入或同步构建期版本常量
   const versionConst = `  const METER_VERSION = '${meterVersion}';\n`;
   if (mainTemplate.includes('const METER_VERSION =')) {
     mainTemplate = mainTemplate.replace(/const METER_VERSION = '[^']*';/, `const METER_VERSION = '${meterVersion}';`);

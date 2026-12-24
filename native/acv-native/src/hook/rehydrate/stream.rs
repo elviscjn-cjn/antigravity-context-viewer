@@ -58,7 +58,6 @@ fn stream_res() -> &'static StreamRegexes {
     })
 }
 
-/// 对齐 rehydrate_after_compact.py `_extract_text`（第 188-195 行）
 pub fn extract_text(content: Option<&Value>) -> String {
     let Some(v) = content else {
         return String::new();
@@ -99,7 +98,6 @@ fn first_truthy<'a>(map: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a Va
     None
 }
 
-/// 镜像 `(tc.get("function") or {}).get(field)`：若 `function` 为真值但非对象，返回 Err(Abort) 模拟 AttributeError
 fn get_function_field<'a>(
     tc: &'a Map<String, Value>,
     field: &str,
@@ -113,7 +111,6 @@ fn get_function_field<'a>(
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_tool_args`（第 354-361 行）
 pub fn tool_args(tc: &Map<String, Value>) -> Result<Map<String, Value>, Abort> {
     let raw_opt = match first_truthy(tc, &["arguments", "args", "input", "parameters"]) {
         Some(v) => Some(v),
@@ -146,7 +143,6 @@ fn resolve_tool_name<'a>(tc: &'a Map<String, Value>) -> Result<Option<&'a Value>
     Ok(None)
 }
 
-/// 对齐 rehydrate_after_compact.py `_summarize_tools`（第 364-378 行）
 pub fn summarize_tools(tcs: &[Value], include_cmd: bool) -> Result<Vec<String>, Abort> {
     let mut out = Vec::new();
     for item in tcs {
@@ -205,7 +201,6 @@ pub fn summarize_tools(tcs: &[Value], include_cmd: bool) -> Result<Vec<String>, 
     Ok(out)
 }
 
-/// 对齐 rehydrate_after_compact.py `_is_confirmed_result`（第 381-385 行）
 pub fn is_confirmed_result(rec: &Map<String, Value>) -> bool {
     if !matches!(rec.get("status"), Some(Value::String(s)) if s == "DONE") {
         return false;
@@ -257,7 +252,6 @@ impl Segment {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_stream_full`（第 388-492 行）
 pub fn stream_full(
     full_path: &Path,
     target_cp: Option<i64>,
@@ -475,7 +469,6 @@ pub fn stream_full(
                 _ => None,
             };
             if cid_opt.is_none() {
-                // 对齐: if not cid and isinstance(rec.get("id"), str) and rec["id"] in by_id
                 let any_truthy_cid =
                     first_truthy(&rec, &["tool_call_id", "call_id", "toolCallId", "callId"])
                         .is_some();

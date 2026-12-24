@@ -149,7 +149,6 @@ test('1. createReadHotPathCache: Single-Flight 并发合并、Buffer 短窗复�
     now: () => nowMs
   });
 
-  // 1.1 并发 8 个只读请求合并为 1 次 producer 调用
   let producerCalls = 0;
   let releaseFirst;
   const firstGate = new Promise((r) => { releaseFirst = r; });
@@ -169,7 +168,6 @@ test('1. createReadHotPathCache: Single-Flight 并发合并、Buffer 短窗复�
     assert.equal(r.bodyBuffer, sharedBuf, '所有并发等待方应复用同一预序列化 Buffer');
   }
 
-  // 1.2 短窗内二次读取直接命中缓存，零 producer 调用
   nowMs += 100;
   const cachedHit = await cache.getOrLoad('/scan:1', async () => {
     producerCalls += 1;
@@ -178,21 +176,18 @@ test('1. createReadHotPathCache: Single-Flight 并发合并、Buffer 短窗复�
   assert.equal(producerCalls, 1);
   assert.equal(cachedHit.bodyBuffer, sharedBuf);
 
-  // 1.3 写前启动的在途旧读完成后不得回填污染写后缓存（epoch 防竞态）
-  nowMs += 400; // 过期
+  nowMs += 400;
   let releaseStaleRead;
   const staleGate = new Promise((r) => { releaseStaleRead = r; });
   const stalePromise = cache.getOrLoad('/get-settings:{}', async () => {
     await staleGate;
     return { statusCode: 200, bodyBuffer: Buffer.from('{"theme":"old"}') };
   });
-  // 模拟在途读期间发生写操作失效
   cache.invalidateAll();
   releaseStaleRead();
   const staleRes = await stalePromise;
   assert.equal(staleRes.bodyBuffer.toString('utf8'), '{"theme":"old"}');
 
-  // 写后立即发起的新读必须触发重新采集，绝不命中写前陈旧结果
   let freshCalls = 0;
   const freshRes = await cache.getOrLoad('/get-settings:{}', async () => {
     freshCalls += 1;
@@ -201,7 +196,6 @@ test('1. createReadHotPathCache: Single-Flight 并发合并、Buffer 短窗复�
   assert.equal(freshCalls, 1);
   assert.equal(freshRes.bodyBuffer.toString('utf8'), '{"theme":"new"}');
 
-  // 1.4 失败结果绝不被缓存
   await assert.rejects(
     cache.getOrLoad('/scan:err', async () => { throw new Error('transient_fail'); }),
     /transient_fail/
@@ -267,14 +261,12 @@ test('2. local-api.connectOrigin: 并发只读 LS RPC Single-Flight 合并且写
       assert.equal(r.seq, 1);
     }
 
-    // 写 RPC 不合并，每次都真实穿透执行
     const w1 = await client.call('JetboxWriteState', { userConfig: { userSettings: { themeMode: 'THEME_MODE_DARK' } } });
     const w2 = await client.call('JetboxWriteState', { userConfig: { userSettings: { themeMode: 'THEME_MODE_LIGHT' } } });
     assert.equal(writeReqCount, 2);
     assert.equal(w1.writeSeq, 1);
     assert.equal(w2.writeSeq, 2);
 
-    // 完成后后续只读请求重新发起（无滞后陈旧缓存）
     readGate = Promise.resolve();
     const nextRead = await client.call('GetAllCascadeTrajectories', {});
     assert.equal(readReqCount, 2);
@@ -322,7 +314,6 @@ test('3. live-host.createLiveRequestHandler: /scan、/turn-state、/get-settings
   const port = srv.address().port;
 
   try {
-    // 3.1 并发 5 个 /scan 请求合并为 1 次底层采集（等待全部并发请求进入在途态后再放行）
     const scanReqs = Array.from({ length: 5 }, () => postJson(port, '/scan', { token: secret, origin, body: { id: 'conv-1' } }));
     const waitDeadline = Date.now() + 1000;
     while (handler.getReadCacheStats().coalescedHits < 4 && Date.now() < waitDeadline) {
@@ -338,7 +329,6 @@ test('3. live-host.createLiveRequestHandler: /scan、/turn-state、/get-settings
       assert.equal(r.json.data.scanSeq, 1);
     }
 
-    // 3.2 短窗内再次 /scan 命中已序列化 Buffer；force:true 绕过缓存
     const scanCached = await postJson(port, '/scan', { token: secret, origin, body: { id: 'conv-1' } });
     assert.equal(scanCalls, 1);
     assert.equal(scanCached.json.data.scanSeq, 1);
@@ -347,7 +337,6 @@ test('3. live-host.createLiveRequestHandler: /scan、/turn-state、/get-settings
     assert.equal(scanCalls, 2);
     assert.equal(scanForced.json.data.scanSeq, 2);
 
-    // 3.3 并发 4 个 /turn-state 合并为 1 次采集
     const turnResList = await Promise.all(
       Array.from({ length: 4 }, () => postJson(port, '/turn-state', { token: secret, origin, body: { id: 'conv-1' } }))
     );
@@ -357,7 +346,6 @@ test('3. live-host.createLiveRequestHandler: /scan、/turn-state、/get-settings
       assert.equal(r.json.data.activeTurn, 1);
     }
 
-    // 3.4 /get-settings 并发+短窗缓存命中 -> /save-settings 写后立即失效 -> 下一次 /get-settings 立即读到新值
     const settingsBefore = settingsCalls;
     const [s1, s2] = await Promise.all([
       postJson(port, '/get-settings', { token: secret, origin, body: {} }),
@@ -390,7 +378,6 @@ test('4. CDP 客户端与 Live-Host 桥接销毁/断连：立即取消挂起请�
   const wsServer = await createLocalWsEchoServer({
     onFrame(raw, send) {
       const msg = JSON.parse(raw);
-      // 握手和绑定调用即时响应，业务长时间调用故意挂起以测试断连回收
       if (msg.method === 'Runtime.enable' || msg.method === 'Runtime.addBinding') {
         send(JSON.stringify({ id: msg.id, result: {} }));
         return;
@@ -402,7 +389,6 @@ test('4. CDP 客户端与 Live-Host 桥接销毁/断连：立即取消挂起请�
   });
 
   try {
-    // 4.1 独立验证 createCdpClient: 挂起 call 在 close() 时立即 reject，零 pending 残留，close 回调仅触发一次
     const client = await localApi.createCdpClient(wsServer.wsUrl, { timeoutMs: 3000 });
     let closeCount = 0;
     client.onClose(() => { closeCount += 1; });
@@ -420,15 +406,12 @@ test('4. CDP 客户端与 Live-Host 桥接销毁/断连：立即取消挂起请�
     assert.equal(client.isClosed(), true);
     assert.equal(closeCount, 1);
 
-    // 关闭后再调用绝不创建挂起定时器
     await assert.rejects(client.call('Runtime.evaluate', { expression: 'afterClose' }, 60000), /CDP connection closed/);
     assert.equal(client.getPendingCount(), 0);
 
-    // 等待底层 socket 关闭后验证 close 回调不会重复触发
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(closeCount, 1);
 
-    // 4.2 验证 createCdpBridgeManager 挂起 sessionFetch 在 closeAll() 时立即释放并零残留
     let capturedCdp = null;
     const bridgeMgr = liveHost.createCdpBridgeManager({
       secret: 'bridge-sec',
@@ -484,7 +467,6 @@ test('5. meter-cli-monitor.runCliMonitor: 终端宽度与 ANSI 状态行相同�
   let tick = 0;
   const mockScan = () => {
     tick += 1;
-    // 第 1~4 帧返回完全相同的会话数据；第 4 帧改变终端宽度；第 5 帧改变 token 数值
     if (tick === 4) {
       fakeTty.columns = 96;
     }
@@ -528,7 +510,6 @@ test('5. meter-cli-monitor.runCliMonitor: 终端宽度与 ANSI 状态行相同�
   assert.equal(res.iterations, 5);
   assert.equal(res.writtenFrames, 3, '第 1 帧首绘 + 第 4 帧宽度变化重绘 + 第 5 帧数据变化重绘，共 3 帧');
   assert.equal(res.skippedWrites, 2, '第 2、3 帧完全一致必须零写入跳过');
-  // writes 包含 3 帧 ANSI 输出 + 退出时 1 个收尾换行
   assert.equal(writes.length, 4);
   assert.ok(writes[0].includes('\x1b]0;') && writes[0].includes('32.0K/200.0K'));
   assert.equal(writes[1], writes[0], '宽度变化时应重绘当前状态行');
@@ -537,7 +518,6 @@ test('5. meter-cli-monitor.runCliMonitor: 终端宽度与 ANSI 状态行相同�
 });
 
 test('6. meter-mcp.handleMcpJsonRpcMessage: 畸形报文、缺失字段、未知方法与超深/超大/循环入参零崩溃安全错误返回', async () => {
-  // 6.1 缺失 method / 非字符串 method / 空白 method / 含控制字符 method -> -32600
   for (const badReq of [
     null,
     'not-an-object',
@@ -555,12 +535,10 @@ test('6. meter-mcp.handleMcpJsonRpcMessage: 畸形报文、缺失字段、未知
     assert.equal(resp?.error?.code, -32600, `畸形请求应返回 -32600: ${JSON.stringify(badReq)}`);
   }
 
-  // 6.2 嵌套 batch -> 内部元素返回 -32600
   const nestedBatchResp = await mcp.handleMcpJsonRpcMessage([[{ jsonrpc: '2.0', id: 1, method: 'ping' }]]);
   assert.ok(Array.isArray(nestedBatchResp));
   assert.equal(nestedBatchResp[0]?.error?.code, -32600);
 
-  // 6.3 未知方法名 -> -32601；未知工具名 -> -32601
   const unknownMethod = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 'u1', method: 'nonexistent/method' });
   assert.equal(unknownMethod.error.code, -32601);
   assert.equal(unknownMethod.id, 'u1');
@@ -573,7 +551,6 @@ test('6. meter-mcp.handleMcpJsonRpcMessage: 畸形报文、缺失字段、未知
   });
   assert.equal(unknownTool.error.code, -32601);
 
-  // 6.4 原始类型 params / 超深嵌套 / 超大载荷 / 循环引用 -> -32602 且绝不抛未捕获异常
   const badParamsPrimitive = await mcp.handleMcpJsonRpcMessage({
     jsonrpc: '2.0',
     id: 'p1',
@@ -616,7 +593,6 @@ test('6. meter-mcp.handleMcpJsonRpcMessage: 畸形报文、缺失字段、未知
   assert.equal(cyclicResp.error.code, -32602);
   assert.match(cyclicResp.error.message, /circular_reference/);
 
-  // 6.5 恶意 Proxy 抛出同步异常 -> 捕获返回 -32603，进程零崩溃
   const hostileProxy = new Proxy({}, {
     get() {
       throw new Error('hostile_getter_boom');
@@ -644,7 +620,6 @@ test('7. meter-mcp.createMcpStdioTransport: 超大 Content-Length 与超长 NDJS
   });
 
   try {
-    // 7.1 发送一个超出 maxFrameBytes (512) 的 Content-Length 帧（分两片发），紧跟一个合法 ping 帧
     const bigBody = JSON.stringify({ jsonrpc: '2.0', id: 'big-cl', method: 'ping', params: { pad: 'X'.repeat(700) } });
     const bigLen = Buffer.byteLength(bigBody, 'utf8');
     const validPing = JSON.stringify({ jsonrpc: '2.0', id: 'ok-cl', method: 'ping' });
@@ -658,7 +633,6 @@ test('7. meter-mcp.createMcpStdioTransport: 超大 Content-Length 与超长 NDJS
     assert.ok(clOut.includes('Payload exceeds maximum frame size'), '超大 Content-Length 帧应返回超限错误');
     assert.ok(clOut.includes('"id":"ok-cl"') && clOut.includes('"result":{}'), '超大 Content-Length 帧丢弃后必须无缝恢复后续合法帧');
 
-    // 7.2 发送一个超长 NDJSON 行（分片不换行再换行），紧跟一个合法 NDJSON ping
     outChunks.length = 0;
     const oversizedPart1 = '{"jsonrpc":"2.0","id":"big-nd","method":"ping","params":{"pad":"' + 'Y'.repeat(600);
     const oversizedPart2 = 'Y'.repeat(300) + '"}}\n';

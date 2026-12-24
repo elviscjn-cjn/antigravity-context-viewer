@@ -24,7 +24,6 @@ test('Round 17-1: loadLedgerCallsForCascadeSync 在无热 SQLite 或热 SQLite �
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
     const oldMs = nowMs - 45 * 86400_000;
 
-    // 1. 先写入含旧记录的 SQLite 并执行冷归档，生成真实 .cold-archive.sqlite
     assert.equal(storage.writeSqliteLedgerAllSync(ledgerPath, {
       version: '1.0.0',
       updatedAt: new Date(nowMs).toISOString(),
@@ -53,7 +52,6 @@ test('Round 17-1: loadLedgerCallsForCascadeSync 在无热 SQLite 或热 SQLite �
     assert.equal(archRes.ok, true);
     assert.equal(archRes.archivedCount, 2);
 
-    // 2. 删除热 .sqlite，只留热 JSON + 独立 .cold-archive.sqlite
     fs.rmSync(sqlitePath, { force: true });
     try { fs.rmSync(`${sqlitePath}-wal`, { force: true }); } catch { }
     try { fs.rmSync(`${sqlitePath}-shm`, { force: true }); } catch { }
@@ -92,7 +90,6 @@ test('Round 17-1: loadLedgerCallsForCascadeSync 在无热 SQLite 或热 SQLite �
     assert.ok(rowsNoHotSql.some((r) => r.callId === 'hot_json_1'), '必须保留热 JSON 独有记录');
     assert.ok(rowsNoHotSql.some((r) => r.callId === 'cold_only_1'), '必须保留冷归档独有记录');
 
-    // 3. 写入损坏的热 .sqlite 垃圾字节，应安全降级至热 JSON + 冷归档融合不崩溃
     fs.writeFileSync(sqlitePath, 'CORRUPTED_SQLITE_BYTES_NOT_A_DB');
     collector.clearIncrementalReadCachesForTest();
     const rowsCorruptHotSql = collector.loadLedgerCallsForCascadeSync(agDir, ['cas-mixed-hot-cold']);
@@ -169,7 +166,6 @@ test('Round 17-2: getCliSessionTimeline 走 SQLite 热+冷索引直查（零全�
 });
 
 test('Round 17-3: buildUsageOverviewReconciliation 精确计入写缓存分母、支持 timestampMs/created_at 与跨时区日切', () => {
-  // UTC 2026-12-14T16:30:00Z -> UTC+8 (tzOffsetMinutes = +480) 为 2026-12-15 00:30
   const utcEveningMs = Date.UTC(2026, 11, 14, 16, 30, 0);
   const calls = [
     {
@@ -209,13 +205,11 @@ test('Round 17-3: buildUsageOverviewReconciliation 精确计入写缓存分母�
   assert.equal(rec.tokens.totalInput, 300_000);
   assert.equal(rec.tokens.output, 15_000);
   assert.equal(rec.tokens.grandTotal, 315_000);
-  // 150k / (30k + 120k + 150k) = 50.0%（绝不虚高为 150k / 180k = 83.3%）
   assert.equal(rec.tokens.cacheHitPct, 50);
   assert.equal(rec.dailyBuckets?.['2026-12-15']?.tokens, 315_000);
   assert.equal(rec.cost.pricedCount, 2);
   assert.ok(rec.cost.totalCostUSD > 0);
 
-  // 同一批调用在纽约 UTC-5 (-300) 视角仍属 2026-12-14，按 2026-12-15 筛选应为空，按 2026-12-14 应命中 2 条
   const recNy15 = core.buildUsageOverviewReconciliation(calls, {
     startDate: '2026-12-15',
     endDate: '2026-12-15',

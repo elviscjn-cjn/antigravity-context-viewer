@@ -1,6 +1,5 @@
 use crate::py::strs::py_strip;
 
-/// 对齐 Python `int(s.strip())` 的常见整数解析（支持可选 +/- 与数字间单下划线）
 pub fn py_int_parse(raw: &str) -> Option<i64> {
     let s = py_strip(raw);
     if s.is_empty() {
@@ -48,7 +47,6 @@ pub fn py_int_parse(raw: &str) -> Option<i64> {
     clean.parse::<i64>().ok()
 }
 
-/// 对齐 rehydrate_after_compact.py `_env_int` 与 silent_turn_nudge.py `_env_int`
 pub fn env_int(name: &str, default: i64, lo: i64, hi: i64) -> i64 {
     match std::env::var(name) {
         Ok(raw) => match py_int_parse(&raw) {

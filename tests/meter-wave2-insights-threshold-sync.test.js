@@ -362,8 +362,7 @@ function mountInsightsPage(harness, tokenData, extraDeps = {}) {
 
 test('Wave 2 Slice A: Context Insights 8W heatmap follows quantile and absolute thresholds over full ledger with exact legend and hover tips', () => {
   const h = createInsightsHeatmapHarness();
-  // Include 4 historical active days before the 8-week window plus 4 active days inside the window
-  // Sorted positive values (8 days): 100M, 200M, 300M, 400M, 500M, 600M, 700M, 800M -> cuts [275M, 450M, 625M]
+
   const tokenData = buildTokenDataFromDaily({
     '2026-08-01': 100e6,
     '2026-08-02': 300e6,
@@ -377,15 +376,13 @@ test('Wave 2 Slice A: Context Insights 8W heatmap follows quantile and absolute 
 
   const { ctrl, cell, legendDot, heatCard } = mountInsightsPage(h, tokenData);
 
-  // Default quantile mode over full 8-day ledger: cuts = [275M, 450M, 625M]
   assert.equal(heatCard().getAttribute('data-threshold-mode'), 'quantile');
-  assert.equal(cell('2026-12-01').getAttribute('data-level'), '1'); // 200M <= 275M
-  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2'); // 400M <= 450M
-  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3'); // 600M <= 625M
-  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4'); // 800M > 625M
-  assert.equal(cell('2026-12-05').getAttribute('data-level'), '0'); // 0 tokens
+  assert.equal(cell('2026-12-01').getAttribute('data-level'), '1');
+  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2');
+  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3');
+  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4');
+  assert.equal(cell('2026-12-05').getAttribute('data-level'), '0');
 
-  // 5-swatch legend carries accurate range labels and titles
   assert.equal(legendDot(0).getAttribute('data-range-label'), 'L0: 0');
   assert.equal(legendDot(1).getAttribute('data-range-label'), 'L1: >0 – 275M');
   assert.equal(legendDot(2).getAttribute('data-range-label'), 'L2: 275M – 450M');
@@ -393,11 +390,9 @@ test('Wave 2 Slice A: Context Insights 8W heatmap follows quantile and absolute 
   assert.equal(legendDot(4).getAttribute('data-range-label'), 'L4: > 625M');
   assert.match(legendDot(4).title, /^L4: > 625M /);
 
-  // Cell hover details include exact tier range line
   assert.match(cell('2026-12-04').getAttribute('data-tip'), /L4: > 625M/);
   assert.match(cell('2026-12-05').getAttribute('data-tip'), /L0: 0/);
 
-  // Live sync from Profile Home controller (Ultra preset [80, 240, 600]) updates Context Insights immediately
   const profileMount = h.doc.createElement('div');
   h.doc.body.appendChild(profileMount);
   const profileCtrl = h.win.renderProfileHeatmapInto(profileMount, tokenData, {
@@ -408,22 +403,21 @@ test('Wave 2 Slice A: Context Insights 8W heatmap follows quantile and absolute 
   profileCtrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
 
   assert.equal(heatCard().getAttribute('data-threshold-mode'), 'absolute');
-  assert.equal(cell('2026-12-01').getAttribute('data-level'), '2'); // 200M in (80M, 240M]
-  assert.equal(cell('2026-12-02').getAttribute('data-level'), '3'); // 400M in (240M, 600M]
-  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3'); // 600M <= 600M
-  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4'); // 800M > 600M
+  assert.equal(cell('2026-12-01').getAttribute('data-level'), '2');
+  assert.equal(cell('2026-12-02').getAttribute('data-level'), '3');
+  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3');
+  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4');
   assert.equal(legendDot(1).getAttribute('data-range-label'), 'L1: >0 – 80M');
   assert.equal(legendDot(2).getAttribute('data-range-label'), 'L2: 80M – 240M');
   assert.equal(legendDot(3).getAttribute('data-range-label'), 'L3: 240M – 600M');
   assert.equal(legendDot(4).getAttribute('data-range-label'), 'L4: > 600M');
   assert.match(cell('2026-12-03').getAttribute('data-tip'), /L3: 240M – 600M/);
 
-  // Exact integer M precision cutoffs work cleanly via Profile Home broadcast
   profileCtrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [199.999999, 400, 799.999999] });
-  assert.equal(cell('2026-12-01').getAttribute('data-level'), '2'); // 200M > 199.999999M
-  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2'); // 400M <= 400M
-  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3'); // 600M <= 799.999999M
-  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4'); // 800M > 799.999999M
+  assert.equal(cell('2026-12-01').getAttribute('data-level'), '2');
+  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2');
+  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3');
+  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4');
   assert.equal(legendDot(1).getAttribute('data-range-label'), 'L1: >0 – 199.999999M');
 
   profileCtrl.destroy();
@@ -431,13 +425,11 @@ test('Wave 2 Slice A: Context Insights 8W heatmap follows quantile and absolute 
 });
 
 test('Wave 2 Slice A: <4 active days fallback, tied quantiles (∅), and clock-skew future-date clamping', () => {
-  // 1. <4 active days fallback -> [3M, 15M, 60M]
   const hSmall = createInsightsHeatmapHarness();
   const smallData = buildTokenDataFromDaily({
     '2026-12-01': 2e6,
     '2026-12-02': 15e6,
     '2026-12-03': 65e6,
-    // Clock-skewed future date beyond today (2026-12-10): must NOT count toward >=4 active days or distort cuts
     '2026-12-12': 999e6
   }, '2026-12-10');
   const smallView = mountInsightsPage(hSmall, smallData);
@@ -448,7 +440,6 @@ test('Wave 2 Slice A: <4 active days fallback, tied quantiles (∅), and clock-s
   assert.equal(smallView.cell('2026-12-01').getAttribute('data-level'), '1');
   assert.equal(smallView.cell('2026-12-02').getAttribute('data-level'), '2');
   assert.equal(smallView.cell('2026-12-03').getAttribute('data-level'), '4');
-  // Future cell clamped to data-level="0", data-future="true", disabled=true
   const futureCell = smallView.cell('2026-12-12');
   assert.ok(futureCell);
   assert.equal(futureCell.getAttribute('data-future'), 'true');
@@ -456,7 +447,6 @@ test('Wave 2 Slice A: <4 active days fallback, tied quantiles (∅), and clock-s
   assert.equal(futureCell.disabled, true);
   smallView.ctrl.destroy();
 
-  // 2. Tied quantiles -> empty bands ∅ with clean legend title (no trailing "Tokens")
   const hTied = createInsightsHeatmapHarness();
   const tiedData = buildTokenDataFromDaily({
     '2026-12-01': 100e6,
@@ -496,32 +486,28 @@ test('Wave 2 Slice A: sessions mode stays unchanged, threshold events defer clea
   const { ctrl, pageEl, cell, legendDot, heatCard } = mountInsightsPage(h, tokenData);
   assert.equal(h.win._listenerCount('ag-heatmap-threshold-change'), beforeListeners + 1);
 
-  // Switch to sessions mode: uses heatLevelOf(sessions, max=10), clears token legend labels & threshold attr
   pageEl.querySelector('.ag-ci-seg-btn[data-metric="sessions"]').click();
   assert.equal(heatCard().hasAttribute('data-threshold-mode'), false);
   assert.equal(legendDot(4).hasAttribute('data-range-label'), false);
   assert.equal(legendDot(4).title, '');
-  assert.equal(cell('2026-12-01').getAttribute('data-level'), '1'); // 1/10 = 0.10 -> L1
-  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2'); // 3/10 = 0.30 -> L2
-  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3'); // 6/10 = 0.60 -> L3
-  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4'); // 10/10 = 1.0 -> L4
+  assert.equal(cell('2026-12-01').getAttribute('data-level'), '1');
+  assert.equal(cell('2026-12-02').getAttribute('data-level'), '2');
+  assert.equal(cell('2026-12-03').getAttribute('data-level'), '3');
+  assert.equal(cell('2026-12-04').getAttribute('data-level'), '4');
   assert.doesNotMatch(cell('2026-12-04').getAttribute('data-tip'), /L4:/);
 
-  // Dispatch threshold change while in sessions mode: no spurious DOM rebuild, stored for when switching back to tokens
   const cardBefore = heatCard();
   h.win.dispatchEvent(new h.sb.CustomEvent('ag-heatmap-threshold-change', {
     detail: { mode: 'absolute', thresholdsM: [50, 100, 200] }
   }));
   assert.ok(heatCard() === cardBefore, 'sessions mode should not rebuild DOM on token threshold event');
 
-  // Switch back to tokens: immediately applies [50, 100, 200]
   pageEl.querySelector('.ag-ci-seg-btn[data-metric="tokens"]').click();
   assert.equal(heatCard().getAttribute('data-threshold-mode'), 'absolute');
-  assert.equal(cell('2026-12-03').getAttribute('data-level'), '1'); // 40M <= 50M
-  assert.equal(cell('2026-12-04').getAttribute('data-level'), '2'); // 80M in (50M, 100M]
+  assert.equal(cell('2026-12-03').getAttribute('data-level'), '1');
+  assert.equal(cell('2026-12-04').getAttribute('data-level'), '2');
   assert.equal(legendDot(1).getAttribute('data-range-label'), 'L1: >0 – 50M');
 
-  // Invalid event.detail is ignored without corrupting state or rebuilding DOM
   const cardValid = heatCard();
   h.win.dispatchEvent(new h.sb.CustomEvent('ag-heatmap-threshold-change', {
     detail: { mode: 'absolute', thresholdsM: [200, 50, 10] }
@@ -529,10 +515,8 @@ test('Wave 2 Slice A: sessions mode stays unchanged, threshold events defer clea
   assert.ok(heatCard() === cardValid);
   assert.equal(legendDot(1).getAttribute('data-range-label'), 'L1: >0 – 50M');
 
-  // Destroy detaches the ag-heatmap-threshold-change listener cleanly
   ctrl.destroy();
   assert.equal(h.win._listenerCount('ag-heatmap-threshold-change'), beforeListeners);
-  // Dispatching after destroy does not throw or resurrect page
   assert.doesNotThrow(() => {
     h.win.dispatchEvent(new h.sb.CustomEvent('ag-heatmap-threshold-change', {
       detail: { mode: 'absolute', thresholdsM: [1, 5, 20] }
@@ -550,7 +534,6 @@ test('Wave 2 Slice A: buildLeftToRightHeatmapModel supports optional heatThresho
     '2026-12-15': { total: 999e6, sessions: 9 }
   };
 
-  // Backwards-compatible default without heatThresholdConfig (p95 ratio)
   const legacyModel = h.insightsMod.buildLeftToRightHeatmapModel(dailyMap, {
     metric: 'tokens',
     todayStr: '2026-12-10',
@@ -558,7 +541,6 @@ test('Wave 2 Slice A: buildLeftToRightHeatmapModel supports optional heatThresho
   });
   assert.equal(legacyModel.scaleSpec, null);
 
-  // Explicit absolute thresholds [80, 240, 600]
   const absModel = h.insightsMod.buildLeftToRightHeatmapModel(dailyMap, {
     metric: 'tokens',
     todayStr: '2026-12-10',
@@ -568,13 +550,12 @@ test('Wave 2 Slice A: buildLeftToRightHeatmapModel supports optional heatThresho
   const dayMap = new Map();
   for (const col of absModel.columns) for (const d of col.days) dayMap.set(d.date, d);
   assert.equal(absModel.scaleSpec.mode, 'absolute');
-  assert.equal(dayMap.get('2026-12-01').level, 1); // 2M <= 80M
-  assert.equal(dayMap.get('2026-12-03').level, 1); // 40M <= 80M
-  assert.equal(dayMap.get('2026-12-04').level, 2); // 90M in (80M, 240M]
+  assert.equal(dayMap.get('2026-12-01').level, 1);
+  assert.equal(dayMap.get('2026-12-03').level, 1);
+  assert.equal(dayMap.get('2026-12-04').level, 2);
   assert.equal(dayMap.get('2026-12-15').isFuture, true);
   assert.equal(dayMap.get('2026-12-15').level, 0);
 
-  // Sessions metric ignores heatThresholdConfig
   const sessModel = h.insightsMod.buildLeftToRightHeatmapModel(dailyMap, {
     metric: 'sessions',
     todayStr: '2026-12-10',

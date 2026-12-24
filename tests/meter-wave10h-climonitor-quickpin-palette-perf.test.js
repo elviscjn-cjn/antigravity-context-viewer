@@ -420,7 +420,6 @@ test('W10-H 1: meter-cli-monitor 扫描多 CLI 会话二次轮询命中 (mtimeMs
   assert.equal(statsAfterFirst.size, 6);
   assert.equal(statsAfterFirst.maxEntries, 512);
 
-  // 原地篡改首次扫描输出，确认缓存快照不受外部修改污染
   firstScan.sessions[0].contextUsedTokens = 999999;
   firstScan.sessions[0].cwd = '/tampered/path';
   if (firstScan.sessions[0].latestCallMetrics) {
@@ -471,11 +470,9 @@ test('W10-H 2: meter-cli-monitor 会话文件追加写入增长与 bypassCache �
   assert.equal(scan1.sessions[0].contextUsedTokens, 3300);
   assert.equal(scan1.sessions[0].turnCount, 1);
 
-  // 二次未变更扫描命中缓存
   cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir, nowMs: t0 + 2000 });
   assert.equal(cliMonitor.getCliMonitorScanCacheStats().hits, 1);
 
-  // 追加新一轮对话与用量（即便故意保持相同 mtimeMs，仅 size 增长也必须立即穿透缓存）
   fs.appendFileSync(
     tPath,
     JSON.stringify({ type: 'USER_INPUT', step_index: 2, content: 'follow-up prompt' }) + '\n' +
@@ -490,7 +487,6 @@ test('W10-H 2: meter-cli-monitor 会话文件追加写入增长与 bypassCache �
   assert.equal(scanAfterAppend.sessions[0].turnCount, 2);
   assert.ok(cliMonitor.getCliMonitorScanCacheStats().invalidations >= 1);
 
-  // bypassCache: true 显式跳过缓存重读
   const missesBeforeBypass = cliMonitor.getCliMonitorScanCacheStats().misses;
   const hitsBeforeBypass = cliMonitor.getCliMonitorScanCacheStats().hits;
   const bypassRes = cliMonitor.scanCliSessions({
@@ -538,7 +534,6 @@ test('W10-H 3: meter-cli-monitor 有界 LRU 容量 512 上界淘汰与 clearCliM
   assert.equal(stats.misses, totalSessions);
   assert.equal(stats.evictions, totalSessions - 512);
 
-  // 重置缓存后所有指标归零
   cliMonitor.clearCliMonitorScanCacheForTest();
   const cleared = cliMonitor.getCliMonitorScanCacheStats();
   assert.deepEqual(cleared, {
@@ -570,12 +565,10 @@ test('W10-H 4: sidebar-quick-pin 在 visibilityState === "hidden" 下连续 DOM 
   assert.ok(r1.actions.querySelector('[data-ag-quick-pin="true"]'));
   assert.ok(r2.actions.querySelector('[data-ag-quick-pin="true"]'));
 
-  // 切入后台隐藏态
   h.setVisibility('hidden');
   h.resetRowQueryCalls();
   const countersAtHidden = h.getCounters();
 
-  // 连续触发 25 次 childList 新增行突变与 data-pinned 属性翻转突变
   const hiddenAddedRows = [];
   for (let i = 3; i <= 22; i += 1) {
     const nr = h.makeRow(`conv-${i}`, i % 2 === 0);
@@ -605,7 +598,6 @@ test('W10-H 4: sidebar-quick-pin 在 visibilityState === "hidden" 下连续 DOM 
   assert.equal(ctrl.getPerfStats().pendingHiddenSync, true);
   assert.equal(ctrl.getPerfStats().rafScheduled, false);
 
-  // 恢复可见：仅调度单个 requestAnimationFrame 合并补刷一次
   h.setVisibility('visible');
   assert.equal(h.rafQueue.size, 1, '恢复可见时应仅调度单帧 rAF');
   assert.equal(h.getCounters().totalRafCalls, countersAtHidden.totalRafCalls + 1);
@@ -615,7 +607,6 @@ test('W10-H 4: sidebar-quick-pin 在 visibilityState === "hidden" 下连续 DOM 
   assert.equal(ctrl.getPerfStats().batchFlushCount, flushBefore + 1, '单帧到达后精确合并补刷 1 次');
   assert.equal(ctrl.getPerfStats().pendingHiddenSync, false);
 
-  // 验证隐藏期间的属性翻转与全部新增行均已完整同步
   const r1Pin = r1.actions.querySelector('[data-ag-quick-pin="true"]');
   assert.equal(r1Pin.getAttribute('data-pinned-state'), 'true');
   assert.equal(r1Pin.getAttribute('aria-label'), '取消置顶');
@@ -641,7 +632,6 @@ test('W10-H 5: sidebar-quick-pin 挂起 rAF 切后台取消、挂载脏检查自
   });
   ctrl.start();
 
-  // 1) 前台产生突变已挂起 rAF，但帧触发前窗口即切入后台 -> 立即取消挂起 rAF 并转为 pendingHiddenSync
   const r2 = h.makeRow('conv-dirty-2', false);
   sidebar.appendChild(r2.row);
   h.mutationObservers[0].trigger([{
@@ -656,7 +646,6 @@ test('W10-H 5: sidebar-quick-pin 挂起 rAF 切后台取消、挂载脏检查自
   assert.equal(h.rafQueue.size, 0, '切入后台时必须立即取消未执行的挂起 rAF');
   assert.equal(ctrl.getPerfStats().pendingHiddenSync, true);
 
-  // 隐藏期间切换语言 + 宿主替换已有行的 .agy-row-actions 容器（挂载状态脏检查场景）
   ctrl.setLang('en');
   r1.actions.remove();
   const freshActions = h.doc.createElement('div');
@@ -668,7 +657,6 @@ test('W10-H 5: sidebar-quick-pin 挂起 rAF 切后台取消、挂载脏检查自
 
   assert.equal(h.rafQueue.size, 0, '隐藏态 setLang 不得触发同步重排或 rAF');
 
-  // 切回前台单帧补刷，验证新语种与被替换的动作容器均自愈挂载
   h.setVisibility('visible');
   assert.equal(h.rafQueue.size, 1);
   h.stepRaf();
@@ -680,7 +668,6 @@ test('W10-H 5: sidebar-quick-pin 挂起 rAF 切后台取消、挂载脏检查自
   assert.equal(repairedPin1.getAttribute('aria-label'), 'Pin conversation');
   assert.equal(mountedPin2.getAttribute('aria-label'), 'Pin conversation');
 
-  // 2) 再次挂起一帧后直接 dispose：确认 rAF 取消、visibilitychange 监听清零、Observer 断开
   const r3 = h.makeRow('conv-dirty-3', false);
   sidebar.appendChild(r3.row);
   h.mutationObservers[0].trigger([{
@@ -697,7 +684,6 @@ test('W10-H 5: sidebar-quick-pin 挂起 rAF 切后台取消、挂载脏检查自
   assert.equal(h.docListeners.get('visibilitychange')?.size || 0, 0, 'dispose 后 visibilitychange 监听器必须零残留');
   assert.equal(h.mutationObservers.every((mo) => mo.disconnected), true, 'dispose 后 MutationObserver 必须断开');
 
-  // dispose 后再派发 visibilitychange 绝不唤醒任何回调
   const rafBeforePostDispose = h.getCounters().totalRafCalls;
   h.setVisibility('hidden');
   h.setVisibility('visible');
@@ -717,14 +703,12 @@ test('W10-H 6: sidebar-quick-pin 样式表门禁（GPU 合成层微动效、:act
   assert.ok(css.length > 200, '快捷置顶样式表应正常注入');
   assert.equal(css, quickPinMod.buildQuickPinStyleSheet());
 
-  // 正向微动效与无障碍门禁
   assert.match(css, /translate3d\(0,\s*0,\s*0\)/, '应启用 GPU 合成层 translate3d 提升');
   assert.match(css, /transition:\s*[\s\S]*?transform\s+140ms[\s\S]*?opacity\s+140ms/, '应具备显式 transform 与 opacity 微过渡');
   assert.match(css, /button\[data-ag-quick-pin="true"\]:active\s*\{[\s\S]*?scale\(0\.88\)/, '应包含 :active 按压反馈');
   assert.match(css, /button\[data-ag-quick-pin="true"\]:focus-visible\s*\{[\s\S]*?outline:/, '应包含 :focus-visible 键盘聚焦高亮');
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?transition:\s*none\s*!important/, '应包含 prefers-reduced-motion 无动画降级');
 
-  // 负向红线门禁
   assert.equal(/transition\s*:\s*all\b/i.test(css), false, '严禁使用 transition: all');
   assert.equal(/font-weight\s*:\s*(?:[6-9]00|bold|bolder)\b/i.test(css), false, '严禁使用 font-weight >= 600');
   assert.equal(/#(?:7c3aed|8b5cf6|9333ea|a855f7|6d28d9|c026d3)\b|\b(?:purple|violet|magenta|fuchsia)\b/i.test(css), false, '严禁引入刺眼紫色值');
@@ -805,7 +789,6 @@ test('W10-H 8: chart-palette 防外部篡改守卫（深冻结派生对象与隔
 test('W10-H 9: chart-palette 有界 LRU 容量 128 上界守卫与 clearPaletteCacheForTest 重置', () => {
   chartPalette.clearPaletteCacheForTest();
 
-  // 向 derivedColor 连续压入 170 组不同参数签名，验证严格受限于 128 容量
   for (let i = 1; i <= 170; i += 1) {
     const alpha = Math.round((i / 200) * 10000) / 10000;
     const sem = chartPalette.VIZ_SEMANTIC_KEYS[i % chartPalette.VIZ_SEMANTIC_KEYS.length];
@@ -813,7 +796,6 @@ test('W10-H 9: chart-palette 有界 LRU 容量 128 上界守卫与 clearPaletteC
     assert.match(rgba, /^rgba\(\d+, \d+, \d+, [\d.]+\)$/);
   }
 
-  // 向 token / categoryColor / colorRgb 同样压入超过 128 组不同键
   for (let i = 0; i < 150; i += 1) {
     chartPalette.getVizToken(`custom_sem_${i}`, 'mid', i % 2 === 0);
     chartPalette.resolveContextCategoryColor(`custom_cat_${i}`, i % 2 === 0, 'strong');

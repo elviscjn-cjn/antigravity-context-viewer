@@ -14,9 +14,6 @@ const rightPaneMod = require('../src/renderer/right-pane-session.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
-/* --------------------------------------------------------------------------
-   辅助桩：粒子引擎 DOM + Canvas + rAF + visibilitychange + matchMedia
-   -------------------------------------------------------------------------- */
 function createParticleHarness(opts = {}) {
   const docListeners = new Map();
   const mqlListeners = new Set();
@@ -188,11 +185,7 @@ function createParticleHarness(opts = {}) {
   };
 }
 
-/* --------------------------------------------------------------------------
-   1. 粒子引擎：hidden 与 prefers-reduced-motion 后台 0 帧循环零泄漏 + 切回平滑恢复
-   -------------------------------------------------------------------------- */
 test('粒子引擎在 hidden 与 prefers-reduced-motion 启动时 0 帧循环并立即揭示文本', () => {
-  // hidden 态启动
   const hHidden = createParticleHarness({ visibilityState: 'hidden' });
   const rHidden = particlesMod.startParticleCompose({
     document: hHidden.doc,
@@ -205,7 +198,6 @@ test('粒子引擎在 hidden 与 prefers-reduced-motion 启动时 0 帧循环并
   assert.equal(hHidden.getRafScheduledCount(), 0, 'hidden 启动不得调度任何 rAF');
   assert.equal(hHidden.textEl.classList.contains('ag-np-particle-pending'), false);
 
-  // prefers-reduced-motion 启动
   const hReduced = createParticleHarness({ reducedMotion: true });
   const rReduced = particlesMod.startParticleCompose({
     document: hReduced.doc,
@@ -231,12 +223,10 @@ test('粒子引擎运行中切后台立即停帧释放临时粒子，回前台�
   assert.ok(handle && handle.isRunning());
   assert.equal(h.getPendingRafCount(), 1);
 
-  // 推进多帧使粒子生成
   h.stepFrame(0);
   for (let t = 40; t <= 480; t += 40) h.stepFrame(t);
   assert.ok(handle.getParticleCount() > 0, '运行期间应已生成活动粒子');
 
-  // 切到后台：立即取消 rAF 并释放全部临时粒子对象
   const scheduledBeforeHide = h.getRafScheduledCount();
   h.doc.dispatchVisibility('hidden');
   assert.equal(handle.isPaused(), true);
@@ -245,13 +235,11 @@ test('粒子引擎运行中切后台立即停帧释放临时粒子，回前台�
   assert.equal(handle.getParticleCount(), 0, '切后台后临时粒子与火花必须释放归零');
   assert.equal(h.getRafScheduledCount(), scheduledBeforeHide, '后台期间不得继续调度 rAF');
 
-  // 切回前台：有活动提示时平滑恢复 rAF 循环
   h.doc.dispatchVisibility('visible');
   assert.equal(handle.isPaused(), false);
   assert.equal(handle.hasActiveFrame(), true);
   assert.equal(h.getPendingRafCount(), 1, '回到前台应按需恢复 1 个 rAF 循环');
 
-  // 动态开启 prefers-reduced-motion：立即停帧、清空临时粒子并解绑所有监听器
   h.win.setReducedMotion(true);
   assert.equal(handle.isRunning(), false);
   assert.equal(handle.hasActiveFrame(), false);
@@ -261,9 +249,6 @@ test('粒子引擎运行中切后台立即停帧释放临时粒子，回前台�
   assert.equal(h.getMqlListenerCount(), 0, '结束后 matchMedia change 监听器必须释放');
 });
 
-/* --------------------------------------------------------------------------
-   2. 预测对齐引擎：单帧读写分离 + 相同几何整数签名零重复写样式 + rAF 合并
-   -------------------------------------------------------------------------- */
 test('预测对齐引擎严格先读后写无写后读回流，相同整数几何签名跳过重复 style 写入并支持 rAF 合并', () => {
   const ops = [];
   let styleWriteCount = 0;
@@ -342,7 +327,6 @@ test('预测对齐引擎严格先读后写无写后读回流，相同整数几�
     cancelAnimationFrame() {}
   };
 
-  // 第 1 次同步：校验所有 read 严格先于第一个 write（无写后读同步回流）
   const geo1 = alignMod.syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win);
   assert.equal(geo1.left, 11);
   assert.equal(geo1.top, 7);
@@ -351,7 +335,6 @@ test('预测对齐引擎严格先读后写无写后读回流，相同整数几�
   assert.ok(firstWriteIdx > lastReadIdx, `读阶段必须全部在写阶段之前，ops=${ops.join(',')}`);
   assert.ok(styleWriteCount > 0);
 
-  // 第 2~21 次调用：相同几何整数（含 <0.4px 亚像素微抖动）严格 0 次 style 写入
   const writesAfterFirst = styleWriteCount;
   for (let i = 0; i < 20; i++) {
     editorRect = { left: 112 + (i % 2) * 0.2, top: 508 + (i % 2) * 0.2, width: 476, height: 48 };
@@ -359,14 +342,12 @@ test('预测对齐引擎严格先读后写无写后读回流，相同整数几�
   }
   assert.equal(styleWriteCount - writesAfterFirst, 0, '相同几何整数签名不得重复写入 style');
 
-  // 尺寸整数改变后：仅写入变更项
   editorRect = { left: 112, top: 508, width: 520, height: 48 };
   const writesBeforeResize = styleWriteCount;
   const geo2 = alignMod.syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win);
   assert.equal(geo2.width, 520);
   assert.equal(styleWriteCount - writesBeforeResize, 1, '仅 width 变更时应只写入 1 个 style 属性');
 
-  // 帧级合并调度：同帧连续请求 10 次只注册 1 个 rAF
   const syncedResults = [];
   for (let i = 0; i < 10; i++) {
     alignMod.scheduleAlignedInlineGhostGeometry(ghost, editor, anchorParent, win, g => syncedResults.push(g));
@@ -378,9 +359,6 @@ test('预测对齐引擎严格先读后写无写后读回流，相同整数几�
   assert.equal(styleWriteCount - writesBeforeRaf, 0, 'rAF 回调内几何未变时同样跳过写样式');
 });
 
-/* --------------------------------------------------------------------------
-   3. 输入预测器：50,000 字符超大输入框 O(1) 尾部窗口毫秒级响应 + LRU 记忆化命中
-   -------------------------------------------------------------------------- */
 test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口、平均 < 0.5ms 且命中轻量有界 LRU', () => {
   predictorMod.clearLocalPrefixCache();
   assert.ok(
@@ -395,12 +373,10 @@ test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口�
   const hugeDraft = `${hugeLogPrefix}请检查 src/renderer/next-prompt-alig`;
   assert.ok(hugeDraft.length >= 50000, `测试草稿应 >= 50000 字符，实际=${hugeDraft.length}`);
 
-  // 尾部窗口截断验证
   const boundedTail = predictorMod.extractBoundedActiveTailLine(hugeDraft);
   assert.ok(boundedTail.length <= predictorMod.LOCAL_PREDICT_TAIL_WINDOW_CHARS);
   assert.equal(boundedTail, '请检查 src/renderer/next-prompt-alig');
 
-  // 首次查询（缓存未命中）与后续重复查询（命中 LRU）
   const first = predictorMod.predictLocalPrefixCompletion(hugeDraft, turns);
   assert.equal(first?.suggestion, 'nment.js');
   assert.equal(first?.layer, 'local-session-token');
@@ -408,7 +384,6 @@ test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口�
   assert.equal(statsAfterFirst.misses, 1);
   assert.equal(statsAfterFirst.hits, 0);
 
-  // 20 次超长文本按键查询（涵盖不同尾词与重复命中），校验平均耗时 < 0.5ms
   const t0 = performance.now();
   for (let i = 0; i < 20; i++) {
     const hit = predictorMod.predictLocalPrefixCompletion(hugeDraft, turns);
@@ -420,7 +395,6 @@ test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口�
   const statsAfterHits = predictorMod.getLocalPrefixCacheStats();
   assert.equal(statsAfterHits.hits, 20, '相同尾部前缀必须 100% 命中 LRU 缓存');
 
-  // 验证 LRU 有界容量不无限增长
   for (let i = 0; i < predictorMod.LOCAL_PREFIX_CACHE_LIMIT + 40; i++) {
     predictorMod.predictLocalPrefixCompletion(`${hugeLogPrefix}tok_${i}_abc`, turns);
   }
@@ -430,7 +404,6 @@ test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口�
     `LRU 缓存条数不得超过上限 ${predictorMod.LOCAL_PREFIX_CACHE_LIMIT}，实际=${statsAfterOverflow.size}`
   );
 
-  // 验证超长 50,000 字符下前缀消解与重叠剥离均为毫秒级且结果精确
   const tConsume0 = performance.now();
   const consumed = predictorMod.consumeMatchingPrefix(`${hugeDraft}nme`, hugeDraft, 'nment.js');
   const consumeMs = performance.now() - tConsume0;
@@ -442,9 +415,6 @@ test('typing-predictor 在 50,000 字符超长输入下严格截断尾部窗口�
   assert.equal(overlap, 'nment.js');
 });
 
-/* --------------------------------------------------------------------------
-   4. 右栏会话与预设看板：相同快照零 DOM 重建 + 增量更新保焦点保节点引用
-   -------------------------------------------------------------------------- */
 test('右栏会话卡片相同快照零 DOM 重建，数值变化时原地增量更新保持按钮与行 DOM 引用稳定', () => {
   let createdCount = 0;
   const makeMiniDoc = () => {
@@ -538,13 +508,11 @@ test('右栏会话卡片相同快照零 DOM 重建，数值变化时原地增量
   const jumpBtnRef = mount.querySelector('[data-testid="ag-rp-jump-latest"]');
   const row1Ref = mount.querySelector('[data-call-id="c1"]');
 
-  // 相同快照重复渲染：严格 0 个新 DOM 节点创建，跳过重绘
   const createdAfterR1 = createdCount;
   const rDup = rightPaneMod.renderRightPaneSessionCard(mount, detail1, { document: doc, lang: 'zh-CN' });
   assert.equal(rDup.skipped, true);
   assert.equal(createdCount, createdAfterR1, '相同快照不得新建任何 DOM 节点');
 
-  // 数值更新（轮询新增 tokens 但同会话与同 c1 行）：原地增量更新，保留卡片/按钮/c1 行 DOM 引用
   const detail2 = rightPaneMod.computeRightPaneSessionDetail({
     sessionId: 'sess-wave5b-1',
     sessionTitle: '性能优化会话 · 已更新',
@@ -567,7 +535,6 @@ test('右栏会话卡片相同快照零 DOM 重建，数值变化时原地增量
   assert.strictEqual(mount.querySelector('[data-call-id="c1"]'), row1Ref, '既有轮次行必须原地复用');
   assert.match(mount.querySelector('[data-ag-rp-metric="used"]').textContent, /42\.0K/);
 
-  // 复用后的导出按钮必须读到最新 sessionTitle（无闭包陈旧状态）
   exportBtnRef.click();
   assert.equal(exportedCalls.length, 1);
   assert.equal(exportedCalls[0].sessionTitle, '性能优化会话 · 已更新');
@@ -613,7 +580,6 @@ test('预设看板操作胶囊与开关列表采用签名去重与原地增量�
   assert.equal(second.skipped, true);
   assert.equal(writeOps, opsAfterFirst, '相同预设目录签名不得触发任何 DOM 写操作');
 
-  // 开关列表脏检查验证
   let toggleWrites = 0;
   const makeToggle = (id, checked) => {
     let _checked = checked;
@@ -648,7 +614,6 @@ test('预设看板操作胶囊与开关列表采用签名去重与原地增量�
   assert.equal(ts2.skipped, true);
   assert.equal(toggleWrites, writesAfterTs1, '开关状态签名未变时严格 0 次 DOM 写入');
 
-  // 仅修改第 2 项时，第 1 项不被触碰
   const ts3 = presetUpgradesMod.syncPresetToggleStatesDom(toggleWrap, [
     { id: 'overview-kpi', checked: true, disabled: false },
     { id: 'trend-pulse', checked: true, disabled: false }
@@ -658,9 +623,6 @@ test('预设看板操作胶囊与开关列表采用签名去重与原地增量�
   assert.equal(ts3.mutatedCount, 2, '仅应更新变化项的 checked 与 aria-checked 两项属性');
 });
 
-/* --------------------------------------------------------------------------
-   5. 项目记忆：真实 Chromium 验证相同快照零 DOM 重建、切换笔记保按钮引用/焦点与设置行原地更新
-   -------------------------------------------------------------------------- */
 test('项目记忆列表与设置项采用签名比对与原地增量更新，相同快照零 DOM 重建并保持焦点', (t) => {
   const browser = [
     process.env.AG_CM_TEST_BROWSER,
@@ -702,7 +664,6 @@ test('项目记忆列表与设置项采用签名比对与原地增量更新，�
     });
     await tick(40);
 
-    // 1. Settings 区域切换语言原地更新，不销毁重建节点，开关保持聚焦
     const settingSectionRef = q('#ag-ws-memory-setting');
     const settingToggleRef = settingSectionRef.querySelector('input.ag-ws-check');
     settingToggleRef.focus();
@@ -713,7 +674,6 @@ test('项目记忆列表与设置项采用签名比对与原地增量更新，�
     assert(q('#ag-ws-memory-setting input.ag-ws-check') === settingToggleRef, '开关节点必须原地复用');
     assert(document.activeElement === settingToggleRef, '开关焦点在原地更新后必须保持');
 
-    // 2. 打开弹窗：统计相同快照 setLang 重复调用时的子列表重建次数为 0
     const manageBtn = [...settingSectionRef.querySelectorAll('button')][0];
     manageBtn.click();
     await tick(50);
@@ -731,13 +691,11 @@ test('项目记忆列表与设置项采用签名比对与原地增量更新，�
     listMo.observe(listEl, { childList: true });
     detailMo.observe(detailEl, { childList: true });
 
-    // 相同快照重复刷新：严格 0 次 childList 变更
     ctrl.setLang();
     await tick(40);
     assert(listMutations === 0, `相同快照左侧列表不得重建，实际 mutations=${listMutations}`);
     assert(detailMutations === 0, `相同快照右侧详情不得重建，实际 mutations=${detailMutations}`);
 
-    // 切换选中第 2 条笔记：左侧列表不销毁重建，原按钮引用与焦点完整保留
     secondNoteBtn.focus();
     secondNoteBtn.click();
     await tick(40);
@@ -774,15 +732,11 @@ test('项目记忆列表与设置项采用签名比对与原地增量更新，�
   assert.match(run.stdout || '', /<body>PM_WAVE5B_PASSED<\/body>/, String(run.stdout || run.stderr).slice(-800));
 });
 
-/* --------------------------------------------------------------------------
-   6. GPU 微交互、无障碍 prefers-reduced-motion 与全局样式/词条红线校验
-   -------------------------------------------------------------------------- */
 test('GPU 微交互（:active 微缩放 / translate3d / prefers-reduced-motion）与字重/违禁词条门禁', () => {
   const pmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'project-memory.js'), 'utf8');
   const rpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'right-pane-session.js'), 'utf8');
   const pbSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'preset-board-upgrades.js'), 'utf8');
 
-  // GPU 微交互与无障碍
   assert.match(pmSrc, /translate3d\(/, 'project-memory 应使用 translate3d GPU 合成过渡');
   assert.match(pmSrc, /:active:not\(:disabled\)\{transform:translate3d\(0,0,0\) scale\(\.97\)\}/, 'project-memory 按钮应具备 :active 微缩放');
   assert.match(pmSrc, /@media\(prefers-reduced-motion:reduce\)/, 'project-memory 应具备 prefers-reduced-motion 支持');
@@ -794,7 +748,6 @@ test('GPU 微交互（:active 微缩放 / translate3d / prefers-reduced-motion�
   assert.match(pbSrc, /translate3d\(/, 'preset-board-upgrades 应使用 translate3d 平滑过渡');
   assert.match(pbSrc, /@media \(prefers-reduced-motion: reduce\)/, 'preset-board-upgrades 应具备 prefers-reduced-motion 支持');
 
-  // 红线校验：修改的 6 个文件中不得新增 font-weight >= 600 / bold 或亮紫色硬编码
   const targets = [
     'src/renderer/next-prompt-alignment.js',
     'src/renderer/next-prompt-particles.js',

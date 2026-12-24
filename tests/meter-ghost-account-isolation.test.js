@@ -76,7 +76,6 @@ test('幽灵账号隔离：删除账号写入墓碑后，多次刷新、宿主�
       refreshToken: 'ref-real'
     });
 
-    // 确认移除成功并原子落盘墓碑
     const rmRes = mgr.removeAccount(ghostEmail);
     assert.equal(rmRes.ok, true);
     assert.equal(rmRes.removedEmail, ghostEmail);
@@ -85,28 +84,23 @@ test('幽灵账号隔离：删除账号写入墓碑后，多次刷新、宿主�
     assert.equal(Boolean(diskAfterRemove.accounts[ghostEmail]), false, '磁盘 accounts 不应再包含已删账号');
     assert.ok(diskAfterRemove.deletedAccounts && diskAfterRemove.deletedAccounts[ghostEmail], '磁盘必须记录删除墓碑');
 
-    // 1. 触发 detectCurrentActiveAccount 即使宿主仍上报已删邮箱，也不得复活进 accounts
     await mgr.detectCurrentActiveAccount();
     assert.equal(mgr.getOverviewState().accounts.some(a => a.email === ghostEmail), false, 'detectCurrentActiveAccount 不得复活已删账号');
 
-    // 2. 触发 syncActiveHostQuotaSnapshot 也不得复活已删账号
     const syncRes = mgr.syncActiveHostQuotaSnapshot({ snapshot: makeMockQuotaSnapshot(60, 70, 60, 70) }, ghostEmail);
     assert.equal(syncRes, null, 'syncActiveHostQuotaSnapshot 对已删账号必须返回 null');
     assert.equal(mgr.getOverviewState().accounts.some(a => a.email === ghostEmail), false, 'syncActiveHostQuotaSnapshot 不得复活已删账号');
 
-    // 3. 触发 markAccountSuspended 不得复活已删账号
     const susRes = mgr.markAccountSuspended(ghostEmail, 'Your account has been suspended due to Terms of Service violation');
     assert.equal(susRes.ok, false);
     assert.equal(susRes.removed, true);
     assert.equal(mgr.getOverviewState().accounts.some(a => a.email === ghostEmail), false, 'markAccountSuspended 不得复活已删账号');
 
-    // 4. 触发多次 refresh_quota（单账号与全量）均不得复活
     const rfSingle = await meterAccounts.dispatchAccountsAction(mgr, { action: 'refresh_quota', email: ghostEmail });
     assert.equal(rfSingle.ok, false);
     await meterAccounts.dispatchAccountsAction(mgr, { action: 'refresh_quota' });
     assert.equal(mgr.getOverviewState().accounts.some(a => a.email === ghostEmail), false, 'refresh_quota 不得复活已删账号');
 
-    // 5. 模拟多源 ~/.antigravity_tools 存在同名残留，默认全量导入不得把已删账号灌回
     const fakeToolsDir = path.join(tmpDir, '.antigravity_tools');
     fs.mkdirSync(path.join(fakeToolsDir, 'accounts'), { recursive: true });
     fs.writeFileSync(path.join(fakeToolsDir, 'accounts.json'), JSON.stringify({
@@ -119,7 +113,6 @@ test('幽灵账号隔离：删除账号写入墓碑后，多次刷新、宿主�
     mgr.importFromAntigravityTools(null);
     assert.equal(mgr.getOverviewState().accounts.some(a => a.email === ghostEmail), false, '批量导入 Tools 不得复活已删墓碑账号');
 
-    // 6. 重载新实例后依然不复活，且真实账号完好保留
     const mgrReload = meterAccounts.createAccountsManager({ stateDir: tmpDir, homeDir: tmpDir });
     const reloadedEmails = mgrReload.getOverviewState().accounts.map(a => a.email);
     assert.deepEqual(reloadedEmails, [realEmail]);
@@ -146,7 +139,6 @@ test('防测试目录污染：storageDir 别名与临时目录自动隔离，不
     const disk = JSON.parse(fs.readFileSync(path.join(tmpDir, 'accounts_v1.json'), 'utf8'));
     assert.ok(disk.accounts['alias.test@gmail.com']);
 
-    // 核查本机真实目录不含测试假号
     const realPath = path.join(os.homedir(), 'AppData', 'Local', 'AntigravityContextMeter', 'accounts_v1.json');
     if (fs.existsSync(realPath)) {
       const realData = JSON.parse(fs.readFileSync(realPath, 'utf8'));
@@ -243,7 +235,6 @@ test('账号页顶部药丸升级：三语不带括号、串行刷新全部含�
     }
   });
 
-  // 1. 三语文案严格零中英文括号
   const i18nMap = ctrl.getAccountsUpgradeI18nForTest();
   for (const [k, langs] of Object.entries(i18nMap)) {
     for (const [lang, text] of Object.entries(langs)) {
@@ -251,7 +242,6 @@ test('账号页顶部药丸升级：三语不带括号、串行刷新全部含�
     }
   }
 
-  // 2. 串行刷新全部账号：跳过停用账号，失败账号记录原因且不中断后续
   const rfRes = await ctrl.refreshAllAccounts();
   assert.deepEqual(refreshedOrder, ['low.active@gmail.com', 'best.quota@gmail.com', 'fail.acct@gmail.com']);
   assert.equal(rfRes.total, 3);
@@ -260,7 +250,6 @@ test('账号页顶部药丸升级：三语不带括号、串行刷新全部含�
   assert.equal(rfRes.partialOk, true);
   assert.equal(rfRes.errors[0].email, 'fail.acct@gmail.com');
 
-  // 3. 中途取消测试
   let slowCount = 0;
   const ctrlCancel = ctx.createHostSettingsController({
     getAccountsPageSnapshot: () => ({ lang: 'zh-CN', accounts: accountsFixture }),
@@ -275,14 +264,12 @@ test('账号页顶部药丸升级：三语不带括号、串行刷新全部含�
   assert.equal(cancelRes.cancelled, true);
   assert.equal(slowCount, 1);
 
-  // 4. 一键切换到余量充足账号：排除停用账号，选中 5H+7D 综合最高的 best.quota@gmail.com
   const swRes = ctrl.switchToBestQuotaAccount();
   assert.equal(swRes.ok, true);
   assert.equal(swRes.switched, true);
   assert.equal(swRes.targetEmail, 'best.quota@gmail.com');
   assert.deepEqual(switchedCalls, ['best.quota@gmail.com']);
 
-  // 5. 若当前账号已是余量最高，弹出轻提示且不触发切号
   accountsFixture[0].isActive = false;
   accountsFixture[1].isActive = true;
   const swAlready = ctrl.switchToBestQuotaAccount();

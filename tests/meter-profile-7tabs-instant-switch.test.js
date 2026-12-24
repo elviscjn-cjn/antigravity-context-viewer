@@ -385,7 +385,6 @@ function buildRichTokenFixture() {
 }
 
 test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随、pointerleave 消隐、批量读后纯写与 JSDOM 零宽度兜底', async () => {
-  // (A) 真实几何环境：先一次性批量读 offset*，再纯写 style，且打上 data-glider-ready="true"
   const { doc } = createMockDomWithGeometry({ withGeometry: true });
   const seg = doc.createElement('div');
   seg.className = 'ag-ph-seg';
@@ -424,7 +423,6 @@ test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随�
   assert.equal(activePill.style.transform, 'translate3d(2px, 2px, 0)');
   assert.equal(activePill.style.opacity, '1');
 
-  // 检验悬停时严格批量读取几何后再写入 style（零 Layout Thrashing）
   opsLog.length = 0;
   const origHoverStyle = hoverPill.style;
   hoverPill.style = new Proxy(origHoverStyle, {
@@ -445,18 +443,15 @@ test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随�
   const lastReadIdx = opsLog.reduce((acc, x, i) => (x.startsWith('read:') ? i : acc), -1);
   assert.ok(firstWriteIdx > lastReadIdx && lastReadIdx >= 0, `严禁读写交错触发 Layout Thrashing: ${opsLog.join(' -> ')}`);
 
-  // mouseover 到第 3 个按钮平滑更新位置
   btns[2].dispatchEvent({ type: 'mouseover', bubbles: true });
   assert.equal(hoverPill.getAttribute('data-hover-index'), '2');
   assert.equal(hoverPill.style.transform, 'translate3d(186px, 2px, 0)');
   assert.equal(hoverPill.style.opacity, '1');
 
-  // pointerleave 离开滑块栏时自然消隐
   seg.dispatchEvent({ type: 'pointerleave', bubbles: false });
   assert.equal(hoverPill.getAttribute('data-hover-active'), 'false');
   assert.equal(hoverPill.style.opacity, '0');
 
-  // 点击切换选中项后微任务同步主滑块位置
   btns[0].setAttribute('aria-pressed', 'false');
   btns[2].setAttribute('aria-pressed', 'true');
   btns[2].click();
@@ -464,7 +459,6 @@ test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随�
   assert.equal(activePill.getAttribute('data-active-index'), '2');
   assert.equal(activePill.style.transform, 'translate3d(186px, 2px, 0)');
 
-  // (B) JSDOM 零宽度环境（offsetWidth === 0）：不挂 data-glider-ready，保留原按钮 [aria-pressed="true"] 背景兜底
   const { doc: docZero } = createMockDomWithGeometry({ withGeometry: false });
   const segZero = docZero.createElement('div');
   segZero.className = 'ag-ph-seg';
@@ -599,7 +593,6 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   const initialBtns = expectedTabs.map((sk) => profileEl.querySelector(`[data-om-ph-subtab="${sk}"]`));
   assert.equal(initialBtns.every(Boolean), true, '7 大子页签按钮必须全部存在');
 
-  // 指针悬停测试：在 7 页签按钮间移动指针触发动态追随，移出隐藏
   const subHoverPill = subTabsBar.querySelector('.ag-seg-hover-pill');
   initialBtns[2].dispatchEvent({ type: 'pointerover', bubbles: true });
   assert.equal(subHoverPill.getAttribute('data-hover-active'), 'true');
@@ -609,7 +602,6 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   subTabsBar.dispatchEvent({ type: 'pointerleave', bubbles: false });
   assert.equal(subHoverPill.style.opacity, '0', 'pointerleave 后悬停底块必须隐藏');
 
-  // 第 1 轮正向遍历全部 7 大页签：校验向右方向 data-slide-dir="right"、外壳 100% 常驻、usage-billing 仅隐藏头部不拆壳
   for (let i = 1; i < expectedTabs.length; i++) {
     const sk = expectedTabs[i];
     initialBtns[i].click();
@@ -633,7 +625,6 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
     }
   }
 
-  // 验证 7 个按钮与顶层外壳引用 100% 未被销毁重建，且各重型子控制器零 destroy
   const afterFirstPassBtns = expectedTabs.map((sk) => profileEl.querySelector(`[data-om-ph-subtab="${sk}"]`));
   for (let i = 0; i < expectedTabs.length; i++) {
     assert.equal(afterFirstPassBtns[i], initialBtns[i], `页签按钮 ${expectedTabs[i]} 实例必须 100% 常驻不销毁`);
@@ -643,13 +634,11 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   assert.equal(cacheDestroyCount, 0, '切页期间严禁销毁缓存记录表格实例');
   assert.equal(billingDestroyCount, 0, '切页期间严禁销毁计费中心实例');
 
-  // 记录各槽位首子节点引用，准备第 2 轮反向 + 正向往返保活秒切测速
   const paneFirstChildSnapshot = Object.fromEntries(
     expectedTabs.map((sk) => [sk, stageEl.querySelector(`[data-ag-ph-pane="${sk}"]`).firstChild])
   );
 
   const switchDurationsMs = [];
-  // 反向切回 tokens：校验 data-slide-dir="left"
   for (let i = expectedTabs.length - 2; i >= 0; i--) {
     const sk = expectedTabs[i];
     const t0 = performance.now();
@@ -661,7 +650,6 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
     assert.equal(activePane.firstChild, paneFirstChildSnapshot[sk], `${sk} 保活命中时严禁重建内部 DOM`);
     assert.ok(dt < 10, `保活切页至 ${sk} 耗时必须 < 10ms，实测 ${dt.toFixed(3)}ms`);
   }
-  // 再次正向往返测速
   for (let i = 1; i < expectedTabs.length; i++) {
     const sk = expectedTabs[i];
     const t0 = performance.now();
@@ -681,8 +669,7 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   assert.equal(cacheMountCount, 1, '缓存记录表格整个往返周期只挂载 1 次');
   assert.equal(billingMountCount, 1, '计费中心整个往返周期只挂载 1 次');
 
-  // 切换 profileSourceFilter ('cli')：验证数据变化后核心胶囊条与子页正确增量刷新
-  initialBtns[0].click(); // tokens
+  initialBtns[0].click();
   const totalBefore = profileEl.querySelector('[data-stat-key="totalTokens"] .ag-ph-stat-val').textContent;
   profileEl.querySelector('[data-om-ph-source="cli"]').click();
   const totalAfterCli = profileEl.querySelector('[data-stat-key="totalTokens"] .ag-ph-stat-val').textContent;
@@ -691,12 +678,11 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   assert.ok(heatmapUpdateCount >= 1, '切换来源后已保活的热力图应就地增量 update 而非销毁重建');
   assert.equal(heatmapDestroyCount, 0);
 
-  initialBtns[4].click(); // cache
+  initialBtns[4].click();
   assert.equal(cacheDestroyCount, 0, '切换来源后切入缓存记录子页应就地 update 而非销毁重建');
   assert.equal(cacheUpdates.length, 1);
   assert.equal(cacheUpdates[0].source, 'cli');
 
-  // 关闭个人主页时统一销毁释放全部保活子控制器
   ctrl.closeProfileHome();
   assert.equal(heatmapDestroyCount, 1, 'closeProfileHome 时必须统一销毁释放热力图实例');
   assert.equal(cacheDestroyCount, 1, 'closeProfileHome 时必须统一销毁释放缓存表格实例');
@@ -718,7 +704,6 @@ test('3. 去冗余毛玻璃保性能审计：个人主页、分段滑块栏与�
   assert.doesNotMatch(heatmapSrc, /backdrop-filter\s*:\s*blur\(/i, 'heatmap.js 严禁存在冗余 backdrop-filter: blur');
   assert.doesNotMatch(uiFeedbackSrc, /backdrop-filter\s*:\s*blur\(/i, 'ui-feedback.js 通用滑块层严禁叠加 backdrop-filter: blur');
 
-  // 校验 styles.css 中完整会话大面板卡片 (.fsp-card)、顶栏 (.fsp-topchrome) 与抽屉遮罩 (.fsp-drawer-backdrop) 已移除高开销毛玻璃
   const fspCardDynRule = stylesSrc.match(/#panel\[data-panel-docked="true"\]\s*\.fsp-card\s*\{[^}]*\}/);
   assert.ok(fspCardDynRule, '必须存在停靠完整面板 .fsp-card 分层表面规则');
   assert.doesNotMatch(fspCardDynRule[0], /backdrop-filter\s*:\s*blur\(/i, '.fsp-card 高频重绘卡片严禁使用 backdrop-filter: blur');

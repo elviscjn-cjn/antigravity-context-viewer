@@ -24,7 +24,6 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
   ];
 
   const calls = [
-    // Turn 1: 中途换模型 (Hydrogen High -> 3.8 Flash -> Carbon Medium)
     {
       callId: 'rpc-h2-1',
       cascadeId,
@@ -67,7 +66,6 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
       timestamp: Date.parse('2026-11-20T10:02:05Z'),
       status: 'final'
     },
-    // Turn 2: Orchestrator (Carbon) + Orchestrator (Argon) + Orchestrator (Neon) + Worker + Unknown (checkpoint & unmapped placeholder)
     {
       callId: 'rpc-orch-carbon',
       cascadeId,
@@ -149,7 +147,6 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
   assert.equal(grouped.sessionTokenTotals.isConsistent, true);
   assert.equal(grouped.sessionTokenTotals.callCount, 9);
 
-  // Hydrogen 家族包含常规 High (5200) + Orchestrator worker (1080) = 6280, 变体各自可查
   const h2 = grouped.modelBreakdown.find(m => m.modelKey === 'gemini-4-hydrogen');
   assert.ok(h2);
   assert.equal(h2.callCount, 2);
@@ -157,7 +154,6 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
   assert.equal(h2.variants.length, 2);
   assert.ok(h2.variants.some(v => v.variantLabel === 'Gemini 4 Hydrogen (Orchestrator)' && v.totalTokens === 1080));
 
-  // Orchestrator Carbon / Argon / Neon 各自独立归属且不混用
   const oc = grouped.modelBreakdown.find(m => m.modelKey === 'orchestrator:carbon');
   const oa = grouped.modelBreakdown.find(m => m.modelKey === 'orchestrator:argon');
   const on = grouped.modelBreakdown.find(m => m.modelKey === 'orchestrator:neon');
@@ -168,7 +164,6 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
   assert.equal(on?.modelLabel, 'Orchestrator (Neon)');
   assert.equal(on?.totalTokens, 2100);
 
-  // 模型未知（无模型字段 checkpoint 与未映射 placeholder）清晰保留并计入总量
   const unattr = grouped.modelBreakdown.find(m => m.modelKey === core.UNATTRIBUTED_MODEL_KEY);
   const unmappedPh = grouped.modelBreakdown.find(m => m.modelKey === 'unknown:model_placeholder_m998');
   assert.equal(unattr?.isUnknown, true);
@@ -178,14 +173,12 @@ test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行�
   assert.equal(unmappedPh?.rawModelId, 'MODEL_PLACEHOLDER_M998');
   assert.equal(unmappedPh?.totalTokens, 1090);
 
-  // 逐条明细求和 === 按模型汇总之和 === 会话总量
   const flatCalls = grouped.turns.flatMap(t => t.calls);
   const detailSum = flatCalls.reduce((s, c) => s + (c.totalTokens || 0), 0);
   const breakdownSum = grouped.modelBreakdown.reduce((s, m) => s + m.totalTokens, 0);
   assert.equal(detailSum, grouped.sessionTokenTotals.totalTokens);
   assert.equal(breakdownSum, grouped.sessionTokenTotals.totalTokens);
 
-  // Orchestrator Carbon M667 计费识别为 gemini-4-carbon 而非 gemini-4-argon
   const costRes = core.calculateRequestApiCost({
     model: 'gemini-pro-orchestrator',
     modelExactId: 'MODEL_PLACEHOLDER_M667',
@@ -213,19 +206,10 @@ test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重�
     fs.mkdirSync(agCliDir, { recursive: true });
     fs.mkdirSync(stateDir, { recursive: true });
 
-    // 主会话 SQLite 数据库仅存部分 step 的 responseId (例如 step 823 存了最新一条的 responseId)
     const dbMain = new DatabaseSync(path.join(agDir, 'conversations', `${mainCid}.db`));
     dbMain.exec('CREATE TABLE gen_metadata (id INTEGER PRIMARY KEY, data BLOB)');
     dbMain.close();
 
-    // 构造主会话 transcript：
-    // step 0: 用户消息
-    // step 1: Hydrogen 调用 1 (1000/2000/300 = 3300) -> 将与 ledger 中 RPC ID (rpc-step-1) 合并
-    // step 2: NON-model 工具报错噪音行 (无 Token、无 chatModel) -> 必须过滤
-    // step 3: CHECKPOINT 无模型系统压缩 (2000/5000/400 = 7400) -> 仅在 transcript，归为未知模型
-    // step 5: 同 stepIndex 两次不同时间/Token 的真实调用 (模拟 step 823: 重试)，均应独立保留！
-    // step 6: Orchestrator (Carbon) 调用 (5000/1000/200 = 6200) ->  ledger 内存在 #6 和 RPC 双记，须消重为 1 次
-    // step 7: invoke_subagent 派生 subCid
     const transcriptMain = [
       JSON.stringify({ step_index: 0, type: 'USER_INPUT', created_at: '2026-11-20T12:00:00Z', content: 'run mixed audit' }),
       JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-11-20T12:00:05Z', model: 'gemini-4-hydrogen-high', input_tokens: 1000, cache_read_tokens: 2000, output_tokens: 300 }),
@@ -241,17 +225,11 @@ test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重�
     ].join('\n') + '\n';
     fs.writeFileSync(path.join(agDir, 'brain', mainCid, '.system_generated', 'logs', 'transcript.jsonl'), transcriptMain, 'utf8');
 
-    // 子代理 transcript：1 次 Hydrogen Worker 调用 (400/800/100 = 1300)
     fs.writeFileSync(path.join(agDir, 'brain', subCid, '.system_generated', 'logs', 'transcript.jsonl'), [
       JSON.stringify({ step_index: 0, type: 'USER_INPUT', created_at: '2026-11-20T12:05:02Z', content: 'subagent task' }),
       JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-11-20T12:05:04Z', model: 'gemini-flash-worker-agy', input_tokens: 400, cache_read_tokens: 800, output_tokens: 100 })
     ].join('\n') + '\n', 'utf8');
 
-    // pricing_ledger_v1.json 刻意注入：
-    // - step 1 的 RPC 记录 (与 transcript 重复, 应合并为 1 条并保留 RPC ID 与测速)
-    // - step 5 两条真实调用对应的两个不同 RPC 记录 (其中第二条带 dateIsProvisional: true, 应各自匹配对应 transcript 并继承真实时间)
-    // - step 6 的历史双记: mainCid#6 (M667 / gemini-pro-orchestrator) + rpc-orch-6 (Orchestrator (Carbon), prov: true)
-    // - subCid step 1 的 RPC 记录 (与子代理 transcript 重复)
     fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify({
       version: '1.0.0',
       calls: {
@@ -296,7 +274,6 @@ test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重�
       }
     }, null, 2), 'utf8');
 
-    // 1. 账本读取阶段即在内存自动消重 Orchestrator Carbon 双记并修正计费 modelKey
     const roLedger = collector.loadPricingLedger(agDir, { readOnly: true });
     assert.equal(Object.keys(roLedger.calls).length, 5, 'M667 双记应在账本加载态合并为 1 条 rpc-orch-6');
     assert.ok(roLedger.calls['rpc-orch-6']);
@@ -304,12 +281,11 @@ test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重�
     assert.equal(roLedger.calls['rpc-orch-6'].modelKey, 'gemini-4-carbon');
     assert.equal(roLedger.calls['rpc-orch-6'].dateIsProvisional, false);
 
-    // 2. 三条读取链路 (collector / cli-monitor / cli-ui) 结果完全一致
     const colTl = await collector.collectSessionTimelineAsync(mainCid, { agDir, agCliDir, stateDir, wslRoots: [] });
     const monDetail = cliMonitor.getSessionDetail({ sessionId: mainCid, source: 'desktop', agDir, agCliDir, stateDir });
     const uiTl = cliUi.getCliSessionTimeline({ sessionId: mainCid, source: 'desktop', agDir, agCliDir });
 
-    const expectedTotalTok = 3300 + 7400 + 1600 + 2820 + 6200 + 1300; // = 22620, 共 6 次真实调用
+    const expectedTotalTok = 3300 + 7400 + 1600 + 2820 + 6200 + 1300;
     for (const [name, obj] of [
       ['collector', colTl],
       ['cliMonitor.timeline', monDetail.timeline],
@@ -326,14 +302,12 @@ test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重�
     assert.equal(monDetail.sessionTotalTokens, expectedTotalTok);
     assert.equal(monDetail.requestCount, 6);
 
-    // step 5 两次调用都完整保留且第二条拿回权威创建时间 12:04:00Z
     const step5Calls = colTl.turns.flatMap(t => t.calls).filter(c => c.stepIndex === 5);
     assert.equal(step5Calls.length, 2);
     assert.deepEqual(step5Calls.map(c => c.totalTokens).sort((a, b) => a - b), [1600, 2820]);
     const retryCall = step5Calls.find(c => c.totalTokens === 2820);
     assert.equal(retryCall.created_at, '2026-11-20T12:04:00Z');
 
-    // 验证逐模型合计 === 会话总量
     const sumBreakdown = colTl.modelBreakdown.reduce((s, m) => s + m.totalTokens, 0);
     assert.equal(sumBreakdown, expectedTotalTok);
     assert.equal(colTl.modelBreakdown.find(m => m.modelKey === 'gemini-4-hydrogen')?.totalTokens, 3300 + 1300);

@@ -488,7 +488,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   cfg.modules.chinese.brandTitle = 'english';
   saveModulesConfig(cfg, { stateDir });
 
-  // 1. 首次 CDP 运行时注入（含混合宿主/非宿主页面 + 内置/第三方 plugin://）
   const firstRes = await injectRuntimeI18nIntoTargets({ stateDir, port, strictPort: true });
   assert.equal(firstRes.ok, true);
   assert.equal(firstRes.targetCount, 3, '第三方 plugin://figam 不应出现在待注入目标中');
@@ -497,7 +496,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(firstRes.targets.find(x => x.id === 'page-other')?.reason, 'non_host_page');
   assert.ok(mainDom.getTreeWalkerCalls() >= 0);
 
-  // 验证主页面与内置 plugin:// 汉化成功，第三方 plugin:// 与非宿主本地页保持原文
   assert.equal(mainDom.nodes.uiBtnText.nodeValue, '设置');
   assert.equal(mainDom.nodes.splitText.nodeValue, '向右分屏');
   assert.equal(mainDom.nodes.brandText.nodeValue, 'Antigravity');
@@ -505,7 +503,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(thirdPartyDom.nodes.uiBtnText.nodeValue, 'Settings');
   assert.equal(nonHostDom.nodes.uiBtnText.nodeValue, 'Settings');
 
-  // CR-10: 验证新增 4 个宿主 DOM ID 与既有受保护区域保持原文
   assert.equal(mainDom.nodes.meterText.nodeValue, 'Settings');
   assert.equal(mainDom.nodes.radialText.nodeValue, 'Settings');
   assert.equal(mainDom.nodes.modalHostText.nodeValue, 'Settings');
@@ -521,7 +518,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(mainDom.nodes.codeText.nodeValue, 'Runtime permission');
   assert.equal(mainDom.nodes.xtermText.nodeValue, 'Terminal Commands');
 
-  // 2. 幂等性检查：再次调用不重复传输大字典
   const evalsBeforeSkip = pageStates.evalCalls.length;
   const secondRes = await injectRuntimeI18nIntoTargets({ stateDir, port, strictPort: true });
   assert.equal(secondRes.ok, true);
@@ -529,7 +525,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(secondRes.skippedCount, 3);
   assert.equal(pageStates.evalCalls.length, evalsBeforeSkip + 3);
 
-  // 3. 品牌切换轻量热更新（english -> translated -> hidden -> english）并验证调用了 TreeWalker
   const twBeforeBrand = mainDom.getTreeWalkerCalls();
   cfg.modules.chinese.brandTitle = 'translated';
   saveModulesConfig(cfg, { stateDir });
@@ -551,7 +546,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(mainDom.nodes.brandText.nodeValue, 'Antigravity');
   assert.ok(mainDom.getTreeWalkerCalls() >= twBeforeBrand, 'TreeWalker 可用时应覆盖主路径');
 
-  // 4. probeRuntimeI18nTargets 只读状态查询
   const probe = await probeRuntimeI18nTargets({ stateDir, port, strictPort: true });
   assert.equal(probe.configEnabled, true);
   assert.equal(probe.activeTargets, 2);
@@ -559,7 +553,6 @@ test('CDP 运行时汉化注入真实 WebSocket + DOM 沙盒: TreeWalker/后备�
   assert.equal(probe.totalTargets, 3);
   assert.equal(probe.targets[0].contextMeterActive, true);
 
-  // 5. 性能回归：3,250+ 设置节点单趟扫描 < 150ms
   const modal = mainDom.el('div', { className: 'agy-dialog settings-modal-container', attrs: { role: 'dialog' } });
   for (let i = 0; i < 650; i++) {
     const row = mainDom.el('div', { className: 'settings-row' });
@@ -598,7 +591,6 @@ test('CR-01 & CR-08 回归: 仅品牌模式切换至开启中文、词典 buildH
       { id: 'page-cr01', type: 'page', url: `http://127.0.0.1:${port}/c/cr01`, webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/page-cr01` }
     ];
 
-    // 1. 先在仅品牌模式下注入（enabled: false, brandTitle: translated）
     const rBrandOnly = await injectRuntimeI18nIntoTargets({
       stateDir,
       port,
@@ -609,7 +601,6 @@ test('CR-01 & CR-08 回归: 仅品牌模式切换至开启中文、词典 buildH
     assert.equal(dom.nodes.brandText.nodeValue, '反重力');
     assert.equal(dom.nodes.uiBtnText.nodeValue, 'Settings', '仅品牌模式下按钮应保留英文');
 
-    // 2. 切换至开启中文（enabled: true, brandTitle: translated），必须真正翻译 DOM！
     const rEnable = await injectRuntimeI18nIntoTargets({
       stateDir,
       port,
@@ -623,7 +614,6 @@ test('CR-01 & CR-08 回归: 仅品牌模式切换至开启中文、词典 buildH
       assert.ok(dom.getTreeWalkerCalls() > 0, 'TreeWalker 分支必须被真实执行');
     }
 
-    // 3. buildHash 变化时（词典新增条目）应热更新而非被 __AGY_I18N_INITIALIZED__ 吞掉
     const dictPath = path.join(tmpDir, `dict-${enableTreeWalker}.json`);
     const baseDict = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'i18n', 'zh-CN.json'), 'utf8'));
     baseDict.exact['Custom Demo Button'] = '自定义演示按钮';
@@ -639,7 +629,6 @@ test('CR-01 & CR-08 回归: 仅品牌模式切换至开启中文、词典 buildH
     assert.equal(dom.nodes.customBtnText.nodeValue, '自定义演示按钮', '词典 buildHash 升级后新增词条应即时生效');
   }
 
-  // 4. 若页面存在旧版/外部无热更新能力的 __AGY_I18N_INITIALIZED__，绝不能假报 ok:true 或篡改 configSig
   const legacyDom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
   legacyDom.sandbox.window.__AGY_I18N_INITIALIZED__ = true;
   legacyDom.sandbox.window.__AGY_RUNTIME_I18N_META__ = {
@@ -800,7 +789,6 @@ test('CR-02 回归: live-host 免改盘图形设置面板 /modules-status 与 /t
     req.end(JSON.stringify(payload));
   });
 
-  // 1. 初始状态：disk.chineseReady=false，但免改盘 CDP 能力可用
   const st0 = await postJson('/modules-status', { asarPath: fakeAsar });
   assert.equal(st0.ok, true);
   assert.equal(st0.disk.chineseReady, false);
@@ -809,7 +797,6 @@ test('CR-02 回归: live-host 免改盘图形设置面板 /modules-status 与 /t
   assert.equal(st0.runtime.chineseRuntimeAvailable, true);
   assert.equal(st0.runtime.chineseNeedsRestart, false);
 
-  // 2. 设置面板点击开启汉化 -> 不报 install_failed，实时通过 CDP 生效，restartRequired=false
   const enRes = await postJson('/toggle-module', {
     name: 'chinese',
     enable: true,
@@ -822,12 +809,10 @@ test('CR-02 回归: live-host 免改盘图形设置面板 /modules-status 与 /t
   assert.equal(enRes.runtime.chineseNeedsRestart, false);
   assert.equal(dom.nodes.uiBtnText.nodeValue, '设置');
 
-  // 3. 再次查状态应准确反映 chineseActive=true 且 chineseNeedsRestart=false
   const st1 = await postJson('/modules-status', { asarPath: fakeAsar });
   assert.equal(st1.runtime.chineseActive, true);
   assert.equal(st1.runtime.chineseNeedsRestart, false);
 
-  // 4. 面板热切换品牌标题 -> 无需重启且 DOM 更新
   const brRes = await postJson('/toggle-module', {
     name: 'chinese',
     enable: true,
@@ -837,7 +822,6 @@ test('CR-02 回归: live-host 免改盘图形设置面板 /modules-status 与 /t
   assert.equal(brRes.restartRequired, false);
   assert.equal(dom.nodes.brandText.nodeValue, '反重力');
 
-  // 5. 面板关闭汉化 -> 落盘并明确提示需刷新恢复英文
   const disRes = await postJson('/toggle-module', {
     name: 'chinese',
     enable: false,
@@ -848,7 +832,6 @@ test('CR-02 回归: live-host 免改盘图形设置面板 /modules-status 与 /t
   assert.equal(disRes.restartRequired, true);
   assert.equal(loadModulesConfig({ stateDir }).modules.chinese.enabled, false);
 
-  // 6. meter 模块在未注入 ASAR 上仍应拒绝并返回 install_failed
   const meterErr = await postJson('/toggle-module', {
     name: 'meter',
     enable: true,
@@ -906,13 +889,6 @@ test('CR-06 & CR-08 回归: watch 接入真实 Mock CDP (未就绪子框架/原�
 
   const pkgVer = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
 
-  // Cycle 控制：
-  // 1: 主页 + 未就绪 swarm iframe(无 WS) + 第三方 figma iframe(有 WS)
-  // 2: swarm iframe 就绪获得 WS -> 必须被补注（不能被 cycle 1 提前写入 seenPluginIframes）
-  // 3: 稳态 -> 不重注
-  // 4: swarm iframe 同 id/url 原地刷新（新沙盒）+ iframeReverifyIntervalMs: 1 -> 必须重注
-  // 5: 主页 Cmd+R 刷新（新主沙盒）-> 必须重注
-  // 6+: 关闭窗口退出
   let pollCount = 0;
   const origQuery = cli.queryLiveWindow;
   const res = await cli.runWatchDaemon({
@@ -939,22 +915,19 @@ test('CR-06 & CR-08 回归: watch 接入真实 Mock CDP (未就绪子框架/原�
           { id: 'plug-figma', type: 'iframe', url: 'plugin://figma--canvas/', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/plug-figma` }
         ];
       } else if (pollCount === 2) {
-        failSwarmOnce = true; // 模拟 swarm iframe 首次拿到 WS 但瞬态失败一次
+        failSwarmOnce = true;
         pageStates.listEntries = [
           { id: 'page-main', type: 'page', url: `${origin}/c/w1`, webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/page-main` },
           { id: 'plug-swarm', type: 'iframe', url: 'plugin://swarm--board/', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/plug-swarm` },
           { id: 'plug-figma', type: 'iframe', url: 'plugin://figma--canvas/', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/plug-figma` }
         ];
       } else if (pollCount === 3) {
-        // 第 3 轮：swarm 上轮失败未写入 seenPluginIframes，应自动重注并成功
       } else if (pollCount === 4) {
-        // 稳态后模拟 swarm 同 id/url 原地刷新
         assert.equal(swarmDom.nodes.uiBtnText.nodeValue, '设置', '第 3 轮失败恢复后 swarm 必须已完成汉化');
         swarmDom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
         pageStates.contexts.set('plug-swarm', swarmDom);
       } else if (pollCount === 5) {
         assert.equal(swarmDom.nodes.uiBtnText.nodeValue, '设置', '同 id/url 原地刷新后的 swarm 必须被重新汉化');
-        // 模拟 Cmd+R 主窗口刷新
         mainDom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
         pageStates.contexts.set('page-main', mainDom);
       } else if (pollCount === 6) {
@@ -986,7 +959,6 @@ test('CR-06 & CR-08 回归: watch 接入真实 Mock CDP (未就绪子框架/原�
   assert.equal(thirdPartyDom.nodes.uiBtnText.nodeValue, 'Settings', '第三方 figma plugin:// 子框架在 watch 中也不得被误注入');
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex'), shaBefore, 'watch 全生命周期不得修改 app.asar');
 
-  // 测试热自重载保留 --chinese / --no-chinese 参数
   for (const chFlag of [true, false]) {
     const reloadStateDir = path.join(tmpDir, `reload-${chFlag}`);
     fs.mkdirSync(reloadStateDir, { recursive: true });
@@ -1062,7 +1034,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
     { id: 'page-cli', type: 'page', url: `http://127.0.0.1:${port}/c/cli?token=secret-123#frag`, webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/page-cli` }
   ];
 
-  // 注意：不传 AG_METER_STATE_DIR，专门验证 --state-dir 透传，并彻底隔离 HOME/APPDATA
   const env = {
     ...process.env,
     HOME: fakeHome,
@@ -1085,7 +1056,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
   assert.equal(loadModulesConfig({ stateDir }).modules.chinese.enabled, true);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex'), shaBefore);
 
-  // 验证 status --port --state-dir 且 URL 不含 query/hash
   const statusOut = await execFileAsync(process.execPath, [
     path.join(__dirname, '..', 'cli.js'),
     'status',
@@ -1108,7 +1078,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex'), shaBefore);
 
   if (process.platform === 'darwin') {
-    // 1. 无 Info.plist（unknown_signature）时也必须自动回退免改盘 CDP 模式并注入新窗口
     dom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
     pageStates.contexts.set('page-cli', dom);
     const outUnknownSig = await execFileAsync(process.execPath, [
@@ -1122,7 +1091,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
     assert.equal(dom.nodes.uiBtnText.nodeValue, '设置');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex'), shaBefore);
 
-    // 切回关闭态供后续断言
     await execFileAsync(process.execPath, [
       path.join(__dirname, '..', 'cli.js'),
       'chinese:disable',
@@ -1131,7 +1099,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
       '--path', fakeAsar
     ], { env, encoding: 'utf8' });
 
-    // 2. 存在 ElectronAsarIntegrity（blocked_integrity）时自动回退免改盘并注入
     dom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
     pageStates.contexts.set('page-cli', dom);
     const plistPath = path.join(tmpDir, 'Antigravity.app', 'Contents', 'Info.plist');
@@ -1152,7 +1119,6 @@ test('CR-07 & CR-08 回归: CLI --state-dir/--port 真实 CDP 注入、status UR
     assert.equal(dom.nodes.uiBtnText.nodeValue, '设置');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex'), shaBefore);
 
-    // 3. 强行改盘失败（--force-mac-asar 对损坏 ASAR）时，modules.json 不得提前脏写为 enabled: true
     await execFileAsync(process.execPath, [
       path.join(__dirname, '..', 'cli.js'),
       'chinese:disable',
@@ -1188,7 +1154,6 @@ test('R2-01 回归: ensureLiveBridgeIfNeeded 透传 --cdp-port/AG_CDP_PORT 且�
   const pkgVer = PROJECT_VERSION;
   const hostBuildId = getHostCoreBuildId(__dirname);
 
-  // 1. 预置绑定到默认端口 58321 的存活 .live-session.json，随后请求自定义端口 58921，绝不能误复用！
   fs.writeFileSync(path.join(stateDir, '.live-session.json'), JSON.stringify({
     pid: process.pid,
     port: 61001,
@@ -1269,7 +1234,6 @@ test('R2-01 回归: 真实 live-host.js 子进程多实例隔离与严格端口�
   const fakeAsar = path.join(tmpDir, 'app.asar');
   fs.writeFileSync(fakeAsar, 'clean-stock-asar');
 
-  // 1. 启动诱饵实例 A（写入 DevToolsActivePort，模拟生产默认客户端）
   const decoyDom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
   const decoyStates = {
     evalCalls: [],
@@ -1285,7 +1249,6 @@ test('R2-01 回归: 真实 live-host.js 子进程多实例隔离与严格端口�
   ];
   fs.writeFileSync(path.join(appDataDir, 'Antigravity', 'DevToolsActivePort'), `${portA}\n/devtools/browser/decoy\n`, 'utf8');
 
-  // 2. 启动目标实例 B（使用自定义端口 portB，未写入 DevToolsActivePort）
   const targetDom = createDomPageSandbox({ enableTreeWalker: true, isHostPage: true });
   const targetStates = {
     evalCalls: [],
@@ -1302,7 +1265,6 @@ test('R2-01 回归: 真实 live-host.js 子进程多实例隔离与严格端口�
     { id: 'page-target', type: 'page', url: `${originB}/c/target`, webSocketDebuggerUrl: `ws://127.0.0.1:${portB}/devtools/page/page-target` }
   ];
 
-  // 3. 启动真实 live-host.js 子进程，仅绑定 portB（APPDATA 故意指向包含 portA 的目录）
   const stampPath = path.join(stateDir, '.live-session.r201.json');
   const originsB64 = Buffer.from(JSON.stringify([originB]), 'utf8').toString('base64');
   const child = spawn(process.execPath, [
@@ -1370,7 +1332,6 @@ test('R2-01 回归: 真实 live-host.js 子进程多实例隔离与严格端口�
   assert.equal(rtInfo.ok, true);
   assert.equal(rtInfo.cdpPort, portB);
 
-  // 4. 在多实例共存下点击开启汉化 -> 仅实例 B 生效，诱饵实例 A (DevToolsActivePort) 零访问
   const toggleOn = await postLive('/toggle-module', {
     name: 'chinese',
     enable: true,
@@ -1388,7 +1349,6 @@ test('R2-01 回归: 真实 live-host.js 子进程多实例隔离与严格端口�
   assert.equal(statusB.runtime.chineseActive, true);
   assert.equal(statusB.runtime.chineseNeedsRestart, false);
 
-  // 5. 错误目标防护：关闭目标实例 B，诱饵实例 A 仍在线时切换设置，绝不得回落到 portA！
   await targetMock.close();
   targetClosed = true;
 

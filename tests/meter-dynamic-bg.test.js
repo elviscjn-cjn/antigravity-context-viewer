@@ -264,7 +264,7 @@ function createMockEnv(opts = {}) {
   const win = {
     innerWidth: Number.isFinite(Number(opts?.innerWidth)) ? Number(opts.innerWidth) : 1280,
     innerHeight: Number.isFinite(Number(opts?.innerHeight)) ? Number(opts.innerHeight) : 800,
-    devicePixelRatio: Number.isFinite(Number(opts?.dpr)) ? Number(opts.dpr) : 2.5, // 默认 2.5 测试 DPR 上限 1.5 裁剪
+    devicePixelRatio: Number.isFinite(Number(opts?.dpr)) ? Number(opts.dpr) : 2.5,
     performance: { now: () => nowMs },
     ResizeObserver: FakeResizeObserver,
     matchMedia: () => ({ matches: false }),
@@ -316,7 +316,6 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgDotDuration, 2.0);
   assert.equal(Object.keys(def).length, 18);
 
-  // 越界与非法值清洗
   const clamped = dynamicBgMod.normalizeDynamicBgConfig({
     dynamicBgEnabled: 'yes',
     dynamicBgColorLogo: 123,
@@ -351,7 +350,6 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(clamped.dynamicBgDotGlow, 1.8);
   assert.equal(clamped.dynamicBgDotDuration, 1.0);
 
-  // 后端 meter-collector.js 白名单与冷重启持久化往返
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dynbg-persist-'));
   try {
     const initial = collector.getPluginSettings({ agDir: tmpDir });
@@ -407,7 +405,6 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
     assert.equal(reloaded.dynamicBg.dynamicBgDotGlow, 1.45);
     assert.equal(reloaded.dynamicBg.dynamicBgDotDuration, 2.8);
 
-    // 单独以平铺字段更新其中一个参数，验证其余已保存偏好不被清洗丢失
     const patchRes = collector.savePluginSettings({ dynamicBgIntensity: 0.75 }, { agDir: tmpDir });
     assert.equal(patchRes.ok, true);
     const afterPatch = collector.getPluginSettings({ agDir: tmpDir });
@@ -465,13 +462,11 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
     getMainStageEl: () => stage
   });
 
-  // 默认关闭时不挂 Canvas、不启 rAF、不挂 Observer
   ctrl.start();
   assert.equal(ctrl.getMetrics().canvasMounted, false);
   assert.equal(ctrl.getMetrics().rafActive, false);
   assert.equal(env.observers.length, 0);
 
-  // 开启总开关 -> 新会话空欢迎页立即进入开场点阵（发送首条消息前即可看见），并在融化静置后自动停帧
   ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: true, dynamicBgThinkingDurationMode: 'until_answer_end' });
   const mEntrance = ctrl.getMetrics();
   assert.equal(mEntrance.activeState, 'entrance');
@@ -483,7 +478,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(origLogo.style.display, 'none');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), true);
 
-  // 推进超过 dotDuration + 融化缓冲 -> 开场点阵静置后自动停帧，后续空闲 10 秒 0 rAF 回调
   for (let i = 0; i < 120 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
   assert.equal(ctrl.getMetrics().entranceSettled, true);
   assert.equal(ctrl.getMetrics().rafActive, false, '开场点阵融化静置后必须自动停帧');
@@ -492,7 +486,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   for (let i = 0; i < 200; i++) env.stepRaf(50);
   assert.equal(ctrl.getMetrics().frameCount, 0, '静置后空闲 10 秒内 rAF 帧数必须严格为 0');
 
-  // 刚发出第一条用户消息（DOM 先出现 1 条 user-message，isGenerating 尚未到达）时保持零思考触发计数
   const userRow1 = env.doc.createElement('div');
   userRow1.setAttribute('data-testid', 'user-message');
   const userBubble1 = env.doc.createElement('div');
@@ -502,7 +495,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   ctrl.updateHostSignal({ route: 'conv-1', phase: 'idle', isGenerating: false, streamingTps: 0 });
   assert.equal(ctrl.getMetrics().triggerCount, 0);
 
-  // 首轮思考态触发动画 -> 挂载 Canvas、DPR 限制 1.5、隐藏底部渐变遮罩、下发宿主真实底色 u_baseColor
   ctrl.updateHostSignal({ route: 'conv-1', phase: 'waiting', isGenerating: true, streamingTps: 0 });
   const mThinking = ctrl.getMetrics();
   assert.equal(mThinking.activeState, 'thinking');
@@ -522,18 +514,15 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.ok(ctrl.getMetrics().weights.thinking > 0.5);
   assert.ok(canvas.__glCalls.some((c) => c[0] === 'u3f' && c[1] === 'u_baseColor'), '必须将宿主真实底色传入 u_baseColor');
 
-  // CSS 规则严格区分外层 [data-testid="user-message"]（透明）与内层 [data-testid="user-message-bubble"]（半透圆角）
   const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID).textContent;
   assert.match(styleText, /html\.ag-dynbg-active \[data-testid="user-message"\][\s\S]*background-color:\s*transparent\s*!important/);
   assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-translucent-bubbles \[data-testid="user-message-bubble"\]/);
 
-  // 首轮流式回答态 -> answering
   ctrl.updateHostSignal({ route: 'conv-1', phase: 'streaming', isGenerating: true, streamingTps: 88 });
   assert.equal(ctrl.getMetrics().activeState, 'answering');
   for (let i = 0; i < 20; i++) env.stepRaf(50);
   assert.ok(ctrl.getMetrics().weights.answering > 0.5);
 
-  // document.hidden 自动暂停与恢复
   env.doc.hidden = true;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(ctrl.getMetrics().rafActive, false);
@@ -542,13 +531,11 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(ctrl.getMetrics().rafActive, true);
 
-  // WebGL 上下文丢失降级 2D，恢复后切回 WebGL
   assert.equal(ctrl.simulateContextLostForTest(), '2d');
   env.stepRaf(16);
   assert.ok(canvas.__ctx2dCalls.length > 0);
   assert.equal(ctrl.simulateContextRestoredForTest(), 'webgl');
 
-  // 正常结束 -> done 平滑淡出归零后释放画布、清空 ag-dynbg-active 与 fadeMask 标记，还原宿主真实主题底色
   ctrl.updateHostSignal({ route: 'conv-1', phase: 'idle', isGenerating: false, streamingTps: 0 });
   assert.equal(ctrl.getMetrics().activeState, 'done');
   for (let i = 0; i < 120 && ctrl.getMetrics().rafActive; i++) {
@@ -562,7 +549,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), false, '结束后必须移除 ag-dynbg-active 还原底色');
   assert.equal(fadeMask.hasAttribute('data-ag-dynbg-fade-mask'), false, '结束后必须恢复滚动区遮罩');
 
-  // 同一会话第二次发言 & 后续思考 -> 绝不额外触发
   const userRow2 = env.doc.createElement('div');
   userRow2.setAttribute('data-testid', 'user-message');
   stage.appendChild(userRow2);
@@ -573,7 +559,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(ctrl.getMetrics().canvasMounted, false);
   ctrl.updateHostSignal({ route: 'conv-1', phase: 'idle', isGenerating: false, streamingTps: 0 });
 
-  // 切浅色再切回深色主题、开关侧栏/窗口缩放 -> 均不得额外触发
   lightTheme = true;
   ctrl.notifyThemeChange();
   lightTheme = false;
@@ -582,22 +567,18 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(ctrl.getMetrics().canvasMounted, false);
   assert.equal(ctrl.getMetrics().triggerCount, 1);
 
-  // 切到另一条已有历史消息的会话 -> 不补播开场点阵，且在首次模式下历史会话首次思考按会话计数触发
   ctrl.updateHostSignal({ route: 'conv-history', phase: 'idle', isGenerating: false, streamingTps: 0 });
   assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '打开历史会话绝不补播开场点阵');
   assert.equal(ctrl.getMetrics().canvasMounted, false);
 
-  // 主动新建另一条会话进入空欢迎页 -> 再次播放开场点阵，首次发言正常播放思考动画（triggerCount === 2），并验证首轮中止恢复
   userRow1.remove();
   userRow2.remove();
-  // 先验证：从历史会话切回空页（非主动新建）、切页回来、或重新挂载 syncTargets() 均绝不补播开场点阵
   ctrl.updateHostSignal({ route: '', phase: 'idle', isGenerating: false, streamingTps: 0, isEmptyWelcome: true });
   ctrl.setChatViewHidden(true);
   ctrl.setChatViewHidden(false);
   ctrl.syncTargets();
   assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '切回空页、切页返回与挂载刷新均不得补播开场点阵');
 
-  // 主动点击新建会话（需跨过去抖窗口）才触发一次开场点阵
   ctrl.notifyNewSession();
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(ctrl.getMetrics().entranceTriggerCount, 2, '主动新建会话应播放一次开场点阵');
@@ -611,7 +592,6 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(ctrl.getMetrics().activeState, 'thinking');
   for (let i = 0; i < 6; i++) env.stepRaf(50);
 
-  // 首轮中止（aborted）-> 平滑退场并释放画布，不残留覆盖样式，后续再次思考也不触发
   ctrl.updateHostSignal({ route: 'conv-2', phase: 'idle', isGenerating: false, streamingTps: 0, aborted: true });
   for (let i = 0; i < 120 && ctrl.getMetrics().rafActive; i++) {
     env.stepRaf(50);
@@ -637,7 +617,6 @@ test('关闭总开关与彩色 Logo 开关后 DOM/Canvas/Observer/CSS 100% 干�
   stage.appendChild(origLogo);
   env.doc.body.appendChild(stage);
 
-  // 模拟上一轮输入框光环与打字预测光效节点共存
   const glowNode = env.doc.createElement('div');
   glowNode.setAttribute('data-ag-composer-glow', 'true');
   const tfxNode = env.doc.createElement('div');
@@ -660,20 +639,17 @@ test('关闭总开关与彩色 Logo 开关后 DOM/Canvas/Observer/CSS 100% 干�
   assert.equal(ctrl.getMetrics().canvasMounted, true);
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), true);
 
-  // 单独关闭彩色 Logo 开关 -> 原生 Logo 立即无损恢复
   ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: false });
   assert.equal(ctrl.getMetrics().colorLogoMounted, false);
   assert.equal(origLogo.style.display, 'inline-block');
   assert.equal(origLogo.hasAttribute('data-ag-dynbg-orig-logo'), false);
   assert.equal(env.doc.querySelectorAll('[data-ag-dynbg-color-logo="true"]').length, 0);
 
-  // 后台其他会话上报生成信号时不得误触发前台思考动画
   ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: true });
   assert.equal(ctrl.getMetrics().colorLogoMounted, true);
   ctrl.updateHostSignal({ route: 'other-bg-conv', phase: 'streaming', isGenerating: true, streamingTps: 60, isBackground: true });
   assert.equal(ctrl.getMetrics().triggerCount, 0, '后台其他会话绝不得干扰前台触发计数');
 
-  // 发出首条用户消息触发首轮播放后再关闭总开关 -> 全量干净退场
   const cleanUserMsg = env.doc.createElement('div');
   cleanUserMsg.setAttribute('data-testid', 'user-message');
   stage.appendChild(cleanUserMsg);
@@ -691,7 +667,6 @@ test('关闭总开关与彩色 Logo 开关后 DOM/Canvas/Observer/CSS 100% 干�
   assert.equal(origLogo.style.display, 'inline-block');
   assert.equal(env.observers.every((o) => o.disconnected), true, '所有 ResizeObserver 必须已断开');
 
-  // 共存校验：绝不清理 composer-glow 与 typing-prediction-fx 节点
   assert.equal(glowNode.isConnected, true);
   assert.equal(tfxNode.isConnected, true);
 
@@ -766,7 +741,6 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
   assert.ok(keys.length >= 35);
   const bracketRe = /[()（）]/;
 
-  // 检查简繁英三语无括号
   for (const k of keys) {
     const entry = dynamicBgMod.DYNAMIC_BG_I18N[k];
     for (const lang of ['zh-CN', 'zh-TW', 'en']) {
@@ -775,7 +749,6 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
     }
   }
 
-  // 检查全部 17 个扩展语种 JSON 词条均存在且无括号
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
   for (const langMeta of PANEL_LANGUAGES) {
     if (['zh-CN', 'zh-TW', 'en'].includes(langMeta.code)) continue;
@@ -787,7 +760,6 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
     }
   }
 
-  // 检查设置页 HTML 与搜索索引条目一一对应
   const html = dynamicBgMod.buildDynamicBgSettingsHtml();
   const entries = dynamicBgMod.buildDynamicBgSearchEntries();
   assert.equal(entries.length, 20);
@@ -798,7 +770,6 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
   const advEntries = entries.filter((e) => e.expandTarget === 'dbg-advanced');
   assert.equal(advEntries.length, 9, '折叠精调区全部 9 行必须携带 expandTarget=dbg-advanced');
 
-  // 检查构建产物
   const built = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   assert.ok(built.includes('AGDynamicBg'), '构建产物必须包含 AGDynamicBg');
   assert.ok(!built.includes('director-wrap'), '严禁混入参考原型导演栏壳子');
@@ -833,14 +804,12 @@ test('浅色主题、平滑切主题、每次思考模式与全窗口仅思考�
   });
   ctrl.start();
 
-  // 浅色主题下开场点阵正常工作并挂上 ag-dynbg-light
   assert.equal(ctrl.getMetrics().isLightTheme, true);
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(ctrl.getMetrics().canvasMounted, true, '浅色主题必须允许动态光学背景渲染');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-light'), true);
   assert.equal(ctrl.getMetrics().fullImmersiveActive, false, '非思考期全窗口沉浸穿透不得启用');
 
-  // 运行中平滑切换为深色主题（不销毁重建画布）
   isLight = false;
   ctrl.notifyThemeChange();
   assert.equal(ctrl.getMetrics().isLightTheme, false);
@@ -848,7 +817,6 @@ test('浅色主题、平滑切主题、每次思考模式与全窗口仅思考�
   for (let i = 0; i < 40; i++) env.stepRaf(50);
   assert.ok(ctrl.getMetrics().themeMix < 0.05, 'themeMix 应平滑收敛至深色 0');
 
-  // 每次思考模式：连续两轮思考均触发；且全窗口仅在思考期间穿透左右侧栏，进入流式回答立即恢复原生表面
   const msg = env.doc.createElement('div');
   msg.setAttribute('data-testid', 'user-message');
   stage.appendChild(msg);
@@ -859,13 +827,11 @@ test('浅色主题、平滑切主题、每次思考模式与全窗口仅思考�
   assert.equal(leftSide.getAttribute('data-ag-dynbg-chrome'), 'sidebar');
   assert.equal(rightSide.getAttribute('data-ag-dynbg-chrome'), 'right-sidebar');
 
-  // 进入流式回答 -> 全窗口立即恢复原生表面
   ctrl.updateHostSignal({ route: 'conv-every', phase: 'streaming', isGenerating: true, streamingTps: 70 });
   assert.equal(ctrl.getMetrics().fullImmersiveActive, false, '进入回答阶段必须恢复原生表面');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-full-immersive'), false);
   ctrl.updateHostSignal({ route: 'conv-every', phase: 'idle', isGenerating: false, streamingTps: 0 });
 
-  // 同一会话第 2 轮思考 -> every 模式必须再次触发
   ctrl.updateHostSignal({ route: 'conv-every', phase: 'waiting', isGenerating: true, streamingTps: 0 });
   assert.equal(ctrl.getMetrics().triggerCount, 2, '每次思考模式下第 2 轮必须再次触发');
   assert.equal(ctrl.getMetrics().fullImmersiveActive, true);
@@ -898,25 +864,21 @@ test('追加需求：切走切回恢复进行中思考动画、切空闲立即�
   ctrl.start();
   const entranceBefore = ctrl.getMetrics().entranceTriggerCount;
 
-  // 1. 会话 A 开始第一轮思考 -> 触发思考动画（triggerCount=1）
   liveSig = { route: 'sess-A', phase: 'waiting', isGenerating: true, streamingTps: 0 };
   ctrl.updateHostSignal(liveSig);
   assert.equal(ctrl.getMetrics().activeState, 'thinking');
   assert.equal(ctrl.getMetrics().triggerCount, 1);
   assert.equal(ctrl.getMetrics().canvasMounted, true);
 
-  // 2. 切到空闲会话 B -> 立即恢复原生界面（不残留动画）
   liveSig = { route: 'sess-B', phase: 'idle', isGenerating: false, streamingTps: 0 };
   ctrl.updateHostSignal(liveSig);
   assert.equal(ctrl.getMetrics().activeState, 'done');
   assert.equal(ctrl.getMetrics().canvasMounted, false, '切到空闲会话 B 必须立即释放画布恢复原生');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), false);
 
-  // 3. 后台会话 A 状态上报 -> 绝不染色前台空闲会话 B
   ctrl.updateHostSignal({ route: 'sess-A', phase: 'waiting', isGenerating: true, isBackground: true, foregroundRoute: 'sess-B' });
   assert.equal(ctrl.getMetrics().canvasMounted, false, '后台会话状态变化不得染色前台空闲会话 B');
 
-  // 4. 切回仍在思考的会话 A -> 立即约 200ms 淡入恢复思考常态，且不重复计数、不重播开场点阵
   liveSig = { route: 'sess-A', phase: 'waiting', isGenerating: true, streamingTps: 0 };
   ctrl.updateHostSignal(liveSig);
   assert.equal(ctrl.getMetrics().activeState, 'thinking', '切回仍在思考的会话 A 必须立即恢复思考动画');
@@ -925,7 +887,6 @@ test('追加需求：切走切回恢复进行中思考动画、切空闲立即�
   assert.equal(ctrl.getMetrics().triggerCount, 1, '切回同一轮思考绝不重复增加触发计数');
   assert.equal(ctrl.getMetrics().entranceTriggerCount, entranceBefore, '切回绝不重播开场点阵');
 
-  // 5. 切到上下文汇总/插件页（setChatViewHidden(true)）再切回 -> 仍在思考则无缝恢复
   ctrl.setChatViewHidden(true);
   assert.equal(ctrl.getMetrics().canvasMounted, false);
   ctrl.setChatViewHidden(false);
@@ -933,7 +894,6 @@ test('追加需求：切走切回恢复进行中思考动画、切空闲立即�
   assert.equal(ctrl.getMetrics().canvasMounted, true);
   assert.equal(ctrl.getMetrics().triggerCount, 1);
 
-  // 6. 窗口最小化再还原 -> 仍自动恢复
   env.doc.hidden = true;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(ctrl.getMetrics().rafActive, false);
@@ -943,7 +903,6 @@ test('追加需求：切走切回恢复进行中思考动画、切空闲立即�
   assert.equal(ctrl.getMetrics().rafActive, true);
   assert.equal(ctrl.getMetrics().triggerCount, 1);
 
-  // 7. 会话 A 第一轮思考结束 -> 恢复原生，随后同会话发起第二轮思考（first 模式下不得再次启动）
   liveSig = { route: 'sess-A', phase: 'idle', isGenerating: false, streamingTps: 0 };
   ctrl.updateHostSignal(liveSig);
   for (let i = 0; i < 120 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
@@ -984,11 +943,9 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
     initialConfig: { dynamicBgEnabled: true }
   });
   assert.ok(pv);
-  // 折叠收起时必须停帧
   assert.equal(pv.getMetrics().rafActive, false);
   assert.equal(pv.getMetrics().pausedReason, 'collapsed');
 
-  // 展开后立即开始渲染（复用 WebGL 引擎）
   advBody.hidden = false;
   pv.syncVisibility();
   assert.equal(pv.getMetrics().rafActive, true);
@@ -1002,7 +959,6 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
   assert.equal(pv.getMetrics().dotTrigger, 'cold_only');
   assert.equal(stage.getAttribute('data-dot-trigger'), 'cold_only');
 
-  // 预览卡切换三种思考极光持续时间模式
   pv.setMode('thinking');
   for (const mode of ['until_thinking_end', 'until_answer_end', 'fixed_seconds']) {
     pv.setConfig({ dynamicBgEnabled: true, dynamicBgThinkingDurationMode: mode, dynamicBgThinkingDurationSec: 12 });
@@ -1011,14 +967,12 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
   }
   assert.equal(pv.getMetrics().thinkingDurationSec, 12);
 
-  // 滚出视口立即停帧
   pv.setIntersectingForTest(false);
   assert.equal(pv.getMetrics().rafActive, false);
   assert.equal(pv.getMetrics().pausedReason, 'out_of_viewport');
   pv.setIntersectingForTest(true);
   assert.equal(pv.getMetrics().rafActive, true);
 
-  // 窗口隐藏立即停帧
   env.doc.hidden = true;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(pv.getMetrics().rafActive, false);
@@ -1027,7 +981,6 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(pv.getMetrics().rafActive, true);
 
-  // 收起立即停帧
   advBody.hidden = true;
   pv.syncVisibility();
   assert.equal(pv.getMetrics().rafActive, false);
@@ -1037,7 +990,6 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
 });
 
 test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触发次数、历史会话与切回严格合规', () => {
-  // 场景 A：默认「冷启动 + 每次新建会话」
   {
     const env = createMockEnv();
     const stage = env.doc.createElement('div');
@@ -1056,7 +1008,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.start();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '冷启动落空会话只算 1 次');
 
-    // 连续主动新建 2 个会话 -> 各 +1
     env.setNow(2000);
     ctrl.notifyNewSession();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 2, 'cold_and_new 下第 1 次新建会话应 +1');
@@ -1064,7 +1015,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.notifyNewSession();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 3, 'cold_and_new 下第 2 次新建会话应 +1');
 
-    // 打开历史会话 -> +0
     const msg = env.doc.createElement('div');
     msg.setAttribute('data-testid', 'user-message');
     stage.appendChild(msg);
@@ -1072,7 +1022,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.updateHostSignal({ route: 'hist-1', phase: 'idle', isGenerating: false });
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 3, '打开历史会话不得触发点阵');
 
-    // 切回已有会话 / 切页返回 -> +0
     env.setNow(8000);
     ctrl.setChatViewHidden(true);
     ctrl.setChatViewHidden(false);
@@ -1081,7 +1030,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.dispose();
   }
 
-  // 场景 B：「仅客户端冷启动」
   {
     const env = createMockEnv();
     const stage = env.doc.createElement('div');
@@ -1100,7 +1048,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.start();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '仅冷启动模式下冷启动播放 1 次');
 
-    // 连续主动新建 2 个会话 -> 严格 +0，且保持常态渐变画布不丢失
     env.setNow(2000);
     ctrl.notifyNewSession();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, 'cold_only 下第 1 次新建会话应 +0');
@@ -1111,7 +1058,6 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
     ctrl.notifyNewSession();
     assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, 'cold_only 下第 2 次新建会话应 +0');
 
-    // 打开历史会话与切回 -> +0
     const msg = env.doc.createElement('div');
     msg.setAttribute('data-testid', 'user-message');
     stage.appendChild(msg);
@@ -1156,7 +1102,6 @@ test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、sy
 
   assert.ok(capturedWebglOpts && capturedWebglOpts.preserveDrawingBuffer === true, 'WebGL 必须启用 preserveDrawingBuffer 防止停帧清黑');
 
-  // 推进时间使点阵播完并进入 entrance_settled 停帧态
   for (let i = 0; i < 80 && ctrl.getMetrics().rafActive; i++) {
     env.stepRaf(50);
   }
@@ -1164,7 +1109,6 @@ test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、sy
   assert.equal(ctrl.getMetrics().rafActive, false);
   assert.equal(ctrl.getMetrics().pausedReason, 'entrance_settled');
 
-  // 拦截 canvas.width 写入，确认停帧状态下高频调用 syncTargets 不会同值覆写清空缓冲区
   const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
   assert.ok(canvas);
   let widthWrites = 0;
@@ -1181,13 +1125,11 @@ test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、sy
   }
   assert.equal(widthWrites, 0, '尺寸未变时 syncTargets 绝不得重写 canvas.width 清空画布');
 
-  // 当舞台尺寸真正变化时，应更新尺寸并立即同步补画一帧（绝不黑屏）
   stage.__rect = { left: 260, top: 40, width: 880, height: 760 };
   ctrl.syncTargets();
   assert.equal(widthWrites, 1, '尺寸真实变化时才更新 canvas.width');
   assert.ok(ctrl.getMetrics().frameCount > frameBefore, '尺寸变化清空缓冲后必须立即同步重绘一帧防止黑屏');
 
-  // 验证 CSS 规则覆盖宿主 48px 底部渐隐遮罩且仅在 ag-dynbg-active 生效
   const styleTag = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID);
   assert.ok(styleTag && styleTag.textContent.includes('div.pointer-events-none.bottom-0[style*="linear-gradient"]'));
   assert.ok(styleTag.textContent.includes('html.ag-dynbg-active'));
@@ -1196,7 +1138,6 @@ test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、sy
 });
 
 test('思考极光三种持续时间模式、切回剩余时长不重计时、取消/失败退场与真实 DOM 思考态防提前消失', () => {
-  // 1. 真实宿主 DOM 思考指示器（thinking-collapsible-trigger .animate-shimmer-text）防 streamingTps 误判提前消失
   {
     const env = createMockEnv();
     const stage = env.doc.createElement('div');
@@ -1222,13 +1163,11 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     });
     ctrl.start();
 
-    // 即使后端上报 streaming + streamingTps=68（thinking token 产生），只要 DOM 仍在思考就必须保持 thinking 不退场
     ctrl.updateHostSignal({ route: 'sess-think-dom', phase: 'streaming', isGenerating: true, streamingTps: 68 });
     assert.equal(ctrl.getMetrics().activeState, 'thinking', 'DOM 仍在思考时不得被 streamingTps 误判为回答开始');
     assert.equal(ctrl.getMetrics().fullImmersiveActive, true);
     for (let i = 0; i < 20; i++) env.stepRaf(50);
 
-    // 思考结束后 .animate-shimmer-text 移除、进入正式流式回答 -> until_thinking_end 应平滑淡出（约 400-600ms，不能瞬间归零）
     shimmer.className = '';
     shimmer.textContent = 'Thought for 35s';
     ctrl.updateHostSignal({ route: 'sess-think-dom', phase: 'streaming', isGenerating: true, streamingTps: 75 });
@@ -1241,7 +1180,6 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     ctrl.dispose();
   }
 
-  // 2. 模式「直至回答结束」：整段思考+回答（含全窗口透明）持续保留，回答结束/取消/失败后才平滑淡出
   {
     const env = createMockEnv();
     const stage = env.doc.createElement('div');
@@ -1270,21 +1208,18 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     assert.equal(ctrl.getMetrics().fullImmersiveActive, true);
     for (let i = 0; i < 15; i++) env.stepRaf(50);
 
-    // 进入流式回答 -> 保持 answering 且全窗口沉浸持续保留
     ctrl.updateHostSignal({ route: 'sess-ans', phase: 'streaming', isGenerating: true, streamingTps: 80 });
     assert.equal(ctrl.getMetrics().activeState, 'answering');
     assert.equal(ctrl.getMetrics().fullImmersiveActive, true, '直至回答结束模式下全窗口透明必须持续到回答结束');
     for (let i = 0; i < 20; i++) env.stepRaf(50);
     assert.equal(ctrl.getMetrics().canvasMounted, true);
 
-    // 回答结束 -> 平滑淡出退场
     ctrl.updateHostSignal({ route: 'sess-ans', phase: 'idle', isGenerating: false, streamingTps: 0 });
     assert.equal(ctrl.getMetrics().activeState, 'done');
     assert.ok(ctrl.getMetrics().weights.answering > 0.2, '回答结束必须平滑淡出');
     for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
     assert.equal(ctrl.getMetrics().canvasMounted, false);
 
-    // 第 2 轮测试取消与失败提前退场
     ctrl.updateHostSignal({ route: 'sess-ans', phase: 'waiting', isGenerating: true, streamingTps: 0 });
     assert.equal(ctrl.getMetrics().activeState, 'thinking');
     for (let i = 0; i < 10; i++) env.stepRaf(50);
@@ -1294,7 +1229,6 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
     assert.equal(ctrl.getMetrics().canvasMounted, false);
 
-    // 第 3 轮失败退场
     ctrl.updateHostSignal({ route: 'sess-ans', phase: 'waiting', isGenerating: true, streamingTps: 0 });
     for (let i = 0; i < 10; i++) env.stepRaf(50);
     ctrl.updateHostSignal({ route: 'sess-ans', phase: 'idle', isGenerating: false, failed: true });
@@ -1303,7 +1237,6 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     ctrl.dispose();
   }
 
-  // 3. 模式「限定时长」：切回按剩余时间恢复不重计时、到期退场、提前结束退场
   {
     const env = createMockEnv();
     const stage = env.doc.createElement('div');
@@ -1332,19 +1265,16 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     assert.equal(ctrl.getMetrics().activeState, 'thinking');
     assert.equal(ctrl.getMetrics().activeRoundRemainingMs, 10000);
 
-    // 经过 3 秒切走到空闲会话 B
     env.setNow(13000);
     ctrl.updateHostSignal({ route: 'sess-idle', phase: 'idle', isGenerating: false });
     assert.equal(ctrl.getMetrics().canvasMounted, false);
 
-    // 再过 4 秒（总共已过 7 秒）切回仍在思考的 sess-fixed -> 剩余必须为 3000ms，绝不重计为 10000ms
     env.setNow(17000);
     ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
     assert.equal(ctrl.getMetrics().activeState, 'thinking');
     assert.equal(ctrl.getMetrics().activeRoundRemainingMs, 3000, '切回必须按本轮开始时间计算剩余时长，绝不重新计时');
     for (let i = 0; i < 6; i++) env.stepRaf(50);
 
-    // 推进到 20100ms（超过 10s 上限）-> 自动到期平滑退场
     env.setNow(20100);
     env.stepRaf(50);
     assert.equal(ctrl.getMetrics().activeState, 'done', '限定时长到达 10s 后必须平滑退场');
@@ -1352,11 +1282,9 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
     assert.equal(ctrl.getMetrics().canvasMounted, false);
 
-    // 同一轮尚未结束时继续收到 waiting 不得重新点亮
     ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
     assert.equal(ctrl.getMetrics().canvasMounted, false, '本轮已到期退场后在结束前不得重播');
 
-    // 本轮结束，开启下一轮并在 2s 后提前结束 -> 提前退场
     ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'idle', isGenerating: false });
     env.setNow(30000);
     ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
@@ -1373,7 +1301,6 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
 test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个 Shadow 宿主同步与退场清理，浅色输入框轻透、深色输入框保持实体）', () => {
   const env = createMockEnv({ innerWidth: 1440, innerHeight: 900 });
 
-  // 挂载 6 个独立 Shadow DOM 宿主节点
   const shadowHostIds = [
     'ag-theme-tri-switch-host',
     'ag-session-status-pill-host',
@@ -1389,7 +1316,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
     return el;
   });
 
-  // 左侧栏：新建会话按钮 + 当前选中会话行
   const sidebar = env.doc.createElement('aside');
   sidebar.setAttribute('role', 'navigation');
   sidebar.__rect = { left: 0, top: 0, width: 240, height: 900, right: 240, bottom: 900 };
@@ -1401,7 +1327,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   activeRow.setAttribute('data-testid', 'conversation-row-sidebar');
   activeRow.setAttribute('aria-current', 'page');
   activeRow.__rect = { left: 12, top: 180, width: 216, height: 32, right: 228, bottom: 212 };
-  // 侧栏筛选条状态胶囊（含进行中小圆笑脸按钮）与普通固有底色按钮：连续多帧刷新绝不得触发 data-ag-dynbg-glass 乒乓频闪
   const filterWrap = env.doc.createElement('div');
   filterWrap.className = 'ag-sb-filter-wrap';
   filterWrap.setAttribute('data-ag-sidebar-filter', 'bar');
@@ -1418,12 +1343,11 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   sidebar.appendChild(opaqueSideBtn);
   sidebar.appendChild(filterWrap);
   sidebar.appendChild(activeRow);
-  // 模拟 4 个未选中的会话行（即使指针扫过时宿主临时出现非透明背景色，也绝不能被永久打上 data-ag-dynbg-glass="chip"）
   const hoveredUnselectedRows = [];
   for (let idx = 0; idx < 4; idx += 1) {
     const uRow = env.doc.createElement('div');
     uRow.setAttribute('data-testid', 'conversation-row-sidebar');
-    uRow.style.backgroundColor = 'rgb(45, 46, 54)'; // 模拟悬停瞬时背景色
+    uRow.style.backgroundColor = 'rgb(45, 46, 54)';
     uRow.__rect = { left: 12, top: 220 + idx * 36, width: 216, height: 32, right: 228, bottom: 252 + idx * 36 };
     const uLink = env.doc.createElement('a');
     uLink.setAttribute('href', `/c/unselected-${idx}`);
@@ -1435,7 +1359,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   }
   env.doc.body.appendChild(sidebar);
 
-  // 顶栏与右上角按钮（含独立容器中的切换侧面板按钮 toggle-aux-sidebar）
   const header = env.doc.createElement('header');
   header.setAttribute('data-testid', 'conversation-header');
   header.__rect = { left: 240, top: 0, width: 1140, height: 44, right: 1380, bottom: 44 };
@@ -1453,7 +1376,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   auxToggleWrap.appendChild(auxToggleBtn);
   env.doc.body.appendChild(auxToggleWrap);
 
-  // 对话画布与用户提问圆角气泡 + 输入框
   const stage = env.doc.createElement('div');
   stage.setAttribute('data-testid', 'conversation-view');
   stage.__rect = { left: 240, top: 44, width: 1200, height: 856, right: 1440, bottom: 900 };
@@ -1502,7 +1424,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   assert.equal(newChatBtn.getAttribute('data-ag-dynbg-glass'), 'chip', '新建会话按钮在思考期应透明毛玻璃化');
   assert.equal(opaqueSideBtn.getAttribute('data-ag-dynbg-glass'), 'chip', '侧栏固有底色按钮在思考期应稳定保持 chip');
   assert.equal(filterChip.hasAttribute('data-ag-dynbg-glass'), false, '侧栏状态筛选胶囊由专属 CSS 驱动，绝不得被打上通用 chip 引起颜色乒乓频闪');
-  // 连续触发 6 轮状态同步，验证固有底色按钮永不出现奇数帧加、偶数帧删的乒乓频闪
   for (let tick = 0; tick < 6; tick += 1) {
     ctrl.setStateForTest('thinking');
     assert.equal(opaqueSideBtn.getAttribute('data-ag-dynbg-glass'), 'chip', `第 ${tick + 1} 轮刷新时固有底色按钮必须稳定保持 chip，不得乒乓闪烁`);
@@ -1519,7 +1440,6 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   assert.equal(bubble.getAttribute('data-ag-dynbg-glass'), 'bubble', '用户提问气泡在思考期应透明毛玻璃化');
   assert.equal(composer.hasAttribute('data-ag-dynbg-glass'), false, '输入框本身绝不得打 data-ag-dynbg-glass');
 
-  // 检验注入样式：浅色模式输入框轻透毛玻璃，深色模式输入框无强制透明背景，悬停会话行去实心动作遮罩并带文字渐隐
   const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
   assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light[\s\S]*?\.surface-composer[\s\S]*?rgba\(255,\s*255,\s*255,\s*0\.84\)/, '浅色输入框应具备轻度透明微毛玻璃规则');
   assert.doesNotMatch(styleText, /html\.ag-dynbg-active\.ag-dynbg-full-immersive\s+\[data-ag-dynbg-chrome="composer"\]/, '深色输入框不得被强制透明覆盖');
@@ -1533,13 +1453,11 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   assert.doesNotMatch(styleText, /\[data-ag-row-time="true"\][\s\S]*?margin-right:\s*26px\s*!important/, '已置顶行非悬停无常驻图钉后不应强行左移时间标签');
   assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light\s+\[data-ag-dynbg-chrome="composer-outer"\][\s\S]*?background-color:\s*transparent\s*!important/, '浅色模式外层无圆角输入容器必须强制透明，禁止露出直角方形底块');
 
-  // 切换到 answering（回答持续极光期）时仍必须保持 ag-dynbg-thinking 透明毛玻璃，不提前退回黑块
   ctrl.setStateForTest('answering');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-thinking'), true, '回答持续极光期间仍应保持 ag-dynbg-thinking 毛玻璃材质');
   assert.match(styleText, /ag-dynbg-full-immersive \[data-ag-dynbg-chrome="sidebar"\] \[data-testid="conversation-row-sidebar"\][\s\S]*?backdrop-filter:\s*none\s*!important/, '全窗口侧栏已开启毛玻璃时内部会话行不再叠加第二层 backdrop-filter 防止旋转图标频闪');
   assert.equal(dynamicBgMod.DYNAMIC_BG_DEFAULTS.dynamicBgKeepInSettings, true, '打开设置时保持动态背景开关默认应为开启');
 
-  // 退场后所有思考期属性与玻璃标记必须完全清除
   ctrl.setStateForTest('done');
   for (let i = 0; i < 30 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-thinking'), false, '退场后应移除 ag-dynbg-thinking');
@@ -1582,7 +1500,6 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   });
   ctrl.start();
 
-  // 进入 entrance_settled 停帧态
   for (let i = 0; i < 80 && ctrl.getMetrics().rafActive; i++) {
     env.stepRaf(50);
   }
@@ -1594,7 +1511,6 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   assert.equal(canvas.style.left, '260px');
   assert.equal(canvas.style.width, '1020px');
 
-  // 1. 模拟点击收起左侧栏：stage 立即变为 left=0, width=1280，触发 ResizeObserver 回调（不等待任何 setTimeout）
   const framesBeforeCollapse = ctrl.getMetrics().frameCount;
   leftSb.__rect = { left: 0, top: 44, width: 0, height: 756 };
   stage.__rect = { left: 0, top: 44, width: 1280, height: 756 };
@@ -1606,7 +1522,6 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   assert.equal(canvas.width, Math.floor(1280 * 1.25), '1.25 DPR 下大跨度跳变应同步重建清晰物理缓冲');
   assert.ok(ctrl.getMetrics().frameCount > framesBeforeCollapse, '尺寸跳变当帧应同步补画一帧');
 
-  // 2. 模拟带过渡动画的展开过程（80 -> 170 -> 260），每帧 CSS 边界都应紧贴无黑边
   stage.__rect = { left: 80, top: 44, width: 1200, height: 756 };
   ctrl.notifyLayoutBoundsChanged();
   assert.equal(canvas.style.left, '80px');
@@ -1622,20 +1537,17 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   assert.equal(canvas.style.left, '260px');
   assert.equal(canvas.style.width, '1020px');
 
-  // 稳定后推进追帧自动停止，rAF 与 boundsChaseRaf 均不常驻
   for (let i = 0; i < 10; i++) env.stepRaf(16);
   assert.equal(ctrl.getMetrics().rafActive, false, '过渡稳定后主 rAF 应停止');
   assert.equal(ctrl.getMetrics().boundsChaseActive, false, '过渡稳定后边界追帧 rAF 应停止');
   assert.equal(env.rafQueue.size, 0, '稳定后 rAF 队列应为空');
 
-  // 3. 高 DPI 亚像素小数边界：自动外扩并吸附左右底视口边缘，避免 1~2px 杂色露底
   stage.__rect = { left: 0.4, top: 44.2, width: 1279.2, height: 755.4 };
   ctrl.notifyLayoutBoundsChanged();
   assert.equal(canvas.style.left, '0px', '左侧 <=2px 亚像素应吸附至 0px');
   assert.equal(canvas.style.width, '1280px', '右侧 <=2px 亚像素应吸附至视口右缘 1280px');
   assert.equal(canvas.style.height, '756px', '底部 <=2px 亚像素应吸附至视口底缘消除杂色细边');
 
-  // 4. 页面切后台隐藏后，清理未触发的 boundsThrottleTimer 且隐藏期间不再绘制新帧
   env.doc.hidden = true;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   const framesWhenHidden = ctrl.getMetrics().frameCount;
@@ -1644,7 +1556,6 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   ctrl.notifyLayoutBoundsChanged();
   assert.equal(ctrl.getMetrics().frameCount, framesWhenHidden, '页面隐藏期间不应继续触发边界重绘');
 
-  // 5. 校验底层 html/body 防露黑底主题色兜底规则（兼容 Issue #354 浏览器挖洞祖先排除）
   const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
   assert.match(
     styleText,
@@ -1658,7 +1569,6 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
 test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 .agy-shell 与全部中间祖先须获透明标记且关闭后干净清理', () => {
   const env = createMockEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1.0 });
 
-  // 构造 doc.body > div.root-wrap > div.agy-shell.bg-background.browser-hole-ancestor > (19 层嵌套包装 div) > stageEl > composer
   const rootWrap = env.doc.createElement('div');
   rootWrap.className = 'root-wrap';
   rootWrap.__rect = { left: 0, top: 0, width: 1280, height: 800 };
@@ -1684,7 +1594,6 @@ test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 
   stageEl.__rect = { left: 232, top: 32, width: 1048, height: 768 };
   parentNode.appendChild(stageEl);
 
-  // 在 stageEl 下再挂一层中间包装后放 composer，确保 composer 到 .agy-shell 总深度超过 20 层
   const composerWrap = env.doc.createElement('div');
   composerWrap.className = 'composer-shell-wrap';
   composerWrap.__rect = { left: 260, top: 680, width: 960, height: 96 };
@@ -1696,7 +1605,6 @@ test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 
 
   env.doc.body.appendChild(rootWrap);
 
-  // 场景 1：显式提供 stageEl（从 stageEl 向上至 .agy-shell 为 20 跳，远超旧 16 层截断阈值）
   const ctrl = dynamicBgMod.createDynamicBgController({
     document: env.doc,
     window: env.win,
@@ -1722,7 +1630,6 @@ test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 
   }
   assert.equal(env.doc.body.hasAttribute('data-ag-dynbg-ancestor'), false, 'doc.body 本身不得被打上 data-ag-dynbg-ancestor');
 
-  // 关闭 dynamicBg 后，.agy-shell、root-wrap 及全部中间祖先上的透明标记必须 100% 干净清理
   ctrl.setConfig({ dynamicBgEnabled: false });
   assert.equal(agyShell.hasAttribute('data-ag-dynbg-ancestor'), false, '关闭动态背景后 .agy-shell 的 data-ag-dynbg-ancestor 必须被清理');
   assert.equal(rootWrap.hasAttribute('data-ag-dynbg-ancestor'), false, '关闭动态背景后 root-wrap 的 data-ag-dynbg-ancestor 必须被清理');
@@ -1735,7 +1642,6 @@ test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 
   }
   ctrl.dispose();
 
-  // 场景 2：不传 getMainStageEl，由 resolveChatStageElement 从深层 composer 自动向上回溯超过 20 层，验证不截断且不越过 .agy-shell
   const autoCtrl = dynamicBgMod.createDynamicBgController({
     document: env.doc,
     window: env.win,
@@ -1791,7 +1697,6 @@ test('v1.0.63 Fork 分支会话回归：顶部含分支来源横条时自下而�
 
   env.doc.body.appendChild(shell);
 
-  // 残留无效的 data-ag-browser-hole-active 属性（无真实可见内置浏览器洞）也必须自愈清理
   env.doc.documentElement.setAttribute('data-ag-browser-hole-active', 'true');
 
   const ctrl = dynamicBgMod.createDynamicBgController({

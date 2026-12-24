@@ -1,25 +1,5 @@
 'use strict';
 
-/**
- * [PRO-3189] 全项目分段滑块与 Light DOM 按钮抗宿主深色按钮 CSS 覆盖 · 真实 Headless Chromium 验收测试
- *
- * 在真实无头 Chromium 中注入极端恶劣的模拟宿主全局 Light DOM 样式表：
- *   .dark button, button[type="button"], [role="tab"],
- *   button[aria-selected="false"], button[aria-pressed="false"] {
- *     background-color: rgb(20, 20, 23);
- *     border: 1px solid rgb(48, 48, 56);
- *     color: rgb(20, 20, 23);
- *   }
- * 并分别打开 #ag-context-insights-page（含用量总览 + 模型横向比较来回切换）与 #ag-profile-home-page
- * （含 7 大子标签、来源滑块、热力图周期滑块、5 个可视化子视图滑块、底部预设按钮与色阶抽屉），
- * 在深色模式、浅色模式与自定义紫色主题下逐按钮校验：
- *   1. textContent 非空；
- *   2. 实际计算文字色与有效托底背景色 WCAG 相对亮度对比度严格 >= 4.5；
- *   3. 所有未选中分段按钮 backgroundColor === rgba(0, 0, 0, 0) 且 borderTopColor === rgba(0, 0, 0, 0)；
- *   4. .ag-seg-active-pill 首帧离线挂载后无需悬停即 opacity === '1'、宽高 > 0，深色背景绝非 #141417，
- *      且 document.elementFromPoint 命中按钮本身而非被胶囊遮挡；
- *   5. 悬停离场 hideHover() 后悬停胶囊宽高清零，不撑大横向容器 scrollWidth。
- */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -632,7 +612,6 @@ test('PRO-3189 真实 Headless Chromium：极端宿主深黑按钮样式污染�
   if (!ctx) return;
   const { cdp } = ctx;
 
-  // 1) 上下文汇总页（深色模式）：首帧打开不悬停，直接校验 .ag-ci-top-tabs、日期范围滑块、来源滑块、排序滑块与操作按钮
   const insightsDark = await cdp.evaluate(`(async () => {
     window.__pro3189.setTheme('dark');
     window.__pro3189.ctrl.openContextDetails();
@@ -653,7 +632,6 @@ test('PRO-3189 真实 Headless Chromium：极端宿主深黑按钮样式污染�
     '必须覆盖来源筛选分段滑块'
   );
 
-  // 2) 上下文汇总页来回切换 [用量总览 <-> 模型横向比较]：校验切换后 .ag-ci-top-tabs 与模型比较内 .ag-spd-seg 全高对比且滑块就位
   const insightsCompare = await cdp.evaluate(`(async () => {
     const compareBtn = document.querySelector('#ag-context-insights-page .ag-ci-top-tab[data-ag-ci-tab="compare"]');
     compareBtn.click();
@@ -668,7 +646,6 @@ test('PRO-3189 真实 Headless Chromium：极端宿主深黑按钮样式污染�
   assertAuditReport(insightsCompare.compareAudit, 'Insights-Dark-Compare', { isDark: true });
   assertAuditReport(insightsCompare.backAudit, 'Insights-Dark-BackToOverview', { isDark: true });
 
-  // 3) 个人主页（深色模式）：首帧打开不悬停，校验 7 大子标签、来源滑块、热力图周期滑块、5 个子视图滑块及底部色阶预设按钮
   const profileDark = await cdp.evaluate(`(async () => {
     window.__pro3189.ctrl.openProfileHome({ subtab: 'tokens' });
     await window.__pro3189.waitFrames(5);
@@ -696,7 +673,6 @@ test('PRO-3189 真实 Headless Chromium：极端宿主深黑按钮样式污染�
     '必须覆盖热力图预设按钮 .om-hm-preset-btn'
   );
 
-  // 4) 悬停离场 hideHover() 绝不撑大横向容器 scrollWidth
   const hoverScrollCheck = await cdp.evaluate(`(async () => {
     const seg = document.querySelector('#ag-profile-home-page [data-om-ph-subtabs="true"]');
     const btns = Array.from(seg.querySelectorAll('.ag-ph-seg-btn'));
@@ -738,7 +714,6 @@ test('PRO-3189 真实 Headless Chromium：极端宿主深黑按钮样式污染�
     `hideHover 后不得撑大容器 scrollWidth (base=${hoverScrollCheck.baseScrollW}, after=${hoverScrollCheck.afterScrollW})`
   );
 
-  // 5) 浅色模式 & 自定义紫色主题下复检全部分段滑块与按钮高对比
   const multiThemeAudit = await cdp.evaluate(`(async () => {
     window.__pro3189.setTheme('light');
     await new Promise((r) => setTimeout(r, 240));

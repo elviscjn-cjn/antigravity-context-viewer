@@ -13,10 +13,8 @@ const buildRendererSrc = fs.readFileSync(path.resolve(__dirname, '../scripts/bui
 test('G7 PR5B: aux-file-tabs.js is in IDE_EXCLUDED_RENDERER_MODULES and sandbox strictly forbids unsafe flags + blocks localhost CSP', () => {
   assert.match(buildRendererSrc, /'aux-file-tabs\.js'/);
 
-  // Default sandbox is strictly empty (static, zero script execution)
   const sbOff = auxFileTabs.getSandboxAttr(false);
   assert.equal(sbOff, '');
-  // Script toggle allows ONLY allow-scripts
   const sbOn = auxFileTabs.getSandboxAttr(true);
   assert.equal(sbOn, 'allow-scripts');
 
@@ -25,7 +23,6 @@ test('G7 PR5B: aux-file-tabs.js is in IDE_EXCLUDED_RENDERER_MODULES and sandbox 
     assert.equal(sbOn.includes(forbidden), false, `script sandbox must forbid ${forbidden}`);
   }
 
-  // CSP blocks connect-src (localhost / 127.0.0.1 probe) & form-action & base-uri
   const docStatic = auxFileTabs.buildSafeHtmlSandboxSrcdoc('<html><head><title>x</title></head><body><h1>hi</h1></body></html>', false);
   assert.match(docStatic, /Content-Security-Policy/i);
   assert.match(docStatic, /connect-src 'none'/);
@@ -34,7 +31,6 @@ test('G7 PR5B: aux-file-tabs.js is in IDE_EXCLUDED_RENDERER_MODULES and sandbox 
   assert.match(docScript, /connect-src 'none'/);
   assert.match(docScript, /script-src 'unsafe-inline'/);
 
-  // Comment-spoofed `<!-- <head> -->` MUST NOT trap the CSP meta inside a comment!
   const spoofed = '<!doctype html><!-- <head> --><script>fetch("http://127.0.0.1:9022/")</script>';
   const hardened = auxFileTabs.buildSafeHtmlSandboxSrcdoc(spoofed, true);
   const cspIdx = hardened.indexOf('Content-Security-Policy');
@@ -181,12 +177,10 @@ test('PR5B regression: outside-workspace local HTML reads read-only via allowLoc
   const fileUriWithEncodedColon = 'file:///' + outsideHtml.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '$1%3A') + '?v=1#top';
   const opts = { workspaceRoots: [wsRoot], useCollectorRoots: false };
 
-  // 1. Default readWorkspaceFile (without allowLocalReadOnly) STILL strictly enforces workspace fence
   const strictRead = wsFs.readWorkspaceFile({ path: fileUriWithEncodedColon }, opts);
   assert.equal(strictRead.ok, false);
   assert.equal(strictRead.errorCode, 'outside_workspace');
 
-  // 2. Explicit allowLocalReadOnly preview reads outside local HTML cleanly, forcing editable=false
   const previewRead = wsFs.readWorkspaceFile({ path: fileUriWithEncodedColon, allowLocalReadOnly: true }, opts);
   assert.equal(previewRead.ok, true);
   assert.equal(previewRead.editable, false);
@@ -194,22 +188,18 @@ test('PR5B regression: outside-workspace local HTML reads read-only via allowLoc
   assert.equal(previewRead.name, 'demo.html');
   assert.match(previewRead.content, /<h1>Demo<\/h1>/);
 
-  // 3. Writes outside workspace MUST still be blocked unconditionally
   const blockedWrite = wsFs.writeWorkspaceFile({ path: outsideHtml, content: 'hacked', forceOverwrite: true }, opts);
   assert.equal(blockedWrite.ok, false);
   assert.equal(blockedWrite.errorCode, 'outside_workspace');
 
-  // 4. UNC path MUST still be blocked even with allowLocalReadOnly=true
   const uncRead = wsFs.readWorkspaceFile({ path: '\\\\evil-server\\share\\demo.html', allowLocalReadOnly: true }, opts);
   assert.equal(uncRead.ok, false);
   assert.equal(uncRead.errorCode, 'unc_blocked');
 
-  // 5. Partial percent decoding: a literal '%' alongside encoded UTF-8 & %3A must not break path decoding
   const parsedMixed = parseLocalFileTarget('file:///d%3A/work/100%25%20%E6%B5%8B%E8%AF%95%20100%.html', { platform: 'win32' });
   assert.equal(parsedMixed.ok, true);
   assert.equal(parsedMixed.localPath, 'D:\\work\\100% 测试 100%.html');
 
-  // 6. UTF-8 byte-length guard catches 90 Chinese characters (> 250 UTF-8 bytes) as path_too_long
   const longUtf8Name = wsFs.validateWorkspaceEntryName('测'.repeat(90) + '.txt');
   assert.equal(longUtf8Name.ok, false);
   assert.equal(longUtf8Name.errorCode, 'path_too_long');
@@ -260,29 +250,24 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   });
   assert.equal(badHostStatus, 403);
 
-  // Traversal outside baseDir MUST be rejected with 403/404
   const rTrav = await fetch(`${ticket.origin}/preview/${ticket.token}/..%2Foutside.txt`);
   assert.ok(rTrav.status === 403 || rTrav.status === 404);
 
-  // .git internals inside baseDir MUST be rejected with 403
   fs.mkdirSync(path.join(tmp, '.git'), { recursive: true });
   fs.writeFileSync(path.join(tmp, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
   const rGit = await fetch(`${ticket.origin}/preview/${ticket.token}/.git/HEAD`);
   assert.equal(rGit.status, 403);
 
-  // Interior symlink/junction inside baseDir pointing to .git MUST also be rejected with 403
   const gitAlias = path.join(tmp, 'pub-leak');
   fs.symlinkSync(path.join(tmp, '.git'), gitAlias, process.platform === 'win32' ? 'junction' : 'dir');
   const rGitAlias = await fetch(`${ticket.origin}/preview/${ticket.token}/pub-leak/HEAD`);
   assert.equal(rGitAlias.status, 403);
 
-  // Static ticket MUST NEVER escalate CSP to allow scripts via untrusted ?scripts=1 query param
   const rEscalated = await fetch(`${ticket.url}?scripts=1`);
   assert.equal(rEscalated.status, 200);
   assert.match(rEscalated.headers.get('content-security-policy') || '', /script-src 'none'/);
   assert.match(rEscalated.headers.get('content-security-policy') || '', /connect-src 'none'/);
 
-  // Explicitly authorized script ticket DOES grant isolated loopback script CSP
   const scriptTicket = await wsFs.createHtmlPreviewTicket(htmlFile, { allowLocalReadOnly: true, allowScripts: true, useCollectorRoots: false });
   assert.equal(scriptTicket.ok, true);
   assert.equal(scriptTicket.allowScripts, true);
@@ -291,7 +276,6 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   assert.match(rScriptsOk.headers.get('content-security-policy') || '', /script-src 'self'/);
   wsFs.releaseHtmlPreviewTicket(scriptTicket.token);
 
-  // Missing Host header (raw HTTP/1.0) MUST be rejected with 403
   const netMod = require('node:net');
   const u2 = new URL(ticket.url);
   const noHostStatus = await new Promise((resolve, reject) => {
@@ -308,7 +292,6 @@ test('Wave 3: bounded loopback HTML preview ticket streams full HTML with CSP, b
   });
   assert.equal(noHostStatus, 403);
 
-  // Release immediately invalidates token -> 404
   const rel = wsFs.releaseHtmlPreviewTicket(ticket.token);
   assert.equal(rel.ok, true);
   assert.equal(rel.released, true);
@@ -422,7 +405,6 @@ test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, as
     window: win,
     getConversationKey: () => 'conv-win-1',
     onReadFile: async ({ path: p }) => {
-      // Simulate junction alias C:\link\app.js resolving to D:\ws\src\app.js
       const real = p.startsWith('C:\\link\\') ? p.replace('C:\\link\\', 'D:\\ws\\src\\') : p;
       const name = real.split(/[\\/]/).pop();
       return {
@@ -452,14 +434,12 @@ test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, as
     }
   });
 
-  // 1. Open Windows file + reopen via junction alias -> deduplicates to single tab
   const r1 = await ctrl.openFile('D:\\ws\\src\\app.js', { workspaceRoot: 'D:\\ws' });
   assert.equal(r1.ok, true);
   const rDup = await ctrl.openFile('C:\\link\\app.js', { workspaceRoot: 'D:\\ws' });
   assert.equal(rDup.reused, true);
   assert.equal(ctrl.getTabs().length, 1);
 
-  // 2. Async saveTab: user continues typing while write is in-flight -> tab MUST remain dirty after save resolves
   const host = ctrl.getBodyHost();
   const ta = host.shadowRoot.querySelector('[data-testid="ag-aux-text-editor"]');
   ta.value = 'v2-saved';
@@ -467,7 +447,6 @@ test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, as
   assert.equal(ctrl.getTabs()[0].dirty, true);
   const saveBtn = host.shadowRoot.querySelector('[data-testid="ag-aux-save-file"]');
   saveBtn.dispatch('click');
-  // User types v3 BEFORE write finishes
   const taDuringSave = host.shadowRoot.querySelector('[data-testid="ag-aux-text-editor"]');
   taDuringSave.value = 'v3-unsaved';
   taDuringSave.dispatch('input');
@@ -475,22 +454,18 @@ test('PR5B regression 2: Windows backslash parent dir rename/move/trash sync, as
   await new Promise(r => setImmediate(r));
   assert.equal(ctrl.getTabs()[0].dirty, true, 'typing during async save must keep tab dirty');
 
-  // 3. Windows backslash parent directory rename & move & trash propagate to descendant tabs
   ctrl.handleWorkspaceFileMutated({ ok: true, action: 'rename', oldPath: 'D:\\ws\\src', realPath: 'D:\\ws\\lib', name: 'lib' });
   assert.equal(ctrl.getTabs()[0].realPath, 'D:\\ws\\lib\\app.js');
   ctrl.handleWorkspaceFileMutated({ ok: true, action: 'move', items: [{ oldPath: 'D:\\ws\\lib', realPath: 'D:\\ws\\pkg\\lib', name: 'lib' }] });
   assert.equal(ctrl.getTabs()[0].realPath, 'D:\\ws\\pkg\\lib\\app.js');
-  // Dirty tab under trashed Windows directory stays open (marked deleted) rather than silently discarded; clean tab closes
   ctrl.handleWorkspaceFileMutated({ ok: true, action: 'trash', realPath: 'D:\\ws\\pkg' });
   assert.equal(ctrl.getTabs().length, 1);
 
-  // Open a clean Windows child file and trash its parent -> auto-closes
   await ctrl.openFile('D:\\ws\\clean-dir\\note.txt', { workspaceRoot: 'D:\\ws' });
   assert.equal(ctrl.getTabs().length, 2);
   ctrl.handleWorkspaceFileMutated({ ok: true, action: 'trash', realPath: 'D:\\ws\\clean-dir' });
   assert.equal(ctrl.getTabs().length, 1);
 
-  // 4. Mid-flight close of HTML tab releases orphaned preview ticket immediately when createHtmlPreviewTicket resolves
   const htmlOpenPromise = ctrl.openFile('D:\\ws\\demo.html', { workspaceRoot: 'D:\\ws' });
   await new Promise(r => setImmediate(r));
   const htmlTab = ctrl.getTabs().find(t => t.name === 'demo.html');
@@ -511,7 +486,6 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  // 1. Injected unsafe homeDir root: entry HTML loads (200), sibling assets MUST return 403
   const fakeHomeReal = path.join(tmp, 'real-home');
   const fakeHomeLink = path.join(tmp, 'link-home');
   fs.mkdirSync(fakeHomeReal, { recursive: true });
@@ -535,7 +509,6 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.equal(rHomeSibling.status, 403, 'sibling file on unsafe homeDir root must return 403');
   wsFs.releaseHtmlPreviewTicket(homeTicket.token);
 
-  // 2. Junction/symlink-mounted homedir (e.g. C:\\Users\\Alice -> D:\\Users\\Alice) MUST NOT bypass singleFileOnly
   fs.symlinkSync(fakeHomeReal, fakeHomeLink, process.platform === 'win32' ? 'junction' : 'dir');
   const junctionHomeTicket = await wsFs.createHtmlPreviewTicket(path.join(fakeHomeLink, 'index.html'), {
     allowLocalReadOnly: true,
@@ -548,7 +521,6 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.equal(rJunctionSibling.status, 403, 'sibling file under junction-mounted homeDir must return 403');
   wsFs.releaseHtmlPreviewTicket(junctionHomeTicket.token);
 
-  // 3. Injected unsafeRoots subtree also enforces singleFileOnly + 403 sibling
   const nestedUnsafe = path.join(tmp, 'sys-root', 'sub');
   fs.mkdirSync(nestedUnsafe, { recursive: true });
   const nestedHtml = path.join(nestedUnsafe, 'page.html');
@@ -565,7 +537,6 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.equal((await fetch(`${unsafeSubTicket.origin}/preview/${unsafeSubTicket.token}/sib.js`)).status, 403);
   wsFs.releaseHtmlPreviewTicket(unsafeSubTicket.token);
 
-  // 4. Safe directory allows sibling assets AND enforces script-src 'none' CSP on served .svg files even when allowScripts=true
   const safeDir = path.join(tmp, 'safe-demo');
   fs.mkdirSync(safeDir, { recursive: true });
   const safeHtml = path.join(safeDir, 'demo.html');
@@ -585,14 +556,11 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.match(rSvg.headers.get('content-security-policy') || '', /object-src 'none'/, 'served SVG asset must enforce object-src none CSP');
   wsFs.releaseHtmlPreviewTicket(safeTicket.token);
 
-  // 4b. Shared parent directory (e.g. Users parent of homeDir), tmpDir root itself, and un-realpathed junction-to-homeDir
-  // must all be flagged as unsafe roots (singleFileOnly=true), while subdirs under tmpDir remain safe
   assert.equal(wsFs.isUnsafeWorkspaceRoot(fakeHomeLink, process.platform, { homeDir: fakeHomeReal }), true, 'junction pointing to homeDir must be treated as unsafe root');
   assert.equal(wsFs.isUnsafeWorkspaceRoot(tmp, process.platform, { homeDir: fakeHomeReal }), true, 'parent dir of homeDir (e.g. C:\\Users or /home) must be unsafe root');
   assert.equal(wsFs.isUnsafeWorkspaceRoot(os.tmpdir(), process.platform), true, 'shared OS tmpDir root itself must be unsafe root');
   assert.equal(wsFs.isUnsafeWorkspaceRoot(safeDir, process.platform), false, 'dedicated subdir inside tmpDir must remain safe');
 
-  // 5. Rapid toggleScripts (false -> true -> false) while first ticket refresh is in-flight must discard stale allowScripts:true ticket
   const makeMiniEl = (tag = 'div') => {
     const attrs = new Map();
     const listeners = new Map();
@@ -715,16 +683,14 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   });
   await ctrl.openFile('D:\\ws\\spa.html', { workspaceRoot: 'D:\\ws' });
   const toggleBtn1 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
-  toggleBtn1.dispatch('click'); // false -> true (in-flight #2)
+  toggleBtn1.dispatch('click');
   await new Promise((r) => setImmediate(r));
-  // Rapidly click again before #2 resolves: true -> false (must trigger #3 even though tab.previewTicket is null!)
   const toggleBtn2 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
   toggleBtn2.dispatch('click');
   await new Promise((r) => setImmediate(r));
   assert.equal(pendingResolvers.length, 2, 'second rapid toggle must issue a fresh ticket refresh while first is in-flight');
   assert.equal(pendingResolvers[0].req.allowScripts, true);
   assert.equal(pendingResolvers[1].req.allowScripts, false);
-  // Resolve #3 (allowScripts: false) first, then stale #2 (allowScripts: true) arrives late
   pendingResolvers[1].resolve({ ok: true, token: 'tok-final-static', url: 'http://127.0.0.1:9999/preview/tok-final-static/spa.html', allowScripts: false });
   await new Promise((r) => setImmediate(r));
   pendingResolvers[0].resolve({ ok: true, token: 'tok-stale-scripts', url: 'http://127.0.0.1:9999/preview/tok-stale-scripts/spa.html', allowScripts: true });
@@ -732,23 +698,19 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
   assert.ok(released.includes('tok-stale-scripts'), 'stale late-resolving allowScripts:true ticket must be released immediately');
   assert.equal(ctrl.getTabs()[0].allowScripts, false);
 
-  // 6. Reverse resolution order: stale toggle (#4, allowScripts:true) resolves BEFORE newer toggle (#5, allowScripts:false)
-  // Stale call MUST NOT re-render tab body with empty previewTicket (which would flash truncated srcdoc fallback)!
   pendingResolvers.length = 0;
   const toggleBtn3 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
-  toggleBtn3.dispatch('click'); // false -> true (#4)
+  toggleBtn3.dispatch('click');
   await new Promise((r) => setImmediate(r));
   const toggleBtn4 = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-toggle-scripts"]');
-  toggleBtn4.dispatch('click'); // true -> false (#5)
+  toggleBtn4.dispatch('click');
   await new Promise((r) => setImmediate(r));
   assert.equal(pendingResolvers.length, 2);
-  // Resolve stale #4 FIRST while #5 is still pending
   pendingResolvers[0].resolve({ ok: true, token: 'tok-stale-first', url: 'http://127.0.0.1:9999/preview/tok-stale-first/spa.html', allowScripts: true });
   await new Promise((r) => setImmediate(r));
   assert.ok(released.includes('tok-stale-first'), 'early-resolving superseded ticket must be released immediately');
   const iframeMidFlight = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-sandbox-iframe"]');
   assert.equal(iframeMidFlight?.srcdoc || '', '', 'superseded toggleScripts call must NOT re-render into truncated srcdoc fallback while newer ticket is in-flight');
-  // Now resolve #5 (final static ticket)
   pendingResolvers[1].resolve({ ok: true, token: 'tok-final-after', url: 'http://127.0.0.1:9999/preview/tok-final-after/spa.html', allowScripts: false });
   await new Promise((r) => setImmediate(r));
   const iframeFinal = ctrl.getBodyHost().shadowRoot.querySelector('[data-testid="ag-aux-html-sandbox-iframe"]');
@@ -757,7 +719,6 @@ test('PR5B regression 3: createHtmlPreviewTicket enforces singleFileOnly (403 si
 });
 
 test('Wave R1: isNativePassthroughFile + real Chromium auto-expand [data-testid="toggle-aux-sidebar"] (excluding left sidebar-toggle) + dock_to_left fallback + zero-hijack PDF/MD', (t) => {
-  // Pure unit checks for isNativePassthroughFile edge cases
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\docs\\manual.pdf'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\C# Projects\\guide.pdf'), true);
   assert.equal(auxFileTabs.isNativePassthroughFile('D:\\C# Projects\\guide.pdf#page=2'), true);

@@ -146,10 +146,6 @@
     return null;
   }
 
-  /**
-   * 沿真实消息工具栏 DOM 及其 React Fiber 准确定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
-   * 未完成回复或无法确认轮次边界时返回 ok: false，不回退到 -1。
-   */
   function resolveTurnTargetFromToolbar(tb, opts = {}) {
     if (!tb) return { ok: false, code: 'no_toolbar' };
     let turnSteps = null;
@@ -191,7 +187,6 @@
       return { ok: false, code: 'boundary_unknown', sourceCascadeId };
     }
 
-    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，阻止分支
     const hostStatus = Number(agentState?.status || 0);
     if ((isLatest === true && (hostStatus === 2 || hostStatus === 4)) || turnSteps.some(isStepIncomplete)) {
       return { ok: false, code: 'incomplete_turn', sourceCascadeId, isLatest: Boolean(isLatest) };
@@ -218,11 +213,6 @@
     };
   }
 
-  /**
-   * 结合宿主完整轨迹核对精确分支位置。
-   * 若后续存在下一轮 userInput，则对齐到下一轮 userInput 的前一步（完整包含本轮工具调用与尾部隐式步骤）；
-   * 历史轮次找不到下一轮 userInput 时不回退到 -1，防止误建到最新一轮。
-   */
   async function resolveSafeForkStepIndex(service, target) {
     const baseIdx = target?.lastStepIndex;
     const isLatest = Boolean(target?.isLatest);
@@ -289,7 +279,6 @@
       };
     }
 
-    // 历史轮次未能找到下一轮 userInput：不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
     if (foundBaseStep && maxStepIdx > baseIdx) {
       return {
         forkAtStepIndex: baseIdx,
@@ -303,9 +292,6 @@
     throw err;
   }
 
-  /**
-   * 复用宿主路由器在当前窗格打开新分支会话（分屏下仅替换点击所在窗格槽位）。
-   */
   async function navigateToForkedConversation(router, opts = {}) {
     const sourceCascadeId = String(opts.sourceCascadeId || '').trim();
     const newCascadeId = String(opts.newCascadeId || '').trim();
@@ -649,7 +635,6 @@
         return { ok: false, error: msg, code: 'service_unavailable' };
       }
 
-      // 若同一回复此前已建好分支但导航失败，直接打开已创建会话，避免重复创建
       if (
         pendingNavRecord
         && pendingNavRecord.sourceCascadeId === target.sourceCascadeId
@@ -812,7 +797,6 @@
       const readyState = getToolbarReadyState(tb);
       const label = tFn('turnBranch.moreLabel');
 
-      // O(1) 快速短路跳过：已挂载且子节点数量未变时跳过 querySelector / querySelectorAll / Fiber 重扫
       if (readyState === 'mounted') {
         const cachedBtn = tb.__agTurnMoreBtn;
         const cachedContainer = tb.__agTurnBtnContainer;
@@ -1065,7 +1049,6 @@
           const added = rec.addedNodes || [];
           for (let j = 0; j < added.length; j++) {
             const an = added[j];
-            // 忽略流式输出纯文本节点与本插件自身注入节点，仅 O(1) 入队不做重查询
             if (!an || an.nodeType !== 1) continue;
             if (an.getAttribute?.('data-ag-ws-owned') === 'true') continue;
             if (getToolbarReadyState(an) === 'mounted' && an.__agTurnMoreBtn?.isConnected !== false) continue;

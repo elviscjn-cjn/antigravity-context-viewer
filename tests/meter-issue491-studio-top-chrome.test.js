@@ -1,22 +1,5 @@
 'use strict';
 
-/**
- * Issue #491 端到端回归测试（真 Chromium）：
- * 1. 当左侧栏独立页样式表 (#ag-sidebar-insights-host-style) 已注入且处于正常会话时，
- *    点击四视角导航浮条的「完整工作台」(data-om-tab="studio") 后：
- *    - html[data-om-fullpage-active] 必须保持 "false"；
- *    - 宿主顶部会话名称栏 ([class*="@container/titlebar"]) 与工具区保持 visibility: visible 且可点击；
- *    - 四视角导航浮条 (#ag-om-session-tabs-root / #ag-om-session-tabs) 保持可见且位于工作台上方；
- *    - 完整工作台面板 (#ag-context-meter[data-dock="page"] / #panel) 正常显示，80% 悬浮圆球保持隐藏；
- * 2. 点击四视角浮条的「对话」(data-om-tab="chat") 可正常退出完整工作台返回对话（无软锁）；
- * 3. 在完整工作台打开状态下，点击左侧栏「上下文汇总」(#ag-sidebar-insights-btn) 进入真正独立页时：
- *    - html[data-om-fullpage-active] 变为 "true"；
- *    - Shadow DOM 内部规则同步彻底隐退 #ag-context-meter 与 #panel（display: none / visibility: hidden / 高度 0），
- *      不再因 Shadow DOM !important 反转规则盖住独立页 (#ag-context-insights-page)；
- *    - 宿主顶部会话标题栏与四视角浮条按独立页隔离规范正确隐藏；
- * 4. 关闭独立页回到会话后，顶栏与四视角浮条完整恢复。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -212,7 +195,6 @@ test('Issue #491：完整工作台保留会话顶栏与四视角浮条，且切�
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-  // 等待独立页隔离样式表 (#ag-sidebar-insights-host-style)、左侧栏入口按钮和四视角浮条全部挂载就绪
   const ready = await cdp.evaluate(`new Promise((resolve) => {
     const start = Date.now();
     const poll = () => {
@@ -276,7 +258,6 @@ test('Issue #491：完整工作台保留会话顶栏与四视角浮条，且切�
     };
   })()`);
 
-  // 1. 点击四视角「完整工作台」
   await cdp.evaluate(`document.querySelector('#ag-om-session-tabs .om-st-tab[data-om-tab="studio"]').click()`);
   await new Promise((r) => setTimeout(r, 450));
   const inStudio = await snap();
@@ -299,7 +280,6 @@ test('Issue #491：完整工作台保留会话顶栏与四视角浮条，且切�
   assert.ok(inStudio.panelRect && inStudio.panelRect.height > 200, '完整工作台面板必须可见');
   assert.equal(inStudio.orbHidden, true, '完整工作台打开时 80% 悬浮圆球仍须保持隐藏');
 
-  // 2. 点击四视角浮条「对话」切回，确认不再软锁
   await cdp.evaluate(`document.querySelector('#ag-om-session-tabs .om-st-tab[data-om-tab="chat"]').click()`);
   await new Promise((r) => setTimeout(r, 350));
   const backChat = await snap();
@@ -307,8 +287,6 @@ test('Issue #491：完整工作台保留会话顶栏与四视角浮条，且切�
   assert.equal(backChat.tbVis, 'visible');
   assert.equal(backChat.tabsVis, 'visible');
 
-  // 3. 再次进入完整工作台，然后点击左侧栏「上下文汇总」切入真正独立页：
-  //    验证完整工作台被 Shadow DOM 规则彻底隐退，不再盖住独立页
   await cdp.evaluate(`document.querySelector('#ag-om-session-tabs .om-st-tab[data-om-tab="studio"]').click()`);
   await new Promise((r) => setTimeout(r, 350));
   await cdp.evaluate(`document.getElementById('ag-sidebar-insights-btn').click()`);

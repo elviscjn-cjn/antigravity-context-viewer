@@ -169,7 +169,6 @@ test('live-host /toggle-module blocks unreachable or protocol-mismatched proxy a
       close: () => new Promise(r => server.close(r))
     };
 
-    // 1) 错误协议 https:127.0.0.1:<httpPort>：应拒绝启用、保留原配置并建议改为 http://
     const failRes = await postJson(liveHost.port, '/toggle-module', {
       name: 'proxy',
       enable: true,
@@ -183,7 +182,6 @@ test('live-host /toggle-module blocks unreachable or protocol-mismatched proxy a
     assert.equal(afterFail.modules.proxy.enabled, false);
     assert.equal(afterFail.modules.proxy.proxyUrl, 'http://127.0.0.1:7897');
 
-    // 2) 无协议 127.0.0.1:<httpPort>：规范为 http:// 并通过连通测试后保存启用
     const okRes = await postJson(liveHost.port, '/toggle-module', {
       name: 'proxy',
       enable: true,
@@ -194,7 +192,6 @@ test('live-host /toggle-module blocks unreachable or protocol-mismatched proxy a
     assert.equal(afterOk.modules.proxy.enabled, true);
     assert.equal(afterOk.modules.proxy.proxyUrl, `http://127.0.0.1:${proxyPort}`);
 
-    // 3) 关闭代理并恢复直连
     const offRes = await postJson(liveHost.port, '/toggle-module', {
       name: 'proxy',
       enable: false,
@@ -212,7 +209,6 @@ test('live-host /toggle-module blocks unreachable or protocol-mismatched proxy a
 });
 
 test('disabling proxy clears plugin-managed env vars and launch args without removing user proxy settings', () => {
-  // 1) 插件写入的环境变量（带 AG_METER_NO_TUN_LAUNCH=1）会被清理
   const pluginEnv = {
     PATH: '/usr/bin',
     HTTP_PROXY: 'https://127.0.0.1:4781',
@@ -230,7 +226,6 @@ test('disabling proxy clears plugin-managed env vars and launch args without rem
   assert.equal(cleanedPlugin.AG_METER_NO_TUN_LAUNCH, undefined);
   assert.equal(cleanedPlugin.PATH, '/usr/bin');
 
-  // 2) 用户自行设置的代理环境变量（无 AG_METER_NO_TUN_LAUNCH=1）必须完整保留
   const userEnv = {
     PATH: '/usr/bin',
     HTTP_PROXY: 'http://127.0.0.1:10809',
@@ -241,7 +236,6 @@ test('disabling proxy clears plugin-managed env vars and launch args without rem
   assert.equal(keptUser.HTTPS_PROXY, 'http://127.0.0.1:10809');
   assert.equal(stripManagedProxyEnv(userEnv).cleared, false);
 
-  // 3) Linux .desktop 中用户自己写的 --proxy-server 在关闭插件代理时不被误删
   const userDesktop = '[Desktop Entry]\nName=Antigravity\nExec=/usr/bin/antigravity --proxy-server=http://127.0.0.1:10809 %U\n';
   const patchedUser = patchLinuxDesktopEntry(userDesktop, {
     cdpEnabled: true,
@@ -249,7 +243,6 @@ test('disabling proxy clears plugin-managed env vars and launch args without rem
   });
   assert.match(patchedUser.content, /--proxy-server=http:\/\/127\.0\.0\.1:10809/);
 
-  // 4) Windows launcher launch-config.json 在关闭代理时同步将 proxyEnabled 置为 false 且清空 proxyUrl
   const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue225-win-'));
   try {
     ensureWindowsProxyLauncherFiles({
@@ -327,13 +320,11 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
   };
   const proxyOffSpec = { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' };
 
-  // 1) Linux: standard (untouched), dual (keeps CDP), sidecar-only (no CDP added)
   const tmpLin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-lin-'));
   try {
     const appDir = path.join(tmpLin, '.local', 'share', 'applications');
     fs.mkdirSync(appDir, { recursive: true });
 
-    // Standard: untouched entry stays byte-identical on disable
     const stdDesktop = path.join(appDir, 'antigravity-standard.desktop');
     const stdRaw = '[Desktop Entry]\nName=Antigravity\nExec=/usr/bin/antigravity %U\n';
     fs.writeFileSync(stdDesktop, stdRaw, 'utf8');
@@ -349,7 +340,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.deepEqual(stdOff.updated, []);
     assert.equal(fs.readFileSync(stdDesktop, 'utf8'), stdRaw);
 
-    // Dual mode (has CDP) + Sidecar-only mode (no CDP) side-by-side
     const dualDesktop = path.join(appDir, 'antigravity-dual.desktop');
     const sidecarDesktop = path.join(appDir, 'antigravity-sidecar.desktop');
     const dualRaw = '[Desktop Entry]\nName=Antigravity Dual\nExec=/usr/bin/antigravity %U --remote-debugging-port=0\n';
@@ -372,7 +362,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.ok(fs.readFileSync(dualDesktop, 'utf8').includes('--remote-debugging-port=0'));
     assert.ok(!fs.readFileSync(sidecarDesktop, 'utf8').includes('--remote-debugging-port=0'));
 
-    // Modify proxy URL: both entries retain original CDP state
     const linMod = configureDesktopLaunchEntries({
       platform: 'linux',
       homeDir: tmpLin,
@@ -386,7 +375,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.ok(fs.readFileSync(dualDesktop, 'utf8').includes('--remote-debugging-port=0'));
     assert.ok(!fs.readFileSync(sidecarDesktop, 'utf8').includes('--remote-debugging-port=0'));
 
-    // Disable proxy: both entries restore exact original Exec=
     const linOff = configureDesktopLaunchEntries({
       platform: 'linux',
       homeDir: tmpLin,
@@ -402,7 +390,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     fs.rmSync(tmpLin, { recursive: true, force: true });
   }
 
-  // 2) macOS: standard (no launcher created on disable), dual (keeps CDP launcher), sidecar-only (no CDP, removed on disable)
   const tmpMac = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-mac-'));
   try {
     const macDir = path.join(tmpMac, 'Applications');
@@ -421,7 +408,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.deepEqual(stdOff.updated, []);
     assert.equal(fs.existsSync(stdOff.appPath), false, 'disabling proxy on macOS must not create launcher when absent');
 
-    // Sidecar-only: no prior launcher -> enable creates proxy-only launcher without CDP -> disable removes it
     const stateSidecar = path.join(tmpMac, 'state-sidecar');
     const sidecarOn = configureDesktopLaunchEntries({
       platform: 'darwin',
@@ -451,7 +437,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.equal(sidecarOff.ok, true);
     assert.equal(fs.existsSync(sidecarOn.appPath), false, 'disabling sidecar-only proxy should remove temporary launcher');
 
-    // Dual mode: existing CDP launcher -> enable adds proxy & keeps CDP -> disable clears proxy & keeps CDP
     const stateDual = path.join(tmpMac, 'state-dual');
     installNativeMacLauncherApp({
       homeDir: tmpMac,
@@ -492,7 +477,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.ok(dualOffScript.includes('--remote-debugging-port=0'), 'dual mode launcher must retain CDP');
     assert.ok(!dualOffScript.includes('--proxy-server='));
 
-    // Second disable on clean dual launcher is a no-op
     const dualOffAgain = configureDesktopLaunchEntries({
       platform: 'darwin',
       homeDir: tmpMac,
@@ -509,7 +493,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     fs.rmSync(tmpMac, { recursive: true, force: true });
   }
 
-  // 3) Windows: isolated shortcut directory (never touches real host shortcuts or registry)
   if (process.platform === 'win32') {
     const tmpWin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-win-'));
     try {
@@ -576,14 +559,12 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
         return res;
       };
 
-      // Standard: untouched shortcuts must stay byte-identical on disable
       const untouchedBefore = fs.readFileSync(untouchedLnk);
       const winStdOff = runIsolatedPatch(path.join(tmpWin, 'state-std'), 'preserve', proxyOffSpec);
       assert.equal(winStdOff.ok, true);
       assert.deepEqual(winStdOff.updated, []);
       assert.equal(Buffer.compare(fs.readFileSync(untouchedLnk), untouchedBefore), 0);
 
-      // Dual & Sidecar-only: wrap on enable, restore on disable preserving exact CDP flag
       const stateWin = path.join(tmpWin, 'state-win');
       const winOn = runIsolatedPatch(stateWin, 'preserve', proxyOnSpec);
       assert.equal(winOn.ok, true);
@@ -612,7 +593,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     }
   }
 
-  // 4) live-host wiring: standard mode never touches launcher on enable; all modes pass cdpMode='preserve'
   const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-host-'));
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   const prevTestMode = process.env.AG_METER_TEST_MODE;
@@ -685,7 +665,6 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     fs.rmSync(tmpHost, { recursive: true, force: true });
   }
 
-  // 5) CLI proxy:enable / proxy:set / proxy:disable never pass hardcoded cdpEnabled: true
   const runCliAsync = (cliArgs, env) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'cli.js'), ...cliArgs], {
       cwd: path.resolve(__dirname, '..'),
@@ -797,7 +776,6 @@ function Set-ItemProperty {
       return JSON.parse(r.stdout.trim());
     };
 
-    // 1) Enable proxy: writes origValue into shortcut-records.json and wraps mocked HKCU\Run values
     const onRes = runMockedPs({ proxyEnable: true, cdpMode: 'preserve' });
     assert.equal(onRes.ok, true);
     const wrappedReg = JSON.parse(fs.readFileSync(regStorePath, 'utf8'));
@@ -807,7 +785,6 @@ function Set-ItemProperty {
     assert.equal(savedRecs['HKCU\\Run\\AntigravityWork']?.origValue, origRunValue);
     assert.equal(savedRecs['HKCU\\Run\\AntigravitySidecar']?.origValue, origSidecarRunValue);
 
-    // 2) Modify/re-run proxy while enabled (also verify legacy .lnk record without origValue is preserved)
     savedRecs.legacyLnkId = {
       lnkPath: 'C:\\Legacy\\Antigravity.lnk',
       targetPath: fakeExe,
@@ -819,14 +796,12 @@ function Set-ItemProperty {
     const midRes = runMockedPs({ proxyEnable: true, cdpMode: 'preserve' });
     assert.equal(midRes.ok, true);
 
-    // 3) Disable proxy: must read origValue from shortcut-records.json and restore full original arguments
     const offRes = runMockedPs({ proxyEnable: false, cdpMode: 'preserve' });
     assert.equal(offRes.ok, true);
     const restoredReg = JSON.parse(fs.readFileSync(regStorePath, 'utf8'));
     assert.equal(restoredReg.AntigravityWork, origRunValue);
     assert.equal(restoredReg.AntigravitySidecar, origSidecarRunValue);
 
-    // Legacy .lnk record remains intact after Run entries are restored and cleaned
     const finalRecs = JSON.parse(fs.readFileSync(recordsPath, 'utf8'));
     assert.equal(finalRecs.legacyLnkId?.arguments, '--legacy-flag');
     assert.equal(finalRecs['HKCU\\Run\\AntigravityWork'], undefined);
@@ -843,7 +818,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
   const ENC_PASS = encodeURIComponent(EXPECTED_PASS);
   const ENC_WRONG = encodeURIComponent(WRONG_PASS);
 
-  // 1) Mock SOCKS5 server requiring RFC 1929 username/password auth
   const socksAuthSrv = net.createServer((sock) => {
     let stage = 'greeting';
     let buf = Buffer.alloc(0);
@@ -898,7 +872,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
   await new Promise((r) => socksAuthSrv.listen(0, '127.0.0.1', r));
   const socksPort = socksAuthSrv.address().port;
 
-  // 2) Mock slow-upstream HTTP proxy (accepts TCP immediately, delays CONNECT response past probe timeout)
   const slowTimers = new Set();
   const slowSockets = new Set();
   const trackSlowSocket = (sock) => {
@@ -931,7 +904,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
   await new Promise((r) => slowProxySrv.listen(0, '127.0.0.1', r));
   const slowPort = slowProxySrv.address().port;
 
-  // 3) Mock 502 HTTP proxy (proxy port healthy, upstream unavailable)
   const badGwSrv = http.createServer((_req, res) => {
     res.writeHead(502);
     res.end();
@@ -943,7 +915,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
   await new Promise((r) => badGwSrv.listen(0, '127.0.0.1', r));
   const badGwPort = badGwSrv.address().port;
 
-  // 4) Mock 407 HTTP proxy (requires Basic Proxy-Authorization)
   const expectedAuthHeader = `Basic ${Buffer.from(`${EXPECTED_USER}:${EXPECTED_PASS}`).toString('base64')}`;
   const auth407Srv = http.createServer((req, res) => {
     if (req.headers['proxy-authorization'] === expectedAuthHeader) {
@@ -965,13 +936,11 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
   await new Promise((r) => auth407Srv.listen(0, '127.0.0.1', r));
   const auth407Port = auth407Srv.address().port;
 
-  // 5) Guaranteed closed port
   const closedSrv = net.createServer();
   await new Promise((r) => closedSrv.listen(0, '127.0.0.1', r));
   const closedPort = closedSrv.address().port;
   await new Promise((r) => closedSrv.close(r));
 
-  // 6) Plain HTTP proxy for https:// mistype test
   const { server: plainHttpSrv, port: plainHttpPort } = await startMockHttpProxyServer();
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-proxy-health-'));
@@ -1004,13 +973,11 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
       assert.ok(!s.includes(ENC_WRONG), 'response must not leak encoded wrong password');
     };
 
-    // Case A: SOCKS5 auth missing credentials -> proxy_auth_required (not port unreachable)
     const socksNoAuth = await testProxyHealth(`socks5://127.0.0.1:${socksPort}`, { connectOnly: true, timeout: 1500 });
     assert.equal(socksNoAuth.proxyReachable, true);
     assert.equal(socksNoAuth.authFailed, true);
     assert.equal(socksNoAuth.errorCode, 'proxy_auth_required');
 
-    // Case B: SOCKS5 wrong password -> proxy_auth_failed, blocked on enable, no password leak
     const socksWrongUrl = `socks5://${ENC_USER}:${ENC_WRONG}@127.0.0.1:${socksPort}`;
     const socksWrongProbe = await testProxyHealth(socksWrongUrl, { connectOnly: true, timeout: 1500 });
     assert.equal(socksWrongProbe.proxyReachable, true);
@@ -1029,7 +996,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assertNoPasswordLeak(socksWrongEnable);
     assert.equal(loadModulesConfig().modules.proxy.enabled, false);
 
-    // Case C: SOCKS5 right password (URL-encoded) -> succeeds both connectOnly and full check, no password leak
     const socksOkUrl = `socks5://${ENC_USER}:${ENC_PASS}@127.0.0.1:${socksPort}`;
     const socksOkProbe = await testProxyHealth(socksOkUrl, { timeout: 2000 });
     assert.equal(socksOkProbe.configValid, true);
@@ -1047,7 +1013,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assertNoPasswordLeak(socksOkEnable);
     assert.equal(loadModulesConfig().modules.proxy.enabled, true);
 
-    // Case D: Slow upstream HTTP proxy -> proxyReachable=true, upstreamSlow=true, allowed to enable with warning
     const slowProbe = await testProxyHealth(`http://127.0.0.1:${slowPort}`, { connectOnly: true, timeout: 400 });
     assert.equal(slowProbe.proxyReachable, true);
     assert.equal(slowProbe.upstreamSlow, true);
@@ -1062,7 +1027,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assert.equal(slowEnable.warningCode, 'proxy_upstream_slow');
     assert.match(slowEnable.messageCode, /^proxy_enabled_upstream_slow_/);
 
-    // Case E: 502 HTTP proxy -> proxyReachable=true, upstreamError=true, allowed to enable with warning
     const badGwProbe = await testProxyHealth(`http://127.0.0.1:${badGwPort}`, { connectOnly: true, timeout: 1500 });
     assert.equal(badGwProbe.proxyReachable, true);
     assert.equal(badGwProbe.upstreamError, true);
@@ -1078,7 +1042,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assert.equal(badGwEnable.warningCode, 'proxy_upstream_unreachable');
     assert.match(badGwEnable.messageCode, /^proxy_enabled_upstream_unreachable_/);
 
-    // Case F: 407 HTTP proxy -> requires auth / auth failed -> rejected; valid creds -> allowed
     const h407NoCred = await testProxyHealth(`http://127.0.0.1:${auth407Port}`, { connectOnly: true, timeout: 1500 });
     assert.equal(h407NoCred.proxyReachable, true);
     assert.equal(h407NoCred.authFailed, true);
@@ -1097,7 +1060,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assert.equal(h407Ok.authFailed, false);
     assertNoPasswordLeak(h407Ok);
 
-    // Case G: Closed port -> rejected, preserves previous proxyUrl
     const prevSavedUrl = loadModulesConfig().modules.proxy.proxyUrl;
     const closedEnable = await postJson(livePort, '/toggle-module', {
       name: 'proxy',
@@ -1109,7 +1071,6 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     assert.equal(closedEnable.errorCode, 'proxy_port_unreachable');
     assert.equal(loadModulesConfig().modules.proxy.proxyUrl, prevSavedUrl);
 
-    // Case H: https:// mistyped for plain HTTP proxy with password -> rejected, suggests http:// without password
     const httpsBadEnable = await postJson(livePort, '/toggle-module', {
       name: 'proxy',
       enable: true,
@@ -1152,7 +1113,6 @@ test('all 20 panel languages localize every proxy status code without Chinese le
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
 
-  // Ensure main.js no longer relies on Chinese regex matching to choose proxy feedback wording
   assert.ok(!/监听\|No-TUN\|完全退出/.test(mainSrc), 'main.js must not branch proxy feedback on Chinese regex');
   assert.ok(!/连接测试通过/.test(mainSrc), 'main.js must not match Chinese proxy success strings');
 
@@ -1280,7 +1240,6 @@ test('mode switches followed by proxy modify/disable preserve final launch args 
     return args.includes(`--proxy-server=${url}`);
   }
 
-  // 1) Windows: real .lnk + mocked HKCU\Run + real ag-context-meter-launch.mjs spawn capture
   if (process.platform === 'win32') {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-win-'));
     const spawnProbePath = path.join(tmpRoot, 'capture-spawn-loader.mjs');
@@ -1440,7 +1399,6 @@ function Set-ItemProperty {
     };
 
     try {
-      // Seq 1: enable + proxyOn -> modify (preserve) -> disable proxy (preserve)
       const s1 = createWinHarness('seq1', '--user-flag=s1');
       s1.applyStep('enable', proxyP1);
       let st = s1.resolveFinalLaunch();
@@ -1462,7 +1420,6 @@ function Set-ItemProperty {
       assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq1 off run must keep CDP: ${st.runFinalArgs}`);
       assert.ok(st.runFinalArgs.includes('--user-flag=s1'));
 
-      // Seq 2: enable + proxyOff -> enable proxy (preserve) -> enable (proxyOn) -> modify (preserve) -> off (preserve)
       const s2 = createWinHarness('seq2', '--user-flag=s2');
       s2.applyStep('enable', proxyOff);
       s2.applyStep('preserve', proxyP1);
@@ -1477,7 +1434,6 @@ function Set-ItemProperty {
       assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq2 off lnk: ${st.lnkFinalArgs}`);
       assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq2 off run: ${st.runFinalArgs}`);
 
-      // Seq 3: enable + proxyOn -> disable (proxyOn) -> modify (preserve) -> off (preserve)
       const s3 = createWinHarness('seq3', '--remote-debugging-port=0 --user-flag=s3');
       s3.applyStep('enable', proxyP1);
       s3.applyStep('disable', proxyP1);
@@ -1493,7 +1449,6 @@ function Set-ItemProperty {
       assert.equal(hasManagedCdp(st.lnkFinalArgs), false, `seq3 off lnk must stay disabled: ${st.lnkFinalArgs}`);
       assert.equal(hasManagedCdp(st.runFinalArgs), false, `seq3 off run must stay disabled: ${st.runFinalArgs}`);
 
-      // Seq 4: disable + proxyOn -> enable (proxyOn) -> modify (preserve) -> off (preserve)
       const s4 = createWinHarness('seq4', '--remote-debugging-port=0 --user-flag=s4');
       s4.applyStep('disable', proxyP1);
       st = s4.resolveFinalLaunch();
@@ -1509,7 +1464,6 @@ function Set-ItemProperty {
       assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq4 off lnk must stay enabled: ${st.lnkFinalArgs}`);
       assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq4 off run must stay enabled: ${st.runFinalArgs}`);
 
-      // Seq 5: legacy record (no hadManagedCdp field, launch-config.json has cdpMode=enable, cdpEnabled=true)
       const s5 = createWinHarness('seq5', '--user-flag=legacy');
       s5.applyStep('enable', proxyP1);
       const recFile5 = path.join(s5.stateDir, 'launchers', 'shortcut-records.json');
@@ -1527,7 +1481,6 @@ function Set-ItemProperty {
       assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq5 legacy off lnk: ${st.lnkFinalArgs}`);
       assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq5 legacy off run: ${st.runFinalArgs}`);
 
-      // Seq 6: fixed user port 9222 must never be modified or duplicated across all sequences
       const assertFixed9222 = (label, args) => {
         assert.equal(hasCustomCdp9222(args), true, `${label} lost port 9222: ${args}`);
         assert.equal(hasManagedCdp(args), false, `${label} must not add port 0 alongside 9222: ${args}`);
@@ -1555,7 +1508,6 @@ function Set-ItemProperty {
     }
   }
 
-  // 2) Linux: real .desktop + wrapper.sh final exec args across all 6 sequences
   const tmpLin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-lin-'));
   try {
     const createLinHarness = (caseName, initExecArgs) => {
@@ -1596,7 +1548,6 @@ function Set-ItemProperty {
       return { stateDir, desktopPath, applyStep, resolveFinalArgs };
     };
 
-    // Seq 1
     const l1 = createLinHarness('seq1', '--ozone-platform=wayland');
     l1.applyStep('enable', proxyP1);
     assert.equal(hasManagedCdp(l1.resolveFinalArgs()), true, `lin seq1 step1: ${l1.resolveFinalArgs()}`);
@@ -1608,7 +1559,6 @@ function Set-ItemProperty {
     assert.equal(hasManagedCdp(l1.resolveFinalArgs()), true, `lin seq1 off: ${l1.resolveFinalArgs()}`);
     assert.ok(l1.resolveFinalArgs().includes('--ozone-platform=wayland'));
 
-    // Seq 2
     const l2 = createLinHarness('seq2', '');
     l2.applyStep('enable', proxyOff);
     l2.applyStep('preserve', proxyP1);
@@ -1618,7 +1568,6 @@ function Set-ItemProperty {
     l2.applyStep('preserve', proxyOff);
     assert.equal(hasManagedCdp(l2.resolveFinalArgs()), true, `lin seq2 off: ${l2.resolveFinalArgs()}`);
 
-    // Seq 3
     const l3 = createLinHarness('seq3', '--remote-debugging-port=0');
     l3.applyStep('enable', proxyP1);
     l3.applyStep('disable', proxyP1);
@@ -1628,7 +1577,6 @@ function Set-ItemProperty {
     l3.applyStep('preserve', proxyOff);
     assert.equal(hasManagedCdp(l3.resolveFinalArgs()), false, `lin seq3 off: ${l3.resolveFinalArgs()}`);
 
-    // Seq 4
     const l4 = createLinHarness('seq4', '--remote-debugging-port=0');
     l4.applyStep('disable', proxyP1);
     assert.equal(hasManagedCdp(l4.resolveFinalArgs()), false, `lin seq4 step1: ${l4.resolveFinalArgs()}`);
@@ -1638,7 +1586,6 @@ function Set-ItemProperty {
     l4.applyStep('preserve', proxyOff);
     assert.equal(hasManagedCdp(l4.resolveFinalArgs()), true, `lin seq4 off: ${l4.resolveFinalArgs()}`);
 
-    // Seq 5: legacy string record + old wrapper with --remote-debugging-port=0
     const l5 = createLinHarness('seq5', '');
     l5.applyStep('enable', proxyP1);
     const linRecPath = path.join(l5.stateDir, 'launchers', 'linux-desktop-records.json');
@@ -1651,7 +1598,6 @@ function Set-ItemProperty {
     l5.applyStep('preserve', proxyOff);
     assert.equal(hasManagedCdp(l5.resolveFinalArgs()), true, `lin seq5 legacy off: ${l5.resolveFinalArgs()}`);
 
-    // Seq 6: fixed user port 9222
     const l6 = createLinHarness('seq6', '--remote-debugging-port=9222 --ozone-platform=wayland');
     for (const [stepName, mode, spec] of [
       ['enable+P1', 'enable', proxyP1],
@@ -1671,7 +1617,6 @@ function Set-ItemProperty {
     fs.rmSync(tmpLin, { recursive: true, force: true });
   }
 
-  // 3) macOS: native launcher final exec args across sequences 1-4
   const tmpMac = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-mac-'));
   try {
     const createMacHarness = (caseName) => {
@@ -1736,7 +1681,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
   const ENC_PASS = encodeURIComponent(PASS);
   const expectedAuth = `Basic ${Buffer.from(`${USER}:${PASS}`).toString('base64')}`;
 
-  // Fast authenticated HTTP proxy
   const fastAuthSrv = http.createServer((req, res) => {
     if (req.headers['proxy-authorization'] === expectedAuth) {
       res.writeHead(204);
@@ -1757,7 +1701,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
   await new Promise(r => fastAuthSrv.listen(0, '127.0.0.1', r));
   const fastPort = fastAuthSrv.address().port;
 
-  // Slow-upstream authenticated HTTP proxy
   const slowTimers = new Set();
   const slowSockets = new Set();
   const slowAuthSrv = http.createServer((_req, res) => {
@@ -1798,7 +1741,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
     const fastUrl = `http://${USER}:${ENC_PASS}@127.0.0.1:${fastPort}`;
     const slowUrl = `http://${USER}:${ENC_PASS}@127.0.0.1:${slowPort}`;
 
-    // 1) testProxyHealth on fast authenticated proxy
     const fastProbe = await testProxyHealth(fastUrl, { timeout: 2000 });
     assert.equal(fastProbe.proxyReachable, true);
     assert.equal(fastProbe.internetReachable, true);
@@ -1808,7 +1750,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
     assert.match(fastProbe.warning, /不支持带用户名和密码/);
     assertNoLeak(fastProbe);
 
-    // 2) testProxyHealth on slow authenticated proxy -> BOTH warnings present
     const slowProbe = await testProxyHealth(slowUrl, { connectOnly: true, timeout: 400 });
     assert.equal(slowProbe.proxyReachable, true);
     assert.equal(slowProbe.upstreamSlow, true);
@@ -1818,7 +1759,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
     assert.match(slowProbe.warning, /不支持带用户名和密码/);
     assertNoLeak(slowProbe);
 
-    // 3) live-host /toggle-module enable & modify (including slow upstream + auth)
     liveSrv = http.createServer(createLiveRequestHandler({
       secret: 'test-token-225',
       getAllowedOrigins: () => ['http://127.0.0.1:41000'],
@@ -1850,7 +1790,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
     assert.match(modRes.message, /不支持带用户名和密码/);
     assertNoLeak(modRes);
 
-    // 4) formatProxyStatusMessage renders both upstream_slow and auth_chromium_unsupported in zh-CN & en
     const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8');
     const sandbox = { window: { __AG_LOCALE_BUNDLES__: {} }, globalThis: {}, console, Intl, URL, Object, Array, Map, Set, RegExp, String, Number, Boolean, Math };
     sandbox.globalThis = sandbox;
@@ -1863,7 +1802,6 @@ test('authenticated proxy emits desktop-window limitation warning across probe, 
     assert.match(enCombined, /responding slowly/i);
     assert.match(enCombined, /does not support proxy URLs with a username or password/i);
 
-    // 5) CLI proxy:enable, proxy:set, proxy:test
     const runCli = (cliArgs) => new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [path.join(__dirname, '..', 'cli.js'), ...cliArgs], {
         cwd: path.resolve(__dirname, '..'),

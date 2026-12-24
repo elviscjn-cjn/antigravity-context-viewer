@@ -1,13 +1,4 @@
 'use strict';
-/**
- * 工单 [PRO-3189] 专项回归测试：
- * 1. 切换完整模式 100% 强制切入右侧边栏（零浮窗覆盖对话），覆盖初始 panelDockMode='top'/dockPosition='top'、
- *    有 toggle-aux-sidebar 与无 toggle-aux-sidebar 两种宿主布局，且收起空的 overview-panel 避免双右栏叠排；
- * 2. 设置侧栏原生分组标题外层 14px 纯白包装 + 内层 11.5px 暗灰 span 时，#ag-cm-host-settings-group-header
- *    精准采样内层字号与暗灰色；同时验证无内层小字号时的 11.5px + 暗灰护栏；
- * 3. 宿主字体族 --ag-host-font-family 正确同步注入主面板 ShadowDOM 宿主与精简面板根容器，FSP/主面板/精简面板均继承宿主字体；
- * 4. 客户端汉化运行时将设置侧栏分组标题 "System" 译为「系统」，同时保留外观主题选项 "System" -> 「跟随系统」。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -574,7 +565,6 @@ test('2. 设置侧栏外层 14px 纯白包装 + 内层 11.5px 暗灰 span：#ag-
     assert.equal(sz, '13.5px', '4 个插件菜单按钮字号必须对齐原生菜单按钮 13.5px 且不污染分组标题');
   }
 
-  // 额外验证字号与亮白护栏：若原生分组标题本身无内层 span、直接为 14px 亮白，护栏必须强制回退为 11.5px 暗灰
   const guardrailAudit = await page.evaluate(`(async () => {
     const sysOuter = document.getElementById('native-sys-hdr');
     sysOuter.innerHTML = '系统';

@@ -141,7 +141,6 @@ test('4. 端到端从真实 JSONL 导出 .md 与自包含 .html：轮次截断�
     assert.equal(meta.ok, true);
     assert.equal(meta.totalTurns, 2);
 
-    // 默认选项：不含 thinking 和 tools，保留链接，不塞 base64，仅导出截至第 1 轮
     const outMdPath = path.join(tmpDir, 'out-turn1.md');
     const mdRes = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'md', maxTurn: 1, outputPath: outMdPath, returnContent: true },
@@ -158,7 +157,6 @@ test('4. 端到端从真实 JSONL 导出 .md 与自包含 .html：轮次截断�
     assert.equal(mdRes.content.includes('TOOL_RAW_OUTPUT_TOKEN'), false);
     assert.equal(mdRes.content.includes('第二轮追问'), false);
 
-    // 勾选 thinking 与 tools，导出全部轮次自包含 HTML
     const outHtmlPath = path.join(tmpDir, 'out-full.html');
     const htmlRes = await exportSessionTranscriptAsync(
       {
@@ -179,7 +177,6 @@ test('4. 端到端从真实 JSONL 导出 .md 与自包含 .html：轮次截断�
     assert.ok(htmlRes.content.includes('href="https://turn2.example.com/ok"'));
     assert.ok(htmlRes.content.includes('prefers-color-scheme: dark'));
 
-    // 系统保存框取消时不写文件
     const cancelRes = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'md' },
       { appDataDir: tmpDir, showSaveDialog: async () => ({ canceled: true }) }
@@ -197,7 +194,6 @@ test('5. 渲染层 AGSessionExport 支持弹窗配置与幂等 dispose', () => {
   assert.ok(mod.SESSION_EXPORT_I18N['zh-CN'].modalTitle);
   assert.ok(mod.SESSION_EXPORT_I18N['zh-TW'].modalTitle);
   assert.ok(mod.SESSION_EXPORT_I18N.en.modalTitle);
-  // 校验所有三语文案不含括号
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     for (const [k, v] of Object.entries(mod.SESSION_EXPORT_I18N[lang])) {
       assert.equal(/[()（）]/.test(v), false, `session-export ${lang}.${k} 不得包含括号: ${v}`);
@@ -221,7 +217,6 @@ test('6. PDF 导出全链路：支持内置精美模板、品牌落款开关、�
     assert.equal(meta.ok, true);
     assert.ok(meta.defaultPdfFilename.endsWith('.pdf'));
 
-    // 1. Electron 原生离屏 renderPdfBuffer 模式：保存成功落盘真实 PDF 字节并传递品牌与强调色
     let capturedHtml = '';
     const outPdfPath = path.join(tmpDir, 'share-out.pdf');
     const pdfRes = await exportSessionTranscriptAsync(
@@ -258,7 +253,6 @@ test('6. PDF 导出全链路：支持内置精美模板、品牌落款开关、�
     assert.ok(capturedHtml.includes('>Antigravity AI</div>'));
     assert.ok(capturedHtml.includes('<details class="ag-exp-fold is-thinking" open>'), 'PDF 打印模式应自动展开勾选的思考过程');
 
-    // 2. 用户取消保存对话框时，绝不触发耗时的 renderPdfBuffer
     let renderInvokedOnCancel = false;
     const cancelPdfRes = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'pdf' },
@@ -272,7 +266,6 @@ test('6. PDF 导出全链路：支持内置精美模板、品牌落款开关、�
     assert.equal(cancelPdfRes.canceled, true);
     assert.equal(renderInvokedOnCancel, false);
 
-    // 3. 免改盘 live-host 模式（无 renderPdfBuffer）返回 print-html 且可关闭品牌模板落款
     const printFallbackRes = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'pdf', includeBranding: false },
       { appDataDir: tmpDir }
@@ -282,7 +275,6 @@ test('6. PDF 导出全链路：支持内置精美模板、品牌落款开关、�
     assert.ok(printFallbackRes.printHtml.includes('@page'));
     assert.equal(printFallbackRes.printHtml.includes('Antigravity Context Viewer'), false, '关闭模板落款开关时不应输出插件标识');
 
-    // 4. Markdown 同样尊重 includeBranding 开关
     const mdBranded = await exportSessionTranscriptAsync({ conversationId: cid, format: 'md', includeBranding: true }, { appDataDir: tmpDir });
     const mdClean = await exportSessionTranscriptAsync({ conversationId: cid, format: 'md', includeBranding: false }, { appDataDir: tmpDir });
     assert.ok(mdBranded.content.includes('Antigravity Context Viewer'));
@@ -462,14 +454,12 @@ test('7. 原生分享入口与弹窗交互：顶栏/每轮按钮挂载、强调�
   assert.equal(shareBtn.getAttribute('data-show-label'), 'false', '默认应仅显示图标不显示分享文字');
   assert.equal(shareBtn.getAttribute('data-ag-ws-owned'), 'true');
 
-  // 切回首页/非活动会话时应立即自动隐藏并清理入口，绝不残留
   convActive = false;
   const hiddenRes = ctrl.syncShareEntrypoints();
   assert.equal(hiddenRes.topbarMounted, false);
   assert.equal(hiddenRes.turnButtonsMounted, 0);
   assert.equal(doc.getElementById('ag-topbar-share-btn'), null);
 
-  // 强调色解析兜底验证
   const pal = mod.resolveHostAccentPalette(doc, {}, () => '#facc15');
   assert.equal(pal.accent, '#facc15');
   assert.equal(pal.accentFg, '#111827', '亮色强调色应自动计算深色高对比度前景文字');
@@ -626,14 +616,12 @@ test('8. 分享按钮 4 预设位置切换、文字开关与右下角悬浮球�
   assert.equal(btn.getAttribute('data-theme'), 'light');
   assert.equal(btn.nextElementSibling, moreBtn);
 
-  // 1. 切换至左上角（紧贴状态胶囊右侧）并开启文字显示
   ctrl.setShareButtonPrefs({ position: 'top-left', showLabel: true });
   assert.equal(btn.getAttribute('data-ag-share-pos'), 'top-left');
   assert.equal(btn.getAttribute('data-show-label'), 'true');
   assert.equal(btn.parentElement, leftGroup);
   assert.equal(statusPill.nextElementSibling, btn, '左上角模式分享按钮应紧贴状态胶囊右侧');
 
-  // 2. 切换至左下角（会话主区左下角 fixed，不修改 conversation-view）
   ctrl.setShareButtonPrefs({ position: 'bottom-left', showLabel: false });
   assert.equal(btn.getAttribute('data-ag-share-pos'), 'bottom-left');
   assert.equal(btn.getAttribute('data-show-label'), 'false');
@@ -642,13 +630,11 @@ test('8. 分享按钮 4 预设位置切换、文字开关与右下角悬浮球�
   assert.equal(btn.style.bottom, '30px');
   assert.equal(convView.style.position, undefined, '底角模式不得篡改宿主 conversation-view 定位');
 
-  // 3. 切换至右下角并验证自动避让可见的右下角悬浮球
   ctrl.setShareButtonPrefs({ position: 'bottom-right', showLabel: true });
   assert.equal(btn.getAttribute('data-ag-share-pos'), 'bottom-right');
   assert.equal(btn.getAttribute('data-show-label'), 'true');
   assert.equal(btn.style.right, '120px', '右下角遇到悬浮球时应自动向左避让，避免重叠');
 
-  // 4. 切回右上角时清理底角内联坐标并回到原生 ⋮ 左侧
   ctrl.setShareButtonPrefs({ position: 'top-right', showLabel: false });
   assert.equal(btn.nextElementSibling, moreBtn);
   assert.equal(btn.style.left, '');
@@ -668,16 +654,13 @@ test('9. 每轮底部分享按钮视觉对齐：无 opacity 压暗、继承原�
 
 test('10. 导出完成条「打开文件」(ag-se-open) 协同安全打开通道、HTML/MD 模式分流与向后兼容', async (t) => {
   const mod = require('../src/renderer/session-export.js');
-  // 1) 三语文案完整且不含括号
   assert.equal(mod.SESSION_EXPORT_I18N['zh-CN'].openFileBtn, '打开文件');
   assert.equal(mod.SESSION_EXPORT_I18N['zh-TW'].openFileBtn, '開啟檔案');
   assert.equal(mod.SESSION_EXPORT_I18N.en.openFileBtn, 'Open file');
 
-  // 2) main.js 接线通过 invokeOpenLocalFileBridge 走安全打开通道（.html/.htm -> browser_html，其余 -> default）
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /onOpenFile:\s*\(savedPath,\s*mode\)\s*=>\s*\{[\s\S]{0,260}browser_html[\s\S]{0,160}invokeOpenLocalFileBridge\(savedPath,\s*resolvedMode\)/);
 
-  // 3) 真实 Chromium 弹窗交互：校验 onOpenFile 提供时展示 ag-se-open 并按扩展名分流 mode，省略 onOpenFile 时自动隐藏向后兼容
   const { execFileSync } = require('node:child_process');
   const { pathToFileURL } = require('node:url');
   const browser = [

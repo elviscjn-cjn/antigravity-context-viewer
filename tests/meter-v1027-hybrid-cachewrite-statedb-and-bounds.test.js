@@ -15,7 +15,6 @@ const collector = require(path.join(ROOT_DIR, 'lib', 'meter-collector'));
 const accounts = require(path.join(ROOT_DIR, 'lib', 'meter-accounts'));
 
 test('Round 12-1: calculateReferenceModelCost 与 summarizeSessionHybridCost 完整核算写缓存与混合残差', () => {
-  // 1. Claude Opus 5.5 官方写缓存费率（1.25x input）独立核算
   const opusRef = core.calculateReferenceModelCost(
     {
       inputTokens: 1_000_000,
@@ -35,7 +34,6 @@ test('Round 12-1: calculateReferenceModelCost 与 summarizeSessionHybridCost 完
     opusRef.totalCostUSD
   );
 
-  // 2. Hybrid 混合模式：已计价写缓存应被精准扣除，仅对残差写缓存折算费用
   const hybridRes = core.calculateReferenceModelCost(
     {
       inputTokens: 500_000,
@@ -65,7 +63,6 @@ test('Round 12-1: calculateReferenceModelCost 与 summarizeSessionHybridCost 完
     Number((5.0 + hybridRes.hybrid.unpricedResidualCostUSD).toFixed(4))
   );
 
-  // 3. summarizeSessionHybridCost 完整计入未定价请求的 cache_creation_tokens 并反映在 latestEstimateUSD
   const sessHybrid = core.summarizeSessionHybridCost([
     {
       isPriced: true,
@@ -90,7 +87,6 @@ test('Round 12-1: calculateReferenceModelCost 与 summarizeSessionHybridCost 完
 
 test('Round 12-2: evaluateQuotaPace 完整兼容 five_hour / five-hour / 7d 窗口别名并输出准确配速与 ETA', () => {
   const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
-  // 已过 2.5h（剩余 2.5h = 50% 时间），但额度仅剩 20% -> 明显超速，应有 estRunoutMs
   const pace5hAlias = core.evaluateQuotaPace(
     {
       windowKey: 'five_hour',
@@ -129,27 +125,22 @@ test('Round 12-3: state.vscdb 写后缓存失效、损坏降级零崩溃与读�
       initDb.close();
     }
 
-    // 1. 首次读入缓存
     const r1 = accounts.readStateDbItems(dbPath, ['auth.token']);
     assert.equal(r1['auth.token'], 'TOKEN_AAAA_1111');
 
-    // 2. 用 writeStateDbItems 覆写相同字节长度的新值，并人为冻结 mtime 模拟同毫秒覆写场景
     const stBefore = fs.statSync(dbPath);
     const wRes = accounts.writeStateDbItems(dbPath, { 'auth.token': 'TOKEN_BBBB_2222' });
     assert.equal(wRes.ok, true);
     try { fs.utimesSync(dbPath, stBefore.atime, stBefore.mtime); } catch { }
 
-    // 必须读到最新值，而非命中陈旧缓存
     const r2 = accounts.readStateDbItems(dbPath, ['auth.token']);
     assert.equal(r2['auth.token'], 'TOKEN_BBBB_2222');
 
-    // 3. 损坏 state.vscdb 安全降级返回 {}，绝不抛未捕获异常
     const corruptDbPath = path.join(tmpDir, 'corrupt.vscdb');
     fs.writeFileSync(corruptDbPath, 'CORRUPTED_STATE_VSCDB_HEADER', 'utf8');
     const rCorrupt = accounts.readStateDbItems(corruptDbPath, ['auth.token']);
     assert.deepEqual(rCorrupt, {});
 
-    // 4. 读取 40 个不同临时库，验证 _stateDbItemsCache 严格受 <= 32 硬上限约束
     for (let i = 0; i < 40; i++) {
       const p = path.join(tmpDir, `state_${i}.vscdb`);
       const d = new DatabaseSync(p);

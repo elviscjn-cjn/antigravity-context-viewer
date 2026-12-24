@@ -1,9 +1,4 @@
 'use strict';
-/**
- * Wave 1B 专项回归测试：
- * 精简右栏、顶栏五槽位胶囊与侧栏账号卡的空闲降噪、零冗余脏检查、GPU 微动效、
- * 无障碍键盘焦点与长文本边缘态，以及卸载零泄漏校验。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -128,7 +123,6 @@ function createRichMockDom() {
     const s = sel.trim();
     if (!s || !el || el.nodeType !== 1) return false;
     if (s === '*') return true;
-    // 支持复合选择器，如 button.cls[attr="val"] / #id / [attr] / .cls
     let rest = s;
     const tagMatch = rest.match(/^([a-zA-Z0-9_-]+)/);
     if (tagMatch) {
@@ -641,7 +635,6 @@ test('W1-B-1: 顶栏五槽位胶囊相同快照重复渲染零冗余 DOM 改写�
   const r1 = ctrl.render(snapshot);
   assert.equal(r1.applied, true);
 
-  // 清零写计数器，重复相同快照渲染 5 次，断言零冗余 DOM 改写
   env.resetDomWrites(rootEl);
   for (let i = 0; i < 5; i++) {
     const r = ctrl.render(snapshot);
@@ -649,7 +642,6 @@ test('W1-B-1: 顶栏五槽位胶囊相同快照重复渲染零冗余 DOM 改写�
   }
   assert.equal(env.sumDomWrites(rootEl), 0, '顶栏五槽位胶囊重复渲染相同快照时必须保持严格零冗余 DOM 改写');
 
-  // 无障碍键盘测试：展开工具组后按 Escape 收起并归还焦点给激活代表项
   ctrl.openGroup('stats-group');
   assert.equal(ctrl.getState().statsOpen, true);
   const closeBtn = rootEl.querySelector('#ag-v2-mtb-close-stats');
@@ -658,7 +650,6 @@ test('W1-B-1: 顶栏五槽位胶囊相同快照重复渲染零冗余 DOM 改写�
   assert.equal(ctrl.getState().statsOpen, false, 'Escape 必须收起已展开的工具组');
   assert.equal(env.doc.activeElement?.id, 'ag-v2-mtb-tool-stats-bars', 'Escape 关闭后焦点必须平滑归还当前激活代表项');
 
-  // 销毁零泄漏：全部文档和窗口监听器归零
   const docBefore = env.doc.getListenerCount();
   const winBefore = env.win.getListenerCount();
   assert.ok(docBefore > 0 && winBefore > 0, '挂载态应注册全局监听器');
@@ -736,7 +727,6 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     const rootEl = env.doc.getElementById(compactMod.COMPACT_ROOT_ID);
     assert.ok(rootEl, '精简右栏根节点必须挂载');
 
-    // 1) 相同快照重复渲染 5 次零冗余 DOM 改写
     env.resetDomWrites(rootEl);
     for (let i = 0; i < 5; i++) {
       const res = ctrl.render(ctxModel, qModel);
@@ -744,13 +734,11 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     }
     assert.equal(env.sumDomWrites(rootEl), 0, '精简右栏相同状态快照重复渲染必须零冗余 DOM 改写');
 
-    // 2) 长文本悬停完整提示检查
     const acctEl = rootEl.querySelector('[data-testid="ag-compact-quota-account"]');
     assert.ok(acctEl && acctEl.title.length > 0, '账号摘要必须提供完整 title 悬停提示');
     const subTxtEl = rootEl.querySelector('.ag-cp-q-sub-text');
     assert.ok(subTxtEl && subTxtEl.title.length > 0, '倒计时副文本必须提供完整 title 悬停提示');
 
-    // 3) 自动压缩下拉浮层 Escape 关闭并归还焦点给触发按钮
     const acTrigger = rootEl.querySelector('[data-testid="ag-compact-autocompact-trigger"]');
     const acMenu = rootEl.querySelector('[data-testid="ag-compact-autocompact-menu"]');
     acTrigger.click();
@@ -759,7 +747,6 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     assert.equal(acMenu.hidden, true, 'Escape 应关闭自动压缩菜单');
     assert.equal(env.doc.activeElement, acTrigger, 'Escape 关闭后焦点必须归还自动压缩触发按钮');
 
-    // 4) MutationObserver 挂载存活快速短路（相同子节点零 querySelectorAll）
     env.doc._qsaCalls = 0;
     const scrollObs = env.mutationObservers[0];
     assert.ok(scrollObs, '应创建直接子节点 MutationObserver');
@@ -768,7 +755,6 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     env.flushRaf();
     assert.equal(env.doc._qsaCalls, 0, '直接子节点与尾序未变时 MutationObserver 必须快速短路零额外扫描');
 
-    // 5) 页面 hidden 态暂停全部定时轮询并标记 data-page-hidden="true"，恢复 visible 立即唤醒
     assert.equal(ctrl.getListenerStats().timerCount, 1, '可见态冷却倒计时应处于活动状态');
     env.doc.hidden = true;
     env.doc.visibilityState = 'hidden';
@@ -776,13 +762,11 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     assert.equal(rootEl.getAttribute('data-page-hidden'), 'true', 'hidden 态应打标暂停呼吸脉冲动画');
     assert.equal(ctrl.getListenerStats().timerCount, 0, 'hidden 态必须暂停全部周期定时器实现零空闲轮询');
 
-    // 模拟在 hidden 态被移除概览，验证 remountWatchTimer 延迟且不轮询
     overview.remove();
     const missRes = ctrl.render(ctxModel, qModel);
     assert.equal(missRes.mounted, false);
     assert.equal(ctrl.getListenerStats().timerCount, 0, 'hidden 态概览缺失时不得启动 setInterval 轮询');
 
-    // 放回概览并恢复可见 -> visibilitychange 立即补检挂载并恢复定时器
     env.doc.body.appendChild(overview);
     env.doc.hidden = false;
     env.doc.visibilityState = 'visible';
@@ -790,7 +774,6 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     assert.equal(ctrl.getState().mounted, true, '恢复可见时 visibilitychange 必须立即补检并完成挂载');
     assert.equal(env.doc.getElementById(compactMod.COMPACT_ROOT_ID)?.getAttribute('data-page-hidden'), 'false');
 
-    // 6) 经典顶栏数字条零冗余改写与零扫描
     const topAnchor = env.doc.createElement('div');
     env.doc.body.appendChild(topAnchor);
     const topbarCtrl = compactMod.createCompactTopbarController({ document: env.doc });
@@ -805,7 +788,6 @@ test('W1-B-2: 精简右栏与经典顶栏条相同快照零冗余改写、hidden
     assert.equal(env.sumDomWrites(topHost), 0, '经典顶栏数字条重复相同快照渲染必须零冗余 DOM 改写');
     assert.equal(env.doc._qsaCalls, 0, '经典顶栏数字条健康挂载后重复渲染不得触发全页 querySelectorAll');
 
-    // 7) 卸载销毁 100% 清理零泄漏
     topbarCtrl.dispose();
     assert.equal(topbarCtrl.getListenerStats().listenerCount, 0);
     ctrl.dispose();
@@ -899,7 +881,6 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     const popSr = ctrl.getPopoverShadowRoot();
     assert.ok(sr && quotaPortalSr && popSr);
 
-    // 1) 双弧配额环与触发器节点相同快照重复渲染（含 force=true）零冗余 DOM 属性写入
     const arc5h = sr.getElementById('ag-sa-quota-5h-fill');
     const arcWeek = sr.getElementById('ag-sa-quota-week-fill');
     const ringBtn = sr.getElementById('ag-sa-quota-ring');
@@ -913,11 +894,9 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     assert.equal(ringBtn._writeCounters.setAttribute, 0, '双弧按钮相同状态重复渲染不得重复写属性');
     assert.equal(statusDot._writeCounters.setAttribute, 0, '状态圆点相同 data-tone 重复渲染不得重复写属性');
 
-    // 2) 长文本悬停完整提示（用户名、邮箱、模型池名、重置倒计时）
     assert.equal(sr.getElementById('ag-sa-name').title, 'UltraLongDeveloperDisplayNameForNarrowSidebarCheck');
     assert.equal(sr.getElementById('ag-sa-sub').title, longEmail);
 
-    // 3) 视口边缘防溢出夹紧 + Escape 关闭归还焦点
     env.win.innerWidth = 300;
     env.win.innerHeight = 400;
     assert.equal(ctrl.openQuotaCard(), true);
@@ -930,12 +909,10 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     const cardW = parseInt(quotaCard.style.width, 10);
     assert.ok(cardLeft >= 8 && cardLeft + cardW <= env.win.innerWidth - 8, `详情卡必须被夹紧在视口内 (left=${cardLeft}, w=${cardW}, vw=${env.win.innerWidth})`);
 
-    // Escape 关闭双弧详情卡并立即归还焦点到触发环按钮
     env.win.dispatchEvent({ type: 'keydown', key: 'Escape' });
     assert.equal(ctrl.getStateForTest().quotaCardOpen, false);
     assert.equal(sr.activeElement, ringBtn, 'Escape 关闭双弧详情卡后焦点必须归还触发圆环按钮');
 
-    // 打开账号切换浮层并测试点击外部安全收起
     ctrl.openMenu();
     assert.equal(ctrl.getStateForTest().menuOpen, true);
     const outsideNode = env.doc.createElement('div');
@@ -943,7 +920,6 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     env.doc.dispatchEvent({ type: 'click', target: outsideNode, composedPath: () => [outsideNode, env.doc.body] });
     assert.equal(ctrl.getStateForTest().menuOpen, false, '点击外部必须安全收起账号切换浮层');
 
-    // 4) 挂载健康存活时 body MutationObserver 快速短路（零 querySelectorAll）
     const bodyObs = env.mutationObservers.find(mo => mo.targets.some(t => t.target === env.doc.body));
     assert.ok(bodyObs, '应创建 body MutationObserver');
     env.doc._qsaCalls = 0;
@@ -952,7 +928,6 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     env.flushRaf();
     assert.equal(env.doc._qsaCalls, 0, '挂载健康存活且新增节点非设置按钮时必须快速短路零 querySelectorAll');
 
-    // 5) 页面 hidden 态跳过 Observer 巡检并在 visibilitychange 恢复可见时补检
     env.doc.hidden = true;
     env.doc.visibilityState = 'hidden';
     env.doc._qsaCalls = 0;
@@ -963,7 +938,6 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     assert.equal(ctrl.getStateForTest().pendingTimerCount, timersBeforeHidden, 'hidden 态触发 MutationObserver 不得新增任何定时器或 rAF');
     assert.equal(env.doc._qsaCalls, 0, 'hidden 态不得执行 DOM 扫描');
 
-    // 移除 hostEl 后恢复可见，验证 visibilitychange 立即补检重挂
     ctrl.getHostElement().remove();
     env.doc.hidden = false;
     env.doc.visibilityState = 'visible';
@@ -971,7 +945,6 @@ test('W1-B-3: 侧栏账号卡双弧环零冗余改写、双 Observer hidden 降�
     assert.equal(ctrl.getStateForTest().mounted, true, '恢复可见时 visibilitychange 必须立即补检重挂');
     assert.equal(ctrl.getHostElement().isConnected, true);
 
-    // 6) dispose 100% 清理零泄漏
     ctrl.dispose();
     const stAfter = ctrl.getStateForTest();
     assert.equal(stAfter.disposed, true);
@@ -998,7 +971,6 @@ test('W1-B-4: GPU 合成层动效、prefers-reduced-motion 完整兜底、PRO/UL
   const morphSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/morph-indicator-toolbar.js'), 'utf8');
   const sidebarSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/sidebar-account.js'), 'utf8');
 
-  // 1) GPU 合成层弹性动效与 prefers-reduced-motion 兜底
   assert.match(compactSrc, /@keyframes ag-cp-kx-drawer-in[\s\S]*translate3d/, '精简右栏内核脉冲流水单应使用 GPU translate3d 合成层入场动画');
   assert.match(compactSrc, /@keyframes ag-cp-menu-pop-in[\s\S]*translate3d/, '精简右栏自动压缩浮层应使用 GPU translate3d 合成层弹出动画');
   assert.match(compactSrc, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ag-cp-link-btn\.is-spinning/, '精简右栏 reduced-motion 必须覆盖刷新按钮旋转与浮层过渡');
@@ -1012,7 +984,6 @@ test('W1-B-4: GPU 合成层动效、prefers-reduced-motion 完整兜底、PRO/UL
   assert.match(sidebarSrc, /\.sa-action\.is-spin-once svg/, '侧栏刷新按钮应有点击单圈旋转反馈');
   assert.match(sidebarSrc, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.sa-quota-card,\s*\.sa-quota-tip/, '侧栏 reduced-motion 必须覆盖双弧详情卡与短提示');
 
-  // 2) 原版 PRO / ULTRA 套餐徽标配色令牌完好无损
   assert.ok(
     sidebarSrc.includes('linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%)'),
     'sidebar-account.js 原版 PRO 蓝紫渐变胶囊配色令牌不得改动'
@@ -1023,7 +994,6 @@ test('W1-B-4: GPU 合成层动效、prefers-reduced-motion 完整兜底、PRO/UL
     'sidebar-account.js 原版 ULTRA 金属质感配色令牌不得改动'
   );
 
-  // 3) 三个修改文件零 font-weight >= 600 或 bold
   for (const [label, src] of [
     ['compact-right-pane.js', compactSrc],
     ['morph-indicator-toolbar.js', morphSrc],

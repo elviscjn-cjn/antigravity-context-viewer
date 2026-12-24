@@ -1,13 +1,5 @@
 'use strict';
 
-/**
- * 战区 W4-C 专项回归测试：
- * 1. work-steps-translator.js 基于 WeakMap 的 O(1) 快速跳过：已汉化历史步骤节点零重复正则与零重复翻译调用；
- * 2. meter-step-translator.js 并发 Single-Flight Promise 合并、有界模板/原文 LRU 缓存 0ms 命中且 100% 保留路径/代码标识符/命令名；
- * 3. live-i18n.js 标准有界 LRU 缓存命中与淘汰策略；
- * 4. host-settings.js 与 host-settings-nav-align.js 观察器 rAF 微批降噪、挂载存活 O(1) 幂等短路、GPU 切页微过渡与 prefers-reduced-motion 完整遵守。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -127,9 +119,6 @@ function createTinyDomForWorkSteps() {
   };
 }
 
-// =========================================================================
-// 1. work-steps-translator.js: WeakMap O(1) 快速跳过与零重复翻译
-// =========================================================================
 test('1. work-steps-translator: 已汉化工作步骤节点文本未变时 O(1) 零重复正则与零重复翻译调用', async () => {
   const { doc, body, MockMutationObserver, emitMutations } = createTinyDomForWorkSteps();
   const prevMO = global.MutationObserver;
@@ -190,7 +179,6 @@ test('1. work-steps-translator: 已汉化工作步骤节点文本未变时 O(1) 
     const regexAfterFirst = statsAfterFirst.regexEvalCount;
     const skipsAfterFirst = statsAfterFirst.fastSkipHits;
 
-    // 模拟流式高频重复扫描 20 次（节点文本未变）：必须全部走 WeakMap O(1) 跳过，零正则增量、零重复翻译调用
     for (let i = 0; i < 20; i++) {
       ctrl.scanNow();
     }
@@ -201,7 +189,6 @@ test('1. work-steps-translator: 已汉化工作步骤节点文本未变时 O(1) 
     assert.equal(statsAfterRescans.regexEvalCount, regexAfterFirst, '历史节点重扫不得再进入正则匹配路径');
     assert.ok(statsAfterRescans.fastSkipHits >= skipsAfterFirst + 60, `20 次重扫 3 节点应至少触发 60 次 O(1) 快速跳过，实际增量=${statsAfterRescans.fastSkipHits - skipsAfterFirst}`);
 
-    // 模拟新增第 4 行流式节点：MutationObserver 增量扫描仅处理新节点，不重复处理前 3 个历史节点
     const row4 = doc.createElement('div');
     const txt4 = doc.createTextNode('Thinking for 4s ›');
     row4.appendChild(txt4);
@@ -213,7 +200,6 @@ test('1. work-steps-translator: 已汉化工作步骤节点文本未变时 O(1) 
     assert.equal(batchCallCount, 1);
     assert.equal(ctrl.getStats().regexEvalCount, regexAfterFirst + 1, '新增单个节点时仅应对该新节点执行 1 次规则匹配');
 
-    // 关闭开关后 100% 还原原文，再重新开启时 sessionEpoch 递增并可重新汉化
     ctrl.setEnabled(false);
     assert.equal(txt1.nodeValue, 'Thought for 12s ›');
     assert.equal(txt2.nodeValue, 'Ran inspect src/renderer/host-settings.js and check nav alignment ›');
@@ -229,14 +215,10 @@ test('1. work-steps-translator: 已汉化工作步骤节点文本未变时 O(1) 
   }
 });
 
-// =========================================================================
-// 2. meter-step-translator.js: 并发 Single-Flight 合并 + 模板/原文 LRU 缓存 + 实体保护
-// =========================================================================
 test('2. meter-step-translator: 并发相同/相似短语 Single-Flight 合并、LRU 命中且 100% 保留路径/标识符/命令名', async () => {
   stepTranslator.clearWorkStepsTranslationCacheForTest();
 
   try {
-    // 2.1 技术实体保护覆盖路径、代码标识符、npm 脚本与 CLI 命令名
     const techLine = 'Run npm run build:renderer to update syncModalMount in src/renderer/host-settings.js and verify host_settings_nav';
     const { maskedText, tokens } = stepTranslator.maskTechnicalTokens(techLine);
     for (const expectedTok of ['npm', 'build:renderer', 'syncModalMount', 'src/renderer/host-settings.js', 'host_settings_nav']) {
@@ -244,7 +226,6 @@ test('2. meter-step-translator: 并发相同/相似短语 Single-Flight 合并�
     }
     assert.match(maskedText, /ACVTK0X/);
 
-    // 2.2 并发 5 个相同英文短语同时请求 -> Single-Flight 合并为 1 次上游翻译请求
     let transportCalls = 0;
     const delayedTransport = async ({ channel, maskedTexts }) => {
       if (channel !== 'gtx') return { ok: false, error: 'only_gtx_in_test' };
@@ -283,7 +264,6 @@ test('2. meter-step-translator: 并发相同/相似短语 Single-Flight 合并�
     assert.equal(statsAfterConcurrent.inFlightCount, 0, '并发请求完成后 inFlightByKey 必须清零无泄漏');
     assert.equal(statsAfterConcurrent.singleFlightCoalesced, 4, '其余 4 路并发应走 Single-Flight 合并');
 
-    // 2.3 相似短语（仅文件路径与代码标识符不同）应 0ms 命中模板 LRU 缓存，不发新网络请求且精准保留新实体
     const phraseB = 'Inspect lib/meter-step-translator.js and verify translateWorkStepsBatchAsync with npm test';
     const resB = await stepTranslator.translateWorkStepsBatchAsync(
       { texts: [phraseB], targetLang: 'zh-CN' },
@@ -303,9 +283,6 @@ test('2. meter-step-translator: 并发相同/相似短语 Single-Flight 合并�
   }
 });
 
-// =========================================================================
-// 3. live-i18n.js: 有界 LRU 缓存命中与单条淘汰
-// =========================================================================
 test('3. live-i18n: buildRuntimeI18nBundle 有界 LRU 缓存复用与单条淘汰（不整表清空）', () => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-w4c-live-i18n-'));
@@ -313,7 +290,6 @@ test('3. live-i18n: buildRuntimeI18nBundle 有界 LRU 缓存复用与单条淘�
     const runtimePath = path.join(ROOT, 'i18n', 'i18n-runtime.js');
     const baseDictPath = path.join(ROOT, 'i18n', 'zh-CN.json');
 
-    // 连续两次使用相同默认词典与配置，第二次直接命中 bundle LRU
     const b1 = liveI18n.buildRuntimeI18nBundle({
       dictPath: baseDictPath,
       runtimePath,
@@ -329,7 +305,6 @@ test('3. live-i18n: buildRuntimeI18nBundle 有界 LRU 缓存复用与单条淘�
     assert.equal(st1.bundleHits, 1);
     assert.equal(st1.assetStatHits, 1, '稳定文件二次调用应走 stat 指纹 LRU 命中，跳过重复读盘');
 
-    // 写入超过 BUNDLE_CACHE_LIMIT 个独立小词典，验证有界 LRU 单条淘汰且保留热点项
     const limit = liveI18n.BUNDLE_CACHE_LIMIT;
     for (let i = 0; i < limit + 3; i++) {
       const p = path.join(tmpDir, `dict-${i}.json`);
@@ -339,7 +314,6 @@ test('3. live-i18n: buildRuntimeI18nBundle 有界 LRU 缓存复用与单条淘�
         runtimePath,
         chineseConfig: { enabled: true, language: 'zh-CN', brandTitle: 'english' }
       });
-      // 中途刷新热点 b1，使其保持在 LRU 尾部不被淘汰
       if (i === Math.floor(limit / 2)) {
         liveI18n.buildRuntimeI18nBundle({
           dictPath: baseDictPath,
@@ -357,14 +331,10 @@ test('3. live-i18n: buildRuntimeI18nBundle 有界 LRU 缓存复用与单条淘�
   }
 });
 
-// =========================================================================
-// 4. host-settings.js & host-settings-nav-align.js: 观察器 rAF 微批降噪、幂等短路、微过渡与门禁红线
-// =========================================================================
 test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫、外部噪声过滤与 reduced-motion 遵守', () => {
   const hostSettingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'host-settings.js'), 'utf8');
   const navAlignCss = navAlign.buildAlignedHostSettingsNavCss();
 
-  // 4.1 静态门禁红线核验
   assert.equal(hostSettingsSrc.includes('opacity: 0.72'), false, '严禁给原生未选中设置项加 opacity: 0.72');
   assert.equal(navAlignCss.includes('opacity: 0.72'), false, 'nav-align CSS 严禁包含 opacity: 0.72');
   assert.equal(navAlign.hasForbiddenNavBoldOverride(navAlignCss), false, '严禁出现 font-weight >= 600 加粗覆盖');
@@ -378,7 +348,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
     assert.equal(navAlignCss.toLowerCase().includes(banned.toLowerCase()), false, `nav-align CSS 不得包含禁用词 ${banned}`);
   }
 
-  // 4.2 构建可控轻量 DOM + rAF + MutationObserver 沙盒运行真实 createHostSettingsController
   let docQsaCount = 0;
   let rafQueue = [];
   let rafSeq = 0;
@@ -565,7 +534,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   doc.documentElement.appendChild(doc.head);
   doc.documentElement.appendChild(doc.body);
 
-  // 搭建宿主设置弹窗 + 外部聊天容器
   const chatOutside = doc.createElement('div');
   chatOutside.id = 'chat-stream-outside';
   doc.body.appendChild(chatOutside);
@@ -708,7 +676,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   const perfAfterFirst = ctrl.getPerfStatsForTest();
   assert.equal(perfAfterFirst.fullScanCount, 1);
 
-  // 1) 连续 10 次幂等调用 syncModalMount() -> 全部走 O(1) 快速短路，零新增 fullScan 与零新增 document.querySelectorAll
   for (let i = 0; i < 10; i++) {
     assert.equal(ctrl.syncModalMount(), true);
   }
@@ -717,7 +684,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   assert.equal(perfAfterIdempotent.fastShortCircuitCount, 10, '10 次幂等调用必须全部走快速短路');
   assert.equal(docQsaCount, qsaAfterFirstMount, '幂等短路期间不得产生任何全文档 querySelectorAll');
 
-  // 2) 弹窗外部高频流式 DOM 突变 -> 直接降噪忽略，不调度 rAF 同步
   const bodyObserver = observers[0];
   assert.ok(bodyObserver && bodyObserver.active);
   const streamChunk = doc.createElement('span');
@@ -728,7 +694,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   assert.equal(rafQueue.length, 0, '设置弹窗外部的流式输出 DOM 变更不得调度设置页重扫');
   assert.ok(ctrl.getPerfStatsForTest().observerIgnoredOutsideCount >= 2);
 
-  // 3) 弹窗内部高频连续 15 次突变 -> rAF 微批合并为单次帧同步，且该次同步走 O(1) 快速短路
   const innerMutationBatch = Array.from({ length: 15 }, () => ({
     type: 'childList',
     target: nativeBody,
@@ -748,7 +713,6 @@ test('4. host-settings: 观察器 rAF 微批合并、幂等 O(1) 短路零重扫
   assert.equal(perfAfterRaf.fastShortCircuitCount, 11);
   assert.equal(docQsaCount, qsaBeforeRaf, 'rAF 幂等短路不得再扫全文档 querySelectorAll');
 
-  // 4) 切页轻量 GPU 微过渡 + prefers-reduced-motion 遵守
   reducedMotion = false;
   assert.equal(ctrl.activateHostPage({ page: 'settings' }), true);
   assert.equal(ctrl.getPageHost().getAttribute('data-ag-hs-entering'), 'true', '常规模式下切入插件页应触发轻量 GPU 进入微过渡');

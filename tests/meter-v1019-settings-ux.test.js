@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * 设置页全量交互合理性专项测试
- * 覆盖：
- * 1. 压缩与内核：顶部无重复压缩进度卡片、Auto 智能审批护栏状态与禁用联动、回答规则无重复数字前缀、
- *    应用并重启语言服务与旁置立即重启语言服务按钮、自动压缩阈值内嵌 % 单位、免 TUN 待重启客户端按钮、安装路径自动探测态置灰
- * 2. 面板与顶栏 & 侧栏与对话：合并右上角用量呈现单一控件、全量父子从属置灰联动
- * 3. 视觉与预测：打字预测光效与动态光学背景关闭默认折叠/开启自动展开、保留迎接界面彩色 Logo 常驻独立可点、搜索直达自动展开
- * 4. 语言与关于 & 账号与额度 & 模型设置：当前已生效客户端语言置灰、移除重复 autoSwitchTarget 下拉框、阈值 % 单位、保存脏检测与待重启按钮
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -90,7 +80,6 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   const hostGuardSrc = fs.readFileSync(path.join(ROOT, 'lib', 'host-guard.js'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
 
-  // 1.1a 自定义目录宿主路径自动探测闭环（process.resourcesPath & host-guard-state.json & 默认进入首屏自动刷新）
   assert.match(MAIN_SRC, /activeSub === 'visual'\)\s*\{[\s\S]{0,650}return;\s*\}[\s\S]{0,260}refreshHostInstallPathStatus\(\)/, '首次进入 Context Viewer 默认首屏必须主动刷新宿主安装路径状态');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-r2-hostpath-'));
   try {
@@ -119,7 +108,6 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 1.1b 免 TUN 状态文案与 host-guard 说明无空心句号。与全角分号；
   for (const key of ['mod.proxy.descActive', 'mod.proxy.descPendingRestart', 'mod.proxy.descPendingOff', 'mod.proxy.descOn', 'mod.proxy.descOff']) {
     const line = i18nSrc.split(/\r?\n/).find((l) => l.includes(`'${key}':`));
     assert.ok(line, `必须存在词条 ${key}`);
@@ -127,12 +115,10 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   }
   assert.equal(/安全窗口自动备份新版并恢复已启用插件；/.test(hostGuardSrc), false, 'host-guard note 不得含全角分号');
 
-  // 1.2 动态光学背景：极光限定时长父子从属置灰
   assert.match(DYNAMIC_BG_SRC, /const durSecDisabled = disabledSubs \|\| cfg\.dynamicBgThinkingDurationMode !== 'fixed_seconds';/);
   assert.match(DYNAMIC_BG_SRC, /durSecRow\.classList\?\.toggle\?\.\('is-sub-disabled', durSecDisabled\);/);
   assert.match(DYNAMIC_BG_SRC, /const sliderDisabled = sp\.key === 'dynamicBgThinkingDurationSec' \? durSecDisabled : disabledSubs;/);
 
-  // 1.3 账号与额度：允许切入的候选账号去冒号 + 0 候选预警胶囊
   const candLine = i18nSrc.split(/\r?\n/).find((l) => l.includes("'accounts.candidatesLabel':"));
   assert.ok(candLine, '必须存在 accounts.candidatesLabel');
   assert.equal(/[:：]'\s*[,}]/.test(candLine), false, `accounts.candidatesLabel 末尾不得带冒号: ${candLine}`);
@@ -140,7 +126,6 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   assert.match(CONTEXT_UI_SRC, /id="ag-ac-cand-status-pill" class="ag-ns-pill"/);
   assert.match(CONTEXT_UI_SRC, /candStatusPill\.className = 'ag-ns-pill is-warn';/);
 
-  // 1.4 宽屏双列 Token 与费用卡片防第 4 行截字（v1.0.26 起已进一步上调至 >= 220px）
   const tbMatches = [...fspSrc.matchAll(/\['token-breakdown',\s*(\d+)\]/g)].map((m) => Number(m[1]));
   assert.ok(tbMatches.length >= 2 && tbMatches.every((h) => h >= 220), `M/L 档位 token-breakdown 高度必须 >= 220px 防截字 (actual=${tbMatches.join(',')})`);
   assert.match(fspSrc, /h <= 230 \? 54 : 64|compactTokH \? 42 : 58/, '紧凑高度下 scopeH 必须收紧至 <= 54px 确保 4 行零裁切');
@@ -152,7 +137,6 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
   const auxQs = require('../src/renderer/aux-quick-switch.js');
 
-  // 1. 设置弹窗全部 5 个插件页标记 data-native-scrollbar="true" 阻断宿主 overlay-scrollbar 双滚动条，且无冲突 scrollbar-width: thin / scrollbar-gutter: stable
   const nativeSbMatches = HOST_SETTINGS_SRC.match(/setAttribute(?:\?\.)?\('data-native-scrollbar', 'true'\)/g) || [];
   assert.ok(nativeSbMatches.length >= 6, `全部 5 个插件设置页与激活呈现都必须设置 data-native-scrollbar="true"，实际=${nativeSbMatches.length}`);
   assert.equal(/scrollbar-gutter:\s*stable/.test(HOST_SETTINGS_SRC), false, '插件设置页不得使用 scrollbar-gutter: stable 制造外侧空槽');
@@ -161,7 +145,6 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   assert.match(HOST_SETTINGS_SRC, /function markRightPaneAncestorsAndSuppressOverlaySbs\(/, '必须包含动态标记右栏中间层并压平残留右栏 overlay-scrollbar 的清理逻辑');
   assert.match(HOST_SETTINGS_SRC, /data-ag-cm-pane-ancestor/, '必须对 activeSplitRow 与 activeContentPane 之间的中间滚动层做精确标记并在还原时无损移除');
 
-  // 2. 全主题右上角零色差融合、2.40.0 并排三栏完整宿主保留与 46px 顶栏齐平
   assert.match(MAIN_SRC, /html\[data-ag-aux-panel-open="true"\]:not\(\.ag-dynbg-active\)(?::not\(\[data-ag-browser-hole-active="true"\]\))?\s+\.agy-sheet/, '常规深浅色辅助栏开启态必须统一 .agy-sheet 顶栏背景色（并在浏览器挖洞态自动排除防黑屏）');
   assert.match(MAIN_SRC, /\[data-testid="window-controls-reserve"\]/, '必须消融宿主右上角 window-controls-reserve 实心矩形背景');
   assert.match(MAIN_SRC, /\[data-testid="custom-window-controls"\]/, '必须透明化 custom-window-controls 常态底色');
@@ -177,7 +160,6 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   assert.match(colorsSrc, /data-ag-aux-panel-open/, '原生 WCO 标题栏覆盖色在辅助栏开启态下必须优先跟随 --ag-host-chat-bg');
   assert.match(stylesSrc, /\.dock-aux-context-bar\[data-aux-top-aligned="true"\]\s*\{[\s\S]{0,200}height:\s*46px;/, '并排三栏与单插件态顶栏必须上提至 46px 与左侧主会话顶栏齐平');
 
-  // 3. 单栏态隐藏 [互换]，三栏并排态自动显示 [互换]
   const createEl = (tag) => {
     const attrs = new Map();
     const classes = new Set();
@@ -237,7 +219,6 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   assert.equal(swapBtn.disabled, false, '进入三栏并排态互换按钮必须可用');
   qsCtrl.destroy();
 
-  // 4. 预设栏 [?] 紧凑按钮、空闲筛选栏去长句与 Shadow DOM 内部全面消除 scrollbar-width: thin
   assert.match(fspSrc, /class="fsp-gbtn fsp-gbtn-icon/, '布局说明按钮必须精简为紧凑 [?] 图标胶囊并带完整 aria-label 与 title');
   assert.equal(fspSrc.includes('fsp-idle-hint'), false, 'full-session-panel.js 不得在空闲筛选栏输出常驻长句 .fsp-idle-hint');
   for (const rel of [

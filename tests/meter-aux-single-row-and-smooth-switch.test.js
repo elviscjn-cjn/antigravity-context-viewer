@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 工单 [PRO-3189] 专项回归测试（真实 Headless Chromium + 源码契约）：
- * 1. 右侧完整面板顶栏彻底单排合一（#dock-aux-context-bar 内合并 [标签页|并排] 与 [创世铭牌/Star|Issue|PR|精简]，
- *    隐藏下方重复 .panel-header-bar 与重复 #btn-github-repo，580px / 460px / 360px 三档自适应严格单排不折行）；
- * 2. 并排多栏 260px 极窄主对话列下，四视角条 (#ag-om-session-tabs) 严格钳制在对话列内不越界、首行对话零遮挡，
- *    且悬浮上下文百分比圆环 (#ctx-radial-orb) 缩小避让不压输入框；
- * 3. 精简 -> 完整切换在宿主点击 toggle-aux-sidebar 下一帧才插入原生右栏时，仅执行 1 次 ShadowDOM 挂载
- *    （零 fallback->native 二次搬家，绝不落入浮动覆盖对话面板的 popover/overlay 态），且次屏卡片开启 content-visibility: auto；
- * 4. 顶栏切换按钮 #ag-overview-mode-toggle-btn 在 data-guide-highlight="true"、:focus、data-active="true" 等全状态下
- *    100% 零蓝色/彩色标识与发光边框，点击后自动 blur 释放焦点只换图标。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -393,7 +382,6 @@ test('2. 右侧 aux 顶栏彻底单排合一：580px / 460px / 360px 三档宽�
       assert.ok(Math.abs(it.height - 24) <= 0.6, `[${s.width}px] 控件 ${it.id} 高度必须统一为 24px，实际=${it.height}px`);
     }
   }
-  // 验证 compact 与 tight 档自适应文案精简
   const sCompact = samples.find((x) => x.width === 460);
   const sTight = samples.find((x) => x.width === 360);
   assert.ok(sCompact.items.find((x) => x.id === 'ag-star-corner-pill').visibleText.includes('NO.3278'), `460px compact 档创世铭牌应精简为 ✦ NO.3278: ${JSON.stringify(sCompact.items)}`);

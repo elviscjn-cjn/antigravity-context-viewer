@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * Antigravity 2.38.0 三层滑动分栏对齐与面板最大化解锁回归测试
- * 覆盖：
- * 1. 双层嵌套 data-side-panel-focus-scope 向上定位原生标签栏与面板主体
- * 2. 外层右槽定宽 (data-ag-aux-sized="true") 时，非插件原生标签页内层 [data-split-sized] 同步 100% 贴齐右缘（消除右侧黑洞）
- * 3. 点击侧边栏切换并触发面板最大化 (data-side-panel-maximized="true" / data-split-overlaid="true") 时，解除外层右槽残留 max-width 锁死并铺满 100% 视口宽度
- * 4. 构建产物 meter-renderer.js 最大化守卫、靶向属性观察器与交互监听完整性
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -278,7 +269,6 @@ test('real browser geometry: 2.38.0 three-layer split has zero right void when d
   });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-  // Wait for fixture DOM
   await cdp.evaluate(`new Promise((resolve, reject) => {
     const start = Date.now();
     const poll = () => {
@@ -289,7 +279,6 @@ test('real browser geometry: 2.38.0 three-layer split has zero right void when d
     poll();
   })`);
 
-  // 1) Unmaximized docked state: inner [data-split-sized] must expand from 308px to 533px (zero right void)
   const dockedGeom = await cdp.evaluate(`(() => {
     const outer = document.getElementById('right-slot').getBoundingClientRect();
     const inner = document.getElementById('inner-sized').getBoundingClientRect();
@@ -299,8 +288,6 @@ test('real browser geometry: 2.38.0 three-layer split has zero right void when d
   assert.equal(Math.round(dockedGeom.innerWidth), 533, 'Inner [data-split-sized] must match outer 533px slot width with zero right void');
   assert.equal(Math.round(dockedGeom.outerRight - dockedGeom.innerRight), 0);
 
-  // 2) Maximized state (Host sets absolute + right:0 + width:100%, leaving plugin max-width:533px behind):
-  // CSS guard must unlock outer slot to full 1024px viewport width
   const maxGeom = await cdp.evaluate(`(() => {
     const sheet = document.getElementById('sheet');
     const left = document.getElementById('left-slot');

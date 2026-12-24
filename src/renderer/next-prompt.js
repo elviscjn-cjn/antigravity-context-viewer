@@ -1,7 +1,3 @@
-  // =========================================================================
-  // 下一句预测控制器（输入框内浅色内联预览、多轮可复用、真编辑器 Tab 填入与保护门禁）
-  // =========================================================================
-
   let nextPromptEnabled = (() => {
     try {
       if (typeof localStorage !== 'undefined') {
@@ -78,7 +74,6 @@
     }
   }
 
-  // The bundle initializes the typing predictor after this module.
   let nextPromptVoice;
   function getNextPromptVoice() {
     return nextPromptVoice ??= globalThis.AGTypingPredictor?.createVoiceGuard?.();
@@ -102,10 +97,8 @@
     isComposing: false,
     attemptedTurnKeys: new Set(),
     lastDiagnostics: null,
-    // 按 Tab 接受后的点阵组字：{ text, routeId, composer, controller }，组完才写入草稿
     accepting: null,
     tabHintEl: null,
-    // 脱敏诊断：最近 30 条（入口、会话前 8 位、阶段、原因、模型、耗时、候选是否出现），不含对话正文
     diagLog: [],
     metrics: {
       shownCount: 0,
@@ -135,10 +128,6 @@
     } catch { }
   }
 
-  /**
-   * 预测请求用的模型：宿主生成接口只认模型目录里的别名（MODEL_PLACEHOLDER_*），模型名会被当成 MODEL_UNSPECIFIED 拒绝。
-   * 依次取：当前账号额度目录里有余量的 Gemini Flash 低档别名 → 任一有余量的 Gemini 低档别名 → 当前会话最近一次请求的模型别名。
-   */
   function resolveNextPromptModelAlias() {
     try {
       const pools = Array.isArray(lastComputedQuotaView?.pools) ? lastComputedQuotaView.pools : [];
@@ -327,14 +316,9 @@
     return false;
   }
 
-  /**
-   * 判定节点是否属于对话流内嵌工具交互卡片（如 ask_question 多选问答卡片的第 4 项自定义输入槽）
-   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
-   */
   function isInlineConversationToolCardInput(node) {
     if (!node || node.nodeType !== 1) return false;
     try {
-      // 1) 位于对话消息回合或显式问答/审批/工具卡片语义容器内部（跳过侧聊主容器壳本身）
       let scan = node;
       let depth = 0;
       while (scan && scan.nodeType === 1 && depth < 14) {
@@ -357,7 +341,6 @@
         depth += 1;
       }
 
-      // 2) 结构特征兜底：所在局部卡片内含多个单选/多选选项行或编号选项 + 跳过/继续按钮，且不含主会话模型/模式底栏
       let cur = node;
       let hops = 0;
       while (cur && cur.nodeType === 1 && hops < 8) {
@@ -421,7 +404,6 @@
   function isHostNativeCompletionOpen(editor) {
     try {
       if (!editor) return false;
-      // 空框追问场景绝无 @ / 补全菜单，100% 不误杀 Tab
       const draft = readEditorDraftText(editor);
       if (!draft || draft.trim() === '') return false;
       if (!/(?:^|\s)[@/][^\s]*$/.test(draft)) return false;
@@ -588,7 +570,6 @@
             relevant = true;
             break;
           }
-          // 聊天消息流内部变动 O(1) 跳过，绝不反复读取输入框文本或扫描全部按钮
           if (isNextPromptChatTargetOutsideEditorFast(tgt, editor, composer)) continue;
           if (rec.type === 'attributes') {
             if (tgt.nodeType === 1 && (tgt.tagName === 'BUTTON' || tgt.getAttribute?.('role') === 'button')) {
@@ -623,17 +604,14 @@
       nextPromptState.inFlight = false;
     }
     nextPromptState.suggestion = '';
-    // B 点阵组字：IME、输入、切换、失焦、旧请求、编辑器卸载都会走到这里，必须取消动画并清掉标记
     try { nextPromptState.particleComposer?.cancel?.(); } catch { }
     nextPromptState.particleComposer = null;
     nextPromptState.particleText = '';
     if (nextPromptState.ghostTextEl) {
-      // 不要清空 ghostEl.textContent 导致子节点销毁，只清空专用文本子节点确保连续多轮复用
       nextPromptState.ghostTextEl.textContent = '';
       nextPromptState.ghostTextEl.classList?.remove?.('ag-np-particle-pending');
     }
     if (nextPromptState.ghostEl) {
-      // 0ms 瞬时消隐：立即剥离入场态并标记 dismissed，避免 transition 拖尾导致与用户输入首字重叠
       nextPromptState.ghostEl.classList?.remove?.('ag-np-entering');
       nextPromptState.ghostEl.classList?.remove?.('ag-np-visible');
       nextPromptState.ghostEl.classList?.add?.('ag-np-dismissed');
@@ -770,7 +748,6 @@
     if (activeEl && activeEl !== document.body && isOtherEditableInputEl(activeEl, targetEditor)) return false;
     if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
     if (hasVisibleBlockingModalOverlay()) return false;
-    // 空框追问场景 100% 无视任何原生补全菜单判定（空框未输入 @ / 绝无补全菜单）
     return true;
   }
 
@@ -791,7 +768,6 @@
     const text = nextPromptState.suggestion;
     let targetComp = composer || nextPromptState.composerEl;
     if (!text) return false;
-    // 抗宿主局部重绘：若原缓存 composer 已断连或不含连接中的编辑器，实时重解析真实主会话 composer
     if (!targetComp || targetComp.isConnected === false || !resolveComposerEditorEl(targetComp)) {
       targetComp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
       if (targetComp) nextPromptState.composerEl = targetComp;
@@ -801,7 +777,6 @@
     if (!editor || editor.isConnected === false) return false;
     nextPromptState.editorEl = editor;
     const beforeDraft = readEditorDraftText(editor);
-    // 严格保护已有草稿不被覆盖
     if (beforeDraft.trim() !== '') {
       dismissNextPromptSuggestion(true);
       return false;
@@ -812,7 +787,6 @@
     };
     try {
       editor.focus?.({ preventScroll: true });
-      // 写入前先强制将选区折叠并锚定到目标编辑器末尾，避免外部非折叠选区导致 execCommand 失败或误选中
       placeCaretAtEnd(editor);
       if (typeof editor.value === 'string') {
         const proto = Object.getPrototypeOf(editor);
@@ -820,7 +794,6 @@
         if (desc && typeof desc.set === 'function') desc.set.call(editor, text);
         else editor.value = text;
       } else {
-        // 跨引擎 / 热重载 260ms 幂等防重锁
         try {
           const guardRoot = typeof window !== 'undefined' ? window : globalThis;
           const nowTs = Date.now();
@@ -833,8 +806,7 @@
             guardRoot.__agLastTabPredictAccept = { editor, text, at: nowTs };
           }
         } catch { }
-        // Lexical 受控编辑器优先走无 DOM 污染的 ClipboardEvent('paste')，避免 execCommand 直接改 DOM 触发 MutationObserver 洗空抖动与下一帧补写双响；
-        // 普通裸 contenteditable 未拦截 paste 时 0ms 同步无缝走 execCommand('insertText') -> beforeinput -> DOM 兜底。
+
         let applied = false;
         let asyncFrameworkClaimed = false;
         const isLexicalHost = editor.getAttribute?.('data-lexical-editor') === 'true';
@@ -933,7 +905,6 @@
         nextPromptState.metrics.acceptedCount += 1;
         nextPromptState.metrics.lastAcceptedText = text;
         dismissNextPromptSuggestion(true);
-        // 触发非阻塞晶化采纳扫光反馈（若可用）
         try {
           if (typeof typingFxCtrl !== 'undefined' && typingFxCtrl && typeof typingFxCtrl.triggerAcceptSweep === 'function') {
             const afterCaret = typingFxCtrl.getCaretSnapshot?.(editor) || null;
@@ -942,7 +913,6 @@
         } catch { }
         return true;
       }
-      // textarea / input：原生 value 写入后派发 input，让宿主同步状态
       try {
         if (typeof editor.dispatchEvent === 'function') {
           editor.dispatchEvent(typeof InputEvent === 'function'
@@ -974,7 +944,6 @@
     try { nextPromptState.ghostEl?.removeAttribute?.('data-ag-np-accepting'); } catch { }
   }
 
-  // 按 Tab 接受：0ms 立即同步将预测文字原子写入编辑器并聚焦句尾，彻底消除粒子动画延迟期间被宿主重绘/路由抖动/快速回车吞字的风险
   function resolveComposerStageEl(composer, ghost) {
     try {
       const box = composer?.closest?.('[class*="rounded"]') || composer;
@@ -1009,7 +978,6 @@
       dismissNextPromptSuggestion(false);
       return;
     }
-    // 防止与统一打字预测引擎的双幽灵层重叠冲突
     try {
       if (typeof typingPredictorCtrl !== 'undefined' && typingPredictorCtrl && typeof typingPredictorCtrl.dismiss === 'function') {
         typingPredictorCtrl.dismiss('legacy_next_prompt_shown');
@@ -1023,7 +991,6 @@
     ensureNextPromptStyles();
     const anchorParent = editor.parentElement || composer;
     anchorParent.classList?.add?.('ag-np-inline-host');
-    // 仅在父容器原本为 static 定位时补 position: relative，避免覆写宿主的 absolute/fixed/sticky 吸底定位
     try {
       const anchorPos = typeof window?.getComputedStyle === 'function'
         ? String(window.getComputedStyle(anchorParent)?.position || '').trim().toLowerCase()
@@ -1061,7 +1028,6 @@
       nextPromptState.ghostEl = ghost;
       nextPromptState.ghostTextEl = textSpan;
     }
-    // 候选返回后只显示可读的浅色建议与左侧「Tab 填入」提示；点阵只在按 Tab 接受时播放
     textSpan.textContent = suggestionText;
     if (nextPromptState.tabHintEl) nextPromptState.tabHintEl.hidden = false;
     ghost.removeAttribute?.('data-ag-np-accepting');
@@ -1078,7 +1044,6 @@
       ghost.classList?.remove?.('ag-np-visible');
       ghost.classList?.add?.('ag-np-entering');
     }
-    // 先取消 hidden 再同步几何，确保多行折行后的 scrollHeight 可精确测量并自动撑高编辑器
     ghost.hidden = false;
     syncInlineGhostGeometry(ghost, editor, anchorParent);
     if (!reduceMotion && typeof requestAnimationFrame === 'function') {
@@ -1232,11 +1197,6 @@
     return false;
   }
 
-  /**
-   * 无副作用提取对话消息正文：
-   * 在不修改真实 DOM 的前提下跳过思考耗时、轮次脚注、系统工具栏及代码块折叠按钮等噪声子树，
-   * 并剥离宿主屏幕阅读器前缀与纯时间戳文本。
-   */
   function extractCleanTurnMessageText(node, role = '') {
     if (!node) return '';
     const collectText = (cur, isRoot) => {
@@ -1341,8 +1301,6 @@
 
       if (!convRoot || typeof convRoot.querySelectorAll !== 'function') return [];
 
-      // 1. 优先按文档顺序查询语义消息节点，兼容 Antigravity 2.41.1 (user-message / agent-response) 与旧版气泡属性
-      //    仅从尾部倒序抽取有界窗口（最多 32 个有效节点），彻底避免在 1,758+ 步超长对话中全量读取所有历史气泡 .textContent
       const rawSemanticNodes = convRoot.querySelectorAll(NEXT_PROMPT_SEMANTIC_TURN_SELECTOR) || [];
       const TAIL_NODE_WINDOW = 20;
       const tailCandidatesRev = [];
@@ -1357,7 +1315,6 @@
 
       if (tailCandidatesRev.length > 0) {
         const tailCandidates = tailCandidatesRev.reverse();
-        // 嵌套父子节点去重：仅保留最外层语义消息节点，避免重复提取
         const matchedSet = new Set(tailCandidates);
         const topLevelNodes = tailCandidates.filter(n => {
           let parent = n.parentElement;
@@ -1380,11 +1337,9 @@
             out.push({ role, sourceType: role, text, status: 'completed' });
           }
         }
-        // 保持语义准确性：即便最后一条是 role:'user'（助手尚未产出回复）也原样返回，由上游与后端正确拦截不预测
         return out.slice(-6);
       }
 
-      // 2. 兜底：仅当上述语义选择器 0 命中时，沿宿主系统工具栏安全回溯最新助手回复与前方用户消息
       const toolbars = Array.from(convRoot.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || [])
         .filter(tb => tb && !tb.closest?.('#ag-context-meter') && (isSubagentContainer || !tb.closest?.('[data-testid="side-question-tab-conversation"]')));
       if (toolbars.length > 0) {
@@ -1402,7 +1357,6 @@
             continue;
           }
           if (prev.querySelector?.('[data-testid="cascade-system-message-toolbar"]')) {
-            // 已经触及上一轮工具栏边界，停止回溯防止跨轮错配
             break;
           }
           const explicitRole = resolveTurnMessageRole(prev);
@@ -1411,7 +1365,6 @@
           } else if (explicitRole === 'user') {
             if (!uTxt) uTxt = extractCleanTurnMessageText(prev, 'user');
           } else {
-            // 无显式 testid 时：离 toolbar 最近的上方正文块归为 assistant，再往上一块才归为 user
             const candidate = extractCleanTurnMessageText(prev, aTxt ? 'user' : 'assistant');
             if (candidate) {
               if (!aTxt) aTxt = candidate;
@@ -1452,14 +1405,12 @@
     const canUseTimeline = doesGlobalSessionDataMatchScope(scope, tlId);
 
     if (canUseTimeline) {
-      // 0. 优先读取已校验归属的后端 timeline 最新精简对话轮次
       const recentTlTurns = Array.isArray(state.sessionTimeline?.recentConversationTurns)
         ? state.sessionTimeline.recentConversationTurns
         : [];
       if (recentTlTurns.length > 0 && recentTlTurns.some(tr => tr && tr.role === 'assistant' && tr.text)) {
         return recentTlTurns.slice(-8);
       }
-      // 1. 其次读取结构化 rawSteps
       const rawSteps = Array.isArray(state.sessionTimeline?.rawSteps) ? state.sessionTimeline.rawSteps : [];
       if (rawSteps.length > 0) {
         const fromSteps = [];
@@ -1498,7 +1449,6 @@
         }
         if (fromSteps.length > 0) return fromSteps.slice(-8);
       }
-      // 2. 兼容已带明确 role/text 的 turns 列表
       const timelineTurns = Array.isArray(state.sessionTimeline?.turns) && state.sessionTimeline.turns.length > 0
         ? state.sessionTimeline.turns
         : (Array.isArray(state.timelineData?.turns) ? state.timelineData.turns : []);
@@ -1515,7 +1465,6 @@
       }
     }
 
-    // 3. 回退到当前输入框所属局部 DOM 容器（严格绑定容器，绝不跨分屏或读 document.body）
     const domTurns = extractTurnsFromVisibleConversationDom({
       editorEl: opts?.editorEl || null,
       composerEl: opts?.composerEl || null,
@@ -1523,7 +1472,6 @@
     });
     if (domTurns.length > 0) return domTurns;
 
-    // 4. 仅当 state.latest 明确属于当前会话时才允许兜底
     const latestId = String(
       state.latest?.cascadeId
       || state.latest?.conversationId
@@ -1636,7 +1584,6 @@
       if (!nextPromptState.suggestion) return;
       const ghost = nextPromptState.ghostEl;
       if (!ghost || ghost.hidden) return;
-      // 抗宿主 React 局部重绘：若缓存的 composerEl/editorEl 已断连，立即实时重解析真实主会话 composer
       let comp = nextPromptState.composerEl;
       let editor = comp && comp.isConnected !== false ? resolveComposerEditorEl(comp) : null;
       if (!comp || comp.isConnected === false || !editor || editor.isConnected === false) {
@@ -1656,7 +1603,6 @@
         return;
       }
       const inIme = Boolean(e.isComposing || e.keyCode === 229 || nextPromptState.isComposing);
-      // 用户开始手动打字或触发 IME 首键时，0ms 瞬时消隐幽灵字零重叠
       const isDirectTypingKey = !e.ctrlKey && !e.metaKey && !e.altKey
         && ((typeof e.key === 'string' && e.key.length === 1) || e.key === 'Process' || inIme);
       if (isDirectTypingKey) {
@@ -1698,7 +1644,6 @@
         nextPromptState.metrics.lastAcceptedText = '';
       }
     };
-    // 升级至最顶层 window 捕获阶段拦截 keydown（无 window.addEventListener 时回退 document），确保先于宿主一切快捷键与浏览器默认焦点移动抢占 Tab
     const keyTarget = (typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : document;
     document.addEventListener('compositionstart', onCompStart, true);
     document.addEventListener('compositionend', onCompEnd, true);
@@ -1729,7 +1674,6 @@
 
   async function maybeRequestNextPromptPrediction(opts = {}) {
     if (state.disposed) return { skipped: true, reason: 'disposed' };
-    // 当统一智能续写预测引擎已启用且本次为自动轮询触发时，收口至统一引擎避免双层幽灵字与重复请求
     if (
       (opts.source === 'poll-final' || opts.source === 'scan-done')
       && opts.force !== true
@@ -1971,7 +1915,6 @@
         }
       }
 
-      // 异步到达严格核对：会话切换 / 新轮开始 / 后端返回会话号不一致 / 输入框已填草稿 / 开关关闭，必须丢弃旧建议
       if (state.disposed || reqSeq !== nextPromptState.seq || (!nextPromptEnabled && opts.force !== true)) {
         return { skipped: true, stale: true, reason: 'superseded_or_disposed' };
       }
@@ -2010,7 +1953,6 @@
       const sug = String(res?.suggestion || '').trim();
       if (!res?.ok || !sug) {
         const failReason = res?.reason || res?.error || 'empty';
-        // 若首次触发时尚未落盘助手正文，允许同一轮次在后续新读数到来时受控补试 1 次，防止永久锁死
         const isTransientMissing = failReason === 'missing_assistant_reply' || failReason === 'missing_real_user_turn' || !res?.ok;
         if (isTransientMissing && !nextPromptState._retriedTurnKeys?.has?.(turnKey)) {
           if (!nextPromptState._retriedTurnKeys) nextPromptState._retriedTurnKeys = new Set();

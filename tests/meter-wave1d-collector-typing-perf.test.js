@@ -518,7 +518,6 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
   const sess = ctrl.getSessionForTest(editor);
   assert.ok(sess, '应挂载 Lexical 会话');
 
-  // 推进一帧进入新的渲染帧周期，清零计数器测量同帧高频突发事件
   env.stepFrames(1, 16);
   editor.resetBcrCount();
   hostParent.resetBcrCount();
@@ -526,7 +525,6 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
   fxMod.resetFrameGeometryStatsForTest();
   env.opLog.length = 0;
 
-  // 在同一 16ms 渲染帧周期内连续触发 input + selectionchange + keyup + click + 两次预测更新 + refresh
   txt.nodeValue += 'A';
   caretLeft = 198;
   editor.dispatchEvent({ type: 'input' });
@@ -545,7 +543,6 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
   );
   assert.ok(statsSameFrame.domRectCacheHits >= 6, `同帧应产生多次 WeakMap DOMRect 缓存命中，实际 ${statsSameFrame.domRectCacheHits}`);
 
-  // 验证读写分离：单次同步周期内所有 DOMRect 读取均发生在幽灵覆盖层 style 写入之前
   env.opLog.length = 0;
   sess.refresh(false);
   const firstGhostWriteIdx = env.opLog.findIndex((op) => op.kind === 'write' && op.attr === 'ghost-overlay');
@@ -557,13 +554,11 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
     );
   }
 
-  // 跨入下一帧后修改编辑器尺寸：frameReadEpoch 随新帧推进并立即感知新几何
   editor._rect = { left: 100, top: 600, width: 680, height: 44, right: 780, bottom: 644 };
   env.stepFrames(1, 16);
   sess.refresh(false);
   assert.equal(sess.getStateForTest().overlayW, 680, '跨帧后应立即读取最新编辑器宽度');
 
-  // 验证 textarea 镜像测量缓存与局部精确失效（镜像写入只失效 mirror/anchor，不击穿宿主 editor 缓存）
   const ta = env.doc.createElement('textarea');
   ta.value = 'first line';
   ta.selectionStart = 10;
@@ -581,13 +576,11 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
   mirrorState.anchorEl._rect = { left: -99910, top: 4, width: 1, height: 18, right: -99909, bottom: 22 };
   fxMod.bumpFrameReadEpoch(env.win);
 
-  // 先缓存宿主 editor 的同帧 DOMRect
   ctrl.syncTargets();
   editor.resetBcrCount();
   sess.refresh(false);
   const editorReadsBeforeMirrorWrite = editor._bcrCount;
 
-  // 同帧相同文本二次测量：0 镜像写入、0 mirror/anchor getBoundingClientRect
   mirrorState.mirrorEl.resetBcrCount();
   mirrorState.anchorEl.resetBcrCount();
   const mSame1 = fxMod.measureCaretInEditor(ta, edRectTa, env.win, env.doc, mirrorState);
@@ -596,7 +589,6 @@ test('W1-D 1: 打字预测同帧几何测量缓存降次、读写分离顺序与
   assert.equal(mirrorState.mirrorEl._bcrCount, 1, '同帧未改镜像内容时连续测量只读 1 次 mirror DOMRect');
   assert.equal(mirrorState.anchorEl._bcrCount, 1, '同帧未改镜像内容时连续测量只读 1 次 anchor DOMRect');
 
-  // 同帧修改 textarea 文本触发镜像节点写入：精确只失效 mirror/anchor，宿主 Lexical editor 缓存不失效
   ta.value = 'first line updated';
   ta.selectionStart = ta.value.length;
   ta.selectionEnd = ta.value.length;
@@ -648,20 +640,17 @@ test('W1-D 2: 幽灵预测层 GPU 合成微淡入样式、prefers-reduced-motion
   const ghost = sess.ghostOverlayEl;
   const ghostText = ghost.querySelector('[data-ag-typing-fx="ghost-text"]');
 
-  // 1. 验证运行时 CSS 包含 GPU 合成层微淡入与瞬时隐藏规则
   const styleCss = env.doc.getElementById(fxMod.TYPING_PREDICTION_FX_STYLE_TAG_ID).textContent;
   assert.match(styleCss, /@keyframes\s+ag-tfx-ghost-micro-in/);
   assert.match(styleCss, /will-change:\s*transform,\s*opacity/);
   assert.match(styleCss, /data-ag-tfx-instant-hide="true"/);
 
-  // 2. 显示预测时批量应用 GPU 合成层 transform 与 opacity
   ctrl.setInlinePrediction(editor, { text: '帮我检查增量解析游标边界', mode: 'inline', source: 'test' });
   assert.equal(ghost.hidden, false);
   assert.equal(ghostText.textContent, '帮我检查增量解析游标边界');
   assert.equal(ghost.style.transform, 'translate3d(0px, 0px, 0px)');
   assert.equal(ghost.style.opacity, '0.82');
 
-  // 3. IME 组词触发时必须 0ms 瞬时消失（transition: none, opacity: 0, hidden: true, textContent: ''），且 compositionend 后旧预测绝不闪回
   editor.dispatchEvent({ type: 'compositionstart', data: 'j' });
   assert.equal(ghost.hidden, true, 'IME 开始时幽灵层必须同步隐藏');
   assert.equal(ghostText.textContent, '', 'IME 开始时幽灵文本必须清空');
@@ -674,7 +663,6 @@ test('W1-D 2: 幽灵预测层 GPU 合成微淡入样式、prefers-reduced-motion
   assert.equal(ghost.hidden, true, 'IME 组词结束后旧的过期预测文本绝不可残影闪回');
   assert.equal(ghostText.textContent, '');
 
-  // 4. 语音输入进入录音态 / 外部转写首字写入时 0ms 瞬时消失零重叠
   txt.nodeValue = '';
   ctrl.setInlinePrediction(editor, { text: '继续验证存储缓存隔离性', mode: 'followup', source: 'test' });
   assert.equal(ghost.hidden, false);
@@ -685,7 +673,6 @@ test('W1-D 2: 幽灵预测层 GPU 合成微淡入样式、prefers-reduced-motion
   assert.equal(ghost.style.transition, 'none');
   assert.equal(ghost.style.opacity, '0');
 
-  // 5. prefers-reduced-motion: reduce 模式下彻底禁用微淡入动画与位移过渡
   micBtn.removeAttribute('data-state');
   ctrl.setReducedMotionForTest(true);
   ctrl.setInlinePrediction(editor, { text: '无障碍静态即时显示', mode: 'followup', source: 'test' });
@@ -711,7 +698,6 @@ test('W1-D 3: 存储与采集 JSON 热路径 mtimeMs+size 未变短路缓存、�
 
   collector.clearIncrementalReadCachesForTest();
 
-  // 1. 验证 meter-storage safeReadJsonSync 的 mtimeMs+size 缓存命中、返回对象防篡改克隆、更新与删除即时失效
   const fileA = path.join(agDirA, 'sample_state.json');
   const fileB = path.join(agDirB, 'sample_state.json');
   storage.safeWriteJsonSync(fileA, { env: 'A', count: 10, nested: { tag: 'alpha' } });
@@ -722,7 +708,6 @@ test('W1-D 3: 存储与采集 JSON 热路径 mtimeMs+size 未变短路缓存、�
   assert.equal(readA1.ok, true);
   assert.equal(readA1.fromCache, undefined);
   assert.equal(readA1.data.env, 'A');
-  // 故意修改首次读回对象，验证不会污染后续缓存命中结果
   readA1.data.env = 'MUTATED_A';
   readA1.data.nested.tag = 'MUTATED_TAG';
 
@@ -732,23 +717,19 @@ test('W1-D 3: 存储与采集 JSON 热路径 mtimeMs+size 未变短路缓存、�
   assert.equal(readA2.data.env, 'A', '外部修改上次返回对象不得污染缓存快照');
   assert.equal(readA2.data.nested.tag, 'alpha');
 
-  // 不同目录下同名文件严格按完整规范化路径隔离，绝不串缓存
   const readB1 = storage.safeReadJsonSync(fileB, null);
   assert.equal(readB1.data.env, 'B');
   assert.equal(readB1.data.count, 99);
 
-  // 通过 safeWriteJsonSync 同尺寸原地原子替换（如 10 -> 20 字节数完全相同），必须立即失效并感知新值
   storage.safeWriteJsonSync(fileA, { env: 'A', count: 20, nested: { tag: 'alpha' } });
   const readA3 = storage.safeReadJsonSync(fileA, null);
   assert.equal(readA3.data.count, 20, '文件原子替换更新后即使字节大小相同也必须立即感知新内容');
 
-  // 删除文件后必须立即清除缓存并返回 exists: false
   fs.unlinkSync(fileA);
   const readADeleted = storage.safeReadJsonSync(fileA, { empty: true });
   assert.equal(readADeleted.exists, false);
   assert.deepEqual(readADeleted.data, { empty: true });
 
-  // 2. 验证 meter-collector getPluginSettings / loadCustomPlanSettings / loadSessionStatusStore 热路径缓存与跨目录隔离
   collector.savePluginSettings({
     customPlan: { country: 'US', currency: 'USD' },
     typingPredictionFx: { enabled: true, palette: 'google', beamRange: 310 }
@@ -785,7 +766,6 @@ test('W1-D 3: 存储与采集 JSON 热路径 mtimeMs+size 未变短路缓存、�
   assert.equal(sA2.typingPredictionFx.beamRange, 310);
   assert.equal(sB2.typingPredictionFx.beamRange, 180);
 
-  // 更新 agDirA 配置后立即感知新值，且 agDirB 不受任何影响
   collector.savePluginSettings({
     typingPredictionFx: { enabled: true, palette: 'aurora', beamRange: 380 }
   }, { targetDir: agDirA });
@@ -825,7 +805,6 @@ test('W1-D 4: 长会话 JSONL 含损坏行、尾部未闭合半行与巨型工�
   const transcriptPath = path.join(logDir, 'transcript.jsonl');
   const baseTs = Date.UTC(2026, 11, 20, 10, 0, 0);
 
-  // 构造 120 轮长会话，夹杂多种损坏行（非 JSON 乱码行、花括号残缺损坏 JSON 行）与大段工具输出
   const initialLines = [];
   let expectedTokensStage1 = 0;
   for (let s = 1; s <= 120; s++) {
@@ -867,7 +846,6 @@ test('W1-D 4: 长会话 JSONL 含损坏行、尾部未闭合半行与巨型工�
   const committedPrefixText = initialLines.join('\n') + '\n';
   const committedPrefixBytes = Buffer.byteLength(committedPrefixText, 'utf8');
 
-  // 追加半截尚未刷盘结束的 UTF-8 多字节模型响应行（无末尾 } 与 \n）
   const splitLineFullObj = {
     type: 'MODEL_RESPONSE',
     created_at: new Date(baseTs + 200_000).toISOString(),
@@ -880,14 +858,12 @@ test('W1-D 4: 长会话 JSONL 含损坏行、尾部未闭合半行与巨型工�
     }
   };
   const splitLineBuf = Buffer.from(JSON.stringify(splitLineFullObj), 'utf8');
-  // 故意切在多字节 UTF-8 中间且未闭合 JSON
   const splitCutPoint = Math.floor(splitLineBuf.length * 0.55);
   const halfPart1 = splitLineBuf.subarray(0, splitCutPoint);
   const halfPart2 = splitLineBuf.subarray(splitCutPoint);
 
   fs.writeFileSync(transcriptPath, Buffer.concat([Buffer.from(committedPrefixText, 'utf8'), halfPart1]));
 
-  // 阶段 1：扫描含损坏行 + 尾部半行的长 JSONL
   const st1 = fs.statSync(transcriptPath);
   const inc1 = collector.loadIncrementalTranscriptRecords(transcriptPath, st1);
   assert.equal(inc1.mode, 'full');
@@ -907,7 +883,6 @@ test('W1-D 4: 长会话 JSONL 含损坏行、尾部未闭合半行与巨型工�
     '应准确记录被安全跳过的损坏行与尾部半行计数'
   );
 
-  // 阶段 2：宿主补齐尾部半行的剩余字节 + 换行符，并再追加一条损坏行与第 122 条正常调用
   const finalCallObj = {
     type: 'MODEL_RESPONSE',
     created_at: new Date(baseTs + 260_000).toISOString(),
@@ -944,7 +919,6 @@ test('W1-D 4: 长会话 JSONL 含损坏行、尾部未闭合半行与巨型工�
   assert.equal(tl2.calls[121].callId, 'w1d_resp_122_final');
   assert.equal(tl2.calls[121].totalTokens, 3000);
 
-  // 阶段 3：验证带真实 created_at 的非用量事件与损坏行追加命中 collectTokenHistoryAsync 的 noop 快路径
   const histBase = await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir });
   assert.equal(histBase.summary.grandTotalTokens, expectedTokensStage1 + 8000);
 

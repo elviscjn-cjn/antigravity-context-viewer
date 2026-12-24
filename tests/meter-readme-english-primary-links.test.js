@@ -103,19 +103,15 @@ test('根 README.md 为英文首选主文档，docs/readme/README.zh-CN.md 与 R
   assert.equal(zhMd.includes('\r\n'), false, 'docs/readme/README.zh-CN.md 应保持纯 LF 换行');
   assert.equal(enCopyMd.includes('\r\n'), false, 'docs/readme/README.en.md 应保持纯 LF 换行');
 
-  // 根 README.md 必须为英文主文档且首选顺序 English -> 简体中文
   assert.ok(rootMd.includes('<b>English</b> · <a href="docs/readme/README.zh-CN.md">简体中文</a>'), '根 README.md 顶部导航栏必须以 English 为首选并链接简体中文');
   assert.ok(!rootMd.includes('href="docs/readme/README.en.md"'), '根 README.md 不得重复出现第二个 English 链接');
   assert.ok(rootMd.includes('<h2 align="center">See what fills your context window</h2>'), '根 README.md 主标语必须为英文');
 
-  // 简体中文版位于 docs/readme/README.zh-CN.md
   assert.ok(zhMd.includes('<a href="../../README.md">English</a> · <b>简体中文</b>'), 'README.zh-CN.md 顶部导航栏必须以 English 链接至根目录且自身加粗');
   assert.ok(zhMd.includes('<h2 align="center">看清每一轮请求占用了多少上下文</h2>'), 'README.zh-CN.md 主标语必须保留完整简体中文');
 
-  // 英文同步副本位于 docs/readme/README.en.md
   assert.ok(enCopyMd.includes('<b>English</b> · <a href="README.zh-CN.md">简体中文</a>'), 'README.en.md 顶部导航栏必须以 English 加粗并链接同目录 README.zh-CN.md');
 
-  // 首屏最新发版横幅不残留火焰 Emoji
   for (const [label, content] of [
     ['README.md', rootMd],
     ['docs/readme/README.zh-CN.md', zhMd],

@@ -1,9 +1,5 @@
 'use strict';
 require('./check-release-manifest');
-/**
- * Cross-Platform Release Packager for Antigravity Context & Token Viewer (Pure Node.js Engine)
- * Builds 6 platform-specific zip bundles and generates checksums.txt matching standard GitHub Release layout.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -141,8 +137,6 @@ function supportsCscDeterministicFlag(cscExe) {
   }
 }
 
-// Legacy Framework csc writes the build clock and a random module GUID even for
-// identical input. Normalize these two fields on our freshly built unsigned PE.
 function normalizeLegacyHelper(file) {
   const image = fs.readFileSync(file);
   const pe = image.readUInt32LE(0x3c);
@@ -188,11 +182,6 @@ function normalizeLegacyHelper(file) {
   throw new Error('Expected one module GUID in Windows helper');
 }
 
-/**
- * 解析并构建 Windows 窗口辅助程序（构建来源可追溯）:
- * - Windows 本地打包: 强制从 scripts/cli-window-helper.cs 源码编译至系统临时目录，不采信源码目录残留 .exe；编译或源缺失直接报错退出。
- * - CI / 非 Windows 打包: 强制读取本轮 Windows 作业生成的 scripts/cli-window-helper.exe 并核对 .sha256，缺失或校验失败直接报错退出。
- */
 function ensureWindowsHelper(opts = {}) {
   const rootDir = opts.rootDir ? path.resolve(opts.rootDir) : ROOT_DIR;
   const platform = opts.platform || process.platform;
@@ -311,11 +300,6 @@ function readNativeMetadataFromSource(rootDir) {
   return { engineVersion: '1.0.0', protocol, parityPins: pins };
 }
 
-/**
- * 解析并构建 acv-native 原生辅助二进制：
- * - Windows 本地打包：调用 scripts/build-native.js 从源码编译 win32-x64 至系统临时目录；
- * - CI / 非 Windows 打包：读取 dist/native/<key>/ 下的产物与 .sha256 并逐项核验。
- */
 function ensureNativeBinaries(opts = {}) {
   const rootDir = opts.rootDir ? path.resolve(opts.rootDir) : ROOT_DIR;
   const platform = opts.platform || process.platform;
@@ -492,8 +476,6 @@ function buildPackagedPluginMarkerJson({ version, pluginName, helperPath, fileOv
   }, null, 2) + '\n';
 }
 
-// Write ZIP metadata directly so timestamps, permissions and entry order do not
-// depend on the checkout filesystem or the OS archive tool.
 function createReleaseZip(fileList, helperPath, options = {}) {
   const localChunks = [];
   const centralChunks = [];
@@ -509,9 +491,9 @@ function createReleaseZip(fileList, helperPath, options = {}) {
     const name = Buffer.from(zipEntryName, 'utf8');
     const packed = deflateRawSync(raw, { level: 6 });
     const fields = Buffer.alloc(26);
-    fields.writeUInt16LE(20, 0); // Minimum reader version
-    fields.writeUInt16LE(0x0800, 2); // UTF-8 file names
-    fields.writeUInt16LE(8, 4); // Deflate
+    fields.writeUInt16LE(20, 0);
+    fields.writeUInt16LE(0x0800, 2);
+    fields.writeUInt16LE(8, 4);
     fields.writeUInt16LE(dosDate, 8);
     fields.writeUInt32LE(crc32(raw), 10);
     fields.writeUInt32LE(packed.length, 14);
@@ -523,7 +505,7 @@ function createReleaseZip(fileList, helperPath, options = {}) {
     fields.copy(local, 4);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50);
-    central.writeUInt16LE(0x0314, 4); // Unix attributes
+    central.writeUInt16LE(0x0314, 4);
     fields.copy(central, 6);
     const mode = (relative.endsWith('.sh') || relative.startsWith('native/bin/')) ? 0o100755 : 0o100644;
     central.writeUInt32LE(mode * 65536, 38);
@@ -618,7 +600,6 @@ function packageNativePluginBundle(version, options = {}) {
   const { fileList: nativeFiles, fileOverrides: nativeOverrides } = buildNativeZipOverrides(options.nativeInfo, allNativeKeys, version);
   for (const nf of nativeFiles) nativeFileSet.add(nf);
   const sortedFiles = Array.from(nativeFileSet).sort();
-  // 旧版（1.0.13）自动更新兼容包：顶层文件夹和 plugin.json 的 name 保持 context-meter，其余内容与新版插件包一致
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
   const legacyManifestJson = JSON.stringify({ ...pluginManifest, version, name: 'context-meter' }, null, 2) + '\n';
   const pkgJsonObj = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
@@ -684,8 +665,7 @@ function main(options = {}) {
     fs.mkdirSync(targetDistDir, { recursive: true });
 
     const results = [];
-    // 相同载荷必须产出逐字节一致的资产：按载荷签名复用已生成的包，
-    // 消除归档器在条目元数据与读取顺序上的非确定性
+
     const builtBySignature = new Map();
     for (const plat of PLATFORMS) {
       const platNativeEntry = plat.nativeKey ? nativeInfo.binaries[plat.nativeKey] : null;
@@ -716,15 +696,12 @@ function main(options = {}) {
       results.push(r);
     }
 
-    // 新版跨平台插件包（顶层 context-viewer/，供手动下载与 1.0.14+ 更新）
     const pluginRes = packagePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath, nativeInfo });
     results.push(pluginRes);
 
-    // 旧版（1.0.13）自动更新兼容插件包（顶层 context-meter/）
     const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath, nativeInfo });
     results.push(nativeRes);
 
-    // VS Code 扩展包（.vsix），与桌面安装包同目录发布并写入 checksums.txt
     const vsixRes = packageVsixBundle(version, { distDir: targetDistDir });
     results.push(vsixRes);
 

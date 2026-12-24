@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * 轻量 MCP Stdio 保活与可选 Remote Control 桥接入口 (sidecars/panel/mcp-entry.mjs)
- * 职责：
- * 1. 默认保活模式：`tools/list` 返回空数组 `[]`，不向模型暴露工具定义；
- * 2. 显式开启 Remote Control 模式（`AG_METER_REMOTE_MCP=1` 或 `--remote-control`）：
- *    自动桥接至 `lib/meter-mcp.js`，提供脱敏多账号配额查询、MCP App 面板与受控切号联动（默认仍 100% 只读）；
- * 3. 当用户在 Customizations 中关闭插件开关导致 `stdin` 结束或管道断开时，及时退出并释放资源。
- */
-
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -38,9 +29,6 @@ const REMOTE_SETTINGS_CACHE_TTL_MS = 2000;
 const MAX_REMOTE_SETTINGS_CACHE_ENTRIES = 32;
 const remoteControlSettingsCache = new Map();
 
-/**
- * 清空 settings.json 的 Remote Control 开关缓存（主要用于测试或强制热刷新）。
- */
 export function clearRemoteControlSettingsCache() {
   remoteControlSettingsCache.clear();
 }
@@ -50,11 +38,6 @@ function isRunningInTestMode(env = process.env) {
     || Boolean(env?.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT);
 }
 
-/**
- * 解析用于读取 settings.json 的 stateDir。
- * 在测试态下仅当显式传入 options.stateDir 或 env.AG_METER_STATE_DIR 时读取，
- * 避免误读宿主本机真实用户目录中的 settings.json 污染默认保活单测。
- */
 export function resolveRemoteSettingsStateDir(env = process.env, options = {}) {
   const optDir = typeof options?.stateDir === 'string' ? options.stateDir.trim() : '';
   if (optDir) return optDir;
@@ -87,11 +70,6 @@ function extractRemoteFlagsFromSettingsObj(raw) {
   };
 }
 
-/**
- * 读取 stateDir/settings.json 中的 Remote Control MCP 开关配置。
- * 使用基于 mtimeMs / size 与 2000ms TTL 的轻量缓存，既避免高频 I/O 抖动，
- * 又能确保用户切换开关改写文件后立即感知生效。
- */
 export function readRemoteControlSettingsFlags(env = process.env, options = {}) {
   const stateDir = resolveRemoteSettingsStateDir(env, options);
   if (!stateDir) {
@@ -215,9 +193,6 @@ function isTruthyRefreshFlag(raw) {
   return raw === true || String(raw || '').trim().toLowerCase() === 'true';
 }
 
-/**
- * MCP 只读短窗 Single-Flight 缓存：合并并发到达的相同只读 RPC 查询，写操作绝不合并并即时失效。
- */
 export function createMcpReadSingleFlightCache({
   windowMs = MCP_READ_SINGLE_FLIGHT_WINDOW_MS,
   now = () => Date.now()
@@ -465,10 +440,6 @@ export function handleMcpJsonRpcMessage(msg, options = {}) {
   return null;
 }
 
-/**
- * 统一入口消息调度：默认保活模式返回零工具；显式开启 enableRemoteControl 时桥接至 meter-mcp.js，
- * 并对只读查询启用短窗 Single-Flight 合并（写操作不合并且写后即时失效）。
- */
 export async function dispatchMcpEntryMessage(msg, options = {}) {
   const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
     ? options.enableRemoteControl
@@ -540,11 +511,6 @@ export async function dispatchMcpEntryMessage(msg, options = {}) {
   return handleMcpJsonRpcMessage(msg, { enableRemoteControl: false });
 }
 
-/**
- * 创建可测试的 MCP Entry Stdio 运行时（支持 NDJSON 与 Content-Length 双帧；
- * 默认保活零工具；动态感知 settings.json / 环境变量 / CLI 标志，开启 Remote Control 时
- * 经 dispatchMcpEntryMessage 桥接并启用只读 Single-Flight 合并，关闭后即时恢复零工具保活）。
- */
 export function createMcpEntryTransport(options = {}) {
   const input = options.input || process.stdin;
   const output = options.output || process.stdout;
@@ -776,9 +742,6 @@ export function createMcpEntryTransport(options = {}) {
   };
 }
 
-/**
- * 统一绑定 MCP Entry 进程生命周期信号与 stdin/stdout 断开回收，防止残留定时器或孤儿进程。
- */
 export function bindMcpEntryLifecycle({
   proc = process,
   input = process.stdin,

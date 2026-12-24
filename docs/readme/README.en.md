@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.24 (2026-12-24)</b> · Ships encrypted configuration backup export/import (AES-256-GCM), rolling snapshots &amp; 3-channel cross-device cloud sync via Folder / GitHub Gist / WebDAV (#523), eliminates multi-second historical long-session switch stalls via 60s zero-IPC main-process cooldown armor, single-pane snapshot hits, 32-slot collector fingerprint LRU cache (<code>0.31ms</code> warm hit) &amp; 9-module observer chat-burst isolation (#516), and delivers dynamic mobile Remote Control MCP switches with isolated account instance launching (#242) · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.25 (2026-12-24)</b> · Hardens credential &amp; CLI settings atomic persistence, quota refresh generation gating, floating window &amp; tabbar pointer-capture anti-sticking, confirmation modal &amp; drawer keyboard focus accessibility, asynchronous PBKDF2 cloud-sync conflict protection, isolated Remote Control PID lifecycle management, and continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

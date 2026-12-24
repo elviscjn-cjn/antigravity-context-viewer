@@ -267,7 +267,6 @@ function createRendererSandbox({
       setItem(k, v) { this._m.set(k, String(v)); },
       removeItem(k) { this._m.delete(k); }
     },
-    // 新语言服务端口下 localStorage 为空
     location: { protocol: 'http:', hostname: '127.0.0.1', port: '54981', pathname: '/' },
     document: docObj,
     matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
@@ -357,7 +356,6 @@ test('Issue #446: resolveHotInjectSettingsOptions 与 tryHotInjectDetailed 从�
     process.env.AG_DIR = agDir;
     process.env.AG_METER_STATE_DIR = stateDir;
 
-    // 1. 往用户 agDir/custom_plan_v1.json 写入丰富非默认用户设置（stateDir 内不存在 custom_plan_v1.json）
     const saveRes = collector.savePluginSettings({
       panelLanguage: 'en',
       displayMode: 'compact',
@@ -381,7 +379,6 @@ test('Issue #446: resolveHotInjectSettingsOptions 与 tryHotInjectDetailed 从�
     assert.equal(fs.existsSync(path.join(agDir, 'custom_plan_v1.json')), true);
     assert.equal(fs.existsSync(path.join(stateDir, 'custom_plan_v1.json')), false);
 
-    // 2. 单元测试目录解析规则
     assert.deepEqual(
       resolveHotInjectSettingsOptions({ stateDir }),
       {},
@@ -406,7 +403,6 @@ test('Issue #446: resolveHotInjectSettingsOptions 与 tryHotInjectDetailed 从�
     );
     process.env.AG_DIR = agDir;
 
-    // 3. 端到端调用 tryHotInjectDetailed（模拟 live-host 重启语言服务后仅传 stateDir 重新注入页面）
     const report = await tryHotInjectDetailed({
       port: cdpServer.port,
       stateDir,
@@ -520,7 +516,7 @@ test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久�
   };
 
   const h = createRendererSandbox({
-    bootSettings: undefined, // 无启动快照 + 空 localStorage（新语言服务端口）
+    bootSettings: undefined,
     liveBridge: { port: 48888, token: 'live-tok', version: '1.0.97', backendSource: 'live-host' },
     fetchImpl: async (url, init) => {
       if (String(url).includes('/get-settings')) {
@@ -539,7 +535,6 @@ test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久�
   });
 
   try {
-    // 等待启动时的初次 /get-settings 失败落地
     await new Promise((r) => setTimeout(r, 25));
 
     assert.ok(getSettingsCalls >= 1, '启动时应发起初次 /get-settings 请求');
@@ -549,7 +544,6 @@ test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久�
     assert.equal(stAfterFail.retryScheduled, true, '初次失败后必须安排退避重试定时器');
     assert.equal(stAfterFail.startupRestoreRetryCount, 1);
 
-    // 未完成权威恢复前：非用户主动触发的 autoWrite 必须被拦截，不得把默认值回写污染磁盘
     const blockedAuto = await h.api.saveSettingsForTest(
       { uiPreferences: { panelLanguage: 'zh-CN', displayMode: 'full' } },
       { autoWrite: true }
@@ -559,12 +553,10 @@ test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久�
     assert.equal(blockedAuto.reason, 'startup_restore_pending');
     assert.equal(savedPayloads.length, 0, '未完成权威恢复前 autoWrite 绝不能发往 /save-settings');
 
-    // 用户主动操作（无 autoWrite 标记）不应被误拦
     const userSaveRes = await h.api.saveSettingsForTest({ uiPreferences: { showTurnFooterStats: false } });
     assert.equal(userSaveRes.ok, true);
     assert.equal(savedPayloads.length, 1);
 
-    // 模拟语言服务重启就绪，触发 500ms 退避重试定时器
     backendReady = true;
     await h.flushTimersByDelay((t) => t.delayMs === 500);
 
@@ -577,7 +569,6 @@ test('Issue #446: 重启语言服务后初次 /get-settings 失败绝不永久�
     assert.equal(h.api.getCompactVoidGuardStateForTest().displayMode, 'compact', '重试恢复后 displayMode 必须还原为 compact');
     assert.equal(h.api.getPlanSettings().currency, 'JPY', '重试恢复后 customPlan 必须还原为 JPY');
 
-    // 权威恢复完成后，合法 autoWrite 恢复放行
     const allowedAuto = await h.api.saveSettingsForTest(
       { uiPreferences: { restartVerification: null } },
       { autoWrite: true }
@@ -624,7 +615,6 @@ test('Issue #446: onHostTransportReady 桥接晚到就绪时立即补拉恢复�
     assert.equal(stMid.hasCompletedStartupRestore, false);
     assert.equal(stMid.retryScheduled, true);
 
-    // 宿主传输桥接就绪事件到来 -> 无需苦等退避计时，立即触发权威补拉
     shouldSucceed = true;
     const callsBeforeEvent = getSettingsCalls;
     h.sandbox.dispatchEvent(new h.sandbox.CustomEvent('ag-context-meter:transport-ready'));
@@ -642,7 +632,6 @@ test('Issue #446: onHostTransportReady 桥接晚到就绪时立即补拉恢复�
 });
 
 test('Issue #446: document.hidden 后台静默保护（隐藏期不空转定时器，恢复可见后立即补拉）及无桥接离线模式不空转', async () => {
-  // 1. 隐藏标签页场景
   let ready = false;
   let calls = 0;
   const hHidden = createRendererSandbox({
@@ -678,7 +667,6 @@ test('Issue #446: document.hidden 后台静默保护（隐藏期不空转定时�
     hHidden.api.dispose();
   }
 
-  // 2. 纯离线无桥接 + 有效启动快照：完成首屏恢复且不挂任何重试定时器
   const hOffline = createRendererSandbox({
     bootSettings: {
       ok: true,
@@ -731,7 +719,6 @@ test('Issue #446: 退避重试严格有界（最多 5 次不无限轮询），�
     assert.equal(stExhausted.hasAuthoritativeHostRestore, false);
     assert.equal(stExhausted.hasCompletedStartupRestore, false);
 
-    // 之后桥接真正就绪派发 transport-ready -> 重置计数并立即拉回用户配置
     online = true;
     const callsBeforeReady = calls;
     h.sandbox.dispatchEvent(new h.sandbox.CustomEvent('ag-context-meter:transport-ready'));
@@ -748,7 +735,6 @@ test('Issue #446: 退避重试严格有界（最多 5 次不无限轮询），�
 });
 
 test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 抢占、userActionSeq 续拉、自动会话状态不覆盖磁盘且不锁死恢复、延迟恢复刷新顶栏样式）', async () => {
-  // 场景 A: 初始 /get-settings 卡住未返回（in-flight）时 transport-ready 到达 -> 必须立即抢占发起新请求，而非干等旧请求超时
   let resolveStuckFirstReq = null;
   let reqCountA = 0;
   const hA = createRendererSandbox({
@@ -779,7 +765,6 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
     assert.equal(reqCountA, 1, '启动应发起第 1 次 /get-settings 且仍处于飞行中');
     assert.equal(hA.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
 
-    // 触发 transport-ready：即使第 1 次请求仍卡在飞行中，也必须立即发起第 2 次抢占恢复
     hA.sandbox.dispatchEvent(new hA.sandbox.CustomEvent('ag-context-meter:transport-ready'));
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(reqCountA, 2, 'transport-ready 必须立即抢占飞行中的旧恢复请求');
@@ -791,7 +776,6 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
     assert.equal(stA.sessionFourViewsEnabled, true);
     assert.equal(stA.profileHomeEnabled, true);
 
-    // 旧请求迟到返回错误/过时数据 -> 被 restoreRequestSeq 静默丢弃，不得倒退状态
     resolveStuckFirstReq?.({ ok: true, panelLanguage: 'zh-CN', panelLanguageExplicit: true, uiPreferences: { panelLanguage: 'zh-CN' } });
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(hA.api.getPanelLanguage(), 'es', '迟到的旧请求回包绝不能覆盖已恢复的新配置');
@@ -799,7 +783,6 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
     hA.api.dispose();
   }
 
-  // 场景 B: 启动请求飞行期间用户触发 userActionSeq++ -> 放弃过期旧包后必须安排补拉，绝不永久死锁放弃其余设置
   let reqCountB = 0;
   let resolveFirstB = null;
   const hB = createRendererSandbox({
@@ -837,7 +820,6 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
     hB.api.dispose();
   }
 
-  // 场景 C: 未完成权威恢复前，自动会话状态监测（source: 'auto'）绝不可覆盖磁盘 sessionStatusMap，也不可置位 sessionStatusMapUserMutated 阻断后续磁盘恢复
   let readyC = false;
   const savedPayloadsC = [];
   const hC = createRendererSandbox({
@@ -862,14 +844,12 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
   });
   try {
     await new Promise((r) => setTimeout(r, 20));
-    // 模拟后台自动状态监测在尚未完成权威恢复前标记了一个临时运行中会话
     hC.api.writeSessionStatusForTest('33333333-3333-3333-3333-333333333333', 'in_progress', { source: 'auto' });
     await hC.flushTimersByDelay((t) => t.delayMs === 160);
 
     assert.equal(savedPayloadsC.length, 0, '权威恢复完成前，自动会话状态同步绝不可向磁盘回写残缺 sessionStatusMap');
     assert.equal(hC.api.getSettingsRestoreStateForTest().sessionStatusMapUserMutated, false, '自动会话状态同步不得伪造 sessionStatusMapUserMutated=true');
 
-    // 语言服务恢复就绪，500ms 重试拉回磁盘上用户保存的全部手动会话状态
     readyC = true;
     await hC.flushTimersByDelay((t) => t.delayMs === 500);
     const restoredMap = hC.api.readSessionStatusMapForTest();
@@ -881,7 +861,6 @@ test('Issue #446: 覆盖竞态与后台写盘防护（飞行中 transport-ready 
 });
 
 test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移写回不被 startup_restore_pending 误拦，同时前置 autoWrite 与异常/回退路径仍严格拦截', async () => {
-  // 场景 1: 首次启动即权威返回携带 legacyTopbarResidue + dockPosition="page" + diskMigrationPatch 的配置
   const savedPayloads1 = [];
   const h1 = createRendererSandbox({
     initialLocalStorage: {
@@ -925,7 +904,6 @@ test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移�
     h1.api.dispose();
   }
 
-  // 场景 2: 初次 /get-settings 失败回退 bootSettings（同样带旧字段）时不得写盘，前置 autoWrite 严格拦截；重试成功拿到权威响应后 3 项迁移写回全部放行
   let ready2 = false;
   const savedPayloads2 = [];
   const legacyPayload2 = {
@@ -985,7 +963,6 @@ test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移�
     h2.api.dispose();
   }
 
-  // 场景 3: 权威恢复应用阶段中途抛错 -> hasAuthoritativeHostRestore 保持未提交、半途收集的迁移不提前落盘、前置 autoWrite 继续拦截；退避重试成功后才提交并写盘
   let reqCount3 = 0;
   const savedPayloads3 = [];
   const h3 = createRendererSandbox({
@@ -1033,7 +1010,6 @@ test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移�
     const blockedAfterErr = await h3.api.saveSettingsForTest({ uiPreferences: { displayMode: 'full' } }, { autoWrite: true });
     assert.equal(blockedAfterErr.reason, 'startup_restore_pending', '恢复异常回滚后仍须继续拦截背景 autoWrite');
 
-    // 500ms 重试成功 -> 正常置位并落盘全部 3 项迁移
     await h3.flushTimersByDelay((t) => t.delayMs === 500);
     const stRecovered = h3.api.getSettingsRestoreStateForTest();
     assert.equal(stRecovered.hasAuthoritativeHostRestore, true);
@@ -1047,7 +1023,6 @@ test('Issue #446: 首次权威 /get-settings 恢复中的合法旧配置迁移�
 });
 
 test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作中断及 restartVerification 延迟校验均不破坏状态且不误丢写盘', async () => {
-  // 场景 A: 请求 #1 挂起在异步 loadPanelLocale("ja")，期间 transport-ready 发起请求 #2 成功提交；请求 #1 迟到醒来绝不可回滚新配置或刷出旧迁移
   let resolveLocaleJaA = null;
   let reqCountA = 0;
   const savedPayloadsA = [];
@@ -1103,7 +1078,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     assert.equal(hA.api.getCompactVoidGuardStateForTest().displayMode, 'compact');
     assert.equal(hA.api.getPlanSettings().currency, 'JPY');
 
-    // 唤醒迟到的请求 #1
     resolveLocaleJaA();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(hA.api.getPanelLanguage(), 'en', '迟到旧请求醒来绝不可把 panelLanguage 回滚为 ja');
@@ -1114,7 +1088,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     hA.api.dispose();
   }
 
-  // 场景 B: 请求挂起在异步 loadPanelLocale("ja") 期间用户产生操作 (userActionSeq++) -> 醒来后必须中止应用、安排补拉且不提前写盘
   let resolveLocaleJaB = null;
   let reqCountB = 0;
   const savedPayloadsB = [];
@@ -1164,7 +1137,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     assert.equal(stSuperseded.retryScheduled, true, 'await 期间被用户操作中断后应调度补拉');
     assert.equal(savedPayloadsB.length, 0, 'await 期间被中断时不得刷出过期迁移');
 
-    // 500ms 补拉成功并正常提交
     await hB.flushTimersByDelay((t) => t.delayMs === 500);
     assert.equal(reqCountB, 2);
     assert.equal(hB.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, true);
@@ -1174,7 +1146,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     hB.api.dispose();
   }
 
-  // 场景 C1: 带 restartVerification 的权威恢复在异步 loadPanelLocale 完成并提交后才调用 refreshUnlockStatus，清理写盘不被 startup_restore_pending 误拦
   let resolveLocaleJaC = null;
   let unlockCallsC1 = 0;
   const savedPayloadsC1 = [];
@@ -1230,7 +1201,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     hC1.api.dispose();
   }
 
-  // 场景 C2: 初次 /get-settings 失败回退 bootSettings（含 restartVerification）时不提前触发 refreshUnlockStatus，重试权威成功后正常核验并清理
   let readyC2 = false;
   let unlockCallsC2 = 0;
   const savedPayloadsC2 = [];
@@ -1262,12 +1232,10 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
     assert.equal(unlockCallsC2, 0, 'bootSettings 回退阶段不得提前触发 refreshUnlockStatus 误清空待核验状态');
     assert.equal(savedPayloadsC2.length, 0);
 
-    // 即使 500ms 初始化探测定时器在权威恢复尚未就绪前触发 refreshUnlockStatus，写盘仍被 startup_restore_pending 守卫拦截
     await hC2.flushTimersByDelay((t) => t.delayMs === 500);
     assert.equal(hC2.api.getSettingsRestoreStateForTest().hasAuthoritativeHostRestore, false);
     assert.equal(savedPayloadsC2.length, 0, '权威恢复未完成前 initDetectTimer 触发的 restartVerification 清理写盘必须被拦截');
 
-    // 语言服务恢复就绪，1500ms 退避重试权威提交后，refreshUnlockStatus 立即核验并成功持久化清理 restartVerification
     readyC2 = true;
     const unlockCallsBeforeRecovery = unlockCallsC2;
     await hC2.flushTimersByDelay((t) => t.delayMs === 1500);
@@ -1280,7 +1248,6 @@ test('Issue #446: 异步语言包加载期间被新恢复抢占、用户操作�
 });
 
 test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 collector.savePluginSettings 端到端闭环、customPlan 异常原子回滚与损坏 localStorage 隔离', async () => {
-  // 场景 A: 异步 read-modify-write 后端下同时触发 3 项迁移，必须严格串行落盘 (maxInFlight=1) 且零覆盖丢失
   let asyncStore = { topbarMode: 'compact', hideTopbar: true, dockPosition: 'page' };
   let curInFlight = 0;
   let maxInFlight = 0;
@@ -1335,7 +1302,6 @@ test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 coll
     hA.api.dispose();
   }
 
-  // 场景 B: 接入真实 collector.getPluginSettings / collector.savePluginSettings 验证 3 项迁移端到端写盘无 ReferenceError 且保留 aux 停靠态
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-real-mig-'));
   const auxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue446-aux-preserve-'));
   try {
@@ -1370,7 +1336,6 @@ test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 coll
       hB.api.dispose();
     }
 
-    // 侧栏停靠 (panelDockMode=aux) 用户的旧 topbar 残留迁移不得将 dockPosition 误重置为 flow
     assert.equal(collector.savePluginSettings({ panelDockMode: 'aux', hideTopbar: true }, { agDir: auxDir }).ok, true);
     assert.equal(collector.savePluginSettings({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false }, { agDir: auxDir }).ok, true);
     const auxPersisted = collector.getPluginSettings({ agDir: auxDir });
@@ -1382,7 +1347,6 @@ test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 coll
     try { fs.rmSync(auxDir, { recursive: true, force: true }); } catch { }
   }
 
-  // 场景 C1: 损坏的 localStorage.ag_custom_plan_default 不得破坏权威恢复提交与返回值
   const savedPayloadsC1 = [];
   const hC1 = createRendererSandbox({
     initialLocalStorage: {
@@ -1410,7 +1374,6 @@ test('Issue #446: 权威迁移串行落盘杜绝异步读写丢失、真实 coll
     hC1.api.dispose();
   }
 
-  // 场景 C2: customPlan 恢复阶段抛错时，hasAuthoritativeHostRestore 保持未提交、迁移不提前写盘并安排重试
   let reqCountC2 = 0;
   const savedPayloadsC2 = [];
   const hC2 = createRendererSandbox({

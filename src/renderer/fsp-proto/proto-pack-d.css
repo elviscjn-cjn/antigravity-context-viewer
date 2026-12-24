@@ -1,18 +1,4 @@
-/* ==========================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 搬运样式包 D 组 (Card 11 子代理协作)
-   回归方案: 官方 Swarm 简笔画小机器人动效 × 硬核详细数据 · 4 版融合方案
-   作用域严格限定在:
-     #fsp-card-agent-collab   (11 子代理协作卡片宿主与全部子元素)
-     #fsp-pd-tip / .fsp-pd-tip (11 卡独立跟随悬浮提示层)
-   视觉铁律:
-     1. 100% 零紫系强调色，交互严格使用中性墨色，数据使用低饱和语义色
-     2. 无衬线字体 Google Sans Flex，字重仅 400 / 450 / 500，零粗体
-     3. 表格所有 td 恒定 11px，整数行高防半行裁切
-     4. 深碳 / 浅白双主题令牌完整继承原件，支持 Shadow DOM :host 与 .th-light 切换
-     5. 代理数 > 5 时 .sq-deck 自动多行折行（每行最多 5 列），全部代理工位卡完整展示
-   ========================================================================== */
 
-/* ---------- 1. 深碳默认设计令牌（严格作用域化） ---------- */
 #fsp-card-agent-collab,
 #fsp-pd-tip,
 .fsp-pd-tip {
@@ -40,7 +26,6 @@
   --live: #338CED;
   --sh: 0 12px 32px rgba(0, 0, 0, 0.45);
 
-  /* 原件语义色：主脑钴蓝 / 奇数子代理橄榄绿 / 偶数子代理青碧 / 替补天青 / 未定价琥珀金 */
   --ag-main: #5F8DE8;
   --ag-odd: #7E8F3C;
   --ag-even: #3E9E8F;
@@ -59,7 +44,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 2. 浅白双主题令牌（兼容 :host Shadow DOM 与外部主题类） ---------- */
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-agent-collab,
 :host([data-panel-tone="light"]) #fsp-card-agent-collab,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-pd-tip,
@@ -112,7 +96,6 @@
   --raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
-/* ---------- 3. 基础复位与交互元素（严格限定在 #fsp-card-agent-collab 内） ---------- */
 #fsp-card-agent-collab *,
 #fsp-card-agent-collab *::before,
 #fsp-card-agent-collab *::after,
@@ -158,7 +141,6 @@
   border-radius: 6px;
 }
 
-/* ---------- 4. 卡片外框骨架 ---------- */
 #fsp-card-agent-collab {
   min-width: 0;
   min-height: 0;
@@ -198,7 +180,6 @@
   box-shadow: 0 1px 2px rgba(17, 19, 28, 0.045);
 }
 
-/* ---------- 5. 卡片顶栏、状态灯、筛选微胶囊、摘要指标与图标按钮 ---------- */
 #fsp-card-agent-collab .hd {
   display: flex;
   align-items: center;
@@ -393,7 +374,6 @@
   to { transform: rotate(360deg); }
 }
 
-/* ---------- 6. 四视图平滑滑动胶囊与实时流转开关 ---------- */
 #fsp-card-agent-collab .viz-seg {
   position: relative;
   display: inline-flex;
@@ -502,7 +482,6 @@
   background: var(--ok);
 }
 
-/* ---------- 7. 官方 Swarm 简笔画 SVG 小机器人与四状态 GPU 合成层微动画 ---------- */
 #fsp-card-agent-collab .bot-wrap {
   position: relative;
   display: inline-flex;
@@ -604,7 +583,6 @@
   50% { opacity: 0.22; }
 }
 
-/* ---------- 8. 多轨并发波形总览画布区 ---------- */
 #fsp-card-agent-collab .ag-multi-w {
   position: relative;
   flex: none;
@@ -677,7 +655,6 @@
   cursor: default;
 }
 
-/* ---------- 9. 方案 A：官方 Swarm 机器人工位编队舱（>5 代理自动多行折行全展示） ---------- */
 #fsp-card-agent-collab .viz-stage {
   flex: none;
   border-top: 1px solid var(--line);
@@ -912,7 +889,6 @@
   text-overflow: ellipsis;
 }
 
-/* ---------- 10. 方案 B：主脑->子代理动态粒子贝塞尔拓扑网络 ---------- */
 #fsp-card-agent-collab .topo-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1.58fr) minmax(250px, 1fr);
@@ -1176,7 +1152,6 @@
   color: var(--t3);
 }
 
-/* ---------- 11. 方案 C：小机器人领航增强型并发泳道舱 ---------- */
 #fsp-card-agent-collab .lanes-wrap {
   position: relative;
   display: flex;
@@ -1380,7 +1355,6 @@
   padding: 0 10px 0 4px;
 }
 
-/* ---------- 12. 方案 D：Swarm 三态编队看板 + 吞吐效能对比双翼条 ---------- */
 #fsp-card-agent-collab .board-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
@@ -1684,7 +1658,6 @@
   background: color-mix(in srgb, var(--ag-alt) 85%, var(--c));
 }
 
-/* ---------- 13. 代理遥测台账主表区（所有 td 恒定 11px） ---------- */
 #fsp-card-agent-collab .ag-body {
   flex: 1 1 0;
   min-height: 0;
@@ -1840,7 +1813,6 @@
   box-shadow: inset 2px 0 0 var(--ink);
 }
 
-/* 代理表单元格微组件 */
 #fsp-card-agent-collab .ag-nm {
   display: flex;
   align-items: center;
@@ -1950,7 +1922,6 @@
   flex: none;
 }
 
-/* 行内迷你火花线铁律：严禁拦截表格行点击与聚焦 */
 #fsp-card-agent-collab .sp-cell {
   text-align: right;
   line-height: 0;
@@ -1964,7 +1935,6 @@
   pointer-events: none !important;
 }
 
-/* ---------- 14. 底部选中代理委派简报与返回回执双栏详情 ---------- */
 #fsp-card-agent-collab .detail-dock {
   flex: none;
   border-top: 1px solid var(--line);
@@ -2097,7 +2067,6 @@
   background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
-/* ---------- 15. XS 折叠摘要条 ---------- */
 #fsp-card-agent-collab .card.t-XS {
   flex-direction: row;
   align-items: center;
@@ -2147,7 +2116,6 @@
   min-width: 0;
 }
 
-/* ---------- 16. 11 卡独立跟随浮卡 (#fsp-pd-tip / .fsp-pd-tip) ---------- */
 #fsp-pd-tip,
 .fsp-pd-tip {
   position: fixed;
@@ -2281,7 +2249,6 @@
   text-wrap: pretty;
 }
 
-/* ---------- 17. 无障碍减弱动态降级 ---------- */
 @media (prefers-reduced-motion: reduce) {
   #fsp-card-agent-collab *,
   #fsp-card-agent-collab *::before,

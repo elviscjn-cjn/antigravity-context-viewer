@@ -1,11 +1,4 @@
 'use strict';
-/**
- * Issue #516 专项回归与基准测试：
- * 1. 3 个各含 1,800 步历史长会话 A/B/C 来回切换（A->B->C->A->B->C）秒切热缓存耗时 (<5ms) 与冷计算 100% 深度一致；
- * 2. 零脏读失效矩阵：追加第 1,801 步 transcript、账本写入新记录、.pb 文件变化、内存修订号/预算/配置变更、lite/mode 隔离与 LRU 驱逐；
- * 3. 嵌套结构不可变防污染校验 + collectSessionTimelineAsync 主线程热缓存前置命中校验；
- * 4. compact-right-pane 与 full-session-panel 隐藏态切换零多余 DOM 重建、展开单帧精准渲染与等价签名去重校验。
- */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -24,9 +17,6 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-/**
- * 构造含指定步数的真实长会话 transcript.jsonl 与 .pb 轨迹文件。
- */
 function buildLargeSessionFixture(agDir, cid, stepCount, seedOffset = 0) {
   const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
   const convDir = path.join(agDir, 'conversations');
@@ -93,9 +83,6 @@ function buildLargeSessionFixture(agDir, cid, stepCount, seedOffset = 0) {
   return { trPath, pbPath, baseMs };
 }
 
-/**
- * 可审计轻量化 MockDOM（用于统计 compact-right-pane 真实 DOM 重建与布局读取次数）。
- */
 function createInstrumentedCompactDom() {
   const counters = {
     createElement: 0,
@@ -328,7 +315,6 @@ function createInstrumentedCompactDom() {
   overviewPanel.appendChild(scrollContainer);
   doc.body.appendChild(overviewPanel);
 
-  // 初始夹具搭建完成后清零计数，仅审计业务渲染开销
   counters.createElement = 0;
   counters.replaceChildren = 0;
   counters.getBoundingClientRect = 0;
@@ -336,9 +322,6 @@ function createInstrumentedCompactDom() {
   return { doc, overviewPanel, scrollContainer, counters };
 }
 
-/**
- * 构造用于 full-session-panel 控制器验证的轻量化沙箱 DOM（零真实浏览器依赖，毫秒级运行）。
- */
 function createInstrumentedFspSandbox() {
   const counters = {
     createElement: 0,
@@ -628,7 +611,6 @@ function createInstrumentedFspSandbox() {
     isLightTheme: () => false
   });
 
-  // 归零夹具搭建期计数
   counters.createElement = 0;
   counters.innerHtmlWrites = 0;
   counters.layoutReads = 0;
@@ -738,7 +720,6 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
     buildLargeSessionFixture(agDir, cidB, 1800, 2);
     buildLargeSessionFixture(agDir, cidC, 1800, 3);
 
-    // 给每个会话预置一条持久化账本记录（验证 SQLite/JSON 账本混合合并与冷热一致）
     const recRes = collector.recordModelCalls([
       {
         callId: `${cidA}-ledger-seed`,
@@ -781,7 +762,6 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
 
     const baseOpts = { agDir, agCliDir, stateDir, skipWsl: true, budgetTokens: 200000 };
 
-    // 第一轮冷计算：A -> B -> C
     const coldSamples = {};
     const coldDurationsMs = [];
     for (const cid of [cidA, cidB, cidC]) {
@@ -805,7 +785,6 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
     assert.equal(statsAfterCold.hits, 0);
     assert.ok(statsAfterCold.capacity >= 24 && statsAfterCold.capacity <= 32, `热缓存容量应在 24~32 之间，实际=${statsAfterCold.capacity}`);
 
-    // 第二、三轮连续来回热切：A -> B -> C -> A -> B -> C（全部零重算、单次耗时 < 5ms 且 100% 深度一致）
     const warmDurationsMs = [];
     for (const cid of [cidA, cidB, cidC, cidA, cidB, cidC]) {
       const t0 = performance.now();
@@ -820,7 +799,6 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
     assert.equal(statsAfterWarm.hits, 6, '6 次连续热切必须全部命中 LRU 缓存');
     assert.equal(statsAfterWarm.misses, 3, '热切期间不得新增任何冷重算');
 
-    // 防外部原地修改污染测试：篡改顶层与尝试修改冻结嵌套数组/对象均不得污染缓存
     const borrowed = await collector.getSummary(cidA, baseOpts);
     borrowed.totalSteps = 999999;
     borrowed.sessionTitle = 'MUTATED_TITLE';
@@ -831,7 +809,6 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
     assert.equal(cleanAgain.sessionTitle, coldSamples[cidA].sessionTitle);
     assert.equal(cleanAgain.sessionCalls.length, coldSamples[cidA].sessionCalls.length);
 
-    // 验证 collectSessionTimelineAsync 在主线程前置命中热缓存
     const tl1 = await collector.collectSessionTimelineAsync(cidA, { ...baseOpts, useWorker: false });
     const tl2 = await collector.collectSessionTimelineAsync(cidA, { ...baseOpts, useWorker: false });
     assert.equal(tl1, tl2, 'collectSessionTimelineAsync 应直接命中主线程缓存复用');
@@ -863,7 +840,6 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     const fixC = buildLargeSessionFixture(agDir, cidC, 1800, 3);
     const opts = { agDir, agCliDir, stateDir, skipWsl: true, budgetTokens: 200000 };
 
-    // 预热 A、B、C
     const sA0 = await collector.getSummary(cidA, opts);
     const sB0 = await collector.getSummary(cidB, opts);
     const sC0 = await collector.getSummary(cidC, opts);
@@ -871,7 +847,6 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     assert.equal(sB0.totalSteps, 1800);
     assert.equal(sC0.totalSteps, 1800);
 
-    // (1) 会话 A 追加第 1,801 步（step_index=1800）：下一次请求必须立即失效并拿到最新 1,801 步数据
     const step1801Line = JSON.stringify({
       step_index: 1800,
       callId: `${cidA}-call-1800-new`,
@@ -893,13 +868,11 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     assert.equal(sA1.latest.callId, `${cidA}-call-1800-new`);
     assert.equal(sA1.latest.outputTokens, 777);
 
-    // 同时验证 B 和 C 不受 A 文件变更影响，仍直接命中缓存
     const hitsBeforeB = collector.getSessionSummaryHotCacheStats().hits;
     const sBHit = await collector.getSummary(cidB, opts);
     assert.equal(sBHit.totalSteps, 1800);
     assert.equal(collector.getSessionSummaryHotCacheStats().hits, hitsBeforeB + 1, 'A 的文件变化不应误杀 B 的缓存命中');
 
-    // (2) 账本写入会话 B 的新记录（recordModelCalls 触发账本写纪元与会话修订号递增）
     const recB = collector.recordModelCalls([{
       callId: `${cidB}-ledger-new-1801`,
       cascadeId: cidB,
@@ -920,14 +893,12 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     assert.equal(sB1.sessionCalls.length, sB0.sessionCalls.length + 1);
     assert.ok(sB1.sessionCalls.some((c) => c.callId === `${cidB}-ledger-new-1801`), '最新账本记录必须立即出现在 sessionCalls');
 
-    // (3) 会话 C 的底层 .pb 轨迹文件发生变化 -> 必须立即失效重算
     const invBeforePb = collector.getSessionSummaryHotCacheStats().invalidations;
     fs.writeFileSync(fixC.pbPath, Buffer.from(`PB-MOCK-${cidC}-UPDATED-BYTES-123456`, 'utf8'));
     const sC1 = await collector.getSummary(cidC, opts);
     assert.equal(sC1.cascadeId, cidC);
     assert.ok(collector.getSessionSummaryHotCacheStats().invalidations > invBeforePb, '.pb 文件变化必须触发指纹失配');
 
-    // (4) 预算/配置变更与手动校准修订号变化 -> 必须立即失配并产出新预算占比
     const sCBudget = await collector.getSummary(cidC, { ...opts, budgetTokens: 100000 });
     assert.equal(sCBudget.latest.budget, 100000, 'budgetTokens 变化必须立即重算新预算');
     const invBeforeBump = collector.getSessionSummaryHotCacheStats().invalidations;
@@ -936,7 +907,6 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     assert.ok(collector.getSessionSummaryHotCacheStats().invalidations > invBeforeBump, '内存实时修订号变化必须立即失效缓存');
     assert.equal(sCCalibrated.latest.compactionCount, 0, '若 transcript 自身 checkpointCount 为 0 仍以真实统计为准，不脏读旧快照');
 
-    // (5) lite 模式与 full 模式严格隔离，不串缓存槽位
     const sCLite = await collector.getSummary(cidC, { ...opts, lite: true });
     assert.equal(sCLite.lite, true);
     assert.equal(sCLite.compositionBreakdown, null);
@@ -945,16 +915,15 @@ test('Issue #516 零脏读失效矩阵：追加 1801 步、账本写入、.pb �
     assert.equal(sCFullAgain.lite, false);
     assert.ok(sCFullAgain.compositionBreakdown !== null, 'lite 模式缓存不得污染 full 模式');
 
-    // (6) 独立 MeterCollector 实例真 LRU 容量淘汰验证（容量设为 2）
     const mc = new collector.MeterCollector({ ...opts, isolated: true, summaryCacheCapacity: 2 });
-    await mc.getSummary(cidA); // 缓存: [A]
-    await mc.getSummary(cidB); // 缓存: [A, B]
-    await mc.getSummary(cidA); // A 命中并晋升 LRU 尾部 -> 缓存: [B, A]
+    await mc.getSummary(cidA);
+    await mc.getSummary(cidB);
+    await mc.getSummary(cidA);
     assert.equal(mc.getSummaryCacheStats().hits, 1);
-    await mc.getSummary(cidC); // 超容淘汰最久未用的 B -> 缓存: [A, C]
+    await mc.getSummary(cidC);
     assert.equal(mc.getSummaryCacheStats().size, 2);
     const hitsBeforeACheck = mc.getSummaryCacheStats().hits;
-    await mc.getSummary(cidA); // A 仍在热缓存中应直接命中
+    await mc.getSummary(cidA);
     assert.equal(mc.getSummaryCacheStats().hits, hitsBeforeACheck + 1, '真 LRU 应保留高频切回的 A 并淘汰最久未用的 B');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -1008,7 +977,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
 
   const ctrl = compactMod.createCompactRightPaneController({ document: doc });
   try {
-    // 1) 初始可见态渲染会话 A
     const mA = makeModels('sess-A', 1800, 64000, 1796000100000);
     const rA = ctrl.render(mA.ctxModel, mA.qModel);
     assert.equal(rA.mounted, true);
@@ -1016,7 +984,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(ctrl.getState().domRebuildCount, 1);
     assert.equal(doc.querySelector('#ag-compact-right-pane-root').getAttribute('data-session-id'), 'sess-A');
 
-    // 2) 可见态重复轮询等价签名（相同 cascadeId + latestStep + totalTokens + updatedAt）：零 DOM 重建与零布局读取
     const cCreateBeforeEq = counters.createElement;
     const cReplaceBeforeEq = counters.replaceChildren;
     const cRectBeforeEq = counters.getBoundingClientRect;
@@ -1029,7 +996,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(counters.replaceChildren, cReplaceBeforeEq, '同态等价轮询不得触发 replaceChildren 重建');
     assert.equal(counters.getBoundingClientRect, cRectBeforeEq, '同态等价轮询不得触发 getBoundingClientRect 布局读取');
 
-    // 3) 面板隐藏态（例如完整模式下收起/隐藏）连续切会话 B -> C：仅缓存 pendingData，零 DOM 重建与零布局读取
     ctrl.setVisible(false);
     const cCreateBeforeHidden = counters.createElement;
     const cReplaceBeforeHidden = counters.replaceChildren;
@@ -1052,7 +1018,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(counters.replaceChildren, cReplaceBeforeHidden, '隐藏态切换会话不得触发 replaceChildren');
     assert.equal(counters.getBoundingClientRect, cRectBeforeHidden, '隐藏态切换会话不得触发任何布局读取');
 
-    // 4) 展开恢复可见：单帧一次性消费 pendingData 并精准呈现最新会话 C
     const rResume = ctrl.setVisible(true);
     assert.equal(rResume.visible, true);
     assert.equal(rResume.rendered, true);
@@ -1062,7 +1027,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(rootAfter.getAttribute('data-session-id'), 'sess-C');
     assert.match(rootAfter.querySelector('[data-testid="ag-compact-used-pct"]').textContent, /56/);
 
-    // 5) 宿主容器 hidden=true（例如原生概览折叠隐藏）同样零 DOM 重建，取消 hidden 后 resumeVisible 立即呈现
     overviewPanel.hidden = true;
     const rebuildBeforeOvHide = ctrl.getState().domRebuildCount;
     const cCreateBeforeOvHide = counters.createElement;
@@ -1087,7 +1051,6 @@ test('compact-right-pane 隐藏态切会话零多余 DOM 重建、展开单帧�
 test('full-session-panel 隐藏态切会话零多余 DOM 重建、展开单帧精准呈现且同态等价去重', () => {
   const { ctrl, hostEl, panelEl, counters } = createInstrumentedFspSandbox();
   try {
-    // 1) 精简模式下（完整面板隐藏未打开）：连续切会话 A -> B -> C，零 ledger 重建、零 DOM 写入、零布局读取
     hostEl.setAttribute('data-display-mode', 'compact');
     panelEl.hidden = true;
 
@@ -1109,7 +1072,6 @@ test('full-session-panel 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(counters.innerHtmlWrites, 0, '隐藏态不得有任何 innerHTML 重建');
     assert.equal(counters.layoutReads, 0, '隐藏态不得有任何布局属性读取');
 
-    // 2) 切换到完整模式展开面板：单帧立即冲刷 pendingData，直接呈现出最新会话 C
     hostEl.setAttribute('data-display-mode', 'full');
     panelEl.hidden = false;
     const resumed = ctrl.resumeVisible();
@@ -1123,7 +1085,6 @@ test('full-session-panel 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(stVisible.totals.reqCount, 2, '展开后最新会话 C 的请求数据必须完整呈现');
     assert.equal(stVisible.totals.totalTokens, 216000, '展开后最新会话 C 的总 token 必须准确对应会话 C（而非被跳过丢弃的 A/B）');
 
-    // 3) 可见态重复轮询相同等价签名（相同 cascadeId + latestStep + totalTokens + updatedAt）：跳过全量重算与 DOM 重建
     const htmlWritesBeforeEq = counters.innerHtmlWrites;
     const layoutSeqBeforeEq = stVisible.layoutSeq;
     const ledgerBuildsBeforeEq = stVisible.ledgerBuildCount;
@@ -1140,7 +1101,6 @@ test('full-session-panel 隐藏态切会话零多余 DOM 重建、展开单帧�
     assert.equal(stAfterEq.layoutSeq, layoutSeqBeforeEq, '等价轮询不得触发 layout 重排');
     assert.equal(counters.innerHtmlWrites, htmlWritesBeforeEq, '等价轮询不得触发任何 innerHTML 写入');
 
-    // 4) 控制器显式 setVisible(false) 后更新会话 D，再 setVisible(true) 立即刷新到会话 D
     ctrl.setVisible(false);
     const ledgerBeforeHide2 = stAfterEq.ledgerBuildCount;
     const htmlBeforeHide2 = counters.innerHtmlWrites;

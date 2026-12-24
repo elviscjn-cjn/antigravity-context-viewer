@@ -456,20 +456,17 @@ test('startIdeBridgeServer: 校验 Token 与 Origin、响应 POST、支持 SSE �
       req.end(JSON.stringify(body));
     });
 
-    // 1. 缺少或错误 Token -> 403
     const noTok = await postReq('/runtime-info', {});
     assert.equal(noTok.status, 403);
     const badTok = await postReq('/runtime-info', { 'X-AG-Context-Token': 'wrong-token' });
     assert.equal(badTok.status, 403);
 
-    // 2. 非法外部 Origin -> 403
     const badOrigin = await postReq('/runtime-info', {
       'X-AG-Context-Token': 'unit-test-secret-token',
       Origin: 'https://evil.example.com'
     });
     assert.equal(badOrigin.status, 403);
 
-    // 3. 允许 vscode-webview Origin + 正确 Token -> 200
     const okRt = await postReq('/runtime-info', {
       'X-AG-Context-Token': 'unit-test-secret-token',
       Origin: 'vscode-webview://1234abcd'
@@ -485,7 +482,6 @@ test('startIdeBridgeServer: 校验 Token 与 Origin、响应 POST、支持 SSE �
     assert.equal(okSummary.json.ok, true);
     assert.equal(okSummary.json.connected, false);
 
-    // 4. SSE /events 流接收实时事件
     const sseText = await new Promise((resolve, reject) => {
       const req = http.get({
         hostname: '127.0.0.1',
@@ -518,14 +514,12 @@ test('startIdeBridgeServer: 校验 Token 与 Origin、响应 POST、支持 SSE �
 });
 
 test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，IDE Webview 注入 __AGContextMeterHostTransport 后完整启动', async () => {
-  // 1. 无 __AGContextMeterHostTransport 且非 127.0.0.1 时仍安全早退
   const blockedVm = createRendererVmHarness({
     locationOverrides: { protocol: 'vscode-webview:', hostname: 'ext-host', pathname: '/index.html' },
     hostTransport: null
   });
   assert.equal(blockedVm.sandbox.__AGContextMeter, undefined);
 
-  // 2. 默认 127.0.0.1 桌面模式正常启动且 hostTransport.active === false
   const desktopVm = createRendererVmHarness({
     locationOverrides: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
     hostTransport: null
@@ -534,7 +528,6 @@ test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，
   assert.equal(desktopVm.sandbox.__AGContextMeter.getHostTransportStateForTest().active, false);
   desktopVm.sandbox.__AGContextMeter.dispose();
 
-  // 3. IDE Webview 模式: 通过 __AGContextMeterHostTransport 对接 createIdeBridge
   const activeUuid = '33333333-3333-3333-3333-333333333333';
   const invokedRoutes = [];
   const bridge = createIdeBridge({
@@ -588,11 +581,9 @@ test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，
     await ideVm.flush();
     assert.ok(invokedRoutes.some(r => r.route === '/scan' || r.route === '/turn-state' || r.route === '/quota'));
 
-    // 打开设置应走内置 fallback 面板而不是强挂桌面端原生设置页
     const settingsRes = api.openContextSettingsForTest();
     assert.equal(settingsRes.mode, 'fallback');
 
-    // IDE 模式下应挂载在 #ag-ide-mount 内而非 document.body，且点外部或按 Esc 不关闭主面板
     assert.equal(ideVm.host.parentElement, ideVm.ideMountEl);
     assert.notEqual(ideVm.host.parentElement, ideVm.bodyEl);
     api.showPanel('context');
@@ -620,7 +611,6 @@ test('accounts-action: 放开安全账号操作、透传 openExternal、拦截�
     detectCurrentActiveAccount: async () => ({ email: 'a@example.com' })
   };
 
-  // 1. 不带 restartHost 时，switch 应被安全拒绝
   const bridgeNoRestart = createIdeBridge({
     openExternal: mockOpenExternal,
     getSharedAccountsManager: () => mockMgr,
@@ -654,7 +644,6 @@ test('accounts-action: 放开安全账号操作、透传 openExternal、拦截�
   assert.equal(switchBlocked.code, 'UNSUPPORTED_IN_IDE_HOST');
   bridgeNoRestart.dispose();
 
-  // 2. 带 confirmAccountSwitch + restartHost：取消时不写盘不重启；确认后透传 restartClient 并触发 accounts-updated
   dispatched.length = 0;
   const bridgeWithRestart = createIdeBridge({
     openExternal: mockOpenExternal,
@@ -692,7 +681,6 @@ test('accounts-action: 放开安全账号操作、透传 openExternal、拦截�
   assert.ok(switchEvents.some(e => e.type === 'accounts-updated' && e.action === 'switch' && e.email === 'b@example.com'));
   bridgeWithRestart.dispose();
 
-  // 3. 验证 dispatchAccountsAction 真实实现把 options.openExternal 传给 mgr.startOAuthLogin
   let capturedLoginOpts = null;
   const outLogin = await dispatchAccountsAction({
     async startOAuthLogin(loginOpts) {
@@ -855,7 +843,6 @@ test('launch-cli: 宿主侧保留凭据令牌，桥接响应仅返回必要公�
       bridge.dispose();
     }
 
-    // 校验 darwin _inspectAppleScript / 含内部字段结果在桥接清洗时被彻底剥离
     const stripped = sanitizeLaunchCliBridgeResult({
       ok: true,
       dryRun: true,
@@ -902,7 +889,6 @@ test('buildIdeStatusSummary: 复用看板 latest.actual / budget 口径并保留
     })
   });
 
-  // 1. 真实 collect() 返回 latest.actual=100K, budget=200K，session.total 另有估算 chars=245K (约70K)
   const summary = await buildIdeStatusSummary({
     platform: 'win32',
     discoverLiveDaemonHubs: () => mockHubs,
@@ -946,7 +932,6 @@ test('buildIdeStatusSummary: 复用看板 latest.actual / budget 口径并保留
   assert.equal(summary.quotaSummary, '未知');
   assert.equal(summary.lowQuotaWarning, false, '未知额度不应误报低额度告警');
 
-  // 2. 压缩后口径 (actual=null, postCompactEstimate=42K) 与显式 0% 额度耗尽告警
   const compactedSummary = await buildIdeStatusSummary({
     platform: 'win32',
     discoverLiveDaemonHubs: () => mockHubs,

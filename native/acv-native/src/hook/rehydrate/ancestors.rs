@@ -29,7 +29,6 @@ fn keep_last_16(map: Map<String, Value>) -> Map<String, Value> {
     out
 }
 
-/// 对齐 rehydrate_after_compact.py `_walk_ancestors`（第 495-546 行）
 pub fn walk_ancestors(
     child_seg: Segment,
     brain_dir: Option<&Path>,

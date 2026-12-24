@@ -142,14 +142,12 @@ test('fix193b-renderer-1: typing-prediction-fx 默认星尘粒子开启下聚焦
     for (const [, fn] of batch) fn(now);
   };
 
-  // 推进 8 秒空闲模拟（80 帧 × 100ms），默认星尘开启下空闲后必须自动停帧
   for (let i = 0; i < 80; i++) {
     if (rafQueue.size === 0) break;
     flushRaf(100);
   }
   assert.equal(rafQueue.size, 0, '默认星尘粒子开启下聚焦空闲超过稳态阈值后必须彻底停止 rAF 调度');
 
-  // 模拟再次键入后必须立刻重新唤醒动效
   editorEl.dispatchEvent({ type: 'input', target: editorEl });
   assert.ok(rafQueue.size > 0, '键入交互后必须立即恢复光束与粒子渲染');
   ctrl.dispose();
@@ -282,7 +280,6 @@ test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏�
     }
   };
 
-  // 即使用户关闭输入框流光，共享 30 秒空闲计时器仍需精准控制空闲圆点休眠与唤醒
   const ctrl = composerGlowMod.createComposerGlowController({
     document: mockDoc,
     window: mockWin,
@@ -295,24 +292,20 @@ test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏�
   assert.equal(ctrl.getMetrics().idleSleeping, false);
   assert.equal(timers.size, 1, '仅应挂起单个共享 30 秒空闲计时器');
 
-  // 推进 29 秒仍未满 30 秒，不应提前休眠
   advanceTimers(29000);
   assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'false', '未满 30 秒时不应进入休眠');
   assert.equal(ctrl.getMetrics().idleSleeping, false);
 
-  // 推进到满 30 秒，共享计时器触发休眠
   advanceTimers(1100);
   assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'true', '30 秒无操作后必须同步进入休眠停止空闲圆点呼吸');
   assert.equal(ctrl.getMetrics().idleSleeping, true);
   assert.equal(rafQueue.size, 0, '休眠后 rAF 队列必须为 0');
 
-  // 键盘操作立即恢复
   emitDoc('keydown', { key: 'a' });
   assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'false', '键盘操作后必须立即恢复呼吸');
   assert.equal(ctrl.getMetrics().idleSleeping, false);
   assert.equal(timers.size, 1, '恢复后应只重挂单个 30 秒计时器');
 
-  // 再次满 30 秒休眠后，鼠标按下与聚焦均应立即恢复
   advanceTimers(30100);
   assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'true');
   emitDoc('pointerdown', {});
@@ -323,7 +316,6 @@ test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏�
   emitDoc('focusin', {});
   assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'false', '聚焦操作后必须立即恢复呼吸');
 
-  // 窗口隐藏时立即停下，不留活跃计时器；恢复可见后立即恢复
   mockDoc.hidden = true;
   mockDoc.visibilityState = 'hidden';
   emitDoc('visibilitychange');

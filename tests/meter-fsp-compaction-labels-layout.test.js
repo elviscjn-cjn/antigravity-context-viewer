@@ -253,7 +253,6 @@ window.runAudit = function(reqCount, compEvery, widthPx, opts) {
       }
     };
 
-    // 1. Dense stress test: 2,191 requests with 36 compactions at narrow 520px width
     const dense = await evalJs('window.runAudit(2191, 60, 520)');
     assert.ok(dense.c02.geom && dense.c02.geom.topLane >= 16, 'Card 02 must reserve dedicated 16px top annotation lane');
     assert.ok(dense.c02.labels.length > 0 && dense.c02.labels.length < 20, `Card 02 dense labels should be bounded and non-overlapping (got ${dense.c02.labels.length})`);
@@ -289,7 +288,6 @@ window.runAudit = function(reqCount, compEvery, widthPx, opts) {
       }
     }
 
-    // 1b. Narrow 460px card header actions (.ib) must never be clipped off-screen (including h2 cards with long German copy)
     const narrow460 = await evalJs('window.runAudit(2191, 60, 460)');
     assert.ok(narrow460.c02.hdActions.length >= 2, 'Card 02 header action buttons must exist');
     assert.ok(narrow460.c08HdActions.length === 2, 'Card 08 h2 header action buttons must exist');
@@ -298,12 +296,10 @@ window.runAudit = function(reqCount, compEvery, widthPx, opts) {
     }
     assert.ok(narrow460.c08HeadingW >= 48, `Narrow 460px h2 card heading must stay readable (>=48px, got ${narrow460.c08HeadingW})`);
 
-    // 1c. Leading compaction (index 0 in filtered pool) must still render in Card 03 without crashing or dropping
     const leadComp = await evalJs('window.runAudit(5, 0, 520, { leadComp: true })');
     assert.equal(leadComp.c03Full.geom.hasComp, true, 'Card 03 must render leading compaction at index 0');
     assert.equal(leadComp.c03Full.labels.length, 1, 'Card 03 must draw the leading compaction label');
 
-    // 2. Sparse test: 120 requests with 2 compactions at 720px width -> both labels visible cleanly
     const sparse = await evalJs('window.runAudit(120, 50, 720)');
     assert.equal(sparse.c02.labels.length, 2, 'Card 02 sparse should show both compaction labels');
     assertNoHorizontalOverlap(sparse.c02.labels, 6, 'Card 02 sparse');
@@ -327,11 +323,11 @@ test('Issue #451: layoutCompactionBandLabels falls back to compactSummaryText on
   const placed = layoutFn({
     items,
     minX: 52,
-    maxX: 112, // only 60px wide band
+    maxX: 112,
     minGap: 6,
     measureWidth: (s) => s.length * 7,
-    summaryText: 'Компрессия ×36', // 98px > 60px
-    compactSummaryText: '×36' // 21px <= 60px
+    summaryText: 'Компрессия ×36',
+    compactSummaryText: '×36'
   });
   assert.ok(placed.some((p) => p.isSummary && p.text === '×36'), 'must fall back to compact ×36 badge when localized summary exceeds narrow band');
   for (const p of placed) {

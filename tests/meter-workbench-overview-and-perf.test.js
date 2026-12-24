@@ -302,7 +302,6 @@ test('1. Overview default min-height invariants: monotonic non-increasing, hyste
   assert.equal(typeof fsp.computeOverviewRequiredMinH, 'function');
   assert.equal(typeof fsp.computeFullPanelLayout, 'function');
 
-  // Monotonic non-increasing across 320..2600px
   let prev = Infinity;
   for (let w = 320; w <= 2600; w += 1) {
     const h = fsp.computeOverviewRequiredMinH(w);
@@ -311,18 +310,15 @@ test('1. Overview default min-height invariants: monotonic non-increasing, hyste
     prev = h;
   }
 
-  // Wide / medium / narrow bounds avoid tier misfires (<262 on narrow avoids 4-row t-L, <290 on wide avoids t-XL)
   assert.equal(fsp.computeOverviewRequiredMinH(1440), 254);
   assert.equal(fsp.computeOverviewRequiredMinH(1440, { includePstrip: true }), 272);
   assert.equal(fsp.computeOverviewRequiredMinH(960), 258);
   assert.equal(fsp.computeOverviewRequiredMinH(420), 260);
   assert.ok(fsp.computeOverviewRequiredMinH(420) < 262, 'narrow default must stay below 262px to avoid jumping to 4-row t-L');
 
-  // ±16px hysteresis around 1120px
   assert.equal(fsp.computeOverviewRequiredMinH(1130, { prevOvTwoRow: true }), 258);
   assert.equal(fsp.computeOverviewRequiredMinH(1110, { prevOvTwoRow: false }), 254);
 
-  // User drag override (panCardH) in panorama mode is preserved; tiny stale drag values are clamped up to minH
   const panExpanded = fsp.computeFullPanelLayout({
     width: 1400,
     availHeight: 820,
@@ -339,7 +335,6 @@ test('1. Overview default min-height invariants: monotonic non-increasing, hyste
   });
   assert.equal(panClamped.boxes['overview-kpi'].h, 254, 'stale compressed height (140px) must clamp up to unclipped minH (254px)');
 
-  // Grid24 user customH override preserved & empty-data layout safe
   const g24 = fsp.computeFullPanelLayout({
     width: 1200,
     availHeight: 760,
@@ -361,11 +356,9 @@ test('2. Architecture regression guards: single atomic theme commit, studio tab 
   const fspSrc = fs.readFileSync(FSP_PATH, 'utf8');
   const colorsSrc = fs.readFileSync(COLORS_PATH, 'utf8');
 
-  // Watchdog double-commit guard in runMenuThemeSceneTransition
   assert.match(mainSrc, /let atomicCommitted = false;/, 'runMenuThemeSceneTransition must guard single atomic commit');
   assert.match(mainSrc, /const commitOnce = \(\) => \{/, 'runMenuThemeSceneTransition must route watchdog and normal commit through commitOnce');
 
-  // showPanel('context') recognizes mounted FullSessionPanel cache & defers theme/resume flush until AFTER panel is visible
   assert.match(mainSrc, /const hasPopulatedFsp = Boolean\(/, 'showPanel(context) must define hasPopulatedFsp check');
   assert.match(mainSrc, /fullSessionPanelCtrl\?\.getState\?\.\(\)\?\.mounted/, 'showPanel(context) must recognize mounted FSP controller for fast cache reuse');
   assert.match(mainSrc, /function cancelDeferredContextReopenRender\(\)/, 'main.js must cancel both timeout and rAF reopen flushes');
@@ -373,17 +366,14 @@ test('2. Architecture regression guards: single atomic theme commit, studio tab 
   assert.match(mainSrc, /const hasScheduledReopenFlush = deferredContextReopenRenderRaf != null \|\| deferredContextReopenRenderTimer != null;/, 'studio tab / compact overlay must not double-render over showPanel scheduled incremental flush');
   assert.match(mainSrc, /fullSessionPanelCtrl\.resumeVisible\(/, 'showPanel(context) warm reuse must call resumeVisible() after panel unhides to flush hidden-period theme/geometry/deferred mounts');
 
-  // switchSessionViewTab('studio') passes deferOffscreen + fromStudioTab
   assert.match(mainSrc, /showPanel\('context', \{ immediate: true, deferOffscreen: true, fromModeSwitch: true, fromStudioTab: true \}\)/, 'studio tab switch must enable progressive deferOffscreen mount');
 
-  // Shared liveData & norm cache + rapid-burst coalescing (140ms human cadence) + resumeVisible in FSP
   assert.match(fspSrc, /__fspNormCache:\s*Object\.create\(null\)/, 'buildProtoLiveData must attach shared __fspNormCache');
   assert.match(fspSrc, /st\.themePerfStats\.pureResizeHits \+= 1/, 'paintCard must route unchanged-data geometry changes to pure resize');
   assert.match(fspSrc, /st\.themePerfStats\.coalescedCanvasDraws \+= 1/, 'refreshThemeOnly must coalesce rapid burst Canvas redraws');
   assert.match(fspSrc, /\(nowThemeTs - st\.lastVisibleThemeDrawAt\) < 140/, 'refreshThemeOnly burst window must cover 140ms human rapid-click cadence');
   assert.match(fspSrc, /function resumeVisible\(opts = \{\}\)/, 'FSP controller must expose resumeVisible() for warm-reopen catch-up');
 
-  // Deduplicated class toggles in colors.js
   assert.match(colorsSrc, /c\.classList\.contains\('th-light'\) !== effLight/, 'syncFspRootToneClassesFast must skip no-op classList toggles');
 });
 
@@ -657,19 +647,16 @@ test('4. Real Chromium E2E (2,614 requests): progressive first-frame mount, shar
     };
   })()`);
 
-  // Progressive first-frame mount assertions
   assert.equal(res.firstFrameMounted, 3, `deferOffscreen first frame must mount only top 3 cards synchronously, got ${res.firstFrameMounted}`);
   assert.ok(res.settledMounted >= 7, `progressive rAF slices must hydrate remaining visible cards, got ${res.settledMounted}`);
   assert.ok(res.statsAfterOpen.progressiveBatchMounts >= 4, `progressiveBatchMounts must be >= 4, got ${res.statsAfterOpen.progressiveBatchMounts}`);
   assert.equal(res.statsAfterOpen.protoLiveDataBuilds, 1, `shared liveData must build exactly once for same ledgerSig, got ${res.statsAfterOpen.protoLiveDataBuilds}`);
   assert.ok(res.statsAfterOpen.protoLiveDataCacheHits >= 6, `shared liveData cache must hit across cards (>=6), got ${res.statsAfterOpen.protoLiveDataCacheHits}`);
 
-  // Pure geometry resize assertions
   assert.ok(res.ovWidthAfterResize < 1365, `overview width must shrink to <= 1360px viewport, got ${res.ovWidthAfterResize}`);
   assert.ok(res.pureResizeHits >= 7, `pure geometry resize must hit direct handle.resize path (>=7 cards), got ${res.pureResizeHits}`);
   assert.equal(res.buildsAfterResize, res.buildsBeforeResize, 'pure geometry resize must trigger 0 buildProtoLiveData rebuilds');
 
-  // Rapid burst theme coalescing & theme parity assertions
   assert.ok(res.coalescedCanvasDraws >= 9, `11x rapid flips must coalesce >= 9 intermediate redraws, got ${res.coalescedCanvasDraws}`);
   assert.ok(res.coalescedFlipMaxMs < 12, `coalesced rapid flip calls must stay < 12ms (0 forced style recalc), got ${res.coalescedFlipMaxMs}ms (${JSON.stringify(res.flipTimes)})`);
   assert.equal(res.rootIsLightAfterBurst, true, 'final winning polarity (light) must be applied to #fsp-root after burst');
@@ -876,7 +863,6 @@ test('5. Real Chromium E2E (adversarial races): hidden-period theme sync, mid-mo
     };
   })()`);
 
-  // 5A assertions
   assert.equal(res.hiddenRefreshRet, false, 'refreshThemeOnly while #panel hidden must return false and mark dirty');
   assert.equal(res.dirtyWhileHidden, true, 'isThemeDirty() must be true after hidden-period theme flip');
   assert.equal(res.resumed5A, true, 'resumeVisible() must perform theme catch-up after unhiding #panel');
@@ -884,23 +870,19 @@ test('5. Real Chromium E2E (adversarial races): hidden-period theme sync, mid-mo
   assert.equal(res.rootLightAfter5A, true, '#fsp-root must switch to th-light immediately on resumeVisible()');
   assert.notEqual(res.lightSig02After5A, res.darkSig02, 'Card 02 canvas must repaint to light palette after hidden-period theme flip + resumeVisible()');
 
-  // 5B assertions
   assert.equal(res.dirtyAfterHiddenRaf5B, true, 'pendingThemeCanvasRaf firing while hidden must mark dirtyThemePending=true rather than dropping update');
   assert.equal(res.rootLightAfter5B, true, '#fsp-root must catch up to final light polarity after unhiding');
   assert.equal(res.sigAfter5B, res.lightSig02After5A, 'Card 02 canvas must match light palette after burst-then-hide resume');
 
-  // 5C assertions
   assert.ok(res.pureHitsDelta5C >= 5, `1440->1340 resize must hit pure resize path, got delta=${res.pureHitsDelta5C}`);
   assert.ok(res.c02CanvasCssWAfterClick > 100 && res.c02CardInnerWAfterClick <= res.c02HostBeforeClick + 2, `Card 02 internal render() after pure resize must not snap back to stale 1440px width (host=${res.c02HostBeforeClick}, inner=${res.c02CardInnerWAfterClick}, cv=${res.c02CanvasCssWAfterClick})`);
   assert.ok(res.c03CanvasCssWAfterClick > 100 && res.c03CardInnerWAfterClick <= res.c03HostBeforeClick + 2, `Card 03 internal render() after pure resize must not snap back to stale 1440px width (host=${res.c03HostBeforeClick}, inner=${res.c03CardInnerWAfterClick}, cv=${res.c03CanvasCssWAfterClick})`);
 
-  // 5D assertions
   assert.equal(res.mountedSync5D, 3, `cold deferOffscreen open must mount 3 cards sync, got ${res.mountedSync5D}`);
   assert.equal(res.mountedWhileHidden5D, 3, `hiding #panel must pause progressive rAF mounting instead of mounting into 0x0 hidden DOM, got ${res.mountedWhileHidden5D}`);
   assert.ok(res.mountedAfterResume5D >= 7, `resumeVisible() must hydrate remaining visible cards cleanly, got ${res.mountedAfterResume5D}`);
   assert.deepEqual(res.zeroCanvasCards5D, [], `resumed progressive cards must have 0 zero-sized blank canvases, got ${JSON.stringify(res.zeroCanvasCards5D)}`);
 
-  // 5E assertions (6 flips at 60ms cadence -> 1st sync, next 5 coalesced under 140ms window; 6 flips from light ends on light)
   assert.ok(res.coalescedDelta5E >= 4, `60ms human-cadence rapid theme flips must coalesce >=4 redraws under 140ms burst window, got ${res.coalescedDelta5E}`);
   assert.equal(res.rootFinalLight5E, true, 'final winning polarity must hold after 60ms human-cadence rapid theme burst');
   if (res.c02FilterClicked) {
@@ -1194,7 +1176,6 @@ test('6. Real Chromium E2E (built lib/meter-renderer.js): full-mode studio warm-
     return { fullColdDark, fullWarmLight, fullWarmNarrowDark, compactStudioLight, compactAfterClose, compactAuxOverlay };
   })()`);
 
-  // 6A: Full-mode cold open
   assert.equal(out.fullColdDark.panelHidden, false);
   assert.equal(out.fullColdDark.panelDocked, 'true');
   assert.ok(out.fullColdDark.ovW >= 1300, `full cold open width must fill page stage, got ${out.fullColdDark.ovW}`);
@@ -1203,13 +1184,11 @@ test('6. Real Chromium E2E (built lib/meter-renderer.js): full-mode studio warm-
   assert.deepEqual(out.fullColdDark.zeroCanvases, []);
   assert.notEqual(out.fullColdDark.c02Sig, 'empty', 'Card 02 canvas must render non-empty dark pixels');
 
-  // 6B: Hidden-period theme flip + warm reopen
   assert.equal(out.fullWarmLight.fspRootLight, true);
   assert.equal(out.fullWarmLight.allCardsLight, true);
   assert.notEqual(out.fullWarmLight.c02Sig, 'empty');
   assert.notEqual(out.fullWarmLight.c02Sig, out.fullColdDark.c02Sig, 'Card 02 canvas must repaint to light palette on warm reopen');
 
-  // 6C: Hidden-period theme flip + viewport shrink + warm reopen
   assert.equal(out.fullWarmNarrowDark.fspRootDark, true);
   assert.equal(out.fullWarmNarrowDark.allCardsDark, true);
   assert.ok(out.fullWarmNarrowDark.ovW > 800 && out.fullWarmNarrowDark.ovW < 1050, `narrow reopen width must adapt, got ${out.fullWarmNarrowDark.ovW}`);
@@ -1217,7 +1196,6 @@ test('6. Real Chromium E2E (built lib/meter-renderer.js): full-mode studio warm-
   assert.equal(out.fullWarmNarrowDark.clipped, 0);
   assert.notEqual(out.fullWarmNarrowDark.c02Sig, 'empty');
 
-  // 6D: Compact mode Full Workbench (fromStudioTab: true) MUST retain data-panel-docked="true" and full 1440px stage width (NOT crushed to 416px popover!)
   assert.equal(out.compactStudioLight.panelHidden, false);
   assert.equal(out.compactStudioLight.hostDock, 'page');
   assert.equal(out.compactStudioLight.studioStageAttr, 'true');
@@ -1231,7 +1209,6 @@ test('6. Real Chromium E2E (built lib/meter-renderer.js): full-mode studio warm-
   assert.equal(out.compactStudioLight.allCardsLight, true);
   assert.notEqual(out.compactStudioLight.c02Sig, 'empty', 'compact-mode Full Workbench Card 02 canvas must render non-empty light pixels');
 
-  // 6E: Close restores non-docked state cleanly; plugins-menu overlay (fromStudioTab: false) also keeps data-panel-docked="true"
   assert.equal(out.compactAfterClose.panelHidden, true);
   assert.equal(out.compactAfterClose.panelDocked, null, 'closing compact overlay must clear stale data-panel-docked');
   assert.equal(out.compactAuxOverlay.panelHidden, false);

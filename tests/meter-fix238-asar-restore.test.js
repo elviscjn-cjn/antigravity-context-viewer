@@ -114,7 +114,6 @@ test('asar-engine 导出 getRawFs 并在 Electron 劫持普通 fs 时 restoreLeg
   assert.equal(typeof asarEngine.getRawFs, 'function', 'asar-engine 必须导出 getRawFs');
   const fx = await createFixture(t, { backupMode: 'valid' });
 
-  // 模拟 Electron 宿主接管普通 fs 对 .asar 路径抛出 ENOENT,  not found in ...app.asar
   const makeElectronHijackedFs = (realFs) => new Proxy(realFs, {
     get(target, prop) {
       const val = target[prop];
@@ -135,7 +134,6 @@ test('asar-engine 导出 getRawFs 并在 Electron 劫持普通 fs 时 restoreLeg
     }
   });
 
-  // 验证注入 rawFs 通道可绕过被劫持的普通 fs 并精确还原原版 SHA256
   const res = await restoreLegacyPatchedAsar({
     customPath: fx.targetAsar,
     stateDir: fx.stateDir,
@@ -212,12 +210,10 @@ test('运行中 app.asar 被占用 (EPERM) 时绝不写一半，并可安排退�
   assert.equal(res.scheduledAfterExit, true, '必须标记 scheduledAfterExit=true');
   assert.equal(res.code, 'scheduled_after_exit');
   assert.equal(sha256File(fx.targetAsar), fx.patchedSha, '锁定期间原 app.asar 绝不能被写一半');
-  // 确认没有遗留临时 .tmp 文件
   const leftovers = fs.readdirSync(path.dirname(fx.targetAsar)).filter(f => f.includes('.ag-restore-'));
   assert.equal(leftovers.length, 0, '锁定失败后必须清理同目录临时文件');
   assert.ok(scheduledPayload && scheduledPayload.expectedSha256 === fx.origSha);
 
-  // 模拟客户端退出释放锁，退出后 worker 完成原子替换与校验
   assert.equal(typeof runPendingAsarRestoreWorker, 'function', '必须导出 runPendingAsarRestoreWorker');
   locked = false;
   const workerRes = await runPendingAsarRestoreWorker({
@@ -278,7 +274,6 @@ test('退出后恢复子进程节点路径解析为有效字符串，且源头 l
     assert.equal(typeof dict['sidecar.restoreAsarNoBackup'], 'string', `${lf} 缺少 sidecar.restoreAsarNoBackup`);
   }
 
-  // Windows 下必须走脱离 Electron Job Object 的 WMI Win32_Process.Create 拉起，否则宿主退出会连坐杀掉恢复子进程
   const npiSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'native-plugin-installer.js'), 'utf8');
   assert.ok(npiSrc.includes('Win32_Process') && npiSrc.includes('spawnDeferredWin32Detached'), 'Windows 退出后恢复子进程必须通过 Win32_Process 脱离宿主 Job Object');
 });

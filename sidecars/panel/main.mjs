@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Antigravity Sidecar 插件主入口 (sidecars/panel/main.mjs)
- * 职责：
- * 1. 运行在 Antigravity 2.x Sidecar 运行时内（`sidecar_sdk`），提供 `/` (AUX_PANE) 与 `/full` (SIDEBAR) 面板；
- * 2. 同进程内嵌启动 `live-host` 回环桥接与主窗口 CDP 注入协调器，为主窗口与 Remote SSH 窗口注入界面与 20 语种翻译；
- * 3. 管理快捷方式调试端口与代理启动参数，并驱动 `SetCloudCodeURL` 本地上下文反代；
- * 4. 在插件关闭（收到 SIGTERM/SIGINT）或切回「仅侧栏」时，卸载主窗口注入 DOM 并还原上游状态。
- */
-
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { createRequire } from 'node:module';
@@ -253,9 +244,6 @@ function resolveSidecarLeasePath(stateDirOverride = null) {
   return join(stateDirOverride || getStateDir(), LEASE_FILENAME);
 }
 
-/**
- * 解析客户端注入的 ANTIGRAVITY_LS_ADDRESS，仅接受本机回环地址与合法端口。
- */
 export function parseHostLsEndpoint(rawAddr) {
   const text = String(rawAddr || '').trim();
   if (!text || text === 'test.invalid') return null;
@@ -272,9 +260,6 @@ export function parseHostLsEndpoint(rawAddr) {
   }
 }
 
-/**
- * 使用轻量 TCP 建连判断所属客户端本地服务是否仍在监听（三平台统一行为）。
- */
 export function probeTcpEndpointAlive(endpoint, timeoutMs = HOST_LIVENESS_PROBE_TIMEOUT_MS) {
   if (!endpoint || !endpoint.host || !endpoint.port) return Promise.resolve(false);
   return new Promise((resolveProbe) => {
@@ -293,9 +278,6 @@ export function probeTcpEndpointAlive(endpoint, timeoutMs = HOST_LIVENESS_PROBE_
   });
 }
 
-/**
- * 监控所属客户端存活状态：连续多次确认不可达才触发退出，避免单次抖动或系统休眠恢复误退出。
- */
 export function createHostLivenessWatcher({
   lsAddress,
   intervalMs = HOST_LIVENESS_INTERVAL_MS,
@@ -342,7 +324,6 @@ export function createHostLivenessWatcher({
     busy = true;
     try {
       const currentNow = Number(now());
-      // 检测系统休眠/挂起后的时钟跳变，清零挂起前计数以留出客户端恢复窗口
       if (lastCheckAt > 0 && currentNow - lastCheckAt > safeIntervalMs * sleepJumpFactor) {
         misses = 0;
       }
@@ -409,9 +390,6 @@ function writeSidecarLease(extra = {}, stateDirOverride = null) {
   } catch { }
 }
 
-/**
- * 退出时仅删除本进程实例写入的租约文件，避免误删其他活跃进程的新租约。
- */
 export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId = '' } = {}) {
   try {
     const p = leasePath || resolveSidecarLeasePath();
@@ -438,12 +416,6 @@ function stableSerializeReadKey(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerializeReadKey(value[k])}`).join(',')}}`;
 }
 
-/**
- * 短窗口只读 Single-Flight 合并缓存：
- * 1. 同一键的并发只读请求复用单个在途 Promise，避免并发轮询重复读盘与重复 RPC；
- * 2. 写操作不合并且调用 invalidate() 递增代次（epoch），彻底防止写前发起的慢读回填陈旧缓存；
- * 3. 异常结果不写入短窗缓存，避免瞬时故障锁死后续重试。
- */
 export function createSingleFlightReadCache({
   defaultWindowMs = READ_SINGLE_FLIGHT_WINDOW_MS,
   now = () => Date.now()
@@ -530,9 +502,6 @@ export function createSingleFlightReadCache({
   };
 }
 
-/**
- * 判断标准输入是否来自父进程管道/套接字（排除交互 TTY、普通文件与 NUL / /dev/null 字符设备）。
- */
 export function isParentPipeStdin(stdinStream = process.stdin) {
   if (!stdinStream || stdinStream.isTTY) return false;
   if (stdinStream !== process.stdin) return true;
@@ -546,10 +515,6 @@ export function isParentPipeStdin(stdinStream = process.stdin) {
   return false;
 }
 
-/**
- * 统一绑定 Sidecar 退出信号（SIGINT/SIGTERM/SIGHUP/IPC disconnect）与父进程 stdin 关闭事件，
- * 并返回幂等 dispose() 用于清理监听器，杜绝孤儿残留与监听器泄漏。
- */
 export function bindSidecarLifecycleSignals({
   proc = process,
   stdin = process.stdin,
@@ -613,9 +578,6 @@ export function bindSidecarLifecycleSignals({
   };
 }
 
-/**
- * 统一退出协调器：先启动强制退出计时器，再执行 shutdown，防止清理卡死导致后台进程残留。
- */
 export function createGracefulExitController({
   forceExitMs = 2500,
   exit = (code) => process.exit(code),
@@ -659,10 +621,6 @@ export function createGracefulExitController({
   };
 }
 
-/**
- * 启动期自动检测并清理与官方原生插件冲突的旧版外置宿主守护、登录自启与失效会话锁，
- * 避免双后台 CDP 抢注覆盖窗口 Token 导致 403 Forbidden。
- */
 export async function reconcileConflictingExternalHostGuard(options = {}) {
   const isTestMode = Boolean(
     options.testMode === true ||
@@ -828,9 +786,6 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
   };
 }
 
-/**
- * 创建并启动 Sidecar 运行时（主窗口协调 + 侧栏面板服务）
- */
 export async function bootNativeSidecarRuntime(options = {}) {
   const isTestMode = Boolean(
     options.testMode === true ||
@@ -992,7 +947,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
     });
   };
 
-  // 在拉起内嵌 live-host 与 CDP 注入循环前，自动清理历史遗留的冲突外置宿主守护与自启项
   try {
     const healRes = await reconcileConflictingExternalHostGuard({
       testMode: isTestMode,
@@ -1021,7 +975,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
     cloudCodeProxy
   });
 
-  // 后台异步恢复已保存的 CloudCode 上下文上限代理：检测失败不修改持久化开关，不拖慢侧栏启动；连接失败/超时有限次重试
   if ((!isTestMode || options.enableBootRestoreForTest === true) && (modelsEnabled || savedSettings?.cloudCodeContextProxyEnabled === true)) {
     if (typeof cloudCodeProxy.startBootRestore === 'function') {
       const savedOverrides = savedSettings.cloudCodeContextOverrides;
@@ -1045,7 +998,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   }
 
-  // 完整挂载模式下首次静默同步快捷方式调试端口与代理参数
   if (!isTestMode && options.skipAutoLauncherSync !== true) {
     try {
       await syncLauncherConfig({ cdpEnabled: runtimeState.mountMode === 'dual' });
@@ -1143,8 +1095,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
           runtimeState.lastInjectError = null;
         }
 
-        // 仅当当前进程是活跃负责方时同步运行时宿主翻译，避免多进程重复注入；
-        // 同时结合主页面实测状态、重注事件与内置 plugin:// 子框架变化，确保页面原地刷新或冷启动竞态后自动恢复。
         if (!reinjectOut?.ownedByAnother) {
           try {
             const chCfg = resolveRuntimeChineseConfig({ stateDir: effectiveStateDir });
@@ -1214,7 +1164,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
                 sig !== lastChineseSig
               );
 
-              // 当存在内置 plugin:// 子框架或主模块监控被禁用时，按稳态间隔探测一次目标存活态，捕获子框架原地刷新
               const shouldProbeSubTargets = !needsI18nSync
                 && sig === lastChineseSig
                 && reloadRequiredChineseSig !== sig
@@ -1342,9 +1291,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   let lastResolvedConvProbeAt = 0;
 
-  /**
-   * 尝试解析当前最活跃的会话 UUID（依次回退：请求参数 -> 环境变量 -> CDP 活跃页 -> 本地 LS 最近轨迹）
-   */
   async function resolveActiveConversationId(explicitId = '') {
     const clean = (v) => {
       const s = String(v || '').trim();
@@ -1401,9 +1347,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   );
 
-  /**
-   * 聚合侧栏面板快照（上下文、额度、账号、设置、挂载状态与迁移状态）
-   */
   async function buildSidecarSnapshot(reqData = {}) {
     const force = reqData?.force === true;
     const convId = await resolveActiveConversationId(reqData?.conversationId);
@@ -1689,7 +1632,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
         const guardEnv = options.testMode === true
           ? { ...process.env, AG_METER_TEST_MODE: '1' }
           : process.env;
-        // 双重防线第一层：在 Sidecar 网关层直接拦截测试态外部浏览器唤起，不向下游 OS 进程放行
         if (isExternalOpenBlockedInTestMode({ env: guardEnv, spawn: options._spawnExternal })) {
           return {
             ok: false,
@@ -1911,7 +1853,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
         || parsed.pathname === '/config-sync-save'
         || parsed.pathname === '/config-sync-run';
       if (parsed.pathname.startsWith('/api/') || isDirectStarBadgeRoute) {
-        // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
         const providedToken = String(req.headers['x-sidecar-token'] || '');
         if (!timingSafeStrEq(providedToken, standaloneToken)) {
           res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1991,7 +1932,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   if (!isTestMode) {
     try { cleanupStaleAccountTempFiles(getStateDir()); } catch { }
-    // 旧版升级至 1.0.15 时静默将旧版启动脚本刷新为带启动前代理探测的新版，无需用户重新保存代理
     try {
       const stateDir = getStateDir();
       const launcherDir = join(stateDir, 'launchers');
@@ -2074,7 +2014,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
           } catch { }
           return;
         }
-        // 所属客户端已退出，仅清理自身资源，不触发全局 tryHotDispose 以免误伤其他运行中的客户端窗口
         await shutdown({ disposeWindows: false });
         if (typeof options.onHostGone === 'function') {
           try { await options.onHostGone(info); } catch { }

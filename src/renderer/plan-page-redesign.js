@@ -1,24 +1,8 @@
-/**
- * 套餐页核心模块（plan-page-redesign.js）
- *
- * 职责：
- * 1. 全球 105+ 国家/地区目录与纯内联 SVG 圆形矢量国旗引擎（带缓存，无系统 Emoji 国旗）。
- * 2. 3D 景深模糊滚轮选择器（账号所在地区 / 订阅国家 / 订阅币种），支持鼠标滚轮、指针拖拽惯性、
- *    大洲分组、关键词实时搜索、悬浮预览胶囊、键盘导航、确认/取消、视口防裁切夹紧及焦点返回。
- * 3. 四档套餐差异化材质系统（Free / Pro / Ultra 5x 拉丝白金 3 预设 / Ultra 20x 流光彩金 3 预设 + 未定档 Ultra 待选）。
- * 4. 右上角价格胶囊 60fps 三种变换动效（slot / focus / count）、精确测宽、扫边脉冲、差价浮标与 reduced-motion 静默直切。
- * 5. 套餐切换全链路统一入口 setTier 与四项边界闭环：
- *    - 独立币种切套餐汇率换算
- *    - 自定义实付行内编辑态安全清理
- *    - 滚轮打开态切套餐实时刷新悬浮胶囊
- *    - Free 档 0 元态平滑展示无 NaN
- */
 (function initPlanPageRedesignModule(globalRoot) {
   'use strict';
 
   const PLAN_REDESIGN_STYLE_ID = 'ag-plan-page-redesign-styles';
 
-  // 1. 三语文案（zh-CN / zh-TW / en，不带括号）
   const PLAN_REDESIGN_I18N = {
     'zh-CN': {
       groups: {
@@ -239,11 +223,8 @@
     return PLAN_REDESIGN_I18N.en;
   }
 
-  // ==================== 2. 105+ 全球国家/地区目录 ====================
-  // [code, zh, tw, en, groupKey, hot, curCode, curSym, curZh, curTw, curEn]
   const RAW_GLOBAL_REGIONS = [
     ['AUTO', '未设置 / 自动', '未設定 / 自動', 'Auto Detect', 'hot', 1, 'USD', '$', '美元', '美元', 'US Dollar'],
-    // 常用与亚太
     ['US', '美国', '美國', 'United States', 'americas', 1, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['TW', '中国台湾', '中國台灣', 'Taiwan', 'asia', 1, 'TWD', 'NT$', '新台币', '新台幣', 'New Taiwan Dollar'],
     ['TR', '土耳其', '土耳其', 'Turkey', 'europe', 1, 'TRY', '₺', '土耳其里拉', '土耳其里拉', 'Turkish Lira'],
@@ -263,7 +244,6 @@
     ['CA', '加拿大', '加拿大', 'Canada', 'americas', 1, 'CAD', 'CA$', '加拿大元', '加幣', 'Canadian Dollar'],
     ['AU', '澳大利亚', '澳洲', 'Australia', 'oceania', 1, 'AUD', 'AU$', '澳大利亚元', '澳元', 'Australian Dollar'],
     ['CN', '中国大陆', '中國大陸', 'China Mainland', 'asia', 1, 'CNY', '¥', '人民币', '人民幣', 'Chinese Yuan'],
-    // 更多亚洲
     ['ID', '印度尼西亚', '印度尼西亞', 'Indonesia', 'asia', 0, 'IDR', 'Rp ', '印尼盾', '印尼盾', 'Indonesian Rupiah'],
     ['TH', '泰国', '泰國', 'Thailand', 'asia', 0, 'THB', '฿', '泰铢', '泰銖', 'Thai Baht'],
     ['VN', '越南', '越南', 'Vietnam', 'asia', 0, 'VND', '₫', '越南盾', '越南盾', 'Vietnamese Dong'],
@@ -286,7 +266,6 @@
     ['AM', '亚美尼亚', '亞美尼亞', 'Armenia', 'asia', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['GE', '格鲁吉亚', '喬治亞', 'Georgia', 'asia', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['AZ', '阿塞拜疆', '亞塞拜然', 'Azerbaijan', 'asia', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
-    // 更多欧洲
     ['NL', '荷兰', '荷蘭', 'Netherlands', 'europe', 0, 'EUR', '€', '欧元', '歐元', 'Euro'],
     ['CH', '瑞士', '瑞士', 'Switzerland', 'europe', 0, 'CHF', 'CHF ', '瑞士法郎', '瑞士法郎', 'Swiss Franc'],
     ['SE', '瑞典', '瑞典', 'Sweden', 'europe', 0, 'SEK', 'kr ', '瑞典克朗', '瑞典克朗', 'Swedish Krona'],
@@ -317,7 +296,6 @@
     ['IS', '冰岛', '冰島', 'Iceland', 'europe', 0, 'EUR', '€', '欧元', '歐元', 'Euro'],
     ['MT', '马耳他', '馬爾他', 'Malta', 'europe', 0, 'EUR', '€', '欧元', '歐元', 'Euro'],
     ['CY', '塞浦路斯', '賽普勒斯', 'Cyprus', 'europe', 0, 'EUR', '€', '欧元', '歐元', 'Euro'],
-    // 更多美洲
     ['MX', '墨西哥', '墨西哥', 'Mexico', 'americas', 0, 'MXN', '$', '墨西哥比索', '墨西哥披索', 'Mexican Peso'],
     ['CL', '智利', '智利', 'Chile', 'americas', 0, 'CLP', '$', '智利比索', '智利披索', 'Chilean Peso'],
     ['CO', '哥伦比亚', '哥倫比亞', 'Colombia', 'americas', 0, 'COP', '$', '哥伦比亚比索', '哥倫比亞披索', 'Colombian Peso'],
@@ -334,13 +312,11 @@
     ['TT', '特立尼达和多巴哥', '千里達及托巴哥', 'Trinidad and Tobago', 'americas', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['SV', '萨尔瓦多', '薩爾瓦多', 'El Salvador', 'americas', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['HN', '洪都拉斯', '宏都拉斯', 'Honduras', 'americas', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
-    // 更多大洋洲
     ['NZ', '新西兰', '紐西蘭', 'New Zealand', 'oceania', 0, 'NZD', 'NZ$', '新西兰元', '紐西蘭元', 'New Zealand Dollar'],
     ['FJ', '斐济', '斐濟', 'Fiji', 'oceania', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['PG', '巴布亚新几内亚', '巴布亞紐幾內亞', 'Papua New Guinea', 'oceania', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['GU', '关岛', '關島', 'Guam', 'oceania', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
     ['WS', '萨摩亚', '薩摩亞', 'Samoa', 'oceania', 0, 'USD', '$', '美元', '美元', 'US Dollar'],
-    // 中东与非洲
     ['AE', '阿联酋', '阿聯酋', 'United Arab Emirates', 'mea', 0, 'AED', 'AED ', '阿联酋迪拉姆', '阿聯酋迪拉姆', 'UAE Dirham'],
     ['SA', '沙特阿拉伯', '沙烏地阿拉伯', 'Saudi Arabia', 'mea', 0, 'SAR', 'SAR ', '沙特里亚尔', '沙烏地里亞爾', 'Saudi Riyal'],
     ['IL', '以色列', '以色列', 'Israel', 'mea', 0, 'ILS', '₪ ', '以色列新谢克尔', '以色列新謝克爾', 'Israeli Shekel'],
@@ -418,7 +394,6 @@
       return PLAN_REGION_CATALOG[0];
     }
     const q = raw.toLowerCase();
-    // 优先匹配 ISO 代码（如 "TW 中国台湾", "美国 (US)", "UK 英国"）
     const codeMatch = raw.match(/(?:^|\b|\()([A-Z]{2})(?:\b|\)|$)/);
     if (codeMatch) {
       let c = codeMatch[1].toUpperCase();
@@ -448,7 +423,6 @@
     return PLAN_REGION_CATALOG.find((x) => x.code !== 'AUTO' && x.curCode === c) || PLAN_REGION_CATALOG[1];
   }
 
-  // ==================== 3. 纯内联 SVG 圆形矢量国旗引擎 ====================
   const FLAG_SVG_CACHE = new Map();
   const LANG_FLAG_SVG_CACHE = new Map();
   const H3_FLAGS = {
@@ -626,7 +600,6 @@
     return svg;
   }
 
-  // ==================== 3.5 21 种面板语言精准圆形矢量国旗映射 ====================
   const LANGUAGE_FLAG_CODE_MAP = Object.freeze({
     'zh-CN': 'CN',
     'zh-TW': 'HK',
@@ -773,7 +746,6 @@
     });
   }
 
-  // ==================== 4. 四档套餐视觉材质映射与外观偏好 ====================
   const VALID_PRICE_ANIMS = ['slot', 'focus', 'count'];
   const VALID_PLATINUM_PRESETS = ['warm18k', 'pt950', 'champagnePt'];
   const VALID_GOLD_PRESETS = ['rose', 'champagne', 'neon'];
@@ -793,10 +765,6 @@
     };
   }
 
-  /**
-   * 将任意 planStatus / specKey 映射至统一视觉档位标识（data-tier）及徽标元数据。
-   * 保留 unsplit `ultra` 为独立待选态，不误映射为 pro 或强行假设 5x/20x。
-   */
   function resolveVisualTierMeta(planStatusOrKey, core) {
     let specKey = '';
     if (typeof planStatusOrKey === 'string') {
@@ -805,7 +773,6 @@
       const ps = planStatusOrKey;
       const ovRaw = (ps.planTierOverride && ps.planTierOverride !== 'auto') ? String(ps.planTierOverride).trim().toLowerCase() : '';
       const isOfficialLocked = Boolean(ps.tierLockedByOfficial);
-      // 先求官方真实档位，若官方已锁定明确具体档位则严禁手选 planTierOverride 越权覆盖
       let officialSpec = '';
       if (core && typeof core.resolvePlanSpecKey === 'function') {
         officialSpec = String(core.resolvePlanSpecKey(ps.tierKey, ps.multiplier, ps.tierName) || '').trim().toLowerCase();
@@ -948,10 +915,6 @@
     return { ...latestPlanUiPrefs };
   }
 
-  /**
-   * 结合账号对象与全局 planStatus 解析四档视觉元数据，并准确标注是否为付费套餐。
-   * 仅明确识别为 pro / plus / ultra / ultra_5x / ultra_20x 时返回 isPaid = true；free 或未知返回 isPaid = false。
-   */
   function resolveAccountVisualTierMeta(account, planStatus, core) {
     const acc = account && typeof account === 'object' ? account : null;
     const ps = planStatus && typeof planStatus === 'object' ? planStatus : null;
@@ -989,7 +952,6 @@
       const snapTier = accountObj.quotaSnapshot && typeof accountObj.quotaSnapshot === 'object'
         ? (accountObj.quotaSnapshot.tierCode || accountObj.quotaSnapshot.tierName || accountObj.quotaSnapshot.userTier?.name || accountObj.quotaSnapshot.user_tier?.name || accountObj.quotaSnapshot.paid_tier?.name || '')
         : '';
-      // 按权威优先级逐字段解析，绝不把所有字段拼接成单字符串，防止降级后历史残留字样串档
       const orderedCandidates = [
         accountObj.tierSpecKey,
         accountObj.tierCode,
@@ -1094,9 +1056,6 @@
     };
   }
 
-  /**
-   * 将四档金属铁牌属性、文案与预设统一应用到任意徽标节点。
-   */
   function applyTierBadgeToElement(node, meta, prefsInput, opts = {}) {
     if (!node || !meta) return false;
     const effPrefs = normalizePlanUiPrefs(prefsInput || latestPlanUiPrefs);
@@ -1124,9 +1083,6 @@
     return true;
   }
 
-  /**
-   * 生成可在任意 Shadow DOM（侧栏）或 Light DOM（个人用量主页）复用的四档金属斜纹铁牌样式。
-   */
   function buildMetallicTierBadgeCss(opts = {}) {
     const scope = opts && typeof opts.scope === 'string' && opts.scope.trim() ? `${opts.scope.trim()} ` : '';
     const lightRoot = opts && typeof opts.lightScope === 'string' && opts.lightScope.trim()
@@ -1326,7 +1282,6 @@
     `;
   }
 
-  // ==================== 5. 基于现有价表的独立币种换算与参考价计算 ====================
   const MAX_SAFE_PLAN_AMOUNT = 10000000;
 
   function sanitizeMoneyAmount(raw, opts = {}) {
@@ -1376,10 +1331,6 @@
     return Math.abs(safe - Math.round(safe)) < 0.005 ? String(Math.round(safe)) : safe.toFixed(2);
   }
 
-  /**
-   * 计算某订阅国家 + 目标币种 + 指定套餐的真实参考月价（依托 meter-core 价表与汇率）。
-   * 若目标币种与订阅国家主币种不同（独立币种），先取订阅国家该档位参考价，再按汇率换算至目标币种。
-   */
   function calcPlanPriceForCountryAndCurrency(core, countryQuery, targetCurrencyCode, specKey) {
     const sk = String(specKey || 'pro').trim().toLowerCase();
     const regionCatalog = findCatalogRegion(countryQuery);
@@ -1512,9 +1463,6 @@
     return baseCur !== cur;
   }
 
-  /**
-   * 为自定义高精度套餐下拉项生成专属材质徽标与按当前订阅国家/独立币种实时换算的月价标签。
-   */
   function buildTierOptionDisplayMeta(tierValue, planStatus, core, lang) {
     const copy = getPlanRedesignCopy(lang);
     const ps = planStatus && typeof planStatus === 'object' ? planStatus : {};
@@ -1558,7 +1506,6 @@
     };
   }
 
-  // 6. 套餐页样式（Shadow DOM 隔离，双主题中性配色）
   function buildPlanRedesignCss() {
     return `
       /* Four-tier material tokens (neutral charcoal dark & pearl white light) */
@@ -2596,7 +2543,6 @@
     }
   }
 
-  // ==================== 7. 3D 景深模糊滚轮组件（PlanBlurWheel） ====================
   class PlanBlurWheel {
     constructor(mount, opts) {
       this.mount = mount;
@@ -3013,7 +2959,6 @@
         && Date.now() >= this.suppressItemClickUntil
         && !this._confirmedInPointerSeq
       ) {
-        // 纯单击某一行（未发生超过 4px 拖拽）：即使 pointerdown preventDefault 抑制了原生子项 click，也在松手时精准一步选中确认该行
         this.selectAndConfirmIndex(downItemIdx);
         return;
       }
@@ -3319,7 +3264,6 @@
     }
   }
 
-  // ==================== 7.5 21 国圆形国旗 3D 景深语言滚轮组件（LanguageBlurWheel） ====================
   class LanguageBlurWheel {
     constructor(mount, opts = {}) {
       this.mount = mount;
@@ -3938,8 +3882,7 @@
     const triggerEl = opts.triggerEl || null;
     const theme = opts.theme === 'light' ? 'light' : 'dark';
     const rootNode = (triggerEl && typeof triggerEl.getRootNode === 'function') ? triggerEl.getRootNode() : null;
-    // Mount into a top-level open ShadowRoot portal directly on document.body so position:fixed
-    // is never trapped by a transformed/filtered Settings dialog ancestor or clipped by overflow:hidden.
+
     const bodyHost = doc.body || doc.documentElement;
     let portalHost = null;
     let mountHost = null;
@@ -4018,8 +3961,6 @@
       return Boolean(ev?.target && box.contains && box.contains(ev.target));
     };
 
-    // Resolve the visible visual bounds of the Settings page content area (or nearest panel/viewport)
-    // so the language dialog centers naturally instead of hugging the right edge of the trigger row.
     const resolveVisualScopeRect = (vw, vh) => {
       const pad = 16;
       const vp = { left: pad, top: pad, right: Math.max(pad + 1, vw - pad), bottom: Math.max(pad + 1, vh - pad) };
@@ -4047,7 +3988,6 @@
             }
           }
         }
-        // Intersect with visible clipped/scrollable ancestor containers (piercing ShadowRoot hosts)
         let cur = scopeCandidate || triggerEl || null;
         let hops = 0;
         while (cur && hops < 16) {
@@ -4116,7 +4056,6 @@
       const top = clampNum(centeredTop, pad, Math.max(pad, vh - popH - pad));
       box.style.left = `${Math.round(left)}px`;
       box.style.top = `${Math.round(top)}px`;
-      // Compensate for any residual containing-block offset (e.g. body transform/zoom)
       const actual = typeof box.getBoundingClientRect === 'function' ? box.getBoundingClientRect() : null;
       if (actual && Number.isFinite(actual.left) && Number.isFinite(actual.top) && (actual.width > 0 || actual.height > 0)) {
         const dx = actual.left - left;
@@ -4222,7 +4161,6 @@
     return { wheel: wheelInst, box, backdrop, portalHost, close };
   }
 
-  // ==================== 8. 价格胶囊 60fps 三种变换动效引擎 ====================
   function createPriceCapsuleAnimator(opts = {}) {
     const win = opts.win || (typeof window !== 'undefined' ? window : null);
     const doc = opts.doc || (typeof document !== 'undefined' ? document : null);
@@ -4358,7 +4296,6 @@
         : String(cnyText || '');
       const fullText = formattedCny ? `${formattedVal} ${formattedCny}` : formattedVal;
 
-      // 轻量 mock DOM（无 querySelector 或无 requestAnimationFrame）：安全纯文本同步
       const hasRichDom = typeof priceValEl.querySelector === 'function' && typeof doc?.createElement === 'function';
       const hasRaf = typeof win?.requestAnimationFrame === 'function';
       const reduced = isReducedMotion();
@@ -4446,7 +4383,6 @@
         priceCnyEl.textContent = formattedCny;
       }
 
-      // 动效 2: focus（对焦虚化）
       if (animMode === 'focus') {
         priceValEl.innerHTML = `<span class="ag-pt-focus-stage"><span class="ag-pt-focus-out">${escapeHtmlText(oldValText)}</span><span class="ag-pt-focus-in">${escapeHtmlText(formattedVal)}</span></span>`;
         prev.finishT = setTimeout(() => {
@@ -4455,7 +4391,6 @@
         return { mode: 'focus', animated: true, dir, diffCny, fullText };
       }
 
-      // 动效 3: count（requestAnimationFrame 三次缓出插值计数）
       if (animMode === 'count') {
         const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         const step = (now) => {
@@ -4481,7 +4416,6 @@
         return { mode: 'count', animated: true, dir, diffCny, fullText };
       }
 
-      // 动效 1: slot（滚轮老虎机，默认）
       priceValEl.innerHTML = '';
       const wrap = doc.createElement('span');
       wrap.className = 'ag-pt-slot-wrap';
@@ -4576,7 +4510,6 @@
     return { apply, recalibrateWidth, reset, getState: () => ({ ...prev, perf: { ...perf } }) };
   }
 
-  // ==================== 9. 套餐页总控制器（统一接入渲染层与三滚轮/内联实付/四档材质） ====================
   function createPlanPageRedesignController(deps = {}) {
     const win = deps.win || (typeof window !== 'undefined' ? window : null);
     const doc = deps.doc || (typeof document !== 'undefined' ? document : null);
@@ -4686,9 +4619,6 @@
       return { ...prefs };
     }
 
-    /**
-     * 边界 2 闭环：安全清理「自定义实付」行内编辑态残留 input
-     */
     function cancelInlinePriceEdit() {
       const priceEl = getEl('p-det-price');
       if (inlineInputEl) {
@@ -4740,7 +4670,6 @@
         if (sanitized !== null) {
           onSaveInlineCustomAmount(sanitized);
         } else {
-          // 恢复展示
           syncPlanRedesignUi(getPlanStatus(), { skipPriceAnimation: true });
         }
       };
@@ -4899,7 +4828,6 @@
       const copy = getPlanRedesignCopy(lang);
       const meta = syncTierMaterialDom(ps, { triggerGlint: opts.triggerGlint });
 
-      // 1. 跨区独立徽标与独立币种徽标
       const accVal = ps.accountRegion || ps.country || '';
       const subVal = ps.subscriptionCountry || ps.subscriptionRegion || ps.region || '';
       const curVal = ps.subscriptionCurrency || ps.currency || 'USD';
@@ -4920,7 +4848,6 @@
         indepEl.style.display = isIndep ? 'inline-flex' : 'none';
       }
 
-      // 2. 三个滚轮触发器的纯内联 SVG 圆形国旗（不修改轻量 mock 环境的 Emoji 断言）
       if (isRichDom()) {
         const accReg = findCatalogRegion(accVal) || PLAN_REGION_CATALOG[0];
         const subReg = findCatalogRegion(subVal) || PLAN_REGION_CATALOG[0];
@@ -4929,7 +4856,6 @@
         syncTriggerFlagSlot('direct-region-trigger', subReg.code);
         syncTriggerFlagSlot('direct-currency-trigger', curReg.code);
 
-        // 在真实 DOM 中，剥离三个触发器文案中的系统 Emoji 国旗，确保全用内联 SVG 圆形国旗
         if (typeof win?.getComputedStyle === 'function') {
           for (const lblId of ['direct-country-label', 'direct-region-label', 'direct-currency-label']) {
             const lbl = getEl(lblId);
@@ -4941,7 +4867,6 @@
         }
       }
 
-      // 3. 头像光环同步（仅 Pro / Plus / Ultra 付费会员显示同款官方渐变圆环）
       const accDd = getEl('p-det-account');
       if (accDd && isRichDom() && typeof doc?.createElement === 'function' && typeof win?.getComputedStyle === 'function') {
         const emailText = ps.email || accDd.textContent || '—';
@@ -4981,7 +4906,6 @@
         }
       }
 
-      // 4. 自定义实付行内可编辑态标记
       const priceEl = getEl('p-det-price');
       if (priceEl && !inlineEditActive) {
         const editable = ps.priceMode === 'custom';
@@ -4997,12 +4921,10 @@
         }
       }
 
-      // 5. 边界 3 闭环：若滚轮正处于打开状态，立即按最新套餐重算悬浮胶囊
       if (activeWheel) {
         activeWheel.refreshPillForPlanChange();
       }
 
-      // 6. 同步外观与动效偏好控件状态
       syncAppearancePrefsControls();
       return meta;
     }
@@ -5054,7 +4976,6 @@
 
     function openWheel(target, triggerEl) {
       if (!doc || typeof doc.createElement !== 'function') return null;
-      // 严格互斥：打开滚轮前先关闭套餐下拉
       try { closePlanDropdowns(); } catch { }
       if (activeWheel && activeWheelTarget === target) {
         closeWheel({ restoreFocus: true });
@@ -5091,7 +5012,6 @@
       box.setAttribute('data-gold-preset', prefs.goldPreset);
       box.setAttribute('data-theme', theme);
 
-      // 视口边缘防裁切夹紧定位
       const rect = (trig && typeof trig.getBoundingClientRect === 'function')
         ? trig.getBoundingClientRect()
         : { left: 24, bottom: 120, top: 80 };
@@ -5108,7 +5028,6 @@
       box.style.left = `${Math.round(left)}px`;
       box.style.top = `${Math.round(top)}px`;
 
-      // 优先挂到触发器所在的 shadow root（保持 Shadow DOM 样式隔离），若不可用则挂到 document.body
       const rootNode = (trig && typeof trig.getRootNode === 'function') ? trig.getRootNode() : null;
       const mountHost = (rootNode && rootNode !== doc && typeof rootNode.appendChild === 'function')
         ? rootNode
@@ -5172,7 +5091,6 @@
         }
       });
 
-      // 自动聚焦滚轮视口，支持直接按方向键/Enter/Escape
       try {
         activeWheel.vpEl?.focus?.({ preventScroll: true });
       } catch {
@@ -5181,9 +5099,6 @@
       return activeWheel;
     }
 
-    /**
-     * 统一状态入口 setTier(tierId, opts)
-     */
     function setTier(tierId, opts = {}) {
       cancelInlinePriceEdit();
       closePlanDropdowns();
@@ -5249,7 +5164,6 @@
     }
 
     function bindDomEvents() {
-      // 点击价格行内联编辑（自定义实付模式，含 Enter/Space 键盘无障碍支持）
       const priceEl = getEl('p-det-price');
       if (priceEl && !priceEl._agInlineEditBound) {
         priceEl._agInlineEditBound = true;
@@ -5269,7 +5183,6 @@
         });
       }
 
-      // 绑定三个滚轮触发器（仅在富 DOM 环境中启用 3D 滚轮浮层，避免覆盖单槽 mock 监听器）
       const canUseRichWheel = isRichDom() && typeof win?.getComputedStyle === 'function';
       const wheelSpecs = [
         ['direct-country-wrap', 'direct-country-trigger', 'account'],
@@ -5301,7 +5214,6 @@
         }
       }
 
-      // 绑定外观与动效偏好按钮
       for (const mode of VALID_PRICE_ANIMS) {
         const b = getEl(`btn-plan-anim-${mode}`);
         if (b && !b._agPrefBound) {
@@ -5331,7 +5243,6 @@
         });
       }
 
-      // 外部点击关闭以 pointerdown 起点判定：起点在滚轮卡片内时，拖出松手不误关窗口
       if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
         doc._agPlanWheelDocBound = true;
         docPointerDownHandler = (e) => {

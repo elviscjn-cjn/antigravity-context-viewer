@@ -20,10 +20,6 @@ const {
   submitCommunityPr
 } = require('../lib/meter-community-submit.js');
 
-/**
- * 构建支持全仓库多页 Issues + PRs（支持 Link 分页头与 since 增量过滤）、单帖多页全量楼层、
- * 分项 reactions 明细、发帖写入与 Reactions 写入的本地 Mock GitHub REST 服务。
- */
 function createMockGithubHubServer(seedOptions = {}) {
   const baseTs = Date.UTC(2026, 11, 20, 8, 0, 0);
   const issue463CommentCount = Number(seedOptions.issue463CommentCount) || 175;
@@ -223,7 +219,6 @@ function createMockGithubHubServer(seedOptions = {}) {
     }]
   ]);
 
-  // 按需注入大量历史 Issues 与 PRs（用于验证全仓库 >250 条跨多页并发拉取与历史 PR 元数据精确匹配）
   for (let i = 1; i <= extraBulkThreads; i += 1) {
     const num = 1000 + i;
     const isPr = i % 2 === 0;
@@ -335,7 +330,6 @@ function createMockGithubHubServer(seedOptions = {}) {
       const prefix = `/repos/${COMMUNITY_REPO_FULL}`;
       const originBase = `http://127.0.0.1:${server.address().port}`;
 
-      // 1) GET /issues (支持 state、since、per_page、page 与 Link 分页头)
       if (req.method === 'GET' && parsed.pathname === `${prefix}/issues`) {
         const filterState = parsed.searchParams.get('state') || 'all';
         const sinceRaw = parsed.searchParams.get('since') || '';
@@ -359,7 +353,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 2) GET /pulls (支持分页与 Link 头)
       if (req.method === 'GET' && parsed.pathname === `${prefix}/pulls`) {
         if (state.failPullsList) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -383,7 +376,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 3) GET /issues/comments (cross-thread recent comments)
       if (req.method === 'GET' && parsed.pathname === `${prefix}/issues/comments`) {
         const perPage = Math.max(1, Number(parsed.searchParams.get('per_page')) || 35);
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -391,7 +383,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 4) GET /issues/:number
       const issueMatch = req.method === 'GET' && new RegExp(`^${prefix}/issues/(\\d+)$`).exec(parsed.pathname);
       if (issueMatch) {
         const num = Number(issueMatch[1]);
@@ -412,7 +403,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 5) GET /pulls/:number
       const prMatch = req.method === 'GET' && new RegExp(`^${prefix}/pulls/(\\d+)$`).exec(parsed.pathname);
       if (prMatch) {
         const num = Number(prMatch[1]);
@@ -427,7 +417,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 6) GET /issues/:number/comments
       const commentsGetMatch = req.method === 'GET' && new RegExp(`^${prefix}/issues/(\\d+)/comments$`).exec(parsed.pathname);
       if (commentsGetMatch) {
         const num = Number(commentsGetMatch[1]);
@@ -449,7 +438,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 7) POST /issues/:number/comments
       const commentsPostMatch = req.method === 'POST' && new RegExp(`^${prefix}/issues/(\\d+)/comments$`).exec(parsed.pathname);
       if (commentsPostMatch) {
         if (!rec.authorization.startsWith('Bearer ')) {
@@ -487,7 +475,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 7b) POST /issues/:number/reactions
       const issueReactMatch = req.method === 'POST' && new RegExp(`^${prefix}/issues/(\\d+)/reactions$`).exec(parsed.pathname);
       if (issueReactMatch) {
         if (!rec.authorization.startsWith('Bearer ')) {
@@ -512,7 +499,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 7c) POST /issues/comments/:commentId/reactions
       const commentReactMatch = req.method === 'POST' && new RegExp(`^${prefix}/issues/comments/(\\d+)/reactions$`).exec(parsed.pathname);
       if (commentReactMatch) {
         if (!rec.authorization.startsWith('Bearer ')) {
@@ -544,7 +530,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 8) POST /issues (create new issue)
       if (req.method === 'POST' && parsed.pathname === `${prefix}/issues`) {
         if (!rec.authorization.startsWith('Bearer ')) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -573,7 +558,6 @@ function createMockGithubHubServer(seedOptions = {}) {
         return;
       }
 
-      // 9) POST /pulls (create new PR)
       if (req.method === 'POST' && parsed.pathname === `${prefix}/pulls`) {
         if (!rec.authorization.startsWith('Bearer ')) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -642,7 +626,6 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 默认未传 mode 与 number 时自动走 mode: 'index'，首次为全量同步
   const res1 = await fetchCommunityLoungeFeed({}, { ...baseOpts, nowMs: 1_000_000 });
   assert.equal(res1.ok, true);
   assert.equal(res1.mode, 'index');
@@ -658,13 +641,11 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
   assert.equal(res1.closedTotalCount, 2, '已关闭/已合并总数应为 #471 与 #473 共 2 个');
   assert.equal(res1.threads.length, 6, '5 条列表 + 补拉置顶的 #161 共 6 条');
 
-  // #161 必须自动补拉并排在首位且 isPinned: true
   assert.equal(res1.threads[0].number, COMMUNITY_LOUNGE_ISSUE_NUMBER);
   assert.equal(res1.threads[0].isPinned, true);
   assert.equal(res1.threads[0].kind, 'issue');
   assert.equal(res1.threads[0].state, 'open');
 
-  // 逐条核验 open Issue、closed Issue、open PR、draft PR、merged PR 与分项 reactions 归一化字段
   const byNum = new Map(res1.threads.map((item) => [item.number, item]));
 
   const t463 = byNum.get(463);
@@ -723,7 +704,6 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
   assert.equal(t473.headLabel, 'elviscjn-cjn:feat/gh-hub-backend');
   assert.equal(t473.baseRef, 'main');
 
-  // 跨帖最新评论流 recentComments 必须精准提取 threadNumber 且与向后兼容字段 comments 一致
   assert.equal(res1.recentComments.length, 4);
   assert.deepEqual(res1.comments, res1.recentComments);
   assert.equal(res1.recentComments.find((c) => c.commentId === 473002).threadNumber, 473);
@@ -731,14 +711,12 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
   assert.equal(res1.recentComments.find((c) => c.commentId === 454001).threadNumber, 454);
   assert.equal(res1.recentComments.find((c) => c.commentId === 161001).threadNumber, 161);
 
-  // 20 秒缓存命中测试：18 秒内直接命中缓存，不增加 HTTP 请求
   const reqCountAfterFirst = mock.requests.length;
   const resCached = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 1_018_000 });
   assert.equal(resCached.ok, true);
   assert.equal(resCached.fromCache, true);
   assert.equal(mock.requests.length, reqCountAfterFirst);
 
-  // force: true 穿透短缓存时，已有全量基线走 since 增量请求且每页按 per_page=100
   const resForced = await fetchCommunityLoungeFeed({ mode: 'index', force: true }, { ...baseOpts, nowMs: 1_018_500 });
   assert.equal(resForced.ok, true);
   assert.equal(resForced.fromCache, false);
@@ -747,7 +725,6 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
   assert.equal(lastIssuesReq.params.per_page, '100');
   assert.ok(lastIssuesReq.params.since, '已有全量基线时 force 刷新必须携带 since 参数做毫秒级增量同步');
 
-  // /pulls 失败时优雅回退，不阻塞主列表；state: 'open' 正确筛选返回开放条目同时保留全量统计
   mock.state.failPullsList = true;
   const resDegraded = await fetchCommunityLoungeFeed(
     { mode: 'index', state: 'open', force: true, fullReload: true },
@@ -766,7 +743,6 @@ test('2. mode:index 全仓库 >250 条跨多页并发拉齐（Link 分页头 & �
   clearCommunityLoungeFeedCache();
   clearCommunitySubmitCapabilityCache();
 
-  // 共 6 条基础 + 275 条历史 = 281 条全仓库 Issues & PRs（跨 3 页 per_page=100）
   const mock = createMockGithubHubServer({
     extraBulkThreads: 275,
     omit161InIndexList: false
@@ -788,7 +764,6 @@ test('2. mode:index 全仓库 >250 条跨多页并发拉齐（Link 分页头 & �
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 2.1 首次带 Link rel="last" 全量并发分页拉齐全部 281 条（含历史 PR merged/draft/headLabel 精确填充）
   const fullRes = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 4_000_000 });
   assert.equal(fullRes.ok, true);
   assert.equal(fullRes.syncMode, 'full');
@@ -799,7 +774,6 @@ test('2. mode:index 全仓库 >250 条跨多页并发拉齐（Link 分页头 & �
   assert.equal(fullRes.openIssuesCount + fullRes.openPrsCount + fullRes.closedTotalCount, 281);
   assert.equal(fullRes.threads[0].number, 161, '#161 始终置顶');
 
-  // 校验深历史页中的 PR 元数据也通过分页 /pulls 精确补全（例如 #1272 属于第 2 页 PR，且 272%4===0 && 272%3!==0 => merged）
   const deepMergedPr = fullRes.threads.find((x) => x.number === 1272);
   assert.ok(deepMergedPr, '深历史 PR #1272 必须在全量列表中');
   assert.equal(deepMergedPr.kind, 'pr');
@@ -808,14 +782,12 @@ test('2. mode:index 全仓库 >250 条跨多页并发拉齐（Link 分页头 & �
   assert.equal(deepMergedPr.headLabel, 'bulk_user_272:branch-1272');
   assert.equal(deepMergedPr.baseRef, 'main');
 
-  // 验证已持久化写入隔离 stateDir 下的 community_hub_threads_cache_v1.json
   const diskCacheFile = path.join(tmpStateDir, COMMUNITY_HUB_THREADS_CACHE_FILENAME);
   assert.equal(fs.existsSync(diskCacheFile), true, '全量拉齐后必须持久化写入 community_hub_threads_cache_v1.json');
   const persisted = JSON.parse(fs.readFileSync(diskCacheFile, 'utf8'));
   assert.equal(persisted.threads.length, 281);
   assert.ok(persisted.lastFullSyncIso);
 
-  // 2.2 模拟重启客户端（清空内存缓存），服务端新增 1 条 Issue #2001 并更新 #454，仅发 1 次 since 增量请求即合并到 282 条！
   clearCommunityLoungeFeedCache();
   const reqCountBeforeInc = mock.requests.length;
   const newUpdatedIso = new Date(mock.baseTs + 500 * 60_000).toISOString();
@@ -847,7 +819,6 @@ test('2. mode:index 全仓库 >250 条跨多页并发拉齐（Link 分页头 & �
   assert.equal(incIssueReqs.length, 1, 'since 增量同步仅需请求 1 次 /issues');
   assert.ok(incIssueReqs[0].params.since, '增量请求必须携带 since 参数');
 
-  // 2.3 测试无 Link 响应头 + fullReload: true 时按每批 4 页自动并发探测拉齐全部 282 条
   mock.state.omitLinkHeader = true;
   const reqCountBeforeProbe = mock.requests.length;
   const probeRes = await fetchCommunityLoungeFeed(
@@ -881,7 +852,6 @@ test('3. mode:thread 100% 全量跨页拉取 >150 楼评论（一楼不漏）+ �
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 3.1 即使调用方传旧参数 limit: 60，也必须按 per_page=100 并发拉齐 #463 全部 175 楼（#L1..#L175 一楼不漏）
   const issueThread = await fetchCommunityLoungeFeed({ number: 463, limit: 60 }, { ...baseOpts, nowMs: 2_000_000 });
   assert.equal(issueThread.ok, true);
   assert.equal(issueThread.mode, 'thread');
@@ -928,14 +898,12 @@ test('3. mode:thread 100% 全量跨页拉取 >150 楼评论（一楼不漏）+ �
     { page: '2', perPage: '100' }
   ], '175 楼必须按 per_page=100 并行拉取 page=1..2');
 
-  // ETag 304 复用验证（15 秒后携带 If-None-Match 命中 304）
   const issue304 = await fetchCommunityLoungeFeed({ mode: 'thread', number: 463 }, { ...baseOpts, nowMs: 2_020_000 });
   assert.equal(issue304.ok, true);
   assert.equal(issue304.fromCache, true);
   assert.equal(issue304.notModified, true);
   assert.equal(issue304.comments.length, 175);
 
-  // 3.2 拉取指定 PR #473，验证并行请求 /pulls/473 并合并 additions/deletions/changedFiles/headLabel/mergeableState 及 reactions 明细
   const prThread = await fetchCommunityLoungeFeed({ mode: 'thread', number: 473 }, { ...baseOpts, nowMs: 2_000_000 });
   assert.equal(prThread.ok, true);
   assert.equal(prThread.mode, 'thread');
@@ -976,7 +944,6 @@ test('3. mode:thread 100% 全量跨页拉取 >150 楼评论（一楼不漏）+ �
   assert.equal(prThread.comments[1].threadNumber, 473);
   assert.ok(prThread.comments[1].htmlUrl.includes('/pull/473#issuecomment-473002'));
 
-  // 3.3 非法 number 校验（0、负数、小数、超大数、非数字）
   for (const badNum of [0, -1, 1.5, 1_000_000, 'abc']) {
     const badRes = await fetchCommunityLoungeFeed({ mode: 'thread', number: badNum }, baseOpts);
     assert.equal(badRes.ok, false, `非法编号 ${String(badNum)} 应被拒绝`);
@@ -1004,13 +971,11 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 先预热 index 和 #473 thread 缓存
   const warmIndex = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 3_000_000 });
   const warmPr = await fetchCommunityLoungeFeed({ mode: 'thread', number: 473 }, { ...baseOpts, nowMs: 3_000_000 });
   assert.equal(warmIndex.fromCache, false);
   assert.equal(warmPr.fromCache, false);
 
-  // 对指定 PR #473 直接发帖评论 'LGTM!'
   const replyRes = await submitCommunityLoungeComment(
     { number: 473, body: 'LGTM!', githubToken: token },
     baseOpts
@@ -1023,7 +988,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(replyRes.comment.author, 'verified_elvis');
   assert.ok(replyRes.comment.htmlUrl.includes('/pull/473#issuecomment-'));
 
-  // 发帖成功后清空短期读缓存并走增量同步立即可见
   const refreshedPr = await fetchCommunityLoungeFeed({ mode: 'thread', number: 473 }, { ...baseOpts, nowMs: 3_001_000 });
   assert.equal(refreshedPr.fromCache, false, '发帖后 thread 短缓存必须已被清空');
   assert.equal(refreshedPr.totalComments, 3);
@@ -1035,7 +999,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(refreshedIndex.recentComments[0].body, 'LGTM!');
   assert.equal(refreshedIndex.recentComments[0].threadNumber, 473);
 
-  // 未传 number 时默认回退 #161
   const default161Res = await submitCommunityLoungeComment(
     { body: 'Default fallback to #161 works!', githubToken: token },
     baseOpts
@@ -1044,7 +1007,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(default161Res.number, 161);
   assert.equal(default161Res.comment.threadNumber, 161);
 
-  // 非法 number 被拒绝
   const invalidNumComment = await submitCommunityLoungeComment(
     { number: -9, body: 'Should fail', githubToken: token },
     baseOpts
@@ -1052,7 +1014,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(invalidNumComment.ok, false);
   assert.equal(invalidNumComment.reason, 'invalid_number');
 
-  // gh-cli 通道向任意指定 #463 发帖并清空短缓存
   const ghCalls = [];
   await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 3_005_000 });
   const ghCommentRes = await submitCommunityLoungeComment(
@@ -1094,8 +1055,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   const indexAfterGh = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 3_006_000 });
   assert.equal(indexAfterGh.fromCache, false, 'gh-cli 发帖后也必须清空短缓存');
 
-  // === 极简仅标题开帖测试 (minimalTitleOnly: true + body: '') ===
-  // 4.1 仅输入 2 个字符标题 + 空正文 + includeEnv: false -> 以空正文 "" 直接创建 Issue
   const minEmptyIssue = await submitCommunityIssue(
     {
       minimalTitleOnly: true,
@@ -1112,7 +1071,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(postMinEmpty.body.title, '[Feedback] 建议');
   assert.equal(postMinEmpty.body.body, '', 'includeEnv: false 且空正文时必须以 "" 创建 Issue');
 
-  // 4.2 未传 body 且 includeEnv: true -> 仅附带简短脱敏环境签名（不带多余 --- 分隔线）
   const minEnvIssue = await submitCommunityIssue(
     {
       minimalTitleOnly: true,
@@ -1129,7 +1087,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.ok(postMinEnv.body.body.includes('v1.1.3 | asar/full | Windows'));
   assert.equal(postMinEnv.body.body.startsWith('\n'), false, '空正文仅附带环境签名时不应有前导空行或 ---');
 
-  // 4.3 仅 1 字符标题仍然拦截；显式传 requireBody: true 时空正文仍拦截
   const tooShortMin = await submitCommunityIssue({ minimalTitleOnly: true, title: 'a', body: '', githubToken: token }, baseOpts);
   assert.equal(tooShortMin.ok, false);
   assert.equal(tooShortMin.reason, 'invalid_title');
@@ -1138,7 +1095,6 @@ test('4. submitCommunityLoungeComment 任意帖回帖清短缓存 + minimalTitle
   assert.equal(explicitRequireBody.ok, false);
   assert.equal(explicitRequireBody.reason, 'invalid_body');
 
-  // 4.4 标准 Issue & PR 创建自动清短缓存并同步入列表
   const createdIssue = await submitCommunityIssue(
     {
       category: 'discussion',
@@ -1200,12 +1156,10 @@ test('5. action:react 真实 GitHub Reaction 同步（主楼 + 评论楼层，�
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 先预热 #463 缓存
   const before = await fetchCommunityLoungeFeed({ mode: 'thread', number: 463 }, { ...baseOpts, nowMs: 5_000_000 });
   assert.equal(before.thread.reactions.rocket, 3);
   assert.equal(before.comments[4].reactions.heart, 2);
 
-  // 5.1 Token API 对主楼 #463 发送 rocket reaction
   const reactIssueRes = await submitCommunityLoungeComment(
     { action: 'react', targetType: 'issue', number: 463, content: 'rocket', githubToken: token },
     baseOpts
@@ -1221,7 +1175,6 @@ test('5. action:react 真实 GitHub Reaction 同步（主楼 + 评论楼层，�
   assert.equal(issueReactReq.body.content, 'rocket');
   assert.ok(issueReactReq.accept.includes('application/vnd.github+json'));
 
-  // 5.2 Token API 对评论楼层 #463005 发送 heart reaction
   const reactCommentRes = await submitCommunityLoungeComment(
     { action: 'react', targetType: 'comment', number: 463, commentId: 463005, content: 'heart', githubToken: token },
     baseOpts
@@ -1235,13 +1188,11 @@ test('5. action:react 真实 GitHub Reaction 同步（主楼 + 评论楼层，�
   assert.ok(commentReactReq, '必须向 /issues/comments/463005/reactions 发送 POST');
   assert.equal(commentReactReq.body.content, 'heart');
 
-  // 点赞后该帖缓存必须已失效，同一时间戳重拉立刻拿到最新 reactions 分项计数
   const after = await fetchCommunityLoungeFeed({ mode: 'thread', number: 463 }, { ...baseOpts, nowMs: 5_001_000 });
   assert.equal(after.fromCache, false, '点赞后必须清空该帖缓存');
   assert.equal(after.thread.reactions.rocket, 4, '主楼 rocket 计数应 +1 为 4');
   assert.equal(after.comments[4].reactions.heart, 3, '评论楼层 #463005 heart 计数应 +1 为 3');
 
-  // 5.3 本机 gh api 通道发送主楼 +1 与楼层 eyes reaction
   const ghReactCalls = [];
   const ghReactRes = await submitCommunityLoungeComment(
     { action: 'react', targetType: 'comment', number: 463, commentId: 463005, content: 'eyes' },
@@ -1272,7 +1223,6 @@ test('5. action:react 真实 GitHub Reaction 同步（主楼 + 评论楼层，�
     'content=eyes'
   ]);
 
-  // 5.4 参数安全校验（非法表情、非法 commentId、非法 targetType、未登录）
   const badContent = await submitCommunityLoungeComment(
     { action: 'react', targetType: 'issue', number: 463, content: 'invalid_emoji', githubToken: token },
     baseOpts
@@ -1404,7 +1354,6 @@ test('7. live-host HTTP 端到端路由透传验证：全量 index、全量 thre
     req.end();
   });
 
-  // 1) POST /community-lounge-feed mode: index 拉齐全部 126 条 Issues & PRs
   const idxRes = await postJson('/community-lounge-feed', {
     mode: 'index',
     state: 'all',
@@ -1419,7 +1368,6 @@ test('7. live-host HTTP 端到端路由透传验证：全量 index、全量 thre
   assert.ok(idxRes.json.threads.some((item) => item.number === 473 && item.kind === 'pr' && item.state === 'merged'));
   assert.ok(idxRes.json.threads[0].number === 161 && idxRes.json.threads[0].isPinned === true);
 
-  // 2) POST /community-lounge-feed mode: thread + number: 463 拉齐全部 155 楼与分项 reactions
   const thRes = await postJson('/community-lounge-feed', {
     mode: 'thread',
     number: 463,
@@ -1433,7 +1381,6 @@ test('7. live-host HTTP 端到端路由透传验证：全量 index、全量 thre
   assert.equal(thRes.json.comments.length, 155);
   assert.equal(thRes.json.thread.reactions.rocket, 3);
 
-  // 3) POST /community-submit-issue minimalTitleOnly: true 仅标题空正文直创 Issue
   const minIssueRes = await postJson('/community-submit-issue', {
     minimalTitleOnly: true,
     category: 'feedback',
@@ -1447,7 +1394,6 @@ test('7. live-host HTTP 端到端路由透传验证：全量 index、全量 thre
   assert.equal(minIssueRes.json.ok, true);
   assert.ok(minIssueRes.json.number >= 2001);
 
-  // 4) POST /community-lounge-comment number: 473 普通回帖
   const cmtRes = await postJson('/community-lounge-comment', {
     number: 473,
     body: 'LGTM via live-host!',
@@ -1460,7 +1406,6 @@ test('7. live-host HTTP 端到端路由透传验证：全量 index、全量 thre
   assert.equal(cmtRes.json.comment.threadNumber, 473);
   assert.equal(cmtRes.json.comment.body, 'LGTM via live-host!');
 
-  // 5) POST /community-lounge-comment action: 'react' 透传主楼 & 评论楼层真实 Reaction
   const reactIssueHttp = await postJson('/community-lounge-comment', {
     action: 'react',
     targetType: 'issue',

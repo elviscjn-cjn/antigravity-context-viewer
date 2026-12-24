@@ -69,7 +69,6 @@ test('Issue #161 截图复现：企业共享池浮点舍入 1% (0.01~0.0149) 与
   const nowMs = Date.parse('2026-12-20T07:00:00Z');
   const futureIso = new Date(nowMs + 5 * 24 * 3600 * 1000).toISOString();
 
-  // 1. 浮点舍入为 1%（如 0.014 / 0.0104）且带未来重置时间、无个人用量的企业 7D 哨兵
   for (const frac of [0.009999999776482582, 0.01, 0.0104, 0.014, 0.0149]) {
     const pool = {
       poolKey: 'shared_gemini_main',
@@ -91,7 +90,6 @@ test('Issue #161 截图复现：企业共享池浮点舍入 1% (0.01~0.0149) 与
     assert.equal(norm.buckets[0].windowKey, 'shared');
   }
 
-  // 2. 无 buckets 但 pool 顶层残留旧 0.01 哨兵值也一并清洗
   const emptyBucketPool = {
     poolKey: 'shared_gemini_main',
     remainingFraction: 0.01,
@@ -101,7 +99,6 @@ test('Issue #161 截图复现：企业共享池浮点舍入 1% (0.01~0.0149) 与
   assert.equal(normEmpty.isEnterpriseShared, true);
   assert.equal(normEmpty.remainingFraction, null);
 
-  // 3. 负向保护：真实 0% 耗尽、真实 5H、真实 >= 2% 个人余量、真实个人用量、普通个人账号 1% 均原样保留
   const realExhausted = {
     poolKey: 'shared_gemini_main',
     buckets: [{ windowKey: 'weekly', windowShort: '7d', remainingFraction: 0, isExhausted: true, resetAtMs: nowMs + 3600000 }]
@@ -131,8 +128,6 @@ test('Issue #161 截图精确数据形态：同账号 Gemini 4 Carbon 为共享�
   const nowMs = Date.parse('2026-12-20T07:00:00Z');
   const futureIso = new Date(nowMs + 6 * 24 * 3600 * 1000).toISOString();
 
-  // 复现用户 @QQQtsamle 截图对应的两类真实残留形态：
-  // 形态 A：历史缓存 snapshot 中 Gemini 7D 无 resetTime 且 remainingFraction=0.01，Carbon 已经是共享池，且 acc 顶层 tierName 未同步（仅 tierCode 或 Carbon 池带共享信号）
   const screenshotSnapshotA = {
     schemaVersion: 1,
     syncState: 'fresh',
@@ -182,7 +177,6 @@ test('Issue #161 截图精确数据形态：同账号 Gemini 4 Carbon 为共享�
     ]
   };
 
-  // 形态 B：服务端返回带未来重置时间但 remainingFraction=0.012（四舍五入为 1%）的 7D 合成桶
   const screenshotSnapshotB = {
     ...screenshotSnapshotA,
     planTierName: 'Team Standard',
@@ -205,7 +199,6 @@ test('Issue #161 截图精确数据形态：同账号 Gemini 4 Carbon 为共享�
     ]
   };
 
-  // 1. 账号列表配额胶囊（含核心注入 + 无核心兜底两种路径）
   for (const withCore of [true, false]) {
     const helper = loadSettingsUiHelper(withCore);
     for (const snap of [screenshotSnapshotA, screenshotSnapshotB]) {
@@ -237,7 +230,6 @@ test('Issue #161 截图精确数据形态：同账号 Gemini 4 Carbon 为共享�
     }
   }
 
-  // 2. 完整面板模型额度看板 (quota-board.js)
   const qb = loadQuotaBoardHelper();
   const qbRes = qb.buildQuotaBoardItemsFromView(screenshotSnapshotB, nowMs);
   const gemRows = qbRes.items.filter(it => it.groupId === 'gemini');
@@ -246,7 +238,6 @@ test('Issue #161 截图精确数据形态：同账号 Gemini 4 Carbon 为共享�
   assert.equal(gemRows[0].percentText, '共享池');
   assert.equal(gemRows[0].pct, 100);
 
-  // 3. 精简右侧栏 (compact-right-pane.js)
   const cp = loadCompactRightPane();
   const cpModel = cp.buildCompactQuotaModel({
     lang: 'zh-CN',

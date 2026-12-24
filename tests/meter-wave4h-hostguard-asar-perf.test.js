@@ -162,10 +162,8 @@ test('W4-H 1: ASAR Header LRU 缓存命中避免重复解析，且支持最大�
   assert.equal(stats.misses, 1);
   assert.equal(stats.hits, 5);
   assert.equal(counts.headerPreambleReads, 1, '16 字节 ASAR 头部前缀只应从磁盘读取一次');
-  // 1 次读取 Header + 3 次读取子文件内容 = 4 次 openSync；statFile 与 listPackage 命中缓存不再打开归档句柄
   assert.equal(counts.openSync, 4);
 
-  // 验证有界 LRU (最多 8 个归档头)：创建 10 个归档并刷新第 0 个，确认淘汰最久未访问的第 1、2 个
   resetAsarHeaderCacheStats();
   const archives = [];
   for (let i = 0; i < 10; i++) {
@@ -180,10 +178,8 @@ test('W4-H 1: ASAR Header LRU 缓存命中避免重复解析，且支持最大�
   assert.equal(getAsarHeaderCacheStats().size, 8);
   assert.equal(getAsarHeaderCacheStats().evictions, 0);
 
-  // 访问 archives[0] 提升其最近活跃度
   builtinAsar.statFile(archives[0], 'package.json');
 
-  // 插入第 9、10 个归档，触发淘汰 archives[1] 与 archives[2]
   builtinAsar.statFile(archives[8], 'package.json');
   builtinAsar.statFile(archives[9], 'package.json');
   const afterEvict = getAsarHeaderCacheStats();
@@ -206,7 +202,6 @@ test('W4-H 2: ASAR 归档改写后缓存即时失效，且调用方原地修改�
   const asarPath = await createSampleHostAsar(hostDir, '1.0.0');
   resetAsarHeaderCacheStats();
 
-  // 1. 调用方恶意或意外原地修改 statFile / listPackage / readAsarHeader 返回值
   const stat1 = builtinAsar.statFile(asarPath, 'package.json');
   const origSize = stat1.size;
   const origOffset = stat1.offset;
@@ -228,7 +223,6 @@ test('W4-H 2: ASAR 归档改写后缓存即时失效，且调用方原地修改�
   delete hdrSnap.header.files['package.json'];
   hdrSnap.header.files['injected.js'] = { size: 1, offset: '0' };
 
-  // 再次命中缓存读取，确认内部缓存丝毫未受污染
   const stat2 = builtinAsar.statFile(asarPath, 'package.json');
   assert.equal(stat2.size, origSize);
   assert.equal(stat2.offset, origOffset);
@@ -243,12 +237,10 @@ test('W4-H 2: ASAR 归档改写后缓存即时失效，且调用方原地修改�
   assert.equal(extractedV1.version, '1.0.0');
   assert.equal(getAsarHeaderCacheStats().parses, 1, '上述读取均应命中同一未污染缓存条目');
 
-  // 2. 通过 createPackage 同尺寸毫秒级覆写 ("1.0.0" -> "2.0.0"，字节长度完全相同) 立即失效
   await createSampleHostAsar(hostDir, '2.0.0');
   const extractedV2 = JSON.parse(builtinAsar.extractFile(asarPath, 'package.json').toString('utf8'));
   assert.equal(extractedV2.version, '2.0.0');
 
-  // 3. 通过外部直接写盘改变文件大小/mtime 后缓存自动失效
   const altAsar = await createSampleHostAsar(path.join(root, 'alt'), '3.10.5', {
     'extra.txt': 'hello-wave4h'
   });
@@ -260,7 +252,6 @@ test('W4-H 2: ASAR 归档改写后缓存即时失效，且调用方原地修改�
   assert.equal(extractedV3.version, '3.10.5');
   assert.equal(builtinAsar.extractFile(asarPath, 'extra.txt').toString('utf8'), 'hello-wave4h');
 
-  // 验证 unpacked 清单快速收集与显式失效接口
   const srcUnpacked = path.join(root, 'unpacked-src');
   fs.mkdirSync(srcUnpacked, { recursive: true });
   fs.writeFileSync(path.join(srcUnpacked, 'a.txt'), 'packed', 'utf8');
@@ -278,28 +269,23 @@ test('W4-H 3: ASAR 畸形 Pickle 头、截断归档、负数/超安全整数/越
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-w4h-asar-bounds-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-  // 1. 小于 16 字节的截断文件
   const tinyAsar = path.join(root, 'tiny.asar');
   fs.writeFileSync(tinyAsar, Buffer.from('short'));
   assert.throws(() => builtinAsar.listPackage(tinyAsar), /Truncated or invalid ASAR archive/i);
 
-  // 2. 非法 Pickle 首字段 (payload length !== 4)
   const badPickleAsar = path.join(root, 'bad-pickle.asar');
   fs.writeFileSync(badPickleAsar, buildCustomAsarBuffer({ files: {} }, Buffer.alloc(0), { sizePickleLen: 99 }));
   assert.throws(() => builtinAsar.listPackage(badPickleAsar), /Invalid ASAR pickle preamble/i);
 
-  // 3. Header JSON 声明长度超出文件实际总长度 (截断包)
   const truncatedHeaderAsar = path.join(root, 'truncated-header.asar');
   const validBuf = buildCustomAsarBuffer({ files: { 'a.txt': { size: 4, offset: '0' } } }, Buffer.from('abcd'));
   fs.writeFileSync(truncatedHeaderAsar, validBuf.subarray(0, 24));
   assert.throws(() => builtinAsar.extractFile(truncatedHeaderAsar, 'a.txt'), /Truncated ASAR archive/i);
 
-  // 4. 损坏的 Header JSON 文本
   const corruptJsonAsar = path.join(root, 'corrupt-json.asar');
   fs.writeFileSync(corruptJsonAsar, buildCustomAsarBuffer(Buffer.from('{bad json!!!', 'utf8')));
   assert.throws(() => builtinAsar.listPackage(corruptJsonAsar), /Corrupted ASAR header JSON/i);
 
-  // 5. 条目负数 size、负数 offset、超安全整数 offset、超出归档字节尾部的越界 offset/size
   const malformedEntriesAsar = path.join(root, 'malformed-entries.asar');
   const payload = Buffer.from('0123456789abcdef', 'utf8');
   const malformedHeader = {
@@ -321,7 +307,6 @@ test('W4-H 3: ASAR 畸形 Pickle 头、截断归档、负数/超安全整数/越
   assert.throws(() => builtinAsar.extractFile(malformedEntriesAsar, 'overflow.txt'), /out of bounds/i);
   assert.throws(() => builtinAsar.statFile(malformedEntriesAsar, 'overflow.txt'), /out of bounds/i);
 
-  // 6. 查询路径穿越 '..' 与恶意归档条目名 '../evil' 拦截
   assert.throws(() => builtinAsar.extractFile(malformedEntriesAsar, '../ok.txt'), /path traversal/i);
   assert.throws(() => builtinAsar.extractFile(malformedEntriesAsar, 'sub/../../ok.txt'), /path traversal/i);
   assert.throws(() => builtinAsar.statFile(malformedEntriesAsar, 'ok.txt\0.js'), /Invalid ASAR lookup path/i);
@@ -346,7 +331,6 @@ test('W4-H 4: host-recovery / host-guard 备份与目标摘要元数据复用，
   const asarPath = await createSampleHostAsar(hostDir, '2.41.0');
   hostRecovery.resetFileDigestCacheStats();
 
-  // 1. 内存级摘要缓存：未发生 (mtimeMs, size) 变化时只读盘计算一次 SHA-256
   const { proxy: countingFs1, counts: counts1 } = makeCountingFs(fs);
   const shaA = hostRecovery.sha256File(asarPath, countingFs1);
   const shaB = hostRecovery.sha256File(asarPath, countingFs1);
@@ -357,7 +341,6 @@ test('W4-H 4: host-recovery / host-guard 备份与目标摘要元数据复用，
   assert.equal(hostRecovery.getFileDigestCacheStats().computations, 1);
   assert.equal(hostRecovery.getFileDigestCacheStats().hits, 2);
 
-  // 2. 持久化备份摘要元数据跨进程冷启动复用：首次备份写入 size + mtimeMs + sha256，清空内存缓存后二次校验零全量读备份盘
   const firstBackup = hostRecovery.backupHostAsarByVersion({
     stateDir,
     asarPath,
@@ -367,7 +350,6 @@ test('W4-H 4: host-recovery / host-guard 备份与目标摘要元数据复用，
   assert.equal(firstBackup.reused, false);
   assert.equal(fs.existsSync(firstBackup.backupPath), true);
 
-  // 清空内存摘要缓存，模拟新一轮守护进程冷启动
   hostRecovery.resetFileDigestCacheStats();
   const { proxy: countingFs2, counts: counts2 } = makeCountingFs(fs);
   const secondBackup = hostRecovery.backupHostAsarByVersion({
@@ -382,7 +364,6 @@ test('W4-H 4: host-recovery / host-guard 备份与目标摘要元数据复用，
   assert.equal(secondBackup.reusedFromVerifiedMeta, true, '未变化的基线备份必须直接复用 manifest 已验证摘要元数据');
   assert.equal(counts2.readFileSync, 0, '复用 knownAsarSha256 与备份摘要元数据时不应触发任何全文件 readFileSync');
 
-  // 3. 当备份文件发生变更 (mtime/size 改变) 时，自动失效并重新哈希修复基线备份
   fs.writeFileSync(firstBackup.backupPath, Buffer.from('corrupted-partial-bytes'));
   const future = new Date(Date.now() + 4000);
   fs.utimesSync(firstBackup.backupPath, future, future);
@@ -397,7 +378,6 @@ test('W4-H 4: host-recovery / host-guard 备份与目标摘要元数据复用，
   const actualRestoredBackupSha = crypto.createHash('sha256').update(fs.readFileSync(firstBackup.backupPath)).digest('hex');
   assert.equal(actualRestoredBackupSha, firstBackup.sha256);
 
-  // 4. getHostGuardOverview 默认状态轮询不执行全文件 SHA-256 哈希
   await install({ path: asarPath, stateDir, noHotInject: true, pureMeterOnly: true, skipGuardRefresh: true });
   hostRecovery.resetFileDigestCacheStats();
   const overview = hostGuard.getHostGuardOverview({
@@ -427,7 +407,6 @@ test('W4-H 5: 异常中断遗留的过期 .tmp / .partial 临时文件安全清�
   const backupRes = hostRecovery.backupHostAsarByVersion({ stateDir, asarPath, hostVersion: '2.41.1' });
   assert.equal(backupRes.ok, true);
 
-  // 额外创建一个历史版本有效备份与 .bak 文件，以及无关资源文件
   const olderValidBackup = path.join(backupDir, 'app-2.40.0-legacykey-base.asar');
   const manualBakFile = path.join(backupDir, 'app.asar.bak');
   const unrelatedResFile = path.join(hostDir, 'icudtl.dat');
@@ -436,7 +415,6 @@ test('W4-H 5: 异常中断遗留的过期 .tmp / .partial 临时文件安全清�
   fs.writeFileSync(unrelatedResFile, 'icu-data', 'utf8');
   fs.writeFileSync(path.join(unpackedDir, 'keep.txt'), 'keep-unpacked', 'utf8');
 
-  // 构造过期遗留的 .tmp / .partial 文件（回拨 mtime 到 30 分钟前）
   const staleFiles = [
     path.join(backupDir, 'app-2.41.1-abcd1234-base.asar.99999.1700000000.partial'),
     path.join(backupDir, 'interrupted-copy.asar.tmp'),
@@ -451,7 +429,6 @@ test('W4-H 5: 异常中断遗留的过期 .tmp / .partial 临时文件安全清�
     fs.utimesSync(f, staleDate, staleDate);
   }
 
-  // 构造刚创建的活跃临时文件与无关 .tmp（在 resources 目录下非 ASAR 命名不应误删）
   const activeTemp = path.join(backupDir, 'active-writing.asar.partial');
   const unrelatedResTmp = path.join(hostDir, 'third-party-extension.tmp');
   fs.writeFileSync(activeTemp, 'currently-writing', 'utf8');
@@ -469,7 +446,6 @@ test('W4-H 5: 异常中断遗留的过期 .tmp / .partial 临时文件安全清�
     assert.equal(fs.existsSync(f), false, `过期临时文件应被清理: ${path.basename(f)}`);
   }
 
-  // 核验全部有效备份、主归档、unpacked 目录与活跃临时文件完好无损
   assert.equal(fs.existsSync(backupRes.backupPath), true, '当前版本有效基线备份必须保留');
   assert.equal(fs.existsSync(olderValidBackup), true, '历史版本有效基线备份必须保留');
   assert.equal(fs.existsSync(manualBakFile), true, '.bak 备份文件必须保留');
@@ -506,7 +482,6 @@ test('W4-H 6: 原生插件模式 (context-viewer) 与传统补丁模式互斥礼
 
   assert.equal(hostGuard.isNativePluginModeActive({ pluginDir, configPath }), true);
 
-  // 1. 原生插件启用时：enableHostGuard / recoverHostInstallation / ensureHostGuardSelfHealOnStartup / evaluateGuardTick 全部礼让不改盘
   const enableBlocked = await hostGuard.enableHostGuard({
     stateDir,
     asarPath,
@@ -557,7 +532,6 @@ test('W4-H 6: 原生插件模式 (context-viewer) 与传统补丁模式互斥礼
     '原生插件托管期间不得改写官方纯净 app.asar'
   );
 
-  // 2. 模拟遗留外置守护进程在 Sidecar 接管落盘 official_plugin_managed 后的下一轮轮询：自动礼让不反扑打补丁
   const targetKey = computeAsarTargetKey(asarPath);
   const cfg = loadModulesConfig({ stateDir, platform: 'win32' });
   cfg.modules.hostGuard = { enabled: false, preference: 'default', disabledBy: null, targetPath: asarPath };
@@ -578,7 +552,6 @@ test('W4-H 6: 原生插件模式 (context-viewer) 与传统补丁模式互斥礼
   assert.equal(orphanDaemonTick.action, 'yield_to_native_plugin');
   assert.equal(orphanDaemonTick.status, 'official_plugin_managed');
 
-  // 3. 当官方 config.json 中 context-viewer 被显式禁用 (enabled: false) 时，isNativePluginModeActive 返回 false
   fs.writeFileSync(configPath, JSON.stringify({
     plugins: { 'context-viewer': { enabled: false } }
   }), 'utf8');
@@ -618,7 +591,6 @@ test('W4-H 7: autostart Windows 子进程 100% 携带 windowsHide: true，且状
     return '';
   };
 
-  // 1. 连续高频查询状态：仅首次触发子进程，后续在短窗口内全部命中缓存
   const s1 = autostart.getAutostartStatus({ platform: 'win32', exec: winExecSpy, _now: () => nowMs });
   const s2 = autostart.getAutostartStatus({ platform: 'win32', exec: winExecSpy, _now: () => nowMs + 500 });
   const s3 = autostart.getAutostartStatus({ platform: 'win32', exec: winExecSpy, _now: () => nowMs + 1500 });
@@ -628,7 +600,6 @@ test('W4-H 7: autostart Windows 子进程 100% 携带 windowsHide: true，且状
   assert.equal(recordedCalls.length, 1, '短窗口内重复 getAutostartStatus 只应拉起一次查询子进程');
   assert.equal(autostart.getAutostartCacheStats().hits, 2);
 
-  // 2. 开启自启后缓存即时失效并刷新：紧接着查询立即返回 enabled: true 且命令匹配
   const enableRes = await autostart.enableAutostart({
     platform: 'win32',
     exec: winExecSpy,
@@ -647,7 +618,6 @@ test('W4-H 7: autostart Windows 子进程 100% 携带 windowsHide: true，且状
   assert.match(sAfterEnable.command, /cli\.js watch --port 58322/);
   assert.equal(recordedCalls.length, countAfterEnable, 'enableAutostart 刷新后的最新状态可被紧随的查询直接复用');
 
-  // 3. 关闭自启后缓存即时失效：紧接着查询立即返回 enabled: false
   const disableRes = await autostart.disableAutostart({
     platform: 'win32',
     exec: winExecSpy,
@@ -661,7 +631,6 @@ test('W4-H 7: autostart Windows 子进程 100% 携带 windowsHide: true，且状
   assert.equal(sAfterDisable.enabled, false, 'disableAutostart 后不应返回过期的 enabled:true 缓存');
   assert.equal(sAfterDisable.command, null);
 
-  // 4. TTL 超期与 useCache: false 校验
   const countBeforeExpire = recordedCalls.length;
   nowMs += autostart.WINDOWS_AUTOSTART_CACHE_TTL_MS + 5000;
   autostart.getAutostartStatus({ platform: 'win32', exec: winExecSpy, _now: () => nowMs });
@@ -670,7 +639,6 @@ test('W4-H 7: autostart Windows 子进程 100% 携带 windowsHide: true，且状
   autostart.getAutostartStatus({ platform: 'win32', exec: winExecSpy, useCache: false, _now: () => nowMs });
   assert.equal(recordedCalls.length, countBeforeExpire + 2, 'useCache: false 应跳过缓存直接查询');
 
-  // 5. isUsableNodeBinary 探测子进程同样强制携带 windowsHide: true
   let nodeProbeOpts = null;
   const usable = autostart.isUsableNodeBinary('C:\\Program Files\\nodejs\\node.exe', {
     _execFileSync: (_bin, _args, opts) => {

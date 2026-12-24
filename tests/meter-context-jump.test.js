@@ -30,30 +30,25 @@ function createFakeEnvFixture(rootDir) {
   fs.mkdirSync(path.join(agentsSkillsDir, '中文 技能'), { recursive: true });
   fs.mkdirSync(mcpServerDir, { recursive: true });
 
-  // 1. 两个来源的同名文件（AGENTS.md & shared-skill/SKILL.md）
   fs.writeFileSync(path.join(userRulesDir, 'AGENTS.md'), '# User AGENTS\nUSER_ONLY_MARKER_111\n', 'utf8');
   fs.writeFileSync(path.join(pluginRulesDir, 'AGENTS.md'), '# Plugin AGENTS\nPLUGIN_ONLY_MARKER_222\n', 'utf8');
   fs.writeFileSync(path.join(userSkillsDir, 'shared-skill', 'SKILL.md'), '# User Skill\nSKILL_USER_AAA\n', 'utf8');
   fs.writeFileSync(path.join(agentsSkillsDir, 'shared-skill', 'SKILL.md'), '# Agents Skill\nSKILL_AGENTS_BBB\n', 'utf8');
 
-  // 2. 中文和空格文件名
   fs.writeFileSync(path.join(userRulesDir, '核心 规则 说明.md'), '# 中文规则\n中文内容正常显示\n', 'utf8');
   fs.writeFileSync(path.join(agentsSkillsDir, '中文 技能', 'SKILL.md'), '# 中文技能\n技能说明正文\n', 'utf8');
   fs.writeFileSync(path.join(mcpServerDir, 'instructions.md'), '# Demo MCP Instructions\nMCP_INS_CONTENT\n', 'utf8');
   fs.writeFileSync(path.join(mcpServerDir, '中文 工具.json'), JSON.stringify({ name: '中文 工具', description: '工具定义正文' }, null, 2), 'utf8');
 
-  // 3. 超大文件（> 1 MB）
   const bigBuf = Buffer.alloc(1024 * 1024 + 4096, 'A');
   fs.writeFileSync(path.join(userRulesDir, 'huge-rule.md'), bigBuf);
 
-  // 4. 含恶意 HTML 的 Markdown 文件
   fs.writeFileSync(
     path.join(userRulesDir, 'xss-test.md'),
     '# Safe\n<script>window.__AG_XSS_HIT=1</script><img src=x onerror="window.__AG_XSS_HIT=2"><svg onload="window.__AG_XSS_HIT=3">\n',
     'utf8'
   );
 
-  // 5. 非允许扩展名（不应暴露或读取）
   fs.writeFileSync(path.join(userRulesDir, 'secret.txt'), 'SHOULD_NOT_READ', 'utf8');
   fs.writeFileSync(path.join(mcpServerDir, 'run.exe'), 'MZ', 'utf8');
 
@@ -69,7 +64,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
 
   const fx = createFakeEnvFixture(root);
 
-  // 创建外部敏感文件与目录外符号链接
   const outsideFile = path.join(root, 'outside-secret.md');
   fs.writeFileSync(outsideFile, 'OUTSIDE_SECRET_DO_NOT_LEAK', 'utf8');
   const outsideDir = path.join(root, 'outside-dir');
@@ -81,7 +75,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
     fs.symlinkSync(outsideFile, path.join(fx.userRulesDir, 'escape-link.md'), 'file');
     symlinkCreated = true;
   } catch {
-    // Windows 无开发者模式可能不支持 file symlink，用 directory junction 测试同样覆盖
   }
   let junctionCreated = false;
   try {
@@ -89,7 +82,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
     junctionCreated = true;
   } catch { }
 
-  // 技能目录本身就是目录联接的场景（用户常见配置）
   const realLinkedSkillsTarget = path.join(root, 'real-linked-skills');
   fs.mkdirSync(path.join(realLinkedSkillsTarget, 'linked-skill'), { recursive: true });
   fs.writeFileSync(path.join(realLinkedSkillsTarget, 'linked-skill', 'SKILL.md'), '# Linked Skill OK\nLINKED_OK_999\n', 'utf8');
@@ -104,7 +96,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   const inv = collector.collectContextEnvInventory({ force: true, geminiRoot: fx.geminiRoot, agentsRoot: fx.agentsRoot });
   assert.ok(Array.isArray(inv.memoryFiles) && inv.memoryFiles.length >= 4);
 
-  // 1. 两个来源的同名 AGENTS.md 各有唯一 itemId，打开各自真实内容，且响应不暴露明文绝对路径
   const agentsFiles = inv.memoryFiles.filter(m => m.name === 'AGENTS.md');
   assert.equal(agentsFiles.length, 2, '两个来源的同名 AGENTS.md 都必须保留');
   assert.ok(agentsFiles[0].itemId && agentsFiles[1].itemId && agentsFiles[0].itemId !== agentsFiles[1].itemId);
@@ -119,7 +110,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   assert.match(readUser.content, /USER_ONLY_MARKER_111/);
   assert.match(readPlugin.content, /PLUGIN_ONLY_MARKER_222/);
 
-  // 同名技能在 user 与 agents 两个来源各自打开自己的 SKILL.md
   const sharedSkills = inv.skills.filter(s => s.name === 'shared-skill');
   assert.equal(sharedSkills.length, 2, '不同来源的同名技能必须各自保留');
   assert.notEqual(sharedSkills[0].itemId, sharedSkills[1].itemId);
@@ -128,7 +118,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   assert.match(rSkillUser.content, /SKILL_USER_AAA/);
   assert.match(rSkillAgents.content, /SKILL_AGENTS_BBB/);
 
-  // 2. 中文和空格文件名（规则、技能、MCP 说明、MCP 工具 JSON）
   const cnRule = inv.memoryFiles.find(m => m.name === '核心 规则 说明.md');
   const cnSkill = inv.skills.find(s => s.name === '中文 技能');
   const mcpIns = inv.mcpInstructions.find(i => i.server === 'demo_mcp');
@@ -139,7 +128,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   assert.match(collector.readContextInventoryItemById(mcpIns.itemId).content, /MCP_INS_CONTENT/);
   assert.match(collector.readContextInventoryItemById(cnTool.itemId).content, /工具定义正文/);
 
-  // 3. 伪造编号与直接传路径必须拒绝
   const fakeRes = collector.readContextInventoryItemById('ctxfile_deadbeef00000000');
   assert.equal(fakeRes.ok, false);
   assert.equal(fakeRes.errorCode, 'unknown_item_id');
@@ -147,7 +135,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   assert.equal(pathInjectRes.ok, false);
   assert.equal(pathInjectRes.errorCode, 'unknown_item_id');
 
-  // 4. 目录外链接必须拒绝；扫描目录本身是联接时允许正常读取
   if (symlinkCreated) {
     const esc = inv.memoryFiles.find(m => m.name === 'escape-link.md');
     if (esc?.itemId) {
@@ -173,7 +160,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
     assert.match(lskRead.content, /LINKED_OK_999/);
   }
 
-  // 5. 超大文件只返回前 1 MB 并标记截断
   const huge = inv.memoryFiles.find(m => m.name === 'huge-rule.md');
   const hugeRes = collector.readContextInventoryItemById(huge.itemId);
   assert.equal(hugeRes.ok, true);
@@ -182,7 +168,6 @@ test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空�
   assert.equal(Buffer.byteLength(hugeRes.content, 'utf8'), 1024 * 1024);
   assert.ok(hugeRes.totalBytes > 1024 * 1024);
 
-  // 6. 文件删除后读取返回明确错误不抛异常
   fs.unlinkSync(path.join(fx.userRulesDir, '核心 规则 说明.md'));
   const delRes = collector.readContextInventoryItemById(cnRule.itemId);
   assert.equal(delRes.ok, false);
@@ -197,7 +182,6 @@ test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且
   const targetItem = inv.memoryFiles.find(m => m.name === 'AGENTS.md' && m.scope === 'user');
   assert.ok(targetItem?.itemId);
 
-  // 标准版 IPC
   const ipcHandlers = new Map();
   meterMain.registerMeterIpcHandlers({ handle(ch, fn) { ipcHandlers.set(ch, fn); } });
   const readIpc = ipcHandlers.get('context-meter:read-context-item');
@@ -205,7 +189,6 @@ test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且
   assert.equal(typeof readIpc, 'function', '标准版必须注册 context-meter:read-context-item IPC');
   assert.equal(typeof revealIpc, 'function', '标准版必须注册 context-meter:reveal-context-item IPC');
 
-  // 插件版 live-host 路由
   const secret = 'ctx-jump-test-secret';
   const origin = 'http://127.0.0.1:43210';
   const handler = createLiveRequestHandler({
@@ -239,7 +222,6 @@ test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且
     req.end(raw);
   });
 
-  // 劫持 console.log / console.warn / console.error 验证文件内容绝不写入日志
   const logged = [];
   const origLog = console.log;
   const origWarn = console.warn;
@@ -259,7 +241,6 @@ test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且
     assert.equal(ipcRes.ok, true);
     assert.match(ipcRes.content, /USER_ONLY_MARKER_111/);
 
-    // 伪造编号两版一致拒绝
     const ipcFake = await readIpc(mockLocalEvent, { itemId: 'bad-id-999' });
     const liveFake = await postLive('/read-context-item', { itemId: 'bad-id-999' });
     assert.equal(liveFake.status, 200);
@@ -274,7 +255,6 @@ test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且
 });
 
 test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘触发、定时刷新保留、快速连点与切会话重置、20语种完整', async () => {
-  // 1. 构造含记忆文件、技能、MCP 说明、MCP 工具（含延迟加载）及汇总数字的精简模型
   const envInventory = {
     memoryFiles: [
       { itemId: 'id_mem_user', name: 'AGENTS.md', scope: 'user', bytes: 120, estimatedTokens: 30 },
@@ -312,7 +292,6 @@ test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘�
     lang: 'zh-CN'
   });
 
-  // 检查可点与不可点 itemId 严格区分
   const msgRow = model.rows.find(r => r.key === 'messages');
   assert.ok(msgRow && msgRow.children.every(ch => !ch.itemId), '用户/助手消息汇总数字绝不可分配 itemId');
   const sysToolsRow = model.rows.find(r => r.key === 'systemTools');
@@ -328,7 +307,6 @@ test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘�
   const invDeferred = model.inventoryLists.find(i => i.key === 'deferred_mcp');
   assert.equal(invDeferred.items[0].itemId, 'id_mcp_tool_deferred');
 
-  // 2. 验证全 20 种语言文案完整
   const requiredKeys = [
     'fileViewerBack',
     'fileViewerReveal',
@@ -352,7 +330,6 @@ test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘�
     }
   }
 
-  // 3. 验证前端查看器状态控制器：快速连点以最后一次为准、定时刷新保留状态、切会话清空旧结果、HTML 不执行
   assert.equal(typeof compactPane.createContextFileViewerController, 'function',
     'compact-right-pane 必须导出 createContextFileViewerController');
   let resolveA, resolveB;
@@ -365,7 +342,6 @@ test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘�
     })
   });
 
-  // 快速连点 A 再点 B，即使 A 晚返回也必须以 B 为准
   const pA = ctrl.open({ itemId: 'id_mem_user', label: 'A.md', sessionId: 'sess-A', scrollTop: 120 });
   const pB = ctrl.open({ itemId: 'id_mem_plugin', label: 'B.md', sessionId: 'sess-A', scrollTop: 120 });
   resolveB({ ok: true, itemId: 'id_mem_plugin', name: 'B.md', ext: '.md', content: '<script>alert(1)</script>FINAL_B', truncated: false });
@@ -375,12 +351,10 @@ test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘�
   assert.equal(ctrl.getState().itemId, 'id_mem_plugin');
   assert.match(ctrl.getState().data.content, /FINAL_B/);
 
-  // 同一会话刷新保留正在看的文件和保存的滚动位置
   ctrl.onSessionSync('sess-A');
   assert.equal(ctrl.isOpen(), true);
   assert.equal(ctrl.getState().savedScrollTop, 120);
 
-  // 切换会话立即清空旧结果
   ctrl.onSessionSync('sess-B');
   assert.equal(ctrl.isOpen(), false);
   assert.equal(ctrl.getState(), null);
@@ -445,16 +419,13 @@ test('上下文跳转-DOM 安全与交互: HTML 内容绝不解析执行、键�
     { onBack: () => { backCalls++; }, onReveal: () => { revealCalls++; } }
   );
 
-  // 1. 阿拉伯语必须启用 RTL，且带有插件归属标记
   assert.equal(viewerEl.getAttribute('dir'), 'rtl');
   assert.equal(viewerEl.getAttribute('data-ag-ws-owned'), 'true');
 
-  // 2. HTML 负载必须严格作为纯文本节点，绝不生成 <script>/<img>/<svg> 元素
   assert.equal(createdElements.some(e => ['SCRIPT', 'IMG', 'SVG', 'IFRAME'].includes(e.tagName)), false, '绝不可把文件内容解析为可执行 HTML 标签');
   const preEl = createdElements.find(e => e.tagName === 'PRE');
   assert.ok(preEl && preEl.childNodes.some(n => n.nodeType === 3 && n.textContent.includes('<script>')), '原始内容必须以纯文本节点安全展示');
 
-  // 3. 截断横幅存在，返回按钮、在文件夹中显示按钮和 Escape 键盘返回均正常触发
   const truncEl = createdElements.find(e => e.getAttribute('data-testid') === 'ag-compact-file-viewer-truncated');
   assert.ok(truncEl && truncEl.textContent.includes('1 MB'));
   const backBtn = createdElements.find(e => e.getAttribute('data-testid') === 'ag-compact-file-viewer-back');
@@ -465,7 +436,6 @@ test('上下文跳转-DOM 安全与交互: HTML 内容绝不解析执行、键�
   assert.equal(backCalls, 2);
   assert.equal(revealCalls, 1);
 
-  // 4. 验证输入框上方上下文浮层（第 3 处界面）共用同一套打开回调，且无 itemId 项不可点、有 itemId 项支持 Enter/Space 键盘触发
   const popNodes = [];
   const makePopNode = (tag) => {
     const n = makeNode(tag);
@@ -565,29 +535,24 @@ test('会话文件受控预览: 追踪文本文件可读、大文件256KB截断�
   const sid = 'sess-preview-security-1';
   collector.registerSessionTouchedFiles(sid, [trackedFile, bigFile, binFile], wsDir);
 
-  // 1. 会话轨迹已追踪的文本文件可正常读取
   const okRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: trackedFile });
   assert.equal(okRes.ok, true);
   assert.match(okRes.content, /TRACKED_LINE_2/);
   assert.equal(okRes.truncated, false);
 
-  // 2. 超过 256 KB 的文本文件截断并标记 truncated
   const bigRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: bigFile });
   assert.equal(bigRes.ok, true);
   assert.equal(bigRes.truncated, true);
   assert.equal(bigRes.shownBytes, 256 * 1024);
 
-  // 3. 二进制文件拒绝返回 binary_file
   const binRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: binFile });
   assert.equal(binRes.ok, false);
   assert.equal(binRes.errorCode, 'binary_file');
 
-  // 4. 目录外未追踪文件严格拒绝返回 untracked_session_file
   const outRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: outsideFile });
   assert.equal(outRes.ok, false);
   assert.equal(outRes.errorCode, 'untracked_session_file');
 
-  // 5. 标准版 IPC 与插件版 live-host 路由返回一致
   const ipcHandlers = new Map();
   meterMain.registerMeterIpcHandlers({ handle(ch, fn) { ipcHandlers.set(ch, fn); } });
   const readSessIpc = ipcHandlers.get('context-meter:read-session-file');
@@ -657,7 +622,6 @@ test('Issue #292: 补齐全局 GEMINI.md、严格过滤 config.json 已禁用插
   fs.mkdirSync(enabledPluginRules, { recursive: true });
   fs.mkdirSync(unlistedPluginRules, { recursive: true });
 
-  // 最小复现：仅有 ~/.gemini/GEMINI.md（不创建 config/rules/）
   const geminiMdPath = path.join(geminiRoot, 'GEMINI.md');
   fs.writeFileSync(geminiMdPath, '# Global Memory\nGLOBAL_GEMINI_MD_CONTENT_292\n', 'utf8');
   fs.writeFileSync(path.join(demoPluginRules, 'AGENTS.md'), '# Disabled Plugin Rule\nSHOULD_SKIP_DEMO\n', 'utf8');
@@ -674,7 +638,6 @@ test('Issue #292: 补齐全局 GEMINI.md、严格过滤 config.json 已禁用插
     }
   }, null, 2), 'utf8');
 
-  // 1. 首次扫描（走 agDir 缓存路径，不传 force）
   const inv1 = collector.collectContextEnvInventory({ agDir });
   const geminiItem = inv1.memoryFiles.find(m => m.name === 'GEMINI.md' && m.scope === 'user');
   assert.ok(geminiItem && geminiItem.itemId, '必须包含全局 ~/.gemini/GEMINI.md');
@@ -687,11 +650,9 @@ test('Issue #292: 补齐全局 GEMINI.md、严格过滤 config.json 已禁用插
   assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:enabled-plugin'), true, 'enabled: true 插件必须保留');
   assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:unlisted-plugin'), true, 'config.json 未记录的默认插件必须保留');
 
-  // 2. 未修改配置时命中 30s 缓存
   const invCached = collector.collectContextEnvInventory({ agDir });
   assert.equal(invCached, inv1, '配置与 GEMINI.md 未变更时应命中 TTL 缓存');
 
-  // 3. 动态将 enabled-plugin 改为 enabled: false，不传 force: true 也能立即失效缓存并过滤
   fs.writeFileSync(configPath, JSON.stringify({
     plugins: {
       'demo-plugin': { enabled: false },
@@ -704,7 +665,6 @@ test('Issue #292: 补齐全局 GEMINI.md、严格过滤 config.json 已禁用插
   assert.equal(inv2.memoryFiles.some(m => m.scope === 'plugin:enabled-plugin'), false, '动态禁用后的插件必须立即过滤掉');
   assert.equal(inv2.memoryFiles.some(m => m.scope === 'plugin:unlisted-plugin'), true, '未禁用插件仍应保留');
 
-  // 4. 动态修改 GEMINI.md 内容后无需 force: true 也能立即刷新字节数
   fs.writeFileSync(geminiMdPath, '# Global Memory\nGLOBAL_GEMINI_MD_CONTENT_292\nEXTRA_UPDATED_LINE_FOR_FINGERPRINT\n', 'utf8');
   const inv3 = collector.collectContextEnvInventory({ agDir });
   assert.notEqual(inv3, inv2, '修改 GEMINI.md 后无需 force 必须立即失效缓存');
@@ -732,7 +692,6 @@ test('Issue #292: 会话 .db 提取真实加载的 <RULE[...]> 明细、按权�
   fs.writeFileSync(wsAgentsMd, '# Workspace Rules\nDB_WORKSPACE_AGENTS_MARKER\n', 'utf8');
   fs.writeFileSync(pluginMd, '# Plugin Rules\nDB_PLUGIN_RULE_MARKER\n', 'utf8');
 
-  // 最小 protobuf 编码辅助函数（严格匹配 extractStepMetaFromGenMetadataBlob 解析格式）
   const encVarint = (num) => {
     const out = [];
     let v = BigInt(num);
@@ -788,12 +747,10 @@ test('Issue #292: 会话 .db 提取真实加载的 <RULE[...]> 明细、按权�
   assert.equal(dbCtx.loadedRules[2].label, 'PLUG_RULE.md');
   assert.equal(dbCtx.loadedRules[2].scope, 'plugin:active-plug');
 
-  // 最大余数法分摊：整数之和精确等于 Rules 组总 token (1001)
   const sumTok = dbCtx.loadedRules.reduce((s, r) => s + r.tokens, 0);
   assert.equal(sumTok, 1001, '分摊后的整数 tokens 之和必须精确等于 Rules 总 token 数');
   assert.ok(dbCtx.loadedRules[0].tokens > dbCtx.loadedRules[1].tokens && dbCtx.loadedRules[1].tokens > dbCtx.loadedRules[2].tokens);
 
-  // 通过 itemId 安全读取全局 GEMINI.md 与工作区 AGENTS.md
   const rGlobal = collector.readContextInventoryItemById(dbCtx.loadedRules[0].itemId);
   const rWs = collector.readContextInventoryItemById(dbCtx.loadedRules[1].itemId);
   assert.equal(rGlobal.ok, true);
@@ -801,7 +758,6 @@ test('Issue #292: 会话 .db 提取真实加载的 <RULE[...]> 明细、按权�
   assert.equal(rWs.ok, true);
   assert.match(rWs.content, /DB_WORKSPACE_AGENTS_MARKER/);
 
-  // 即使随后执行 collectContextEnvInventory 重扫，已注册的工作区规则仍保持安全可读
   collector.collectContextEnvInventory({ force: true, geminiRoot });
   const rWsAfterRescan = collector.readContextInventoryItemById(dbCtx.loadedRules[1].itemId);
   assert.equal(rWsAfterRescan.ok, true, 'contextEnvInventory 重扫后会话已加载工作区规则仍应可安全读取');
@@ -816,7 +772,6 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
     ]
   };
 
-  // 优先级 1：宿主 Rules.children 自带非聚合逐项明细，绝不混入未加载的本机扫描项
   const m1 = compactPane.buildCompactContextModel({
     lang: 'zh-CN',
     usedTokens: 5000,
@@ -838,7 +793,6 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
   assert.ok(mem1.children.every(c => c.source === 'host_db'));
   assert.equal(mem1.children.some(c => c.label === 'local-only.md'), false);
 
-  // 优先级 2：宿主 Rules.children 为单一聚合壳 user_rules，但 dbContext.loadedRules 有实载明细
   const m2 = compactPane.buildCompactContextModel({
     lang: 'zh-CN',
     usedTokens: 5000,
@@ -865,7 +819,6 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
   ]);
   assert.equal(mem2.children.some(c => c.label === 'local-only.md'), false);
 
-  // 优先级 3：无具体宿主明细且无 loadedRules 时退回本机扫描，子项标为 local_scan 并明确渲染「本机扫描 · 未确认加载」
   const m3 = compactPane.buildCompactContextModel({
     lang: 'zh-CN',
     usedTokens: 5000,
@@ -886,7 +839,6 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
   const invMem = m3.inventoryLists.find(i => i.key === 'memory_files');
   assert.ok(invMem && invMem.source === 'local_scan' && invMem.label === '记忆文件 · 本机扫描');
 
-  // 验证浮层 DOM 展开明细时子项明确渲染 local_scan 属性与「本机扫描 · 未确认加载」
   const popNodes = [];
   const makeNode = (tag) => {
     const attrs = new Map();
@@ -940,7 +892,6 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
   assert.equal(localScanSubrows.length, 2, '退回本机扫描时 2 个子行都应标记 data-cp-item-source=local_scan');
   assert.ok(localScanSubrows.every(n => collectText(n).includes('本机扫描 · 未确认加载')), '每个本机扫描子项必须明确渲染「本机扫描 · 未确认加载」');
 
-  // 验证 21 种语言均含 detailSourceLocalScan 与 invMemoryFiles 且不含圆括号
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     const dVal = compactPane.COMPACT_I18N[lang].detailSourceLocalScan;
     const iVal = compactPane.COMPACT_I18N[lang].invMemoryFiles;

@@ -1,20 +1,5 @@
 'use strict';
 
-/**
- * Wave 7-C 全栈 21 国语言极长译文与 RTL 双向排版防破版、7049 键占位符严密对齐
- * 及 48 核心模块公共 API 契约金标准防回归测试套件
- *
- * 8 大深度自动化契约测试组:
- *   Group 1. 21 国语言全量 7,049+ 键结构同构性与 {placeholder} 占位符 100% 严格等价审计
- *   Group 2. 极长语言膨胀系数 (de/ru/uk/id/vi) 与复杂脚本 (ar/th/hi) 长度边界及字符集审计
- *   Group 3. 渲染层 src/renderer/i18n.js 21 语言全量插值沙盒压测与 RTL 数值双向隔离防线
- *   Group 4. VS Code ide/vscode/webview-html.js 21 语言 dir="rtl"/"ltr"、CSP Nonce 与 XSS 转义契约
- *   Group 5. 全仓 48 个安装器依赖模块导出契约、四清单对齐、纯加载无副作用与版本进位规则
- *   Group 6. 原生模型白名单、agentModelSorts 严格隔离与退役/外接模型剥离防回归防线
- *   Group 7. PRO 电光蓝紫徽标、会员头像光环、轻量字重与第 11 卡 Swarm 简笔画小机器人 4 视图防线
- *   Group 8. 渲染层无障碍动画 (prefers-reduced-motion)、后台隐藏态暂停与全局净度红线扫描
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -45,14 +30,12 @@ const EXPECTED_21_LANGS = Object.freeze([
 const BASE_3_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en']);
 const EXTRA_18_LANGS = Object.freeze(EXPECTED_21_LANGS.filter((c) => !BASE_3_LANGS.includes(c)));
 
-// 已知基准即为 "" 的 3 个子标题占位键
 const KNOWN_EMPTY_BASE_KEYS = new Set([
   'quota.board.geminiSub',
   'quota.board.sharedSub',
   'quota.board.extraSub'
 ]);
 
-// 允许包含受控展示 HTML 标签的基准键白名单
 const ALLOWED_HTML_KEYS = new Set([
   'session.tech.note',
   'models.details.li1',
@@ -64,19 +47,15 @@ const ALLOWED_HTML_KEYS = new Set([
   'fsp.c02.brushTag'
 ]);
 
-// 控制字符检测（允许 \t \n \r，禁止 C0/DEL 及替换字符 U+FFFD）
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]/;
 
-// 危险 HTML / XSS 注入检测
 const DANGEROUS_HTML_RE = /<\s*(?:script|iframe|object|embed|svg|form|meta|link)\b|javascript\s*:|on(?:error|load|click|mouseover|focus|input)\s*=/i;
 
-// 违禁旧词防卫正则（严格使用 Unicode/hex 转义，避免测试源码字面量命中）
 const BANNED_LEGACY_WORDS_RE = new RegExp(
   '\\u9a7e\\u9a76\\u8231|\\u99d5\\u99db\\u8259|cock\\x70it|\\u5723\\u8bde|\\u8056\\u8a95',
   'i'
 );
 
-// 个人绝对路径防卫正则（使用分段转义，避免字面量自触发）
 const PERSONAL_PATH_RE = new RegExp(
   '(?:[A-Za-z]:\\\\(?:Users\\\\el' + 'vis|AI_pl' + 'ugin)|/Users/el' + 'vis)',
   'i'
@@ -177,9 +156,6 @@ function createRendererI18nSandbox() {
   return ctx.__W7C_API__;
 }
 
-// =========================================================================
-// Group 1: 21 国语言全量 7,049+ 键结构同构性与 {placeholder} 占位符严密对齐审计
-// =========================================================================
 test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符严格对齐', () => {
   test('1.1 面板 21 国语言清单、18 份扩展 JSON 文件与源词典规模达标 (>= 7049 键, >= 126 短语)', () => {
     const listedCodes = checkLocales.PANEL_LANGUAGES.map((l) => l.code);
@@ -310,7 +286,6 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
         htmlViolations.push({ lang, key, reason: 'unexpected_tag', sample: val.slice(0, 80) });
       }
       if (baseAllowsHtml) {
-        // 验证允许的 HTML 标签不成对残缺（如未闭合尖括号 < 或非法标签）
         const opens = (val.match(/</g) || []).length;
         const closes = (val.match(/>/g) || []).length;
         if (opens !== closes) {
@@ -359,7 +334,6 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
       }
     }
 
-    // VS Code i18n 模块 21 语对齐
     assert.deepEqual([...vscodeI18n.SUPPORTED_VSCODE_LOCALES], [...EXPECTED_21_LANGS]);
     const enWebviewStrings = vscodeI18n.getWebviewLocaleStrings('en');
     const enKeys = Object.keys(enWebviewStrings);
@@ -372,7 +346,6 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
       }
     }
 
-    // VS Code package.nls*.json 同构
     const baseNls = JSON.parse(fs.readFileSync(path.join(VSCODE_DIR, 'package.nls.json'), 'utf8'));
     const baseNlsKeys = Object.keys(baseNls).sort();
     const nlsFiles = fs.readdirSync(VSCODE_DIR).filter((f) => /^package\.nls(?:\.[a-z-]+)?\.json$/.test(f)).sort();
@@ -388,9 +361,6 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
   });
 });
 
-// =========================================================================
-// Group 2: 极长语言膨胀系数 (de/ru/uk/id/vi) 与复杂脚本 (ar/th/hi) 长度边界及字符集审计
-// =========================================================================
 test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界审计', () => {
   test('2.1 德语/俄语/乌克兰语/印尼语/越南语平均膨胀系数与极值处于布局安全上限内', () => {
     const catalog = getCatalog();
@@ -518,9 +488,6 @@ test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界�
   });
 });
 
-// =========================================================================
-// Group 3: 渲染层 src/renderer/i18n.js 21 语言全量插值沙盒压测与 RTL 数值双向隔离防线
-// =========================================================================
 test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值隔离沙盒', () => {
   const api = createRendererI18nSandbox();
   const panelKeys = Object.keys(api.PANEL_I18N);
@@ -539,7 +506,6 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
       assert.equal(api.isRtlPanelLanguage(code), code === 'ar', `${code} RTL 判定错误`);
       assert.ok(typeof api.getPanelDateLocale(code) === 'string' && api.getPanelDateLocale(code).length >= 2);
     }
-    // 常见区域变体别名归一化校验
     assert.equal(api.normalizePanelLanguage('ar-SA'), 'ar');
     assert.equal(api.normalizePanelLanguage('ar_EG'), 'ar');
     assert.equal(api.normalizePanelLanguage('zh-HK'), 'zh-TW');
@@ -567,14 +533,12 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
       api.setCurrentLang(code);
       assert.equal(api.getCurrentLang(), code);
 
-      // 1) 全量 PANEL_I18N 键无参调用不抛异常
       for (const key of panelKeys) {
         const res = api.t(key);
         assert.equal(typeof res, 'string', `${code}.${key} 必须返回字符串`);
         totalInvocations += 1;
       }
 
-      // 2) 全量带参键逐一注入极端载荷验证零残留占位符、零 $& 吃字
       for (const key of parameterizedKeys) {
         const sampleText = api.tForLang(code, key);
         const phNames = Array.from(new Set(
@@ -588,12 +552,10 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
           const rendered = api.tForLang(code, key, vars);
           totalInvocations += 1;
 
-          // 绝不能残留任何未替换的 {word} 占位符
           if (/\{\w+\}/.test(rendered)) {
             leftoverBraceFailures.push({ code, key, payload: payload.label, rendered: rendered.slice(0, 100) });
           }
 
-          // 对于 $& / $1 / $$ 等正则特殊替换符，原值必须完整保留（禁止 replace 吃字）
           if (payload.label === 'dollarAmp') {
             const cleaned = rendered.replace(/[\u2066\u2069]/g, '');
             if (!cleaned.includes(payload.val)) {
@@ -601,7 +563,6 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
             }
           }
 
-          // 超长文件名与 <script> 载荷必须原样进入插值结果且不报错
           if (payload.label === 'longFile') {
             const cleaned = rendered.replace(/[\u2066\u2069]/g, '');
             assert.ok(cleaned.includes(extremeFile), `${code}.${key} 丢失超长文件名参数`);
@@ -637,17 +598,14 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     for (const s of arSamples) {
       const isolated = api.isolateRtlNumericSegments(s, 'ar');
       assert.ok(isolated.includes('\u2066') && isolated.includes('\u2069'), `ar 样本未被 FSI/PDI 双向隔离: ${s}`);
-      // FSI 与 PDI 必须严格成对平衡
       const fsiCount = (isolated.match(/\u2066/g) || []).length;
       const pdiCount = (isolated.match(/\u2069/g) || []).length;
       assert.equal(fsiCount, pdiCount, 'FSI (U+2066) 与 PDI (U+2069) 数量必须成对');
-      // 幂等性校验：二次隔离不得产生嵌套双层 FSI
       const twice = api.isolateRtlNumericSegments(isolated, 'ar');
       assert.equal(twice, isolated, 'isolateRtlNumericSegments 必须保持幂等');
       assert.ok(!twice.includes('\u2066\u2066'), '不得产生嵌套双层 U+2066');
     }
 
-    // HTML 标签自身与属性不得被插入控制符
     const htmlInput = '<a href="https://example.com/2026-12-21" data-pct="100%">التكلفة $45.50</a>';
     const htmlOut = api.isolateRtlNumericSegments(htmlInput, 'ar');
     assert.ok(
@@ -656,21 +614,16 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     );
     assert.ok(htmlOut.includes('\u2066$45.50\u2069'), 'HTML 文本节点内的金额应被正确隔离');
 
-    // 其余 20 种非 RTL 语言绝对不插入 \u2066
     for (const code of EXPECTED_21_LANGS.filter((c) => c !== 'ar')) {
       const plain = 'Window 5H · 100% · $12.34 · 2026-12-21';
       assert.equal(api.isolateRtlNumericSegments(plain, code), plain, `非 RTL 语言 ${code} 不得插入双向隔离符`);
     }
 
-    // 货币展示在 ar 下也应自动隔离美元数值
     const arUsd = api.formatUsdMetricDisplay(19.99, { lang: 'ar' });
     assert.ok(arUsd.includes('\u2066') && arUsd.includes('$19.99'), 'ar 货币展示应隔离美元金额');
   });
 });
 
-// =========================================================================
-// Group 4: VS Code ide/vscode/webview-html.js 21 语言 RTL/LTR、CSP Nonce 与 XSS 转义契约
-// =========================================================================
 test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce 与转义契约', () => {
   test('4.1 全部 21 种语言精确输出 dir="rtl" (仅 ar) 与 dir="ltr" (其余 20 语) 及 CSP Nonce', () => {
     const nonce = 'w7cNonceA1b2C3d4E5f6G7h8';
@@ -693,19 +646,16 @@ test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce �
         `语言 ${code} 未输出期望的 <html lang="${code}" dir="${expectedDir}">`
       );
 
-      // CSP 头部严格包含 default-src 'none' 与 script-src 'nonce-...'
       assert.ok(html.includes('http-equiv="Content-Security-Policy"'), `${code} 缺少 CSP meta 标签`);
       assert.ok(html.includes("default-src 'none'"), `${code} CSP 缺少 default-src 'none'`);
       assert.ok(html.includes(`script-src 'nonce-${nonce}' ${cspSource}`), `${code} CSP 缺少严格 script-src nonce`);
 
-      // 所有可执行 <script src=...> 标签都必须携带完全一致的 nonce
       const srcScripts = [...html.matchAll(/<script\s+([^>]*\bsrc=[^>]*)><\/script>/g)];
       assert.equal(srcScripts.length, 3, `${code} 应恰好加载 3 个外链脚本 (core/bootstrap/renderer)`);
       for (const m of srcScripts) {
         assert.ok(m[1].includes(`nonce="${nonce}"`), `${code} 存在未携带 CSP nonce 的脚本标签: ${m[0]}`);
       }
 
-      // bootConfig JSON 中的 lang 与 rtl 标记必须严格匹配
       const bootMatch = html.match(/<script id="ag-ide-boot-config" type="application\/json">([\s\S]*?)<\/script>/);
       assert.ok(bootMatch, `${code} 缺少 ag-ide-boot-config JSON 块`);
       const parsedBoot = JSON.parse(bootMatch[1]);
@@ -714,7 +664,6 @@ test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce �
       assert.ok(parsedBoot.i18n && typeof parsedBoot.i18n === 'object');
     }
 
-    // 阿拉伯语区域变体也必须解析为 ar + dir="rtl"
     const arRegionHtml = webviewHtml.buildWebviewHtml({ lang: 'ar-AE', nonce });
     assert.ok(arRegionHtml.includes('<html lang="ar" dir="rtl">'), 'ar-AE 应归一化为 lang="ar" dir="rtl"');
   });
@@ -738,7 +687,6 @@ test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce �
     assert.ok(html.includes('&quot; onmouseover=&quot;alert(1)'), 'nonce 属性中的双引号未被 HTML 实体转义');
     assert.ok(html.includes('<script id="ag-ide-panel-locales" type="application/json">'), '应包含预载语言包 JSON 标签');
 
-    // 验证预载语言包 JSON 可无损反序列化回原始载荷
     const locMatch = html.match(/<script id="ag-ide-panel-locales" type="application\/json">([\s\S]*?)<\/script>/);
     assert.ok(locMatch);
     const parsedLoc = JSON.parse(locMatch[1]);
@@ -746,9 +694,6 @@ test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce �
   });
 });
 
-// =========================================================================
-// Group 5: 全仓 48 个安装器依赖模块导出契约、四清单对齐、纯加载无副作用与版本进位规则
-// =========================================================================
 test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载无副作用自检', () => {
   const installSrc = fs.readFileSync(path.join(LIB_DIR, 'install.js'), 'utf8');
   const packSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'package-release.js'), 'utf8');
@@ -786,7 +731,6 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
     const nodeModules = installAdditions.filter((f) => f.endsWith('.js') && f !== 'meter-renderer.js');
     assert.equal(nodeModules.length, 47, '应包含 47 个 Node.js 核心模块');
 
-    // 关键核心模块公开函数契约金标准表
     const publicApiContract = {
       'asar-engine.js': ['loadAsarEngine', 'readAsarHeader', 'findAsarPath', 'getStateDir', 'isIsolatedTestPath'],
       'modules-config.js': ['loadModulesConfig', 'saveModulesConfig', 'normalizeBrandTitle', 'parseAndValidateProxyUrl'],
@@ -848,13 +792,11 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
       }
     }
 
-    // 校验第 47 个资产 lib/meter-renderer.js 语法合法且包含 21 国语言包特征
     const rendererBundle = fs.readFileSync(path.join(LIB_DIR, 'meter-renderer.js'), 'utf8');
     assert.ok(rendererBundle.length > 200_000, 'lib/meter-renderer.js 体积异常偏小');
     assert.doesNotThrow(() => new vm.Script(rendererBundle, { filename: 'lib/meter-renderer.js' }), 'lib/meter-renderer.js 必须通过 JS 语法解析');
     assert.ok(rendererBundle.includes('PANEL_LANGUAGES') && rendererBundle.includes('isolateRtlNumericSegments'), 'renderer bundle 缺少核心多语言运行时');
 
-    // 校验第 48 个资产 lib/attachment_scan.py 存在且含入口定义
     const pySrc = fs.readFileSync(path.join(LIB_DIR, 'attachment_scan.py'), 'utf8');
     assert.ok(pySrc.includes('def ') && pySrc.includes('__main__'), 'lib/attachment_scan.py 缺少标准 Python 入口');
   });
@@ -884,7 +826,6 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
         'process.stdout.write(JSON.stringify({ ok: true, loaded }));'
       ].join(' ');
 
-      // 阶段 A：加载全部 45 个纯库模块，严格要求 0 文件/目录落盘
       const rawOutPure = execFileSync(process.execPath, ['-e', probeScript], {
         cwd: fakeCwd,
         encoding: 'utf8',
@@ -917,7 +858,6 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
         assert.deepEqual(entries, [], `45 个纯库模块加载阶段不应向 ${label} 写入任何文件: ${entries.join(', ')}`);
       }
 
-      // 阶段 B：加载 Electron 主进程入口 meter-main.js，仅允许在隔离的 LOCALAPPDATA 内初始化 modules.json，绝不触碰 CWD 或外部路径
       const rawOutMain = execFileSync(process.execPath, ['-e', probeScript], {
         cwd: fakeCwd,
         encoding: 'utf8',
@@ -961,11 +901,9 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
     assert.equal(getNextReleaseVersion('v1.0.99'), '1.1.0');
     assert.equal(getNextReleaseVersion('1.1.99'), '1.2.0');
     assert.equal(getNextReleaseVersion('1.99.98'), '1.99.99');
-    // 按 99 进位约定：第三段满 99 进位至第二段，第二段按整数递增
     assert.equal(getNextReleaseVersion('1.99.99'), '1.100.0');
     assert.equal(getNextReleaseVersion('invalid-tag'), null);
 
-    // 完整 SemVer 升序单调性验证
     const orderedVersions = [
       '0.8.8', '0.9.9', '1.0.0-beta.1', '1.0.0-beta.2', '1.0.0',
       '1.0.9', '1.0.10', '1.0.99', '1.1.0', '1.99.99', '1.100.0', '2.0.0'
@@ -989,9 +927,6 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
   });
 });
 
-// =========================================================================
-// Group 6: 原生模型白名单、agentModelSorts 严格隔离与退役/外接模型剥离防回归防线
-// =========================================================================
 test.describe('Group 6: 原生模型白名单、agentModelSorts 严格隔离与下架/外接模型剥离', () => {
   test('6.1 deriveVerifiedAccountModels 识别 Helium / Orchestrator 并彻底剥离 3.8 Flash / Argon / cv-* / DeepSeek', () => {
     const mixedSnapshot = {
@@ -1023,7 +958,6 @@ test.describe('Group 6: 原生模型白名单、agentModelSorts 严格隔离与�
             defaultModelId: 'MODEL_PLACEHOLDER_M525',
             presets: [{ modelId: 'MODEL_PLACEHOLDER_M525', alias: 'gemini-4-hydrogen-high' }]
           },
-          // 以下为应严格剥离的下架与外接污染项
           {
             key: 'gemini-3.8-flash',
             label: 'Gemini 3.8 Flash',
@@ -1074,12 +1008,10 @@ test.describe('Group 6: 原生模型白名单、agentModelSorts 严格隔离与�
     assert.equal(res.status, 'verified');
     assert.equal(res.source, 'cloudcode_direct');
 
-    // 必须完整识别核心现役原生家族（含 Gemini Helium 与 Orchestrator）
     for (const expectedFam of ['Neon', 'Carbon', 'Helium', 'Hydrogen', 'Orchestrator', 'Claude 5.5', 'GPT-OSS']) {
       assert.ok(res.families.includes(expectedFam), `未识别原生模型家族 ${expectedFam}，实际: ${res.families.join(', ')}`);
     }
 
-    // 必须彻底剥离下架与外接自定义模型
     const joinedAll = [...res.families, ...res.models].join(' | ').toLowerCase();
     for (const forbidden of ['argon', '3.8 flash', '3.5 flash', 'flash image', 'flash-lite', 'nano banana', 'deepseek', 'cv-', 'qwen', 'worker-agy']) {
       assert.ok(!joinedAll.includes(forbidden), `结果中泄露了应剥离的模型关键字 "${forbidden}": ${joinedAll}`);
@@ -1160,16 +1092,12 @@ test.describe('Group 6: 原生模型白名单、agentModelSorts 严格隔离与�
   });
 });
 
-// =========================================================================
-// Group 7: PRO 电光蓝紫徽标、会员头像光环、轻量字重与第 11 卡 Swarm 简笔画小机器人 4 视图防线
-// =========================================================================
 test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与第 11 卡 Swarm 4 视图契约', () => {
   test('7.1 账号页、套餐页与侧栏保留 PRO 电光蓝紫渐变徽标与官方蓝+淡薰衣草会员头像圆环', () => {
     const planSrc = fs.readFileSync(path.join(RENDERER_DIR, 'plan-page-redesign.js'), 'utf8');
     const sidebarSrc = fs.readFileSync(path.join(RENDERER_DIR, 'sidebar-account.js'), 'utf8');
     const settingsSrc = fs.readFileSync(path.join(RENDERER_DIR, 'context-settings-ui.js'), 'utf8');
 
-    // PRO 徽标电光蓝紫渐变（深色 & 浅色双主题）
     assert.ok(planSrc.includes("pro: '电光蓝紫渐变'") && planSrc.includes("pro: 'Electric Blue Violet'"));
     assert.ok(
       planSrc.includes('linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%)'),
@@ -1185,7 +1113,6 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
       '侧栏 PRO 徽标必须与账号/套餐页保持一致的电光蓝紫渐变'
     );
 
-    // 账号页与侧栏付费会员头像圆环：官方蓝 + 淡薰衣草 conic-gradient (#6995ff / #a9a8ff / #3186ff)
     for (const [label, src] of [
       ['context-settings-ui.js', settingsSrc],
       ['sidebar-account.js', sidebarSrc]
@@ -1211,7 +1138,6 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
     }
 
     const planSrc = fs.readFileSync(path.join(RENDERER_DIR, 'plan-page-redesign.js'), 'utf8');
-    // 套餐页 CSS 声明中不得出现 bold / 700 / 800 / 900
     const heavyPlanWeights = [...planSrc.matchAll(/font-weight\s*:\s*(700|800|900|bold|bolder)\b/gi)];
     assert.equal(heavyPlanWeights.length, 0, `plan-page-redesign.js 不应出现粗重字重: ${heavyPlanWeights.map((m) => m[0]).join(', ')}`);
   });
@@ -1238,7 +1164,6 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
       }
     }
 
-    // 4 视图词条在 PROTO_D_I18N 与全量 21 国语言包中完整同步
     const required4Views = ['c11.viz.squad', 'c11.viz.topology', 'c11.viz.lanes', 'c11.viz.board'];
     for (const lang of BASE_3_LANGS) {
       for (const vk of required4Views) {
@@ -1258,7 +1183,6 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
       }
     }
 
-    // 多子代理 (>5) 实时归一化与台账统计无 NaN、无截断
     const mockReqs = [
       {
         id: 'r0', agentId: 'main', agentName: 'main', role: 'coordinator', status: 'running', isStreaming: true,
@@ -1297,9 +1221,6 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
   });
 });
 
-// =========================================================================
-// Group 8: 渲染层无障碍动画 (prefers-reduced-motion)、后台隐藏态暂停与全局净度红线扫描
-// =========================================================================
 test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局净度红线扫描', () => {
   const rendererFiles = fs.readdirSync(RENDERER_DIR).filter((f) => f.endsWith('.js') || f.endsWith('.css')).sort();
 
@@ -1321,7 +1242,6 @@ test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局�
       `@keyframes 模块 prefers-reduced-motion 覆盖率仅 ${(coverageRatio * 100).toFixed(1)}% (${covered.length}/${withKeyframes.length})，低于 95% 红线`
     );
 
-    // 全部核心交互动画模块必须 100% 覆盖 prefers-reduced-motion
     const mandatoryReducedMotionModules = [
       'styles.css',
       'sidebar-account.js',
@@ -1343,7 +1263,6 @@ test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局�
       assert.ok(withReducedMotion.has(mod), `核心交互模块 src/renderer/${mod} 缺少 prefers-reduced-motion 无障碍适配`);
     }
 
-    // fsp-proto 全部 4 套样式表中的动画同样检查
     const packDCss = fs.readFileSync(path.join(RENDERER_DIR, 'fsp-proto', 'proto-pack-d.css'), 'utf8');
     assert.ok(packDCss.includes('prefers-reduced-motion: reduce'), 'proto-pack-d.css 缺少 prefers-reduced-motion: reduce 规则');
   });
@@ -1372,7 +1291,6 @@ test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局�
     }
     assert.deepEqual(missing, [], `以下持续动画/渲染模块缺少后台隐藏态暂停契约: ${missing.join(', ')}`);
 
-    // styles.css GPU 合成层动效契约：包含 transform/opacity/will-change 并在 reduced-motion 下释放 will-change
     const stylesCss = fs.readFileSync(path.join(RENDERER_DIR, 'styles.css'), 'utf8');
     assert.ok(stylesCss.includes('will-change: transform'), 'styles.css 应声明 GPU 合成层 will-change: transform');
     assert.ok(stylesCss.includes('will-change: auto'), 'styles.css reduced-motion 应释放 will-change: auto');

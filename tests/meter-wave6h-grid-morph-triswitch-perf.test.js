@@ -317,7 +317,6 @@ function createGridPerfHarness({ width = 820, reducedMotion = false } = {}) {
   sandbox.window.AGPresetBoardUpgrades = sandbox.AGPresetBoardUpgrades;
   vm.runInContext(gridSrc, sandbox);
   sandbox.initDashboardGridForTest();
-  // 排空初始化阶段排队的首次自适应测量帧，确保手势测试仅统计拖拽/缩放期间调度的帧
   for (const [id, fn] of Array.from(rafQueue.entries())) {
     if (rafQueue.delete(id)) fn(0);
   }
@@ -827,7 +826,6 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
       clientX: startX,
       clientY: startY
     });
-    // 越过 3px 阈值进入重排会话（此时一次性缓存容器和全部兄弟卡片 DOMRect）
     h.winTrigger('pointermove', {
       pointerId: 7,
       pointerType: 'mouse',
@@ -838,7 +836,6 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
     assert.equal(cardA.classList.contains('is-dragging'), true);
     assert.equal(cardA.classList.contains('is-squish-pop'), true);
 
-    // 清零计数器，连续发送 24 次高频 pointermove 与 mousemove 事件（未跨帧）
     h.resetCounters();
     for (let i = 1; i <= 12; i++) {
       h.winTrigger('pointermove', {
@@ -855,12 +852,10 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
       });
     }
 
-    // 在 rAF 触发前：24 次移动事件不得直接读写任何 DOMRect 或 style，且只挂起 1 个 rAF 回调
     assert.equal(h.rafQueue.size, 1, '同帧内 24 次高频移动事件只能排队 1 个 rAF');
     assert.equal(h.counters.rectReads, 0, '高频移动事件在 rAF 触发前不得同步读取 getBoundingClientRect');
     assert.equal(h.counters.styleWrites, 0, '高频移动事件在 rAF 触发前不得逐像素改写样式');
 
-    // 执行该单帧 rAF：复用起始缓存 DOMRect（滚动未变化时 0 次额外 DOMRect 读取），一次性写入 translate3d
     const ranFrames = h.flushNextFrame(32);
     assert.equal(ranFrames, 1);
     const stats1 = h.sandbox.getDashboardGridDragStatsForTest();
@@ -872,7 +867,6 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
       assert.match(cardB.style.transform, /^translate3d\(0px,\s*-?\d+px,\s*0\)$/, '碰撞让位兄弟卡必须走 GPU translate3d');
     }
 
-    // 同一目标坐标再次触发移动帧时：脏检查跳过重复样式写入
     const lastX = startX + 14 + 12 * 8;
     const lastY = startY + 16 + 12 * 14;
     h.winTrigger('pointermove', {
@@ -883,7 +877,6 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
       clientY: lastY
     });
     h.counters.styleWrites = 0;
-    // 让速度衰减归零后再发一帧完全静止坐标
     h.flushNextFrame(48);
     for (let k = 0; k < 25; k++) {
       h.winTrigger('pointermove', { pointerId: 7, pointerType: 'mouse', buttons: 1, clientX: lastX, clientY: lastY });
@@ -899,7 +892,6 @@ test('W6-H-1: dashboard-grid 连续高频 pointermove / mousemove 拖拽重排�
     assert.equal(cardA.style.transform, '', '松手后必须清理内联 transform');
     assert.equal(h.getWinListenerCount(), baselineWinListeners, '松手后全部临时全局拖拽监听必须清理干净');
 
-    // 验证 prefers-reduced-motion: reduce 降级：禁用 squish-pop 与倾角/缩放，仅保留纯 translate3d 位移
     h.setReducedMotion(true);
     const sx2 = parseFloat(cardA.style.left) + 20;
     const sy2 = parseFloat(cardA.style.top) + 16;
@@ -956,14 +948,12 @@ test('W6-H-2: dashboard-grid 连续高频拉伸尺寸合并为单帧 rAF、先�
     assert.equal(h.counters.styleWrites, 0, '缩放移动在 rAF 触发前不得写样式');
 
     h.flushNextFrame(20);
-    // 校验单帧内不存在「写样式之后再读 getBoundingClientRect」的强制同步回流顺序
     const firstWriteIdx = h.counters.opLog.indexOf('write');
     const lastReadIdx = h.counters.opLog.lastIndexOf('read');
     if (firstWriteIdx !== -1 && lastReadIdx !== -1) {
       assert.ok(lastReadIdx < firstWriteIdx, `rAF 内所有几何读取必须先于样式写入: ${h.counters.opLog.join(',')}`);
     }
 
-    // 相同目标宽高再次触发时：卡片几何样式零重复写入
     const settledX = startW - 18 * 4;
     const settledY = startH + 18 * 3;
     h.resetCounters();
@@ -1022,7 +1012,6 @@ test('W6-H-3: morph-indicator-toolbar 紧凑状态签名 O(1) 短路零 DOM 读�
   assert.equal(first.shortCircuited, false);
   assert.equal(first.contextText, '25%');
 
-  // 1. 百分比、档位色调、折叠形态与语言均未变化时：连续 10 次高频刷新 O(1) 短路，0 DOM 写且 0 DOM 读
   env.resetDomMetrics();
   for (let i = 0; i < 10; i++) {
     const res = ctrl.render({ ...baseSnap });
@@ -1034,14 +1023,12 @@ test('W6-H-3: morph-indicator-toolbar 紧凑状态签名 O(1) 短路零 DOM 读�
   assert.equal(sameMetrics.reads, 0, '相同快照签名 O(1) 短路必须跳过全部 DOM 查询读取');
   assert.equal(ctrl.getState().shortCircuitCount, 10);
 
-  // 2. 语言、折叠形态或档位色调变化时立即打破签名并准确更新
   const enRes = ctrl.render({ ...baseSnap, lang: 'en', contextUsed: 180000, retracted: true });
   assert.equal(enRes.shortCircuited, false);
   assert.equal(enRes.contextText, '90%');
   assert.equal(rootEl.getAttribute('data-retracted'), 'true');
   assert.equal(rootEl.querySelector('#ag-v2-mtb-slot-ring-secondary').getAttribute('data-status'), 'danger');
 
-  // 3. document.visibilityState === 'hidden' 期间暂停非必要视觉过渡重算，0 指标 DOM 重写，恢复可见时自动补刷最新快照
   env.doc.visibilityState = 'hidden';
   env.doc.hidden = true;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -1061,10 +1048,8 @@ test('W6-H-3: morph-indicator-toolbar 紧凑状态签名 O(1) 短路零 DOM 读�
   }
   assert.equal(env.getDomMetrics().writes, 0, 'hidden 期间连续指标推送不得触发 DOM 文本与样式重写');
   assert.equal(ctrl.getState().hasPendingHiddenSnapshot, true);
-  // 隐藏前仍保持旧的 90% 文本未在后台被改写
   assert.equal(rootEl.querySelector('#ag-v2-mtb-context-pct').textContent, '90%');
 
-  // 恢复可见：自动补刷隐藏期间合并的最新一帧（step=6 => 120000 / 200000 = 60%, zh-TW, retracted=false）
   env.doc.visibilityState = 'visible';
   env.doc.hidden = false;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -1075,7 +1060,6 @@ test('W6-H-3: morph-indicator-toolbar 紧凑状态签名 O(1) 短路零 DOM 读�
   assert.equal(rootEl.querySelector('#ag-v2-mtb-context-pct').textContent, '60%');
   assert.match(rootEl.querySelector('#ag-v2-mtb-tool-account-switch').getAttribute('aria-label'), /帳號/);
 
-  // 4. 独立调用 renderMorphToolbarUI 同样具备签名 O(1) 短路
   env.resetDomMetrics();
   const directPayload = { primaryRing: { percent: 60, status: 'warn', activeWindow: '5h' } };
   morphToolbarMod.renderMorphToolbarUI(rootEl, directPayload);
@@ -1117,7 +1101,6 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   const optAuto = sr.querySelector('.stop-hint[data-stop="auto"]');
   const optLight = sr.querySelector('.stop-hint[data-stop="light"]');
 
-  // 1. 初始 GPU translate3d 定位与选项 :active 微缩放样式契约
   assert.equal(anchor.style.transform, 'translate3d(96.00px, 0, 0)', '跟随系统初始滑块必须定位在中间 96px translate3d');
   assert.match(styleText, /\.stop-hint:active:not\(\[data-active="true"\]\)[\s\S]{0,140}scale\(0\.91\)/, '选项必须具备 :active 微缩放反馈');
   assert.equal(optAuto.getAttribute('role'), 'radio');
@@ -1126,18 +1109,15 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   assert.equal(optDark.getAttribute('tabindex'), '-1');
   assert.equal(optLight.getAttribute('tabindex'), '-1');
 
-  // 按下未激活选项时同步标记 data-pressed="true"，松开清理
   track.dispatchEvent({ type: 'pointerdown', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60 });
   assert.equal(optLight.getAttribute('data-pressed'), 'true');
   track.dispatchEvent({ type: 'pointerup', target: optLight, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60 });
   assert.equal(optLight.getAttribute('data-pressed'), null);
   assert.equal(sw.getState().mode, 'light');
-  // 完成 WAAPI 合成层动画落地到 192px translate3d
   anchor.getAnimations().forEach((a) => a.finishNow());
   env.flushRafs(Date.now() + 600);
   assert.equal(anchor.style.transform, 'translate3d(192.00px, 0, 0)');
 
-  // 2. 全键盘焦点导航：Home -> ArrowRight -> End -> ArrowRight(回环) -> ArrowLeft(回环)
   optLight.focus();
   optLight.dispatchEvent({ type: 'keydown', key: 'Home' });
   assert.equal(sw.getState().mode, 'dark', 'Home 必须直达首项 dark');
@@ -1166,7 +1146,6 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   assert.equal(env.doc.activeElement, optLight);
   anchor.getAnimations().forEach((a) => a.finishNow());
 
-  // 3. prefers-reduced-motion: reduce 瞬切降级（无 WAAPI 动画、无挂起 rAF、立即落位 translate3d）
   env.setReducedMotion(true);
   assert.equal(sw.host.getAttribute('data-reduced-motion'), 'true');
   sw.choose('dark');
@@ -1179,7 +1158,6 @@ test('W6-H-4: theme-tri-switch 三态滑块 GPU translate3d、选项 :active 微
   assert.equal(anchor.style.transform, 'translate3d(0.00px, 0, 0)');
   assert.equal(env.rafs.size, 0, 'reduced-motion 瞬切后不得残留 rAF');
 
-  // 4. dispose 零泄漏校验：track、3 个选项、document、window、matchMedia、定时器、rAF 与 MutationObserver 全部清零
   assert.ok(track.getListenerCount() > 0);
   assert.ok(optDark.getListenerCount() > 0);
   assert.ok(env.doc.getListenerCount() > 0);

@@ -312,7 +312,6 @@ test('1. 点击 acv-quick-issue-btn / acv-quick-pr-btn 原地弹出内嵌工作�
   });
   assert.equal(topCtrl.render(), true);
 
-  // 点击顶栏「提意见 Issue」按钮 -> 原地弹出内嵌模态框并激活 Issue Tab
   panel.querySelector('[data-testid="acv-quick-issue-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
 
@@ -327,12 +326,10 @@ test('1. 点击 acv-quick-issue-btn / acv-quick-pr-btn 原地弹出内嵌工作�
   assert.ok(modalEl.querySelector('[data-testid="acv-submit-channel-badge"]').textContent.includes('@alice'));
   assert.ok(statusChecks >= 1);
 
-  // 按 Esc 键关闭模态框
   doc.dispatchKeydown('Escape');
   assert.equal(modalCtrl.isOpen(), false);
   assert.equal(modalEl.hidden, true);
 
-  // 切换宿主深色主题后，点击顶栏「加功能 PR」按钮 -> 默认切到 PR Tab 并聚焦 Fork 分支输入
   doc.documentElement.setAttribute('data-theme', 'dark');
   panel.querySelector('[data-testid="acv-quick-pr-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
@@ -345,7 +342,6 @@ test('1. 点击 acv-quick-issue-btn / acv-quick-pr-btn 原地弹出内嵌工作�
   assert.equal(modalEl.querySelector('[data-testid="acv-submit-panel-issue"]').hidden, true);
   assert.equal(doc.activeElement, modalEl.querySelector('[data-testid="acv-pr-head-input"]'));
 
-  // 点击遮罩关闭
   modalEl.click();
   assert.equal(modalCtrl.isOpen(), false);
   assert.equal(modalEl.hidden, true);
@@ -357,7 +353,6 @@ test('1. 点击 acv-quick-issue-btn / acv-quick-pr-btn 原地弹出内嵌工作�
 test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环境签名与临时文件清理（Issue + PR）', async () => {
   submitMod.clearCommunitySubmitCapabilityCache();
 
-  // 2a. 状态探测、gh auth status 兜底与 60s 内存缓存生效 / force 刷新
   let probeExecCount = 0;
   const mockProbeRunner = async (args) => {
     probeExecCount += 1;
@@ -380,7 +375,6 @@ test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环
   assert.equal(capRes.fromCache, false);
   const callsAfterFirst = probeExecCount;
 
-  // 30s 后仍在 60s TTL 内，应直接命中缓存不重复 spawn
   const capCached = await submitMod.getCommunitySubmitCapability({
     cacheKey: 'unit-test-cache',
     nowMs: 1_700_000_030_000,
@@ -390,7 +384,6 @@ test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环
   assert.equal(capCached.ghLogin, 'dev-alice');
   assert.equal(probeExecCount, callsAfterFirst);
 
-  // force: true 时跳过缓存重新探测
   const capForced = await submitMod.getCommunitySubmitCapability({
     cacheKey: 'unit-test-cache',
     nowMs: 1_700_000_035_000,
@@ -401,7 +394,6 @@ test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环
   assert.ok(probeExecCount > callsAfterFirst);
   submitMod.clearCommunitySubmitCapabilityCache();
 
-  // 2b. Issue 直发：验证参数数组防 shell 注入、分类前缀、脱敏环境头与临时文件清理
   const capturedIssueCalls = [];
   let capturedIssueBody = '';
   let capturedIssueTmpPath = '';
@@ -457,7 +449,6 @@ test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环
     assert.ok(capturedIssueBody.includes('v1.0.98 | asar/full | Windows'));
     assert.equal(/secret_user|ghp_|C:\\/i.test(capturedIssueBody), false, '正文环境签名不得泄露本机路径或 Token');
 
-    // 2c. PR 严格拦截恶意 head / base（拒绝以 - 开头、..、shell 元字符）
     const maliciousHeads = [
       '--repo=evil/repo:main',
       '-alice:feat/x',
@@ -496,7 +487,6 @@ test('2. 后端 gh CLI 通道：状态缓存、参数数组防注入、脱敏环
     assert.equal(badBaseRes.ok, false);
     assert.equal(badBaseRes.reason, 'invalid_base');
 
-    // 2d. 合法 PR 直发：验证参数数组、自动补齐 - [x] 清单与临时文件清理
     const capturedPrCalls = [];
     let capturedPrBody = '';
     let capturedPrTmpPath = '';
@@ -598,7 +588,6 @@ test('3. 后端可选本地 Token GitHub API 双通道与设置持久化脱敏�
 
   try {
     const secretPat = 'ghp_testSecretTokenForUnitTest987654';
-    // 1) 显式传入 Token + saveToken: true 创建 Issue，验证 API 通道成功并安全落盘
     const issueApiRes = await collector.submitCommunityIssue(
       {
         title: 'Improve dark contrast on quota chart',
@@ -616,13 +605,11 @@ test('3. 后端可选本地 Token GitHub API 双通道与设置持久化脱敏�
     assert.equal(receivedRequests[0].auth, `Bearer ${secretPat}`);
     assert.equal(receivedRequests[0].body.title, '[Feature] Improve dark contrast on quota chart');
 
-    // 2) getPluginSettings 仅暴露 hasCommunityGithubPat: true，绝不返回明文 PAT
     const publicSettings = collector.getPluginSettings(settingsPath);
     assert.equal(publicSettings.hasCommunityGithubPat, true);
     assert.equal(publicSettings.uiPreferences.hasCommunityGithubPat, true);
     assert.equal(publicSettings.uiPreferences.communityGithubPat, undefined);
 
-    // 3) 不再传 githubToken，直接走本地已存 PAT 提交 PR，自动附带 - [x] 清单
     const prApiRes = await collector.submitCommunityPr(
       {
         title: 'fix(ui): soften dark grid border',
@@ -639,7 +626,6 @@ test('3. 后端可选本地 Token GitHub API 双通道与设置持久化脱敏�
     assert.equal(receivedRequests[1].body.head, 'bob:fix/grid-border');
     assert.ok(receivedRequests[1].body.body.includes('- [x] '));
 
-    // 4) 失败 Token 报错必须脱敏且返回 fallbackWeb: true
     const badToken = 'ghp_invalid_token_value_12345';
     const failRes = await collector.submitCommunityIssue(
       {
@@ -663,7 +649,6 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
   const i18n = loadI18nRuntime();
   const zhT = i18n.makeT('zh-CN');
 
-  // === 场景 A：本机 gh 已登录 -> 原地直发 Issue & PR 并回显 #编号 ===
   const docA = createInteractiveMiniDom();
   const openedA = [];
   const copiedA = [];
@@ -707,7 +692,6 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
   modalA.querySelector('[data-testid="acv-submit-success-open"]').click();
   assert.equal(openedA[0], 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/888');
 
-  // 切换到 PR 页签并直接发起 PR
   modalA.querySelector('[data-testid="acv-submit-tab-pr"]').click();
   modalA.querySelector('[data-testid="acv-pr-head-input"]').setInputValue('octocat:feat/csv-export');
   modalA.querySelector('[data-testid="acv-pr-title-input"]').setInputValue('feat(export): add CSV billing export');
@@ -720,14 +704,12 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
   assert.equal(submittedPrs[0].checklistConfirmed, true);
   assert.ok(modalA.querySelector('[data-testid="acv-submit-success-text"]').textContent.includes('#889'));
 
-  // 点击 PR 页签底部「复制 AI 写代码提 PR 提示词」，验证刚填写的 PR 标题已拼入提示词
   modalA.querySelector('[data-testid="acv-modal-copy-ai-prompt-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
   assert.equal(copiedA.length, 1);
   assert.ok(copiedA[0].includes('feat(export): add CSV billing export'));
   ctrlA.dispose();
 
-  // === 场景 B：无 gh 且无 Token -> 填好内容后走网页预填兜底，标题与正文一字不丢 ===
   const docB = createInteractiveMiniDom();
   const openedB = [];
   const ctrlB = portalMod.createQuickSubmitModalController({
@@ -758,7 +740,6 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
   assert.ok(issueWebBody.includes('当面板宽度缩到 380px 时，悬浮卡片右侧略微被裁切。'));
   assert.ok(issueWebBody.includes('v1.0.98 | live-http/compact | macOS'));
 
-  // 切到 PR 页签填好内容走 Compare 预填页兜底
   modalB.querySelector('[data-testid="acv-submit-tab-pr"]').click();
   modalB.querySelector('[data-testid="acv-pr-head-input"]').setInputValue('alice:fix/tooltip-clamp');
   modalB.querySelector('[data-testid="acv-pr-title-input"]').setInputValue('fix(heatmap): clamp tooltip inside narrow viewport');
@@ -794,7 +775,6 @@ test('5. 21 国语言 100% 对齐新增内嵌工作台词条，且前后端双�
     assert.ok(i18n.tForLang(spec.code, 'quickPortal.modal.prSuccessTitle', { num: 456 }).includes('#456'));
   }
 
-  // 验证多语种实时切换（zh-CN / en / ja / ar）在模态框中即时生效
   const doc = createInteractiveMiniDom();
   const ctrl = portalMod.createQuickSubmitModalController({ document: doc });
   ctrl.open('issue');
@@ -810,7 +790,6 @@ test('5. 21 国语言 100% 对齐新增内嵌工作台词条，且前后端双�
   }
   ctrl.dispose();
 
-  // 验证 IPC / Preload / Live HTTP / HostTransport / 打包产物接线齐全
   const mainSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'lib', 'modular-installer.js'), 'utf8');
   const liveHostSrc = fs.readFileSync(path.join(ROOT, 'lib', 'live-host.js'), 'utf8');
@@ -873,11 +852,9 @@ test('6. live-host HTTP 桥接真实鉴权与 /community-submit-status、/commun
   });
 
   try {
-    // 无鉴权 token 拒绝 403
     const unauth = await sendReq('POST', '/community-submit-status', {});
     assert.equal(unauth.status, 403);
 
-    // 携带合法 token 查询状态
     const statusRes = await sendReq('POST', '/community-submit-status', {}, { 'X-AG-Context-Token': secret });
     assert.equal(statusRes.status, 200);
     assert.equal(statusRes.json.ok, true);
@@ -885,13 +862,11 @@ test('6. live-host HTTP 桥接真实鉴权与 /community-submit-status、/commun
     assert.equal(typeof statusRes.json.ghAuthenticated, 'boolean');
     assert.equal(typeof statusRes.json.hasSavedToken, 'boolean');
 
-    // 提交过短标题触发服务端严格校验
     const badIssue = await sendReq('POST', '/community-submit-issue', { title: 'a', body: 'valid body text' }, { 'X-AG-Context-Token': secret });
     assert.equal(badIssue.status, 200);
     assert.equal(badIssue.json.ok, false);
     assert.equal(badIssue.json.reason, 'invalid_title');
 
-    // 提交非法 PR head 触发服务端防选项注入校验
     const badPr = await sendReq('POST', '/community-submit-pr', { title: 'valid pr title', head: '--evil:main', body: 'valid pr body' }, { 'X-AG-Context-Token': secret });
     assert.equal(badPr.status, 200);
     assert.equal(badPr.json.ok, false);

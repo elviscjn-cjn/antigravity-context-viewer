@@ -5,9 +5,6 @@ const reqSortDropdown = require('../src/renderer/req-sort-dropdown.js');
 const requestsTable = require('../src/renderer/requests-table.js');
 const core = require('../lib/meter-core.js');
 
-/**
- * 轻量 Shadow DOM Mock 环境（支持独立 Shadow Root、事件冒泡、属性、querySelector）
- */
 function createMockDom() {
   class MockClassList {
     constructor(el) { this.el = el; this.set = new Set(); }
@@ -87,7 +84,6 @@ function createMockDom() {
     appendChild(child) {
       if (!child) return child;
       if (child.nodeType === 11 && !child.host) {
-        // DocumentFragment
         for (const ch of child.children.slice()) this.appendChild(ch);
         child.children = [];
         return child;
@@ -186,7 +182,6 @@ function createMockDom() {
 
   function matchSingle(el, sel) {
     if (!sel) return false;
-    // 简单支持空格后代选择器（如 "tr.rt-detail-row td"）
     const parts = sel.split(/\s+/).filter(Boolean);
     if (parts.length > 1) {
       if (!matchSimple(el, parts[parts.length - 1])) return false;
@@ -378,7 +373,6 @@ test('两个 createRequestsTable 实例状态完全互不影响', () => {
   const t1 = requestsTable.createRequestsTable(c1, { ...commonOpts });
   const t2 = requestsTable.createRequestsTable(c2, { ...commonOpts });
 
-  // 修改实例 1 的筛选、排序、展开行和滚动位置
   t1.setStatusFilter('error');
   t1.setSortBy('cost_desc');
   t1.shadow.querySelector('tr.rt-row').click();
@@ -390,7 +384,6 @@ test('两个 createRequestsTable 实例状态完全互不影响', () => {
   assert.equal(t1.getState().expandedCallId, 'call-3-fast-old');
   assert.equal(t1.getState().scrollTop, 180);
 
-  // 实例 2 必须仍保持初始默认状态
   assert.equal(t2.getState().statusFilter, 'all');
   assert.equal(t2.getState().sortBy, 'time_desc');
   assert.equal(t2.getState().expandedCallId, null);
@@ -436,39 +429,32 @@ test('7 种排序下拉菜单在 Shadow Root 内弹出、切换生效且按钮�
 
   const getRowKeys = () => t.shadow.querySelectorAll('tr.rt-row').map(r => r.getAttribute('data-rt-row-key'));
 
-  // 1. 默认 time_desc
   assert.deepEqual(getRowKeys(), ['call-1-new', 'call-2-zero-cache', 'call-4-anomaly-speed', 'call-3-fast-old']);
 
-  // 2. time_asc
   menu.querySelector('[data-req-sort="time_asc"]').click();
   assert.equal(menu.hidden, true);
   assert.match(trigger.querySelector('.ag-req-sort-label').textContent, /最早优先/);
   assert.deepEqual(getRowKeys(), ['call-3-fast-old', 'call-4-anomaly-speed', 'call-2-zero-cache', 'call-1-new']);
 
-  // 3. tokens_desc
   trigger.click();
   menu.querySelector('[data-req-sort="tokens_desc"]').click();
   assert.match(trigger.querySelector('.ag-req-sort-label').textContent, /Token/);
   assert.equal(getRowKeys()[0], 'call-1-new');
 
-  // 4. cost_desc (call-2 输入 142.5K 费用最高)
   trigger.click();
   menu.querySelector('[data-req-sort="cost_desc"]').click();
   assert.match(trigger.querySelector('.ag-req-sort-label').textContent, /费用/);
   assert.equal(getRowKeys()[0], 'call-2-zero-cache');
 
-  // 5. duration_desc (call-2 耗时 36s 最长)
   trigger.click();
   menu.querySelector('[data-req-sort="duration_desc"]').click();
   assert.equal(getRowKeys()[0], 'call-2-zero-cache');
 
-  // 6. speed_desc (call-3 900/6=150 tok/s 最快；call-4 0.03s 异常速度必须排在有效样本后面)
   trigger.click();
   menu.querySelector('[data-req-sort="speed_desc"]').click();
   assert.equal(getRowKeys()[0], 'call-3-fast-old');
   assert.equal(getRowKeys()[getRowKeys().length - 1], 'call-4-anomaly-speed');
 
-  // 7. cache_hit_asc (0% 排第一，且该行左侧带 is-cache-zero 红色边标记)
   trigger.click();
   menu.querySelector('[data-req-sort="cache_hit_asc"]').click();
   assert.match(trigger.querySelector('.ag-req-sort-label').textContent, /缓存命中/);
@@ -494,28 +480,22 @@ test('按宽度依次隐藏列（账号 -> 会话 -> 输出 -> 费用），展�
     onOpenSession: (s) => openedSessions.push(s)
   });
 
-  // 1100px: 全 9 列
   assert.deepEqual(t.setWidth(1100), []);
   assert.equal(t.root.getAttribute('data-hide-account'), null);
 
-  // 1000px: 隐藏账号
   assert.deepEqual(t.setWidth(1000), ['account']);
   assert.equal(t.root.getAttribute('data-hide-account'), '1');
   assert.equal(t.root.getAttribute('data-hide-session'), null);
 
-  // 900px: 隐藏账号、会话
   assert.deepEqual(t.setWidth(900), ['account', 'session']);
   assert.equal(t.root.getAttribute('data-hide-session'), '1');
   assert.equal(t.root.getAttribute('data-hide-output'), null);
 
-  // 780px: 隐藏账号、会话、输出
   assert.deepEqual(t.setWidth(780), ['account', 'session', 'output']);
 
-  // 700px: 隐藏账号、会话、输出、费用
   assert.deepEqual(t.setWidth(700), ['account', 'session', 'output', 'cost']);
   assert.equal(t.root.getAttribute('data-hide-cost'), '1');
 
-  // 展开第一行，检查详情里包含账号、会话、缓存写入、思考、错误/状态、跳到会话按钮
   const firstRow = t.shadow.querySelector('tr.rt-row');
   firstRow.click();
   let detailRow = t.shadow.querySelector('tr.rt-detail-row');
@@ -530,18 +510,15 @@ test('按宽度依次隐藏列（账号 -> 会话 -> 输出 -> 费用），展�
   assert.match(detailText, /450/);
   assert.match(detailText, /跳到这个会话/);
 
-  // 点击跳到会话按钮
   detailRow.querySelector('[data-rt-jump-session]').click();
   assert.equal(openedSessions.length, 1);
   assert.equal(openedSessions[0].cascadeId, 'sess-alpha-1111');
 
-  // 点击第二行，同时只能展开一行
   const secondRow = t.shadow.querySelectorAll('tr.rt-row')[1];
   secondRow.click();
   assert.equal(t.shadow.querySelectorAll('tr.rt-detail-row').length, 1);
   assert.equal(t.getState().expandedCallId, 'call-2-zero-cache');
 
-  // 按 Esc 收起
   doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(t.shadow.querySelectorAll('tr.rt-detail-row').length, 0);
   assert.equal(t.getState().expandedCallId, null);
@@ -564,7 +541,6 @@ test('定时刷新保留排序、筛选、展开行、滚动位置，且新记�
     resolveUnifiedSpeed: (rec, opts) => core.computeUnifiedDisplaySpeed(rec, opts)
   });
 
-  // 展开第二行并设置滚动位置
   const initialRow2 = t.shadow.querySelectorAll('tr.rt-row')[1];
   initialRow2.click();
   const existingRow1 = t.shadow.querySelectorAll('tr.rt-row')[0];
@@ -575,7 +551,6 @@ test('定时刷新保留排序、筛选、展开行、滚动位置，且新记�
   const oldExpandedKey = t.getState().expandedCallId;
   assert.equal(oldExpandedKey, 'call-2-zero-cache');
 
-  // 模拟定时刷新到达 1 条新记录，调用 update()
   const newRec = {
     callId: 'call-0-brand-new',
     cascadeId: 'sess-alpha-1111',
@@ -636,7 +611,7 @@ test('同步价格后费用列与汇总条立即按新价格重算，刷新与�
       };
     },
     onSyncPricing: async () => {
-      unitMult = 2; // 模拟单价翻倍
+      unitMult = 2;
       catalogVer = { updatedAt: '2026-12-01T12:30:00Z', sources: ['models.dev', 'LiteLLM'], modelCount: 42 };
       return { ok: true, modelCount: 42 };
     },
@@ -644,10 +619,9 @@ test('同步价格后费用列与汇总条立即按新价格重算，刷新与�
   });
 
   const getFirstCostText = () => t.shadow.querySelector('tr.rt-row td[data-col="cost"]').textContent;
-  const beforeCost = getFirstCostText(); // (8300*2 + 163100*0.2 + 1300*12)/1e6 = $0.06482 -> $0.065
+  const beforeCost = getFirstCostText();
   assert.equal(beforeCost, '$0.065');
 
-  // 触发同步价格
   const syncBtn = t.shadow.querySelector('[data-rt-action="sync-pricing"]');
   const syncPromise = t.triggerSyncPricing();
   assert.equal(syncBtn.disabled, true);
@@ -656,18 +630,15 @@ test('同步价格后费用列与汇总条立即按新价格重算，刷新与�
 
   assert.equal(syncBtn.disabled, false);
   assert.equal(syncBtn.textContent, '同步价格');
-  const afterCost = getFirstCostText(); // 翻倍 -> $0.12964 -> $0.130
+  const afterCost = getFirstCostText();
   assert.equal(afterCost, '$0.130');
   assert.match(t.shadow.querySelector('[data-rt-toast="true"]').textContent, /价格已同步 · 更新了 42 个模型/);
   assert.match(t.shadow.querySelector('[data-rt-pricing-footer="true"]').textContent, /models\.dev \+ LiteLLM/);
 
-  // 触发刷新（无新增 -> 已经是最新）
   await t.triggerRefresh();
   assert.match(t.shadow.querySelector('[data-rt-toast="true"]').textContent, /已经是最新/);
 
-  // 触发刷新（有新增 1 条）
   records = [...records, makeSampleRecords()[1]];
-  // 先设回 1 条再由 onRefresh 注入新条
   const t2 = requestsTable.createRequestsTable(box, {
     document: doc,
     window: win,
@@ -691,7 +662,6 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
   const box = doc.createElement('div');
   doc.body.appendChild(box);
 
-  // 1. 时间格式与 provisional 标记
   const today = new Date('2026-12-01T15:00:00+08:00');
   const yesterday = new Date('2026-11-30T09:05:12+08:00').getTime();
   const tOld = requestsTable.formatTableTime({ timestamp: yesterday, dateSource: 'transcript', dateIsProvisional: false }, today);
@@ -702,7 +672,6 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
   assert.equal(tProv.text, '≈14:20:30');
   assert.match(tProv.tooltip, /未获取到原始请求时间/);
 
-  // 2. 生成 320 条记录验证 100/批加载、最多 300 条、无账号显示 "—"
   const bigList = Array.from({ length: 320 }, (_, i) => ({
     callId: `c-${i}`,
     cascadeId: `s-${i % 5}`,
@@ -728,12 +697,10 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
 
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 100);
   assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-100 / 共 300 条');
-  // 校验第 2 行（无账号）显示 "—"，绝不显示 "本地会话"
   const acctText = t.shadow.querySelectorAll('tr.rt-row')[1].querySelector('td[data-col="account"]').textContent;
   assert.equal(acctText, '—');
   assert.doesNotMatch(t.shadow.textContent, /本地会话/);
 
-  // 滚动加载下一批 -> 200 -> 300
   t.loadNextPage();
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 200);
   assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-200 / 共 300 条');
@@ -741,12 +708,10 @@ test('时间格式化（非今日 MM-DD HH:MM、provisional 加 ≈ 提示）、
   assert.equal(t.shadow.querySelectorAll('tr.rt-row').length, 300);
   assert.equal(t.shadow.querySelector('[data-rt-pager="true"]').textContent, '显示 1-300 / 共 300 条');
 
-  // 顶部来源筛选 CLI 立即生效
   t.setScope({ source: 'cli', accountScope: 'all' });
   assert.equal(t.getState().sourceFilter, 'cli');
   assert.ok(t.getState().totalFilteredCount > 0 && t.getState().totalFilteredCount < 150);
 
-  // 顶部账号筛选 acct_a 立即生效
   t.setScope({ source: 'all', accountScope: 'acct_a' });
   assert.equal(t.getState().accountScope, 'acct_a');
   assert.equal(t.getState().totalFilteredCount, 160);

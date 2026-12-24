@@ -194,14 +194,12 @@ function createTrackingFs({ failOnSyncReadChunk = 0, failOnAsyncReadChunk = 0 } 
 test('W5-H 1: meter-cli-ui 极窄终端 cols=10/0/负值无 RangeError 崩溃、CJK 双宽字符对齐与宽度缓存快速路径', async (t) => {
   cliUi.clearTerminalWidthCache();
 
-  // 1. safeRepeat 边界防护
   assert.equal(cliUi.safeRepeat('█', 0), '');
   assert.equal(cliUi.safeRepeat('█', -15), '');
   assert.equal(cliUi.safeRepeat('█', NaN), '');
   assert.equal(cliUi.safeRepeat('█', Infinity), '');
   assert.equal(cliUi.safeRepeat('█', 3.9), '███');
 
-  // 2. 纯可见 ASCII 快速路径与 CJK 双宽缓存命中
   assert.equal(cliUi.getTerminalDisplayWidth('gemini-4-carbon-high'), 20);
   const afterAscii = cliUi.getTerminalWidthCacheStats();
   assert.equal(afterAscii.asciiFastHits, 1);
@@ -220,7 +218,6 @@ test('W5-H 1: meter-cli-ui 极窄终端 cols=10/0/负值无 RangeError 崩溃、
   assert.equal(afterHit.hits, 1);
   assert.equal(afterHit.misses, 1);
 
-  // 3. 极窄终端 cols = -10, 0, 1, 5, 10, 20, 39 进度条、单元格填充、表格与完整终端面板渲染
   const mockSessions = [
     {
       sessionId: '11111111-2222-4333-8444-555555555555',
@@ -268,12 +265,10 @@ test('W5-H 1: meter-cli-ui 极窄终端 cols=10/0/负值无 RangeError 崩溃、
     }
   }
 
-  // 4. 截断含 ANSI 颜色的 CJK 文本自动补齐 reset 且不撕裂双宽字符
   const truncatedAnsi = cliUi.truncateTerminalText('\x1b[32m上下文窗口监控面板\x1b[0m', 7);
   assert.ok(cliUi.getTerminalDisplayWidth(truncatedAnsi) <= 7);
   assert.ok(truncatedAnsi.endsWith('\x1b[0m'));
 
-  // 5. HTTP /api/terminal 路由对 cols=10 与 cols=0 正常返回 HTTP 200
   const tmpDir = makeTempDir('acv-w5h-ui-');
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const srv = await cliUi.startCliUiServer({
@@ -337,7 +332,6 @@ test('W5-H 2: native-bin 二进制探测按 (binaryPath, mtimeMs, size) 缓存�
     }) + '\n';
   };
 
-  // 首次探测触发 1 次子进程，后续相同 (mtimeMs, size) 命中进程级缓存
   const p1 = nativeBin.probeNativeBinary(fakeBinPath, { _execFileSync: mockProbeExec });
   const p2 = nativeBin.probeNativeBinary(fakeBinPath, { _execFileSync: mockProbeExec });
   const p3 = nativeBin.probeNativeBinary(fakeBinPath, { _execFileSync: mockProbeExec });
@@ -346,7 +340,6 @@ test('W5-H 2: native-bin 二进制探测按 (binaryPath, mtimeMs, size) 缓存�
   assert.equal(p3.info.engineVersion, '1.0.0');
   assert.equal(probeSpawnCount, 1);
 
-  // 修改二进制内容与大小，缓存立即失效并重新探测新版本
   currentEngineVer = '1.1.0';
   fs.writeFileSync(fakeBinPath, Buffer.from('mock-acv-native-binary-v2-updated-payload'));
   const p4 = nativeBin.probeNativeBinary(fakeBinPath, { _execFileSync: mockProbeExec });
@@ -356,7 +349,6 @@ test('W5-H 2: native-bin 二进制探测按 (binaryPath, mtimeMs, size) 缓存�
   assert.equal(p5.info.engineVersion, '1.1.0');
   assert.equal(probeSpawnCount, 2);
 
-  // 仅更新 mtimeMs 也立即触发重新探测
   currentEngineVer = '1.2.0';
   const futureDate = new Date(Date.now() + 10_000);
   fs.utimesSync(fakeBinPath, futureDate, futureDate);
@@ -364,7 +356,6 @@ test('W5-H 2: native-bin 二进制探测按 (binaryPath, mtimeMs, size) 缓存�
   assert.equal(p6.info.engineVersion, '1.2.0');
   assert.equal(probeSpawnCount, 3);
 
-  // resolvePackagedNativeBinary 与 getInstalledNative 元数据缓存复用与篡改检测
   const pkgRoot = path.join(tmpDir, 'pkg');
   const r1 = nativeBin.resolvePackagedNativeBinary(pkgRoot);
   const r2 = nativeBin.resolvePackagedNativeBinary(pkgRoot);
@@ -435,17 +426,14 @@ test('W5-H 3: meter-context-unlock 元数据快照缓存复用及异常/提前�
   const backupDir = path.join(tmpDir, 'backups');
   fs.writeFileSync(binPath, createMockGoBinary({ isPatched: false }));
 
-  // 1. 异步与同步分析共享 (mtimeMs, size) 元数据缓存快照
   const a1 = await contextUnlock.analyzeBinaryAsync(binPath, { backupDir, skipProcessCheck: true });
   assert.equal(a1.status, 'not_patched');
   assert.equal(contextUnlock.getUnlockCacheStats().staticEntries >= 1, true);
 
-  // 同步调用复用已缓存的静态快照（无需重新扫描 pclntab）
   const s1 = contextUnlock.analyzeBinary(binPath, { backupDir, skipProcessCheck: true });
   assert.equal(s1.status, 'not_patched');
   assert.equal(s1.sha256, a1.sha256);
 
-  // 写入补丁后文件变更自动失效旧快照并识别新上限
   const patched = contextUnlock.applyUnlock({
     targetPath: binPath,
     backupDir,
@@ -458,7 +446,6 @@ test('W5-H 3: meter-context-unlock 元数据快照缓存复用及异常/提前�
   assert.equal(s2.configuredMode, 'fixed');
   assert.equal(s2.configuredLimitTokens, 512000);
 
-  // 2. 大体积非可执行文件（提前命中魔数拦截分支）：仅预读 64KB 头部且 fd 100% 关闭
   const nonExePath = path.join(tmpDir, 'large_archive.bin');
   const twoMbPayload = Buffer.alloc(2 * 1024 * 1024, 0x61);
   fs.writeFileSync(nonExePath, twoMbPayload);
@@ -488,7 +475,6 @@ test('W5-H 3: meter-context-unlock 元数据快照缓存复用及异常/提前�
   assert.equal(earlyAsyncStats.activeAsyncFds, 0);
   assert.equal(earlyAsyncStats.readAsyncBytes, 65536);
 
-  // 3. 分块读取中途抛出 I/O 异常分支：fd / FileHandle 仍在 finally 中 100% 释放
   const largePePath = path.join(tmpDir, 'large_pe.exe');
   const largePeBuf = Buffer.alloc(256 * 1024, 0);
   createMockGoBinary({ isPatched: false }).copy(largePeBuf, 0);
@@ -512,7 +498,6 @@ test('W5-H 3: meter-context-unlock 元数据快照缓存复用及异常/提前�
   assert.equal(errAsyncTracker.getStats().openAsyncCount, errAsyncTracker.getStats().closeAsyncCount);
   assert.equal(errAsyncTracker.getStats().activeAsyncFds, 0);
 
-  // 4. checkFileWriteLock 句柄成对开关校验
   let lockOpened = 0;
   let lockClosed = 0;
   const locked = contextUnlock.checkFileWriteLock(binPath, {
@@ -539,7 +524,6 @@ test('W5-H 4: native-plugin-installer 相同摘要跳过重写与异常中途回
   fs.mkdirSync(fakeHome, { recursive: true });
   fs.mkdirSync(fakeState, { recursive: true });
 
-  // 1. 首次安装写入全部可用插件文件，二次重复安装跳过全部内容未变文件
   const firstInstall = await pluginInstaller.installNativePlugin({
     sourceDir: ROOT_DIR,
     pluginDir,
@@ -573,7 +557,6 @@ test('W5-H 4: native-plugin-installer 相同摘要跳过重写与异常中途回
   assert.equal(secondInstall.unchangedCount, secondInstall.copiedCount);
   assert.equal(fs.statSync(cliDestPath).mtimeMs, mtimeBeforeRepeat);
 
-  // 2. 全新目录安装中途 I/O 失败（不含旧目录迁移）时自动清理解压半成品目录
   const freshFailDir = path.join(tmpDir, 'isolated-plugins', 'fresh-fail-viewer');
   let copyCallsFresh = 0;
   await assert.rejects(
@@ -601,7 +584,6 @@ test('W5-H 4: native-plugin-installer 相同摘要跳过重写与异常中途回
   );
   assert.equal(fs.existsSync(freshFailDir), false, '全新安装中途异常后不得残留半成品插件目录');
 
-  // 3. 已存在插件目录原地升级中途失败时精确回滚被改写文件并清理 .tmp 临时文件
   const customSentinel = '// sentinel-existing-version\n';
   fs.writeFileSync(path.join(pluginDir, 'LICENSE'), customSentinel, 'utf8');
   fs.writeFileSync(path.join(pluginDir, 'cli.js'), customSentinel, 'utf8');
@@ -645,7 +627,6 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
 
   macUtils.clearMacBinaryCaches();
 
-  // 1. inspectMacAsarIntegrity 相同文件元数据复用与 Info.plist 改动即时失效
   const appDir = path.join(tmpDir, 'Antigravity.app');
   const resDir = path.join(appDir, 'Contents', 'Resources');
   fs.mkdirSync(resDir, { recursive: true });
@@ -678,7 +659,6 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
   assert.deepEqual(m2, m1);
   assert.equal(codesignProbeCalls, 1, '未变更的 Info.plist 与 app.asar 应直接复用缓存，不重复拉起 codesign');
 
-  // 修改 Info.plist 移除 ElectronAsarIntegrity 后缓存自动失效
   fs.writeFileSync(plistPath, `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>Antigravity</string>
@@ -691,7 +671,6 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
   assert.equal(m3.patchRisk, 'blocked_signature');
   assert.equal(codesignProbeCalls, 2);
 
-  // 2. parseMachO64 相同头部摘要快速复用与原地头部损坏即时检出
   const machoBuf = Buffer.alloc(0x2000, 0);
   machoBuf.writeUInt32LE(macUtils.MH_MAGIC_64, 0);
   machoBuf.writeUInt32LE(macUtils.CPU_TYPE_ARM64, 4);
@@ -714,11 +693,9 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
   assert.ok(parsedA);
   assert.equal(parsedA, parsedB, '未变动的 Mach-O Buffer 应复用解析结构');
 
-  // 原地破坏段偏移越界后，头部摘要改变并立即拒绝返回 null
   machoBuf.writeUInt32LE(0x9000, 152);
   assert.equal(macUtils.parseMachO64(machoBuf), null);
 
-  // 3. Windows CLI 启动器：后台定位辅助进程 cli-window-helper.exe 必须携带 windowsHide: true，前台降级 cmd.exe 保持可见
   const fakeCli = path.join(tmpDir, 'agy.exe');
   const fakeHelper = path.join(tmpDir, 'cli-window-helper.exe');
   const fakeCwd = path.join(tmpDir, 'ws');
@@ -749,7 +726,6 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
   assert.equal(capturedHelperOpts?.windowsHide, true, '后台辅助探测定位程序 cli-window-helper.exe 必须隐藏自身控制台窗口');
   assert.equal(capturedFallbackSpawnOpts?.windowsHide, false, '用户显式打开的降级交互终端 cmd.exe 必须保持可见');
 
-  // 4. 战区 7 个源码模块静态审计：所有后台子进程调用（含通过局部函数别名 execFileFn/runSync/runAsync/execSyncFn 发起）均带 windowsHide: true
   const targetFiles = [
     'lib/native-plugin-installer.js',
     'lib/meter-cli-launcher.js',
@@ -781,6 +757,5 @@ test('W5-H 5: macos-binary-utils 完整性探针元数据缓存一致性与全�
     }
   }
 
-  // 确认 enhance 模块导出正常可用
   assert.equal(typeof enhance.getEnhanceStatus, 'function');
 });

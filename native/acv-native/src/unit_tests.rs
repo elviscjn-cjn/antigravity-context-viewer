@@ -32,13 +32,11 @@ fn t1_py_splitlines_matches_python() {
 #[test]
 fn t2_py_strip_matches_python() {
     assert_eq!(py_strip("\x1c\x1d\x1e\x1f hello \x1c\x1f"), "hello");
-    // 零宽空格 U+200B 不在 Python str.isspace() 中
     assert_eq!(py_strip("\u{200b}abc\u{200b}"), "\u{200b}abc\u{200b}");
 }
 
 #[test]
 fn t3_surrogate_json_preprocessing() {
-    // 孤立高代理 -> U+FFFD
     let v = parse_json_py(r#"{"a":"\ud83d","b":"\ud83d\ude00","c":"\\ud83d","\udc00":"low"}"#)
         .expect("should parse");
     assert_eq!(v["a"].as_str(), Some("\u{FFFD}"));
@@ -49,7 +47,6 @@ fn t3_surrogate_json_preprocessing() {
 
 #[test]
 fn t4_json_nesting_depth_989_ok_991_err() {
-    // 对齐 main()：在 64 MiB 栈线程上验证 989/990/991 层嵌套
     let handle = std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
         .spawn(|| {
@@ -74,25 +71,29 @@ fn t4_json_nesting_depth_989_ok_991_err() {
 
 #[test]
 fn t5_blake2s_vectors_match_cpython() {
-    // 向量由本机 CPython 3.12 hashlib.blake2s 实测生成
     assert_eq!(cp_uid(10, Some(&json!("2026-12-17T00:00:00Z"))), "b356e204bdbd");
 
-    let tmp_dir = std::env::temp_dir();
+    let tmp_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("test-tmp");
+    fs::create_dir_all(&tmp_dir).unwrap();
     let p = tmp_dir.join(format!("acv_b2s_test_{}.bin", std::process::id()));
     let mut data = vec![b'a'; 65_535];
     data.push(b'\n');
     fs::write(&p, &data).unwrap();
-    let mut f = fs::File::open(&p).unwrap();
-    assert_eq!(
-        anchor_digest(&mut f, 65_536),
-        "52cf75a492ce50b5395e9dec8526b538"
-    );
+    {
+        let mut f = fs::File::open(&p).unwrap();
+        assert_eq!(
+            anchor_digest(&mut f, 65_536),
+            "52cf75a492ce50b5395e9dec8526b538"
+        );
+    }
     fs::write(&p, b"hello\n").unwrap();
-    let mut f2 = fs::File::open(&p).unwrap();
-    assert_eq!(
-        anchor_digest(&mut f2, 6),
-        "2ddbc3cbb24b7492fb9772efc6f67980"
-    );
+    {
+        let mut f2 = fs::File::open(&p).unwrap();
+        assert_eq!(
+            anchor_digest(&mut f2, 6),
+            "2ddbc3cbb24b7492fb9772efc6f67980"
+        );
+    }
     let _ = fs::remove_file(&p);
 }
 
@@ -139,7 +140,6 @@ fn test_step_re_and_parse_tok() {
     );
     assert_eq!(parse_tok(Some(&json!("12:abcdef"))).unwrap(), Some((12, "abcdef".to_string())));
     assert_eq!(parse_tok(Some(&json!("-5:abc"))).unwrap(), Some((-5, "abc".to_string())));
-    // "--5" 触发 Python int() ValueError -> Abort
     assert!(parse_tok(Some(&json!("--5:abc"))).is_err());
 }
 
@@ -251,7 +251,6 @@ fn test_constant_sets_match_python_source() {
     check("BLOCKED_EXTS", BLOCKED_EXTS);
     check("BINARY_EXTS", BINARY_EXTS);
 
-    // SENSITIVE_ROOTS = BLOCKED_DIRS - {node_modules, __pycache__, tmp, temp}
     let mut expected_sr = extract_strings("BLOCKED_DIRS");
     for rm in ["node_modules", "__pycache__", "tmp", "temp"] {
         expected_sr.remove(rm);
@@ -266,7 +265,6 @@ fn test_session_digest_cli_and_streaming_boundaries() {
     use crate::digest::{scan_reader, scan_session_file, DEFAULT_TAIL_LINES, MAX_TAIL_LINES};
     use std::io::Cursor;
 
-    // CLI 解析覆盖默认值、显式参数、= 语法与上限夹紧
     assert_eq!(
         parse_args(vec![
             "acv-native".into(),
@@ -306,15 +304,13 @@ fn test_session_digest_cli_and_streaming_boundaries() {
         }
     );
 
-    // 空输入
     let empty = scan_reader(Cursor::new(b""), 32).unwrap();
     assert_eq!(empty.file_bytes, 0);
     assert_eq!(empty.total_lines, 0);
     assert_eq!(empty.non_empty_lines, 0);
     assert!(empty.tail_offsets.is_empty());
 
-    // 多字节 UTF-8 + CRLF/LF 混排 + 空行 + 压缩/工具/子代理标记 + 跨 64KB 块边界模式
-    let pad = "中".repeat(21842); // 65526 字节，让 <CONTEXT_SUMMARY> 刚好跨 64KB 块边界
+    let pad = "中".repeat(21842);
     let l1 = format!(r#"{{"msg":"{}<CONTEXT_SUMMARY>压缩完成"}}"#, pad);
     let l2 = r#"{"type":"context_compaction","state":"compacted","toolCalls":[{"toolName":"read_file"}]}"#;
     let l3 = r#"{"toolName":"invoke_subagent","note":"触发子代理"}"#;
@@ -336,11 +332,11 @@ fn test_session_digest_cli_and_streaming_boundaries() {
     assert_eq!(std::str::from_utf8(&bytes[s0 as usize..e0 as usize]).unwrap(), l3);
     assert_eq!(std::str::from_utf8(&bytes[s1 as usize..e1 as usize]).unwrap(), l4);
 
-    // fsguard 拒绝非法路径、不存在文件与目录
     assert_eq!(scan_session_file("", 8).unwrap_err(), "invalid_path");
     assert_eq!(scan_session_file("relative/t.jsonl", 8).unwrap_err(), "invalid_path");
     assert_eq!(scan_session_file("C:\\tmp\\NUL", 8).unwrap_err(), "invalid_path");
-    let tmp_dir = std::env::temp_dir();
+    let tmp_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("test-tmp");
+    fs::create_dir_all(&tmp_dir).unwrap();
     let dir_str = tmp_dir.to_string_lossy().to_string();
     assert_eq!(scan_session_file(&dir_str, 8).unwrap_err(), "is_directory");
     let missing = tmp_dir.join(format!("acv_missing_digest_{}.jsonl", std::process::id()));
@@ -349,7 +345,6 @@ fn test_session_digest_cli_and_streaming_boundaries() {
         "file_not_found"
     );
 
-    // 真实临时文件扫描验证
     let sample_file = tmp_dir.join(format!("acv_digest_ok_{}.jsonl", std::process::id()));
     fs::write(&sample_file, bytes).unwrap();
     let from_file = scan_session_file(&sample_file.to_string_lossy(), 4).unwrap();

@@ -23,10 +23,6 @@ const {
 const { extractWorkspacePathFromUri } = require('../lib/meter-cli-launcher');
 const budgetEngine = require('../src/renderer/context-budget-engine');
 
-/**
- * 将当前工作树的 src/renderer/ 源码实时构建到临时目录供无头 Chromium 端到端测试，
- * 避免依赖或改写仓库内预构建的 lib/meter-renderer.js，确保始终实测最新源码。
- */
 function buildTempRendererCode(tempDir) {
   const outPath = path.join(tempDir, 'meter-renderer.test-build.js');
   buildRenderer({ rootDir: ROOT_DIR, targetFile: outPath });
@@ -351,7 +347,6 @@ function buildHostV243Html(cid) {
 }
 
 test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 盘符、反斜杠、中文空格、UNC、畸形 file:// 与严格幂等，且不削弱 UNC 安全阻断', async () => {
-  // 1. Issue #515 原始报错路径（含文件与目录）
   assert.equal(
     normalizePathToFileUri('C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser/SKILL.md'),
     'file:///C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser/SKILL.md'
@@ -361,7 +356,6 @@ test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 
     'file:///C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser'
   );
 
-  // 2. 反斜杠、小写盘符、中文、空格、#、%、?、[ ] 编码对齐 RFC 8089 / Node pathToFileURL
   assert.equal(
     normalizePathToFileUri('c:\\Users\\alice\\中文 目录\\C# 100% [v1]\\a?b.md'),
     'file:///C:/Users/alice/%E4%B8%AD%E6%96%87%20%E7%9B%AE%E5%BD%95/C%23%20100%25%20%5Bv1%5D/a%3Fb.md'
@@ -369,19 +363,16 @@ test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 
   assert.equal(normalizePathToFileUri('C:\\'), 'file:///C:/');
   assert.equal(normalizePathToFileUri('d:/'), 'file:///D:/');
 
-  // 3. 合法 file:/// 与 file://host/... 严格幂等（不重复叠加前缀、不二次转义 %20）
   const validWinUri = 'file:///C:/Users/alice/My%20Docs/SKILL.md';
   assert.equal(normalizePathToFileUri(validWinUri), validWinUri);
   assert.equal(normalizePathToFileUri(normalizePathToFileUri(validWinUri)), validWinUri);
   assert.equal(normalizePathToFileUri('file:///Users/alice/SKILL.md'), 'file:///Users/alice/SKILL.md');
   assert.equal(normalizePathToFileUri('file://fileserver/team/a.md'), 'file://fileserver/team/a.md');
 
-  // 4. 畸形 file:// 自动修复（大写 scheme、缺第三斜杠、路径含反斜杠）
   assert.equal(normalizePathToFileUri('FILE:///C:/Users/alice/SKILL.md'), 'file:///C:/Users/alice/SKILL.md');
   assert.equal(normalizePathToFileUri('file://C:/Users/alice/SKILL.md'), 'file:///C:/Users/alice/SKILL.md');
   assert.equal(normalizePathToFileUri('file:///C:\\Users\\alice\\SKILL.md'), 'file:///C:/Users/alice/SKILL.md');
 
-  // 5. 兼容 Windows UNC 路径与 \\?\ 扩展路径
   assert.equal(
     normalizePathToFileUri('\\\\fileserver\\share\\dir with space\\SKILL.md'),
     'file://fileserver/share/dir%20with%20space/SKILL.md'
@@ -399,7 +390,6 @@ test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 
     'file://fileserver/share/SKILL.md'
   );
 
-  // 6. 非文件协议与相对路径保持原样不误伤
   assert.equal(normalizePathToFileUri('https://example.com/a/b'), 'https://example.com/a/b');
   assert.equal(normalizePathToFileUri('vscode://file/C:/Users/a'), 'vscode://file/C:/Users/a');
   assert.equal(normalizePathToFileUri('untitled:Untitled-1'), 'untitled:Untitled-1');
@@ -407,7 +397,6 @@ test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 
   assert.equal(normalizePathToFileUri(''), '');
   assert.equal(normalizePathToFileUri(null), '');
 
-  // 7. 安全不变量：转换后的 UNC file:// URI 依然被 isUncPath / revealLocalFileInManager / openLocalFileSafe 严格阻断
   const uncUri = normalizePathToFileUri('\\\\evil-host\\share\\payload.md');
   assert.equal(uncUri, 'file://evil-host/share/payload.md');
   assert.equal(isUncPath(uncUri), true);
@@ -415,7 +404,6 @@ test('Issue #515 URI 协议规范化：normalizePathToFileUri 覆盖裸 Windows 
   assert.equal(revealLocalFileInManager(uncUri, { platform: 'win32' }).status, 'unc_blocked');
   assert.equal((await openLocalFileSafe(uncUri, { platform: 'win32' })).status, 'unc_blocked');
 
-  // 8. lib/meter-cli-launcher.js: extractWorkspacePathFromUri 兼容大写 FILE:// 与畸形 file://C:/
   if (process.platform === 'win32') {
     assert.equal(
       extractWorkspacePathFromUri('FILE:///C:/Users/alice/project'),
@@ -511,7 +499,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   }
   assert.equal(ready, true, '渲染器应在真实 Chromium 中启动');
 
-  // 场景 A：左侧栏展开 -> 点击聊天中的本地文件链接 -> 右侧文件预览必须正常弹出，且顶栏按钮零重叠
   const sceneA = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -551,7 +538,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.equal(sceneA.auxToggleClicks, 0, '不得误把文件预览当成空壳点击关闭');
   assert.ok(sceneA.toolbarRight <= sceneA.clusterLeft, `聊天顶栏按钮(R=${sceneA.toolbarRight})不得与右上角按钮簇(L=${sceneA.clusterLeft})重叠`);
 
-  // 场景 B：关闭态右栏残留拖拽后的 flex-basis: 388px -> 精简清理归零不留死区 -> 再次开左栏+点聊天文件 -> 右栏必须恢复弹出！
   const sceneB = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -589,7 +575,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.ok(sceneB.reopenedRightW >= 420, `残留清理后再点文件打开右栏不得卡死 0px，实测 ${sceneB.reopenedRightW}px (flexBasis=${sceneB.reopenedFlexBasis}, maxWidth=${sceneB.reopenedMaxWidth})`);
   assert.ok(sceneB.toolbarRight <= sceneB.clusterLeft, `重开后顶栏按钮(R=${sceneB.toolbarRight})不得与右上角按钮簇(L=${sceneB.clusterLeft})重叠`);
 
-  // 场景 C：反向顺序（先开右栏，再开关左栏）与反复切换 -> 双栏稳定共存、无残留黑洞
   const sceneC = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -622,7 +607,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.ok(sceneC.toolbarRight <= sceneC.clusterLeft, `双栏共存时顶栏按钮不得重叠: R=${sceneC.toolbarRight} vs L=${sceneC.clusterLeft}`);
   assert.ok(sceneC.closedRightW <= 2, `收回右栏后不得留空白死区，实测 ${sceneC.closedRightW}px`);
 
-  // 场景 D：customWindowControls=true (rawWco=0) 下顶栏与外部右上按钮簇发生真实碰撞时的补齐、幂等与释放
   const sceneD = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -657,7 +641,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.ok(sceneD.toolbarRightAfterFix <= sceneD.clusterLeftAfterFix, `补齐后顶栏按钮(R=${sceneD.toolbarRightAfterFix})应完全避开右上按钮簇(L=${sceneD.clusterLeftAfterFix})`);
   assert.equal(sceneD.padWhenRightOpen, 0, '右侧栏展开使主顶栏远离右缘后应清零补丁');
 
-  // 场景 E：真正 0 页签 0 内容的纯黑空壳辅助栏（含残留 flex-basis: 388px）在精简模式下自动收起且单次同步归零
   const sceneE = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -681,7 +664,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.ok(sceneE.rightW <= 2, `纯空壳辅助栏收起后宽度应为 0px，实测 ${sceneE.rightW}px`);
   assert.equal(sceneE.flexBasis, '0px', '纯空壳辅助栏收起后应同步归零残留 flex-basis');
 
-  // 场景 F：v1.1.19 兼容回归 — 完整模式切回精简模式 + 关闭态保留缓存 DOM 仍归零 0px，再打开 SKILL.md / Diff 面板均正常展开
   const sceneF = await cdp.evaluate(`
     (async () => {
       const api = window.__AGContextMeter;
@@ -719,15 +701,12 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.equal(sceneF.cachedClosedFlexBasis, '0px', '关闭态缓存 DOM 场景应归零 flex-basis');
   assert.ok(sceneF.diffOpenW >= 420, `Diff 面板以 flex-basis 方式重开时必须释放曾归零的 width/flexBasis，实测 ${sceneF.diffOpenW}px`);
 
-  // 场景 G：Issue #515 端到端宿主 RPC 拦截回归（fetch JSON / new Request URL / XHR / Protobuf / 5-byte Connect Envelope / WebSocket Lcc）
-  // 构造真实的二进制 StatUriRequest (field 1 = bare Windows SKILL.md, field 2 = cid, field 3 = true)
   const enc = new TextEncoder();
   const statProtoPayload = Buffer.concat([
     Buffer.from(budgetEngine.encodeLengthDelimitedField(1, enc.encode('C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser/SKILL.md'))),
     Buffer.from(budgetEngine.encodeLengthDelimitedField(2, enc.encode(cid))),
     Buffer.from(budgetEngine.encodeVarintField(3, 1))
   ]);
-  // 构造真实的 5 字节 Connect Envelope WatchDirectoryRequest (repeated field 3 = bare + already-valid URI, field 4 = cid)
   const watchProtoInner = Buffer.concat([
     Buffer.from(budgetEngine.encodeLengthDelimitedField(3, enc.encode('C:\\Users\\alice\\My Docs\\skills\\ego-browser'))),
     Buffer.from(budgetEngine.encodeLengthDelimitedField(3, enc.encode('file:///D:/already-ok/dir'))),
@@ -821,21 +800,17 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
 
   assert.equal(capturedRpcRequests.length, 6, '应捕获全部 6 条 HTTP RPC 请求');
 
-  // 验证 G1: StatUri JSON
   const g1 = JSON.parse(capturedRpcRequests[0].bodyText);
   assert.equal(g1.uri, 'file:///C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser/SKILL.md');
   assert.equal(g1.conversationId, cid);
   assert.equal(g1.userInitiated, true);
 
-  // 验证 G2: ReadDir via new Request(new URL(...))
   const g2 = JSON.parse(capturedRpcRequests[1].bodyText);
   assert.equal(g2.uri, 'file:///C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser');
 
-  // 验证 G3: ReadFile via XHR
   const g3 = JSON.parse(capturedRpcRequests[2].bodyText);
   assert.equal(g3.uri, 'file:///C:/Users/alice/%E4%B8%AD%E6%96%87%20%E7%9B%AE%E5%BD%95/SKILL.md');
 
-  // 验证 G4: Raw Protobuf StatUri（field 1 规范化，field 2 与 field 3 无损保留）
   const g4Bytes = new Uint8Array(Buffer.from(capturedRpcRequests[3].bodyBase64, 'base64'));
   const g4Fields = budgetEngine.parseProtoFields(g4Bytes);
   const dec = new TextDecoder('utf-8');
@@ -843,7 +818,6 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   assert.equal(dec.decode(g4Fields.find(f => f.fieldNumber === 2).bytesValue), cid);
   assert.equal(Number(g4Fields.find(f => f.fieldNumber === 3).varintValue), 1);
 
-  // 验证 G5: 5-byte Connect Protobuf Envelope WatchDirectory（Envelope 长度头准确更新 + repeated uris 正确重写）
   const g5Buf = Buffer.from(capturedRpcRequests[4].bodyBase64, 'base64');
   assert.equal(g5Buf[0], 0, 'Connect Envelope flags 应保持 0');
   assert.equal(g5Buf.readUInt32BE(1), g5Buf.length - 5, 'Connect Envelope 长度头必须随扩容精确重算');
@@ -855,11 +829,9 @@ test('PR #512 + v1.1.19 + Issue #515 真 Chromium 回归：精简文件预览保
   ]);
   assert.equal(dec.decode(g5Fields.find(f => f.fieldNumber === 4).bytesValue), cid);
 
-  // 验证 G6: 非目标服务 AgentService/ReadDir 不被误伤
   const g6 = JSON.parse(capturedRpcRequests[5].bodyText);
   assert.equal(g6.path, 'C:/Users/alice/raw-path-keep');
 
-  // 验证 G7 & G8: WebSocket Lcc 帧与幂等性
   assert.equal(sceneG.wsModified, true);
   assert.equal(sceneG.wsParsed.payload.uri, 'file:///C:/Users/alice/.gemini/config/plugins/ego-browser/skills/ego-browser/SKILL.md');
   assert.equal(sceneG.idempotentModified, false, '已合法 file:/// 请求不得产生无意义重写');

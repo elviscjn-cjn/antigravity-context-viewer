@@ -1,7 +1,3 @@
-/* =====================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 交互引擎 (Pack B: 04 / 05 / 06 / 08)
-   挂载至 globalThis.__AGProtoPackB 并支持 CommonJS module.exports
-   ===================================================================== */
 (function (root) {
   'use strict';
 
@@ -15,7 +11,6 @@
     catch (_) { return false; }
   };
 
-  /** 三次贝塞尔缓动求值，与 CSS cubic-bezier(0.23, 1, 0.32, 1) 同解 */
   function bezier(p1x, p1y, p2x, p2y) {
     const cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
     const cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
@@ -52,10 +47,8 @@
     return Math.ceil(v / q - 1e-9) * q;
   }
 
-  /* ---------- 中英繁三语完整字典 (PROTO_B_I18N) ---------- */
   const PROTO_B_I18N = {
     'zh-CN': {
-      // 通用
       'b.common.clear': '清除',
       'b.common.clearFilter': '清除筛选',
       'b.common.zoom': '缩放到区间',
@@ -71,7 +64,6 @@
       'b.common.refresh': '刷新',
       'b.common.all': '全部',
       'b.common.none': '—',
-      // Card 04 执行轨迹
       'b.c04.title': '执行轨迹',
       'b.c04.view.lanes': '时间泳道',
       'b.c04.view.lanesShort': '泳道',
@@ -144,7 +136,6 @@
       'b.c04.parallel': '并行',
       'b.c04.running': '运行中',
       'b.c04.slow': '慢',
-      // Card 05 Token 与费用
       'b.c05.title': 'Token 与费用',
       'b.c05.reqUnit': '次请求',
       'b.c05.reqUnitShort': '次',
@@ -185,7 +176,6 @@
       'b.c05.noModelMatch': '当前筛选下没有该模型的请求',
       'b.c05.noTopRows': '当前作用范围内没有请求',
       'b.c05.lowHit': '低命中',
-      // Card 06 耗时与速度
       'b.c06.title': '耗时与速度',
       'b.c06.tab.p': '阶段',
       'b.c06.tab.tool': '工具',
@@ -231,7 +221,6 @@
       'b.c06.lv1': '常速',
       'b.c06.lv2': '偏慢',
       'b.c06.lv3': '掉速',
-      // Card 08 上下文事件
       'b.c08.title': '上下文事件',
       'b.c08.axisAuto': '自适应',
       'b.c08.axisFull': '全量轴',
@@ -759,14 +748,13 @@
     }
     return currentLang;
   }
-  /** 统一多语翻译：优先宿主覆盖，回退 PROTO_B_I18N 三语词典与 fallback */
   function tx(key, fallback, vars, opts) {
     let raw = null;
     if (opts && typeof opts.tx === 'function') {
       try {
         const hostVal = opts.tx(key, fallback, vars);
         if (typeof hostVal === 'string' && hostVal && hostVal !== key) raw = hostVal;
-      } catch (_) { /* 忽略宿主翻译异常 */ }
+      } catch (_) {  }
     }
     if (raw == null) {
       const lang = getLang(opts);
@@ -777,7 +765,6 @@
     return String(raw).replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
   }
 
-  /** 自动识别深浅主题，支持显式选项、节点类名与属性 */
   function detectTheme(el, opts) {
     if (opts && (opts.theme === 'light' || opts.theme === 'dark')) return opts.theme;
     if (el && typeof el.closest === 'function') {
@@ -804,7 +791,6 @@
     return { w: Math.max(260, w), h: Math.max(40, h) };
   }
 
-  /** 表格滚动区底部渐隐守卫：仅当确实存在超出底部的隐藏行时柔化底部边缘，避免末行完整可见时被误淡化 */
   function updateScrollFade(sc) {
     if (!sc) return;
     const rem = sc.scrollHeight - (sc.scrollTop + sc.clientHeight);
@@ -828,7 +814,6 @@
     });
   }
 
-  /** 安全重写卡片内部 DOM：保留宿主直系拉伸手柄 .fsp-rz、全屏标记并注入标准顶栏与画布语义 */
   function setCardHtmlKeepRz(el, html, cardId) {
     if (!el) return;
     const preservedRz = [];
@@ -852,7 +837,6 @@
     });
   }
 
-  /** 计算真实 ledger 相对时间跨度（秒），与宿主 trange 刷选口径对齐 */
   function resolveLedgerSpanSec(data) {
     const asc = Array.isArray(data && data.asc) && data.asc.length
       ? data.asc
@@ -866,7 +850,6 @@
     return span >= 10 ? Math.min(3600, Math.max(30, span)) : 90;
   }
 
-  /** 按卡片 ID 创建独占受控浮动 Tooltip（优先挂载于同一 ShadowRoot 以共享 CSS，destroy 时安全销毁） */
   function createTipEl(cls, anchorEl, opts) {
     if (typeof document === 'undefined') return null;
     const rootNode = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : null;
@@ -885,7 +868,6 @@
     return el;
   }
 
-  /** 统一提取实际 ledger 与 options（兼容直传 ledger 或 { ledger, theme, ... } 包装对象） */
   function unpackInput(liveData, options) {
     const opts = Object.assign({}, options || {});
     if (liveData && typeof liveData === 'object' && liveData.ledger && typeof liveData.ledger === 'object') {
@@ -898,7 +880,6 @@
     return { data: liveData || {}, raw: liveData || {}, opts };
   }
 
-  /** 绑定轻量 ResizeObserver（尺寸变化自动刷新档位与画布，无闪烁） */
   function attachResizeObserver(el, onResize) {
     if (typeof ResizeObserver === 'undefined' || !el) return null;
     let lastW = 0, lastH = 0, raf = 0;
@@ -920,9 +901,6 @@
     };
   }
 
-  /* =====================================================================
-     CARD 04 / 12 · 执行轨迹 (mountCard04)
-     ===================================================================== */
   function tierOf04(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -977,7 +955,6 @@
     chev: '<svg viewBox="0 0 10 10"><path d="M3.5 2 6.5 5 3.5 8"/></svg>'
   };
 
-  /** 将真实客户端 ledger 或原件样机数据适配为 04 卡标准毫秒段结构 */
   function adaptCard04Data(data) {
     if (data && Array.isArray(data.segs)) {
       const segs = data.segs.map((s, idx) => {
@@ -1025,7 +1002,6 @@
     }
 
     let t = 0;
-    // L1 暗装注入（来自真实 contextStructure.injectedItems）
     const byCat = { rule: [], skill: [], hook: [], mem: [] };
     injItems.forEach((it) => {
       const cat = String(it.category || it.kind || '').toLowerCase();
@@ -1047,7 +1023,6 @@
     addInjGroup('mem', byCat.mem, '记忆文件');
     if (t > 0) t += 30;
 
-    // 按 reqNum 分组工具步骤
     const stepsByReq = new Map();
     const unlinkedSteps = [];
     rawSteps.forEach((st) => {
@@ -1064,7 +1039,6 @@
     const maxTurn = Math.max(1, ...asc.map((r) => Number(r.turnIndex || 1)));
     let hasWarn = false;
 
-    // 优先使用最近一轮的请求序列（单轮超过 18 次时保留全部请求以完整呈现）
     const targetReqs = asc.length > 24 ? asc.slice(-24) : asc;
     targetReqs.forEach((r, idx) => {
       const g = idx + 1;
@@ -1189,7 +1163,6 @@
     };
   }
 
-  /* Card 04 格式化与工具函数 */
   function c04Tk(v) {
     const a = Math.abs(Number(v) || 0);
     return a >= 1e6 ? (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M'
@@ -1219,7 +1192,6 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  /** 挂载 04 / 12 执行轨迹卡片 */
   function mountCard04(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -1554,7 +1526,6 @@
         `<span class="sp-f"></span><button class="ib" data-a="unfold" aria-label="${esc(tFn('b.common.unfold', '展开'))}" title="${esc(tFn('b.common.unfold', '展开'))}">${C04_IC.unfold}</button>`;
     }
 
-    /* ---------- Card 04 四泳道毫秒级甘特 Canvas 引擎 ---------- */
     const SNAP_MS = 160, FADE_MS = 150, EMPTY_FADE_MS = 140, ALPHA_TAU = 42, ZOOM_MS = 200;
 
     function laneDims(W, H) {
@@ -2277,10 +2248,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 05 / 12 · Token 与费用 (mountCard05)
-     严格 0 紫色 · 220ms 单维/模型切换平滑插值 · 自适应纵轴撑满 90%
-     ===================================================================== */
   function tierOf05(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -2300,7 +2267,6 @@
   ];
   const C05_DIM = Object.fromEntries(C05_DIMS.map((d) => [d.k, d]));
   const C05_STACK = ['cache', 'fresh', 'cache_write', 'out', 'thinking'];
-  /** 模型路由独立非紫配色板（深色/浅色双套） */
   const C05_MODEL_PAL = {
     dark:  ['#5F8DE8', '#3E9E8F', '#C9973F', '#46AD72', '#D4726A', '#38A3C7'],
     light: ['#2E74D6', '#21917E', '#B45309', '#2F945A', '#C25D55', '#2389AD']
@@ -2323,7 +2289,6 @@
     return s.replace(/^Claude\s+/i, '').replace(/^Gemini\s+/i, '').replace(/^DeepSeek\s+/i, '').slice(0, 14);
   }
 
-  /** 将真实客户端 ledger 或样机数据统一适配为 05 卡请求序列 */
   function adaptCard05Data(data) {
     const rawList = Array.isArray(data && data.reqs)
       ? data.reqs
@@ -2408,7 +2373,6 @@
   const c05FPct0 = (v) => (v == null ? '—' : round(v) + '%');
   const c05LvOf = (h) => (h == null ? 3 : h >= 80 ? 1 : h >= 60 ? 2 : h >= 40 ? 3 : 4);
 
-  /** 挂载 05 / 12 Token 与费用卡片 */
   function mountCard05(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -2788,7 +2752,6 @@
       });
     }
 
-    /* ---------- Card 05 五维堆叠 / 单维 / 模型独立显色脉冲柱状图 Canvas ---------- */
     const SNAP_MS = 160, FADE_MS = 150, EMPTY_FADE_MS = 140, MORPH_MS = 220, ALPHA_TAU = 42;
 
     function visibleReqs() {
@@ -2922,7 +2885,6 @@
           const py = yBot - u * (bandH - 2);
           return [px, py];
         });
-        // 填充轻微面积 + 清晰主曲线确保三通道彩色像素饱满
         x.beginPath();
         x.moveTo(pts[0][0], yBot);
         pts.forEach((p) => x.lineTo(p[0], p[1]));
@@ -3727,10 +3689,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 06 / 12 · 耗时与速度 (mountCard06)
-     正文与思考生成段锁定清透钴蓝：深色 #3B87E8 / 浅色 #2E74D6；0 紫色
-     ===================================================================== */
   function tierOf06(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -3763,7 +3721,6 @@
     return C06_OPS[k] || C06_OPS[k.toLowerCase()] || k;
   }
 
-  /** 将真实客户端 ledger 或样机数据适配为 06 卡标准请求序列（rs 新→旧） */
   function adaptCard06Data(data) {
     if (data && Array.isArray(data.reqs)) {
       const reqs = data.reqs.map((r, i) => {
@@ -3830,7 +3787,6 @@
   const c06LvOf = (v) => (v >= 240 ? 0 : v >= 160 ? 1 : v >= 80 ? 2 : 3);
   function c06FmtTick(t) { if (t === 0) return '0'; if (t < 1) return t.toFixed(1) + 's'; if (t >= 60 && t % 60 === 0) return t / 60 + 'm'; return t + 's'; }
 
-  /** 挂载 06 / 12 耗时与速度卡片 */
   function mountCard06(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -4939,10 +4895,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 08 / 12 · 上下文事件 (mountCard08)
-     原装脉冲时间轴 evline · 0 事件会话轮次基线脉冲轨 · 双栏发丝线台账
-     ===================================================================== */
   function tierOf08(w, h) {
     if (h < 64) return 'XS';
     if (w < 560) return h >= 340 ? 'L' : w < 372 ? 'C' : 'S';
@@ -4990,7 +4942,6 @@
     return 7;
   }
 
-  /** 将真实客户端 ledger 或原件样机数据统一适配为 08 卡结构 */
   function adaptCard08Data(data) {
     const contextLimit = Number(data && data.contextLimit) > 0 ? Number(data.contextLimit) : 256000;
     const compactThreshold = Number(data && data.compactThreshold) > 0 ? Number(data.compactThreshold) : Math.round(contextLimit * 0.97);
@@ -5047,7 +4998,6 @@
     return { events, asc, steps: rawSteps, stepTimeMap, contextLimit, compactThreshold };
   }
 
-  /** 挂载 08 / 12 上下文事件卡片 */
   function mountCard08(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -5262,7 +5212,6 @@
       cv._brush = mini ? null : { kind: 'step', w, mx: Math.max(1, hi), maxStep: Math.max(1, hi), sMin: lo, sMax: hi };
       cv._hit = null;
 
-      // 空会话态：绘出干净的基线轨道与 97% 阈值虚线 + 温和文案，绝不留黑洞
       if (!ld.asc.length) {
         if (!mini) {
           ln08(ctx, left, base + 0.5, right, base + 0.5, grid, 1);
@@ -5301,7 +5250,6 @@
         }
       }
 
-      // 阶梯上下文水位曲线
       ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
       for (let i = 1; i < points.length; i++) {
         const p = points[i]; ctx.lineTo(p.x, points[i - 1].y); ctx.lineTo(p.x, p.y);
@@ -5311,7 +5259,6 @@
       ctx.lineTo(last.x, base); ctx.lineTo(left, base); ctx.closePath(); ctx.fillStyle = fresh + '18'; ctx.fill();
       cir08(ctx, last.x, last.y, mini ? 1.7 : h >= 60 ? 3 : 2.2, fresh, bg);
 
-      // 当会话暂无断缓/压缩等异常事件时，绘制清晰的会话轮次基线脉冲轨（底轨柔和脉冲竖针与节点）
       if (!markers.length && !mini) {
         const maxTicks = Math.max(4, Math.floor((right - left) / 14));
         const stepP = Math.max(1, Math.ceil(points.length / maxTicks));
@@ -5326,7 +5273,6 @@
         ctx.restore();
       }
 
-      // 当切换为 bars 柱状视图时，额外绘制按步聚合的彩色事件柱
       if (inst.evMode === 'bars' && !mini) {
         const palColsBars = colors();
         const byStep = new Map();
@@ -5727,7 +5673,6 @@
     return handle;
   }
 
-  /* ---------- 统一导出接口 ---------- */
   const PACK_B = {
     version: '1.0.0',
     PROTO_B_I18N,

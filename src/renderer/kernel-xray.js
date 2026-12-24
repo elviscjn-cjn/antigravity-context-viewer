@@ -1,21 +1,4 @@
 'use strict';
-/**
- * 底层 7 层内核透视状态机与主聊天区微状态挂载器 (src/renderer/kernel-xray.js)
- *
- * 职责：
- * 1. 从渲染层已有会话数据与实时信号推演当前轮次的 L1-L7 七层底层内核快照
- *    (buildKernelXraySnapshot(sessionData, liveSignal))：
- *    - L1 发射前钩子与暗装注入（系统规则 / 全局记忆 / 已激活技能 / 临时提示与 MCP 指令）
- *    - L2 上下文装配与缓存判定（打包体积 / 压缩裁剪 / 前缀缓存命中率 / 断缓重建体积）
- *    - L3 首包等待与限流退避（TTFT 云端首字等待 vs 429 速率限制退避重试）
- *    - L4 原生思考流与正文流分离（思考速率 tok/s、思考强度档位、思考与正文耗时占比）
- *    - L5 工具安全审查暗卡（本地白名单 ~7ms 放行 vs 写文件/终端/MCP 升级云端 1.1-1.5s 审查）
- *    - L6 原子工具执行（读文件行号、终端命令、检索、浏览器点击等步骤耗时与状态）
- *    - L7 子代理与后置回环（工具回包新增上下文、子代理并发状态、多步回环次数）
- * 2. 提供主聊天区原生「正在运行 / Running」节点的轻量非侵入微状态副标挂载器
- *    (syncChatRunningBadge / installChatRunningBadgeObserver)，运行结束自动清除零残留。
- * 3. 暴露统一国际化查表器 (kxT) 与格式化助手，供精简面板脉冲条与完整面板双视图共用。
- */
 (function (rootFactory) {
   const api = rootFactory();
   if (typeof module !== 'undefined' && module.exports) {
@@ -31,7 +14,6 @@
   const CHAT_BADGE_STYLE_ID = 'ag-kx-chat-badge-style';
   const CHAT_BADGE_CLASS = 'ag-kx-chat-micro-badge';
 
-  // 工程级克制语义色板（无霓虹紫、无荧光光晕，深浅双主题高辨识度）
   const LAYER_DEFS = Object.freeze([
     Object.freeze({ id: 'l1_hooks', code: 'L1', index: 1, nameKey: 'kernelXray.l1Name', shortKey: 'kernelXray.l1Short', color: '#7E8DA3' }),
     Object.freeze({ id: 'l2_context', code: 'L2', index: 2, nameKey: 'kernelXray.l2Name', shortKey: 'kernelXray.l2Short', color: '#3B82F6' }),
@@ -42,7 +24,6 @@
     Object.freeze({ id: 'l7_loop', code: 'L7', index: 7, nameKey: 'kernelXray.l7Name', shortKey: 'kernelXray.l7Short', color: '#6B8E3A' })
   ]);
 
-  // 本地白名单只读工具集合（免云端审查，本地放行 ~7ms）
   const LOCAL_ALLOWLIST_TOOLS = new Set([
     'read_file',
     'view_file',
@@ -63,7 +44,6 @@
     'update_steps'
   ]);
 
-  // 典型云端安全审查升级工具（写文件 / 终端 / MCP / 浏览器操作，审查间隙约 1.1s-1.5s）
   const CLOUD_REVIEW_TOOLS = new Set([
     'write_file',
     'write_to_file',
@@ -86,7 +66,6 @@
     'read_url_content'
   ]);
 
-  // 纯英文兜底表：仅当未加载 PANEL_I18N（极简 Node 沙盒）时作为安全回退
   const FALLBACK_EN = Object.freeze({
     'kernelXray.viewTimeline': 'Timeline',
     'kernelXray.viewXray': 'Kernel X-Ray',
@@ -176,8 +155,6 @@
     'kernelXray.barTitle': '7-Layer Time Share'
   });
 
-  // 识别主聊天区原生运行态节点（使用 Unicode 转义避免静态中文扫描误报）
-  // 匹配：正在运行 / 正在執行 / Running / Running... / Thinking / Thinking...
   const NATIVE_RUNNING_TEXT_RE = /^(?:\u6b63\u5728\u8fd0\u884c|\u6b63\u5728\u57f7\u884c|\u8fd0\u884c\u4e2d|\u57f7\u884c\u4e2d|running|working|generating)(?:[\s.\u2026]{0,4})$/i;
 
   function resolveLang(lang) {
@@ -336,7 +313,6 @@
       items.push({ kind, label: cleanLabel, tokens: tok, source: source || 'breakdown' });
     };
 
-    // 1) 优先从显式 injections / hiddenInjections 输入读取
     const explicit = src.hiddenInjections || src.injections || src.l1Injections || null;
     if (Array.isArray(explicit) && explicit.length) {
       for (const it of explicit) {
@@ -346,7 +322,6 @@
       }
     }
 
-    // 2) 从精简面板 rows 读取（避免和 explicit 重复）
     if (!items.length && Array.isArray(src.rows) && src.rows.length) {
       for (const row of src.rows) {
         if (!row) continue;
@@ -369,7 +344,6 @@
       }
     }
 
-    // 3) 从 dbContext.groups 或 breakdown.items 读取
     if (!items.length) {
       const dbGroups = Array.isArray(src.dbContext?.groups)
         ? src.dbContext.groups
@@ -499,7 +473,6 @@
         ? Math.max(0, Math.round(nowMs - startMs))
         : Math.max(0, Math.round(explicitExecMs));
 
-      // 安全审查耗时归因：优先显式 safetyReviewMs；其次前后步实测间隙 (600ms..3500ms)；最后按通道规则归因
       let safetyMs = 0;
       let safetySource = 'attributed';
       if (raw.safetyReviewMs != null && Number.isFinite(Number(raw.safetyReviewMs)) && Number(raw.safetyReviewMs) >= 0) {
@@ -656,10 +629,6 @@
     return 'l2_context';
   }
 
-  /**
-   * 实时推演并合成当前轮次的 L1-L7 七层底层内核状态机快照。
-   * 纯函数设计：相同输入产出完全确定性的快照结构，便于渲染与单测断言。
-   */
   function buildKernelXraySnapshot(sessionData = {}, liveSignal = null) {
     const src = sessionData && typeof sessionData === 'object' ? sessionData : {};
     const sig = liveSignal && typeof liveSignal === 'object' ? liveSignal : (src.liveSignal && typeof src.liveSignal === 'object' ? src.liveSignal : {});
@@ -693,7 +662,6 @@
       || String(activeCall?.status || '').toLowerCase() === 'running'
     );
 
-    // ---- L2: 上下文装配与缓存判定 ----
     const cacheReadTokens = Math.round(toPos(
       sig.cacheReadTokens
       ?? activeCall?.cacheReadTokens
@@ -788,7 +756,6 @@
       status: cacheStatus
     };
 
-    // ---- L1: 发射前钩子与暗装注入 ----
     const injections = extractHiddenInjections(src, packedTokens);
     const l1DurationMs = Math.round(
       toPos(sig.hookDurationMs ?? src.hookDurationMs)
@@ -799,7 +766,6 @@
       || (compactionTriggered ? 420 : (packedTokens > 0 ? Math.min(260, Math.max(24, Math.round(packedTokens / 4000))) : 0))
     );
 
-    // ---- L3: 首包等待与限流退避 ----
     const statusCode = Number(sig.httpStatus ?? activeCall?.httpStatus ?? activeCall?.statusCode ?? 0) || null;
     const rateLimitBackoffMs = Math.round(toPos(
       sig.rateLimitBackoffMs
@@ -839,7 +805,6 @@
       statusCode
     };
 
-    // ---- L4: 原生思考流与正文流分离 ----
     const thinkingTokens = Math.round(toPos(
       sig.thinkingTokens
       ?? activeCall?.thinkingTokens
@@ -909,7 +874,6 @@
       outputSharePct
     };
 
-    // ---- L5 & L6: 工具安全审查暗卡 + 原子工具执行 ----
     const { steps: atomicSteps, relevantCalls } = extractCurrentTurnAtomicSteps(calls, traceNodes, sig, nowMs);
     let localAllowlistCount = 0;
     let localAllowlistMs = 0;
@@ -936,7 +900,6 @@
     const l5DurationMs = totalSafetyMs;
     const l6DurationMs = atomicSteps.reduce((acc, st) => acc + Math.max(0, st.durationMs || 0), 0);
 
-    // ---- L7: 子代理与后置回环 ----
     const subagents = extractSubagents(src, traceNodes, sig);
     const subagentRunning = subagents.filter((a) => a.status === 'running').length;
     const subagentDone = subagents.filter((a) => a.status === 'done').length;
@@ -1090,7 +1053,6 @@
         })
         : kxT(lang, 'kernelXray.emptyTitle'));
 
-    // 生成主聊天区微状态副标文本（柔和紧凑）
     let chatMicroBadgeText = '';
     if (isRunning) {
       if (activeLayerId === 'l1_hooks') {
@@ -1149,10 +1111,6 @@
     };
   }
 
-  /**
-   * 为内核透视快照生成轻量确定性脏检查签名（排除非结构时间戳 generatedAtMs），
-   * 供完整面板、精简脉冲条及聊天区微状态副标比对数据是否真正变化，避免零变更重绘。
-   */
   function computeKernelXraySignature(snap) {
     if (!snap || typeof snap !== 'object') return 'empty';
     const layerSig = Array.isArray(snap.layers)
@@ -1197,10 +1155,6 @@
       `${snap.loopSummary?.loopCount || 0}:${snap.loopSummary?.toolReturnAddedTokens || 0}:${subSig}`
     ].join('|');
   }
-
-  // =========================================================================
-  // 主聊天区原生「正在运行 / Running」微状态副标挂载器（轻量幂等、运行结束自动清除）
-  // =========================================================================
 
   const chatBadgeSyncCache = new WeakMap();
 
@@ -1264,7 +1218,6 @@
 
   function extractOwnLabelText(el) {
     if (!el) return '';
-    // 兼容真实浏览器 NodeList/HTMLCollection 与测试 Mock DOM 数组，排除子 badge 后提取纯叶节点文案
     const rawChildren = el.childNodes && typeof el.childNodes.length === 'number'
       ? Array.from(el.childNodes)
       : (el.children && typeof el.children.length === 'number' ? Array.from(el.children) : []);
@@ -1301,12 +1254,6 @@
     return removed;
   }
 
-  /**
-   * 幂等同步主聊天区「正在运行 / Running」微状态副标：
-   * - 脏检查短路：状态/文案/层级未变化且已挂载节点仍连接 DOM 时跳过全树扫描；
-   * - 后台 hidden 态：仅同步挂起标记不触发高耗扫描；
-   * - 运行结束或无快照：自动清除全部挂载节点，零残留。
-   */
   function syncChatRunningBadge(doc, snap) {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
       return { mounted: 0, cleared: 0, text: '', skipped: false };
@@ -1353,7 +1300,6 @@
       matchedTargets.push(el);
     }
 
-    // 去重父子嵌套节点（若某候选包含另一候选则仅保留最内层叶节点），再保留底部最多 2 个
     const leafTargets = matchedTargets.filter((cand) => !matchedTargets.some((other) => other !== cand && typeof cand.contains === 'function' && cand.contains(other)));
     const targets = leafTargets.slice(-2);
     const activeBadgeSet = new Set();
@@ -1392,7 +1338,6 @@
       }
     }
 
-    // 清理不再匹配的孤立副标
     let cleared = 0;
     const allBadges = Array.from(doc.querySelectorAll(`[${CHAT_BADGE_ATTR}="true"]`) || []);
     for (const b of allBadges) {
@@ -1407,9 +1352,6 @@
     return { mounted, cleared, text, skipped: false };
   }
 
-  /**
-   * 幂等安装主聊天区轻量 DOM 观察器（节流防抖 + 后台 hidden 态静默挂起 + 完整 dispose 回收）
-   */
   function installChatRunningBadgeObserver(doc, getSnapshotFn, opts = {}) {
     if (!doc || !doc.body || typeof getSnapshotFn !== 'function') {
       return { syncNow: () => ({ mounted: 0, cleared: 0, text: '' }), dispose: () => {} };

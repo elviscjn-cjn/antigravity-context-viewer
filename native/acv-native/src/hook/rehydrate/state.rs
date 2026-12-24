@@ -6,7 +6,6 @@ use crate::emit::to_py_pretty_json;
 use crate::fsguard::{is_reg_nosym, open_rb_nofollow, save_state_atomic};
 use crate::py::json::parse_json_py;
 
-/// 对齐 rehydrate_after_compact.py `_load_state`（第 241-249 行）
 pub fn load_state(path: &Path) -> (Map<String, Value>, bool) {
     if !is_reg_nosym(path) {
         return (Map::new(), false);
@@ -26,7 +25,6 @@ pub fn load_state(path: &Path) -> (Map<String, Value>, bool) {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_save_state`（第 252-275 行）
 pub fn save_state(path: &Path, state: &Map<String, Value>) -> bool {
     let raw = to_py_pretty_json(&Value::Object(state.clone()));
     save_state_atomic(path, "rehydrate_state", raw.as_bytes())

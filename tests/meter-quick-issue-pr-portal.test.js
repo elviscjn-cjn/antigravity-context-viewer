@@ -315,7 +315,6 @@ test('1. 完整工作台顶栏、精简右栏与设置页三处均正确渲染 a
   const i18n = loadI18nRuntime();
   const zhT = i18n.makeT('zh-CN');
 
-  // === 位置 A：完整工作台顶栏 ===
   const docA = createMiniDom();
   const shadowA = docA.createElement('div');
   const panel = docA.createElement('section');
@@ -361,7 +360,6 @@ test('1. 完整工作台顶栏、精简右栏与设置页三处均正确渲染 a
   assert.ok(topIssueBtn.textContent.includes('提意见 Issue'));
   assert.ok(topPrBtn.textContent.includes('加功能 PR'));
 
-  // 窄宽度 < 420px 时自动打上 data-qp-narrow="true" 精简为图标 + Issue / PR
   panel._rect = { left: 0, top: 0, width: 380, height: 540 };
   topCtrl.render();
   const narrowTopGroup = panel.querySelector('[data-testid="acv-quick-portal-topbar"]');
@@ -370,7 +368,6 @@ test('1. 完整工作台顶栏、精简右栏与设置页三处均正确渲染 a
   assert.equal(narrowTopGroup.querySelector('.acv-qp-pr .acv-qp-label-short').textContent, 'PR');
   topCtrl.dispose();
 
-  // === 位置 B：精简右栏（通过真实 compact-right-pane 控制器挂载渲染）===
   const prevGlobalPortal = globalThis.AGQuickIssuePrPortal;
   const prevGlobalStar = globalThis.AGStarFounderBadge;
   globalThis.AGQuickIssuePrPortal = portalMod;
@@ -429,7 +426,6 @@ test('1. 完整工作台顶栏、精简右栏与设置页三处均正确渲染 a
     else globalThis.AGStarFounderBadge = prevGlobalStar;
   }
 
-  // === 位置 C：设置页「社区共建与意见直通车」HTML 与 CSS 挂载验证 ===
   const nsHtml = settingsUi.buildNativeSettingsPageHtml();
   const nsCss = settingsUi.buildNativeSettingsPageCss();
   assert.ok(nsHtml.includes('data-testid="acv-quick-portal-settings"'));
@@ -445,7 +441,6 @@ test('2. Issue URL 精准包含脱敏版本/运行模式/平台信息且严格�
   const i18n = loadI18nRuntime();
   const zhT = i18n.makeT('zh-CN');
 
-  // 正常输入
   const normalUrl = portalMod.buildQuickIssueUrl(
     { version: 'v1.0.97', runtimeMode: 'live-http/full', platform: 'Win32' },
     { t: zhT }
@@ -457,7 +452,6 @@ test('2. Issue URL 精准包含脱敏版本/运行模式/平台信息且严格�
   assert.ok(decodedBody.includes('<!-- Environment: Antigravity Context Viewer v1.0.97 | Mode: live-http/full | Platform: Windows -->'));
   assert.ok(decodedBody.includes('### 你的意见或遇到的问题 (Your Feedback / Issue)'));
 
-  // 污染敏感信息注入测试：路径、邮箱、Token、JWT 必须全部被彻底清除
   const dirtyMeta = {
     version: '1.0.97-C:\\Users\\secret_user\\token=ghp_1234567890abcdef',
     runtimeMode: '/Users/alice/dev/secret@corp.com|Bearer eyJhbGciOiJIUzI1NiJ9',
@@ -493,7 +487,6 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   });
   portalMod.renderQuickPortalSettings(tree.root, { t: zhT });
 
-  // 触发 4 个直达动作
   tree.issue.btn.click();
   tree.pr.btn.click();
   tree.prCmp.btn.click();
@@ -506,7 +499,6 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   assert.equal(opened[2].url, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/compare');
   assert.equal(opened[3].url, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161');
 
-  // 点击复制 AI 提 PR 提示词，验证剪贴板内容、原地“已复制”状态与超时自动还原
   assert.equal(tree.copy.lbl.textContent, '复制 AI 提 PR 提示词');
   tree.copy.btn.click();
   await new Promise((r) => setTimeout(r, 15));
@@ -527,7 +519,6 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   assert.equal(tree.copy.lbl.textContent, '已复制提示词 ✓');
   assert.equal(ctrl.isCopiedActive(), true);
 
-  // 等待反馈周期结束后自动恢复原按钮状态
   await new Promise((r) => setTimeout(r, 70));
   assert.equal(tree.copy.btn.classList.contains('is-copied'), false);
   assert.equal(tree.copy.btn.getAttribute('data-copied'), 'false');
@@ -535,7 +526,6 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   assert.equal(ctrl.isCopiedActive(), false);
   ctrl.dispose();
 
-  // 设置页接入内嵌工作台控制器时，点击 Issue / PR 按钮直接原地弹出对应页签
   const docInline = createMiniDom();
   const inlineTree = buildSettingsPortalMiniTree(docInline);
   const modalTabsOpened = [];
@@ -553,7 +543,6 @@ test('4. 21 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处�
   const i18n = loadI18nRuntime();
   const forbiddenRe = /全景驾驶舱|驾驶舱|武器库/;
 
-  // 全部 21 种语言键完整校验
   assert.equal(PANEL_LANGUAGES.length, 21);
   for (const spec of PANEL_LANGUAGES) {
     const code = spec.code;
@@ -578,7 +567,6 @@ test('4. 21 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处�
     assert.ok(promptVal.includes('v1.0.97'), `${code} 的 AI PR 提示词必须正确插值 version`);
   }
 
-  // 验证 zh-CN / en / ja / ar 动态切换在顶栏、精简右栏与设置页三处均实时生效
   const samples = [
     { lang: 'zh-CN', issuePill: '提意见 Issue', prPill: '加功能 PR', settingsTitle: '社区共建与意见直通车' },
     { lang: 'en', issuePill: 'Feedback · Issue', prPill: 'Add Feature · PR', settingsTitle: 'Community Feedback & PR Portal' },
@@ -615,13 +603,11 @@ test('4. 21 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处�
 });
 
 test('5. 离线受限静默优雅降级、危险协议拦截、CSS 字重红线 (<=500) 与打包产物完整性校验', async () => {
-  // 非法或危险协议被直接拦截
   const badRes = await portalMod.openExternalUrlSafe('javascript:alert(1)');
   assert.equal(badRes.ok, false);
   assert.equal(badRes.degraded, true);
   assert.equal(badRes.reason, 'invalid_url');
 
-  // 所有外链打开通道均抛错或不可用时，静默返回 degraded 且不抛未捕获异常
   const degradedRes = await portalMod.openExternalUrlSafe(portalMod.PR_CONTRIBUTING_URL, {
     openExternal: () => { throw new Error('blocked'); },
     contextMeterAPI: {
@@ -634,7 +620,6 @@ test('5. 离线受限静默优雅降级、危险协议拦截、CSS 字重红线 
   assert.equal(degradedRes.ok, false);
   assert.equal(degradedRes.degraded, true);
 
-  // 剪贴板不可用时静默返回 false 不抛错
   const copyFail = await portalMod.copyTextSafe('hello', {
     copyText: () => { throw new Error('denied'); },
     navigator: { clipboard: { writeText: () => Promise.reject(new Error('clipboard_blocked')) } },
@@ -642,7 +627,6 @@ test('5. 离线受限静默优雅降级、危险协议拦截、CSS 字重红线 
   });
   assert.equal(copyFail, false);
 
-  // CSS 字重严格 <= 500，且包含 < 420px 响应式规则和浅色模式适配
   const css = portalMod.buildQuickPortalCss();
   assert.ok(css.includes('max-width: 420px'));
   assert.ok(css.includes('data-theme="light"'));
@@ -654,7 +638,6 @@ test('5. 离线受限静默优雅降级、危险协议拦截、CSS 字重红线 
     assert.ok(Number.isFinite(numW) && numW <= 500, `CSS font-weight 必须 <= 500，实际发现: ${rawW}`);
   }
 
-  // 已构建产物 lib/meter-renderer.js 包含完整新模块与测试钩子
   const builtSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
   assert.ok(builtSrc.includes('AGQuickIssuePrPortal'));
   assert.ok(builtSrc.includes('acv-quick-issue-btn'));

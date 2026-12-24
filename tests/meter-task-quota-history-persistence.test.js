@@ -1,14 +1,4 @@
 'use strict';
-/**
- * 逐轮额度快照本地持久化回归（任务 1）
- *
- * 覆盖：
- * 1. 记录并结算逐轮额度快照 → 落盘 → 模拟重启（清空内存 + 新建 tracker）→ 读回历史轮次仍返回完整 5H / 7D 消耗与前后快照
- * 2. 按 taskId 去重合并（内存新快照覆盖磁盘旧快照，不产生重复轮次）
- * 3. 容量上限（按会话 / 总条数滚动保留）
- * 4. 落盘内容脱敏：无明文邮箱 / Token / 凭据，只保留 accountMasked 与 accountScopeKey
- * 5. 持久化文件损坏 / 结构化垃圾数据时安全降级为空，不抛错、不阻断采集
- */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -25,7 +15,6 @@ function makeTmpStateDir(tag) {
   return dir;
 }
 
-/** 构造宿主额度快照（走 normalizeHostQuotaSnapshot 的真实契约） */
 function makeHostQuotaPayload({ email = 'demo.worker@example.com', g5h = 1, g7d = 0.85, fetchedAtMs = T0 } = {}) {
   return {
     ok: true,
@@ -51,7 +40,6 @@ function makeHostQuotaPayload({ email = 'demo.worker@example.com', g5h = 1, g7d 
   };
 }
 
-/** 走真实 tracker 记录一轮：提交前快照 → 开始 → 结束快照 → 结算 */
 function recordSettledTurn({ tracker, taskId, sessionId, hostEmail, start5h = 1, start7d = 0.85, drop5hPp = 2.5, drop7dPp = 1.25, turnStepIndex = 3, lastCallId = 'call-a' }) {
   const startRaw = makeHostQuotaPayload({ email: hostEmail, g5h: start5h, g7d: start7d, fetchedAtMs: T0 });
   const endRaw = makeHostQuotaPayload({
@@ -107,12 +95,10 @@ test('逐轮额度快照：结算 → 落盘 → 模拟重启新建 tracker → 
     assert.ok(saved.bytes > 0);
     assert.ok(JSON.parse(text).sessions.length === 1);
 
-    // 关键：文件里不得有明文邮箱 / 凭据
     assert.ok(!text.includes('demo.worker@example.com'), '严禁写入明文邮箱');
     assert.ok(!/access[_-]?token|refresh[_-]?token|id[_-]?token|authorization|cookie|password/i.test(text), '严禁写入 Token 或凭据');
     assert.ok(text.includes('acct_'), '必须保留哈希后的 accountScopeKey');
 
-    // 模拟重启：清空内存与加载状态，再新建一个全新 tracker（等价于新进程里的 collector）
     collector.resetTaskQuotaHistoryForTest();
     const trackerB = taskQuota.createTaskQuotaTracker({ syncWindowMs: 60000 });
     assert.equal(collector.getSessionTaskQuotaHistory().size, 0, '重置后内存历史必须为空');
@@ -139,7 +125,6 @@ test('逐轮额度快照：结算 → 落盘 → 模拟重启新建 tracker → 
     assert.equal(back.accountMasked, taskQuota.maskAccountIdentity('demo.worker@example.com'));
     assert.match(back.accountScopeKey, /^acct_/);
 
-    // 恢复后的历史能直接渲染成尾标（5H / 7D 双窗口都要有消耗）
     const compact = taskQuota.formatTaskQuotaCompact(back, 'zh-CN');
     assert.ok(compact.includes('5H −2.5%'), `尾标必须显示 5H 消耗: ${compact}`);
     assert.ok(compact.includes('7D −1.3%'), `尾标必须显示 7D 消耗: ${compact}`);
@@ -170,7 +155,6 @@ test('逐轮额度快照：磁盘旧轮 + 内存新轮按 taskId 去重合并且
     sessHist.set(turn1.taskId, turn1);
     assert.equal(collector.flushTaskQuotaHistoryToDisk({ stateDir }).ok, true);
 
-    // 第二个进程（重启后）：载入旧轮，并结算新的一轮
     collector.resetTaskQuotaHistoryForTest();
     assert.equal(collector.ensureTaskQuotaHistoryLoaded({ stateDir }), true);
     const tracker2 = taskQuota.createTaskQuotaTracker({ syncWindowMs: 60000 });
@@ -194,12 +178,10 @@ test('逐轮额度快照：磁盘旧轮 + 内存新轮按 taskId 去重合并且
     const entries = payload.sessions[0].entries;
     assert.equal(entries.length, 2, '两轮不同 taskId 必须都在');
     assert.deepEqual(entries.map(e => e.taskId), ['sess-merge::user_3', 'sess-merge::user_9'], '按旧 → 新顺序落盘');
-    // 内容签名去重：没有新变化时不再重复写盘
     const again = collector.flushTaskQuotaHistoryToDisk({ stateDir });
     assert.equal(again.skipped, true);
     assert.equal(again.reason, 'unchanged');
 
-    // 同一 taskId 的新观测覆盖旧观测（去重后仍只有一条）
     const merged = taskQuota.mergeTaskQuotaHistoryEntries([turn1], [{ ...turn1, turnStepIndex: 4 }]);
     assert.equal(merged.length, 1);
     assert.equal(merged[0].turnStepIndex, 4, '内存新快照覆盖磁盘旧快照');
@@ -257,7 +239,6 @@ test('逐轮额度快照：持久化文件损坏 / 垃圾结构时安全降级�
       assert.doesNotThrow(() => { restored = collector.ensureTaskQuotaHistoryLoaded({ stateDir }); }, `${c.name}: 载入不得抛错`);
       assert.equal(restored, false, `${c.name}: 必须降级为空`);
       assert.equal(collector.getSessionTaskQuotaHistory().size, 0, `${c.name}: 内存历史保持为空`);
-      // 损坏文件不得阻断后续写入（新轮次仍能正常落盘）
       const tracker = taskQuota.createTaskQuotaTracker({ syncWindowMs: 60000 });
       const hist = new Map();
       collector.getSessionTaskQuotaHistory().set('sess-after-corrupt', hist);
@@ -294,7 +275,6 @@ test('逐轮额度快照：序列化白名单剔除明文邮箱与凭据，账�
   assert.ok(!/SECRET|ya29/.test(text), 'Token 必须剔除');
   assert.ok(!/idToken|cookie|userEmail/.test(text), '凭据类字段必须剔除');
   assert.ok(text.includes('ev***er@example.com'), '脱敏邮箱原样保留');
-  // 解析侧同样过滤（防手工篡改的磁盘文件把明文塞回内存）
   const parsed = taskQuota.parseTaskQuotaHistoryPayload({
     schemaVersion: 1,
     sessions: [{ sessionId: 's', entries: [{ ...dirty, email: 'evil@example.com' }] }]
@@ -311,7 +291,6 @@ test('采集器接线：首次扫描前载入历史、观测变化后防抖落�
   assert.match(src, /validate: \(data\) => Boolean\(data && Array\.isArray\(data\.sessions\)\)/);
   assert.match(src, /const TASK_QUOTA_HISTORY_SAVE_DEBOUNCE_MS = 1200;/);
   assert.match(src, /signature === taskQuotaHistoryLastSignature/);
-  // 文件路径与账本 / 价格缓存同目录策略
   const stateDir = makeTmpStateDir('path');
   try {
     assert.equal(
@@ -329,7 +308,6 @@ test('逐轮额度基线回补：后端晚于提交检测到新一轮时，用�
   const tracker = collector.getTaskQuotaTracker();
   const origin = 'https://127.0.0.1:59999';
   try {
-    // 1. 提交前 30s 的拉取结果可作基线 → 结算后不再是 missing_start
     collector.setCachedQuotaStateForTest(origin, makeHostQuotaPayload({ email, g5h: 0.9, g7d: 0.8, fetchedAtMs: T0 + 1000000 }));
     assert.strictEqual(collector.seedTaskQuotaBaselineFromCache(scopeKey, T0 + 1030000), true);
     tracker.beginTask({ taskId: 'seed-ok', sessionId: 's-seed', accountScopeKey: scopeKey, poolKey: 'shared_gemini_main', nowMs: T0 + 1030000 });
@@ -340,12 +318,10 @@ test('逐轮额度基线回补：后端晚于提交检测到新一轮时，用�
     });
     assert.notStrictEqual(done.windows['5h'].status, 'missing_start', '有基线时 5H 不得记为 missing_start');
 
-    // 2. 10 分钟前的旧缓存不得冒充基线
     const email2 = 'baseline.stale@example.com';
     const scope2 = collector.buildAccountScopeKey(email2);
     collector.setCachedQuotaStateForTest(origin, makeHostQuotaPayload({ email: email2, fetchedAtMs: T0 + 2000000 }));
     assert.strictEqual(collector.seedTaskQuotaBaselineFromCache(scope2, T0 + 2000000 + 10 * 60 * 1000), false);
-    // 3. 开始之后才拉到的结果不得回填为基线
     assert.strictEqual(collector.seedTaskQuotaBaselineFromCache(scope2, T0 + 2000000 - 5000), false);
   } finally {
     collector.setCachedQuotaStateForTest(origin, null);
@@ -359,7 +335,6 @@ test('短回合补记：两次扫描之间就已结束的回合，按真实起�
   const scopeKey = collector.buildAccountScopeKey(email);
   const start = T0 + 5000000;
   const end = start + 4000;
-  // 提交前 20s 一次拉取、结束后 15s 一次拉取（结束后那次覆盖了追踪器里的“最新快照”）
   collector.rememberQuotaFetchForTaskQuota(makeHostQuotaPayload({ email, g5h: 0.9, g7d: 0.8, fetchedAtMs: start - 20000 }));
   collector.rememberQuotaFetchForTaskQuota(makeHostQuotaPayload({ email, g5h: 0.898, g7d: 0.7994, fetchedAtMs: end + 15000 }));
   const obs = collector.recordRetroTaskQuota({ taskId: 'retro-1', sessionId: 's-retro', accountScopeKey: scopeKey, poolKey: 'shared_gemini_main', startMs: start, endMs: end, nowMs: end + 30000 });
@@ -367,7 +342,6 @@ test('短回合补记：两次扫描之间就已结束的回合，按真实起�
   assert.strictEqual(obs.taskStatus, 'completed');
   assert.notStrictEqual(obs.windows['5h'].status, 'missing_start', '开始前 120s 内的拉取应作为基线');
   assert.notStrictEqual(obs.windows['5h'].status, 'pending_sync', '结束后 90s 内的拉取应完成结算');
-  // 同一回合不重复补记；超过 10 分钟的旧回合不补记
   assert.strictEqual(collector.recordRetroTaskQuota({ taskId: 'retro-1', sessionId: 's-retro', accountScopeKey: scopeKey, startMs: start, endMs: end, nowMs: end + 40000 }), null);
   assert.strictEqual(collector.recordRetroTaskQuota({ taskId: 'retro-old', sessionId: 's-retro', accountScopeKey: scopeKey, startMs: start, endMs: end, nowMs: start + 11 * 60 * 1000 }), null);
 });
@@ -400,7 +374,6 @@ test('渲染层逐轮额度回传：只采纳已结算观测、覆盖后端缺�
     email: 'leak@example.com',
     windows: { '5h': { windowKey: '5h', status: 'observed', consumedPp: 0.2 }, weekly: { windowKey: 'weekly', status: 'observed', consumedPp: 0.06 } }
   };
-  // 后端已有该轮 missing_start 条目 → 渲染层结算结果应取代它
   hist.set(sid, new Map([[`${sid}::user_12`, { taskId: `${sid}::user_12`, sessionId: sid, turnStepIndex: 12, windows: { '5h': { status: 'missing_start' }, weekly: { status: 'missing_start' } } }]]));
   const r1 = collector.mergeRendererTaskQuotaObservation({ observation: obsSettled, sessionId: sid, turnStepIndex: 12, callIds: ['call-x'] });
   assert.strictEqual(r1.merged, true);
@@ -408,15 +381,12 @@ test('渲染层逐轮额度回传：只采纳已结算观测、覆盖后端缺�
   assert.strictEqual(merged.windows['5h'].status, 'observed');
   assert.strictEqual(merged.turnStepIndex, 12);
   assert.ok(!JSON.stringify(merged).includes('leak@example.com'), '回传内容中的邮箱不得进入持久化条目');
-  // 后端已结算 → 不覆盖
   hist.get(sid).set(`${sid}::user_13`, { taskId: `${sid}::user_13`, sessionId: sid, turnStepIndex: 13, windows: { '5h': { status: 'observed_zero' }, weekly: { status: 'observed_zero' } } });
   const r2 = collector.mergeRendererTaskQuotaObservation({ observation: obsSettled, sessionId: sid, turnStepIndex: 13 });
   assert.strictEqual(r2.merged, false);
   assert.strictEqual(hist.get(sid).get(`${sid}::user_13`).windows['5h'].status, 'observed_zero');
-  // 未结算 → 不采纳
   const r3 = collector.mergeRendererTaskQuotaObservation({ observation: { ...obsSettled, windows: { '5h': { status: 'pending_sync' } } }, sessionId: sid, turnStepIndex: 14 });
   assert.strictEqual(r3.merged, false);
-  // 非法载荷
   assert.strictEqual(collector.mergeRendererTaskQuotaObservation({}).ok, false);
   hist.delete(sid);
   const main = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');

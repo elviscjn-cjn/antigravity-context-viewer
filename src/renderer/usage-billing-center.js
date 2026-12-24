@@ -1,5 +1,3 @@
-// Shared by the settings shadow root and the personal usage page.
-// 使用情况和计费中心：设置页影子根与个人用量主页共用的同一套组件（1:1 对齐原版桌面端「使用情况和计费」）。
 function createUsageBillingCenter(deps) {
   const hour = 3600000, day = 24 * hour;
   const spans = { five: 5 * hour, week: 7 * day };
@@ -52,7 +50,6 @@ function createUsageBillingCenter(deps) {
     const na = Number(a), nb = Number(b);
     return Number.isFinite(na) && Number.isFinite(nb) && nb > 0 ? (na * 100 / nb).toFixed(1) + '%' : '—';
   };
-  // 占比文本：微小非零值显示 <0.1%
   const share = (a, b) => {
     const na = Number(a), nb = Number(b);
     if (!Number.isFinite(na) || !Number.isFinite(nb) || nb <= 0) return '—';
@@ -97,10 +94,6 @@ function createUsageBillingCenter(deps) {
     ).join(locale().startsWith('zh') ? '' : ' ');
   }
 
-  /**
-   * 刷新图标整圈旋转：首圈 560ms 强缓出，异步未完成时以线性整圈续转，完成后在整圈相位停稳归位。
-   * 即使 pending 10ms 即返回也保证转满一圈；返回在动画停稳后 resolve 的 Promise。
-   */
   function spin(btn, pending) {
     const svg = btn?.querySelector?.('svg');
     let settled = false;
@@ -205,7 +198,6 @@ function createUsageBillingCenter(deps) {
       });
       changed = true;
     }
-    // 1) 融合来自底层 SQLite quota_boundary_snapshots 经状态机核实的双窗口真实重置事件
     if (rawTimelineByWindow && typeof rawTimelineByWindow === 'object') {
       for (const [windowKey, kind] of [['weekly', 'week'], ['5h', 'five']]) {
         const winPools = rawTimelineByWindow[windowKey];
@@ -219,7 +211,6 @@ function createUsageBillingCenter(deps) {
         }
       }
     }
-    // 2) 融合 task_quota_history_v1 / quotaIntervals 中 resetDetected === true 的真实重置事件
     const scopeLow = String(scope).trim().toLowerCase();
     for (const iv of intervals || []) {
       const ivScope = String(iv?.accountScopeKey || '').trim().toLowerCase();
@@ -236,7 +227,6 @@ function createUsageBillingCenter(deps) {
         }
       }
     }
-    // 3) 融合实时轮询前后对比观测到的真实跨周期重置（绝不捏造无观测依据的 estimated 重置）
     for (const w of limits || []) {
       if (!w.valid) continue;
       const prev = book.last[w.pool];
@@ -283,10 +273,8 @@ function createUsageBillingCenter(deps) {
       const id = labels[session], name = labels[model];
       const effort = (labels[level] + ' ' + name).replace(/_/g, ' ').match(/\b(xhigh|extra[ -]?high|high|medium|low)\b/i)?.[1]?.toLowerCase();
       const src = ['cli', 'desktop', 'agent'][source];
-      // 工具计数：数组 = 逐类计数，0 = 采集端确认本次无工具调用，缺省 = 旧账本未知
       const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, i) => Math.max(0, Number(tools[i]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
       const tagged = labels[feature];
-      // 功能归类：优先采集端标注；旧账本按子代理 / 终端 / 浏览器 / 记忆特征推断
       const feat = FEATURES.includes(tagged) ? tagged : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
         toolCounts?.[1] ? 'terminal' : /memory|compact|rehydrat|summar/i.test(name || '') ? 'memory' :
           /suggest|predict/i.test(name || '') ? 'suggest' : 'chat';
@@ -299,7 +287,6 @@ function createUsageBillingCenter(deps) {
         source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput, requests: 1,
         tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
     }
-    // 轮次发起方式：同一会话相隔 2 分钟以上的首个请求视为用户消息，其余为继续执行的任务
     const last = new Map();
     for (const r of [...rows].sort((a, b) => a.ts - b.ts)) {
       const prev = last.get(r.id);
@@ -328,7 +315,6 @@ function createUsageBillingCenter(deps) {
   function parts(r, metric) {
     if (metric === 'tokens') return [r.cache, r.input, r.output];
     if (metric === 'requests') {
-      // Assign each request once, to its largest component.
       const values = parts(r, 'tokens');
       const dominant = values.indexOf(Math.max(...values));
       return values.map((_, i) => +(i === dominant));
@@ -615,7 +601,6 @@ function createUsageBillingCenter(deps) {
   const meter = (n, warn = false) => `<div class="meter"><i style="width:${Math.max(0, Math.min(n, 100))}%;${warn ? 'background:var(--warn)' : ''}"></i></div>`;
   const empty = () => `<p class="rule">${tr('empty')}</p>`;
 
-  /** 堆叠柱状图：悬停单柱全亮其余降暗，图例悬停突显单一类别，几何单一真相源 c.pg.bars；高频 pointermove 走 rAF 单帧合并并缓存容器尺寸与样式。 */
   function drawStacked(c, sd, state, hooks = {}) {
     const { days, keys } = sd;
     const data = days.map(d => keys.map(k => state.hidden.has(k) ? 0 : d.values.get(k) || 0));
@@ -727,7 +712,6 @@ function createUsageBillingCenter(deps) {
     return repaint;
   }
 
-  /** 最近的套餐用量剩余额度柱：64 根、右侧 0/50/100 轴、重置虚线、右侧斜纹区与悬停单柱高亮；rAF 合并重绘并缓存容器测量与样式。 */
   function drawBalance(c, m, hooks = {}) {
     const ctx = c.getContext('2d');
     let hover = -1;
@@ -876,7 +860,6 @@ function createUsageBillingCenter(deps) {
     return repaint;
   }
 
-  /** 多折线趋势图：左侧 4 档整数刻度、悬停垂直准星 + 圆点 + 读数；rAF 单帧合并重绘并缓存尺寸与样式。 */
   function drawLines(c, cfg, hooks = {}) {
     const ctx = c.getContext('2d');
     let hover = -1;
@@ -1017,7 +1000,6 @@ function createUsageBillingCenter(deps) {
     return repaint;
   }
 
-  // 套餐档位识别（Pro / Ultra / Free）与基准容量（tokens per 100%）
   function classifyTier(planObj, accountObj) {
     const p = planObj || {};
     const a = accountObj || {};
@@ -1041,7 +1023,6 @@ function createUsageBillingCenter(deps) {
     if (tierInfo.tier === 'ultra') return proBase * (tierInfo.multiplier > 1 ? tierInfo.multiplier : 20);
     return proBase * (tierInfo.multiplier > 1 ? tierInfo.multiplier : 1);
   }
-  // 合理范围保护：每 100% 满额池容需落在 [50,000, 50,000,000,000] tokens，拦截跨设备极少本机 Token 引发的失真斜率
   function isPlausibleRate(rate) {
     if (!Number.isFinite(rate) || rate <= 0) return false;
     const cap = 100 / rate;
@@ -1082,7 +1063,6 @@ function createUsageBillingCenter(deps) {
     if (Array.isArray(poolLedger.recentSnapshots)) {
       for (const snap of poolLedger.recentSnapshots) {
         if (!snap || typeof snap !== 'object' || snap.estimated === true) continue;
-        // A blank percentage is not an observed zero. Prefer a valid fraction in that case.
         const pctVal = Number.isFinite(snap.remainingPct)
           ? snap.remainingPct
           : (Number.isFinite(snap.remainingFraction) ? snap.remainingFraction * 100 : NaN);
@@ -1101,7 +1081,6 @@ function createUsageBillingCenter(deps) {
     }
     return out;
   }
-  // 从配额历史区间中按同池同窗口汇总真实观测消耗率 sum(|deltaPp|) / sum(totalTokens)
   function observedIntervalRate(intervalsList, scopeSet, poolKey, kind) {
     if (!Array.isArray(intervalsList) || !intervalsList.length || !scopeSet?.size || !poolKey) return null;
     const isWeek = kind === 'week';
@@ -1151,18 +1130,10 @@ function createUsageBillingCenter(deps) {
     }
     return null;
   }
-  /**
-   * 四级真实消耗率回退链（返回 { rate, level }，rate 单位为「百分点 / Token」）：
-   * 1. 当前窗口真实消耗率（带合理范围保护）
-   * 2. 该账号在 intervals 历史配额区间中同池同窗口的 sum(|deltaPp|) / sum(totalTokens) 真实观测速率
-   * 3. 跨账号同套餐档位（Pro / Ultra / Free）已观测校准速率（区间观测 -> 校准池容 -> 活跃窗口）
-   * 4. 套餐档位容量基准倒推速率（Pro 5H 15M / 7D 75M；Ultra 按 multiplier 放大；Free 5H 3M / 7D 15M）
-   */
   function resolveWindowRate(ctx, w) {
     if (!w?.valid || w.shared) return { rate: null, level: 0 };
     const { rows: acctRows = [], now: curNow, intervals: ivs = [], active: curAcct = {}, accounts: allAccts = [],
       price: curPrice = {}, raw: rawPayload = null, planFor, quotaLedger = null } = ctx || {};
-    // Level 1: 当前窗口真实消耗率（带合理范围保护）
     if (w.remaining < 100) {
       let winTokens = 0;
       for (const r of acctRows) if (r.pool === w.key && r.ts >= w.start && r.ts <= curNow) winTokens += r.tokens;
@@ -1171,7 +1142,6 @@ function createUsageBillingCenter(deps) {
         if (isPlausibleRate(r1)) return { rate: r1, level: 1 };
       }
     }
-    // Level 2: 共享周额度账本权威观测池容（weekly 优先与个人主页保持同一容量真相）+ intervals 历史观测速率
     const myScopes = new Set([curAcct.accountScopeKey, curAcct.email, curAcct.accountId, ctx?.scope]
       .filter(Boolean).map(v => String(v).trim().toLowerCase()));
     if (w.kind === 'week') {
@@ -1181,7 +1151,6 @@ function createUsageBillingCenter(deps) {
     }
     const r2 = observedIntervalRate(ivs, myScopes, w.key, w.kind);
     if (r2 != null) return { rate: r2, level: 2 };
-    // Level 3: 跨账号同套餐档位已观测校准速率
     const myTier = classifyTier(curPrice, curAcct);
     const peerList = (Array.isArray(allAccts) ? allAccts : []).filter(a => {
       if (!a) return false;
@@ -1191,7 +1160,6 @@ function createUsageBillingCenter(deps) {
       return classifyTier(peerPlan, a).tier === myTier.tier;
     });
     if (peerList.length) {
-      // 3a) 同档位其他账号的历史 intervals 同池同窗口观测速率（按 multiplier 归一到当前账号）
       const peerRateSamples = [];
       for (const peer of peerList) {
         const peerPlan = peer.planStatus || peer.quotaSnapshot?.planStatus || planFor?.(peer) || peer;
@@ -1209,7 +1177,6 @@ function createUsageBillingCenter(deps) {
         const med = peerRateSamples.length % 2 ? peerRateSamples[mid] : (peerRateSamples[mid - 1] + peerRateSamples[mid]) / 2;
         return { rate: med, level: 3 };
       }
-      // 3b) 同档位其他账号 quotaSnapshot 已校准池容 tokenEstimate（排除 tier_ref 与 unreliable_cached）
       const estRates = [];
       for (const peer of peerList) {
         const peerPlan = peer.planStatus || peer.quotaSnapshot?.planStatus || planFor?.(peer) || peer;
@@ -1235,7 +1202,6 @@ function createUsageBillingCenter(deps) {
         const med = estRates.length % 2 ? estRates[mid] : (estRates[mid - 1] + estRates[mid]) / 2;
         return { rate: med, level: 3 };
       }
-      // 3c) 同档位其他账号在当前活跃窗口的本机实时观测消耗率
       if (rawPayload?.usageBilling?.calls?.length) {
         const livePeerRates = [];
         for (const peer of peerList) {
@@ -1260,7 +1226,6 @@ function createUsageBillingCenter(deps) {
         }
       }
     }
-    // Level 4: 套餐档位容量基准倒推速率
     const baseCap = tierBaseCapacity(myTier, w.kind);
     return { rate: 100 / baseCap, level: 4 };
   }
@@ -1273,7 +1238,6 @@ function createUsageBillingCenter(deps) {
     const s = { tab: 'overview', span: 7, group: 'feature', metric: 'tokens', page: 0, hidden: new Set(), focusKey: null,
       period: 'five', schedule: 'upcoming', account: options.account || '', limitGroup: 'feature', toolSpan: 7, msgSpan: 7,
       msgGroup: 'model', toolHidden: new Set(), msgHidden: new Set(), expandedChat: null, cycleToggled: new Set(), open: null };
-    // 自定义圆角胶囊下拉：触发器 + 悬浮菜单，选中项右侧 ✓，支持键盘与外部点击关闭
     const dd = (key, choices, labelOf, aria) => {
       const current = choices.some(k => String(k) === String(s[key])) ? s[key] : choices[0];
       return `<div class="dd" data-dd="${key}"><button type="button" class="dd-trigger" data-dd-toggle="${key}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(aria)}: ${esc(labelOf(current))}"><span class="dd-text">${esc(labelOf(current))}</span>${chev}</button>
@@ -1293,7 +1257,6 @@ function createUsageBillingCenter(deps) {
     let lastRenderedHtml = '', lastRenderSig = '', scrollRestoreRaf = 0;
     const prefOptimistic = new Map();
 
-    // 跨 Shadow DOM 采集外层滚动祖先与内部可滚动下拉容器快照，防止后台轮询重建 DOM 时 scrollTop 跳回顶部
     function collectScrollAncestors() {
       const list = [];
       const seen = new Set();
@@ -1440,7 +1403,6 @@ function createUsageBillingCenter(deps) {
       const cap = ledgerWeeklyCapacity(activeQuotaLedger, poolKey, activeScope);
       if (!cap || !(cap.approxTotalTokens > 0)) return null;
       const tokUnit = tAny('composer.daily.rowTokens', 'Token');
-      // The billing center can also run without the desktop-only quota activity module.
       const tokens = cap.approxTotalTokens;
       const compact = typeof omQuotaFormatTokenMillions === 'function'
         ? omQuotaFormatTokenMillions(tokens, locale())
@@ -1487,8 +1449,7 @@ function createUsageBillingCenter(deps) {
       const chipTitle = detail && detail !== titlePrefix ? `${titlePrefix} · ${detail}` : titlePrefix;
       return `<span class="ub-as-chip" data-ub-autostart-state="${esc(st.state)}" data-ub-autostart-pool="${esc(w.pool)}" title="${esc(chipTitle)}"><i aria-hidden="true"></i>${esc(text)}</span>`;
     }
-    // Never replace an open menu or a chart under the pointer. A completed
-    // request still has to paint as soon as the interaction ends.
+
     function flushQuotaUpdate() {
       if (!repaintPending || disposed || !host.isConnected || s.loading || s.open || s.hovering) return;
       if (inFlightPrefs.size > 0 || (Date.now() - lastPrefToggleAtMs) < 350) return;
@@ -1507,7 +1468,6 @@ function createUsageBillingCenter(deps) {
       const rev = [quotaLedgerRev, deps.getQuotaLedgerRevision?.(), synced].join('/');
       const hit = quotaLedgerCache.get(scope);
       if (hit?.rev === rev && (!hit.retryAt || now < hit.retryAt)) return;
-      // Object identity supersedes only the previous request for this account.
       const entry = { rev, data: hit?.data || null };
       quotaLedgerCache.set(scope, entry);
       Promise.resolve().then(() => {
@@ -1541,7 +1501,6 @@ function createUsageBillingCenter(deps) {
         ${meter(value, w.remaining <= 15)}</div>`;
     }
 
-    // 每个窗口的「每 Token 消耗百分点」速率（四级回退链：当前窗口 -> 共享周额度账本/本账号历史区间 -> 同档位跨账号校准 -> 套餐容量基准）
     function rateFor(w) {
       return resolveWindowRate({
         rows, now, intervals, active, accounts, price, raw: rawData, scope: activeScope || s.account, planFor: deps.planFor,
@@ -1549,7 +1508,6 @@ function createUsageBillingCenter(deps) {
       }, w).rate;
     }
 
-    // 汇总某个池/窗口在 [minTs, now] 内的全部底层真实配额采样点与核实重置边界（100% 真实数据，零 Token 反推）
     function collectRealWindowTimeline(w, minTs) {
       const windowKey = w.kind === 'week' ? 'weekly' : '5h';
       const span = spans[w.kind];
@@ -1567,7 +1525,6 @@ function createUsageBillingCenter(deps) {
         if (Number.isFinite(ts) && ts >= minTs && ts <= now) rawResets.push(ts);
       };
 
-      // ① 最高权威底层 SQLite 原始快照 rawTimelineByWindow（同时支持 weekly 与 5h）
       let hasAuthoritativeTimeline = false;
       if (quotaLedgerMatchesScope(activeQuotaLedger, activeScope)) {
         const tl = activeQuotaLedger.rawTimelineByWindow?.[windowKey]?.[w.key];
@@ -1588,7 +1545,6 @@ function createUsageBillingCenter(deps) {
             }
           }
         }
-        // ② 旧库兼容：仅当无 rawTimelineByWindow 原始点且为非估算点时纳入 dailyMap / recentSnapshots
         if (!hasAuthoritativeTimeline && (w.kind === 'week' || activeQuotaLedger.windowKey === windowKey)) {
           const poolLedger = activeQuotaLedger.byPool?.[w.key];
           const ledgerSamples = collectLedgerBalanceSamples(poolLedger, minTs, now);
@@ -1596,7 +1552,6 @@ function createUsageBillingCenter(deps) {
         }
       }
 
-      // ③ intervals（task_quota_history_v1 / quotaIntervals）中真实采集到的前后配额点与重置
       for (const iv of intervals || []) {
         const ivScopes = [iv?.accountScopeKey, iv?.email, iv?.accountId].filter(Boolean).map(v => String(v).trim().toLowerCase());
         if (!ivScopes.some(sc => scopeSet.has(sc)) || iv.poolKey !== w.key) continue;
@@ -1617,13 +1572,11 @@ function createUsageBillingCenter(deps) {
         }
       }
 
-      // ④ 当前实时接口返回的真实快照
       if (w.valid && Number.isFinite(w.remaining)) {
         const liveTs = Math.min(now, Number.isFinite(synced) && synced > 0 ? synced : now);
         pushPoint(liveTs, w.remaining, Number.isFinite(w.end) ? w.end : null, 1);
       }
 
-      // 排序并去重（同时间戳附近保留高权威且带 resetAtMs 的采样点）
       rawPoints.sort((a, b) => a.ts - b.ts || a.priority - b.priority);
       const samples = [];
       for (const p of rawPoints) {
@@ -1640,13 +1593,11 @@ function createUsageBillingCenter(deps) {
       const firstObservedTs = samples.length ? samples[0].ts : null;
       const lastObservedTs = samples.length ? samples[samples.length - 1].ts : null;
 
-      // 补充 book.events 中真实观测到的非估算重置事件
       for (const ev of book?.events || []) {
         if (!ev || ev.estimated === true || ev.pool !== w.pool) continue;
         pushReset(ev.resetAtMs);
       }
 
-      // 从相邻真实采样点的 resetAtMs 推进或过期回满中识别核实重置边界
       for (let i = 1; i < samples.length; i++) {
         const prev = samples[i - 1];
         const cur = samples[i];
@@ -1663,7 +1614,6 @@ function createUsageBillingCenter(deps) {
         }
       }
 
-      // 严禁在最早真实采样之前生成任何重置线；按时间升序并去重
       rawResets.sort((a, b) => a - b);
       const verifiedResetTimes = [];
       for (const t of rawResets) {
@@ -1691,7 +1641,6 @@ function createUsageBillingCenter(deps) {
         if (firstObservedTs == null || bs >= effectiveAsOf || be < firstObservedTs) {
           return { start: bs, end: be, pct: null, directSample: false };
         }
-        // 查找桶内直接命中的真实采样点
         let direct = null;
         let prevSample = null;
         let nextSample = null;
@@ -1708,7 +1657,6 @@ function createUsageBillingCenter(deps) {
         if (direct != null) {
           return { start: bs, end: be, pct: direct.pct, directSample: true, sampleTs: direct.ts };
         }
-        // 无直接采样点时，仅在严格同一真实配额周期内延续前序真实观测状态；跨周期或无支撑一律留空
         if (prevSample != null && bs >= firstObservedTs) {
           const cycleLimit = prevSample.resetAtMs || (prevSample.ts + span);
           const crossesReset = hasResetBetween(prevSample.ts, be);
@@ -1758,7 +1706,6 @@ function createUsageBillingCenter(deps) {
       return through;
     }
 
-    // 真实观测周期列表（供分析页「套餐用量历史」使用：仅包含当前活跃周期与真实观测到的历史周期，零机械回推）
     function realCyclesOf(w, from) {
       const span = spans[w.kind];
       const list = [];
@@ -1786,7 +1733,6 @@ function createUsageBillingCenter(deps) {
           endPct: Number.isFinite(endPct) ? endPct : null
         });
       };
-      // 按真实采样点的周期分组（以真实 resetAtMs 或核实重置边界切分）
       const historicalSamples = samples.filter(p => !w.valid || p.ts < w.start - 60000);
       if (historicalSamples.length) {
         let group = [historicalSamples[0]];
@@ -1816,7 +1762,6 @@ function createUsageBillingCenter(deps) {
         }
         flushGroup(group);
       }
-      // 补充真实核实重置事件对应的已完成周期
       for (const ev of book?.events || []) {
         if (!ev || ev.estimated === true || ev.pool !== w.pool) continue;
         if (!Number.isFinite(ev.resetAtMs) || ev.resetAtMs <= from) continue;
@@ -2057,7 +2002,6 @@ function createUsageBillingCenter(deps) {
         <div class="lh-cols">${cols.map(col).join('')}</div></section>`;
     }
 
-    // 每日多序列计数（工具活动 / 消息）
     function dailyCounts(span, keysOf, count) {
       const start = shift(now, 1 - span);
       const days = Array.from({ length: span }, (_, i) => shift(start, i));
@@ -2077,7 +2021,6 @@ function createUsageBillingCenter(deps) {
       const total = keys.reduce((a, k) => a + values.get(k).reduce((x, y) => x + y, 0), 0);
       return { days, keys, values, total };
     }
-    // 工具调用归类：有逐次工具计数时精确统计，旧账本按请求特征（终端 / 浏览器 / 子代理 / 文件）归类
     const toolCount = r => r.tools ? TOOL_KEYS.map((k, i) => [k, r.tools[i]]).filter(([, n]) => n) :
       [[r.feature === 'terminal' || r.source === 'cli' ? 'terminal' : r.feature === 'browser' ? 'browser' : r.feature === 'subagent' ? 'mcp' : 'file', 1]];
     function lineModule(kind) {
@@ -2136,7 +2079,6 @@ function createUsageBillingCenter(deps) {
         const paint = drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
           hover: (i, x, hostW, immediate = false) => {
             setHovering(i >= 0);
-            // 首次移入展示浮标或键盘操作当帧立即呈现；持续扫过图表时走 rAF 单帧节流合并与签名去重
             if (immediate || (i >= 0 && tip && tip.hidden)) {
               rafCancel(tipRaf);
               tipRaf = 0;
@@ -2178,7 +2120,6 @@ function createUsageBillingCenter(deps) {
         || null;
       const isReduced = reduced();
       const entries = [];
-      // 批处理先读后写，避免循环内读写交错引发多次强制同步回流
       root.querySelectorAll('.seg').forEach(segEl => {
         if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
         const thumb = segEl.querySelector('.ub-seg-thumb');
@@ -2210,7 +2151,6 @@ function createUsageBillingCenter(deps) {
         }
       }
       if (toAnimate.length > 0) {
-        // 全批次仅触发一次回流冲刷过渡起点
         toAnimate[0].thumb.getBoundingClientRect();
         for (const item of toAnimate) {
           item.thumb.style.transition = '';
@@ -2343,7 +2283,6 @@ function createUsageBillingCenter(deps) {
         recent.length,
         seriesData ? [...seriesData.totals.entries()].map(([k, v]) => `${k}=${v}`).join(',') : ''
       ].join('|');
-      // 脏检查短路：后台轮询推送前后内容与图表签名未变时，跳过 DOM 重建与 Canvas 重绘，避免滚动回跳与闪烁
       if (!opts.force && !opts.slide && !opts.tabChanged && !opts.accountChanged && root.firstElementChild && lastRenderedHtml === nextHtml && lastRenderSig === renderSig) {
         return;
       }
@@ -2420,7 +2359,6 @@ function createUsageBillingCenter(deps) {
       } else if (!s.hidden.delete(k)) s.hidden.add(k);
       render();
     }
-    // 手风琴原地展开：不重建 DOM，箭头 200ms 旋转 90deg，详情面板淡入
     function toggleDetail(btn, open) {
       btn.setAttribute('aria-expanded', String(open));
       const panel = btn.nextElementSibling;
@@ -2518,7 +2456,6 @@ function createUsageBillingCenter(deps) {
         const isTools = k === 'toolKey';
         const set = isTools ? s.toolHidden : s.msgHidden;
         if (!set.delete(v)) set.add(v);
-        // 原地增量翻转折线图筛选芯片激活态并只重绘对应 Canvas，零全页 innerHTML 重建
         el.setAttribute('aria-pressed', String(!set.has(v)));
         const targetPaint = isTools ? lineChartPaints.tools : lineChartPaints.messages;
         if (typeof targetPaint === 'function') {
@@ -2530,7 +2467,6 @@ function createUsageBillingCenter(deps) {
         return;
       }
       if (el.closest?.('.seg')) {
-        // 当帧立即在目标分段按钮上应用激活态并移动滑块
         applySegOptimisticInPlace(el);
       }
       if (k === 'span') { s.span = Number(v); s.page = 0; }

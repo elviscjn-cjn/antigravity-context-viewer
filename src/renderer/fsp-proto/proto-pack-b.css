@@ -1,17 +1,10 @@
-/* =====================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 样式包 (Pack B: 04 / 05 / 06 / 08)
-   设计铁律：数据用颜色说话，交互只用中性墨色；0 紫色；严禁引用宿主强调色变量；
-   无衬线字体；克制字重 400 / 450 / 500；所有 table td 恒定 11px。
-   ===================================================================== */
 
-/* ---------- 公共交互拖拽光标守卫 ---------- */
 body.agp-b-dragging,
 body.agp-b-dragging * {
   cursor: var(--agp-b-drag-cur, grabbing) !important;
   user-select: none !important;
 }
 
-/* ---------- 公共浮动 Tooltip（深碳/浅白隔离令牌，挂载于 body，零宿主污染） ---------- */
 .agp-b-tip {
   --ff: "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
@@ -99,7 +92,6 @@ body.agp-b-dragging * {
   opacity: 0;
 }
 
-/* Card 04 浮卡 */
 .agp-b-tip-04 {
   width: 252px;
   padding: 9px 11px 10px;
@@ -128,7 +120,6 @@ body.agp-b-dragging * {
 .agp-b-tip-04 .tp-r b.ok { color: var(--lv2); }
 .agp-b-tip-04 .tp-d { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--t3); font-size: 10.5px; line-height: 1.5; text-wrap: pretty; }
 
-/* Card 05 浮卡 */
 .agp-b-tip-05 {
   background: var(--raise);
   color: var(--t1);
@@ -146,7 +137,6 @@ body.agp-b-dragging * {
 }
 .agp-b-tip-05.on { opacity: 1; transform: none; }
 
-/* Card 06 浮卡 */
 .agp-b-tip-06 {
   min-width: 132px;
   max-width: 250px;
@@ -172,9 +162,6 @@ body.agp-b-dragging * {
 .agp-b-tip-06 .wa { color: var(--warn); }
 .agp-b-tip-06 .slow { color: var(--c-slow); }
 
-/* =====================================================================
-   04 / 12 执行轨迹 (#fsp-card-execution-trace)
-   ===================================================================== */
 #fsp-card-execution-trace,
 #fsp-card-execution-trace.th-dark,
 .th-dark #fsp-card-execution-trace {
@@ -501,10 +488,6 @@ body.agp-b-dragging * {
 #fsp-card-execution-trace .xs-m b.wa { color: var(--lv3); }
 #fsp-card-execution-trace .xs-m b.lv { color: var(--live); }
 
-/* =====================================================================
-   05 / 12 Token 与费用 (#fsp-card-token-breakdown)
-   严格 0 紫色：常规输出使用清透翠绿 (#46AD72 / #2F945A)
-   ===================================================================== */
 #fsp-card-token-breakdown,
 #fsp-card-token-breakdown.th-dark,
 .th-dark #fsp-card-token-breakdown {
@@ -794,10 +777,6 @@ body.agp-b-dragging * {
 #fsp-card-token-breakdown .sumb .sm { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--t1); white-space: nowrap; }
 #fsp-card-token-breakdown .sumb .sm span { color: var(--t3); }
 
-/* =====================================================================
-   06 / 12 耗时与速度 (#fsp-card-timing-speed)
-   正文与思考生成段锁定清透钴蓝：深色 #3B87E8 / 浅色 #2E74D6；0 紫色
-   ===================================================================== */
 #fsp-card-timing-speed,
 #fsp-card-timing-speed.th-dark,
 .th-dark #fsp-card-timing-speed {
@@ -1030,9 +1009,6 @@ body.agp-b-dragging * {
 #fsp-card-timing-speed .fsp-sumb canvas { flex: 1 1 0; min-width: 0; height: 24px; display: block; cursor: pointer; }
 #fsp-card-timing-speed .fsp-sumb .sp-f { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* =====================================================================
-   08 / 12 上下文事件 (#fsp-card-context-events)
-   ===================================================================== */
 #fsp-card-context-events,
 #fsp-card-context-events.th-dark,
 .th-dark #fsp-card-context-events {

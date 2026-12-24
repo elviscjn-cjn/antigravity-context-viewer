@@ -4,7 +4,6 @@
   var cumLinkedDailyDate = null;
   var _lastCumSummary = null;
 
-  // 紧凑面板热力图指针交互会话级几何缓存（scroll / resize 自动失效，消除高频悬停强制同步回流）
   var _compactGeomCache = {
     scrollBoxW: new WeakMap(),
     colsGeom: new WeakMap(),
@@ -154,7 +153,6 @@
         }
       }
       if (cells.length === 0 && typeof heatPageOffset !== 'undefined') {
-        // 如果目标日因旧分页偏移不在当前页，回到最新页或定位并重绘
         heatPageOffset = 0;
         renderHeatmapGrid(true);
       }
@@ -250,8 +248,7 @@
     colsBox.setAttribute('data-sig', sig);
 
     const todayKey = formatLocalYmd(win.today);
-    // Match the profile's whole-ledger distribution (excluding clock-skewed future dates).
-    // Small automatic samples keep the original continuous interpolation and no fixed legend.
+
     const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
       .filter(([k]) => !todayKey || k <= todayKey)
       .map(([, rec]) => rec?.total);
@@ -488,7 +485,6 @@
       : { tier: '400M', anchor: 400e6, hCap: 0.84, refTicks: [4e6, 40e6, 400e6], overflowThreshold: 2e9 };
     box.setAttribute('data-scale-tier', env.tier || '');
 
-    // 绘制右侧量级参考线（统一调用 mapBarHeightPx，确保刻度与柱图位置精确一致）
     const ticks = Array.isArray(env.refTicks) ? env.refTicks : [];
     const lastTickVal = ticks.length ? ticks[ticks.length - 1] : 0;
     const visibleTicks = ticks.length > 3 ? [ticks[0], ticks[ticks.length - 2], lastTickVal] : ticks;
@@ -566,7 +562,6 @@
     const win = computeTimelineWindow();
     const map = ANTIGRAVITY_TOKEN_DATA.dailyMap || {};
     const todayKey = formatLocalYmd(win.today);
-    // 当前窗口截断到今天；历史翻页窗口展示到该区间末日
     const activeEnd = win.winEnd.getTime() > win.today.getTime() ? win.today : win.winEnd;
     const startKey = formatLocalYmd(win.winStart);
     const endKey = formatLocalYmd(activeEnd);
@@ -587,7 +582,6 @@
       };
     _lastCumSummary = summary;
 
-    // 切换账号/区间后若锁定键不再属于当前窗口，自动清理失效选中项
     if (cumLockedKey && !summary.segments.some(s => s.key === cumLockedKey)) {
       cumLockedKey = null;
       cumExpandedWeekKey = null;
@@ -615,7 +609,6 @@
     rootEl.setAttribute('data-total-days', String(summary.totalDays));
     rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
 
-    // 1. 顶部数字行（总量与参考金额各只在此处显示一次）
     const headRow = document.createElement('div');
     headRow.className = 'cum-summary-head';
 
@@ -654,7 +647,6 @@
     headRow.appendChild(headCost);
     rootEl.appendChild(headRow);
 
-    // 2. 跨账号共用的对数量级尺 (10M / 100M / 1B / 10B / 100B)
     const rulerCard = document.createElement('div');
     rulerCard.className = 'cum-ruler-card';
     rulerCard.setAttribute('data-ruler-status', summary.ruler.status);
@@ -715,7 +707,6 @@
     rulerCard.appendChild(rulerWrap);
     rootEl.appendChild(rulerCard);
 
-    // 3. 空态处理（总量为 0，避免除零）
     if (summary.intervalTotal <= 0) {
       const emptyBox = document.createElement('div');
       emptyBox.className = 'cum-empty-state';
@@ -734,7 +725,6 @@
       return;
     }
 
-    // 4. 主图：比例时间带 + 高峰标签 + 连接线 + 等距日期轴
     const stripSection = document.createElement('div');
     stripSection.className = 'cum-strip-section';
 
@@ -856,7 +846,6 @@
     summary.segments.forEach((seg, sIdx) => {
       const isActiveFocus = Boolean((cumHoveredKey || cumLockedKey) === seg.key);
 
-      // 横带仅含非零日/周；零用量日不占宽
       if (seg.tokens > 0 && seg.stripWidthPct > 0) {
         const segBtn = document.createElement('button');
         segBtn.type = 'button';
@@ -906,7 +895,6 @@
         segNodeMap.set(seg.key, segBtn);
         activeBarIdx += 1;
 
-        // 细连接线（仅连接非零有效段到等距刻度点）
         const connLine = createSvgNode('line');
         connLine.setAttribute('class', `cum-conn-line${isActiveFocus ? ' is-active' : ''}`);
         connLine.setAttribute('data-cum-key', seg.key);
@@ -918,7 +906,6 @@
         connNodeMap.set(seg.key, connLine);
       }
 
-      // 等距日期轴（含 0 用量日 ✕ 标记）
       const slotBtn = document.createElement('button');
       slotBtn.type = 'button';
       slotBtn.className = `cum-axis-slot${seg.isZero ? ' is-zero' : ''}${isActiveFocus ? ' is-active' : ''}`;
@@ -979,7 +966,6 @@
     stripSection.appendChild(axisRow);
     rootEl.appendChild(stripSection);
 
-    // 5. 结论行（基于真实数据计算，不写死）
     const concRow = document.createElement('div');
     concRow.className = `cum-conclusion-row${summary.concentrationOmittedReason === 'insufficient_days' ? ' is-insufficient' : ''}`;
     concRow.id = 'cum-conclusion-row';
@@ -1010,7 +996,6 @@
     concRow.textContent = concParts.join(' · ');
     rootEl.appendChild(concRow);
 
-    // 6. 锁定详情与联动「每天」热力图 / 周展开到日
     const lockedSeg = cumLockedKey ? summary.segments.find(s => s.key === cumLockedKey) : null;
     if (lockedSeg) {
       const insp = document.createElement('div');
@@ -1184,7 +1169,6 @@
     box._classicRanges = useLevels ? spec.exactLabels : null;
     syncCompactHeatLegend(box._classicRanges);
 
-    // 计算当前所选月 (按 heatMonthOffset 自然月偏移)
     const targetDate = new Date(today.getFullYear(), today.getMonth() + heatMonthOffset, 1);
     const targetYear = targetDate.getFullYear();
     const targetMonth = targetDate.getMonth();
@@ -1382,14 +1366,12 @@
     svg.setAttribute('width', String(W));
     svg.setAttribute('height', String(H));
 
-    // 右侧留出同心参考环独立区域，保证窄窗不挤压或遮挡任何月份标签
     const refZoneW = Math.min(70, Math.max(52, Math.round(W * 0.11)));
     const monthsWidth = Math.max(200, W - refZoneW);
     const colW = monthsWidth / 12;
     const cy = 40;
     const labelY = H - 7;
 
-    // 判定双门槛 Peak 徽标（活跃非零月 >= 2 且最大值 >= 10M）
     const nonFutureTokens = monthsData.filter(x => !x.isFuture).map(x => x.tokens);
     const allowPeak = typeof core.shouldShowYearlyPeakBadge === 'function'
       ? core.shouldShowYearlyPeakBadge(nonFutureTokens)
@@ -1405,7 +1387,6 @@
     });
     const peakMonthIndex = allowPeak ? rawPeakIdx : -1;
 
-    // 1. 先渲染右侧背景同心参考圆（1M / 10M / 100M / 1B 中匹配当前包络的物理大小）
     const refGroup = createSvgNode('g');
     refGroup.setAttribute('class', 'yearly-ref-rings');
     const refCx = monthsWidth + refZoneW / 2;
@@ -1434,7 +1415,6 @@
     refGroup.appendChild(refCaption);
     svg.appendChild(refGroup);
 
-    // 2. 渲染 12 个月气泡、状态描边与全列点击热区
     monthsData.forEach((item, idx) => {
       const cx = colW * idx + colW / 2;
       const g = createSvgNode('g');
@@ -1443,7 +1423,6 @@
       g.setAttribute('data-tokens', String(item.tokens));
       g.style.animationDelay = `${idx * 20}ms`;
 
-      // 全列交互热区，确保 5px 零值点或极小气泡可轻松悬浮与点击
       const hitRect = createSvgNode('rect');
       hitRect.setAttribute('class', 'bubble-hit-area');
       hitRect.setAttribute('x', String(colW * idx));
@@ -1576,16 +1555,13 @@
     updateSummaryBar('yearly', allYearDates);
   }
 
-  // 初始化首次使用日与时间轴显示并触发后台完整历史同步
   computeTimelineWindow();
   void syncTokenHistoryFromHost();
 
-  // 统一生成徽章、悬浮提示与速览卡片的状态数据
   function resolveDisplayStatus(d, session) {
     const ec = d?.errorClassification;
     let kind = ec?.kind || (d?.exceeded ? 'context_overflow' : d?.network ? 'network_error' : d?.error ? 'unknown' : 'none');
 
-    // 如果没有显示分类但存在明确标志
     if (d?.exceeded) kind = 'context_overflow';
 
     if (kind === 'context_overflow' || d?.exceeded) {
@@ -1757,19 +1733,11 @@
     };
   }
 
-
-// =========================================================================
-// 个人 Token 用量主页五档热力图引擎 (renderProfileHeatmapInto)
-// 五档视图（每天 / 每周 / 每月 / 今年 / 累计总量）、导航、统计与交互，
-// 并接入当前个人主页账本、浅深色主题变量与 5 档色阶自定义。
-// =========================================================================
-
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
 const OM_PROFILE_HM_STYLE_VER = 'v1.1.2-sliders-host-css-immunity';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
-// The compact view paints before the profile module's const initializers.
 function omHmDefaultThresholdsM() {
   return [3, 15, 60];
 }
@@ -1779,7 +1747,7 @@ function omHmThresholdCache(config) {
   try {
     if (!config) return omHmValidThresholdConfig(JSON.parse(localStorage.getItem(key)));
     localStorage.setItem(key, JSON.stringify(config));
-  } catch { /* Storage may be unavailable in an embedded view. */ }
+  } catch {  }
   return null;
 }
 
@@ -1789,8 +1757,6 @@ const OM_HEAT_THRESHOLD_PRESETS = Object.freeze({
   ultra: Object.freeze([80, 240, 600])
 });
 
-// Plain numbers in the editor use M. Accept explicit units and pasted
-// token counts with full thousands grouping, never guess a decimal comma.
 function omHmParseThresholdInputM(value) {
   const raw = String(value).trim();
   const grouped = /^\d{1,3}(?:,\d{3}){2,}$/.test(raw);
@@ -1804,8 +1770,6 @@ function omHmParseThresholdInputM(value) {
   return Number.isSafeInteger(tokens) && Math.round(m * 1e6) === tokens ? m : NaN;
 }
 
-// Settings use millions of tokens. Reject ambiguous or sub-token values
-// before conversion, so even adjacent integer cutoffs round-trip exactly.
 function omHmReadThresholdsM(values) {
   if (!Array.isArray(values) || values.length !== 3) return null;
   const parsed = values.map(value => {
@@ -1830,7 +1794,6 @@ function omHmSameThresholds(a, b) {
   return a?.mode === b?.mode && a.thresholdsM.every((m, i) => m === b.thresholdsM[i]);
 }
 
-// Read by the compact view before the profile module is initialized.
 var omHmEditedThresholds;
 let omHmPendingThresholdSave = null;
 let omHmSavingThresholds = false;
@@ -1850,11 +1813,9 @@ function omHmUpdateBootThresholds(config) {
     const settings = window.__AGContextMeterSettings ||= {};
     const prefs = settings.uiPreferences ||= {};
     prefs.heatThresholdConfig = { mode: config.mode, thresholdsM: config.thresholdsM.slice() };
-  } catch { /* Read-only boot data in standalone hosts. */ }
+  } catch {  }
 }
 
-// Keep at most one host write in flight. An older, slower response must
-// never leave the file with cutoffs from an intermediate edit.
 async function omHmPersistThresholds(config) {
   if (typeof saveSettingsPayloadBridge !== 'function') return;
   omHmPendingThresholdSave = config;
@@ -1870,15 +1831,13 @@ async function omHmPersistThresholds(config) {
         const result = write?.then ? await write : write;
         omHmThresholdSaveFailed = result?.ok === false;
         if (result?.ok && !omHmPendingThresholdSave) {
-          // A settings read started during this write may already have
-          // replaced the boot object. Repair just our key before dropping
-          // the local edit, then invalidate any outstanding stale reads.
+
           omHmUpdateBootThresholds(heatThresholdConfig);
           if (typeof userActionSeq === 'number') userActionSeq++;
           omHmEditedThresholds = null;
         }
       } catch {
-        omHmThresholdSaveFailed = true; // The local copy remains available offline.
+        omHmThresholdSaveFailed = true;
       }
     }
   } finally {
@@ -1917,15 +1876,12 @@ function omHmPublishThresholds(config, persist) {
   if (!compactSynced) omHmSyncCompactHeatThresholds(config);
 }
 
-// A late boot response may seed a fresh port, never overwrite a user edit.
 function omHmRestoreHeatThresholdConfig(raw) {
   if (omHmEditedThresholds) return;
   const config = omHmValidThresholdConfig(raw);
   if (config) omHmPublishThresholds(config, false);
 }
 
-// String(millions) can change the last token near the safe integer limit.
-// Place the decimal point in the integer instead, for both fields and labels.
 function omHmScaledTokens(tokens, decimals) {
   if (!Number.isSafeInteger(tokens)) return String(tokens / 10 ** decimals);
   const digits = String(tokens).padStart(decimals + 1, '0');
@@ -1941,11 +1897,6 @@ function omHmFormatRangeBoundTokens(tokens) {
   return String(tokens);
 }
 
-/**
- * 构建经典热力图 5 档色阶 (0..4) 分档器与图例区间标签：
- * - quantile 模式（默认）：按正值样本的 25% / 50% / 75% 分位划分为 L1..L4；活跃正值样本 < 4 天时平滑回退到默认绝对阈值 [3M, 15M, 60M]。
- * - absolute 模式：按用户设置的 3 个分界阈值 (单位 M Tokens) 划分为 L1..L4。
- */
 function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
   const cfg = omHmValidThresholdConfig(thresholdCfg) || { mode: 'quantile', thresholdsM: omHmDefaultThresholdsM() };
   const vals = (Array.isArray(positiveValues) ? positiveValues : [])
@@ -1983,8 +1934,7 @@ function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
     }
     cuts = [c1, c2, c3];
   }
-  // Only shorten computed ranks in the drawer. Keep exact boundaries
-  // on hover, for fixed budgets and whenever rounding would merge ranks.
+
   const labels = ([b1, b2, b3]) => [
     '0',
     `>0 – ${b1}`,
@@ -2221,10 +2171,6 @@ function omHmGetMondayOfWeek(dt) {
   return omHmAddDays(dt, -(wd - 1));
 }
 
-/**
- * 基于当前活跃色阶 [s0, s1, s2, s3, s4] 派生 1~5 档完整主题色组，
- * 修改色阶预设或逐格自定义颜色时实时同步所有新子视图。
- */
 function omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZero) {
   const s = Array.isArray(effectiveScale) && effectiveScale.length === 5
     ? effectiveScale
@@ -2254,9 +2200,6 @@ function omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZero) {
   };
 }
 
-/**
- * 基于正值样本动态构建 1~5 档分位数映射器；样本较少时自动平滑回退到绝对阈值。
- */
 function omHmCreateQuantileLevelFn(positiveValues) {
   const vals = (Array.isArray(positiveValues) ? positiveValues : [])
     .map(Number)
@@ -2266,7 +2209,7 @@ function omHmCreateQuantileLevelFn(positiveValues) {
     return (v) => {
       const n = Number(v || 0);
       if (!(n > 0)) return 0;
-      const base = omHmResolveLvl(n); // 1..4
+      const base = omHmResolveLvl(n);
       return Math.max(1, Math.min(5, base + (n >= 150e6 ? 1 : 0)));
     };
   }
@@ -2286,9 +2229,6 @@ function omHmCreateQuantileLevelFn(positiveValues) {
   };
 }
 
-/**
- * 格式化里程碑整数标签（自适应 K / M / B 级）
- */
 function omHmNiceMilestoneLabel(v) {
   const n = Number(v || 0);
   if (n <= 0) return '0';
@@ -2307,9 +2247,6 @@ function omHmNiceMilestoneLabel(v) {
   return String(Math.round(n));
 }
 
-/**
- * 根据总 Token 量级自适应生成 5 个递增里程碑目标 [m1, m2, m3, m4, total] 与下一目标关口 nextTarget。
- */
 function omHmComputeAdaptiveMilestones(totalTokens) {
   const T = Math.max(0, Number(totalTokens) || 0);
   if (T <= 0) return { cuts: [], nextTarget: 1e6 };
@@ -2568,7 +2505,6 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
     };
   }
 
-  // 混合量级刻度：f(V) = 0.35 * logComponent + 0.65 * pow(0.42) 与双层全局包络
   const isLightEnvelope = maxVal <= 10000000;
   const Vref = isLightEnvelope ? 10000000 : Math.max(450000000, maxVal * 1.06);
   const logMin = 1;
@@ -2606,9 +2542,6 @@ function omHmGetScaleContext(days, scaleMode, lang, isQuota = false) {
   };
 }
 
-/**
- * Fritsch-Carlson 单调三次样条 SVG 路径生成，保证平滑且不出现过冲或低于基线。
- */
 function omHmMonotoneSplinePath(points) {
   if (!Array.isArray(points) || !points.length) return '';
   const validPts = points.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
@@ -2840,10 +2773,6 @@ function omHmResolveDynamicAccent(containerEl, wrapEl, isLight) {
   return fallback;
 }
 
-/**
- * 解析月度三视图主色：优先采用月度单独自定义色，否则自动跟随当前热力色阶的代表色。
- * 深色主题取第 3 档（索引 2）以保持暗底清晰明度，浅色主题取第 4 档（索引 3）以保持浅底饱和度。
- */
 function omHmResolveMonthAccent(effectiveScale, customMonthColor, containerEl, wrapEl, isLight) {
   const customHex = omHmNormalizeColorToHex(customMonthColor);
   if (customHex) return { color: customHex, mode: 'custom' };
@@ -3307,7 +3236,6 @@ function omHmResolveWeeklyLvl(tokens, maxVal) {
   return maxVal > 0 && v < maxVal * 0.2 ? 2 : 4;
 }
 
-// 独立沙箱无 __AGContextMeterCore 时的等价算法兜底（与 meter-core.js 完全同公式）
 function omHmFallbackResolveScaleEnvelope(windowMax, mode = 'yearly') {
   const maxVal = Math.max(0, Number(windowMax) || 0);
   if (mode === 'weekly') {
@@ -6378,7 +6306,6 @@ function omHmNormalizePayload(data, opts = {}) {
     opts.todayStr || src.todayStr || omHmFormatYmd(new Date())
   );
 
-  // 合并所有日期的真实 token / input / cache / output / 精确 costUSD
   const merged = {};
   const allKeys = new Set([
     ...Object.keys(dailyMap || {}),
@@ -6429,11 +6356,6 @@ function omHmNormalizePayload(data, opts = {}) {
   };
 }
 
-/**
- * 统一契约：渲染个人主页五档「Token 活动」热力图（每天 / 每周 / 每月 / 今年 / 累计总量），
- * 五档图形、日期换算、翻页导航、区间合计、跨账号对数量级尺与比例时间带，
- * 同时保留色阶自定义与原地点击明细交互。
- */
 function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -6519,7 +6441,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     });
   }
 
-  // 若宿主已接入 colors.js 单一数据源，将旧简化版保存的 5 档颜色平滑迁入主配置
   const hasHostColorEngine = () => (
     typeof getEffectiveHeatmapScale === 'function'
     && typeof setHeatPreset === 'function'
@@ -6783,7 +6704,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const pName = getCurrentPresetName();
     const hasCustom = hasAnyHeatCustomization();
 
-    // 同步图例 5 格
     for (let l = 0; l < 5; l++) {
       const legBtn = wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`);
       if (legBtn) {
@@ -6792,7 +6712,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         legBtn.setAttribute('data-custom', String(Boolean(getSlotCustomValue(`heatLvl${l}`))));
       }
     }
-    // Keep cell and microbar metadata in sync with the 5-stop heatmap scale.
     const allCells = wrap.querySelectorAll?.('[data-om-hm-cell="true"]');
     if (allCells) {
       for (const cEl of allCells) {
@@ -6821,12 +6740,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (lvl >= 0 && lvl < 5) qEl.setAttribute('data-heat-color', scale[lvl]);
       }
     }
-    // 若当前在每周 / 每月 / 今年 / 累计视图，内联填充色或强调色需重绘以同步
     if (st.range === 'week' || st.range === 'month' || st.range === 'year' || st.range === 'all') {
       renderAll();
       return;
     }
-    // 同步抽屉内预设激活态、7 个色块与恢复按钮（不销毁 DOM，防止选色器锚点丢失）
     const editor = wrap.querySelector?.('[data-om-hm-palette-editor="true"]');
     if (!editor) return;
     const presetBtns = editor.querySelectorAll?.('[data-om-hm-preset]') || [];
@@ -6935,7 +6852,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const firstDate = omHmParseYmd(classicFirstStr) || today;
     const calendar = activity?.quotaWindow(today, norm.earliestDate, omHmParseYmd(norm.earliestDate) || today);
     if (calendar) return calendar;
-    const totalDays = 52 * 7; // computeTimelineWindow 固定窗口：52 周 = 364 天
+    const totalDays = 52 * 7;
     const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
     const waitingAsyncQuota = Boolean(activity?.isQuota() && !st.data?.quotaLedger);
 
@@ -7070,7 +6987,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         st.pageOffset = diffDays >= spanDays ? -Math.floor(diffDays / spanDays) : 0;
       }
     } else {
-      // 若历史超过一年且目标日不在当前页，自动算出包含该日的半年度分页偏移
       const elapsedDays = Math.max(0, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000)) + 1;
       if (elapsedDays > 364 && targetDt) {
         const latestStart = omHmAddDays(todayDt, -363);
@@ -7120,7 +7036,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
       mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
       mBtn.textContent = mSpec.label;
-      // Avoid committing the draft twice (input.change then mode click).
       mBtn.addEventListener('mousedown', ev => {
         if (ev.button === 0 && st.heatThresholdConfig.mode !== mSpec.mode) ev.preventDefault();
       });
@@ -7221,8 +7136,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         qBtn.setAttribute('data-active', String(isMatched));
         qBtn.setAttribute('aria-pressed', String(isMatched));
         qBtn.textContent = qd.label;
-        // The default mouse focus change fires input.change before click,
-        // saving the draft that this preset is about to replace.
+
         qBtn.addEventListener('mousedown', ev => {
           if (ev.button === 0) ev.preventDefault();
         });
@@ -7273,7 +7187,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const frag = doc.createDocumentFragment();
 
-    // 1. 顶栏：标题 + 首次使用徽章 + 区间翻页导航 + 5 档切换胶囊
     const hdr = doc.createElement('div');
     hdr.className = 'om-hm-header';
 
@@ -7393,7 +7306,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     hdr.appendChild(rangeWrap);
     frag.appendChild(hdr);
 
-    // 1.5 紧凑「视图样式」子胶囊切换栏（仅在 每天/每周/今年/累计总量 渲染；每月原样透传）
     const subviews = OM_ACTIVITY_SUBVIEW_CATALOG[st.range];
     const activeSubviewList = !activity && st.range === 'day'
       ? subviews.filter(s => s.id !== 'daily_slots_line')
@@ -7453,7 +7365,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const isSlotsLine = Boolean(activity && st.range === 'day' && activeSubviewId === 'daily_slots_line');
     activity?.renderBanners?.(frag, win.todayKey);
 
-    // 底部提示栏与原地明细槽位
     const hoverBar = doc.createElement('span');
     hoverBar.className = 'om-hm-meta';
     hoverBar.setAttribute('data-om-hm-hover-bar', 'true');
@@ -7656,7 +7567,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套子视图）
     const stageEl = doc.createElement('div');
     stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}${st.range !== 'month' ? ' is-v10-active' : ''}`;
     stageEl.setAttribute('data-om-hm-stage', st.range);
@@ -7710,7 +7620,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
     })();
 
-    // 通用动态详情横幅构建器
     const createDetailBanner = ({ title, badge, s1, s2, s3, isLocked, onClear, extraButtons = [] }) => {
       const bar = doc.createElement('div');
       bar.className = 'om-v-banner';
@@ -7783,7 +7692,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       return bar;
     };
 
-    // 预计算当前窗口的活跃跨度逐日数据与色阶分档器
     const allPositiveInLedger = Object.values(norm.merged).map(r => Number(r?.total || 0)).filter(v => v > 0);
     const isClassicDay = st.range === 'day' && activeSubviewId === 'daily_classic';
     const usesDailyThresholdScale = omHmViewUsesDailyThresholdScale(st.range, activeSubviewId);
@@ -7804,7 +7712,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       summaryDateKeys = Array.from({ length: lineSpan }, (_, i) => omHmFormatYmd(omHmAddDays(win.today, i + 1 - lineSpan)));
       activity.drawLines(stageEl, win, isLight);
     } else if (st.range === 'day') {
-      // ===== 档位 1：每天（4 套子样式：经典热力图 / 近19周热力+微柱 / 近四月日历 Bento / 分时段折线） =====
       const winDatesAll = [];
       for (let i = 0; i < win.totalDays; i++) {
         const d = omHmAddDays(win.winStart, i);
@@ -7813,7 +7720,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         summaryDateKeys.push(k);
       }
 
-      // 构建活跃跨度序列（firstUseDate -> activeEnd）
       const firstDt = omHmParseYmd(win.firstStr || omHmFormatYmd(win.winStart)) || win.winStart;
       const spanStartDt = isQuota && firstDt < win.winStart ? win.winStart : firstDt;
       const spanEndDt = win.activeEnd;
@@ -7878,7 +7784,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       };
 
       if (activeSubviewId === 'daily_classic') {
-        // ---- 子样式 0：经典热力图（左起 52 周 × 7 行年度网格） ----
         const dailyShell = doc.createElement('div');
         dailyShell.className = 'om-hm-daily-shell';
         dailyShell.setAttribute('data-om-v-daily-classic', 'true');
@@ -8024,7 +7929,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         });
         renderDayDetailInPlace();
       } else if (activeSubviewId === 'daily_2') {
-        // ---- 子样式 B：近四月日历 ----
         const endMonthAnchor = new Date(win.activeEnd.getFullYear(), win.activeEnd.getMonth(), 1);
         const months4 = [];
         let max4Tok = 0;
@@ -8259,7 +8163,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         });
         renderDayDetailInPlace();
       } else {
-        // ---- 子样式 A：热力矩阵 + 微柱（默认） ----
         const topBar = doc.createElement('div');
         topBar.className = 'om-v-topbar';
         const tbLeft = doc.createElement('div');
@@ -8284,7 +8187,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const colCount = 19;
         const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
-        // 聚焦模式下预留 1~2 周右侧未来虚线框或自然收尾，保证当周完整 7 格
         const gridStartMonday = omHmAddDays(endWeekMonday, -(colCount - 1) * 7);
         const cols = [];
         let lastM = -1;
@@ -8482,7 +8384,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_1');
 
-        // 委托事件（兼容直接 fire(grid, 'mouseover', { target: cell }) 的测试契约，且按日去重避免同格重复重建横幅）
         let lastD1HoverKey = null;
         const onD1CellHover = (ev) => {
           const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
@@ -8519,7 +8420,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         bodyRow.appendChild(gridArea);
         panel.appendChild(bodyRow);
 
-        // 底部逐日真实线性高度振幅微柱（活跃跨度最近最多 90 天，防止超长年份过密）
         const microDays = spanDays.length > 90 ? spanDays.slice(spanDays.length - 90) : spanDays;
         const microWrap = doc.createElement('div');
         microWrap.className = 'om-v-micro-wrap';
@@ -8627,7 +8527,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         renderDayDetailInPlace();
       }
     } else if (st.range === 'week') {
-      // ===== 档位 2：每周（2 套子样式：周横向进度榜 / 权重光谱+16周跑道） =====
       const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
       const weeks16 = [];
       let maxWeekTok = 0;
@@ -8787,7 +8686,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       };
 
       if (activeSubviewId === 'weekly_2') {
-        // ---- 子样式 B：权重光谱 + 16周跑道 ----
         const panel = doc.createElement('div');
         panel.className = 'om-v-panel';
         panel.setAttribute('data-om-hm-weekly', 'true');
@@ -8941,7 +8839,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }));
         renderWeekDetailCard(selWkObj);
       } else {
-        // ---- 子样式 A：周横向进度榜（默认，倒序展示最近 10 周） ----
         const rows10 = weeks16.slice(-10).reverse();
         const maxRowTok = Math.max(isQuota ? 0.01 : 1, ...rows10.map(r => r.total));
         const listEl = doc.createElement('div');
@@ -8962,7 +8859,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           row.setAttribute('data-active-days', String(wk.activeDays));
           row.setAttribute('data-selected', st.selectedWeekStart === wk.startKey ? 'true' : 'false');
 
-          // 区域 1：周次 + 起止短日期
           const col1 = doc.createElement('div');
           col1.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
           const wCode = doc.createElement('span');
@@ -8974,7 +8870,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           col1.appendChild(wCode);
           col1.appendChild(wRng);
 
-          // 区域 2：内嵌周一~周日 7 枚热力小方格（峰值日内嵌 ★）
           const col2 = doc.createElement('div');
           col2.className = 'om-v-w1-days';
           for (const d of wk.days) {
@@ -8998,7 +8893,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             col2.appendChild(c);
           }
 
-          // 区域 3：#1f1f24 底槽比例流光进度条 + 周环比涨跌幅
           const col3 = doc.createElement('div');
           col3.className = 'om-v-w1-track-wrap';
           const track = doc.createElement('div');
@@ -9015,7 +8909,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           col3.appendChild(track);
           col3.appendChild(wowEl);
 
-          // 区域 4：右对齐周累计值及活跃天数
           const col4 = doc.createElement('div');
           col4.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
           const tokEl = doc.createElement('div');
@@ -9062,7 +8955,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         renderWeekDetailCard(selWkObj);
       }
     } else if (st.range === 'month') {
-      // ===== 档位 3：每月（三态月度视图：脉冲波形 / 周际山脊 / 月相刻盘） =====
       const isMonthNarrow = stageW < 560;
       const monthAccentInfo = omHmResolveMonthAccent(effectiveScale, getSlotCustomValue('monthAccent'), containerEl, wrap, isLight);
       const accentColor = monthAccentInfo.color;
@@ -9148,7 +9040,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       shell.setAttribute('data-month-total', String(monthStats.totalTokens));
       if (isQuota) shell.setAttribute('data-month-observed', String(monthStats.observedCount));
 
-      // 3.1 紧凑月度专属控制栏（仅在「每月」显示）
       const toolbar = doc.createElement('div');
       toolbar.className = 'om-hm-month-toolbar';
       toolbar.setAttribute('data-om-hm-month-toolbar', 'true');
@@ -9261,8 +9152,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       toolbar.appendChild(tbRight);
       shell.appendChild(toolbar);
 
-      // Keep the quota calendar and its unobserved markers even before the first
-      // snapshot. The sampling banner explains the gap. Token keeps its empty state.
       const isMonthEmpty = !isQuota && monthStats.totalTokens <= 0;
       if (isMonthEmpty) {
         const emptyBox = doc.createElement('div');
@@ -9306,7 +9195,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           syncSelectionInPlace(null);
         });
 
-        // 指针交互会话级几何缓存：mStage / svg / tooltip 尺寸仅首次进入测量，scroll / resize 时失效，零逐帧回流
         const winRef = typeof window !== 'undefined' ? window : null;
         const mGeom = {
           dirty: true,
@@ -9554,7 +9442,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         };
 
         if (st.monthView === 'pulse') {
-          // ----- 子视图 1：脉冲波形 -----
           const W = isMonthNarrow ? 500 : 716;
           const H = isMonthNarrow ? 226 : 244;
           const pad = { top: 26, right: isMonthNarrow ? 56 : 64, bottom: 28, left: 14 };
@@ -9573,7 +9460,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             y: yOfVal(d.tokens || 0)
           }));
 
-          // In quota mode, break spline subpaths across unobserved days (never plot missing as 0).
           const lineRuns = [];
           if (isQuota) {
             let run = [];
@@ -9660,7 +9546,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           defs.appendChild(lg);
           svg.appendChild(defs);
 
-          // 参考刻度线
           for (const tk of scaleCtx.ticks) {
             const ty = baseY - tk.norm * (plotH - 8);
             const gLine = createSvgNode('line');
@@ -9681,7 +9566,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(tLbl);
           }
 
-          // 已过实线基线 & 未来虚线基线
           const elapsedBase = createSvgNode('line');
           elapsedBase.setAttribute('x1', String(pad.left));
           elapsedBase.setAttribute('y1', baseY.toFixed(1));
@@ -9705,7 +9589,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(fLine);
           }
 
-          // 月日均虚线
           if (monthStats.dailyAvg > 0) {
             const avgY = yOfVal(monthStats.dailyAvg);
             const avgLine = createSvgNode('line');
@@ -9742,7 +9625,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(avgBadgeG);
           }
 
-          // 面积填充与主描边（仅覆盖已观测/已过日）
           if (areaPath) {
             const areaEl = createSvgNode('path');
             areaEl.setAttribute('d', areaPath);
@@ -9762,7 +9644,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(strokeEl);
           }
 
-          // 叠加累计线
           if (st.monthShowCumulative && cumPath && cumPts.length) {
             const cumLineEl = createSvgNode('path');
             cumLineEl.setAttribute('d', cumPath);
@@ -9785,7 +9666,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(cDot);
           }
 
-          // 逐日脉冲杆与节点
           monthDays.forEach((d, idx) => {
             const cx = xOf(idx);
             if (d.isFuture) {
@@ -9838,7 +9718,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(dot);
           });
 
-          // 今日呼吸信标（仅在当月渲染）
           const todayIdx = monthDays.findIndex(d => d.isToday);
           if (todayIdx >= 0) {
             const tx = xOf(todayIdx);
@@ -9901,7 +9780,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             svg.appendChild(todayG);
           }
 
-          // 动态悬停十字准线
           const chG = createSvgNode('g');
           chG.style.opacity = '0';
           chG.style.pointerEvents = 'none';
@@ -9931,7 +9809,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           chG.appendChild(chDot);
           svg.appendChild(chG);
 
-          // X 轴日期刻度
           const xLabelSet = new Set([1, 5, 10, 15, 20, 25, monthDays.length]);
           monthDays.forEach((d, idx) => {
             if (!xLabelSet.has(d.day)) return;
@@ -10011,7 +9888,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             if (!mGeom.rafId) mGeom.rafId = raf(flush);
           });
 
-          // 逐日交互命中列
           monthDays.forEach((d, idx) => {
             const cx = xOf(idx);
             const hit = createSvgNode('rect');
@@ -10070,7 +9946,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
           }
         } else if (st.monthView === 'ridgeline') {
-          // ----- 子视图 2：周际山脊 -----
           const weeks = omHmGroupDaysIntoWeeks(monthDays, st.monthAlignMonSun, isQuota);
           const maxWeekTotal = Math.max(isQuota ? 0.01 : 1, ...weeks.map(w => w.total));
           let latestElapsedIdx = weeks.length - 1;
@@ -10110,7 +9985,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           svg.setAttribute('role', 'img');
           svg.setAttribute('aria-label', omHmMonthT(st.lang, 'profile.month.viewRidgeline'));
 
-          // 垂直列参考线与星期表头
           xHeaders.forEach((lbl, cIdx) => {
             const x = colX(cIdx);
             const gLine = createSvgNode('line');
@@ -10176,7 +10050,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             bLine.setAttribute('stroke-width', '1');
             grp.appendChild(bLine);
 
-            // Split into contiguous observed runs so unobserved gaps break splines.
             const ridgeRuns = [];
             let curRun = [];
             let lastElapsedSlotIdx = -1;
@@ -10267,7 +10140,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               grp.appendChild(fLine);
             }
 
-            // 节点与点击命中区
             w.slots.forEach((d, cIdx) => {
               if (!d) return;
               const cx = colX(cIdx);
@@ -10336,7 +10208,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               grp.appendChild(hit);
             });
 
-            // 左侧周编号与日期范围
             const leftG = createSvgNode('g');
             leftG.setAttribute('transform', `translate(6, ${baseY.toFixed(1)})`);
             if (w.hasToday) {
@@ -10365,7 +10236,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             leftG.appendChild(wRangeTxt);
             grp.appendChild(leftG);
 
-            // 右侧周总额与迷你占比条（窄宽 < 560px 仅留周总额）
             const rightG = createSvgNode('g');
             rightG.setAttribute('transform', `translate(${(plotRight + 10).toFixed(1)}, ${baseY.toFixed(1)})`);
             if (w.isAllFuture) {
@@ -10535,7 +10405,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             focusRidge(initEntry.wIdx, initEntry.dayObj, initEntry.cx, initEntry.cy, false);
           }
         } else {
-          // ----- 子视图 3：月相刻盘 -----
           const size = 296;
           const cx = size / 2;
           const cy = size / 2;
@@ -10726,7 +10595,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           dialLeft.appendChild(dialWrap);
           dialLayout.appendChild(dialLeft);
 
-          // 右侧：高峰时段分布 + Top 3 峰值日
           const dialPanel = doc.createElement('div');
           dialPanel.className = 'om-hm-m-dial-panel';
 
@@ -11012,7 +10880,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         shell.appendChild(mStage);
 
-        // 3.3 紧凑底部图例与量级包络标识
         const mLegBar = doc.createElement('div');
         mLegBar.className = 'om-hm-m-legend-bar';
         const mLegLeft = doc.createElement('div');
@@ -11059,7 +10926,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         renderDayDetailInPlace();
       }
     } else if (st.range === 'year') {
-      // ===== 档位 4：今年（2 套子样式：光谱天平+活跃季度三联舱 / 四季度 Bento 预测） =====
       const thisYear = win.today.getFullYear();
       const thisMonth = win.today.getMonth();
       const monthsData = [];
@@ -11175,7 +11041,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         ? qm.formatTotal(v, est, hasObs)
         : omHmShortTok(v);
 
-      // 计算当前进行中月份的斜纹月底预测（Token 按近30日活跃均速；Quota 按近30日已观测日均速，不含未观测日）
       const curMonthObj = monthsData.find(m => m.isCurrent) || null;
       let curMonthRemDays = 0;
       let projectedRemainTok = 0;
@@ -11216,7 +11081,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
       const projectedYearTok = yearTotalTok + projectedRemainTok;
 
-      // 动态识别活跃季度（总量最高的季度；全 0 时选今日所在季度）
       const quarters = [0, 1, 2, 3].map((qi) => {
         const qMonths = monthsData.slice(qi * 3, qi * 3 + 3);
         const qTok = qMonths.reduce((s, x) => s + x.tokens, 0);
@@ -11330,7 +11194,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       yearContainer.setAttribute('data-year-total', String(yearTotalTok));
 
       if (activeSubviewId === 'yearly_2') {
-        // ---- 子样式 B：四季度 Bento 预测 ----
         yearContainer.setAttribute('data-om-v-yearly-bento', 'true');
         const grid = doc.createElement('div');
         grid.className = 'om-v-y2-grid';
@@ -11546,7 +11409,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           onClear: st.selectedMonthKey ? () => { st.selectedMonthKey = null; notifyNavState(); renderAll(); } : null
         }));
       } else {
-        // ---- 子样式 A：光谱天平 + 活跃季度三联舱（默认） ----
         yearContainer.setAttribute('data-om-v-yearly-trio', 'true');
         const topPanel = doc.createElement('div');
         topPanel.className = 'om-v-panel';
@@ -11583,7 +11445,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         spec.className = 'om-v-spectrum';
         spec.style.height = '32px';
 
-        // 将前置连续零用量月浓缩为一个左侧锚点块
         let firstActiveMIdx = monthsData.findIndex(m => m.tokens > 0);
         if (firstActiveMIdx === -1) firstActiveMIdx = 12;
         const hasLeadZero = firstActiveMIdx > 0;
@@ -11657,7 +11518,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         topPanel.appendChild(spec);
         yearContainer.appendChild(topPanel);
 
-        // 下方三联深度对比舱（展示当前活跃季度 3 个月）
         const trio = doc.createElement('div');
         trio.className = 'om-v-y1-trio';
         const maxWeekInTrio = Math.max(isQuota ? 0.01 : 1, ...activeQuarter.months.flatMap(m => m.fiveWeeks.map(fw => fw.tokens)));
@@ -11771,7 +11631,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       stageEl.appendChild(yearContainer);
       renderYearMonthDetail();
     } else if (st.range === 'all') {
-      // ===== 档位 5：累计总量（4 套子样式：对数贡献光谱 / 里程碑阶梯 / 多维切片光谱仪 / 强度分仓） =====
       const startKey = omHmFormatYmd(win.winStart);
       const endKey = omHmFormatYmd(win.activeEnd);
       const summary = isQuota
@@ -11801,7 +11660,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       rootEl.setAttribute('data-total-days', String(summary.totalDays));
       rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
 
-      // 构建带真实费用与色阶的逐日活跃跨度序列
       let runCum = 0;
       const spanEntries = summary.dailyEntries.map((de, idx) => {
         const fullRec = ensureDayRecord(de.date);
@@ -11843,7 +11701,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       };
 
       if (activeSubviewId === 'cum_2') {
-        // ---- 子样式 B：里程碑阶梯 ----
         rootEl.setAttribute('data-om-v-cum-milestones', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
@@ -11954,7 +11811,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           rootEl.appendChild(grid);
 
-          // 中部：下一目标关口通关光谱条
           const remainToNext = Math.max(0, nextTarget - summary.intervalTotal);
           const donePct = nextTarget > 0 ? ((summary.intervalTotal / nextTarget) * 100).toFixed(1) : '100.0';
           const recent7 = spanEntries.slice(-7);
@@ -12030,7 +11886,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }));
         }
       } else if (activeSubviewId === 'cum_3') {
-        // ---- 子样式 C：多维切片光谱仪 ----
         rootEl.setAttribute('data-om-v-cum-slicer', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
@@ -12074,7 +11929,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           topBar.appendChild(dimSeg);
           rootEl.appendChild(topBar);
 
-          // 按所选维度基于真实账本计算切片
           const totalRef = Math.max(isQuota ? 0.0001 : 1, summary.intervalTotal);
           let slices = [];
           if (isQuota) {
@@ -12276,7 +12130,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             seg.title = `${sl.name}: ${fmtCShort(sl.tokens)} (${sl.pct})`;
             const baseLabel = sl.name.split(':')[0];
             const fullText = `${baseLabel} · ${sl.pct}`;
-            // 按实际文案视觉字符宽估算（中文算 1.8，英文算 1），防止 15% 左右窄段硬塞长模型名被左右裁切
             let visualUnits = 0;
             for (const ch of fullText) visualUnits += /[\u4e00-\u9fa5]/.test(ch) ? 1.8 : 1;
             const segLabel = doc.createElement('span');
@@ -12324,7 +12177,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }
           panel.appendChild(cardsGrid);
 
-          // 下半区：双层累计水位轨
           const waterDays = spanEntries.length > 90 ? spanEntries.slice(spanEntries.length - 90) : spanEntries;
           const lockedDay = (st.cumWaterLockedDate && waterDays.find(d => d.date === st.cumWaterLockedDate))
             || waterDays[waterDays.length - 1];
@@ -12423,7 +12275,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           rootEl.appendChild(bannerSlot);
         }
       } else if (activeSubviewId === 'cum_4') {
-        // ---- 子样式 D：四档强度分仓（与统一热力色阶阈值配置实时对齐） ----
         rootEl.setAttribute('data-om-v-cum-buckets', 'true');
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
@@ -12568,7 +12419,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           tracksPanel.className = 'om-v-panel';
           tracksPanel.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
 
-          // 轨道一：单日降序帕累托光谱
           const t1Box = doc.createElement('div');
           const t1Lbl = doc.createElement('div');
           t1Lbl.className = 'om-v-micro-hdr';
@@ -12611,7 +12461,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           t1Box.appendChild(paretoBar);
           tracksPanel.appendChild(t1Box);
 
-          // 轨道二：自然日时间分布矩阵
           const t2Days = spanEntries.length > 90 ? spanEntries.slice(spanEntries.length - 90) : spanEntries;
           const t2Box = doc.createElement('div');
           const t2Lbl = doc.createElement('div');
@@ -12708,8 +12557,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           }));
         }
       } else {
-        // ---- 子样式 A：对数贡献光谱（默认，保留现款精髓并补齐定位到今天与重置峰值） ----
-        // 5.1 顶部专属摘要行
+
         const headRow = doc.createElement('div');
         headRow.className = 'om-hm-cum-head';
         const headLeft = doc.createElement('div');
@@ -12749,7 +12597,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         headRow.appendChild(headCost);
         rootEl.appendChild(headRow);
 
-        // 5.2 量级尺（Token: 10M..100B；Quota: 10% – 100% (1w) – 500% – 2000% – 10000%）
         const rulerCard = doc.createElement('div');
         rulerCard.className = 'om-hm-cum-ruler-card';
         rulerCard.setAttribute('data-om-hm-cum-ruler', 'true');
@@ -12815,7 +12662,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         rulerCard.appendChild(rulerWrap);
         rootEl.appendChild(rulerCard);
 
-        // 5.3 空态或比例时间带
         if (summary.intervalTotal <= 0) {
           renderCumEmpty();
         } else {
@@ -13043,7 +12889,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           stripSection.appendChild(axisRow);
           rootEl.appendChild(stripSection);
 
-          // 5.4 选中日明细栏（含「定位到今天」与「重置峰值」以及「定位到每天」）
           const peakSeg = summary.segments.reduce((best, cur) => (cur.tokens > (best?.tokens || -1) ? cur : best), summary.segments[0]);
           const todaySeg = summary.segments.find(s => s.endDate === win.todayKey || s.startDate === win.todayKey) || summary.segments[summary.segments.length - 1];
           const displaySeg = (st.cumLockedKey && summary.segments.find(s => s.key === st.cumLockedKey)) || peakSeg || todaySeg;
@@ -13177,10 +13022,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     frag.appendChild(stageEl);
 
-    // 2.5 周额度说明与整周等效 Token 估算折叠卡（位于主舞台与区间汇总之间，不遮挡底部汇总与色阶抽屉）
     activity?.renderFooterExtras?.(frag, st.range, activeSubviewId, win.todayKey);
 
-    // 3. 区间汇总栏（Token：区间合计 / 预估费用 / 折合每天 / 活跃日均；Quota：累计周额度 / 活跃已观测 / 观测日均 / 活跃日均）
     const sumBar = doc.createElement('div');
     sumBar.className = 'om-hm-summary-bar';
     sumBar.setAttribute('data-om-hm-summary', 'true');
@@ -13215,7 +13058,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     }
     frag.appendChild(sumBar);
 
-    // 4. 底部交互提示 + 5 档图例 + 色阶自定义入口
     const foot = doc.createElement('div');
     foot.className = 'om-hm-footer';
     const footLeft = doc.createElement('div');
@@ -13404,7 +13246,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       frag.appendChild(foot);
     }
 
-    // 5. 热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
     if (st.paletteOpen) {
       const presetMap = getActivePresetMap();
       const activePresetName = getCurrentPresetName();
@@ -13413,7 +13254,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       editor.className = 'om-hm-palette-editor';
       editor.setAttribute('data-om-hm-palette-editor', 'true');
 
-      // 5.0 每月三视图专属主色行（默认跟随热力色阶，也支持独立选色）
       if (st.range === 'month') {
         const monthCustomVal = getSlotCustomValue('monthAccent');
         const monthEffInfo = omHmResolveMonthAccent(effectiveScale, monthCustomVal, containerEl, wrap, isLight);
@@ -13487,7 +13327,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         editor.appendChild(mColorBar);
       }
 
-      // 5.1 五套预设色阶条（紫、黄、绿、蓝、红）
       const presetBar = doc.createElement('div');
       presetBar.className = 'om-hm-preset-bar';
       const presetLbl = doc.createElement('span');
@@ -13536,7 +13375,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       presetBar.appendChild(presetGroup);
       editor.appendChild(presetBar);
 
-      // 5.1b 分档基准控制条（Token：分位/绝对 M-unit；Quota：固定 5/15/25% / 相对分位 / 自定义百分比）
       if (isQuota) {
         activity.renderPaletteThresholdBar(editor, win.todayKey, {
           copy,
@@ -13552,7 +13390,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         });
       }
 
-      // 5.2 五档逐格独立自定义网格 + 整组恢复按钮
       const lvlBar = doc.createElement('div');
       lvlBar.className = 'om-hm-lvl-custom-bar';
       const lvlHdr = doc.createElement('div');
@@ -13651,7 +13488,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       lvlBar.appendChild(lvlGrid);
       editor.appendChild(lvlBar);
 
-      // 5.3 「少 / 多」两端自动插值行
       const endpointGrid = doc.createElement('div');
       endpointGrid.className = 'om-hm-endpoint-grid';
       endpointGrid.setAttribute('data-om-hm-endpoints', 'true');
@@ -13716,7 +13552,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       frag.appendChild(editor);
     }
 
-    // 6. 明细槽位（每天/每月：当日明细；每周：周 7 日明细；今年：月度明细）
     frag.appendChild(detailSlot);
 
     const computeClassicDefaultScroll = (el, ratio) => {
@@ -13746,9 +13581,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     if (isClassicDay) {
       stageEl.setAttribute('data-om-scroll-anchor', scrollAnchor);
       stageEl.setAttribute('data-om-scroll-ratio', todayRatio.toFixed(4));
-      // Keep the user's manual scroll position across mode changes. On initial paint,
-      // anchor trailing windows at the right edge and left-aligned first-year windows
-      // so today stays visible without scrolling active data off-screen or exposing future blanks.
+
       if (previousScroll != null && previousAnchor === scrollAnchor) {
         stageEl.scrollLeft = previousScroll;
       } else if (stageEl.scrollWidth) {
@@ -13759,7 +13592,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     }
   }
 
-  // 容器宽度变化时响应式重绘（适配窄窗 <560px 与 <460px、每月三视图、今年 SVG 气泡宽度）
   if (typeof ResizeObserver === 'function') {
     try {
       st.resizeObserver = new ResizeObserver(() => {
@@ -13796,7 +13628,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     } catch { }
   }
 
-  // 键盘 Esc 解除月度视图锁定日期
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const onMonthKeydown = (ev) => {
       if (st.disposed) return;
@@ -13844,15 +13675,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const next = omHmValidThresholdConfig(raw);
     if (!next) return false;
     if (omHmSameThresholds(st.heatThresholdConfig, next)) {
-      // A previous offline write can be retried without another edit or
-      // broadcast. Peers and in-flight acknowledgements never trigger a retry.
+
       if (persist && omHmThresholdSaveFailed && !omHmSavingThresholds
           && omHmEditedThresholds && omHmSameThresholds(omHmEditedThresholds, next)) {
         void omHmPersistThresholds(next);
       }
       return false;
     }
-    // Commit before broadcasting so the source ignores its own event.
     st.heatThresholdConfig = next;
     if (persist) omHmPublishThresholds(getHeatThresholdConfig(), true);
     return true;
@@ -13869,7 +13698,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   function setHeatThresholdConfig(nextCfg) {
     if (st.disposed) return null;
-    // The public controller also accepts a mode-only update.
     const config = nextCfg && !Object.prototype.hasOwnProperty.call(nextCfg, 'thresholdsM')
       ? { mode: nextCfg.mode, thresholdsM: st.heatThresholdConfig.thresholdsM } : nextCfg;
     if (acceptThresholdConfig(config, true)) renderAll();

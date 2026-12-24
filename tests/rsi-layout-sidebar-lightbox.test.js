@@ -258,23 +258,18 @@ function createEventTargetWin() {
   };
 }
 
-// ============================================================================
-// 1. 侧边栏异常宽度巡检自动复位 + 拖拽手柄 pointercancel/lostpointercapture/blur 释放锁
-// ============================================================================
 test('1. 右侧侧边栏异常宽度自动复位兜底、安全窄宽启动策略与拖拽手柄三态防死锁', () => {
   const fsp = require('../src/renderer/full-session-panel.js');
   assert.equal(typeof fsp.sanitizeAndRecoverSidebarWidth, 'function');
   assert.equal(typeof fsp.resolveCompactToFullSafeWidth, 'function');
   assert.equal(typeof fsp.createSidebarResizerGuard, 'function');
 
-  // 异常值自动复位到 380~420px 安全默认窄宽
   for (const bad of [NaN, undefined, null, '', 0, -100, 120, 339, 1000, 1400]) {
     const res = fsp.sanitizeAndRecoverSidebarWidth(bad, 1280);
     assert.equal(res.recovered, true, `输入 ${String(bad)} 必须触发自动复位`);
     assert.ok(res.width >= 380 && res.width <= 420, `复位宽度应在 380~420px，实际 ${res.width}`);
   }
 
-  // 正常边界内宽度保持原值
   const okMin = fsp.sanitizeAndRecoverSidebarWidth(340, 1280);
   assert.equal(okMin.recovered, false);
   assert.equal(okMin.width, 340);
@@ -283,18 +278,15 @@ test('1. 右侧侧边栏异常宽度自动复位兜底、安全窄宽启动策�
   assert.equal(okMax.recovered, false);
   assert.equal(okMax.width, 960);
 
-  // 超出 viewportWidth - 320px 触发复位
   const overMax = fsp.sanitizeAndRecoverSidebarWidth(961, 1280);
   assert.equal(overMax.recovered, true);
   assert.equal(overMax.reason, 'exceeds_viewport_cap');
   assert.equal(overMax.width, 400);
 
-  // 精简切完整安全窄宽策略
   assert.equal(fsp.resolveCompactToFullSafeWidth(1280, NaN), 400);
   assert.equal(fsp.resolveCompactToFullSafeWidth(1280, 780), 400);
   assert.equal(fsp.resolveCompactToFullSafeWidth(1280, 390), 390);
 
-  // 拖拽手柄防死锁守卫：pointercancel / lostpointercapture / blur 必须释放锁
   const win = createEventTargetWin();
   const resizer = createMockElement('div', { id: 'dock-aux-resizer' });
   const panelEl = createMockElement('section', { id: 'panel' });
@@ -332,7 +324,6 @@ test('1. 右侧侧边栏异常宽度自动复位兜底、安全窄宽启动策�
   assert.deepEqual(resizer._releasedPointerIds, [11, 12, 13]);
   guard.dispose();
 
-  // CSS 与 HTML 热区加宽至 10px、置于顶层且不遮挡顶栏标签页胶囊
   const css = readText('src/renderer/styles.css');
   const html = readText('src/renderer/template.html');
   assert.match(css, /\.dock-aux-resizer,\s*\.dock-aux-inner-resizer\s*\{[\s\S]*?left:\s*-5px;[\s\S]*?width:\s*10px;[\s\S]*?z-index:\s*2147483645\s*!important;/);
@@ -341,21 +332,16 @@ test('1. 右侧侧边栏异常宽度自动复位兜底、安全窄宽启动策�
   assert.match(html, /id="dock-aux-resizer"[^>]*data-resizer-hit-width="10"/);
 });
 
-// ============================================================================
-// 2. 窄宽（340~460px）第 1 卡 2 列 / 1 列断点、标题零截断与第 10 卡命令审计单次空状态
-// ============================================================================
 test('2. 窄宽 2 列/1 列断点、卡片标题防截断与命令审计双重空状态彻底去重', () => {
   const fsp = require('../src/renderer/full-session-panel.js');
   assert.equal(typeof fsp.resolveOverviewKpiCols, 'function');
 
-  // 纯函数断点验证
   assert.equal(fsp.resolveOverviewKpiCols('C', 280), 1);
   assert.equal(fsp.resolveOverviewKpiCols('S', 380), 2);
   assert.equal(fsp.resolveOverviewKpiCols('L', 459), 2);
   assert.equal(fsp.resolveOverviewKpiCols('S', 460), 3);
   assert.equal(fsp.resolveOverviewKpiCols('M', 600), 6);
 
-  // 实挂 mountCard01 验证 DOM 中的 data-kpi-cols 与 --cols 在 380px / 280px / 500px 切换正确
   const origDoc = globalThis.document;
   const origWin = globalThis.window;
   const mockBody = createMockElement('body');
@@ -396,18 +382,15 @@ test('2. 窄宽 2 列/1 列断点、卡片标题防截断与命令审计双重�
     assert.match(inner01.innerHTML, /data-kpi-cols="2"/, '380px 窄宽必须自动变为 2 列');
     assert.match(inner01.innerHTML, /--cols:2;--rows:3/, '6 个指标 2 列应对应 3 行');
 
-    // 缩至 280px 极窄自动变 1 列
     h01.resize(280, 256);
     assert.match(inner01.innerHTML, /data-kpi-cols="1"/, '280px 极窄必须变为 1 列');
     assert.match(inner01.innerHTML, /--cols:1;--rows:6/);
 
-    // 拉宽至 500px 恢复 3 列
     h01.resize(500, 256);
     assert.match(inner01.innerHTML, /data-kpi-cols="3"/, '500px 应恢复 3 列');
     assert.match(inner01.innerHTML, /--cols:3;--rows:2/);
     h01.destroy?.();
 
-    // 实挂 mountCard10 验证空命令仅渲染单一干净空状态（不渲染空表头和第二次重复提示）
     const card10El = createMockElement('div', { id: 'fsp-card-command-audit' });
     const emptyMsg = '当前会话尚未执行任何终端命令';
     const h10 = packC.mountCard10(card10El, { commands: [] }, {
@@ -421,7 +404,6 @@ test('2. 窄宽 2 列/1 列断点、卡片标题防截断与命令审计双重�
     assert.equal(/<thead\b/i.test(card10El.innerHTML), false, '无命令空态不得渲染多余空表头');
     assert.equal(/data-testid="fsp-cmd-single-empty"/.test(card10El.innerHTML), true, '应渲染单一干净空状态面板');
 
-    // 有命令时正常渲染窄宽 3 列表格
     h10.update({
       commands: [
         { id: 'c1', command: 'npm test', status: 'completed', exitCode: 0, durationSec: 1.2, stepIndex: 3, reqNum: 1 }
@@ -436,16 +418,12 @@ test('2. 窄宽 2 列/1 列断点、卡片标题防截断与命令审计双重�
     globalThis.window = origWin;
   }
 
-  // CSS 标题防截断与命令审计 5 视图按钮条平滑横滑断言
   const css = readText('src/renderer/styles.css');
   assert.match(css, /\.fsp-card \.hd > :is\(\.st, \.st-t, \.st-ttl, h2\)[\s\S]*?flex-shrink:\s*0\s*!important;[\s\S]*?white-space:\s*nowrap\s*!important;/);
   assert.match(css, /#fsp-card-command-audit \.vz-bar\s*\{[\s\S]*?overflow-x:\s*auto;/);
   assert.match(css, /#fsp-card-command-audit \.fsp-cmd-empty-state\s*\{/);
 });
 
-// ============================================================================
-// 3. 20 次完整 <-> 精简切换右侧占位零残留
-// ============================================================================
 test('3. 20 次完整 <-> 精简往复切换后右侧停靠占位 100% 彻底清零无黑屏死区', () => {
   const fsp = require('../src/renderer/full-session-panel.js');
   assert.equal(typeof fsp.clearHostDockedRightOccupancy, 'function');
@@ -463,7 +441,6 @@ test('3. 20 次完整 <-> 精简往复切换后右侧停靠占位 100% 彻底清
   };
 
   for (let round = 1; round <= 20; round++) {
-    // 模拟切入完整模式：施加右侧停靠类、CSS 变量、宿主主容器挤压样式与停靠槽
     bodyEl.classList.add('ag-panel-docked-right', 'ag-aux-docked');
     htmlEl.style.setProperty('--ag-docked-width', '420px');
     bodyEl.style.marginRight = '420px';
@@ -478,7 +455,6 @@ test('3. 20 次完整 <-> 精简往复切换后右侧停靠占位 100% 彻底清
     pinnedDockEl.style.display = 'flex';
     hostEl.setAttribute('data-display-mode', 'full');
 
-    // 切回精简模式并触发清理
     hostEl.setAttribute('data-display-mode', 'compact');
     const res = fsp.clearHostDockedRightOccupancy(doc, hostEl);
 
@@ -497,13 +473,9 @@ test('3. 20 次完整 <-> 精简往复切换后右侧停靠占位 100% 彻底清
   assert.match(css, /:host\(\[data-display-mode="compact"\]:not\(\[data-compact-full-overlay="true"\]\):not\(\[data-studio-stage-overlay="true"\]\)\)\s*\{[\s\S]*?--ag-docked-width:\s*0px\s*!important;/);
 });
 
-// ============================================================================
-// 4. 图片灯箱三段式固定骨架与切换 2000x1396 -> 814x308 图片底部栏 0px 零位移
-// ============================================================================
 test('4. 图片灯箱锁死全屏三段式骨架，切换 2000x1396 到 814x308 图片底部缩略图栏 0px 零位移', () => {
   const lbSrc = readText('src/renderer/media-lightbox.js');
 
-  // 静态三段式 CSS 骨架校验
   assert.match(lbSrc, /\[data-stage\]\s*\{[\s\S]*?flex:1 1 0%;\s*min-height:0;\s*width:100%;\s*height:100%;\s*overflow:hidden;[\s\S]*?display:flex;\s*align-items:center;\s*justify-content:center;/);
   assert.match(lbSrc, /\[data-stage\] > img, \[data-stage\] > video\s*\{[\s\S]*?max-width:100%;\s*max-height:100%;\s*object-fit:contain;/);
   assert.match(lbSrc, /header\s*\{[\s\S]*?flex:0 0 auto;\s*min-height:50px;/);
@@ -511,7 +483,6 @@ test('4. 图片灯箱锁死全屏三段式骨架，切换 2000x1396 到 814x308 
   assert.match(lbSrc, /\.ag-lb-dock\s*\{[\s\S]*?flex:0 0 auto;\s*width:100%;/);
   assert.match(lbSrc, /footer\s*\{[\s\S]*?min-height:46px;/);
 
-  // 运行时切图零抖动与三段式坐标计算验证（2000x1396 -> loading -> 814x308）
   const origDoc = globalThis.document;
   const origWin = globalThis.window;
   const origOption = globalThis.Option;
@@ -559,14 +530,12 @@ test('4. 图片灯箱锁死全屏三段式骨架，切换 2000x1396 到 814x308 
     delete require.cache[require.resolve('../src/renderer/media-lightbox.js')];
     require('../src/renderer/media-lightbox.js');
     const lbMod = globalThis.__AG_MEDIA_LIGHTBOX__ || globalThis.AGMediaLightbox;
-    // 通过已导出的 install/open 或 createDialog 行为校验：若未直接导出 createDialog，直接验证切图稳定逻辑
     assert.match(lbSrc, /function unload\(keepChromeStable = false\)/);
     assert.match(lbSrc, /unload\(true\);/);
     assert.match(lbSrc, /if \(keepChromeStable\)\s*\{\s*nav\.hidden = false;\s*setNavLoadingState\(true\);/);
 
-    // 模拟固定全屏三段式 Flex 布局几何引擎验证不同尺寸图片切换底部栏 y 坐标
     const computeThreeTierGeometry = (dialogH, headerH, filmstripH, dockH, navHidden, imgNaturalW, imgNaturalH) => {
-      const effectiveDockH = navHidden ? 24 : dockH; // 若 nav 被隐藏导致 footer 坍缩，dock 高度会骤降
+      const effectiveDockH = navHidden ? 24 : dockH;
       const stageH = Math.max(0, dialogH - headerH - filmstripH - effectiveDockH);
       const scale = Math.min(1, 1360 / imgNaturalW, stageH / imgNaturalH);
       const renderedImgH = Math.round(imgNaturalH * scale);
@@ -592,9 +561,6 @@ test('4. 图片灯箱锁死全屏三段式骨架，切换 2000x1396 到 814x308 
   }
 });
 
-// ============================================================================
-// 5. 左栏会话列表 Ctrl+1~5 防挤压与修饰键失焦残留自愈
-// ============================================================================
 test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，失焦或无 Ctrl 指针活动时自动派发 ControlLeft keyup 自愈', () => {
   const quickPin = require('../src/renderer/sidebar-quick-pin.js');
   const styleText = quickPin.buildQuickPinStyleSheet();
@@ -624,11 +590,9 @@ test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，�
   const ctrl = quickPin.createSidebarQuickPinController({ document: doc, window: win });
   ctrl.start();
 
-  // 按住 Ctrl 移动鼠标时不误触发释放
   win.dispatchEvent({ type: 'pointermove', ctrlKey: true, metaKey: false });
   assert.equal(win.dispatched.filter((e) => e.type === 'keyup').length, 0);
 
-  // 松开 Ctrl 后鼠标移动（模拟截图工具吞掉 keyup 后回到界面）：自动派发 ControlLeft keyup
   win.dispatchEvent({ type: 'pointermove', ctrlKey: false, metaKey: false });
   const keyups1 = win.dispatched.filter((e) => e.type === 'keyup');
   assert.equal(keyups1.length, 1);
@@ -636,13 +600,11 @@ test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，�
   assert.equal(keyups1[0].code, 'ControlLeft');
   assert.equal(keyups1[0].bubbles, true);
 
-  // 窗口失焦 blur 强制自愈一次
   win.dispatchEvent({ type: 'blur' });
   const keyups2 = win.dispatched.filter((e) => e.type === 'keyup');
   assert.equal(keyups2.length, 2);
   assert.equal(keyups2[1].code, 'ControlLeft');
 
-  // 徽标消失后不再多余派发
   badge.hidden = true;
   win.dispatchEvent({ type: 'blur' });
   assert.equal(win.dispatched.filter((e) => e.type === 'keyup').length, 2);
@@ -650,9 +612,6 @@ test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，�
   ctrl.dispose();
 });
 
-// ============================================================================
-// 6. 右上角窗口控制区安全禁区避让 + 底部状态栏/本次请求行宽屏防截断
-// ============================================================================
 test('6. 悬浮球自动避让右上角窗口控制区（right<140 && top<56）与底部状态栏宽屏防截断', () => {
   const orb = require('../src/renderer/orb-positioning.js');
   assert.equal(typeof orb.avoidTopRightWindowControls, 'function');
@@ -662,25 +621,20 @@ test('6. 悬浮球自动避让右上角窗口控制区（right<140 && top<56）�
   const vh = 800;
   const size = 46;
 
-  // 右上角禁区内坐标自动下移避让至 top >= 56
   const c1 = orb.clampOrbCoord({ x: 1220, y: 12 }, vw, vh, size);
   assert.ok(c1.y >= 56 || (vw - (c1.x + size)) >= 140, `坐标 (${c1.x},${c1.y}) 必须避开右上角控制禁区`);
   assert.equal(c1.y, 56);
 
-  // 磁吸靠右上角同样禁止侵入窗口控制区
   const snapTopRight = orb.computeEdgeSnapCoord({ x: 1200, y: 48 }, vw, vh, { orbSize: size, mode: 'magnet' });
   assert.ok(snapTopRight.y >= 56 || (vw - (snapTopRight.x + size)) >= 140, '靠右磁吸不得落入右上角关闭按钮禁区');
 
-  // 非右上角区域（左侧顶部）不受影响，保持 minY = 48
   const leftTop = orb.clampOrbCoord({ x: 20, y: 10 }, vw, vh, size);
   assert.equal(leftTop.y, 48);
 
-  // 极小视口（48x48）保持四边严格合法不越界
   const tiny = orb.clampOrbCoord({ x: 40, y: 0 }, 48, 48, size);
   assert.ok(tiny.x >= 0 && tiny.x <= 2);
   assert.ok(tiny.y >= 0 && tiny.y <= 2);
 
-  // 底部双行状态栏与回复下方「本次请求」行放开宽屏无谓截断
   const css = readText('src/renderer/styles.css');
   assert.match(css, /\.csb-daily-pill \.csb-text\s*\{[\s\S]*?max-width:\s*none;/);
   assert.match(css, /#csb-group-context #csb-context-text\s*\{[\s\S]*?max-width:\s*none;/);

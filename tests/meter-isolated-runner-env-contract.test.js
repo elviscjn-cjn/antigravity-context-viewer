@@ -47,7 +47,6 @@ test('buildConsistentSandboxEnv 同步对齐 Windows 沙盒全部核心路径变
   assert.equal(sandboxEnv.XDG_DATA_HOME, `${MOCK_WIN_SANDBOX}\\AppData\\Local\\share`);
   assert.equal(sandboxEnv.CUSTOM_KEEP, 'ok');
 
-  // 确认 Windows Path/PATH 合并后仅保留规范 PATH 且包含原有系统目录
   assert.equal('Path' in sandboxEnv, false);
   assert.equal(sandboxEnv.PATH, 'D:\\mock-tools\\bin;C:\\Windows\\System32;C:\\Program Files\\nodejs');
 
@@ -120,7 +119,6 @@ test('assertSandboxEnvNoSplitBrain 拦截缺失变量、USERPROFILE/HOME 不一�
     platform: 'win32'
   });
 
-  // 1. 缺失 LOCALAPPDATA
   const missingLocal = { ...validEnv };
   delete missingLocal.LOCALAPPDATA;
   assert.throws(
@@ -128,7 +126,6 @@ test('assertSandboxEnvNoSplitBrain 拦截缺失变量、USERPROFILE/HOME 不一�
     { code: 'ERR_SANDBOX_ENV_SPLIT_BRAIN' }
   );
 
-  // 2. USERPROFILE 与 HOME 不一致
   assert.throws(
     () => assertSandboxEnvNoSplitBrain(
       { ...validEnv, HOME: 'D:\\mock-sandbox\\other-home' },
@@ -138,7 +135,6 @@ test('assertSandboxEnvNoSplitBrain 拦截缺失变量、USERPROFILE/HOME 不一�
     { code: 'ERR_SANDBOX_ENV_SPLIT_BRAIN' }
   );
 
-  // 3. 沙盒根目录直接等于真实宿主目录
   assert.throws(
     () => buildConsistentSandboxEnv(MOCK_WIN_REAL_HOME, {}, {
       realUserProfile: MOCK_WIN_REAL_HOME,
@@ -147,7 +143,6 @@ test('assertSandboxEnvNoSplitBrain 拦截缺失变量、USERPROFILE/HOME 不一�
     { code: 'ERR_SANDBOX_ENV_REAL_HOST' }
   );
 
-  // 4. LOCALAPPDATA 逃逸到未受控目录
   assert.throws(
     () => assertSandboxEnvNoSplitBrain(
       { ...validEnv, LOCALAPPDATA: 'E:\\unmanaged-dir\\AppData\\Local' },
@@ -157,7 +152,6 @@ test('assertSandboxEnvNoSplitBrain 拦截缺失变量、USERPROFILE/HOME 不一�
     { code: 'ERR_SANDBOX_ENV_OUT_OF_SANDBOX' }
   );
 
-  // 5. 大小写重复键（同时含 LOCALAPPDATA 与 LocalAppData）
   assert.throws(
     () => assertSandboxEnvNoSplitBrain(
       { ...validEnv, LocalAppData: `${MOCK_WIN_REAL_HOME}\\AppData\\Local` },
@@ -183,7 +177,6 @@ test('buildConsistentSandboxEnv 支持受控临时目录白名单、局部受控
   assert.equal(winEnvWithTempWhitelist.TEMP, controlledTemp);
   assert.equal(winEnvWithTempWhitelist.GIT_SSH_COMMAND, 'ssh -i /mock/key -o IdentitiesOnly=yes');
 
-  // 即使配置了临时目录白名单，LOCALAPPDATA 仍不允许脱离沙盒根目录
   assert.throws(
     () => buildConsistentSandboxEnv(MOCK_WIN_SANDBOX, {}, {
       realUserProfile: MOCK_WIN_REAL_HOME,
@@ -194,7 +187,6 @@ test('buildConsistentSandboxEnv 支持受控临时目录白名单、局部受控
     { code: 'ERR_SANDBOX_ENV_OUT_OF_SANDBOX' }
   );
 
-  // POSIX 路径正反向契约
   const posixEnv = buildConsistentSandboxEnv(
     MOCK_POSIX_SANDBOX,
     { PATH: '/usr/bin:/bin', HOME: MOCK_POSIX_REAL_HOME, USERPROFILE: MOCK_POSIX_REAL_HOME },

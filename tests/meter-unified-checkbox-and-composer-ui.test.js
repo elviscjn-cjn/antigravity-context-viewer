@@ -214,7 +214,6 @@ test('1. 社区直通提交工作台 CSS 100% 对齐原生深碳/纯白设计语
   assert.ok(modalSliceStart >= 0, 'buildQuickPortalCss 必须包含 .acv-qsm-backdrop 样式段');
   const modalCss = css.slice(modalSliceStart);
 
-  // 1a. 深碳/纯白表面、宿主字体继承与零 backdrop-filter 模糊
   assert.match(modalCss, /--acv-qsm-bg:\s*var\(--ag-panel-card,\s*#18181b\)/, '深色弹窗主底色必须对齐原生深碳 #18181b');
   assert.match(modalCss, /--acv-qsm-input-bg:\s*rgba\(255,\s*255,\s*255,\s*0\.035\)/, '深色内凹输入框必须采用 rgba(255,255,255,0.035)');
   assert.match(modalCss, /--acv-qsm-border:\s*rgba\(255,\s*255,\s*255,\s*0\.09\)/, '深色极细边框必须采用 rgba(255,255,255,0.09)');
@@ -223,19 +222,16 @@ test('1. 社区直通提交工作台 CSS 100% 对齐原生深碳/纯白设计语
   assert.doesNotMatch(modalCss, /backdrop-filter:\s*blur\(/, '必须移除拖慢帧率的 backdrop-filter: blur');
   assert.doesNotMatch(modalCss, /#131820|#181b21/i, '严禁残留偏青蓝冷灰底色 #131820 / #181b21');
 
-  // 浅色模式纯白底色与 #f4f4f5 内凹区
   assert.match(modalCss, /--acv-qsm-bg:\s*#ffffff/, '浅色模式主底色必须为清爽纯白 #ffffff');
   assert.match(modalCss, /--acv-qsm-input-bg:\s*#f4f4f5/, '浅色模式内凹区必须为 #f4f4f5');
   assert.match(modalCss, /--acv-qsm-border:\s*rgba\(0,\s*0,\s*0,\s*0\.10\)/, '浅色模式边框必须为 rgba(0,0,0,0.10)');
 
-  // 1b. 彻底移除旧版刺眼墨绿/亮蓝硬编码强调框变量
   assert.doesNotMatch(
     modalCss,
     /--acv-qsm-accent-pr\b|--acv-qsm-accent-issue\b/,
     '工作台模态框不得再使用旧版刺眼大面积绿框/亮蓝框变量'
   );
 
-  // 1c. 状态横幅保持克制中性微边卡片 + 6px 状态绿点，不再整条刷绿
   assert.match(modalCss, /\.acv-qsm-status-dot\s*\{[\s\S]*?width:\s*6px;[\s\S]*?height:\s*6px;/, '状态横幅必须包含左侧 6px 状态圆点');
   assert.match(
     modalCss,
@@ -243,7 +239,6 @@ test('1. 社区直通提交工作台 CSS 100% 对齐原生深碳/纯白设计语
     '已连接状态条必须保持克制中性微边底色，严禁整条刷成墨绿底'
   );
 
-  // 1d. 主/次操作按钮高质感实心与同高 8px 圆角中性微边
   assert.match(modalCss, /--acv-qsm-primary-bg:\s*#ececef/, '深色主提交按钮必须采用高质感浅亮实心 #ececef');
   assert.match(modalCss, /--acv-qsm-primary-fg:\s*#141417/, '深色主提交按钮文字必须采用高对比深碳 #141417');
   assert.match(modalCss, /--acv-qsm-btn-bg:\s*rgba\(255,\s*255,\s*255,\s*0\.04\)/, '次操作按钮背景必须采用 rgba(255,255,255,0.04)');
@@ -255,7 +250,6 @@ test('1. 社区直通提交工作台 CSS 100% 对齐原生深碳/纯白设计语
     '次操作按钮必须统一为同高 34px、8px 圆角'
   );
 
-  // 1e. 定制原生级圆角复选框（appearance: none + 15x15 + 4px 圆角 + 140ms 过渡 + 单色矢量勾）与外层 label user-select: none
   assert.match(
     modalCss,
     /\.acv-qsm-checkbox-label\s*\{[\s\S]*?cursor:\s*pointer;[\s\S]*?user-select:\s*none;[\s\S]*?-webkit-user-select:\s*none;/,
@@ -268,7 +262,6 @@ test('1. 社区直通提交工作台 CSS 100% 对齐原生深碳/纯白设计语
   );
   assert.match(modalCss, /--acv-qsm-chk-tick-svg:\s*url\("data:image\/svg\+xml,/, '选中态必须使用精致单色矢量 SVG 对勾');
 
-  // 1f. textarea 窄细暗色滚动条与隐藏默认刺眼灰白三角块
   assert.match(modalCss, /\.acv-qsm-textarea\s*\{[\s\S]*?scrollbar-width:\s*thin;/, 'textarea 必须定制窄细滚动条');
   assert.match(modalCss, /\.acv-qsm-textarea::-webkit-resizer\s*\{[\s\S]*?background-color:\s*transparent;/, 'textarea 必须隐藏刺眼的系统灰白默认 resizer 块');
 });
@@ -287,7 +280,6 @@ test('2. 顶部 [提意见 · Issue | 加功能 · PR] 单槽轨道接入 attach
     ctrl.open('issue');
     await new Promise((r) => setTimeout(r, 15));
 
-    // 自包含样式表已自动注入 document.head
     const injectedStyle = doc.getElementById('acv-quick-issue-pr-portal-doc-style');
     assert.ok(injectedStyle, '打开内嵌工作台时应确保宿主 document.head 挂载样式表');
 
@@ -309,18 +301,15 @@ test('2. 顶部 [提意见 · Issue | 加功能 · PR] 单槽轨道接入 attach
     tabPr.offsetLeft = 263;
     tabPr.offsetTop = 3;
 
-    // 鼠标指针悬停至 PR 页签 -> hoverPill 实时追随到索引 1
     tablist.dispatchEvent('pointerover', { target: tabPr });
     assert.equal(hoverPill.getAttribute('data-hover-active'), 'true');
     assert.equal(hoverPill.getAttribute('data-hover-index'), '1');
     assert.equal(hoverPill.style.transform, 'translate3d(263px, 3px, 0)');
 
-    // 鼠标移出轨道 -> hoverPill 消隐
     tablist.dispatchEvent('pointerleave', { target: tablist });
     assert.equal(hoverPill.getAttribute('data-hover-active'), 'false');
     assert.equal(hoverPill.style.opacity, '0');
 
-    // 点击切换到 PR 页签 -> activePill 平滑切换到索引 1，且复选框与状态绿点挂载完整
     tabPr.click();
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(ctrl.getActiveTab(), 'pr');
@@ -351,25 +340,21 @@ test('3. 全项目清零浏览器裸原生复选框与单选框：所有样式�
   const composerDraftsSrc = fs.readFileSync(path.join(RENDERER_DIR, 'composer-drafts.js'), 'utf8');
   const portalSrc = fs.readFileSync(path.join(RENDERER_DIR, 'quick-issue-pr-portal.js'), 'utf8');
 
-  // 3a. 主面板 styles.css 必须同时提供全局 input[type="checkbox"] 与 input[type="radio"] 的 appearance: none 定制基线
   assert.match(stylesCss, /input\[type="checkbox"\]\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(stylesCss, /input\[type="radio"\]\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(stylesCss, /\.ctx-speed-rank-check\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(stylesCss, /\.dock-aux-autofold-check input\s*\{[\s\S]{0,120}?appearance:\s*none;/);
 
-  // 3b. 公共交互层 ui-feedback.js 必须覆盖 #acv-quick-submit-modal 并提供零优先级 checkbox/radio 兜底基线
   assert.ok(uiFeedbackSrc.includes("'#acv-quick-submit-modal '"), 'ui-feedback LIGHT_SCOPES 应覆盖 #acv-quick-submit-modal');
   assert.match(uiFeedbackSrc, /:where\(\$\{scopePrefix\}input\[type="checkbox"\][\s\S]*?appearance:\s*none;/);
   assert.match(uiFeedbackSrc, /:where\(\$\{scopePrefix\}input\[type="radio"\]\)/);
 
-  // 3c. 各独立 Shadow DOM / 浮层模块（设置页、账号页、会话导出、草稿附件恢复、社区提交工作台）均彻底清除裸复选框
   assert.match(settingsUiSrc, /:where\(input\[type="checkbox"\]:not\(\.ag-ac-autoswitch-toggle\)\)[\s\S]*?appearance:\s*none;/);
   assert.match(hostSettingsSrc, /\.ag-ac-autoswitch-toggle\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(sessionExportSrc, /\.ag-se-chk input\[type="checkbox"\],\s*\.ag-se-radio input\[type="radio"\]\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(composerDraftsSrc, /\.ag-cd-files input\[type="checkbox"\]\s*\{[\s\S]{0,120}?appearance:\s*none;/);
   assert.match(portalSrc, /\.acv-qsm-backdrop input\[type="checkbox"\],\s*\.acv-qsm-checkbox\s*\{[\s\S]{0,120}?appearance:\s*none;/);
 
-  // 3d. 扫描全项目 src/renderer/：任何包含 accent-color 的规则只允许用于 input[type="range"] / 音量进度滑条，绝不允许残留裸 checkbox/radio accent-color
   const files = fs.readdirSync(RENDERER_DIR).filter((f) => /\.(?:js|css|html)$/.test(f));
   for (const fname of files) {
     const content = fs.readFileSync(path.join(RENDERER_DIR, fname), 'utf8');

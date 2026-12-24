@@ -10,10 +10,6 @@ const core = require('../lib/meter-core');
 const { savePluginSettings, getPluginSettings } = require('../lib/meter-collector');
 const redesign = require('../src/renderer/plan-page-redesign');
 
-/**
- * 构建轻量但完整的富 DOM 模拟环境，支持 classList、attributes、innerHTML 解析、
- * querySelector/querySelectorAll、focus 追踪、requestAnimationFrame 与 prefers-reduced-motion。
- */
 function createRichTestDom(options = {}) {
   const elementsById = new Map();
   let focusedEl = null;
@@ -26,7 +22,6 @@ function createRichTestDom(options = {}) {
     parent.children.length = 0;
     const raw = String(html || '');
     if (!raw.trim()) return;
-    // 轻量级 HTML 结构解析器：支持嵌套标签、属性、文本与 SVG 保留
     const stack = [parent];
     const tokenRe = /<(\/)?([a-zA-Z0-9-]+)([^>]*?)(\/)?>|([^<]+)/g;
     let m;
@@ -271,7 +266,6 @@ function createRichTestDom(options = {}) {
   const rootShadow = createEl('div', 'mock-shadow-root');
   rootShadow.getElementById = (id) => elementsById.get(id) || null;
 
-  // 预建套餐页 DOM 骨架
   for (const id of [
     'plan-summary-bar',
     'plan-summary-text',
@@ -392,15 +386,11 @@ function createRichTestDom(options = {}) {
   };
 }
 
-// ============================================================================
-// 1. 全球 105+ 国家/地区目录、7 大洲分组、纯内联 SVG 圆形国旗与搜索
-// ============================================================================
 test('1. 全球 105+ 国家/地区目录、纯内联 SVG 圆形国旗缓存与搜索过滤', () => {
   assert.ok(redesign.PLAN_REGION_CATALOG.length >= 101, `至少包含 AUTO + 100 国家/地区，当前 ${redesign.PLAN_REGION_CATALOG.length}`);
   assert.equal(redesign.PLAN_REGION_CATALOG[0].code, 'AUTO');
   assert.deepEqual(redesign.GROUP_ORDER, ['all', 'hot', 'asia', 'europe', 'americas', 'oceania', 'mea']);
 
-  // 纯内联 SVG 圆形国旗，严禁系统 Emoji 国旗或外部图片 URL
   for (const code of ['AUTO', 'US', 'TW', 'TR', 'JP', 'KR', 'GB', 'DE', 'FR', 'BR', 'AU', 'NG', 'ZA', 'IS']) {
     const svg1 = redesign.renderRegionFlagSvg(code, 22);
     const svg2 = redesign.renderRegionFlagSvg(code, 22);
@@ -410,15 +400,11 @@ test('1. 全球 105+ 国家/地区目录、纯内联 SVG 圆形国旗缓存与�
     assert.equal(/[\u{1F1E6}-\u{1F1FF}]/u.test(svg1), false, `${code} SVG 严禁系统 Emoji 国旗`);
   }
 
-  // 校验不混入原型假数据（如 jpchen0319 或 $249.99）
   const modSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'plan-page-redesign.js'), 'utf8');
   assert.equal(/jpchen0319/i.test(modSrc), false, '不得包含原型个人假邮箱');
   assert.equal(/249\.99/.test(modSrc), false, '不得把原型假价格 $249.99 当真实价表');
 });
 
-// ============================================================================
-// 2. 四档套餐材质映射、白金/彩金 3 预设、未定档 Ultra 待选态与 CSS 校验
-// ============================================================================
 test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）与未定档 Ultra 待选态', () => {
   const dom = createRichTestDom();
   let statePlan = core.resolveEffectivePlanStatus(
@@ -448,7 +434,6 @@ test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）�
     }
   });
 
-  // 初始：自动识别 Ultra 但未知具体档位 -> 保留待选，不套 Pro $19.99
   const initialMeta = ctrl.syncPlanRedesignUi(statePlan);
   assert.equal(initialMeta.specKey, 'ultra');
   assert.equal(initialMeta.isUnsplitUltra, true);
@@ -456,7 +441,6 @@ test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）�
   assert.equal(dom.elementsById.get('plan-mult-val').textContent, '5x–20x 待选');
   assert.equal(statePlan.actualPricePaid, null);
 
-  // 逐档切换验证：free -> pro -> ultra_5x -> ultra_20x
   const cases = [
     ['free', 'free', 'FREE', '0.2x'],
     ['pro', 'pro', 'PRO', '1x'],
@@ -475,12 +459,10 @@ test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）�
     assert.equal(dom.elementsById.get('plan-mult-val').textContent, expectedMult);
   }
 
-  // 切换白金预设与彩金预设
   ctrl.setPrefs({ platinumPreset: 'pt950', goldPreset: 'neon' }, { persist: false });
   assert.equal(dom.elementsById.get('plan-detail-card').getAttribute('data-platinum-preset'), 'pt950');
   assert.equal(dom.elementsById.get('plan-detail-card').getAttribute('data-gold-preset'), 'neon');
 
-  // 检查样式包含 18K 暖白金 5 段拉丝渐变、118deg 斜向细纹、浅色白金字色与 20x 彩金双主题
   const css = redesign.buildPlanRedesignCss();
   assert.match(css, /linear-gradient\(125deg,\s*#fffdf7 0%,\s*#f3ede2 26%,\s*#ddd2be 50%,\s*#b6a892 76%,\s*#7c705f 100%\)/i);
   assert.match(css, /repeating-linear-gradient\(118deg/);
@@ -490,9 +472,6 @@ test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）�
   ctrl.destroy();
 });
 
-// ============================================================================
-// 3. 右上角价格胶囊三种 60fps 动效（slot / focus / count）与 reduced-motion 静默直切
-// ============================================================================
 test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 prefers-reduced-motion', () => {
   const dom = createRichTestDom();
   const animator = redesign.createPriceCapsuleAnimator({ win: dom.win, doc: dom.doc });
@@ -501,7 +480,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   const priceCnyEl = dom.elementsById.get('plan-summary-price-cny');
   const deltaEl = dom.elementsById.get('plan-summary-price-delta');
 
-  // 首次初始化直出
   const r0 = animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '$', num: 19.99, cycle: '/月', cnyText: '· ≈ ¥134.3 CNY', cnyNum: 134.3,
@@ -511,7 +489,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   assert.equal(r0.mode, 'direct');
   assert.equal(priceValEl.textContent, '$19.99/月');
 
-  // 1) slot 滚轮老虎机（涨价 -> is-rise + +¥ 差价浮标 + slot-reel）
   const r1 = animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '$', num: 99.99, cycle: '/月', cnyText: '· ≈ ¥671.9 CNY', cnyNum: 671.9,
@@ -527,7 +504,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   assert.match(deltaEl.textContent, /^\+¥/);
   assert.ok(deltaEl.classList.contains('is-active'));
 
-  // 2) focus 对焦虚化（跌价 -> is-drop + -¥ 差价浮标 + focus-stage）
   const r2 = animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '¥', num: 2900, cycle: '/月', cnyText: '· ≈ ¥123.3 CNY', cnyNum: 123.3,
@@ -540,7 +516,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   assert.ok(priceValEl.querySelector('.ag-pt-focus-stage'), 'focus 模式必须渲染对焦虚化舞台');
   assert.match(deltaEl.textContent, /^-¥/);
 
-  // 3) count 数字计数（rAF 三次缓出插值，Free 0 元平滑无 NaN）
   const r3 = animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '¥', num: 0, cycle: '/月', cnyText: '· 免费', cnyNum: 0,
@@ -552,7 +527,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   assert.equal(priceValEl.textContent, '¥0/月');
   assert.equal(priceValEl.textContent.includes('NaN'), false, 'Free 0 元态严禁出现 NaN');
 
-  // 4) prefers-reduced-motion: reduce -> 静默直切，无动画类
   dom.win.setReducedMotion(true);
   const r4 = animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
@@ -568,9 +542,6 @@ test('3. 价格胶囊三种动效（slot / focus / count）、差价浮标与 pr
   animator.reset();
 });
 
-// ============================================================================
-// 4. 三个 3D 滚轮交互（鼠标、键盘、确认、取消、焦点返回、防裁切、跨区解耦与互斥）
-// ============================================================================
 test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口防裁切、跨区解耦与下拉互斥', () => {
   const dom = createRichTestDom({ innerWidth: 420, innerHeight: 500 });
   const events = { account: null, country: null, currency: null, closedDropdowns: 0 };
@@ -588,7 +559,6 @@ test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口
     }
   );
 
-  // 把触发器放到靠右下角，验证视口边缘防裁切夹紧
   const countryTrig = dom.elementsById.get('direct-region-trigger');
   countryTrig._rect = { left: 360, top: 440, right: 410, bottom: 476, width: 50, height: 36 };
   const accTrig = dom.elementsById.get('direct-country-trigger');
@@ -607,24 +577,20 @@ test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口
     onSelectBillingCurrency: (curCode) => { events.currency = curCode; }
   });
 
-  // 初始跨区徽标校验（TW 账号 + TR 订阅国家 -> 显示跨区独立徽标）
   ctrl.syncPlanRedesignUi(statePlan);
   assert.equal(dom.elementsById.get('plan-cross-region-pill').classList.contains('is-hidden'), false);
   assert.match(dom.elementsById.get('plan-cross-region-pill').textContent, /跨区独立/);
   assert.equal(dom.elementsById.get('plan-indep-currency-pill').classList.contains('is-hidden'), true);
 
-  // 打开「账号所在地区」滚轮：搜索 JP -> ArrowDown/Enter 确认 -> 焦点返回 accTrig
   const accWheel = ctrl.openWheel('account', accTrig);
   assert.ok(accWheel);
   assert.ok(events.closedDropdowns >= 1, '打开滚轮时必须关闭互斥套餐下拉');
   assert.match(accWheel.pillEl.textContent, /账号归属独立/);
 
-  // 键盘 Escape 取消，焦点必须返回原触发器
   accWheel.vpEl.dispatch('keydown', { key: 'Escape' });
   assert.equal(ctrl.getActiveWheel(), null);
   assert.equal(dom.getFocused(), accTrig, '按 Escape 取消后焦点必须返回账号地区触发器');
 
-  // 再次打开账号地区滚轮，搜索 JP 并按 Enter 确认
   const accWheel2 = ctrl.openWheel('account', accTrig);
   accWheel2.qEl.value = 'JP';
   accWheel2.qEl.dispatch('input', { target: { value: 'JP' } });
@@ -634,7 +600,6 @@ test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口
   assert.equal(events.account, 'JP 日本');
   assert.equal(dom.getFocused(), accTrig, '按 Enter 确认后焦点必须返回原触发器');
 
-  // 打开「订阅国家」滚轮，校验视口边缘防裁切夹紧 + 滚轮物理与键盘 ArrowDown
   const subWheel = ctrl.openWheel('country', countryTrig);
   assert.ok(subWheel);
   const overlayEl = dom.rootShadow.querySelector('[data-plan-wheel-overlay="country"]');
@@ -649,18 +614,15 @@ test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口
   assert.equal(Math.round(subWheel.pos), beforeIdx + 1, 'ArrowDown 应下移一项');
   subWheel.vpEl.dispatch('keydown', { key: 'ArrowUp' });
   assert.equal(Math.round(subWheel.pos), beforeIdx, 'ArrowUp 应上移一项');
-  // 鼠标滚轮驱动速度与箭头倾角
   subWheel.vpEl.dispatch('wheel', { deltaY: 120 });
   assert.ok(subWheel.vel > 0, '鼠标滚轮应产生滚动初速度');
   subWheel.renderFrame();
   assert.ok(subWheel.pillEl.classList.contains('is-scrolling'), '滚动期间底部预览胶囊应进入虚化态');
 
-  // 点取消按钮，焦点返回订阅国家触发器
   subWheel.cancelEl.click();
   assert.equal(ctrl.getActiveWheel(), null);
   assert.equal(dom.getFocused(), countryTrig, '点取消按钮后焦点必须返回原触发器');
 
-  // 打开「订阅币种」滚轮：不含 AUTO 且去重币种，搜索 USD 并确认
   const curTrig = dom.elementsById.get('direct-currency-trigger');
   const curWheel = ctrl.openWheel('currency', curTrig);
   assert.equal(curWheel.items.some((x) => x.code === 'AUTO'), false, '订阅币种滚轮不得包含 AUTO');
@@ -674,18 +636,12 @@ test('4. 三个 3D 滚轮：键盘导航、确认/取消、焦点返回、视口
   ctrl.destroy();
 });
 
-// ============================================================================
-// 5. 原 TXT 四个边界 Bug 闭环专项测试
-// ============================================================================
 test('5. 原 TXT 四个边界闭环：独立币种切套餐换算 / 行内编辑清理 / 打开滚轮同步刷新 / Free 0 元态', () => {
-  // --- 边界 1：独立币种切套餐金额不错乱 ---
-  // 土耳其订阅国家 (TR, 主币种 TRY) + 独立币种 USD，切换 Pro -> Ultra 5x -> Ultra 20x
+
   const trProUsd = redesign.calcPlanPriceForCountryAndCurrency(core, 'TR 土耳其', 'USD', 'pro');
   const trU5Usd = redesign.calcPlanPriceForCountryAndCurrency(core, 'TR 土耳其', 'USD', 'ultra_5x');
   const trU20Usd = redesign.calcPlanPriceForCountryAndCurrency(core, 'TR 土耳其', 'USD', 'ultra_20x');
 
-  // 验证真实二维矩阵 TR: pro=869.99 TRY, ultra_5x=4749.99 TRY, ultra_20x=8999.99 TRY
-  // 按 meter-core 真实汇率换算成 USD，绝不能把 4749.99 或 8999.99 硬塞成 $4749.99！
   assert.equal(trProUsd.isIndependentCurrency, true);
   assert.equal(trProUsd.currency, 'USD');
   assert.ok(trProUsd.amount > 10 && trProUsd.amount < 30, `TR Pro 换算 USD 应约 $17.22，实际 ${trProUsd.amount}`);
@@ -693,7 +649,6 @@ test('5. 原 TXT 四个边界闭环：独立币种切套餐换算 / 行内编辑
   assert.ok(trU20Usd.amount > 150 && trU20Usd.amount < 210, `TR Ultra 20x 换算 USD 应约 $178.12，实际 ${trU20Usd.amount}`);
   assert.notEqual(trU5Usd.amount, 4749.99, '严禁把 TRY 原数值硬塞进 USD');
 
-  // --- 边界 2：内联编辑态中途切套餐安全清理残留 input ---
   const dom = createRichTestDom();
   let statePlan = core.resolveEffectivePlanStatus(
     { status: 'identified', tierKey: 'pro', tierName: 'Google AI Pro', email: 'edge@example.com' },
@@ -733,27 +688,21 @@ test('5. 原 TXT 四个边界闭环：独立币种切套餐换算 / 行内编辑
   ctrl.syncPlanRedesignUi(statePlan);
   assert.equal(dom.elementsById.get('p-det-price').classList.contains('is-editable'), true);
 
-  // 进入行内编辑态
   assert.equal(ctrl.beginInlinePriceEdit(), true);
   assert.equal(ctrl.isInlineEditing(), true);
   assert.ok(dom.elementsById.get('p-det-price').querySelector('input'), '应出现行内编辑 input');
 
-  // 处于编辑态时直接切换套餐 -> 必须强制清理残留 input
   ctrl.setTier('ultra_5x');
   assert.equal(ctrl.isInlineEditing(), false);
   assert.equal(dom.elementsById.get('p-det-price').querySelector('input'), null, '切套餐后必须清理残留行内编辑 input');
 
-  // --- 边界 3：3D 滚轮打开态切套餐，底部悬浮预览胶囊立即按新套餐重算刷新 ---
   const wheel = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
   assert.ok(wheel);
-  // 当前为 JP + ultra_5x -> ¥14,500/月
   assert.match(wheel.pillEl.textContent, /14,500/);
-  // 在滚轮保持打开的情况下切换套餐为 ultra_20x -> 立即刷新为 ¥32,000/月
   ctrl.setTier('ultra_20x');
   assert.ok(ctrl.getActiveWheel(), '切套餐不应破坏或漏刷已打开滚轮胶囊');
   assert.match(wheel.pillEl.textContent, /32,000/, '滚轮打开态切套餐必须立即刷新底部胶囊价格');
 
-  // --- 边界 4：Free 档 0 元态平滑展示不 NaN ---
   ctrl.setTier('free');
   assert.match(wheel.pillEl.textContent, /¥0\/月/);
   assert.match(wheel.pillEl.textContent, /免费基础档/);
@@ -767,9 +716,6 @@ test('5. 原 TXT 四个边界闭环：独立币种切套餐换算 / 行内编辑
   ctrl.destroy();
 });
 
-// ============================================================================
-// 6. zh-CN / zh-TW / en 三语文案完整性与零中英文括号校验
-// ============================================================================
 test('6. zh-CN / zh-TW / en 三语文案完整且零中英文括号，英文无残留汉字', () => {
   const langs = ['zh-CN', 'zh-TW', 'en'];
   const baseKeys = Object.keys(redesign.PLAN_REDESIGN_I18N['zh-CN']).sort();
@@ -797,9 +743,6 @@ test('6. zh-CN / zh-TW / en 三语文案完整且零中英文括号，英文无�
   }
 });
 
-// ============================================================================
-// 7. 跨区/独立币种持久化保存与重启恢复校验（独立临时目录隔离）
-// ============================================================================
 test('7. 跨区与独立币种保存及刷新/重启恢复一致性（独立临时 agDir）', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-plan-redesign-persist-'));
   try {
@@ -832,7 +775,6 @@ test('7. 跨区与独立币种保存及刷新/重启恢复一致性（独立临�
     assert.equal(loaded.customPlan.subscriptionCurrency, 'USD');
     assert.equal(loaded.customPlan.planTierOverride, 'ultra_5x');
 
-    // 重新解析生效套餐状态（模拟刷新恢复）
     const restored = core.resolveEffectivePlanStatus(
       { status: 'identified', tierKey: 'ultra', tierName: 'Google AI Ultra', email },
       loaded.customPlan,
@@ -849,9 +791,6 @@ test('7. 跨区与独立币种保存及刷新/重启恢复一致性（独立临�
   }
 });
 
-// ============================================================================
-// 8. 指针拖拽惯性、行内实付 Enter 保存 / Escape 取消与套餐下拉独立币种元数据
-// ============================================================================
 test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉实时换算元数据', () => {
   const dom = createRichTestDom();
   let statePlan = core.resolveEffectivePlanStatus(
@@ -883,7 +822,6 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   });
   ctrl.syncPlanRedesignUi(statePlan);
 
-  // 1) 行内实付编辑：Escape 取消不保存
   assert.equal(ctrl.beginInlinePriceEdit(), true);
   const inp1 = dom.elementsById.get('p-det-price').querySelector('input');
   assert.ok(inp1);
@@ -892,7 +830,6 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   assert.equal(savedAmounts.length, 0, '按 Escape 取消不得保存输入值');
   assert.equal(ctrl.isInlineEditing(), false);
 
-  // 2) 行内实付编辑：Enter 确认保存
   assert.equal(ctrl.beginInlinePriceEdit(), true);
   const inp2 = dom.elementsById.get('p-det-price').querySelector('input');
   inp2.value = '15.25';
@@ -900,7 +837,6 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   assert.deepEqual(savedAmounts, [15.25], '按 Enter 必须保存新的自定义实付金额');
   assert.equal(ctrl.isInlineEditing(), false);
 
-  // 3) 滚轮指针拖拽惯性与点击非中心项平滑滚动居中
   const wheel = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
   const startPos = wheel.pos;
   wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 180, clientY: 200, pointerId: 1 });
@@ -910,7 +846,6 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   wheel.vpEl.dispatch('pointerup', { pointerId: 1 });
   assert.equal(wheel.dotEl.classList.contains('is-visible'), false, '释放拖拽应隐藏触控圆点');
 
-  // 4) 自定义高精度套餐下拉选项元数据（TR 订阅国家 + USD 独立币种）
   const optFree = redesign.buildTierOptionDisplayMeta('free', statePlan, core, 'zh-CN');
   const optPro = redesign.buildTierOptionDisplayMeta('pro', statePlan, core, 'zh-CN');
   const optU5 = redesign.buildTierOptionDisplayMeta('ultra_5x', statePlan, core, 'zh-CN');
@@ -931,11 +866,7 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   ctrl.destroy();
 });
 
-// ============================================================================
-// 9. 公共接线端到端校验：全局去钻石、meter-core 独立币种切套餐换算与 collector 偏好恢复
-// ============================================================================
 test('9. 公共接线端到端：全局去钻石图标、meter-core 独立币种换算与 collector 外观偏好持久化恢复', () => {
-  // 1) 全局去钻石图标核验（template.html / i18n.js / 全部 17 个 locales/*.json）
   const tplSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8');
   assert.equal(tplSrc.includes('\uD83D\uDC8E'), false, 'template.html 严禁残留钻石图标');
@@ -946,7 +877,6 @@ test('9. 公共接线端到端：全局去钻石图标、meter-core 独立币种
     assert.equal(raw.includes('\uD83D\uDC8E'), false, `locales/${lf} 严禁残留钻石图标`);
   }
 
-  // 2) meter-core.js 独立币种切套餐金额按汇率正确换算（TR 土耳其 + 独立 USD）
   const liveUltra = { status: 'identified', tierKey: 'ultra', tierName: 'Google AI Ultra', email: 'indep@example.invalid' };
   const effU5 = core.resolveEffectivePlanStatus(liveUltra, {
     planTierOverride: 'ultra_5x',
@@ -976,7 +906,6 @@ test('9. 公共接线端到端：全局去钻石图标、meter-core 独立币种
   assert.equal(effU20.priceSource, 'preset_converted');
   assert.ok(effU20.actualPricePaid > 150 && effU20.actualPricePaid < 210, `TR ultra_20x 独立 USD 应约 $178.12，实际 ${effU20.actualPricePaid}`);
 
-  // 3) collector 偏好字段持久化与非法值清洗
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-plan-prefs-persist-'));
   try {
     const email = 'prefs_restore@example.invalid';
@@ -1011,9 +940,6 @@ test('9. 公共接线端到端：全局去钻石图标、meter-core 独立币种
   }
 });
 
-// ============================================================================
-// 10. 构建后 meter-renderer.js 沙箱端到端：四档联动、跨区解耦与独立币种切换
-// ============================================================================
 test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦与独立币种切换', async () => {
   const builtRenderer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   assert.ok(builtRenderer.includes('createPlanPageRedesignController'), '构建产物必须注入 plan-page-redesign 模块');
@@ -1073,7 +999,6 @@ test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦�
   assert.ok(api && typeof api.setPlanTier === 'function', '渲染器必须暴露 setPlanTier');
   assert.ok(api.getPlanRedesignCtrl(), '渲染器必须初始化 planPageRedesignCtrl');
 
-  // 初始化：TR 土耳其订阅 + TW 台湾账号 + Ultra 待选
   api.setTokenHistoryForTest({
     summary: { grandTotalTokens: 1000, todayTokens: 100 },
     rawPlanStatus: {
@@ -1099,20 +1024,17 @@ test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦�
     )
   });
 
-  // 1) 切 Ultra 5x -> 18K 白金材质 + 土耳其 5x 官方参考价 ₺4749.99
   api.setPlanTier('ultra_5x');
   assert.equal(dom.elementsById.get('plan-summary-bar').getAttribute('data-tier'), 'ultra5');
   assert.equal(dom.elementsById.get('plan-summary-tier-badge').textContent, '5x ULTRA');
   assert.equal(api.getPlanSettings().actualPricePaid, 4749.99);
 
-  // 2) 修改账号所在地区为 JP -> 订阅国家仍为 TR、币种仍为 TRY、金额仍为 4749.99
   api.setCountry('JP 日本');
   assert.equal(api.getPlanSettings().country, 'JP 日本');
   assert.match(api.getPlanSettings().subscriptionRegion, /土耳其/);
   assert.equal(api.getPlanSettings().currency, 'TRY');
   assert.equal(api.getPlanSettings().actualPricePaid, 4749.99);
 
-  // 3) 独立切币种为 USD -> 保留 TR 订阅国家，按汇率换算成 USD，且切 ultra_20x 时继续按汇率重算
   api.setCurrency('USD');
   const afterCur = api.getPlanSettings();
   assert.equal(afterCur.currency, 'USD');
@@ -1125,7 +1047,6 @@ test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦�
   assert.equal(afterU20.currency, 'USD');
   assert.ok(afterU20.actualPricePaid > 150 && afterU20.actualPricePaid < 210, `TR 20x 独立 USD 换算应约 $178.12，实际 ${afterU20.actualPricePaid}`);
 
-  // 4) 切 Free -> 0 元无 NaN
   api.setPlanTier('free');
   assert.equal(dom.elementsById.get('plan-summary-bar').getAttribute('data-tier'), 'free');
   assert.equal(api.getPlanSettings().actualPricePaid, 0);
@@ -1156,7 +1077,6 @@ test('11. 第三轮第 3 项：3D 滚轮点击全部 7 大洲筛选不关窗、�
   const wheel = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
   assert.ok(wheel, '必须打开 3D 滚轮');
 
-  // 1) 点击全部 7 个大洲/地区分组按钮，绝不误关窗口
   const chips = wheel.chipsEl.querySelectorAll('.ag-pw-chip');
   assert.equal(chips.length, 7, '应存在全部 7 个大洲/地区分组按钮');
   for (const chip of chips) {
@@ -1168,12 +1088,10 @@ test('11. 第三轮第 3 项：3D 滚轮点击全部 7 大洲筛选不关窗、�
     assert.ok(ctrl.getActiveWheel(), `点击大洲分组 ${grp} 后滚轮必须保持打开`);
     assert.equal(wheel.group, grp);
   }
-  // 切回 all 以便拖拽测试有足够条目
   const allChip = chips[0];
   wheel.chipsEl.dispatch('click', { target: allChip, composedPath: () => [allChip, wheel.chipsEl, wheel.cardEl] });
   assert.ok(wheel.items.length > 10);
 
-  // 2) 在滚轮视口内 pointerdown -> 拖出卡片外松手 -> 触发外部合成 click，绝不关窗且不误确认
   const startPos = wheel.pos;
   dom.doc.dispatchDoc('pointerdown', { target: wheel.vpEl, composedPath: () => [wheel.vpEl, wheel.cardEl] });
   wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 180, clientY: 220, pointerId: 7 });
@@ -1181,21 +1099,17 @@ test('11. 第三轮第 3 项：3D 滚轮点击全部 7 大洲筛选不关窗、�
   wheel.vpEl.dispatch('pointermove', { clientX: 180, clientY: 110, pointerId: 7 });
   assert.ok(wheel.pos > startPos + 1, '向上拖动应平滑增加滚轮位移');
   assert.equal(wheel.dragMoved, true);
-  // 拖出卡片边界松手
   const outsideNode = dom.doc.createElement('div');
   dom.doc.dispatchDoc('pointerup', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
   wheel.vpEl.dispatch('pointerup', { pointerId: 7 });
   assert.equal(wheel.vpEl.classList.contains('is-dragging'), false, '松手后应移除 is-dragging');
-  // 紧接着松手产生的外部合成 click
   dom.doc.dispatchDoc('click', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
   assert.ok(ctrl.getActiveWheel(), '滚轮内按下并拖出边界松手产生的合成 click 绝不能关闭滚轮');
   assert.equal(ctrl.isWheelPointerActive(), true, '松手保护窗内 isWheelPointerActive 应返回 true 防止 dropdown.js 误关');
-  // 拖拽后紧接着 item click 不应误确认
   const firstItemNode = wheel.nodes[0];
   if (firstItemNode) firstItemNode.dispatch('click', { target: firstItemNode });
   assert.equal(confirmedItems.length, 0, '拖拽松手后的合成 click 不得误触确认选择');
 
-  // 3) 等保护窗过期后，真正在外部点击（pointerdown + click 均在外部）应正常关闭
   ctrl.closeWheel({ restoreFocus: false });
   const wheel2 = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
   assert.ok(wheel2);
@@ -1204,7 +1118,6 @@ test('11. 第三轮第 3 项：3D 滚轮点击全部 7 大洲筛选不关窗、�
   dom.doc.dispatchDoc('click', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
   assert.equal(ctrl.getActiveWheel(), null, '起点与点击均在滚轮外时应正常关闭弹窗');
 
-  // 4) 验证 dropdown.js 已接入 composedPath 与 isEventInsidePlanWheelOrDropdown 保护
   const dropdownSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'dropdown.js'), 'utf8');
   assert.match(dropdownSrc, /function isEventInsidePlanWheelOrDropdown/, 'dropdown.js 必须使用统一 composedPath 滚轮防误关检查');
   assert.match(dropdownSrc, /ag-pw-card/, 'dropdown.js 必须放行 .ag-pw-card 路径');
@@ -1254,7 +1167,6 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
   assert.equal(mUnk.unknown, true);
   assert.equal(mUnk.isPaid, false);
 
-  // 切号防串档回归：新活跃账号为 Pro，但全局 planStatus 仍残留旧 20x 账号 email 时，绝不得错套 20x ULTRA
   const mCrossAccPro = redesign.resolveAccountVisualTierMeta(
     { email: 'pro.active@example.com', isActive: true, tierCode: 'PRO', planLabel: 'Google AI Pro' },
     { email: 'old.ultra20@example.com', tierKey: 'ultra', multiplier: 20, tierName: 'Google AI Ultra' },
@@ -1271,12 +1183,10 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
   assert.match(sharedCss, /data-platinum-preset="pt950"/);
   assert.match(sharedCss, /data-gold-preset="neon"/);
   assert.match(sharedCss, /repeating-linear-gradient\(118deg/);
-  // 多重 lightScope 必须对每一项都正确拼接 .ag-plan-tier-badge，防止切换浅色主题漏命中
   assert.match(sharedCss, /:host\(\[data-theme="light"\]\)\s+\.ag-plan-tier-badge\[data-tier="ultra20"\]/);
   assert.match(sharedCss, /:host\(\[data-panel-tone="light"\]\)\s+\.ag-plan-tier-badge\[data-tier="ultra20"\]/);
   assert.doesNotMatch(sharedCss, /:host\(\[data-theme="light"\]\),\s*:host\(\[data-panel-tone="light"\]\)\s+\.ag-plan-tier-badge/);
 
-  // 深色主题所有档位铁牌严格使用白字 #ffffff，浅色主题严格使用黑字 #141418
   for (const tier of ['free', 'pro', 'ultra5', 'ultra20']) {
     const darkBlock = new RegExp(`\\.ag-plan-tier-badge\\[data-tier="${tier}"\\][^{]*\\{[^}]*--t-badge-fg:\\s*#ffffff;`);
     const lightBlock = new RegExp(`:host\\(\\[data-theme="light"\\]\\)\\s+\\.ag-plan-tier-badge\\[data-tier="${tier}"\\][^{]*\\{[^}]*--t-badge-fg:\\s*#141418;`);
@@ -1284,7 +1194,6 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
     assert.match(sharedCss, lightBlock, `${tier} 浅色铁牌必须使用黑字 #141418`);
   }
 
-  // 防止账号设置页旧 .is-ultra/.is-pro/.is-free 样式覆写金属铁牌（.ag-plan-tier-badge）
   const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-ultra:not\(\.ag-plan-tier-badge\)/);
   assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-pro:not\(\.ag-plan-tier-badge\)/);
@@ -1296,7 +1205,6 @@ test('13. 订阅美区不跳回欧洲回归：滚轮非中心行单击一步确�
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-us-not-eu-'));
   try {
     const email = 'echenge0209@example.invalid';
-    // 模拟宿主 rawLive 带有探测地区 EU 欧洲，且用户当前处于 EU 欧洲 + 独立币种 USD ($246.18)
     const rawLiveWithEu = {
       status: 'identified',
       tierKey: 'ultra',
@@ -1363,18 +1271,15 @@ test('13. 订阅美区不跳回欧洲回归：滚轮非中心行单击一步确�
     assert.ok(wheel, '应打开订阅国家滚轮弹窗');
     wheel.vpEl.setPointerCapture = () => { capturedSlots += 1; };
 
-    // 切换到「美洲」分组（当前 EU 不在美洲分组，默认应跳过 AUTO 停在首个真实国家，切回常用亦可直接单击任意非中心行）
     const hotChip = wheel.chipsEl.querySelectorAll('.ag-pw-chip').find((c) => c.getAttribute('data-grp') === 'hot');
     wheel.chipsEl.dispatch('click', { target: hotChip, composedPath: () => [hotChip, wheel.chipsEl, wheel.cardEl] });
     assert.equal(wheel.items[Math.round(wheel.pos)].code, 'EU', '切换至包含当前国家的常用分组时应保持指向当前已选国家 EU');
 
-    // 用户直接用鼠标单击非中心行 US 美国（无需双击，且 pointerdown 不得提前 setPointerCapture 吞点击）
     const usIdx = wheel.items.findIndex((x) => x.code === 'US');
     assert.ok(usIdx >= 0 && usIdx !== Math.round(wheel.pos), 'US 美国此时处于非中心行');
     const usNode = wheel.nodes[usIdx];
     wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 160, clientY: 120, pointerId: 9, target: usNode });
     assert.equal(capturedSlots, 0, 'pointerdown 阶段绝不可提前 setPointerCapture 吞没子项点击');
-    // 模拟真实 Chromium：pointerdown preventDefault 后即便子项未收到原生 click，松手 pointerup 也必须一步选中确认 US
     wheel.vpEl.dispatch('pointerup', { button: 0, clientX: 160, clientY: 121, pointerId: 9, target: usNode });
 
     assert.deepEqual(confirmedCodes, ['US'], '单击非中心行 US 美国应一步直接确认 US 并关闭弹窗');

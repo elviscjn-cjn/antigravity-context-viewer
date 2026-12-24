@@ -51,7 +51,6 @@ test('Round 26-1: SQLite 窗口/来源下推命中 B-Tree 索引、兼容大写 
             model: 'gemini-4-neon',
             inputTokens: 2000,
             outputTokens: 300
-            // 故意省略 timestamp/created_at/date -> 入库 timestamp = 0
           }
         },
         {
@@ -71,7 +70,6 @@ test('Round 26-1: SQLite 窗口/来源下推命中 B-Tree 索引、兼容大写 
     });
     assert.equal(upRes.ok, true);
 
-    // 1. 验证 EXPLAIN QUERY PLAN 命中 idx_calls_source 与 idx_calls_account_ts（非全表 SCAN）
     const db = new DatabaseSync(sqlitePath, { readOnly: true });
     try {
       const planSource = db
@@ -91,7 +89,6 @@ test('Round 26-1: SQLite 窗口/来源下推命中 B-Tree 索引、兼容大写 
       db.close();
     }
 
-    // 2. 验证 forEachSqliteLedgerCallsInWindowSync 同时命中大写 scopeKey 与 timestamp=0 遗留行，排除窗外行
     const winKeys = [];
     const winRes = storage.forEachSqliteLedgerCallsInWindowSync(ledgerJsonPath, {
       accountScopeKey: scopeLower,
@@ -101,13 +98,11 @@ test('Round 26-1: SQLite 窗口/来源下推命中 B-Tree 索引、兼容大写 
     assert.equal(winRes.ok, true);
     assert.deepEqual(winKeys.sort(), ['c-legacy-zero-ts', 'c-upper-ts']);
 
-    // 3. 验证 forEachSqliteLedgerCallsBySourceSync 精确返回 cli 行
     const cliKeys = [];
     const cliRes = storage.forEachSqliteLedgerCallsBySourceSync(ledgerJsonPath, 'CLI', (_call, key) => cliKeys.push(key));
     assert.equal(cliRes.ok, true);
     assert.deepEqual(cliKeys, ['c-upper-ts']);
 
-    // 4. 验证外部 JSON 变更经 ensureSqliteLedgerMigratedSync 合并入 SQLite 时递增 writeEpoch
     const epochBefore = storage.getSqliteWriteEpoch(ledgerJsonPath);
     fs.writeFileSync(ledgerJsonPath, JSON.stringify({
       version: '1.0.0',
@@ -197,12 +192,10 @@ test('Round 26-2: buildModelQuotaSnapshot / parseQuotaFraction / classifyModelQu
     }
   });
 
-  // 内部模型必须被 is_internal: true 过滤
   const allModelIds = snap.pools.flatMap(p => (p.models || []).flatMap(m => m.modelIds || []));
   assert.ok(!allModelIds.includes('internal-worker-1'), 'is_internal: true 模型不应进入可见配额池');
   assert.ok(allModelIds.includes('gemini-4-neon-high'), 'snake_case client_model_configs 应正常提取模型 ID');
 
-  // Gemini 主池应精准解析 remaining_amount / total_amount = 0.65 与 reset_time
   const gemPool = snap.pools.find(p => p.poolKey === 'shared_gemini_main');
   assert.ok(gemPool, '应构建 shared_gemini_main 共享池');
   assert.equal(gemPool.buckets.length, 2);
@@ -210,7 +203,6 @@ test('Round 26-2: buildModelQuotaSnapshot / parseQuotaFraction / classifyModelQu
   assert.equal(gemPool.buckets[0].resetTimeIso, reset5hIso);
   assert.ok(Math.abs(gemPool.buckets[1].remainingFraction - 0.82) < 1e-6);
 
-  // Claude 模型因 allowed_tiers: ['g1-ultra-tier'] 与当前 PRO 套餐不匹配，应标为无权限并透出 unavailability_reason
   const thirdPool = snap.pools.find(p => p.poolKey === 'shared_3p_pool');
   assert.ok(thirdPool, '应构建 shared_3p_pool 共享池');
   assert.equal(thirdPool.noPermission, true);
@@ -227,14 +219,13 @@ test('Round 26-3: rebuildQuotaIntervalsFromHistory 剔除负时长损坏区间�
     const scopeLower = accounts.buildAccountScopeKey(email);
     const scopeUpper = scopeLower.toUpperCase();
     const resetIso1 = new Date(nowMs + 3 * 3600_000).toISOString();
-    const resetIso2 = new Date(nowMs + 8 * 3600_000).toISOString(); // 漂移超过 60s -> 新重置周期
+    const resetIso2 = new Date(nowMs + 8 * 3600_000).toISOString();
 
     fs.writeFileSync(path.join(stateDir, 'accounts_v1.json'), JSON.stringify({
       version: 1,
       activeAccountEmail: email,
       accounts: {},
       quotaIntervals: [
-        // 损坏的负时长区间（时钟回拨）-> 应被直接剔除
         {
           id: 'iv-corrupt-neg',
           email,
@@ -247,7 +238,6 @@ test('Round 26-3: rebuildQuotaIntervalsFromHistory 剔除负时长损坏区间�
           endRemainingPct: 88,
           deltaPp: -2
         },
-        // 片段 1：小写 scopeKey + 5h
         {
           id: 'iv-1',
           email,
@@ -264,7 +254,6 @@ test('Round 26-3: rebuildQuotaIntervalsFromHistory 剔除负时长损坏区间�
             '7d': { startRemainingFraction: 0.95, endRemainingFraction: 0.94, resetTimeIso: resetIso1 }
           }
         },
-        // 片段 2：大写 scopeKey + five_hour / weekly 别名 -> 必须与片段 1 合并，且 bucketDeltas 不割裂
         {
           id: 'iv-2',
           email,
@@ -281,7 +270,6 @@ test('Round 26-3: rebuildQuotaIntervalsFromHistory 剔除负时长损坏区间�
             weekly: { startRemainingFraction: 0.94, endRemainingFraction: 0.92, resetTimeIso: resetIso1 }
           }
         },
-        // 片段 3：five_hour 键携带新重置时间 -> 必须识别重置漂移并独立分段，绝不与片段 1+2 误合并
         {
           id: 'iv-3-shifted',
           email,
@@ -315,14 +303,12 @@ test('Round 26-3: rebuildQuotaIntervalsFromHistory 剔除负时长损坏区间�
     const res = mgr.rebuildQuotaIntervalsFromHistory({ ledgerPath: path.join(tmpDir, 'nonexistent_ledger.json') });
     assert.equal(res.ok, true);
     assert.equal(res.beforeCount, 4);
-    // 4 条 -> 剔除 1 条负时长，前 2 条合并为 1 条，第 3 条因重置漂移独立保留 -> 共 2 条
     assert.equal(res.afterCount, 2);
 
     const first = res.intervals[0];
     assert.equal(first.startRemainingPct, 90);
     assert.equal(first.endRemainingPct, 80);
     assert.equal(first.deltaPp, -10);
-    // bucketDeltas 应全部归一化为 5h 与 weekly，不存在割裂的 five_hour/7d 重复键
     assert.deepEqual(Object.keys(first.bucketDeltas).sort(), ['5h', 'weekly']);
     assert.ok(Math.abs(first.bucketDeltas['5h'].deltaPp - (-10)) < 1e-4);
     assert.ok(Math.abs(first.bucketDeltas.weekly.deltaPp - (-3)) < 1e-4);

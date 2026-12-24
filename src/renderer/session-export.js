@@ -1,15 +1,3 @@
-/* global __AG_LOCALIZE_DICT__ */
-/**
- * Antigravity 会话分享与导出前端控制器 (session-export.js)
- *
- * 职责：
- * 1. 在活动会话顶部栏原生操作区（紧邻 ⋮ 左侧）与每轮助手回复底部工具栏提供克制原生的「分享 / 导出」入口。
- * 2. 提供原生质感、深浅自适应且动态跟随宿主强调色 (--ag-host-accent) 的 Shadow DOM 分享导出弹窗。
- * 3. 支持 PDF 精美排版模板、Markdown 源文本与单文件交互 HTML 三种格式及场景建议，支持角色称呼、字号、
- *    轮次范围、内容过滤、内置插件模板落款开关与一键复制 Markdown。
- * 4. 兼容 Electron 改盘模式原生 PDF/文件保存对话框、macOS 免改盘 live-host 系统打印转 PDF 与浏览器下载兜底。
- * 5. 暴露幂等 start() / syncShareEntrypoints() / openExportModal() / closeModal() / dispose() 统一受启停门禁管理。
- */
 (function (rootScope) {
   'use strict';
 
@@ -200,7 +188,6 @@
     }
   };
 
-  // 经典大厂原生 Share 出框箭头图标
   const SHARE_ICON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
   const PDF_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
   const MD_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15V9l2.5 3L12 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></svg>';
@@ -1103,7 +1090,6 @@
       if (!header || !header.isConnected) return null;
 
       if (pos === 'top-left') {
-        // 优先紧贴顶栏「状态 / 待确认」胶囊右侧；未开状态胶囊时紧贴面包屑或标题节点右侧
         const statusPillHost = header.querySelector?.('#ag-session-status-pill-host')
           || doc.getElementById?.('ag-session-status-pill-host');
         if (statusPillHost && statusPillHost.isConnected && statusPillHost.parentElement && header.contains?.(statusPillHost)) {
@@ -1147,7 +1133,6 @@
         return { mode: 'header', position: pos, parent: leftGroup, beforeNode: null, header };
       }
 
-      // top-right：优先锚定在原生「更多操作」⋮ 按钮的紧左侧；2.40.1+ 兼容 pane-titlebar-toolbar；若无则锚定在「打开 IDE」按钮左侧
       const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
       if (moreBtn && moreBtn.isConnected && moreBtn.parentElement) {
         return { mode: 'header', position: pos, parent: moreBtn.parentElement, beforeNode: moreBtn, header };
@@ -1324,7 +1309,6 @@
       }
       const syncSig = `${sid}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
       const nowMs = Date.now();
-      // 零强制回流快速路径：顶栏分享按钮仍在原位且会话/语言/主题/位置/文字开关均未变时，跳过重复 DOM 查找与属性写操作，保障高频拖拽 0 Layout 抖动
       if (
         !syncOpts?.force
         && posNow !== 'bottom-left'
@@ -1787,7 +1771,6 @@
         useSaveDialog
       });
 
-      // 异步拉取会话元数据（真实轮次总数与标题）
       if (sessionId && typeof options.fetchExportMeta === 'function') {
         Promise.resolve(options.fetchExportMeta(sessionId)).then((meta) => {
           if (!modalHost || !modalHost.isConnected) return;

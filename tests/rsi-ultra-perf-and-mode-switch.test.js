@@ -38,7 +38,6 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /onOpenStorageHealth/);
   const colorsSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'colors.js'), 'utf8');
   assert.match(colorsSrc, /_hostThemeProbeCache\.rafClearId = 'microtask'/);
-  // RSI Round 4 flamegraph surgical optimizations & nativeAuxTabCtrl resizer recovery
   assert.match(mainSrc, /_lastHostChatCanvasBgCache/);
   assert.match(mainSrc, /canonicalAppliedPadding/);
   assert.match(mainSrc, /_hiddenInTreeFrameCache = new WeakMap\(\)/);
@@ -46,11 +45,9 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /const auxBarCompact = el\('dock-aux-context-bar'\)/);
   const dropdownSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'dropdown.js'), 'utf8');
   assert.match(dropdownSrc, /if \(!options\.force && next === planDetailExpanded/);
-  // RSI Round 5: 500ms getPalette computed style TTL & instant stopLiveMotionLoop on compact switch
   const fspSrc = fs.readFileSync(path.join(rootDir, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.match(fspSrc, /livePaletteComputedAtMs/);
   assert.match(mainSrc, /fullSessionPanelCtrl\?\.stopLiveMotionLoop\?\.\(\)/);
-  // RSI Tri-Runtime IPC Parity & Cold-Start Auto-Mount
   assert.match(mainSrc, /mountRsiProductivitySuite\(\)/);
   assert.match(mainSrc, /RSI_IPC_METHOD_BY_ROUTE/);
   const installerSrc = fs.readFileSync(path.join(rootDir, 'lib', 'modular-installer.js'), 'utf8');

@@ -1,25 +1,6 @@
 'use strict';
-/**
- * 右上角 5 槽位原位折叠指标工具栏 + 输入框底栏五项常驻规范化 + 第二层单任务额度尾标格式化模块
- *
- * 复用设计素材中的视觉结构、SVG 图形、
- * CSS 变形编排与 initMorphToolbarUI / renderMorphToolbarUI 交互，并适配经典 renderer 构建、
- * Shadow DOM 与真实生产数据契约：
- * 1. 默认 5 槽位原位折叠（layoutMode: 'submenu'，正式替代旧固定 'flat' 平铺）：
- *    - 左→右：槽位 1 额度圆环、槽位 2 上下文圆环、槽位 3 状态工具组、槽位 4 统计工具组、槽位 5 CLI。
- *    - 两个工具组折叠态仅露出当前激活代表项与右下角展开角标，点击代表项在原位横向展开并带滑动蓝底高亮胶囊；
- *      状态组展开「首字沙漏、生成速度、账号入口」，统计组展开「用量、趋势、构成图入口」。
- *    - 选中子项触发真实回调后自动收回并保持该图标/读数；同一时刻最多展开一组，快速切换另一组时立即清除旧收起定时器防抖动吞点击；
- *      组内关闭按钮、Esc、点击外部（Shadow DOM composedPath 安全）均收起；左侧两环与右侧 CLI 始终可点。
- *    - 额度圆环支持左键轮切 5H/7D、Alt+左键与右键直达额度大面板并抑制宿主复制菜单；其余图标右键不切换主题。
- *    - 全量接真实生产数据，零演示随机数与假自增；严格按 scopeKey 隔离，拒绝快切迟到回包覆写；
- *      仅在 ContextMeter 可见时显示，切单 Browser/Swarm 时退场并收起所有展开组。
- * 2. 完整保留底栏五项常驻（buildComposerPermanentFiveMetrics / stripComposerQuotaMoreBadge）
- *    与第二层单任务额度尾标（formatTaskQuotaWindowCompact / formatTurnFooterCompactLine）。
- * 3. 三语可见文案不带括号；无顶层 ESM export/import；不使用动态 innerHTML。
- */
 (function (rootScope) {
-  const RING_CIRCUMFERENCE = 53.4071; // 2 * Math.PI * 8.5
+  const RING_CIRCUMFERENCE = 53.4071;
   const NEEDLE_MIN_DEG = -58;
   const NEEDLE_IDLE_DEG = 46;
   const NEEDLE_MAX_DEG = 64;
@@ -225,9 +206,6 @@
     return true;
   }
 
-  /**
-   * 规范化周期缩写为全插件统一大写 5H / 7D（不动内部 windowKey）
-   */
   function formatQuotaWindowBadge(windowKeyOrShort) {
     const raw = String(windowKeyOrShort || '').trim().toLowerCase();
     if (raw === '5h' || raw === 'five_hour' || raw === '5hour') return '5H';
@@ -235,11 +213,6 @@
     return String(windowKeyOrShort || '').trim().toUpperCase();
   }
 
-  /**
-   * 沙漏正计时格式化：
-   * 0..59 -> "0", "1", ..., "59"（纯整数无 s 后缀）
-   * >= 60 -> "01:00", "01:05", "02:10"（MM:SS）
-   */
   function formatTtftElapsedSeconds(totalSeconds) {
     if (totalSeconds == null || !Number.isFinite(Number(totalSeconds)) || Number(totalSeconds) < 0) {
       return '--';
@@ -277,15 +250,10 @@
     const pct = clamp(Number(frac) * 100, 0, 100);
     if (pct === 0) return '0%';
     if (pct === 100) return '100%';
-    // 保护 10.1% 与 10% 边界精度，不错误截断到 10%
     if (pct > 10 && pct < 10.5) return `${pct.toFixed(1)}%`;
     return `${Math.round(pct)}%`;
   }
 
-  /**
-   * 第一层：辅助面板关闭时，生成输入框底栏五项常驻核心读数
-   * 固定 5 项：速度或等待首字、上下文已用/上限、缓存命中率、5H、7D；零 +N、零第二行
-   */
   function buildComposerPermanentFiveMetrics(snapshot = {}, lang = 'zh-CN') {
     const copy = getMtbCopy(lang);
     const phase = String(snapshot.phase || 'idle');
@@ -351,9 +319,6 @@
     };
   }
 
-  /**
-   * 清理底栏中遗留的 +N 其他额度池徽标（csb-quota-more）并统一 5H/7D 大写
-   */
   function stripComposerQuotaMoreBadge(root) {
     if (!root) return { removedCount: 0, uppercasedCount: 0 };
     let removedCount = 0;
@@ -388,10 +353,6 @@
     return { removedCount, uppercasedCount };
   }
 
-  /**
-   * 第二层：格式化单H/7D 额度观测紧凑尾标（对接 TaskQuotaObservation 契约）
-   * 严格不带括号，区分 observed / observed_zero / pending_sync / concurrent_ambiguous / reset_crossed / unavailable
-   */
   function formatTaskQuotaWindowCompact(windowKey, winObs, lang = 'zh-CN') {
     const copy = getMtbCopy(lang);
     const tag = formatQuotaWindowBadge(windowKey);
@@ -399,7 +360,6 @@
     const status = String(winObs.status || 'unavailable');
     if ((status === 'observed' || status === 'reconciled_real') && winObs.deltaPp != null && Number.isFinite(Number(winObs.deltaPp))) {
       const val = Number(winObs.deltaPp);
-      // 短回复一轮常只降零点零几个百分点：小于 0.1 保留两位，避免显示成「−0%」与真 0 混淆
       const formatted = val >= 10 ? val.toFixed(0)
         : (val >= 0.1 ? val.toFixed(1).replace(/\.0$/, '')
           : (val >= 0.01 ? val.toFixed(2) : '<0.01'));
@@ -448,10 +408,6 @@
     return parts.join(' · ');
   }
 
-  /**
-   * 样式来自设计素材，
-   * 适配 Shadow DOM、浅色/深色主题、宿主 Accent、窄栏自适应与 reduced-motion。
-   */
   const MTB_PROD_CSS = `
     .ag-v2-mtb-root {
       --ag-mtb-height: 40px;
@@ -1352,9 +1308,6 @@
     return node;
   }
 
-  /**
-   * 纯 DOM API 构建 5 槽位原位折叠工具栏节点树（复用原参考 template.html 全套 SVG 与语义 ID，零 innerHTML）。
-   */
   function buildMorphToolbarDom(doc, copy) {
     const rootEl = doc.createElement('div');
     rootEl.id = 'ag-v2-mtb-root';
@@ -1426,7 +1379,6 @@
       return btn;
     };
 
-    // Slot 1: 额度主圆环（Amber / Danger / Normal + 左下角 5H / 右下角 7D 微型标识）
     const primaryRingBtn = makeRingButton(
       'ag-v2-mtb-slot-ring-primary',
       'quota',
@@ -1460,7 +1412,6 @@
     if (typeof quotaPreview.showPopover === 'function') quotaPreview.setAttribute('popover', 'manual');
     primaryRingBtn.appendChild(quotaPreview);
 
-    // Slot 2: 上下文次圆环（百分比角标固定在圆环右下角，见 #ag-v2-mtb-context-pct）
     const secondaryRingBtn = makeRingButton(
       'ag-v2-mtb-slot-ring-secondary',
       'ring-secondary',
@@ -1476,7 +1427,6 @@
     secondaryRingPct.textContent = '--%';
     secondaryRingBtn.appendChild(secondaryRingPct);
 
-    // Slot 3: 状态工具组（首字沙漏 / 生成速度 / 账号入口）
     const ttftGroup = doc.createElement('div');
     ttftGroup.id = 'ag-v2-mtb-group-ttft';
     ttftGroup.className = 'ag-v2-mtb-group ag-v2-mtb-group--flat-able';
@@ -1494,7 +1444,6 @@
     ttftPill.className = 'ag-v2-mtb-pill';
     ttftPill.setAttribute('aria-hidden', 'true');
 
-    // Sub-item 0: TTFT 沙漏
     const btnTtft = doc.createElement('button');
     btnTtft.id = 'ag-v2-mtb-tool-ttft';
     btnTtft.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--metric';
@@ -1562,7 +1511,6 @@
     btnTtft.appendChild(hgIconBox);
     btnTtft.appendChild(ttftMicroWrap);
 
-    // Sub-item 1: 生成速度仪表盘
     const btnSpeed = doc.createElement('button');
     btnSpeed.id = 'ag-v2-mtb-tool-tok-speed';
     btnSpeed.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--metric';
@@ -1639,7 +1587,6 @@
     btnSpeed.appendChild(gaugeIconBox);
     btnSpeed.appendChild(tokMicroWrap);
 
-    // Sub-item 2: 账号切换入口（双头像+双向箭头）
     const btnAccount = doc.createElement('button');
     btnAccount.id = 'ag-v2-mtb-tool-account-switch';
     btnAccount.className = 'ag-v2-mtb-sub-btn ag-v2-mtb-sub-btn--icon-only';
@@ -1696,7 +1643,6 @@
     ttftGroup.appendChild(ttftStage);
     ttftGroup.appendChild(ttftDisc);
 
-    // Slot 4: 统计工具组（用量 / 趋势 / 构成图）
     const statsGroup = doc.createElement('div');
     statsGroup.id = 'ag-v2-mtb-group-stats';
     statsGroup.className = 'ag-v2-mtb-group ag-v2-mtb-group--accent';
@@ -1777,7 +1723,6 @@
     statsGroup.appendChild(statsStage);
     statsGroup.appendChild(statsDisc);
 
-    // Slot 5: CLI 终端入口 (>_)
     const cliBtn = doc.createElement('button');
     cliBtn.id = 'ag-v2-mtb-slot-cli';
     cliBtn.className = 'ag-v2-mtb-slot ag-v2-mtb-slot--icon-only ag-v2-mtb-slot--accent';
@@ -2014,10 +1959,6 @@
     return matchedIdx;
   }
 
-  /**
-   * 1) initMorphToolbarUI(root, callbacks) — 复用原参考签名与 Shadow DOM 安全事件委托，
-   *    快速切换另一组时取消未完成收起定时器防抖动吞点击，并处理额度圆环右键与 Alt+左键交互。
-   */
   function initMorphToolbarUI(root, callbacks = {}) {
     const st = getOrCreateMorphState(root);
     st.callbacks = callbacks || {};
@@ -2036,7 +1977,6 @@
       const target = evt?.target && typeof evt.target.closest === 'function' ? evt.target : null;
       if (!target) return;
 
-      // 1) 展开组内关闭按钮 (X)
       const closeBtn = target.closest('[data-group-close]');
       if (closeBtn) {
         evt.stopPropagation?.();
@@ -2046,7 +1986,6 @@
         return;
       }
 
-      // 2) 独立槽位（左侧两环、合并入口与右侧 CLI）
       const slotBtn = target.closest('[data-slot]');
       if (slotBtn) {
         evt.stopPropagation?.();
@@ -2074,7 +2013,6 @@
         return;
       }
 
-      // 3) 变形工具组内子项
       const subBtn = target.closest('[data-group-item]');
       if (subBtn) {
         evt.stopPropagation?.();
@@ -2094,14 +2032,12 @@
 
         const isOpen = groupEl.getAttribute('data-open') === 'true';
 
-        // 折叠状态下先展开，点选子项后执行。
         if (!isOpen) {
           clearPendingCollapseTimer(st);
           setGroupOpenState(st, groupId, true, true);
           return;
         }
 
-        // 展开态点选子项 -> 滑动蓝底高亮至新项、触发真实回调、自动收起并保留该代表项
         const prevTool = groupEl.getAttribute('data-active-tool');
         setGroupActiveTool(st, groupEl, toolId);
 
@@ -2128,7 +2064,6 @@
       }
     };
 
-    // 仅额度圆环支持右键打开大面板并抑制宿主复制菜单；其余图标右键不切换主题
     const handleShellContextMenu = (evt) => {
       const target = evt?.target && typeof evt.target.closest === 'function' ? evt.target : null;
       if (!target) return;
@@ -2198,7 +2133,6 @@
           hideQuotaPreview();
           return;
         }
-        // 若外层聚合菜单已接管额度圆环悬停并抑制小预览（可能注入在根容器、ShadowRoot 或 document.head 中），严禁推入 Top-Layer 造成左上角残影
         const rootScopeNode = typeof root?.getRootNode === 'function' ? root.getRootNode() : null;
         const hoverMenuSuppressed = Boolean(
           (root && typeof root.querySelector === 'function' && root.querySelector('style[data-ag-quota-ring-hover-menu="true"]'))
@@ -2209,7 +2143,6 @@
           hideQuotaPreview();
           return;
         }
-        // 先校验锚点几何并写入有效坐标，再展开 Popover，杜绝 macOS 首帧在 (0,0) 闪出黑块
         if (!positionQuotaPreview()) {
           hideQuotaPreview();
           return;
@@ -2435,9 +2368,6 @@
     };
   }
 
-  /**
-   * 2) renderMorphToolbarUI(root, data) — 声明式原地 DOM 更新（纯真实数据，状态签名 O(1) 脏检查与隐藏态延迟补刷）。
-   */
   function renderMorphToolbarUI(root, data) {
     if (!root || !data || typeof data !== 'object') return { applied: false, reason: 'invalid-args' };
     const st = getOrCreateMorphState(root);
@@ -2492,8 +2422,6 @@
       setAttrIfChanged(rootEl, 'data-label-size', data.labelSize);
     }
 
-    // 按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），避免非整数倍 scale 缩放发虚，
-    // 同时动态调整上下堆叠图标尺寸、微文本行高、胶囊高度与槽位宽度，避免调大字号后底部或左右被裁切
     const hasCustomMetricPx = data.metricFontSizePx !== undefined && data.metricFontSizePx !== null && Number.isFinite(Number(data.metricFontSizePx));
     const effectiveMetricPx = hasCustomMetricPx
       ? clamp(Math.round(Number(data.metricFontSizePx)), 8, 14)
@@ -2575,7 +2503,6 @@
       }
     }
 
-    // Slot 1: 额度圆环（细粒度脏检查：相同 dashoffset / status / preview 不重复写 DOM）
     if (data.primaryRing && typeof data.primaryRing === 'object') {
       const pct = clamp(Number(data.primaryRing.percent) || 0, 0, 100);
       const arc = getCachedEl(st, root, 'ag-v2-mtb-ring-primary-arc');
@@ -2611,7 +2538,6 @@
       }
     }
 
-    // Slot 2: 上下文圆环（百分比角标位于圆环右下角，数字文本随窗口动态刷新）
     if (data.secondaryRing && typeof data.secondaryRing === 'object') {
       const pct = clamp(Number(data.secondaryRing.percent) || 0, 0, 100);
       const arc = getCachedEl(st, root, 'ag-v2-mtb-ring-secondary-arc');
@@ -2635,7 +2561,6 @@
       }
     }
 
-    // Slot 3 Sub-item 0: 首字等待沙漏（真实秒数，仅等待态秒递增时翻转 180°）
     if (data.ttft && typeof data.ttft === 'object') {
       const hgSvg = getCachedEl(st, root, 'ag-v2-mtb-hg-svg');
       const ttftLabel = getCachedEl(st, root, 'ag-v2-mtb-ttft-label');
@@ -2666,7 +2591,6 @@
       }
     }
 
-    // Slot 3 Sub-item 1: 生成速度仪表盘（外层反映真实 tok/s，内层 CSS 待机微摆不改数字、不误报生成）
     if (data.tokSpeed && typeof data.tokSpeed === 'object') {
       const nextPhase = typeof data.tokSpeed.phase === 'string'
         ? data.tokSpeed.phase
@@ -2712,7 +2636,6 @@
       }
     }
 
-    // 显式同步激活子项（未传入时保持用户已选代表项，避免刷新/滚动冲掉选中态）
     if (data.activeTools && typeof data.activeTools === 'object') {
       if (typeof data.activeTools.ttftGroup === 'string') {
         setGroupActiveTool(st, getCachedEl(st, root, 'ag-v2-mtb-group-ttft'), data.activeTools.ttftGroup);
@@ -2722,7 +2645,6 @@
       }
     }
 
-    // Slot 5: CLI 状态与颜色配置（accent / mono / custom）
     if (data.cli && typeof data.cli === 'object') {
       const cliBtn = getCachedEl(st, root, 'ag-v2-mtb-slot-cli');
       if (cliBtn) {
@@ -2744,9 +2666,6 @@
     return { applied: true, shortCircuited: false };
   }
 
-  /**
-   * 3) 生产级控制器（对接 main.js 挂载、作用域隔离、动作路由与 5 槽位原位折叠渲染）
-   */
   function createMorphIndicatorToolbarController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     let lang = resolveLang(deps.lang);
@@ -2978,7 +2897,6 @@
         };
       }
 
-      // 恢复持久化的工具组代表项与锁定状态（切换辅助面板/重挂后保持选中态）
       if (statusPinMode === 'ttft' || statusPinMode === 'tok-speed') {
         persistedActiveTools.ttftGroup = statusPinMode;
       }
@@ -3011,10 +2929,6 @@
       }
     }
 
-    /**
-     * 按真实生产快照原地更新工具栏；严格按 scopeKey 隔离防快切旧回包覆盖；
-     * 状态签名未变时 O(1) 短路跳过 DOM 重写；页面隐藏期间静默合并快照并在恢复可见时补刷。
-     */
     function render(snapshot = {}) {
       if (disposed || !rootEl) return { applied: false, reason: 'unmounted' };
       const incomingScope = snapshot.scopeKey != null ? String(snapshot.scopeKey) : activeScopeKey;
@@ -3161,7 +3075,6 @@
       const quotaSummaryText = `5H ${q5Txt} · 7D ${q7Txt}`;
       const quotaTooltip = `${snapshot.poolTitle || copy.quotaRingAria} · ${quotaSummaryText} · ${copy.quotaRingHint}`;
 
-      // 2) 上下文圆环（当前绑定会话上下文占用）
       const used = snapshot.contextUsed;
       const budget = snapshot.contextBudget;
       const hasCtx = used != null && Number.isFinite(Number(used)) && Number(used) >= 0 && budget != null && Number(budget) > 0;
@@ -3170,18 +3083,15 @@
       const ctxSummaryText = ctxPct != null ? `${Math.round(ctxPct)}%` : '--%';
       const ctxTooltip = hasCtx ? `${copy.contextRingAria} · ${formatCompactTok(used)} / ${formatCompactTok(budget)} · ${ctxSummaryText}` : `${copy.contextRingAria} · ${copy.unknownShort}`;
 
-      // 3) 缓存命中率摘要（保留返回字段兼容调用方）
       const hasCache = snapshot.cacheHitPct != null && Number.isFinite(Number(snapshot.cacheHitPct)) && Number(snapshot.cacheHitPct) >= 0;
       const cacheSummaryText = hasCache
         ? `${copy.cacheLabel} ${Number(snapshot.cacheHitPct) === 0 ? '0%' : `${Number(snapshot.cacheHitPct).toFixed(1).replace(/\.0$/, '')}%`}`
         : `${copy.cacheLabel} --`;
 
-      // 4) 首字等待沙漏
       const ttftData = phase === 'queued'
         ? { running: false, displayText: copy.queuedShort }
         : { running: isWaiting, elapsedSeconds: snapshot.ttftElapsedSec };
 
-      // 5) 生成速度仪表盘
       const tokSpeedData = snapshot.speedUnavailableReason === 'remote'
         ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort, phase }
         : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s', phase };
@@ -3204,10 +3114,8 @@
         syncStaticBtnCopy('ag-v2-mtb-slot-merged', copy.mergedToolsAria);
       }
 
-      // 6) 槽位 3 智能自动切换（等待首字 -> 沙漏；流式输出 -> tok/s）与手动锁定协调
       let resolvedActiveTools = snapshot.activeTools ? { ...snapshot.activeTools } : undefined;
-      // 自动模式下槽位由当前阶段决定（等待首字 → 沙漏，开始输出 → 速度表），即使调用方带了上次记住的槽位也要覆盖，
-      // 否则等待首字全程沙漏不出现、只在速度表上显示「--」
+
       if (statusPinMode === 'auto' && resolvedActiveTools?.ttftGroup && (phase === 'waiting' || phase === 'queued' || phase === 'streaming')) {
         delete resolvedActiveTools.ttftGroup;
       }
@@ -3225,10 +3133,7 @@
         }
       }
 
-      // 平铺槽位互斥：本帧显示沙漏还是速度表（自动 / 手动锁定都落到同一个值；空闲沿用上一状态，初始为速度表）
-      // 平铺时两者共用一个槽位，必须跟随实时阶段（不受子菜单里的手动锁定影响）：排队 / 等待首字 → 沙漏，输出中 → 速度表
       const livePhaseSlot = (phase === 'waiting' || phase === 'queued') ? 'ttft' : (phase === 'streaming' ? 'tok-speed' : null);
-      // 空闲：显示速度表与上一轮实测速率；仅显式锁定沙漏时空闲才停在沙漏
       const statusSlot = livePhaseSlot || (statusPinMode === 'ttft' ? 'ttft' : 'tok-speed');
       if (rootEl.getAttribute('data-status-slot') !== statusSlot) rootEl.setAttribute('data-status-slot', statusSlot);
 
@@ -3276,7 +3181,6 @@
         cacheText: cacheSummaryText,
         speedText: tokLabel?.textContent || ''
       };
-      // 在内部工具切换刷新后同步最终签名，使紧随其后的相同快照 O(1) 短路
       lastSnapshotSig = [
         morphSt.interactionEpoch || 0,
         activeScopeKey,

@@ -1,11 +1,5 @@
 'use strict';
 
-// v0.9.1 第八轮：4 处核心源码缺口收口
-//  #90 i18n 悬停提前返回 + /token-history 重复回包跳过
-//  #83 额度看板双层滚动恢复
-//  #43 Windows 精确 PID 关闭
-//  阈值单一来源（顶栏进度条与 #ctx-ov-pct-summary 同步变色）
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -130,9 +124,7 @@ function harness() {
   };
 }
 
-// ---------------------------------------------------------------- #90 A
 test('v0.9.1 第8轮 / A1: i18n 悬停入口对插件节点与受保护正文提前返回，且无 50ms 全局浮层扫描定时器', () => {
-  // 两份运行时逐字节一致
   assert.equal(I18N_RUNTIME_SRC, I18N_RUNTIME_SHIPPED, 'src/i18n 与 i18n 两份 i18n-runtime.js 必须逐字节一致');
   const crypto = require('node:crypto');
   assert.equal(
@@ -141,7 +133,6 @@ test('v0.9.1 第8轮 / A1: i18n 悬停入口对插件节点与受保护正文提
     '两份 i18n-runtime.js SHA-256 必须一致'
   );
 
-  // 悬停入口必须最先做插件节点 / 受保护正文短路
   const hoverBlock = I18N_RUNTIME_SRC.match(/var onHoverAction = function \(e\) \{[\s\S]*?lastHoverTime = now;/)?.[0] || '';
   assert.ok(hoverBlock, '必须存在悬停入口 onHoverAction');
   assert.match(hoverBlock, /if \(isPluginOwnedNode\(target\)\) return;/, '插件节点必须最先提前返回');
@@ -151,34 +142,26 @@ test('v0.9.1 第8轮 / A1: i18n 悬停入口对插件节点与受保护正文提
     '插件节点短路必须早于 120ms 节流判定，连计时都不消耗'
   );
 
-  // 插件根 / 顶层径向挂载 / 受保护正文选择器齐备
   assert.match(I18N_RUNTIME_SRC, /function isPluginOwnedNode\(/, '必须实现 isPluginOwnedNode');
   assert.match(I18N_RUNTIME_SRC, /function isProtectedContentNode\(/, '必须实现 isProtectedContentNode');
   assert.match(I18N_RUNTIME_SRC, /#ag-context-meter/, '必须覆盖插件宿主节点');
   assert.match(I18N_RUNTIME_SRC, /data-ag-radial-top-layer/, '必须覆盖顶层径向挂载层');
 
-  // 全局浮层扫描定时器必须彻底不存在
   assert.equal(/setInterval\s*\(/.test(I18N_RUNTIME_SRC), false, 'i18n 运行时严禁残留任何周期扫描定时器');
   assert.equal(/setTimeout\s*\([^)]*,\s*50\s*\)/.test(I18N_RUNTIME_SRC), false, '严禁残留 50ms 全局浮层扫描定时器');
   assert.equal(/15000/.test(I18N_RUNTIME_SRC), false, '严禁残留 15 秒全树扫描常量');
 });
 
-// ---------------------------------------------------------------- #90 B
 test('v0.9.1 第8轮 / A2: /token-history 仅在可见数据真正相同时返回 unchanged，覆盖切账号/强制刷新', () => {
   const skip = collector.shouldSkipTokenHistoryRefresh;
   assert.equal(typeof skip, 'function', '必须导出 shouldSkipTokenHistoryRefresh');
 
-  // 相同 revision 且非强制 → 跳过
   assert.equal(skip({ force: false, knownRevision: 'rev-a', revision: 'rev-a' }), true);
-  // 强制刷新 → 必须刷新
   assert.equal(skip({ force: true, knownRevision: 'rev-a', revision: 'rev-a' }), false, '强制刷新必须绕过 unchanged');
-  // revision 变化（旧请求状态 / 耗时 / 缓存 / 模型变化都会改变整体哈希）→ 必须刷新
   assert.equal(skip({ force: false, knownRevision: 'rev-a', revision: 'rev-b' }), false);
-  // 无缓存 / 首次请求 → 必须刷新
   assert.equal(skip({ force: false, knownRevision: '', revision: 'rev-a' }), false);
   assert.equal(skip({ force: false, knownRevision: undefined, revision: 'rev-a' }), false);
   assert.equal(skip({ force: false, knownRevision: 'rev-a', revision: undefined }), false);
-  // 切账号 → 即便 revision 相同也必须刷新
   assert.equal(
     skip({ force: false, knownRevision: 'rev-a', revision: 'rev-a', knownAccountKey: 'a@x.com', accountKey: 'b@x.com' }),
     false,
@@ -190,7 +173,6 @@ test('v0.9.1 第8轮 / A2: /token-history 仅在可见数据真正相同时返�
     '同账号且 revision 相同才允许 unchanged'
   );
 
-  // revision 来源必须是「全部可见历史」的整体哈希，而不是总量/长度/首条
   const collectorSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-collector.js'), 'utf8');
   assert.match(
     collectorSrc,
@@ -200,25 +182,21 @@ test('v0.9.1 第8轮 / A2: /token-history 仅在可见数据真正相同时返�
   assert.match(collectorSrc, /function shouldSkipTokenHistoryRefresh/, '必须存在统一跳过判据函数');
 });
 
-// ---------------------------------------------------------------- #83
 test('v0.9.1 第8轮 / B: 额度看板滚动恢复绑定真实 DOM 更新、不冻结用户滚动、可即时取消', () => {
   assert.equal(/function armPanelScrollRestoreTimers/.test(MAIN_SOURCE), true, '必须实现 armPanelScrollRestoreTimers');
   assert.equal(/QUOTA_SCROLL_RESTORE_STEPS_MS = \[0, 400, 1200, 2200\]/.test(MAIN_SOURCE), true,
     '恢复必须覆盖约 2.2s 的历史回填窗口');
   assert.equal(/function cancelQuotaScrollRestore/.test(MAIN_SOURCE), true, '必须可即时取消待恢复任务');
 
-  // 旧实现必须是同步一次性覆盖，新实现必须走调度器
   const restoreBlock = MAIN_SOURCE.match(/if \(!state\.disposed && panel && !panel\.hidden[^\{]*\) \{[\s\S]{0,400}/)?.[0] || '';
   assert.match(restoreBlock, /armPanelScrollRestoreTimers\(scrollPositions\)/, '渲染末尾必须调度恢复而不是一次性覆盖');
   assert.equal(/for \(const \[node, top\] of scrollPositions\) \{\s*\n\s*if \(typeof top === 'number' && node\.scrollTop !== top\) node\.scrollTop = top;/.test(MAIN_SOURCE),
     false, '严禁保留旧的一次性同步覆盖恢复');
 
-  // 用户主动滚动必须取消
   assert.match(MAIN_SOURCE, /\['wheel', 'touchstart', 'mousedown'\]/, '必须监听滚轮/触控/按下以取消恢复');
   assert.match(MAIN_SOURCE, /QUOTA_SCROLL_KEYS/, '必须监听键盘滚动键');
   assert.match(MAIN_SOURCE, /if \(Date\.now\(\) - quotaScrollUserIntentAt < 200\) return;/, '用户刚滚过必须不再抢回位置');
 
-  // 切页 / 关闭 / 热重载必须取消（额度看板升级为独立悬浮窗口后，关闭入口位于 closeQuotaFloatingWindow）
   const closeQuotaBlock = MAIN_SOURCE.match(/function closeQuotaFloatingWindow\([^)]*\) \{[\s\S]{0,600}/)?.[0]
     || MAIN_SOURCE.match(/function showPanel\(target\) \{[\s\S]{0,600}/)?.[0]
     || '';
@@ -226,7 +204,6 @@ test('v0.9.1 第8轮 / B: 额度看板滚动恢复绑定真实 DOM 更新、不�
   assert.match(MAIN_SOURCE, /activeDisposers\.add\(\(\) => \{ clearQuotaScrollRestoreTimers\(\); \}\)/, '热重载销毁必须清理定时器');
 });
 
-// ---------------------------------------------------------------- #43
 test('v0.9.1 第8轮 / C: Windows 重启语言服务改为精确路径/PID 匹配，禁止按映像名盲目 taskkill', () => {
   assert.equal(/\/IM/.test(ENHANCE_SOURCE), false, '严禁再使用 taskkill /IM 按映像名盲杀');
   assert.equal(/resolveAntigravityRoots/.test(ENHANCE_SOURCE), true, '必须解析 Antigravity 安装根目录');
@@ -243,7 +220,6 @@ test('v0.9.1 第8轮 / C: Windows 重启语言服务改为精确路径/PID 匹�
   assert.match(selectBlock, /!ancestors\.has\(item\.pid\)/, '必须排除当前进程祖先树');
 });
 
-// ---------------------------------------------------------------- 阈值单一来源
 test('v0.9.1 第8轮 / D: 顶栏进度条与 #ctx-ov-pct-summary 共用同一阈值与分档来源', async () => {
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
@@ -251,12 +227,10 @@ test('v0.9.1 第8轮 / D: 顶栏进度条与 #ctx-ov-pct-summary 共用同一阈
     h.finishScan();
     await h.flush();
 
-    // 默认阈值
     const thresholds = api.getContextUsageThresholdsForTest();
     assert.equal(thresholds.warnThreshold, 75);
     assert.equal(thresholds.dangerThreshold, 90);
 
-    // 6 档边界
     assert.equal(api.computeContextUsageTierForTest(0), 'safe');
     assert.equal(api.computeContextUsageTierForTest(49.9), 'safe');
     assert.equal(api.computeContextUsageTierForTest(50), 'moderate');
@@ -273,7 +247,6 @@ test('v0.9.1 第8轮 / D: 顶栏进度条与 #ctx-ov-pct-summary 共用同一阈
     assert.equal(api.computeContextUsageTierForTest(10, { limitValid: false }), 'unknown');
     assert.equal(api.computeContextUsageTierForTest(10, { exceeded: true }), 'full');
 
-    // 自定义阈值（既有测试钩子）同样生效
     api.setContextUsageThresholdsForTest?.(60, 80);
     const custom = api.getContextUsageThresholdsForTest();
     if (custom.warnThreshold === 60) {
@@ -284,7 +257,6 @@ test('v0.9.1 第8轮 / D: 顶栏进度条与 #ctx-ov-pct-summary 共用同一阈
     api.dispose();
   }
 
-  // 两边必须调用同一个来源函数
   assert.match(MAIN_SOURCE, /function computeContextUsageTier\(/, '必须存在统一分档函数');
   const overviewBlock = MAIN_SOURCE.match(/usageTier = computeContextUsageTier\(usedPctRaw[\s\S]{0,220}/)?.[0] || '';
   assert.match(overviewBlock, /computeContextUsageTier/, '总览 #ctx-ov-pct-summary 必须走统一分档');
@@ -320,7 +292,6 @@ test('v0.9.1 发布 / P1-1: widthRatio 经 normalizeCockpitLayout 往返后完�
     assert.equal(byId.get('trend-pulse').widthRatio, undefined, '负数比例必须丢弃');
     assert.equal(byId.get('context-inspector').widthRatio, undefined, '非数值必须丢弃');
 
-    // 二次往返仍稳定
     const again = api.normalizeCockpitLayoutForTest(out);
     assert.equal(new Map(again.widgets.map(w => [w.id, w])).get('token-breakdown').widthRatio, 0.42, '二次往返不得丢失');
   } finally {
@@ -338,12 +309,10 @@ test('v0.9.1 发布 / P1-2: 账号切换即使 revision 相同也必须绕过 un
   assert.equal(skip({ force: false, knownRevision: same, revision: same, knownAccountKey: 'a@x.com', accountKey: null }), false,
     '新账号键未知时不得复用旧账号结果');
 
-  // 账号标识已并入 revision 哈希：不同账号必然产生不同 revision
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-collector.js'), 'utf8');
   assert.match(src, /out\.accountKey = currentAccountKey \? String\(currentAccountKey\) : null;/, '必须回传 accountKey');
   assert.match(src, /\.update\(String\(out\.accountKey \|\| ''\) \+ '\|' \+ JSON\.stringify\(visibleHistory\)\)/,
     'accountKey 必须参与 revision 计算');
-  // 两个调用方都必须透传
   for (const file of ['live-host.js', 'meter-main.js']) {
     const body = fs.readFileSync(path.join(__dirname, '..', 'lib', file), 'utf8');
     assert.match(body, /knownAccountKey/, file + ' 必须透传 knownAccountKey');
@@ -357,7 +326,6 @@ test('尺寸角标全局单例，ResizeObserver 重排不创建角标', async ()
     h.finishScan();
     await h.flush();
     const sr = { querySelectorAll: () => [] };
-    // 连续模拟 20 次网格/卡片尺寸变化（等效拖动侧边栏），角标节点数必须恒为 0
     for (let i = 0; i < 20; i++) {
       api.applyCockpitLayoutForTest?.();
     }
@@ -376,7 +344,6 @@ test('缩放拖动全程只有 1 个角标，松手后归零；拖拽卡片保�
     await h.flush();
     const cards = api.getCockpitLayoutForTest ? api.getCockpitLayoutForTest() : null;
     assert.ok(cards, '必须有驾驶舱布局状态');
-    // 角标计数接口存在即说明单例机制已接入
     assert.equal(typeof api.getResizeBadgeNodeCountForTest, 'function', '必须暴露角标计数钩子');
     assert.equal(api.getResizeBadgeNodeCountForTest(), 0, '静止状态下角标必须为 0');
   } finally {

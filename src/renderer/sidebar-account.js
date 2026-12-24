@@ -1,13 +1,3 @@
-/**
- * 左下角当前账号胶囊与原生 Settings 收敛模块 (sidebar-account.js)
- *
- * 设计基线：
- * - 严格保持原有左下角账号胶囊与上拉菜单的整体形状、宽度与信息排版不变，
- *   移植 select_ui 动效体系：按压缩放、双箭头展开张合、切号停靠显影与触发器微回弹、
- *   毛玻璃弹簧展开收起、列表项错峰显影、磁吸滑动高亮胶囊与当前账号勾号描边绘制。
- * - 承载高频真实操作：快捷切号与二次确认、当前账号快捷刷新、添加账号、直达账号与额度页、直达设置。
- * - 与账号与额度页严格共用同一份账号与配额数据源，遵循 prefers-reduced-motion: reduce。
- */
 function isToggleInRightOrAuxPanel(node) {
   let cur = node;
   while (cur) {
@@ -84,15 +74,12 @@ function findPrimaryLeftSidebarToggle(doc, options = {}) {
     }
     if (!valid.length) return null;
 
-    // 优先匹配主外壳左上角浮动栏内的左侧主侧栏切换按钮
     const floatMatch = valid.find((btn) => Boolean(findLeftSidebarFloatHost(btn)));
     if (floatMatch) return floatMatch;
 
-    // 次选位于左侧侧栏容器内部的切换按钮
     const containerMatch = valid.find((btn) => isToggleInLeftSidebarContainer(btn));
     if (containerMatch) return containerMatch;
 
-    // 最后按几何区域筛选，排除位于右半区或窗口外的按钮
     const leftEdgeLimit = Math.max(360, vw * 0.45);
     for (const btn of valid) {
       let rect = null;
@@ -472,12 +459,6 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
-  /**
-   * 双窗口配额解析：
-   * 1. 优先匹配当前聚焦会话模型所属额度池，若缺失再回退至主池并显式标注 isFallbackPool，不冒充当前模型余额；
-   * 2. 单周期缺数据时独立保留另一周期有效值，缺失项以 null 表示「未知」；
-   * 3. 仅当存在同义可靠实时 credits 来源（非估算）时输出 credits 字段，否则为 null 并在 UI 省略。
-   */
   function resolveDualWindowQuota(acc, quotaView) {
     const empty = {
       hasAny: false,
@@ -542,7 +523,6 @@ function createSidebarAccountController(deps = {}) {
     const pct5h = parsePct(b5h);
     const pctWeekly = parsePct(bWeekly);
 
-    // 仅在宿主提供真实非估算 Credits 余额时提取，否则保持 null 并在卡片中省略
     let credits = null;
     const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
     if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
@@ -700,7 +680,6 @@ function createSidebarAccountController(deps = {}) {
     return svg;
   }
 
-  // ==================== 21 国语言圆形矢量国旗（共享 + 独立零依赖回退） ====================
   const SA_LANG_FLAG_MAP = Object.freeze({
     'zh-CN': 'CN',
     'zh-TW': 'HK',
@@ -2960,7 +2939,6 @@ ${sharedTierBadgeCss}
 
   function computeRelativeBoxInList(listEl, targetEl) {
     if (!listEl || !targetEl || !listEl.contains(targetEl)) return null;
-    // 与列表项严格同坐标系（.sa-list 为 position: relative 滚动容器），不受 popover 缩放动画 scale 扭曲，也无需手工扣减 scrollTop
     const x = Number(targetEl.offsetLeft || 0);
     const y = Number(targetEl.offsetTop || 0);
     const w = Number(targetEl.offsetWidth || 0);
@@ -3212,7 +3190,6 @@ ${sharedTierBadgeCss}
         try {
           menuOpener.focus({ preventScroll: true });
         } catch {
-          // 部分测试环境不支持 preventScroll 选项
           menuOpener.focus();
         }
       }
@@ -3260,7 +3237,6 @@ ${sharedTierBadgeCss}
   function detectSidebarCollapsed() {
     if (!hostEl) return false;
     try {
-      // 悬停临时滑出的侧栏属于收起态，外观保持完整宽度但点击头像弹出账号菜单
       if (hostEl.closest?.('[data-peek-surface="open"]')) return true;
       if (hostEl.closest?.('[data-collapsed="true"], .is-collapsed, [aria-expanded="false"][data-sidebar]')) return true;
       const doc = hostEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -3363,7 +3339,6 @@ ${sharedTierBadgeCss}
         const cy = rect.top + rect.height / 2;
         const dx = Number(ev.clientX) - cx;
         const dy = Number(ev.clientY) - cy;
-        // 12 点钟方向为 0deg，上弧覆盖 [-52deg, +52deg]，其余区域归下弧，实现全区域零死区平滑跨弧切换
         const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
         return Math.abs(deg) <= 52 ? '5h' : 'weekly';
       }
@@ -3572,11 +3547,9 @@ ${sharedTierBadgeCss}
       let left;
       let bottom;
       if (compactMode) {
-        // 折叠态在圆环右侧展开，底部贴齐圆环附近，避免窄侧栏 overflow 裁切
         left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
         bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
       } else {
-        // 展开态：贴在侧栏内侧、圆环正上方附近展开
         const anchorLeft = hostR && hostR.width > 0 ? Math.round(hostR.left) : (r ? Math.round(r.left) : 8);
         left = anchorLeft;
         bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.top + 8)) : 56;
@@ -3920,7 +3893,6 @@ ${sharedTierBadgeCss}
     }
     if (quotaRingEl) {
       const qStrings = getQuotaUiStrings(lastLang);
-      // 已退出账号时隐藏双弧额度环，并同步收起短提示与详情卡
       const nextRingHidden = !activeAcc;
       if (quotaRingEl.hidden !== nextRingHidden) quotaRingEl.hidden = nextRingHidden;
       if (!activeAcc) {
@@ -3933,7 +3905,6 @@ ${sharedTierBadgeCss}
       setAttrIfChanged(quotaRingEl, 'data-pool-key', dualQuota.poolKey || '');
       setAttrIfChanged(quotaRingEl, 'data-pool-title', dualQuota.poolTitle || '');
       setAttrIfChanged(quotaRingEl, 'aria-label', qStrings.ringAria);
-      // 移除原生 title，确保分弧悬停只呈现自绘短提示，不与浏览器原生 title 重叠
       removeAttrIfPresent(quotaRingEl, 'title');
       const applyArc = (fillNode, trackNode, pctVal) => {
         if (pctVal === null) {
@@ -3950,7 +3921,6 @@ ${sharedTierBadgeCss}
         }
         const remain = Math.max(0, Math.min(100, pctVal));
         const used = Math.max(0, 100 - remain);
-        // 分段绘制算法：轨道仅绘 [remain, 100]，避免低 DPI 边缘抗锯齿透底，且相同值零重复 DOM 写入
         if (trackNode) {
           if (used <= 0.1) {
             setAttrIfChanged(trackNode, 'stroke-dasharray', '0 100');
@@ -3992,7 +3962,6 @@ ${sharedTierBadgeCss}
       setTitleIfChanged(subEl, dispSub);
     }
     if (trig) {
-      // 不在触发器上挂会压住自绘短提示的原生 title，仅保留完整无障碍名称
       removeAttrIfPresent(trig, 'title');
       setAttrIfChanged(trig, 'aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`);
     }
@@ -4126,7 +4095,6 @@ ${sharedTierBadgeCss}
       if (shouldRebuildList) {
         lastListSig = listSig;
         const prevScrollTop = Number(listEl.scrollTop || 0);
-        // 仅移除列表内容节点，保留位于 .sa-list 内部的磁吸高亮胶囊 #ag-sa-hover-pill
         for (const ch of Array.from(listEl.children || [])) {
           if (ch && ch !== pillEl && ch.id !== 'ag-sa-hover-pill') {
             try { ch.remove(); } catch { listEl.removeChild(ch); }
@@ -4283,7 +4251,6 @@ ${sharedTierBadgeCss}
                 setFeedback(t('sidebarAccount.suspendedSwitchBlocked'), 'error');
                 return;
               }
-              // 单击直接发起真实切号流程（走插件主题一体化过渡提示，不弹原生白框）
               void executeDirectSwitch(acc);
             });
 
@@ -4935,7 +4902,6 @@ ${sharedTierBadgeCss}
       languageWheelCtrl = null;
     }
     languageViewOpen = true;
-    // 严格保持 #ag-sa-accounts-view 仍在文档流撑住原卡片尺寸，滚屏以 inset:0 100% 贴合覆盖
     if (accView) {
       accView.hidden = false;
       accView.setAttribute('aria-hidden', 'true');
@@ -5016,7 +4982,6 @@ ${sharedTierBadgeCss}
       }
     });
 
-    // 双弧模型额度圆环：分弧悬停实时切换短提示（零网络请求）+ 单击展开/收起详情卡（阻断冒泡不触切号）
     const quotaRingBtn = shadowRoot.getElementById('ag-sa-quota-ring');
     if (quotaRingBtn) {
       const onRingPointerMove = (ev) => {
@@ -5267,7 +5232,6 @@ ${sharedTierBadgeCss}
     sr.appendChild(stEl);
     while (wrap.firstChild) sr.appendChild(wrap.firstChild);
 
-    // 顶层浮层 Portal：挂载到 document.body 最高层级，脱离侧栏层叠上下文与 overflow 裁切
     const existingPortal = document.getElementById?.(POPOVER_HOST_ID);
     if (existingPortal) {
       try { existingPortal.remove(); } catch { }
@@ -5306,7 +5270,6 @@ ${sharedTierBadgeCss}
       popoverShadowRoot = null;
     }
 
-    // 独立双弧短提示与详情卡顶层 Portal：避免与切号菜单 hidden 生命周期互相干扰，且永远不受侧栏 overflow 裁切
     const qPortalHost = document.createElement('div');
     qPortalHost.id = QUOTA_PORTAL_HOST_ID;
     qPortalHost.setAttribute('data-ag-sidebar-quota-portal', 'true');
@@ -5346,7 +5309,6 @@ ${sharedTierBadgeCss}
   function syncMount(syncOpts = {}) {
     if (disposed) return false;
     const wasHostConnected = Boolean(hostEl && hostEl.isConnected);
-    // 挂载存活快速短路：锚点已连接、相对位置稳定且原生设置按钮仍隐藏时跳过全页 querySelectorAll 扫描
     const fastPathHealthy = !syncOpts.forceScan && isMountAnchorHealthy();
     const nativeBtn = fastPathHealthy ? origSettingsBtn : findNativeSettingsButton();
     if (!nativeBtn || !nativeBtn.parentElement) {
@@ -5381,8 +5343,7 @@ ${sharedTierBadgeCss}
 
     syncTheme();
     updateCompactAttr();
-    // 抖动收敛：只有首次挂载或被宿主重建后才强制重绘，其余走签名脏检查，
-    // 避免每次 body 变更（含流式回复）都强刷账号胶囊与快捷切号浮层。
+
     const forceRender = !mountedOk || !hostEl || !wasHostConnected;
     render(forceRender);
 
@@ -5611,7 +5572,6 @@ ${sharedTierBadgeCss}
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
       if (target) {
-        // 聊天消息流高频容器 testid 集合：用于零 CSS 选择器解析的 O(1) 节点判定
         const CHAT_VIEW_TESTIDS = new Set([
           'conversation-view',
           'message-list',
@@ -5634,7 +5594,6 @@ ${sharedTierBadgeCss}
           if (cachedConvView && cachedConvView.isConnected) {
             if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
           }
-          // 轻量祖先链核对（兼容多屏或刚替换的新 conversation-view，避免调用昂贵 closest）
           let cur = el;
           for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
             const tid = cur.getAttribute?.('data-testid');
@@ -5667,7 +5626,6 @@ ${sharedTierBadgeCss}
           if (isChatContainerNodeFast(n) || isInConversationViewFast(n)) return false;
           if (n.getAttribute?.('data-testid') === 'settings-button') return true;
           if (!n.childElementCount) return false;
-          // 若容器仅包裹单个 conversation-view，直接跳过避免深层扫数千聊天消息节点
           if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) return false;
           return Boolean(typeof n.querySelector === 'function' && n.querySelector('[data-testid="settings-button"]'));
         };
@@ -5694,7 +5652,6 @@ ${sharedTierBadgeCss}
           if (!mutations || mutations.length === 0) return;
           refreshCachedConvView();
           if (isDocHidden()) {
-            // 页面隐藏时同样忽略纯聊天消息区风暴，避免无谓标记 pendingVisibilitySync
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
               const tgt = mutations[i]?.target;
@@ -5715,11 +5672,9 @@ ${sharedTierBadgeCss}
             const m = mutations[k];
             const tgt = m?.target;
             if (!tgt) continue;
-            // O(1) 聊天消息子树短路免疫：左栏账号卡片永不位于 conversation-view 内，无论挂载状态如何一律跳过
             if (isInConversationViewFast(tgt)) continue;
             if (activeEditable && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
             if (isPluginOwnedFast(tgt)) continue;
-            // 若发生在 conversation-view 外层父容器（如切换替换整个 conversation-view 节点），检查增删是否全为聊天容器
             const added = m?.addedNodes;
             const removed = m?.removedNodes;
             if (healthyNow) {
@@ -5735,7 +5690,6 @@ ${sharedTierBadgeCss}
               if (shouldSchedule) break;
               continue;
             }
-            // 未挂载健康时：若本条记录仅增删聊天视图/消息流容器，同样跳过，避免会话切换触发全文档扫描
             let onlyChatContainers = false;
             const addedLen = added ? added.length : 0;
             const removedLen = removed ? removed.length : 0;

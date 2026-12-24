@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 17 沙箱单测（严格使用 os.tmpdir() 隔离，零触碰默认 stateDir）：
- * 1. meter-collector.js: buildDailyModelBreakdown / mergeModelDailyMaps 完整透出 cacheWrite
- *    且大小写无关归类大写 'CLI' 至 cli 分源；crossSessionInsights 统一小写 accountScopeKey 防分裂，
- *    归类大写 'CLI' 至 cli 分源，且对 isPriced:true + costUSD:null 自动重算真实费用.
- * 2. meter-core.js: buildUsageOverviewReconciliation 修复 isPriced:true + costUSD:null 吞费为 $0；
- *    summarizeSpeedByModel / computeBucketTokenEstimate / formatQuotaDataAgeText / createAutoQuotaGovernor
- *    全面免疫 nowMs:null/''/false 变 1970 年并归一化 10 位秒级时间戳.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,8 +32,8 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
           callId: 'c_upper_cli',
           cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1',
           stepIndex: 1,
-          source: 'CLI', // 大写 CLI
-          accountScopeKey: 'ACCT_0123456789ABCDEF', // 大写合法账号键
+          source: 'CLI',
+          accountScopeKey: 'ACCT_0123456789ABCDEF',
           accountAttributionConfidence: 'verified_live',
           date: today,
           timestamp: nowMs - 20_000,
@@ -54,14 +44,14 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
           outputTokens: 10000,
           totalTokens: 210000,
           isPriced: true,
-          costUSD: null // 损坏 null 费用：不得吞成 $0
+          costUSD: null
         },
         c_lower_cli: {
           callId: 'c_lower_cli',
           cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee2',
           stepIndex: 1,
           source: 'cli',
-          accountScopeKey: 'acct_0123456789abcdef', // 小写同账号键
+          accountScopeKey: 'acct_0123456789abcdef',
           accountAttributionConfidence: 'verified_live',
           date: today,
           timestamp: nowMs - 10_000,
@@ -89,7 +79,6 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
       skipAutoRepair: true
     });
 
-    // 1. dailyModelMapBySource.cli 必须包含两条 CLI 记录且 cacheWrite = 80000 + 40000 = 120000
     const cliModelsToday = hist.dailyModelMapBySource?.cli?.[today] || {};
     const cliModelEntries = Object.values(cliModelsToday);
     assert.ok(cliModelEntries.length >= 1, 'expected CLI model breakdown entries');
@@ -98,11 +87,9 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
     assert.equal(sumCliCw, 120000);
     assert.equal(sumCliTot, 315000);
 
-    // 2. dailyModelMapBySource.all 也同步透出 cacheWrite = 120000
     const allModelsToday = Object.values(hist.dailyModelMapBySource?.all?.[today] || {});
     assert.equal(allModelsToday.reduce((s, m) => s + Number(m.cacheWrite || 0), 0), 120000);
 
-    // 3. crossSessionInsights.dailyByAccount 必须合并大小写为唯一小写键 acct_0123456789abcdef，且重算 null costUSD > 0.5
     const csi = hist.crossSessionInsights || {};
     const acctKeys = Object.keys(csi.dailyByAccount || {}).filter(k => k.toLowerCase() === 'acct_0123456789abcdef');
     assert.deepEqual(acctKeys, ['acct_0123456789abcdef']);
@@ -110,7 +97,6 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
     assert.ok(acctCliDay, 'expected uppercase CLI merged into dailyByAccountBySource.cli');
     assert.equal(acctCliDay.cacheWrite, 120000);
     assert.equal(acctCliDay.total, 315000);
-    // 第一条 opus-5-5 真实费约 $0.90 + 第二条 $0.50 -> 总费必须明显大于 0.5
     assert.ok(acctCliDay.costUSD > 1.0, `expected recalculated costUSD > 1.0, got ${acctCliDay.costUSD}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -120,7 +106,6 @@ test('切片17-1: dailyModelMapBySource 完整透出 cacheWrite，且 crossSessi
 });
 
 test('切片17-2: meter-core buildUsageOverviewReconciliation/speed/age/governor 免疫 null 吞费与 1970 时钟归零', () => {
-  // 1. buildUsageOverviewReconciliation: isPriced:true + costUSD:null/''/false 自动重算真实费用
   const rec = core.buildUsageOverviewReconciliation([
     {
       callId: 'r1',
@@ -146,7 +131,6 @@ test('切片17-2: meter-core buildUsageOverviewReconciliation/speed/age/governor
   assert.equal(rec.cost.pricedCount, 2);
   assert.ok(rec.cost.totalCostUSD > 1.5, `expected auto-recalculated cost > $1.5, got ${rec.cost.totalCostUSD}`);
 
-  // 2. summarizeSpeedByModel: nowMs: null 不能变 0 (1970年)
   const recentTs = Date.now() - 3600 * 1000;
   const spd = core.summarizeSpeedByModel([
     {
@@ -164,13 +148,11 @@ test('切片17-2: meter-core buildUsageOverviewReconciliation/speed/age/governor
   assert.equal(spd.length, 1);
   assert.equal(spd[0].count, 1);
 
-  // 3. formatQuotaDataAgeText: fetchedAtMs: true 拒绝；nowMs: null 不归零；10 位秒级正确格式化
   assert.equal(core.formatQuotaDataAgeText(true, Date.now(), 'zh-CN'), '');
   const fiveMinAgoSec = Math.floor((Date.now() - 5 * 60 * 1000) / 1000);
   const ageTxt = core.formatQuotaDataAgeText(fiveMinAgoSec, null, 'zh-CN');
   assert.ok(ageTxt.includes('5') && ageTxt.includes('分钟前'), `expected ~5 分钟前, got ${ageTxt}`);
 
-  // 4. createAutoQuotaGate: nowMs: null 与 recordAutoSuccess(true) 不破坏冷却时钟
   const gov = core.createAutoQuotaGate({ enabled: true, intervalMin: 15 });
   gov.recordAutoSuccess(true);
   assert.equal(gov.getState().lastAutoQueryAtMs, 0);

@@ -1,18 +1,4 @@
 'use strict';
-/**
- * 右侧辅助面板原生页签共存与快切控制器
- *
- * 设计约束：
- * 1. 原生标签栏共存（Antigravity 2.35+ SidePanelV2 `Wvd` 与 Classic `q6c`）：
- *    - 在 `[data-side-panel-strip="true"]` 中以原生风格页签与 Swarm / Browser 并列挂载，不要隐藏宿主顶栏条。
- *    - 支持从 `+` 按钮入口打开：兼容 SidePanelV2 的 `[data-testid="side-panel-new-tab-view"]` 卡片列表与 Classic `[data-testid="aux-panel-plus-dropdown-trigger"]` 下拉菜单。
- *    - 切到 ContextMeter 时仅在 `[data-side-panel-body="true"]` 内通过非破坏性 `visibility: hidden; pointer-events: none; position: absolute; inset: 0;` 遮罩宿主正文子节点：
- *      a) 保留 Swarm（Overview / Board / Members / Graph）DOM 树与非零几何尺寸，切回不白板不崩塌；
- *      b) 命中宿主 `WcvBrowser` 的 `visibility === "hidden"` 判据，安全退场原生 Browser 叠加层；
- *      c) 严格沿用宿主辅助栏自然宽度，不额外强插中间列挤压主聊天区。
- * 2. 兼容保留原 `createAuxQuickSwitchController` / `computeAuxQuickSwitchTransition` 导出，保障既有单测与降级路径无损运行。
- * 3. 三语可见文案不带括号；按住仅轻微变深不变形；无顶层 ESM export/import。
- */
 (function (rootScope) {
   const AUX_QS_STYLE_ID = 'ag-aux-quick-switch-style';
   const AUX_QS_ROOT_ID = 'ag-aux-quick-switch-bar';
@@ -571,9 +557,6 @@
     }
   `;
 
-  /**
-   * 探测 Antigravity 2.35+ 右侧辅助面板的真实 DOM 结构（支持 SidePanelV2 `Wvd` 与 Classic `q6c`）。
-   */
   function detectNativeAuxPanelStructure(auxEl, doc = null) {
     const fallback = {
       supported: false,
@@ -718,9 +701,6 @@
     };
   }
 
-  /**
-   * 评估当前布局下是否阻止侧栏强扩宽挤压主聊天区。
-   */
   function shouldPreserveNativeAuxWidth(info, mainChatWidthPx = null, minSafeChatPx = MIN_MAIN_CHAT_SAFE_WIDTH_PX) {
     if (info?.supported) return true;
     if (info?.hasSwarmTab || info?.activeNativeKind === 'swarm') return true;
@@ -730,12 +710,6 @@
     return false;
   }
 
-  /**
-   * 纯函数状态跃迁：给定当前辅助区视图状态与用户动作，计算下一状态与无损布局指令。
-   * - mode: 'browser' | 'plugin' | 'both'
-   * - lastSingleMode: 'browser' | 'plugin' (退出并排时直达所选单视图)
-   * - paneOrder: 'plugin-first' | 'browser-first' (通过 CSS order 互换，避免销毁或重载 webview)
-   */
   function computeAuxQuickSwitchTransition(currentState, action, opts = {}) {
     const prev = {
       mode: currentState?.mode === 'browser' || currentState?.mode === 'both' ? currentState.mode : 'plugin',
@@ -831,9 +805,6 @@
     return svg;
   }
 
-  /**
-   * 死保宿主右侧标签栏末尾原生 `+` 新建标签按钮常驻 DOM、可见且可点击，不被隐藏、遮罩或移除。
-   */
   function ensureNativePlusButtonProtected(stripEl, plusBtn = null) {
     if (!stripEl) return null;
     try {
@@ -861,12 +832,6 @@
     return targetPlus;
   }
 
-  /**
-   * 右侧辅助面板原生页签栏与 `+` 新建菜单共存控制器。
-   * - 将 ContextMeter 接入 `[data-side-panel-strip="true"]` 成为原生并列页签，与 Swarm / Browser 自由切换；
-   * - 支持从 `+` 按钮（SidePanelV2 New Tab View 卡片 & Classic Plus Dropdown 菜单）打开 ContextMeter；
-   * - 切换时在 `[data-side-panel-body="true"]` 内互斥显隐，保留 Swarm / Browser 节点不挤压主聊天区。
-   */
   function createNativeAuxTabCoexistenceController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -1036,7 +1001,6 @@
       if (!doc || !doc.head) return;
       const existing = doc.getElementById?.(AUX_NATIVE_TAB_STYLE_ID) || doc.head.querySelector?.(`#${AUX_NATIVE_TAB_STYLE_ID}`);
       if (existing) {
-        // 热更新后旧实例留下的同名样式表内容可能过期：内容不同就原地换新
         if (existing.textContent !== AUX_NATIVE_TAB_CSS) existing.textContent = AUX_NATIVE_TAB_CSS;
         return;
       }
@@ -1106,7 +1070,6 @@
           || ch.getAttribute?.('data-om-aux-fallback-host') === 'true'
           || ch.getAttribute?.('data-om-mount-root') === 'true'
         ) continue;
-        // 死保宿主原生标签栏与末尾 `+` 按钮，不对其施加遮罩或隐藏
         if (
           ch.matches?.('[data-side-panel-strip], [data-testid="side-panel-new-tab-button"], [data-testid="aux-panel-plus-dropdown-trigger"]')
           || ch.querySelector?.('[data-side-panel-strip], [data-testid="side-panel-new-tab-button"], [data-testid="aux-panel-plus-dropdown-trigger"]')
@@ -1114,7 +1077,6 @@
           ensureNativePlusButtonProtected(ch);
           continue;
         }
-        // 不要设置 display:none（会令 Swarm Graph/Board 塌缩为 0x0 并在切回时白板）；用 visibility:hidden + position:absolute 保持几何与 DOM 树 100% 完好，同时满足 WcvBrowser 退场条件
         setAttrIfChanged(ch, 'data-ag-aux-native-occluded', 'true');
         nextOccluded.add(ch);
       }
@@ -1185,7 +1147,6 @@
         if (node.hidden === true || node.style?.display === 'none') continue;
         valid.push(node);
       }
-      // 若外层容器（如 .agy-aux-tab）内部已包含同组的子页签元素，仅计最内层元素避免重复
       const deduped = valid.filter((node) => !valid.some((other) => other !== node && typeof node.contains === 'function' && node.contains(other)));
       return deduped.length;
     }
@@ -1256,7 +1217,6 @@
       const target = ev?.target;
       if (!target || typeof target.closest !== 'function') return;
       if (target.closest(`[data-ag-aux-native-tab-wrap="true"]`)) return;
-      // 用户点击了宿主原生页签（Swarm / Browser / Files / Terminal）或 `+` 新建标签按钮 -> 立即退场 ContextMeter，还原宿主原生视图
       const hitNativeTab = target.closest('button[data-tab-id], .agy-aux-tab');
       const hitPlusBtn = target.closest('[data-testid="side-panel-new-tab-button"], [data-testid="aux-panel-plus-dropdown-trigger"]');
       if (hitNativeTab || hitPlusBtn) {
@@ -1281,8 +1241,6 @@
       }
     }
 
-    // 宿主有自己的 `+` 时不重复；没有（只剩空白新建页、ContextMeter 盖在上面）时紧跟 ContextMeter 页签补一个。
-    // 点击 = 让出 ContextMeter（页签保留，可随时切回）并显出宿主原生新建标签页（Browser / Terminal / Swarm 等卡片）。
     function syncFallbackPlusButton(hostPlus) {
       const needed = Boolean(tabWrapEl && tabWrapEl.parentElement && tabOpen && !hostPlus);
       if (!needed) {
@@ -1373,14 +1331,10 @@
       return wrap;
     }
 
-    /**
-     * 在 SidePanelV2 新建标签页 (`[data-testid="side-panel-new-tab-view"]`) 与 Classic `+` 下拉菜单中注入 ContextMeter 启动入口。
-     */
     function syncPlusMenuLaunchers(info) {
       if (!doc || disposed) return;
       const copy = getAuxQuickSwitchCopy(lang);
 
-      // 1) SidePanelV2: [data-testid="side-panel-new-tab-view"] 内的卡片列表
       const newTabView = info?.newTabViewEl || currentBodyEl?.querySelector?.('[data-testid="side-panel-new-tab-view"]') || null;
       if (newTabView) {
         let cardBtn = newTabView.querySelector?.(`[data-testid="new-tab-card-context-meter"]`) || null;
@@ -1422,7 +1376,6 @@
         }
       }
 
-      // 2) Classic `+` dropdown menu: 查找带有 side-panel-plus-open-file 或 side-panel-plus-new-preview 的浮层菜单
       if (typeof doc.querySelector === 'function') {
         const anchorMenuItem = doc.querySelector('[data-testid="side-panel-plus-open-file"], [data-testid="side-panel-plus-new-preview"]');
         const menuRoot = anchorMenuItem?.parentElement || null;
@@ -1453,9 +1406,6 @@
       }
     }
 
-    /**
-     * 将原生标签栏共存同步到宿主 `auxEl`，并将 `pluginHostEl` 安全挂入 `[data-side-panel-body="true"]` 内（不放在 strip 之上覆盖或隐藏标签栏）。
-     */
     function sync(auxEl, pluginHostEl = null, opts = {}) {
       if (disposed || !doc) return { supported: false, active: false };
       if (opts.lang) lang = resolveLang(opts.lang);
@@ -1506,7 +1456,6 @@
         currentScopeEl = info.scopeEl;
         ensureStripObservers(info.stripEl);
 
-        // 若宿主自己切换了 activeTabId（例如快捷键、命令面板或点击了其他原生页签），自动把控制权还给宿主原生视图
         if (lastActiveNativeTabId && info.activeNativeTabId && info.activeNativeTabId !== lastActiveNativeTabId && active && !opts.forceActive) {
           active = false;
           lastSyncDomSig = '';
@@ -1594,7 +1543,6 @@
           };
         }
 
-        // 将原生风格 ContextMeter 页签挂载到 stripEl（紧邻 `+` 按钮之前，不移除/隐藏/覆盖末尾原生 `+` 按钮）
         if (!tabWrapEl) {
           buildNativeTabDom();
         }
@@ -1623,7 +1571,6 @@
         ensureNativePlusButtonProtected(info.stripEl, protectedPlus);
         syncFallbackPlusButton(protectedPlus);
 
-        // 将 pluginHostEl 挂入 bodyEl 内部自有 data-om-aux-stage 容器（与 Swarm / Browser 同级，不挤压聊天区或遮挡 stripEl）
         if (hostNode) {
           ensureTabStageInBody(info.bodyEl, hostNode);
         }
@@ -1861,7 +1808,6 @@
       const tabActive = !isSplitLayout;
       const showSwap = isSplitLayout && state.canSwap !== false;
       const nextDomSig = `${shouldHide ? 1 : 0}|${state.mode}|${state.paneOrder}|${state.layoutMode}|${state.lang}|${showSwap ? 1 : 0}`;
-      // 已挂载且有效状态签名未变：严格零属性/文本/类名重写短路
       if (lastAppliedDomSig === nextDomSig && barEl.isConnected !== false) {
         skippedDomApplyCount += 1;
         return;

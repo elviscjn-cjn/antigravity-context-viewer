@@ -1,19 +1,4 @@
 'use strict';
-/**
- * 真实 Chromium 指针移动与点击命中几何验收测试（双窗口宽度：1280x860 与 1920x1080）
- *
- * 验收覆盖：
- * 1. 两处「近 7 天用量与估算费用」柱状图（详细上下文全页 & 个人用量主页）：
- *    短柱内部 → 同柱上方空白 → 同日两柱间空白 → 相邻柱内部
- * 2. Token 统计与耗时统计光谱：
- *    轨段内部（无白色外接方框，沿轨段反馈）→ 轨道上方留白 → 外接矩形四角 → 相邻轨段
- *    并核对耗时图提示与图例使用一致的时长和占比（不出现 320.73M 这类 Token 单位）
- * 3. 耗时统计与 Token 统计右侧图例：
- *    图例名称 → 行中空白（含 1920x1080 加宽窗口）→ 右侧数值
- * 4. 键盘焦点可达与可见焦点验证；已有点击行为不新增误动作
- *
- * 环境变量 AG_CHART_RECORD_DIR 指定输出目录时，额外输出带可见鼠标指针轨迹的短录屏（MP4）、关键截图与 JSON 报告。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -280,9 +265,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     await sleep(500);
     if (framesDir) await injectVisualCursor(cdp);
 
-    // =========================================================================
-    // 1. 详细上下文全页：「近 7 天用量」柱状图
-    // =========================================================================
     const barGeo = await cdp.evaluate(`(() => {
       const cols = Array.from(document.querySelectorAll('#ag-context-insights-page .ag-ci-usage-col'));
       const bars = [];
@@ -323,11 +305,9 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     const ptBetweenPair = { x: (sTok.right + sCost.left) / 2, y: sTok.bottom - 2 };
     const ptNeighborInside = { x: nTok.left + nTok.width / 2, y: nTok.top + nTok.height / 2 };
 
-    // 短柱内部
     await smoothMove({ x: ptShortInside.x - 60, y: ptShortInside.y }, ptShortInside, 4, `[${width}x${height}] 详细页柱图：短柱内部（贴合高亮 + 显示提示）`);
     const pShortIn = await probePoint(cdp, ptShortInside.x, ptShortInside.y);
     await captureFrame(`[${width}x${height}] 详细页柱图：短柱内部（命中 ${pShortIn.hitDate}）`, 6);
-    // 点击只读柱体不触发异常路由切换
     await clickMouse(cdp, ptShortInside.x, ptShortInside.y);
     const activeAfterBarClick = await cdp.evaluate(`Boolean(document.getElementById('ag-context-insights-page') && !document.getElementById('ag-context-insights-page').hidden)`);
     assert.equal(pShortIn.hitClass.includes('ag-ci-usage-bar'), true, '短柱内部必须直接命中柱体元素');
@@ -335,20 +315,17 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     assert.ok(pShortIn.tipText.includes(barGeo.shortBar.date), '短柱提示必须包含当天日期');
     assert.equal(activeAfterBarClick, true, '只读柱体点击后页面保持稳定，不新增动作');
 
-    // 同柱上方空白
     await smoothMove(ptShortInside, ptShortAbove, 5, `[${width}x${height}] 详细页柱图：短柱上方空白（立即消失）`);
     const pShortAbove = await probePoint(cdp, ptShortAbove.x, ptShortAbove.y);
     await captureFrame(`[${width}x${height}] 详细页柱图：同柱上方空白（无高亮、无提示）`, 6);
     assert.equal(pShortAbove.tipHostTag, null, '短柱上方空白不得命中任何 data-tip');
     assert.equal(pShortAbove.tipVisible, false, '移到短柱上方空白后提示框必须立即消失');
 
-    // 同日两柱之间空白
     await moveMouse(cdp, ptBetweenPair.x, ptBetweenPair.y);
     const pBetween = await probePoint(cdp, ptBetweenPair.x, ptBetweenPair.y);
     assert.equal(pBetween.tipHostTag, null, '同日两柱之间空白不得命中 data-tip');
     assert.equal(pBetween.tipVisible, false, '同日两柱之间空白不得显示提示框');
 
-    // 相邻柱内部
     await smoothMove(ptShortAbove, ptNeighborInside, 5, `[${width}x${height}] 详细页柱图：移入相邻柱（切换数据）`);
     const pNeighbor = await probePoint(cdp, ptNeighborInside.x, ptNeighborInside.y);
     await captureFrame(`[${width}x${height}] 详细页柱图：相邻柱内部（命中 ${pNeighbor.hitDate}）`, 6);
@@ -363,9 +340,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       neighborInside: pNeighbor
     };
 
-    // =========================================================================
-    // 2. Token 统计光谱 & 耗时统计光谱
-    // =========================================================================
     const getSpectrumProbePoints = async (cardKey) => {
       await cdp.evaluate(`(() => {
         const card = document.querySelector('#ag-context-insights-page [data-om-ci-card="${cardKey}"]');
@@ -411,7 +385,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       })()`);
     };
 
-    // --- 2A. Token 统计光谱 ---
     const tokGeo = await getSpectrumProbePoints('token-stats');
     assert.ok(tokGeo && tokGeo.segPoints.length >= 2, 'Token 统计光谱应至少有 2 个可命中轨段');
     const tokArc1 = tokGeo.segPoints[0];
@@ -453,7 +426,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       arc2: pTok2
     };
 
-    // --- 2B. 耗时统计光谱 + 单位一致性核对 ---
     const timeGeo = await getSpectrumProbePoints('timing-stats');
     assert.ok(timeGeo && timeGeo.segPoints.length >= 2, '耗时统计光谱应至少有 2 个可命中轨段');
     const timeArc1 = timeGeo.segPoints[0];
@@ -468,7 +440,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     assert.equal(pTime1.outlineStyle, 'none', '耗时光谱不得出现白色外接方框');
     assert.equal(pTime1Click.outlineStyle, 'none', '耗时光谱点击后不得出现白色外接方框');
     assert.equal(pTime1.tipVisible, true);
-    // 严格核对单位：必须含时长单位 (h/m/s) 和百分比 %，不得出现 Token 单位 M/B/K
     assert.match(pTime1.tipText, /\d+(?:\.\d+)?\s*(?:h|m|s)/i, `耗时光谱提示应使用时长单位，实际: ${pTime1.tipText}`);
     assert.match(pTime1.tipText, /\d+%/, `耗时光谱提示应包含占比百分比，实际: ${pTime1.tipText}`);
     assert.doesNotMatch(pTime1.tipText, /\d+(?:\.\d+)?[MBK]\b/, `耗时光谱提示绝不能把毫秒格式化成 M/B/K，实际: ${pTime1.tipText}`);
@@ -506,9 +477,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       arc2: pTime2
     };
 
-    // =========================================================================
-    // 3. 耗时统计右侧图例：图例名称 → 行中空白 → 右侧数值
-    // =========================================================================
     const legRow = timeGeo.legendRows[0];
     assert.equal(legRow.rowHasTip, false, '图例整行容器 .ag-ci-legend-item 不得绑定 data-tip');
     const gapWidth = legRow.valRect.left - legRow.lblRect.right;
@@ -551,7 +519,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       valueHit: { ...pLegVal, clickActionTriggered: false }
     };
 
-    // 同步核对 Token 统计右侧图例的中间空白也不响应
     const tokLegRow = tokGeo.legendRows[0];
     const tokGapW = tokLegRow.valRect.left - tokLegRow.lblRect.right;
     const ptTokLegBlank = { x: tokLegRow.lblRect.right + tokGapW / 2, y: tokLegRow.rowRect.top + tokLegRow.rowRect.height / 2 };
@@ -560,9 +527,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     assert.equal(pTokLegBlank.tipVisible, false, 'Token 统计图例行中空白同样不得触发提示');
     report.tokenLegend = { middleGapWidth: Math.round(tokGapW), middleBlankHit: pTokLegBlank };
 
-    // =========================================================================
-    // 4. 键盘导航与可见焦点核验
-    // =========================================================================
     const kbResult = await cdp.evaluate(`(() => {
       const bar = document.querySelector('#ag-context-insights-page .ag-ci-usage-bar[tabindex="0"]');
       const arc = document.querySelector('#ag-context-insights-page [data-om-ci-card="timing-stats"] .ag-ci-slice[tabindex="0"]');
@@ -594,9 +558,6 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     assert.ok(kbResult.legTip.length > 0, '图例名称键盘聚焦时必须显示当前数据项提示');
     report.keyboardFocus = kbResult;
 
-    // =========================================================================
-    // 5. 个人用量主页：「近 7 天用量与估算费用」柱状图
-    // =========================================================================
     await verifyMod.openProfileHomeFullpage(cdp);
     await sleep(500);
     if (framesDir) await injectVisualCursor(cdp);
@@ -701,7 +662,6 @@ test('真 Chromium 双窗口宽度验证：柱状图/光谱/图例悬浮与点�
   const r1280 = await runGeometryAuditAtViewport(verifyMod, { width: 1280, height: 860, recordDir: '' });
   const r1920 = await runGeometryAuditAtViewport(verifyMod, { width: 1920, height: 1080, recordDir });
 
-  // 验证加宽窗口后，图例中间空白变宽但仍然不响应
   assert.ok(
     r1920.timingLegend.middleGapWidth > r1280.timingLegend.middleGapWidth,
     `1920 宽窗下图例中间空白(${r1920.timingLegend.middleGapWidth}px)应大于 1280(${r1280.timingLegend.middleGapWidth}px)`

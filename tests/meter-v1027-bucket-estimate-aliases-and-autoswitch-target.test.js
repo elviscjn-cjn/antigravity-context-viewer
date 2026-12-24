@@ -27,8 +27,6 @@ test('Round 24-1: computeBucketTokenEstimate 支持 timestampMs/created_at、大
   const scopeLower = 'acct_0123456789abcdef';
   const scopeUpper = 'ACCT_0123456789ABCDEF';
 
-  // 事件 1 仅带 timestampMs + cacheCreationTokens + 大写 scopeKey，且 totalTokens 旧口径未含写缓存
-  // 事件 2 仅带 created_at + cacheWrite
   const usageEvents = [
     {
       accountScopeKey: scopeUpper,
@@ -39,7 +37,7 @@ test('Round 24-1: computeBucketTokenEstimate 支持 timestampMs/created_at、大
       cacheCreationTokens: 80_000,
       cacheReadTokens: 100_000,
       outputTokens: 10_000,
-      totalTokens: 130_000 // 旧口径漏了 80k cacheWrite -> 应按四分项守恒修正为 210,000
+      totalTokens: 130_000
     },
     {
       accountScopeKey: scopeLower,
@@ -70,7 +68,6 @@ test('Round 24-1: computeBucketTokenEstimate 支持 timestampMs/created_at、大
     }
   });
 
-  // 210k + 90k = 300k，消耗 10% -> 推算满池 3,000,000，剩余 2,700,000
   assert.equal(est.cycleInputTokens, 30_000);
   assert.equal(est.cycleCacheWriteTokens, 110_000);
   assert.equal(est.cycleCacheTokens, 140_000);
@@ -79,7 +76,6 @@ test('Round 24-1: computeBucketTokenEstimate 支持 timestampMs/created_at、大
   assert.equal(est.estTotalTokens, 3_000_000);
   assert.equal(est.estRemainingTokens, 2_700_000);
 
-  // noPermission 路径对称透出 cycleCacheWriteTokens: 0
   const noPerm = core.computeBucketTokenEstimate({ ...pool, noPermission: true }, bucket, { nowMs });
   assert.equal(noPerm.cycleCacheWriteTokens, 0);
 });
@@ -88,7 +84,6 @@ test('Round 24-2: applyQuotaTokenEstimates 跨 5h/five_hour 与 weekly/7d 协议
   const nowMs = Date.UTC(2026, 11, 14, 15, 0, 0);
   const scopeKey = 'acct_fedcba9876543210';
   const prevCalibrationMap = {
-    // 18 天前校准的 weekly 桶（在 21 天 TTL 内，但超过 14 天 default TTL）
     [`${scopeKey}::shared_gemini_main::weekly`]: {
       schemaVersion: 2,
       usageAccountingRev: 2,
@@ -100,7 +95,6 @@ test('Round 24-2: applyQuotaTokenEstimates 跨 5h/five_hour 与 weekly/7d 协议
       anchorFraction: 0.80,
       anchorCycleTokens: 0
     },
-    // 2 天前以旧别名键 five_hour 存下的 5h 桶校准
     [`${scopeKey}::shared_gemini_main::five_hour`]: {
       schemaVersion: 2,
       usageAccountingRev: 2,
@@ -138,12 +132,10 @@ test('Round 24-2: applyQuotaTokenEstimates 跨 5h/five_hour 与 weekly/7d 协议
 
   const b5h = outSnap.pools[0].buckets[0];
   const b7d = outSnap.pools[0].buckets[1];
-  // five-hour 成功从 five_hour 旧键迁移继承 2M 基线并写回标准键 5h
   assert.equal(b5h.tokenEstimate.estTotalTokens, 2_000_000);
   assert.equal(b5h.tokenEstimate.estRemainingTokens, 1_400_000);
   assert.ok(nextCalibrationMap[`${scopeKey}::shared_gemini_main::5h`]);
 
-  // 7d 成功命中 weekly 21天 TTL（18 天未过期），不因跌落 14 天 default TTL 而丢失 10M 基线
   assert.equal(b7d.tokenEstimate.estTotalTokens, 10_000_000);
   assert.equal(b7d.tokenEstimate.estRemainingTokens, 8_000_000);
   assert.ok(nextCalibrationMap[`${scopeKey}::shared_gemini_main::weekly`]);

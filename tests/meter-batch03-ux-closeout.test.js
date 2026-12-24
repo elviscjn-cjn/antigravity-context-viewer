@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * 第 03 批「预设、辅助栏与会话交互 · 5 个小任务」综合回归测试
- * 严格隔离测试模式，严禁触碰主力用户目录与注册表。
- */
 process.env.AG_METER_TEST_MODE = '1';
 
 const { test } = require('node:test');
@@ -387,12 +383,7 @@ function createBatch03Harness(opts = {}) {
   };
 }
 
-// =========================================================================
-// 任务 1：统一中键按住滚动、预设长按拖动与全插件过渡
-// =========================================================================
-
 test('Batch03 共享中键按住滚动、预设长按拖动与平滑面板过渡契约齐全', () => {
-  // 1.1 中键按住滚动核心机制：Shadow DOM composedPath、死区、速率上限、交互控件放行、边界不外溢与完整清理
   assert.match(MAIN_SOURCE, /MIDDLE_SCROLL_DEADZONE_PX\s*=\s*8/, '中键按住滚动必须有舒适死区');
   assert.match(MAIN_SOURCE, /MIDDLE_SCROLL_MAX_SPEED_PX_PER_FRAME\s*=\s*26/, '中键按住滚动必须有平稳速率上限');
   assert.match(MAIN_SOURCE, /findInnermostPluginScrollContainer/, '必须沿 composedPath 查找最内层插件自有纵向滚动容器');
@@ -402,7 +393,6 @@ test('Batch03 共享中键按住滚动、预设长按拖动与平滑面板过渡
   assert.match(MAIN_SOURCE, /ev\?\.key === 'Escape'/, 'Esc 必须立即停止中键滚动');
   assert.match(MAIN_SOURCE, /addEventListener\?\.\('blur',\s*stopPluginMiddleScroll\)/, '窗口失焦必须立即停止中键滚动');
 
-  // 1.2 预设长按拖动：140ms / 5px / 11px 死区 / 140ms 冷却 / 250ms FLIP / 3.5° 倾角 / 浮层与原位占位 / 2D 冻结原坑位直接互换
   assert.match(GRID_SOURCE, /PRESET_LONG_PRESS_MS\s*=\s*140/, '预设长按触发阈值必须为 140ms');
   assert.match(GRID_SOURCE, /PRESET_DRAG_THRESHOLD_PX\s*=\s*5/, '预设拖动激活位移必须为 5px');
   assert.match(GRID_SOURCE, /PRESET_DEADZONE_PX\s*=\s*11/, '预设换位死区必须为 11px');
@@ -420,7 +410,6 @@ test('Batch03 共享中键按住滚动、预设长按拖动与平滑面板过渡
   assert.match(GRID_SOURCE, /applyDirectSwapOrder/, '必须使用点对点直接互换而不顺移中间项');
   assert.match(GRID_SOURCE, /if \(presetDragInProgress\) return;/, '拖动期间外部渲染不得覆写预设轨道');
 
-  // 1.3 全插件过渡恢复与统一节奏 token
   assert.match(STYLES_SOURCE, /--ag-motion-chip:\s*120ms/, '必须定义 120ms 快反馈 token');
   assert.match(STYLES_SOURCE, /--ag-motion-popover:\s*150ms/, '必须定义 150ms 基础过渡 token');
   assert.match(STYLES_SOURCE, /--ag-motion-panel-in:\s*220ms/, '必须定义 220ms 面板进场 token');
@@ -430,43 +419,29 @@ test('Batch03 共享中键按住滚动、预设长按拖动与平滑面板过渡
   assert.match(STYLES_SOURCE, /@media \(prefers-reduced-motion: reduce\)/, '必须完整支持 prefers-reduced-motion 降级');
 });
 
-// =========================================================================
-// 任务 2：启动与归档冲突、辅助栏默认与三栏共存、滚动锚点、零闪切与 PR #121
-// =========================================================================
-
 test('Batch03 归档弹窗不应被误判为宿主设置页、三栏共存与 PR #121 挂载校验', () => {
-  // 2.1 归档通知 / 确认 dialog 绝不能被误判为宿主 Settings
   assert.match(HOST_SETTINGS_SOURCE, /function isLikelyRealHostSettingsModal\(/, '必须具备严格宿主设置弹窗判别函数');
   assert.match(HOST_SETTINGS_SOURCE, /dismiss\|undo\|archive/i, '必须识别并排除归档/撤销/确认提示框');
 
-  // 2.2 辅助栏三栏共存与滚动锚点保护
   assert.match(MAIN_SOURCE, /AUX_TRIPANE_MIN_WIDTH\s*=\s*660/, '三栏共存最小宽度阈值必须明确定义');
   assert.match(MAIN_SOURCE, /data-ag-aux-tripane/, '必须写入三栏共存标记属性');
   assert.match(MAIN_SOURCE, /function markAuxUserScrolling\(/, '必须记录用户主动滚动时间保护辅助栏滚动锚点');
   assert.match(MAIN_SOURCE, /auxUserScrollingUntil/, '用户主动滚动期内禁止旧 scrollTop 盖写当前位置');
 
-  // 2.3 停稳后零闪切：滞回 + 单次写入 + 阻断 ResizeObserver 反馈环
   assert.match(GRID_SOURCE, /COCKPIT_CARD_SIZE_HYSTERESIS_PX\s*=\s*10/, '必须设置 ±10px 卡片尺寸滞回防边界抖动');
   assert.match(GRID_SOURCE, /function resolveCardSizeTierWithHysteresis\(/, '必须按滞回区间决定 compact/regular/wide');
   assert.match(GRID_SOURCE, /grid\.__agLayoutApplying\s*=\s*true/, '排版期间必须立起写锁阻断 ResizeObserver 反馈循环');
   assert.match(GRID_SOURCE, /if \(grid\.__agLayoutApplying\) return;/, 'ResizeObserver 回调在写锁期间必须跳过');
 
-  // 2.4 PR #121：ensureComposerStatusBarMounted 严禁爬升到横排 flex / 多列 grid / 聊天流
   assert.match(MAIN_SOURCE, /function isValidComposerMountHost\(/, 'PR #121 必须校验挂载宿主容器合法性');
   assert.match(MAIN_SOURCE, /fDir === 'row'/, 'PR #121 必须拒绝挂载到横排 flex 行容器');
   assert.match(MAIN_SOURCE, /disp === 'grid' \|\| disp === 'inline-grid'/, 'PR #121 必须拒绝挂载到多列 grid 容器');
 });
 
-// =========================================================================
-// 任务 3：实时请求归属、Issue #114 速度口径与 Issue #117 字号对比度
-// =========================================================================
-
 test('Batch03 Gemini 4 Neon 归属不被末尾空子调用挤掉、Issue #114 速度口径与 Issue #117 设置', () => {
-  // 3.1 本轮汇总模型归属函数存在且处理单调用/多调用/末尾空子调用/全缺证据
   assert.match(MAIN_SOURCE, /const resolveTurnFooterModelInfo = \(\) =>/, '必须实现独立本轮汇总模型归属函数');
   assert.match(MAIN_SOURCE, /unknownReason:\s*rawMissing\s*\?\s*t\('turnHover\.unknownModelId'[^)]*\)\s*:\s*t\('turnHover\.unknownModelNoId'\)/, '全部子调用缺模型时必须记录明确原因而非盲猜');
 
-  // 3.2 Issue #114 速度口径精确数值验证（123575 / 1377.42s = 89.7 tok/s，123575 / 3031.97s = 40.8 tok/s）
   const outTokens = 123575;
   const streamSec = 1377.42;
   const wallSec = 3031.97;
@@ -476,19 +451,13 @@ test('Batch03 Gemini 4 Neon 归属不被末尾空子调用挤掉、Issue #114 �
   assert.match(MAIN_SOURCE, /wantE2e = speedDisplayMode === 'e2e'/, '顶栏与详情口径必须随 speedDisplayMode 同步切换');
   assert.match(SETTINGS_UI_SOURCE, /speedDisplayMode/, '宿主设置页必须暴露速度显示口径选择器');
 
-  // 3.3 Issue #117 底栏与尾标字号档和对比度档
   assert.match(SETTINGS_UI_SOURCE, /barFontScale/, '宿主设置页必须暴露底栏与尾标字号档');
   assert.match(SETTINGS_UI_SOURCE, /footerContrast/, '宿主设置页必须暴露底栏与尾标对比度档');
   assert.match(MAIN_SOURCE, /data-ag-bar-font-scale/, '必须把字号档同步至底栏与尾标 DOM 属性');
   assert.match(MAIN_SOURCE, /data-ag-footer-contrast/, '必须把对比度档同步至底栏与尾标 DOM 属性');
 });
 
-// =========================================================================
-// 任务 4：输入框内浅色内联预测、Tab 一次填入与 18 条评估复验
-// =========================================================================
-
 test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保护原生联想与 18 条评估通过', async () => {
-  // 4.1 已彻底移除底部虚线建议条与 Tab/Esc 按钮组，改为编辑器内浅色内联预览
   assert.equal(NEXT_PROMPT_SOURCE.includes('ag-np-tab-btn'), false, '必须移除旧底部 Tab 按钮');
   assert.equal(NEXT_PROMPT_SOURCE.includes('ag-np-esc-btn'), false, '必须移除旧底部 Esc 按钮');
   assert.match(NEXT_PROMPT_SOURCE, /ag-np-inline-ghost/, '必须使用输入框内浅色内联预览层');
@@ -496,7 +465,6 @@ test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保
   assert.match(NEXT_PROMPT_SOURCE, /function isHostNativeCompletionOpen\(/, '必须检测并避让宿主原生联想菜单');
   assert.match(NEXT_PROMPT_SOURCE, /function placeCaretAtEnd\(/, 'Tab 填入后必须把光标移至末尾');
 
-  // 4.2 验证连续两轮显示 -> Esc 隐藏 -> 第二轮仍正常显示（修掉 textContent='' 毁子节点 bug）
   let pendingResolve = null;
   const h = createBatch03Harness({
     apiOverrides: {
@@ -534,11 +502,9 @@ test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保
     await p1;
     assert.equal(h.api.getNextPromptStateForTest().ghostHidden, false, '第一轮预测结果必须内联显示');
 
-    // Esc 消除
     h.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Escape', target: editor, preventDefault() {} });
     assert.equal(h.api.getNextPromptStateForTest().ghostHidden, true, 'Esc 必须立即隐藏内联预测');
 
-    // 第二轮仍能正常显示并单按 Tab 一次填入同一真编辑器
     pendingResolve = null;
     const p2 = h.api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -551,11 +517,9 @@ test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保
     await p2;
     assert.equal(h.api.getNextPromptStateForTest().ghostHidden, false, '第二轮复用容器后必须正常显示');
 
-    // Shift+Tab 不误触发
     h.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, target: editor, preventDefault() {} });
     assert.equal(editor.textContent, '', 'Shift+Tab 绝不能误填入预测');
 
-    // 单按 Tab 一次填入并读回确认，绝不自动发送
     h.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false, target: editor, preventDefault() {} });
     assert.equal(editor.textContent, '跑完回归后输出最终报告', '单按 Tab 必须真实填入当前编辑器');
     assert.equal(h.api.getNextPromptStateForTest().ghostHidden, true, 'Tab 填入后内联预览必须立即收起');
@@ -563,7 +527,6 @@ test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保
     h.dispose();
   }
 
-  // 4.3 重跑 18 条脱敏中英文评估案例
   assert.equal(EVAL_CASES.length, 18, '评估集必须包含 18 条中英文案例');
   const evalReport = await runEvaluation({ live: false });
   assert.equal(evalReport.groups.enhanced.samples, 18);
@@ -571,12 +534,7 @@ test('Batch03 输入框内浅色内联预览、连续两轮不坏子节点、保
   assert.equal(evalReport.groups.enhanced.falsePositiveOnAbstain, 0, '应留空样例误弹率必须为 0');
 });
 
-// =========================================================================
-// 任务 5：压缩停用与实时进度、上下文实报双轨、宽屏流体字号与四张卡同一行
-// =========================================================================
-
 test('Batch03 压缩停用原子阻断、独立「压缩进度」页、上下文实报双轨与四张卡同行', () => {
-  // 5.1 压缩停用原子撤回 + 派发代次校验 + 宿主设置操作行实时反馈
   assert.match(MAIN_SOURCE, /function revokeLocalAutoCompactDispatch\(/, '必须提供原子停用与派发代次递增函数');
   assert.match(MAIN_SOURCE, /compactDispatchEpoch\s*\+=\s*1/, '每次停用必须递增派发代次阻断在途异步步骤');
   assert.match(MAIN_SOURCE, /const canStillAutoDispatch = \(\) => !auto \|\| \(autoCompactEnabled && compactDispatchEpoch === dispatchEpochAtStart\)/, '每个 await 后必须复验开关与派发代次');
@@ -584,14 +542,12 @@ test('Batch03 压缩停用原子阻断、独立「压缩进度」页、上下文
   assert.match(SETTINGS_UI_SOURCE, /ag-ns-sw-autoCompactEnabled/, '必须明确展示独立的「自动发送压缩命令」开关');
   assert.match(SETTINGS_UI_SOURCE, /ag-ns-inp-autoCompactThreshold/, '必须提供可编辑的自动压缩触发阈值');
 
-  // 5.2 宿主 Settings 左栏同级独立入口「压缩进度」与共用状态机
   assert.match(HOST_SETTINGS_SOURCE, /NAV_COMPACT_ID\s*=\s*'ag-cm-host-settings-compact-nav'/, '左栏必须新增独立压缩进度入口');
   assert.match(HOST_SETTINGS_SOURCE, /PAGE_COMPACT_ID\s*=\s*'ag-cm-host-compact-progress-page'/, '右侧必须新增独立压缩进度页面');
   assert.match(SETTINGS_UI_SOURCE, /function buildCompactionProgressPageHtml\(/, '必须实现独立压缩进度页渲染');
   assert.match(MAIN_SOURCE, /function updateCompactionProgress\(/, '必须提供统一压缩进度状态机更新入口');
   assert.match(MAIN_SOURCE, /function buildCompactionProgressSnapshot\(/, '必须向进度页导出统一快照');
 
-  // 5.3 上下文实报双轨防跨口径：主轨绑定实报窗口比例，估算 3.38M 时副轨不出现 1144.1%
   const breakdown = core.buildSessionCompositionBreakdown(
     {
       groups: {
@@ -611,13 +567,11 @@ test('Batch03 压缩停用原子阻断、独立「压缩进度」页、上下文
   }
   assert.match(MAIN_SOURCE, /const mainUsedPct = hasReportedRatio/, '主轨填充宽度必须严格锚定实报窗口比例');
 
-  // 5.4 宽屏流体字号与四张卡同一行 + 同行底边对齐
   assert.match(STYLES_SOURCE, /container-type:\s*inline-size/, '宽屏流体字号必须基于容器查询 @container');
   assert.match(STYLES_SOURCE, /clamp\(/, '关键指标与数字必须使用 clamp() 流体缩放');
 
   const h = createBatch03Harness();
   try {
-    // 1000px 宽容器下，4 张 3 列宽卡（overview-kpi / trend-pulse / timing-speed / context-inspector）必须落在同一行（y===0）且同行底边对齐
     const w4 = h.api.resolveSkylineCardWidthForTest({ span: 3 }, 1000, 10);
     assert.ok(w4 >= 176 && w4 <= 245, `1000px 下 3 列卡宽应落在 [176, 245]，实际 ${w4}`);
     const placed4 = h.api.packSkylineBoxesForTest([
@@ -627,22 +581,16 @@ test('Batch03 压缩停用原子阻断、独立「压缩进度」页、上下文
       { w: w4, h: 230 },
       { w: 495, h: 200 }
     ], 1000, 10);
-    // 前四张卡全部在 y === 0，且统一行底高度 rowHeight === 245
     for (let i = 0; i < 4; i++) {
       assert.equal(placed4[i].y, 0, `第 ${i + 1} 张卡必须落在首行 y=0，实际 y=${placed4[i].y}`);
       assert.equal(placed4[i].rowHeight, 245, `同行第 ${i + 1} 张卡行底必须对齐至最大行高 245，实际 ${placed4[i].rowHeight}`);
     }
-    // 第五张卡必须从 245 + 10 = 255 开始，绝不钻进短卡下方空洞
     assert.equal(placed4[4].y, 255, `下一行起点必须对齐上一行最大底边 + gap = 255，实际 ${placed4[4].y}`);
     assert.equal(placed4[3].x + placed4[3].w, 1000, '四张卡同行右缘必须贴齐容器右缘 1000px');
   } finally {
     h.dispose();
   }
 });
-
-// =========================================================================
-// 三语文案质量红线：第 03 批所有新增可见文案严格零中英文括号
-// =========================================================================
 
 test('Batch03 文案合规: 本批新增全部简中、繁中、英文词条严格零中英文括号', () => {
   const newKeys = [
@@ -711,11 +659,6 @@ test('Batch03 文案合规: 本批新增全部简中、繁中、英文词条严�
     assert.doesNotMatch(line, bracketRe, `词条 ${key} 严禁包含任何中英文括号: ${line}`);
   }
 });
-
-// =========================================================================
-// 本轮实机硬验收定向回归：原生 compact 节点、压缩完成收口冻结、rawSteps 预测提取、
-// 单浏览器原生退场、预设 2D 浮起拖拽、1500ms 轻提示与径向/悬停零重叠
-// =========================================================================
 
 test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸文本/字面量强拒发与 handoff 预留', () => checkCompactDispatch(false));
 test('压缩派发: 宿主点击时同步进入压缩，确认回调不得重建任务', () => checkCompactDispatch(true));
@@ -796,7 +739,6 @@ async function checkCompactDispatch(hostStartsImmediately) {
       return [];
     };
 
-    // 场景 A：宿主 paste 未反序列化而留下裸字面量 -> 必须严禁发送且清理残留
     let pasteHandler = (ev) => {
       const txt = ev?.clipboardData?.getData?.('text/plain') || '';
       editor.textContent = txt;
@@ -808,7 +750,6 @@ async function checkCompactDispatch(hostStartsImmediately) {
     assert.equal(sendClicks, 0, '未能生成实体命令节点时发送按钮点击数必须为 0');
     assert.equal(editor.textContent.trim(), '', '失败后必须清空由本次写入的序列化字面量');
 
-    // 场景 B：宿主 paste 正确反序列化为单个实体命令节点 -> 允许提交且记录 accepted
     pasteHandler = (ev) => {
       const txt = ev?.clipboardData?.getData?.('text/plain') || '';
       if (txt === '[/compact](slashCommand;compact)') {
@@ -849,7 +790,6 @@ test('Batch03 硬验证补证 2: 压缩完成后立即收口并冻结耗时，�
       checkpointIndexBefore: 458
     }, '压缩上下文中');
 
-    // 模拟宿主出现新检查点 #592、上下文实报回落到 61.5K / 512K (12.0%) 且宿主已离开压缩
     const settled = h.api.reconcileCompactionCompletionForTest(cid, {
       scannedCpIdx: 592,
       inProgressCpIdx: -1,
@@ -866,7 +806,6 @@ test('Batch03 硬验证补证 2: 压缩完成后立即收口并冻结耗时，�
     assert.ok(snap1.completedAtMs > 0, '必须记录冻结完成时间 completedAtMs');
     const frozenElapsed = snap1.elapsedLabel;
 
-    // 迟到历史 DOM / 旧信号试图把同一任务写回 compacting -> 必须被拒绝且冻结耗时不变
     h.api.updateCompactionProgressForTest(cid, {
       taskKey: `${cid}:${startTs}`,
       phase: 'compacting'
@@ -880,7 +819,6 @@ test('Batch03 硬验证补证 2: 压缩完成后立即收口并冻结耗时，�
 });
 
 test('Batch03 硬验证补证 3: rawSteps 提取下一句预测上下文 + 单浏览器零占位 + 1500ms 轻提示 + 径向零重叠 + 预设浮起', () => {
-  // 3.1 后端 extractTurnsFromRawSteps 真实结构提取
   const { extractTurnsFromRawSteps } = require('../lib/meter-next-prompt');
   const extracted = extractTurnsFromRawSteps([
     { userInput: { userResponse: '帮我修复原生 compact 命令节点' } },
@@ -892,7 +830,6 @@ test('Batch03 硬验证补证 3: rawSteps 提取下一句预测上下文 + 单�
   assert.equal(extracted[1].role, 'assistant');
   assert.match(extracted[1].toolSummary, /edit_file/, '必须保留工具摘要辅助下一句预测');
 
-  // 3.2 样式与交互源码契约核验：单浏览器零占位、1500ms 轻提示、径向门禁、分段器滑块、预设 2D 浮起
   assert.match(STYLES_SOURCE, /:host\(\[data-dock="aux"\]\[data-aux-view="browser"\]\)\s*\{[\s\S]*display:\s*none\s*!important/, '单浏览器模式必须用 CSS 让插件外壳零占位退出布局流');
   assert.match(STYLES_SOURCE, /\.ag-panel\.is-entering/, '面板平滑过渡必须命中真实的 .ag-panel 类');
   assert.match(STYLES_SOURCE, /\.ag-preset-drag-ghost\.is-dropping/, '预设拖动松手必须具备平滑落位动画而非瞬移');
@@ -907,7 +844,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
   const cid = '274d1a3c-89c4-434f-a9ce-24977dfccb58';
   const h = createBatch03Harness({ pathname: `/c/${cid}`, localStorage: { ag_show_turn_footer_stats: 'true' } });
   try {
-    // 4.1 模拟 07:52 场景：41.5s 检查点尚未落盘超时 -> 严禁伪造 cancelled，必须停在 waiting_checkpoint 等待晚到证据
     const startTs = Date.now() - 41500;
     h.api.updateCompactionProgressForTest(cid, {
       isNewTask: true,
@@ -925,7 +861,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
     assert.equal(snapWait.phase, 'waiting_checkpoint', '检查点尚未落盘超时不得伪造为 cancelled');
     assert.notEqual(snapWait.phase, 'cancelled', '超时无新检查点严禁写入压缩已取消');
 
-    // 4.2 晚到的可信完成证据（#458 -> #597、216.8K -> 61.5K）到达 -> 立即纠正为 completed 并持久化历史
     const corrected = h.api.reconcileCompactionCompletionForTest(cid, {
       scannedCpIdx: 597,
       inProgressCpIdx: -1,
@@ -940,7 +875,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
     assert.equal(snapDone.progressPct, 100);
     const frozenElapsed = snapDone.elapsedLabel;
 
-    // 4.3 迟到取消回调 / 停用自动开关 / 切会话 -> 绝不可覆写已确认 completed
     h.api.updateCompactionProgressForTest(cid, { taskKey: `${cid}:${startTs}`, phase: 'cancelled' }, '压缩已取消');
     h.api.revokeLocalAutoCompactDispatchForTest('disabled_by_user');
     h.api.clearCompactingTransitionForTest('route_switched');
@@ -957,7 +891,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
     assert.equal(latestHist.releasedTokens, 155300);
     assert.equal(latestHist.releasedPct, 71.6);
 
-    // 4.4 压缩轮次简洁可点尾标（实体 compact 气泡 -> 仅显示「压缩已完成」，点击展开实值详情；普通回复不受影响）
     const conv = h.makeEl('div');
     const compactTurnWrap = h.makeEl('article');
     const compactEntity = h.makeEl('span');
@@ -1017,7 +950,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
     assert.ok(normalBadge, '普通回复仍应正常渲染尾标');
     assert.notEqual(normalBadge.getAttribute('data-ag-turn-footer-kind'), 'compaction', '普通消息提到 compact 不得误判为压缩轮次');
 
-    // 4.5 真实用户取消任务维持 cancelled
     const cancelTs = Date.now();
     h.api.updateCompactionProgressForTest(cid, {
       isNewTask: true,
@@ -1035,7 +967,6 @@ test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据
     h.dispose();
   }
 
-  // 4.6 本轮新增 7 组可见文案三语零括号门禁
   const r2Keys = [
     'turnFooter.compacted',
     'turnFooter.compactTip',
@@ -1073,7 +1004,6 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
     assert.equal(tl.recentConversationTurns[1].role, 'assistant');
     assert.match(tl.recentConversationTurns[1].text, /npm test/, 'recentConversationTurns 必须保留最新真实助手回复正文');
 
-    // 验证 OAuth 401 自动刷新并有界重试 1 次
     const { callCloudCodeGenerateContent } = require('../lib/meter-next-prompt');
     let apiCalls = 0;
     let tokenCalls = 0;
@@ -1110,7 +1040,6 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
     };
     const origMgrMod = require('../lib/meter-accounts');
     const origGetMgr = origMgrMod.getSharedAccountsManager;
-    // 通过 options.fetch 与过期 store 测试刷新链路
     const res401 = await callCloudCodeGenerateContent(
       { systemPrompt: 'sys', userPrompt: 'usr' },
       {
@@ -1122,12 +1051,10 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
         }
       }
     );
-    // 若无本地账户文件则返回 missing_oauth_credential；写入临时账户存储后再测完整 401 -> refresh -> retry
     fs.writeFileSync(path.join(tmpDir, 'accounts.json'), JSON.stringify(fakeAccountStore), 'utf8');
     assert.ok(typeof origGetMgr === 'function');
     assert.equal(res401.reason, 'missing_oauth_credential');
 
-    // 验证前端面板关闭时隐藏/还原宿主原生 Ask anything placeholder 节点
     const h = createBatch03Harness({
       pathname: `/c/${cid}`,
       apiOverrides: {
@@ -1155,7 +1082,6 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
       };
       h.sandbox.document.querySelectorAll = (sel) => (sel.includes('.surface-composer') ? [comp] : []);
 
-      // 确保右侧面板处于关闭状态
       assert.equal(h.elements.get('panel').hidden, true, '本用例要求右侧面板全程关闭');
       h.api.setNextPromptEnabledForTest(true);
       const r = await h.api.maybeRequestNextPromptForTest({
@@ -1168,7 +1094,6 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
       assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), 'true', '显示灰字建议时必须临时隐藏原生 Ask anything 占位节点');
       assert.equal(placeholderDiv.style.opacity, '0');
 
-      // 单按 Tab 一次填入：编辑器非空期间继续保持原生 placeholder 隐藏防重影，清空草稿触发 input 后立即还原占位标记
       h.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false, target: editor, preventDefault() {} });
       assert.equal(editor.textContent, '运行 npm test 验证修复', '单按 Tab 必须填入同一真编辑器');
       assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), 'true', 'Tab 填入后草稿非空期间应保持原生占位隐藏防重影');
@@ -1185,7 +1110,6 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
 });
 
 test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避让、浮层视口安全区与预设胶囊 2d.html 规格及顶层 z-index', () => {
-  // 6.1 顶栏指标绝不渲染在 aux 侧栏内部 + 预设胶囊严格对齐 2d.html + 浮起卡片 z-index 高于面板 2147483500
   assert.match(STYLES_SOURCE, /:host\(\[data-dock="aux"\]\)\s*\.ag-bar\s*\{[\s\S]*display:\s*none\s*!important/, 'aux 停靠态必须彻底隐藏右栏内部的 .ag-bar 顶栏指标条');
   assert.match(STYLES_SOURCE, /#pane-ctx-session\s+\.ctx-cockpit-presets\s*\{[\s\S]*gap:\s*7px/, '预设栏间距必须严格对齐 2d.html 的 7px');
   assert.match(STYLES_SOURCE, /#pane-ctx-session\s+\.ctx-preset-btn\.ctx-preset-pill[\s\S]*flex-direction:\s*row[\s\S]*height:\s*30px[\s\S]*padding:\s*0 10px 0 7px[\s\S]*font-size:\s*12px/, '预设胶囊必须对齐 2d.html 横向 inline-flex、30px 高、0 10px 0 7px 内边距与 12px 字号');
@@ -1193,7 +1117,6 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
   assert.match(STYLES_SOURCE, /\.ag-preset-drag-ghost\s*\{[\s\S]*z-index:\s*2147483647\s*!important/, '浮起拖拽卡片 z-index 必须为 2147483647，高于 .ag-panel 的 2147483500');
   assert.match(GRID_SOURCE, /ghost\.style\.zIndex\s*=\s*'2147483647'/, '拖拽创建 ghost 时必须显式置顶层级');
 
-  // 6.2 验证悬浮球打开浮层不挤在下半截，以及悬浮球在右栏展开时自动左移避让
   const h = createBatch03Harness();
   try {
     h.sandbox.window.innerWidth = 1440;
@@ -1208,7 +1131,6 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
       badgeQuota.getBoundingClientRect = () => ({ left: 780, top: 6, right: 860, bottom: 38, width: 80, height: 32 });
     }
     h.host.getBoundingClientRect = () => ({ left: 680, top: 6, right: 980, bottom: 38, width: 300, height: 32 });
-    // 模拟宿主右栏展开（宽 460px，位于 980..1440）
     const fakeAux = h.makeEl('div');
     fakeAux.setAttribute('data-side-panel-open', 'true');
     fakeAux.setAttribute('data-side-panel-focus-scope', 'true');
@@ -1217,7 +1139,6 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
     h.sandbox.document.querySelector = (sel) => (sel.includes('data-side-panel-open') || sel.includes('data-aux-pane-focus-scope') ? fakeAux : null);
     h.sandbox.document.querySelectorAll = (sel) => (sel.includes('data-side-panel-open') ? [fakeAux] : []);
 
-    // 顶栏下拉主面板 (#panel) 紧贴顶部安全区而非屏幕下半截；独立模型额度悬浮窗 (#panel-quota) 默认居中且不挤在下半截
     h.api.setFloatingOrbLiveOverrideForTest?.({ phase: 'idle' });
     h.api.showPanelForTest?.('context');
     h.api.positionFloatingPanelsForTest();
@@ -1235,7 +1156,6 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
     assert.ok(qTop >= 40 && qTop <= 420, `模型额度独立悬浮窗 top 必须居中在视口安全区内，实际 ${qTop}px`);
     assert.ok(qLeft >= 300 && qLeft <= 500, `1440px 视口下模型额度独立悬浮窗 left 应居中，实际 ${qLeft}px`);
 
-    // 悬浮球在右栏展开（left=980）时必须自动避让到右栏左缘外侧（x <= 980 - 44 - 16 = 920）
     h.api.applyOrbPositionToDomForTest();
     const orbLeftAfter = Number.parseFloat(orb.style.left || '9999');
     assert.ok(orbLeftAfter <= 920, `右栏展开占据 980..1440 时悬浮球必须左移避让，实际 left=${orbLeftAfter}px`);
@@ -1245,14 +1165,12 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
 });
 
 test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持久化、2D直接互换与三语不带括号', () => {
-  // 7.1 DOM 与源码契约：无旧排序按钮，完整面板已由 #fsp-root 承载预设栏与自定义预设配置器
   assert.doesNotMatch(TEMPLATE_SOURCE, /id="btn-ctx-preset-sort"/, '旧「排序」按钮必须彻底移除');
   assert.match(TEMPLATE_SOURCE, /id="fsp-root"/, '必须承载新完整面板根容器 #fsp-root');
   assert.match(TEMPLATE_SOURCE, /id="fsp-pbar"/, '必须保留顶部预设栏 #fsp-pbar');
   assert.match(TEMPLATE_SOURCE, /id="fsp-custpop"/, '必须保留客制化与自定义预设保存弹层 #fsp-custpop');
   assert.match(STYLES_SOURCE, /:host\(\[data-preset-dragging="true"\]\)\s+\.ag-preset-add-btn/, '拖动期间「新建分组」样式契约保留');
 
-  // 7.2 本轮新增及修改的简中/繁中/英文可见文案严格零中英文括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/i18n.js'), 'utf8');
   const checkedKeys = [
     'session.preset.saveNew',
@@ -1276,7 +1194,6 @@ test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持�
     assert.doesNotMatch(m[1], /[()（）]/, `三语词条 ${key} 严禁包含任何中英文括号，实际: ${m[1]}`);
   }
 
-  // 7.3 collector 持久化校验：0 模块空分组与旧缺字段预设严格区分
   const { savePluginSettings, getPluginSettings } = require('../lib/meter-collector');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-b03-empty-group-'));
   try {
@@ -1305,7 +1222,6 @@ test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 7.4 运行时交互：点击新建 0 模块空分组、显示空态、加入 1 张卡不污染原预设、2D 点对点直接互换不顺移中间项
   const h = createBatch03Harness();
   try {
     const created = h.api.createEmptyCustomCockpitGroupForTest('自定义空组');
@@ -1318,14 +1234,12 @@ test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持�
     assert.equal(trackState.hasNewGroupBtn, true, '轨道末尾必须存在「新建分组」按钮');
     assert.ok(!trackState.domOrder.includes('btn-ctx-preset-new-group'), '「新建分组」按钮严禁混入可换位预设 ID 序列');
 
-    // 加入 1 个模块并保存，随后切回原预设，确认互不污染
     h.api.toggleCockpitWidgetVisibleForTest('overview-kpi', true);
     const afterAdd = h.api.getCockpitLayoutForTest();
     assert.equal(afterAdd.widgets.filter(w => w.visible).length, 1, '手动添加 1 个模块后应精确为 1 个可见模块');
     const backSystem = h.api.applyCockpitPresetForTest('cockpit', { persist: true });
     assert.ok(backSystem.widgets.filter(w => w.visible).length > 1, '切回系统预设后系统默认模块必须完好无损');
 
-    // 校验 2D 点对点直接互换算法与硬性参数
     const swapApi = h.api.getPresetSwapApiForTest();
     assert.ok(swapApi, 'presetTrack 必须挂载 __agPresetSwapApi');
     assert.equal(swapApi.params.longPressMs, 140);
@@ -1353,7 +1267,6 @@ test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持�
       beforeSwapOrder.slice(1, -1),
       '2D 直接交换只能互换起止两项，中间兄弟必须纹丝不动'
     );
-    // 2D 跨行命中测试（2 行每行 2 格）
     const frozenSlots = [
       { id: 'p0', rect: { left: 0, top: 0, right: 90, bottom: 30, width: 90, height: 30 } },
       { id: 'p1', rect: { left: 97, top: 0, right: 187, bottom: 30, width: 90, height: 30 } },
@@ -1374,7 +1287,6 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
     h.sandbox.window.innerWidth = 1480;
     h.sandbox.window.innerHeight = 900;
 
-    // 8.1 构造含真实宿主浏览器 webview 的右侧辅助栏（宽 920px，足够三栏并排）
     const auxOuter = h.makeEl('div');
     auxOuter.setAttribute('data-side-panel-open', 'true');
     const auxInner = h.makeEl('div');
@@ -1388,7 +1300,6 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
     auxOuter.appendChild(auxInner);
     h.body.appendChild(auxOuter);
 
-    // 同时放一个双会话第二聊天窗格（含 .surface-composer 但无 webview）确认不被误判为辅助栏
     const splitChatPane = h.makeEl('div');
     splitChatPane.setAttribute('data-testid', 'conversation-view');
     const chatForm = h.makeEl('form');
@@ -1410,7 +1321,6 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
       return [];
     };
 
-    // 切到 aux 并排模式
     h.api.setDockPositionForTest?.('aux');
     h.api.setAuxViewTabForTest('both', { persist: true });
     let auxSt = h.api.getAuxDockStateForTest();
@@ -1419,7 +1329,6 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
     assert.equal(auxSt.auxInnerResizerHidden, false, '三栏并排时第二条内分隔线必须可见');
     assert.equal(browserPane.style.display, '', '三栏并排时宿主浏览器必须可见而非被 display:none 隐藏');
 
-    // 一键互换中右顺序（plugin-first <-> browser-first），确认浏览器节点引用完全不变（未销毁重建）
     const origBrowserRef = browserPane;
     h.api.setAuxOrderForTest('browser-first', { persist: true });
     auxSt = h.api.getAuxDockStateForTest();
@@ -1432,18 +1341,15 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
     assert.equal(h.host.style.order, '1', '切回 plugin-first 时查看器应回到中间 1');
     assert.equal(browserPane.style.order, '2', '切回 plugin-first 时浏览器应回到右侧 2');
 
-    // 调整第二条内分隔线比例并持久化
     const nextShare = h.api.setAuxPluginShareForTest(480, { persist: true });
     assert.equal(nextShare, 480);
     assert.ok(h.savedSettings.some(s => s && s.auxPluginSharePx === 480), '内分隔线拖拽后的插件栏宽必须持久化');
 
-    // 切到单浏览器模式：插件退场到顶栏原生位并打上 data-aux-browser-detached=true 隐藏顶栏多余控制条
     h.api.setAuxViewTabForTest('browser', { persist: true });
     auxSt = h.api.getAuxDockStateForTest();
     assert.equal(auxSt.auxBrowserDetachedAttr, 'true', '单浏览器退场时必须标上 data-aux-browser-detached=true 以隐藏顶栏多余灰条');
     assert.equal(browserPane.style.display, '', '单浏览器态宿主浏览器必须恢复原生显示');
 
-    // 8.2 PR #121 补证：先错挂候选（conversation-view 下的横排 flex 行容器）拒绝隐藏 -> 合法纵向 composer 出现后实际重挂到输入框下方
     h.api.setRadialBottombarEnabledForTest(true);
     const csb = h.elements.get('composer-status-bar');
     const convRoot = h.makeEl('div');
@@ -1475,11 +1381,9 @@ test('Batch03 09:21 硬验证8: 三栏顺序一键互换不重建浏览器、单
     };
     h.sandbox.document.querySelector = () => null;
 
-    // 阶段 1：仅存在横排容器内的 form -> 必须拒绝挂载并隐藏
     h.api.renderComposerStatusBarForTest();
     assert.equal(csb.hidden, true, 'PR #121: 横排 flex 宿主中严禁挂载底栏');
 
-    // 阶段 2：合法纵向 composer 出现 -> 必须实际重挂到 goodForm 之后并显示
     h.body.appendChild(goodCol);
     activeForms = [goodForm];
     h.api.renderComposerStatusBarForTest();
@@ -1500,7 +1404,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
   });
   try {
     h.api.setRadialBottombarEnabledForTest(true);
-    // 构造左右两个独立会话窗格 DOM（各自包含 2 条回复工具栏 + 1 个合法纵向 composer）
     const makePaneDom = (sid, leftPx) => {
       const pane = h.makeEl('div');
       pane.setAttribute('data-testid', 'conversation-view');
@@ -1566,7 +1469,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
       return origQsa ? origQsa(sel) : [];
     };
 
-    // 注入 sessA（0% 真实缓存、Gemini 4 Neon Medium）到当前焦点会话，并注入 sessB（80% 缓存、Claude Sonnet 4.6 + 第2轮压缩已完成）到独立会话快照
     const callsA = [
       { callId: 'call-a-1', turnIndex: 0, stepIndex: 0, model: 'Gemini 4 Neon Medium', inputTokens: 60000, cacheReadTokens: 0, outputTokens: 1200, streamingTps: 100, status: 'final' },
       { callId: 'call-a-2', turnIndex: 1, stepIndex: 1, model: 'Gemini 4 Neon Medium', inputTokens: 60000, cacheReadTokens: 0, outputTokens: 1800, streamingTps: 98, status: 'final' }
@@ -1606,7 +1508,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
     h.api.renderComposerStatusBarForTest();
     h.api.renderTurnFooterStatsForTest();
 
-    // 校验两个窗格各自挂载独立输入框状态条且互不串值（阶段二已去除底栏重复缓存与额度项，保留独立上下文占比与回复尾标）
     const bars = h.api.getMultiPaneComposerBarsForTest();
     assert.equal(bars.length, 2, '双会话同屏必须分别挂载 2 条独立输入框状态条');
     const barA = bars.find(b => b.sessionId === sessA);
@@ -1615,7 +1516,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
     assert.equal(barA.contextText, '12%', `左会话上下文占比应为 12%，实际: ${barA.contextText}`);
     assert.equal(barB.contextText, '50%', `右会话上下文占比应为 50%，实际: ${barB.contextText}`);
 
-    // 校验左右两边每条助手回复各自独立显示所属尾标（包括右会话第 2 轮「压缩已完成」）
     const footersA = collectMatches(paneA.pane, 'ag-cm-turn-footer');
     const footersB = collectMatches(paneB.pane, 'ag-cm-turn-footer');
     assert.equal(footersA.length, 2, '左会话 2 条回复必须各自有独立尾标');
@@ -1626,7 +1526,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
     assert.equal(footersB[1].getAttribute('data-ag-turn-footer-kind'), 'compaction', '右第2轮压缩轮次必须标记为 compaction 尾标');
     assert.match(footersB[1].textContent, /压缩已完成|Compaction done|壓縮已完成/, `右第2轮压缩尾标应简洁显示压缩已完成，实际: ${footersB[1].textContent}`);
 
-    // 校验同会话双开：右窗格改为与左窗格相同的 sessA -> 共享实时数据且各自挂载独立 DOM 状态条与尾标
     paneB.pane.setAttribute('data-cascade-id', sessA);
     h.api.renderComposerStatusBarForTest();
     h.api.renderTurnFooterStatsForTest();
@@ -1636,7 +1535,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
     assert.equal(sameBars[1].contextText, '12%');
     assert.equal(collectMatches(paneB.pane, 'ag-cm-turn-footer').length, 2, '同会话双开第二个窗格的 2 条回复也必须独立渲染尾标');
 
-    // 校验关闭第二个窗格后，旧克隆底栏被彻底清理
     paneB.pane.remove();
     h.api.renderComposerStatusBarForTest();
     assert.equal(h.api.getMultiPaneComposerBarsForTest().length, 1, '关闭分屏后必须清理不再存在的克隆底栏');
@@ -1646,7 +1544,6 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
 });
 
 test('Batch03 09:21 硬验证10: 看板卡片 8 方向全方位调尺寸、上沿手柄真实缩放与紧凑下限任意高度保存', () => {
-  // 10.1 源码契约：卡片必须同时创建 4 角 + 4 纯边共 8 个手柄，且最小高度下限已解除 140px 硬锁（<= 140）
   const minHeightMatch = GRID_SOURCE.match(/COCKPIT_MIN_HEIGHT\s*=\s*(\d+)/);
   assert.ok(minHeightMatch && Number(minHeightMatch[1]) > 0 && Number(minHeightMatch[1]) <= 140, `JS 最小自定义高度下限必须在 (0, 140] 内，实得 ${minHeightMatch?.[1]}`);
   assert.match(GRID_SOURCE, /vertical:\s*'top',\s*edge:\s*'left'/, '必须包含左上角缩放柄');
@@ -1660,7 +1557,6 @@ test('Batch03 09:21 硬验证10: 看板卡片 8 方向全方位调尺寸、上�
   assert.match(GRID_SOURCE, /allowY\s*=\s*resizeAxis\s*!==\s*'x'/, '纯垂直边柄必须仅改高不改宽');
   assert.match(GRID_SOURCE, /if \(!card\.classList\?\.contains\?\.\('is-resizing'\)\)/, '单列布局同步期间必须跳过正在缩放卡片的高度/位置覆写');
 
-  // 10.2 collector 与前端任意自定义高度持久化校验（如 156px、140px 下限）
   const { savePluginSettings, getPluginSettings } = require('../lib/meter-collector');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-b03-card-resize-'));
   try {
@@ -1705,14 +1601,12 @@ test('Batch03 03.html 接入 11: 新增三语文案零中英文括号且 collect
     assert.ok(m, `i18n.js 必须包含词条 ${key}`);
     assert.doesNotMatch(m[1], /[()（）]/, `三语词条 ${key} 严禁包含任何中英文括号，实际: ${m[1]}`);
   }
-  // 确认手动「收起会话／收纳此会话」词条已彻底移除
   assert.doesNotMatch(i18nSrc, /'settings\.dock\.auxFoldSession'/, '手动收起会话词条必须已删除');
   assert.doesNotMatch(i18nSrc, /'settings\.dock\.auxFoldSessionTitle'/, '手动收起会话标题词条必须已删除');
 
   const { savePluginSettings, getPluginSettings } = require('../lib/meter-collector');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-b03-ws-prefs-'));
   try {
-    // 模拟历史旧配置文件中已残留 auxManualCollapsedPanes，兼容读取时必须忽略并返回空数组
     fs.writeFileSync(path.join(tmpDir, 'custom_plan_v1.json'), JSON.stringify({
       auxManualCollapsedPanes: ['pane-id-pane-2', 'pane-0-legacy']
     }), 'utf8');
@@ -1794,7 +1688,6 @@ test('Batch03 03.html 接入 12: browser-first 外左分隔条、先浏览器后
       return [];
     };
 
-    // 1. 先纯浏览器模式 -> 点击插件入口自动进入三栏共存 (both) 且不隐藏浏览器
     h.api.setDockPositionForTest('aux', { persist: false });
     h.api.setAuxViewTabForTest('browser', { persist: false });
     assert.equal(h.api.getAuxDockStateForTest().auxViewTab, 'browser');
@@ -1803,7 +1696,6 @@ test('Batch03 03.html 接入 12: browser-first 外左分隔条、先浏览器后
     assert.equal(st.auxViewTab, 'both', '先开浏览器再开插件在宽屏下必须自动并排进入 both');
     assert.equal(browserPane.style.display, '', '进入并排后原生浏览器必须保持可见');
 
-    // 2. 切 browser-first：挂载宿主同级外左分隔条 (order:0) 并隐藏 Shadow 重复左缘 resizer
     h.api.setAuxOrderForTest('browser-first', { persist: false });
     st = h.api.getAuxDockStateForTest();
     assert.equal(st.hostOuterLeftSplitterPresent, true, 'browser-first 三栏必须挂载宿主同级外左分隔条');
@@ -1811,13 +1703,11 @@ test('Batch03 03.html 接入 12: browser-first 外左分隔条、先浏览器后
     const outerLeft = h.sandbox.document.querySelector('[data-ag-ws-splitter="outer-left"]');
     assert.equal(outerLeft.style.order, '0', '宿主外左分隔条必须位于 order:0 贴紧会话组与浏览器之间');
 
-    // 3. 切回 plugin-first：宿主外左分隔条必须被彻底卸载
     h.api.setAuxOrderForTest('plugin-first', { persist: false });
     st = h.api.getAuxDockStateForTest();
     assert.equal(st.hostOuterLeftSplitterPresent, false, '切回 plugin-first 必须移除宿主外左分隔条');
     assert.equal(st.auxResizerHidden, false, 'plugin-first 下 dock-aux-resizer 必须恢复可见');
 
-    // 4. 窄窗临时降级与拉宽自动恢复（绝不污染 auxCollapsed）
     h.sandbox.window.innerWidth = 800;
     h.api.setAuxViewTabForTest('both', { persist: false });
     st = h.api.getAuxDockStateForTest();
@@ -1831,13 +1721,11 @@ test('Batch03 03.html 接入 12: browser-first 外左分隔条、先浏览器后
     assert.equal(st.auxAutoDegradedTriPane, false, '拉宽回 1600px 后必须自动退出降级并恢复三栏');
     assert.equal(st.auxTripaneAttr, 'true', '拉宽恢复后必须重回真三栏态');
 
-    // 5. 比例预设与双击复位
     const presetRes = h.api.applyAuxRatioPresetForTest('wide', { persist: true, silent: true });
     assert.ok(presetRes.auxWidthPx >= 660 && presetRes.auxPluginSharePx >= 300);
     const resetRes = h.api.resetOuterWorkspaceRatiosForTest({ persist: true, silent: true });
     assert.ok(resetRes.auxWidthPx >= 660);
 
-    // 6. 辅助栏关闭重开自动解除上次折叠态，杜绝 01-47-11.mp4 空白
     h.api.setAuxCollapsedForTest(true, { persist: false });
     assert.equal(h.api.getAuxDockStateForTest().auxCollapsed, true);
     auxOpenNow = false;
@@ -1860,7 +1748,6 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
     search: `?focused=${sess1}`
   });
   try {
-    // 预写入历史旧版手动折叠缓存键，验证运行期完全忽略且不留竖条
     h.sandbox.localStorage.setItem('ag_aux_manual_collapsed_panes', JSON.stringify(['pane-id-p2']));
 
     const group = h.makeEl('div');
@@ -1893,7 +1780,6 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
     const p3 = makePane('p3', sess3, 800, false);
     h.body.appendChild(group);
 
-    // 1. 第 2/3 会话窗格必须被 isChatWorkspacePaneNotAux 识别为会话而非辅助栏
     assert.equal(h.api.isChatWorkspacePaneNotAuxForTest(p2.p), true);
     assert.equal(h.api.isChatWorkspacePaneNotAuxForTest(p3.p), true);
 
@@ -1913,7 +1799,6 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
       return prevQsa ? prevQsa(sel) : [];
     };
 
-    // 2. 3 会话宽屏全部展开、挂载 2 条子分隔条，且零手动收起按钮
     h.api.syncMultiSessionWorkspacePanesForTest();
     let st = h.api.getAuxDockStateForTest();
     assert.equal(st.sessionSubSplitterCount, 2, '3 个展开会话之间必须挂载 2 条独立子分隔条');
@@ -1921,7 +1806,6 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
     assert.deepEqual(Array.from(st.auxManualCollapsedPanes || []), [], '运行期手动折叠集合必须恒为空');
     assert.equal(p2.p.getAttribute('data-ag-ws-pane-folded'), null, '旧配置残留手动折叠不得让 p2 在宽屏变竖条');
 
-    // 3. 极窄空间触发自动降级（保留焦点 p1，自动收纳最远非焦点会话），拉宽后必须立即全部恢复展开不留竖条
     group.clientWidth = 420;
     group.getBoundingClientRect = () => ({ left: 200, top: 40, right: 620, bottom: 920, width: 420, height: 880 });
     h.api.syncMultiSessionWorkspacePanesForTest();
@@ -1929,7 +1813,6 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
     assert.ok(st.auxAutoCollapsedPanes.includes('pane-id-p3'), '极窄空间时必须自动收纳最远非焦点会话 p3');
     assert.equal(p1.p.getAttribute('data-ag-ws-pane-folded'), null, '焦点会话 p1 绝不可被自动收纳');
 
-    // 拉宽回足够空间 -> 全部窗格立即恢复展开，绝不残留任何竖条
     group.clientWidth = 960;
     group.getBoundingClientRect = () => ({ left: 200, top: 40, right: 1160, bottom: 920, width: 960, height: 880 });
     h.api.syncMultiSessionWorkspacePanesForTest();
@@ -1938,13 +1821,11 @@ test('Batch03 03.html 接入 13: 3/4 会话不被误判辅助栏、移除手动�
     assert.equal(p2.p.getAttribute('data-ag-ws-pane-folded'), null);
     assert.equal(p3.p.getAttribute('data-ag-ws-pane-folded'), null);
 
-    // 4. 输入框 / 消息区空白焦点同步（跟随 vs 锁定）
     h.api.syncFocusedWorkspacePaneFromTargetForTest(p2.msgArea);
     assert.equal(h.api.getConversationScopeStateForTest().activeRoute, sess2, '点击第二窗格消息区空白必须跟随切到 sess2');
     h.api.syncFocusedWorkspacePaneFromTargetForTest(p3.ed);
     assert.equal(h.api.getConversationScopeStateForTest().activeRoute, sess3, '聚焦第三窗格输入框必须跟随切到 sess3');
 
-    // 查看器独立锁定：锁定 sess2 后，聚焦 p3 输入框与路由切换均不可抢跳查看器，解锁后立即恢复跟随
     h.api.setSessionViewerLockedForTest(sess2, { silent: true });
     assert.equal(h.api.getAuxDockStateForTest().lockedSessionId, sess2);
     h.api.syncFocusedWorkspacePaneFromTargetForTest(p1.ed);
@@ -1972,7 +1853,6 @@ test('Batch03 生产修复 15: P0-1 关闭宿主右栏完全释放历史占位�
   const sess2 = '22222222-2222-4222-8222-222222222222';
   const h = createBatch03Harness({ innerWidth: 1600, pathname: `/c/${sess1}+${sess2}`, search: `?focused=${sess1}` });
   try {
-    // 1. 打开宿主右栏并设置宽度 780px
     const auxOuter = h.makeEl('div');
     auxOuter.setAttribute('data-side-panel-open', 'true');
     auxOuter.getBoundingClientRect = () => ({ left: 820, top: 38, right: 1600, bottom: 960, width: 780, height: 922 });
@@ -2006,7 +1886,6 @@ test('Batch03 生产修复 15: P0-1 关闭宿主右栏完全释放历史占位�
     h.api.resizeAuxPanelForTest(780, { persist: false });
     assert.ok(auxOuter.style.width.endsWith('px'), '打开右栏并排后外层容器应写入受管宽度');
 
-    // 2. 宿主关闭右栏（data-side-panel-open="false"，findAuxSidebarContainer() 返回 null）
     auxOpen = false;
     auxOuter.setAttribute('data-side-panel-open', 'false');
     h.api.tickForTest?.();
@@ -2018,7 +1897,6 @@ test('Batch03 生产修复 15: P0-1 关闭宿主右栏完全释放历史占位�
     assert.equal(auxOuter.style.flexBasis, '', '宿主关闭右栏后历史 flexBasis 必须彻底清零');
     assert.equal(auxOuter.getAttribute('data-ag-aux-sized'), null, '关闭右栏后受管标记必须移除');
 
-    // 3. 双会话退回单会话：原双会话 slot 曾记录 width="50%"，切回单会话后绝不可把 50% 写回导致单会话被锁左半屏
     const group = h.makeEl('div');
     group.clientWidth = 1200;
     group.getBoundingClientRect = () => ({ left: 200, top: 40, right: 1400, bottom: 920, width: 1200, height: 880 });
@@ -2045,7 +1923,6 @@ test('Batch03 生产修复 15: P0-1 关闭宿主右栏完全释放历史占位�
 
     h.api.syncMultiSessionWorkspacePanesForTest();
     assert.equal(s1.p.getAttribute('data-ag-ws-pane-styled'), 'true');
-    // 关闭第二个会话回到单会话
     s2.p.remove();
     forms = [s1.f];
     h.api.syncMultiSessionWorkspacePanesForTest();
@@ -2067,7 +1944,6 @@ test('Batch03 生产修复 16: P0-2 多宿主子节点启用 CSS Grid 零黑墙�
     auxInner.clientWidth = 780;
     auxInner.getBoundingClientRect = () => ({ left: 820, top: 38, right: 1600, bottom: 960, width: 780, height: 922 });
 
-    // 真实 Antigravity 2.35.2 多纵向宿主直系子节点：顶部 strip + Browser 主体
     const hostStrip = h.makeEl('div');
     hostStrip.setAttribute('data-side-panel-strip', 'true');
     hostStrip.textContent = 'Browser · Review · Terminal';
@@ -2098,7 +1974,6 @@ test('Batch03 生产修复 16: P0-2 多宿主子节点启用 CSS Grid 零黑墙�
     h.api.setDockPositionForTest('aux', { persist: false });
     h.api.setAuxViewTabForTest('both', { persist: false });
 
-    // 1. 多宿主子节点必须走 CSS Grid 归拢同列（gridColumn='2'），绝不横向劈成 380px 黑空墙
     const stGrid = h.api.getAuxDockStateForTest();
     assert.equal(stGrid.auxGridModeActive, true, '多宿主直系子节点三栏共存必须启用 CSS Grid 归拢');
     assert.equal(auxInner.style.display, 'grid');
@@ -2109,14 +1984,12 @@ test('Batch03 生产修复 16: P0-2 多宿主子节点启用 CSS Grid 零黑墙�
     assert.equal(h.host.style.gridColumn, '1', 'plugin-first 下插件占第 1 列并跨全高');
     assert.equal(h.host.style.gridRow, '1 / -1');
 
-    // 互换至 browser-first 仍不移动/重建任何宿主 DOM
     h.api.setAuxOrderForTest('browser-first', { persist: false });
     assert.equal(h.host.style.gridColumn, '3', 'browser-first 下插件占第 3 列');
     assert.equal(browserPane.style.gridColumn, '2', 'browser-first 下宿主 Browser 仍在第 2 列');
     assert.equal(auxInner.children.includes(browserPane), true, '互换严禁移除或重建宿主节点');
     h.api.setAuxOrderForTest('plugin-first', { persist: false });
 
-    // 2. 复现上轮夹具缺口：压测态 auxWidthPx=680、auxPluginSharePx=406 -> 缩窄(800px)降级再恢复 1600px，必须夹紧确保 Browser >= 320px
     h.api.resizeAuxPanelForTest(680, { persist: false });
     h.api.setAuxPluginShareForTest(406, { persist: false });
     h.sandbox.window.innerWidth = 800;
@@ -2139,7 +2012,6 @@ test('Batch03 生产修复 16: P0-2 多宿主子节点启用 CSS Grid 零黑墙�
 test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断点重排与 PR #121 矮窗无 form 挂载', () => {
   const h = createBatch03Harness({ innerWidth: 1280, innerHeight: 420 });
   try {
-    // 1. 验证 440px / 680px 两档 auxTier 在窄、中、宽三态准确切换
     const panel = h.elements.get('panel');
     panel.hidden = false;
     panel.getBoundingClientRect = () => ({ left: 880, top: 40, right: 1260, bottom: 420, width: 380, height: 380 });
@@ -2156,7 +2028,6 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
     assert.equal(h.host.getAttribute('data-aux-tier'), 'wide', '720px (>=680) 必须命中 wide');
     assert.equal(panel.getAttribute('data-aux-tier'), 'wide');
 
-    // 2. 悬浮球避让：右下角存在无 <form> 输入框 + 发送按钮 + 右栏 -> 计算出的悬浮球坐标不得与任何禁区相交
     const orb = h.elements.get('ctx-radial-orb');
     const compBox = h.makeEl('div');
     compBox.className = 'surface-composer';
@@ -2188,7 +2059,6 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
     assert.equal(overlaps(orbRect, sendBtn.getBoundingClientRect()), false, `悬浮球 (${ox},${oy}) 严禁与发送按钮相交`);
     assert.equal(overlaps(orbRect, fakeAux.getBoundingClientRect()), false, `悬浮球 (${ox},${oy}) 严禁与右侧栏相交`);
 
-    // 3. PR #121：矮窗（innerHeight=420）+ 无 <form> 纯 contenteditable + 开关关得掉且重开只有一个且不抢焦点
     const csb = h.elements.get('composer-status-bar');
     const colWrap = h.makeEl('div');
     const noFormComp = h.makeEl('div');
@@ -2213,7 +2083,6 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
     assert.equal(noFormComp.nextElementSibling, csb, 'PR #121: 底栏必须挂载在无 form composer 之后');
     assert.equal(h.sandbox.document.activeElement, ed, 'PR #121: 挂载底栏严禁抢走输入框焦点');
 
-    // 关掉底栏开关 -> 立即隐藏；重开 -> 仍只有 1 条且焦点仍在编辑器
     h.api.setComposerQuotaSummaryEnabledForTest(false);
     h.api.setRadialBottombarEnabledForTest(false);
     h.api.renderComposerStatusBarForTest();
@@ -2224,7 +2093,6 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
     assert.equal(colWrap.children.filter(c => c === csb).length, 1, 'PR #121: 重开后只能存在唯一 1 条底栏');
     assert.equal(h.sandbox.document.activeElement, ed, 'PR #121: 重开底栏严禁抢走输入框焦点');
 
-    // 4. 分隔条命中层级防退化：外/内分隔条必须全部落在容器安全热区内且 z-index 严格高于停靠态 .ag-panel
     assert.match(STYLES_SOURCE, /\.dock-aux-resizer,[\s\S]*z-index:\s*2147483560\s*!important/, '外/内分隔条 z-index 必须严格高于停靠态面板');
     assert.match(STYLES_SOURCE, /:host\(\[data-dock="aux"\]\)\s+\.ag-panel\[data-panel-docked="true"\][\s\S]*z-index:\s*1\s*!important/, '停靠态面板不得以高 z-index 压死外/内分隔条');
   } finally {
@@ -2233,7 +2101,6 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
 });
 
 test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔线、纯原生三窗无侵入与双侧竖线零和宽度守恒', () => {
-  // 1. 静态契约：移除蓝色均衡与冗余按钮、三语零括号、分隔线零亮绿/蓝紫/粗胶囊
   for (const removedId of [
     'btn-dock-aux-ratio-compact',
     'btn-dock-aux-ratio-balanced',
@@ -2252,7 +2119,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
   }
   assert.doesNotMatch(TEMPLATE_SOURCE, /ag-v2-splitter-pill/, '分隔线模板不得残留突兀粗胶囊 Pill 抓手');
 
-  // 校验分隔线样式 100% 还原原客户端低饱和度中性灰（零 #22e09b 亮绿 / 蓝紫）
   const splitterBlockMatch = STYLES_SOURCE.match(/\.dock-aux-resizer,[\s\S]*?\.dock-aux-inner-resizer\[hidden\]\s*\{[\s\S]*?\}/);
   assert.ok(splitterBlockMatch, 'styles.css 必须包含 .dock-aux-resizer / .dock-aux-inner-resizer 样式块');
   assert.doesNotMatch(splitterBlockMatch[0], /#22e09b|34,\s*224,\s*155|#6366f1|#8b5cf6|ag-v2-splitter-pill/i, 'Shadow 分隔线严禁残留亮绿/蓝紫或粗胶囊样式');
@@ -2265,7 +2131,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
   assert.doesNotMatch(hostWsBlock[0], /#22e09b|34,\s*224,\s*155|ag-ws-splitter-pill/i, '宿主级分隔线严禁残留亮绿或粗胶囊 Pill');
   assert.match(hostWsBlock[0], /#ag-topbar-ws-controls\{[^}]*flex-wrap:nowrap !important[^}]*white-space:nowrap !important/, '顶栏锁定控件必须强制单行不折行');
 
-  // 校验本批新增及修改的简中/繁中/英文可见文案严格零中英文括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/i18n.js'), 'utf8');
   for (const key of [
     'settings.dock.auxTabPlugin',
@@ -2281,7 +2146,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.doesNotMatch(m[1], /[()（）]/, `三语词条 ${key} 严禁包含任何中英文括号，实际: ${m[1]}`);
   }
 
-  // 2. 运行时 DOM 完整双会话 + 原生浏览器 + 插件 1440px 工作区闭环测试
   const sess1 = 'aaaaaaaa-1111-4111-8111-111111111111';
   const sess2 = 'bbbbbbbb-2222-4222-8222-222222222222';
   const h = createBatch03Harness({
@@ -2303,18 +2167,15 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
       for (const fn of Array.from(winListeners.get(type) || [])) fn(ev);
     };
 
-    // 最上方稳定顶栏 [data-testid="title-menu-bar"]（全窗 1440px）
     const titleMenuBar = h.makeEl('div');
     titleMenuBar.setAttribute('data-testid', 'title-menu-bar');
     titleMenuBar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 32, width: 1440, height: 32 });
     h.body.appendChild(titleMenuBar);
 
-    // 共同横向工作区容器 workspaceRow（严格宽 W_total = 1440px）
     const workspaceRow = h.makeEl('div');
     workspaceRow.clientWidth = 1440;
     workspaceRow.getBoundingClientRect = () => ({ left: 0, top: 32, right: 1440, bottom: 900, width: 1440, height: 868 });
 
-    // 左侧双会话槽位 leftGroup（包 S1 + S2，模拟真实浏览器 Flex 弹性主列：未写死 width 时自动填满 1440 - auxW）
     const leftGroup = h.makeEl('div');
     const parsePx = (v, fallback) => {
       const m = String(v || '').match(/^(-?\d+(?:\.\d+)?)px$/);
@@ -2352,7 +2213,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     const s1 = makeSess('s1', sess1, true);
     const s2 = makeSess('s2', sess2, false);
 
-    // 右侧辅助区 auxOuter > auxInner > browserPane(webview)
     const auxOuter = h.makeEl('div');
     auxOuter.setAttribute('data-side-panel-open', 'true');
     auxOuter.getBoundingClientRect = () => {
@@ -2402,7 +2262,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
       return [];
     };
 
-    // === 场景 1: 纯原生三窗（双会话 + 浏览器、未开启上下文插件 flow 模式）100% 零侵入 ===
     h.api.setDockPositionForTest('flow', { persist: false });
     h.api.syncMultiSessionWorkspacePanesForTest({ force: false });
     let st = h.api.getAuxDockStateForTest();
@@ -2416,10 +2275,8 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(s2.p.style.flex || '', '', '纯原生三窗严禁改写 S2 样式');
     assert.equal(browserPane.style.display || '', '', '纯原生浏览器必须保持原生可见');
 
-    // === 场景 2: 开启插件并排（双会话 | 左竖线#1 | 插件 | 右竖线#2 | 浏览器）===
     h.api.setDockPositionForTest('aux', { persist: false });
     h.api.setAuxViewTabForTest('both', { persist: false });
-    // 设定确定初始宽度：W_total = 1440 -> 双会话 640px、插件 400px、浏览器 400px（auxW = 800px）
     h.api.resizeAuxPanelForTest(800, { persist: false });
     h.api.setAuxPluginShareForTest(400, { persist: false });
     st = h.api.getAuxDockStateForTest();
@@ -2435,11 +2292,9 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(leftGroup.style.flex, '1 1 0px', '左侧会话槽位必须以弹性 flex 填满剩余空间');
     assert.equal(auxOuter.style.width, '800px');
 
-    // === 场景 3: 拖动左竖线 #1（dock-aux-resizer）向左 -120px 与向右 +90px + 越界硬边界钳位 ===
     const leftSep = h.elements.get('dock-aux-resizer');
     leftSep.dispatchEvent({ type: 'pointerdown', pointerId: 11, button: 0, isPrimary: true, clientX: 640, preventDefault() { } });
     assert.equal(webview.style.pointerEvents, 'none', '拖动左竖线期间必须对 webview 施加 pointer-events: none');
-    // 向左拖 120px -> 插件 +120 (=520)，左侧双会话 -120 (=520)，右侧浏览器保持 400 不变
     triggerWin('pointermove', { clientX: 520 });
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.sessionsW, 520, '左竖线左拖 120px 后左侧双会话区必须严格缩小 120px');
@@ -2451,7 +2306,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(leftGroup.style.flex, '1 1 0px');
     assert.equal(auxOuter.style.width, '920px');
 
-    // 暴力向左拖 -2000px 撞左边界：必须原地钳位在双会话安全下限停住，绝不溢出 W_total
     triggerWin('pointermove', { clientX: -1360 });
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.sessionsW, g.minSess, '左拖触达左会话最小安全宽必须原地钳位');
@@ -2459,7 +2313,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.sumW, 1440);
     assert.equal(g.overflowPx, 0);
 
-    // 往右拖至插件最小宽度 300px（从 640 右移 +500）
     triggerWin('pointermove', { clientX: 1140 });
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.pluginW, 300, '左竖线右拖触达插件最小宽 300px 必须钳位');
@@ -2467,21 +2320,17 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.browserW, 400);
     assert.equal(g.sumW, 1440);
     assert.equal(g.overflowPx, 0);
-    // 阶段二收敛后标题栏不再挂载旧顶栏控件组
     const stMin = h.api.getAuxDockStateForTest();
     assert.equal(stMin.topbarWsControls.present, false);
     triggerWin('pointerup', { clientX: 1140 });
     assert.equal(webview.style.pointerEvents, 'auto', '松手后必须 100% 恢复 webview pointer-events');
 
-    // === 场景 4: 拖动右竖线 #2（dock-aux-inner-resizer）向右 +60px 与越界钳位（左侧会话不变）===
-    // 先恢复到 640 / 400 / 400
     h.api.resizeAuxPanelForTest(800, { persist: false });
     h.api.setAuxPluginShareForTest(400, { persist: false });
     h.host.getBoundingClientRect = () => ({ left: 640, top: 32, right: 1040, bottom: 900, width: 400, height: 868 });
     const rightSep = h.elements.get('dock-aux-inner-resizer');
     rightSep.dispatchEvent({ type: 'pointerdown', pointerId: 12, button: 0, isPrimary: true, clientX: 1040, preventDefault() { } });
     assert.equal(webview.style.pointerEvents, 'none');
-    // 向右拖 +60px -> 插件 +60 (=460)，浏览器 -60 (=340)，左侧双会话 640 纹丝不动
     triggerWin('pointermove', { clientX: 1100 });
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.sessionsW, 640, '右竖线拖动期间左侧双会话必须保持 640px 不变');
@@ -2489,7 +2338,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.browserW, 340);
     assert.equal(g.sumW, 1440);
     assert.equal(g.overflowPx, 0);
-    // 暴力向右拖 +2000px 撞右边界：浏览器稳停 320px，插件 480px，会话 640px，绝不顶出屏幕右边界
     triggerWin('pointermove', { clientX: 3040 });
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.sessionsW, 640);
@@ -2497,14 +2345,12 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.pluginW, 480);
     assert.equal(g.sumW, 1440);
     assert.equal(g.overflowPx, 0);
-    // Escape 取消恢复拖动前尺寸并 100% 还原 webview pointer-events
     triggerWin('keydown', { key: 'Escape', preventDefault() { } });
     assert.equal(webview.style.pointerEvents, 'auto', '按 Escape 取消拖动也必须 100% 恢复 webview pointer-events');
     g = h.api.getAuxDockStateForTest().workspaceConservedGeometry;
     assert.equal(g.pluginW, 400);
     assert.equal(g.browserW, 400);
 
-    // === 场景 5: 切到 browser-first（双会话 | 浏览器 | 插件），不销毁浏览器 DOM 且双竖线对称守恒 ===
     const browserRefBefore = browserPane;
     const webviewRefBefore = webview;
     h.api.setAuxOrderForTest('browser-first', { persist: false });
@@ -2516,7 +2362,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.sumW, 1440);
     assert.equal(g.overflowPx, 0);
 
-    // browser-first 左竖线（outer-left，会话 | 浏览器）：向左拖 -80px -> 浏览器 +80，会话 -80，插件不变
     const outerLeftSep = findInTree(auxInner, n => n.getAttribute?.('data-ag-ws-splitter') === 'outer-left')[0];
     assert.ok(outerLeftSep, 'browser-first 必须存在外左分隔条');
     const beforeBf = { ...h.api.getAuxDockStateForTest().workspaceConservedGeometry };
@@ -2530,7 +2375,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.overflowPx, 0);
     triggerWin('pointerup', { clientX: beforeBf.sessionsW - 80 });
 
-    // browser-first 右竖线（dock-aux-inner-resizer，浏览器 | 插件）：向左拖 -70px -> 插件 +70，浏览器 -70，会话不变
     const beforeBfInner = { ...h.api.getAuxDockStateForTest().workspaceConservedGeometry };
     h.host.getBoundingClientRect = () => ({ left: 1440 - beforeBfInner.pluginW, top: 32, right: 1440, bottom: 900, width: beforeBfInner.pluginW, height: 868 });
     rightSep.dispatchEvent({ type: 'pointerdown', pointerId: 14, button: 0, isPrimary: true, clientX: 1440 - beforeBfInner.pluginW, preventDefault() { } });
@@ -2543,7 +2387,6 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(g.overflowPx, 0);
     triggerWin('pointerup', { clientX: 1440 - beforeBfInner.pluginW - 70 });
 
-    // === 场景 6: 切到单浏览器彻底退出工作区布局流（纯原生零占位） ===
     h.api.setAuxViewTabForTest('browser', { persist: false });
     st = h.api.getAuxDockStateForTest();
     assert.equal(st.auxViewTab, 'browser');
@@ -2555,10 +2398,8 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(browserPane.style.display, '', '单浏览器态原生浏览器立即可见');
     assert.equal(st.topbarWsControls.present, false, '阶段二收敛后标题栏不再挂载旧控件组');
 
-    // === 场景 7: 扁平同级双会话（workspaceRow 直接含 [S1, S2, auxOuter]）左竖线左拖同步挤压两会话 ===
     h.api.setAuxViewTabForTest('both', { persist: false });
     h.api.setAuxOrderForTest('plugin-first', { persist: false });
-    // 切换为扁平结构
     leftGroup.remove();
     s1.p.getBoundingClientRect = () => ({ left: 0, top: 32, right: 320, bottom: 900, width: 320, height: 868 });
     s2.p.getBoundingClientRect = () => ({ left: 320, top: 32, right: 640, bottom: 900, width: 320, height: 868 });
@@ -2571,7 +2412,7 @@ test('Batch03 闭环修复 18: 顶栏锁定精简控件、原生中性灰分隔�
     assert.equal(s1.p.style.flex, '1 1 0px');
     assert.equal(s2.p.style.flex, '1 1 0px');
     leftSep.dispatchEvent({ type: 'pointerdown', pointerId: 15, button: 0, isPrimary: true, clientX: 640, preventDefault() { } });
-    triggerWin('pointermove', { clientX: 540 }); // 左拖 100px -> S1/S2 合计缩 100px（各自弹性均分 270px）
+    triggerWin('pointermove', { clientX: 540 });
     assert.equal(s1.p.style.width, '', '扁平双会话左拖 100px 时 S1 保持弹性权重自动收缩');
     assert.equal(s2.p.style.width, '', '扁平双会话左拖 100px 时 S2 保持弹性权重自动收缩');
     assert.equal(auxOuter.style.width, '900px');
@@ -2626,7 +2467,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
       return m ? Number(m[1]) : fallback;
     };
 
-    // 模拟真实宿主：原生会话槽 + 宿主原生左分隔线 + 带初始原生宽度 480px 的右侧辅助栏
     let auxOpen = true;
     const leftPane = h.makeEl('div');
     leftPane.setAttribute('data-testid', 'conversation-view');
@@ -2716,7 +2556,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
       return n;
     };
 
-    // 1. 并排开启：宿主原生左分隔线被屏蔽，全屏严格仅 2 根有效分隔线（零双竖线打架）
     h.api.setDockPositionForTest('aux', { persist: false });
     h.api.setAuxViewTabForTest('both', { persist: false });
     let st = h.api.getAuxDockStateForTest();
@@ -2725,7 +2564,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
     assert.equal(countVisibleSplitters(), 2, '并排模式下全屏可见分隔线总数必须严格等于 2');
     assert.equal(browserPane.style.width, '', '并排模式下浏览器兄弟必须弹性伸缩严禁写死固定像素宽');
 
-    // 2. 切「单插件」并拖窄到 320px，再切回「并排」：单插件仅 1 根分隔线、切回并排插件不得被压成废条
     assert.equal(findInTree(titleMenuBar, n => n.id === 'ag-topbar-ws-controls').length, 0, '阶段二收敛后标题栏严禁残留旧控件组');
     h.api.setAuxViewTabForTest('plugin', { persist: false });
     assert.equal(titleBarClicks, 0, '切态严禁冒泡穿透到宿主 title-menu-bar');
@@ -2738,7 +2576,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
     assert.ok(st.workspaceConservedGeometry.pluginW >= 300, '从窄单插件切回并排后插件宽必须 >= 300px 严禁压成废条');
     assert.ok(st.workspaceConservedGeometry.browserW >= 320, '切回并排后浏览器宽必须 >= 320px');
 
-    // 3. 切「单浏览器」：原生分隔线 100% 恢复，全屏仅 1 根原生分隔线，auxOuter 恢复宿主原本 480px，浏览器与左会话零残留样式
     h.api.setAuxViewTabForTest('browser', { persist: false });
     st = h.api.getAuxDockStateForTest();
     assert.equal(nativeLeftSep.style.display, '', '单浏览器模式下必须 100% 恢复宿主原生左分隔线');
@@ -2747,7 +2584,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
     assert.equal(browserPane.style.width, '', '单浏览器模式下浏览器节点严禁残留插件行内宽度');
     assert.equal(leftPane.style.width, '', '单浏览器模式下左侧会话节点严禁残留插件行内宽度');
 
-    // 4. 在并排模式下模拟用户点击宿主 Toggle Side Panel 彻底关闭侧栏：必须清空一切残留宽度，会话秒复 100% 全宽 1440px
     h.api.setAuxViewTabForTest('both', { persist: false });
     assert.equal(nativeLeftSep.style.display, 'none');
     auxOpen = false;
@@ -2759,7 +2595,6 @@ test('Batch03 终极闭环 19: 消灭双竖线、单浏览器/关侧栏零黑洞
     assert.equal(leftPane.getBoundingClientRect().width, 1440, '关闭侧栏后左侧会话必须瞬间恢复 100% 全宽 1440px 零黑洞');
     assert.equal(auxOuter.style.width, '', '关闭侧栏后已关闭辅助栏外层严禁残留宽度占位');
 
-    // 5. 拖拽分隔线期间全局降载标记 data-pane-resizing="true" 开关核验
     auxOpen = true;
     auxOuter.setAttribute('data-side-panel-open', 'true');
     h.api.setAuxViewTabForTest('both', { persist: false });
@@ -2781,7 +2616,6 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   const hsSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/host-settings.js'), 'utf8');
   const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/context-settings-ui.js'), 'utf8');
 
-  // 1. 回归 #4 + Antigravity 2.42.0 对齐：设置左栏配备 16x16 简笔画品牌图标 .ag-hs-nav-icon-brand、无 font-weight >= 600 加粗覆盖、保留 !important 优先级且严格对齐未选中官方项
   const alignedNavCss = navAlign.buildAlignedHostSettingsNavCss();
   assert.equal(navAlign.hasForbiddenNavBoldOverride(alignedNavCss), false, '对齐样式绝不可包含 font-weight >= 600 加粗覆盖');
   assert.equal(navAlign.hasForbiddenNavBoldOverride(hsSrc), false, 'host-settings.js 绝不可残留 font-weight >= 600 覆盖');
@@ -2867,7 +2701,6 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.equal(pluginBtn.style['--ag-hs-inactive-color'], 'rgb(157, 157, 157)');
   assert.equal(pluginBtn.style['--ag-hs-active-bg'], 'rgb(42, 42, 46)');
 
-  // 1b. 宿主提供实时主题语义变量（--foreground / --secondary-foreground）时，不写死静态 RGB 且优先跟随宿主变量以防深切浅白字发灰
   const liveCss = navAlign.buildAlignedHostSettingsNavCss(['#ag-cm-host-settings-nav']);
   assert.ok(liveCss.includes('var(--secondary-foreground, var(--ag-hs-inactive-color'), '未选中态应优先使用实时宿主变量 --secondary-foreground');
   assert.ok(liveCss.includes('var(--foreground, var(--ag-hs-active-color'), '选中态应优先使用实时宿主变量 --foreground');
@@ -2903,7 +2736,6 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.ok(removedProps.includes('--ag-hs-active-color'), '宿主具备实时主题变量时应清除静态 --ag-hs-active-color');
   assert.ok(removedProps.includes('--ag-hs-active-bg'), '宿主具备实时主题变量时应清除静态 --ag-hs-active-bg');
 
-  // 2. 回归 #3：主左栏「上下文洞察」16px 图标、样式同步与全页展开/单帧切回
   assert.equal(typeof insightsMod.createSidebarInsightsHostController, 'function');
   assert.equal(typeof insightsMod.syncSidebarInsightsButtonStyle, 'function');
   const sbBtn = { style: mkMockStyle(), querySelector: () => ({ setAttribute() {} }) };
@@ -2925,14 +2757,12 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.equal(sbBtn.style._priorities.get('font-weight'), 'important', '左栏上下文洞察按钮样式同步必须保留 !important');
   assert.equal(sbBtn.style['--ag-si-inactive-color'], 'rgb(157, 157, 157)');
 
-  // 3. PR #126 (#124)：普通 dialog 与归档 Toast 零误注入，且严禁回退盲选 navBtns[0]
   assert.match(hsSrc, /hasExplicitSettingsModalSignal/, '必须具备显式设置弹窗信号判定');
   assert.match(hsSrc, /(?:uniqueLabels|matchedNavNames)\.size\s*>=\s*2/, '降级弹窗匹配必须命中 >=2 个标准设置分类名');
   assert.match(hsSrc, /matchedCategoryBtns\.length\s*<\s*2/, '无显式设置信号时必须要求命中 >=2 个分类按钮');
   assert.match(hsSrc, /conversation\\s\+archived|view\\s\+archived|对话已归档/i, '必须显式拦截 macOS 归档 Toast');
   assert.doesNotMatch(hsSrc, /const sampleBtn\s*=\s*navBtns\[0\]/, '严禁回退盲选 navBtns[0]');
 
-  // 4. GitHub #127：5 大重组分组、统一 40x22 开关/18px 滑块/>=40x24 热区、禁用原因、整行点击保选字、aria-labelledby/describedby
   assert.match(uiSrc, /data-group-area="topbar"/, '必须有独立顶栏分组');
   assert.match(uiSrc, /data-group-area="bottombar"/, '必须有独立底栏分组');
   assert.match(uiSrc, /data-group-area="floating"/, '必须有独立悬浮圆环分组');
@@ -2945,13 +2775,11 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.match(uiSrc, /hasNonEmptyTextSelection/, '整行点击必须检测文本选区以防干扰选字');
   assert.match(uiSrc, /derivedDisabled\s*=\s*\(swKey === 'radialTopbar' && topbarHidden\) \|\| \(swKey === 'radialBottombar' && composerOff\)/, '入口隐藏时对应径向开关必须派生禁用');
 
-  // 5. PR #138 (#117)：三档字号 (barFontScale) 与尾标高对比度 (footerContrast) 控件与语义
   assert.match(uiSrc, /data-ag-ns-seg="barFontScale"/, '必须包含 barFontScale 三档字号控件');
   assert.match(uiSrc, /data-val="compact"[\s\S]*?data-val="standard"[\s\S]*?data-val="large"/, 'barFontScale 必须支持 compact/standard/large 三档');
   assert.match(uiSrc, /data-ag-ns-seg="footerContrast"/, '必须包含 footerContrast 对比度控件');
   assert.match(uiSrc, /data-val="standard"[\s\S]*?data-val="high"/, 'footerContrast 必须支持 standard/high 两档');
 
-  // 6. 回归 #1 账号页复核：单眼睛图标 + svg[hidden] 隐藏规则 + 960px 宽列布局
   assert.match(uiSrc, /svg\[hidden\]\s*\{\s*display:\s*none\s*!important;/, 'svg[hidden] 必须强隐藏以防双图标重叠');
   assert.match(uiSrc, /id="ag-ac-eye-icon"/, '隐藏邮箱按钮必须为单 SVG 图标');
   assert.match(uiSrc, /\.ag-ns-page\.is-accounts-wide\s*\{\s*max-width:\s*960px;/, '账号页容器必须加宽防邮箱与配额名过度截断');
@@ -2963,7 +2791,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
   const contextSettingsUi = require('../src/renderer/context-settings-ui');
   const hsCode = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/host-settings.js'), 'utf8');
 
-  // 轻量 DOM 工厂（支持 closest/querySelectorAll/addEventListener/capture/remove/setProperty）
   function createRuntimeDom() {
     const docListeners = new Map();
     function mkEl(tag) {
@@ -3141,7 +2968,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     return { doc, body, head, mkEl };
   }
 
-  // A. 回归 #3 运行时闭环：左栏「上下文洞察」挂载、16px SVG、点击全页展开+互斥清除高亮、点原生项单帧无残留切回
   {
     const { doc, body, mkEl } = createRuntimeDom();
     const shell = mkEl('div');
@@ -3189,20 +3015,17 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
       })
     });
     assert.equal(ctrl.syncMount('zh-CN'), true);
-    // 左侧栏入口保留（原有功能不删），同时面板标题行另有图标入口
     assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
     const insightsBtn = ctrl.getButtonEl();
     assert.ok(insightsBtn.querySelector('.ag-sidebar-insights-icon'), '左栏详细上下文必须带 16px SVG 线条图标');
     assert.equal(insightsBtn.querySelector('.ag-sidebar-insights-label').textContent, '上下文汇总');
 
-    // 点击「详细上下文」：全页展开且互斥清除「自动化」高亮
     insightsBtn.click();
     assert.equal(ctrl.getState().active, true);
     assert.equal(ctrl.getState().pageVisible, true);
     assert.equal(btnAuto.getAttribute('aria-current'), 'false', '进入洞察页后必须互斥清除原高亮官方项');
     assert.equal(btnAuto.classList.contains('bg-sidebar-secondary'), false);
 
-    // 点击任意会话：单帧无缝切回原生界面、零残留、无双高亮
     convItem.click();
     assert.equal(ctrl.getState().active, false, '点击任意会话必须单帧关闭洞察全页');
     assert.equal(ctrl.getState().pageVisible, false);
@@ -3210,7 +3033,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     ctrl.destroy();
   }
 
-  // B. PR #126 (#124) + 回归 #4 运行时闭环：普通 [role="dialog"] 归档 Toast & 确认框零误注入，真 Settings 零前缀图标挂载
   {
     const { doc, body, mkEl } = createRuntimeDom();
     const toastDlg = mkEl('div');
@@ -3255,7 +3077,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     assert.equal(toastHdr.children.length, 1, '归档 Toast 标题行严禁被注入按钮');
     assert.equal(confirmAct.children.length, 2, '确认弹窗按钮栏严禁被注入按钮');
 
-    // 挂载真正 Settings 弹窗：零前缀 SVG 图标，一次同步成功
     const realModal = mkEl('div');
     realModal.className = 'settings-modal-container';
     realModal.setAttribute('role', 'dialog');
@@ -3289,7 +3110,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     ctrl.dispose();
   }
 
-  // C. GitHub #127 运行时闭环：整行点击 + 文本选择防误触发 + 禁用径向原因 + 恢复入口保留偏好 + 稳态零重复文本
   {
     const { doc, mkEl } = createRuntimeDom();
     let mockSelectedText = '';
@@ -3317,7 +3137,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     assert.equal(sw.getAttribute('aria-labelledby'), 'ag-ns-title-radialTopbar');
     assert.equal(sw.getAttribute('aria-describedby'), 'ag-ns-radialTopbar-desc');
 
-    // 稳态开启且顶栏可见：无重复已开启文字；整行点击可触发；选中文字时不误触发
     contextSettingsUi.renderContextSettingsUI(root, {
       settings: { topbarMode: 'full', radialTopbar: true },
       status: { switchFeedback: { radialTopbar: { busy: false, tone: 'idle', text: '已开启' } } }
@@ -3330,7 +3149,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     descEl.click();
     assert.deepEqual(changes, [['radialTopbar', false]], '无文本选区时整行点击必须触发开关切换');
 
-    // 隐藏顶栏：径向开关进入禁用态并显示原因 + aria-describedby 关联状态提示 + 保留原 radialTopbar=true 偏好
     contextSettingsUi.renderContextSettingsUI(root, {
       settings: { topbarMode: 'hidden', radialTopbar: true },
       status: { radialTopbarDisabledHint: '顶栏入口已隐藏', switchFeedback: {} }
@@ -3340,7 +3158,6 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     assert.equal(stEl.textContent, '顶栏入口已隐藏');
     assert.match(sw.getAttribute('aria-describedby') || '', /ag-ns-status-radialTopbar/);
 
-    // 恢复顶栏：自动解禁并尊重原偏好 true
     contextSettingsUi.renderContextSettingsUI(root, {
       settings: { topbarMode: 'full', radialTopbar: true },
       status: { radialTopbarDisabledHint: '顶栏入口已隐藏', switchFeedback: {} }
@@ -3796,7 +3613,6 @@ test('压缩派发: 基线未知且 WS 先结案时，迟到的压缩前旧扫�
   assert.equal(latest().phase, 'completed');
   assert.equal(latest().checkpointPending, true);
 
-  // Stale pre-compact scan arrives before disk flushes new checkpoint 200.
   sandbox.window.contextMeterAPI.scan = async () => ({
     ok: true,
     data: {
@@ -3811,7 +3627,6 @@ test('压缩派发: 基线未知且 WS 先结案时，迟到的压缩前旧扫�
   assert.equal(latest().checkpointIndexAfter, 202, '旧检查点 100 不得覆写新边界');
   assert.equal(latest().afterTokens, null, '不得借用压缩前 step 104 的旧账单');
 
-  // Authoritative post-compact scan arrives with checkpoint 200.
   sandbox.window.contextMeterAPI.scan = async () => ({
     ok: true,
     data: { ...scanData, scannedAt: Date.now() + 2000 }
@@ -3825,7 +3640,6 @@ test('压缩派发: 基线未知且 WS 先结案时，迟到的压缩前旧扫�
 
 for (const wsFirst of [false, true]) {
   test(`压缩边界校验 (${wsFirst ? 'WS' : 'scan'} 先到): 虚高 WS 不回弹顶栏且合理估算可暂显并被实测锁定`, async (t) => {
-    // Part A: scan first -> inflated WS (lastStepIndex 202 > cp 200) must stay rejected on topbar ring.
     if (!wsFirst) {
       const { api, cid, scanData, sandbox } = createCompactHarness(t, []);
       api.setComposerStateForTest({
@@ -3845,7 +3659,6 @@ for (const wsFirst of [false, true]) {
       assert.ok(api.snapshot().latest.postCompactEstimate < 463885);
     }
 
-    // Part B: plausible host estimate (42570 < 463885) populates provisional host_estimate in both orders, then locks on actual.
     const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
     api.setComposerStateForTest({
       route: cid,

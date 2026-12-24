@@ -1,15 +1,9 @@
 'use strict';
-/**
- * 模型横向比较模块
- * 独立挂载于「上下文汇总」全页的「模型横向比较」标签下，支持深浅双主题与宽窄屏自适应。
- * 同时兼容读取真实账本顶层速度字段与历史归档 speedArchive 字段，支持日期、来源与账号筛选。
- */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
   const STYLE_VERSION = '3.1.2';
   const COMPACT_BREAKPOINT_PX = 760;
 
-  // 高辨识度柔和现代数据可视化色系，严格避开紫色字面量
   const PALETTE = Object.freeze([
     '#10B981', '#F43F5E', '#F59E0B', '#38BDF8', '#FB923C',
     '#14B8A6', '#84CC16', '#E11D74', '#06B6D4', '#D97706'
@@ -31,7 +25,6 @@
     Object.freeze({ key: '256K+', label: '256K+', min: 256, max: Infinity })
   ]);
 
-  // 全站可见三语文案，严格不含任何中英文括号
   const SPEED_COMPARE_I18N = Object.freeze({
     'zh-CN': Object.freeze({
       navSummary: '上下文汇总',
@@ -565,7 +558,6 @@
   function getModelColor(idx) {
     const i = Math.max(0, Number(idx) || 0);
     if (i < PALETTE.length) return PALETTE[i];
-    // 黄金角扩展色相，跳过紫色区间 255-305 度
     let hue = Math.round((i * 137.508) % 360);
     if (hue >= 255 && hue <= 305) hue = (hue + 56) % 360;
     return `hsl(${hue}, 74%, 52%)`;
@@ -627,16 +619,6 @@
     return out;
   }
 
-  /**
-   * 按用户本地时区计算预设或自定义时间起止日期：
-   * - today：今天单日
-   * - 7d：近 7 天（含今天）
-   * - lastWeek：上一个完整自然周（周一至周日）
-   * - 14d：近 14 天（含今天）
-   * - 30d：近 30 天（含今天，向后兼容）
-   * - all：从本机最早有效记录起至今天
-   * - custom：自定义起止日期
-   */
   function resolveDatePresetRange(dateRange, todayStr, earliestDateStr = '', customStart = '', customEnd = '') {
     const safeToday = parseLocalYmd(todayStr) ? String(todayStr) : formatLocalYmd(new Date());
     const safeEarliest = parseLocalYmd(earliestDateStr) && earliestDateStr <= safeToday ? String(earliestDateStr) : '';
@@ -650,7 +632,7 @@
     }
     if (mode === 'lastWeek') {
       const todayDt = parseLocalYmd(safeToday) || new Date();
-      const dowMon0 = (todayDt.getDay() + 6) % 7; // 周一=0 .. 周日=6
+      const dowMon0 = (todayDt.getDay() + 6) % 7;
       const lastMon = addDaysYmd(safeToday, -dowMon0 - 7);
       const lastSun = addDaysYmd(safeToday, -dowMon0 - 1);
       return { preset: 'lastWeek', start: lastMon, end: lastSun };
@@ -695,10 +677,6 @@
   const NON_LOCAL_SOURCE_RE = /(?:remote|sync|synced|import|imported|cloud|demo|mock|synthetic|external|ssh|vscode-remote|unknown)/i;
   const NON_LOCAL_ID_PREFIX_RE = /^(?:demo|mock|synthetic|fixture|sample|remote|sync|import)[-_:/]/i;
 
-  /**
-   * 严格校验记录是否属于当前本机真实采集（本机桌面或本机 CLI），
-   * 排除演示数据、远端设备、同步/导入数据以及无法核实来源的记录。
-   */
   function classifyLocalRecord(rec, opts = {}) {
     if (!rec || typeof rec !== 'object') {
       return { isLocal: false, source: null, reason: 'invalid_record' };
@@ -740,7 +718,6 @@
       return { isLocal: false, source: null, reason: 'unverified_source' };
     }
 
-    // 缺失 source 字段的旧记录：仅在具备本机采集实证字段时归入本机桌面，否则拒绝混入
     const hasVerifiableLocalEvidence = Boolean(
       rec._convDirNorm
       || rec.fromTranscriptScan === true
@@ -776,11 +753,6 @@
     return null;
   }
 
-  /**
-   * 规范化思考档位标识：
-   * - 优先识别结构化 effort 字段，其次识别模型名称/别名/括号中的档位与中文「超高」；
-   * - 只有明确标明默认档时返回 default；无法判定时返回 unknown（显示「档位未知」）。
-   */
   function normalizeEffortKey(rawEffort, rawModelText) {
     const fromField = matchEffortFromString(rawEffort);
     if (fromField) return fromField;
@@ -836,7 +808,6 @@
   }
 
   function normalizeModelIdentity(rec) {
-    // 幂等保护：若传入的已经是规范化后的记录（无原始 model/modelLabel/modelKey 但有 family/familySlug/tierKey），直接沿用
     if (rec && !rec.modelLabel && !rec.model && !rec.modelKey && rec.family && rec.familySlug && rec.tierKey) {
       const variant = stripParens(rec.variant || '');
       const variantSlug = variant ? variant.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') : '';
@@ -866,7 +837,6 @@
 
     const stripTierTokens = (s) => {
       let out = String(s || '');
-      // 先移除括号内的纯档位词，保留非档位括号变体（已在 variant 中单独记录，主名中去掉括号本身）
       out = out.replace(/[（(]\s*([^()（）]+?)\s*[）)]/g, (_, inner) => (matchEffortFromString(inner) ? ' ' : ' '));
       out = out
         .replace(/(?:^|[\s\-_/])tiered(?:[\s\-_/]+(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default))?(?=$|[\s\-_/])/gi, ' ')
@@ -897,7 +867,6 @@
     }
     if (!familyDisplay) familyDisplay = prettifyFamilySlug(stripTierTokens(rawKeyOrig || rawModelOrig) || 'Unknown Model');
 
-    // 统一版本小数点（例如 claude-opus-5-5 -> claude-opus-5.5），保留真实变体词避免误合并
     const slugSource = (familyDisplay && familyDisplay !== 'Unknown Model')
       ? familyDisplay
       : (rawModelOrig || rawKeyOrig || 'unknown');
@@ -924,13 +893,6 @@
     };
   }
 
-  /**
-   * 标准化单条账本记录：
-   * - 同时兼容顶层速度字段与历史归档 speedArchive.* 字段；
-   * - 保留合法实测 0 值，缺失按指标置 null（不将 ttftSec 缺失当 0 或用 durationSec 捏造）；
-   * - 整体速度 tps 与纯流式速度 streamingTps 严格分离，不互相回填；
-   * - 瞬时批吐离群（streamingSec < 0.25s 且 streamingTps > 500）仅从纯流式速度排除，不拿 tps 替代。
-   */
   function normalizeSpeedCallRecord(rec, opts = {}) {
     if (!rec || typeof rec !== 'object') return null;
     if (rec.isLocal === true && rec.familySlug && rec.tierKey && rec.speedFieldSource !== undefined) {
@@ -988,7 +950,6 @@
       rawStreamingTps = Number((outputTokens / streamingSec).toFixed(2));
     }
 
-    // 瞬时批吐缓存离群排除：streamingSec < 0.25s 且 streamingTps > 500 时从纯流式指标中排除，不以端到端速率回填
     let isBurstStream = false;
     let streamingTps = rawStreamingTps;
     if (streamingTps !== null && streamingSec !== null && streamingSec < 0.25 && streamingTps > 500) {
@@ -1002,7 +963,6 @@
     const contextTokens = explicitCtx !== null ? explicitCtx : derivedCtx;
     const ctxK = contextTokens !== null ? contextTokens / 1000 : null;
 
-    // 排除非终态/估算/0输出占位及异常端到端超速(>1500 tok/s)记录的测速值，防止 429 额度耗尽占位 ttftSec=0 污染中位数（仍保留计入 totalCalls）
     const isInvalidSpeedStatus = (rec.status && String(rec.status).toLowerCase() !== 'final')
       || rec.isEstimated === true
       || rec.isSynthetic === true;
@@ -1018,7 +978,6 @@
     const effStreamingTps = speedDisqualified ? null : streamingTps;
     if (speedDisqualified) isBurstStream = false;
 
-    // 只要至少具备一项真实测量指标（纯流式速率、端到端速率或首字延迟），即视为有效实测记录
     const hasSpeedData = Boolean(
       (effStreamingTps !== null && effStreamingTps > 0)
       || (effTps !== null && effTps > 0)
@@ -1136,12 +1095,6 @@
     };
   }
 
-  /**
-   * 合并多来源本机账本记录：
-   * - 排除非本机（演示、远端、同步/导入及无法核实来源）记录；
-   * - 按 callId / responseId / source:cascadeId#stepIndex / 内容指纹 跨来源四级去重并融合最完整字段；
-   * - 返回标准本机记录数组，并附带 _collectStats 审计统计。
-   */
   function collectSpeedLedgerRecords(sources = {}, opts = {}) {
     const lists = [];
     if (Array.isArray(sources)) {
@@ -1190,13 +1143,11 @@
     };
 
     const findExistingIndex = (rec) => {
-      // 1) callId / responseId 精确与交叉匹配（兼容实时记录把 responseId 写入 callId 的情况）
       if (rec.rawCallId && byCallId.has(rec.rawCallId)) return byCallId.get(rec.rawCallId);
       if (rec.rawCallId && byRespId.has(rec.rawCallId)) return byRespId.get(rec.rawCallId);
       if (rec.responseId && byRespId.has(rec.responseId)) return byRespId.get(rec.responseId);
       if (rec.responseId && byCallId.has(rec.responseId)) return byCallId.get(rec.responseId);
 
-      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，不误合并两条不同真实 API callId 的独立请求
       const recIsSynth = isSyntheticCallId(rec.rawCallId);
       if (rec.cascadeId && rec.stepIndex !== null) {
         const sk = `${rec.source}:${rec.cascadeId}#${rec.stepIndex}`;
@@ -1210,7 +1161,6 @@
         }
       }
 
-      // 3) 内容指纹兜底：同样仅当至少一方缺少真实 API callId 时触发，避免不同真实调用在 2s 窗内同字数被误吞
       if (rec.timestamp && rec.outputTokens > 0) {
         const tsBucket = Math.round(rec.timestamp / 2000);
         for (const delta of [0, -1, 1]) {
@@ -1367,13 +1317,9 @@
     return records;
   }
 
-  /**
-   * 按日期、来源与账号筛选本机账本记录并聚合成模型分档池。
-   */
   function filterAndBuildModelPool(records, filters = {}, opts = {}) {
     const rawList = Array.isArray(records) ? records : [];
     const collectStats = rawList._collectStats || null;
-    // 防御性再次确认仅处理本机记录
     const allRecords = [];
     let inlineExcluded = 0;
     for (const r of rawList) {
@@ -1392,7 +1338,6 @@
       ? String(filters.todayStr)
       : formatLocalYmd(new Date());
 
-    // 计算本机最早记录日期（受来源与账号范围约束前后的全局最早记录，确保「使用至今」与滑条域完整）
     let earliestLocalDate = '';
     let latestLocalDate = '';
     const allKnownMap = new Map();
@@ -1668,7 +1613,6 @@
       else bucket.desktopCalls += b.count;
     }
 
-    // 分配稳定颜色（按全量已知模型顺序固定颜色，切换日期范围时颜色不乱跳）
     const knownOrdered = Array.from(allKnownMap.values())
       .sort((a, b) => (b.totalAllTimeSamples - a.totalAllTimeSamples) || (b.totalAllTimeCalls - a.totalAllTimeCalls) || a.id.localeCompare(b.id));
     const colorById = new Map();
@@ -1738,9 +1682,6 @@
     };
   }
 
-  /**
-   * 按模型版本分组构建选择器结构：每组只写一次模型名，组内按 TIER_ORDER 排列档位与当前范围请求数。
-   */
   function buildModelPickerGroups(allKnownModels = [], activeModels = [], insufficientModels = [], selectedIds = []) {
     const activeMap = new Map((activeModels || []).map((m) => [m.id, m]));
     const insuffMap = new Map((insufficientModels || []).map((m) => [m.id, m]));
@@ -1803,9 +1744,6 @@
     return groups;
   }
 
-  /* ==========================================================================
-     数学与统计计算引擎（稀疏样本安全保护：n=1/n=2 不产生 NaN / Infinity）
-     ========================================================================== */
   function quantile(sorted, p) {
     if (!Array.isArray(sorted) || !sorted.length) return 0;
     if (sorted.length === 1) return sorted[0];
@@ -1869,16 +1807,12 @@
     return statObj.p50;
   }
 
-  /**
-   * 稳健分位上界计算：防止单点极端离群值把正常分布图压扁在画布最左侧。
-   */
   function computeRobustUpperBound(allSortedVals, modelP90Max = 0) {
     if (!Array.isArray(allSortedVals) || !allSortedVals.length) return 10;
     const sorted = allSortedVals.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
     if (!sorted.length) return 10;
     const rawMax = sorted[sorted.length - 1];
     if (sorted.length < 8) return Math.max(1, rawMax * 1.1);
-    // 当样本量较小（<50）时，0.98 分位线性插值会直接落入末位单点离群值，先剔除最高单点再求 0.98 分位
     const refPool = sorted.length >= 50 ? sorted : sorted.slice(0, -1);
     const q98 = quantile(refPool, 0.98);
     const baseRef = Math.max(Number(modelP90Max) || 0, 0);
@@ -1889,9 +1823,6 @@
     return Math.max(1, rawMax * 1.1);
   }
 
-  /**
-   * 将有序二维点集转换为 Catmull-Rom 平滑三次贝塞尔路径字符串，并钳制控制点不越过底线。
-   */
   function buildSmoothSplinePath(pts, maxYClamp = Infinity) {
     if (!Array.isArray(pts) || !pts.length) return '';
     if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
@@ -2004,7 +1935,6 @@
         ? Math.sqrt(sorted.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1))
         : 0;
       const iqr = Math.max(0, quantile(sorted, 0.75) - quantile(sorted, 0.25));
-      // Silverman 稳健带宽：当存在极端离群点时用 IQR/1.34 避免带宽爆炸导致密度山峰被摊平
       const robustScale = (iqr > 0 && sd > 0) ? Math.min(sd, iqr / 1.34) : (iqr > 0 ? iqr / 1.34 : sd);
       const rawBw = robustScale > 0 ? 0.9 * robustScale * Math.pow(n, -0.2) : span * 0.08;
       bw = Math.min(span * 0.2, Math.max(span * 0.045, rawBw));
@@ -2069,7 +1999,6 @@
 
   function computeModelStats(model, rateMode = 'streaming', copy = SPEED_COMPARE_I18N['zh-CN']) {
     const source = Array.isArray(model?.samples) ? model.samples : [];
-    // Historical means cannot stand in for individual measured calls.
     const individual = source.filter(s=>!s.isAggregatedBucket);
     const active = individual.length ? individual : source;
     const tpsVals = active.map((s) => pickRate(s, rateMode)).filter((v) => v !== null && Number.isFinite(v) && v > 0);
@@ -2078,7 +2007,6 @@
     const durVals = active.map((s) => toFinitePos(s.durationSec)).filter((v) => v !== null);
     const outVals = active.map((s) => toFinitePos(s.outputTokens)).filter((v) => v !== null);
 
-    // 固定输出长度耗时推演（估算）：仅使用同时具备实测 TTFT 与实测速率的样本
     const pairedSamples = active.filter((s) => {
       const r = pickRate(s, rateMode);
       const tf = pickTtft(s);
@@ -2104,7 +2032,6 @@
     const totalThinkSum = active.reduce((a, s) => a + (Number(s.thinkingTokens) || 0), 0);
     const thinkRatioPct = totalOutSum > 0 ? Math.round((totalThinkSum / totalOutSum) * 100) : 0;
 
-    // 真实上下文分桶：仅统计 ctxK !== null 的样本，且速度与首字各自按非缺失统计
     const ctxMeasured = active.filter((s) => s.ctxK !== null && Number.isFinite(s.ctxK));
     const ctxBuckets = CTX_BUCKET_DEFS.map((b) => {
       const sub = ctxMeasured.filter((s) => s.ctxK >= b.min && s.ctxK < b.max);
@@ -2256,7 +2183,6 @@
     }));
   }
 
-  // Two sorted distributions, all pairs, ties count as half a win.
   function winRate(a, b, higher) {
     if (!a.length || !b.length) return null;
     let left = 0, right = 0, wins = 0;
@@ -3919,7 +3845,7 @@
     let dateDragCleanup = null;
     let activePopoverEl = null;
     let activePopoverTrigger = null;
-    let activePopoverType = null; // 'select' | 'picker'
+    let activePopoverType = null;
     let activePopoverCleanup = null;
     let activeSelectItemsMap = new WeakMap();
     const activeStripCleanups = new Map();
@@ -4205,10 +4131,6 @@
       activeRacePauseLabel = '';
     }
 
-    /**
-     * 为横评横向溢出条挂载 data-native-scrollbar="true"（同时豁免宿主 DEc 12px 浮压条与 .overlay-scrollbars 隐藏规则），
-     * 保留原有鼠标指针拖拽平移并补充非 Ctrl/Cmd 纵向滚轮横滑；已绑定的活跃节点原地复用，不重置 scrollLeft。
-     */
     function bindDragScrollStrip(stripEl) {
       if (!stripEl || typeof stripEl.addEventListener !== 'function') return;
       try {
@@ -4253,7 +4175,7 @@
         }
       };
       const onPointerDown = (e) => {
-        if (e.pointerType === 'touch') return; // 触屏交由浏览器原生平滑横滑与纵滚
+        if (e.pointerType === 'touch') return;
         if (e.button !== undefined && e.button !== 0) return;
         dragging = true;
         moved = false;
@@ -4304,10 +4226,6 @@
       });
     }
 
-    /**
-     * 为只读指标条绑定滑过 / 指针拖动 / 键盘焦点巡检：
-     * 显示垂直刻度指针与对应数值，保持实测值严格只读，拖动结束不误触按钮。
-     */
     function bindReadoutBar(barEl) {
       if (!barEl || typeof barEl.addEventListener !== 'function') return;
       const cursorEl = barEl.querySelector('.ag-spd-bar-cursor');
@@ -4380,9 +4298,6 @@
       });
     }
 
-    /**
-     * 定位浮层菜单至触发器边缘，支持视口边缘避让、上下翻转以及滚动/缩放重新锚定。
-     */
     function positionFloatingMenu(menuEl, triggerEl, opts = {}) {
       if (!menuEl || !triggerEl) return;
       const rect = triggerEl.getBoundingClientRect ? triggerEl.getBoundingClientRect() : { left: 16, right: 200, top: 16, bottom: 44, width: 184, height: 28 };
@@ -4413,9 +4328,6 @@
       menuEl.style.transformOrigin = `${originY} ${alignRight ? 'right' : 'left'}`;
     }
 
-    /**
-     * 渲染对齐插件标准风格的自定义下拉触发器 HTML（复用 .ag-ph-select-trigger）。
-     */
     function renderStandardSelectTriggerHtml({ act, key = '', value = '', label = '', ariaLabel = '', extraAttr = '', minWidth = '' }) {
       const styleAttr = minWidth ? ` style="min-width:${minWidth};"` : '';
       return `
@@ -4434,9 +4346,6 @@
         </button>`;
     }
 
-    /**
-     * 绑定标准单选下拉触发器的 .value 属性与选项列表，供点击/键盘弹出对齐插件标准的菜单。
-     */
     function registerSelectTrigger(triggerEl, items, currentValue, onCommit, opts = {}) {
       if (!triggerEl) return;
       activeSelectItemsMap.set(triggerEl, { items, currentValue: String(currentValue ?? ''), onCommit, opts });
@@ -4619,9 +4528,6 @@
       };
     }
 
-    /**
-     * 渲染分档模型多选选择器内部内容（支持一次展开连续勾选、按模型版本分组、一键全选有样本档、逐项取消）。
-     */
     function renderModelPickerBody(menuEl) {
       if (!menuEl) return;
       const copy = getCopy();
@@ -4868,7 +4774,6 @@
     }
 
     function ensureValidRefs() {
-      // 仅剔除全量本机历史中根本不存在的 ID；改时间后样本归零的已选档位必须保留选择，扩大范围即恢复
       const knownIds = new Set(state.allKnownModels.map((m) => m.id));
       state.models.forEach((m) => knownIds.add(m.id));
       state.selectedIds = state.selectedIds.filter((id) => knownIds.has(id));
@@ -5021,9 +4926,6 @@
       return days.length ? days : [today];
     }
 
-    /**
-     * 同步单个分段按钮组的选中滑块几何位置与尺寸（使用真实像素宽高 + translate3d，彻底杜绝 scaleX 拉伸边框与圆角畸变）。
-     */
     function syncSegmentedIndicator(segEl, immediate = false, retryDepth = 0) {
       if (!segEl || typeof segEl.querySelector !== 'function') return;
       const activeBtn = segEl.querySelector('.ag-spd-seg-btn.is-active');
@@ -5061,7 +4963,6 @@
         ind.style.height = `${height.toFixed(1)}px`;
         ind.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
       } else {
-        // 兼容极简 DOM 测试桩（仅提供 offsetWidth 无 offsetHeight 时回退垂直撑满）
         ind.style.top = '2px';
         ind.style.bottom = '2px';
         ind.style.height = 'auto';
@@ -5647,7 +5548,6 @@
       }
       return {w,h,l,r,t,b,x,y,line,label,ticks,draw};
     }
-    // A continuous, invertible scale. Compress only the tails of skewed distributions.
     function axis(values) {
       const a = sortedNumbers(values);
       const max = maxOf(a)*1.08;
@@ -5844,7 +5744,6 @@
       const marks = all('[data-intersection]');
       const crossDots = all('[data-cross-dot]');
 
-      // 一次性构建右侧各模型实时竞速行并缓存 DOM 引用，播放期间原地更新，不重写 innerHTML
       const initOrder = racers.slice().sort((a, b2) => finish(a, state.crossTokens) - finish(b2, state.crossTokens));
       places.innerHTML = initOrder.map((q, i) => `<div class="ag-spd-mini" data-row="${escHtml(q.m.id)}" ${series(q.m)}>
         <div class="ag-spd-inline">${dot(q.m, i + 1)}<b data-race-time="true">${seconds(finish(q, state.crossTokens))}</b></div>
@@ -6092,7 +5991,6 @@
       const host = $('[data-sessions]');
       const summaryEl = $('[data-agent-summary]');
 
-      // 预先建立全部模型行 DOM 与空态节点，滑块拖动期间原地更新文本与进度条宽度，不重建节点
       host.innerHTML = rows.map(r => `<div class="ag-spd-line" data-agent-row="${escHtml(r.m.id)}" style="--cols:5">
         ${dot(r.m)}
         <div><small>${escHtml(copy.agentSessionsAvgSteps)}</small><b data-ag-cell="sessions">—</b></div>
@@ -6230,7 +6128,6 @@
       const pick = renderStandardSelectTriggerHtml({ act: 'anchor', label: formatModelFullLabel(anchor.m, copy), value: anchor.m.id, extraAttr: 'data-spd-dumb-base="true"' });
       const controls = `<div class="ag-spd-toolbar-left">${segment(modes, 'dumbMode')}<div style="max-width:100%">${pick}</div>${segment(rules, 'matrixRule')}</div>`;
 
-      // 规范化多模型擂台参战模型集合（至少保留 2 款，默认全选同场）
       const poolIds = pool.map(q => q.m.id);
       const poolIdSet = new Set(poolIds);
       let arenaSel = (Array.isArray(state.arenaSelectedIds) ? state.arenaSelectedIds : []).filter(id => poolIdSet.has(id));
@@ -6329,7 +6226,6 @@
           </div>
         </div>`;
 
-        // 左侧/上方战绩区：2 款展示 1v1 头对头胜率条 + 倍率优势；>=3 款展示 N 款综合胜率领跑榜
         let summaryHtml = '';
         if (!field && contenders.length === 2) {
           const [mA, mB] = contenders;
@@ -6370,7 +6266,6 @@
           const leaderTagTxt = t('msc.arena.fastestRef', __AG_TR__(state.lang, '领跑基准', '領跑基準', 'Leader'));
           const samplesLbl = t('msc.arena.samplesShort', __AG_TR__(state.lang, '样本', '樣本', 'Samples'));
 
-          // 相对最快模型倍率：按该规则最优 P50 计算
           const bestMetricP50 = higherBetter
             ? Math.max(...standings.map(s => s.p50).filter(Number.isFinite))
             : Math.min(...standings.map(s => s.p50).filter(v => Number.isFinite(v) && v > 0));
@@ -6403,7 +6298,6 @@
           </div>`;
         }
 
-        // N×N 两两胜率热力矩阵
         const matrixRows = field ? pool : contenders;
         const matrixCols = field ? [anchor] : contenders;
         const focusKeyA = isFocused ? `${focusPair[0].m.id}::${focusPair[1].m.id}` : '';
@@ -6449,7 +6343,6 @@
             </div>
           </div>`;
 
-        // 绘制右侧多模型同场 KDE 平滑分布曲线 + 渐变填充 + P50 竖虚线 + 交互准星
         const kdeHost = bodyEl.querySelector('[data-msc-kde-host]');
         const kdeTitle = displayModels.length === 2
           ? `${name(displayModels[0].m)} · ${fmt(100 * winRate(displayModels[0].vals, displayModels[1].vals, higherBetter), 1, '%')} vs ${name(displayModels[1].m)}`
@@ -6509,7 +6402,6 @@
           const crossLine = svgEl.querySelector('[data-msc-crosshair]');
           const crossDots = displayModels.map((_, k) => svgEl.querySelector(`[data-msc-crosshair-dot="${k}"]`));
           const pctLabel = t('msc.arena.hoverPercentile', __AG_TR__(state.lang, '分位', '分位', 'Pct'));
-          // 预计算各模型悬停统计量，避免高频 pointermove 重复排序与分位计算
           const hoverStats = displayModels.map((q) => ({
             p50Text: formatCompact(median(q.vals)),
             p90Text: formatCompact(quantile(q.vals, 0.9)),
@@ -6579,7 +6471,6 @@
           };
         }
 
-        // 绑定参战胶囊、快捷操作、矩阵单元格聚焦与恢复交互
         bodyEl.querySelectorAll('[data-msc-arena-toggle]').forEach(btnEl => {
           btnEl.addEventListener('click', () => {
             const id = btnEl.getAttribute('data-msc-arena-toggle');
@@ -6701,7 +6592,6 @@
       const labels=viewLabels();
       if (nav.getAttribute('lang')!==state.lang) {
         nav.setAttribute('lang',state.lang);
-        // The previous drill-down, release and pair routes now share the duel tab.
         nav.innerHTML=`<div class="ag-spd-seg ag-spd-nav">${ALL_VIEW_IDS.map(id=>{
           const label=id==='matrix'?`<span data-spd-act="toggle-deep-dive"><span data-spd-act="group" data-val="release"><span data-spd-act="view" data-val="dumbbell">${labels[id]}</span></span></span>`:labels[id];
           return `<button type="button" class="ag-spd-seg-btn" data-spd-act="view" data-val="${id}" data-stage-view="${id}">${label}</button>`;
@@ -6716,7 +6606,6 @@
     }
     function renderWorkspace(enter=true) {
       const before=positionMap();
-      // Keep the page scrollbar stable while replacing the old chart and measuring its successor.
       wsEl.style.minHeight = wsEl.getBoundingClientRect().height + 'px';
       clearViewResources();
       startRace=null;

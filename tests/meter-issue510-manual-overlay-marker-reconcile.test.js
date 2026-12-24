@@ -30,7 +30,6 @@ test('Issue #510 场景 1: 手动解压新版覆盖旧版 1.1.11 目录导致旧
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 1. 先完整安装当前版本（所有 98 个运行文件均为最新 pkg.version）
     await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -43,8 +42,6 @@ test('Issue #510 场景 1: 手动解压新版覆盖旧版 1.1.11 目录导致旧
       allowNonIsolatedInTest: true
     });
 
-    // 2. 1:1 复现 @TimeseekerKK 手动覆盖升级后的残留现场：
-    //    所有真实代码均为新版，唯独隐藏标记文件 .context-meter-native-plugin.json 仍滞留在 1.1.11 且存着旧哈希
     const markerPath = path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE);
     const staleMarker = {
       managedBy: 'antigravity-context-viewer',
@@ -60,7 +57,6 @@ test('Issue #510 场景 1: 手动解压新版覆盖旧版 1.1.11 目录导致旧
     };
     fs.writeFileSync(markerPath, JSON.stringify(staleMarker, null, 2), 'utf8');
 
-    // 3. 调用 inspectNativeMigrationStatus / inspectNativePluginIntegrity 应自动识别完整手动覆盖并原位自愈 marker
     const migStatus = inspectNativeMigrationStatus({ pluginDir, homeDir, stateDir });
     assert.equal(migStatus.pluginInstalled, true);
     assert.equal(migStatus.installedVersion, pkg.version, 'installedVersion 必须返回自愈后的真实新版而非滞留的 1.1.11');
@@ -73,7 +69,6 @@ test('Issue #510 场景 1: 手动解压新版覆盖旧版 1.1.11 目录导致旧
     assert.equal(refreshedMarker.rendererVersion, pkg.version);
     assert.equal(refreshedMarker.reconciledFromVersion, '1.1.11');
 
-    // 4. 在线更新检查面对同版本远端 Release 必须返回 hasUpdate: false（不再反复提示重新安装当前版本）
     const releasesPayload = [{
       tag_name: `v${pkg.version}`,
       name: `v${pkg.version}`,
@@ -125,7 +120,6 @@ test('Issue #510 场景 2: 真损坏/半覆盖目录（如 renderer 版本滞后
       allowNonIsolatedInTest: true
     });
 
-    // 模拟半覆盖真故障：plugin.json 是新版，但 meter-renderer.js 仍是 1.1.11，marker 也是 1.1.11
     fs.writeFileSync(
       path.join(pluginDir, 'meter-renderer.js'),
       "(function () {\n  const METER_VERSION = '1.1.11';\n})();\n",
@@ -168,7 +162,6 @@ test('Issue #510 场景 3: 官方打包产出的 _plugin.zip 与 _native-plugin.
     const unpackedMarkerPath = path.join(unpackedPluginDir, NATIVE_PLUGIN_MARKER_FILE);
     assert.equal(fs.existsSync(unpackedMarkerPath), true, '_plugin.zip 内必须预置 .context-meter-native-plugin.json');
 
-    // 关闭运行时自愈（autoReconcileStaleMarker: false）直接校验 zip 自带 marker 的每个字节与 SHA-256 100% 匹配
     const integrity = inspectNativePluginIntegrity(unpackedPluginDir, { autoReconcileStaleMarker: false });
     assert.equal(integrity.healthy, true, `_plugin.zip 解压后自带 marker 应一次通过完整性摘要校验: ${JSON.stringify(integrity)}`);
     assert.equal(integrity.repairNeeded, false);

@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * 实时 GitHub Star 推球攀登图 SVG 生成器
- *
- * 用法：
- *   node scripts/generate-star-climb-svg.mjs
- *   node scripts/generate-star-climb-svg.mjs --stars 3586
- *   node scripts/generate-star-climb-svg.mjs --out-dir /tmp/live-star-assets
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,33 +12,15 @@ const DEFAULT_TARGET = 5000;
 const DEFAULT_FALLBACK_STARS = 3586;
 const API_TIMEOUT_MS = 5000;
 
-/**
- * 将整数格式化为千分位字符串
- * @param {number} num
- * @returns {string}
- */
 export function formatNumber(num) {
   const safe = Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
   return safe.toLocaleString('en-US');
 }
 
-/**
- * 保留 1 位小数，避免多余尾零噪点
- * @param {number} value
- * @returns {number}
- */
 function round1(value) {
   return Math.round(value * 10) / 10;
 }
 
-/**
- * 根据圆心与半径生成五角星多边形顶点串
- * @param {number} cx
- * @param {number} cy
- * @param {number} outerR
- * @param {number} innerR
- * @returns {string}
- */
 function buildStarPoints(cx, cy, outerR, innerR) {
   const pts = [];
   for (let i = 0; i < 10; i++) {
@@ -60,11 +33,6 @@ function buildStarPoints(cx, cy, outerR, innerR) {
   return pts.join(' ');
 }
 
-/**
- * 从现有 SVG 内容中解析上次记录的真实 Star 数作为 API 失败兜底
- * @param {string} svgContent
- * @returns {number | null}
- */
 export function extractStarsFromSvg(svgContent) {
   if (typeof svgContent !== 'string' || !svgContent) return null;
   const attrMatch = svgContent.match(/\bdata-stars="(\d+)"/);
@@ -78,7 +46,6 @@ export function extractStarsFromSvg(svgContent) {
       const parsed = JSON.parse(metaMatch[1]);
       if (Number.isInteger(parsed.stars) && parsed.stars >= 0) return parsed.stars;
     } catch {
-      // 忽略格式损坏的注释
     }
   }
   const textMatch = svgContent.match(/Current Stars:\s*(?:<[^>]+>)?\s*([\d,]+)\s*★/);
@@ -89,11 +56,6 @@ export function extractStarsFromSvg(svgContent) {
   return null;
 }
 
-/**
- * 读取本地现有 SVG 中的缓存 Star 数，失败时回退至默认基线值
- * @param {string} outDir
- * @returns {number}
- */
 export function readFallbackStars(outDir = DEFAULT_OUT_DIR) {
   const candidates = [
     path.join(outDir, 'star-climb-5000-dark.svg'),
@@ -108,17 +70,11 @@ export function readFallbackStars(outDir = DEFAULT_OUT_DIR) {
       const extracted = extractStarsFromSvg(content);
       if (extracted !== null) return extracted;
     } catch {
-      // 读取失败则尝试下一个候选路径
     }
   }
   return DEFAULT_FALLBACK_STARS;
 }
 
-/**
- * 实时请求 GitHub API 获取仓库 stargazers_count
- * @param {{ repo?: string, token?: string, timeoutMs?: number, fetchImpl?: typeof fetch }} [opts]
- * @returns {Promise<{ stars: number, source: 'github-api' | 'fallback', error?: string }>}
- */
 export async function fetchLiveStars(opts = {}) {
   const repo = opts.repo || DEFAULT_REPO;
   const token = opts.token !== undefined ? opts.token : (process.env.GITHUB_TOKEN || '');
@@ -157,11 +113,6 @@ export async function fetchLiveStars(opts = {}) {
   }
 }
 
-/**
- * 计算推球斜坡几何坐标、进度百分比、剩余差额及里程碑节点
- * @param {number} rawStars
- * @param {number} [baseTarget]
- */
 export function computeClimbMetrics(rawStars, baseTarget = DEFAULT_TARGET) {
   const stars = Math.max(0, Math.round(Number(rawStars) || 0));
   const target = Math.max(1, Math.round(Number(baseTarget) || DEFAULT_TARGET));
@@ -173,21 +124,18 @@ export function computeClimbMetrics(rawStars, baseTarget = DEFAULT_TARGET) {
   const pctValue = ratio * 100;
   const pctText = `${pctValue.toFixed(1)}%`;
 
-  // 左侧 504×280 山坡场景坐标（整体画布 960×300）
   const slopeStart = { x: 44, y: 242 };
   const slopeEnd = { x: 444, y: 82 };
-  const dx = slopeEnd.x - slopeStart.x; // 400
-  const dy = slopeEnd.y - slopeStart.y; // -160
+  const dx = slopeEnd.x - slopeStart.x;
+  const dy = slopeEnd.y - slopeStart.y;
   const slopeLen = Math.hypot(dx, dy);
-  const slopeAngleDeg = (Math.atan2(dy, dx) * 180) / Math.PI; // -21.801°
+  const slopeAngleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
 
-  // 沿斜坡向上的单位切向量与垂直斜坡向上的单位法向量
   const tx = dx / slopeLen;
   const ty = dy / slopeLen;
   const nx = dy / slopeLen;
   const ny = -dx / slopeLen;
 
-  // 金球切点插值范围：保留左侧推球小机器人身位与右侧峰顶旗杆空间
   const tMin = 0.14;
   const tMax = 0.95;
   const tContact = tMin + (tMax - tMin) * ratio;
@@ -195,22 +143,18 @@ export function computeClimbMetrics(rawStars, baseTarget = DEFAULT_TARGET) {
   const contactX = round1(slopeStart.x + dx * tContact);
   const contactY = round1(slopeStart.y + dy * tContact);
 
-  // 发光金球半径与圆心坐标（严格与斜坡相切）
   const ballRadius = 23;
   const ballX = round1(contactX + nx * ballRadius);
   const ballY = round1(contactY + ny * ballRadius);
 
-  // 推球宇航小机器人立足点（位于切点后方，双手前伸紧贴金球表面）
   const botGap = 42;
   const botX = round1(contactX - tx * botGap);
   const botY = round1(contactY - ty * botGap);
 
-  // 当前进度路标垂直投影与防碰撞标签坐标
   const nowMarkerX = contactX;
   const nowMarkerY = contactY;
   const nowLabelX = round1(Math.max(82, Math.min(416, nowMarkerX)));
 
-  // 静态山坡里程碑（0★ / 1,000★ / 3,000★）
   const milestoneValues = [0, 1000, 3000].filter(v => v < target);
   const milestones = milestoneValues.map(val => {
     const mt = tMin * (val === 0 ? 0 : 1) + (val / target) * (val === 0 ? 0 : (tMax - tMin));
@@ -227,7 +171,6 @@ export function computeClimbMetrics(rawStars, baseTarget = DEFAULT_TARGET) {
     };
   });
 
-  // 右侧霓虹进度条几何（x=536, 宽 400）
   const barX = 536;
   const barWidth = 400;
   const barFillWidth = round1(barWidth * ratio);
@@ -267,9 +210,6 @@ export function computeClimbMetrics(rawStars, baseTarget = DEFAULT_TARGET) {
   };
 }
 
-/**
- * 深浅双色视觉主题色板
- */
 const THEMES = {
   dark: {
     id: 'dark',
@@ -425,13 +365,6 @@ const THEMES = {
   }
 };
 
-/**
- * 渲染指定主题（dark / light）的 960×300 实时推球攀登 SVG
- * @param {ReturnType<typeof computeClimbMetrics>} metrics
- * @param {'dark' | 'light'} themeName
- * @param {{ updatedAt?: string, repo?: string }} [meta]
- * @returns {string}
- */
 export function renderStarClimbSvg(metrics, themeName = 'dark', meta = {}) {
   const t = THEMES[themeName] || THEMES.dark;
   const p = `sc5k-${t.id}`;
@@ -800,10 +733,6 @@ ${milestonesSvg}
 `;
 }
 
-/**
- * 解析命令行参数
- * @param {string[]} argv
- */
 export function parseCliArgs(argv) {
   const opts = {
     stars: null,
@@ -844,10 +773,6 @@ export function parseCliArgs(argv) {
   return opts;
 }
 
-/**
- * 生成深浅双色 SVG（及可选的 star-meta.json）
- * @param {{ stars?: number | null, outDir?: string, repo?: string, target?: number, writeMeta?: boolean, token?: string, fetchImpl?: typeof fetch }} [options]
- */
 export async function generateStarClimbAssets(options = {}) {
   const outDir = options.outDir ? path.resolve(options.outDir) : DEFAULT_OUT_DIR;
   const repo = options.repo || DEFAULT_REPO;

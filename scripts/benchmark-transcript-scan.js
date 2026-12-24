@@ -12,7 +12,7 @@ async function runBenchmark() {
 
   console.log('[基准测试] 正在生成大体量隔离 transcript 测试数据集...');
   const numSessions = 50;
-  const eventsPerSession = 800; // 50 个会话，共 40,000 个事件
+  const eventsPerSession = 800;
   let totalBytes = 0;
 
   for (let s = 0; s < numSessions; s++) {
@@ -48,12 +48,11 @@ async function runBenchmark() {
   const mbSize = (totalBytes / 1024 / 1024).toFixed(2);
   console.log(`[基准测试] 数据集准备完毕: 会话数=${numSessions}, 总事件行数=${numSessions * eventsPerSession}, 总文件体积=${mbSize} MB`);
 
-  // 监控事件循环延迟
   let maxLagMs = 0;
   let lastCheck = performance.now();
   const lagInterval = setInterval(() => {
     const now = performance.now();
-    const lag = now - lastCheck - 5; // 预期 5ms
+    const lag = now - lastCheck - 5;
     if (lag > maxLagMs) maxLagMs = lag;
     lastCheck = now;
   }, 5);
@@ -61,7 +60,6 @@ async function runBenchmark() {
   const memBefore = process.memoryUsage().heapUsed;
   const startTime = performance.now();
 
-  // 执行真实扫描
   const result = await collectTokenHistoryAsync({ agDir: tempDir, force: true });
 
   const durationMs = performance.now() - startTime;
@@ -78,7 +76,6 @@ async function runBenchmark() {
   console.log(`[基准测试结果] 活跃天数: ${result.summary?.activeDaysCount}`);
   console.log('----------------------------------------------------');
 
-  // 清理隔离测试目录
   fs.rmSync(tempDir, { recursive: true, force: true });
 
   return {

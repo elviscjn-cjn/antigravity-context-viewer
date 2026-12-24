@@ -1,10 +1,3 @@
-// =========================================================================
-// 实时工作步骤与思考过程汉化控制器 (work-steps-translator.js)
-// 三层协同的前端执行层：
-//   1. 0ms 本地动词/状态/耗时外壳汉化（Thought/Thinking/Working/Worked/Ran/Running/Started/Message from...）；
-//   2. 80ms 微批聚合调用后端免 Key 代理感知翻译（保留文件名、路径、环境变量、Issue 编号与代码原样）；
-//   3. 240ms 流式防抖 + WeakMap 原文快照，关闭开关或插件挂起时 0ms 100% 无损还原原始英文。
-// =========================================================================
 (function (root) {
   'use strict';
 
@@ -213,10 +206,6 @@
     'ag-ns-root'
   ]);
 
-  /**
-   * 极速 O(1) 判定节点是否属于插件自有 UI 子树（不触发 closest 选择器解析）。
-   * 仅跳过插件自有节点，绝不误伤宿主步骤标记 data-ag-work-steps-scope / data-ag-thought-body / data-ag-ws-i18n。
-   */
   function isPluginOwnedSubtree(node) {
     if (!node) return false;
     let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
@@ -359,7 +348,6 @@
     if (safeClosest(el, THOUGHT_BODY_SELECTORS)) return true;
     const thoughtHost = safeClosest(el, THOUGHT_CONTAINER_SELECTORS);
     if (!thoughtHost) return false;
-    // 位于 thought 容器内的段落/列表块，排除折叠标题按钮本身
     const tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (tag === 'P' || tag === 'LI' || safeClosest(el, 'p, li')) return true;
     return false;
@@ -379,7 +367,6 @@
       depth++;
     }
     if (safeClosest(el, FORBIDDEN_SELECTORS)) return true;
-    // 思考折叠块外部的助手正式 Markdown 回复正文严格禁区
     if (safeClosest(el, MARKDOWN_BODY_SELECTORS) && !isInsideThoughtBody(el)) {
       return true;
     }
@@ -411,7 +398,6 @@
 
   function findRowContainer(el) {
     if (!el || el.nodeType !== 1) return null;
-    // 若父节点本身已包含多个子节点（例如 <div>Started <svg/> Role</div>），则当前元素就是行容器
     if (el.children && el.children.length > 0) return el;
     const parent = el.parentElement;
     if (!parent) return el;
@@ -425,7 +411,7 @@
   function findFollowingTextNodesInRow(rowEl, afterNode) {
     if (!rowEl || typeof rowEl.ownerDocument?.createTreeWalker !== 'function') return [];
     const doc = rowEl.ownerDocument;
-    const walker = doc.createTreeWalker(rowEl, 4 /* NodeFilter.SHOW_TEXT */);
+    const walker = doc.createTreeWalker(rowEl, 4 );
     const out = [];
     let seenAnchor = false;
     let cur = walker.nextNode();
@@ -443,9 +429,6 @@
     return out;
   }
 
-  /**
-   * 检测当前客户端或面板是否处于中文环境（用于开箱即用默认激活门禁）
-   */
   function isChineseClientOrPanelActive(opts = {}) {
     if (opts.forceActiveForTest === true) return true;
     const win = opts.window || (typeof window !== 'undefined' ? window : null);
@@ -467,9 +450,6 @@
     return false;
   }
 
-  /**
-   * 创建实时工作步骤与思考过程汉化控制器
-   */
   function createWorkStepsTranslatorController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -526,11 +506,9 @@
       return `${langKey}\u0000${String(text || '').trim()}`;
     }
 
-    // 原文快照与防循环状态
     const origTextByNode = new WeakMap();
     const lastAppliedByNode = new WeakMap();
     const queuedSnapshotByNode = new WeakMap();
-    // O(1) 节点已处理记忆（rawText -> translatedText + sessionEpoch），流式高频扫描零重复正则/DOM 遍历
     const processedStateByNode = new WeakMap();
     const trackedNodes = new Set();
     const markedElements = new Set();
@@ -581,9 +559,6 @@
       } catch { }
     }
 
-    /**
-     * 定期剪枝已离树（isConnected === false）的僵尸节点并施加硬容量上限，彻底根治 90 分钟强引用内存膨胀。
-     */
     function pruneDisconnectedTrackedRefs(forceTrim = false) {
       for (const node of trackedNodes) {
         if (!node || node.isConnected === false) {
@@ -617,9 +592,6 @@
       }
     }
 
-    /**
-     * 路由切换时立即递增代次、丢弃未完成的旧会话扫描队列与微批任务并释放离树节点引用。
-     */
     function notifyRouteChange() {
       sessionEpoch++;
       translationEpoch++;
@@ -727,7 +699,6 @@
       } finally {
         isApplyingTranslation = false;
       }
-      // 确保 orig 仍然保留最原始的英文
       if (!origTextByNode.has(node)) origTextByNode.set(node, orig);
       return true;
     }
@@ -914,9 +885,6 @@
       }
     }
 
-    /**
-     * 处理单个 TextNode（核心分类器：覆盖 6 大工作步骤类型 + 展开思考正文）
-     */
     function processTextNode(node, ctx = {}) {
       if (!node || node.nodeType !== 3 || !isActivelyEnabled()) return;
 
@@ -971,7 +939,6 @@
       const inStepScope = ctx.inStepScope === true || isInStepScope(parentEl);
       const inThoughtBody = ctx.inThoughtBody === true || isInsideThoughtBody(parentEl);
 
-      // 类型 1：Thought for Xs / Thinking for Xs / Thinking... / Thought
       let m = trimmed.match(THOUGHT_FOR_RE);
       if (m) {
         const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
@@ -989,7 +956,6 @@
         return;
       }
 
-      // 类型 2：Working / Working... / Worked for Xs / 独立耗时胶囊
       m = trimmed.match(WORKING_RE);
       if (m && inStepScope) {
         const dots = m[2] || '';
@@ -1012,7 +978,6 @@
         return;
       }
 
-      // 类型 5：子智能体通信行（Message from <Role> (<type>) / Message to ...）
       m = trimmed.match(MESSAGE_LINE_RE);
       if (m && (inStepScope || m[3])) {
         const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
@@ -1028,7 +993,6 @@
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(cachedRole)));
           return;
         }
-        // 0ms 先渲染中文骨架
         applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(roleRaw)));
         if (countEnglishWords(roleRaw) >= 1 && !isAlreadyMostlyChinese(roleRaw)) {
           enqueueTranslation(roleRaw, {
@@ -1041,7 +1005,6 @@
         return;
       }
 
-      // 类型 5（多 span 形态）：<span>Message from</span> <span>Role</span> <span>(research)</span>
       m = trimmed.match(MESSAGE_PREFIX_ONLY_RE);
       if (m && inStepScope) {
         const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
@@ -1073,7 +1036,6 @@
         return;
       }
 
-      // 类型 4：子智能体启动行（Started ☉ Video Frame Diagnostician）
       m = trimmed.match(STARTED_LINE_RE);
       if (m && inStepScope) {
         const icon = m[1] ? `${m[1]} ` : '';
@@ -1097,7 +1059,6 @@
         return;
       }
 
-      // 类型 3（固定汇总短语 0ms 本地直翻）：Explored files, ran command, edited files
       if (inStepScope) {
         const fixedSummary = translateFixedSummaryPhrases(trimmed);
         if (fixedSummary) {
@@ -1106,7 +1067,6 @@
         }
       }
 
-      // 类型 3（形态 B，纯动词叶子 + 兄弟描述/耗时，含 Started + SVG + Role）
       m = trimmed.match(BARE_ACTION_LABEL_RE);
       if (m && inStepScope) {
         const verbKey = m[1].toLowerCase();
@@ -1114,7 +1074,6 @@
         const arrow = m[2] || '';
         if (zhVerb) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhVerb}${arrow}`));
-          // 查找同一行紧随其后的兄弟文本节点（描述 / 角色名 / 耗时）
           const row = findRowContainer(parentEl);
           const siblings = findFollowingTextNodesInRow(row, node);
           for (const sib of siblings) {
@@ -1146,7 +1105,6 @@
         }
       }
 
-      // 类型 3（形态 A，单文本节点：Ran <desc> › / Running <desc>）
       m = trimmed.match(SINGLE_ACTION_LINE_RE);
       if (m && inStepScope && !inThoughtBody) {
         const verbKey = m[1].toLowerCase();
@@ -1160,7 +1118,6 @@
             applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(cachedDesc)));
             return;
           }
-          // 0ms 先落本地动词外壳
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(descRaw)));
           if (countEnglishWords(descRaw) >= 2 && !isAlreadyMostlyChinese(descRaw)) {
             enqueueTranslation(descRaw, {
@@ -1174,7 +1131,6 @@
         }
       }
 
-      // 类型 6：展开后的英文思考碎碎念正文（Thought Collapsible Body）
       if (inThoughtBody && countEnglishWords(trimmed) >= 3 && !isAlreadyMostlyChinese(trimmed)) {
         const cachedThought = cacheGet(trimmed);
         if (cachedThought) {
@@ -1190,7 +1146,6 @@
         return;
       }
 
-      // 走完全部分类规则仍无需翻译的普通文本节点，记录 O(1) 状态避免流式输出期间反复重扫
       recordProcessedNode(node, rawOriginal, curNodeVal);
     }
 
@@ -1207,14 +1162,13 @@
       if (target.nodeType === 1 && isForbiddenElement(target)) return;
 
       if (typeof doc.createTreeWalker === 'function') {
-        const walker = doc.createTreeWalker(target, 4 /* NodeFilter.SHOW_TEXT */);
+        const walker = doc.createTreeWalker(target, 4 );
         let cur = walker.nextNode();
         while (cur) {
           processTextNode(cur);
           cur = walker.nextNode();
         }
       } else {
-        // 兼容极简 DOM 桩（无 createTreeWalker 时递归遍历）
         const walk = (n) => {
           if (!n) return;
           if (n.nodeType === 3) {
@@ -1236,17 +1190,12 @@
         if (FORBIDDEN_TAGS.has(tag)) return;
       }
       if (pendingScanRoots.size >= MAX_PENDING_SCAN_ROOTS) {
-        // 队列达上限时淘汰最旧项而非退回全文档同步扫描，始终保持 O(1) 内存与 6ms 时间切片
         const oldest = pendingScanRoots.values().next().value;
         if (oldest !== undefined) pendingScanRoots.delete(oldest);
       }
       pendingScanRoots.add(rootNode);
     }
 
-    /**
-     * 每帧 <= 6ms 时间切片增量扫描引擎：
-     * 逐节点推进 TreeWalker / 栈遍历，超预算立即暂停并续排下一帧；路由变动瞬间放弃旧会话残余队列。
-     */
     function drainScanSlice() {
       sliceRafHandle = null;
       if (!isActivelyEnabled() || !doc) {
@@ -1319,7 +1268,7 @@
         if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isForbiddenElement(nextRoot))) continue;
 
         if (typeof doc.createTreeWalker === 'function') {
-          activeWalker = doc.createTreeWalker(nextRoot, 4 /* NodeFilter.SHOW_TEXT */);
+          activeWalker = doc.createTreeWalker(nextRoot, 4 );
         } else {
           activeWalkStack = [nextRoot];
         }
@@ -1367,7 +1316,6 @@
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
       const curVal = String(textNode.nodeValue ?? '');
-      // 插件自己写入的变更直接 O(1) 忽略，杜绝死循环
       const prevProcessed = processedStateByNode.get(textNode);
       if (
         (prevProcessed && prevProcessed.epoch === sessionEpoch && prevProcessed.translationEpoch === translationEpoch && curVal === prevProcessed.translatedText) ||
@@ -1379,7 +1327,6 @@
       const parentEl = textNode.parentElement;
       if (!parentEl || isForbiddenElement(parentEl)) return;
 
-      // 宿主 React 流式更新了新的英文原文：更新原文快照并做 240ms 防抖再翻译
       origTextByNode.set(textNode, curVal);
       lastAppliedByNode.delete(textNode);
       queuedSnapshotByNode.delete(textNode);
@@ -1459,7 +1406,6 @@
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
           const mutTarget = mut && mut.target;
-          // 第一行极速 O(1) 排除插件自有 UI 子树变更，严禁在回调内调用重型 closest(FORBIDDEN_SELECTORS)
           if (!mutTarget || isPluginOwnedSubtree(mutTarget)) continue;
           if (mut.type === 'characterData') {
             handleCharacterDataMutation(mutTarget);

@@ -1,6 +1,3 @@
-// Quota activity adapter & host-persisted percentage scale helpers.
-// Keeps percentage thresholds cleanly isolated from Token M-unit thresholds
-// while integrating natively with renderProfileHeatmapInto() and its palette drawer.
 const OM_QUOTA_THRESHOLD_STORAGE_KEY = 'ag_quota_heat_threshold_config_v1';
 let omQuotaEditedThresholds = null;
 let omQuotaPendingThresholdSave = null;
@@ -14,8 +11,6 @@ function omQuotaIsolateMath(text, lang) {
   return isRtl && text ? '\u2066' + text + '\u2069' : text;
 }
 
-// Keep the same unit for the observed sample, rate, and all model scenarios.
-// Use enough decimals for small samples and never turn a positive count into 0M.
 function omQuotaFormatTokenMillions(tokens, lang) {
   if (!Number.isFinite(tokens) || tokens < 0) return '—';
   if (tokens > 0 && tokens < 1) return omQuotaIsolateMath('<0.000001M', lang);
@@ -82,7 +77,6 @@ function omQuotaUpdateBootThresholds(snapshot) {
   } catch { }
 }
 
-// Keep at most one host write in flight so slower responses cannot overwrite newer edits.
 async function omQuotaPersistThresholds(config) {
   if (typeof saveSettingsPayloadBridge !== 'function') return;
   omQuotaPendingThresholdSave = { mode: config.mode, thresholdsPct: config.thresholdsPct.slice() };
@@ -137,7 +131,6 @@ function omQuotaPublishThresholds(cfg, opts = {}) {
   return snapshot;
 }
 
-// Late async boot settings may seed a fresh instance, never overwrite a local user edit.
 function omQuotaRestoreThresholdConfig(raw) {
   if (omQuotaEditedThresholds) return false;
   const config = omQuotaValidScale(raw);
@@ -752,10 +745,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
   }
 
-  // The native grids span complete calendar weeks or months. Use the same
-  // bounds for the arrows, visible cells and totals, including a partial last week.
-  // Keep daily_classic on the native left-aligned 52-week annual window so its month
-  // axis matches Token Total verbatim.
   function quotaWindow(todayDt, first, firstDate) {
     if (!isQuota() || (st.range !== 'week' && (st.range !== 'day' || isLine() || st.subviews.day === 'daily_classic'))) return null;
     const weekly = st.range === 'week';
@@ -770,7 +759,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const periods = calendar
       ? ((year - firstDate.getFullYear()) * 12 + month - firstDate.getMonth()) / 4
       : (dateIndex(lastDay) - dateIndex(firstDate)) / days;
-    // A remount may have navigation state before it has the asynchronous ledger.
     const offset = Math.min(0, Math.max(st.pageOffset, -Math.floor(periods)));
     if (st.data?.quotaLedger) st.pageOffset = offset;
     const winEnd = !offset ? todayDt : calendar
@@ -978,8 +966,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     if (isLine()) winNav.hidden = true;
   }
 
-  // The profile only fetches the latest 30 days of raw calls upfront.
-  // Keep requests scoped to this account/filter, including across teardown.
   const pendingDays = new WeakMap();
   function requestDay(date) {
     const d = data();
@@ -1005,7 +991,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       if (isLine() && !isQuota() && state.lineMode === 'compare' && state.comparisons.includes(date)) {
         renderAll();
       } else if (st.selectedDate === date) {
-        // Keep the calendar, the keyboard focus and any newer preview in place.
         const card = wrap.querySelector('[data-quota-detail="' + date + '"]');
         if (card) fillDetail(card, date);
       }
@@ -1726,7 +1711,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       'pointer-events': 'none'
     });
 
-    // Separate subpaths preserve gaps. A measured zero still has a point.
     const pointsBySlot = Array.from({ length: labels.length }, () => []);
     const strokeById = new Map();
     active.forEach((line, idx) => {
@@ -1775,8 +1759,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     let activeIdx = trend ? last : 0;
     let keyboardFocusIdx = null;
 
-    // Session-scoped geometry cache: only cache once mounted with a live non-zero rect,
-    // invalidating on scroll, resize, or container ResizeObserver changes.
     const winRef = typeof window !== 'undefined' ? window : null;
     let cachedStageRect = null;
     let geomDirty = true;
@@ -2232,7 +2214,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-opus-5-5': 'Claude Opus 5.5'
     };
     if (c.models?.length) {
-      // Coverage is a ratio. The sum of the declines can span multiple weeks.
       const observed = c.matchedPp + (c.unmatchedPp || 0);
       const coverage = Number.isFinite(observed) && observed > 0 && Number.isFinite(c.pricedPp)
         && c.pricedPp >= 0 && c.pricedPp <= observed + 1e-9 ? Math.round(1000 * c.pricedPp / observed) / 10 : null;
@@ -2508,7 +2489,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       return slices;
     }
 
-    // week
     const byWeek = new Map();
     for (const e of spanEntries) {
       if (!e.observed || e.tokens <= 0) continue;

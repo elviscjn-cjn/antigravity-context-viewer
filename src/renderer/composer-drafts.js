@@ -1,17 +1,3 @@
-/* global __AG_LOCALIZE_DICT__ */
-/**
- * Antigravity 对话输入框未发送草稿防丢持久化与崩溃恢复模块 (composer-drafts.js)
- *
- * 职责：
- * 1. 按会话作用域隔离（conversationId 或 draft:new:<projectId>）记录未发送纯文本草稿。
- * 2. 复用主聊天输入框识别规则，严格排除设置弹窗、搜索框、对话流内嵌多选问答卡片与插件浮层。
- * 3. 只在内存中合并输入。首次停顿 600ms 后保存，连续编辑每 15 秒最多自动保存一次。
- *    会话切换、页面隐藏和卸载会尽力补存。撤销同意时取消待写内容。
- * 4. 观察到提交并清空输入框时移除草稿。宿主接收的排队消息不能由插件重放。
- * 5. 重启/崩溃回到空输入框且存在未过期（<= 7 天）草稿时，在输入框上方以独立 Shadow DOM 轻量胶囊
- *    提示恢复，采用 Lexical 兼容单次原子写入回填且绝不覆盖用户已输入文字。
- * 6. 暴露幂等 start() / dispose() / getStatus() / clearAllDrafts() 供主渲染层与启停门禁统一托管。
- */
 (function (rootScope) {
   'use strict';
 
@@ -348,8 +334,7 @@
     const project = typeof fallbackProjectId === 'string' ? fallbackProjectId.trim() : '';
     if (isForbiddenScopeKey(project)) return 'draft:new:default';
     if (/^[a-zA-Z0-9._@-]{1,96}$/.test(project) && !project.includes('..')) return 'draft:new:' + project;
-    // Preserve ordinary IDs. Group other projects by the entire identifier
-    // without writing a workspace path, replacing Unicode or losing the suffix.
+
     let hash = 0xcbf29ce484222325n;
     for (let i = 0; i < project.length; i++) {
       hash = BigInt.asUintN(64, (hash ^ BigInt(project.charCodeAt(i))) * 0x100000001b3n);
@@ -591,14 +576,6 @@
     return label;
   }
 
-  /**
-   * Single authoritative new-conversation project scope resolution (L1):
-   * 1. Home DOM [data-testid="project-selector-trigger"][data-project-selection]
-   * 2. Live TanStack Router window.__TSR_ROUTER__ (router.pendingBuiltLocation -> state.pendingBuiltLocation -> location, section alias, JSON unwrap)
-   * 3. Standard window.location.search fallback (section alias, JSON unwrap)
-   * Cross-frame transition gate: when DOM says data-project-selection="project" while Router/URL still
-   * holds outside-of-project or empty, mark pending: true instead of polluting outside-of-project.
-   */
   function resolveHomeProjectScope(ctx = {}) {
     const doc = ctx.document || (typeof document !== 'undefined' ? document : null);
     const win = ctx.window || (typeof window !== 'undefined' ? window : null);
@@ -701,8 +678,7 @@
       return false;
     }
     if (isPreview) {
-      // Un-ellipsized previews (e.g. sanitizeTurnPreviewText(..., 120)) can only be truncated prefixes
-      // when they actually hit their length cap; short complete history messages must match exactly.
+
       const minTruncatedPrefixLen = maxLen > 0 ? Math.max(16, maxLen - 6) : 48;
       if (candNorm.length >= minTruncatedPrefixLen && draftNorm.startsWith(candNorm)) return true;
     }
@@ -808,9 +784,6 @@
     return false;
   }
 
-  /**
-   * 识别主对话输入框（复用 typing-predictor.js 规则并额外排除搜索框、设置弹窗、插件浮层与多选对话卡片）。
-   */
   function isVisibleComposerNode(el) {
     if (!el || el.isConnected === false || el.hidden || el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return false;
     if (typeof el.getClientRects === 'function' && !el.getClientRects().length) return false;
@@ -865,7 +838,6 @@
 
     const preferredPool = valid;
 
-    // 1. 分屏多输入框场景优先跟随 document.activeElement 所在可见窗格（与 next-prompt.js / composer-glow.js 对齐）
     const activeEl = doc.activeElement;
     if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
       if (preferredPool.includes(activeEl)) return activeEl;
@@ -883,7 +855,6 @@
       }
     }
 
-    // 2. 其次优先选择紧邻 #composer-status-bar 的可见主输入框容器（与 composer-glow.js 对齐）
     const statusBar = typeof doc.getElementById === 'function' ? doc.getElementById('composer-status-bar') : null;
     if (isVisibleComposerNode(statusBar)) {
       let sib = statusBar.previousElementSibling;
@@ -904,7 +875,6 @@
       }
     }
 
-    // 3. 兜底优先返回可见输入框，避免命中隐藏分屏容器
     return preferredPool[0];
   }
 
@@ -927,11 +897,6 @@
     } catch { }
   }
 
-  /**
-   * Lexical 兼容安全回填：
-   * 严格要求调用时输入框为空（绝不覆盖用户已输入文字），优先复用 AGTypingPredictor.insertTextAtomically
-   * 继承单次 Ctrl+Z 撤回与 Lexical 防双写加固；单测未加载 typing-predictor 时无缝走独立受控通道兜底。
-   */
   function restoreDraftIntoEditor(editorEl, draftText, opts = {}) {
     const text = String(draftText || '');
     if (!editorEl || !text.trim()) return { ok: false, reason: 'empty_draft' };
@@ -997,7 +962,6 @@
       return finalize({ ok: true, channel: 'textarea-direct' });
     }
 
-    // 通道 1：直接支持原子更新的 Lexical 实例
     const lex = editorEl.__lexicalEditor;
     if (lex && typeof lex.update === 'function' && typeof lex.__agInsertText === 'function') {
       try {
@@ -1022,14 +986,12 @@
       return false;
     };
 
-    // 通道 2：Lexical 受控节点首选单次 synthetic ClipboardEvent('paste')
     const isLexicalHost = editorEl.getAttribute?.('data-lexical-editor') === 'true';
     if (isLexicalHost && dispatchSyntheticPaste()) {
       placeCaretAtEnd(editorEl, doc, win);
       return finalize({ ok: true, channel: 'clipboard-paste' });
     }
 
-    // 通道 3：execCommand('insertText')
     if (doc && typeof doc.execCommand === 'function') {
       try {
         if (doc.execCommand('insertText', false, text) && readEditorText(editorEl).trim() !== '') {
@@ -1039,13 +1001,11 @@
       } catch { }
     }
 
-    // 通道 4：非 Lexical 节点的 synthetic paste
     if (!isLexicalHost && dispatchSyntheticPaste()) {
       placeCaretAtEnd(editorEl, doc, win);
       return finalize({ ok: true, channel: 'clipboard-paste' });
     }
 
-    // 通道 5：synthetic beforeinput
     try {
       const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
       if (InputEv && typeof editorEl.dispatchEvent === 'function') {
@@ -1058,7 +1018,6 @@
       }
     } catch { }
 
-    // 通道 6：模拟 DOM 兜底
     editorEl.textContent = text;
     placeCaretAtEnd(editorEl, doc, win);
     try {
@@ -1407,7 +1366,6 @@
   function createComposerDraftsController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
-    // The desktop stores one durable copy. Never mirror drafts into Chromium's profile.
     const storage = options.storage || null;
     let memory = createSafeCacheMap();
     let lastSaveAt = null;
@@ -1478,8 +1436,6 @@
     let scopeVisitSeq = 0;
     let consentEpoch = 0;
 
-    // Serialize mutations of each scope. Clear waits for every prior write and
-    // fences subsequent edits, while the local cache stays immediately usable.
     function enqueueWrite(key, action) {
       const previous = writes.get(key) || clearAllInFlight;
       const epoch = consentEpoch;
@@ -1560,7 +1516,6 @@
         bannerRepositionDeferredWhileHidden = true;
         return;
       }
-      // Background or throttled windows may not receive an animation frame.
       const run = () => {
         cancelBannerReposition();
         if (doc?.hidden === true) {
@@ -1586,7 +1541,6 @@
       }
     }
 
-    // 聊天消息流高频容器 testid：用于 O(1) 短路隔离，避免 2,000+ 历史消息节点挂载时触发深层子树扫描
     const CHAT_FLOW_TESTIDS = new Set([
       'conversation-view',
       'message-list',
@@ -1614,10 +1568,6 @@
       return false;
     }
 
-    /**
-     * O(1) 判定突变目标是否属于与当前输入框锚点无关的聊天消息流子树。
-     * 若目标就是 anchorEl、位于 anchorEl 内部或包裹 anchorEl，则返回 false 放行正常检查。
-     */
     function isInChatMessagesOutsideAnchorFast(target, anchorEl) {
       if (!target) return false;
       const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
@@ -1681,7 +1631,6 @@
               const tgt = rec.target;
               if (!tgt) continue;
               if (tgt === bannerHost || bannerHost?.contains?.(tgt)) continue;
-              // 聊天消息流内部节点（非输入框锚点）O(1) 直接短路
               if (isInChatMessagesOutsideAnchorFast(tgt, anchor)) continue;
               if (rec.type === 'attributes') {
                 if (tgt === anchor || isPotentialOverlayNode(tgt)) {
@@ -1930,7 +1879,6 @@
     function resolveScopeState(editorEl = findMainComposerEditor(doc)) {
       let rawScope = '';
       if (typeof options.getScopeKey === 'function') {
-        // An empty result explicitly selects a new conversation in this pane.
         try { rawScope = String(options.getScopeKey(editorEl) || '').trim(); } catch { }
       } else {
         try {
@@ -2193,14 +2141,12 @@
         try { root = refreshCachedConvView() || doc; } catch { root = doc; }
       }
       try {
-        // O(1) 首条用户消息快速路径：仅需首条消息，避免对 2,000+ 历史气泡执行全量 querySelectorAll 与文本遍历
         const first = root.querySelector?.(USER_MSG_BUBBLE_SELECTOR);
         if (first && first.isConnected !== false) {
           if (!first.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], .surface-composer, [data-testid="agent-input-box"]')) {
             const txt = String(first.innerText ?? first.textContent ?? '').trim();
             if (txt) return txt;
           }
-          // 仅当首条命中被排除容器（如插件浮层/输入框）时，有界检查前 16 条候选
           if (typeof root.querySelectorAll === 'function') {
             const nodes = root.querySelectorAll(USER_MSG_BUBBLE_SELECTOR) || [];
             const limit = Math.min(nodes.length, 16);
@@ -2344,7 +2290,6 @@
         try {
           inFlightSendObserver = new Observer(() => {
             if (!enabled || disposed || !started || !inFlightNewChatSend) return;
-            // 通过单帧 rAF/微任务合并避免在 MutationObserver 同步微任务内反复触发 getComputedStyle/getClientRects 回流
             scheduleInFlightCheck();
           });
           const targets = new Set();
@@ -2502,7 +2447,6 @@
             };
             entry.observer = new Observer(() => {
               if (!enabled || disposed || !started) return;
-              // 单帧合并校对，防止长会话首次挂载风暴期间同步反复读取 DOM
               scheduleEntryReconcile();
             });
             entry.observer.observe(convRoot, { childList: true, subtree: true, characterData: true });
@@ -2643,8 +2587,7 @@
       }
       const payload = pendingDraftPayload;
       pendingDraftPayload = null;
-      // Live-text guard: if the user cleared the same editor in this scope before
-      // debounce flushed, never write stale text back to disk.
+
       const liveEditor = Object.prototype.hasOwnProperty.call(opts, 'editorEl') ? opts.editorEl : activeEditor;
       const liveScope = Object.prototype.hasOwnProperty.call(opts, 'scopeKey') ? opts.scopeKey : activeScopeKey;
       if (
@@ -2684,7 +2627,6 @@
       }
       remoteFetchSeq += 1;
       const now = nowFn();
-      // A fixed checkpoint also protects a long uninterrupted typing session.
       const period = policy.autoSaveSeconds * 1000;
       const interval = lastSaveAt === null ? 0 : Math.max(0, Math.min(period, lastSaveAt + period - now));
       const deadline = (pendingDraftPayload?.scopeKey === key ? pendingDraftPayload.deadline : null)
@@ -2733,7 +2675,6 @@
           if (Math.min(left + width, rRight) <= Math.max(left, rLeft)) continue;
           const rTop = Number(r.top || 0);
           const rBottom = Number.isFinite(Number(r.bottom)) ? Number(r.bottom) : (rTop + rH);
-          // 忽略位于输入框下方的状态条（如底部状态栏）
           if (rTop >= anchorBottom - 4) continue;
           blockers.push({ top: rTop, bottom: rBottom });
         }
@@ -3003,7 +2944,7 @@
                 done += n;
                 total.textContent = fileSize(done) + ' / ' + fileSize(bytes);
               });
-          } catch { /* A host may reject synthetic file input. Keep the durable copy. */ }
+          } catch {  }
           if (!dialog.open && !ok && !dispatchPhaseEntered) return;
           if (dialog.open) dialog.close();
           emitToast(ok ? copy.fileCheck : copy.fileFailed, ok ? 'info' : 'err');
@@ -3130,8 +3071,7 @@
       }
 
       const seq = ++remoteFetchSeq;
-      // Only an in-memory fallback without a backing store or a failed save may
-      // be offered before the host confirms it. A different window can have sent it.
+
       const cached = getOwnCacheEntry(readLocalCache(), safeScope);
       let localDraft = storage || !options.getDraftRemote || cached?.retry ? cached : null;
       if (localDraft && isRecentlySubmittedDraft(safeScope, localDraft)) {
@@ -3168,7 +3108,6 @@
             return null;
           }
           if (best) {
-            // 同步热缓存，保持两端一致
             const cache = readLocalCache();
             const existingCached = getOwnCacheEntry(cache, safeScope);
             if (!existingCached || !storage || Number(best.updatedAt) > Number(existingCached.updatedAt || 0)) {
@@ -3317,8 +3256,7 @@
         return false;
       }
       const ed = pendingSend.editorEl;
-      // During a new-chat submit (.agy-home -> /c/<uuid>), React unmounts the outgoing editor
-      // before mounting the fresh conversation editor. Keep pendingSend alive for syncScope().
+
       if (pendingSend.scopeKey.startsWith('draft:new:') && isDisconnectedNode(ed)) {
         return false;
       }
@@ -3490,7 +3428,6 @@
           finish(isStillValid() && area.isConnected !== false ? collectAdded() : []);
         }, maxWaitMs);
 
-        // Also inspect right after the current event dispatch unwinds (for synchronous host handlers).
         setTimeout(inspect, 0);
       });
     }
@@ -3524,7 +3461,6 @@
       const matched = [];
       const unmatchedChips = [];
 
-      // Pass 1: exact normalized filename match against chip candidate labels.
       for (const chip of addedChips) {
         const labels = extractChipCandidateLabels(chip).map(normalizeFileMatchName).filter(Boolean);
         const exact = slots.find(s => !s.used && s.normName && labels.includes(s.normName));
@@ -3536,7 +3472,6 @@
         }
       }
 
-      // Pass 2: substring / basename match (prefer files within host native 20 MiB cap).
       const stillUnmatched = [];
       for (const entry of unmatchedChips) {
         const candidates = slots.filter(s => !s.used && (
@@ -3552,8 +3487,6 @@
         }
       }
 
-      // Pass 3: remaining unmatched chip slots (up to addedChips.length): strictly exclude >20 MiB files
-      // so a host-rejected >20 MiB video in a mixed batch is never backed up.
       for (const entry of stillUnmatched) {
         if (matched.length >= addedChips.length) break;
         const eligible = slots.filter(s => !s.used && s.file && s.file.size > 0 && s.file.size <= HOST_NATIVE_MAX_FILE_BYTES);
@@ -3703,9 +3636,6 @@
       });
     }
 
-    // Keep each IPC message small even when the draft contains a video.
-    // Slices are read sequentially. Cancel any unfinished transfer on opt-out,
-    // discard or send, including when a File read rejects.
     const chunkBytes = 1024 * 1024;
     async function uploadDraftFile(key, file, draft, updatedAt, current) {
       const call = payload => options.fileAction({ ...payload, scopeKey: key });
@@ -3736,15 +3666,11 @@
         return result;
       } finally {
         if (!complete) {
-          try { await call({ action: 'cancelAttachment', token }); } catch { /* expires on the host */ }
+          try { await call({ action: 'cancelAttachment', token }); } catch {  }
         }
       }
     }
 
-    // Read only original File objects supplied by a trusted event inside this
-    // composer. Never expand a folder, resolve a path or fetch a preview URL.
-    // Two-phase host-acceptance verification: wait for Antigravity's native React
-    // handler to mount attachment chip(s) before persisting or notifying.
     function onComposerFiles(event) {
       if (!enabled || !started || disposed || !policy.includeAttachments || !options.fileAction
           || !event.isTrusted || clearAllInFlight || isProgrammaticSubmitNow()) return;
@@ -3778,7 +3704,6 @@
         isStillValid: isWaitStillValid
       }).then(addedChips => {
         if (!isWaitStillValid()) return;
-        // Host rejected all files (e.g. >20 MiB video or unsupported format) -> abort silently.
         if (!addedChips.length) return;
         const acceptedEntries = matchAcceptedFiles(rawFiles, addedChips);
         if (!acceptedEntries.length) return;
@@ -3884,7 +3809,6 @@
       if (!editor || !isManagedComposerEditor(editor)) return;
       const key = resolveCurrentScopeKey(editor);
       if (!key) return;
-      // Capture identity, extended labels and DOM index before the host removes the chip.
       const chip = button.closest(ATTACHMENT_CHIP_SELECTOR);
       const allChips = area && typeof area.querySelectorAll === 'function'
         ? Array.from(area.querySelectorAll(ATTACHMENT_CHIP_SELECTOR) || [])
@@ -3935,7 +3859,6 @@
           }
         }
         if (!enabled || !policy.includeAttachments) return;
-        // Never wipe remaining attachment backups or show a misleading "not backed up" error when identity cannot be disambiguated.
         if (!targetId) return { ok: true, skippedAmbiguous: true };
         const res = await options.fileAction({ action: 'forgetAttachments', scopeKey: key, id: targetId });
         if (res?.ok && Array.isArray(res.files)) {
@@ -4353,8 +4276,7 @@
       if (!enabled || !started || !ev || isProgrammaticSubmitNow()) return;
       const targetEl = ev.target?.nodeType === 1 ? ev.target : ev.target?.parentElement;
       if (pendingSend && targetEl && !targetEl.closest?.('[data-ag-ws-owned="true"]') && !isInsidePendingSendComposer(targetEl)) {
-        // Keep active draft:new:* pendingSend alive across casual outside clicks/pointerdowns
-        // right after submit; only cancel on explicit conversation navigation targets.
+
         if (!pendingSend.scopeKey.startsWith('draft:new:') || isConversationNavTarget(targetEl)) {
           cancelPendingSend();
         }
@@ -4373,8 +4295,6 @@
       editorSampleTimer = null;
     }
 
-    // Lexical can consume paste/cut/beforeinput/Backspace/Delete and update DOM without firing
-    // input. Sample the committed text only if this editor and scope still own it.
     function onBeforeEdit(ev) {
       if (!enabled || !started || isRestoring || ev?.isTrusted === false || ev?.isComposing || isComposing || isProgrammaticSubmitNow()) return;
       const editorEl = resolveEditorFromEventTarget(ev?.target);
@@ -4636,7 +4556,6 @@
           && prevScope.startsWith('draft:new:')
           && (nowFn() - pendingSend.at) <= SEND_PENDING_WINDOW_MS
         );
-        // Preserve pendingSend across transient ed === null unmount frames between .agy-home and /c/<uuid>.
         if (!ed && pendingNewChatSendActive) {
           remoteFetchSeq += 1;
           activeEditor = null;
@@ -4645,9 +4564,6 @@
           return activeScopeKey;
         }
 
-        // Resolve any previously deferred inFlightNewChatSend when leaving its target UUID,
-        // and detect late host rollback from /c/<uuid> back to a populated .agy-home editor
-        // even after optimistic inFlightNewChatSend confirmation already cleared inFlightNewChatSend.
         let rolledBackDraftText = '';
         if (inFlightNewChatSend && prevScope === inFlightNewChatSend.targetUuid && nextScope !== prevScope) {
           const rec = inFlightNewChatSend;
@@ -4669,8 +4585,7 @@
               confirmInFlightNewChatSend();
             }
           } else {
-            // Left targetUuid for another conversation: check outgoing editor before detaching so
-            // an unrelated conversation's empty editor cannot falsely confirm or stay stuck.
+
             if (!checkInFlightNewChatSend(prevEditor)) {
               cancelInFlightNewChatSend();
             }
@@ -4740,12 +4655,10 @@
         cancelPendingSend();
 
         if (sendConfirmedByRoute) {
-          // 新会话首条发送后直接跳转到 /c/<uuid>：删除 draft:new:* 草稿而非把刚发出的文本刷盘残留
           if (submittedTextSnapshot) recordSubmittedFingerprint(submittedTextSnapshot, prevScope);
           deleteDraftForScope(prevScope, { forceRemote: true });
         } else if (sendDeferredByRoute) {
-          // L2: Lexical uz() clearInput() has not yet committed DOM emptiness when pushState('/c/<uuid>') fires.
-          // Never reverse-flush back to draft:new:*; track inFlightNewChatSend + L3 first-turn reconcile instead.
+
           if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
             pendingDraftPayload = null;
             cancelDebounceTimer();
@@ -4761,7 +4674,6 @@
           });
           startFirstTurnReconcile(prevScope, nextScope, submittedTextSnapshot);
         } else if (isSameEditorProjectRetarget) {
-          // L4: Same connected .agy-home editor switched project mid-draft -> migrate and remove old bucket copy.
           if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
             pendingDraftPayload = null;
             cancelDebounceTimer();
@@ -4773,8 +4685,7 @@
             deleteDraftForScope(prevScope, { forceRemote: true });
           }
         } else {
-          // Flush outgoing prevEditor draft on normal scope change, but suppress reverse-flush
-          // when prevScope has an active draft:new:* pendingSend.
+
           if (pendingNewChatSendActive) {
             if (pendingDraftPayload && pendingDraftPayload.scopeKey === prevScope) {
               pendingDraftPayload = null;
@@ -4784,7 +4695,6 @@
             flushPendingDraft({ editorEl: prevEditor, scopeKey: prevScope });
           }
           if (prevScope.startsWith('draft:new:') && UUID_RE.test(nextScope)) {
-            // L3 fallback: watch newly opened /c/<uuid> briefly for a matching first user turn.
             startFirstTurnReconcile(prevScope, nextScope, submittedTextSnapshot);
           }
         }
@@ -4863,8 +4773,6 @@
         }
       }
 
-      // 同会话消息数增长且输入框变空 -> 判定为真实发送成功，自动清理草稿
-      // 程序化 /compact 提交及异步扫描宽限期、或存在未恢复的崩溃恢复胶囊（用户从未发起发送）期间跳过，绝不误删用户草稿
       if (
         nextMsgCount !== null
         && lastKnownMessageCount !== null
@@ -4887,15 +4795,12 @@
         lastKnownMessageCount = nextMsgCount;
       }
 
-      // 冷启动时若 start() 阶段 React 尚未挂载输入框，待输入框就绪后自动补做一次恢复检查
       if (enabled && !clearAllInFlight && !isProgrammaticSubmitNow() && opts.checkRecovery !== false && recoverySettledScope !== activeScopeKey && ed) {
         void checkRecoveryForScope(activeScopeKey, ed);
       }
       return activeScopeKey;
     }
 
-    // Opting out also removes all editor listeners. Unload handlers make Chromium
-    // wait for a response from the outgoing document, even on pages without drafts.
     let listening = false;
     let listeningForFiles = false;
     function syncListeners() {

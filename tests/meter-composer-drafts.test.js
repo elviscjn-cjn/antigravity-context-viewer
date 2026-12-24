@@ -161,12 +161,10 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
   try {
     const baseNow = 1797000000000;
 
-    // 1) 非法 scopeKey 拒绝（路径穿越、反斜杠、空串）
     assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: '../evil', text: 'hi' }, { agDir: tmpDir, nowMs: baseNow }).ok, false);
     assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'a\\b', text: 'hi' }, { agDir: tmpDir, nowMs: baseNow }).ok, false);
     assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: '   ', text: 'hi' }, { agDir: tmpDir, nowMs: baseNow }).ok, false);
 
-    // 2) 保存、UUID 大小写归一化与读取
     const save1 = collector.handleComposerDraftsAction({
       action: 'save',
       scopeKey: 'AAAA1111-1111-4111-8111-111111111111',
@@ -184,8 +182,7 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
     assert.equal(get1.ok, true);
     assert.equal(get1.draft.text, '第一段未发送的长提示词内容\n第二行');
 
-    // 3) 100 KB 上限与 UTF-16 代理对（emoji / 多字节中文）安全截断不产生乱码
-    const hugeEmojiText = '🚀中文'.repeat(25000); // > 250 KB
+    const hugeEmojiText = '🚀中文'.repeat(25000);
     const saveBig = collector.handleComposerDraftsAction({
       action: 'save',
       scopeKey: 'draft:new:proj-emoji',
@@ -197,7 +194,6 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
     const lastCode = saveBig.draft.text.charCodeAt(saveBig.draft.text.length - 1);
     assert.equal(lastCode >= 0xd800 && lastCode <= 0xdbff, false, '截断末尾不得残留孤立高代理码元');
 
-    // 4) 写入纯空白自动删除对应条目
     const saveBlank = collector.handleComposerDraftsAction({
       action: 'save',
       scopeKey: 'draft:new:proj-emoji',
@@ -207,7 +203,6 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
     assert.equal(saveBlank.deleted, true);
     assert.equal(saveBlank.draft, null);
 
-    // 5) 超过 40 条时按 updatedAt 淘汰最旧条目
     for (let i = 0; i < 45; i++) {
       collector.handleComposerDraftsAction({
         action: 'save',
@@ -221,14 +216,12 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
     assert.equal(allAfterLru.drafts['conv-lru-0'], undefined, '最旧草稿须被淘汰');
     assert.ok(allAfterLru.drafts['conv-lru-44'], '最新草稿须完整保留');
 
-    // 6) 7 天 TTL 自动过期清理
     const after8Days = collector.handleComposerDraftsAction({ action: 'get' }, {
       agDir: tmpDir,
       nowMs: baseNow + 8 * 24 * 60 * 60 * 1000
     });
     assert.equal(after8Days.count, 0, '超过 7 天草稿须自动清理');
 
-    // 7) 删除单条与一键清空
     const delNow = baseNow + 200000;
     collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'conv-del-1', text: 'a' }, { agDir: tmpDir, nowMs: delNow });
     collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'conv-del-2', text: 'b' }, { agDir: tmpDir, nowMs: delNow + 100 });
@@ -238,7 +231,6 @@ test('1. 后端草稿存储引擎：CRUD、100 KB UTF-8 安全截断、40 条 LR
     assert.equal(clr.ok, true);
     assert.equal(clr.count, 0);
 
-    // 8) 设置开关持久化且草稿文件独立于 custom_plan_v1.json
     assert.equal(collector.getPluginSettings({ agDir: tmpDir }).composerDraftPersistenceEnabled, false);
     assert.equal(collector.savePluginSettings({ uiPreferences: { composerDraftPersistenceEnabled: 'true' } }, { agDir: tmpDir }).ok, true);
     assert.equal(collector.getPluginSettings({ agDir: tmpDir }).composerDraftPersistenceEnabled, false);
@@ -304,7 +296,6 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
   composer.appendChild(sendBtn);
   doc.body.appendChild(composer);
 
-  // 模拟真实 Lexical 原子插入回调
   let lexicalInsertCalls = 0;
   editor.__lexicalEditor = {
     update(fn) { fn(); },
@@ -349,7 +340,6 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
   try {
     ctrl1.start();
 
-    // A) 中文 IME 组词期不误存未确认拼音，compositionend 后 60ms 防抖落盘
     editor.textContent = 'nihao';
     doc.fire('compositionstart', { target: editor });
     doc.fire('input', { target: editor, isComposing: true });
@@ -361,7 +351,6 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(diskStore.get('conv-alpha')?.text, '你好，帮我分析一下内存泄漏根因');
 
-    // B) 切换会话立即刷盘且绝不串稿到 conv-beta
     editor.textContent = '追加的新一段分析要求';
     doc.fire('input', { target: editor });
     currentScope = 'conv-beta';
@@ -371,24 +360,21 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(ctrl1.getStatus().bannerVisible, false, '无草稿的 conv-beta 不得误弹出 conv-alpha 的草稿');
 
-    // C) 在 conv-beta 输入并验证 Shift+Enter 不清除、Enter 发送后自动清除
     editor.textContent = '第一行\n第二行待发送';
     doc.fire('input', { target: editor });
-    win.fire('pagehide'); // 页面隐藏立即刷盘
+    win.fire('pagehide');
     assert.equal(diskStore.get('conv-beta')?.text, '第一行\n第二行待发送');
 
     doc.fire('keydown', { key: 'Enter', shiftKey: true, target: editor });
     await new Promise((r) => setTimeout(r, 20));
     assert.ok(diskStore.has('conv-beta'), 'Shift+Enter 换行不得清除草稿');
 
-    // 真实 Enter 发送并清空输入框 -> 自动清除草稿
     doc.fire('keydown', { key: 'Enter', shiftKey: false, target: editor });
     editor.textContent = '';
     doc.fire('input', { target: editor });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(diskStore.has('conv-beta'), false, '发送清空输入框后必须自动删除对应草稿');
 
-    // D) 模拟新建未发会话使用 draft:new:<projectId>，点击发送按钮清空也自动删除
     currentScope = '';
     ctrl1.syncScope();
     assert.equal(ctrl1.getStatus().activeScopeKey, 'draft:new:proj-x');
@@ -399,7 +385,6 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     doc.hidden = false;
     assert.equal(diskStore.get('draft:new:proj-x')?.text, '新会话草稿 <script>alert(1)</script>');
 
-    // 模拟崩溃重启：清空 localStorage 热缓存，销毁旧实例，启动全新实例回到 conv-alpha（空输入框）
     ctrl1.dispose();
   } finally {
     ctrl1.dispose();
@@ -437,13 +422,11 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     assert.equal(previewBox.hidden, false);
     assert.equal(previewBox.textContent, '追加的新一段分析要求');
 
-    // 点击「恢复」使用 Lexical 兼容原子回填
     sr.querySelector('[data-testid="ag-composer-draft-restore"]').click();
     assert.equal(lexicalInsertCalls, 1);
     assert.equal(editor.textContent, '追加的新一段分析要求');
     assert.equal(ctrl2.getStatus().bannerVisible, false);
 
-    // 绝不覆盖用户已经开始输入的新文字
     currentScope = 'draft:new:proj-x';
     editor.textContent = '';
     ctrl2.syncScope();
@@ -455,13 +438,11 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     assert.equal(refused.reason, 'editor_not_empty');
     assert.equal(editor.textContent, '用户新输入的内容');
 
-    // 点击「丢弃」从磁盘和缓存双端删除
     const sr2 = ctrl2.getBannerHost().shadowRoot;
     sr2.querySelector('[data-testid="ag-composer-draft-discard"]').click();
     assert.equal(diskStore.has('draft:new:proj-x'), false);
     assert.equal(ctrl2.getStatus().bannerVisible, false);
 
-    // 消息数增加且输入框清空 -> 自动删除残留草稿
     currentScope = 'conv-alpha';
     editor.textContent = '';
     currentMsgCount = 2;
@@ -470,7 +451,6 @@ test('3. 中文 IME 组词不截断、防抖与卸载刷盘、发送自动清理
     ctrl2.syncScope();
     assert.equal(diskStore.has('conv-alpha'), false, '消息数增长且输入框为空时须自动清理草稿');
 
-    // 一键清空全部草稿 + 幂等 dispose/start
     diskStore.set('conv-z', { text: '残余', updatedAt: Date.now() });
     await ctrl2.clearAllDrafts();
     assert.equal(diskStore.size, 0);
@@ -663,7 +643,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
   const http = require('node:http');
   const { createLiveRequestHandler } = require('../lib/live-host');
 
-  // 1) 后端零空闲写盘 + 防乱序旧时间戳覆盖新草稿
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-drafts-hardened-'));
   const storePath = collector.getComposerDraftsStorePath(tmpDir);
   try {
@@ -695,7 +674,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
     assert.equal(stale.stale, true);
     assert.equal(stale.draft.text, '最新草稿版本', '乱序到达的旧 save 不得覆盖更新的草稿');
 
-    // 2) 冷启动时 React 尚未挂载编辑器 -> 后挂载后 syncScope 自动补检并展示恢复胶囊 + resize 重定位
     const { doc, win, makeEl } = createMiniDom();
     const storage = createMemoryStorage();
     const disk = new Map([['conv-lazy', { text: '崩溃前待恢复的长草稿', updatedAt: Date.now() - 30000 }]]);
@@ -715,12 +693,10 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       clearDraftsRemote: async () => { disk.clear(); return { ok: true }; }
     });
     try {
-      // start() 时 DOM 尚无输入框
       ctrl.start();
       await new Promise((r) => setTimeout(r, 20));
       assert.equal(ctrl.getStatus().bannerVisible, false);
 
-      // 模拟 React 稍后挂载主输入框与发送按钮
       const composer = makeEl('div', { class: 'surface-composer' });
       composer.getBoundingClientRect = () => ({ left: 120, top: 640, width: 500, height: 80 });
       const editor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
@@ -729,12 +705,10 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       composer.appendChild(sendBtn);
       doc.body.appendChild(composer);
 
-      // syncScope 在同会话下自动补检并弹出恢复胶囊
       ctrl.syncScope();
       await new Promise((r) => setTimeout(r, 20));
       assert.equal(ctrl.getStatus().bannerVisible, true, '输入框延迟挂载后 syncScope 必须自动补做恢复检查');
 
-      // 窗口 resize 重定位胶囊并夹紧预览最大高度
       win.innerWidth = 900;
       win.innerHeight = 500;
       composer.getBoundingClientRect = () => ({ left: 80, top: 380, width: 420, height: 70 });
@@ -743,8 +717,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       assert.equal(wrapEl.style.left, '80px');
       assert.equal(wrapEl.style.width, '420px');
 
-      // 3) 新建会话（draft:new:proj-lazy）在防抖窗口内按 Ctrl+Enter 发送并直接跳转 /c/<uuid>：
-      //    必须删除 draft:new:proj-lazy 而不得把刚发出的文本刷盘残留
       scope = '';
       ctrl.syncScope();
       assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-lazy');
@@ -752,7 +724,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       doc.fire('input', { target: editor });
       assert.equal(ctrl.getStatus().hasPendingDebounce, true);
       doc.fire('keydown', { key: 'Enter', ctrlKey: true, shiftKey: false, target: editor });
-      // 模拟宿主立即清空并切到新会话 UUID（在 80ms 防抖结束之前）
       editor.textContent = '';
       scope = '11112222-3333-4444-8555-666677778888';
       ctrl.syncScope();
@@ -760,7 +731,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       assert.equal(disk.has('draft:new:proj-lazy'), false, '新会话首条发送转 UUID 后不得残留 draft:new:* 草稿');
       assert.equal(JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-lazy'], undefined);
 
-      // 4) 真实点击发送按钮并清空编辑器 -> 自动删除草稿
       editor.textContent = '点击发送按钮测试';
       doc.fire('input', { target: editor });
       ctrl.flushPendingDraft();
@@ -773,7 +743,6 @@ test('6. 回归加固与 Live HTTP 回环：延迟挂载恢复、新会话首条
       ctrl.dispose();
     }
 
-    // 5) 真实 Live HTTP 本地回环 /composer-drafts 往返测试（严格隔离 AG_DIR / AG_METER_STATE_DIR）
     const prevAgDir = process.env.AG_DIR;
     const prevStateDir = process.env.AG_METER_STATE_DIR;
     process.env.AG_DIR = tmpDir;
@@ -860,7 +829,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
   ];
 
   try {
-    // 1) 后端拒绝所有原型污染 / Object.prototype 键以及非字符串 scopeKey
     for (const badKey of forbiddenKeys) {
       assert.equal(collector.normalizeComposerDraftScopeKey(badKey), '', `后端必须拒绝非法键: ${badKey}`);
 
@@ -900,7 +868,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(r.draft, null);
     }
 
-    // 2) 磁盘 JSON 被手动注入原型键时，加载与清洗自动剔除并返回 null-prototype 映射
     const storePath = collector.getComposerDraftsStorePath(tmpDir);
     fs.writeFileSync(storePath, JSON.stringify({
       version: '1.0.0',
@@ -922,7 +889,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
     assert.equal(allGet.drafts.toString, undefined);
     assert.equal(allGet.drafts['conv-clean']?.text, '正常草稿');
 
-    // 3) 渲染层 scopeKey 归一化、localStorage 缓存清洗与控制器查找隔离
     for (const badKey of forbiddenKeys) {
       assert.equal(AGComposerDrafts.isForbiddenScopeKey(badKey), true);
       assert.equal(AGComposerDrafts.normalizeStrictScopeKey(badKey), '');
@@ -978,7 +944,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       ctrl.dispose();
     }
 
-    // 4) 宿主路径注入拦截：直接调用 + meter-main IPC + live-host HTTP + ide-bridge 均不得信任渲染层传入的 overridePathOrDir / agDir / settingsPath
     const injectedPayload = {
       action: 'save',
       scopeKey: 'conv-host-guard',
@@ -989,13 +954,11 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       options: { overridePathOrDir: evilDir, agDir: evilDir, settingsPath: path.join(evilDir, 'hijack.json') }
     };
 
-    // 4a) collector.handleComposerDraftsAction 直接调用忽略 payload 中的路径覆盖字段
     const directRes = collector.handleComposerDraftsAction(injectedPayload, { agDir: tmpDir, nowMs: baseNow + 2000 });
     assert.equal(directRes.ok, true);
     assert.equal(directRes.saved, true);
     assert.deepEqual(fs.readdirSync(evilDir), [], 'payload 中的路径覆盖字段绝不得在 evilDir 写盘');
 
-    // 4b) ide-bridge 路由剥离宿主路径字段且不透传到 options
     let capturedBridgeReq = null;
     let capturedBridgeOpts = null;
     const spyBridge = createIdeBridge({
@@ -1014,7 +977,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
     assert.equal(Object.prototype.hasOwnProperty.call(capturedBridgeReq, 'options'), false);
     assert.deepEqual(capturedBridgeOpts, {});
 
-    // 4c) 隔离 AG_DIR / AG_METER_STATE_DIR 后实测 meter-main IPC、live-host HTTP 与默认 ide-bridge
     const prevAgDir = process.env.AG_DIR;
     const prevStateDir = process.env.AG_METER_STATE_DIR;
     process.env.AG_DIR = tmpDir;
@@ -1029,7 +991,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
     await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
     const { port } = srv.address();
     try {
-      // meter-main IPC
       const ipcHandlers = new Map();
       registerMeterIpcHandlers({ handle: (ch, fn) => ipcHandlers.set(ch, fn) });
       const draftsIpc = ipcHandlers.get('context-meter:composer-drafts');
@@ -1056,7 +1017,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
         /仅允许本机主聊天窗口/
       );
 
-      // live-host HTTP
       const postSec = async (bodyObj) => {
         const res = await fetch(`http://127.0.0.1:${port}/composer-drafts`, {
           method: 'POST',
@@ -1085,7 +1045,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(httpBadToString.data.error, 'invalid_scope_key');
       assert.equal(httpBadToString.data.draft, null);
 
-      // 默认 ide-bridge（走真实 collector）
       const realBridge = createIdeBridge(isolatedIdeOptions(bridgeProfile.homeDir));
       const realBridgeSave = await realBridge.dispatch('/composer-drafts', { ...injectedPayload, scopeKey: 'conv-bridge-guard' });
       assert.equal(realBridgeSave.ok, true);
@@ -1104,7 +1063,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       else process.env.AG_METER_STATE_DIR = prevStateDir;
     }
 
-    // 5) 畸形字段防御：null-prototype action、损坏信封 entries:null 不伪造幽灵草稿、save 缺失/非字符串 text 不误删、空 scopeKey+conversationId 三操作一致、未来时间戳夹紧防 TTL 绕过
     const edgeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-drafts-sec-edge-'));
     try {
       const nullProto = Object.create(null);
@@ -1114,7 +1072,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(AGComposerDrafts.normalizeScopeKey('', nullProto), 'draft:new:default');
       assert.equal(typeof AGComposerDrafts.getDraftsCopy(nullProto), 'object');
 
-      // 损坏信封 entries: null 或 entries: [] 不得把 version / updatedAt 元数据当成草稿读取
       const edgeStorePath = collector.getComposerDraftsStorePath(edgeDir);
       fs.writeFileSync(edgeStorePath, JSON.stringify({ version: '1.0.0', updatedAt: '2026-12-20T00:00:00.000Z', entries: null }), 'utf8');
       const loadedNullEntries = collector.loadComposerDraftsStore(edgeDir, baseNow);
@@ -1124,7 +1081,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.deepEqual(Object.keys(loadedArrEntries.entries), [], 'entries:[] 损坏信封绝不得伪造幽灵草稿');
       fs.unlinkSync(edgeStorePath);
 
-      // scopeKey: '' + conversationId: 'conv-compat' 在 save/get/delete 三端保持一致
       const sCompat = collector.handleComposerDraftsAction({ action: 'save', scopeKey: '', conversationId: 'conv-compat', text: '重要草稿' }, { agDir: edgeDir, nowMs: baseNow });
       assert.equal(sCompat.ok, true);
       assert.equal(sCompat.scopeKey, 'conv-compat');
@@ -1132,7 +1088,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(gCompat.ok, true);
       assert.equal(gCompat.draft?.text, '重要草稿');
 
-      // save 缺失或非字符串 text 必须返回 invalid_text 且绝不误删已有草稿
       for (const badTextPayload of [
         { action: 'save', scopeKey: 'conv-compat' },
         { action: 'save', scopeKey: 'conv-compat', text: null },
@@ -1153,7 +1108,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(dCompat.ok, true);
       assert.equal(dCompat.deleted, true);
 
-      // 未来时间戳投毒（9e15 / Infinity）必须被夹紧至 nowMs + 5min，不能绕过 7 天 TTL，也不能永久锁死后续保存
       const futureSave = collector.handleComposerDraftsAction({
         action: 'save',
         scopeKey: 'conv-future',
@@ -1178,7 +1132,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
       assert.equal(normalAfterSkew.saved, true);
       assert.equal(normalAfterSkew.draft?.text, 'legit user draft');
 
-      // 前端热缓存与远端恢复均拒绝 Infinity updatedAt 并夹紧未来时间戳
       const sanitizedFuture = AGComposerDrafts.sanitizeLocalCache({
         'conv-inf': { text: 'inf', updatedAt: Infinity },
         'conv-far': { text: 'far', updatedAt: 9e15 }
@@ -1195,7 +1148,6 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
 });
 
 test('8. 现有系统集成：复用 AGTypingPredictor 原子写入与语音守卫、onBeforeRestore 抑制预测、避让 turn-footer/np-bar 与 #350 宿主主题色板', async () => {
-  // 1) 复用 AGTypingPredictor.readEditorText 与 insertTextAtomically，并在恢复前按序调用 onBeforeRestore
   const prevTP = globalThis.AGTypingPredictor;
   const prevMark = globalThis.__AG_MARK_PLUGIN_NODE__;
   const events = [];
@@ -1265,12 +1217,6 @@ test('8. 现有系统集成：复用 AGTypingPredictor 原子写入与语音守�
     composer.appendChild(editor);
     composer.appendChild(micBtn);
 
-    // 多个重叠与非重叠干扰条：
-    // - 旧轮次远处的 .ag-cm-turn-footer（y=100..124，不应影响定位）
-    // - 紧贴输入框上方的 .ag-cm-turn-footer（y=606..634）与堆叠的 [data-ag-np-bar]（y=572..600）
-    // - 隐藏的 #ag-cm-turn-footer（应忽略）
-    // - 右侧相邻分栏的 .ag-cm-turn-footer（横向无交集，应忽略）
-    // - 位于输入框下方的 #ag-composer-status-bar（y=726..754，应忽略）
     const oldFooter = makeEl('div', { class: 'ag-cm-turn-footer' });
     oldFooter.getBoundingClientRect = () => ({ left: 120, top: 100, right: 620, bottom: 124, width: 500, height: 24 });
     const topFooter = makeEl('div', { class: 'ag-cm-turn-footer' });
@@ -1328,11 +1274,9 @@ test('8. 现有系统集成：复用 AGTypingPredictor 原子写入与语音守�
       assert.equal(host.getAttribute('data-panel-tone'), 'dark');
       assert.ok(syncedHosts.includes(host));
 
-      // 校验避让计算：vh=800，清空 topFooter(606) 与 npBar(572) -> bottom = 800 - 572 + 8 = 236px
       const wrap = host.shadowRoot.querySelector('[data-testid="ag-composer-draft-banner"]');
       assert.equal(wrap.style.bottom, '236px', '恢复胶囊须自动避让输入框上方的 .ag-cm-turn-footer 与 [data-ag-np-bar] 且不受历史轮次影响');
 
-      // 校验 #350 宿主主题色板 CSS 令牌与 ag-host-theme-palette-change 实时响应
       const styleText = host.shadowRoot.children[0]?.textContent || '';
       for (const token of [
         'var(--ag-custom-panel-bg, var(--ag-host-card, var(--ag-host-bg,',
@@ -1350,14 +1294,12 @@ test('8. 现有系统集成：复用 AGTypingPredictor 原子写入与语音守�
       assert.equal(host.getAttribute('data-panel-tone'), 'light');
       assert.equal(wrap.getAttribute('data-theme'), 'light');
 
-      // 语音输入协同：按下麦克风按钮立刻隐藏恢复胶囊且语音激活期间不再弹出
       doc.fire('pointerdown', { target: micBtn });
       assert.equal(voicePressCalls.length, 1);
       assert.equal(ctrl.getStatus().bannerVisible, false, '点击语音输入按钮须立即隐藏恢复胶囊');
       await ctrl.checkRecovery();
       assert.equal(ctrl.getStatus().bannerVisible, false, '语音录音激活期间不得重复弹出恢复胶囊');
 
-      // 键盘输入恢复非语音态后，可正常重新弹出恢复胶囊并点击恢复
       doc.fire('keydown', { target: editor, key: 'ArrowRight' });
       await ctrl.checkRecovery();
       assert.equal(ctrl.getStatus().bannerVisible, true);
@@ -1381,7 +1323,6 @@ test('8. 现有系统集成：复用 AGTypingPredictor 原子写入与语音守�
     else globalThis.__AG_MARK_PLUGIN_NODE__ = prevMark;
   }
 
-  // 2) 静态检查 main.js 接线：syncHostSettingsThemeAttrs / onBeforeRestore + onAfterRestore (dismissNextPromptSuggestion + typingPredictorCtrl)
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.ok(mainSrc.includes('composerDraftsCtrl?.getBannerHost?.()'), 'main.js syncHostSettingsThemeAttrs 须同步 composerDraftsCtrl bannerHost');
   assert.match(mainSrc, /onBeforeRestore:\s*\(\)\s*=>\s*\{[\s\S]{0,420}dismissNextPromptSuggestion\(true\)[\s\S]{0,420}typingPredictorCtrl\.dismiss\('draft_restore'\)/);
@@ -1701,7 +1642,6 @@ test('11. 全插件功能一致性：/compact 程序化提交零破坏草稿、�
   const mainSrc = fs.readFileSync(path.join(repoRoot, 'src', 'renderer', 'main.js'), 'utf8');
   const settingsUiSrc = fs.readFileSync(path.join(repoRoot, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
 
-  // 1) 源码接线检查：main.js 传入 compactSubmitInFlight 守卫、设置页清空草稿兜底清理 localStorage、双语搜索词条齐全
   assert.match(mainSrc, /isProgrammaticSubmitActive:\s*\(\)\s*=>\s*Boolean\(compactSubmitInFlight\)/,
     'main.js 必须向 createComposerDraftsController 传入 isProgrammaticSubmitActive: () => Boolean(compactSubmitInFlight)');
   assert.match(mainSrc, /actionName === 'clearComposerDrafts'[\s\S]{0,420}clearAllDrafts[\s\S]{0,260}clearAllLocal/,
@@ -1712,7 +1652,6 @@ test('11. 全插件功能一致性：/compact 程序化提交零破坏草稿、�
     assert.ok(idxMatch[1].includes(`'${kw}'`), `设置搜索索引必须包含双语关键词 ${kw}`);
   }
 
-  // 2) 真实临时磁盘 + 真实 Chromium 行为验证：(a) /compact 保护、(b) 分屏多输入框定位、(c) 原子清空三端一致
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pr2-r4-consistency-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 8 }));
   const draftScope = '11111111-2222-3333-4444-555555555555';
@@ -1737,7 +1676,6 @@ test('11. 全插件功能一致性：/compact 程序化提交零破坏草稿、�
     removeItem: (k) => { delete memStore[k]; }
   };
 
-  // 使用真实 Chromium 验证 DOM 交互：分屏多 .surface-composer、/compact 合成 paste/input/keydown/click、原子清空
   const browser = [
     process.env.AG_CD_TEST_BROWSER, process.env.AG_TEST_BROWSER_PATH,
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -1892,7 +1830,6 @@ test('11. 全插件功能一致性：/compact 程序化提交零破坏草稿、�
   ], { encoding: 'utf8', timeout: 25000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
   assert.equal(dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim().slice(0, 500), 'PASS');
 
-  // 2b) 验证控制器 clearAllDrafts 绑定真实磁盘 handler 后彻底清空 composer_drafts_v1.json（含延迟远端竞态与并发 syncScope 复活拦截）
   const mkNode = () => ({
     style: {}, hidden: false, textContent: '',
     setAttribute() {}, getAttribute: () => null, removeAttribute() {},
@@ -1936,7 +1873,6 @@ test('11. 全插件功能一致性：/compact 程序化提交零破坏草稿、�
   });
   ctrlDisk.start();
   const clearPromise = ctrlDisk.clearAllDrafts();
-  // 在 clearDraftsRemote 落盘前并发触发 syncScope()，绝不得从尚未清空的磁盘复活草稿
   ctrlDisk.syncScope();
   await new Promise((r) => setTimeout(r, 15));
   releaseSlowClear();
@@ -2076,7 +2012,6 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   ctrl.start();
   type('keep a');
   ctrl.flushPendingDraft();
-  // Capture-phase already defaultPrevented -> ignored synchronously
   doc.fire('keydown', { key: 'Enter', target: editor, defaultPrevented: true });
   editor.remove();
   const b = pane('b');
@@ -2086,7 +2021,6 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   assert.equal(read().a?.text, 'keep a');
   assert.deepEqual(deleted, []);
 
-  // Target-phase Enter cancelled (preventDefault called, text stays in editor) -> draft preserved
   type('keep b', b);
   ctrl.flushPendingDraft();
   const cancelledEv = { key: 'Enter', target: b, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
@@ -2096,7 +2030,6 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   assert.equal(read().b?.text, 'keep b');
   assert.deepEqual(deleted, []);
 
-  // Non-new-chat pane removal & switch to another non-UUID pane does not count as send
   b.remove();
   const c = pane('c');
   doc.activeElement = c;
@@ -2105,7 +2038,6 @@ test('14. 取消的 Enter、断开的输入框和会话切换不构成发送确�
   assert.equal(read().b?.text, 'keep b');
   assert.deepEqual(deleted, []);
 
-  // Real Lexical Enter submit: capture runs with defaultPrevented=false, target calls preventDefault() and clears editor
   type('send via lexical enter', c);
   ctrl.flushPendingDraft();
   assert.equal(read().c?.text, 'send via lexical enter');
@@ -2543,8 +2475,7 @@ test('five conversations, repeated restarts, restore then send and host-owned qu
   }
   third.button('restore').click();
   assert.equal(third.editor.textContent, 'plan-e');
-  // A host that accepts a queued message and clears the editor gives us no
-  // receipt of execution. The plugin must not replay that message.
+
   third.doc.fire('keydown', { key: 'Enter', target: third.editor });
   third.editor.textContent = '';
   third.ctrl.syncScope();
@@ -3294,13 +3225,11 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
     fs.symlinkSync(realHome, junctionHome, 'dir');
   }
 
-  // 1. resolveLocalPathSafe resolves local-drive Junction to native realpath & enforces rootFence
   const resolvedJ = resolveLocalPathSafe(junctionHome, { allowAncestorJunction: true, allowLeafSymlink: true, requireDirectory: true });
   assert.equal(resolvedJ.ok, true);
   assert.equal(resolvedJ.hasReparsePoint, true);
   assert.equal(sameLocalPath(resolvedJ.realPath, realHome), true);
 
-  // Blocks UNC and NTFS ADS and leaf symlink when disallowed
   assert.equal(resolveLocalPathSafe('\\\\evil-server\\share\\file.txt').errorCode, 'unc_blocked');
   assert.equal(resolveLocalPathSafe(junctionHome, { allowLeafSymlink: false }).errorCode, 'symlink_unsafe');
   if (process.platform === 'win32') {
@@ -3310,7 +3239,6 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
   fs.mkdirSync(outside, { recursive: true });
   assert.equal(resolveLocalPathSafe(outside, { rootFence: realHome }).errorCode, 'outside_workspace');
 
-  // 2. Draft CRUD + migration works seamlessly through NTFS Junction agDir + Chinese/space folder
   const runJ = payload => collector.handleComposerDraftsAction(payload, { agDir: junctionHome });
   assert.equal(runJ({ action: 'save', scopeKey: 'conv-j1', text: 'saved via junction' }).ok, true);
   assert.equal(runJ({ action: 'get', scopeKey: 'conv-j1' }).draft.text, 'saved via junction');
@@ -3323,13 +3251,11 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
   assert.equal(moved.custom, true);
   assert.equal(runJ({ action: 'get', scopeKey: 'conv-j1' }).draft.text, 'saved via junction');
 
-  // same_folder
   const sameRes = collector.moveComposerDrafts(cnDest, { agDir: junctionHome });
   assert.equal(sameRes.ok, true);
   assert.equal(sameRes.unchanged, true);
   assert.equal(sameRes.error, 'same_folder');
 
-  // resetComposerDraftsFolder returns to default realHome
   const metaBeforeReset = collector.getComposerDraftLocationMeta(junctionHome);
   assert.equal(metaBeforeReset.isCustom, true);
   assert.equal(metaBeforeReset.draftCount, 1);
@@ -3338,7 +3264,6 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
   assert.equal(resetRes.custom, false);
   assert.equal(collector.getComposerDraftLocationMeta(junctionHome).isCustom, false);
 
-  // 3. Self-heal stale historical {"version":1,"active":null,"cleanup":null} deadlock
   const locPath = path.join(realHome, 'composer_drafts_location_v1.json');
   fs.writeFileSync(locPath, JSON.stringify({ version: 1, id: 'a'.repeat(32), active: null, cleanup: null }), 'utf8');
   assert.equal(collector.getComposerDraftFolderLabel(junctionHome), 'default');
@@ -3349,11 +3274,9 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
   const locAfter = JSON.parse(fs.readFileSync(locPath, 'utf8'));
   assert.equal(Object.hasOwn(locAfter, 'cleanup'), false);
 
-  // 4. Structured error codes (never swallowed into generic migration_failed)
   assert.equal(collector.moveComposerDrafts('\\\\server\\share\\drafts', { agDir: junctionHome }).error, 'symlink_unsafe');
   assert.equal(collector.moveComposerDrafts('relative/path', { agDir: junctionHome }).error, 'invalid_folder');
   assert.equal(collector.moveComposerDrafts(path.join(base, 'does-not-exist-xyz'), { agDir: junctionHome }).error, 'path_not_found');
-  // Nested subdirectory inside `.json.data` must also be rejected
   const nestedDataDir = path.join(base, 'composer_drafts_v1.json.data', 'scope_nested');
   fs.mkdirSync(nestedDataDir, { recursive: true });
   assert.equal(collector.moveComposerDrafts(nestedDataDir, { agDir: junctionHome }).error, 'invalid_folder');
@@ -3362,7 +3285,6 @@ test('G4: resolveLocalPathSafe handles NTFS Junctions, blocks UNC/ADS/root-fence
   fs.writeFileSync(path.join(occupiedParent, 'Antigravity Composer Drafts', 'foreign.txt'), 'x', 'utf8');
   assert.equal(collector.moveComposerDrafts(occupiedParent, { agDir: junctionHome }).error, 'folder_occupied');
 
-  // Mock EACCES, EBUSY, ENOSPC to verify structured propagation
   for (const [sysCode, expectedErr] of [['EACCES', 'permission_denied'], ['EBUSY', 'file_locked'], ['ENOSPC', 'disk_full']]) {
     const targetDir = path.join(base, 'err-' + sysCode);
     fs.mkdirSync(targetDir, { recursive: true });
@@ -3392,14 +3314,11 @@ test('PR2 regression: deleted custom draft folder heals on clear/reset/move, pic
   fs.mkdirSync(customParentA, { recursive: true });
   fs.mkdirSync(customParentB, { recursive: true });
 
-  // 1. Move to custom folder A and save a draft
   assert.equal(collector.moveComposerDrafts(customParentA, { agDir }).ok, true);
   assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'conv-del-1', text: 'hello' }, { agDir }).ok, true);
 
-  // 2. Simulate user manually deleting the custom draft folder AND its parent directory!
   fs.rmSync(path.join(base, 'fa'), { recursive: true, force: true });
 
-  // Meta reports missingDir=true, isCustom=true (so Reset/Choose/Clear stay actionable), and picker walks up to existing ancestor `base`
   const metaMissing = collector.getComposerDraftLocationMeta(agDir);
   assert.equal(metaMissing.unavailable, true);
   assert.equal(metaMissing.missingDir, true);
@@ -3407,10 +3326,8 @@ test('PR2 regression: deleted custom draft folder heals on clear/reset/move, pic
   assert.equal(fs.existsSync(collector.getComposerDraftPickerPath(agDir)), true);
   assert.equal(path.resolve(collector.getComposerDraftPickerPath(agDir)), path.resolve(base));
 
-  // Silent auto-save MUST still fail rather than silently falling back to C:\
   assert.equal(collector.handleComposerDraftsAction({ action: 'save', scopeKey: 'conv-del-2', text: 'nope' }, { agDir }).ok, false);
 
-  // Explicit user CLEAR must succeed and self-heal back to default instead of deadlocking!
   const clearRes = collector.handleComposerDraftsAction({ action: 'clear' }, { agDir });
   assert.equal(clearRes.ok, true);
   assert.equal(clearRes.cleared, true);
@@ -3419,7 +3336,6 @@ test('PR2 regression: deleted custom draft folder heals on clear/reset/move, pic
   assert.equal(metaHealed.unavailable, false);
   assert.equal(metaHealed.isCustom, false);
 
-  // 3. Repeat deleted-folder state and test explicit MOVE to new folder B (must NOT report cleanup_pending!)
   fs.mkdirSync(customParentA, { recursive: true });
   assert.equal(collector.moveComposerDrafts(customParentA, { agDir }).ok, true);
   fs.rmSync(customParentA, { recursive: true, force: true });
@@ -3428,14 +3344,12 @@ test('PR2 regression: deleted custom draft folder heals on clear/reset/move, pic
   assert.equal(moveAfterDel.recoveredFromMissing, true);
   assert.equal(moveAfterDel.custom, true);
 
-  // 4. Repeat deleted-folder state and test explicit RESET to default
   fs.rmSync(customParentB, { recursive: true, force: true });
   const resetAfterDel = collector.resetComposerDraftsFolder({ agDir });
   assert.equal(resetAfterDel.ok, true);
   assert.equal(resetAfterDel.recoveredFromMissing, true);
   assert.equal(resetAfterDel.custom, false);
 
-  // 5. Windows MAX_PATH guard returns structured path_too_long before creating an unusable deep folder
   if (process.platform === 'win32') {
     const deepSegments = Array.from({ length: 6 }, (_, i) => 'segment_' + i + '_' + 'a'.repeat(24));
     const deepDir = path.join(base, ...deepSegments);
@@ -3461,7 +3375,6 @@ test('Wave 4 (#7a): removing an attachment with generic/missing chip label never
     onToast: (msg, tone) => toasts.push({ msg, tone })
   });
 
-  // Case 1: two image-only chips with generic alt="attachment" — positional disambiguation removes only chip[1]
   const chip0 = makeEl('div', { 'data-testid': 'input-attachment' });
   const img0 = makeEl('img', { alt: 'attachment' });
   chip0.appendChild(img0);
@@ -3478,7 +3391,6 @@ test('Wave 4 (#7a): removing an attachment with generic/missing chip label never
   assert.deepEqual(actions, [{ action: 'forgetAttachments', scopeKey: 'a', id: files[1].id }]);
   assert.equal(toasts.length, 0, 'must never emit false fileSkipped toast on attachment removal');
 
-  // Case 2: unidentifiable chip count mismatch — must NEVER send empty id that wipes remaining backups
   actions.length = 0;
   chip0.remove();
   doc.fire('click', { target: btn1, isTrusted: true });
@@ -3504,13 +3416,11 @@ test('Wave 4 (#7c): restoring then manually clearing composer via Backspace/cut 
   assert.equal(editor.textContent, 'Restored draft body');
   assert.equal(ctrl.getStatus().bannerVisible, false);
 
-  // User clears editor via keydown Backspace without firing input (Lexical edge case)
   doc.fire('keydown', { target: editor, key: 'Backspace', isTrusted: true });
   editor.textContent = '';
   await new Promise(r => setTimeout(r, 25));
   assert.equal(disk.has('conv-a'), false, 'clearing after restore must delete persisted draft');
 
-  // Switch away and back — must NOT re-prompt
   currentScope = 'conv-b';
   ctrl.syncScope({ editorEl: editor });
   await new Promise(r => setTimeout(r, 15));
@@ -3519,7 +3429,6 @@ test('Wave 4 (#7c): restoring then manually clearing composer via Backspace/cut 
   await new Promise(r => setTimeout(r, 25));
   assert.equal(ctrl.getStatus().bannerVisible, false, 'switch away and back after manual clear must not re-prompt');
 
-  // Live-text guard in flushPendingDraft: typing then clearing before debounce must not flush stale text
   editor.textContent = 'ephemeral text';
   doc.fire('input', { target: editor });
   assert.equal(ctrl.getStatus().hasPendingDebounce, true);
@@ -3559,7 +3468,6 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   }, { agDir });
   assert.equal(part.ok, true);
 
-  // User continues typing while chunks are uploading -> auto-save advances updatedAt and text
   const saved = collector.handleComposerDraftsAction({
     action: 'save',
     scopeKey,
@@ -3569,7 +3477,6 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(saved.ok, true);
   assert.equal(saved.saved, true);
 
-  // Completing the chunked upload must succeed AND preserve the newer text instead of returning stale or reverting!
   const finished = collector.handleComposerDraftFile({
     action: 'finishAttachment',
     scopeKey,
@@ -3581,12 +3488,10 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(after.draft.text, 'newer text typed during upload');
   assert.equal(after.draft.files.length, 1);
 
-  // getPluginSettings returns consistent composerDraftFolder and composerDraftMeta without error
   const settings = collector.getPluginSettings(agDir);
   assert.equal(settings.composerDraftFolder, settings.composerDraftMeta.folderLabel);
   assert.equal(settings.composerDraftMeta.draftCount, 1);
 
-  // Same-millisecond concurrent save during chunked upload must preserve newer text & truncated flag
   const sameMsScope = 'conv-chunk-samems';
   const sameTs = Date.now() - 2000;
   const b2 = collector.handleComposerDraftFile({
@@ -3610,7 +3515,6 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(after2.draft.text, 'same-ms-newer-text');
   assert.equal(after2.draft.truncated, true);
 
-  // Externally removed cleanup directory must yield identical non-pending label in both folderLabel & locationMeta
   const locPath = path.join(agDir, 'composer_drafts_location_v1.json');
   const goneCleanupDir = path.join(agDir, 'removed-old-location', 'Antigravity Composer Drafts');
   fs.mkdirSync(goneCleanupDir, { recursive: true });
@@ -3627,8 +3531,6 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'default');
   fs.unlinkSync(locPath);
 
-  // Metadata mtime+size cache: repeated getComposerDraftLocationMeta calls skip re-reading draft JSON when unchanged,
-  // and immediately invalidate after draft writes
   const meta1 = collector.getComposerDraftLocationMeta(agDir);
   assert.equal(meta1.draftCount, 2);
   let draftReads = 0;
@@ -3649,7 +3551,6 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
   assert.equal(collector.handleComposerDraftsAction({ action: 'delete', scopeKey: sameMsScope }, { agDir }).ok, true);
   assert.equal(collector.getComposerDraftLocationMeta(agDir).draftCount, 1, 'draft write must immediately invalidate metadata cache');
 
-  // Symlink/junction target mutation behind a cached path MUST invalidate draftMetaPathSig (not rely solely on lstatSync)
   const linkTarget = path.join(agDir, 'symlink-target-dir');
   const linkCleanupDir = path.join(agDir, 'symlink-parent', 'Antigravity Composer Drafts');
   fs.mkdirSync(linkTarget, { recursive: true });
@@ -3662,13 +3563,11 @@ test('Review regression: slow chunked finishAttachment preserves newer text type
     cleanup: { dir: linkCleanupDir, id: 'fedcba9876543210fedcba9876543210' }
   }), 'utf8');
   assert.equal(collector.getComposerDraftLocationMeta(agDir).unavailable, true, 'symlink cleanup dir must fail draftFileStat safely');
-  // Removing the target behind the junction turns it into a dangling link; cached signature must detect the change
   fs.rmSync(linkTarget, { recursive: true, force: true });
   fs.rmSync(linkCleanupDir, { recursive: true, force: true });
   fs.unlinkSync(locPath);
   assert.equal(collector.getComposerDraftLocationMeta(agDir).folderLabel, 'default');
 
-  // Composer drafts banner reposition must defer while document.hidden === true and flush on visibilitychange
   const cdSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'composer-drafts.js'), 'utf8');
   assert.match(cdSrc, /bannerRepositionDeferredWhileHidden\s*=\s*true/);
   assert.match(cdSrc, /else if\s*\(\s*bannerRepositionDeferredWhileHidden\s*\)/);
@@ -3754,18 +3653,15 @@ test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit w
   });
   t.after(() => ctrl.dispose());
 
-  // Pass 1: Turn 1 with text + image, submitted via Lexical Enter (target calls ev.preventDefault())
   let home1 = mountHomeEditor('Send prompt');
   ctrl.start();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
 
-  // Non-send buttons (stop / attach) must not trigger pendingSend
   home1.editor.textContent = 'Turn 1 prompt with screenshot';
   doc.fire('input', { target: home1.editor });
   ctrl.flushPendingDraft();
   assert.equal(disk.get('draft:new:proj-alpha')?.text, 'Turn 1 prompt with screenshot');
 
-  // Attach a valid image chip
   const imgFile = { name: 'shot1.png', size: 128, type: 'image/png', arrayBuffer: async () => new Uint8Array(128).buffer };
   home1.fileInput.files = [imgFile];
   doc.fire('change', { target: home1.fileInput, isTrusted: true });
@@ -3775,19 +3671,16 @@ test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit w
   await new Promise(r => setTimeout(r, 40));
   assert.equal(disk.get('draft:new:proj-alpha')?.files?.length, 1);
 
-  // Lexical Enter: capture phase sees defaultPrevented=false; target phase calls preventDefault()
   const enterEv = { key: 'Enter', target: home1.editor, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   doc.fire('keydown', enterEv);
   enterEv.preventDefault();
 
-  // React unmounts .agy-home (transient ed === null frame before /c/<uuid> mounts)
   home1.home.remove();
   doc.activeElement = doc.body;
   routeScope = uuid1;
-  ctrl.syncScope(); // transient ed === null frame: must preserve pendingSend and NOT flush draft:new:*
+  ctrl.syncScope();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
 
-  // /c/<uuid1> mounts brand-new empty editor B
   const conv1 = mountConversationEditor(uuid1);
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 30));
@@ -3797,7 +3690,6 @@ test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit w
   assert.equal(JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-alpha'], undefined);
   assert.ok(deletes.includes('draft:new:proj-alpha'));
 
-  // Multi-turn chat inside /c/<uuid1>, then user clicks "New Chat" -> 0 recovery banners!
   conv1.editor.textContent = 'Turn 2 follow up';
   doc.fire('input', { target: conv1.editor });
   ctrl.flushPendingDraft();
@@ -3817,22 +3709,19 @@ test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit w
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-alpha');
   assert.equal(ctrl.getStatus().bannerVisible, false, 'Clicking New Chat after multi-turn chat must show 0 stale Turn-1 recovery banners');
 
-  // Pass 2: Send button click ("Send (Enter)") + fresh editor B mount
   home2.editor.textContent = 'Second new chat via Send button';
   doc.fire('input', { target: home2.editor });
-  // Still inside debounce window (pendingDraftPayload != null) when clicking Send!
   home2.sendBtn.click();
   home2.home.remove();
   doc.activeElement = doc.body;
   routeScope = uuid2;
-  ctrl.syncScope(); // null frame
+  ctrl.syncScope();
   const conv2 = mountConversationEditor(uuid2);
   ctrl.syncScope();
-  await new Promise(r => setTimeout(r, 90)); // wait past debounceMs=60
+  await new Promise(r => setTimeout(r, 90));
   assert.equal(disk.has('draft:new:proj-alpha'), false, 'pendingDraftPayload must NEVER flush after route-confirmed Send button submit');
   conv2.view.remove();
 
-  // Pass 3: Form submit event & disabled send button guard
   routeScope = '';
   const home3 = mountHomeEditor('发送消息');
   ctrl.syncScope();
@@ -3848,7 +3737,6 @@ test('Track 3 Bug A: New Chat Turn-1 Lexical Enter / Send button / form submit w
   assert.equal(disk.has('draft:new:proj-alpha'), false, 'capture-phase submit event must confirm new-chat send');
   conv3.view.remove();
 
-  // Disabled Send button must NOT trigger pendingSend on Enter or click
   routeScope = '';
   const home4 = mountHomeEditor('Send prompt');
   home4.sendBtn.disabled = true;
@@ -3901,17 +3789,14 @@ test('Track 3 Bug A negative guard: clicking sidebar conversation link preserves
   t.after(() => ctrl.dispose());
   ctrl.start();
 
-  // Type unsent draft inside debounce window (not flushed yet)
   homeEditor.textContent = 'Unsent new chat draft before switching sidebar';
   doc.fire('input', { target: homeEditor });
   assert.equal(ctrl.getStatus().hasPendingDebounce, true);
 
-  // Even if Enter was previously pressed (e.g. blocked without submitting), clicking sidebar outside composer cancels pendingSend!
   doc.fire('keydown', { key: 'Enter', target: homeEditor });
   doc.fire('pointerdown', { target: sidebarLink });
   sidebarLink.click();
 
-  // Host mounts existing conversation editor B (empty) and switches route to existingUuid
   const convView = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': existingUuid });
   const convComposer = makeEl('div', { class: 'surface-composer' });
   const convEditor = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
@@ -3922,7 +3807,6 @@ test('Track 3 Bug A negative guard: clicking sidebar conversation link preserves
   doc.activeElement = convEditor;
   routeScope = existingUuid;
 
-  // syncScope must flush pendingDraftPayload using outgoing prevEditor (NOT new empty convEditor!)
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 25));
 
@@ -3931,7 +3815,6 @@ test('Track 3 Bug A negative guard: clicking sidebar conversation link preserves
   assert.equal(JSON.parse(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}')['draft:new:proj-beta']?.text,
     'Unsent new chat draft before switching sidebar');
 
-  // Returning to New Chat offers the preserved draft
   convView.remove();
   const homeBack = makeEl('div', { class: 'agy-home' });
   const backComposer = makeEl('div', { class: 'surface-composer' });
@@ -3991,7 +3874,6 @@ test('Track 3 Bug B: rejected >20MB video mounts 0 chips -> 0 IPC uploads, 0 toa
   composer.appendChild(fileInput);
   ctrl.start();
 
-  // Case 1: Empty composer + rejected 25 MiB video (host mounts 0 chips)
   const bigVideo = {
     name: 'recording-25mb.mp4',
     size: 25 * 1024 * 1024,
@@ -4007,13 +3889,11 @@ test('Track 3 Bug B: rejected >20MB video mounts 0 chips -> 0 IPC uploads, 0 toa
   assert.equal(toasts.length, 0, 'rejected >20MB video must trigger 0 fileSkipped toasts');
   assert.equal(disk.has('a'), false, 'rejected >20MB video must leave 0 disk drafts');
 
-  // Focus / syncScope / revisit must show 0 recovery banners
   doc.fire('focusin', { target: editor });
   ctrl.syncScope({ editorEl: editor });
   await ctrl.checkRecovery();
   assert.equal(ctrl.getStatus().bannerVisible, false, 'rejected >20MB video must never trigger a recovery banner');
 
-  // Case 2: Composer with existing text + rejected 25 MiB video drop (host mounts 0 new chips)
   type('keep existing note');
   ctrl.flushPendingDraft();
   doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [bigVideo] } });
@@ -4023,7 +3903,6 @@ test('Track 3 Bug B: rejected >20MB video mounts 0 chips -> 0 IPC uploads, 0 toa
   assert.equal(disk.get('a')?.text, 'keep existing note');
   assert.equal(disk.get('a')?.files, undefined);
 
-  // Case 3: Partial batch (1 MiB shot.png + 25 MiB big.mp4) -> host accepts ONLY shot.png (1 chip mounted with filename)
   const validImg = {
     name: 'shot.png',
     size: 1024 * 1024,
@@ -4040,7 +3919,6 @@ test('Track 3 Bug B: rejected >20MB video mounts 0 chips -> 0 IPC uploads, 0 toa
     'partial batch must upload ONLY host-accepted shot.png and never big.mp4');
   assert.equal(toasts.length, 0, 'partial batch must not emit fileSkipped toast for host-rejected video');
 
-  // Case 4: Partial batch where chip has only an <img> thumbnail and NO filename text -> still excludes >20 MiB video!
   ipcCalls.length = 0;
   const secondImg = {
     name: 'thumb.jpg',
@@ -4064,7 +3942,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   let releaseUpload = null;
   let observerCallbacks = [];
 
-  // Mini MutationObserver so we can exercise activeDraftObserver on composer container
   class MockMutationObserver {
     constructor(cb) { this.cb = cb; this.target = null; }
     observe(target) { this.target = target; observerCallbacks.push(this); }
@@ -4116,7 +3993,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   const composer = editor.parentElement;
   ctrl.start();
 
-  // 1) Post-upload rollback when chip is removed while upload is in flight
   releaseUpload = 'defer';
   const f1 = { name: 'transient.png', size: 16, type: 'image/png', arrayBuffer: async () => new Uint8Array(16).buffer };
   doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [f1] } });
@@ -4127,7 +4003,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   await new Promise(r => setTimeout(r, 30));
   assert.equal(typeof releaseUpload, 'function', 'upload should be in flight');
 
-  // Remove chip while upload is still in flight
   chip1.remove();
   releaseUpload();
   releaseUpload = null;
@@ -4136,7 +4011,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
     'removing chip during in-flight upload must automatically rollback via forgetAttachments');
   assert.equal(disk.has('a'), false, 'rolled back attachment-only draft must leave no disk entry');
 
-  // 2) Same-conversation image-only Enter send: activeDraftObserver watches composerFor(editor) and deletes on chip removal
   actions.length = 0;
   const f2 = { name: 'image-only.png', size: 16, type: 'image/png', arrayBuffer: async () => new Uint8Array(16).buffer };
   doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [f2] } });
@@ -4147,18 +4021,15 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   await new Promise(r => setTimeout(r, 40));
   assert.equal(disk.get('a')?.files?.length, 1);
 
-  // Press Enter (Lexical preventDefault) with empty editor text and only the image chip
   const enterEv = { key: 'Enter', target: editor, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   doc.fire('keydown', enterEv);
   enterEv.preventDefault();
-  // Host removes the chip upon send; composer MutationObserver fires!
   chip2.remove();
   triggerObservers(composer);
   await new Promise(r => setTimeout(r, 25));
   assert.equal(disk.has('a'), false, 'same-conversation image-only Enter send must delete draft when chip disappears');
   assert.ok(actions.some(([a, k]) => a === 'delete' && k === 'a'));
 
-  // 3) reattachFiles fails cleanly with fileFailed when host ignores synthetic change (0 chips mounted)
   actions.length = 0;
   toasts.length = 0;
   const fileInput = makeEl('input', { type: 'file', multiple: 'true' });
@@ -4178,7 +4049,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   await ctrl.checkRecovery();
   assert.equal(ctrl.getStatus().bannerVisible, true);
 
-  // Patch createElement('dialog') to support showModal/close/classList in mini DOM
   const origCreateEl = doc.createElement;
   doc.createElement = tag => {
     const el = origCreateEl(tag);
@@ -4197,7 +4067,6 @@ test('Track 3 Bug B post-upload rollback, same-conversation image-only Enter sen
   const dialog = ctrl.getBannerHost().shadowRoot.querySelector('dialog');
   assert.ok(dialog && dialog.open);
   const confirmBtn = dialog.querySelector('[data-testid="ag-cd-files-confirm"]');
-  // Simulate trusted click; host does NOT mount any chip on synthetic change
   confirmBtn.dispatchEvent({ type: 'click', isTrusted: true });
   await new Promise(r => setTimeout(r, 110));
   assert.ok(toasts.some(x => x.tone === 'err'), 'reattachFiles must emit fileFailed error toast when host mounts 0 chips');
@@ -4213,7 +4082,6 @@ test('Track 3 backend: single-chunk attach concurrent with typing preserves newe
   const scopeKey = 'conv-single-attach-race';
   const t0 = Date.now() - 4000;
 
-  // User types initial text at t0, then continues typing before single-chunk <=1MB attach reaches backend
   assert.equal(collector.handleComposerDraftsAction({
     action: 'save',
     scopeKey,
@@ -4248,7 +4116,6 @@ test('Track 3 backend: single-chunk attach concurrent with typing preserves newe
 });
 
 test('Track 3 split-pane & projectId stability: focus-on-body guard prevents activeEditor churn and main.js keeps stable projectId + isolates split _new pane', async t => {
-  // 1) Controller split-pane focus-on-body guard (clicking '+' / closing OS file dialog)
   const getCalls = [];
   const { doc, editor: paneA, pane, ctrl } = draftFixture(t, {
     storage: undefined,
@@ -4261,21 +4128,17 @@ test('Track 3 split-pane & projectId stability: focus-on-body guard prevents act
   assert.equal(ctrl.getStatus().activeScopeKey, 'b');
   const callsBefore = getCalls.length;
 
-  // OS file dialog drops focus back to document.body -> syncScope must keep paneB and NOT churn to paneA or re-fetch recovery
   doc.activeElement = doc.body;
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 15));
   assert.equal(ctrl.getStatus().activeScopeKey, 'b', 'syncScope must not churn activeEditor to paneA when focus drops to doc.body');
   assert.equal(getCalls.length, callsBefore, 'syncScope must not reset recoverySettledScope and trigger duplicate remote fetch');
 
-  // Explicitly focusing paneA still switches cleanly
   doc.activeElement = paneA;
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 15));
   assert.equal(ctrl.getStatus().activeScopeKey, 'a');
 
-  // 2) Verify main.js wiring: sticky lastKnownComposerDraftProjectId & non-existent scan fields removed,
-  //    authoritative resolveHomeProjectScope + getFirstUserMessage + split _new isolation + immediate route syncScope()
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.equal(mainSrc.includes('lastKnownComposerDraftProjectId'), false, 'sticky lastKnownComposerDraftProjectId must be removed');
   assert.equal(mainSrc.includes('state?.scan?.session?.workspaceId'), false, 'non-existent state.scan.session.workspaceId fallback must be removed');
@@ -4320,23 +4183,19 @@ test('Track 3 built renderer Chromium E2E: Lexical Enter home->/c/<uuid> immedia
       }
       return { ok: true };
     };
-    // Mount initial .agy-home composer
     document.body.insertAdjacentHTML('beforeend',
       '<div id="t3Home" class="agy-home"><div class="surface-composer" style="position:fixed;bottom:40px;left:40px;width:520px;">'
       + '<div id="t3HomeEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div>'
       + '<input id="t3FileInput" type="file" multiple hidden></div></div>');
-    // Simulate Lexical target-phase Enter submit: calls preventDefault()!
     t3HomeEd.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) e.preventDefault();
     });
-    // Simulate Antigravity host rejecting >20MB files (mounts 0 chips)
-    t3FileInput.addEventListener('change', () => { /* rejected: 0 chips mounted */ });
+    t3FileInput.addEventListener('change', () => {  });
   });
   if (!page) return;
   const { evaluate, waitFor, cdp } = page;
   await waitFor('typeof window.__AGContextMeter !== "undefined" && window.__t3Ops.some(o => o.action === "get")');
 
-  // 1) Rejected >20MB video on empty .agy-home composer -> 0 attach/beginAttachment IPCs and 0 recovery banners
   const docNode = await cdp.send('DOM.getDocument', { depth: 0 });
   const inputNode = await cdp.send('DOM.querySelector', { nodeId: docNode.root.nodeId, selector: '#t3FileInput' });
   await cdp.send('DOM.setFileInputFiles', { nodeId: inputNode.nodeId, files: [bigVideoPath] });
@@ -4345,7 +4204,6 @@ test('Track 3 built renderer Chromium E2E: Lexical Enter home->/c/<uuid> immedia
   assert.equal(uploadOpsAfterReject, 0, 'built renderer must make 0 upload IPC calls for host-rejected >20MB video');
   assert.equal(await evaluate('Boolean(document.getElementById("ag-composer-drafts-host"))'), false);
 
-  // 2) Type Turn 1 text in .agy-home, wait for save under draft:new:ws-stable, then submit via Lexical Enter
   await evaluate(`
     t3HomeEd.focus();
     t3HomeEd.textContent = 'Turn 1 message on home';
@@ -4364,10 +4222,8 @@ test('Track 3 built renderer Chromium E2E: Lexical Enter home->/c/<uuid> immedia
       + '<div id="t3ConvEd" contenteditable="true" data-lexical-editor="true" role="textbox" style="min-height:40px"></div></div></div>');
     true
   `);
-  // Should delete immediately on pushState route transition (well under 2500ms)
   await waitFor('!window.__t3Drafts["draft:new:ws-stable"] && window.__t3Ops.some(o => o.action === "delete" && o.scopeKey === "draft:new:ws-stable")');
 
-  // 3) Split-pane _new isolation without sticky cross-project cache pollution
   await evaluate(`
     history.pushState(null, '', '/c/${uuid}+_new?focused=_new');
     document.body.insertAdjacentHTML('beforeend',
@@ -4455,8 +4311,6 @@ test('Review hardening: multi-attachment rollback targets newest id, React chip 
   composer.appendChild(existingChip);
   ctrl.start();
 
-  // 1) Existing file is NOT in knownScopeFiles yet (cold session). Adding second.png then removing its chip
-  //    in flight must rollback newId (NOT oldId)!
   releaseSecondUpload = 'defer';
   const fSecond = { name: 'second.png', size: 24, type: 'image/png', arrayBuffer: async () => new Uint8Array(24).buffer };
   doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fSecond] } });
@@ -4477,7 +4331,6 @@ test('Review hardening: multi-attachment rollback targets newest id, React chip 
     'in-flight rollback must NEVER delete pre-existing attachment id');
   assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId]);
 
-  // 2) React re-renders/replaces chip DOM node while attachment stays accepted -> must NOT false-rollback!
   actions.length = 0;
   const fRerender = { name: 'rerender.png', size: 32, type: 'image/png', arrayBuffer: async () => new Uint8Array(32).buffer };
   doc.fire('drop', { target: editor, isTrusted: true, dataTransfer: { files: [fRerender] } });
@@ -4488,7 +4341,6 @@ test('Review hardening: multi-attachment rollback targets newest id, React chip 
   await new Promise(r => setTimeout(r, 35));
   assert.deepEqual(disk.get('a')?.files?.map(f => f.id), [oldId, rerenderId]);
 
-  // Simulate React replacing placeholderChip with a fresh rendered chip node before 60ms/220ms timers fire
   placeholderChip.remove();
   const renderedChip = makeEl('div', { 'data-testid': 'input-attachment' });
   renderedChip.textContent = 'rerender.png';
@@ -4500,7 +4352,6 @@ test('Review hardening: multi-attachment rollback targets newest id, React chip 
   assert.equal(renderedChip.getAttribute('data-ag-draft-file-id'), rerenderId,
     'replacement chip node should be rebound to the uploaded file id');
 
-  // 3) Pressing Enter that inserts a newline / continued typing cancels pendingSend before keyboard route switch
   const uuidTarget = '33333333-4444-4555-8666-777777777777';
   const navDisk = new Map();
   const { doc: doc2, win: win2, makeEl: makeEl2 } = createMiniDom();
@@ -4529,12 +4380,10 @@ test('Review hardening: multi-attachment rollback targets newest id, React chip 
 
   homeEd.textContent = 'Line 1';
   doc2.fire('input', { target: homeEd });
-  // Enter did not submit; instead inserted newline and user typed Line 2
   doc2.fire('keydown', { key: 'Enter', target: homeEd });
   homeEd.textContent = 'Line 1\nLine 2 still editing';
   doc2.fire('input', { target: homeEd });
 
-  // Keyboard shortcut switches directly to an existing conversation (no pointerdown outside composer)
   home.remove();
   const convView = makeEl2('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuidTarget });
   const convComp = makeEl2('div', { class: 'surface-composer' });
@@ -4562,7 +4411,6 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
   home.appendChild(composer);
   doc.body.appendChild(home);
 
-  // 1) DOM data-project-selection priority over stale URL
   win.location = { pathname: '/', search: '?project=%22proj-stale%22' };
   assert.deepEqual(
     AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor }),
@@ -4583,14 +4431,12 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
   assert.equal(pseudoRes.source, 'dom:pseudoProject');
   assert.ok(pseudoRes.projectId.startsWith('pseudo'), `expected normalized pseudo key, got ${pseudoRes.projectId}`);
 
-  // 2) Cross-frame transition gate: DOM says "project" while URL/Router still holds outside-of-project
   trigger.setAttribute('data-project-selection', 'project');
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   const pendingRes = AGComposerDrafts.resolveHomeProjectScope({ document: doc, window: win, editorEl: editor });
   assert.equal(pendingRes.pending, true, 'must defer when DOM says project while URL transiently holds outside-of-project');
   assert.equal(pendingRes.projectId, '');
 
-  // 3) TanStack Router pendingBuiltLocation + JSON unwrapping + section alias beats stale URL
   win.__TSR_ROUTER__ = {
     state: {
       location: { pathname: '/', search: { project: '"outside-of-project"' } },
@@ -4601,7 +4447,6 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
   assert.equal(routerRes.pending, false);
   assert.equal(routerRes.projectId, 'proj-from-pending');
 
-  // 4) Sending home->/c/<uuid>: pendingBuiltLocation at /c/<uuid> must NOT wipe home location's project
   win.__TSR_ROUTER__.state = {
     location: { pathname: '/', search: { project: '"proj-alpha"' } },
     pendingBuiltLocation: { pathname: '/c/11111111-2222-4333-8444-555555555555', search: {} }
@@ -4611,7 +4456,6 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
     'proj-alpha'
   );
 
-  // 5) Standard URL search fallback with section alias and OLe/PLe JSON string unwrapping
   delete win.__TSR_ROUTER__;
   win.location = { pathname: '/', search: '?section=%22proj-url-json%22' };
   assert.equal(
@@ -4619,7 +4463,6 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
     'proj-url-json'
   );
 
-  // 6) Memory history mode (window.location stays '/' with empty search) + MutationObserver on data-project-selection
   const disk = new Map([
     ['draft:new:outside-of-project', { text: 'Stale standalone note', updatedAt: Date.now() - 5000 }],
     ['draft:new:proj-mem', { text: 'Memory project note', updatedAt: Date.now() - 3000 }]
@@ -4637,7 +4480,7 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
       location: { pathname: '/', search: { project: 'outside-of-project' } }
     }
   };
-  trigger.setAttribute('data-project-selection', 'project'); // cross-frame mismatch at startup!
+  trigger.setAttribute('data-project-selection', 'project');
   const ctrl = AGComposerDrafts.createComposerDraftsController({
     enabled: true,
     document: doc,
@@ -4654,7 +4497,6 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
   assert.equal(ctrl.getStatus().scopePending, true, 'controller must hold transition gate while mismatched');
   assert.equal(ctrl.getStatus().bannerVisible, false, 'must NOT pop up outside-of-project draft while data-project-selection="project"');
 
-  // Memory router settles to proj-mem -> aligns immediately and recovers ONLY proj-mem
   win.__TSR_ROUTER__.state.location = { pathname: '/', search: { project: '"proj-mem"' } };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 25));
@@ -4663,14 +4505,12 @@ test('L1 authoritative project scope resolution: DOM priority, TanStack Router p
   assert.equal(ctrl.getStatus().bannerVisible, true);
   assert.ok(ctrl.getBannerHost().shadowRoot.querySelector('[data-testid="ag-composer-draft-preview-box"]').textContent.includes('Memory project note'));
 
-  // Memory router switches to /c/<uuid> without touching window.location
   const memUuid = '44444444-5555-4666-8777-888888888888';
   win.__TSR_ROUTER__.state.location = { pathname: `/c/${memUuid}`, search: {} };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 20));
   assert.equal(ctrl.getStatus().activeScopeKey, memUuid, 'memory history mode must resolve /c/<uuid> from __TSR_ROUTER__');
 
-  // Return home in proj-mem, then mutate trigger data-project-selection="standalone" -> MutationObserver triggers immediate syncScope()
   win.__TSR_ROUTER__.state.location = { pathname: '/', search: { project: 'proj-mem' } };
   ctrl.syncScope();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-mem');
@@ -4729,13 +4569,10 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   });
   t.after(() => ctrl.dispose());
 
-  // === Full 5-step reproduction ===
-  // Step 1-2: New Chat B associated with Project A
   const homeB = makeHome('project', { 'data-testid': 'chat-composer-stop-and-send', 'aria-label': 'Stop and send' });
   ctrl.start();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-A');
 
-  // Step 3: Switch B to No Project (standalone) -> 0 stale banners
   homeB.trigger.setAttribute('data-project-selection', 'standalone');
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   ctrl.syncScope();
@@ -4743,27 +4580,19 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:outside-of-project');
   assert.equal(ctrl.getStatus().bannerVisible, false);
 
-  // Step 4: Type and send in B via chat-composer-stop-and-send (whitelisted ahead of SEND_BTN_EXCLUDE_RE)
-  //         + outside pointerdown right after submit
-  //         + sync pushState('/c/<uuidB>') BEFORE Lexical uz() async clearInput() empties DOM!
   homeB.editor.textContent = 'Prompt typed and sent in projectless B';
   doc.fire('input', { target: homeB.editor });
-  // Keep debounce pending (unsaved yet) and click stop-and-send
   homeB.btn.click();
-  // Casual outside pointerdown & click on blank stage must NOT kill draft:new:* pendingSend!
   doc.fire('pointerdown', { target: outsideBlank });
   outsideBlank.click();
 
-  // Host synchronously pushes /c/<uuidB>, reusing or keeping editor STILL NON-EMPTY before uz() commits!
   win.location = { pathname: `/c/${uuidB}`, search: '' };
   ctrl.syncScope();
-  await new Promise(r => setTimeout(r, 60)); // past debounceMs=40!
+  await new Promise(r => setTimeout(r, 60));
 
-  // Crucial L2 assertion: MUST NOT reverse-flush the just-sent prompt back into draft:new:outside-of-project!
   assert.equal(disk.has('draft:new:outside-of-project'), false, 'sync pushState before Lexical clear must NEVER reverse-flush prompt back to draft:new:outside-of-project');
   assert.equal(ctrl.getStatus().inFlightNewChatSendActive, true);
 
-  // Lexical uz() asynchronously commits empty DOM -> immediately confirms and deletes
   homeB.editor.textContent = '';
   doc.fire('input', { target: homeB.editor });
   await new Promise(r => setTimeout(r, 20));
@@ -4771,10 +4600,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(disk.has('draft:new:outside-of-project'), false);
   homeB.home.remove();
 
-  // Step 5: Click "New Conversation in Project A" (C):
-  //         WZ fires early focusin while DOM has data-project-selection="project",
-  //         but ova() pushState is delayed so URL still transiently says ?project=outside-of-project!
-  //         Even if a stale remote copy briefly existed on outside-of-project, C must show 0 recovery banners.
   disk.set('draft:new:outside-of-project', { text: 'Prompt typed and sent in projectless B', updatedAt: fakeNow });
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   const homeC = makeHome('project', { 'data-testid': 'send-button' });
@@ -4783,7 +4608,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(ctrl.getStatus().scopePending, true, 'WZ early focusin with DOM=project & URL=outside-of-project must enter transition gate');
   assert.equal(ctrl.getStatus().bannerVisible, false, 'Bug 2 guard: New Chat C in Project A must NEVER pop up B prompt during cross-frame mismatch');
 
-  // ova() microtask updates URL to ?project="proj-A"
   win.location = { pathname: '/', search: '?project=%22proj-A%22' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 20));
@@ -4791,7 +4615,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-A');
   assert.equal(ctrl.getStatus().bannerVisible, false);
 
-  // Also verify L3 in-memory submitted fingerprint blocks stale B copy if visiting standalone again (and is never persisted)
   homeC.trigger.setAttribute('data-project-selection', 'standalone');
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   ctrl.syncScope();
@@ -4801,7 +4624,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(JSON.stringify(storage.getItem(AGComposerDrafts.LOCAL_CACHE_KEY) || '{}').includes('Prompt typed and sent in projectless B'), false);
   homeC.home.remove();
 
-  // === Alt+Enter & .agy-send-button (plus pure Stop button exclusion) ===
   win.location = { pathname: '/', search: '?project=proj-alt' };
   const homeAlt = makeHome('project', { class: 'agy-send-button', 'aria-label': 'Stop' });
   ctrl.syncScope();
@@ -4810,9 +4632,7 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   ctrl.flushPendingDraft();
   assert.equal(disk.get('draft:new:proj-alt')?.text, 'Sent via Alt+Enter');
 
-  // Clicking stop-only .agy-send-button must NOT mark pendingSend
   homeAlt.btn.click();
-  // Now press Alt+Enter -> MUST trigger send and clean up on /c/<uuidC>
   doc.fire('keydown', { key: 'Enter', altKey: true, shiftKey: false, target: homeAlt.editor });
   homeAlt.home.remove();
   win.location = { pathname: `/c/${uuidC}`, search: '' };
@@ -4828,7 +4648,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(disk.has('draft:new:proj-alt'), false, 'Alt+Enter must confirm new-chat send and delete draft:new:proj-alt');
   convC.remove();
 
-  // === Host rollback preservation ===
   win.location = { pathname: '/', search: '?project=proj-rollback' };
   const homeRb = makeHome('project', { 'data-testid': 'chat-composer-send' });
   ctrl.syncScope();
@@ -4836,11 +4655,9 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   doc.fire('input', { target: homeRb.editor });
   ctrl.flushPendingDraft();
   homeRb.btn.click();
-  // Optimistic transition to /c/<uuidRollback> while editor STILL holds text (uz() not cleared)
   win.location = { pathname: `/c/${uuidRollback}`, search: '' };
   ctrl.syncScope();
   assert.equal(ctrl.getStatus().inFlightNewChatSendActive, true);
-  // Host rolls back to /?project=proj-rollback and keeps the prompt text intact
   win.location = { pathname: '/', search: '?project=proj-rollback' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 60));
@@ -4849,7 +4666,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
     'host rollback to / with restored text must preserve the draft');
   homeRb.home.remove();
 
-  // === L3 >6s post-send reconciliation fallback (when pendingSend expired >6000ms before navigation) ===
   win.location = { pathname: '/', search: '?project=proj-late' };
   const homeLate = makeHome('project', { 'data-testid': 'send-button' });
   ctrl.syncScope();
@@ -4858,7 +4674,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   doc.fire('input', { target: homeLate.editor });
   ctrl.flushPendingDraft();
   doc.fire('keydown', { key: 'Enter', target: homeLate.editor });
-  // Advance clock by 7000ms (> SEND_PENDING_WINDOW_MS = 6000ms) so pendingSend expires!
   fakeNow += 7000;
   homeLate.home.remove();
   win.location = { pathname: `/c/${uuidLate}`, search: '' };
@@ -4873,7 +4688,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(disk.has('draft:new:proj-late'), true, 'expired pendingSend initially leaves draft until L3 reconciles');
   assert.ok(ctrl.getStatus().activeReconcileCount >= 1);
 
-  // Host scan arrives with truncated first-turn preview within 15s -> L3 auto-deletes draft:new:proj-late
   fakeNow += 2000;
   hostScanFirstMsg = {
     uuid: uuidLate,
@@ -4885,7 +4699,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   assert.equal(disk.has('draft:new:proj-late'), false, 'L3 host scan preview reconciliation must auto-delete draft:new:proj-late');
   convLate.remove();
 
-  // === scheduleDraftSave cross-scope guard against flushing an active pendingSend ===
   fakeNow += 20000;
   win.location = { pathname: '/', search: '?project=proj-guard' };
   const homeGuard = makeHome('project', { 'data-testid': 'send-button' });
@@ -4893,9 +4706,7 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   homeGuard.editor.textContent = 'Prompt with active pendingSend inside debounce';
   doc.fire('input', { target: homeGuard.editor });
   assert.equal(ctrl.getStatus().hasPendingDebounce, true);
-  // Trigger send while pendingDraftPayload is still buffered in debounce
   homeGuard.btn.click();
-  // Another composer editor in a different project scope receives input before debounce flushes (e.g. split pane)
   const siblingPane = makeEl('div', { class: 'agy-home', 'data-project-id': 'proj-sibling' });
   const siblingComp = makeEl('div', { class: 'surface-composer' });
   const siblingEd = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
@@ -4910,7 +4721,6 @@ test('L2 + L3 full 5-step real-device repro, Alt+Enter, whitelisted send buttons
   siblingPane.remove();
   homeGuard.home.remove();
 
-  // Negative L3 guard: switching to an existing history conversation with DIFFERENT first message preserves draft
   win.location = { pathname: '/', search: '?project=proj-keep' };
   const homeKeep = makeHome('project', { 'data-testid': 'send-button' });
   ctrl.syncScope();
@@ -4967,7 +4777,6 @@ test('L4 same-home-editor project retarget migration: migrates non-empty draft t
   ctrl.start();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-A');
 
-  // 1) Type mid-draft in proj-A, then switch same editor to No Project (standalone)
   editor.textContent = 'Draft written before realizing wrong project';
   doc.fire('input', { target: editor });
   ctrl.flushPendingDraft();
@@ -4984,12 +4793,9 @@ test('L4 same-home-editor project retarget migration: migrates non-empty draft t
   assert.equal(disk.has('draft:new:proj-A'), false,
     'mid-draft project retarget must delete ghost duplicate from old proj-A bucket');
 
-  // 2) Switch same editor from standalone -> project B via cross-frame pending transition gate
   trigger.setAttribute('data-project-selection', 'project');
-  // URL still outside-of-project -> pending frame must keep activeScopeKey intact
   ctrl.syncScope();
   assert.equal(ctrl.getStatus().scopePending, true);
-  // URL settles to proj-B -> migrates cleanly from outside-of-project to proj-B
   win.location = { pathname: '/', search: '?project=proj-B' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 25));
@@ -4997,9 +4803,7 @@ test('L4 same-home-editor project retarget migration: migrates non-empty draft t
   assert.equal(disk.get('draft:new:proj-B')?.text, 'Draft written before realizing wrong project');
   assert.equal(disk.has('draft:new:outside-of-project'), false, 'old outside-of-project bucket must be cleaned up after retarget to proj-B');
 
-  // 3) Empty editor project switch must NOT delete saved draft in proj-B
   editor.textContent = '';
-  // Simulate navigating away without deleting (e.g. fresh empty editor or restoring saved state)
   disk.set('draft:new:proj-B', { text: 'Saved proj-B draft', updatedAt: Date.now() });
   trigger.setAttribute('data-project-selection', 'standalone');
   win.location = { pathname: '/', search: '?project=outside-of-project' };
@@ -5048,7 +4852,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   const { evaluate, waitFor } = page;
   await waitFor('typeof window.__AGContextMeter !== "undefined" && window.__l5Ops.some(o => o.action === "get")');
 
-  // Step 3: Click "No Project" on home B -> MutationObserver updates scope immediately
   await evaluate(`
     l5ProjBtn.setAttribute('data-project-selection', 'standalone');
     l5ProjBtn.textContent = 'No Project';
@@ -5058,7 +4861,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   await waitFor('window.__l5Ops.some(o => o.action === "get" && o.scopeKey === "draft:new:outside-of-project")');
   assert.equal(await evaluate('Boolean(document.getElementById("ag-composer-drafts-host"))'), false);
 
-  // Step 4: Type prompt in projectless B, wait save, send via Alt+Enter with async Lexical clear AFTER sync pushState('/c/<uuidB>')
   const uuidB = '12121212-3434-4565-8787-909090909090';
   await evaluate(`
     l5Ed.focus();
@@ -5086,7 +4888,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   `);
   await waitFor('!window.__l5Drafts["draft:new:outside-of-project"] && window.__l5Ops.some(o => o.action === "delete" && o.scopeKey === "draft:new:outside-of-project")');
 
-  // Step 5: Click "New Conversation in Project A" (C): WZ early focusin BEFORE ova() pushState
   await evaluate(`
     l5Home.remove();
     // Simulate URL transiently holding outside-of-project while DOM mounts project-selector-trigger="project"
@@ -5105,13 +4906,11 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   assert.equal(await evaluate('Boolean(document.getElementById("ag-composer-drafts-host"))'), false,
     'C must show 0 recovery banners during cross-frame DOM=project / URL=outside-of-project mismatch');
 
-  // ova() delayed pushState settles to ?project="proj-A"
   await evaluate(`history.pushState(null, '', '/?project=%22proj-A%22'); true`);
   await waitFor('window.__l5Ops.some(o => o.action === "get" && o.scopeKey === "draft:new:proj-A")');
   assert.equal(await evaluate('Boolean(document.getElementById("ag-composer-drafts-host"))'), false,
     'C in Project A must show 0 stale banners after ova() pushState completes');
 
-  // L4 in real Chromium: type mid-draft in proj-A, switch same editor to standalone -> migrates & deletes proj-A
   await evaluate(`
     l5EdC.focus();
     l5EdC.textContent = 'Mid-draft retargeted in real Chromium';
@@ -5126,7 +4925,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   `);
   await waitFor('window.__l5Drafts["draft:new:outside-of-project"]?.text === "Mid-draft retargeted in real Chromium" && !window.__l5Drafts["draft:new:proj-A"]');
 
-  // Memory history mode in real Chromium: window.location has no ?project= while __TSR_ROUTER__ holds live state
   await evaluate(`
     history.replaceState(null, '', '/');
     l5ProjBtnC.setAttribute('data-project-selection', 'project');
@@ -5141,7 +4939,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
   `);
   await waitFor('window.__l5Drafts["draft:new:proj-memory-e2e"]?.text === "Memory history draft in real Chromium"');
 
-  // Memory history split-pane _new with object search (no searchStr/href) must isolate blank pane from sibling UUID
   const memSplitUuid = '78787878-1212-4343-8565-909090909090';
   await evaluate(`
     l5HomeC.remove();
@@ -5171,7 +4968,6 @@ test('L5 built renderer real Chromium E2E: full 5-step real-device repro (async 
 test('Blind review regression: real state.scan fields in main.js, short-history non-truncation guard, memory search serialization, scopePending deadlock escape, IME compositionend guard, hidden outgoing editor, sidebar nav buttons & L4 attachment migration', async t => {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
 
-  // 1) Real state.scan payload shape (from lib/meter-collector.js) works in main.js getFirstUserMessage
   const fnMatch = mainSrc.match(/getFirstUserMessage:\s*\(scopeKey\)\s*=>\s*\{[\s\S]*?\n      \},/);
   assert.ok(fnMatch, 'main.js must define getFirstUserMessage');
   const buildGetFirstUserMessage = new Function('state', 'return (' + fnMatch[0].replace(/^getFirstUserMessage:\s*/, '').replace(/,\s*$/, '') + ')');
@@ -5200,7 +4996,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
     true,
     '120-char un-ellipsized firstUserMessage at truncation cap must match longer draft'
   );
-  // Short complete history message (16 chars < 120 cap, no ellipsis) must NOT false-match a longer unsent draft!
   assert.equal(
     AGComposerDrafts.matchesFirstUserMessage('Fix login button and add unit tests for auth', 'Fix login button', { isPreview: true, maxLen: 120 }),
     false,
@@ -5217,7 +5012,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
     'exact short history message must still match'
   );
 
-  // 2) getLiveRouterSearchString serializes object search & ignores stale fallback when router search is empty object
   assert.equal(
     AGComposerDrafts.getLiveRouterSearchString({ pathname: '/c/abc+_new', search: { focused: '_new', project: '"p1"' } }, '?stale=1'),
     '?focused=_new&project=%22p1%22'
@@ -5228,7 +5022,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
     'empty routerLoc.search object must NOT inherit stale window.location.search'
   );
 
-  // 3) scopePending anti-deadlock fallback + onCompositionEnd guard + hidden outgoing editor + sidebar nav button
   const { doc, win, makeEl } = createMiniDom();
   const storage = createMemoryStorage();
   const disk = new Map();
@@ -5245,7 +5038,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   doc.body.appendChild(home);
   doc.activeElement = editor;
 
-  // Start on standalone, save nothing, then switch to project with NO URL/Router projectId (unsettled frame)
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   const ctrl = AGComposerDrafts.createComposerDraftsController({
     enabled: true,
@@ -5263,15 +5055,12 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   ctrl.start();
   assert.equal(ctrl.getStatus().scopePending, true);
 
-  // During pending window (< 1600ms), Chinese IME compositionend MUST NOT pollute activeScopeKey / outside-of-project
   editor.textContent = '中文过渡帧输入';
   doc.fire('compositionstart', { target: editor });
   doc.fire('compositionend', { target: editor });
   await new Promise(r => setTimeout(r, 50));
   assert.equal(disk.size, 0, 'IME compositionend during scopePending must NOT save into stale or wrong scope');
 
-  // After 1650ms with no URL/Router project ID (e.g. Electron production without window.__TSR_ROUTER__ & bare '/'),
-  // controller unlocks into isolated project-label bucket instead of deadlocking forever (and never uses outside-of-project!)
   win.location = { pathname: '/', search: '' };
   fakeNow += 1700;
   ctrl.syncScope();
@@ -5282,7 +5071,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   assert.notEqual(fallbackScope, 'draft:new:outside-of-project');
   assert.equal(disk.get(fallbackScope)?.text, '中文过渡帧输入', 'buffered text must save once fallback scope settles');
 
-  // When real URL project ID finally arrives, L4 migrates the draft seamlessly from fallbackScope to real proj-alpha!
   win.location = { pathname: '/', search: '?project=proj-alpha' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 30));
@@ -5290,7 +5078,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   assert.equal(disk.get('draft:new:proj-alpha')?.text, '中文过渡帧输入');
   assert.equal(disk.has(fallbackScope), false, 'fallback label bucket must be cleaned up once real projectId arrives');
 
-  // Real Antigravity sidebar button inside [data-sidebar-section-drop-id] cancels unsubmitted Enter pendingSend
   const sidebarSection = makeEl('div', { 'data-sidebar-section-drop-id': 'proj-alpha' });
   const sidebarConvBtn = makeEl('button', { type: 'button' });
   sidebarConvBtn.textContent = 'Old Conversation Row';
@@ -5298,11 +5085,9 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   doc.body.appendChild(sidebarSection);
   editor.textContent = 'Unsent draft whose Enter was blocked by host';
   doc.fire('input', { target: editor });
-  // Press Enter (host blocks it, no route change), then click real sidebar conversation <button>
   doc.fire('keydown', { key: 'Enter', target: editor });
   doc.fire('pointerdown', { target: sidebarConvBtn });
   sidebarConvBtn.click();
-  // Route switches to existing conversation; because pendingSend was canceled, unsent draft MUST be preserved!
   const histUuid = '88880001-1111-4222-8333-444444444444';
   home.remove();
   win.location = { pathname: `/c/${histUuid}`, search: '' };
@@ -5320,7 +5105,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   convHist.remove();
   sidebarSection.remove();
 
-  // Hidden/kept-alive outgoing home editor + distinct empty new conversation editor confirms inFlightNewChatSend immediately
   const homeKeepAlive = makeEl('div', { class: 'agy-home' });
   const kaTrig = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'standalone' });
   const kaComp = makeEl('div', { class: 'surface-composer' });
@@ -5336,7 +5120,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   doc.fire('input', { target: kaEd });
   ctrl.flushPendingDraft();
   doc.fire('keydown', { key: 'Enter', target: kaEd });
-  // Host hides homeKeepAlive (still connected & still has text!) and mounts distinct empty /c/<uuid> editor
   homeKeepAlive.hidden = true;
   const newUuid = '77770001-1111-4222-8333-444444444444';
   win.location = { pathname: `/c/${newUuid}`, search: '' };
@@ -5355,7 +5138,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   convNew.remove();
   homeKeepAlive.remove();
 
-  // 4) L4 same-home-editor project retarget WITH attachments preserves & migrates files to nextScope and deletes prevScope
   const attHomeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cd-l4-att-'));
   t.after(() => fs.rmSync(attHomeDir, { recursive: true, force: true }));
   const storeOpts = { agDir: attHomeDir };
@@ -5408,7 +5190,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   aCtrl.start();
   assert.equal(aCtrl.getStatus().activeScopeKey, 'draft:new:proj-src');
 
-  // Switch same editor to No Project -> must migrate BOTH text and diagram.png bytes to outside-of-project and clean proj-src
   aTrig.setAttribute('data-project-selection', 'standalone');
   aWin.location = { pathname: '/', search: '?project=outside-of-project' };
   aCtrl.syncScope();
@@ -5429,7 +5210,6 @@ test('Blind review regression: real state.scan fields in main.js, short-history 
   assert.equal(readMigrated.ok, true);
   assert.deepEqual(Array.from(readMigrated.data), Array.from(samplePng), 'migrated attachment bytes must match byte-for-byte');
 
-  // Attachment-only (empty text) L4 retarget back to proj-dst must also migrate the file cleanly
   aEd.textContent = '';
   aTrig.setAttribute('data-project-selection', 'project');
   aWin.location = { pathname: '/', search: '?project=proj-dst' };
@@ -5454,7 +5234,6 @@ test('Round 2 Bug 1: top-level __TSR_ROUTER__.pendingBuiltLocation priority (Ant
   doc.body.appendChild(home);
   win.location = { pathname: '/', search: '?project=outside-of-project' };
 
-  // 1) Top-level router.pendingBuiltLocation MUST beat state.pendingBuiltLocation and state.location
   win.__TSR_ROUTER__ = {
     pendingBuiltLocation: { pathname: '/', search: { project: '"proj-top-243"' } },
     state: {
@@ -5469,7 +5248,6 @@ test('Round 2 Bug 1: top-level __TSR_ROUTER__.pendingBuiltLocation priority (Ant
   assert.equal(topRes.projectId, 'proj-top-243',
     'resolveHomeProjectScope must resolve project from top-level router.pendingBuiltLocation');
 
-  // 2) Top-level router.pendingBuiltLocation still works even when router.state is undefined/null
   win.__TSR_ROUTER__ = {
     pendingBuiltLocation: { pathname: '/', search: { section: '"proj-no-state"' } }
   };
@@ -5479,8 +5257,6 @@ test('Round 2 Bug 1: top-level __TSR_ROUTER__.pendingBuiltLocation priority (Ant
     'proj-no-state'
   );
 
-  // 3) Top-level router.pendingBuiltLocation pointing to /c/<uuid> updates getLiveRouterLocation immediately
-  //    while readLiveRouterHomeProject skips the conversation pathname and preserves state.location home project
   const targetUuid = '24300001-1111-4222-8333-444444444444';
   win.__TSR_ROUTER__ = {
     pendingBuiltLocation: { pathname: `/c/${targetUuid}`, search: {} },
@@ -5505,7 +5281,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   const deletes = [];
   let fakeNow = 1799100000000;
 
-  // Start in conversation /c/<uuidB> with a saved draft + an unflushed newer edit
   const convB = makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': uuidB });
   const compB = makeEl('div', { class: 'surface-composer' });
   const edB = makeEl('div', { 'data-lexical-editor': 'true', contenteditable: 'true' });
@@ -5537,7 +5312,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
 
   edB.textContent = 'Saved draft in B (unsaved latest edit)';
   doc.fire('input', { target: edB });
-  // Intentionally do NOT flush yet; switch directly to a new .agy-home editor C in scopePending transition!
   convB.remove();
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   const homeC = makeEl('div', { class: 'agy-home' });
@@ -5562,7 +5336,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)',
     'switching from uuidB to pending home editor C must safely flush outgoing uuidB draft');
 
-  // 1) Backspace / Delete / empty input on C during scopePending must NEVER delete uuidB
   doc.fire('keydown', { key: 'Backspace', target: edC });
   doc.fire('keydown', { key: 'Delete', target: edC });
   edC.textContent = '';
@@ -5571,14 +5344,12 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(deletes.includes(uuidB), false, 'Backspace/Delete/empty input during scopePending must NEVER delete previous uuidB');
   assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
 
-  // 2) Typing + Enter / form submit / send button click on C during scopePending must NEVER mark pendingSend on uuidB
   edC.textContent = 'Draft typed while C is pending';
   doc.fire('input', { target: edC });
   doc.fire('keydown', { key: 'Enter', target: edC });
   doc.fire('submit', { target: formC });
   sendBtnC.click();
 
-  // 3) Pasting a file into C during scopePending must NEVER upload against uuidB
   const fakeFile = {
     name: 'note.png',
     size: 4,
@@ -5594,7 +5365,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
   chipC.remove();
 
-  // 4) Once URL settles to ?project=proj-C, buffered text in C saves cleanly to draft:new:proj-C
   win.location = { pathname: '/', search: '?project=proj-C' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 80));
@@ -5603,7 +5373,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(disk.get('draft:new:proj-C')?.text, 'Draft typed while C is pending');
   assert.equal(disk.get(uuidB)?.text, 'Saved draft in B (unsaved latest edit)');
 
-  // 5) Same-editor pending transition (L4): switch standalone -> project while URL lags behind
   trigC.setAttribute('data-project-selection', 'standalone');
   win.location = { pathname: '/', search: '?project=outside-of-project' };
   ctrl.syncScope();
@@ -5611,8 +5380,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:outside-of-project');
   assert.equal(disk.get('draft:new:outside-of-project')?.text, 'Draft typed while C is pending');
 
-  // Trigger becomes project while URL is still outside-of-project -> same editor keeps activeScopeKey for L4,
-  // yet Backspace/Enter/submit/click/files during scopePending MUST NOT mutate/delete outside-of-project!
   trigC.setAttribute('data-project-selection', 'project');
   ctrl.syncScope();
   assert.equal(ctrl.getStatus().scopePending, true);
@@ -5626,7 +5393,6 @@ test('Round 2 Bug 2: scopePending isolates new editor from stale activeScopeKey 
   assert.equal(fileUploads.length, 0, 'same-editor scopePending must block file uploads');
   assert.equal(disk.get('draft:new:outside-of-project')?.text, 'Draft typed while C is pending');
 
-  // Settle URL to proj-D -> L4 retarget succeeds seamlessly!
   win.location = { pathname: '/', search: '?project=proj-D' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 30));
@@ -5643,7 +5409,6 @@ test('Round 2 Bug 3: applyScopePendingFallback always settles out of pending aft
   const disk = new Map();
   let fakeNow = 1799200000000;
 
-  // Case A: icon-only / empty trigger label + stale conflicting ?project=outside-of-project
   const home = makeEl('div', { class: 'agy-home' });
   const trigger = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
   trigger.textContent = '';
@@ -5690,7 +5455,6 @@ test('Round 2 Bug 3: applyScopePendingFallback always settles out of pending aft
   assert.equal(disk.get('draft:new:project-unscoped')?.text, 'Typed with icon-only trigger and conflicting URL');
   assert.equal(disk.has('draft:new:outside-of-project'), false);
 
-  // Subsequent real projectId migrates seamlessly from project-unscoped via L4
   win.location = { pathname: '/', search: '?project=proj-settled-real' };
   ctrl.syncScope();
   await new Promise(r => setTimeout(r, 30));
@@ -5698,7 +5462,6 @@ test('Round 2 Bug 3: applyScopePendingFallback always settles out of pending aft
   assert.equal(disk.get('draft:new:proj-settled-real')?.text, 'Typed with icon-only trigger and conflicting URL');
   assert.equal(disk.has('draft:new:project-unscoped'), false);
 
-  // Case B: generic trigger label ("Default" / "Project", filtered by GENERIC_PROJECT_TRIGGER_LABEL_RE) + conflictWithNonProject
   home.remove();
   const home2 = makeEl('div', { class: 'agy-home' });
   const trigger2 = makeEl('button', { 'data-testid': 'project-selector-trigger', 'data-project-selection': 'project' });
@@ -5737,7 +5500,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
     uiPreferences: { composerDraftPolicy: { includeAttachments: true, autoSaveSeconds: 15, maxAgeDays: 7, maxEntries: 40, maxMiB: 256 } }
   }, storeOpts);
 
-  // Build a multi-chunk (>1 MiB) PNG attachment so migration exercises beginAttachment -> appendAttachment x2 -> finishAttachment
   const chunkSize = 1024 * 1024;
   const bigPng = new Uint8Array(chunkSize + 64);
   bigPng.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
@@ -5777,7 +5539,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
     assert.equal(fin.ok, true);
   };
 
-  // === Part 4A-1: Concurrent typing during multi-chunk L4 attachment migration ===
   seedLarge('draft:new:proj-mc-src', 'Initial text before retarget');
   const { doc, win, makeEl } = createMiniDom();
   const storage = createMemoryStorage();
@@ -5831,12 +5592,10 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   ctrl.start();
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-mc-src');
 
-  // Switch proj-mc-src -> proj-mc-dst to launch async multi-chunk migration
   win.location = { pathname: '/', search: '?project=proj-mc-dst' };
   ctrl.syncScope();
   await secondChunkPaused;
 
-  // User keeps typing in proj-mc-dst while chunk 2 is in flight -> debounce flushes newer updatedAt into cache[safeNext]
   fakeNow += 500;
   ed.textContent = 'Initial text before retarget + typed while copying chunks';
   doc.fire('input', { target: ed });
@@ -5845,7 +5604,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   assert.equal(cachedMidCopy?.text, 'Initial text before retarget + typed while copying chunks');
   const newerCachedAt = cachedMidCopy.updatedAt;
 
-  // Now release chunk 2 and let migration finish
   releaseSecondChunk();
   await new Promise(r => setTimeout(r, 120));
 
@@ -5861,7 +5619,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   assert.equal(dstDisk.draft?.files?.length, 1);
   assert.equal(srcDisk.draft, null, 'previous scope must be deleted after migration completes');
 
-  // === Part 4A-2: User submits safeNext BEFORE async multi-chunk migration finishes -> must abort & discard cleanly ===
   seedLarge('draft:new:proj-sub-src', 'Prompt submitted mid-migration');
   let releaseSubChunk;
   let subChunkPausedResolve;
@@ -5910,12 +5667,10 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   sEd.textContent = 'Prompt submitted mid-migration';
   sCtrl.start();
 
-  // Retarget proj-sub-src -> proj-sub-dst
   sWin.location = { pathname: '/', search: '?project=proj-sub-dst' };
   sCtrl.syncScope();
   await subChunkPaused;
 
-  // User presses Enter and submits proj-sub-dst -> host navigates to /c/<uuid> with fresh empty editor!
   sDoc.fire('keydown', { key: 'Enter', target: sEd });
   sHome.remove();
   const subUuid = '44440001-1111-4222-8333-444444444444';
@@ -5929,7 +5684,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   sDoc.activeElement = sConvEd;
   sCtrl.syncScope();
 
-  // Release migration chunk -> must abort, cancel temp upload, never write back to cache[safeNext] or disk!
   releaseSubChunk();
   await new Promise(r => setTimeout(r, 120));
 
@@ -5944,7 +5698,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
   assert.equal(subFileActions.includes('finishAttachment'), false, 'aborted chunked upload must never call finishAttachment');
   sConv.remove();
 
-  // === Part 4B: isConversationNavTarget excludes sidebar utility/header/card/popover controls while keeping explicit nav ===
   const { doc: nDoc, win: nWin, makeEl: nMake } = createMiniDom();
   const nDisk = new Map();
   const sidebar = nMake('aside', { class: 'bg-sidebar' });
@@ -5997,7 +5750,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
     return { h, e };
   };
 
-  // Clicking non-nav sidebar controls right after Enter must NOT cancel draft:new:* pendingSend
   const navHome1 = makeNavHome('proj-non-nav');
   nCtrl.start();
   navHome1.e.textContent = 'Sent prompt followed by clicking sidebar utility controls';
@@ -6024,7 +5776,6 @@ test('Round 2 Bug 4: migrateRetargetedDraftWithFiles preserves concurrent typing
     'clicking sidebar project-header/project-card/aria-expanded/aria-haspopup/filter/search controls must NOT cancel pendingSend');
   nConv1.remove();
 
-  // Explicit nav targets (new-conversation-button inside project-card, and a[href] even with aria-expanded) MUST cancel pendingSend
   for (const [idx, explicitTarget] of [[1, projCardNewChatBtn], [2, explicitHrefExpanded]]) {
     const pid = `proj-explicit-${idx}`;
     const nh = makeNavHome(pid);
@@ -6097,7 +5848,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   });
   t.after(() => ctrl.dispose());
 
-  // 1) Draft & submit from home -> Frame 1 optimistically confirms on new distinct empty /c/<uuid> editor
   const home1 = mountHome('proj-late-rb');
   ctrl.start();
   const promptText = 'Prompt that optimistically confirms then rolls back 800ms later on network error';
@@ -6106,7 +5856,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   ctrl.flushPendingDraft();
   assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText);
 
-  // Press Enter while home1 editor still holds text (simulate keep-alive non-empty outgoing + distinct empty new conv editor)
   doc.fire('keydown', { key: 'Enter', target: home1.ed });
   const convUuid = '66660001-1111-4222-8333-444444444444';
   win.location = { pathname: `/c/${convUuid}`, search: '' };
@@ -6118,7 +5867,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   doc.body.appendChild(convView);
   doc.activeElement = convEd;
 
-  // Frame 1: syncScope -> startInFlightNewChatSend -> newDistinctEditorEmpty IMMEDIATELY confirms optimistically!
   ctrl.syncScope({ editorEl: convEd });
   await new Promise(r => setTimeout(r, 20));
   assert.equal(ctrl.getStatus().activeScopeKey, convUuid);
@@ -6128,16 +5876,14 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
     'optimistic confirmation deletes draft:new:proj-late-rb and records submitted fingerprint');
   home1.h.remove();
 
-  // 2) 800ms later: network failure triggers host rollback() back to /?project=proj-late-rb
-  //    and Lexical restoreInput() populates the home editor programmatically WITHOUT firing any DOM input event!
   fakeNow += 800;
   convView.remove();
   observedTargets.length = 0;
   const homeRb = mountHome('proj-late-rb');
-  homeRb.ed.textContent = promptText; // programmatic Lexical restoreInput() -> NO input event!
+  homeRb.ed.textContent = promptText;
 
   ctrl.syncScope({ editorEl: homeRb.ed });
-  await new Promise(r => setTimeout(r, 85)); // allow debounceMs (min 50ms) to commit save
+  await new Promise(r => setTimeout(r, 85));
 
   assert.equal(ctrl.getStatus().activeScopeKey, 'draft:new:proj-late-rb');
   assert.ok(observedTargets.some(o => !o.disconnected && (o.target === homeRb.cp || o.target === homeRb.ed)),
@@ -6145,7 +5891,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText,
     'late rollback without any DOM input event must re-save the restored prompt so it survives a crash');
 
-  // 3) Verify submitted fingerprint was unmarked: simulate crash/reopen with empty home editor -> recovery banner MUST appear!
   homeRb.h.remove();
   const homeAfterCrash = mountHome('proj-late-rb');
   ctrl.syncScope({ editorEl: homeAfterCrash.ed });
@@ -6155,7 +5900,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   assert.equal(disk.get('draft:new:proj-late-rb')?.text, promptText,
     'late-rolled-back draft must NOT be falsely deleted as recently submitted on next recovery check');
 
-  // 4) Also verify delayed 1-frame Lexical restoreInput() (navigates to empty home first, populates 40ms later with no input event)
   homeAfterCrash.h.remove();
   const home2 = mountHome('proj-late-rb-async');
   const prompt2 = 'Prompt restored one frame after rollback navigation';
@@ -6178,7 +5922,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   await new Promise(r => setTimeout(r, 20));
   assert.equal(disk.has('draft:new:proj-late-rb-async'), false);
 
-  // Host navigates back to empty home first, then populates editor 40ms later with no input event
   fakeNow += 600;
   conv2.remove();
   const homeRb2 = mountHome('proj-late-rb-async');
@@ -6191,7 +5934,6 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
     'delayed programmatic restoreInput() shortly after UUID->home rollback must also be protected');
   homeRb2.h.remove();
 
-  // 5) Cross-frame scopePending late rollback: UUID -> pending home (URL still outside-of-project) -> settles to proj-late-rb-pending
   const home3 = mountHome('proj-late-rb-pending');
   const prompt3 = 'Prompt rolled back through a scopePending transition frame';
   ctrl.syncScope({ editorEl: home3.ed });
@@ -6216,7 +5958,7 @@ test('Round 2 Bug 5: late host rollback after optimistic inFlightNewChatSend con
   fakeNow += 700;
   conv3.remove();
   const homeRb3 = mountHome('outside-of-project');
-  homeRb3.ed.textContent = prompt3; // programmatic restoreInput() while URL transiently conflicts
+  homeRb3.ed.textContent = prompt3;
   ctrl.syncScope({ editorEl: homeRb3.ed });
   assert.equal(ctrl.getStatus().scopePending, true);
   win.location = { pathname: '/', search: '?project=proj-late-rb-pending' };

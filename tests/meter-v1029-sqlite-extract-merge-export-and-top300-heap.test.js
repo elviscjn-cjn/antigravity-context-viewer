@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 8 沙箱单测：
- * 1. SQLite 索引列提取修复 stepIndex Number(null)===0 误落库为 0 及 timestamp 回退链短路漏洞.
- * 2. 外部 JSON 同步入 SQLite 时支持未归属记录平滑升级为已归属（同步更新置信度并清理 unattributedReason）.
- * 3. exportSqliteLedgerToJsonSync 支持 includeColdArchive: true 的 O(1) 流式热+冷去重合并导出.
- * 4. collectTokenHistoryAsync 固定容量 Top-300 最小堆（严格等价全排序）、大写 CLI/IDE 归一化、
- *    isPriced+costUSD:null 重算与 speedMissingCallBuckets 大小写账号/来源防分裂.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -78,7 +69,6 @@ test('切片8-1: SQLite 落库免疫 stepIndex null/空串/false 变 0，且 tim
     });
     assert.equal(res.ok, true);
 
-    // 直接核对 SQLite 索引列：step_index 只有真实 step 0 为 0，其余全部为 NULL；timestamp 均为正毫秒
     const db = new DatabaseSync(storage.getPricingLedgerSqlitePath(ledgerPath), { readOnly: true });
     try {
       const rows = db.prepare('SELECT call_key, step_index, timestamp FROM calls ORDER BY call_key').all();
@@ -94,7 +84,6 @@ test('切片8-1: SQLite 落库免疫 stepIndex null/空串/false 变 0，且 tim
       db.close();
     }
 
-    // 通过 lookupSqliteLedgerCallsSync 按 (cid, stepIndex=0) 查询，只能命中 c_step0_real，绝不误拉 null/空/false
     const lookup = storage.lookupSqliteLedgerCallsSync(ledgerPath, {
       cascadeStepPairs: [{ cascadeIdLower: cid, stepIndex: 0 }]
     });
@@ -116,7 +105,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
     const oldMs = Date.parse('2026-01-10T10:00:00Z');
     const hotMs = Date.parse('2026-12-14T10:00:00Z');
 
-    // 先写初始 JSON 并迁移到 SQLite（含 1 条老记录与 1 条未归属热记录）
     fs.writeFileSync(ledgerPath, JSON.stringify({
       version: '1.0.0',
       updatedAt: '2026-12-14T10:00:00Z',
@@ -149,7 +137,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
     const mig = storage.ensureSqliteLedgerMigratedSync(ledgerPath, { force: true });
     assert.equal(mig.ok, true);
 
-    // 外部 JSON 写入对 c_hot_upgrade 的归属修复（升级为 explicit_account_email + scopeA）
     fs.writeFileSync(ledgerPath, JSON.stringify({
       version: '1.0.0',
       updatedAt: '2026-12-14T10:05:00Z',
@@ -169,7 +156,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
         }
       }
     }));
-    // 确保文件 mtime 推进以触发 syncExternalJsonIntoSqliteDb
     const futureTime = new Date(Date.now() + 3000);
     fs.utimesSync(ledgerPath, futureTime, futureTime);
 
@@ -181,7 +167,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
     assert.equal(upgraded.accountAttributionConfidence, 'explicit_account_email', '外部归属修复必须覆盖旧的 unattributed 置信度');
     assert.equal(Object.prototype.hasOwnProperty.call(upgraded, 'unattributedReason'), false, '升级为已归属后必须清除过时的 unattributedReason');
 
-    // 执行冷归档：把 c_old 迁入冷库，热库只留 c_hot_upgrade
     const arch = storage.archiveOldSqliteLedgerCallsSync(ledgerPath, {
       retentionDays: 90,
       nowMs: Date.parse('2026-12-14T12:00:00Z')
@@ -189,7 +174,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
     assert.equal(arch.ok, true);
     assert.equal(arch.archivedCount, 1);
 
-    // 1. 默认导出仅含热库（向后兼容）
     const expHot = storage.exportSqliteLedgerToJsonSync(ledgerPath, exportHotOnlyPath);
     assert.equal(expHot.ok, true);
     assert.equal(expHot.hotWritten, 1);
@@ -198,7 +182,6 @@ test('切片8-2: 外部 JSON 同步升级未归属记录并清理 unattributedRe
     const hotJson = JSON.parse(fs.readFileSync(exportHotOnlyPath, 'utf8'));
     assert.deepEqual(Object.keys(hotJson.calls), ['c_hot_upgrade']);
 
-    // 2. 开启 includeColdArchive: true 流式导出热+冷全集
     const expAll = storage.exportSqliteLedgerToJsonSync(ledgerPath, exportAllPath, { includeColdArchive: true });
     assert.equal(expAll.ok, true);
     assert.equal(expAll.hotWritten, 1);
@@ -227,9 +210,7 @@ test('切片8-3: 大账本 Top-300 最小堆精确排序、大写 CLI/IDE 归一
     const todayKey = collector.formatLocalDateKey(new Date(baseMs));
     const calls = {};
 
-    // 构造 420 条乱序时间戳调用，检验 Top-300 最小堆精准选出最新 300 条且严格降序
     for (let i = 0; i < 420; i++) {
-      // 打乱插入顺序（质数步长置换）
       const idx = (i * 197 + 13) % 420;
       const callId = `c_${String(idx).padStart(4, '0')}`;
       const ts = baseMs + idx * 1000;
@@ -253,7 +234,6 @@ test('切片8-3: 大账本 Top-300 最小堆精确排序、大写 CLI/IDE 归一
         accountScopeKey: idx % 2 === 0 ? scopeUpper : scopeLower,
         accountAttributionConfidence: 'explicit_account_email',
         attributionRepairVersion: 'elv89-v3',
-        // 故意注入脏状态：isPriced=true 但 costUSD=null，验证重算而非输出 $0
         ...(isTopNewest ? { isPriced: true, costUSD: null } : {})
       };
     }
@@ -270,7 +250,6 @@ test('切片8-3: 大账本 Top-300 最小堆精确排序、大写 CLI/IDE 归一
       readOnly: true
     });
 
-    // 1. Top-300 最小堆必须精确保留最新 300 条 (idx 419 递减到 120)
     assert.equal(history.recentRequestLogs.length, 300);
     assert.equal(history.recentRequestLogs[0].callId, 'c_0419');
     assert.equal(history.recentRequestLogs[1].callId, 'c_0418');
@@ -282,7 +261,6 @@ test('切片8-3: 大账本 Top-300 最小堆精确排序、大写 CLI/IDE 归一
       );
     }
 
-    // 2. 大写 CLI/IDE 必须正确归一化，且 isPriced:true + costUSD:null 必须重算为正美元费用
     const newest = history.recentRequestLogs[0];
     const second = history.recentRequestLogs[1];
     assert.equal(newest.source, 'cli', '大写 CLI 必须归一为 cli');
@@ -290,7 +268,6 @@ test('切片8-3: 大账本 Top-300 最小堆精确排序、大写 CLI/IDE 归一
     assert.equal(newest.isPriced, true);
     assert.ok(newest.costUSD > 0, 'isPriced:true 但 costUSD:null 必须重新按价目计算正费用');
 
-    // 3. speedMissingCallBuckets 合并大小写混杂 accountScopeKey 与 CLI/cli，CLI 仅 1 个桶（419 条: idx 419 + 所有偶数除了 418 为 IDE，共 419 条 CLI + 1 条 IDE）
     const cliBuckets = history.speedMissingCallBuckets.filter((b) => b.source === 'cli');
     assert.equal(cliBuckets.length, 1, '大小写混杂的 accountScopeKey 与 CLI/cli 必须合并为单个 speedMissingCallBucket');
     assert.equal(cliBuckets[0].accountScopeKey, scopeLower);

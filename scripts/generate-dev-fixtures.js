@@ -1,16 +1,5 @@
 #!/usr/bin/env node
 'use strict';
-/**
- * Zero-footprint developer verification corpus generator (#11).
- *
- * Outputs realistic local test fixtures to `.gitignore`-ignored `test-fixtures/dev-corpus/`
- * (or a caller-supplied `--out <dir>`). Zero bytes are bundled into the renderer or release ASAR.
- *
- * Usage:
- *   node scripts/generate-dev-fixtures.js [--out <dir>] [--clean] [--remove]
- *   --clean  : wipe output directory before regenerating fresh fixtures
- *   --remove : delete output directory completely without regenerating (alias: --purge)
- */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -98,7 +87,6 @@ function assertSafeOutDir(targetDir) {
   return target;
 }
 
-// Precomputed IEEE CRC32 table for valid PNG chunks (zero external deps)
 const CRC_TABLE = (() => {
   const tbl = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -130,8 +118,8 @@ function makeSolidGradientPng(width, height, rgbA, rgbB) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB truecolor
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -139,7 +127,7 @@ function makeSolidGradientPng(width, height, rgbA, rgbB) {
   const raw = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
     const rowOff = y * stride;
-    raw[rowOff] = 0; // filter none
+    raw[rowOff] = 0;
     const ty = height > 1 ? y / (height - 1) : 0;
     for (let x = 0; x < width; x++) {
       const tx = width > 1 ? x / (width - 1) : 0;
@@ -160,22 +148,20 @@ function makeSolidGradientPng(width, height, rgbA, rgbB) {
 }
 
 function makeAnimatedGif2Frame() {
-  // Valid 2-frame 4x4 GIF89a with NETSCAPE2.0 looping extension
   return Buffer.from(
-    '47494638396104000400910000' // Header + LSD 4x4, GCT 4 colors
-    + '1d4ed810b981f59e0bffffff' // Palette: blue, emerald, amber, white
-    + '21ff0b4e45545343415045322e300301000000' // NETSCAPE2.0 loop forever
-    + '21f904041e000000' // GCE frame 1 (300ms)
-    + '2c0000000004000400000205848fa9cbd000' // Image 1
-    + '21f904041e000000' // GCE frame 2 (300ms)
-    + '2c00000000040004000002058c8fa9cbd000' // Image 2
+    '47494638396104000400910000'
+    + '1d4ed810b981f59e0bffffff'
+    + '21ff0b4e45545343415045322e300301000000'
+    + '21f904041e000000'
+    + '2c0000000004000400000205848fa9cbd000'
+    + '21f904041e000000'
+    + '2c00000000040004000002058c8fa9cbd000'
     + '3b',
     'hex'
   );
 }
 
 function makeMinimalWebmHeader() {
-  // Valid EBML + DocType="webm" container header for magic-byte & unsupported/metadata testing
   return Buffer.from(
     '1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810242858102',
     'hex'
@@ -300,12 +286,10 @@ function generateDevFixtures(options = {}) {
     });
   };
 
-  // 1. HTML fixtures (#3, #4, #5)
   put(path.join(htmlDir, 'normal-showcase.html'), makeNormalShowcaseHtml());
   put(path.join(htmlDir, 'large-spa-1mb.html'), makeLargeSpaHtml(1180000));
   put(path.join(htmlDir, 'minified-single-line.html'), makeMinifiedSingleLineHtml(42000));
 
-  // 2. Valid + corrupt + unsupported media fixtures (#6, #9, #10)
   put(path.join(mediaDir, '01_landscape.png'), makeSolidGradientPng(640, 400, [29, 78, 216], [14, 165, 233]));
   put(path.join(mediaDir, '02_chart.png'), makeSolidGradientPng(640, 400, [16, 185, 129], [5, 150, 105]));
   put(path.join(mediaDir, '03_square.png'), makeSolidGradientPng(480, 480, [124, 58, 237], [219, 39, 119]));
@@ -317,7 +301,6 @@ function generateDevFixtures(options = {}) {
   put(path.join(mediaDir, '09_portrait_c.png'), makeSolidGradientPng(300, 420, [67, 56, 202], [99, 102, 241]));
   put(path.join(mediaDir, '10_portrait_d.png'), makeSolidGradientPng(300, 490, [190, 24, 93], [244, 63, 94]));
   put(path.join(mediaDir, '11_portrait_e.png'), makeSolidGradientPng(300, 450, [30, 64, 175], [59, 130, 246]));
-  // Additional portrait + landscape cards for long-gallery zero-CLS scroll stress verification
   put(path.join(mediaDir, '12_scroll_a.png'), makeSolidGradientPng(480, 320, [14, 116, 144], [56, 189, 248]));
   put(path.join(mediaDir, '13_scroll_b.png'), makeSolidGradientPng(480, 320, [109, 40, 217], [167, 139, 250]));
   put(path.join(mediaDir, '14_scroll_c.png'), makeSolidGradientPng(480, 320, [21, 128, 61], [74, 222, 128]));
@@ -325,7 +308,6 @@ function generateDevFixtures(options = {}) {
   put(path.join(mediaDir, 'corrupt_bad_magic.png'), Buffer.from('NOT A REAL PNG HEADER — CORRUPT FIXTURE\n', 'utf8'));
   put(path.join(mediaDir, 'unsupported_raw.psd'), Buffer.from('8BPS\x00\x01\x00\x00\x00\x00\x00\x00\x00\x03', 'binary'));
 
-  // 3. Native passthrough fixtures (.md / .pdf / .bin)
   put(path.join(nativeDir, 'sample_doc.md'), [
     '# Native Dual-Mode Markdown Sample',
     '',
@@ -340,7 +322,6 @@ function generateDevFixtures(options = {}) {
   put(path.join(nativeDir, 'sample_annotated.pdf'), makeMinimalPdf());
   put(path.join(nativeDir, 'sample_binary.bin'), Buffer.from([0x00, 0x01, 0x02, 0x7f, 0x80, 0xff, 0xde, 0xad, 0xbe, 0xef]));
 
-  // 4. Full 1–11 gallery & feature verification checklist with clickable file:/// URIs
   const u = (sub) => pathToFileURL(path.join(outDir, sub)).href;
   const checklist = [
     '# Developer Verification Corpus (Items 1–11)',

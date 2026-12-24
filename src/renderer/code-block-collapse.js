@@ -1,14 +1,3 @@
-/* global __AG_LOCALIZE_DICT__ */
-/**
- * Antigravity 聊天区超长代码块自动折叠与底部操作栏模块 (code-block-collapse.js)
- *
- * 职责：
- * 1. 检测聊天消息区中的 <pre> 代码块（兼容 Antigravity 原生 .md-code-surface > .code-block > .code-line
- *    行节点结构与标准 Markdown <pre><code> 结构），超过设定行数（默认 12 行）时折叠为紧凑预览。
- * 2. 在代码块底部文档流紧贴挂载操作栏，提供「展开/收起」与「复制」按钮，不与宿主右上角复制按钮重叠。
- * 3. 支持全部 21 种面板语言及阿拉伯语 RTL 布局，观察器限定在聊天消息区并避开输入框与插件面板，
- *    流式输出节流、打字突发退让、窗口隐藏暂停，仅以纯文本执行复制且不改动插件面板或文件查看器。
- */
 (function (rootScope) {
   'use strict';
 
@@ -211,10 +200,6 @@
     return Boolean(node && String(node.tagName || '').toUpperCase() === 'PRE');
   }
 
-  /**
-   * 仅在当前 <pre> 直属子树内查找 .code-block（遇到嵌套 <pre> 立即剪枝，命中 .code-block 后不再深入万行 .code-line），
-   * 既保持 O(1) 热路径速度，又彻底杜绝外层 <pre> 越界接管嵌套子 <pre> 的 .code-block。
-   */
   function getOwnCodeBlocks(preEl) {
     if (!preEl) return [];
     const out = [];
@@ -294,11 +279,6 @@
     return found;
   }
 
-  /**
-   * O(1) 快速检测 <pre> 内部是否嵌套非排除区的子 <pre>：
-   * 浅层递归并在原生 .code-block（首尾皆为 .code-line）处直接剪枝，避免在万行代码块上遍历全部 .code-line；
-   * 仅当触发超深 DOM（depth > 24）时回退至 querySelectorAll('pre')。
-   */
   function hasNestedPre(preEl) {
     if (!preEl) return false;
     let found = false;
@@ -386,9 +366,6 @@
     return blocks.length > 0;
   }
 
-  /**
-   * 零数组分配统计文本有效行数（忽略末尾单个 \n 或 \r\n），专为上万行大代码块设计。
-   */
   function countNewlinesFast(text) {
     const str = String(text || '');
     let end = str.length;
@@ -424,7 +401,6 @@
       }
       if (out.length > 0) return out;
     }
-    // 回退扫描直属 .code-line，遇到嵌套 <pre> 立即剪枝
     const out = [];
     const walk = (node, depth) => {
       if (!node || depth > 20) return;
@@ -444,11 +420,6 @@
     return out;
   }
 
-  /**
-   * 统计 <pre> 代码块的有效行数（热路径绝不触发布局测量）：
-   * 1. 优先 O(1) 读取直属 Antigravity 原生 .code-block 直接子节点数（遇嵌套 <pre> 剪枝隔离）；
-   * 2. 回退至直属 .code-line 或标准 <pre><code> 的零分配换行计数与 WeakMap 文本引用缓存。
-   */
   function countCodeLines(preEl) {
     if (!preEl) return 0;
     const ownBlocks = getOwnCodeBlocks(preEl);
@@ -508,11 +479,6 @@
     return String(lineEl.textContent || '');
   }
 
-  /**
-   * 提取纯代码正文用于底部一键复制（绝不经过 HTML 序列化）：
-   * 1. Antigravity 原生 .code-line 结构按 .line-content 逐行拼接 \n（排除语言标题栏与行号）；
-   * 2. 回退至标准 <code> / <pre> 纯文本内容。
-   */
   function extractCodeText(preEl) {
     if (!preEl) return '';
     const lineNodes = getCodeLineNodes(preEl);
@@ -527,10 +493,6 @@
     return Boolean(node && (node.nodeType === 1 || (node.nodeType == null && typeof node.tagName === 'string')));
   }
 
-  /**
-   * O(1) 轻量快检：直接通过节点 ID、类名与插件自有属性跳过本模块折叠条及插件面板子树，
-   * 避免在 MutationObserver 高频回调入口执行昂贵的 CSS 选择器 closest() 解析。
-   */
   function isFastPluginOwnNode(node) {
     if (!node) return false;
     let cur = isElementLike(node) ? node : node.parentNode;
@@ -573,8 +535,7 @@
   function shouldSkipPre(preEl) {
     if (!preEl || !preEl.parentNode) return true;
     if (isExcludedNode(preEl)) return true;
-    // 跳过包含嵌套子 <pre> 的外层复合容器（如四反引号 Markdown 内嵌 <details> 与多个子代码块），
-    // 由内部各独立子代码块各自折叠，避免外层错误累加子块行数、多挂假折叠条或与内层形成 AND 门锁死。
+
     if (hasNestedPre(preEl)) return true;
     return false;
   }
@@ -759,7 +720,6 @@
             scrollableStyle = /(?:auto|scroll|overlay)/i.test(computedOv);
           } catch { }
         }
-        // 仅对明确可滚动容器再读取 scrollHeight/clientHeight，杜绝沿途普通祖先触发强制回流
         if (scrollableStyle) {
           const hasOverflow = Number(cur.scrollHeight) > Number(cur.clientHeight) + 2;
           if (hasOverflow || typeof cur.scrollTop === 'number') {
@@ -776,11 +736,6 @@
     return null;
   }
 
-  /**
-   * 收起超长代码块时的视口锚定保护：
-   * 在收起前记录代码块与操作栏在滚动视口中的位置，收起后按高度收缩量精确补偿滚动偏移，
-   * 避免阅读位置向上猛跳或脱离当前代码块视野。
-   */
   function anchorViewportOnCollapse(preEl, barEl, applyCollapseFn, win, doc) {
     const canMeasure = Boolean(
       preEl && typeof preEl.getBoundingClientRect === 'function'
@@ -831,7 +786,6 @@
 
     let targetDelta = deltaBar;
     if (preWasAboveFold && Number(afterPreRect.top) - targetDelta < containerTop) {
-      // 确保收起后代码块顶部落在视口顶部舒适位置（留 16px 上边距）
       targetDelta = Number(afterPreRect.top) - (containerTop + 16);
     }
     if (!Number.isFinite(targetDelta) || Math.abs(targetDelta) < 1) {
@@ -966,9 +920,6 @@
       pendingPreQueue.push(preEl);
     }
 
-    /**
-     * 路由变化时立即递增代次并丢弃旧会话未处理的突变队列与切片帧，杜绝为已切走会话耗费 CPU。
-     */
     function discardQueuesForRouteChange(nextHref) {
       routeEpoch += 1;
       if (typeof nextHref === 'string') lastKnownHref = nextHref;
@@ -1171,9 +1122,6 @@
       }
     }
 
-    /**
-     * 只读阶段分析单个 <pre>（零 DOM 写入），返回批处理写入指令或 null。
-     */
     function measureSinglePreReadOnly(preEl, forceUpdate) {
       if (!preEl || !preEl.parentNode) {
         return { op: 'prune', preEl, enhanced: false };
@@ -1241,7 +1189,6 @@
             barMap.delete(preEl);
           }
         }
-        // 硬容量上限保护：防止长运行 90 分钟在超大历史会话中无限积累强引用 barMap 条目
         while (barMap.size > MAX_BAR_MAP_ENTRIES) {
           const oldestEntry = barMap.entries().next().value;
           if (!oldestEntry) break;
@@ -1272,7 +1219,6 @@
         targetPres = typeof scanRoot.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
       }
 
-      // 阶段 1（纯只读 Read Phase）：先集中测量全部候选 <pre>，杜绝循环内读写交错强制回流
       const writeOps = [];
       let enhancedCount = 0;
       for (let i = 0; i < targetPres.length; i += 1) {
@@ -1283,7 +1229,6 @@
         }
       }
 
-      // 阶段 2（纯写入 Write Phase）：一次性集中更新样式、清理离树栏并写入全部折叠条 DOM
       isMutatingOwnDom = true;
       try {
         ensureStyles(doc, prefs.previewLines);
@@ -1340,12 +1285,6 @@
         || pendingPreQueue.length > 0;
     }
 
-    /**
-     * 每帧 <= 6ms 时间切片增量处理器：
-     * 1. 路由变动立即丢弃旧队列；
-     * 2. 先在预算内从增量新增/文本变动节点中筛选候选 <pre> 入队；
-     * 3. 按批读写分离处理 <pre>，预算耗尽立即让出主线程到下一帧。
-     */
     function processQueuedTimeSlice() {
       if (!started || !prefs.enabled) return;
       if (isPageHidden()) {
@@ -1485,7 +1424,6 @@
         });
         return;
       }
-      // 无 requestAnimationFrame 的纯 Node mock 测试环境走时间切片安全推进
       executeQueuedScanBatch();
     }
 
@@ -1557,7 +1495,6 @@
         for (let i = 0; i < mutations.length; i += 1) {
           const m = mutations[i];
           const target = m && m.target;
-          // 回调微任务内严禁执行重型 closest(EXCLUDED_CONTAINER_SELECTOR) 或 querySelectorAll，仅做 O(1) 插件自有过滤并入队
           if (!target || isFastPluginOwnNode(target)) continue;
 
           if (m.type === 'characterData') {
@@ -1582,7 +1519,6 @@
               if (isElementLike(an)) {
                 if (isPreTag(an)) {
                   enqueuePreForSlice(an);
-                  // 同步入队 target 以便时间切片检查是否存在外层嵌套祖先 <pre> 需要自动 detach（Issue #493）
                   if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
                     pendingCharTargets.add(target);
                   }
@@ -1682,7 +1618,6 @@
       if (!prefs.enabled) return;
       needsFullScan = true;
       scheduleScan(false);
-      // React SPA 切换会话后新消息容器可能异步挂载，仅做一次轻量重绑核验并复用时间切片扫描
       const timerId = setTimeout(() => {
         routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
         if (!started || !prefs.enabled || routeEpoch !== epochNow) return;

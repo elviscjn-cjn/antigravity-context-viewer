@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * v1.0.32 真机级无头 Chromium 全场景逐点点击回归单测
- * 彻底覆盖 5 大 Bug 根治断言：
- * 1. Bug 1: 完整工作台 (studio / page) 顶部严贴四界面条下沿（与 44px 宿主标题栏 0px 重叠，“复制交接词”零削头），底边贴齐会话底（原生对话隐藏零露底），四界面条 0px 跳动
- * 2. Bug 2: studio 真正纳入四界面统一状态机，studio <-> 时间线/请求流谱/上下文解剖/对话 双向秒切零卡死零残留，切回对话原位保留 scrollTop 且不破坏原 popover/aux 偏好
- * 3. Bug 3: computeOverviewRequiredMinH 单调不增 + 600/920/1200 全断点 ±16px 迟滞 + scrollbar-gutter: stable + 精确扣除 #fsp-stage 内边距 + RO 乒乓熔断，三档临界宽度切换预设 0 抽搐、核心三视图 0 多余假滚动条
- * 4. Bug 4: 620px 窄分屏下详情抽屉自适应宽度 + 半透明背板遮罩（点空白/Esc 一键关闭），卡片无文字半截硬裁切
- * 5. Bug 5: 单请求 1R 会话趋势图仅单一 R1 标签、请求明细迷你图含水平导轨与紧凑摘要、顶栏按钮统一 6px 圆角与 22px 高度协调排布
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -609,7 +599,6 @@ test('1. 纯函数防抽搐不变量: computeOverviewRequiredMinH 单调不增�
   assert.equal(typeof fspMod.computeOverviewRequiredMinH, 'function');
   assert.equal(typeof fspMod.resolveGrid24WidthBand, 'function');
 
-  // 单调不增校验（严禁 920px 处从 204 反跳到 220）
   let prev = Infinity;
   for (let w = 320; w <= 1600; w += 1) {
     const h = fspMod.computeOverviewRequiredMinH(w);
@@ -621,11 +610,9 @@ test('1. 纯函数防抽搐不变量: computeOverviewRequiredMinH 单调不增�
     '920px 临界断点处所需最小高度严禁反单调暴涨'
   );
 
-  // 1120px 单双排迟滞保护（默认展示高度已提升以防首开 01 概览卡内容裁切）
   assert.equal(fspMod.computeOverviewRequiredMinH(1130, { prevOvTwoRow: true }), 258, '原双排态在 1120+10px 保持双排');
   assert.equal(fspMod.computeOverviewRequiredMinH(1110, { prevOvTwoRow: false }), 254, '原单排态在 1120-10px 保持单排');
 
-  // 600 / 920 / 1200 断点 ±16px 迟滞保护
   assert.equal(fspMod.resolveGrid24WidthBand(610, 'narrow'), 'narrow', '600px 断点右移 10px 保持 narrow');
   assert.equal(fspMod.resolveGrid24WidthBand(590, 'mid'), 'mid', '600px 断点左移 10px 保持 mid');
   assert.equal(fspMod.resolveGrid24WidthBand(930, 'mid'), 'mid', '920px 断点右移 10px 保持 mid');
@@ -720,7 +707,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/c/${mockData.cid}` });
 
-    // 等待渲染器、四界面条与首轮数据挂载就绪
     let bootOk = false;
     let lastBootDiag = null;
     const bootDeadline = Date.now() + 14000;
@@ -753,7 +739,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     }
     assert.equal(bootOk, true, `插件渲染器与四界面条必须成功挂载 (diag=${JSON.stringify(lastBootDiag)}, exceptions=${JSON.stringify(cdp.exceptions)})`);
 
-    // 通过内置测试入口注入 40 条请求会话数据，确保所有卡片、趋势图、请求明细均有高保真真实数据
     await cdp.eval(`(async () => {
       const api = window.__AGContextMeter;
       const d = window.__MOCK_DATA;
@@ -783,7 +768,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await new Promise(r => setTimeout(r, 240));
     })()`);
 
-    // 先把原生对话滚到 scrollTop = 260，并记录进入 studio 前的四界面条位置与标题栏位置
     const beforeStudio = await cdp.eval(`(() => {
       const msg = document.getElementById('conv-messages');
       msg.scrollTop = 260;
@@ -803,7 +787,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(beforeStudio.scrollTop, 260, '初始原生对话滚动位置应为 260');
     assert.ok(beforeStudio.barTop >= beforeStudio.hdrBottom - 1, `进入 studio 前四界面条应在宿主标题栏下方: barTop=${beforeStudio.barTop}, hdrBottom=${beforeStudio.hdrBottom}`);
 
-    // ==================== 场景 1: 点击四界面条「完整工作台」====================
     await cdp.eval(`(async () => {
       document.querySelector('.om-st-tab[data-om-tab="studio"]').click();
       await new Promise(r => setTimeout(r, 620));
@@ -883,10 +866,8 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '01-宽屏完整工作台-全景预设-顶栏零遮挡四界面条置顶对齐.png'));
     }
 
-    // ==================== 场景 2: 宽屏 + 920px + 600px 三档宽度逐一点击预设 0 抽搐 ====================
     const presets = ['panorama', 'triad', 'debug', 'cost_perf'];
 
-    // 2a. 宽屏核心三视图先测一屏稳定无假滚动条、趋势主图 40 根柱饱满非空、12 格副文案零截断与零重复行并截 02
     const triadWideCheck = await cdp.eval(`(async () => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -949,11 +930,10 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '02-宽屏完整工作台-核心三视图预设-一屏稳定零抽搐.png'));
     }
 
-    // 2b. 三种宽度（1440 全宽主区 1200px、临界 920px 主区、临界 600px 主区）下依次切换 4 个预设，验证全 0 抽搐
     const widthPlans = [
       { name: 'wide-1200', auxW: 0 },
-      { name: 'critical-920', auxW: 280 }, // 1440 - 240 - 280 = 920px
-      { name: 'critical-600', auxW: 600 }  // 1440 - 240 - 600 = 600px
+      { name: 'critical-920', auxW: 280 },
+      { name: 'critical-600', auxW: 600 }
     ];
     for (const wp of widthPlans) {
       await cdp.eval(`(async () => {
@@ -985,8 +965,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       }
     }
 
-    // ==================== 场景 3: 620px 窄分屏下打开详情抽屉（遮罩层级清晰零腰斩 + 卡片零纵向裁切） ====================
-    // 1440 - 240 - 580 = 620px 精确分屏窄态
     const narrowCheck = await cdp.eval(`(async () => {
       window.__setAuxSidebarWidth(580);
       window.dispatchEvent(new Event('resize'));
@@ -1053,7 +1031,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '03-分屏窄态620px-打开详情抽屉-遮罩层级清晰零腰斩.png'));
     }
 
-    // 验证点击背板遮罩关闭抽屉 + 再次打开按 Esc 只关抽屉不误关工作台 + 780px 中屏浮层 blur(6px) + 620px 下 Token 与费用卡片无硬裁切
     const drawerDismissCheck = await cdp.eval(`(async () => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const dr = sr.getElementById('fsp-drawer');
@@ -1106,7 +1083,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(drawerDismissCheck.closedByEsc, true, '按 Esc 必须优先关闭详情抽屉且保持完整工作台打开');
     assert.ok(drawerDismissCheck.tokTabsCount >= 2 || drawerDismissCheck.tokBdOverflowY === 'auto', `620px 窄态下 Token 与费用卡片必须启用双标签切换或内部滚动保护: tabs=${drawerDismissCheck.tokTabsCount}, overflowY=${drawerDismissCheck.tokBdOverflowY}`);
 
-    // ==================== 场景 4: 跨会话脏筛选自动清空 + 单请求会话 1R 趋势主副图 X 轴对齐 + 顶栏协调性 ====================
     const singleReqCheck = await cdp.eval(`(async () => {
       window.__setAuxSidebarWidth(0);
       window.dispatchEvent(new Event('resize'));
@@ -1208,7 +1184,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '04-单请求会话1R-趋势与明细优雅空态单标签.png'));
     }
 
-    // ==================== 场景 5: 从完整工作台依次点击 时间线 -> 请求流谱 -> 上下文解剖 -> 对话（零卡死零残留） ====================
     await cdp.eval(`(async () => {
       window.__setDataset('rich');
       const convEl = document.querySelector('[data-testid="conversation-view"]');
@@ -1243,7 +1218,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await new Promise(r => setTimeout(r, 260));
     })()`);
 
-    // 切到时间线 (trace)
     const traceState = await cdp.eval(`(async () => {
       document.querySelector('.om-st-tab[data-om-tab="trace"]').click();
       await new Promise(r => setTimeout(r, 260));
@@ -1275,7 +1249,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '05-从完整工作台秒切到时间线视图-零残留零卡死.png'));
     }
 
-    // 依次点击 请求流谱 -> 上下文解剖 -> 再次进入完整工作台 -> 切回对话
     const roundTrip = await cdp.eval(`(async () => {
       const steps = [];
       for (const tab of ['stream', 'context', 'studio', 'chat']) {
@@ -1323,7 +1296,6 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(roundTrip[3].scrollTop, 260, `切回对话后原生聊天 scrollTop 必须原位保留为 260，实测=${roundTrip[3].scrollTop}`);
     assert.equal(roundTrip[3].panelDockAttr, 'popover', '退出完整工作台后必须恢复用户原有 popover 停靠偏好');
 
-    // ==================== 场景 6: 浅色主题完整工作台核心三视图协调性 ====================
     const lightCheck = await cdp.eval(`(async () => {
       window.__setHostTheme('light');
       window.__AGContextMeter.setThemeModeForTest?.('light');

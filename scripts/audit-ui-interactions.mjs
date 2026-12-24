@@ -1,17 +1,3 @@
-/**
- * 全量可交互元素盘点与自动反馈检查脚本
- *
- * 覆盖全部页面（普通窗口 1280x860 与最大化窗口 1920x1080 双状态）：
- * - 顶栏徽章、主窗五槽位胶囊、会话标签栏（含"…"菜单）、状态胶囊、辅助栏快捷切换、主题三态开关、侧栏账号卡
- * - 对话底部状态栏与回复底部汇总微标
- * - 上下文面板（当前会话 / 速度对比 / 模型设置 / 兜底设置页）
- * - Token 面板（Token 统计含热力图 / 按模型 / API 参考金额 / 实时请求）
- * - 额度面板
- * - 会话内视角（时间线 / 上下文）
- * - 详细上下文全页（含顶部工具栏全按钮、下拉、热力图、排行、会话归档下拉）
- * - 个人用量主页（全部子页：总览 / Token 与热力图 / 缓存记录含刷新+同步价格+排序下拉 等）
- * - 设置 → Context Meter / 压缩进度 / 账号与额度（含全部开关、分段器、下拉、弹窗）
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -719,7 +705,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
 
     const pageReports = {};
 
-    // 1. 顶栏、主窗胶囊、会话标签栏（含"…"菜单）、状态胶囊、侧栏账号、对话底栏
     pageReports['顶栏与会话头/底栏'] = await cdp.evaluate(`(() => {
       const moreBtn = document.querySelector('#ag-om-session-tabs-host .om-st-more-btn') || document.querySelector('.om-st-more-btn');
       if (moreBtn && moreBtn.getAttribute('aria-expanded') !== 'true') moreBtn.click();
@@ -750,7 +735,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       return out;
     })()`);
 
-    // 2. 上下文面板 4 个子页（当前会话 / 速度对比 / 模型设置 / 兜底设置页）
     for (const [subKey, subLabel, btnSel] of [
       ['session', '上下文面板-当前会话', '[data-ctx-tab="session"]'],
       ['speed', '上下文面板-速度对比', '[data-ctx-tab="speed"]'],
@@ -769,7 +753,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       })()`);
     }
 
-    // 3. Token 面板 4 个子视图（Token 统计 / 按模型 / API 参考金额 / 实时请求）
     for (const [viewKey, viewLabel] of [
       ['tokens', 'Token面板-Token统计'],
       ['models', 'Token面板-按模型'],
@@ -791,7 +774,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       })()`);
     }
 
-    // 4. 额度面板（独立居中悬浮窗：扫描完毕后显式关闭，避免遮挡后续全页视图顶部按钮）
     pageReports['额度面板'] = await cdp.evaluate(`(async () => {
       window.__AGContextMeter.showPanel('quota');
       await new Promise(r => setTimeout(r, 90));
@@ -807,7 +789,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       return items;
     })()`);
 
-    // 5. 会话内四视角（时间线 / 上下文）
     for (const [tabId, tabLabel] of [['trace', '会话视角-时间线'], ['context', '会话视角-上下文']]) {
       pageReports[tabLabel] = await cdp.evaluate(`(async () => {
         window.__AGContextMeter?.switchSessionViewTab?.(${JSON.stringify(tabId)});
@@ -818,7 +799,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
     }
     await cdp.evaluate(`(() => { window.__AGContextMeter?.switchSessionViewTab?.('chat'); })()`);
 
-    // 6. 详细上下文全页
     await openDetailedContextFullpage(cdp);
     await new Promise((r) => setTimeout(r, 180));
     pageReports['详细上下文全页'] = await cdp.evaluate(`(() => {
@@ -826,7 +806,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       return pg ? window.__agScanInteractive('详细上下文全页', pg) : [];
     })()`);
 
-    // 7. 个人用量主页（自动遍历全部 [data-om-ph-subtab] 子页，包括缓存记录页）
     await openProfileHomeFullpage(cdp);
     await new Promise((r) => setTimeout(r, 180));
     const phSubtabs = await cdp.evaluate(`(() => {
@@ -848,7 +827,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       })()`);
     }
 
-    // 8. 宿主原生设置弹窗（Context Meter / 压缩进度 / 账号与额度）
     await cdp.evaluate(`(async () => {
       document.getElementById('ag-profile-home-page')?.setAttribute('hidden', '');
       document.getElementById('ag-context-insights-page')?.setAttribute('hidden', '');
@@ -880,10 +858,8 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       })()`);
     }
 
-    // 8.5 全量注入 CSS 完整性检查（含所有 Shadow DOM 的 style，经 CSSStyleSheet.replaceSync 逐段比对规则数）
     const cssIntegrity = await cdp.evaluate(`window.__agAuditCssIntegrity()`);
 
-    // 8.6 设置弹窗三项插件页 hidden 计算样式与逐项点击切换可见性检查
     const settingsNavChecks = await cdp.evaluate(`(async () => {
       const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const allPageIds = [
@@ -953,7 +929,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       return results;
     })()`);
 
-    // 9. 动态自动点击检查（100ms 视觉变化、异步加载态与 3 秒提示、下拉菜单可视无遮挡、热力图不收回、第零部分全项）
     const dynamicChecks = await cdp.evaluate(`(async () => {
       const checks = [];
       const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1164,30 +1139,39 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           record('设置页全部普通开关100ms内切换生效', swFailed.length === 0 && swPass > 0, JSON.stringify({ passed: swPass, failed: swFailed }));
 
           // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页；跳过内层条件折叠面板 hidden 内的触发器）
-          const ddTrig = Array.from(nsRoot.querySelectorAll('.ag-ns-dd-trigger')).find(el => {
+          let ddTrig = null;
+          const allDdCandidates = Array.from(nsRoot.querySelectorAll('.ag-ns-dd-wrap .ag-ns-dd-trigger')).filter(el => {
             if (el.disabled) return false;
-            let p = el.parentElement;
-            while (p && p !== nsRoot) {
-              if (p.hidden && !p.hasAttribute('data-ag-ns-flat-tab') && !p.hasAttribute('data-ag-ns-subpage')) return false;
-              p = p.parentElement;
-            }
-            return true;
-          }) || nsRoot.querySelector('.ag-ns-dd-trigger');
-          if (ddTrig) {
-            const subpageEl = ddTrig.closest('[data-ag-ns-flat-tab], [data-ag-ns-subpage]');
-            const flatTabKey = subpageEl?.getAttribute?.('data-ag-ns-flat-tab') || '';
-            const subpageKey = subpageEl?.getAttribute?.('data-ag-ns-subpage') || '';
-            let openedSubpage = false;
-            if (subpageEl && subpageEl.hidden) {
-              const tabBtn = flatTabKey
-                ? nsRoot.querySelector('[data-ag-ns-flat-trigger="' + flatTabKey + '"]')
-                : (subpageKey ? nsRoot.querySelector('[data-ag-ns-cat="' + subpageKey + '"]') : null);
+            const w = el.closest('.ag-ns-dd-wrap');
+            return Boolean(w && w.getAttribute('data-dd-key') !== 'panelLanguage' && w.querySelector('.ag-ns-dd-menu'));
+          });
+          ddTrig = allDdCandidates.find(el => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 12) || null;
+          let openedSubpage = false;
+          let subpageKey = '';
+          if (!ddTrig) {
+            for (const cand of allDdCandidates) {
+              const subEl = cand.closest('[data-ag-ns-flat-tab], [data-ag-ns-subpage]');
+              const fKey = subEl?.getAttribute?.('data-ag-ns-flat-tab') || '';
+              const sKey = subEl?.getAttribute?.('data-ag-ns-subpage') || '';
+              const flatBtn = fKey ? nsRoot.querySelector('[data-ag-ns-flat-trigger="' + fKey + '"]') : null;
+              const catBtn = sKey ? nsRoot.querySelector('[data-ag-ns-cat="' + sKey + '"]') : null;
+              const tabBtn = (flatBtn && !flatBtn.closest('[hidden]') && flatBtn.getBoundingClientRect().width > 0) ? flatBtn : catBtn;
               if (tabBtn) {
                 tabBtn.click();
                 await sleep(60);
                 openedSubpage = true;
               }
+              if (cand.getBoundingClientRect().width > 20 && cand.getBoundingClientRect().height > 12) {
+                ddTrig = cand;
+                subpageKey = sKey || fKey;
+                break;
+              }
             }
+          } else {
+            const subEl = ddTrig.closest('[data-ag-ns-flat-tab], [data-ag-ns-subpage]');
+            subpageKey = subEl?.getAttribute?.('data-ag-ns-subpage') || subEl?.getAttribute?.('data-ag-ns-flat-tab') || '';
+          }
+          if (ddTrig) {
             ddTrig.click();
             await sleep(50);
             const ddWrap = ddTrig.closest('.ag-ns-dd-wrap');
@@ -1299,7 +1283,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
 
     const realFetchCount = await cdp.evaluate(`window.__agAuditRealFetchCount || 0`);
 
-    // 将 CSS 完整性与设置弹窗导航/hidden 校验一并纳入动态检查总表
     const allDynamicChecks = [
       {
         name: '全量插件注入CSS经CSSStyleSheet.replaceSync解析无丢规则',
@@ -1317,7 +1300,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       ...dynamicChecks
     ];
 
-    // 汇总与去重统计
     const allItems = [];
     const byPage = {};
     for (const [k, list] of Object.entries(pageReports)) {

@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * 实时工作步骤与思考过程汉化全链路测试与真 Chromium 视觉回归验证
- * 覆盖：
- * 1. 技术实体占位锁定 (maskTechnicalTokens / unmaskTechnicalTokens) 与密钥脱敏
- * 2. 三通道免 Key 回退 (Google GTX 微批/单条降级 -> 外部模型 -> CloudCode) 与 L1/L2 缓存
- * 3. GEMINI.md 独立标记块安全写入、与 ANTI-SILENCE-NUDGE 共存与干净移除
- * 4. i18n-runtime.js 2.41.1 作用域兼容与 [data-ag-ws-i18n] 互不覆盖保护
- * 5. 真无头 Chromium (1440x900 @ 2x DPR) 1:1 复刻 12 行工作步骤 + 展开思考 + Markdown 禁区 + 设置开关 UI 与一键无损还原 + 4 张高清截图导出
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -111,9 +101,6 @@ async function waitFor(cdp, expr, timeoutMs = 10000) {
   throw new Error(`Timed out waiting for: ${expr} | exceptions=${JSON.stringify(cdp.exceptions)}`);
 }
 
-// =========================================================================
-// 1. 单元测试：技术实体占位锁定与敏感凭据脱敏
-// =========================================================================
 test('1. maskTechnicalTokens / unmaskTechnicalTokens 精确保护全部技术实体与敏感凭据脱敏', () => {
   const sample =
     'locate 21.06.25.02 video, inspect 21:06:25 launcher.log, fetch LARP_* from #3271/#3836/#3270 in vodka.exe with --headless and `git status`';
@@ -128,7 +115,6 @@ test('1. maskTechnicalTokens / unmaskTechnicalTokens 精确保护全部技术实
   assert.equal(tokens.includes('--headless'), true, '应锁定命令行参数 --headless');
   assert.equal(tokens.includes('`git status`'), true, '应锁定反引号命令 `git status`');
 
-  // 确认锚点格式紧凑无空格且模拟翻译后 100% 精准还原（容忍翻译引擎偶发大小写或空格变化）
   assert.match(maskedText, /ACVTK0X/);
   const simulatedTranslated = maskedText
     .replace('locate', '定位')
@@ -144,7 +130,6 @@ test('1. maskTechnicalTokens / unmaskTechnicalTokens 精确保护全部技术实
     assert.equal(restored.includes(tok), true, `还原后缺失技术实体: ${tok} -> ${restored}`);
   }
 
-  // 密钥脱敏验证
   const secretInput = 'curl -H "Authorization: Bearer abcdef1234567890" with sk-test1234567890abcdef and AIzaSyA1234567890abcdefghijk';
   const redacted = stepTranslator.redactSensitiveSecrets(secretInput);
   assert.equal(redacted.includes('abcdef1234567890'), false);
@@ -153,16 +138,12 @@ test('1. maskTechnicalTokens / unmaskTechnicalTokens 精确保护全部技术实
   assert.equal(redacted.includes('[REDACTED]'), true);
 });
 
-// =========================================================================
-// 2. 单元测试：三通道免 Key 回退 + GTX 批量分隔符/单条降级 + LRU 与磁盘缓存隔离
-// =========================================================================
 test('2. translateWorkStepsBatchAsync：GTX 微批、外部模型回退、LRU 缓存 0 网络二次命中', async () => {
   const isoDir = makeIsolatedDir('ws-cache');
   const cacheFile = path.join(isoDir, 'work-steps-i18n-cache.json');
   stepTranslator.clearWorkStepsTranslationCacheForTest();
 
   try {
-    // 2.1 GTX 批量分隔符翻译
     let gtxCalls = 0;
     const gtxMockFetch = async (urlStr) => {
       gtxCalls++;
@@ -197,7 +178,6 @@ test('2. translateWorkStepsBatchAsync：GTX 微批、外部模型回退、LRU �
     assert.equal(r1.translations[batchInputs[0]].includes('vodka.exe'), true);
     assert.equal(r1.translations[batchInputs[1]].includes('21:06:25'), true);
 
-    // 2.2 LRU 缓存二次命中：0 次网络请求
     const r2 = await stepTranslator.translateWorkStepsBatchAsync(
       { texts: batchInputs, targetLang: 'zh-CN' },
       { fetch: gtxMockFetch, cacheFilePath: cacheFile }
@@ -207,7 +187,6 @@ test('2. translateWorkStepsBatchAsync：GTX 微批、外部模型回退、LRU �
     assert.equal(r2.cacheHits, 2);
     assert.equal(gtxCalls, 1, '缓存命中不得再次发起网络请求');
 
-    // 2.3 GTX 失败 -> 自动无缝回退通道 B（DeepSeek OpenAI 兼容外部模型）
     stepTranslator.clearWorkStepsTranslationCacheForTest();
     let seenExternalUrl = '';
     const fallbackMockFetch = async (urlStr, init) => {
@@ -262,9 +241,6 @@ test('2. translateWorkStepsBatchAsync：GTX 微批、外部模型回退、LRU �
   }
 });
 
-// =========================================================================
-// 3. 单元测试：GEMINI.md 标记块安全读写（与 ANTI-SILENCE-NUDGE 共存 + 干净移除）
-// =========================================================================
 test('3. GEMINI.md 源头中文步骤规则标记块读写、共存与移除（严格隔离临时目录）', async () => {
   const isoDir = makeIsolatedDir('ws-gemini-md');
   const configDir = path.join(isoDir, '.gemini', 'config');
@@ -272,14 +248,12 @@ test('3. GEMINI.md 源头中文步骤规则标记块读写、共存与移除（�
   fs.mkdirSync(configDir, { recursive: true });
 
   try {
-    // 预置用户自定义规则 + ANTI-SILENCE-NUDGE 标记块
     const initialUserRule = `# 我的自定义规则\n- 保持代码简洁.\n\n${rehydrate.ANTI_SILENCE_NUDGE_GEMINI_BLOCK}\n`;
     fs.writeFileSync(geminiMdPath, initialUserRule, 'utf8');
 
     const beforeContent = fs.readFileSync(geminiMdPath, 'utf8');
     assert.equal(beforeContent.includes(rehydrate.GEMINI_MD_BEGIN_MARKER), true);
 
-    // 写入实时工作步骤简体中文规则块
     const syncOn = await rehydrate.syncWorkStepsGeminiRuleAsync({ enabled: true, configDir });
     assert.equal(syncOn.ok, true);
     assert.equal(syncOn.managed, true);
@@ -291,12 +265,10 @@ test('3. GEMINI.md 源头中文步骤规则标记块读写、共存与移除（�
     assert.equal(afterOn.includes(rehydrate.WORK_STEPS_GEMINI_MD_BEGIN_MARKER), true, '应写入 CHINESE-WORK-STEPS 起始标记');
     assert.equal(afterOn.includes(rehydrate.WORK_STEPS_GEMINI_MD_END_MARKER), true, '应写入 CHINESE-WORK-STEPS 结束标记');
 
-    // 幂等重复写入
     const syncOnAgain = await rehydrate.syncWorkStepsGeminiRuleAsync({ enabled: true, configDir });
     assert.equal(syncOnAgain.ok, true);
     assert.equal(syncOnAgain.changed, false, '重复开启应幂等无变化');
 
-    // 关闭移除，验证只删 CHINESE-WORK-STEPS 块且零残留
     const syncOff = await rehydrate.syncWorkStepsGeminiRuleAsync({ enabled: false, configDir });
     assert.equal(syncOff.ok, true);
     assert.equal(syncOff.managed, false);
@@ -308,11 +280,9 @@ test('3. GEMINI.md 源头中文步骤规则标记块读写、共存与移除（�
     assert.equal(afterOff.includes('# 我的自定义规则'), true, '移除后用户自定义规则必须完整保留');
     assert.equal(afterOff.includes(rehydrate.GEMINI_MD_BEGIN_MARKER), true, '移除后 ANTI-SILENCE-NUDGE 块必须完整保留');
 
-    // sanitizeRehydrateRendererOptions 过滤路径注入
     const sanitized = rehydrate.sanitizeRehydrateRendererOptions({ enabled: true, configDir: '/evil/path', geminiMdPath: '/etc/passwd' }, 'work-steps');
     assert.deepEqual(sanitized, { enabled: true });
 
-    // 设置持久化读写测试
     const settingsDir = path.join(isoDir, 'state');
     fs.mkdirSync(settingsDir, { recursive: true });
     assert.equal(getPluginSettings(settingsDir).workStepsTranslateEnabled, true, '默认启用 workStepsTranslateEnabled');
@@ -325,9 +295,6 @@ test('3. GEMINI.md 源头中文步骤规则标记块读写、共存与移除（�
   }
 });
 
-// =========================================================================
-// 4. 单元测试：i18n-runtime.js 2.41.1 作用域识别与 [data-ag-ws-i18n] 冲突保护
-// =========================================================================
 test('4. src/i18n/i18n-runtime.js 兼容 2.41.1 作用域并跳过 [data-ag-ws-i18n] 节点', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
   const mirror = fs.readFileSync(path.join(ROOT, 'i18n', 'i18n-runtime.js'), 'utf8');
@@ -339,11 +306,6 @@ test('4. src/i18n/i18n-runtime.js 兼容 2.41.1 作用域并跳过 [data-ag-ws-i
   assert.equal(src.includes('data-ag-ws-i18n'), true);
 });
 
-// =========================================================================
-// 5. 真无头 Chromium E2E（1440×900, 2x DPR）+ 12 行实机步骤 + 4 张高清截图导出
-// =========================================================================
-// 按原始英文语义动态生成与真实 maskTechnicalTokens 编号完全匹配的模拟 GTX 译文，
-// 既走完完整 mask -> GTX [[ACVSEP]] 分隔打包 -> unmask 全链路，又确保端到端确定性零抖动
 const RAW_SAMPLE_PAIRS = [
   [
     "First, let's check launcher.log around 21:06:25 and inspect whether LARP_DISABLE_CACHE resolves the clothing flicker in vodka.exe.",
@@ -380,7 +342,6 @@ const SAMPLE_TRANSLATION_MAP = (() => {
   for (const [en, zhWithRawTokens] of RAW_SAMPLE_PAIRS) {
     const { maskedText, tokens } = stepTranslator.maskTechnicalTokens(en);
     let zhMasked = zhWithRawTokens;
-    // 将期望中文里的原始技术实体替换为对应 ACVTK*X 锚点，验证真实 unmaskTechnicalTokens 还原能力
     for (let i = 0; i < tokens.length; i++) {
       zhMasked = zhMasked.replace(tokens[i], `ACVTK${i}X`);
     }
@@ -884,7 +845,6 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
   let cdp = null;
 
   try {
-    // 本地 HTTP 测试桥：服务测试页并直接挂载真实 meter-step-translator.js
     server = http.createServer(async (req, res) => {
       if (req.url === '/' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -918,7 +878,6 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
     const port = server.address().port;
     const pageUrl = `http://127.0.0.1:${port}/`;
 
-    // 挑选独立调试端口并严格清空代理环境变量 + 隔离 TEMP/TMP
     const debugPort = await new Promise((resolve) => {
       const s = http.createServer();
       s.listen(0, '127.0.0.1', () => {
@@ -949,7 +908,6 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
       { env: childEnv, stdio: 'ignore', windowsHide: true }
     );
 
-    // 等待 CDP 就绪并连接页面目标
     let targetWs = null;
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline && !targetWs) {
@@ -987,14 +945,12 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
       assert.ok(fs.statSync(targetPath).size > 15000, `截图 ${fileName} 大小异常偏小`);
     };
 
-    // 状态 1：未开启（原始英文基线）
     await cdp.evaluate('window.__e2e.init(false)');
     const beforeSnap = await cdp.evaluate('window.__e2e.getSnapshot()');
     assert.equal(beforeSnap['step-01'], 'Thought for 20s ›');
     assert.equal(beforeSnap['step-12'], 'Working');
     await saveShot('01-before-english-work-steps.png');
 
-    // 状态 2：开启实时工作步骤与思考过程汉化
     await cdp.evaluate('window.__e2e.setEnabled(true)');
     await waitFor(
       cdp,
@@ -1015,7 +971,6 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
     );
 
     const afterSnap = await cdp.evaluate('window.__e2e.getSnapshot()');
-    // 校验 12 行 + 展开思考 + 技术实体 + 图标 + 禁区
     assert.equal(afterSnap['step-01'], '已思考 20 秒 ›');
     assert.equal(afterSnap['thought-para-01'].includes('launcher.log'), true);
     assert.equal(afterSnap['thought-para-01'].includes('21:06:25'), true);
@@ -1048,18 +1003,15 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
     assert.equal(afterSnap['step-11'], '已思考 16 秒 ›');
     assert.equal(afterSnap['step-12'], '工作中');
 
-    // 严格禁区断言：思考折叠块外部的助手 Markdown 正文与代码块 100% 零误伤
     assert.equal(afterSnap['protected-md-p'], beforeSnap['protected-md-p'], '正式 Markdown 回复正文绝不得被误翻译');
     assert.equal(afterSnap['protected-code-block'], beforeSnap['protected-code-block'], '代码块绝不得被误翻译');
 
     await saveShot('02-after-chinese-work-steps-and-thought.png');
 
-    // 状态 3：切换至设置页视图截图（客户端界面语言与品牌卡片 + 实时工作步骤汉化开关）
     await cdp.evaluate('window.__e2e.showSettingsView(true)');
     await new Promise((r) => setTimeout(r, 120));
     await saveShot('03-settings-work-steps-switch-ui.png');
 
-    // 状态 4：点击开关关闭，切回对话视图校验 100% 无损还原原始英文
     const nextState = await cdp.evaluate('window.__e2e.clickSettingsSwitch()');
     assert.equal(nextState, false, '点击已开启开关后应切换为关闭');
     await cdp.evaluate('window.__e2e.showSettingsView(false)');
@@ -1083,7 +1035,6 @@ test('5. 真无头 Chromium E2E：12 行实机步骤 + 展开思考 + Markdown �
       }
     } catch { }
     try { server?.close(); } catch { }
-    // 等待子进程释放文件句柄后再彻底删除隔离目录
     await new Promise((r) => setTimeout(r, 400));
     for (const dir of [isoProfileDir, isoTmpDir]) {
       for (let attempt = 0; attempt < 5; attempt++) {

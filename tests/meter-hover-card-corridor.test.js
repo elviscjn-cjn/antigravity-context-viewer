@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 模块 A 专项回归测试：悬停详情卡片就近贴合锚定 + 凸包安全三角走廊 + 防抢占与防误关状态机
- * 覆盖：
- * 1. 纯数学几何：16px 外扩安全垫、凸包安全三角形走廊（正下方/斜下方）、趋近移动向量判定。
- * 2. 就近贴合锚定：底栏浮卡与回复脚标浮卡紧贴触发元素上方/下方 6px~8px 间隙，打开态 pointer-events: auto。
- * 3. 防抢占防误关铁律：底栏打开浮窗后，真实鼠标沿必经之路穿过上方另一底栏触发器及 .ag-cm-turn-footer 移入浮窗内部，
- *    全程不关闭、不重定位、不被途中触发器抢占（覆盖 280ms 锁定桥与 >300ms 走廊内慢速穿越）。
- * 4. 明确停驻切换：指针移出走廊并在另一触发器持续悬停超过驻留阈值（320ms）后正常切换到新触发器。
- * 5. 彻底离开延时关闭：指针离开触发器、走廊和浮窗后在锁定桥内不闪退，超过延迟阈值后正常关闭。
- * 6. 精简/完整模式一致性 + 昨日同刻纵向柱状图 + 零紫色边框与零禁用词。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -625,9 +614,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
       return Boolean(daily && !daily.hidden && quota && !quota.hidden && tokens && !tokens.hidden && tf);
     })()`, 8000);
 
-    // =========================================================================
-    // 1. 纯数学几何单测：外扩 16px 安全垫 + 凸包安全三角走廊 + 移动趋近向量
-    // =========================================================================
     const geomCheck = await cdp.evaluate(`(() => {
       const fn = window.__AGContextMeter.evaluateHoverCorridorGeometryForTest;
       const cardRect = { left: 400, top: 460, right: 740, bottom: 660, width: 340, height: 200 };
@@ -654,7 +640,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.equal(geomCheck.staleMove.movingToward, false, '超过移动新鲜期静止后 movingToward 必须复位为 false');
     assert.equal(geomCheck.diagMid.inCorridor, true, '斜下方凸包双切点安全三角形必须覆盖斜向路径');
 
-    // 工具函数：采集所有关键触发器与悬浮卡片当前状态及几何
     const snapshotUi = () => cdp.evaluate(`(() => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -705,17 +690,12 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
       };
     })()`);
 
-    // 先把鼠标放到左上角空白处初始化干净状态
     await moveMouse(cdp, 60, 60);
     await sleep(60);
 
-    // =========================================================================
-    // 2. 就近贴合锚定校验（6px~8px 间隙） + 场景 3A：双行底栏穿行不抢占、不关闭、不重定位
-    // =========================================================================
     const initGeom = await snapshotUi();
     assert.ok(initGeom.dailyBtn.top > initGeom.tokensBtn.top, '测试布局中 #csb-group-daily 应位于第一行 #csb-group-tokens 下方形成必经之路');
 
-    // 将真实鼠标移入底栏第二行 #csb-group-daily
     const dailyCx = Math.round((initGeom.dailyBtn.left + initGeom.dailyBtn.right) / 2);
     const dailyCy = Math.round((initGeom.dailyBtn.top + initGeom.dailyBtn.bottom) / 2);
     await moveMouse(cdp, dailyCx, dailyCy);
@@ -732,12 +712,10 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.ok(anchorGap >= 6 && anchorGap <= 8, `底栏浮卡必须就近贴合触发器上方 6px~8px 间隙，实测 gap=${anchorGap}px`);
 
     const lockedRect = openSnap.dailyCard.rect;
-    // 沿从 #csb-group-daily 直达 #csb-card-daily 的路径分步上移，并在途中明确触发位于必经之路上的 #csb-group-tokens（甚至模拟鼠标经过）
     const midY = Math.round((openSnap.dailyBtn.top + lockedRect.bottom) / 2);
     const cardInsideY = Math.round((lockedRect.top + lockedRect.bottom) / 2);
     const cardInsideX = Math.round((lockedRect.left + lockedRect.right) / 2);
 
-    // Step 1: 离开 #csb-group-daily 到达间隙中点，并主动模拟途中另一触发器 #csb-group-tokens 收到 mouseenter（即使坐标落在必经之路上）
     await moveMouse(cdp, dailyCx, midY);
     await cdp.evaluate(`(() => {
       const tBtn = document.getElementById('csb-group-tokens');
@@ -755,7 +733,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
       `穿过途中触发器时浮窗绝不能重定位: before=${JSON.stringify(lockedRect)} after=${JSON.stringify(midSnap.dailyCard.rect)}`
     );
 
-    // Step 2: 途中再经过回复脚标 .ag-cm-turn-footer 派发 pointerenter（坐标在走廊内且朝浮窗靠近），验证跨系统同样绝不抢占
     const nearCardBottomY = lockedRect.bottom + 3;
     await moveMouse(cdp, dailyCx, nearCardBottomY);
     await cdp.evaluate(`(() => {
@@ -773,7 +750,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
       '跨系统扫过触发器时浮窗绝不能重定位'
     );
 
-    // Step 3: 指针真正进入 #csb-card-daily 内部并停留超过 380ms（远超锁定桥），验证稳定保持打开且可点击刷新按钮
     await moveMouse(cdp, cardInsideX, cardInsideY);
     await sleep(380);
     const insideSnap = await snapshotUi();
@@ -782,7 +758,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.equal(insideSnap.tfCard.exists, false);
     assert.equal(insideSnap.corridor.active?.pointerInCard, true, '走廊控制器必须准确识别指针已进入浮窗内部');
 
-    // 点击卡片内部刷新按钮，验证不误关卡片且触发刷新
     const refreshCheck = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
       const btn = sr.querySelector('#csb-card-daily .csb-daily-refresh-btn');
@@ -796,19 +771,13 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.equal(afterRefreshClick.dailyCard.hidden, false, '在悬停浮窗内部点击刷新按钮不得误关卡片');
     assert.ok(afterSyncCount > refreshCheck.beforeSync, `在悬停浮窗内部点击刷新按钮必须真实触发 syncDailyUsageCompare 刷新回调 (before=${refreshCheck.beforeSync}, after=${afterSyncCount})`);
 
-    // =========================================================================
-    // 3B. 长距离慢速穿越（> 320ms）测试：即使移动总耗时超过 280ms 锁定桥，
-    //     只要始终在凸包安全三角走廊内且朝浮窗移动，穿过上方真实 .ag-cm-turn-footer 仍全程不抢占、不关闭、不重定位！
-    // =========================================================================
     await moveMouse(cdp, 60, 60);
     await sleep(420);
     const closedReset = await snapshotUi();
     assert.equal(closedReset.dailyCard.hidden, true, '移至空白区超过延迟阈值后浮卡必须已关闭');
 
-    // 重新在 #csb-group-daily 打开，然后把卡片顶抬模拟输入框高度场景（或验证真实大跨度走廊：在 #csb-group-daily 与卡片之间放入 .ag-cm-turn-footer）
     await moveMouse(cdp, dailyCx, dailyCy);
     await sleep(160);
-    // 模拟极端大跨度：让 .ag-cm-turn-footer 真实位于 #csb-group-daily 和 #csb-card-daily 之间，分 6 步共耗时 360ms 慢速斜线穿越
     const slowCorridorSetup = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
       const card = sr.getElementById('csb-card-daily');
@@ -843,7 +812,7 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
         const px = Math.round(slowCorridorSetup.start.x + (targetX - slowCorridorSetup.start.x) * ratio);
         const py = Math.round(slowCorridorSetup.start.y + (targetY - slowCorridorSetup.start.y) * ratio);
         await moveMouse(cdp, px, py);
-        await sleep(60); // 6 * 60ms = 360ms > 280ms 锁定桥！
+        await sleep(60);
         const stepSnap = await snapshotUi();
         assert.equal(stepSnap.dailyCard.hidden, false, `慢速穿越走廊第 ${i}/${steps} 步（含穿过 .ag-cm-turn-footer）绝不能关闭原浮卡`);
         assert.equal(stepSnap.tfCard.exists, false, `慢速穿越走廊第 ${i}/${steps} 步经过 .ag-cm-turn-footer 绝不能被抢占`);
@@ -864,13 +833,9 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
       })()`);
     }
 
-    // =========================================================================
-    // 4. 移出走廊并在另一触发器持续悬停超过驻留阈值（320ms）-> 正常切换
-    // =========================================================================
     await moveMouse(cdp, 60, 60);
     await sleep(400);
 
-    // 4A: 底栏 #csb-group-speed（最左侧）打开 -> 移出走廊到最右侧 #csb-group-quota
     const g4 = await snapshotUi();
     const speedCx = Math.round((g4.speedBtn.left + g4.speedBtn.right) / 2);
     const speedCy = Math.round((g4.speedBtn.top + g4.speedBtn.bottom) / 2);
@@ -882,20 +847,17 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     let s4 = await snapshotUi();
     assert.equal(s4.corridor.active?.cardId, 'csb-card-speed', '悬停速度项应打开 #csb-card-speed');
 
-    // 离开速度项并直接横移出走廊进入右侧 #csb-group-quota
     await moveMouse(cdp, quotaCx, quotaCy);
     await sleep(100);
     s4 = await snapshotUi();
     assert.equal(s4.corridor.active?.cardId, 'csb-card-speed', '进入另一触发器仅 100ms（< 260ms 且在锁定桥内）不得提前抢占');
     assert.equal(s4.quotaCard.hidden, true, '100ms 时新触发器浮卡尚不得弹出');
 
-    // 继续停驻至总计 320ms（超过 260ms 驻留阈值与 290ms 锁定桥）
     await sleep(240);
     s4 = await snapshotUi();
     assert.equal(s4.quotaCard.hidden, false, `移出走廊并在 #csb-group-quota 持续停驻 340ms 后必须正常切换到新浮卡; speed=${JSON.stringify(g4.speedBtn)} quota=${JSON.stringify(g4.quotaBtn)} corridor=${JSON.stringify(s4.corridor)}`);
     assert.equal(s4.corridor.active?.cardId, 'csb-card-quota');
 
-    // 4B: 跨系统切换 — 从 #csb-group-quota 移出走廊到上方远处的 .ag-cm-turn-footer 持续停驻 340ms
     const tfX = Math.round(g4.tfBadge.left + 40);
     const tfY = Math.round((g4.tfBadge.top + g4.tfBadge.bottom) / 2);
     await moveMouse(cdp, tfX, tfY);
@@ -908,15 +870,11 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     s4b = await snapshotUi();
     assert.equal(s4b.tfCard.exists, true, '移出走廊并在 .ag-cm-turn-footer 停驻 340ms 后必须正常切换到回复脚标浮卡');
     assert.equal(s4b.quotaCard.hidden, true, '切换到回复脚标浮卡后旧底栏浮卡必须自动关闭');
-    await sleep(140); // 等待 130ms 入场平移动画落定后再精确校验间隙
+    await sleep(140);
     s4b = await snapshotUi();
     const tfGap = s4b.tfBadge.top - s4b.tfCard.rect.bottom;
     assert.ok(tfGap >= 6 && tfGap <= 8, `回复脚标浮卡必须紧贴触发器上方 6px~8px 间隙，实测 gap=${tfGap}px`);
 
-    // =========================================================================
-    // 5. 指针彻底移出触发器、走廊和浮窗 -> 锁定桥内不闪退，超时正常延时关闭
-    // =========================================================================
-    // 先移入 #ag-turn-footer-hover-card 内部停留 220ms，验证保持打开
     const tfCardCx = Math.round((s4b.tfCard.rect.left + s4b.tfCard.rect.right) / 2);
     const tfCardCy = Math.round((s4b.tfCard.rect.top + s4b.tfCard.rect.bottom) / 2);
     await moveMouse(cdp, tfCardCx, tfCardCy);
@@ -924,7 +882,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     let s5 = await snapshotUi();
     assert.equal(s5.tfCard.exists, true, '鼠标停留在回复脚标浮卡内部时必须保持打开');
 
-    // 移到远处空白区
     await moveMouse(cdp, 40, 120);
     await sleep(100);
     s5 = await snapshotUi();
@@ -933,7 +890,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     s5 = await snapshotUi();
     assert.equal(s5.tfCard.exists, false, '彻底移出触发器、走廊与浮窗 380ms 后必须正常关闭');
 
-    // 同理验证底栏浮卡从卡片内部彻底移出到空白区后延时关闭
     await moveMouse(cdp, dailyCx, dailyCy);
     await sleep(160);
     const s5dOpen = await snapshotUi();
@@ -949,9 +905,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.equal(s5d.dailyCard.hidden, true, '离开底栏浮卡 380ms 后必须彻底关闭');
     assert.equal(s5d.dailyCard.pointerEvents, 'none', '关闭后 pointer-events 必须恢复为 none 不挡底层交互');
 
-    // =========================================================================
-    // 6. 上方空间不足自动翻转下方 6px~8px + 精简/完整模式一致性 + 柱状图 + 零紫色边框与禁用词
-    // =========================================================================
     const belowPlacementCheck = await cdp.evaluate(`(async () => {
       const btn = document.getElementById('csb-group-tokens');
       const sr = document.getElementById('ag-context-meter-csb-float-host')?.shadowRoot || document.getElementById('ag-context-meter').shadowRoot;
@@ -969,7 +922,6 @@ test('悬停详情卡片安全三角走廊、防抢占铁律、驻留切换与�
     assert.equal(belowPlacementCheck.placement, 'below', '上方空间不足时浮卡必须自动翻转至触发器下方');
     assert.ok(belowPlacementCheck.belowGap >= 6 && belowPlacementCheck.belowGap <= 8, `下方翻转间隙必须在 6px~8px，实测 ${belowPlacementCheck.belowGap}px`);
 
-    // 精简与完整模式下 hoverCardsEnabled 一致性 + 昨日同刻柱状图 + 零紫色边框与禁用词
     const consistencyAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       const sr = document.getElementById('ag-context-meter').shadowRoot;

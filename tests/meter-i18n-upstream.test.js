@@ -104,7 +104,6 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.ok(Object.keys(dict.exact || {}).length >= 6000, '合并后词条应保留独有并合入上游词条');
   assert.ok(Object.keys(dict.coreWords || {}).length >= 100, '应包含上游 coreWords 实词表');
 
-  // 署名与完整 MIT 许可随包文件核查
   const noticeDoc = fs.readFileSync(path.join(ROOT_DIR, 'THIRD_PARTY_NOTICES.md'), 'utf8');
   const readmeRootEn = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
   const readmeZh = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'readme', 'README.zh-CN.md'), 'utf8');
@@ -128,7 +127,6 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
 
   const engine = createI18nEngine(dict);
 
-  // 设置、权限审批、分屏、Side Question、Orchestrator 与思考深度
   assert.equal(engine.translate('Settings'), '设置');
   assert.equal(engine.translate('Project-Specific Settings'), '项目专属设置');
   assert.equal(engine.translate('Runtime permission'), '运行时权限');
@@ -158,7 +156,6 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.equal(engine.translate('Customize Sidebar'), '自定义侧边栏');
   assert.equal(engine.translate('Modified in Workspace'), '已在 Workspace 中修改');
 
-  // 保留 ContextMeter 已有专用译法（兼顾子视图检测）
   assert.equal(engine.translate('Customizations'), '自定义扩展');
   assert.equal(engine.translate('Marketplace'), '插件市场');
   assert.equal(engine.translate('Installed'), '已安装');
@@ -175,7 +172,6 @@ test('性能回归：汉化启动后仅增量监听，不再每 15 秒全树扫�
 
 test('性能回归：页面切换新增的大子树按 6ms 分片翻译，不递归阻塞', () => {
   const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
-  // 工作树的等价实现带预算参数：有预算/扫描号时同步翻译，否则入队按时间片处理
   assert.match(rtSrc, /if \(scanId \|\| budget\) translateElement\(child, scanId, ignoreState, budget\);\s*else enqueueNode\(child\);/);
   assert.match(rtSrc, /getNow\(\) - startMs\) >= 6/);
   assert.doesNotMatch(rtSrc, /pendingNodes\.length < 500/);
@@ -186,7 +182,6 @@ test('Issue #58 物理隔离矩阵: UI 控件与思考药丸汉化，正文/Mark
   const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
   const d = makeMockDom();
 
-  // 正常应被汉化的宿主 UI
   const btnSettings = d.el('button');
   const txtSettings = d.text('Settings');
   btnSettings.appendChild(txtSettings);
@@ -199,7 +194,6 @@ test('Issue #58 物理隔离矩阵: UI 控件与思考药丸汉化，正文/Mark
   const txtTrigger = d.text('Thought for 4s');
   btnTrigger.appendChild(txtTrigger);
 
-  // Issue #58 受保护区：助手正文、Markdown、代码块、用户输入、思考正文、终端、工具输出、ContextMeter 自身
   const wrapProtected = (tag, opts, innerText) => {
     const box = d.el(tag, opts);
     const span = d.el('span');
@@ -280,7 +274,6 @@ test('生命周期闭环: 2.34.0 宿主的开启/关闭/冷启动持久化/卸�
     await builtinAsar.createPackageWithOptions(hostSrcDir, hostAsar, {});
     const cleanOrigSha = sha256File(hostAsar);
 
-    // 1. 开启汉化安装，生成唯一 ASAR
     await install({ path: hostAsar, modules: { chinese: { enabled: true } } });
     const diskOn = inspectDiskModules(hostAsar, { forceRefresh: true });
     assert.equal(diskOn.meterReady, true);
@@ -290,7 +283,6 @@ test('生命周期闭环: 2.34.0 宿主的开启/关闭/冷启动持久化/卸�
     const injectedPreload = builtinAsar.extractFile(hostAsar, 'dist/preload.js').toString('utf8');
     assert.equal(injectedPreload.split(TAGS.CHINESE_START).length - 1, 1, '绝不可注入两套汉化引擎');
 
-    // 2. 模拟冷启动运行注入后 dist/preload.js (enabled: true)
     const runPreloadColdStart = () => {
       const cfgNow = loadModulesConfig({ stateDir });
       const d = makeMockDom();
@@ -352,7 +344,6 @@ test('生命周期闭环: 2.34.0 宿主的开启/关闭/冷启动持久化/卸�
     assert.equal(bootOn.mdText.nodeValue, 'Planning', '开启态冷启动正文中英文保持原样');
     assert.equal(typeof bootOn.exposedApis.contextMeterAPI?.openDashboardBrowser, 'function', 'ContextMeter 面板桥接正常暴露');
 
-    // 3. 在客户端切换关闭汉化并模拟第二次冷启动验证持久化
     const fakeEvt = { senderFrame: { url: 'https://127.0.0.1:42000/' }, sender: { getURL: () => 'https://127.0.0.1:42000/' } };
     const offRes = await handleToggleModule(fakeEvt, 'chinese', false, { language: 'en', asarPath: hostAsar });
     assert.equal(offRes.ok, true);
@@ -363,7 +354,6 @@ test('生命周期闭环: 2.34.0 宿主的开启/关闭/冷启动持久化/卸�
     assert.equal(bootOff.mdText.nodeValue, 'Planning');
     assert.equal(typeof bootOff.exposedApis.contextMeterAPI?.scan, 'function', '关闭汉化后 ContextMeter 面板桥接仍完整可用');
 
-    // 4. 卸载还原逐字节恢复原版 ASAR
     await restore({ path: hostAsar });
     assert.equal(sha256File(hostAsar), cleanOrigSha, '卸载后必须逐字节恢复原版 ASAR');
     const diskRestored = inspectDiskModules(hostAsar, { forceRefresh: true });
@@ -381,7 +371,6 @@ test('性能回归: 3000+ 节点模拟设置弹窗 O(N) 单趟翻译 <50ms 且 p
   const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
   const d = makeMockDom();
 
-  // 构造深层嵌套容器 + 3,200+ 个模拟设置弹窗节点 + Issue #58 受保护正文节点
   const modal = d.el('div', { className: 'agy-dialog settings-modal-container', attrs: { role: 'dialog' } });
   const nav = d.el('div');
   modal.appendChild(nav);
@@ -439,11 +428,9 @@ test('性能回归: 3000+ 节点模拟设置弹窗 O(N) 单趟翻译 <50ms 且 p
     assert.ok(tn.nodeValue === '通用' || tn.nodeValue === '设置', '设置项必须正确汉化');
   }
 
-  // 验证 Issue #58 受保护节点仍严格不翻译
   sandbox.window.__AGY_TRANSLATE_EL__(mdGuard);
   assert.equal(mdText.nodeValue, 'Settings');
 
-  // 验证高频 pointerenter 落在大型容器 (childElementCount > 12) 时直接跳过整树递归
   const origNavChild = d.el('button');
   const untouchedTxt = d.text('Save');
   origNavChild.appendChild(untouchedTxt);
@@ -539,7 +526,6 @@ test('Issue #118 动态流式插入 + PR #81/#90 回归: MutationObserver 增量
   vm.runInNewContext(rtSrc, sandbox);
   assert.equal(typeof sandbox.window.__AGY_I18N_DISPOSE__, 'function', 'PR #90: 必须暴露 __AGY_I18N_DISPOSE__ 清理钩子');
 
-  // 模拟流式对话中 MutationObserver 动态追加 mcp-tool-step 与 assistant 容器
   const dynamicStep = d.el('div', { attrs: { 'data-testid': 'mcp-tool-step' } });
   const spanViewed = d.el('span'); const tViewed = d.text('Viewed'); spanViewed.appendChild(tViewed);
   const spanSearched = d.el('span'); const tSearched = d.text('Searched'); spanSearched.appendChild(tSearched);
@@ -581,7 +567,6 @@ test('Antigravity 2.34.0 虚拟化 Markdown 与气泡属性隔离及非品牌词
     return { width: 60, height: 24, top: 10, left: 20 };
   };
 
-  // Antigravity 2.34.0 真实结构：无 .markdown-body/.prose，使用 data-bubble-side="agent" + data-quotable + data-markdown-root
   const agentBubble = d.el('div', { attrs: { 'data-bubble-side': 'agent', 'data-step-index': '1' } });
   const quotableWrap = d.el('div', { attrs: { 'data-quotable': '' } });
   const mdRoot = d.el('div', { attrs: { 'data-markdown-root': '', 'data-markdown-virtualized': 'true' } });
@@ -594,7 +579,6 @@ test('Antigravity 2.34.0 虚拟化 Markdown 与气泡属性隔离及非品牌词
   quotableWrap.appendChild(mdRoot);
   agentBubble.appendChild(quotableWrap);
 
-  // 用户消息气泡内的操作栏白名单按钮仍应放行汉化
   const userBubble = d.el('div', { attrs: { 'data-bubble-side': 'user' } });
   const userActions = d.el('div', { attrs: { 'data-testid': 'user-message-actions' } });
   const actionBtn = d.el('button');
@@ -724,7 +708,6 @@ test('Issue #118/#58 回归: 表格/标题/正文内英语词组（如 Plane Tra
   assistantBox.appendChild(msgSpan);
   d.body.appendChild(assistantBox);
 
-  // 工具步骤卡片中的 Ran / Analyzed 动作标签应正常翻译
   const toolStep = d.el('div', { attrs: { 'data-testid': 'mcp-tool-step' } });
   const actionSpan = d.el('span'); const tRan = d.text('Ran'); actionSpan.appendChild(tRan);
   const analyzedSpan = d.el('span'); const tAnalyzed = d.text('Analyzed'); analyzedSpan.appendChild(tAnalyzed);
@@ -802,7 +785,6 @@ test('Issue #203 回归：文档路径与拆分路径 DOM 节点绝不被误汉�
   const rootEl = createMockNode('div', {}, body);
   appendChild(body, rootEl);
 
-  // 1. 整串路径：Windows 相对反斜杠路径与 POSIX 前导斜杠路径
   const winPathSpan = createMockNode('span');
   const tWinPath = createText('xx-admin-ui\\apps');
   appendChild(winPathSpan, tWinPath);
@@ -813,7 +795,6 @@ test('Issue #203 回归：文档路径与拆分路径 DOM 节点绝不被误汉�
   appendChild(posixPathSpan, tPosixPath);
   appendChild(rootEl, posixPathSpan);
 
-  // 2. 拆分 DOM 节点路径：<span>xx-admin-ui</span><span>\</span><span>apps</span> 与 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>
   const splitWinWrap = createMockNode('div');
   const sW1 = createMockNode('span'); appendChild(sW1, createText('xx-admin-ui'));
   const sW2 = createMockNode('span'); appendChild(sW2, createText('\\'));
@@ -828,7 +809,6 @@ test('Issue #203 回归：文档路径与拆分路径 DOM 节点绝不被误汉�
   appendChild(splitPosixWrap, sP1); appendChild(splitPosixWrap, sP2); appendChild(splitPosixWrap, sP3);
   appendChild(rootEl, splitPosixWrap);
 
-  // 3. 文件树中孤立全小写目录名（apps / docs）不应被翻译，但大写标题 UI 按钮 Apps / Docs 应正常翻译
   const folderApps = createMockNode('span'); const tFolderApps = createText('apps'); appendChild(folderApps, tFolderApps); appendChild(rootEl, folderApps);
   const folderDocs = createMockNode('span'); const tFolderDocs = createText('docs'); appendChild(folderDocs, tFolderDocs); appendChild(rootEl, folderDocs);
   const uiBtnApps = createMockNode('button'); const tUiApps = createText('Apps'); appendChild(uiBtnApps, tUiApps); appendChild(rootEl, uiBtnApps);

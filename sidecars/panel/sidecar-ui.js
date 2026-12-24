@@ -226,9 +226,6 @@
     };
   }
 
-  /* ========================================================================
-     模型提供方控制器（分段胶囊切换栏 + 紧凑双列表单 + 100% 底层契约兼容）
-     ======================================================================== */
   const modelPanel = document.getElementById('cv-model-panel');
   if (modelPanel) {
     const field = (name) => document.getElementById('cv-' + name);

@@ -25,7 +25,6 @@ fn parse_tail_lines(raw: &str) -> usize {
     }
 }
 
-/// 手写参数解析：未知参数均被忽略，确保 Hook 子命令不会因扩展标志失败
 pub fn parse_args<I: IntoIterator<Item = String>>(iter: I) -> Command {
     let args: Vec<String> = iter.into_iter().skip(1).collect();
     if args.is_empty() {

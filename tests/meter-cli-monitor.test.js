@@ -42,7 +42,6 @@ test('node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且
       }
     }));
 
-    // 写入与账本 1:1 对齐的桌面与 CLI transcript.jsonl
     const deskBrain1 = path.join(agDir, 'brain', '11111111-1111-4111-8111-111111111111', '.system_generated', 'logs');
     const deskBrain2 = path.join(agDir, 'brain', '33333333-3333-4333-8333-333333333333', '.system_generated', 'logs');
     const cliBrain1 = path.join(cliDir, 'brain', '22222222-2222-4222-8222-222222222222', '.system_generated', 'logs');
@@ -138,7 +137,6 @@ test('node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且
     fs.writeFileSync(ledgerPath, JSON.stringify({ version: 1, calls }, null, 2));
     const ledgerBefore = fs.readFileSync(ledgerPath, 'utf8');
 
-    // 1. 取面板同源 collectTokenHistoryAsync 数值
     const panelHistory = await collector.collectTokenHistoryAsync({
       agDir,
       agCliDir: cliDir,
@@ -148,7 +146,6 @@ test('node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且
       readOnly: true
     });
 
-    // 2. CLI queryCliUsage 在 --all / --today / --week / --month / --account / --model 下严格对账
     const allRes = await cliMonitor.queryCliUsage({ period: 'all', agDir, agCliDir: cliDir, stateDir, wslRoots: [], now });
     assert.equal(allRes.ok, true);
     assert.equal(allRes.totals.totalTokens, panelHistory.summary.grandTotalTokens);
@@ -178,11 +175,9 @@ test('node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且
     const modelRes = await cliMonitor.queryCliUsage({ period: 'all', model: 'opus', agDir, agCliDir: cliDir, stateDir, wslRoots: [], now });
     assert.equal(modelRes.totals.totalTokens, 650);
 
-    // 3. 验证只读：账本字节零改动、无 .bak 生成、无 archive v2 生成
     assert.equal(fs.readFileSync(ledgerPath, 'utf8'), ledgerBefore);
     assert.equal(fs.readdirSync(agDir).filter(f => f.includes('.bak') || f.includes('archive')).length, 0);
 
-    // 4. 真实子进程运行 node cli.js usage --json 验证 CLI 入口解析与 JSON 输出
     const proc = spawnSync(process.execPath, [
       path.join(__dirname, '..', 'cli.js'), 'usage', '--all', '--json',
       '--ag-dir', agDir, '--cli-dir', cliDir, '--state-dir', stateDir
@@ -212,7 +207,6 @@ test('& CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定义上�
   fs.mkdirSync(projB, { recursive: true });
 
   try {
-    // 1. 立即保存两个不同模型的自定义上下文偏好（模型 A=512000，模型 B=300000）
     const saveA = cliMonitor.saveCliModelContextPreference({
       model: 'gemini-4-hydrogen',
       mode: 'fixed',
@@ -235,13 +229,11 @@ test('& CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定义上�
     assert.equal(saveB.ok, true);
     assert.equal(saveB.savedImmediately, true);
 
-    // 验证立即读取各自模型偏好，且同步写入后两个模型互不覆盖
     const budgetA = cliMonitor.resolveCliModelContextBudget('gemini-4-hydrogen', { stateDir, agCliDir: cliDir });
     const budgetB = cliMonitor.resolveCliModelContextBudget('claude-opus-5-5', { stateDir, agCliDir: cliDir });
     assert.equal(budgetA.limitTokens, 512000);
     assert.equal(budgetB.limitTokens, 300000);
 
-    // 2. 构建两个并发 CLI 会话，确认会话 A 与会话 B 在监视器中完全隔离且不串上限/用量
     const tA = path.join(cliDir, 'brain', 'aaaaaaaa-0000-0000-0000-000000000001', '.system_generated', 'logs', 'transcript.jsonl');
     const tB = path.join(cliDir, 'brain', 'bbbbbbbb-0000-0000-0000-000000000002', '.system_generated', 'logs', 'transcript.jsonl');
     fs.writeFileSync(tA, JSON.stringify({ step_index: 0, content: `Command Working Directory: ${projA}` }) + '\n');
@@ -298,12 +290,10 @@ test('& CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定义上�
     assert.equal(sessB.contextLimitTokens, 300000);
     assert.equal(sessB.cwd, path.resolve(projB));
 
-    // 按 --session 筛选时不串会话
     const scanOnlyA = cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir, nowMs, sessionFilter: 'aaaaaaaa' });
     assert.equal(scanOnlyA.sessionCount, 1);
     assert.equal(scanOnlyA.sessions[0].sessionId, 'aaaaaaaa-0000-0000-0000-000000000001');
 
-    // 验证 runCliMonitor 终端输出与 AbortSignal 退出
     const chunks = [];
     const outStream = new Writable({
       write(chunk, _enc, cb) { chunks.push(chunk.toString('utf8')); cb(); }
@@ -341,11 +331,9 @@ test('双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及
     const wrapperCmd = path.join(binDir, 'agy.cmd');
     fs.writeFileSync(wrapperCmd, `@echo off\r\n"${fakeExe}" %*\r\n`, 'utf8');
 
-    // 保存模型偏好用于验证启动注入
     cliMonitor.saveCliModelContextPreference({ model: 'gemini-4-hydrogen', mode: 'fixed', limitTokens: 512000, stateDir });
     cliMonitor.saveCliModelContextPreference({ model: 'claude-opus-5-5', mode: 'fixed', limitTokens: 256000, stateDir });
 
-    // 路径 1：直接通过 PATH 探测 .cmd 包装脚本，验证 cliPath 保留包装脚本且 exePath 解包出底层 agy.exe
     const detected = launcher.resolveCliExecutable(null, {
       platform: 'win32',
       homeDir: tmpDir,
@@ -355,7 +343,6 @@ test('双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及
     assert.equal(path.resolve(detected.cliPath), path.resolve(wrapperCmd));
     assert.equal(path.resolve(detected.exePath), path.resolve(fakeExe));
 
-    // 多会话分别按各自模型隔离启动（dryRun 验证环境变量互不污染）
     const dryA = await launcher.launchCliSession({
       cliPath: detected.cliPath,
       cwd: wsA,
@@ -377,7 +364,6 @@ test('双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及
     assert.equal(dryB.env.AG_CONTEXT_LIMIT, '256000');
     assert.equal(dryB.env.AG_CLI_SESSION_ID, 'sess-beta');
 
-    // 路径 1 实机子进程：从 PowerShell / Node CLI 入口直接运行 node cli.js launch-cli --dry-run --json
     const cliRun = spawnSync(process.execPath, [
       path.join(__dirname, '..', 'cli.js'),
       'launch-cli', '--cli-path', wrapperCmd, '--cwd', wsA, '--model', 'gemini-4-hydrogen',
@@ -388,7 +374,6 @@ test('双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及
     assert.equal(cliOut.ok, true);
     assert.equal(cliOut.env.AG_CONTEXT_LIMIT, '512000');
 
-    // 路径 2：从插件主进程 IPC 入口 context-meter:launch-cli 启动
     const handlers = {};
     registerMeterIpcHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } }, {});
     const localFrame = { url: 'https://127.0.0.1:5173/' };
@@ -421,7 +406,6 @@ test('readOnly: true 严格零写零删 — usage 与 monitor 不触发备份清
     fs.mkdirSync(path.join(agCliDir, 'brain', cliUuid, '.system_generated', 'logs'), { recursive: true });
     fs.mkdirSync(stateDir, { recursive: true });
 
-    // 1. 预置账本（含未升级 attributionRepairVersion）、6 份 .bak-pre-elv89-* 历史备份、未建 .bak 的归档与损坏配置
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
     const ledgerBody = JSON.stringify({
       version: '1.0.0',
@@ -453,7 +437,6 @@ test('readOnly: true 严格零写零删 — usage 与 monitor 不触发备份清
       fs.writeFileSync(`${ledgerPath}.bak-pre-elv89-${1795100000000 + i * 1000}`, ledgerBody, 'utf8');
     }
 
-    // 缺少 .bak.json 的 v1/v2 归档 + 可触发配对的新 transcript
     fs.writeFileSync(path.join(agDir, 'token_usage_archive_v1.json'), JSON.stringify({
       firstUseDate: '2026-11-18',
       dailyMap: { '2026-11-18': { total: 500, input: 300, output: 100, cache: 100, steps: 1 } },
@@ -522,7 +505,6 @@ test('readOnly: true 严格零写零删 — usage 与 monitor 不触发备份清
 
     const beforeSnap = snapshotTree(tmpDir);
 
-    // 2. 执行 readOnly collectTokenHistoryAsync + queryCliUsage + runCliMonitor + CLI usage 子进程
     const collectorRes = await collector.collectTokenHistoryAsync({
       agDir,
       agCliDir,
@@ -578,7 +560,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
     fs.mkdirSync(cliDir, { recursive: true });
     fs.mkdirSync(wsDir, { recursive: true });
 
-    // 在模拟用户默认 HOME 写入哨兵模型偏好，验证传入 --state-dir 时绝不读取或覆盖该文件
     const sentinelPath = path.join(fakeAgDir, 'custom_plan_v1.json');
     const sentinelContent = JSON.stringify({
       version: '1.1.0',
@@ -607,7 +588,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
     const sentinelStatBefore = fs.statSync(sentinelPath);
     const sentinelHashBefore = crypto.createHash('sha256').update(fs.readFileSync(sentinelPath)).digest('hex');
 
-    // 同时对宿主机真实 ~/.gemini/antigravity/custom_plan_v1.json 做存在性与哈希快照
     const realHome = process.env.USERPROFILE || os.homedir();
     const realPlanPath = path.join(realHome, '.gemini', 'antigravity', 'custom_plan_v1.json');
     const realExistedBefore = fs.existsSync(realPlanPath);
@@ -631,7 +611,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
 
     const cliJs = path.join(__dirname, '..', 'cli.js');
 
-    // 1. context-set 仅写入 --state-dir，不可篡改默认 HOME 配置
     const setRes = spawnSync(process.execPath, [
       cliJs, 'context-set',
       '--model', 'gemini-4-hydrogen-high',
@@ -651,7 +630,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
     assert.equal(isolatedData.contextPreferences['gemini-4-hydrogen-high'].limitTokens, 256000);
     assert.equal(isolatedData.contextPreferences['sentinel-only-model'], undefined);
 
-    // 2. context-status 读取 --state-dir：不得混入 sentinel-only-model，且 gemini-4-hydrogen-high 必须为 256000 而非哨兵值 999000
     const statusRes = spawnSync(process.execPath, [
       cliJs, 'context-status',
       '--model', 'gemini-4-hydrogen-high',
@@ -664,7 +642,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
     assert.equal(statusJson.contextPreferences['sentinel-only-model'], undefined, 'context-status 不得泄露默认 HOME 偏好');
     assert.equal(statusJson.selectedModelBudget.limitTokens, 256000);
 
-    // 3. launch-cli --dry-run 读取 --state-dir 的 256000 并屏蔽默认 HOME 的 321000/999000
     const launchRes = spawnSync(process.execPath, [
       cliJs, 'launch-cli',
       '--cli-path', wrapperCmd,
@@ -691,7 +668,6 @@ test('P1 修复验证 1: CLI --state-dir 严格隔离 custom_plan_v1.json，不�
     assert.equal(launchSentinelJson.modelContextPreference, null, '传入 --state-dir 时 launch-cli 不得读取默认 HOME 偏好');
     assert.equal(launchSentinelJson.env.AG_CONTEXT_LIMIT, undefined);
 
-    // 4. 断言默认哨兵文件与真实 ~/.gemini/antigravity/custom_plan_v1.json 零写入零篡改
     const sentinelStatAfter = fs.statSync(sentinelPath);
     const sentinelHashAfter = crypto.createHash('sha256').update(fs.readFileSync(sentinelPath)).digest('hex');
     assert.equal(sentinelHashAfter, sentinelHashBefore);
@@ -791,7 +767,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
     fs.mkdirSync(agDir, { recursive: true });
     fs.mkdirSync(stateDir, { recursive: true });
 
-    // 1. 复现 settings.json contextWindow = 600K，同时 stateDir custom_plan_v1 存在 product:google:gemini-3.8-flash = 512000
     fs.writeFileSync(path.join(cliDir, 'settings.json'), JSON.stringify({ contextWindow: '600K' }), 'utf8');
     fs.writeFileSync(path.join(stateDir, 'custom_plan_v1.json'), JSON.stringify({
       contextScopeMode: 'per_model',
@@ -816,7 +791,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
       usage: { input_tokens: 64000, cache_read_input_tokens: 0, output_tokens: 400 }
     }) + '\n', 'utf8');
 
-    // 对模型 ID + Label 校验匹配优先使用 per_model_pref 512000 而非全局 600K
     const budgetInitial = cliMonitor.resolveCliModelContextBudget(['MODEL_PLACEHOLDER_M318', 'Gemini 3.8 Flash (High)'], {
       agCliDir: cliDir,
       stateDir
@@ -824,7 +798,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
     assert.equal(budgetInitial.limitTokens, 512000);
     assert.match(budgetInitial.budgetSource, /^per_model_pref:/);
 
-    // 若清除 A 的偏好，则准确溯源回 settings.json contextWindow = 600K
     fs.writeFileSync(path.join(stateDir, 'custom_plan_v1.json'), JSON.stringify({
       contextScopeMode: 'per_model',
       contextPreferences: { 'product:google:gemini-4-hydrogen': { mode: 'fixed', limitTokens: 256000 } }
@@ -836,7 +809,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
     assert.equal(budgetFromSettings.limitTokens, 600000);
     assert.equal(budgetFromSettings.budgetSource, 'cli_settings_contextWindow');
 
-    // 2. 只修改模型 A 为 400K（syncCliSettings=false，不改全局 settings.json）
     const saveRes = cliMonitor.saveCliModelContextPreference({
       model: 'Gemini 3.8 Flash (High)',
       mode: 'fixed',
@@ -849,7 +821,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
     assert.equal(saveRes.limitTokens, 400000);
     assert.equal(JSON.parse(fs.readFileSync(path.join(cliDir, 'settings.json'), 'utf8')).contextWindow, '600K');
 
-    // 3. 扫描并核对：A 分母和百分比立即更新（97.6K / 400.0K · 24.4%），B 保持原值（64.0K / 256.0K · 25%）
     const scan1 = cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir });
     const sA1 = scan1.sessions.find(s => s.sessionId === sessionA);
     const sB1 = scan1.sessions.find(s => s.sessionId === sessionB);
@@ -859,7 +830,6 @@ test('14. CLI 按模型自定义上下文上限：product:* 偏好优先级、A/
     assert.equal(sB1.contextLimitTokens, 256000);
     assert.equal(sB1.contextPercent, 25.2);
 
-    // 4. 模拟重开 CLI（清除 require 缓存重新加载模块），核对持久化
     delete require.cache[require.resolve('../lib/meter-cli-monitor')];
     const cliMonitorReloaded = require('../lib/meter-cli-monitor');
     const scanReloaded = cliMonitorReloaded.scanCliSessions({ agDir, agCliDir: cliDir, stateDir });
@@ -888,7 +858,6 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
     fs.mkdirSync(stateDir, { recursive: true });
 
     const nowMs = Date.now();
-    // sDone：已结束且在台账里有真实请求记录（输出 1186，TTFT 4.34s，纯流式 4.58s，总耗时 8.92s -> 259 tok/s）
     fs.writeFileSync(path.join(cliDir, 'brain', sDone, '.system_generated', 'logs', 'transcript.jsonl'), JSON.stringify({
       step_index: 162,
       type: 'MODEL_RESPONSE',
@@ -897,7 +866,6 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
       usage: { input_tokens: 50000, output_tokens: 1186 }
     }) + '\n', 'utf8');
 
-    // sStream：有活跃流式锁 + 台账里正在流式生成的最近调用 (4秒内输出 480 token -> 约 120 tok/s)
     fs.writeFileSync(path.join(cliDir, 'brain', sStream, '.system_generated', 'logs', 'transcript.jsonl'), JSON.stringify({
       step_index: 3,
       type: 'MODEL_RESPONSE',
@@ -907,7 +875,6 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
     }) + '\n', 'utf8');
     fs.writeFileSync(path.join(cliDir, 'presence', `${sStream}.lock`), JSON.stringify({ pid: process.pid }), 'utf8');
 
-    // sSparse：仅极短输出且无时长样本 -> — tok/s
     fs.writeFileSync(path.join(cliDir, 'brain', sSparse, '.system_generated', 'logs', 'transcript.jsonl'), JSON.stringify({
       step_index: 1,
       type: 'MODEL_RESPONSE',
@@ -956,7 +923,6 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
     const streamRow = scan.sessions.find(s => s.sessionId === sStream);
     const sparseRow = scan.sessions.find(s => s.sessionId === sSparse);
 
-    // 与桌面 core.evaluateGenerationExperience 严格一致
     const expectedDesktopEval = core.evaluateGenerationExperience({
       status: 'final',
       outcomeStatus: 'final',
@@ -970,12 +936,10 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
     assert.equal(doneRow.speedTokPerSec, expectedDesktopEval.streamSpeed);
     assert.match(cliMonitor.formatCliStatusLine(doneRow), new RegExp(`${expectedDesktopEval.streamSpeed} tok/s`));
 
-    // 活跃流式样本实时更新速度；无可靠样本显示 — tok/s
     assert.ok(streamRow.speedTokPerSec > 0, '流式样本应实时计算 tok/s');
     assert.equal(sparseRow.speedTokPerSec, null);
     assert.match(cliMonitor.formatCliStatusLine(sparseRow), /— tok\/s/);
 
-    // 切换会话同步切换底部 tok/s
     assert.notEqual(cliMonitor.formatCliStatusLine(doneRow), cliMonitor.formatCliStatusLine(sparseRow));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

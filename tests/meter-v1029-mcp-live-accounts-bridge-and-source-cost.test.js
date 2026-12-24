@@ -39,7 +39,6 @@ test('v1.0.29 切片 6-1: MCP 直接接入真实 AccountsManager.getOverviewStat
       refreshToken: '1//secret_backup_refresh_789012'
     });
 
-    // 同步活跃账号真实嵌套 quotaSnapshot（含 noPermission 的 3P 池）
     mgr.syncActiveHostQuotaSnapshot({
       fetchedAtMs: nowMs,
       userTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
@@ -68,7 +67,6 @@ test('v1.0.29 切片 6-1: MCP 直接接入真实 AccountsManager.getOverviewStat
       }
     }, 'active.pro@example.com');
 
-    // 同步备选 Ultra 账号真实嵌套 quotaSnapshot
     mgr.syncActiveHostQuotaSnapshot({
       fetchedAtMs: nowMs,
       userTier: { id: 'g1-ultra-5x', name: 'Google AI Ultra 5x' },
@@ -97,7 +95,6 @@ test('v1.0.29 切片 6-1: MCP 直接接入真实 AccountsManager.getOverviewStat
       }
     }, 'backup.ultra@example.com');
 
-    // 将 active.pro 保持为当前活跃账号（确保测试场景为低配额活跃号 + 高配额备选号）
     const storeFile = path.join(tmpDir, 'accounts_v1.json');
     const rawStore = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
     rawStore.activeAccountEmail = 'active.pro@example.com';
@@ -130,7 +127,6 @@ test('v1.0.29 切片 6-1: MCP 直接接入真实 AccountsManager.getOverviewStat
     assert.equal(sc.recommendedFallback.quotas.claude7dPct, 94);
     assert.equal(sc.recommendedFallback.compositeScore, 93);
 
-    // 脱敏红线断言
     for (const forbidden of ['active.pro@example.com', 'backup.ultra@example.com', 'ya29.secret', '1//secret']) {
       assert.equal(rawText.includes(forbidden), false, `MCP 输出严禁包含敏感信息: ${forbidden}`);
     }

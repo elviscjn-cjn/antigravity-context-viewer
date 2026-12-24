@@ -1,20 +1,8 @@
-// ============================================================================
-// Antigravity Context Viewer · 完整面板原装样机引擎 A 组 (proto-pack-a.js)
-// 导出接口（globalThis.__AGProtoPackA & module.exports）：
-//   - PROTO_A_I18N                      中 / 英 / 繁 三语词条字典
-//   - renderQuickPresetAddController    顶栏快捷「+」新增预设 + 配置弹窗「全选 / 全不选」与 0 卡空态
-//   - enhanceCustPopoverSelectNone      配置弹窗「全选 / 全不选」双按钮独立增强器
-//   - renderZeroCardsEmptyState         0 卡空状态优雅引导提示
-//   - mountCard01                       01 会话总览 1:1 原装引擎 (#fsp-card-overview-kpi)
-//   - mountCard02                       02 请求明细 1:1 原装引擎 (#fsp-card-request-cost)
-//   - mountCard03                       03 上下文趋势 1:1 原装引擎 (#fsp-card-trend-pulse)
-// ============================================================================
 (function (rootScope) {
   'use strict';
 
   const FF = '"Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
 
-  // ==================== 1. 中 / 英 / 繁 三语词条字典 ====================
   const PROTO_A_I18N = Object.freeze({
     'zh-CN': {
       'fsp.preset.quickAddTitle': '新建当前布局为预设',
@@ -29,7 +17,6 @@
       'fsp.cust.openBtn': '打开卡片配置',
       'fsp.emptyBoard.title': '当前未显示任何监控卡片',
       'fsp.emptyBoard.desc': '已清空全部卡片勾选. 可点击下方按钮一键恢复，或在右上角「面板卡片配置」中任选 1~2 张想看的卡片.',
-      // 01 会话总览
       'fsp.c01.stReady': '会话就绪',
       'fsp.c01.stReadyShort': '就绪',
       'fsp.c01.stLive': '流式生成中',
@@ -94,7 +81,6 @@
       'fsp.c01.triCtx': '上下文',
       'fsp.c01.triHit': '缓存命中',
       'fsp.c01.triProg': '任务进度',
-      // 02 请求明细
       'fsp.c02.title': '请求明细',
       'fsp.c02.fAll': '全部',
       'fsp.c02.fAnom': '异常',
@@ -138,7 +124,6 @@
       'fsp.c02.footHit': '命中',
       'fsp.c02.footCost': '合计费用 ',
       'fsp.c02.footSaved': '省',
-      // 03 上下文趋势
       'fsp.c03.title': '上下文趋势',
       'fsp.c03.modeLayer': '分层构成',
       'fsp.c03.modeLayerShort': '分层',
@@ -471,7 +456,6 @@
     }
   });
 
-  /** 创建多语翻译器，优先调用传入的 tx(key, fallback) */
   function createTranslator(txFn, langHint) {
     const rawLang = String(langHint || (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'zh-CN');
     const normLang = /^zh-(tw|hk|mo|hant)/i.test(rawLang) ? 'zh-TW' : (/^en/i.test(rawLang) ? 'en' : 'zh-CN');
@@ -484,7 +468,7 @@
         try {
           const r = txFn(key, fb);
           if (r && r !== key) out = String(r);
-        } catch (_) { /* 忽略外部翻译异常并回退内置词条 */ }
+        } catch (_) {  }
       }
       if (vars && typeof vars === 'object') {
         out = out.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
@@ -493,7 +477,6 @@
     };
   }
 
-  // ==================== 2. 通用数学、格式化、主题与共享跟随浮卡 ====================
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const escHtml = (s) => String(s == null ? '' : s)
@@ -555,7 +538,6 @@
     return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
   };
 
-  /** 检测当前容器所处深浅主题 */
   function detectTheme(el, optTheme) {
     if (optTheme === 'light' || optTheme === 'dark') return optTheme;
     if (!el) return 'dark';
@@ -572,7 +554,6 @@
     return 'dark';
   }
 
-  /** 获取或创建共享跟随浮卡（优先挂在同一 ShadowRoot 下以共享 CSS） */
   function ensureTipEl(anchorEl) {
     const root = anchorEl && anchorEl.getRootNode ? anchorEl.getRootNode() : document;
     const mountParent = (root && root !== document && root.appendChild) ? root : document.body;
@@ -644,7 +625,6 @@
     tip.hidden = true;
   }
 
-  /** 将真实客户端 breakdown / contextStructure 映射到统一 8 类（单位均为原始 token 数） */
   function mapBreakdownTokens(rawBreakdown, contextUsedTokens) {
     const out = { msg: 0, user: 0, asst: 0, sum: 0, skill: 0, mem: 0, unacc: 0, stool: 0, inj: 0, sys: 0, mcp: 0 };
     if (!rawBreakdown) {
@@ -653,7 +633,6 @@
       out.asst = out.msg - out.user;
       return out;
     }
-    // 支持数组形式（如 ledger.contextStructure.items）
     if (Array.isArray(rawBreakdown)) {
       for (const it of rawBreakdown) {
         const k = String(it.key || it.id || '').toLowerCase();
@@ -677,7 +656,6 @@
       }
       return out;
     }
-    // 支持对象形式（兼容单位为 K 或 原始 token：通过与 contextUsedTokens 量级判断）
     const b = rawBreakdown;
     const rawVals = Object.values(b).filter((v) => typeof v === 'number' && Number.isFinite(v));
     const rawSum = sum(rawVals);
@@ -706,10 +684,6 @@
     return out;
   }
 
-  /**
-   * 将客户端传入的 liveData（支持 calls/turns/breakdown/contextUsed/contextBudget/sessionStats
-   * 以及 full-session-panel 的 ledger 格式）统一归一化，供 01/02/03 三卡共享读取。
-   */
   function normalizeLiveData(liveData, t) {
     const ld = liveData && typeof liveData === 'object' ? liveData : {};
     const statsObj = ld.sessionStats || ld.totals || {};
@@ -719,7 +693,6 @@
       : (Array.isArray(ld.asc) && ld.asc.length ? ld.asc : (Array.isArray(ld.requests) ? [...ld.requests].sort((a, b) => (a.n || 0) - (b.n || 0)) : []));
     const rawTurns = Array.isArray(ld.turns) ? ld.turns : (Array.isArray(ld.prompts) ? ld.prompts : []);
 
-    // 归一化逐请求数组（按序号升序）
     let cumTok = 0;
     let cumEv = 0;
     const calls = rawCalls.map((r, idx) => {
@@ -777,14 +750,12 @@
       };
     });
 
-    // 标记压缩后的 cmp 延续状态
     let cmpSeen = 0;
     for (const c of calls) {
       if (c.comp) cmpSeen = 1;
       c.cmp = cmpSeen;
     }
 
-    // 归一化提示词轮次
     let turns = [];
     if (rawTurns.length) {
       turns = rawTurns.map((p, pi) => {
@@ -811,7 +782,6 @@
     const compTok = mapBreakdownTokens(breakdownRaw, contextUsed);
     const resTok = compTok.skill + compTok.mem + compTok.unacc + compTok.stool + compTok.inj + compTok.sys + compTok.mcp;
 
-    // 给每条请求补全 8 类构成 cat（如果原始请求里没带）
     for (let i = 0; i < calls.length; i++) {
       const c = calls[i];
       if (!c.cat) {
@@ -832,7 +802,6 @@
       }
     }
 
-    // 关键里程碑事件
     let events = [];
     if (Array.isArray(ld.events) && ld.events.length) {
       events = ld.events.map((e) => ({
@@ -882,11 +851,6 @@
     };
   }
 
-  // ==================== 3. 顶栏快捷「+」新增预设 + 配置弹窗「全选 / 全不选」与 0 卡空态 ====================
-
-  /**
-   * 渲染 0 卡空状态优雅引导提示（当用户在配置弹窗点击「全不选」或清空全部卡片时显示）
-   */
   function renderZeroCardsEmptyState(gridEl, opts = {}) {
     if (!gridEl) return null;
     const t = createTranslator(opts.tx, opts.lang);
@@ -916,10 +880,6 @@
     return box;
   }
 
-  /**
-   * 增强配置弹窗 (#fsp-custpop / #fsp-cpop)：
-   * 保证「全选 12 卡」旁存在「全不选」按钮，点「全不选」时取消全部卡片勾选并渲染 0 卡优雅引导。
-   */
   function enhanceCustPopoverSelectNone(custPopEl, opts = {}) {
     if (!custPopEl) return null;
     const t = createTranslator(opts.tx, opts.lang);
@@ -1014,12 +974,6 @@
     };
   }
 
-  /**
-   * 预设栏快捷「+」新增预设交互控制器：
-   * - 点击「+」原地丝滑展开紧凑输入框 + 保存(✓) / 取消(×)微按钮
-   * - 回车或点保存直接将当前布局保存为新自定义预设胶囊（自定义预设带 × 可删）
-   * - 同时支持关联配置弹窗的「全选 / 全不选」双按钮与 0 卡空态优雅引导
-   */
   function renderQuickPresetAddController(pbarOrOpts, maybeOpts) {
     const isDirectEl = pbarOrOpts && typeof pbarOrOpts === 'object' && typeof pbarOrOpts.querySelector === 'function';
     const opts = isDirectEl ? (maybeOpts || {}) : (pbarOrOpts || {});
@@ -1059,7 +1013,6 @@
     }
 
     function mountControls() {
-      // 如果传入了完整 presets 数组，则托管渲染整个预设胶囊区（含内建与可删自定义胶囊 + 快捷 +）
       if (state.presets) {
         const canDelAny = state.presets.length > 1;
         const buttonsHtml = state.presets.map((p) => {
@@ -1073,7 +1026,6 @@
           `</button>`;
         }).join('');
 
-        // 保留顶栏右侧自定义按钮（如果宿主已挂载 .fsp-psp 之后的内容）
         let slot = pbarEl.querySelector('[data-fsp-preset-slot="1"]');
         if (!slot) {
           pbarEl.innerHTML = `<span data-fsp-preset-slot="1" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;"></span>` +
@@ -1083,7 +1035,6 @@
         slot.innerHTML = buttonsHtml;
         slot.appendChild(renderQuickAddFragment());
       } else {
-        // 增强模式：在宿主已渲染的 #fsp-pbar 最后一个 .fsp-pbtn 之后原地注入「+」按钮
         const old = pbarEl.querySelector('[data-fsp-quickadd-wrap="1"]');
         if (old) old.remove();
         const frag = renderQuickAddFragment();
@@ -1102,7 +1053,7 @@
           try {
             inp.focus({ preventScroll: true });
             inp.setSelectionRange(inp.value.length, inp.value.length);
-          } catch (_) { /* 忽略非聚焦态 */ }
+          } catch (_) {  }
         }
       }
     }
@@ -1119,7 +1070,7 @@
       mountControls();
       if (restoreFocus) {
         const plusBtn = pbarEl.querySelector('[data-fsp-act="quickaddopen"]');
-        if (plusBtn) try { plusBtn.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+        if (plusBtn) try { plusBtn.focus({ preventScroll: true }); } catch (_) {  }
       }
     }
 
@@ -1136,7 +1087,6 @@
         state.activePresetId = newId;
         state.visibleCount = count;
       } else {
-        // 增强模式若外部未重绘，也在最后一个预设胶囊后直接插入自定义胶囊
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'fsp-pbtn fsp-on';
@@ -1236,7 +1186,6 @@
     pbarEl.addEventListener('input', onInput);
     mountControls();
 
-    // 若同时指定了配置弹窗（或同容器下存在 #fsp-custpop / #fsp-cpop），自动绑定「全选 / 全不选」
     const rootNode = pbarEl.getRootNode ? pbarEl.getRootNode() : document;
     const custPopEl = opts.custPopEl
       || (rootNode && rootNode.querySelector ? (rootNode.querySelector('#fsp-custpop') || rootNode.querySelector('#fsp-cpop')) : null);
@@ -1269,7 +1218,6 @@
     };
   }
 
-  // ==================== 4. 01 会话总览 1:1 原装引擎 (mountCard01) ====================
   const IC01 = {
     fs: '<svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>',
     ex: '<svg viewBox="0 0 16 16"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>',
@@ -1341,7 +1289,6 @@
       folded: false
     };
 
-    // 保留宿主可能已经挂载的 .fsp-rz 拉伸手柄，单独创建内部 .card 骨架
     let cardEl = container.querySelector(':scope > .card.fsp-proto-card-01');
     if (!cardEl) {
       const rzEls = Array.from(container.querySelectorAll(':scope > .fsp-rz'));
@@ -1991,7 +1938,6 @@
           x.strokeRect(X + 0.5, Y + 0.5, wC - 1, hC - 1);
         }
       }
-      // 97% 自动压缩阈值格
       {
         const r = Math.floor(thrI / cf.cols);
         const q = thrI % cf.cols;
@@ -2256,7 +2202,7 @@
       const idx = gridIdx(gb, e);
       if (idx < 0) return;
       e.preventDefault();
-      try { gb.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { gb.setPointerCapture(e.pointerId); } catch (_) {  }
       st.brush = { a: idx, b: idx, el: gb, pid: e.pointerId };
     };
 
@@ -2275,7 +2221,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       if (e.type === 'pointercancel' || !st.grid) { st.gh = null; hideSharedTip(tip); render(); return; }
       const u = st.grid.unit;
@@ -2473,7 +2419,6 @@
     };
   }
 
-  // ==================== 5. 02 请求明细 1:1 原装引擎 (mountCard02) ====================
   const IC02 = {
     fold: '<svg viewBox="0 0 16 16"><path d="M5.5 2.5 8 5l2.5-2.5M5.5 13.5 8 11l2.5 2.5M3 8h10"/></svg>',
     unfold: '<svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
@@ -2987,7 +2932,6 @@
       }
     }
 
-    /** 表体高度自适应填满：1:1 对齐定稿原件流式滚区，消除底部截断留白带 */
     function snapWholeRows() {
       const tb = cardEl.querySelector('.tb');
       if (!tb) return;
@@ -3095,7 +3039,7 @@
       const cv = e.target.closest && e.target.closest('canvas[data-rp]');
       if (!cv || !st.pg || !st.pg.bars.length) return;
       e.preventDefault();
-      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {  }
       const xx = pulseX(st.pg, cv.getBoundingClientRect(), e.clientX);
       st.brush = { pid: e.pointerId, el: cv, xa: xx, xb: xx, moved: false, cx: e.clientX };
     };
@@ -3119,7 +3063,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       hideSharedTip(tip);
       st.hov = -1;
@@ -3240,7 +3184,6 @@
     };
   }
 
-  // ==================== 6. 03 上下文趋势 1:1 原装引擎 (mountCard03) ====================
   function tierOf03(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -3368,11 +3311,6 @@
       return { ok: avg > 0, avg, cur, rem: avg > 0 ? Math.max(0, Math.ceil((THR() - cur) / avg)) : null };
     }
 
-    /**
-     * 主趋势轨纵轴自适应引擎：
-     * - 单维纯色柱模式 (singleDim=true)：强制自适应重拉纵轴，最高单维柱稳稳撑满主轨 91%~92% 高度！
-     * - 全量堆叠模式：峰值 < 85% 压缩阈值时自适应撑满 ~92%；≥85% 或选全量轴时切换 0 – LIMIT。
-     */
     function yAxisOf(vals, singleDim) {
       const n = vals.length;
       const lim = LIMIT();
@@ -3840,7 +3778,6 @@
         if (hk >= 0 && k !== hk && k !== sk && a === 1) a = 0.6;
         if (b.live) a *= breath;
         if (singleDimKey) {
-          // 单维纯色柱模式（自适应纵轴撑满 90%+）
           x.globalAlpha = a;
           x.fillStyle = CC[singleDimKey];
           x.fillRect(b.x, b.topY, b.w, b.h);
@@ -4043,10 +3980,10 @@
       const cv = e.target.closest && e.target.closest('canvas[data-tr]');
       if (!cv || !st.pg || !st.pg.bars.length) return;
       e.preventDefault();
-      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {  }
       st.ptrFocus = true;
       cv.classList.add('pf');
-      try { cv.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+      try { cv.focus({ preventScroll: true }); } catch (_) {  }
       const xx = canvasX(st.pg, cv.getBoundingClientRect(), e.clientX);
       st.brush = { pid: e.pointerId, el: cv, xa: xx, xb: xx, moved: false, cx: e.clientX };
     };
@@ -4070,7 +4007,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       hideSharedTip(tip);
       st.hov = -1;
@@ -4238,7 +4175,6 @@
     };
   }
 
-  // ==================== 7. 模块导出 (globalThis.__AGProtoPackA + CommonJS) ====================
   const ProtoPackA = Object.freeze({
     version: '1.0.0',
     PROTO_A_I18N,

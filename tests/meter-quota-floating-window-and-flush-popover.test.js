@@ -1,16 +1,4 @@
 'use strict';
-/**
- * 真实 Headless Chromium 端到端验证：
- * 1. 「模型额度看板 (#panel-quota)」独立悬浮窗口：
- *    - 默认于 1440x900 视口正中弹出 (position: fixed, 中心误差 <= 4px)
- *    - 鼠标按住标题栏自由拖动 (+220, +110) + localStorage (ag_quota_floating_window_v1) 持久化 + 关闭重开恢复 + 双击复位居中
- *    - 按住右下角缩放手柄 (#quota-win-resize-handle) 缩放到 380x340、再放大到 740x620，内部自适应滚动且零横向溢出
- *    - 工作常驻不误关：点击主对话区与输入框不关闭；仅点击 #close-quota 或再次触发顶栏额度入口收起；
- *      dockPosition === 'aux' 右侧栏模式下打开 #panel-quota 保持 position: fixed 独立悬浮且不关闭右侧栏 #panel
- * 2. 其余下拉浮窗 (#panel) 紧贴顶栏底边层零浮空：
- *    - 1440x900 左侧存在宽 340px 的 .om-st-tablist 时，右侧 #panel 紧贴 titleBarBottom (误差 <= 2px)，不被误推 36px
- *    - 窄视口真正水平重叠 .om-st-tablist 时正确避让到胶囊下方
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -400,9 +388,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await waitForPageReady(cdp, 'Boolean(window.__AGContextMeter && document.getElementById("ag-context-meter")?.shadowRoot)', 12000);
 
-  // =========================================================================
-  // 测试 1：点击顶栏额度入口默认于 1440x900 屏幕正中弹出，position === 'fixed'
-  // =========================================================================
   const t1 = await cdp.evaluate(`(async () => {
     localStorage.removeItem('ag_quota_floating_window_v1');
     await new Promise((r) => setTimeout(r, 350));
@@ -454,9 +439,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(Math.abs(t1.centerX - 720) <= 4, `测试 1: 水平中心应与 1440 视口居中误差 <= 4px，实测 centerX=${t1.centerX}`);
   assert.ok(Math.abs(t1.centerY - 450) <= 4, `测试 1: 垂直中心应与 900 视口居中误差 <= 4px，实测 centerY=${t1.centerY}`);
 
-  // =========================================================================
-  // 测试 2：鼠标按住标题栏自由拖动 (+220, +110) + localStorage 持久化 + 关闭重开恢复 + 双击复位
-  // =========================================================================
   await dragMouse(cdp, t1.dragStartX, t1.dragStartY, t1.dragStartX + 220, t1.dragStartY + 110, 10);
 
   const t2AfterDrag = await cdp.evaluate(`(async () => {
@@ -479,7 +461,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(t2AfterDrag.saved && Math.abs(t2AfterDrag.saved.left - t2AfterDrag.left) <= 2 && Math.abs(t2AfterDrag.saved.top - t2AfterDrag.top) <= 2,
     `测试 2: 拖动后必须持久化到 localStorage(ag_quota_floating_window_v1)，实测=${JSON.stringify(t2AfterDrag.saved)}`);
 
-  // 关闭后重开 -> 应保持新位置
   const t2Reopen = await cdp.evaluate(`(async () => {
     const sr = document.getElementById('ag-context-meter').shadowRoot;
     const triggerTopQuota = () => {
@@ -514,7 +495,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(Math.abs(t2Reopen.left - t2AfterDrag.left) <= 3 && Math.abs(t2Reopen.top - t2AfterDrag.top) <= 3,
     `测试 2: 关闭重开应自动恢复持久化位置 (${t2AfterDrag.left},${t2AfterDrag.top})，实测=(${t2Reopen.left},${t2Reopen.top})`);
 
-  // 双击标题栏空白处 -> 一键复位回屏幕正中间
   await clickMouse(cdp, t2Reopen.dblClickX, t2Reopen.dblClickY, 2);
   const t2Reset = await cdp.evaluate(`(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -531,9 +511,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(Math.abs(t2Reset.centerX - 720) <= 4 && Math.abs(t2Reset.centerY - 450) <= 4,
     `测试 2: 双击标题栏应复位回视口正中，实测=(${t2Reset.centerX},${t2Reset.centerY})`);
 
-  // =========================================================================
-  // 测试 3：按住右下角手柄 (#quota-win-resize-handle) 缩放到 380x340 再放大到 740x620，零横向溢出
-  // =========================================================================
   const beforeResize = await cdp.evaluate(`(() => {
     const sr = document.getElementById('ag-context-meter').shadowRoot;
     const p = sr.getElementById('panel-quota');
@@ -622,10 +599,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(afterGrow.saved && Math.abs(afterGrow.saved.width - 740) <= 4 && Math.abs(afterGrow.saved.height - 620) <= 4,
     `测试 3: 缩放后的尺寸必须持久化到 localStorage，实测=${JSON.stringify(afterGrow.saved)}`);
 
-  // =========================================================================
-  // 测试 4：工作常驻不误关 + 显式关闭入口 + aux 侧栏模式独立共存不关 #panel
-  // =========================================================================
-  // 点击主对话区域 (80, 120) 与输入框 (120, 855)
   await clickMouse(cdp, 80, 120, 1);
   await clickMouse(cdp, 120, 855, 1);
   await cdp.send('Input.insertText', { text: 'hello while watching quota' });
@@ -643,7 +616,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.equal(t4Outside.quotaHidden, false, '测试 4: 点击主对话区与输入框打字时 #panel-quota 必须保持常驻绝不自动关闭');
   assert.match(t4Outside.composerText, /hello while watching quota/, '测试 4: 悬浮窗打开时外部输入框必须正常接收点击与打字');
 
-  // 点击 #close-quota 收起；再点顶栏额度入口打开、再次点击顶栏额度入口收起
   const t4Toggle = await cdp.evaluate(`(async () => {
     const sr = document.getElementById('ag-context-meter').shadowRoot;
     const p = sr.getElementById('panel-quota');
@@ -669,7 +641,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.equal(t4Toggle.afterOpenToggle, false, '测试 4: 点击顶栏额度入口应弹出悬浮窗');
   assert.equal(t4Toggle.afterSecondToggle, true, '测试 4: 再次点击顶栏额度入口应收起悬浮窗');
 
-  // dockPosition === 'aux' 右侧栏模式下打开 #panel-quota，绝不关掉右侧栏 #panel 且保持 position: fixed
   const t4Aux = await cdp.evaluate(`(async () => {
     const aux = document.getElementById('mock-aux-sidebar');
     aux.classList.add('is-open');
@@ -723,9 +694,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.equal(t4Aux.quotaClosedAfter, true, '测试 4(aux): 点击 #close-quota 应关闭 #panel-quota');
   assert.equal(t4Aux.panelVisibleAfterCloseQuota, true, '测试 4(aux): 关闭 #panel-quota 时不得误关右侧边栏里的 #panel');
 
-  // =========================================================================
-  // 测试 5：1440x900 下左侧存在 340px 的 .om-st-tablist 时，右侧下拉浮窗 #panel 紧贴 titleBarBottom 零浮空
-  // =========================================================================
   const t5 = await cdp.evaluate(`(async () => {
     const existingTabs = document.getElementById('ag-om-session-tabs');
     if (existingTabs) existingTabs.hidden = true;
@@ -762,7 +730,6 @@ test('真实 Headless Chromium：#panel-quota 居中可拖拽缩放持久化常�
   assert.ok(Math.abs(t5.panelTop - t5.titleBottom) <= 2,
     `测试 5: 右侧下拉浮窗 #panel 顶边 (${t5.panelTop}px) 必须紧贴 titleBarBottom (${t5.titleBottom}px) 误差 <= 2px，严禁被左侧四视图胶囊 (bottom=${t5.pillBottom}px) 误推下移`);
 
-  // 附加验证：窄视口下 #panel 横向区间真正与 .om-st-tablist 重叠时，正确下移避让到胶囊下方
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 740, height: 900, deviceScaleFactor: 1, mobile: false });
   const t5Overlap = await cdp.evaluate(`(async () => {
     window.dispatchEvent(new Event('resize'));

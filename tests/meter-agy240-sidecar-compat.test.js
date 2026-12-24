@@ -66,7 +66,6 @@ test('2.40 兼容 1: live-host 允许同协议同端口 localhost 与 127.0.0.1 
     getAllowedOrigins: () => ['http://localhost:58875']
   });
 
-  // 1) 主窗口实际原点 http://127.0.0.1:58875 必须被同端口回环白名单放行（零 403）
   const rAllowTwin = createMockReqRes({
     url: '/runtime-info',
     headers: { origin: 'http://127.0.0.1:58875', 'x-ag-context-token': secret }
@@ -78,7 +77,6 @@ test('2.40 兼容 1: live-host 允许同协议同端口 localhost 与 127.0.0.1 
   assert.equal(resTwin.statusCode, 200, '同协议同端口 127.0.0.1 必须被 localhost 白名单放行');
   assert.equal(resTwin.headers['access-control-allow-origin'], 'http://127.0.0.1:58875');
 
-  // 2) 跨端口回环原点必须继续返回 403
   const rBadPort = createMockReqRes({
     url: '/runtime-info',
     headers: { origin: 'http://127.0.0.1:58876', 'x-ag-context-token': secret }
@@ -87,7 +85,6 @@ test('2.40 兼容 1: live-host 允许同协议同端口 localhost 与 127.0.0.1 
   const resBadPort = await rBadPort.done;
   assert.equal(resBadPort.statusCode, 403, '不同端口的回环原点必须被拒绝');
 
-  // 3) 跨协议回环原点必须继续返回 403
   const rBadProto = createMockReqRes({
     url: '/runtime-info',
     headers: { origin: 'https://127.0.0.1:58875', 'x-ag-context-token': secret }
@@ -96,7 +93,6 @@ test('2.40 兼容 1: live-host 允许同协议同端口 localhost 与 127.0.0.1 
   const resBadProto = await rBadProto.done;
   assert.equal(resBadProto.statusCode, 403, '不同协议的回环原点必须被拒绝');
 
-  // 4) 非回环外域原点必须继续返回 403
   const rEvil = createMockReqRes({
     url: '/runtime-info',
     headers: { origin: 'https://evil.example.com:58875', 'x-ag-context-token': secret }
@@ -141,7 +137,6 @@ test('2.40 兼容 2: 主窗口 (127.0.0.1) 与 Sidecar (localhost) 同端口共�
     };
   };
 
-  // 1) 主窗口以 127.0.0.1 手动刷新成功写入缓存
   const manualRes = await collector.fetchQuotaSnapshotFromHost({
     origin: 'http://127.0.0.1:58875',
     force: true,
@@ -154,7 +149,6 @@ test('2.40 兼容 2: 主窗口 (127.0.0.1) 与 Sidecar (localhost) 同端口共�
   assert.equal(manualRes.originScope, 'http://127.0.0.1:58875');
   assert.ok(manualRes.snapshot, '主窗口手动刷新必须返回配额快照');
 
-  // 2) Sidecar 以 localhost 同端口发起非手动请求（autoQuotaRefreshEnabled=false）：应命中共享缓存而非返回 null
   let sidecarRpcCalls = 0;
   const gatedSidecarRes = await collector.fetchQuotaSnapshotFromHost({
     origin: 'http://localhost:58875',
@@ -174,7 +168,6 @@ test('2.40 兼容 2: 主窗口 (127.0.0.1) 与 Sidecar (localhost) 同端口共�
   assert.equal(gatedSidecarRes.ok, true, '命中同端口 localhost/127.0.0.1 共享缓存时应返回 ok=true');
   assert.ok(gatedSidecarRes.snapshot, 'Sidecar 应直接复用主窗口写入的同端口配额快照');
 
-  // 3) 不同端口的 origin 必须完全隔离，不得误读 58875 缓存
   const otherPortRes = await collector.fetchQuotaSnapshotFromHost({
     origin: 'http://localhost:58876',
     force: false,
@@ -230,7 +223,6 @@ test('2.40 兼容 4: 即使 hostGuard 未启用，Sidecar 启动自愈也会关�
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  // 写入一个 hostGuard 已关闭（如老用户 legacy_ambiguous）、但仍残留外置 .live-session.json 的真实冲突场景
   fs.writeFileSync(path.join(stateDir, 'modules.json'), JSON.stringify({
     modules: {
       hostGuard: { enabled: false, preference: 'legacy_ambiguous' }
@@ -370,7 +362,6 @@ test('2.40 兼容 5: sidecar-ui.js renderContext 正确解析 /scan 的 latest.u
   sandbox.fetch = sandbox.window.sidecar.fetch;
 
   vm.runInNewContext(uiSrc, sandbox);
-  // 触发初始异步快照渲染完成
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 

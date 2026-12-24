@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * Issue #242 手机端 Remote Control 多账号切换联动收官全链路单测：
- * 1. sidecars/panel/mcp-entry.mjs 从 settings.json 动态感知 remoteControlMcpEnabled / remoteControlAllowSwitch，
- *    保持与既有环境变量/CLI 参数 100% 兼容、测试态绝不误读真实宿主目录、关闭后立即恢复零工具保活；
- * 2. lib/meter-mcp.js 新增第 4 个受控工具 launch_account_remote_control：
- *    权限门禁、dryRun 预览、AG_METER_TEST_MODE 安全拦截、注入 launchCliFn 真实隔离启动 + Webhook 脱敏推送、
- *    三槽位 OAuth 隔离目录落盘 + detached 无弹窗参数校验、并发互斥锁与零明文隐私/Token 泄漏断言；
- * 3. ui://antigravity-context-viewer/accounts HTML 视图与 buildRemoteReconnectGuidance 双模式指引闭环。
- */
-
 process.env.AG_METER_TEST_MODE = '1';
 
 const { test } = require('node:test');
@@ -128,12 +118,10 @@ test('Issue #242-1: mcp-entry.mjs 测试态隔离防护与环境变量/CLI 优�
     remoteControlAllowSwitch: true
   }), 'utf8');
 
-  // 1) 测试态下未传 stateDir / AG_METER_STATE_DIR 时，绝不误读宿主本机真实 settings.json
   assert.equal(entryMod.resolveRemoteSettingsStateDir({}, {}), null);
   assert.equal(entryMod.isRemoteControlMcpEnabled({}, ['node', 'mcp-entry.mjs']), false);
   assert.equal(entryMod.isRemoteSwitchAllowed({}, ['node', 'mcp-entry.mjs']), false);
 
-  // 2) 显式环境变量 AG_METER_REMOTE_MCP=0 / false 强制关闭，覆盖 settings.json 中的 true
   assert.equal(
     entryMod.isRemoteControlMcpEnabled({ AG_METER_REMOTE_MCP: '0', AG_METER_STATE_DIR: sandbox }, []),
     false
@@ -147,7 +135,6 @@ test('Issue #242-1: mcp-entry.mjs 测试态隔离防护与环境变量/CLI 优�
     false
   );
 
-  // 3) 显式环境变量 AG_METER_REMOTE_MCP=1 / --remote-control 强制开启，覆盖 settings.json 中的 false
   fs.writeFileSync(settingsPath, JSON.stringify({
     remoteControlMcpEnabled: false,
     remoteControlAllowSwitch: false
@@ -165,7 +152,6 @@ test('Issue #242-1: mcp-entry.mjs 测试态隔离防护与环境变量/CLI 优�
     true
   );
 
-  // 4) 兼容 uiPreferences 嵌套配置读取
   fs.writeFileSync(settingsPath, JSON.stringify({
     uiPreferences: {
       remoteControlMcpEnabled: true,
@@ -209,7 +195,6 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
     return parseContentLengthFrames(chunks.join(''));
   };
 
-  // 阶段 1：settings.json 尚未创建 -> 默认零工具保活，initialize 仅声明 tools: {}
   const phase1 = await sendAndReadBatch([
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } },
     { jsonrpc: '2.0', id: 2, method: 'tools/list' },
@@ -221,7 +206,6 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
   assert.deepEqual(phase1[2].result.resources, []);
   assert.deepEqual(phase1[3].result.prompts, []);
 
-  // 阶段 2：在 settings.json 开启 remoteControlMcpEnabled: true（默认只读未开切号）
   fs.writeFileSync(settingsPath, JSON.stringify({
     remoteControlMcpEnabled: true,
     remoteControlAllowSwitch: false
@@ -243,7 +227,6 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
   assert.equal(phase2[2].result.resources[0].uri, mcp.MCP_ACCOUNTS_UI_URI);
   assert.equal(phase2[3].result.prompts.length, 2);
 
-  // 阶段 3：在 settings.json 追加开启 remoteControlAllowSwitch: true -> 立即动态暴露 5 个工具
   fs.writeFileSync(settingsPath, JSON.stringify({
     remoteControlMcpEnabled: true,
     remoteControlAllowSwitch: true
@@ -263,7 +246,6 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
     '开启 remoteControlAllowSwitch 后必须暴露完整 5 个工具'
   );
 
-  // 阶段 4：关闭 remoteControlMcpEnabled: false -> 立即恢复零工具保活，且清掉只读缓存
   fs.writeFileSync(settingsPath, JSON.stringify({
     remoteControlMcpEnabled: false,
     remoteControlAllowSwitch: false
@@ -280,14 +262,12 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
   assert.deepEqual(phase4[3].result.prompts, []);
   assert.ok(transport.getReadCacheStats().invalidations >= 1, '动态切换开关时应失效只读缓存');
 
-  // 校验直接调用 handleMcpJsonRpcMessage 开启态降级也声明 { tools: {}, resources: {}, prompts: {} }
   const fallbackInit = entryMod.handleMcpJsonRpcMessage(
     { jsonrpc: '2.0', id: 41, method: 'initialize', params: { protocolVersion: '2025-11-25' } },
     { enableRemoteControl: true }
   );
   assert.deepEqual(fallbackInit.result.capabilities, { tools: {}, resources: {}, prompts: {} });
 
-  // 校验 settings.json mtimeMs/size + 2000ms TTL 轻量缓存：窗内零重复解析，超窗自动重读
   entryMod.clearRemoteControlSettingsCache();
   fs.writeFileSync(settingsPath, JSON.stringify({ remoteControlMcpEnabled: true, remoteControlAllowSwitch: false }), 'utf8');
   let fakeNow = 10_000;
@@ -304,7 +284,6 @@ test('Issue #242-2: mcp-entry.mjs 动态感知 settings.json 开关实时暴露�
 test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防真实拉起与非法入参防护', async () => {
   const accountsState = buildMockAccountsState();
 
-  // 1) 未开启 allowRemoteSwitch 时工具不可见且直接调用被拒绝
   const roTools = mcp.getMcpToolDefinitions({ allowRemoteSwitch: false });
   assert.equal(roTools.some((tool) => tool.name === 'launch_account_remote_control'), false);
   const denied = await mcp.executeLaunchAccountRemoteControl(
@@ -314,7 +293,6 @@ test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防
   assert.equal(denied.ok, false);
   assert.equal(denied.code, 'REMOTE_SWITCH_DISABLED');
 
-  // 2) 开启 allowRemoteSwitch 后校验第 4 个工具 Schema 契约
   const rwTools = mcp.getMcpToolDefinitions({ allowRemoteSwitch: true });
   const launchTool = rwTools.find((tool) => tool.name === 'launch_account_remote_control');
   assert.ok(launchTool, 'allowRemoteSwitch=true 时必须暴露 launch_account_remote_control');
@@ -326,7 +304,6 @@ test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防
     ['confirm', 'dryRun', 'restart', 'targetIndex', 'targetMaskedEmail', 'workspacePath']
   );
 
-  // 3) 缺少 confirm: true 必须拒绝
   const noConfirm = await mcp.executeLaunchAccountRemoteControl(
     { targetIndex: 2, confirm: false },
     { accountsState, allowRemoteSwitch: true }
@@ -334,7 +311,6 @@ test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防
   assert.equal(noConfirm.ok, false);
   assert.equal(noConfirm.code, 'CONFIRMATION_REQUIRED');
 
-  // 4) 停用账号、失效账号、非法 workspacePath 均拒绝
   const suspendedRes = await mcp.executeLaunchAccountRemoteControl(
     { targetIndex: 3, confirm: true },
     { accountsState, allowRemoteSwitch: true }
@@ -356,7 +332,6 @@ test('Issue #242-3: launch_account_remote_control 未授权拦截、测试态防
   assert.equal(badWs.ok, false);
   assert.equal(badWs.code, 'INVALID_WORKSPACE_PATH');
 
-  // 5) AG_METER_TEST_MODE=1 且未注入 launchCliFn 时必须安全拦截，绝不拉起外部进程
   const blocked = await mcp.executeLaunchAccountRemoteControl(
     { targetIndex: 2, confirm: true },
     { accountsState, allowRemoteSwitch: true }
@@ -388,7 +363,6 @@ test('Issue #242-4: launch_account_remote_control dryRun 预览、注入 launchC
   const launchCalls = [];
   const switchEvents = [];
 
-  // 1) dryRun 预览零副作用（不调 launchCliFn、不发 Webhook）
   const dryRes = await mcp.handleMcpJsonRpcMessage(
     {
       jsonrpc: '2.0',
@@ -425,7 +399,6 @@ test('Issue #242-4: launch_account_remote_control dryRun 预览、注入 launchC
   assert.equal(launchCalls.length, 0, 'dryRun 严禁触发真实启动');
   assert.equal(receivedWebhookBodies.length, 0, 'dryRun 严禁发送 Webhook');
 
-  // 2) 真实注入 launchCliFn 启动 + 端到端通过 meter-webhook.js 推送至本地回环 Webhook
   const sandboxWs = makeSandboxDir('ag-i242-ws-');
   t.after(() => fs.rmSync(sandboxWs, { recursive: true, force: true }));
 
@@ -473,7 +446,6 @@ test('Issue #242-4: launch_account_remote_control dryRun 预览、注入 launchC
   assert.equal(launchCalls[0].windowsHide, true);
   assert.equal(launchCalls[0].workspacePath, path.resolve(sandboxWs));
 
-  // 验证本地 Webhook 收到脱敏中文重连推送
   assert.equal(receivedWebhookBodies.length, 1, '启动成功后应自动发送 1 条 Webhook 推送');
   const webhookBodyRaw = receivedWebhookBodies[0];
   const webhookJson = JSON.parse(webhookBodyRaw);
@@ -484,7 +456,6 @@ test('Issue #242-4: launch_account_remote_control dryRun 预览、注入 launchC
     `Webhook 通知内容应告知脱敏账号与手机端重连网址，实得: ${webhookJson.reason}`
   );
 
-  // 终极零泄漏红线断言：MCP 响应、Webhook 报文、事件回调均不得包含明文邮箱/OAuth Token/本机路径
   const combinedAudit = `${serializedResp}\n${webhookBodyRaw}\n${JSON.stringify(switchEvents)}`;
   for (const forbidden of [
     'primary.owner@gmail.com',
@@ -501,7 +472,6 @@ test('Issue #242-4: launch_account_remote_control dryRun 预览、注入 launchC
     assert.equal(combinedAudit.includes(forbidden), false, `全链路输出严禁泄漏敏感信息: ${forbidden}`);
   }
 
-  // 3) 并发互斥锁：在途启动未结束时拦截并发二次拉起
   const sharedLock = { inFlight: false };
   let releaseFirst;
   const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
@@ -601,7 +571,6 @@ test('Issue #242-5: launchIsolatedRemoteControlProcess 沙箱准备三槽位 OAu
   assert.equal(call.opts.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, '1');
   assert.equal(call.opts.env.JETSKI_OAUTH_TOKEN, undefined, '隔离启动环境变量绝不得残留明文 JETSKI_OAUTH_TOKEN');
 
-  // 校验三槽位 OAuth 凭据文件与 keyring 禁用标记已真实落盘于隔离目录
   const isolatedDir = call.opts.env.JETSKI_APP_DATA_DIR;
   assert.ok(isolatedDir && isolatedDir.startsWith(fakeHome));
   for (const fname of [
@@ -630,7 +599,6 @@ test('Issue #242-6: MCP App HTML 双模式指引、buildRemoteReconnectGuidance 
   const accountsState = buildMockAccountsState();
   const webhookEvents = [];
 
-  // 1) buildRemoteReconnectGuidance 双模式文案校验
   const isoGuide = mcp.buildRemoteReconnectGuidance('ba***@gmail.com', {
     mode: 'isolated_remote_control',
     pendingRestart: false,
@@ -644,7 +612,6 @@ test('Issue #242-6: MCP App HTML 双模式指引、buildRemoteReconnectGuidance 
   });
   assert.ok(stagedGuide.includes('launch_account_remote_control'), '待重启指引应提示可选免重启隔离模式');
 
-  // 2) 通过 mcp-entry.mjs Stdio 端到端读取 HTML 视图并调用 launch_account_remote_control
   const inStream = new PassThrough();
   const outStream = new PassThrough();
   const outChunks = [];

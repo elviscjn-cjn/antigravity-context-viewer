@@ -39,7 +39,6 @@ test('后端持久化与随机端口重启恢复：新端口 localStorage 为空
     const acct = 'acct_0123456789abcdef';
     const nowMs = at(2026, 12, 19, 10, 30, 0);
 
-    // 1. 模拟旧端口窗口在昨日与今日收集到额度快照和盘中检查点并同步落盘
     const oldPortState = D.createEmptyState();
     D.applyQuotaSnapshot(oldPortState, makeQuotaSnap(acct, at(2026, 12, 18, 8, 0), 1.0, 0.9));
     D.applyQuotaSnapshot(oldPortState, makeQuotaSnap(acct, at(2026, 12, 18, 9, 0), 0.9, 0.88));
@@ -47,7 +46,6 @@ test('后端持久化与随机端口重启恢复：新端口 localStorage 为空
     D.applyQuotaSnapshot(oldPortState, makeQuotaSnap(acct, at(2026, 12, 18, 12, 0), 0.7, 0.84));
     D.recordCheckpoint(oldPortState, acct, at(2026, 12, 18, 12, 0), { total: 400000 });
 
-    // 超期 20 天前旧记录应被自动清理
     D.applyQuotaSnapshot(oldPortState, makeQuotaSnap(acct, at(2026, 11, 20, 9, 0), 0.9, 0.9));
 
     const saveRes = collector.syncDailyUsageCompareState(
@@ -59,7 +57,6 @@ test('后端持久化与随机端口重启恢复：新端口 localStorage 为空
     assert.ok(fs.existsSync(path.join(tmpDir, collector.DAILY_USAGE_COMPARE_FILE)));
     assert.equal(saveRes.state.accounts[acct].days['2026-11-20'], undefined, '超过 14 天的历史记录应被裁剪');
 
-    // 2. 模拟 Antigravity 2.x 随机端口重启：新端口 localStorage 完全为空
     const emptySyncRes = collector.syncDailyUsageCompareState(
       { state: D.createEmptyState(), nowMs },
       { stateDir: tmpDir }
@@ -67,7 +64,6 @@ test('后端持久化与随机端口重启恢复：新端口 localStorage 为空
     assert.equal(emptySyncRes.ok, true);
     assert.ok(emptySyncRes.state.accounts[acct].days['2026-12-18'], '空状态绝不可覆盖已有后端历史');
 
-    // 3. 新窗口合并后端状态 + 今日新快照后立即对比昨日同刻 10:30
     const coldLocalState = D.createEmptyState();
     const restored = D.mergeStates(emptySyncRes.state, coldLocalState, nowMs);
     D.applyQuotaSnapshot(restored, makeQuotaSnap(acct, at(2026, 12, 19, 9, 0), 0.95, 0.84));
@@ -95,8 +91,6 @@ test('账本 1 分钟分时桶 + task_quota_history_v1.json 权威回填：冷�
   const nowMorning = new Date(2026, 11, 19, 9, 30, 0);
   const nowMidday = new Date(2026, 11, 19, 14, 30, 30);
 
-  // 昨日 14:00 (min=840) 有 100k token，14:30 (min=870) 有 60k token，18:00 (min=1080) 有 200k token
-  // 另加一条纯 date 无精确时间记录，验证 resolveCallPreciseTimestampMs 不会误塞入 08:00 分钟桶
   const finalCallsEntries = [
     ['c1', {
       accountScopeKey: acct,
@@ -129,7 +123,6 @@ test('账本 1 分钟分时桶 + task_quota_history_v1.json 权威回填：冷�
     }]
   ];
 
-  // task_quota_history_v1 载荷：同时覆盖真实生产格式（windows.after.sampledAtMs + accountSegments）与顶层 endedAtMs
   const taskQuotaHistory = {
     schemaVersion: 1,
     sessions: [{
@@ -199,7 +192,6 @@ test('账本 1 分钟分时桶 + task_quota_history_v1.json 权威回填：冷�
   assert.equal(accUsage.intradayBackfill.yesterdayTokenBuckets1m[870], 60000);
   assert.equal(accUsage.intradayBackfill.yesterdayTokenBuckets1m[480], undefined, '纯 date 记录绝不能错落至 08:00 (480)');
 
-  // 场景 A：新端口 localStorage 完全为空，今天上午 09:30 点开「每日」（早于昨日首条 14:00 记录）
   const emptyState = D.createEmptyState();
   const cmpMorning = D.buildDailyComparison(emptyState, acct, nowMorning.getTime(), accUsage.dailyMap, {
     intradayBackfill: accUsage.intradayBackfill
@@ -214,7 +206,6 @@ test('账本 1 分钟分时桶 + task_quota_history_v1.json 权威回填：冷�
   assert.equal(cmpMorning.delta.q5, 5);
   assert.equal(cmpMorning.delta.q7, 1);
 
-  // 场景 B：今天 14:30:30 点开「每日」：昨日 14:00 (100k) 全量 + 14:30 (60k) 半分钟插值 = 130k；5H 昨日 14:15 已耗 8% / 7D 2%
   const cmpMidday = D.buildDailyComparison(emptyState, acct, nowMidday.getTime(), accUsage.dailyMap, {
     intradayBackfill: accUsage.intradayBackfill
   });
@@ -229,7 +220,6 @@ test('账本 1 分钟分时桶 + task_quota_history_v1.json 权威回填：冷�
 });
 
 test('账号键大小写/邮箱归一化、多窗格克隆栏 daily 胶囊、对比卡片升级与前端门禁校验', () => {
-  // 1. 大小写不敏感匹配与 mergeStates 归一化
   const stA = D.createEmptyState();
   D.applyQuotaSnapshot(stA, makeQuotaSnap('ACCT_AABBCCDD11223344', at(2026, 12, 18, 9, 0), 1.0, 0.9));
   D.applyQuotaSnapshot(stA, makeQuotaSnap('ACCT_AABBCCDD11223344', at(2026, 12, 18, 10, 0), 0.85, 0.86));
@@ -243,7 +233,6 @@ test('账号键大小写/邮箱归一化、多窗格克隆栏 daily 胶囊、对
   assert.equal(cmpCase.yesterdaySameTime.q5, 15);
   assert.equal(cmpCase.delta.tokens, 30000);
 
-  // 2. 源码关键结构与门禁检查（克隆栏 daily 胶囊、pointer-events:auto、双轨对比条、刷新按钮、IPC/HTTP 路由、字重与选择器门禁）
   const root = path.resolve(__dirname, '..');
   const mainJs = fs.readFileSync(path.join(root, 'src/renderer/main.js'), 'utf8');
   const stylesCss = fs.readFileSync(path.join(root, 'src/renderer/styles.css'), 'utf8');
@@ -262,7 +251,6 @@ test('账号键大小写/邮箱归一化、多窗格克隆栏 daily 胶囊、对
   assert.ok(liveHostJs.includes("'/sync-daily-usage-compare'"), 'live-host 必须暴露 /sync-daily-usage-compare 路由');
   assert.ok(installerJs.includes('syncDailyUsageCompare:'), 'preload contextMeterAPI 必须暴露 syncDailyUsageCompare');
 
-  // 3. 门禁校验：新增样式与源文件严禁 CRLF、font-weight >= 600、SF Pro Rounded、:has(
   const dailyCssStart = stylesCss.indexOf('.csb-daily-pill .csb-text {');
   const dailyCssEnd = stylesCss.indexOf('.ag-rp-session-mount {', dailyCssStart);
   assert.ok(dailyCssStart > 0 && dailyCssEnd > dailyCssStart);

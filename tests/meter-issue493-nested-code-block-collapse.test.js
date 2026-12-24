@@ -435,7 +435,6 @@ test('Issue #493: nested <pre> inside markdown/<details> never produces outer ph
   const r = res.result;
   assert.ok(r, 'Expected Chromium E2E result');
 
-  // Scenario A: Outer composite <pre> skipped; inner child blocks independent with zero AND-gate
   assert.equal(r.outerHasBar, false, 'Outer composite <pre> containing nested <pre> must NOT mount a phantom 98-line bar');
   assert.equal(r.outerCollapsedAttr, null, 'Outer composite <pre> must NOT set data-ag-code-collapsed');
   assert.equal(r.inner1HasBar, false, '1-line child <pre> (.gitattributes) must stay untouched');
@@ -456,7 +455,6 @@ test('Issue #493: nested <pre> inside markdown/<details> never produces outer ph
   assert.equal(r.inner3CopiedOnlyOwn, true, 'Copy on inner3 must not leak sibling block text');
   assert.ok(r.inner3RecollapsedHeight < 180, `Re-collapsing inner3 must clip again, got ${r.inner3RecollapsedHeight}px`);
 
-  // Scenario B: Own-scope CSS & counting isolation (zero descendant penetration / zero AND-gate)
   assert.equal(r.outerOwnCount, 20, `Outer <pre> must count only its own 20 lines (excluding nested ignored <pre> 24 lines), got ${r.outerOwnCount}`);
   assert.ok(r.outerOwnCollapsedH < 180, `Outer own .code-block must collapse (~139px), got ${r.outerOwnCollapsedH}px`);
   assert.ok(
@@ -470,7 +468,6 @@ test('Issue #493: nested <pre> inside markdown/<details> never produces outer ph
     `Even if outer <pre> carries data-ag-code-collapsed="true", expanded inner3 must stay fully expanded (no AND-gate), got h=${r.inner3HeightUnderForcedOuterAttr}, maxH=${r.inner3MaxHUnderForcedOuterAttr}`
   );
 
-  // Scenario C: Streaming outer <pre> auto-detaches once a nested <pre> arrives
   assert.equal(r.streamOuterCollapsedBefore, true, 'Streaming outer <pre> initially collapses before nested <pre> arrives');
   assert.equal(r.streamOuterBarBefore, true, 'Streaming outer <pre> initially mounts bar');
   assert.equal(r.streamOuterCollapsedAfter, null, 'Streaming outer <pre> must auto-detach collapsed attr once nested <pre> arrives');
@@ -481,15 +478,12 @@ test('Issue #493: nested <pre> inside markdown/<details> never produces outer ph
     `Streamed nested child <pre> must expand fully on single click (~528px), got ${r.streamedChildExpandedHeight}px`
   );
 
-  // Scenario D: Plain standalone markdown block with literal triple-backtick text still collapses & expands
   assert.equal(r.plainMdCollapsedBefore, true, 'Standalone 24-line markdown text <pre> must auto-collapse');
   assert.equal(r.plainMdExpandedAfter, true, 'Standalone markdown text <pre> must expand normally');
 
-  // Scenario E: React replacement of .code-block node with identical line count still resyncs data-ag-code-collapse-target
   assert.equal(r.replacedInner2TargetAttr, 'true', 'Replaced .code-block with identical line count must resync target attr');
   assert.ok(r.replacedInner2CollapsedH > 80 && r.replacedInner2CollapsedH < 180, `Replaced visible .code-block must stay clipped near preview height (~139px), got ${r.replacedInner2CollapsedH}px`);
 
-  // Scenario F: Reverse transition (.code-block -> plain <code>) & dispose cleanup
   assert.equal(r.inner2PlainRestored, true, 'Reverse transition from .code-block to plain <code> with same line count must restore data-ag-code-plain="true"');
   assert.equal(r.remainingTargetAttrsAfterDispose, 0, 'dispose() must remove all data-ag-code-collapse-target attributes');
   assert.equal(r.remainingBarsAfterDispose, 0, 'dispose() must remove all collapse bars');
@@ -602,7 +596,6 @@ test('Issue #493 (Perf): shouldSkipPre and scanOnce stay strictly O(1) on 10,000
   pre.appendChild(surface);
   doc.body.appendChild(pre);
 
-  // Reset counters after fixture creation
   childrenReadCount = 0;
   qsaPreCalls = 0;
 
@@ -614,7 +607,7 @@ test('Issue #493 (Perf): shouldSkipPre and scanOnce stay strictly O(1) on 10,000
   childrenReadCount = 0;
   qsaPreCalls = 0;
   ctrl.scanOnce();
-  ctrl.scanOnce(); // cached no-op scan must also stay O(1)
+  ctrl.scanOnce();
   assert.ok(childrenReadCount <= 40, `Two full scanOnce() passes on 10,000-line native .code-block must stay O(1), got ${childrenReadCount} .children reads`);
   assert.equal(qsaPreCalls, 0, 'scanOnce() must not invoke full-subtree querySelectorAll("pre") on 10,000-line native .code-block');
   assert.equal(pre.getAttribute(mod.CODE_COLLAPSE_STATE_ATTR), 'true');

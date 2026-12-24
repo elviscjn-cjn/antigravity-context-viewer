@@ -202,7 +202,6 @@ test('RSI R6-2: 提问书签浮条 syncNavCapsuleGeometry 跟随对话视口右�
   const { doc } = createLightDomStub();
   const convView = doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
-  // 模拟右侧展开 300px 精简概览面板（窗口总宽 1365，对话区右边界 1065）
   convView._rect = { left: 256, top: 40, right: 1065, bottom: 900, width: 809, height: 860 };
   doc.body.appendChild(convView);
 
@@ -217,7 +216,6 @@ test('RSI R6-2: 提问书签浮条 syncNavCapsuleGeometry 跟随对话视口右�
   assert.equal(cap.style.right, '312px');
   assert.equal(cap.hidden, false);
 
-  // 模拟 Antigravity v2.43+ overview-panel 嵌套于 conversation-view 内部右侧 (convRight=1357, ovLeft=1026)
   convView._rect = { left: 257, top: 40, right: 1357, bottom: 900, width: 1100, height: 860 };
   const nestedOv = doc.createElement('div');
   nestedOv.setAttribute('data-testid', 'overview-panel');
@@ -226,7 +224,6 @@ test('RSI R6-2: 提问书签浮条 syncNavCapsuleGeometry 跟随对话视口右�
   const geoNested = ctrl.syncNavCapsuleGeometry();
   assert.equal(geoNested.rightPx, 351, '嵌套 overview-panel (left=1026) 展开时浮条应移至 1365-1026+12=351px 零压概览文字');
 
-  // 模拟进入社区讨论全屏独立页 -> 自动隐藏提问浮条
   const clPage = doc.createElement('div');
   clPage.id = 'ag-community-lounge-page';
   clPage._rect = { left: 256, top: 0, right: 1365, bottom: 912, width: 1109, height: 912 };
@@ -329,7 +326,6 @@ test('RSI R6-4: 批量管理按钮强制 nowrap 零断字、动作坞居中避�
   ctrl.start(sidebar);
   ctrl.enterSelectionMode();
 
-  // Ctrl+A 一键全选全部 3 个可见会话
   doc.dispatchEvent({
     type: 'keydown',
     key: 'a',
@@ -346,7 +342,6 @@ test('RSI R6-4: 批量管理按钮强制 nowrap 零断字、动作坞居中避�
   assert.equal(dock.style.left, '661px', '动作坞水平中心应对齐对话主区中心');
   assert.equal(dock.style.bottom, '166px', '动作坞底部应悬浮于聊天输入框 (top=760) 正上方 14px (912-760+14=166)');
 
-  // Esc 一键退出多选模式
   doc.dispatchEvent({
     type: 'keydown',
     key: 'Escape',
@@ -401,12 +396,10 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
   const cap = doc.querySelector('[data-ag-nav-capsule]');
   assert.ok(cap);
 
-  // 1) 未匹配到 conversation-view 时保持原版兼容回退显示（避免不同布局/版本下正常对话误隐藏）
   const geoFallback = ctrl.syncNavCapsuleGeometry();
   assert.equal(geoFallback.visible, true);
   assert.equal(cap.hidden, false);
 
-  // 2) 挂载可见 conversation-view 后按对话区右缘定位
   const convView = doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
   convView._rect = { left: 256, top: 40, right: 1357, bottom: 900, width: 1101, height: 860 };
@@ -416,7 +409,6 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
   assert.equal(geoChat.visible, true);
   assert.equal(cap.hidden, false);
 
-  // 3) 非模态 role="dialog" (aria-modal="false") 不得误杀正常对话中的导航胶囊
   const nonModalCard = doc.createElement('aside');
   nonModalCard.setAttribute('role', 'dialog');
   nonModalCard.setAttribute('aria-modal', 'false');
@@ -427,7 +419,6 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
   assert.equal(cap.hidden, false);
   nonModalCard.remove();
 
-  // 4) 依次模拟账号与额度页、宿主设置页、原生设置侧栏、设置弹窗、大模态框覆盖
   const overlayFactories = [
     () => {
       const el = doc.createElement('div');
@@ -476,7 +467,6 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
     assert.equal(cap.hidden, false);
   }
 
-  // 5) html[data-om-fullpage-active="true"] 全屏独立页态触发隐藏，关闭后恢复
   doc.documentElement.setAttribute('data-om-fullpage-active', 'true');
   assert.equal(ctrl.syncNavCapsuleGeometry().visible, false);
   assert.equal(cap.hidden, true);
@@ -484,7 +474,6 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
   assert.equal(ctrl.syncNavCapsuleGeometry().visible, true);
   assert.equal(cap.hidden, false);
 
-  // 6) #ag-cmdk-nav-root 自身内部的 [aria-modal="true"] 不应误触发隐藏判定
   const navRoot = doc.getElementById('ag-cmdk-nav-root');
   assert.ok(navRoot);
   const selfDialog = doc.createElement('div');
@@ -496,7 +485,6 @@ test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在�
   assert.equal(geoSelf.visible, true, '导航根自身内部 dialog 不应触发外部覆盖隐藏');
   assert.equal(cap.hidden, false);
 
-  // 7) 关闭开关后胶囊立即隐藏且原因为 disabled，重新开启后恢复
   enabled = false;
   const geoDisabled = ctrl.syncNavCapsuleGeometry();
   assert.equal(geoDisabled.visible, false);

@@ -1,16 +1,4 @@
 'use strict';
-/**
- * 悬浮圆球定位、模态层退场与 60fps 合成层防跳变拖动控制器
- *
- * 悬浮球定位与拖动约束：
- * 1. 按下拖动时读取圆球当前实际显示坐标（displayPos / DOM rect），避免直接用未避让的 userAnchor 引起首帧跳变。
- * 2. 拖拽中通过 requestAnimationFrame 合并高频指针事件，冻结 left/top 仅以 GPU 合成层 transform: translate3d(...) 跟手移动。
- * 3. 松手支持靠边磁吸/惯性吸附（弹性曲线），极小视口自动收缩安全边距严格四边夹紧不越界，prefers-reduced-motion: reduce 直切降级。
- * 4. 附件预览遮罩、宿主 Settings 及插件设置页/独立账号页等模态层出现时，圆球与已展开径向菜单同步退出前景与命中，
- *    并取消任何进行中的拖动；模态关闭后按原显示位或新边界稳定恢复，不覆写用户保存锚点。
- * 5. 自动避让、临时隐退、Esc/pointercancel/blur 取消拖动均不覆写 userAnchor；仅合法松手落点持久化一次。
- * 6. 统一 Pointer Events，消除 pointerdown+mousedown 重复绑定，保持单击开菜单与拖后点击抑制。
- */
 (function (rootScope) {
   const ORB_SIZE_PX = 46;
   const DEFAULT_DRAG_THRESHOLD_PX = 5;
@@ -45,11 +33,6 @@
     };
   }
 
-  /**
-   * 计算视口四边安全夹紧边界：
-   * - 常规窗口保持左/右/底 12px、顶 48px 安全边距；
-   * - 极小窗口自动按可用余量对称收缩安全边距，确保 0 <= x <= max(0, vw - orbSize) 且 0 <= y <= max(0, vh - orbSize)，绝不越界。
-   */
   function computeSafeOrbBounds(vw, vh, orbSize = ORB_SIZE_PX, opts = {}) {
     const safeW = Number.isFinite(Number(vw)) && Number(vw) > 0 ? Number(vw) : 1280;
     const safeH = Number.isFinite(Number(vh)) && Number(vh) > 0 ? Number(vh) : 800;
@@ -91,10 +74,6 @@
     return { safeW, safeH, orbSize: size, minX, maxX, minY, maxY };
   }
 
-  /**
-   * 避让桌面客户端右上角窗口控制区禁区（最小化/最大化/关闭按钮 ×：right < 140px && top < 56px）。
-   * 极小窗口（无法同时容纳安全禁区）保持四边合法夹紧不越界。
-   */
   function avoidTopRightWindowControls(pos, vw, vh, orbSize = ORB_SIZE_PX, opts = {}) {
     const bounds = computeSafeOrbBounds(vw, vh, orbSize, opts);
     let x = Math.round(Math.max(bounds.minX, Math.min(bounds.maxX, Number(pos?.x))));
@@ -106,7 +85,6 @@
       ? Math.max(0, Number(opts.topRightExclusionHeight))
       : TOP_RIGHT_WINDOW_CONTROLS_EXCLUSION.height;
     if (exclW <= 0 || exclH <= 0) return { x, y, avoidedTopRight: false };
-    // 仅在常规视口下执行右上角避让，避免极小窗口（如 48x48）破坏四边安全夹紧
     if (bounds.safeW < exclW + bounds.orbSize + bounds.minX || bounds.safeH < exclH + bounds.orbSize) {
       return { x, y, avoidedTopRight: false };
     }
@@ -114,7 +92,6 @@
     const inTopRightZone = (distFromRight < exclW) && (y < exclH);
     if (!inTopRightZone) return { x, y, avoidedTopRight: false };
 
-    // 优先向下平滑移出 56px 顶部窗口控制禁区；若垂直受限则左移出 140px 右侧禁区
     const safeY = Math.min(bounds.maxY, Math.max(bounds.minY, exclH));
     if (safeY >= exclH) {
       y = Math.round(safeY);
@@ -139,12 +116,6 @@
     return { x: avoided.x, y: avoided.y };
   }
 
-  /**
-   * 计算松手后的靠边惯性吸附坐标：
-   * - mode='always'：始终按惯性投影吸附到更近的左/右安全边距；
-   * - mode='magnet'（默认）：当落点或轻拂惯性投影进入左右边缘磁吸区，或水平轻拂速度超过阈值时吸附贴边；中间平稳放置保留自由坐标；
-   * - mode='none'：仅做四边安全夹紧不吸边。
-   */
   function computeEdgeSnapCoord(pos, vw, vh, opts = {}) {
     const orbSize = Number.isFinite(Number(opts.orbSize)) && Number(opts.orbSize) > 0 ? Number(opts.orbSize) : ORB_SIZE_PX;
     const bounds = computeSafeOrbBounds(vw, vh, orbSize, opts);
@@ -213,9 +184,6 @@
     return { ...clamped, snapped: false, edge: null };
   }
 
-  /**
-   * 检测当前页面是否存在占用焦点的宿主模态层或全页覆盖层（Settings、附件预览/图片灯箱、详细上下文页、个人主页、通用 aria-modal 对话框）
-   */
   function detectBlockingHostModal(doc, opts = {}) {
     if (opts.hostSettingsModalOpen) return { blocked: true, reason: 'host-settings' };
     if (opts.marketplaceActive) return { blocked: true, reason: 'marketplace' };
@@ -360,7 +328,6 @@
     let orbEl = null;
     let disposed = false;
 
-    // 拖动与合成层动画状态
     let drag = null;
     let dragRafId = null;
     let pendingDragMove = null;
@@ -511,7 +478,6 @@
           try { orbEl.releasePointerCapture(prevDrag.pointerId); } catch { }
         }
       }
-      // 取消拖动不覆写 userAnchor，回到拖前显示坐标
       writePositionToDom(prevDrag.startDisplayPos);
       lastDragTrace = {
         ...prevDrag.trace,
@@ -539,7 +505,6 @@
 
       if (!shouldShow) {
         if (!hiddenByModal && shouldBlock) {
-          // 记录打开模态层之前的显示坐标与视口，供关闭后原位恢复
           preModalDisplayPos = readVisiblePositionFromDom(vw, vh);
           preModalViewportKey = buildViewportKey(vw, vh);
         }
@@ -583,7 +548,6 @@
       const nextLayoutSig = `${curVpKey}|${blockerSig}|${userAnchor.x},${userAnchor.y}`;
 
       if (wasHiddenByModal && preModalDisplayPos && preModalViewportKey === curVpKey && !opts.forceRecompute) {
-        // 模态关闭且工作区布局未变：稳定恢复到打开前的同一显示坐标
         clearSnapAnimation();
         writePositionToDom(preModalDisplayPos);
         preModalDisplayPos = null;
@@ -592,7 +556,6 @@
       }
       preModalDisplayPos = null;
 
-      // 视口与阻挡物都未变化时，阻止自动更新造成圆球跳位或回弹
       if (!opts.forceRecompute && lastLayoutSig && nextLayoutSig === lastLayoutSig) {
         return { visible: true, skippedUnchanged: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
       }
@@ -621,7 +584,6 @@
 
       clearSnapAnimation(displayPos);
       const { width: vw, height: vh } = getViewport();
-      // 关键修法：从圆球当前真实可见位置（而非原始 userAnchor）开始拖动，消除首帧跳变
       const startDisplayPos = readVisiblePositionFromDom(vw, vh);
       writePositionToDom(startDisplayPos);
       const clientX = Number(ev?.clientX ?? 0);
@@ -757,7 +719,6 @@
     function onPointerUp(ev) {
       if (disposed || !drag) return;
       if (drag.pointerId != null && ev?.pointerId != null && ev.pointerId !== drag.pointerId) return;
-      // 松手前立刻合入尚未执行的 rAF 坐标，确保终帧零丢失
       if (drag.moved && pendingDragMove) {
         if (dragRafId != null) {
           const cancelRaf = getCancelRaf();
@@ -906,7 +867,6 @@
     }
 
     function setAnchorFromExternal(anchor, opts = {}) {
-      // 拖动中或刚完成拖动期间，阻止旧配置回包覆盖用户锚点
       if (drag && drag.moved) return false;
       clearSnapAnimation();
       const { width: vw, height: vh } = getViewport();

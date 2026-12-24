@@ -34,7 +34,6 @@ function assertXmlTagsBalanced(svgText, label) {
   assert.doesNotMatch(svgText, /<foreignObject\b/i, `${label}: must not contain <foreignObject>`);
   assert.doesNotMatch(svgText, /\bhref=["']https?:\/\//i, `${label}: must not embed external URLs`);
 
-  // 移除注释、style 内容与自闭合标签后验证开闭标签栈平衡
   const stripped = svgText
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<style[\s\S]*?<\/style>/g, '');
@@ -79,7 +78,6 @@ function findLocalChromiumBinary() {
 test('5-segment dark & light timeline SVGs exist, are valid XML, aligned on axis Y, and meet large-font specs', () => {
   const axisYValues = new Set();
 
-  // 兼顾旧引用的整卷 SVG 也应同步存在
   for (const legacyName of ['contributors-timeline-dark.svg', 'contributors-timeline-light.svg']) {
     const legacyPath = path.join(ASSETS_DIR, legacyName);
     assert.ok(fs.existsSync(legacyPath), `${legacyName} must exist for backward compatibility`);
@@ -96,20 +94,17 @@ test('5-segment dark & light timeline SVGs exist, are valid XML, aligned on axis
       assertXmlTagsBalanced(svg, fileName);
       assert.match(svg, /viewBox="0 0 920 500"/, `${fileName}: must use viewBox="0 0 920 500"`);
 
-      // 中央主时间轴轨道 y 坐标 5 段一致且粗 3px
       const axisMatch = svg.match(/<g class="main-axis-layer" data-axis-y="(\d+)">/);
       assert.ok(axisMatch, `${fileName}: must declare data-axis-y on main-axis-layer`);
       axisYValues.add(Number(axisMatch[1]));
       assert.match(svg, /stroke-width="3"/, `${fileName}: main axis rail must be 3px thick`);
 
-      // 所有文本字号均 >= 12
       const fontSizes = [...svg.matchAll(/font-size="([\d.]+)"/g)].map((x) => Number(x[1]));
       assert.ok(fontSizes.length > 10, `${fileName}: must render multiple text elements`);
       for (const fsVal of fontSizes) {
         assert.ok(fsVal >= 12, `${fileName}: font-size ${fsVal} is below minimum 12px`);
       }
 
-      // 贡献者 @用户名 全部 >= 15 Bold
       const loginTags = [...svg.matchAll(/<text class="card-login"[^>]*>/g)].map((x) => x[0]);
       assert.ok(loginTags.length >= 6, `${fileName}: must render at least 6 contributor cards`);
       for (const tag of loginTags) {
@@ -118,7 +113,6 @@ test('5-segment dark & light timeline SVGs exist, are valid XML, aligned on axis
         assert.match(tag, /font-weight="700"/, `${fileName}: card-login must be Bold`);
       }
 
-      // 圆形头像尺寸 42px ~ 46px
       const avatarImgs = [...svg.matchAll(/<image\b[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*>/g)];
       assert.equal(avatarImgs.length, loginTags.length, `${fileName}: every contributor card must have an avatar image`);
       for (const imgM of avatarImgs) {
@@ -127,10 +121,8 @@ test('5-segment dark & light timeline SVGs exist, are valid XML, aligned on axis
         assert.ok(w >= 42 && w <= 46 && h >= 42 && h <= 46, `${fileName}: avatar size ${w}x${h} must be 42~46px`);
       }
 
-      // 底部日期刻度 13.5px Bold
       assert.match(svg, /<g class="bottom-date-axis">[\s\S]*font-size="13\.5" font-weight="700"/, `${fileName}: bottom date ticks must be 13.5px Bold`);
 
-      // 第 5 段必须包含压轴邀请卡片
       if (seg === 5) {
         assert.ok(svg.includes('Awaiting Your PR'), `${fileName}: segment 5 must contain Awaiting Your PR`);
         assert.ok(svg.includes('期待你的贡献'), `${fileName}: segment 5 must contain 期待你的贡献`);
@@ -168,7 +160,6 @@ test('all latest external contributors are included and strictly only >5 PR cont
       }
     }
 
-    // 核对总人数及关键最新外部贡献者
     assert.ok(allCards.size >= 43, `${theme}: expected >= 43 external contributors, got ${allCards.size}`);
     assert.ok(allCards.has('buyaoqifiyiyi'), `${theme}: must include @buyaoqifiyiyi (PR #508)`);
     assert.ok(allCards.has('ruohaoli63'), `${theme}: must include @ruohaoli63 (PR #505)`);
@@ -202,13 +193,11 @@ test('all 3 README files use 5-column horizontal scroll table with dark/light <p
       assert.ok(cell.includes(`media="(prefers-color-scheme: light)" srcset="${lightRel}"`), `${spec.relPath} col ${segNum}: missing light <source>`);
       assert.ok(cell.includes('width="900"') && cell.includes('height="490"'), `${spec.relPath} col ${segNum}: <img> must specify width="900" height="490"`);
 
-      // 验证磁盘相对路径真实存在
       const resolvedDark = path.resolve(path.dirname(absPath), darkRel);
       const resolvedLight = path.resolve(path.dirname(absPath), lightRel);
       assert.ok(fs.existsSync(resolvedDark), `${spec.relPath} col ${segNum}: missing ${resolvedDark}`);
       assert.ok(fs.existsSync(resolvedLight), `${spec.relPath} col ${segNum}: missing ${resolvedLight}`);
 
-      // 验证不可折行撑杆（零普通空格，含足量 &#9472; 连续水平标尺）
       const strutMatch = cell.match(/<sub><code>([^<]+)<\/code><\/sub>/);
       assert.ok(strutMatch, `${spec.relPath} col ${segNum}: missing <sub><code> width strut`);
       const strutBody = strutMatch[1];
@@ -231,7 +220,6 @@ test('GitHub .markdown-body (890px) real headless Chromium layout renders img he
   try {
     const readmeMd = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
     let tableHtml = extractContributorsTable(readmeMd);
-    // 将相对路径替换为绝对 file:/// URL 供无头渲染真实加载 5 张 SVG
     const assetsUrl = 'file:///' + ASSETS_DIR.replace(/\\/g, '/') + '/';
     tableHtml = tableHtml.replace(/docs\/assets\//g, assetsUrl);
 

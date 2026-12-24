@@ -210,7 +210,6 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
     matchMedia: () => ({ matches: false })
   };
 
-  // 构建模拟侧栏 DOM：置顶组 + 普通组
   const sidebar = doc.createElement('div');
   const pinnedSection = doc.createElement('div');
   pinnedSection.setAttribute('data-testid', 'sidebar-pinned-section');
@@ -244,7 +243,6 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   const quickPinCtrl = AGSidebarQuickPin.createSidebarQuickPinController({ document: doc, window: win });
   quickPinCtrl.start();
 
-  // 初始所有会话均未设状态
   const ctrl = AGSidebarStatus.createSidebarStatusController({
     document: doc,
     window: win,
@@ -257,13 +255,11 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-status="spacer"]').length, 0);
   assert.equal(ctrl.getFilterBarEl(), null, '全部会话未设状态时筛选条自动隐藏不占位');
 
-  // 开启「未设状态保留对齐空位」
   ctrl.setConfig({ reserveEmptySpace: true });
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-status="spacer"]').length, 3);
   ctrl.setConfig({ reserveEmptySpace: false });
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-status="spacer"]').length, 0);
 
-  // 为 s1 设置 in_review（待确认），s2 设置 blocked（已阻塞），另外有一个折叠分组中的 s4 设为 in_progress
   storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
     s1: { status: 'in_review', updatedAt: Date.now() },
     s2: { status: 'blocked', updatedAt: Date.now() },
@@ -271,7 +267,6 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   }));
   ctrl.refresh();
 
-  // 验证 s1、s2 标题正左侧有动态图标，s3 无图标
   const s1Icon = row1.querySelector('[data-ag-sidebar-status="icon"]');
   const s2Icon = row2.querySelector('[data-ag-sidebar-status="icon"]');
   assert.ok(s1Icon);
@@ -281,7 +276,6 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   assert.equal(s2Icon.getAttribute('data-status'), 'blocked');
   assert.equal(row3.querySelector('[data-ag-sidebar-status]'), null);
 
-  // 验证筛选条位于 pinnedSection 之前，且全量计数包含折叠会话 s4_folded 与「待我处理」=2
   const filterBar = ctrl.getFilterBarEl();
   assert.ok(filterBar);
   assert.equal(filterBar.hidden, false);
@@ -292,7 +286,6 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   assert.ok(filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]'), '折叠分组内的会话也计入全量计数');
   assert.equal(filterBar.querySelector('[data-testid="ag-sb-filter-chip-shipped"]'), null, '计数为 0 的状态不展示');
 
-  // 单选筛选 in_review -> 只显示 s1，normalSection 变空自动隐藏，防迷路提示条出现
   ctrl.toggleStatusSelection('in_review', false);
   assert.equal(row1.getAttribute('data-ag-sb-filtered-out'), null);
   assert.equal(row2.getAttribute('data-ag-sb-filtered-out'), 'true');
@@ -301,45 +294,37 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   const banner = filterBar.querySelector('[data-testid="ag-sb-filter-banner"]');
   assert.equal(banner.hidden, false);
 
-  // Ctrl 多选叠加 blocked -> s1 与 s2 同时显示，normalSection 恢复可见
   ctrl.toggleStatusSelection('blocked', true);
   assert.deepEqual(ctrl.getActiveFilterStatuses().sort(), ['blocked', 'in_review']);
   assert.equal(row2.getAttribute('data-ag-sb-filtered-out'), null);
   assert.equal(normalSection.getAttribute('data-ag-sb-group-empty'), null);
 
-  // 点击清除按钮还原全部会话
   ctrl.clearFilter();
   assert.equal(row3.getAttribute('data-ag-sb-filtered-out'), null);
   assert.equal(ctrl.getActiveFilterStatuses().length, 0);
 
-  // 点击「待我处理」快捷胶囊 -> 一键选中 in_review + blocked
   ctrl.toggleStatusSelection('__needs_attention__', false);
   assert.deepEqual(ctrl.getActiveFilterStatuses().sort(), ['blocked', 'in_review']);
 
-  // 记住筛选开关默认关闭：重新 dispose+start 不保留筛选态
   ctrl.dispose();
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-status]').length, 0);
   assert.equal(doc.getElementById(AGSidebarStatus.STYLE_ID), null);
 
-  // 幂等再次 dispose 与重新 start（验证第 12 项启停门禁契约）
   ctrl.dispose();
   ctrl.start();
   assert.equal(ctrl.getActiveFilterStatuses().length, 0, '默认不记住筛选态');
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-status="icon"]').length, 2);
 
-  // 开启记住筛选开关 -> 重启后自动恢复
   ctrl.setConfig({ rememberFilter: true });
   ctrl.toggleStatusSelection('blocked', false);
   ctrl.dispose();
   ctrl.start();
   assert.deepEqual(ctrl.getActiveFilterStatuses(), ['blocked']);
 
-  // quickPinCtrl 也支持 dispose 后重新 start
   quickPinCtrl.dispose();
   quickPinCtrl.start();
   assert.equal(doc.querySelectorAll('button[data-ag-quick-pin="true"]').length, 3);
 
-  // 校验所有三语文案不含括号
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     for (const [k, v] of Object.entries(AGSidebarStatus.SIDEBAR_STATUS_I18N[lang])) {
       assert.equal(/[()（）]/.test(v), false, `sidebar-status ${lang}.${k} 不得包含括号: ${v}`);
@@ -358,7 +343,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     matchMedia: () => ({ matches: false })
   };
 
-  // 构建贴近 Antigravity 2.38.0 真实结构的侧栏包裹层 + 虚拟列表容器 + Fiber/Redux/Router
   const hostWrap = doc.createElement('div');
   const sidebar = doc.createElement('div');
   sidebar.setAttribute('data-testid', 'conversation-list-sidebar');
@@ -389,7 +373,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     })
   };
 
-  // 宿主 Fiber 链：侧栏组件 -> Redux Provider -> Router Provider
   const fiberGroups = [
     { id: 'proj-a', label: '项目A', kind: 'project', conversationIds: ['s1', 's2'] },
     { id: 'proj-b', label: '项目B', kind: 'project', conversationIds: ['s4_other'] }
@@ -427,7 +410,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
   };
   renderHostSidebar();
 
-  // s1、s2 为进行中，s3_archived 为已完成但已归档
   storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
     s1: { status: 'in_progress', updatedAt: 200, source: 'auto' },
     s2: { status: 'in_progress', updatedAt: 100, source: 'auto' },
@@ -442,7 +424,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
   try {
     ctrl.start();
 
-    // 1) 筛选条挂载于 sidebar 外层兄弟槽位，不污染虚拟滚动容器；已归档 s3_archived 不计入
     const filterBar = ctrl.getFilterBarEl();
     assert.ok(filterBar && filterBar.hidden === false, '折叠态下有未归档标记会话时筛选条必须正常显示');
     assert.equal(filterBar.parentElement, hostWrap, '筛选条须挂在虚拟滚动容器外层避免偏移误差');
@@ -450,7 +431,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     const inProgChip = filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]');
     assert.ok(inProgChip && inProgChip.textContent.includes('2'), '未归档进行中计数应为 2');
 
-    // 2) 全收起状态下直接点击「进行中」筛选 -> 独立结果面板立刻列出 s1、s2，且不触碰宿主任何折叠按钮
     inProgChip.click();
     assert.equal(pinnedExpanded, false, '不得模拟点击展开宿主折叠分组，避免触发虚拟列表吸顶索引越界黑屏');
     assert.equal(projectsExpanded, false);
@@ -458,7 +438,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     assert.equal(projBExpanded, false);
     assert.equal(sidebar.getAttribute('data-ag-sb-covered'), 'true', '筛选激活时原虚拟列表保持原尺寸退居覆盖层下方');
 
-    // 验证筛选态下连续无变化 syncAll() 不会重复重建筛选条子节点
     let filterRebuildCount = 0;
     const origReplaceChildren = filterBar.replaceChildren.bind(filterBar);
     filterBar.replaceChildren = (...args) => {
@@ -475,7 +454,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     assert.deepEqual(resultRows1.map((r) => r.getAttribute('data-cascade-id')), ['s1', 's2'], '折叠分组中的匹配会话须按最新排序完整列出且无重复');
     assert.ok(resultRows1[0].textContent.includes('置顶会话一'), '结果行须展示来自宿主摘要的真实标题');
 
-    // 验证筛选结果行可正常命中 context-menu-hub 右键识别（不被容器 data-ag-ws-owned 误拦截）
     const fsMod = require('fs');
     const pathMod = require('path');
     const vmMod = require('vm');
@@ -486,12 +464,10 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     const hitRow = ctxScope.AGContextMenuHub.extractSidebarRowFromEvent(titleSpan);
     assert.ok(hitRow && hitRow.sessionId === 's1', '独立筛选结果行右键必须命中对应会话 ID');
 
-    // 点击第一条结果 -> 通过宿主 router.navigate 无刷打开 s1
     resultRows1[0].click();
     assert.equal(navigatedCalls.length, 1);
     assert.deepEqual(navigatedCalls[0], { to: '/c/$cascadeId', params: { cascadeId: 's1' } });
 
-    // 3) 将 s1 从「进行中」切换为「待确认」（手动）-> s1 立刻从进行中移除并仅存于待确认，不会双态并存
     storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
       s1: { status: 'in_review', updatedAt: 300, source: 'manual' },
       s2: { status: 'in_progress', updatedAt: 100, source: 'auto' }
@@ -500,7 +476,6 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     const afterSwitchInProg = Array.from(resultsEl.querySelectorAll('[data-ag-sb-result-row="true"]')).map((r) => r.getAttribute('data-cascade-id'));
     assert.deepEqual(afterSwitchInProg, ['s2'], 's1 改状态后不得再残留于进行中列表');
 
-    // 接着切换到「待确认」筛选 -> 仅列出 s1，点击可正常打开不黑屏
     const inReviewChip = filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_review"]');
     assert.ok(inReviewChip);
     inReviewChip.click();
@@ -511,14 +486,12 @@ test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮�
     assert.equal(navigatedCalls.length, 2);
     assert.deepEqual(navigatedCalls[1], { to: '/c/$cascadeId', params: { cascadeId: 's1' } });
 
-    // 4) 点击清除筛选 -> 卸载结果面板，原侧栏完好恢复且全程未改变宿主折叠态
     ctrl.clearFilter();
     assert.equal(resultsEl.hidden, true);
     assert.equal(sidebar.getAttribute('data-ag-sb-covered'), null);
     assert.equal(pinnedExpanded, false);
     assert.equal(projectsExpanded, false);
 
-    // 5) 筛选「进行中」后最后一个进行中会话自动清除状态 -> 自动退出空筛选恢复完整侧栏
     filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]').click();
     assert.deepEqual(ctrl.getActiveFilterStatuses(), ['in_progress']);
     storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
@@ -539,12 +512,10 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
   const { DatabaseSync } = require('node:sqlite');
   const collector = require('../lib/meter-collector.js');
 
-  // 1) parseAnnotationPbtxtArchived：精准识别 archived:true/false，不被标题字面量误导
   assert.equal(collector.parseAnnotationPbtxtArchived('title:"普通标题" archived:true archival_status_timestamp:{seconds:1}'), true);
   assert.equal(collector.parseAnnotationPbtxtArchived('title:"讨论 archived:true 写法" archived:false'), false);
   assert.equal(collector.parseAnnotationPbtxtArchived('title:"包含 archived:true 的标题" last_user_view_time:{seconds:1}'), null);
 
-  // 2) conversation_summaries.db 中 killed=0 但 annotations/<id>.pbtxt 为 archived:true 时必须合并为 archived=true
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue211-ann-'));
   try {
     const dbPath = path.join(tmpDir, 'conversation_summaries.db');
@@ -578,7 +549,6 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
     const annIdx = collector.loadAnnotationsArchivedIndex([tmpDir]);
     assert.equal(annIdx.get('cccc3333-3333-4333-8333-333333333333'), true, 'annotations 索引应收录所有已归档会话 ID');
 
-    // PR #213 场景：首次加载后再写入新归档标记，下次加载必须实时生效
     fs.writeFileSync(
       path.join(annDir, 'bbbb2222-2222-4222-8222-222222222222.pbtxt'),
       'title:"Active Session" archived: true\n',
@@ -590,7 +560,6 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 3) computeStatusCounts 大小写不敏感排除 archivedSessionIds，且横幅对未加载匹配项给出无括号说明
   const { doc } = createMiniDom();
   const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
   const storage = createMemoryStorage();
@@ -637,7 +606,6 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
     ctrl.dispose();
   }
 
-  // 4) main.js 接线核验
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /getArchivedSessionIds:\s*\(\)\s*=>\s*resolveKnownArchivedSessionIds\(\)/);
   assert.match(mainSrc, /locallyArchivedSessionIds\.add\(archivingSid\)/);
@@ -653,7 +621,6 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
   try {
     const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
 
-    // 1) 初始默认值
     const init = collector.getPluginSettings({ settingsPath });
     assert.equal(init.sessionStatusMapPersisted, false);
     assert.deepEqual(init.sessionStatusMap, {});
@@ -665,7 +632,6 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     assert.equal(init.compactModeToggleGuideSeen, false);
     assert.equal(init.showTopbarThemeSwitch, true);
 
-    // 2) 保存全部 5 项偏好 + 首次引导标记 + Issue #215 左上角主题切换开关（同时注入无效状态与超 1000 条记录验证裁剪）
     const bigStatusMap = {
       'sess-a': { status: 'in_review', updatedAt: 9999999999 },
       'sess-b': { status: 'blocked', updatedAt: 9999999998 },
@@ -685,7 +651,6 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     }, { settingsPath });
     assert.equal(saveRes.ok, true);
 
-    // 3) 模拟冷重启换端口：脱离 localStorage 直接从磁盘重新读取
     const reloaded = collector.getPluginSettings({ settingsPath });
     assert.equal(reloaded.sessionStatusMapPersisted, true);
     assert.equal(Object.keys(reloaded.sessionStatusMap).length, 1000, '会话状态表上限应提升至 1000 条并按 updatedAt 淘汰最旧');
@@ -704,13 +669,11 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     assert.equal(reloaded.compactModeToggleGuideSeen, true);
     assert.equal(reloaded.showTopbarThemeSwitch, false);
 
-    // 3b) Issue #215 前端接线核验
     const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
     assert.ok(settingsUiSrc.includes('data-ag-ns-switch="showTopbarThemeSwitch"'), '设置页须提供左上角主题切换显示开关');
     const mainSrc215 = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
     assert.ok(mainSrc215.includes('if (!showTopbarThemeSwitch)') && mainSrc215.includes('unmountMenuBarThemeSwitch()'));
 
-    // 4) 核实 sessionStatusMap 独立存在 session_status_v1.json，未把千条字典塞进 custom_plan_v1.json
     const mainCfg = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     assert.equal(mainCfg.uiPreferences?.sessionStatusMap, undefined);
     const statusFile = collector.getSessionStatusStorePath(settingsPath);
@@ -721,7 +684,6 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 5) 核实 sidebar-status.js 控制器支持磁盘筛选条件恢复与 onFilterChange 回调
   const { doc } = createMiniDom();
   const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
   const emptyStorage = createMemoryStorage();
@@ -788,7 +750,6 @@ test('6. 单会话唯一状态规范化去重、同时间戳 manual 优先与 re
   assert.equal(countRes.counts.completed, 1);
   assert.equal(countRes.totalTagged, 3, '每个会话在状态统计中至多计入一种状态');
 
-  // 仅命中 reduxStore（无 groups/flatItems）时应从 summaries 降级提取非归档会话，且 router.navigate 异步失败自动回退 History API
   const { doc } = createMiniDom();
   const storage = createMemoryStorage();
   const pushedPaths = [];
@@ -873,14 +834,12 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(strip.getAttribute('data-overflow-right'), 'true');
   assert.equal(strip.getAttribute('data-overflow-left'), null);
 
-  // Light theme detection marks boxEl with data-theme="light" so buttons fall back to #ffffff / #1c1d22
   doc.documentElement.setAttribute('data-theme', 'light');
   handle.update();
   assert.ok(handle.box, 'showButtons=true must create .ag-hstrip-box wrapper');
   assert.equal(handle.box.getAttribute('data-theme'), 'light');
   assert.match(AGHStripNav.HSTRIP_CSS, /#ffffff/);
   assert.match(AGHStripNav.HSTRIP_CSS, /#1c1d22/);
-  // No bare English 'Scroll left' / 'Scroll right' labels
   const leftBtn = handle.box.querySelector('[data-ag-hstrip-dir="left"]');
   const rightBtn = handle.box.querySelector('[data-ag-hstrip-dir="right"]');
   assert.ok(leftBtn && rightBtn);
@@ -888,7 +847,6 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.notEqual(rightBtn.getAttribute('aria-label'), 'Scroll right');
   doc.documentElement.removeAttribute('data-theme');
 
-  // Calling on a DocumentFragment-hosted strip must never inject <style> into the fragment itself
   const frag = { nodeType: 11, children: [], appendChild(n) { this.children.push(n); }, insertBefore(n) { this.children.push(n); } };
   const fragStrip = doc.createElement('div');
   fragStrip.ownerDocument = doc;
@@ -905,17 +863,14 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(strip.getAttribute('data-overflow-left'), 'true');
   assert.equal(strip.getAttribute('data-overflow-right'), 'true');
 
-  // Ctrl+wheel must NOT be hijacked (preserve browser zoom)
   let ctrlPrevented = false;
   strip.dispatchEvent({ type: 'wheel', deltaY: 120, deltaX: 0, ctrlKey: true, metaKey: false, preventDefault() { ctrlPrevented = true; }, stopPropagation() {} });
   assert.equal(ctrlPrevented, false);
   assert.equal(strip.scrollLeft, 120);
 
-  // Clean dispose removes listeners and unwraps created box
   handle.dispose();
   assert.equal(strip.parentElement, hostBox);
 
-  // Light-weight zero-wrapper bindHorizontalWheelScroll attaches data-native-scrollbar and maps non-Ctrl wheel
   const nativeStrip = doc.createElement('div');
   nativeStrip.ownerDocument = doc;
   nativeStrip.className = 'ag-sb-filter-strip scrollbar-none';
@@ -929,25 +884,21 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { wheelPrevented = true; }, stopPropagation() {} });
   assert.equal(wheelPrevented, true);
   assert.equal(nativeStrip.scrollLeft, 90);
-  // At scrollLeft=0 scrolling up hands back to vertical page scroll
   nativeStrip.scrollLeft = 0;
   let boundaryPrevented = false;
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { boundaryPrevented = true; }, stopPropagation() {} });
   assert.equal(boundaryPrevented, false);
 
-  // RTL negative scrollLeft coordinates: scrollLeft=0 sits at visual right edge; deltaY>0 scrolls toward -maxScroll
   nativeStrip.setAttribute('dir', 'rtl');
   nativeStrip.scrollLeft = 0;
   let rtlDownPrevented = false;
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 90, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlDownPrevented = true; }, stopPropagation() {} });
   assert.equal(rtlDownPrevented, true);
   assert.equal(nativeStrip.scrollLeft, -90);
-  // At RTL start (scrollLeft=0) scrolling up hands back to vertical page scroll
   nativeStrip.scrollLeft = 0;
   let rtlStartUpPrevented = false;
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: -60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlStartUpPrevented = true; }, stopPropagation() {} });
   assert.equal(rtlStartUpPrevented, false);
-  // At RTL end (scrollLeft=-320) scrolling down hands back, while scrolling up returns toward 0
   nativeStrip.scrollLeft = -320;
   let rtlEndDownPrevented = false;
   nativeStrip.dispatchEvent({ type: 'wheel', deltaY: 60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { rtlEndDownPrevented = true; }, stopPropagation() {} });
@@ -958,7 +909,6 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(nativeStrip.scrollLeft, -220);
   disposeWheel();
 
-  // Same-frame wheel overshoot clamping: overshooting maxScroll then reversing in the same rAF must immediately scroll back
   const rafQueue = [];
   const winStub = {
     requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length; },
@@ -969,7 +919,7 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   const clampStrip = doc.createElement('div');
   clampStrip.ownerDocument = doc;
   clampStrip.scrollWidth = 350;
-  clampStrip.clientWidth = 200; // maxScroll = 150
+  clampStrip.clientWidth = 200;
   clampStrip.scrollLeft = 0;
   const clampHandle = AGHStripNav.enhanceHorizontalStrip(clampStrip, { doc, win: winStub, showButtons: false });
   while (rafQueue.length) rafQueue.shift()();
@@ -979,7 +929,6 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(clampStrip.scrollLeft, 70, 'same-frame reverse wheel after overshoot must clamp at maxScroll (150 - 80 = 70)');
   clampHandle.dispose();
 
-  // Hidden-document guard (CONTRIBUTING #4): suspend non-essential rAF repaints while doc.hidden === true, flush on visibility restore
   const visListeners = [];
   const hiddenDoc = {
     hidden: false,
@@ -1012,7 +961,6 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(rafQueue.length, 1, 'visibilitychange back to visible must flush deferred repaint once');
   while (rafQueue.length) rafQueue.shift()();
   assert.equal(hiddenStrip.getAttribute('data-overflow-left'), 'true');
-  // In-flight rAF queued BEFORE tab becomes hidden must also skip DOM write and defer until visible again
   hiddenStrip.scrollLeft = 0;
   hiddenHandle.scheduleUpdate();
   assert.equal(rafQueue.length, 1);
@@ -1027,17 +975,13 @@ test('7. hstrip-nav: shared enhanceHorizontalStrip adapts light fallback, avoids
   assert.equal(hiddenStrip.getAttribute('data-overflow-left'), null, 'visibility restore must flush mid-flight deferred update');
   hiddenHandle.dispose();
   assert.equal(visListeners.length, 0, 'dispose must remove visibilitychange listener');
-  // main.js find-bar observer must seed pre-existing hidden find bar and defer via markHiddenVisualSyncPending when hidden
   const mainSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/main.js'), 'utf8');
   assert.match(mainSrc, /findWatchRoot\.querySelector\?\.\(FIND_BAR_SEL\)/);
   assert.match(mainSrc, /sessionViewsFindBarObserver\s*=\s*new MutationObserver[\s\S]{0,420}markHiddenVisualSyncPending\('sessionViews'\)/);
-  // Sidebar filter bar must preserve negative RTL scrollLeft on rebuild and dispose wheel listener on remove
   const sidebarSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/sidebar-status.js'), 'utf8');
   assert.match(sidebarSrc, /if\s*\(\s*prevScrollLeft\s*!==\s*0\s*\)/);
   assert.match(sidebarSrc, /function removeFilterBar\(\)[\s\S]{0,240}__agHStripWheelDispose\?\.\(\)/);
 
-  // Source contracts: all 8 compact strips use data-native-scrollbar="true" + 4px bottom-gutter webkit scrollbar + non-Ctrl wheel,
-  // with NO scrollbar-width: thin, NO scrollbar-none hiding, and NO AGHStripNav floating arrow wrappers.
   const checks = [
     ['src/renderer/hstrip-nav.js', /#ffffff/],
     ['src/renderer/hstrip-nav.js', /accountsPage\.pagePrev/],

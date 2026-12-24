@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * ContextMeter 返工提示词 v3 自动化验收测试套件（阶段一及后续阶段扩展）
- *
- * 阶段一覆盖（任务书第 2.4、2.6、9.2 节）：
- * 1. 空白自愈测试 A：模拟插件挂载根脱离 document（宿主卸载旧节点），断言自动重挂载（最多 3 次、间隔 200ms）且最终恢复可见渲染；
- * 2. 空白自愈测试 B：模拟容器 clientWidth/clientHeight 为 0，断言自动触发重挂载重试最多 3 次（间隔 200ms）；
- *    同时验证 3 次全部失败后在内容区展示本地化失败提示与重试按钮（零中英文括号、全简体无繁体、不要求用户按 Ctrl+R），点击重试按钮在容器恢复后可成功渲染；
- * 3. 四态连续切换 20 轮测试：单插件 / 并排 / 单浏览器 / 标签页连续切换 20 轮（80 次跃迁），每轮 300ms 内断言右侧内容区 clientWidth > 0、
- *    插件挂载根节点存在且非空、window.performance.timeOrigin 全程不变，并落盘切换日志（模式、耗时、容器尺寸、重试次数）。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -87,11 +76,9 @@ test('挂载根脱离 document 时自动重挂载自愈（最多 3 次、间隔 
   });
   const { cdp } = session;
   try {
-    // 确认初始态健康
     const initHealth = await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1000);
     assert.equal(initHealth.ok, true, `初始标签页态必须健康: ${JSON.stringify(initHealth.snap)}`);
 
-    // 模拟宿主卸载旧节点：将插件挂载根从 document 脱离
     await cdp.evaluate(`(() => {
       const host = document.getElementById('ag-context-meter');
       if (!host) throw new Error('未找到 #ag-context-meter 挂载根');
@@ -100,7 +87,6 @@ test('挂载根脱离 document 时自动重挂载自愈（最多 3 次、间隔 
       return { detached: !host.isConnected };
     })()`);
 
-    // 自愈机制应在 <= 900ms（最多 3 次 × 200ms + 余量）内检测到 !isConnected 并自动重新挂载恢复非零渲染
     const healed = await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1100);
     assert.equal(
       healed.ok,
@@ -126,7 +112,6 @@ test('容器 0x0 空白自愈（最多 3 次间隔 200ms）、3 次失败本地�
     const initHealth = await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1000);
     assert.equal(initHealth.ok, true, '初始态必须健康');
 
-    // 情形 1：短暂 0x0 后容器恢复，自愈重试应在 1200ms 内恢复
     await cdp.evaluate(`(() => {
       const host = document.getElementById('ag-context-meter');
       host.style.width = '0px';
@@ -145,8 +130,6 @@ test('容器 0x0 空白自愈（最多 3 次间隔 200ms）、3 次失败本地�
       `短暂 0x0 塌陷后必须自动自愈恢复，实得: ${JSON.stringify(recoveredAfterZero)}`
     );
 
-    // 情形 2：持续 0x0 迫使全部 3 次重试失败（3 × 200ms = 600ms，留余量 1400ms）
-    // 强制锁定挂载根自身宽/高为 0（同时保持父容器 bodyEl 可见以便失败提示可展示在内容区）
     await cdp.evaluate(`(() => {
       const style = document.createElement('style');
       style.id = 'test-force-zero-host';
@@ -174,7 +157,6 @@ test('容器 0x0 空白自愈（最多 3 次间隔 200ms）、3 次失败本地�
       1,
       `失败兜底卡片只允许渲染 1 份，严禁在 0x0 Shadow Root 与外部兜底宿主同时渲染双份造成竖排挤字，实得 ${visibleFallbacks.length}: ${JSON.stringify(visibleFallbacks)}`
     );
-    // 稳态驻留校验：3 次失败进入兜底态后继续观察 600ms，严禁被 syncAuxHostCoexistence/ResizeObserver 反复清空重跑死循环
     await new Promise((r) => setTimeout(r, 600));
     const settledFallback = await inspectSelfHealFallback(cdp);
     assert.equal(
@@ -208,7 +190,6 @@ test('容器 0x0 空白自愈（最多 3 次间隔 200ms）、3 次失败本地�
       `失败提示严禁要求用户按 Ctrl+R 或刷新整个客户端，实得: "${visibleFallback.text}"`
     );
 
-    // 解除 0x0 锁定并点击重试按钮，应恢复正常渲染
     await cdp.evaluate(`(() => {
       document.getElementById('test-force-zero-host')?.remove();
       const sel = '[data-om-aux-retry-btn], .ag-om-aux-retry-btn, [data-om-self-heal-retry], [data-ag-self-heal-retry], .ag-om-aux-fallback button';
@@ -252,17 +233,13 @@ test('单插件 / 并排 / 单浏览器 / 标签页四态连续切换 20 轮（3
   assert.ok(result.logData.maxElapsedMs <= 300, `每次切换须在 300ms 内就绪，实测最大耗时 ${result.logData.maxElapsedMs}ms`);
 });
 
-// ============================================================================
-// 阶段二：布局入口收敛、加号常驻与辅助栏头栏精简（任务书第 3 节与第 4.5 节）
-// ============================================================================
-
 const HARDCODED_PURPLE_RGB_SET = new Set([
-  'rgb(124, 58, 237)',   // #7C3AED
-  'rgb(139, 92, 246)',   // #8B5CF6
-  'rgb(168, 85, 247)',   // #A855F7
-  'rgb(192, 132, 252)',  // #C084FC
-  'rgb(119, 72, 207)',   // #7748CF
-  'rgb(147, 51, 234)'    // #9333EA
+  'rgb(124, 58, 237)',
+  'rgb(139, 92, 246)',
+  'rgb(168, 85, 247)',
+  'rgb(192, 132, 252)',
+  'rgb(119, 72, 207)',
+  'rgb(147, 51, 234)'
 ]);
 
 test('源码级已删除 4 组冗余控件（零残留文本、零旧按钮节点、零旧平铺条与输入框重复额度/缓存项）', async () => {
@@ -275,7 +252,6 @@ test('源码级已删除 4 组冗余控件（零残留文本、零旧按钮节�
   try {
     await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1000);
 
-    // 分别在 tab 态与 split 态扫描全界面（轻 DOM + Shadow DOM）
     for (const mode of ['tab', 'both']) {
       await helpers.switchAuxFourState(cdp, mode);
       await helpers.waitUntilAuxModeHealthy(cdp, mode, 400);
@@ -437,7 +413,6 @@ test('辅助栏头栏精简（仅语言切换/GitHub/关闭 + 不可点纯文字
     if (headerAudit.merged) {
       assert.equal(headerAudit.origHidden, true, '侧栏顶栏合并态下原 #panel > .panel-header-bar 必须隐藏以释放首屏高度');
     }
-    // 仅允许：3 枚语言按钮（简/繁/EN）+ GitHub 入口 + 关闭按钮 = 5 个交互元素（绝对不允许主题球/齿轮/更新/分栏）
     const nonLangItems = headerAudit.interactiveItems.filter((it) => !it.dataLang && !/^(简|繁|EN)$/i.test(it.text));
     const langItems = headerAudit.interactiveItems.filter((it) => it.dataLang || /^(简|繁|EN)$/i.test(it.text));
     assert.equal(langItems.length, 3, `头栏必须有 简/繁/EN 三枚语言切换项，实得: ${JSON.stringify(langItems)}`);
@@ -463,7 +438,6 @@ test('辅助栏头栏精简（仅语言切换/GitHub/关闭 + 不可点纯文字
       assert.notEqual(headerAudit.verCursor, 'pointer', '版本号 #v 不得为可点击指针样式');
     }
 
-    // 实时切换 EN -> 简，断言文案即时变化且零页面重载
     const langSwitchRes = await cdp.evaluate(`(async () => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const getPanelSnippet = () => {
@@ -506,7 +480,6 @@ test('唯一布局入口（标签页/并排+互换）、设置页双向同步、
   try {
     await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1000);
 
-    // 1. 辅助栏唯一布局入口形态：tab 态只见 标签页 / 并排，不见 互换；切到 并排 后出现 互换，且高亮不使用硬编码紫
     const layoutEntryCheck = await cdp.evaluate(`(async () => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const findLayoutBtns = () => {
@@ -563,7 +536,6 @@ test('唯一布局入口（标签页/并排+互换）、设置页双向同步、
       );
     }
 
-    // 2. 与宿主设置页双向同步：打开设置页验证已同步为 split -> 在设置页改回 tab -> 验证辅助栏立即跟回 tab
     const syncCheck = await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 120));
@@ -593,7 +565,6 @@ test('唯一布局入口（标签页/并排+互换）、设置页双向同步、
     assert.equal(syncCheck.valWhenAuxSplit, 'split', '辅助栏切到并排后，设置页布局模式必须即时同步为 split');
     assert.equal(syncCheck.modeAfterSettingsTab, 'tab', '设置页切回标签页后，辅助栏布局模式必须即时同步为 tab');
 
-    // 3. 无辅助栏兜底入口：默认快捷键 Ctrl+Alt+L 切换布局模式，且支持在设置页改键并持久化生效
     const modeBeforeHotkey = await cdp.evaluate(`window.__AGContextMeter?.getAuxCoexistMode?.()`);
     await cdp.evaluate(`(() => {
       const ev = new KeyboardEvent('keydown', {
@@ -614,7 +585,6 @@ test('唯一布局入口（标签页/并排+互换）、设置页双向同步、
       `按下默认全局快捷键 Ctrl+Alt+L 必须切换布局模式（前=${modeBeforeHotkey}, 后=${modeAfterHotkey1}）`
     );
 
-    // 验证设置页通过真实按键录制修改快捷键（改为 Ctrl+Alt+K）后旧键不再触发、新键生效且可恢复默认
     const customHotkeyCheck = await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 100));
@@ -697,7 +667,6 @@ test('加号常驻三态覆盖（只开插件标签、先插件再浏览器、Sw
         };
       })()`);
 
-    // 状态一：只开插件标签（移除所有原生 tab，仅留 ContextMeter + 末尾 +）
     await cdp.evaluate(`(() => {
       window.__setNativeTabsForTest([]);
       window.__AGContextMeter?.setAuxCoexistMode?.('tab', { persist: false });
@@ -707,7 +676,6 @@ test('加号常驻三态覆盖（只开插件标签、先插件再浏览器、Sw
     const s1 = await checkPlus();
     assert.equal(s1.ok && s1.clickable, true, `只开插件标签时 strip 末尾加号必须常驻可见且可点: ${JSON.stringify(s1)}`);
 
-    // 状态二：先开插件再点击加号开出浏览器
     await cdp.evaluate(`document.getElementById('host-plus-btn').click()`);
     await new Promise((r) => setTimeout(r, 120));
     const s2 = await checkPlus();
@@ -718,7 +686,6 @@ test('加号常驻三态覆盖（只开插件标签、先插件再浏览器、Sw
     assert.ok(s2Meta.clicks >= 1 && s2Meta.browserTabPresent, `点击加号必须成功拉出原生浏览器标签: ${JSON.stringify(s2Meta)}`);
     assert.equal(s2.ok && s2.clickable, true, `先开插件再开浏览器后末尾加号必须仍常驻可见可点: ${JSON.stringify(s2)}`);
 
-    // 状态三：Swarm 与插件标签反复切换 5 轮
     await cdp.evaluate(`window.__setNativeTabsForTest(['browser', 'swarm'])`);
     for (let i = 0; i < 5; i++) {
       await cdp.evaluate(`document.querySelector('button[data-tab-id="swarm__main"]')?.click()`);
@@ -732,10 +699,6 @@ test('加号常驻三态覆盖（只开插件标签、先插件再浏览器、Sw
     await session.close();
   }
 });
-
-// ============================================================================
-// 阶段三：主窗右上角五槽位胶囊归位、五槽交互与动态伸缩（任务书第 4.1–4.4、4.6、1.5 节）
-// ============================================================================
 
 test('主窗会话头「打开 IDE」左邻挂载（安全区 >=12px、无遮挡）、辅助栏内无胶囊、独立开关关闭卸载且持久化', async () => {
   const helpers = await loadVerifyHelpers();
@@ -769,7 +732,6 @@ test('主窗会话头「打开 IDE」左邻挂载（安全区 >=12px、无遮挡
       `胶囊不得压住会话正文首行，实测 capsule.bottom=${anchorCheck.capsuleRect.bottom}, header.bottom=${anchorCheck.convHeaderRect.bottom}`
     );
 
-    // 独立开关关闭后彻底卸载胶囊无残影且持久化，再开启恢复
     const toggleCheck = await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 120));
@@ -827,7 +789,6 @@ test('五槽位全交互（槽1 5H/7D+1500ms节流+右键/Alt左键、槽2浮层
     })()`);
     await new Promise((r) => setTimeout(r, 260));
 
-    // 1. 槽位 1：5H/7D 轮切 + 1500ms 节流防连点雪崩 + 右键 & Alt+左键打开额度面板
     const slot1Res = await cdp.evaluate(`(async () => {
       const h = document.querySelector('[data-om-main-capsule-host]');
       const sr = h?.shadowRoot;
@@ -871,7 +832,6 @@ test('五槽位全交互（槽1 5H/7D+1500ms节流+右键/Alt左键、槽2浮层
     assert.ok(slot1Res.countAfterBurst <= Math.max(1, slot1Res.countAfter1), `1500ms 内连点槽位 1 必须节流防雪崩: after1=${slot1Res.countAfter1}, burst=${slot1Res.countAfterBurst}`);
     assert.equal(slot1Res.quotaOpenByRight || slot1Res.quotaOpenByAlt, true, `右键与 Alt+左键必须展开额度面板: ${JSON.stringify(slot1Res)}`);
 
-    // 1.5 槽位 2：上下文进度圆环含环内百分比 + 单击展开精简上下文浮层
     const slot2Res = await cdp.evaluate(`(async () => {
       const h = document.querySelector('[data-om-main-capsule-host]');
       const sr = h?.shadowRoot;
@@ -892,7 +852,6 @@ test('五槽位全交互（槽1 5H/7D+1500ms节流+右键/Alt左键、槽2浮层
     assert.ok(slot2Res.pctText.length > 0, `槽位 2 圆环内必须存在百分比显示元素，实得: "${slot2Res.pctText}"`);
     assert.equal(slot2Res.panelOpen, true, `单击槽位 2 必须展开上下文详情浮层: ${JSON.stringify(slot2Res)}`);
 
-    // 2. 槽位 3：宽窗下验证平铺直达，缩窄至 submenu 折叠态后验证原位横向展开 3 子项 + 叉形/空白/Esc 三种收起 + 手动锁定持久化 + 无硬编码紫 + 槽位 4 二级菜单两入口与单组互斥
     const slot3Res = await cdp.evaluate(`(async () => {
       const h = document.querySelector('[data-om-main-capsule-host]');
       const sr = h?.shadowRoot;
@@ -983,7 +942,6 @@ test('五槽位全交互（槽1 5H/7D+1500ms节流+右键/Alt左键、槽2浮层
     assert.equal(slot3Res.ttftClosedWhenStatsOpen, true, '展开槽位 4 时槽位 3 必须自动收起（同一时刻仅展开一组）');
     assert.ok(slot3Res.statsSubItems.length >= 2, `槽位 4 展开菜单必须同时提供个人主页与详细上下文等入口，实得: ${JSON.stringify(slot3Res.statsSubItems)}`);
 
-    // 3. 槽位 5 CLI：默认跟随宿主强调色（无紫），设置页切换中性单色/自定义色实时生效
     const slot5Res = await cdp.evaluate(`(async () => {
       const h = document.querySelector('[data-om-main-capsule-host]');
       const sr = h?.shadowRoot;
@@ -1021,7 +979,6 @@ test('动态伸缩三条规则（仅浏览器完整常驻、开插件缩进把�
   });
   const { cdp } = session;
   try {
-    // 规则一：辅助栏仅开浏览器，主会话 1200px -> 完整 5 槽常驻
     await cdp.evaluate(`(() => {
       window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false });
       window.__setMainSessionWidthForTest(1200);
@@ -1031,7 +988,6 @@ test('动态伸缩三条规则（仅浏览器完整常驻、开插件缩进把�
     assert.equal(r1.retracted, false, `规则一：仅开浏览器时胶囊应常驻完整形态而非收起: ${JSON.stringify(r1)}`);
     assert.ok(r1.visibleSlots.length >= 5, `规则一：1200px 宽下应完整显示 5 槽位，实得 ${JSON.stringify(r1.visibleSlots)}`);
 
-    // 规则二：现行契约下宽窗(>=760px)开插件时主窗胶囊常驻展开；主会话窄至 <760px(如 700px)且开插件时自动缩进为呼出把手，点击把手可展开并存
     await cdp.evaluate(`window.__AGContextMeter?.switchAuxMode?.('tab', { persist: false })`);
     await new Promise((r) => setTimeout(r, 240));
     const r2Wide = await helpers.findMainCapsuleShadowInfo(cdp);
@@ -1053,7 +1009,6 @@ test('动态伸缩三条规则（仅浏览器完整常驻、开插件缩进把�
     const r2Expanded = await helpers.findMainCapsuleShadowInfo(cdp);
     assert.equal(r2Expanded.retracted, false, `规则二：点击呼出把手后必须展开胶囊与辅助栏并存: ${JSON.stringify(r2Expanded)}`);
 
-    // 规则三 & 规则四：主会话宽度 1200 -> 1000 -> 820 -> 680 -> 1200 逐档简化与反序恢复，且全程无溢出无遮挡
     await cdp.evaluate(`window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false })`);
     const widths = [1200, 1000, 820, 680, 1200];
     const samples = [];
@@ -1085,10 +1040,6 @@ test('动态伸缩三条规则（仅浏览器完整常驻、开插件缩进把�
     await session.close();
   }
 });
-
-// ============================================================================
-// 阶段四：会话内四视角 Tab（对话 | 轨迹 | 上下文 | 编队）（任务书第 5 节与 1.5 节）
-// ============================================================================
 
 test('清除辅助栏「对话轨迹上下文编队」残留、会话标题下注入 [data-om-session-tabs]、默认对话且切会话重置、独立开关可完全卸载', async () => {
   const helpers = await loadVerifyHelpers();
@@ -1140,7 +1091,6 @@ test('清除辅助栏「对话轨迹上下文编队」残留、会话标题下�
       };
     })()`);
 
-    // 零位移硬契约：开关前后输入框与原生会话区几何必须完全一致
     const layoutGuard = await cdp.evaluate(`(async () => {
       const read = () => {
         const composer = document.querySelector('.surface-composer');
@@ -1184,7 +1134,6 @@ test('清除辅助栏「对话轨迹上下文编队」残留、会话标题下�
     const defaultActive = audit.tabButtons.find((b) => b.selected);
     assert.equal(defaultActive?.text, '对话', `默认激活视角必须为「对话」，实得: ${JSON.stringify(defaultActive)}`);
 
-    // 切到「轨迹」后模拟切换到新会话，必须自动重置回「对话」
     const resetCheck = await cdp.evaluate(`(async () => {
       window.__AGContextMeter?.switchSessionViewTab?.('trace');
       await new Promise((r) => setTimeout(r, 120));
@@ -1204,7 +1153,6 @@ test('清除辅助栏「对话轨迹上下文编队」残留、会话标题下�
     assert.equal(resetCheck.activeBefore, 'trace', '切换至轨迹视图应生效');
     assert.equal(resetCheck.activeAfter, 'chat', `切换新会话后必须自动重置回「对话」，实得: ${resetCheck.activeAfter}`);
 
-    // 独立开关关闭后彻底卸载 Tab 条与视图，重新开启恢复
     const toggleCheck = await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 120));
@@ -1252,7 +1200,6 @@ test('四视角切换保活原生对话（DOM 节点不变、scrollTop 准确不
     await helpers.seedRichSessionForStage4(cdp);
     await new Promise((r) => setTimeout(r, 220));
 
-    // 将原生对话区滚动到 scrollTop > 0，并记录原始节点引用
     const prep = await cdp.evaluate(`(() => {
       const msgs = document.getElementById('conv-messages');
       msgs.scrollTop = 180;
@@ -1291,7 +1238,6 @@ test('四视角切换保活原生对话（DOM 节点不变、scrollTop 准确不
       assert.equal(viewMetrics[v].browserUnaffected, true, `切换至 ${v} 视图时右侧浏览器分栏不得受影响`);
     }
 
-    // 切回「对话」并断言原生对话节点引用不变、scrollTop 精准不变、timeOrigin 不变
     await cdp.evaluate(`window.__AGContextMeter?.switchSessionViewTab?.('chat')`);
     await new Promise((r) => setTimeout(r, 160));
     const afterChat = await cdp.evaluate(`(() => {
@@ -1328,7 +1274,6 @@ test('轨迹 / 上下文 / 编队三大视图业务区块、联动交互、零�
     await helpers.seedRichSessionForStage4(cdp);
     await new Promise((r) => setTimeout(r, 220));
 
-    // 1. 轨迹视图：4 筛选胶囊 + 搜索框 + 泳道 + 行点击展开收起
     await cdp.evaluate(`window.__AGContextMeter?.switchSessionViewTab?.('trace')`);
     await new Promise((r) => setTimeout(r, 200));
     const traceAudit = await cdp.evaluate(`(async () => {
@@ -1356,7 +1301,6 @@ test('轨迹 / 上下文 / 编队三大视图业务区块、联动交互、零�
     assert.equal(traceAudit.hasSwimlane, true, '轨迹视图必须渲染时间轴泳道');
     assert.equal(traceAudit.hasRow && traceAudit.expandedOk, true, `轨迹流水行点击必须原地展开详情: ${JSON.stringify(traceAudit)}`);
 
-    // 2. 上下文视图：5 行完整区块 + 零第三方品牌 + 时间线柱图点击联动单步检查卡
     await cdp.evaluate(`window.__AGContextMeter?.switchSessionViewTab?.('context')`);
     await new Promise((r) => setTimeout(r, 220));
     const ctxAudit = await cdp.evaluate(`(async () => {
@@ -1387,7 +1331,6 @@ test('轨迹 / 上下文 / 编队三大视图业务区块、联动交互、零�
     assert.equal(ctxAudit.hasExternalBrand, false, '上下文视图严禁出现任何第三方品牌推广位');
     assert.ok(ctxAudit.barCount >= 2 && ctxAudit.barLinked, `上下文时间线柱图点击必须联动单步详情检查卡: ${JSON.stringify(ctxAudit)}`);
 
-    // 3. 编队视图：只承载同会话的官方 Swarm；等待/缺失时是稳定的加载态或不可用态，绝不先渲染自制 Fleet
     await cdp.evaluate(`window.__AGContextMeter?.switchSessionViewTab?.('collab')`);
     await new Promise((r) => setTimeout(r, 200));
     const collabEarly = await cdp.evaluate(`window.__AGContextMeter?.getSwarmMountStateForTest?.()`);
@@ -1410,10 +1353,6 @@ test('轨迹 / 上下文 / 编队三大视图业务区块、联动交互、零�
     await session.close();
   }
 });
-
-// ============================================================================
-// 阶段五：左栏「详细上下文」全页重构与六大缺陷修复（任务书第 6 节与 9.2 节）
-// ============================================================================
 
 test('时间筛选 7d/30d/all 连续自然日含今天（零跳日）、热力图列数等于区间天数且今天在末列并支持点击锁定', async () => {
   const helpers = await loadVerifyHelpers();
@@ -1725,10 +1664,6 @@ test('全页实色不透明背景、零标题叠字、并排模式无右边缘�
   }
 });
 
-// ============================================================================
-// 阶段六：个人 Token 用量主页与左起热力图（任务书第 7 节、1.5 节与 9.2 节）
-// ============================================================================
-
 test('左下角账号点击保活切号菜单、3 处入口统一开同一 #ag-profile-home-page、零旧浮层残留、独立开关可卸载恢复', async () => {
   const helpers = await loadVerifyHelpers();
   const session = await helpers.launchReworkBrowserSession({
@@ -1821,7 +1756,6 @@ test('左下角账号点击保活切号菜单、3 处入口统一开同一 #ag-p
     assert.equal(entryAudit.openedFromDetailed, true, '入口 3（详细上下文顶部按钮）必须打开同一个 #ag-profile-home-page');
     assert.equal(entryAudit.oldOverlayVisible, false, '全界面严禁存在第二个旧版 #panel-tokens 居中浮层');
 
-    // 独立开关 profileHomeEnabled 关闭卸载与重新开启恢复
     const swAudit = await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 120));
@@ -2021,7 +1955,6 @@ test('个人主页热力图方向铁律（左起最早日→右末列今日、�
       hmAudit.allInfo.radiusPx >= hmAudit.allInfo.cellWidth * 0.25 - 0.5,
       `热力图点阵格圆角半径(${hmAudit.allInfo.radiusPx}px) 必须 >= 格宽(${hmAudit.allInfo.cellWidth}px) 的 25%`
     );
-    // 严格连续自然日，不跳过缺失日
     for (let i = 1; i < hmAudit.allInfo.dates.length; i++) {
       const prevMs = Date.parse(hmAudit.allInfo.dates[i - 1] + 'T00:00:00Z');
       const curMs = Date.parse(hmAudit.allInfo.dates[i] + 'T00:00:00Z');
@@ -2043,10 +1976,6 @@ test('个人主页热力图方向铁律（左起最早日→右末列今日、�
   }
 });
 
-// ============================================================================
-// 阶段七：三语补齐、繁简统一与 Shadow DOM 同步、清零硬编码紫、悬浮球避让（任务书第 8 节）
-// ============================================================================
-
 const fsNode = require('node:fs');
 
 test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loading、零繁体泄漏、不带括号、全 Shadow DOM 即时同步）', async () => {
@@ -2062,7 +1991,6 @@ test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loa
   try {
     await helpers.waitUntilAuxModeHealthy(cdp, 'tab', 1000);
 
-    // 依次扫描：辅助栏 + 账号与额度页 + 设置页 + 详细上下文页 + 个人主页（全部 Shadow Root）
     const scanPluginSurfaces = (surfaceName) =>
       cdp.evaluate(`(() => {
         const pluginRoots = [
@@ -2151,7 +2079,6 @@ test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loa
     assert.deepEqual(rAux.tradHits, [], `辅助栏简体不得含繁体泄漏: ${JSON.stringify(rAux.tradHits)}`);
     assert.deepEqual(rAux.threeEnWordHits, [], `辅助栏简体不得含连续 3 英文词句: ${JSON.stringify(rAux.threeEnWordHits)}`);
 
-    // 打开设置页 & 账号与额度页扫描
     await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 140));
@@ -2174,7 +2101,6 @@ test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loa
     assert.deepEqual(rSettings.parenHits, [], `设置页简体可见文案严禁中英文括号: ${JSON.stringify(rSettings.parenHits)}`);
     await cdp.evaluate(`window.__toggleHostSettingsModal(false)`);
 
-    // 打开详细上下文页与个人主页扫描
     await helpers.openDetailedContextFullpage(cdp);
     const rDetailed = await scanPluginSurfaces('detailed-context');
     assert.deepEqual(rDetailed.forbiddenWords, [], `详细上下文页简体严禁英文残留: ${JSON.stringify(rDetailed.forbiddenWords)}`);
@@ -2187,7 +2113,6 @@ test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loa
     assert.deepEqual(rProfile.tradHits, [], `个人主页简体严禁繁体泄漏: ${JSON.stringify(rProfile.tradHits)}`);
     assert.deepEqual(rProfile.parenHits, [], `个人主页可见文案严禁中英文括号: ${JSON.stringify(rProfile.parenHits)}`);
 
-    // 全 Shadow DOM 语言动态实时同步验证（简 -> EN -> 繁 -> 简，零页面重载）
     const langSync = await cdp.evaluate(`(async () => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const getProfileText = () => String(document.getElementById('ag-profile-home-page')?.textContent || '').slice(0, 300);
@@ -2213,7 +2138,6 @@ test('简体全界面三语扫描（零 Refresh/Cancel/Toggle/Monitor/Saving/Loa
 });
 
 test('渲染层零硬编码紫色字面量静态扫描 + 浅/深双主题关键强调色按钮文字对比度 >= 4.5:1', async () => {
-  // 1. 静态扫描 src/renderer/ 全部 .js / .css（排除调色板色样预设定义行）
   const rendererDir = path.join(__dirname, '..', 'src', 'renderer');
   const files = fsNode.readdirSync(rendererDir).filter((f) => /\.(js|css|html)$/.test(f));
   const PURPLE_LITERAL_RE = /#(?:7C3AED|8B5CF6|A855F7|C084FC)\b/gi;
@@ -2222,7 +2146,6 @@ test('渲染层零硬编码紫色字面量静态扫描 + 浅/深双主题关键�
     const raw = fsNode.readFileSync(path.join(rendererDir, fname), 'utf8');
     const lines = raw.split(/\r?\n/);
     lines.forEach((line, idx) => {
-      // 允许 colors.js 内明确标明的调色板色板预设数组定义行
       if (fname === 'colors.js' && /PRESET|PALETTE|SWATCH/i.test(line)) return;
       const matches = line.match(PURPLE_LITERAL_RE);
       if (matches) {
@@ -2236,7 +2159,6 @@ test('渲染层零硬编码紫色字面量静态扫描 + 浅/深双主题关键�
     `src/renderer/ 除语义色板定义外严禁残留紫色字面量（7C3AED/8B5CF6/A855F7/C084FC），命中:\n${violations.join('\n')}`
   );
 
-  // 2. 隔离 Chromium 下测量浅色与深色双主题关键强调色按钮对比度 >= 4.5:1
   const helpers = await loadVerifyHelpers();
   const session = await helpers.launchReworkBrowserSession({
     auxCoexistMode: 'tab',
@@ -2322,7 +2244,6 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
     await cdp.evaluate(`window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false })`);
     await new Promise((r) => setTimeout(r, 200));
 
-    // 确保悬浮球开启并位于自定义坐标，记录初始坐标
     const probeOrb = () =>
       cdp.evaluate(`(() => {
         const orbHost = document.getElementById('ag-radial-top-layer') || document.querySelector('[data-ag-radial-orb], #ag-radial-orb-host');
@@ -2353,13 +2274,11 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
     await new Promise((r) => setTimeout(r, 150));
     const onChatBefore = await probeOrb();
 
-    // 1. 打开详细上下文页 -> 悬浮球必须自动隐藏避让
     await helpers.openDetailedContextFullpage(cdp);
     await new Promise((r) => setTimeout(r, 180));
     const onDetailed = await probeOrb();
     assert.equal(onDetailed.visible, false, `打开详细上下文全页时悬浮球必须隐藏避让，实得: ${JSON.stringify(onDetailed)}`);
 
-    // 2. 打开个人主页 -> 悬浮球必须自动隐藏避让
     await helpers.openProfileHomeFullpage(cdp);
     await new Promise((r) => setTimeout(r, 180));
     const onProfile = await probeOrb();
@@ -2367,7 +2286,6 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
     await cdp.evaluate(`window.__AGContextMeter?.closePersonalProfileHome?.()`);
     await new Promise((r) => setTimeout(r, 140));
 
-    // 3. 打开宿主设置页 -> 悬浮球必须自动隐藏避让
     await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 160));
@@ -2375,7 +2293,6 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
     const onSettings = await probeOrb();
     assert.equal(onSettings.visible, false, `打开设置页时悬浮球必须隐藏避让，实得: ${JSON.stringify(onSettings)}`);
 
-    // 4. 关闭设置页回到对话页 -> 若初始在对话页可见，必须自动恢复显示并保持坐标记忆
     await cdp.evaluate(`window.__toggleHostSettingsModal(false)`);
     await new Promise((r) => setTimeout(r, 220));
     const onChatRestored = await probeOrb();

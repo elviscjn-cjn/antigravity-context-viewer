@@ -63,8 +63,7 @@ class RealDeviceCdpClient {
   }
 
   async evaluate(expression) {
-    // 无头 Chrome 以启动参数直接打开测试页：首次求值可能落在初始导航（about:blank → 测试页）期间，
-    // 执行上下文被销毁属于测试环境竞态，短暂等待后重试；其余错误照常抛出
+
     let res = null;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -137,7 +136,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
     'accounts-action 仅在非延迟重启且满足宿主重启能力时才构造 restartClient'
   );
 
-  // 行为回归：1) 刷新当前账号与行内刷新绝不触发 restartClient；2) 仅真实切号在非 deferRestart 且提供 restartClient 时才调用重启
   let restartCalls = 0;
   const restartSpy = async () => {
     restartCalls += 1;
@@ -171,7 +169,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
     }
   };
 
-  // 1a. 刷新当前账号/全量刷新不触发重启
   const refreshAllRes = await meterAccounts.dispatchAccountsAction(
     fakeMgr,
     { action: 'refresh_quota', force: true },
@@ -180,7 +177,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
   assert.equal(refreshAllRes.ok, true);
   assert.equal(restartCalls, 0, '刷新当前账号绝不可触发 restartClient');
 
-  // 1b. 行内单行刷新（活跃与非活跃账号）均不触发重启
   const refreshInlineRes = await meterAccounts.dispatchAccountsAction(
     fakeMgr,
     { action: 'refresh_quota', email: 'other@example.com', force: true },
@@ -190,7 +186,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
   assert.equal(restartCalls, 0, '行内单行刷新绝不可触发 restartClient');
   assert.equal(refreshedEmails.every((item) => item.hasRestartClient === false), true, 'refresh_quota 不得向 refreshAccountQuota 透传 restartClient');
 
-  // 2a. 真实切号启用 deferRestart（未传 restartClient）时只写凭据待重启，不直接调用重启
   const deferSwitchRes = await meterAccounts.dispatchAccountsAction(
     fakeMgr,
     { action: 'switch', email: 'other@example.com', deferRestart: true },
@@ -199,7 +194,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
   assert.equal(deferSwitchRes.ok, true);
   assert.equal(restartCalls, 0, 'deferRestart: true 切号不得立即调用 restartClient');
 
-  // 2b. 真实切号在 !deferRestart 且具备 restartClient 时才会调用重启
   const directSwitchRes = await meterAccounts.dispatchAccountsAction(
     fakeMgr,
     { action: 'switch', email: 'other@example.com' },
@@ -211,13 +205,11 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
   assert.equal(switchCalls[0].hasRestartClient, false);
   assert.equal(switchCalls[1].hasRestartClient, true);
 
-  // 缓存保活协议核查结论：无服务端 TTL 接口，消费版禁用
   assert.equal(meterAccounts.ELV52_PROTOCOL_EVIDENCE.hasServerTtlRpc, false);
   assert.equal(meterAccounts.ELV52_PROTOCOL_EVIDENCE.hasKeepaliveEndpoint, false);
   assert.equal(meterAccounts.ELV52_PROTOCOL_EVIDENCE.hasCacheWriteField, false);
   assert.equal(meterAccounts.ELV52_PROTOCOL_EVIDENCE.hasCacheTtlField, false);
 
-  // 模板净化与 3 Tab 布局校验
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/template.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/styles.css'), 'utf8');
   assert.equal(tpl.includes('id="quota-accounts-entry-card"'), false, '额度看板必须删除底部多账号切换入口卡');
@@ -225,7 +217,6 @@ test('实机回归 1: 后端零原生切号白框、刷新不触发重启与按�
   assert.match(css, /\.ctx-tabs-bar\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.doesNotMatch(css, /\.ctx-tabs-bar\s*\{[\s\S]*?repeat\(4,\s*1fr\)/);
 
-  // 新增三语可见文案严格零中英文括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/i18n.js'), 'utf8');
   const newKeys = [
     'accountsPage.emailCopied',
@@ -329,11 +320,9 @@ test('实机回归 2: 账号管理器头像 Data URI 缓存、Google 头像 URL 
     const hitsAfterFirstHydrate = avatarHits;
     assert.ok(hitsAfterFirstHydrate > hitsBeforePassive);
 
-    // 二次 hydrate 命中磁盘缓存，不再重复发网络请求
     await mgr.hydrateMissingAvatars({ force: true, limit: 4, allowRemoteFetch: true });
     assert.equal(avatarHits, hitsAfterFirstHydrate, '本地磁盘头像缓存命中后不得重复发网络请求');
 
-    // 回归 #1：确认默认 dispatchAccountsAction 不再硬拦 import_tools（不再返回 cross_tool_credential_import_disabled）
     const toolsRes = await meterAccounts.dispatchAccountsAction(mgr, { action: 'import_tools' }, {});
     assert.notEqual(toolsRes.reason, 'cross_tool_credential_import_disabled', '回归 #1 已恢复真实 Tools 导入');
 
@@ -578,7 +567,6 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
       await new Promise(r => setTimeout(r, 150));
     })()`);
 
-    // A. 验证项 2、3、5、6（左下角胶囊头像、默认完整邮箱、悬停胶囊不越界、无二次确认条）
     const sidebarAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       const saHost = document.getElementById('ag-sidebar-account-host');
@@ -639,7 +627,6 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
     assert.equal(sidebarAudit.pillMatchesOpt, true, '悬停高亮胶囊必须与目标账号项严丝合缝对齐: ' + JSON.stringify(sidebarAudit.debugRects));
     assert.equal(sidebarAudit.pillNoOverlapHeaderFooter, true, '悬停高亮胶囊不得穿模覆盖顶部标题或底部操作区');
 
-    // B. 验证项 3（官方宿主切号指引浮层 + 展示当前与目标 + 可取消 + 零自动重启 + 原生登录添加零 oauth_login）
     const switchOverlayAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       const saHost = document.getElementById('ag-sidebar-account-host');
@@ -687,7 +674,6 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
     assert.ok(switchOverlayAudit.oauthCalls >= 1, '回归 #1 添加账号必须真实发起 oauth_login 请求');
     assert.equal(switchOverlayAudit.restartCalls, 0, '官方切号指引全程严禁自动调用 restartHost');
 
-    // C. 验证项 1、4、5、6、7（账号与额度页：全按钮反馈、卡片视图完整操作、零频闪脏检查、隐藏邮箱三处同步、极端强调色 #FEFDFF 自动对比度保护、3 Tab 占满）
     const accountsPageAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       document.getElementById('host-settings-btn').click();
@@ -839,7 +825,6 @@ test('实机回归 4: 回归 #6 超级自由化 8 向缩放与边界钳制 + Iss
   const upgrades = require('../src/renderer/preset-board-upgrades.js');
   const gridSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'dashboard-grid.js'), 'utf8');
 
-  // 1. 解除不合理最小宽高硬锁（72×48），支持全 8 方向与自由坐标同步更新
   assert.match(gridSrc, /COCKPIT_MIN_WIDTH\s*=\s*72\b/);
   assert.match(gridSrc, /COCKPIT_MIN_HEIGHT\s*=\s*48\b/);
   assert.match(gridSrc, /function restoreDefaultCockpitModules\(/);
@@ -847,7 +832,6 @@ test('实机回归 4: 回归 #6 超级自由化 8 向缩放与边界钳制 + Iss
   assert.match(gridSrc, /data-card-density/);
   assert.match(gridSrc, /data-card-shape/);
 
-  // 2. 边界钳制算法在任意极端坐标与窄容器下均严格保持 x>=0, y>=0, x+w<=containerW
   for (const containerW of [260, 380, 600, 1200]) {
     const cases = [
       { x: -120, y: -80, w: 30, h: 12 },
@@ -863,13 +847,11 @@ test('实机回归 4: 回归 #6 超级自由化 8 向缩放与边界钳制 + Iss
     }
   }
 
-  // 3. 极紧凑与扁长条/窄高柱形态分类
   assert.deepEqual(upgrades.classifyCardLayoutState(72, 48), { density: 'micro', shape: 'micro-tile' });
   assert.deepEqual(upgrades.classifyCardLayoutState(480, 72), { density: 'micro', shape: 'wide-strip' });
   assert.deepEqual(upgrades.classifyCardLayoutState(160, 300), { density: 'nano', shape: 'tall-strip' });
   assert.deepEqual(upgrades.classifyCardLayoutState(640, 260), { density: 'wide', shape: 'standard' });
 
-  // 4. Trilingual restore copy has zero parentheses
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     const copy = upgrades.formatCopy(lang, 'restoreDefaultModules');
     assert.ok(copy.length > 0);

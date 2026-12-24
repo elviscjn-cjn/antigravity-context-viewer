@@ -262,7 +262,6 @@ test('状态胶囊支持全部 9 态切换、变形动画类、深浅主题与�
   ctrl.sync({ sessionId: 'sess-alpha', status: 'draft', theme: 'dark', langPref: 'zh', pluginLang: 'en' });
   assert.equal(ctrl.getState().label, '草稿');
 
-  // 验证 9 态全部可切换
   for (const st of AGStatusPill.STATUS_ORDER) {
     ctrl.selectStatus(st, 'test');
     const s = ctrl.getState();
@@ -272,14 +271,12 @@ test('状态胶囊支持全部 9 态切换、变形动画类、深浅主题与�
   const rootEl = ctrl.host.shadowRoot.querySelector('#ag-status-pill-root');
   assert.ok(rootEl.classList.contains('ag-status-pill-is-morphing'), '切换状态时应触发平滑形变动画类名');
 
-  // 验证英文强制模式与浅色主题同步
   ctrl.sync({ sessionId: 'sess-alpha', status: 'in_review', theme: 'light', langPref: 'en', pluginLang: 'zh-CN' });
   assert.equal(ctrl.getState().theme, 'light');
   assert.equal(ctrl.getState().lang, 'en');
   assert.equal(ctrl.getState().label, 'In review');
   assert.equal(rootEl.getAttribute('data-theme'), 'light');
 
-  // 跟随插件繁体模式
   ctrl.sync({ langPref: 'auto', pluginLang: 'zh-TW' });
   assert.equal(ctrl.getState().lang, 'zh-TW');
   assert.equal(ctrl.getState().label, '待確認');
@@ -343,7 +340,6 @@ test('状态胶囊支持单击主区顺序切换下一状态、右侧箭头展�
   const caretBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-caret-btn');
   assert.ok(mainBtn && caretBtn, '必须同时存在主切态按钮与下拉菜单箭头按钮');
 
-  // 单击主区顺序循环切到下一个状态，满 9 态回环至 draft
   for (let i = 1; i <= AGStatusPill.STATUS_ORDER.length; i++) {
     mainBtn.click();
     const expected = AGStatusPill.STATUS_ORDER[i % AGStatusPill.STATUS_ORDER.length];
@@ -353,28 +349,24 @@ test('状态胶囊支持单击主区顺序切换下一状态、右侧箭头展�
   assert.equal(events.length, AGStatusPill.STATUS_ORDER.length);
   assert.equal(events[0].src, 'click');
 
-  // 单击右侧箭头展开下拉栏
   caretBtn.click();
   assert.equal(ctrl.getState().menuOpen, true);
   const menuHost = ctrl.getMenuHost();
   const firstOptsBefore = menuHost.shadowRoot.querySelectorAll('.ag-sp-item');
   assert.equal(firstOptsBefore.length, 9);
 
-  // 菜单打开期间高频重复 sync 相同状态（模拟 500ms tick），菜单 DOM 节点必须严格原引用保持，零重建频闪
   for (let k = 0; k < 20; k++) {
     ctrl.sync({ sessionId: 'sess-cycle-1', status: 'draft', theme: 'dark', langPref: 'zh', pluginLang: 'zh-CN' });
   }
   const firstOptsAfterSync = menuHost.shadowRoot.querySelectorAll('.ag-sp-item');
   assert.strictEqual(firstOptsAfterSync[0], firstOptsBefore[0], '重复 sync 不得销毁重建菜单 DOM');
 
-  // 菜单开着时单击主区切换状态，菜单同样只原地刷新选中态，不重建 DOM
   mainBtn.click();
   assert.equal(ctrl.getState().status, 'todo');
   const firstOptsAfterClick = menuHost.shadowRoot.querySelectorAll('.ag-sp-item');
   assert.strictEqual(firstOptsAfterClick[1], firstOptsBefore[1], '主区切态应原地同步菜单选中项，避免整菜单闪烁');
   assert.equal(firstOptsAfterClick[1].getAttribute('aria-selected'), 'true');
 
-  // 再次单击箭头收起菜单
   caretBtn.click();
   assert.equal(ctrl.getState().menuOpen, false);
 
@@ -445,7 +437,6 @@ test('状态胶囊支持无状态态、清除状态选项、自动监测开关�
   assert.equal(ctrl.getState().status, 'in_progress');
   assert.equal(ctrl.getState().autoEnabled, true);
 
-  // 打开下拉菜单：9 项标准状态 + 自动监测开关 + 清除状态按钮
   const caretBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-caret-btn');
   caretBtn.click();
   const menuShadow = ctrl.getMenuHost().shadowRoot;
@@ -457,22 +448,18 @@ test('状态胶囊支持无状态态、清除状态选项、自动监测开关�
   assert.ok(clearBtn, '下拉菜单应包含清除状态按钮');
   assert.equal(clearBtn.disabled, false);
 
-  // 切换自动监测状态
   autoBtn.click();
   assert.deepEqual(autoToggled, [false]);
   assert.equal(ctrl.getState().autoEnabled, false);
 
-  // 点击清除状态
   clearBtn.click();
   assert.deepEqual(cleared, ['sess-auto-1']);
   assert.equal(ctrl.getState().status, 'none');
 
-  // 重新打开菜单时无状态下清除按钮应置灰禁用
   caretBtn.click();
   assert.equal(ctrl.getMenuHost().shadowRoot.querySelector('#ag-sp-clear-btn').disabled, true);
   ctrl.destroy();
 
-  // 检查全部三语内置文案无禁止括号 & main.js 自动状态机接线完整
   const bracketRe = /[()（）]/;
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     for (const [k, v] of Object.entries(AGStatusPill.UI_COPY[lang])) {
@@ -502,7 +489,6 @@ function createIssue212RendererSandbox(initialPathname) {
     if (!s || !el || el.tagName === '#SHADOW-ROOT') return false;
     if (s.startsWith(':scope > ')) s = s.slice(9).trim();
     if (s === '*') return true;
-    // 处理复合选择器如 .left-nav-item.active[data-session-id] 或 button[data-testid="stop-button"]
     let rest = s;
     const tagMatch = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
     if (tagMatch) {
@@ -887,7 +873,6 @@ function createIssue212RendererSandbox(initialPathname) {
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
 
-  // 搭建标准标题栏与主容器
   const appShell = doc.createElement('div');
   const titlebar = doc.createElement('header');
   titlebar.setAttribute('data-testid', 'conversation-header');
@@ -975,12 +960,10 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
 
   const api = h.boot();
   try {
-    // 1. 会话 A 正常生成中 -> 自动标为 in_progress，胶囊绑定 A
     h.tick();
     assert.equal(h.getStoredStatus(SID_A), 'in_progress', '前台运行中的会话 A 应自动标为 in_progress');
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_A);
 
-    // 2. 场景 1（根因 #1）：React 复用标题栏锚点并先将 DOM 切为空闲会话 B，而 tick() 尚未更新 state.route（仍为 A）
     paneA.remove();
     let paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: false });
     h.appShell.appendChild(paneB);
@@ -991,7 +974,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(h.getStoredStatus(SID_B), null, '路由过渡期不得对新会话 B 执行错误自动写回');
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B, '快速路径退出后状态胶囊须立即重绑至新会话 B');
 
-    // 3. 场景 2（根因 #1 变体）：回到首页（挂载 .agy-home、移除 conversation-view），在 tick() 前后均卸载胶囊且保留 A 状态
     paneB.remove();
     const homeEl = h.doc.createElement('div');
     homeEl.className = 'agy-home';
@@ -1004,7 +986,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.tick();
     assert.equal(h.getStoredStatus(SID_A), 'in_progress', '首页执行 tick() 后会话 A 仍须保持 in_progress');
 
-    // 4. 场景 3（根因 #2）：tick() 先切 URL 到 B，但旧会话 A 带停止按钮与审批按钮的 DOM 仍未卸载
     homeEl.remove();
     paneA = h.buildConversationPane({ sid: SID_A, focused: true, running: true, paused: true });
     h.appShell.appendChild(paneA);
@@ -1012,14 +993,12 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.tick();
     assert.equal(h.getStoredStatus(SID_B), null, '旧会话 A 的停止/审批 DOM 未卸载前，新会话 B 不得被误标为 in_progress 或 paused');
 
-    // 即使 DOM 缺少 data-cascade-id，在 400ms 过渡窗口内也必须拦截残留 DOM 串改
     paneA.remove();
     const unlabeledStalePane = h.buildConversationPane({ sid: '', focused: true, running: true, omitCascadeAttr: true });
     h.appShell.appendChild(unlabeledStalePane);
     api.syncSessionStatusPillForTest();
     assert.equal(h.getStoredStatus(SID_B), null, '无 data-cascade-id 的残留 DOM 在路由切换过渡窗口内不得误写新会话 B');
 
-    // 当真正属于会话 B 的 DOM 挂载后（带匹配的 data-cascade-id），恢复正常自动状态识别
     unlabeledStalePane.remove();
     paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: true });
     h.appShell.appendChild(paneB);
@@ -1027,7 +1006,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.tick();
     assert.equal(h.getStoredStatus(SID_B), 'in_progress', 'DOM 确实切换到会话 B 后应正常识别其运行态');
 
-    // 5. 非运行态自动清理：完成或停止时清除非手动状态，不再滞留 paused 或 in_review；后台结束的 A 自动清除且不影响前台 B
     paneB.remove();
     paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: true });
     h.appShell.appendChild(paneB);
@@ -1036,7 +1014,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B);
     assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'none');
 
-    // 手动为 B 选择待确认 -> 后台结束的 A 自动清除状态时，不得影响 B 的手动状态与胶囊绑定
     api.setSessionStatusForTest('in_review', SID_B, { source: 'manual' });
     assert.equal(h.getStoredStatus(SID_B), 'in_review');
 
@@ -1051,7 +1028,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B, '后台会话更新不得劫持前台状态胶囊绑定的会话 ID');
     assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'in_review', '后台会话更新不得篡改前台已手动选定的状态');
 
-    // 6. 单会话唯一状态与自动状态全量巡检：大小写不同 UUID 写入自动合并唯一；非运行态自动残留被巡检清除，手动状态不受影响
     const SID_A_UPPER = SID_A.toUpperCase();
     api.setSessionStatusForTest('in_progress', SID_A, { source: 'auto' });
     api.setSessionStatusForTest('completed', SID_A_UPPER, { source: 'manual' });
@@ -1061,7 +1037,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(mapAfterSwitch[keysForA[0]].status, 'completed');
     assert.equal(mapAfterSwitch[keysForA[0]].source, 'manual');
 
-    // 模拟历史残留：一个已切走的会话 C 残留自动 in_review，一个历史自动 in_progress，加上手动 completed 的 A 与手动 in_review 的 B
     const SID_C = '33333333-3333-4333-8333-333333333333';
     const SID_D = '44444444-4444-4444-8444-444444444444';
     api.setSessionStatusForTest('in_review', SID_C, { source: 'auto' });
@@ -1073,7 +1048,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(h.getStoredStatus(SID_A), 'completed', '用户手动选定的 completed 状态须保留');
     assert.equal(h.getStoredStatus(SID_B), 'in_review', '用户手动选定的 in_review 状态须保留');
 
-    // 7. 分屏隔离与快照防复活：同屏分屏切走再切回，过期 streaming 快照不得把手动已完成会话 B 改回 in_progress
     paneB.remove();
     const splitLeftA = h.buildConversationPane({ sid: SID_A, focused: false, running: false, paused: true, left: 240 });
     const splitRightB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: false, left: 820 });
@@ -1116,7 +1090,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
   const paneOk = h.buildConversationPane({ sid: SID_OK, focused: true, running: false });
   h.appShell.appendChild(paneOk);
 
-  // 挂载模拟宿主深层 React Fiber + Redux trajectorySummaries store
   let mockStoreState = {
     trajectorySummaries: {
       summaries: {
@@ -1129,14 +1102,12 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     }
   };
   const mockStore = { getState: () => mockStoreState };
-  // 模拟真实 Antigravity 超过 120 层的深 Fiber 链，验证 512 层查找稳定命中
   let deepFiber = { memoizedProps: { value: { store: mockStore } }, return: null };
   for (let i = 0; i < 140; i++) {
     deepFiber = { memoizedProps: {}, return: deepFiber };
   }
   paneOk.__reactFiber$mock = deepFiber;
 
-  // 模拟老版本升级前磁盘/localStorage 中无 source 字段的历史状态
   h.localStorage.setItem('ag_session_status_map_v1', JSON.stringify({
     [SID_LEGACY_REVIEW]: { status: 'in_review', updatedAt: 1000 },
     [SID_LEGACY_INPROG]: { status: 'in_progress', updatedAt: 1000 }
@@ -1144,12 +1115,10 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
 
   const api = h.boot();
   try {
-    // 0. 升级巡检验证：保留老版本无 source 的 in_review，仅清理无 source 的非运行态 in_progress
     api.reconcileAutoSessionStatusesForTest({ force: true });
     assert.equal(h.getStoredStatus(SID_LEGACY_REVIEW), 'in_review', '老版本无 source 的待确认状态升级后应保留');
     assert.equal(h.getStoredStatus(SID_LEGACY_INPROG), null, '老版本无 source 的非运行态进行中残留应自动清理');
 
-    // 1. 已完成会话注入假阳性 streaming 速度评估，连续跑 12 拍（每拍 +500ms）验证不会出现「进行中 <-> 状态」闪烁
     api.setComposerStateForTest({
       allTurns: [1],
       sessionCalls: [{ callId: 'ok-1', inputTokens: 80, outputTokens: 2, status: 'streaming' }],
@@ -1166,7 +1135,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     }
     assert.equal(observed.every((o) => o.stored === null && o.pill === 'none'), true, `已完成会话不得因假阳性速度信号闪烁进行中: ${JSON.stringify(observed)}`);
 
-    // 2. 宿主 Redux 报告 SID_OK 与后台 SID_BG 开始运行（status=2）-> 稳定标为 in_progress(auto)，连续多拍无闪烁
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1184,7 +1152,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     }
     assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '后台运行中会话应自动同步为进行中');
 
-    // 3. 两个会话任务全部结束（status=1, active={}）-> 自动移除，不残留进行中也不挂待确认
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1202,7 +1169,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     assert.equal(h.getStoredStatus(SID_BG), null, '后台任务结束后应自动清除进行中状态');
     assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'none');
 
-    // 4. 用户手动选择待确认 -> 即使会话处于 IDLE 多拍巡检也稳定保留，手动切换至已完成时立即替换取消先前状态
     api.setSessionStatusForTest('in_review', SID_OK, { source: 'manual' });
     for (let i = 0; i < 6; i++) {
       h.advanceTime(500);
@@ -1214,7 +1180,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     const keysForOk = Object.keys(api.getSessionStatusPillStateForTest().storedMap).filter((k) => k.toLowerCase() === SID_OK);
     assert.equal(keysForOk.length, 1, '手动切换状态后单会话仅保留唯一状态键');
 
-    // 5. 关闭自动监测后，reconcileAutoSessionStatuses 不应擅自删除已有状态
     api.setSessionStatusForTest('in_progress', SID_BG, { source: 'auto' });
     api.setAutoSessionStatusEnabledForTest(false);
     const disabledRec = api.reconcileAutoSessionStatusesForTest({ force: true });

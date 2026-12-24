@@ -1,9 +1,3 @@
-/* global __AG_LOCALIZE_DICT__ */
-/**
- * 右栏会话详情模块
- * 负责当前会话上下文指标归口、同口径相邻轮次变化计算、缓存读取独立展示、
- * 原生消息可靠关联跳转、以及客户端内置上下文浮层打开右栏的轻量入口桥接。
- */
 (function (rootFactory) {
   const api = rootFactory();
   if (typeof module !== 'undefined' && module.exports) {
@@ -219,7 +213,6 @@
       || ''
     ).trim();
     if (!raw) return null;
-    // 去掉展示名尾部的思考档位后缀，避免同一模型在不同记录源（含/不含 modelExactId 或 effort）被误判为切模型
     const base = raw.split(/\s*[·•]\s*/)[0].trim();
     return (base || raw).toLowerCase().replace(/\s+/g, ' ');
   }
@@ -272,9 +265,6 @@
     }
   }
 
-  /**
-   * 标准化单条会话请求记录，明确区分宿主报告值、估算值与无样本，并将缓存读取量单独抽离。
-   */
   function normalizeSessionTurnRecord(raw, defaults = {}) {
     if (!raw || typeof raw !== 'object') return null;
     const cascadeId = normalizeSessionId(raw.cascadeId || raw.sessionId || defaults.sessionId);
@@ -367,10 +357,6 @@
     };
   }
 
-  /**
-   * 仅在同一会话、同一模型、同一模型窗口、同一统计口径下计算相邻两条记录的上下文变化。
-   * 允许压缩或精简后的负增长，并在不可比时明确返回原因码。
-   */
   function compareAdjacentTurnRecords(prev, curr) {
     if (!curr) {
       return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'no_sample', basis: 'unavailable' };
@@ -441,9 +427,6 @@
     };
   }
 
-  /**
-   * 判断一条请求记录是否具备与原生主消息流的可靠关联条件。
-   */
   function assessMessageLinkability(record, activeSessionId) {
     if (!record) {
       return { linkable: false, reasonCode: 'no_record', stepIndex: null };
@@ -468,9 +451,6 @@
     };
   }
 
-  /**
-   * 汇总当前右栏会话首屏详情，包括概览指标、口径标注、独立缓存读取量与近期相邻轮次变化。
-   */
   function computeRightPaneSessionDetail(input = {}) {
     const sessionId = normalizeSessionId(input.sessionId || input.route || input.session?.id);
     const sessionTitle = String(
@@ -552,9 +532,6 @@
       activeEntry = annotatedTurns[annotatedTurns.length - 1];
     }
 
-    // 决定首屏已用量与统计口径：严格区分宿主报告值与估算值
-    // 刚刚完成 /compact 压缩且新的一轮 LLM 请求尚未发出时（latest.compacted === true 且 actual === null），
-    // activeEntry 仍是压缩前旧请求，此时必须优先采用 latest.postCompactEstimate 并诚实标注 estimated，避免压缩后仍卡在压缩前高位。
     const isPostCompactPendingNextTurn = Boolean(
       latest?.compacted
       && toFiniteNonNegNumber(latest?.actual) === null
@@ -856,9 +833,6 @@
     }
   }
 
-  /**
-   * 将右栏记录安全跳转到主对话区的对应原生消息并高亮；无法定位时明确返回原因而不乱跳。
-   */
   async function locateAndJumpToNativeMessage(record, opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     const activeSessionId = normalizeSessionId(opts.activeSessionId);
@@ -1035,11 +1009,6 @@
     }
   }
 
-  /**
-   * 渲染右栏首屏会话详情卡片：
-   * 1) 采用全量签名去重，轮询数值未变时零 DOM 操作直接跳过；
-   * 2) 数值变化时对既有同构卡片与按钮执行保焦点原地增量更新，不销毁重建节点，保持悬停、焦点与滚动条位置稳定。
-   */
   function renderRightPaneSessionCard(container, detail, opts = {}) {
     if (!container || !detail) return { rendered: false, skipped: true };
     const doc = opts.document || container.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -1072,7 +1041,6 @@
     if (!card || !refs) {
       card = makeEl('div', 'ag-rp-session-card');
 
-      // 顶部行：标题 + 会话标识 + 来源标签
       const head = makeEl('div', 'ag-rp-head');
       const titleWrap = makeEl('div', 'ag-rp-head-left');
       const sectionTitleEl = makeEl('span', 'ag-rp-section-title', copy.sectionTitle);
@@ -1093,7 +1061,6 @@
       head.appendChild(headRight);
       card.appendChild(head);
 
-      // 首屏核心数值网格：已用量 / 上限 / 剩余量 / 缓存读取独立展示
       const grid = makeEl('div', 'ag-rp-metrics-grid');
       const metrics = {};
       for (const keyName of ['used', 'limit', 'remaining', 'cache-read']) {
@@ -1110,7 +1077,6 @@
       }
       card.appendChild(grid);
 
-      // 最近一轮变化摘要条 + 跳到对应消息按钮
       const deltaBar = makeEl('div', 'ag-rp-delta-bar');
       const deltaInfo = makeEl('div', 'ag-rp-delta-info');
       const deltaLabelEl = makeEl('span', 'ag-rp-delta-label', copy.latestDeltaLabel);
@@ -1189,7 +1155,6 @@
 
     card.__agRpState = { detail, opts, copy, triggerJump };
 
-    // 原地增量更新顶部信息
     setAttrIfDiff(card, 'data-ag-rp-session-id', detail.sessionId || '');
     setAttrIfDiff(card, 'data-ag-rp-used-source', detail.usedSource);
     setTextIfDiff(refs.sectionTitleEl, copy.sectionTitle);
@@ -1200,7 +1165,6 @@
     const sessTitle = detail.sessionId || sessText;
     if (refs.sessChip.title !== sessTitle) refs.sessChip.title = sessTitle;
 
-    // 精简模式按钮（按需挂载/原地更新，复用节点不丢焦点）
     if (typeof opts.onSwitchCompactMode === 'function') {
       if (!refs.compactBtn) {
         const compactBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-compact-btn', copy.compactModeBtn || '精简模式');
@@ -1220,7 +1184,6 @@
       refs.compactBtn = null;
     }
 
-    // 导出会话按钮（按需挂载/原地更新，复用节点不丢焦点）
     if (detail.sessionId) {
       if (!refs.exportBtn) {
         const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');
@@ -1251,7 +1214,6 @@
     setAttrIfDiff(refs.srcBadge, 'data-ag-rp-source', detail.usedSource);
     setTextIfDiff(refs.srcBadge, getSourceBadgeText(copy, detail.usedSource));
 
-    // 原地增量更新 4 格核心指标
     const updateMetric = (keyName, label, value, sub) => {
       const m = refs.metrics[keyName];
       setTextIfDiff(m.labelEl, label);
@@ -1272,7 +1234,6 @@
       : copy.cacheNone;
     updateMetric('cache-read', copy.cacheReadLabel, cacheVal, cacheSub);
 
-    // 原地更新最近一轮变化条与跳转按钮
     setAttrIfDiff(refs.deltaBar, 'data-ag-rp-comparable', detail.latestComparison.comparable ? 'true' : 'false');
     setTextIfDiff(refs.deltaLabelEl, copy.latestDeltaLabel);
     if (detail.latestComparison.comparable) {
@@ -1302,7 +1263,6 @@
     const latestJumpTitle = latestLinkable ? '' : getJumpReasonText(copy, detail.latestLinkability.reasonCode);
     if (refs.latestJumpBtn.title !== latestJumpTitle) refs.latestJumpBtn.title = latestJumpTitle;
 
-    // 原地增量更新近期相邻轮次明细列表（按 callId 复用已有行 DOM 节点）
     if (showRecentTurns) {
       if (!refs.turnsWrap) {
         refs.turnsWrap = makeEl('div', 'ag-rp-turns-wrap');
@@ -1416,7 +1376,6 @@
 
           orderedRowNodes.push(entry.row);
         }
-        // 移除不再存在的旧行，按序调整仍在列表中的行（位置已对时不移动，保焦点稳定）
         for (const [oldCid, oldEntry] of Array.from(refs.turnRowsMap.entries())) {
           if (!activeCallIds.has(oldCid)) {
             oldEntry.row.remove();
@@ -1500,10 +1459,6 @@
     }
   `;
 
-  /**
-   * 轻量桥接 Antigravity 2.38.0 原生上下文浮层 [data-testid="context-usage-panel"]：
-   * 仅通过点击事件委托触发，不常驻全树 MutationObserver，避免拖慢拖拽重排。
-   */
   function createNativeContextPopoverBridge(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let enabled = opts.enabled !== false;
@@ -1647,7 +1602,6 @@
       const visibleIndicators = allIndicators.filter(isIndicatorVisible);
       const candidates = visibleIndicators.length > 0 ? visibleIndicators : allIndicators;
 
-      // 1. 优先匹配 aria-controls 明确指向 panel 或其 Popper 祖先的触发器
       const ancestorIds = new Set();
       let cur = panel;
       for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
@@ -1667,7 +1621,6 @@
         || ind.getAttribute?.('data-state') === 'open'
       ));
 
-      // 2. 优先最近一次用户点击的指示器（前提是未与其他明确打开的指示器冲突）
       if (lastClickedIndicator && lastClickedIndicator.isConnected && candidates.includes(lastClickedIndicator)) {
         const clickedExplicitClosed = (
           lastClickedIndicator.getAttribute?.('aria-expanded') === 'false'
@@ -1678,10 +1631,8 @@
         }
       }
 
-      // 3. 若唯一一个指示器处于打开态，直接返回
       if (openIndicators.length === 1) return openIndicators[0];
 
-      // 4. 按面板（或其定位外框）与各指示器的几何距离选最近者
       const refBox = panel.closest?.('[data-radix-popper-content-wrapper]') || panel;
       const panelRect = typeof refBox?.getBoundingClientRect === 'function' ? refBox.getBoundingClientRect() : null;
       const pool = openIndicators.length > 0 ? openIndicators : candidates;
@@ -1695,7 +1646,6 @@
           if (!ir) continue;
           const icx = ir.left + ir.width * 0.5;
           const icy = ir.top + ir.height * 0.5;
-          // 衡量水平中心差 + 面板上下边界到指示器的最短垂直间距
           const dy = Math.min(Math.abs(panelRect.top - ir.bottom), Math.abs(panelRect.bottom - ir.top), Math.abs(pcy - icy));
           const dist = Math.hypot(pcx - icx, dy);
           if (dist < bestDist) {

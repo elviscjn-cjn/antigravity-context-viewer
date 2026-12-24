@@ -1,14 +1,3 @@
-/**
- * Antigravity 左侧会话列表快捷置顶小图钉模块 (sidebar-quick-pin.js)
- *
- * 职责：
- * 1. 监听左侧会话行 [data-testid="conversation-row-sidebar"]，在右侧动作区 .agy-row-actions
- *    内归档按钮左侧插入小号 45° 倾斜图钉按钮，沿用宿主按钮尺寸与配色，显隐不导致长标题跳动。
- * 2. 未置顶会话使用线框图钉（悬停或键盘焦点进入该行时显现）；已置顶会话常显填充图钉，
- *    并与宿主 data-pinned 属性及原菜单状态双向实时同步。
- * 3. 点击或键盘 Enter / Space 仅切换该会话的置顶状态，优先复用宿主 React Fiber 原生
- *    conversation-pin-menu-item 置顶回调（带菜单兜底），不切换当前对话或清空输入框草稿。
- */
 (function (rootScope) {
   'use strict';
 
@@ -64,10 +53,8 @@
     en: Object.freeze({ pin: 'Pin conversation', unpin: 'Unpin conversation' })
   });
 
-  // 45° 右上向左下倾斜线框图钉（未置顶态）
   const PIN_OUTLINE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>';
 
-  // 45° 右上向左下倾斜填充图钉（已置顶态）
   const PIN_FILLED_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" fill="currentColor"/></g></svg>';
 
   function resolveQuickPinCopy(lang, tFn) {
@@ -239,9 +226,6 @@
     } catch { }
   }
 
-  /**
-   * 沿 React Fiber 树查找宿主原生的「置顶此会话 / 取消置顶」菜单项（精确排除置顶整个项目）。
-   */
   function findPinMenuItemFromFiber(row) {
     if (!row || typeof row !== 'object') return null;
     try {
@@ -271,14 +255,8 @@
     return null;
   }
 
-  /**
-   * 触发宿主原生置顶动作：
-   * 1. 优先直接调用 React Fiber 菜单项的原生 onClick（不弹菜单、不切会话，保持原生排序与持久化同步）。
-   * 2. 兜底路径：静默打开该行 kebab 菜单 -> 点击 conversation-pin-menu-item -> 确保关闭菜单。
-   */
   function invokeNativePinAction(row, doc) {
     if (!row) return { ok: false, method: 'none' };
-    // 优先 0：Antigravity 2.40.1+ 侧边栏行内置原生置顶按钮（排除插件自有按钮）
     const nativePinBtn = typeof row.querySelector === 'function'
       ? row.querySelector(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`)
       : null;
@@ -292,7 +270,6 @@
       return { ok: true, method: 'fiber' };
     }
 
-    // 兜底：通过宿主三点菜单触发原生置顶项
     const kebab = typeof row.querySelector === 'function' ? row.querySelector(KEBAB_BTN_SELECTOR) : null;
     if (!kebab || !doc) return { ok: false, method: 'unavailable' };
 
@@ -343,9 +320,6 @@
 
   const SHORTCUT_BADGE_SELECTOR = '[data-testid="sidebar-row-shortcut-badge"], .agy-row-shortcut-badge, .agy-shortcut-keycap';
 
-  /**
-   * 检测左侧会话栏是否存在因系统截图快捷键/切窗失焦吞掉 Control keyup 而卡死残留的快捷键徽标。
-   */
   function hasVisibleStuckShortcutBadge(doc, win) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return false;
     try {
@@ -366,10 +340,6 @@
     return false;
   }
 
-  /**
-   * 修饰键失焦残留自愈：当检测到宿主因吞掉 Control keyup 而残留显示 sidebar-row-shortcut-badge 时，
-   * 派发一次安全的 ControlLeft keyup 事件让左栏立即恢复显示相对时间。
-   */
   function healStuckSidebarShortcutBadges(doc, win) {
     if (!hasVisibleStuckShortcutBadge(doc, win)) return false;
     const target = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -528,7 +498,6 @@
           try { clearTimer(toggleSyncTimer); } catch { }
           toggleSyncTimer = null;
         }
-        // 同步刷新一次按钮状态，同时依赖宿主更新 data-pinned 后的 MutationObserver 二次校准
         toggleSyncTimer = setTimer(() => {
           toggleSyncTimer = null;
           if (!disposed) {
@@ -570,7 +539,6 @@
       const actionsEl = resolveRowActionsContainer(row);
       if (!actionsEl) return null;
 
-      // Antigravity 2.40.1+ 宿主若已渲染原生置顶按钮，避免重复插入双图钉
       const nativePinBtn = actionsEl.querySelector?.(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`) || null;
       if (nativePinBtn) {
         const stalePluginBtn = actionsEl.querySelector?.(`button[${QUICK_PIN_ATTR}="true"]`);
@@ -602,7 +570,6 @@
           try { btn.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
         }
 
-        // 阻止鼠标按下冒泡到会话行或触发链接导航，并避免鼠标点击抢走输入框焦点
         const stopMouse = (e) => {
           e.stopPropagation?.();
           e.preventDefault?.();
@@ -617,7 +584,6 @@
         });
       }
 
-      // 保证位置：若有归档按钮，始终排在归档左侧；否则排在 kebab 左侧或最前
       const anchor = archiveBtn || kebabBtn || actionsEl.firstElementChild || null;
       if (anchor && anchor !== btn && btn.nextElementSibling !== anchor) {
         actionsEl.insertBefore(btn, anchor);
@@ -765,10 +731,6 @@
       return cachedConvView;
     }
 
-    /**
-     * O(1) 判定目标节点是否位于聊天消息视图、插件自身或 PDF 文本层内，
-     * 完全避免在高频 MutationObserver 回调中调用多选择器 closest()。
-     */
     function isIgnoredNonSidebarTargetFast(node) {
       if (!node) return false;
       const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
@@ -826,7 +788,6 @@
     function collectMutationRows(m) {
       if (!m || m.type !== 'childList') return false;
       const target = m.target;
-      // 聊天消息子树与非侧栏隔离区 O(1) 直接短路，绝不拷贝 NodeList 或扫描子树
       if (isIgnoredNonSidebarTargetFast(target)) return false;
 
       const added = m.addedNodes;
@@ -883,7 +844,6 @@
 
       const targetRow = findSidebarRowAncestorFast(target);
       if (targetRow) {
-        // 行内部 DOM 子树被宿主改写时，清除签名以便批处理重新校准
         clearNodeData(targetRow, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
         pendingRows.add(targetRow);
         touched = true;
@@ -930,7 +890,6 @@
           if (disposed || !mutations || mutations.length === 0) return;
           refreshCachedConvView();
           if (isPageHidden()) {
-            // 页面隐藏时仅当存在非聊天视图变动才标记挂起，防止后台长会话切换引发无效重建
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
               const m = mutations[i];

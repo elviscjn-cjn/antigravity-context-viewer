@@ -17,9 +17,6 @@ const typingPredictor = require('../src/renderer/typing-predictor');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const RENDERER_PATH = path.join(ROOT_DIR, 'lib', 'meter-renderer.js');
 
-/**
- * 构建具备完整 DOM 遍历能力（含 childNodes 文本节点、parentElement、previousElementSibling、closest、querySelectorAll）的轻量测试节点
- */
 function createDomNode(tagName = 'DIV') {
   const attrs = new Map();
   const props = new Map();
@@ -405,9 +402,7 @@ test('测试 1 (Bug 1): 常驻 live-host 对 /anti-silence-nudge-status 抛 HTTP
   });
 
   try {
-    // 显式触发一次刷新（模拟打开设置页），验证 live-host 404 后自动回退 Electron IPC
     await env.api.refreshAntiSilenceNudgeStatusForTest();
-    // 等待异步渲染刷新完成
     await new Promise(r => setTimeout(r, 10));
 
     assert.ok(liveInvokeLog.includes('/anti-silence-nudge-status'), '首跳应先尝试命中的 live-host 桥接');
@@ -420,20 +415,17 @@ test('测试 1 (Bug 1): 常驻 live-host 对 /anti-silence-nudge-status 抛 HTTP
     const nudgeState = env.api.getAntiSilenceNudgeStateForTest().currentAntiSilenceNudgeStatus;
     assert.ok(nudgeState && nudgeState.supported === true && nudgeState.enabled === false, '状态数据必须成功读取');
 
-    // 验证插件设置页 DOM：#nudge-badge 显示「未开启」而非「未读取」，#btn-nudge-switch 可点击
     const badgeEl = env.getShadowEl('nudge-badge');
     const switchEl = env.getShadowEl('btn-nudge-switch');
     assert.equal(badgeEl.textContent, '未开启', '#nudge-badge 必须显示「未开启」而非「未读取」');
     assert.notEqual(badgeEl.textContent, '未读取');
     assert.equal(switchEl.disabled, false, '插件设置页防静默开关必须可点击 (disabled === false)');
 
-    // 验证原生设置页快照及 #ag-ns-nudge-badge / #ag-ns-sw-antiSilenceNudgeEnabled 状态
     const hostSnap = env.api.getHostSettingsSnapshotForTest();
     assert.ok(hostSnap && hostSnap.status, '应能获取原生设置页快照');
     assert.equal(hostSnap.status.nudgeBadgeText, '未开启', '原生设置页 #ag-ns-nudge-badge 对应文案必须为「未开启」');
     assert.equal(hostSnap.status.switchFeedback?.antiSilenceNudgeEnabled?.disabled, false, '原生设置页开关 #ag-ns-sw-antiSilenceNudgeEnabled 必须可点击 (disabled === false)');
 
-    // 模拟真实原生设置页容器 DOM 节点并校验文案和禁用态映射
     const nsNudgeBadge = createDomNode('SPAN');
     nsNudgeBadge.id = 'ag-ns-nudge-badge';
     nsNudgeBadge.textContent = hostSnap.status.nudgeBadgeText;
@@ -443,7 +435,6 @@ test('测试 1 (Bug 1): 常驻 live-host 对 /anti-silence-nudge-status 抛 HTTP
     assert.equal(nsNudgeBadge.textContent, '未开启');
     assert.equal(nsNudgeSwitch.disabled, false);
 
-    // 真实点击插件设置页开关，确认能顺畅调用 IPC 开启并切到「已开启」
     switchEl.click();
     await new Promise(r => setTimeout(r, 30));
     assert.equal(ipcApplyCalls, 1, '点击开关应通过回退后的 Electron IPC 调用 applyAntiSilenceNudge');
@@ -478,13 +469,11 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
   convView.setAttribute('data-cascade-id', '11111111-1111-1111-1111-111111111111');
   body.appendChild(convView);
 
-  // 1) 用户消息：<div data-testid="user-message">You said 为什么把旧提交合掉了</div>
   const userMsg = createDomNode('DIV');
   userMsg.setAttribute('data-testid', 'user-message');
   userMsg.appendText('You said 为什么把旧提交合掉了');
   convView.appendChild(userMsg);
 
-  // 2) AI 回复：<div data-testid="agent-response">Agent said<div>Thought for 9s</div>当时为了保证主干稳定做了收拢</div>
   const agentResp = createDomNode('DIV');
   agentResp.setAttribute('data-testid', 'agent-response');
   agentResp.appendText('Agent said');
@@ -494,7 +483,6 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
   agentResp.appendText('当时为了保证主干稳定做了收拢');
   convView.appendChild(agentResp);
 
-  // 3) 底部工具栏与插件脚注 fieldset
   const fieldset = createDomNode('FIELDSET');
   fieldset.className = 'min-w-0';
   const tbWrap = createDomNode('DIV');
@@ -509,13 +497,11 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
   fieldset.appendChild(tbWrap);
   convView.appendChild(fieldset);
 
-  // 4) 右侧空文本导航按钮（不应干扰）
   const navBtn = createDomNode('BUTTON');
   navBtn.setAttribute('data-testid', 'conversation-navigator-turn');
   navBtn.setAttribute('data-turn-index', '0');
   convView.appendChild(navBtn);
 
-  // 输入框锚点
   const composer = createDomNode('DIV');
   composer.className = 'surface-composer';
   const editor = createDomNode('DIV');
@@ -537,7 +523,6 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
     assert.equal(turns[1].role, 'assistant');
     assert.equal(turns[1].text, '当时为了保证主干稳定做了收拢');
 
-    // 验证无任何噪声残留且原始 DOM 未被破坏
     const joined = JSON.stringify(turns);
     assert.equal(joined.includes('You said'), false);
     assert.equal(joined.includes('Agent said'), false);
@@ -546,7 +531,6 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
     assert.equal(joined.includes('11 分钟前'), false);
     assert.equal(thoughtDiv.parentElement, agentResp, '提取过程不得破坏真实 DOM 节点');
 
-    // 追加验证：无语义选择器时的 fieldset + toolbar 兜底也不得把 AI 回复当成 user
     const fallbackRoot = createDomNode('DIV');
     fallbackRoot.setAttribute('data-testid', 'conversation-view');
     fallbackRoot.setAttribute('data-cascade-id', '22222222-2222-2222-2222-222222222222');
@@ -586,7 +570,6 @@ test('测试 2 (Bug 2 DOM): Antigravity 2.41.1 真实三兄弟 DOM 结构精确�
 });
 
 test('测试 3 (Bug 2 角色边界护栏): 最后一条为 user-message 时 shouldPreAbstain 返回 last_turn_is_user，且助手口吻输出被双重精准拦截', async () => {
-  // 1. 验证 DOM 最后一条是 user-message（尚无后续 agent-response）时保留 role:'user'
   const docRoot = createDomNode('HTML');
   const body = createDomNode('BODY');
   docRoot.appendChild(body);
@@ -624,7 +607,6 @@ test('测试 3 (Bug 2 角色边界护栏): 最后一条为 user-message 时 shou
   assert.equal(domTurns.length, 3);
   assert.equal(domTurns[domTurns.length - 1].role, 'user', '最后一条未回复用户消息必须保持 role === user');
 
-  // 2. 校验 shouldPreAbstain 对多轮尾随 user 与单条 user 均返回 last_turn_is_user
   const ctxMulti = nextPrompt.buildPredictionContext({ cascadeId: 'c-user-tail', turns: domTurns });
   assert.deepEqual(nextPrompt.shouldPreAbstain(ctxMulti), { abstain: true, reason: 'last_turn_is_user' });
 
@@ -642,7 +624,6 @@ test('测试 3 (Bug 2 角色边界护栏): 最后一条为 user-message 时 shou
   assert.equal(predictOut.reason, 'last_turn_is_user');
   assert.equal(predictOut.requestCount, 0);
 
-  // 3. 校验 systemPrompt 包含硬性 Role boundary 约束
   const { systemPrompt } = nextPrompt.buildPredictionPrompts({
     language: 'zh-CN',
     recentGoals: [],
@@ -654,7 +635,6 @@ test('测试 3 (Bug 2 角色边界护栏): 最后一条为 user-message 时 shou
   }, 'enhanced');
   assert.match(systemPrompt, /Role boundary: You ONLY write what the human developer \(USER\) will type next/);
 
-  // 4. 校验 sanitizeAndValidateSuggestion 与 parsePredictedIntent 均精准拦截助手口吻输出
   const leakedSamples = [
     '其实你在当时的大改版期也是为了保证主干能顺利运行才那样做的，而且大家的贡献都好好的保留在 Git 提交历史和贡献者榜单里呢',
     '我已经帮你把问题修复完成了',
@@ -676,7 +656,6 @@ test('测试 3 (Bug 2 角色边界护栏): 最后一条为 user-message 时 shou
     );
   }
 
-  // 5. 正常人类开发者的下一步指令不得被误杀
   const validUserPrompt = '把刚才的回归测试和 i18n 校验再完整跑一遍';
   assert.equal(nextPrompt.sanitizeAndValidateSuggestion(validUserPrompt, { taskChecklist: { completed: [] } }), validUserPrompt);
   assert.equal(typingPredictor.parsePredictedIntent(validUserPrompt), validUserPrompt);

@@ -65,7 +65,6 @@ test('异步磁盘签名不阻塞主线程，且超过 300 秒空闲仍命中缓
   assert.equal(typeof collector.computeTokenHistoryFastDiskSigAsync, 'function', '应导出 computeTokenHistoryFastDiskSigAsync');
   assert.equal(typeof collector.resetTokenHistoryMemoryCacheForTest, 'function', '应导出 resetTokenHistoryMemoryCacheForTest');
 
-  // 1. 异步磁盘签名不应在主线程触发同步 readdirSync/statSync 扫描全部 brain 子目录
   let syncStatCalls = 0;
   const origStatSync = fs.statSync;
   fs.statSync = function (...args) {
@@ -81,7 +80,6 @@ test('异步磁盘签名不阻塞主线程，且超过 300 秒空闲仍命中缓
   assert.ok(sig1 && sig1.length > 10, '异步磁盘签名应非空');
   assert.ok(syncStatCalls < 10, `异步签名不应同步 stat 240 个目录，实际 syncStatCalls=${syncStatCalls}`);
 
-  // 2. 首次采集后将缓存时间戳模拟推前 10 分钟（> 300s），磁盘未变时必须仍命中快路径
   collector.resetTokenHistoryMemoryCacheForTest();
   const prevState = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = agDir;
@@ -94,7 +92,6 @@ test('异步磁盘签名不阻塞主线程，且超过 300 秒空闲仍命中缓
   const first = await collector.collectTokenHistoryAsync({ agDir, force: true, hostFetcher: async () => null });
   assert.ok(first?.summary?.grandTotalTokens > 0);
 
-  // 模拟冷启动清空内存缓存，验证磁盘持久化结果快照缓存零全账本重读
   collector.resetTokenHistoryMemoryCacheForTest();
   let ledgerReadOps = 0;
   const origOpenSync = fs.openSync;
@@ -118,7 +115,6 @@ test('异步磁盘签名不阻塞主线程，且超过 300 秒空闲仍命中缓
   assert.equal(second.summary.grandTotalTokens, first.summary.grandTotalTokens);
   assert.equal(second.summary.costEstimate.pricedCostUSD, first.summary.costEstimate.pricedCostUSD);
 
-  // 3. 任一会话追加写入后必须穿透缓存并反映增量
   const firstCid = '33333333-3333-4333-8333-000000000000';
   const targetTr = path.join(brainDir, firstCid, '.system_generated', 'logs', 'transcript.jsonl');
   fs.appendFileSync(targetTr, JSON.stringify({
@@ -143,7 +139,6 @@ test('子代理 DB 扫描按单文件 mtime:size 增量缓存，不因 60s 过�
   const parentCid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const childCid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-  // 构造 30 个无关 .db + 1 个子代理 .db（写入 trajectory_metadata_blob）
   for (let i = 0; i < 30; i++) {
     const id = `cccccccc-cccc-4ccc-8ccc-${String(i).padStart(12, '0')}`;
     const db = new DatabaseSync(path.join(convDir, `${id}.db`));
@@ -154,7 +149,6 @@ test('子代理 DB 扫描按单文件 mtime:size 增量缓存，不因 60s 过�
   {
     const db = new DatabaseSync(path.join(convDir, `${childCid}.db`));
     db.exec('CREATE TABLE trajectory_metadata_blob (data BLOB); CREATE TABLE gen_metadata (data BLOB);');
-    // 最小化含 parentCascadeId 的可解析载荷
     const payload = Buffer.from(`parent_cascade_id:${parentCid} subagent_type:research`, 'utf8');
     db.prepare('INSERT INTO trajectory_metadata_blob (data) VALUES (?)').run(payload);
     db.close();
@@ -168,7 +162,6 @@ test('子代理 DB 扫描按单文件 mtime:size 增量缓存，不因 60s 过�
   const stats1 = collector.getSubagentDbScanStatsForTest();
   assert.ok(stats1.dbOpens - stats0.dbOpens >= 31, '首次扫描应检查 31 个新库');
 
-  // 强制触发目录重检（模拟超过 60s 或另一个库变动）
   const extraCid = 'dddddddd-dddd-4ddd-8ddd-000000000001';
   const extraDb = new DatabaseSync(path.join(convDir, `${extraCid}.db`));
   extraDb.exec('CREATE TABLE trajectory_metadata_blob (data BLOB);');

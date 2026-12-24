@@ -12,7 +12,6 @@ const core = require(path.join(ROOT_DIR, 'lib', 'meter-core'));
 test('Round 23-1: getDailyModelCost 与 calculateIntervalCost / calculateUnifiedIntervalCost 完整核算写缓存且防 cacheKey 碰撞', () => {
   core.clearDailyCostCache();
   try {
-    // Claude Opus 5.5: input $4/1M, cacheWrite $5/1M
     const noCw = core.getDailyModelCost(
       { input: 1_000_000, cache: 0, output: 0, total: 1_000_000 },
       '2026-12-14',
@@ -28,7 +27,6 @@ test('Round 23-1: getDailyModelCost 与 calculateIntervalCost / calculateUnified
     assert.equal(withCw.cacheWriteCost, 5, '应按 1.25x ($5/1M) 单独核算写缓存费用');
     assert.equal(withCw.costUSD, 9, '总费用应等于 input $4 + cacheWrite $5 = $9');
 
-    // 同 total/input/cache/output 但不同 cacheWrite 绝不碰撞缓存
     const sameTotDiffCw = core.getDailyModelCost(
       { input: 1_000_000, cacheWrite: 2_000_000, cache: 0, output: 0, total: 2_000_000 },
       '2026-12-14',
@@ -37,7 +35,6 @@ test('Round 23-1: getDailyModelCost 与 calculateIntervalCost / calculateUnified
     assert.equal(sameTotDiffCw.cacheWriteCost, 10);
     assert.equal(sameTotDiffCw.costUSD, 14);
 
-    // calculateUnifiedIntervalCost 同步透出 cacheWriteTokens 并计入参考模型估算日总成本
     const dailyMap = {
       '2026-12-14': { input: 1_000_000, cacheWrite: 1_000_000, cache: 0, output: 0, total: 2_000_000 }
     };
@@ -96,7 +93,6 @@ test('Round 23-3: groupSessionCallsByTurns 流式→终态合并保底保留写�
       stepIndex: 1,
       status: 'final',
       model: 'claude-opus-5-5',
-      // 终态未重传 cacheCreationInputTokens，仅 output 增长至 5000
       inputTokens: 20_000,
       cacheReadTokens: 100_000,
       outputTokens: 5_000,
@@ -110,11 +106,9 @@ test('Round 23-3: groupSessionCallsByTurns 流式→终态合并保底保留写�
   assert.ok(merged, '应合并为 1 条终态调用');
   assert.equal(merged.status, 'final');
   assert.equal(merged.cacheCreationTokensIncluded, 80_000, '应无损继承流式阶段 80K 写缓存');
-  // uncachedInput = fresh 20k + cacheWrite 80k = 100k（绝不丢失也不双计）
   assert.equal(merged.inputTokens, 100_000);
   assert.equal(merged.cacheReadTokens, 100_000);
   assert.equal(merged.outputTokens, 5_000);
   assert.equal(merged.totalTokens, 205_000);
-  // cacheReadPct = 100k / (100k + 100k) = 50%
   assert.equal(merged.cacheReadPct, 50);
 });

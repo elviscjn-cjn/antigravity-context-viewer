@@ -1,9 +1,4 @@
 'use strict';
-/**
- * Issue #269 专项回归测试：
- * 验证上下文汇总页「用量总览 -> 近 7 天用量」柱状图底部与 0 基线、左右纵坐标 0 刻度中心、
- * 顶部 100% 网格线及 50% 比例尺像素级精准对齐（包含源码 CSS 静态约束 + 真实浏览器 getBoundingClientRect 验证）。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -126,7 +121,6 @@ test('Issue #269 静态源码与构建产物约束：解除 .ag-ci-usage-cols �
       /\.ag-ci-usage-bars\s*\{[^}]*padding:\s*0;[^}]*margin:\s*0;[^}]*box-sizing:\s*border-box;/s,
       `${label}: .ag-ci-usage-bars 必须显式清零 padding/margin 并启用 border-box`
     );
-    // 确认现有测试依赖的类名与属性全部保留
     for (const marker of [
       'data-ag-ci-7d-chart',
       'data-om-ci-range-chart',
@@ -227,13 +221,11 @@ test('Issue #269 真实浏览器像素级几何验收：近 7 天柱状图底边
     assert.ok(geo && geo.canvasRect && geo.colsRect && geo.baseLineRect && geo.topLineRect, '近 7 天柱状图关键 DOM 节点应全部渲染');
     assert.equal(geo.cols.length, 7, '近 7 天柱状图必须严格渲染 7 列');
 
-    // 1. 断言画布高度 >= 180px（远超旧版 136px 固定高度）
     assert.ok(
       geo.canvasRect.height >= 180,
       `画布实际高度应 >= 180px 以复现高卡片拉伸场景，实际为 ${geo.canvasRect.height.toFixed(2)}px`
     );
 
-    // 2. 断言 .ag-ci-usage-cols 完整铺满画布并与 0 基线底边齐平
     const colsHeightDiff = Math.abs(geo.colsRect.height - geo.canvasRect.height);
     const colsBaseDiff = Math.abs(geo.colsRect.bottom - geo.baseLineRect.bottom);
     assert.ok(
@@ -245,7 +237,6 @@ test('Issue #269 真实浏览器像素级几何验收：近 7 天柱状图底边
       `.ag-ci-usage-cols 底边(${geo.colsRect.bottom.toFixed(2)})与 0 基线底边(${geo.baseLineRect.bottom.toFixed(2)})差值应 <= 1px，实际 ${colsBaseDiff.toFixed(2)}px`
     );
 
-    // 3. 断言所有非零柱体底边与 0 基线底边、左右 0 刻度中心线垂直偏差均 <= 1.5px
     const leftTick0 = geo.leftTicks.find((tk) => tk.text === '0');
     const rightTick0 = geo.rightTicks.find((tk) => tk.text === '0');
     const leftTick100 = geo.leftTicks.find((tk) => tk.topStyle === '0%');
@@ -298,7 +289,6 @@ test('Issue #269 真实浏览器像素级几何验收：近 7 天柱状图底边
     assert.ok(nonZeroBarCount >= 10, `应覆盖足够多的非零柱体，实际 ${nonZeroBarCount}`);
     assert.ok(zeroBarCount >= 2, `应包含 0 值日双柱，实际 ${zeroBarCount}`);
 
-    // 4. 断言 100% 峰值柱顶边与 100% 顶线及左右 100% 刻度中心偏差 <= 1.5px，且 50% 柱高度与 0.5*canvasHeight 误差 <= 2px
     const peakCol = geo.cols.find((c) => c.tokStyleHeight === '100%' && c.costStyleHeight === '100%');
     const midCol = geo.cols.find((c) => c.tokStyleHeight === '50%' && c.costStyleHeight === '50%');
     assert.ok(peakCol, '测试数据应渲染出 100% 峰值日柱体');

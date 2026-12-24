@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3B: 上下文解剖台 · 分层负载与请求泳道 (renderContextInspectorInto) + 兼容旧版面板组件
-// =========================================================================
-
 const INSPECTOR_SOURCE_LABEL_KEYS = {
   builtin: 'session.inspector.sourceBuiltin',
   mcp: 'session.inspector.sourceMcp',
@@ -679,7 +675,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
     topPrograms: []
   };
 
-  // Build 7-category map from breakdown or compositionFromSteps
   const catBuckets = {};
   for (const m of OM_CTX_CAT_META) {
     catBuckets[m.key] = { key: m.key, color: m.color, tokens: 0, count: 0, deltaTokens: 0, entries: [] };
@@ -706,7 +701,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
     latest?.budget ?? latest?.serviceLimit ?? src.contextBudget ?? 0
   );
 
-  // Event 4-type counts
   const evCounts = { inject: 0, write: 0, compact: 0, refresh: 0 };
   for (const ev of events) {
     const tp = String(ev?.type || '').toLowerCase();
@@ -716,7 +710,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
     else evCounts.refresh++;
   }
 
-  // Tool call frequency from executionTrace nodes or breakdown
   const toolMap = new Map();
   const traceNodes = Array.isArray(tl?.executionTrace?.nodes) ? tl.executionTrace.nodes : [];
   for (const n of traceNodes) {
@@ -738,7 +731,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
     ? cmdSummary.topPrograms.slice().sort((a, b) => b.count - a.count)
     : Array.from(progMap.entries()).map(([program, count]) => ({ program, count })).sort((a, b) => b.count - a.count);
 
-  // Totals & cache & latency (real exportable dimensions only)
   const ciFiniteNumOrNull = (v) => {
     if (v === null || v === undefined || typeof v === 'boolean') return null;
     if (typeof v === 'string' && !v.trim()) return null;
@@ -802,7 +794,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
   const latestTps = ciFiniteNonNeg(latest?.streamingTps ?? latest?.tps);
   const avgTps = tpsCnt > 0 ? Math.round((tpsSum / tpsCnt) * 10) / 10 : (latestTps > 0 ? latestTps : null);
 
-  // Build timeline step points (O(1) turn preview lookup + cacheWrite-inclusive denominator)
   const turnPreviewByIndex = new Map();
   for (const tr of turns) {
     if (tr && tr.turnIndex != null && !turnPreviewByIndex.has(tr.turnIndex)) {
@@ -914,12 +905,12 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     disposed: false,
     data: data || null,
     opts: { ...opts },
-    timelineGroup: 'step',   // 'step' | 'turn'
-    timelineMetric: 'total', // 'total' | 'delta'
-    timelineValueMetric: 'tokens', // 'tokens' | 'duration' | 'tps'
+    timelineGroup: 'step',
+    timelineMetric: 'total',
+    timelineValueMetric: 'tokens',
     timelineZoom: 1,
     selectedStepIdx: null,
-    browserMode: 'total',    // 'total' | 'delta'
+    browserMode: 'total',
     brChildCap: 40,
     expandedCats: new Set(),
     expandedGroupKey: null,
@@ -1483,7 +1474,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       }
     });
 
-    // 3C. 常驻单步详情检查卡（原地刷新，不销毁既有节点引用与焦点）
     const stepCard = doc.createElement('section');
     stepCard.className = 'om-ctx-card om-ctx-step-detail';
     stepCard.setAttribute('data-om-ctx-card', 'step-detail');
@@ -1795,7 +1785,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     row4.className = 'om-ctx-row om-ctx-row-4';
     row4.setAttribute('data-om-ctx-row', '4');
 
-    // 4A. 上下文事件
     const evCard = doc.createElement('section');
     evCard.className = 'om-ctx-card';
     evCard.setAttribute('data-om-ctx-card', 'events');
@@ -1843,7 +1832,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     }
     evCard.appendChild(evList);
 
-    // 4B. 文件活动
     const fileCard = doc.createElement('section');
     fileCard.className = 'om-ctx-card';
     fileCard.setAttribute('data-om-ctx-card', 'files');
@@ -1919,9 +1907,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     row4.appendChild(fileCard);
     frag.appendChild(row4);
 
-    // =========================================================
-    // 第 5 行：通栏「命令执行」
-    // =========================================================
     const row5 = doc.createElement('div');
     row5.className = 'om-ctx-row om-ctx-row-5';
     row5.setAttribute('data-om-ctx-row', '5');
@@ -1983,7 +1968,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     const cmdSplit = doc.createElement('div');
     cmdSplit.className = 'om-ctx-cmd-split';
 
-    // Left summary + top programs horizontal proportion bars
     const cmdLeft = doc.createElement('div');
     cmdLeft.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
     const totalCmdDur = snap.commands.reduce((s, c) => {
@@ -2041,7 +2025,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       cmdLeft.appendChild(prRow);
     }
 
-    // Right monospace command stream table
     const cmdTable = doc.createElement('div');
     cmdTable.className = 'om-ctx-cmd-table';
     const cq = st.cmdQuery.trim().toLowerCase();
@@ -2196,22 +2179,12 @@ if (typeof window !== 'undefined') {
   window.renderContextInspectorInto = renderContextInspectorInto;
 }
 
-// =========================================================================
-// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
-// =========================================================================
-
-/**
- * 将后端 sourceTag 映射为简洁本地化来源徽标文案，未知来源留空避免冗余文本。
- */
 function resolveInspectorSourceLabel(sourceTag) {
   const norm = String(sourceTag || '').trim().toLowerCase();
   const key = INSPECTOR_SOURCE_LABEL_KEYS[norm];
   return key ? t(key) : '';
 }
 
-/**
- * 在预览区构造纯 DOM 安全渲染节点，杜绝原始 HTML 注入同时保留标题、列表与代码块层次。
- */
 function appendSafeRenderedSnippet(container, text) {
   const lines = String(text || '').split(/\r?\n/);
   let inCode = false;
@@ -2257,9 +2230,6 @@ function appendSafeRenderedSnippet(container, text) {
   flushCode();
 }
 
-/**
- * 对数组执行统一的关键字搜索与排序策略，兼容分类节点条目与顺序切片对象。
- */
 function filterAndSortInspectorEntries(entries, { query = '', sortBy = 'size', asstSub = 'all' } = {}) {
   const q = String(query || '').trim().toLowerCase();
   const filtered = (Array.isArray(entries) ? entries : []).filter(ent => {
@@ -2287,9 +2257,6 @@ function filterAndSortInspectorEntries(entries, { query = '', sortBy = 'size', a
   return sorted;
 }
 
-/**
- * 同步工具条按钮状态，渲染分类树 / 顺序切片列表 / 预览区及多模态附件条带。
- */
 function renderContextInspectorView(breakdown, ctxInfo = {}) {
   const { tl, unaccTok = 0, usedDenom = 1, targetStepIndex = null } = ctxInfo;
   const viewMode = state.inspectorViewMode === 'slices' ? 'slices' : 'tree';
@@ -2336,7 +2303,6 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
       treeScopeNote.textContent = t('session.tree.scopeSessionFull');
     }
   }
-  // 增量模式：没有任何分类带步骤增量数据时（缺少上一步/上一轮对比），明确说明已退回总量，而不是静默显示同样的数字
   if (treeScopeNote && state.ctxTreeMode === 'delta') {
     const anyDelta = (breakdown?.items || []).some((it) => it && it.deltaTokens != null && Number.isFinite(Number(it.deltaTokens)));
     if (!anyDelta) treeScopeNote.textContent = `${treeScopeNote.textContent} · ${t('session.tree.deltaUnavailable')}`;
@@ -2369,7 +2335,6 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
     filteredItems.sort((a, b) => Number(b.median || 0) - Number(a.median || 0));
   }
 
-  // 树节点 DOM 只由下列输入决定；签名一致时跳过整树重建，避免清空容器导致外层 #panel 滚动位置归零
   let treeSig = '';
   try {
     treeSig = JSON.stringify([
@@ -2787,9 +2752,6 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
   }
 }
 
-/**
- * 绑定上下文解剖台视图切换、搜索、排序、过滤、安全渲染与复制按钮事件。
- */
 function initContextInspectorControls() {
   const bindBtn = (id, fn) => {
     const node = el(id);

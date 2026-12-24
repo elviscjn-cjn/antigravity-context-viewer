@@ -61,7 +61,6 @@ fn value_eq_u64(v: Option<&Value>, target: u64) -> bool {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_run`（第 731-830 行）
 fn run_inner(deadline: Instant) -> Result<(), Abort> {
     let Some(payload) = read_stdin_payload() else {
         emit_hook_empty_once();
@@ -213,7 +212,6 @@ fn run_inner(deadline: Instant) -> Result<(), Abort> {
         None
     };
 
-    // 对齐第 816 行: (inf_cid or payload.get("conversationId") or "session") if _safe_cid(inf_cid or payload.get("conversationId")) else "session"
     let cand_cid_val: Option<String> = if !inf_cid.is_empty() {
         Some(inf_cid)
     } else {

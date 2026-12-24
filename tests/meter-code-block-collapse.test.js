@@ -205,18 +205,15 @@ test('auto-collapses blocks over 12 lines, keeps <=12 lines untouched, supports 
 
   ctrl.start();
 
-  // <= 12 行不折叠，插件内部面板也不折叠
   assert.equal(shortPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
   assert.equal(pluginInternalPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
 
-  // > 12 行自动折叠，底部挂载操作栏
   assert.equal(longPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
   const bar = longPre.nextElementSibling;
   assert.ok(bar);
   assert.equal(bar.getAttribute(CODE_COLLAPSE_BAR_ATTR), 'true');
   assert.ok(bar.querySelector('.ag-cc-meta').textContent.includes('18'));
 
-  // 手动展开后，再次 scanOnce 尊重用户展开状态
   const toggleBtn = bar.querySelector('button[data-ag-cc-action="toggle"]');
   assert.equal(toggleBtn.textContent, '展开代码');
   toggleBtn.click();
@@ -226,18 +223,15 @@ test('auto-collapses blocks over 12 lines, keeps <=12 lines untouched, supports 
   ctrl.scanOnce();
   assert.equal(longPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'false');
 
-  // 底部复制按钮生效
   const copyBtn = bar.querySelector('button[data-ag-cc-action="copy"]');
   copyBtn.click();
   await new Promise((r) => setTimeout(r, 20));
   assert.ok(copiedText.includes('Write-Output "line 18"'));
   assert.equal(copyBtn.textContent, '已复制');
 
-  // 英文切换生效
   ctrl.setLang('en');
   assert.equal(toggleBtn.textContent, 'Collapse');
 
-  // dispose 清理全部注入节点与样式
   ctrl.dispose();
   assert.equal(doc.getElementById(CODE_COLLAPSE_STYLE_ID), null);
   assert.equal(longPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);

@@ -1,13 +1,6 @@
-// =========================================================================
-// DOM 安全转义快速路径与幂等 DOM 更新辅助模块 (dom.js)
-// =========================================================================
 const __AG_DOM_UTILS__ = (function (rootScope) {
   'use strict';
 
-  /**
-   * 扫描字符串是否包含需要 HTML 转义的 5 个保留字符 (& < > " ')。
-   * 对普通纯中英文与数字文本直接通过字符码范围快速跳过。
-   */
   function hasHtmlSpecialChars(input) {
     if (input === null || input === undefined) return false;
     const str = typeof input === 'string' ? input : String(input);
@@ -21,10 +14,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return false;
   }
 
-  /**
-   * 单遍线性 HTML 安全转义（不使用正则）。
-   * 若字符串不含 & < > " '，直接返回原字符串引用，避免多余分配。
-   */
   function escapeHtml(input) {
     if (input === null || input === undefined) return '';
     const str = typeof input === 'string' ? input : String(input);
@@ -50,16 +39,10 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return last < len ? out + str.slice(last) : out;
   }
 
-  /**
-   * HTML 属性值安全转义，复用单遍快速路径。
-   */
   function escapeAttr(input) {
     return escapeHtml(input);
   }
 
-  /**
-   * 幂等文本更新：旧值与新值一致时跳过 DOM 写入。
-   */
   function setTextIfChanged(node, value) {
     if (!node) return false;
     const next = value === null || value === undefined ? '' : String(value);
@@ -68,9 +51,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等 HTML 更新：旧值与新值一致时跳过 DOM 写入。
-   */
   function setHtmlIfChanged(node, html) {
     if (!node) return false;
     const next = html === null || html === undefined ? '' : String(html);
@@ -79,9 +59,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等属性移除：属性不存在时跳过 DOM 写入。
-   */
   function removeAttrIfPresent(node, name) {
     if (!node || typeof node.removeAttribute !== 'function') return false;
     if (typeof node.hasAttribute === 'function') {
@@ -93,9 +70,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等属性更新：旧值与新值一致时跳过 DOM 写入；传 null/undefined 时移除属性。
-   */
   function setAttrIfChanged(node, name, value) {
     if (!node || typeof node.setAttribute !== 'function') return false;
     if (value === null || value === undefined) {
@@ -109,9 +83,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等样式属性更新：旧值与新值一致时跳过样式写入。
-   */
   function setStylePropIfChanged(node, prop, value, priority = '') {
     const style = node && node.style;
     if (!style || typeof style.setProperty !== 'function') return false;
@@ -131,9 +102,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等类名切换：当前状态已匹配目标态时跳过 DOM 写入。
-   */
   function setClassIfChanged(node, className, enabled) {
     const cl = node && node.classList;
     if (!cl || typeof cl.contains !== 'function') return false;
@@ -144,9 +112,6 @@ const __AG_DOM_UTILS__ = (function (rootScope) {
     return true;
   }
 
-  /**
-   * 幂等 dataset 写入：旧值与新值一致时跳过 DOM 写入。
-   */
   function setDatasetIfChanged(node, key, value) {
     const ds = node && node.dataset;
     if (!ds) return false;

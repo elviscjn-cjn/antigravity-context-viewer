@@ -1,22 +1,4 @@
 'use strict';
-/**
- * 真浏览器 E2E 回归验收测试：
- * 1. 强制最高优先级全局 window 捕获级 Tab 填入（next-prompt + typing-predictor 双引擎）：
- *    - 存在隐藏 [role="listbox"] [role="option"][aria-selected="true"] + 编辑器 aria-expanded="true"
- *    - 焦点在工具栏按钮 / document.body / 宿主局部重绘节点替换
- *    - 模拟失焦 Lexical 忽略 execCommand 时自动回退 ClipboardEvent('paste') 100% 写入草稿
- *    - 行内续写失焦按 Tab 强制拉回焦点填入；仅在光标前紧邻 @ / 且可见 typeahead-item 时才让位
- * 2. Issue #313 三项 UI 彻底修复：
- *    - #313-2：ask_question 四选项问答卡片与主会话 composer 彻底隔离（0 流光、0 动态背景、0 错挂状态条）
- *      + .ag-typing-fx-layer static 父容器自动加 .ag-tfx-host-relative，光标 Y 偏差 < 4px
- *    - #313-3a：多行幽灵预测展示并收起后，min-height 干净移除、占位文字与底部工具栏间距 >= 8px（零重叠）
- *    - #313-3b：四色流光对齐最外层圆角 .surface-composer、.ag-typing-fx-layer 施加圆角 clip-path、
- *      dynamic-bg 严守 overflow: hidden，外部溢出像素 === 0
- *    - #313-3c：浅色主题顶层风险确认弹窗纯白实心高对比渲染
- *
- * 环境变量：
- * - AG_EXPORT_SCREENSHOTS_DIR：指定目录时导出 4 张 2x 高清实机验证截图。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -229,9 +211,6 @@ async function launchHeadlessBrowser(url, userDataDir, viewport = { width: 1280,
   };
 }
 
-/**
- * 从真实 src/renderer/main.js 提取核心函数源码，确保测试验证 100% 真实生产代码
- */
 function extractMainHarnessCode() {
   const startToolCard = MAIN_SRC.indexOf('  const COMPOSER_NON_HOST_CONTENT_SELECTOR =');
   const endDiscover = MAIN_SRC.indexOf('  function removeAllPaneCloneStatusBars()');
@@ -799,7 +778,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     browser = await launchHeadlessBrowser(baseUrl, tmpDir, { width: 1180, height: 780, deviceScaleFactor: 2 });
     const { cdp } = browser;
 
-    // 注入所有真实前端模块并在加载前挂只读 Tab 观察器（用于验证 window 捕获级抢占与后继拦截）
     await cdp.evaluate(`
       (async () => {
         window.__tabEventsObserved = [];
@@ -835,11 +813,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
 
     const targetSuggestion = '0.30的更好看，直接帮我改成0.30吧';
 
-    // =========================================================================
-    // 验收 (a)：强制最高优先级全局 window 捕获级 Tab 填入 + 抗重绘 + Lexical paste 双保险
-    // =========================================================================
-
-    // A1: 存在隐藏 listbox aria-selected="true" + 编辑器 aria-expanded="true"，焦点在外侧麦克风按钮，模拟宿主刷新图标
     await cdp.evaluate(`
       (() => {
         document.getElementById('ask-question-card').style.display = 'none';
@@ -864,7 +837,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       })();
     `);
 
-    // 拍下按 Tab 前的真实主输入区域快照（用于截图 01 对比图上半部分）
     const compClipBefore = await cdp.evaluate(`
       (() => {
         const wrap = document.getElementById('composer-outer-wrap');
@@ -874,7 +846,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     `);
     const beforeTabB64 = await cdp.captureBase64(compClipBefore);
 
-    // 发送真实 Chromium Tab 键
     await cdp.pressTabRealKey();
     await new Promise(r => setTimeout(r, 80));
 
@@ -903,7 +874,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
 
     const afterTabB64 = await cdp.captureBase64(compClipBefore);
 
-    // 导出截图 01：上下同屏实拍对比（按 Tab 前 vs 按 Tab 后）
     if (exportDir) {
       const mergedB64 = await cdp.evaluate(`
         (async () => {
@@ -944,7 +914,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       fs.writeFileSync(path.join(exportDir, '01-force-tab-fill-with-hidden-listbox-before-after.png'), Buffer.from(mergedB64, 'base64'));
     }
 
-    // A2: 模拟失焦 Lexical 忽略 execCommand('insertText')（返回 true 但不改 DOM），验证自动通过 ClipboardEvent('paste') 100% 写入！
     const pasteFallbackRes = await cdp.evaluate(`
       (async () => {
         const comp = document.getElementById('main-composer');
@@ -983,7 +952,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     assert.equal(pasteFallbackRes.pasteHandledText, '失焦走paste兜底写入成功', '必须自动回退触发 ClipboardEvent(paste)');
     assert.equal(pasteFallbackRes.editorText, '失焦走paste兜底写入成功', 'paste 回退必须 100% 写入草稿');
 
-    // A3: 模拟 typing-predictor 引擎的失焦 paste 回退 + 行内续写外部按 Tab 强制拉回 + 真实 @ typeahead 让位
     const tpForceRes = await cdp.evaluate(`
       (async () => {
         const ed = document.getElementById('main-lexical-editor');
@@ -1056,9 +1024,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     assert.equal(tpForceRes.inlineResult.finalDraft, '帮我检查一下打包脚本和单测');
     assert.equal(tpForceRes.yieldReason, 'native_completion_open', '光标前紧邻 @ 且存在真实可见 typeahead-item 时应正确让位');
 
-    // =========================================================================
-    // 验收 (b)：Issue #313-2 ask_question 四选项卡片彻底隔离 + static 父容器光标定位修复
-    // =========================================================================
     const askQuestionCheck = await cdp.evaluate(`
       (async () => {
         const qaCard = document.getElementById('ask-question-card');
@@ -1187,9 +1152,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       await cdp.screenshotViewport(path.join(exportDir, '02-issue313-ask-question-clean-isolated-light.png'), qaAndCompClip);
     }
 
-    // =========================================================================
-    // 验收 (c)：浅色主题普通输入框多行幽灵预测后间距保护 + 四色流光外层对齐 + 圆角 clip-path 零溢出
-    // =========================================================================
     const composerCheck = await cdp.evaluate(`
       (async () => {
         const qaCard = document.getElementById('ask-question-card');
@@ -1267,7 +1229,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     assert.equal(composerCheck.dynBgOverflowVisibleClipped, true, '动态背景激活时 .surface-composer 必须保持 overflow: visible + background-clip: padding-box 防止裁切 @ / / 弹窗并隔离背景溢出');
     assert.equal(composerCheck.decorNotCleared, true, '动态背景不得粗暴透明化宿主自带装饰层');
 
-    // 像素级零溢出验证：截取输入框及上方 20px 外侧带，检查输入框顶边上方 14px 处外侧背景像素无波浪色带与红橙粒子溢出
     const outerBandClip = {
       x: Math.max(0, composerCheck.compRect.x - 24),
       y: Math.max(0, composerCheck.compRect.y - 26),
@@ -1309,9 +1270,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       fs.writeFileSync(path.join(exportDir, '03-issue313-light-composer-spacing-and-zero-overflow.png'), Buffer.from(composerShotB64, 'base64'));
     }
 
-    // =========================================================================
-    // 验收 (d)：浅色主题下顶层风险确认弹窗纯白实心高对比度适配
-    // =========================================================================
     const modalCheck = await cdp.evaluate(`
       (() => {
         const modal = window.__agMainIssue313Api.openTopLayerDirectApiModal({ mode: 'direct_confirm' });
@@ -1351,7 +1309,6 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       await cdp.screenshotViewport(path.join(exportDir, '04-issue313-top-layer-direct-api-modal-light.png'));
     }
 
-    // 清理控制器并确认 0 未捕获页面异常
     await cdp.evaluate(`
       (() => {
         try { window.__activeCtrls?.glowCtrl?.dispose?.(); } catch { }

@@ -11,11 +11,9 @@ use crate::py::strs::py_strip;
 
 pub const HOSTS: [&str; 3] = ["antigravity-cli", "antigravity", "antigravity-ide"];
 
-/// Python 未捕获异常的镜像信号，顶层统一输出 `{}`
 #[derive(Debug, Clone, Copy)]
 pub struct Abort;
 
-/// 读取全部 stdin（UTF-8 lossy），剥离所有前导 BOM，解析为顶层 JSON 对象
 pub fn read_stdin_payload() -> Option<Map<String, Value>> {
     let mut raw_bytes = Vec::new();
     if io::stdin().read_to_end(&mut raw_bytes).is_err() {
@@ -39,14 +37,11 @@ fn non_blank_str<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> 
     }
 }
 
-/// 对齐 `_resolve_transcript`（回水与防静默共用）
-/// 返回 `(transcript_path, inferred_cid)`
 pub fn resolve_transcript(payload: &Map<String, Value>) -> Option<(PathBuf, String)> {
     let raw_tp = non_blank_str(payload, "transcriptPath");
     let raw_art = non_blank_str(payload, "artifactDirectoryPath");
     let raw_cid = non_blank_str(payload, "conversationId");
 
-    // 三个字段只要是非空白字符串就先做安全校验，任一不通过即放弃
     if let Some(tp) = raw_tp {
         if !safe_abs_path(tp) {
             return None;

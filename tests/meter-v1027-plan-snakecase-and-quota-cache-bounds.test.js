@@ -11,7 +11,6 @@ const core = require(path.join(ROOT_DIR, 'lib', 'meter-core'));
 const collector = require(path.join(ROOT_DIR, 'lib', 'meter-collector'));
 
 test('Round 18-1: parseUserPlanStatus 完整兼容 snake_case 套餐载荷与月度积分推断，且免疫 2x/10x 营销描述误判', () => {
-  // 场景 A: 纯 snake_case 载荷 + quota_multiplier: 20
   const u20 = core.parseUserPlanStatus({
     user_status: {
       email: 'ultra20@example.com',
@@ -42,7 +41,6 @@ test('Round 18-1: parseUserPlanStatus 完整兼容 snake_case 套餐载荷与月
   assert.equal(u20.promptCredits.monthly, 600000);
   assert.equal(u20.flowCredits.monthly, 2400000);
 
-  // 场景 B: 无显式倍率，仅凭 snake_case 月度积分量级推断 5x
   const u5 = core.parseUserPlanStatus({
     user_status: {
       email: 'ultra5@example.com',
@@ -62,7 +60,6 @@ test('Round 18-1: parseUserPlanStatus 完整兼容 snake_case 套餐载荷与月
   assert.equal(u5.multiplier, 5);
   assert.equal(u5.officialPriceMonthly, 99.99);
 
-  // 场景 C: 描述文案与链接包含 "10x faster" / "2x speed" 噪音，绝不能误判成 Ultra 10x / Ultra 2x
   const uNoisy = core.parseUserPlanStatus({
     user_status: {
       email: 'ultranoisy@example.com',
@@ -83,7 +80,6 @@ test('Round 18-1: parseUserPlanStatus 完整兼容 snake_case 套餐载荷与月
   assert.equal(uNoisy.tierName, 'Google AI Ultra');
   assert.equal(uNoisy.multiplier, null);
 
-  // 场景 D: snake_case PRO 套餐
   const pro = core.parseUserPlanStatus({
     user_status: {
       email: 'pro@example.com',
@@ -104,7 +100,6 @@ test('Round 18-2: 运行时配额缓存与内联图片尺寸缓存严格执行�
   collector.resetQuotaHostCacheForTest();
   collector.INLINE_IMAGE_DIMS_CACHE.clear();
   try {
-    // 1. 模拟客户端反复重启换端口写入 80 个 origin 配额缓存，验证 <= 32 上限
     for (let i = 0; i < 80; i++) {
       collector.setCachedQuotaStateForTest(`http://127.0.0.1:${40000 + i}`, {
         ok: true,
@@ -119,12 +114,10 @@ test('Round 18-2: 运行时配额缓存与内联图片尺寸缓存严格执行�
       `cachedQuotaStateByOrigin 应 <= ${stats.limits.cachedQuotaStateByOrigin}，实际 ${stats.sizes.cachedQuotaStateByOrigin}`
     );
 
-    // 2. 验证 INLINE_IMAGE_DIMS_CACHE 命中真 LRU 晋升与 512 硬上限
     const hotImg = collector.inspectInlineImageMeta('hot.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
     assert.equal(hotImg.cacheHit, false);
     for (let i = 0; i < 520; i++) {
       if (i === 250) {
-        // 中途命中热点图，将其晋升至 LRU 尾部
         const hit = collector.inspectInlineImageMeta('hot.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
         assert.equal(hit.cacheHit, true);
       }
@@ -132,7 +125,6 @@ test('Round 18-2: 运行时配额缓存与内联图片尺寸缓存严格执行�
     }
     const stats2 = collector.getRuntimeCacheBoundsStatsForTest();
     assert.equal(stats2.sizes.inlineImageDimsCache, 512);
-    // 热点图因中途晋升仍应保留在缓存中
     const hotStillHit = collector.inspectInlineImageMeta('hot.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
     assert.equal(hotStillHit.cacheHit, true, '频繁命中的内联图片应通过真 LRU 晋升免于误淘汰');
   } finally {

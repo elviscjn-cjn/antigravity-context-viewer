@@ -1,16 +1,4 @@
 'use strict';
-/**
- * 实时请求表紧凑排序下拉组件（替代 5 个常驻排序按钮）
- *
- * 设计要点：
- * - 将「时间、Token、费用、耗时、速度」五个常驻按钮收成一个紧凑排序下拉，新用户默认「时间 · 最新优先」
- * - 沿用现有排序键（time_desc / tokens_desc / cost_desc / duration_desc / speed_desc）、
- *   Token 聚合语义、进行中请求置顶、筛选与分页语义
- * - 速度排序使用端到端速度未舍入字段（endToEndTps / sortValue），缺可信起止或无有效输出排有效样本后，
- *   不拿短流式峰值兜底
- * - 完整键盘交互（ArrowDown/ArrowUp/Home/End/Enter/Space/Escape 归还焦点）、窄窗自适应、三语不带括号、
- *   按住态仅轻微变深不变形
- */
 (function (rootScope) {
   const REQ_SORT_STYLE_ID = 'ag-req-sort-dropdown-style';
   const DEFAULT_REQ_SORT_KEY = 'time_desc';
@@ -328,12 +316,6 @@
     }
   `;
 
-  /**
-   * 端到端速度未舍入排序值提取器：
-   * - 优先取 endToEndTps / e2eTps / resolveRequestRowSpeed(rec).e2eSortValue / sortValue（仅限端到端，不回退短流式峰值）
-   * - 若无预计算字段且记录自带可信 dispatchAtMs/endAtMs 与 outputTokens > 0，则直接按未舍入秒数计算
-   * - 无有效输出或缺可信起止时返回 null（排序时严格排在所有有效样本之后）
-   */
   function resolveEndToEndSpeedSortValue(rec, externalResolver = null) {
     if (!rec || typeof rec !== 'object') return null;
     if (typeof externalResolver === 'function') {
@@ -362,13 +344,6 @@
     return null;
   }
 
-  /**
-   * 实时请求表统一排序比较器：
-   * - 进行中请求（status === 'streaming' | 'queued' | 'pending' | isInFlight）始终置顶
-   * - 支持全部 7 种排序：time_desc / time_asc / tokens_desc / cost_desc / duration_desc / speed_desc / cache_hit_asc
-   * - speed_desc 严格采用未舍入端到端速度，缺样本/无效样本排在有效样本之后
-   * - cache_hit_asc 按缓存命中率从低到高排序（0% 排最前，无有效输入排最后）
-   */
   function resolveCacheHitRatio(rec) {
     if (!rec || typeof rec !== 'object') return null;
     const inp = Math.max(0, Number(rec.inputTokens ?? rec.input_tokens ?? 0) || 0);
@@ -452,12 +427,6 @@
     return list;
   }
 
-  /**
-   * 计算排序下拉弹层在当前视口内的防溢出定位：
-   * - 垂直方向：默认向下展开；底部空间不足且上方空间更宽裕时自动向上翻转 (placementY = 'top')
-   * - 水平方向：默认与触发器左对齐向右展开；右侧空间不足时自动向左翻转右对齐 (placementX = 'right')，
-   *   超窄视口或极端边缘时附加水平安全偏移量 shiftX
-   */
   function computeReqSortMenuPlacement(triggerRect, menuSize, viewport, opts = {}) {
     const margin = Number.isFinite(Number(opts.margin)) ? Math.max(0, Number(opts.margin)) : 8;
     const gap = Number.isFinite(Number(opts.gap)) ? Math.max(0, Number(opts.gap)) : 5;

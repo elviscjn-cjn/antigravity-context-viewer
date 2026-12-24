@@ -372,39 +372,33 @@ test('2. Real Chromium E2E (#507 built lib/meter-renderer.js): delayed header mo
     return { scenA, scenB, stormCount, scenC, scenD_inFullpage, scenD_afterExit, scenE, scenF };
   })()`);
 
-  // Scenario A
   assert.equal(out.scenA.connected, true, 'Scenario A: capsule must auto-mount when header hydrates late');
   assert.equal(out.scenA.hidden, false);
   assert.ok(out.scenA.width > 0 && out.scenA.height > 0, `Scenario A: capsule must be visible, got ${out.scenA.width}x${out.scenA.height}`);
   assert.equal(out.scenA.headerTag, 'hdr-1');
 
-  // Scenario B
   assert.equal(out.scenB.connected, true, 'Scenario B: capsule must self-heal after React toolbar replacement');
   assert.equal(out.scenB.hidden, false);
   assert.equal(out.scenB.parentId, 'tb-2');
   assert.ok(out.scenB.width > 0 && out.scenB.height > 0);
   assert.equal(out.stormCount, 0, `Scenario B: idle toolbar must have 0 self-heal storm mutations, got ${out.stormCount}`);
 
-  // Scenario C
   assert.equal(out.scenC.connected, true, 'Scenario C: capsule must migrate off display:none cached header to visible header');
   assert.equal(out.scenC.headerTag, 'hdr-2', `Scenario C: expected hdr-2, got ${out.scenC.headerTag}`);
   assert.equal(out.scenC.hidden, false);
   assert.ok(out.scenC.width > 0 && out.scenC.height > 0);
 
-  // Scenario D
   assert.equal(out.scenD_inFullpage.hidden, true, 'Scenario D: capsule must hide during standalone fullpage');
   assert.equal(out.scenD_afterExit.connected, true, 'Scenario D: capsule must remain mounted after exiting fullpage');
   assert.equal(out.scenD_afterExit.hidden, false, 'Scenario D: capsule host hidden must restore to false after exiting fullpage');
   assert.equal(out.scenD_afterExit.mtbHidden, false, 'Scenario D: inner mtb toolbar hidden must restore to false after exiting fullpage');
   assert.ok(out.scenD_afterExit.width > 0 && out.scenD_afterExit.height > 0);
 
-  // Scenario E
   assert.equal(out.scenE.connected, true, 'Scenario E: classic topbar strip must self-heal after toolbar replacement');
   assert.equal(out.scenE.hidden, false);
   assert.equal(out.scenE.badgeQuotaExists, true);
   assert.ok(out.scenE.width > 0 && out.scenE.height > 0);
 
-  // Scenario F
   assert.equal(out.scenF.connected, true, 'Scenario F: capsule must remain mounted and visible after async quota snapshot update');
   assert.equal(out.scenF.hidden, false);
   assert.ok(out.scenF.width > 0 && out.scenF.height > 0);

@@ -208,7 +208,6 @@ test('1. colors.js: hex / rgb / CSS Color 4 hsl() / oklab() / oklch() 与 WCAG �
     ''
   ];
 
-  // 首次（冷缓存）与未缓存参考实现 100% 逐位一致
   c.caches.normalizeHex.clear();
   const coldResults = colorInputs.map((raw) => {
     const expected = raw ? c._normalizeHexUncached(raw) : null;
@@ -217,12 +216,10 @@ test('1. colors.js: hex / rgb / CSS Color 4 hsl() / oklab() / oklch() 与 WCAG �
     return actual;
   });
 
-  // 二次（热缓存）逐位一致
   colorInputs.forEach((raw, idx) => {
     assert.equal(c.normalizeHex(raw), coldResults[idx], `热缓存解析偏差: ${raw}`);
   });
 
-  // 确认 hexToRgb 浅拷贝防调用方污染
   const rgb1 = c.hexToRgb('#3274f6');
   assert.deepEqual({ ...rgb1 }, { r: 50, g: 116, b: 246 });
   rgb1.r = 0;
@@ -230,7 +227,6 @@ test('1. colors.js: hex / rgb / CSS Color 4 hsl() / oklab() / oklch() 与 WCAG �
   rgb1.b = 0;
   assert.deepEqual({ ...c.hexToRgb('#3274f6') }, { r: 50, g: 116, b: 246 }, '外部修改 hexToRgb 返回对象不得污染缓存');
 
-  // WCAG 18 步二分求解：冷缓存与热缓存逐位一致，且不同顺序的 surfaces 集合返回一致结果
   const surfacesA = ['#2e3440', '#3b4252', '#272c36', '#434c5e'];
   const surfacesB = ['#434c5e', '#272c36', '#2e3440', '#3b4252'];
   const solveCases = [
@@ -255,7 +251,6 @@ test('1. colors.js: hex / rgb / CSS Color 4 hsl() / oklab() / oklch() 与 WCAG �
     }
   }
 
-  // computeAccentContrastTokens 防调用方污染
   c.caches.accentTokens.clear();
   const tok1 = c.computeAccentContrastTokens('#88c0d0', 'dark', {
     bg: '#2e3440',
@@ -274,13 +269,11 @@ test('1. colors.js: hex / rgb / CSS Color 4 hsl() / oklab() / oklch() 与 WCAG �
   });
   assert.deepEqual({ ...tok2 }, snap1, '外部修改 computeAccentContrastTokens 返回对象不得污染缓存');
 
-  // buildPoolRampInput 防调用方污染
   const ramp1 = c.buildPoolRampInput('#3CC999');
   const rampSnap = Array.from(ramp1);
   ramp1[0] = '#000000';
   assert.deepEqual(Array.from(c.buildPoolRampInput('#3CC999')), rampSnap, '外部修改 buildPoolRampInput 返回数组不得污染缓存');
 
-  // LRU 上界容量验证：连续写入 1500 个独立色值，缓存大小不超过 1024
   c.caches.normalizeHex.clear();
   for (let i = 0; i < 1500; i++) {
     const r = (i * 37) & 255;
@@ -306,7 +299,6 @@ test('2. colors.js & chart-palette.js: 20,000 次高频色彩解析与 WCAG 对�
   const surfaces = ['#2e3440', '#3b4252', '#272c36', '#434c5e'];
   const N = 20000;
 
-  // 预热
   for (const s of paletteInputs) {
     c.normalizeHex(s);
     c.solveContrastColor(s, '#ffffff', surfaces, 4.5);
@@ -323,7 +315,6 @@ test('2. colors.js & chart-palette.js: 20,000 次高频色彩解析与 WCAG 对�
   assert.match(lastHex, /^#[0-9a-f]{6}$/);
   assert.ok(colorBenchMs < 1500, `20,000 次色彩解析 + WCAG 二分求解缓存命中耗时过高: ${colorBenchMs.toFixed(2)}ms`);
 
-  // chart-palette 缓存与防污染校验
   const mapLight1 = chartPalette.buildVizCssVarsMap('light');
   const expectedFreshMid = mapLight1['--ag-viz-fresh-mid'];
   mapLight1['--ag-viz-fresh-mid'] = '#000000';
@@ -346,7 +337,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
   const i18n = loadI18nSandbox();
   assert.equal(i18n.PANEL_LANGUAGES.length, 21);
 
-  // 全部 21 种语言无参键与带参键一致性
   const staticKeys = ['deck.anatomy', 'panel.ctx.title', 'prefs.saved', 'tab.session', 'tab.settings'];
   const templatedKey = 'c11.fallback.receipt';
   for (const langMeta of i18n.PANEL_LANGUAGES) {
@@ -358,15 +348,12 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
       assert.ok(typeof a === 'string' && a.length > 0, `[${lang}] 无参键 ${k} 不可为空`);
     }
 
-    // 带参模板边界：数字 0、空字符串、特殊替换符号 $& / $$ / $1
     const rawTpl = i18n.tForLang(lang, templatedKey);
     const varsEdge = { reqs: 0, tok: '', tools: '$& $$ $1 $\' $`' };
     const actual = i18n.tForLang(lang, templatedKey, varsEdge);
     let expected = referenceRegexReplace(
-      // 对于 ar，先用未隔离的原始模板算参考值再隔离
       lang === 'ar'
         ? (() => {
-          // 借由无 vars 调用去掉任何额外包装后再比较：直接核对替换后关键片段是否完整存在
           return rawTpl;
         })()
         : rawTpl,
@@ -375,7 +362,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
     if (lang !== 'ar') {
       assert.equal(actual, expected, `[${lang}] 预编译模板结果与正则参考实现必须逐位一致`);
     } else {
-      // RTL 语言会对 $1 等金额数字加 \u2066...\u2069 隔离，验证与参考正则+隔离输出逐位一致且 $& / $$ / $1 未被误解析
       const expectedAr = i18n.isolateRtlNumericSegments(referenceRegexReplace(rawTpl, varsEdge), 'ar');
       assert.equal(actual, expectedAr, '[ar] 预编译模板 + RTL 隔离结果应与参考实现逐位一致');
       assert.ok(actual.includes('0'), '[ar] 数字 0 不得丢失');
@@ -383,7 +369,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
     }
   }
 
-  // 显式注入含各种极端边界的测试词条验证
   i18n.PANEL_I18N['__test.wave6a.edge'] = {
     'zh-CN': 'A={a} | B={b} | C={c} | D={d} | E={a} | literal={a-b} {} { 1 }',
     'zh-TW': 'A={a} | B={b} | C={c} | D={d} | E={a} | literal={a-b} {} { 1 }',
@@ -402,9 +387,7 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
       const expected = referenceRegexReplace(tpl, vars);
       assert.equal(actual, expected, `边界变量 ${JSON.stringify(vars)} 输出应与正则参考实现逐位一致`);
     }
-    // 传入非对象 vars 保持原样
     assert.equal(i18n.tForLang('zh-CN', '__test.wave6a.edge', 'not-obj'), tpl);
-    // translateUiPhrase 同样正确处理 $& 和 0
     assert.equal(
       i18n.translateUiPhrase('zh-CN', '共 {n} 项: {tag}', '共 {n} 項: {tag}', 'Total {n}: {tag}', { n: 0, tag: '$&' }),
       '共 0 项: $&'
@@ -413,7 +396,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
     delete i18n.PANEL_I18N['__test.wave6a.edge'];
   }
 
-  // applyStaticPanelTranslations 幂等性校验（二次调用不触发任何 DOM 写入）
   let writes = 0;
   const makeNode = (attrName, attrVal) => {
     const attrs = new Map([[attrName, attrVal]]);
@@ -443,7 +425,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
   i18n.applyStaticPanelTranslations(fakeRoot);
   assert.equal(writes, 2, '重复调用 applyStaticPanelTranslations 且值未变时应跳过 DOM 写入');
 
-  // 20,000 次无参 + 带参高频调用性能基准
   const N = 20000;
   const tStart = performance.now();
   let lastOut = '';
@@ -460,7 +441,6 @@ test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / �
 });
 
 test('4. dom.js: escapeHtml 无正则快速路径、全特殊字符转义与幂等 DOM 更新跳过冗余写入', () => {
-  // 1) 无特殊字符快速路径：直接返回原字符串引用
   const plainSamples = [
     'Hello World 123456',
     '中文纯文本 2026-12-21 100% 正常输出',
@@ -473,7 +453,6 @@ test('4. dom.js: escapeHtml 无正则快速路径、全特殊字符转义与幂�
     assert.equal(Object.is(out, s), true, `无特殊字符应直接返回原字符串引用: ${s}`);
   }
 
-  // 2) 全特殊字符与边界值精确转义（与正则参考实现 100% 逐位一致）
   const specialSamples = [
     '&',
     '<',
@@ -499,7 +478,6 @@ test('4. dom.js: escapeHtml 无正则快速路径、全特殊字符转义与幂�
     assert.equal(domUtils.escapeAttr(sample), expected);
   }
 
-  // 3) 幂等 DOM 辅助函数：旧值 === 新值时严格跳过写入
   let textWrites = 0;
   let htmlWrites = 0;
   let attrWrites = 0;
@@ -570,7 +548,6 @@ test('4. dom.js: escapeHtml 无正则快速路径、全特殊字符转义与幂�
   assert.equal(domUtils.setDatasetIfChanged(node, 'mode', null), true);
   assert.equal(domUtils.setDatasetIfChanged(node, 'mode', null), false);
 
-  // 4) 20,000 次高频转义基准
   const N = 20000;
   const t0 = performance.now();
   let accLen = 0;

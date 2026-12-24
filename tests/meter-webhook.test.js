@@ -126,7 +126,6 @@ test('V21-P0-2 (2): 本地 http.createServer 实测 6 种平台模板 (generic/b
     assert.equal(srv.received.length, 6);
     const byUrl = new Map(srv.received.map((r) => [r.url, r.jsonBody]));
 
-    // 1. generic
     const g = byUrl.get('/hook/generic');
     assert.equal(g.event, 'switch_succeeded');
     assert.equal(g.fromAccount, 'al***@gmail.com');
@@ -135,32 +134,26 @@ test('V21-P0-2 (2): 本地 http.createServer 实测 6 种平台模板 (generic/b
     assert.equal(g.remainingPct, 7.5);
     assert.ok(typeof g.title === 'string' && typeof g.message === 'string');
 
-    // 2. bark
     const b = byUrl.get('/hook/bark');
     assert.equal(b.group, 'Antigravity');
     assert.ok(b.title.includes('Antigravity') && b.body.includes('al***@gmail.com'));
 
-    // 3. telegram
     const tg = byUrl.get('/hook/telegram');
     assert.equal(tg.chat_id, '-100987654');
     assert.equal(tg.disable_web_page_preview, true);
     assert.ok(tg.text.includes('al***@gmail.com'));
 
-    // 4. feishu
     const fsBody = byUrl.get('/hook/feishu');
     assert.equal(fsBody.msg_type, 'text');
     assert.ok(fsBody.content.text.includes('bo***@gmail.com'));
 
-    // 5. wecom
     const wcBody = byUrl.get('/hook/wecom');
     assert.equal(wcBody.msgtype, 'text');
     assert.ok(wcBody.text.content.includes('Gemini 5H'));
 
-    // 6. discord
     const dcBody = byUrl.get('/hook/discord');
     assert.ok(dcBody.content.startsWith('**[Antigravity]') && dcBody.content.includes('al***@gmail.com'));
 
-    // 验证 502 最多重试 1 次后恢复成功
     failOnce = true;
     const retryRes = await webhook.sendWebhookNotification({
       enabled: true,
@@ -180,7 +173,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
   const srv = await createLocalWebhookServer();
 
   try {
-    // 1. 测试设置持久化、SSRF 保存拦截与 URL 掩码防窥
     const badSave = collector.savePluginSettings({
       webhookNotification: { enabled: true, provider: 'generic', url: 'http://example.com/hook' }
     }, tmpDir);
@@ -196,7 +188,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     assert.ok(!pubSettings.uiPreferences.webhookNotification.url.includes('ABC-DEF1234ghIkl'), 'uiPreferences 回显同样必须掩码隐藏密钥');
     assert.ok(pubSettings.webhookNotification.url.includes('••••'), '掩码串应包含 ••••');
 
-    // 前端未修改掩码串直接保存其他字段 -> 后端真实 URL 必须保留
     const keepMaskedSave = collector.savePluginSettings({
       webhookNotification: {
         enabled: true,
@@ -208,7 +199,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     assert.equal(keepMaskedSave.ok, true);
     assert.equal(collector.loadRawWebhookNotificationConfig(tmpDir).url, secretTgUrl, '未改掩码值保存时必须无损保留后端原 URL');
 
-    // 切换为本地测试服务器 URL 用于真实切号与低额度触发验证
     const localHookUrl = `${srv.baseUrl}/autoswitch-events`;
     assert.equal(collector.savePluginSettings({
       webhookNotification: {
@@ -219,7 +209,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
       }
     }, tmpDir).ok, true);
 
-    // 2. 初始化隔离 AccountsManager，注入含真实形态 OAuth Token 与完整邮箱的账号
     const secretAccessA = 'ya29.mock_secret_access_token_ALICE_999';
     const secretRefreshA = '1//mock_refresh_token_ALICE_888';
     const secretAccessB = 'ya29.mock_secret_access_token_BOB_777';
@@ -261,14 +250,14 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
       addedAtMs: nowMs - 100000,
       lastQuotaUpdatedAtMs: nowMs - 1000,
       credential: { accessToken: secretAccessA, refreshToken: secretRefreshA, expiryDateMs: nowMs + 3600000 },
-      quotaSnapshot: makeSnap(0.05) // 剩余 5% <= 10% 阈值
+      quotaSnapshot: makeSnap(0.05)
     };
     store.accounts[fullEmailB] = {
       email: fullEmailB,
       addedAtMs: nowMs - 90000,
       lastQuotaUpdatedAtMs: nowMs - 1000,
       credential: { accessToken: secretAccessB, refreshToken: secretRefreshB, expiryDateMs: nowMs + 3600000 },
-      quotaSnapshot: makeSnap(0.92) // 剩余 92% 候选可用
+      quotaSnapshot: makeSnap(0.92)
     };
     store.autoSwitch = {
       ...store.autoSwitch,
@@ -284,7 +273,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     };
     mgr.saveStore(store);
 
-    // 2A. 连续两次处于 productionAlertOnly 触发低额度预警 -> quota_low 必须仅发送 1 次！
     await mgr.evaluateAutoSwitch({
       nowMs,
       syncState: 'fresh',
@@ -304,7 +292,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     const lowEvents = srv.received.filter((r) => r.jsonBody?.event === 'quota_low');
     assert.equal(lowEvents.length, 1, '同一 resetTime 与 30m 冷却期内连续触发两次低额度仅允许发送 1 次请求');
 
-    // 2B. 触发切号成功 (switch_succeeded)
     await mgr.evaluateAutoSwitch({
       nowMs: nowMs + 20000,
       syncState: 'fresh',
@@ -319,7 +306,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     assert.equal(okEvents[0].jsonBody.fromAccount, 'al***@gmail.com');
     assert.equal(okEvents[0].jsonBody.toAccount, 'bo***@gmail.com');
 
-    // 2C. 触发切号失败 (switch_failed)，且错误原因中故意夹带明文 token、完整邮箱与本地路径
     const s2 = mgr.loadStore();
     s2.autoSwitch.enabled = true;
     s2.autoSwitchStatus.lastSwitchAtMs = 0;
@@ -340,19 +326,17 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     const failEvents = srv.received.filter((r) => r.jsonBody?.event === 'switch_failed');
     assert.equal(failEvents.length, 1, '自动切号失败应发送 1 次 switch_failed');
 
-    // 2D. 通过 dispatchAccountsAction 测试前端「发送测试通知」真实后端路径
     const testPingOut = await accountsMod.dispatchAccountsAction(mgr, {
       action: 'test_webhook',
       config: {
         provider: 'generic',
-        url: mgr.getOverviewState().webhookNotification.url // 传掩码串也能自动用后端真实 URL 发送测试！
+        url: mgr.getOverviewState().webhookNotification.url
       }
     });
     assert.equal(testPingOut.ok, true);
     assert.equal(testPingOut.statusCode, 200);
     assert.ok(testPingOut.durationMs >= 1);
 
-    // 3. 终极红线核验：遍历服务端收到的每一条原始 HTTP Body，断言 0 token / 0 完整邮箱 / 0 本机路径泄漏！
     assert.equal(srv.received.length, 4);
     for (const reqRec of srv.received) {
       const body = reqRec.rawBody;
@@ -367,7 +351,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
       assert.equal(body.includes('C:\\Users\\alice'), false, `HTTP Body 严禁泄漏本机文件系统路径: ${body}`);
     }
 
-    // 4. 验证设置模板与 21 语搜索索引包含 Webhook 条目
     const acHtml = contextSettingsUi.buildHostAccountsPageHtml();
     assert.ok(acHtml.includes('id="ag-ac-webhook-details"'), '账号页自动切号区应挂载紧凑 Webhook 折叠区');
     assert.ok(acHtml.includes('id="ag-ns-btn-test-webhook"'), '应提供发送测试通知按钮');
@@ -382,7 +365,6 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
 test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv6 云元数据 SSRF 拦截 + 掩码部分编辑防吞改动 + 21 语错误码零中文残留', async () => {
   const vm = require('node:vm');
 
-  // 1. 刺 2：验证非缩写 IPv6 回环、IPv4-mapped IPv6、阿里云 100.100.100.200 与 AWS IPv6 fd00:ec2::254 全部精准拦截
   const blockedTargetsNoLoopback = [
     '0:0:0:0:0:0:0:1',
     '0:0:0:0:0:ffff:169.254.169.254',
@@ -403,7 +385,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
       `allowLoopback=false 时必须拦截目标 IP: ${ip}`
     );
   }
-  // allowLoopback=true 时回环地址放行，但元数据地址依然必须拦截
   assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:0:0:1', true), false);
   assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:ffff:7f00:1', true), false);
   assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:ffff:169.254.169.254', true), true);
@@ -421,7 +402,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
     assert.equal(uCheck.code, 'ssrf_blocked_ip');
   }
 
-  // 2. 刺 3：掩码部分编辑严禁静默吞掉用户改动沿用旧 URL
   const oldFullUrl = 'https://api.telegram.org/bot123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11/sendMessage?chat_id=7788';
   const existingStored = webhook.sanitizeStoredWebhookConfig({
     enabled: true,
@@ -429,7 +409,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
     url: oldFullUrl
   });
   const exactMasked = webhook.maskWebhookUrl(oldFullUrl);
-  // 完全未改掩码原值 -> 保留旧 URL
   const keepRes = webhook.mergeWebhookConfigWithExisting({
     enabled: true,
     provider: 'telegram',
@@ -438,7 +417,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
   assert.equal(keepRes.ok, true);
   assert.equal(keepRes.config.url, oldFullUrl);
 
-  // 用户在掩码串基础上修改了域名或参数但仍残留 •••• -> 必须明确报错 masked_without_existing！
   const editedMasked = exactMasked.replace('api.telegram.org', 'custom-proxy.example.com');
   assert.notEqual(editedMasked, exactMasked);
   const partialEditRes = webhook.mergeWebhookConfigWithExisting({
@@ -449,10 +427,8 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
   assert.equal(partialEditRes.ok, false, '部分编辑掩码 URL 绝不可静默保存旧 URL');
   assert.equal(partialEditRes.code, 'masked_without_existing');
 
-  // 3. 刺 1：真实 HTTP 状态异常 / 超时全链路结构化 code 透传 + 20 种非中语言 0 中文残留
   const slowOrErrSrv = await createLocalWebhookServer((rec, res) => {
     if (rec.url === '/timeout') {
-      // 故意不响应触发 timeout
       return;
     }
     res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -479,7 +455,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
     await slowOrErrSrv.close();
   }
 
-  // 加载 i18n.js 与 18 个 locales/*.json，遍历全部 20 种非中文语言（含 en / nb-NO / ar / de / fr 等）校验 9 类错误码
   const i18nPath = path.join(__dirname, '..', 'src', 'renderer', 'i18n.js');
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
   const localeBundles = {};
@@ -488,7 +463,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
       localeBundles[fn.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(localesDir, fn), 'utf8'));
     }
   }
-  // 刺 5：校验 nb-NO.json 中 ns.webhook.enableDesc 使用地道技术复数 "uten tokens"
   assert.ok(
     localeBundles['nb-NO']['ns.webhook.enableDesc'].includes('uten tokens'),
     'nb-NO.json ns.webhook.enableDesc 应统一使用 uten tokens'
@@ -528,7 +502,6 @@ test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv
     }
   }
 
-  // 4. 刺 4：验证 host-settings.js focusAndScrollTarget 从 target 自身开始展开 <details> 且 main.js saveWebhook 调用 syncHostSettingsUi
   const hostSettingsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'host-settings.js'), 'utf8');
   assert.ok(hostSettingsSrc.includes('let cur = target;'), 'focusAndScrollTarget 必须从 target 自身开始向上展开 <details>');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');

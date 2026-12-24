@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * Issue #354 回归测试：
- * Antigravity v2.42.0 内置浏览器在 AI 接管操作期间，宿主将 browserWcv 置于主渲染层下方，
- * 并通过 .browser-hole-ancestor 与 [data-browser-hole] 在主渲染层挖出透明通道。
- * 验证插件的工作区底色统一规则与动态背景全屏模式均不得用不透明底色遮挡挖洞祖先链或洞口区域。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

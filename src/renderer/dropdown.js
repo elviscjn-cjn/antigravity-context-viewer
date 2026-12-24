@@ -102,16 +102,12 @@ function initDropdownController(cfg) {
     ? Math.max(0, Math.round(cfg.searchDebounceMs))
     : 70;
   const renderedItemMap = new Map();
-  // 选项 DOM 节点复用池：搜索过滤时原地复用已构建节点与检索索引，避免逐字重建整表节点
   const optionNodePool = new Map();
   const groupHeaderPool = new Map();
   let emptyStateNode = null;
   let lastAppliedSearchKey = null;
   let lastRenderedSeqSig = '';
 
-  /**
-   * 清空挂起的菜单内定位定时器，避免关闭或重建后继续触发滚动。
-   */
   function clearListScrollTimer() {
     if (listScrollTimer) {
       clearTimeout(listScrollTimer);
@@ -119,9 +115,6 @@ function initDropdownController(cfg) {
     }
   }
 
-  /**
-   * 清空挂起的搜索过滤防抖定时器，防止菜单关闭或重绘后滞后触发列表重建。
-   */
   function clearSearchDebounceTimer() {
     if (searchDebounceTimer) {
       clearTimeout(searchDebounceTimer);
@@ -138,9 +131,6 @@ function initDropdownController(cfg) {
     }
   }
 
-  /**
-   * 仅在不触发祖先滚动容器跳转的前提下聚焦元素。
-   */
   function focusNoScroll(targetEl) {
     if (!targetEl || typeof targetEl.focus !== 'function') return;
     try {
@@ -150,10 +140,6 @@ function initDropdownController(cfg) {
     }
   }
 
-  /**
-   * 仅调整下拉菜单自身 scrollTop，不调用会穿透滚动外层面板的 scrollIntoView。
-   * 支持 align='center'（键盘导航居中滚动）与 align='nearest'（展开定位）。
-   */
   function scrollChildInContainer(scrollBox, childEl, align = 'nearest') {
     if (!scrollBox || !childEl) return;
     try {
@@ -190,7 +176,6 @@ function initDropdownController(cfg) {
         return;
       }
 
-      // 轻量 DOM 回退（按 offsetTop / offsetHeight 计算居中或最近可见滚动）
       const boxH = Number(scrollBox.clientHeight) || 0;
       const itemTop = Number(childEl.offsetTop);
       const itemH = Number(childEl.offsetHeight) || 30;
@@ -271,7 +256,6 @@ function initDropdownController(cfg) {
     const selectableCount = allItemsForSearch.filter(x => x && !x.isGroupHeader).length;
     const showSearch = cfg.searchable === true || (cfg.searchable !== false && selectableCount > 6);
 
-    // 1. 搜索框（超过 6 项或显式启用时展示，短列表直接展示整洁选项）
     let searchInput = null;
     if (showSearch) {
       const searchWrap = document.createElement('div');
@@ -303,7 +287,6 @@ function initDropdownController(cfg) {
       });
     }
 
-    // 2. 列表容器
     const listContainer = document.createElement('div');
     listContainer.className = 'ag-dropdown-list-container';
     menu.appendChild(listContainer);
@@ -450,7 +433,6 @@ function initDropdownController(cfg) {
         return getOptionSearchBlob(it).includes(normKey);
       };
 
-      // 过滤可选项；组标题仅在后续存在命中项时显示且不可选
       const renderEntries = [];
       let pendingHeader = null;
       visibleItems = [];
@@ -495,7 +477,6 @@ function initDropdownController(cfg) {
         return;
       }
 
-      // 构建节点复用清单，同时计算序列指纹；若可见序列未变则原地只更新选中态，避免抖动
       const seqParts = new Array(renderEntries.length);
       const nextNodes = new Array(renderEntries.length);
       visibleItemEls = new Array(visibleItems.length);
@@ -546,7 +527,6 @@ function initDropdownController(cfg) {
         lastRenderedSeqSig = nextSeqSig;
       }
 
-      // 仅在主动展开菜单时，将当前选中项滚动到下拉列表自身可视区域（不触发祖先面板滚动）
       if (listOpts.scrollSelected === true) {
         listScrollTimer = setTimeout(() => {
           listScrollTimer = null;
@@ -573,7 +553,6 @@ function initDropdownController(cfg) {
 
     renderList(kw, menuOpts);
 
-    // 键盘导航（支持循环上下滚动居中、Home/End、先提交防抖搜索、Escape 平滑焦点归位）
     const keyHandler = (e) => {
       if (!hasClass(wrap, 'is-open')) return;
       if (e.key === 'ArrowDown') {
@@ -630,7 +609,6 @@ function initDropdownController(cfg) {
     }
   }
 
-  // 立即预渲染一次菜单内容，避免初次点击或测试环境遇到空白（不触发滚动）
   renderMenu('', { scrollSelected: false });
 
   function toggleOpen() {
@@ -640,7 +618,6 @@ function initDropdownController(cfg) {
       clearInputFocusTimer();
 
       const optsSnapshot = cfg.getOptions();
-      // 零回流单次几何采样：上下空间与左右边缘防裁剪自适应展开方向
       applyDropdownPlacement(optsSnapshot);
 
       addClass(wrap, 'is-open');
@@ -701,7 +678,6 @@ function initDropdownController(cfg) {
       label.title = label.textContent || '';
       const nextAria = cfg.getAriaLabel ? cfg.getAriaLabel() : (linkedSelect?.getAttribute?.('aria-label') || cfg.ariaLabel);
       if (nextAria) trigger.setAttribute?.('aria-label', nextAria);
-      // 关闭态仅在选项结构/选中项变化时静态同步菜单（scrollSelected: false 不触发滚动），避免轮询无意义重建或抢滚动
       if (!hasClass(wrap, 'is-open')) {
         const langTag = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
         const optsSig = `${langTag}|${val || ''}|` + opts.map(o => `${o.value || ''}:${o.label || ''}:${o.displayRight || ''}:${o.badgeText || ''}:${o.isGroupHeader ? 1 : 0}`).join(';');
@@ -762,7 +738,6 @@ function formatOptionLabelByLang(opt) {
     }
     return t('plan.country.auto');
   }
-  // 其他 17 种语言：优先产品原名 / Intl.DisplayNames 货币与地区本地化
   if (opt.code && opt.symbol) {
     const locCur = getIntlCurrencyName(opt.code, currentPanelLanguage) || opt.nameEn || '';
     return `${opt.code} · ${opt.symbol}${locCur ? ' ' + locCur : ''}`;
@@ -804,7 +779,6 @@ function getActivePlanSpecKeyForDropdown() {
   return (!ps.tierKey || ps.tierKey === 'unknown' || ps.tierKey === 'custom') ? 'pro' : ps.tierKey;
 }
 
-// 刷新套餐规格直接选择器显示
 function refreshDirectPlanTierDisplay(currentVal) {
   const label = el('direct-tier-label');
   const tag = el('p-det-tier-tag');
@@ -823,7 +797,6 @@ function refreshDirectPlanTierDisplay(currentVal) {
   }
 }
 
-// 刷新国家直接选择器显示
 function refreshDirectCountryDisplay(currentCountryVal) {
   const label = el('direct-country-label');
   if (!label) return;
@@ -840,7 +813,6 @@ function refreshDirectCountryDisplay(currentCountryVal) {
   }
 }
 
-// 刷新订阅地区直接选择器显示
 function refreshDirectRegionDisplay(currentRegionText) {
   const directLabel = el('direct-region-label');
   if (!directLabel) return;
@@ -861,7 +833,6 @@ function refreshDirectRegionDisplay(currentRegionText) {
   }
 }
 
-// 刷新币种直接选择器显示
 function refreshDirectCurrencyDisplay(currentCurrencyVal) {
   const label = el('direct-currency-label');
   if (!label) return;
@@ -878,9 +849,6 @@ function renderDirectRegionMenu(filterText = '') {
   }
 }
 
-// =========================================================================
-// 插件栏设置持久化（币种、国家、订阅地区）与详情面板生命周期管理
-// =========================================================================
 let planDetailExpanded = false;
 let lastSavedCustomPlan = null;
 let lastSaveResult = { ok: true, error: '' };
@@ -916,7 +884,6 @@ function closeOpenRegionDropdowns() {
   }
 }
 
-// 统一控制 AI Pro 详情面板展开与收回（手动按钮、切换预估费用、关闭面板共用同一套清理逻辑）
 function setPlanDetailExpanded(expanded, options = {}) {
   const card = el('plan-detail-card');
   const inPortal = Boolean(card && card.closest?.('.ag-ph-plan-portal-body'));
@@ -1002,7 +969,6 @@ async function persistSettingsToHost(payload = {}) {
   const email = payload.email || ps.email || 'default';
   const customObj = payload.customPlan || null;
 
-  // 保存前检查通信桥接，缺失时返回失败
   const hasIpc = typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function';
   const hasLive = typeof window !== 'undefined' && Boolean(window.__AGContextMeterLive?.port);
   if (!hasIpc && !hasLive) {
@@ -1036,7 +1002,6 @@ async function persistSettingsToHost(payload = {}) {
       res = await resp.json().catch(() => null);
     }
 
-    // 请求序列检查：若在此保存期间发生更新的操作，丢弃旧回包，避免旧响应乱序覆盖
     if (thisSeq < currentSaveSeq) {
       return { ok: true, superseded: true };
     }
@@ -1047,7 +1012,6 @@ async function persistSettingsToHost(payload = {}) {
       return { ok: false, error: errMsg };
     }
 
-    // 宿主落盘确认成功后，才更新内存已保存缓存与全局快照
     if (payload.clearPlan) {
       lastSavedCustomPlan = null;
       if (typeof window !== 'undefined') {
@@ -1115,9 +1079,6 @@ function rollbackOptimisticPlanState(snap, onRollback) {
   }
 }
 
-/**
- * 乐观更新后后台异步落盘；仅当存在真实宿主桥接且返回明确失败且无更新操作覆盖时，自动回滚先前值与触发器文本。
- */
 function persistPlanAsyncWithRollback(payload, rollbackSnap, onRollback = null) {
   const expectedSeq = currentSaveSeq + 1;
   return persistSettingsToHost(payload).then((res) => {
@@ -1172,7 +1133,6 @@ function applyCustomPlanObjectLocally(customObj, email = 'default', renderOpts =
   } catch { }
 }
 
-// 明确切换价格模式：'preset' (跟随订阅国家参考价) 与 'custom' (自定义实付金额)
 function switchPlanPriceMode(newMode) {
   try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
@@ -1185,7 +1145,6 @@ function switchPlanPriceMode(newMode) {
 
   let customObj = null;
   if (targetMode === 'preset') {
-    // 切换为「跟随订阅国家参考价」：按当前生效套餐 × 订阅国家实时派生官方参考价与币种，清空旧实付锁死
     const activeSpecKey = getActivePlanSpecKeyForDropdown();
     const currentReg = prevCustom.subscriptionCountry || prevCustom.subscriptionRegion || prevCustom.region || ps.region || '';
     const matched = core?.findRegionPreset
@@ -1219,7 +1178,6 @@ function switchPlanPriceMode(newMode) {
     applyCustomPlanObjectLocally(customObj, email);
     void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
   } else {
-    // 切换为「自定义实付金额」：开启自定义模式并展开行内编辑表单
     const isZero = Boolean(prevCustom.isZeroExtraCost || prevCustom.actualPricePaid === 0);
     const paid = isZero ? 0 : (prevCustom.actualPricePaid !== null && prevCustom.actualPricePaid !== undefined ? prevCustom.actualPricePaid : (prevCustom.customActualPrice ?? null));
 
@@ -1237,7 +1195,6 @@ function switchPlanPriceMode(newMode) {
   }
 }
 
-// 用户点选「订阅国家」：在参考价模式下实时派生价格与币种，在自定义模式下保持用户实付金额与币种
 function applyDirectRegionSelection(regionItem) {
   if (!regionItem) return;
   try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
@@ -1264,7 +1221,6 @@ function applyDirectRegionSelection(regionItem) {
   let cycle = '月付';
 
   if (currentPriceMode === 'custom') {
-    // 自定义实付模式：切换国家严格保留用户此前设置的实付金额与币种，不静默覆盖
     isZero = Boolean(prevCustom.isZeroExtraCost || prevCustom.actualPricePaid === 0);
     curCode = prevCustom.subscriptionCurrency || prevCustom.currency || regionItem.currency;
     curSymbol = core?.CURRENCY_SYMBOLS?.[curCode] || '$';
@@ -1272,7 +1228,6 @@ function applyDirectRegionSelection(regionItem) {
     priceSource = 'custom';
     cycle = isZero ? '免费/赠送' : (prevCustom.billingCycle || '月付');
   } else {
-    // 跟随订阅国家参考价模式：按当前套餐规格 × 地区二维定价矩阵实时查询参考价
     const refLookup = typeof core?.getRegionPlanReferencePrice === 'function'
       ? core.getRegionPlanReferencePrice(regionItem, activeSpecKey)
       : null;
@@ -1313,7 +1268,6 @@ function applyDirectRegionSelection(regionItem) {
   refreshDirectCurrencyDisplay(curCode);
   applyCustomPlanObjectLocally(customObj, email);
 
-  // 双向同步：更新订阅国家表单及币种（使用纯同步防护守卫，防级联循环）
   runWithUiHydration(() => {
     const directCurSel = el('direct-currency-select');
     if (directCurSel) directCurSel.value = curCode === 'TWD' ? 'TWD' : curCode;
@@ -1345,7 +1299,6 @@ function applyDirectRegionSelection(regionItem) {
   void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 }
 
-// 清除手动选择的订阅国家/账单地区，恢复为自动检测 / 未知
 function clearDirectRegionSelection() {
   try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
@@ -1400,7 +1353,6 @@ function clearDirectRegionSelection() {
   void persistPlanAsyncWithRollback({ email, customPlan: cleanObj }, rollbackSnap);
 }
 
-// 用户单独修改「账号所在地区」：仅修改本地记录，不影响订阅国家、订阅币种或订阅金额
 function applyDirectCountrySelection(newCountryVal) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
@@ -1429,12 +1381,10 @@ function applyDirectCountrySelection(newCountryVal) {
     if (directCountrySel) directCountrySel.value = cleanCountry || '未知';
   });
 
-  // 修改账号所在地区保持完全独立，不触发右上角价格胶囊动画
   applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
   void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
 }
 
-// 用户单独修改「订阅币种」：独立更新结算币种与符号，严格保持账号所在地区和订阅国家不变
 function applyDirectCurrencySelection(newCurrencyVal) {
   if (!newCurrencyVal) return;
   try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
@@ -1462,7 +1412,6 @@ function applyDirectCurrencySelection(newCurrencyVal) {
     paid = 0;
     priceSource = 'custom';
   } else if (currentPriceMode === 'preset') {
-    // 独立币种保留当前订阅国家，优先按当前订阅国家 × 当前套餐参考价再汇率换算为目标币种
     const activeSpecKey = getActivePlanSpecKeyForDropdown();
     const curSubCountry = prevCustom.subscriptionCountry || prevCustom.subscriptionRegion || prevCustom.region || ps.region || '';
     const matchedSubPreset = (curSubCountry && curSubCountry !== '未知' && curSubCountry !== 'Unknown' && core?.findRegionPreset)
@@ -1551,7 +1500,6 @@ function applyDirectPlanTierSelection(tierVal) {
   } else {
     customObj.planTierOverride = null;
   }
-  // 切换套餐时全链路自动重置为新套餐对应地区参考价模式，清除旧套餐实付金额锁定；若用户使用独立币种则保留币种并按汇率重算
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const rawLiveTier = ANTIGRAVITY_TOKEN_DATA.rawPlanStatus?.tierKey || ps.tierKey || 'pro';
   const targetSpecKey = (core && typeof core.resolvePlanSpecKey === 'function')
@@ -1567,7 +1515,6 @@ function applyDirectPlanTierSelection(tierVal) {
   delete customObj.customActualPrice;
   customObj.updatedAt = new Date().toISOString();
 
-  // 点击当帧立即更新触发器显示文本与本地状态，后台异步落盘，失败时自动回滚
   refreshDirectPlanTierDisplay(tierVal);
   applyCustomPlanObjectLocally(customObj, email, { triggerGlint: true });
   void persistPlanAsyncWithRollback({ email, customPlan: customObj }, rollbackSnap);
@@ -1656,7 +1603,6 @@ el('direct-currency-select')?.addEventListener('change', (e) => {
   applyDirectCurrencySelection(e.target?.value || 'USD');
 });
 
-// 绑定统一定制「账号所在地区」、「订阅国家」与「订阅币种」下拉组件
 function initDirectCountryDropdown() {
   return initDropdownController({
     wrapId: 'direct-country-wrap',
@@ -1783,13 +1729,11 @@ function initDirectCurrencyDropdown() {
   });
 }
 
-// 立即触发初始化四大原生定制下拉
 initDirectPlanTierDropdown();
 initDirectCountryDropdown();
 initDirectRegionDropdown();
 initDirectCurrencyDropdown();
 
-// 全局点击外部关闭所有下拉（使用 composedPath 避开 Shadow DOM 穿透与 3D 滚轮浮层）
 if (typeof shadow !== 'undefined' && shadow && shadow.addEventListener) {
   shadow.addEventListener('click', (e) => {
     if (!isEventInsidePlanWheelOrDropdown(e)) {
@@ -1805,7 +1749,6 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   });
 }
 
-// 套餐详情卡片展开与收回（统一单入口 #btn-plan-detail-toggle 与底部 #btn-plan-detail-collapse）
 el('btn-plan-detail-toggle')?.addEventListener('click', (ev) => {
   ev?.stopPropagation?.();
   const card = el('plan-detail-card');
@@ -1817,7 +1760,6 @@ el('btn-plan-detail-collapse')?.addEventListener('click', (ev) => {
   setPlanDetailExpanded(false);
 });
 
-// 统一基于 initDropdownController 将原生 <select> 改造为高端自定义下拉组件（全界面风格与交互 100% 一致）
 const enhancedDropdowns = new Map();
 const NATIVE_DROPDOWN_SPECS = [
   { selectId: 'token-account-select', wrapId: 'token-account-dropdown-wrap', triggerId: 'token-account-dropdown-trigger', labelId: 'token-account-dropdown-label', menuId: 'token-account-dropdown-menu', compact: true },
@@ -1974,7 +1916,6 @@ function syncAllNativeSelectDropdowns() {
 
 syncAllNativeSelectDropdowns();
 
-// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时不误关）
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (e) => {
     try {
@@ -2290,7 +2231,6 @@ function initValidEndDatePicker() {
 
 initValidEndDatePicker();
 
-// 就地行内自定义订阅表单交互（实际读取优先于手填，支持官方依据活动来源）
 function togglePlanCustomForm(forceOpen) {
   const form = el('plan-custom-form');
   if (!form) return;

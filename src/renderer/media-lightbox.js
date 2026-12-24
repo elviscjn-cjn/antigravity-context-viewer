@@ -1,5 +1,3 @@
-// Desktop local media web-grade gallery and immersive glass lightbox.
-// Filesystem reads and playback tickets stay strictly in the host bridge.
 (function (rootScope) {
   'use strict';
 
@@ -112,7 +110,6 @@
     if (!cache || !key) return '';
     const val = cache.get(key);
     if (!val) return '';
-    // Touch LRU recency
     cache.delete(key);
     cache.set(key, val);
     return val;
@@ -136,14 +133,12 @@
     cache.set(key, val);
     cache._totalBytes = Math.max(0, total + val.length);
   }
-  // 12 is divisible by 2, 3, and 4 so 8-item / 11-item galleries never fold awkwardly at +2
   const GALLERY_INITIAL_VISIBLE = 12;
   const LARGE_GALLERY_OFFSCREEN_THRESHOLD = 40;
   const MERMAID_CENTER_STYLE_ID = 'ag-mermaid-center-style';
   const CHROME_IDLE_MS = 2400;
   const GIF_RE = /\.gif$/i;
-  // Matches Antigravity host Appearance -> Conversation Panel Width presets:
-  // hj = { [1]: "48rem" (default), [2]: "40rem" (narrow), [3]: "60rem" (wide), [4]: "100%" (full) }
+
   const HOST_CONVERSATION_WIDTH_REM = Object.freeze({
     narrow: 40,
     default: 48,
@@ -200,7 +195,6 @@
     let tier = fromConfig || 'default';
     let capPx = null;
     let hasExplicitCap = false;
-    // Live host CSS --max-conversation-width is the primary runtime source of truth (both capPx and tier).
     if (cssMaxVar) {
       const parsedCss = parseCssLengthToPx(cssMaxVar, rootFontPx, viewportW);
       if (parsedCss != null) {
@@ -209,7 +203,6 @@
           capPx = Infinity;
           hasExplicitCap = false;
         } else {
-          // Host formula: max(30vw, var(--max-conversation-width, 48rem))
           capPx = Math.max(viewportW * 0.3, parsedCss);
           const remEquiv = parsedCss / rootFontPx;
           tier = remEquiv <= 43 ? 'narrow' : (remEquiv <= 53 ? 'default' : 'wide');
@@ -294,11 +287,7 @@
   function planGalleryLayout(items, containerWidth, aspects = []) {
     const count = Array.isArray(items) ? items.length : 0;
     const w = Number.isFinite(Number(containerWidth)) && Number(containerWidth) > 0 ? Number(containerWidth) : 720;
-    // Aligned to Antigravity's 4 host Conversation Panel Width tiers (after ~48-64px message chrome padding):
-    // - Narrow (40rem / 640px -> ~576-608px net): 3 static cols / 2 dynamic cols
-    // - Default (48rem / 768px -> ~704-736px net): 4 static cols / 2 dynamic cols
-    // - Wide (60rem / 960px -> ~896-928px net): 4 static cols / 2 dynamic cols
-    // - Full (100%): still capped at 4 static / 2 dynamic for readability, scaling down cleanly on sidebar squeeze
+
     const maxStaticCols = w >= 680 ? 4 : (w >= 480 ? 3 : (w >= 320 ? 2 : 1));
     const maxDynamicCols = w >= 380 ? 2 : 1;
     if (count === 0) return { mode: 'grid', masonryCols: 0, rows: [] };
@@ -310,10 +299,6 @@
     const hasAnyDynamic = items.some(isDynamicMediaItem);
     const allStatic = !hasAnyDynamic;
 
-    // Pure portrait multi-image masonry: >= 4 static items, >= 75% known portraits (aspect < 0.85)
-    // Symmetric full-width column rules (JS Flex shortest-column allocation, zero empty trailing columns):
-    // - count === 4: strictly 2 columns (2+2, 50% each, fills 100% panel width)
-    // - count >= 5: Math.min(count, w >= 880 && count >= 8 ? 4 : (w >= 540 ? 3 : 2))
     if (allStatic && count >= 4 && w >= 420) {
       const known = [];
       for (let i = 0; i < count; i++) {
@@ -332,7 +317,6 @@
       }
     }
 
-    // Special 1 / 2 / 3 pure-static presets
     if (count === 1) {
       return { mode: 'single', masonryCols: 0, rows: [[{ index: 0, span: 12, rowCols: 1 }]] };
     }
@@ -350,7 +334,6 @@
       if (maxStaticCols === 1) {
         return { mode: 'bento', masonryCols: 0, rows: [[{ index: 0, span: 12, rowCols: 1 }], [{ index: 1, span: 12, rowCols: 1 }], [{ index: 2, span: 12, rowCols: 1 }]] };
       }
-      // If items 1 & 2 are both wide panoramas, stack cleanly; otherwise classic 1-hero + 2-sub Bento
       const subWide = getAspect(1) >= 2.2 || getAspect(2) >= 2.2;
       if (subWide) {
         return { mode: 'bento', masonryCols: 0, rows: [[{ index: 0, span: 12, rowCols: 1 }], [{ index: 1, span: 12, rowCols: 1 }], [{ index: 2, span: 12, rowCols: 1 }]] };
@@ -364,10 +347,6 @@
       };
     }
 
-    // Tiered sequential run planner:
-    // - 1st-class dynamic media (Video / GIF): max 2/row
-    // - 2nd-class static images: max 4/row (balanced rows; panoramic wide >= 2.2 splits onto its own full row;
-    //   mixed landscape + portrait static runs separate cleanly by orientation so tall portraits aren't squashed next to landscapes)
     const runs = [];
     for (let i = 0; i < count; i++) {
       const dyn = isDynamicMediaItem(items[i]);
@@ -413,7 +392,6 @@
           else if (a < 0.85) portrait.push(idx);
           else landscape.push(idx);
         }
-        // Only split by orientation when we actually have a clear mixed landscape + portrait batch
         if (unknown === 0 && landscape.length >= 2 && portrait.length >= 2) {
           emitBalancedRun(landscape, cap, { keepFour: mixedTiers, orientation: 'landscape' });
           emitBalancedRun(portrait, cap, { keepFour: false, orientation: 'portrait' });
@@ -538,7 +516,7 @@
           return node[k] || null;
         }
       }
-    } catch { /* Read-only host fiber probe. */ }
+    } catch {  }
     return null;
   }
 
@@ -549,7 +527,7 @@
       for (let i = 0; i < keys.length; i++) {
         if (keys[i].startsWith('__reactProps$')) return node[keys[i]] || null;
       }
-    } catch { /* Read-only host props probe. */ }
+    } catch {  }
     return null;
   }
 
@@ -597,15 +575,12 @@
     if (isVideoMimeHint(cleanHint)) return cleanHint;
     if (bytes && bytes.byteLength >= 4) {
       const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer || bytes, bytes.byteOffset || 0, Math.min(16, bytes.byteLength));
-      // ISO BMFF (MP4 / MOV / M4V): bytes[4..7] === 'ftyp'
       if (u.byteLength >= 8 && u[4] === 0x66 && u[5] === 0x74 && u[6] === 0x79 && u[7] === 0x70) {
         return /\.mov$/i.test(String(nameHint || '')) ? 'video/quicktime' : 'video/mp4';
       }
-      // Matroska / WebM EBML header: 1A 45 DF A3
       if (u[0] === 0x1a && u[1] === 0x45 && u[2] === 0xdf && u[3] === 0xa3) {
         return /\.mkv$/i.test(String(nameHint || '')) ? 'video/x-matroska' : 'video/webm';
       }
-      // Ogg container: 'OggS'
       if (u[0] === 0x4f && u[1] === 0x67 && u[2] === 0x67 && u[3] === 0x53) return 'video/ogg';
     }
     const lowerName = String(nameHint || '').trim().toLowerCase();
@@ -644,7 +619,6 @@
     const inlineObj = (payloadVal && typeof payloadVal === 'object' && !(payloadVal instanceof Uint8Array || ArrayBuffer.isView(payloadVal) || payloadVal instanceof ArrayBuffer))
       ? payloadVal
       : (bag.inlineData && typeof bag.inlineData === 'object' ? bag.inlineData : null);
-    // Antigravity 2.42+ Ade/A2d stores raw Uint8Array directly on bag.payload.value
     const rawData = (payloadVal instanceof Uint8Array || ArrayBuffer.isView(payloadVal) || payloadVal instanceof ArrayBuffer || typeof payloadVal === 'string')
       ? payloadVal
       : (inlineObj ? (inlineObj.data ?? inlineObj.bytes ?? inlineObj.buffer) : null);
@@ -712,12 +686,10 @@
         props.part,
         props
       ];
-      // Antigravity Composer v2 (DQb): parent Fiber holds `attachments` array indexed by `data-attachment-id`
       if (attachmentIdHint && Array.isArray(props.attachments)) {
         const matched = props.attachments.find(a => a && typeof a === 'object' && String(a.id || '') === String(attachmentIdHint));
         if (matched) bags.unshift(matched);
       }
-      // Antigravity Wwd sent-message media list holds `props.media` array
       if (Array.isArray(props.media) && Number.isInteger(itemIndexInScope) && itemIndexInScope >= 0 && itemIndexInScope < props.media.length) {
         const byIdx = props.media[itemIndexInScope];
         if (byIdx && typeof byIdx === 'object') bags.push(byIdx);
@@ -729,7 +701,6 @@
         const bagName = String(bag.name || bag.fileName || bag.description || '').trim();
         const bagIsVideo = isVideoMimeHint(bagMime) || USER_VIDEO_EXT.test(bagName);
         if (bagIsVideo) mediaKindHint = 'video';
-        // 1. In-memory Fiber inlineData (Antigravity immediate 0ms post-send full-res image or video bytes)
         if (memoryCandidateRank(memory?.kind) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const inlineHit = extractInlineDataEntry(bag);
           if (inlineHit && (inlineHit.kind !== 'url' || inlineHit.mediaKind === 'video' || !displaySrc || inlineHit.src !== displaySrc)) {
@@ -740,7 +711,6 @@
             }
           }
         }
-        // 2. Direct Blob / File object on attachment props (image or video)
         if (memoryCandidateRank(memory?.kind) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const fileObj = bag.file || bag.rawFile || bag.originalFile;
           if (fileObj && typeof fileObj === 'object' && typeof fileObj.size === 'number'
@@ -754,7 +724,6 @@
             }
           }
         }
-        // 3. JI/DH function getter props.src() — ignore degraded fallback when it echoes the exact displayed thumbnail src
         if (!memory && typeof bag.src === 'function') {
           try {
             const resolved = bag.src();
@@ -766,9 +735,8 @@
                 memory = { kind: 'url', src: resolved, bytes: resolved.length, mediaKind: 'image', name: bagName };
               }
             }
-          } catch { /* Ignore getter side effects or missing bindings. */ }
+          } catch {  }
         }
-        // 4. Higher-resolution videoUrl / previewUrl / originalUrl if distinct from displayed thumbnail
         if (!memory || (bagIsVideo && memory.mediaKind !== 'video')) {
           const urlKeys = ['videoUrl', 'mediaUrl', 'originalUrl', 'fullUrl', 'previewUrl'];
           for (let j = 0; j < urlKeys.length; j++) {
@@ -785,7 +753,6 @@
             }
           }
         }
-        // 5. Direct local disk path / URI (e.g. .user_uploaded/media_*.png or .mp4/.webm/.mov)
         if (!disk || (bagIsVideo && disk.mediaKind !== 'video')) {
           const pathKeys = ['uri', 'originalFilePath', 'filePath', 'localPath', 'absolutePath', 'path'];
           for (let j = 0; j < pathKeys.length; j++) {
@@ -806,7 +773,7 @@
         }
         if (disk && memoryCandidateRank(memory?.kind) >= 2 && (!bagIsVideo || (disk.mediaKind === 'video' && memory.mediaKind === 'video'))) break;
       }
-    } catch { /* Ignore non-enumerable or proxy host objects. */ }
+    } catch {  }
     if (!disk && !memory && !mediaKindHint) return null;
     return { disk, memory, mediaKindHint };
   }
@@ -964,7 +931,6 @@
       }
     };
     try {
-      // Layer 2: Read-only React Fiber walk on the node, its direct parent, attachment button & card
       const probed = probeRawAttachmentHdFromFiber(node, displaySrc, itemIndexInScope, preferKind);
       bestDisk = probed.disk;
       if (probed.detectedKind === 'video') detectedKind = 'video';
@@ -973,14 +939,11 @@
       const labelHint = extractChipFilenameHint(node, probed.card, probed.buttonEl);
       const effectiveKind = detectedKind || (USER_VIDEO_EXT.test(labelHint) ? 'video' : (preferKind || ''));
 
-      // Layer 2b: Cross-send deterministic thumbnail-src -> HD cache (survives Antigravity 2.43+ j5b clearing inlineData on send)
-      // Only consult cache when the live Fiber has NO valid non-thumbnail HD source of its own.
       if (!bestMemory && effectiveKind !== 'video' && thumbHdStore && typeof thumbHdStore.lookup === 'function' && displaySrc) {
         const cached = thumbHdStore.lookup(displaySrc, labelHint);
         if (cached) absorbMemory(cached);
       }
 
-      // Layer 1 fallback: match recently captured File from change/paste/drop by filename/label or composer index
       const hasExplicitNonMediaExt = /\.[a-z0-9]{1,8}$/i.test(labelHint) && !USER_VIDEO_EXT.test(labelHint) && !IMAGE.test(labelHint);
       const isMediaTag = node.tagName === 'IMG' || node.tagName === 'VIDEO';
       const skipCapturedForNonMedia = hasExplicitNonMediaExt && !isMediaTag && detectedKind !== 'video';
@@ -991,8 +954,7 @@
           const byName = findCapturedByName(labelHint, usedRecords, effectiveKind || null, exactOnly);
           if (byName && (!effectiveKind || byName.mediaKind === effectiveKind)) matchedCaptured = byName;
         }
-        // Fallback to sequential composer index when filename is absent, ellipsized, duration-only, or display-labeled
-        // (strictly skip non-media document chips like report.pdf and require either <img>/<video> or video signal)
+
         const allowIndexFallback = Boolean(
           !matchedCaptured
           && !hasExplicitNonMediaExt
@@ -1017,12 +979,11 @@
         }
       }
 
-      // Persist confirmed image HD source against the deterministic thumbnail src for post-send 0ms lookup
       if (bestMemoryRaw && bestMemoryRaw.mediaKind !== 'video' && detectedKind !== 'video'
         && thumbHdStore && typeof thumbHdStore.remember === 'function' && displaySrc) {
         thumbHdStore.remember(displaySrc, bestMemoryRaw);
       }
-    } catch { /* Never break host interaction on probe failure. */ }
+    } catch {  }
     if (!bestDisk && !bestMemory) return null;
     return {
       disk: bestDisk,
@@ -1039,7 +1000,6 @@
     if (!src) return null;
     const file = localItem(src, true);
     if (file && IMAGE.test(file.name)) return { ...file, isUpload: true, hdSource: 'disk' };
-    // Reuse only already displayed uploads. Do not fetch remote Markdown images.
     if (src.startsWith('data:')) {
       if (src.length > MAX_DATA + 50 || !/^data:image\/(?:png|jpeg|webp|gif|svg\+xml|bmp|avif);base64,/i.test(src)) return null;
     } else {
@@ -1090,8 +1050,7 @@
         };
       }
     }
-    // 0ms immediate HD: when in-memory inlineData / captured File / getter URL is already ready in RAM,
-    // display it immediately without waiting 10-30s for .user_uploaded disk flush (and never fall back to blurry thumb!).
+
     if (mem && mem.src && (mem.kind === 'inline-data' || mem.kind === 'file-capture' || (mem.kind === 'fiber-url' && mem.src !== src))) {
       return {
         name: cleanAlt || mem.name || disk?.name || baseName,
@@ -1122,7 +1081,6 @@
     if (!node || node.nodeType !== 1) return null;
     if (node.closest('[data-testid*="avatar" i],[class*="avatar" i]')) return null;
     const card = node.closest(ATTACHMENT_CARD) || node;
-    // Direct <video> element inside user message or composer takes priority over any auxiliary icon <img>
     const vidEl = node.tagName === 'VIDEO' ? node : (node.querySelector ? node.querySelector('video') : null);
     if (vidEl) {
       const rawSrc = vidEl.currentSrc || vidEl.getAttribute('src') || vidEl.querySelector?.('source')?.getAttribute?.('src') || '';
@@ -1147,7 +1105,6 @@
     if (posterImg) {
       return uploadItem(posterImg, canReadFiles, getCapturedUrlForFile, getInlineDataUrl, findCapturedByName, findCapturedByIndex, usedRecords, itemIndexInScope, thumbHdStore);
     }
-    // Non-<img> video attachment chip (Ade file pill without poster, DQb chat-composer-attachment, A2d videocam icon button)
     const labelHint = extractChipFilenameHint(node, card, node.closest?.('button'));
     const hasVideoExtText = USER_VIDEO_EXT.test(labelHint);
     const hasVideocamBadge = Boolean(
@@ -1217,8 +1174,6 @@
     }
   }
 
-  // Lightweight #350 theme-adaptive showcase HTML protocol helper (zero external CDN dependencies).
-  // Shared contract for PR 5B sandboxed local HTML preview and PR 4 visual-explain templates.
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1508,7 +1463,6 @@
     const host = element('div');
     host.dataset.agMediaLightbox = '';
     host.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    // The existing floating orb checks visible lightbox hosts outside shadow roots.
     host.dataset.testid = 'ag-media-lightbox';
     const setTheme = theme => {
       const nextTheme = theme === 'light' ? 'light' : (theme === 'dark' ? 'dark' : (options.getTheme?.() === 'light' ? 'light' : (host.getAttribute('data-theme') || 'dark')));
@@ -1557,7 +1511,6 @@
     filmstrip.setAttribute('role', 'list');
     filmstrip.hidden = true;
 
-    // Single-row frosted glass custom video playback bar (replaces ugly double-stacked native controls)
     const dock = element('div');
     dock.className = 'ag-lb-dock';
     const vbar = element('div');
@@ -1589,7 +1542,6 @@
     volSlider.setAttribute('aria-label', t('media.mute') || 'Volume');
     volWrap.append(muteBtn, volSlider);
 
-    // Custom frosted speed popover synced 2-way with a visually-hidden <select> (preserves existing test contract)
     const rateWrap = element('div');
     rateWrap.className = 'ag-lb-rate-wrap';
     const rate = element('select');
@@ -1624,7 +1576,6 @@
     rateWrap.append(rate, rateBtn, rateMenu);
     vbar.append(playBtn, vTime, scrub, volWrap, rateWrap);
 
-    // 3-group floating frosted toolbar: [View Transform] | [Video Frame/PiP] | [External Actions]
     const footer = element('footer');
     const nav = element('nav');
     nav.className = 'ag-lb-group';
@@ -1743,7 +1694,6 @@
         return;
       }
       filmstrip.hidden = false;
-      // Render a bounded window around current index (max 25 pills) to keep DOM light for 500-item dirs.
       const maxShown = 25;
       let start = Math.max(0, index - Math.floor(maxShown / 2));
       let end = Math.min(entries.length, start + maxShown);
@@ -1795,7 +1745,6 @@
 
     function unload(keepChromeStable = false) {
       closeRateMenu();
-      // Hiding the focused controls during an asynchronous read can move focus to the page.
       const focused = root.activeElement;
       if (!disposed && dialog.open && (!focused || dock.contains(focused) || filmstrip.contains(focused) || media === focused)) {
         stage.focus({ preventScroll: true });
@@ -1819,7 +1768,6 @@
       release(ticket);
       ticket = null;
       stage.replaceChildren();
-      // 切图过渡态保留底部缩放导航栏稳定占位（仅置灰禁用按钮），避免 footer 高度坍缩导致缩略图条上下跳动
       if (keepChromeStable) {
         nav.hidden = false;
         setNavLoadingState(true);
@@ -1929,8 +1877,6 @@
       stage.textContent = t('common.loading');
       if (item.src && !item.path) return display(item, { ok: true });
 
-      // Keyboard repeat should not create a backlog of large image reads.
-      // Leave one slot for a fast seek past a slow file and keep only the last intent.
       queued = { item, current };
       void loadSelection();
     }
@@ -1943,7 +1889,7 @@
       let data;
       try {
         data = await readMedia({ path: item.path });
-      } catch { /* Show the same unavailable state as a missing file. */ }
+      } catch {  }
       activeReads--;
       if (revision === current) display(item, data);
       else release(data?.ticket);
@@ -2019,7 +1965,6 @@
         node.onloadedmetadata = ready;
         configurePlayback(node);
       } else {
-        // Never parse SVG markup into the host DOM, including for uploads.
         node.alt = title.textContent;
         node.draggable = false;
         node.onload = ready;
@@ -2236,7 +2181,7 @@
         index = result.index;
         if (result.truncated) progress.title = t('media.limit');
         updateProgress();
-      }).catch(() => { /* A folder may not be readable even when its file is. */ });
+      }).catch(() => {  });
     }
     return {
       dispose,
@@ -2412,10 +2357,8 @@
     const toolbars = new Map();
     const thumbCache = new Map();
     const videoPosterCache = new Map();
-    // Layer 1: bounded LRU map of captured composer File objects -> blob ObjectURLs
     const capturedByFile = new WeakMap();
     const capturedList = [];
-    // Layer 2 (0ms instant HD): bounded LRU WeakMap of Fiber inlineData Uint8Array/ArrayBuffer -> blob ObjectURLs
     const inlineDataCache = new WeakMap();
     const inlineDataUrls = [];
     const batchProtectedInlineUrls = new Set();
@@ -2424,8 +2367,7 @@
     const maxInlineUrlBytes = (Number.isFinite(Number(options._maxInlineUrlBytes)) && Number(options._maxInlineUrlBytes) > 0)
       ? Number(options._maxInlineUrlBytes)
       : MAX_INLINE_URL_BYTES;
-    // Layer 2b (cross-send 0ms HD): bounded LRU map of deterministic thumbnail data:/blob: src -> raw HD image source
-    // Stores raw bytes/File refs (no premature createObjectURL) and enforces both entry-count and total-byte caps.
+
     const thumbHdMap = new Map();
     let thumbHdTotalBytes = 0;
     const thumbHdStore = {
@@ -2567,8 +2509,7 @@
       }
       if (!matches.length) return null;
       if (usedRecords instanceof Set) {
-        // Pair earliest unconsumed record among the most recent matching batch so repeated `image.png`
-        // pastes map 1-to-1 in visual order instead of all pointing to the last pasted image.
+
         for (let i = 0; i < matches.length; i++) {
           if (!usedRecords.has(matches[i])) {
             usedRecords.add(matches[i]);
@@ -2625,9 +2566,7 @@
       const unused = capturedList.filter(r => (!usedRecords || !(usedRecords instanceof Set) || !usedRecords.has(r))
         && (!preferredKind || r.mediaKind === preferredKind));
       if (!unused.length) return null;
-      // When iterating DOM units in order with a shared usedRecords Set, prior items have already been
-      // consumed from `unused`, so taking unused[0] preserves exact 1-to-1 ordering across mixed image+video batches.
-      // When pre-indexing composer images without a shared Set, align to the trailing window of `scopeCount` so multi-turn pastes map to the latest turn.
+
       let pick = null;
       if (usedRecords instanceof Set) {
         pick = unused[0];
@@ -2698,7 +2637,7 @@
             thumbHdStore.remember(src, { kind: 'file', file: matched.file, bytes: matched.size, mediaKind: 'image', name: matched.name });
           }
         }
-      } catch { /* Never break host rendering on read-only index probe. */ }
+      } catch {  }
     }
 
     function indexAttachmentThumbsInSubtree(rootNode) {
@@ -2742,8 +2681,6 @@
       options.onVisibilityChange?.(true);
     }
 
-    // The full session drawer, PR 5A file tree menu, and PR 5B aux tabs delegate here
-    // so links, previews, file tree items, and drawers share identical checks & folder navigation.
     function canPreview(path) {
       return Boolean(observer && lightboxEnabled && canReadFiles() && localItem(path));
     }
@@ -2769,7 +2706,6 @@
     }
 
     function pumpPosters() {
-      // Strictly bound concurrent video first-frame extraction to <= 2 (well under 8-ticket host cap)
       while (activePosters < 2 && posterPending.size) {
         const [target, load] = posterPending.entries().next().value;
         posterPending.delete(target);
@@ -2859,7 +2795,6 @@
         return null;
       } finally {
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch { }
-        // Immediately release ticket right after extracting first-frame poster (0 leaked tickets)
         void readMedia({ release: data.ticket }).catch(() => {});
       }
     }
@@ -2996,18 +2931,15 @@
       pending.delete(target);
       posterPending.delete(target);
       if (target.dataset?.mediaKind === 'video') {
-        // Keep lightweight video play-icon placeholder or cached poster intact when scrolled off-screen;
-        // only restore pending marker if poster has not been rendered yet.
+
         if (!target.querySelector('img.ag-gal-poster')) target.dataset.posterPending = 'true';
         return;
       }
-      // Never destroy skeleton DOM (.ag-gal-media-box / .ag-gal-meta) — prevents scroll collapse & CLS!
-      // For small/medium galleries (<= 40 images), keep decoded images mounted off-screen for zero-flicker scrolling.
+
       const totalCount = Number(target.dataset?.gallerySize || 0);
       if (!forceUnload && totalCount <= LARGE_GALLERY_OFFSCREEN_THRESHOLD) {
         return;
       }
-      // For huge galleries (> 40 images), lock exact pixel box height before releasing img.src so layout height stays 100% invariant.
       const mediaBox = target.querySelector?.('.ag-gal-media-box');
       if (mediaBox && typeof mediaBox.getBoundingClientRect === 'function') {
         const curH = Math.round(mediaBox.getBoundingClientRect().height || 0);
@@ -3096,7 +3028,6 @@
       }
     }
 
-    // 帧级样式与滚动容器测量缓存：同一帧内绝不重复调用 getComputedStyle(documentElement) 或重复爬树找滚动根
     let frameMeasureCache = null;
     let frameCacheClearScheduled = false;
 
@@ -3116,7 +3047,6 @@
       }
       if (!frameCacheClearScheduled) {
         frameCacheClearScheduled = true;
-        // 通过微任务在当前帧/回调栈末尾自动失效，既在同一同步批处理内复用测量结果，又不增加任何额外 rAF 调度
         Promise.resolve().then(() => {
           frameMeasureCache = null;
           frameCacheClearScheduled = false;
@@ -3258,11 +3188,9 @@
       const convView = hostNode.closest?.('[data-testid="conversation-view"]');
       const convViewW = convView ? readInnerWidth(convView) : 0;
 
-      // Pick the tightest real measured width among host / parent / message column / conversation pane
       const measuredCandidates = [hostW, parentW, msgColW, convViewW].filter(v => v > 40);
       let effectiveW = measuredCandidates.length ? Math.min(...measuredCandidates) : 0;
-      // Only clamp to Antigravity's finite conversationWidth cap when the host explicitly sets a finite width
-      // (via --max-conversation-width CSS var or explicit config.json preset), or when DOM measurement isn't ready yet.
+
       if (Number.isFinite(spec.capPx) && spec.capPx > 40) {
         const netCap = Math.max(240, spec.capPx - 48);
         if (effectiveW <= 40) effectiveW = netCap;
@@ -3358,8 +3286,7 @@
       pruneDisconnectedScrollRootObservers();
       const rootEl = findScrollRoot(hostNode);
       if (!rootEl) {
-        // When both html & body have overflow-y:hidden and no scrollable ancestor exists,
-        // IntersectionObserver clips elements past body height permanently; fall back to bounded queue directly.
+
         if (isViewportScrollLocked()) return null;
         return visible;
       }
@@ -3391,7 +3318,6 @@
       const host = element('div');
       host.dataset.agMediaGallery = '';
       host.dir = lang === 'ar' ? 'rtl' : 'ltr';
-      // Isolate internal gallery clicks so they never bubble into host message links and trigger spurious "Invalid Media" toasts
       host.addEventListener('click', ev => { ev.stopPropagation(); });
       syncGalleryTheme(host);
       const root = mountShadow(host, galleryCss);
@@ -3404,7 +3330,6 @@
       strip.dataset.layout = layoutForCount(items.length);
       details.append(summary, strip);
       root.append(details);
-      // Avoid injecting inside narrow flex artifact cards (prevents 1-char vertical squish)
       const artifactCard = block.closest?.('[data-testid="artifact-card"]');
       if (artifactCard) artifactCard.after(host);
       else if (block.matches('li')) block.append(host);
@@ -3489,13 +3414,10 @@
           let masonryRow = strip.querySelector('.ag-gal-masonry-row');
           const { columns, boxHeights } = assignMasonryColumns(cardList.length, aspects, plan.masonryCols, colW);
 
-          // Keep column assignments stable once mounted with the same column count so lazy-loading images
-          // during scroll NEVER hop across columns or trigger replaceChildren() reflow!
           if (masonryRow && lockedMasonryCols === plan.masonryCols && Array.isArray(lockedMasonryCardCols)) {
             const existingCols = Array.from(masonryRow.children).filter(c => c.classList?.contains('ag-gal-masonry-col'));
             if (existingCols.length === plan.masonryCols) {
               if (cardList.length > lockedMasonryCardCols.length) {
-                // Append newly expanded cards greedily into shortest existing column without moving prior cards
                 const colH = new Array(plan.masonryCols).fill(0);
                 for (let i = 0; i < lockedMasonryCardCols.length; i++) {
                   const c = lockedMasonryCardCols[i];
@@ -3641,7 +3563,6 @@
           else if (item.path && typeof options.openFile === 'function') void options.openFile(item.path, 'default');
           else if (item.path && typeof options.revealFile === 'function') void options.revealFile(item.path);
         };
-        // Always mount permanent skeleton DOM (.ag-gal-media-box + .ag-gal-meta) upfront for zero-CLS stability
         ensureCardSkeleton(target, item);
         target.showThumbnail = () => {
           delete target.dataset.posterPending;
@@ -3722,7 +3643,6 @@
           if (!link.matches(INLINE) || (link.closest('p,li') || link) !== block) continue;
           const item = link.tagName === 'IMG' ? assistantImage(link) : itemForLink(link, true);
           if (!item || seen.has(item.path)) continue;
-          // Assistant Markdown <img> accepts image extensions only; explicit file links also get inline video mini-cards.
           if (link.tagName === 'IMG' ? !IMAGE.test(item.name) : (!IMAGE.test(item.name) && !PLAYABLE_VIDEO.test(item.name))) continue;
           seen.add(item.path);
           items.push(item);
@@ -3776,7 +3696,6 @@
       toolbars.set(panel, launch);
     }
 
-    // Inspect new subtrees and the affected paragraph only.
     function scan(records) {
       if (!records) {
         indexAttachmentThumbsInSubtree(document.body);
@@ -3849,7 +3768,6 @@
       if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || event.shiftKey
         || event.ctrlKey || event.metaKey || !target?.closest || target.closest(IGNORE)) return;
 
-      // Alt+Click on a media file inside the Workspace sidebar file tree opens the folder-browsing lightbox directly.
       if (event.altKey) {
         if (canReadFiles() && target.closest(WORKSPACE_TREE) && typeof options.extractWorkspaceTreeTarget === 'function') {
           const treeHit = options.extractWorkspaceTreeTarget(event);
@@ -3868,7 +3786,6 @@
       const anchor = target.closest('a[href]');
       if (anchor && !/^file:/i.test(anchor.getAttribute('href'))) return;
 
-      // Never intercept attachment remove / delete / retry action controls inside composer or messages.
       if (target.closest(ATTACHMENT_ACTION_IGNORE)) return;
 
       if (target.tagName === 'IMG') {
@@ -3881,7 +3798,6 @@
         }
       }
 
-      // Unified user-uploaded image + video gallery handling across composer (Ade/DQb) and sent messages (A2d)
       const userScope = target.closest(USER + ',' + COMPOSER);
       if (userScope) {
         const resolveAttachmentUnit = (el) => {
@@ -3897,7 +3813,6 @@
           return null;
         };
         const clickedAttachUnit = resolveAttachmentUnit(target);
-        // Never hijack secondary action buttons nested inside a non-button attachment card (e.g. localized remove/delete/close `×` controls without English aria-labels).
         const clickedInnerBtn = clickedAttachUnit && clickedAttachUnit.tagName !== 'BUTTON'
           ? target.closest('button')
           : null;
@@ -3955,7 +3870,6 @@
         }
       }
       if (target.closest(PREVIEW) || !canReadFiles()) return;
-      // Reuse the file menu's chip recognition. Plain code and prose still belong to the host.
       const explicit = target.closest(LINK);
       if (!explicit && !target.closest('a,button,[role="link"],[role="button"]')) return;
       const hit = options.extractFileTarget?.(target);
@@ -4028,9 +3942,6 @@
       pruneDisconnectedScrollRootObservers();
     }
 
-    /**
-     * 路由切换时立即丢弃旧会话未处理队列并清理已断连的画廊、预览条与滚动根观察器。
-     */
     function notifyRouteChange() {
       routeEpoch += 1;
       lastKnownHref = readCurrentHref();
@@ -4076,7 +3987,6 @@
     function collectMediaTargetsFromAddedNode(node) {
       if (!node || node.nodeType !== 1 || node.isConnected === false || isPluginOwnPanelNode(node)) return;
       if (node.closest?.(IGNORE)) return;
-      // 在时间切片内仅对位于用户输入区/附件区的节点索引高清缩略图，跳过普通聊天文本节点
       if (node.tagName === 'IMG') {
         indexAttachmentThumbImg(node);
       } else if (node.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER)) {
@@ -4103,9 +4013,6 @@
       }
     }
 
-    /**
-     * 每帧 <= 6ms 时间切片增量消费 Mutation 队列，彻底消除切换 1,758 步长会话时的微任务同步扫描风暴。
-     */
     function flushPendingMutations() {
       mutationScanRaf = null;
       mutationScanTimer = null;
@@ -4220,7 +4127,6 @@
             for (let j = 0; j < rec.addedNodes.length; j++) {
               const added = rec.addedNodes[j];
               if (!added || added.nodeType !== 1 || isPluginOwnPanelNode(added)) continue;
-              // 仅对直接插入的独立 <img> 极速索引，避免在微任务回调中对大容器执行 querySelector/querySelectorAll
               if (added.tagName === 'IMG' && added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD)) {
                 indexAttachmentThumbImg(added);
               }

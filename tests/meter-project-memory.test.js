@@ -218,13 +218,11 @@ test('Chromium manages dated project notes from General and conversation details
     document.querySelectorAll('.ag-ws-note')[1].click(); detailButton('Delete').click(); detailButton('Confirm deletion').click(); await tick();
     assert(document.querySelectorAll('.ag-ws-note-day').length === 1 && q('.ag-ws-note').textContent === 'Second learning', 'delete refreshes selection and date groups');
 
-    // Switching project closes stale modal immediately.
     currentSid = 'sid-b';
     controller.sync();
     await tick(30);
     assert(!q('dialog'), 'stale project memory modal closed after switching project');
 
-    // Re-open on Project B via General settings.
     const generalManage = [...q('#ag-ws-memory-setting').querySelectorAll('button')].find(b => b.textContent === 'Manage memory');
     assert(q('#ag-ws-memory-setting').textContent.includes('.gitignore'), 'setting shows git privacy notice');
     generalManage.click(); await tick();
@@ -250,18 +248,15 @@ test('security hardening: disabled projects never create .agents or touch .gitig
   const gitignorePath = path.join(projA, '.gitignore');
   fs.writeFileSync(gitignorePath, 'node_modules/\n');
 
-  // 1. Disabled project must never create .agents on read/capture/toggle(false)/edit/delete.
   assert.equal(manageProjectMemory(projA, { action: 'read' }).enabled, false);
   assert.equal(manageProjectMemory(projA, { action: 'capture', turns: [{ at: Date.now(), text: '记住：不应创建目录' }] }).ok, true);
   assert.equal(manageProjectMemory(projA, { action: 'toggle', enabled: false }).enabled, false);
   assert.equal(manageProjectMemory(projA, { action: 'edit', id: 'x', previous: '', text: 'y' }).code, 'invalid');
   assert.equal(fs.existsSync(path.join(projA, '.agents')), false, 'disabled project must not create .agents');
 
-  // 2. Enable project A; .gitignore must stay completely untouched.
   assert.equal(manageProjectMemory(projA, { action: 'toggle', enabled: true }).enabled, true);
   assert.equal(fs.readFileSync(gitignorePath, 'utf8'), 'node_modules/\n', '.gitignore must never be modified');
 
-  // 3. Hardlink & oversize file inside .agents/project-memory are ignored and rejected on edit/delete.
   const memDir = path.join(projA, '.agents', 'project-memory');
   const hardlinkFile = path.join(memDir, '2026-12-08-hardlink.md');
   fs.linkSync(outside, hardlinkFile);
@@ -273,7 +268,6 @@ test('security hardening: disabled projects never create .agents or touch .gitig
   assert.equal(manageProjectMemory(projA, { action: 'edit', id: 'agent-file/..\\outside.md', previous: '', text: 'pwn' }).code, 'conflict');
   assert.equal(fs.readFileSync(outside, 'utf8'), '# Secret outside\nDo not touch\n');
 
-  // 4. Hardlink replacing active rule file must fail with conflict.
   const activeRule = path.join(projA, '.agents', 'rules', 'agy-project-memory.md');
   const ruleCopy = path.join(root, 'rule-hardlink-copy.md');
   fs.linkSync(activeRule, ruleCopy);
@@ -281,7 +275,6 @@ test('security hardening: disabled projects never create .agents or touch .gitig
   fs.unlinkSync(ruleCopy);
   assert.equal(manageProjectMemory(projA, { action: 'read' }).ok, true);
 
-  // 5. Symlink directory or symlink rule fails closed with conflict (skip only if OS denies symlink creation).
   const symDir = path.join(projB, '.agents');
   let symlinkCreated = false;
   try {
@@ -292,7 +285,6 @@ test('security hardening: disabled projects never create .agents or touch .gitig
     assert.equal(manageProjectMemory(projB, { action: 'read' }).code, 'conflict');
   }
 
-  // 6. Mismatched expectedWorkspacePath or wrong conversation ID is rejected.
   const convId = require('node:crypto').randomUUID();
   const wrongId = require('node:crypto').randomUUID();
   const uriA = require('node:url').pathToFileURL(projA).href;
@@ -310,7 +302,6 @@ test('security hardening: disabled projects never create .agents or touch .gitig
   assert.equal(scopeMismatch.code, 'scope-changed');
   assert.equal(manageProjectMemory(projA, { action: 'read' }).enabled, true, 'projA must not be toggled when scope changed');
 
-  // Wrong conversation ID whose returned trajectory belongs to another cascadeId is rejected.
   const wrongConvRes = await collector.projectMemoryRequest('https://127.0.0.1:49111', {
     action: 'read', conversation: wrongId
   }, {
@@ -342,7 +333,7 @@ test('plugin live-host /project-memory works with local CDP bridge, blocks remot
     api: { origin, origins: [origin] },
     secret: 'test-token-222',
     getAllowedOrigins: () => [origin],
-    hasCdpBridgeForOrigin: () => true, // Simulate plugin edition using CDP bridge for local window
+    hasCdpBridgeForOrigin: () => true,
     isRemoteCdpOrigin: () => remoteFlag,
     getCdpSessionFetch: () => async url => {
       const method = String(url).split('/').pop();
@@ -381,18 +372,15 @@ test('plugin live-host /project-memory works with local CDP bridge, blocks remot
     req.end(JSON.stringify(payload));
   });
 
-  // 1. Local CDP bridge succeeds (previously failed because !hasCdpBridgeForOrigin was false).
   const localRead = await post({ action: 'read', conversation: convId });
   assert.equal(localRead.ok, true);
   assert.equal(localRead.enabled, false);
   assert.equal(localRead.project, 'local-proj');
 
-  // 2. Plugin edition does not falsely enable standalone (No Project) memory.
   const standaloneRes = await post({ action: 'read', draft: { kind: 'standalone', remote: false } });
   assert.equal(standaloneRes.ok, false);
   assert.equal(standaloneRes.code, 'standalone-unsupported');
 
-  // 3. Remote SSH CDP origin is blocked from touching local files.
   remoteFlag = true;
   const remoteRes = await post({ action: 'toggle', enabled: true, conversation: convId });
   assert.equal(remoteRes.ok, false);
@@ -435,7 +423,6 @@ test('standard edition sendUserCascadeMessage bypasses memory when off and caps 
       return Promise.resolve({ ok: true });
     }
   };
-  // Verify direct send-bypass & 300ms cap in wrapped function source and runtime behavior.
   assert.ok(src.includes('__AG_METER_STANDALONE_MEMORY_ENABLED__!==true'), 'must synchronously bypass when standalone memory is off');
   assert.ok(src.includes(',300)'), 'must cap wait at 300ms');
   assert.ok(!src.includes(',2000)'), 'must not retain 2000ms send delay');
@@ -444,13 +431,11 @@ test('standard edition sendUserCascadeMessage bypasses memory when off and caps 
   const req1 = { cascadeId: '11111111-1111-1111-1111-111111111111', items: [{ text: 'hello' }] };
   const proxied = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(client);
 
-  // 1. Disabled: zero projectMemory calls, synchronous passthrough, untouched req.
   await proxied.sendUserCascadeMessage(req1);
   assert.equal(memoryCalls, 0);
   assert.equal(sent.length, 1);
   assert.strictEqual(sent[0], req1);
 
-  // 2. Enabled + slow backend (>1000ms): times out within ~300ms, sends original req exactly once.
   sandbox.__AG_METER_STANDALONE_MEMORY_ENABLED__ = true;
   let slowTimer = null;
   memoryResponder = () => new Promise(resolve => {
@@ -464,7 +449,6 @@ test('standard edition sendUserCascadeMessage bypasses memory when off and caps 
   assert.equal(sent.length, 2, 'must send exactly once on timeout');
   assert.strictEqual(sent[1], req1, 'timed out send must pass original req unmodified');
 
-  // 3. Enabled + backend throws: sends original req exactly once.
   memoryResponder = () => Promise.reject(new Error('backend down'));
   await proxied.sendUserCascadeMessage(req1);
   assert.equal(sent.length, 3, 'must send exactly once on error');
@@ -578,30 +562,24 @@ test('plugin live-host /scan captures local project memory over CDP bridge, skip
     req.end(JSON.stringify(payload));
   });
 
-  // 1. 本地窗口经由 CDP 调试桥 /scan，应自动收集已开启记忆项目的偏好笔记
   remoteFlag = false;
   const resLocal = await postScan({ id: convLocal, force: true });
   assert.equal(resLocal.ok, true);
   const notesAfterLocal = manageProjectMemory(enabledProj, { action: 'read' }).notes;
   assert.ok(notesAfterLocal.some(n => String(n.text || '').includes('琥珀色')), 'local CDP bridge /scan should auto-capture project memory note');
 
-  // 2. 远程 SSH 窗口经由 /scan，不得收集也不得写入本机项目
   remoteFlag = true;
   const resRemote = await postScan({ id: convRemote, force: true });
   assert.equal(resRemote.ok, true);
   const notesAfterRemote = manageProjectMemory(enabledProj, { action: 'read' }).notes;
   assert.equal(notesAfterRemote.some(n => String(n.text || '').includes('远程 SSH')), false, 'remote SSH /scan must not capture local project memory');
 
-  // 3. 未开启项目记忆的本地项目，/scan 不得创建 .agents 目录或任何文件
   remoteFlag = false;
   const resDisabled = await postScan({ id: convDisabled, force: true });
   assert.equal(resDisabled.ok, true);
   assert.equal(fs.existsSync(path.join(disabledProj, '.agents')), false, 'disabled project must not have .agents created by /scan');
 });
 
-/**
- * 构造与 Antigravity 2.39.0 `@bufbuild/protobuf` v2 同构的规范化(create)与 JSON 序列化校验器
- */
 function createProtoV2SendSerializer() {
   const SCHEMAS = {
     'exa.language_server_pb.SendUserCascadeMessageRequest': {
@@ -790,7 +768,6 @@ test('standalone memory injection encodes cleanly for 2.39 protobuf v2 ($typeNam
   sandbox.window = sandbox;
   vm.runInNewContext(src, sandbox);
 
-  // 1. 2.39.0 形态：顶层及各子消息带 $typeName，经过 ConnectRPC create + toJson 编码不得抛出 ForeignFieldError
   const encodedPayloads = [];
   const clientV2 = {
     async sendUserCascadeMessage(req) {
@@ -826,7 +803,6 @@ test('standalone memory injection encodes cleanly for 2.39 protobuf v2 ($typeNam
   assert.equal(encodedPayloads[0].cascadeConfig.plannerConfig.toolConfig.autoInteractionBehavior, 2);
   assert.equal(encodedPayloads[0].items[0].text, 'hello');
 
-  // 1b. 无任何笔记时仅注入 guide，同样可被 2.39.0 编码
   memoryPayload = { ok: true, guide: 'Guide only when empty.', notes: [] };
   await wrappedV2.sendUserCascadeMessage(reqV2);
   assert.equal(encodedPayloads.length, 2);
@@ -835,7 +811,6 @@ test('standalone memory injection encodes cleanly for 2.39 protobuf v2 ($typeNam
   assert.equal(psccEmpty.addPromptSections[0].insertAfterSection, 'user_rules');
   assert.equal(diagLogs.length, 0);
 
-  // 2. 2.38.0 形态：顶层无 $typeName 的普通对象请求，保持原有平铺 insertAfterSection 与无 $typeName 结构
   const rawSentV1 = [];
   const clientV1 = {
     async sendUserCascadeMessage(req) {
@@ -891,7 +866,6 @@ test('standalone memory injection falls back to original request on encode failu
   sandbox.window = sandbox;
   vm.runInNewContext(src, sandbox);
 
-  // 1. 注入后编码阶段异步抛出 ForeignFieldError：自动放弃注入，用原 req 重试一次且日志不含记忆正文
   const received = [];
   const failingEncodeClient = {
     async sendUserCascadeMessage(req) {
@@ -921,7 +895,6 @@ test('standalone memory injection falls back to original request on encode failu
   assert.equal(serializedDiag.includes(secretMemoryText), false, 'logs must never contain memory notes');
   assert.equal(serializedDiag.includes(secretGuideText), false, 'logs must never contain guide content');
 
-  // 2. 服务端 ConnectError 或 AbortError 不得重复发送第二条消息
   const serverErrCalls = [];
   const serverErrClient = {
     async sendUserCascadeMessage(req) {

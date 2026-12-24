@@ -316,7 +316,6 @@ test('W9-H 1: host-recovery 版本与备份清单元数据按 (mtimeMs, size) �
   assert.equal(jsonCounts.readFileSync, jsonReadAfterFirst, '未变更备份清单元数据连续轮询不得重复读盘解析');
   assert.ok(hostRecovery.getHostRecoveryCacheStats().hits >= 12);
 
-  // 同时验证 package.json / 解包目录版本缓存命中
   const unpackedAppDir = path.join(root, 'unpacked-app');
   fs.mkdirSync(unpackedAppDir, { recursive: true });
   const pkgPath = path.join(unpackedAppDir, 'package.json');
@@ -341,7 +340,6 @@ test('W9-H 2: host-recovery 宿主文件升级或清单改写后自动失效重�
   assert.equal(initial.state, 'healthy');
   assert.equal(initial.hostVersion, '2.41.0');
 
-  // 模拟宿主客户端升级覆盖为原版 2.43.0（文件尺寸与 mtimeMs 变化）
   await createHostAsarFixture(hostDir, '2.43.0', { 'extra-upgrade.txt': 'upgraded-payload' });
   const bumpedTime = new Date(Date.now() + 5000);
   fs.utimesSync(asarPath, bumpedTime, bumpedTime);
@@ -351,14 +349,12 @@ test('W9-H 2: host-recovery 宿主文件升级或清单改写后自动失效重�
   assert.equal(afterUpgrade.state, 'overwritten_by_host_update');
   assert.ok(hostRecovery.getHostRecoveryCacheStats().invalidations >= 1);
 
-  // bypassCache: true 必须跳过缓存直接重读磁盘并刷新缓存统计
   const bypassBefore = hostRecovery.getHostRecoveryCacheStats().bypasses;
   const bypassed = hostRecovery.runPreflightChecks(asarPath, { bypassCache: true });
   assert.equal(bypassed.ok, true);
   assert.equal(bypassed.hostVersion, '2.43.0');
   assert.ok(hostRecovery.getHostRecoveryCacheStats().bypasses > bypassBefore);
 
-  // clearHostRecoveryCacheForTest 必须彻底清空条目与统计计数
   const resetStats = hostRecovery.clearHostRecoveryCacheForTest();
   assert.deepEqual(resetStats, {
     size: 0,
@@ -391,7 +387,6 @@ test('W9-H 3: host-recovery 元数据缓存严格遵守容量 32 的有界 LRU �
   assert.equal(hostRecovery.getHostRecoveryCacheStats().size, 32);
   assert.equal(hostRecovery.getHostRecoveryCacheStats().evictions, 0);
 
-  // 刷新 slot-0 使其成为最近使用，随后写入 3 个新条目应淘汰 slot-1, slot-2, slot-3
   assert.equal(hostRecovery.readHostVersionCached(pkgFiles[0]), '2.40.0');
   for (let i = 32; i < 35; i++) {
     assert.equal(hostRecovery.readHostVersionCached(pkgFiles[i]), `2.40.${i}`);
@@ -423,7 +418,6 @@ test('W9-H 4: modular-installer 语法校验有界 LRU 缓存 (容量 64) O(1) �
   assert.equal(firstInspect.ok, true);
   assert.equal(firstInspect.cached, false);
 
-  // 相同脚本内容即使传入不同虚拟文件名也应按长度 + SHA-256 摘要 O(1) 命中
   const secondInspect = modularInstaller.inspectSyntax(heavyScript, 'clean-restore-utils.js');
   assert.equal(secondInspect.ok, true);
   assert.equal(secondInspect.cached, true);
@@ -433,7 +427,6 @@ test('W9-H 4: modular-installer 语法校验有界 LRU 缓存 (容量 64) O(1) �
   assert.equal(midStats.compilations, 1, '重复校验相同合法源码只应执行 1 次 vm.Script 编译');
   assert.equal(midStats.hits, 2);
 
-  // 验证容量 64 的有界 LRU 淘汰
   modularInstaller.clearSyntaxCacheForTest();
   for (let i = 0; i < 64; i++) {
     assert.equal(modularInstaller.validateSyntax(`const slot_${i} = ${i};`, `s${i}.js`), true);
@@ -441,7 +434,6 @@ test('W9-H 4: modular-installer 语法校验有界 LRU 缓存 (容量 64) O(1) �
   assert.equal(modularInstaller.getSyntaxCacheStats().size, 64);
   assert.equal(modularInstaller.getSyntaxCacheStats().evictions, 0);
 
-  // 刷新 slot_0，再插入 4 个新脚本，淘汰 slot_1..slot_4
   assert.equal(modularInstaller.validateSyntax('const slot_0 = 0;', 's0.js'), true);
   for (let i = 64; i < 68; i++) {
     assert.equal(modularInstaller.validateSyntax(`const slot_${i} = ${i};`, `s${i}.js`), true);
@@ -476,7 +468,6 @@ test('W9-H 5: modular-installer 非法 JS 语法绝不缓存，每次原样返�
     );
   }
 
-  // 确认 10 次非法语法校验既未写入缓存，也未挤掉任何一条已缓存的合法脚本
   const stats = cache.getStats();
   assert.equal(stats.size, 4);
   assert.equal(stats.evictions, 0);
@@ -508,7 +499,6 @@ test('W9-H 6: modular-installer cleanupStaleTempFiles 严格仅清理本安装�
     fs.utimesSync(staleFile, staleSec, staleSec);
   }
 
-  // 不传 prefixes 默认清扫，也只能删掉本安装器生成的超龄孤儿 .tmp
   const resDefault = modularInstaller.cleanupStaleTempFiles(targetDir, { nowMs });
   assert.equal(resDefault.removed, 2);
   assert.equal(fs.existsSync(staleInstallTmp), false, '超龄 ag-install .tmp 应被清理');
@@ -520,7 +510,6 @@ test('W9-H 6: modular-installer cleanupStaleTempFiles 严格仅清理本安装�
   assert.equal(fs.existsSync(baseBackup), true, '原版基线备份绝不可误删');
   assert.equal(fs.existsSync(pkgJson), true, '常规非临时文件绝不可误删');
 
-  // 即使误传非临时后缀或极小 maxAgeMs，也必须拒绝破坏常规文件与新近 .tmp
   const resBadSuffix = modularInstaller.cleanupStaleTempFiles(targetDir, { suffix: '.json', nowMs });
   assert.equal(resBadSuffix.removed, 0);
   assert.equal(fs.existsSync(pkgJson), true);
@@ -551,14 +540,12 @@ test('W9-H 7: quota-activity 分位数划档签名记忆化命中、阈值或数
   assert.equal(quotaActivity.omQuotaGetScaleCacheStats().misses, 1);
   assert.equal(quotaActivity.omQuotaGetScaleCacheStats().sorts, 1);
 
-  // 轮询期间数据与阈值未变（即使传入全新克隆对象），应直接命中签名记忆化缓存且零重新排序
   const clonedMap = JSON.parse(JSON.stringify(dailyMap));
   const s2 = quotaActivity.omQuotaScaleForDays(clonedMap, { mode: 'quantile', thresholdsPct: [5, 15, 25] }, 'zh-CN');
   assert.equal(s2, s1, '相同紧凑签名应直接复用上次划档结果对象');
   assert.equal(quotaActivity.omQuotaGetScaleCacheStats().hits, 1);
   assert.equal(quotaActivity.omQuotaGetScaleCacheStats().sorts, 1, '缓存命中期间不得重复克隆数组排序');
 
-  // 修改阈值或模式后立即重算
   const customCfg1 = { mode: 'custom', thresholdsPct: [8, 20, 40] };
   const customCfg2 = { mode: 'custom', thresholdsPct: [10, 25, 50] };
   const sc1 = quotaActivity.omQuotaScaleForDays(dailyMap, customCfg1, 'zh-CN');
@@ -568,7 +555,6 @@ test('W9-H 7: quota-activity 分位数划档签名记忆化命中、阈值或数
   assert.equal(sc1.resolveLevel(22), 3);
   assert.equal(sc2.resolveLevel(22), 2);
 
-  // 数据分布变更后立即重算
   const updatedMap = { ...clonedMap, '2026-12-18': { totalPp: 88.5 } };
   const s3 = quotaActivity.omQuotaScaleForDays(updatedMap, qCfg, 'zh-CN');
   assert.notEqual(s3, s1);
@@ -690,7 +676,6 @@ test('W9-H 9: quota-activity 全视图真 DOM/SVG 渲染在含 NaN / Infinity / 
   env.get('[data-om-metric="quota"]').click();
   assertCleanDomAndSvg('quota-initial');
 
-  // 打开色阶抽屉并切换到 quantile 分位模式
   env.get('[data-om-hm-palette-toggle="true"]').click();
   env.get('[data-quota-scale="quantile"]').click();
   assertCleanDomAndSvg('quota-palette-quantile');
@@ -719,7 +704,6 @@ test('W9-H 9: quota-activity 全视图真 DOM/SVG 渲染在含 NaN / Infinity / 
     assertCleanDomAndSvg(`quota-month-${mv}`);
   }
 
-  // Token 折线模式下含异常槽位同样零 NaN/Infinity
   env.get('[data-om-metric="tokens"]').click();
   env.ctrl.setRange('day');
   env.ctrl.setSubview('day', 'daily_slots_line');
@@ -751,7 +735,6 @@ test('W9-H 10: 静态门禁：四个边界文件零禁用词、渲染样式零 f
   const qaStyles = quotaActivity.omQuotaActivityStyles();
   const qaSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'quota-activity.js'), 'utf8');
 
-  // 零 font-weight >= 600 或 bold/bolder
   const weightMatches = [...qaStyles.matchAll(/font-weight\s*:\s*([^;}\n]+)/gi)];
   assert.ok(weightMatches.length > 0);
   for (const [, rawWeight] of weightMatches) {
@@ -764,11 +747,9 @@ test('W9-H 10: 静态门禁：四个边界文件零禁用词、渲染样式零 f
   }
   assert.doesNotMatch(qaSrc, /font-weight\s*:\s*(?:[6-9]\d\d|bold\b|bolder\b)/i);
 
-  // 零刺眼紫色硬编码
   const forbiddenPurpleRe = /(?:#(?:e879f9|a855f7|8b5cf6|7c3aed|a78bfa|c084fc|9053f8|652ab7|4c1d95|9333ea|6b21a8|e9d5ff)\b|rgba?\(\s*(?:232\s*,\s*121\s*,\s*249|192\s*,\s*132\s*,\s*252|139\s*,\s*92\s*,\s*246|124\s*,\s*58\s*,\s*237|168\s*,\s*85\s*,\s*247|167\s*,\s*139\s*,\s*250))/i;
   assert.doesNotMatch(qaSrc, forbiddenPurpleRe, 'quota-activity.js 不得包含刺眼紫色硬编码');
 
-  // 色阶抽屉交互按钮必须具备 :focus-visible 与 prefers-reduced-motion: reduce 降级规则
   assert.match(qaStyles, /\[data-om-hm-quota-threshold-bar="true"\]\s+\.om-hm-preset-btn:focus-visible/);
   assert.match(qaStyles, /\.om-hm-palette-drawer\s+\.om-hm-preset-btn:focus-visible/);
   assert.match(qaStyles, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[\s\S]*\[data-om-hm-quota-threshold-bar="true"\]\s+\.om-hm-preset-btn/);

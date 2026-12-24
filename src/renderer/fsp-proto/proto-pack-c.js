@@ -1,16 +1,6 @@
-/* ==========================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 搬运引擎 C 组 (Cards 07 / 09 / 10 / 12)
-   挂载: globalThis.__AGProtoPackC & module.exports
-   视觉与工程铁律:
-   1. 0 紫系强调色，交互严格使用中性墨色，数据使用低饱和语义色
-   2. 07 卡空间格严格实施最小像素面积聚合阈值，彻底杜绝碎块密恐小框
-   3. 100% 对接真实 liveData，所有 UI 词条经 tx(key, fallback) 并在 PROTO_C_I18N 导出中英繁三语
-   4. 所有滚动表格整数行收边，table.fsp-tbl td 恒定 11px
-   ========================================================================== */
 (function initProtoPackC(rootScope) {
   'use strict';
 
-  /* ==================== 1. 中英繁三语词条字典 PROTO_C_I18N ==================== */
   const PROTO_C_I18N = {
     'zh-CN': {
       'c07.title': '上下文解剖',
@@ -395,7 +385,6 @@
     }
   };
 
-  /* ==================== 2. 通用工具函数与跨卡片基础组件 ==================== */
   const SANS_FF = '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif';
   const MONO_FF = 'ui-monospace,"Cascadia Mono","JetBrains Mono","SFMono-Regular",Menlo,Consolas,monospace';
 
@@ -472,20 +461,18 @@
         try {
           const res = extTx(key, fb, vars);
           if (res !== undefined && res !== null && res !== '' && res !== key) out = String(res);
-        } catch (_) { /* 回退字典 */ }
+        } catch (_) {  }
       }
       return formatTemplate(out, vars);
     };
   }
 
-  /** 切换卡片档位与主题类而不破坏宿主的 fsp-fs 等类 */
   function applyTierAndThemeC(el, t, theme) {
     if (!el || !el.classList) return;
     el.classList.remove('t-XS', 't-C', 't-S', 't-L', 't-M', 't-XL', 't-FS', 'th-dark', 'th-light');
     el.classList.add('card', 'fsp-card', `t-${t}`, `th-${theme}`);
   }
 
-  /** 安全重写卡片内部 DOM：保留宿主直系拉伸手柄 .fsp-rz 并注入标准 .fsp-h / data-fsp-drag / data-fsp-proto */
   function setCardHtmlKeepRzC(el, html, cardId) {
     if (!el) return;
     const preservedRz = [];
@@ -678,7 +665,6 @@
     return true;
   }
 
-  /** 经典 Squarified Treemap 布局（支持自定义间隙 gapPx） */
   function squarifyLayout(nodes, rx, ry, rw, rh, gapPx = 1) {
     const out = [];
     const valid = nodes.filter(n => (Number(n.tokens ?? n.weight) || 0) > 0).map(n => ({ ...n, _val: Number(n.tokens ?? n.weight) || 0 }));
@@ -746,7 +732,6 @@
     return out;
   }
 
-  /** 将纵向滚动表格精确吸附至最后一个完整可见行的底边，杜绝半行削字 */
   function alignScrollTablesToWholeRows(rootEl) {
     if (!rootEl) return;
     const tbs = rootEl.querySelectorAll('.tb');
@@ -775,7 +760,6 @@
     });
   }
 
-  /** 滑动底块胶囊指示器定位 */
   function placeSlidingInd(wrapEl, indSel, immediate) {
     if (!wrapEl) return;
     const ind = wrapEl.querySelector(indSel);
@@ -792,7 +776,6 @@
     }
   }
 
-  /** 全局共享悬浮提示卡（自动挂在所属 Root / body，不污染宿主样式） */
   function ensureTipEl(ownerEl) {
     const rootNode = ownerEl && ownerEl.getRootNode ? ownerEl.getRootNode() : document;
     const host = rootNode && rootNode.body ? rootNode.body : (rootNode instanceof ShadowRoot ? rootNode : document.body);
@@ -829,7 +812,6 @@
     tip.hidden = true;
   }
 
-  /* ==================== 3. CARD 07 · 上下文解剖（重中之重） ==================== */
   const C07_CATS = [
     { key: 'system', res: true },
     { key: 'tools', res: true },
@@ -848,14 +830,6 @@
     return String(name || '').replace(/\/SKILL\.md$/i, '').replace(/\.md$/i, '').replace(/\.test\.js$/i, '.test');
   }
 
-  /**
-   * 严格最小像素面积聚合阈值算法（彻底杜绝真机高密度 55+ skills/tools 苍蝇屎小框）
-   * @param {Array} entries - 降序排列的条目列表（均含 tokens 字段）
-   * @param {number} areaW - 目标区域像素宽
-   * @param {number} areaH - 目标区域像素高
-   * @param {string} catKey - 所属分类 key
-   * @param {object} opts - { minAreaPx, maxVisible, tx, depthTag, parentUid }
-   */
   function compactTreemapEntries(entries, areaW, areaH, catKey, opts) {
     const list = (entries || []).filter(e => (Number(e.tokens) || 0) > 0).slice().sort((a, b) => b.tokens - a.tokens);
     if (!list.length) return [];
@@ -916,7 +890,6 @@
     return kept;
   }
 
-  /** 为单项生成结构化构成子块（用于 2 级条目内部下钻） */
   function buildC07SubBlocks(node) {
     if (Array.isArray(node.subBlocks) && node.subBlocks.length) return node.subBlocks;
     const tok = Math.max(1, Number(node.tokens) || 1);
@@ -948,14 +921,12 @@
     });
   }
 
-  /** 将客户端真实 liveData（ledger 或简化对象）归一化为 07 卡统一数据结构 D */
   function normalizeLiveData07(liveData, tx) {
     const raw = liveData || {};
     const cs = raw.contextStructure || raw.breakdown || {};
     const limit = Math.max(16000, Number(raw.contextLimit || raw.contextBudget || cs.limit || 200000));
     const est = Boolean(cs.isEstimated || raw.isEstimated || raw.source === 'local_estimate');
 
-    // 解析 8 分类值
     const catMap = {};
     if (Array.isArray(cs.items) && cs.items.length) {
       cs.items.forEach(it => {
@@ -969,11 +940,9 @@
       });
     }
 
-    // 注入项与增长来源
     const rawInj = Array.isArray(cs.injectedItems) ? cs.injectedItems : (Array.isArray(raw.injectedItems) ? raw.injectedItems : (Array.isArray(raw.inj) ? raw.inj : []));
     const rawGrowth = Array.isArray(cs.growthTop) ? cs.growthTop : (Array.isArray(raw.growth) ? raw.growth : (Array.isArray(raw.growthSources) ? raw.growthSources : []));
 
-    // 若未给明确 catMap 但给了 rawInj / rawGrowth，自动反推汇总
     if (sumArr(Object.values(catMap)) <= 0 && (rawInj.length || rawGrowth.length)) {
       rawInj.forEach(x => {
         const ck = C07_CAT_MAP[x.category] ? x.category : (x.kind === 'mcpTools' || x.kind === 'mcpInstructions' ? 'tools' : (x.kind === 'memoryFiles' ? 'rules' : (x.kind === 'system' ? 'system' : 'skills')));
@@ -989,7 +958,6 @@
     const used = Math.max(0, Math.round(Number(raw.contextUsed ?? raw.used ?? catSum)));
     const usedEff = used > 0 ? Math.max(used, catSum) : 0;
 
-    // 若 used > 0 但 catSum === 0，做保守均匀回退，防止空白
     if (usedEff > 0 && catSum === 0) {
       const weights = { system: 0.10, tools: 0.16, rules: 0.08, skills: 0.16, dialogue: 0.14, toolResults: 0.16, files: 0.12, thinking: 0.08 };
       let acc = 0;
@@ -1016,7 +984,6 @@
     const dynamicTokens = sumArr(items.filter(x => !x.res).map(x => x.val));
     const finalUsed = Math.max(usedEff, residentTokens + dynamicTokens);
 
-    // 整理常驻条目节点与动态增长节点
     const inj = rawInj.map((x, idx) => {
       const ck = C07_CAT_MAP[x.category] ? x.category : (x.kind === 'mcpTools' || x.kind === 'mcpInstructions' ? 'tools' : (x.kind === 'memoryFiles' ? 'rules' : (x.kind === 'system' ? 'system' : 'skills')));
       return {
@@ -1047,7 +1014,6 @@
       };
     });
 
-    // 为所有分类构建完整实体列表与线性偏移 k0..k1
     const allResNodes = [];
     const allDynNodes = [];
     const segs = [];
@@ -1173,7 +1139,6 @@
     const heavy = residentTokens >= 30000 && (sw >= 18 || (finalUsed >= 45000 && su >= 40));
     const topRes = allResNodes.slice().sort((a, b) => b.tokens - a.tokens).slice(0, 3);
 
-    // 桑基 5 大来源聚合
     const srcDefs = [
       { key: 'kernel', name: '内核系统', sh: '内核', group: 'res', colorCat: 'system', matchRes: x => x.cat === 'system' },
       { key: 'userGlobal', name: '用户全局规则与技能', sh: '全局规则', group: 'res', colorCat: 'skills', matchRes: x => (x.cat === 'rules' || x.cat === 'skills') && x.scope !== 'workspace' },
@@ -1749,7 +1714,6 @@
       return `<table class="fsp-tbl" data-fsp-tbl="src_i">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
     }
 
-    /* ----- 07 卡主 Canvas 几何与绘制（空间格 / 分段条 / 流向图 / 占比环） ----- */
     function drawTreemapView(cv, t, w, h) {
       const D = state.D, P = c07PaletteOf(el, state.theme);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
@@ -1774,7 +1738,6 @@
       let aggregatedBuckets = 0;
       let minBoxAreaPx = Infinity;
 
-      // 构建分类内嵌套子块（强制经过最小像素面积聚合阈值，0 苍蝇屎小框）
       const buildNestedCats = (catItems, bx, by, bw0, bh0) => {
         const catNodes = catItems.filter(it => it.val > 0).map(it => {
           const entries = D.catEntries[it.key] || [];
@@ -1840,7 +1803,6 @@
             tx,
             depthTag: `d${view.depth}`
           });
-          // 二次物理尺寸门禁：保证下钻后每个独立块至少宽 76px、高 40px，杜绝裸数字小格
           let laid = squarifyLayout(compacted, padX, tmY, pw, tmH, 1.5);
           const tinySingles = laid.filter(b => !b.isAggBucket && (b.w < 76 || b.h < 40));
           if (tinySingles.length > 0 && compacted.length > 2) {
@@ -1884,7 +1846,6 @@
       cv._treemapStats = { totalRenderedSubBoxes, aggregatedBuckets, minBoxAreaPx: Number.isFinite(minBoxAreaPx) ? Math.round(minBoxAreaPx) : 0, depth: view.depth };
       state.mg = G;
 
-      // 绘制：顶部 97% 分段进度条 + 两大圆角分区容器 + 垫式嵌套圆角色块
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -2075,7 +2036,6 @@
       const resW = Math.max(4, Math.round(pw * (D.residentTokens / D.limit)));
       const dynW = Math.max(4, Math.round(pw * (D.dynamicTokens / D.limit)));
       const usedW = Math.min(pw, resW + dynW), freeW = Math.max(0, pw - usedW);
-      // 第 1 层
       rrect(ctx, padX + 0.5, l1Y + 0.5, Math.max(2, resW - 1), l1H - 1, 4); ctx.fillStyle = P.barResFill; ctx.fill(); ctx.strokeStyle = P.line2; ctx.stroke();
       ctx.fillStyle = P.t2; ctx.fillRect(padX + 1, l1Y + 4, 2, Math.max(2, l1H - 8));
       ctx.font = `450 10px ${P.bodyFont}`;
@@ -2096,7 +2056,6 @@
       }
       ctx.save(); ctx.strokeStyle = P.bad; ctx.setLineDash([3, 2]); ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(Math.round(threshX) + 0.5, l1Y - 1); ctx.lineTo(Math.round(threshX) + 0.5, l1Y + l1H + 1); ctx.stroke(); ctx.restore();
 
-      // 第 2 层 8 分类
       const gGap = 5, usableW = pw - gGap;
       const rTotW = Math.max(24, Math.round(usableW * (D.residentTokens / Math.max(1, D.used))));
       const dTotW = Math.max(24, usableW - rTotW);
@@ -2125,7 +2084,6 @@
         ctx.restore();
       });
 
-      // 第 3 层 Top 12 实体
       const src3 = activeCat ? (D.catEntries[activeCat] || []).slice(0, 12) : D.flameTop;
       const tot3 = Math.max(1, sumArr(src3.map(x => x.tokens)));
       let cx3 = padX;
@@ -2326,7 +2284,6 @@
         } else if (t === 'L' || t === 'M') {
           html += `<div class="bd"><div class="pane fsp-pane"><div class="tb"><div class="sec">${esc(tx('c07.tbl.growth', '增长来源排行'))}<span>${gSub}</span></div>${tblGrowthHTML(t)}<div class="hr"></div><div class="sec">${esc(tx('c07.tbl.inj', '受控注入项'))}<span>${iSub}</span></div>${tblInjHTML(t)}</div></div></div>`;
         } else {
-          // 宽屏 / XL / FS 始终呈现原装三栏发丝线台账 .fsp-split3
           html += `<div class="bd fsp-split3">
             <div class="pane fsp-pane cat3"><div class="phdr">${esc(tx('c07.tbl.cat', '8 分类汇总'))}<span>${esc(tx('c07.resident', '常驻底座'))} + ${esc(tx('c07.dynamic', '动态会话'))}</span></div><div class="tb">${tblCatHTML()}</div></div>
             <div class="pane fsp-pane g3"><div class="phdr">${esc(tx('c07.tbl.growth', '增长来源排行'))}<span>${gSub}</span></div><div class="tb">${tblGrowthHTML(t)}</div></div>
@@ -2425,7 +2382,6 @@
         const px = (e.clientX - r.left) * (state.mg.W / Math.max(1, r.width));
         const py = (e.clientY - r.top) * (state.mg.H / Math.max(1, r.height));
         if (state.mg.kind === 'treemap') {
-          // 优先检查是否点击聚合块或子块
           for (let i = state.mg.rects.length - 1; i >= 0; i--) {
             const b = state.mg.rects[i];
             if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
@@ -2517,7 +2473,6 @@
     };
   }
 
-  /* ==================== 4. CARD 09 · 文件雷达 (4 视图 + 安全代码预览) ==================== */
   const C09_VIZ_ORDER = ['tree', 'treemap', 'bars', 'matrix'];
   const C09_ICO = {
     refresh: '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65"/><path d="M13.5 2.7v2.9h-2.9"/></svg>',
@@ -2904,7 +2859,6 @@
       const rows = t === 'FS' ? 10 : (t === 'XL' || t === 'M' || t === 'L' ? 7 : 5);
       const top0 = 5, bot = H - (t === 'FS' || t === 'XL' ? 16 : 5), plotH = Math.max(18, bot - top0);
 
-      // 右侧 W/R/S 汇总栏
       const rxStart = W - RW;
       ctx.strokeStyle = g('--line'); ctx.beginPath(); ctx.moveTo(rxStart + 0.5, 4); ctx.lineTo(rxStart + 0.5, H - 4); ctx.stroke();
       const sumIt = [{ k: 'W', v: state.D.totals.w, c: g('--c-write') }, { k: 'R', v: state.D.totals.r, c: g('--c-read') }, { k: 'S', v: state.D.totals.s, c: g('--c-search') }];
@@ -3253,7 +3207,6 @@
     };
   }
 
-  /* ==================== 5. CARD 10 · 命令审计 (锁定 P1 钴蓝翡翠) ==================== */
   const C10_VIZ_ORDER = ['gantt', 'stream', 'butterfly', 'treemap', 'bars'];
   const C10_P1 = {
     dark: { exec: '#3B87E8', review: '#D49B38', reviewText: '#D49B38', ok: '#2FBF71', okText: '#2FBF71', bad: '#E5534B', badText: '#E5534B', bgc: '#6F7C91', cardBg: '#151517', surface2: '#1A1B1F', grid: 'rgba(255,255,255,0.065)', gridSoft: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.11)', axisText: '#6F7079', text1: '#ECECEF', text2: '#A6A7AE', text3: '#6F7079', ink: '#ECECEF', unkFill: 'rgba(212,155,56,0.20)', unkStroke: '#D49B38', badSoft: 'rgba(229,83,75,0.12)', okSoft: 'rgba(47,191,113,0.12)', execSoft: 'rgba(59,135,232,0.14)', bgcSoft: 'rgba(111,124,145,0.14)', reviewSoft: 'rgba(212,155,56,0.12)' },
@@ -3483,7 +3436,6 @@
           }
         }
 
-        // 自适应均分铺满绘图区，避免柱数较少时缩在中央留下左右大片空洞
         const rawSlot = plotW / Math.max(1, visCmds.length);
         const sp = isMini ? Math.max(4, Math.min(8, Math.floor(rawSlot))) : Math.max(minSp, Math.min(68, rawSlot));
         lastSp = sp;
@@ -3520,7 +3472,6 @@
             if (c.status === 'failed') { ctx.fillStyle = pal.bad; ctx.fillRect(x - 0.5, topY - 2, barW + 1, 2.5); }
             else if (c.status === 'completed' && bh - revH >= 5) { ctx.fillStyle = pal.ok; ctx.fillRect(x, topY, barW, 2); }
           }
-          // 最高柱正上方绘制清晰数值标（确保不顶边）
           if (!isMini && H >= 74 && i === peakIdx && eff > 0.01) {
             ctx.font = `450 9.5px ${SANS_FF}`;
             ctx.fillStyle = c.status === 'failed' ? pal.badText : pal.exec;
@@ -3824,7 +3775,6 @@
     };
   }
 
-  /* ==================== 6. CARD 12 · 技术信息与诊断详情抽屉 ==================== */
   const C12_VIZ_ORDER = ['classic', 'digest', 'hybrid', 'pipeline', 'triage'];
   const C12_PATHS = {
     refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
@@ -4447,7 +4397,6 @@
     };
   }
 
-  /* ==================== 7. 全局挂载与 CommonJS 导出 ==================== */
   const ProtoPackC = {
     version: '1.0.0',
     PROTO_C_I18N,

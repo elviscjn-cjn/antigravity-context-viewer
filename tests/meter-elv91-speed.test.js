@@ -194,7 +194,6 @@ test('1: 原截图长等待案例独立复算与木桶规则回归（TTFT 138.65
     outputTokens: 433
   }, 'zh-CN');
 
-  // 独立计算精确核对：E = 11.6 (F 级), TTFT 占比 97.6%
   assert.equal(res.efficiency.available, true);
   assert.equal(res.efficiency.score, 11.6);
   assert.equal(res.efficiency.grade, 'F');
@@ -210,7 +209,6 @@ test('1: 原截图长等待案例独立复算与木桶规则回归（TTFT 138.65
   assert.equal(res.stability.isStable, false);
   assert.doesNotMatch(res.subLabel, /输出平稳/);
 
-  // 流式阶段正在进行时同样不得给纯好评，主标题为 漫长煎熬 · 后续极快 且警示红 #EF4444
   const streamingRes = core.evaluateGenerationExperience({
     phase: 'streaming',
     ttftSec: 138.65,
@@ -224,7 +222,6 @@ test('1: 原截图长等待案例独立复算与木桶规则回归（TTFT 138.65
 });
 
 test('2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时长 3600s, E 小数边界）', () => {
-  // 纯流式 7 档左闭右开边界
   assert.equal(core.classifyStreamSpeedTier(0.6).title, '基本停滞');
   assert.equal(core.classifyStreamSpeedTier(0.6).color, '#DC2626');
   assert.match(core.classifyStreamSpeedTier(0.6).comment, /Claude.*Codex.*豆包/);
@@ -241,7 +238,6 @@ test('2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时�
   assert.equal(core.classifyStreamSpeedTier(300.0).title, '瞬时爆发');
   assert.equal(core.classifyStreamSpeedTier(315.2).color, '#8B5CF6');
 
-  // TTFT 7 档及恰好 600s 归世纪等待
   assert.equal(core.classifyTtftTier(0.9).title, '秒回响应');
   assert.equal(core.classifyTtftTier(1.0).title, '正常等待');
   assert.equal(core.classifyTtftTier(10.0).title, '思考较久');
@@ -251,7 +247,6 @@ test('2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时�
   assert.equal(core.classifyTtftTier(600.0).title, '世纪等待');
   assert.equal(core.classifyTtftTier(600.0).color, '#DC2626');
 
-  // 总耗时 7 档及恰好 3600s 归跨时鏖战
   assert.equal(core.classifyDurationTier(4.9).title, '瞬时完成');
   assert.equal(core.classifyDurationTier(5.0).title, '常规耗时');
   assert.equal(core.classifyDurationTier(30.0).title, '深度处理');
@@ -260,7 +255,6 @@ test('2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时�
   assert.equal(core.classifyDurationTier(1800.0).title, '超长耐久');
   assert.equal(core.classifyDurationTier(3600.0).title, '跨时鏖战');
 
-  // E 小数连续值边界 [90,100], [75,90), [60,75), [40,60), [20,40), [0,20)
   assert.equal(core.classifyEfficiencyGrade(90.0).grade, 'S');
   assert.equal(core.classifyEfficiencyGrade(89.9).grade, 'A');
   assert.equal(core.classifyEfficiencyGrade(75.0).grade, 'A');
@@ -281,7 +275,6 @@ test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场�
   assert.equal(core.formatHumanDuration(4200, 'zh-CN'), '1 小时 10 分');
   assert.equal(core.formatHumanDuration(4200, 'en'), '1h 10m');
 
-  // 仍在等待首字 360 秒 (6 分钟)：5-10 分钟档深红 #DC2626，按真实时长表达绝不误说快十分钟
   const wait360 = core.evaluateGenerationExperience({ phase: 'waiting', elapsedSec: 360 }, 'zh-CN');
   assert.equal(wait360.badge.color, '#DC2626');
   assert.equal(wait360.shortTitle, '极度漫长');
@@ -289,18 +282,15 @@ test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场�
   assert.doesNotMatch(wait360.comment, /快十分钟/);
   assert.equal(wait360.subLabel, '首字未达 · 计时中');
 
-  // 不足 10s 等待为中性灰 #9CA3AF
   const wait4 = core.evaluateGenerationExperience({ phase: 'waiting', elapsedSec: 4.2 }, 'zh-CN');
   assert.equal(wait4.badge.color, '#9CA3AF');
   assert.equal(wait4.shortTitle, '等待首字');
 
-  // TTFT 0.8s, 流速 5.0 tok/s
   const slowStream = core.evaluateGenerationExperience({ phase: 'streaming', ttftSec: 0.8, streamingSec: 12, streamSpeed: 5.0, outputTokens: 60 }, 'zh-CN');
   assert.equal(slowStream.badge.color, '#EF4444');
   assert.equal(slowStream.shortTitle, '濒临卡死');
   assert.match(slowStream.comment, /慢得批爆/);
 
-  // TTFT 0.9s, 流速 80.0 tok/s 且具备 16 块均匀间隔采样 -> 允许显示输出平稳
   const smoothEven = core.evaluateGenerationExperience({
     phase: 'streaming',
     ttftSec: 0.9,
@@ -315,7 +305,6 @@ test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场�
   assert.equal(smoothEven.stability.isStable, true);
   assert.match(smoothEven.subLabel, /输出平稳/);
 
-  // 若仅有 chunkCount >= 15 但无真实间隔数组或方差过大 -> 严禁标输出平稳
   const noVarianceEvidence = core.computeStreamStability({ chunkCount: 25, streamingSec: 5.0 });
   assert.equal(noVarianceEvidence.isStable, false);
   assert.equal(noVarianceEvidence.reason, 'missing_interval_evidence');
@@ -328,7 +317,6 @@ test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场�
   assert.equal(jitteryStream.isStable, false);
   assert.equal(jitteryStream.reason, 'high_variance');
 
-  // 重型任务宽容系数核对（50K outputTokens, 45 tok/s, 3600s, 有无 inputTokens 均独立算分，高于 F 级）
   const heavyScoreNoIn = core.calculateExperienceScore({ outputTokens: 50000, ttftSec: 10, streamSpeed: 45, totalDurationSec: 3600 });
   const heavyScoreWithIn = core.calculateExperienceScore({ outputTokens: 50000, totalInputTokens: 60000, ttftSec: 10, streamSpeed: 45, totalDurationSec: 3600 });
   assert.equal(heavyScoreNoIn.score, 59);
@@ -336,7 +324,6 @@ test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场�
 });
 
 test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分、样本少分开且英文不混中文）', () => {
-  // ttft === duration（streamingSec === 0）且无 streamSpeed：不得除以 0.01 造假高速
   const zeroStreamDur = core.evaluateGenerationExperience({
     phase: 'final',
     ttftSec: 25.0,
@@ -347,7 +334,6 @@ test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分�
   assert.equal(zeroStreamDur.efficiency.available, false);
   assert.equal(zeroStreamDur.efficiency.skippedReason, 'missing_metrics');
 
-  // 样本过少仅条件一成立（如仅 outputTokens=8 < 15 但 streamingSec=3.0 >= 0.5）：文案只陈述字数少
   const sparseTokensOnly = core.evaluateGenerationExperience({
     phase: 'final',
     ttftSec: 0.5,
@@ -360,7 +346,6 @@ test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分�
   assert.match(sparseTokensOnly.comment, /仅输出 8 tokens/);
   assert.doesNotMatch(sparseTokensOnly.comment, /耗时极短/);
 
-  // 双条件成立跳过 E 评分
   const sparseScore = core.calculateExperienceScore({
     outputTokens: 10,
     ttftSec: 0.4,
@@ -371,12 +356,10 @@ test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分�
   assert.equal(sparseScore.available, false);
   assert.equal(sparseScore.skippedReason, 'insufficient_sample');
 
-  // 取消与失败不计算速度或评分
   const canc = core.evaluateGenerationExperience({ phase: 'canceled', ttftSec: 4.5 }, 'en');
   assert.equal(canc.efficiency.available, false);
   assert.doesNotMatch(canc.shortTitle + canc.comment + canc.subLabel, /[\u4e00-\u9fa5]/, '英文模式绝不得夹带中文');
 
-  // 英文模式所有状态严格纯英文
   for (const input of [
     { phase: 'waiting', elapsedSec: 360 },
     { phase: 'streaming', ttftSec: 138.65, streamingSec: 3.34, totalDurationSec: 141.99, streamSpeed: 129.6, outputTokens: 433 },
@@ -391,7 +374,6 @@ test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分�
 test('5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 E 评分及规则版本号接入', async () => {
   const h = createSpeedUiHarness();
   try {
-    // 1. 阶段一等待：动态变色及闪电同步（测试沙箱模拟等待状态）
     h.api.setSpeedEvaluationForTest({ phase: 'waiting', elapsedSec: 360 });
     let sp = h.api.getSpeedPanelStateForTest();
     assert.equal(sp.badgeColor, '#DC2626');
@@ -400,7 +382,6 @@ test('5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 
     assert.match(sp.badgeText, /极度漫长/);
     assert.match(sp.subLabel, /首字未达/);
 
-    // 2. 阶段三完成：原截图场景 E=11.6 F 级 + 展开拆解核对规则版本
     h.api.setSpeedEvaluationForTest({
       phase: 'final',
       ttftSec: 138.65,
@@ -422,7 +403,6 @@ test('5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 
     assert.ok(gridChildren.some(c => /综合效率评分/.test(c.children[0].textContent)));
     assert.ok(gridChildren.every(c => !/elv91-v1|ELV-91/i.test(c.children[0].textContent)), '用户可见面板不得暴露内部规则编号或 Linear 编号');
 
-    // 3. 同一记录同步进入最新调用卡片与时间线且字段统一（清除 override）
     h.api.setSpeedEvaluationForTest(null, { openBreakdown: false });
     h.api.setSessionCallsForTest([{
       callId: 'elv91-call-1',
@@ -440,7 +420,6 @@ test('5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 
 
     const cardScore = h.elements.get('latest-call-score-inline');
     assert.equal(cardScore.hidden, false);
-    // 此处传入了 inputTokens: 1000（参与 N_work 体量加权），独立计算结果精确为 13.4 分 · F
     assert.match(cardScore.textContent, /13\.4分 · F/);
 
     await h.api.setPanelLanguage('en', { persist: false });
@@ -465,13 +444,11 @@ test('6: 等待期定时轻量刷新与会话切换不触发全量历史扫描',
     const initialScans = scanCount;
     const initialHistoryScans = historyScanCount;
 
-    // 模拟等待期连续更新，不应触发额外历史/全量扫描
     for (const elapsedSec of [2.0, 12.3, 35.0, 70.0, 320.0]) {
       h.api.setSpeedEvaluationForTest({ phase: 'waiting', elapsedSec });
     }
     h.api.setSpeedEvaluationForTest(null);
 
-    // 模拟切换当前会话数据并触发路由刷新，仅更新当前会话视图，不触发全量 token 历史重扫
     h.sandbox.location.pathname = '/c/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
     h.api.setSessionCallsForTest([{
       callId: 'c-switch-1',
@@ -553,7 +530,6 @@ test('7: 短窗口样本统一显示短样本（349 tok / 4.19s / 3.89s / 0.30s 
 });
 
 test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未知处理、假轮询平稳拒绝及 5h/7d 确定性主窗口选择', () => {
-  // 1. 防止 Gemini 4 Hydrogen (High) (High) 重复档位
   const splitRes = core.splitModelDisplayAndEffort('Gemini 4 Hydrogen (High) (High)', 'High');
   assert.equal(splitRes.baseLabel, 'Gemini 4 Hydrogen');
   assert.equal(splitRes.effort, 'High');
@@ -578,7 +554,6 @@ test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未
   assert.equal(recMapped.stableModelId, 'gemini-4-hydrogen-high');
   assert.equal(recMapped.isRoutedModelVerified, true);
 
-  // 未映射占位符不得当作已路由真实模型，UI 显示未知
   const recUnmapped = core.normalizeSessionCallRecord({
     callId: 'call-m525-unmapped',
     model: 'MODEL_PLACEHOLDER_M525',
@@ -591,7 +566,6 @@ test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未
   assert.equal(recUnmapped.isRoutedModelVerified, false);
   assert.equal(recUnmapped.modelLabel, null);
 
-  // 2. 合成轮询间隔不得判为平稳
   const synthPoll = core.computeStreamStability({
     chunkCount: 20,
     streamingSec: 5.0,
@@ -602,7 +576,6 @@ test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未
   assert.equal(synthPoll.isStable, false);
   assert.equal(synthPoll.reason, 'synthetic_poll_unsupported');
 
-  // 3. 5h/7d 确定性主窗口选择（同余量优先 5h，较紧缩窗口优先）
   const tieSel = core.selectPrimaryQuotaBucket([
     { bucketId: 'b7d', windowKey: 'weekly', windowShort: '7d', remainingFraction: 0.8 },
     { bucketId: 'b5h', windowKey: '5h', windowShort: '5h', remainingFraction: 0.8 }
@@ -619,7 +592,6 @@ test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未
 });
 
 test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及卡片双指标并行展示', async () => {
-  // 1. summarizeSessionSpeed 累计输出 / 累计流式耗时优先（过滤未完成/估算/合成样本，缺失流式耗时回退整体耗时）
   const mixedSummary = core.summarizeSessionSpeed([
     { callId: 'c1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 3.0 },
     { callId: 'c2', status: 'final', outputTokens: 600, streamingSec: 4.0, streamingTps: 150, durationSec: 5.0 },
@@ -629,13 +601,11 @@ test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及�
   assert.equal(mixedSummary.count, 2);
   assert.equal(mixedSummary.streamCount, 2);
   assert.equal(mixedSummary.totalOutputTokens, 800);
-  // 800 / (2.0 + 4.0) = 133.3 tok/s; 整体 800 / (3.0 + 5.0) = 100.0 tok/s
   assert.equal(mixedSummary.avgStreamTps, 133.3);
   assert.equal(mixedSummary.avgOverallTps, 100);
   assert.equal(mixedSummary.avgTps, 133.3);
   assert.equal(mixedSummary.isFallback, false);
 
-  // 缺失流式耗时时回退整体平均
   const overallOnly = core.summarizeSessionSpeed([
     { callId: 'o1', status: 'final', outputTokens: 100, durationSec: 2.0 },
     { callId: 'o2', status: 'final', outputTokens: 300, durationSec: 2.0 }
@@ -644,10 +614,8 @@ test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及�
   assert.equal(overallOnly.avgOverallTps, 100);
   assert.equal(overallOnly.avgTps, 100);
 
-  // 短样本 fallback 不得在无会话历史时伪造均速
   assert.equal(core.summarizeSessionSpeed([], { isSampleSparse: true, streamSpeed: 999 }), null);
 
-  // 2. UI 集成：顶栏显示会话均速，功能栏同时保留最新纯流式速度与平均生成速度
   const h = createSpeedUiHarness();
   try {
     h.api.setSessionCallsForTest([
@@ -691,7 +659,6 @@ test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及�
     h.elements.get('btn-ctx-timing-diag-toggle').click();
 
     const sp = h.api.getSpeedPanelStateForTest();
-    // 顶栏显示会话均速 (133.3 tok/s)，功能栏分别展示均速 (133.3 tok/s) 与最新流式速度 (150 tok/s)
     assert.equal(h.elements.get('speed-amount').textContent, '133.3 tok/s');
     assert.equal(h.elements.get('overflow-speed-val').textContent, '133.3 tok/s');
     assert.equal(sp.speedAvgVal, '133.3 tok/s');
@@ -701,7 +668,6 @@ test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及�
     const breakdownRows = h.elements.get('speed-breakdown-grid').children.map(c => `${c.children[0].textContent}=>${c.children[1].textContent}`);
     assert.ok(breakdownRows.some(r => /当前会话平均速度=>133\.3 tok\/s/.test(r)));
 
-    // 切换英文时标题与文案不包含中文
     await h.api.setPanelLanguage('en', { persist: false });
     assert.doesNotMatch(h.elements.get('badge-speed').title, /[\u4e00-\u9fff]/);
     assert.doesNotMatch(h.elements.get('speed-avg-val').title, /[\u4e00-\u9fff]/);
@@ -711,7 +677,6 @@ test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及�
 });
 
 test('Issue #56 & 短样本: 远程对话明确提示无法测速并停转圈，短窗口样本不误算高速', async () => {
-  // 1. core 远程对话分支
   const remoteZh = core.evaluateGenerationExperience({ isRemote: true }, 'zh-CN');
   assert.equal(remoteZh.phase, 'remote_unavailable');
   assert.equal(remoteZh.shortTitle, '远程对话无法测速');
@@ -720,7 +685,6 @@ test('Issue #56 & 短样本: 远程对话明确提示无法测速并停转圈，
   assert.equal(remoteEn.phase, 'remote_unavailable');
   assert.match(remoteEn.comment, /Remote\/cloud conversation/);
 
-  // 2. 渲染器遇到 isRemote 或 remote_unavailable 时停止等待沙漏并展示远程提示
   const h = createSpeedUiHarness();
   try {
     h.api.setContextLatestForTest({
@@ -735,7 +699,6 @@ test('Issue #56 & 短样本: 远程对话明确提示无法测速并停转圈，
     h.api.dispose();
   }
 
-  // 3. 短窗口样本（streamingSec < 0.5）保护验证
   const sparse = core.evaluateGenerationExperience({
     status: 'final',
     ttftSec: 1.0,
@@ -753,7 +716,6 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
   const fspSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/full-session-panel.js'), 'utf8');
   assert.match(fspSrc, /timing-speed/, '完整面板必须承载耗时与速度卡片 timing-speed');
 
-  // 1. requestedModel 全链路：MODEL_PLACEHOLDER_* 映射 + 回退路由差异保留
   const cfgList = [
     { modelOrAlias: { model: 'MODEL_PLACEHOLDER_M525' }, modelId: 'gemini-4-hydrogen-tiered-high', label: 'Gemini 4 Hydrogen (High)' },
     { modelOrAlias: { model: 'MODEL_PLACEHOLDER_M667' }, modelId: 'gemini-4-carbon', label: 'Orchestrator (Carbon)' }
@@ -776,7 +738,6 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
   assert.equal(fallbackCall.streamingSec, 0.15);
   assert.equal(fallbackCall.streamingTps, 126.7, '解除 <0.2s 截断并保留 0.1 tok/s 精度 (19 / 0.15 = 126.7)');
 
-  // 2. 无有效流式/非流式/缺耗时不可计算原因与小数精度验证
   const shortRow = core.resolveRequestRowSpeed({ outputTokens: 19, streamingSec: 0.15, durationSec: 1.3845, status: 'final' });
   assert.equal(shortRow.calculable, true);
   assert.equal(shortRow.speed, 126.7);
@@ -794,7 +755,6 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
   assert.equal(missingDurRow.calculable, false);
   assert.equal(missingDurRow.reasonCode, 'missing_duration');
 
-  // 3. 排队 -> 调度 -> 首字 3 阶段 TTFT 与取消/编辑归零
   const h = createSpeedUiHarness();
   try {
     const routeCid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -804,12 +764,10 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
     assert.equal(h.api.getSpeedPanelStateForTest().lastEval.phase, 'queued');
     assert.equal(h.elements.get('speed-ttft').textContent, '—');
 
-    // 排队期间取消或编辑：彻底清零无残留
     assert.equal(h.api.cancelOrEditQueuedRequestForTest('user_edit'), true);
     assert.equal(h.api.getPendingRequestStateForTest(), null);
     assert.equal(h.api.getSpeedPanelStateForTest().lastEval.phase, 'idle');
 
-    // 排队 -> 调度 -> 拿到真实行速度
     h.api.startPendingRequestForTest(routeCid, { queued: true, nowMs: 200000 });
     assert.equal(h.api.promoteQueuedRequestForTest(routeCid, 205000), true);
     const dispState = h.api.getPendingRequestStateForTest();
@@ -817,7 +775,6 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
     assert.equal(dispState.dispatchedAtMs, 205000);
     assert.equal(h.api.getSpeedPanelStateForTest().lastEval.phase, 'waiting');
 
-    // 短耗时高精度单行渲染 + 非可计算原因提示
     const shortSpdUi = h.api.resolveReqSpeedDisplayForTest({ outputTokens: 19, streamingSec: 0.15, durationSec: 1.3845, status: 'final' });
     assert.equal(shortSpdUi.text, '126.7 token/秒');
     assert.match(shortSpdUi.tooltip, /短流式窗口 0\.15 秒/);
@@ -830,7 +787,6 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
 });
 
 test('PR #130 & #114: 纯流式 vs 端到端统计口径对齐 (totalStreamTokens 同样本分子分母、stream/streaming 兼容、请求表默认端到端)', () => {
-  // 1. 混合样本：1 条含流式窗口 + 1 条仅含端到端耗时，totalStreamTokens 仅统计参与流式分母的同批样本
   const mixedSummary = core.summarizeSessionSpeed([
     { callId: 's1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 4.0 },
     { callId: 's2', status: 'final', outputTokens: 600, durationSec: 6.0 }
@@ -843,19 +799,16 @@ test('PR #130 & #114: 纯流式 vs 端到端统计口径对齐 (totalStreamToken
   assert.equal(mixedSummary.avgStreamTps, 100);
   assert.equal(mixedSummary.avgOverallTps, 80);
 
-  // 2. fallback 分支同样输出 totalStreamTokens
   const fbSummary = core.summarizeSessionSpeed([], { outputTokens: 300, streamingSec: 3.0, streamSpeed: 100, overallTps: 60, durationSec: 5.0 });
   assert.equal(fbSummary.totalStreamTokens, 300);
   assert.equal(fbSummary.avgStreamTps, 100);
   assert.equal(fbSummary.avgOverallTps, 60);
 
-  // 3. normalizeSpeedDisplayMode 兼容 'stream' 与旧偏好 'streaming'
   assert.equal(core.normalizeSpeedDisplayMode('stream'), 'stream');
   assert.equal(core.normalizeSpeedDisplayMode('streaming'), 'stream');
   assert.equal(core.normalizeSpeedDisplayMode('e2e'), 'e2e');
   assert.equal(core.normalizeSpeedDisplayMode('unknown'), 'stream');
 
-  // 4. resolveSpeedDisplayMetrics 与 pickCallDisplayTps
   const evalMock = { streamSpeed: 150, overallTps: 120 };
   const streamMetrics = core.resolveSpeedDisplayMetrics(mixedSummary, evalMock, 'streaming');
   assert.equal(streamMetrics.mode, 'stream');
@@ -876,7 +829,6 @@ test('PR #130 & #114: 纯流式 vs 端到端统计口径对齐 (totalStreamToken
   assert.equal(core.pickCallDisplayTps(sampleCall, 'streaming'), 150);
   assert.equal(core.pickCallDisplayTps(sampleCall, 'e2e'), 120);
 
-  // 5. 实时请求表行速度 (resolveRequestTableSpeed / resolveRequestRowSpeed mode:'e2e') 独立保持默认端到端 (e2e)
   const rowSpd = core.resolveRequestRowSpeed({ outputTokens: 200, streamingSec: 2.0, durationSec: 4.0, status: 'final' }, { mode: 'e2e' });
   assert.equal(rowSpd.source, 'e2e');
   assert.equal(rowSpd.endToEndTps, 50);
@@ -884,7 +836,6 @@ test('PR #130 & #114: 纯流式 vs 端到端统计口径对齐 (totalStreamToken
 });
 
 test('Issue #114: 速度显示口径切换 (纯流式 vs 端到端含首字)、分子分母对齐、持久化与原生设置集成', async () => {
-  // 1. Core: totalStreamTokens 与 resolveSpeedDisplayMetrics / pickCallDisplayTps
   const mixedSummary = core.summarizeSessionSpeed([
     { callId: 's1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 3.0 },
     { callId: 's2', status: 'final', outputTokens: 600, streamingSec: 4.0, streamingTps: 150, durationSec: 5.0 },
@@ -920,11 +871,10 @@ test('Issue #114: 速度显示口径切换 (纯流式 vs 端到端含首字)、�
   assert.equal(core.pickCallDisplayTps({ streamingTps: 150, tps: 120 }, 'e2e'), 120);
   assert.equal(core.pickCallDisplayTps({ tps: 95 }, 'stream'), 95);
 
-  // 2. Collector 持久化与非法值保护
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-speed-mode-'));
   try {
     const defSettings = collector.getPluginSettings({ targetDir: tmpDir });
-    assert.equal(defSettings.speedDisplayMode, 'streaming'); // 工作树统一词汇：streaming（PR #130 为 stream，采集端两者均接受）
+    assert.equal(defSettings.speedDisplayMode, 'streaming');
 
     const saveRes = collector.savePluginSettings({ speedDisplayMode: 'e2e' }, { targetDir: tmpDir });
     assert.equal(saveRes.ok, true);
@@ -994,7 +944,6 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
       }
     });
 
-    // 默认 stream 口径（旧顶栏 speed-amount / badge-speed 已随右上角胶囊下线，不再断言）
     assert.equal(h.api.getSpeedDisplayMode(), 'stream');
     assert.equal(h.elements.get('overflow-speed-val').textContent, '133.3 tok/s');
     assert.equal(h.elements.get('speed-avg-val').textContent, '133.3 tok/s');
@@ -1003,7 +952,6 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
     assert.equal(h.elements.get('speed-val-label').textContent, '本步纯流式');
     assert.match(h.tbMain.row.children[0].textContent, /150 tok\/s/);
 
-    // 切换为端到端口径 (e2e)
     h.api.setSpeedDisplayMode('e2e', { persist: true });
     assert.equal(h.api.getSpeedDisplayMode(), 'e2e');
     assert.equal(h.lStore.get('ag_speed_display_mode'), 'e2e');
@@ -1019,7 +967,6 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
     assert.match(h.tbMain.row.children[0].textContent, /120 tok\/s/);
     assert.match(h.elements.get('csb-speed-text').textContent, /120 tok\/s/);
 
-    // 切换英文：零中文字符且单位为 step(s)
     await h.api.setPanelLanguage('en', { persist: false });
     assert.equal(h.elements.get('speed-avg-label').textContent, 'Session E2E Avg');
     assert.equal(h.elements.get('speed-val-label').textContent, 'Step E2E');
@@ -1028,7 +975,6 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
     h.api.dispose();
   }
 
-  // 4. 冷启动从宿主配置恢复 speedDisplayMode = 'e2e'
   const hCold = createSpeedUiHarness({
     getSettings: async () => ({ ok: true, speedDisplayMode: 'e2e', uiPreferences: { speedDisplayMode: 'e2e' } })
   });
@@ -1040,7 +986,6 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
     hCold.api.dispose();
   }
 
-  // 5. 原生宿主设置页 (context-settings-ui.js) 分段开关渲染与点击回调
   const nsHtml = contextSettingsUi.buildNativeSettingsPageHtml();
   assert.match(nsHtml, /data-ag-ns-seg="speedDisplayMode"/);
   assert.match(nsHtml, /data-val="stream"/);
@@ -1099,8 +1044,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(core.MAX_REASONABLE_TPS, 1500);
   assert.equal(core.SPEED_ANOMALY_HOVER_HINT, '耗时过短，速度不可靠');
 
-  // 1) 复现 issue #166: outputTokens=1682, streamingSec=0.07（约 24028.6 / 24179 tok/s）
-  // 1a) 无 ttftSec（总耗时 0.07s）：端到端也 > 1500 -> 判异常显示「—」，悬停提示「耗时过短，速度不可靠」，日志记录四个原始值
   const anom = core.computeUnifiedDisplaySpeed({
     callId: 't7MO-issue166-lsQg',
     outputTokens: 1682,
@@ -1123,7 +1066,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(logs[0].streamingSec, 0.07);
   assert.equal(logs[0].durationSec, 0.07);
 
-  // 1b) 有 ttftSec=2.5（总耗时 2.57s）：streamingSec < 0.45 自动降级端到端 = 1682 / 2.57 ≈ 654.5 tok/s（<= 1500），不出现 >1500
   const degraded166 = core.computeUnifiedDisplaySpeed({
     callId: 't7MO-issue166-e2e-lsQg',
     outputTokens: 1682,
@@ -1139,7 +1081,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(degraded166.kindLabel, '端到端');
   assert.ok(degraded166.tps > 600 && degraded166.tps <= 1500);
 
-  // 2) streamingSec=0.2, ttft=1.0, outputTokens=200 -> 降级端到端 200 / 1.2 ≈ 166.7（约 167 tok/s）并标注「端到端」
   const shortDegrade = core.computeUnifiedDisplaySpeed({
     outputTokens: 200,
     ttftSec: 1.0,
@@ -1153,7 +1094,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(shortDegrade.tps, 167);
   assert.equal(shortDegrade.displayText, '167 tok/s');
 
-  // 2b) 端到端也算不出来时显示「—」
   const uncalc = core.computeUnifiedDisplaySpeed({
     outputTokens: 0,
     ttftSec: null,
@@ -1164,7 +1104,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(uncalc.isAnomaly, false);
   assert.equal(uncalc.displayText, '—');
 
-  // 3) 正常请求（streamingSec >= 0.45）在流式口径下与修改前完全一致
   const normal = core.computeUnifiedDisplaySpeed({
     outputTokens: 160,
     ttftSec: 1.0,
@@ -1179,7 +1118,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(normal.tps, 80);
   assert.equal(normal.displayText, '80 tok/s');
 
-  // 4) 历史平均速度与速度对比页排除异常样本：混入 1 条 24179 tok/s 异常样本后与不混入完全一致
   const nowTs = Date.now();
   const baseCalls = [
     { callId: 'ok-1', status: 'final', model: 'Gemini 4 Neon', modelExactId: 'gemini-4-neon', outputTokens: 200, ttftSec: 1.0, streamingSec: 2.0, durationSec: 3.0, streamingTps: 100, tps: 66.7, timestamp: nowTs - 60000 },
@@ -1210,7 +1148,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(cmpMixed[0].medianTps, cmpClean[0].medianTps);
   assert.equal(cmpMixed[0].medianStreamingTps, cmpClean[0].medianStreamingTps);
 
-  // 5) summarize() 与 evaluateGenerationExperience() 也不透出 > 1500 tok/s
   const evalAnom = core.evaluateGenerationExperience({
     phase: 'final',
     outputTokens: 1682,
@@ -1225,7 +1162,6 @@ test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、
   assert.equal(evalAnom.isSpeedAnomaly, true);
   assert.equal(evalAnom.speedAnomalyHint, '耗时过短，速度不可靠');
 
-  // 6) 渲染层测试：异常请求在顶栏/速度卡片/拆解卡片绝不出现 > 1500
   const h = createSpeedUiHarness();
   try {
     h.api.setSessionCallsForTest([anomalyCall]);

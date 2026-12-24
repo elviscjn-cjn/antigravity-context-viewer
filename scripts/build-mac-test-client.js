@@ -139,14 +139,11 @@ async function build(options = {}) {
       }
     }
     set(key, hash(file));
-    // 注意：不能修改 CFBundleName，否则 Electron 会去 Contents/Frameworks/ 找 "<CFBundleName> Helper.app" 而启动崩溃
     set('CFBundleDisplayName', 'Antigravity (Context Viewer)');
     set('CFBundleIdentifier', 'local.contextviewer.app');
-    // 声明本地网络用途，避免 macOS 15+ 静默拦截局域网代理（如 192.168.x.x）与局域网外部模型端点
     set('NSLocalNetworkUsageDescription', 'Antigravity (Context Viewer) needs local network access to connect to LAN proxy servers and local/LAN model endpoints.');
     const signIdentity = options.signIdentity || detectSigningIdentity();
     if (signIdentity !== '-') {
-      // macOS 15+ 对 ad-hoc 签名会静默拒绝本地网络权限且不弹窗；使用本地代码签名证书可正常触发并持久化本地网络授权
       run('codesign', ['--force', '--sign', signIdentity, '--preserve-metadata=entitlements', lsPath]);
     }
     run('codesign', ['--force', '--sign', signIdentity, '--preserve-metadata=entitlements', copy]);

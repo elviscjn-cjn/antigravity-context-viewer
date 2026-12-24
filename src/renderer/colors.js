@@ -1,6 +1,3 @@
-// =========================================================================
-// 模块 1: 0 级主题跟随、面板与菜单统一背景色、热力图 5 档色阶与自定义颜色选取器
-// =========================================================================
 const COLOR_SLOTS = {
   panelBg: '--ag-custom-panel-bg',
   ringUsed: '--ag-custom-ring-used',
@@ -59,8 +56,8 @@ let heatPreset = 'blue';
 
 const HEAT_PRESETS = {
   purple: {
-    dark: ['#27272a', '#c084fc', '#9053f8', '#652ab7', '#4c1d95'], // HEAT_PRESETS purple dark palette
-    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8'] // HEAT_PRESETS purple light palette
+    dark: ['#27272a', '#c084fc', '#9053f8', '#652ab7', '#4c1d95'],
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
   },
   yellow: {
     dark: ['#27272a', '#fde047', '#eab308', '#ca8a04', '#92400e'],
@@ -89,7 +86,6 @@ function syncColorsToLocalStorageCache() {
       localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
       localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
       localStorage.removeItem('ag_om_profile_hm_levels_v1');
-      // 同步 4 个额度池自定义色到独立本地键，避免重启换端口后额度池配色丢失
       const poolOverrides = {};
       for (const [slotKey, paletteId] of Object.entries(POOL_SLOT_TO_PALETTE)) {
         const hex = normalizeHex(customColors[slotKey]);
@@ -131,7 +127,6 @@ function flushPersistCustomColorsToHost() {
 }
 
 try {
-  // 优先读取宿主启动注入的硬盘持久化配置，防止 Antigravity 冷重启换随机端口后 localStorage 丢失导致回退蓝色
   const bootUiPrefs = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences)
     || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences)
     || null;
@@ -162,7 +157,6 @@ try {
     const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
     if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
   }
-  // 兼容个人用量主页旧简化版保存的 5 档自定义色阶（仅当主配置无任何热力图自定义色时迁入）
   const hasMainHeatCustom = Boolean(
     customColors.heatLow || customColors.heatHigh ||
     customColors.heatLvl0 || customColors.heatLvl1 || customColors.heatLvl2 || customColors.heatLvl3 || customColors.heatLvl4
@@ -237,7 +231,6 @@ function restoreAppearancePreferences(prefs) {
   }
 }
 
-// 色彩空间转换与格式化工具（HEX <-> RGB <-> HSV <-> HSL）
 const _COLOR_LRU_MISS = Symbol('color_lru_miss');
 function _createColorLruCache(maxSize = 512) {
   const limit = Math.max(16, Number(maxSize) || 512);
@@ -693,7 +686,6 @@ const THEME_TOKEN_STORAGE_KEY = 'ag_theme_token_cache_v1';
 const THEME_TOKEN_L1_MAX = 64;
 const THEME_TOKEN_L2_MAX = 48;
 
-// Built-in catalog of all 17 official Antigravity themes (21 mode variants) for O(1) warm pre-caching.
 const BUILTIN_HOST_THEME_PRESETS = Object.freeze([
   { id: 'stock-dark', mode: 'dark', seeds: { background: '#181818' } },
   { id: 'stock-light', mode: 'light', seeds: { background: '#ffffff' } },
@@ -911,8 +903,7 @@ function _scheduleThemeTokenSwrCheck(tokenKey, computeArgs, cachedTokens) {
       _themeSurfaceTokenL1.set(tokenKey, fresh);
       _putThemeSurfaceTokenL2(tokenKey, fresh);
       _persistThemeTokenL2Now();
-      // Only push refreshed tokens to DOM if the user is STILL on the same polarity;
-      // never overwrite an active opposite-polarity theme when an idle SWR check finishes late.
+
       try {
         const activeLightNow = resolveTheme() === 'light';
         if (activeLightNow === Boolean(computeArgs.light)) {
@@ -1074,7 +1065,6 @@ function _readHostRootStylePair() {
   };
 }
 
-// 帧级宿主主题采样缓存：同一渲染帧内复用宿主样式计算结果，消除写后同步 getComputedStyle 风暴
 const _hostThemeProbeCache = {
   dirty: true,
   fastSig: '',
@@ -1242,7 +1232,6 @@ function getHostZeroLevelBg(isLight, opts = {}) {
       const pair = opts?._stylePair || null;
       const docEl = pair ? pair.docEl : document.documentElement;
       const bodyEl = pair ? pair.bodyEl : document.body;
-      // Fast inline-first check avoids forced getComputedStyle recalc when host writes --background inline.
       const inlineCandidates = [
         docEl?.style?.getPropertyValue?.('--background')?.trim(),
         bodyEl?.style?.getPropertyValue?.('--background')?.trim()
@@ -1276,7 +1265,6 @@ function getHostZeroLevelBg(isLight, opts = {}) {
           return cacheAndReturn(liveChatBg);
         }
         if (neutralBg) return cacheAndReturn(neutralBg);
-        // 向上沿宿主祖先链查找非透明真实背景色（复用已知 body/doc 样式并限制最大深度避免重排风暴）
         let cur = (typeof host !== 'undefined' && host?.parentElement) || bodyEl;
         let hops = 0;
         while (cur && hops < 12) {
@@ -1361,7 +1349,6 @@ function solveContrastColor(preferredHex, targetAnchorHex, surfaces, minRatio = 
   const altAnchor = primaryAnchor === '#ffffff' ? '#000000' : '#ffffff';
   const altSolved = trySolveToward(altAnchor);
   if (altSolved) return _lruSolveContrast.set(cacheKey, altSolved);
-  // Choose whichever pole yields the maximum worst-case contrast across all surfaces.
   const poleResult = worstRatio('#ffffff') >= worstRatio('#000000') ? '#ffffff' : '#000000';
   return _lruSolveContrast.set(cacheKey, poleResult);
 }
@@ -1377,8 +1364,7 @@ function _computeHostThemeSurfaceTokensUncached(args) {
   let fg = fgInput;
   let card = cardInput;
   let border = borderInput;
-  // The host background is also used outside the panel. Keep it intact when
-  // choosing legible text, cards and dividers for a user-selected surface.
+
   const overridden = effectiveBg !== rawHostBg;
   const paper = prefersDarkPanelInk(effectiveBg);
   const ink = paper ? '#000000' : '#ffffff';
@@ -1391,9 +1377,7 @@ function _computeHostThemeSurfaceTokensUncached(args) {
   fg = readable(fg, effectiveBg);
   const bgLum = parseRgbLuminance(effectiveBg);
   const bgChroma = computeHexChroma(effectiveBg);
-  // Only pure neutral near-white canvases (chroma <= 6 && lum > 0.96) use crisp white elevation;
-  // tinted light themes (e.g. Gruvbox Material Light #f9f5d7, Solarized Light #faf4e5, Everforest Light #f8f0dc,
-  // or third-party pastel themes) preserve 80-86% of their canvas hue/warmth without stark white bleaching.
+
   const isNeutralNearWhite = paper && bgChroma <= 6 && bgLum != null && bgLum > 0.96;
   const isTintedLight = paper && !isNeutralNearWhite;
   const hostCardWasBleached = Boolean(
@@ -1407,11 +1391,7 @@ function _computeHostThemeSurfaceTokensUncached(args) {
   }
   const pickReadableSurface = (candidate, fallback) =>
     candidate && computeContrastRatio(candidate, fg) >= 4.5 ? candidate : fallback;
-  // Chroma-aware & three-zone luminance surface stratification (zero theme-name hardcoding):
-  // - deep dark (L < 0.045): lift surfaces gently above dark canvas
-  // - mid-dark / haze-slate trap (L >= 0.045): cap white lift to avoid washed-out gray popovers
-  // - neutral near-white light (chroma <= 6 && lum > 0.96): crisp white elevation with subtle cool inset
-  // - tinted / warm light (chroma > 6 or non-stock paper): hue-preserving elevation (<=18% white lift) & fg-tinted inset/rows
+
   const bgRelLum = computeSrgbRelativeLuminance(effectiveBg);
   const isMidDarkTrap = !paper && bgRelLum >= 0.045;
   const surface = pickReadableSurface(
@@ -1430,7 +1410,6 @@ function _computeHostThemeSurfaceTokensUncached(args) {
     ? (isNeutralNearWhite ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.16))
     : (isMidDarkTrap ? interpolateHex(card, '#000000', 0.06) : interpolateHex(card, '#ffffff', 0.045));
   const elevated = pickReadableSurface(elevatedRaw, card);
-  // Dedicated opaque popover and inner row surfaces for floating menus/pickers
   const popoverRaw = paper
     ? (bgChroma <= 4 ? '#ffffff' : interpolateHex(effectiveBg, '#ffffff', 0.18))
     : (isMidDarkTrap
@@ -1473,8 +1452,6 @@ function _computeHostThemeSurfaceTokensUncached(args) {
     4.6
   );
 
-  // Neutral root colors are ordinary fallbacks. They must not mask an opaque
-  // conversation canvas or replace the default settings surface.
   const themedBg = seedBgMatchesRaw || !isStockHostSurface(rawHostBg) ? rawHostBg : '';
   const hasThemedPanel = Boolean(themedBg || customPanelBg || hasSeedPanelSurface);
   const panelCard = hasThemedPanel ? card : '';
@@ -1574,14 +1551,11 @@ function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
   let card = normalizeHex(seeds?.card || seeds?.sidebar || '') || '';
   let border = seeds?.cardBorder || seeds?.border || '';
   if (awaitingFlip) {
-    // Host DOM is still on the previous polarity while an async theme flip is in flight:
-    // reuse previously observed same-polarity DOM tokens instead of letting opposite-polarity
-    // --foreground / --border (e.g. dark #3a3a40) pollute the target theme.
+
     if (!fg && observedSide?.fg) fg = observedSide.fg;
     if (!card && observedSide?.card && isColorMatchingThemeTone(observedSide.card, light)) card = observedSide.card;
     if (!border && observedSide?.border) border = observedSide.border;
   } else {
-    // Fast inline-style lookup before triggering lazy getComputedStyle snapshot.
     try {
       const docStyle = stylePair.docEl?.style;
       const bodyStyle = stylePair.bodyEl?.style;
@@ -1646,8 +1620,7 @@ function resolveHostThemeSurfaceTokens(isLight, opts = {}) {
           ]) {
             const n = normalizeThemeBorder(cand);
             if (!n) continue;
-            // Composite the actual line over this panel. The host may have the
-            // opposite theme, e.g. a translucent white line on white.
+
             const alpha = n.length === 9 ? parseInt(n.slice(-2), 16) / 255
               : n.length === 5 ? parseInt(n.slice(-1), 16) / 15 : 1;
             const line = interpolateHex(effectiveBg, normalizeHex(n), alpha);
@@ -1743,7 +1716,7 @@ function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
           else node.style.removeProperty?.(key);
           changed = true;
         }
-      } catch { /* A detached node must not block the other surface. */ }
+      } catch {  }
     }
   } finally {
     _internalRootStyleWriteDepth = Math.max(0, _internalRootStyleWriteDepth - 1);
@@ -1757,7 +1730,7 @@ function syncHostThemeSurfaceCssVars(isLightOverride, opts = {}) {
     if (openToast?.setAttribute && openToast.getAttribute?.('data-theme') !== popoverTone) {
       openToast.setAttribute('data-theme', popoverTone);
     }
-  } catch { /* Non-fatal in minimal test stubs. */ }
+  } catch {  }
   if (!opts.suppressEvent && changed) {
     dispatchHostThemePaletteChangeOnce({
       tokenSig,
@@ -1980,7 +1953,6 @@ function syncSwatchAndResetButtons() {
     );
     resetHeatLvlsBtn.setAttribute('data-mode', anyHeatLvl ? 'custom' : 'auto');
   }
-  // 面板 A 中的镜像色块按钮同步
   const mirrorMap = {
     'swatch-panelBg-tokens': 'panelBg',
     'swatch-tokenTotal-tokens': 'tokenTotal',
@@ -2383,7 +2355,6 @@ function computeAccentContrastTokens(accentHex, activeTheme = 'dark', panel = {}
   const lum = computeSrgbRelativeLuminance(safeAccent);
   const whiteContrast = computeContrastRatio(safeAccent, '#ffffff');
   const darkContrast = computeContrastRatio(safeAccent, '#111114');
-  // 按 WCAG AA >= 4.5:1 对比度为强调色底选配前景色（白/深灰）
   const fg = p.onAccent && computeContrastRatio(p.onAccent, safeAccent) >= 4.5
     ? p.onAccent : whiteContrast >= 4.5 ? '#ffffff' : darkContrast >= 4.5 ? '#111114' : '#000000';
   const knob = lum > 0.68 ? '#18181b' : '#ffffff';
@@ -2393,20 +2364,16 @@ function computeAccentContrastTokens(accentHex, activeTheme = 'dark', panel = {}
   const pole = paper ? '#000000' : '#ffffff';
   const surfaceList = [surfaceBg, pCard, pSurface, pElevated, pPopoverBg, pRowBg].filter(Boolean);
 
-  // 选中胶囊/药丸专用实色软底：与承载面（popover/card/bg）混合，避免低透明叠加导致串色
   const softBase = pPopoverBg || pCard || surfaceBg;
   const softBg = interpolateHex(softBase, safeAccent, paper ? 0.14 : 0.22);
 
-  // 强调描边：在全部宿主表面与软底周围保持 >= 3.2:1 非文本对比度（解决白底荧光黄/暗底深蓝隐身）
   const border = solveContrastColor(safeAccent, pole, surfaceList, 3.2);
 
-  // 软底前景色：保证在 softBg、popoverBg、card 与 bg 上均 >= 4.8:1
   const onSoftPreferred = computeContrastRatio(safeAccent, softBg) >= 4.8
     ? safeAccent
     : interpolateHex(safeAccent, anchor, 0.35);
   const onSoft = solveContrastColor(onSoftPreferred, pole, [softBg, ...surfaceList], 4.8);
 
-  // 文字与徽标前景色：优先保留原强调色（若已在 bg 与 card 上满足 WCAG AA >= 4.5:1），否则沿高对比方向二分收敛
   const textSurfaces = [surfaceBg, pCard].filter(Boolean);
   const textColor = solveContrastColor(safeAccent, anchor, textSurfaces, 4.5);
 
@@ -2446,14 +2413,12 @@ function resolveHostAccentColor(opts = {}) {
   };
   try {
     if (typeof document !== 'undefined') {
-      // 1. 最高优先级：Antigravity 外观设置实时写入 document.documentElement.style 的 --primary（原样保留极浅/极暗色如 #FEFDFF）
       const inlinePrimary = document.documentElement?.style?.getPropertyValue?.('--primary')
         || document.body?.style?.getPropertyValue?.('--primary')
         || '';
       const inlineHex = resolveRawColor(inlinePrimary, '--primary');
       if (isValidHex(inlineHex)) return cacheAccent(inlineHex);
 
-      // 2. 读取宿主根元素与原生设置容器的权威 CSS 变量（复用当帧 computedStyle / _stylePair，零重复整窗重算）
       if (opts?._stylePair || frameCache.csDoc || frameCache.csBody || typeof getComputedStyle === 'function') {
         const pair = opts?._stylePair || null;
         const probeStyles = [
@@ -2490,12 +2455,10 @@ function resolveHostAccentColor(opts = {}) {
           }
         }
 
-        // 3. 若宿主 ~/.gemini/config/config.json 已读到当前明暗主题的自定义强调色种子，优先于通用回退
         const cfgSeed = activeTheme === 'light' ? cachedHostThemeConfigAccent.light : cachedHostThemeConfigAccent.dark;
         const cfgHex = resolveRawColor(cfgSeed);
         if (isValidHex(cfgHex)) return cacheAccent(cfgHex);
 
-        // 4. 次级宿主变量兜底
         for (const st of probeStyles) {
           for (const vName of HOST_SECONDARY_ACCENT_VARS) {
             const raw = st?.getPropertyValue?.(vName) || '';
@@ -2504,7 +2467,6 @@ function resolveHostAccentColor(opts = {}) {
           }
         }
 
-        // 5. 兜底从宿主原生可见的选中态开关提取强调色（lightOnly/快切路径跳过全树 querySelectorAll + 限制上限避免样式风暴）
         if (!opts?.skipDomScan && typeof getComputedStyle === 'function' && typeof document.querySelectorAll === 'function') {
           const nativeToggles = document.querySelectorAll('button[role="switch"][aria-checked="true"], [role="switch"][aria-checked="true"], input[type="checkbox"]:checked, [data-testid*="settings"] button[aria-pressed="true"], .settings-modal-container button[aria-checked="true"]');
           let inspected = 0;
@@ -2841,8 +2803,7 @@ function isHostThemeWorkDeferredNow() {
   if (atomicHostSyncHold && atomicHostSyncHold.startedAt > 0 && (nowMs - atomicHostSyncHold.startedAt) >= HOST_THEME_UI_WATCHDOG_MS) {
     atomicHostSyncHold = null;
   }
-  // Keep coalescing deferred heavy work while a fast RPC or burst timer is still inside the short UI window (<420ms),
-  // but NEVER let a slow (>420ms) or hung RPC freeze UI updates — and NEVER release the true single-flight RPC lock here!
+
   const rpcWithinUiWindow = Boolean(
     inFlightHostThemeWriteCount > 0
     && hostThemeWriteStartedAt > 0
@@ -2856,9 +2817,6 @@ function isHostThemeWorkDeferredNow() {
   return Boolean(isThemeTransitionActive || atomicHostSyncHold != null || deferredThemeHeavyWorkTimer != null || rpcWithinUiWindow || burstWithinUiWindow);
 }
 
-/**
- * 为左上角三态主题开关提供 O(1) L1/L2 目标极性令牌快照（0 DOM 写入、0 宿主探针）。
- */
 function getCachedTargetThemeTokensForSwitch(targetEff) {
   try {
     const isLight = targetEff === 'light';
@@ -2891,10 +2849,6 @@ function getCachedTargetThemeTokensForSwitch(targetEff) {
   }
 }
 
-/**
- * 同步会话悬浮 Tab 栏（对话 | 上下文解剖 | 完整工作台）的极性与 --om-st-bg，
- * 直接绑定到 L1/L2 目标表面令牌，杜绝等待 Electron 宿主翻完 --background / --ag-host-chat-bg。
- */
 function syncSessionTabsThemeTokensFast(surfaceTokens, isLight, activeThemeOverride = null) {
   try {
     if (typeof sessionTabsHostEl === 'undefined' || !sessionTabsHostEl) return;
@@ -3177,7 +3131,6 @@ function isPanelContainerVisibleNow(node) {
 }
 
 function getExistingFullSessionPanelCtrl() {
-  // Never lazily instantiate the 31k-line FSP controller during a background theme switch when never opened
   if (typeof fullSessionPanelCtrl !== 'undefined') return fullSessionPanelCtrl;
   if (typeof getFullSessionPanelCtrl === 'function') return getFullSessionPanelCtrl();
   return null;
@@ -3186,7 +3139,7 @@ function getExistingFullSessionPanelCtrl() {
 function isMainPanelVisibleForThemeRedraw() {
   if (typeof el !== 'function') return true;
   const panelNode = el('panel');
-  if (!panelNode) return true; // Unit-test sandboxes without #panel keep synchronous redraw semantics
+  if (!panelNode) return true;
   if (typeof panelOpen !== 'undefined' && !panelOpen) return false;
   return isPanelContainerVisibleNow(panelNode);
 }
@@ -3373,14 +3326,12 @@ function flushDeferredThemeHeavyWork() {
   pendingObserverCommitAfterTransition = false;
   pendingPaletteEventDetail = null;
 
-  // Frame 1 (immediate): lightweight shell & active controller fanout only (no synchronous FSP heavy work)
   try { syncHostAccentCssVar({ force: needsFanout, _precomputedAccent: preAccentHex, _surfaceTokens: surfaceSync }); } catch { }
   if (needsFanout) {
     try { fanoutThemeToAllSurfaces(activeTheme, { surfaceTokens: surfaceSync }); } catch { }
   }
   const paletteSig = buildPaletteEventSig(surfaceSync.tokenSig, lastAppliedHostAccentSig, activeTheme);
 
-  // Frame 2 (next rAF): single coalesced palette event + redraw ONLY currently visible panels/charts; mark hidden panels dirty (0ms hidden cost)
   const runFrame2 = () => {
     deferredThemeFrame2Raf = null;
     if (runSeq !== deferredThemeSeq || (typeof state !== 'undefined' && state?.disposed)) return;
@@ -3405,7 +3356,6 @@ function flushDeferredThemeHeavyWork() {
       }
     } else {
       deferredPanelThemeDirty = true;
-      // Still update lightweight CSS heatmap variables on :root without forcing hidden canvas/DOM redraw
       if (needsFanout) {
         try { applyHeatmapPalette(); } catch { }
       }
@@ -3431,7 +3381,6 @@ function flushDeferredThemeHeavyWork() {
     } catch { }
   };
 
-  // Frame 3 (idle / +48ms): native titlebar overlay IPC + topbar switch final palette settle
   const runFrame3 = () => {
     deferredThemeFrame3Timer = null;
     if (runSeq !== deferredThemeSeq || (typeof state !== 'undefined' && state?.disposed)) return;
@@ -3466,7 +3415,6 @@ function scheduleDeferredThemeHeavyWork(delayMs = 35) {
     deferredThemeHeavyWorkTimer = null;
     if (typeof state !== 'undefined' && state?.disposed) return;
     if (isHostThemeWorkDeferredNow()) {
-      // Keep coalescing alive while transition/write is active (bounded by HOST_THEME_WRITE_WATCHDOG_MS)
       scheduleDeferredThemeHeavyWork(35);
       return;
     }
@@ -3520,13 +3468,6 @@ async function invokeHostThemeBridge(payload = {}) {
   }
 }
 
-/**
- * 单飞 + 最新胜出（Single-Flight Latest-Wins）宿主主题 RPC 写入器：
- * - 任意时刻至多 1 个 { action: 'set' } 在途（慢 RPC 400–1500ms 绝不提前释放锁引发双发风暴）；
- * - 极速连点突发窗口内（<140ms）自动用尾沿合并定时器（130ms）将中间态折叠并仅保留最后一个期望模式；
- * - 终态与本轮已确认/在途模式一致且宿主极性匹配时 0 额外 RPC；
- * - UI 过渡释放（<=420ms）与底层 RPC 硬超时（默认 3000ms）完全解耦：UI 永不卡死，慢 RPC 也保持 maxConcurrent===1。
- */
 function enqueueSingleFlightHostThemeWrite(targetMode, opts = {}) {
   const callBridgeSet = (m) => (m === 'auto'
     ? invokeHostThemeBridge({ action: 'set', mode: 'auto' })
@@ -3619,7 +3560,6 @@ function enqueueSingleFlightHostThemeWrite(targetMode, opts = {}) {
               .then(() => callBridgeSet(modeToWrite))
               .then((r) => {
                 if (settled) {
-                  // A dead-socket RPC resolved past the hard timeout: reconcile once ONLY if user moved on and lane is idle.
                   if (r?.ok && !(typeof state !== 'undefined' && state?.disposed)) {
                     const desiredNow = desiredHostThemeMode || currentThemeMode;
                     if (desiredNow && desiredNow !== modeToWrite && !hostThemeWriteInFlight && !hostThemeWriteQueued) {
@@ -3680,8 +3620,7 @@ function enqueueSingleFlightHostThemeWrite(targetMode, opts = {}) {
               curResolvers = [];
               continue;
             }
-            // If rapid spam-clicking is still actively happening, defer draining via remaining burst window
-            // so N-click bursts ALWAYS coalesce to <=2 RPCs while single rapid reversals recover quickly.
+
             const sinceLastClick = lastThemeSwitchClickAt > 0 ? (Date.now() - lastThemeSwitchClickAt) : Infinity;
             if (sinceLastClick < HOST_THEME_BURST_WINDOW_MS && typeof setTimeout === 'function') {
               const remainingDelay = Math.max(15, HOST_THEME_BURST_COALESCE_MS - sinceLastClick);
@@ -3758,9 +3697,6 @@ function getThemeSyncState() {
   };
 }
 
-/**
- * 同帧同步左上角三态明暗开关的滑块位置与调色板。
- */
 function syncMenuBarThemeSwitchNow(explicitEffective = null) {
   try {
     if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected) {
@@ -3772,9 +3708,6 @@ function syncMenuBarThemeSwitchNow(explicitEffective = null) {
   } catch { }
 }
 
-/**
- * 宿主主题异步翻转后补做一次短延时校准，确保宿主类名切完后滑块与轨道调色板完全一致。
- */
 function scheduleMenuBarThemeSwitchPostSync(expectedSeq) {
   const run = () => {
     if (expectedSeq != null && expectedSeq !== themeSyncSeq) return;
@@ -3821,11 +3754,6 @@ function commitPluginThemeAtomically(opts = {}) {
   applyTheme({ deferHeavy: false, atomicCommit: true, effectiveOverride: targetEff });
 }
 
-/**
- * 全插件统一主题模式切换入口：
- * - 显式 light/dark：由插件主导，同步写入整个 Antigravity 客户端（JetboxWriteState）并记录接管前模式；
- * - 切回 auto（跟随宿主）：仅当宿主当前值仍等于插件上次主动覆盖值时恢复接管前模式，保留用户后续在原生外观页的修改。
- */
 async function setPluginThemeMode(mode, opts = {}) {
   if (!['auto', 'light', 'dark'].includes(mode)) {
     return { ok: false, error: 'invalid_theme_mode', mode: currentThemeMode };
@@ -3851,15 +3779,12 @@ async function setPluginThemeMode(mode, opts = {}) {
   const deferHeavy = Boolean(explicitDeferHeavy || coalesceSyncWrite);
   const prevMode = currentThemeMode;
   currentThemeMode = mode;
-  // Invalidate any earlier in-flight bridge get() snapshot so it cannot clobber or double-fire after this switch
   ++hostThemeReadSequence;
   invalidateHostThemeProbeCache();
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', mode);
   } catch { }
-  // For menubar "Follow System" (hostFollowSystem), compute OS polarity immediately at t=0ms
-  // and keep a bounded optimistic window (600ms or until host DOM actually flips) so neither
-  // fast sysRes.ok return nor deferred flush snaps the UI back to the stale host polarity.
+
   optimisticAutoTarget = null;
   if (mode === 'auto' && opts.hostFollowSystem === true) {
     try {
@@ -3901,7 +3826,6 @@ async function setPluginThemeMode(mode, opts = {}) {
     }
   }
   if (shouldPersist && typeof saveSettingsPayloadBridge === 'function') {
-    // 主题模式点击当帧已乐观应用 CSS 变量与 data-theme，落盘桥接放入异步任务避免阻塞点击帧
     const persistSeq = ++_themeModePersistSeq;
     const persistMode = mode;
     if (_themeModePersistTimer) {
@@ -3945,7 +3869,6 @@ async function setPluginThemeMode(mode, opts = {}) {
 
   const executeSync = async () => {
     if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
-    // 菜单栏三态开关明确点击目标模式时走直写通道：省去前置串行 get 往返，使滑块一动即刻发往宿主换色
     if (fastSet && (mode === 'light' || mode === 'dark')) {
       if (!lastAppliedHostThemeMode && !preTakeoverHostThemeMode) {
         preTakeoverHostThemeMode = opts.hostBeforeMode || 'auto';
@@ -3973,7 +3896,6 @@ async function setPluginThemeMode(mode, opts = {}) {
             applyTheme({ deferHeavy: true });
           }
         } else {
-          // Single-pass final commit (merges any seeds returned by writeRes with the t=0 deferred pass -> strictly 1 event)
           applyTheme({ deferHeavy: false });
           syncPostWriteUi(false);
         }
@@ -4072,11 +3994,9 @@ async function setPluginThemeMode(mode, opts = {}) {
       : null;
 
     if (mode === 'light' || mode === 'dark') {
-      // 首次从 auto 接管时记录接管前宿主模式（不覆写已有的接管前记录）
       if (!lastAppliedHostThemeMode && !preTakeoverHostThemeMode) {
         preTakeoverHostThemeMode = currentHostMode || 'auto';
       }
-      // 幂等判等：宿主已等于目标模式时仅更新状态不重复写 RPC
       if (currentHostMode === mode) {
         lastAppliedHostThemeMode = mode;
         persistThemeTakeoverMeta();
@@ -4115,7 +4035,6 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
       pendingHostThemeFlip = null;
-      // 写入失败：回读宿主当前实际值并记录真实失败反馈，不伪报成功
       const rb = await invokeHostThemeBridge({ action: 'get' });
       if (mySeq !== themeSyncSeq) return { ok: true, stale: true, mode };
       const rbMode = rb?.ok && ['auto', 'light', 'dark'].includes(rb.mode) ? rb.mode : currentHostMode;
@@ -4140,10 +4059,8 @@ async function setPluginThemeMode(mode, opts = {}) {
       return lastThemeSyncState;
     }
 
-    // 切回跟随宿主 (auto)
     let restoredHost = false;
     let finalHostMode = currentHostMode;
-    // 菜单行「跟随系统」紧接着就会把宿主写成跟随系统：此时再先还原接管前模式会让宿主连换两次主题（两段整窗卡顿 + 一次错色闪烁）
     if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode && preTakeoverHostThemeMode && preTakeoverHostThemeMode !== currentHostMode) {
       suppressHostThemeObserverUntil = Date.now() + 900;
       const restoreRes = await enqueueSingleFlightHostThemeWrite(preTakeoverHostThemeMode, { seq: mySeq });
@@ -4171,7 +4088,6 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
     }
-    // 菜单行三态控件的「跟随系统」：直接使用宿主自己的跟随系统设置（THEME_MODE_INHERIT），客户端与插件一起随系统变色
     if (opts.hostFollowSystem === true && finalHostMode !== 'auto') {
       suppressHostThemeObserverUntil = Date.now() + 900;
       const sysRes = await enqueueSingleFlightHostThemeWrite('auto', { seq: mySeq });
@@ -4190,7 +4106,6 @@ async function setPluginThemeMode(mode, opts = {}) {
         return lastThemeSyncState;
       }
     }
-    // 无论是否需要还原（若用户已手动改过宿主则保留用户选择），释放插件主动接管状态
     lastAppliedHostThemeMode = null;
     preTakeoverHostThemeMode = null;
     persistThemeTakeoverMeta();
@@ -4209,7 +4124,6 @@ async function setPluginThemeMode(mode, opts = {}) {
       syncMenuBarThemeSwitchNow();
       scheduleMenuBarThemeSwitchPostSync(mySeq);
     }
-    // 宿主写入后异步换主题类名；补几次校对，确保插件落到宿主最终的明暗
     for (const delayMs of [160, 480, 1100, 2400]) {
       setTimeout(() => {
         if (mySeq !== themeSyncSeq || currentThemeMode !== 'auto' || state?.disposed) return;
@@ -4248,8 +4162,7 @@ function applyTheme(opts = {}) {
     try { clearTimeout(headStyleDebounceTimer); } catch { }
     headStyleDebounceTimer = null;
   }
-  // Phase 0 (READ-ONLY): capture host root styles & accent BEFORE any DOM attribute/style write
-  // so zero write-then-read forced synchronous style recalculations occur on the click path.
+
   const stylePair = _readHostRootStylePair();
   const toneKey = isLight ? 'light' : 'dark';
   const awaitingHostFlip = isAwaitingHostPolarityFlip(activeTheme, { deferHeavy });
@@ -4270,7 +4183,6 @@ function applyTheme(opts = {}) {
     ...(effectiveChatBg ? { chatCanvasBg: effectiveChatBg } : {})
   });
 
-  // Phase 1 (SINGLE ATOMIC BATCH WRITE): apply host data-theme, final surface CSS vars, accent CSS vars & FSP tone class together.
   if (host.getAttribute?.('data-theme') !== activeTheme) {
     host.setAttribute('data-theme', activeTheme);
   }
@@ -4303,11 +4215,9 @@ function applyTheme(opts = {}) {
     }
   });
   if (deferHeavy) {
-    // Mark explicit fanout dirty flag so flushDeferredThemeHeavyWork ALWAYS completes single-pass fanout
-    // even when surfaceSync.changed is false on the deferred pass.
+
     pendingThemeFanout = true;
     pendingPaletteEventDetail = { activeTheme, isLight, tokenSig: surfaceSync.tokenSig, tokens: surfaceSync };
-    // Light-only accent CSS var write using pre-read accent & surface tokens (0 getComputedStyle!) + instant FSP root class flip
     try {
       syncHostAccentCssVar({
         force: Boolean(tokenChanged || themeChanged),
@@ -4318,7 +4228,6 @@ function applyTheme(opts = {}) {
       });
     } catch { }
     syncFspRootToneClassesFast(isLight);
-    // Immediately sync ALL lightweight visible floating bars & chrome at t=0ms (0ms lag on orb / capsule / session tabs / sidebar status / topbar switch)
     try {
       const panelTone = host.getAttribute?.('data-panel-tone') || (isLight ? 'light' : '');
       const lightChromeNodes = [
@@ -4358,10 +4267,7 @@ function applyTheme(opts = {}) {
       }
     } catch { }
     try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: !isLight }); } catch { }
-    // Optimistically repaint visible Full Workbench <canvas> charts on the next frame (~16ms)
-    // when target-polarity palette tokens are already warm, eliminating the 260-350ms two-stage
-    // tear during slow desktop RPCs while staying <1ms on the click path and deduplicating via
-    // isFspSyncedToPaletteSig when flushDeferredThemeHeavyWork() settles.
+
     const hasWarmSeeds = hasMeaningfulHostThemeSeeds(cachedHostThemeSeeds?.[toneKey]);
     const hasWarmObserved = Boolean(cachedObservedHostPolarity?.[toneKey]?.observed);
     const hasWarmTargetTokens = awaitingHostFlip
@@ -4388,14 +4294,12 @@ function applyTheme(opts = {}) {
     scheduleDeferredThemeHeavyWork(60);
     return;
   }
-  // Cancel any stale deferred heavy timer/sub-queue before executing synchronous commit
   if (deferredThemeHeavyWorkTimer) {
     clearTimeout(deferredThemeHeavyWorkTimer);
     deferredThemeHeavyWorkTimer = null;
   }
   cancelDeferredThemeSubQueues();
   deferredThemeSeq += 1;
-  // Step 2: Update accent contrast tokens against freshly computed surface tokens (zero post-write style recalc)
   const needsFanout = Boolean(tokenChanged || surfaceSync.changed || themeChanged || pendingThemeFanout || opts?.forceFanout);
   const fullThemeSig = `${activeTheme}|${currentThemeMode}|${surfaceSync.rawHostBg}|${customColors.panelBg || ''}`;
   _lastAppliedFullThemeSig = fullThemeSig;
@@ -4405,7 +4309,6 @@ function applyTheme(opts = {}) {
     _surfaceTokens: surfaceSync,
     _awaitingHostPolarityFlip: awaitingHostFlip
   });
-  // Step 3: Single-source-of-truth fanout to all child hosts & controllers
   const hadPendingFanout = Boolean(pendingThemeFanout || pendingObserverCommitAfterTransition || pendingPaletteEventDetail || opts?.forceFanout);
   pendingThemeFanout = false;
   pendingObserverCommitAfterTransition = false;
@@ -4437,13 +4340,10 @@ function applyTheme(opts = {}) {
     });
   }
   if (opts?.atomicCommit) {
-    // Keep the atomic composite frame lean: update lightweight CSS heatmap vars synchronously and
-    // defer color-picker swatch sync / hidden charts / native overlay IPC to Frame 2/3.
+
     deferredPanelThemeDirty = true;
     applyHeatmapPalette();
-    // menuBarThemeSwitch already precomputed target stops at t=0ms via getTargetTokens;
-    // defer post-commit palette polish to Frame 3 (scheduleDeferredThemeHeavyWork) so we avoid
-    // a post-write getComputedStyle recalc inside the atomic composite frame.
+
     notifyFspThemeOnly(activeTheme, paletteSig, { tokens: surfaceSync, visibleCardIds: atomicVisibleCardIds });
     try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
     if (!isQuotaPanelVisibleForThemeRedraw()) deferredQuotaThemeDirty = true;
@@ -4530,14 +4430,12 @@ function resolveCssColorToHex(cssExpr, prop = 'color', varStyleSource = null) {
   if (!trimmed || trimmed === 'transparent' || trimmed === 'rgba(0, 0, 0, 0)') return '';
   const direct = normalizeHex(trimmed);
   if (direct) return direct;
-  // Pure-JS recursive var(--foo, fallback) expansion using already-sampled computed style (0 DOM probes)
   const expanded = /var\s*\(/i.test(trimmed)
     ? expandOverlayCssVars(trimmed, varStyleSource).trim()
     : trimmed;
   if (!expanded || expanded === 'transparent' || expanded === 'rgba(0, 0, 0, 0)') return '';
   const hexFromExpanded = normalizeHex(expanded);
   if (hexFromExpanded) return hexFromExpanded;
-  // Never cache unexpanded dynamic var()/currentColor expressions across theme changes!
   const isDynamic = /\bvar\s*\(|\bcurrentcolor\b/i.test(expanded);
   const cacheKey = isDynamic ? '' : `${prop}|${expanded}`;
   if (cacheKey && _overlayCssColorCache.has(cacheKey)) {
@@ -4632,7 +4530,6 @@ function resolveNativeTitlebarOverlayColors() {
     }
     return '';
   };
-  // 严格读取宿主系统主题判断深浅色兜底值，避免插件自身切换主题时污染原生窗口控制按钮
   const hostIsLight = getSystemTheme() === 'light';
   try {
     const frameCache = ensureHostThemeFrameCache();
@@ -4664,8 +4561,6 @@ function resolveNativeTitlebarOverlayColors() {
     const auxPanelOpen = document?.documentElement?.getAttribute?.('data-ag-aux-panel-open') === 'true'
       || document?.documentElement?.getAttribute?.('data-ag-browser-pane-open') === 'true';
 
-    // 无独立可见菜单栏的现代一体化顶栏窗口：优先读取主聊天底色 --ag-host-chat-bg、可见 @container/titlebar 真实不透明底色与 --background，
-    // 避免更黑的 --vscode-titleBar-activeBackground / --sidebar 覆盖出右上角异色黑补丁块
     let bg = '';
     if (!hasVisibleMenuBar) {
       bg = pickHex([
@@ -4714,7 +4609,6 @@ function resolveNativeTitlebarOverlayColors() {
 function syncNativeOverlayTheme() {
   try {
     if (typeof window === 'undefined') return;
-    // 兜底同步首次模式引导模态弹窗的主题属性
     try {
       const showcaseEl = typeof document !== 'undefined' && typeof document.getElementById === 'function'
         ? document.getElementById('ag-dual-mode-showcase-overlay')
@@ -4825,7 +4719,6 @@ try {
         syncNativeOverlayTheme();
       }
       const nextSig = readHostThemeAttrSig();
-      // 普通 style 抖动（滚动、弹窗、过渡属性）未改变宿主主题类名/属性时直接跳过，杜绝高频 getComputedStyle 同步重排
       if (nextSig === lastObservedHostThemeSig) return;
       lastObservedHostThemeSig = nextSig;
       invalidateHostThemeProbeCache();
@@ -4846,8 +4739,7 @@ try {
       if (pendingHostThemeFlip && observedHostEff === pendingHostThemeFlip.target) {
         pendingHostThemeFlip = null;
       }
-      // Strict Anti-Inversion Guard: when a stale in-flight RPC briefly flips host DOM to the opposite
-      // of user's latest desired polarity while reconciliation is pending, NEVER flip plugin to stale polarity!
+
       if (isStaleHostPolarityDuringReconcile(observedHostEff)) {
         return;
       }
@@ -4855,7 +4747,6 @@ try {
         return;
       }
       if (isHostThemeWorkDeferredNow()) {
-        // Coalesce mid-transition attribute mutations into ONE post-transition commit (avoids 3-5 redundant passes)
         pendingObserverCommitAfterTransition = true;
         if (currentThemeMode === 'auto') applyTheme({ deferHeavy: true });
         return;
@@ -4932,7 +4823,6 @@ try {
     };
     themeObserver = new MutationObserver((records) => {
       if (state.disposed) return;
-      // 聊天消息子树 O(1) 免疫：整批突变均位于 conversation-view 内时直接跳过
       if (isAllRecordsInConversationView(records)) return;
       if (Array.isArray(records) && records.length > 0) {
         let allPluginOwned = true;
@@ -4948,9 +4838,7 @@ try {
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme'] });
     }
     if (document.head) {
-      // A change of preset need not change the light/dark attribute. Re-read
-      // the bridge only when a host color actually changes, never on our own
-      // --ag-* writes or unrelated style mutations.
+
       const readHostColors = (stylePair) => {
         const keys = ['--background', '--editor-background', '--vscode-editor-background',
           '--foreground', '--editor-foreground', '--card', '--card-border', '--border', '--sidebar',
@@ -5071,7 +4959,6 @@ try {
       };
       headStyleObserver = new MutationObserver((records) => {
         if (state.disposed) return;
-        // 聊天消息子树 O(1) 免疫：绝不为 conversation-view 内部节点调度主题样式重测
         if (isAllRecordsInConversationView(records)) return;
         if (isOnlyPluginOwnedHeadMutation(records)) return;
         if (isThemeTransitionActive) {
@@ -5126,11 +5013,9 @@ try {
     }, delayMs);
     overlaySyncTimers.push(tid);
   }
-  // 首次加载同步宿主 config.json 强调色种子；窗口聚焦或可见时静默校对（无变更跳过 DOM 写入，不额外轮询）
   const initCfgTid = setTimeout(() => {
     if (state.disposed) return;
     if (isHostThemeWorkDeferredNow() || Date.now() < suppressHostThemeObserverUntil) {
-      // Cold-start switch happened within <160ms: if no seeds have arrived yet, schedule one deferred catch-up after suppression window
       if (!cachedHostThemeSeeds.dark && !cachedHostThemeSeeds.light) {
         const retryWait = Math.max(120, suppressHostThemeObserverUntil - Date.now() + 80);
         const retryTid = setTimeout(() => {
@@ -5219,9 +5104,6 @@ try {
 applyTheme();
 applyCustomColors();
 
-// =========================================================================
-// 自定义「颜色选取器」面板交互逻辑（吸管 + 预设圆点 + SV主色区 + 色相条 + HEX/RGB/HSL）
-// =========================================================================
 let activePickerSlot = null;
 let activePickerAnchor = null;
 let cpHsv = { h: 217, s: 80, v: 96 };
@@ -5317,8 +5199,6 @@ function openColorPicker(slotKey, anchorEl = null, labelText = '') {
     try { ensureColorPickerTopLayer(); } catch { }
   }
 
-  // 额度看板等面板会创建自己的 z 层级；调色板必须始终位于这些面板之上。
-  // 在 shadow root 中移到最后一个子节点，并抬到最高层，避免被额度面板盖住。
   try {
     if (pop.parentNode && typeof pop.parentNode.appendChild === 'function' && pop.parentNode.lastElementChild !== pop) {
       pop.parentNode.appendChild(pop);
@@ -5394,7 +5274,6 @@ function closeColorPicker(immediate = false) {
 
 const getHeatLvlLabel = (idx) => t(`colors.lvl${idx}`);
 
-// 绑定所有颜色色块与恢复按钮事件
 for (const key of Object.keys(COLOR_SLOTS)) {
   const inputEl = el(`color-${key}`);
   const resetBtn = el(`reset-${key}`);
@@ -5416,7 +5295,6 @@ for (const key of Object.keys(COLOR_SLOTS)) {
   });
 }
 
-// 热力图右下角「少 ▢▢▢▢▢ 多」5 个小色块图例直接点击弹出颜色选取器单独调色
 for (let i = 0; i < 5; i++) {
   const legBtn = el(`heat-leg-${i}`);
   const slotKey = `heatLvl${i}`;
@@ -5437,7 +5315,6 @@ el('reset-heat-lvls')?.addEventListener('click', () => {
   }
 });
 
-// 面板 A 镜像色块与预设按钮事件
 ['swatch-panelBg-tokens', 'swatch-tokenTotal-tokens', 'swatch-tokenAccent-tokens'].forEach(id => {
   const btn = el(id);
   btn?.addEventListener('click', e => {
@@ -5462,7 +5339,6 @@ try {
   }
 } catch { }
 
-// 颜色选取器内部控件绑定（SV 拖拽、Hue 拖拽、预设圆点、吸管、HEX/RGB/HSL 输入与复制）
 el('cp-close')?.addEventListener('click', () => closeColorPicker(false));
 el('cp-reset-slot')?.addEventListener('click', () => {
   if (activePickerSlot) {

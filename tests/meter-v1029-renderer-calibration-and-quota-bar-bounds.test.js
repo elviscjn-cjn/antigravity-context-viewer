@@ -1,11 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 10 沙箱单测：
- * 验证前端配额校准索引（buildAccountsTokenCalibrationIndex）、剩余 Token 估算（resolveAccountBarTokenEstimate）
- * 与配额胶囊（buildAccountQuotaBarsSpec）对 null/空串/布尔/秒级时间戳的完整防护.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -15,8 +9,6 @@ test('切片10-1: buildAccountsTokenCalibrationIndex 免疫 nowMs:null 与 bucke
   const scopeA = 'acct_0123456789abcdef';
   const nowMs = Date.parse('2026-12-14T12:00:00Z');
 
-  // 正常样本：10% 下降消耗 1,000,000 -> 满池约 10,000,000
-  // 脏样本：endRemainingFraction: null（若走 Number(null)===0 会算出 0.80 下降 -> 满池 1.25M，严重拉偏均值）
   const calIndex = ctxSettingsUi.buildAccountsTokenCalibrationIndex([], {
     nowMs: null,
     rawQuotaIntervals: [
@@ -55,7 +47,6 @@ test('切片10-1: buildAccountsTokenCalibrationIndex 免疫 nowMs:null 与 bucke
   assert.equal(entry.samples, 1, '2 条损坏的 null/空/false bucketDeltas 必须被过滤，不得拉偏斜率');
   assert.equal(entry.totalTokens, 10000000, '满池估算必须精准保持 10M，不被 Number(null)===0 稀释');
 
-  // 同时验证 nowMs: null 不会跳过过期的 localStorage 校准 TTL（30 天前 5h 校准超过 7 天 TTL 应淘汰）
   const calExpired = ctxSettingsUi.buildAccountsTokenCalibrationIndex([], {
     nowMs: null,
     accountCalibrations: {
@@ -91,7 +82,6 @@ test('切片10-2: resolveAccountBarTokenEstimate 免疫 estRemainingTokens:null 
   const acc = { accountScopeKey: scopeA, email: 'alice@example.com' };
   const pool = { poolKey: 'shared_gemini_main' };
   const barSpec = { barKey: '5h', pct: 60, hasVal: true, assumedReset: false, isIncomplete: false };
-  // 注入脏 tokenEstimate（estRemainingTokens: null）以及损坏的 remainingFraction: ''
   const bucket = {
     windowShort: '5h',
     remainingFraction: '',
@@ -122,16 +112,13 @@ test('切片10-3: buildAccountQuotaBarsSpec 免疫 nowMs:null、空串/布尔分
         {
           poolKey: 'shared_gemini_main',
           buckets: [
-            // 1. 5h 正常余量 45%，但 resetAtMs 是 10 位秒级未来时间（绝不可被当成 1970 已重置！）
             { windowShort: '5h', remainingFraction: 0.45, resetAtMs: futureSec },
-            // 2. 7d 损坏 remainingFraction: '' + resetAtMs: true（绝不可被当成 0% 耗尽或 1970 已重置！）
             { windowShort: '7d', remainingFraction: '', resetAtMs: true }
           ]
         },
         {
           poolKey: 'shared_3p_pool',
           buckets: [
-            // 3. 5h 损坏 remainingFraction: false（绝不可被当成 0% 耗尽！）
             { windowShort: '5h', remainingFraction: false, resetAtMs: futureSec }
           ]
         }
@@ -155,7 +142,6 @@ test('切片10-3: buildAccountQuotaBarsSpec 免疫 nowMs:null、空串/布尔分
   assert.equal(g5h.pct, 45);
   assert.equal(g5h.assumedReset, false, '10 位秒级未来 resetAtMs 绝不可误触发 ≈ 已重置');
 
-  // 损坏的 '' / false 不应误判 hasVal=true, pct=0
   assert.ok(g7d, '应包含 Gemini 7D 胶囊以验证损坏读数防护');
   assert.equal(g7d.hasVal, false, 'remainingFraction: "" 绝不可误标为有效 0%');
   assert.equal(g7d.pct, null);

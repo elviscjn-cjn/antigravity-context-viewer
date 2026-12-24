@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * macOS CI Mach-O 编译、Apple codesign 重签名与 entitlements 保留、执行及失败回滚测试脚本。
- * 仅在 macOS runner 的系统临时隔离目录中运行，不改动宿主机系统文件或真实用户配置。
- */
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -130,7 +126,6 @@ function populateRealMachOGoMetadata(binPath) {
   const textSect = macho.sections.find(s => s.sectname === '__text');
   assert.ok(textSect, '必须存在 __TEXT,__text');
 
-  // 定位 Gate 3A / 3B 字节特征以精确填写入 Go .gopclntab entry 偏移（相对于 textOff）
   const clampSig = Buffer.from('04009dd26400a0f27f00046b04009dd26400a0f26330849a', 'hex');
   const clampOff = buf.indexOf(clampSig, textSect.offset);
   assert.ok(clampOff >= textSect.offset && clampOff < textSect.offset + textSect.size, '应在 __text 中找到 Gate 3A clamp');
@@ -141,7 +136,6 @@ function populateRealMachOGoMetadata(binPath) {
   const tbnzOff = buf.indexOf(Buffer.from('60000037', 'hex'), markerOff);
   assert.ok(tbnzOff > markerOff + 12, '应在 __text 中找到 tbnz 指令');
   const blOff = tbnzOff - 12;
-  // 写入从 blOff 跳转到 markerOff 的精确 ARM64 BL 相对位移
   const deltaWords = (markerOff - blOff) >> 2;
   const blInst = (0x94000000 | (deltaWords & 0x03ffffff)) >>> 0;
   buf.writeUInt32LE(blInst, blOff);
@@ -202,7 +196,6 @@ async function main() {
 </dict>
 </plist>\n`, 'utf8');
 
-    // 1. 若在 Intel Mac (x64) 或测试跨架构拦截，编译 x86_64 Mach-O 并验证严格拒绝写入
     const cSrcPath = path.join(workDir, 'sample.c');
     fs.writeFileSync(cSrcPath, buildClangArm64Source(), 'utf8');
 
@@ -222,7 +215,6 @@ async function main() {
       return;
     }
 
-    // 2. 在 Apple Silicon (arm64) 环境编译、签名并执行 Mach-O 二进制全链路
     const binPath = path.join(workDir, 'language_server');
     const bakDir = path.join(workDir, 'bak_arm64');
     const enhBakDir = path.join(workDir, 'enh_bak');
@@ -236,7 +228,6 @@ async function main() {
     console.log(`[CI][arm64] 原始已签名样本 SHA256=${origSha}`);
     runAndVerifyExec(binPath, 'ORIGINAL');
 
-    // 3. 编译一个 x86_64 样本也在 arm64 上检验跨架构不误写
     const x64OnlyC = path.join(workDir, 'intel_stub.c');
     const intelStub = path.join(workDir, 'language_server_intel');
     fs.writeFileSync(x64OnlyC, 'int main(void){return 0;}\n');
@@ -247,7 +238,6 @@ async function main() {
     assert.equal(sha256File(intelStub), intelOrigSha);
     console.log(`[CI][arm64-reject-x64] x86_64 样本拒绝写入验证通过 SHA256=${intelOrigSha}`);
 
-    // 4. 先测试 codesign 失败（使用 /usr/bin/false 作为 codesignBin）必须完全回滚不破坏原文件
     const csFailRes = unlock.applyUnlock({
       targetPath: binPath,
       backupDir: bakDir,
@@ -260,7 +250,6 @@ async function main() {
     assert.equal(sha256File(binPath), origSha, 'codesign 失败回滚后原文件 SHA256 必须一字节不变');
     console.log(`[CI][codesign-fail-rollback] 失败回滚成功，SHA256 保持 ${origSha}`);
 
-    // 5. 正式应用上下文解锁（真 codesign ad-hoc + entitlements 保留）
     const unlockRes = unlock.applyUnlock({
       targetPath: binPath,
       backupDir: bakDir,
@@ -275,7 +264,6 @@ async function main() {
     console.log(`[CI][arm64-unlocked] 补丁后 SHA256=${afterUnlockSha}`);
     runAndVerifyExec(binPath, 'UNLOCKED_512K');
 
-    // 6. 还原上下文解锁备份 -> 验证 SHA256 精确回到 origSha（字节一致+苹果原基线一致）
     const revUnlock = unlock.restoreUnlock({ targetPath: binPath, backupDir: bakDir });
     assert.equal(revUnlock.ok, true, revUnlock.error);
     const restoredUnlockSha = sha256File(binPath);
@@ -283,7 +271,6 @@ async function main() {
     console.log(`[CI][arm64-restored] 恢复后 SHA256=${restoredUnlockSha}`);
     runAndVerifyExec(binPath, 'RESTORED_UNLOCK');
 
-    // 7. 若 embed.FS 槽位也在真实 Clang 段中被连续排列并可定位，同时实测增强补丁（跳过仅因 Clang 对静态结构体插重定位导致的差异，若检测到则返回支持状态）
     const enhOpts = {
       targets: [{ id: 'desktop', label: 'macOS CI Binary', path: binPath }],
       enhanceBackupDir: enhBakDir,
@@ -303,7 +290,6 @@ async function main() {
       runAndVerifyExec(binPath, 'RESTORED_ENHANCE');
     }
 
-    // 8. 隔离目录下测试 node cli.js check 与 node cli.js status 不抛未预期崩溃且尊重 --path
     const cli = path.join(__dirname, '..', 'cli.js');
     const dummyAsar = path.join(workDir, 'app.asar');
     const asar = require('../asar-engine');
@@ -334,7 +320,6 @@ async function main() {
     console.log('[CI][cli status]\n' + (statusRun.stdout || ''));
     assert.equal(statusRun.status, 0);
 
-    // 9. 中文 locale 下 /bin/ps 同步与异步进程检测验证
     const { listMacProcessesSync, listMacProcessesAsync } = require('../macos-binary-utils');
     const prevLang = process.env.LANG;
     const prevLcAll = process.env.LC_ALL;

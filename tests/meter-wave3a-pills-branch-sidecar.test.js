@@ -392,12 +392,10 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
     t: (k) => k
   });
 
-  // 首次同步全部 120 轮并打标 data-ag-turn-branch-state="mounted"
   assert.equal(ctrl.syncToolbars(), 120);
   assert.equal(created[0].tb.getAttribute('data-ag-turn-branch-state'), 'mounted');
   assert.equal(created[119].tb.getAttribute('data-ag-turn-branch-state'), 'mounted');
 
-  // 清零各工具栏及行元素的 querySelector / querySelectorAll 计数
   for (const { tb, row } of created) {
     tb.queryCalls = 0;
     tb.queryAllCalls = 0;
@@ -405,7 +403,6 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
     row.queryAllCalls = 0;
   }
 
-  // 二次重复同步 120 轮：必须 100% 走 dataset O(1) 快速短路，零次子查询
   assert.equal(ctrl.syncToolbars(), 120);
   const totalInnerQueries = created.reduce(
     (sum, { tb, row }) => sum + tb.queryCalls + tb.queryAllCalls + row.queryCalls + row.queryAllCalls,
@@ -413,7 +410,6 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
   );
   assert.equal(totalInnerQueries, 0, '已挂载的 120 个工具栏重复同步必须 O(1) 短路，零次 querySelector/querySelectorAll 重扫');
 
-  // 开启 MutationObserver：模拟流式输出 200 次纯文本节点插入与插件自身节点插入 -> 零 rAF 调度、零全容器重扫
   const obs = ctrl.observe(chatContainer);
   assert.ok(obs && observers.length >= 1);
   doc.body.queryAllCalls = 0;
@@ -428,7 +424,6 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
   assert.equal(pendingRafCount(), 0, '流式纯文本节点与自身 owned 节点变动不得调度 rAF');
   assert.equal(doc.body.queryAllCalls, 0, '流式文本输出不得触发全容器 querySelectorAll');
 
-  // 同帧内新增 5 个新轮次工具栏 -> rAF 微批合并为仅 1 次帧回调，且旧 120 节点零扫描
   const extraTbs = [];
   for (let i = 0; i < 5; i++) {
     const item = makeToolbar();
@@ -444,7 +439,6 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
   const oldQueriesAfterBatch = created.reduce((sum, { tb }) => sum + tb.queryCalls + tb.queryAllCalls, 0);
   assert.equal(oldQueriesAfterBatch, 0, '增量新增轮次不得重新扫描旧 120 轮');
 
-  // 动态插入原生 Fork Conversation 按钮 -> 子元素数变化穿透 O(1) 缓存并完成去重
   const nativeFork = doc.createElement('button');
   nativeFork.setAttribute('aria-label', 'Fork Conversation');
   created[0].row.appendChild(nativeFork);
@@ -458,7 +452,6 @@ test('turn-branch: 120 轮长对话 O(1) 幂等快速跳过 + MutationObserver r
 test('status-pill & turn-branch: 浮层视口边缘防溢出夹紧、Escape 焦点归还与 rAF 同步合并', () => {
   const { doc, win, flushRaf, pendingRafCount } = createRichMockDom({ innerWidth: 1280, innerHeight: 800 });
 
-  // 1. status-pill 边缘防溢出 + Escape 精准归还触发者焦点 + scheduleSync 微批合并
   const ctrl = AGStatusPill.createSessionStatusPillController({
     document: doc,
     window: win,
@@ -471,10 +464,8 @@ test('status-pill & turn-branch: 浮层视口边缘防溢出夹紧、Escape 焦�
   const mainBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-button');
   const caretBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-caret-btn');
 
-  // 模拟胶囊贴近右下角边缘
   shellEl._rect = { left: 1210, top: 760, right: 1272, bottom: 786, width: 62, height: 26 };
 
-  // scheduleSync 连续调用多次 -> 合并为单次 rAF
   ctrl.scheduleSync({ sessionId: 's1', status: 'draft' });
   ctrl.scheduleSync({ sessionId: 's1', status: 'in_progress' });
   ctrl.scheduleSync({ sessionId: 's1', status: 'in_review' });
@@ -482,7 +473,6 @@ test('status-pill & turn-branch: 浮层视口边缘防溢出夹紧、Escape 焦�
   flushRaf();
   assert.equal(ctrl.getState().status, 'in_review');
 
-  // 从主按钮 ArrowDown 打开菜单，验证右下角夹紧与向上弹出
   mainBtn.dispatchEvent({ type: 'keydown', key: 'ArrowDown', target: mainBtn });
   assert.equal(ctrl.getState().menuOpen, true);
   const menuCard = ctrl.getMenuHost().shadowRoot.querySelector('.ag-sp-menu');
@@ -492,20 +482,17 @@ test('status-pill & turn-branch: 浮层视口边缘防溢出夹紧、Escape 焦�
   assert.ok(leftPx >= 8 && leftPx + 196 <= 1280 - 8, `状态菜单水平位置不得溢出视口: left=${leftPx}`);
   assert.ok(topPx >= 8 && topPx <= 800 - 8, `状态菜单垂直位置不得溢出视口: top=${topPx}`);
 
-  // 按 Escape 关闭菜单 -> 焦点应归还给实际触发打开菜单的 mainBtn
   doc.activeElement = null;
   doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: doc.body, preventDefault() {}, stopPropagation() {} });
   assert.equal(ctrl.getState().menuOpen, false);
   assert.equal(doc.activeElement, mainBtn, '从主按钮打开菜单后按 Escape 应将焦点归还给主按钮');
 
-  // 从箭头按钮打开 -> Escape 归还给 caretBtn
   caretBtn.click();
   assert.equal(ctrl.getState().menuOpen, true);
   doc.activeElement = null;
   doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: doc.body, preventDefault() {}, stopPropagation() {} });
   assert.equal(doc.activeElement, caretBtn, '从箭头按钮打开菜单后按 Escape 应将焦点归还给箭头按钮');
 
-  // observeMountContainer 忽略纯文本流式节点变动
   let reconcileCount = 0;
   const pillObs = ctrl.observeMountContainer(doc.body, () => { reconcileCount += 1; });
   assert.ok(pillObs);
@@ -514,7 +501,6 @@ test('status-pill & turn-branch: 浮层视口边缘防溢出夹紧、Escape 焦�
   assert.equal(reconcileCount, 0);
   ctrl.destroy();
 
-  // 2. turn-branch 右下角夹紧与 Escape 焦点归还
   const tb = doc.createElement('div');
   tb.setAttribute('data-testid', 'cascade-system-message-toolbar');
   const row = doc.createElement('div');
@@ -639,7 +625,6 @@ test('sidecar-ui: 独立面板相同数据轮询零 DOM 重建，数据更新原
   const api = win.__AG_SIDECAR_UI_TEST__;
   assert.ok(api && typeof api.applySnapshot === 'function');
 
-  // 首次渲染
   api.applySnapshot(mockSnapBase());
   const ctxBar = doc.getElementById('ag-sc-ctx-bar');
   const quotaRows = doc.getElementById('ag-sc-quota-rows');
@@ -662,7 +647,6 @@ test('sidecar-ui: 独立面板相同数据轮询零 DOM 重建，数据更新原
   assert.equal(statsAfterFirst.quotaRebuilds, 1);
   assert.equal(statsAfterFirst.accountsRebuilds, 1);
 
-  // 连续 10 次轮询相同快照：必须严格零 DOM 重建，节点引用与滚动位置 100% 保持
   for (let i = 0; i < 10; i++) {
     api.applySnapshot(mockSnapBase());
   }
@@ -680,7 +664,6 @@ test('sidecar-ui: 独立面板相同数据轮询零 DOM 重建，数据更新原
   assert.strictEqual(banner.children[1], origBannerBtn, '横幅文案未变时不得重建重启按钮');
   assert.equal(accList.scrollTop, 48, '轮询刷新期间账号列表 scrollTop 不得丢失');
 
-  // 推送同结构数值更新快照：必须走原地增量更新（零节点重建），宽度/颜色/文本准确更新
   const updated = mockSnapBase();
   updated.scan.latest.used = 120000;
   updated.scan.latest.percent = 60;
@@ -705,7 +688,6 @@ test('sidecar-ui: 独立面板相同数据轮询零 DOM 重建，数据更新原
   assert.equal(accList.children[1].__agAccRefs.tierEl.textContent, 'Pro');
   assert.equal(accList.scrollTop, 48);
 
-  // 点击刷新按钮触发请求并激活旋转类名
   const refreshBtn = doc.getElementById('ag-sc-refresh-btn');
   refreshBtn.click();
   assert.equal(refreshBtn.classList.contains('is-spinning'), true);
@@ -720,7 +702,6 @@ test('GPU 合成层微动效、:focus-visible、prefers-reduced-motion 兜底与
   const sidecarJs = readRel('sidecars/panel/sidecar-ui.js');
   const sidecarCss = readRel('sidecars/panel/sidecar-ui.css');
 
-  // 1. GPU 合成层 transform/opacity 与 prefers-reduced-motion 覆盖全部 4 个样式承载文件
   for (const [name, src] of [
     ['status-pill.js', pillSrc],
     ['theme-tri-switch.js', triSrc],
@@ -732,19 +713,16 @@ test('GPU 合成层微动效、:focus-visible、prefers-reduced-motion 兜底与
     assert.match(src, /transform:\s*scale\(/, `${name} 必须具备合成层微缩放交互反馈`);
   }
 
-  // 2. 浮层均使用 translate3d GPU 合成层弹出与 data-placement="top" 向上翻转支持
   assert.match(pillSrc, /translate3d\(0,\s*-4px,\s*0\)/);
   assert.match(pillSrc, /data-placement="top"/);
   assert.match(branchSrc, /translate3d\(0,\s*-4px,\s*0\)/);
   assert.match(branchSrc, /data-placement="top"/);
 
-  // 3. 侧栏面板 CSS 补齐刷新旋转与无障碍降级
   assert.match(sidecarCss, /\.ag-sc-refresh-btn\[aria-busy="true"\]\s+\.ag-sc-refresh-icon/);
   assert.match(sidecarCss, /\.ag-sc-btn:focus-visible/);
   assert.match(sidecarCss, /\.cv-tab-pill:focus-visible/);
   assert.match(sidecarCss, /\.ag-sc-btn:active:not\(:disabled\)/);
 
-  // 4. 严禁出现禁用词或违规亮紫色 hex 硬编码
   const forbiddenWordRe = /驾驶舱|cockpit|圣诞/i;
   const brightPurpleHexRe = /#(?:a855f7|9333ea|7c3aed|8b5cf6|c084fc|d946ef)/i;
   for (const [name, src] of [

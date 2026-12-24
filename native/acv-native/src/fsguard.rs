@@ -36,7 +36,6 @@ pub fn is_reserved_name(name: &str) -> bool {
     )
 }
 
-/// 对齐 rehydrate_after_compact.py `_safe_cid` 与 silent_turn_nudge.py `_safe_cid`
 pub fn safe_cid(cid: &str) -> bool {
     if cid.is_empty() || cid.contains('\0') {
         return false;
@@ -50,7 +49,6 @@ pub fn safe_cid(cid: &str) -> bool {
     !is_reserved_name(cid)
 }
 
-/// 对齐 `_safe_abs_path`（Windows / POSIX 分支与保留名检查完全同步）
 pub fn safe_abs_path(raw: &str) -> bool {
     if raw.is_empty() || raw.contains('\0') || raw.starts_with("//") || raw.starts_with("\\\\") {
         return false;
@@ -93,7 +91,6 @@ pub fn safe_abs_path(raw: &str) -> bool {
     true
 }
 
-/// 对齐 `Path.home()`（Windows 用 USERPROFILE 或 HOMEDRIVE+HOMEPATH，POSIX 用 HOME）
 pub fn home_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
@@ -118,7 +115,6 @@ pub fn home_dir() -> Option<PathBuf> {
     }
 }
 
-/// 对齐 `_is_link`：识别符号链接与 Windows reparse point（含 junction）
 pub fn is_link(p: &Path) -> bool {
     let Ok(meta) = fs::symlink_metadata(p) else {
         return false;
@@ -137,7 +133,6 @@ pub fn is_link(p: &Path) -> bool {
     false
 }
 
-/// 对齐 `_is_reg_nosym`
 pub fn is_reg_nosym(path: &Path) -> bool {
     if is_link(path) {
         return false;
@@ -153,7 +148,6 @@ pub fn is_reg_nosym(path: &Path) -> bool {
     }
 }
 
-/// 对齐 `_open_rb`：拒绝跟随符号链接/reparse point，并校验打开句柄为普通文件
 pub fn open_rb_nofollow(path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
@@ -186,7 +180,6 @@ pub fn open_rb_nofollow(path: &Path) -> io::Result<File> {
     }
 }
 
-/// 对齐 `os.path.realpath`（通过 dunce 去掉 Windows \\?\ 前缀）
 pub fn realpath(p: &Path) -> io::Result<PathBuf> {
     dunce::canonicalize(p)
 }
@@ -199,7 +192,6 @@ pub struct FileIdentity {
     pub mtime_ns: i64,
 }
 
-/// 读取已打开文件的大小、ino、dev、mtime_ns
 pub fn file_identity(file: &File) -> io::Result<FileIdentity> {
     let meta = file.metadata()?;
     #[cfg(unix)]
@@ -233,7 +225,6 @@ pub fn file_identity(file: &File) -> io::Result<FileIdentity> {
         let info = unsafe { info.assume_init() };
         let ino = ((info.nFileIndexHigh as u64) << 32) | (info.nFileIndexLow as u64);
         let dev = info.dwVolumeSerialNumber as u64;
-        // Windows FILETIME: 100ns ticks since 1601-01-01
         let ticks = meta.last_write_time() as i128;
         let unix_ticks = ticks - 116_444_736_000_000_000i128;
         let mtime_ns = (unix_ticks * 100) as i64;
@@ -268,12 +259,10 @@ fn path_components_norm(p: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 跨平台路径相等比较（Windows 忽略大小写，POSIX 区分大小写）
 pub fn paths_equal(a: &Path, b: &Path) -> bool {
     path_components_norm(a) == path_components_norm(b)
 }
 
-/// 若 target 严格位于 root 之内，返回保留原始大小写的相对分量列表
 pub fn relative_parts_within(target: &Path, root: &Path) -> Option<Vec<String>> {
     let t_norm = path_components_norm(target);
     let r_norm = path_components_norm(root);
@@ -305,7 +294,6 @@ fn monotonic_ns_approx() -> u128 {
     base.elapsed().as_nanos()
 }
 
-/// 对齐 `_save_state`：写前写后双次链接检查 + create_new 临时文件 + rename 原子替换
 pub fn save_state_atomic(path: &Path, tmp_prefix: &str, content: &[u8]) -> bool {
     let Some(parent) = path.parent() else {
         return false;

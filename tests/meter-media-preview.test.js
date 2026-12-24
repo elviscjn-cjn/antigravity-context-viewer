@@ -232,7 +232,6 @@ test('Chromium: the local gallery is lazy, SVG stays an image, sibling navigatio
   assert.equal(await evaluate('modal().querySelector("[data-progress]").textContent'), '2 / 2');
   await click('action("reveal")');
   const revealed = await evaluate('reveals.at(-1)');
-  // The existing file menu accepts URLs, strips anchors and decodes percent escapes once.
   assert.equal(require('../lib/meter-file-reveal').parseLocalFileTarget(revealed).localPath, raw);
   await key('ArrowLeft');
   await waitFor('modal()?.querySelector("img")?.naturalWidth');
@@ -328,7 +327,6 @@ test('Chromium: real WebM playback uses Range, speed and paused steps, snapshots
   const page = await openTestBrowser(t, profile.homeDir);
   if (!page) return;
   const { evaluate, waitFor, click, key, origin } = page;
-  // Record a tiny test chart with built-in Chromium APIs. Never access a camera or user video.
   const sample = await evaluate('(' + async function record() {
     const canvas = document.createElement('canvas');
     canvas.width = 160;
@@ -398,7 +396,6 @@ test('Chromium: real WebM playback uses Range, speed and paused steps, snapshots
   await waitFor('video().currentTime === 0');
   await click('action("forward")');
   await waitFor('video().currentTime > 0');
-  // Chromium exposes the host in document and the video in its own shadow root.
   await evaluate('(' + function fakePip() {
     window.pipEvents = [];
     let active = false;
@@ -471,8 +468,7 @@ test('built renderer: the sidebar preset drives real galleries and open actions 
   await click('action("open_with")');
   await key('Escape');
   assert.deepEqual(await evaluate('fileActions'), ['reveal', 'default', 'open_with'].map(x => [x, 'file:///work/chart.tiff']));
-  // A stale advertised route can be absent after a host reload. A denied open
-  // must never be retried using another application or reveal operation.
+
   await evaluate('contextMeterAPI.openLocalFile=async()=>{throw Object.assign(new Error("missing"),{code:"UNSUPPORTED_ROUTE"})}');
   await click('document.querySelector("#tiff")');
   await waitFor('action("open")?.offsetWidth');
@@ -945,7 +941,6 @@ test('G8: Windows ancestor NTFS Junction (agDir & .user_uploaded) reads HD media
     'media_1797789300117_ea1f7bd5.svg'
   ]);
 
-  // Verify structured diagnostic reasons instead of generic unavailable
   assert.equal((await readLocalMediaSlice('\\\\server\\share\\x.png')).reason, 'unc_blocked');
   assert.equal((await readLocalMediaSlice(path.join(uploadedDir, 'missing-shot.png'))).reason, 'file_not_found');
   const bad = path.join(uploadedDir, 'fake.png');
@@ -976,7 +971,6 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
       + '  <p id="p15">' + Array.from({ length: 15 }, (_, i) => '<a href="file:///gal/g' + (i + 1) + '.svg">' + (i + 1) + '</a>').join('') + '</p>'
       + '  <p id="pvid"><a href="file:///gal/demo.mp4">clip</a></p>'
       + '</main>';
-    // Attach realistic React Fiber mediaItem.uri to historical attachment node
     const histImg = document.getElementById('hist-thumb');
     histImg.__reactFiber$test = {
       memoizedProps: { mediaItem: { uri: 'file:///C:/Users/demo/.gemini/antigravity/brain/c1/.user_uploaded/media_hd.svg' } },
@@ -1002,7 +996,6 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
     window.galFor = id => document.getElementById(id).nextElementSibling?.shadowRoot;
   }.toString() + ')()');
 
-  // Verify adaptive layouts (single / pair / bento / 8-item symmetric non-folding grid / 15-item +N expand) and video mini-card
   assert.equal(await evaluate('galFor("p1").querySelector("section").dataset.layout'), 'single');
   assert.equal(await evaluate('galFor("p2").querySelector("section").dataset.layout'), 'pair');
   assert.equal(await evaluate('galFor("p3").querySelector("section").dataset.layout'), 'bento');
@@ -1014,10 +1007,8 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
   await click('galFor("p15").querySelector("[data-expand-more]")');
   assert.equal(await evaluate('galFor("p15").querySelectorAll("button").length'), 15);
   assert.equal(await evaluate('!!galFor("pvid").querySelector(".ag-gal-play-icon")'), true);
-  // Zero inline <svg> DOM nodes across all galleries
   assert.equal(await evaluate('["p1","p2","p3","p8","p15"].every(id => !galFor(id).querySelector("svg"))'), true);
 
-  // Layer 2+3 HD resolution: clicking 32x20 thumbnail loads 420x240 HD original from disk URI
   await click('document.getElementById("hist-thumb")');
   await waitFor('modal()?.querySelector("img")?.naturalWidth === 420');
   assert.equal(await evaluate('modal().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1025,7 +1016,6 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
   await key('Escape');
   await waitFor('!modal()');
 
-  // Sidebar / PR 5B openLocalPath opens with sibling navigation & filmstrip
   await evaluate('viewer.openLocalPath("file:///gal/only.svg")');
   await waitFor('modal()?.querySelector("[data-progress]")?.textContent === "1 / 2"');
   assert.equal(await evaluate('modal().querySelectorAll("[data-filmstrip] [data-film-index]").length'), 2);
@@ -1034,13 +1024,11 @@ test('G8 Chromium: 3-layer HD attachment resolution, adaptive gallery layouts, v
   await key('Escape');
   await waitFor('!modal()');
 
-  // Lightweight #350 showcase HTML helper escapes title and stays zero-CDN
   const html = await evaluate('AGMediaLightbox.buildThemedShowcaseHtml({ title: "<script>x</script>", subtitle: "Sub", bodyHtml: "<p>OK</p>" })');
   assert.equal(html.includes('&lt;script&gt;x&lt;/script&gt;'), true);
   assert.equal(html.includes('prefers-color-scheme:dark'), true);
   assert.equal(html.includes('https://'), false);
 
-  // Verify main.js wires the real extractWorkspaceTreeNodeFromEvent export (no typo!)
   const mainSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/main.js'), 'utf8');
   assert.equal(mainSrc.includes('extractWorkspaceTreeTargetFromEvent'), false, 'typo export name must not exist');
   assert.match(mainSrc, /extractWorkspaceTreeTarget:[\s\S]{0,120}extractWorkspaceTreeNodeFromEvent/);
@@ -1097,7 +1085,6 @@ test('Wave 5 (#9 & #6b): 0ms Fiber inlineData HD open, DH src() getter, muted vi
     window.modal = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot;
   }.toString() + ')()');
 
-  // 1) t=0s inlineData Uint8Array opens HD immediately with 0 disk reads for the clicked attachment
   await click('document.getElementById("sent-inline")');
   await waitFor('modal()?.querySelector("img")?.naturalWidth === 960');
   assert.equal(await evaluate('modal().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1105,14 +1092,12 @@ test('Wave 5 (#9 & #6b): 0ms Fiber inlineData HD open, DH src() getter, muted vi
   await key('Escape');
   await waitFor('!modal()');
 
-  // 2) [data-testid="agent-input-box"] + DH props.src() getter resolves HD immediately
   await click('document.getElementById("comp-getter")');
   await waitFor('modal()?.querySelector("img")?.naturalWidth === 800');
   assert.equal(await evaluate('modal().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!modal()');
 
-  // 3) Turning off independent fileLightboxEnabled passes clicks 100% through to native while keeping inline gallery alive
   await evaluate('viewer.setConfig({ lightboxEnabled: false })');
   assert.equal(await evaluate('viewer.canPreview("file:///demo/pic.png")'), false);
   await click('document.getElementById("a-img")');
@@ -1130,7 +1115,6 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   const toArr = a => Array.from(a);
   const rowLens = plan => Array.from(plan.rows, r => r.length);
 
-  // Pure static symmetric balance at desktop width (1000px -> maxStaticCols=4)
   assert.deepEqual(toArr(partitionBalanced(4, 4)), [2, 2]);
   assert.deepEqual(toArr(partitionBalanced(5, 4)), [3, 2]);
   assert.deepEqual(toArr(partitionBalanced(6, 4)), [3, 3]);
@@ -1139,7 +1123,6 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   assert.deepEqual(toArr(partitionBalanced(9, 4)), [3, 3, 3]);
   assert.deepEqual(toArr(partitionBalanced(11, 4)), [4, 4, 3]);
 
-  // Mixed 8-item tiered showcase: 1-4 static / 05 GIF + 06 MP4 / 07+08 static
   const mixed8 = [
     { name: '01.png', mediaKind: 'image' }, { name: '02.png', mediaKind: 'image' },
     { name: '03.png', mediaKind: 'image' }, { name: '04.png', mediaKind: 'image' },
@@ -1150,8 +1133,6 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   assert.deepEqual(rowLens(planGalleryLayout(mixed8, 520)), [2, 2, 2, 2]);
   assert.deepEqual(rowLens(planGalleryLayout(mixed8, 340)), [2, 2, 1, 1, 2]);
 
-  // Pure portrait multi-image switches to symmetric full-width JS Flex masonry:
-  // 4 portraits strictly 2 cols (2+2, 100% width); 5-7 portraits 3 cols (>=540) / 2 cols (<540); 8+ portraits 4 cols (>=880)
   const p4 = planGalleryLayout(statics(4), 960, [600 / 920, 600 / 1040, 600 / 840, 600 / 980]);
   assert.equal(p4.mode, 'masonry');
   assert.equal(p4.masonryCols, 2);
@@ -1176,12 +1157,10 @@ test('Wave 6 (#10): balanced row partitioning, 1st/2nd-class tiered rows, portra
   assert.equal(alloc5.columns.length, 3);
   assert.ok(alloc5.columns.every(col => col.length >= 1), 'no empty masonry columns');
 
-  // Pair with wide panorama stacks cleanly
   const widePair = planGalleryLayout(statics(2), 960, [3.2, 1.5]);
   assert.equal(widePair.stacked, true);
   assert.deepEqual(rowLens(widePair), [1, 1]);
 
-  // Mixed landscape + portrait static batch splits cleanly into orientation-homogeneous rows
   const mixedOri = planGalleryLayout(statics(6), 960, [1.78, 0.58, 1.6, 0.62, 1.5, 0.6]);
   assert.equal(mixedOri.mode, 'grid');
   assert.deepEqual(rowLens(mixedOri), [3, 3]);
@@ -1193,7 +1172,6 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
   const localApi = require('../lib/local-api');
   const vm = require('node:vm');
 
-  // 1) Verify local-api reads and normalizes userSettings.conversationWidth across all 4 host presets
   assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_NARROW'), 'narrow');
   assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_DEFAULT'), 'default');
   assert.equal(localApi.normalizeHostConversationWidthValue('CONVERSATION_WIDTH_WIDE'), 'wide');
@@ -1213,11 +1191,9 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
   assert.equal(snap.conversationWidth, 'wide');
   assert.equal(snap.rawConversationWidth, 'CONVERSATION_WIDTH_WIDE');
   assert.equal(snap.hasExplicitConversationWidth, true);
-  // Ensure meter-main.js includes conversationWidth in broadcastHostThemeConfigToOpenWindows sig
   const meterMainSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-main.js'), 'utf8');
   assert.match(meterMainSrc, /broadcastHostThemeConfigToOpenWindows[\s\S]{0,600}conversationWidth:\s*cfg\.conversationWidth/);
 
-  // 2) Compute real #350 adaptive theme palettes via src/renderer/colors.js across 8 official + external themes
   const colorsSrc = fs.readFileSync(path.join(__dirname, '../src/renderer/colors.js'), 'utf8');
   function computeReal350Palette(themeSpec) {
     const styleProps = new Map();
@@ -1324,7 +1300,6 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
   const { evaluate, waitFor, key } = page;
   await evaluate(fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8'));
 
-  // 3) Real Chromium 4-tier host conversationWidth + sidebar drag + orientation-split gallery checks
   const widthReport = await evaluate(`(async () => {
     const styleEl = document.createElement('style');
     styleEl.id = 'host-width-style';
@@ -1428,38 +1403,32 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
     return { narrow, defTier, wide, full, sidebarSqueezed };
   })()`);
 
-  // Narrow (40rem / 640px -> net ~592px): 3 cols (3+3+2), never folded at 6, zero crop
   assert.equal(widthReport.narrow.tierAttr, 'narrow');
   assert.equal(widthReport.narrow.s8Count, 8);
   assert.equal(widthReport.narrow.s8HasMore, false);
   assert.deepEqual(widthReport.narrow.s8Cols, [3, 3, 3, 3, 3, 3, 2, 2]);
   assert.equal(widthReport.narrow.anyCrop, false);
 
-  // Default (48rem / 768px -> net ~720px): 4+4 symmetric static & [4,2,2] mixed
   assert.equal(widthReport.defTier.tierAttr, 'default');
   assert.deepEqual(widthReport.defTier.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
   assert.deepEqual(widthReport.defTier.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
   assert.equal(widthReport.defTier.anyCrop, false);
 
-  // Wide (60rem / 960px -> net ~912px): 4+4 & [4,2,2] & mixed-orientation reordered cleanly ([0,2,4] then [1,3,5])
   assert.equal(widthReport.wide.tierAttr, 'wide');
   assert.deepEqual(widthReport.wide.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
   assert.deepEqual(widthReport.wide.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
   assert.deepEqual(widthReport.wide.o6Orders, [0, 3, 1, 4, 2, 5], 'mixed landscape/portrait static cards must reorder via CSS order into homogeneous rows');
   assert.equal(widthReport.wide.anyCrop, false);
 
-  // Full (100% / 1360px): still capped at 4 static / 2 dynamic, zero crop
   assert.equal(widthReport.full.tierAttr, 'full');
   assert.equal(widthReport.full.measuredW > widthReport.wide.measuredW, true);
   assert.deepEqual(widthReport.full.s8Cols, [4, 4, 4, 4, 4, 4, 4, 4]);
   assert.deepEqual(widthReport.full.m8Cols, [4, 4, 4, 4, 2, 2, 2, 2]);
   assert.equal(widthReport.full.anyCrop, false);
 
-  // Sidebar drag squeeze in Full mode (440px -> net ~392px): dynamically drops to 2 cols
   assert.deepEqual(widthReport.sidebarSqueezed.s8Cols, [2, 2, 2, 2, 2, 2, 2, 2]);
   assert.equal(widthReport.sidebarSqueezed.anyCrop, false);
 
-  // 4) Real Chromium 8-theme #350 adaptive contrast audit across Lightbox + Inline Gallery
   const themeAudit = await evaluate(`(async (palettes) => {
     function parseRgba(str) {
       const s = String(str || '').trim();
@@ -1572,7 +1541,6 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
     assert.ok(r.galTitleCr >= 4.5, `${r.name}: gallery card title contrast ${r.galTitleCr} must be >= 4.5:1`);
   }
 
-  // 5) Shared-ancestor ResizeObserver ref-count check: disposing one gallery must NOT blind surviving galleries
   const survivorResizeOk = await evaluate(`(async () => {
     document.getElementById('p-ori6').remove();
     await new Promise(r => setTimeout(r, 80));
@@ -1594,13 +1562,11 @@ test('Host 4-tier conversationWidth config (narrow/default/wide/full), sidebar r
 test('Review regression: rotated pan bounds swap dimensions, zoom-out re-clamps pan, and maxBytes<=0 is clamped safely', async () => {
   const { put } = mediaFixture();
   const svgFile = put('bounds.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400"/>');
-  // maxBytes <= 0 must clamp to >= 1 and cleanly reject >1B image as image_too_large instead of misbehaving
   const clampedRes = await readLocalMediaSlice(svgFile, { maxBytes: 0 });
   assert.equal(clampedRes.reason, 'image_too_large');
   const negRes = await readLocalMediaSlice(svgFile, { maxBytes: -10 });
   assert.equal(negRes.reason, 'image_too_large');
 
-  // Verify source contracts for rotated pan clamp, WeakMap eviction cleanup, and filtered headStyleObserver
   const src = fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
   assert.match(src, /const rotated = Math\.abs\(angle % 180\) === 90;/);
   assert.match(src, /capturedByFile\.delete\(evicted\.file\)/);
@@ -1611,7 +1577,6 @@ test('Review regression: rotated pan bounds swap dimensions, zoom-out re-clamps 
 
 test('Review regression 2: video ticket rejects ancestor junction redirect (410) & Chromium rotated 90deg pan/zoom-out clamp + >24 captureFile eviction protects activeSrc', { timeout: 35000 }, async t => {
   const os = require('node:os');
-  // 1. Video ticket TOCTOU: redirecting ancestor junction to another dir with same filename MUST return 410
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-vid-junc-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const targetA = path.join(root, 'target-a');
@@ -1631,7 +1596,6 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
     const okRes = await fetch(vid.url, { headers: { Origin: origin } });
     assert.equal(okRes.status, 200);
     await okRes.arrayBuffer();
-    // Retarget ancestor junction from targetA -> targetB
     fs.rmSync(linkDir, { recursive: true, force: true });
     fs.symlinkSync(targetB, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
     const redirectedRes = await fetch(vid.url, { headers: { Origin: origin } });
@@ -1639,7 +1603,6 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
     await redirectedRes.arrayBuffer();
   }
 
-  // 2. Real Chromium E2E: 90deg rotated tall portrait pan clamp, pointerup clears drag, zoom-out re-clamps, and >24 upload eviction preserves activeSrc
   const { openTestBrowser } = require('./isolated-browser');
   const source = fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
   const page = await openTestBrowser(t, profile.homeDir);
@@ -1771,7 +1734,6 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     assert.deepEqual(rLimited.items.map(x => x.name), ['01.png', '03.png']);
     assert.equal(scanInvocations, 1, 'cached complete listing should also serve smaller maxItems slices accurately');
 
-    // Mutate folder (new file + bump folder mtime) -> cache MUST invalidate and discover 04.png
     const f4 = path.join(folder, '04.png');
     fs.writeFileSync(f4, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
     const futureSec = (Date.now() + 5000) / 1000;
@@ -1781,8 +1743,6 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     assert.deepEqual(r3.items.map(x => x.name), ['01.png', '02.png', '03.png', '04.png']);
     assert.equal(scanInvocations, 2, 'folder mtime change must invalidate cache and rescan');
 
-    // Concurrent calls on a fresh uncached folder must share ONE OS directory scan (in-flight dedupe),
-    // and first call with smaller maxItems must still populate cache for subsequent full requests without case pollution
     const concFolder = path.join(dir, 'concurrent-case-check');
     fs.mkdirSync(concFolder);
     const cf1 = path.join(concFolder, 'Alpha_01.PNG');
@@ -1805,7 +1765,6 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     assert.equal(c3.ok, true);
     assert.deepEqual(c2.items.map(x => x.name), ['Alpha_01.PNG', 'Beta_02.PNG', 'Gamma_03.PNG'], 'caller case mismatch on Windows must NEVER pollute cached real disk filenames');
 
-    // Windows sole hidden file in folder: dir exit code 1 on readable empty visible set must report file_not_found consistently
     if (process.platform === 'win32') {
       const hiddenOnlyDir = path.join(dir, 'hidden-only');
       fs.mkdirSync(hiddenOnlyDir);
@@ -1821,7 +1780,6 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     fs.promises.opendir = origOpendir;
   }
 
-  // Static contract: media-lightbox suspends DOM scans, theme sync, and rAF relayouts while document.hidden === true
   const lbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'media-lightbox.js'), 'utf8');
   assert.match(lbSrc, /document\.hidden/);
   assert.match(lbSrc, /deferredHiddenTheme/);
@@ -1843,14 +1801,12 @@ test('built renderer: media-lightbox defers DOM gallery scans while document.hid
   if (!page) return;
   const { evaluate, waitFor } = page;
   await waitFor('window.__AGContextMeter?.getPluginGate?.()?.listModules?.().some(m => m.id === "media-lightbox" && m.mounted)');
-  // Switch to hidden BEFORE inserting media links -> MutationObserver must defer scan
   await evaluate(`window.__hiddenFlag = true;
     const p = document.createElement('p');
     p.innerHTML = '<a href="file:///work/hidden-chart.png">hidden-chart.png</a>';
     chat.append(p);`);
   await new Promise(r => setTimeout(r, 120));
   assert.equal(await evaluate('chat.querySelectorAll("[data-ag-media-gallery]").length'), 0, 'gallery must NOT mount while document.hidden === true');
-  // Restore visibility -> visibilitychange must flush deferred scan and mount the gallery
   await evaluate('window.__hiddenFlag = false; document.dispatchEvent(new Event("visibilitychange"));');
   await waitFor('chat.querySelectorAll("[data-ag-media-gallery]").length === 1');
   assert.equal(await evaluate('chat.querySelectorAll("[data-ag-media-gallery]").length'), 1);
@@ -2096,7 +2052,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   const page = await require('./isolated-browser').openTestBrowser(t, profile.homeDir);
   if (!page) return;
   const { evaluate, click, waitFor, key, origin } = page;
-  // Generate a real playable 160x90 WebM clip with Chromium built-in canvas MediaRecorder
   const sampleB64 = await evaluate('(' + async function recordShortClip() {
     const canvas = document.createElement('canvas');
     canvas.width = 160;
@@ -2190,7 +2145,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
       </section>
     `;
 
-    // 1. Ade video with poster + raw Uint8Array inlineData directly on payload.value (Antigravity 2.42.0 structure)
     const adeVidCard = document.getElementById('ade-vid-poster-card');
     adeVidCard.__reactFiber$test = {
       memoizedProps: {
@@ -2207,7 +2161,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
     document.getElementById('ade-vid-rm').addEventListener('click', () => { window.__events.adeRemove++; });
     document.getElementById('ade-pdf-chip').addEventListener('click', () => { window.__events.pdfClick++; });
 
-    // 2. DQb Composer v2 attachment chip: parent Fiber holds attachments array with File
     const dqbFile = new File([decodeSampleBytes()], 'capture.webm', { type: 'video/webm' });
     const dqbEl = document.getElementById('dqb-vid');
     dqbEl.__reactFiber$test = {
@@ -2224,7 +2177,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
     document.getElementById('dqb-vid-rm').addEventListener('click', () => { window.__events.dqbRemove++; });
     document.getElementById('dqb-vid-retry').addEventListener('click', () => { window.__events.dqbRetry++; });
 
-    // 3. Sent A2d user message with inlineData Uint8Array + .user_uploaded disk uri
     const sentInlineBtn = document.getElementById('sent-vid-inline-btn');
     sentInlineBtn.__reactFiber$test = {
       memoizedProps: {
@@ -2238,7 +2190,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
       return: null
     };
 
-    // 4. Sent A2d user message without inlineData (disk-only .webm via real loopback ticket)
     const sentDiskBtn = document.getElementById('sent-vid-disk-btn');
     sentDiskBtn.__reactFiber$test = {
       memoizedProps: {
@@ -2262,7 +2213,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
     });
     window.__viewer.start();
 
-    // Simulate user picking demo_clip.webm via <input type="file"> so Layer 1 captures it
     const dt = new DataTransfer();
     dt.items.add(new File([decodeSampleBytes()], 'demo_clip.webm', { type: 'video/webm' }));
     const picker = document.getElementById('file-picker');
@@ -2272,7 +2222,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
     window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
   }.toString() + ')()');
 
-  // Case 1: Ade composer video with PNG poster -> must open playable <video> (videoWidth===160), keep poster, show controls & block native modal
   await click('document.getElementById("ade-vid-img")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   const case1 = await evaluate('(() => { const r = lbRoot(); const v = r.querySelector("video"); const fs = Array.from(r.querySelectorAll(".ag-fs-item .ag-fs-thumb")).map(el => el.style.backgroundImage); return { tag: v?.tagName, w: v?.videoWidth, h: v?.videoHeight, src: v?.getAttribute("src") || "", poster: v?.getAttribute("poster") || "", title: r.querySelector("header strong")?.textContent, vbarHidden: r.querySelector(".ag-lb-vbar")?.hidden, nativeOpen: __events.nativeOpen, filmThumbs: fs }; })()');
@@ -2286,7 +2235,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   assert.equal(case1.nativeOpen, 0, 'Must stopImmediatePropagation so Antigravity native EI modal does not double-open');
   assert.equal(case1.filmThumbs.some(bg => bg.includes('blob:')), false, 'Video filmstrip thumb must use poster image, never video blob URL');
 
-  // Mixed image + video gallery navigation inside composer (ArrowLeft -> shot.png <img>, ArrowRight -> screen_rec.webm <video>)
   await key('ArrowLeft');
   await waitFor('lbRoot()?.querySelector("img")?.naturalWidth === 80');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'shot.png');
@@ -2295,7 +2243,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // Case 2: Ade composer video chip without poster <img> (matched via Layer 1 captured File)
   await click('document.getElementById("ade-vid-chip")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'demo_clip.webm');
@@ -2303,7 +2250,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // Case 3: DQb Composer v2 video attachment chip resolved from parent Fiber attachments[id]
   await click('document.getElementById("dqb-vid-name")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'capture.webm');
@@ -2311,7 +2257,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // Case 4: Non-video doc chip (report.pdf) and remove/retry controls MUST NOT be hijacked
   await click('document.getElementById("ade-pdf-chip")');
   await click('document.getElementById("ade-vid-rm")');
   await click('document.getElementById("dqb-vid-rm")');
@@ -2323,7 +2268,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   assert.equal(guardEvents.events.dqbRemove, 1);
   assert.equal(guardEvents.events.dqbRetry, 1);
 
-  // Case 5: Sent A2d user message with inlineData Uint8Array + disk uri -> 0ms memory <video> + reveal button enabled + mixed photo/video gallery
   await click('document.getElementById("sent-vid-inline-img")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   const case5 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, progress: r.querySelector("[data-progress]")?.textContent, extHidden: r.querySelector(".external")?.hidden, readCount: __events.readCalls.length }; })()');
@@ -2338,7 +2282,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // Case 6: Sent A2d user message without inlineData (disk-only videocam button) -> real loopback video ticket & real decode
   await click('document.getElementById("sent-vid-disk-btn")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   const case6 = await evaluate('(() => { const r = lbRoot(); return { src: r.querySelector("video")?.getAttribute("src") || "", title: r.querySelector("header strong")?.textContent, reads: __events.readCalls }; })()');
@@ -2348,7 +2291,6 @@ test('Chromium: user-uploaded videos (composer Ade/DQb & sent A2d) preview direc
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // Case 7: dispose() revokes all created video object URLs cleanly
   const revokedCount = await evaluate('(() => { window.__viewer.dispose(); return window.__revokedUrls.length; })()');
   assert.ok(revokedCount >= 3, `dispose() must revoke all video object URLs (revoked=${revokedCount})`);
 });
@@ -2428,7 +2370,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
       </section>
     `;
 
-    // Custom [data-attachment-id] node with Fiber inlineData
     document.getElementById('m-custom').__reactFiber$test = {
       memoizedProps: {
         attachment: {
@@ -2441,7 +2382,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
       return: null
     };
 
-    // Sent video wrapper holding Fiber on parent div (not on child <img>) + play icon sibling
     document.getElementById('sent-overlay-wrap').__reactFiber$test = {
       memoizedProps: {
         mediaItem: {
@@ -2453,7 +2393,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
       return: null
     };
 
-    // Unplayable memory video with revealPath -> fallback must still expose .external button & byte size
     const invalidMp4Bytes = new Uint8Array(2048);
     invalidMp4Bytes[4] = 0x66; invalidMp4Bytes[5] = 0x74; invalidMp4Bytes[6] = 0x79; invalidMp4Bytes[7] = 0x70;
     document.getElementById('sent-bad-wrap').__reactFiber$test = {
@@ -2476,7 +2415,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
     window.__viewer2.start();
     window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
 
-    // Capture 1 image + 2 videos sequentially
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'photo_zero.png', { type: 'image/png' }));
     dt.items.add(new File([decodeSampleBytes()], 'first_clip.webm', { type: 'video/webm' }));
@@ -2486,7 +2424,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
     picker.dispatchEvent(new Event('change', { bubbles: true }));
   }.toString() + ')()');
 
-  // 1) Mixed batch with non-matching chip labels ("Clip 0:12", "Clip 0:24"): must pair strictly in order (first_clip then second_clip), NEVER swapped!
   await click('document.getElementById("m-vid1")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   const v1 = await evaluate('({ title: lbRoot().querySelector("header strong").textContent, info: lbRoot().querySelector(".info").textContent })');
@@ -2497,25 +2434,21 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // 2) Clicking non-video PDF chip must still NOT open lightbox even with index fallback enabled
   await click('document.getElementById("m-pdf")');
   assert.equal(await evaluate('Boolean(lbRoot())'), false, 'notes.pdf must never hijack captured video via index fallback');
 
-  // 3) Clicking [data-attachment-id] node without data-testid="chat-composer-attachment" must open playable <video>
   await click('document.getElementById("m-custom")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'custom_att.webm');
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // 4) Clicking play badge overlay inside [data-testid="user-message-video-preview"] (with Fiber on wrapper div) must open playable <video>
   await click('document.getElementById("sent-play-badge")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'overlay_click.webm');
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // 5) Unplayable memory video with revealPath -> fallback must expose .external button and show byte size
   await click('document.getElementById("sent-bad-img")');
   await waitFor('Boolean(lbRoot()?.querySelector("[data-fallback]"))');
   const fb = await evaluate('({ extHidden: lbRoot().querySelector(".external").hidden, fbText: lbRoot().querySelector("[data-fallback]").textContent })');
@@ -2524,7 +2457,6 @@ test('Chromium: user-uploaded video review regressions (mixed sequential pairing
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // 6) Composer video poster <img> with generic alt="attachment" (no Fiber, only Layer 1 video capture) must open <video>, NOT static <img>
   await evaluate('(() => { window.__viewer2.dispose(); window.__viewer2.start(); const bin = atob(window.__sampleB64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], "generic_alt_video.webm", { type: "video/webm" })); const p = document.getElementById("g-picker"); p.files = dt.files; p.dispatchEvent(new Event("change", { bubbles: true })); })()');
   await click('document.getElementById("g-vid-img")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 160');
@@ -2614,7 +2546,6 @@ test('Chromium: security & lifecycle hardening for user-uploaded video chips (lo
       return: null
     };
 
-    // Tight byte budget (~1.2x a single clip) so opening two distinct inlineData clips evicts and revokes the first URL
     window.__hViewer = AGMediaLightbox.createMediaLightbox({
       t: k => k,
       listSiblings: async () => ({ ok: false }),
@@ -2631,24 +2562,20 @@ test('Chromium: security & lifecycle hardening for user-uploaded video chips (lo
     window.lbRoot = () => document.querySelector('[data-ag-media-lightbox]')?.shadowRoot || null;
   }.toString() + ')()');
 
-  // 1) Non-media chips whose names contain or are substrings of a captured video must NEVER open lightbox or consume the video
   await click('document.getElementById("h-txt-overlap")');
   await click('document.getElementById("h-extless")');
-  // 2) Localized Japanese remove button and bare `×` button without data-testid/English aria-label must NEVER be hijacked
   await click('document.getElementById("h-ja-rm")');
   await click('document.getElementById("h-bare-x")');
   const blockedCheck = await evaluate('({ open: Boolean(lbRoot()), events: window.__hEvents })');
   assert.equal(blockedCheck.open, false, 'Non-media substring chips and localized/bare remove buttons must never open lightbox');
   assert.deepEqual(blockedCheck.events, { jaRemove: 1, bareXRemove: 1, txtClick: 1, extlessClick: 1 });
 
-  // 3) Clicking the actual video filename label still previews demo_clip.webm cleanly
   await click('document.getElementById("h-vid-label")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 128');
   assert.equal(await evaluate('lbRoot().querySelector("header strong").textContent'), 'demo_clip.webm');
   await key('Escape');
   await waitFor('!lbRoot()');
 
-  // 4) Same-message batch protects active gallery URLs from self-eviction during navigation, then revokes oldest on close / next message when over byte budget
   await click('document.getElementById("h-lru-1")');
   await waitFor('lbRoot()?.querySelector("video")?.videoWidth === 128');
   assert.equal(await evaluate('window.__revokedInline.length'), 0, 'Active batch URLs must not be evicted while open in the same lightbox');

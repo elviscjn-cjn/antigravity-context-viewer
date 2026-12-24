@@ -20,7 +20,6 @@ test('Round 4-1: 纯 SQLite 账本（无 JSON 文件）支持局部增量 repric
     const ledgerJsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
 
-    // 仅存在 .sqlite 文件，不存在 pricing_ledger_v1.json
     const wRes = storage.writeSqliteLedgerAllSync(ledgerJsonPath, {
       version: '1.0.0',
       updatedAt: new Date(nowMs).toISOString(),
@@ -64,9 +63,7 @@ test('Round 4-1: 纯 SQLite 账本（无 JSON 文件）支持局部增量 repric
     const updated = reloaded.calls.unpriced_cw_call;
     assert.equal(updated.isPriced, true);
     assert.equal(updated.modelKey, 'claude-opus-5-5');
-    // Opus 5.5: 1M in ($4) + 1M cacheWrite ($5) + 0.1M out ($2) = $11.00
     assert.equal(updated.costUSD, 11.0);
-    // 已计价旧记录原样保留
     assert.equal(reloaded.calls.already_priced_call.costUSD, 3.0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -79,7 +76,6 @@ test('Round 4-2: recordModelCalls 合并流式与终态记录时完整保留 cac
     const cid = '44444444-5555-6666-7777-888888888888';
     const createdAt = '2026-12-14T10:00:00.000Z';
 
-    // 第一笔流式入账：带 cacheCreationInputTokens
     const r1 = collector.recordModelCalls([{
       callId: 'resp_merge_cw_001',
       cascadeId: cid,
@@ -95,7 +91,6 @@ test('Round 4-2: recordModelCalls 合并流式与终态记录时完整保留 cac
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
 
-    // 第二笔终态入账：outputTokens 增长，即使未重复带 cacheCreationInputTokens 也应保留已有写缓存并重算准确价格
     const r2 = collector.recordModelCalls([{
       callId: 'resp_merge_cw_001',
       cascadeId: cid,
@@ -116,7 +111,6 @@ test('Round 4-2: recordModelCalls 合并流式与终态记录时完整保留 cac
     assert.equal(saved.status, 'final');
     assert.equal(saved.cacheCreationInputTokens, 400_000);
     assert.equal(saved.totalTokens, 600_000);
-    // Sonnet 5.5: 0.1M*2 ($0.2) + 0.4M*2.5 ($1.0) + 0.1M*10 ($1.0) = $2.20
     assert.equal(saved.costUSD, 2.2);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -141,7 +135,6 @@ test('Round 4-3: createTaskQuotaTracker 有界淘汰已结算历史任务，防�
     }
   });
 
-  // 连续跑 45 个已结算任务 + 1 个持续运行中的在途任务
   tracker.recordSnapshot(makeSnap(0.99, baseMs), { nowMs: baseMs });
   tracker.beginTask({ taskId: 'running_keep', accountScopeKey: 'acct_tq@example.com', poolKey: 'shared_gemini_main', nowMs: baseMs + 10 });
 
@@ -154,7 +147,6 @@ test('Round 4-3: createTaskQuotaTracker 有界淘汰已结算历史任务，防�
     tracker.recordSnapshot(makeSnap(Math.max(0.1, 0.985 - i * 0.01), tEnd + 100), { nowMs: tEnd + 100 });
   }
 
-  // 在途 running_keep 任务必须始终保留，最老的已结算 done_0 已被淘汰
   assert.ok(tracker.getTaskObservation('running_keep'), '运行中的任务绝不可被淘汰');
   assert.equal(tracker.getTaskObservation('done_0'), null, '超过 maxRetainedTasks 上限的最旧已结算任务应已被回收');
   assert.ok(tracker.getTaskObservation('done_44'), '最新完成的任务应被保留');

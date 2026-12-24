@@ -108,7 +108,6 @@ test('大账本流式读取与按偏移切片查询：不整库常驻且单会�
   assert.equal(meta.version, '1.0.0');
   assert.equal(targetRanges.length, fixture.expectedTargetCalls.length);
 
-  // 统计局部切片读取的精确字节数，必须远小于整个账本
   let sliceReadBytes = 0;
   const wrappedFs = {
     ...fs,
@@ -136,7 +135,6 @@ test('大账本不长期驻留内存缓存，且单会话时间线二次查询�
   const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
   const fixture = buildSyntheticLargeLedger(ledgerPath, { cascadeCount: 40, callsPerCascade: 150 });
 
-  // 1. 大账本加载后不应长期驻留全量 calls 缓存
   assert.equal(typeof collector.getLedgerMemoryCacheStats, 'function', 'meter-collector 应导出 getLedgerMemoryCacheStats');
   const loaded = collector.loadPricingLedger(agDir, { readOnly: true });
   assert.equal(Object.keys(loaded.calls).length, fixture.totalCalls);
@@ -147,7 +145,6 @@ test('大账本不长期驻留内存缓存，且单会话时间线二次查询�
     `大账本 (>= 2MB) 不应常驻 ledgerCacheByPath，当前 largeEntriesCount=${cacheStats.largeEntriesCount}`
   );
 
-  // 2. 首次查询建立侧边索引后，二次查询单个会话应直接读索引切片，总读盘远小于账本大小
   assert.equal(typeof collector.loadLedgerCallsForCascadeSync, 'function', 'meter-collector 应导出 loadLedgerCallsForCascadeSync');
   const firstCalls = collector.loadLedgerCallsForCascadeSync(agDir, fixture.targetCascadeId);
   assert.equal(firstCalls.length, fixture.expectedTargetCalls.length);
@@ -178,7 +175,6 @@ test('大账本不长期驻留内存缓存，且单会话时间线二次查询�
     `命中侧边索引后单会话查询读盘应小于全账本 20%，实际 ${(secondReadBytes / 1024).toFixed(1)}KB / ${(fixture.sizeBytes / 1024).toFixed(1)}KB`
   );
 
-  // 3. 主账本格式保持原样，旧版 JSON.parse 与 readLedgerJsonStreamingSync 可无损读取
   const reparsed = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
   assert.equal(reparsed.version, '1.0.0');
   assert.equal(Object.keys(reparsed.calls).length, fixture.totalCalls);
@@ -209,7 +205,6 @@ test('遗留账本临时文件安全清理：仅清理比正式账本旧的匹�
   fs.utimesSync(oldTmp2, ledgerMtime - 1800, ledgerMtime - 1800);
   fs.utimesSync(newerTmp, nowSec - 5, nowSec - 5);
 
-  // 活跃锁存在时跳过清理
   const lockPath = path.join(root, '.pricing_ledger_v1.json.lock');
   fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
   const blockedRes = storage.cleanupStaleLedgerTempFiles(root);
@@ -217,7 +212,6 @@ test('遗留账本临时文件安全清理：仅清理比正式账本旧的匹�
   assert.equal(fs.existsSync(oldTmp1), true);
   fs.unlinkSync(lockPath);
 
-  // 无锁时仅删除比正式账本旧的 2 个匹配 tmp
   const res = storage.cleanupStaleLedgerTempFiles(root);
   assert.equal(res.removed.length, 2);
   assert.equal(fs.existsSync(oldTmp1), false);

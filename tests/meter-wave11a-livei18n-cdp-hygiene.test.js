@@ -97,7 +97,6 @@ function makeStatefulCdpFactory(envByWs, hooks = {}) {
             contextMeterActive: env.contextMeterActive
           };
         }
-        // 全量 bundle 注入模拟
         const hashMatch = expression.match(/buildHash:\s*("[^"]+")/);
         const sigMatch = expression.match(/configSig:\s*("[^"]+")/);
         const entriesMatch = expression.match(/dictEntries:\s*(\d+)/);
@@ -141,9 +140,6 @@ function makeStatefulCdpFactory(envByWs, hooks = {}) {
   return { factory, stats };
 }
 
-// =========================================================================
-// 1. 内置 plugin:// 白名单与第三方插件隔离 + 回环限制 + URL 脱敏
-// =========================================================================
 test('1. 内置 plugin:// 白名单放行、第三方插件隔离与回环 WS 安全过滤', () => {
   for (const prefix of liveI18n.DEFAULT_BUILTIN_PLUGIN_PREFIXES) {
     assert.equal(
@@ -201,9 +197,6 @@ test('1. 内置 plugin:// 白名单放行、第三方插件隔离与回环 WS �
   assert.equal(liveI18n.sanitizeTargetUrl('plugin://agy--inspector/?secret=1#h'), 'plugin://agy--inspector/');
 });
 
-// =========================================================================
-// 2. Bundle / Asset LRU 缓存命中、文件改写失效与有界淘汰
-// =========================================================================
 test('2. Bundle 与 Asset 有界 LRU 缓存命中、文件改写即时失效与单条淘汰', (t) => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-w11a-lru-'));
@@ -217,7 +210,6 @@ test('2. Bundle 与 Asset 有界 LRU 缓存命中、文件改写即时失效与�
   fs.writeFileSync(dictPath, JSON.stringify({ exact: { Settings: '设置', Save: '保存' } }), 'utf8');
   fs.writeFileSync(runtimePath, 'window.__AGY_I18N_INITIALIZED__ = true; window.__AGY_I18N_HOT_UPDATE__ = function(){};', 'utf8');
 
-  // 将 mtime 回拨 10 秒使其进入稳定文件窗口，触发 stat 指纹命中
   const pastDate = new Date(Date.now() - 10_000);
   fs.utimesSync(dictPath, pastDate, pastDate);
   fs.utimesSync(runtimePath, pastDate, pastDate);
@@ -234,7 +226,6 @@ test('2. Bundle 与 Asset 有界 LRU 缓存命中、文件改写即时失效与�
   assert.equal(s1.bundleMisses, 1);
   assert.equal(s1.bundleHits, 1);
 
-  // 改写词典内容后必须立即失效重新读盘并产出新 buildHash
   fs.writeFileSync(dictPath, JSON.stringify({ exact: { Settings: '设置', Save: '保存', Close: '关闭' } }), 'utf8');
   const b3 = liveI18n.buildRuntimeI18nBundle({ dictPath, runtimePath, chineseConfig: cfg });
   assert.notEqual(b3.buildHash, b1.buildHash, '词典改写后必须产出新的 buildHash');
@@ -243,7 +234,6 @@ test('2. Bundle 与 Asset 有界 LRU 缓存命中、文件改写即时失效与�
   assert.equal(s2.assetReads, 2);
   assert.equal(s2.bundleMisses, 2);
 
-  // 写入超过 BUNDLE_CACHE_LIMIT 个变体，验证严格有界淘汰
   for (let i = 0; i < liveI18n.BUNDLE_CACHE_LIMIT + 4; i++) {
     const p = path.join(tmpDir, `dict-${i}.json`);
     fs.writeFileSync(p, JSON.stringify({ exact: { [`K_${i}`]: `V_${i}` } }), 'utf8');
@@ -254,9 +244,6 @@ test('2. Bundle 与 Asset 有界 LRU 缓存命中、文件改写即时失效与�
   assert.ok(s3.evictions >= 4);
 });
 
-// =========================================================================
-// 3. CDP 注入各阶段抛错及 close() 二次异常时 100% 调用 client.close() 无句柄泄漏
-// =========================================================================
 test('3. CDP 注入抛错（pre-check / hot-update / full-inject / close 二次异常）时 100% 确定性关闭客户端', async () => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const bundle = liveI18n.buildRuntimeI18nBundle({
@@ -265,7 +252,6 @@ test('3. CDP 注入抛错（pre-check / hot-update / full-inject / close 二次�
   const wsUrl = 'ws://127.0.0.1:58321/devtools/page/err-page';
   const target = { id: 'err-page', type: 'page', url: 'http://127.0.0.1:41000/c/err', webSocketDebuggerUrl: wsUrl };
 
-  // 3.1 pre-check 阶段异步抛错 + close() 自身同步抛错不得掩盖业务错误
   {
     const env = createMockRuntimeEnv();
     const { factory, stats } = makeStatefulCdpFactory(new Map([[wsUrl, env]]), {
@@ -281,7 +267,6 @@ test('3. CDP 注入抛错（pre-check / hot-update / full-inject / close 二次�
     assert.equal(env.activeClients, 0);
   }
 
-  // 3.2 sameBaseBundle hot-update 阶段抛错 + close() 返回 rejected Promise 不得引发未捕获拒绝
   {
     const env = createMockRuntimeEnv({
       init: true,
@@ -307,7 +292,6 @@ test('3. CDP 注入抛错（pre-check / hot-update / full-inject / close 二次�
     assert.equal(env.activeClients, 0);
   }
 
-  // 3.3 全量注入阶段抛错（通过 injectRuntimeI18nIntoTargets 聚合为 failedCount: 1）
   {
     const env = createMockRuntimeEnv({ init: false });
     const { factory, stats } = makeStatefulCdpFactory(new Map([[wsUrl, env]]), {
@@ -336,9 +320,6 @@ test('3. CDP 注入抛错（pre-check / hot-update / full-inject / close 二次�
   }
 });
 
-// =========================================================================
-// 4. CDP 连接超时（含迟到 resolve 竞态）与求值挂起超时确定性回收
-// =========================================================================
 test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻塞其他目标探测', async () => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const bundle = liveI18n.buildRuntimeI18nBundle({
@@ -349,7 +330,6 @@ test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻�
   const wsLateConn = 'ws://127.0.0.1:58321/devtools/page/late-conn';
   const wsHealthy = 'ws://127.0.0.1:58321/devtools/page/healthy';
 
-  // 4.1 pre-check 永不返回 -> 在 evalTimeoutMs 内超时 reject 且立即调用 client.close()
   {
     const env = createMockRuntimeEnv();
     const { factory, stats } = makeStatefulCdpFactory(new Map([[wsHangEval, env]]), {
@@ -370,7 +350,6 @@ test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻�
     assert.equal(env.activeClients, 0);
   }
 
-  // 4.2 全量注入永不返回 -> 在 injectTimeoutMs 内超时 reject 且调用 client.close()
   {
     const env = createMockRuntimeEnv({ init: false });
     const { factory, stats } = makeStatefulCdpFactory(new Map([[wsHangInject, env]]), {
@@ -392,7 +371,6 @@ test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻�
     assert.equal(env.activeClients, 0);
   }
 
-  // 4.3 connect 超时后底层迟到 resolve 出 lateClient -> 自动补调 lateClient.close() 杜绝半开句柄
   {
     let lateClientClosed = 0;
     const lateFactory = () => new Promise((resolve) => {
@@ -415,7 +393,6 @@ test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻�
     assert.equal(lateClientClosed, 1, '连接超时后迟到 resolve 的 CDP 客户端必须被自动关闭');
   }
 
-  // 4.4 probeRuntimeI18nTargets 中前一个目标求值超时关闭，不影响后续健康目标完成探测
   {
     const hangEnv = createMockRuntimeEnv();
     const okEnv = createMockRuntimeEnv({
@@ -457,9 +434,6 @@ test('4. CDP 求值超时与连接迟到竞态均触发确定性关闭且不阻�
   }
 });
 
-// =========================================================================
-// 5. 目标页面短窗口签名记忆化防抖：零冗余 CDP IPC 且返回结构 100% 一致
-// =========================================================================
 test('5. 目标页面短窗口注入签名记忆化命中时零 CDP 连接与零 Runtime.evaluate，且返回结构 100% 一致', async () => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const wsUrl = 'ws://127.0.0.1:58321/devtools/page/memo-1';
@@ -469,7 +443,6 @@ test('5. 目标页面短窗口注入签名记忆化命中时零 CDP 连接与零
   const cfg = { enabled: true, language: 'zh-CN', brandTitle: 'english', shouldInject: true };
   const discover = async () => ({ port: 58321, pages: [target], allPages: [target] });
 
-  // 1) 首次注入：走真实 CDP 连接与注入
   const r1 = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfg,
     verifiedTargetTtlMs: 1500,
@@ -481,7 +454,6 @@ test('5. 目标页面短窗口注入签名记忆化命中时零 CDP 连接与零
   assert.equal(stats.opened, 1);
   assert.equal(stats.closed, 1);
 
-  // 2) 不带 TTL 的真实 CDP 预检跳过（作为字段结构基线）
   const baselineSkip = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfg,
     _discoverCdp: discover,
@@ -493,7 +465,6 @@ test('5. 目标页面短窗口注入签名记忆化命中时零 CDP 连接与零
   const openedBeforeMemo = stats.opened;
   const evalsBeforeMemo = stats.evals;
 
-  // 3) 开启短窗口记忆化（显式 verifiedTargetTtlMs 或 useVerifiedTargetCache: true）-> 零 CDP 连接、零 evaluateValue
   const memoRes1 = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfg,
     verifiedTargetTtlMs: 1500,
@@ -517,9 +488,6 @@ test('5. 目标页面短窗口注入签名记忆化命中时零 CDP 连接与零
   assert.equal(cacheStats.verifiedTargetSize, 1);
 });
 
-// =========================================================================
-// 6. 记忆化穿透与自动失效：URL 变化、配置签名变化、TTL 过期、force:true、clearCache、probe 失效
-// =========================================================================
 test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 clearRuntimeI18nCacheForTest 均立即穿透重检', async () => {
   liveI18n.clearRuntimeI18nCacheForTest();
   const wsUrl = 'ws://127.0.0.1:58321/devtools/page/nav-1';
@@ -535,7 +503,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   const cfgEnBrand = { enabled: true, language: 'zh-CN', brandTitle: 'english', shouldInject: true };
   const cfgZhBrand = { enabled: true, language: 'zh-CN', brandTitle: 'translated', shouldInject: true };
 
-  // 首次注入写入验证缓存
   await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfgEnBrand,
     verifiedTargetTtlMs: 2000,
@@ -544,9 +511,8 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   });
   assert.equal(stats.opened, 1);
 
-  // 6.1 URL 变化（模拟导航/刷新到新路径）-> 立即穿透缓存重新连接并重注
   currentUrl = 'http://127.0.0.1:41000/c/page-b';
-  env.init = false; // 模拟页面导航后 DOM 环境重置
+  env.init = false;
   env.meta = null;
   const navRes = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfgEnBrand,
@@ -558,7 +524,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   assert.equal(navRes.injectedCount, 1, 'URL 导航变化后必须立即穿透缓存完成重注');
   assert.equal(stats.opened, 2);
 
-  // 6.2 configSig 变化 -> 立即穿透缓存走热更新
   const cfgChangeRes = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfgZhBrand,
     verifiedTargetTtlMs: 2000,
@@ -570,7 +535,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   assert.equal(cfgChangeRes.targets[0].brandRefreshed, true);
   assert.equal(stats.opened, 3);
 
-  // 6.3 options.force === true -> 立即穿透缓存
   const forceRes = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfgZhBrand,
     verifiedTargetTtlMs: 2000,
@@ -581,7 +545,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   assert.equal(forceRes.ok, true);
   assert.equal(stats.opened, 4, 'options.force === true 必须绕过短窗口记忆化');
 
-  // 6.4 clearRuntimeI18nCacheForTest() -> 立即清空缓存穿透
   liveI18n.clearRuntimeI18nCacheForTest();
   assert.equal(liveI18n.getRuntimeI18nCacheStats().verifiedTargetSize, 0);
   await liveI18n.injectRuntimeI18nIntoTargets({
@@ -592,7 +555,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   });
   assert.equal(stats.opened, 5);
 
-  // 6.5 TTL 到期 -> 自动穿透重检
   await new Promise((r) => setTimeout(r, 45));
   await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfgZhBrand,
@@ -602,7 +564,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   });
   assert.equal(stats.opened, 6, '超过 TTL 后必须重新连接校验');
 
-  // 6.6 probeRuntimeI18nTargets 短窗口复用与目标掉线后自动失效
   const p1 = await liveI18n.probeRuntimeI18nTargets({
     verifiedTargetTtlMs: 2000,
     _discoverCdp: discover,
@@ -619,7 +580,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   assert.deepEqual(p2, p1, '短窗口内 probe 复用必须与实时探测结构 100% 一致');
   assert.equal(stats.opened, 7, '短窗口内 probe 命中不得新建连接');
 
-  // 强制探测发现目标已重置未初始化 -> 自动清理 verifiedTargetCache，随后注入立刻重注
   env.init = false;
   env.meta = null;
   const pReset = await liveI18n.probeRuntimeI18nTargets({
@@ -633,9 +593,6 @@ test('6. 目标导航/URL 变化、配置变更、TTL 过期、force:true 与 cl
   assert.equal(stats.closed, 8, '全流程所有打开的 CDP 连接均已确定性关闭');
 });
 
-// =========================================================================
-// 7. 永久禁用词与导出契约守卫
-// =========================================================================
 test('7. 零永久禁用词红线、导出契约完整与默认短窗口常量校验', () => {
   const liveI18nSrc = fs.readFileSync(path.join(ROOT, 'lib', 'live-i18n.js'), 'utf8');
   const selfTestSrc = fs.readFileSync(__filename, 'utf8');

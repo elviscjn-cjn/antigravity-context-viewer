@@ -91,7 +91,6 @@ test('2. 启用外部模型时，Google 上游探测失败不阻断本地反代�
   });
 
   try {
-    // 即使 skipProbe: false 且上游返回 503，只要 custom.enabled 为 true 也必须照常启动本地反代
     const applied = await proxy.applyConfig({
       enabled: true,
       syncLs: true,
@@ -104,7 +103,6 @@ test('2. 启用外部模型时，Google 上游探测失败不阻断本地反代�
     assert.equal(setUrls.length, 1);
     assert.match(setUrls[0], /^http:\/\/127\.0\.0\.1:\d+$/);
 
-    // 连续触发 3 次 fetchAvailableModels 503 失败，验证 custom.enabled 下绝不触发 triggerAutoFallback 自杀关停
     for (let i = 0; i < 3; i += 1) {
       const r = await fetch(`${applied.localUrl}/v1internal:fetchAvailableModels`, {
         method: 'POST',
@@ -165,7 +163,6 @@ test('3. ensureLanguageServerBound 在切号/LanguageServer 换端口或 catalog
     assert.equal(started.ok, true);
     assert.equal(proxy.getStatus().boundLsEndpoint, 'http://127.0.0.1:62001');
 
-    // 模拟 Language Server 首次穿过代理拉取 fetchAvailableModels -> catalogReady 变为 true
     const modelsRes = await fetch(`${started.localUrl}/v1internal:fetchAvailableModels`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -175,14 +172,12 @@ test('3. ensureLanguageServerBound 在切号/LanguageServer 换端口或 catalog
     assert.ok(Object.values(modelsJson.models || {}).some((m) => String(m.displayName || '').includes('DeepSeek-V4.1-Flash')));
     assert.equal(proxy.getStatus().customModels[0].catalogReady, true);
 
-    // 此时同一 LS 端点且 catalogReady=true，ensureLanguageServerBound 应幂等跳过不发多余 RPC
     const countBefore = ls1Calls.length;
     const noopRes = await proxy.ensureLanguageServerBound({ api: activeApi, minIntervalMs: 0 });
     assert.equal(noopRes.ok, true);
     assert.equal(noopRes.rebound, false);
     assert.equal(ls1Calls.length, countBefore);
 
-    // 模拟用户切换账号或 Language Server 重启换到了新端口 62002
     activeApi = {
       origin: 'http://127.0.0.1:62002',
       async rpc(method, payload) {
@@ -208,7 +203,6 @@ test('4. Antigravity 2.42 model-selector-panel 打开且缺失已启用外部模
     try { return require('jsdom'); } catch { return {}; }
   })();
 
-  // 构建轻量可交互 DOM 或使用内置最小 DOM 桩验证 2.42 model-selector-panel 自动刷新
   if (JSDOM) {
     const dom = new JSDOM(`<!doctype html><html><head></head><body>
       <button data-testid="model-selector-trigger"><span data-testid="model-selector-trigger-label">Gemini Hydrogen</span></button>
@@ -244,12 +238,10 @@ test('4. Antigravity 2.42 model-selector-panel 打开且缺失已启用外部模
       await new Promise((r) => setTimeout(r, 140));
       assert.equal(refreshClicks, 1, '缺失外部模型时应自动点击一次 model-selector-header-refresh');
 
-      // 再次重绘同一打开面板不得重复点击造成死循环
       handle.repaint();
       await new Promise((r) => setTimeout(r, 120));
       assert.equal(refreshClicks, 1, '同一菜单实例与冷却窗口内不得重复点击刷新');
 
-      // 验证底部“模型提供方”挂在外层 model-selector-panel 而非滚动容器内部
       const panel = dom.window.document.querySelector('[data-testid="model-selector-panel"]');
       const footer = panel.querySelector('[data-cv-external-models-footer="true"]');
       assert.ok(footer, '2.42 model-selector-panel 应正常挂载模型提供方底部入口');
@@ -263,7 +255,6 @@ test('4. Antigravity 2.42 model-selector-panel 打开且缺失已启用外部模
       global.CustomEvent = prevCustEv;
     }
   } else {
-    // 无 jsdom 环境：静态与源码契约核验（本仓库无外部 npm 依赖，验证 model-icons.js 选择器与单次防抖逻辑）
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'model-icons.js'), 'utf8');
     assert.ok(src.includes('model-selector-panel'), '应适配 2.42 model-selector-panel');
     assert.ok(src.includes('model-selector-scroll-container'), '应适配 2.42 model-selector-scroll-container');

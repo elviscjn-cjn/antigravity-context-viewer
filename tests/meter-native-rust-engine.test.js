@@ -130,7 +130,6 @@ function createSampleBmp(width, height, os2 = false) {
 function createSampleJpeg(width, height, { sofMarker = 0xC0, appPaddingBytes = 0 } = {}) {
   const chunks = [Buffer.from([0xFF, 0xD8])];
   if (appPaddingBytes > 0) {
-    // 插入多个 APP1 段 (> 64 KB)，覆盖 Python 无 Pillow 的 64 KB 限制
     let rem = appPaddingBytes;
     while (rem > 0) {
       const segPayload = Math.min(rem, 60000);
@@ -142,7 +141,6 @@ function createSampleJpeg(width, height, { sofMarker = 0xC0, appPaddingBytes = 0
       rem -= segPayload;
     }
   }
-  // 加几个 0xFF 填充字节
   chunks.push(Buffer.from([0xFF, 0xFF, 0xFF, sofMarker]));
   const sof = Buffer.alloc(9);
   sof.writeUInt16BE(9, 0);
@@ -174,9 +172,7 @@ function createSampleTiff(width, height, bigEndian = false) {
   w16(42, 2);
   w32(8, 4);
   w16(2, 8);
-  // tag 256 (Width) LONG(4)
   w16(256, 10); w16(4, 12); w32(1, 14); w32(width, 18);
-  // tag 257 (Height) LONG(4)
   w16(257, 22); w16(4, 24); w32(1, 26); w32(height, 30);
   return buf;
 }
@@ -195,7 +191,6 @@ function createClassicPdf(pageCount) {
 }
 
 function createObjStmPdf(pageCount) {
-  // 将 Catalog、Pages 与 Page 对象全部压缩进 FlateDecode /Type /ObjStm
   const objs = [
     [1, '<< /Type /Catalog /Pages 2 0 R >>'],
     [2, `<< /Type /Pages /Kids [${Array.from({ length: pageCount }, (_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${pageCount} >>`]
@@ -223,11 +218,9 @@ function createObjStmPdf(pageCount) {
 test('T14 & T25: parity pins, version --json, and static __dirname isolation audit', (t) => {
   if (!NATIVE_BIN_PATH) return t.skip('acv-native binary not built yet');
 
-  // 静态审计：lib/native-bin.js 不得使用 __dirname 拼接二进制路径
   const nbSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'native-bin.js'), 'utf8');
   assert.equal(/__dirname/.test(nbSrc), false, 'lib/native-bin.js must not reference __dirname');
 
-  // version --json 协议与 parityPins 一致性
   const t0 = Date.now();
   const probe = nativeBin.probeNativeBinary(NATIVE_BIN_PATH, { noCache: true });
   const elapsed = Date.now() - t0;
@@ -246,7 +239,6 @@ test('T14 & T25: parity pins, version --json, and static __dirname isolation aud
     assert.equal(probe.info.parityPins[name], lfSha, `parityPin mismatch for ${name}`);
   }
 
-  // 人为篡改 parityPin 后，resolveHookRuntime 回退 Python
   const fakeProbe = () => ({
     ok: true,
     path: NATIVE_BIN_PATH,
@@ -349,7 +341,6 @@ test('T7: silent-nudge byte-for-byte parity between Python 3.12 and acv-native',
       }
     }
 
-    // 尾部 > 256 KB 截断后首行残片丢弃对拍
     const bigDirPy = path.join(tmp, 'big-py');
     const bigDirRs = path.join(tmp, 'big-rs');
     const filler = JSON.stringify({ type: 'USER_INPUT', step_index: 1, content: 'x'.repeat(10000) });
@@ -377,7 +368,6 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
   if (!NATIVE_BIN_PATH || !PYTHON_EXE) return t.skip('requires both native binary and Python 3.10+');
   const tmp = makeTmpDir('acv-rehydrate-parity-');
   try {
-    // 构造覆盖脱敏、工具调用、文件恢复、围栏闭合、多字节截断的富语料
     const redactCorpus = [
       'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig123456',
       'openai=sk-proj-abcdefghijklmnopqrstuvwxyz123456',
@@ -397,7 +387,6 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
       'line1\r\npassword=supersecret99\r\n\x1c token=kept_after_fs_char',
       '````markdown\n# embedded 4-backtick fence\n````'
     ];
-    // 追加 200 条伪随机拼接脱敏语料
     const keys = ['api_key', 'access_token', 'password', 'client_secret', 'token', 'secret', 'my_custom_key'];
     const vals = ['hunter22', 'abcdef123456', 'true', 'null', '$ENV_VAR', 'self.token', 'getSecret()', 'xyz_987654'];
     for (let i = 0; i < 200; i++) {
@@ -464,12 +453,10 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
     const payloadPy = JSON.stringify({ transcriptPath: treePy.tPath, workspacePaths: [treePy.wsDir] });
     const payloadRs = JSON.stringify({ transcriptPath: treeRs.tPath, workspacePaths: [treeRs.wsDir] });
 
-    // 同时测试小预算 (4096) 与大预算 (48000)
     const envBase = { AGY_REHYDRATE_INCLUDE_CMD: '1', AGY_REHYDRATE_MAX_BYTES: '4096' };
     const outPy = runPyHook(REHYDRATE_PY, payloadPy, { ...envBase, USERPROFILE: dirPy, HOME: dirPy });
     const outRs = runNativeHook('rehydrate', payloadRs, { ...envBase, USERPROFILE: dirRs, HOME: dirRs });
 
-    // 将各自临时 workspace 前缀归一化后比对逐字节一致
     const normPy = outPy.split(treePy.wsDir.replace(/\\/g, '\\\\')).join('<WS>').split(treePy.wsDir).join('<WS>');
     const normRs = outRs.split(treeRs.wsDir.replace(/\\/g, '\\\\')).join('<WS>').split(treeRs.wsDir).join('<WS>');
     assert.equal(normRs, normPy, 'rehydrate output must match Python byte-for-byte');
@@ -478,10 +465,8 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
     assert.equal(outRs.includes('password=hunter22'), false, 'secret password must be redacted');
     assert.ok(outRs.includes('password=[REDACTED]'), 'redacted placeholder must appear');
 
-    // 再次调用 -> 去重不重复注入
     assert.equal(runNativeHook('rehydrate', payloadRs, { USERPROFILE: dirRs, HOME: dirRs }), '{}\n');
 
-    // T9 & T11 续扫 + 跨运行时交接：原生写完状态后追加新检查点，由 Python 续跑，反之亦然
     fs.appendFileSync(treeRs.tPath, JSON.stringify({ type: 'CHECKPOINT', step_index: 9, created_at: '2026-12-17T06:05:00Z' }) + '\n');
     fs.appendFileSync(
       path.join(treeRs.logsDir, 'transcript_full.jsonl'),
@@ -492,7 +477,6 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
     assert.ok(outPyAfterRs.includes('checkpoint=9'), 'Python should resume from native state seamlessly');
     assert.ok(outPyAfterRs.includes('第二轮压缩前请求'));
 
-    // Python 写完状态后追加第 3 个检查点，由原生接棒
     fs.appendFileSync(treeRs.tPath, JSON.stringify({ type: 'CHECKPOINT', step_index: 12, created_at: '2026-12-17T06:10:00Z' }) + '\n');
     fs.appendFileSync(
       path.join(treeRs.logsDir, 'transcript_full.jsonl'),
@@ -503,7 +487,6 @@ test('T8, T9, T10, T11, T12, T13: rehydrate parity (basic, resume, fork, redacti
     assert.ok(outRsAfterPy.includes('checkpoint=12'), 'Native should resume from Python state seamlessly');
     assert.ok(outRsAfterPy.includes('第三轮由原生接棒'));
 
-    // T10 /fork 父链溯源 + 冲突诊断对拍
     const forkPy = path.join(tmp, 'fork-py');
     const forkRs = path.join(tmp, 'fork-rs');
     const parentLines = [
@@ -634,7 +617,6 @@ test('T15 & T16: attachment-scan images, text encodings, Chinese paths, and PDF 
     assert.equal(byKey.get('office').status, 'unknown');
     assert.equal(byKey.get('missingPath').status, 'unknown');
 
-    // 数组输出模式校验
     const resArr = spawnSync(NATIVE_BIN_PATH, ['attachment-scan'], {
       input: JSON.stringify([{ key: 'k1', path: gifPath }]),
       encoding: 'utf8',
@@ -646,7 +628,6 @@ test('T15 & T16: attachment-scan images, text encodings, Chinese paths, and PDF 
     assert.equal(Array.isArray(parsedArr), true);
     assert.equal(parsedArr[0].dimensions, '320×240');
 
-    // 与 Python 对拍文本统计结果
     if (PYTHON_EXE) {
       const pyRes = spawnSync(PYTHON_EXE, ['-X', 'utf8', ATTACH_PY, '--json-lines'], {
         input: JSON.stringify([{ key: 'u16le', path: utf16LePath }, { key: 'gif', path: gifPath }]),
@@ -677,7 +658,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
     const nativeProbe = makeNativeProbe(NATIVE_BIN_PATH);
     const noPython = () => ({ ok: false, command: null, executable: null, version: null });
 
-    // 先写入一个第三方 Hook，确保不会被破坏
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(
       path.join(configDir, 'hooks.json'),
@@ -692,7 +672,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
       _nativeProbe: nativeProbe
     };
 
-    // 无 Python 环境开启回水
     const applyRh = rehydrate.applyRehydrate(commonOpts);
     assert.equal(applyRh.ok, true, `applyRehydrate failed: ${applyRh.error}`);
     assert.equal(applyRh.status.status, 'enabled');
@@ -705,7 +684,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
       true
     );
 
-    // T19: 经真实 cmd.exe /d /s /c (Windows) 执行含空格和 & 的原生命令
     if (process.platform === 'win32') {
       const execRes = spawnSync('cmd.exe', ['/d', '/s', '/c', applyRh.status.command], {
         input: '{}',
@@ -717,7 +695,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
       assert.equal(execRes.stdout.trim(), '{}');
     }
 
-    // 路径含 % 或 ; 时 buildNativeHookCommand 返回 null
     assert.equal(
       rehydrate.buildNativeHookCommand('C:\\bad%dir\\acv-rehydrate-0123456789ab.exe', 'rehydrate', 'C:\\bad%dir\\rehydrate_after_compact.py', 'win32'),
       null
@@ -727,7 +704,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
       null
     );
 
-    // 删除 hooks 目录下二进制副本 -> broken + rehydrate.err.missingNativeBinary -> 再次 apply 修复
     const deployedBinPath = applyRh.status.nativeBinaryPath;
     assert.ok(fs.existsSync(deployedBinPath));
     fs.unlinkSync(deployedBinPath);
@@ -738,7 +714,6 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
     assert.equal(repaired.ok, true);
     assert.equal(repaired.status.status, 'enabled');
 
-    // T21: 升级换名回收（模拟旧文件 + 垃圾文件）
     const hooksDir = path.join(configDir, 'hooks');
     const oldBin = path.join(hooksDir, `acv-rehydrate-aaaaaaaaaaaa${process.platform === 'win32' ? '.exe' : ''}`);
     const oldTrash = path.join(hooksDir, '.acv-trash-deadbeef.old');
@@ -749,14 +724,12 @@ test('T18, T19, T20, T21, T22: native hooks without Python, spaces/& path cmd ex
     assert.equal(fs.existsSync(oldBin), false, 'old version native binary should be removed');
     assert.equal(fs.existsSync(oldTrash), false, 'old trash file should be cleaned');
 
-    // 无 Python 开启防静默 Hook
     const applyNd = rehydrate.applyAntiSilenceNudge(commonOpts);
     assert.equal(applyNd.ok, true, `applyAntiSilenceNudge failed: ${applyNd.error}`);
     assert.equal(applyNd.status.status, 'enabled');
     assert.equal(applyNd.status.runtime, 'native');
     assert.equal(applyNd.status.nativeBinaryOk, true);
 
-    // T22: 还原与关闭应清理对应原生二进制，保留第三方 herdr Hook
     const disNd = rehydrate.disableAntiSilenceNudge(commonOpts);
     assert.equal(disNd.ok, true);
     const leftNudgeBins = fs.readdirSync(hooksDir).filter(f => f.startsWith('acv-nudge-'));
@@ -786,10 +759,8 @@ test('T23 & T24: installNativeBinary security guards, MOTW strip, and release ZI
     fs.writeFileSync(srcBin, fs.readFileSync(NATIVE_BIN_PATH));
     const expectedSha = sha256(fs.readFileSync(srcBin));
 
-    // .asar 路径拒绝
     assert.equal(nativeBin.resolvePackagedNativeBinary(path.join(tmp, 'app.asar', 'dist')), null);
 
-    // 清单哈希不符拒绝
     const mfPath = path.join(fakeSource, 'native', 'native-manifest.json');
     fs.writeFileSync(mfPath, JSON.stringify({
       schema: 1,
@@ -799,7 +770,6 @@ test('T23 & T24: installNativeBinary security guards, MOTW strip, and release ZI
     assert.equal(badRes.ok, false);
     assert.equal(badRes.reason, 'manifest_mismatch');
 
-    // 修正清单后正常落盘
     fs.writeFileSync(mfPath, JSON.stringify({
       schema: 1,
       binaries: { [NATIVE_KEY]: { sha256: expectedSha } }
@@ -813,7 +783,6 @@ test('T23 & T24: installNativeBinary security guards, MOTW strip, and release ZI
       assert.equal(fs.existsSync(`${okRes.path}:Zone.Identifier`), false);
     }
 
-    // 来源缺失时不删除已安装有效副本
     const emptySrc = path.join(tmp, 'empty-src');
     fs.mkdirSync(emptySrc, { recursive: true });
     const skipRes = nativeBin.installNativeBinary({ sourceRoot: emptySrc, stateDir });
@@ -821,7 +790,6 @@ test('T23 & T24: installNativeBinary security guards, MOTW strip, and release ZI
     assert.equal(skipRes.skipped, true);
     assert.ok(fs.existsSync(okRes.path), 'existing binary must be preserved when source lacks binary');
 
-    // T24: ZIP 打包验证无扩展名 POSIX 二进制不被 CRLF 破坏且权限位为 0o100755
     const fakePosixBin = Buffer.from([0x7F, 0x45, 0x4C, 0x46, 0x0D, 0x0A, 0x00, 0xFF]);
     const zipBuf = createReleaseZip(['native/bin/linux-x64/acv-native', 'native/native-manifest.json'], null, {
       fileOverrides: {
@@ -829,7 +797,6 @@ test('T23 & T24: installNativeBinary security guards, MOTW strip, and release ZI
         'native/native-manifest.json': JSON.stringify({ schema: 1, binaries: {} }) + '\n'
       }
     });
-    // 解析中央目录外部属性与解压内容
     const cdOffset = zipBuf.readUInt32LE(zipBuf.length - 6);
     const extAttr = zipBuf.readUInt32LE(cdOffset + 38);
     const unixMode = extAttr >>> 16;

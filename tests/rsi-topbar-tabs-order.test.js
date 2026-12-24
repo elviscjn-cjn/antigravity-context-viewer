@@ -9,9 +9,6 @@ const insightsMod = require('../src/renderer/insights-and-views.js');
 const requestsTableMod = require('../src/renderer/requests-table.js');
 const sortDropdownMod = require('../src/renderer/req-sort-dropdown.js');
 
-/**
- * 轻量可验证 DOM 模拟器（覆盖 querySelector/querySelectorAll/insertBefore/remove/Event/MutationObserver）
- */
 function createMiniDom({ vw = 1280, vh = 800 } = {}) {
   const mutationObservers = [];
 
@@ -46,7 +43,6 @@ function createMiniDom({ vw = 1280, vh = 800 } = {}) {
     if (!el || el.nodeType !== 1) return false;
     const s = sel.trim();
     if (!s) return false;
-    // 支持 tag, #id, .cls, [attr], [attr="val"], [attr*="val"]
     let rem = s;
     const tagMatch = rem.match(/^([a-zA-Z][a-zA-Z0-9-]*)/);
     if (tagMatch) {
@@ -214,7 +210,6 @@ function createMiniDom({ vw = 1280, vh = 800 } = {}) {
       let p = this.parentNode;
       while (p) { ancestors.unshift(p); p = p.parentNode; }
 
-      // 捕获阶段
       for (const anc of ancestors) {
         for (const item of (anc._listeners.get(e.type) || []).slice()) {
           if (item.capture) {
@@ -224,13 +219,11 @@ function createMiniDom({ vw = 1280, vh = 800 } = {}) {
         }
         if (stopped) return !e.defaultPrevented;
       }
-      // 目标阶段
       for (const item of (this._listeners.get(e.type) || []).slice()) {
         item.fn(e);
         if (immediateStopped) return !e.defaultPrevented;
       }
       if (stopped) return !e.defaultPrevented;
-      // 冒泡阶段
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const anc = ancestors[i];
         for (const item of (anc._listeners.get(e.type) || []).slice()) {
@@ -336,7 +329,6 @@ function buildOldOrderTopbar(doc) {
   tablist.setAttribute('role', 'tablist');
   tablist.setAttribute('data-om-overflow', 'false');
 
-  // 插入磁吸滑块背景节点，验证重排绝不破坏或误删滑块节点
   const hoverPill = doc.createElement('div');
   hoverPill.className = 'ag-seg-hover-pill';
   const activePill = doc.createElement('div');
@@ -344,7 +336,6 @@ function buildOldOrderTopbar(doc) {
   tablist.appendChild(hoverPill);
   tablist.appendChild(activePill);
 
-  // 旧顺序：studio 被错误插在 stream 和 trace 中间
   const oldKeys = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
   const labels = {
     chat: '对话',
@@ -405,7 +396,6 @@ test('1. 顶栏 6 标签紧邻标准顺序与原地重排：不销毁按钮、�
     ['chat', 'context', 'stream', 'trace', 'studio', 'collab']
   );
 
-  // 验证按钮引用 100% 保持原对象、磁吸滑块节点完好、选中态与点击监听不丢
   assert.strictEqual(ownedAfter[3], btnMap.trace, 'trace 按钮必须为原地移动而非重建');
   assert.strictEqual(ownedAfter[4], btnMap.studio, 'studio 按钮必须为原地移动而非重建');
   assert.ok(tablist.children.includes(hoverPill) && tablist.children.includes(activePill), '磁吸滑块节点必须保留');
@@ -415,7 +405,6 @@ test('1. 顶栏 6 标签紧邻标准顺序与原地重排：不销毁按钮、�
   assert.deepEqual(clicked, ['trace'], '原有 click 事件监听必须 100% 存活');
   assert.equal(btnMap.trace.getAttribute('aria-selected'), 'true');
 
-  // 幂等校验：再次调用不得触发冗余重排
   const res2 = insightsMod.syncSessionTopbarTabOrder(doc);
   assert.equal(res2.reordered, false);
 });
@@ -426,7 +415,6 @@ test('2. 顶栏左右方向键捕获导航遵循重排后的紧邻顺序，且�
   doc.body.appendChild(bar);
   insightsMod.syncSessionTopbarTabOrder(doc);
 
-  // 当前在 context -> ArrowRight -> stream -> ArrowRight -> trace -> ArrowRight -> studio(仅聚焦不触发click)
   btnMap.context.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnMap.context });
   assert.equal(clicked[clicked.length - 1], 'stream');
   assert.equal(doc.activeElement, btnMap.stream);
@@ -440,7 +428,6 @@ test('2. 顶栏左右方向键捕获导航遵循重排后的紧邻顺序，且�
   assert.equal(doc.activeElement, btnMap.studio, '右移应聚焦到紧邻时间线右侧的 studio');
   assert.equal(clicked.length, clicksBeforeStudio, '切到 studio 时不得自动触发 click 弹开工作台');
 
-  // 从 studio 左移回 trace
   btnMap.studio.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: btnMap.studio });
   assert.equal(clicked[clicked.length - 1], 'trace');
   assert.equal(doc.activeElement, btnMap.trace);
@@ -453,7 +440,6 @@ test('3. MutationObserver 监听延迟挂载顶栏时自动首帧纠偏，且具
 
   const { bar, tablist } = buildOldOrderTopbar(doc);
   doc.body.appendChild(bar);
-  // 等待 microtask 刷新
   await new Promise((r) => queueMicrotask(r));
 
   const keys = tablist.children
@@ -468,7 +454,6 @@ test('3. MutationObserver 监听延迟挂载顶栏时自动首帧纠偏，且具
 test('4. 独立页右上角防与系统窗口 × 上下贴死：动态测算 windowControlsInsetTop 且 CSS 顶部预留充足呼吸间距', () => {
   const { doc, win } = createMiniDom({ vw: 1280, vh: 800 });
 
-  // 模拟无独立顶栏行、主区从 top=0 开始，但右上角悬浮系统关闭键占 [0..34px]
   const sheet = doc.createElement('div');
   sheet.className = 'agy-sheet';
   sheet._rect = { left: 240, top: 0, right: 1280, bottom: 800, width: 1040, height: 800 };
@@ -482,7 +467,6 @@ test('4. 独立页右上角防与系统窗口 × 上下贴死：动态测算 win
   const rect = insightsMod.computeMainContentRect(doc, win, null);
   assert.equal(rect.windowControlsInsetTop, 34, '必须精准测出悬浮关闭按钮侵入高度 34px');
 
-  // 确认独立页 CSS 中使用 max(--ag-si-float-inset-top, --ag-si-win-controls-inset-top) 并提升顶部安全留白至 28px+
   assert.match(
     insightsMod.SIDEBAR_INSIGHTS_HOST_CSS,
     /padding:\s*calc\(28px \+ max\(var\(--ag-si-float-inset-top, 0px\), var\(--ag-si-win-controls-inset-top, 0px\)\)\)/,
@@ -526,7 +510,6 @@ test('5. requests-table.js 大列表（>150 条）优化：自动开启 content-
     initialRecords: records
   });
 
-  // 翻页加载至 200 条（> LARGE_LIST_ROW_THRESHOLD = 150）
   tbl.loadNextPage();
   const st1 = tbl.getState();
   assert.equal(st1.renderedCount, 200);
@@ -534,7 +517,6 @@ test('5. requests-table.js 大列表（>150 条）优化：自动开启 content-
   const tableEl = tbl.shadow.querySelector('table.rt-table');
   assert.equal(tableEl.getAttribute('data-rt-large'), 'true');
 
-  // 5a. 相同数据重复 update 必须命中全量签名跳过，零 DOM 重建
   const rebuildBefore = st1.perfStats.domRebuildCount;
   const skipBefore = st1.perfStats.renderSkipCount;
   tbl.update({ records });
@@ -542,7 +524,6 @@ test('5. requests-table.js 大列表（>150 条）优化：自动开启 content-
   assert.equal(st2.perfStats.domRebuildCount, rebuildBefore, '无变化轮询不得重建 DOM');
   assert.equal(st2.perfStats.renderSkipCount, skipBefore + 1, '无变化轮询必须命中全量签名跳过');
 
-  // 5b. 仅修改第 1 条记录（模拟 streaming 输出增长）：必须走原地单行 Patch，其余 199 行 100% 复用旧 DOM
   const tbody = tbl.shadow.querySelector('[data-rt-tbody]');
   const rowsBefore = tbody.querySelectorAll('tr.rt-row');
   const secondRowRef = rowsBefore[1];
@@ -576,7 +557,7 @@ test('6. requests-table.js 显式虚拟滚动模式（virtualize: true / setVirt
     initialRecords: records
   });
 
-  tbl.loadNextPage(); // 200 条可见 -> 触发虚拟窗切片
+  tbl.loadNextPage();
   const tbody = tbl.shadow.querySelector('[data-rt-tbody]');
   const domRows = tbody.querySelectorAll('tr.rt-row');
   const spacers = tbody.querySelectorAll('tr.rt-vspacer');
@@ -586,13 +567,11 @@ test('6. requests-table.js 显式虚拟滚动模式（virtualize: true / setVirt
   assert.ok(domRows.length > 0 && domRows.length < 60, `虚拟窗应仅挂载可视区 + 缓冲切片 (实测=${domRows.length} 行)`);
   assert.ok(spacers.length >= 1, '必须渲染虚拟占位行以维持真实滚动条高度');
 
-  // 缩窄容器宽度（700px 隐藏 4 列 -> 剩余 5 列），验证占位行 colspan 同步更新
   tbl.setWidth(700);
   for (const sp of tbody.querySelectorAll('tr.rt-vspacer td')) {
     assert.equal(sp.getAttribute('colspan'), '5', '窄宽隐藏列后虚拟占位行 colspan 必须同步为 5');
   }
 
-  // 运行时切回普通模式
   tbl.setVirtualize(false);
   assert.equal(tbl.getState().perfStats.virtualWindowActive, false);
   assert.equal(tbody.querySelectorAll('tr.rt-row').length, 200);
@@ -620,7 +599,6 @@ test('7. D:/Downloads/三界面重构预览/ 10 个单文件离线 HTML 交付�
     '09-时间线-版本C-命令与文件变更因果图谱版.html'
   ];
 
-  // 禁止外部 CDN 脚本/样式与 Windows 彩色 Emoji（U+1F300~U+1FAFF）
   const externalCdnRe = /https?:\/\/(?:cdn\.|unpkg\.com|fonts\.googleapis\.com|cdnjs\.)/i;
   const emojiRe = /[\u{1F300}-\u{1FAFF}]/u;
 

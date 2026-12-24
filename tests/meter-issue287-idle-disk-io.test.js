@@ -54,7 +54,6 @@ function buildMediumLedger(callCount = 3800) {
       accountAttributionConfidence: 'explicit_account_email'
     };
   }
-  // 注入一条已计价且 costUSD === 0 的记录（例如免费/零token模型调用）
   calls['zero_priced_call_0001'] = {
     callId: 'zero_priced_call_0001',
     responseId: 'resp_zero_0001',
@@ -95,7 +94,6 @@ test('issue287-A: 2.9MB 中型账本自动启用 SQLite WAL O(1) 点写，且 $0
   const jsonStatBefore = fs.statSync(ledgerPath);
   assert.ok(jsonStatBefore.size >= 2.2 * 1024 * 1024, `期望合成账本 >= 2.2MB，实际 ${jsonStatBefore.size}`);
 
-  // 1. 插入一条新记录，应自动触发 SQLite 迁移并走 SQLite O(1) 点写，不再重写原 JSON
   const newCall = {
     callId: 'live_new_call_287',
     responseId: 'resp_live_new_287',
@@ -128,7 +126,6 @@ test('issue287-A: 2.9MB 中型账本自动启用 SQLite WAL O(1) 点写，且 $0
   const jsonStatAfter = fs.statSync(ledgerPath);
   assert.equal(jsonStatAfter.size, jsonStatBefore.size, '迁移后原 JSON 不应被全量重写');
 
-  // 2. 重复对账 $0 已计价记录：必须 changed === false 且写周期零递增（0 写盘）
   const epochBefore = storage.getSqliteWriteEpoch(sqlitePath);
   const zeroDupCall = {
     ...ledgerData.calls['zero_priced_call_0001']
@@ -139,7 +136,6 @@ test('issue287-A: 2.9MB 中型账本自动启用 SQLite WAL O(1) 点写，且 $0
   const epochAfter = storage.getSqliteWriteEpoch(sqlitePath);
   assert.equal(epochAfter, epochBefore, '重复对账 0 写盘时 SQLite 写周期不得递增');
 
-  // 3. 验证 safeWriteJsonSync 对 >= 256KB 无 validate 文件走轻量 O(1) 边界校验且内容完整，带 validate 仍执行业务校验
   const bigCachePath = path.join(agDir, 'token_history_snapshot_cache_v1.json');
   const bigPayload = { version: 1, entries: Array.from({ length: 6000 }, (_, i) => ({ id: i, text: 'a'.repeat(48) })) };
   const writeBig = storage.safeWriteJsonSync(bigCachePath, bigPayload, { indent: 0 });
@@ -164,7 +160,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   const root = makeTempDir('ag-issue287-b-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-  // B1: 模拟前 2 次 renameSync 抛 EPERM、第 3 次成功 -> 必须自愈且无 .tmp 残留
   const targetA = path.join(root, 'retry-heal.json');
   fs.writeFileSync(targetA, JSON.stringify({ v: 1 }), 'utf8');
   let renameAttemptsA = 0;
@@ -186,7 +181,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   assert.equal(JSON.parse(fs.readFileSync(targetA, 'utf8')).v, 2);
   assert.equal(fs.readdirSync(root).filter((n) => n.endsWith('.tmp')).length, 0);
 
-  // B2: 持续 EPERM 失败 -> 保留原文件，不残留 .tmp
   const targetB = path.join(root, 'retry-fail.json');
   fs.writeFileSync(targetB, JSON.stringify({ v: 10 }), 'utf8');
   const failFs = {
@@ -204,7 +198,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   assert.equal(JSON.parse(fs.readFileSync(targetB, 'utf8')).v, 10, 'rename 失败必须保留原文件完整');
   assert.equal(fs.readdirSync(root).filter((n) => n.endsWith('.tmp')).length, 0, 'rename 失败不得残留 .tmp');
 
-  // B3: 验证 syncAccountLedgerPartitions 失败时也使用点前缀 .tmp 并且不残留
   const partDir = path.join(root, 'account_ledgers');
   fs.mkdirSync(partDir, { recursive: true });
   let seenTmpBasename = '';
@@ -230,7 +223,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   assert.ok(seenTmpBasename.startsWith('.acct_0123456789abcdef.json.'), `分片临时文件应采用规范点前缀命名，实际: ${seenTmpBasename}`);
   assert.equal(fs.readdirSync(partDir).filter((n) => n.endsWith('.tmp')).length, 0, '分片写盘失败不得残留 .tmp');
 
-  // B4: 从 src/renderer/main.js 提取真实退避与节流函数执行沙箱回归
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const warnStart = mainSrc.indexOf('const RECORD_CALLS_WARN_THROTTLE_MS = 60000;');
   const warnEnd = mainSrc.indexOf('function collectCurrentViewPrefs()', warnStart);
@@ -304,7 +296,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   vm.createContext(sandbox);
   vm.runInContext(`${warnSnippet}\n${flushSnippet}`, sandbox);
 
-  // 连续失败 8 次：验证前台退避序列严格为 3s, 6s, 12s, 24s, 48s, 96s, 180s, 180s
   const expectedDelays = [3000, 6000, 12000, 24000, 48000, 96000, 180000, 180000];
   for (let i = 0; i < expectedDelays.length; i++) {
     const beforeCall = backendCalls;
@@ -314,30 +305,25 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
     const actualDelay = sandbox.state.nextFlushRetryAt - fakeNow;
     assert.equal(actualDelay, expectedDelays[i], `第 ${i + 1} 次失败退避延迟应为 ${expectedDelays[i]}ms，实际 ${actualDelay}ms`);
 
-    // 退避窗口内反复触发（模拟 3 秒定时器）必须 0 次请求后端
     fakeNow += Math.max(1000, expectedDelays[i] - 100);
     await sandbox.flushPendingFinalCalls(false);
     assert.equal(backendCalls, beforeCall + 1, '退避窗口内绝不能触发重试');
     fakeNow += 100;
   }
 
-  // 验证后台隐藏模式退避上限（30s..300s）
   docHidden = true;
   assert.equal(sandbox.computeFlushRetryDelayMs(1), 30000);
   assert.equal(sandbox.computeFlushRetryDelayMs(7), 300000);
   docHidden = false;
 
-  // 验证 60s 内重复相同错误告警被节流（刚才连续 8 次失败跨度 3+6+12+24+48+96+180+180=549s，但在前 4 次 3+6+12+24=45s < 60s 内只应打 1 条！）
-  // 再做一组严格 60s 内的 10 次连续相同错误测试
   warnLogs.length = 0;
   fakeNow += 120000;
   for (let i = 0; i < 10; i++) {
     await sandbox.recordModelCallsRemote([{ callId: 'c_warn' }]);
-    fakeNow += 3000; // 10 次总计 30s < 60s
+    fakeNow += 3000;
   }
   assert.equal(warnLogs.length, 1, `60s 内连续 10 次相同失败只应打印 1 次警告，实际 ${warnLogs.length} 次`);
 
-  // 恢复成功后附带 suppressed 抑制计数并重置退避
   backendOk = true;
   sandbox.state.nextFlushRetryAt = fakeNow;
   await sandbox.flushPendingFinalCalls(false);
@@ -345,7 +331,6 @@ test('issue287-B: EPERM 瞬态锁重试自愈、失败必删 .tmp，以及前端
   assert.equal(sandbox.state.pendingFinalCalls.size, 0);
   assert.ok(warnLogs.some((m) => m.includes('suppressed=9')), `恢复后应附带 suppressed=9 计数，实际日志: ${JSON.stringify(warnLogs)}`);
 
-  // 源码守卫：确保重复轮询旧调用不会在退避期间清零 nextFlushRetryAt
   assert.match(mainSrc, /if \(hasNewLivePending\) \{\s*state\.flushFailureStreak = 0;\s*state\.nextFlushRetryAt = 0;\s*\} else if \(hasNewOrProgressedPending && !\(state\.flushFailureStreak > 0\)\) \{\s*state\.nextFlushRetryAt = 0;\s*\}/);
 });
 
@@ -393,7 +378,6 @@ test('issue287-C: 静止状态下 conversations WAL/SHM/摘要及目录 mtime �
   });
   collector.resetTokenHistoryMemoryCacheForTest?.();
 
-  // 首次建立缓存基线
   const baseHist = await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir });
   assert.ok(baseHist && baseHist.summary);
   const snapCachePath = path.join(agDir, 'token_history_snapshot_cache_v1.json');
@@ -403,7 +387,6 @@ test('issue287-C: 静止状态下 conversations WAL/SHM/摘要及目录 mtime �
   const syncSig0 = collector.computeTokenHistoryFastDiskSig({ stateDir });
   const readsBefore = collector.getIncrementalReadStats().ledgerFullReads;
 
-  // 模拟宿主静止后台疯狂抖动 WAL / SHM / 摘要 pb / 临时锁，并显式更新目录 mtime
   for (let round = 1; round <= 4; round++) {
     fs.writeFileSync(path.join(convDir, 'conversation_summaries.db-wal'), Buffer.alloc(1024 * round, round));
     fs.writeFileSync(path.join(convDir, 'conversation_summaries.db-shm'), Buffer.alloc(512 * round, round));
@@ -421,7 +404,6 @@ test('issue287-C: 静止状态下 conversations WAL/SHM/摘要及目录 mtime �
   assert.equal(stateAfterJitter.baseSig, state0.baseSig, '宿主抖动不得改变 baseSig');
   assert.equal(syncSigAfterJitter, syncSig0, '宿主抖动不得改变 sync diskSig');
 
-  // 过期内存 TTL 后再次采集：必须 100% 命中缓存、0 重读、快照文件零重写
   collector.expireTokenHistoryTtlForTest?.();
   const cachedHist = await collector.collectTokenHistoryAsync({ useWorker: false, stateDir });
   assert.equal(cachedHist.summary.grandTotalTokens, baseHist.summary.grandTotalTokens);
@@ -431,12 +413,10 @@ test('issue287-C: 静止状态下 conversations WAL/SHM/摘要及目录 mtime �
     assert.equal(snapStatAfter.mtimeMs, snapStat0.mtimeMs, '缓存命中期间不得重写快照缓存文件');
   }
 
-  // 真实会话 .pb 变更必须立即穿透签名
   fs.writeFileSync(realPbPath, Buffer.from('real-session-pb-v2-updated-bytes'));
   const stateAfterPbChange = await collector.computeTokenHistoryDiskStateAsync({ stateDir });
   assert.notEqual(stateAfterPbChange.sig, state0.sig, '真实会话 .pb 变动必须立即穿透缓存签名');
 
-  // 真实会话 transcript.jsonl 变更也必须立即穿透签名
   const stateBeforeTranscript = stateAfterPbChange.sig;
   fs.appendFileSync(transcriptPath, JSON.stringify({
     type: 'MODEL_RESPONSE',
@@ -470,7 +450,6 @@ test('issue287-D: cleanupStalePluginDataTempFiles 安全清理死进程孤儿 .t
     return Buffer.byteLength(content, 'utf8');
   };
 
-  // 应该被删除的死进程超龄孤儿 .tmp（根目录 + account_ledgers 带点与不带点两种历史格式）
   let expectedFreed = 0;
   const shouldDelete = [
     path.join(agDir, `.pricing_ledger_v1.json.${deadPid}.1700000000.a1b2c3d4.tmp`),
@@ -484,14 +463,10 @@ test('issue287-D: cleanupStalePluginDataTempFiles 安全清理死进程孤儿 .t
     expectedFreed += writeDated(shouldDelete[i], `orphan-payload-${i}-`.repeat(20), oldSec);
   }
 
-  // 必须严格保护保留的文件
   const shouldKeep = [
-    // 存活进程 .tmp（即使超过 60s）
     { p: path.join(agDir, `.pricing_ledger_v1.json.${alivePid}.1700000000.11112222.tmp`), t: oldSec },
     { p: path.join(partDir, `.acct_0123456789abcdef.json.${alivePid}.1700000000.33334444.tmp`), t: oldSec },
-    // 刚写入未满 60s 的 .tmp（即使 PID 已死）
     { p: path.join(agDir, `.db_speed_meta_cache_v1.json.${deadPid}.1700000000.55556666.tmp`), t: freshSec },
-    // 正式数据文件
     { p: path.join(agDir, 'pricing_ledger_v1.json'), t: oldSec },
     { p: path.join(agDir, 'pricing_ledger_v1.sqlite'), t: oldSec },
     { p: path.join(agDir, 'user_other_file.tmp'), t: oldSec },

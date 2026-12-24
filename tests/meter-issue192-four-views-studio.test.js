@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * Issue #192 回归测试：
- * 1. 从已有会话切回 Obsidian Prism Studio「新建会话」首页 (.agy-home) 时，四视角栏 (#ag-om-session-tabs) 立即卸载，不遮挡首页问候语；
- * 2. 会话内拖动分隔条期间临时某帧测不到尺寸（0x0）时，不误卸载/不闪烁；
- * 3. 已有会话打开右侧概览面板 ([data-testid="overview-panel"] / [data-ag-cs-overview-shell="1"]) 时，
- *    四视角栏自动收缩宽度避让右侧概览且常态 z-index 低于宿主浮层，不遮挡「概览」顶栏；
- * 4. 从首页返回正常会话后，四视角栏严格只挂载一次 (#ag-om-session-tabs 数量 === 1)。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -204,7 +195,6 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-  // 等待插件挂载四视角栏
   const mounted = await cdp.evaluate(`new Promise((resolve, reject) => {
     const start = Date.now();
     const poll = () => {
@@ -227,7 +217,6 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   assert.equal(mounted.count, 1);
   assert.equal(Number(mounted.tabsRootZ), 41, '四视角栏覆盖根保持既有 CONTEXT_PANEL_STACK_LEVEL + 1 (41) 契约');
 
-  // 场景 0：切换到非对话视角 (trace) 时，convView 被插件标记 data-om-session-chat-hidden="true"，四视角栏不得误卸载
   const traceState = await cdp.evaluate(`new Promise((resolve) => {
     document.querySelector('[data-om-tab="trace"]')?.click();
     setTimeout(() => {
@@ -246,7 +235,6 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   assert.equal(traceState.tabsCountDuringTrace, 1, '切换非对话视角时四视角栏不得因 data-om-session-chat-hidden 被误卸载');
   assert.equal(traceState.tabsCountAfterBackChat, 1);
 
-  // 场景 1：打开右侧概览面板，验证四视角栏横向避让且零重叠
   const overviewState = await cdp.evaluate(`new Promise((resolve) => {
     const ov = document.getElementById('ov-shell');
     ov.style.display = 'block';
@@ -278,10 +266,8 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   assert.ok(overviewState.barRect.right <= overviewState.ovRect.left, `四视角栏右缘 (${overviewState.barRect.right}) 不得侵入右侧概览左缘 (${overviewState.ovRect.left})`);
   assert.equal(overviewState.ovTitleBlockedByTabs, false, '点击右侧概览标题命中点不得被四视角栏拦截');
 
-  // 关闭右侧概览
   await cdp.evaluate(`document.getElementById('ov-shell').style.display = 'none';`);
 
-  // 场景 1.5：打开会话内 Ctrl+F 搜索栏，验证 #ag-om-session-tabs 自动下移避让（零重叠），关闭后精准复位且 zIndex=41 不变
   const findBarState = await cdp.evaluate(`new Promise((resolve) => {
     const conv = document.getElementById('conv-view');
     const bar = document.getElementById('ag-om-session-tabs');
@@ -322,7 +308,6 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   assert.equal(Number(findBarState.zWhileOpen), 41, 'Ctrl+F 展开时 tabsRootZ 保持 41 契约');
   assert.equal(Number(findBarState.zAfterClose), 41, 'Ctrl+F 关闭后 tabsRootZ 保持 41 契约');
 
-  // 场景 2：点击新建会话切到 Obsidian Prism Studio 首页 (.agy-home)，验证四视角栏立即卸载
   const homeState = await cdp.evaluate(`new Promise((resolve) => {
     const mainCol = document.getElementById('main-col');
     const conv = document.getElementById('conv-view');
@@ -349,7 +334,6 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
   assert.equal(homeState.tabsRootCount, 0, '切回新建会话首页后四视角覆盖根必须移除');
   assert.equal(homeState.greetingBlocked, false, '首页问候语不得被四视角栏遮挡');
 
-  // 场景 3：从首页返回已有会话，验证四视角栏严格只挂载一次
   const backState = await cdp.evaluate(`new Promise((resolve) => {
     const mainCol = document.getElementById('main-col');
     mainCol.querySelector('.agy-home')?.remove();

@@ -61,7 +61,6 @@ test('star-climb-live-svg: --stars 3586/4500/5000/5200 几何与文案实时联�
     const res5000 = runGeneratorWithStars(5000, dir5000);
     const res5200 = runGeneratorWithStars(5200, dir5200);
 
-    // 1) 验证 3,586 ★ 精确数值、进度百分比、剩余差额与双色画幅，不含写死 3,200+
     for (const [label, svg] of [['dark', res3586.darkSvg], ['light', res3586.lightSvg]]) {
       assert.match(svg, /width="960"\s+height="300"\s+viewBox="0 0 960 300"/, `${label} SVG should use 960x300 viewBox`);
       assert.ok(svg.includes('3,586'), `${label} SVG should contain 3,586`);
@@ -78,7 +77,6 @@ test('star-climb-live-svg: --stars 3586/4500/5000/5200 几何与文案实时联�
     assert.equal(res3586.meta.pctText, '71.7%');
     assert.equal(res3586.meta.summitReached, false);
 
-    // 2) 验证 4,500 ★ 比 3,586 ★ 金球 X 更靠右、Y 更高（SVG 坐标系 Y 值更小）
     assert.ok(res4500.darkSvg.includes('4,500'));
     assert.ok(res4500.darkSvg.includes('500 ★ left'));
     assert.ok(res4500.darkSvg.includes('90.0%'));
@@ -102,7 +100,6 @@ test('star-climb-live-svg: --stars 3586/4500/5000/5200 几何与文案实时联�
     const bar5000 = parseProgressBarWidth(res5000.darkSvg);
     assert.ok(bar4500 > bar3586 && bar5000 > bar4500, 'Progress bar fill width should grow monotonically');
 
-    // 3) 验证 5,000 ★ 与 5,200 ★ 登顶状态处理
     for (const [stars, res] of [[5000, res5000], [5200, res5200]]) {
       const formatted = stars.toLocaleString('en-US');
       assert.ok(res.darkSvg.includes(formatted), `SVG should contain ${formatted}`);

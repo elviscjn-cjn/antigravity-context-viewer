@@ -44,7 +44,6 @@ test('Pro6-1: safeWriteJsonAsync 正常原子替换、validate 失败保留原�
     storage.resetJsonReadCacheForTest();
     const targetPath = path.join(dir, 'settings.json');
 
-    // 1. 首次正常原子写入
     const r1 = await storage.safeWriteJsonAsync(targetPath, { version: 1, lang: 'zh-CN', flag: true });
     assert.equal(r1.ok, true);
     assert.equal(r1.path, path.resolve(targetPath));
@@ -52,7 +51,6 @@ test('Pro6-1: safeWriteJsonAsync 正常原子替换、validate 失败保留原�
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), { version: 1, lang: 'zh-CN', flag: true });
     assert.deepEqual(listResidualArtifacts(dir).tmpFiles, []);
 
-    // 2. validate 失败：严格保留原文件内容、返回 pre_verify 失败且清理 .tmp
     const rInvalid = await storage.safeWriteJsonAsync(
       targetPath,
       { version: 2, lang: 'broken' },
@@ -63,7 +61,6 @@ test('Pro6-1: safeWriteJsonAsync 正常原子替换、validate 失败保留原�
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), { version: 1, lang: 'zh-CN', flag: true });
     assert.deepEqual(listResidualArtifacts(dir).tmpFiles, [], 'validate 失败后不得残留 .tmp 文件');
 
-    // 3. 瞬态 EBUSY/EPERM 重命名失败后异步退避重试恢复，且等待期间主事件循环保持响应（未调用 Atomics.wait）
     let renameTries = 0;
     let eventLoopTicksDuringRetry = 0;
     const tickTimer = setInterval(() => {
@@ -99,7 +96,6 @@ test('Pro6-1: safeWriteJsonAsync 正常原子替换、validate 失败保留原�
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), { version: 3, lang: 'en', recovered: true });
     assert.deepEqual(listResidualArtifacts(dir).tmpFiles, []);
 
-    // 4. 永久 rename 失败：保留原文件并清理 .tmp
     const permFailFs = {
       promises: {
         ...fs.promises,
@@ -121,7 +117,6 @@ test('Pro6-1: safeWriteJsonAsync 正常原子替换、validate 失败保留原�
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), { version: 3, lang: 'en', recovered: true });
     assert.deepEqual(listResidualArtifacts(dir).tmpFiles, []);
 
-    // 5. 目标是目录时直接安全拒绝
     const dirTarget = path.join(dir, 'sub-dir');
     fs.mkdirSync(dirTarget);
     const rDir = await storage.safeWriteJsonAsync(dirTarget, { ok: true });
@@ -142,7 +137,6 @@ test('Pro6-2: savePluginSettingsAsync 返回值结构与同步 savePluginSetting
       { quotaAutoStartPatch: { weeklyEnabled: true } },
       { quotaAutoStartPatch: { fiveHourEnabled: true } },
       { quotaAutoStartPatch: { selected: true, poolKey: 'shared_3p_pool' } },
-      // 无关设置保存必须保留已开启的 quotaAutoStart 授权状态
       { panelLanguage: 'ja', showTurnFooterStats: false },
       {
         email: 'pro6-user@example.com',
@@ -162,7 +156,6 @@ test('Pro6-2: savePluginSettingsAsync 返回值结构与同步 savePluginSetting
       const syncRes = collector.savePluginSettings(payload, { targetDir: dirSync });
       const asyncRes = await collector.savePluginSettingsAsync(payload, { targetDir: dirAsync });
 
-      // 1. 返回键集合 100% 一致
       assert.deepEqual(
         Object.keys(asyncRes).sort(),
         Object.keys(syncRes).sort(),
@@ -188,7 +181,6 @@ test('Pro6-2: savePluginSettingsAsync 返回值结构与同步 savePluginSetting
       assert.equal(typeof asyncRes.savedAt, 'string');
       assert.ok(asyncRes.path.endsWith('custom_plan_v1.json'));
 
-      // 比较 uiPreferences（忽略毫秒级 updatedAt 差异）
       const normUi = (u) => {
         const copy = { ...(u || {}) };
         delete copy.updatedAt;
@@ -196,7 +188,6 @@ test('Pro6-2: savePluginSettingsAsync 返回值结构与同步 savePluginSetting
       };
       assert.deepEqual(normUi(asyncRes.uiPreferences), normUi(syncRes.uiPreferences), `步骤 #${i} uiPreferences 必须完全一致`);
 
-      // 比较 customPlan（忽略毫秒级 updatedAt 差异）
       const normPlan = (p) => {
         if (!p) return p;
         const copy = { ...p };
@@ -206,7 +197,6 @@ test('Pro6-2: savePluginSettingsAsync 返回值结构与同步 savePluginSetting
       assert.deepEqual(normPlan(asyncRes.customPlan), normPlan(syncRes.customPlan), `步骤 #${i} customPlan 必须完全一致`);
     }
 
-    // 验证最终磁盘文件关键字段 100% 一致且无残留临时/锁文件
     const diskSync = JSON.parse(fs.readFileSync(path.join(dirSync, 'custom_plan_v1.json'), 'utf8'));
     const diskAsync = JSON.parse(fs.readFileSync(path.join(dirAsync, 'custom_plan_v1.json'), 'utf8'));
     assert.equal(diskAsync.uiPreferences.panelLanguage, diskSync.uiPreferences.panelLanguage);
@@ -276,10 +266,8 @@ test('Pro6-3: 并发突发 20 次 savePluginSettingsAsync 主线程入队 < 15ms
       assert.equal(results[i].uiPreferences.hideAccountEmail, true);
     }
 
-    // 20 次同 tick 并发写入必须合并为 1 次磁盘原子重命名
     assert.equal(diskWriteCount, 1, `同 tick 并发 20 次应微批合并为 1 次磁盘写入，实际写入 ${diskWriteCount} 次`);
 
-    // 核验磁盘最终文件 100% 精确保留全部按序合并字段
     const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'custom_plan_v1.json'), 'utf8'));
     assert.equal(onDisk.uiPreferences.panelLanguage, 'zh-CN');
     assert.equal(onDisk.uiPreferences.hoverCardsEnabled, false);
@@ -305,10 +293,8 @@ test('Pro6-3: 并发突发 20 次 savePluginSettingsAsync 主线程入队 < 15ms
     assert.equal(onDisk.accounts['burst@example.com'].planTierOverride, 'ultra');
     assert.equal(onDisk.accounts['burst@example.com'].actualPricePaid, 249.99);
 
-    // 验证零 .tmp 与 .lock 残留
     assert.deepEqual(listResidualArtifacts(dir), { tmpFiles: [], lockFiles: [] });
 
-    // 验证真实 fs 写入后立刻刷新内存缓存并可由 getPluginSettings 直接读到
     const rCache = await collector.savePluginSettingsAsync({ panelLanguage: 'fr' }, { targetDir: dir });
     assert.equal(rCache.ok, true);
     const loadedNow = collector.getPluginSettings({ targetDir: dir });
@@ -322,14 +308,12 @@ test('Pro6-3: 并发突发 20 次 savePluginSettingsAsync 主线程入队 < 15ms
 test('Pro6-4: savePluginSettingsAsync 写入失败、锁忙超时与单条参数非法均准确返回 { ok: false, error } 支撑前端回滚', async () => {
   const dir = makeSandboxDir('rollback-errors');
   try {
-    // 预置基线配置
     const initRes = await collector.savePluginSettingsAsync(
       { panelLanguage: 'zh-CN', hoverCardsEnabled: true },
       { targetDir: dir }
     );
     assert.equal(initRes.ok, true);
 
-    // 1. 磁盘重命名写入失败 -> 返回 { ok: false, error } 且磁盘保持旧值无 .tmp 残留
     const failingFs = {
       promises: {
         ...fs.promises,
@@ -352,7 +336,6 @@ test('Pro6-4: savePluginSettingsAsync 写入失败、锁忙超时与单条参数
     assert.equal(afterFailDisk.uiPreferences.hoverCardsEnabled, true);
     assert.deepEqual(listResidualArtifacts(dir), { tmpFiles: [], lockFiles: [] });
 
-    // 2. 同批混入非法条目 -> 非法条目返回 { ok: false, error }，合法条目照常成功且不被污染
     const [okItem1, badItem, okItem2] = await Promise.all([
       collector.savePluginSettingsAsync({ panelLanguage: 'ko' }, { targetDir: dir }),
       collector.savePluginSettingsAsync({ uiPreferences: { autoCompactThreshold: 10 } }, { targetDir: dir }),
@@ -367,7 +350,6 @@ test('Pro6-4: savePluginSettingsAsync 写入失败、锁忙超时与单条参数
     assert.equal(afterMixedDisk.uiPreferences.turnBranchEnabled, true);
     assert.equal(afterMixedDisk.uiPreferences.autoCompactThreshold, undefined);
 
-    // 3. 目标文件被活跃进程长期持锁 -> 快速超时返回 { ok: false, error: 'settings_busy' }
     const settingsPath = path.join(dir, 'custom_plan_v1.json');
     const lockFile = `${settingsPath}.lock`;
     fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, createdAtMs: Date.now(), nonce: 'held-by-test' }), 'utf8');
@@ -382,7 +364,6 @@ test('Pro6-4: savePluginSettingsAsync 写入失败、锁忙超时与单条参数
       if (fs.existsSync(lockFile)) fs.unlinkSync(lockFile);
     }
 
-    // 4. 非法顶层 payload -> 立即返回 { ok: false, error }
     const nullRes = await collector.savePluginSettingsAsync(null, { targetDir: dir });
     assert.equal(nullRes.ok, false);
     assert.ok(nullRes.error);
@@ -407,13 +388,11 @@ test('Pro6-5: host-transport /save-settings 不阻塞只读查询、写后失效
   };
 
   try {
-    // 1. /save-settings 绝不阻塞 /scan 与 /quota 只读查询
     const saveSlow = hostTransport.invokeHostTransport('/save-settings', { panelLanguage: 'en' });
     const scanFast = hostTransport.invokeHostTransport('/scan', { id: 's-1' });
     assert.equal(invokeLog.length, 2);
     assert.equal(invokeLog[0].route, '/save-settings');
     assert.equal(invokeLog[1].route, '/scan');
-    // 无 signal/timeoutMs 的直通 /save-settings 不应额外创建 AbortController
     assert.equal(invokeLog[0].opts?.signal, undefined, '无取消/超时守卫的写直通不应分配无谓 AbortController');
 
     pendingCalls[1].resolve({ ok: true, fast: true });
@@ -421,7 +400,6 @@ test('Pro6-5: host-transport /save-settings 不阻塞只读查询、写后失效
     pendingCalls[0].resolve({ ok: true, saved: true });
     assert.deepEqual(await saveSlow, { ok: true, saved: true });
 
-    // 2. 写前发起的 /get-settings 在途期间调用 /save-settings -> 写后新 /get-settings 必须发起全新读取，不复用写前陈旧单飞
     const preWriteRead = hostTransport.invokeHostTransport('/get-settings', {});
     const midWrite = hostTransport.invokeHostTransport('/save-settings', { panelLanguage: 'ja' });
     const postWriteRead = hostTransport.invokeHostTransport('/get-settings', {});
@@ -433,19 +411,16 @@ test('Pro6-5: host-transport /save-settings 不阻塞只读查询、写后失效
     assert.deepEqual(await midWrite, { ok: true, panelLanguage: 'ja' });
     assert.deepEqual(await postWriteRead, { ok: true, panelLanguage: 'ja' });
 
-    // 3. 显式 coalesceSettingsPatch: true 下的零延迟单飞衔接（第一笔立即发出，在途期间后续普通补丁自动合并为 1 笔衔接发出，0 timer）
     const beforeCoalesceLen = invokeLog.length;
     const c1 = hostTransport.invokeHostTransport('/save-settings', { panelLanguage: 'en' }, { coalesceSettingsPatch: true });
     const c2 = hostTransport.invokeHostTransport('/save-settings', { hoverCardsEnabled: false, uiPreferences: { barFontScale: 'large' } }, { coalesceSettingsPatch: true });
     const c3 = hostTransport.invokeHostTransport('/save-settings', { themeMode: 'dark', uiPreferences: { footerContrast: 'high' } }, { coalesceSettingsPatch: true });
-    // 只有第 1 笔立刻发出，c2+c3 排队合并且不阻塞只读查询
     assert.equal(invokeLog.length, beforeCoalesceLen + 1);
     const readDuringCoalesce = hostTransport.invokeHostTransport('/quota', {});
     assert.equal(invokeLog.length, beforeCoalesceLen + 2, '单飞衔接写操作绝不能阻塞只读 /quota 查询');
     pendingCalls[beforeCoalesceLen + 1].resolve({ ok: true, quota: 99 });
     assert.deepEqual(await readDuringCoalesce, { ok: true, quota: 99 });
 
-    // 第 1 笔完成后立即无缝衔接发出合并后的第 2 笔（无任何 setTimeout 延迟）
     pendingCalls[beforeCoalesceLen].resolve({ ok: true, batch: 1 });
     assert.deepEqual(await c1, { ok: true, batch: 1 });
     await Promise.resolve();
@@ -498,7 +473,6 @@ test('Pro6-6: local-api.readHostThemeConfigAsync 与同步版等价，且 meter-
     assert.equal(asyncTheme.mode, 'dark');
     assert.equal(asyncTheme.seedsDark.background, '#111827');
 
-    // 验证 meter-main.js 关键 IPC 已接入 savePluginSettingsAsync 与 readHostThemeConfigAsync
     const mainSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
     assert.match(mainSrc, /ipcMain\.handle\('context-meter:save-settings'[\s\S]{0,400}await savePluginSettingsAsync\(/);
     assert.match(mainSrc, /ipcMain\.handle\('context-meter:get-settings'[\s\S]{0,600}await localApiMod\.readHostThemeConfigAsync\(/);

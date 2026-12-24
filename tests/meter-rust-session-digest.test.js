@@ -82,9 +82,8 @@ test('Rust session-digest 与纯 JS 回退在多轮对话、中文 UTF-8、压�
     rmDirSafe(tmp);
   });
 
-  // 1. 构造含多字节 UTF-8、压缩标记、工具与子代理调用、CRLF/LF 混排、空行、跨 64KB 块边界及无尾换行的综合用例
-  const crossBoundaryPad = '汉'.repeat(21842); // 65526 bytes，让后续标记跨 65536 块边界
-  const crossCrlfPad = 'A'.repeat(65535); // 让 \r 落在第 65535 字节，\n 落在下一块第 0 字节
+  const crossBoundaryPad = '汉'.repeat(21842);
+  const crossCrlfPad = 'A'.repeat(65535);
   const rawLines = [
     JSON.stringify({ step_index: 1, type: 'USER_INPUT', content: '你好，请分析长会话上下文性能 🚀' }),
     JSON.stringify({ step_index: 2, type: 'PLANNER_RESPONSE', content: '开始检查', toolCalls: [{ toolName: 'read_file', path: 'src/app.js' }] }),
@@ -105,7 +104,7 @@ test('Rust session-digest 与纯 JS 回退在多轮对话、中文 UTF-8、压�
     rawLines[4] + '\r\n',
     rawLines[5] + '\n',
     rawLines[6] + '\r\n',
-    rawLines[7] // 无尾随换行
+    rawLines[7]
   ].join('');
 
   const cases = [
@@ -147,14 +146,13 @@ test('Rust session-digest 与纯 JS 回退在多轮对话、中文 UTF-8、压�
     assert.deepEqual(rustSliced, c.expectedNonEmpty, `sliced lines must match original lines on ${c.name}`);
   }
 
-  // 2. 验证复杂样例计数语义
   const fp0 = path.join(tmp, 'case-0-mixed-utf8-crlf-lf-cross64k.jsonl');
   const d0 = nativeBin.scanSessionTranscriptDigest(fp0, { binPath: NATIVE_BIN_PATH, noCache: true });
   assert.equal(d0.totalLines, 10);
   assert.equal(d0.nonEmptyLines, 8);
   assert.equal(d0.compactionCount, 2);
-  assert.equal(d0.toolCallCount, 3); // rawLines[1] (toolCalls+toolName), rawLines[2] (toolName+invoke_subagent), rawLines[5] (invoke_subagent)
-  assert.equal(d0.subagentCount, 2); // rawLines[2], rawLines[5]
+  assert.equal(d0.toolCallCount, 3);
+  assert.equal(d0.subagentCount, 2);
 });
 
 test('fsguard 安全边界拒绝不存在文件、目录、设备保留名与缺失参数，且不崩溃', (t) => {
@@ -184,7 +182,6 @@ test('fsguard 安全边界拒绝不存在文件、目录、设备保留名与缺
     assert.ok(parsed.error.length > 0);
   }
 
-  // Node 封装同样干净返回 ok:false
   assert.equal(nativeBin.scanSessionTranscriptDigest(missingFile, { binPath: NATIVE_BIN_PATH }).ok, false);
   assert.equal(nativeBin.scanSessionTranscriptDigest(tmp, { binPath: NATIVE_BIN_PATH }).ok, false);
   assert.equal(nativeBin.scanSessionTranscriptDigest('C:\\temp\\CON\\a.jsonl', { binPath: NATIVE_BIN_PATH }).ok, false);
@@ -209,7 +206,6 @@ test('Node LRU 热缓存按 (mtimeMs, size) 命中复用、变更即失效，且
     'utf8'
   );
 
-  // 1. 首次调用走 Rust，二次调用命中内存 LRU 缓存不再执行子进程
   let probeExecCalls = 0;
   let digestExecCalls = 0;
   const countingExec = (bin, args, opts) => {
@@ -244,7 +240,6 @@ test('Node LRU 热缓存按 (mtimeMs, size) 命中复用、变更即失效，且
   assert.equal(digestExecCalls, 1, 'second call with unchanged (mtimeMs, size) must hit LRU cache');
   assert.equal(nativeBin.getNativeCacheStats().sessionDigestEntries >= 1, true);
 
-  // 修改返回数组的副本不应污染缓存
   second.tailOffsets.push([999, 1000]);
   const third = nativeBin.scanSessionTranscriptDigest(fp, {
     binPath: NATIVE_BIN_PATH,
@@ -253,7 +248,6 @@ test('Node LRU 热缓存按 (mtimeMs, size) 命中复用、变更即失效，且
   assert.equal(third.tailOffsets.length, 2);
   assert.equal(digestExecCalls, 1);
 
-  // 2. 文件追加写入后 size/mtimeMs 变化 -> 缓存立即失效并重新扫描
   fs.appendFileSync(
     fp,
     JSON.stringify({ step_index: 3, type: 'TOOL_CALL', toolName: 'invoke_subagent', content: '<CONTEXT_SUMMARY>' }) + '\n',
@@ -269,7 +263,6 @@ test('Node LRU 热缓存按 (mtimeMs, size) 命中复用、变更即失效，且
   assert.equal(updated.subagentCount, 1);
   assert.equal(digestExecCalls, 2);
 
-  // 3. 显式禁用 native 或原生进程报错时无缝回退 JS 同口径实现
   const forcedJs = nativeBin.scanSessionTranscriptDigest(fp, {
     binPath: NATIVE_BIN_PATH,
     native: false,
@@ -371,11 +364,9 @@ test('10,000 行大 JSONL (~9.5 MB) 基准压测：Rust 原生扫描 vs LRU 热�
   const sizeMb = stat.size / (1024 * 1024);
   assert.ok(sizeMb >= 8 && sizeMb <= 14, `expected 8~14 MB synthetic transcript, got ${sizeMb.toFixed(2)} MB`);
 
-  // 先预热 probe 缓存，排除一次性 version --json 探测开销
   const probe = nativeBin.probeNativeBinary(NATIVE_BIN_PATH);
   assert.equal(probe.ok, true);
 
-  // 1. Rust 冷扫描实测
   const tRust0 = process.hrtime.bigint();
   const rustRes = nativeBin.scanSessionTranscriptDigest(fp, {
     binPath: NATIVE_BIN_PATH,
@@ -383,7 +374,6 @@ test('10,000 行大 JSONL (~9.5 MB) 基准压测：Rust 原生扫描 vs LRU 热�
   });
   const rustWallMs = Number(process.hrtime.bigint() - tRust0) / 1e6;
 
-  // 2. 二次 (mtimeMs, size) LRU 热缓存命中实测
   const tCache0 = process.hrtime.bigint();
   const cacheRes = nativeBin.scanSessionTranscriptDigest(fp, {
     binPath: NATIVE_BIN_PATH,
@@ -391,7 +381,6 @@ test('10,000 行大 JSONL (~9.5 MB) 基准压测：Rust 原生扫描 vs LRU 热�
   });
   const cacheHitMs = Number(process.hrtime.bigint() - tCache0) / 1e6;
 
-  // 3. 纯 JS 流式回退实测与全量对拍
   const tJs0 = process.hrtime.bigint();
   const jsRes = nativeBin.scanSessionTranscriptDigestJs(fp, { tailLines: 32 });
   const jsWallMs = Number(process.hrtime.bigint() - tJs0) / 1e6;
@@ -415,11 +404,9 @@ test('10,000 行大 JSONL (~9.5 MB) 基准压测：Rust 原生扫描 vs LRU 热�
   assert.deepEqual(pickComparableFields(rustRes), pickComparableFields(jsRes));
   assert.deepEqual(pickComparableFields(cacheRes), pickComparableFields(rustRes));
 
-  // 验证 32 条尾部偏移切片与真实最后 32 行完全一致
   const expectedLast32 = chunks.slice(-32).map(s => s.replace(/\r?\n$/, ''));
   assert.deepEqual(sliceLinesByOffsets(fp, rustRes.tailOffsets), expectedLast32);
 
-  // 性能断言
   assert.ok(rustWallMs < 1500, `Rust 10k scan wall time too slow: ${rustWallMs.toFixed(2)}ms`);
   assert.ok(cacheHitMs < 5, `LRU cache hit too slow: ${cacheHitMs.toFixed(4)}ms`);
 

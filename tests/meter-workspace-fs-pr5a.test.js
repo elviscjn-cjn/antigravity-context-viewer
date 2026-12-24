@@ -21,12 +21,10 @@ test('G6 PR5A: workspace root fence allows ancestor NTFS Junction above root, bl
   fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'top-secret', 'utf8');
   fs.writeFileSync(path.join(realWs, 'hello.txt'), 'world', 'utf8');
 
-  // Ancestor NTFS Junction ABOVE workspaceRoot (like ~/.gemini/antigravity -> D:\...)
   const junctionContainer = path.join(base, 'junction-storage');
   fs.symlinkSync(realContainer, junctionContainer, process.platform === 'win32' ? 'junction' : 'dir');
   const wsViaJunction = path.join(junctionContainer, 'my-project');
 
-  // Allowed: file inside workspace accessed through ancestor Junction
   const okRes = wsFs.resolvePathInWorkspace(path.join(wsViaJunction, 'hello.txt'), {
     workspaceRoots: [wsViaJunction],
     useCollectorRoots: false
@@ -34,7 +32,6 @@ test('G6 PR5A: workspace root fence allows ancestor NTFS Junction above root, bl
   assert.equal(okRes.ok, true);
   assert.equal(okRes.relativePath, 'hello.txt');
 
-  // Blocked: interior symlink/junction inside workspace pointing outside
   const evilLink = path.join(realWs, 'evil-escape');
   fs.symlinkSync(outsideDir, evilLink, process.platform === 'win32' ? 'junction' : 'dir');
   const escRes = wsFs.resolvePathInWorkspace(path.join(evilLink, 'secret.txt'), {
@@ -44,7 +41,6 @@ test('G6 PR5A: workspace root fence allows ancestor NTFS Junction above root, bl
   assert.equal(escRes.ok, false);
   assert.equal(escRes.errorCode, 'symlink_escape');
 
-  // Blocked: UNC, .. traversal, outside workspace, ADS
   assert.equal(wsFs.resolvePathInWorkspace('\\\\evil-host\\share\\a.txt', { workspaceRoots: [realWs], useCollectorRoots: false }).errorCode, 'unc_blocked');
   assert.equal(wsFs.resolvePathInWorkspace(path.join(realWs, '..', '..', 'secret-outside', 'secret.txt'), { workspaceRoots: [realWs], useCollectorRoots: false }).errorCode, 'outside_workspace');
   if (process.platform === 'win32') {
@@ -62,7 +58,6 @@ test('G6 PR5A: CRUD, rename, copy/move non-collision, self-nesting block, .git/r
   fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
   const opts = { workspaceRoots: [ws], useCollectorRoots: false };
 
-  // 1. Create file & folder + reject reserved/illegal names
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'createFile', parentDir: ws, name: 'CON.txt' }, opts)).errorCode, 'reserved_name');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'createFile', parentDir: ws, name: 'bad:name.txt' }, opts)).errorCode, 'invalid_name');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'createFolder', parentDir: ws, name: '.git' }, opts)).errorCode, 'protected_path');
@@ -71,17 +66,14 @@ test('G6 PR5A: CRUD, rename, copy/move non-collision, self-nesting block, .git/r
   assert.equal(cFolder.ok, true);
   const cFile = await wsFs.handleWorkspaceFsAction({ action: 'createFile', parentDir: cFolder.realPath, name: 'note.md' }, opts);
   assert.equal(cFile.ok, true);
-  // Duplicate create rejected
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'createFile', parentDir: cFolder.realPath, name: 'note.md' }, opts)).errorCode, 'already_exists');
 
-  // 2. Rename + protect workspaceRoot & .git
   const renamed = await wsFs.handleWorkspaceFsAction({ action: 'rename', path: cFile.realPath, newName: 'guide.md' }, opts);
   assert.equal(renamed.ok, true);
   assert.equal(path.basename(renamed.realPath), 'guide.md');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'rename', path: ws, newName: 'hacked' }, opts)).errorCode, 'protected_path');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'rename', path: gitDir, newName: 'not-git' }, opts)).errorCode, 'protected_path');
 
-  // 3. Copy with non-colliding suffix & self-nesting block
   const copied = await wsFs.handleWorkspaceFsAction({ action: 'copy', paths: [renamed.realPath], destDir: cFolder.realPath }, opts);
   assert.equal(copied.ok, true);
   assert.equal(copied.items[0].name, 'guide (1).md');
@@ -91,23 +83,19 @@ test('G6 PR5A: CRUD, rename, copy/move non-collision, self-nesting block, .git/r
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'copy', paths: [cFolder.realPath], destDir: subDir }, opts)).errorCode, 'self_nesting_blocked');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'move', paths: [cFolder.realPath], destDir: cFolder.realPath }, opts)).errorCode, 'self_nesting_blocked');
 
-  // 4. Trash MUST refuse without shell.trashItem and NEVER hard-delete files!
   const noTrash = await wsFs.handleWorkspaceFsAction({ action: 'trash', path: renamed.realPath, confirmed: true }, opts);
   assert.equal(noTrash.ok, false);
   assert.equal(noTrash.errorCode, 'trash_unavailable');
   assert.equal(fs.existsSync(renamed.realPath), true, 'file MUST still exist when trash is unavailable');
 
-  // Non-empty directory requires explicit confirm
   const needConfirm = await wsFs.handleWorkspaceFsAction({ action: 'trash', path: cFolder.realPath }, { ...opts, trashItem: async () => {} });
   assert.equal(needConfirm.ok, false);
   assert.equal(needConfirm.errorCode, 'confirm_non_empty_dir');
   assert.equal(needConfirm.needsConfirm, true);
 
-  // Protect root and .git from trash even with trashItem available
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'trash', path: ws, confirmed: true }, { ...opts, trashItem: async () => {} })).errorCode, 'protected_path');
   assert.equal((await wsFs.handleWorkspaceFsAction({ action: 'trash', path: gitDir, confirmed: true }, { ...opts, trashItem: async () => {} })).errorCode, 'protected_path');
 
-  // Trash invokes injected electronShell.trashItem
   const trashed = [];
   const okTrash = await wsFs.handleWorkspaceFsAction(
     { action: 'trash', path: renamed.realPath, confirmed: true },
@@ -118,7 +106,6 @@ test('G6 PR5A: CRUD, rename, copy/move non-collision, self-nesting block, .git/r
 });
 
 test('G6 PR1+PR5A: Fiber 3-layer workspace tree extraction (3-way file/dir/blank) & panelRescueButtonPosition strictly allows only off/sidebar-nav/sidebar-panel-bar', () => {
-  // Position normalization allows only 3 valid positions (legacy 4 chat corners & floating orb map to off)
   assert.equal(ctxHub.normalizePanelRescuePosition('off'), 'off');
   assert.equal(ctxHub.normalizePanelRescuePosition('sidebar-nav'), 'sidebar-nav');
   assert.equal(ctxHub.normalizePanelRescuePosition('sidebar-panel-bar'), 'sidebar-panel-bar');
@@ -129,7 +116,6 @@ test('G6 PR1+PR5A: Fiber 3-layer workspace tree extraction (3-way file/dir/blank
   assert.equal(ctxHub.normalizePanelRescuePosition('floating-orb'), 'off');
   assert.equal(ctxHub.normalizePanelRescuePosition('orb'), 'off');
 
-  // Simulate Antigravity 2.42.0 FileTreeNode with React Fiber on [data-testid="file-tree-node-icon"]
   const fakeIcon = {
     nodeType: 1,
     getAttribute: (k) => (k === 'data-testid' ? 'file-tree-node-icon' : null),
@@ -185,21 +171,17 @@ test('G6+G7 backend: readWorkspaceFile binary sniff & writeWorkspaceFile expecte
   assert.equal(r1.content, '# v1\n');
   assert.equal(r1.editable, true);
 
-  // Optimistic lock succeeds with matching mtimeMs
   const w1 = wsFs.writeWorkspaceFile({ path: mdFile, content: '# v2\n', expectedMtimeMs: r1.mtimeMs }, opts);
   assert.equal(w1.ok, true);
 
-  // Simulate external AI edit shifting mtimeMs
   const bumped = new Date(Date.now() + 5000);
   fs.utimesSync(mdFile, bumped, bumped);
 
-  // Stale expectedMtimeMs MUST return conflict_mtime and NOT overwrite!
   const wConflict = wsFs.writeWorkspaceFile({ path: mdFile, content: '# stale\n', expectedMtimeMs: w1.mtimeMs }, opts);
   assert.equal(wConflict.ok, false);
   assert.equal(wConflict.errorCode, 'conflict_mtime');
   assert.equal(fs.readFileSync(mdFile, 'utf8'), '# v2\n');
 
-  // Reject > 1 MiB write
   const huge = 'a'.repeat(wsFs.MAX_EDIT_FILE_BYTES + 16);
   assert.equal(wsFs.writeWorkspaceFile({ path: mdFile, content: huge, forceOverwrite: true }, opts).errorCode, 'file_too_large');
 });
@@ -224,18 +206,15 @@ test('G6+G7 security regression: missing expectedMtimeMs blocked, alias+interior
 
   const opts = { workspaceRoots: [realWs], useCollectorRoots: false };
 
-  // 1. Omitting expectedMtimeMs MUST NOT silently overwrite
   const noMtime = wsFs.writeWorkspaceFile({ path: path.join(realWs, 'doc.md'), content: 'bypassed' }, opts);
   assert.equal(noMtime.ok, false);
   assert.equal(noMtime.errorCode, 'missing_expected_mtime');
   assert.equal(fs.readFileSync(path.join(realWs, 'doc.md'), 'utf8'), 'original');
 
-  // 2. Unregistered ancestor alias + interior symlink MUST still return symlink_escape
   const aliasInterior = wsFs.resolvePathInWorkspace(path.join(aliasWs, 'inner-link', 'secret.txt'), opts);
   assert.equal(aliasInterior.ok, false);
   assert.equal(aliasInterior.errorCode, 'symlink_escape');
 
-  // 3. Moving or copying a nested `.git` into workspace root MUST be blocked as protected_path
   const moveGit = await wsFs.handleWorkspaceFsAction({ action: 'move', paths: [path.join(realWs, 'sub', '.git')], destDir: realWs }, opts);
   assert.equal(moveGit.ok, false);
   assert.equal(moveGit.errorCode, 'protected_path');
@@ -243,7 +222,6 @@ test('G6+G7 security regression: missing expectedMtimeMs blocked, alias+interior
   assert.equal(copyGit.ok, false);
   assert.equal(copyGit.errorCode, 'protected_path');
 
-  // 4. Failed recursive copy (hitting interior symlink) rolls back newly created partial directory
   const copyDest = path.join(realWs, 'dest');
   fs.mkdirSync(copyDest, { recursive: true });
   const failCopy = await wsFs.handleWorkspaceFsAction({ action: 'copy', paths: [path.join(realWs, 'dir-with-link')], destDir: copyDest }, opts);
@@ -251,7 +229,6 @@ test('G6+G7 security regression: missing expectedMtimeMs blocked, alias+interior
   assert.equal(failCopy.errorCode, 'symlink_escape');
   assert.equal(fs.existsSync(path.join(copyDest, 'dir-with-link')), false, 'partial copy dir must be rolled back');
 
-  // 5. Large minified HTML with `#` in filename MUST still trigger htmlRisk.risky=true
   const hashHtml = path.join(realWs, 'report#1.html');
   fs.writeFileSync(hashHtml, '<div>' + 'x'.repeat(25000) + '</div>', 'utf8');
   const rHtml = wsFs.readWorkspaceFile({ path: hashHtml }, opts);
@@ -361,7 +338,6 @@ test('PR1 regression: sidebar rescue dock removes legacy 4 chat corners (normali
   });
   ctrl.start();
 
-  // Legacy 4 chat corners are removed and must normalize to 'off' (no button mounted)
   assert.equal(doc.getElementById('ag-panel-rescue-dock-btn'), null);
 
   for (const legacyPos of ['chat-bottom-left', 'chat-top-left', 'chat-top-right']) {
@@ -369,7 +345,6 @@ test('PR1 regression: sidebar rescue dock removes legacy 4 chat corners (normali
     assert.equal(doc.getElementById('ag-panel-rescue-dock-btn'), null, `legacy ${legacyPos} must normalize to off`);
   }
 
-  // Switching to sidebar-nav mounts cleanly inside navBox with static positioning
   ctrl.setConfig({ panelRescueButtonPosition: 'sidebar-nav' });
   const navBtn = doc.getElementById('ag-panel-rescue-dock-btn');
   assert.ok(navBtn && navBtn.parentElement === navBox);
@@ -411,7 +386,6 @@ test('Wave 2: revealLocalFileInManager uses electronShell for both file and dire
   assert.equal(opened.length, 1);
   assert.equal(spawnCalled, false);
 
-  // Verify LIVE_CAPABILITIES & IDE_BRIDGE_CAPABILITIES include workspaceFs / readWorkspaceFile / writeWorkspaceFile
   const { LIVE_CAPABILITIES } = require('../lib/live-host');
   const { IDE_BRIDGE_CAPABILITIES } = require('../lib/ide-bridge');
   for (const cap of ['workspaceFs', 'readWorkspaceFile', 'writeWorkspaceFile']) {
@@ -496,14 +470,12 @@ test('Review regression: unsafe system/drive workspaceRoot blocked, UTF-8 bounda
   fs.mkdirSync(ws, { recursive: true });
   const opts = { workspaceRoots: [ws], useCollectorRoots: false };
 
-  // 1. Unsafe system / filesystem root / home dir MUST be rejected as workspaceRoot
   const fsRoot = path.parse(base).root;
   assert.equal(wsFs.collectRegisteredWorkspaceRoots({ workspaceRoots: [fsRoot, os.homedir()], useCollectorRoots: false }).length, 0);
   if (process.platform === 'win32' && process.env.SystemRoot) {
     assert.equal(wsFs.collectRegisteredWorkspaceRoots({ workspaceRoots: [process.env.SystemRoot], useCollectorRoots: false }).length, 0);
   }
 
-  // 2. Truncated >1MiB UTF-8 file with multi-byte Chinese characters crossing the 1 MiB boundary must NOT emit U+FFFD
   const bigUtf8 = path.join(ws, 'big-cjk.txt');
   const pad = Buffer.alloc(wsFs.MAX_EDIT_FILE_BYTES - 1, 0x61);
   const cjk = Buffer.from('测试UTF8截断边界', 'utf8');
@@ -514,7 +486,6 @@ test('Review regression: unsafe system/drive workspaceRoot blocked, UTF-8 bounda
   assert.equal(readBig.content.includes('\uFFFD'), false, 'truncated UTF-8 content must not contain U+FFFD replacement char');
   assert.equal(readBig.content.length, wsFs.MAX_EDIT_FILE_BYTES - 1);
 
-  // 3. Batch move pre-validates ALL sources before mutating any file on disk
   const aFile = path.join(ws, 'a.txt');
   const dstDir = path.join(ws, 'dst');
   fs.mkdirSync(dstDir, { recursive: true });
@@ -527,7 +498,6 @@ test('Review regression: unsafe system/drive workspaceRoot blocked, UTF-8 bounda
   assert.equal(fs.existsSync(aFile), true, 'a.txt must NOT be moved when second batch item fails validation');
   assert.equal(fs.existsSync(path.join(dstDir, 'a.txt')), false);
 
-  // 4. MAIN_CAPABILITIES exposes all PR B capabilities
   const { MAIN_CAPABILITIES } = require('../lib/meter-main');
   for (const cap of ['openLocalFile', 'openContextItem', 'workspaceFs', 'readWorkspaceFile', 'writeWorkspaceFile']) {
     assert.equal(MAIN_CAPABILITIES[cap], true, `MAIN_CAPABILITIES.${cap} must be true`);
@@ -542,7 +512,6 @@ test('Review regression 2: EXDEV file/dir move, EXDEV EEXIST never deletes pre-e
   const dstDir = path.join(ws, 'dst');
   fs.mkdirSync(dstDir, { recursive: true });
 
-  // 1. Mocked EXDEV single-file move succeeds via verified copy + unlink
   const exFile = path.join(ws, 'cross.txt');
   fs.writeFileSync(exFile, 'cross-drive-payload', 'utf8');
   const exdevFs = Object.assign(Object.create(fs), {
@@ -560,7 +529,6 @@ test('Review regression 2: EXDEV file/dir move, EXDEV EEXIST never deletes pre-e
   assert.equal(fs.existsSync(exFile), false);
   assert.equal(fs.readFileSync(path.join(dstDir, 'cross.txt'), 'utf8'), 'cross-drive-payload');
 
-  // 2. Mocked EXDEV directory move returns cross_device_unsupported without deleting source
   const exSubDir = path.join(ws, 'sub-dir');
   fs.mkdirSync(exSubDir, { recursive: true });
   fs.writeFileSync(path.join(exSubDir, 'keep.txt'), 'keep', 'utf8');
@@ -572,14 +540,12 @@ test('Review regression 2: EXDEV file/dir move, EXDEV EEXIST never deletes pre-e
   assert.equal(dirExdev.errorCode, 'cross_device_unsupported');
   assert.equal(fs.existsSync(path.join(exSubDir, 'keep.txt')), true);
 
-  // 3. EXDEV + concurrent EEXIST on copyFileSync MUST NOT unlink the pre-existing target file
   const raceSrc = path.join(ws, 'race.txt');
   const raceDst = path.join(dstDir, 'race.txt');
   fs.writeFileSync(raceSrc, 'from-src', 'utf8');
   let unlinkedPaths = [];
   const raceExdevFs = Object.assign(Object.create(fs), {
     renameSync() {
-      // Simulate another writer creating raceDst right before copyFileSync runs
       fs.writeFileSync(raceDst, 'pre-existing-precious-data', 'utf8');
       const err = new Error('EXDEV');
       err.code = 'EXDEV';
@@ -600,7 +566,6 @@ test('Review regression 2: EXDEV file/dir move, EXDEV EEXIST never deletes pre-e
   assert.equal(fs.readFileSync(raceSrc, 'utf8'), 'from-src', 'source must remain intact');
   assert.equal(unlinkedPaths.length, 0);
 
-  // 4. Batch move containing both a parent directory and its own child file succeeds cleanly without ENOENT
   const batchParent = path.join(ws, 'parent-batch');
   const batchChild = path.join(batchParent, 'nested.txt');
   fs.mkdirSync(batchParent, { recursive: true });

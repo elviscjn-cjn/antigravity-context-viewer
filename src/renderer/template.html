@@ -1,4 +1,3 @@
-<!-- 顶部溢出菜单按钮（旧 5 段会话头平铺条已在源码级删除） -->
 <button id="badge-overflow" class="ag-unit" type="button" aria-label="更多统计指标" data-i18n-aria="badge.overflow.aria"
   aria-expanded="false">
   <svg class="overflow-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -8,31 +7,24 @@
   </svg>
 </button>
 
-  <!-- hide 模式下轻量边缘唤醒按钮 -->
 <button id="badge-dock-wake" class="ag-unit ag-dock-wake" type="button" hidden aria-label="唤醒插件菜单与设置"
   data-i18n-aria="settings.dock.wakeAria" title="顶栏已隐藏 · 点击打开快捷菜单或恢复显示"
   data-i18n-title="settings.dock.wakeTitle"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5V8l3.9 3.9"></path></svg></button>
 
-<!-- 独立页面模式返回按钮 -->
 <button id="btn-dock-page-back" class="ag-unit ag-dock-page-back" type="button" hidden aria-label="返回聊天"
   data-i18n-aria="tpl.backToChatAria" title="退出独立页面，返回常规聊天" data-i18n-title="settings.dock.exitPageTitle">
   <span class="ag-icon" aria-hidden="true">←</span>
   <span data-i18n="settings.dock.exitPage">返回聊天</span>
 </button>
 
-
-
-<!-- CLI 启动反馈提示气泡 -->
 <div id="cli-launch-toast" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" hidden role="status" aria-live="polite"></div>
 
-<!-- 上下文圆环悬停/聚焦信息气泡（三层结构） -->
 <div id="context-tooltip" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" data-visible="false" data-placement="bottom" aria-hidden="true" hidden>
   <div id="ctx-tip-title" class="ctx-tip-title" data-i18n="tip.title.default">上下文窗口：</div>
   <div id="ctx-tip-pct" class="ctx-tip-pct" data-i18n="tip.pct.notReady">数据尚未就绪</div>
   <div id="ctx-tip-detail" class="ctx-tip-detail" data-i18n="tip.detail.loading">正在读取当前会话上下文用量…</div>
 </div>
 
-  <!-- 紧凑面板切换选择器（悬停圆形入口或点击省略号展开） -->
 <div id="overflow-menu" hidden role="menu" aria-label="切换统计面板" data-i18n-aria="overflow.panelSwitcherAria">
   <button id="overflow-quota-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="quota">
     <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span class="overflow-item-ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 2.5V8l3.9 3.9"></path></svg></span><span
@@ -78,7 +70,6 @@
   </button>
 </div>
 
-<!-- 上下文悬浮进度圆环球（悬浮圆环模式专用，可自由拖拽并点击展开 360° 六瓣径向菜单） -->
 <button id="ctx-radial-orb" class="ctx-radial-orb" type="button" hidden aria-label="上下文悬浮圆环与快捷径向菜单"
   data-i18n-aria="radial.orb.aria" title="点击展开或收起径向菜单 · 拖动调位 · 右键隐藏" data-i18n-title="radial.orb.title"
   aria-expanded="false" data-orb-mode="idle" data-orb-tone="normal">
@@ -98,7 +89,6 @@
   </span>
 </button>
 
-<!-- 上下文外向内虚化汇聚径向菜单层（双层槽-钮解耦 · 极坐标外向内汇聚 + 图标正向抵消旋转） -->
 <div id="ctx-radial-layer" class="ctx-radial-layer" hidden role="menu" aria-label="切换统计面板"
   data-i18n-aria="overflow.panelSwitcherAria" data-mode="floating" data-state="closed">
   <button id="ctx-radial-center-close" class="ctx-radial-center-close" type="button" aria-label="收起径向菜单"
@@ -172,25 +162,20 @@
   </div>
 </div>
 
-<!-- 右侧辅助栏外层宽窄拖拽条：还原原生客户端极细中性灰分隔线 + 10px 透明可抓热区（顶层防遮挡） -->
 <div id="dock-aux-resizer" class="dock-aux-resizer ag-v2-splitter" data-resizer-hit-width="10" role="separator" aria-orientation="vertical"
   aria-label="拖拽调整右侧辅助面板宽度" data-i18n-aria="settings.dock.auxResizeAria" title="拖动调节相邻分栏宽度，双击复位"
   data-i18n-title="settings.dock.auxOuterSplitterTitle" hidden></div>
-<!-- 三栏共存时插件与浏览器之间的内部分隔条：还原原生客户端极细中性灰分隔线 + 10px 透明可抓热区 -->
 <div id="dock-aux-inner-resizer" class="dock-aux-inner-resizer ag-v2-splitter" data-resizer-hit-width="10" role="separator" aria-orientation="vertical"
   aria-label="拖拽调整插件与浏览器分栏比例" data-i18n-aria="settings.dock.auxInnerResizeAria" title="拖动调节相邻分栏宽度，双击复位"
   data-i18n-title="settings.dock.auxOuterSplitterTitle" hidden></div>
-<!-- 拖拽期间实时悬浮尺寸标尺 -->
 <div id="ag-ws-drag-ruler" class="ag-ws-drag-ruler" aria-live="off" hidden></div>
 
-<!-- 右侧辅助栏顶栏唯一布局入口容器（标签页 / 并排，并排时追加互换） -->
 <div id="dock-aux-context-bar" class="dock-aux-context-bar" hidden>
   <span id="dock-aux-session-label" class="dock-aux-session-label sr-only"
     data-i18n="settings.dock.auxUnresolved">当前未解析会话</span>
   <span id="dock-aux-tier-badge" class="dock-aux-tier-badge sr-only" aria-live="off" data-i18n="dock.auxTier.narrow">窄栏</span>
 </div>
 
-<!-- 弹出式面板 1: 会话上下文与速度监控 (#panel, 450px) -->
 <section id="panel" class="ag-panel" hidden aria-label="会话与上下文详情" data-i18n-aria="panel.ctx.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
@@ -221,7 +206,6 @@
   </div>
 
   <div id="view-context">
-    <!-- 当前会话完整上下文面板（独占主面板内容区） -->
     <div id="pane-ctx-session" class="ctx-tab-pane" role="tabpanel">
       <div id="ctx-scope-bar" class="ctx-scope-bar" hidden role="region" aria-label="同屏会话视角切换"
         data-i18n-aria="scope.bar.aria">
@@ -270,7 +254,6 @@
       </div>
     </div>
 
-    <!-- 设置与系统配置（默认挂载于宿主设置独立页，无法识别宿主结构时作为降级工作区展示） -->
     <div id="pane-ctx-settings" class="ctx-tab-pane" role="tabpanel" hidden>
       <div id="settings-fallback-banner" class="ctx-settings-fallback-banner" hidden>
         <div class="ctx-settings-fallback-text">
@@ -284,7 +267,6 @@
         </div>
       </div>
       <div id="ag-cm-settings-workspace" class="ag-cm-settings-workspace">
-        <!-- 配置页顶部紧凑导航栏与返回按钮 -->
         <div class="ctx-settings-top-nav"
           style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px">
           <button id="btn-settings-back" class="unlock-btn unlock-btn-secondary" type="button"
@@ -308,16 +290,13 @@
           </div>
         </div>
 
-        <!-- 模型设置分区（宿主设置独立页优先挂载 #pane-ctx-models，降级视图内直接展示） -->
         <div class="ctx-settings-card" id="settings-models-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="tab.models">模型设置</div>
           </div>
           <div id="pane-ctx-models" class="ctx-tab-pane ctx-models-in-settings">
-      <!-- 0. 外部模型 API 接入与独立计费配置中心（置顶第一屏直达，零双滚动条） -->
       <section id="ext-models-center" class="ctx-ext-center" aria-label="External Models" data-i18n-aria="extModels.title"></section>
 
-      <!-- 1. 客户端状态条（全局一条） -->
       <div id="ctx-client-status-bar" class="ctx-status-bar">
         <div class="ctx-status-bar-main">
           <div class="ctx-status-left">
@@ -347,7 +326,6 @@
         <div id="ctx-restart-feedback" class="ctx-restart-feedback" hidden></div>
       </div>
 
-      <!-- 2. 模式选择器（统一设置 vs 按模型分别设置） -->
       <div class="ctx-scope-selector-wrap" id="ctx-scope-selector-wrap">
         <div class="ctx-scope-mode-toggle" role="radiogroup" aria-label="上下文设置模式" data-i18n-aria="models.mode.aria">
           <button type="button" class="ctx-mode-tab-btn is-active" id="btn-ctx-mode-unified" data-mode="unified"
@@ -363,7 +341,6 @@
         </div>
       </div>
 
-      <!-- 2.5 按模型分别设置时的本地上下文上限代理快捷开启条 -->
       <div class="ctx-proxy-banner" id="ctx-per-model-proxy-bar" hidden>
         <div class="ctx-proxy-banner-text">
           <strong data-i18n="models.proxyBanner.title">按模型分别设置需开启本地上下文上限代理</strong>
@@ -372,16 +349,13 @@
         <button type="button" class="unlock-btn unlock-btn-primary" id="btn-ctx-enable-cloudcode-proxy" data-i18n="models.proxyBanner.enableBtn">开启上下文上限代理</button>
       </div>
 
-      <!-- 3~5. 主从工作区（宽屏 per_model 下左右双栏主从排布，窄屏或统一模式下自动退化单列） -->
       <div class="ctx-models-workspace" id="ctx-models-workspace">
         <div class="ctx-models-sidebar-col" id="ctx-models-sidebar-col">
-      <!-- 4. 模型列表（按厂商分组，仅在分别设置模式下呈现） -->
       <div id="ctx-model-list" class="ctx-model-list" aria-label="按厂商分组的模型产品列表" data-i18n-aria="models.list.aria"
         hidden></div>
         </div>
         <div class="ctx-models-detail-col" id="ctx-models-detail-col">
 
-      <!-- 5. 选中模型的大卡片（主视图只展示当前模式、当前模型、当前使用长度；详细信息折叠至抽屉） -->
       <div id="ctx-model-card" class="ctx-detail-card">
         <div id="ctx-conflict-banner" class="ctx-conflict-banner" hidden>
           <div class="ctx-conflict-title" data-i18n="models.conflict.title">这个模型的不同档位保存过不同长度，请选一个统一值.</div>
@@ -404,7 +378,6 @@
           </div>
         </div>
 
-        <!-- 主界面极简核心展示区：当前模式与目标设置状态 -->
         <div class="ctx-summary-highlight-grid" id="ctx-summary-highlight-grid">
           <div class="ctx-summary-item">
             <span class="ctx-summary-label" data-i18n="models.summary.mode">当前模式</span>
@@ -421,7 +394,6 @@
           </div>
         </div>
 
-        <!-- 模型能力与当前生效参考（紧邻预算设置区，不隐藏） -->
         <div class="ctx-cap-ref-card" id="ctx-capability-ref">
           <div class="ctx-cap-pending-meta-note" id="ctx-cap-pending-meta-note" hidden data-i18n="models.cap.pendingMetaCompact">物理窗口将在首次请求或开启上下文代理后自动同步</div>
           <div class="ctx-cap-ref-grid">
@@ -467,7 +439,6 @@
           <div class="ctx-unified-proj" id="ctx-unified-projection" hidden></div>
         </div>
 
-        <!-- 折叠抽屉：详细信息（配置来源、请求参数、底座状态、实测预算） -->
         <div class="ctx-card-details-drawer">
           <button id="btn-toggle-card-details" class="drawer-trigger ctx-card-drawer-trigger" aria-expanded="false"
             type="button">
@@ -534,7 +505,6 @@
         </div>
       </div>
 
-      <!-- 4. 设置操作区 -->
       <div class="ctx-adjust-box" id="ctx-adjust-box">
         <div class="ctx-preset-grid" id="ctx-preset-grid" role="group" aria-label="上下文长度预设"
           data-i18n-aria="models.preset.aria">
@@ -607,7 +577,6 @@
         </div>
       </div>
 
-      <!-- 5. 唯一保留的折叠区：详细说明 -->
       <div class="tech-drawer" id="context-unlock-drawer">
         <button id="btn-toggle-unlock-details" class="drawer-trigger" aria-expanded="false" type="button">
           <span class="drawer-trigger-left">
@@ -681,13 +650,11 @@
           </div>
         </div>
 
-        <!-- 0. 插件外观、停靠位置与顶栏偏好 -->
         <div class="ctx-settings-card ctx-slim-prefs" id="ui-slim-prefs-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="settings.appearance.title">外观、停靠位置与顶栏偏好</div>
           </div>
 
-          <!-- 分组 1 · 看板打开方式 -->
           <section class="ctx-prefs-group" id="ctx-prefs-group-open" aria-labelledby="ctx-prefs-group-open-title">
             <div class="ctx-prefs-group-title" id="ctx-prefs-group-open-title" data-i18n="settings.groups.openMode">
               看板打开方式</div>
@@ -754,7 +721,6 @@
             </div>
           </section>
 
-          <!-- 分组 2 · 径向快捷菜单 · 可多选共存 -->
           <section class="ctx-prefs-group" id="ctx-prefs-group-radial" aria-labelledby="ctx-prefs-group-radial-title">
             <div class="ctx-prefs-group-title" id="ctx-prefs-group-radial-title" data-i18n="settings.groups.radial">
               径向快捷菜单 · 可多选共存</div>
@@ -791,7 +757,6 @@
             </div>
           </section>
 
-          <!-- 分组 3 · 页面常驻显示 -->
           <section class="ctx-prefs-group" id="ctx-prefs-group-display" aria-labelledby="ctx-prefs-group-display-title">
             <div class="ctx-prefs-group-title" id="ctx-prefs-group-display-title" data-i18n="settings.groups.display">
               页面常驻显示</div>
@@ -927,7 +892,6 @@
             </div>
           </section>
 
-          <!-- 分组 4 · 主题与外观定制 -->
           <section class="ctx-prefs-group" id="ctx-prefs-group-theme" aria-labelledby="ctx-prefs-group-theme-title">
             <div class="ctx-prefs-group-title" id="ctx-prefs-group-theme-title" data-i18n="settings.groups.theme">
               主题与外观定制</div>
@@ -952,7 +916,6 @@
               data-i18n="settings.dock.pageHint">独立页面已开启，可使用顶部“返回聊天”切回常驻工具栏.</span>
           </div>
 
-          <!-- 兼容桥接节点：不下发可见 UI，仅保留旧 API、旧单测与历史持久化契约 -->
           <div id="dock-pos-segmented" style="display:none" hidden>
             <button id="btn-dock-flow" type="button" data-dock-mode="flow"></button>
             <button id="btn-dock-compact" type="button" data-dock-mode="compact"></button>
@@ -968,7 +931,6 @@
           <div id="dock-fallback-actions" class="dock-fallback-actions" hidden></div>
         </div>
 
-        <!-- 1. 多账号管理、阈值自动切号与共享额度对照 (图1入口迁入设置专卡，保留原DOM ID与状态共享) -->
         <div class="ctx-settings-card" id="settings-accounts-card">
           <div id="quota-accounts-section" class="quota-accounts-section settings-accounts-embedded">
             <div class="quota-subsec-header">
@@ -986,7 +948,6 @@
             <div id="quota-acct-feedback" class="quota-acct-feedback" hidden></div>
             <div id="quota-accounts-list" class="quota-accounts-list"></div>
 
-            <!-- 阈值自动切号配置 -->
             <div class="quota-subcard">
               <div class="quota-subcard-row">
                 <label class="quota-switch-lbl">
@@ -1066,7 +1027,6 @@
           </div>
         </div>
 
-        <!-- 2. 一键推荐配置与总览（默认不自动应用，需用户预览勾选并确认） -->
         <div class="ctx-settings-card" id="enhance-preset-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="enhance.preset.title">一键推荐配置（按需勾选预览）</div>
@@ -1140,7 +1100,6 @@
           </div>
         </div>
 
-        <!-- 2. 客户端界面语言与品牌标题 (Antigravity 本身) -->
         <div class="ctx-settings-card" id="client-brand-lang-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="settings.clientLang.title">客户端界面语言与品牌（Antigravity 本身）</div>
@@ -1175,13 +1134,11 @@
           </div>
         </div>
 
-        <!-- 3. 回答与工具使用规则 (原防幻觉档位) 与自动中文标题 -->
         <div class="ctx-settings-card" id="enhance-prompt-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="enhance.prompt.title">回答与工具使用规则</div>
             <span id="enhance-prompt-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
-          <!-- 第一层：默认可见的白话说明 -->
           <div class="ctx-plain-help"
             style="margin:4px 0 8px 0;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;padding:8px 10px;">
             <div style="font-size:11.5px;line-height:1.55;color:var(--ag-text-primary);"
@@ -1273,7 +1230,6 @@
             <div id="enhance-prompt-result-text" class="unlock-result-text"></div>
           </div>
 
-          <!-- 第二层：可展开的“详细说明” -->
           <div class="tech-drawer" id="enhance-details-drawer" style="margin-top:4px">
             <button id="btn-toggle-enhance-details" class="drawer-trigger" aria-expanded="false" type="button">
               <span class="drawer-trigger-left" data-i18n="enhance.details.toggle">详细说明：来源范围、三层状态与检测依据</span>
@@ -1301,7 +1257,6 @@
           </div>
         </div>
 
-        <!-- 4. 改善 AGY 有损压缩 (Post-Compact Rehydration Hook) -->
         <div class="ctx-settings-card" id="rehydrate-hook-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="rehydrate.card.title">改善 AGY 有损压缩</div>
@@ -1386,7 +1341,6 @@
           </div>
         </div>
 
-        <!-- 4b. 边干边说 · 防长链静默进度汇报 (Anti-Silence Progress Nudge) -->
         <div class="ctx-settings-card" id="anti-silence-nudge-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="nudge.card.title">防长链静默进度汇报（边干边说）</div>
@@ -1408,13 +1362,11 @@
           </div>
         </div>
 
-        <!-- 保留：兼容隐藏旧中文折叠触发节点以防测试脚本寻找该 ID -->
         <div id="chinese-i18n-drawer" hidden>
           <button id="btn-toggle-chinese" type="button" hidden></button>
           <div id="chinese-drawer-body" style="display:none;"><span id="chinese-drawer-arrow"></span></div>
         </div>
 
-        <!-- 5. 免 TUN 网络直连 (AntigravityProxyNoTun) -->
         <div class="tech-drawer" id="proxy-notun-drawer">
           <button id="btn-toggle-proxy" class="drawer-trigger" aria-expanded="false" type="button">
             <span class="drawer-trigger-left">
@@ -1463,7 +1415,6 @@
           </div>
         </div>
 
-        <!-- 6. 面板背景与指标颜色自定义 -->
         <div class="tech-drawer">
           <button id="btn-toggle-colors" class="drawer-trigger" aria-expanded="false" type="button">
             <span class="drawer-trigger-left"><span data-i18n="settings.colors.title">指标与背景颜色自定义（默认跟随主题）</span></span>
@@ -1582,7 +1533,6 @@
           </div>
         </div>
 
-        <!-- 7. 版本更新与项目链接 -->
         <div class="ctx-settings-card" id="settings-about-update-card">
           <div class="ctx-settings-card-hdr">
             <div class="ctx-settings-card-title" data-i18n="settings.aboutUpdate.channelTitle">版本更新通道与设置</div>
@@ -1603,7 +1553,6 @@
   </div>
 </section>
 
-<!-- 全局统一居中重启确认模态弹窗（原生 dialog 顶层承载，压过宿主原生设置弹窗） -->
 <dialog id="global-restart-modal" class="ag-modal-overlay" hidden aria-modal="true"
   aria-labelledby="modal-restart-title">
   <div class="ag-modal-card">
@@ -1621,7 +1570,6 @@
   </div>
 </dialog>
 
-<!-- 移除账号二次确认模态弹窗（提升至 Shadow DOM 顶层，避免被隐藏或滚动面板裁切） -->
 <div id="account-remove-modal" class="ag-modal-overlay" hidden role="dialog" aria-modal="true"
   aria-labelledby="modal-account-remove-title">
   <div class="ag-modal-card">
@@ -1637,7 +1585,6 @@
   </div>
 </div>
 
-<!-- 弹出式面板 2: Token 用量一览 (#panel-tokens, 730px) -->
 <section id="panel-tokens" class="ag-panel" hidden aria-label="Token 用量一览" data-i18n-aria="badge.tokens.aria">
   <div class="panel-header-bar">
     <div class="panel-title panel-title-tokens">
@@ -1679,7 +1626,6 @@
         data-i18n="prefs.saveDefault">设为默认</button>
     </div>
 
-    <!-- 分账号账本筛选条（按账号隔离统计，不重复堆叠刷新入口） -->
     <div id="token-account-bar" class="token-account-bar">
       <span class="token-account-lbl" data-i18n="accounts.filterLabel">账本范围:</span>
       <select id="token-account-select" class="token-account-select" aria-label="按账号筛选统计账本"
@@ -1703,13 +1649,11 @@
       <span id="token-account-scope-note" class="token-account-note"></span>
     </div>
 
-    <!-- 账号套餐状态摘要行（去钻石图标，含四档材质徽标与 60fps 价格胶囊） -->
     <div id="plan-summary-bar" class="plan-summary-bar">
       <div class="plan-summary-badge" style="display:flex;align-items:center;gap:6px;flex:1;overflow:hidden">
         <span id="plan-summary-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Pro · ...</span>
         <span id="plan-summary-tier-badge" class="ag-pt-tier-badge"></span>
       </div>
-      <!-- 黄框位置：实时联动的订阅费与汇率胶囊 -->
       <div id="plan-summary-price-badge" class="plan-summary-price-badge" title="当前订阅费用与最新汇率换算参考 · 点击展开或收起详情"
         data-i18n-title="plan.summary.priceBadgeTitle">
         <span id="plan-summary-price-val" data-i18n="plan.summary.priceUnsetShort">待选择档位</span>
@@ -1720,7 +1664,6 @@
         data-i18n="plan.detail.toggleOpen">详情 ▼</button>
     </div>
 
-    <!-- 套餐详情卡片（可折叠，紧凑左对齐，支持就地自定义与获取方式设置） -->
     <div id="plan-detail-card" class="plan-detail-card collapsible-pane" style="display:none">
       <div class="ag-plan-topline"></div>
       <div
@@ -1911,7 +1854,6 @@
         <dd id="p-det-time" style="font-size:11px;color:var(--ag-text-muted)">—</dd>
       </dl>
 
-      <!-- 底部额度倍率条 -->
       <div id="plan-multiplier-bar">
         <span id="plan-mult-label" class="ag-plan-mult-label" data-i18n="tpl.planMultLabel">额度倍率</span>
         <div class="ag-plan-mult-right">
@@ -1920,7 +1862,6 @@
         </div>
       </div>
 
-      <!-- 底部操作栏：左侧提供详情收回按钮，右侧提供自定义订阅设置按钮 -->
       <div
         style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed var(--ag-border-subcard)">
         <button id="btn-plan-detail-collapse" class="switch-pill-btn" type="button"
@@ -1931,7 +1872,6 @@
         </button>
       </div>
 
-      <!-- 就地行内自定义编辑表单 -->
       <div id="plan-custom-form"
         style="display:none;margin-top:8px;padding:10px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px">
         <div style="font-size:11px;font-weight:450;margin-bottom:6px;color:var(--ag-text-primary)"
@@ -2184,31 +2124,24 @@
       </div>
     </div>
 
-    <!-- API 费用估算卡片（整个费用面板默认收为小摘要，展开后才显示详情） -->
     <div id="cost-estimate-card"
       style="display:none;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:8px;padding:12px;margin-bottom:10px">
-      <!-- 紧凑小摘要区（默认常驻展示） -->
       <div id="cost-compact-summary">
-        <!-- 1. 标题与范围标签 -->
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <span id="cost-card-title" style="font-size:12.5px;font-weight:450;color:var(--ag-text-primary)"
             data-i18n="cost.title">本期 API 参考金额</span>
           <span id="cost-period-tag" class="key-pill pill-muted" style="font-size:10px"
             data-i18n="cost.periodTag">本月自然月</span>
         </div>
-        <!-- 2. 来源与时间短行 -->
         <div id="cost-scope-desc" style="font-size:11px;color:var(--ag-text-muted);margin-bottom:6px">—</div>
-        <!-- 3. 主要参考金额及常驻“非实付”标识 -->
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
           <div id="cost-grand-val"
             style="font-size:22px;font-weight:500;color:var(--ag-text-primary);letter-spacing:-0.5px">$0.00</div>
           <span id="cost-non-paid-badge" class="key-pill pill-muted" style="font-size:10px;padding:1px 6px"
             data-i18n="cost.nonPaidBadge">API折算 · 非实付</span>
         </div>
-        <!-- 4. 一行参考模型/情景假设 -->
         <div id="cost-grand-sub"
           style="font-size:11px;color:var(--ag-text-secondary);margin-bottom:6px;line-height:1.35">—</div>
-        <!-- 5. 一行订阅实付及补充入口 -->
         <div id="cost-sub-line-wrap"
           style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:var(--ag-bg-subcard);border-radius:6px;margin:6px 0 8px">
           <div style="display:flex;align-items:center;gap:4px">
@@ -2221,17 +2154,14 @@
           <button id="btn-cost-fill-sub" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10.5px"
             data-i18n="cost.btnFill">补充</button>
         </div>
-        <!-- 6. 展开详情入口 -->
         <div id="cost-expand-bar" style="display:flex;justify-content:flex-end">
           <button id="btn-cost-details-toggle" class="switch-pill-btn" type="button"
             style="padding:2px 10px;font-size:10.5px" data-i18n="cost.btnExpand">展开详情 ▼</button>
         </div>
       </div>
 
-      <!-- 详细选项与分析区（展开后完整呈现，默认收起） -->
       <div id="cost-details-pane"
         style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--ag-border-subcard)">
-        <!-- 高级控制条：范围与覆盖率 -->
         <div
           style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
           <span style="font-size:11px;color:var(--ag-text-muted)" data-i18n="cost.scopeLabel">统计范围:</span>
@@ -2249,7 +2179,6 @@
         <div id="cost-pricing-sync-note" class="cost-pricing-sync-note"
           style="display:none;margin-bottom:6px;font-size:10px"></div>
 
-        <!-- 估值模式快捷切换（中性“参考模型估算”） -->
         <div
           style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--ag-border-subcard)">
           <span style="font-size:10.5px;color:var(--ag-text-muted)" data-i18n="cost.modeLabel">估值模式:</span>
@@ -2263,14 +2192,12 @@
           </div>
         </div>
 
-        <!-- 用量与参考差额指标条（注明包含缓存读取） -->
         <div
           style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 8px;background:var(--ag-bg-subcard);border-radius:6px;margin-bottom:8px">
           <span id="cost-usage-summary" style="font-size:11px;font-weight:450;color:var(--ag-text-primary)">—</span>
           <span id="cost-diff-summary" style="font-size:10.5px;color:var(--ag-text-muted)">—</span>
         </div>
 
-        <!-- 分类单价与公式明细卡片（输入、缓存读取、输出） -->
         <div id="ref-cost-breakdown-cards"
           style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px">
           <div class="t-card ref-cost-card" style="padding:6px">
@@ -2312,7 +2239,6 @@
           </div>
         </div>
 
-        <!-- 详细分析与未计价原因 -->
         <div id="cost-breakdown-info"
           style="font-size:10.5px;color:var(--ag-text-secondary);line-height:1.4;padding-top:6px;border-top:1px solid var(--ag-border-subcard)"
           data-i18n="cost.analyzing">
@@ -2325,14 +2251,12 @@
           优惠计价；不含缓存存储费与搜索落地费用. 缓存可在多次请求中重复读取相同上下文，该总量不代表独立文本量或用户输入字数.
         </div>
 
-        <!-- 底部收起详情按钮 -->
         <div style="display:flex;justify-content:center;margin-top:10px">
           <button id="btn-cost-details-collapse" class="switch-pill-btn" type="button"
             style="padding:2px 14px;font-size:10.5px" data-i18n="cost.btnCollapse">收起详情 ▴</button>
         </div>
       </div>
 
-      <!-- 隐藏辅助兼容层 -->
       <div id="ref-cost-drawer-body" style="display:none">
         <span id="ref-cost-grand-val">$0.00</span>
         <span id="ref-cost-mode-label" data-i18n="cost.modeRef">参考模型估算</span>
@@ -2342,7 +2266,6 @@
       </div>
     </div>
 
-    <!-- 按模型 Token 用量分布视图（支持 7d/30d 堆叠柱图、模型/档位粒度与占比图例） -->
     <div id="model-usage-view" class="model-usage-card" style="display:none">
       <div class="model-usage-header">
         <div>
@@ -2411,7 +2334,6 @@
       <div id="model-usage-legend" class="model-usage-legend"></div>
     </div>
 
-    <!-- 实时请求统计视图（13 列：Desktop + CLI + 当前流式实时叠加） -->
     <div id="requests-live-view" class="req-live-view" style="display:none">
       <div class="req-live-toolbar">
         <div class="req-live-meta">
@@ -2467,7 +2389,6 @@
       </div>
     </div>
 
-    <!-- 专属 Token 统计页（包含卡片统计、热力图与调色抽屉，费用模式下完全不渲染） -->
     <div id="tokens-main-view">
       <div class="token-stat-cards" id="token-stat-cards">
         <div class="t-card">
@@ -2505,7 +2426,6 @@
         </div>
       </div>
 
-      <!-- 按当前来源汇总的输入/输出/缓存读取占比明细条 -->
       <div id="token-cache-breakdown" class="token-cache-breakdown">
         <div class="tcb-item">
           <span class="tcb-lbl" data-i18n="tokens.cache.uncachedInput">输入</span>
@@ -2627,7 +2547,6 @@
         </div>
       </div>
 
-      <!-- 二级交互折叠区（就近放置于面板 A 内部）：面板背景色 + 热力图 5 档色阶预设、5 档逐格独立自定义与两端插值自定义 -->
       <div class="tech-drawer" style="margin-top:2px">
         <button id="btn-toggle-token-colors" class="drawer-trigger" aria-expanded="false" type="button">
           <span class="drawer-trigger-left"><span data-i18n="tokens.colors.title">热力图色阶与面板外观自定义（默认跟随主题）</span></span>
@@ -2787,7 +2706,6 @@
         </div>
       </div>
 
-      <!-- 跨会话全局洞察大盘：7 日成对柱图 + 高频工具/命令/技能三联榜 + 会话档案流 -->
       <section id="cross-session-insights-section" class="csi-section">
         <div class="csi-hdr">
           <div class="csi-hdr-left">
@@ -2838,11 +2756,10 @@
           <div id="csi-archive-list" class="csi-archive-list"></div>
         </div>
       </section>
-    </div><!-- end #tokens-main-view -->
+    </div>
   </div>
 </section>
 
-<!-- 自定义颜色选取器面板（替换系统原生取色器） -->
 <div id="color-picker-popover" hidden role="dialog" aria-label="颜色选取器" data-i18n-aria="cp.title">
   <div class="cp-header">
     <div class="cp-title">
@@ -2915,7 +2832,6 @@
   </div>
 </div>
 
-<!-- 全局在线更新浮层（跨面板独立定位与显示） -->
 <div class="update-popover" id="update-popover" style="display:none" role="dialog" aria-label="版本更新详情"
   data-i18n-aria="update.dialogAria">
   <div class="update-pop-hdr">
@@ -2942,14 +2858,12 @@
     style="display:none;font-size:10.5px;color:var(--ag-text-muted);margin-top:6px;text-align:center"></div>
 </div>
 
-<!-- 热力图浮动 Tooltip -->
 <div class="heat-popover" id="heat-pop" aria-hidden="true" hidden>
   <div class="pop-date" id="heat-pop-date">--</div>
   <div class="pop-val" id="heat-pop-val">0 Tokens</div>
   <div class="pop-det" id="heat-pop-det"></div>
 </div>
 
-<!-- 弹出式面板 3: 模型额度看板 (#panel-quota · 纯平十阶双池四行独立悬浮窗口) -->
 <section id="panel-quota" class="ag-panel ag-panel-flex" data-floating-window="true" hidden aria-label="模型额度看板" data-i18n-aria="quota.panel.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
@@ -2994,7 +2908,6 @@
         data-i18n="quota.restartBtn">重启客户端</button>
     </div>
 
-    <!-- 紧凑会话与周期摘要条 (保留当前模型、状态、三时间与口径提示，不抢主看板视觉重心) -->
     <div id="quota-session-strip" class="quota-session-strip">
       <div class="quota-session-left">
         <span class="quota-session-label" data-i18n="quota.current.label">当前会话模型</span>
@@ -3017,7 +2930,6 @@
     </div>
     <div id="quota-cur-alert" class="quota-cur-alert" hidden></div>
 
-    <!-- 扁平双池四行主配额看板 (含正式双色阶切换) -->
     <div id="quota-board-panel" class="quota-panel" aria-label="配额明细看板" data-i18n-aria="tpl.quotaBoardAria">
       <div class="quota-panel-header">
         <div id="quota-color-mode-segmented" class="ctx-segmented ctx-seg-pill quota-color-mode-segmented" role="group" aria-label="色彩呈现模式" data-i18n-aria="quota.board.colorModeAria">
@@ -3033,16 +2945,13 @@
   <div id="quota-win-resize-handle" class="ag-quota-win-resizer" data-testid="quota-win-resize-handle" aria-hidden="true"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M10.5 3.5L3.5 10.5M10.5 7.5L7.5 10.5"/></svg></div>
 </section>
 
-<!-- 输入栏紧凑状态条 (Composer Status Bar) 与 5 行悬停/固定详情卡 -->
 <div id="composer-status-bar" class="composer-status-bar" data-dock="composer" hidden>
-  <!-- 组 0: 会话 4 态实时运行状态点（悬停预览，点击固定详情卡） -->
   <button id="csb-group-status" class="csb-pill csb-runtime-pill ag-i18n-skip-editor-instance" type="button" aria-haspopup="dialog"
     aria-expanded="false" data-runtime-state="idle" data-ag-plugin-i18n="true" data-tooltip="当前会话运行状态" data-i18n-tooltip="composer.statusTooltip">
     <span id="csb-runtime-dot" class="csb-status-dot is-idle" aria-hidden="true"></span>
     <span id="csb-runtime-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" data-i18n="composer.runtime.idle">就绪</span>
   </button>
 
-  <!-- 组 1: 轮次/步数与速度 (悬停查看详情) -->
   <button id="csb-group-speed" class="csb-pill csb-speed-pill ag-i18n-skip-editor-instance" type="button" aria-label="Speed & turn details"
     data-i18n-aria="composer.speedAria" data-ag-plugin-i18n="true" data-tooltip="输出速度与会话轮步" data-i18n-tooltip="composer.speedTooltip">
     <svg class="csb-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -3055,7 +2964,6 @@
     <span id="csb-speed-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
   </button>
 
-  <!-- 组 2: Token 用量与缓存命中率胶囊 (悬停预览 + 单击直达实时请求) -->
   <div id="csb-group-tokens" class="csb-pill csb-tokens-pill ag-i18n-skip-editor-instance" tabindex="0" role="button" aria-haspopup="dialog"
     aria-expanded="false" aria-label="Token usage & cache stats" data-i18n-aria="composer.tokensAria" data-ag-plugin-i18n="true">
     <svg class="csb-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -3066,7 +2974,6 @@
     </svg>
     <span id="csb-tokens-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
 
-    <!-- 正上方 5 行卡片（居中锚定、含上下文分段进度条与阈值告警） -->
     <div id="token-five-line-card" class="token-five-line-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="dialog" aria-label="Token usage & cache breakdown"
       data-i18n-aria="composer.cardAria" hidden>
       <div class="tfl-row tfl-hdr">
@@ -3108,7 +3015,6 @@
     </div>
   </div>
 
-  <!-- 组 3: 上下文小圆环与百分比 (悬停显示已用/上限/剩余) -->
   <button id="csb-group-context" class="csb-pill csb-context-pill ag-i18n-skip-editor-instance" type="button" aria-label="Context details"
     data-i18n-aria="composer.contextAria" data-ag-plugin-i18n="true" data-tooltip="上下文详情" data-i18n-tooltip="composer.contextTooltipBtn">
     <span class="csb-ring-morph-wrap">
@@ -3127,7 +3033,6 @@
     <span id="csb-context-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
   </button>
 
-  <!-- 组 4: 输入框下方模型额度与消耗节奏双显摘要 -->
   <button id="csb-group-quota" class="csb-pill csb-quota-pill ag-i18n-skip-editor-instance" type="button" aria-label="当前模型池额度与消耗节奏摘要"
     data-i18n-aria="composer.quotaAria" data-ag-plugin-i18n="true" hidden>
     <span id="csb-quota-5h" class="csb-quota-win" hidden>
@@ -3165,7 +3070,6 @@
     <span id="csb-quota-more" class="csb-quota-more" hidden></span>
   </button>
 
-  <!-- 组 5: 今日用量与昨日同一时刻对比（Token · 5H 已耗 · 7D 已耗） -->
   <button id="csb-group-daily" class="csb-pill csb-daily-pill ag-i18n-skip-editor-instance" type="button" aria-haspopup="dialog" hidden
     aria-label="今日用量与昨日同一时刻对比" data-i18n-aria="composer.daily.aria" data-ag-plugin-i18n="true">
     <svg class="csb-svg-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -3183,7 +3087,6 @@
   <div id="csb-card-daily-body" class="csb-daily-body ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true"></div>
 </div>
 
-<!-- 底栏四组悬停缩略信息卡 (顶层 fixed 定位，居中对齐，不带括号) -->
 <div id="csb-card-speed" class="ag-mini-float-card csb-mini-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
   <div class="csb-mini-card-row">
     <span class="csb-mini-card-label" data-i18n="composer.card.speedOutput">输出速度</span>

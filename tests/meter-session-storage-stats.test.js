@@ -42,9 +42,6 @@ async function writeAgedFile(absPath, sizeOrContent, mtimeMs) {
   return { size: buf.length, sha256: sha256Hex(buf) };
 }
 
-/**
- * 轻量级纯内存 DOM 树（零外部浏览器进程），支持选择器查询、属性/事件分发与挂载卸载全流程断言。
- */
 function createMiniDom() {
   class MiniClassList {
     constructor(owner) {
@@ -171,7 +168,6 @@ function createMiniDom() {
       this._text = '';
       const raw = String(html ?? '');
       this._innerHTML = raw;
-      // 解析顶层常见包裹标签（如 <svg ...>...</svg> 与 <span ...>...</span>）以便子选择器正常命中
       const tagRe = /<(svg|span|div|button)([^>]*)>([\s\S]*?)<\/\1>/gi;
       let match;
       while ((match = tagRe.exec(raw)) !== null) {
@@ -353,7 +349,6 @@ function createMiniDom() {
     let rem = compound.trim();
     if (!rem) return false;
 
-    // tag
     const tagMatch = rem.match(/^([a-zA-Z][a-zA-Z0-9-]*)/);
     if (tagMatch) {
       if (el.tagName !== tagMatch[1].toUpperCase()) return false;
@@ -400,7 +395,6 @@ function createMiniDom() {
   }
 
   function matchesSimpleCompoundSelector(el, selector) {
-    // 支持后代空格复合选择器，如 "#ag-storage-cleanup-modal .ag-scc-row"
     const segments = [];
     let cur = '';
     let depth = 0;
@@ -477,10 +471,9 @@ test('1. 多会话四分类磁盘占用精确统计与字节加总恒等校验',
   const appDataDir = path.join(tmpRoot, 'appdata');
   const stateDir = path.join(tmpRoot, 'state');
   const nowMs = Date.UTC(2026, 11, 24, 0, 0, 0);
-  const oldMtime = nowMs - 6 * 24 * 60 * 60 * 1000; // 6 天前（可回收）
-  const recentMtime = nowMs - 4 * 60 * 60 * 1000; // 4 小时前（活跃不可回收）
+  const oldMtime = nowMs - 6 * 24 * 60 * 60 * 1000;
+  const recentMtime = nowMs - 4 * 60 * 60 * 1000;
 
-  // 会话 A：完整覆盖 4 大分类 + 外部 .pb + 过期/新近临时文件
   const sessA = 'conv-alpha-001';
   const brainA = path.join(appDataDir, 'brain', sessA);
   const aPb = await writeAgedFile(path.join(appDataDir, 'conversations', `${sessA}.pb`), 4096, oldMtime);
@@ -495,7 +488,6 @@ test('1. 多会话四分类磁盘占用精确统计与字节加总恒等校验',
   const aArt1 = await writeAgedFile(path.join(brainA, 'implementation_plan.md'), 7200, recentMtime);
   const aArt2 = await writeAgedFile(path.join(brainA, 'walkthrough.md'), 3800, recentMtime);
 
-  // 会话 B：中型会话
   const sessB = 'conv-beta-002';
   const brainB = path.join(appDataDir, 'brain', sessB);
   const bTr = await writeAgedFile(path.join(brainB, 'transcript.jsonl'), 9500, recentMtime);
@@ -503,7 +495,6 @@ test('1. 多会话四分类磁盘占用精确统计与字节加总恒等校验',
   const bScratch = await writeAgedFile(path.join(brainB, 'scratch', 'probe.txt'), 2200, oldMtime);
   const bArt = await writeAgedFile(path.join(brainB, 'notes.md'), 1800, recentMtime);
 
-  // 会话 C：仅存在 conversations/<id>.pb 的纯账本会话
   const sessC = 'conv-pb-only-003';
   const cPb = await writeAgedFile(path.join(appDataDir, 'conversations', `${sessC}.pb`), 6144, recentMtime);
 
@@ -550,7 +541,6 @@ test('1. 多会话四分类磁盘占用精确统计与字节加总恒等校验',
   assert.equal(statC.totalBytes, cPb.size);
   assert.equal(statC.reclaimableBytes, 0);
 
-  // 验证全局 totals 100% 精确等于所有会话之和
   assert.equal(
     res.totals.totalBytes,
     res.totals.transcriptBytes + res.totals.mediaBytes + res.totals.tempSystemBytes + res.totals.artifactOtherBytes
@@ -586,7 +576,6 @@ test('2. 子目录 mtimeMs 增量缓存命中零重扫、磁盘持久化恢复�
   const cacheStat = await fsp.stat(cacheFilePath);
   assert.ok(cacheStat.size > 20, '应落盘生成 session_storage_stats_cache_v1.json');
 
-  // 第二次在同实例扫描未改动目录：0 次 readdir
   const second = await scanner1.scanAllSessionsStorage({ nowMs });
   assert.equal(second.metrics.readdirCount, 0, '未改动会话再次扫描必须 0 次 readdir');
   assert.equal(second.metrics.cacheHitSessions, 2);
@@ -594,7 +583,6 @@ test('2. 子目录 mtimeMs 增量缓存命中零重扫、磁盘持久化恢复�
   assert.equal(second.sessionById[s2].fromCache, true);
   assert.equal(second.totals.totalBytes, first.totals.totalBytes);
 
-  // 冷启动全新实例读取持久化缓存文件：依然 0 次 readdir
   const scanner2 = storageStats.createSessionStorageScanner({
     appDataDir,
     stateDir,
@@ -604,7 +592,6 @@ test('2. 子目录 mtimeMs 增量缓存命中零重扫、磁盘持久化恢复�
   assert.equal(coldHit.metrics.readdirCount, 0, '新实例加载磁盘缓存后未改动目录必须 0 次 readdir');
   assert.equal(coldHit.totals.totalBytes, first.totals.totalBytes);
 
-  // 仅在 s1/scratch 下新增一个文件（触动 s1/scratch 目录 mtime），s2 与 s1/.user_uploaded 不应被重扫
   await writeAgedFile(path.join(appDataDir, 'brain', s1, 'scratch', 'b.tmp'), 5000, oldMtime);
   const bumpTime = new Date(nowMs);
   await fsp.utimes(path.join(appDataDir, 'brain', s1, 'scratch'), bumpTime, bumpTime);
@@ -615,7 +602,6 @@ test('2. 子目录 mtimeMs 增量缓存命中零重扫、磁盘持久化恢复�
   assert.equal(partial.metrics.readdirCount, 1, '仅对变动的 scratch 子目录执行 1 次 readdir');
   assert.equal(partial.totals.totalBytes, first.totals.totalBytes + 5000);
 
-  // 验证热文件 transcript.jsonl 原地追加（即使强行把父目录 mtime 锁回旧值）仍能准确感知字节增长
   const logsDir = path.join(appDataDir, 'brain', s2, '.system_generated', 'logs');
   const logsBeforeStat = await fsp.stat(logsDir);
   const s2TranscriptPath = path.join(logsDir, 'transcript.jsonl');
@@ -631,12 +617,11 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   const appDataDir = path.join(tmpRoot, 'appdata');
   const stateDir = path.join(tmpRoot, 'state');
   const nowMs = Date.UTC(2026, 11, 24, 6, 0, 0);
-  const expiredMtime = nowMs - 10 * 24 * 60 * 60 * 1000; // 10 天前
+  const expiredMtime = nowMs - 10 * 24 * 60 * 60 * 1000;
 
   const cid = 'conv-secure-clean-01';
   const brainDir = path.join(appDataDir, 'brain', cid);
 
-  // 全部故意设为 10 天前过期时间戳，测试核心对话记录、媒体与产物是否会被误删
   const pbPath = path.join(appDataDir, 'conversations', `${cid}.pb`);
   const trPath = path.join(brainDir, '.system_generated', 'logs', 'transcript.jsonl');
   const trFullPath = path.join(brainDir, '.system_generated', 'logs', 'transcript_full.jsonl');
@@ -651,7 +636,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   const mediaMeta = await writeAgedFile(mediaPath, 18000, expiredMtime);
   const mdMeta = await writeAgedFile(mdPath, '# Task Plan\n- item 1\n', expiredMtime);
 
-  // 可安全瘦身的过期临时生成物
   const stepLogPath = path.join(brainDir, '.system_generated', 'steps', '99', 'output.txt');
   const taskLogPath = path.join(brainDir, '.system_generated', 'tasks', 'bg-compile.log');
   const scratchPath = path.join(brainDir, 'scratch', 'temp-analysis.json');
@@ -671,7 +655,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   const expectedReclaim = stepMeta.size + taskMeta.size + scratchMeta.size;
   assert.equal(beforeScan.session.reclaimableBytes, expectedReclaim);
 
-  // 3.1 未显式传 confirmed === true 必须拒绝执行
   const unconfirmed1 = await scanner.reclaimSessionTempStorage({ nowMs });
   assert.equal(unconfirmed1.ok, false);
   assert.equal(unconfirmed1.errorCode, 'CONFIRMATION_REQUIRED');
@@ -680,7 +663,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   assert.equal(unconfirmed2.errorCode, 'CONFIRMATION_REQUIRED');
   assert.ok(fs.existsSync(stepLogPath), '未确认时不得删除任何临时文件');
 
-  // 3.2 即使恶意传入受保护分类与 transcript 路径，核心对话记录与产物也必须 100% 完好无损
   const reclaimRes = await scanner.reclaimSessionTempStorage({
     confirmed: true,
     nowMs,
@@ -695,7 +677,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   assert.equal(reclaimRes.deletedFileCount, 3);
   assert.ok(reclaimRes.blockedProtectedCount >= 3, '应记录拦截的非临时分类请求');
 
-  // 核验受保护文件字节与哈希完全未变
   for (const [p, meta] of [
     [pbPath, pbMeta],
     [trPath, trMeta],
@@ -709,7 +690,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
     assert.equal(sha256Hex(buf), meta.sha256, `受保护文件哈希不可变化: ${p}`);
   }
 
-  // 核验 3 个过期临时文件已被清理
   assert.equal(fs.existsSync(stepLogPath), false);
   assert.equal(fs.existsSync(taskLogPath), false);
   assert.equal(fs.existsSync(scratchPath), false);
@@ -719,7 +699,6 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
   assert.equal(afterCleanScan.session.reclaimableBytes, 0);
   assert.equal(afterCleanScan.session.transcriptBytes, beforeScan.session.transcriptBytes);
 
-  // 3.3 保险箱事务记录查询与一键原位还原（校验字节与 SHA-256 完全一致）
   const txList = await scanner.listReclaimTransactions();
   assert.equal(txList.length, 1);
   assert.equal(txList[0].txId, reclaimRes.txId);
@@ -745,13 +724,11 @@ test('3. 安全瘦身清理接口：confirmed 门禁、transcript 核心账本�
 });
 
 test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左栏微标/顶栏明细卡/清理中心交互与卸载清理', async () => {
-  // 4.1 校验 globalThis.__AGSessionStorageUi 导出契约
   assert.ok(globalThis.__AGSessionStorageUi, '应挂载 globalThis.__AGSessionStorageUi');
   assert.equal(typeof globalThis.__AGSessionStorageUi.createSessionStorageUiController, 'function');
   assert.equal(typeof globalThis.__AGSessionStorageUi.buildSessionStorageCss, 'function');
   assert.equal(typeof globalThis.__AGSessionStorageUi.formatCompactBytes, 'function');
 
-  // 4.2 校验紧凑与完整字节格式化
   const { formatCompactBytes, buildSessionStorageCss, createSessionStorageUiController } = storageUi;
   assert.equal(formatCompactBytes(0), '0B');
   assert.equal(formatCompactBytes(512), '512B');
@@ -767,7 +744,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   assert.ok(cssText.includes('[data-theme="light"]'), '样式表应包含浅色主题规则');
   assert.equal(COLOR_EMOJI_RE.test(cssText), false, 'CSS 中不应包含彩色 Emoji');
 
-  // 4.3 构造宿主侧栏会话列表与顶栏 DOM，验证挂载、交互、排序、回收/还原与卸载
   const { document: doc, window: win } = createMiniDom();
 
   const sidebar = doc.createElement('aside');
@@ -851,7 +827,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
     fetchStorageStats: async () => currentSnapshot,
     onReclaimStorage: async (payload) => {
       reclaimCalls.push(payload);
-      // 模拟选中会话的临时可回收空间清零，但核心 transcriptBytes 不变
       const targetSet = new Set(payload.conversationIds || []);
       let freed = 0;
       currentSnapshot = {
@@ -887,7 +862,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
 
   ctrl.start();
 
-  // 验证样式注入与左栏微标
   assert.ok(doc.getElementById('ag-session-storage-ui-styles'));
   const badgeSmall = rowSmall.querySelector('span[data-ag-session-storage-badge="true"]');
   const badgeActive = rowActive.querySelector('span[data-ag-session-storage-badge="true"]');
@@ -899,7 +873,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   assert.equal(badgeHuge.textContent, '128M');
   assert.equal(badgeHuge.getAttribute('data-storage-warn'), 'amber', '超过 50MB 的会话微标应带柔和琥珀色提醒属性');
 
-  // 验证顶栏完整占用胶囊与四分类明细悬浮卡
   const topPill = doc.getElementById('ag-topbar-storage-pill');
   const topPopover = doc.getElementById('ag-topbar-storage-popover');
   assert.ok(topPill, '顶栏应挂载磁盘占用胶囊');
@@ -908,7 +881,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   assert.equal(topPopover.querySelectorAll('.ag-st-cat-row').length, 4, '明细悬浮卡应完整展示 4 大分类');
   assert.equal(COLOR_EMOJI_RE.test(doc.body.outerHTML), false, '挂载后的界面 DOM 不得包含任何彩色 Emoji');
 
-  // 点击明细卡内按钮打开存储清理中心模态抽屉
   const openCenterBtn = doc.getElementById('ag-topbar-open-cleanup-btn');
   assert.ok(openCenterBtn);
   openCenterBtn.click();
@@ -918,13 +890,11 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   assert.ok(modal);
   assert.equal(COLOR_EMOJI_RE.test(modal.outerHTML), false, '存储清理中心抽屉不得包含任何彩色 Emoji');
 
-  // 验证排行榜默认按可回收大小倒序：sess-huge (22M) -> sess-active (5M) -> sess-small (0)
   const getRenderedOrder = () => modal
     .querySelectorAll('.ag-scc-row')
     .map((r) => r.getAttribute('data-session-row-id'));
   assert.deepEqual(getRenderedOrder(), ['sess-huge', 'sess-active', 'sess-small']);
 
-  // 切换按附件大小排序：sess-huge (90M) -> sess-active (3M) -> sess-small (0)
   const sortMediaBtn = modal.querySelector('button[data-ag-scc-sort="media"]');
   sortMediaBtn.click();
   assert.deepEqual(doc.getElementById('ag-storage-cleanup-modal').querySelectorAll('.ag-scc-row').map((r) => r.getAttribute('data-session-row-id')), [
@@ -933,7 +903,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
     'sess-small'
   ]);
 
-  // 搜索过滤验证
   const searchInput = doc.getElementById('ag-scc-search-input');
   searchInput.value = '主架构';
   searchInput.dispatchEvent({ type: 'input' });
@@ -943,7 +912,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   searchInput.value = '';
   searchInput.dispatchEvent({ type: 'input' });
 
-  // 触发一键安全回收（默认已勾选所有可回收会话 sess-huge 与 sess-active）
   const reclaimBtn = doc.getElementById('ag-scc-reclaim-btn');
   assert.equal(reclaimBtn.disabled, false);
   reclaimBtn.click();
@@ -954,7 +922,6 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   assert.equal(reclaimCalls[0].confirmed, true);
   assert.deepEqual(reclaimCalls[0].conversationIds.sort(), ['sess-active', 'sess-huge']);
 
-  // 回收后左栏与顶栏实时刷新，且出现一键撤销还原按钮
   assert.equal(rowActive.querySelector('span[data-ag-session-storage-badge="true"]').textContent, '7.4M');
   const undoBtn = doc.getElementById('ag-scc-undo-restore-btn');
   assert.ok(undoBtn, '回收完成后应展示一键撤销并还原按钮');
@@ -962,11 +929,9 @@ test('4. 前端存储展示模块：全局契约、紧凑字节格式化、左�
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(restoreCalls, ['tx_1766534000000_abcdef1234']);
 
-  // 浅色主题切换验证
   ctrl.setTheme('light');
   assert.equal(doc.getElementById('ag-storage-cleanup-modal').getAttribute('data-theme'), 'light');
 
-  // 4.4 卸载清理验证：所有注入的样式、微标、顶栏胶囊与模态框全部移除，不留残余节点或标记属性
   ctrl.dispose();
   assert.equal(ctrl.isCleanupCenterOpen(), false);
   assert.equal(doc.getElementById('ag-session-storage-ui-styles'), null);
@@ -983,7 +948,6 @@ test('5. 路径穿越拦截、TOCTOU 活跃写入保护与保险箱篡改校验�
   const nowMs = Date.UTC(2026, 11, 24, 8, 0, 0);
   const expiredMtime = nowMs - 8 * 24 * 60 * 60 * 1000;
 
-  // 非法会话 ID 拦截
   assert.equal(storageStats.isValidConversationId('../escape'), false);
   assert.equal(storageStats.isValidConversationId('a/b'), false);
   assert.equal(storageStats.isAllowedReclaimRelPath('../secret.txt'), false);
@@ -1009,12 +973,10 @@ test('5. 路径穿越拦截、TOCTOU 活跃写入保护与保险箱篡改校验�
   assert.equal(rec.ok, true);
   assert.ok(rec.txId);
 
-  // 非法 txId 还原请求应安全拒绝
   const badTx = await scanner.restoreReclaimedStorage('../evil_tx');
   assert.equal(badTx.ok, false);
   assert.equal(badTx.errorCode, 'INVALID_TX_ID');
 
-  // 故意篡改 manifest 中的 totalReclaimedBytes 破坏 manifestHash，验证还原器拒绝恢复损坏清单
   const manifestPath = rec.vaultManifestPath;
   const rawManifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
   const tampered = { ...rawManifest, totalReclaimedBytes: rawManifest.totalReclaimedBytes + 999 };

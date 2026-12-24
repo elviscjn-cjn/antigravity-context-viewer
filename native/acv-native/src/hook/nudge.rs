@@ -15,7 +15,6 @@ const NUDGE_MARKER: &str = "[进度轻推]";
 const NUDGE_ALT_MARKER: &str = "[ANTI-SILENCE NUDGE]";
 pub const NUDGE_MESSAGE: &str = "[进度轻推] 已连续多步静默调用工具，下一回合请随工具调用同步输出 1~2 句简短进展汇报，勿空正文闷头连跑，也勿只说话停下工具执行.";
 
-/// 对齐 silent_turn_nudge.py `_extract_visible_text`
 pub fn extract_visible_text(content: Option<&Value>) -> String {
     let Some(val) = content else {
         return String::new();
@@ -91,7 +90,6 @@ pub fn extract_visible_text(content: Option<&Value>) -> String {
     }
 }
 
-/// 对齐 silent_turn_nudge.py `_has_tool_calls`
 pub fn has_tool_calls(rec: &Map<String, Value>) -> bool {
     for key in ["tool_calls", "toolCalls", "function_calls", "functionCalls"] {
         if let Some(Value::Array(arr)) = rec.get(key) {
@@ -133,7 +131,6 @@ fn days_in_month(y: i64, m: u32) -> u32 {
     }
 }
 
-/// Howard Hinnant 公历转 Unix 天数（1970-01-01 为 0）
 fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = y - if m <= 2 { 1 } else { 0 };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -156,13 +153,11 @@ fn parse_digits(bytes: &[u8]) -> Option<u32> {
     Some(acc)
 }
 
-/// 解析对齐 CPython 3.12 `datetime.fromisoformat` 的 ISO-8601 时间戳（返回 UTC 秒）
 pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
     let s0 = py_strip(raw);
     if s0.is_empty() {
         return None;
     }
-    // 严格对齐 silent_turn_nudge.py：仅替换大写末尾 'Z'，小写 'z' 拒绝
     let owned;
     let s = if let Some(prefix) = s0.strip_suffix('Z') {
         owned = format!("{}+00:00", prefix);
@@ -172,7 +167,6 @@ pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
     };
 
     let b = s.as_bytes();
-    // 1. 解析日期：YYYY-MM-DD 或 YYYYMMDD
     let (year, month, day, mut pos) = if b.len() >= 10 && b[4] == b'-' && b[7] == b'-' {
         let y = parse_digits(&b[0..4])? as i64;
         let m = parse_digits(&b[5..7])?;
@@ -202,12 +196,10 @@ pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
     let mut tz_offset_secs: i64 = 0;
 
     if pos < b.len() {
-        // 分隔符：支持 T / t / 空格
         if !matches!(b[pos], b'T' | b't' | b' ') {
             return None;
         }
         pos += 1;
-        // 切出可选时区后缀（+ 或 -）
         let time_and_tz = &b[pos..];
         let tz_idx = time_and_tz
             .iter()
@@ -217,14 +209,12 @@ pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
             None => (time_and_tz, None),
         };
 
-        // 切出可选小数部分 (. 或 ,)
         let frac_idx = time_bytes.iter().position(|&ch| ch == b'.' || ch == b',');
         let (hms_bytes, frac_bytes) = match frac_idx {
             Some(i) => (&time_bytes[..i], Some(&time_bytes[i + 1..])),
             None => (time_bytes, None),
         };
 
-        // 解析 HH[:MM[:SS]] 或 HH[MM[SS]]
         match hms_bytes.len() {
             2 => {
                 hour = parse_digits(&hms_bytes[0..2])?;
@@ -257,7 +247,6 @@ pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
             if fb.is_empty() || !fb.iter().all(|c| c.is_ascii_digit()) {
                 return None;
             }
-            // CPython 3.12：截取/补零到 6 位微秒（与 123456789 -> 123456 实测一致）
             let mut val: u32 = 0;
             for i in 0..6 {
                 let d = if i < fb.len() { (fb[i] - b'0') as u32 } else { 0 };
@@ -302,7 +291,6 @@ pub fn parse_iso_timestamp(raw: &str) -> Option<f64> {
     Some(secs as f64 + (micro as f64) / 1_000_000.0)
 }
 
-/// 对齐 silent_turn_nudge.py `_parse_ts`
 pub fn parse_ts(val: Option<&Value>) -> Option<f64> {
     let v = val?;
     match v {
@@ -325,7 +313,6 @@ pub fn parse_ts(val: Option<&Value>) -> Option<f64> {
     }
 }
 
-/// 对齐 silent_turn_nudge.py `_read_tail_records`
 fn read_tail_records(t_path: &Path) -> Result<Vec<Map<String, Value>>, Abort> {
     let mut f = open_rb_nofollow(t_path).map_err(|_| Abort)?;
     let id = file_identity(&f).map_err(|_| Abort)?;
@@ -415,7 +402,6 @@ fn now_unix_f64() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// 对齐 silent_turn_nudge.py `_evaluate_silence`
 fn evaluate_silence(records: &[Map<String, Value>], now_ts: f64) -> SilenceEval {
     let mut silent_turns: i64 = 0;
     let mut already_nudged = false;

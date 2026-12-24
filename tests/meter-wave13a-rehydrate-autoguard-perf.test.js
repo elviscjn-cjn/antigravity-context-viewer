@@ -42,7 +42,6 @@ test('W13-A-1: meter-rehydrate 小型 JSON/检查点缓存命中、深拷贝防�
   const first = rehydrate.readRehydrateJsonCached(checkpointPath);
   assert.deepEqual(first, initialPayload);
 
-  // 外部篡改返回对象与嵌套数组，绝不能污染内部 LRU 缓存
   first.checkpointId = 'mutated-id';
   first.nested.active = false;
   first.nested.anchors.push('polluted');
@@ -50,7 +49,6 @@ test('W13-A-1: meter-rehydrate 小型 JSON/检查点缓存命中、深拷贝防�
   const second = rehydrate.readRehydrateJsonCached(checkpointPath);
   assert.deepEqual(second, initialPayload, '缓存命中必须返回深拷贝隔离外部修改');
 
-  // Windows 下大小写与分隔符不同的规范化路径应命中同一缓存条目
   if (process.platform === 'win32') {
     const variantPath = checkpointPath.toUpperCase().replace(/\\/g, '/');
     const third = rehydrate.readRehydrateJsonCached(variantPath, { platform: 'win32' });
@@ -63,7 +61,6 @@ test('W13-A-1: meter-rehydrate 小型 JSON/检查点缓存命中、深拷贝防�
   assert.equal(statsAfterHit.jsonFiles.parses, 1, '文件未变更时仅应读盘解析 1 次');
   assert.ok(statsAfterHit.jsonFiles.hits >= 1);
 
-  // 改写文件（size/mtime 变更）后应自动失效并重新解析
   const updatedPayload = {
     schema: 2,
     checkpointId: 'cp-002',
@@ -78,7 +75,6 @@ test('W13-A-1: meter-rehydrate 小型 JSON/检查点缓存命中、深拷贝防�
   assert.equal(statsAfterWrite.jsonFiles.parses, 2, '文件改写后应重新解析');
   assert.ok(statsAfterWrite.jsonFiles.invalidations >= 1);
 
-  // 显式失效与删除文件后清理缓存
   assert.equal(rehydrate.invalidateRehydrateCachePath(checkpointPath), 1);
   assert.deepEqual(rehydrate.readRehydrateJsonCached(checkpointPath), updatedPayload);
   assert.equal(rehydrate.getRehydrateCacheStats().jsonFiles.parses, 3);
@@ -107,7 +103,6 @@ test('W13-A-2: meter-rehydrate 元数据 LRU 缓存严格受限于容量 64 且�
     const data = rehydrate.readRehydrateJsonCached(filePath);
     assert.equal(data.idx, i);
 
-    // 定期访问 hotPath，使其留在 LRU 热端不被淘汰
     if (i > 0 && i % 20 === 0) {
       assert.equal(rehydrate.readRehydrateJsonCached(hotPath).idx, 0);
     }
@@ -125,7 +120,6 @@ test('W13-A-2: meter-rehydrate 元数据 LRU 缓存严格受限于容量 64 且�
   assert.equal(rehydrate.readRehydrateJsonCached(coldPath).idx, 1);
   assert.equal(rehydrate.getRehydrateCacheStats().jsonFiles.parses, parsesBeforeHot + 1, '被淘汰的冷键应重新解析');
 
-  // clearRehydrateCacheForTest 必须彻底归零
   rehydrate.clearRehydrateCacheForTest();
   const cleared = rehydrate.getRehydrateCacheStats();
   assert.equal(cleared.totalSize, 0);
@@ -142,7 +136,6 @@ test('W13-A-3: meter-rehydrate hooks.json 与 JSONL 会话摘要缓存命中、�
     cleanupDir(tmpDir);
   });
 
-  // 1. readHooksJsonSafe 缓存命中与深拷贝隔离
   const configDir = path.join(tmpDir, 'gemini-config');
   fs.mkdirSync(configDir, { recursive: true });
   const hooksJsonPath = path.join(configDir, 'hooks.json');
@@ -155,7 +148,6 @@ test('W13-A-3: meter-rehydrate hooks.json 与 JSONL 会话摘要缓存命中、�
   const h1 = rehydrate.readHooksJsonSafe(paths.hooksJsonPath, [paths.hooksDir, paths.deployedScriptPath], paths.rootCheck);
   assert.equal(h1.valid, true);
   assert.deepEqual(h1.data, hooksPayload);
-  // 篡改返回对象不应污染内部缓存
   h1.data['sibling-hook'].enabled = false;
   h1.data.injected = true;
 
@@ -165,14 +157,12 @@ test('W13-A-3: meter-rehydrate hooks.json 与 JSONL 会话摘要缓存命中、�
   assert.equal(rehydrate.getRehydrateCacheStats().jsonFiles.parses, 1);
   assert.equal(rehydrate.getRehydrateCacheStats().jsonFiles.hits, 1);
 
-  // 通过 paths.write 改写 hooks.json 后自动失效并读到最新内容
   const nextHooks = { ...hooksPayload, extra: { enabled: false } };
   paths.write(paths.hooksJsonPath, JSON.stringify(nextHooks, null, 2) + '\n');
   const h3 = rehydrate.readHooksJsonSafe(paths.hooksJsonPath, [paths.hooksDir, paths.deployedScriptPath], paths.rootCheck);
   assert.deepEqual(h3.data, nextHooks);
   assert.equal(rehydrate.getRehydrateCacheStats().jsonFiles.parses, 2);
 
-  // 2. extractRehydrateContextFromJsonl 摘要缓存命中、深拷贝隔离与文件追加失效
   const transcriptPath = path.join(tmpDir, 'session.jsonl');
   const lines = [
     JSON.stringify({ conversationId: 'conv-w13a', role: 'user', content: '检查缓存命中' }),
@@ -185,7 +175,6 @@ test('W13-A-3: meter-rehydrate hooks.json 与 JSONL 会话摘要缓存命中、�
   assert.equal(c1.conversationId, 'conv-w13a');
   assert.deepEqual(c1.recentCheckpoints, ['初始检查点摘要']);
 
-  // 外部篡改返回的摘要数组不应污染缓存
   c1.recentCheckpoints.push('tampered-cp');
   c1.recentUserPrompts.length = 0;
 
@@ -196,7 +185,6 @@ test('W13-A-3: meter-rehydrate hooks.json 与 JSONL 会话摘要缓存命中、�
   assert.equal(sumStats1.scans, 1, 'JSONL 未变更时二次提取不应重复扫描磁盘');
   assert.equal(sumStats1.hits, 1);
 
-  // 追加新检查点后缓存立即失效并重扫
   fs.appendFileSync(
     transcriptPath,
     JSON.stringify({ conversationId: 'conv-w13a', role: 'checkpoint', summary: '第二轮检查点摘要' }) + '\n',
@@ -215,7 +203,6 @@ test('W13-A-4: meter-rehydrate 状态落盘优先复用 safeWriteJsonIfChangedSy
     cleanupDir(tmpDir);
   });
 
-  // 1. 直接验证 writeRehydrateStateJsonSync 优先使用 safeWriteJsonIfChangedSync 并在同内容时跳过写盘
   const stateFile = path.join(tmpDir, 'rehydrate-state.json');
   const payload = { version: 1, checkpoint: 'cp-100', active: true };
 
@@ -230,7 +217,6 @@ test('W13-A-4: meter-rehydrate 状态落盘优先复用 safeWriteJsonIfChangedSy
   assert.equal(renameSpy.mock.callCount(), 0, '免无变重写不得触发 renameSync');
   renameSpy.mock.restore();
 
-  // 2. 注入不含 safeWriteJsonIfChangedSync 的 storage 对象，验证安全回退 safeWriteJsonSync
   let fallbackCalls = 0;
   const fallbackStorage = {
     safeWriteJsonSync(targetPath, data) {
@@ -244,7 +230,6 @@ test('W13-A-4: meter-rehydrate 状态落盘优先复用 safeWriteJsonIfChangedSy
   assert.equal(fallbackCalls, 1, '缺失 safeWriteJsonIfChangedSync 时应回退 safeWriteJsonSync');
   assert.equal(rehydrate.getRehydrateCacheStats().writes.fallbacks, 1);
 
-  // 3. 端到端验证幂等 applyRehydrate 第二次调用不重写 modules.json
   const stateDir = path.join(tmpDir, 'state');
   const configDir = path.join(tmpDir, 'gemini-config');
   const opts = {
@@ -282,7 +267,6 @@ test('W13-A-5: meter-autoguard 守卫配置快照缓存命中、深拷贝隔离�
 
   assert.equal(autoguard.CONFIG_SNAPSHOT_CACHE_MAX, 32);
 
-  // 1. 单个守卫配置文件快照命中、深拷贝防污染与改写即时失效
   const cfgFile = path.join(tmpDir, 'guard-policy.json');
   const policyV1 = { mode: 'smart', rules: [{ tool: 'run_command', action: 'ask' }] };
   fs.writeFileSync(cfgFile, JSON.stringify(policyV1, null, 2), 'utf8');
@@ -297,7 +281,6 @@ test('W13-A-5: meter-autoguard 守卫配置快照缓存命中、深拷贝隔离�
   assert.equal(autoguard.getAutoGuardCacheStats().configSnapshots.parses, 1);
   assert.equal(autoguard.getAutoGuardCacheStats().configSnapshots.hits, 1);
 
-  // 经 writeAutoGuardStateJsonSync 更新后必须立即失效缓存
   const policyV2 = { mode: 'strict_auto', rules: [{ tool: 'write_file', action: 'deny' }] };
   const wr = autoguard.writeAutoGuardStateJsonSync(cfgFile, policyV2);
   assert.equal(wr.ok, true);
@@ -307,7 +290,6 @@ test('W13-A-5: meter-autoguard 守卫配置快照缓存命中、深拷贝隔离�
   assert.deepEqual(p3, policyV2);
   assert.equal(autoguard.getAutoGuardCacheStats().configSnapshots.parses, 2);
 
-  // 2. 写入 40 个不同配置文件验证容量 32 上限与 LRU 淘汰
   autoguard.clearAutoGuardCachesForTest();
   const hotCfg = path.join(tmpDir, 'guard-0.json');
   const coldCfg = path.join(tmpDir, 'guard-1.json');
@@ -352,7 +334,6 @@ test('W13-A-6: meter-autoguard 相同状态负载免无变重写，变更参数�
     _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
   };
 
-  // 1. 首次启用正常原子落盘
   const applied1 = autoguard.applyAutoGuard({ ...opts, mode: 'smart', protectOutsideWorkspace: true });
   assert.equal(applied1.ok, true);
   assert.equal(applied1.status.status, 'enabled');
@@ -362,7 +343,6 @@ test('W13-A-6: meter-autoguard 相同状态负载免无变重写，变更参数�
   const parsedFirst = JSON.parse(rawAfterFirst);
   const skipsBefore = autoguard.getAutoGuardCacheStats().configSnapshots.writeSkips;
 
-  // 2. 相同负载重复 applyAutoGuard：不得触发任何 renameSync 写盘
   const renameSpy = t.mock.method(fs, 'renameSync');
   const applied2 = autoguard.applyAutoGuard({ ...opts, mode: 'smart', protectOutsideWorkspace: true });
   assert.equal(applied2.ok, true);
@@ -373,7 +353,6 @@ test('W13-A-6: meter-autoguard 相同状态负载免无变重写，变更参数�
   assert.equal(fs.readFileSync(modulesPath, 'utf8'), rawAfterFirst, '免重写后 modules.json 内容与 lastUpdated 保持不变');
   assert.ok(autoguard.getAutoGuardCacheStats().configSnapshots.writeSkips > skipsBefore);
 
-  // 3. 显式强制写入（forceWrite: true）：即使负载相同也必须执行原子落盘
   const forceRenameSpy = t.mock.method(fs, 'renameSync');
   const appliedForce = autoguard.applyAutoGuard({
     ...opts,
@@ -385,7 +364,6 @@ test('W13-A-6: meter-autoguard 相同状态负载免无变重写，变更参数�
   assert.ok(forceRenameSpy.mock.callCount() >= 1, '显式 forceWrite: true 必须保留强制原子落盘路径');
   forceRenameSpy.mock.restore();
 
-  // 4. 实质状态变更（切换 mode 与 protectOutsideWorkspace）：必须正常原子落盘并刷新读取状态
   const appliedChanged = autoguard.applyAutoGuard({
     ...opts,
     mode: 'strict_auto',
@@ -401,7 +379,6 @@ test('W13-A-6: meter-autoguard 相同状态负载免无变重写，变更参数�
   assert.equal(parsedAfterChange.modules.autoguard.protectOutsideWorkspace, false);
   assert.notEqual(parsedAfterChange.modules.autoguard.mode, parsedFirst.modules.autoguard.mode);
 
-  // 5. 连续两次 disableAutoGuard：第二次相同关闭状态应免重写
   assert.equal(autoguard.disableAutoGuard(opts).ok, true);
   const disableRenameSpy = t.mock.method(fs, 'renameSync');
   const disabledAgain = autoguard.disableAutoGuard(opts);
@@ -431,7 +408,6 @@ test('W13-A-7: meter-autoguard 状态轮询命中快照缓存，且 writeAutoGua
 
   assert.equal(autoguard.applyAutoGuard(opts).ok, true);
 
-  // 连续轮询 getAutoGuardStatus 应命中 autoguard 配置快照缓存与 rehydrate hooks.json 缓存
   const s1 = autoguard.getAutoGuardStatus(opts);
   const hitsAfterFirst = autoguard.getAutoGuardCacheStats().configSnapshots.hits;
   const s2 = autoguard.getAutoGuardStatus(opts);
@@ -445,7 +421,6 @@ test('W13-A-7: meter-autoguard 状态轮询命中快照缓存，且 writeAutoGua
     '连续状态轮询应命中守卫配置快照缓存'
   );
 
-  // writeAutoGuardStateJsonSync 显式 forceWrite 与 fallback 验证
   const customFile = path.join(tmpDir, 'custom-guard-state.json');
   const basePayload = { enabled: true, mode: 'guard_only' };
   assert.equal(autoguard.writeAutoGuardStateJsonSync(customFile, basePayload).ok, true);

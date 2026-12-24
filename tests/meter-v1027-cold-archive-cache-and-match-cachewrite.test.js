@@ -75,7 +75,6 @@ test('Round 19-1: coldArchiveCacheByPath 命中真 LRU 零重读、冷归档写�
     assert.equal(st1.coldArchiveFullReads, 1, '首次扫描应全表加载 1 次冷归档');
     assert.equal(st1.coldArchiveCacheHits, 0);
 
-    // 二次强制重扫：冷归档文件未变，应 O(1) 命中 coldArchiveCacheByPath，不增加 coldArchiveFullReads
     const h2 = await collector.collectTokenHistoryAsync({
       agDir,
       agCliDir,
@@ -91,7 +90,6 @@ test('Round 19-1: coldArchiveCacheByPath 命中真 LRU 零重读、冷归档写�
     assert.equal(st2.coldArchiveFullReads, 1, '二次扫描应零重读冷归档 SQLite');
     assert.ok(st2.coldArchiveCacheHits >= 1, '应命中冷归档内存缓存');
 
-    // 新增一条超期记录并再次归档：缓存必须自动失效并准确包含新增冷记录
     assert.equal(storage.upsertSqliteLedgerCallsSync(ledgerPath, {
       upserts: [{
         key: 'cold_call_2',
@@ -127,7 +125,6 @@ test('Round 19-1: coldArchiveCacheByPath 命中真 LRU 零重读、冷归档写�
     });
     assert.equal(h3.summary.grandTotalTokens, 22_000, '冷归档更新后应自动失效缓存并汇总新冷记录');
 
-    // 连续创建 6 个不同目录的冷归档并扫描，验证 coldArchiveCacheByPath 严格封顶 <= 4
     for (let i = 1; i <= 5; i++) {
       const dAg = path.join(tmpDir, `ag${i}`);
       const dCli = path.join(tmpDir, `ag${i}-cli`);
@@ -189,7 +186,6 @@ test('Round 19-2: collectTokenHistoryAsync 触发写缓存富化回写，且纯�
     const todayKey = collector.formatLocalDateKey(now);
     const nowIso = now.toISOString();
 
-    // 预置旧账本：req_enrich_cw 缺失 cacheCreationInputTokens，且 totalTokens 恰好已等于 52000
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
     assert.equal(storage.writeSqliteLedgerAllSync(ledgerPath, {
       version: '1.0.0',
@@ -212,10 +208,6 @@ test('Round 19-2: collectTokenHistoryAsync 触发写缓存富化回写，且纯�
       }
     }).ok, true);
 
-    // 构造真实 Antigravity transcript.jsonl 事件：
-    // 1) req_enrich_cw 补全 cache_creation_tokens = 40000
-    // 2) req_pure_cw 纯写缓存调用（input=0, cache_creation=30000, output=0）
-    // 3) 同步骤 3 下两条 (input=5000, cache_read=0, output=1000) 相同但写缓存分别为 20000 与 80000 的独立调用
     const lines = [
       {
         type: 'USER_INPUT',
@@ -294,9 +286,7 @@ test('Round 19-2: collectTokenHistoryAsync 触发写缓存富化回写，且纯�
       skipWslDiscovery: true
     });
 
-    // 总写缓存应精确等于 40k + 30k + 20k + 80k = 170,000
     assert.equal(hist.summary.totalCacheCreationTokens, 170_000);
-    // 验证账本已持久化写回富化后的 req_enrich_cw 与纯写缓存 req_pure_cw 及同步骤两条独立记录
     const persisted = collector.loadLedgerCallsForCascadeSync(agDir, [cascadeId]);
     assert.equal(persisted.length, 4, '应完整保留 4 条独立记录，纯写缓存与异写缓存绝不丢失或碰撞');
     const enrichedRec = persisted.find((r) => r.callId === 'req_enrich_cw');

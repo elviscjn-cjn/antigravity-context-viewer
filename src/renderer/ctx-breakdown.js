@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3D: 官方上下文分段归一化（gen_metadata -> context_window_metadata.breakdown）
-// 真实分组与子项 -> 展示模型 / 旧 7 分类映射。纯函数, 可单测。
-// =========================================================================
 (function (rootScope) {
   const GROUP_META = [
     { key: 'system', match: 'system prompt', color: 'var(--ag-viz-system-mid, #8693A8)', label: { 'zh-CN': '系统提示', 'zh-TW': '系統提示', en: 'System prompt' } },
@@ -290,11 +286,6 @@
     }
   }
 
-  /**
-   * 原地无闪烁更新分段条宽度与图例百分比：
-   * - 按 key 复用既有分段 DOM 节点，绝不销毁重建，保留悬停元素引用与 Tooltip；
-   * - 细粒度脏检查：宽度、颜色、标题、百分比文本未变化时零 DOM 写入。
-   */
   function patchBreakdownBarAndLegend(barEl, legendEl, segments, options = {}) {
     const normalized = normalizePatchSegments(segments, options);
     const ownerDoc = barEl?.ownerDocument || legendEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -479,10 +470,6 @@
     return report;
   }
 
-  /**
-   * @param {{usedTokens?:number,maxTokens?:number,groups?:Array}} dbContext
-   * @param {string} lang
-   */
   function normalizeDbContext(dbContext, lang) {
     const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
     if (!rawGroups.length) return null;
@@ -518,10 +505,6 @@
     });
   }
 
-  /**
-   * 旧 7 分类映射（system/tools/user/injection/skills/assistant/toolResults），供既有构成条复用。
-   * Chat Messages 按子项类型拆分到 user/assistant/toolResults/injection。
-   */
   function mapDbContextToCategories(dbContext) {
     const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
     if (!rawGroups.length) return null;
@@ -573,10 +556,6 @@
     });
   }
 
-  /**
-   * 矩形树图布局（squarified）。给定宽高与 [{key,tokens}], 返回 [{key,x,y,w,h}],
-   * 坐标为逻辑像素, 调用方按百分比换算即可。总量为 0 或空输入返回 []。
-   */
   function layoutTreemap(items, options) {
     const width = Math.max(1, Number(options?.width) || 320);
     const height = Math.max(1, Number(options?.height) || 160);

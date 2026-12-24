@@ -1,20 +1,4 @@
 'use strict';
-/**
- * Wave 10-C 200 轮连续切换与零泄漏压力门禁 (tests/meter-wave10c-200cycles-memory-leak-gate.test.js)
- *
- * 覆盖核心门禁：
- * 1. compact-right-pane.js: 200 轮 mount/render -> 数据更新 -> hidden/visible -> unmount/dispose，
- *    监听器审计计数、活跃定时器、rAF 与 DOM 节点每轮卸载后 100% 归零；
- * 2. turn-branch.js: 200 轮创建控制器 -> observe -> 注入 50 个消息工具栏 -> 开关菜单 -> dispose()，
- *    document/window 事件监听表与注入 DOM 节点零残留增长；
- * 3. theme-tri-switch.js & morph-indicator-toolbar.js: 200 轮初始化、三态切换、键盘导航、隐藏态延迟渲染与 dispose()，
- *    监听器、媒体查询、观察器、定时器与 rAF 零累积；
- * 4. agent-collab-hub.js & kernel-xray.js & execution-trace.js: 200 轮持续状态刷新与隐藏态休眠切换 + 200 轮挂载销毁，
- *    断言无孤儿 setInterval / requestAnimationFrame / setTimeout 堆积；
- * 5. colors.js / i18n.js / model-pricing.js / model-icons.js / asar-engine.js:
- *    连续灌入 >= 2,000 个差异键，严格断言所有有界 LRU 缓存不突破容量上限（零无界 Map 膨胀）；
- * 6. 整套门禁总耗时 <= 5000ms 确定性通过，且通过永久禁用词静态自检。
- */
 
 process.noAsar = true;
 process.env.AG_METER_TEST_MODE = '1';
@@ -42,11 +26,6 @@ function normalizeCapture(options) {
   return Boolean(options && options.capture);
 }
 
-/**
- * 轻量高性能可审计 DOM + 定时/帧/观察器/媒体查询追踪沙盒。
- * 支持精确统计任意时刻活跃的 document/window 监听、setTimeout/setInterval、rAF、
- * MutationObserver、ResizeObserver 与 matchMedia 监听，确保零异步等待与零抖动。
- */
 function createAuditedDomEnv(opts = {}) {
   const activeDocListeners = [];
   const activeWinListeners = [];
@@ -807,9 +786,6 @@ function createAuditedDomEnv(opts = {}) {
   };
 }
 
-/**
- * 同步劫持 global 定时器/rAF/观察器，捕获所有未显式走 window 注入的底层调用并在 finally 中严格还原。
- */
 function withGlobalRuntimeHooks(env, fn) {
   const prev = {
     MutationObserver: global.MutationObserver,
@@ -889,10 +865,6 @@ function loadRendererViewModule(relPath, env) {
   return sandbox;
 }
 
-/**
- * 构造可记录实时 size 与历史峰值 maxSizeObserved 的 TrackedMap 工厂，
- * 用于在不修改任何业务源码的前提下精确审计模块内部所有有界/私有 Map 的容量上界。
- */
 function createTrackedMapClass() {
   const createdMaps = [];
   class TrackedMap extends Map {
@@ -925,9 +897,6 @@ function createToolbarNode(doc, container) {
   return tb;
 }
 
-// =========================================================================
-// 门禁 1: compact-right-pane.js 200 轮挂载/更新/隐藏唤醒/销毁零泄漏
-// =========================================================================
 test('W10-C-1: compact-right-pane.js 连续 200 轮 mount -> 数据更新 -> hidden/visible -> unmount/dispose 零泄漏门禁', () => {
   const env = createAuditedDomEnv({ visibilityState: 'visible', autoNotifyObservers: true });
   const overview = env.doc.createElement('div');
@@ -976,7 +945,6 @@ test('W10-C-1: compact-right-pane.js 连续 200 轮 mount -> 数据更新 -> hid
       assert.equal(r0.mounted, true, `第 ${i + 1} 轮应成功挂载精简右栏`);
       assert.equal(scrollBox.lastElementChild?.id, compactMod.COMPACT_ROOT_ID);
 
-      // 模拟数据更新
       const updatedCtx = compactMod.buildCompactContextModel({
         lang,
         theme,
@@ -990,7 +958,6 @@ test('W10-C-1: compact-right-pane.js 连续 200 轮 mount -> 数据更新 -> hid
       });
       ctrl.render(updatedCtx, qModel);
 
-      // 切入 hidden 休眠态，触发宿主 DOM 突变与 nudgeRemount，断言 0 rAF / 0 定时器唤醒
       env.doc.setVisibility('hidden');
       env.resetRafStats();
       const tempSibling = env.doc.createElement('div');
@@ -1000,12 +967,10 @@ test('W10-C-1: compact-right-pane.js 连续 200 轮 mount -> 数据更新 -> hid
       assert.equal(env.getRafStats().requested, 0, `第 ${i + 1} 轮 hidden 态不得调度 rAF`);
       assert.equal(ctrl.getListenerStats().timerCount, 0, `第 ${i + 1} 轮 hidden 态不得挂起定时器`);
 
-      // 切回 visible 唤醒并刷单帧补刷尾序
       env.doc.setVisibility('visible');
       env.flushRaf();
       assert.equal(scrollBox.lastElementChild?.id, compactMod.COMPACT_ROOT_ID);
 
-      // 交替验证 unmount() 与 dispose() 两条卸载路径
       if (i % 2 === 0) ctrl.unmount();
       else ctrl.dispose();
       tempSibling.remove();
@@ -1021,9 +986,6 @@ test('W10-C-1: compact-right-pane.js 连续 200 轮 mount -> 数据更新 -> hid
   });
 });
 
-// =========================================================================
-// 门禁 2: turn-branch.js 200 轮观察/50 工具栏注入/菜单开关/销毁零泄漏
-// =========================================================================
 test('W10-C-2: turn-branch.js 连续 200 轮 observe + 50 工具栏注入 + 菜单开关 + dispose 零残留门禁', () => {
   const env = createAuditedDomEnv({ visibilityState: 'visible' });
   const chatRoot = env.doc.createElement('div');
@@ -1039,7 +1001,6 @@ test('W10-C-2: turn-branch.js 连续 200 轮 observe + 50 工具栏注入 + 菜�
       const obs = ctrl.observe(chatRoot);
       assert.ok(obs && obs.active, `第 ${i + 1} 轮应成功启动 MutationObserver`);
 
-      // 连续注入 50 个系统消息工具栏并通过单帧调度统一挂载更多按钮
       const toolbars = [];
       for (let j = 0; j < 50; j += 1) {
         toolbars.push(createToolbarNode(env.doc, chatRoot));
@@ -1050,7 +1011,6 @@ test('W10-C-2: turn-branch.js 连续 200 轮 observe + 50 工具栏注入 + 菜�
       const mountedBtns = chatRoot.querySelectorAll(`[${turnBranchMod.MORE_BTN_ATTR}="true"]`);
       assert.equal(mountedBtns.length, 50, `第 ${i + 1} 轮应精确挂载 50 个更多按钮`);
 
-      // 打开菜单 -> 关闭菜单 -> 再次打开菜单验证极端未关态销毁
       const targetTb = toolbars[i % 50];
       const targetBtn = targetTb.querySelector(`[${turnBranchMod.MORE_BTN_ATTR}="true"]`);
       ctrl.openMenuForButton(targetBtn, targetTb);
@@ -1058,12 +1018,10 @@ test('W10-C-2: turn-branch.js 连续 200 轮 observe + 50 工具栏注入 + 菜�
       ctrl.closeMenu();
       ctrl.openMenuForButton(targetBtn, targetTb);
 
-      // 隐藏态与可见态往返切换
       env.doc.setVisibility('hidden');
       env.doc.setVisibility('visible');
       env.flushRaf();
 
-      // 销毁并清理本轮宿主消息工具栏
       ctrl.dispose();
       assert.equal(obs.active, false, `第 ${i + 1} 轮 dispose 后 observer 必须 disconnect`);
       assert.equal(env.doc.getElementById(turnBranchMod.MENU_ID), null, `第 ${i + 1} 轮 dispose 后菜单节点必须移除`);
@@ -1081,13 +1039,9 @@ test('W10-C-2: turn-branch.js 连续 200 轮 observe + 50 工具栏注入 + 菜�
   });
 });
 
-// =========================================================================
-// 门禁 3: theme-tri-switch.js & morph-indicator-toolbar.js 200 轮零累积
-// =========================================================================
 test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮切换/键盘导航/隐藏渲染/dispose 零累积门禁', () => {
   const AGThemeTriSwitch = loadThemeTriSwitchModule();
 
-  // 3A. theme-tri-switch.js 200 轮三态切换 + 键盘导航 + reduced-motion + dispose
   const triEnv = createAuditedDomEnv({ visibilityState: 'visible', reducedMotion: false });
   withGlobalRuntimeHooks(triEnv, () => {
     const keysCycle = ['Home', 'ArrowRight', 'End', 'ArrowRight', 'ArrowLeft'];
@@ -1111,7 +1065,6 @@ test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮
       const optAuto = sr.querySelector('.stop-hint[data-stop="auto"]');
       const optLight = sr.querySelector('.stop-hint[data-stop="light"]');
 
-      // 三态切换与键盘导航
       const key = keysCycle[i % keysCycle.length];
       optAuto.focus();
       optAuto.dispatchEvent({ type: 'keydown', key });
@@ -1122,7 +1075,6 @@ test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮
       anchor.getAnimations().forEach((a) => a.finishNow());
       triEnv.flushRaf(Date.now() + 600);
 
-      // 隐藏态与系统配色/减弱动效切换
       triEnv.doc.setVisibility('hidden');
       triEnv.setReducedMotion(i % 2 === 1);
       triEnv.setLightScheme(i % 2 === 0);
@@ -1139,7 +1091,6 @@ test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮
     }
   });
 
-  // 3B. morph-indicator-toolbar.js 200 轮初始化 + 隐藏态延迟渲染 + 键盘交互 + dispose
   const morphEnv = createAuditedDomEnv({ visibilityState: 'visible' });
   const container = morphEnv.doc.createElement('div');
   morphEnv.doc.body.appendChild(container);
@@ -1182,11 +1133,9 @@ test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮
       const rShort = ctrl.render({ ...snap });
       assert.equal(rShort.shortCircuited, true);
 
-      // 键盘 Esc 与窗口 blur/focus 触发内部定时器路径，测试卸载时是否完整清理
       morphEnv.doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
       morphEnv.win.dispatchEvent({ type: 'blur' });
 
-      // 隐藏态连续推送 2 帧延迟快照，再恢复可见自动补刷
       morphEnv.doc.setVisibility('hidden');
       const hiddenPush = ctrl.render({ ...snap, contextUsed: 150000, tps: 92 });
       assert.equal(hiddenPush.deferred, true, `morph-toolbar 第 ${i + 1} 轮 hidden 态应延迟渲染`);
@@ -1200,9 +1149,6 @@ test('W10-C-3: theme-tri-switch.js 与 morph-indicator-toolbar.js 连续 200 轮
   });
 });
 
-// =========================================================================
-// 门禁 4: agent-collab-hub.js & kernel-xray.js & execution-trace.js 200 轮压测
-// =========================================================================
 test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮刷新与隐藏休眠零孤儿 Timer/rAF 门禁', () => {
   const env = createAuditedDomEnv({ visibilityState: 'visible' });
   const collabSb = loadRendererViewModule('src/renderer/agent-collab-hub.js', env);
@@ -1266,7 +1212,6 @@ test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮�
   });
 
   withGlobalRuntimeHooks(env, () => {
-    // 4A. 长存活三模块联动：连续 200 轮高频状态刷新 + 视图切换 + 隐藏态休眠/唤醒切换
     const chatRow = env.doc.createElement('div');
     const runLabel = env.doc.createElement('span');
     runLabel.textContent = 'Running';
@@ -1301,13 +1246,11 @@ test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮�
       );
       kxObs.syncNow();
 
-      // 可见态数据刷新 + 交替切换 timeline / xray 视图
       collabHandle.update(buildCollabPayload(i), { lang: i % 3 === 0 ? 'en' : 'zh-CN' });
       if (i % 4 === 0) traceHandle.setView(traceHandle.getState().view === 'timeline' ? 'xray' : 'timeline');
       traceHandle.update(buildTracePayload(i), { lang: i % 3 === 0 ? 'en' : 'zh-CN' });
       env.flushRaf();
 
-      // 切入 hidden 休眠态：向三模块推送更新，验证零孤儿 setInterval / rAF / setTimeout 堆积
       env.doc.setVisibility('hidden');
       collabHandle.update(buildCollabPayload(i + 1000));
       traceHandle.update(buildTracePayload(i + 1000));
@@ -1320,7 +1263,6 @@ test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮�
         `长存活第 ${i} 轮主聊天微副标不得重复堆积`
       );
 
-      // 恢复 visible 唤醒补刷
       env.doc.setVisibility('visible');
       env.flushRaf();
       env.flushTimeouts();
@@ -1334,7 +1276,6 @@ test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮�
     assert.equal(env.doc.querySelectorAll(`[${kernelXrayMod.CHAT_BADGE_ATTR}="true"]`).length, 0);
     env.assertZeroLeaks('三视图长存活 200 轮销毁后');
 
-    // 4B. 连续 200 轮三模块完整「创建 -> 刷新 -> 隐藏休眠 -> 唤醒 -> 销毁」生命周期压力循环
     for (let i = 0; i < CYCLES; i += 1) {
       currentKxSnap = kernelXrayMod.buildKernelXraySnapshot(
         { lang: 'zh-CN', contextUsed: 80000 + i * 100, contextBudget: 200000 },
@@ -1368,13 +1309,9 @@ test('W10-C-4: agent-collab-hub / kernel-xray / execution-trace 连续 200 轮�
   });
 });
 
-// =========================================================================
-// 门禁 5: 五大核心缓存模块 2,000+ 随机/差异键容量上界守卫（零无界 Map 膨胀）
-// =========================================================================
 test('W10-C-5: colors / i18n / model-pricing / model-icons / asar-engine 有界 LRU 缓存容量上界守卫（2,000+ 差异键零膨胀）', () => {
   const STRESS_KEYS = 2000;
 
-  // 5A. src/renderer/colors.js: 9 个有界 LRU 缓存全部受限于既定上界
   {
     const { TrackedMap } = createTrackedMapClass();
     const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
@@ -1452,7 +1389,6 @@ this.__COLORS_API__ = {
     );
     const c = sb.__COLORS_API__;
     for (let i = 0; i < STRESS_KEYS; i += 1) {
-      // 生成 2,000 个彼此不同的 24-bit 色彩输入
       const hex = '#' + ((i * 7919 + 0x10203) & 0xffffff).toString(16).padStart(6, '0');
       const r = (i * 37) & 255;
       const g = (i * 73) & 255;
@@ -1485,7 +1421,6 @@ this.__COLORS_API__ = {
     }
   }
 
-  // 5B. src/renderer/i18n.js: 模板编译 LRU (2048) 与 RTL 隔离 LRU (1024)
   {
     const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8');
     const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
@@ -1522,7 +1457,6 @@ this.__I18N_API__ = {
     assert.equal(i18n.rtlCache.size, 1024, `i18n _i18nRtlLru 必须严格封顶 1024，当前 ${i18n.rtlCache.size}`);
   }
 
-  // 5C. lib/model-pricing.js: 5 个有界 LRU 缓存 (512 / 512 / 128 / 32 / 1024)
   {
     const { TrackedMap, createdMaps } = createTrackedMapClass();
     const pricingSrc = fs.readFileSync(path.join(ROOT, 'lib', 'model-pricing.js'), 'utf8');
@@ -1554,19 +1488,16 @@ this.__PRICING_CACHES__ = {
       pricing.lookupBuiltInRate(fakeId);
       pricing.formatExternalModelIdLabel(fakeId);
 
-      // 构造 2,000 个合法且不重复的 UTC 峰谷时段字符串
       const m1 = i % 1400;
       const m2 = m1 + 1 + (Math.floor(i / 1400) % 30);
       const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       caches.windowsFn(`${fmt(m1)}-${fmt(m2)}`);
 
-      // 构造 2,000 个不同配置签名触发 INDEX_CACHE 淘汰
       pricing.index({
         providers: [{ id: `prov-${i}`, models: [{ id: `gpt-5.4`, slot: i % 50 }] }]
       });
     }
 
-    // 针对单个 matcher 连续灌入 2,000 个差异 call 查询键验证 lookupLru 上界 (<= 1024)
     const matcher = pricing.index({
       providers: [{ id: 'p-main', models: [{ id: 'deepseek-flash', slot: 1 }] }]
     });
@@ -1583,7 +1514,6 @@ this.__PRICING_CACHES__ = {
     assert.equal(caches.windows.size, 128, 'model-pricing WINDOWS_CACHE 必须严格封顶 128');
     assert.equal(caches.indexCache.size, 32, 'model-pricing INDEX_CACHE 必须严格封顶 32');
 
-    // 验证模块生命周期内所有 Map 均严格受限于 1024（lookupLru 在删除前峰值瞬间最多 1025，淘汰后稳定 <= 1024）
     const maxLiveSize = Math.max(...createdMaps.map((m) => m.size));
     assert.ok(maxLiveSize <= 1024, `model-pricing 所有内部 Map 实时尺寸必须 <= 1024，当前最大 ${maxLiveSize}`);
     assert.ok(
@@ -1592,7 +1522,6 @@ this.__PRICING_CACHES__ = {
     );
   }
 
-  // 5D. lib/model-icons.js: 4 个有界 LRU 缓存 (512 / 512 / 128 / 64)
   {
     const { TrackedMap, createdMaps } = createTrackedMapClass();
     const iconsSrc = fs.readFileSync(path.join(ROOT, 'lib', 'model-icons.js'), 'utf8');
@@ -1609,7 +1538,6 @@ this.__PRICING_CACHES__ = {
     vm.runInNewContext(iconsSrc, sb);
     const icons = mod.exports;
 
-    // 4 个顶层 LRU 按源码顺序依次创建：STRIP_SUFFIX(512), RESOLVE_BRAND(512), SVG_MARKUP(128), SVG_DATA_URI(64)
     assert.equal(createdMaps.length, 4, 'model-icons.js 应精确初始化 4 个有界 LRU Map');
     const [stripMap, brandMap, svgMarkupMap, svgUriMap] = createdMaps;
 
@@ -1634,7 +1562,6 @@ this.__PRICING_CACHES__ = {
     assert.ok(svgUriMap.size > 0 && svgUriMap.size <= 64, `model-icons SVG_DATA_URI_CACHE 必须 <= 64，当前 ${svgUriMap.size}`);
   }
 
-  // 5E. lib/asar-engine.js: ASAR Header LRU (<= 8) 与 WriteEpoch LRU (<= 64) 2,000 键压测
   {
     const headerPayload = Buffer.from(JSON.stringify({
       files: {
@@ -1685,7 +1612,6 @@ this.__PRICING_CACHES__ = {
     assert.equal(stats.evictions, STRESS_KEYS - asarEngine.ASAR_HEADER_CACHE_MAX, '2,000 个差异归档必须触发 1,992 次 LRU 淘汰');
     asarEngine.resetAsarHeaderCacheStats();
 
-    // 验证 asarWriteEpochs 内部有界上限 (<= 64)
     const asarSrc = fs.readFileSync(path.join(ROOT, 'lib', 'asar-engine.js'), 'utf8');
     const mod = { exports: {} };
     const sb = {
@@ -1721,9 +1647,6 @@ this.__ASAR_EPOCHS_PROBE__ = { bumpAsarWriteEpoch, asarWriteEpochs };`,
   }
 });
 
-// =========================================================================
-// 门禁 6: 总耗时 <= 5000ms 性能红线 + 永久禁用词静态自检
-// =========================================================================
 test('W10-C-6: 全套 200 轮压力门禁总耗时 <= 5000ms 且严禁包含永久禁用词', () => {
   const elapsedMs = performance.now() - SUITE_START_MS;
   assert.ok(elapsedMs <= 5000, `全套 200 轮压力门禁总耗时 ${elapsedMs.toFixed(1)}ms 超过 5000ms 红线`);

@@ -1,18 +1,5 @@
 'use strict';
 
-/**
- * v1.0.63 宿主原生融合 UI 专项验收测试：
- * 1. 设置页左侧导航独立分类 `Context Viewer`（#ag-cm-host-settings-group-header）：
- *    - 新版多分组侧栏（首选项 / 智能体 / 跟随系统 / 项目列表）：不混在智能体下，位于 跟随系统(环境) 下方、项目列表 上方；
- *    - 1:1 克隆宿主分类小标题 className / fontSize / fontWeight / color / padding / marginTop；
- *    - 4 项插件导航（Context Viewer / 账号与额度 / 模型提供方 / 使用情况和计费）按序排在该分类下；
- *    - 支持搜索时隐藏恢复 + 扁平分组标题 + 旧版无标题降级 + dispose() 完整移除。
- * 2. 模型下拉菜单底部「模型提供方」3 项根治：
- *    - 去掉右侧「配置 / Configure」文字，只保留与上方「查看用量明细」行 1:1 对齐的细右箭头；
- *    - 字体/颜色/间距/圆角/行高/图标/右箭头与上方原生行严格对齐；
- *    - 即使 Preload 抢先挂载了无回调的 window.__CV_MODEL_ICONS_HANDLE__，点击「模型提供方」或派发 cv:open-external-models-settings 仍能关闭模型弹层并精准打开宿主设置「模型提供方」页，且 dispose() 干净卸载监听。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -321,7 +308,6 @@ test('v1.0.63 设置侧栏独立分类 Context Viewer：多分组精准定位、
     assert.equal(audit.geometryOk, true, '像素纵坐标应严格满足 环境 < Context Viewer 标题 < 4 项导航 < 项目列表');
     assert.equal(audit.headerCount, 1, '全文档仅允许存在 1 个分类小标题');
 
-    // 验证搜索时分类小标题与 4 项导航一并隐藏，清空后恢复且不重复
     const searchCheck = await cdp.evaluate(`(async () => {
       const input = document.querySelector('[data-testid="settings-search-input"]');
       const hdr = document.getElementById('ag-cm-host-settings-group-header');
@@ -340,7 +326,6 @@ test('v1.0.63 设置侧栏独立分类 Context Viewer：多分组精准定位、
     assert.equal(searchCheck.visibleAfterClear, true, '清空搜索后分类小标题必须恢复可见');
     assert.equal(searchCheck.headerCountAfter, 1, '搜索恢复后不得重复生成分类小标题');
 
-    // 验证四项导航均可点击切换，且 dispose() 干净移除小标题和分组
     const clickAndDispose = await cdp.evaluate(`(async () => {
       document.getElementById('ag-cm-host-settings-models-nav').click();
       await new Promise(r => setTimeout(r, 100));
@@ -584,7 +569,6 @@ test('v1.0.63 模型下拉菜单底部「模型提供方」3 项根治：去配�
     );
     await new Promise((r) => setTimeout(r, 150));
 
-    // 1. 审计去掉「配置」二字 + 1:1 样式与箭头几何对齐
     const alignAudit = await cdp.evaluate(`(() => {
       const planFooter = document.querySelector('[data-testid="model-selector-plan-footer"]');
       const nativeBtn = document.getElementById('native-view-usage-btn');
@@ -670,7 +654,6 @@ test('v1.0.63 模型下拉菜单底部「模型提供方」3 项根治：去配�
       `左侧机器人图标尺寸与左边距应对齐: ${JSON.stringify(alignAudit.rowGeometry)}`);
     assert.equal(alignAudit.rowGeometry.belowPlanFooter, true);
 
-    // 2. 真实点击「模型提供方」：关闭模型弹层 + 自动打开设置弹窗并精准切到「模型提供方」页
     await cdp.evaluate(`document.querySelector('[data-testid="cv-open-external-models-btn"]').click()`);
     await waitForPageReady(
       cdp,
@@ -691,7 +674,6 @@ test('v1.0.63 模型下拉菜单底部「模型提供方」3 项根治：去配�
     assert.equal(afterClick.modelsNavActive, 'true', '设置弹窗左侧必须选中「模型提供方」');
     assert.equal(afterClick.modelsPageVisible, true, '右侧必须呈现「模型提供方」配置页');
 
-    // 3. 切回「通用」后，直接派发 window CustomEvent('cv:open-external-models-settings')（模拟 Preload 事件直发）
     await cdp.evaluate(`document.getElementById('settings-nav-item-General').click()`);
     await new Promise((r) => setTimeout(r, 180));
     await cdp.evaluate(`window.dispatchEvent(new CustomEvent('cv:open-external-models-settings'))`);
@@ -701,7 +683,6 @@ test('v1.0.63 模型下拉菜单底部「模型提供方」3 项根治：去配�
       4000
     );
 
-    // 4. dispose() 后卸载事件监听，不再响应外部事件
     const afterDispose = await cdp.evaluate(`(async () => {
       document.getElementById('settings-nav-item-General').click();
       await new Promise(r => setTimeout(r, 100));

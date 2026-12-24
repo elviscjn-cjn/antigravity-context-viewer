@@ -9,10 +9,6 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
-/**
- * 构造支持真实 DOM 树连接/移除与 getElementById 动态查找的轻量浏览器 VM 沙箱。
- * 使 window === globalThis === self，与真实 Electron/Chromium 渲染进程语义一致。
- */
 function createBrowserVmHarness({ getPluginState } = {}) {
   const winListeners = new Map();
   const docListeners = new Map();
@@ -394,7 +390,6 @@ function writeOfficialConfig(configPath, enabled) {
     JSON.stringify({ plugins: { 'context-viewer': { enabled: Boolean(enabled) } } }, null, 2),
     'utf8'
   );
-  // 推进 mtime 以确保 readOfficialPluginEnabledState 的 stat 缓存立即刷新
   const future = new Date(Date.now() + (enabled ? 4000 : 2000));
   fs.utimesSync(configPath, future, future);
 }
@@ -429,7 +424,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
 
   let harness = null;
   try {
-    // 静态回归检查：确认 activate / second-instance / focusHook 不再强行 force:true 重注
     const meterMainSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
     const modInstallerSrc = fs.readFileSync(path.join(ROOT, 'lib', 'modular-installer.js'), 'utf8');
     const activateMatch = meterMainSrc.match(/app\.on\('activate'[\s\S]{0,420}ensureMeterInjected\([^)]+\)/);
@@ -441,9 +435,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
       'modular-installer focusHook 必须使用 force: false'
     );
 
-    // =========================================================================
-    // 场景 A：config.json 为 enabled:false -> getMeterSource() 同步注入快照，首帧 0ms 零闪现挂起
-    // =========================================================================
     writeOfficialConfig(tmpConfigPath, false);
     clearMeterSourceCacheForTest();
 
@@ -502,7 +493,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
 
     installContextMeter(mockWin);
 
-    // 首次注入（同一同步宏任务内渲染器执行完应直接处于挂起态且 DOM 中无 #ag-context-meter）
     const firstInjected = await ensureMeterInjected(mockWin, { force: false });
     assert.equal(
       firstInjected,
@@ -529,7 +519,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
     );
     assert.equal(gateApi.getStatus().polling, true, 'pluginToggleGate 轮询哨兵必须保持运行以便后续恢复');
 
-    // ensureAlive 在挂起态下必须返回 true 且绝不把 #ag-context-meter 重新塞回 DOM
     assert.equal(meterApi.ensureAlive(), true, '挂起态下 ensureAlive() 必须报告实例健康存活');
     assert.equal(
       harness.docObj.getElementById('ag-context-meter'),
@@ -537,9 +526,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
       '挂起态下调用 ensureAlive() 不得把 #ag-context-meter 重新挂回 DOM'
     );
 
-    // =========================================================================
-    // 场景 B：挂起态下连续触发 focus/show/restore/did-navigate-in-page/activate/second-instance -> 0 次重注
-    // =========================================================================
     const probeBaseline = probeCount;
     const emitWin = (name) => {
       for (const fn of (winEvents.get(name) || [])) fn();
@@ -548,7 +534,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
       for (const fn of (wcEvents.get(name) || [])) fn();
     };
 
-    // 清除 softEvent 3s 节流时间戳，强制每次窗口/路由事件都真实进入 wc.executeJavaScript 存活探针
     for (const evtName of ['focus', 'show', 'restore']) {
       mockWc.__agLastAliveConfirmedAt = 0;
       emitWin(evtName);
@@ -561,7 +546,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
       await new Promise(r => setImmediate(r));
       await new Promise(r => setTimeout(r, 10));
     }
-    // 模拟 app.on('activate') 与 app.on('second-instance') 触发的非强制注入
     mockWc.__agLastAliveConfirmedAt = 0;
     await ensureMeterInjected(mockWin, { force: false });
     mockWc.__agLastAliveConfirmedAt = 0;
@@ -578,7 +562,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
     const diagText = fs.readFileSync(diagPath, 'utf8');
     assert.match(diagText, /inject:alive_already/, '主进程日志必须记录命中 inject:alive_already');
 
-    // 验证 live-host / CDP 探活同样识别挂起态，绝不误判 missing 触发重注
     harness.sandbox.__AGContextMeterLive = {
       version: meterApi.version,
       port: 49999,
@@ -600,9 +583,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
     assert.equal(cdpCheck.needsInject, false, 'live-host 探活遇到挂起态必须判定 needsInject: false');
     assert.equal(cdpCheck.status, 'owned_by_self', 'live-host 探活遇到挂起态应返回 owned_by_self');
 
-    // =========================================================================
-    // 场景 C：用户将官方 Plugins 切回 enabled:true -> pollOnce() 无缝恢复，整页刷新按新配置注入
-    // =========================================================================
     writeOfficialConfig(tmpConfigPath, true);
     const pollRes = await gateApi.pollOnce();
     assert.equal(pollRes.ok, true, 'pollOnce 应成功');
@@ -617,7 +597,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
     );
     assert.equal(meterApi.ensureAlive(), true, '恢复后 ensureAlive() 必须为 true');
 
-    // 模拟整页刷新 did-finish-load (force: true)，验证按磁盘最新 enabled:true 正常注入
     emitWc('did-finish-load');
     await new Promise(r => setImmediate(r));
     await new Promise(r => setTimeout(r, 20));
@@ -628,7 +607,6 @@ test('v1.0.31 回归：官方 Plugins enabled:false 同步零闪现挂起 + 全�
       '刷新后 #ag-context-meter 必须挂载在 DOM 中'
     );
 
-    // 反向复核：若再次关闭开关并触发整页刷新 did-finish-load，新实例也同步零闪现进入挂起态
     writeOfficialConfig(tmpConfigPath, false);
     emitWc('did-finish-load');
     await new Promise(r => setImmediate(r));
@@ -689,7 +667,6 @@ test('v1.0.31 回归：旧键 context-meter enabled:false 同样首帧零闪现�
     assert.equal(harness.docObj.getElementById('ag-context-meter'), null);
     assert.equal(harness.sandbox.__AGContextMeterOfficialPluginState, undefined);
 
-    // 模拟不注入 __AGContextMeterOfficialPluginState 的离线单测/热重载：不应受上次残留影响
     const rawCore = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
     const rawRenderer = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
     harness.evalCode(`${rawCore}\n${rawRenderer}`);

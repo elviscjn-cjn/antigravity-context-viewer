@@ -2,12 +2,6 @@
 'use strict';
 process.noAsar = true;
 
-/**
- * Antigravity Context Meter CLI
- * Cross-platform installer, live CDP hot-injector, and lifecycle manager
- * Format aligned with antigravity-chinese for one-command human & AI Agent execution.
- */
-
 const fs = require('fs');
 const os = require('os');
 const net = require('net');
@@ -338,10 +332,6 @@ function isRunningInsideAntigravitySession(env = process.env) {
   );
 }
 
-/**
- * 在 Windows 上按映像名称查询进程详情（含完整 ExecutablePath、CommandLine 与启动时间），
- * 避免多安装目录共存时仅凭进程名误判宿主运行状态。
- */
 function listWindowsProcessesByImageName(exeBase, options = {}) {
   if (options && typeof options._listWindowsProcesses === 'function') {
     return options._listWindowsProcesses(exeBase);
@@ -376,9 +366,6 @@ function listWindowsProcessesByImageName(exeBase, options = {}) {
   }
 }
 
-/**
- * 精确检测 Windows 指定安装目录的 Antigravity 宿主进程集合，识别是否由官方更新器以 --updated 刚拉起。
- */
 function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   let target = null;
   try {
@@ -399,7 +386,6 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   const matched = procs.filter(p => {
     if (!p) return false;
     const cmd = String(p.commandLine || '');
-    // 排除 agy-node.cmd / sidecar_sdk 以 ELECTRON_RUN_AS_NODE 方式运行的独立 Node 侧车进程（不占用 app.asar）
     if (/(?:^|\s)--import=|sidecar_sdk|ELECTRON_RUN_AS_NODE/i.test(cmd)) {
       return false;
     }
@@ -455,10 +441,6 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   };
 }
 
-/**
- * 读取目标 Antigravity 宿主主进程的唯一标识（PID + 启动时间），供接管重拉按进程去重。
- * 任一字段缺失或不可读时返回 ok:false，调用方不得执行接管重拉。
- */
 function inspectHostMainProcessIdentity(customPath = null, options = {}) {
   if (options && typeof options._inspectHostProcessIdentity === 'function') {
     const injected = options._inspectHostProcessIdentity(customPath, options);
@@ -529,7 +511,6 @@ function inspectHostMainProcessIdentity(customPath = null, options = {}) {
   for (const rawLine of psOut.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    // LC_ALL=C 下 lstart 为 5 段：Dow Mon DD HH:MM:SS YYYY
     const m = line.match(/^(\d+)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/);
     if (!m) continue;
     const pid = Number(m[1]);
@@ -586,7 +567,6 @@ function collectOwnedSidecarDescendants(mainPids, allProcesses = []) {
     });
   }
 
-  // 第一跳：目标主进程直属 language_server.exe
   const lsOwnerMap = new Map();
   for (const p of byPid.values()) {
     if (mainSet.has(p.parentPid) && /^language_server(?:\.exe)?$/i.test(p.name)) {
@@ -595,7 +575,6 @@ function collectOwnedSidecarDescendants(mainPids, allProcesses = []) {
   }
   if (lsOwnerMap.size === 0) return [];
 
-  // 第二跳：language_server 旗下的 agy-node / sidecar_sdk 包装 cmd.exe
   const wrapperOwnerMap = new Map();
   const wrapperItems = [];
   for (const p of byPid.values()) {
@@ -606,7 +585,6 @@ function collectOwnedSidecarDescendants(mainPids, allProcesses = []) {
     }
   }
 
-  // 第三跳：挂在包装 cmd.exe 或直挂 language_server 下的 sidecar_sdk / --import= 侧车
   const sidecarItems = [];
   for (const p of byPid.values()) {
     if (wrapperOwnerMap.has(p.pid)) continue;
@@ -619,7 +597,6 @@ function collectOwnedSidecarDescendants(mainPids, allProcesses = []) {
     }
   }
 
-  // 先清理叶子侧车，再清理父包装 cmd.exe，减少包装壳残留
   return [...sidecarItems, ...wrapperItems];
 }
 
@@ -646,14 +623,12 @@ function filterVerifiedOrphanSidecars(recorded = [], currentProcesses = []) {
     const mainPid = Number(rec.mainPid);
     const lsPid = Number(rec.lsPid);
     if (!Number.isInteger(pid) || pid <= 0) continue;
-    // 上级主进程或 language_server 仍在运行时绝不清理
     if ((Number.isInteger(mainPid) && mainPid > 0 && liveByPid.has(mainPid))
       || (Number.isInteger(lsPid) && lsPid > 0 && liveByPid.has(lsPid))) {
       continue;
     }
     const cur = liveByPid.get(pid);
     if (!cur) continue;
-    // 严格核对启动时间与完整命令行，防止 PID 复用误杀无关进程
     if (rec.creationDateMs === null || cur.creationDateMs === null) continue;
     if (Math.abs(cur.creationDateMs - rec.creationDateMs) > 1000) continue;
     const recCmd = String(rec.commandLine || '').trim();
@@ -703,7 +678,6 @@ async function stopVerifiedOrphanSidecars(verifiedItems = [], options = {}) {
     return verifiedItems.map(it => it.pid);
   }
   const stopped = [];
-  // 先终止叶子侧车，再给包装 cmd.exe 机会自然退出
   const sidecars = verifiedItems.filter(it => it.role === 'sidecar');
   const wrappers = verifiedItems.filter(it => it.role !== 'sidecar');
   for (const item of sidecars) {
@@ -725,13 +699,6 @@ async function stopVerifiedOrphanSidecars(verifiedItems = [], options = {}) {
   return stopped;
 }
 
-/**
- * 仅用正常优雅退出信号关闭由官方更新器刚拉起的 Windows 宿主进程，绝不强杀进程。
- * 优先发送标准 WM_QUERYENDSESSION (0x0011) + WM_ENDSESSION (0x0016) 协商优雅退出，
- * 让开启了 runInBackground 托盘常驻的 Electron 宿主走完整 before-quit 退出而非隐藏进托盘；
- * 退出后如关闭前记录的该窗口直属孤儿侧车仍未随 language_server 结束，再按 PID/启动时间/命令行精确清理。
- * 若宿主拒绝退出（例如弹确认框）或超时未退出，立即放弃并由上层改发系统通知。
- */
 async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   const timeoutMs = Math.max(150, Number(options.timeoutMs || 6000));
   const inspectFn = typeof options._inspectWindowsTarget === 'function'
@@ -740,7 +707,6 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   const snap = await inspectFn();
   if (!snap || !snap.running) return { ok: true, alreadyStopped: true, graceful: true };
   const pidsToClose = snap.mainPids.length ? snap.mainPids : snap.pids;
-  // 关闭前记录归属于本次关闭窗口的侧车进程（PID、启动时间、命令行），绝不按进程名批量清理
   const preTree = listWindowsHostTreeProcesses(options);
   const recordedSidecars = collectOwnedSidecarDescendants(pidsToClose, preTree);
 
@@ -810,9 +776,6 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   return { ok: false, graceful: false, reason: 'graceful_close_timeout' };
 }
 
-/**
- * 磁盘恢复完成后，干净拉起原安装路径的 Antigravity 宿主。
- */
 function relaunchTargetHostAfterRecovery(execPath, options = {}) {
   if (!execPath) return { ok: false, reason: 'missing_exec_path' };
   const cleanEnv = buildCleanHostLaunchEnv(options.env || process.env);
@@ -937,7 +900,6 @@ async function pickAvailableCdpPort(preferredPort = null, options = {}) {
   for (const candidate of pool) {
     if (await isPortFreeFn(candidate)) return candidate;
   }
-  // 候选池均被占时尝试向系统申请一个临时可用回环端口
   if (!options._isPortFree) {
     const dynamicPort = await new Promise(resolve => {
       const srv = net.createServer();
@@ -1028,7 +990,6 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
   const cdpArg = `--remote-debugging-port=${port}`;
   const launchArgs = [cdpArg, ...proxyArgs];
   if (target.platform === 'darwin') {
-    // macOS 上 `open -a --args` 在部分场景会丢失参数或复用已有实例，优先直接拉起可执行二进制
     if (target.execPath && fs.existsSync(target.execPath) && options.preferOpenCommand !== true) {
       const child = spawn(target.execPath, launchArgs, {
         detached: true,
@@ -1201,13 +1162,6 @@ async function waitForLiveWindowReady(cdpOptions = {}, options = {}) {
   return null;
 }
 
-/**
- * 确保存在可通过 CDP 连接的运行中 Antigravity 主窗口：
- * - 已连接 CDP：直接复用当前窗口
- * - 客户端未启动：自动从正确安装路径带 --remote-debugging-port 启动并等待就绪
- * - 客户端已无端口裸开：先结合 daemon_hub 探测状态，默认输出可执行的正常退出重开指引；
- *   仅在宿主外部且明确授权（--relaunch / 交互确认）时执行优雅重开，内部会话严格拦截
- */
 async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, options = {}) {
   const queryFn = (options && typeof options._queryLiveWindow === 'function')
     ? options._queryLiveWindow
@@ -1341,10 +1295,6 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
   return { ok: false, reason: 'launch_timeout', manualCmd, port: launchPort };
 }
 
-/**
- * 免 CDP 主进程 origin 发现方案：
- * 通过 daemon/hub_*.json 存活语言服务与本地状态探测运行中窗口原点，避免客户端未开启 CDP 时误判为未启动。
- */
 function discoverHostOriginsWithoutCdp(options = {}) {
   const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
   const hasExplicitScope = Boolean(
@@ -1757,8 +1707,6 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     ? live.origins
     : (live.origin ? [live.origin] : []);
 
-  // 不能因 hasIpcBridge && hasQuotaIpcBridge 为真就跳过后台版本检查：
-  // 只有确认 Electron 主进程 IPC 后台本身已是目标版本且无旧 live-host 残留时，才无需外置 live-host。
   const electronIpcAligned = Boolean(
     live.hasIpcBridge &&
     live.hasQuotaIpcBridge &&
@@ -1832,7 +1780,6 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     }
   }
 
-  // 安全平滑启动新版 live-host：先写入 staging stamp 并验证 /runtime-info 健康，验证通过前不毁掉旧连接
   const stagingStamp = path.join(stateDir, `.live-session.staging.${process.pid}.${Date.now()}.json`);
   try {
     fs.mkdirSync(stateDir, { recursive: true });
@@ -1841,7 +1788,6 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
 
   const liveRuntimeScript = path.join(stateDir, 'live-runtime', 'live-host.js');
   const effectiveBundleSourceDir = process.env.AG_BUNDLE_SOURCE_DIR || options.bundleDir || __dirname;
-  // 在从临时解压目录安装或升级前先同步持久化 live-runtime，避免触发进程删除临时目录后影响后台按需加载
   let syncedRuntimeDir = null;
   try {
     syncedRuntimeDir = syncLiveRuntimeBundle(bundleRoot, {
@@ -1972,7 +1918,6 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     };
   }
 
-  // 新服务已通过 /runtime-info 实测可用，原子切换正式 .live-session.json 并将旧实例留待注入后再关闭
   try {
     const tmpMain = `${statePath}.tmp-${process.pid}`;
     fs.writeFileSync(tmpMain, JSON.stringify(newInfo, null, 2));
@@ -1996,9 +1941,6 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   };
 }
 
-/**
- * 若本次新建了 live-host 但随后安装或窗口注入失败，关闭新建后台并还原 .live-session.json
- */
 async function rollbackPreparedLiveBridge(bridgePrep) {
   if (!bridgePrep || bridgePrep.reused || !bridgePrep.liveInfo) return { rolledBack: false };
   const statePath = bridgePrep.statePath || path.join(getStateDir(), '.live-session.json');
@@ -2133,16 +2075,8 @@ async function checkSafeHostAutoRestartGate({ stateDir, targetKey, hostVer, shaK
   return { eligible: true, reason: 'ok' };
 }
 
-/**
- * 免改盘后台守护模式 (node cli.js watch)
- * 复用现有 live-host 与 tryHotInjectDetailed 架构：等待宿主启动、页面刷新后自动恢复挂载、支持多窗口、关闭后自动清理退出。
- */
-/**
- * 在启动宿主前安全检查是否因宿主升级被官方原版 ASAR 覆盖；仅在宿主未运行且通过预检时自动无损恢复。
- */
 async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, contextLabel = 'launch') {
   try {
-    // 免改盘路径（live / watch / proxy:launch 或显式 liveOnly）不得在启动前触发写盘恢复 app.asar
     if (
       options.liveOnly === true
       || contextLabel === 'live'
@@ -2248,7 +2182,6 @@ async function runWatchDaemon(options = {}) {
     ? options._discoverWindow
     : () => queryLiveWindow({ ...options, lightProbe: true });
 
-  // 1. 单实例 PID 互斥锁与陈旧守护进程接管检查（严格先拿锁再做恢复，消除并行竞争）
   let replacedPid = null;
   const existingTargetLock = isPersistent ? hostGuard.readTargetGuardLock(stateDir, targetKey) : null;
   const existingLock = (existingTargetLock && existingTargetLock.pid && isPidAliveForUser(existingTargetLock.pid))
@@ -2335,7 +2268,6 @@ async function runWatchDaemon(options = {}) {
   };
   persistWatchLockAndMeta();
 
-  // 普通 watch 为免改盘守护模式（不改写 app.asar）；持久化恢复仅由 --persistent 且非 --live-only 模式的 host-guard 接管
   if (options.autoRecover === true && !isPersistent && !options.liveOnly && !options._discoverWindow && !options._ensureLiveWindow && !options._hotInject) {
     await tryAutoRecoverBeforeLaunch(options.customPath || null, { ...options, stateDir }, 'watch');
   }
@@ -2521,8 +2453,7 @@ async function runWatchDaemon(options = {}) {
     }
   };
   const ensureGuardFsWatcher = (asarPath) => {
-    // Windows 上 fs.watch 会持有目标目录内核句柄，可能阻止官方 NSIS 更新器清理或替换 resources 目录，
-    // 因此 Windows 仅使用无句柄短间隔 stat 轮询，不长期打开目录监听。
+
     if ((options.platform || process.platform) === 'win32') return;
     if (!isPersistent || !asarPath || options.disableFsWatch === true || maxCycles !== Infinity) return;
     const resDir = path.dirname(path.resolve(String(asarPath)));
@@ -2777,7 +2708,6 @@ async function runWatchDaemon(options = {}) {
     while (!stopped && cycles < maxCycles) {
       cycles++;
 
-      // 单一执行方受控重启闭环（仅响应经过鉴权的切号/主动重启请求，不影响用户主动退出语义）
       if (controlledRestartState && controlledRestartState.pendingExecution) {
         const reqCtx = controlledRestartState;
         reqCtx.pendingExecution = false;
@@ -3115,7 +3045,6 @@ async function runWatchDaemon(options = {}) {
           return null;
         };
 
-        // 严格验证 6 项条件：--updated、启动<=45s（无法判定年龄绝不通过）、确实更新覆盖、兼容通过、安装器已退出、该版本未自动重启过（磁盘持久化）
         const checkFreshAutoCycleEligible = async (procSnap, hostVer, shaKey, isOverwritten, compatBlocked) => {
           if (!allowFreshAutoCycle) return { eligible: false, reason: 'disabled' };
           if (!isOverwritten) return { eligible: false, reason: 'not_overwritten' };
@@ -3151,7 +3080,6 @@ async function runWatchDaemon(options = {}) {
           return { eligible: true, reason: 'ok' };
         };
 
-        // 情况 A: 更新器写完新版后抢先打开窗口 -> evaluateGuardTick 返回 defer_until_host_exit
         if (
           allowFreshAutoCycle
           && lastGuardTick?.action === 'defer_until_host_exit'
@@ -3238,7 +3166,6 @@ async function runWatchDaemon(options = {}) {
           }
         }
 
-        // 情况 B: 打包落盘期间官方更新器已抢先打开新版窗口（内存仍是未打补丁的原版）
         const canCheckPostRecoveryStaleWindow = Boolean(
           allowFreshAutoCycle
           && lastGuardTick?.action === 'recovered'
@@ -3314,7 +3241,6 @@ async function runWatchDaemon(options = {}) {
         }
       }
 
-      // 标准版磁盘已健康且未指定 CDP 热挂载端口时，空闲轮询跳过全量 CDP 端口与进程扫描，仅在 DevToolsActivePort 变化时再探测
       const currentDevToolsSig = isPersistent && !options.liveOnly && !options.port && typeof options._discoverWindow !== 'function'
         ? statDevToolsPortFile()
         : null;
@@ -3344,7 +3270,6 @@ async function runWatchDaemon(options = {}) {
 
       if (!hasWindow) {
         if (isPersistent) {
-          // 常驻模式：窗口关闭后释放本地桥接但不退出，持续静默等待下一次宿主启动或官方更新
           if (live && live.running && live.cdpEnabled === false) {
             if (options.relaunch === true) {
               const relaunched = await trySafePersistentCdpRelaunch();
@@ -3563,7 +3488,6 @@ async function runWatchDaemon(options = {}) {
         );
 
         if (needsBridge || needsInject) {
-          // 当用户在官方 Plugins 页已关闭本插件时，保持 live-host 在线供页面哨兵监听恢复，但不再强制重复热挂载 UI
           if (!officialPluginEnabled) {
             if (needsBridge) {
               await ensureBridgeFn(live);
@@ -3735,9 +3659,6 @@ async function runWatchDaemon(options = {}) {
   };
 }
 
-/**
- * 停止正在运行的 watch 守护进程与 live-host 桥接进程 (node cli.js stop-watch)
- */
 async function stopWatchDaemon(options = {}) {
   const stateDir = options.stateDir || getStateDir();
   const inTestMode = process.env.AG_METER_TEST_MODE === '1'
@@ -3761,7 +3682,6 @@ async function stopWatchDaemon(options = {}) {
     if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
   } catch {}
 
-  // 同步清理 --persistent --path 模式保存在 targets/<targetKey>/guard.lock 的守护进程
   const stoppedTargetPids = [];
   try {
     const targetsDir = path.join(stateDir, 'targets');
@@ -4003,7 +3923,6 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
   try {
     meterVersion = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'package.json'), 'utf8')).version || null;
   } catch {}
-  // live 为免改盘热挂载入口，不调用 tryAutoRecoverBeforeLaunch 修改磁盘 app.asar
   const ensured = await ensureLiveWindowAvailable(customPath, cdpOptions, {
     autoLaunch: options.autoLaunch !== false,
     relaunch: Boolean(options.relaunch),
@@ -4121,11 +4040,6 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
   return { ...report, ...(runtimeI18nReport ? { runtimeI18n: runtimeI18nReport } : {}), action: ensured.action, port: ensured.port, backendVersion: reportBackendVersion, backendSource: reportBackendSource };
 }
 
-/**
- * 在线检查并执行热更新或持久化自更新：
- * - --check / --check-only 严格只读不下载安装
- * - 免改盘模式自动校验下载、暂存 live-runtime，并按需平滑热挂载 (--live) 或拉起新版守护 (--watch)
- */
 async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
   const { checkUpdateAsync, applyUpdateAsync } = require(resolveLibModule('meter-collector'));
   const checkFn = typeof options._checkUpdate === 'function' ? options._checkUpdate : checkUpdateAsync;
@@ -4327,13 +4241,6 @@ async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
   return finalOut;
 }
 
-/**
- * macOS Dock / Finder 单击启动并挂载入口：
- * 1. 确保免改盘常驻守护 `watch --persistent --live-only` 存活（未运行则后台拉起）；
- * 2. 若 Antigravity 已带 CDP（以及 --no-tun 场景下携带代理参数）运行则前置激活并补挂；
- * 3. 若 Antigravity 未运行则以干净环境拉起带 `--remote-debugging-port`（及已保存代理参数）的官方二进制；
- * 4. 若 Antigravity 正以无 CDP 状态运行且允许接管（非会话内部触发），优雅退出后以 CDP 重开并挂载。
- */
 async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = {}) {
   const stateDir = options.stateDir || getStateDir();
   const target = resolveAntigravityHostTarget(customPath, options);
@@ -4720,9 +4627,6 @@ function printUsage() {
   node cli.js autoguard:remove              卸载移除 Auto 智能审批并清理 Hook 脚本`);
 }
 
-/**
- * 严格解析 CLI 参数：遇到 --help / -h 或任何未知命令/未知参数时立即返回帮助状态与非 0 退出码，不回落至 install 写盘或热注入。
- */
 function parseCliArgs(args = []) {
   let cmd = null;
   let positionalExtraCount = 0;
@@ -4989,7 +4893,6 @@ async function main() {
     console.log(`     * 模型请求验证: 待通过真实在线会话验证 (分层标定，未发送请求前不宣称生效)`);
     console.log(`运行中窗口热挂载状态: ${manifest.liveInjected ? (backendAligned ? '已即时生效（无需重启）' : '界面已挂载但后台需重启对齐') : '将在下次启动 Antigravity 时自动生效'}`);
     if (!diskOnly) {
-      // 宿主/agy 更新会把内核换回官方原版：按已保存的意图补回中文标题等内核增强
       const { reapplySavedEnhanceIfDrifted } = require(resolveLibModule('host-recovery'));
       const enhRe = await reapplySavedEnhanceIfDrifted({ stateDir: resolvedStateDir || undefined });
       if (enhRe.reapplied) {
@@ -5321,7 +5224,6 @@ async function main() {
     const stateDirIdx = args.indexOf('--state-dir');
     const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
     const res = await restore({ path: customPath, force: isForce, allowIntegrityOverride: isForceMacAsar, ...(customStateDir ? { stateDir: customStateDir } : {}), ...cdpOptions });
-    // 卸载时同步移除常驻守护与登录自启（含 --path 命中当前受管目标），避免卸载后被常驻守护再次自动恢复
     const effectiveStateDir = customStateDir || getStateDir();
     let shouldDisableGlobalGuard = !customPath;
     if (customPath && res?.restored) {
@@ -6040,7 +5942,6 @@ async function main() {
     const pidArg = args.includes('--target-pid') ? Number(args[args.indexOf('--target-pid') + 1]) : process.ppid;
     const companionPidEnv = Number(process.env.AG_METER_COMPANION_PID || 0);
 
-    // 尝试非阻塞检查 stdin 是否传入了 JSON 数据 (例如 StatusLineData)，不使用同步阻塞 readFileSync(0)
     let stdinSessionId = null;
     let stdinModel = null;
     let stdinCwd = null;
@@ -6095,15 +5996,12 @@ async function main() {
     const scan = scanCliSessions({ stateDir: stateDirArg, agDir: agDirArg, agCliDir: cliDirArg });
     let currentSession = null;
 
-    // 1. 优先通过显式传入的 --session 绑定
     if (sessionArg) {
       currentSession = scan.sessions?.find(s => s.sessionId === sessionArg || s.shortId === sessionArg) || null;
     }
-    // 2. 其次通过 stdin 传入的 session_id 绑定
     if (!currentSession && stdinSessionId) {
       currentSession = scan.sessions?.find(s => s.sessionId === stdinSessionId) || null;
     }
-    // 3. 再次通过进程绑定注册表 (PPID / targetPid / companionPid) 查找
     if (!currentSession) {
       const pidList = [pidArg, companionPidEnv].filter(p => Number.isInteger(p) && p > 0);
       for (const p of pidList) {
@@ -6115,7 +6013,6 @@ async function main() {
       }
     }
 
-    // 4. 若 stdin 传来已绑定会话的最新模型（例如首轮尚未落盘 ledger 或刚切换模型），同步重算模型上限
     if (currentSession && stdinModel) {
       const budget = resolveCliModelContextBudget([stdinModel, currentSession.model, currentSession.modelLabel], {
         stateDir: stateDirArg,
@@ -6134,7 +6031,6 @@ async function main() {
       }
     }
 
-    // 5. 严格防串线约束：若绑定尚未建立，保持 currentSession = null，显示等待当前会话，不要借用其他会话数字
     const line = formatCliStatusLine(currentSession);
     process.stdout.write(line + '\n');
   } else if (cmd === 'install-cli' || (cmd === 'install' && isCliTarget)) {

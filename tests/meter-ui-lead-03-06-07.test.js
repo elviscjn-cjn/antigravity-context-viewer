@@ -24,9 +24,6 @@ const NEW_MODULE_PATHS = [
   'src/renderer/insights-and-views.js'
 ];
 
-/**
- * 轻量零依赖 DOM 模拟（支持 createElement/createElementNS、classList、style、attributes、events、selector 与 rect）
- */
 function createMockDom() {
   class MockClassList {
     constructor(el) {
@@ -226,7 +223,6 @@ function createMockDom() {
 
   function matchSingleSelector(el, sel) {
     if (!sel) return false;
-    // 简单支持 #id, .class, tag, [attr="val"], [attr*="val" i], 组合
     let rem = sel;
     const attrRe = /\[([^\]=*]+)(?:(\*?=)"([^"]+)"(?:\s+i)?)?\]/g;
     let m;
@@ -373,7 +369,6 @@ test('B1 03+07 右侧辅助区唯一布局入口「标签页／并排」与并�
   assert.equal(btnSplit.textContent, '并排');
   assert.equal(btnSwap.hidden, true, '标签页模式下互换按钮应隐藏');
 
-  // 1. 切入并排 -> 显示互换；互换仅改 CSS order 不重建浏览器
   btnSplit.click();
   assert.deepEqual(layoutChanges, ['split']);
   assert.equal(ctrl.getState().layoutMode, 'split');
@@ -383,14 +378,12 @@ test('B1 03+07 右侧辅助区唯一布局入口「标签页／并排」与并�
   assert.equal(ctrl.getState().paneOrder, 'browser-first');
   assert.deepEqual(calls.at(-1).cssOrder, { browser: 1, plugin: 2 });
 
-  // 2. 键盘 ArrowLeft 从并排切回标签页
   btnSplit.focus();
   btnSplit.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: btnSplit });
   assert.equal(ctrl.getState().layoutMode, 'tab');
   assert.equal(btnSwap.hidden, true);
   assert.equal(doc.activeElement, btnTab);
 
-  // 3. 纯状态机 dispatchAction 保留 browser/both 暂停恢复语义
   ctrl.dispatchAction('select-browser');
   assert.equal(ctrl.getState().mode, 'browser');
   assert.equal(pauseCount, 1);
@@ -401,7 +394,6 @@ test('B1 03+07 右侧辅助区唯一布局入口「标签页／并排」与并�
   assert.equal(ctrl.getState().mode, 'both');
   assert.equal(resumeCount, 1);
 
-  // 4. 切到原生 Review 时隐藏布局切换条
   ctrl.sync({ nativeViewKind: 'review' });
   assert.equal(topSlot.querySelector('#ag-aux-quick-switch-bar').hidden, true);
   ctrl.destroy();
@@ -467,7 +459,6 @@ test('右侧辅助面板原生页签栏与 Swarm/Browser/+ 菜单无损共存', 
   assert.equal(swarmContent.getAttribute('data-ag-aux-native-occluded'), null);
   assert.ok(strip.querySelector('#ag-context-meter-tab'), '应在原生 strip 中注入 ContextMeter 页签');
 
-  // 1. 点击 ContextMeter 原生页签 -> 激活 ContextMeter，Swarm 仅非破坏性遮罩（严禁 display:none / 销毁），strip 完好无损
   strip.querySelector('#ag-context-meter-tab').click();
   assert.equal(nativeCtrl.getState().active, true);
   assert.equal(pluginHost.hidden, false);
@@ -476,14 +467,12 @@ test('右侧辅助面板原生页签栏与 Swarm/Browser/+ 菜单无损共存', 
   assert.equal(strip.hidden, false, '严禁隐藏宿主顶部标签栏');
   assert.equal(strip.getAttribute('data-ag-cm-tab-active'), 'true');
 
-  // 2. 点击 Swarm 原生页签 -> ContextMeter 立即退场，Swarm 完好恢复
   swarmBtn.click();
   assert.equal(nativeCtrl.getState().active, false);
   assert.equal(pluginHost.hidden, true);
   assert.equal(swarmContent.getAttribute('data-ag-aux-native-occluded'), null);
   assert.equal(strip.getAttribute('data-ag-cm-tab-active'), null);
 
-  // 3. 关闭 ContextMeter 页签后，从 SidePanelV2 `+` 新建标签页卡片重新打开
   strip.querySelector('[data-ag-aux-native-tab-close="true"]').click();
   assert.equal(nativeCtrl.getState().tabOpen, false);
   const newTabView = doc.createElement('div');
@@ -502,7 +491,6 @@ test('右侧辅助面板原生页签栏与 Swarm/Browser/+ 菜单无损共存', 
   assert.equal(nativeCtrl.getState().active, true);
   assert.equal(pluginHost.hidden, false);
 
-  // 4. Classic `+` 下拉菜单入口打开验证
   nativeCtrl.deactivate('reset', { closeTab: true });
   const classicMenu = doc.createElement('div');
   const openFileItem = doc.createElement('button');
@@ -515,7 +503,6 @@ test('右侧辅助面板原生页签栏与 Swarm/Browser/+ 菜单无损共存', 
   plusMenuItem.click();
   assert.equal(nativeCtrl.getState().active, true);
 
-  // 5. 切回 Browser 原生页签 -> ContextMeter 退场
   browserBtn.click();
   assert.equal(nativeCtrl.getState().active, false);
   assert.equal(pluginHost.hidden, true);
@@ -576,7 +563,6 @@ test('右侧 Swarm / Browser / ContextMeter 原生页签共存与 + 菜单打开
     onActiveChange: (isActive, meta) => activeEvents.push({ isActive, reason: meta.reason })
   });
 
-  // 1. 探测真实宿主 DOM 并挂载 ContextMeter 原生页签与正文节点（不插入中间列，保持宿主宽度）
   const syncRes = nativeCtrl.sync(scope, pluginHost);
   assert.equal(syncRes.supported, true);
   assert.equal(syncRes.hasSwarmTab, true);
@@ -592,7 +578,6 @@ test('右侧 Swarm / Browser / ContextMeter 原生页签共存与 + 菜单打开
   assert.ok(cmTabWrap && cmTabBtn);
   assert.equal(cmTabWrap.nextSibling, plusBtn, 'ContextMeter 页签应紧邻 + 触发按钮之前挂载');
 
-  // 2. 点击 ContextMeter 页签：仅在 body 内非破坏性遮罩 Swarm / Browser（绝不使用 display:none 冲白 Swarm）
   cmTabBtn.click();
   assert.equal(nativeCtrl.getState().active, true);
   assert.equal(strip.getAttribute('data-ag-cm-tab-active'), 'true');
@@ -602,7 +587,6 @@ test('右侧 Swarm / Browser / ContextMeter 原生页签共存与 + 菜单打开
   assert.equal(swarmView.style.display || '', '', '严禁对 Swarm 节点设置 display:none');
   assert.equal(swarmView.parentElement, body, 'Swarm 渲染树完整保留在原位');
 
-  // 3. 点击原生 Swarm 页签：ContextMeter 立即退场，Swarm 无损还原
   swarmTabBtn.click();
   assert.equal(nativeCtrl.getState().active, false);
   assert.equal(strip.getAttribute('data-ag-cm-tab-active'), null);
@@ -610,7 +594,6 @@ test('右侧 Swarm / Browser / ContextMeter 原生页签共存与 + 菜单打开
   assert.equal(swarmView.getAttribute('data-ag-aux-native-occluded'), null);
   assert.equal(browserView.getAttribute('data-ag-aux-native-occluded'), null);
 
-  // 4. 关闭 ContextMeter 页签后，从 Classic `+` 下拉菜单重新打开并激活
   cmTabBtn.click();
   strip.querySelector('[data-ag-aux-native-tab-close="true"]').click();
   assert.equal(nativeCtrl.getState().tabOpen, false);
@@ -643,7 +626,6 @@ test('B2 03 悬浮圆球模态层退场（附件预览/Settings）、拖动起�
 
   let persistedAnchors = [];
   let radialClosedCount = 0;
-  // 模拟：用户原始锚点在 (1200, 720)，但避让右侧辅助栏后实际显示在 (780, 560)
   const ctrl = orbPositioning.createOrbPositioningController({
     document: doc,
     window: win,
@@ -658,18 +640,15 @@ test('B2 03 悬浮圆球模态层退场（附件预览/Settings）、拖动起�
   assert.deepEqual(ctrl.getState().displayPos, { x: 780, y: 560 });
   orb.setRect({ left: 780, top: 560, width: 46, height: 46 });
 
-  // 1. 拖动从实际可见坐标 (780, 560) 起步，首帧只偏移 delta，绝不跳向旧锚点 (1200, 720)
   orb.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 800, clientY: 580 });
   win.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 810, clientY: 590 });
   assert.deepEqual(ctrl.getState().displayPos, { x: 790, y: 570 }, '首帧必须紧跟当前可见位置，禁止跳变');
 
-  // 2. Esc 取消拖动：回到拖前显示位置 (780, 560)，且绝不覆写用户保存锚点 (1200, 720)
   win.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.deepEqual(ctrl.getState().displayPos, { x: 780, y: 560 });
   assert.deepEqual(ctrl.getState().userAnchor, { x: 1200, y: 720 });
   assert.equal(persistedAnchors.length, 0);
 
-  // 3. 附件预览遮罩出现：圆球与径向菜单立即退场；关闭后按同一显示位原位恢复
   const previewModal = doc.createElement('div');
   previewModal.setAttribute('data-testid', 'attachment-preview-modal');
   previewModal.setRect({ left: 100, top: 60, width: 900, height: 640 });
@@ -688,7 +667,6 @@ test('B2 03 悬浮圆球模态层退场（附件预览/Settings）、拖动起�
   assert.equal(restoredRes.restoredPreModal, true);
   assert.deepEqual(restoredRes.displayPos, { x: 780, y: 560 });
 
-  // 4. 合法拖放落点并持久化一次；随后点击抑制不误开径向菜单
   let clicked = 0;
   orb.setRect({ left: 780, top: 560, width: 46, height: 46 });
   orb.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 2, clientX: 800, clientY: 580 });
@@ -697,7 +675,6 @@ test('B2 03 悬浮圆球模态层退场（附件预览/Settings）、拖动起�
   assert.deepEqual(ctrl.getState().userAnchor, { x: 680, y: 480 });
   assert.equal(persistedAnchors.length, 1);
 
-  // 5. 视口与阻挡物未变时，自动刷新绝不跳位或回弹
   const noBounce = ctrl.syncVisibilityAndPosition();
   assert.equal(noBounce.skippedUnchanged, true);
   assert.deepEqual(noBounce.displayPos, { x: 680, y: 480 });
@@ -767,7 +744,6 @@ test('B4 07 实时请求表紧凑排序下拉：默认时间最新优先、键�
   assert.equal(trigger.querySelector('.ag-req-sort-label').textContent, '时间 · 最新优先');
   assert.equal(menu.hidden, true);
 
-  // 键盘打开 -> End 跳到 speed_desc -> Enter 选中并聚焦回 trigger
   trigger.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   assert.equal(menu.hidden, false);
   trigger.dispatchEvent({ type: 'keydown', key: 'End' });
@@ -777,12 +753,11 @@ test('B4 07 实时请求表紧凑排序下拉：默认时间最新优先、键�
   assert.deepEqual(selectedLog, ['speed_desc']);
   assert.equal(doc.activeElement, trigger);
 
-  // 端到端速度排序：进行中置顶、按未舍入端到端速度排序、绝不拿短流式峰值兜底、无效样本置后
   const records = [
-    { id: 'r-short-burst', outputTokens: 863, totalDurationSec: 25.0, streamingTps: 6768.6, timestampMs: 1000 }, // e2e = 34.52
-    { id: 'r-no-output', outputTokens: 0, totalDurationSec: 10.0, streamingTps: 999, timestampMs: 4000 }, // invalid
-    { id: 'r-fast-e2e', outputTokens: 1000, totalDurationSec: 12.5, timestampMs: 2000 }, // e2e = 80.0
-    { id: 'r-streaming-live', status: 'streaming', outputTokens: 10, timestampMs: 5000 } // in-flight pinned first
+    { id: 'r-short-burst', outputTokens: 863, totalDurationSec: 25.0, streamingTps: 6768.6, timestampMs: 1000 },
+    { id: 'r-no-output', outputTokens: 0, totalDurationSec: 10.0, streamingTps: 999, timestampMs: 4000 },
+    { id: 'r-fast-e2e', outputTokens: 1000, totalDurationSec: 12.5, timestampMs: 2000 },
+    { id: 'r-streaming-live', status: 'streaming', outputTokens: 10, timestampMs: 5000 }
   ];
   const sorted = reqSortDropdown.sortRequestRecords(records, 'speed_desc');
   assert.deepEqual(sorted.map(r => r.id), ['r-streaming-live', 'r-fast-e2e', 'r-short-burst', 'r-no-output']);
@@ -791,22 +766,18 @@ test('B4 07 实时请求表紧凑排序下拉：默认时间最新优先、键�
 
 test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2D Swap 与 8 向缩宽/防上沿黑洞', () => {
   const { doc } = createMockDom();
-  // 1. 中性圆角胶囊 CSS 无下划线、无 scale 变形
   assert.equal(/transform\s*:\s*scale/i.test(presetBoardUpgrades.PRESET_UPGRADE_CSS), false);
   assert.match(presetBoardUpgrades.PRESET_UPGRADE_CSS, /text-decoration:\s*none\s*!important/);
 
-  // 2. 逐项删除全部 5 个内置预设至 0，重载归一化绝不复活
   let layout = { presetId: 'speed_cost', presetOrder: [...presetBoardUpgrades.BUILTIN_PRESET_IDS], customPresets: [] };
   const d1 = presetBoardUpgrades.deletePresetFromCatalog(layout, 'speed_cost');
   assert.equal(d1.changed, true);
   assert.equal(d1.nextActiveId, 'collab', '删掉 speed_cost 后选中相邻项 collab');
   assert.ok(d1.nextLayout.deletedPresetIds.includes('speed_cost'));
 
-  // 模拟重绘/重载归一化：speed_cost 绝不复活
   const reloaded = presetBoardUpgrades.normalizePresetCatalog(d1.nextLayout);
   assert.equal(reloaded.order.includes('speed_cost'), false);
 
-  // 继续删光剩余 4 个内置预设
   layout = d1.nextLayout;
   for (const id of ['collab', 'debug', 'minimal', 'cockpit']) {
     layout = presetBoardUpgrades.deletePresetFromCatalog(layout, id).nextLayout;
@@ -816,7 +787,6 @@ test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2
   assert.deepEqual(zeroState.order, []);
   assert.equal(zeroState.activeId, null);
 
-  // 验证操作条把 ctx-mini-link-btn 统一为 ctx-action-pill 且允许内置预设显示删除按钮
   const actionWrap = doc.createElement('div');
   for (const act of ['overwrite', 'rename', 'delete']) {
     const b = doc.createElement('button');
@@ -833,7 +803,6 @@ test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2
   assert.equal(delBtn.classList.contains('ctx-action-pill--danger-hover'), true);
   assert.equal(delBtn.hidden, false);
 
-  // 3. 2D Swap 硬参数验证：11px / 140ms / 250ms / 200ms / 160ms，且 0 倾角、0 拉伸、无 jelly
   const p = presetBoardUpgrades.PRESET_SWAP_PARAMS;
   assert.equal(p.dragThresholdPx, 5);
   assert.equal(p.longPressMs, 140);
@@ -846,7 +815,6 @@ test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2
   assert.equal(p.maxStretch, 0);
   assert.equal(p.jellySettle, false);
 
-  // 非相邻交换只换 origin 与 target，中间项保持原位，末尾 add 按钮永不命中
   const swapped = presetBoardUpgrades.computeDirectSwapOrder(['a', 'b', 'c', 'd'], 0, 3);
   assert.deepEqual(swapped, ['d', 'b', 'c', 'a']);
   const hitAdd = presetBoardUpgrades.hitTestFrozenHomeSlots(
@@ -855,7 +823,6 @@ test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2
   );
   assert.equal(hitAdd, -1);
 
-  // 4. 8 向自由缩放：单列窄栏右上角可连续缩宽，上沿向下拉绝不在上方撕出黑洞
   const topRightRes = presetBoardUpgrades.resolveFreeResizeGeometry(
     { startX: 400, startY: 100, startW: 400, startH: 300, gridW: 400, gridLeft: 0, gridTop: 20, fromLeft: false, fromTop: true, resizeAxis: 'both', singleColumn: true },
     { x: 280, y: 160 }
@@ -865,7 +832,6 @@ test('B5 06 预设全项删除至 0 不复活、中性圆角胶囊、无倾角 2
   assert.equal(topRightRes.topGapCreatedPx, 0, '上沿向下缩放不得在卡片上方撕开黑洞');
   assert.equal(topRightRes.lockOuterPanelHeight, true);
 
-  // 5. 四卡同行预算
   const wide4 = presetBoardUpgrades.computeFourCardRowBudget(960, 10);
   assert.equal(wide4.canFitFour, true);
   assert.equal(wide4.fourCardWidths.reduce((a, b) => a + b, 0) + 30, 960);
@@ -889,7 +855,6 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   });
   const rootEl = mtb.mount(host);
 
-  // 1. 默认 5 槽位原位折叠（submenu），5 个直接槽位：额度环、上下文环、状态组、统计组、CLI
   assert.equal(rootEl.getAttribute('data-layout'), 'submenu');
   assert.equal(rootEl.getAttribute('data-label-size'), 'sm');
   assert.equal(rootEl.getAttribute('data-speed-multiplier'), '1');
@@ -901,12 +866,10 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.ok(host.querySelector('#ag-v2-mtb-group-stats'));
   assert.ok(host.querySelector('#ag-v2-mtb-slot-cli'));
 
-  // 2. 59 秒 -> 01:00 边界格式
   assert.equal(morphIndicatorToolbar.formatTtftElapsedSeconds(59), '59');
   assert.equal(morphIndicatorToolbar.formatTtftElapsedSeconds(60), '01:00');
   assert.equal(morphIndicatorToolbar.formatTtftElapsedSeconds(130), '02:10');
 
-  // 3. 真实快照渲染（含真实 0% 缓存、10.1% 精度保护与 reducedMotion 同步）
   const r1 = mtb.render({
     scopeKey: 'acctA::sess1',
     quota5h: { remainingFraction: 0.101 },
@@ -928,13 +891,11 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.equal(r1.speedText, '0 tok/s');
   assert.equal(rootEl.getAttribute('data-compact'), 'true', '窄栏应自动切换紧凑模式');
 
-  // 4. 切会话后旧作用域的迟到异步回包被拒绝
   mtb.setActiveScope('acctA::sess2');
   const staleRes = mtb.render({ scopeKey: 'acctA::sess1', tps: 999 });
   assert.equal(staleRes.applied, false);
   assert.equal(staleRes.reason, 'stale-scope');
 
-  // 5. 状态组原位展开 -> 选「生成速度」触发回调并保持当前图标 -> 快切统计组取消前次收起且互斥展开
   const ttftGroup = host.querySelector('#ag-v2-mtb-group-ttft');
   const statsGroup = host.querySelector('#ag-v2-mtb-group-stats');
   assert.equal(ttftGroup.getAttribute('data-open'), 'false');
@@ -944,24 +905,20 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.equal(ttftGroup.getAttribute('data-open'), 'true');
   assert.equal(statsGroup.getAttribute('data-open'), 'false');
 
-  // 选中生成速度：触发回调、切换代表项并挂起短促收起定时器
   host.querySelector('#ag-v2-mtb-tool-tok-speed').click();
   assert.equal(mtb.getState().activeTools.ttftGroup, 'tok-speed');
   assert.ok(actions.includes('tok-speed'));
 
-  // 在状态组尚未收起前快切统计组：立即取消前次收起定时器并互斥展开统计组
   host.querySelector('#ag-v2-mtb-tool-stats-bars').click();
   assert.equal(ttftGroup.getAttribute('data-open'), 'false');
   assert.equal(statsGroup.getAttribute('data-open'), 'true');
 
-  // 开启 reducedMotion 后选中统计组子项「构成图」立即自动收起并保留构成图代表项
   mtb.render({ scopeKey: 'acctA::sess2', reducedMotion: true });
   host.querySelector('#ag-v2-mtb-tool-stats-donut').click();
   assert.equal(mtb.getState().activeTools.statsGroup, 'stats-donut');
   assert.equal(statsGroup.getAttribute('data-open'), 'false');
   assert.ok(actions.includes('stats-donut'));
 
-  // 6. 关闭按钮 / Esc / 点击外部均收起展开组
   host.querySelector('#ag-v2-mtb-tool-stats-donut').click();
   assert.equal(statsGroup.getAttribute('data-open'), 'true');
   host.querySelector('#ag-v2-mtb-close-stats').click();
@@ -977,7 +934,6 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   doc.dispatchEvent({ type: 'pointerdown', target: doc.body, composedPath: () => [doc.body] });
   assert.equal(ttftGroup.getAttribute('data-open'), 'false');
 
-  // 7. Issue #107 额度圆环：左键切 5H/7D、Alt+左键开大面板、右键开大面板并抑制宿主复制菜单、其他图标右键不误触发
   const quotaSlot = host.querySelector('#ag-v2-mtb-slot-ring-primary');
   quotaSlot.dispatchEvent({ type: 'click', target: quotaSlot, detail: 1, altKey: false });
   assert.equal(quotaCycles.length, 1);
@@ -998,7 +954,6 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.equal(Boolean(cliCtxEv.defaultPrevented), false, '非额度图标右键不得被劫持或误切主题');
   assert.equal(quotaPanels.length, 2);
 
-  // 8. 切到单 Browser / 原生 Swarm 时（auxViewerVisible: false）工具栏退场并收起展开组
   host.querySelector('#ag-v2-mtb-tool-tok-speed').click();
   assert.equal(ttftGroup.getAttribute('data-open'), 'true');
   const hideRes = mtb.render({ scopeKey: 'acctA::sess2', auxViewerVisible: false });
@@ -1006,7 +961,6 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.equal(rootEl.hidden, true);
   assert.equal(ttftGroup.getAttribute('data-open'), 'false');
 
-  // 9. 第一层底栏五项常驻 & 剥离 +N 徽标 + 大写 5H/7D
   const csb = doc.createElement('div');
   const more = doc.createElement('span');
   more.id = 'csb-quota-more';
@@ -1040,7 +994,6 @@ test('B6 07 右上角 5 槽位原位折叠工具栏 + #107 额度圆环交互 + 
   assert.equal(five.hasQuotaMoreBadge, false);
   assert.equal(five.hasSecondStatusLine, false);
 
-  // 10. 第二层单任务额度尾标对接 @data-lead #9 契约
   const footerLine = morphIndicatorToolbar.formatTurnFooterCompactLine({
     inputTokens: 24800,
     outputTokens: 6200,
@@ -1096,7 +1049,6 @@ test('B8 07 下一句预测内联几何对齐与六色对比度试验', () => {
   assert.equal(ghost.style.fontSize, '14px');
   assert.equal(ghost.style.lineHeight, '21px');
 
-  // 六色开关与 #252525 背景对比度验证
   const dbg = nextPromptAlignment.createNextPromptColorDebugController({ ghostEl: ghost, backgroundHex: '#252525' });
   const reports = dbg.getAllSwatchReports();
   assert.equal(reports.length, 6);
@@ -1113,7 +1065,6 @@ test('B8 07 下一句预测内联几何对齐与六色对比度试验', () => {
 test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位小机器人编排可视化', () => {
   const { doc } = createMockDom();
 
-  // 1. 左栏 Customizations 与 Projects 之间锚点定位
   const sidebar = doc.createElement('nav');
   const btnCust = doc.createElement('button');
   btnCust.textContent = 'Customizations';
@@ -1125,7 +1076,6 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   assert.equal(anchor.parent, sidebar);
   assert.equal(anchor.insertBefore, btnProj);
 
-  // 2. 全页洞察路由与筛选：打开零网络请求，返回保留会话状态
   const pageCtrl = insightsAndViews.createContextInsightsPageController({ lang: 'zh-CN' });
   const opened = pageCtrl.openPage({ sessionId: 's1', scrollTop: 320, draft: 'hello' });
   assert.equal(opened.active, true);
@@ -1140,7 +1090,6 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   const closed = pageCtrl.closePage();
   assert.equal(closed.restoredConversation.draft, 'hello');
 
-  // 3. 会话四视角（对话/轨迹/上下文/编队）按 pane 隔离并保留草稿
   const viewCtrl = insightsAndViews.createSessionFourViewsController({ document: doc, lang: 'zh-CN' });
   const tabHost = doc.createElement('div');
   doc.body.appendChild(tabHost);
@@ -1152,7 +1101,6 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   const back = viewCtrl.switchView('pane-left', 'chat');
   assert.equal(back.restoredChatState.draft, 'wip');
 
-  // 4. Orchestrator 两位小机器人：纯配置态无高亮无动画 -> 真实交接态带方向与任务卡 -> 点展开并定位轨迹
   const orchHost = doc.createElement('div');
   doc.body.appendChild(orchHost);
   const located = [];
@@ -1163,14 +1111,12 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   });
   const card = orch.mount(orchHost);
 
-  // 4a. 仅配置态：零活动高亮、零箭头、显示「运行分工未记录」
   const cfgNorm = orch.render({ plannerModel: 'Gemini 4 Argon', executorModel: 'Gemini 4 Neon', events: [] });
   assert.equal(cfgNorm.hasRuntimeEvidence, false);
   assert.equal(cfgNorm.actionText, '运行分工未记录');
   assert.equal(card.querySelectorAll('.ag-orch-track').length, 0);
   assert.equal(card.querySelector('[data-orch-role="planner"]').getAttribute('data-active'), 'false');
 
-  // 4b. 真实交接事件（含重复 eventId 去重 + 同时忙碌重叠态）
   const liveNorm = orch.render({
     plannerModel: 'Gemini 4 Argon',
     executorModel: 'Gemini 4 Neon',
@@ -1189,14 +1135,12 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   assert.equal(liveNorm.events.length, 2);
   assert.ok(card.querySelector('.ag-orch-task-chip.is-sliding-right'));
 
-  // 点击交接区展开时间线并定位到轨迹
   card.querySelector('[data-orch-handoff="true"]').click();
   const locateBtn = card.querySelector('.ag-orch-locate-btn');
   assert.ok(locateBtn);
   locateBtn.click();
   assert.deepEqual(located, ['tr-1']);
 
-  // 减弱动效与窄栏上下排列
   orch.render({ plannerModel: 'Gemini 4 Argon', executorModel: 'Gemini 4 Neon', reducedMotion: true, containerWidth: 300, events: liveNorm.events });
   assert.equal(card.getAttribute('data-reduced-motion'), 'true');
   assert.equal(card.getAttribute('data-stacked'), 'true');
@@ -1262,7 +1206,6 @@ test('标签页形态关闭 ContextMeter × 时区分是否仍有其他宿主原
     return { doc, scope, strip, body, pluginHost };
   };
 
-  // 场景 A：存在宿主原生 Browser 页签时关闭 ContextMeter ×，应保留侧栏并回到原生页签
   const fA = buildFixture([{ id: 'browser-tab-1', label: 'Browser', active: true }]);
   const eventsA = [];
   const ctrlA = auxQuickSwitch.createNativeAuxTabCoexistenceController({
@@ -1281,7 +1224,6 @@ test('标签页形态关闭 ContextMeter × 时区分是否仍有其他宿主原
   assert.equal(closeEvA.meta.nativeTabCount >= 1, true);
   ctrlA.destroy();
 
-  // 场景 B：无其他宿主原生标签页时关闭 ContextMeter ×，应上报 hasOtherNativeTabs: false 联动收起侧栏
   const fB = buildFixture([]);
   const eventsB = [];
   const ctrlB = auxQuickSwitch.createNativeAuxTabCoexistenceController({

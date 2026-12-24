@@ -277,13 +277,11 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
 
     await waitFor(cdp, `Boolean(document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page')?.shadowRoot)`);
 
-    // 校验 E 第 12 项启停门禁已注册完整 6 组模块（含 B/C/D/F）
     const gateModules = await cdp.evaluate(`(window.__AGContextMeter?.getPluginGate?.()?.listModules?.() || []).map(m => m.id)`);
     for (const reqId of ['core-host-ui', 'host-settings', 'sidebar-and-topbar-widgets', 'plan-page-redesign', 'insights-and-views', 'visual-fx-and-prediction']) {
       assert.ok(gateModules.includes(reqId), `启停门禁缺少模块: ${reqId} (实际: ${JSON.stringify(gateModules)})`);
     }
 
-    // 1. 真实鼠标点击 Context Viewer 导航项 -> 进入外观与语言子页
     await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-nav')`);
     await waitFor(cdp, `!document.getElementById('ag-cm-host-settings-page').hidden`);
     await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-flat-tab-visual')`);
@@ -291,7 +289,6 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
 
     const srExpr = `document.getElementById('ag-cm-host-settings-page').shadowRoot`;
 
-    // 2. 验证 4 个改名色板文案准确且可真实点击切换
     const palLabels = await cdp.evaluate(`(() => {
       const sr = ${srExpr};
       return {
@@ -303,7 +300,6 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     })()`);
     assert.deepEqual(palLabels, { google: 'Google', claude: 'CC', gpt: 'Codex', deepseek: 'Harness' });
 
-    // 1.5 先开启打字预测光效总开关（#161 默认关闭）再测子控件交互
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-sw-enabled')`);
     await waitFor(cdp, `window.__AGContextMeter.typingPredictionFx.getConfig().enabled === true`);
 
@@ -315,7 +311,6 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     assert.equal(afterPal.active, true);
     assert.equal(afterPal.cfg.palette, 'deepseek');
 
-    // 3. 切换打字预测光束触发模式 + 展开高级抽屉 + 真实拖动滑块 + 重置 + 收起
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-trigger-prediction-only')`);
     assert.equal(await cdp.evaluate(`window.__AGContextMeter.typingPredictionFx.getConfig().triggerMode`), 'prediction-only');
 
@@ -335,16 +330,13 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
 
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-btn-reset')`);
     assert.equal(await cdp.evaluate(`window.__AGContextMeter.typingPredictionFx.getConfig().beamRange`), 250);
-    // 重置后会回到默认关闭态，重新开启以便继续验证调色板持久化
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-sw-enabled')`);
     await waitFor(cdp, `window.__AGContextMeter.typingPredictionFx.getConfig().enabled === true`);
 
-    // 重新切回 Harness 供刷新后持久化验收
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-pal-deepseek')`);
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-toggle-advanced')`);
     assert.equal(await cdp.evaluate(`getComputedStyle(${srExpr}.getElementById('ag-tfx-advanced-body')).display`), 'none');
 
-    // 4. 动态光学背景：默认关闭时彩色 Logo 独立保持可用、从属子控件锁死折叠 -> 点击总开关打开解锁 -> 切子开关/分段 -> 展开抽屉拖滑块 -> 重置保留开启
     assert.equal(await cdp.evaluate(`${srExpr}.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled`), false);
     assert.equal(await cdp.evaluate(`${srExpr}.getElementById('ag-dbg-scope-full').disabled`), true);
     await clickCenter(cdp, `${srExpr}.getElementById('ag-dbg-sw-dynamicBgEnabled')`);
@@ -378,7 +370,6 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     assert.equal(afterDbgReset.dynamicBgEnabled, true, '恢复默认光学参数必须保持总开关开启');
     assert.equal(afterDbgReset.dynamicBgIntensity, 1.0);
 
-    // 等 250ms 让防抖 saveSettings 落盘并刷新页面验证持久化
     await new Promise((r) => setTimeout(r, 260));
     await cdp.send('Page.reload', {});
     await waitFor(cdp, `Boolean(document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page')?.shadowRoot)`);

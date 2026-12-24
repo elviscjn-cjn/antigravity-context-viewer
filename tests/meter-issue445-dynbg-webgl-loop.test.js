@@ -461,7 +461,6 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
   });
   env.win.getComputedStyle = mockComputedStyle;
 
-  // 构造欢迎页：带启发式匹配的 72x72 SVG（无 data-testid="welcome-logo"，切旧会话瞬间暂留在舞台）
   const stage = env.doc.createElement('div');
   stage.setAttribute('data-testid', 'conversation-view');
   const logoWrap = env.doc.createElement('div');
@@ -477,7 +476,6 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
   stage.appendChild(editor);
   env.doc.body.appendChild(stage);
 
-  // 加载真实 colors.js 并把 syncHostSettingsThemeAttrs 接到真实 dynamicBgCtrl.notifyThemeChange()
   const colorsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
   const meterHost = env.doc.createElement('div');
   meterHost.id = 'ag-context-meter';
@@ -537,7 +535,6 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
   });
   sb.window.matchMedia = () => ({ matches: currentBgHex === '#181818', addEventListener: () => {}, removeEventListener: () => {} });
   vm.runInContext(colorsSrc, sb);
-  // 替换真实 syncNativeOverlayTheme 计数包装（colors.js 内定义了该函数）
   vm.runInContext(`
     const __origSyncNativeOverlayTheme = syncNativeOverlayTheme;
     syncNativeOverlayTheme = function() {
@@ -561,7 +558,6 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
     getMainStageEl: () => stage
   });
 
-  // 1. 欢迎页启动：挂载 1 个 WebGL Canvas、加上 ag-dynbg-active、替换启发式原 Logo 为彩色 Logo
   dynBgCtrl.start();
   await new Promise((r) => setTimeout(r, 0));
   env.flushMutationObservers();
@@ -575,14 +571,12 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
   assert.equal(notifyThemeCalls, 0, 'ag-dynbg-* 类添加绝不得回调 dynamicBgCtrl.notifyThemeChange');
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // 2. 空欢迎页即使移除 composer 且原 SVG 已 display:none (0x0)，重复 syncTargets/notifyThemeChange 仍稳定为 entrance
   editor.remove();
   dynBgCtrl.syncTargets();
   dynBgCtrl.notifyThemeChange();
   assert.equal(dynBgCtrl.getMetrics().activeState, 'entrance', '彩色 Logo 已替换态下不得因原 SVG 0x0 翻转为 done');
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // 3. 点击左侧栏旧会话（route 变为非空 /c/old-session-445，且首帧消息气泡尚未渲染、启发式 SVG 尚在 DOM 中）
   dynBgCtrl.updateHostSignal({
     route: '/c/old-session-445',
     phase: 'idle',
@@ -602,7 +596,6 @@ test('Issue #445: 启用动态光学背景(themeMode=auto, colorLogo=true)从欢
   assert.equal(env.getStats().webglLostExtCount, 1, '卸载画布时必须显式调用 WEBGL_lose_context.loseContext() 释放槽位');
   assert.equal(env.getStats().activeWebglCount, 0, '释放后活跃 WebGL 上下文数必须归零');
 
-  // 4. 真实宿主切换主题（dark -> light）：themeObserver 必须仍然正常触发并通知 dynamicBgCtrl，且空闲旧会话不误重建画布
   currentBgHex = '#ffffff';
   currentFgHex = '#18181b';
   rootEl.classList.remove('dark');
@@ -665,16 +658,13 @@ test('Issue #445: applyTheme 无真实变化时跳过冗余 fanout，变化或 f
   const afterInitSync = syncSettingsCount;
   assert.ok(afterInitSync >= 1, '首次 applyTheme 必须完成初始化扇出');
 
-  // 重复调用无变化的 applyTheme -> 0 次冗余 fanout
   vm.runInContext('applyTheme(); applyTheme(); applyTheme();', sb);
   assert.equal(sb.__fanoutCalls, 0, '主题与表面 token 未变时不得重复触发 fanoutThemeToAllSurfaces');
   assert.equal(syncSettingsCount, afterInitSync, '主题与表面 token 未变时不得重复触发 syncHostSettingsThemeAttrs');
 
-  // 显式 forceFanout: true -> 正常扇出 1 次
   vm.runInContext('applyTheme({ forceFanout: true });', sb);
   assert.equal(sb.__fanoutCalls, 1);
 
-  // 同明暗下宿主换底色（surfaceSync.changed === true）-> 正常扇出 1 次
   bg = '#242933';
   vm.runInContext('applyTheme();', sb);
   assert.equal(sb.__fanoutCalls, 2, '宿主表面底色变化时必须触发 fanoutThemeToAllSurfaces');
@@ -711,14 +701,12 @@ test('Issue #445: 活跃画布内同主题重复 notifyThemeChange 与切主题�
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // 同明暗下高频调用 notifyThemeChange 50 次 -> 0 次重建、0 次释放
   for (let i = 0; i < 50; i += 1) {
     ctrl.notifyThemeChange();
   }
   assert.equal(env.getStats().webglCreatedCount, 1);
   assert.equal(env.getStats().webglLostExtCount, 0);
 
-  // 真实切换浅色 -> 原地平滑过渡，不销毁重建 WebGL
   isLight = true;
   ctrl.notifyThemeChange();
   assert.equal(ctrl.getMetrics().isLightTheme, true);
@@ -726,19 +714,16 @@ test('Issue #445: 活跃画布内同主题重复 notifyThemeChange 与切主题�
   assert.equal(env.getStats().webglCreatedCount, 1, '切换主题时不得销毁重建 Canvas/WebGL');
   assert.equal(env.getStats().webglLostExtCount, 0);
 
-  // 根路由 '/' 仍识别为空欢迎页，同步重入不崩溃
   reenterOnThemeRead = true;
   ctrl.updateHostSignal({ route: '/', phase: 'idle', isGenerating: false });
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // WebGL context lost -> restored 复用同一 canvas 不应把即将复用的上下文再次 loseContext
   const lostBeforeRestore = env.getStats().webglLostExtCount;
   assert.equal(ctrl.simulateContextLostForTest(), '2d');
   assert.equal(ctrl.simulateContextRestoredForTest(), 'webgl');
   assert.equal(env.getStats().webglLostExtCount, lostBeforeRestore, '同 canvas restore/init 不得误调用 WEBGL_lose_context');
 
-  // 释放时必须调用 WEBGL_lose_context 且先解绑监听避免把已销毁对象误判为 contextLost
   ctrl.dispose();
   assert.equal(env.getStats().webglLostExtCount, lostBeforeRestore + 1, 'dispose 必须调用 WEBGL_lose_context.loseContext()');
 });
@@ -780,7 +765,6 @@ test('Issue #445: 活跃静置画布下同极性/跨极性切自定义主题底�
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), true);
 
-  // 推进虚拟时钟让开场点阵收敛至静置态（entranceSettled === true）
   for (let i = 0; i < 160; i += 1) {
     env.stepRaf(30);
   }
@@ -789,7 +773,6 @@ test('Issue #445: 活跃静置画布下同极性/跨极性切自定义主题底�
   const framesBeforeSamePolaritySwitch = ctrl.getMetrics().frameCount;
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // 1. ag-dynbg-active 激活且静置态下，同极性深色换自定义底色（#141415 -> #242933）
   rootBgVar = '#242933';
   ctrl.notifyThemeChange();
   assert.equal(ctrl.getMetrics().hostBaseHex, '#242933', 'ag-dynbg-active 激活时 notifyThemeChange 必须从 :root 变量重采宿主新底色');
@@ -797,7 +780,6 @@ test('Issue #445: 活跃静置画布下同极性/跨极性切自定义主题底�
   assert.equal(env.getStats().webglCreatedCount, 1, '同极性底色更新不得重建 WebGL 上下文');
   assert.equal(env.getStats().webglLostExtCount, 0);
 
-  // 2. 暗色 -> 暖浅色主题（#f5f2eb）：同时采到新浅色底色且不重建 WebGL
   isLight = true;
   rootBgVar = 'rgb(245 242 235)';
   ctrl.notifyThemeChange();
@@ -805,13 +787,11 @@ test('Issue #445: 活跃静置画布下同极性/跨极性切自定义主题底�
   assert.equal(ctrl.getMetrics().hostLightBaseHex, '#f5f2eb', '跨极性切换必须采集新极性真实底色（含现代 rgb 空格语法）');
   assert.equal(env.getStats().webglCreatedCount, 1);
 
-  // 3. 带 query/hash 的欢迎根路由与 default 仍判定为空欢迎页
   ctrl.updateHostSignal({ route: '/?from=launcher', phase: 'idle', isGenerating: false });
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   ctrl.updateHostSignal({ route: 'default', phase: 'idle', isGenerating: false });
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
 
-  // 4. syncLifecycle 同步重入期间触发 setChatViewHidden(true) 不应丢失隐藏状态
   hideDuringSync = true;
   ctrl.syncTargets();
   assert.equal(ctrl.getMetrics().chatViewHidden, true);

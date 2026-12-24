@@ -6,9 +6,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-/**
- * 极简 DOM 元素桩，支持 initContextSettingsUI / renderContextSettingsUI 所需的全部选择器与事件链路
- */
 function createDomNode(tag, attrs = {}) {
   const listeners = new Map();
   const attrMap = new Map(Object.entries(attrs));
@@ -138,9 +135,6 @@ function matchesSelector(el, selector) {
   return String(selector).split(',').some((s) => matchesSimple(el, s));
 }
 
-/**
- * 从真实 buildTypingPredictionSettingsHtml / buildDynamicBgSettingsHtml 解析出可交互 DOM 树
- */
 function parseHtmlFragment(html) {
   const shadowHost = createDomNode('#shadow-root');
   const container = createDomNode('section', { id: 'ag-ns-root' });
@@ -201,11 +195,9 @@ function loadContextSettingsUiModule() {
 test('外观与语言设置页：通过 host-settings 真实 onChange/onAction 回调链路操作打字预测光效与动态光学背景不抛 ReferenceError 且状态回写完整', () => {
   const { uiMod, tfxMod, dbgMod } = loadContextSettingsUiModule();
 
-  // 校验 CSS 显式加固 .ag-ns-collapse-body[hidden] 隐藏优先级
   const css = uiMod.buildNativeSettingsPageCss();
   assert.match(css, /\.ag-ns-collapse-body\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
 
-  // 用真实生成的两块面板 HTML 构建设置页 DOM 树
   const html = tfxMod.buildTypingPredictionSettingsHtml() + dbgMod.buildDynamicBgSettingsHtml();
   const root = parseHtmlFragment(html);
 
@@ -226,7 +218,6 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
     });
   };
 
-  // 严格模拟 host-settings.js 的真实挂载回调：只传 onChange 与 onAction，不传专用 onTypingPredictionFxChange / onDynamicBgChange
   uiMod.initContextSettingsUI(root, {
     onChange(key, value) {
       changeLog.push({ key, value });
@@ -253,7 +244,6 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
 
   rerender();
 
-  // 1. 打字预测光效：切换触发模式、切换色板、展开/收起高级抽屉、调滑块、恢复默认、开关总开关
   root.getElementById('ag-tfx-trigger-prediction-only').dispatch('click');
   assert.equal(tfxCfg.triggerMode, 'prediction-only');
   assert.equal(root.getElementById('ag-tfx-trigger-prediction-only').getAttribute('aria-checked'), 'true');
@@ -286,12 +276,10 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
   assert.equal(tfxCfg.enabled, true);
   assert.equal(root.getElementById('ag-tfx-pal-google').disabled, false);
 
-  // 收起抽屉
   tfxAdvBtn.dispatch('click');
   assert.equal(tfxAdvBody.hidden, true);
   assert.equal(tfxAdvBtn.getAttribute('aria-expanded'), 'false');
 
-  // 2. 动态光学背景：默认关闭时迎接界面彩色 Logo 独立可用，从属子控件锁死；开启总开关后全部解锁可点可拖
   assert.equal(dbgCfg.dynamicBgEnabled, false);
   assert.equal(root.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled, false);
   assert.equal(root.getElementById('ag-dbg-scope-full').disabled, true);

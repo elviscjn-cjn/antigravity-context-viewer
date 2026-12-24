@@ -1,13 +1,3 @@
-/**
- * 5K 纪念赛博铭牌、GitHub Logo 直球胶囊、插件内一键点 Star 与流光黑金外观前端模块 (src/renderer/star-founder-badge.js)
- *
- * 职责：
- * 1. 状态标准化、4 位补零编号格式化与视图模型计算（未绑定进度/离线无缓存零假数字、已绑定创世/纪念铭牌）；
- * 2. 完整面板顶栏与精简右栏显眼 GitHub 官方八爪猫 SVG Logo (14x14) 胶囊与极克制内联铸造条；
- * 3. 本机已登录 gh CLI 时展示醒目金色「插件内一键点 Star 并铸造」按钮，一步完成点 Star 与永久封存；
- * 4. 一旦已绑定，彻底移除所有切换用户名按钮、用户名输入框与重新验证按钮，原位展示激光刻字质感横版黑金拉丝赛博金属铭牌；
- * 5. 24K 流光黑金外观与纯 GPU 合成层（transform: translate3d + opacity）微光扫掠，所有字重严格 <= 500。
- */
 (function (rootScope) {
   'use strict';
 
@@ -152,26 +142,17 @@
     }
   }
 
-  /**
-   * 格式化铭牌序号：小于 10000 统一补零为 4 位（如 11 -> "0011"）。
-   */
   function formatBadgeNumber(num) {
     const n = Math.floor(Number(num));
     if (!Number.isInteger(n) || n < 1) return '';
     return n < 10000 ? String(n).padStart(4, '0') : String(n);
   }
 
-  /**
-   * 生成 GitHub 官方八爪猫矢量 SVG HTML 字符串。
-   */
   function buildGithubOctocatSvgHtml(size = 14) {
     const px = Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 14;
     return `<svg class="ag-star-gh-logo" data-testid="ag-star-gh-logo" viewBox="0 0 16 16" width="${px}" height="${px}" fill="currentColor" aria-hidden="true"><path d="${GITHUB_OCTOCAT_PATH}"></path></svg>`;
   }
 
-  /**
-   * 创建 GitHub 官方八爪猫矢量 SVG DOM 节点（兼容浏览器 SVG NS 与测试 MiniDOM）。
-   */
   function createGithubOctocatSvgEl(doc, size = 14) {
     if (!doc) return null;
     const px = String(Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 14);
@@ -203,9 +184,6 @@
     return Boolean(s && s.length <= 39 && GITHUB_USERNAME_RE.test(s));
   }
 
-  /**
-   * 净化 Star 铭牌前端状态。未领取态强制禁用 founderThemeActive。
-   */
   function normalizeStarBadgeState(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     const usernameRaw = typeof src.username === 'string' ? src.username.trim() : '';
@@ -248,10 +226,6 @@
     return Boolean(norm.claimed && norm.founderThemeActive);
   }
 
-  /**
-   * 构造面板顶栏胶囊、精简右栏胶囊与设置页卡片所需的完整视图模型。
-   * 离线无缓存时绝不返回假数字（hasNumericCount = false）。
-   */
   function buildStarBadgeViewModel(rawBadge, opts = {}) {
     const badge = normalizeStarBadgeState(rawBadge);
     const tFn = opts.t;
@@ -405,10 +379,6 @@
     }
   }
 
-  /**
-   * 同步流光黑金外观属性到 Shadow Host、面板根节点、原生设置页与精简右栏。
-   * 仅在 claimed && founderThemeActive 为真时挂载 `data-founder-gold-theme="true"`。
-   */
   function applyFounderGoldThemeAttrs(targets, badge, opts = {}) {
     const active = isFounderGoldThemeActive(badge);
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
@@ -442,12 +412,6 @@
     return active;
   }
 
-  /**
-   * 返回 5K 赛博铭牌、GitHub Logo 胶囊、一键点 Star 按钮与 24K 流光黑金外观的完整 CSS。
-   * 所有动画严格限于伪元素 `transform: translate3d(...)` + `opacity` 纯 GPU 合成层，
-   * 所有字重严格保持 <= 500（严禁 600/700/bold），
-   * 在 `data-founder-gold-paused="true"` 或 `prefers-reduced-motion: reduce` 时自动停帧。
-   */
   function buildStarBadgeCss() {
     return `
 /* === 5K 纪念赛博铭牌与 24K 流光黑金外观 === */
@@ -1830,9 +1794,6 @@
 `;
   }
 
-  /**
-   * 构造设置页主题列表中紧邻主题切换器的流光黑金外观行 HTML。
-   */
   function buildFounderThemeRowHtml() {
     return `
       <div id="ag-ns-row-founder-gold-theme" class="ag-ns-row" data-star-badge-theme-row="true">
@@ -1847,10 +1808,6 @@
       </div>`;
   }
 
-  /**
-   * 构造设置页「外观与主题」5K 纪念赛博铭牌内联卡片 HTML。
-   * 注意：已绑定态彻底不包含任何切换绑定用户名按钮、输入框或重新验证按钮。
-   */
   function buildStarBadgeSettingsCardHtml() {
     const ghSvg14 = buildGithubOctocatSvgHtml(14);
     return `
@@ -1934,9 +1891,6 @@
     return null;
   }
 
-  /**
-   * 绑定设置页锁定入口与 5K 赛博铭牌内联卡片事件（已绑定态无换绑或重新验证逻辑）。
-   */
   function initStarBadgeSettings(root, callbacks = {}) {
     if (!root) return;
     const card = byId(root, 'ag-ns-star-badge-card');
@@ -1998,10 +1952,6 @@
     });
   }
 
-  /**
-   * 增量同步设置页外观卡片与主题锁定态渲染。
-   * 已绑定态彻底清空未绑定输入框容器，确保 DOM 中不残留任何用户名输入框与改绑按钮。
-   */
   function renderStarBadgeSettings(root, rawBadge, opts = {}) {
     if (!root) return;
     const badge = normalizeStarBadgeState(rawBadge);
@@ -2018,7 +1968,6 @@
     const statusTone = opts.statusTone === 'ok' ? 'ok' : (opts.statusTone === 'warn' ? 'warn' : '');
     const returnSource = opts.returnSource || null;
 
-    // 1. 主题行锁定态 vs 解锁开关
     const lockedBtn = byId(root, 'ag-ns-btn-founder-theme-locked');
     const rowThemeSw = byId(root, 'ag-ns-sw-founderGoldTheme');
     const rowThemeDesc = byId(root, 'ag-ns-desc-founderGoldTheme');
@@ -2037,14 +1986,12 @@
         : tr(tFn, 'starBadge.theme.rowDescLocked');
     }
 
-    // 2. 返回上一处设置按钮（跳转有返回）
     const backBtn = byId(root, 'ag-star-btn-back-prev');
     if (backBtn) {
       backBtn.hidden = !returnSource;
       backBtn.textContent = tr(tFn, 'starBadge.card.backToPrev');
     }
 
-    // 3. 未绑定区 vs 已绑定永久赛博铭牌区
     const unclaimedBox = byId(root, 'ag-star-unclaimed-box');
     const claimedBox = byId(root, 'ag-star-claimed-box');
     if (unclaimedBox) {
@@ -2124,9 +2071,6 @@
     }
   }
 
-  /**
-   * 聚焦并高亮设置页赛博铭牌卡片。
-   */
   function focusStarBadgeClaimCard(root) {
     if (!root) return false;
     const card = byId(root, 'ag-ns-star-badge-card');
@@ -2143,9 +2087,6 @@
     return Boolean(card);
   }
 
-  /**
-   * 构造激光刻字质感的横版黑金拉丝赛博金属铭牌 DOM 节点（用于面板内联身份卡）。
-   */
   function buildInlineCyberNameplateEl(doc, vm) {
     const plate = doc.createElement('div');
     plate.className = `ag-star-cyber-nameplate${vm.isFounder ? ' is-founder' : ' is-early'}`;
@@ -2185,9 +2126,6 @@
     return plate;
   }
 
-  /**
-   * 在完整面板顶栏与顶部区域挂载 GitHub 八爪猫 Logo 胶囊 + 极克制内联铸造条 / 永久赛博铭牌卡。
-   */
   function createStarBadgePanelController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     const shadow = opts.shadow || null;
@@ -2319,7 +2257,6 @@
         return;
       }
 
-      // 未绑定态：左侧内嵌清晰的 GitHub 官方八爪猫 14x14 SVG + 实时 Star 数与直球求 Star 文案
       const starsBtn = doc.createElement('button');
       starsBtn.type = 'button';
       starsBtn.className = 'ag-star-corner-seg-btn';
@@ -2429,7 +2366,6 @@
       inlineBarEl.appendChild(head);
 
       if (vm.mode === 'claimed') {
-        // 已绑定态彻底净化：仅展示激光刻字横版黑金拉丝赛博金属铭牌 + 流光黑金开关 + 访问仓库小按钮
         inlineBarEl.appendChild(buildInlineCyberNameplateEl(doc, vm));
 
         const unlockedNote = doc.createElement('div');
@@ -2596,9 +2532,6 @@
     };
   }
 
-  /**
-   * 为精简右栏概览显眼位置构建带 GitHub 官方八爪猫 SVG Logo (14x14) 的紧凑 Star 胶囊。
-   */
   function buildCompactCornerBadgeEl(doc, rawBadge, opts = {}) {
     if (!doc || typeof doc.createElement !== 'function') return null;
     const badge = normalizeStarBadgeState(rawBadge);

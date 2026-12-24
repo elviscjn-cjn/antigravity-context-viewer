@@ -1,18 +1,4 @@
 'use strict';
-/**
- * Issue #516 & #515 回归压测单测 (tests/meter-issue516-long-session-switch-and-gate.test.js)
- *
- * 覆盖核心验证项：
- * 1. 连续 150 次会话切换 + 一次性插入 2,000 步消息（含代码块、工作步骤、工具栏、图片）的 DOM 突变风暴：
- *    - 断言活跃 MutationObserver 与全局事件监听器数量严格恒定不增长；
- *    - 断言所有模块内部强引用缓存/跟踪集大小受硬上限控制且离树旧节点已回收；
- *    - 断言单次 MutationObserver 回调同步耗时与每帧 rAF 切片同步耗时均 < 35ms，且中途切路由立即丢弃旧队列；
- *    - 断言 session-storage-ui / session-batch-manager 在聊天区 2,000 步风暴期间零阻塞且不重复触发全盘扫描。
- * 2. plugin-gate 在 initialEnabled: false 及运行期切换为 false 后进入新会话路由时：
- *    - 全局硬样式铁闸（data-ag-plugin-disabled="true" + #ag-plugin-disabled-kill-switch）覆盖全部顶栏控件并自愈；
- *    - 阻断未授权重挂载；恢复 enabled: true 后无缝清除铁闸并恢复所有模块。
- * 3. lib/meter-main.js did-navigate-in-page 智能冷却保护、超冷却空闲轻量探测与刷新/崩溃 100% 自动重注入可靠性。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,9 +17,6 @@ const batchMgrMod = require('../src/renderer/session-batch-manager.js');
 require('../src/renderer/media-lightbox.js');
 const mediaLightboxMod = globalThis.AGMediaLightbox;
 
-/**
- * 构造可精确审计 MutationObserver、事件监听器与每帧 rAF 切片耗时的轻量浏览器环境。
- */
 function createStressDomEnv() {
   const activeObservers = new Set();
   const createdObservers = [];
@@ -134,7 +117,6 @@ function createStressDomEnv() {
     if (!el || el.nodeType !== 1) return false;
     const sel = String(rawSel || '').trim();
     if (!sel) return false;
-    // 支持简单后代选择器尾部段
     if (sel.includes(' ')) {
       const parts = sel.split(/\s+/).filter(Boolean);
       const tail = parts[parts.length - 1];
@@ -156,7 +138,6 @@ function createStressDomEnv() {
     }
 
     let rest = sel;
-    // :not(...) 处理
     const notRe = /:not\(([^)]+)\)/g;
     let nm;
     while ((nm = notRe.exec(rest)) !== null) {
@@ -164,7 +145,6 @@ function createStressDomEnv() {
     }
     rest = rest.replace(/:not\([^)]+\)/g, '');
 
-    // [attr...] 条件
     const attrRe = /\[([^\]=*^$]+)(?:([*^$]?=)"([^"]*)"(?:\s*i)?)?\]/g;
     let am;
     while ((am = attrRe.exec(rest)) !== null) {
@@ -186,14 +166,12 @@ function createStressDomEnv() {
     }
     rest = rest.replace(/\[[^\]]+\]/g, '');
 
-    // #id
     const idM = rest.match(/#([a-zA-Z0-9_-]+)/);
     if (idM) {
       if (el.id !== idM[1]) return false;
       rest = rest.replace(/#[a-zA-Z0-9_-]+/g, '');
     }
 
-    // .class
     const clsRe = /\.([a-zA-Z0-9_-]+)/g;
     let cm;
     while ((cm = clsRe.exec(rest)) !== null) {
@@ -584,7 +562,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
   const env = createStressDomEnv();
   const { doc, win } = env;
 
-  // 为 media-lightbox 绑定沙箱全局变量并在 finally 恢复
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevMO = globalThis.MutationObserver;
@@ -665,7 +642,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
   });
 
   try {
-    // 幂等性验证：连续重复调用 start() / mount() 3 次绝不叠加双份 MutationObserver 或事件监听
     for (let r = 0; r < 3; r += 1) {
       codeCtrl.start();
       codeCtrl.mount();
@@ -688,11 +664,9 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
 
     assert.ok(baselineObservers >= 6 && baselineObservers <= 10, `启动后活跃 Observer 应为恒定单份集合，实际=${baselineObservers}`);
 
-    // 1. 模拟连续 150 次会话切换（含侧栏行替换、对话消息增删、工作步骤翻译、代码块折叠、路由变更）
     for (let s = 1; s <= 150; s += 1) {
       win.location.href = `http://127.0.0.1:54321/c/session-${s}`;
 
-      // 替换侧栏中的会话行模拟长运行 DOM 重建
       while (sidebar.children.length > 0) sidebar.removeChild(sidebar.children[0]);
       const row = doc.createElement('div');
       row.setAttribute('data-testid', 'conversation-row-sidebar');
@@ -703,7 +677,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
       row.appendChild(titleEl);
       sidebar.appendChild(row);
 
-      // 卸载旧会话消息并挂载新会话 10 步消息
       const removed = chatView.children.slice();
       while (chatView.children.length > 0) chatView.removeChild(chatView.children[0]);
 
@@ -747,7 +720,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
       env.flushOneRafFrame();
     }
 
-    // 断言 150 次会话切换后：监听器与 Observer 严格恒定零增长，磁盘统计零多余全盘重扫，所有缓存严格有界
     assert.equal(env.activeObservers.size, baselineObservers, '150 次会话切换后活跃 MutationObserver 数量必须严格恒定');
     assert.equal(env.docListeners.length, baselineDocListeners, '150 次会话切换后 document 事件监听器数量必须严格恒定');
     assert.equal(env.winListeners.length, baselineWinListeners, '150 次会话切换后 window 事件监听器数量必须严格恒定');
@@ -760,7 +732,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
     assert.ok(batchCtrl.getStats().rowHandlerCount <= 1500, `session-batch rowClickHandlers 必须清理离树节点并受上限约束，实际=${batchCtrl.getStats().rowHandlerCount}`);
     assert.ok(batchCtrl.getStats().rowHandlerCount <= 5, `旧会话行离开 DOM 后 rowClickHandlers 必须即时回收，实际=${batchCtrl.getStats().rowHandlerCount}`);
 
-    // 2. 一次性插入 2,000 步消息（含代码块、工作步骤、工具栏、图片）的 DOM 突变风暴
     win.location.href = 'http://127.0.0.1:54321/c/session-mega-2000';
     codeCtrl.notifyRouteChange();
     turnCtrl.notifyRouteChange();
@@ -810,7 +781,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
       { type: 'childList', target: chatView, addedNodes: stormNodes, removedNodes: oldChildren }
     ]);
 
-    // 断言 MutationObserver 回调同步阶段零重扫、低耗时 (< 35ms)
     assert.ok(
       mutationCallbackMs < 35,
       `2,000 步 DOM 突变风暴的 MutationObserver 回调总同步耗时必须 < 35ms，实际=${mutationCallbackMs.toFixed(2)}ms`
@@ -818,7 +788,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
     assert.equal(storageCtrl.getStats().hasPendingSync, false, '聊天区 2,000 步突变不得唤醒 session-storage-ui 侧栏重扫');
     assert.equal(batchCtrl.getStats().hasPendingSync, false, '聊天区 2,000 步突变不得唤醒 session-batch-manager 侧栏重扫');
 
-    // 跑若干帧 rAF 时间切片，验证每帧同步耗时 < 35ms
     let maxFrameMs = 0;
     let framesRun = 0;
     for (let f = 0; f < 6; f += 1) {
@@ -833,7 +802,6 @@ test('Issue #516 压测 1：150 次会话切换 + 2,000 步长会话 DOM 突变�
     }
     assert.ok(framesRun >= 1, '应通过 rAF 切片帧异步消费突变队列');
 
-    // 3. 验证中途路由再次切换时，所有模块立即丢弃未消费完的旧队列
     win.location.href = 'http://127.0.0.1:54321/c/session-next-instant';
     codeCtrl.notifyRouteChange();
     turnCtrl.notifyRouteChange();
@@ -870,7 +838,6 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
   const env = createStressDomEnv();
   const { doc, win } = env;
 
-  // 场景 A：initialEnabled: false 启动时首帧即上锁全局硬样式铁闸
   const bootGate = pluginGateMod.createPluginToggleGate({
     initialEnabled: false,
     document: doc,
@@ -909,12 +876,10 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
   }
   assert.ok(bootStyle.textContent.includes('display: none !important'), '硬样式铁闸必须使用 display: none !important');
 
-  // 销毁后应完整移除铁闸属性与样式表
   bootGate.destroy();
   assert.equal(doc.documentElement.getAttribute(pluginGateMod.DISABLED_ATTR), null);
   assert.equal(doc.getElementById(pluginGateMod.DISABLED_STYLE_ID), null);
 
-  // 场景 B：运行期从 enabled:true 切换为 false，随后进入新会话路由并遭遇 DOM 重绘 -> 铁闸自愈 + 阻断重挂载
   let coreMounts = 0;
   let coreDisposes = 0;
   let topbarWidgetMounts = 0;
@@ -939,11 +904,9 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
     dispose: () => { topbarWidgetDisposes += 1; }
   });
 
-  // 激活态下不得注入铁闸样式或标记 disabled
   assert.equal(doc.documentElement.getAttribute(pluginGateMod.DISABLED_ATTR), null);
   assert.equal(doc.getElementById(pluginGateMod.DISABLED_STYLE_ID), null);
 
-  // 运行期停用插件
   const suspendRes = liveGate.setEnabled(false, { reason: 'user_disabled_in_plugins' });
   assert.equal(suspendRes.changed, true);
   assert.equal(coreDisposes, 1);
@@ -951,7 +914,6 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
   assert.equal(doc.documentElement.getAttribute(pluginGateMod.DISABLED_ATTR), 'true');
   assert.ok(doc.getElementById(pluginGateMod.DISABLED_STYLE_ID));
 
-  // 模拟停用期间点击进入新会话：宿主重绘 DOM 甚至外部代码误移除了样式表或延迟注册新模块
   const newConv = doc.createElement('div');
   newConv.setAttribute('data-testid', 'conversation-view');
   doc.body.appendChild(newConv);
@@ -967,7 +929,6 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
   });
   assert.equal(lateDisposes, 1, 'Disabled 态下延迟注册的新顶栏模块必须立即被收敛卸载');
 
-  // DOM 路由变更触发 MutationObserver -> 自动自愈被破坏的铁闸属性与样式表
   env.emitMutations([{ type: 'childList', target: doc.body, addedNodes: [newConv], removedNodes: [] }]);
   assert.equal(
     doc.documentElement.getAttribute(pluginGateMod.DISABLED_ATTR),
@@ -979,7 +940,6 @@ test('Issue #516 回归 2：plugin-gate Disabled 态全局硬样式铁闸（init
     'Disabled 态切进新会话发生 DOM 变更后，铁闸隐藏样式表必须自动存在'
   );
 
-  // 重新启用插件 -> 立即解除铁闸并调用所有注册模块 mount() 无缝恢复
   const resumeRes = liveGate.setEnabled(true, { reason: 'user_reenabled_in_plugins' });
   assert.equal(resumeRes.changed, true);
   assert.equal(liveGate.getStatus().killSwitchActive, false);
@@ -1059,7 +1019,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
 
     meterMain.installContextMeter(mockWin);
 
-    // 1. 首次加载执行完整注入
     const ok1 = await meterMain.ensureMeterInjected(mockWin, { force: false });
     assert.equal(ok1, true);
     assert.equal(rendererInjected, true);
@@ -1067,7 +1026,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
     assert.ok(mockWc.__agLastAliveConfirmedAt > 0, '首次注入成功后必须立即记录存活时间戳');
     assert.equal(mockWc.__agDocumentAliveConfirmed, true);
 
-    // 2. 连续 50 次 SPA 页内切会话（did-navigate-in-page）：在冷却窗口内必须 0 次 executeJavaScript 抢占渲染主线程
     for (let i = 0; i < 50; i += 1) {
       currentUrl = `http://127.0.0.1:54321/c/conv-${i % 2 === 0 ? '210-steps' : '1758-steps'}`;
       emitWc('did-navigate-in-page');
@@ -1079,7 +1037,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
       '已存活同文档在冷却期内连续 50 次 did-navigate-in-page 必须 0 次调用 executeJavaScript'
     );
 
-    // 3. 模拟 90 分钟运行后超出 60s 冷却：did-navigate-in-page 同步瞬间仍必须 0 阻塞，仅延迟到空闲窗口发 1 次轻量无 ensureAlive 探针
     mockWc.__agLastAliveConfirmedAt = Date.now() - (meterMain.IN_PAGE_SKIP_PROBE_COOLDOWN_MS + 5000);
     const beforeExpired = execCalls.length;
     const retExpired = await meterMain.ensureMeterInjected(mockWin, {
@@ -1100,7 +1057,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
       'SPA 页内空闲探活必须为轻量只读探测，严禁调用重型 ensureAlive() 触发布局计算'
     );
 
-    // 4. 真实跨文档导航/刷新（did-start-loading 不得误清页内冷却，跨文档 did-navigate 立即重置存活标记，did-finish-load 100% 重注入）
     const beforeReload = execCalls.length;
     rendererInjected = false;
     emitWc('did-start-loading');
@@ -1114,7 +1070,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
     assert.equal(rendererInjected, true, 'did-finish-load 刷新后必须 100% 重新注入');
     assert.ok(execCalls.length > beforeReload);
 
-    // 5. 渲染进程崩溃重建（render-process-gone + dom-ready）：必须复位存活标记并 100% 自动恢复注入
     const beforeCrash = execCalls.length;
     rendererInjected = false;
     emitWc('render-process-gone');
@@ -1126,7 +1081,6 @@ test('Issue #516 & #515 回归 3：meter-main did-navigate-in-page 高频切换�
     assert.equal(rendererInjected, true, 'render-process-gone 后 dom-ready 必须 100% 自动重新注入');
     assert.ok(execCalls.length > beforeCrash);
 
-    // 6. 窗口卸载后清理全部监听器与定时器
     meterMain.detachWindowMeter(mockWin);
     for (const [evt, arr] of wcListeners.entries()) {
       assert.equal(arr.length, 0, `detachWindowMeter 后 webContents 事件 ${evt} 监听必须归 0`);

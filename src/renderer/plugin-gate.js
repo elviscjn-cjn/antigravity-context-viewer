@@ -1,22 +1,9 @@
-/**
- * Antigravity 官方 Plugins 一键关闭 / 一键启用运行期门禁 (src/renderer/plugin-gate.js)
- *
- * 职责：
- * 1. 为所有常驻 UI/监听/轮询模块提供统一的注册、幂等全部卸载（suspendAll）与恢复挂载（resumeAll）入口；
- * 2. 通过轻量只读哨兵轮询后端 /plugin-state 或 contextMeterAPI.getPluginState()，监听 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled；
- * 3. 当 enabled 变为 false 时，几秒内无需重启客户端自动卸载全部已注册 UI 挂载并暂停后台轮询，仅保留单一定时哨兵等待恢复；
- * 4. 当 enabled 变回 true（或字段缺省）时，自动按注册顺序恢复全部挂载；
- * 5. 当 document.visibilityState === 'hidden' 时挂起冗余 DOM 扫描、观察器与属性同步，仅置位 pendingHiddenSync，
- *    恢复可见时通过单帧 requestAnimationFrame 合并补刷一次，并用紧凑签名脏检查跳过无变属性改写；
- * 6. destroy() 用于热重载/完全卸载时停掉哨兵、观察器、挂起帧与监听并清理所有模块。
- */
 (function initPluginToggleGateModule(globalScope) {
   'use strict';
 
   var DISABLED_ATTR = 'data-ag-plugin-disabled';
   var DISABLED_STYLE_ID = 'ag-plugin-disabled-kill-switch';
 
-  // 全局硬样式铁闸选择器列表：覆盖所有插件注入的顶栏控件、状态栏、右侧概览注入块、悬浮胶囊与模式切换按钮
   var DISABLED_KILL_SWITCH_SELECTORS = [
     '#ag-context-meter',
     '#context-meter-root',
@@ -99,7 +86,7 @@
 
   function createPluginToggleGate(options) {
     var opts = (options && typeof options === 'object') ? options : {};
-    var registry = new Map(); // id -> { id, order, seq, mount, dispose, mounted }
+    var registry = new Map();
     var nextSeq = 1;
     var enabled = opts.initialEnabled !== false;
     var suspended = !enabled;
@@ -190,12 +177,6 @@
       return docRef || (typeof document !== 'undefined' ? document : null);
     }
 
-    /**
-     * 全局硬样式铁闸（CSS Kill-Switch）：
-     * - 当门禁处于 disabled/suspended 态时，在 document.documentElement 设置 data-ag-plugin-disabled="true"
-     *   并注入高优先级隐藏样式表，彻底拦截一切切会话/宿主重绘引起的顶栏与浮层控件泄漏；
-     * - 当门禁恢复 enabled=true 或销毁时，立即移除属性与样式表无缝恢复。
-     */
     function syncDisabledKillSwitch() {
       var activeDoc = getActiveDocument();
       var htmlEl = activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
@@ -251,9 +232,6 @@
       return false;
     }
 
-    /**
-     * 停用态强护栏：在 DOM 路由变动或模块尝试重挂载时，重新校验样式铁闸并对未授权处于 mounted 态的模块补发 dispose。
-     */
     function enforceDisabledGuard(reason) {
       if (destroyed || !suspended) return { active: false, disposedModules: [] };
       syncDisabledKillSwitch();
@@ -418,7 +396,6 @@
         if (setAttributeIfChanged(target, 'data-ag-plugin-enabled', enabled ? 'true' : 'false')) writes += 1;
         if (setAttributeIfChanged(target, 'data-ag-plugin-suspended', suspended ? 'true' : 'false')) writes += 1;
         if (setAttributeIfChanged(target, 'data-ag-plugin-gate-sig', signature)) writes += 1;
-        // 仅在停用态写入 data-ag-plugin-disabled="true"，激活态保持精确 3 属性写入（仅在曾存在该属性时清理）
         if (suspended || !enabled) {
           if (setAttributeIfChanged(target, DISABLED_ATTR, 'true')) writes += 1;
         } else if (typeof target.getAttribute === 'function' && target.getAttribute(DISABLED_ATTR) !== null && typeof target.removeAttribute === 'function') {
@@ -630,7 +607,6 @@
       domObserver = new MutationObserverCtor(function (records) {
         if (destroyed) return;
         if (suspended) {
-          // 停用态下任何 DOM 路由变动都即时守护硬样式铁闸并阻断未授权重挂载
           if (!isPageHiddenFn()) {
             enforceDisabledGuard('plugin_disabled_dom_mutation');
           }
@@ -671,12 +647,6 @@
       observerSuspendedForHidden = false;
     }
 
-    /**
-     * 注册一个可被官方 Plugins 开关统一卸载与恢复的模块。
-     * @param {string} id 唯一模块标识（如 'core-host-ui', 'host-settings', 'sidebar-account', 'typing-prediction-fx'）
-     * @param {{ mount?: Function, start?: Function, dispose?: Function, destroy?: Function, order?: number, initialMounted?: boolean }} hooks
-     * @returns {Function} unregister 函数
-     */
     function register(id, hooks) {
       var key = String(id || '').trim();
       if (!key) throw new Error('plugin-gate.register: module id is required');
@@ -693,7 +663,6 @@
         mounted: h.initialMounted !== undefined ? Boolean(h.initialMounted) : (!suspended)
       };
       registry.set(key, entry);
-      // 若当前已被官方开关关闭，新注册进来的已挂载模块也立即收敛卸载，防止延迟初始化的模块漏网
       if (suspended && entry.mounted && typeof entry.dispose === 'function') {
         try {
           entry.dispose('plugin_disabled_on_register');

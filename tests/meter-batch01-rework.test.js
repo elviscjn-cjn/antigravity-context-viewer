@@ -12,9 +12,6 @@ const meterAccounts = require('../lib/meter-accounts.js');
 const localApi = require('../lib/local-api.js');
 const meterCore = require('../lib/meter-core.js');
 
-/**
- * 探测本机可用的 Chrome / Edge 可执行文件（独立实现，避免加载其他测试文件）
- */
 function findLocalBrowserExecutable() {
   const candidates = process.platform === 'win32'
     ? [
@@ -37,9 +34,6 @@ function findLocalBrowserExecutable() {
   return { path: null };
 }
 
-/**
- * 简易 CDP 客户端（用于本批真 Chromium 实机交互测试）
- */
 class Batch01CdpClient {
   constructor(wsUrl) {
     this.ws = new WebSocket(wsUrl);
@@ -194,7 +188,6 @@ test('#118 + #58：工具步骤独立短动作词准确汉化且不误翻正文/
     return child;
   }
 
-  // 在隔离沙盒中运行真实 i18n-runtime.js，挂载 __AGY_TRANSLATE_EL__
   const docBody = makeEl('body');
   const fakeDoc = {
     body: docBody,
@@ -285,23 +278,19 @@ test('#109 + #116 + #113：非默认盘含空格中文路径自定义 Antigravit
     process.env.AG_METER_STATE_DIR = stateDir;
     delete process.env.AG_ASAR_PATH;
 
-    // 模拟非默认盘含空格与中文的安装目录，以及第二个安装目录（用于测试 --path 覆盖优先）
     const customApp = await createFakeHostAsarDir(path.join(tmpBase, 'F盘模拟 Apps', 'Antigravity 测试'), '2.35.2');
     const cliOverrideApp = await createFakeHostAsarDir(path.join(tmpBase, 'G盘模拟', 'Antigravity Override'), '2.35.9');
 
-    // 1. 校验无效目标必须明确失败并附带原因
     const badInspect = asarEngine.inspectCustomAsarPath(path.join(tmpBase, 'not-exists'));
     assert.equal(badInspect.ok, false, '不存在路径必须校验失败');
     assert.ok(badInspect.error, '无效路径必须给出明确错误原因');
 
-    // 2. 传入安装根目录自动解析到 resources/app.asar 并读取宿主版本
     const dirInspect = asarEngine.inspectCustomAsarPath(customApp.rootDir);
     assert.equal(dirInspect.ok, true, '安装根目录应能自动规范化为 resources/app.asar');
     assert.equal(asarEngine.normalizeTargetPathForCompare(dirInspect.asarPath), asarEngine.normalizeTargetPathForCompare(customApp.asarPath));
     assert.equal(dirInspect.hostVersion, '2.35.2');
     assert.equal(asarEngine.normalizeTargetPathForCompare(asarEngine.deriveHostResourcesDirFromAsar(dirInspect.asarPath).resourcesDir), asarEngine.normalizeTargetPathForCompare(customApp.resDir));
 
-    // 3. 保存自定义路径并核对持久化 + resolveAsarTarget 优先级
     const saved = asarEngine.saveConfiguredCustomAsarPath(customApp.rootDir);
     assert.equal(saved.ok, true);
     assert.equal(asarEngine.normalizeTargetPathForCompare(asarEngine.getConfiguredCustomAsarPath()), asarEngine.normalizeTargetPathForCompare(customApp.asarPath));
@@ -311,7 +300,6 @@ test('#109 + #116 + #113：非默认盘含空格中文路径自定义 Antigravit
     assert.equal(asarEngine.normalizeTargetPathForCompare(resolvedFromConfig.asarPath), asarEngine.normalizeTargetPathForCompare(customApp.asarPath));
     assert.equal(resolvedFromConfig.ok, true);
 
-    // 4. 环境变量 AG_ASAR_PATH 高于已保存配置，显式 --path 高于环境变量
     process.env.AG_ASAR_PATH = cliOverrideApp.asarPath;
     const resolvedFromEnv = asarEngine.resolveAsarTarget(null, {});
     assert.match(resolvedFromEnv.source, /env/i);
@@ -322,7 +310,6 @@ test('#109 + #116 + #113：非默认盘含空格中文路径自定义 Antigravit
     assert.equal(asarEngine.normalizeTargetPathForCompare(resolvedFromExplicit.asarPath), asarEngine.normalizeTargetPathForCompare(customApp.asarPath));
     delete process.env.AG_ASAR_PATH;
 
-    // 5. 清除已保存配置后回到自动探测
     const cleared = asarEngine.clearConfiguredCustomAsarPath();
     assert.equal(cleared.ok, true);
     assert.equal(asarEngine.getConfiguredCustomAsarPath(), null);
@@ -354,7 +341,6 @@ test('全客户端主题同步：local-api.js HOST_THEME_ENUM_MAP 与 JetboxWrit
       _callRpc: async (method, body) => {
         assert.match(method, /JetboxWriteState/i);
         writtenPayload = body;
-        // 模拟宿主已持久化新 themeMode 到 config.json
         fs.writeFileSync(cfgPath, JSON.stringify({ userSettings: { themeMode: 2 } }), 'utf8');
         return { ok: true, status: 200 };
       }
@@ -375,7 +361,6 @@ test('第 4 节安全边界：消费版禁止自动切号派发与保活外发�
   assert.equal(meterAccounts.GOOGLE_ANTIGRAVITY_SUPPORT_URL, 'https://antigravity.google/support');
   assert.equal(meterCore.isValidExternalUrl('https://antigravity.google/support'), true, '必须放行 Google 官方支持链接');
 
-  // 停用信号识别：明确 ToS 停用返回 suspended，普通 401/403/429 返回 null 不得误判
   const tosHit = meterAccounts.detectAccountSuspendedSignal({ message: 'Your account has been suspended due to Terms of Service violation', statusCode: 403 });
   assert.equal(tosHit?.suspended, true);
   assert.equal(meterAccounts.detectAccountSuspendedSignal({ message: 'Forbidden', statusCode: 403 }), null, '单凭普通 403 不得标账号停用');
@@ -386,7 +371,6 @@ test('第 4 节安全边界：消费版禁止自动切号派发与保活外发�
   process.env.AG_METER_STATE_DIR = tmpDir;
   try {
     const storeFile = path.join(tmpDir, 'accounts_v1.json');
-    // 预置旧版升级遗留的 enabled: true 自动切号与保活配置
     fs.writeFileSync(storeFile, JSON.stringify({
       version: 1,
       accounts: [
@@ -442,7 +426,6 @@ test('第 4 节安全边界：消费版禁止自动切号派发与保活外发�
       keepaliveExecutor: async () => { keepaliveDispatched += 1; return { ok: true }; }
     });
 
-    // 1. 生产态即使旧配置 enabled:true，也不得自动派发切号或保活外发
     const evalRes = await mgr.evaluateAutoSwitch({ reason: 'upgrade_check', productionAlertOnly: true });
     assert.equal(switchDispatched, 0, '消费版生产态严禁触发自动切号后台派发');
     assert.equal(evalRes?.switched || false, false);
@@ -450,7 +433,6 @@ test('第 4 节安全边界：消费版禁止自动切号派发与保活外发�
     assert.equal(keepaliveDispatched, 0, '消费版生产态严禁触发缓存保活外发');
     assert.equal(kaRes?.ran || false, false);
 
-    // 2. 标记停用后立即阻断刷新与切号，保留本地只读历史，允许显式手动 verify_account 核验
     const markRes = await meterAccounts.dispatchAccountsAction(mgr, {
       action: 'mark_suspended',
       email: 'alpha.user@gmail.com',
@@ -933,7 +915,6 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     await cdp.send('Runtime.enable');
     await new Promise((r) => setTimeout(r, 900));
 
-    // 1. P0 #124 验证：普通弹窗（带 General/Browser 干扰词）绝不被误挂设置导航；同时验证 #106 标题栏拖窗样式无破坏
     const fakeDialogCheck = await cdp.evaluate(`(() => {
       const fake = document.getElementById('fake-normal-dialog');
       const tmb = document.querySelector('[data-testid="title-menu-bar"]');
@@ -949,7 +930,6 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(fakeDialogCheck.globalNavCount, 0, '真实 Settings 未打开前不得误挂载导航');
     assert.notEqual(fakeDialogCheck.tmbItemAppRegion, 'drag', '#106 标题菜单项不可被错误设为 drag 导致无法点击');
 
-    // 2. 底栏账号胶囊：挂载、原 Settings 按钮隐藏、点胶囊/箭头上拉、快捷切号确认、添加账号取消、折叠态、从菜单打开原生 Settings
     const sidebarCheck = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       api.syncSidebarAccountForTest?.();
@@ -1088,7 +1068,6 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.ok(sidebarCheck.nativeSettingsOpens >= 1, '菜单「设置」与原生登录指引必须打开原生 Settings');
     assert.equal(sidebarCheck.settingsModalVisible, true);
 
-    // 3. Settings 打开时悬浮圆球退场，核对 Accent --primary 实时同步、自绘色板、开关去冗余与全客户端主题状态机（含外部改主题保护）
     const settingsAndOrbCheck = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       const orbEl = document.getElementById('ag-context-meter')?.shadowRoot?.getElementById('ctx-radial-orb');
@@ -1177,7 +1156,6 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     const redundantSwitches = settingsAndOrbCheck.swStatuses.filter((s) => /已开启|已关闭|已启用|Enabled|Disabled/i.test(s.text));
     assert.deepEqual(redundantSwitches, [], '稳定态所有开关旁不得出现冗余已开启/已关闭文案');
 
-    // 4. 独立问题 2 & 3 + P0 #123：同级「账号与额度」页 5/5 候选账号、独立展开、5H/7D、旧规则首项点击与刷新插队不丢点
     const accountsPageCheck = await cdp.evaluate(`(async () => {
       document.getElementById('ag-cm-host-settings-accounts-nav').click();
       await new Promise((r) => setTimeout(r, 150));

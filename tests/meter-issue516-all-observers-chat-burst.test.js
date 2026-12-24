@@ -1,28 +1,4 @@
 'use strict';
-/**
- * Issue #516 全子模块 MutationObserver 长历史会话切换风暴隔离基准与回归单测
- *
- * 覆盖范围（9 个渲染层子模块）：
- * 1. src/renderer/sidebar-account.js
- * 2. src/renderer/sidebar-quick-pin.js
- * 3. src/renderer/sidebar-status.js
- * 4. src/renderer/project-memory.js
- * 5. src/renderer/colors.js
- * 6. src/renderer/composer-drafts.js
- * 7. src/renderer/typing-predictor.js
- * 8. src/renderer/typing-prediction-fx.js
- * 9. src/renderer/next-prompt.js
- *
- * 验证目标：
- * - 连续 5 次历史长会话切换（每次在 [data-testid="conversation-view"] 内一次性替换
- *   2,000 个带代码块与多级嵌套的消息 DOM 节点）：
- *   * 单次 2,000 节点切换的全部 MutationObserver 回调同步总耗时 < 15ms；
- *   * 期间对大消息容器（conversation-view / message-list / 消息气泡）的 .textContent/.innerText 全量读取为 0；
- *   * 期间无界全文档重扫 querySelectorAll('*') 与大消息子树扫描为 0；
- *   * 期间 observer 微任务内同步回流（getBoundingClientRect / getComputedStyle / offsetWidth）为 0；
- * - 侧栏变更、设置弹窗挂载、主题切换、输入框草稿恢复与编辑、下一句预测等正常功能 100% 正常工作；
- * - 全部 9 个模块 dispose 后活跃 MutationObserver 严格归零，零游离 DOM 引用驻留。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -41,9 +17,6 @@ const composerDraftsMod = require(path.join(ROOT, 'src', 'renderer', 'composer-d
 const typingPredictorMod = require(path.join(ROOT, 'src', 'renderer', 'typing-predictor.js'));
 const typingFxMod = require(path.join(ROOT, 'src', 'renderer', 'typing-prediction-fx.js'));
 
-/**
- * 构造可精确追踪 MutationObserver 派发耗时、全量文本读取、子树查询与同步回流的模拟 DOM 环境。
- */
 function createChatBurstDomEnv() {
   const activeObservers = new Set();
   const rafQueue = new Map();
@@ -285,7 +258,6 @@ function createChatBurstDomEnv() {
       this._innerHTML = String(v ?? '');
       this.childNodes = [];
       this.children = [];
-      // 轻量解析模板中带 id="..." 的元素节点，支持 sidebar-account shadowRoot.getElementById(...) 真实挂载校验
       const idRe = /<([a-zA-Z0-9-]+)\b[^>]*\bid="([^"]+)"[^>]*>/g;
       let m;
       while ((m = idRe.exec(this._innerHTML)) !== null) {
@@ -453,7 +425,6 @@ function createChatBurstDomEnv() {
       for (const ch of this.childNodes) { ch.parentNode = null; ch.parentElement = null; }
       this.childNodes = [];
       this.children = [];
-      // 轻量解析模板中带 id="..." 的元素节点，支持 sidebar-account 等模板挂载与节点搬移
       const idRe = /<([a-zA-Z0-9-]+)\b[^>]*\bid="([^"]+)"[^>]*>/g;
       let m;
       while ((m = idRe.exec(this._innerHTML)) !== null) {
@@ -849,9 +820,6 @@ function createChatBurstDomEnv() {
   };
   doc.defaultView = win;
 
-  /**
-   * 同步派发一批 MutationRecord 给全部匹配的活跃 MutationObserver，并返回总耗时（ms）。
-   */
   function dispatchMutationBatch(records) {
     const start = performance.now();
     counters.inObserverDepth += 1;
@@ -903,9 +871,6 @@ function createChatBurstDomEnv() {
   };
 }
 
-/**
- * 构建带左栏 sidebar、主区 [data-testid="conversation-view"] 与底部输入框的真实宿主 DOM 骨架。
- */
 function buildRealisticHostLayout(env, { composerInsideConvView = true } = {}) {
   const { doc } = env;
 
@@ -913,7 +878,6 @@ function buildRealisticHostLayout(env, { composerInsideConvView = true } = {}) {
   shell.className = 'agy-shell';
   doc.body.appendChild(shell);
 
-  // 左栏 sidebar：会话列表 + 底部原生设置按钮
   const sidebar = doc.createElement('aside');
   sidebar.className = 'agy-sheet';
   sidebar.setAttribute('data-testid', 'left-sidebar');
@@ -957,7 +921,6 @@ function buildRealisticHostLayout(env, { composerInsideConvView = true } = {}) {
   sidebar.appendChild(sidebarFooter);
   shell.appendChild(sidebar);
 
-  // 主区 main + [data-testid="conversation-view"]
   const main = doc.createElement('main');
   const convView = doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
@@ -969,7 +932,6 @@ function buildRealisticHostLayout(env, { composerInsideConvView = true } = {}) {
   messageList._isLargeChatContainer = true;
   convView.appendChild(messageList);
 
-  // 底部输入框区域
   const composer = doc.createElement('div');
   composer.className = 'surface-composer';
   composer.setAttribute('data-testid', 'agent-input-box');
@@ -1017,9 +979,6 @@ function buildRealisticHostLayout(env, { composerInsideConvView = true } = {}) {
   };
 }
 
-/**
- * 构建 2,000 个带代码块与多级嵌套的真实长历史聊天消息 DOM 节点。
- */
 function createNestedChatMessageNodes(doc, sessionTag, count = 2000) {
   const nodes = new Array(count);
   for (let i = 0; i < count; i += 1) {
@@ -1055,13 +1014,9 @@ function createNestedChatMessageNodes(doc, sessionTag, count = 2000) {
   return nodes;
 }
 
-/**
- * 在 vm 沙箱中加载裸脚本模块（project-memory / colors / next-prompt），共享同一模拟 DOM。
- */
 function loadVmModules(env, layout) {
   const { doc, win, localStorageMock } = env;
 
-  // 1. project-memory.js
   const pmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'project-memory.js'), 'utf8');
   const pmSb = {
     document: doc,
@@ -1082,7 +1037,6 @@ function loadVmModules(env, layout) {
   vm.createContext(pmSb);
   vm.runInContext(`${pmSrc}\nthis.__PM__ = { createProjectMemory };`, pmSb);
 
-  // 2. colors.js
   const colorsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'colors.js'), 'utf8');
   const meterHost = doc.createElement('div');
   meterHost.id = 'ag-context-meter';
@@ -1115,7 +1069,6 @@ function loadVmModules(env, layout) {
     colorsSb
   );
 
-  // 3. next-prompt.js
   const npSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'next-prompt.js'), 'utf8');
   const npDisposers = new Set();
   const npState = { disposed: false, route: '11111111-1111-4111-8111-111111111111', count: 2, sessionCalls: [] };
@@ -1163,7 +1116,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   const env = createChatBurstDomEnv();
   const layout = buildRealisticHostLayout(env, { composerInsideConvView: true });
 
-  // 挂接全局 DOM 环境变量以支持 sidebar-account 等直接读全局 document/window 的模块
   const prevGlobals = {
     document: globalThis.document,
     window: globalThis.window,
@@ -1189,10 +1141,8 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     }
   });
 
-  // 预加载 3 个裸脚本模块（project-memory / colors / next-prompt）
   const { createProjectMemory, colorsApi, nextPromptApi } = loadVmModules(env, layout);
 
-  // 1. sidebar-account.js
   const saCtrl = sidebarAccountMod.createSidebarAccountController({
     getAccountList: () => [{ email: 'elvis@example.com', active: true }],
     getActiveEmail: () => 'elvis@example.com',
@@ -1201,7 +1151,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   });
   saCtrl.start({ watchDom: true });
 
-  // 2. sidebar-quick-pin.js
   const quickPinCtrl = sidebarQuickPinMod.createSidebarQuickPinController({
     document: env.doc,
     window: env.win,
@@ -1209,7 +1158,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   });
   quickPinCtrl.start();
 
-  // 3. sidebar-status.js（独立启动激活 fallbackObserver）
   const statusCtrl = sidebarStatusMod.createSidebarStatusController({
     document: env.doc,
     window: env.win,
@@ -1218,7 +1166,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   });
   statusCtrl.start();
 
-  // 4. project-memory.js
   let pmCurrentSid = '11111111-1111-4111-8111-111111111111';
   const pmCtrl = createProjectMemory({
     language: () => 'zh-CN',
@@ -1227,11 +1174,8 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     request: async () => ({ ok: true, enabled: true, project: 'Demo', workspacePath: '/demo', notes: [] })
   });
 
-  // 5. colors.js（已在 loadVmModules 中激活 themeObserver 与 headStyleObserver）
   assert.equal(colorsApi.resolveTheme(), 'dark');
 
-  // 6. composer-drafts.js（激活 activeDraftObserver + bannerLayoutObserver + bannerVoiceObserver）
-  // 预写入旧草稿且保持输入框为空启动，使恢复横幅及其 doc.body subtree bannerLayoutObserver 真实激活参与 2,000 节点风暴压测
   env.localStorageMock.setItem(
     composerDraftsMod.LOCAL_CACHE_KEY,
     JSON.stringify({
@@ -1251,7 +1195,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   await draftsCtrl.checkRecovery?.();
   assert.equal(draftsCtrl.getStatus().bannerVisible, true, '预置草稿后恢复横幅（含 bannerLayoutObserver）应真实激活');
 
-  // 7. typing-predictor.js（激活 editorObserver）
   const predictorCtrl = typingPredictorMod.createTypingPredictorController({
     document: env.doc,
     window: env.win,
@@ -1263,7 +1206,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   env.doc.dispatchEvent({ type: 'focusin', target: layout.editor });
   predictorCtrl.notifyTurnCompleted({ editorEl: layout.editor, routeId: '11111111-1111-4111-8111-111111111111', forceShowWhenUnfocused: true });
 
-  // 8. typing-prediction-fx.js（激活 mutationObserver）
   const fxCtrl = typingFxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
@@ -1271,37 +1213,31 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   });
   fxCtrl.start();
 
-  // 9. next-prompt.js（激活 nextPromptObserver）
   nextPromptApi.nextPromptState.editorEl = layout.editor;
   nextPromptApi.nextPromptState.composerEl = layout.composer;
   nextPromptApi.nextPromptState.suggestion = '请继续优化剩余模块';
   nextPromptApi.watchNextPromptDraft(layout.editor);
 
-  // 确认全部模块的 MutationObserver 均已挂载
   assert.ok(env.activeObservers.size >= 8, `应激活至少 8 个 MutationObserver，实际=${env.activeObservers.size}`);
 
-  // 先预置初始 2,000 条消息，避免首次计入冷启动
   let prevMessages = createNestedChatMessageNodes(env.doc, 'init', 2000);
   for (const n of prevMessages) layout.messageList.appendChild(n);
 
-  // 清空初始化期间产生的待执行 rAF/timer
   env.flushAllRafs();
   env.flushAllTimeouts();
 
-  // ============ 压测：连续 5 次历史长会话切换，每次替换 2,000 个嵌套消息 DOM 节点 ============
   env.resetCounters();
   env.counters.measuring = true;
 
   const perSwitchMs = [];
   const SWITCH_COUNT = 5;
   const NODES_PER_SWITCH = 2000;
-  const CHUNK_SIZE = 10; // 每次切换产生 200 条 MutationRecord × 10 节点 = 2,000 added + 2,000 removed
+  const CHUNK_SIZE = 10;
 
   for (let round = 0; round < SWITCH_COUNT; round += 1) {
     const nextNodes = createNestedChatMessageNodes(env.doc, `sess-${round}`, NODES_PER_SWITCH);
     const removedNodes = prevMessages;
 
-    // 卸载旧 2,000 节点，挂载新 2,000 节点
     for (let i = 0; i < removedNodes.length; i += 1) {
       layout.messageList.removeChild(removedNodes[i]);
     }
@@ -1310,7 +1246,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     }
     prevMessages = nextNodes;
 
-    // 构造真实分块 MutationRecord（包含 messageList 级 childList 与深层气泡内 childList）
     const records = [];
     for (let offset = 0; offset < NODES_PER_SWITCH; offset += CHUNK_SIZE) {
       records.push({
@@ -1320,7 +1255,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
         removedNodes: removedNodes.slice(offset, offset + CHUNK_SIZE)
       });
     }
-    // 再叠加一批落在消息气泡深层子节点上的局部变更，模拟 React hydration / 代码高亮补充
     for (let k = 0; k < 50; k += 1) {
       const bubbleBody = nextNodes[k * 20]?.firstElementChild;
       if (bubbleBody) {
@@ -1362,7 +1296,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   assert.equal(env.counters.observerRafSchedules, 0, '纯消息流切换风暴期间不应无谓触发 rAF 重扫调度');
   assert.equal(env.counters.observerTimerSchedules, 0, '纯消息流切换风暴期间不应无谓触发 timer 重扫调度');
 
-  // ============ 额外验证：替换整棵 conversation-view 外层容器节点（target = main）同样零扫描免疫 ============
   env.resetCounters();
   env.counters.measuring = true;
   const freshConvView = env.doc.createElement('div');
@@ -1393,7 +1326,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   assert.equal(env.counters.largeContainerTextReads, 0, '整棵 conversation-view 替换期间严禁全量读取消息文本');
   assert.equal(env.counters.observerReflowCalls, 0, '整棵 conversation-view 替换期间 observer 微任务内严禁同步回流');
 
-  // ============ 额外验证：next-prompt 在 2,000 条消息下仅读取尾部窗口而非全量 2,000 条 ============
   env.resetCounters();
   env.counters.measuring = true;
   const extracted = nextPromptApi.extractTurnsFromVisibleConversationDom({
@@ -1407,14 +1339,11 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     env.counters.largeContainerTextReads < 150,
     `extractTurnsFromVisibleConversationDom 仅应读取尾部有界窗口（2,000 条全量会超 10,000 次），实际读取=${env.counters.largeContainerTextReads}`
   );
-  // 确认最后一条确实来自最新一轮 whole-swap 尾部，而非旧历史头部
   assert.ok(
     extracted[extracted.length - 1].text.includes('whole-swap#1999'),
     `尾部提取结果应命中最后一条消息 whole-swap#1999，实际=${extracted[extracted.length - 1]?.text}`
   );
 
-  // ============ 正常功能 100% 回归验证 ============
-  // (A) 侧栏新增会话行：sidebar-quick-pin 与 sidebar-status 必须正常响应
   const newRow = layout.makeSidebarRow('33333333-3333-4333-8333-333333333333', 'New Sidebar Session');
   layout.sidebarList.appendChild(newRow);
   env.dispatchMutationBatch([{
@@ -1433,7 +1362,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     '侧栏新增会话行后 sidebar-status 必须正常触发增量同步'
   );
 
-  // (B) 侧栏底部原生设置按钮重建：sidebar-account 必须正常检测并重新挂载
   assert.equal(saCtrl.getStateForTest().mounted, true, '初始状态下 sidebar-account 应已健康挂载');
   const oldSettingsBtn = layout.settingsBtn;
   oldSettingsBtn.remove();
@@ -1453,7 +1381,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   assert.equal(saCtrl.getStateForTest().mounted, true, '侧栏设置按钮重建后 sidebar-account 必须自动自愈重挂');
   assert.equal(rebuiltSettingsBtn.hidden, true, '自愈重挂后新原生设置按钮应被安全隐藏');
 
-  // (C) 设置弹窗挂载 #agent-permissions：project-memory 必须正常挂载开关行
   const permSec = env.doc.createElement('section');
   permSec.id = 'agent-permissions';
   env.doc.body.appendChild(permSec);
@@ -1466,7 +1393,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   env.flushAllRafs();
   assert.ok(env.doc.getElementById('ag-ws-memory-setting'), '打开设置弹窗后 project-memory 必须正常挂载设置行');
 
-  // (D) 宿主主题属性切换：colors.js themeObserver 必须正常感知
   env.doc.documentElement.setAttribute('data-theme', 'light');
   env.dispatchMutationBatch([{
     type: 'attributes',
@@ -1475,7 +1401,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   }]);
   assert.equal(colorsApi.getSystemTheme(), 'light', 'colors.js 必须正常响应宿主主题切换');
 
-  // (E) 输入框变更：next-prompt 与 composer-drafts 正常响应
   layout.editor.textContent = '新输入的文本';
   env.dispatchMutationBatch([{
     type: 'characterData',
@@ -1483,7 +1408,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   }]);
   assert.equal(nextPromptApi.nextPromptState.suggestion, '', '输入框写入文本后 next-prompt 必须正常自动清除建议');
 
-  // 切会话路由验证 composer-drafts 草稿恢复横幅弹出与点击恢复
   layout.editor.textContent = '';
   env.win.history.pushState({}, '', '/c/22222222-2222-4222-8222-222222222222');
   layout.convView.setAttribute('data-cascade-id', '22222222-2222-4222-8222-222222222222');
@@ -1495,7 +1419,6 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
   restoreBtn.click();
   assert.equal(layout.editor.textContent.trim(), '会话 B 的草稿内容', '点击恢复按钮后 composer-drafts 必须将目标会话草稿精确回填至输入框');
 
-  // ============ 全部 9 个模块 dispose 零泄漏验证 ============
   saCtrl.dispose();
   quickPinCtrl.dispose();
   statusCtrl.dispose();
@@ -1515,7 +1438,6 @@ test('Issue #516 退化大容器场景（typing-prediction-fx hostParent=convers
   const env = createChatBurstDomEnv();
   const { doc, win } = env;
 
-  // 构造退化布局：editor 直接挂在 conversation-view 下，使 typing-prediction-fx 的 hostParent = conversation-view
   const convView = doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
   convView.setAttribute('data-cascade-id', '44444444-4444-4444-8444-444444444444');

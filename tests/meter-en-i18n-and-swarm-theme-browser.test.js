@@ -1,16 +1,4 @@
 'use strict';
-/**
- * 真实 Chromium 端到端验收测试：
- * 1. 第四项：开启生产宿主中文汉化（i18n/zh-CN.json + i18n/i18n-runtime.js）时，插件切换 English 零中英混排
- *    - 页面已打开时通过真实语言切换入口切 English
- *    - 切换 English 后再打开左侧详细上下文入口、Trace、会话 Context、详细上下文整页、Usage Profile
- *    - 数据刷新后新增内容全英文 UI，且中文会话原文、项目名、工具标识保持原样
- * 2. 第五项：宿主已是深色时打开 Swarm 同步深色主题，杜绝整页白底
- *    - 深色首次打开、页内切换深浅、跟随系统（auto + prefers-color-scheme）、切走后返回
- *    - 同时覆盖无 Swarm 空状态与有数据的 Swarm 看板
- *
- * 环境变量 AG_ACCEPTANCE_SCREENSHOT_DIR 指定目录时，导出所有英文页面与 Swarm 深浅色验收截图及 JSON 报告。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -65,7 +53,6 @@ function buildI18nAcceptanceHtml(verifyMod, { width, height }) {
   const zhDictPath = path.join(__dirname, '..', 'i18n', 'zh-CN.json');
   const runtimePath = path.join(__dirname, '..', 'i18n', 'i18n-runtime.js');
   const rawDict = JSON.parse(fs.readFileSync(zhDictPath, 'utf8'));
-  // 确保截图里曾被宿主汉化误伤的高频英文词条全部存在于宿主词典中，构成最严格回归场景
   const extraExact = {
     'Context Details': '上下文详情',
     'Last 7 Days': '最近 7 天',
@@ -573,7 +560,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await verifyMod.seedRichSessionForStage4(cdp);
     await sleep(350);
 
-    // 注入包含中文用户原文 + meter-core 中文内置节点标签 + 工具标识的会话数据
     await cdp.evaluate(`(() => {
       const h = window.__AGContextMeter;
       if (!h) return;
@@ -631,9 +617,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     })()`);
     await sleep(250);
 
-    // -------------------------------------------------------------------------
-    // 路径 A：先在中文态打开详细上下文页，再通过真实语言按钮切到 English
-    // -------------------------------------------------------------------------
     await verifyMod.openDetailedContextFullpage(cdp);
     await sleep(450);
 
@@ -764,11 +747,9 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     assert.equal(picker.selected, 'en');
     await sleep(450);
 
-    // 强制触发一次宿主中文汉化全页保底扫描，验证隔离盾无任何越界翻译
     await cdp.evaluate(`(() => { try { window.__AGY_RUN_FULL_SCAN__?.(); } catch {} })()`);
     await sleep(250);
 
-    // 打开账号下拉验证筛选选项英文
     const insightsAudit = await cdp.evaluate(`(() => {
       const sidebarBtn = document.getElementById('ag-sidebar-insights-btn') || document.querySelector('[data-ag-sidebar-insights="true"]');
       const page = document.getElementById('ag-context-insights-page');
@@ -801,9 +782,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     report.checks.detailedContextOpenedThenSwitched = { sidebarLabel: insightsAudit.sidebarLabel, leakedChinese: leakedInsights };
     report.shots.detailedContext = await saveScreenshotIfConfigured(cdp, shotDir, 'en-01-detailed-context-opened-then-switched.png');
 
-    // -------------------------------------------------------------------------
-    // 路径 C（先在详细上下文页验证刷新按钮新增数据）
-    // -------------------------------------------------------------------------
     await cdp.evaluate(`(() => {
       window.__AG_I18N_REFRESH_STEP__ = 1;
       const btn = document.querySelector('#ag-context-insights-page [data-ag-ci-action="refresh"]');
@@ -830,9 +808,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     report.checks.afterRefresh = { refreshBtnText: afterRefreshAudit.refreshBtnText, leakedChinese: leakedAfterRefresh };
     report.shots.afterRefresh = await saveScreenshotIfConfigured(cdp, shotDir, 'en-05-detailed-context-after-refresh.png');
 
-    // -------------------------------------------------------------------------
-    // 路径 B1：切换 English 后打开 Usage Profile
-    // -------------------------------------------------------------------------
     await cdp.evaluate(`(() => {
       const btn = document.querySelector('#ag-context-insights-page [data-ag-ci-action="profile"]');
       btn?.click();
@@ -860,15 +835,11 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     report.checks.usageProfile = { leakedChinese: leakedProfile };
     report.shots.usageProfile = await saveScreenshotIfConfigured(cdp, shotDir, 'en-04-usage-profile.png');
 
-    // 回到主会话页
     await cdp.evaluate(`(() => {
       document.querySelector('#ag-profile-home-page [data-ag-ph-action="back"]')?.click();
     })()`);
     await sleep(350);
 
-    // -------------------------------------------------------------------------
-    // 路径 B2：切换 English 后打开 Trace 标签
-    // -------------------------------------------------------------------------
     await cdp.evaluate(`(() => {
       document.querySelector('[data-om-session-tabs] [data-om-tab="trace"]')?.click();
     })()`);
@@ -891,9 +862,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     report.checks.trace = { tabsText: traceAudit.tabsText.trim(), leakedChinese: leakedTrace };
     report.shots.trace = await saveScreenshotIfConfigured(cdp, shotDir, 'en-02-session-trace.png');
 
-    // -------------------------------------------------------------------------
-    // 路径 B3：切换 English 后打开会话 Context 标签
-    // -------------------------------------------------------------------------
     await cdp.evaluate(`(() => {
       document.querySelector('[data-om-session-tabs] [data-om-tab="context"]')?.click();
     })()`);
@@ -905,7 +873,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       return { stageText };
     })()`);
     assert.ok(!/插件提示|版本信息|模型额度|打开设置/.test(contextAudit.stageText), 'Context 页不应出现被宿主汉化污染的中文标签');
-    // 解剖台默认显示选中轮次的用户原文。只排除夹具注入的这一条，仍检查全部系统文案。
     const turnPreview = '检查右侧内容区空白自愈与四态切换';
     assert.ok(contextAudit.stageText.includes(turnPreview));
     const leakedContext = extractUnexpectedChinese(contextAudit.stageText, [...allowedUserChinese, turnPreview]);
@@ -913,9 +880,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     report.checks.context = { leakedChinese: leakedContext };
     report.shots.context = await saveScreenshotIfConfigured(cdp, shotDir, 'en-03-session-context.png');
 
-    // -------------------------------------------------------------------------
-    // 路径 B4：右侧 Session Overview & KPIs 卡片 #ctx-ov-limit-source 实时切语言与切走再返回
-    // -------------------------------------------------------------------------
     await cdp.evaluate(`(() => {
       document.querySelector('[data-om-session-tabs] [data-om-tab="chat"]')?.click();
       const api = window.__AGContextMeter;
@@ -950,7 +914,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     assert.equal(limitSourceZh.hidden, false, '中文态完整面板预设栏应显示全景按钮');
     assert.ok(limitSourceZh.text.includes('全景'), `中文态预设应包含 全景，实际: ${limitSourceZh.text}`);
 
-    // 页面已打开时直接切 English
     await cdp.evaluate(`(() => {
       window.__AGContextMeter?.setPanelLanguage?.('en');
     })()`);
@@ -966,7 +929,6 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     assert.equal(limitSourceEnLive.hidden, false, '已打开页面切 English 后应仍显示预设栏按钮');
     assert.ok(limitSourceEnLive.text.includes('Panorama'), `已打开页面切 English 后预设应包含 Panorama，实际: ${limitSourceEnLive.text}`);
 
-    // 切走至设置页再切回当前会话监控面板
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       sr?.getElementById('btn-ctx-settings')?.click();
@@ -1015,7 +977,6 @@ test('第五项真 Chromium 验收：Swarm 深色首次打开、页内切换深�
       await verifyMod.seedRichSessionForStage4(cdp);
       await sleep(300);
 
-      // 1. 宿主已是深色时首次打开 Swarm
       await cdp.evaluate(`(() => {
         document.querySelector('[data-om-session-tabs] [data-om-tab="collab"]')?.click();
       })()`);
@@ -1030,7 +991,6 @@ test('第五项真 Chromium 验收：Swarm 深色首次打开、页内切换深�
       rec.darkFirstOpen = { ...darkFirst, lum: Number(darkLum.toFixed(4)) };
       report.shots[`${shotPrefix}_dark_first`] = await saveScreenshotIfConfigured(cdp, shotDir, `swarm-${shotPrefix}-01-dark-first-open.png`);
 
-      // 2. 页内切换深 -> 浅 -> 深
       await cdp.evaluate(`(async () => {
         const h = window.__AGContextMeter;
         if (h?.setThemeModeAndSyncForTest) {
@@ -1070,7 +1030,6 @@ test('第五项真 Chromium 验收：Swarm 深色首次打开、页内切换深�
       assert.ok(darkBackLum !== null && darkBackLum < 0.22, `${kind}: 页内切回深色后背景应恢复深色，实际 ${inPageDarkBack.bodyBg}`);
       rec.inPageDarkBack = { ...inPageDarkBack, lum: Number(darkBackLum.toFixed(4)) };
 
-      // 3. 跟随系统（auto + Emulation.setEmulatedMedia prefers-color-scheme）
       await cdp.send('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-color-scheme', value: 'light' }]
       });
@@ -1106,7 +1065,6 @@ test('第五项真 Chromium 验收：Swarm 深色首次打开、页内切换深�
         report.shots.follow_system_dark = await saveScreenshotIfConfigured(cdp, shotDir, 'swarm-board-04-follow-system-dark.png');
       }
 
-      // 4. 切走（Chat）后返回（Swarm），验证卸载恢复与返回后保持深色无白底
       await cdp.evaluate(`(() => {
         document.querySelector('[data-om-session-tabs] [data-om-tab="chat"]')?.click();
       })()`);

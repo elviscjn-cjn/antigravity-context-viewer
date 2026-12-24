@@ -157,13 +157,11 @@ test('pr239-compat-3: 免 TUN 代理模式下 probeUpstream 与反代转发必�
     await new Promise((r) => mockUpstream.close(() => r()));
   });
 
-  // 1. probeUpstream 必须走 CONNECT 隧道（cloudcode-tunnel.invalid 不可直连 DNS）
   const probe = await proxy.probeUpstream();
   assert.equal(probe.ok, true, `预期经 CONNECT 隧道探测成功，实际: ${JSON.stringify(probe)}`);
   assert.equal(probe.httpStatus, 200);
   assert.ok(connectTargets.includes('cloudcode-tunnel.invalid:80'), 'probeUpstream 应经本地代理发起 CONNECT');
 
-  // 2. 开启本地上下文代理后，转发 fetchAvailableModels 也必须经 CONNECT 隧道并改写上限
   const applied = await proxy.applyConfig({
     enabled: true,
     overrides: { '*': 'dynamic' },
@@ -198,9 +196,6 @@ test('pr239-compat-3: 免 TUN 代理模式下 probeUpstream 与反代转发必�
   assert.ok(connectTargets.length >= 3, 'probe、applyConfig 探测与业务请求均应走 CONNECT 隧道');
 });
 
-/**
- * 纯 Node DER 编码生成带 DNS SAN 的自签名 X.509 v3 测试证书（零外部依赖）
- */
 function createSelfSignedHostCert(hostname) {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const spkiDer = publicKey.export({ type: 'spki', format: 'der' });
@@ -275,7 +270,6 @@ function createSelfSignedHostCert(hostname) {
 }
 
 test('pr239-compat-4: 一次性隧道 Agent 单次消费保护与 HTTPS TLS 上游经 CONNECT 隧道全链路回归', async (t) => {
-  // 1. 单次消费保护：同步二次调用抛错，经 Agent 回调二次调用安全通过 error 事件报错
   const fakeSock = { destroyed: false };
   const oneShotAgent = createTunneledRequestAgent(https, fakeSock);
   assert.equal(oneShotAgent.createConnection(), fakeSock, '首次调用应返回一次性 tunneledSocket');
@@ -290,7 +284,6 @@ test('pr239-compat-4: 一次性隧道 Agent 单次消费保护与 HTTPS TLS 上�
   });
   assert.equal(cbErr?.code, 'ERR_TUNNELED_SOCKET_CONSUMED', '经 Agent 回调二次调用必须经回调返回防复用错误');
 
-  // 2. HTTPS TLS 上游经本地 HTTP CONNECT 隧道（含 SNI 与证书链校验）
   const tlsHost = 'cloudcode-tls-tunnel.invalid';
   const { key, cert } = createSelfSignedHostCert(tlsHost);
   const observedSni = [];
@@ -386,19 +379,16 @@ test('pr239-compat-4: 一次性隧道 Agent 单次消费保护与 HTTPS TLS 上�
     await new Promise((r) => mockTlsUpstream.close(() => r()));
   });
 
-  // 2a. 未受信任的自签证书经 CONNECT 隧道必须被 rejectUnauthorized: true 拦截
   const untrustedProbe = await untrustedProxy.probeUpstream();
   assert.equal(untrustedProbe.ok, false, '自签 HTTPS 上游未配置可信 CA 时必须探测失败');
   assert.equal(untrustedProbe.errorCode, 'cert_untrusted', `预期归类为 cert_untrusted，实际: ${JSON.stringify(untrustedProbe)}`);
 
-  // 2b. 受信任 HTTPS 上游经 CONNECT 隧道探测成功，且 SNI 与目标主机一致
   const probe = await trustedProxy.probeUpstream();
   assert.equal(probe.ok, true, `预期 HTTPS TLS 经 CONNECT 隧道探测成功，实际: ${JSON.stringify(probe)}`);
   assert.equal(probe.httpStatus, 200);
   assert.ok(connectTargets.includes(`${tlsHost}:443`), 'HTTPS probeUpstream 应经本地代理发起 CONNECT :443');
   assert.ok(observedSni.includes(tlsHost), 'TLS 握手必须携带上游域名 SNI');
 
-  // 2c. 启用上下文代理并转发 fetchAvailableModels 经 CONNECT + TLS 隧道改写上下文上限
   const applied = await trustedProxy.applyConfig({
     enabled: true,
     overrides: { '*': 'dynamic' },
@@ -519,7 +509,6 @@ test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时�
   assert.deepEqual(JSON.parse(resp.body), { ok: true, via: 'electron-net' });
   assert.ok(seenUrls.some((u) => u === 'POST https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'));
 
-  // 额外验证 1：命中 NO_PROXY 的局域网目标 URL（如自建局域网外部模型端点 http://192.168.31.6:3002/v1）在已标记阻断时仍走 electron.net
   const { openUpstreamProxySocket, requestViaElectronNet } = require('../lib/meter-proxy');
   const { openUpstreamProxySocket: openCcSocket } = require('../lib/cloudcode-proxy');
   const lanDirect = await openCcSocket(new URL('http://192.168.31.6:3002/v1/chat/completions'), {
@@ -531,7 +520,6 @@ test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时�
   });
   assert.equal(Boolean(lanDirect && lanDirect.__electronNetFallback), true, '命中 NO_PROXY 的被阻断局域网目标也应回退 electron.net');
 
-  // 额外验证 2：已进入响应流阶段后触发 AbortController.abort() 必须平稳关闭，不得抛出未捕获 AbortError
   const abortCtrl = new AbortController();
   let abortedFlag = false;
   const streamingElectronNet = {

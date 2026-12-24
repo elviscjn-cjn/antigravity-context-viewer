@@ -326,8 +326,6 @@ function createSplitBrowserMockDom() {
     removeEventListener() { }
   };
 
-  // 构建真实开启右侧内置浏览器的分屏 DOM：
-  // 左侧栏 (0..244) | 主会话分屏 (244..884: 顶部会话名称栏 0..42 + 下方对话舞台 42..900) | 右侧内置浏览器 (884..1440)
   const shell = doc.createElement('div');
   shell.className = 'agy-shell';
   shell.__rect = { left: 0, top: 0, width: 1440, height: 900 };
@@ -364,7 +362,6 @@ function createSplitBrowserMockDom() {
   searchTitlePill.setAttribute('data-mock-radius', '8px');
   searchTitlePill.style.backgroundColor = 'rgb(39, 39, 42)';
   searchTitlePill.textContent = '安装代码仓库中的收藏技能';
-  // 模拟超过 260px 的真实宽幅标题搜索框（368px）
   searchTitlePill.__rect = { left: 254, top: 7, width: 368, height: 28 };
   leftSearchWrap.appendChild(searchTitlePill);
 
@@ -398,7 +395,6 @@ function createSplitBrowserMockDom() {
   mainPane.appendChild(headerOuterWrap);
   mainPane.appendChild(convStage);
 
-  // 右侧内置浏览器窗格（含标签条与 [data-browser-hole]）
   const browserPane = doc.createElement('div');
   browserPane.setAttribute('data-aux-pane-focus-scope', 'true');
   browserPane.__rect = { left: 884, top: 0, width: 556, height: 900 };
@@ -448,7 +444,6 @@ test('开启内置浏览器分屏 + 全窗口/画布动态背景：主会话名�
   const env = createSplitBrowserMockDom();
   let isLight = false;
 
-  // 1. 全窗口沉浸模式（scope: full）：思考/生成时主会话名称栏、外层包装壳与 >260px 宽搜索胶囊全部通透毛玻璃化
   const ctrl = dynamicBgMod.createDynamicBgController({
     document: env.doc,
     window: env.win,
@@ -485,14 +480,12 @@ test('开启内置浏览器分屏 + 全窗口/画布动态背景：主会话名�
   assert.equal(env.nodes.searchTitlePill.getAttribute('data-ag-dynbg-glass'), 'title-pill', '368px 宽会话标题搜索框不得因 >260px 漏标，须获 title-pill 毛玻璃');
   assert.equal(env.nodes.browserTabBar.hasAttribute('data-ag-dynbg-header'), false, '右侧内置浏览器标签栏不得被误标为主会话 header');
 
-  // 切换浅色动态背景亦保持标记正常
   isLight = true;
   ctrl.notifyThemeChange();
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-light'), true);
   assert.equal(env.nodes.paneTitlebar.getAttribute('data-ag-dynbg-header'), 'true');
   assert.equal(env.nodes.searchTitlePill.getAttribute('data-ag-dynbg-glass'), 'title-pill');
 
-  // 2. 切换为仅主对话画布模式（scope: canvas）：画布 top 必须从 42px 自动向上合并至会话名称栏 0px，同时 left/width 严格排除右侧内置浏览器
   isLight = false;
   ctrl.notifyThemeChange();
   ctrl.setConfig({
@@ -510,7 +503,6 @@ test('开启内置浏览器分屏 + 全窗口/画布动态背景：主会话名�
   assert.equal(canvasEl.style.width, '640px', '画布宽度必须严格限制在左主会话窗格 640px，绝不越界覆盖右侧内置浏览器');
   assert.equal(env.nodes.paneTitlebar.getAttribute('data-ag-dynbg-header'), 'true');
 
-  // 3. 关闭总开关后 100% 无损清理
   ctrl.setConfig({ dynamicBgEnabled: false });
   assert.equal(env.nodes.paneTitlebar.hasAttribute('data-ag-dynbg-header'), false);
   assert.equal(env.nodes.headerOuterWrap.hasAttribute('data-ag-dynbg-surface'), false);
@@ -523,14 +515,11 @@ test('精简模式或常规深浅色下开启内置浏览器：自动同步 data
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const colorsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
 
-  // 1. colors.js 原生标题栏取色同步识别 data-ag-browser-pane-open
   assert.match(colorsSrc, /data-ag-browser-pane-open/);
 
-  // 2. main.js 工作区融合样式包含内置浏览器开启态的底色对齐与会话名称栏窄栏弹性规则（且零 :has() 选择器）
   assert.match(mainSrc, /html\[data-ag-browser-pane-open="true"\]:not\(\.ag-dynbg-active\)\s*\[class\*="@container\/titlebar"\]/);
   assert.match(mainSrc, /html\[data-ag-browser-pane-open="true"\]\s*\[class\*="@container\/titlebar"\][\s\S]*?max-width:min\(100%,340px\)/);
 
-  // 3. 提取 isHostNativeBrowserPaneOpenNow 与 syncNativeBrowserPaneOpenState 在沙盒验证开启/关闭内置浏览器与 dispose 全生命周期
   const startIdx = mainSrc.indexOf('function isHostNativeBrowserPaneOpenNow()');
   const endIdx = mainSrc.indexOf('function syncHostAuxTopRightFusionState(');
   assert.ok(startIdx > 0 && endIdx > startIdx, '应能定位内置浏览器开启态探测与同步函数');
@@ -548,13 +537,11 @@ test('精简模式或常规深浅色下开启内置浏览器：自动同步 data
   vm.runInNewContext(`${fnCode}\nglobalThis.__ exported = { isHostNativeBrowserPaneOpenNow, syncNativeBrowserPaneOpenState };`.replace('__ exported', '__exported'), sandbox);
   const { isHostNativeBrowserPaneOpenNow, syncNativeBrowserPaneOpenState } = sandbox.__exported;
 
-  // 内置浏览器开启（存在可见 [data-browser-hole="browser-tab-x"] 与 [data-aux-pane-focus-scope]）
   assert.equal(isHostNativeBrowserPaneOpenNow(), true);
   assert.equal(syncNativeBrowserPaneOpenState(false), true);
   assert.equal(env.doc.documentElement.getAttribute('data-ag-browser-pane-open'), 'true');
   assert.equal(chatBgSyncCount, 1);
 
-  // 关闭内置浏览器（隐藏 browserHole 与 browserPane）-> 自动移除属性
   env.nodes.browserHole.setAttribute('data-browser-hole', 'false');
   env.nodes.browserPane.hidden = true;
   assert.equal(isHostNativeBrowserPaneOpenNow(), false);
@@ -562,7 +549,6 @@ test('精简模式或常规深浅色下开启内置浏览器：自动同步 data
   assert.equal(env.doc.documentElement.hasAttribute('data-ag-browser-pane-open'), false);
   assert.equal(chatBgSyncCount, 2);
 
-  // 再次开启后调用 forceClear=true (dispose) -> 立即无损清除
   env.nodes.browserHole.setAttribute('data-browser-hole', 'browser-tab-x');
   env.nodes.browserPane.hidden = false;
   assert.equal(syncNativeBrowserPaneOpenState(false), true);

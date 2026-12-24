@@ -15,7 +15,6 @@ const collector = require(path.join(ROOT_DIR, 'lib', 'meter-collector'));
 test('Round 21-1: models.dev / LiteLLM 双源动态价格目录完整提取并双向补齐 cacheWritePerMillion（含 >200K 阶梯）', () => {
   const prevCatalog = core.getDynamicPricingCatalog();
   try {
-    // models.dev: 模型 A 含 cache_write 及 context_over_200k.cache_write；模型 B 缺 cache_write
     const modelsDevMap = core.parseModelsDevPricingCatalog({
       anthropic: {
         models: {
@@ -46,7 +45,6 @@ test('Round 21-1: models.dev / LiteLLM 双源动态价格目录完整提取并�
       }
     });
 
-    // LiteLLM: 模型 B 提供 cache_creation_input_token_cost (5.0 / 1M)；模型 C 仅由 LiteLLM 提供且含 >200K 写缓存
     const liteLlmMap = core.parseLiteLlmPricingCatalog({
       'anthropic/claude-merged-v9': {
         litellm_provider: 'anthropic',
@@ -79,7 +77,6 @@ test('Round 21-1: models.dev / LiteLLM 双源动态价格目录完整提取并�
 
     core.setDynamicPricingCatalog({ models: merged, sources: ['models.dev', 'litellm'] });
 
-    // 核算 claude-merged-v9: 1M cache_creation @ $5.0/1M = $5.0（而非退化为 input $4.0）
     const calcMerged = core.calculateRequestApiCost({
       model: 'claude-merged-v9',
       inputTokens: 0,
@@ -91,7 +88,6 @@ test('Round 21-1: models.dev / LiteLLM 双源动态价格目录完整提取并�
     assert.equal(calcMerged.cacheWriteCostUSD, 5);
     assert.equal(calcMerged.costUSD, 5);
 
-    // 核算 claude-lite-v9 超 200K 上下文阶梯: 300k cache_creation @ $5.0/1M = $1.50
     const calcOver200k = core.calculateRequestApiCost({
       model: 'claude-lite-v9',
       inputTokens: 0,
@@ -129,7 +125,6 @@ test('Round 21-2: 自定义价格覆写表完整保留 cacheWritePerMillion 并�
       outputTokens: 100_000
     });
     assert.equal(calc.isPriced, true);
-    // $2.0 + $3.5 + $0.2 + $1.0 = $6.7
     assert.equal(calc.cacheWriteCostUSD, 3.5);
     assert.equal(calc.costUSD, 6.7);
   } finally {
@@ -145,7 +140,6 @@ test('Round 21-3: parseTranscriptForSessionTimeline 无损发射纯写缓存事�
     const createdAt = '2026-12-14T11:00:00.000Z';
     const lines = [
       { type: 'USER_INPUT', step_index: 0, created_at: createdAt, content: 'Test pure cache write in timeline' },
-      // 1) 纯写缓存事件：无 input_tokens / output_tokens / cache_read_tokens / chatModel
       {
         type: 'MODEL_RESPONSE',
         step_index: 1,
@@ -155,7 +149,6 @@ test('Round 21-3: parseTranscriptForSessionTimeline 无损发射纯写缓存事�
         model: 'claude-opus-5-5',
         cache_creation_tokens: 45_000
       },
-      // 2) 同步骤 2 无显式 response_id 的两条同时间戳事件，仅 cache_creation_tokens 不同（20k vs 70k），绝不能误判 exactSame 合并
       {
         type: 'MODEL_RESPONSE',
         step_index: 2,

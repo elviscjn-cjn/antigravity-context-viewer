@@ -1,9 +1,4 @@
 'use strict';
-/**
- * VS Code 扩展 (.vsix) 构建与打包脚本 (build-vscode.js)
- * 将 ide/vscode/ 与运行所需模块暂存至输出目录，写入与根 package.json 一致的版本号，
- * 生成标准 [Content_Types].xml 与 extension.vsixmanifest，并使用 Node.js 内置 zlib 打包为 .vsix。
- */
 
 const fs = require('fs');
 const path = require('path');

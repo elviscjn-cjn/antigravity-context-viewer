@@ -55,7 +55,6 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
   assert.equal(extPkgRaw.includes('0.9.3'), false, '不应残留 0.9.3 版本号');
   assert.equal(/Context Meter/i.test(extPkgRaw), false, '不应残留旧名称 Context Meter');
 
-  // 所有命令标题、视图名、配置描述都通过 %...% 走 package.nls 国际化
   const defaultNlsPath = path.join(__dirname, '..', 'ide', 'vscode', 'package.nls.json');
   assert.equal(fs.existsSync(defaultNlsPath), true, '应存在默认 package.nls.json');
   const defaultNls = JSON.parse(fs.readFileSync(defaultNlsPath, 'utf8'));
@@ -81,7 +80,6 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
     );
   }
 
-  // 除英文默认 package.nls.json 外，其余 19 种语言都应有对应 package.nls.<locale>.json
   const vscodeLocaleMap = {
     'zh-CN': 'zh-cn',
     'zh-TW': 'zh-tw',
@@ -114,7 +112,6 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
     }
   }
 
-  // 校验挪威语 nb / nb-no / no 三份静态 NLS 清单内容完全一致且与默认 package.nls.json 键集合 100% 对齐
   const nlsNb = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ide', 'vscode', 'package.nls.nb.json'), 'utf8'));
   const nlsNbNo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ide', 'vscode', 'package.nls.nb-no.json'), 'utf8'));
   const nlsNo = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ide', 'vscode', 'package.nls.no.json'), 'utf8'));
@@ -122,7 +119,6 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
   assert.deepEqual(nlsNo, nlsNb, 'package.nls.no.json 必须与 package.nls.nb.json 内容一致');
   assert.deepEqual(Object.keys(nlsNo).sort(), [...nlsKeys].sort(), 'package.nls.no.json 键集合必须与 package.nls.json 100% 一致');
 
-  // 运行时 20 语种均提供核心文案
   for (const code of EXPECTED_20_LOCALES) {
     assert.ok(t(code, 'status.disconnected').length > 0);
     assert.ok(t(code, 'account.switchConfirmBtn').length > 0);
@@ -281,7 +277,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
   const projB = 'C:\\Work\\ProjectBeta';
   const sessA = '11111111-1111-1111-1111-111111111111';
 
-  // 1. 无 Antigravity 进程
   const noProc = await ideBridge.listIdeSessions({
     workspacePath: projA,
     strictWorkspaceIsolation: true,
@@ -293,7 +288,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
   assert.equal(noProc.activeSessionId, null);
   assert.deepEqual(noProc.sessions, []);
 
-  // 模拟一个只有 ProjectAlpha 会话的本地服务
   const fakeHub = { pid: 9999, port: 51234, origin: 'http://127.0.0.1:51234', hostKind: 'desktop' };
   const fakeConnect = async () => ({
     async call(method) {
@@ -313,7 +307,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
     }
   });
 
-  // 2. 窗口 A 打开 ProjectAlpha -> 正确命中 sessA
   const winA = await ideBridge.listIdeSessions({
     workspacePath: projA,
     strictWorkspaceIsolation: true,
@@ -325,7 +318,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
   assert.equal(winA.activeSessionId, sessA);
   assert.equal(winA.workspaceUnmatched, false);
 
-  // 3. 窗口 B 打开 ProjectBeta -> 不得拿 ProjectAlpha 的会话顶替！
   const winB = await ideBridge.listIdeSessions({
     workspacePath: projB,
     strictWorkspaceIsolation: true,
@@ -338,7 +330,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
   assert.equal(winB.workspaceUnmatched, true);
   assert.equal(winB.sessions.length, 1);
 
-  // 4. 未打开任何文件夹 -> 不得静默选中其他项目会话
   const noFolder = await ideBridge.listIdeSessions({
     workspacePath: null,
     strictWorkspaceIsolation: true,
@@ -350,7 +341,6 @@ test('ide-bridge 严格工作区隔离: 无进程、无打开文件夹、多窗�
   assert.equal(noFolder.noWorkspaceFolder, true);
   assert.equal(noFolder.activeSessionId, null, '未打开文件夹时不得自动顶替其他项目会话');
 
-  // 5. buildIdeStatusSummary 在窗口 B 下也不应展示 ProjectAlpha 的会话
   let collectCalled = false;
   const sumB = await ideBridge.buildIdeStatusSummary({
     workspacePath: projB,
@@ -379,7 +369,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   const outsideFile = path.join(tmpRoot, 'outside-secret.md');
   fs.writeFileSync(outsideFile, 'TOP SECRET', 'utf8');
 
-  // 触发一次受控目录扫描以注册真实 itemId
   const inv = collector.collectContextEnvInventory({
     force: true,
     geminiRoot: path.join(tmpRoot, '.gemini'),
@@ -499,7 +488,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
     }
   };
 
-  // 跟踪控制器内部创建的定时器，确保 dispose 后全部清空
   const activeTimers = new Set();
   const trackTimers = {
     setInterval: (fn, ms) => {
@@ -549,7 +537,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
 
   ctrl.register(context);
 
-  // 1. 桌面端专属能力在 VS Code 中全部关闭
   for (const cap of [
     'asarInstall', 'chineseLocalization', 'accountAutoSwitch',
     'proxyNoTun', 'contextUnlock', 'enhance', 'rehydrate', 'modules', 'applyUpdate'
@@ -557,7 +544,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
     assert.equal(ctrl.bridge.capabilities[cap], false, `桌面专属能力 ${cap} 在 VS Code 中应禁用`);
   }
 
-  // 2. 通过 Webview 消息点击真实记忆文件编号 -> VS Code 编辑器打开同一个文件
   const sidebarWv = makeMockWebview();
   registeredProvider.resolveWebviewView({
     visible: true,
@@ -577,7 +563,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   assert.equal(openedDocs.length, 1);
   assert.equal(fs.realpathSync(openedDocs[0]), fs.realpathSync(ruleFile));
 
-  // 3. 伪造 itemId 或目录外路径必须拒绝，绝不打开编辑器
   await sidebarWv.triggerMessage({
     type: 'bridge-invoke',
     reqId: 'open-forged',
@@ -588,7 +573,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   assert.equal(forgedReply?.result?.ok, false);
   assert.equal(openedDocs.length, 1, '伪造编号不应调用 openTextDocument');
 
-  // 4. 即使没有 Antigravity 进程，也能通过 /context-env-inventory 拿到本机记忆文件清单（不泄露磁盘路径）
   await sidebarWv.triggerMessage({
     type: 'bridge-invoke',
     reqId: 'inv-1',
@@ -600,7 +584,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   assert.ok(invReply.result.inventory.memoryFiles.some(f => f.itemId === memItem.itemId));
   assert.equal(JSON.stringify(invReply.result.inventory).includes(tmpRoot), false, '前端清单不得暴露本机绝对路径');
 
-  // 5. 选中会话后写入 workspaceState，重新创建控制器模拟窗口重载可恢复
   await sidebarWv.triggerMessage({ type: 'select-session', sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' });
   assert.equal(ctrl.getStateForTest().pinnedSessionId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
   assert.ok(activeTimers.size > 0, '运行中应存在轮询定时器');
@@ -609,7 +592,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   assert.equal(statusBarItem.disposed, true);
   assert.equal(activeTimers.size, 0, '扩展停用后所有定时器必须清理归零');
 
-  // 模拟窗口重载恢复状态
   const ctrlReloaded = createExtensionController(mockVscode, {
     timers: trackTimers,
     ideBridgeModule: {
@@ -627,7 +609,6 @@ test('extension controller: 上下文编号打开真实文件、多语言弹窗�
   ctrlReloaded.dispose();
   assert.equal(activeTimers.size, 0, '重载控制器停用后定时器同样归零');
 
-  // 6. 英文环境下切号确认弹窗使用英文而非写死中文
   const mockMgr = {
     detectCurrentActiveAccount: async () => ({ email: 'a@example.com' }),
     getOverviewState: () => ({
@@ -679,7 +660,6 @@ test('buildVsix 与发布共存: 版本号同步、脱离仓库独立解压可�
   const extRoot = path.join(unzipDir, 'extension');
   assert.equal(resolveRuntimeDir(extRoot), path.join(extRoot, 'runtime'));
 
-  // 脱离仓库目录加载 extension.js 与 runtime/ide-bridge.js
   const isolatedOut = execFileSync(
     process.execPath,
     [
@@ -699,7 +679,6 @@ test('buildVsix 与发布共存: 版本号同步、脱离仓库独立解压可�
   assert.equal(parsed.hasActivate, true);
   assert.equal(parsed.embed, 'ide-panel');
 
-  // 验证多出的 .vsix 不影响桌面端自动更新选包
   const fakeAssets = [
     { name: `antigravity-context-viewer_${rootPkg.version}.vsix`, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}.vsix` },
     { name: `antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip`, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip` },
@@ -718,7 +697,6 @@ test('buildVsix 与发布共存: 版本号同步、脱离仓库独立解压可�
   assert.equal(fs.existsSync(path.join(extRoot, 'media', 'icon-dark.png')), true);
   assert.equal(fs.existsSync(path.join(extRoot, 'media', 'icon-light.png')), true);
 
-  // 瘦身检查: 仅保留 IDE 精简渲染包与按需语言包，剔除桌面端冗余模块
   const ideRendererFile = path.join(extRoot, 'runtime', 'meter-renderer-ide.js');
   assert.equal(fs.existsSync(ideRendererFile), true, '应打包精简版 runtime/meter-renderer-ide.js');
   assert.equal(fs.existsSync(path.join(extRoot, 'runtime', 'meter-renderer.js')), false, '不应再打包 17MB 全量桌面 meter-renderer.js');
@@ -828,7 +806,6 @@ test('extension controller v1.0.16 同步能力: 面板主题图标、最新能�
   assert.equal(typeof origSelect, 'function');
   assert.equal(registeredCommands.has('antigravityContextViewer.exportSession'), true);
 
-  // 通过带 pinned session 的控制器验证导出 Markdown 直接在编辑器打开
   const ctrlPinned = createExtensionController(mockVscode, {
     ideBridgeModule: {
       IDE_BRIDGE_CAPABILITIES: ideBridge.IDE_BRIDGE_CAPABILITIES,
@@ -924,7 +901,6 @@ test('extension startup stability: webview-ready 握手、panel-changed 持久�
     }
   });
 
-  // 在首个 refreshAll 尚未完成时并发调用多次 refreshAll，必须合并为单飞请求
   const p1 = ctrl.refreshAll({ force: false });
   const p2 = ctrl.refreshAll({ force: false });
   assert.equal(sessionsDispatchCount, 1, '并发 refreshAll 必须单飞去重');
@@ -969,9 +945,7 @@ test('IDE 精简渲染包瘦身与安全语言加载: 体积大幅缩减、沙�
   assert.ok(ideBuilt.bytes < desktopSize * 0.55, `精简包应显著小于桌面包: ide=${ideBuilt.bytes}, desktop=${desktopSize}`);
   assert.ok(ideBuilt.bytes < 8 * 1024 * 1024, `精简包应小于 8MB: actual=${ideBuilt.bytes}`);
 
-  // 1. 验证 meter-renderer-ide.js 在 IDE Webview 沙箱中可正常初始化与切换面板
   const ideSource = fs.readFileSync(ideOut, 'utf8');
-  // Keep the desktop comparison page, but skip its unused module in the IDE.
   const desktopSource = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   assert.equal(desktopSource.includes('rootScope.AGModelSpeedCompare = exported'), true);
   assert.equal(ideSource.includes('AGModelSpeedCompare'), false);
@@ -1078,7 +1052,6 @@ test('IDE 精简渲染包瘦身与安全语言加载: 体积大幅缩减、沙�
   sandbox.__AGContextMeter.showPanel('quota');
   assert.equal(elements.get('panel-quota').hidden, false);
 
-  // 2. 验证 extension.js 的 load-panel-locale 预加载与路径穿越防护
   const posted = [];
   let msgHandler = null;
   let registeredProvider = null;

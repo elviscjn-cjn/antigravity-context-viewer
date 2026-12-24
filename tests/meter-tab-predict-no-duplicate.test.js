@@ -245,14 +245,12 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
 
     const exactSentence = '你直接帮我关掉 iPhoneMirror，我重插好线解锁了，继续推送安装吧';
 
-    // 等待宿主 HTML 文档就绪后再加载模块，杜绝并发测试下 about:blank 阶段相对路径加载失败
     for (let retry = 0; retry < 50; retry++) {
       const ready = await cdp.evaluate(`Boolean(document.getElementById('lex-editor'))`);
       if (ready) break;
       await new Promise((r) => setTimeout(r, 50));
     }
 
-    // 加载真实模块并挂载 1:1 模拟官方 Lexical 的异步微任务 EditorState (beforeinput + paste 均 preventDefault 并入队异步更新)
     await cdp.evaluate(`
       (async () => {
         const load = (src) => new Promise((res, rej) => {
@@ -332,7 +330,6 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
       })();
     `);
 
-    // 场景 1：真实 Lexical 微任务异步更新 + 真实物理 Tab 键采纳 -> 必须只填 1 遍，pasteCount === 0
     await cdp.evaluate(`
       (async () => {
         const ed = document.getElementById('lex-editor');
@@ -373,7 +370,6 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
       await cdp.screenshotViewport(process.env.AG_EXPORT_SCREENSHOT_PATH);
     }
 
-    // 场景 2：慢帧 Lexical Reconcile（晚于第 1 个 rAF 才刷入 DOM）+ 跨过 260ms 窗口后测试 -> 不抢跑补发第二遍
     await new Promise((r) => setTimeout(r, 290));
     const resCase2 = await cdp.evaluate(`
       (async () => {
@@ -393,7 +389,6 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
     assert.equal(resCase2.text, exactSentence, '慢帧 Lexical 更新下也不得抢跑补发第二遍');
     assert.equal(resCase2.pasteCount, 1);
 
-    // 场景 3：行内半句续写在 Lexical 微任务模式下按 Tab -> 严格只续写 1 遍后缀
     await new Promise((r) => setTimeout(r, 290));
     const resCase3 = await cdp.evaluate(`
       (async () => {
@@ -419,7 +414,6 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
     assert.equal(resCase3.text, exactSentence, '行内续写在 Lexical 异步微任务下同样只补全 1 遍后缀');
     assert.equal(resCase3.pasteCount, 1);
 
-    // 场景 4：旧版 next-prompt.js 引擎在 Lexical 微任务模式下采纳同样严格只填 1 遍，且 260ms 内双引擎并发调用严格幂等只落 1 遍
     await new Promise((r) => setTimeout(r, 290));
     const resCase4 = await cdp.evaluate(`
       (async () => {

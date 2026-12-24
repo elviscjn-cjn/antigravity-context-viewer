@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * README 真实已合并外部 PR 贡献者五段式高清横向时间轴生成器
- *
- * 数据源：
- * 1. real-merged-contributors.json（如本地存在）+ 内置基线快照 + 最新外部采用 PR 增补表
- * 2. git log origin/main（交叉扫描外部作者与 Co-authored-by 记录）
- *
- * 输出：
- * - docs/assets/contributors-timeline-s1-dark.svg ~ s5-dark.svg（5 张 920x500 深色大字号分段长卷）
- * - docs/assets/contributors-timeline-s1-light.svg ~ s5-light.svg（5 张 920x500 浅色大字号分段长卷）
- * - docs/assets/contributors-timeline-dark.svg / light.svg（保留更新的整卷兼容 SVG）
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -60,9 +47,8 @@ const REPO_SLUG = 'elviscjn-cjn/antigravity-context-viewer';
 export const SEGMENT_WIDTH = 920;
 export const SEGMENT_HEIGHT = 500;
 export const SEGMENT_AXIS_Y = 258;
-export const AMBER_PR_THRESHOLD = 5; // 严格 > 5 个已合并 PR 才使用琥珀金高亮色
+export const AMBER_PR_THRESHOLD = 5;
 
-// 已知 git 提交作者/邮箱到 GitHub login 的归并表
 const GIT_AUTHOR_ALIAS_TO_LOGIN = new Map([
   ['anyu0804', 'anyu0804'],
   ['安钰', 'anyu0804'],
@@ -148,7 +134,6 @@ const GIT_AUTHOR_ALIAS_TO_LOGIN = new Map([
   ['yiyi', 'buyaoqifiyiyi']
 ]);
 
-// 维护者与仓库机器人过滤集
 const MAINTAINER_OR_BOT_IDENTITIES = new Set([
   'elviscjn-cjn',
   'elvisc06',
@@ -165,7 +150,6 @@ const MAINTAINER_OR_BOT_IDENTITIES = new Set([
     .filter(Boolean)
 ]);
 
-// 最新外部已采纳 PR 增补表（自动与基础 JSON 合并去重，确保最新贡献者与 PR 计数同步）
 const SUPPLEMENTAL_EXTERNAL_PRS = [
   {
     login: 'Leon40818',
@@ -305,7 +289,6 @@ const SUPPLEMENTAL_EXTERNAL_PRS = [
   }
 ];
 
-// 无外部 JSON 时的内置基线回退（涵盖全部 40 位早期已合并外部贡献者）
 const BUILTIN_BASE_CONTRIBUTORS = [
   { login: 'anyu0804', name: 'anyu', firstCreatedAt: '2026-11-11T20:21:49Z', firstMergedAt: '2026-11-14T15:07:20Z', firstPrNumber: 3, firstPrTitle: 'feat(unlock): Context Unlock Toolkit', totalMergedPrs: 1, prs: [{ number: 3, title: 'feat(unlock): Context Unlock Toolkit', createdAt: '2026-11-11T20:21:49Z', mergedAt: '2026-11-14T15:07:20Z' }] },
   { login: 'Jia131313', name: '', firstCreatedAt: '2026-11-12T07:36:37Z', firstMergedAt: '2026-11-14T15:07:20Z', firstPrNumber: 4, firstPrTitle: 'UI Localization & System Enhance Panel', totalMergedPrs: 2, prs: [{ number: 4, title: 'UI Localization & System Enhance Panel', createdAt: '2026-11-12T07:36:37Z', mergedAt: '2026-11-14T15:07:20Z' }, { number: 240, title: 'fix(enhance): reapply saved kernel patches', createdAt: '2026-12-10T02:05:13Z', mergedAt: '2026-12-12T01:15:06Z' }] },
@@ -349,7 +332,6 @@ const BUILTIN_BASE_CONTRIBUTORS = [
   { login: 'Jeffgithub0029', name: '', firstCreatedAt: '2026-12-22T11:09:23Z', firstMergedAt: '2026-12-22T11:58:26Z', firstPrNumber: 461, firstPrTitle: 'Auto-Open Session Overview', totalMergedPrs: 1, prs: [{ number: 461, title: 'Auto-Open Session Overview', createdAt: '2026-12-22T11:09:23Z', mergedAt: '2026-12-22T11:58:26Z' }] }
 ];
 
-// 基于真实合并 PR 提炼的简明中英文贡献标签（控制在单行宽度内不溢出）
 const CURATED_LABELS = {
   anyu0804: { zh: '上下文三档解锁工具集', en: 'Context Unlock Toolkit' },
   Jia131313: { zh: '客户端汉化与增强面板', en: 'UI i18n & Enhance Panel' },
@@ -742,18 +724,13 @@ async function fetchAllAvatars(logins, cachePath, refresh) {
       fs.mkdirSync(path.dirname(cachePath), { recursive: true });
       fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2), 'utf8');
     } catch {
-      // 忽略只读缓存路径写入失败
     }
   }
   return results;
 }
 
-/**
- * 将全量外部贡献者按时间顺序切分为 5 段（最后一段留出最右侧「Awaiting Your PR · 期待你的贡献」压轴卡槽位）
- */
 export function partitionIntoFiveSegments(contributors) {
   const total = contributors.length;
-  // 第 5 段带右侧宽大邀请卡，安排较少人数（如 43 人时分配为 9, 9, 9, 10, 6），其余 4 段均分
   const lastCount = Math.max(4, Math.min(7, Math.floor((total - 2) / 5) - 2));
   const rest = total - lastCount;
   const base = Math.floor(rest / 4);
@@ -815,7 +792,6 @@ function getThemePalette(theme) {
         axisGlowA: '#2DD4BF',
         axisGlowB: '#38BDF8',
         axisGlowC: '#F59E0B',
-        // 清爽银青色（<= 5 PR）
         cyanCardBg: '#131b26',
         cyanCardBorder: '#2a3b4e',
         cyanCardTopBar: '#38BDF8',
@@ -829,7 +805,6 @@ function getThemePalette(theme) {
         cyanStemTop: '#38BDF8',
         cyanStemBot: '#2DD4BF',
         cyanDotStroke: '#38BDF8',
-        // 琥珀金重点高亮色（严格 > 5 PR）
         amberCardBg: '#1d170b',
         amberCardBorder: '#B45309',
         amberCardTopBar: '#F59E0B',
@@ -881,7 +856,6 @@ function getThemePalette(theme) {
         axisGlowA: '#0D9488',
         axisGlowB: '#0284C7',
         axisGlowC: '#B45309',
-        // 清爽银青色（<= 5 PR）
         cyanCardBg: '#f8fafc',
         cyanCardBorder: '#cbd5e1',
         cyanCardTopBar: '#0284C7',
@@ -895,7 +869,6 @@ function getThemePalette(theme) {
         cyanStemTop: '#0284C7',
         cyanStemBot: '#0D9488',
         cyanDotStroke: '#0284C7',
-        // 琥珀金重点高亮色（严格 > 5 PR）
         amberCardBg: '#FFFBEB',
         amberCardBorder: '#D97706',
         amberCardTopBar: '#D97706',
@@ -933,10 +906,6 @@ function getThemePalette(theme) {
       };
 }
 
-/**
- * 渲染单张高分辨率大字号分段 SVG（viewBox="0 0 920 500"）
- * 5 张分段在 AXIS_Y = 258 上保持像素级水平对齐贯穿，每屏排布 6~10 位贡献者，上下 4 泳道错落无重叠
- */
 export function renderSegmentSvg(segment, options) {
   const {
     theme = 'dark',
@@ -954,16 +923,14 @@ export function renderSegmentSvg(segment, options) {
   const nCount = list.length;
   const includeNext = Boolean(segment.includeNextCard);
 
-  // 卡片尺寸与水平步长精密计算，保证任意同排卡片间距充裕、所有立杆不穿过相邻卡片
   const CARD_H = 82;
   const CARD_W = includeNext || nCount >= 10 ? 256 : 264;
   const HALF_W = CARD_W / 2;
-  const AVATAR_D = 44; // 圆形头像直径 44px（落在 42px ~ 46px 规格区间内）
+  const AVATAR_D = 44;
   const AVATAR_R = AVATAR_D / 2;
 
-  // 4 条垂直错落泳道：上高 / 上近 / 下近 / 下远
   const LANE_Y = [56, 148, 286, 378];
-  const LANE_ORDER = [0, 2, 1, 3]; // 上高 -> 下近 -> 上近 -> 下远
+  const LANE_ORDER = [0, 2, 1, 3];
 
   const firstX = includeNext ? 142 : nCount >= 10 ? 142 : 146;
   const lastX = includeNext ? 512 : nCount >= 10 ? 778 : 774;
@@ -1012,7 +979,7 @@ export function renderSegmentSvg(segment, options) {
     clipDefs.push(`<clipPath id="${clipId}"><circle cx="${avCx}" cy="${avCy}" r="${AVATAR_R}"/></clipPath>`);
 
     const stemGradId = n.isHighFreq ? `${idPrefix}-stem-amber` : `${idPrefix}-stem-cyan`;
-    const stemW = n.isHighFreq ? 2.4 : 2.0; // 竖线立杆粗 2px（重点琥珀金 2.4px）
+    const stemW = n.isHighFreq ? 2.4 : 2.0;
     const stemY = Math.min(n.stemStartY, n.stemEndY);
     const stemH = Math.max(2, Math.abs(n.stemEndY - n.stemStartY));
     const anchorY = n.isAbove ? n.cardY + CARD_H : n.cardY;
@@ -1044,11 +1011,10 @@ export function renderSegmentSvg(segment, options) {
 
     const textStartX = avCx + AVATAR_R + 12;
     const loginStr = `@${n.login}`;
-    const loginFontSize = loginStr.length >= 17 ? 15 : 15.5; // 全员 >= 15px Bold
+    const loginFontSize = loginStr.length >= 17 ? 15 : 15.5;
     const metaStr = `#${n.firstPrNumber} · ${n.dateShort}`;
     const labelStr = n.labelEn || autoCompactLabel(n.firstPrTitle, 'en');
 
-    // 金色双环光晕（仅 >5 PR） vs 银青单环（<= 5 PR）
     const avatarRingSvg = n.isHighFreq
       ? `<circle cx="${avCx}" cy="${avCy}" r="${AVATAR_R + 4}" fill="none" stroke="${C.amberAvatarOuter}" stroke-width="2" opacity="0.44"/>` +
         `<circle cx="${avCx}" cy="${avCy}" r="${AVATAR_R + 0.8}" fill="none" stroke="${C.amberAvatarInner}" stroke-width="2.2"/>`
@@ -1082,7 +1048,6 @@ export function renderSegmentSvg(segment, options) {
     );
   }
 
-  // 底部月份/日期刻度（13.5px Bold，相邻间距 >= 120px 避免碰撞）
   const bottomTicks = [];
   let lastTickX = -999;
   let lastTickLabel = '';
@@ -1099,7 +1064,6 @@ export function renderSegmentSvg(segment, options) {
     lastTickLabel = label;
   }
 
-  // 第 5 段最右侧预留醒目虚线立杆 + 「Awaiting Your PR · 期待你的贡献」压轴大卡片 + 色阶说明卡
   let nextSlotMarkup = '';
   if (includeNext) {
     const nx = 781;
@@ -1289,9 +1253,6 @@ export function renderSegmentSvg(segment, options) {
 </svg>`;
 }
 
-/**
- * 保留更新的整卷兼容 SVG（contributors-timeline-dark.svg / light.svg），防历史旧引用断链
- */
 function renderLegacyFullTimelineSvg(contributors, options) {
   const { theme = 'dark', totalPrs = 101 } = options;
   const C = getThemePalette(theme);
@@ -1406,10 +1367,8 @@ export async function generateAll(argv = process.argv.slice(2)) {
     }
   }
 
-  // 合并最新外部采纳 PR（含 #481 @Hyshmily、#505 @ruohaoli63、#508 @buyaoqifiyiyi 及 @Leon40818 最新 PR）
   const combinedBase = mergeSupplementalPrs(baseContributors);
 
-  // 交叉扫描 git log origin/main
   const gitScan = scanGitOriginMainContributors(opts.gitRepo, combinedBase);
 
   const mergedList = combinedBase.map((c) => {
@@ -1498,7 +1457,6 @@ export async function generateAll(argv = process.argv.slice(2)) {
     });
   }
 
-  // 同步更新整卷兼容 SVG，防旧引用断链
   const legacyDarkSvg = renderLegacyFullTimelineSvg(enrichedContributors, {
     theme: 'dark',
     totalPrs: totalExternalMergedPrs

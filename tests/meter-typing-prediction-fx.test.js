@@ -7,10 +7,6 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const fxMod = require('../src/renderer/typing-prediction-fx.js');
 
-/* ----------------------------------------------------------------------
-   轻量可编程 DOM / Canvas 2D / Selection / rAF 模拟环境
-   严格复现 Antigravity 2.38.0 Lexical 编辑器 DOM 与 DPR=1.25 实机参数
-   ---------------------------------------------------------------------- */
 function createMockTextNode(value, ownerDoc) {
   return {
     nodeType: 3,
@@ -255,7 +251,6 @@ function createMockElement(tagName, ownerDoc) {
 function matchesSingleSelector(el, rawSel) {
   const sel = String(rawSel || '').trim();
   if (!sel) return false;
-  // 拆分为 tag + #id + .class + [attr=val]
   let rest = sel;
   const tagMatch = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
   if (tagMatch) {
@@ -493,9 +488,6 @@ function createFakeDomEnv(opts = {}) {
   };
 }
 
-/**
- * 构建与 dom-probe-live.json 一致的 Lexical 输入框 + 外圈光环模拟 DOM。
- */
 function buildLiveProbedComposerDom(env) {
   const { doc } = env;
   const hostParent = doc.createElement('div');
@@ -534,7 +526,6 @@ function buildLiveProbedComposerDom(env) {
   hostParent.appendChild(editor);
   doc.body.appendChild(hostParent);
 
-  // 同时放入外圈光环节点以验证挂载/销毁严格隔离
   const glowCanvas = doc.createElement('canvas');
   glowCanvas.className = 'ag-composer-glow-canvas';
   glowCanvas.setAttribute('data-ag-composer-glow', 'webgl');
@@ -569,7 +560,6 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
     predictStrictIsolation: true
   });
 
-  // 越界上下限与非法类型夹紧
   const clampedLow = fxMod.normalizeTypingPredictionFxConfig({
     enabled: 'yes',
     triggerMode: 'invalid-mode',
@@ -594,7 +584,7 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
   const clampedHigh = fxMod.normalizeTypingPredictionFxConfig({
     enabled: false,
     triggerMode: 'prediction-only',
-    palette: 'google-prism', // 原型长 ID 别名兼容
+    palette: 'google-prism',
     beamRange: 999,
     beamSpread: 9.9,
     beamAlpha: 3.5,
@@ -612,7 +602,6 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
   assert.equal(clampedHigh.ghostOpacity, 0.95);
   assert.equal(clampedHigh.acceptSweep, false);
 
-  // 新色板改名别名兼容（CC / Codex / Harness，保留旧 ID）
   assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'cc' }).palette, 'claude');
   assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'CC' }).palette, 'claude');
   assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'codex' }).palette, 'gpt');
@@ -626,7 +615,6 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
   assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.paletteCat.vendor']['zh-CN'], '智能体与工具');
   assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.paletteCat.vendor'].en, 'Tools & Harnesses');
 
-  // 12 套精选色板完整检查（经典 4 + 智能体与工具 3 + 组合光谱 5）
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.length, 12);
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.filter((p) => p.category === 'classic').length, 4);
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.filter((p) => p.category === 'vendor').length, 3);
@@ -645,7 +633,6 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
 });
 
 test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行换行 + 内部滚动）', () => {
-  // 场景 A：完全复现 dom-probe-live.json 实机探测坐标
   let activeRects = [{ left: 922, top: 1029, right: 922, bottom: 1049, width: 0, height: 20 }];
   const env = createFakeDomEnv({
     dpr: 1.25,
@@ -683,7 +670,6 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   const lastTransform = sess.canvasEl._mockCtx._drawLog.transforms.at(-1);
   assert.deepEqual(lastTransform, [1.25, 0, 0, 1.25, pad * 1.25, pad * 1.25], 'Canvas 2D transform 必须按 DPR 缩放并平移余量以 0.0px 对齐光标');
 
-  // 场景 B：行尾折叠 Range getClientRects() 为空 -> 前一字符只读 Range 右边界回退，误差 0.0px
   activeRects = [];
   const beforeEditorKids = dom.editor.childNodes.length;
   dom.editor.dispatchEvent({ type: 'keyup', key: 'ArrowRight' });
@@ -693,7 +679,6 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   assert.equal(Math.abs(st2.targetPos.y - 20), 0, '行尾回退 Y 偏差必须为 0.0px');
   assert.equal(dom.editor.childNodes.length, beforeEditorKids, '严禁往 Lexical 内部注入任何节点');
 
-  // 场景 C：多行换行后进入空段落 <p><br></p> + 内部滚动 overflow-y: auto
   const p2 = env.doc.createElement('p');
   p2.setAttribute('dir', 'auto');
   p2._rect = { left: 842, top: 1051, width: 614, height: 24, right: 1456, bottom: 1075 };
@@ -714,14 +699,12 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   assert.equal(Math.abs(st3.targetPos.y - 44), 0, '第 2 行空行 Y 应精确对齐 8 + 24 + 12 = 44px');
   assert.equal(st3.caretVisibleInViewport, true);
 
-  // 模拟内部滚动使第 2 行滚出顶部可视区（top 变成 979，相对 overlay = -40）
   dom.editor.scrollTop = 72;
   p2._rect = { left: 842, top: 979, width: 614, height: 24, right: 1456, bottom: 1003 };
   dom.editor.dispatchEvent({ type: 'scroll' });
   const st4 = sess.getStateForTest();
   assert.equal(st4.caretVisibleInViewport, false, '光标滚出 overflow-y: auto 可视区时应停止悬空绘制');
 
-  // 场景 D：空编辑器 padding + lineHeight * 0.5 兜底，与实机首行垂直中心 0.0px 对齐
   env.setSelectionRange(null);
   dom.editor.scrollTop = 0;
   dom.editor._rect = { left: 834, top: 1019, width: 630, height: 40, right: 1464, bottom: 1059 };
@@ -746,7 +729,6 @@ test('3. 中文 IME 组词/候选确认保护与零拦截宿主键盘', () => {
   env.setSelectionRange(range);
   env.doc.activeElement = dom.editor;
 
-  // 放一个真实原生预测节点
   const predEl = env.doc.createElement('span');
   predEl.setAttribute('data-inline-completion', 'true');
   predEl.textContent = '并汇总全部结果';
@@ -763,23 +745,19 @@ test('3. 中文 IME 组词/候选确认保护与零拦截宿主键盘', () => {
   assert.equal(sess.getStateForTest().hasPrediction, true, '初始应探测到原生预测节点');
   assert.equal(predEl.getAttribute('data-ag-typing-fx-ghost'), 'true', '应为原生预测节点附加光学遮罩标记');
 
-  // 开始中文 IME 组词：立即抑制预测与遮罩
   dom.editor.dispatchEvent({ type: 'compositionstart', data: 'ni' });
   assert.equal(sess.getStateForTest().isComposing, true);
   assert.equal(sess.getStateForTest().hasPrediction, false, 'IME 组词期间应暂停预测遮罩');
   assert.equal(predEl.getAttribute('data-ag-typing-fx-ghost'), null, 'IME 组词期间应还原宿主预测节点属性');
 
-  // IME 组词中按 Tab / Enter：绝不拦截且不触发采纳扫光
   const imeTabEv = { type: 'keydown', key: 'Tab', isComposing: true, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   dom.editor.dispatchEvent(imeTabEv);
   assert.equal(imeTabEv.defaultPrevented, false, '绝不可拦截宿主 Tab 键盘事件');
 
-  // 结束中文 IME 组词（候选确认）
   dom.editor.dispatchEvent({ type: 'compositionupdate', data: '你好' });
   dom.editor.dispatchEvent({ type: 'compositionend', data: '你好' });
   assert.equal(sess.getStateForTest().isComposing, false);
 
-  // 70ms 宽限期内按下 Tab 候选确认：必须抑制误判扫光
   env.advanceTime(30);
   const graceTabEv = { type: 'keydown', key: 'Tab', isComposing: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   dom.editor.dispatchEvent(graceTabEv);
@@ -798,7 +776,6 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
     rangeRectResolver: () => [{ left: caretLeft, top: 1029, right: caretLeft, bottom: 1049, width: 0, height: 20 }]
   });
   const dom = buildLiveProbedComposerDom(env);
-  // 加入实机同款空输入占位符，验证不会被误识别成预测字
   dom.txtNode.nodeValue = '';
   const placeholderP = env.doc.createElement('p');
   placeholderP.className = 'pointer-events-none absolute left-2 right-2 top-2 z-0 select-none';
@@ -824,7 +801,6 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   assert.equal(placeholderP.getAttribute('data-ag-typing-fx-ghost'), null);
   assert.equal(sess.getStateForTest().rafRunning, false, '仅预测字模式且无候选时不应启动空转 rAF');
 
-  // 宿主插入真实原生预测字
   dom.txtNode.nodeValue = '请帮我检查';
   placeholderP.remove();
   const realPred = env.doc.createElement('span');
@@ -838,7 +814,6 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   assert.equal(realPred.getAttribute('data-ag-typing-fx-ghost'), 'true');
   assert.equal(realPred.style.getPropertyValue('--ag-tfx-ghost-opacity'), '0.78');
 
-  // 按 Tab 但宿主未改变文本 -> 不误触扫光
   const noopTab = { type: 'keydown', key: 'Tab', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   dom.editor.dispatchEvent(noopTab);
   assert.equal(noopTab.defaultPrevented, false, '不得拦截宿主 Tab');
@@ -846,7 +821,6 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   dom.editor.dispatchEvent({ type: 'keyup', key: 'Tab' });
   assert.equal(ctrl.getMetrics().sweepsTriggered, 0, '宿主未真实采纳文本时不得误触扫光');
 
-  // 按 Tab 且宿主真实采纳（文本增长、光标右移、预测层消失）-> 触发一次性晶化扫光
   const acceptTab = { type: 'keydown', key: 'Tab', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
   dom.editor.dispatchEvent(acceptTab);
   assert.equal(acceptTab.defaultPrevented, false, '保留宿主原生 Tab 采纳行为');
@@ -857,7 +831,6 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   assert.equal(ctrl.getMetrics().sweepsTriggered, 1, '真实采纳后必须触发 1 次晶化扫光');
   assert.equal(sess.getStateForTest().sweepActive, true);
 
-  // 推进扫光结束后淡出并停帧
   env.stepFrames(80, 16);
   assert.equal(sess.getStateForTest().sweepActive, false);
   assert.equal(sess.getStateForTest().rafRunning, false, '仅预测字模式采纳完成后必须淡出停帧');
@@ -887,11 +860,9 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   ctrl.start();
   const sess = ctrl.getSessionForTest(dom.editor);
 
-  // 深色主题渲染使用 lighter 混合
   env.stepFrames(3, 16);
   assert.ok(sess.canvasEl._mockCtx._drawLog.composites.includes('lighter'), '深色主题应使用 lighter 混合模式');
 
-  // 切换为浅色主题：使用 source-over 防过曝
   sess.canvasEl._mockCtx._drawLog.composites.length = 0;
   isLight = true;
   ctrl.notifyThemeChange();
@@ -899,12 +870,10 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   assert.equal(sess.canvasEl._mockCtx._drawLog.composites.includes('lighter'), false, '浅色主题禁止使用过曝 lighter 混合');
   assert.ok(sess.canvasEl._mockCtx._drawLog.composites.includes('source-over'));
 
-  // 模拟宿主深色类在启动后才异步挂载：仅调用 syncTargets() 也应刷新 isDarkTheme
   isLight = false;
   ctrl.syncTargets();
   assert.equal(ctrl.getMetrics().isDarkTheme, true, 'syncTargets 应自动同步最新宿主深色状态');
 
-  // 失焦并推进淡出 -> 彻底停止 rAF，后续空闲帧严格为 0
   dom.editor.dispatchEvent({ type: 'blur' });
   env.stepFrames(100, 16);
   assert.equal(sess.getStateForTest().rafRunning, false, '失焦淡出后必须彻底停止 rAF');
@@ -914,7 +883,6 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   assert.equal(extraAfterBlur, 0, '失焦停帧后空闲帧必须严格为 0');
   assert.equal(ctrl.getMetrics().totalFrames, 0);
 
-  // 重新聚焦后测试 document.hidden 立即停帧
   dom.editor.dispatchEvent({ type: 'focus' });
   env.stepFrames(2, 16);
   assert.equal(sess.getStateForTest().rafRunning, true);
@@ -923,7 +891,6 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   assert.equal(sess.getStateForTest().rafRunning, false, '页面隐藏时必须立即停止 rAF');
   assert.equal(env.stepFrames(30, 16), 0, '页面隐藏期间空闲帧必须为 0');
 
-  // 恢复可见后测试关闭总开关立即停帧
   env.doc.hidden = false;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   env.stepFrames(2, 16);
@@ -931,7 +898,6 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   assert.equal(sess.getStateForTest().rafRunning, false, '关闭总开关后必须立即停帧');
   assert.equal(env.stepFrames(30, 16), 0, '关闭总开关后空闲帧必须为 0');
 
-  // 减弱动效 prefers-reduced-motion：仅绘制静态单帧，零星尘、零持续 rAF
   ctrl.setConfig({ enabled: true });
   ctrl.setReducedMotionForTest(true);
   assert.equal(sess.getStateForTest().rafRunning, false, '减弱动效模式不得启动连续 rAF');
@@ -957,17 +923,14 @@ test('6. 挂载与销毁严格隔离：绝不注入 Lexical 子节点，绝不�
   });
   ctrl.start();
 
-  // 挂载验证
   assert.equal(dom.editor.childNodes.length, initialLexicalKids, '严禁往 Lexical 内部注入子节点');
   assert.equal(dom.editor.querySelectorAll('[data-ag-typing-fx]').length, 0, 'Lexical 内部不得存在任何打字光效节点');
   assert.equal(dom.hostParent.querySelectorAll('[data-ag-typing-fx="layer"]').length, 1, '仅在直接父级挂载独立覆盖层');
   assert.equal(env.doc.getElementById('ag-typing-fx-styles') !== null, true);
 
-  // 重复 syncTargets 必须幂等
   ctrl.syncTargets();
   assert.equal(dom.hostParent.querySelectorAll('[data-ag-typing-fx="layer"]').length, 1, '重复同步不得残留重复覆盖层');
 
-  // 销毁验证：清理全部打字预测节点，但外圈光环与 Lexical 内容完好无损
   ctrl.dispose();
   assert.equal(env.doc.querySelectorAll('[data-ag-typing-fx]').length, 0, '销毁后不得残留任何 data-ag-typing-fx 节点');
   assert.equal(env.doc.getElementById('ag-typing-fx-styles'), null, '销毁后必须移除 #ag-typing-fx-styles');
@@ -980,7 +943,6 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
   const html = fxMod.buildTypingPredictionSettingsHtml();
   const css = fxMod.buildTypingPredictionSettingsCss();
 
-  // 确认 12 套色板按钮、2 个触发模式、5 个滑块、采纳扫光开关、恢复默认按钮齐全
   for (const pal of fxMod.TYPING_PREDICTION_FX_PALETTES) {
     assert.ok(html.includes(`data-ag-tfx-palette="${pal.id}"`), `设置页缺少色板按钮 ${pal.id}`);
   }
@@ -993,14 +955,11 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
   assert.ok(html.includes('data-ag-tfx-switch="acceptSweep"'));
   assert.ok(html.includes('id="ag-tfx-btn-reset"'));
 
-  // 严格禁止静态已开启/已关闭冗余文案
   assert.equal(html.includes('已开启'), false, '开关旁禁止静态已开启文案');
   assert.equal(html.includes('已关闭'), false, '开关旁禁止静态已关闭文案');
 
-  // 设置页 CSS 严禁硬编码紫色
   assert.equal(/(?:#(?:8b5cf6|a855f7|9333ea|7c3aed|c084fc)|\bpurple\b)/i.test(css), false, '设置页 CSS 严禁硬编码紫色');
 
-  // 三语文案完整性与严格零中英文括号
   const keys = Object.keys(fxMod.TYPING_PREDICTION_FX_I18N);
   assert.ok(keys.length >= 30, '三语文案键数应覆盖全部分组与色板');
   for (const k of keys) {
@@ -1012,12 +971,10 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
     }
   }
 
-  // 源码禁止原型文件名与本机绝对路径泄露
   const modSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'typing-prediction-fx.js'), 'utf8');
   assert.equal(/打字预测\.html|typing-prediction-preview\.html|预测字\.mp4|预测字提示词/i.test(modSrc), false, '源码严禁泄露原型文件名');
   assert.equal(/[A-Za-z]:\\(?:Users|Desktop|AntigravityContextMeter|Downloads)/i.test(modSrc), false, '源码严禁泄露本机绝对路径');
 
-  // 搜索索引条目结构完整性
   const entries = fxMod.buildTypingPredictionSearchEntries();
   assert.equal(entries.length, 16, '应为全部设置行生成搜索索引条目（含智能续写预测、推理后端及外部模型/自定义端点/严格隔离 3 项）');
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length, '搜索条目 ID 必须唯一');
@@ -1103,14 +1060,12 @@ test('8. 设置页交互绑定、关闭总开关子项派生禁用与恢复默�
   });
   fxMod.renderTypingPredictionSettings(doc, stateCfg);
 
-  // 切换触发模式与色板
   btnPredOnly.dispatchEvent({ type: 'click' });
   palGoogle.dispatchEvent({ type: 'click' });
   assert.equal(stateCfg.triggerMode, 'prediction-only');
   assert.equal(stateCfg.palette, 'google');
   assert.equal(palGoogle.classList.contains('is-active'), true);
 
-  // 展开高级抽屉并调节滑块
   advBtn.dispatchEvent({ type: 'click' });
   assert.equal(advBody.hidden, false);
   assert.equal(advBtn.getAttribute('aria-expanded'), 'true');
@@ -1119,7 +1074,6 @@ test('8. 设置页交互绑定、关闭总开关子项派生禁用与恢复默�
   assert.equal(stateCfg.beamRange, 360);
   assert.equal(valRange.textContent, '360px');
 
-  // 关闭总开关：子项全部派生禁用，且保留已修改参数
   swEnabled.dispatchEvent({ type: 'click' });
   assert.equal(stateCfg.enabled, false);
   assert.equal(stateCfg.palette, 'google', '关闭总开关必须保留原色板参数');
@@ -1131,7 +1085,6 @@ test('8. 设置页交互绑定、关闭总开关子项派生禁用与恢复默�
   assert.equal(swSweep.disabled, true);
   assert.equal(resetBtn.disabled, true);
 
-  // 重新开启并恢复默认
   swEnabled.dispatchEvent({ type: 'click' });
   assert.equal(resetBtn.disabled, false);
   resetBtn.dispatchEvent({ type: 'click' });
@@ -1153,7 +1106,6 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
     const defLoaded = collector.getPluginSettings({ settingsPath });
     assert.deepEqual(defLoaded.typingPredictionFx, fxMod.createDefaultTypingPredictionFxConfig());
 
-    // 写入越界配置，确认后端持久化前完成夹紧与别名规范化
     collector.savePluginSettings({
       typingPredictionFx: {
         enabled: true,
@@ -1188,12 +1140,10 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
       predictStrictIsolation: true
     });
 
-    // null 重置回默认值
     collector.savePluginSettings({ typingPredictionFx: null }, { settingsPath });
     const resetLoaded = collector.getPluginSettings({ settingsPath });
     assert.deepEqual(resetLoaded.typingPredictionFx, fxMod.createDefaultTypingPredictionFxConfig());
 
-    // 通过 buildRenderer 构建到临时目录，验证渲染层接线完整性且不污染工作树产物
     const { buildRenderer } = require('../scripts/build-renderer.js');
     const tmpBundlePath = path.join(tmpDir, 'meter-renderer.tmp.js');
     buildRenderer({ rootDir: ROOT, targetFile: tmpBundlePath });
@@ -1224,25 +1174,21 @@ test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡�
   });
   ctrl.start();
 
-  // 运行时样式不得对 .ag-typing-fx-layer 施加 overflow: hidden 硬切
   const styleText = env.doc.getElementById(fxMod.TYPING_PREDICTION_FX_STYLE_TAG_ID).textContent;
   assert.match(styleText, /\.ag-typing-fx-layer\[data-ag-typing-fx="layer"\][\s\S]*overflow:\s*visible/);
   assert.equal(/\.ag-typing-fx-layer\[data-ag-typing-fx="layer"\][^}]*overflow:\s*hidden/.test(styleText), false, '不得对光束层设置 overflow: hidden');
 
   const sess = ctrl.getSessionForTest(dom.editor);
-  // 注入真实预测字 -> 底部 1px 平行细光线应平滑亮起（lineAlpha > 0.8），且渲染采用纯径向柔光无滤镜硬切
   ctrl.setInlinePrediction(dom.editor, { text: '并汇总全部结果', mode: 'inline', source: 'test' });
   env.stepFrames(24, 16);
   assert.ok(sess.getStateForTest().lineAlpha > 0.85, '有预测字时底部平行细光线必须平滑亮起');
   assert.ok(sess.getStateForTest().canvasPad >= 2 * sess.getStateForTest().maxBlurRadius);
 
-  // 预测字消失 -> 底部平行细光线应平滑淡出至 0
   ctrl.clearInlinePrediction(dom.editor);
   env.stepFrames(40, 16);
   assert.ok(sess.getStateForTest().lineAlpha < 0.02, '无预测字时底部平行细光线必须平滑淡出');
   ctrl.dispose();
 
-  // 设置页实时预览卡：验证展开运行、收起/滚出视口/窗口隐藏立即停帧，且共用 renderTypingPredictionBeamFrame
   const root = env.doc.createElement('div');
   const sec = env.doc.createElement('div');
   sec.id = 'ag-ns-sec-typing-fx';
@@ -1291,7 +1237,6 @@ test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡�
 });
 
 test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新行，不再残留于上一行末尾', () => {
-  // 模拟 Lexical 常见换行形态：第 1 行「测试」在 y=20 (top=1029..1049, right=874)，第 2 行在 y=44 (top=1053..1073, left=842)，第 3 行在 y=68 (top=1077..1097, left=842)
   let charRectResolver = () => [];
   const env = createFakeDomEnv({
     dpr: 1.25,
@@ -1311,7 +1256,6 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   dom.p.appendChild(br1);
   dom.p.appendChild(br2);
 
-  // 1) Lexical Shift+Enter: <p><span>测试</span><br><br></p> 光标在 (p, 2)
   const rB1 = env.doc.createRange();
   rB1.setStart(dom.p, 2);
   rB1.collapse(true);
@@ -1331,13 +1275,11 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   assert.equal(stB1.targetPos.x, 8, 'Shift+Enter 后彩色光标 X 应在第二行行首 8px，不能留在第一行末尾 40px');
   assert.equal(stB1.targetPos.y, 44, 'Shift+Enter 后彩色光标 Y 应在第二行中心 44px，不能留在第一行 20px');
 
-  // 同步检查隐字提示浮层位置：top 应与第二行顶部对齐，textIndent 为 0px
   ctrl.setInlinePrediction(dom.editor, { text: '第二行续写', mode: 'inline', source: 'test' });
   assert.equal(sess.ghostOverlayEl.hidden, false);
   assert.equal(sess.ghostOverlayEl.style.top, '32.00px', '隐字提示 top 应随光标落至第二行 44 - 12 = 32px');
   assert.equal(sess.ghostOverlayEl.style.textIndent, '0.00px', '隐字提示 textIndent 在新行行首应为 0px');
 
-  // 2) Lexical 连续两次换行: <p><span>测试</span><br><br><br></p> 光标在第 3 行 (p, 3)
   const br3 = env.doc.createElement('br');
   br3._rect = { left: 842, top: 1077, width: 0, height: 20, right: 842, bottom: 1097 };
   dom.p.appendChild(br3);
@@ -1350,7 +1292,6 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   assert.equal(stB5.targetPos.x, 8);
   assert.equal(stB5.targetPos.y, 68, '连续两次换行后光标 Y 应落在第三行 68px');
 
-  // 3) 单 <br> 软换行末尾: <p><span>测试</span><br></p> 光标在 (p, 2)
   br2.remove();
   br3.remove();
   const rB2 = env.doc.createRange();
@@ -1362,7 +1303,6 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   assert.equal(stB2.targetPos.x, 8);
   assert.equal(stB2.targetPos.y, 44, '单 <br> 行尾换行后应推进到下一行 44px');
 
-  // 4) 第二行已有文本、光标停在第二行行首: <p><span>测试</span><br><span>你好</span></p> @ (p, 2)
   const span2 = env.doc.createElement('span');
   const txt2 = env.doc.createTextNode('你好');
   span2.appendChild(txt2);
@@ -1385,7 +1325,6 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   assert.equal(stB3.targetPos.x, 8);
   assert.equal(stB3.targetPos.y, 44, '第二行行首光标应落在第二行首字左缘');
 
-  // 5) 文本节点包含末尾 \n（white-space: pre-wrap）: <span>测试\n</span> @ (text, 3) 与相邻拆出 #text("\n") @ offset=0
   br1.remove();
   span2.remove();
   dom.txtNode.nodeValue = '测试\n';
@@ -1409,7 +1348,6 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   assert.equal(stSplit.targetPos.x, 8);
   assert.equal(stSplit.targetPos.y, 44, 'insertLineBreak 拆出第二个换行文本节点 offset=0 时仍应落在第二行行首');
 
-  // 6) 硬回车第二段选区落在外层 editorEl (ed, 1): <p>测试</p><p><br></p>
   splitNlNode.remove();
   dom.txtNode.nodeValue = '测试';
   const p2 = env.doc.createElement('p');

@@ -158,7 +158,6 @@ test('Issue #495 (Chromium): j5b cleared inlineData + degraded JI.props.src() th
 
   assert.equal(report.createCallsBeforeClick, 0, 'pre-indexing must store raw bytes/File refs with ZERO eager URL.createObjectURL calls');
 
-  // 1) Click the sent single image -> must open 420x240 HD in 0ms with 0 disk reads
   await click('document.getElementById("sent-img")');
   await waitFor('window.__modal495()?.querySelector("dialog[open] img")?.naturalWidth === 420');
   const firstOpen = await evaluate(`(() => {
@@ -183,14 +182,12 @@ test('Issue #495 (Chromium): j5b cleared inlineData + degraded JI.props.src() th
   assert.equal(firstOpen.externalHidden, false, 'reveal button must stay enabled by walking 22 Fiber hops to Vwd.mediaItem.uri');
   assert.equal(firstOpen.diskReadCount, 0, 'HD image must open directly from memory in 0ms without calling readMedia');
 
-  // Verify reveal button targets the deep Vwd.mediaItem.uri
   await click('window.__modal495().querySelector("[data-action=\'reveal\']")');
   await waitFor('window.__reveals495.length === 1');
   assert.equal(await evaluate('window.__reveals495[0] === window.__stagedUri495'), true);
   await key('Escape');
   await waitFor('!window.__modal495()');
 
-  // 2) Clicking the outer <button> 14px edge padding (not the inner <img>) must also open HD lightbox
   const btnEdge = await evaluate(`(() => {
     const r = document.getElementById('sent-btn').getBoundingClientRect();
     return { x: Math.round(r.left + 4), y: Math.round(r.top + 4) };
@@ -203,7 +200,6 @@ test('Issue #495 (Chromium): j5b cleared inlineData + degraded JI.props.src() th
   await key('Escape');
   await waitFor('!window.__modal495()');
 
-  // 3) Clicking a Remove button inside the same wrapper must NOT trigger the lightbox
   await click('document.getElementById("remove-btn")');
   await new Promise(r => setTimeout(r, 80));
   assert.equal(await evaluate('!window.__modal495()'), true, 'remove button must never open lightbox');
@@ -277,7 +273,6 @@ test('Issue #495 (Chromium): degraded JI.props.src() thumbnail never short-circu
     }
   })()`);
 
-  // 1) img-match must bypass degraded JI.props.src() thumb and resolve 480x270 HD via Layer 1 + button[aria-label]
   await click('document.getElementById("img-match")');
   await waitFor('window.__modalL1()?.querySelector("dialog[open] img")?.naturalWidth === 480');
   assert.equal(await evaluate('window.__modalL1().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -285,8 +280,6 @@ test('Issue #495 (Chromium): degraded JI.props.src() thumbnail never short-circu
   await key('Escape');
   await waitFor('!window.__modalL1()');
 
-  // 2) img-other shares the exact same synthetic thumbUrl, but has a clearly different meaningful aria-label ->
-  //    thumbHdStore lookup MUST reject filename mismatch instead of showing solo_diagram.png for unrelated_old_photo.png!
   await click('document.getElementById("img-other")');
   await waitFor('window.__modalL1()?.querySelector("dialog[open] img")?.naturalWidth === 36');
   assert.equal(await evaluate('window.__modalL1().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
@@ -386,19 +379,16 @@ test('Issue #495 (Chromium): Wwd props.media[index] fallback resists avatar offs
     await new Promise(r => setTimeout(r, 30));
   })()`);
 
-  // Item 0 (wiped) resolves 420x240 via thumbHdStore
   await click('document.getElementById("m-img-0")');
   await waitFor('window.__modalWwd()?.querySelector("dialog[open] img")?.naturalWidth === 420');
   await key('Escape');
   await waitFor('!window.__modalWwd()');
 
-  // Item 1 (live in Wwd props.media[1]) resolves 512x300 despite leading avatar <img>
   await click('document.getElementById("m-img-1")');
   await waitFor('window.__modalWwd()?.querySelector("dialog[open] img")?.naturalWidth === 512');
   await key('Escape');
   await waitFor('!window.__modalWwd()');
 
-  // Re-sent single image A resolves 420x240 immediately even with generic aria-label="Image 1"
   await click('document.getElementById("resend-a")');
   await waitFor('window.__modalWwd()?.querySelector("dialog[open] img")?.naturalWidth === 420');
   assert.equal(await evaluate('window.__modalWwd().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -482,21 +472,18 @@ test('Issue #495 (Chromium): thumbHdStore enforces 24-entry LRU cap, 48 MiB byte
 
   assert.equal(lruStats.eagerCallsAfter30, 0, '30 composer thumbnails must trigger 0 eager createObjectURL calls');
 
-  // Oldest entry (index 0) was evicted by 24-entry cap -> falls back to 24x16 thumbnail
   await click('document.getElementById("lru-old")');
   await waitFor('window.__modalLru()?.querySelector("dialog[open] img")?.naturalWidth === 24');
   assert.equal(await evaluate('window.__modalLru().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
   await key('Escape');
   await waitFor('!window.__modalLru()');
 
-  // Newest entry (index 29) retained in LRU -> opens 360x200 HD in 0ms
   await click('document.getElementById("lru-new")');
   await waitFor('window.__modalLru()?.querySelector("dialog[open] img")?.naturalWidth === 360');
   assert.equal(await evaluate('window.__modalLru().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalLru()');
 
-  // Verify 48 MiB total byte cap evicts older large Files (4 x 18 MiB = 72 MiB > 48 MiB; only last 2 = 36 MiB fit!)
   await evaluate(`(async () => {
     async function makeThumb(seed) {
       const c = document.createElement('canvas');
@@ -543,21 +530,18 @@ test('Issue #495 (Chromium): thumbHdStore enforces 24-entry LRU cap, 48 MiB byte
       + '</div></section>';
   })()`);
 
-  // big-0 (18 MiB) must have been evicted when 4 x 18 MiB exceeded 48 MiB cap
   await click('document.getElementById("big-0")');
   await waitFor('window.__modalLru()?.querySelector("dialog[open] img")?.naturalWidth === 28');
   assert.equal(await evaluate('window.__modalLru().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
   await key('Escape');
   await waitFor('!window.__modalLru()');
 
-  // big-3 (18 MiB, newest) must remain cached and open 500x300 HD
   await click('document.getElementById("big-3")');
   await waitFor('window.__modalLru()?.querySelector("dialog[open] img")?.naturalWidth === 500');
   assert.equal(await evaluate('window.__modalLru().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalLru()');
 
-  // dispose() must completely clear thumbHdStore so a fresh viewer instance does not inherit stale entries
   await evaluate(`(() => {
     window.__v495_lru.dispose();
     const v2 = AGMediaLightbox.createMediaLightbox({

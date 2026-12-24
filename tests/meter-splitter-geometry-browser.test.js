@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * 真实 Chromium Headless DOM 分隔线几何与零回弹专项验收测试
- * 覆盖：
- * 1. 单线唯一性校验（每处交界 ±24px 仅 1 根视觉竖线 + 1 个 col-resize 热区，并排=2、单插件=1、单浏览器=1）
- * 2. plugin-first（Grid 多子与 Flex 单子双路径）中右竖线双向 1:1 跟手拖拽（dx=-100 / dx=+100）与左会话零牵动（0px）
- * 3. browser-first 换位后中右竖线双向 1:1 跟手拖拽（dx=-100 / dx=+100）与左会话零牵动（0px）
- * 4. 左边界唯一竖线连续向左/向右双向拉伸 1:1 生效
- * 5. 松手防回弹校验（>= 1250ms 真实等待 + MutationObserver + ResizeObserver + 500ms tick + 滑出窗口 blur 提交 + 过期设置回包防倒灌）
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -415,7 +405,6 @@ async function launchBrowserSession(opts = {}) {
       deviceScaleFactor: 1,
       mobile: false
     });
-    // 等待 Headless Chromium 完成从 about:blank 到 http://127.0.0.1 的导航，避免偶发 localStorage SecurityError
     const navDeadline = Date.now() + 5000;
     while (Date.now() < navDeadline) {
       const ready = await cdp.evaluate(`Boolean(location.protocol === 'http:' && document.readyState !== 'loading')`).catch(() => false);
@@ -652,7 +641,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
   const session = await launchBrowserSession({ singleHostChild: false });
   const { cdp } = session;
   try {
-    // 1. 初始化并排模式（plugin-first: 640 | 400 | 400）
     await cdp.evaluate(`(() => {
       const api = window.__AGContextMeter;
       api.setDockPositionForTest('aux', { persist: false });
@@ -669,13 +657,11 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.equal(pfBefore.plugin.width, 400, 'plugin-first 初始中间插件宽应为 400px');
     assert.equal(pfBefore.browser.width, 400, 'plugin-first 初始最右浏览器宽应为 400px');
 
-    // === 断言 A：并排模式（plugin-first）全屏唯一 2 根分隔线 + ±24px 零双线重影 ===
     assert.equal(pfBefore.colResizeHandles.length, 2, `并排模式全屏 col-resize 热区总数必须 === 2，实际: ${JSON.stringify(pfBefore.colResizeHandles)}`);
     assert.equal(pfBefore.visualVerticalLines.length, 2, `并排模式全屏可见竖线总数必须 === 2，实际: ${JSON.stringify(pfBefore.visualVerticalLines)}`);
     assertSingleBoundaryLine(pfBefore, pfBefore.plugin.left, 'plugin-first 左边界');
     assertSingleBoundaryLine(pfBefore, pfBefore.plugin.right, 'plugin-first 中右边界');
 
-    // === 断言 B：plugin-first 中右唯一竖线向左拖 dx = -100px ===
     const pfInnerX = pfBefore.plugin.right;
     const pfMidLeft = await dispatchRealMouseDrag(cdp, {
       startX: pfInnerX,
@@ -693,7 +679,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.equal(pfAfterLeft.leftSession.right, pfBefore.leftSession.right, 'plugin-first 拖中右竖线严禁牵动左侧会话右边界');
     assert.equal(pfAfterLeft.hostNativeDragTrapCount, 0, '严禁误触任何被静默的宿主原生拖条');
 
-    // 同一根线紧接着向右拖 dx = +100px（回到 400 / 400）
     await dispatchRealMouseDrag(cdp, {
       startX: pfAfterLeft.plugin.right,
       startY: 420,
@@ -707,7 +692,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(pfAfterRight.browser.width - 400) <= 1, `plugin-first 同线右拖 +100px 最右窗格宽应回到 400px，实际 ${pfAfterRight.browser.width}`);
     assert.equal(pfAfterRight.leftSession.width, pfBefore.leftSession.width, 'plugin-first 同线右拖左侧会话宽度变化必须 === 0px');
 
-    // 左边界唯一竖线连续向左拖 -60px 再向右拖 +60px 验证双向 1:1
     const pfLeftEdgeX = pfAfterRight.plugin.left;
     await dispatchRealMouseDrag(cdp, {
       startX: pfLeftEdgeX,
@@ -734,7 +718,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(pfLeftRestored.leftSession.width - 640) <= 1, '左边界右拖 +60px 左会话必须对称恢复 640px');
     assert.ok(Math.abs(pfLeftRestored.plugin.width - 400) <= 1, '左边界右拖 +60px 插件必须对称恢复 400px');
 
-    // 向右拖 +60px 至 460 / 340（即使拖动途中经过预览面板松手或窗口失焦，均必须提交而非回滚），并等待 >= 1250ms 验证零回弹
     const pfHoldMid = await dispatchRealMouseDrag(cdp, {
       startX: pfLeftRestored.plugin.right,
       startY: 420,
@@ -750,7 +733,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.equal(pfRelease.hostPreviewPointerCount, 0, '拖动经过预览面板并松手时预览面板严禁拦截 pointer 事件');
     assert.equal(pfRelease.persistedSettings.auxPluginSharePx, 460, '松手必须立即将新 auxPluginSharePx=460 写入持久化存储');
 
-    // 强迫多次 DOM 变更、window resize 事件与 1250ms 真实等待（覆盖 >=2 轮 500ms tick + MutationObserver + ResizeObserver）
     await cdp.evaluate(`(() => {
       const msg = document.getElementById('conv-messages');
       if (msg) msg.textContent = '模拟倒计时变动 54秒';
@@ -773,7 +755,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(pfAfterWait.plugin.left - pfRelease.plugin.left) <= 1, '等待 1.25s 后插件 rect.left 必须零回弹');
     assert.ok(Math.abs(pfAfterWait.browser.left - pfRelease.browser.left) <= 1, '等待 1.25s 后最右窗格 rect.left 必须零回弹');
 
-    // 窗口失焦(blur)提交防回滚验证：拖到 -40px 后模拟窗口 blur，应保留 420/380 而非弹回 460/340
     await dispatchRealMouseDrag(cdp, {
       startX: pfAfterWait.plugin.right,
       startY: 420,
@@ -787,7 +768,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(pfAfterBlur.plugin.width - 420) <= 1, `鼠标滑出窗口触发 blur 应提交 420px 而非回滚，实际 ${pfAfterBlur.plugin.width}`);
     assert.ok(Math.abs(pfAfterBlur.browser.width - 380) <= 1, `鼠标滑出窗口触发 blur 最右窗格应为 380px，实际 ${pfAfterBlur.browser.width}`);
 
-    // === 断言 C：browser-first（换位后：会话 | 浏览器 | 插件）单线唯一性与双向 1:1 拖拽 ===
     await cdp.evaluate(`(() => {
       const api = window.__AGContextMeter;
       api.setAuxOrderForTest('browser-first', { persist: false });
@@ -802,7 +782,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assertSingleBoundaryLine(bfBefore, bfBefore.leftSession.right, 'browser-first 左边界');
     assertSingleBoundaryLine(bfBefore, bfBefore.plugin.left, 'browser-first 中右边界');
 
-    // 中右竖线向左拖 dx = -100px -> 中间浏览器减 100px，最右插件增 100px，左侧会话变化 0px
     const bfMidLeft = await dispatchRealMouseDrag(cdp, {
       startX: bfBefore.plugin.left,
       startY: 420,
@@ -816,7 +795,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(bfAfterLeft.plugin.width - (bfBefore.plugin.width + 100)) <= 1, `browser-first 左拖 100px 最右插件应增加 100px（${bfBefore.plugin.width} -> ${bfAfterLeft.plugin.width}）`);
     assert.equal(bfAfterLeft.leftSession.width, bfBefore.leftSession.width, 'browser-first 拖中右竖线严禁牵动左侧会话宽度');
 
-    // 再向右拖 dx = +100px 对称成立
     await dispatchRealMouseDrag(cdp, {
       startX: bfAfterLeft.plugin.left,
       startY: 420,
@@ -830,7 +808,6 @@ test('真实 Chromium DOM 几何验证(Grid 多宿主子节点): 单线唯一性
     assert.ok(Math.abs(bfAfterRight.plugin.width - bfBefore.plugin.width) <= 1, 'browser-first 同线右拖 +100px 插件宽必须对称复原');
     assert.equal(bfAfterRight.leftSession.width, bfBefore.leftSession.width, 'browser-first 同线右拖左侧会话宽度变化必须 === 0px');
 
-    // === 断言 D：单插件模式 & 单浏览器模式全屏可见分隔线总数 === 1 ===
     await cdp.evaluate(`(() => { window.__AGContextMeter.setAuxViewTabForTest('plugin', { persist: false }); })()`);
     await new Promise(r => setTimeout(r, 120));
     const singlePluginSnap = await captureTriPaneSnapshot(cdp);
@@ -892,7 +869,6 @@ test('真实 Chromium DOM 几何验证(Flex 单宿主子节点): 单线唯一性
     assertSingleBoundaryLine(before, before.plugin.left, 'Flex plugin-first 左边界');
     assertSingleBoundaryLine(before, before.plugin.right, 'Flex plugin-first 中右边界');
 
-    // 左拖 -100px -> 插件 300px，最右 500px，左会话 640px 不动
     await dispatchRealMouseDrag(cdp, {
       startX: before.plugin.right,
       startY: 420,
@@ -906,14 +882,12 @@ test('真实 Chromium DOM 几何验证(Flex 单宿主子节点): 单线唯一性
     assert.ok(Math.abs(afterLeft.browser.width - 500) <= 1, `Flex 左拖 100px 浏览器应增至 500px，实际 ${afterLeft.browser.width}`);
     assert.equal(afterLeft.leftSession.width, 640, 'Flex 拖中右竖线严禁牵动左侧会话宽度');
 
-    // 等待 >= 1050ms 验证 Flex 模式同样零回弹
     await new Promise(r => setTimeout(r, 1050));
     const afterWait = await captureTriPaneSnapshot(cdp);
     assert.ok(Math.abs(afterWait.plugin.width - afterLeft.plugin.width) <= 1);
     assert.ok(Math.abs(afterWait.browser.width - afterLeft.browser.width) <= 1);
     assert.equal(afterWait.leftSession.width, 640);
 
-    // 单浏览器模式：恢复原生唯一 1 根分隔线
     await cdp.evaluate(`(() => { window.__AGContextMeter.setAuxViewTabForTest('browser', { persist: false }); })()`);
     await new Promise(r => setTimeout(r, 120));
     const brwOnly = await captureTriPaneSnapshot(cdp);
@@ -1113,7 +1087,6 @@ test('真实 Chromium 回归 3: 关闭辅助面板零空白（兼容 react-resiz
     const session = await launchBrowserSession({ customHtml: createInlineFlexHostFixtureHtml({ leftInlineStyle: leftStyle }) });
     const { cdp } = session;
     try {
-      // 1. 初始接管三栏并排态
       await cdp.evaluate(`(() => {
         const api = window.__AGContextMeter;
         api.setDockPositionForTest('aux', { persist: false });
@@ -1131,7 +1104,6 @@ test('真实 Chromium 回归 3: 关闭辅助面板零空白（兼容 react-resiz
       assert.equal(openRects.leftW, 640, `初始三栏左会话应为 640px (${leftStyle})`);
       assert.equal(openRects.convW, 640);
 
-      // 2. 模拟宿主点击 Toggle Side Panel 关闭动画中（data-side-panel-open="false" 且 auxOuter 正在从 400 -> 230px 收拢，React 未重设 leftSlot.style.flex）
       await cdp.evaluate(`(() => {
         const auxOuter = document.getElementById('aux-outer');
         const sash = document.getElementById('host-outer-sash');
@@ -1159,7 +1131,6 @@ test('真实 Chromium 回归 3: 关闭辅助面板零空白（兼容 react-resiz
       assert.equal(midClose.convW, 1210);
       assert.equal(midClose.auxLeft, 1210, `关闭动画中辅助栏必须留在右侧 1210px 处，严禁跳到最左边缘 (${leftStyle})`);
 
-      // 3. 关闭动画彻底结束（auxOuter 收拢至 0px / 卸载）+ 切到另一个无侧栏会话，左会话必须 100% 占满 1440px
       await cdp.evaluate(`(() => {
         const auxOuter = document.getElementById('aux-outer');
         auxOuter.style.width = '0px';
@@ -1178,7 +1149,6 @@ test('真实 Chromium 回归 3: 关闭辅助面板零空白（兼容 react-resiz
       assert.equal(closedRects.leftW, 1440, `关闭辅助面板后左会话必须满屏 1440px 零空白 (${leftStyle})，实际 ${JSON.stringify(closedRects)}`);
       assert.equal(closedRects.convW, 1440);
 
-      // 4. 再验证场景：单插件态下 React 抢先写入 leftSlot.style.flex = '100 1 0px' 后再触发插件还原，严禁覆盖 React 新值
       await cdp.evaluate(`(() => {
         const auxOuter = document.getElementById('aux-outer');
         auxOuter.style.display = 'flex';
@@ -1218,7 +1188,6 @@ test('真实 Chromium 回归 4: 单窗口 Split Right 开双会话零空白（�
   const session = await launchBrowserSession({ customHtml: createInlineFlexHostFixtureHtml({ leftInlineStyle: 'flex: 60 1 0px; overflow: hidden;' }) });
   const { cdp } = session;
   try {
-    // 1. 初始三栏并排态
     await cdp.evaluate(`(() => {
       const api = window.__AGContextMeter;
       api.setDockPositionForTest('aux', { persist: false });
@@ -1228,7 +1197,6 @@ test('真实 Chromium 回归 4: 单窗口 Split Right 开双会话零空白（�
     })()`);
     await new Promise(r => setTimeout(r, 150));
 
-    // 2. 路径 A：模拟点击 Split Right -> 在 leftSlot 内切换为双会话 PanelGroup（各靠内联 flex: 50 1 0px 撑宽）且宿主关闭侧栏 + pushState 双会话路由
     await cdp.evaluate(`(() => {
       const leftContent = document.getElementById('left-slot-content');
       const auxOuter = document.getElementById('aux-outer');
@@ -1269,7 +1237,6 @@ test('真实 Chromium 回归 4: 单窗口 Split Right 开双会话零空白（�
     assert.equal(splitClosed.leftW, 1440, `Split Right 关闭侧栏后双会话外层必须占满 1440px，实际 ${JSON.stringify(splitClosed)}`);
     assert.ok(splitClosed.s1W >= 700 && splitClosed.s2W >= 700, `Split Right 后左右两会话必须各自 ~720px 完整显示，严禁空白: ${JSON.stringify(splitClosed)}`);
 
-    // 3. 路径 B：在双会话状态下重新打开右侧辅助栏（同步触发 syncMultiSessionWorkspacePanes 接管两个分屏槽），随后再次关闭辅助栏，验证双会话仍零空白！
     await cdp.evaluate(`(() => {
       const auxOuter = document.getElementById('aux-outer');
       const sash = document.getElementById('host-outer-sash');
@@ -1292,7 +1259,6 @@ test('真实 Chromium 回归 4: 单窗口 Split Right 开双会话零空白（�
     })()`);
     assert.ok(splitWithAux.s1W >= 200 && splitWithAux.s2W >= 200 && splitWithAux.auxW >= 660, `双会话+辅助栏并排各窗格必须正常可见: ${JSON.stringify(splitWithAux)}`);
 
-    // 再次关闭侧栏 -> 触发 cleanupMultiSessionPaneArtifacts({ forceClearSizing: true }) 与 restoreWorkspaceConservedSlots({ sidePanelClosed: true })
     await cdp.evaluate(`(() => {
       const auxOuter = document.getElementById('aux-outer');
       const sash = document.getElementById('host-outer-sash');
@@ -1352,7 +1318,6 @@ test('真实 Chromium 回归 5: 顶栏「互换」按键严格仅在并排模式
       };
     })()`);
 
-    // 1. 标签页态：标题栏无冗余按钮，辅助栏互换键严格隐藏禁用
     await cdp.evaluate(`window.__AGContextMeter.setAuxCoexistMode('tab', { persist: false });`);
     await new Promise(r => setTimeout(r, 120));
     let s = await readSwapState();
@@ -1360,7 +1325,6 @@ test('真实 Chromium 回归 5: 顶栏「互换」按键严格仅在并排模式
     assert.equal(s.hidden, true, `标签页态互换键必须隐藏: ${JSON.stringify(s)}`);
     assert.equal(s.disabled, true, `标签页态互换键必须禁用: ${JSON.stringify(s)}`);
 
-    // 2. 切入并排态：辅助栏唯一入口右侧出现互换键，点击可正常切换顺序
     await cdp.evaluate(`window.__AGContextMeter.setAuxCoexistMode('split', { persist: false });`);
     await new Promise(r => setTimeout(r, 140));
     s = await readSwapState();
@@ -1372,7 +1336,6 @@ test('真实 Chromium 回归 5: 顶栏「互换」按键严格仅在并排模式
     s = await readSwapState();
     assert.equal(s.auxOrder, 'browser-first', '并排态点击互换键必须正常切换至 browser-first');
 
-    // 3. 切回标签页态：互换键必须自动重新隐藏禁用
     await cdp.evaluate(`window.__AGContextMeter.setAuxCoexistMode('tab', { persist: false });`);
     await new Promise(r => setTimeout(r, 100));
     s = await readSwapState();
@@ -1389,7 +1352,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     t.skip('未检测到 Chrome/Edge 可执行文件');
     return;
   }
-  // 精准复刻 Antigravity 2.35.2 双会话（原生 SplitView 绝对定位/定宽 + 原生分隔条 + 深层原生侧栏拖条 + 外层无 open 属性的 auxShell）
   const dualRealHtml = `<!doctype html>
 <html>
 <head>
@@ -1494,16 +1456,12 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     auxViewTab: 'both',
     auxOrder: 'browser-first',
     auxWidthPx: 760,
-    auxPluginSharePx: 440 // 故意让初始浏览器正好 319~320px 紧贴下限，同时插件有 140px 富余！
+    auxPluginSharePx: 440
   });
   try {
     const { cdp } = session;
     await new Promise(r => setTimeout(r, 240));
 
-    // A. 验证刚进入双会话 + browser-first（未拖动任何两会话分割线）：
-    //    1) 会话 1 与会话 2 零重叠、各自完整位于 session-split-group 内；
-    //    2) 深层原生侧栏拖条 #deep-native-handle 已被隐藏，不会拦截鼠标；
-    //    3) 直接抓住浏览器左线 [data-ag-ws-splitter="outer-left"] 向左拖 -100px 与向右拖 +120px 均立即可动！
     const initial = await cdp.evaluate(`(() => {
       const grp = document.getElementById('session-split-group').getBoundingClientRect();
       const p1 = document.getElementById('abs-pane-1').getBoundingClientRect();
@@ -1529,7 +1487,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     assert.equal(initial.deepDisp, 'none', `深层原生侧栏拖条必须被彻底隐藏防止抢热区: ${JSON.stringify(initial)}`);
     assert.ok(initial.sepX > 200, `必须存在可见 outer-left 浏览器左分隔线: ${JSON.stringify(initial)}`);
 
-    // 直接向左拖浏览器左线 -100px（无需先动会话 1|2 分割线！）
     await dispatchRealMouseDrag(cdp, { startX: initial.sepX, startY: 400, endX: initial.sepX - 100, endY: 400, steps: 8, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 150));
     const afterLeftDrag = await cdp.evaluate(`(() => {
@@ -1547,7 +1504,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     assert.ok(afterLeftDrag.brwW >= initial.brwW + 90, `无需先拖双会话线，浏览器左线左拖 -100px 必须立即增宽浏览器: before=${initial.brwW}, after=${afterLeftDrag.brwW}`);
     assert.ok(Math.abs(afterLeftDrag.plugW - initial.plugW) <= 2, `左拖浏览器左线时最右插件宽不变: before=${initial.plugW}, after=${afterLeftDrag.plugW}`);
 
-    // 继续向右拖 +180px（突破浏览器 320px 下限后自动级联压缩最右插件，绝不锁死！）
     await dispatchRealMouseDrag(cdp, { startX: afterLeftDrag.sepX, startY: 400, endX: afterLeftDrag.sepX + 180, endY: 400, steps: 10, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 150));
     const afterRightDrag = await cdp.evaluate(`(() => {
@@ -1559,8 +1515,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     assert.ok(afterRightDrag.grpW >= initial.grpW + 60, `向右拖突破浏览器下限时必须级联压缩插件、顺滑扩大双会话区: initGrp=${initial.grpW}, afterRight=${JSON.stringify(afterRightDrag)}`);
     assert.ok(afterRightDrag.brwW >= 318 && afterRightDrag.plugW >= 298, `级联压缩后浏览器与插件均不得跌破安全下限: ${JSON.stringify(afterRightDrag)}`);
 
-    // B. 模拟真实点击第二个会话（空白新会话，宿主切换焦点至 p2 并将原生侧栏设 data-side-panel-open="false"，但浏览器子 DOM 仍在）：
-    // 验证插件原地保活原生侧栏（插件 + 浏览器双双保留不消失！）；随后点击常驻关闭按钮，原生 aux-shell 归零且双会话立刻占满 1440px！
     const p2Center = await cdp.evaluate(`(() => {
       const r = document.getElementById('abs-pane-2').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1586,7 +1540,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     assert.ok(afterClickPane2Pinned.plugW >= 280 && !afterClickPane2Pinned.panelHidden, `点击空白会话 2 时，右侧插件侧边栏必须保持常驻可见: ${JSON.stringify(afterClickPane2Pinned)}`);
     assert.ok(afterClickPane2Pinned.brwW >= 300, `点击空白会话 2 时，原生浏览器也必须与插件一同保留不可见消失: ${JSON.stringify(afterClickPane2Pinned)}`);
 
-    // 主动点击头栏关闭按钮 -> 彻底退出保活与卸载常驻槽，归还 1440px 满屏给双会话且原生 aux-shell 归零零黑洞
     await cdp.evaluate(`(() => {
       const btn = document.getElementById('ag-context-meter')?.shadowRoot?.getElementById('close');
       btn?.click();
@@ -1614,7 +1567,6 @@ test('真实 Chromium 回归 6: 双会话 + browser-first 无须先拖双会话�
     assert.equal(afterClickPane2.grpW, 1440, `主动关闭侧栏后双会话容器必须自动占满 1440px，无需拖动中间分割线: ${JSON.stringify(afterClickPane2)}`);
     assert.ok(afterClickPane2.p1W >= 700 && afterClickPane2.p2W >= 700, `主动关闭侧栏后双会话各自正常铺开 ~720px: ${JSON.stringify(afterClickPane2)}`);
 
-    // C. 点击第一个会话（宿主切回 p1 并重新打开侧栏）-> 验证插件内容自动恢复不黑屏，且双会话零重叠
     const p1Center = await cdp.evaluate(`(() => {
       const r = document.getElementById('abs-pane-1').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1824,7 +1776,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     await cdp.send('Performance.enable');
     await new Promise(r => setTimeout(r, 300));
 
-    // 打开上下文面板以覆盖真实上下文渲染场景
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       const p = sr?.getElementById('panel');
@@ -1832,7 +1783,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     })()`);
     await new Promise(r => setTimeout(r, 260));
 
-    // === 1. 验证免先点会话直接拖分隔线（当前焦点在会话 1，直接拖会话 1|2 原生分隔线，以及直接从交界偏左 2px 拖会话 2|插件分隔线） ===
     const beforeNativeDrag = await cdp.evaluate(`(() => {
       const p1 = document.getElementById('flat-pane-1').getBoundingClientRect();
       const sash = document.getElementById('native-dual-sash').getBoundingClientRect();
@@ -1852,7 +1802,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     }))()`);
     assert.ok(afterNativeDrag.p1W <= beforeNativeDrag.p1W - 75, `不先点会话直接拖双会话原生分隔线必须立即生效，严禁被 flex-basis:0 锁死: before=${beforeNativeDrag.p1W}, after=${afterNativeDrag.p1W}`);
 
-    // 直接从会话 2|插件交界线偏左 2px 抓取并向左拖 -100px（焦点仍在会话 1，不得误切焦点也不得拖不动）
     await dispatchRealMouseDrag(cdp, { startX: beforeNativeDrag.plugLeft - 2, startY: 420, endX: beforeNativeDrag.plugLeft - 102, endY: 420, steps: 8, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 150));
     const afterOuterDrag = await cdp.evaluate(`(() => ({
@@ -1862,7 +1811,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     assert.ok(afterOuterDrag.plugW >= beforeNativeDrag.plugW + 85, `焦点在会话 1 时直接抓会话 2|插件边界偏左 2px 必须立刻可拖: before=${beforeNativeDrag.plugW}, after=${afterOuterDrag.plugW}`);
     assert.equal(afterOuterDrag.focused, 'p1', '从交界偏左 2px 抓取插件分隔线严禁漏点进会话 2 导致误切焦点');
 
-    // === 2. 验证跨会话侧边栏常驻（点击会话 2 时侧边栏不得消失，而是自动同步打开常驻；且严禁误点关闭会话 ×） ===
     const p2Pt = await cdp.evaluate(`(() => {
       const r = document.getElementById('flat-pane-2').querySelector('.conv-view').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1894,7 +1842,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     assert.equal(afterSwitchToP2.p1CloseClicks + afterSwitchToP2.p2CloseClicks, 0, '同步侧栏严禁误点任何会话的关闭按钮 ×');
     assert.equal(afterSwitchToP2.p1OverviewClicks, 0, '同步侧栏严禁误点左侧会话 1 的 Overview [≡] 概览按钮');
 
-    // === 3. 验证用户主动点击侧栏右上角关闭按钮被 100% 尊重（关闭后零黑洞，且切回会话 1 不会突兀弹回） ===
     const closeSidePt = await cdp.evaluate(`(() => {
       const r = document.getElementById('aux-close-side-btn').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1909,7 +1856,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     assert.equal(afterManualClose.domSideOpen, 'false', `用户主动点击侧栏右上角 Toggle Side Panel 必须正常关闭侧栏: ${JSON.stringify(afterManualClose)}`);
     assert.equal(afterManualClose.shellW, 0, `主动关闭侧栏后右侧必须零黑洞: ${JSON.stringify(afterManualClose)}`);
 
-    // 切回会话 1：尊重用户主动关闭意图，自动对齐保持关闭而非突兀弹出，且绝不误点 Overview
     const p1Pt = await cdp.evaluate(`(() => {
       const r = document.getElementById('flat-pane-1').querySelector('.conv-view').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1925,7 +1871,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     assert.equal(afterBackWhileClosed.domSideOpen, 'false', `主动关闭侧栏后切回会话 1 不得突兀重新弹出: ${JSON.stringify(afterBackWhileClosed)}`);
     assert.equal(afterBackWhileClosed.p1OverviewClicks, 0, '回切会话 1 同步关闭侧栏严禁误点 Overview 按钮');
 
-    // 再由用户主动点击顶栏最右上角 Toggle Side Panel 打开，验证恢复后实测上下文界面拖拽流畅度
     const reopenTogglePt = await cdp.evaluate(`(() => {
       const r = document.getElementById('p2-toggle-side').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
@@ -1934,7 +1879,6 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: reopenTogglePt.x, y: reopenTogglePt.y, button: 'left', buttons: 0, clickCount: 1 });
     await new Promise(r => setTimeout(r, 320));
 
-    // === 4. 上下文界面 120 次高频拖拽流畅度硬性门禁（对比优化前 748 Layout / 1864 RecalcStyle） ===
     const perfStartInfo = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const p = sr.getElementById('panel');
@@ -2214,7 +2158,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     })()`);
     await new Promise(r => setTimeout(r, 260));
 
-    // === 8A. 复现视频 3「回滚的问题.mp4」：browser-first 拉窄至 635px (< 660px 悬崖区) + 单插件拉宽至 1020px (> 920px) + React 覆写 + 过期 getSettings 回包，全部 100% 零回滚 ===
     const beforeRollbackTest = await cdp.evaluate(`(() => {
       const shell = document.getElementById('aux-shell');
       const sep = document.querySelector('[data-ag-ws-splitter="outer-left"]');
@@ -2228,13 +2171,11 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     })()`);
     assert.equal(beforeRollbackTest.shellTrans, 'none', '接管期必须关闭宿主 CSS width transition 以消除动画卡顿拉扯');
 
-    // 向右拖 +145px：总宽从 780px 缩窄至 ~635px（正落入旧代码 < 660px 死亡回滚悬崖区！）
     await dispatchRealMouseDrag(cdp, { startX: beforeRollbackTest.sepX, startY: beforeRollbackTest.sepY, endX: beforeRollbackTest.sepX + 145, endY: beforeRollbackTest.sepY, steps: 10, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 120));
     const committedTriW = await cdp.evaluate(`Math.round(document.getElementById('aux-shell').getBoundingClientRect().width)`);
     assert.ok(committedTriW >= 621 && committedTriW <= 655, `browser-first 向右拉窄必须停在 621..655px 区间，实际=${committedTriW}`);
 
-    // 模拟 2.5s 后宿主 React 重渲染偷偷把 auxShell.style.width 改回 780px + 过期 getSettings 回包 + syncAuxHostCoexistence
     await cdp.evaluate(`(async () => {
       const shell = document.getElementById('aux-shell');
       shell.style.width = '780px';
@@ -2250,7 +2191,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     assert.ok(Math.abs(afterHostTamperTri.auxW - committedTriW) <= 1, `browser-first 拉至 ${committedTriW}px 后遭遇宿主篡改/同步回包必须 0 回滚，实际=${afterHostTamperTri.auxW}`);
     assert.equal(afterHostTamperTri.urlFocusCount, 0, '拖浏览器左线 pointerdown 必须 stopPropagation，严禁误聚焦浏览器地址栏');
 
-    // 单插件模式：向左拉宽到 1020px（超过旧 920px 硬顶），验证同样 100% 零回滚！
     await cdp.evaluate(`(() => {
       window.__AGContextMeter.switchAuxMode('plugin', { persist: false });
     })()`);
@@ -2275,11 +2215,9 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     const afterHostTamperSingle = await cdp.evaluate(`Math.round(document.getElementById('aux-shell').getBoundingClientRect().width)`);
     assert.ok(Math.abs(afterHostTamperSingle - committedSingleW) <= 1, `单插件拉至 ${committedSingleW}px 后必须 0 回滚，实际=${afterHostTamperSingle}`);
 
-    // 切回并排准备验证跨会话常驻 + 第六轮拖拽第 3 根隔离线会话 1 滚动条零跳底
     await cdp.evaluate(`window.__AGContextMeter.switchAuxMode('both', { persist: false });`);
     await new Promise(r => setTimeout(r, 180));
 
-    // === 8D. 复现第六轮视频 1：拖从左数第 3 根隔离线（dock-aux-resizer）大幅左右拉伸，会话 1 的阅读滚动进度条严禁被强行吸到底部！ ===
     await cdp.evaluate(`(() => {
       // 切到 plugin-first 让第 3 根隔离线对应 dock-aux-resizer，再把会话 1 停在上方中间历史位置
       window.__AGContextMeter.setAuxOrderForTest('plugin-first', { persist: false });
@@ -2299,7 +2237,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
       };
     })()`);
     assert.ok(scrollBeforeDrag.distFromBottom >= 1000, `测试前会话 1 必须停在中间历史阅读位置: ${JSON.stringify(scrollBeforeDrag)}`);
-    // 向左大幅拖 -220px 再向右拖回 +140px
     await dispatchRealMouseDrag(cdp, { startX: scrollBeforeDrag.sepX, startY: scrollBeforeDrag.sepY, endX: scrollBeforeDrag.sepX - 220, endY: scrollBeforeDrag.sepY, steps: 12, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 340));
     const scrollAfterDrag = await cdp.evaluate(`(() => {
@@ -2313,7 +2250,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     })()`);
     assert.ok(scrollAfterDrag.distFromBottom >= 600, `拖动第三根隔离线后会话 1 滚动进度条严禁被强行拽到最下面: before=${JSON.stringify(scrollBeforeDrag)}, after=${JSON.stringify(scrollAfterDrag)}`);
 
-    // === 8B/8E. 复现第六轮视频 2：切到 React 彻底 unmount 原生侧栏的空白会话 2 时，右侧仍同时保留插件 + 浏览器并排（支持互换与 wcvBrowser），且 0 误点 Overview ===
     const clickPane = async (paneId) => {
       const pt = await cdp.evaluate(`(() => {
         const r = document.getElementById('${paneId}').querySelector('.conv-view').getBoundingClientRect();
@@ -2324,7 +2260,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
       await new Promise(r => setTimeout(r, 340));
     };
 
-    // 1) 点空白新建会话 2（宿主 React 彻底卸载原生侧栏且不渲染 [◫] 按钮）
     await clickPane('pane-2');
     const onBlankPane2 = await cdp.evaluate(`(() => {
       const hostEl = document.getElementById('ag-context-meter');
@@ -2356,7 +2291,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     assert.equal(onBlankPane2.overviewClicks, 0, '切会话 2 严禁误点会话 1 的 Overview 概览按钮');
     assert.equal(onBlankPane2.closeClicks, 0, '切会话 2 严禁误点任何会话关闭按钮');
 
-    // 在空白会话 2 常驻浏览器地址栏输入 URL 回车 -> 精准驱动官方 wcvBrowser.acquire + show
     await cdp.evaluate(`(() => {
       const inp = document.querySelector('#ag-ws-pinned-browser-pane [data-ag-pinned-brw-url="true"]');
       inp.value = 'example.com';
@@ -2367,7 +2301,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     assert.ok(wcvAfterNav.some(e => e.op === 'acquire' && e.req?.initialUrl === 'https://example.com'), `常驻浏览器输入网址必须调用原生 wcvBrowser.acquire: ${JSON.stringify(wcvAfterNav)}`);
     assert.ok(wcvAfterNav.some(e => e.op === 'show' && e.bounds?.width >= 280), `常驻浏览器必须调用原生 wcvBrowser.show 贴合视口矩形: ${JSON.stringify(wcvAfterNav)}`);
 
-    // 2) 在空白会话 2 模拟发第一条消息 -> 宿主长出原生 [◫] 按钮 -> 自动调用 wcvBrowser.hide 并无缝升级回原生侧栏 + 浏览器并排！
     await cdp.evaluate(`(() => {
       window.__hostState.hasConv.p2 = true;
       window.__renderHost();
@@ -2386,7 +2319,6 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     assert.ok(afterPane2Upgraded.brwW >= 300, `升级回原生侧栏后浏览器必须恢复可见: ${JSON.stringify(afterPane2Upgraded)}`);
     assert.equal(afterPane2Upgraded.overviewClicks, 0);
 
-    // 3) 再点击会话 3（已有对话，初始 sideOpen=false）-> 自动点最右上角 [◫] 保持原生侧栏 + 浏览器常驻不收起！
     await clickPane('pane-3');
     const onPane3 = await cdp.evaluate(`({
       focused: window.__hostState.focused,
@@ -2401,12 +2333,10 @@ test('真实 Chromium 回归 8: 全分隔线永不回滚(621..659px/单插件>92
     assert.ok(onPane3.brwW >= 300, `切到会话 3 后浏览器必须保持并排可见: ${JSON.stringify(onPane3)}`);
     assert.equal(onPane3.overviewClicks, 0, '切到会话 3 严禁误点会话 1 的 Overview 按钮');
 
-    // === 8C. 复现视频 1：点击关闭侧栏瞬间 0ms 隐藏面板零居中浮窗鬼影、零纯黑死洞 ===
     const closeBtnPt = await cdp.evaluate(`(() => {
       const r = document.getElementById('aux-close-btn').getBoundingClientRect();
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
     })()`);
-    // 在页面挂上高频逐帧采样器，捕捉点击关闭后 0..160ms 内是否曾闪现过任何悬浮可见面板
     await cdp.evaluate(`(() => {
       window.__ghostSamples = [];
       const sample = () => {
@@ -2647,7 +2577,6 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     })()`);
     await new Promise(r => setTimeout(r, 320));
 
-    // === 9A. 第 2 根隔离条（Tailwind 双层 cursor-col-resize）：不插重复 .ag-ws-sub-splitter，首次按下向右拖 +110px 即 1:1 移动 ===
     const sep2Init = await cdp.evaluate(`(() => {
       const subSeps = document.querySelectorAll('.ag-ws-sub-splitter').length;
       const r1 = document.getElementById('pane-1').getBoundingClientRect();
@@ -2681,12 +2610,10 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     assert.ok(Math.abs((sep2After.p1W - sep2Init.p1W) - 110) <= 6, `第 2 根隔离线首次右拖 +110px 会话 1 必须立刻增宽 ~110px: before=${sep2Init.p1W}, after=${sep2After.p1W}`);
     assert.equal(sep2After.unmountCount, 0, '拖第 2 根隔离线绝不能误切焦点卸载原生侧栏');
 
-    // === 9B. 第 3 根隔离线左缘 -4px（原被 overflow-hidden 裁掉并被宿主原生拖条抢占区）首次按下即 1:1 拖宽 +100px ===
     const sep3Before = await cdp.evaluate(`(() => {
       const hostR = document.getElementById('ag-context-meter').getBoundingClientRect();
       return { plugW: Math.round(hostR.width), leftEdgeX: Math.round(hostR.left), midY: Math.round((hostR.top + hostR.bottom) / 2) };
     })()`);
-    // 故意按在分界线偏左 -3px 处（模拟鼠标从会话 2 刚移到第 3 根线左边缘立刻按下！）
     await dispatchRealMouseDrag(cdp, { startX: sep3Before.leftEdgeX - 3, startY: sep3Before.midY, endX: sep3Before.leftEdgeX - 103, endY: sep3Before.midY, steps: 10, skipSnapshot: true });
     await new Promise(r => setTimeout(r, 120));
     const sep3After = await cdp.evaluate(`({
@@ -2696,7 +2623,6 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     assert.equal(sep3After.steals, 0, '嵌套宿主原生拖条不得偷吃第 3 根隔离线拖拽');
     assert.ok(Math.abs((sep3After.plugW - sep3Before.plugW) - 100) <= 8, `第 3 根隔离线左缘 -4px 首次左拖 -100px 必须立即拉宽插件 ~100px: before=${sep3Before.plugW}, after=${sep3After.plugW}`);
 
-    // 再注入一根 React 事后重绘新冒出的原生 col-resize 拖条盖在左缘 -> 首次按下仍直接静默隐藏并 1:1 拉宽插件 +80px！
     const dynBefore = await cdp.evaluate(`(() => {
       window.__injectDynamicNativeSash();
       const hostR = document.getElementById('ag-context-meter').getBoundingClientRect();
@@ -2713,7 +2639,6 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     assert.equal(dynAfter.dynDisplay, 'none', '漏网动态原生拖条必须在首次按下时当场隐藏');
     assert.ok(Math.abs((dynAfter.plugW - dynBefore.plugW) - 80) <= 8, `盖着动态原生拖条时首次左拖 -80px 仍必须立刻拉宽插件 ~80px: before=${dynBefore.plugW}, after=${dynAfter.plugW}`);
 
-    // === 9C. 点击空白新建会话 2（输入框 + 按钮 + 空白区）：会话 2 交互 100% 正常，右侧 100% 保留客户端原生浏览器（绝不降级成自绘假浏览器！）===
     const clickTarget = async (selector) => {
       const pt = await cdp.evaluate(`(() => {
         const r = document.querySelector('${selector}').getBoundingClientRect();
@@ -2741,7 +2666,6 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     assert.equal(afterInputClick.fakePinnedBrwPresent, false, '有客户端原生浏览器时严禁降级成插件自绘假浏览器');
     assert.equal(afterInputClick.swapDisabled, false, '4 窗并排保留客户端原生浏览器时互换按钮必须可用');
 
-    // 点击会话 2 内部按钮（This Computer），确认子组件交互 100% 正常工作且原生浏览器依然稳如泰山
     await clickTarget('#pane-2-env-btn');
     const afterBtnClick = await cdp.evaluate(`({
       envBtnClicks: window.__r7.envBtnClicks,
@@ -2752,7 +2676,6 @@ test('回归 9（真实 Chromium）：空白会话 2 保留 100% 客户端原生
     assert.equal(afterBtnClick.unmountCount, 0, '点击会话 2 内部按钮后客户端原生浏览器不得被卸载');
     assert.equal(afterBtnClick.nativeBrwConnected, true);
 
-    // === 9D. 用户主动点原生关闭按钮 [◫] 后仍可正常关闭原生侧栏零黑洞 ===
     await clickTarget('#native-aux-close-btn');
     await new Promise(r => setTimeout(r, 180));
     const afterManualClose = await cdp.evaluate(`({
@@ -2851,7 +2774,6 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
     })()`);
     await new Promise(r => setTimeout(r, 320));
 
-    // 在卡片 DOM 上打唯一标记，用于校验“关一下再开、数据未变时”绝不重复销毁重建重型卡片 DOM
     const beforeClose = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       const panel = sr?.getElementById('panel');
@@ -2874,7 +2796,6 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
     );
     assert.ok(beforeClose.hasFirstCard && beforeClose.cardCount > 0);
 
-    // 1. 点击关闭侧栏 -> 0ms 干脆收起零黑洞
     await cdp.evaluate(`document.getElementById('top-toggle-aux').click()`);
     await new Promise(r => setTimeout(r, 120));
     const afterClose = await cdp.evaluate(`({
@@ -2884,7 +2805,6 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
     assert.equal(afterClose.shellW, 0);
     assert.equal(afterClose.panelHidden, true);
 
-    // 2. 点击重新展开侧栏 -> 在同一事件循环后微任务与首帧测量：0ms 响应、无 width transition、有 GPU 合成层滑入动画、卡片零二次跳闪、SVG 哨兵未重建
     const reopenMetrics = await cdp.evaluate(`(async () => {
       const t0 = performance.now();
       document.getElementById('top-toggle-aux').click();
@@ -3001,7 +2921,6 @@ test('回归 11（真实 Chromium）：dockPosition=aux 冷启动无侧栏首页
   const { cdp } = session;
   try {
     await new Promise(r => setTimeout(r, 180));
-    // 触发 blur / focus 校验绝无 QUOTA_REFRESH_BG_MS / quotaState TDZ 报错
     const bootState = await cdp.evaluate(`(() => {
       window.dispatchEvent(new Event('blur'));
       window.dispatchEvent(new Event('focus'));
@@ -3021,7 +2940,6 @@ test('回归 11（真实 Chromium）：dockPosition=aux 冷启动无侧栏首页
     assert.equal(bootState.hostConnected, true, `冷启动无侧栏时插件必须降级挂载到顶栏保持可见: ${JSON.stringify(bootState)}`);
     assert.equal(bootState.ensureAliveOk, true);
 
-    // 随后用户打开右侧辅助栏 -> 插件立即自动切入 data-dock="aux" 并展开上下文面板
     const afterOpenAux = await cdp.evaluate(`(async () => {
       const shell = document.getElementById('aux-shell');
       shell.setAttribute('data-side-panel-open', 'true');

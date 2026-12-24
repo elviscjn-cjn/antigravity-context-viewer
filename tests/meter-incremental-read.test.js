@@ -1,12 +1,4 @@
 'use strict';
-/**
- * 任务 11 单元测试：验证长会话按偏移量增量读取与解析
- * 覆盖：
- * 1. parseTranscriptForSessionTimeline 首次全量 -> 无变化 0 字节命中 -> 追加行仅按字节偏移增量读取 -> 截断回退全量
- * 2. collect() 首次 verbosity:3 -> 二次无变化仅 verbosity:0 探针 -> 新增步数仅按 stepOffset 增量拉取且统计与全量一致 -> 新增 checkpoint 安全回退全量
- * 3. collectSessionTimelineCoreAsync 输入未变命中签名缓存
- * 4. renderTurnFooterStats 幂等签名门控接线（不再对静止会话每 2 秒无限 force:true 重拉）
- */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -57,7 +49,6 @@ test('parseTranscriptForSessionTimeline: 按字节偏移增量读取，未变时
     const initialContent = `${line1}\n${line2}\n`;
     fs.writeFileSync(trPath, initialContent, 'utf8');
 
-    // 第 1 次读取：全量读取
     const res1 = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
     const st1 = getIncrementalReadStatsForTest();
     assert.equal(st1.transcriptFullReads, 1);
@@ -68,7 +59,6 @@ test('parseTranscriptForSessionTimeline: 按字节偏移增量读取，未变时
     assert.equal(res1.calls.length, 1);
     assert.equal(res1.calls[0].outputTokens, 300);
 
-    // 第 2 次读取（文件未变化）：0 字节读取直接命中缓存
     const res2 = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
     const st2 = getIncrementalReadStatsForTest();
     assert.equal(st2.transcriptCacheHits, 1);
@@ -76,7 +66,6 @@ test('parseTranscriptForSessionTimeline: 按字节偏移增量读取，未变时
     assert.equal(res2.turns.length, 1);
     assert.equal(res2.calls.length, 1);
 
-    // 第 3 次读取（仅尾部追加 2 行新事件）：只从上次字节偏移读取新增字节并只解析新增行
     const line3 = JSON.stringify({
       step_index: 2,
       type: 'USER_INPUT',
@@ -107,7 +96,6 @@ test('parseTranscriptForSessionTimeline: 按字节偏移增量读取，未变时
     assert.equal(res3.calls.length, 2);
     assert.equal(res3.calls[1].outputTokens, 450);
 
-    // 第 4 次读取（文件被截断重写为更小内容）：自动安全回退全量读取
     const rewritten = `${line1}\n`;
     fs.writeFileSync(trPath, rewritten, 'utf8');
     const res4 = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
@@ -191,12 +179,10 @@ test('collect(): 无变化时仅走 verbosity:0 探针不拉全量；尾部新�
     return okJson({});
   };
 
-  // 第 1 次冷扫描：走全量 verbosity:3
   const r1 = await collect(origin, cid, { csrfToken: 'test-csrf', sessionFetch: makeSessionFetch() });
   assert.equal(r1.session.steps, 3);
   assert.equal(getIncrementalReadStatsForTest().collectFullRuns, 1);
 
-  // 模拟 12 秒 TTL 过期，但不改变会话任何数据：应只发 verbosity:0 探针，零 verbosity:3 全量拉取
   rpcLog.length = 0;
   const origNow = Date.now;
   Date.now = () => origNow() + 30000;
@@ -211,7 +197,6 @@ test('collect(): 无变化时仅走 verbosity:0 探针不拉全量；尾部新�
     Date.now = origNow;
   }
 
-  // 会话尾部新增 2 步：应先发 verbosity:0 探针，再仅以 stepOffset=3 增量拉取新增 2 步
   rpcLog.length = 0;
   allSteps.push(
     { status: 'DONE', userInput: { userResponse: '第二轮追问：增量读取如何验证？' } },
@@ -238,7 +223,6 @@ test('collect(): 无变化时仅走 verbosity:0 探针不拉全量；尾部新�
     assert.equal(stepReq.body.stepOffset, 3, 'stepOffset 必须从上次已读步数 3 开始');
     assert.ok(!rpcLog.some(x => x.method === 'GetCascadeTrajectory' && x.body.trajectoryVerbosity === 3), '不应发 verbosity:3 全量拉取');
 
-    // 验证增量合并的文本分组统计与一次性全量 analyzeSteps(allSteps) 完全相等
     const fullExpected = core.analyzeSteps(allSteps);
     assert.equal(r3.session.groups.user.chars, fullExpected.groups.user.chars);
     assert.equal(r3.session.groups.assistant.chars, fullExpected.groups.assistant.chars);
@@ -248,7 +232,6 @@ test('collect(): 无变化时仅走 verbosity:0 探针不拉全量；尾部新�
     Date.now = origNow;
   }
 
-  // 新增 checkpoint 压缩节点时：必须安全回退全量扫描以精确重算压缩后上下文
   rpcLog.length = 0;
   allSteps.push({
     status: 'DONE',
@@ -282,7 +265,6 @@ test('collectSessionTimelineCoreAsync: 磁盘文件与 liveCalls 未变时命中
     assert.equal(tl1.turns.length, 1);
     assert.equal(getIncrementalReadStatsForTest().timelineCacheHits, 0);
 
-    // 二次调用输入签名完全相同：直接命中缓存，不重跑完整时间线组装
     const tl2 = await collectSessionTimelineCoreAsync(cid, { agDir: root, agCliDir: path.join(root, '_cli'), skipWsl: true });
     assert.equal(tl2.turns.length, 1);
     assert.equal(getIncrementalReadStatsForTest().timelineCacheHits, 1);
@@ -317,7 +299,6 @@ test('collectTokenHistoryAsync: 超过 15s TTL 但磁盘账本与会话目录无
     assert.ok(h1 && h1.summary);
     assert.equal(getIncrementalReadStatsForTest().tokenHistoryDiskSigHits, 0);
 
-    // 模拟 60 秒后后台例行同步且磁盘无任何修改
     Date.now = () => origNow() + 65000;
     const h2 = await collector.collectTokenHistoryAsync({ agDir: root, agCliDir: cliRoot, skipWsl: true, disableWorker: true, allowHostOriginFallback: false, allowDaemonFallback: false });
     assert.equal(getIncrementalReadStatsForTest().tokenHistoryDiskSigHits, 1);
@@ -570,7 +551,6 @@ function runTurnFooterPollingWithFakeClock(rendererSource) {
   return (async () => {
     const api = sandbox.__AGContextMeter;
     try {
-      // 预置 1 条已完成调用，使 renderTurnFooterStats 进入真实工具栏对齐与时间线刷新调度
       api.seedSessionSnapshotForTest(
         '11111111-1111-1111-1111-111111111111',
         { sessionCalls: [{ callId: 'c1', status: 'completed', inputTokens: 1200, outputTokens: 200, durationMs: 800, ttftMs: 120 }] },
@@ -578,12 +558,10 @@ function runTurnFooterPollingWithFakeClock(rendererSource) {
       );
       await flushMicrotasks();
 
-      // 首次渲染：2 条工具栏 > 1 条 turns，应发起 1 次时间线请求
       api.renderTurnFooterStatsForTest();
       await flushMicrotasks();
       const countAfterInitial = timelineCalls.length;
 
-      // 静止会话跨越 5 个轮询周期（每周期推进 3000ms > minGapMs=2000ms）
       const idleCycles = 5;
       for (let cycle = 0; cycle < idleCycles; cycle++) {
         await advanceClockAndFlush(3000);
@@ -594,7 +572,6 @@ function runTurnFooterPollingWithFakeClock(rendererSource) {
       const idleDelta = countAfterIdlePolls - countAfterInitial;
       const boundTurnKeysBeforeRefresh = toolbars.map(tb => tb.row.querySelector('.ag-cm-turn-footer')?.getAttribute('data-turn-key') || null);
 
-      // 触发有效刷新：会话新增第 3 条工具栏（改变 attemptSig）且后端产出修订版 2 时间线
       timelineRevision = 2;
       toolbars.push(makeToolbar());
       await advanceClockAndFlush(3000);
@@ -626,7 +603,6 @@ function runTurnFooterPollingWithFakeClock(rendererSource) {
 test('renderTurnFooterStats: 静止会话跨多轮询周期重复请求增量为 0，有效刷新可取新时间线，且移除去重可检出回归', async () => {
   const prodSource = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
 
-  // 1) 生产构建：静止 5 个轮询周期重复请求增量必须为 0，有效刷新后成功取得新时间线
   const normal = await runTurnFooterPollingWithFakeClock(prodSource);
   assert.equal(normal.countAfterInitial, 1, `首次应发起 1 次时间线请求，实际=${normal.countAfterInitial}`);
   assert.equal(normal.idleDelta, 0, `静止会话跨越 ${normal.idleCycles} 个轮询周期后重复请求增量必须为 0，实际=${normal.idleDelta}`);
@@ -635,7 +611,6 @@ test('renderTurnFooterStats: 静止会话跨多轮询周期重复请求增量为
   assert.deepEqual(normal.boundTurnKeysBeforeRefresh, ['turn-0', null], '刷新前仅 1 条轮次命中');
   assert.deepEqual(normal.boundTurnKeysAfterRefresh, ['turn-0', 'turn-1', 'turn-2'], '有效刷新后 3 条工具栏全部绑定到最新时间线轮次');
 
-  // 2) 临时副本移除去重门控：验证测试能稳定抓住回归
   const dedupStmt = 'if (attemptSig && state.lastTurnFooterTimelineAttemptSig === attemptSig) return;';
   assert.ok(prodSource.includes(dedupStmt), '生产构建中应存在签名去重门控语句');
   const tmpDir = makeTempDir('ag-inc-nodedup-');
@@ -661,7 +636,6 @@ test('1MB 滑动块流式扫描：跨块边界行、CRLF 混排与被截断多�
   fs.mkdirSync(sessionLogDir, { recursive: true });
   const trPath = path.join(sessionLogDir, 'transcript.jsonl');
   try {
-    // 构造超过 1.35MB 的多行 transcript，确保跨 1MB 块边界并混排 LF 与 CRLF
     const longPad = '上下文流式块边界校准文本🚀'.repeat(180);
     const chunks = [];
     let expectedTotalOutput = 0;
@@ -696,7 +670,6 @@ test('1MB 滑动块流式扫描：跨块边界行、CRLF 混排与被截断多�
     assert.equal(tl1.calls.length, lineCount);
     assert.equal(tl1.calls.reduce((s, c) => s + c.outputTokens, 0), expectedTotalOutput);
 
-    // 模拟宿主正在流式写入最后一行，且恰好把一个 3 字节 UTF-8 汉字切断只写进前 2 个字节
     const tailLineStr = JSON.stringify({
       step_index: lineCount + 1,
       callId: 'call_stream_split_utf8',
@@ -711,13 +684,12 @@ test('1MB 滑动块流式扫描：跨块边界行、CRLF 混排与被截断多�
     }) + '\n';
     const tailBuf = Buffer.from(tailLineStr, 'utf8');
     const hanIdx = tailLineStr.indexOf('汉');
-    const byteSplitPos = Buffer.byteLength(tailLineStr.slice(0, hanIdx), 'utf8') + 2; // 切断 3 字节 UTF-8 字符
+    const byteSplitPos = Buffer.byteLength(tailLineStr.slice(0, hanIdx), 'utf8') + 2;
     fs.appendFileSync(trPath, tailBuf.subarray(0, byteSplitPos));
 
     const tlMid = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
     assert.equal(tlMid.calls.length, lineCount, '未闭合的半截行不应产出脏调用');
 
-    // 补齐剩余字节与换行符，验证多字节 UTF-8 拼接无 U+FFFD 损坏且增量解析成功
     fs.appendFileSync(trPath, tailBuf.subarray(byteSplitPos));
     const tlFinal = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
     assert.equal(tlFinal.calls.length, lineCount + 1);
@@ -725,7 +697,6 @@ test('1MB 滑动块流式扫描：跨块边界行、CRLF 混排与被截断多�
     const lastPlannerStep = tlFinal.rawSteps[tlFinal.rawSteps.length - 1];
     assert.equal(lastPlannerStep?.plannerResponse?.response, '跨字节汉字完整性校验');
 
-    // 同时验证全局账本扫描 collectTokenHistoryAsync 在跨 1MB 流式块下统计一致
     const cliDir = path.join(dir, '_cli');
     fs.mkdirSync(cliDir, { recursive: true });
     const hist = await collector.collectTokenHistoryAsync({

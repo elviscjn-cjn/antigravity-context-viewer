@@ -219,7 +219,6 @@ test('第 11 项: 关闭自动重启开关后仅写凭据提示手动重启，�
     assert.equal(restartCalled, 0);
     assert.equal(credStore.getActive().email, 'backup@example.com');
 
-    // 重新开启自动重启但无守护通道 -> 明确阻断原因 + 一行 watch --persistent 命令提示
     const liveDesc = describeAutoSwitchRestartBlockedReason('live_mode_cannot_auto_restart');
     assert.equal(liveDesc.commandHint, 'node cli.js watch --persistent');
     assert.match(liveDesc.guidance, /watch --persistent/);
@@ -324,7 +323,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
   assert.equal(logoBuf.readUInt32BE(20), 512);
   assert.equal(logoSha, '9B4AEF1211E4F37F9E7DB2953D5AA64D98C22C1AFBCDB80628538256771F2E7E');
 
-  // 校验发布打包器 createReleaseZip 对二进制 PNG 保持原样无 UTF-8 转码损坏
   const { createReleaseZip } = require('../scripts/package-release');
   const zlib = require('node:zlib');
   const logoZip = createReleaseZip(['assets/logo.png']);
@@ -340,7 +338,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
 
   const tmpRoot = makeTempDir('ag-r3e-plugin-');
   try {
-    // 1) 受管注册、升级覆盖与卸载清理
     const managedDir = path.join(tmpRoot, 'managed-plugin');
     const regOk = registerAntigravityPlugin({ sourceDir: path.resolve(__dirname, '..'), pluginDir: managedDir });
     assert.equal(regOk.registered, true);
@@ -353,7 +350,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     );
     assert.equal(fs.existsSync(path.join(managedDir, '.managed-by-context-meter')), true);
 
-    // 模拟旧版本受管目录升级覆盖：写入占位旧图后再次注册，应刷新为最新原图
     fs.writeFileSync(path.join(managedDir, 'assets', 'logo.png'), Buffer.from('stale-old-logo'));
     const regUpgrade = registerAntigravityPlugin({ sourceDir: path.resolve(__dirname, '..'), pluginDir: managedDir });
     assert.equal(regUpgrade.registered, true);
@@ -367,7 +363,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     assert.equal(unregOk.removed, true);
     assert.equal(fs.existsSync(managedDir), false);
 
-    // 2) .git 源码仓库占用保护（不改不删 + 输出版本提示与迁移命令）
     const gitRepoDir = path.join(tmpRoot, 'legacy-repo');
     fs.mkdirSync(path.join(gitRepoDir, '.git'), { recursive: true });
     const legacyManifestRaw = JSON.stringify({ name: 'context-meter', version: '0.8.0' });
@@ -386,7 +381,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     assert.equal(unregRepo.reason, 'repo_protected');
     assert.equal(fs.existsSync(gitRepoDir), true);
 
-    // 3) 同目录保护
     const regSame = registerAntigravityPlugin({ sourceDir: path.resolve(__dirname, '..'), pluginDir: path.resolve(__dirname, '..') });
     assert.equal(regSame.registered, true);
     assert.equal(regSame.skippedSameDir, true);
@@ -394,7 +388,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     assert.equal(unregSame.unregistered, false);
     assert.equal(unregSame.reason, 'same_dir_protected');
 
-    // 4) 非受管目录保护
     const unmanagedDir = path.join(tmpRoot, 'unmanaged-dir');
     fs.mkdirSync(unmanagedDir, { recursive: true });
     fs.writeFileSync(path.join(unmanagedDir, 'plugin.json'), '{}');
@@ -403,7 +396,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     assert.equal(unregUnmanaged.reason, 'unmanaged_protected');
     assert.equal(fs.existsSync(unmanagedDir), true);
 
-    // 5) 只读解析 config.json & /plugin-state 桥接 & plugin-gate 启停联动
     const cfgPath = path.join(tmpRoot, 'config.json');
     const cfgDisabledRaw = JSON.stringify({ plugins: { 'context-meter': { enabled: false } } }, null, 2);
     fs.writeFileSync(cfgPath, cfgDisabledRaw, 'utf8');
@@ -412,10 +404,8 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
     const stOff = readOfficialPluginEnabledState({ configPath: cfgPath, bypassCache: true });
     assert.equal(stOff.enabled, false);
     assert.equal(stOff.explicit, true);
-    // 严格只读不写 config.json
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(cfgPath)).digest('hex'), cfgShaBefore);
 
-    // 测试 live-host /plugin-state 端点
     const secret = 'test-secret-r3e';
     const handler = createLiveRequestHandler({
       api: { scan: async () => ({}) },
@@ -459,7 +449,6 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
       assert.equal(gate.isSuspended(), true);
       assert.deepEqual(events, ['dispose:b', 'dispose:a']);
 
-      // 缺省字段按 true 兼容
       fs.writeFileSync(cfgPath, JSON.stringify({ plugins: {} }, null, 2), 'utf8');
       const r2 = await postPluginState();
       assert.equal(r2.enabled, true);

@@ -11,9 +11,6 @@ const requestsTable = require('../src/renderer/requests-table.js');
 const dailyCompare = require('../src/renderer/daily-usage-compare.js');
 const hstripNav = require('../src/renderer/hstrip-nav.js');
 
-/**
- * 轻量 DOM Mock（支持 Shadow DOM、事件监听、几何读取、focus options 与属性写计数）
- */
 function createWave3cDom(opts = {}) {
   const attrWriteLog = [];
   const winListeners = new Map();
@@ -403,7 +400,6 @@ test('1. requests-table: 大会话相同快照轮询零重排重建，跨排序�
     getRecords: () => records
   });
 
-  // 切到非默认排序（cost_desc），展开第 2 行并设置滚动偏移
   table.setSortBy('cost_desc');
   const rowsBefore = table.shadow.querySelectorAll('tr.rt-row');
   rowsBefore[1].click();
@@ -415,7 +411,6 @@ test('1. requests-table: 大会话相同快照轮询零重排重建，跨排序�
   const preservedFirstRow = table.shadow.querySelectorAll('tr.rt-row')[0];
   const statsBefore = table.getState().perfStats;
 
-  // 模拟连续 8 次相同快照轮询（新数组引用但内容完全一致）
   for (let i = 0; i < 8; i++) {
     records = records.slice();
     table.update();
@@ -429,7 +424,6 @@ test('1. requests-table: 大会话相同快照轮询零重排重建，跨排序�
   assert.equal(table.getState().expandedCallId, expandedKeyBefore, '展开行状态必须保留');
   assert.equal(scrollWrap.scrollTop, 260, '滚动偏移必须原样保留');
 
-  // 翻页加载应直接复用排序记忆化缓存，不重复执行排序
   const sortCountBeforePage = statsAfter.sortCount;
   const cacheHitsBeforePage = statsAfter.sortCacheHits;
   table.loadNextPage();
@@ -438,7 +432,6 @@ test('1. requests-table: 大会话相同快照轮询零重排重建，跨排序�
   assert.equal(statsAfterPage.sortCacheHits, cacheHitsBeforePage + 1, 'loadNextPage 应命中 sortCacheHits');
   assert.equal(table.shadow.querySelectorAll('tr.rt-row').length, 200);
 
-  // 真实修改其中一条记录的费用后应立即失效缓存并刷新
   records = records.map((r, idx) => (idx === 0 ? { ...r, costUSD: 99.999 } : r));
   table.update();
   const statsAfterMutate = table.getState().perfStats;
@@ -540,7 +533,6 @@ test('2. audit-widgets: 相同快照轮询零重建短路、保留列表滚动�
     cmd: nodeMap.get('ctx-cmd-audit-list').replaceChildrenCalls
   };
 
-  // 重复以相同数据刷新 4 次：全部 5 个子组件均零重建
   for (let i = 0; i < 4; i++) {
     renderAuditWidgetsSection(tl, breakdown, null);
   }
@@ -557,7 +549,6 @@ test('2. audit-widgets: 相同快照轮询零重建短路、保留列表滚动�
   assert.equal(AUDIT_WIDGET_CACHE.stats.radarSkips, 4);
   assert.equal(AUDIT_WIDGET_CACHE.stats.cmdSkips, 4);
 
-  // 变更文件列表数据后立即重建且保留 scrollTop
   const tlNext = {
     ...tl,
     fileActivities: [
@@ -572,7 +563,6 @@ test('2. audit-widgets: 相同快照轮询零重建短路、保留列表滚动�
 });
 
 test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极值保护、零 NaN 与 GPU scaleY 动效及 reduced-motion 直切', () => {
-  // 3.1 今日 50M vs 昨日 0
   const todayHuge = dailyCompare.computeVerticalBarMetrics(50_000_000, 0);
   assert.equal(todayHuge.today.px, dailyCompare.VERTICAL_BAR_DEFAULTS.maxPx, '50M 应顶格撑满最大高度');
   assert.equal(todayHuge.today.isMax, true);
@@ -583,7 +573,6 @@ test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极�
   assert.equal(todayHuge.safeDeltaPct, null, '分母为 0 时涨跌幅必须返回 null 绝不产生 Infinity/NaN');
   assert.ok(Number.isFinite(todayHuge.today.scaleY) && Number.isFinite(todayHuge.yesterday.scaleY));
 
-  // 3.2 今日 0 vs 昨日 50M
   const yestHuge = dailyCompare.computeVerticalBarMetrics(0, 50_000_000);
   assert.equal(yestHuge.yesterday.px, dailyCompare.VERTICAL_BAR_DEFAULTS.maxPx);
   assert.equal(yestHuge.today.px, dailyCompare.VERTICAL_BAR_DEFAULTS.zeroPx);
@@ -592,7 +581,6 @@ test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极�
   assert.equal(yestHuge.safeRatio, 0);
   assert.equal(yestHuge.safeDeltaPct, -100);
 
-  // 3.3 极端非零悬殊：今日 100 vs 昨日 50M
   const tinyVsHuge = dailyCompare.computeVerticalBarMetrics(100, 50_000_000);
   assert.equal(tinyVsHuge.yesterday.px, dailyCompare.VERTICAL_BAR_DEFAULTS.maxPx);
   assert.equal(tinyVsHuge.today.px, dailyCompare.VERTICAL_BAR_DEFAULTS.minNonZeroPx, '极小非零柱必须抬升至 minNonZeroPx 且高于真 0');
@@ -600,7 +588,6 @@ test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极�
   assert.equal(tinyVsHuge.today.extremeClipped, true);
   assert.equal(tinyVsHuge.isExtremeGap, true);
 
-  // 3.4 双 0、缺失与非法极值（NaN / Infinity / 负数）全链路零 NaN
   const bothZero = dailyCompare.computeVerticalBarMetrics(0, 0);
   assert.equal(bothZero.today.px, dailyCompare.VERTICAL_BAR_DEFAULTS.zeroPx);
   assert.equal(bothZero.yesterday.px, dailyCompare.VERTICAL_BAR_DEFAULTS.zeroPx);
@@ -613,7 +600,6 @@ test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极�
   assert.equal(badInputs.yesterday.px, dailyCompare.VERTICAL_BAR_DEFAULTS.missingPx);
   assert.ok(!Number.isNaN(badInputs.today.scaleY) && !Number.isNaN(badInputs.yesterday.scaleY));
 
-  // 3.5 buildDailyComparison 在 0 vs 50M 场景输出合法 chartMetrics 且零 NaN
   const nowMs = new Date(2026, 11, 19, 14, 0, 0).getTime();
   const cmp = dailyCompare.buildDailyComparison(
     dailyCompare.createEmptyState(),
@@ -637,7 +623,6 @@ test('3. daily-usage-compare: 昨日同刻 0 vs 50M / 50M vs 0 / 100 vs 50M 极�
   assert.equal(cmp.chartMetrics.tokens.yesterday.px, dailyCompare.VERTICAL_BAR_DEFAULTS.zeroPx);
   assert.equal(cmp.chartMetrics.tokens.safeRatio, null);
 
-  // 3.6 GPU scaleY 动效与 prefers-reduced-motion 直切
   const { doc, win, flushRaf, getRafStats } = createWave3cDom({ withRaf: true, reducedMotion: false });
   const barEl = doc.createElement('div');
   const cancelAnim = dailyCompare.applyVerticalBarTransition(barEl, todayHuge.today, { window: win });
@@ -670,12 +655,10 @@ test('4. hstrip-nav: rAF 合帧节流、整数几何脏检查零冗余属性写�
   doc.body.appendChild(parent);
 
   const handle = hstripNav.enhanceHorizontalStrip(strip, { showButtons: true, stepPx: 120, doc, win });
-  // 消耗挂载后的初始校准 rAF
   flushRaf();
   assert.equal(strip.getAttribute('data-overflow-left'), null);
   assert.equal(strip.getAttribute('data-overflow-right'), 'true');
 
-  // 连续派发 6 次微滚轮事件（每次 deltaY=20），应全部合并为 1 次 rAF 调度
   const rafBeforeWheel = getRafStats().scheduled;
   for (let i = 0; i < 6; i++) {
     let prevented = false;
@@ -697,7 +680,6 @@ test('4. hstrip-nav: rAF 合帧节流、整数几何脏检查零冗余属性写�
   assert.equal(strip.getAttribute('data-overflow-left'), 'true');
   assert.equal(strip.getAttribute('data-overflow-right'), 'true');
 
-  // 在中间区域（left=true, right=true 不变）再滚 30px 或同坐标重触发 scroll，不得重复写入 data-overflow-* 属性
   const attrWritesBefore = attrWriteLog.length;
   strip.scrollLeft = 150;
   strip.dispatchEvent({ type: 'scroll' });
@@ -708,7 +690,6 @@ test('4. hstrip-nav: rAF 合帧节流、整数几何脏检查零冗余属性写�
   assert.equal(attrWriteLog.length, attrWritesBefore, '溢出布尔状态未变时不得重复读写 data-overflow-* 属性');
   assert.ok(handle.getPerfStats().dirtySkips >= 1, '整数几何未变时应命中脏检查短路');
 
-  // 在挂起 rAF 尚未执行时调用 dispose()：必须 cancelAnimationFrame 且不再响应后续事件
   strip.dispatchEvent({
     type: 'wheel',
     deltaY: 40,
@@ -754,7 +735,6 @@ test('5. dropdown: 搜索防抖、上下方向键循环滚动居中、视口底�
   menu.className = 'ag-dropdown-menu';
   menu.clientHeight = 160;
   menu.scrollHeight = 420;
-  // 让 getBoundingClientRect 无真实高度以测试 offsetTop 居中回退，或直接赋予真实几何
   menu._rect = { top: 0, left: 0, right: 220, bottom: 0, width: 220, height: 0 };
 
   wrap.appendChild(trigger);
@@ -812,14 +792,12 @@ test('5. dropdown: 搜索防抖、上下方向键循环滚动居中、视口底�
     onSelect: (opt) => { selected = opt.value; }
   });
 
-  // 5.1 视口底边空间不足自动向上翻转弹出（vh=500, trigger 位于 430~460，上方空间 422 > 下方空间 32）
   trigger._rect = { top: 430, bottom: 460, left: 40, right: 220, width: 180, height: 30 };
   ctrl.open();
   assert.equal(ctrl.isOpen(), true);
   assert.equal(wrap.classList.contains('open-up'), true, '底边空间不足时必须自动向上翻转 open-up');
   assert.equal(wrap.getAttribute('data-placement'), 'top');
 
-  // 给渲染出的搜索栏与每个选项赋予模拟几何高度以验证居中滚动
   const assignOffsets = () => {
     const searchWrapEl = menu.querySelector('.ag-dropdown-search-wrap');
     if (searchWrapEl) {
@@ -838,26 +816,21 @@ test('5. dropdown: 搜索防抖、上下方向键循环滚动居中、视口底�
   let items = assignOffsets();
   assert.equal(items.length, 12);
 
-  // 5.2 上下方向键循环 + 滚动居中 + aria-activedescendant
-  // 未聚焦时按 ArrowUp 应直接循环至最后一项 (index=11)
   menu.dispatchEvent({ type: 'keydown', key: 'ArrowUp' });
   items = menu.querySelectorAll('.ag-dropdown-item');
   assert.equal(items[11].classList.contains('is-keyboard-focus'), true, 'ArrowUp 应从顶部循环跳至最后一项');
   assert.equal(trigger.getAttribute('aria-activedescendant'), 'test-dd-menu-opt-11');
   assert.ok(menu.scrollTop > 180, `跳至第 11 项时 menu.scrollTop(${menu.scrollTop}) 应滚动居中/到底部可见`);
 
-  // 再按 ArrowDown 应循环回到第 0 项
   menu.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   assert.equal(items[0].classList.contains('is-keyboard-focus'), true, '末项按 ArrowDown 应循环回第 0 项');
   assert.equal(trigger.getAttribute('aria-activedescendant'), 'test-dd-menu-opt-0');
   assert.equal(menu.scrollTop, 0, '回到第 0 项时 scrollTop 应回顶');
 
-  // 连续按 ArrowDown 跳至第 6 项，检查居中滚动计算
   for (let k = 0; k < 6; k++) menu.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
   assert.equal(items[6].classList.contains('is-keyboard-focus'), true);
   assert.ok(menu.scrollTop > 80 && menu.scrollTop < 220, `第 6 项居中滚动 scrollTop(${menu.scrollTop}) 应在可视中段`);
 
-  // 5.3 搜索防抖：快速连打不会每次重建，按 Enter 会立即提交防抖过滤结果
   const searchInput = menu.querySelector('.ag-dropdown-search-input');
   assert.ok(searchInput);
   const callsBeforeTyping = getOptionsCalls;
@@ -874,7 +847,6 @@ test('5. dropdown: 搜索防抖、上下方向键循环滚动居中、视口底�
   assert.equal(menu.querySelectorAll('.ag-dropdown-item').length, 1);
   assert.equal(menu.querySelector('.ag-dropdown-item').getAttribute('data-value'), 'opt-10');
 
-  // 5.4 Escape 关闭且焦点平滑归位（带 preventScroll: true）
   const focusCountBefore = trigger.focusCalls.length;
   searchInput.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(ctrl.isOpen(), false, 'Escape 必须关闭菜单');
@@ -883,7 +855,6 @@ test('5. dropdown: 搜索防抖、上下方向键循环滚动居中、视口底�
   assert.equal(trigger.focusCalls.length, focusCountBefore + 1, 'Escape 关闭后焦点必须平滑归位至触发器');
   assert.equal(trigger.focusCalls[trigger.focusCalls.length - 1].preventScroll, true);
 
-  // 5.5 移回顶部再次展开应恢复向下弹出
   trigger._rect = { top: 40, bottom: 70, left: 40, right: 220, width: 180, height: 30 };
   ctrl.open();
   assert.equal(wrap.classList.contains('open-up'), false, '下方空间充足时应恢复向下弹出');

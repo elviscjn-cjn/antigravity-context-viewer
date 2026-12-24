@@ -45,7 +45,6 @@ fn parse_bmp(head: &[u8]) -> Option<(u32, u32)> {
     if head.len() >= 22 && &head[0..2] == b"BM" {
         let dib_len = u32::from_le_bytes([head[14], head[15], head[16], head[17]]);
         if dib_len == 12 {
-            // OS/2 BITMAPCOREHEADER: u16 LE
             let w = u16::from_le_bytes([head[18], head[19]]) as u32;
             let h = u16::from_le_bytes([head[20], head[21]]) as u32;
             if w > 0 && h > 0 {
@@ -97,7 +96,6 @@ fn parse_jpeg(f: &mut File, file_len: u64) -> Option<(u32, u32)> {
     let mut b = [0u8; 1];
 
     while pos < limit {
-        // 找到 0xFF 标记起始
         if !read_exact_at(f, pos, &mut b) {
             return None;
         }
@@ -105,7 +103,6 @@ fn parse_jpeg(f: &mut File, file_len: u64) -> Option<(u32, u32)> {
         if b[0] != 0xFF {
             continue;
         }
-        // 跳过连续 0xFF 填充字节
         let marker = loop {
             if pos >= limit || !read_exact_at(f, pos, &mut b) {
                 return None;
@@ -116,7 +113,6 @@ fn parse_jpeg(f: &mut File, file_len: u64) -> Option<(u32, u32)> {
             }
         };
 
-        // 0x00 是熵编码转义，RST0-7 / SOI / EOI / TEM 无段长
         if marker == 0x00 || marker == 0x01 || (0xD0..=0xD9).contains(&marker) {
             if marker == 0xD9 {
                 return None;
@@ -133,7 +129,6 @@ fn parse_jpeg(f: &mut File, file_len: u64) -> Option<(u32, u32)> {
             return None;
         }
 
-        // SOF 标记: C0..=C3, C5..=C7, C9..=CB, CD..=CF (排除 C4 DHT, C8 JPG, CC DAC)
         let is_sof = matches!(
             marker,
             0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
@@ -195,7 +190,6 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
     let mut height: Option<u32> = None;
 
     if magic == 42 {
-        // 标准 TIFF
         let ifd_off = read_u32(&head[4..8]) as u64;
         let mut cnt_buf = [0u8; 2];
         if !read_exact_at(f, ifd_off, &mut cnt_buf) {
@@ -226,7 +220,6 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
             }
         }
     } else if magic == 43 && head.len() >= 16 {
-        // BigTIFF
         let ifd_off = read_u64(&head[8..16]);
         let mut cnt_buf = [0u8; 8];
         if !read_exact_at(f, ifd_off, &mut cnt_buf) {
@@ -267,7 +260,6 @@ fn parse_tiff(f: &mut File, head: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// 按文件内容嗅探图片宽高（支持 PNG / GIF / BMP / WebP / JPEG / TIFF & BigTIFF）
 pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
     let mut f = File::open(path).ok()?;
     let file_len = f.metadata().ok()?.len();
@@ -299,7 +291,6 @@ pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
     None
 }
 
-/// 对齐 attachment_scan.py 图片 Token 公式
 pub fn calc_image_tokens(w: u32, h: u32) -> (u64, u64) {
     let tok = if w <= 384 && h <= 384 {
         258u64

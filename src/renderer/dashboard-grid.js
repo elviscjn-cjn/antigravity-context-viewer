@@ -1,6 +1,3 @@
-// =========================================================================
-// 模块: 12 列自适应自由拖拽面板网格引擎 (5 套预设 · 长按/手柄拖拽 · 尺寸持久化)
-// =========================================================================
 const SESSION_COCKPIT_STORAGE_KEY = 'ag_session_cockpit_layout_v1';
 
 const COCKPIT_WIDGET_DEFS = Object.freeze([
@@ -25,12 +22,9 @@ const COCKPIT_MIN_WIDTH = 72;
 const COCKPIT_MIN_HEIGHT = 48;
 const COCKPIT_MAX_HEIGHT = 1600;
 const COCKPIT_FLIP_EASING = 'cubic-bezier(0.2, 1.08, 0.32, 1)';
-// 2D 自由画布 + Skyline 自动排版参数
 const COCKPIT_SKYLINE_GAP = 10;
-// 按可并排卡片的最小可读宽度（~295px/列 × 2 + 10px 间距 = 600px）确定实际可用内容宽断点，配合 ±14px 滞回防断点抖动
 const COCKPIT_SINGLE_COLUMN_BREAKPOINT = 600;
 const COCKPIT_SINGLE_COLUMN_HYSTERESIS_PX = 14;
-// 适合在宽栏两列并排的常规卡片；其余如 command-audit / agent-collab / execution-trace / tech-drawer 保持跨列通栏
 const COCKPIT_AUTO_PAIRABLE_WIDGET_IDS = new Set([
   'token-breakdown',
   'timing-speed',
@@ -199,7 +193,6 @@ const COCKPIT_PRESET_LAYOUTS = Object.freeze({
   cockpit: {
     id: 'cockpit',
     labelKey: 'session.preset.cockpit',
-    // 默认侧栏按内容编排：窄栏即下列阅读顺序单列；
     items: [
       { id: 'token-breakdown', span: 6, height: 'standard', visible: true },
       { id: 'timing-speed', span: 6, height: 'standard', visible: true },
@@ -428,15 +421,13 @@ function normalizeCockpitLayout(raw, includePresets = true) {
   const explicitModulesSet = hasExplicitModules
     ? new Set(raw.modules.map(m => String(m || '').trim()).filter(id => COCKPIT_VALID_WIDGET_IDS.has(id)))
     : null;
-  // 严格区分「用户主动删空 / 显式新建 0 模块空分组」与「首次初始化 / 缺失字段的旧配置」：
-  // 仅当显式声明 emptyGroup === true、userClearedAll === true 或 emptyPresetCatalog === true 时才允许 0 模块空态
+
   const isExplicitEmptyGroup = Boolean(
     raw.emptyGroup === true
     || raw.userClearedAll === true
     || raw.emptyPresetCatalog === true
   );
   let srcList = Array.isArray(raw.widgets) ? raw.widgets : [];
-  // 旧版默认预设（未经用户改动的完整副本）迁移到默认侧栏编排；任何换位、改尺寸、改显隐或自由摆放都视为用户自定义，原样保留
   if (presetId === 'cockpit' && isUntouchedLegacyCockpitDefault(srcList)) {
     srcList = base.widgets;
   }
@@ -483,7 +474,6 @@ function normalizeCockpitLayout(raw, includePresets = true) {
     const customHeightPx = Number.isFinite(rawPx) && rawPx >= COCKPIT_MIN_HEIGHT
       ? Math.max(COCKPIT_MIN_HEIGHT, Math.min(COCKPIT_MAX_HEIGHT, Math.round(rawPx)))
       : null;
-    // 自由缩放宽度原样保留（有限数值且落在 (0, 1]），解除不合理的最小宽高硬锁
     const rawRatio = Number(item.widthRatio);
     const widthRatio = Number.isFinite(rawRatio) && rawRatio > 0 && rawRatio <= 1
       ? rawRatio
@@ -515,7 +505,6 @@ function normalizeCockpitLayout(raw, includePresets = true) {
     }
   }
 
-  // 防初次打开误显空态：非显式空分组 / 非用户主动清零时，若全部模块意外为 false，自动恢复该预设默认模块集
   let visibleModules = normalized.filter(w => w.visible).map(w => w.id);
   if (visibleModules.length === 0 && !isExplicitEmptyGroup) {
     for (const w of normalized) {
@@ -1008,7 +997,6 @@ function measureCockpitGrid(grid) {
   };
 }
 
-// 合法吸格列数：宽容器支持 3 列四卡同行（3×4=12），narrow 收敛为 12 列单栏
 const COCKPIT_LEGAL_SPANS = Object.freeze({
   xl: [3, 4, 6, 8, 12],
   wide: [3, 4, 6, 12],
@@ -1035,9 +1023,6 @@ function legalCockpitSpans(tier = resolveCockpitWidthTier()) {
   return COCKPIT_LEGAL_SPANS[tier] || COCKPIT_LEGAL_SPANS.wide;
 }
 
-/**
- * 把任意原始列数吸附到当前断点的合法档位；等距时优先更大一档，杜绝 5 列 / 7 列 / 9 列等畸形碎列
- */
 function snapCockpitSpan(rawSpan, tier = resolveCockpitWidthTier()) {
   const pool = legalCockpitSpans(tier);
   const raw = Number(rawSpan);
@@ -1059,7 +1044,6 @@ function applyCockpitCardWidth(card, widget, metrics) {
   const ratio = Number(widget.widthRatio);
   const hasRatio = Number.isFinite(ratio) && ratio > 0;
   if (hasRatio && container > 0) {
-    // 真·自由缩放：按相对比例算精确像素宽，向下兼容旧 span 配置
     const px = Math.max(Math.min(COCKPIT_MIN_WIDTH, container), Math.min(container, Math.round(ratio * container)));
     const span = Math.max(1, Math.min(12, Math.ceil((px / container) * 12)));
     const column = `span ${span}`;
@@ -1084,11 +1068,6 @@ function applyCockpitCardWidth(card, widget, metrics) {
   }
 }
 
-// ============================================================================
-// 轻量 2D Skyline 紧凑自动排版（确定性、无重叠、可单测）
-// ============================================================================
-
-/** 窄容器（< 600px）收敛为单列 100% 宽；传入 prevSingle 时应用 ±14px 滞回（586px / 614px），防止拖拽临界点加滚动条闪切 */
 function isSkylineSingleColumn(containerWidth, prevSingle = null) {
   const w = Number(containerWidth) || 0;
   if (prevSingle === true) {
@@ -1100,7 +1079,6 @@ function isSkylineSingleColumn(containerWidth, prevSingle = null) {
   return !(w >= COCKPIT_SINGLE_COLUMN_BREAKPOINT);
 }
 
-/** 判定某张可并排卡片的 widthRatio 是否为历史窄栏单列下被固化为 100% 宽（span=12, widthRatio=1）的旧配置 */
 function isLegacyNarrowFullWidthLockedWidget(widget) {
   if (!widget || widget.customWidth === true || widget.freeRect) return false;
   if (!COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(widget.id)) return false;
@@ -1108,13 +1086,11 @@ function isLegacyNarrowFullWidthLockedWidget(widget) {
   return Number(widget.span) === 12 && Number.isFinite(ratio) && ratio >= 0.995;
 }
 
-/** 由 widthRatio / span 解析出该卡在给定容器宽下的像素宽 */
 function resolveSkylineCardWidth(widget, containerWidth, gap = 10, singleOverride = null) {
   const container = Number(containerWidth) || 0;
   if (container <= 0) return 0;
   const single = typeof singleOverride === 'boolean' ? singleOverride : isSkylineSingleColumn(container);
   if (single) return container;
-  // 历史窄栏单列配置把可并排卡片写入 widthRatio=1/span=12 时，宽栏解除全宽锁死以恢复自动并排
   if (isLegacyNarrowFullWidthLockedWidget(widget)) {
     return Math.max(COCKPIT_MIN_WIDTH, Math.min(container, Math.floor((container - gap) / 2)));
   }
@@ -1126,10 +1102,6 @@ function resolveSkylineCardWidth(widget, containerWidth, gap = 10, singleOverrid
   return Math.max(COCKPIT_MIN_WIDTH, Math.min(container, Math.floor((container + gap) * span / 12 - gap)));
 }
 
-/**
- * 行级规整装箱：同行统一顶边与行底对齐（杜绝短卡下方悬挂空洞），下一行从上一行最大底边 + gap 开始，
- * 支持四张卡同一行（4×3列或自由宽度）并在行尾小余量时贴齐右缘。
- */
 function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true, equalizeRows = true, singleColumn = null } = {}) {
   const container = Number(containerWidth) || 0;
   const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : 10;
@@ -1146,7 +1118,6 @@ function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true,
     });
   }
 
-  // 按顺序分组成行，确保同行顶边对齐、下一行严格在上一行最大底边 + safeGap 之下
   const rows = [];
   let curRow = [];
   let curRowWidth = 0;
@@ -1181,7 +1152,6 @@ function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true,
       const last = row[row.length - 1];
       const rightMost = last.x + last.w;
       const leftover = container - rightMost;
-      // 极小碎缝（< 24px）直接贴齐最右卡；多卡同行且剩余不足以再放一张卡（1~2 列内余量）按比例弹性补齐
       if (leftover > 0.5 && leftover < COCKPIT_ROW_SLIVER_PX) {
         last.w = Math.min(container - last.x, last.w + leftover);
       } else if (row.length >= 2 && leftover >= COCKPIT_ROW_SLIVER_PX && leftover < COCKPIT_MIN_WIDTH) {
@@ -1210,7 +1180,6 @@ function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true,
   return out;
 }
 
-// 默认与自定义布局共用排版规则，卡片名称不参与几何计算。
 function packSidebarDefaultBoxes(boxes, ids, containerWidth, gap = 10) {
   return packCustomResponsiveBoxes(boxes, ids, containerWidth, gap);
 }
@@ -1219,7 +1188,6 @@ function packCustomResponsiveBoxes(boxes, ids, containerWidth, gap = 10, { fillS
   return packSkylineBoxes(boxes, containerWidth, gap, { fillSlivers, equalizeRows, singleColumn: false });
 }
 
-/** 当前可见卡片是否仍是默认预设的侧栏编排（用户未拖动换位、未改宽度、未切自定义分组）；否则沿用通用排版，不改写用户布局 */
 function isSidebarDefaultArrangement(items) {
   try {
     const layout = typeof getCockpitLayout === 'function' ? getCockpitLayout() : null;
@@ -1228,14 +1196,10 @@ function isSidebarDefaultArrangement(items) {
     const visibleIds = items.map(it => it.cfg.id);
     const expected = preset.filter(id => visibleIds.includes(id));
     if (expected.length !== visibleIds.length || expected.some((id, i) => id !== visibleIds[i])) return false;
-    // 任何自由摆放、自定义宽度（含拖宽后记下的宽度比例）都视为用户自定义
     return items.every(it => !it.cfg.freeRect && !it.cfg.customWidth && !(Number(it.cfg.widthRatio) > 0));
   } catch { return false; }
 }
 
-/**
- * 带滞回（±10px）计算卡片密度档位，防止 360px / 560px 阈值边界处因滚动条或子像素取整造成持续闪切
- */
 function resolveCardSizeTierWithHysteresis(card, width) {
   const prev = card?.getAttribute?.('data-card-size') || '';
   const h = COCKPIT_CARD_SIZE_HYSTERESIS_PX;
@@ -1258,10 +1222,6 @@ function resolveCardSizeTierWithHysteresis(card, width) {
     : (width < COCKPIT_CARD_WIDE_MIN ? 'regular' : 'wide');
 }
 
-/**
- * 卡片内容完整展示所需的高度：临时去掉内联高度约束读一次自然高，随即恢复（同一同步帧内完成，不会闪）。
- * 用作自定义拉伸的上限，避免拉出大片无内容的空白；内容展开或数据增减后重新测量即随之更新。
- */
 function measureCockpitCardContentHeight(card, widthPx = null) {
   if (!card || !card.style) return 0;
   const prev = {
@@ -1287,10 +1247,6 @@ function measureCockpitCardContentHeight(card, widthPx = null) {
   }
 }
 
-/**
- * 缩放开始时找出「挂在」活动卡片下方的卡片链：与上一张横向重叠、顶边紧贴其底边（网格间距 ± 容差）。
- * 拉高时这条链整体下移、缩小时整体上移接轨；其他列或用户刻意留出间隔的卡片不在链内，保持原位。
- */
 function resolveCockpitAttachedChain(startRect, siblings, gap = COCKPIT_SKYLINE_GAP, tolerance = 8) {
   const xOverlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5;
   const chain = new Set();
@@ -1318,12 +1274,6 @@ function aabbOverlaps(a, b, gap = 0) {
     && a.y + a.h + gap - 0.01 > b.y;
 }
 
-
-/**
- * 布局卡片碰撞让位：pinnedIds 中的卡片（正在缩放或拖动的那张）保持原位，其余卡片按 y、x 顺序依次落位，
- * 只有与已落位卡片横向重叠、且纵向距离小于 gap 时才下移到其下方 gap 处；连续碰撞会逐级传递，
- * 双栏里横向不重叠的卡片不受影响。返回与输入同序的新矩形（不修改输入）。
- */
 function resolveCockpitRectCollisions(rects, { pinnedIds = [], gap = COCKPIT_SKYLINE_GAP } = {}) {
   const pinned = new Set((pinnedIds || []).filter(Boolean));
   const out = (Array.isArray(rects) ? rects : []).map(r => ({
@@ -1361,9 +1311,6 @@ function resolveCockpitRectCollisions(rects, { pinnedIds = [], gap = COCKPIT_SKY
   return out;
 }
 
-/**
- * 判断卡片节点当前是否在 DOM 中真实可见（排除 cfg.visible:false、hidden、display:none 或渐进披露 CSS 隐藏项）。
- */
 function isCockpitCardActuallyVisible(card) {
   if (!card) return false;
   if (card.isConnected === false) return false;
@@ -1379,11 +1326,6 @@ function isCockpitCardActuallyVisible(card) {
   return true;
 }
 
-/**
- * 自由模式竖向重力压缩（一键吸附）：
- * 按 (y, x) 升序依次把每张可见卡片往上移到最高的不与已落位卡片重叠、且竖向间距严格等于 gap 的位置；
- * 每张卡片的 x、w、h 均原样保留不变，只修改 y。
- */
 function snapUpFreestyleRects(rects, { gap = COCKPIT_SKYLINE_GAP } = {}) {
   const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : COCKPIT_SKYLINE_GAP;
   const list = (Array.isArray(rects) ? rects : []).map(r => ({
@@ -1418,11 +1360,6 @@ function snapUpFreestyleRects(rects, { gap = COCKPIT_SKYLINE_GAP } = {}) {
 let cockpitPrevVisibleScopeKey = null;
 let cockpitPrevActuallyVisibleIds = null;
 
-/**
- * 卡片从隐藏（visible:false 或窄/中栏 CSS 渐进披露隐藏）重新显示时，
- * 若其保留的旧 freeRect.y 比当前可见卡片的最大底边还大，则将其放至 maxBottom + gap，
- * 严格保持 x、w、h 及比例字段不变，并按 (y, x) 顺序递进更新 maxBottom，防止重新撑出大片空白。
- */
 function repositionReappearingFreestyleCards(items, prevVisibleIds, { gap = COCKPIT_SKYLINE_GAP } = {}) {
   if (!(prevVisibleIds instanceof Set) || prevVisibleIds.size === 0) return [];
   const safeGap = (Number.isFinite(Number(gap)) && Number(gap) > 0) ? Number(gap) : COCKPIT_SKYLINE_GAP;
@@ -1553,10 +1490,6 @@ function cloneCockpitFreeRectsMap(widgets) {
   return snap;
 }
 
-/**
- * 执行自由模式"一键吸附"：仅在自由模式下由用户点击按钮触发；
- * 只修改可见卡片的 y 坐标，严格保留 x/w/h；标记未保存，不自动覆写预设，并支持 5 秒内撤销。
- */
 function snapUpCockpitFreestyleCards({ silentToast = false } = {}) {
   const layout = getCockpitLayout();
   const grid = el('ctx-bento-grid');
@@ -1581,7 +1514,6 @@ function snapUpCockpitFreestyleCards({ silentToast = false } = {}) {
   const prevFreeRects = cloneCockpitFreeRectsMap(layout.widgets);
   const prevUnsaved = cockpitLayoutUnsaved;
 
-  // 解析每张可见卡在当前容器宽度下的实际 x/y/w/h（用于精确横向重叠判断），随后仅更新 freeRect.y
   const inputRects = visibleFreestyleWidgets.map((w) => {
     const card = cardsById.get(w.id);
     const resolved = resolveFreestyleCardRect(w, containerW, w.freeRect?.h || card?.__agLastNaturalH || 180)
@@ -1611,7 +1543,6 @@ function snapUpCockpitFreestyleCards({ silentToast = false } = {}) {
     createdAt: Date.now()
   };
   cockpitLayoutUnsaved = true;
-  // 只更新当前工作区布局，不自动写入 customPresets，等待用户手动点「保存 / 覆盖保存」
   persistCockpitLayout({ ...layout, widgets: nextWidgets });
   applyCockpitLayoutToDom({ renderManager: false });
   if (!silentToast) {
@@ -1765,7 +1696,6 @@ function applyCockpitLayoutToDom({ renderManager = true, lightResize = false } =
     if (wId) cardsById.set(wId, node);
   });
 
-  // 按最新排序重排网格子卡片 DOM 顺序并同步列宽、高度模式与显隐（拖拽降载帧跳过重复写不变的静态属性与按钮文案）
   const configuredVisibleItems = [];
   let configuredVisibleCount = 0;
   for (let i = 0; i < layout.widgets.length; i++) {
@@ -1839,7 +1769,6 @@ function applyCockpitLayoutToDom({ renderManager = true, lightResize = false } =
     }
   }
 
-  // 在确定 data-sidebar-responsive-default 之后再过滤 DOM 真实可见卡片，排除隐藏卡、已移除卡及渐进披露 CSS 隐藏卡
   const packItems = configuredVisibleItems.filter(it => isCockpitCardActuallyVisible(it.card));
   const curVisibleScopeKey = String(layout.activeCustomId || layout.presetId || 'cockpit');
   if (cockpitPrevVisibleScopeKey !== curVisibleScopeKey) {
@@ -1949,12 +1878,6 @@ function ensureCockpitAwaitingSizeObserver(grid) {
   } catch { }
 }
 
-/**
- * 落地 2D 自由画布 / Skyline 排版：
- * - 自由画布态（存在 freeRect）：准确还原并按容器宽度实时严格钳制每张卡片的 (x, y, w, h)，
- *   支持首行及任意行并排放 2/3/4/5/N 个模块、任意合法长宽比，不强制踢到下一行或越出容器边界。
- * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，无重叠装箱与同排对齐。
- */
 function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidgetsAudit = null } = {}) {
   const containerW = Math.floor(metrics?.width || 0);
   const gap = COCKPIT_SKYLINE_GAP;
@@ -1962,7 +1885,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
     grid.setAttribute?.('data-layout-engine', 'skyline');
   }
   if (!containerW || !items.length) {
-    // 容器尚未量出宽度（首屏 / 面板隐藏 / display:none）时不落到绝对定位，否则卡片会塌成一条细缝
     grid.removeAttribute?.('data-layout-engine');
     grid.removeAttribute?.('data-freestyle-active');
     if (grid.style) grid.style.height = '';
@@ -2008,16 +1930,11 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
   try {
     const isLightDrag = Boolean(lightResize || isWorkspacePaneResizingNow(grid));
     const hasFreestyleCards = items.some(it => it.cfg.freeRect && typeof it.cfg.freeRect === 'object');
-    // 全路径统一应用 ±14px 滞回：拖宽到 614px 切双列，拖窄到 586px 以下恢复单列（无论拖插件分隔条还是宿主原生分隔条）
     const prevSingle = cockpitLastSingleColumn;
     const singleColumn = isSkylineSingleColumn(containerW, prevSingle);
     const colModeChanged = cockpitLastSingleColumn !== null && cockpitLastSingleColumn !== singleColumn;
     cockpitLastSingleColumn = singleColumn;
 
-    // 自由画布 / 一键吸附后的非破坏性响应式判定：
-    // 1. 宽栏 (baseW >= 600) 下创建的自由/吸附布局拖窄到单列 (< 586px)，或窄栏保存布局在更窄容器/存在横向交错非通栏卡片时，临时收敛单列保证清晰可读；
-    // 2. 窄栏 (0 < baseW < 600) 下保存的自由/吸附布局（即使部分卡片局部手调过宽度 wRatio < 0.95）拖宽到多列 (>= 614px) 时，
-    //    只要存在被窄栏限制为全宽的可并排卡片或窄栏下存在横向交错，即按视觉顺序临时自动并排，不篡改已保存的顺序、手调尺寸与自由坐标。
     const freestyleItemsWithRect = hasFreestyleCards
       ? items.filter(it => it.cfg.freeRect && typeof it.cfg.freeRect === 'object')
       : [];
@@ -2098,7 +2015,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       const placements = new Array(items.length);
       let seedMaxBottom = 0;
 
-      // 第一轮：先放置全部已有 freeRect 的可见自由画布卡片并严格钳制到 [0, containerW] 与 y >= 0
       const pendingIndices = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -2112,7 +2028,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
         }
       }
 
-      // 第二轮：为自由模式下新勾选加入且尚无 freeRect 的可见卡片在画布底部顺序落位
       let cursorY = seedMaxBottom > 0 ? seedMaxBottom + gap : 0;
       for (const idx of pendingIndices) {
         const item = items[idx];
@@ -2142,7 +2057,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
         }
       }
 
-      // 仅根据最终可见卡片计算 maxBottom，并记录决定 maxBottom 的卡片用于调试日志
       let maxBottom = 0;
       let maxBottomCardId = null;
       let maxBottomCardRect = null;
@@ -2197,7 +2111,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
         }
       }
 
-      // 画布高度 = 可见卡片中最大的 (y + h) 再加一个 gap，无其他额外高度
       const finalGridHeight = maxBottom > 0 ? Math.ceil(maxBottom + gap) : 0;
       const nextGridH = `${finalGridHeight}px`;
       if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
@@ -2232,7 +2145,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       return placements;
     }
 
-    // 自由画布处于响应式回退（宽栏缩窄回单列，或窄栏全宽吸附拖宽并排）时，按用户摆放的视觉顺序 (y, x) 排布，不修改已保存 freeRect
     const activeItems = useResponsiveFreestyleFallback
       ? [...items].sort((a, b) => {
         const ay = Number(a.cfg.freeRect?.y ?? Number.MAX_SAFE_INTEGER);
@@ -2246,17 +2158,14 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
     const useSidebarDefault = !singleColumn && !useResponsiveFreestyleFallback && isSidebarDefaultArrangement(activeItems);
 
     if (colModeChanged && isLightDrag) {
-      // 跨断点切换列数时唤醒原屏外卡片，防止并排升入视口的卡片在松手前短暂不可见
       for (let i = 0; i < activeItems.length; i++) {
         activeItems[i].card.removeAttribute?.('data-ag-drag-offscreen');
       }
     }
 
-    // 1. 纯内存预计算最终行宽度（不触碰任何 DOM 读写）
     const resolveFlowItemWidth = (item) => {
       if (singleColumn) return containerW;
       if (useResponsiveFreestyleFallback) {
-        // 窄栏全宽吸附/自由布局拖宽时，按可并排卡片语义自动并排、宽内容卡片跨列通栏
         return COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(item.cfg.id)
           ? Math.max(COCKPIT_MIN_WIDTH, Math.min(containerW, Math.floor((containerW - gap) / 2)))
           : containerW;
@@ -2295,14 +2204,12 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       if (curSize !== nextSize) cardSizeChanged = true;
     }
 
-    // 同列数拖拽期间零同步测高保持满帧；跨越单/双列断点那一帧实测一次自然高度，防止高度沿用旧列数造成截断或大片留白
     const canReuseCachedHeights = isLightDrag && !colModeChanged;
 
     if (isLightDrag) {
       cockpitLayoutLightResizeCount += 1;
     }
 
-    // 2. 阶段 1（纯写批次）：一次性提交所有卡片宽度、密度档位；拖拽期间跳过已冻结的屏外卡片，完全零无效重排
     for (let i = 0; i < activeItems.length; i++) {
       const item = activeItems[i];
       if (item.resizing) continue;
@@ -2313,7 +2220,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       const widthCss = `${item.width}px`;
       if (item.card.style.width !== widthCss) item.card.style.width = widthCss;
       if (useResponsiveFreestyleFallback && item.card.style.height) {
-        // 响应式回退态按内容自然高排版，避免窄栏固定高度在双列下截断或过长
         item.card.style.height = '';
       }
       const nextSize = nextCardSizes[i];
@@ -2325,7 +2231,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       }
     }
 
-    // 3. 阶段 2（纯读批次）：同列拖拽严格 0 次 offsetHeight 同步回流；跨断点或松手一次性精确测高
     for (let i = 0; i < activeItems.length; i++) {
       const item = activeItems[i];
       if (item.resizing) {
@@ -2351,7 +2256,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       item.card.__agLastNaturalH = clampedH;
     }
 
-    // 4. 内存中最终装箱 + 同行统一顶边与行底对齐（纯计算，零 DOM 访问）
     const finalBoxes = activeItems.map((item, index) => ({
       w: item.width,
       h: item.height,
@@ -2364,7 +2268,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
         : packCustomResponsiveBoxes(finalBoxes, activeIds, containerW, gap, { fillSlivers: false, equalizeRows: true }));
     grid.setAttribute?.('data-sidebar-default', useSidebarDefault ? 'true' : 'false');
 
-    // 5. 阶段 3（纯写批次）：签名去重与幂等 DOM 提交
     const layoutSig = `${containerW}|${singleColumn ? '1' : 'm'}|${placements.map((p, i) => `${activeItems[i].cfg.id}:${p.x},${p.y},${p.w},${p.rowHeight || p.h},${nextCardSizes[i]}`).join(';')}`;
     let maxBottom = 0;
     for (let i = 0; i < activeItems.length; i++) {
@@ -2373,7 +2276,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
       if (!place) continue;
       const boxH = place.rowHeight || place.h;
       maxBottom = Math.max(maxBottom, place.y + boxH);
-      // 正在自由缩放的卡片或拖拽期屏外冻结卡片保持不动，松手统一校准
       if (item.resizing) continue;
       if (isLightDrag && !colModeChanged && item.card.getAttribute?.('data-ag-drag-offscreen') === 'true') continue;
       const leftCss = `${place.x}px`;
@@ -2431,8 +2333,7 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
     return placements;
   } finally {
     grid.__agLayoutApplying = false;
-    // 若本次提交期间有延迟到达的容器宽度变更（如原生侧栏拖动尾帧或滚动条显隐导致 clientWidth 变化），
-    // 或超长卡片在新宽度下换行高度产生细微偏差，安排最多 1 次 rAF 终态核准，杜绝右缘裁切、留白缝与卡片重叠
+
     const lightNow = Boolean(lightResize || isWorkspacePaneResizingNow(grid));
     if (!lightNow && !grid.__agPostVerifyRaf && typeof requestAnimationFrame === 'function') {
       const needCheck = Boolean(grid.__agPendingResizeRecheck) || (Number(grid.__agPostVerifyPass || 0) < 1);
@@ -2471,9 +2372,6 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
   }
 }
 
-/**
- * 分隔线拖拽松手后执行一次精确终态校准：同步宽度档位、实测全部卡片自然高并对齐行底，按需刷新趋势 SVG，同时锁定滚动条不乱跳。
- */
 function flushCockpitLayoutAfterPaneResize() {
   const grid = el('ctx-bento-grid');
   const pEl = el('panel');
@@ -2624,7 +2522,6 @@ function toggleCockpitWidgetVisibility(widgetId, forceVisible = null, { deferMan
   }
   const saved = persistCockpitLayout(payload);
   if (deferManagerRender) {
-    // 从模块管理勾选：先只重排卡片，让被点的胶囊开关留在原地播完弹簧回弹（约 467ms），再重绘列表同步其余行
     applyCockpitLayoutToDom({ renderManager: false });
     if (cockpitManagerDeferTimer) clearTimeout(cockpitManagerDeferTimer);
     cockpitManagerDeferTimer = setTimeout(() => {
@@ -2999,7 +2896,6 @@ function bindCockpitManagerReorder(list) {
       list.insertBefore(drag.slot, next);
       return;
     }
-    // Start each FLIP at the current painted position so reversing direction does not jump.
     const first = drag.rows.map(row => row.getBoundingClientRect().top);
     for (const animation of rowAnimations.values()) animation.cancel();
     rowAnimations.clear();
@@ -3293,8 +3189,6 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // 预设条 2D 点对点直接互换拖拽参数：
-    // 5px / 140ms 激活 · 11px / 22% 内缩 · 140ms 冷却 · 250ms FLIP · 3.5deg 低通倾角 · 0.02 拉伸 · 末尾新建分组永不参与交换且不高亮
     const presetTrack = el('ctx-cockpit-presets-track') || toolbar.querySelector?.('.ctx-cockpit-presets');
     const presetShell = el('ctx-cockpit-presets-shell') || presetTrack?.parentElement || null;
     if (presetTrack && !presetTrack._presetDragBound) {
@@ -3581,7 +3475,6 @@ function initSessionCockpitGrid() {
         pDrag.lastReorderAt = Date.now();
       };
 
-      // 挂载算法与参数供测试定向验证
       presetTrack.__agPresetSwapApi = {
         hitTestFrozenHomeSlots,
         params: {
@@ -3997,7 +3890,6 @@ function initSessionCockpitGrid() {
     const ensureCardEightDirHandles = (card) => {
       if (!card || !card.getAttribute?.('data-widget-id') || card._ag8DirHandlesReady) return;
       card._ag8DirHandlesReady = true;
-      // 1. 复用或补建右下角（se）柄并标注全向属性
       let seHandle = card.querySelector?.('.ag-widget-resize-handle:not([data-resize-edge]):not([data-resize-vertical])')
         || card.querySelector?.('.ag-widget-resize-handle[data-resize-vertical="bottom"][data-resize-edge="right"]');
       if (!seHandle) {
@@ -4011,7 +3903,6 @@ function initSessionCockpitGrid() {
       seHandle.setAttribute('data-resize-dir', 'se');
       seHandle.setAttribute('aria-hidden', 'true');
 
-      // 2. 补齐其余 3 个角柄（nw / ne / sw）
       const extraCorners = [
         { vertical: 'top', edge: 'left', dir: 'nw' },
         { vertical: 'top', edge: 'right', dir: 'ne' },
@@ -4027,7 +3918,6 @@ function initSessionCockpitGrid() {
         grip.setAttribute('aria-hidden', 'true');
         card.appendChild(grip);
       }
-      // 3. 补齐 4 条纯边柄（n / s 仅改高、w / e 仅改宽）
       const edges = [
         { axis: 'y', vertical: 'top', dir: 'n' },
         { axis: 'y', vertical: 'bottom', dir: 's' },
@@ -4080,7 +3970,6 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // Pointer gestures for card ordering and resizing.
     let pressTimer = null;
     let activeDrag = null;
     let resizeBadgeEl = null;
@@ -4190,7 +4079,6 @@ function initSessionCockpitGrid() {
         });
       };
       const observer = new ResizeObserver(entries => {
-        // 切断反馈环：布局提交自身或拖拽分隔线期间完全由统一拖拽通道接管，但不可永久丢弃 grid 宽度变更
         if (grid.__agLayoutApplying) {
           if (entries.some(e => e?.target === grid)) grid.__agPendingResizeRecheck = true;
           return;
@@ -4248,7 +4136,6 @@ function initSessionCockpitGrid() {
         if (needsRepack && activeDrag == null) {
           scheduleRepackFrame();
         }
-        // 非插件自控拖拽（例如拖宿主原生侧栏分隔条或调整主窗口宽）时对图表重建做 180ms 尾缘防抖，避免跨断点拖动反复重建 SVG
         if (!widthChanged) return;
         const chartRefW = Number(grid.__agLastChartWidth || 0);
         if (chartRefW > 0 && Math.abs((gridWidth || 0) - chartRefW) < 8) return;
@@ -4364,7 +4251,6 @@ function initSessionCockpitGrid() {
       grid.removeAttribute?.('data-widget-gesture');
       activeDrag = null;
       clearSelectionSafe();
-      // Repack after gesture-owned styles and flags have been cleared.
       try {
         if (repack && (drag.mode === 'resize' || drag.mode === 'reorder')) {
           applyCockpitLayoutToDom({ renderManager: false });
@@ -4452,13 +4338,11 @@ function initSessionCockpitGrid() {
       }))
       .filter(box => [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0);
 
-    // 预览：按活动卡片的当前矩形求解，被推开的卡片用 GPU translate3d 合成层让位；返回 id → 新 y
     const previewGestureCollisions = (drag, activeRect) => {
       if (!drag || !activeRect) return new Map();
       if (!drag.siblingBase) drag.siblingBase = readGestureSiblingRects(drag.card, drag.cachedGridRect);
       const base = drag.siblingBase;
       const reduced = motionReduced();
-      // 缩放时紧贴在下方的卡片链跟随底边位移：拉高下移、调小上移接轨，保持标准间距不留空洞
       let chainDelta = 0;
       if (drag.mode === 'resize') {
         if (!drag.attachedChain) {
@@ -4488,7 +4372,6 @@ function initSessionCockpitGrid() {
         const next = dy !== 0 ? `translate3d(0px, ${dy}px, 0)` : '';
         if ((b.node.__agPushTransform || '') !== next) {
           b.node.__agPushTransform = next;
-          // 与活动卡片同帧到位：带过渡会在拖动途中短暂重叠
           b.node.style.transition = 'none';
           if (b.node.style.translate) b.node.style.translate = '';
           if (next) {
@@ -4528,7 +4411,6 @@ function initSessionCockpitGrid() {
       }
     };
 
-    // 松手：把被推开的卡片新位置写回布局（只改 y，保留各自的宽高与 x）
     const commitGesturePushes = (layout, drag, gridW) => {
       const pushed = drag?.pushedSiblings;
       if (!pushed || !pushed.size || !layout || !Array.isArray(layout.widgets)) return;
@@ -4556,8 +4438,7 @@ function initSessionCockpitGrid() {
         const rawX = Number.isFinite(styleL) ? styleL : (box ? box.left - gridRect.left : 0);
         const rawY = Number.isFinite(styleT) ? styleT : (box ? box.top - gridRect.top : 0);
         const rawW = Number.isFinite(styleW) && styleW > 0 ? styleW : (box?.width || gridW);
-        // 兄弟卡片按各自的自然高度落盘：默认布局里同行卡片会被 min-height 拉成等高，这只是显示对齐，
-        // 用户只拖了一张卡时不能把同行其他卡片的等高结果一起写进自定义布局
+
         const naturalH = Number(node.__agLastNaturalH);
         const rawH = Number.isFinite(styleH) && styleH > 0
           ? styleH
@@ -4566,7 +4447,6 @@ function initSessionCockpitGrid() {
         const wRatio = Math.round(clamp(clamped.w / gridW, 0.04, 1) * 10000) / 10000;
         const xRatio = Math.round(clamp(clamped.x / gridW, 0, 1) * 10000) / 10000;
         cfg.freeRect = { ...clamped, xRatio, wRatio, baseW: gridW };
-        // 窄栏单列态下不把兄弟卡的 widthRatio 污染为 1，防止日后解除自由态后永久锁死成满宽
         if (!(isSkylineSingleColumn(gridW) && wRatio >= 0.98 && COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(cfg.id))) {
           cfg.widthRatio = wRatio;
         }
@@ -4580,7 +4460,6 @@ function initSessionCockpitGrid() {
       card.classList.remove('is-settling');
       clearSelectionSafe();
 
-      // 第一阶段：集中读取容器、滚动视口与全部兄弟卡片 DOMRect 并缓存，避免拖拽中逐像素回流
       const reduced = motionReduced();
       gridDragRectReadCount += 2;
       const rect = card.getBoundingClientRect?.() || { left: 0, top: 0, width: 300, height: 200 };
@@ -4651,7 +4530,6 @@ function initSessionCockpitGrid() {
         lastCollisionY: null
       };
 
-      // 第二阶段：集中写入拖拽样式与合成层属性
       try {
         grid.style.userSelect = 'none';
         grid.style.touchAction = 'none';
@@ -4661,11 +4539,9 @@ function initSessionCockpitGrid() {
       grid.classList?.add?.('is-reordering');
       grid.setAttribute?.('data-widget-gesture', 'reorder');
 
-      // 脱离文档流跟手浮起
       const skylineEngine = grid.getAttribute?.('data-layout-engine') === 'skyline';
       if (skylineEngine) {
-        // Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
-        // 切 fixed 会让坐标系突变（含 transform/contain 祖先时更严重），直接导致卡片飞出视口。
+
         card.style.position = 'absolute';
         card.style.zIndex = '100';
         card.style.pointerEvents = 'none';
@@ -4681,7 +4557,6 @@ function initSessionCockpitGrid() {
         card.style.height = `${Math.round(rect.height)}px`;
         card.style.left = `${Math.round(rect.left)}px`;
         card.style.top = `${Math.round(rect.top)}px`;
-        // A transformed ancestor can establish a containing block for fixed positioning.
         const afterRect = card.getBoundingClientRect?.();
         if (afterRect) {
           const dx = rect.left - afterRect.left;
@@ -4723,7 +4598,6 @@ function initSessionCockpitGrid() {
       const allowX = resizeAxis !== 'y';
       const allowY = resizeAxis !== 'x';
       const minFreeW = Math.min(COCKPIT_MIN_WIDTH, gridW);
-      // 第一阶段：在写入任何 DOM 样式前读取已挂载尺寸徽章的几何，避免写后回读
       const preBadgeW = resizeBadgeEl ? (drag.cachedBadgeW || resizeBadgeEl.offsetWidth || 112) : 112;
       const preBadgeH = resizeBadgeEl ? (drag.cachedBadgeH || resizeBadgeEl.offsetHeight || 24) : 24;
       if (resizeBadgeEl && !drag.cachedBadgeW) {
@@ -4802,7 +4676,6 @@ function initSessionCockpitGrid() {
         }
       }
 
-      // 内容高度封顶：在任何 DOM 写操作之前完成内容自然高度测量（仅在宽度跨过 6px 步长时重测）
       drag.heightCapped = false;
       if (allowY) {
         if (!(drag.contentMaxH > 0) || Math.abs(width - (drag.contentMeasuredW || 0)) > 6) {
@@ -4817,14 +4690,12 @@ function initSessionCockpitGrid() {
         }
       }
 
-      // 终态硬约束边界钳制：不要任何一边越出 [0, gridW] 或负 y 坐标
       const clamped = clampFreestyleRectForGrid({ x: anchorLeft, y: anchorTop, w: width, h: height }, gridW);
       anchorLeft = clamped.x;
       anchorTop = clamped.y;
       width = clamped.w;
       height = clamped.h;
 
-      // 第二阶段：集中脏检查写入磁吸线、尺寸胶囊与卡片几何样式
       if (drag.neighbors) {
         drawMagnet('x', allowX ? resizeGuides?.x : null);
         drawMagnet('y', allowY ? resizeGuides?.y : null);
@@ -4873,13 +4744,11 @@ function initSessionCockpitGrid() {
           grid.style.height = `${Math.ceil(anchorTop + height)}px`;
           gridDragStyleWriteCount += 1;
         }
-        // 实时让位：拉高或拉宽时按需推开受影响的卡片，始终保留网格间距
         if (isSkyline()) {
           previewGestureCollisions(drag, { x: anchorLeft, y: anchorTop, w: width, h: height });
         }
       }
 
-      // 拖拽接近滚动容器上下边缘 48px 内启动自动滚动，鼠标停在边缘不动也持续平滑滚动
       const scrolling = resolveEdgeScrolling(y || 0);
       if (scrolling !== drag.scrolling) {
         drag.scrollTime = null;
@@ -4976,7 +4845,6 @@ function initSessionCockpitGrid() {
       gridDragRafFlushCount += 1;
       activeDrag.pendingFlush = false;
 
-      // 第一阶段：集中读取（仅在滚动位置变化或缓存缺失时刷新容器 DOMRect，兄弟卡片全程复用起始缓存）
       const reduced = motionReduced();
       const scroller = activeDrag.scroller;
       const curScrollTop = Number(scroller?.scrollTop || 0);
@@ -4995,7 +4863,6 @@ function initSessionCockpitGrid() {
       const targetX = px - activeDrag.offsetX;
       const targetY = py - activeDrag.offsetY;
 
-      // 第二阶段：纯内存几何吸附与命中检测
       let xGuide = null;
       let yGuide = null;
       let clampedPos = null;
@@ -5022,14 +4889,12 @@ function initSessionCockpitGrid() {
           left += xGuide?.delta || 0;
           top += yGuide?.delta || 0;
         }
-        // 严格容器边界钳制：拖拽期间不越出左/右/上边界
         clampedPos = clampFreestyleRectForGrid({ x: left, y: top, w: activeDrag.cardW, h: activeDrag.cardH }, gridW);
         activeDrag.finalLeft = clampedPos.x;
         activeDrag.finalTop = clampedPos.y;
         activeDrag.hasMoved = true;
       }
 
-      // 第三阶段：集中统一写入 GPU 合成层 transform 与碰撞让位预览
       if (activeDrag.card && clampedPos) {
         if (activeDrag.neighbors) {
           drawMagnet('x', xGuide);
@@ -5038,7 +4903,6 @@ function initSessionCockpitGrid() {
         const dx = clampedPos.x - activeDrag.startGridLeft;
         const dy = clampedPos.y - activeDrag.startGridTop;
         applyReorderCardTransform(activeDrag, dx, dy, reduced);
-        // 移动卡片遵守同一碰撞规则：落点处的卡片实时向下让位
         if (isSkyline()) {
           if (activeDrag.lastCollisionX !== clampedPos.x || activeDrag.lastCollisionY !== clampedPos.y) {
             activeDrag.lastCollisionX = clampedPos.x;
@@ -5101,10 +4965,6 @@ function initSessionCockpitGrid() {
       }
     };
 
-    /**
-     * 缩放拖拽的边缘自动滚动：独立 rAF 循环持续驱动，鼠标停在边缘不动也持续平滑滚动；
-     * 移出边缘、松手、失焦或 Esc 立即停止
-     */
     const updateResizeScroll = (frameTime) => {
       scrollFrame = null;
       if (activeDrag?.mode !== 'resize') return;
@@ -5119,7 +4979,6 @@ function initSessionCockpitGrid() {
       scroller.scrollTop = target;
       const applied = Number(scroller.scrollTop || 0) - previous;
       if (!applied) return;
-      // 容器滚动量折算进卡片高度，指针停在边缘不动时卡片持续顺畅长高
       activeDrag.scrollAccum = (activeDrag.scrollAccum || 0) + applied;
       if (resizeFrame == null) resizeFrame = requestFrame(updateResizePreview);
       scrollFrame = requestFrame(updateResizeScroll);
@@ -5154,8 +5013,7 @@ function initSessionCockpitGrid() {
 
     const onPointerMoveDoc = (ev) => {
       if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
-      // 面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
-      // 不允许在面板消失后继续更新尺寸角标与宽高
+
       const buttonsReleased = ev.pointerType !== 'touch' && ev.buttons === 0;
       if (!gridIsVisible() || buttonsReleased) {
         cleanupDrag();
@@ -5163,7 +5021,6 @@ function initSessionCockpitGrid() {
       }
       clearSelectionSafe();
 
-      // 手柄移动超 3px 立即跟手浮起（无额外延迟）
       if (activeDrag.mode === 'pending-handle') {
         const dist = Math.hypot((ev.clientX || 0) - activeDrag.startX, (ev.clientY || 0) - activeDrag.startY);
         if (dist > 3) {
@@ -5173,7 +5030,6 @@ function initSessionCockpitGrid() {
         return;
       }
 
-      // 标题栏长按检查（超 6px 则取消判定）
       if (activeDrag.mode === 'pending-longpress') {
         const dist = Math.hypot((ev.clientX || 0) - activeDrag.startX, (ev.clientY || 0) - activeDrag.startY);
         if (dist > 6) {
@@ -5190,7 +5046,6 @@ function initSessionCockpitGrid() {
         return;
       }
 
-      // 自由拖拽定位：仅在 pointermove / mousemove 中记录最新指针坐标与速度，几何命中检测与样式更新合并进单帧 requestAnimationFrame
       if (activeDrag.mode === 'reorder') {
         gridDragMoveEventCount += 1;
         const px = ev.clientX || 0;
@@ -5271,7 +5126,6 @@ function initSessionCockpitGrid() {
         suppressClickFromGesture(event);
         const commitResize = () => {
           const layout = getCockpitLayout();
-          // 先在清理前锁定兄弟卡片当前坐标，防止任意缩放引起邻居被踢行或重排
           snapshotVisibleCardsToFreestyle(layout, gridW, widgetId);
           commitGesturePushes(layout, resizeDragSnap, gridW);
           cleanupDrag({ repack: false });
@@ -5415,7 +5269,6 @@ function initSessionCockpitGrid() {
       };
     };
 
-    // 绑定指针事件
     grid.addEventListener('pointerdown', (e) => {
       if (activeDrag || e.isPrimary === false) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -5495,7 +5348,6 @@ function initSessionCockpitGrid() {
       const hdr = e?.target?.closest?.('.ctx-widget-hdr');
       if (!hdr) return;
       if (e?.target?.closest?.('button, input, select, a, [data-widget-action]')) {
-        // 如果点击的是左上手柄自身，仍然允许触发
         if (!e?.target?.closest?.('.ag-widget-drag-handle, .ctx-widget-drag-handle')) {
           return;
         }
@@ -5511,7 +5363,6 @@ function initSessionCockpitGrid() {
         e.preventDefault?.();
         clearSelectionSafe();
         try { e.target.setPointerCapture?.(e.pointerId); } catch { }
-        // 6 点手柄：按下即待命，移动超 3px 无额外延迟浮起，短按不误触
         activeDrag = {
           mode: 'pending-handle',
           pointerId: e.pointerId,
@@ -5530,7 +5381,6 @@ function initSessionCockpitGrid() {
           startX: e.clientX || 0,
           startY: e.clientY || 0
         };
-        // 标题栏空白区长按阈值收紧到 160ms，短按不误触
         pressTimer = setTimeout(() => {
           if (activeDrag && activeDrag.mode === 'pending-longpress' && activeDrag.widgetId === wId) {
             startReorderSession(card, wId, e);
@@ -5539,7 +5389,6 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // 双击缩放手柄还原预设
     grid.addEventListener('dblclick', (e) => {
       const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle, .ag-widget-resize-edge, .ctx-widget-resize-edge');
       if (resizeHandle) {

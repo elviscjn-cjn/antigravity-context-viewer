@@ -14,7 +14,6 @@ fn fence_re() -> &'static Regex {
     FENCE_RE.get_or_init(|| Regex::new(r"`{3,}|~{3,}").unwrap())
 }
 
-/// 对齐 rehydrate_after_compact.py `_open_fence`（第 97-110 行）
 pub fn open_fence(text: &str) -> String {
     let mut ch: Option<char> = None;
     let mut n: usize = 0;
@@ -54,7 +53,6 @@ pub fn open_fence(text: &str) -> String {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_close_fences`（第 113-131 行）
 pub fn close_fences(text: &str, limit: isize) -> String {
     if limit <= 0 {
         return String::new();
@@ -89,7 +87,6 @@ pub fn close_fences(text: &str, limit: isize) -> String {
     u8slice(cand, lim).to_string()
 }
 
-/// 对齐 rehydrate_after_compact.py `_render_timeline`（第 604-634 行）
 pub fn render_timeline(items: &[(bool, String)], budget: isize) -> String {
     let total = items.iter().filter(|(m, _)| *m).count();
     if total == 0 || budget <= 48 {
@@ -164,7 +161,6 @@ pub fn render_timeline(items: &[(bool, String)], budget: isize) -> String {
     close_fences(&combined, budget)
 }
 
-/// 对齐 rehydrate_after_compact.py `_render_verbatim`（第 637-656 行）
 pub fn render_verbatim(items: &[(bool, String)], budget: isize) -> String {
     if !items.iter().any(|(m, _)| *m) || budget <= 64 {
         return String::new();
@@ -205,7 +201,6 @@ pub fn render_verbatim(items: &[(bool, String)], budget: isize) -> String {
     close_fences(&body, budget)
 }
 
-/// 对齐 rehydrate_after_compact.py `_render_file_sec`（第 659-676 行）
 pub fn render_file_sec(title: &str, slots: &[FileSlot], budget: isize) -> String {
     if slots.is_empty() || budget <= 64 {
         return String::new();
@@ -260,7 +255,6 @@ fn join_non_empty(a: &str, b: &str) -> String {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_build_message`（第 679-728 行）
 pub fn build_message(
     segments: &[Segment],
     cp: i64,

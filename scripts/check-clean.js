@@ -1,15 +1,4 @@
 'use strict';
-/**
- * Release hygiene scanner for Antigravity Context & Token Viewer.
- * Scans:
- *   1) Repository non-test source files & documentation
- *   2) Built meter-renderer.js bundle
- *   3) Extracted contents of release .zip packages (when --release-dir or --zip is given, or dist/release exists)
- *
- * Severity levels:
- *   - blocking: fails the check (exit code 1) when any non-whitelisted match is found
- *   - advisory: reports hit counts for absolute phrasing inside comments without failing
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -257,12 +246,10 @@ function scanTextContent(relPath, content, whitelist) {
       if (rule.scope === 'release_notes' && !isReleaseNotes) continue;
       if (rule.scope === 'visible') {
         if (lineIsComment) continue;
-        // Skip internal JS files unless inside string literals or docs/CLI/i18n
         if (isJsLike) {
           const strs = extractJsStringLiteralsOnLine(codeOnly);
           if (!strs.length) continue;
           const joinedStrs = strs.join(' ');
-          // Skip embedded CSS comment lines inside template literals
           if (/^\s*\/\*[\s\S]*\*\/\s*$/.test(trimmed)) continue;
           rule.regex.lastIndex = 0;
           const m = joinedStrs.match(rule.regex);
@@ -327,7 +314,6 @@ function walkSourceFiles(dir, relBase = '') {
   return out;
 }
 
-// Pure Node ZIP reader (parses End of Central Directory + Central Directory, supports Stored & Deflate)
 function readZipEntries(zipPath) {
   const buf = fs.readFileSync(zipPath);
   let eocdOffset = -1;
@@ -395,11 +381,9 @@ function runCheckClean(options = {}) {
   const rootDir = options.rootDir ? path.resolve(options.rootDir) : ROOT_DIR;
   const whitelist = loadWhitelist();
 
-  // 1. Source files
   const srcList = walkSourceFiles(rootDir);
   const srcRes = aggregateScan(srcList, whitelist);
 
-  // 2. Built meter-renderer.js
   const libRendererPath = path.join(rootDir, 'lib', 'meter-renderer.js');
   const flatRendererPath = path.join(rootDir, 'meter-renderer.js');
   const rendererPath = fs.existsSync(libRendererPath) ? libRendererPath : flatRendererPath;
@@ -408,7 +392,6 @@ function runCheckClean(options = {}) {
     ? aggregateScan([{ rel: rendererRel, full: rendererPath }], whitelist)
     : { scannedFiles: 0, blocking: [], advisory: { 'comment-absolute-words': 0 } };
 
-  // 3. Release packages (explicit zipPaths / --zip / --release-dir, or current version zips in dist/release)
   const zipPaths = [];
   const pkgVersion = (() => {
     try {

@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * v1.0.27 Round 7（切片 9）专项单测：
- * 1. SQLite 热账本流式下推 repriceUnpricedLedgerCalls（零全表反序列化 + 局部增量写回）
- * 2. SQLite 单遍流式 repairAndMigrateAccountLedger（零全表反序列化 + O(1) 流式备份 + 缓存失效联动）
- * 3. O(1) 流式 exportSqliteLedgerToJsonSync 完整性与零临时文件残留
- * 4. computeAccountApiUsageSummary 跨时区 tzOffsetMinutes 缓存隔离与冷归档更新即时刷新
- *
- * 所有用例严格使用 os.tmpdir() 独立临时沙箱目录，并在 finally 中彻底清理。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -31,7 +21,6 @@ test('Round 7-1: SQLite 账本流式下推 repriceUnpricedLedgerCalls 零全表�
     const baseTs = Date.UTC(2026, 11, 14, 10, 0, 0);
     const upserts = [];
 
-    // 写入 600 条已计价记录
     for (let i = 0; i < 600; i++) {
       const k = `priced_call_${String(i).padStart(4, '0')}`;
       upserts.push({
@@ -55,7 +44,6 @@ test('Round 7-1: SQLite 账本流式下推 repriceUnpricedLedgerCalls 零全表�
       });
     }
 
-    // 写入 3 条未计价记录（包含写缓存字段与 isPriced: false / 缺失）
     const unpricedSpecs = [
       { key: 'unpriced_claude_cw', model: 'claude-sonnet-5-5', inputTokens: 10000, cacheCreationInputTokens: 20000, cacheReadTokens: 50000, outputTokens: 2000, isPriced: false },
       { key: 'unpriced_gemini_missing', model: 'gemini-4-neon', inputTokens: 50000, outputTokens: 5000 },
@@ -101,14 +89,12 @@ test('Round 7-1: SQLite 账本流式下推 repriceUnpricedLedgerCalls 零全表�
     assert.equal(statsAfterFirst.ledgerFullReads, 0, 'SQLite 流式重定价不得触发 loadPricingLedger 全表反序列化');
     assert.equal(statsAfterFirst.sqliteStreamingReprices, 1, '应命中 SQLite 流式重定价通道');
 
-    // 二次调用应 0 变更、0 全表读
     const repricedSecond = collector.repriceUnpricedLedgerCalls(tmpDir);
     const statsAfterSecond = collector.getIncrementalReadStatsForTest();
     assert.equal(repricedSecond, 0);
     assert.equal(statsAfterSecond.ledgerFullReads, 0);
     assert.equal(statsAfterSecond.sqliteStreamingReprices, 2);
 
-    // 核实 3 条未计价记录已落盘更新且原有 600 条记录零丢损
     const allAfter = storage.readSqliteLedgerAllSync(ledgerJsonPath);
     assert.equal(Object.keys(allAfter.calls).length, 603);
     assert.equal(allAfter.calls.unpriced_claude_cw.isPriced, true);
@@ -134,7 +120,6 @@ test('Round 7-2: SQLite 单遍流式 repairAndMigrateAccountLedger 零全表读�
     const tBeforeTracking = Date.UTC(2026, 11, 1, 8, 0, 0);
 
     const upserts = [];
-    // 300 条已修复过当前版本的记录（应被跳过拷贝与写回）
     for (let i = 0; i < 300; i++) {
       const k = `already_repaired_${String(i).padStart(4, '0')}`;
       upserts.push({
@@ -160,7 +145,6 @@ test('Round 7-2: SQLite 单遍流式 repairAndMigrateAccountLedger 零全表读�
       });
     }
 
-    // 2 条落入 scopeA 会话窗但旧归属错误指向 scopeB 的调用（应纠偏至 scopeA）
     for (let i = 0; i < 2; i++) {
       const k = `wrong_scope_${i}`;
       upserts.push({
@@ -185,7 +169,6 @@ test('Round 7-2: SQLite 单遍流式 repairAndMigrateAccountLedger 零全表读�
       });
     }
 
-    // 1 条早于所有会话窗且错绑 scopeB 的调用（应剥离归属为 unattributed）
     upserts.push({
       key: 'before_tracking_wrong_b',
       value: {
@@ -220,7 +203,6 @@ test('Round 7-2: SQLite 单遍流式 repairAndMigrateAccountLedger 零全表读�
     ];
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
 
-    // 预热 computeAccountApiUsageSummary 缓存（此时 beta 含 3 条错误归属）
     const summaryBefore = collector.computeAccountApiUsageSummary(accounts, { agDir: tmpDir, nowMs });
     assert.equal(summaryBefore[scopeB].callCount, 3);
 
@@ -255,18 +237,15 @@ test('Round 7-2: SQLite 单遍流式 repairAndMigrateAccountLedger 零全表读�
     assert.equal(repRes.attributedOrFixedCount, 2);
     assert.equal(repRes.clearedCount, 1);
 
-    // 核验流式备份包含修复前全部 303 条原始记录
     assert.ok(repRes.backupPath && fs.existsSync(repRes.backupPath));
     const bakJson = JSON.parse(fs.readFileSync(repRes.backupPath, 'utf8'));
     assert.equal(Object.keys(bakJson.calls).length, 303);
     assert.equal(bakJson.calls.wrong_scope_0.accountScopeKey, scopeB, '备份必须保留修复前的原始状态');
 
-    // 同一 nowMs 窗口内重查 computeAccountApiUsageSummary，缓存必须已自动失效，立即反映纠偏后数据
     const summaryAfter = collector.computeAccountApiUsageSummary(accounts, { agDir: tmpDir, nowMs });
     assert.equal(summaryAfter[scopeB].callCount, 0, '修复后 API 汇总缓存必须立即失效而非返回旧值');
     assert.equal(summaryAfter[scopeA].callCount, 302);
 
-    // 二次幂等调用：零变更、零全表读
     const repAgain = collector.repairAndMigrateAccountLedger({
       agDir: tmpDir,
       accountSessions
@@ -341,11 +320,9 @@ test('Round 7-4: computeAccountApiUsageSummary 隔离不同 tzOffsetMinutes 缓�
   try {
     const ledgerJsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
     const scopeA = collector.buildAccountScopeKey('tzuser@example.com');
-    // 基准时刻：2026-12-14T18:00:00Z
-    // - UTC+8 (tzOffsetMinutes=480): 本地为 2026-12-15 02:00，今日起于 2026-12-14T16:00:00Z
-    // - UTC-5 (tzOffsetMinutes=-300): 本地为 2026-12-14 13:00，今日起于 2026-12-14T05:00:00Z
+
     const nowMs = Date.UTC(2026, 11, 14, 18, 0, 0);
-    const callTsBetweenMidnights = Date.UTC(2026, 11, 14, 14, 0, 0); // 在 UTC-5 属于今日，在 UTC+8 属于昨日
+    const callTsBetweenMidnights = Date.UTC(2026, 11, 14, 14, 0, 0);
     const callTsOldForCold = Date.UTC(2026, 9, 1, 10, 0, 0);
 
     assert.equal(storage.upsertSqliteLedgerCallsSync(ledgerJsonPath, {
@@ -395,7 +372,6 @@ test('Round 7-4: computeAccountApiUsageSummary 隔离不同 tzOffsetMinutes 缓�
     assert.equal(resUtcMinus5[scopeA].todayApiCostUsd, 1.25, 'UTC-5 视角下 14:00Z 属于今日，不得误命中 UTC+8 缓存');
     assert.equal(resUtcPlus8[scopeA].totalApiCostUsd, 3.75);
 
-    // 执行冷归档（带 busyRetry 与 checkpoint）后，热+冷总账保持无损
     const archRes = storage.archiveOldSqliteLedgerCallsSync(ledgerJsonPath, { retentionDays: 30, nowMs });
     assert.equal(archRes.ok, true);
     assert.equal(archRes.archivedCount, 1);

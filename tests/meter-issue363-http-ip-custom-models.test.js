@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * Issue #363 第三方模型接入支持 HTTP IP 格式专项验证
- *
- * 覆盖：
- * 1. 回环全段（127.0.0.1 / 127.0.0.2 / 0.0.0.0 / [::1] / localhost / *.localhost）免开关 http:// 直通；
- * 2. allowLanHttp: true 下全量 IPv4/IPv6 HTTP IP 字面量（私网 / Tailscale CGNAT / 公网自建 IP / IPv6）支持 detect、saveConfig、createModels 与流式对话生成；普通域名 http://example.org/v1 仍被拒绝；
- * 3. 本地与私有/CGNAT/链路本地 IP 自动跳过上游 HTTP 代理直连保护；
- * 4. 打字预测 meter-next-prompt 同步支持 HTTP IP 中转；
- * 5. 前端 external-models-ui.js 的 allowLanHttp 开关、HTTP IP 智能自动开启与免填 API Key 一键检测导入保存（无头 Chromium 真机交互）。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -151,7 +140,6 @@ test('Issue #363-1: 回环地址全段免开关 http:// 直通（127.0.0.1 / 127
     assert.equal(saved.providers[0].baseUrl, baseUrl);
   }
 
-  // 真机监听 127.0.0.1 与 127.0.0.2（若环境支持则加测 ::1）验证免填 API Key 一键 detect + 流式生成
   const { server, seen } = createMockRelayServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -210,7 +198,6 @@ test('Issue #363-2: allowLanHttp 开启后全部 IPv4/IPv6 HTTP IP 字面量支�
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-issue363-ip-all-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 临时拦截 http.get 仅用于把 6 个示例远端/内网 IP 的 /v1/models 重定向到本机真实 mock server，以端到端验证 detect() 校验与解析
   const createdAgents = [];
   const origHttpGet = http.get;
   http.get = (url, opts, cb) => {
@@ -238,11 +225,9 @@ test('Issue #363-2: allowLanHttp 开启后全部 IPv4/IPv6 HTTP IP 字面量支�
       }]
     };
 
-    // 未开启 allowLanHttp 必须拒绝
     assert.throws(() => createModels(baseCfg), /Use HTTPS or local HTTP/, `未开启 allowLanHttp 时 ${baseUrl} 应被拒绝`);
     assert.equal(nextPrompt.isAllowedExternalUrl(new URL(baseUrl), false), false);
 
-    // 开启 allowLanHttp 后全面放行：detect（免填 apiKey）-> saveConfig -> readConfig -> createModels -> 流式对话生成
     const entries = await detect({
       id: 'ip_relay_' + i,
       protocol: 'chat',
@@ -274,7 +259,6 @@ test('Issue #363-2: allowLanHttp 开启后全部 IPv4/IPv6 HTTP IP 字面量支�
 
   assert.ok(seen.length >= ipBases.length * 2, '每个 HTTP IP 都应实际命中 /v1/models 与 /v1/chat/completions');
 
-  // 安全红线：普通公网 HTTP 域名即便 allowLanHttp: true 也必须继续拒绝
   const domainCfg = {
     enabled: true,
     providers: [{
@@ -321,7 +305,6 @@ test('Issue #363-3: 开启上游 HTTP 代理时，本地与私有/CGNAT/链路�
     assert.equal(isDirectLocalOrPrivateHost(h), false, `${h} 不应误归类为本地内网直连目标`);
   }
 
-  // 启动模拟上游 HTTP 代理（任何误走到此代理的请求都会递增 proxyHits 并返回 502）
   let proxyHits = 0;
   const mockProxy = http.createServer((_req, res) => {
     proxyHits += 1;
@@ -338,7 +321,6 @@ test('Issue #363-3: 开启上游 HTTP 代理时，本地与私有/CGNAT/链路�
   t.after(() => { mockProxy.closeAllConnections?.(); mockProxy.close(); });
   const proxyUrl = `http://127.0.0.1:${mockProxy.address().port}`;
 
-  // 逐一验证 openUpstreamProxySocket 对全部回环及私有/CGNAT/链路本地 IP 返回 null 且不触碰上游代理
   for (const h of directHosts) {
     const target = new URL(`http://${h}:8080/v1/chat/completions`);
     const sock = await openUpstreamProxySocket(target, { proxyUrl, noProxy: '' });
@@ -346,7 +328,6 @@ test('Issue #363-3: 开启上游 HTTP 代理时，本地与私有/CGNAT/链路�
   }
   assert.equal(proxyHits, 0, '内网/本地地址直连检查期间上游代理命中数必须为 0');
 
-  // 在进程环境变量中注入上游代理，验证 detect() 请求本地 HTTP 中转服务直连成功且不走代理
   const { server: relaySrv, seen: relaySeen } = createMockRelayServer();
   relaySrv.listen(0, '127.0.0.1');
   await once(relaySrv, 'listening');
@@ -381,7 +362,6 @@ test('Issue #363-3: 开启上游 HTTP 代理时，本地与私有/CGNAT/链路�
   assert.equal(relaySeen.length, 1);
   assert.equal(proxyHits, 0, 'detect() 请求本地回环服务不得走上游 HTTP 代理');
 
-  // 若本机网卡存在真实私有局域网 IPv4（如 192.168.x.x / 10.x.x.x / 172.16-31.x.x），同步实测局域网 IP 真机直连免代理
   let lanIp = null;
   for (const ifaces of Object.values(os.networkInterfaces() || {})) {
     for (const info of (ifaces || [])) {
@@ -415,7 +395,6 @@ test('Issue #363-3: 开启上游 HTTP 代理时，本地与私有/CGNAT/链路�
       assert.equal(lanSeen[0].headers.authorization, `Bearer ${LOCAL_HTTP_FALLBACK_KEY}`);
       assert.equal(proxyHits, 0, `detect() 请求本机真实局域网 IP (${lanIp}) 不得走上游代理`);
     } catch {
-      // 某些受限网络环境可能禁止绑定非回环网卡，跳过附加真机绑定用例
     }
   }
 });
@@ -497,7 +476,6 @@ test('Issue #363-5: 前端 external-models-ui.js Chromium 实测 allowLanHttp �
     'sidecar.cm.allowLanHttp': '允许局域网 HTTP 明文传输'
   };
 
-  // 起本地 API 桥接服务器，将浏览器内 callCustomModelsApi 真正接到后端 saveConfig / readConfig（同时记录 detect/save 载荷）
   const apiEvents = { detectPayloads: [], savePayloads: [] };
   const apiBridge = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -516,7 +494,6 @@ test('Issue #363-5: 前端 external-models-ui.js Chromium 实测 allowLanHttp �
     try {
       if (payload.detect) {
         apiEvents.detectPayloads.push(payload.detect);
-        // 校验后端 createModels 允许该 HTTP IP 配置（且免填 key 时已补齐 sk-local-http）
         createModels({
           providers: [{
             id: payload.detect.id,

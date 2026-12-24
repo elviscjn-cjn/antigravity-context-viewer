@@ -12,7 +12,6 @@ const communityMod = require(path.join(rootDir, 'lib', 'meter-community-submit.j
 const starMod = require(path.join(rootDir, 'lib', 'meter-star-badge.js'));
 
 test('Issue #509: isOfficialAssetDownloadUrl accepts both elvisc06 and legacy elviscjn-cjn release assets while rejecting untrusted repos', () => {
-  // New canonical owner elvisc06
   assert.equal(
     isOfficialAssetDownloadUrl(
       'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v1.1.17/checksums.txt',
@@ -29,7 +28,6 @@ test('Issue #509: isOfficialAssetDownloadUrl accepts both elvisc06 and legacy el
     ),
     true
   );
-  // Legacy owner elviscjn-cjn backward compatibility
   assert.equal(
     isOfficialAssetDownloadUrl(
       'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.1.16/checksums.txt',
@@ -38,7 +36,6 @@ test('Issue #509: isOfficialAssetDownloadUrl accepts both elvisc06 and legacy el
     ),
     true
   );
-  // Reject attacker / third-party repositories, path traversal, or mismatched filenames
   assert.equal(
     isOfficialAssetDownloadUrl(
       'https://github.com/evil-actor/antigravity-context-viewer/releases/download/v1.1.17/checksums.txt',
@@ -176,7 +173,6 @@ test('Issue #509: community feed and star badge follow HTTP 301 redirects to /re
       assert.equal(verifyRes.ok, true);
       assert.ok(Number.isInteger(verifyRes.badgeNumber) && verifyRes.badgeNumber >= 1);
 
-      // Reserved author guard blocks both elvisc06 and elviscjn-cjn on non-author machine
       const spoofNew = await starMod.verifyStarBadgeAsync(
         { username: 'elvisc06' },
         { apiBaseUrl: apiBase, sealDir: fs.mkdtempSync(path.join(os.tmpdir(), 'acv-509-s1-')), skipGhDetect: true, isAuthorMachine: false }

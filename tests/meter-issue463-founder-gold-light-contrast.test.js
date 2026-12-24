@@ -83,7 +83,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
   const mainSurfaces = [L.bgCanvas, L.bgChrome, L.bgCard, L.bgElevated];
   const badgeSurfaces = [L.bgPillStart, L.bgPillEnd, L.bgNameplateMid];
 
-  // 主文本相对浅底对比度 >= 10（实测 >= 15）
   for (const bg of [...mainSurfaces, ...badgeSurfaces]) {
     const ratio = contrastRatio(L.textPrimary, bg);
     assert.ok(
@@ -92,7 +91,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
     );
   }
 
-  // 次级文本相对浅底对比度 >= 5.5（实测 >= 6.6）
   for (const bg of [...mainSurfaces, ...badgeSurfaces]) {
     const ratio = contrastRatio(L.textSecondary, bg);
     assert.ok(
@@ -101,7 +99,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
     );
   }
 
-  // 弱提示文本与辅助文本对比度 >= 4.5（主表面 >= 4.8）
   for (const bg of mainSurfaces) {
     const mutedRatio = contrastRatio(L.textMuted, bg);
     const faintRatio = contrastRatio(L.textFaint, bg);
@@ -122,7 +119,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
     );
   }
 
-  // 金色强调文字 / 徽章文字 / 序号文字对比度 >= 4.5（实测 >= 5.5）
   for (const goldFg of [L.goldText, L.goldTextStrong, L.goldSerialText]) {
     for (const bg of [...mainSurfaces, ...badgeSurfaces]) {
       const ratio = contrastRatio(goldFg, bg);
@@ -133,7 +129,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
     }
   }
 
-  // 状态语义色（正常/预警/告警）与开关滑块对比度 >= 4.5
   for (const statusFg of [L.statusOk, L.statusWarn, L.statusBad]) {
     for (const bg of mainSurfaces) {
       const ratio = contrastRatio(statusFg, bg);
@@ -148,7 +143,6 @@ test('1. WCAG 2.1 contrastRatio: light mode Founder Gold token hierarchy strictl
     `White switch knob/text on ${L.goldAccent} must be >= 4.5:1`
   );
 
-  // 非文本图形/进度条金色相对浅色底满足 WCAG 2.1 非文本 3.0:1
   for (const bg of [L.bgCanvas, L.bgCard, L.bgElevated]) {
     const graphicRatio = contrastRatio(L.goldGraphic, bg);
     assert.ok(
@@ -176,7 +170,6 @@ test('2. WCAG 2.1 contrastRatio: dark mode Founder Gold preserves deep black-gol
 test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar Capsule and Profile Home enforce WCAG AA+ in light Founder Gold', () => {
   const css = starBadgeUi.buildStarBadgeCss();
 
-  // (A) 精简模式 (#ag-compact-right-pane-root) 浅色流光金变量实测对比度校验
   const compactBlocks = extractCssBlockBySelectorSnippet(
     css,
     '#ag-compact-right-pane-root[data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]'
@@ -194,7 +187,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     assert.ok(contrastRatio(cpVars.get('--ag-cp-accent'), bg) >= 4.5, 'Compact --ag-cp-accent must be >= 4.5:1');
   }
 
-  // 确保精简模式上下分区未被附加 overflow: hidden，避免裁切下拉菜单与额度预测悬浮框
   const cpPartBlocks = extractCssBlockBySelectorSnippet(css, '[data-founder-gold-theme="true"] .ag-cp-part-top');
   assert.ok(cpPartBlocks.length >= 1, '.ag-cp-part-top Founder Gold rule must exist');
   for (const b of cpPartBlocks) {
@@ -202,7 +194,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     assert.notEqual(decls.get('overflow'), 'hidden', '.ag-cp-part-top/.ag-cp-part-bottom must not set overflow:hidden');
   }
 
-  // (B) 宿主设置页激活分段按钮 (.ag-ns-seg-btn.is-active) 绝不泄漏浅黄 #ffe4a1 到浅色白底
   const lightSegActiveBlocks = extractCssBlockBySelectorSnippet(
     css,
     ':host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) .ag-ns-seg-btn.is-active'
@@ -216,7 +207,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     `.ag-ns-seg-btn.is-active light color ${segActiveColor} on #FFFFFF must be >= 5.5:1`
   );
 
-  // 设置页主体变量校验
   const nsBlocks = extractCssBlockBySelectorSnippet(
     css,
     '.ag-ns-page[data-panel-tone="light"][data-founder-gold-theme="true"]'
@@ -230,7 +220,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     assert.ok(contrastRatio(nsVars.get('--ag-ns-glass-tab-text-active'), bg) >= 5.5);
   }
 
-  // (C) 完整面板 12 卡 (#fsp-root) 与请求表继承变量 (#panel)
   const fspBlocks = extractCssBlockBySelectorSnippet(
     css,
     ':host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) #fsp-root'
@@ -244,7 +233,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     assert.ok(contrastRatio(fspVars.get('--fsp-ui-accent'), bg) >= 4.5, `#fsp-root --fsp-ui-accent on ${bg} must be >= 4.5:1`);
   }
 
-  // (D) 个人主页与统计页 (#ag-profile-home-page / #ag-context-insights-page)
   const profileBlocks = extractCssBlockBySelectorSnippet(
     css,
     '#ag-profile-home-page[data-ag-page-theme="light"][data-founder-gold-theme="true"]'
@@ -257,7 +245,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
     assert.ok(contrastRatio(pfVars.get('--ag-host-fg-muted'), bg) >= 4.5);
   }
 
-  // (E) 顶栏/精简右栏创世胶囊 (.ag-star-corner-pill.is-founder) 与赛博铭牌 (.ag-star-cyber-nameplate)
   const founderPillBlocks = extractCssBlockBySelectorSnippet(
     css,
     '[data-ag-theme="light"] .ag-star-corner-pill.is-founder'
@@ -266,7 +253,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
   const pillColor = parseCssDeclarations(founderPillBlocks[0].body).get('color');
   assert.ok(contrastRatio(pillColor, '#FBF3DC') >= 5.5 && contrastRatio(pillColor, '#F5E4B8') >= 5.5);
 
-  // (F) 浅色模式流光扫光层降为柔和低透微光 (alpha <= 0.16)
   const lightSweepBlocks = extractCssBlockBySelectorSnippet(
     css,
     ':host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) .panel-header-bar::after'
@@ -276,7 +262,6 @@ test('3. CSS rules across Compact, Full 12-card/Request Table, Settings, Topbar 
   const alphaMatch = sweepBg.match(/rgba\([^)]*,\s*(0?\.\d+)\s*\)/);
   assert.ok(alphaMatch && Number(alphaMatch[1]) <= 0.16, `Light sweep alpha must be <= 0.16, got: ${sweepBg}`);
 
-  // (G) 顶栏主胶囊 (morph-indicator-toolbar.js) 浅色流光金对比度校验
   const mtbSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'morph-indicator-toolbar.js'), 'utf8');
   const mtbBlocks = extractCssBlockBySelectorSnippet(
     mtbSrc,

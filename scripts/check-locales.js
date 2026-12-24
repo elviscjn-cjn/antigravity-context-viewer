@@ -1,12 +1,4 @@
 'use strict';
-/**
- * 21 种面板语言词典提取、组装与全量完整性校验工具
- *
- * 用法：
- *   node scripts/check-locales.js --extract <outDir>
- *   node scripts/check-locales.js --assemble <workDir>
- *   node scripts/check-locales.js --check
- */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -450,7 +442,6 @@ if (require.main === module) {
     fs.mkdirSync(outDir, { recursive: true });
     const catalog = buildSourceCatalog();
     fs.writeFileSync(path.join(outDir, 'catalog.json'), JSON.stringify(catalog, null, 2), 'utf8');
-    // Also split uniqueList into convenient chunks of 300 entries for parallel translation
     const chunkSize = 300;
     const chunksDir = path.join(outDir, 'chunks');
     fs.mkdirSync(chunksDir, { recursive: true });

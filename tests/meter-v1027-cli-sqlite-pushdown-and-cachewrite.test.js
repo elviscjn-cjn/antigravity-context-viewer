@@ -25,7 +25,6 @@ test('Round 14-1: scanCliSessions 走 SQLite source 索引下推零全表读，�
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
     const baseMs = Date.UTC(2026, 11, 14, 10, 0, 0);
     const calls = {};
-    // 写入 1200 条 desktop 噪音调用，验证 SQLite 按 source='cli' 下推不触发全表加载
     for (let i = 0; i < 1200; i++) {
       calls[`desk_${i}`] = {
         callId: `desk_${i}`,
@@ -69,14 +68,12 @@ test('Round 14-1: scanCliSessions 走 SQLite source 索引下推零全表读，�
     });
     assert.equal(wRes.ok, true);
 
-    // 1. 直接校验底层 forEachSqliteLedgerCallsBySourceSync 仅扫描 2 条 cli 记录
     const streamed = [];
     const bySrc = storage.forEachSqliteLedgerCallsBySourceSync(ledgerPath, 'cli', (c, k) => streamed.push(k), { requireHot: true });
     assert.equal(bySrc.ok, true);
     assert.equal(bySrc.scanned, 2);
     assert.equal(streamed.length, 2);
 
-    // 2. 校验 scanCliSessions 零全表读 (ledgerFullReads === 0) 且写缓存完整计入
     collector.clearIncrementalReadCachesForTest();
     const snap = cliMonitor.scanCliSessions({
       agDir,
@@ -92,9 +89,7 @@ test('Round 14-1: scanCliSessions 走 SQLite source 索引下推零全表读，�
     assert.equal(sess.sessionCacheTokens, 250_000);
     assert.equal(sess.sessionOutputTokens, 11_000);
     assert.equal(sess.sessionTotalTokens, 411_000);
-    // 末轮上下文占用应包含写缓存：10k + 40k + 150k + 6k = 206k
     assert.equal(sess.contextUsedTokens, 206_000);
-    // 缓存命中率分母包含写缓存：250k / (30k + 120k + 250k) = 62.5%
     assert.equal(sess.cacheHitRate, 62.5);
     assert.equal(sess.lastActiveMs, baseMs + 120_000);
   } finally {
@@ -142,7 +137,6 @@ test('Round 14-2: CLI transcript.jsonl 尾解析完整透传 cache_creation_toke
     assert.equal(sess.sessionCacheTokens, 100_000);
     assert.equal(sess.sessionOutputTokens, 5_000);
     assert.equal(sess.contextUsedTokens, 205_000);
-    // 100k / (20k + 80k + 100k) = 50%
     assert.equal(sess.cacheHitRate, 50);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

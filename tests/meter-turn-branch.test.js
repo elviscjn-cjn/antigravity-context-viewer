@@ -299,7 +299,6 @@ test('历史轮次轨迹不完整时绝不回退到 -1，未完成回复禁止�
     /历史轮次边界/
   );
 
-  // 未完成回复拦截（最新轮宿主 status === 2）
   const doc = createMockDoc();
   const tb = doc.createElement('div');
   tb.setAttribute('data-testid', 'cascade-system-message-toolbar');
@@ -368,7 +367,6 @@ test('双击只建一个分支 + 分屏仅替换点击所在窗格 + 导航失�
     parseLayout: () => ({ panes: ['pane-left-id', 'pane-right-id'] })
   });
 
-  // 并发双击
   const p1 = ctrl.executeBranchForToolbar(tb);
   const p2 = ctrl.executeBranchForToolbar(tb);
   const r2 = await p2;
@@ -385,7 +383,6 @@ test('双击只建一个分支 + 分屏仅替换点击所在窗格 + 导航失�
   const searchAfter = navCalls[0].search({ tab: 'chat' });
   assert.equal(searchAfter.focused, 'child-1');
 
-  // 导航失败后显示打开按钮，再次点击打开已创建会话而不是重建
   const openBtn = doc.querySelector('[data-ag-turn-branch-open-created="true"]');
   assert.ok(openBtn, '导航失败后必须提供打开已创建会话的动作按钮');
   navShouldFail = false;
@@ -425,18 +422,15 @@ test('键盘打开菜单、Esc 关闭归还焦点、原生分支去重与尾部�
   const moreBtn = tb.querySelector('[data-ag-turn-more-btn="true"]');
   assert.ok(moreBtn, '无原生菜单时应补齐最小 ··· 入口');
 
-  // 键盘 Enter 打开菜单
   doc.dispatchEvent({ type: 'keydown', key: 'Enter', target: moreBtn, preventDefault() {}, stopPropagation() {} });
   assert.equal(ctrl.getState().menuOpen, true);
   assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
 
-  // Esc 关闭并归还焦点
   doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: doc.body, preventDefault() {}, stopPropagation() {} });
   assert.equal(ctrl.getState().menuOpen, false);
   assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
   assert.equal(doc.activeElement, moreBtn, 'Esc 关闭后应把焦点归还给 ··· 按钮');
 
-  // 宿主已存在原生 Fork Conversation 入口时去重
   const nativeForkBtn = doc.createElement('button');
   nativeForkBtn.setAttribute('aria-label', 'Fork Conversation');
   row.appendChild(nativeForkBtn);
@@ -444,7 +438,6 @@ test('键盘打开菜单、Esc 关闭归还焦点、原生分支去重与尾部�
   assert.equal(tb.querySelector('[data-ag-turn-more-btn="true"]'), null, '宿主已有原生回复级分支按钮时必须去重');
   ctrl.dispose();
 
-  // 检查 main.js 接线：renderTurnFooterStats 中在 if (!showTurnFooterStats) 之前调用 turnBranchCtrl.syncToolbars
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const fnStart = mainSrc.indexOf('function renderTurnFooterStats()');
   const snippet = mainSrc.slice(fnStart, fnStart + 420);

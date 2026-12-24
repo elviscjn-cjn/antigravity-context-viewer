@@ -1,15 +1,4 @@
 'use strict';
-/**
- * Antigravity Context & Token Viewer
- * 原生系统指针高精连贯演示录制引擎 (闭环校准 · 排练连贯版)
- *
- * 核心设计：
- * 1. 真实 Windows 硬件级系统指针：开启 Per-Monitor DPI Aware V2 + 1ms 高精度时钟，基于 Stopwatch 与五阶 Minimum-Jerk 生物力学缓动曲线驱动 240Hz 平滑轨迹，方便 Recordly 捕捉真实指针与自动缩放。
- * 2. 双点实测闭环校准 + 实时归位微调：在准备阶段利用真实鼠标移动与浏览器 mousemove 事件反解精确的屏幕-视口线性映射；每次点击/悬停到达后实时校验误差并微调至 0 像素偏差，完全兼容任意系统 DPI 缩放与 Electron 页面 Zoom。
- * 3. 智能按需平滑滚动：同时检测元素在 window 视口及面板内部滚动容器中的可见性；已在可视区内不调用 scrollIntoView（零页面跳动）；需滚动时等待滚动动画完全停稳后再锁定坐标。
- * 4. 拒绝隐藏 DOM click 代点：正式演示完全依靠真实硬件鼠标点击触发，点击前检查可见性与遮挡，点击后轮询真实业务状态满足即继续，区分「等待界面就绪」与「观众阅读停留」。
- * 5. 完整覆盖 9 大场景，每步均展示「操作 + 实际结果」，并在结束后完整恢复用户的国家、订阅、颜色预设与主题等持久化设置。
- */
 
 const fs = require('fs');
 const http = require('http');
@@ -18,31 +7,30 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { windowsTerminalPlacement } = require('../meter-cli-launcher');
 
-// 集中化移动与停留节奏配置 (单位: ms)
 const TIMINGS = {
   move: {
-    micro: 120,      // 闭环微调对齐
-    snappy: 300,     // 相邻控件短距移动
-    standard: 460,   // 常规跨控件平滑移动
-    calm: 650        // 跨面板/跨区域平稳移动
+    micro: 120,
+    snappy: 300,
+    standard: 460,
+    calm: 650
   },
   hold: {
-    settle: 180,     // 界面动画/布局稳定缓冲
-    transition: 380, // 简单切换短停
-    inspect: 820,    // 常规状态/标签变化阅读停留
-    read: 1200,      // 图表、气泡、明细卡片充分阅读停留
-    feature: 1600,   // 重点成果展示停留 (如 CLI 启动完成)
-    panoramic: 1800, // 开场与结尾完整窗口全景建立/定格停留
-    cliReady: 4000  // 登录完成画面展示后再关闭终端
+    settle: 180,
+    transition: 380,
+    inspect: 820,
+    read: 1200,
+    feature: 1600,
+    panoramic: 1800,
+    cliReady: 4000
   },
   timeout: {
-    cdp: 6000,       // 单次 CDP 请求超时
-    mouseCmd: 5000,  // 单次鼠标驱动命令超时
-    element: 5000,   // 等待元素可见可操作超时
-    state: 3500,     // 等待点击后界面状态就绪超时
-    update: 4500,    // 在线更新网络检查合理超时
-    terminal: 15000, // 等待 CLI 终端窗口出现
-    cliLogin: 90000  // 等待真实登录完成画面，超时保留终端
+    cdp: 6000,
+    mouseCmd: 5000,
+    element: 5000,
+    state: 3500,
+    update: 4500,
+    terminal: 15000,
+    cliLogin: 90000
   }
 };
 
@@ -53,7 +41,6 @@ function sleep(ms) {
 function cliLoginComplete(text) {
   const plain = String(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
   const explicitSuccess = /\bLogged in\b|\bSuccessfully authenticated\b|\bAuthentication successful\b|登录成功|已登录|身份验证成功/i.test(plain);
-  // 当前 agy 直接显示账号、模型与可输入首页，不一定输出 “Logged in”.
   const signedInHome = /Antigravity CLI\s+\d/i.test(plain)
     && /[^\s@]+@[^\s@]+\.[^\s@]+/.test(plain)
     && /Gemini\s+[\d.]+/i.test(plain)
@@ -62,7 +49,6 @@ function cliLoginComplete(text) {
   return explicitSuccess || signedInHome;
 }
 
-// 仓库外独立日志与输出目录 (%LOCALAPPDATA%\AntigravityContextMeter\demo_logs)
 const LOGS_DIR = path.join(
   process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
   'AntigravityContextMeter',
@@ -575,7 +561,6 @@ async function main() {
     return res?.result?.value;
   }
 
-  // 紧急停止与清理信号处理
   let isCleaningUp = false;
   let backupSnapshot = null;
   let privacyConfigFile = null;
@@ -725,9 +710,6 @@ async function main() {
     void cleanupAndExit(143);
   });
 
-  // =========================================================================
-  // 录制前准备阶段 (在倒计时开始前完成所有检查、备份、布局归位与真实鼠标闭环校准)
-  // =========================================================================
   console.log('🔍 [准备阶段 1/5] 校验目标页面、插件挂载与必要数据就绪状态...');
   const readiness = await evaluate(`
     (() => {
@@ -823,7 +805,6 @@ async function main() {
 
   await installDemoPrivacy();
 
-  // 完全重置所有面板、抽屉、弹窗与滚动位置至初始干净构图
   async function resetPanelsClean() {
     await evaluate(`
       (() => {
@@ -897,14 +878,12 @@ async function main() {
     dpr: window.devicePixelRatio || 1
   })`);
 
-  // 建立屏幕物理坐标映射模型：physX = calibOriginX + cssX * calibScaleX
   let calibScaleX = 1;
   let calibScaleY = 1;
   let calibOriginX = 0;
   let calibOriginY = 0;
 
   if (winPhysRect && winPhysRect.width > 0 && vpInit.innerWidth > 0) {
-    // 客户区物理宽高 ÷ 页面 CSS 视口宽高 = 精确缩放比 (自动兼容系统 DPI 缩放 + Electron 页面 Zoom)
     calibScaleX = winPhysRect.width / vpInit.innerWidth;
     calibScaleY = winPhysRect.height / vpInit.innerHeight;
     calibOriginX = winPhysRect.left;
@@ -916,7 +895,6 @@ async function main() {
     calibOriginY = vpInit.screenY > -1000 ? vpInit.screenY : 0;
   }
 
-  // 双点实测闭环校准：移动真实系统指针至窗口内两个测试点，根据浏览器收到的真实 mousemove 反解无误差映射
   if (hasDesktopCursor) {
     const c1X = Math.round(vpInit.innerWidth * 0.35);
     const c1Y = Math.round(vpInit.innerHeight * 0.35);
@@ -970,7 +948,6 @@ async function main() {
     };
   }
 
-  // 预置鼠标到顶栏下方右侧安全起始位置 (不遮挡顶栏胶囊与核心内容)
   console.log('🔍 [准备阶段 5/5] 鼠标归位至开场安全起始点...');
   const startSafePt = mapCssToPhysical(Math.round(vpInit.innerWidth * 0.72), 88);
   await mouse.move(startSafePt.x, startSafePt.y, 120);
@@ -985,10 +962,6 @@ async function main() {
   const overallStartTime = Date.now();
   const sceneStats = [];
 
-  // =========================================================================
-  // 核心定位、平滑滚动、闭环鼠标移动与状态等待工具函数
-  // =========================================================================
-
   async function waitForCondition(checkFn, timeoutMs = TIMINGS.timeout.state, desc = '状态就绪') {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
@@ -1002,11 +975,6 @@ async function main() {
     return false;
   }
 
-  /**
-   * 获取元素在视口与屏幕上的精确坐标
-   * - 若元素已在视口及滚动父容器的可视范围内：不调用 scrollIntoView（消除页面跳动）
-   * - 若元素在可视范围外：平滑滚动至可视区，并等待元素位置完全稳定后再返回坐标
-   */
   async function getElementScreenPoint(selector, options = {}) {
     const {
       timeout = TIMINGS.timeout.element,
@@ -1116,9 +1084,6 @@ async function main() {
     throw new Error(`[元素定位失败] ${selector}: ${JSON.stringify({ lastStatus, panelState })}`);
   }
 
-  /**
-   * 闭环移动真实系统指针到目标元素，并检验浏览器实际收到的指针坐标是否命中目标范围
-   */
   async function moveMouseToElement(selector, options = {}) {
     const {
       moveMs = TIMINGS.move.standard,
@@ -1130,7 +1095,6 @@ async function main() {
     let pt = await getElementScreenPoint(selector, { offsetX, offsetY, scrollBlock });
     await mouse.move(pt.physX, pt.physY, moveMs);
 
-    // 布局变化或动画过渡后二次确认位置，并利用 __realMouseProbe 进行闭环无误差对齐
     const checkAndHome = await evaluate(`
       (() => {
         const sr = document.getElementById('ag-context-meter')?.shadowRoot;
@@ -1191,7 +1155,6 @@ async function main() {
     }
 
     if (hasDesktopCursor) {
-      // 每次移动后重新读取真实事件和命中元素；不允许把旧坐标或模拟事件当成对齐成功.
       let aligned = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         await sleep(60);
@@ -1222,9 +1185,6 @@ async function main() {
     return pt;
   }
 
-  /**
-   * 真实鼠标移动悬停并等待提示或阅读停留
-   */
   async function realHover(selector, options = {}) {
     const {
       moveMs = TIMINGS.move.standard,
@@ -1237,7 +1197,6 @@ async function main() {
     const pt = await moveMouseToElement(selector, { moveMs, offsetX, offsetY });
     writeLog(`hover -> ${selector} [screen=(${pt.physX},${pt.physY}), css=(${Math.round(pt.clientX)},${Math.round(pt.clientY)})]`);
 
-    // 若运行在无硬件桌面的沙箱测试环境，补充悬停事件；真实桌面由系统鼠标自然触发，若组件依赖 mouseenter 也同步确保触发
     if (isDryRun && !hasDesktopCursor) await evaluate(`
       (() => {
         const sr = document.getElementById('ag-context-meter')?.shadowRoot;
@@ -1272,9 +1231,6 @@ async function main() {
     return pt;
   }
 
-  /**
-   * 真实系统鼠标左键点击并验证业务结果 (不要隐藏 DOM click 冒充)
-   */
   async function realClick(selector, options = {}) {
     const {
       moveMs = TIMINGS.move.standard,
@@ -1288,7 +1244,6 @@ async function main() {
     let pt = await moveMouseToElement(selector, { moveMs, offsetX, offsetY });
     writeLog(`click -> ${selector} [screen=(${pt.physX},${pt.physY}), css=(${Math.round(pt.clientX)},${Math.round(pt.clientY)})]`);
 
-    // 挂载一次性真实点击命中检测器
     await evaluate(`
       (() => {
         window.__lastDemoClickHit = false;
@@ -1303,14 +1258,12 @@ async function main() {
     await sleep(25);
     await mouse.click();
 
-    // 若运行在无桌面的 CI/沙箱环境 (GetCursorPos=false)，仅在沙箱下发送底层 CDP 鼠标点击以便演练验证
     if (isDryRun && !hasDesktopCursor) {
       await callCdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.clientX, y: pt.clientY });
       await callCdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: pt.clientX, y: pt.clientY });
       await sleep(30);
       await callCdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: pt.clientX, y: pt.clientY });
     } else {
-      // 在真实桌面环境下，检查 280ms 内真实物理点击是否命中目标；若因窗口刚被激活吞掉了首次点击，重新聚焦并真实重点一次
       const hitQuickly = await waitForCondition(async () => {
         if (expectedState) {
           const ok = await expectedState();
@@ -1341,9 +1294,6 @@ async function main() {
     return pt;
   }
 
-  /**
-   * 长面板分段平滑滚动函数
-   */
   async function smoothScrollPanelBy(panelSelector, deltaY, durationMs = 360, holdMs = TIMINGS.hold.inspect) {
     writeLog(`scroll -> ${panelSelector} (deltaY=${deltaY})`);
     await evaluate(`
@@ -1373,9 +1323,6 @@ async function main() {
     if (holdMs > 0) await sleep(holdMs);
   }
 
-  /**
-   * 在输入框中模拟真实逐字输入并触发过滤/联动事件
-   */
   async function realTypeInInput(selector, text, options = {}) {
     const { moveMs = TIMINGS.move.snappy, holdMs = TIMINGS.hold.inspect } = options;
     await realClick(selector, { moveMs, holdMs: 120 });
@@ -1435,9 +1382,6 @@ async function main() {
     }
   }
 
-  // =========================================================================
-  // 场景 1: 顶栏与上下文 (完整窗口开场 -> 顶栏悬停提示 -> 打开上下文面板 -> 核心用量与生成速度)
-  // =========================================================================
   async function scene1_ContextAndSpeed() {
     const t0 = Date.now();
     console.log('▶ [场景 1/9] 顶栏与上下文：完整窗口开场 -> 顶栏悬停气泡 -> 会话上下文面板 -> 核心用量与生成速度');
@@ -1445,24 +1389,20 @@ async function main() {
 
     await resetPanelsClean();
 
-    // 1. 开头使用 Antigravity 完整窗口视角，顶栏入口清晰可见，保留约 1.8 秒建立画面
     await sleep(TIMINGS.hold.panoramic);
 
-    // 2. 移动到顶栏上下文圆环胶囊，展示三层悬停提示气泡
     await realHover('#badge', {
       moveMs: TIMINGS.move.calm,
       holdMs: TIMINGS.hold.read,
       expectTooltip: '#context-tooltip'
     });
 
-    // 3. 真实点击打开会话上下文面板 (#panel)
     await realClick('#badge', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.inspect,
       expectedState: async () => evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#panel')?.hidden`)
     });
 
-    // 4. 展示核心用量速览卡片 (指针停在卡片右侧区域，不遮挡核心数值)
     await realHover('#key-summary', {
       moveMs: TIMINGS.move.standard,
       offsetX: 110,
@@ -1470,7 +1410,6 @@ async function main() {
       holdMs: TIMINGS.hold.read
     });
 
-    // 5. 展示最新生成速度与耗时指标卡片 (输出速度 tok/s、耗时、首字延迟、本次输出)
     await realHover('#speed-summary', {
       moveMs: TIMINGS.move.standard,
       offsetX: 110,
@@ -1483,9 +1422,6 @@ async function main() {
     writeLog(`[Scene 1] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 2: 技术参数与附件 (展开明细 -> 分段平滑滚动 -> 重新扫描等待真实结果 -> 收起)
-  // =========================================================================
   async function scene2_TechSpecsAndAttachments() {
     const t0 = Date.now();
     console.log('▶ [场景 2/9] 技术参数与附件：展开底层参数 -> 分段平滑滚动浏览 -> 重新扫描整段会话与附件');
@@ -1493,14 +1429,12 @@ async function main() {
 
     await ensureContextPanelOpen();
 
-    // 1. 点击展开底层技术参数与附件审计抽屉
     if (!(await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#btn-toggle-details')?.getAttribute('aria-expanded') === 'true'`))) await realClick('#btn-toggle-details', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#btn-toggle-details')?.getAttribute('aria-expanded') === 'true'`)
     });
 
-    // 2. 第一段平滑滚动：浏览「最近一次模型请求」参数
     await smoothScrollPanelBy('#panel', 190, 360, TIMINGS.hold.transition);
     await realHover('#actual', {
       moveMs: TIMINGS.move.standard,
@@ -1508,7 +1442,6 @@ async function main() {
       holdMs: TIMINGS.hold.read
     });
 
-    // 3. 第二段平滑滚动：浏览「整个会话累计内容 · 本地估算」与「附件逐项检查」
     await smoothScrollPanelBy('#panel', 240, 380, TIMINGS.hold.transition);
     await realHover('#session-total', {
       moveMs: TIMINGS.move.standard,
@@ -1516,7 +1449,6 @@ async function main() {
       holdMs: TIMINGS.hold.read
     });
 
-    // 4. 第三段平滑滚动到底部：真实点击「重新扫描整段会话与附件」并等待实际结果返回
     await smoothScrollPanelBy('#panel', 260, 360, 200);
     await realClick('#refresh', {
       moveMs: TIMINGS.move.standard,
@@ -1533,9 +1465,7 @@ async function main() {
       }
     });
 
-    // 5. 平滑滚回面板顶部并收起技术参数抽屉
     await ensureContextPanelOpen();
-    // 刷新可能改变内容高度，固定 -800 无法保证回到顶部.
     const remainingScroll = await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#panel')?.scrollTop || 0`);
     await smoothScrollPanelBy('#panel', -remainingScroll, 360, TIMINGS.hold.settle);
     if (await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#btn-toggle-details')?.getAttribute('aria-expanded') === 'true'`)) await realClick('#btn-toggle-details', {
@@ -1549,9 +1479,6 @@ async function main() {
     writeLog(`[Scene 2] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 3: Token 统计与图表 (统计卡片 -> 日/周/月/年/累计 5 视图 & 真实数据点提示 & 翻页)
-  // =========================================================================
   async function scene3_TokensAndHeatmap() {
     const t0 = Date.now();
     console.log('▶ [场景 3/9] Token 统计与图表：统计卡片 -> 日/周/月/年/累计 5 视图切换 -> 活跃数据气泡与翻页');
@@ -1559,7 +1486,6 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 确保处于 Token 统计视图
     const inTokensView = await evaluate(`
       (() => {
         const mv = document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#tokens-main-view');
@@ -1574,11 +1500,9 @@ async function main() {
       });
     }
 
-    // 1. 展示顶部四张核心统计卡片 (累计处理、今日使用、本月使用、年度使用)
     await realHover('#t-total-val', { moveMs: TIMINGS.move.standard, offsetX: 35, holdMs: TIMINGS.hold.inspect });
     await realHover('#t-today-val', { moveMs: TIMINGS.move.snappy, offsetX: 35, holdMs: TIMINGS.hold.inspect });
 
-    // 2. 每天视图 (#h-tab-daily)：动态选择有实际数据的格子展示提示 (使用原生持久属性 data-date，不怕异步重绘)
     const isDailyActive = await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#h-tab-daily')?.classList.contains('active')`);
     if (!isDailyActive) {
       await realClick('#h-tab-daily', {
@@ -1609,7 +1533,6 @@ async function main() {
       });
     }
 
-    // 3. 每周视图 (#h-tab-weekly)：切换并选择有实际数据的周柱展示提示
     await realClick('#h-tab-weekly', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
@@ -1637,7 +1560,6 @@ async function main() {
       });
     }
 
-    // 4. 每月视图 (#h-tab-monthly)：切换并选择有实际数据的月度格子展示提示 + 必要翻页展示
     await realClick('#h-tab-monthly', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
@@ -1660,7 +1582,6 @@ async function main() {
       });
     }
 
-    // 翻页操作：仅在按钮可用时展示 1 次向前与向后翻页
     const canPagePrev = await evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#h-page-prev')?.disabled`);
     if (canPagePrev) {
       await realClick('#h-page-prev', { moveMs: TIMINGS.move.snappy, holdMs: TIMINGS.hold.inspect });
@@ -1670,7 +1591,6 @@ async function main() {
       }
     }
 
-    // 5. 今年视图 (#h-tab-yearly)：展示年度月份气泡提示与订阅性价比
     await realClick('#h-tab-yearly', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
@@ -1713,7 +1633,6 @@ async function main() {
       await realHover('#h-summary-bar', { moveMs: TIMINGS.move.standard, holdMs: TIMINGS.hold.inspect });
     }
 
-    // 6. 累计总量视图 (#h-tab-cum)：展示累计趋势曲线与区间合计
     await realClick('#h-tab-cum', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
@@ -1726,7 +1645,6 @@ async function main() {
       expectTooltip: '#heat-pop'
     });
 
-    // 恢复至每天视图，方便后续场景衔接
     await realClick('#h-tab-daily', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.transition,
@@ -1738,9 +1656,6 @@ async function main() {
     writeLog(`[Scene 3] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 4: 来源筛选 (切换全部 / 桌面端 / CLI，展示对应统计变化后恢复)
-  // =========================================================================
   async function scene4_SourceFilter() {
     const t0 = Date.now();
     console.log('▶ [场景 4/9] 来源筛选：切换桌面端 -> CLI -> 全部来源，展示统计与热力图数据变化');
@@ -1748,21 +1663,18 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 1. 切换到「桌面端」来源，停留展示统计卡片与热力图变化
     await realClick('#src-tab-desktop', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.read,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#src-tab-desktop')?.classList.contains('active')`)
     });
 
-    // 2. 切换到「CLI」来源，停留展示 CLI 独立统计
     await realClick('#src-tab-cli', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.read,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#src-tab-cli')?.classList.contains('active')`)
     });
 
-    // 3. 切回「全部」来源，为后续演示保持最完整的数据集
     await realClick('#src-tab-all', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.inspect,
@@ -1774,9 +1686,6 @@ async function main() {
     writeLog(`[Scene 4] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 5: 国家、订阅地区与币种 (下拉搜索与选择 -> 价格/币种变化 -> 自定义订阅示例)
-  // =========================================================================
   async function scene5_CountryAndSubscription() {
     const t0 = Date.now();
     console.log('▶ [场景 5/9] 国家、订阅地区与币种：下拉搜索选择 -> 价格币种联动 -> 自定义订阅设置示例');
@@ -1784,7 +1693,6 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 确保订阅详情面板展开
     const isPlanExpanded = await evaluate(`
       (() => {
         const card = document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#plan-detail-card');
@@ -1799,7 +1707,6 @@ async function main() {
       });
     }
 
-    // 1. 账号所在地区下拉菜单：点击展开 -> 搜索框输入 "JP" -> 选择匹配项
     await realClick('#direct-country-trigger', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.transition,
@@ -1815,7 +1722,6 @@ async function main() {
       expectedState: async () => evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#direct-country-wrap')?.classList.contains('is-open')`)
     });
 
-    // 2. 订阅国家下拉菜单：点击展开 -> 搜索框输入 "KR" -> 选择韩国并展示价格与币种联动变化
     await realClick('#direct-region-trigger', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.transition,
@@ -1831,7 +1737,6 @@ async function main() {
       expectedState: async () => evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#direct-region-wrap')?.classList.contains('is-open')`)
     });
 
-    // 3. 展示联动更新后的订阅币种标签与顶栏价格折算胶囊
     await realHover('#direct-currency-trigger', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.inspect
@@ -1841,7 +1746,6 @@ async function main() {
       holdMs: TIMINGS.hold.read
     });
 
-    // 4. 展开「自定义订阅设置」表单，使用非敏感示例展示操作
     await realClick('#btn-edit-plan-custom', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
@@ -1856,7 +1760,6 @@ async function main() {
       holdMs: TIMINGS.hold.inspect
     });
 
-    // 5. 取消表单编辑并收起订阅详情卡片
     await realClick('#btn-custom-plan-cancel', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.transition,
@@ -1873,9 +1776,6 @@ async function main() {
     writeLog(`[Scene 5] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 6: API 参考金额 (金额视图 -> 范围与估算方式切换 -> 输入/缓存/输出三栏明细)
-  // =========================================================================
   async function scene6_ApiCostBreakdown() {
     const t0 = Date.now();
     console.log('▶ [场景 6/9] API 参考金额：金额视图 -> 统计范围与估值模式切换 -> 输入/缓存/输出三栏明细');
@@ -1883,27 +1783,23 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 1. 切换至「API 参考金额」视图
     await realClick('#tok-view-cost', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#cost-estimate-card')?.style.display !== 'none'`)
     });
 
-    // 2. 展示主要参考金额及「API折算 · 非实付」说明标识
     await realHover('#cost-non-paid-badge', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.read
     });
 
-    // 3. 展开费用详情面板
     await realClick('#btn-cost-details-toggle', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#cost-details-pane')?.style.display !== 'none'`)
     });
 
-    // 4. 切换统计范围：全量历史 <-> 本期
     await realClick('#cost-btn-scope-all', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.read,
@@ -1915,7 +1811,6 @@ async function main() {
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#cost-btn-scope-period')?.classList.contains('active')`)
     });
 
-    // 5. 切换估值模式：混合模式 -> 仅已识别模型 -> 参考模型估算
     await realClick('#cost-btn-mode-hybrid', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.inspect,
@@ -1932,12 +1827,10 @@ async function main() {
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#cost-btn-mode-ref')?.classList.contains('active')`)
     });
 
-    // 6. 依次展示输入、缓存读取、输出三栏明细卡片
     await realHover('#ref-cost-input-val', { moveMs: TIMINGS.move.standard, holdMs: TIMINGS.hold.inspect });
     await realHover('#ref-cost-cache-val', { moveMs: TIMINGS.move.snappy, holdMs: TIMINGS.hold.inspect });
     await realHover('#ref-cost-output-val', { moveMs: TIMINGS.move.snappy, holdMs: TIMINGS.hold.read });
 
-    // 7. 收起详情并切回 Token 统计视图
     await realClick('#btn-cost-details-collapse', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.transition,
@@ -1954,9 +1847,6 @@ async function main() {
     writeLog(`[Scene 6] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 7: 外观与主题 (色阶预设切换 -> 打开单档调色盘实际改色展示结果 -> 深浅主题切换与恢复)
-  // =========================================================================
   async function scene7_ThemeAndPalette() {
     const t0 = Date.now();
     console.log('▶ [场景 7/9] 外观与主题：色阶预设切换 -> 单档调色盘实际改色与结果展示 -> 深浅主题切换');
@@ -1964,7 +1854,6 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 确保在 Token 统计主视图
     const inTokensView = await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#tokens-main-view')?.style.display !== 'none'`);
     if (!inTokensView) {
       await realClick('#tok-view-tokens', {
@@ -1974,7 +1863,6 @@ async function main() {
       });
     }
 
-    // 1. 展开热力图色阶与面板外观自定义抽屉
     const isPaletteOpen = await evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#token-color-drawer-body')?.style.display !== 'none'`);
     if (!isPaletteOpen) {
       await realClick('#btn-panel-tokens-palette', {
@@ -1984,7 +1872,6 @@ async function main() {
       });
     }
 
-    // 2. 切换有代表性的热力图预设 (绿色系 -> 黄色系 -> 蓝色系)，每次停留展示热力图颜色变化
     await realClick('.heat-preset-btn[data-heat-preset="green"]', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.read,
@@ -2001,14 +1888,12 @@ async function main() {
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('.heat-preset-btn[data-heat-preset="blue"]')?.getAttribute('data-active') === 'true'`)
     });
 
-    // 3. 打开第 5 档单档调色盘 (#heat-leg-4)，实际修改颜色并展示热力图与色块变化结果
     await realClick('#heat-leg-4', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.inspect,
       expectedState: async () => evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#color-picker-popover')?.hidden`)
     });
 
-    // 在调色盘内真实点击预设色点 (#ef4444 珊瑚红) 与 (#22c55e 翠绿)，并点击色相条展示实时调色结果
     await realClick('.cp-preset-dot[data-cp-hex="#ef4444"]', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.read
@@ -2019,14 +1904,12 @@ async function main() {
       holdMs: TIMINGS.hold.read
     });
 
-    // 关闭单档调色盘
     await realClick('#cp-close', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.transition,
       expectedState: async () => evaluate(`Boolean(document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#color-picker-popover')?.hidden)`)
     });
 
-    // 恢复 5 档预设并收起调色抽屉
     await realClick('#reset-heat-lvls', { moveMs: TIMINGS.move.snappy, holdMs: TIMINGS.hold.transition });
     await realClick('.heat-preset-btn[data-heat-preset="purple"]', { moveMs: TIMINGS.move.snappy, holdMs: TIMINGS.hold.transition });
     await realClick('#btn-toggle-token-colors', {
@@ -2036,7 +1919,6 @@ async function main() {
     });
     await smoothScrollPanelBy('#panel-tokens', -600, 260, 150);
 
-    // 4. 展示深浅主题切换，最后恢复原主题设置
     const initialThemeAttr = await evaluate(`document.getElementById('ag-context-meter')?.getAttribute('data-theme')`);
     await realClick('#theme-toggle-tokens', {
       moveMs: TIMINGS.move.standard,
@@ -2046,7 +1928,6 @@ async function main() {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.read
     });
-    // 确保主题回到初始状态 (light / dark / auto 三态循环)
     const afterThemeAttr = await evaluate(`document.getElementById('ag-context-meter')?.getAttribute('data-theme')`);
     if (afterThemeAttr !== initialThemeAttr) {
       await realClick('#theme-toggle-tokens', {
@@ -2060,9 +1941,6 @@ async function main() {
     writeLog(`[Scene 7] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 8: 更新检查 (单独展示检查入口与真实结果 -> 合理超时报告 -> 不执行真实升级)
-  // =========================================================================
   async function scene8_UpdateCheck() {
     const t0 = Date.now();
     console.log('▶ [场景 8/9] 更新检查：点击检查更新入口 -> 等待并展示真实检测结果 -> 关闭浮层');
@@ -2070,14 +1948,12 @@ async function main() {
 
     await ensureTokensPanelOpen();
 
-    // 1. 点击面板右上角检查插件更新按钮 (#btn-check-update)
     await realClick('#btn-check-update', {
       moveMs: TIMINGS.move.standard,
       holdMs: TIMINGS.hold.transition,
       expectedState: async () => evaluate(`document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#update-popover')?.style.display !== 'none'`)
     });
 
-    // 2. 等待真实网络检测结果返回 (不无限等待，超出合理时间明确报告)
     const updateReady = await waitForCondition(async () => {
       return await evaluate(`
         (() => {
@@ -2093,14 +1969,12 @@ async function main() {
       writeLog(`更新检查网络等待超出 ${TIMINGS.timeout.update}ms，触发超时报告`);
     }
 
-    // 鼠标停留在更新浮层旁展示真实结果 (不点击立即更新)
     await realHover('#up-pop-body', {
       moveMs: TIMINGS.move.snappy,
       offsetX: 60,
       holdMs: TIMINGS.hold.read
     });
 
-    // 3. 关闭更新浮层
     await realClick('#btn-close-update-pop', {
       moveMs: TIMINGS.move.snappy,
       holdMs: TIMINGS.hold.transition,
@@ -2112,15 +1986,11 @@ async function main() {
     writeLog(`[Scene 8] 完成 (${dur}s)`);
   }
 
-  // =========================================================================
-  // 场景 9: CLI 启动与最终收尾 (必须为最后功能：点击顶栏 CLI -> 启动完成 -> 真实点击关闭终端 -> 回到全景)
-  // =========================================================================
   async function scene9_CliLaunchAndFinalRestoration() {
     const t0 = Date.now();
     console.log('▶ [场景 9/9] CLI 启动与最终收尾：顶栏点击启动 CLI -> 等待终端启动完成 -> 真实点击关闭终端 -> 恢复 Antigravity 完整窗口全景');
     writeLog('[Scene 9] 开始');
 
-    // 1. 若 Token 面板打开，先真实点击关闭按钮收起面板，使顶栏入口清晰可见
     const isTokensOpen = await evaluate(`!document.getElementById('ag-context-meter')?.shadowRoot?.querySelector('#panel-tokens')?.hidden`);
     if (isTokensOpen) {
       await realClick('#close-tokens', {
@@ -2132,7 +2002,6 @@ async function main() {
       await resetPanelsClean();
     }
 
-    // 2. 记录点击前已存在的终端窗口句柄集合，确保只关闭本次演示启动的终端窗口
     const beforeTermsRaw = await mouse.getAllTerminals();
     const cleanBeforeList = (beforeTermsRaw.replace(/^TERMS\s*/, '') || '').trim();
     const probeFile = path.join(
@@ -2142,7 +2011,6 @@ async function main() {
     );
     const beforeProbeMtime = fs.existsSync(probeFile) ? fs.statSync(probeFile).mtimeMs : 0;
 
-    // 3. 将鼠标自然移动到 Antigravity 顶栏 CLI 入口 (#badge-cli)，真实点击
     await realHover('#badge-cli', { moveMs: TIMINGS.move.standard, holdMs: TIMINGS.hold.transition });
 
     if (isDryRun) {
@@ -2173,7 +2041,6 @@ async function main() {
         if (!launch?.ok) throw new Error('CLI 隐私启动失败，未回退到普通窗口');
       }
 
-      // 4. 等待本次启动的 CLI 终端窗口实际出现并完成启动 (同时监测新增窗口句柄与 probeFile 就绪)
       console.log('   ⏳ 等待本次启动的 CLI 终端窗口实际出现并完成初始化...');
       let termInfo = null;
       const waitStart = Date.now();
@@ -2190,7 +2057,6 @@ async function main() {
             closeX: Number(parts[6]),
             closeY: Number(parts[7])
           };
-          // 进一步等待 runner 脚本写入工作目录探针并加载 agy 界面
           const probeUpdated = fs.existsSync(probeFile) && fs.statSync(probeFile).mtimeMs > beforeProbeMtime;
           if (probeUpdated || Date.now() - waitStart > 1800) {
             break;
@@ -2201,7 +2067,6 @@ async function main() {
 
       if (termInfo) {
         writeLog(`检测到本次启动的 CLI 终端窗口: HWND=${termInfo.hwnd}, 关闭按钮物理坐标=(${termInfo.closeX}, ${termInfo.closeY})`);
-        // 工作目录探针只代表 runner 已启动，不能据此认定登录成功.
         console.log('   ⏳ 等待 CLI 登录完成画面（最长 90 秒）...');
         const loginStart = Date.now();
         let readySince = 0;
@@ -2227,13 +2092,11 @@ async function main() {
         if (privacyMode) writeLog('CLI 隐私检查通过: 真实账号未出现在终端可读画面');
         await sleep(TIMINGS.hold.cliReady);
 
-        // 5. 鼠标平滑移动到该终端窗口右上角的关闭按钮，真实点击关闭
         console.log('   🎯 鼠标移动到 CLI 终端窗口关闭按钮并真实点击关闭...');
         await mouse.move(termInfo.closeX, termInfo.closeY, TIMINGS.move.calm);
         await sleep(80);
         await mouse.click();
 
-        // 验证该终端窗口是否已关闭
         const closedQuickly = await waitForCondition(async () => {
           const st = await mouse.checkWindowAlive(termInfo.hwnd);
           return st === 'CLOSED';
@@ -2249,15 +2112,12 @@ async function main() {
       }
     }
 
-    // 6. 画面和焦点平滑回到 Antigravity 主窗口
     await mouse.focusTarget();
     await callCdp('Page.bringToFront');
     await sleep(200);
 
-    // 7. 恢复开头的面板状态、滚动位置和构图，插件顶栏入口保持清晰可见
     await resetPanelsClean();
 
-    // 8. 鼠标停在不遮挡内容的安全位置 (顶栏下方右侧空白区)，全景保留约 2 秒后结束
     const endVp = await evaluate(`({ innerWidth: window.innerWidth, innerHeight: window.innerHeight })`);
     const safeEndPt = mapCssToPhysical(Math.round((endVp?.innerWidth || vpInit.innerWidth) * 0.72), 88);
     await mouse.move(safeEndPt.x, safeEndPt.y, TIMINGS.move.calm);

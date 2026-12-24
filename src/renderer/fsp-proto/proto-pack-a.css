@@ -1,13 +1,4 @@
-/* ============================================================================
- * Antigravity Context Viewer · 完整面板原装样机样式包 A 组 (proto-pack-a.css)
- * 职责：
- *   1. 定义深碳 / 浅白双主题中性墨色设计令牌，100% 清除紫系强调色与突兀绿框
- *   2. 统一覆写 #fsp-root / #fsp-pbar / #fsp-custpop (#fsp-cpop) 顶栏、胶囊、复选框、比例按钮与搜索框
- *   3. 1:1 作用域化提取 01 会话总览 / 02 请求明细 / 03 上下文趋势定稿样机原装 CSS
- * 约束：零紫色 / 零粗体 (仅 400/450/500) / table td 恒定 11px / 无衬线 Google Sans Flex
- * ============================================================================ */
 
-/* ---------- 1. 全局双主题设计令牌（默认深碳） ---------- */
 #fsp-root,
 .fsp-root,
 #fsp-pbar,
@@ -23,7 +14,6 @@
   --fsp-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   --fsp-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* 深碳底座（默认深色，自动接入 #350 统一宿主中性表面令牌；stock 下回退原装深碳） */
   --fsp-canvas: var(--ag-custom-panel-bg, var(--ag-host-theme-bg, var(--ag-host-chat-bg, #0C0D10)));
   --fsp-chrome: var(--ag-panel-inset, #111215);
   --fsp-card: var(--ag-panel-card, #151517);
@@ -44,7 +34,6 @@
   --fsp-spark: #80828B;
   --fsp-sh: 0 12px 32px rgba(0, 0, 0, 0.45);
 
-  /* 构成 8 色 + 四阶段转折色 + 耗时三段色（数据用颜色说话，交互只用墨色） */
   --fsp-c-msg: #338CED;
   --fsp-c-user: #5CA6F8;
   --fsp-c-skill: #ACACB4;
@@ -66,7 +55,6 @@
   --fsp-d-out: #338CED;
   --fsp-d-tool: #E76624;
 
-  /* 彻底切断旧 --fsp-ui-accent 对宿主默认强调色变量的紫色继承 */
   --fsp-ui-accent: var(--fsp-t1);
   --fsp-bg: var(--fsp-canvas);
   --fsp-chrome-bg: var(--fsp-chrome);
@@ -100,7 +88,6 @@
   --fsp-raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #1D1D21));
 }
 
-/* ---------- 浅白双主题（兼容 Shadow DOM :host 与普通 DOM .th-light / [data-theme="light"]） ---------- */
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-root,
 :host([data-panel-tone="light"]) #fsp-root,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-root,
@@ -187,7 +174,6 @@
   --fsp-raise: var(--ag-panel-popover-bg, var(--ag-panel-elevated, #FFFFFF));
 }
 
-/* ---------- 2. #fsp-root 基础字体与卡片外框覆写（零紫色、零粗体、11px 表格） ---------- */
 #fsp-root,
 .fsp-root {
   background: var(--fsp-canvas);
@@ -240,7 +226,6 @@
   background: var(--fsp-ink);
 }
 
-/* 焦点环统一中性墨色（绝不继承宿主紫色） */
 #fsp-root :focus-visible,
 #fsp-pbar :focus-visible,
 #fsp-custpop :focus-visible,
@@ -258,7 +243,6 @@
   box-shadow: none;
 }
 
-/* ---------- 3. #fsp-pbar 顶栏预设胶囊 + 快捷「+」新增预设控件（100% 中性墨色） ---------- */
 #fsp-pbar,
 .fsp-pbar {
   background: var(--fsp-chrome);
@@ -340,7 +324,6 @@
   background: var(--fsp-sel);
 }
 
-/* 预设栏快捷「+」按钮与原地展开紧凑输入框 */
 #fsp-pbar .fsp-padd-wrap,
 .fsp-pbar .fsp-padd-wrap {
   display: inline-flex;
@@ -446,7 +429,6 @@
   color: var(--fsp-t1);
 }
 
-/* 顶栏右侧配置按钮、工具按钮（完全去紫、去绿） */
 #fsp-pbar .fsp-cbtn,
 #fsp-pbar .fsp-gbtn,
 .fsp-pbar .fsp-cbtn,
@@ -492,7 +474,6 @@
   background: var(--fsp-card);
 }
 
-/* 搜索框与过滤条（去紫去蓝边框，改中性墨色） */
 #fsp-root .fsp-fb {
   background: var(--fsp-chrome);
 }
@@ -570,7 +551,6 @@
   color: var(--fsp-card);
 }
 
-/* ---------- 4. #fsp-custpop / #fsp-cpop 面板卡片配置弹窗（彻底消除紫色复选框、紫色比例按钮、突兀绿框） ---------- */
 #fsp-custpop,
 #fsp-cpop,
 .fsp-custpop {
@@ -734,7 +714,6 @@
   color: var(--fsp-t1);
 }
 
-/* 0 卡全不选时的优雅空态引导卡 */
 .fsp-empty-board {
   width: min(460px, calc(100% - 24px));
   margin: 48px auto;
@@ -797,7 +776,6 @@
   font-weight: 450;
 }
 
-/* ---------- 5. 共享 1:1 跟随浮卡 (#fsp-proto-tip) ---------- */
 #fsp-proto-tip,
 .fsp-proto-tip {
   position: fixed;
@@ -854,9 +832,6 @@
 #fsp-proto-tip .tg.q { color: var(--fsp-t2); background: none; box-shadow: inset 0 0 0 1px var(--fsp-line-2); }
 #fsp-proto-tip .tp-d { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--fsp-line); color: var(--fsp-t3); font-size: 10.5px; line-height: 1.5; text-wrap: pretty; }
 
-/* ============================================================================
- * 6. 三张卡片统一宿主桥接与原装令牌别名（保证 Canvas getComputedStyle 1:1 同源）
- * ============================================================================ */
 #fsp-card-overview-kpi,
 #fsp-card-request-cost,
 #fsp-card-trend-pulse {
@@ -941,9 +916,6 @@
 @keyframes fspProtoHb { 50% { opacity: 0.25; } }
 @keyframes fspProtoTick { 50% { opacity: 0.55; } }
 
-/* ============================================================================
- * 7. 卡片 01 会话总览 (#fsp-card-overview-kpi) 原装 1:1 作用域样式
- * ============================================================================ */
 #fsp-card-overview-kpi .card {
   position: relative;
   width: 100%;
@@ -968,7 +940,6 @@
 }
 #fsp-card-overview-kpi .card.swap { animation: fspProtoSwap 200ms var(--ease); }
 
-/* 顶栏 */
 #fsp-card-overview-kpi .hd { display: flex; align-items: center; gap: 8px; height: var(--hdh, 32px); padding: 0 6px 0 12px; flex: none; min-width: 0; }
 #fsp-card-overview-kpi .st { display: flex; align-items: center; gap: 6px; font-size: 11.5px; white-space: nowrap; color: var(--t1); }
 #fsp-card-overview-kpi .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
@@ -993,7 +964,6 @@
 #fsp-card-overview-kpi .ib:active { transform: scale(0.94); }
 #fsp-card-overview-kpi .ib svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-/* 双轨上下文条 + 可选三道同色系连续进度条 + 一格一格步进格子条 */
 #fsp-card-overview-kpi .wb { padding: 0 12px 6px; flex: none; }
 #fsp-card-overview-kpi .card.t-L .wb,
 #fsp-card-overview-kpi .card.t-XL .wb,
@@ -1012,7 +982,6 @@
 #fsp-card-overview-kpi .wb-z { position: absolute; left: 97%; right: 0; top: 50%; height: var(--wbh, 7px); transform: translateY(-50%); border-radius: 0 99px 99px 0; background: color-mix(in srgb, var(--bad) 26%, transparent); pointer-events: none; }
 #fsp-card-overview-kpi .wb-th { position: absolute; left: 97%; top: 0; bottom: 0; width: 1.5px; margin-left: -0.75px; border-radius: 1px; background: var(--t2); pointer-events: none; }
 
-/* 3 道同色系连续进度条（启用 compactTripleBars 时展示） */
 #fsp-card-overview-kpi .wb-tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 #fsp-card-overview-kpi .wb-tri-item { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 10px; color: var(--t3); font-variant-numeric: tabular-nums; }
 #fsp-card-overview-kpi .wb-tri-track { flex: 1 1 0; min-width: 24px; height: 4px; border-radius: 99px; background: var(--track); overflow: hidden; }
@@ -1023,7 +992,6 @@
 #fsp-card-overview-kpi .sgd canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #fsp-card-overview-kpi .sgd-head { position: absolute; left: 0; top: 0; width: 0; height: 0; border: 1px solid var(--t1); border-radius: 2px; pointer-events: none; animation: fspProtoHb 1.6s ease-in-out infinite; display: none; }
 
-/* 构成图例 */
 #fsp-card-overview-kpi .lg { display: flex; flex-wrap: wrap; gap: 2px 2px; padding: 0 6px 6px; flex: none; }
 #fsp-card-overview-kpi .lg button { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 10.5px; color: var(--t2); white-space: nowrap; transition: opacity 180ms var(--ease), transform 140ms var(--ease); }
 #fsp-card-overview-kpi .lg button i { width: 7px; height: 7px; border-radius: 2px; background: var(--c); }
@@ -1033,7 +1001,6 @@
 #fsp-card-overview-kpi .lg button.on { background: var(--sel); color: var(--t1); }
 #fsp-card-overview-kpi .fil .lg button:not(.on) { opacity: 0.45; }
 
-/* 发丝线 12 格指标网格 + 4 阶段平滑折线 canvas.fsp-kbg */
 #fsp-card-overview-kpi .gr { flex: 1 1 auto; min-height: 0; display: grid; gap: 1px; background: var(--line); border-top: 1px solid var(--line); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
 #fsp-card-overview-kpi .cell { position: relative; background: var(--card); container-type: size; cursor: pointer; min-width: 0; min-height: 0; transition: background-color 150ms ease; }
 @media (hover: hover) { #fsp-card-overview-kpi .cell:hover { background: color-mix(in srgb, var(--card), var(--t1) 2.6%); } }
@@ -1075,7 +1042,6 @@
 @container (max-width: 100px) { #fsp-card-overview-kpi .cs { display: none; } }
 @container (max-height: 84px) { #fsp-card-overview-kpi .ck { margin: 3px 0 2px; } }
 
-/* 档位节奏 */
 #fsp-card-overview-kpi .fsp-proto-card-01 { height: 100%; max-height: 100%; overflow: hidden; padding-bottom: 6px; box-sizing: border-box; }
 #fsp-card-overview-kpi .t-C { --hdh: 24px; --vs: 14px; --cp: 3px 7px 3px; --sgh: 8px; }
 #fsp-card-overview-kpi .t-C .gr { flex: 1 1 0; min-height: 0; }
@@ -1100,7 +1066,6 @@
 #fsp-card-overview-kpi .t-FS .gr { flex: 0 0 150px; }
 #fsp-card-overview-kpi .t-XL .v small { font-size: 0.5em; }
 
-/* 近期轮次胶囊 (XL) */
 #fsp-card-overview-kpi .pc { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); overflow: hidden; }
 #fsp-card-overview-kpi .pc > span { color: var(--t3); font-size: 10.5px; margin-right: 2px; white-space: nowrap; }
 #fsp-card-overview-kpi .pc > em { margin-left: auto; font-style: normal; color: var(--t3); font-size: 10.5px; white-space: nowrap; }
@@ -1112,7 +1077,6 @@
 #fsp-card-overview-kpi .chip.on small { color: var(--card); opacity: 0.72; }
 #fsp-card-overview-kpi .chip i { width: 4px; height: 4px; border-radius: 50%; background: var(--warn); }
 
-/* 全屏双栏审计表 (FS) */
 #fsp-card-overview-kpi .tb2 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1.12fr 1fr; gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
 #fsp-card-overview-kpi .tp { background: var(--card); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #fsp-card-overview-kpi .tph { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px 7px; font-size: 11.5px; color: var(--t1); white-space: nowrap; }
@@ -1141,7 +1105,6 @@
 #fsp-card-overview-kpi .bi { display: inline-block; height: 4px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 7px; opacity: 0.85; }
 #fsp-card-overview-kpi .tmsg { padding: 18px 12px; color: var(--t3); font-size: 11px; text-wrap: pretty; }
 
-/* 折叠摘要条 (XS) */
 #fsp-card-overview-kpi .card.t-XS { flex-direction: row; align-items: center; gap: 9px; padding: 0 6px 0 13px; }
 #fsp-card-overview-kpi .xs-m { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--t3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #fsp-card-overview-kpi .xs-m b { font-weight: 450; color: var(--t1); font-size: 12px; }
@@ -1150,9 +1113,6 @@
 #fsp-card-overview-kpi .xs-sep { width: 1px; height: 14px; background: var(--line-2); flex: none; }
 #fsp-card-overview-kpi .empty-hint { color: var(--t3); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ============================================================================
- * 8. 卡片 02 请求明细 (#fsp-card-request-cost) 原装 1:1 作用域样式
- * ============================================================================ */
 #fsp-card-request-cost .card {
   position: relative;
   width: 100%;
@@ -1177,7 +1137,6 @@
 }
 #fsp-card-request-cost .card.swap { animation: fspProtoSwap 200ms var(--ease); }
 
-/* 顶栏与快捷筛选胶囊 */
 #fsp-card-request-cost .hd { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; flex: none; min-width: 0; overflow: hidden; }
 #fsp-card-request-cost .hd > * { flex: none; }
 #fsp-card-request-cost .st { display: flex; align-items: center; gap: 6px; font-size: 11.5px; white-space: nowrap; color: var(--t1); }
@@ -1208,13 +1167,11 @@
 #fsp-card-request-cost .t-M .chips:has(.lk) .chip { padding-inline: 3px; gap: 2px; }
 #fsp-card-request-cost .lk em { font-style: normal; color: var(--t3); width: 14px; text-align: center; }
 
-/* 双向镜像请求脉冲画布 */
 #fsp-card-request-cost .rp-w { position: relative; flex: none; border-bottom: 1px solid var(--line); margin-top: 1px; }
 #fsp-card-request-cost .rp-w canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #fsp-card-request-cost .rp-tag { position: absolute; right: 8px; top: 3px; display: inline-flex; align-items: center; gap: 5px; height: 17px; padding: 0 6px; border-radius: 5px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--t2); font-size: 10px; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 #fsp-card-request-cost .rp-tag b { font-weight: 450; color: var(--t1); }
 
-/* 请求台账表格（table td 恒定 11px + 整数行收边） */
 #fsp-card-request-cost .tb { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; position: relative; }
 #fsp-card-request-cost table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 #fsp-card-request-cost th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 24px; padding: 0 5px; font-weight: 400; font-size: 10.5px; color: var(--t3); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
@@ -1258,7 +1215,6 @@
 #fsp-card-request-cost tr.none td { text-align: center; color: var(--t3); font-size: 11px; height: 30px; }
 #fsp-card-request-cost tr.none button { color: var(--t1); text-decoration: underline; text-underline-offset: 2px; }
 
-/* 单次请求内联解剖详情 */
 #fsp-card-request-cost tr.dx td { padding: 0; height: auto; text-align: left; white-space: normal; background: color-mix(in srgb, var(--sel) 70%, transparent); border-bottom: 1px solid var(--line-2); box-shadow: inset 2px 0 0 var(--ink); }
 #fsp-card-request-cost .dx-in { padding: 8px 10px 10px 12px; display: flex; flex-direction: column; gap: 8px; animation: fspProtoSwap 200ms var(--ease); }
 #fsp-card-request-cost .dx-h { display: flex; align-items: center; gap: 8px; min-width: 0; height: 22px; font-size: 11px; color: var(--t2); white-space: nowrap; overflow: hidden; }
@@ -1292,7 +1248,6 @@
 #fsp-card-request-cost .dx-in.cp .dx-v b { font-size: 13px; }
 #fsp-card-request-cost .t-C .dx-in { contain: inline-size; }
 
-/* 底部实时汇总脚注 + 空会话引导 + XS 摘要条 */
 #fsp-card-request-cost .sumfoot { flex: none; height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-top: 1px solid var(--line-2); font-size: 10.5px; color: var(--t3); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
 #fsp-card-request-cost .sumfoot > span { flex: none; }
 #fsp-card-request-cost .sumfoot b { font-weight: 450; color: var(--t1); }
@@ -1312,9 +1267,6 @@
 #fsp-card-request-cost .xs-m b { font-weight: 450; color: var(--t1); }
 #fsp-card-request-cost .xs-sep { width: 1px; height: 14px; background: var(--line-2); }
 
-/* ============================================================================
- * 9. 卡片 03 上下文趋势 (#fsp-card-trend-pulse) 原装 1:1 作用域样式
- * ============================================================================ */
 #fsp-card-trend-pulse .card {
   position: relative;
   width: 100%;
@@ -1339,7 +1291,6 @@
 }
 #fsp-card-trend-pulse .card.swap { animation: fspProtoSwap 200ms var(--ease); }
 
-/* 顶栏与视图模式胶囊 */
 #fsp-card-trend-pulse .hd { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; flex: none; min-width: 0; overflow: hidden; }
 #fsp-card-trend-pulse .hd > * { flex: none; }
 #fsp-card-trend-pulse .st { display: flex; align-items: center; gap: 6px; font-size: 11.5px; white-space: nowrap; color: var(--t1); }
@@ -1369,7 +1320,6 @@
 #fsp-card-trend-pulse .lk em { font-style: normal; color: var(--t3); width: 14px; text-align: center; }
 #fsp-card-trend-pulse .t-C .hd:has(.lk) { gap: 6px; }
 
-/* 构成图例筛选条（点击切换单维纯色柱 + 自适应重拉纵轴） */
 #fsp-card-trend-pulse .lg { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; padding: 0 8px 4px 8px; min-width: 0; }
 #fsp-card-trend-pulse .lgi { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 99px; font-size: 10.5px; color: var(--t2); white-space: nowrap; font-variant-numeric: tabular-nums; transition: transform 140ms var(--ease), opacity 140ms var(--ease); }
 #fsp-card-trend-pulse .lgi i { width: 7px; height: 7px; border-radius: 2px; background: var(--c); flex: none; }
@@ -1380,7 +1330,6 @@
 #fsp-card-trend-pulse .lgi[aria-pressed="true"] b { color: var(--t2); }
 #fsp-card-trend-pulse .lg.lock .lgi[aria-pressed="false"] { opacity: 0.5; }
 
-/* 三轨趋势画布 (canvas[data-fsp-v="ctxbars"]) */
 #fsp-card-trend-pulse .tr-w { position: relative; flex: 1 1 0; min-height: 0; border-top: 1px solid var(--line); }
 #fsp-card-trend-pulse .tr-w.fix { flex: none; }
 #fsp-card-trend-pulse .tr-w canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -1400,7 +1349,6 @@
 @media (hover: hover) { #fsp-card-trend-pulse .emp-o button:hover { background: var(--hover); } }
 #fsp-card-trend-pulse .emp-o button:active { transform: scale(0.97); }
 
-/* 宽屏 / 全屏双栏拆解台账 (table td 恒定 11px) */
 #fsp-card-trend-pulse .ldg { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); border-top: 1px solid var(--line-2); }
 #fsp-card-trend-pulse .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #fsp-card-trend-pulse .pane + .pane { border-left: 1px solid var(--line); }
@@ -1447,7 +1395,6 @@
 #fsp-card-trend-pulse .tg { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; color: var(--c); background: color-mix(in srgb, var(--c) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 36%, transparent); vertical-align: middle; white-space: nowrap; }
 #fsp-card-trend-pulse .tg.q { color: var(--t2); background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
 
-/* 折叠摘要条 (XS) */
 #fsp-card-trend-pulse .card.t-XS { flex-direction: row; align-items: center; gap: 9px; padding: 0 6px 0 13px; overflow: hidden; }
 #fsp-card-trend-pulse .card.t-XS > * { flex: none; }
 #fsp-card-trend-pulse .xs-sp { display: flex; align-items: flex-end; gap: 1px; height: 16px; width: 56px; }

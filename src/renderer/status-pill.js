@@ -1,6 +1,3 @@
-// =========================================================================
-// 模块: 每会话状态胶囊 (Expressive Status Pill · 9态动效 + 顶层选单 + 一键安全归档)
-// =========================================================================
 const AGStatusPill = (function () {
   'use strict';
 
@@ -271,7 +268,6 @@ const AGStatusPill = (function () {
     `;
   }
 
-  // 与参考样式完全一致的状态配色与圆环表情动效（遵循 7B 禁用紫色字面量规范）
   const SHARED_STATUS_TOKEN_CSS = `
     .ag-status-pill-scope {
       --ag-status-pill-bg: var(--ag-panel-surface, var(--ag-host-surface, #1e1e22));
@@ -458,8 +454,6 @@ const AGStatusPill = (function () {
 
   const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
 
-  /* 状态图标动效门控：非活跃态（draft/todo/in_review/completed/shipped/paused）常态严禁 infinite 空转，
-     仅在悬停/聚焦或状态切换形变时单次播放；仅真实运行态 in_progress 保留旋转并在隐藏或空闲休眠时彻底停帧 (#515) */
   const SHARED_STATUS_ANIMATION_CSS = `
     .ag-status-pill-scope[data-animated="true"][data-status="draft"]:hover .ag-status-pill-ring-dashed,
     .ag-status-pill-scope[data-animated="true"][data-status="draft"]:focus-visible .ag-status-pill-ring-dashed,
@@ -1049,7 +1043,6 @@ const AGStatusPill = (function () {
       } else if (rootBox.style?.getPropertyValue?.('--ag-status-pill-accent')) {
         rootBox.style?.removeProperty?.('--ag-status-pill-accent');
       }
-      // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
       const animStr = motionAllowed ? 'true' : 'false';
       if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
       const pillTitleNow = clean === 'none' ? (copy.pillTitleNone || copy.pillTitle) : copy.pillTitle;
@@ -1081,7 +1074,6 @@ const AGStatusPill = (function () {
         }
       }
       if (menuOpen) {
-        // 避免无意义重建 menuCard.innerHTML 导致快速频闪与 hover 丢帧：语言一致时仅原地同步选中态与主题
         if (menuRenderedLang === currentLangKey && menuOptionEls.length === STATUS_ORDER.length) {
           patchMenuSelectionAndTheme();
         } else {
@@ -1392,7 +1384,6 @@ const AGStatusPill = (function () {
       return selectStatus(next, source);
     }
 
-    // 单击主区直接循环切换到下一个状态，保留流畅变形动效；右键可快捷打开下拉栏
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation?.();
       cycleNextStatus('click', 1);
@@ -1415,7 +1406,6 @@ const AGStatusPill = (function () {
         closeMenu({ restoreFocus: true });
       }
     });
-    // 单击右侧下拉箭头展开/收起全部 9 态与归档菜单
     caretBtn.addEventListener('click', (ev) => {
       ev.stopPropagation?.();
       if (menuOpen) closeMenu({ restoreFocus: false });
@@ -1576,7 +1566,6 @@ const AGStatusPill = (function () {
       );
       mountObserver = new win.MutationObserver((records) => {
         if (disposed || !Array.isArray(records) || records.length === 0) return;
-        // O(1) 快速短路：只要胶囊宿主仍在容器内且无结构性移除/新增非文本节点，跳过流式 token 噪声
         let needsCheck = !hostEl.isConnected;
         if (!needsCheck) {
           for (let i = 0; i < records.length; i++) {

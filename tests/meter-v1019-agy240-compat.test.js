@@ -69,7 +69,6 @@ test('Windows URL 打开器首选 rundll32.exe 且 100% 保留 OAuth 多参数 &
   assert.ok(calls[0].args[1].includes('&access_type=offline&'));
   assert.ok(calls[0].args[1].includes('&state=abc123def456'));
 
-  // rundll32 异常时自动回退 PowerShell 环境变量传参，同样零截断
   const fallbackCalls = [];
   const failingRundllSpawn = (cmd, args, opts) => {
     fallbackCalls.push({ cmd, args, opts });
@@ -91,7 +90,6 @@ test('Windows URL 打开器首选 rundll32.exe 且 100% 保留 OAuth 多参数 &
   assert.equal(fallbackCalls[1].opts.env.AG_OPEN_URL, oauthUrl);
   assert.ok(fallbackCalls[1].args.includes('Start-Process -FilePath $env:AG_OPEN_URL'));
 
-  // 非法协议与控制字符注入一律拒绝
   assert.equal(openExternalUrlWithOsFallback('javascript:alert(1)', { platform: 'win32', electronShell: null, spawn: fakeSpawn }), false);
   assert.equal(openExternalUrlWithOsFallback('https://accounts.google.com/o/oauth2/auth\r\n&calc.exe', { platform: 'win32', electronShell: null, spawn: fakeSpawn }), false);
 });
@@ -162,7 +160,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 准备 2.40.0 Standalone Hub 初始态：存在 app_storage.json、-unified-session flag 和 antigravity-unified 槽位中的账号 A（无 state.vscdb）
     const appStoragePath = path.join(appDataDir, 'Antigravity', 'app_storage.json');
     const initialAppStorage = {
       'agy.onboarding.lastLoginUsername': 'alpha@example.com',
@@ -202,7 +199,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
       getHostUserStatus: async () => ({ email: activeHostEmail, name: activeHostEmail.split('@')[0] })
     });
 
-    // 1. 导入当前 2.40.0 Unified 账号 A，应自动识别为 unified 槽位
     const impA = await mgr.importFromCurrentClient();
     assert.equal(impA.ok, true);
     assert.equal(impA.account.email, 'alpha@example.com');
@@ -210,7 +206,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(impA.account.oauthClientKey, 'antigravity_enterprise');
     assert.equal(inferOAuthSlot({ oauthClientKey: impA.account.oauthClientKey }), 'unified');
 
-    // 2. 通过快照 + 切换 Classic 账号 B，再验证原子回滚能 100% 恢复 Unified 槽位、flag 与 app_storage.json
     const snapBefore = credStore.captureSnapshot();
     assert.equal(snapBefore.unifiedSessionActive, true);
     assert.equal(snapBefore.winCredUnified.id_token_email, 'alpha@example.com');
@@ -238,7 +233,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(syncedAppStorage['agy.theme'], 'dark');
     assert.equal(syncedAppStorage['unrelated.flag'], 42);
 
-    // 原子回滚恢复
     const rbRes = credStore.restoreSnapshot(snapBefore);
     assert.equal(rbRes.ok, true);
     assert.equal(fs.existsSync(unifiedFlagPath), true, '回滚必须恢复 -unified-session 标志文件');
@@ -246,7 +240,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(winSlots.get('antigravity-unified')?.id_token_email, 'alpha@example.com');
     assert.equal(JSON.parse(fs.readFileSync(appStoragePath, 'utf8'))['agy.onboarding.lastLoginUsername'], 'alpha@example.com');
 
-    // 3. 在账号库加入 Classic 账号 B，执行完整 A(Unified) -> B(Classic) -> A(Unified) 切号全链路
     const impB = mgr.importFromCockpitBackupJson({
       schema: 'cockpit-tools.data-transfer',
       accounts: {
@@ -280,7 +273,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'unified'), false, 'Classic 槽位不应附加 unified 字段');
     assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'writer_id'), false, 'Classic 槽位不应附加 writer_id 字段');
 
-    // 模拟 2.40.0 客户端重启并切换至 B（新 PID + GetUserStatus 返回 beta）
     currentHostPid = 41002;
     activeHostEmail = 'beta@example.com';
     fakeNowMs += 5000;
@@ -290,7 +282,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(ovB.activeAccountEmail, 'beta@example.com');
     assert.equal(ovB.accounts.some(a => a.pendingRestartTarget), false);
 
-    // 再切回 Unified 账号 A
     const swToA = await mgr.switchActiveAccount('alpha@example.com', {
       skipTokenRefresh: true,
       requiresClientRestart: true,
@@ -307,7 +298,6 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(writtenUnifiedA?.writer_id, initialWriterId, '从原生 Unified 凭据导入的合法 writer_id 应在切回时保留');
     assert.equal(winSlots.has('antigravity'), false);
 
-    // 4. 模拟客户端已更换全新 hostPid 重启完毕，但仍回报 beta（非目标 alpha），验证 getOverviewState 与 detectCurrentActiveAccount 自动收敛清除待重启，不再永久卡死
     currentHostPid = 41003;
     activeHostEmail = 'beta@example.com';
     fakeNowMs += 25000;

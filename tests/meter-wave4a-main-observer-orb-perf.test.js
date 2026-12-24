@@ -402,7 +402,6 @@ test('W4-A 1: 悬浮球拖拽 rAF 合并、GPU 合成层 translate3d 跟手移�
   ctrl.attach(orb);
   orb.resetWriteStats();
 
-  // 按下开始拖拽，同一帧内高频派发 12 次 pointermove
   orb.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 620, clientY: 420, timeStamp: 100 });
   const leftWritesAfterDown = orb.writeStats.styleLeft;
   const topWritesAfterDown = orb.writeStats.styleTop;
@@ -417,11 +416,9 @@ test('W4-A 1: 悬浮球拖拽 rAF 合并、GPU 合成层 translate3d 跟手移�
     });
   }
 
-  // 12 次高频移动只排队 1 个 rAF，尚未刷帧前零 transform 写入
   assert.equal(rafQueue.size, 1, '同帧内多次 pointermove 必须合并为单个 rAF');
   assert.equal(orb.writeStats.styleTransform, 0, 'rAF 未执行前不应同步改写 DOM transform');
 
-  // 执行单帧刷新 -> 仅写入 1 次 GPU 合成层 translate3d，不触碰 left/top（零 Layout 回流）
   const ran = flushRaf();
   assert.equal(ran, 1);
   assert.equal(orb.writeStats.styleLeft, leftWritesAfterDown, '拖拽跟手期间不得修改 style.left 触发回流');
@@ -433,7 +430,6 @@ test('W4-A 1: 悬浮球拖拽 rAF 合并、GPU 合成层 translate3d 跟手移�
   assert.equal(ctrl.getState().metrics.pointerMoveEvents, 12);
   assert.equal(ctrl.getState().metrics.dragFrameFlushes, 1);
 
-  // 未等 rAF 执行就平稳松手（慢速微调 +20px / 90ms，不触发高速轻拂） -> 终帧立即合入零丢失
   win.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 520, clientY: 380, timeStamp: 202 });
   assert.equal(rafQueue.size, 1);
   win.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 520, clientY: 380, timeStamp: 210 });
@@ -446,16 +442,14 @@ test('W4-A 1: 悬浮球拖拽 rAF 合并、GPU 合成层 translate3d 跟手移�
 });
 
 test('W4-A 2: 极小视口四边防出界夹紧与窗口缩放 rAF 重定位', () => {
-  const orbSize = AGOrbPositioning.ORB_SIZE_PX; // 46
+  const orbSize = AGOrbPositioning.ORB_SIZE_PX;
 
-  // 1. 常规视口保持向后兼容安全边距 (left/right/bottom=12, top=48)
   const normalBounds = AGOrbPositioning.computeSafeOrbBounds(1280, 800, orbSize);
   assert.equal(normalBounds.minX, 12);
   assert.equal(normalBounds.maxX, 1280 - orbSize - 12);
   assert.equal(normalBounds.minY, 48);
   assert.equal(normalBounds.maxY, 800 - orbSize - 12);
 
-  // 2. 多种极小视口（含小于常规边距和、接近或小于球体本身尺寸）严格四边不越界
   const tinyCases = [
     { vw: 320, vh: 88 },
     { vw: 120, vh: 80 },
@@ -486,7 +480,6 @@ test('W4-A 2: 极小视口四边防出界夹紧与窗口缩放 rAF 重定位', (
     }
   }
 
-  // 3. 控制器窗口缩放到极小视口 -> rAF 合并重定位夹紧；隐藏态跳过 resize
   const { doc, win, rafQueue, flushRaf, setViewport } = createInstrumentableMockDom({ width: 1280, height: 800 });
   const orb = doc.createElement('button');
   doc.body.appendChild(orb);
@@ -497,13 +490,11 @@ test('W4-A 2: 极小视口四边防出界夹紧与窗口缩放 rAF 重定位', (
   });
   ctrl.attach(orb);
 
-  // 隐藏态不调度 resize 重定位
   doc.visibilityState = 'hidden';
   setViewport(100, 72);
   win.dispatchEvent({ type: 'resize' });
   assert.equal(rafQueue.size, 0, 'document.visibilityState === hidden 时 resize 不应调度重排');
 
-  // 恢复可见后连续触发 4 次 resize -> 单帧 rAF 合并并四边夹紧至 100x72 内
   doc.visibilityState = 'visible';
   for (let i = 0; i < 4; i += 1) win.dispatchEvent({ type: 'resize' });
   assert.equal(rafQueue.size, 1, '连续 resize 必须合并为单个 rAF');
@@ -516,7 +507,6 @@ test('W4-A 2: 极小视口四边防出界夹紧与窗口缩放 rAF 重定位', (
 });
 
 test('W4-A 3: 松手靠边吸附弹性曲线与 prefers-reduced-motion: reduce 直切降级', () => {
-  // 1. 常规动效模式：靠近左边磁吸区松手触发弹性吸附动画
   const env1 = createInstrumentableMockDom({ width: 1280, height: 800, reducedMotion: false });
   const orb1 = env1.doc.createElement('button');
   orb1.setRect({ left: 300, top: 300, width: 46, height: 46 });
@@ -544,7 +534,6 @@ test('W4-A 3: 松手靠边吸附弹性曲线与 prefers-reduced-motion: reduce �
   assert.ok(orb1.style.transition.includes(AGOrbPositioning.SPRING_EASING), '吸附过渡必须使用弹性曲线');
   assert.match(orb1.style.transform, /^translate3d\(-288px, 0px, 0\)$/);
 
-  // transitionend 结束后提交最终 left/top 并清空临时 transform/willChange
   orb1.dispatchEvent({ type: 'transitionend', propertyName: 'transform' });
   assert.equal(orb1.classList.contains('is-snapping'), false);
   assert.equal(orb1.style.left, '12px');
@@ -552,7 +541,6 @@ test('W4-A 3: 松手靠边吸附弹性曲线与 prefers-reduced-motion: reduce �
   assert.equal(orb1.style.willChange, '');
   ctrl1.destroy();
 
-  // 2. prefers-reduced-motion: reduce 模式：同款吸附零过渡动画直切落地
   const env2 = createInstrumentableMockDom({ width: 1280, height: 800, reducedMotion: true });
   const orb2 = env2.doc.createElement('button');
   orb2.setRect({ left: 300, top: 300, width: 46, height: 46 });
@@ -607,7 +595,6 @@ test('W4-A 4: 辅助栏切换与原生页签幂等挂载、状态未变零冗余
   const bar = ctrl.mount(container);
   assert.ok(bar);
 
-  // 清零写计数后，连续重复 mount 与同态 sync 10 次 -> 必须严格 0 次 DOM 属性/文本/类名写入
   bar.resetWriteStats();
   for (let i = 0; i < 10; i += 1) {
     const reused = ctrl.mount(container);
@@ -623,7 +610,6 @@ test('W4-A 4: 辅助栏切换与原生页签幂等挂载、状态未变零冗余
   }
   assert.equal(bar.totalDomWrites(), 0, '已挂载且状态未变时必须做到零冗余 DOM 写属性');
 
-  // 真实切换至并排态 -> 产生精准更新；稳态后再次同态 sync -> 再次回归 0 写入
   ctrl.sync({ layoutMode: 'split', mode: 'both', canSwap: true });
   assert.ok(bar.totalDomWrites() > 0, '状态变化时应正常更新属性');
   assert.equal(container.querySelector('#ag-aux-qs-mode-split').getAttribute('aria-selected'), 'true');
@@ -633,7 +619,6 @@ test('W4-A 4: 辅助栏切换与原生页签幂等挂载、状态未变零冗余
   assert.equal(bar.totalDomWrites(), 0, '切换后稳态重复同步同样必须零冗余写属性');
   ctrl.destroy();
 
-  // 原生页签共存控制器同样验证幂等同步零冗余写属性
   const scope = doc.createElement('div');
   scope.setAttribute('data-side-panel-focus-scope', 'true');
   const strip = doc.createElement('div');
@@ -677,7 +662,6 @@ test('W4-A 4: 辅助栏切换与原生页签幂等挂载、状态未变零冗余
   assert.equal(browserView.totalDomWrites(), 0, '已遮罩的宿主视图稳态重复 sync 时必须零冗余写属性');
   nativeCtrl.destroy();
 
-  // 校验微交互与无障碍 CSS（:active / :focus-visible / reduced-motion）
   assert.match(AGAuxQuickSwitch.AUX_QS_CSS, /\.ag-aux-qs-btn:active:not\(:disabled\)/);
   assert.match(AGAuxQuickSwitch.AUX_QS_CSS, /\.ag-aux-qs-btn:focus-visible[\s\S]{0,160}outline:\s*1\.5px solid/);
   assert.match(AGAuxQuickSwitch.AUX_QS_CSS, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
@@ -960,16 +944,13 @@ test('W4-A 5: 主入口 main.js 隐藏态休眠降噪、整数像素未变短路
     const meter = sandbox.__AGContextMeter;
     assert.ok(meter && typeof meter.getObserverSleepStatsForTest === 'function', '主渲染入口必须暴露观察器降噪诊断接口');
 
-    // 找到观察 document.body 的主 ResizeObserver 与主 MutationObserver 集合
     const bodyResizeObsList = resizeObservers.filter((o) => o.targets.has(bodyEl));
     assert.ok(bodyResizeObsList.length >= 1, '必须挂载观察 document.body 的主 ResizeObserver');
     const bodyMutObsList = mutationObservers.filter((o) => o.targets.has(bodyEl));
     assert.ok(bodyMutObsList.length >= 1, '必须挂载观察 document.body 的主 MutationObserver');
 
-    // 清空启动阶段的 rAF
     flushSandboxRaf();
 
-    // 1. 可见态：首帧记录 1280x800，随后亚像素抖动（1280.2x799.8 -> 1280.4x800.1）必须整数像素短路，不排队 rAF
     for (const obs of bodyResizeObsList) obs.trigger([{ target: bodyEl, contentRect: { width: 1280, height: 800 } }]);
     flushSandboxRaf();
     const beforeShortCircuit = meter.getObserverSleepStatsForTest().intBoxShortCircuits;
@@ -980,7 +961,6 @@ test('W4-A 5: 主入口 main.js 隐藏态休眠降噪、整数像素未变短路
     assert.equal(rafQueue.size, 0, '整数像素未变时 ResizeObserver 必须短路不排队 rAF');
     assert.ok(meter.getObserverSleepStatsForTest().intBoxShortCircuits >= beforeShortCircuit + 2);
 
-    // 2. 切入隐藏态：多次 ResizeObserver / MutationObserver / window.resize 均休眠跳过，仅标记脏态
     visibilityState = 'hidden';
     mockDocument.dispatchEvent({ type: 'visibilitychange' });
     flushSandboxRaf();
@@ -990,7 +970,6 @@ test('W4-A 5: 主入口 main.js 隐藏态休眠降噪、整数像素未变短路
     for (const obs of bodyMutObsList) obs.trigger([{ type: 'childList', target: bodyEl, addedNodes: [makeNode('div')], removedNodes: [] }]);
     assert.equal(rafQueue.size, 0, '隐藏态下主入口 ResizeObserver 与 MutationObserver 不得触发视觉几何重算 rAF');
     sandbox.window.dispatchEvent({ type: 'resize' });
-    // 清空外部独立子模块（如 plan-wizard）可能排入的 rAF，仅聚焦主入口 main.js 自身休眠与单帧合并补刷
     const mainResizeRafs = Array.from(rafQueue.values()).filter((fn) => /updateResponsiveLayout|flushHiddenVisualSyncOnce|applyOrbPositionToDom|syncRadialOrbVisibility/.test(String(fn)));
     assert.equal(mainResizeRafs.length, 0, '隐藏态期间 main.js 不得排入任何视觉几何或悬浮球重定位 rAF');
     rafQueue.clear();
@@ -1001,7 +980,6 @@ test('W4-A 5: 主入口 main.js 隐藏态休眠降噪、整数像素未变短路
     assert.equal(hiddenStats.pendingVisualSync.hostDomFlush, true);
     assert.equal(hiddenStats.pendingVisualSync.orbPosition, true);
 
-    // 3. 恢复 visible：通过单个 rAF 合并补刷所有挂起的视觉几何任务并清空脏标记
     visibilityState = 'visible';
     mockDocument.dispatchEvent({ type: 'visibilitychange' });
     assert.equal(rafQueue.size, 1, '恢复可见时必须将全部挂起视觉补刷合并进单个 rAF');
@@ -1013,7 +991,6 @@ test('W4-A 5: 主入口 main.js 隐藏态休眠降噪、整数像素未变短路
     assert.equal(resumedStats.pendingVisualSync.hostDomFlush, false);
     assert.equal(resumedStats.pendingVisualSync.orbPosition, false);
 
-    // 4. prefers-reduced-motion: reduce 兜底：径向菜单打开/关闭直切无过渡延时
     reducedMotion = true;
     assert.equal(meter.getObserverSleepStatsForTest().reducedMotion, true);
     const radialLayer = sandbox.__AGContextMeter && mockDocument.body.children
@@ -1050,7 +1027,6 @@ test('W4-A 6: 全局红线静态审计（零亮紫硬编码、零 font-weight>=6
     assert.equal(/\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|cock\x70it|\u5723\u8bde/i.test(src), false, `${name} 不得包含禁用词`);
   }
 
-  // 检查 main.js 中 extractRadialTopLayerCss 新增合成层样式块与 reduced-motion 兜底
   assert.match(mainSrc, /\.ctx-radial-orb\.is-dragging\s*\{[\s\S]{0,160}will-change:\s*transform/);
   assert.match(mainSrc, /\.ctx-radial-orb\.is-snapping\s*\{[\s\S]{0,160}cubic-bezier\(0\.22,\s*1\.28,\s*0\.36,\s*1\)/);
   assert.match(mainSrc, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]{0,180}\.ctx-radial-orb\.is-snapping/);

@@ -1,19 +1,4 @@
 'use strict';
-/**
- * 主题三态开关 · 真实 Chromium Headless 动效与穿帮专项验收
- *
- * 覆盖（对应任务 4 验收条件）：
- * 1. 矩形底框根因回归：换肤罩层不得再用 `clip-path: path(evenodd, 大矩形 + 矩形扣洞)` 硬边挖矩形洞，
- *    改为内切椭圆 + 羽化的径向渐变软洞遮罩；本测试用真实渲染读取 computed mask-image / clip-path 断言。
- * 2. 卡顿根因回归：滑块位移必须由合成线程的 WAAPI transform 动画驱动，
- *    主线程被同步阻塞 300ms 期间 rAF 计数为 0，但动画 currentTime 与滑块视觉位置继续按时间推进。
- * 3. 连续快速切换（深 → 浅 → 深 → 跟随系统）不抽搐：逐帧采样滑块视觉位置，单帧跳变不得超过总行程的 35%，
- *    结束后无残留：animating / thumbAnim 复位、data-transitioning 移除、罩层移除、粒子画布不透明残留。
- * 4. 宿主容器背景全程透明（胶囊外围不出现任何矩形底色）。
- * 5. prefers-reduced-motion 降级：直接落位，不产生罩层与动画。
- *
- * 需要本机 Chrome / Edge；找不到可执行文件时自动跳过。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -454,7 +439,6 @@ test('主题三态开关：罩层零矩形洞 + 滑块位移走合成线程 + �
     return;
   }
   const { facts } = res;
-  // 宿主容器 / 滑块底盘全程透明（胶襄外围不存在矩形底色）
   assert.equal(facts.hostBackgroundColor, 'rgba(0, 0, 0, 0)', '开关宿主容器背景必须透明');
   assert.equal(facts.wrapBackgroundColor, 'rgba(0, 0, 0, 0)', '.wrap 背景必须透明');
   assert.equal(facts.anchorBackgroundColor, 'rgba(0, 0, 0, 0)', '.anchor 背景必须透明');
@@ -541,7 +525,6 @@ test('主题三态开关：主线程被阻塞时滑块位移仍按时间推进�
   const xAdvance = res.xAfterFrame - res.xBefore;
   const diag = `dur=${res.dur}ms block=${res.blockMs}ms | x ${res.xBefore}→${res.xAfterFrame} | animT ${res.animCurrentTimeBefore}→${res.animCurrentTimeAfterFrame} | timeline ${res.timelineBefore}→${res.timelineAfterBlock} | startTime ${res.startTimeBefore} | pending ${res.pendingBefore} | rAF ${res.rafTicksDuringBlock}`;
   console.log(`[theme-block] ${diag} | final=${JSON.stringify(res.finalState)}`);
-  // 阻塞结束后仅放行 2 帧：若动画仍在运行，时间轴必须一次性追平；若已跨越 DURATION_MS 完成，滑块必须已直接到达终点
   assert.ok(
     (timeAdvance != null && timeAdvance >= res.blockMs - 5) || (res.xAfterFrame >= (res.travelPx || 192) - 2),
     `动画时间轴必须不受主线程阻塞影响：${diag}`
@@ -573,7 +556,6 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
   }
   const frames = res.frames.filter(f => f.thumbX != null);
   assert.ok(frames.length > 60, `采样帧数不足：${frames.length}`);
-  // 动画期间单帧跳变不得超过总行程 35%（旧实现单帧 25→66px = 36% 且中间 0 帧）
   const travel = res.travelPx || 192;
   let maxJump = 0;
   let maxGap = 0;
@@ -586,7 +568,6 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
   assert.ok(maxJump / travel <= 0.35, `单帧滑块跳变过大：${(maxJump / travel * 100).toFixed(1)}% (${maxJump}px)`);
   assert.ok(maxGap <= 165, `存在掉帧空档：最大帧间隔 ${maxGap}ms`);
   console.log(`[theme-rapid] frames=${frames.length} maxJump=${maxJump.toFixed(2)}px (${(maxJump / travel * 100).toFixed(1)}% of ${travel}px) maxGap=${maxGap}ms final=${JSON.stringify(res.facts.stateAfter)}`);
-  // 全程宿主容器透明、无矩形遮罩
   for (const f of frames) assert.equal(f.hostBg !== null, true);
   const facts = res.facts;
   assert.equal(facts.transitioning, false, '结束后不得残留 data-transitioning');
@@ -626,7 +607,6 @@ test('主题三态开关：罩层遮罩形态为径向渐变软洞（无 clip-pa
   assert.ok(!/path\(/.test(String(res.washClipPath)), `罩层不得使用 path() 矩形洞：${res.washClipPath}`);
   assert.match(String(res.washMaskImage), /radial-gradient/, '罩层必须使用径向渐变软洞遮罩');
   assert.ok(!/path\(/.test(String(res.washMaskImage)), '遮罩内不得出现矩形路径');
-  // 宿主真实底色 #181818 推出来的暗色罩层不应是硬编码值之外的东西（这里断言与宿主底色一致或为其压暗结果）
   assert.match(String(res.washBackground), /^rgb\(/);
   assert.ok(res.hostRect.w > 0 && res.hostRect.h > 0);
 });
@@ -658,7 +638,6 @@ test('主题三态开关：6 种客户端×系统组合均与标题栏协调（�
     t.skip('未检测到 Chrome/Edge 可执行文件');
     return;
   }
-  // 模拟 Antigravity 2.37.0 真实 DOM：#titlebar 有背景色，内层按钮行 #menubar-row 为透明背景 rgba(0,0,0,0)
   const html = `<!DOCTYPE html>
 <html lang="zh-CN" data-client-mode="auto">
 <head>
@@ -837,7 +816,6 @@ test('主题三态开关：6 种客户端×系统组合均与标题栏协调（�
       }
     }
 
-    // 在"跟随系统"状态下，把系统从浅色切到深色、再切回浅色，开关须在 1 秒内自动跟着变（无需手动 sync/refresh）
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await cdp.evaluate('window.__tri6.setClientMode("auto")');
     await new Promise(r => setTimeout(r, 120));
@@ -999,7 +977,6 @@ test('7. Issue #179 / v1.1.14: 紧凑三态主题开关真实尺寸(约56x21px)�
       await new Promise(r => setTimeout(r, 80));
     };
 
-    // 三档直点：light -> auto -> dark
     await clickAt(xLight, cy);
     assert.equal(await cdp.evaluate('window.__mode'), 'light', '点击右侧应直达浅色');
     await clickAt(xAuto, cy);
@@ -1007,7 +984,6 @@ test('7. Issue #179 / v1.1.14: 紧凑三态主题开关真实尺寸(约56x21px)�
     await clickAt(xDark, cy);
     assert.equal(await cdp.evaluate('window.__mode'), 'dark', '点击左侧应直达深色');
 
-    // 真实鼠标拖动换算：dark -> light -> auto
     const dragFromTo = async (x0, x1) => {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: cy, button: 'left', clickCount: 1 });
       for (let i = 1; i <= 6; i++) {
@@ -1150,7 +1126,6 @@ test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单�
       return { before, mid, endHold };
     };
 
-    // 1. 点击第 4 槽（stats-group）展开子菜单
     const statsBeforeExpand = await getRect('#ag-v2-mtb-tool-stats-bars');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: statsBeforeExpand.cx, y: statsBeforeExpand.cy, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: statsBeforeExpand.cx, y: statsBeforeExpand.cy, button: 'left', clickCount: 1 });
@@ -1160,14 +1135,12 @@ test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单�
     assert.equal(isOpen, 'true', '第 4 槽必须已展开');
     await cdp.evaluate('window.__actions = [];');
 
-    // 2. 用真实鼠标按住展开后的第 4 槽子项（如 #ag-v2-mtb-tool-usage-home）120ms 再松开
     const subSel = await cdp.evaluate(`(() => {
       const btns = Array.from(window.__mtbShadow.querySelectorAll('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn'));
       const nonFirst = btns[btns.length - 1];
       return nonFirst ? '#' + nonFirst.id : null;
     })()`);
     assert.ok(subSel, '第 4 槽必须包含可点击的展开子项');
-    // 等待子菜单展开过渡到达终态位置，避免软件渲染首帧延迟导致采样落在展开中途
     let prevRect = await getRect(subSel);
     for (let i = 0; i < 12; i++) {
       await new Promise(r => setTimeout(r, 40));
@@ -1183,7 +1156,6 @@ test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单�
     const subActions = await cdp.evaluate('window.__actions.filter(x => x.sub === true)');
     assert.equal(subActions.length, 1, `松开后第 4 槽子项点击必须只触发 1 次，实测 ${JSON.stringify(subActions)}`);
 
-    // 3. 再次展开并验证关闭按钮按住 120ms 中心不跳回起点且单次收起
     const s2 = await getRect('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]') || await getRect('#ag-v2-mtb-tool-stats-bars');
     if (await cdp.evaluate('window.__mtbShadow.querySelector("#ag-v2-mtb-group-stats").getAttribute("data-open")') !== 'true') {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s2.cx, y: s2.cy, button: 'left', clickCount: 1 });
@@ -1196,7 +1168,6 @@ test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单�
     await new Promise(r => setTimeout(r, 150));
     assert.equal(await cdp.evaluate('window.__mtbShadow.querySelector("#ag-v2-mtb-group-stats").getAttribute("data-open")'), 'false', '松开关闭按钮后应正常收起');
 
-    // 4. 扁平布局下按住扁平化平铺子项（#ag-v2-mtb-tool-account-switch）120ms 同样不漂移、单次触发
     await cdp.evaluate(`window.__mtbCtrl.render({
       scopeKey: 's1', auxViewerVisible: true, layoutMode: 'flat',
       quota5h: { remainingFraction: 0.92 }, quota7d: { remainingFraction: 0.85 },

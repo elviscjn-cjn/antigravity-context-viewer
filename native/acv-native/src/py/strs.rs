@@ -1,4 +1,3 @@
-/// 对齐 Python `str.isspace()`：在 Rust `char::is_whitespace()` 基础上补齐 U+001C..=U+001F
 #[inline]
 pub fn py_isspace(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\x1c' | '\x1d' | '\x1e' | '\x1f')
@@ -20,8 +19,6 @@ pub fn py_rstrip(s: &str) -> &str {
     s.trim_end_matches(py_isspace)
 }
 
-/// 对齐 Python `str.splitlines()` (keepends=False)
-/// 识别分隔符: \n, \r, \r\n, \x0b(\v), \x0c(\f), \x1c, \x1d, \x1e, \x85, \u2028, \u2029
 pub fn py_splitlines(s: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
@@ -57,7 +54,6 @@ pub fn py_splitlines(s: &str) -> Vec<&str> {
     lines
 }
 
-/// 对齐 Python `bytes.splitlines()` (keepends=False)：只识别 \n, \r, \r\n
 pub fn py_bytes_splitlines(raw: &[u8]) -> Vec<&[u8]> {
     let mut lines = Vec::new();
     let mut start = 0;
@@ -87,14 +83,12 @@ pub fn py_bytes_splitlines(raw: &[u8]) -> Vec<&[u8]> {
     lines
 }
 
-/// 对齐 Python `not line.strip()` (bytes)：只剥 ASCII 空白 \t \n \x0b \x0c \r ' '
 #[inline]
 pub fn py_bytes_is_blank(line: &[u8]) -> bool {
     line.iter()
         .all(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c))
 }
 
-/// 按码点取子串 [start_cp..end_cp]
 pub fn py_char_slice(s: &str, start_cp: usize, end_cp: usize) -> &str {
     if start_cp >= end_cp {
         return "";
@@ -118,19 +112,15 @@ pub fn py_char_slice(s: &str, start_cp: usize, end_cp: usize) -> &str {
     &s[start_byte..end_byte]
 }
 
-/// 按码点取前 n 个字符
 pub fn py_prefix_chars(s: &str, max_chars: usize) -> &str {
     py_char_slice(s, 0, max_chars)
 }
 
-/// 对齐 rehydrate_after_compact.py `_u8len`
 #[inline]
 pub fn u8len(s: &str) -> usize {
     s.len()
 }
 
-/// 对齐 rehydrate_after_compact.py `_u8slice`
-/// 截断到 <= limit 的最大 UTF-8 字符边界（等价于 raw[:limit].decode('utf-8', errors='ignore')）
 pub fn u8slice(s: &str, limit: usize) -> &str {
     if limit == 0 {
         return "";
@@ -145,7 +135,6 @@ pub fn u8slice(s: &str, limit: usize) -> &str {
     &s[..end]
 }
 
-/// 对齐 Python `PurePath.suffix`（例如 `.env` -> `""`，`foo.` -> `""`，`a.tar.gz` -> `".gz"`）
 pub fn py_purepath_suffix(filename: &str) -> &str {
     let trimmed = filename.trim_start_matches('.');
     if trimmed.is_empty() {
@@ -158,7 +147,6 @@ pub fn py_purepath_suffix(filename: &str) -> &str {
     }
 }
 
-/// 对齐 Python `PurePath.stem`
 pub fn py_purepath_stem(filename: &str) -> &str {
     let suffix = py_purepath_suffix(filename);
     if suffix.is_empty() {
@@ -168,7 +156,6 @@ pub fn py_purepath_stem(filename: &str) -> &str {
     }
 }
 
-/// 对齐 Python `os.path.splitext`（注意 `file.` 返回 `("file", ".")`，`.bashrc` 返回 `(".bashrc", "")`）
 pub fn py_splitext(path_str: &str) -> (&str, &str) {
     let sep_pos = path_str.rfind(|c| c == '/' || c == '\\');
     let base_start = sep_pos.map(|i| i + 1).unwrap_or(0);

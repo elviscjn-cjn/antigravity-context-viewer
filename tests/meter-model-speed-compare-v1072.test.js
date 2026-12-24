@@ -124,11 +124,9 @@ test('1. 多模型胜率擂台（Chromium 实测）：任意 2/3/4 款同场对�
     await ev(`window.records=${JSON.stringify(records)};mount(records);view('matrix');`);
     await pause(160);
 
-    // 校验导航标签升级为多模型胜率擂台
     const tabLabel = await ev(`q('[data-stage-view="matrix"]').textContent.trim()`);
     assert.equal(tabLabel, '多模型胜率擂台');
 
-    // 默认 4 款全选同场
     const snap4 = await ev(`(() => ({
       selectedLen: cmp.getState().arenaSelectedIds.length,
       kdeLines: document.querySelectorAll('[data-kde-model]').length,
@@ -148,12 +146,10 @@ test('1. 多模型胜率擂台（Chromium 实测）：任意 2/3/4 款同场对�
     assert.equal(snap4.standingsRows, 4, '4 款参战时应展示 4 行综合胜率领跑榜');
     assert.equal(snap4.matrixCells, 12, '4×4 矩阵非对角线应有 12 个胜率格');
     assert.equal(snap4.hasH2h, false);
-    // 校验已选胶囊非亮紫色
     const parseRgb = (css) => (css.match(/\d+/g) || []).slice(0, 3).map(Number);
     const [br, bg, bb] = parseRgb(snap4.pillBorder);
     assert.equal(bb > 180 && br > 110 && bg < 130, false, `已选胶囊边框不得为亮紫色: ${snap4.pillBorder}`);
 
-    // 快捷胶囊 Top 3 -> 3 款同场
     await ev(`click('[data-msc-arena-quick="top3"]')`);
     await pause(80);
     const snap3 = await ev(`(() => ({
@@ -165,7 +161,6 @@ test('1. 多模型胜率擂台（Chromium 实测）：任意 2/3/4 款同场对�
     t.diagnostic('arena-3models: ' + JSON.stringify(snap3));
     assert.deepEqual(snap3, { selectedLen: 3, kdeLines: 3, p50Lines: 3, standingsRows: 3 });
 
-    // 快捷胶囊重置 2 款 -> 2 款 1v1 头对头卡片 + 2 条曲线
     await ev(`click('[data-msc-arena-quick="reset2"]')`);
     await pause(80);
     const snap2 = await ev(`(() => ({
@@ -177,17 +172,14 @@ test('1. 多模型胜率擂台（Chromium 实测）：任意 2/3/4 款同场对�
     t.diagnostic('arena-2models: ' + JSON.stringify(snap2));
     assert.deepEqual(snap2, { selectedLen: 2, kdeLines: 2, hasH2h: true, matrixCells: 2 });
 
-    // 最少保留 2 款保护：尝试取消已选中的第 1 款，数量保持 2
     await ev(`q('.ag-msc-pill.is-selected').click()`);
     assert.equal(await ev(`cmp.getState().arenaSelectedIds.length`), 2, '最少必须保留 2 款模型');
 
-    // 手动逐个勾选回 3 款、4 款
     await ev(`q('.ag-msc-pill:not(.is-selected)').click()`);
     assert.equal(await ev(`document.querySelectorAll('[data-kde-model]').length`), 3);
     await ev(`click('[data-msc-arena-quick="all"]')`);
     assert.equal(await ev(`document.querySelectorAll('[data-kde-model]').length`), 4);
 
-    // 点击 N×N 矩阵任意格聚焦 2 款，再点同一格恢复 4 款同场
     const firstCellVal = await ev(`q('[data-spd-act="duel"]').getAttribute('data-val')`);
     await ev(`q('[data-spd-act="duel"][data-val="${firstCellVal}"]').click()`);
     await pause(60);
@@ -204,7 +196,6 @@ test('1. 多模型胜率擂台（Chromium 实测）：任意 2/3/4 款同场对�
     await pause(60);
     assert.equal(await ev(`document.querySelectorAll('[data-kde-model]').length`), 4, '再次点击矩阵格应恢复全部 4 款同场');
 
-    // 悬停 KDE 曲线图准星 -> 4 个交点圆点可见 + 悬浮卡列出 4 款 P50/P90
     const hoverSnap = await ev(`(() => {
       const svg = q('[data-msc-kde-svg]');
       const r = svg.getBoundingClientRect();
@@ -235,7 +226,6 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     await ev(`window.records=${JSON.stringify(records)};mount(records);view('crossover');`);
     await pause(180);
 
-    // 拖至起点 50 tok
     await ev(`(() => {
       const inp = q('[data-range-key="crossTokens"]');
       inp.value = '50';
@@ -243,7 +233,6 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     })()`);
     await pause(60);
 
-    // 校验 50 tok 时扫描游标文字与左上角 Y 轴单位无像素重叠
     const overlapCheck = await ev(`(() => {
       const unitText = q('.ag-spd-chart > text');
       const scanText = q('[data-scan] text');
@@ -256,7 +245,6 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     t.diagnostic('race-50tok-overlap: ' + JSON.stringify(overlapCheck));
     assert.equal(overlapCheck.overlap, false, '50 tok 时游标文字不得与左上角 Y 轴单位文字重叠');
 
-    // 记录起跑前快照并挂载 DOM 引用 + MutationObserver 验证播放期间零整块重建
     const beforeSnap = await ev(`(() => {
       window.__raceRowRefs = Array.from(document.querySelectorAll('[data-places] [data-row]'));
       window.__raceAddedNodes = 0;
@@ -284,7 +272,6 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     })()`);
     assert.equal(beforeSnap.tokens, 50);
 
-    // 点击开始竞速，等待 450ms（中途注入一次常规 update 检验不被打断）
     await ev(`action('race')`);
     await pause(180);
     const midRunning = await ev(`(() => {
@@ -296,7 +283,7 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     assert.equal(midRunning.stillRunning, true, '后台常规 update 不得中途终止竞速播放');
     assert.equal(midRunning.hasRaf, true);
 
-    await pause(320); // 总计推进约 500ms
+    await pause(320);
 
     const afterSnap = await ev(`(() => {
       window.__raceMo.disconnect();
@@ -332,11 +319,9 @@ test('2. 任务耗时竞速（Chromium 实测）：从 50 tok 点播放 60fps �
     assert.equal(afterSnap.sameRowNodes, true, '播放期间右侧行 DOM 必须原地复用不被销毁');
     assert.equal(afterSnap.addedNodes, 0, '播放期间不得重写 places.innerHTML 新建 DOM 节点');
 
-    // 点击停止 -> 暂停成功
     await ev(`action('race')`);
     assert.equal(await ev(`cmp.getActiveDiagnostics().wfRaceRunning`), false);
 
-    // 在终点 4000 tok 点击开始播放 -> 自动重置回 50 tok 重新起跑
     await ev(`(() => {
       const inp = q('[data-range-key="crossTokens"]');
       inp.value = '4000';
@@ -405,7 +390,6 @@ test('3. Agent 多步会话滑块（Chromium 实测）：2→15 连续滑动 inp
     assert.ok(sweep.last.pct > sweep.mid.pct && sweep.mid.pct > sweep.first.pct, '滑块 --pct 必须实时递增');
     assert.ok(sweep.first.visibleRows === 3 && sweep.last.visibleRows === 2, `阈值升至 15 时可见模型行应从 3 降至 2，实得 ${sweep.first.visibleRows} -> ${sweep.last.visibleRows}`);
 
-    // 真实鼠标拖动并在拖拽中途注入后台 update，确认不重建滑块且不断触
     await ev(`window.__dragSlider = q('[data-range-key="agentMin"]'); void 0`);
     let midDragState = null;
     await pointer(c, '[data-range-key="agentMin"]', 0.2, 0.75, async () => {
@@ -429,13 +413,11 @@ test('4. 21 国语言扩展词条表 scripts/i18n-extra-module-d.json 完整性�
   const src = fs.readFileSync(srcPath, 'utf8');
   const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
 
-  // 源码与扩展词条文件禁止出现禁用词与紫色字面量
   for (const [label, content] of [['model-speed-compare.js', src], ['i18n-extra-module-d.json', JSON.stringify(dict)]]) {
     assert.doesNotMatch(content, /驾驶舱|全景驾驶舱|cockpit|圣诞/i, `${label} 不得包含禁用词`);
     assert.doesNotMatch(content, /#8b5cf6|#a855f7|#7c3aed|#9333ea|rgb\(\s*139\s*,\s*92\s*,\s*246\s*\)/i, `${label} 不得包含紫色字面量`);
   }
 
-  // 源码中全部 t('msc.xxx', ...) 键必须在扩展词条文件中逐一登记
   const usedKeys = new Set([...src.matchAll(/\bt\(\s*'(msc\.[a-zA-Z0-9_.-]+)'/g)].map((m) => m[1]));
   assert.ok(usedKeys.size >= 15, `应提取到新增 msc.* 键，实得 ${usedKeys.size}`);
   for (const k of usedKeys) {

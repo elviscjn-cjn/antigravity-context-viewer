@@ -99,13 +99,11 @@ test('cross-platform contract: Windows shortcut patch script validates IconLocat
     assert.ok(script.includes(`'${blockedLeaf}'`), `bad icon leaf blocklist must include ${blockedLeaf}`);
   }
 
-  // Must not retain the buggy naive check that treated COM default ",0" as a valid icon location
   assert.ok(
     !script.includes("$sc.IconLocation -and $sc.IconLocation -notmatch 'wscript\\.exe'"),
     'must not treat COM default ",0" as valid IconLocation'
   );
 
-  // Must verify file existence on disk and include all 6 fallback resolution steps
   assert.match(script, /Test-Path -LiteralPath \$iconPath/, 'must verify icon file exists on disk');
   assert.ok(script.includes("savedRec['targetPath']"), 'fallback step 1: savedRec.targetPath');
   assert.ok(script.includes('$isDirect -and $target'), 'fallback step 2: direct target');
@@ -114,13 +112,11 @@ test('cross-platform contract: Windows shortcut patch script validates IconLocat
   assert.ok(script.includes('$fallbackExe'), 'fallback step 5: targetExeFallback');
   assert.ok(script.includes("Programs\\Antigravity\\Antigravity.exe"), 'fallback step 6: LOCALAPPDATA default Antigravity.exe');
 
-  // Must include silent ie4uinit -show guarded by test isolation flag
   assert.ok(script.includes('ie4uinit.exe'), 'must reference ie4uinit.exe for icon cache refresh');
   assert.ok(script.includes("'-show'"), 'must pass -show to ie4uinit.exe');
   assert.ok(script.includes('-WindowStyle Hidden'), 'must invoke ie4uinit.exe hidden without window flash');
   assert.ok(script.includes('AG_LAUNCHER_SKIP_ICON_REFRESH'), 'must guard ie4uinit behind test isolation flag');
 
-  // Verify configureDesktopLaunchEntries passes AG_LAUNCHER_SKIP_ICON_REFRESH=1 in test-isolated invocations
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-icon-contract-'));
   try {
     let capturedEnv = null;
@@ -157,7 +153,6 @@ test('Windows real COM: wrapping default ",0" shortcut preserves real Antigravit
     fs.writeFileSync(fakeExe, 'MZ-fake-antigravity-exe', 'utf8');
 
     const lnkPath = path.join(lnkDir, 'Antigravity.lnk');
-    // Intentionally omit IconLocation so WScript.Shell COM stores/returns default ",0"
     createWindowsShortcut(lnkPath, {
       targetPath: fakeExe,
       workingDirectory: tmpDir
@@ -218,7 +213,6 @@ test('Windows real COM: wrapping default ",0" shortcut preserves real Antigravit
       'Persisted shortcut-records.json iconLocation must be real Antigravity.exe,0'
     );
 
-    // Second sync must be idempotent (no unnecessary rewrite or icon repair)
     const idempotentRes = runSync(proxyOnSpec);
     assert.equal(idempotentRes.ok, true);
     assert.deepEqual(idempotentRes.updated, []);
@@ -248,7 +242,6 @@ test('Windows real COM: self-heals historically polluted wscript.exe shortcut wi
     const scId = computeShortcutId(lnkPath);
     const desiredArgs = `//B //Nologo "${vbsPath}" --ag-shortcut-id=${scId}`;
 
-    // Simulate a legacy broken wrapped shortcut: TargetPath=wscript.exe, IconLocation=",0", WorkingDirectory=<tmpDir>
     createWindowsShortcut(lnkPath, {
       targetPath: wscriptExe,
       args: desiredArgs,
@@ -256,7 +249,6 @@ test('Windows real COM: self-heals historically polluted wscript.exe shortcut wi
       iconLocation: ',0'
     });
 
-    // Also add a second broken shortcut whose IconLocation was explicitly polluted to wscript.exe,0
     const lnkWscriptIcon = path.join(lnkDir, 'Antigravity-WscriptIcon.lnk');
     const scId2 = computeShortcutId(lnkWscriptIcon);
     createWindowsShortcut(lnkWscriptIcon, {
@@ -266,7 +258,6 @@ test('Windows real COM: self-heals historically polluted wscript.exe shortcut wi
       iconLocation: `${wscriptExe},0`
     });
 
-    // Poison shortcut-records.json with ",0" and omit targetPath on scId so WorkingDirectory fallback is also verified
     const recordsPath = path.join(launchersDir, 'shortcut-records.json');
     fs.writeFileSync(
       recordsPath,
@@ -335,7 +326,6 @@ test('Windows real COM: self-heals historically polluted wscript.exe shortcut wi
       }
     });
 
-    // Pass a non-existent fallback exe so WorkingDirectory resolution must find <tmpDir>\Antigravity.exe
     const missingFallbackExe = path.join(tmpDir, 'nonexistent', 'Antigravity.exe');
     const healRes = runSync(proxyOnSpec, missingFallbackExe);
     assert.equal(healRes.ok, true);
@@ -360,13 +350,11 @@ test('Windows real COM: self-heals historically polluted wscript.exe shortcut wi
       'Poisoned backup JSON wscript.exe,0 must be cleaned to real Antigravity.exe,0'
     );
 
-    // Re-running after self-heal must be completely idempotent
     const secondRun = runSync(proxyOnSpec, missingFallbackExe);
     assert.equal(secondRun.ok, true);
     assert.deepEqual(secondRun.updated, []);
     assert.equal(secondRun.iconRepaired, false);
 
-    // Re-poison backup JSON and shortcut icon to ",0" and verify restore branch also heals to "$restoreExe,0"
     healedRecords[scId2].iconLocation = ',0';
     fs.writeFileSync(recordsPath, JSON.stringify(healedRecords, null, 2), 'utf8');
     createWindowsShortcut(lnkWscriptIcon, {
@@ -446,7 +434,6 @@ test('Windows real COM: preserves valid user-customized .ico icon and validates 
     assert.ok(wrapped.target.toLowerCase().endsWith('wscript.exe'));
     assert.equal(wrapped.icon.toLowerCase(), `${customIco},0`.toLowerCase(), 'Valid custom .ico icon must be preserved');
 
-    // Also unit-test Test-ValidShortcutIconLocation directly in PowerShell against all blocked hosts and edge inputs
     const baseScript = buildWindowsShortcutPatchPsScript();
     const helperEnd = baseScript.indexOf('function Get-ShortcutId');
     assert.ok(helperEnd > 0);

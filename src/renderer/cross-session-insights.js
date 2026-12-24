@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3F: 跨会话全局洞察大盘 · 热力图日期联动 / 近 7 天双指标 / 高频榜 / 会话档案流
-// =========================================================================
-
 const CSI_MOTION_CSS = [
   '.csi-archive-card {',
   '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
@@ -327,9 +323,6 @@ function ensureCsiMotionStyles(containerEl) {
   return true;
 }
 
-/**
- * 热力图格点击回调：切换选中日期过滤状态，刷新热力图外环并重绘跨会话洞察大盘。
- */
 function handleHeatmapDaySelected(dateStr) {
   const clean = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
     ? dateStr.trim()
@@ -341,9 +334,6 @@ function handleHeatmapDaySelected(dateStr) {
   return true;
 }
 
-/**
- * 从当前已加载历史载荷与 dailyMap 规范化提取近 7 天日期切片与榜单项。
- */
 function buildEffectiveCrossSessionInsights() {
   const rawTokenData = typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' ? ANTIGRAVITY_TOKEN_DATA : null;
   const sourceSig = buildCsiSourceSignature(rawTokenData);
@@ -391,9 +381,6 @@ function buildEffectiveCrossSessionInsights() {
   return normalized;
 }
 
-/**
- * 渲染高频工具 / 高频命令 / 技能加载榜，支持按热力图选中日期过滤计数。
- */
 function renderCsiRankBoard(containerEl, list, selectedDate, kind) {
   if (!containerEl) return;
   const rows = (Array.isArray(list) ? list : [])
@@ -451,9 +438,6 @@ function renderCsiRankBoard(containerEl, list, selectedDate, kind) {
   }
 }
 
-/**
- * 渲染近 7 天成对 Token 与估算费用图，支持点击日柱反向筛选日期。
- */
 function renderCsi7dChart(svg, dailyInsights, selectedDate) {
   if (!svg) return;
   const allDates = Object.keys(dailyInsights).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
@@ -605,9 +589,6 @@ function renderCsi7dChart(svg, dailyInsights, selectedDate) {
   }
 }
 
-/**
- * 渲染 #panel-tokens 跨会话全局洞察大盘全部模块与会话档案列表。
- */
 function renderCrossSessionInsightsSection() {
   const sec = el('cross-session-insights-section');
   if (!sec) return false;
@@ -661,7 +642,6 @@ function renderCrossSessionInsightsSection() {
   }
   if (clearBtn) clearBtn.hidden = !selDate;
 
-  // 统计摘要胶囊
   if (summaryPills) {
     let totalTok = 0;
     let totalCost = 0;
@@ -706,7 +686,6 @@ function renderCrossSessionInsightsSection() {
   renderCsiRankBoard(topCmdsEl, data.topCommands, selDate, 'cmd');
   renderCsiRankBoard(topSkillsEl, data.topSkills, selDate, 'skill');
 
-  // 工作区动态筛选胶囊
   if (wsFiltersEl) {
     const workspaces = Array.from(new Set(data.sessionArchives.map(a => a.workspaceTag).filter(Boolean))).slice(0, 8);
     const tags = ['all', ...workspaces];
@@ -738,7 +717,6 @@ function renderCrossSessionInsightsSection() {
     }
   }
 
-  // 会话档案流渲染
   if (archiveListEl) {
     if (!state.csiExpandedArchiveIds || !(state.csiExpandedArchiveIds instanceof Set)) {
       state.csiExpandedArchiveIds = new Set();
@@ -871,9 +849,6 @@ function renderCrossSessionInsightsSection() {
   return true;
 }
 
-/**
- * 绑定跨会话全局洞察大盘日期清除、搜索与排序控件。
- */
 function initCrossSessionInsightsControls() {
   const clearBtn = el('btn-csi-clear-date');
   if (clearBtn && !clearBtn._csiBound) {

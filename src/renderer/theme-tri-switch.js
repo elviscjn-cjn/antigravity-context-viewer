@@ -1,12 +1,3 @@
-  // =========================================================================
-  // 菜单行主题开关：粒子形变日夜开关（深色 · 跟随系统 · 浅色 三档）
-  //   轨道 / 圆角方形滑块 / 纯 GPU 合成层流光边框，
-  //   generateMoonPoints / generateSunPoints 圆角方块点阵、initParticles 配对与打散参数、renderParticles 打散曲线。
-  // 调色板贴合宿主客户端：轨道 / 滑块 / 描边 / 点阵 / 光晕全部取自宿主的菜单行背景与
-  //   --background / --foreground / --border / --primary，中间档「跟随系统」直接落在客户端自身背景色上。
-  // 整页换肤交给宿主的 View Transition 交叉淡化（main.js 编排），本控件在交叉淡化期间挂起绘制，
-  //   不逐帧插值整屏色层，避免切换时全屏重绘。
-  // =========================================================================
   const AGThemeTriSwitch = (function () {
     const TRACK_W = 296;
     const TRACK_H = 112;
@@ -16,7 +7,6 @@
     const CANVAS_CSS = 68;
     const DURATION_MS = 200;
     const ZOOM = 0.19;
-    // 档位：0 = 深色（左，弯月）· 0.5 = 跟随系统（中，电脑）· 1 = 浅色（右，太阳）
     const STOPS = { dark: 0, auto: 0.5, light: 1 };
     const ORDER = ['dark', 'auto', 'light'];
     const DAY_GLOW = { c1: [255, 183, 3], c2: [255, 132, 0], core: [255, 245, 214] };
@@ -41,7 +31,6 @@
       const ch = (v) => { const c = clamp(v, 0, 255) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
       return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
     };
-    // 沿黑 / 白方向把颜色压到目标亮度，保留宿主色相
     const withLum = (rgb, target) => {
       const cur = relLum(rgb);
       const tgt = clamp(target, 0, 1);
@@ -139,10 +128,6 @@
       ];
     }
 
-    /**
-     * 解析常见 CSS 颜色字符串为 [r, g, b, a]，自动丢弃完全透明值（如 rgba(0, 0, 0, 0)），
-     * 避免把未设背景色的透明容器误判为纯黑色。
-     */
     function parseColor(raw) {
       if (!raw || typeof raw !== 'string') return null;
       const s = raw.trim().toLowerCase();
@@ -222,7 +207,6 @@
         const rgb = oklabToRgbArr(L, C * Math.cos(rad), C * Math.sin(rad));
         return [rgb[0], rgb[1], rgb[2], alpha];
       }
-      // Pure-JS color-mix(in srgb, <c1> [<p1>%], <c2> [<p2>%]) parser (0 DOM probes)
       if (/^color-mix\(\s*in\s+srgb\s*,/i.test(s) && s.endsWith(')')) {
         const inner = s.slice(s.indexOf(',') + 1, -1).trim();
         let depth = 0;
@@ -339,7 +323,6 @@
         perfStats.pureJsHits += 1;
         return isDynamic ? direct : cacheParsedColor(expanded, direct);
       }
-      // Rare fallback (e.g. non-srgb color-mix / light-dark) — never cache dynamic var()/currentColor across themes!
       try {
         if (!doc || !win || typeof win.getComputedStyle !== 'function' || typeof doc.createElement !== 'function') return null;
         const container = doc.body || doc.documentElement;
@@ -396,7 +379,6 @@
       return null;
     }
 
-    // 读取宿主客户端的真实配色：沿祖先链向上查找首个非透明标题栏底色，并兼容 oklch/hsl/color-mix 等现代 CSS 变量
     function readHostTokens(hostEl, opts = {}) {
       const doc = opts.document || (hostEl && hostEl.ownerDocument) || (typeof document !== 'undefined' ? document : null);
       const win = opts.window || (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
@@ -417,7 +399,6 @@
         }
         return null;
       };
-      // 优先消费外部 L1/L2 缓存的同极性目标主题令牌（t=0ms 与滑块同帧切色，无需等待 Electron 宿主翻完 DOM）
       const hintedTargetEff = (opts?.mode === 'light' || opts?.mode === 'dark')
         ? opts.mode
         : ((opts?.effective === 'light' || opts?.effective === 'dark') ? opts.effective : null);
@@ -432,7 +413,6 @@
       const cachedBorder = parseCachedColor(cachedTarget?.border);
       const cachedAccent = parseCachedColor(cachedTarget?.accent);
 
-      // 沿挂载父节点向上找第一个真正有背景色（非透明）的祖先元素，避免透明菜单行被误读为纯黑
       let ancestorSurface = null;
       try {
         let cur = hostEl && hostEl.parentElement;
@@ -488,13 +468,11 @@
       return { surface, bg, fg, border, accent, isLight };
     }
 
-    // 三档调色板：夜 = 压暗的宿主色，中 = 与当前标题栏明暗协调的宿主色，日 = 柔和提亮的浅色凹槽
     function buildStops(t) {
       const surface = t.surface;
       const accent = t.accent;
       const isLight = Boolean(t.isLight);
       const surfaceLum = relLum(surface);
-      // 护栏：跟随系统（中间档）必须与当前有效明暗一致，杜绝浅色标题栏上出现黑块或深色标题栏上出现白块
       const alignedSurface = (isLight && surfaceLum <= 0.5)
         ? FALLBACK_HOST_LIGHT.surface
         : (!isLight && surfaceLum > 0.5 ? FALLBACK_HOST_DARK.surface : surface);
@@ -560,7 +538,6 @@
         glowC2: triRGB(stops.glowC2[0], stops.glowC2[1], stops.glowC2[2], p),
         glowCore: triRGB(stops.glowCore[0], stops.glowCore[1], stops.glowCore[2], p),
         accent: triRGB(stops.accent[0], stops.accent[1], stops.accent[2], p),
-        // 点阵色按滑块亮度取反，保证三档都有对比
         dot: lerpRGB([255, 255, 255], [24, 24, 30], clamp((relLum(thumb) - 0.28) / 0.3, 0, 1))
       };
     }
@@ -600,7 +577,6 @@
       return pts;
     }
 
-    // 跟随系统：同样的圆角方块点阵画一台显示器（屏幕外框 + 底座）
     function generateMonitorPoints() {
       const pts = [];
       const step = 3.8;
@@ -641,13 +617,8 @@
     const SUN = generateSunPoints();
     const SEGMENTS = [pairParticles(MOON, MONITOR, 42), pairParticles(MONITOR, SUN, 42)];
 
-    // 换肤罩层（main.js 编排）约束：
-    // 1. 使用「内切椭圆 + 羽化」径向渐变软洞遮罩，无矩形边，并按矩形签名缓存避免拖动时重复重建。
-    // 2. 罩层底色按宿主底色推导目标明度，避免淡出时页面跳色。
     const WASH_HOLE_FEATHER_PX = 10;
-    // 软洞内透明核心占内切椭圆半径的比例：0..CORE 完全不盖住光斑，CORE..1 羽化过渡，
-    // 1 以外（即胶囊圆角矩形之外）罩层完全不透明 —— 于是胶囊外围不存在任何未被罩住的底色，
-    // 也就不可能出现矩形方框，同时中心那片仍是「开关本体可见」的柔和光斑。
+
     const WASH_HOLE_CORE_RATIO = 0.62;
 
     function buildWashHoleMask(rect = {}, opts = {}) {
@@ -661,7 +632,6 @@
       const coreRatio = clamp(Number(opts.coreRatio) || WASH_HOLE_CORE_RATIO, 0.2, 0.95);
       const cx = left + width / 2;
       const cy = top + height / 2;
-      // 内切椭圆：外缘严格落在胶囊圆角矩形内部（不留任何露底的矩形带）
       const atLeastPx = (v) => Math.max(3, Number(v) || 3);
       const rx = atLeastPx(width / 2 - 0.5);
       const ry = atLeastPx(height / 2 - 0.5);
@@ -679,7 +649,6 @@
       };
     }
 
-    // 由宿主真实底色推出目标明暗的罩层底色（保留宿主角，去掉硬编码 #f7f7f8 / #181818 的跳色）
     function resolveWashBackgroundForTarget(hostEl, targetEff) {
       const fallback = targetEff === 'light' ? '#f7f7f8' : '#181818';
       try {
@@ -709,7 +678,6 @@
       }
     }
 
-    // p ∈ [0,1]：前半段 弯月→电脑，后半段 电脑→太阳；每段两端准确聚焦、中点打散
     function renderParticles(ctx, p, now, dotRgb) {
       const size = CANVAS_CSS;
       ctx.clearRect(0, 0, size, size);
@@ -719,7 +687,6 @@
       const easeT = easeInOutCubic(t);
       const dot = Array.isArray(dotRgb) ? dotRgb : lerpRGB([255, 255, 255], [24, 24, 30], clamp((p - 0.5) * 2, 0, 1));
       const nightGlowAlpha = Math.max(0, 1 - p * 1.45);
-      // 夜间光晕：使用画布整体的 CSS drop-shadow 代替逐点 shadowBlur，量化后仅在变化时写入
       const glowKey = nightGlowAlpha > 0.02 ? Math.round(nightGlowAlpha * 20) : 0;
       const cvs = ctx.canvas;
       if (cvs && cvs.__agGlowKey !== glowKey) {
@@ -728,7 +695,6 @@
         cvs.style.filter = glowKey ? `drop-shadow(0 0 ${(2.2 * ga).toFixed(2)}px ${css(NIGHT_GLOW.c1, 0.85 * ga)})` : 'none';
       }
       ctx.save();
-      // 同一透明度档的点合并成一条路径一次填充，避免每点一次 beginPath / fill / 颜色字符串
       const buckets = new Map();
       for (const pt of SEGMENTS[seg]) {
         const bx = lerp(pt.x0, pt.x1, easeT);
@@ -736,7 +702,6 @@
         const angle = pt.burstAngle + pt.swirl * scatter;
         const x = size / 2 + bx + Math.cos(angle) * pt.burstRadius * scatter + Math.cos(now * 0.0022 + pt.phase) * 2.2 * scatter;
         const y = size / 2 + by + Math.sin(angle) * pt.burstRadius * scatter + Math.sin(now * 0.0026 + pt.phase) * 2.2 * scatter;
-        // 缩到菜单行尺寸后点阵偏细，点径放大 1.3 倍保持可辨认
         const r = lerp(pt.size0, pt.size1, easeT) * (1 - 0.16 * scatter) * 1.3;
         let alpha = 1;
         if (pt.ghost0) alpha *= clamp(t * 2.2, 0, 1);
@@ -1089,7 +1054,6 @@
       s.stops = bootStops.stops;
       s.lastTokenSig = bootStops.tokenSig;
 
-      // 宿主配色刷新：主题变化后重算三档调色板（低频、rAF 微批去抖 + 令牌签名 O(1) 跳过）
       const refreshHostPalette = (force = false, overrideEffective = null) => {
         if ((s.suspended || s.animating || s.dragging) && !force) return;
         try {
@@ -1134,9 +1098,7 @@
         s.schemeSyncTimers.length = 0;
       };
 
-      // 滑块位移走合成线程（WAAPI transform）：宿主换肤卡住主线程的那 ~350-500ms 里，
-      // 旧实现靠 rAF 逐帧写 transform，会整段冻住再单帧跳跃；现在位移不受主线程阻塞影响。
-      const THUMB_EASING = 'cubic-bezier(.645,.045,.355,1)'; // 与 easeInOutCubic 对齐
+      const THUMB_EASING = 'cubic-bezier(.645,.045,.355,1)';
       const readThumbProgress = () => {
         try {
           if (!s.thumbAnim) return s.progress;
@@ -1192,8 +1154,6 @@
         }
       };
 
-      // 每帧重写 ~12 个自定义属性会让三层 blur 锥形渐变整块重新栅格化（高刷屏卡顿主因）。
-      // 将色温量化成 8% 一档（共 ~12 档），叠加轨道原生 CSS 过渡，重栅格化开销降到最低且色温连续。
       const PALETTE_QUANT_STEP = 0.08;
       const applyPaletteAt = (p, force = false) => {
         const clamped = clamp(p, 0, 1);
@@ -1224,7 +1184,6 @@
 
       const applySwitchAtProgress = (p, opts = {}) => {
         const pal = applyPaletteAt(p, Boolean(opts.force));
-        // 合成线程动画接管期间不逐帧写 transform，避免与 WAAPI 争抢同一属性导致抖动
         if (!s.thumbAnim) {
           try { anchor.style.transform = `translate3d(${(clamp(p, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
         }
@@ -1271,7 +1230,6 @@
         }
       };
 
-      // 按需绘制：流光仅在交互/切态期间激活，主线程 rAF 仅在滑块切态或拖动期间运行，静止态严格 0 动画、0 rAF 与 0 CSS 变量写入。
       const frame = (ts) => {
         s.rafId = 0;
         if (s.suspended || !hostEl.isConnected) return;
@@ -1296,7 +1254,6 @@
           if (s.dragging && s.hasDragged) { try { opts.onDragProgress?.(s.progress, s.mode); } catch { } }
           const isTerminal = !s.animating && !s.dragging;
           const pal = applySwitchAtProgress(s.progress, { force: isTerminal });
-          // 高刷屏（240Hz/500Hz）下将 2D Canvas 点阵节流到约 60fps，WAAPI 滑块位移仍走全刷新率合成线程
           if (ctx && (isTerminal || !s.lastCanvasTs || (ts - s.lastCanvasTs) >= 15)) {
             s.lastCanvasTs = ts;
             renderParticles(ctx, s.progress, ts, pal.dot);
@@ -1306,8 +1263,6 @@
       };
       const kick = () => { if (!s.rafId && !s.suspended && (s.animating || s.dragging)) s.rafId = win.requestAnimationFrame(frame); };
 
-      // 宿主整页换肤期间暂停本控件绘制，避免与宿主整窗重绘抢主线程；
-      // 暂停时把合成线程上的滑块动画也一起「定格」，恢复后从同一位置续走，不让滑块与色温进度错位。
       const suspend = () => {
         if (s.suspended) return;
         s.suspended = true;
@@ -1328,7 +1283,6 @@
         hostEl.removeAttribute('data-suspended');
         const pausedMs = Math.max(0, now() - s.suspendedAt);
         if (s.animating) {
-          // 时间轴整体后移暂停时长，滑块与点阵从暂停位置继续
           s.startAt += pausedMs;
           startThumbAnimation(s.progress, s.to, Math.max(1, DURATION_MS - clamp(s.animElapsedAtSuspend || 0, 0, DURATION_MS)));
         }
@@ -1339,7 +1293,6 @@
         kick();
       };
 
-      // 选中档位立即交给宿主侧换肤：整窗底色随滑块位移连续渐变，控件自身继续逐帧绘制（不挂起、不等快照）
       const runSceneTransition = (mode) => {
         let result = null;
         try { result = opts.onSelect?.(mode); } catch { }
@@ -1353,10 +1306,8 @@
         if (s.disposed || !ORDER.includes(mode)) return;
         const prevEff = s.lastEffective;
         const autoHint = mode === 'auto' ? systemEffective() : null;
-        // 当帧立即同步三态 radio 的 aria-checked、data-active 与宿主状态属性，零等待
         reflectStatic(mode, autoHint);
         const isReduced = syncReducedMotionAttr();
-        // t=0ms 立即用 L1/L2 目标极性缓存重算三档色标，使滑块位移与色温同步推进（不等 isBusy 结束或宿主翻完 DOM）
         try {
           const precomputed = computeCurrentStops(autoHint || s.lastEffective);
           s.stops = precomputed.stops;
@@ -1375,7 +1326,6 @@
           runSceneTransition(mode);
           return;
         }
-        // 仅在打断进行中的合成动画时读取视觉位置，其余场景零 getComputedStyle 直取 s.progress
         clearCssGlideState();
         s.from = clamp(s.thumbAnim ? readThumbProgress() : s.progress, 0, 1);
         s.progress = s.from;
@@ -1397,7 +1347,6 @@
         s.glowVelocity = s.to > s.from ? 2.8 : -2.8;
         setSwitchingState(true);
         s.paletteBucket = -1;
-        // 点击当帧立即启动合成层滑块位移与色温同步，绝不等待异步宿主往返
         const waapiStarted = startThumbAnimation(s.from, s.to, DURATION_MS);
         if (!waapiStarted) {
           applySwitchAtProgress(s.to, { force: true });
@@ -1435,7 +1384,6 @@
         if (s.disposed) return;
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         anchor.removeAttribute?.('data-css-glide');
-        // 拖动接管：先把合成线程上的滑块动画定格在当前视觉位置，避免两只手同时写 transform
         if (s.thumbAnim) {
           const visual = readThumbProgress();
           stopThumbAnimation(visual);
@@ -1522,7 +1470,6 @@
           choose(next);
           return;
         }
-        // 点击：按点击位置落在轨道的左 / 中 / 右区域选择档位
         const r = track.getBoundingClientRect();
         const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0.5;
         choose(ratio < 1 / 3 ? 'dark' : (ratio > 2 / 3 ? 'light' : 'auto'));
@@ -1663,7 +1610,6 @@
         } catch { }
       };
 
-      // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；过滤插件自有 --ag-* 样式与内部类名写入，消除自激采样
       try {
         if (typeof win.MutationObserver === 'function') {
           const readHostObsSig = () => `${readNodeThemeSig(doc.documentElement)}||${readNodeThemeSig(doc.body)}`;
@@ -1685,7 +1631,6 @@
           const mql = win.matchMedia('(prefers-color-scheme: light)');
           const onScheme = () => {
             if (s.disposed || s.mode !== 'auto') return;
-            // 系统深浅色变化瞬间立即以最新系统明暗重绘开关，随后短延迟再校对一次宿主真实标题栏色相
             const sysEff = systemEffective();
             refreshHostPalette(true, sysEff);
             clearSchemeSyncTimers();
@@ -1704,7 +1649,6 @@
             mql.addListener(onScheme);
             mediaCleanups.push(() => { try { mql.removeListener(onScheme); } catch { } });
           }
-          // 减少动态效果开关变化时立即同步属性并瞬切降级 / 恢复
           const rmql = win.matchMedia('(prefers-reduced-motion: reduce)');
           const onReduced = () => {
             if (s.disposed) return;

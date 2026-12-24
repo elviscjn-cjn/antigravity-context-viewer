@@ -1,21 +1,5 @@
 'use strict';
 
-/**
- * v1.0.69 专项回归测试（留言板 #161 @TimeseekerKK）：
- * 1. 验证 src/renderer/main.js 与 lib/meter-renderer.js 已补齐 resolveLiveHttpUrl(routePath)，
- *    且三处预测/工作步骤桥接统一改为走 postLiveHttpEndpoint（携带 X-AG-Context-Token 鉴权头、
- *    支持 hasHostTransport() 与 shouldPreferLiveHost，并保留 IPC 回退与安全错误处理）。
- * 2. 验证原生插件模式（无 window.contextMeterAPI，走 window.__AGContextMeterLive HTTP 桥接）下：
- *    - 实时打字预测（typingPredictor）、下一句预测（next-prompt）与工作步骤翻译（invokeWorkStepsBridge）
- *      均真实携带 X-AG-Context-Token 调通，零 ReferenceError；
- *    - 预测请求失败时不抛未捕获异常，getDiagnostics() 记录 lastFailureReason，
- *      设置页「预测输入」配置卡底部低调回显 `AI Error: <reason>`；
- *    - 后续预测成功后立即清除错误回显并隐藏错误条；
- *    - AbortError 取消请求不计入错误计数也不触发错误提示或冷却。
- * 3. 验证常规态窄顶栏「打开 IDE ⌄」单行防折行保护已写入工作区样式，
- *    且 ensureHostWorkspaceStyles / applyCompactSilentHostShell 均含 pluginSuspended 门控。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -87,7 +71,6 @@ function createTinyElement(tagName = 'div', id = '') {
 function extractFunctionSource(src, signaturePrefix) {
   const idx = src.indexOf(signaturePrefix);
   assert.ok(idx >= 0, `未找到函数声明: ${signaturePrefix}`);
-  // 先越过参数列表 (...)（避免参数默认值中的 = {} 误匹配函数体左花括号）
   const parenStart = src.indexOf('(', idx);
   assert.ok(parenStart > idx, `未找到参数列表左括号: ${signaturePrefix}`);
   let pDepth = 0;
@@ -255,14 +238,12 @@ test('2. 真实本地 HTTP 桥接验证：resolveLiveHttpUrl + postLiveHttpEndpo
     );
     const { resolveLiveHttpUrl, postLiveHttpEndpoint, invokeWorkStepsBridge } = sandbox.__out;
 
-    // 2.1 resolveLiveHttpUrl 路径规范化与端口缺失兜底
     assert.equal(resolveLiveHttpUrl('/predict-next-prompt'), `http://127.0.0.1:${port}/predict-next-prompt`);
     assert.equal(resolveLiveHttpUrl('translate-work-steps'), `http://127.0.0.1:${port}/translate-work-steps`);
     sandbox.window.__AGContextMeterLive = {};
     assert.equal(resolveLiveHttpUrl('/predict-next-prompt'), '');
     sandbox.window.__AGContextMeterLive = { port, token: TOKEN, nativePlugin: true };
 
-    // 2.2 原生插件模式（无 window.contextMeterAPI）：postLiveHttpEndpoint 自动携带 X-AG-Context-Token
     const predRes = await postLiveHttpEndpoint('/predict-next-prompt', {
       mode: 'inline',
       draftPrefix: '请帮我检查改动',
@@ -272,13 +253,11 @@ test('2. 真实本地 HTTP 桥接验证：resolveLiveHttpUrl + postLiveHttpEndpo
     assert.equal(predRes.suggestion, '并运行全部单元测试确认修复结果');
     assert.equal(received[received.length - 1].token, TOKEN);
 
-    // 2.3 invokeWorkStepsBridge 在无 IPC 时通过 postLiveHttpEndpoint 正常鉴权返回
     const wsRes = await invokeWorkStepsBridge('/translate-work-steps', 'translateWorkSteps', { texts: ['Running tests'] });
     assert.equal(wsRes.ok, true);
     assert.equal(wsRes.translations['Running tests'], '正在运行测试');
     assert.equal(received[received.length - 1].token, TOKEN);
 
-    // 2.4 shouldPreferLiveHost=true 且 live 404 时安全回退到 IPC
     workStepsMode = '404';
     sandbox.shouldPreferLiveHost = () => true;
     let ipcFallbackCalled = 0;
@@ -293,7 +272,6 @@ test('2. 真实本地 HTTP 桥接验证：resolveLiveHttpUrl + postLiveHttpEndpo
     assert.equal(wsFallbackRes.ok, true);
     assert.equal(wsFallbackRes.translations['Running tests'], 'IPC 回退译文');
 
-    // 2.5 hasHostTransport() 优先走 invokeHostTransport
     let hostTransportCalls = 0;
     sandbox.window.contextMeterAPI = undefined;
     sandbox.hasHostTransport = () => true;
@@ -358,7 +336,6 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   });
   ctrl.start();
 
-  // 3.1 构造设置页预测输入配置卡最小 DOM
   const sec = createTinyElement('div', 'ag-ns-sec-typing-fx');
   const diagBox = createTinyElement('div', 'ag-tfx-predict-diag-error');
   diagBox.hidden = true;
@@ -372,7 +349,6 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   ]);
   const settingsRoot = { getElementById: (id) => byIdMap.get(id) || null };
 
-  // 初始设置页无错误提示
   typingPredictionFxMod.renderTypingPredictionSettings(
     settingsRoot,
     { enabled: false, predictEnabled: true, predictBackend: 'external_models' },
@@ -381,14 +357,12 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   assert.equal(diagBox.hidden, true);
   assert.equal(diagText.textContent, '');
 
-  // 3.2 触发一次 AbortError -> 不计入错误，不触发设置页错误回显
   mode = 'abort';
   const abortRes = await ctrl.requestImmediateForTest(editorEl, 'inline', 'test');
   assert.equal(abortRes.aborted, true);
   assert.equal(ctrl.getDiagnostics().metrics.aiErrorCount, 0);
   assert.equal(ctrl.getDiagnostics().lastFailureReason, '');
 
-  // 3.3 预测请求失败 -> 不抛未捕获异常，记录 lastFailureReason，设置卡底部低调回显
   mode = 'fail';
   const failRes = await ctrl.requestImmediateForTest(editorEl, 'inline', 'test');
   assert.equal(failRes.ok, false);
@@ -405,7 +379,6 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   assert.equal(diagBox.hidden, false, '存在最近失败原因时应在设置卡底部显示低调错误回显');
   assert.equal(diagText.textContent, 'AI Error: HTTP 502: external provider responses timeout');
 
-  // 切到 local_only 或关闭预测开关 -> 自动隐藏错误回显
   typingPredictionFxMod.renderTypingPredictionSettings(
     settingsRoot,
     { enabled: false, predictEnabled: true, predictBackend: 'local_only' },
@@ -413,7 +386,6 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   );
   assert.equal(diagBox.hidden, true, 'local_only 模式下应隐藏 AI 请求错误条');
 
-  // 3.4 冷却期过后后续请求成功 -> 自动清除 lastFailureReason 并隐藏设置页错误条
   nowMs += 70_000;
   mode = 'ok';
   const okRes = await ctrl.requestImmediateForTest(editorEl, 'inline', 'test');
@@ -483,7 +455,6 @@ test('5. 打包产物 lib/meter-renderer.js 原生插件模式端到端：无 co
   const port = srv.address().port;
 
   try {
-    // 真实加载打包后的 lib/meter-renderer.js 的 typingPredictor requestPrediction 逻辑与 resolveLiveHttpUrl / postLiveHttpEndpoint
     const bundleResolve = extractFunctionSource(BUNDLE_SRC, 'function resolveLiveHttpUrl(');
     const bundlePost = extractFunctionSource(BUNDLE_SRC, 'async function postLiveHttpEndpoint(');
     const reqPredMatch = BUNDLE_SRC.match(/requestPrediction:\s*async\s*\(payload,\s*reqOpts\s*=\s*\{\}\)\s*=>\s*\{[\s\S]*?return\s*\{\s*ok:\s*false,\s*error:\s*'no_prediction_transport'\s*\};\s*\}/);
@@ -515,13 +486,11 @@ test('5. 打包产物 lib/meter-renderer.js 原生插件模式端到端：无 co
     assert.equal(predHit.token, TOKEN, '必须携带 X-AG-Context-Token 鉴权头');
     assert.equal(predHit.body.source, 'typing-predictor');
 
-    // 上游返回 502 时，requestPrediction 不抛异常而是返回结构化 { ok: false, error }
     failNext = true;
     const errOut = await sandbox.__reqPred({ mode: 'inline', draftPrefix: '请跑完单测', cascadeId: 'cid-161' }, {});
     assert.equal(errOut.ok, false);
     assert.match(String(errOut.error || ''), /responses_upstream_502/);
 
-    // AbortSignal 已中止时原样抛出 AbortError，供 typing-predictor.js 走取消路径而非计入错误
     const ac = new AbortController();
     ac.abort();
     await assert.rejects(

@@ -23,10 +23,9 @@ test('Round 6-1: summarizeAccountWindowUsage 走 SQLite 时间窗索引下推流
     const otherScope = buildAccountScopeKey('other-user@example.com');
     const baseMs = Date.UTC(2026, 11, 14, 10, 0, 0);
 
-    // 1. 在热库写入 2000 条噪音记录 + 1 条窗口内目标记录
     const hotCalls = {};
     for (let i = 0; i < 2000; i++) {
-      const ts = baseMs - (i + 10) * 60_000; // 全部在窗口之外
+      const ts = baseMs - (i + 10) * 60_000;
       hotCalls[`noise_${i}`] = {
         callId: `noise_${i}`,
         accountScopeKey: i % 2 === 0 ? targetScope : otherScope,
@@ -73,7 +72,6 @@ test('Round 6-1: summarizeAccountWindowUsage 走 SQLite 时间窗索引下推流
     });
     assert.equal(wRes.ok, true);
 
-    // 额外在热库插入 1 条旧 schema 风格（timestamp 列为 NULL，但 payload 内带 created_at）的遗留行
     const hotSqlitePath = storage.getPricingLedgerSqlitePath(ledgerPath);
     const db = new DatabaseSync(hotSqlitePath);
     try {
@@ -95,7 +93,6 @@ test('Round 6-1: summarizeAccountWindowUsage 走 SQLite 时间窗索引下推流
       db.close();
     }
 
-    // 2. 在冷归档写入 1 条历史窗口记录（模拟 rebuildQuotaIntervalsFromHistory 回查冷归档窗口）
     const coldMs = Date.UTC(2026, 10, 1, 10, 0, 0);
     const coldPath = storage.getPricingLedgerColdArchivePath(ledgerPath);
     const coldWrite = storage.writeSqliteLedgerAllSync(coldPath.replace(/\.sqlite$/i, '.json'), {
@@ -139,7 +136,6 @@ test('Round 6-1: summarizeAccountWindowUsage 走 SQLite 时间窗索引下推流
     assert.equal(winRes.totalTokens, 1_350_000);
     assert.equal(winRes.costUsd, 7.02);
 
-    // 验证冷归档历史窗口也能零全量命中
     const coldRes = collector.summarizeAccountWindowUsage({
       agDir: tmpDir,
       accountScopeKey: targetScope,
@@ -164,7 +160,6 @@ test('Round 6-2: 子桶周期重置自动标记 resetDetected 防污染斜率，
     const mgr = createAccountsManager({ stateDir: tmpDir });
     const t0 = Date.UTC(2026, 11, 14, 10, 0, 0);
 
-    // 先写入初始账号快照（主桶为 weekly=0.70，副桶为 5h=0.20）
     const makeSnap = (wFrac, h5Frac, wResetIso, h5ResetIso) => ({
       pools: [{
         poolKey: 'shared_3p_pool',
@@ -193,7 +188,6 @@ test('Round 6-2: 子桶周期重置自动标记 resetDetected 防污染斜率，
     };
     fs.writeFileSync(path.join(tmpDir, 'accounts_v1.json'), JSON.stringify(store0), 'utf8');
 
-    // 第 1 次刷新：+5 分钟，weekly 降到 0.65，5h 降到 0.15，且 weekly resetTimeIso 仅抖动 25 秒 -> 必须保持连续不切段
     const r1 = await mgr.refreshAccountQuota(email, {
       nowMs: t0 + 5 * 60_000,
       mockQuotaSnapshot: makeSnap(0.65, 0.15, '2026-12-20T00:00:25.000Z', '2026-12-14T10:15:10.000Z'),
@@ -203,7 +197,6 @@ test('Round 6-2: 子桶周期重置自动标记 resetDetected 防污染斜率，
     });
     assert.equal(r1.ok, true);
 
-    // 第 2 次刷新：+12 分钟，weekly 继续降到 0.60（连续合并），但 5h 副桶刚好重置跳升至 1.00！
     const r2 = await mgr.refreshAccountQuota(email, {
       nowMs: t0 + 12 * 60_000,
       mockQuotaSnapshot: makeSnap(0.60, 1.00, '2026-12-20T00:00:25.000Z', '2026-12-14T15:15:00.000Z'),
@@ -220,7 +213,6 @@ test('Round 6-2: 子桶周期重置自动标记 resetDetected 防污染斜率，
     assert.equal(iv.bucketDeltas['5h'].resetDetected, true, '副桶 5h 发生重置跳升必须标记 resetDetected');
     assert.equal(Boolean(iv.bucketDeltas.weekly.resetDetected), false, '未重置的 weekly 桶不应标记 resetDetected');
 
-    // 验证斜率估计器严格跳过 resetDetected=true 的 5h 脏桶，同时仍能用 weekly 桶正确反推总容量
     const est5h = core.estimateQuotaCapacityFromLedgerSamples({
       accountScopeKey: scopeKey,
       poolKey: 'shared_3p_pool',
@@ -237,7 +229,6 @@ test('Round 6-2: 子桶周期重置自动标记 resetDetected 防污染斜率，
       remainingFraction: 0.60,
       quotaIntervals: saved.quotaIntervals
     });
-    // weekly 下降 0.10 消耗 640K -> 总容量 6,400,000，剩余 60% = 3,840,000
     assert.equal(est7d.estTotalTokens, 6_400_000);
     assert.equal(est7d.estRemainingTokens, 3_840_000);
   } finally {

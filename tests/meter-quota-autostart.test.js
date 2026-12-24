@@ -175,7 +175,6 @@ test('temporary conversation cleanup is bounded on timeout and failed polls, nev
     });
     await assert.rejects(channel.invokeTrigger({ modelId: lite.modelId }));
     assert.ok(clock <= 20000);
-    // Leave running or unverifiable conversations for a later tagged scan.
     assert.deepEqual(deleted, []);
   }
 });
@@ -826,7 +825,6 @@ test('a delayed settings response cannot mask the saved quotaAutoStartWeekly con
   const during = consent.revision();
   finish({ ok: true, uiPreferences: { quotaAutoStart: { weeklyEnabled: true }, scheduledQuotaSnapshotEnabled: true } });
   await pending;
-  // restoreSettingsFromHost discards receipts predating a user action.
   assert.ok(during > before && consent.revision() > during);
 });
 
@@ -1947,7 +1945,6 @@ test('probe conversation IDs persist past deletion for accounting isolation, rel
   assert.equal(c.ctrl.getStatus().pendingCleanup, 0);
   assert.equal(api.readKnownProbeConversationIds(c.stateDir).has('probe-del-1'), true);
 
-  // User renaming/adopting a probe conversation releases both orphan ownership and probe isolation.
   let adoptReleaseReason = '';
   const channel = api.createConversationChannel({
     call: async (method) => {
@@ -1975,7 +1972,6 @@ test('probe conversation IDs persist past deletion for accounting isolation, rel
   assert.equal(adopted.ctrl.getStatus().pendingCleanup, 0);
   assert.equal(api.readKnownProbeConversationIds(adopted.stateDir).has('probe-adopted-2'), false);
 
-  // Missing conversations released during orphan cleanup stay in probeIds for accounting isolation.
   const orphanRun = controllerFixture({
     invokeTrigger: async ({ onCreated }) => { onCreated('probe-missing-1'); throw Error('lost'); }
   });
@@ -1991,7 +1987,6 @@ test('probe conversation IDs persist past deletion for accounting isolation, rel
   assert.equal(orphanRun.ctrl.getStatus().pendingCleanup, 0);
   assert.equal(api.readKnownProbeConversationIds(orphanRun.stateDir).has('probe-missing-1'), true);
 
-  // Legacy v1 state without probeIds remains valid; malformed probeIds fails closed.
   const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-legacy-state-'));
   fs.writeFileSync(path.join(legacyDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
     schemaVersion: 1, windows: {}, blocks: {}, orphans: [], audit: []
@@ -2023,7 +2018,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
   const realQuestionCid = '33333333-4444-5555-6666-777777777777';
   const adoptedCid = '44444444-5555-6666-7777-888888888888';
 
-  // Record a deleted probe ID in quota_autostart_state_v1.json (orphans empty, probeIds populated).
   fs.writeFileSync(path.join(agDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
     schemaVersion: 1,
     windows: {},
@@ -2033,7 +2027,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
     probeIds: [{ id: deletedProbeCid, atMs: now }]
   }));
 
-  // 1. recordModelCalls rejects probe calls (by known probeId, title, tag, or flag) while keeping real calls.
   const recRes = collector.recordModelCalls([
     {
       callId: 'resp_probe_known_id',
@@ -2089,8 +2082,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
   assert.equal(ledgerRaw.calls.resp_probe_known_id, undefined, 'known probe cascadeId must not enter ledger');
   assert.equal(ledgerRaw.calls.resp_probe_tagged, undefined, 'tagged probe call must not enter ledger');
 
-  // 2. Even if a legacy probe call already sits in pricing_ledger_v1.json on an otherwise zero-usage day (2026-12-19),
-  // AND a probe transcript/pb sits on disk on 2026-12-19, collectTokenHistory must never create a fake active day.
   ledgerRaw.calls.resp_legacy_probe = {
     callId: 'resp_legacy_probe',
     cascadeId: deletedProbeCid,
@@ -2118,17 +2109,14 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'transcript.jsonl'), lines.map(l => JSON.stringify(l)).join('\n') + '\n');
   };
-  // Probe transcript on zero-usage day 2026-12-19 (identified only by title/tag).
   writeTranscript(transcriptProbeCid, [
     { type: 'USER_INPUT', role: 'user', content: '?', title, tags: [tag], created_at: '2026-12-19T09:00:00.000Z' },
     { id: 'resp_probe_tx', cascadeId: transcriptProbeCid, title, tags: [tag], model: 'gemini-3.8-flash-lite', input_tokens: 3000, output_tokens: 12, created_at: '2026-12-19T09:00:02.000Z' }
   ]);
-  // Real user conversation where the user actually typed "?" on 2026-12-18 (no probe title/tag/id).
   writeTranscript(realQuestionCid, [
     { type: 'USER_INPUT', role: 'user', content: '?', created_at: '2026-12-18T10:00:00.000Z' },
     { id: 'resp_real_user_1', cascadeId: realQuestionCid, model: 'gemini-3.8-flash', input_tokens: 10000, cache_read_tokens: 20000, output_tokens: 1500, created_at: '2026-12-18T10:00:05.000Z' }
   ]);
-  // User-adopted conversation (removed from probeIds, later renamed to a normal title while retaining the probe tag) on 2026-12-17.
   writeTranscript(adoptedCid, [
     { type: 'USER_INPUT', role: 'user', content: '?', metadata: { title, tags: [tag] }, created_at: '2026-12-17T11:00:00.000Z' },
     { id: 'resp_adopted_user', cascadeId: adoptedCid, metadata: { title: 'Debugging parser', tags: [tag] }, tags: [tag], model: 'gemini-3.8-flash', input_tokens: 5000, output_tokens: 500, created_at: '2026-12-17T11:05:00.000Z' }
@@ -2157,7 +2145,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
   }), false);
   assert.equal(history.usageByAccount[account]?.dailyMap?.['2026-12-19'], undefined);
 
-  // 3. Quota window usage & quota-to-token ratio ignore probe calls.
   const probeOnlyWin = collector.summarizeAccountWindowUsage({
     agDir, accountScopeKey: account, poolKey: main,
     startMs: Date.parse('2026-12-19T00:00:00.000Z'),
@@ -2176,7 +2163,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
   });
   assert.equal(capacity.estTotalTokens, null, 'probe-only 0-token window must never fabricate a quota capacity slope');
 
-  // 4. Task quota & daily usage compare exclude probes and avoid 0 tokens/pp efficiency distortion.
   const tqReject = collector.mergeRendererTaskQuotaObservation({
     sessionId: deletedProbeCid,
     observation: { taskId: deletedProbeCid + '::user_0', sessionId: deletedProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }
@@ -2199,7 +2185,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
   assert.equal(cmp.efficiency.today5, null, 'zero real user tokens must yield null efficiency instead of 0 tokens/pp');
   assert.equal(cmp.efficiency.today7, null);
 
-  // 5. buildUsageOverviewReconciliation excludes tagged probe calls by default.
   const recon = core.buildUsageOverviewReconciliation([
     { callId: 'c_probe', cascadeId: deletedProbeCid, isQuotaAutoStartProbe: true, inputTokens: 1000, outputTokens: 20, status: 'final', date: '2026-12-19' },
     { callId: 'c_real', cascadeId: realQuestionCid, inputTokens: 2000, outputTokens: 100, status: 'final', date: '2026-12-19' }
@@ -2209,7 +2194,6 @@ test('probe calls are excluded from recordModelCalls, dailyMap, recentRequestLog
 });
 
 test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, in-flight, paused and account-scoped states for Phase 2 badges', async () => {
-  // Default off.
   const off = core.summarizeQuotaAutoStartStatus({});
   assert.equal(off.enabled, false);
   assert.equal(off.blockReason, 'weekly_disabled');
@@ -2217,7 +2201,6 @@ test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, i
   assert.equal(off.pools[main].armed, false);
   assert.deepEqual(off.pools[main].watchWindows, []);
 
-  // Armed with 7D only vs 7D+5H, active cooldown mirroring, lease expiry, circuit breaker and per-account isolation.
   const maskA = '…' + account.slice(-4);
   const maskB = '…' + other.slice(-4);
   const statusInput = {
@@ -2246,24 +2229,20 @@ test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, i
   assert.equal(JSON.stringify(sumA).includes(account), false);
   assert.equal(JSON.stringify(sumA).includes('@'), false);
 
-  // After lease expires (3m) but before cooldown expires (30m), pending degrades cleanly from in_flight to cooldown.
   const afterLease = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now + 3 * minute, accountScopeKey: account });
   assert.equal(afterLease.pools[third].state, 'cooldown');
 
-  // After cooldown expires (31m), both selected pools return to armed.
   const afterCooldown = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now + 31 * minute, accountScopeKey: account });
   assert.equal(afterCooldown.pools[main].state, 'armed');
   assert.equal(afterCooldown.pools[main].armed, true);
   assert.equal(afterCooldown.pools[third].state, 'armed');
 
-  // Account B has an active HTTP 429 block; Account A was unaffected.
   const sumB = core.summarizeQuotaAutoStartStatus(statusInput, { nowMs: now, accountScopeKey: other });
   assert.equal(sumB.accountBlocked, true);
   assert.equal(sumB.accountBlockedReason, 'http_429');
   assert.equal(sumB.pools[main].state, 'paused');
   assert.equal(sumB.pools[third].state, 'paused');
 
-  // Controller getStatus() embeds summary and renderer exposes read-only surface.
   const c = controllerFixture();
   await c.evaluate();
   const ctrlStatus = c.ctrl.getStatus(account);
@@ -2276,7 +2255,6 @@ test('summarizeQuotaAutoStartStatus exposes PII-free per-pool armed, cooldown, i
   assert.ok(rendererSrc.includes('quotaAutoStart: getQuotaAutoStartSummary()'));
   assert.match(rendererSrc, /\n    getQuotaAutoStartSummary,/, 'expose both the account scope and timestamp arguments');
 
-  // clearCooldown(scope) returns a summary scoped to that account, not polluted by another account's block.
   const multiCtrl = controllerFixture();
   await multiCtrl.evaluate({ accountScopeKey: account });
   multiCtrl.ctrl.blockAccount(other, 'http_429');
@@ -2298,13 +2276,11 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
   const adoptedTaggedCid = 'cccc1111-2222-3333-4444-555555555555';
   const untitledTaggedCid = 'dddd1111-2222-3333-4444-555555555555';
 
-  // Write quota_autostart_state_v1.json ONLY in stateDir (distinct from agDir).
   fs.writeFileSync(path.join(stateDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
     schemaVersion: 1, windows: {}, blocks: {}, orphans: [], audit: [],
     probeIds: [{ id: splitProbeCid, atMs: now }]
   }));
 
-  // Direct classifier semantics for leftover tag + renamed title.
   assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title: 'My Real Task', tags: [tag] } }), false);
   assert.equal(core.isQuotaAutoStartProbeConversation({ title: 'My Real Task', tags: [tag] }), false);
   assert.equal(core.isQuotaAutoStartProbeConversation({ tags: [tag] }), true);
@@ -2313,7 +2289,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
   assert.equal(core.isQuotaAutoStartProbeConversation({ name: 'event_foo', tags: [tag] }), true);
   assert.equal(core.isQuotaAutoStartProbeConversation({ isQuotaAutoStartProbe: true, title: 'My Real Task' }), true);
 
-  // Populate conversation_summaries.db with a probe row and an adopted renamed row.
   const { DatabaseSync } = require('node:sqlite');
   const sumDb = new DatabaseSync(path.join(agDir, 'conversation_summaries.db'));
   try {
@@ -2328,7 +2303,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
   const prevEnv = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = stateDir;
   try {
-    // 1. recordModelCalls with { agDir } ONLY (no stateDir) still reads stateDir and blocks splitProbeCid.
     const r = collector.recordModelCalls([
       {
         callId: 'resp_split_probe', cascadeId: splitProbeCid, model: 'gemini-3.8-flash-lite',
@@ -2349,7 +2323,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     assert.equal(ledger.calls.resp_split_probe, undefined, 'probe in separate stateDir must be blocked without explicit stateDir');
     assert.ok(ledger.calls.resp_adopted_tagged, 'adopted chat with renamed title + leftover tag must be recorded');
 
-    // Seed legacy probe calls directly on disk for both splitProbeCid and summaryProbeCid on 2026-12-19.
     ledger.calls.resp_split_legacy = {
       callId: 'resp_split_legacy', cascadeId: splitProbeCid, model: 'gemini-3.8-flash-lite',
       inputTokens: 3000, outputTokens: 20, totalTokens: 3020, date: '2026-12-19',
@@ -2364,7 +2337,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     };
     fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify(ledger));
 
-    // 2. summarizeAccountWindowUsage with { agDir } ONLY excludes splitProbeCid from separate stateDir.
     const win = collector.summarizeAccountWindowUsage({
       agDir, accountScopeKey: account, poolKey: main,
       startMs: Date.parse('2026-12-19T00:00:00.000Z'), endMs: Date.parse('2026-12-19T23:59:59.000Z'),
@@ -2373,7 +2345,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     assert.equal(win.requestCount, 1);
     assert.equal(win.totalTokens, 2515);
 
-    // 3. collectTokenHistoryAsync with { agDir, agCliDir } ONLY excludes both splitProbeCid and summaryProbeCid while preserving adoptedTaggedCid.
     const hist = await collector.collectTokenHistoryAsync({
       agDir, agCliDir, disableSqlite: true, force: true, skipHostFetch: true,
       livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
@@ -2382,7 +2353,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     assert.equal(hist.dailyMap['2026-12-18']?.total, 8400);
     assert.equal(hist.usageBilling.titles[adoptedTaggedCid], 'Renamed User Chat');
 
-    // 4. mergeRendererTaskQuotaObservation & collectTaskQuotaIntradayBuckets resolve stateDir without explicit option.
     const tqRes = collector.mergeRendererTaskQuotaObservation({
       sessionId: splitProbeCid,
       observation: { taskId: splitProbeCid + '::user_0', sessionId: splitProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }
@@ -2406,7 +2376,6 @@ test('distinct stateDir !== agDir resolves probe registry across collector APIs,
     });
     assert.equal(tqIntraday[account], undefined);
 
-    // 5. live collect(): untitled tagged probe with "只回复ok" prompt IS flagged as probe; adopted chat with renamed title + leftover tag is NOT.
     const runCollectFixture = (cid, traj) => collector.collect('http://127.0.0.1:41999', cid, {
       force: true,
       csrfToken: 'test-token',
@@ -2486,7 +2455,6 @@ test('read-only status isolates identical masked suffixes before redaction and n
 test('all-pool minimal model selection ranks helium ahead of neon, demotes orchestrators to bottom, and honors effort tiers', () => {
   const pick = (pool, models) => api.selectMinimalModelForPool(models, pool);
 
-  // 1. shared_gemini_main: flash-lite (0) < flash (1) < hydrogen (2) < helium (3) < neon (4) < unknown (5) < orchestrator/ultra (6)
   const flashLite = { modelId: 'gemini-3.8-flash-lite', label: 'Gemini Flash Lite' };
   const flashMain = { modelId: 'gemini-4-flash', label: 'Gemini Flash' };
   const hydrogenLow = { modelId: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)' };
@@ -2505,19 +2473,15 @@ test('all-pool minimal model selection ranks helium ahead of neon, demotes orche
   assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow, flashMain, flashLite])?.modelId, flashLite.modelId);
   assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow, flashMain])?.modelId, flashMain.modelId);
   assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow, hydrogenLow])?.modelId, hydrogenLow.modelId);
-  // Key regression: helium-low MUST outrank neon-high and even neon-minimal.
   assert.equal(pick(main, [orchestratorNeon, neonHigh, heliumLow])?.modelId, heliumLow.modelId);
   assert.equal(pick(main, [neonMinimal, heliumLow])?.modelId, heliumLow.modelId);
   assert.equal(pick(main, [placeholderOrchNeon, placeholderNeonHigh, placeholderHeliumLow])?.modelId, placeholderHeliumLow.modelId);
-  // Same-family effort ordering: low (1) < medium (3) < high/xhigh (4).
   assert.equal(pick(main, [heliumXHigh, heliumHigh, heliumMedium, heliumLow])?.modelId, heliumLow.modelId);
   assert.equal(pick(main, [heliumXHigh, heliumHigh, heliumMedium])?.modelId, heliumMedium.modelId);
-  // Orchestrator stays strictly below both neon and unknown families (rank 6 > rank 5 > rank 4).
   assert.equal(pick(main, [orchestratorNeon, neonHigh])?.modelId, neonHigh.modelId);
   assert.equal(pick(main, [orchestratorNeon, unknownMain])?.modelId, unknownMain.modelId);
   assert.equal(pick(main, [orchestratorNeon])?.modelId, orchestratorNeon.modelId);
 
-  // 2. shared_3p_pool: gpt-oss-120b non-high (0) < haiku (1) < sonnet (2) < gpt-oss-120b-high (3) < opus (6)
   const gptOssLow = { modelId: 'gpt-oss-120b-low', label: 'GPT-OSS 120B (Low)' };
   const gptOssHigh = { modelId: 'gpt-oss-120b-high', label: 'GPT-OSS 120B (High)' };
   const haiku3p = { modelId: 'claude-haiku-4', label: 'Claude Haiku' };
@@ -2530,7 +2494,6 @@ test('all-pool minimal model selection ranks helium ahead of neon, demotes orche
   assert.equal(pick(third, [opus3p, sonnetThinking3p, sonnet3p, gptOssHigh])?.modelId, sonnet3p.modelId);
   assert.equal(pick(third, [opus3p, gptOssHigh])?.modelId, gptOssHigh.modelId);
 
-  // 3. shared_gemini_carbon: carbon minimal (0) < low (1) < default (2) < medium (3) < high (4) << orchestrator-carbon (6)
   const carbonMinimal = { modelId: 'gemini-4-carbon-minimal', label: 'Gemini Carbon (Minimal)' };
   const carbonLow = { modelId: 'gemini-4-carbon-low', label: 'Gemini Carbon (Low)' };
   const carbonDefault = { modelId: 'gemini-4-carbon', label: 'Gemini Carbon' };
@@ -2559,7 +2522,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   const realDefaultOkTitleCid = '4444bbbb-2222-3333-4444-555555555555';
   const realCustomOkTitleCid = '5555bbbb-2222-3333-4444-555555555555';
 
-  // Persist only the deleted probe ID in quota_autostart_state_v1.json (orphans already cleared).
   fs.writeFileSync(path.join(agDir, api.QUOTA_AUTOSTART_STATE_FILE), JSON.stringify({
     schemaVersion: 1,
     windows: {},
@@ -2571,7 +2533,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   const knownProbeIds = api.readKnownProbeConversationIds(agDir);
   assert.equal(knownProbeIds.has(deletedOkProbeCid), true);
 
-  // 1. Direct classifier assertions: probes => true; real user "只回复ok" (default or custom title) => false.
   assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { title, tags: [tag] } }), true);
   assert.equal(core.isQuotaAutoStartProbeConversation({ annotations: { tags: [tag] } }), true);
   assert.equal(core.isQuotaAutoStartProbeCall({ cascadeId: deletedOkProbeCid, sessionTitle: '只回复ok' }, knownProbeIds), true);
@@ -2601,7 +2562,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
     outputTokens: 6
   }, knownProbeIds), false);
 
-  // 2. live collect() bidirectional verification (all mocked, zero real host calls).
   const runCollectMock = (cid, traj, usage) => collector.collect('http://127.0.0.1:41998', cid, {
     force: true,
     agDir,
@@ -2673,7 +2633,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   assert.equal(realCustomCollect.session.firstUserMessage, '只回复ok');
   assert.equal(realCustomCollect.recentGeneratorCalls[0]?.totalTokens, 2608);
 
-  // 3. recordModelCalls rejects all three probe variants while persisting both real "只回复ok" sessions.
   const rec = collector.recordModelCalls([
     {
       callId: 'resp_ok_probe_titled',
@@ -2731,7 +2690,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   assert.ok(ledger.calls.resp_real_ok_default);
   assert.ok(ledger.calls.resp_real_ok_custom);
 
-  // Also inject a pre-existing legacy deleted-probe call on disk to verify read-side filtering in history & quota ledger.
   ledger.calls.resp_ok_probe_legacy_disk = {
     callId: 'resp_ok_probe_legacy_disk',
     cascadeId: deletedOkProbeCid,
@@ -2742,7 +2700,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   };
   fs.writeFileSync(ledgerFile, JSON.stringify(ledger));
 
-  // Populate conversation files and transcripts for all 5 conversations.
   fs.mkdirSync(path.join(agDir, 'conversations'), { recursive: true });
   for (const cid of [titledOkProbeCid, untitledTaggedOkProbeCid, deletedOkProbeCid, realDefaultOkTitleCid, realCustomOkTitleCid]) {
     fs.writeFileSync(path.join(agDir, 'conversations', cid + '.pb'), 'stub');
@@ -2769,7 +2726,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
     { id: 'resp_real_ok_custom', cascadeId: realCustomOkTitleCid, metadata: { title: '连通性快速自检' }, model: 'gemini-helium-low', input_tokens: 2600, output_tokens: 8, created_at: realDay + 'T10:00:02.000Z' }
   ]);
 
-  // 4. collectTokenHistoryAsync: probe day completely invisible; real day & both titles 100% preserved.
   const history = await collector.collectTokenHistoryAsync({
     agDir, agCliDir, stateDir: agDir, disableSqlite: true, force: true, skipHostFetch: true,
     livePlanStatus: { status: 'identified', tierKey: 'pro', tierName: 'Pro', email: 'user@example.invalid', cascadeModelConfigs: [] }
@@ -2786,7 +2742,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
   assert.equal(history.usageByAccount[account]?.dailyMap?.[probeDay], undefined);
   assert.equal(history.usageByAccount[account]?.dailyMap?.[realDay]?.total, 1805 + 2608);
 
-  // 5. Quota period ledger (6H slots / heatmap breakdown) excludes probes and preserves real user "只回复ok" tokens.
   const ledgerSummary = quotaLedger.queryQuotaPeriodSummary({
     agDir, stateDir: agDir, accountScopeKey: account, windowKey: 'weekly',
     startDayYmd: probeDay, endDayYmd: realDay, tzOffsetMinutes: 0
@@ -2797,7 +2752,6 @@ test('bidirectional isolation for "只回复ok": probe variants are 100% exclude
     .reduce((acc, n) => acc + (Number(n) || 0), 0);
   assert.equal(realSlotTotal, 1805 + 2608, 'quota ledger must retain 100% tokens for real user "只回复ok" chats');
 
-  // 6. Task quota ledger rejects probe sessions and accepts real user "只回复ok" sessions.
   const probeTq = collector.mergeRendererTaskQuotaObservation({
     sessionId: deletedOkProbeCid,
     observation: { taskId: deletedOkProbeCid + '::user_0', sessionId: deletedOkProbeCid, windows: { weekly: { status: 'observed', realDeltaPp: 1 } } }

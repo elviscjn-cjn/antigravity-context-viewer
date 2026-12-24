@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * 构建 acv-native 原生二进制的统一脚本.
- * 强制将 CARGO_TARGET_DIR 路由到仓库根目录之外，避免在仓库内生成 target/.
- * 构建完成后执行 SHA-256 校验、Windows 导入表检查与本机路径残留检查，
- * 并同时输出到 dist/native/<key>/ 与 native/bin/<key>/.
- */
-
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

@@ -607,7 +607,6 @@ test('W8-H 1: loadModulesConfig 未变更配置命中 (mtimeMs, size) 缓存并�
   assert.equal(modulesConfig.getModulesConfigCacheStats().misses, 1);
   assert.equal(modulesConfig.getModulesConfigCacheStats().hits, 0);
 
-  // 原地篡改首次 miss 返回对象的嵌套字段，验证缓存内部快照不受污染
   first.modules.proxy.enabled = false;
   first.modules.proxy.proxyUrl = 'http://tampered-on-miss:9999';
   first.modules.enhance.targetBuilds.win32 = 'mutated-build';
@@ -621,7 +620,6 @@ test('W8-H 1: loadModulesConfig 未变更配置命中 (mtimeMs, size) 缓存并�
     assert.equal(hitCfg.modules.proxy.proxyUrl, 'http://127.0.0.1:17890');
     assert.equal(hitCfg.modules.enhance.targetBuilds.win32, 'build-a');
     if (i === 0) {
-      // 再次篡改 hit 返回的副本，确认每次命中均返回独立深拷贝
       hitCfg.modules.proxy.proxyUrl = 'http://tampered-on-hit:8888';
       hitCfg.modules.enhance.targetBuilds.darwin = 'injected';
     }
@@ -648,11 +646,9 @@ test('W8-H 2: loadModulesConfig 在 saveModulesConfig 写入、外部改盘与�
   const initCfg = modulesConfig.loadModulesConfig({ configPath: cfgPath, allowLegacyMigration: false });
   assert.equal(initCfg.modules.proxy.enabled, false);
 
-  // 预热缓存并命中一次
   modulesConfig.loadModulesConfig({ configPath: cfgPath });
   const hitsBeforeSave = modulesConfig.getModulesConfigCacheStats().hits;
 
-  // 1) 通过 saveModulesConfig 更新配置，缓存应立即按 cfgPath 失效
   const updated = modulesConfig.loadModulesConfig({ configPath: cfgPath });
   updated.modules.proxy.enabled = true;
   updated.modules.proxy.proxyUrl = 'http://127.0.0.1:7897';
@@ -664,7 +660,6 @@ test('W8-H 2: loadModulesConfig 在 saveModulesConfig 写入、外部改盘与�
   assert.ok(modulesConfig.getModulesConfigCacheStats().invalidations >= 1);
   assert.ok(modulesConfig.getModulesConfigCacheStats().hits > hitsBeforeSave);
 
-  // 2) 外部进程直接改写磁盘文件（size 与内容变化），应立即穿透缓存读取新值
   const extRaw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
   extRaw.modules.proxy.proxyUrl = 'socks5://127.0.0.1:10808';
   extRaw.modules.autoguard = { enabled: true, mode: 'strict' };
@@ -675,7 +670,6 @@ test('W8-H 2: loadModulesConfig 在 saveModulesConfig 写入、外部改盘与�
   assert.equal(afterExternalWrite.modules.autoguard.enabled, true);
   assert.equal(afterExternalWrite.modules.autoguard.mode, 'strict');
 
-  // 3) 配置文件被外部删除后，不命中旧缓存，恢复默认并重新落盘
   fs.unlinkSync(cfgPath);
   const afterDelete = modulesConfig.loadModulesConfig({ configPath: cfgPath, allowLegacyMigration: false });
   assert.equal(afterDelete.modules.proxy.enabled, false);
@@ -707,7 +701,6 @@ test('W8-H 3: loadModulesConfig 有界 Map 容量 32 上限与 LRU 淘汰策略'
   assert.equal(stats.size, 32, '缓存条目数不得超过容量上限 32');
   assert.equal(stats.evictions, 4, '超出 32 条后应淘汰最早的 4 个条目');
 
-  // 最近访问的第 35 号仍在缓存中（hit +1），最早的第 0 号已被淘汰（miss +1）
   modulesConfig.loadModulesConfig({ configPath: paths[35] });
   assert.equal(modulesConfig.getModulesConfigCacheStats().hits, 1);
   modulesConfig.loadModulesConfig({ configPath: paths[0] });
@@ -724,14 +717,12 @@ test('W8-H 4: loadModulesConfig 损坏 JSON 与非法 schema 不进入正常缓�
   modulesConfig.clearModulesConfigCacheForTest();
   const cfgPath = path.join(tmpDir, 'modules.json');
 
-  // 先写入合法配置进缓存
   const valid = JSON.parse(JSON.stringify(modulesConfig.DEFAULT_CONFIG));
   valid.modules.proxy.enabled = true;
   fs.writeFileSync(cfgPath, JSON.stringify(valid, null, 2), 'utf8');
   assert.equal(modulesConfig.loadModulesConfig({ configPath: cfgPath }).modules.proxy.enabled, true);
   assert.equal(modulesConfig.getModulesConfigCacheStats().size, 1);
 
-  // 外部写坏 JSON：旧缓存失效、不缓存损坏态、保持默认关闭并保留原损坏文件
   const brokenRaw = '{ "schemaVersion": "0.8.8", "modules": { broken_json ';
   fs.writeFileSync(cfgPath, brokenRaw, 'utf8');
 
@@ -745,7 +736,6 @@ test('W8-H 4: loadModulesConfig 损坏 JSON 与非法 schema 不进入正常缓�
   assert.equal(modulesConfig.getModulesConfigCacheStats().hits, 0);
   assert.equal(fs.readFileSync(cfgPath, 'utf8'), brokenRaw, '损坏原文件必须原样保留不被覆盖');
 
-  // schema 非法同样保持 fail-closed
   const badSchemaRaw = JSON.stringify({ schemaVersion: '0.8.8', modules: { proxy: 'invalid-string' } });
   fs.writeFileSync(cfgPath, badSchemaRaw, 'utf8');
   const c3 = modulesConfig.loadModulesConfig({ configPath: cfgPath });
@@ -767,7 +757,6 @@ test('W8-H 5: quota-board 相同快照二次渲染命中紧凑签名短路，色
   const firstRowNode = env.boardEl.querySelector('.quota-row');
   assert.ok(firstRowNode);
 
-  // 相同快照二次渲染以及同一分钟窗口内 +3 秒常规轮询 -> 均命中容器签名短路
   assert.equal(ctrl.syncStatic(spec1.items, { forceStatic: true }), false);
   const specSame = env.qb.buildQuotaBoardItemsFromView(view, nowMs + 3000, {});
   assert.equal(ctrl.syncStatic(specSame.items, { forceStatic: true }), false);
@@ -779,10 +768,8 @@ test('W8-H 5: quota-board 相同快照二次渲染命中紧凑签名短路，色
   assert.strictEqual(env.boardEl.querySelector('.quota-row'), firstRowNode);
   assert.equal(ctrl.getDebugState().skippedBySigCount, 2);
 
-  // 强制刷新 (forceRefresh: true) 可显式穿透签名重刷
   assert.equal(ctrl.syncStatic(spec1.items, { forceStatic: true, forceRefresh: true }), true);
 
-  // 展开态、色阶模式、主题、语种、百分比变化均能产出新签名并正确刷新
   const sigBeforeExpand = ctrl.getRenderSignature();
   ctrl.setRowExpanded('gemini-7d', true);
   const sigAfterExpand = ctrl.getRenderSignature();
@@ -811,25 +798,20 @@ test('W8-H 6: quota-board 后台隐藏态跳过圆盘 SVG 与动画定时器启�
   const env = createQuotaBoardTestEnv({ lang: 'en', surfaceTone: 'dark', visibilityState: 'visible' });
   const ctrl = env.qb.createQuotaBoardController(env.boardEl, {});
 
-  // 首次可见渲染正常落盘
   const initView = buildSampleQuotaView(nowMs, 0.80, 0.70, 0.50, 0.30);
   const initSpec = env.qb.buildQuotaBoardItemsFromView(initView, nowMs, {});
   assert.equal(ctrl.syncStatic(initSpec.items, { forceStatic: true }), true);
   assert.equal(ctrl.getDebugState().rows[0].pctText, '80%');
 
-  // 切换到后台隐藏态
   env.setVisibility('hidden');
   const snapHiddenStart = { ...env.metrics };
 
-  // 1) 隐藏态收到新配额快照轮询：跳过 DOM 与圆盘重写
   const updatedView = buildSampleQuotaView(nowMs + 60000, 0.25, 0.40, 0.50, 0.08);
   const updatedSpec = env.qb.buildQuotaBoardItemsFromView(updatedView, nowMs + 60000, {});
   assert.equal(ctrl.syncStatic(updatedSpec.items, { forceStatic: true }), false);
 
-  // 2) 隐藏态 1 秒倒计时 tick：跳过圆盘更新
   assert.equal(ctrl.tickLiveCountdowns(nowMs + 61000), false);
 
-  // 3) 隐藏态手动刷新周期：不启动 rAF 或动画定时器，延后至可见补刷
   let settledCalled = false;
   const runId = ctrl.beginManualRefreshCycle(1, updatedSpec.items);
   await ctrl.completeManualRefreshCycle(runId, updatedSpec.items, {
@@ -842,7 +824,6 @@ test('W8-H 6: quota-board 后台隐藏态跳过圆盘 SVG 与动画定时器启�
   assert.equal(env.metrics.cellStyleWrites, snapHiddenStart.cellStyleWrites, '隐藏态不得重写 20 格 DOM');
   assert.equal(ctrl.getDebugState().hasPendingHiddenSync, true);
 
-  // 恢复可见后通过 visibilitychange 自动补刷最新快照
   env.setVisibility('visible');
   const afterVisibleState = ctrl.getDebugState();
   assert.equal(afterVisibleState.hasPendingHiddenSync, false);
@@ -870,7 +851,6 @@ test('W8-H 7: buildPluginSettingsSearchIndex 同语种连续击键复用规范�
   const callsAfterColdBuild = translateCalls;
   assert.ok(callsAfterColdBuild > 50);
 
-  // 模拟连续输入 6 个字符查询，每次读取索引均直接命中缓存，0 次额外翻译调用
   const queries = ['c', 'co', 'col', 'colo', 'color', '主题'];
   for (const q of queries) {
     const idxHit = settingsUi.buildPluginSettingsSearchIndex({
@@ -942,7 +922,6 @@ test('W8-H 9: 账号管理页搜索框连续输入通过单帧 requestAnimationF
   settingsUi.renderHostAccountsPage(h.root, sampleData);
   assert.equal(h.rowsBox.querySelectorAll('.ag-ac-item[data-account-id]').length, 3);
 
-  // 聚焦搜索框并模拟同一帧内连续击键 5 次
   h.searchInput.focus();
   let rowsReplaceCalls = 0;
   const origReplace = h.rowsBox.replaceChildren.bind(h.rowsBox);
@@ -970,7 +949,6 @@ test('W8-H 9: 账号管理页搜索框连续输入通过单帧 requestAnimationF
   assert.equal(h.searchInput.selectionStart, 'beta.ultra'.length, '过滤重绘后必须保持光标起始位置稳定');
   assert.equal(h.searchInput.selectionEnd, 'beta.ultra'.length, '过滤重绘后必须保持光标结束位置稳定');
 
-  // Escape 一键清空应取消挂起帧并立即恢复全列表且保持焦点
   h.searchInput.value = 'gamma';
   h.searchInput.setSelectionRange(5, 5);
   h.searchInput.dispatchEvent({ type: 'input' });
@@ -985,7 +963,6 @@ test('W8-H 9: 账号管理页搜索框连续输入通过单帧 requestAnimationF
 test('W8-H 10: 视觉样式契约红线（电光蓝紫 PRO 徽标、官方会员头像圆环、原生模型隔离、输入框无聚焦外圈框与清洁度门禁）', () => {
   const css = settingsUi.buildNativeSettingsPageCss();
 
-  // 1) 原版电光蓝紫渐变 PRO 胶囊徽标契约完好
   assert.match(
     css,
     /--ag-ac-pro-bg:\s*linear-gradient\(135deg,\s*#2563eb\s+0%,\s*#4f46e5\s+48%,\s*#7c3aed\s+100%\)/i,
@@ -999,21 +976,18 @@ test('W8-H 10: 视觉样式契约红线（电光蓝紫 PRO 徽标、官方会员
   assert.match(css, /\.ag-ac-plan-pill\.is-pro:not\(\.ag-plan-tier-badge\)\s*\{[\s\S]*?var\(--ag-ac-pro-bg\)/);
   assert.match(css, /\.ag-ac-mini-tag\.is-pro:not\(\.ag-plan-tier-badge\)\s*\{[\s\S]*?var\(--ag-ac-pro-bg\)/);
 
-  // 2) 付费会员头像官方蓝+淡薰衣草渐变圆环 (#6995ff / #a9a8ff / #3186ff) 完好
   assert.match(
     css,
     /\.ag-ac-avatar-ring\.is-paid-ring\s*\{[\s\S]*?conic-gradient\([\s\S]*?#6995ff[\s\S]*?#a9a8ff[\s\S]*?#3186ff[\s\S]*?\)/i,
     '付费会员头像渐变圆环色值 (#6995ff / #a9a8ff / #3186ff) 不得被修改'
   );
 
-  // 3) 账号搜索输入框聚焦无外圈框
   assert.match(
     css,
     /\.ag-ac-search-input:focus,\s*\.ag-ac-search-input:focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;/,
     '账号搜索输入框聚焦不得引入外圈框'
   );
 
-  // 4) 账号可用模型列表原生白名单与外接模型隔离完好
   const verifiedMeta = settingsUi.resolveAccountVerifiedModelsMeta({
     quotaSnapshot: {
       fetchedAtMs: Date.now(),
@@ -1039,7 +1013,6 @@ test('W8-H 10: 视觉样式契约红线（电光蓝紫 PRO 徽标、官方会员
     '外接模型与下架 Flash 模型应保持隔离'
   );
 
-  // 5) 四个边界文件字重与禁用词清洁度扫描
   const heavyFontRe = /font-weight['"\s:=]+(?:[6-9]00|bold)\b/i;
   assert.equal(heavyFontRe.test(QUOTA_BOARD_SRC), false, 'quota-board.js 不得引入 font-weight >= 600');
   assert.equal(heavyFontRe.test(SETTINGS_UI_SRC), false, 'context-settings-ui.js 不得引入 font-weight >= 600');

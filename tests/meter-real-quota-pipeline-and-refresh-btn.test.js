@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * [PRO-1129] 底层真实配额采样链路（废除假 100% 回推与假重置线）
- * + 「使用情况和计费」页刷新按钮零双转圈与实时配额联动专项验收单测
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -38,12 +34,11 @@ test('测试 1A：真实 SQLite quota_boundary_snapshots -> queryQuotaPeriodSumm
     const io = { stateDir, ledgerJsonPath, tzOffsetMinutes: 0 };
     const nowMs = Date.UTC(2026, 11, 22, 12, 0, 0);
 
-    // 仅从 5 天前开始注入真实 weekly 与 5h 快照（含 1 次真实的 reset_at_ms 推进重置）
-    const weekReset1 = nowMs - 2 * DAY;      // D-2 12:00 发生真实周重置
-    const weekReset2 = weekReset1 + 7 * DAY; // D+5 12:00 下次周重置
-    const fiveReset1 = nowMs - 8 * HOUR;     // -8h 发生真实 5h 重置
-    const fiveReset2 = fiveReset1 + 5 * HOUR;// -3h 发生第二次真实 5h 重置
-    const fiveReset3 = fiveReset2 + 5 * HOUR;// +2h 下次 5h 重置
+    const weekReset1 = nowMs - 2 * DAY;
+    const weekReset2 = weekReset1 + 7 * DAY;
+    const fiveReset1 = nowMs - 8 * HOUR;
+    const fiveReset2 = fiveReset1 + 5 * HOUR;
+    const fiveReset3 = fiveReset2 + 5 * HOUR;
 
     const ingestPoint = (ts, weeklyFrac, weeklyReset, fiveFrac, fiveReset) => {
       const buckets = {};
@@ -63,13 +58,11 @@ test('测试 1A：真实 SQLite quota_boundary_snapshots -> queryQuotaPeriodSumm
       assert.equal(res.ok, true);
     };
 
-    // Weekly 5 天真实序列
     ingestPoint(nowMs - 5 * DAY, 0.85, weekReset1, null, null);
     ingestPoint(nowMs - 4 * DAY, 0.62, weekReset1, null, null);
     ingestPoint(nowMs - 3 * DAY, 0.41, weekReset1, null, null);
     ingestPoint(nowMs - 2 * DAY + 30 * 60000, 1.0, weekReset2, null, null);
     ingestPoint(nowMs - 1 * DAY, 0.78, weekReset2, null, null);
-    // 5h 近 18 小时真实序列（与当日 weekly 同时采）
     ingestPoint(nowMs - 12 * HOUR, null, null, 0.90, fiveReset1);
     ingestPoint(nowMs - 10 * HOUR, null, null, 0.55, fiveReset1);
     ingestPoint(nowMs - 7 * HOUR - 30 * 60000, null, null, 1.0, fiveReset2);
@@ -105,14 +98,12 @@ test('测试 1A：真实 SQLite quota_boundary_snapshots -> queryQuotaPeriodSumm
     assert.equal(fTl.verifiedResets.length, 2, '5h 窗口应准确识别 2 次真实重置');
     assert.deepEqual(fTl.verifiedResets.map(r => r.resetAtMs), [fiveReset1, fiveReset2]);
 
-    // 校验 >1500 条同周期同值冗余心跳点压缩：变化点与跨周期重置点 100% 无损保留
     const compactDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pro1129-compact-'));
     try {
       const compactIo = { stateDir: compactDir, ledgerJsonPath: path.join(compactDir, 'pricing_ledger_v1.json'), tzOffsetMinutes: 0 };
       const t0 = Date.UTC(2026, 11, 1, 0, 0, 0);
       const r1 = t0 + 7 * DAY;
       const r2 = r1 + 7 * DAY;
-      // 写入 1600 条同周期 80% 冗余心跳（triggerKind='boundary' 绕过 5m 写去重），中间穿插 1 次变化(65%)与 1 次跨周期重置(100%)
       for (let i = 0; i < 800; i++) {
         quotaLedgerMod.ingestHostQuotaSnapshotToLedger({
           source: SOURCE, accountScopeKey: ACCT_SCOPE, fetchedAtMs: t0 + i * 60000, isFresh: true,
@@ -142,7 +133,6 @@ test('测试 1A：真实 SQLite quota_boundary_snapshots -> queryQuotaPeriodSumm
       fs.rmSync(compactDir, { recursive: true, force: true });
     }
 
-    // 校验 lib/meter-accounts.js 多账号配额刷新自动归集写入隔离目录 quota_boundary_snapshots
     const acctDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pro1129-acct-'));
     try {
       const mgr = accountsMod.createAccountsManager({
@@ -205,7 +195,6 @@ test('测试 1B：remember() 自动清洗历史 estimated 假重置条目且绝�
   const store = new Map();
   const nowMs = Date.UTC(2026, 11, 22, 12, 0, 0);
   const key = 'ag-usage-resets-v1:' + ACCT_SCOPE;
-  // 预埋污染的历史 estimated: true 假重置与 1 条真实重置
   store.set(key, JSON.stringify({
     last: {},
     events: [
@@ -222,7 +211,6 @@ test('测试 1B：remember() 自动清洗历史 estimated 假重置条目且绝�
     pool: `${POOL_MAIN}:week`, key: POOL_MAIN, label: 'Gemini', kind: 'week',
     remaining: 64, start: nowMs - 2 * DAY, end: nowMs + 5 * DAY, valid: true
   }];
-  // 传入 25 天前到 6 天前的历史 Token 调用 rows
   const oldRows = Array.from({ length: 40 }, (_, i) => ({
     pool: POOL_MAIN, ts: nowMs - (25 - i * 0.45) * DAY, tokens: 500000
   }));
@@ -295,7 +283,6 @@ test('测试 1C & 2B（真实 Chromium 端到端）：仅真实 SQLite 快照区
     return;
   }
 
-  // 先用真实 SQLite 生成真实的 queryQuotaPeriodSummary 结果，端到端喂给浏览器渲染
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pro1129-e2e-db-'));
   const ledgerJsonPath = path.join(stateDir, 'pricing_ledger_v1.json');
   const io = { stateDir, ledgerJsonPath, tzOffsetMinutes: 0 };
@@ -317,13 +304,11 @@ test('测试 1C & 2B（真实 Chromium 端到端）：仅真实 SQLite 快照区
     assert.equal(r.ok, true);
   };
 
-  // 仅从 5 天前开始采集真实 weekly 快照（含唯一 1 次真实重置）
   pushRealSnap(nowMs - 5 * DAY, 0.85, weekReset1, null, null);
   pushRealSnap(nowMs - 4 * DAY, 0.62, weekReset1, null, null);
   pushRealSnap(nowMs - 3 * DAY, 0.41, weekReset1, null, null);
   pushRealSnap(nowMs - 2 * DAY + 30 * 60000, 1.0, weekReset2, null, null);
   pushRealSnap(nowMs - 1 * DAY, 0.78, weekReset2, null, null);
-  // 近 12 小时采集真实 5h 快照
   pushRealSnap(nowMs - 11 * HOUR, null, null, 0.88, fiveReset1);
   pushRealSnap(nowMs - 9 * HOUR, null, null, 0.52, fiveReset1);
   pushRealSnap(nowMs - 6 * HOUR - 30 * 60000, null, null, 1.0, fiveReset2);
@@ -339,7 +324,6 @@ test('测试 1C & 2B（真实 Chromium 端到端）：仅真实 SQLite 快照区
     endDayYmd: formatDayUtc(nowMs + DAY)
   });
 
-  // 刷新后追加一条最新 SQLite 快照，用于验证「刷新数据」真实重拉最新 SQLite 账本
   pushRealSnap(nowMs - 5 * 60000, 0.60, weekReset2, 0.72, fiveReset3);
   const refreshedLedgerSummary = quotaLedgerMod.queryQuotaPeriodSummary({
     ...io,
@@ -510,7 +494,6 @@ test('测试 1C & 2B（真实 Chromium 端到端）：仅真实 SQLite 快照区
     await waitForPageReady(cdp, `Boolean(document.querySelector('#ag-profile-home-page .ag-ph-billing')?.shadowRoot?.querySelector('.bh-canvas'))`);
     await new Promise(r => setTimeout(r, 250));
 
-    // 断言 1：周视图（30 天）在 25 天前~6 天前（无底层快照区间）全部 pct === null，0 根假 100% 蓝柱，仅 1 条真实重置线；过去 30 天重置历史 0 条 estimated 假记录
     const weekAudit = await cdp.evaluate(`(async () => {
       const billingHost = document.querySelector('#ag-profile-home-page .ag-ph-billing');
       const q = sel => billingHost.shadowRoot.querySelector(sel);
@@ -574,7 +557,6 @@ test('测试 1C & 2B（真实 Chromium 端到端）：仅真实 SQLite 快照区
     assert.ok(weekAudit.recent5NonNull >= 5 && weekAudit.resets5 === 2,
       '5H 视图必须基于真实 rawTimelineByWindow["5h"] 绘制真实柱子与 2 条真实重置线: ' + JSON.stringify(weekAudit));
 
-    // 断言 2：点击个人主页右上角「刷新数据」按钮：零双转圈（data-ag-fb-has-spinner="true" + ::before content === none + 单一 SVG 动画）且同步触发配额刷新 + quotaLedger 重拉
     const refreshAudit = await cdp.evaluate(`(async () => {
       const btn = document.querySelector('#ag-profile-home-page [data-ag-ph-action="refresh"]');
       const svg = btn.querySelector('svg');

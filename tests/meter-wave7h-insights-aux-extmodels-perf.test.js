@@ -668,11 +668,9 @@ test('W7H-1: insights-and-views 在 visibilityState === "hidden" 下连续 DOM/R
   env.flushNextAnimationFrame();
   env.resetCounters();
 
-  // 切入后台隐藏态
   env.setVisibility('hidden');
   env.resetCounters();
 
-  // 模拟后台连续宿主 DOM 突变、主题属性翻转、尺寸变更与周期性 syncMount
   env.doc.documentElement.setAttribute('data-theme', 'light');
   for (let i = 0; i < 8; i += 1) {
     const noiseNode = env.doc.createElement('div');
@@ -689,7 +687,6 @@ test('W7H-1: insights-and-views 在 visibilityState === "hidden" 下连续 DOM/R
   assert.equal(hiddenStats.totalRafScheduled, 0, '后台隐藏态期间必须零 requestAnimationFrame 唤醒');
   assert.equal(ctrl.getState().pendingHiddenSync, true, '后台隐藏态变更应仅置位 pendingHiddenSync');
 
-  // 恢复可见：即使连续收到多次 visibilitychange，也仅合并调度 1 个单帧 rAF
   env.setVisibility('visible');
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(env.getStats().pendingRafCount, 1, '恢复可见时必须合并为单帧 requestAnimationFrame');
@@ -717,7 +714,6 @@ test('W7H-2: insights-and-views 官方导航样式采集结果签名缓存（同
   assert.ok(firstCallSamples >= 1, '首次采样应读取官方参考按钮计算样式');
   assert.equal(m1.height, '32px');
 
-  // 同一主题 + 同一参考节点尺寸未变：连续调用零 getComputedStyle，且新按钮也能复用快照完成样式写入
   env.resetCounters();
   for (let i = 0; i < 6; i += 1) {
     insightsMod.syncSidebarInsightsButtonStyle(targetBtnA, pluginsBtn, env.win, null);
@@ -727,12 +723,10 @@ test('W7H-2: insights-and-views 官方导航样式采集结果签名缓存（同
   assert.equal(m2.height, '32px');
   assert.equal(targetBtnB.style.minHeight, '32px');
 
-  // 主题变化时立即失效重采样
   env.doc.documentElement.setAttribute('data-theme', 'light');
   insightsMod.syncSidebarInsightsButtonStyle(targetBtnA, pluginsBtn, env.win, null);
   assert.ok(env.getStats().getComputedStyleCalls >= 1, '主题切换后必须立即失效缓存并重新采样');
 
-  // 参考节点尺寸纪元变化时同样立即失效重采样
   env.resetCounters();
   pluginsBtn._customHeight = '36px';
   pluginsBtn.__agNavSizeEpoch = 2;
@@ -760,7 +754,6 @@ test('W7H-3: insights-and-views 搜索输入单帧 rAF 合并与 860 场会话�
   const searchInp = pageEl.querySelector('[data-om-ci-search]');
   assert.ok(searchInp, '应渲染会话搜索框');
 
-  // 同一帧连续击键 5 次，仅合并调度 1 次 rAF，且保留最新光标位置与焦点
   env.resetCounters();
   const keystrokes = ['d', 'de', 'dee', 'deep', 'deepseek'];
   for (const text of keystrokes) {
@@ -782,14 +775,12 @@ test('W7H-3: insights-and-views 搜索输入单帧 rAF 合并与 860 场会话�
   assert.equal(env.doc.activeElement, restoredSearch, '重绘后搜索框焦点零丢失');
   assert.equal(restoredSearch.selectionStart, 'deepseek'.length, '重绘后搜索框光标位置零丢失');
 
-  // 账本与筛选条件签名未变时再次触发 syncMount / 重绘，命中三层记忆化缓存，跳过 O(N) 重算
   const beforeState = ctrl.getState();
   ctrl.syncMount('zh-CN');
   const afterState = ctrl.getState();
   assert.ok(afterState.ledgerMemoHits > beforeState.ledgerMemoHits, '数据源未变时应复用账本富化缓存');
   assert.ok(afterState.sessionAggMemoHits > beforeState.sessionAggMemoHits, '筛选签名未变时应复用千场会话排序聚合缓存');
 
-  // 独立验证 pageCtrl.filterSessions 在 860 场会话上的记忆化与条件切换准确性
   const pageOnlyCtrl = insightsMod.createContextInsightsPageController({ includeArchived: true });
   pageOnlyCtrl.setFilters({ searchQuery: 'deepseek', projectFilter: 'alpha-core' });
   const r1 = pageOnlyCtrl.filterSessions(dataset.sessions);
@@ -849,7 +840,6 @@ test('W7H-4: aux-quick-switch 后台隐藏态 Observer 短路休眠与恢复可�
   env.flushNextAnimationFrame();
   env.resetCounters();
 
-  // 切入后台隐藏态，宿主切换原生标签并连续触发 strip MutationObserver / ResizeObserver
   env.setVisibility('hidden');
   env.resetCounters();
   strip.resetAttrWrites();
@@ -867,7 +857,6 @@ test('W7H-4: aux-quick-switch 后台隐藏态 Observer 短路休眠与恢复可�
   assert.equal(nativeCtrl.getState().pendingHiddenSync, true);
   assert.equal(qsCtrl.getState().pendingHiddenSync, true);
 
-  // 切回可见态：单帧合并补刷，自动响应宿主 activeTabId 切换与快切条英文/并排状态
   env.setVisibility('visible');
   assert.ok(env.getStats().pendingRafCount <= 2 && env.getStats().pendingRafCount >= 1);
   env.flushNextAnimationFrame();
@@ -960,19 +949,16 @@ test('W7H-7: external-models-ui 数百远端模型搜索串预计算缓存（id 
 
   const memoBox = { entriesRef: null, entriesLen: -1, normQuery: null, result: [], precomputeCount: 0, cacheHits: 0 };
 
-  // 按 label 独占词过滤（验证 id + label 组合规范化索引）
   const hitByLabel = extModelsMod.filterDetectEntries(entries, 'Reasoning Flagship', memoBox);
   assert.equal(hitByLabel.length, 1);
   assert.equal(hitByLabel[0].model.id, 'deepseek-ai/DeepSeek-R1-0528');
   assert.equal(memoBox.precomputeCount, 520, '520 个远端模型应一次性完成 _searchNorm 预计算');
 
-  // 重复同一查询直接命中 memoBox，零重算
   const hitByLabelCached = extModelsMod.filterDetectEntries(entries, '  REASONING FLAGSHIP  ', memoBox);
   assert.equal(hitByLabelCached, hitByLabel);
   assert.equal(memoBox.cacheHits, 1);
   assert.equal(memoBox.precomputeCount, 520, '后续查询不得重复拼接计算 _searchNorm');
 
-  // 多关键词跨 id + label + upstreamId 组合匹配
   const hitMultiTokens = extModelsMod.filterDetectEntries(entries, 'anthropic vision', memoBox);
   assert.equal(hitMultiTokens.length, 1);
   assert.equal(hitMultiTokens[0].model.label, 'Claude Sonnet Vision Pro');
@@ -1032,7 +1018,6 @@ test('W7H-8: external-models-ui 远端检测列表搜索输入单帧 rAF 合并�
   const initialGridRenders = ctrl.getState().detectFilterStats.gridRenderCount;
   env.resetCounters();
 
-  // 同一帧连续输入 6 次，验证仅调度 1 次 rAF 局部更新 dGrid，且输入框节点、焦点与光标零丢失
   for (const q of ['d', 'di', 'dis', 'dist', 'disti', 'distill']) {
     searchInp.value = q;
     searchInp.setSelectionRange(q.length, q.length);
@@ -1064,14 +1049,12 @@ test('W7H-9: external-models-ui 样式红线守卫（零 #7c5cff 紫色、零 fo
   assert.doesNotMatch(css, /transition\s*:\s*all\b/i, 'external-models-ui 严禁 transition: all');
   assert.match(css, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/, '必须包含 prefers-reduced-motion: reduce');
 
-  // 文本输入框零聚焦外圈框
   const inputFocusVis = css.match(/\.ctx-ext-input:focus-visible\s*\{([^}]*)\}/);
   const inputFocus = css.match(/\.ctx-ext-input:focus\s*\{([^}]*)\}/);
   assert.ok(inputFocusVis && /outline\s*:\s*none/i.test(inputFocusVis[1]) && /box-shadow\s*:\s*none/i.test(inputFocusVis[1]));
   assert.ok(inputFocus && /outline\s*:\s*none/i.test(inputFocus[1]) && /box-shadow\s*:\s*none/i.test(inputFocus[1]));
   assert.doesNotMatch(inputFocus[1], /accent|primary|7c5cff|3b82f6|4f8cff/i, '文本输入框聚焦态严禁强调色/紫色外框');
 
-  // 按钮保留清晰 :focus-visible 与 :active 按压反馈
   assert.match(css, /\.ctx-ext-btn:focus-visible[\s\S]*?outline:\s*2px\s+solid/, '按钮必须保留清晰 :focus-visible 焦点框');
   assert.match(css, /\.ctx-ext-btn:active:not\(:disabled\)\s*\{[^}]*transform:\s*scale\(0\.97\)/, '按钮必须保留 :active 按压反馈');
 });
@@ -1080,7 +1063,6 @@ test('W7H-10: 三模块销毁/卸载后全部监听器、Observer、rAF 与定�
   const env = createInstrumentedEnv('visible');
   buildSidebarHostScaffold(env.doc);
 
-  // 1) insights-and-views 挂载、打开全页、触发隐藏态挂起与搜索 rAF 后立即 destroy
   const insightsCtrl = insightsMod.createSidebarInsightsHostController({
     document: env.doc,
     window: env.win,
@@ -1093,7 +1075,6 @@ test('W7H-10: 三模块销毁/卸载后全部监听器、Observer、rAF 与定�
   ciSearch.value = 'abc';
   ciSearch.dispatchEvent({ type: 'input', target: ciSearch });
 
-  // 2) aux-quick-switch 两个控制器挂载并触发挂起
   const auxScope = env.doc.createElement('div');
   auxScope.setAttribute('data-side-panel-focus-scope', 'true');
   const strip = env.doc.createElement('div');
@@ -1120,7 +1101,6 @@ test('W7H-10: 三模块销毁/卸载后全部监听器、Observer、rAF 与定�
   });
   qsCtrl.mount(qsHost);
 
-  // 3) external-models-ui 挂载、打开检测面板并触发搜索 rAF
   const extHost = env.doc.createElement('div');
   env.doc.body.appendChild(extHost);
   const extCtrl = extModelsMod.createExternalModelsController({
@@ -1140,7 +1120,6 @@ test('W7H-10: 三模块销毁/卸载后全部监听器、Observer、rAF 与定�
   for (const mo of env.activeMutationObservers) mo.trigger();
   for (const ro of env.activeResizeObservers) ro.trigger();
 
-  // 统一执行 destroy()
   insightsCtrl.destroy();
   nativeAuxCtrl.destroy();
   qsCtrl.destroy();
@@ -1156,7 +1135,6 @@ test('W7H-10: 三模块销毁/卸载后全部监听器、Observer、rAF 与定�
   assert.equal(extCtrl.getState().hasGlobalListeners, false);
   assert.equal(extCtrl.getState().hasPendingDetectRaf, false);
 
-  // 永久红线：校验本任务书全部 4 个文件零禁用词
   const bannedRe = new RegExp('\\u9a7e\\u9a76\\u8231|\\u99d5\\u99db\\u8259|cock\\x70it|\\u5723\\u8bde|\\u8056\\u8a95', 'i');
   const targetFiles = [
     'src/renderer/insights-and-views.js',

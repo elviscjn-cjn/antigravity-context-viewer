@@ -1,25 +1,9 @@
-/**
- * Antigravity Context Viewer 配置备份、跨设备云同步与 Remote Control MCP 联动前端 UI 模块
- * (src/renderer/config-backup-sync-ui.js)
- *
- * 职责：
- * 1. 一键备份导出与导入：支持凭据开关、可选 AES-256-GCM 加密口令、Blob 文件下载、
- *    一键复制 JSON、备份文件预览解析（元信息 + 分区摘要）与确认导入并自动刷新设置；
- * 2. 跨设备云同步：支持本地云盘目录 (iCloud/OneDrive/NAS)、GitHub 私有 Gist（支持复用社区授权提示）
- *    与 WebDAV 三段式胶囊切换，含自动同步开关、保存配置、测试连接、立即上传 (Push)、
- *    从云端恢复 (Pull) 及最近同步状态栏；
- * 3. 本地安全快照回滚：默认紧凑折叠，展开后展示最近 10 份导入/云恢复前自动备份快照并支持一键恢复；
- * 4. 手机端 Remote Control 多账号 MCP 联动 (#242)：双原生布尔开关持久化到常规设置接口；
- * 5. 全程 1.6px 单色线性 SVG、深浅双色自适应、零紫色、零彩色 Emoji、零内嵌双滚动条，
- *    所有可见文本与属性 100% 走 21 语 i18n 键（cfgSync.* / remoteMcp.*）。
- */
 (function (rootScope) {
   'use strict';
 
   const VALID_PROVIDERS = new Set(['folder', 'gist', 'webdav']);
   const MAX_VISIBLE_SNAPSHOTS = 10;
 
-  // 精细 1.6px 单色线性 SVG 图标库（零彩色 Emoji、零紫色）
   const SVG_ICONS = Object.freeze({
     archive: '<svg class="ag-cbs-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1.2"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
     download: '<svg class="ag-cbs-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
@@ -147,9 +131,6 @@
     return VALID_PROVIDERS.has(clean) ? clean : 'folder';
   }
 
-  /**
-   * 规范化后端返回的 sectionsSummary（同时兼容对象键值映射与数组结构）。
-   */
   function normalizeSectionsSummary(rawSummary) {
     const items = [];
     if (Array.isArray(rawSummary)) {
@@ -190,15 +171,6 @@
     return items;
   }
 
-  /**
-   * 统一本地后端请求桥接：
-   * 按优先级自动兼容：
-   * 1. 显式注入 request(route, body)
-   * 2. Sidecar /api/invoke 桥接（x-sidecar-token）
-   * 3. 宿主传输层 __AGContextMeterHostTransport.invoke(route, body)
-   * 4. 同闭包桌面端 postLiveHttpEndpoint(route, body)
-   * 5. HTTP baseUrl fetch（含 __AGContextMeterBaseUrl / __AGContextMeterLive + X-AG-Context-Token）
-   */
   function createConfigBackupSyncTransport(options = {}) {
     const win = options.window || (typeof window !== 'undefined' ? window : null);
     const g = options.globalScope || rootScope || (typeof globalThis !== 'undefined' ? globalThis : null);
@@ -342,9 +314,6 @@
     };
   }
 
-  /**
-   * 触发浏览器安全下载 .json 文件，不残留临时节点与 Blob URL。
-   */
   function triggerJsonDownload(fileName, jsonText, options = {}) {
     if (typeof options.downloadBlob === 'function') {
       options.downloadBlob(fileName, jsonText);
@@ -379,9 +348,6 @@
     }
   }
 
-  /**
-   * 剪贴板写入（优先自定义回调，其次 Clipboard API，最后隐藏 textarea 降级）。
-   */
   async function copyTextToClipboard(text, options = {}) {
     const content = String(text ?? '');
     if (typeof options.copyText === 'function') {
@@ -414,9 +380,6 @@
     return false;
   }
 
-  /**
-   * 读取用户选择的备份文件文本（优先自定义回调，其次 File.text()，最后 FileReader）。
-   */
   async function readFileAsText(file, options = {}) {
     if (!file) return '';
     if (typeof options.readFileText === 'function') {
@@ -440,11 +403,6 @@
     return '';
   }
 
-  /**
-   * 构建深浅双主题自适应样式表：
-   * - 深碳中性底色 + 原生中性边框 + 天青蓝 (#0ea5e9 / #38bdf8) 强调 + 翠绿 (#10b981 / #34d399) 状态点
-   * - 严禁紫色色值、严禁内嵌滚动条、全部交互按钮与分段胶囊带 :active scale(0.97) 反馈
-   */
   function buildConfigBackupSyncCss() {
     return `
 /* =========================================================
@@ -596,12 +554,47 @@
 }
 
 .ag-cbs-check-row input[type="checkbox"] {
-  margin-top: 2px;
-  width: 14px;
-  height: 14px;
-  accent-color: var(--ag-cbs-sky);
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  margin: 2px 0 0 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--ag-cbs-control-border);
+  background: var(--ag-ns-bg-input, transparent);
   cursor: pointer;
   flex-shrink: 0;
+  display: inline-grid;
+  place-content: center;
+  transition: background-color 130ms ease, border-color 130ms ease, transform 110ms ease;
+}
+
+.ag-cbs-check-row input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--ag-cbs-sky-border);
+}
+
+.ag-cbs-check-row input[type="checkbox"]:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.ag-cbs-check-row input[type="checkbox"]:checked {
+  background: var(--ag-cbs-btn-primary-bg);
+  border-color: var(--ag-cbs-btn-primary-bg);
+}
+
+.ag-cbs-check-row input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4.5px;
+  border-left: 1.7px solid var(--ag-cbs-btn-primary-fg);
+  border-bottom: 1.7px solid var(--ag-cbs-btn-primary-fg);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
+.ag-cbs-check-row input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ag-cbs-sky);
+  outline-offset: 2px;
 }
 
 .ag-cbs-check-main {
@@ -686,8 +679,9 @@
 }
 
 .ag-cbs-input:focus {
-  border-color: var(--ag-cbs-sky);
-  box-shadow: 0 0 0 2px var(--ag-cbs-sky-bg);
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-cbs-fg-sub);
 }
 
 .ag-cbs-eye-btn {
@@ -1169,9 +1163,6 @@
 `.trim();
   }
 
-  /**
-   * 构建设置页「配置备份、跨设备同步与 Remote Control MCP 联动」完整 HTML 卡片。
-   */
   function buildConfigBackupSyncCardHtml(opts = {}) {
     const tFn = resolveGlobalTranslator(opts.t);
     const tx = (k, p) => escapeHtml(tr(tFn, k, p));
@@ -1526,9 +1517,6 @@
   </div>`.trim();
   }
 
-  /**
-   * 绑定并初始化「配置备份与跨设备同步 + Remote Control MCP」完整前端控制器。
-   */
   function initConfigBackupSyncSettings(root, callbacks = {}) {
     if (!root) return null;
     const section = byId(root, 'ag-ns-sec-config-sync');
@@ -2340,7 +2328,6 @@
       }
     }
 
-    // 绑定区块一事件
     const passToggleBtn = byId(root, 'ag-cbs-btn-toggle-passphrase');
     const passInp = byId(root, 'ag-cbs-inp-passphrase');
     if (passToggleBtn && passInp) {
@@ -2387,7 +2374,6 @@
       setFeedback('ag-cbs-backup-feedback', 'backup', 'idle', null);
     });
 
-    // 绑定区块二事件（三段式渠道切换、表单脏状态、自动同步开关、保存与三项运行动作）
     const providerTabs = section.querySelectorAll ? section.querySelectorAll('[data-cbs-provider]') : [];
     for (const tab of providerTabs) {
       tab.addEventListener('click', () => {
@@ -2424,7 +2410,6 @@
     byId(root, 'ag-cbs-btn-push-sync')?.addEventListener?.('click', () => { void handleRunSyncAction('push'); });
     byId(root, 'ag-cbs-btn-pull-sync')?.addEventListener?.('click', () => { void handleRunSyncAction('pull'); });
 
-    // 绑定区块三事件（折叠展开与刷新快照）
     byId(root, 'ag-cbs-btn-toggle-snapshots')?.addEventListener?.('click', () => {
       state.snapshotsExpanded = !state.snapshotsExpanded;
       renderSnapshotToggleLabel();
@@ -2436,7 +2421,6 @@
       void loadSnapshots({ showLoading: true });
     });
 
-    // 绑定区块四事件（Remote Control MCP 双开关与整行点击）
     const swRead = byId(root, 'ag-cbs-sw-remoteControlMcpEnabled');
     const rowRead = byId(root, 'ag-cbs-row-remote-mcp-read');
     swRead?.addEventListener?.('click', (ev) => {
@@ -2512,7 +2496,6 @@
 
     section.__agCbsCtrl = ctrl;
 
-    // 首次初始化时拉取一次云同步配置与快照数量（静默不弹窗，失败不影响离线渲染）
     if (callbacks.autoLoad !== false) {
       void loadSyncStatus();
       void loadSnapshots();
@@ -2521,9 +2504,6 @@
     return ctrl;
   }
 
-  /**
-   * 增量同步配置备份与同步卡片的多语言、主题与 Remote Control 开关状态。
-   */
   function renderConfigBackupSyncSettings(root, opts = {}) {
     if (!root) return false;
     const section = byId(root, 'ag-ns-sec-config-sync');

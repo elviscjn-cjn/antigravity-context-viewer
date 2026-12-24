@@ -33,7 +33,6 @@ test('W12-B-1: ide-bridge JSON 快照有界 LRU 缓存命中、深拷贝防外�
   const first = ideBridge.readJsonFileSnapshotCached(filePath);
   assert.deepEqual(first, initialPayload);
 
-  // 外部篡改返回对象与嵌套数组，不应污染内部缓存
   first.rev = 999;
   first.nested.active = false;
   first.nested.tags.push('polluted');
@@ -41,7 +40,6 @@ test('W12-B-1: ide-bridge JSON 快照有界 LRU 缓存命中、深拷贝防外�
   const second = ideBridge.readJsonFileSnapshotCached(filePath);
   assert.deepEqual(second, initialPayload, '缓存命中必须返回深拷贝，避免外部修改污染');
 
-  // Windows 下不同大小写路径归一为同一个缓存键
   if (process.platform === 'win32') {
     const upperVariant = filePath.toUpperCase();
     const third = ideBridge.readJsonFileSnapshotCached(upperVariant, { platform: 'win32' });
@@ -54,7 +52,6 @@ test('W12-B-1: ide-bridge JSON 快照有界 LRU 缓存命中、深拷贝防外�
   assert.equal(statsAfterHits.jsonFiles.parses, 1, '文件未变更时仅应解析一次');
   assert.ok(statsAfterHits.jsonFiles.hits >= 1);
 
-  // 文件内容改写（size 改变）时应即时失效并重读
   const updatedPayload = {
     rev: 2,
     nested: { active: false, tags: ['a', 'b', 'c'] },
@@ -68,19 +65,16 @@ test('W12-B-1: ide-bridge JSON 快照有界 LRU 缓存命中、深拷贝防外�
   assert.equal(statsAfterWrite.jsonFiles.parses, 2, '文件改写后应重新解析');
   assert.ok(statsAfterWrite.jsonFiles.invalidations >= 1);
 
-  // 显式按路径失效后应重新解析
   const invalidatedCount = ideBridge.invalidateIdeBridgeFileCache(filePath);
   assert.equal(invalidatedCount, 1);
   const afterManualInvalidate = ideBridge.readJsonFileSnapshotCached(filePath);
   assert.deepEqual(afterManualInvalidate, updatedPayload);
   assert.equal(ideBridge.getIdeBridgeCacheStats().jsonFiles.parses, 3);
 
-  // 删除文件后应返回 null 并自动清理缓存条目
   fs.unlinkSync(filePath);
   assert.equal(ideBridge.readJsonFileSnapshotCached(filePath), null);
   assert.equal(ideBridge.getIdeBridgeCacheStats().jsonFiles.size, 0);
 
-  // clearIdeBridgeCacheForTest 归零重置
   ideBridge.clearIdeBridgeCacheForTest();
   const cleared = ideBridge.getIdeBridgeCacheStats();
   assert.equal(cleared.totalSize, 0);
@@ -96,7 +90,6 @@ test('W12-B-2: ide-bridge 文本快照缓存命中与 JSON/文本双缓存容量
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  // 1. 文本文件缓存命中与改写失效
   const noteFile = path.join(tmpDir, 'session-note.txt');
   fs.writeFileSync(noteFile, 'line-1\nline-2', 'utf8');
 
@@ -109,7 +102,6 @@ test('W12-B-2: ide-bridge 文本快照缓存命中与 JSON/文本双缓存容量
   assert.equal(ideBridge.readTextFileSnapshotCached(noteFile), 'line-1\nline-2\nline-3-updated');
   assert.equal(ideBridge.getIdeBridgeCacheStats().textFiles.reads, 2);
 
-  // 2. 构造 76 个 JSON 与文本文件验证有界容量 64 与 LRU 淘汰
   ideBridge.clearIdeBridgeCacheForTest();
   const hotJsonPath = path.join(tmpDir, 'item-0.json');
   const coldJsonPath = path.join(tmpDir, 'item-1.json');
@@ -125,7 +117,6 @@ test('W12-B-2: ide-bridge 文本快照缓存命中与 JSON/文本双缓存容量
     assert.equal(jVal.idx, i);
     assert.equal(tVal, `text-body-${i}`);
 
-    // 每轮触发一次 hotJsonPath 命中，使其保持在 LRU 队列头部不被淘汰
     if (i > 0 && i % 20 === 0) {
       assert.equal(ideBridge.readJsonFileSnapshotCached(hotJsonPath).idx, 0);
     }
@@ -139,7 +130,6 @@ test('W12-B-2: ide-bridge 文本快照缓存命中与 JSON/文本双缓存容量
   assert.equal(stats.textFiles.size, 64, '文本缓存容量必须严格受限于 64');
   assert.ok(stats.textFiles.evictions >= 12, '文本缓存超过 64 个不同文件后必须触发 LRU 淘汰');
 
-  // hotJsonPath 仍在缓存中（命中不增加 parses），coldJsonPath 已被淘汰（重读会增加 parses）
   const parsesBeforeHot = ideBridge.getIdeBridgeCacheStats().jsonFiles.parses;
   assert.equal(ideBridge.readJsonFileSnapshotCached(hotJsonPath).idx, 0);
   assert.equal(ideBridge.getIdeBridgeCacheStats().jsonFiles.parses, parsesBeforeHot, '热键应留在 LRU 中不被误淘汰');
@@ -218,7 +208,6 @@ test('W12-B-3: ide-bridge /ide-status-summary 嵌套对象深拷贝防污染与�
   assert.equal(s1.ok, true);
   assert.equal(collectCount, 1);
 
-  // 外部篡改深层嵌套的 buckets 字段
   s1.pools[0].buckets[0].percentText = '0%-MUTATED';
 
   const s2 = await bridge.dispatch('/ide-status-summary', {});
@@ -226,7 +215,6 @@ test('W12-B-3: ide-bridge /ide-status-summary 嵌套对象深拷贝防污染与�
   assert.equal(collectCount, 1, '文件元数据未变化时应命中状态快照缓存');
   assert.equal(s2.pools[0].buckets[0].percentText, '90%', '嵌套 buckets 字段不应受外部篡改污染');
 
-  // 触发写入路由 /save-settings，应同步失效状态缓存与关联快照文件缓存
   await bridge.dispatch('/save-settings', { panelLanguage: 'zh-CN' });
   assert.equal(ideBridge.getIdeBridgeCacheStats().jsonFiles.size, 0, '写路由应联动失效已配置的快照文件缓存');
 
@@ -265,7 +253,6 @@ test('W12-B-4: runtime-check 短 TTL (30000ms) 记忆化命中、过期刷新与
     env: { PATH: 'C:\\Tools\\Py312;C:\\Tools\\Node22' }
   };
 
-  // T = 0ms：首次探测，拉起 Node 与 Python 各一次
   const r1 = runtimeCheck.inspectSystemRuntimes(baseOpts);
   assert.equal(r1.node.ok, true);
   assert.equal(r1.node.version, '22.12.0');
@@ -275,11 +262,9 @@ test('W12-B-4: runtime-check 短 TTL (30000ms) 记忆化命中、过期刷新与
   assert.equal(r1.python.cached, false);
   assert.equal(spawnCalls, 2);
 
-  // 篡改返回对象中的嵌套字段，不应污染缓存
   r1.python.parsed.major = 99;
   r1.python.args.push('--tampered');
 
-  // T = +15000ms（TTL 内）：直接命中缓存，零新增子进程
   fakeNow += 15000;
   const r2 = runtimeCheck.inspectSystemRuntimes(baseOpts);
   assert.equal(r2.node.cached, true);
@@ -288,7 +273,6 @@ test('W12-B-4: runtime-check 短 TTL (30000ms) 记忆化命中、过期刷新与
   assert.deepEqual(r2.python.args, ['--version']);
   assert.equal(spawnCalls, 2, 'TTL 窗口内不得重复拉起外部解释器');
 
-  // T = +30001ms（超出默认 30000ms TTL）：缓存自动过期，探测到新版本
   pyVersionText = 'Python 3.13.2\n';
   nodeVersionText = 'v22.14.0\n';
   fakeNow += 15001;
@@ -326,7 +310,6 @@ test('W12-B-5: runtime-check bypassCache 穿透、clearRuntimeCheckCacheForTest 
   assert.equal(a2.cached, true);
   assert.equal(count, 1);
 
-  // 1. options.bypassCache === true 穿透缓存，强制重跑子进程
   const aBypass = runtimeCheck.detectPythonRuntimeVersion({
     platform: 'win32',
     env: envA,
@@ -337,13 +320,11 @@ test('W12-B-5: runtime-check bypassCache 穿透、clearRuntimeCheckCacheForTest 
   assert.equal(aBypass.cached, false);
   assert.equal(count, 2);
 
-  // 2. 环境签名变化（如 VIRTUAL_ENV 切换）生成不同缓存键，避免误命中旧解释器
   const b1 = runtimeCheck.detectPythonRuntimeVersion({ platform: 'win32', env: envB, _spawnSync: mockSpawn });
   assert.equal(b1.version, '3.12.3');
   assert.equal(b1.cached, false);
   assert.equal(count, 3);
 
-  // 3. clearRuntimeCheckCacheForTest() 立即清空缓存并重置统计
   runtimeCheck.clearRuntimeCheckCacheForTest();
   const clearedStats = runtimeCheck.getRuntimeCheckCacheStats();
   assert.equal(clearedStats.size, 0);
@@ -371,7 +352,6 @@ test('W12-B-6: runtime-check 缓存容量 64 有界 LRU 淘汰与瞬态超时不
   assert.equal(stats.size, 64, 'runtime-check 缓存容量必须严格不超过 64');
   assert.ok(stats.evictions >= 16, '写入 80 条不同探测键后应触发 LRU 淘汰');
 
-  // 模拟同步抛出 ETIMEDOUT，确认记录 timeout 且绝不粘滞缓存
   let attempts = 0;
   const throwTimeoutThenOk = () => {
     attempts += 1;
@@ -399,7 +379,6 @@ test('W12-B-7: 静态与动态 windowsHide: true 及安全 timeout 守卫', (t) 
   runtimeCheck.clearRuntimeCheckCacheForTest();
   t.after(() => runtimeCheck.clearRuntimeCheckCacheForTest());
 
-  // 1. 静态检查 lib/runtime-check.js 与 lib/ide-bridge.js 中所有子进程调用均携带 windowsHide: true 与 timeout
   const runtimeSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'runtime-check.js'), 'utf8');
   const ideBridgeSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'ide-bridge.js'), 'utf8');
 
@@ -418,7 +397,6 @@ test('W12-B-7: 静态与动态 windowsHide: true 及安全 timeout 守卫', (t) 
     assert.match(snippet, /timeout\s*:/, 'ide-bridge 子进程调用必须显式设置 timeout');
   }
 
-  // 2. 动态检查极端 timeout 参数均被夹紧到安全范围 [300, 15000]
   const observedOpts = [];
   const captureSpawn = (_cmd, _args, opts) => {
     observedOpts.push(opts);

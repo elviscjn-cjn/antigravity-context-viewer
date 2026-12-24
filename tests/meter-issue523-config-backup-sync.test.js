@@ -44,9 +44,6 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-/**
- * 在隔离 stateDir 内布置完整模拟配置、元数据、凭据与大体积账本文件（后者必须被排除）。
- */
 function seedFullStateDir(stateDir, overrides = {}) {
   const settings = overrides.settings || {
     version: '1.0.0',
@@ -149,7 +146,6 @@ function seedFullStateDir(stateDir, overrides = {}) {
     }
   });
 
-  // 敏感凭据域：外部模型配置与多账号 OAuth 池
   writeJson(path.join(stateDir, 'context-viewer-models.json'), {
     providers: [
       {
@@ -176,7 +172,6 @@ function seedFullStateDir(stateDir, overrides = {}) {
     ]
   });
 
-  // 模拟庞大的账本与历史归档（必须绝不纳入备份包）
   fs.writeFileSync(path.join(stateDir, 'pricing-ledger.sqlite'), Buffer.alloc(384 * 1024, 0x41));
   fs.writeFileSync(path.join(stateDir, 'pricing_ledger_v1.json'), JSON.stringify({ hugeLedger: 'X'.repeat(200 * 1024) }));
   fs.writeFileSync(path.join(stateDir, 'token_usage_archive_v2.json'), JSON.stringify({ hugeArchive: 'Y'.repeat(200 * 1024) }));
@@ -230,11 +225,9 @@ test('Issue #523: 默认脱敏导出零凭据泄漏、轻量排除大账本，�
     assert.ok(!exported.bundle.sections.includes('credentials'));
     assert.equal(exported.bundle.data.credentials, undefined);
 
-    // 体积必须轻量（远小于 50KB，证明大账本与附件均未混入）
     const serialized = JSON.stringify(exported.bundle);
     assert.ok(Buffer.byteLength(serialized, 'utf8') < 32 * 1024, `脱敏备份包过大: ${serialized.length} 字节`);
 
-    // 零泄漏硬断言：任何 PAT / Webhook token / API Key / 代理密码 / OAuth Token 均不得出现
     const forbiddenSecrets = [
       'ghp_superSecretCommunityPat9876543210',
       'ding_secret_token_999999',
@@ -250,7 +243,6 @@ test('Issue #523: 默认脱敏导出零凭据泄漏、轻量排除大账本，�
       assert.equal(serialized.includes(secret), false, `默认脱敏导出意外泄漏敏感信息: ${secret}`);
     }
 
-    // 非敏感偏好与元数据完整保留
     assert.equal(exported.bundle.data.settings.uiPreferences.themeMode, 'dark');
     assert.equal(exported.bundle.data.settings.uiPreferences.webhookNotification.lowQuotaThresholdPct, 15);
     assert.equal(exported.bundle.data.settings.uiPreferences.webhookNotification.url, '');
@@ -259,7 +251,6 @@ test('Issue #523: 默认脱敏导出零凭据泄漏、轻量排除大账本，�
     assert.equal(exported.bundle.data.userMetadata.composerDrafts.entries['conv-001'].text, '请帮我核对配置同步加密规范');
     assert.equal(exported.bundle.data.userMetadata.composerDrafts.entries['conv-001'].attachments, undefined);
 
-    // 目标机已有本地密钥，导入脱敏包不应清零目标机已有密钥
     writeJson(path.join(dstDir, 'custom_plan_v1.json'), {
       uiPreferences: {
         themeMode: 'light',
@@ -314,19 +305,16 @@ test('Issue #523: 含凭据 AES-256-GCM 加密导出、预览摘要、错误密�
     assert.equal(Buffer.from(env.authTag, 'base64').length, 16);
     assert.ok(Buffer.from(env.ciphertext, 'base64').length > 32);
 
-    // 加密信封中不得出现任何明文凭据
     const envText = JSON.stringify(env);
     assert.equal(envText.includes('sk-deepseek-prod-secret-xyz987654321'), false);
     assert.equal(envText.includes('1//0g_oauth_refresh_secret_777777'), false);
 
-    // 1. 不带密码预览 -> 提示需密码且不写盘
     const lockedPreview = configSync.previewConfigBundle(env);
     assert.equal(lockedPreview.ok, true);
     assert.equal(lockedPreview.requiresPassphrase, true);
     assert.equal(lockedPreview.meta.encrypted, true);
     assert.equal(lockedPreview.meta.includesCredentials, true);
 
-    // 2. 错误密码预览/导入 -> ERR_BAD_PASSPHRASE
     const wrongPreview = configSync.previewConfigBundle(env, { passphrase: 'wrong-password' });
     assert.equal(wrongPreview.ok, false);
     assert.equal(wrongPreview.code, 'ERR_BAD_PASSPHRASE');
@@ -336,7 +324,6 @@ test('Issue #523: 含凭据 AES-256-GCM 加密导出、预览摘要、错误密�
     assert.equal(wrongImport.code, 'ERR_BAD_PASSPHRASE');
     assert.equal(fs.existsSync(path.join(dstDir, 'custom_plan_v1.json')), false);
 
-    // 3. 篡改 authTag -> 严格认证失败 ERR_BAD_PASSPHRASE
     const tampered = { ...env };
     const tagBuf = Buffer.from(env.authTag, 'base64');
     tagBuf[0] ^= 0xff;
@@ -345,12 +332,10 @@ test('Issue #523: 含凭据 AES-256-GCM 加密导出、预览摘要、错误密�
     assert.equal(tamperedRes.ok, false);
     assert.equal(tamperedRes.code, 'ERR_BAD_PASSPHRASE');
 
-    // 4. 损坏 JSON / 错误 schema / 截断 iv -> ERR_INVALID_BUNDLE
     assert.equal(configSync.importConfigBundle('{broken json', { stateDir: dstDir }).code, 'ERR_INVALID_BUNDLE');
     assert.equal(configSync.importConfigBundle({ schema: 'unknown/v9', data: {} }, { stateDir: dstDir }).code, 'ERR_INVALID_BUNDLE');
     assert.equal(configSync.importConfigBundle({ ...env, iv: Buffer.alloc(4).toString('base64') }, { stateDir: dstDir, passphrase }).code, 'ERR_INVALID_BUNDLE');
 
-    // 5. 正确密码预览 -> 返回完整域摘要
     const unlockedPreview = configSync.previewConfigBundle(env, { passphrase });
     assert.equal(unlockedPreview.ok, true);
     assert.equal(unlockedPreview.requiresPassphrase, false);
@@ -359,7 +344,6 @@ test('Issue #523: 含凭据 AES-256-GCM 加密导出、预览摘要、错误密�
     assert.equal(unlockedPreview.sectionsSummary.credentials.oauthAccountsCount, 1);
     assert.equal(unlockedPreview.sectionsSummary.userMetadata.sessionTagsCount, 2);
 
-    // 6. 正确密码导入 -> 全部配置与敏感凭据完整还原
     const imported = configSync.importConfigBundle(env, { stateDir: dstDir, passphrase, includeCredentials: true });
     assert.equal(imported.ok, true);
     assert.deepEqual(imported.appliedSections.sort(), ['credentials', 'modulesConfig', 'settings', 'userMetadata']);
@@ -385,7 +369,6 @@ test('Issue #523: 导入前自动滚动快照生成、10 份上限淘汰与一�
     seedFullStateDir(workDir);
     const createdSnapIds = [];
 
-    // 连续导入 12 次不同主题版本，验证最多只保留最新 10 份
     for (let i = 1; i <= 12; i += 1) {
       const bundle = {
         schema: 'ag-config-backup/v1',
@@ -422,7 +405,6 @@ test('Issue #523: 导入前自动滚动快照生成、10 份上限淘汰与一�
     assert.equal(listed.ok, true);
     assert.equal(listed.snapshots.length, 10, '滚动快照必须严格限制保留最新 10 份');
 
-    // 最早 2 份已被淘汰，最新 1 份排在首位
     const remainingIds = listed.snapshots.map((s) => s.id);
     assert.equal(remainingIds.includes(createdSnapIds[0]), false);
     assert.equal(remainingIds.includes(createdSnapIds[1]), false);
@@ -430,7 +412,6 @@ test('Issue #523: 导入前自动滚动快照生成、10 份上限淘汰与一�
     assert.ok(listed.snapshots[0].sizeBytes > 0);
     assert.equal(listed.snapshots[0].reason, 'pre-import');
 
-    // 当前状态应为 rev-12，回滚到第 12 次导入前快照（即 rev-11）
     assert.equal(readJson(path.join(workDir, 'custom_plan_v1.json')).uiPreferences.revisionTag, 'rev-12');
     const restored = configSync.restoreConfigSnapshot(createdSnapIds[11], { stateDir: workDir });
     assert.equal(restored.ok, true);
@@ -438,7 +419,6 @@ test('Issue #523: 导入前自动滚动快照生成、10 份上限淘汰与一�
     assert.equal(readJson(path.join(workDir, 'custom_plan_v1.json')).uiPreferences.revisionTag, 'rev-11');
     assert.equal(readJson(path.join(workDir, 'panel_presets_v1.json')).activePreset, 'preset-11');
 
-    // 非法快照 ID 与路径穿越拦截
     assert.equal(configSync.restoreConfigSnapshot('../etc/passwd', { stateDir: workDir }).code, 'ERR_INVALID_SNAPSHOT_ID');
     assert.equal(configSync.restoreConfigSnapshot('snap-20260101-000000000-ffffff', { stateDir: workDir }).code, 'ERR_SNAPSHOT_NOT_FOUND');
   } finally {
@@ -453,14 +433,12 @@ test('Issue #523: Folder 云盘通道安全目录护栏、加密 push/pull 闭�
   try {
     seedFullStateDir(devA);
 
-    // 危险系统根目录必须拦截
     assert.equal(configSync.validateSyncFolderPath('C:\\', 'win32').ok, false);
     assert.equal(configSync.validateSyncFolderPath('C:\\Windows\\System32', 'win32').ok, false);
     assert.equal(configSync.validateSyncFolderPath('/', 'linux').ok, false);
     assert.equal(configSync.validateSyncFolderPath('/etc', 'linux').ok, false);
     assert.equal(configSync.validateSyncFolderPath('/Users', 'darwin').ok, false);
 
-    // 设备 A 配置 folder + 强加密 + 自动同步
     const saveA = configSync.saveSyncSettings({
       provider: 'folder',
       enabled: true,
@@ -485,7 +463,6 @@ test('Issue #523: Folder 云盘通道安全目录护栏、加密 push/pull 闭�
     assert.equal(fs.existsSync(syncFile), true);
     assert.equal(readJson(syncFile).encrypted, true);
 
-    // 设备 B 指向同一云盘目录执行 pull
     configSync.saveSyncSettings({
       provider: 'folder',
       enabled: true,
@@ -501,7 +478,6 @@ test('Issue #523: Folder 云盘通道安全目录护栏、加密 push/pull 闭�
     assert.equal(readJson(path.join(devB, 'custom_plan_v1.json')).uiPreferences.themeMode, 'dark');
     assert.equal(readJson(path.join(devB, 'accounts_v1.json')).accounts[0].refreshToken, '1//0g_oauth_refresh_secret_777777');
 
-    // 验证 notifyConfigChangedForAutoSync 防抖静默推送
     const updatedA = readJson(path.join(devA, 'custom_plan_v1.json'));
     updatedA.uiPreferences.themeMode = 'light';
     writeJson(path.join(devA, 'custom_plan_v1.json'), updatedA);
@@ -514,7 +490,6 @@ test('Issue #523: Folder 云盘通道安全目录护栏、加密 push/pull 闭�
         lastAutoRes = res;
         resolve();
       };
-      // 连续触发 3 次，防抖应合并为 1 次推送
       configSync.notifyConfigChangedForAutoSync(devA, { debounceMs: 40, onComplete: doneCb });
       configSync.notifyConfigChangedForAutoSync(devA, { debounceMs: 40, onComplete: doneCb });
       const sched = configSync.notifyConfigChangedForAutoSync(devA, { debounceMs: 40, onComplete: doneCb });
@@ -538,7 +513,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
   const devB = makeTmpDir('ag-523-gist-b-');
   try {
     seedFullStateDir(devA);
-    // 在 stateDir 下写入社区登录的 GitHub OAuth Token（只读复用）
     writeJson(path.join(devA, 'community_github_oauth_v1.json'), {
       version: 1,
       token: 'gho_reusedCommunityOAuthToken123456',
@@ -556,7 +530,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
       includeCredentials: false
     }, { stateDir: devA });
 
-    // 测试态下未注入 transport 时必须阻断真实公网请求
     const blockedRes = await configSync.runConfigSync({ action: 'test' }, {
       stateDir: devA,
       env: { ...process.env, AG_METER_TEST_MODE: '1' }
@@ -564,7 +537,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(blockedRes.ok, false);
     assert.equal(blockedRes.code, 'ERR_TEST_MODE_NETWORK_BLOCKED');
 
-    // Mock GitHub Gist API 状态机
     const gistStore = new Map();
     const calls = [];
     const mockTransport = async (req) => {
@@ -600,7 +572,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
       return { status: 404, headers: {}, body: '{}' };
     };
 
-    // 1. 首次 push：复用社区 OAuth Token，POST 自动创建私有 Gist 并持久化 gistId
     const push1 = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, transport: mockTransport });
     assert.equal(push1.ok, true);
     assert.equal(push1.detail.created, true);
@@ -610,7 +581,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(calls[0].method, 'POST');
     assert.equal(calls[0].auth, 'Bearer gho_reusedCommunityOAuthToken123456');
 
-    // 2. 二次 push：已有 gistId，先 GET 检查远端版本未更新，再 PATCH 更新
     const push2 = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, transport: mockTransport });
     assert.equal(push2.ok, true);
     assert.equal(push2.detail.created, false);
@@ -618,7 +588,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(patchCalls.length, 1);
     assert.equal(patchCalls[0].url, 'https://api.github.com/gists/a1b2c3d4e5f6a1b2c3d4');
 
-    // 3. 保存专用 gistToken 后，脱敏显示 ghp_*** 且二次保存不改密码保留原密钥
     const savedDedicated = configSync.saveSyncSettings({
       gistToken: 'ghp_dedicatedSyncTokenSecret888888'
     }, { stateDir: devA });
@@ -626,7 +595,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(savedDedicated.config.maskedGistToken, 'ghp_***');
     assert.equal(JSON.stringify(savedDedicated).includes('ghp_dedicatedSyncTokenSecret888888'), false);
 
-    // 前端提交空 token 或掩码占位，不得覆盖已有专用 Token
     const savedKeep = configSync.saveSyncSettings({
       autoSync: true,
       gistToken: 'ghp_***'
@@ -639,7 +607,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(testGist.detail.tokenSource, 'dedicated');
     assert.equal(calls[calls.length - 1].auth, 'Bearer ghp_dedicatedSyncTokenSecret888888');
 
-    // 4. 设备 B 配置同一 gistId 拉取，自动创建滚动快照并还原非敏感配置
     configSync.saveSyncSettings({
       provider: 'gist',
       enabled: true,
@@ -658,7 +625,6 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
 });
 
 test('Issue #523: WebDAV 通道 HTTPS/SSRF 严格拦截与真实回环 WebDAV BasicAuth test/PUT/GET 闭环', async () => {
-  // 1. SSRF 与协议安全校验矩阵
   const blockedCases = [
     ['http://dav.jianguoyun.com/dav/', 'ERR_WEBDAV_HTTPS_REQUIRED'],
     ['https://169.254.169.254/latest/meta-data', 'ERR_WEBDAV_SSRF_BLOCKED'],
@@ -679,7 +645,6 @@ test('Issue #523: WebDAV 通道 HTTPS/SSRF 严格拦截与真实回环 WebDAV Ba
   assert.equal(configSync.validateWebDavUrl('https://192.168.1.50:5006/dav/sync').ok, true);
   assert.equal(configSync.validateWebDavUrl('http://127.0.0.1:8080/dav').ok, true);
 
-  // 2. 启动本地回环真实 WebDAV 服务器测试完整 BasicAuth + OPTIONS/PUT/GET
   const storage = new Map();
   const expectedAuth = 'Basic ' + Buffer.from('elvis:webdavSecretPass!99', 'utf8').toString('base64');
   const davServer = http.createServer((req, res) => {
@@ -739,7 +704,6 @@ test('Issue #523: WebDAV 通道 HTTPS/SSRF 严格拦截与真实回环 WebDAV Ba
     assert.equal(saved.config.hasWebdavPassword, true);
     assert.equal(JSON.stringify(saved).includes('webdavSecretPass!99'), false);
 
-    // 二次保存不传密码应完整保留原有 WebDAV 密码
     const savedAgain = configSync.saveSyncSettings({
       webdavUsername: 'elvis'
     }, { stateDir: devA });
@@ -753,7 +717,6 @@ test('Issue #523: WebDAV 通道 HTTPS/SSRF 严格拦截与真实回环 WebDAV Ba
     assert.equal(pushDav.ok, true);
     assert.equal(storage.has(`/dav/acv/${configSync.SYNC_BACKUP_FILENAME}`), true);
 
-    // 设备 B 拉取并解密导入
     configSync.saveSyncSettings({
       provider: 'webdav',
       enabled: true,
@@ -778,14 +741,12 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
   const sidecarModuleUrl = pathToFileURL(path.resolve(__dirname, '../sidecars/panel/main.mjs')).href;
   const sidecarMod = await import(sidecarModuleUrl);
 
-  // 1. 路由白名单与能力声明严格对齐
   assert.equal(LIVE_CAPABILITIES.configBackupSync, true);
   for (const route of EXPECTED_ISSUE523_ROUTES) {
     assert.ok(ALLOWED_ROUTES.includes(route), `live-host ALLOWED_ROUTES 缺失路由: ${route}`);
     assert.ok(sidecarMod.ALLOWED_SIDECAR_INVOKE_ROUTES.has(route), `sidecar ALLOWED_SIDECAR_INVOKE_ROUTES 缺失路由: ${route}`);
   }
 
-  // 2. 启动隔离 live-host HTTP handler 验证全部 8 条路由（含 GET 与 POST 双兼容）
   const liveStateDir = makeTmpDir('ag-523-live-');
   const syncFolder = makeTmpDir('ag-523-live-cloud-');
   seedFullStateDir(liveStateDir);
@@ -807,7 +768,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
   seedFullStateDir(sidecarStateDir);
 
   try {
-    // 2.1 POST /config-backup-export
     const expRes = await httpJsonRequest({
       port: livePort,
       method: 'POST',
@@ -820,7 +780,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(expRes.json.bundle.encrypted, true);
     assert.ok(expRes.json.fileName.endsWith('.json'));
 
-    // 2.2 POST /config-backup-preview
     const prevRes = await httpJsonRequest({
       port: livePort,
       method: 'POST',
@@ -832,7 +791,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(prevRes.json.ok, true);
     assert.equal(prevRes.json.sectionsSummary.credentials.included, true);
 
-    // 2.3 POST /config-backup-import
     const impRes = await httpJsonRequest({
       port: livePort,
       method: 'POST',
@@ -844,7 +802,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(impRes.json.ok, true);
     assert.ok(impRes.json.snapshotId);
 
-    // 2.4 GET 与 POST /config-backup-snapshots 双兼容
     const snapGet = await httpJsonRequest({
       port: livePort,
       method: 'GET',
@@ -866,7 +823,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(snapPost.status, 200);
     assert.equal(snapPost.json.snapshots.length, 1);
 
-    // 2.5 POST /config-backup-restore-snapshot
     const restRes = await httpJsonRequest({
       port: livePort,
       method: 'POST',
@@ -878,7 +834,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(restRes.json.ok, true);
     assert.equal(restRes.json.restoredId, impRes.json.snapshotId);
 
-    // 2.6 GET /config-sync-status + POST /config-sync-save + POST /config-sync-run
     const stGet = await httpJsonRequest({
       port: livePort,
       method: 'GET',
@@ -917,7 +872,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(runPush.json.ok, true);
     assert.equal(runPush.json.action, 'push');
 
-    // 3. 启动 Sidecar standalone fallback 运行时，验证 /api/invoke 与直连 fallback 路由全通
     sidecarRt = await sidecarMod.bootNativeSidecarRuntime({
       forceStandalone: true,
       testMode: true,
@@ -926,7 +880,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     });
     const scHeaders = { 'x-sidecar-token': sidecarRt.standaloneToken };
 
-    // 未携带鉴权头必须被拒绝
     const unauth = await httpJsonRequest({
       port: sidecarRt.webPort,
       method: 'GET',
@@ -934,7 +887,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     });
     assert.equal(unauth.status, 401);
 
-    // 经由 /api/invoke 往返测试
     const invExport = await httpJsonRequest({
       port: sidecarRt.webPort,
       method: 'POST',
@@ -978,7 +930,6 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     assert.equal(invSnaps.json.ok, true);
     assert.equal(invSnaps.json.snapshots.length, 1);
 
-    // 经由 sidecar 直连 GET /api/config-sync-status 与 GET /config-backup-snapshots 往返测试
     const directSyncGet = await httpJsonRequest({
       port: sidecarRt.webPort,
       method: 'GET',

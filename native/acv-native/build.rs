@@ -30,7 +30,6 @@ fn read_product_version(pkg_path: &Path) -> String {
     let Ok(raw) = fs::read_to_string(pkg_path) else {
         return "0.0.0-dev".to_string();
     };
-    // 简单解析 package.json 顶层 "version": "..." 字段，避免引入构建期 JSON 依赖
     for line in raw.lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("\"version\"") {

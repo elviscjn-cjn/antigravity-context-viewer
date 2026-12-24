@@ -322,7 +322,6 @@ function buildMultiDaySamplesWithOutlier() {
     const date = days[di];
     for (let mi = 0; mi < models.length; mi++) {
       const m = models[mi];
-      // 后半段日期速率更高，方便验证拖拽缩短区间时排行榜数值实时变化
       const dayBoost = di >= 5 ? 1.35 : 0.82;
       for (let k = 0; k < 2; k++) {
         const streamingTps = Number((m.baseTps * dayBoost * (0.94 + k * 0.08)).toFixed(1));
@@ -350,7 +349,6 @@ function buildMultiDaySamplesWithOutlier() {
       }
     }
   }
-  // 注入 30000 tok/s 极端离群样本（流式速度字段），验证稳健坐标轴不会把正常曲线压扁
   records.push({
     callId: 'v1034-outlier-30000',
     source: 'desktop',
@@ -419,7 +417,6 @@ test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格�
   const initialCallsText = host.querySelector('[data-spd-kpi-calls="true"]').textContent;
   const initialSpeedText = host.querySelector('[data-spd-kpi-speed="true"]').textContent;
 
-  // 按住终点手柄，从 1000px 每次移动 4px 连续向左拖动（测试亚像素连续跟手，而非 100px 整天跳格）
   hEnd.dispatchEvent({ type: 'pointerdown', clientX: 1000, button: 0, pointerId: 7 });
   const observedX = [];
   for (let x = 996; x >= 972; x -= 4) {
@@ -433,7 +430,6 @@ test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格�
     assert.ok(Math.abs(step - 4) < 0.05, `每移动 4px 手柄位移应精准连续跟手（~4px），实测 ${step}`);
   }
 
-  // 继续拖动到中段 450px（对应 2026-12-05，尚未松手！），刷新 rAF 后断言下方排行与图表已实时更新
   win.dispatchEvent({ type: 'pointermove', clientX: 450, pointerId: 7 });
   flushRafs();
 
@@ -449,7 +445,6 @@ test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格�
   assert.equal(cmp.getState().meta.effectiveEndDate, '2026-12-05', 'mid-drag 状态应已实时过滤至 2026-12-05');
   assert.ok(host.querySelector('[data-spd-workspace="true"][data-spd-view="leaderboard"]'), 'mid-drag 期间下方对比图表必须保持展开并已实时刷新');
 
-  // 松手后触发唯一一次 onDateFilterChange，并释放全局监听
   win.dispatchEvent({ type: 'pointerup', clientX: 450, pointerId: 7 });
   assert.equal(commitCalls, 1, '松手后必须恰好触发一次 onDateFilterChange');
   assert.equal(host.querySelector('[data-spd-date-handle="end"]'), hEnd, '松手不得销毁手柄节点');
@@ -471,7 +466,6 @@ test('3. 字体统一无新宋体、1860px 八视图1:1 viewBox、30000 tok/s离
     filters: { dateRange: 'all', todayStr: '2026-12-10' }
   });
 
-  // 1) CSS 字体栈合规验证（无衬线 + 中文等宽回退 + 零新宋体 + 移除 .is-dragging 对 .ag-spd-bar-fill 的禁用）
   const cssText = doc.getElementById('ag-model-speed-compare-styles')?.textContent || '';
   assert.match(cssText, /"PingFang SC",\s*"Hiragino Sans GB",\s*"Microsoft YaHei UI",\s*"Microsoft YaHei"/, '主字体栈必须包含现代中文无衬线回退');
   const monoCss = cssText.match(/\.ag-spd-mono\s*\{[\s\S]*?\}/)?.[0] || '';
@@ -492,7 +486,6 @@ test('3. 字体统一无新宋体、1860px 八视图1:1 viewBox、30000 tok/s离
       if (vid === 'matrix') assert.ok(svg.querySelectorAll('path').some(p=>p.getAttribute('d').includes(' C ')));
     }
   }
-  // 4) 校验稳健分位纯函数边界
   const bounded = speedCompareMod.computeRobustUpperBound([80, 90, 100, 110, 120, 130, 140, 150, 160, 30000], 155);
   assert.ok(bounded > 180 && bounded < 600, `computeRobustUpperBound 应拦截单点离群值，实测 ${bounded}`);
 

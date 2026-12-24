@@ -182,7 +182,6 @@ function createElv9899Harness({ storageMap = new Map(), settingsResponse = null,
     return byId.get(id);
   };
 
-  // 预建需要测试子DOM和容器结构的组件树
   const reqSortBar = ensureEl('req-sort-bar');
   [
     ['req-sort-time', 'time_desc'],
@@ -331,7 +330,6 @@ test('meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮�
     { callId: 'c3', stepIndex: 3, inputTokens: 800, cacheReadTokens: 1200, outputTokens: 100, modelExactId: 'gemini-3.8-flash', modelLabel: 'Gemini 3.8 Flash' }
   ], { cascadeId: 'cid-trend-1' });
 
-  // 逐调用 总量 & 增量与 groupSessionCallsByTurns deltaFromPrevStep 严格一致
   const stepSeries = core.buildContextTrendSeries(timeline, { mode: 'delta', granularity: 'step' });
   assert.equal(stepSeries.basis, 'server_usage');
   assert.equal(stepSeries.points.length, 3);
@@ -343,7 +341,6 @@ test('meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮�
   assert.equal(stepSeries.points[2].totalContextTokens, 2000);
   assert.equal(stepSeries.points[2].deltaTokens, -3000, '上下文收缩必须生成精确负增量');
 
-  // 逐轮
   const turnSeries = core.buildContextTrendSeries(timeline, { mode: 'total', granularity: 'turn' });
   assert.equal(turnSeries.points.length, 2);
   assert.equal(turnSeries.points[0].label, 'T1');
@@ -352,7 +349,6 @@ test('meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮�
   assert.equal(turnSeries.points[1].totalContextTokens, 2000);
   assert.equal(turnSeries.points[1].deltaTokens, -3000);
 
-  // 本地估算 vs 混合口径区分与兜底估算
   const mixedSeries = core.buildContextTrendSeries({
     turns: [
       { turnIndex: 1, calls: [{ callId: 'm1', stepIndex: 0, inputTokens: 100, cacheReadTokens: 900, hasInputCacheFields: true }] },
@@ -365,7 +361,6 @@ test('meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮�
   assert.equal(estOnly.points.length, 1);
   assert.equal(estOnly.points[0].totalContextTokens, 12345);
 
-  // maxPoints 截断保留最新窗口
   const manyCalls = Array.from({ length: 12 }, (_, idx) => ({
     callId: `k-${idx}`,
     stepIndex: idx + 1,
@@ -386,7 +381,6 @@ test('meter-collector defaultViewPrefs 9 字段清洗、磁盘往返与 savedHea
     const def = collector.getPluginSettings(dir);
     assert.deepEqual(def.defaultViewPrefs, collector.DEFAULT_VIEW_PREFS);
 
-    // 传入混杂合法和非法取值，只保留合法取值，非法项安全回退
     collector.savePluginSettings({
       defaultViewPrefs: {
         heatView: 'yearly',
@@ -415,13 +409,11 @@ test('meter-collector defaultViewPrefs 9 字段清洗、磁盘往返与 savedHea
     });
     assert.equal(loaded1.savedHeatView, 'yearly');
 
-    // 仅切换临时 heatView (savedHeatView: 'daily')，绝不破坏已保存的 defaultViewPrefs.heatView ('yearly')
     collector.savePluginSettings({ savedHeatView: 'daily' }, dir);
     const loaded2 = collector.getPluginSettings(dir);
     assert.equal(loaded2.savedHeatView, 'daily');
     assert.equal(loaded2.defaultViewPrefs.heatView, 'yearly');
 
-    // 非法默认值全部被清洗
     const sanitized = collector.sanitizeDefaultViewPrefs({
       heatView: 'invalid',
       modelUsagePeriodDays: 999,
@@ -475,7 +467,6 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     const api1 = h1.sandbox.__AGContextMeter;
     await h1.flush();
 
-    // 1. 打开上下文面板 -> 自动触发或手动拉取时间线后，点击趋势图 S4 柱条联动到请求明细并核对数字一致
     h1.ensureEl('badge').click();
     await h1.flush();
     const svg = h1.ensureEl('ctx-trend-svg');
@@ -490,7 +481,6 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     const totalInputCell = trState.detailGridCells.find(c => c.v.includes('11,000'));
     assert.ok(totalInputCell, '趋势图 S4 (11.0K) 必须与下方 #latest-call-detail-grid 总输入 11,000 严格一致');
 
-    // 切到增量模式 & 逐轮
     h1.ensureEl('ctx-trend-mode-delta').click();
     h1.ensureEl('ctx-trend-gran-turn').click();
     const deltaTurnState = api1.getContextTrendStateForTest();
@@ -499,18 +489,15 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     assert.equal(deltaTurnState.series.points.length, 3);
     assert.equal(deltaTurnState.series.points[2].deltaTokens, -6000);
 
-    // 2. 时间线 3 种排序与请求日志排序验证
     h1.ensureEl('btn-session-history-toggle').click();
     await h1.flush();
     const listEl = h1.ensureEl('session-timeline-list');
-    // 默认 newest: 第一条为 Turn 3
     assert.match(listEl.children[0].querySelector('.timeline-turn-idx').textContent, /3/);
     h1.ensureEl('tl-sort-oldest').click();
     assert.match(listEl.children[0].querySelector('.timeline-turn-idx').textContent, /1/);
     h1.ensureEl('tl-sort-delta').click();
     assert.match(listEl.children[0].querySelector('.timeline-turn-idx').textContent, /2/);
 
-    // 请求日志排序（注入多条请求，验证按 tokens_desc 与 speed_desc 排序）
     api1.setTokenHistoryForTest({
       updatedAt: new Date().toISOString(),
       summary: { grandTotalTokens: 100000, todayTokens: 100000, monthTokens: 100000, yearTokens: 100000 },
@@ -528,7 +515,6 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     h1.ensureEl('req-sort-speed').click();
     assert.match(tbody.children[0].children[11].textContent, /180/, '按速度降序后高速请求 r-small-fast 应排第一');
 
-    // 3. 修改全部 9 项默认偏好的特征字段，点击“设为默认”
     api1.switchHeatView('monthly');
     h1.ensureEl('model-period-30d').click();
     h1.ensureEl('speed-range-all').click();
@@ -549,7 +535,6 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     assert.equal(savedPayload.defaultViewPrefs.timelineSortOrder, 'delta_desc');
     assert.equal(savedPayload.defaultViewPrefs.reqLogSortBy, 'speed_desc');
 
-    // 校验英文模式下新增文案零 CJK 字符
     await api1.setPanelLanguage('en', { persist: false });
     api1.applyStaticTranslationsForTest(h1.sandbox.document);
     h1.ensureEl('ctx-trend-svg');
@@ -570,7 +555,6 @@ test('趋势图点击联动步明细、时间线与请求日志排序、设为�
     h1.sandbox.__AGContextMeter.dispose();
   }
 
-  // 4. 模拟客户端冷启动（全新沙箱实例，仅携带 localStorage 与 persistedSettings），验证全部 9 项恢复
   const h2 = createElv9899Harness({
     storageMap: sharedStorage,
     settingsResponse: persistedSettings,
@@ -620,7 +604,6 @@ test('首次恢复完成后打开 Token 面板触发后台 syncTokenHistoryFromH
     await h.flush();
     assert.deepEqual(JSON.parse(JSON.stringify(api.getDefaultViewPrefsStateForTest().defaultViewPrefs)), diskDefaults);
 
-    // 用户尚未点击设为默认，先切好临时偏好
     h.ensureEl('ctx-trend-mode-delta').click();
     h.ensureEl('ctx-trend-gran-turn').click();
     h.ensureEl('tl-sort-delta').click();
@@ -630,13 +613,11 @@ test('首次恢复完成后打开 Token 面板触发后台 syncTokenHistoryFromH
     h.ensureEl('cost-btn-scope-all').click();
     h.ensureEl('req-sort-tokens').click();
 
-    // 挂载计数器监控打开 Token 面板触发的二次后台恢复
     h.sandbox.window.contextMeterAPI.getSettings = async () => {
       settingsCalls += 1;
       return origGetSettings();
     };
 
-    // 打开 Token 面板（触发 syncTokenHistoryFromHost -> restoreSettingsFromHost({ preserveSessionView: true })），再切换热力图月视图
     h.ensureEl('badge-tokens').click();
     h.ensureEl('h-tab-monthly').click();
     await h.flush();

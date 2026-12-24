@@ -48,7 +48,6 @@ test('v1.0.29 WSL2 跨端运行态探测与双向路径转换（全离线纯注�
   assert.equal(macRt.isWsl, false);
   assert.equal(macRt.hostKind, 'macos');
 
-  // 双向路径无损互转（默认 /mnt 与自定义 /）
   assert.equal(
     wslUtils.windowsPathToWslPath('C:\\Users\\Alice\\AppData\\Local\\AntigravityContextMeter'),
     '/mnt/c/Users/Alice/AppData/Local/AntigravityContextMeter'
@@ -83,7 +82,6 @@ test('v1.0.29 WSL2 沙箱扫描 Windows 宿主用户目录与同步建议（os.t
     fs.mkdirSync(path.join(fakeUsersRoot, 'Public', 'Desktop'), { recursive: true });
     fs.mkdirSync(path.join(fakeUsersRoot, 'Default', 'AppData'), { recursive: true });
     fs.mkdirSync(path.join(fakeUsersRoot, 'GuestUser', 'Documents'), { recursive: true });
-    // 命中完整 Antigravity 宿主痕迹的真实用户
     fs.mkdirSync(path.join(fakeUsersRoot, 'AliceWin', 'AppData', 'Local', 'AntigravityContextMeter'), { recursive: true });
     fs.mkdirSync(path.join(fakeUsersRoot, 'AliceWin', 'AppData', 'Roaming', 'Antigravity'), { recursive: true });
     fs.mkdirSync(path.join(fakeUsersRoot, 'AliceWin', '.gemini', 'config', 'plugins', 'context-viewer'), { recursive: true });
@@ -124,7 +122,6 @@ test('v1.0.29 WSL2 沙箱扫描 Windows 宿主用户目录与同步建议（os.t
 test('v1.0.29 mcp-entry.mjs 默认零工具保活 + 显式 --remote-control 桥接 meter-mcp 双帧沙箱 E2E', async () => {
   const entryMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs')).href);
 
-  // 1. 默认保活模式：零工具、支持 resources/templates/list 与 UTF-8 BOM 剥离
   assert.equal(entryMod.isRemoteControlMcpEnabled({}, ['node', 'mcp-entry.mjs']), false);
   const keepaliveTools = await entryMod.dispatchMcpEntryMessage(
     { jsonrpc: '2.0', id: 1, method: 'tools/list' },
@@ -138,7 +135,6 @@ test('v1.0.29 mcp-entry.mjs 默认零工具保活 + 显式 --remote-control 桥�
   });
   assert.deepEqual(keepaliveTpl.result.resourceTemplates, []);
 
-  // 验证默认保活传输层剥离首部 UTF-8 BOM 不报 -32700
   const inKeep = new PassThrough();
   const outKeep = new PassThrough();
   const keepChunks = [];
@@ -158,7 +154,6 @@ test('v1.0.29 mcp-entry.mjs 默认零工具保活 + 显式 --remote-control 桥�
   assert.equal(keepParsed.id, 10);
   assert.deepEqual(keepParsed.result, {});
 
-  // 2. 显式开启 Remote Control MCP（仍默认严格只读禁止切号），走 Content-Length 双帧传输与沙箱账户数据
   assert.equal(entryMod.isRemoteControlMcpEnabled({ AG_METER_REMOTE_MCP: '1' }, []), true);
   assert.equal(entryMod.isRemoteControlMcpEnabled({}, ['node', 'mcp-entry.mjs', '--remote-control']), true);
   assert.equal(entryMod.isRemoteSwitchAllowed({ AG_METER_REMOTE_MCP: '1' }, []), false);
@@ -263,7 +258,6 @@ test('v1.0.29 mcp-entry.mjs 默认零工具保活 + 显式 --remote-control 桥�
   assert.equal(statusPayload.runtimeEnv.distroName, 'Ubuntu-24.04');
   assert.ok(statusPayload.reconnectGuidance.includes('WSL2/Ubuntu-24.04'), 'WSL2 重连指引应明确指出跨 Windows 宿主形态');
 
-  // 3. 验证 macOS 重连指引文案
   const macGuide = mcp.buildRemoteReconnectGuidance('al***@example.com', {
     pendingRestart: true,
     runtimeEnv: mcp.detectRemoteHostRuntime({ platform: 'darwin', env: {} })
@@ -324,7 +318,6 @@ test('v1.0.29 WSL2 /etc/wsl.conf 自定义 automount.root 解析与沙箱挂载�
 test('v1.0.29 MCP prompts/list & prompts/get 脱敏模板、HTML 跨端运行态徽章与 macOS asdf/mise 直装回退', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP initialize 宣告 prompts 能力 + prompts/list + prompts/get 脱敏校验 + -32602 负向校验
   const initRes = await mcp.handleMcpJsonRpcMessage({
     jsonrpc: '2.0',
     id: 1,
@@ -377,7 +370,6 @@ test('v1.0.29 MCP prompts/list & prompts/get 脱敏模板、HTML 跨端运行态
   });
   assert.equal(badPrompt.error.code, -32602);
 
-  // 2. resources/read HTML 含跨端运行态徽章
   const htmlRes = await mcp.handleMcpJsonRpcMessage({
     jsonrpc: '2.0',
     id: 5,
@@ -393,7 +385,6 @@ test('v1.0.29 MCP prompts/list & prompts/get 脱敏模板、HTML 跨端运行态
   assert.ok(html.includes('WSL2 · Ubuntu-24.04'), 'MCP App HTML 应展示 WSL2 跨端运行态徽章');
   assert.ok(!html.includes('secret.user@corp.com'), 'HTML 面板绝不得包含明文邮箱');
 
-  // 3. macOS parseNodeVersionTuple 容忍前导警告行 + asdf/mise shims 失败自动回退直装 installs 二进制
   assert.deepEqual(
     macUtils.parseNodeVersionTuple('dyld: warning: ignoring unexpected env\nv24.14.0\n'),
     [24, 14, 0]
@@ -474,7 +465,6 @@ test('v1.0.29 WSL2 脱敏 wslBridge 诊断接入 MCP 与 executeRemoteAccountSwi
     const serialized = JSON.stringify(status);
     assert.ok(!serialized.includes('PrivateWinUser'), 'wslBridge 脱敏摘要绝不得暴露 Windows 用户名隐私');
 
-    // dryRun 与真实切号均应透传 runtimeEnv 生成 WSL2 跨端指引
     const dryRes = await mcp.executeRemoteAccountSwitch(
       { targetIndex: 2, confirm: true, dryRun: true },
       {
@@ -558,7 +548,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     const fakeWslHome = path.join(sandbox, 'home', 'wsluser');
     fs.mkdirSync(path.join(fakeWslHome, '.gemini', 'config', 'plugins', 'context-viewer'), { recursive: true });
 
-    // 1. WSL2 未设 AG_METER_STATE_DIR 时自动发现并推荐 Windows 宿主 stateDir
     const autoRes = wslUtils.resolveWslSharedStateDir({
       platform: 'linux',
       env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/8_interop' },
@@ -571,7 +560,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     assert.equal(autoRes.needsExportHint, true);
     assert.ok(autoRes.stateDir.endsWith('/WinOwner/AppData/Local/AntigravityContextMeter'));
 
-    // 2. WSL2 显式设置 AG_METER_STATE_DIR 指向宿主目录后 needsExportHint=false
     const explicitRes = wslUtils.resolveWslSharedStateDir({
       platform: 'linux',
       env: {
@@ -587,7 +575,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     assert.equal(explicitRes.bridgedToWindows, true);
     assert.equal(explicitRes.needsExportHint, false);
 
-    // 3. macOS 非 WSL 返回平台默认目录且不触发 WSL 探测
     const macRes = wslUtils.resolveWslSharedStateDir({
       platform: 'darwin',
       env: {},
@@ -597,7 +584,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     assert.equal(macRes.stateDir, '/Users/alice/Library/Application Support/AntigravityContextMeter');
     assert.equal(macRes.probe, null);
 
-    // 4. MCP resources/read 在 WSL2 下展示脱敏桥接状态条且不泄露 Windows 用户名
     const htmlRes = await mcp.handleMcpJsonRpcMessage({
       jsonrpc: '2.0',
       id: 99,
@@ -620,7 +606,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     assert.ok(html.includes('>Ready<'), '全绿桥接态应显示 Ready 胶囊');
     assert.ok(!html.includes('WinOwner'), 'HTML 状态条绝不得泄露 Windows 用户名');
 
-    // 5. FSP 高刷鼠标 rAF 合并与 #fsp-cpname IME 保护静态契约
     const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
     assert.ok(fspSrc.includes('function scheduleSingleCanvasDraw'), 'FSP 应具备高刷鼠标 Canvas 单帧 rAF 合并调度器');
     assert.ok(fspSrc.includes('e.target?.id === \'fsp-cpname\' && e.key === \'Enter\' && !e.isComposing'), '#fsp-cpname 回车保存应拦截中文 IME 选词');
@@ -633,7 +618,6 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
 test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、macOS ANSI 版本容错与设置页全量 IME 契约', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP 同时传越界 targetIndex 与合法 targetMaskedEmail 必须拒绝，绝不悄悄回退误切
   const accountsState = {
     accounts: [
       { id: '1', email: 'active@example.com', tier: 'PRO', isActive: true },
@@ -647,7 +631,6 @@ test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、mac
   assert.equal(outOfRange.ok, false);
   assert.equal(outOfRange.code, 'TARGET_NOT_FOUND');
 
-  // 同时传冲突的 targetIndex 与 targetMaskedEmail 必须报 TARGET_MISMATCH
   const mismatch = await mcp.executeRemoteAccountSwitch(
     { targetIndex: 2, targetMaskedEmail: 'ac***@example.com', confirm: true, dryRun: true },
     { allowRemoteSwitch: true, accountsState }
@@ -655,7 +638,6 @@ test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、mac
   assert.equal(mismatch.ok, false);
   assert.equal(mismatch.code, 'TARGET_MISMATCH');
 
-  // 2. WSLENV 透传解析与推荐合并值
   const wslEnvEmpty = wslUtils.inspectWslEnvForwarding('');
   assert.equal(wslEnvEmpty.hasStateDirPathForward, false);
   assert.equal(wslEnvEmpty.recommendedWslEnvValue, 'AG_METER_STATE_DIR/p:AG_METER_WIN_USERPROFILE/p');
@@ -668,10 +650,8 @@ test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、mac
   assert.equal(wslEnvOk.hasStateDirPathForward, true);
   assert.equal(wslEnvOk.hasUserProfilePathForward, true);
 
-  // 3. macOS parseNodeVersionTuple 兼容 ANSI 颜色码与 prerelease 后缀
   assert.deepEqual(macUtils.parseNodeVersionTuple('\x1b[32mv24.14.0-rc.1\x1b[0m\n'), [24, 14, 0]);
 
-  // 4. 设置页下拉空态 role="status" 与 3 处 Enter IME 保护静态契约
   const setSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.ok(setSrc.includes("emptyDiv.setAttribute('role', 'status')"), '自定义下拉无匹配空态应声明 role="status"');
   const imeEnterCount = (setSrc.match(/ev\.key === 'Enter' && !ev\.isComposing && ev\.keyCode !== 229/g) || []).length;
@@ -682,7 +662,6 @@ test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、mac
 test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路径前缀与 macOS Homebrew opt 兜底', () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP snake_case quota_snapshot + remaining_fraction (0..1) + reset_time + plan_tier 完整兼容
   const s1 = mcp.buildSanitizedAccountSummary({
     email: 'snake.case@example.com',
     is_active: true,
@@ -703,7 +682,6 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
   assert.equal(s1.quotas.gemini5hResetAt, '2026-12-15T05:00:00Z');
   assert.equal(s1.minPoolPct, 17);
 
-  // 扁平 quotas + tier 同样精准识别
   const s2 = mcp.buildSanitizedAccountSummary({
     email: 'flat.quota@example.com',
     isActive: false,
@@ -715,7 +693,6 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
   assert.equal(s2.quotas.gemini5hResetAt, '2026-12-15T07:00:00Z');
   assert.equal(s2.quotas.claude5hPct, 100);
 
-  // 2. WSL2 Windows 长路径 \\?\C:\、\\?\UNC\wsl.localhost\ 与首尾引号兼容
   assert.equal(
     wslUtils.windowsPathToWslPath('"\\\\?\\C:\\Users\\Alice\\AppData\\Local"'),
     '/mnt/c/Users/Alice/AppData/Local'
@@ -725,7 +702,6 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
     '/home/alice/.gemini'
   );
 
-  // 3. macOS unversioned Homebrew opt/node 兜底（brew unlink node 场景）
   const hbOpt = macUtils.probeMacStandaloneNodePath({
     homeDir: '/Users/dev',
     env: { PATH: '' },
@@ -738,7 +714,6 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
   assert.equal(hbOpt.source, 'homebrew_arm64_opt');
   assert.equal(hbOpt.nodePath, '/opt/homebrew/opt/node/bin/node');
 
-  // 4. FSP showFloatTip 宽高与定位缓存契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('tip._cachedW') && fspSrc.includes('tip._lastLeft'), 'FSP showFloatTip 应缓存宽高与定位减少 30fps 悬停同步回流');
 });
@@ -747,7 +722,6 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
 test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感知 + macOS AG_NODE_PATH + FSP 搜索索引缓存', () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. remaining_fraction 轻微越界 (1.05 -> 100%, -0.05 -> 0%) 绝不误判为 1%
   const clamped = mcp.buildSanitizedAccountSummary({
     email: 'carbon.pro@example.com',
     isActive: true,
@@ -767,7 +741,6 @@ test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感�
   assert.equal(clamped.quotas.carbon5hResetAt, '2026-12-15T09:00:00Z');
   assert.equal(clamped.quotas.argon5hPct, 90);
 
-  // 无 Carbon/Argon 数据时不产生多余键
   const plain = mcp.buildSanitizedAccountSummary({
     email: 'plain@example.com',
     quotas: { gemini5hPct: 50 }
@@ -775,7 +748,6 @@ test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感�
   assert.equal('carbon5hPct' in plain.quotas, false);
   assert.equal('argon5hPct' in plain.quotas, false);
 
-  // 2. macOS AG_NODE_PATH 显式覆盖优先于 PATH（且拒绝 Electron 宿主路径）
   const agNodeProbe = macUtils.probeMacStandaloneNodePath({
     homeDir: '/Users/dev',
     env: { AG_NODE_PATH: '"~/custom-node/bin/node"', PATH: '/opt/homebrew/bin' },
@@ -788,7 +760,6 @@ test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感�
   assert.equal(agNodeProbe.source, 'env_ag_node_path');
   assert.equal(agNodeProbe.nodePath, '/Users/dev/custom-node/bin/node');
 
-  // 3. FSP 搜索索引预计算缓存与 hideFloatTip 缓存复位静态契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('function getCachedSearchBase()'), 'FSP 搜索弹层应缓存预计算的搜索索引基表');
   assert.ok(fspSrc.includes('tip._cachedW = 0;'), 'hideFloatTip 隐藏时应复位宽高缓存防止窄栏缩放残留旧尺寸');
@@ -798,7 +769,6 @@ test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感�
 test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成器 + macOS 相对 PATH 安全拦截 + 宿主设置侧栏方向键漫游', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. Carbon 独立池余量 8% 时即使主 Gemini 池 95%，也必须触发 critical 告警并跟踪 carbon5h 最早重置
   const snap = await mcp.probeAccountsQuotaReadOnly({
     nowMs: Date.parse('2026-12-15T00:00:00Z'),
     accountsState: {
@@ -837,7 +807,6 @@ test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成�
   assert.equal(snap.soonestResetAt.pool, 'carbon5h');
   assert.equal(snap.soonestResetAt.resetAt, '2026-12-15T02:30:00Z');
 
-  // 2. WSL2 buildWslPluginSyncPlan 在 os.tmpdir 沙箱中准确区分 bridge_state_dir / install_in_wsl / synced
   const sandbox = makeSandboxDir('ag-v1029-wsl-plan-');
   try {
     const fakeUsers = path.join(sandbox, 'mnt', 'c', 'Users');
@@ -876,7 +845,6 @@ test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成�
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 
-  // 3. macOS PATH 含相对路径 "." / "./bin" 绝不执行当前目录 ./node
   const executed = [];
   const safeProbe = macUtils.probeMacStandaloneNodePath({
     platform: 'darwin',
@@ -894,7 +862,6 @@ test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成�
   assert.equal(safeProbe.nodePath, '/opt/homebrew/bin/node');
   assert.ok(executed.every((p) => p.startsWith('/')), `禁止探测执行相对路径 node: ${JSON.stringify(executed)}`);
 
-  // 4. 宿主设置侧栏 5 枚插件 Tab 补齐 ArrowDown/ArrowUp/Home/End 键盘漫游
   const hsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'host-settings.js'), 'utf8');
   assert.ok(
     hsSrc.includes("key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End'") && hsSrc.includes('.ag-cm-host-nav-item:not([disabled])'),
@@ -906,7 +873,6 @@ test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成�
 test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探测 + macOS preserveEntitlements 降级自愈 + FSP 拖拽零回流契约', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP Markdown 与 HTML 面板按需渲染 Carbon / Argon 独立池
   const snap = await mcp.probeAccountsQuotaReadOnly({
     accountsState: {
       accounts: [
@@ -932,7 +898,6 @@ test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探
   assert.ok(html.includes('Carb 5H') && html.includes('44%'), 'MCP App HTML 应渲染 Carbon 5H 进度条');
   assert.ok(html.includes('Arg 5H') && html.includes('88%'), 'MCP App HTML 应渲染 Argon 5H 进度条');
 
-  // 2. WSL2 支持非 C 盘 systemDrive (D:)
   const sandbox = makeSandboxDir('ag-v1029-wsl-ddrive-');
   try {
     const physicalMnt = path.join(sandbox, 'mnt');
@@ -962,7 +927,6 @@ test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 
-  // 3. macOS resignMacAppBundleWithRecovery 在 preserveEntitlements 失败时自动降级纯净 ad-hoc 重签
   const calls = [];
   const resSign = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
     _platform: 'darwin',
@@ -983,7 +947,6 @@ test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探
   assert.ok(resSign.recoverySteps.includes('fallback_without_preserve_entitlements'));
   assert.ok(!calls.some((c) => c[0] === 'xattr'), 'entitlements 降级分支不应盲目跑 xattr');
 
-  // 4. FSP 僵尸浮层清理与拖拽仅首变刷新预设栏契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('if (st.activeTipCv && !st.activeTipCv.isConnected) hideFloatTip();'));
   assert.ok(fspSrc.includes('if (!wasModifiedBeforeRz && st.modified) renderPresetBar();'));
@@ -993,7 +956,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
   const { PassThrough } = require('stream');
 
-  // 1. MCP executeRemoteAccountSwitch 必须识别 snake_case is_active / auth_invalid 防止误切
   const snakeState = {
     accounts: [
       { email: 'active.snake@example.com', is_active: true, plan_tier: 'PRO' },
@@ -1033,7 +995,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   assert.equal(dryOk.ok, true);
   assert.ok(dryOk.fromMaskedEmail && dryOk.fromMaskedEmail.includes('***'), '应从 snake_case is_active 识别脱敏来源账号');
 
-  // 2. MCP App HTML 补齐 Carb 7D 进度条展示 + notifications/cancelled 静默返回 null + onEnd UTF-8 BOM 无尾换行容错
   const snapC7 = await mcp.probeAccountsQuotaReadOnly({ accountsState: snakeState });
   const htmlC7 = mcp.renderRemoteAccountsMcpAppHtml(snapC7);
   assert.ok(htmlC7.includes('Carb 7D') && htmlC7.includes('65%'), 'MCP App HTML 应渲染 Carbon 7D 进度条');
@@ -1050,7 +1011,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   const outChunks = [];
   outBom.on('data', (c) => outChunks.push(c.toString('utf8')));
   const trBom = mcp.createMcpStdioTransport({ input: inBom, output: outBom });
-  // 发送带 UTF-8 BOM 且无尾换行的单帧后立即关闭流，验证 onEnd 正确剥离 BOM 并回包
   const bomEnded = new Promise((resolve) => inBom.once('end', resolve));
   inBom.end(Buffer.concat([
     Buffer.from([0xef, 0xbb, 0xbf]),
@@ -1063,7 +1023,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   assert.equal(bomParsed.id, 77);
   assert.deepEqual(bomParsed.result, {});
 
-  // 3. mcp-entry.mjs 保活模式无尾换行尾帧 + 退出前 flush 契约验证
   const entryMod = await import('file://' + path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs').replace(/\\/g, '/'));
   const keepIn = new PassThrough();
   const keepOut = new PassThrough();
@@ -1084,7 +1043,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   const entrySrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs'), 'utf8');
   assert.ok(entrySrc.includes('gracefulExitAfterFlush') && entrySrc.includes('transport.flush?.()'), 'stdin end 时应等待 flush 完成后再退出');
 
-  // 4. macOS os.tmpdir 沙箱验证：inspectMacAsarIntegrity 带尾斜杠 .app/ 不漏报 + preferStableMacNodeAlias ANSI/多行语义比对 + xattr 后 entitlements 二次降级自愈
   const sandboxMac = makeSandboxDir('ag-v1029-mac-trailing-');
   try {
     const fakeApp = path.join(sandboxMac, 'Antigravity.app');
@@ -1104,7 +1062,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
     assert.equal(inspected.patchRisk, 'blocked_integrity');
     assert.ok(!inspected.appBundlePath.endsWith('/') && !inspected.appBundlePath.endsWith('\\'));
 
-    // Cellar 路径遇带 ANSI/前导警告的稳定软链也能语义比对归一并输出规范化版本号
     const probed = macUtils.probeMacStandaloneNodePath({
       _platform: 'darwin',
       homeDir: sandboxMac,
@@ -1122,7 +1079,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
     assert.equal(probed.nodePath, '/opt/homebrew/bin/node', '语义版本一致时应归一至稳定软链');
     assert.equal(probed.version, 'v24.14.0', '返回 version 字段应剥离前导警告与 ANSI 颜色码');
 
-    // xattr 清理后仍命中 entitlements 错误时二次自动降级纯 ad-hoc 重签成功
     let signAttempt = 0;
     const resCombo = macUtils.resignMacAppBundleWithRecovery(fakeApp, {
       _platform: 'darwin',
@@ -1155,7 +1111,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
     fs.rmSync(sandboxMac, { recursive: true, force: true });
   }
 
-  // 5. FSP 抽屉实时几何同步与 prefers-reduced-motion 动态监听契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('function syncDrawerGeometry('));
   assert.ok(fspSrc.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
@@ -1164,7 +1119,6 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
 test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock 重签自愈 + MCP 活跃停用/失效告警 + Anatomy 拖拽连贯手势', async () => {
   const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
 
-  // 1. autostart.findStandaloneNodePath 在 darwin 常规 PATH 均缺合格 Node 时自动回退命中 nvm/fnm/keg-only
   const nvmNode = '/Users/dev/.nvm/versions/node/v22.14.0/bin/node';
   const foundViaFallback = autostart.findStandaloneNodePath({
     platform: 'darwin',
@@ -1181,7 +1135,6 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
   });
   assert.equal(foundViaFallback, nvmNode, 'darwin PATH 缺失时 autostart 应通过 macos-binary-utils 回退命中 nvm Node >= 22.4');
 
-  // 2. buildMacLauncherScript 包含 Volta / Homebrew opt / nvm / fnm / mise 运行时兜底探测
   const launcherScript = autostart.buildMacLauncherScript({
     nodePath: '/opt/homebrew/bin/node',
     scriptPath: '/opt/acv/cli.js',
@@ -1192,7 +1145,6 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
   assert.ok(launcherScript.includes('$HOME/.nvm/versions/node'));
   assert.ok(launcherScript.includes('Application Support/fnm/node-versions'));
 
-  // 3. installMacDockLauncher 在 os.tmpdir 沙箱内命中 detritus 签名报错时自动 xattr -cr 并无 --deep 重签自愈
   const sandboxDock = makeSandboxDir('ag-v1029-dock-recover-');
   try {
     const appDir = path.join(sandboxDock, 'Applications');
@@ -1233,7 +1185,6 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
     fs.rmSync(sandboxDock, { recursive: true, force: true });
   }
 
-  // 4. MCP switchAdvisory 在活跃账号 suspended 或 authInvalid（即使缓存配额 90%）时严禁误报 healthy
   const suspSnap = await mcp.probeAccountsQuotaReadOnly({
     accountsState: {
       accounts: [
@@ -1258,7 +1209,6 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
   assert.equal(authSnap.switchAdvisory.shouldSwitch, true);
   assert.equal(authSnap.switchAdvisory.recommendedTargetIndex, 2);
 
-  // 5. Context Anatomy 拖拽连贯 grabbing 手势与键鼠区间锚点衔接契约
   const ciSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-inspector.js'), 'utf8');
   assert.ok(ciSrc.includes('.om-ctx-timeline-chart.is-dragging'));
   assert.ok(ciSrc.includes("chart.classList.add('is-dragging')") && ciSrc.includes("chart.classList.remove('is-dragging')"));
@@ -1268,7 +1218,6 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
 test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透出 + MCP refresh="false" 严格解析 + FSP 搜索弹层实时跟宽契约', async () => {
   const { installNativeMacLauncherApp } = require(path.join(ROOT, 'lib', 'launcher-config.js'));
 
-  // 1. os.tmpdir 沙箱测试 installNativeMacLauncherApp：spawnSync 返回非零 status+detritus 时触发 xattr -cr 并无 --deep 重签成功
   const sandboxNative = makeSandboxDir('ag-v1029-native-mac-sign-');
   try {
     const appDir = path.join(sandboxNative, 'Applications');
@@ -1302,7 +1251,6 @@ test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透
     assert.equal(res.signWarning, null);
     assert.ok(calls.some((c) => c[0] === 'xattr' && c[1] === '-cr'), '命中 detritus 失败时必须执行 xattr -cr 清理');
 
-    // 非可恢复签名失败应如实透出 signed=false 与 signWarning，不再静默吞错
     const resFail = installNativeMacLauncherApp({
       platform: 'darwin',
       homeDir: sandboxNative,
@@ -1324,7 +1272,6 @@ test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透
     fs.rmSync(sandboxNative, { recursive: true, force: true });
   }
 
-  // 2. MCP tools/call 传入 refresh:"false" / "0" 不得触发 refresh:true 网络刷新
   const seenRefreshFlags = [];
   const mockMgr = {
     getPublicState: async ({ refresh }) => {
@@ -1346,7 +1293,6 @@ test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透
   );
   assert.deepEqual(seenRefreshFlags, [false, false, true], 'refresh:"false"/"0" 必须严格解析为 false，仅 true/"true" 触发刷新');
 
-  // 3. FSP 搜索弹层 #fsp-qpop 在 layout 与 scheduleLightLayout 中同步重定位契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const qpopRelocCount = (fspSrc.match(/positionOverlayInRoot\(openQPop,\s*qs\('#fsp-qbox'\)/g) || []).length;
   assert.ok(qpopRelocCount >= 2, `layout 与 scheduleLightLayout 均应重定位打开态 #fsp-qpop (actual=${qpopRelocCount})`);
@@ -1374,13 +1320,11 @@ test('v1.0.29 切片47：Agent Collab Hub 容器查询替换 @media、跨重绘�
 test('v1.0.29 切片48：设置页 @container ag-ns-page 窄右栏自适应 + macOS resignMacAppBundleIfNeeded detritus 自愈 + MCP healthyBackupCount 与 logging/setLevel', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. 设置页启用 container-name: ag-ns-page 且 accounts 宽页双容器名共存
   const settingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.ok(settingsSrc.includes('container-name: ag-ns-page;'));
   assert.ok(settingsSrc.includes('container-name: accounts ag-ns-page;'));
   assert.ok(settingsSrc.includes('@container ag-ns-page (max-width: 560px)'));
 
-  // 2. macOS resignMacAppBundleIfNeeded 遇 detritus 自动 xattr -cr 并重试成功，遇 entitlements 降级纯净 ad-hoc
   const calls = [];
   let signTries = 0;
   const resDetritus = macUtils.resignMacAppBundleIfNeeded(
@@ -1412,7 +1356,6 @@ test('v1.0.29 切片48：设置页 @container ag-ns-page 窄右栏自适应 + ma
   assert.ok(resDetritus.recoverySteps.includes('cleared_xattr_detritus'));
   assert.ok(calls.some((c) => c[0] === 'xattr' && c[1] === '-cr'));
 
-  // 3. MCP healthyBackupCount 准确排除活跃/停用/失效账号，logging/setLevel 严格校验 RFC 5424 级别
   const snap = await mcp.probeAccountsQuotaReadOnly({
     accountsState: {
       accounts: [
@@ -1445,7 +1388,6 @@ test('v1.0.29 切片48：设置页 @container ag-ns-page 窄右栏自适应 + ma
 test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP 状态健康备选计数/HTML展示 + macOS XDG ~/.config/nvm 探测', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP getRemoteSwitchStatus 与 HTML 面板均透出 totalAccounts 与 healthyBackupCount
   const statusRes = await mcp.getRemoteSwitchStatus({
     accountsState: {
       accounts: [
@@ -1467,7 +1409,6 @@ test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP �
   const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
   assert.ok(html.includes('1 healthy backup') && html.includes('(2 total)'), 'MCP App HTML 应展示健康备选池摘要');
 
-  // 2. macOS XDG ~/.config/nvm 与 $XDG_CONFIG_HOME/nvm 探测
   const xdgNode = '/Users/dev/.config/nvm/versions/node/v22.15.0/bin/node';
   const probedXdg = macUtils.probeMacStandaloneNodePath({
     _platform: 'darwin',
@@ -1485,7 +1426,6 @@ test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP �
   assert.equal(probedXdg.nodePath, xdgNode);
   assert.equal(probedXdg.source, 'nvm');
 
-  // 3. FSP 预设栏保焦、#fsp-root pointerleave 清浮层与秒表节点缓存契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('let focusRestoreSel = \'\';') && fspSrc.includes('pb.querySelector?.(focusRestoreSel)'));
   assert.ok(fspSrc.includes("addL(fspRootForLeave, 'pointerleave'"));
@@ -1495,7 +1435,6 @@ test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP �
 test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(adhoc,runtime) 与稳定正式版优先排序 + FSP 全屏条保焦契约', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP readPoolPct / readPoolResetAt 支持对象字典型 quota.pools
   const dictSnap = await mcp.probeAccountsQuotaReadOnly({
     accountsState: {
       accounts: [
@@ -1517,7 +1456,6 @@ test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(a
   assert.equal(dictSnap.accounts[0].quotas.gemini5hResetAt, '2026-12-15T12:00:00Z');
   assert.equal(dictSnap.accounts[0].quotas.claude7dPct, 45);
 
-  // 2. macOS inspectMacAsarIntegrity 准确识别复合 flags=0x10200(adhoc,runtime)
   const sandboxFlags = makeSandboxDir('ag-v1029-mac-flags-');
   try {
     const fakeApp = path.join(sandboxFlags, 'Antigravity.app');
@@ -1533,7 +1471,6 @@ test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(a
     fs.rmSync(sandboxFlags, { recursive: true, force: true });
   }
 
-  // 3. macOS probeMacStandaloneNodePath 同版本号正式版优先于 -rc 预发布版
   const stableVerNode = '/Users/dev/.nvm/versions/node/v22.14.0/bin/node';
   const rcVerNode = '/Users/dev/.nvm/versions/node/v22.14.0-rc.1/bin/node';
   const probedStable = macUtils.probeMacStandaloneNodePath({
@@ -1552,7 +1489,6 @@ test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(a
   assert.equal(probedStable.ok, true);
   assert.equal(probedStable.nodePath, stableVerNode, '同主次补丁版本下正式版应优先于 prerelease (-rc)');
 
-  // 4. FSP 全屏条切卡保焦契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('const wasInFsBar = Boolean(curActive && curActive.closest?.(\'#fsp-fsbar\'))'));
 });
@@ -1560,7 +1496,6 @@ test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(a
 test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落到持久化 fnm Node + MCP 报错反射脱敏与非法 targetMaskedEmail 拦截 + 展示弹窗关闭焦点环', async () => {
   const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
 
-  // 1. autostart 跳过易失 ~/Library/Caches/fnm_multishells/<pid>/bin/node，自动落到持久化 fnm/node-versions
   const volatileFnm = '/Users/dev/Library/Caches/fnm_multishells/8812_1734162000/bin/node';
   const persistentFnm = '/Users/dev/Library/Application Support/fnm/node-versions/v22.14.0/installation/bin/node';
   assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath(volatileFnm), true);
@@ -1584,7 +1519,6 @@ test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落�
   });
   assert.equal(picked, persistentFnm, 'macOS LaunchAgent Node 探测必须跳过 fnm_multishells 临时软链并落到持久化 fnm 安装路径');
 
-  // 2. MCP 报错消息绝不原样反射 OAuth 令牌，并严格拦截非字符串 targetMaskedEmail
   const badUri = await mcp.handleMcpJsonRpcMessage({
     jsonrpc: '2.0',
     id: 401,
@@ -1601,7 +1535,6 @@ test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落�
   assert.equal(badType.ok, false);
   assert.equal(badType.code, 'INVALID_TARGET_EMAIL');
 
-  // 3. 双模式展示弹窗关闭按钮具备可见 :focus-visible 焦点环与 :active 反馈
   const crpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
   assert.ok(crpSrc.includes('.ag-dms-close:focus-visible') && crpSrc.includes('.ag-dms-close:active'));
 });
@@ -1609,7 +1542,6 @@ test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落�
 test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软链 lstat 兜底清理 + FSP 拉伸 HUD 零回流缓存', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP tools/list 返回标准 Tool Annotations（只读工具标 readOnlyHint:true，切号标 readOnlyHint:false）
   const toolsReadOnly = mcp.getMcpToolDefinitions({ allowRemoteSwitch: false });
   assert.equal(toolsReadOnly.length, 2);
   for (const td of toolsReadOnly) {
@@ -1622,14 +1554,13 @@ test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软�
   assert.ok(swTool);
   assert.equal(swTool.annotations?.readOnlyHint, false, 'request_account_switch 必须声明 readOnlyHint:false');
 
-  // 2. macOS resignMacAppBundleWithRecovery 通过 lstat 捕获并清理 existsSync 返回 false 的悬空坏软链
   const unlinked = [];
   const resBrokenLink = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
     _platform: 'darwin',
     _skipExistsCheck: true,
     staleEntryNames: ['launch'],
     activeEntryName: 'launch-antigravity-meter',
-    _existsSync: () => false, // 模拟悬空 symlink 在 existsSync 下返回 false
+    _existsSync: () => false,
     _lstatSync: (p) => (String(p).replace(/\\/g, '/').endsWith('/Contents/MacOS/launch') ? { isSymbolicLink: () => true } : (() => { throw new Error('ENOENT'); })()),
     _unlinkSync: (p) => { unlinked.push(String(p).replace(/\\/g, '/')); },
     _execFileSync: () => ''
@@ -1639,7 +1570,6 @@ test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软�
   assert.ok(resBrokenLink.recoverySteps.includes('removed_stale_entry:launch'));
   assert.ok(unlinked.some((p) => p.endsWith('/Contents/MacOS/launch')), '必须清理悬空坏软链防止 codesign 报 unsealed contents');
 
-  // 3. FSP showMagGuides 缓存宽度与位置写入去重契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('hd._cachedW = hd.offsetWidth || 160') && fspSrc.includes('hd._lastLeft !== localX'));
 });
@@ -1647,14 +1577,12 @@ test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软�
 test('v1.0.29 切片53：双模式弹窗容器查询与模态焦点闭环 + MCP 严格 Content-Length 与异常隔离 + macOS 失效 LaunchAgent Node 自愈', async () => {
   const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
 
-  // 1. UI 容器查询与无障碍键盘闭环源码契约（双模式弹窗 + 项目记忆弹窗）
   const crpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
   assert.ok(crpSrc.includes('container-name: ag-dms-dialog;') && crpSrc.includes('@container ag-dms-dialog (max-width: 620px)'), '双模式弹窗需启用容器查询');
   assert.ok(crpSrc.includes('.ag-dms-btn:focus-visible') && crpSrc.includes('getDialogFocusables') && crpSrc.includes('restorePrevFocus'), '双模式弹窗需支持按钮焦点环、Tab 焦点陷阱与关闭焦点归还');
   const pmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'project-memory.js'), 'utf8');
   assert.ok(pmSrc.includes('container-name:ag-ws-memory') && pmSrc.includes('@container ag-ws-memory (max-width:560px)') && pmSrc.includes('prefers-reduced-motion:reduce'));
 
-  // 2. MCP 传输层拒绝脏尾随字符 Content-Length 与冲突重复头，且内部异常不静默吞包而是返回脱敏 -32603
   const input1 = new PassThrough();
   const output1 = new PassThrough();
   const chunks1 = [];
@@ -1696,7 +1624,6 @@ test('v1.0.29 切片53：双模式弹窗容器查询与模态焦点闭环 + MCP 
   assert.ok(!out3.includes('ya29.SECRETLEAK999'), '异常回包绝不可泄露 OAuth 令牌');
   tr3.destroy();
 
-  // 3. macOS LaunchAgent 旧 plist 含失效 Homebrew Cellar / 易失 fnm_multishells 时在 os.tmpdir 沙箱原地自愈
   const sandboxHome = makeSandboxDir('ag-v1029-autostart-heal-');
   const prevTestMode = process.env.AG_METER_TEST_MODE;
   process.env.AG_METER_TEST_MODE = '1';
@@ -1770,10 +1697,9 @@ test('v1.0.29 切片53：双模式弹窗容器查询与模态焦点闭环 + MCP 
 test('v1.0.29 切片54：MCP resetAt 秒/毫秒时间戳归一与脏串拦截 + macOS Info.plist 空 ElectronAsarIntegrity 与作用域算法解析 + FSP 500Hz 心跳快速短路', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. MCP readPoolResetAt / probeAccountsQuotaReadOnly 正确归一 Unix 秒、毫秒时间戳并过滤非法日期脏串
   const nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
-  const resetSec = Math.floor((nowMs + 3600 * 1000) / 1000); // +1h (秒级)
-  const resetMs = nowMs + 7200 * 1000; // +2h (毫秒级)
+  const resetSec = Math.floor((nowMs + 3600 * 1000) / 1000);
+  const resetMs = nowMs + 7200 * 1000;
   const snap = await mcp.probeAccountsQuotaReadOnly({
     nowMs,
     accountsState: {
@@ -1802,7 +1728,6 @@ test('v1.0.29 切片54：MCP resetAt 秒/毫秒时间戳归一与脏串拦截 + 
   const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
   assert.ok(html.includes('11:00') && !html.includes('ya29.SECRET'), 'HTML 视图需渲染规范 HH:MM 且不泄露脏串');
 
-  // 2. macOS inspectMacAsarIntegrity 精准区分空 <dict/> 与带其它 algorithm 键的 Info.plist
   const emptyIntegrityPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CustomCrypto</key><dict><key>algorithm</key><string>MD5</string></dict>
@@ -1837,7 +1762,6 @@ test('v1.0.29 切片54：MCP resetAt 秒/毫秒时间戳归一与脏串拦截 + 
   assert.equal(rScoped.hasAsarIntegrity, true);
   assert.equal(rScoped.integrityAlgorithm, 'SHA256', '仅可在 ElectronAsarIntegrity 块内提取 algorithm，不得受上游无关 algorithm 键污染');
 
-  // 3. FSP 500Hz 高刷 rAF 快速短路、prefers-reduced-motion 缓存与休眠唤醒 dt 钳制契约
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('st.reducedMotionCached = Boolean(rmMq.matches)'), '需缓存 prefers-reduced-motion 状态');
   assert.ok(fspSrc.includes('if (st.lastMotionFrameTs > 0 && (now - st.lastMotionFrameTs) < minStepMs)'), '高刷屏未满步长时需快速短路避免 DOM/账本轮询');
@@ -1848,7 +1772,6 @@ test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱�
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
   const entryMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs')).href);
 
-  // 1. mcp-entry 默认保活模式支持 Content-Length 帧（含多字节 UTF-8）、logging/setLevel、批量请求与未知方法脱敏
   const input = new PassThrough();
   const output = new PassThrough();
   const chunks = [];
@@ -1874,7 +1797,6 @@ test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱�
   assert.ok(rawOut.includes('"id":5504') && rawOut.includes('"tools":[]'), '保活模式需支持 JSON-RPC 批量请求且保持零工具面');
   tr.destroy();
 
-  // 2. macOS resignMacAppBundleIfNeeded 命中 detritus -> xattr -cr 后二次命中 entitlements 报错自动二级降级
   const calls = [];
   let signAttempt = 0;
   const r2 = macUtils.resignMacAppBundleIfNeeded('/Applications/Antigravity.app', {
@@ -1906,7 +1828,6 @@ test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱�
   assert.ok(r2.recoverySteps.includes('fallback_without_preserve_entitlements_after_detritus'));
   assert.ok(calls.some((c) => c[0] === 'codesign' && c[1] === '--force' && !c.includes('--preserve-metadata=entitlements')));
 
-  // 3. 模型速度对比页启用 @container ag-spd-root 窄容器自适应与减动效契约
   const spdSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'model-speed-compare.js'), 'utf8');
   assert.ok(spdSrc.includes('container-name: ag-spd-root;') && spdSrc.includes('@container ag-spd-root (max-width: 820px)'));
   assert.ok(spdSrc.includes('prefers-reduced-motion: reduce'));
@@ -1915,14 +1836,12 @@ test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱�
 test('v1.0.29 切片56：热力图全 8 处 @container om-hm-wrap 升级 + MCP JSON-RPC 2.0 通知零回包与 params 校验 + macOS Volta image/XDG_DATA_HOME/相对 AG_NODE_PATH 拦截', async () => {
   const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
 
-  // 1. 热力图根容器启用 @container om-hm-wrap 且 8 处窄屏媒体查询全部升级为容器查询
   const hmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'heatmap.js'), 'utf8');
   assert.ok(hmSrc.includes('container-name: om-hm-wrap;'), '热力图根容器必须声明 container-name: om-hm-wrap');
   const containerMatches = hmSrc.match(/@container\s+om-hm-wrap\s*\(max-width:/g) || [];
   assert.ok(containerMatches.length >= 8, `热力图需至少 8 处 @container om-hm-wrap 响应式断点，实际 ${containerMatches.length}`);
   assert.ok(!/@media\s*\(\s*max-width:\s*(?:900|820|780|720|680|520)px\s*\)/.test(hmSrc), '热力图不应残留旧视口宽度 @media 断点');
 
-  // 2. MCP 无 id 通知按 JSON-RPC 2.0 必须零回包且不触发副作用，initialize 拒绝非对象 params
   let probed = false;
   const notifMethods = ['initialize', 'tools/list', 'resources/list', 'resources/templates/list', 'resources/read', 'prompts/list', 'prompts/get', 'tools/call'];
   for (const method of notifMethods) {
@@ -1937,7 +1856,6 @@ test('v1.0.29 切片56：热力图全 8 处 @container om-hm-wrap 升级 + MCP J
   const badInit = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 5601, method: 'initialize', params: ['bad'] });
   assert.equal(badInit?.error?.code, -32602, 'initialize 传入数组 params 必须返回 -32602');
 
-  // 3. macOS 拦截相对 AG_NODE_PATH，支持 Volta tools/image/node 回退与 XDG_DATA_HOME/mise|fnm 探测
   const voltaImgBin = '/Users/dev/.volta/tools/image/node/22.15.0/bin/node';
   const rVolta = macUtils.probeMacStandaloneNodePath({
     _platform: 'darwin',

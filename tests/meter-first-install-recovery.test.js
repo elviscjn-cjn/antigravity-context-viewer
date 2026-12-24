@@ -273,7 +273,6 @@ test('1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-cl
   const stateDir1 = path.join(root, 'state-isolated');
   const legacyDirNoConfig = path.join(root, 'localapp-1');
   fs.mkdirSync(path.join(legacyDirNoConfig, 'AntigravityChinese'), { recursive: true });
-  // 仅有旧 installation.json 或 enabled:false 的 config.json，不得误开启汉化
   fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'installation.json'), JSON.stringify({ installed: 'x' }), 'utf8');
   fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'config.json'), JSON.stringify({ enabled: false }), 'utf8');
 
@@ -286,7 +285,6 @@ test('1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-cl
   assert.equal(firstCfg.modules.enhance.chineseTitle, false, '首次安装中文标题补丁必须默认关闭');
   assert.equal(firstCfg.modules.rehydrate.enabled, false, '首次安装防有损压缩必须默认关闭');
 
-  // 验证缺 enabled/language 或显式关闭的 fail-closed 行为
   const modPath1 = path.join(stateDir1, 'modules.json');
   for (const zhRaw of [{}, { language: 'zh-CN' }, { enabled: false, language: 'zh-CN' }]) {
     fs.writeFileSync(modPath1, JSON.stringify({
@@ -298,7 +296,6 @@ test('1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-cl
     assert.equal(c.modules.chinese.language, 'en');
   }
 
-  // 验证生成出来的 preload 门禁脚本在 chinese:{} 下绝不开启汉化
   const preloadGate = generateChinesePreloadCode('{}', '/* runtime */');
   assert.equal(preloadGate.includes('_ch.enabled === true'), true);
   assert.equal(preloadGate.includes('_ch.enabled !== false'), false);
@@ -325,7 +322,6 @@ test('1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-cl
   vm.runInContext(preloadGate, vmSandbox);
   assert.equal(vmSandbox.window.__AGY_I18N_CONFIG__?.enabled, undefined, '缺 enabled 的配置在 preload 门禁中必须提前 return 不执行汉化');
 
-  // 验证老用户显式 enabled:true（哪怕缺 language）保持开启
   fs.writeFileSync(modPath1, JSON.stringify({
     schemaVersion: DEFAULT_CONFIG.schemaVersion,
     modules: { ...DEFAULT_CONFIG.modules, chinese: { enabled: true } }
@@ -334,13 +330,11 @@ test('1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-cl
   assert.equal(legacyEnabledCfg.modules.chinese.enabled, true);
   assert.equal(legacyEnabledCfg.modules.chinese.language, 'zh-CN');
 
-  // 旧独立工具的配置不能代表用户在新插件里选择开启模块。
   fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'config.json'), JSON.stringify({ enabled: true }), 'utf8');
   const newInstallWithLegacy = loadModulesConfig({ stateDir: path.join(root, 'fresh-unified-state'), localAppData: legacyDirNoConfig });
   assert.equal(newInstallWithLegacy.modules.chinese.enabled, false);
   assert.equal(newInstallWithLegacy.modules.chinese.language, 'en');
 
-  // 传隔离 stateDir 不传 localAppData 时绝不穿透读取宿主机真实旧痕迹
   const isoCfg = loadModulesConfig({ stateDir: path.join(root, 'pure-iso-state') });
   assert.equal(isoCfg.modules.chinese.enabled, false);
   assert.equal(isoCfg.modules.proxy.enabled, false);
@@ -354,7 +348,6 @@ test('2: template 推荐增强复选框默认全部未勾选，面板语言自�
     assert.equal(/\bchecked\b/i.test(tagMatch[0]), false, `首次安装可选增强复选框 #${id} 不得带默认 checked 属性`);
   }
 
-  // 场景 A: 英文宿主 + 首装全关 + 用户从未手动选择面板语言 -> 首帧与 restoreSettings 后均保持英文
   const hEn = createRendererLangHarness({
     chineseConfig: { enabled: false, language: 'en' },
     docLang: 'en',
@@ -366,7 +359,6 @@ test('2: template 推荐增强复选框默认全部未勾选，面板语言自�
   assert.equal(hEn.api.getPanelLanguage(), 'en', '未显式保存 panelLanguage 时不得被后端默认兼容值拉回 zh-CN');
   hEn.api.dispose();
 
-  // 场景 B: 用户开启汉化并重启客户端 -> 宿主变为中文，面板自动跟随为简体中文
   const hZh = createRendererLangHarness({
     chineseConfig: { enabled: true, language: 'zh-CN' },
     docLang: 'zh-CN',
@@ -378,7 +370,6 @@ test('2: template 推荐增强复选框默认全部未勾选，面板语言自�
   assert.equal(hZh.api.getPanelLanguage(), 'zh-CN');
   hZh.api.dispose();
 
-  // 场景 C: 关闭汉化重启回英文 -> 面板跟随恢复英文
   const hBackEn = createRendererLangHarness({
     chineseConfig: { enabled: false, language: 'en' },
     docLang: 'en'
@@ -388,7 +379,6 @@ test('2: template 推荐增强复选框默认全部未勾选，面板语言自�
   assert.equal(hBackEn.api.getPanelLanguage(), 'en');
   hBackEn.api.dispose();
 
-  // 场景 D: 用户在英文宿主手动切换为 zh-TW 并持久化 -> 重启即使宿主仍为英文，始终优先用户个人设定
   const savedPayloads = [];
   const hUser = createRendererLangHarness({
     chineseConfig: { enabled: false, language: 'en' },
@@ -428,7 +418,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   fs.mkdirSync(hostDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 准备纯净 2.33.1 与 2.34.0 官方样本 ASAR，及模拟 language_server PE 二进制
   const clean233 = await createHostAsarFixture(root, '2.33.1', SAMPLE_V234_UTILS, 'clean-2.33.1.asar');
   const clean234 = await createHostAsarFixture(root, '2.34.0', SAMPLE_V234_UTILS, 'clean-2.34.0.asar');
   const activeAsar = path.join(hostDir, 'app.asar');
@@ -438,7 +427,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   fs.writeFileSync(pePath, buildMockEnhancePe64());
   const enhanceTargets = [{ id: 'ls', label: 'language_server', path: pePath }];
 
-  // 1. 在 2.33.1 上安装并显式开启汉化 + 应用增强意图
   await install({
     path: activeAsar,
     stateDir,
@@ -454,7 +442,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   cfgAfterEnh.modules.enhance.chineseTitle = 'on';
   saveModulesConfig(cfgAfterEnh, { stateDir });
 
-  // 同版本健康态 -> inspect 为 healthy，recover 返回 noop 且零改写 ASAR
   const healthyInspect = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
   assert.equal(healthyInspect.state, 'healthy');
   assert.equal(healthyInspect.needsRecovery, false);
@@ -463,19 +450,16 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(noopRes.action, 'noop');
   assert.equal(noopRes.changed, false);
 
-  // 2. 模拟官方宿主自动更新：用干净 2.34.0 ASAR 与全新未打补丁 PE 二进制覆写原文件
   fs.copyFileSync(clean234, activeAsar);
   fs.writeFileSync(pePath, buildMockEnhancePe64());
   invalidateDiskModulesCache();
 
-  // 只读诊断必须精确报出 overwritten_by_host_update
   const overCheck = await recoverHostInstallation({ asarPath: activeAsar, stateDir, checkOnly: true });
   assert.equal(overCheck.action, 'check_only');
   assert.equal(overCheck.inspected.state, 'overwritten_by_host_update');
   assert.equal(overCheck.inspected.needsRecovery, true);
   assert.equal(overCheck.inspected.hostVersion, '2.34.0');
 
-  // CLI --check-only --json 验证不改盘只读
   const cliCheckOut = execFileSync(process.execPath, [
     path.join(__dirname, '..', 'cli.js'),
     'recover',
@@ -488,7 +472,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(parsedCheck.inspected.state, 'overwritten_by_host_update');
   assert.equal(sha256(activeAsar), sha256(clean234), 'check-only 模式不得修改 ASAR');
 
-  // 3. 执行完整恢复 -> 备份 2.34.0 且保留 2.33.1 备份，恢复插件及汉化开关 + enhance
   const recRes = await recoverHostInstallation({
     asarPath: activeAsar,
     stateDir,
@@ -508,13 +491,10 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(sha256(recRes.backupsByVersion['2.34.0'].backup), sha256(clean234));
   assert.equal(recRes.enhanceRecovery.ok, true, '已记录的 enhance 意图应在恢复时同步补回');
 
-  // 再次 recover 必须幂等 noop
   const recAgain = await recoverHostInstallation({ asarPath: activeAsar, stateDir, noHotInject: true });
   assert.equal(recAgain.action, 'noop');
   assert.equal(recAgain.changed, false);
 
-  // 3.1 仅内核被更新（app.asar 仍健康）：补丁在配置里还是“开”，但二进制已回到官方原版
-  //     未漂移时不得改写内核；漂移后 recover 必须按已保存的配置补回中文标题
   const peBeforeNoDrift = sha256(pePath);
   const asarBeforeDrift = sha256(activeAsar);
   const noDriftRes = await recoverHostInstallation({ asarPath: activeAsar, stateDir, noHotInject: true, enhanceTargets });
@@ -532,7 +512,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(enhance.inspectChineseTitleRules(fs.readFileSync(pePath)).mode, 'zh', '补回后内核必须恢复中文标题');
   assert.equal(sha256(activeAsar), asarBeforeDrift, '仅补内核时不应改动 app.asar');
 
-  // 4. 写前预检拦截：不兼容宿主入口结构 (verifyCleanStructure 失败) 绝不强写
   const badStructAsar = await createHostAsarFixture(root, '2.99.0', '"use strict"; exports.broken = () => 1;\n', 'bad-struct.asar');
   const badShaBefore = sha256(badStructAsar);
   const badStateDir = path.join(root, 'state-bad');
@@ -544,7 +523,6 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(badRec.reason, 'host_structure_unsupported');
   assert.equal(sha256(badStructAsar), badShaBefore, '结构不兼容时不得写入目标 ASAR');
 
-  // 5. 写前预检拦截：macOS ElectronAsarIntegrity 启用时必须写前阻止并给 watch/live 指引
   const macAppResDir = path.join(root, 'Antigravity.app', 'Contents', 'Resources');
   fs.mkdirSync(macAppResDir, { recursive: true });
   fs.writeFileSync(

@@ -267,7 +267,6 @@ test('PR #187: 冷启动宿主未就绪缓冲 + 空缓存首次打开穿透一�
       autoQuotaRefreshIntervalMin: 15
     };
 
-    // 1. 宿主未就绪时冷启动首查失败（503），消耗了 autoQuotaGate 但未产出快照
     const t0 = Date.now();
     const r1 = await collector.fetchQuotaSnapshotFromHost({
       ...baseOpts,
@@ -278,7 +277,6 @@ test('PR #187: 冷启动宿主未就绪缓冲 + 空缓存首次打开穿透一�
     const reqsBeforeReady = reqLog.length;
     assert.ok(reqsBeforeReady >= 1 && reqLog.every(r => r.status === 503), '就绪前请求均应记录 503');
 
-    // 2. 宿主就绪后，用户首次打开面板携带 allowEmptyCacheRetry: true -> 穿透一次 15 分钟冷却并成功拿到快照
     hostReady = true;
     const r2 = await collector.fetchQuotaSnapshotFromHost({
       ...baseOpts,
@@ -290,7 +288,6 @@ test('PR #187: 冷启动宿主未就绪缓冲 + 空缓存首次打开穿透一�
     assert.ok(reqsAfterReady > reqsBeforeReady, '穿透冷却后必须真实发出宿主请求');
     assert.ok(reqLog.slice(reqsBeforeReady).some(r => r.status === 200), '就绪后应收到 200 响应');
 
-    // 3. 拿到快照后，即使再次携带 allowEmptyCacheRetry: true，也必须恢复 15 分钟严格限流，不再发出新请求
     const r3 = await collector.fetchQuotaSnapshotFromHost({
       ...baseOpts,
       source: 'panel_open',
@@ -299,7 +296,6 @@ test('PR #187: 冷启动宿主未就绪缓冲 + 空缓存首次打开穿透一�
     assert.equal(r3.ok, true, '命中冷却应返回已有快照');
     assert.equal(reqLog.length, reqsAfterReady, '拿到快照后不得再次发起远端请求，严格恢复 15 分钟冷却');
 
-    // 4. 校验渲染层冷启动 2.5s / CSRF 缓冲接线与 3s/6s 最多 2 次补查代码契约
     const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
     assert.match(mainSrc, /hasCsrfNow\s*\|\|\s*\(Date\.now\(\)\s*-\s*startupQuotaBootAtMs\)\s*>=\s*2500/);
     assert.match(mainSrc, /startupQuotaRetryCount\s*<\s*2/);

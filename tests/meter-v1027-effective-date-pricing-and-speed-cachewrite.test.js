@@ -10,7 +10,6 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const core = require(path.join(ROOT_DIR, 'lib', 'meter-core'));
 
 test('Round 22-1: calculateRequestApiCost 从 timestampMs / createdAt 精准匹配生效日阶梯价（修复 2026-12 Carbon 50% 低估）与 cacheCreationTokens 别名', () => {
-  // 2026-12-14: gemini-4-carbon 仅带 timestampMs（无 date / created_at）必须命中 2026-12-01 新阶梯 ($4 / $20)
   const carbonDec = core.calculateRequestApiCost({
     model: 'gemini-4-carbon',
     inputTokens: 1_000_000,
@@ -21,7 +20,6 @@ test('Round 22-1: calculateRequestApiCost 从 timestampMs / createdAt 精准匹�
   assert.equal(carbonDec.matchedTier.inputPerMillion, 4);
   assert.equal(carbonDec.costUSD, 6, '2026-12-14 Carbon 1M in + 100k out 应按 $4/$20 计 $6.00，绝不跌落旧价 $3.00');
 
-  // 2026-11-20: gemini-4-carbon 仅带 timestampMs 命中 2026-11-30 前旧阶梯 ($2 / $10)
   const carbonNov = core.calculateRequestApiCost({
     model: 'gemini-4-carbon',
     inputTokens: 1_000_000,
@@ -32,7 +30,6 @@ test('Round 22-1: calculateRequestApiCost 从 timestampMs / createdAt 精准匹�
   assert.equal(carbonNov.matchedTier.inputPerMillion, 2);
   assert.equal(carbonNov.costUSD, 3);
 
-  // 2027-01-15: gemini-3.8-flash 仅带 camelCase createdAt 命中 2027-01-01 新阶梯 ($1.50 / $7.50)
   const flash2027 = core.calculateRequestApiCost({
     model: 'gemini-3.8-flash',
     inputTokens: 1_000_000,
@@ -43,7 +40,6 @@ test('Round 22-1: calculateRequestApiCost 从 timestampMs / createdAt 精准匹�
   assert.equal(flash2027.matchedTier.inputPerMillion, 1.5);
   assert.equal(flash2027.costUSD, 9);
 
-  // cacheCreationTokens 别名在 calculateRequestApiCost 与 summarizeSessionRequestCosts 均精确计费
   const opusCw = core.calculateRequestApiCost({
     model: 'claude-opus-5-5',
     inputTokens: 0,
@@ -100,9 +96,7 @@ test('Round 22-2: summarizeSpeedByModel 支持 timestampMs / createdAt 时间窗
   });
   assert.equal(rows.length, 1, '仅带 timestampMs / createdAt 的测速样本不得被 24h 时间窗丢弃');
   assert.equal(rows[0].count, 2);
-  // 总提示词输入 = 20k + 80k + 100k = 200,000（而非漏算写缓存的 120,000）
   assert.equal(rows[0].medianInputTokens, 200_000);
-  // cacheHitRate = 100k / (20k + 80k + 100k) = 50%（而非虚高的 83.3%）
   assert.equal(rows[0].cacheHitRate, 50);
   assert.equal(rows[0].samples[0].cacheCreationTokens, 80_000);
 });

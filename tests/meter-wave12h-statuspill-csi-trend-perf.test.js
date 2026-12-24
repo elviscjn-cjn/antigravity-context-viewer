@@ -562,9 +562,6 @@ function createTrendPulseHarness(extraGlobals = {}) {
   return { env, doc, byId, sandbox, tp: sandbox.__AGTrendPulse };
 }
 
-// =========================================================================
-// 1. status-pill 紧凑状态签名脏检查（百分比/文案、档位颜色、折叠态、主题、语种）
-// =========================================================================
 test('W12-H 01: status-pill 紧凑签名覆盖百分比/文案、档位颜色、折叠态、主题与语种，未变轮询 O(1) 零 DOM 重写', () => {
   const { doc, win } = createMockDomEnv();
   const ctrl = AGStatusPill.createSessionStatusPillController({
@@ -580,7 +577,6 @@ test('W12-H 01: status-pill 紧凑签名覆盖百分比/文案、档位颜色、
   const mainBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-button');
   const labelSpan = ctrl.host.shadowRoot.querySelector('#ag-status-pill-label');
 
-  // 初次同步写入完整签名
   assert.equal(ctrl.sync({
     sessionId: 'sess-w12h',
     status: 'in_progress',
@@ -594,7 +590,6 @@ test('W12-H 01: status-pill 紧凑签名覆盖百分比/文案、档位颜色、
   assert.equal(rootBox.getAttribute('data-tier-color'), '#fb923c');
   assert.equal(rootBox.getAttribute('data-collapsed'), 'false');
 
-  // 清零 DOM 写入计数后连续重复调用 30 次（即使携带 animate: true 也须 O(1) 短路）
   rootBox.writeCounts.attrs = 0;
   mainBtn.writeCounts.attrs = 0;
   mainBtn.writeCounts.title = 0;
@@ -619,37 +614,31 @@ test('W12-H 01: status-pill 紧凑签名覆盖百分比/文案、档位颜色、
   assert.equal(labelSpan.writeCounts.text, 0, '签名未变时标签不得重写 textContent');
   assert.equal(ctrl.getPerfStats().skippedCount, 30);
 
-  // 逐维突变均精准触发新签名与最小必要 DOM 更新
   const sigBase = ctrl.getState().signature;
 
-  // (a) 百分比变化
   assert.equal(ctrl.sync({ percent: 85 }), true);
   const sigPct = ctrl.getState().signature;
   assert.notEqual(sigPct, sigBase);
   assert.equal(labelSpan.textContent, '进行中 85%');
 
-  // (b) 档位颜色显式变化
   assert.equal(ctrl.sync({ tierColor: '#38bdf8' }), true);
   const sigTier = ctrl.getState().signature;
   assert.notEqual(sigTier, sigPct);
   assert.equal(rootBox.getAttribute('data-tier-color'), '#38bdf8');
   assert.equal(rootBox.style.getPropertyValue('--ag-status-pill-accent'), '#38bdf8');
 
-  // (c) 折叠态变化
   assert.equal(ctrl.sync({ collapsed: true }), true);
   const sigCollapsed = ctrl.getState().signature;
   assert.notEqual(sigCollapsed, sigTier);
   assert.equal(rootBox.getAttribute('data-collapsed'), 'true');
   assert.equal(ctrl.getState().collapsed, true);
 
-  // (d) 主题变化（恢复默认档位色后随浅色主题切换档位色）
   assert.equal(ctrl.sync({ tierColor: '', theme: 'light' }), true);
   const sigTheme = ctrl.getState().signature;
   assert.notEqual(sigTheme, sigCollapsed);
   assert.equal(rootBox.getAttribute('data-theme'), 'light');
   assert.equal(rootBox.getAttribute('data-tier-color'), '#d97736');
 
-  // (e) 语种变化
   assert.equal(ctrl.sync({ langPref: 'en' }), true);
   const sigLang = ctrl.getState().signature;
   assert.notEqual(sigLang, sigTheme);
@@ -658,9 +647,6 @@ test('W12-H 01: status-pill 紧凑签名覆盖百分比/文案、档位颜色、
   ctrl.destroy();
 });
 
-// =========================================================================
-// 2. status-pill 隐藏态静默合并与恢复可见自动补刷
-// =========================================================================
 test('W12-H 02: status-pill 在 document.visibilityState === "hidden" 时静默合并更新，恢复可见时自动单次补刷', () => {
   const { doc, win, setVisibility, pendingRafCount } = createMockDomEnv();
   const ctrl = AGStatusPill.createSessionStatusPillController({
@@ -678,14 +664,12 @@ test('W12-H 02: status-pill 在 document.visibilityState === "hidden" 时静默�
   ctrl.sync({ sessionId: 'sess-vis', status: 'draft', theme: 'dark', langPref: 'zh' });
   assert.equal(labelSpan.textContent, '草稿');
 
-  // 切入后台隐藏态
   setVisibility('hidden');
   assert.equal(rootBox.getAttribute('data-page-hidden'), 'true');
 
   rootBox.writeCounts.attrs = 0;
   labelSpan.writeCounts.text = 0;
 
-  // 隐藏期间连续推送多次 sync 与 scheduleSync：必须全部静默合并、零 rAF 调度、零 DOM 重写
   assert.equal(ctrl.sync({ status: 'in_progress', percent: 30 }), false);
   assert.equal(ctrl.sync({ theme: 'light', collapsed: true }), false);
   ctrl.scheduleSync({ langPref: 'en', percent: 65 });
@@ -699,7 +683,6 @@ test('W12-H 02: status-pill 在 document.visibilityState === "hidden" 时静默�
   assert.equal(ctrl.getPerfStats().hiddenDeferredCount, 4);
   assert.equal(ctrl.getPerfStats().appliedCount, 1);
 
-  // 恢复前台可见：visibilitychange 自动单次补刷合并后的最终态
   setVisibility('visible');
   assert.equal(rootBox.getAttribute('data-page-hidden'), 'false');
   assert.equal(ctrl.getPerfStats().flushCount, 1);
@@ -714,9 +697,6 @@ test('W12-H 02: status-pill 在 document.visibilityState === "hidden" 时静默�
   ctrl.destroy();
 });
 
-// =========================================================================
-// 3. status-pill 销毁前挂起帧与隐藏态补丁零残留清理
-// =========================================================================
 test('W12-H 03: status-pill 切入隐藏态自动取消在途 rAF，且 destroy 后唤醒零误触发零监听器泄漏', () => {
   const { doc, win, setVisibility, pendingRafCount, docListenerCount } = createMockDomEnv();
   const beforeVisListeners = docListenerCount('visibilitychange');
@@ -729,7 +709,6 @@ test('W12-H 03: status-pill 切入隐藏态自动取消在途 rAF，且 destroy 
   doc.body.appendChild(ctrl.host);
   assert.equal(docListenerCount('visibilitychange'), beforeVisListeners + 1);
 
-  // 前台先发起一次未 flush 的 scheduleSync，随即切入隐藏态：在途 rAF 应被取消并并入隐藏补丁
   ctrl.scheduleSync({ sessionId: 's-raf', status: 'todo' });
   assert.equal(pendingRafCount(), 1);
   setVisibility('hidden');
@@ -742,9 +721,6 @@ test('W12-H 03: status-pill 切入隐藏态自动取消在途 rAF，且 destroy 
   assert.equal(ctrl.getPerfStats().flushCount, 0, 'destroy 后恢复可见不得再触发补刷');
 });
 
-// =========================================================================
-// 4. cross-session-insights 数据源快照签名记忆化
-// =========================================================================
 test('W12-H 04: cross-session-insights buildEffectiveCrossSessionInsights 快照签名记忆化命中与变更失效', () => {
   const { sandbox, csi } = createCsiHarness('visible');
   csi.clearCsiPerfCache();
@@ -754,14 +730,12 @@ test('W12-H 04: cross-session-insights buildEffectiveCrossSessionInsights 快照
   assert.equal(csi.getCsiPerfStats().memoMisses, 1);
   assert.equal(csi.getCsiPerfStats().memoHits, 0);
 
-  // 模拟定时轮询反序列化出全新对象引用但内容未变：必须 O(1) 返回同一记忆化对象引用
   sandbox.ANTIGRAVITY_TOKEN_DATA = JSON.parse(JSON.stringify(sandbox.ANTIGRAVITY_TOKEN_DATA));
   const second = csi.buildEffectiveCrossSessionInsights();
   assert.strictEqual(second, first, '快照签名一致时必须命中记忆化缓存并返回同一引用');
   assert.equal(csi.getCsiPerfStats().memoHits, 1);
   assert.equal(csi.getCsiPerfStats().memoMisses, 1);
 
-  // (a) 日期条数变化 -> 失效重算
   const sig0 = csi.buildCsiSourceSignature();
   sandbox.ANTIGRAVITY_TOKEN_DATA.dailyMap['2026-12-21'] = { total: 55000, input: 15000, cache: 35000, output: 5000, steps: 2 };
   const sig1 = csi.buildCsiSourceSignature();
@@ -770,12 +744,10 @@ test('W12-H 04: cross-session-insights buildEffectiveCrossSessionInsights 快照
   assert.notStrictEqual(third, first);
   assert.equal(Object.keys(third.dailyInsights).length, 4);
 
-  // (b) 总 Token 变化 -> 失效重算
   sandbox.ANTIGRAVITY_TOKEN_DATA.crossSessionInsights.dailyInsights['2026-12-20'].tokens = 210000;
   const sig2 = csi.buildCsiSourceSignature();
   assert.notEqual(sig2, sig1);
 
-  // (c) 榜首项变化 -> 失效重算
   sandbox.ANTIGRAVITY_TOKEN_DATA.crossSessionInsights.topTools[0] = {
     name: 'search_files',
     count: 68,
@@ -787,9 +759,6 @@ test('W12-H 04: cross-session-insights buildEffectiveCrossSessionInsights 快照
   assert.equal(fourth.topTools[0].name, 'search_files');
 });
 
-// =========================================================================
-// 5. cross-session-insights 无变轮询跳过整块重建 & 保持 .csi-archive-card.is-expanded
-// =========================================================================
 test('W12-H 05: cross-session-insights 无变轮询跳过整块 HTML 重建，.csi-archive-card.is-expanded 展开态不丢失', () => {
   const { byId, sandbox, csi } = createCsiHarness('visible');
   csi.clearCsiPerfCache();
@@ -807,14 +776,12 @@ test('W12-H 05: cross-session-insights 无变轮询跳过整块 HTML 重建，.c
   assert.equal(firstCard.getAttribute('data-archive-cid'), 'cid-alpha');
   assert.equal(firstCard.classList.contains('is-expanded'), false);
 
-  // 用户点击展开第一张会话档案卡片
   firstCard.click();
   assert.equal(firstCard.classList.contains('is-expanded'), true);
   assert.equal(firstCard.getAttribute('aria-expanded'), 'true');
   const detailNode = firstCard.querySelector('.csi-archive-detail');
   assert.ok(detailNode && detailNode.hidden === false);
 
-  // 记录容器 replaceChildren 计数，连续模拟 25 次定时轮询（每次反序列化全新载荷快照）
   summaryPills.writeCounts.replaceChildren = 0;
   wsFilters.writeCounts.replaceChildren = 0;
   archiveList.writeCounts.replaceChildren = 0;
@@ -834,7 +801,6 @@ test('W12-H 05: cross-session-insights 无变轮询跳过整块 HTML 重建，.c
   assert.equal(firstCard.classList.contains('is-expanded'), true, '已展开卡片在定时轮询下不得被冲掉');
   assert.equal(detailNode.hidden, false);
 
-  // 即使切换排序 / 选中日期 / 语种 / 主题触发重绘，已展开会话 ID 依然持久保留
   sandbox.state.csiSortBy = 'cost';
   assert.equal(csi.renderCrossSessionInsightsSection(), true);
   assert.equal(archiveList.children[0].classList.contains('is-expanded'), true);
@@ -854,9 +820,6 @@ test('W12-H 05: cross-session-insights 无变轮询跳过整块 HTML 重建，.c
   assert.ok(expandedAfterDate && expandedAfterDate.classList.contains('is-expanded'), '按日期筛选后命中会话仍保持展开态');
 });
 
-// =========================================================================
-// 6. cross-session-insights 后台隐藏态休眠与恢复可见自动补刷
-// =========================================================================
 test('W12-H 06: cross-session-insights 后台隐藏态跳过整块大盘构建，恢复可见时自动补刷最新数据并保留展开态', () => {
   const { env, byId, sandbox, csi } = createCsiHarness('visible');
   csi.clearCsiPerfCache();
@@ -868,7 +831,6 @@ test('W12-H 06: cross-session-insights 后台隐藏态跳过整块大盘构建�
   alphaCard.click();
   assert.equal(alphaCard.classList.contains('is-expanded'), true);
 
-  // 切入后台隐藏态并推送新会话与更高 Token 数据
   env.setVisibility('hidden');
   archiveList.writeCounts.replaceChildren = 0;
   summaryPills.writeCounts.replaceChildren = 0;
@@ -895,7 +857,6 @@ test('W12-H 06: cross-session-insights 后台隐藏态跳过整块大盘构建�
   assert.equal(summaryPills.writeCounts.replaceChildren, 0, '隐藏期间不得重建摘要胶囊');
   assert.equal(archiveList.children.length, 2, '隐藏期间旧 DOM 静默保持');
 
-  // 恢复可见：自动触发补刷渲染最新 3 条会话，且原 cid-alpha 仍保持展开态
   env.setVisibility('visible');
   assert.equal(csi.getCsiPerfStats().wakeFlushes, 1);
   assert.equal(archiveList.children.length, 3);
@@ -904,9 +865,6 @@ test('W12-H 06: cross-session-insights 后台隐藏态跳过整块大盘构建�
   assert.ok(alphaAfterWake && alphaAfterWake.classList.contains('is-expanded'), '唤醒补刷新数据后已展开卡片仍须保留展开态');
 });
 
-// =========================================================================
-// 7. trend-pulse 火花线投影 LRU 命中一致性与冻结坐标安全
-// =========================================================================
 test('W12-H 07: trend-pulse projectTrendSparklinePoints 百轮长会话 LRU 命中零重算且返回冻结坐标防篡改', () => {
   const { tp } = createTrendPulseHarness();
   tp.clearTrendSparklineCache();
@@ -930,7 +888,6 @@ test('W12-H 07: trend-pulse projectTrendSparklinePoints 百轮长会话 LRU 命�
   assert.ok(!/NaN|Infinity/i.test(projFirst.pathD));
   assert.ok(!/NaN|Infinity/i.test(projFirst.areaD));
 
-  // 验证投影结果、bounds、coords 数组与单个坐标点全部冻结防篡改
   assert.equal(Object.isFrozen(projFirst), true);
   assert.equal(Object.isFrozen(projFirst.bounds), true);
   assert.equal(Object.isFrozen(projFirst.coords), true);
@@ -939,7 +896,6 @@ test('W12-H 07: trend-pulse projectTrendSparklinePoints 百轮长会话 LRU 命�
     projFirst.coords[0].x = -999;
   }, TypeError, '严格模式下篡改缓存坐标应抛出 TypeError');
 
-  // 模拟 Hover Scrub 与无新轮次轮询连续投影 40 次（含全新反序列化数组）
   for (let k = 0; k < 40; k += 1) {
     const freshClone = make120Turns();
     const hitProj = tp.projectTrendSparklinePoints(freshClone, layout);
@@ -952,9 +908,6 @@ test('W12-H 07: trend-pulse projectTrendSparklinePoints 百轮长会话 LRU 命�
   assert.equal(stats.size, 1);
 });
 
-// =========================================================================
-// 8. trend-pulse 火花线投影有界 LRU 容量 32 淘汰与最近访问晋升
-// =========================================================================
 test('W12-H 08: trend-pulse projectTrendSparklinePoints 严格维持容量 32 上限并按最近访问顺序淘汰旧条目', () => {
   const { tp } = createTrendPulseHarness();
   tp.clearTrendSparklineCache();
@@ -965,7 +918,6 @@ test('W12-H 08: trend-pulse projectTrendSparklinePoints 严格维持容量 32 �
     { index: 1, stepIndex: 2, callId: `s-${seed}-1`, totalContextTokens: 24000 + seed * 800, durationSec: 1.8 }
   ];
 
-  // 填满 32 个槽位
   for (let s = 0; s < 32; s += 1) {
     tp.projectTrendSparklinePoints(buildSeries(s), layout);
   }
@@ -973,34 +925,27 @@ test('W12-H 08: trend-pulse projectTrendSparklinePoints 严格维持容量 32 �
   assert.equal(tp.getTrendSparklineCacheStats().misses, 32);
   assert.equal(tp.getTrendSparklineCacheStats().evictions, 0);
 
-  // 访问 s=0 与 s=1 使其晋升为最近使用（此时最旧未访问项变为 s=2、s=3）
   tp.projectTrendSparklinePoints(buildSeries(0), layout);
   tp.projectTrendSparklinePoints(buildSeries(1), layout);
   assert.equal(tp.getTrendSparklineCacheStats().hits, 2);
 
-  // 再插入 s=32 与 s=33 -> 应淘汰 s=2 与 s=3，缓存容量严格保持 32
   tp.projectTrendSparklinePoints(buildSeries(32), layout);
   tp.projectTrendSparklinePoints(buildSeries(33), layout);
   const afterEvict = tp.getTrendSparklineCacheStats();
   assert.equal(afterEvict.size, 32);
   assert.equal(afterEvict.evictions, 2);
 
-  // s=0 与 s=1 仍在缓存中（命中 hits +2，misses 不变）
   const missesBeforeCheck = tp.getTrendSparklineCacheStats().misses;
   tp.projectTrendSparklinePoints(buildSeries(0), layout);
   tp.projectTrendSparklinePoints(buildSeries(1), layout);
   assert.equal(tp.getTrendSparklineCacheStats().misses, missesBeforeCheck, '晋升后的条目不应被淘汰');
   assert.equal(tp.getTrendSparklineCacheStats().hits, 4);
 
-  // s=2 已被淘汰（重新访问触发 miss）
   tp.projectTrendSparklinePoints(buildSeries(2), layout);
   assert.equal(tp.getTrendSparklineCacheStats().misses, missesBeforeCheck + 1, '最旧未访问条目应已被 LRU 淘汰');
   assert.equal(tp.getTrendSparklineCacheStats().size, 32);
 });
 
-// =========================================================================
-// 9. trend-pulse 悬停擦洗、火花线渲染短路与跳转回调兼容
-// =========================================================================
 test('W12-H 09: trend-pulse 悬停擦洗快览联动、renderTrendSparkline 短路与事件微件跳转兼容', () => {
   const revealed = [];
   const jumped = [];
@@ -1022,7 +967,6 @@ test('W12-H 09: trend-pulse 悬停擦洗快览联动、renderTrendSparkline 短�
   const secondRender = tp.renderTrendSparkline(svg, pts, layout);
   assert.equal(secondRender.skipped, true);
 
-  // 绑定控件并模拟悬停擦洗与点击快览条
   tp.initTrendPulseControls();
   tp.handleTrendPointHover(pts[1], {
     executionTrace: {
@@ -1038,7 +982,6 @@ test('W12-H 09: trend-pulse 悬停擦洗快览联动、renderTrendSparkline 短�
   assert.equal(jumped[0].stepIndex, 7);
   assert.deepEqual(revealed[0], { widgetId: 'context-inspector', flash: true });
 
-  // 事件圆点点击跳转上下文异动卡片
   const evDot = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
   evDot.setAttribute('data-event-type', 'compaction');
   svg.appendChild(evDot);
@@ -1047,9 +990,6 @@ test('W12-H 09: trend-pulse 悬停擦洗快览联动、renderTrendSparkline 短�
   assert.deepEqual(revealed[1], { widgetId: 'context-events', flash: true });
 });
 
-// =========================================================================
-// 10. 四个边界文件清洁度门禁（零永久禁用词、零粗体 >= 600、零亮紫硬编码）
-// =========================================================================
 test('W12-H 10: 四个文件严格符合零永久禁用词、零粗字重及零刺眼亮紫硬编码门禁', () => {
   const bannedTerm1 = String.fromCharCode(0x9a7e, 0x9a76, 0x8231);
   const bannedTerm2 = String.fromCharCode(99, 111, 99, 107, 112, 105, 116);

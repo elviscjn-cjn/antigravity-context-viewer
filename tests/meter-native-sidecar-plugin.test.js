@@ -67,7 +67,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
   const noProxyArgs = stripManagedProxyArgs('--remote-debugging-port=0 --proxy-server=http://127.0.0.1:7897 --proxy-bypass-list=localhost;127.0.0.1');
   assert.equal(noProxyArgs, '--remote-debugging-port=0');
 
-  // HKCU\Run 严格叶文件名校验
   const regPatch = patchWindowsRunRegistryMap({
     Antigravity: '"C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe" --hidden',
     OtherApp: '"C:\\Tools\\Antigravity.exe.bak\\helper.exe" --run'
@@ -96,7 +95,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
 
   const tmp = makeTmpDir('ag-launcher-test-');
   try {
-    // Windows 包装器与快捷方式独立记录文件
     const winFiles = ensureWindowsProxyLauncherFiles({
       stateDir: tmp,
       execPath: 'D:\\Mock\\Antigravity.exe',
@@ -109,7 +107,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     assert.ok(fs.existsSync(winFiles.vbsPath));
     assert.ok(fs.readFileSync(winFiles.runnerPath, 'utf8').includes('shortcut-records.json'));
 
-    // macOS 独立启动器 .app（Info.plist 版本与 package.json 一致，不拉起外置 watch）
     const macDir = path.join(tmp, 'mac-apps');
     const macOn = configureDesktopLaunchEntries({
       platform: 'darwin',
@@ -141,7 +138,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     assert.equal(macOff.ok, true);
     assert.equal(fs.existsSync(macOn.appPath), false);
 
-    // Linux 自定义 .desktop 路径开启代理再关闭时还原原始路径与自定义参数
     const linuxAppDir = path.join(tmp, '.local', 'share', 'applications');
     fs.mkdirSync(linuxAppDir, { recursive: true });
     const desktopFile = path.join(linuxAppDir, 'antigravity.desktop');
@@ -169,12 +165,10 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     const restoredDesktop = fs.readFileSync(desktopFile, 'utf8');
     assert.ok(restoredDesktop.includes('Exec=/opt/Antigravity/antigravity --ozone-platform=wayland %U'));
 
-    // 纯函数校验未命中目标 Exec= 时 matchedTarget 为 false
     const unrelatedDesktop = patchLinuxDesktopEntry('[Desktop Entry]\nName=Note\nComment=About Antigravity\nExec=/usr/bin/notepad %U\n', { cdpEnabled: true });
     assert.equal(unrelatedDesktop.matchedTarget, false);
     assert.equal(unrelatedDesktop.changed, false);
 
-    // 跨平台 relaunchDesktopHost 验证：Windows 经 WMI 脱离 Job Object、macOS 优先经 open -a 保留 Launch Services/Keychain 并支持 nohup 回退、Linux 轮询退出
     const spawnCalls = [];
     const mockSpawn = (cmd, args) => {
       spawnCalls.push({ cmd, args });
@@ -189,7 +183,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     const workerPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-worker.ps1'), 'utf8');
     assert.ok(workerPs.includes('$_.ExecutablePath -ieq $exe'));
 
-    // macOS 解析到 .app Bundle 时优先经 open -a 启动并经 --env 透传代理，同时保留 nohup "$TARGET_BIN" 回退
     const rMac = relaunchDesktopHost({
       platform: 'darwin',
       stateDir: tmp,
@@ -206,7 +199,6 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     assert.ok(macAppCmd.includes("--env 'HTTP_PROXY="), 'macOS 开启免 TUN 代理时必须经 open --env 透传 HTTP_PROXY');
     assert.ok(macAppCmd.includes('nohup "$TARGET_BIN"'), 'macOS relaunch 必须保留 nohup "$TARGET_BIN" 回退分支');
 
-    // macOS 传入非 .app 裸可执行路径时不走 open -a，直接走 nohup 回退
     const rMacBare = relaunchDesktopHost({
       platform: 'darwin',
       stateDir: tmp,
@@ -260,7 +252,6 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   const norm = normalizeContextOverrides({ '*': 512000, 'model:claude': 400000, badLow: 100, badHigh: 99999999 });
   assert.deepEqual(norm, { '*': 512000, 'model:claude': 400000 });
 
-  // 通配符 * 按真实 FetchAvailableModelsResponse 契约改写 models[*].modelExperiments.experiments，并受模型物理可用输入上界保护
   const starOnlyBody = JSON.stringify({
     models: {
       'gemini-4-carbon': {
@@ -284,7 +275,6 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     JSON.parse(starObj.models['gemini-4-carbon'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
     { max_token_limit: '512000' }
   );
-  // 200K 窗口模型 (maxOutputTokens=64000) 可用输入上界为 136000，通配符 512000 自动收敛至 136000 并移除屏蔽列表中的 checkpointer 项
   assert.deepEqual(
     JSON.parse(starObj.models['claude-sonnet-4-6'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
     { max_token_limit: '136000' }
@@ -391,7 +381,6 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   });
 
   try {
-    // 同步 LS 失败时应回滚并关闭本地监听端口
     shouldFailSync = true;
     const failRes = await proxy.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
     assert.equal(failRes.ok, false);
@@ -403,7 +392,6 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     assert.equal(onRes.running, true);
     assert.equal(setCalls.length, 1);
 
-    // 1. 真实 POST 带请求体转发 + gzip 重编码 + 清除 Transfer-Encoding
     const postPayload = JSON.stringify({ clientVersion: '2.38.0' });
     const intercepted = await httpReq(onRes.port, '/v1internal:fetchAvailableModels', 'POST', postPayload);
     assert.equal(intercepted.status, 200);
@@ -416,7 +404,6 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     assert.equal(JSON.parse(interceptedExps['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k'].stringValue).max_token_limit, '512000');
     assert.equal(proxy.getStatus().rewriteCount, 1);
 
-    // 1b. 真实 Language Server RPC 契约断言：SetCloudCodeURL 请求体字段名必须为 url，且随后调用 GetMendelFlags 刷新实验缓存
     const rpcLog = [];
     const rpcProxy = createCloudCodeContextProxy({
       upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
@@ -451,12 +438,10 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     assert.deepEqual(rpcLog.map(x => x.method), ['SetCloudCodeURL', 'GetMendelFlags', 'SetCloudCodeURL', 'GetMendelFlags']);
     assert.equal(rpcLog[2].payload.url, `http://127.0.0.1:${upstreamPort}`);
 
-    // 2. 非目标路径原样透传
     const pass = await httpReq(onRes.port, '/v1internal:streamGenerate', 'GET');
     assert.equal(pass.status, 200);
     assert.equal(pass.body.toString('utf8'), 'passthrough-ok');
 
-    // 3. 拦截跨源 SSRF
     const ssrf1 = await httpReq(onRes.port, '//169.254.169.254/latest/meta-data/', 'GET');
     assert.equal(ssrf1.status, 400);
     const ssrf2 = await httpReq(onRes.port, 'http://169.254.169.254/latest', 'GET');
@@ -486,9 +471,8 @@ test('meter-collector: nativeMountMode 与 CloudCode 上下文配置持久落盘
   assert.equal(parseContextOverrideSpec('105%'), null);
   assert.equal(parseContextOverrideSpec('unknown'), null);
 
-  // 单模型动态与比例求值：比例基于可用输入预算 C_dyn = maxTokens - max(maxOutputTokens, 40000)
-  const gemini1M = { maxTokens: 1048576, maxOutputTokens: 65536 }; // C_dyn = 983040
-  const claude200K = { maxTokens: 200000, maxOutputTokens: 64000 }; // C_dyn = 136000
+  const gemini1M = { maxTokens: 1048576, maxOutputTokens: 65536 };
+  const claude200K = { maxTokens: 200000, maxOutputTokens: 64000 };
   const noMetaModel = { model: 'MODEL_UNKNOWN' };
   assert.equal(resolveModelContextLimit('dynamic', gemini1M), 983040);
   assert.equal(resolveModelContextLimit('100%', gemini1M), 983040);
@@ -627,12 +611,10 @@ test('modular-installer: 主世界装饰器记录原始函数，卸载还原后�
   assert.notEqual(sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__, prevFn);
   assert.equal(sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator, prevFn);
 
-  // 模拟 restore.js 卸载还原逻辑
   sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__ = sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator;
   delete sandbox.globalThis.__agMeterClientDecoratorBootstrapped;
   assert.equal(sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__, prevFn);
 
-  // 切回主窗口挂载时可重新注入装饰器
   vm.runInNewContext(generateMainWorldDecoratorScript(), sandbox);
   assert.equal(sandbox.globalThis.__agMeterClientDecoratorBootstrapped, true);
   assert.equal(sandbox.globalThis.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator, prevFn);
@@ -706,7 +688,6 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
       else req.end();
     });
 
-    // 1. 静态页面（带 X-Frame-Options: DENY）与 logo.png 可访问
     const htmlRes = await fetchLocal('/');
     assert.equal(htmlRes.status, 200);
     assert.equal(htmlRes.headers['x-frame-options'], 'DENY');
@@ -714,13 +695,11 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
     const logoRes = await fetchLocal('/assets/logo.png');
     assert.equal(logoRes.status, 200);
 
-    // 2. /preload.js 拦截跨站请求与外站 Referer
     const crossPreload = await fetchLocal('/preload.js', { headers: { 'Sec-Fetch-Site': 'cross-site' } });
     assert.equal(crossPreload.status, 403);
     const evilRefPreload = await fetchLocal('/preload.js', { headers: { 'Referer': 'https://evil.example/p.html' } });
     assert.equal(evilRefPreload.status, 403);
 
-    // 3. 拦截无 token、URL Query token 及 GET 写操作 CSRF
     const noTok = await fetchLocal('/api/health');
     assert.equal(noTok.status, 401);
     const queryTok = await fetchLocal(`/api/health?token=${encodeURIComponent(rt.standaloneToken)}`);
@@ -739,7 +718,6 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
 
     const authHeaders = { 'x-sidecar-token': rt.standaloneToken };
 
-    // 4. Header 鉴权后 /api/health 与 POST /api/snapshot 正常响应
     const healthRes = await fetchLocal('/api/health', { headers: authHeaders });
     assert.equal(healthRes.status, 200);
     const health = JSON.parse(healthRes.text);
@@ -752,7 +730,6 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
     assert.equal(snap.ok, true);
     assert.ok(snap.nativeBridgeState);
 
-    // 5. /api/invoke 拦截非白名单路由（禁止使用已加入白名单的 /open-external）
     for (const disallowedRoute of ['/not-allowed-route', '/internal-debug-exec']) {
       const blockedInvoke = await fetchLocal('/api/invoke', {
         method: 'POST',
@@ -768,7 +745,6 @@ test('sidecars/panel/main.mjs: 独立模式防跨站与防 GET CSRF、Header 鉴
       );
     }
 
-    // 6. POST 挂载模式切换 dual -> sidecar-only -> dual
     const switchOff = await fetchLocal('/api/mount-mode', { method: 'POST', body: { mode: 'sidecar-only' }, headers: authHeaders });
     assert.equal(JSON.parse(switchOff.text).mountMode, 'sidecar-only');
     assert.equal(rt.getNativeBridgeState().mountMode, 'sidecar-only');
@@ -882,13 +858,11 @@ test('live-host: createCdpBridgeManager.getCdpSessionFetch 代理 Remote SSH 同
   const cdpFetch = mgr.getCdpSessionFetch(remoteOrigin);
   assert.equal(typeof cdpFetch, 'function');
 
-  // 1. 拦截跨源 URL
   await assert.rejects(
     () => cdpFetch('http://127.0.0.1:12345/exa.language_server_pb.LanguageServerService/GetAllCascadeTrajectories', { method: 'POST' }),
     /仅允许访问当前窗口同源地址/
   );
 
-  // 2. 支持 AbortSignal
   const ac = new AbortController();
   ac.abort();
   await assert.rejects(
@@ -896,7 +870,6 @@ test('live-host: createCdpBridgeManager.getCdpSessionFetch 代理 Remote SSH 同
     (err) => err && err.name === 'AbortError'
   );
 
-  // 3. 挂载到 live-host 处理真实 /scan 与 /turn-state 请求（隔离状态目录，防止写入真实 accounts_v1.json）
   const sshTmpState = makeTmpDir('ag-ssh-live-state-');
   const prevSshStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = sshTmpState;
@@ -1002,7 +975,6 @@ test('renderer: 顶栏胶囊在真实锚点逻辑下隔离更新按钮并在四�
     return el;
   };
 
-  // 通过 vm 执行真实提取出的生产函数
   const ctx = {
     isNodeInsideAuxOrSystemControls: () => false,
     isPluginOwnedNode: (n) => Boolean(n && String(n.id || '').startsWith('ag-')),
@@ -1011,7 +983,6 @@ test('renderer: 顶栏胶囊在真实锚点逻辑下隔离更新按钮并在四�
   vm.runInNewContext(`${extractedFnSrc}\nglobalThis.__fn = { isUsableNativeHeaderActionButton, findFallbackHeaderActionButton };`, ctx);
   const { isUsableNativeHeaderActionButton, findFallbackHeaderActionButton } = ctx.__fn;
 
-  // 场景 1: 插件节点 + 仅含 app-update-button 容器 + 真实按钮组 -> 命中真实按钮组
   const pluginDiv = makeEl('div', { id: 'ag-session-status-pill-host' }, [makeEl('button', { id: 'ag-pill-btn' })]);
   const updateOnlyDiv = makeEl('div', { id: 'update-slot' }, [makeEl('div', { role: 'button', 'data-testid': 'app-update-button' })]);
   const realGroupDiv = makeEl('div', { id: 'real-toolbar-group' }, [
@@ -1021,17 +992,14 @@ test('renderer: 顶栏胶囊在真实锚点逻辑下隔离更新按钮并在四�
   const header1 = makeEl('header', {}, [makeEl('div', { 'data-testid': 'pane-titlebar-toolbar' }, [pluginDiv, updateOnlyDiv, realGroupDiv])]);
   assert.equal(findFallbackHeaderActionButton(header1)?.id, 'real-toolbar-group');
 
-  // 场景 2: manual-update-button 同样被排除
   assert.equal(isUsableNativeHeaderActionButton(makeEl('button', { 'data-testid': 'manual-update-button' })), false);
   assert.equal(isUsableNativeHeaderActionButton(makeEl('button', { 'data-testid': 'app-update-button' })), false);
 
-  // 场景 3: 隐藏容器跳过，命中可见按钮组
   const hiddenGroup = makeEl('div', { id: 'hidden-group', hidden: true }, [makeEl('button', { 'aria-label': 'Hidden' })]);
   const visibleGroup = makeEl('div', { id: 'visible-group' }, [makeEl('button', { 'aria-label': 'Settings' })]);
   const header3 = makeEl('header', {}, [makeEl('div', { 'data-testid': 'pane-titlebar-toolbar' }, [hiddenGroup, visibleGroup])]);
   assert.equal(findFallbackHeaderActionButton(header3)?.id, 'visible-group');
 
-  // 场景 4: 顶栏仅存在更新按钮时，返回 null 不抢占更新按钮槽位
   const header4 = makeEl('header', {}, [
     makeEl('div', { 'data-testid': 'pane-titlebar-toolbar' }, [
       makeEl('div', { id: 'only-update' }, [makeEl('div', { role: 'button', 'data-testid': 'app-update-button' })])
@@ -1123,7 +1091,6 @@ test('relaunchDesktopHost: clears Node child env vars and avoids self-matching o
       return { unref() {} };
     };
 
-    // Windows
     relaunchDesktopHost({
       platform: 'win32',
       stateDir: tmp,
@@ -1140,7 +1107,6 @@ test('relaunchDesktopHost: clears Node child env vars and avoids self-matching o
     assert.ok(job.unsetEnv.includes('ELECTRON_RUN_AS_NODE'));
     assert.ok(job.unsetEnv.includes('NODE_OPTIONS'));
 
-    // macOS
     relaunchDesktopHost({
       platform: 'darwin',
       stateDir: tmp,
@@ -1161,7 +1127,6 @@ test('relaunchDesktopHost: clears Node child env vars and avoids self-matching o
     assert.ok(macCmd.includes('POSIX file "/Applications/Antigravity.app"'), 'macOS quit must target exact app bundle');
     assert.ok(macCmd.includes('unset ELECTRON_RUN_AS_NODE'));
 
-    // Linux
     relaunchDesktopHost({
       platform: 'linux',
       stateDir: tmp,
@@ -1202,7 +1167,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
   const crypto = require('crypto');
   const net = require('net');
 
-  // Minimal self-signed X.509 certificate generator using built-in crypto (zero external deps)
   function createSelfSignedCertPair() {
     const derLen = (n) => {
       if (n < 0x80) return Buffer.from([n]);
@@ -1290,7 +1254,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
   const prevTestMode = process.env.AG_METER_TEST_MODE;
   process.env.AG_METER_TEST_MODE = '1';
 
-  // 1) Self-signed HTTPS upstream -> pre-enable probe must reject with cert_untrusted and never touch LS URL
   const { key, cert } = createSelfSignedCertPair();
   const selfSignedSrv = https.createServer({ key, cert }, (_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1299,13 +1262,11 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
   await new Promise(r => selfSignedSrv.listen(0, '127.0.0.1', r));
   const selfSignedPort = selfSignedSrv.address().port;
 
-  // 2) Closed port -> pre-enable probe rejects with connect_failed
   const tmpClosed = net.createServer();
   await new Promise(r => tmpClosed.listen(0, '127.0.0.1', r));
   const closedPort = tmpClosed.address().port;
   await new Promise(r => tmpClosed.close(r));
 
-  // 3) Configurable HTTP mock upstream (normal / 401 / slow-timeout / 502)
   let mockMode = 'ok';
   const pendingTimers = new Set();
   const pendingSockets = new Set();
@@ -1343,7 +1304,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
   let proxyB = null;
   let proxyC = null;
   try {
-    // A: self-signed cert blocked before enable
     const callsA = [];
     proxyA = createCloudCodeContextProxy({
       upstreamUrl: `https://127.0.0.1:${selfSignedPort}`,
@@ -1358,7 +1318,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(proxyA.getStatus().enabled, false);
     assert.equal(proxyA.getStatus().running, false);
 
-    // B: connection refused blocked before enable
     const callsB = [];
     proxyB = createCloudCodeContextProxy({
       upstreamUrl: `http://127.0.0.1:${closedPort}`,
@@ -1371,7 +1330,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(resRefused.errorCode, 'connect_failed');
     assert.equal(callsB.length, 0);
 
-    // C: pre-enable probe passes on 401/200, runtime handles normal, 401 passthrough, abort grace, single-timeout grace, then 502 auto-fallback
     const callsC = [];
     const autoDisabledEvents = [];
     const mockUpstreamUrl = `http://127.0.0.1:${mockPort}`;
@@ -1384,7 +1342,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
       onAutoDisable: (info) => { autoDisabledEvents.push(info); }
     });
 
-    // Probe rejects when upstream is 502 before enable
     mockMode = '502';
     const resPre502 = await proxyC.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
     assert.equal(resPre502.ok, false);
@@ -1392,7 +1349,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(resPre502.httpStatus, 502);
     assert.equal(callsC.length, 0);
 
-    // Probe accepts 401 (upstream reachable, auth required) and enables proxy
     mockMode = '401';
     const resEnable = await proxyC.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
     assert.equal(resEnable.ok, true);
@@ -1400,7 +1356,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.match(callsC[0], /^http:\/\/127\.0\.0\.1:\d+$/);
     const localPort = resEnable.port;
 
-    // Runtime 401 passes through intact without disabling proxy or leaking auth header
     const r401 = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
       headers: { Authorization: 'Bearer secret-token-xyz' }
     });
@@ -1408,7 +1363,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(proxyC.getStatus().enabled, true);
     assert.equal(autoDisabledEvents.length, 0);
 
-    // Runtime normal 200 rewrites context limit
     mockMode = 'ok';
     const rOk = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rOk.status, 200);
@@ -1417,13 +1371,11 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
       '512000'
     );
 
-    // Client-aborted request does NOT disable proxy
     mockMode = 'timeout';
     await reqJson(localPort, '/v1internal:fetchAvailableModels', { abortAfterMs: 40 });
     await new Promise(r => setTimeout(r, 60));
     assert.equal(proxyC.getStatus().enabled, true);
 
-    // Single ordinary timeout does NOT disable proxy
     const rTimeout1 = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rTimeout1.status, 504);
     await new Promise(r => setTimeout(r, 60));
@@ -1431,7 +1383,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(proxyC.getStatus().lastErrorCode, 'timeout');
     assert.equal(autoDisabledEvents.length, 0);
 
-    // One 200 resets transient failure count, so a single 502/503 does NOT disable proxy
     mockMode = 'ok';
     const rReset = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rReset.status, 200);
@@ -1446,7 +1397,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(proxyC.getStatus().enabled, true, 'single 502 must not disable proxy');
     assert.equal(autoDisabledEvents.length, 0);
 
-    // Intermediate success clears consecutive failure counter
     mockMode = 'ok';
     const rReset2 = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rReset2.status, 200);
@@ -1457,7 +1407,6 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     await new Promise(r => setTimeout(r, 40));
     assert.equal(proxyC.getStatus().enabled, true, 'first 502 after success must not disable proxy');
 
-    // Second consecutive 5xx within 60s triggers auto-fallback: restores original upstreamUrl, stops proxy, fires onAutoDisable, never leaks token
     const r502Second = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
       headers: { Authorization: 'Bearer secret-token-xyz' }
     });
@@ -1546,7 +1495,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
   let proxy5 = null;
   let sidecarRt = null;
   try {
-    // 1. Active proxy re-save fails with 503 -> must restore client to original upstream and stop local proxy
     const calls1 = [];
     proxy1 = createCloudCodeContextProxy({
       upstreamUrl: upUrl,
@@ -1570,7 +1518,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(proxy1.getStatus().running, false, 'local proxy must stop once upstream URL is restored');
     assert.equal(calls1[calls1.length - 1], upUrl, 'failed re-save on active proxy must restore client URL to upstream');
 
-    // 2. triggerAutoFallback retries restore when first attempt fails, then stops proxy on retry success
     mode = 'ok';
     let restoreAttempts2 = 0;
     const calls2 = [];
@@ -1600,7 +1547,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(proxy2.getStatus().running, false);
     assert.equal(proxy2.getStatus().restoreFailed, false);
 
-    // 3. triggerAutoFallback keeps local proxy alive in passthrough mode if all restore retries fail
     mode = 'ok';
     let restoreAttempts3 = 0;
     const calls3 = [];
@@ -1632,14 +1578,12 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(st3.running, true, 'local proxy must stay alive to keep forwarding');
     assert.equal(st3.restoreFailed, true);
     assert.match(st3.lastRestoreError || '', /ls_disconnected/);
-    // Verify requests still pass through without rewriting once upstream recovers
     mode = 'ok';
     const pass3 = await reqJson(on3.port, '/v1internal:fetchAvailableModels');
     assert.equal(pass3.status, 200);
     assert.equal(JSON.parse(pass3.body).models.m1.experimentConfig.maxTokens, 200000, 'passthrough must not rewrite');
     await proxy3.stop({ restoreUpstream: false });
 
-    // 4. Runtime connect_failed requires 2 consecutive failures within 60s; never overwrites saved switch via live-host
     savePluginSettings({ cloudCodeContextProxyEnabled: true, cloudCodeContextOverrides: { '*': 512000 } }, { stateDir: tmpState });
     const calls4 = [];
     proxy4 = createCloudCodeContextProxy({
@@ -1664,7 +1608,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(calls4[calls4.length - 1], `http://127.0.0.1:${closedPort}`);
     assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'runtime auto-disable must NOT turn off saved switch');
 
-    // 4b. Runtime cert_untrusted disables IMMEDIATELY on first failure (does not wait for 2nd failure)
     const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     const spki = publicKey.export({ type: 'spki', format: 'der' });
     const derLen = (n) => n < 0x80 ? Buffer.from([n]) : (() => { const b = []; let v = n; while (v > 0) { b.unshift(v & 0xff); v >>= 8; } return Buffer.from([0x80 | b.length, ...b]); })();
@@ -1708,7 +1651,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
       await new Promise(r => badCertSrv.close(r));
     }
 
-    // 5. Sidecar boot restore: non-blocking, finite background retries on connect_failed, never turns off saved switch, never touches client URL
     savePluginSettings({ cloudCodeContextProxyEnabled: true, cloudCodeContextOverrides: { '*': 512000 } }, { stateDir: tmpState });
     const calls5 = [];
     let probeCount5 = 0;
@@ -1732,7 +1674,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(proxy5.getStatus().autoDisabled, true);
     assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'failed boot restore must keep saved switch enabled');
 
-    // Boot via bootNativeSidecarRuntime must not block startup and must preserve saved switch
     const mod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
     const t0 = Date.now();
     sidecarRt = await mod.bootNativeSidecarRuntime({
@@ -1748,7 +1689,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     await sidecarRt.bootRestorePromise;
     assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'sidecar boot failure must keep saved switch enabled');
 
-    // Explicit user save failing or user disabling MUST update saved switch
     const saveFail = await sidecarRt.dispatchPanelApi('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { enabled: true, overrides: { '*': 512000 } }
@@ -1757,7 +1697,6 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     assert.equal(saveFail.savedEnabled, false);
     assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, false, 'explicit user save failure must update saved switch to false');
 
-    // 6. Verify 20-language keys exist for paused / user-off / retrying / restore-failed states
     const scI18n = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
     const requiredKeys = [
       'sidecar.ctxProxyPaused',
@@ -1819,7 +1758,6 @@ test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关�
   const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
   const proxies = [];
   try {
-    // 1A: 等待上游期间用户关闭
     reqIndex = 0;
     mode = 'delay_ok';
     const calls1A = [];
@@ -1841,7 +1779,6 @@ test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关�
     assert.equal(calls1A[calls1A.length - 1], upstreamUrl, '1A: 最后一次 SetCloudCodeURL 必须是原上游地址');
     assert.equal(calls1A.some(u => u.startsWith('http://127.0.0.1:') && u !== upstreamUrl), false, '1A: 已取消的启动恢复不得调用 SetCloudCodeURL 指向本地代理');
 
-    // 1B: 等待上游期间用户保存新上限，且旧检测随后成功
     reqIndex = 0;
     mode = 'first_slow_ok_rest_fast_ok';
     const calls1B = [];
@@ -1863,7 +1800,6 @@ test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关�
     assert.equal(calls1B.length, 1, '1B: 旧启动恢复不得补发 SetCloudCodeURL');
     assert.equal(calls1B[calls1B.length - 1], p1B.getStatus().localUrl, '1B: 最后地址必须为当前本地代理地址');
 
-    // 1C: 等待上游期间用户保存新上限，且旧检测随后失败 (HTTP 500)
     reqIndex = 0;
     mode = 'first_slow_500_rest_fast_ok';
     const calls1C = [];
@@ -1886,7 +1822,6 @@ test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关�
     assert.equal(p1C.getStatus().overrides['*'], 888000, '1C: 新上限必须保留');
     assert.equal(calls1C[calls1C.length - 1], p1C.getStatus().localUrl, '1C: 最后地址必须保持当前本地代理');
 
-    // 1D: 等待上游期间退出 (stop)
     reqIndex = 0;
     mode = 'delay_ok';
     const calls1D = [];
@@ -1906,7 +1841,6 @@ test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关�
     assert.equal(p1D.getStatus().running, false, '1D: 退出后本地代理不得再起');
     assert.equal(calls1D.some(u => u !== upstreamUrl), false, '1D: 退出后不得指向本地代理');
 
-    // 1E: SetCloudCodeURL 已经发出并在飞行中，期间用户点击关闭
     reqIndex = 0;
     mode = 'fast_ok';
     const calls1E = [];
@@ -1956,7 +1890,6 @@ test('cloudcode-proxy: 启动恢复首次 SetCloudCodeURL 失败后应真正重�
   let pSuccess = null;
   let pAlwaysFail = null;
   try {
-    // 2A: 首次 SetCloudCodeURL 失败，第 2 次成功
     const callsA = [];
     pSuccess = createCloudCodeContextProxy({
       upstreamUrl,
@@ -1982,7 +1915,6 @@ test('cloudcode-proxy: 启动恢复首次 SetCloudCodeURL 失败后应真正重�
     assert.equal(pSuccess.getStatus().autoDisabled, false);
     assert.equal(callsA[callsA.length - 1], pSuccess.getStatus().localUrl);
 
-    // 2B: SetCloudCodeURL 持续失败，最多尝试 3 次
     const callsB = [];
     pAlwaysFail = createCloudCodeContextProxy({
       upstreamUrl,
@@ -2030,14 +1962,12 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
   assert.equal(typeof mod.createHostLivenessWatcher, 'function', 'createHostLivenessWatcher must be exported');
   assert.equal(typeof mod.removeOwnSidecarLease, 'function', 'removeOwnSidecarLease must be exported');
 
-  // 1. 解析 ANTIGRAVITY_LS_ADDRESS（兼容裸 host:port、http/https 与 IPv6，忽略 test.invalid）
   assert.deepEqual(mod.parseHostLsEndpoint('127.0.0.1:58251'), { host: '127.0.0.1', port: 58251 });
   assert.deepEqual(mod.parseHostLsEndpoint('https://127.0.0.1:61937/'), { host: '127.0.0.1', port: 61937 });
   assert.deepEqual(mod.parseHostLsEndpoint('[::1]:54321'), { host: '::1', port: 54321 });
   assert.equal(mod.parseHostLsEndpoint('test.invalid'), null);
   assert.equal(mod.parseHostLsEndpoint(''), null);
 
-  // 2. 无 ANTIGRAVITY_LS_ADDRESS 的独立运行不启动自动退出
   let standaloneGone = 0;
   const standaloneWatcher = mod.createHostLivenessWatcher({
     lsAddress: '',
@@ -2046,16 +1976,15 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
   assert.equal(standaloneWatcher.active, false);
   assert.equal(standaloneGone, 0);
 
-  // 3. 单次失败、睡眠唤醒时间跳变均不得误退出；连续达阈值才触发退出
   const results = [
-    false, // 第 1 次失败
-    true,  // 恢复 -> 清零
-    false, // 失败 1
-    false, // 失败 2
-    false, // 睡眠唤醒后时间跳变 -> 重置后再记 1 次
-    false, // 2
-    false, // 3
-    false  // 4 -> 触发退出
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
   ];
   let idx = 0;
   let fakeNow = 100000;
@@ -2070,32 +1999,30 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
   });
   try {
     assert.equal(watcher.active, true);
-    await watcher.checkOnce(); // miss 1
+    await watcher.checkOnce();
     fakeNow += 4000;
-    await watcher.checkOnce(); // ok -> reset
+    await watcher.checkOnce();
     fakeNow += 4000;
-    await watcher.checkOnce(); // miss 1
+    await watcher.checkOnce();
     fakeNow += 4000;
-    await watcher.checkOnce(); // miss 2
+    await watcher.checkOnce();
     assert.equal(goneCount, 0, '2 次短暂失败不得误退出');
 
-    // 模拟电脑睡眠 5 分钟后唤醒：时钟大幅跳跃后不叠加休眠前的失败次数
     fakeNow += 300000;
-    await watcher.checkOnce(); // sleep jump -> reset then miss 1
+    await watcher.checkOnce();
     fakeNow += 4000;
-    await watcher.checkOnce(); // miss 2
+    await watcher.checkOnce();
     fakeNow += 4000;
-    await watcher.checkOnce(); // miss 3
+    await watcher.checkOnce();
     assert.equal(goneCount, 0, '休眠恢复后未达连续阈值不得误退出');
 
     fakeNow += 4000;
-    await watcher.checkOnce(); // miss 4 -> gone!
+    await watcher.checkOnce();
     assert.equal(goneCount, 1, '连续 4 次确认客户端已不在后应触发退出');
   } finally {
     watcher.stop();
   }
 
-  // 4. 退出时只删自己写的 .sidecar-lease.json，不删其他进程或同 PID 不同 instanceId 写的租约
   const tmpState = makeTmpDir('ag-lease-owner-');
   try {
     const leasePath = path.join(tmpState, '.sidecar-lease.json');
@@ -2114,7 +2041,6 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 
-  // 5. 端到端真实 TCP 探活：宿主服务存活时不退出，宿主关闭后连续多次探测失败自动 shutdown
   const net = require('net');
   const fakeLs = net.createServer((s) => s.end());
   await new Promise((r) => fakeLs.listen(0, '127.0.0.1', r));
@@ -2134,13 +2060,11 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
       hostLivenessProbeTimeoutMs: 200,
       onHostGone: (info) => goneResolve(info)
     });
-    // 宿主存活 220ms 期间不得退出
     const early = await Promise.race([
       gonePromise.then(() => 'gone'),
       new Promise((r) => setTimeout(() => r('alive'), 220))
     ]);
     assert.equal(early, 'alive', '宿主存活期间不得误退出');
-    // 关闭宿主 TCP 监听，应在 2 秒内自动触发 onHostGone 并完成 shutdown
     await new Promise((r) => fakeLs.close(r));
     const goneInfo = await Promise.race([
       gonePromise,
@@ -2160,11 +2084,9 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
 
   const tmpState = makeTmpDir('ag-multi-sidecar-');
   try {
-    // 创建可控的真实健康端点模拟器（模拟各后台进程的 live-host 服务）
     const ownerAlive = new Map();
     const probeOwnerHealth = async ({ port }) => Boolean(ownerAlive.get(Number(port)));
 
-    // 模拟窗口 DOM 状态（按 webSocketDebuggerUrl 跟踪注入记录）
     const makeWindowWorld = (pages) => {
       const domByWs = new Map();
       const injectLog = [];
@@ -2175,7 +2097,6 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
         async evaluateValue(expr) {
           const st = domByWs.get(wsUrl);
           if (!st) return { mounted: false };
-          // 兼容旧布尔探测与新对象探测
           if (expr.includes('return {') || expr.includes('mounted:')) {
             return st.mounted
               ? { mounted: true, version: st.version, port: st.port, pid: st.pid, token: st.token }
@@ -2205,7 +2126,6 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       return { domByWs, injectLog, createClient, hotInject };
     };
 
-    // 场景 1: 两个同版本后台进程和一个窗口，运行 6 个检查周期（含首轮并发），总注入次数必须严格为 1
     {
       const page1 = { id: 'p1', url: 'https://127.0.0.1:50001/c/a', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/page/1' };
       const cdpSnap = { cdpPortAlive: true, port: 9222, pages: [page1], origins: ['https://127.0.0.1:50001'] };
@@ -2226,19 +2146,16 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
         _probeOwnerHealth: probeOwnerHealth
       };
 
-      // 第 1 周期两进程并发检查
       await Promise.all([
         reinjectMissingCdpPagesIfNeeded(cdpSnap, liveA, { ...commonOpts, verifiedPageMap: mapA }),
         reinjectMissingCdpPagesIfNeeded(cdpSnap, liveB, { ...commonOpts, verifiedPageMap: mapB })
       ]);
-      // 再运行 5 个完整检查周期（总计 6 个周期）
       for (let cycle = 0; cycle < 5; cycle += 1) {
         await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveA, { ...commonOpts, verifiedPageMap: mapA });
         await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveB, { ...commonOpts, verifiedPageMap: mapB });
       }
       assert.equal(world.injectLog.length, 1, '场景 1: 双后台进程运行 6 个检查周期，总注入次数只能是 1');
 
-      // 场景 2: 负责进程失效后，另一个只接手注入 1 次
       const initialOwnerPort = world.domByWs.get(page1.webSocketDebuggerUrl).port;
       const standbyLive = initialOwnerPort === 41001 ? liveB : liveA;
       const standbyMap = initialOwnerPort === 41001 ? mapB : mapA;
@@ -2251,7 +2168,6 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       assert.equal(world.domByWs.get(page1.webSocketDebuggerUrl).port, standbyLive.port);
     }
 
-    // 场景 3: 两个客户端各有一个后台进程，各自只注入自己的窗口，互不影响
     {
       const pageClient1 = { id: 'c1', url: 'https://127.0.0.1:51001/c/1', webSocketDebuggerUrl: 'ws://127.0.0.1:9301/page/1' };
       const pageClient2 = { id: 'c2', url: 'https://127.0.0.1:51002/c/2', webSocketDebuggerUrl: 'ws://127.0.0.1:9302/page/2' };
@@ -2297,12 +2213,10 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       assert.equal(world.domByWs.get(pageClient2.webSocketDebuggerUrl).injectCount, 1);
     }
 
-    // 场景 4: 旧版本已注入，新版本启动后替换 1 次，且旧版本不得再反向降级覆盖新版本
     {
       const page4 = { id: 'p4', url: 'https://127.0.0.1:52001/c/4', webSocketDebuggerUrl: 'ws://127.0.0.1:9401/page/4' };
       const cdpSnap = { cdpPortAlive: true, port: 9401, pages: [page4], origins: ['https://127.0.0.1:52001'] };
       const world = makeWindowWorld([page4]);
-      // 初始为旧版本 1.0.14 已存活注入
       world.domByWs.set(page4.webSocketDebuggerUrl, { mounted: true, version: '1.0.14', port: 43014, pid: 3014, token: 'tok14', injectCount: 1 });
       ownerAlive.set(43014, true);
       ownerAlive.set(43015, true);
@@ -2329,7 +2243,6 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       assert.equal(world.domByWs.get(page4.webSocketDebuggerUrl).port, 43015);
     }
 
-    // 场景 5: 真实 live-host /runtime-info 健康探活（存活返回 true，关闭后返回 false）
     {
       const { startEmbeddedLiveHost, probeLiveHostOwnerHealth } = require('../lib/live-host');
       const origin = 'https://127.0.0.1:53001';
@@ -2346,7 +2259,6 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       assert.equal(await probeLiveHostOwnerHealth({ port: host.port, token: host.token, origin }), false);
     }
 
-    // 场景 6: 真实客户端 LS 端口与主窗口 Web 端口不同时，通过 /json/list 中的 sidecar webPort iframe 精准绑定所属客户端并隔离另一客户端
     {
       const pageA = { id: 'winA', type: 'page', url: 'https://127.0.0.1:59061/', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/winA' };
       const iframeA = { id: 'ifA', type: 'iframe', url: 'plugin://context-viewer--panel-58210/?token=abc', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/ifA' };
@@ -2376,11 +2288,9 @@ test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdo
   const mod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
   assert.equal(typeof mod.createGracefulExitController, 'function', 'createGracefulExitController must be exported');
 
-  // 1. 源码核验：直接执行入口必须通过 delegateShutdownToOnHostGone 先启强制退出计时再执行 shutdown
   const mainMjsSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
   assert.ok(mainMjsSrc.includes('delegateShutdownToOnHostGone: true'), 'direct execution must arm force-exit timer before awaiting shutdown');
 
-  // 2. 模拟一个永远不结束的 shutdown 步骤 (cloudCodeProxy.stop 永不 resolve)
   const net = require('net');
   const fakeLs = net.createServer((s) => s.end());
   await new Promise((r) => fakeLs.listen(0, '127.0.0.1', r));
@@ -2397,7 +2307,7 @@ test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdo
     cancelBootRestore: () => {},
     stop: () => {
       shutdownStopCalls += 1;
-      return new Promise((resolve) => { releaseHungStop = resolve; }); // 直到测试清理阶段才释放
+      return new Promise((resolve) => { releaseHungStop = resolve; });
     }
   };
 
@@ -2431,7 +2341,6 @@ test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdo
       onHostGone: ({ shutdown }) => {
         fallbackShutdown = shutdown;
         void exitCtrl.triggerExit(false);
-        // 并发二次触发不得重复执行 shutdown
         void exitCtrl.triggerExit(true);
       }
     });
@@ -2454,7 +2363,6 @@ test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdo
     try { if (rt) await rt.shutdown({ disposeWindows: false }); } catch { }
   }
 
-  // 3. 真实 Node 子进程端到端验证：挂起的 shutdown 仍使进程在限定时间内退出
   const { spawn } = require('child_process');
   const fakeLs2 = net.createServer((s) => s.end());
   await new Promise((r) => fakeLs2.listen(0, '127.0.0.1', r));
@@ -2568,7 +2476,6 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
       return { domByWs, injectLog, createClient, hotInject };
     };
 
-    // 场景 1: 无任何插件面板页且 LS 端口 != 页面端口 -> 20s 前为 0 次，20s 后注入 1 次，再运行 5 个周期仍为 1 次，之后出现自己面板页恢复精准匹配且不重复注入
     {
       const pageA = { id: 'winA', type: 'page', url: 'https://127.0.0.1:59061/', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/winA' };
       const pageB = { id: 'winB', type: 'page', url: 'https://127.0.0.1:60061/', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/winB' };
@@ -2601,7 +2508,6 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
         _probeOwnerHealth: probeOwnerHealth
       });
 
-      // t = 0s, 10s, 19.999s -> 均未满 20s，注入 0 次
       await callOnce(snapNoPanel);
       fakeNow += 10000;
       await callOnce(snapNoPanel);
@@ -2609,19 +2515,16 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
       await callOnce(snapNoPanel);
       assert.equal(world.injectLog.length, 0, '20 秒前无面板页时必须为 0 次注入');
 
-      // t = 20s -> 达到 20s 阈值，退回原做法注入 1 次
       fakeNow += 1;
       await callOnce(snapNoPanel);
       assert.equal(world.injectLog.length, 1, '连续 20 秒无面板页后必须退回并注入 1 次');
 
-      // 再运行 5 个周期 -> 仍为 1 次
       for (let i = 0; i < 5; i += 1) {
         fakeNow += 2500;
         await callOnce(snapNoPanel);
       }
       assert.equal(world.injectLog.length, 1, '退回注入后再运行 5 个周期仍必须为 1 次');
 
-      // 之后出现自己的面板页（同时存在另一客户端窗口与面板页）-> 恢复精准判断，只保留 winA，不注入 winB，也不重复注入 winA
       const ownIframe = { id: 'ifA', type: 'iframe', url: 'plugin://context-viewer--panel-58210/?token=a', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/ifA' };
       const foreignIframe = { id: 'ifB', type: 'iframe', url: 'plugin://context-viewer--panel-59999/?token=b', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/ifB' };
       const snapWithOwnPanel = {
@@ -2648,7 +2551,6 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
       assert.equal(world.domByWs.get(pageB.webSocketDebuggerUrl).injectCount, 0);
     }
 
-    // 场景 2: 存在属于其他端口的本插件面板页 -> 超过 30 秒仍始终为 0 次
     {
       const pageForeign = { id: 'winF', type: 'page', url: 'https://127.0.0.1:61061/', webSocketDebuggerUrl: 'ws://127.0.0.1:61059/devtools/page/winF' };
       const iframeForeign = { id: 'ifF', type: 'iframe', url: 'plugin://context-viewer--panel-59999/?token=f', webSocketDebuggerUrl: 'ws://127.0.0.1:61059/devtools/page/ifF' };
@@ -2686,7 +2588,6 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
       assert.equal(world.injectLog.length, 0, '只要看到其他端口的本插件面板页，始终不得注入');
     }
 
-    // 场景 3: 中途看到其他端口面板页会重置连续 20 秒计时
     {
       const pageX = { id: 'winX', type: 'page', url: 'https://127.0.0.1:62061/', webSocketDebuggerUrl: 'ws://127.0.0.1:62059/devtools/page/winX' };
       const iframeForeign = { id: 'ifOther', type: 'iframe', url: 'plugin://context-viewer--panel-59999/', webSocketDebuggerUrl: 'ws://127.0.0.1:62059/devtools/page/ifOther' };
@@ -2705,15 +2606,12 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
       fakeNow += 15000;
       assert.deepEqual(runFilter([pageX]), []);
       fakeNow += 1000;
-      // 看到其他客户端面板页 -> 清零计时
       assert.deepEqual(runFilter([pageX, iframeForeign]), []);
       assert.equal(state.firstMissingPanelAt, null);
-      // 消失后仅 10 秒 -> 仍未满连续 20 秒，不得退回
       fakeNow += 1000;
       assert.deepEqual(runFilter([pageX]), []);
       fakeNow += 10000;
       assert.deepEqual(runFilter([pageX]), []);
-      // 再过 10 秒（满连续 20 秒）-> 退回返回 [pageX]
       fakeNow += 10000;
       assert.deepEqual(runFilter([pageX]).map(p => p.id), ['winX']);
     }
@@ -2779,7 +2677,6 @@ test('relaunchDesktopHost (win32): avoids PowerShell 5.1 duplicate JSON keys and
       assert.equal(psRes.stdout.trim(), 'D:\\Custom\\Antigravity.exe');
     }
 
-    // Current running Antigravity binary should take precedence over default install paths
     const customDir = path.join(tmp, 'custom-install');
     fs.mkdirSync(path.join(customDir, 'resources'), { recursive: true });
     const customExe = path.join(customDir, 'Antigravity.exe');
@@ -2860,7 +2757,6 @@ test('relaunchDesktopHost (win32): prefers explorer.exe ShellExecute + standalon
     const job = JSON.parse(fs.readFileSync(jobJsonPath, 'utf8'));
     assert.equal(job.ackPath, path.join(tmp, 'launchers', 'relaunch-ack.json'));
 
-    // Fallback when no standalone node.exe is available: uses relaunch-worker.ps1 + ack verification
     const callsPs = [];
     const resPs = relaunchDesktopHost({
       platform: 'win32',
@@ -2882,8 +2778,6 @@ test('relaunchDesktopHost (win32): prefers explorer.exe ShellExecute + standalon
     assert.ok(dispatchPs.includes('relaunch-worker.ps1'), 'fallback without standalone node should target relaunch-worker.ps1');
     assert.ok(dispatchPs.includes('relaunch-ack.json'), 'PowerShell fallback path should also verify ack file');
 
-    // End-to-end execution of relaunch-worker.js on Windows against a harmless non-running dummy target:
-    // verifies ack write, DevToolsActivePort removal, and cleanup of job & ack files.
     if (process.platform === 'win32') {
       const dummyPortFile = path.join(tmp, 'DevToolsActivePort');
       fs.writeFileSync(dummyPortFile, '12345\n/devtools/browser/test\n', 'utf8');
@@ -2921,7 +2815,6 @@ test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, to
   const js = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.js'), 'utf8');
   const i18nDicts = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
 
-  // 1. 严格无紫与排印微交互规范校验
   assert.doesNotMatch(css, /var\(--primary\b/i, 'sidecar-ui.css 严禁绑定宿主刺眼电光紫 var(--primary)');
   assert.doesNotMatch(css, /#(?:7c3aed|8b5cf6|a855f7|9333ea|7c5cff|6d28d9)|\b(?:purple|violet)\b/i, 'sidecar-ui.css 严禁出现任何紫色色值');
   assert.doesNotMatch(css, /font-weight:\s*(?:700|bold)\b/i, 'sidecar-ui.css 字重须克制（禁止 700 粗黑字）');
@@ -2929,7 +2822,6 @@ test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, to
   assert.match(css, /agScSpin360/, '顶栏刷新按钮须包含 360deg 旋转动画');
   assert.match(css, /input\.cv-toggle-switch[\s\S]*?appearance:\s*none/, '#cv-model-enabled 须用 appearance:none 绘制胶囊拨动开关');
 
-  // 2. 21 语种完整汉化与零漏键校验
   const zh = i18nDicts['zh-CN'];
   assert.equal(zh['sidecar.cm.title'], '模型提供方');
   assert.equal(zh['sidecar.cm.enable'], '启用外部模型');
@@ -2942,7 +2834,6 @@ test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, to
   assert.ok(html.includes('id="cv-provider-tabs"'), '必须包含服务商横向分段胶囊切换栏 #cv-provider-tabs');
   assert.ok(js.includes('querySelectorAll(\'[data-destination]\')'), '必须保留遍历 [data-destination] 保存契约');
 
-  // 3. 隔离无头 Chromium 真实渲染交互校验：中文 100% 生效无英文残留 + Provider Tabs 切换 + 保存完整回传全部提供方
   const verifyMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'verify-rework-v3.mjs')).href);
   const browserPath = verifyMod.findBrowserExecutable();
   if (!browserPath) return;
@@ -3022,7 +2913,6 @@ test('sidecar-ui compact redesign: zero purple isolation, full i18n coverage, to
 
   const srv = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) {
-      // 模拟宿主注入刺眼紫色 --primary: #7c3aed 验证免疫能力
       const injectedHtml = html
         .replace('__AG_SIDECAR_VIEW_MODE__', 'full')
         .replace('</head>', '<style>:root { --primary: #7c3aed !important; }</style></head>');
@@ -3178,7 +3068,6 @@ test('live-host & sidecar /open-external: 拦截非法路由与危险协议，�
   };
   t.after(restoreEnvAndSpawn);
 
-  // 临时拦截 child_process.spawn，确保任何情况下都不会真实启动 rundll32/open/xdg-open/powershell 弹窗
   childProcess.spawn = function patchedSpawn(command, args, options) {
     const cmdStr = String(command || '').trim();
     const isExternalBrowserCmd = /(?:rundll32|xdg-open|powershell)/i.test(cmdStr)
@@ -3274,7 +3163,6 @@ test('live-host & sidecar /open-external: 拦截非法路由与危险协议，�
       else req.end();
     });
 
-    // 1. /api/invoke 传入未知路由必须被 allowlist 拦截，且零 spawn 调用
     for (const disallowedRoute of ['/not-allowed-route', '/internal-debug-exec']) {
       const blocked = await fetchSidecar('/api/invoke', {
         body: { route: disallowedRoute, body: { url: 'https://example.com' } }
@@ -3284,7 +3172,6 @@ test('live-host & sidecar /open-external: 拦截非法路由与危险协议，�
     }
     assert.equal(spawnCalls.length, 0, '非白名单路由被拦截时严禁触发任何外部进程 spawn');
 
-    // 2. live-host 拦截非白名单路由以及非 http/https 协议的 /open-external 请求，且零 spawn 调用
     const liveUnknownRoute = await postLive('/not-allowed-route', { url: 'https://example.com' });
     assert.equal(liveUnknownRoute.status, 403, 'live-host 对非白名单路由必须返回 403');
     assert.notEqual(liveUnknownRoute.json.ok, true);
@@ -3304,8 +3191,6 @@ test('live-host & sidecar /open-external: 拦截非法路由与危险协议，�
     }
     assert.equal(spawnCalls.length, 0, '非法协议 /open-external 请求严禁触发任何外部进程 spawn');
 
-    // 3. 测试态下以合法 https URL 调用 /open-external（直调 live-host 与经由 Sidecar /api/invoke）
-    // 已合入 Pro-2 双重防线守卫：必须严格返回 blockedInTestMode: true 且零外部进程 spawn
     const assertOpenExternalGuarded = (resJson, label) => {
       assert.equal(typeof liveHostMod.isExternalOpenBlockedInTestMode, 'function', `${label}: 必须导出 isExternalOpenBlockedInTestMode`);
       assert.equal(liveHostMod.isExternalOpenBlockedInTestMode(), true, `${label}: 测试态拦截判定函数应返回 true`);

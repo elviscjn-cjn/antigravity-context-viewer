@@ -145,8 +145,6 @@ test('Issue #433: 开启「动态光学背景」在深色与浅色主题下均�
   stage.setAttribute('data-testid', 'conversation-view');
   stage.__rect = { left: 240, top: 44, width: 1040, height: 756, right: 1280, bottom: 800 };
 
-  // 还原 Antigravity 2.42 真实输入框与 @ / / 补全弹窗层级：
-  // .surface-composer > .surface-composer-card > (form[editor] + div[role="listbox"][data-mention-menu].absolute.bottom-full.mb-2)
   const composerOuter = doc.createElement('div');
   composerOuter.className = 'surface-composer';
   composerOuter.__rect = { left: 340, top: 680, width: 720, height: 96, right: 1060, bottom: 776 };
@@ -218,7 +216,6 @@ test('Issue #433: 开启「动态光学背景」在深色与浅色主题下均�
     assert.ok(styleEl, '动态光学背景运行时样式表应成功挂载');
     const css = String(styleEl.textContent || '');
 
-    // 1. 核心根因校验：任何针对 composer / .surface-composer / .surface-composer-card 的规则均不得再设置 overflow: hidden
     const composerCssBlocks = css.match(/[^{}]*(?:data-ag-dynbg-chrome="composer"|surface-composer)[^{}]*\{[^}]*\}/g) || [];
     assert.ok(composerCssBlocks.length >= 2, '应包含深浅模式输入框样式规则块');
     for (const block of composerCssBlocks) {
@@ -239,7 +236,6 @@ test('Issue #433: 开启「动态光学背景」在深色与浅色主题下均�
       '浅色模式毛玻璃输入框卡片必须显式保持 overflow: visible !important，同时保留 rgba(255, 255, 255, 0.84) 轻透毛玻璃'
     );
 
-    // 2. DOM 标记校验：[data-mention-menu] 补全菜单绝不得被打上透明化或毛玻璃属性
     assert.equal(composerOuter.getAttribute('data-ag-dynbg-chrome'), 'composer-outer');
     assert.equal(composerCard.getAttribute('data-ag-dynbg-chrome'), 'composer');
     assert.equal(formEl.getAttribute('data-ag-dynbg-inner-clear'), 'true');

@@ -89,7 +89,6 @@ test('Issue #266: preload bridge exposes windowDragAction and windowDragMove wit
   );
   assert.equal(MAIN_CAPABILITIES.windowDrag, true);
 
-  // 同时验证 registerMeterIpcHandlers 绑定两个通道
   const handleChannels = new Map();
   const onChannels = new Map();
   registerMeterIpcHandlers({
@@ -110,11 +109,10 @@ test('Issue #266: resolveTargetWindow recursively locates parent BaseWindow via 
     getURL: () => 'http://127.0.0.1:43123/'
   };
 
-  // 构造嵌套视图树及环形引用，确保递归反查不死循环且准确命中顶层 BaseWindow
   const hubWcv = { webContents: { id: 42 } };
   const nestedGroup = { children: [hubWcv] };
   const rootContentView = { children: [{ webContents: otherSender }, nestedGroup] };
-  nestedGroup.children.push(rootContentView); // 故意制造环引用
+  nestedGroup.children.push(rootContentView);
 
   const baseWin = createMockBaseWindow({
     id: 101,
@@ -141,7 +139,6 @@ test('Issue #266: resolveTargetWindow recursively locates parent BaseWindow via 
   });
   assert.equal(resolved, baseWin, 'must resolve top-level BaseWindow when BrowserWindow.fromWebContents and hostUtils are unavailable');
 
-  // 已销毁窗口必须忽略
   baseWin.setDestroyed(true);
   const afterDestroy = resolveTargetWindow(targetSender, {
     electron: mockElectron,
@@ -188,18 +185,15 @@ test('Issue #266: normal drag locks width/height using main-process screen curso
   const evA = createFakeLocalEvent(senderA);
   const evB = createFakeLocalEvent(senderB);
 
-  // 开始拖拽窗口 A
   const startA = ctrl.handleAction(evA, { action: 'start', screenX: 1, screenY: 1, clientY: 16 });
   assert.deepEqual(startA, { ok: true, maximized: false });
   assert.equal(ctrl.getSessionCount(), 1);
 
-  // 移动光标 (+145, +63)，故意传入错误的渲染层 DPI 偏移坐标，验证主进程以 screen.getCursorScreenPoint 为准并锁死宽高
   cursor = { x: 645, y: 183 };
   const moveA = ctrl.handleMove(evA, { action: 'move', screenX: 9999, screenY: 9999 });
   assert.equal(moveA.ok, true);
   assert.deepEqual(winA.calls.setBounds[0], { x: 245, y: 143, width: 1280, height: 820 });
 
-  // 同时开始拖拽无 setBounds 的窗口 B，验证多窗口会话隔离及 setPosition 回退
   cursor = { x: 400, y: 220 };
   assert.equal(ctrl.handleAction(evB, { action: 'start', clientY: 20 }).ok, true);
   assert.equal(ctrl.getSessionCount(), 2);
@@ -210,12 +204,10 @@ test('Issue #266: normal drag locks width/height using main-process screen curso
   assert.deepEqual(winB.calls.setPosition[0], { x: 360, y: 250 });
   assert.equal(winA.calls.setBounds.length, 1, 'dragging window B must not mutate window A');
 
-  // 结束窗口 A 会话，验证窗口 B 会话仍在，且 senderA destroyed 清理安全
   assert.deepEqual(ctrl.handleAction(evA, { action: 'end' }), { ok: true });
   assert.equal(ctrl.hasSession(senderA), false);
   assert.equal(ctrl.hasSession(senderB), true);
 
-  // 再次 start 后触发 senderA destroyed 自动回收
   cursor = { x: 500, y: 120 };
   assert.equal(ctrl.handleAction(evA, { action: 'start' }).ok, true);
   assert.equal(ctrl.hasSession(senderA), true);
@@ -247,7 +239,6 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
   const startRes = ctrl.handleAction(ev, { action: 'start', clientY: 18 });
   assert.deepEqual(startRes, { ok: true, maximized: true });
 
-  // 微抖 3px（hypot(3, 2) = 3.605 < 5）不应解除最大化
   cursor = { x: 963, y: 20 };
   const jitterRes = ctrl.handleMove(ev, { action: 'move' });
   assert.equal(jitterRes.ok, true);
@@ -255,8 +246,6 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
   assert.equal(win.calls.unmaximize, 0);
   assert.equal(win.calls.setBounds.length, 0);
 
-  // 拖动超过 5px：x 移动 +20，y 移动 +12
-  // ratioX = (960 - 0) / 1920 = 0.5 -> anchorX = Math.round(980 - 1000 * 0.5) = 480, anchorY = Math.round(30 - 18) = 12
   cursor = { x: 980, y: 30 };
   const snapRes = ctrl.handleMove(ev, { action: 'move' });
   assert.equal(snapRes.ok, true);
@@ -264,7 +253,6 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
   assert.equal(win.calls.unmaximize, 1);
   assert.deepEqual(win.calls.setBounds[0], { x: 480, y: 12, width: 1000, height: 700 });
 
-  // 解除最大化后继续拖动 (+40, +50)，应基于新锚点平滑移动并锁死 1000x700
   cursor = { x: 1020, y: 80 };
   const followRes = ctrl.handleMove(ev, { action: 'move' });
   assert.equal(followRes.ok, true);
@@ -272,7 +260,6 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
 
   ctrl.handleAction(ev, { action: 'end' });
 
-  // 双击 toggle-maximize：当前非最大化 -> 最大化 -> 再次双击还原
   const toggle1 = ctrl.handleAction(ev, { action: 'toggle-maximize' });
   assert.deepEqual(toggle1, { ok: true, maximized: true });
   assert.equal(win.calls.maximize, 1);
@@ -281,7 +268,6 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
   assert.deepEqual(toggle2, { ok: true, maximized: false });
   assert.equal(win.calls.unmaximize, 2);
 
-  // 全屏态拒绝 start 与 toggle-maximize
   win.setFullScreen(true);
   assert.deepEqual(ctrl.handleAction(ev, { action: 'start' }), { ok: false, reason: 'unavailable' });
   assert.deepEqual(ctrl.handleAction(ev, { action: 'toggle-maximize' }), { ok: false, reason: 'unavailable' });
@@ -630,49 +616,41 @@ test('Issue #266: renderer blank-area guard prevents false triggers on buttons, 
   assert.ok(meter, 'renderer must mount __AGContextMeter');
   assert.equal(meter.getTopbarDragFallbackStateForTest().enabled, true);
 
-  // 1) 顶栏真实空白区 -> 允许
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 })),
     true,
     'blank topbar spacer at (400, 18) must be draggable'
   );
-  // 2) 顶栏根容器本身空白处 -> 允许
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.topbarEl, { clientX: 320, clientY: 20 })),
     true,
     'blank topbar root container must be draggable'
   );
-  // 3) 顶栏按钮 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.menuBtnEl, { clientX: 60, clientY: 18 })),
     false,
     'topbar button must not trigger window drag'
   );
-  // 4) 插件胶囊及其内部文字 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.capsuleInnerEl, { clientX: 540, clientY: 18 })),
     false,
     'plugin capsule child must not trigger window drag'
   );
-  // 5) CSS webkitAppRegion: no-drag 子节点 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.noDragChildEl, { clientX: 730, clientY: 18 })),
     false,
     'no-drag computed style child must not trigger window drag'
   );
-  // 6) 右上角自定义窗口控制按钮区 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.topbarEl, { clientX: 1180, clientY: 18 })),
     false,
     'top-right custom-window-controls zone must not trigger window drag'
   );
-  // 7) 顶部 5px 系统缩放带 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 5 })),
     false,
     'top 5px resize edge must not trigger window drag'
   );
-  // 8) 左/右 5px 边缘 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.topbarEl, { clientX: 4, clientY: 18 })),
     false,
@@ -683,13 +661,11 @@ test('Issue #266: renderer blank-area guard prevents false triggers on buttons, 
     false,
     'right 5px resize edge must not trigger window drag'
   );
-  // 9) 聊天正文区 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.chatBodyEl, { clientX: 400, clientY: 120 })),
     false,
     'chat body area must never trigger window drag'
   );
-  // 10) 非左键或带修饰键 -> 拒绝
   assert.equal(
     meter.isSafeTopbarBlankDragEventForTest(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { button: 2, clientX: 400, clientY: 18 })),
     false,
@@ -701,7 +677,6 @@ test('Issue #266: renderer blank-area guard prevents false triggers on buttons, 
     'modifier key click must not trigger window drag'
   );
 
-  // 无显式窗控 DOM 时，右侧 140px 兜底区拒绝拖拽
   const hFallback = createRendererDragHarness({ platform: 'Win32', includeExplicitControlsRect: false, windowWidth: 1280 });
   assert.equal(
     hFallback.sandbox.__AGContextMeter.isSafeTopbarBlankDragEventForTest(
@@ -711,7 +686,6 @@ test('Issue #266: renderer blank-area guard prevents false triggers on buttons, 
     'rightmost 140px fallback window-controls reserve must be excluded'
   );
 
-  // macOS 平台不启用回退拖拽
   const hMac = createRendererDragHarness({ platform: 'MacIntel', windowWidth: 1280 });
   assert.equal(hMac.sandbox.__AGContextMeter.getTopbarDragFallbackStateForTest().enabled, false);
   assert.equal(hMac.winListeners.get('mousedown')?.size || 0, 0);
@@ -726,19 +700,16 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   const h = createRendererDragHarness({ platform: 'Win32' });
   const meter = h.sandbox.__AGContextMeter;
 
-  // 记录空闲基线 mousemove 监听器数量（应包含 0 个顶栏拖拽临时监听）
   const baselineMoveCount = h.winListeners.get('mousemove')?.size || 0;
   assert.equal(meter.getTopbarDragFallbackStateForTest().tempListenersBound, false);
   assert.equal(meter.getTopbarDragFallbackStateForTest().dragging, false);
 
-  // 场景 A：按下 -> 多次 mousemove 合帧 -> mouseup 松手
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18, screenX: 500, screenY: 118 }));
   assert.equal(meter.getTopbarDragFallbackStateForTest().dragging, true);
   assert.equal(meter.getTopbarDragFallbackStateForTest().tempListenersBound, true);
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount + 1);
   assert.equal(h.actionCalls.at(-1)?.action, 'start');
 
-  // 同一帧连续 3 次 mousemove 应合并为 1 次 windowDragMove
   h.winObj.dispatchEvent(h.makeMouseEvent('mousemove', h.nodes.blankSpacerEl, { buttons: 1, screenX: 510, screenY: 120 }));
   h.winObj.dispatchEvent(h.makeMouseEvent('mousemove', h.nodes.blankSpacerEl, { buttons: 1, screenX: 525, screenY: 130 }));
   h.winObj.dispatchEvent(h.makeMouseEvent('mousemove', h.nodes.blankSpacerEl, { buttons: 1, screenX: 540, screenY: 145 }));
@@ -748,14 +719,12 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   assert.equal(h.moveCalls[0].screenX, 540);
   assert.equal(h.moveCalls[0].screenY, 145);
 
-  // mouseup 松手 -> 立刻移除临时监听并发送 end
   h.winObj.dispatchEvent({ type: 'mouseup' });
   assert.equal(meter.getTopbarDragFallbackStateForTest().dragging, false);
   assert.equal(meter.getTopbarDragFallbackStateForTest().tempListenersBound, false);
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount);
   assert.equal(h.actionCalls.at(-1)?.action, 'end');
 
-  // 场景 B：blur 失焦清理
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount + 1);
   h.winObj.dispatchEvent({ type: 'blur' });
@@ -763,7 +732,6 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount);
   assert.equal(h.actionCalls.at(-1)?.action, 'end');
 
-  // 场景 C：mousemove 检测到 buttons === 0（在窗口外松手）立即释放
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount + 1);
   h.winObj.dispatchEvent(h.makeMouseEvent('mousemove', h.nodes.blankSpacerEl, { buttons: 0, screenX: 600, screenY: 200 }));
@@ -771,11 +739,9 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount);
   assert.equal(h.actionCalls.at(-1)?.action, 'end');
 
-  // 场景 D：双击空白区触发 toggle-maximize
   h.winObj.dispatchEvent(h.makeMouseEvent('dblclick', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal(h.actionCalls.at(-1)?.action, 'toggle-maximize');
 
-  // 场景 E：visibilitychange (hidden) 立即释放临时监听
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount + 1);
   h.docObj.hidden = true;
@@ -786,7 +752,6 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount);
   assert.equal(h.actionCalls.at(-1)?.action, 'end');
 
-  // 场景 F：拖拽期间触发 pluginToggleGate 暂停（core-host-ui.dispose）立即释放，且暂停期间不再触发拖拽
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal((h.winListeners.get('mousemove')?.size || 0), baselineMoveCount + 1);
   meter.setPluginGateEnabledForTest?.(false);
@@ -797,7 +762,6 @@ test('Issue #266: renderer attaches zero idle mousemove listeners and cleans up 
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));
   assert.equal(h.actionCalls.length, callsBeforeSuspendedClick, 'suspended plugin must not start topbar drag');
 
-  // 场景 G：恢复后开始拖拽并直接 dispose() -> 顶栏拖拽添加的 mousemove / mousedown / dblclick 监听器全部清零
   meter.setPluginGateEnabledForTest?.(true);
   const moveFnsBeforeDisposeDrag = new Set(h.winListeners.get('mousemove') || []);
   h.winObj.dispatchEvent(h.makeMouseEvent('mousedown', h.nodes.blankSpacerEl, { clientX: 400, clientY: 18 }));

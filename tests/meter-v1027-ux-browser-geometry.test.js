@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * v1.0.27 浏览器几何与交互实机回归单测（真实无头 Chromium + CDP）
- * 覆盖：
- * 1. Context Anatomy 容器查询在 1680px 大屏视口下的窄辅助栏（320px / 480px / 720px / 1080px）真实布局重排、零横向溢出与真实键盘步进
- * 2. 设置弹窗在极矮视口（520px 高）及动态重挂悬浮滚动条下的唯一单滚动条实机验证 + 品牌文字重启按钮与 Webhook 交互闭环
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -295,7 +288,6 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       }
     }
 
-    // 真实键盘事件步进 + 重绘后焦点/光标保持实测（命令过滤框连续输入 + Escape 清空 + 分段器连续 ArrowRight 不掉焦）
     const kbd = await cdp.eval(`(() => {
       const chart = document.querySelector('[data-om-ctx-timeline-chart="true"]');
       const detail = document.querySelector('[data-om-step-detail="true"]');

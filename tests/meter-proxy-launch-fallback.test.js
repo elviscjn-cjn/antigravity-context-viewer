@@ -51,7 +51,6 @@ async function runWindowsVbsLaunchCase({ t, dirName = 'case', proxyUrl, probeScr
   const stateDir = path.join(root, dirName);
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // Seed modules.json to verify it is never mutated on fallback
   const modulesFile = path.join(stateDir, 'modules.json');
   const modulesInitial = JSON.stringify({
     version: 1,
@@ -138,7 +137,6 @@ async function runWindowsVbsLaunchCase({ t, dirName = 'case', proxyUrl, probeScr
   const statusFile = fs.existsSync(assets.statusFilePath)
     ? JSON.parse(fs.readFileSync(assets.statusFilePath, 'utf8'))
     : null;
-  // Saved modules.json must remain untouched
   assert.equal(fs.readFileSync(modulesFile, 'utf8'), modulesInitial, 'modules.json must never be modified by launcher');
   return { captured, statusFile, elapsedMs, stateDir, assets };
 }
@@ -146,7 +144,6 @@ async function runWindowsVbsLaunchCase({ t, dirName = 'case', proxyUrl, probeScr
 test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 407, 502, slow upstream, delayed 2s startup, Chinese+space path, and missing probe', async (t) => {
   if (process.platform !== 'win32') return t.skip('Windows launcher runtime test');
 
-  // 1. Healthy HTTP proxy: fast launch, passes proxy args/env, strips ELECTRON_RUN_AS_NODE, keeps CDP & user args
   const okProxy = await startTcpServer((sock) => {
     sock.once('data', () => {
       sock.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -169,7 +166,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(okRes.captured.env.USER_CUSTOM_ENV, 'preserve-me');
   assert.equal(okRes.statusFile?.bypassed, false);
 
-  // 2. https:// configured on plain HTTP port (Issue 225 exact scenario): skips proxy fast, keeps CDP & user args
   const httpsOnHttp = await runWindowsVbsLaunchCase({
     t,
     proxyUrl: `https://127.0.0.1:${okProxy.port}`
@@ -184,7 +180,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(httpsOnHttp.statusFile?.bypassed, true);
   assert.equal(httpsOnHttp.statusFile?.reason, 'proxy_https_to_http');
 
-  // 3. Closed port: retries briefly up to cap then launches without proxy, preserving user's own env
   const closedPort = await getFreeClosedPort();
   const closedRes = await runWindowsVbsLaunchCase({
     t,
@@ -199,7 +194,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(closedRes.statusFile?.bypassed, true);
   assert.equal(closedRes.statusFile?.reason, 'proxy_port_unreachable');
 
-  // 4. 407 Proxy Authentication Required: skips proxy and never leaks username/password in status file
   const authProxy = await startTcpServer((sock) => {
     sock.once('data', () => {
       sock.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="test"\r\n\r\n');
@@ -219,7 +213,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   const rawStatusText = fs.readFileSync(authRes.assets.statusFilePath, 'utf8');
   assert.ok(!rawStatusText.includes('secretUser') && !rawStatusText.includes('topSecretPass'), 'credentials must never be persisted');
 
-  // 5. Upstream 502: proxy itself is healthy -> continue using proxy
   const badGwProxy = await startTcpServer((sock) => {
     sock.once('data', () => {
       sock.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
@@ -236,10 +229,8 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(gwRes.captured.env.HTTP_PROXY, `http://127.0.0.1:${badGwProxy.port}`);
   assert.equal(gwRes.statusFile?.bypassed, false);
 
-  // 6. Slow upstream (TCP connects, proxy stalls beyond attempt timeout): proxy itself is healthy -> continue using proxy
   const slowProxy = await startTcpServer((sock) => {
     sock.on('data', () => {
-      // Hold connection open without responding until client times out
     });
   });
   t.after(() => slowProxy.close());
@@ -252,7 +243,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(slowRes.captured.env.HTTP_PROXY, `http://127.0.0.1:${slowProxy.port}`);
   assert.equal(slowRes.statusFile?.bypassed, false);
 
-  // 7. Delayed startup: proxy becomes ready 2 seconds after launch starts -> retries and uses proxy
   const delayedPort = await getFreeClosedPort();
   let delayedServer = null;
   const startTimer = setTimeout(() => {
@@ -279,7 +269,6 @@ test('Windows launcher VBS+runner covers healthy, closed port, https-on-http, 40
   assert.equal(delayedRes.captured.env.HTTP_PROXY, `http://127.0.0.1:${delayedPort}`);
   assert.equal(delayedRes.statusFile?.bypassed, false);
 
-  // 8. Missing probe script: still launches client cleanly without proxy and records reason
   const missingProbeRes = await runWindowsVbsLaunchCase({
     t,
     proxyUrl: `http://127.0.0.1:${okProxy.port}`,
@@ -389,7 +378,6 @@ test('standard edition main-process proxy code skips broken proxy on direct laun
     return { switches, fakeEnv, subDir, bootInfo: sandboxGlobal.__AG_PROXY_BOOT_INFO__, cfgRaw: fs.readFileSync(cfgPath, 'utf8') };
   };
 
-  // 1. Direct launch with https-on-http mismatch -> skips proxy, records bootInfo.bypassed without polluting process.env
   const bad = runMainCode(`https://127.0.0.1:${okProxy.port}`);
   assert.equal(bad.switches.length, 0, 'broken proxy must not append proxy-server switch');
   assert.equal(bad.fakeEnv.HTTP_PROXY, '');
@@ -397,19 +385,16 @@ test('standard edition main-process proxy code skips broken proxy on direct laun
   assert.equal(bad.fakeEnv.AG_METER_PROXY_BYPASSED, '', 'must not write AG_METER_PROXY_BYPASSED=1 into process.env');
   assert.ok(bad.cfgRaw.includes(`https://127.0.0.1:${okProxy.port}`), 'modules.json must remain untouched');
 
-  // 1b. Simulating app.relaunch() inheriting bad.fakeEnv after proxy is fixed -> must re-probe and apply proxy
   const relaunchedAfterDirectBypass = runMainCode(`http://127.0.0.1:${okProxy.port}`, bad.fakeEnv);
   assert.ok(
     relaunchedAfterDirectBypass.switches.some(([k, v]) => k === 'proxy-server' && v === `http://127.0.0.1:${okProxy.port}`),
     'app.relaunch() after direct bypass must re-probe and apply healthy proxy'
   );
 
-  // 2. Direct launch with healthy proxy -> applies proxy
   const good = runMainCode(`http://127.0.0.1:${okProxy.port}`);
   assert.ok(good.switches.some(([k, v]) => k === 'proxy-server' && v === `http://127.0.0.1:${okProxy.port}`));
   assert.equal(good.fakeEnv.HTTP_PROXY, `http://127.0.0.1:${okProxy.port}`);
 
-  // 3. Already bypassed by launcher -> skips proxy once, consumes env flag so subsequent app.relaunch() re-probes
   const preBypassed = runMainCode(`http://127.0.0.1:${okProxy.port}`, { AG_METER_PROXY_BYPASSED: '1', AG_METER_PROXY_BYPASS_REASON: 'proxy_port_unreachable' });
   assert.equal(preBypassed.switches.length, 0);
   assert.equal(preBypassed.fakeEnv.HTTP_PROXY, '');
@@ -490,7 +475,6 @@ test('macOS, Linux, POSIX standalone, and relaunch scripts include pre-launch pr
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-posix-scripts-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-  // 1. macOS native launcher
   const macRes = installNativeMacLauncherApp({
     homeDir: root,
     stateDir: path.join(root, 'state'),
@@ -506,7 +490,6 @@ test('macOS, Linux, POSIX standalone, and relaunch scripts include pre-launch pr
   assert.ok(macScript.includes('unset ELECTRON_RUN_AS_NODE'), 'macOS launcher must strip ELECTRON_RUN_AS_NODE');
   assert.ok(macScript.includes('--remote-debugging-port=0'), 'macOS launcher must keep CDP flag in fallback branch');
 
-  // 2. Linux wrapper.sh
   const linuxApps = path.join(root, 'linux-home', '.local', 'share', 'applications');
   fs.mkdirSync(linuxApps, { recursive: true });
   fs.writeFileSync(path.join(linuxApps, 'antigravity.desktop'), '[Desktop Entry]\nName=Antigravity\nExec=/usr/bin/antigravity %U\n');
@@ -524,7 +507,6 @@ test('macOS, Linux, POSIX standalone, and relaunch scripts include pre-launch pr
   assert.ok(linuxWrapper.includes('AG_PROXY_USE=0'), 'Linux wrapper must gate proxy on probe result');
   assert.ok(linuxWrapper.includes('unset ELECTRON_RUN_AS_NODE'), 'Linux wrapper must strip ELECTRON_RUN_AS_NODE');
 
-  // 3. POSIX standalone No-TUN script
   const posixNoTun = generatePosixNoTunLauncher({
     exePath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
     proxyUrl: 'http://127.0.0.1:7897',
@@ -534,7 +516,6 @@ test('macOS, Linux, POSIX standalone, and relaunch scripts include pre-launch pr
   assert.ok(posixNoTun.includes('AG_PROXY_USE=0'));
   assert.ok(posixNoTun.includes('unset ELECTRON_RUN_AS_NODE'));
 
-  // 4. relaunchDesktopHost across Windows/macOS/Linux
   const spawned = [];
   const fakeSpawn = (cmd, args, opts) => {
     spawned.push({ cmd, args, opts });

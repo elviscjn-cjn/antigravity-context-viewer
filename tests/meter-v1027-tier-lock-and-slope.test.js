@@ -14,7 +14,6 @@ const accountsMod = require(path.join(ROOT_DIR, 'lib', 'meter-accounts'));
 const contextSettingsUi = require(path.join(ROOT_DIR, 'src/renderer/context-settings-ui'));
 
 test('切片 1-1: 官方返回明确 subscription_tier 时自动锁定，手选冲突档位无法把 PRO / ULTRA 5x 篡改为 20x', () => {
-  // 1) 官方明确为 Google AI Pro，即便手选覆盖为 ultra_20x 也必须锁定官方 PRO
   const proRes = accountsMod.resolveAccountSubscriptionTier(
     { tierId: 'g1-pro-tier', tierName: 'Google AI Pro' },
     'ultra_20x'
@@ -26,7 +25,6 @@ test('切片 1-1: 官方返回明确 subscription_tier 时自动锁定，手选�
   assert.equal(proRes.tierLockedByOfficial, true);
   assert.equal(proRes.ignoredManualOverride, 'ultra_20x');
 
-  // 2) 官方明确为 Ultra 5x（通过 raw_tier 或月度积分识别），手选 ultra_20x 必须被拦截
   const ultra5xByTier = accountsMod.resolveAccountSubscriptionTier(
     { quotaSnapshot: { subscription_tier: 'g1-ultra-5x', pools: [] } },
     'ultra_20x'
@@ -52,7 +50,6 @@ test('切片 1-1: 官方返回明确 subscription_tier 时自动锁定，手选�
   assert.equal(ultra20xByCredits.tierLockedByOfficial, true);
   assert.equal(ultra20xByCredits.ignoredManualOverride, 'ultra_5x');
 
-  // 3) 官方仅返回模糊 g1-ultra-tier（未区分 5x/20x）：允许手选 ultra_5x 细化显示，但拒绝降级为 pro
   const ultraRefine = accountsMod.resolveAccountSubscriptionTier(
     { tierId: 'g1-ultra-tier', tierName: 'Google AI Ultra' },
     'ultra_5x'
@@ -73,7 +70,6 @@ test('切片 1-1: 官方返回明确 subscription_tier 时自动锁定，手选�
   assert.equal(ultraRejectDowngrade.tierLockedByOfficial, true);
   assert.equal(ultraRejectDowngrade.ignoredManualOverride, 'pro');
 
-  // 4) 官方无档位时回退 manual_override 并附带 quota_groups 桶结构特征提示
   const noOfficial = accountsMod.resolveAccountSubscriptionTier(
     {
       quotaSnapshot: {
@@ -97,7 +93,6 @@ test('切片 1-1: 官方返回明确 subscription_tier 时自动锁定，手选�
 
 test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 remainingFraction、多窗口 bucketDeltas 与免疫手选档位', () => {
   const scope = 'acct_ultra5x@example.com';
-  // 4 组连续区间：3 组正常斜率（约 150M 满池），1 组极端离群点（外部并发导致只采到 20K 却掉了 25%，隐含 80K）
   const intervals = [
     {
       accountScopeKey: scope,
@@ -139,7 +134,6 @@ test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 rema
       }
     },
     {
-      // 离群异常样本：外部设备并发消费 25%，本机仅 50K Token -> 隐含满池 200K（偏离中位数 150M > 700x）
       accountScopeKey: scope,
       poolKey: 'shared_gemini_main',
       windowKey: '5h',
@@ -154,7 +148,6 @@ test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 rema
     }
   ];
 
-  // 5h 池应自动剔除离群点并精准收敛回 150M 满池
   const est5h = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: scope,
     poolKey: 'shared_gemini_main',
@@ -171,7 +164,6 @@ test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 rema
   assert.equal(est5h.estTotalApiUsd, 45);
   assert.equal(est5h.estRemainingApiUsd, 27);
 
-  // weekly 池（从 bucketDeltas 中提取！）同样独立收敛至 600M 满池（15M / 0.025 = 600M）
   const est7d = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: scope,
     poolKey: 'shared_gemini_main',
@@ -184,7 +176,6 @@ test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 rema
   assert.equal(est7d.estTotalTokens, 600000000);
   assert.equal(est7d.estRemainingTokens, 540000000);
 
-  // 高精度 remainingFraction (0.975 -> 2.5% 已用) 对比整数舍入 (98% -> 2% 已用)，避免 ±25% 误差
   const estPrecise = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: 'acct_precise',
     poolKey: 'shared_gemini_main',
@@ -203,7 +194,6 @@ test('切片 1-2: 真实账本斜率倒推抗离群过滤、支持高精度 rema
 test('切片 1-3: AccountsManager.sanitizeAccountForView 联动锁定官方档位，且前端反推复用高精度 remainingFraction', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1027-tierlock-'));
   try {
-    // 在 custom_plan_v1.json 写入一个冲突手选 ultra_20x
     fs.writeFileSync(path.join(tmpDir, 'custom_plan_v1.json'), JSON.stringify({
       accounts: {
         'pro.user@example.com': { account: 'pro.user@example.com', planTierOverride: 'ultra_20x' }
@@ -245,7 +235,6 @@ test('切片 1-3: AccountsManager.sanitizeAccountForView 联动锁定官方档�
     assert.equal(acc.tierSource, 'official_api');
     assert.equal(acc.ignoredManualOverride, 'ultra_20x');
 
-    // 前端 resolveAccountBarTokenEstimate 在 97.5%（展示四舍五入为 98%）时应按 0.975 高精度计算
     const calIndex = contextSettingsUi.buildAccountsTokenCalibrationIndex([acc], {
       nowMs: Date.now(),
       accountUsageByScope: {

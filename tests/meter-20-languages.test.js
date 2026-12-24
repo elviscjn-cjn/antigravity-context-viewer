@@ -104,11 +104,9 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
   const os = require('node:os');
   const api = loadBuiltI18nRuntime();
 
-  // 旧版三种语言原样兼容
   assert.equal(api.normalizePanelLanguage('zh-CN'), 'zh-CN');
   assert.equal(api.normalizePanelLanguage('zh-TW'), 'zh-TW');
   assert.equal(api.normalizePanelLanguage('en'), 'en');
-  // 常见变体规范化
   assert.equal(api.normalizePanelLanguage('zh-Hans'), 'zh-CN');
   assert.equal(api.normalizePanelLanguage('zh-HK'), 'zh-TW');
   assert.equal(api.normalizePanelLanguage('en-US'), 'en');
@@ -118,13 +116,11 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
   assert.equal(api.normalizePanelLanguage('nb_no'), 'nb-NO');
   assert.equal(api.normalizePanelLanguage('no-NO'), 'nb-NO');
 
-  // 阿拉伯语 RTL 判定精确，其余 19 种为 LTR
   for (const [code] of EXPECTED_20_LANGUAGES) {
     assert.equal(api.isRtlPanelLanguage(code), code === 'ar', `RTL 判定异常: ${code}`);
     assert.ok(api.getPanelDateLocale(code), `日期 locale 不得为空: ${code}`);
   }
 
-  // 后端持久化读写全部 20 种语言（含旧版 3 语迁移与 settingsPath 隔离防污染真实配置）
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-20lang-settings-'));
   try {
     const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
@@ -199,7 +195,6 @@ test('5. 重启语言恢复优先磁盘持久化配置，且设置行布局在�
   assert.match(uiSrc, /\.ag-ns-row:not\(\.ag-ns-row-stack\)\s*>\s*\.ag-ns-row-text\s*\{[^}]*min-width:\s*min\(220px,\s*100%\);/, '设置行左侧文本区必须保留最小可读宽度');
   assert.match(uiSrc, /\.ag-ns-color-item\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/, '隐藏的自定义颜色块不得被 display:flex 覆盖而错误显示');
 
-  // 冷启动若磁盘权威配置 (__AGContextMeterSettings) 与旧端口 localStorage 不一致，优先使用磁盘保存语言
   const built = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
   const start = built.indexOf('const PANEL_LANGUAGES = Object.freeze([');
   const end = built.indexOf('const PANEL_I18N = {');
@@ -236,7 +231,6 @@ test('6. 全渲染层子模块 20 语彻底覆盖：精简上下文、精简图�
   const { buildSourceCatalog } = require('../scripts/check-locales');
   const catalog = buildSourceCatalog();
 
-  // 1) 扫描全部 src/renderer/*.js，确保每一个 __AG_LOCALIZE_DICT__ 命名空间都已纳入 check-locales
   const rendererDir = path.join(ROOT, 'src', 'renderer');
   for (const f of fs.readdirSync(rendererDir).filter((x) => x.endsWith('.js'))) {
     const src = fs.readFileSync(path.join(rendererDir, f), 'utf8');
@@ -247,7 +241,6 @@ test('6. 全渲染层子模块 20 语彻底覆盖：精简上下文、精简图�
     }
   }
 
-  // 2) 在 20 种语言环境下运行 compact-right-pane.js，验证精简上下文、图标提示、首次引导与时间格式化均完整翻译
   const cpSrc = fs.readFileSync(path.join(rendererDir, 'compact-right-pane.js'), 'utf8');
   const sbCp = {
     console,
@@ -299,7 +292,6 @@ test('7. Issue #252 挪威语 Bokmål (nb-NO) 全链路别名归一化、词典�
   const { pathToFileURL } = require('node:url');
   const sidecarMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
 
-  // 1) host-guard 通知语言别名归一化与 6 条通知文案完整性
   for (const alias of ['no', 'nb', 'nb-NO', 'no-NO', 'nb_no']) {
     assert.equal(normalizeNotificationLang(alias), 'nb-NO', `normalizeNotificationLang(${alias}) 必须落到 nb-NO`);
   }
@@ -310,7 +302,6 @@ test('7. Issue #252 挪威语 Bokmål (nb-NO) 全链路别名归一化、词典�
     assert.equal(/[åøæÅØÆ]/.test(`${nbGuard[key].title} ${nbGuard[key].body}`), true, `nb-NO 通知文案 ${key} 应保留地道挪威语字符`);
   }
 
-  // 2) sidecar 面板语言包别名归一化
   for (const alias of ['nb', 'no', 'nb-NO', 'no-NO']) {
     const bundle = sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: alias });
     assert.equal(bundle.panelLanguage, 'nb-NO', `sidecar resolveSidecarLanguageBundle(${alias}) 必须落到 nb-NO`);
@@ -318,7 +309,6 @@ test('7. Issue #252 挪威语 Bokmål (nb-NO) 全链路别名归一化、词典�
     assert.ok(/[åøæÅØÆ]/.test(String(bundle.i18n['sidecar.noDebugBanner'] || '')), 'sidecar nb-NO 横幅应为地道挪威语');
   }
 
-  // 3) nb-NO.json 与 en 基准键集合 100% 一致 (0 missing / 0 extra) 且 VS Code 双文件一致
   const catalog = buildSourceCatalog();
   const nbLocale = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'locales', 'nb-NO.json'), 'utf8'));
   const enKeys = Object.keys(catalog.keyMap).sort();

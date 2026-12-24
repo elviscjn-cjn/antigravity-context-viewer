@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * 提问导航悬浮条开关、贴边收起、弹窗避让与 1,758 步长会话增量 DOM 性能综合回归单测
- *
- * 覆盖：
- * 1. PR #513 后端持久化设置项 questionNavCapsuleEnabled 与设置页开关 / 搜索索引 / 无 main.js 双向实时同步；
- * 2. Issue #514 & #517 胶囊 × 一键关闭、Ctrl+K 快捷切换、关闭后快捷键/书签零受损、贴边收起与窄屏 <520px 自动避让；
- * 3. PR #518 z-index: 900、零延迟 CSS 隐藏与外部 [aria-modal="true"] / 设置页 / 账号页覆盖隐藏；
- * 4. Issue #516 2,000 个代码块增量入队分帧预算（<= 6ms/帧、首帧增量挂载 < 25ms、0 次全文档 querySelectorAll('pre')）、
- *    会话路由切换立即清空队列、200ms 提问计数合并节流，以及空闲态 0 infinite CSS 动画与 0 空转 rAF。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -144,7 +133,6 @@ function createDomEnv(options = {}) {
       if (!e.target) e.target = this;
       if (!e.preventDefault) e.preventDefault = () => { e.defaultPrevented = true; };
       if (!e.stopPropagation) e.stopPropagation = () => { e.stopped = true; };
-      // 向上冒泡以支持委托监听（如 #ag-cmdk-nav-root）
       let cur = this;
       while (cur && !e.stopped) {
         const set = cur.listeners?.get?.(e.type);
@@ -362,7 +350,6 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
   const env = createDomEnv();
   const settingsApi = loadContextSettingsUiModule(env.win, env.doc);
 
-  // 1) 验证设置页搜索索引命中中英文关键词
   const searchIndex = settingsApi.buildPluginSettingsSearchIndex({
     lang: 'zh-CN',
     capabilities: { questionNavCapsuleAvailable: true },
@@ -374,7 +361,6 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
   assert.equal(entry.targetId, 'ag-ns-row-question-nav-capsule-enabled');
   assert.ok(entry.keywords.includes('悬浮条') && entry.keywords.includes('floating bar'));
 
-  // 2) 验证构造设置页 DOM 开关并挂入 document.body
   const rootWrap = env.doc.createElement('div');
   const rootEl = env.doc.createElement('div');
   rootEl.id = 'ag-ns-root';
@@ -397,11 +383,9 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
     onChange: (key, val) => onChangeCalls.push({ key, val })
   });
 
-  // 未显式传 settings.questionNavCapsuleEnabled 时（模拟不改 main.js），默认兜底为 true
   settingsApi.renderContextSettingsUI(rootWrap, { settings: {}, status: {} });
   assert.equal(swEl.getAttribute('aria-checked'), 'true');
 
-  // 3) 启动导航胶囊控制器（不传 isNavCapsuleEnabled，完全依赖双向同步链路）
   const convView = env.doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
   convView._rect = { left: 256, top: 40, right: 1357, bottom: 900, width: 1101, height: 860 };
@@ -422,7 +406,6 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
   assert.ok(cap);
   assert.equal(cap.hidden, false);
 
-  // 4) 在设置页点击开关关闭 -> localStorage + CustomEvent 立刻隐藏胶囊
   swEl.click();
   assert.equal(env.localStorage.getItem('ag_question_nav_capsule_enabled'), 'false');
   assert.equal(cap.hidden, true, '设置页关闭开关后悬浮条必须当帧立即隐藏');
@@ -430,12 +413,10 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
   assert.equal(onChangeCalls[0].key, 'questionNavCapsuleEnabled');
   assert.equal(onChangeCalls[0].val, false);
 
-  // 5) 在设置页再次点击开关开启 -> 悬浮条立即恢复
   swEl.click();
   assert.equal(env.localStorage.getItem('ag_question_nav_capsule_enabled'), 'true');
   assert.equal(cap.hidden, false, '设置页重新开启开关后悬浮条必须立即恢复显示');
 
-  // 6) 点击胶囊上 × 一键隐藏按钮 -> 同步翻转设置页开关、写入 localStorage 并异步持久化
   const hideBtn = env.doc.querySelector('[data-ag-nav-action="hide"]');
   assert.ok(hideBtn, '胶囊上应提供 × 隐藏微按钮');
   assert.ok(String(hideBtn.getAttribute('title') || '').includes('Ctrl+K'), '隐藏按钮提示必须告知可在设置或 Ctrl+K 重新开启');
@@ -446,13 +427,11 @@ test('T2: 设置页 UI 开关、搜索索引与悬浮条零 main.js 冲突实时
   assert.equal(savedPayloads.length, 1);
   assert.equal(savedPayloads[0].questionNavCapsuleEnabled, false);
 
-  // 7) 通过跨标签页 storage 事件同步恢复开启
   env.localStorage.setItem('ag_question_nav_capsule_enabled', 'true');
   env.win.dispatchEvent({ type: 'storage', key: 'ag_question_nav_capsule_enabled', newValue: 'true' });
   assert.equal(cap.hidden, false);
   assert.equal(swEl.getAttribute('aria-checked'), 'true');
 
-  // 8) 启动异步拉取后端设置（返回 false）能正确覆盖未改动的默认开启态
   ctrl.dispose();
   env.localStorage.removeItem('ag_question_nav_capsule_enabled');
   const ctrlBoot = cmdkMod.createCommandPaletteAndNavController({
@@ -502,12 +481,10 @@ test('T3: 悬浮条关闭后 Ctrl+K 面板、快捷键跳上/下一提问与书�
   });
   ctrl.start();
 
-  // 先点击 × 关闭悬浮条
   env.doc.querySelector('[data-ag-nav-action="hide"]').click();
   const cap = env.doc.querySelector('[data-ag-nav-capsule]');
   assert.equal(cap.hidden, true);
 
-  // 快捷键 Alt+[ 跳上一提问、Alt+] 跳下一提问
   const handledPrev = ctrl.handleKeyDown({ key: '[', code: 'BracketLeft', altKey: true, target: env.doc.body });
   assert.equal(handledPrev, true);
   assert.equal(jumps[0].stepIndex, 2);
@@ -516,12 +493,10 @@ test('T3: 悬浮条关闭后 Ctrl+K 面板、快捷键跳上/下一提问与书�
   assert.equal(handledNext, true);
   assert.equal(jumps[1].stepIndex, 10);
 
-  // 快捷键 Alt+B 收藏当前楼层书签
   const handledBm = ctrl.handleKeyDown({ key: 'b', code: 'KeyB', altKey: true, target: env.doc.body });
   assert.equal(handledBm, true);
   assert.equal(ctrl.getBookmarks('sess-1').length, 1);
 
-  // Ctrl+K 打开命令面板，搜索并执行「显示/隐藏提问导航悬浮条」重新开启
   const handledPalette = ctrl.handleKeyDown({ key: 'k', code: 'KeyK', ctrlKey: true, target: env.doc.body });
   assert.equal(handledPalette, true);
   assert.equal(ctrl.getPaletteState().open, true);
@@ -560,14 +535,12 @@ test('T4: 贴边收起/展开微按钮持久化与窄屏 (<520px) 自动紧凑/�
   assert.ok(cap && collapseBtn);
   assert.equal(cap.getAttribute('data-ag-nav-collapsed'), 'false');
 
-  // 1) 宽屏下点击贴边收起 -> 进入 .is-collapsed 并持久化到 ag_question_nav_capsule_collapsed
   collapseBtn.click();
   assert.equal(cap.getAttribute('data-ag-nav-collapsed'), 'true');
   assert.ok(cap.classList.contains('is-collapsed'));
   assert.equal(env.localStorage.getItem('ag_question_nav_capsule_collapsed'), 'true');
   assert.equal(collapseBtn.getAttribute('aria-expanded'), 'false');
 
-  // 重建控制器仍记住贴边收起态
   ctrl.dispose();
   const ctrl2 = cmdkMod.createCommandPaletteAndNavController({
     document: env.doc,
@@ -582,12 +555,10 @@ test('T4: 贴边收起/展开微按钮持久化与窄屏 (<520px) 自动紧凑/�
   const collapseBtn2 = env.doc.querySelector('[data-ag-nav-action="toggle-collapse"]');
   assert.equal(cap2.getAttribute('data-ag-nav-collapsed'), 'true', '重启后应自动恢复贴边收起状态');
 
-  // 再次点击展开
   collapseBtn2.click();
   assert.equal(cap2.getAttribute('data-ag-nav-collapsed'), 'false');
   assert.equal(env.localStorage.getItem('ag_question_nav_capsule_collapsed'), 'false');
 
-  // 2) 对话主区宽度收缩至 460px (< 520px) -> 自动进入紧凑/半收起避让态
   convView._rect = { left: 256, top: 40, right: 716, bottom: 900, width: 460, height: 860 };
   const narrowGeo = ctrl2.syncNavCapsuleGeometry();
   assert.equal(narrowGeo.visible, true);
@@ -598,12 +569,10 @@ test('T4: 贴边收起/展开微按钮持久化与窄屏 (<520px) 自动紧凑/�
   assert.ok(cap2.classList.contains('is-narrow-compact'));
   assert.ok(cap2.classList.contains('is-collapsed'));
 
-  // 窄屏下临时点击小把手可展开，不污染宽屏持久化偏好
   collapseBtn2.click();
   assert.equal(cap2.getAttribute('data-ag-nav-collapsed'), 'false');
   assert.equal(env.localStorage.getItem('ag_question_nav_capsule_collapsed'), 'false');
 
-  // 恢复宽屏 (>= 520px) -> 自动退出窄屏避让态
   convView._rect = { left: 256, top: 40, right: 1200, bottom: 900, width: 944, height: 860 };
   const wideGeo = ctrl2.syncNavCapsuleGeometry();
   assert.equal(wideGeo.autoCollapsed, false);
@@ -614,7 +583,6 @@ test('T4: 贴边收起/展开微按钮持久化与窄屏 (<520px) 自动紧凑/�
 });
 
 test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 25ms、0 次全文档 pre 扫描、会话切换清队列、200ms 提问计数节流、0 空转 rAF 与 0 infinite 动画', () => {
-  // 1) CSS 静态门禁：确认 0 个 infinite CSS 动画
   const css = cmdkMod.buildCommandPaletteAndNavCss();
   assert.doesNotMatch(css, /\binfinite\b/i, 'command-palette-and-nav CSS 空闲静止态必须有 0 个 infinite 动画');
 
@@ -627,7 +595,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     text: `提问 ${i + 1}`
   }));
 
-  // 使用虚拟时钟精确验证 200ms 节流与分帧预算
   let fakeTimers = [];
   let timerSeq = 1;
   const fakeSetTimeout = (fn, ms) => {
@@ -655,7 +622,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
   });
   ctrl.start();
 
-  // 清零探针，开始测量 2,000 个代码块一次性挂载到大型长会话 DOM 的耗时
   env.resetDocQueryAllPreCalls();
   const chatContainer = env.doc.createElement('div');
   chatContainer.id = 'long-session-1758-steps';
@@ -674,7 +640,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
   const chatObs = env.mutationObservers[0];
   assert.ok(chatObs, '应挂载增量 MutationObserver');
 
-  // 测量 MutationObserver 微任务入队 + 首帧预算消费总耗时
   const t0 = performance.now();
   chatObs.trigger([{
     type: 'childList',
@@ -682,7 +647,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     addedNodes: [chatContainer],
     removedNodes: []
   }]);
-  // 模拟浏览器执行首帧 rAF 切片（每帧预算 <= 6ms）
   const ranFirstFrame = env.flushNextRaf();
   const firstFrameTotalMs = performance.now() - t0;
 
@@ -693,7 +657,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     `2,000 个代码块增量入队与首帧切片总耗时应 < 25ms，实测 ${firstFrameTotalMs.toFixed(2)}ms`
   );
 
-  // 2) 若尚未全部消化完，模拟立即切换到新会话 -> 立即清空上一会话剩余队列与 rAF
   const statsMid = ctrl.getPerfStats();
   if (statsMid.pendingWorkCount > 0) {
     activeSessionId = 'session-switched-new';
@@ -704,7 +667,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     assert.equal(statsAfterSwitch.hasActiveRaf, false, '清空队列后不应残留活动 rAF');
     assert.ok(statsAfterSwitch.queueClearedCount >= 1);
   } else {
-    // 若硬件极快 1 帧就消化了全部 2000 个，也单独测试显式入队 2000 个后切会话清空队列
     const extraContainer = env.doc.createElement('div');
     for (let i = 0; i < 2000; i += 1) {
       const pre = env.doc.createElement('pre');
@@ -720,7 +682,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     assert.equal(ctrl.getPerfStats().hasActiveRaf, false);
   }
 
-  // 3) 完整分帧消化一个 2,000 代码块会话后，确认所有节点均增强完毕且静止态 0 空转 rAF
   const fullContainer = env.doc.createElement('div');
   for (let i = 0; i < 2000; i += 1) {
     const wrap = env.doc.createElement('div');
@@ -737,7 +698,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
   assert.equal(ctrl.getPerfStats().hasActiveRaf, false, '队列清空进入空闲静止态后必须 0 空转 rAF');
   assert.equal(env.rafQueue.size, 0, '空闲静止态 rAF 队列必须为空');
 
-  // 4) 验证 200ms 提问计数合并节流：先消费切会话时排队的刷新，再连续高频触发 50 次只合并为 1 次刷新
   for (const pendingT of fakeTimers) {
     if (!pendingT.cancelled) pendingT.fn();
   }
@@ -761,7 +721,6 @@ test('T5: Issue #516 增量 DOM 性能基准：2,000 个代码块挂载耗时 < 
     '200ms 窗口到期后应仅合并执行 1 次刷新'
   );
 
-  // 打印实测基准数据便于验收留痕
   console.log(`[PERF_BENCHMARK_JSON] ${JSON.stringify({
     codeBlocksCount: 2000,
     firstFrameEnqueueAndSliceMs: Number(firstFrameTotalMs.toFixed(3)),

@@ -54,7 +54,6 @@ test('1. 浅色 (#FCFCFD) 与深色 (#151517) 全部 13 语义色及状态色满
     contrastReport.themes[theme] = themeEntries;
   }
 
-  // 若 .tmp-test 存在则输出完整对比度比值明细，供交付验收附带证据
   const reportDir = path.resolve(ROOT, '..', '.tmp-test');
   if (fs.existsSync(reportDir)) {
     fs.writeFileSync(
@@ -91,14 +90,12 @@ test('2. 全部会话图表模块零引用 --ag-host-accent/--primary 且零残�
           assert.fail(`${rel}:${i + 1} 仍残留旧高饱和霓虹色 ${hex}: ${line.trim()}`);
         }
       }
-      // 允许 --om-accent 供 UI 焦点/按钮交互使用，禁止其他任何位置把宿主强调色用作图表语义色
       if (/--ag-host-accent|--primary/.test(line) && !/--om-accent\s*:/.test(line)) {
         assert.fail(`${rel}:${i + 1} 图表代码不应引用宿主强调色: ${line.trim()}`);
       }
     }
   }
 
-  // 同时校验 main.js 会话驾驶舱渲染区（CTX_COMP_CATEGORIES 到 renderContextTrendCard 结尾）
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
   const startIdx = mainSrc.indexOf('const CTX_COMP_CATEGORIES = [');
   const endIdx = mainSrc.indexOf('const firstX = createSvgEl(', startIdx);
@@ -111,21 +108,18 @@ test('2. 全部会话图表模块零引用 --ag-host-accent/--primary 且零残�
 
 test('3. 切换宿主强调色 (--ag-host-accent) 时，chart-palette 与 CSS 变量表中全部图表语义色完全不变', () => {
   const styles = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
-  // 校验所有 --ag-viz-* 声明均为确定色值，不引用 --ag-host-accent 或 --primary
   const vizDecls = styles.match(/--ag-viz-[a-z0-9-]+\s*:\s*[^;]+;/g) || [];
   assert.ok(vizDecls.length >= 60, `styles.css 应声明深浅两套完整 --ag-viz-* 变量，实际 ${vizDecls.length}`);
   for (const decl of vizDecls) {
     assert.ok(!/--ag-host-accent|--primary/.test(decl), `图表语义变量不应依赖宿主强调色: ${decl}`);
   }
 
-  // 校验 --ctx-ck-accent-tab-* 与 .fsp-spec 已改为中性色，不再绑宿主强调色
   const tabBgMatches = styles.match(/--ctx-ck-accent-tab-bg\s*:\s*[^;]+;/g) || [];
   assert.ok(tabBgMatches.length >= 2, '应同时存在深/浅两套 --ctx-ck-accent-tab-bg');
   for (const m of tabBgMatches) {
     assert.ok(!/--ag-host-accent|--primary/.test(m), `Tab 背景色应改为中性色: ${m}`);
   }
 
-  // 模拟两次独立读取（切换宿主强调色前后），验证 JS API 返回的色板 100% 稳定
   const beforeLight = JSON.stringify(palette.getVizPalette('light'));
   const beforeDark = JSON.stringify(palette.getVizPalette('dark'));
   const afterLight = JSON.stringify(palette.getVizPalette('light'));
@@ -148,12 +142,10 @@ test('4. 浅色 dynbg-active 规则完整补齐 :host-context(...) 且无水泥�
     styles.includes(':host([data-panel-tone="light"]) #pane-ctx-session'),
     'styles.css 必须补齐 :host([data-panel-tone="light"]) #pane-ctx-session'
   );
-  // 确认 dynbg-active 下浅色卡片背景同步了 --fsp-card-bg，让 sticky th 与卡片同色并跟随宿主浅色色板
   assert.ok(
     /--fsp-card-bg:\s*color-mix\(in srgb,\s*var\(--ag-panel-card,\s*var\(--ag-host-card,\s*#FCFCFD\)\)\s*92%,\s*transparent\)/.test(styles),
     '浅色 dynbg-active 卡片应同步 --fsp-card-bg: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #FCFCFD)) 92%, transparent)'
   );
-  // 确认 dynamic-bg.js 同步更新宿主元素的 data-dynbg-active
   const dynBgSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'dynamic-bg.js'), 'utf8');
   assert.ok(
     dynBgSrc.includes("setAttribute('data-dynbg-active', 'true')")
@@ -165,14 +157,12 @@ test('4. 浅色 dynbg-active 规则完整补齐 :host-context(...) 且无水泥�
 test('5. 动效收敛：已移除 .fsp-run / drawGlowDot 发光外晕与发光 box-shadow，并支持 prefers-reduced-motion', () => {
   const styles = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
-  // 确认 .fsp-run 呼吸关键帧不再包含发光 box-shadow
   const fspPulseMatch = styles.match(/@keyframes\s+fspPulse\s*\{[\s\S]*?\}\s*\}/);
   assert.ok(fspPulseMatch, '应保留 fspPulse 关键帧');
   assert.ok(!/box-shadow/i.test(fspPulseMatch[0]), 'fspPulse 不应使用发光 box-shadow');
   const fspIdleMatch = styles.match(/@keyframes\s+fspIdleBreathe\s*\{[\s\S]*?\}\s*\}/);
   assert.ok(fspIdleMatch, '应保留 fspIdleBreathe 关键帧');
   assert.ok(!/box-shadow/i.test(fspIdleMatch[0]), 'fspIdleBreathe 不应使用发光 box-shadow');
-  // 确认 drawGlowDot 不再画两层扩散光晕
   const glowFnMatch = fspSrc.match(/const drawGlowDot = [\s\S]*?ctx\.restore\(\);\s*\};/);
   assert.ok(glowFnMatch, '应存在 drawGlowDot');
   assert.ok(!/radius \+ 1\.8/.test(glowFnMatch[0]), 'drawGlowDot 不应再绘制发光扩散外晕');
@@ -182,7 +172,6 @@ test('6. 空会话 (0 请求) 完整上下文面板：距上次请求为 "—" �
   const fspCode = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const meterCore = require(path.join(ROOT, 'lib', 'meter-core.js'));
 
-  // 最小化 DOM 模拟环境以挂载 full-session-panel.js 并渲染 0 请求空会话
   function makeEl(tag, id = '') {
     const attrs = {};
     const cls = new Set();
@@ -308,17 +297,13 @@ test('6. 空会话 (0 请求) 完整上下文面板：距上次请求为 "—" �
   const reqCard = gridEl.children.find((c) => c.id === 'fsp-card-request-cost');
   assert.ok(ovCard && tokCard && reqCard, '应渲染 overview-kpi / token-breakdown / request-cost 卡片');
 
-  // 1) overview-kpi: 估算费用不应显示 "无费率"，距上次请求应为 "—"
   assert.ok(!ovCard.innerHTML.includes('无费率'), '0 请求空会话 overview-kpi 不应显示 "无费率"');
   assert.ok(ovCard.innerHTML.includes('data-fsp-lv="idle">—</b>'), '0 请求空会话距上次请求初始必须为 "—"');
 
-  // 2) token-breakdown: 不应显示 "无费率"
   assert.ok(!tokCard.innerHTML.includes('无费率'), '0 请求空会话 token-breakdown 不应显示 "无费率"');
 
-  // 3) request-cost: 不应渲染悬空的 reqpulse 空白 canvas
   assert.ok(!reqCard.innerHTML.includes('data-fsp-v="reqpulse"'), '0 请求空会话 request-cost 不应渲染空白 canvas.fsp-strip');
 
-  // 4) 再次调用相同签名 updateData 走秒表 tick 路径，idle 节点必须保持 "—" 绝不空转读秒
   ctrl.updateData(emptyInput);
   assert.equal(idleNode.textContent, '—', '0 请求空会话秒表不应空转读秒');
   ctrl.dispose?.();

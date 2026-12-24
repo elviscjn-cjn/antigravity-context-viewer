@@ -98,7 +98,6 @@ test('2.1 回归 2: 卸载只停进程和移除自启，不改用户选择；重
   const activeAsar = await createHostAsarFixture(hostDir, '2.38.0');
   const { exec } = makeExecStub({ 'reg query': new Error('not found') });
 
-  // 1. 启用守护
   const enabled = await hostGuard.enableHostGuard({
     stateDir,
     asarPath: activeAsar,
@@ -110,7 +109,6 @@ test('2.1 回归 2: 卸载只停进程和移除自启，不改用户选择；重
   assert.equal(enabled.ok, true);
   assert.equal(loadModulesConfig({ stateDir }).modules.hostGuard.preference, 'enabled');
 
-  // 2. 卸载停止守护（不得改写用户选择为 disabled）
   const stopped = await hostGuard.stopHostGuardForUninstall({
     stateDir,
     asarPath: activeAsar,
@@ -122,7 +120,6 @@ test('2.1 回归 2: 卸载只停进程和移除自启，不改用户选择；重
   assert.equal(cfgAfterUninstall.modules.hostGuard.preference, 'enabled', '卸载不得改写用户的自动恢复选择');
   assert.equal(cfgAfterUninstall.modules.hostGuard.enabled, true, '用户选择应保持开启，仅运行态停用');
 
-  // 3. 重新安装后应按原选择自动恢复启用守护
   let respawned = 0;
   const refreshed = await hostGuard.refreshActiveTargetGuardAfterInstall({
     stateDir,
@@ -193,7 +190,6 @@ test('2.1 回归 4: 旧版本留下的不明 enabled: false 不直接改写，�
   assert.equal(ov1.enabled, false, '不明旧关闭不得直接改写为开启');
   assert.equal(ov1.legacyDisabledPromptNeeded, true, '应对旧版不明关闭展示一次性选择提示');
 
-  // 升级刷新也不得擅自强开
   let spawned = 0;
   await hostGuard.refreshActiveTargetGuardAfterInstall({
     stateDir,
@@ -204,7 +200,6 @@ test('2.1 回归 4: 旧版本留下的不明 enabled: false 不直接改写，�
   });
   assert.equal(spawned, 0);
 
-  // 用户在一次性提示中选择“保持关闭”后不再提示
   await hostGuard.disableHostGuard({ stateDir, asarPath: activeAsar, platform: 'win32', exec });
   const ov2 = hostGuard.getHostGuardOverview({ stateDir, asarPath: activeAsar, platform: 'win32', exec });
   assert.equal(ov2.enabled, false);
@@ -219,11 +214,9 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
   const activeAsar = await createHostAsarFixture(hostDir, '2.38.0');
   await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true, skipGuardRefresh: true });
 
-  // 覆写为 2.39.0 原版
   await createHostAsarFixture(hostDir, '2.39.0');
   const orig239Sha = sha256(activeAsar);
 
-  // 场景 A: 安装程序运行中 -> 绝不写入
   const tracker = hostGuard.createGuardTracker();
   let recoverCalls = 0;
   const tickInstaller = await hostGuard.evaluateGuardTick({
@@ -240,7 +233,6 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
   assert.equal(recoverCalls, 0);
   assert.equal(sha256(activeAsar), orig239Sha);
 
-  // 场景 B: 安装程序已退出，用户自开的新客户端已运行（无 --updated）-> 绝不关闭，发系统通知，等待退出后恢复
   const notifications = [];
   let closeCalls = 0;
   const daemonRes = await cli.runWatchDaemon({
@@ -273,12 +265,10 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
   assert.equal(sha256(activeAsar), orig239Sha, '客户端运行中不抢写 app.asar');
   assert.ok(notifications.length >= 1, '来不及恢复时必须发送系统通知告知用户重启后生效');
 
-  // 场景 C: 新版本锚点不兼容 -> 不写入、保留原版、发系统通知等待插件更新
   await createHostAsarFixture(hostDir, '2.99.0', { incompatible: true });
   const badSha = sha256(activeAsar);
   const incompatNotes = [];
   const incompatTracker = hostGuard.createGuardTracker();
-  // 需要两次稳定检查（含内容哈希稳定）
   await hostGuard.evaluateGuardTick({
     stateDir,
     customPath: activeAsar,
@@ -327,7 +317,6 @@ test('2.1 回归 6: 卸载还原后守护进程绝不抢写装回；守护启动
   assert.equal(tick.action, 'noop_not_installed');
   assert.equal(sha256(activeAsar), origSha, '还原后守护进程绝不可装回插件');
 
-  // 安装时若守护启动失败，错误必须显式暴露在 manifest.guardSync 中，不被空 catch 吞掉
   const { exec } = makeExecStub({ 'reg query': new Error('not found') });
   const installManifest = await install({
     path: activeAsar,

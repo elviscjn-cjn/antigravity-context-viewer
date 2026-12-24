@@ -1,21 +1,5 @@
 'use strict';
 
-/**
- * v1.0.33 外部模型 Windows/跨平台全链路原生化 + Swarm 冷启动底层直连 端到端验收测试
- *
- * 覆盖：
- * 1. modular-installer.js languageServer 按需挂载/卸载字节还原 + 默认关闭零拦截断言；
- * 2. model-icons.js 服务商+模型家族双层品牌识别 + provider-catalog.js / custom-models.js 思考强度激活与 saveQuickEffort；
- * 3. swarm-native-bridge.js 磁盘真源直读（平面 UUID / v1 / worker 反查 / 防穿越）+ LS GetSidecars 幂等注册 extensionAuthorities；
- * 4. 无头 Chromium 实拍：
- *    - 01-model-selector-provider-icons-and-effort-dark.png
- *    - 02-model-selector-provider-icons-light.png
- *    - 03-settings-external-models-center-dark.png
- *    - 04-usage-external-models-billing-isolation.png
- *    - 05-swarm-coldstart-no-swarm-empty-state-dark.png
- *    - 06-swarm-coldstart-active-swarm-direct-mount.png
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -76,16 +60,13 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
   assert.ok(injectedOnce.source.includes(modularInstaller.TAGS.CUSTOM_MODELS_LS_END), '应包含 LS 注入结束标记');
   assert.ok(injectedOnce.source.includes('resolveCustomModelsLsEndpointIfEnabled'), '应按需调用主进程安全入口');
 
-  // 幂等注入
   const injectedTwice = modularInstaller.injectCustomModelsLsHook(injectedOnce.source);
   assert.equal(injectedTwice.injected, true);
   assert.equal(injectedTwice.source, injectedOnce.source, '重复注入 languageServer.js 必须 100% 幂等');
 
-  // 卸载还原字节 100% 一致
   const restored = modularInstaller.cleanLanguageServerSource(injectedOnce.source);
   assert.equal(restored, sampleLsSource, '卸载清洗 languageServer.js 后必须与原始源码字节完全一致');
 
-  // 真实 Antigravity 2.40.0 / 2.40.1 结构（const args 位于非 async 的 new Promise((resolve, reject) => { ... }) 内）
   const real2401LsSource = [
     '"use strict";',
     'async function startLanguageServer(port, csrf, options = {}) {',
@@ -106,7 +87,6 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
   assert.equal(modularInstaller.validateSyntax(injected2401.source, 'languageServer.js'), true, '2.40.1 注入后 JS 语法必须合法');
   assert.equal(modularInstaller.cleanLanguageServerSource(injected2401.source), real2401LsSource, '2.40.1 CRLF 源码卸载清洗后必须逐字节 100% 还原');
 
-  // 默认关闭时 100% 零拦截
   const isolatedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1033-cm-disabled-'));
   const prevEnv = process.env.AG_METER_CUSTOM_MODELS_PATH;
   const prevFileEnv = process.env.AG_METER_CUSTOM_MODELS_FILE;
@@ -117,7 +97,6 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
     const epDisabled = await meterMain.resolveCustomModelsLsEndpointIfEnabled('https://daily-cloudcode-pa.googleapis.com');
     assert.equal(epDisabled, null, '外部模型未启用时必须返回 null，零拦截零修改 LS 参数');
 
-    // 服务商 + 模型家族双层品牌识别
     assert.equal(modelIcons.resolveModelBrand({ id: 'deepseek-chat', label: 'DeepSeek V4.1 (High)' }), 'deepseek');
     assert.equal(modelIcons.resolveModelBrand({ id: 'openrouter/anthropic/claude-opus-4-6' }), 'claude');
     assert.equal(modelIcons.resolveModelBrand({ id: 'gpt-5.4-codex' }), 'openai');
@@ -129,13 +108,11 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
     assert.equal(modelIcons.stripThinkingEffortSuffix('DeepSeek R1 (High)'), 'DeepSeek R1');
     assert.ok(modelIcons.getBrandSvgDataUri('deepseek', 'dark').startsWith('data:image/svg+xml;charset=utf-8,'));
 
-    // 思考强度自动默认多档激活
     const dsDerived = providerCatalog.derive('deepseek-v4.1-flash');
     assert.ok(dsDerived.model.levels.length >= 2, 'DeepSeek 模型应默认激活多档思考强度');
     const claudeDerived = providerCatalog.derive('claude-opus-4-6');
     assert.ok(claudeDerived.model.levels.length >= 3, 'Claude Opus 4.6 应默认激活多档思考强度');
 
-    // createModels().rewrite() 注入 iconDetails 且 saveConfig / saveQuickEffort 持久化
     const cfgPayload = {
       enabled: true,
       providers: [
@@ -185,7 +162,6 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
     assert.equal(quickRes.providers[0].models[0].effort, 'high', 'saveQuickEffort 应返回并持久化更新后的思考强度');
     assert.equal(customModels.panelConfig(customModels.readConfig()).providers[0].models[0].effort, 'high', '单槽内联切换的思考强度应写入配置');
 
-    // DeepSeek 2026-12-14 最新模型 DeepSeek-V4.1-Flash-1214 预设、分类池与响应真实型号升级验证
     const meterCore = require('../lib/meter-core');
     const modelPricing = require('../lib/model-pricing');
     const customGen = require('../lib/custom-generation');
@@ -212,7 +188,6 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
     assert.equal(upgradedHit.label, 'DeepSeek V4.1 Flash 1214', '上游返回 deepseek-v4.1-flash-1214 时应展示真实快照标签');
     assert.ok(upgradedHit.pricing && upgradedHit.pricing.input === 0.15, 'deepseek-v4.1-flash-1214 应匹配官方定价');
 
-    // 验证 custom-generation.js 从上游 SSE 流提取 e.model 并回填 response.modelVersion + onMeta
     let capturedMeta = null;
     const mockDsServer = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'close' });
@@ -279,12 +254,10 @@ test('v1.0.33 单元：swarm-native-bridge 磁盘真源直读与 LS GetSidecars 
     const convV1Swarm = '33333333-3333-4333-8333-333333333333';
     const convWorker = '44444444-4444-4444-8444-444444444444';
 
-    // 1. 无 Swarm 会话目录（仅普通 brain 目录，无 .system_generated/swarm）
     fs.mkdirSync(path.join(tmpAppData, 'brain', convNoSwarm), { recursive: true });
     const emptyDisk = swarmBridge.inspectConversationSwarmDiskState({ conversationId: convNoSwarm, force: true });
     assert.equal(emptyDisk.hasSwarm, false, '无 Swarm 会话应返回 hasSwarm=false');
 
-    // 2. 平面 UUID Swarm 目录
     const flatSwarmDir = path.join(tmpAppData, 'brain', convFlatSwarm, '.system_generated', 'swarm');
     fs.mkdirSync(flatSwarmDir, { recursive: true });
     fs.writeFileSync(path.join(flatSwarmDir, 'swarm.json'), JSON.stringify({ title: 'Flat Swarm Squad' }));
@@ -299,12 +272,10 @@ test('v1.0.33 单元：swarm-native-bridge 磁盘真源直读与 LS GetSidecars 
     assert.equal(flatDisk.boardSummary.title, 'Flat Swarm Squad');
     assert.equal(flatDisk.boardSummary.memberCount, 2);
 
-    // 3. Worker 子会话反查归属 Swarm
     const workerDisk = swarmBridge.inspectConversationSwarmDiskState({ conversationId: convWorker, force: true });
     assert.equal(workerDisk.hasSwarm, true, 'Worker 会话应能反查到所属 Swarm');
     assert.equal(workerDisk.swarmId, convFlatSwarm);
 
-    // 4. v1/<realm>/<actor>/<convId> 层级 Swarm
     const v1SwarmDir = path.join(tmpAppData, 'brain', 'v1', 'default', 'user-a', convV1Swarm, '.system_generated', 'swarm');
     fs.mkdirSync(v1SwarmDir, { recursive: true });
     fs.writeFileSync(path.join(v1SwarmDir, 'swarm.json'), JSON.stringify({ title: 'V1 Nested Swarm' }));
@@ -312,11 +283,9 @@ test('v1.0.33 单元：swarm-native-bridge 磁盘真源直读与 LS GetSidecars 
     assert.equal(v1Disk.hasSwarm, true, 'v1 多级目录 Swarm 应命中磁盘真源');
     assert.equal(v1Disk.boardSummary.title, 'V1 Nested Swarm');
 
-    // 5. 路径穿越拦截
     const traversalDisk = swarmBridge.inspectConversationSwarmDiskState({ conversationId: '../../etc/passwd', force: true });
     assert.equal(traversalDisk.hasSwarm, false, '非法 conversationId 必须被安全拒绝');
 
-    // 6. 模拟 LS GetSidecars + customScheme.extensionAuthorities 幂等注册
     mockLsServer = http.createServer((req, res) => {
       if (req.url && req.url.includes('GetSidecars')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -351,7 +320,6 @@ test('v1.0.33 单元：swarm-native-bridge 磁盘真源直读与 LS GetSidecars 
     assert.equal(fakeAuthorities.get(reg1.authority), 'http://127.0.0.1:49152/');
     assert.ok(String(reg1.pluginUrl || '').startsWith('plugin://'), '应返回原生 plugin:// 路由地址');
 
-    // 二次幂等调用不覆盖已有扩展也不抛错
     const reg2 = await swarmBridge.discoverAndRegisterNativeSwarmSidecar({
       lsPort,
       lsCsrfToken: 'csrf-demo',
@@ -360,7 +328,6 @@ test('v1.0.33 单元：swarm-native-bridge 磁盘真源直读与 LS GetSidecars 
     assert.equal(reg2.sidecarFound, true);
     assert.equal(fakeAuthorities.size, 2);
 
-    // 7. 验证真实 2.40.x per-sidecar gateway UI token 查询串（?token=...）在 pluginUrl 中无损保留，而 extensionAuthorities 保持纯净 origin
     const tokenLsServer = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -697,7 +664,6 @@ test('v1.0.33 Chromium 实拍 01 & 02：模型选择器全位置品牌图标、�
 
     await capturePng(cdp, shotDir, '01-model-selector-provider-icons-and-effort-dark.png');
 
-    // 切换浅色主题重拍对比度验证
     await cdp.evaluate(`(() => {
       document.documentElement.setAttribute('data-theme', 'light');
       document.documentElement.classList.remove('dark');
@@ -1020,7 +986,6 @@ test('v1.0.33 Chromium 实拍 03 & 04：主设置页零双滚动条外部模型�
     await verifyMod.seedRichSessionForStage4(cdp);
     await sleep(450);
 
-    // 1. 打开宿主设置弹窗或模型设置页并渲染 #ext-models-center
     await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       if (api && typeof api.openExternalModelsCenter === 'function') {
@@ -1080,7 +1045,6 @@ test('v1.0.33 Chromium 实拍 03 & 04：主设置页零双滚动条外部模型�
 
     await capturePng(cdp, shotDir, '03-settings-external-models-center-dark.png');
 
-    // 2. 打开个人用量主页并切到「外部模型」独立分类 + 费用/模型统计子页
     await cdp.evaluate(`(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       const modal = document.querySelector('[data-testid="settings-modal"], [role="dialog"]');
@@ -1150,7 +1114,6 @@ test('v1.0.33 Chromium 实拍 05 & 06：Swarm 冷启动零预点底层直连（�
   const verifyMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'verify-rework-v3.mjs')).href);
   const { dir: shotDir, cleanup } = resolveShotDir();
 
-  // 本地模拟官方 Swarm Sidecar 看板页面（深色主题响应式）
   const swarmBoardServer = http.createServer((req, res) => {
     const urlObj = new URL(req.url, 'http://127.0.0.1');
     const conv = urlObj.searchParams.get('conv') || 'unknown';
@@ -1266,7 +1229,6 @@ test('v1.0.33 Chromium 实拍 05 & 06：Swarm 冷启动零预点底层直连（�
   const activeBoardUrl = `http://127.0.0.1:${boardPort}/swarm-board?conv=${ACTIVE_CONV_UUID}`;
 
   const baseHtml = verifyMod.createAntigravityHostFixtureHtml({ width: 1440, height: 920 });
-  // 关键：DOM 中严禁存在任何 sidecar-iframe-slot，真实模拟冷启动未点击右侧官方 Swarm 插件！
   const coldStartPatch = `
   <style>
     html[data-theme="dark"], html.dark {
@@ -1359,11 +1321,9 @@ test('v1.0.33 Chromium 实拍 05 & 06：Swarm 冷启动零预点底层直连（�
     await verifyMod.seedRichSessionForStage4(cdp);
     await sleep(350);
 
-    // 确认冷启动时 DOM 里完全没有官方侧边栏的 sidecar-iframe-slot
     const slotCount = await cdp.evaluate(`document.querySelectorAll('[data-testid="sidecar-iframe-slot"]').length`);
     assert.equal(slotCount, 0, '冷启动测试前提：DOM 中必须不存在任何 sidecar-iframe-slot');
 
-    // Step 1: 无 Swarm 会话冷启动，直接点击顶部 Swarm 按钮
     const t0 = Date.now();
     await cdp.evaluate(`(() => {
       const btn = document.querySelector('[data-om-session-tabs] [data-om-tab="collab"]');
@@ -1397,7 +1357,6 @@ test('v1.0.33 Chromium 实拍 05 & 06：Swarm 冷启动零预点底层直连（�
 
     await capturePng(cdp, shotDir, '05-swarm-coldstart-no-swarm-empty-state-dark.png');
 
-    // Step 2: 停留在 Swarm 页签点击左侧「有 Swarm」会话，无需点击官方插件，直接挂载显示编队看板
     await cdp.evaluate(`(async () => {
       window.__ACTIVE_CONV_ID__ = '${ACTIVE_CONV_UUID}';
       for (const el of document.querySelectorAll('.left-nav-item[data-session-id]')) {
@@ -1461,7 +1420,6 @@ test('v1.0.33 Chromium 实拍 05 & 06：Swarm 冷启动零预点底层直连（�
 
     await capturePng(cdp, shotDir, '06-swarm-coldstart-active-swarm-direct-mount.png');
 
-    // Step 3: 停留在 Swarm 页签切回「无 Swarm」会话，验证实时卸除旧看板并恢复官方空状态
     await cdp.evaluate(`(async () => {
       window.__ACTIVE_CONV_ID__ = '${EMPTY_CONV_UUID}';
       for (const el of document.querySelectorAll('.left-nav-item[data-session-id]')) {

@@ -12,7 +12,6 @@ const accountsMod = require('../lib/meter-accounts');
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 test('企业与团队订阅识别：standard-tier / Team Standard 绝不误判为 Free，完整支持 Team Premium / Gemini Enterprise / PAYG', () => {
-  // 1. meter-accounts.js normalizeSubscriptionTierInfo
   const normStd = accountsMod.normalizeSubscriptionTierInfo('standard-tier');
   assert.equal(normStd.tierCode, 'TEAM_STANDARD');
   assert.equal(normStd.tierName, 'Team Standard');
@@ -33,11 +32,9 @@ test('企业与团队订阅识别：standard-tier / Team Standard 绝不误判�
   assert.equal(normPayg.tierCode, 'PAYG');
   assert.equal(normPayg.tierName, 'Workspace Pay-As-You-Go');
 
-  // Starter Quota 仍正确归为 Free
   const normStarter = accountsMod.normalizeSubscriptionTierInfo('Antigravity Starter Quota');
   assert.equal(normStarter.tierCode, 'FREE');
 
-  // 2. resolveAccountSubscriptionTier 锁定官方企业档位
   const resolvedTeamPrem = accountsMod.resolveAccountSubscriptionTier({
     email: 'lead@company.com',
     tierId: 'teams_tier_premium',
@@ -48,7 +45,6 @@ test('企业与团队订阅识别：standard-tier / Team Standard 绝不误判�
   assert.equal(resolvedTeamPrem.multiplier, 5);
   assert.equal(resolvedTeamPrem.tierLockedByOfficial, true);
 
-  // 3. meter-core.js parseUserPlanStatus 与 resolveEffectivePlanStatus
   const parsedStd = core.parseUserPlanStatus({
     userStatus: {
       email: 'dev@corp.example.com',
@@ -106,7 +102,6 @@ test('企业模型权限与多样化配额字段解析：allowedTiers 放行企�
   assert.equal(availCarbon.noPermission, false);
   assert.equal(availCarbon.unavailable, false);
 
-  // parseQuotaFraction 支持企业常见的 remainingPercentage / usedFraction / usedAmount+limit / availableCredits+totalCredits
   assert.equal(core.parseQuotaFraction({ remainingPercentage: '62.5' }).fraction, 0.625);
   assert.equal(core.parseQuotaFraction({ usedFraction: 0.25 }).fraction, 0.75);
   assert.equal(core.parseQuotaFraction({ usedAmount: '3000', limit: '10000' }).fraction, 0.7);
@@ -129,7 +124,6 @@ test('企业共享池无个人 5H/7D remainingFraction 时：快照状态为 fre
       }
     }
   };
-  // 官方 Workspace Team Plans 返回信息性 Gemini Teams Quota 分组且无个人 5h/weekly remainingFraction
   const quotaSummaryRes = {
     groups: [
       {
@@ -164,7 +158,6 @@ test('企业共享池无个人 5H/7D remainingFraction 时：快照状态为 fre
   assert.equal(p3Pool.isEnterpriseShared, true);
   assert.equal(p3Pool.quotaModel, 'payg_usage', 'Team 套餐下的第三方模型按官方规则归为组织 PAYG 计费池');
 
-  // 接入本机 7D 真实账本核算 Token 与 API 等效美元费用
   const applied = core.applyQuotaTokenEstimates(snap, {
     accountScopeKey: 'member@company.com',
     nowMs,
@@ -203,7 +196,6 @@ test('企业共享池无个人 5H/7D remainingFraction 时：快照状态为 fre
   assert.equal(est3p.cycleTokensUsed, 500000);
   assert.ok(est3p.cycleCostUsd > 0, '应计算出第三方按量池本机 7D API 消耗金额');
 
-  // estimateQuotaCapacityFromLedgerSamples 企业账本模式校验
   const capRes = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: 'member@company.com',
     poolKey: 'shared_gemini_main',
@@ -285,7 +277,6 @@ test('前端套餐视觉徽标与账号管理页 buildAccountQuotaBarsSpec 完�
   assert.equal(entMeta.badgeLabel, 'ENTERPRISE');
   assert.equal(entMeta.isPaid, true);
 
-  // 加载 context-settings-ui 验证企业账号不会返回空 bars（不会误显示“暂未同步配额快照”）
   const settingsHelper = vm.runInNewContext(`${settingsUiSrc}\n;({ buildAccountQuotaBarsSpec });`, {
     globalThis: { __AGContextMeterCore: core },
     t: (k) => k,

@@ -323,7 +323,6 @@ test('1. 配置归一化、meter-collector 往返持久化与 localStorage 不�
   assert.equal(normalized.predictCustomApiKey, 'sk-secret-predict-key-999');
   assert.equal(normalized.predictStrictIsolation, false);
 
-  // 非法 predictBackend 回退 host_account，predictStrictIsolation 默认 true
   const fallback = fxMod.normalizeTypingPredictionFxConfig({
     predictBackend: 'evil_backend',
     predictStrictIsolation: 'nope'
@@ -331,18 +330,15 @@ test('1. 配置归一化、meter-collector 往返持久化与 localStorage 不�
   assert.equal(fallback.predictBackend, 'host_account');
   assert.equal(fallback.predictStrictIsolation, true);
 
-  // stripTypingPredictionFxSecrets 严格剥离明文 API Key，确保 localStorage / BroadcastChannel 绝不泄露
   const stripped = fxMod.stripTypingPredictionFxSecrets(normalized);
   assert.equal(Object.prototype.hasOwnProperty.call(stripped, 'predictCustomApiKey'), false);
   assert.equal(JSON.stringify(stripped).includes('sk-secret-predict-key-999'), false);
   assert.equal(stripped.predictCustomBaseUrl, 'http://127.0.0.1:11434/v1');
 
-  // 验证 main.js 持久化源码已通过 stripTypingPredictionFxSecretsForLocal 剥离 localStorage 与 BroadcastChannel
   const mainSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /localStorage\.setItem\(TYPING_PREDICTION_FX_LOCAL_KEY,\s*JSON\.stringify\(stripTypingPredictionFxSecretsForLocal\(/);
   assert.match(mainSrc, /typingPredictionFxChannel\?\.postMessage\?\.\(\{\s*type:\s*'typingPredictionFxUpdate',\s*config:\s*safeLocalCopy\s*\}\)/);
 
-  // meter-collector.js savePluginSettings / getPluginSettings 往返持久化
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-predict-backend-'));
   try {
     const settingsPath = path.join(tmpDir, 'settings.json');
@@ -411,20 +407,17 @@ test('2. local_only 模式：前端第 1 层本地补全正常弹窗并可 Tab �
   });
   ctrl.start();
 
-  // 1) 空框聚焦：不设 AI 防抖定时器，AI 请求严格为 0
   textarea.value = '';
   textarea.dispatchEvent({ type: 'focusin' });
   for (const fn of Array.from(timers.values())) fn();
   timers.clear();
   assert.equal(aiCallCount, 0, 'local_only 空框聚焦不得触发 AI 请求');
 
-  // 2) 轮次完成通知：直接短路，AI 请求严格为 0
   const turnRes = await ctrl.notifyTurnCompleted({ editorEl: textarea });
   assert.equal(turnRes.skipped, true);
   assert.equal(turnRes.reason, 'local_only_mode');
   assert.equal(aiCallCount, 0);
 
-  // 3) 输入匹配第 1 层本地常用短语前缀 -> 瞬时弹出幽灵字，停顿超过防抖后 AI 请求仍为 0，按 Tab 无损采纳
   textarea.value = '请帮我检查';
   textarea.selectionStart = textarea.value.length;
   textarea.selectionEnd = textarea.value.length;
@@ -452,7 +445,6 @@ test('2. local_only 模式：前端第 1 层本地补全正常弹窗并可 Tab �
 
   ctrl.dispose();
 
-  // 4) 后端 predictNextPromptAsync 在 local_only 下严格 0 请求短路（含 inline 与 enhanced）
   let backendFetchCount = 0;
   const backendInline = await nextPrompt.predictNextPromptAsync(
     { mode: 'inline', draftPrefix: '帮我检查' },
@@ -489,7 +481,7 @@ test('2. local_only 模式：前端第 1 层本地补全正常弹窗并可 Tab �
 
 test('3. external_models 模式：未开全局替换也可调用，支持 auto 优选轻量模型与显式指定模型（inline + enhanced）', async () => {
   const customModelsConfig = {
-    enabled: false, // 全局槽位替换关闭，但已录入有效服务商
+    enabled: false,
     providers: [
       {
         id: 'ds-official',
@@ -517,7 +509,6 @@ test('3. external_models 模式：未开全局替换也可调用，支持 auto �
     ]
   };
 
-  // A) auto 模式下自动优选 deepseek-chat（100 分）而非 deepseek-reasoner（10 分），inline 续写走外部端点
   const calls = [];
   const mockFetch = async (url, init) => {
     const parsedBody = JSON.parse(init.body);
@@ -566,7 +557,6 @@ test('3. external_models 模式：未开全局替换也可调用，支持 auto �
   assert.equal(calls[0].headers.Authorization, 'Bearer sk-ds-test-key');
   assert.equal(calls[0].body.max_tokens, 64);
 
-  // B) 显式指定 anthropic-main::claude-3-5-haiku-latest，enhanced 空框预测走 Claude /messages 协议
   const enhancedRes = await nextPrompt.predictNextPromptAsync(
     {
       cascadeId: 'sess-ext-01',
@@ -597,7 +587,6 @@ test('3. external_models 模式：未开全局替换也可调用，支持 auto �
 });
 
 test('4. custom_endpoint 模式：本地免 Key Ollama 直连免代理拦截 + 远程 https 带 Bearer Key', async () => {
-  // 场景 A：仅填 http://127.0.0.1:11434（无 /v1、无 apiKey），同时故意配置一个坏代理地址，验证本地回环直连不受阻断
   const ollamaCalls = [];
   const ollamaFetch = async (url, init) => {
     ollamaCalls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
@@ -631,7 +620,6 @@ test('4. custom_endpoint 模式：本地免 Key Ollama 直连免代理拦截 + �
   assert.equal(ollamaCalls[0].url, 'http://127.0.0.1:11434/v1/chat/completions');
   assert.equal(Object.prototype.hasOwnProperty.call(ollamaCalls[0].headers, 'Authorization'), false, '无 apiKey 时不携带 Authorization 头');
 
-  // 场景 B：带 /v1 后缀 http://127.0.0.1:11434/v1 自动拼为 /v1/chat/completions
   const candB = nextPrompt.resolveCustomEndpointCandidate({
     predictCustomBaseUrl: 'http://127.0.0.1:11434/v1/',
     predictCustomModel: 'qwen2.5-coder:1.5b',
@@ -640,7 +628,6 @@ test('4. custom_endpoint 模式：本地免 Key Ollama 直连免代理拦截 + �
   assert.equal(candB.ok, true);
   assert.equal(candB.candidate.url, 'http://127.0.0.1:11434/v1/chat/completions');
 
-  // 场景 C：远程 https:// OpenAI 兼容端点正确携带 Authorization: Bearer
   const remoteCalls = [];
   const resC = await nextPrompt.predictNextPromptAsync(
     { mode: 'inline', draftPrefix: 'check build' },
@@ -676,7 +663,6 @@ test('5. 严格主账号隔离物理断言：外部 500/超时/未配置绝不�
     { role: 'assistant', text: '已经完成修改，准备执行验证。' }
   ];
 
-  // A) custom_endpoint 返回 HTTP 500 + strictIsolation=true -> 绝不调用 CloudCode 或 GetModelResponse
   let cloudOrHostCalls = 0;
   let connectCalls = 0;
   const fail500Res = await nextPrompt.predictNextPromptAsync(
@@ -708,7 +694,6 @@ test('5. 严格主账号隔离物理断言：外部 500/超时/未配置绝不�
   assert.equal(cloudOrHostCalls, 0, '严格隔离下绝不可触碰 CloudCode');
   assert.equal(connectCalls, 0, '严格隔离下绝不可回退调用宿主 GetModelResponse');
 
-  // B) external_models 请求超时 + strictIsolation=true -> 严格隔离静默弃权
   const timeoutRes = await nextPrompt.predictNextPromptAsync(
     { mode: 'inline', draftPrefix: '帮我检查' },
     {
@@ -746,7 +731,6 @@ test('5. 严格主账号隔离物理断言：外部 500/超时/未配置绝不�
   assert.equal(timeoutRes.reason, 'external_timeout');
   assert.equal(connectCalls, 0);
 
-  // C) custom_endpoint 未配置 + strictIsolation=true -> requestCount=0 且不触碰主账号
   const uncfgRes = await nextPrompt.predictNextPromptAsync(
     { turns: baseTurns },
     {
@@ -770,7 +754,6 @@ test('5. 严格主账号隔离物理断言：外部 500/超时/未配置绝不�
   assert.equal(uncfgRes.requestCount, 0);
   assert.equal(connectCalls, 0);
 
-  // D) 显式关闭 predictStrictIsolation=false 时允许受控回退到主账号链路
   const fallbackRes = await nextPrompt.predictNextPromptAsync(
     { turns: baseTurns },
     {
@@ -794,12 +777,10 @@ test('5. 严格主账号隔离物理断言：外部 500/超时/未配置绝不�
 });
 
 test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配置与 Google 风险弹窗智能免打扰', () => {
-  // 1) 样式字体红线检查：严禁 font-weight >= 600 或硬编码 SF Pro Rounded
   const css = fxMod.buildTypingPredictionSettingsCss();
   assert.equal(/font-weight\s*:\s*(?:[6-9]\d\d|bold)\b/i.test(css), false, '设置页 CSS 严禁 font-weight >= 600');
   assert.equal(/SF Pro Rounded/i.test(css), false, '设置页 CSS 严禁硬编码 SF Pro Rounded');
 
-  // 2) 设置页条件行 DOM 渲染与切换
   const doc = createMiniDoc();
   const sec = doc.createElement('div');
   sec.id = 'ag-ns-sec-typing-fx';
@@ -847,7 +828,7 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
   panel.appendChild(rowStrict);
 
   let cfg = fxMod.normalizeTypingPredictionFxConfig({
-    enabled: false, // 故意关闭光束，仅开智能续写预测
+    enabled: false,
     predictEnabled: true,
     predictBackend: 'host_account'
   });
@@ -861,14 +842,12 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
     }
   });
 
-  // host_account：后端面板可见（即使 enabled=false），三个条件行全部隐藏
   fxMod.renderTypingPredictionSettings(doc, cfg);
   assert.equal(panel.hidden, false, 'predictEnabled=true 且 enabled=false 时推理后端区块必须可见');
   assert.equal(rowExt.hidden, true);
   assert.equal(rowCustom.hidden, true);
   assert.equal(rowStrict.hidden, true);
 
-  // 切换到 external_models：显示指定模型行 + 严格隔离行，隐藏自定义端点行
   selBackend.value = 'external_models';
   selBackend.dispatchEvent({ type: 'change' });
   assert.equal(rowExt.hidden, false);
@@ -876,33 +855,28 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
   assert.equal(rowStrict.hidden, false);
   assert.equal(selExtModel.children.length, 2, '应加载 auto 与外部模型选项');
 
-  // 切换到 custom_endpoint：显示自定义端点行 + 严格隔离行，隐藏指定模型行
   selBackend.value = 'custom_endpoint';
   selBackend.dispatchEvent({ type: 'change' });
   assert.equal(rowExt.hidden, true);
   assert.equal(rowCustom.hidden, false);
   assert.equal(rowStrict.hidden, false);
 
-  // 切换到 local_only：隐藏全部外部条件行
   selBackend.value = 'local_only';
   selBackend.dispatchEvent({ type: 'change' });
   assert.equal(rowExt.hidden, true);
   assert.equal(rowCustom.hidden, true);
   assert.equal(rowStrict.hidden, true);
 
-  // 关闭 predictEnabled：整个推理后端面板自动收起
   cfg = fxMod.normalizeTypingPredictionFxConfig({ ...cfg, predictEnabled: false });
   fxMod.renderTypingPredictionSettings(doc, cfg);
   assert.equal(panel.hidden, true);
 
-  // 3) doesPredictionTouchGoogleDirectApi 与设置页 nextPromptEnabled 风险弹窗智能免打扰
   assert.equal(settingsUiMod.doesPredictionTouchGoogleDirectApi({ typingPredictionFx: { predictBackend: 'host_account', predictStrictIsolation: true } }), true);
   assert.equal(settingsUiMod.doesPredictionTouchGoogleDirectApi({ typingPredictionFx: { predictBackend: 'local_only', predictStrictIsolation: true } }), false);
   assert.equal(settingsUiMod.doesPredictionTouchGoogleDirectApi({ typingPredictionFx: { predictBackend: 'external_models', predictStrictIsolation: true } }), false);
   assert.equal(settingsUiMod.doesPredictionTouchGoogleDirectApi({ typingPredictionFx: { predictBackend: 'custom_endpoint', predictStrictIsolation: true } }), false);
   assert.equal(settingsUiMod.doesPredictionTouchGoogleDirectApi({ typingPredictionFx: { predictBackend: 'custom_endpoint', predictStrictIsolation: false } }), true);
 
-  // 验证真实点击 nextPromptEnabled 开关在严格隔离外部后端下直接放行不弹 ag-ns-direct-query-confirm
   const nsDoc = createMiniDoc();
   const root = nsDoc.createElement('div');
   root.id = 'ag-ns-root';
@@ -924,7 +898,6 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
     onChange: (key, val) => emitted.push({ key, val })
   });
 
-  // 场景 1：local_only 且 directBackupAccountQuotaQueryEnabled=false -> 不弹风险确认框，直接开启
   settingsUiMod.renderContextSettingsUI(nsDoc, {
     settings: {
       nextPromptEnabled: false,
@@ -936,7 +909,6 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
   assert.equal(dqModal.hidden, true, 'local_only 下开启 nextPromptEnabled 不得弹 Google 风险弹窗');
   assert.deepEqual(emitted.at(-1), { key: 'nextPromptEnabled', val: true });
 
-  // 场景 2：custom_endpoint + 严格隔离，开启后同步渲染状态保持 is-on
   settingsUiMod.renderContextSettingsUI(nsDoc, {
     settings: {
       nextPromptEnabled: true,
@@ -946,7 +918,6 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
   });
   assert.equal(swNextPrompt.getAttribute('aria-checked'), 'true', '严格隔离外部后端下即使未开直连授权，nextPromptEnabled 也应保持开启态');
 
-  // 场景 3：切回 host_account 且未开直连授权 -> 必须拦截弹出 Google 风险确认框
   settingsUiMod.renderContextSettingsUI(nsDoc, {
     settings: {
       nextPromptEnabled: false,
@@ -1006,7 +977,6 @@ function mountHtmlIntoMiniDoc(html) {
 }
 
 test('7. 设置页预测推理后端下拉框与输入框完全统一接入药丸浮层下拉体系（含动态加载、行级层级抬升与 CSS 红线）', () => {
-  // 1) CSS 红线断言：严禁 .ag-tfx-select 使用 appearance: auto，严禁任何 :has( 选择器，严禁 .ag-tfx-input 使用 2px 粗紫框
   const tfxCss = fxMod.buildTypingPredictionSettingsCss();
   const nsCss = settingsUiMod.buildNativeSettingsPageCss();
   assert.equal(/\.ag-tfx-select\s*\{[^}]*appearance\s*:\s*auto/i.test(tfxCss), false, '.ag-tfx-select 严禁保留 appearance: auto');
@@ -1015,7 +985,6 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
   assert.equal(/\.ag-tfx-input:focus-visible\s*\{[^}]*outline\s*:\s*2px/i.test(tfxCss), false, '.ag-tfx-input 严禁 2px 粗紫框');
   assert.match(nsCss, /\.ag-ns-row\.is-dropdown-open\s*\{[^}]*z-index\s*:\s*30/, 'context-settings-ui CSS 必须包含 .ag-ns-row.is-dropdown-open 层级抬升规则');
 
-  // 2) 将完整设置页 HTML 挂载并初始化、渲染
   const doc = mountHtmlIntoMiniDoc(settingsUiMod.buildNativeSettingsPageHtml());
   const emittedChanges = [];
   let state = {
@@ -1050,7 +1019,6 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
 
   settingsUiMod.renderContextSettingsUI(doc, { settings: state });
 
-  // 3) 断言两个预测 <select> 均已增强为 .is-enhanced，紧邻生成 .ag-ns-dd-wrap、药丸触发按钮与自定义浮层菜单
   const selBackend = doc.getElementById('ag-tfx-sel-predictBackend');
   const selExtModel = doc.getElementById('ag-tfx-sel-predictExternalModel');
   assert.ok(selBackend && selBackend.classList.contains('is-enhanced'), '#ag-tfx-sel-predictBackend 必须被增强为 .is-enhanced');
@@ -1068,13 +1036,11 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
   assert.ok(trigBackend && trigBackend.classList.contains('ag-ns-dd-trigger'), '必须生成 #ag-tfx-sel-predictBackend-trigger.ag-ns-dd-trigger');
   assert.ok(menuBackend && menuBackend.classList.contains('ag-ns-dd-menu'), '必须生成 #ag-tfx-sel-predictBackend-menu.ag-ns-dd-menu');
 
-  // 3 个自定义端点输入框统一具备 .ag-ns-input 与 .ag-tfx-input
   for (const inpId of ['ag-tfx-inp-predictCustomBaseUrl', 'ag-tfx-inp-predictCustomModel', 'ag-tfx-inp-predictCustomApiKey']) {
     const inpEl = doc.getElementById(inpId);
     assert.ok(inpEl && inpEl.classList.contains('ag-ns-input') && inpEl.classList.contains('ag-tfx-input'), `${inpId} 必须统一具备 ag-ns-input ag-tfx-input`);
   }
 
-  // 4) 点击触发按钮展开浮层，检查 4 个选项及父行 .is-dropdown-open 抬升
   const rowBackend = doc.getElementById('ag-tfx-row-predict-backend');
   trigBackend.dispatchEvent({ type: 'click' });
   assert.equal(wrapBackend.classList.contains('is-open'), true, '点击触发按钮应展开浮层');
@@ -1082,7 +1048,6 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
   const backendItems = menuBackend.querySelectorAll('.ag-ns-dd-item');
   assert.equal(backendItems.length, 4, '预测推理后端下拉浮层应包含 4 个 .ag-ns-dd-item 选项');
 
-  // 5) 点击 external_models 选项 -> 关闭浮层、移除行抬升、更新触发按钮文字并仅触发 typingPredictionFxPatch（不误派发空 key）
   const extItem = backendItems.find((it) => it.getAttribute('data-value') === 'external_models');
   assert.ok(extItem, '必须存在 external_models 选项');
   extItem.dispatchEvent({ type: 'click' });
@@ -1096,7 +1061,6 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
     val: { predictBackend: 'external_models' }
   });
 
-  // 6) 动态加载 externalModelsList 后，#ag-tfx-sel-predictExternalModel-trigger 显示友好标签且展开菜单列出对应 .ag-ns-dd-item
   extModelsList = [
     { value: 'ds-official::deepseek-chat', label: 'DeepSeek · DeepSeek Chat' },
     { value: 'anthropic-main::claude-3-5-haiku', label: 'Claude · Claude Haiku' }
@@ -1126,7 +1090,6 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
     ['auto', 'ds-official::deepseek-chat', 'anthropic-main::claude-3-5-haiku']
   );
 
-  // 7) 账号页 #ag-ns-sel-webhookProvider 也应被自动增强，且切换时触发自身脏态而不误派发顶层 onChange
   const acDoc = mountHtmlIntoMiniDoc(settingsUiMod.buildHostAccountsPageHtml());
   const acChanges = [];
   settingsUiMod.initHostAccountsPage(acDoc, {

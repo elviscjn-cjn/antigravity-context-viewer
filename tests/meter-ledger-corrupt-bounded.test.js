@@ -1,5 +1,4 @@
 'use strict';
-// #154：账本主备双损坏时反复轮询不得无限写盘；好备份可恢复；写入门禁保持。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

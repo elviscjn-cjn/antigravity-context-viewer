@@ -64,7 +64,6 @@
   const HEADER_ONLY_RE = /^(?:(?:next|suggested|recommended|predicted|inline)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up|step|continuation)|follow[- ]?up|suggestion|continuation|prompt|下一步(?:建议|提问)?|建议|推荐提问|续写|追问)\s*[:：]?\s*$/i;
   const BULLET_PREFIX_RE = /^(?:[-*+>\u2022]|\d+[.)、])\s+/;
   const META_OR_REFUSAL_RE = /^(?:i\s+(?:cannot|can't|am\s+unable|don't\s+have)|as\s+an\s+ai|sorry,?\s+i\b|here\s+(?:is|are)\s+(?:a|the|one|some)\b|no_suggestion|no\s+(?:suggestion|follow[- ]?up|continuation)|none|n\/a|null|undefined|抱歉|对不起|作为\s*AI|无法(?:预测|生成|提供|续写)|没有(?:建议|合适)|暂无建议|以下是|无建议|留空)/i;
-  // 助手口吻角色越界拦截：防止预测结果以 AI 助手视角解释、安慰、道歉或回答用户问题
   const ASSISTANT_PERSONA_LEAK_RE = /^(?:其实你在|其实当时|其实这(?:是|个)|我已经(?:帮你|为你|把|将)|我已(?:帮你|为你|把|将|完成|修复|处理|更新)|不用担心|别担心|放心吧|抱歉[，,\s]*我|对不起[，,\s]*我|作为\s*(?:AI|助手|语言模型)|根据你(?:提供|刚才)的|I(?:'ve| have) already\b|Here(?:'s| is) (?:why|what|how) I\b|Don't worry,\s*I\b|Sorry,\s*I\b|As an AI\b)/i;
   const PURE_PUNCT_RE = /^[\s.,;:!?'"`~@#$%^&*()_+\-=[\]{}|\\/<>，。；：！？、“”‘’「」『』（）【】《》—…·]+$/;
 
@@ -78,9 +77,6 @@
     ['\u300e', '\u300f']
   ]);
 
-  /**
-   * 精选常用中英文开发提示词短语库（<5ms 第 1 层本地瞬时前缀补全兜底）
-   */
   const BUILTIN_DEV_PHRASES_ZH = Object.freeze([
     '请帮我检查当前改动并运行单元测试验证',
     '请帮我排查这个报错的根因并给出修复方案',
@@ -115,9 +111,6 @@
     'Check light and dark theme contrast and layout alignment'
   ]);
 
-  /* ------------------------------------------------------------------------
-     1. 上下文摘要抽取（参考 agy-powertools/lib/intent-predictor.mjs, MIT）
-     ------------------------------------------------------------------------ */
   function stripCodeAndToolNoise(raw) {
     if (typeof raw !== 'string') return '';
     let text = raw.replace(/\r\n/g, '\n');
@@ -245,9 +238,6 @@
     return formatted.length <= budget ? formatted : formatted.slice(0, budget);
   }
 
-  /* ------------------------------------------------------------------------
-     2. 预测输出清洗与重叠前缀剥离
-     ------------------------------------------------------------------------ */
   function stripSurroundingQuotes(text) {
     let out = String(text || '').trim();
     let changed = true;
@@ -325,22 +315,17 @@
     return clamped;
   }
 
-  /**
-   * 剔除模型重复输出的草稿前缀或尾部重叠片段，确保续写后缀能无重叠直接拼接。
-   */
   function stripPrefixOverlap(draftPrefix, rawContinuation) {
     const fullPrefix = String(draftPrefix || '');
     let suffix = String(rawContinuation || '');
     if (!suffix) return '';
     if (!fullPrefix) return suffix;
 
-    // 仅在光标前有界尾部窗口执行重叠剥离，避免数万字符草稿触发全串 toLowerCase
     const windowCap = Math.max(suffix.length + 64, 512);
     const prefix = fullPrefix.length > windowCap ? fullPrefix.slice(-windowCap) : fullPrefix;
     const pLower = prefix.toLowerCase();
     const sLower = suffix.toLowerCase();
 
-    // 1. 完整前缀重复（模型把用户已经打的内容又吐了一遍）
     if (sLower.startsWith(pLower)) {
       suffix = suffix.slice(prefix.length);
     } else {
@@ -349,7 +334,6 @@
       if (trimP.length >= 2 && sLower.startsWith(trimPLower)) {
         suffix = suffix.slice(trimP.length);
       } else {
-        // 2. 尾部重叠匹配：prefix 的末尾子串与 suffix 的开头重合
         const maxOverlap = Math.min(prefix.length, suffix.length, 48);
         for (let len = maxOverlap; len >= 2; len--) {
           if (pLower.endsWith(sLower.slice(0, len))) {
@@ -360,7 +344,6 @@
       }
     }
 
-    // 若原草稿末尾是英文字母/数字而续写开头也是英文字母/数字，保留单个空格（若原续写自带空格）
     if (prefix.endsWith(' ') && suffix.startsWith(' ')) {
       suffix = suffix.replace(/^ +/, '');
     }
@@ -381,12 +364,6 @@
     return cjk > 0 && cjk >= latin * 0.35;
   }
 
-  /**
-   * 清洗实时半句续写模型输出：
-   * - 剥离 <think>、外层引号、编号、解释前缀、换行与拒答；
-   * - 严格去重草稿前缀重叠；
-   * - 长度限制：中文最多约 32 字，英文最多约 15 词 / 78 字符。
-   */
   function parseInlineContinuation(rawText, draftPrefix) {
     if (typeof rawText !== 'string') return '';
     const stripped = rawText
@@ -394,7 +371,6 @@
       .replace(REASONING_BLOCK_RE, '')
       .replace(UNCLOSED_LEADING_REASONING_RE, '');
 
-    // 保留首行前导空格（英文单词间需要一个前导空格）
     const rawLines = stripped.split('\n').filter((l) => l.trim().length > 0);
     if (!rawLines.length) return '';
 
@@ -421,7 +397,6 @@
     let suffix = stripPrefixOverlap(draftPrefix, cleaned);
     if (!suffix || !suffix.trim() || PURE_PUNCT_RE.test(suffix)) return '';
 
-    // 英文单词边界补回必要空格
     const prefixStr = String(draftPrefix || '');
     if (
       hadLeadingSpace
@@ -432,7 +407,6 @@
       suffix = ' ' + suffix;
     }
 
-    // 单句截断（保留完整语意）
     const isZh = isPredominantlyCjk(prefixStr + suffix);
     if (isZh) {
       if (suffix.length > 36) {
@@ -450,15 +424,11 @@
       }
     }
 
-    // 过滤极短无意义标点残留
     const trimmed = suffix.trim();
     if (!trimmed || PURE_PUNCT_RE.test(trimmed)) return '';
     return suffix;
   }
 
-  /* ------------------------------------------------------------------------
-     3. 第 1 层（<5ms）本地瞬时前缀补全兜底（有界尾部窗口 + 轻量有界 LRU 记忆化）
-     ------------------------------------------------------------------------ */
   let lastSessionTokensKey = '';
   let lastSessionTokensList = null;
   let localPrefixCache = null;
@@ -517,20 +487,16 @@
     for (let i = recent.length - 1; i >= 0; i--) {
       const fullTxt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
       if (!fullTxt) continue;
-      // 限制单轮扫描窗口，避免粘贴超大日志拖慢本地分词
       const txt = fullTxt.length > SESSION_TOKEN_TURN_SCAN_CHARS
         ? `${fullTxt.slice(0, 1024)}\n${fullTxt.slice(-(SESSION_TOKEN_TURN_SCAN_CHARS - 1024))}`
         : fullTxt;
 
-      // 提取常见文件路径 / 脚本名 / 命令片段
       const pathMatches = txt.match(/(?:src|scripts|lib|test|tests|locales)\/[A-Za-z0-9_./-]{2,60}|[A-Za-z0-9_-]{3,40}\.(?:js|mjs|ts|tsx|jsx|json|css|html|md|py)/g) || [];
       for (const m of pathMatches) pushToken(m);
 
-      // 提取命令行短语（node / npm / git）
       const cmdMatches = txt.match(/\b(?:npm\s+(?:test|run\s+[a-z0-9:_-]+)|node\s+(?:--test\s+)?[A-Za-z0-9_./-]+\.(?:js|mjs)|git\s+(?:status|diff|log|commit|checkout)[ A-Za-z0-9_./-]{0,36})/g) || [];
       for (const m of cmdMatches) pushToken(m);
 
-      // 提取驼峰或下划线代码符号
       const symMatches = txt.match(/\b[a-zA-Z_][a-zA-Z0-9_]{5,44}\b/g) || [];
       for (const m of symMatches) {
         if (/[A-Z]/.test(m.slice(1)) || m.includes('_')) pushToken(m);
@@ -542,11 +508,6 @@
     return out;
   }
 
-  /**
-   * <5ms 本地瞬时前缀补全（严格限制在光标前有界尾部窗口 + 轻量有界 LRU 记忆化）：
-   * 1) 优先匹配当前会话中出现的文件名、命令、符号（尾词匹配）；
-   * 2) 其次匹配内置中英文高频开发短语前缀。
-   */
   function predictLocalPrefixCompletion(draftPrefix, turns = []) {
     const activeTail = extractBoundedActiveTailLine(draftPrefix, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
     if (!activeTail) return null;
@@ -566,7 +527,6 @@
 
     let result = null;
 
-    // 1. 会话尾词技术实体补全（仅扫描末尾 64 字符窗口，常数时间）
     const tokenSlice = activeTail.length > 64 ? activeTail.slice(-64) : activeTail;
     const tailMatch = tokenSlice.match(/([A-Za-z0-9_./-]{3,56})$/);
     if (tailMatch) {
@@ -584,7 +544,6 @@
       }
     }
 
-    // 2. 命令级前缀匹配（如 "npm te" -> "st", "node scripts/bu" -> "ild-renderer.js"）
     if (!result) {
       const cmdSlice = activeTail.length > 72 ? activeTail.slice(-72) : activeTail;
       const cmdTailMatch = cmdSlice.match(/((?:npm|node|git)\s+[A-Za-z0-9_./ :-]{2,48})$/i);
@@ -604,7 +563,6 @@
       }
     }
 
-    // 3. 常用开发短语前缀兜底（中文 >=2 字，英文 >=4 字符；超长文本仅在合理短语长度内匹配）
     if (!result && trimmedStart.length <= 96) {
       const isZh = isPredominantlyCjk(trimmedStart);
       const minLen = isZh ? 2 : 4;
@@ -627,9 +585,6 @@
     return result;
   }
 
-  /* ------------------------------------------------------------------------
-     4. 前缀消解（用户输入与幽灵字头部一致时直接前端截断，避免闪烁与重复请求）
-     ------------------------------------------------------------------------ */
   function consumeMatchingPrefix(currentDraft, baseDraft, currentSuggestion) {
     const cur = String(currentDraft || '');
     const base = String(baseDraft || '');
@@ -640,7 +595,6 @@
       return { matched: false, remaining: '', completed: false };
     }
     if (base.length > 0) {
-      // 超长文本先检查末尾锚点 O(1) 快速拒绝，再验证前缀一致
       const checkTailLen = Math.min(base.length, 64);
       if (cur.slice(base.length - checkTailLen, base.length) !== base.slice(base.length - checkTailLen)) {
         return { matched: false, remaining: '', completed: false };
@@ -648,7 +602,6 @@
       if (base.length <= 2048) {
         if (!cur.startsWith(base)) return { matched: false, remaining: '', completed: false };
       } else {
-        // 超长文本核对首部 + 中点 + 尾部锚点，避免 50KB 逐字节扫描
         const mid = base.length >> 1;
         if (
           cur.slice(0, 64) !== base.slice(0, 64)
@@ -671,7 +624,6 @@
         consumedLen: typed.length
       };
     }
-    // 英文大小写不敏感消解
     if (!isPredominantlyCjk(typed) && sug.toLowerCase().startsWith(typed.toLowerCase())) {
       const remaining = sug.slice(typed.length);
       return {
@@ -684,9 +636,6 @@
     return { matched: false, remaining: '', completed: false };
   }
 
-  /* ------------------------------------------------------------------------
-     5. LRU 内存缓存（纯内存，不落盘）
-     ------------------------------------------------------------------------ */
   function createLruCache(maxSize = DEFAULT_CACHE_LIMIT) {
     const limit = Math.max(1, Math.floor(Number(maxSize) || DEFAULT_CACHE_LIMIT));
     const map = new Map();
@@ -723,9 +672,6 @@
     return (h >>> 0).toString(36);
   }
 
-  /* ------------------------------------------------------------------------
-     6. 采纳阶段单次原子写入（保证一次 Ctrl+Z 整句干净撤回）
-     ------------------------------------------------------------------------ */
   function isTextArea(el) {
     return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
   }
@@ -757,9 +703,7 @@
 
   function formatInlineTokens(tokens) {
     if (!tokens.length) return '';
-    // 仅含单个占位 <br> 的空段落视为 ""
     if (tokens.length === 1 && tokens[0] === '\n') return '';
-    // Lexical / 浏览器在软换行末尾追加一个 trailing <br> 撑起空行，末尾连续 >=2 个 <br> 去掉最后 1 个占位符
     let trailingBrCount = 0;
     for (let i = tokens.length - 1; i >= 0; i--) {
       if (tokens[i] === '\n') trailingBrCount += 1;
@@ -877,10 +821,6 @@
     return false;
   }
 
-  /**
-   * 判定输入节点是否属于对话流内嵌工具交互卡片（如 ask_question 多选问答卡片第 4 项自定义输入槽）
-   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
-   */
   function isInlineConversationToolCardInput(node) {
     if (!node || node.nodeType !== 1) return false;
     try {
@@ -1016,14 +956,6 @@
     return true;
   }
 
-  /**
-   * 单次原子写入编辑器：
-   * 1) 若存在宿主 Lexical 实例并暴露原子插入回调，优先在单次 editor.update 中写入；
-   * 2) 标准 Chromium / Electron 下首选单次 document.execCommand('insertText', false, text)
-   *    —— 会触发单次 beforeinput(insertText)，Lexical 将其记录为单条 history 事务，按一次 Ctrl+Z 整句撤回；
-   * 3) 若不可用，依次回退单次 beforeinput(insertText) -> ClipboardEvent('paste') -> textarea setRangeText / 文本追加。
-   * 严格保证任一通道成功后立即停止，不重复写入。
-   */
   function insertTextAtomically(editorEl, text, opts = {}) {
     const insertStr = String(text || '');
     if (!editorEl || !insertStr) return { ok: false, channel: 'none' };
@@ -1032,7 +964,6 @@
 
     try { editorEl.focus?.({ preventScroll: true }); } catch { }
 
-    // 通道 A：textarea 优先 execCommand 保留原生撤销栈，失败回退 setRangeText
     if (isTextArea(editorEl)) {
       placeCaretAtEnd(editorEl, doc, win);
       let applied = false;
@@ -1066,7 +997,6 @@
       return { ok: true, channel: 'textarea-setRangeText' };
     }
 
-    // 通道 B：若宿主 Lexical 实例直接暴露了可调用的原子插入桥接（如单测或自定义 Lexical 封装）
     const lexEditor = editorEl.__lexicalEditor;
     if (lexEditor && typeof lexEditor.update === 'function' && typeof lexEditor.__agInsertText === 'function') {
       try {
@@ -1080,7 +1010,6 @@
       } catch { }
     }
 
-    // 若未聚焦在末尾或当前选区位于外部/非折叠，先将选区折叠到目标编辑器末尾
     if (
       !isCaretAtEnd(editorEl, doc, win)
       || (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement))
@@ -1119,7 +1048,6 @@
       return false;
     };
 
-    // 跨引擎 / 热重载多实例 260ms 幂等防重锁：杜绝同一 Tab 按键或异步重放将相同预测文本写入两遍
     try {
       const guardRoot = win || (typeof globalThis !== 'undefined' ? globalThis : null);
       const nowTs = Date.now();
@@ -1244,11 +1172,6 @@
       }
     };
 
-    // 通道 C1（Lexical 受控编辑器首选）：单次 synthetic ClipboardEvent('paste')
-    // 说明：在 Chromium Blink 中，execCommand('insertText') 不触发 beforeinput 而是直接篡改受控 DOM，
-    // 会引发真实 Lexical 的异步 MutationObserver 先洗空再合并，与下一帧保底补写叠加造成预测词重复出现两遍。
-    // 优先派发 paste：真实 Lexical 的 PASTE_COMMAND 会同步 preventDefault() 并单次原子写入 EditorState（支持一次 Ctrl+Z 撤回）；
-    // 若目标为未挂载 Lexical paste 拦截器的普通 contenteditable，则 paste 不产生任何副作用并 0ms 无缝落入下方 execCommand。
     const isLexicalHost = editorEl.getAttribute?.('data-lexical-editor') === 'true';
     if (isLexicalHost) {
       const pasteClaimedFirst = dispatchSyntheticPaste();
@@ -1256,13 +1179,11 @@
         const landedSync = didTextLand();
         if (landedSync) deduplicateAccidentalDoubleWrite();
         ensureCollapsedEndAfterWrite();
-        // Lexical PASTE_COMMAND 既已同步 preventDefault() 接单，给足 3 帧窗口且不再盲目重发，彻底消灭跨帧双写
         schedulePostFrameVerification({ waitFrames: landedSync ? 1 : 3, allowFallbackRetry: false });
         return { ok: true, channel: 'clipboard-paste' };
       }
     }
 
-    // 通道 C2：单次 document.execCommand('insertText', false, insertStr)
     if (doc && typeof doc.execCommand === 'function') {
       let beforeInputClaimedByFramework = false;
       const onProbeBeforeInput = (ev) => {
@@ -1290,7 +1211,6 @@
       }
     }
 
-    // 通道 D（非 data-lexical-editor 节点回退）：单次 synthetic ClipboardEvent('paste')
     if (!isLexicalHost) {
       const pasteClaimed = dispatchSyntheticPaste();
       if (pasteClaimed || didTextLand()) {
@@ -1302,7 +1222,6 @@
       }
     }
 
-    // 通道 E：单次 synthetic beforeinput (insertText)
     try {
       const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
       if (InputEv && typeof editorEl.dispatchEvent === 'function') {
@@ -1323,7 +1242,6 @@
       }
     } catch { }
 
-    // 通道 F：最末兜底（无 execCommand 且无框架事件拦截的纯模拟 DOM）
     const prev = readEditorText(editorEl);
     editorEl.textContent = prev + insertStr;
     placeCaretAtEnd(editorEl, doc, win);
@@ -1337,9 +1255,6 @@
     return { ok: true, channel: 'dom-fallback' };
   }
 
-  /* ------------------------------------------------------------------------
-     7. 运行时统一打字预测控制器
-     ------------------------------------------------------------------------ */
   function readTextBeforeCaret(editorEl, doc, win) {
     try {
       if (isTextArea(editorEl)) {
@@ -1364,9 +1279,7 @@
     try {
       if (!editorEl) return false;
       const fullDraft = readEditorText(editorEl);
-      // 空框追问场景 100% 无视任何补全菜单判断
       if (isBlankTextFast(fullDraft)) return false;
-      // 仅当光标前有界尾部窗口紧邻 @ 或 / 触发词，且存在真实可见的 typeahead-item 浮层选项时才让位给宿主补全菜单
       const beforeCaret = sliceBoundedTailWindow(readTextBeforeCaret(editorEl, doc, win), 256);
       if (!/(?:^|\s)[@/][^\s]*$/.test(beforeCaret)) return false;
       const items = typeof doc?.querySelectorAll === 'function'
@@ -1402,8 +1315,6 @@
     return VOICE_ATTRS.some(attr => /voice|dictat|mic|record|\u8BED\u97F3|\u9EA6\u514B\u98CE|\u5F55\u97F3|\u542C\u5199/i.test(button?.getAttribute?.(attr) || ''));
   }
 
-  // Both prediction paths use the same composer boundary. A toolbar click may precede
-  // the host's recording indicator, and a shortcut may only change the indicator.
   function createVoiceGuard() {
     const sessions = new WeakSet();
     return {
@@ -1431,7 +1342,6 @@
       observe(observer, editor) {
         const composer = voiceComposer(editor);
         if (composer && composer !== editor) {
-          // 防御大容器退化：绝不把包含整个 conversation-view / message-list 的巨型祖先交给 subtree 观察
           const compTid = composer.getAttribute?.('data-testid');
           const ownerDoc = composer.ownerDocument;
           if (
@@ -1575,10 +1485,10 @@
 
     let activeState = {
       editorEl: null,
-      mode: '', // 'inline' | 'followup'
+      mode: '',
       baseDraft: '',
       suggestion: '',
-      source: '', // 'local-phrase' | 'local-session-token' | 'cache' | 'ai'
+      source: '',
       model: '',
       routeId: null,
       shownAt: 0
@@ -1835,12 +1745,10 @@
           const r = records[i];
           const tgt = r?.target;
           if (!tgt) continue;
-          // 编辑器正文内部变动：仅标记草稿变更，绝不对编辑区正文节点做按钮子树扫描
           if (tgt === ed || ed.contains?.(tgt)) {
             if (r.type !== 'attributes') changedDraft = true;
             continue;
           }
-          // 聊天消息流或非当前 composer 区域 O(1) 短路免疫
           if (isChatMessageSubtreeOutsideComposerFast(tgt, composerRoot, ed)) continue;
           if (composerRoot && !(tgt === composerRoot || composerRoot.contains?.(tgt))) continue;
 
@@ -1877,7 +1785,6 @@
         if (!changedDraft || isComposing) return;
         const draft = readEditorText(ed);
         if (draft === lastObservedDrafts.get(ed)) return;
-        // Keep the previous snapshot for Lexical's beforeinput-only fallback.
         if (nowFn() - keyboardEdits.get(ed) <= 180) return;
         lastObservedDrafts.set(ed, draft);
         if (activeState.suggestion || inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
@@ -1967,8 +1874,7 @@
 
       const normPrefix = String(draftPrefix || '');
       const boundedPrefix = sliceBoundedTailWindow(normPrefix, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
-      // A DOM reset may still be queued for delivery when a new request starts.
-      // Only changes after this request's snapshot can invalidate its result.
+
       ensureEditorObserver(editorEl);
       lastObservedDrafts.set(editorEl, readEditorText(editorEl));
       const effectiveTurnHint = String(
@@ -1983,7 +1889,6 @@
         ? `len:${normPrefix.length}:${hashStringFast(boundedPrefix)}:${boundedPrefix.slice(-96)}`
         : normPrefix;
       const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${prefixCacheToken}`;
-      // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
       }
@@ -2026,7 +1931,6 @@
         return { ok: false, skipped: true, reason: 'cooldown_active' };
       }
 
-      // 发起 AI 请求前取消之前的在途请求
       abortInFlight('superseded');
       const seq = ++reqSeq;
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -2054,7 +1958,6 @@
         }
         const latencyMs = nowFn() - startedAt;
 
-        // 过期与状态一致性校验（所有校验通过后才允许写入缓存和展示）
         if (disposed || !started || !enabled || seq !== reqSeq || controller?.signal?.aborted) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
           return { ok: false, stale: true, reason: 'superseded_or_aborted' };
@@ -2133,7 +2036,6 @@
           return { ok: true, abstained: true, suggestion: '', latencyMs };
         }
 
-        // 若请求期间用户继续敲字，尝试用前缀消解直接衔接
         if (currentDraft !== normPrefix) {
           const consumed = consumeMatchingPrefix(currentDraft, normPrefix, cleaned);
           if (!consumed.matched || !consumed.remaining) {
@@ -2209,7 +2111,6 @@
       }
       const draft = readEditorText(editorEl);
 
-      // 场景 B：空框聚焦/清空时优先走空框追问预测（带防抖；不前置调用 isCaretAtEnd 以免把刚 focusin 尚未落位 Selection 的空 Lexical 编辑器误杀为 caret_or_menu）
       if (isBlankTextFast(draft)) {
         if (isNativeCompletionMenuOpen(editorEl, doc, win)) {
           clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
@@ -2232,7 +2133,6 @@
         return;
       }
 
-      // 前缀消解：已有幽灵字且新输入字符匹配幽灵字开头时直接前端截断，避免闪烁与重复请求
       if (activeState.editorEl === editorEl && activeState.suggestion) {
         const consumed = consumeMatchingPrefix(draft, activeState.baseDraft, activeState.suggestion);
         if (consumed.matched) {
@@ -2256,14 +2156,11 @@
         }
       }
 
-      // 敲入不匹配字符：立即取消在途请求并隐藏旧幽灵字
       clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'draft_changed' });
 
-      // 含多行换行尾时不干扰多行编辑（仅扫描光标前有界尾部窗口的当前行，杜绝超长草稿 split('\n') 分配）
       const lastLine = extractBoundedActiveTailLine(draft, LOCAL_PREDICT_TAIL_WINDOW_CHARS);
       if (lastLine.trim().length < 2) return;
 
-      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字（仅使用当前输入框对应会话的 turns）
       const tLocalStart = nowFn();
       const scope = resolveEditorScope(editorEl);
       const turns = getRecentTurns(editorEl) || [];
@@ -2288,12 +2185,10 @@
         });
       }
 
-      // 仅本地补全模式：完成第 1 层本地瞬时前缀补全后立即短路，不启动第 2 层 AI 续写定时器（0 网络请求）
       if (resolvePredictBackend() === 'local_only') {
         return;
       }
 
-      // 第 2 层：停顿约 350ms 后发起 AI 上下文续写（如本地命中仍可被更贴合上下文的 AI 续写覆盖）
       const snapshotDraft = draft;
       debounceTimer = setTimeoutFn(() => {
         debounceTimer = null;
@@ -2318,7 +2213,6 @@
       if (!text) {
         return { ok: false, reason: 'no_active_suggestion' };
       }
-      // 抗宿主局部重绘：若缓存 editorEl 已断连，实时重解析当前可见合法聊天编辑器
       if (!targetEl || targetEl.isConnected === false) {
         const liveEd = findFocusedOrVisibleChatEditor();
         if (liveEd) {
@@ -2351,15 +2245,12 @@
       const beforeCaret = fx?.getCaretSnapshot?.(targetEl) || null;
       const acceptedMode = activeState.mode;
 
-      // 先清掉幽灵层与在途任务，再执行单次原子写入
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'accepted' });
       const writeRes = insertTextAtomically(targetEl, text, { document: doc, window: win });
       if (!writeRes.ok) {
         return { ok: false, reason: 'write_failed' };
       }
-      // 写入完成后确保 Selection 处于末尾折叠光标态，不留下整句选中态
       placeCaretAtEnd(targetEl, doc, win);
-      // 同步快照避免采纳写入本身再次触发续写
       lastObservedDrafts.set(targetEl, readEditorText(targetEl));
 
       metrics.acceptCount += 1;
@@ -2370,7 +2261,6 @@
         suggestionChars: text.length
       });
 
-      // 触发晶化采纳扫光
       if (fx && typeof fx.triggerAcceptSweep === 'function') {
         try {
           const afterCaret = fx.getCaretSnapshot?.(targetEl) || null;
@@ -2380,7 +2270,6 @@
       return { ok: true, text, channel: writeRes.channel, mode: acceptedMode };
     }
 
-    /* 事件处理 */
     const onCompositionStart = (e) => {
       const ed = resolveEditorFromEvent(e);
       if (!ed) return;
@@ -2413,7 +2302,6 @@
       scheduleInlinePrediction(ed, 'input');
     };
 
-    // Lexical 编辑器拦截 beforeinput 后由防抖异步检查接住草稿变动
     const onBeforeInput = (e) => {
       if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
@@ -2461,7 +2349,6 @@
       const curEd = activeState.editorEl || activeEditorEl;
       if (next && curEd && (next === curEd || curEd.contains?.(next))) return;
       if (activeState.suggestion) {
-        // 无论是空框追问还是行内续写，点击聊天区空白、消息气泡或工具栏非输入按钮时均保持建议可按 Tab 强制拉回填入；仅切到其他输入控件或模态弹窗时清除
         if (!next || next === doc?.body || next === doc?.documentElement) return;
         if (!isOtherEditableInputEl(next, activeState.editorEl) && !isInsideBlockingOverlayEl(next)) {
           return;
@@ -2476,7 +2363,6 @@
       if (isActiveEmptyFollowup()) return;
       const activeEl = doc?.activeElement;
       if (activeEl && activeEl !== activeState.editorEl && !activeState.editorEl.contains?.(activeEl)) {
-        // 焦点临时移至非输入工具栏按钮时不因 selectionchange 误清建议
         if (!isOtherEditableInputEl(activeEl, activeState.editorEl) && !isInsideBlockingOverlayEl(activeEl)) {
           return;
         }
@@ -2508,7 +2394,6 @@
         || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)
       );
 
-      // 抗宿主局部重绘：解析当前可见的真实目标编辑器
       const resolveLiveTargetEditor = () => {
         let targetEl = activeState.editorEl;
         if (!targetEl || targetEl.isConnected === false) {
@@ -2713,7 +2598,6 @@
       if (readEditorText(ed).trim() !== '') return Promise.resolve({ skipped: true, reason: 'draft_non_empty' });
       const allowUnfocused = opts.requireFocus === false || opts.forceShowWhenUnfocused === true;
       if (opts.requireFocus !== false && doc?.activeElement && doc.activeElement !== ed && !ed.contains?.(doc.activeElement)) {
-        // 允许在助手刚完成回复时聚焦到当前空框或等待聚焦触发，若强制要求展示则跳过焦点限制
         if (opts.forceShowWhenUnfocused !== true) {
           return Promise.resolve({ skipped: true, reason: 'editor_not_focused' });
         }

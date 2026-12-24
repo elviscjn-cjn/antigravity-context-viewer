@@ -1,14 +1,3 @@
-/**
- * 真实聊天输入框打字预测光效模块 (typing-prediction-fx.js)
- *
- * 职责：
- * 1. typingPredictionFx 配置默认值、归一化、边界夹紧与 12 套深浅双主题精选光束色板。
- * 2. 宿主聊天输入框发现与 0.0px 只读无侵入光标坐标换算，兼容 Lexical contenteditable 与 textarea、
- *    多行换行、内部滚动与 DPR 缩放，避免向 data-lexical-editor 内部注入子节点。
- * 3. Canvas 2D 体积探照光锥、漂浮星尘、柔光光标芯、原生预测字径向渐隐遮罩增强与真实采纳晶化扫光。
- * 4. 中文 IME 组词保护、深浅主题跟随、prefers-reduced-motion 静态降级与零空转 rAF 调度。
- * 5. 独立设置页分组模板、样式、交互绑定、状态渲染与搜索索引辅助导出，降低共享文件侵入面。
- */
 (function (rootScope) {
   'use strict';
 
@@ -20,7 +9,7 @@
   const TYPING_PREDICTION_FX_SWEEP_MS = 270;
   const TYPING_PREDICTION_FX_ACCEPT_WINDOW_MS = 180;
   const TYPING_PREDICTION_FX_MAX_BLUR = 20;
-  const TYPING_PREDICTION_FX_CANVAS_PAD = 48; // 四周羽化余量严格 >= 2 倍最大模糊半径，消除任何硬切边
+  const TYPING_PREDICTION_FX_CANVAS_PAD = 48;
   const BASE_SPREAD_DEG = 18;
   const BASE_PARTICLE_COUNT = 38;
   const BASE_REVEAL_SOFTNESS = 0.72;
@@ -58,7 +47,6 @@
   const PALETTE_CATEGORIES = Object.freeze(['classic', 'vendor', 'spectrum']);
 
   const TYPING_PREDICTION_FX_PALETTES = Object.freeze([
-    /* 经典 4 色 */
     Object.freeze({
       id: 'starlight',
       alias: 'periwinkle-mist',
@@ -196,7 +184,6 @@
       })
     }),
 
-    /* 智能体与工具 3 色 */
     Object.freeze({
       id: 'claude',
       alias: 'claude-terracotta',
@@ -300,7 +287,6 @@
       })
     }),
 
-    /* 组合光谱 5 色 */
     Object.freeze({
       id: 'aurora',
       alias: 'aurora-cyan-violet',
@@ -493,9 +479,6 @@
     }
   }
 
-  /**
-   * 完整简/繁/英三语可见文案，严格不含任何中英文括号，不含静态开关冗余文案。
-   */
   const TYPING_PREDICTION_FX_I18N = Object.freeze({
     'typingPredictionFx.group.title': Object.freeze({
       'zh-CN': '打字预测光效',
@@ -897,9 +880,6 @@
     return PALETTE_BY_ID.get(resolvePaletteId(paletteId)) || TYPING_PREDICTION_FX_PALETTES[0];
   }
 
-  /**
-   * 标准化并夹紧 typingPredictionFx 配置对象。
-   */
   function normalizeTypingPredictionFxConfig(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     const enabled = typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled;
@@ -1026,9 +1006,6 @@
     return entry.en || entry['zh-CN'] || key;
   }
 
-  /* ------------------------------------------------------------------------
-     样式注入与深浅主题检测（不触碰外圈光环样式节点）
-     ------------------------------------------------------------------------ */
   function buildRuntimeStylesText() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
@@ -1187,7 +1164,6 @@
     try {
       const htmlEl = doc?.documentElement;
       const bodyEl = doc?.body;
-      // 优先以宿主真实渲染的 body 计算背景亮度为准（Desktop 2.0 浅色切换会更新 --background 与 body 背景，可能仍保留 html[data-theme="dark"]）
       if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
         const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
         const m = bg.match(/rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*([\d.]+))?/i);
@@ -1226,9 +1202,6 @@
     return Number.isFinite(n) ? n : fallback;
   }
 
-  /* ------------------------------------------------------------------------
-     宿主编辑器发现（Lexical 富文本优先，兼容 textarea，不触碰外圈壳与设置页）
-     ------------------------------------------------------------------------ */
   const TFX_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
   const TFX_TOOL_CARD_ACTION_BTN_RE = /^(?:\u8df3\u8fc7|\u7ee7\u7eed|\u63d0\u4ea4|\u53d6\u6d88|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
   const TFX_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
@@ -1259,10 +1232,6 @@
     return false;
   }
 
-  /**
-   * 排除对话流内嵌工具交互卡片（如 ask_question 多选问答卡片第 4 项自定义输入槽）
-   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
-   */
   function isInlineConversationToolCardInput(node) {
     if (!node || node.nodeType !== 1) return false;
     try {
@@ -1320,11 +1289,6 @@
     return false;
   }
 
-  /* ------------------------------------------------------------------------
-     单帧 DOMRect 读取缓存（WeakMap + frameReadEpoch）
-     同一渲染帧周期内未发生布局/镜像写操作时直接复用元素 DOMRect，
-     镜像写操作仅精确失效 mirror/anchor 节点，消除穿插读写触发的强制同步回流。
-     ------------------------------------------------------------------------ */
   const rectReadCache = typeof WeakMap === 'function' ? new WeakMap() : null;
   const FRAME_READ_EPOCH_WINDOW_MS = 8;
   let frameReadEpoch = 1;
@@ -1490,10 +1454,6 @@
     return String(editorEl.textContent || '').replace(/\u200B/g, '');
   }
 
-  /* ------------------------------------------------------------------------
-     0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
-     不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
-     ------------------------------------------------------------------------ */
   const typographyCache = typeof WeakMap === 'function' ? new WeakMap() : null;
   const TYPOGRAPHY_CACHE_TTL_MS = 1000;
 
@@ -1772,7 +1732,6 @@
           mirrorMutated = true;
         }
         if (mirrorMutated) {
-          // 仅精确失效离屏镜像节点与锚点缓存，保留宿主 editorEl / 容器同帧几何缓存
           invalidateMirrorRectCache(stateHolder);
         }
         const mRect = getCachedBoundingClientRect(mirror, win);
@@ -1797,9 +1756,6 @@
     return { x, y, h, source: 'textarea-fallback', visibleInViewport, atTextEnd };
   }
 
-  /**
-   * 计算编辑器内光标相对 overlayRect 左上角的精确坐标（CSS px）。
-   */
   function measureCaretInEditor(editorEl, overlayRect, win, doc, mirrorState = null) {
     if (!editorEl || !overlayRect || !overlayRect.width || !overlayRect.height) return null;
     if (isTextAreaElement(editorEl)) {
@@ -1872,7 +1828,6 @@
       const lineH = resolveNodeLineHeight(textNode, editorEl, typo, win);
       const blockLeft = resolveBlockContentLeft(textNode, editorEl, overlayRect, typo, scrollLeft, win);
 
-      // 若同一文本节点前面有非换行字符，以该字符所在行中心向下推进 nlCount 行
       if (cursor >= 0) {
         const anchor = measureCharAt(textNode, cursor, 'right', source);
         if (anchor) {
@@ -1880,7 +1835,6 @@
         }
       }
 
-      // 若该文本节点从头开始就是换行符，向前查找同块内前驱节点作为锚点行
       const blockStop = findEnclosingBlock(textNode, editorEl, win) || editorEl;
       let prevNode = findPreviousSiblingInBlock(textNode, blockStop);
       let extraNl = nlCount;
@@ -1915,7 +1869,6 @@
         prevNode = findPreviousSiblingInBlock(prevNode, blockStop);
       }
 
-      // 无前驱节点时按块容器首行向下偏移
       if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
         const br = getCachedBoundingClientRect(blockStop, win);
         if (br && br.height > 0) {
@@ -2023,7 +1976,6 @@
           const container = caretRange.startContainer;
           const offset = Number(caretRange.startOffset) || 0;
 
-          // 1. 直接从折叠 Range 的 getClientRects 读取真实视口坐标
           const directRects = typeof caretRange.getClientRects === 'function' ? caretRange.getClientRects() : null;
           const directRect = pickValidClientRect(directRects);
           if (directRect) {
@@ -2031,13 +1983,11 @@
             return finalize(m.left, m.centerY, m.h, 'selection-client-rect');
           }
 
-          // 2. 文本节点只读 Range 测距（覆盖行尾、软换行 \n 之后以及 insertLineBreak 拆出的新文本节点 offset=0）
           if (container && container.nodeType === 3) {
             const textVal = String(container.nodeValue || '');
             const safeOffset = Math.min(Math.max(0, offset), textVal.length);
             if (safeOffset > 0) {
               if (textVal[safeOffset - 1] === '\n') {
-                // 光标紧跟在 \n 后面：若右侧紧邻非换行字符，优先定位到下一行首字符左缘
                 if (safeOffset < textVal.length && textVal[safeOffset] !== '\n') {
                   const nextHit = measureCharAt(container, safeOffset, 'left', 'next-char-range');
                   if (nextHit) return nextHit;
@@ -2049,7 +1999,6 @@
                 if (prevHit) return prevHit;
               }
             } else {
-              // offset === 0：若当前节点以普通字符开头直接测首字符左缘；若为空或 \n（如 execCommand insertLineBreak），回看同块前驱节点
               if (textVal.length > 0 && textVal[0] !== '\n') {
                 const headHit = measureCharAt(container, 0, 'left', 'next-char-range');
                 if (headHit) return headHit;
@@ -2081,7 +2030,6 @@
                   }
                 }
               }
-              // 同块无前驱节点：落在当前块容器行首
               if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
                 const cr = getCachedBoundingClientRect(blockStop, win);
                 if (cr && cr.height > 0) {
@@ -2093,26 +2041,21 @@
             }
           }
 
-          // 3. 元素节点容器回退（覆盖 Lexical <p><span>..</span><br><br></p> 软换行、空段 <p><br></p> 及块间选区）
           if (container && container.nodeType === 1) {
             const kids = container.childNodes || container.children || [];
             const prevChild = offset > 0 ? kids[offset - 1] : null;
             const nextChild = offset < kids.length ? kids[offset] : null;
 
-            // 3.1 光标位于块级子元素起点（如 editorEl 下指向下一段落 <p><br></p>）
             if (nextChild && isBlockLikeElement(nextChild, editorEl, win)) {
               const blockHit = measureNodeStart(nextChild, 'next');
               if (blockHit) return blockHit;
             }
 
-            // 3.2 光标紧跟在 <br> 之后（如 Lexical Shift+Enter 的 <p><span>测试</span><br><br></p>）
             if (prevChild && prevChild.nodeType === 1 && String(prevChild.tagName || '').toUpperCase() === 'BR') {
-              // 优先定位到光标紧右侧的下一行节点（trailing <br> 或下一行文本/元素）
               if (nextChild) {
                 const nextHit = measureNodeStart(nextChild, 'next');
                 if (nextHit) return nextHit;
               }
-              // 无右侧节点时，区分该 <br> 是空行占位（已在行首）还是行尾换行符（需要推进到下一行行首）
               if (typeof prevChild.getBoundingClientRect === 'function') {
                 const pr = getCachedBoundingClientRect(prevChild, win);
                 if (pr && (pr.height > 0 || pr.width > 0)) {
@@ -2130,7 +2073,6 @@
               }
             }
 
-            // 3.3 其余情形且光标前面有节点：先看前驱末尾文本（若以 \n 结尾则落到下一行行首）
             if (prevChild) {
               const lastText = findDeepestLastTextNode(prevChild);
               if (lastText) {
@@ -2156,7 +2098,6 @@
               }
             }
 
-            // 3.4 offset === 0 且段落内有非占位首文本时测首字符左缘；空段 <p><br></p> 保持沿用块容器定位
             if (offset === 0 && nextChild) {
               const isSingleBrPlaceholder = kids.length === 1
                 && nextChild.nodeType === 1
@@ -2185,15 +2126,11 @@
       } catch { }
     }
 
-    // 4. 空编辑器 / 无选区时的内边距 + 行高 + scrollTop 精确兜底
     const x = (typo.borderLeft || 0) + typo.paddingLeft - scrollLeft;
     const y = (typo.borderTop || 0) + typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
     return finalize(x, y, defaultH, 'padding-lineheight-fallback');
   }
 
-  /* ------------------------------------------------------------------------
-     宿主原生预测层只读嗅探（无原生候选时避免伪造预测内容）
-     ------------------------------------------------------------------------ */
   const NATIVE_PREDICTION_SELECTORS = [
     '[data-lexical-typeahead]',
     '[data-typeahead]',
@@ -2212,7 +2149,6 @@
     const cls = String(el.className || '');
     if (PLACEHOLDER_HINT_RE.test(cls)) return true;
     if (el.getAttribute?.('data-placeholder') != null) return true;
-    // Lexical 空态占位段落特征：editor 为空时，父级下的绝对定位 <p class="pointer-events-none absolute left-2 right-2 top-2 ...">
     const editorEmpty = getEditorPlainText(editorEl).trim().length === 0;
     if (editorEmpty && !editorEl.contains?.(el) && String(el.tagName || '').toUpperCase() === 'P') {
       if (/\bpointer-events-none\b/.test(cls) && /\babsolute\b/.test(cls)) {
@@ -2256,7 +2192,6 @@
     );
 
     if (isOversizedScope) {
-      // 退化大容器保护：绝不对 body / conversation-view 执行全量 querySelectorAll('span, div, p')
       const siblings = scopeRoot.children || [];
       const limit = Math.min(siblings.length, 32);
       for (let i = 0; i < limit; i += 1) {
@@ -2286,7 +2221,6 @@
         } catch { }
       }
 
-      // Lexical 内联非编辑态淡色纯文本候选嗅探（排除 mention chip / 按钮）
       if (found.length === 0 && editorEl && typeof editorEl.querySelectorAll === 'function') {
         const editorText = getEditorPlainText(editorEl).trim();
         if (editorText.length > 0) {
@@ -2351,14 +2285,8 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     单编辑器光学引擎会话（Canvas 2D 光锥 + 星尘 + 光标柔光 + 扫光）
-     ------------------------------------------------------------------------ */
-  /* ------------------------------------------------------------------------
-     共享正式渲染函数：正式聊天输入框与设置页实时预览卡共用同一实现
-     采用纯多层径向高斯柔光羽化 + 1px 底部平行细光线 + 纤细针尖星尘 + 发光竖芯，
-     移除梯形多边形硬边与矩形裁切盒
-     ------------------------------------------------------------------------ */
+  
+
   function createStardustParticle(x, y, speedMul = 1, pal = null) {
     const list = pal?.particles && pal.particles.length ? pal.particles : ['255,255,255'];
     const color = list[Math.floor(Math.random() * list.length)];
@@ -2367,7 +2295,7 @@
       y,
       vx: (0.24 + Math.random() * 0.50) * speedMul,
       vy: -0.04 + (Math.random() - 0.5) * 0.18,
-      r: 0.52 + Math.random() * 0.58, // 纤细克制针尖微尘（0.5~1.1px），避免粗彩纸感
+      r: 0.52 + Math.random() * 0.58,
       alpha: 0.24 + Math.random() * 0.56,
       phase: Math.random() * Math.PI * 2,
       twinkle: 0.028 + Math.random() * 0.038,
@@ -2444,7 +2372,6 @@
     const intensity = brightnessScale * ghostBoost * (1 + 0.18 * keystrokeEnergy) * beamAlpha;
     const themeScale = isDark ? 1.0 : 0.46;
 
-    // 底部 1px 平行细光线 Y 坐标：紧贴输入框文本区底沿，并在光雾下方保留清晰呼吸缝
     const lineY = Number.isFinite(lineYOverride)
       ? lineYOverride
       : Math.min(overlayH - 2, Math.max(cy + ch * 0.68, overlayH - 3));
@@ -2455,7 +2382,6 @@
     ctx2d.save();
     ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
 
-    // 1. 光标焦核柔光晕（四周平滑羽化，左侧无垂直硬起线；浅色多色板压低纯蓝焦核以免洗淡红/黄/绿层次）
     if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
       const haloRx = Math.min(cx + pad - 6, Math.max(24, ch * 1.48));
       const haloRy = Math.min(maxSoftRy, ch * 1.24);
@@ -2463,7 +2389,6 @@
       drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, haloAlphaMul * intensity * themeScale);
 
       if (!reducedMotion) {
-        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，移除梯形多边形与 ctx2d.filter blur）
         const fullSpreadY = Math.tan(halfRad) * range;
         const baseHalfH = ch * 0.58;
         const clampRy = (r) => Math.max(10, Math.min(r, maxSoftRy));
@@ -2471,7 +2396,6 @@
         const effRange = Math.min(range, maxRightSpace * 1.06);
 
         if (palDef?.isMulti && Array.isArray(pal.slices) && pal.slices.length > 0) {
-          // 浅色白底下将 Google 蓝/红/橙黄/翠绿沿水平错开并提升白底显色系数，确保多色层次一眼可辨且保持高斯零硬边
           const sliceOrder = isDark
             ? pal.slices
             : [
@@ -2584,7 +2508,6 @@
       }
     }
 
-    // 3. 光束内漂浮纤细星尘微粒（交互静止后停止补充新粒子，让现有粒子自然淡出以收敛停帧）
     const allowAmbientSpawn = spawnAmbientParticles !== false;
     if (!reducedMotion && Array.isArray(particles)) {
       const targetParticleCount = (active && allowAmbientSpawn) ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
@@ -2633,7 +2556,6 @@
       }
     }
 
-    // 4. 光束下方、输入框文本区底部的 1px 平行细光线（中间偏左最亮、两端淡出、平滑跟随光标）
     if (lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
       const primaryRgb = resolvePrimaryBeamRgb(palDef, pal);
       const lineSpan = Math.max(88, Math.min(range * 1.02, Math.max(88, overlayW - cx - 4)));
@@ -2645,7 +2567,6 @@
         const peakStop = clampNum((cx - lineStartX + actualSpan * 0.16) / actualSpan, 0.12, 0.36, 0.20);
         const linePower = brightnessScale * lineAlpha * (isDark ? 0.62 : 0.46);
 
-        // 极轻 3px 柔晕底线，保证通透而不厚重糊边
         const softGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
         if (palDef?.isMulti) {
           const mMul = isDark ? 0.26 : 0.62;
@@ -2664,7 +2585,6 @@
         ctx2d.fillStyle = softGrad;
         ctx2d.fillRect(lineStartX, yCrisp - 1.5, actualSpan, 3);
 
-        // 严格 1px 主细光线（左淡入 -> 中间偏左亮柔核心 -> 向右自然淡出至 0）
         const crispGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
         if (palDef?.isMulti) {
           const boost = isDark ? 1.05 : 1.95;
@@ -2688,7 +2608,6 @@
       }
     }
 
-    // 5. 真实采纳晶化扫光（柔光椭圆光带，杜绝生硬矩形块）
     if (!reducedMotion && sweepAnim) {
       const t = (now - sweepAnim.startTime) / sweepAnim.duration;
       if (t >= 0 && t < 1) {
@@ -2701,7 +2620,6 @@
 
     ctx2d.restore();
 
-    // 6. 居中发光竖芯（0.0px 对齐宿主光标中心，不改宿主 caret-color）
     if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
       ctx2d.save();
       const breathe = reducedMotion ? 0.92 : (0.86 + 0.14 * Math.sin(now * 0.0042));
@@ -2741,7 +2659,6 @@
     canvasEl.style.pointerEvents = 'none';
     layerEl.appendChild(canvasEl);
 
-    // 统一只读幽灵字覆盖层：位于 layerEl 内部，不写入 Lexical 编辑器 DOM 节点树
     const ghostOverlayEl = doc.createElement('div');
     ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
     ghostOverlayEl.setAttribute('data-ag-typing-fx', 'ghost-overlay');
@@ -2759,8 +2676,6 @@
     ghostOverlayEl.appendChild(ghostTabEl);
     layerEl.appendChild(ghostOverlayEl);
 
-    // 仅挂载至编辑器直接父级，不向 data-lexical-editor 内部注入子节点；
-    // 若直接父级为 position: static，则补受控类 .ag-tfx-host-relative 确保 .ag-typing-fx-layer 包含块精准不飞偏
     let addedHostRelativeClass = false;
     try {
       if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement) {
@@ -2903,7 +2818,6 @@
       const relLeft = edRect.left - ((parentRect?.left || 0) + refBorderLeft);
       const relTop = edRect.top - ((parentRect?.top || 0) + refBorderTop);
 
-      // 计算输入框圆角视觉外壳精确裁剪区域，确保光标光锥与星尘粒子严格裁切在圆角边框内部（0 像素溢出）
       let clipVal = '';
       try {
         const clipShell = resolveClipShellElement();
@@ -3298,7 +3212,6 @@
         || (lineHeight + (typo.paddingTop || 0) + (typo.paddingBottom || 0))
       );
 
-      // 全部几何读取已在写入前完成，此处一次性批量提交幽灵预测层排版与 GPU 合成层 transform / opacity 样式
       lastAppliedGhostTop = lineTop;
       ghostOverlayEl.removeAttribute?.('data-ag-tfx-instant-hide');
       ghostOverlayEl.style.fontFamily = typo.fontFamily || '';
@@ -3325,7 +3238,6 @@
       if (ghostTabEl.hidden) ghostTabEl.hidden = false;
       if (ghostOverlayEl.hidden) ghostOverlayEl.hidden = false;
 
-      // 仅在预测文本、缩进或容器宽度变化时测量折行 scrollHeight，避免重复触发同步回流
       const measureKey = `${externalPrediction.text}|${Math.round(indentPx)}|${Math.round(overlayW)}|${typo.fontSize}`;
       if (measureKey !== lastGhostMeasureKey || cachedGhostContentH <= 0) {
         cachedGhostContentH = Math.ceil(Number(ghostOverlayEl.scrollHeight) || lineHeight);
@@ -3348,7 +3260,6 @@
       }
       const baseNaturalH = naturalEditorHeight > 0 ? naturalEditorHeight : preWriteMeasuredH;
 
-      // 仅当多行幽灵预测确实超过编辑器当前自然高度时才临时撑高；单行或未超自然高度绝对不触碰 editorEl.style.minHeight
       if (neededEditorH > baseNaturalH + 2 && ghostContentH > lineHeight + 2) {
         if (Math.abs(neededEditorH - appliedEditorMinHeight) > 1) {
           if (!editorEl.hasAttribute?.('data-ag-orig-inline-min-height')) {
@@ -3358,7 +3269,6 @@
           editorEl.setAttribute?.('data-ag-tfx-expanded', 'true');
           appliedEditorMinHeight = neededEditorH;
           invalidateCachedRect(editorEl);
-          // 若直接父容器存在过小 maxHeight，仅可逆放宽 maxHeight，严禁修改 overflowY 为 visible 破坏原生布局裁切
           try {
             if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement && typeof win?.getComputedStyle === 'function') {
               const pcs = win.getComputedStyle(hostParent);
@@ -3454,14 +3364,8 @@
       commitPredictionCandidateSnapshot(predSnap, typo, instantHide);
     }
 
-    /**
-     * 帧级读写分离统一同步管线：
-     * 1) Read 阶段：集中完成容器几何、光标坐标、字体排版与原生预测节点几何读取（同帧复用 WeakMap DOMRect）；
-     * 2) Write 阶段：一次性批量提交覆盖层几何、幽灵预测层 transform/opacity 样式与遮罩 CSS 变量。
-     */
     function syncEditorFrameState(snap = false, alsoRefreshPrediction = false, instantHide = false) {
       if (disposed) return null;
-      // === Phase 1: Pure DOM Reads ===
       const layerSnap = readLayerGeometrySnapshot();
       if (!layerSnap) {
         if (alsoRefreshPrediction) refreshPredictionState(instantHide);
@@ -3474,7 +3378,6 @@
         preReadNativeMaskNodeOffsets(currentPrediction.nodes, layerSnap.edRect);
       }
 
-      // === Phase 2: Pure State Compute ===
       if (measured) {
         lastCaretMeasure = measured;
         caretVisibleInViewport = measured.visibleInViewport;
@@ -3490,7 +3393,6 @@
         }
       }
 
-      // === Phase 3: Batch DOM Writes ===
       applyLayerGeometryPatch(layerSnap);
       if (!measured) {
         if (predSnap) commitPredictionCandidateSnapshot(predSnap, typo, instantHide);
@@ -3613,7 +3515,6 @@
       const reduced = getReducedMotion();
       const active = shouldEmitBeam();
 
-      // 减弱动效模式：绘制单帧静态柔光后停止渲染帧，不持续占用 rAF
       if (reduced) {
         particles.length = 0;
         sweepAnim = null;
@@ -3629,7 +3530,6 @@
         return;
       }
 
-      // 高刷新率屏幕（如 240Hz/500Hz）下将重绘频率封顶至 ~60fps，避免空烧主线程与 GPU
       if (lastRenderedFrameMs > 0 && (now - lastRenderedFrameMs) >= 0 && (now - lastRenderedFrameMs) < TYPING_FX_MIN_FRAME_MS) {
         metrics.rafRunning = true;
         rafId = scheduleRaf(renderFrame);
@@ -3640,7 +3540,6 @@
       const hasWork = active || sweepAnim !== null;
       const targetAlpha = hasWork ? 1 : 0;
       const targetLineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
-      // 约 210ms ease-out 淡入淡出（60fps 每帧阻尼系数 ~0.24 / 0.22）
       if (hasWork) {
         beamAlpha += (targetAlpha - beamAlpha) * 0.24;
       } else {
@@ -3658,7 +3557,6 @@
         lineAlpha = targetLineAlpha;
       }
 
-      // 空闲停帧判定：不可见 / 关闭 / 失焦 / 无候选且淡出完成与粒子清零时立刻停帧
       if (!hasWork && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && lineAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0) {
         beamAlpha = 0;
         lineAlpha = 0;
@@ -3731,7 +3629,6 @@
         });
       }
 
-      // 聚焦静止稳态收敛：淡入、光标位置、按键能量、粒子与扫光全部静止且超过空闲阈值时保留静态帧并停止 rAF
       const isSteadyStatic = Boolean(
         active
         && !spawnAmbientParticles
@@ -3806,7 +3703,6 @@
       }
     }
 
-    /* 事件绑定（只读观察，不调用 preventDefault 或修改宿主键盘与草稿） */
     let lastObservedChildCount = editorEl.childNodes ? editorEl.childNodes.length : 0;
     let lastObservedScrollSig = `${Number(editorEl.scrollTop) || 0}:${Number(editorEl.scrollLeft) || 0}`;
 
@@ -3843,7 +3739,6 @@
       isComposing = true;
       pendingAccept = null;
       metrics.imeSuppressedCount += 1;
-      // IME 组词开始时 0ms 瞬时清除旧外部/原生幽灵预测层，杜绝残影重叠或在 compositionend 后旧预测闪回
       if (externalPrediction.hasPrediction) {
         externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
       }
@@ -4102,7 +3997,6 @@
               hasEditorOrVoiceChange = true;
               continue;
             }
-            // 聊天消息流内部节点 O(1) 短路免疫：不触发 dropStaleFollowup、querySelector 或定时器
             if (isChatMessageTargetOutsideEditorFast(tgt)) continue;
             if (hostParentIsLargeContainer && tgt === hostParent && rec.type === 'childList') {
               const added = rec.addedNodes;
@@ -4128,7 +4022,6 @@
             break;
           }
           if (!hasEditorOrVoiceChange && !hasSiblingLayoutChange) return;
-          // 文本预测允许独立于 Canvas 光效启用，仅在输入框/周边有效变动时检查过期追问
           if (hasEditorOrVoiceChange && dropStaleFollowup()) {
             instantHideGhostOverlay();
             refreshPredictionState(true);
@@ -4146,7 +4039,6 @@
       }
     }
 
-    // 初始同步
     syncEditorFrameState(true, true, false);
 
     return {
@@ -4297,9 +4189,6 @@
     };
   }
 
-  /* ------------------------------------------------------------------------
-     主控制器：管理多窗格输入框挂载、主题/可见性同步与隔离销毁
-     ------------------------------------------------------------------------ */
   function createTypingPredictionFxController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -4549,7 +4438,6 @@
         if (orphanStyle) orphanStyle.remove?.();
       } catch { }
       styleTag = null;
-      // 仅清理属于打字预测光效的独立节点，不触碰 [data-ag-composer-glow]
       try {
         doc?.querySelectorAll?.('[data-ag-typing-fx]').forEach((node) => {
           try { node.remove?.(); } catch { }
@@ -4584,11 +4472,6 @@
     };
   }
 
-  /* ------------------------------------------------------------------------
-     设置页高级光学参数顶部实时预览卡控制器
-     100% 复用正式渲染函数 renderTypingPredictionBeamFrame，自动循环打字、出现预测字、
-     展示 1px 平行细光线与采纳扫光，收起 / 滚出视口 / 切页 / 窗口不可见时立即停帧
-     ------------------------------------------------------------------------ */
   function createTypingPredictionPreviewController(root, opts = {}) {
     const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
     const advBody = findInRoot(root, 'ag-tfx-advanced-body');
@@ -4618,7 +4501,7 @@
 
     const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
     let cfg = normalizeTypingPredictionFxConfig(opts.initialConfig);
-    let themeMode = 'auto'; // 'auto' | 'dark' | 'light'
+    let themeMode = 'auto';
     let hostIsLight = Boolean(opts.isLightTheme);
     let lang = opts.lang || 'zh-CN';
     let tFn = typeof opts.t === 'function' ? opts.t : null;
@@ -4728,7 +4611,6 @@
       const demoTyped = resolveText('typingPredictionFx.preview.demoTyped', lang, tFn);
       const demoGhost = resolveText('typingPredictionFx.preview.demoGhost', lang, tFn);
 
-      // 6.4 秒自动演示周期：0~1.3s 逐字打字 -> 1.3~4.3s 出现预测字与平行光线 -> 4.3~5.1s 采纳扫光 -> 5.1~6.4s 无预测字淡出
       const CYCLE_MS = 6400;
       let elapsed = nowMs - cycleStartMs;
       if (elapsed >= CYCLE_MS || elapsed < 0) {
@@ -4803,7 +4685,6 @@
         tabEl.hidden = !hasPred;
       }
 
-      // 测量模拟输入框内文字尾部位置，让光标 0.0px 对齐示例文字右端
       let cx = 16 + shownTypedText.length * 10.5;
       let cy = Math.round(h * 0.42);
       const ch = 19;
@@ -4911,7 +4792,6 @@
       if (prevPalette !== cfg.palette) {
         particles = [];
       }
-      // 打开采纳扫光或调节光学参数时：如果正好在预测字阶段之外，主动跳入预测字可见段以便立刻观察变化
       const elapsed = nowMsFn() - cycleStartMs;
       if (prevSweep !== cfg.acceptSweep && cfg.acceptSweep) {
         cycleStartMs = nowMsFn() - 4250;
@@ -4995,10 +4875,6 @@
     };
   }
 
-  /* ------------------------------------------------------------------------
-     独立设置页 UI 控件模板、CSS、事件绑定、状态渲染与搜索索引导出
-     严格遵循 672px 原生融合排版、透明融底、宿主 --primary 强调色、零硬编码紫色
-     ------------------------------------------------------------------------ */
   function buildTypingPredictionSettingsCss() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
@@ -6022,7 +5898,6 @@
       sec.__agTfxExternalModelsList = opts.externalModelsList.slice();
     }
 
-    // 预测推理后端独立面板：只要 predictEnabled 开启即清晰可见，不受光束 enabled 关闭影响
     const backendPanel = findInRoot(root, 'ag-tfx-predict-backend-panel');
     if (backendPanel) backendPanel.hidden = !cfg.predictEnabled;
 
@@ -6121,7 +5996,6 @@
     syncTextInput('ag-tfx-inp-predictCustomModel', cfg.predictCustomModel, '');
     syncTextInput('ag-tfx-inp-predictCustomApiKey', cfg.predictCustomApiKey, 'typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder');
 
-    // 设置卡底部低调回显最近一次预测请求失败原因，后续成功或关闭/切本地模式时立即清除
     const diagErrBox = findInRoot(root, 'ag-tfx-predict-diag-error');
     const diagErrText = findInRoot(root, 'ag-tfx-predict-diag-error-text');
     if (diagErrBox && diagErrText) {

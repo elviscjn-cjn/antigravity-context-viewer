@@ -54,7 +54,6 @@ test('问题 A：rateFor(w) 四级真实消耗率回退链与离群范围保护�
     valid: true
   };
 
-  // Level 1: 当前窗口真实消耗率（20% / 10,000,000 tok = 2e-6 pp/tok）
   const r1 = api.resolveWindowRate({
     rows: [{ pool: 'shared_gemini_main', ts: now - HOUR, tokens: 10_000_000 }],
     now,
@@ -64,7 +63,6 @@ test('问题 A：rateFor(w) 四级真实消耗率回退链与离群范围保护�
   assert.equal(r1.level, 1);
   assert.ok(Math.abs(r1.rate - 20 / 10_000_000) < 1e-12);
 
-  // Level 1 范围保护：本机仅 50 tokens 却下降 20%（推算满额 250 tok < 50,000 下限）应跳过 Level 1 降级到 Level 2
   const r1Guard = api.resolveWindowRate({
     rows: [{ pool: 'shared_gemini_main', ts: now - HOUR, tokens: 50 }],
     now,
@@ -81,7 +79,6 @@ test('问题 A：rateFor(w) 四级真实消耗率回退链与离群范围保护�
   assert.equal(r1Guard.level, 2);
   assert.ok(Math.abs(r1Guard.rate - 10 / 5_000_000) < 1e-12);
 
-  // Level 2: 当前闲置 100%，用本账号历史 intervals 同池同窗口 sum(|deltaPp|)/sum(totalTokens)，跳过 resetDetected 与不可靠区间
   const r2 = api.resolveWindowRate({
     rows: [],
     now,
@@ -121,7 +118,6 @@ test('问题 A：rateFor(w) 四级真实消耗率回退链与离群范围保护�
   assert.equal(r2.level, 2);
   assert.ok(Math.abs(r2.rate - 20 / 10_000_000) < 1e-12);
 
-  // Level 3: 当前账号闲置 100% 且无自身 intervals，借用跨账号同档位（Pro）观测速率，忽略异档位（Ultra）
   const r3 = api.resolveWindowRate({
     rows: [],
     now,
@@ -152,7 +148,6 @@ test('问题 A：rateFor(w) 四级真实消耗率回退链与离群范围保护�
   assert.equal(r3.level, 3);
   assert.ok(Math.abs(r3.rate - 15 / 12_000_000) < 1e-12);
 
-  // Level 4: 无任何观测样本时，按套餐档位容量基准倒推（Pro 5H 15M / 7D 75M；Ultra 20x 放大；Free 5H 3M / 7D 15M）
   const r4Pro5 = api.resolveWindowRate({
     rows: [], now, active: { accountScopeKey: 'acct_jpchen', tierName: 'Google AI Pro' }, price: { tierName: 'Google AI Pro' }
   }, winFiveIdle);
@@ -192,7 +187,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     const cidBrainOnly = '44444444-4444-4444-8444-444444444444';
     const cidTools = '55555555-5555-4555-8555-555555555555';
 
-    // 1) 在 conversation_summaries.db 写入短标题（如 "mac"），验证短命名被完整保留
     const db = new DatabaseSync(path.join(agDir, 'conversation_summaries.db'));
     db.exec(`CREATE TABLE conversation_summaries (
       conversation_id TEXT PRIMARY KEY, title TEXT, preview TEXT,
@@ -203,7 +197,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     );
     db.close();
 
-    // 2) 在独立 CLI profile brain 目录下放置仅含 <USER_REQUEST> 的 transcript（测试按需缓存读取 + 48 字清洗截取）
     const extraBrainRoot = path.join(root, 'extra-brain');
     const brainOnlyLogDir = path.join(extraBrainRoot, cidBrainOnly, '.system_generated', 'logs');
     fs.mkdirSync(brainOnlyLogDir, { recursive: true });
@@ -220,7 +213,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
       'utf8'
     );
 
-    // 3) 在主 brain 目录写入带工具、终端命令、浏览器、MCP 与技能加载的真实 transcript（对应持久化账本里无 toolNames 的场景）
     const toolLogDir = path.join(agDir, 'brain', cidTools, '.system_generated', 'logs');
     fs.mkdirSync(toolLogDir, { recursive: true });
     const toolTsIso = new Date(today.getTime() - HOUR).toISOString();
@@ -251,7 +243,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     const scopeJp = 'acct_eebc57e5ba44aed8';
     const scopeEc = 'acct_826bbe871d37cf1c';
 
-    // 4) 写入持久化账本 pricing_ledger_v1.json（注意：故意不含 toolNames，且包含一条无 timestamp 仅含 date 的历史 jpchen 记录）
     const ledger = {
       version: '1.0.0',
       updatedAt: toolTsIso,
@@ -367,7 +358,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
       trajectorySummaries: {
         [cidTraj]: { summary: '来自 TrajectorySummaries 的真实标题' }
       },
-      // 模拟持久化账本里更早某天只有日汇总、不在 finalCallsEntries 的历史日数据
       dailyByAccountFallback: {
         [scopeJp]: {
           [dOld2]: { total: 4_500_000, input: 1_000_000, cacheWrite: 0, cache: 3_200_000, output: 300_000, costUSD: 1.85 }
@@ -378,7 +368,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     const ub = hist.usageBilling;
     assert.ok(ub && Array.isArray(ub.calls) && ub.titles && typeof ub.titles === 'object');
 
-    // 验证问题 A 根因 2：无 timestamp 记录（dOld1）和仅日汇总记录（dOld2）100% 进入 usageBilling.calls
     const jpRows = createBilling({}).ledger({ usageBilling: ub }, { accountScopeKey: scopeJp });
     const jpTokensByDay = new Map();
     for (const r of jpRows) {
@@ -388,7 +377,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     assert.equal(jpTokensByDay.get(dOld1), 950000 + 850000 + 520000, '缺少 timestamp 的账本记录也必须按 date 正午进入 usageBilling.calls');
     assert.equal(jpTokensByDay.get(dOld2), 4_500_000, '只有日汇总的历史天必须合成补齐进入 usageBilling.calls');
 
-    // 验证问题 B：全部 5 种多源标题 100% 命中 usageBilling.titles，且前端 ledger() 在无 sessionArchives 时依然正确带出标题
     assert.equal(ub.titles[cidTraj], '来自 TrajectorySummaries 的真实标题');
     assert.equal(ub.titles[cidDb], 'mac');
     assert.equal(ub.titles[cidCall], '来自请求记录的会话标题');
@@ -403,7 +391,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     assert.equal(rowById.get(cidCall)?.title, '来自请求记录的会话标题');
     assert.equal(rowById.get(cidBrainOnly)?.title, ub.titles[cidBrainOnly]);
 
-    // 验证问题 C：sessionMetaHints 里的四类工具精确归集到 scopeEc（file=2, terminal=1不重复计数, browser=1, mcp+skill=2）
     const ecRows = createBilling({}).ledger({ usageBilling: ub }, { accountScopeKey: scopeEc });
     const ecToolSum = [0, 0, 0, 0];
     for (const r of ecRows) {
@@ -411,7 +398,6 @@ test('问题 A+B+C：采集器完整补齐历史日聚合、多源标题字典 u
     }
     assert.deepEqual(ecToolSum, [2, 1, 1, 2], '四类工具活动必须严格守恒（文件2/终端1/浏览器1/MCP+技能2）');
 
-    // 账号严格隔离：acct_jpchen 不得沾染 acct_echenge 的工具计数
     const jpToolSum = [0, 0, 0, 0];
     for (const r of jpRows) {
       if (Array.isArray(r.tools)) for (let i = 0; i < 4; i++) jpToolSum[i] += r.tools[i];
@@ -600,7 +586,6 @@ test('端到端真浏览器验收：闲置 100% 账号历史曲线阶梯下降�
     await cdp.evaluate(`q('[data-action="period:week"]').click()`);
     await new Promise(r => setTimeout(r, 200));
 
-    // 1) 验证闲置 100% 账号在「每周（30 天）」柱图中真实呈现历史消耗下降，而非 64 根全是 100% 死直线
     const bhStats = await cdp.evaluate(`(() => {
       const c = q('.bh-canvas');
       const pcts = c.pg.bars.map(b => b.pct).filter(p => p != null);
@@ -614,7 +599,6 @@ test('端到端真浏览器验收：闲置 100% 账号历史曲线阶梯下降�
     assert.equal(bhStats.maxPct, 100, '重置回满与当前闲置周期必须呈现 100%');
     assert.ok(bhStats.resets >= 3, '过去 30 天周视图应包含多条周重置虚线');
 
-    // 2) 切到分析页：验证聊天排行零「未命名会话」+ 工具活动总数严格非零
     await cdp.evaluate(`q('[data-action="tab:analytics"]').click()`);
     await new Promise(r => setTimeout(r, 200));
     const analyticsAudit = await cdp.evaluate(`(() => {

@@ -300,7 +300,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     await waitForPageReady(cdp, 'pg && pg.clientWidth && q(".limit")');
     await new Promise(r => setTimeout(r, 350));
 
-    // 1. 0 原生 <select> + 分段药丸滑块对齐校验
     const chromeAudit = await evaluate(`(() => {
       const nativeSelects = qa('select').length;
       const segs = qa('.seg').map(el => {
@@ -329,7 +328,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     assert.match(overview,/4\s*小时\s*57\s*分钟/);
     await capture(1);
 
-    // 2. 近期套餐用量：重置虚线 + 45° 斜纹区 + 悬停单柱原地更新百分比与时间
     const bhAudit = await evaluate(`(() => {
       const c = q('.bh-canvas');
       const rect = c.getBoundingClientRect();
@@ -357,7 +355,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     assert.notEqual(bhAudit.hoverC, bhAudit.idleC, '悬停单柱应原地更新月份日期时刻');
     assert.equal(bhAudit.backV, bhAudit.idleV, '移出画布应恢复默认剩余百分比');
 
-    // 3. 右上角刷新键与全插件刷新键委托 360° 整圈旋转动画校验
     const refreshAudit = await evaluate(`(async () => {
       const btn = q('[data-action="refresh"]');
       const svg = btn.querySelector('svg');
@@ -391,7 +388,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     await evaluate('pg.scrollTop = q(".bh").parentElement.getBoundingClientRect().top - pg.getBoundingClientRect().top + pg.scrollTop - 26');
     await capture(4);
 
-    // 4. 切换到分析页：0 原生 <select> + 用量历史悬停原地改日期与图例百分比 + 聊天排行默认 4 条与展开跳转 + 双栏套餐用量历史 + 工具/消息折线图
     await resize(1320);
     await evaluate("press('tab:analytics');pg.scrollTop=0");
     assert.equal(await evaluate("qa('select').length"), 0, '分析页也严禁存在原生 <select>');
@@ -399,7 +395,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     assert.equal(await evaluate("qa('.chat-row').length"), 4, '聊天用量排行默认只显示 4 条');
     await capture(2);
 
-    // 悬停用量历史单柱：原地替换左上角日期范围并更新 3 列图例百分比
     const usageHoverAudit = await evaluate(`(() => {
       const c = q('.st-canvas');
       const rect = c.getBoundingClientRect();
@@ -449,7 +444,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
       }
     }
 
-    // 5. 聊天用量排行：显示更多 -> 10 条 + 点击展开模型/强度/速度 + 套餐用量历史双栏与独立分类下拉 + 工具活动与消息折线图
     await evaluate(`pg.style.removeProperty('max-width');pg.style.removeProperty('width');pg.style.removeProperty('flex');`);
     await evaluate("press('moreChats')");
     assert.equal(await evaluate("qa('.chat-row').length"), 10, '点击显示更多后应展示全部 10 条会话');
@@ -504,7 +498,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     assert.equal(lhAndLinesAudit.msgTipVisible, true, '消息折线图悬停应弹出读数卡');
     assert.ok(lhAndLinesAudit.msgChips >= 2, '消息折线图按使用端切换后应显示系列图例胶囊');
 
-    // 点击「打开聊天 ↗」真实触发宿主跳转回调（点击匹配的侧栏 [data-session-id]）
     const openChatAudit = await evaluate(`(() => {
       const firstRow = q('.chat-row');
       if (firstRow.getAttribute('aria-expanded') !== 'true') firstRow.click();
@@ -521,7 +514,6 @@ test('billing center in host settings and profile, Chrome interactions and pixel
     })()`);
     assert.equal(openChatAudit.openedSid, openChatAudit.sid, '点击「打开聊天 ↗」必须真实触发跳转回调');
 
-    // 重新打开设置页测切换空账号
     await evaluate(`document.getElementById('ag-cm-host-settings-usage-billing-nav').click();`);
     await waitForPageReady(cdp, 'q(".ub")');
     await evaluate(`press('tab:analytics');pick('account','bob@example.com')`);

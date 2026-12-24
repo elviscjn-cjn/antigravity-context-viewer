@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * 战区 W1-A 专项回归测试：
- * 1. ResizeObserver 帧合并、相同整数像素尺寸短路、0 宽高/后台 hidden 休眠与销毁零句柄泄漏
- * 2. GPU 合成层交互微动效（transform/opacity + cubic-bezier(0.22, 1, 0.36, 1)）、:active:not(:disabled) scale(0.97)、:focus-visible 与 prefers-reduced-motion 无眩晕降级
- * 3. 极端数据（0 轮空会话、>100M/1B tokens 峰值、总耗时/总 Token 除零边界、超长路径/命令）零 NaN/Infinity 与悬浮提示卡视口边缘夹紧
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -285,7 +278,6 @@ test('1. 静态架构门禁：零同步 ResizeObserver(() => render())、GPU 合
   assert.equal(/new\s+ResizeObserver\s*\(\s*\(\)\s*=>\s*render\(\)\s*\)/.test(FSP_SRC), false, 'full-session-panel.js 不得残留直接同步调用 render() 的 ResizeObserver');
   assert.equal(/new\s+ResizeObserver\s*\(\s*update\s*\)/.test(GRID_SRC), false, 'dashboard-grid.js 不得残留未做整数像素短路的 ResizeObserver(update)');
 
-  // 合成层过渡曲线与按压/焦点/减弱动效规则断言
   assert.ok(FSP_SRC.includes('FSP_WAVE1A_MOTION_EDGE_CSS'), 'full-session-panel.js 必须定义 Wave1A 动效与边缘态样式块');
   assert.ok(FSP_SRC.includes('cubic-bezier(0.22, 1, 0.36, 1)'), '必须采用 cubic-bezier(0.22, 1, 0.36, 1) 合成层曲线');
   assert.ok(FSP_SRC.includes(':active:not(:disabled)') && FSP_SRC.includes('scale(0.97)'), '必须提供 :active:not(:disabled) scale(0.97) 微按压反馈');
@@ -297,7 +289,6 @@ test('1. 静态架构门禁：零同步 ResizeObserver(() => render())、GPU 合
   assert.ok(GRID_SRC.includes('scale(0.97)'), 'dashboard-grid.js 必须提供 scale(0.97) 微按压反馈');
   assert.ok(GRID_SRC.includes('@media (prefers-reduced-motion: reduce)'), 'dashboard-grid.js 必须提供 prefers-reduced-motion 降级');
 
-  // 禁用词与禁紫红线
   for (const word of ['全景驾驶舱', '圣诞']) {
     assert.equal(FSP_SRC.includes(word), false, `full-session-panel.js 严禁包含禁用词: ${word}`);
     assert.equal(GRID_SRC.includes(word), false, `dashboard-grid.js 严禁包含禁用词: ${word}`);
@@ -505,7 +496,6 @@ test('2. 真实 Chromium 实测：ResizeObserver 整数尺寸短路/帧合并、
       await new Promise((r) => setTimeout(r, 80));
     }
 
-    // A. 验证 0 轮空会话 + 样式注入 + 极端数据（>100M / 1.25B tokens + 0 耗时除零 + 超长路径/命令）
     const dataRes = await cdp.eval(`(async () => {
       const sh = window.__fspShadow;
       const ctrl = window.__fspCtrl;
@@ -699,7 +689,6 @@ test('2. 真实 Chromium 实测：ResizeObserver 整数尺寸短路/帧合并、
     assert.notEqual(dataRes.wokeMode, 'stopped', '恢复 visible 后必须平滑唤醒动效循环');
     assert.equal(dataRes.tipClamped, true, `悬浮提示卡不得裁出视口边界: ${JSON.stringify(dataRes.tipRectInfo)}`);
 
-    // B. 验证 prefers-reduced-motion: reduce 媒体查询下 CSS 直切降级与动效自动暂停
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
     });
@@ -716,7 +705,6 @@ test('2. 真实 Chromium 实测：ResizeObserver 整数尺寸短路/帧合并、
     assert.equal(rmRes.matchesReduced, true, '必须命中 prefers-reduced-motion: reduce');
     assert.equal(rmRes.transitionDuration, '0s', 'prefers-reduced-motion 下按钮过渡必须降级为 0s 无眩晕直切');
 
-    // C. 最终销毁主控制器，验证所有 ResizeObserver 均已 disconnect 且无未清理 rAF 泄漏
     const disposeRes = await cdp.eval(`(() => {
       window.__fspCtrl.dispose();
       const activeRos = window.__roInstances.filter((inst) => !inst._disconnected).length;

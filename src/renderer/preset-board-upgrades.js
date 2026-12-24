@@ -1,18 +1,4 @@
 'use strict';
-/**
- * 预设全项删除、中性圆角胶囊、无变形 2D Swap、8 向自由缩放防黑洞与四卡同行补齐模块
- *
- * 覆盖主工作树 src/renderer/dashboard-grid.js & template.html & styles.css 的剩余实证缺口：
- * 1. 预设操作三项（覆盖保存 / 重命名 / 删除预设 + 取消）统一中性圆角胶囊，去除 ctx-mini-link-btn 亮蓝字与下划线，
- *    按住态仅轻微加深底色，不要 scale / skew / tilt / stretch / jelly 变形。
- * 2. 所有内置预设（会话总览/极简遥测/深度排障/速度与成本/多代理协作）与自建/空分组均可逐项删除；
- *    持久化 deletedPresetIds 防止重载/重绘/切会话复活；删后选中相邻可用项；支持删到 0 预设空态并保留「新建分组」。
- * 3. 预设 2D 点对点直接互换硬参数（5px / 140ms / 11px / 22% / 140ms 冷却 / 250ms FLIP / 200ms 等尺寸落位 /
- *    160ms ::before 阴影淡入），移除 3.5deg 倾角、0.02 拉伸与 jelly 回弹，末尾新建分组永不参与交换且不高亮。
- * 4. 看板卡片 8 向自由缩放：允许窄栏/浮层/单列在 minWidth..gridW 连续横向缩宽；上沿与上角缩放采用滚动补偿与
- *    外层浮层高度锁定，消除上方黑洞与外浮层高度跳变。
- * 5. 四卡同行与极窄态可读尺寸预算（overview-kpi / trend-pulse / timing-speed / context-inspector）。
- */
 (function (rootScope) {
   const BUILTIN_PRESET_IDS = Object.freeze(['cockpit', 'minimal', 'debug', 'speed_cost', 'collab']);
   const PRESET_SWAP_PARAMS = Object.freeze({
@@ -124,9 +110,6 @@
     return out;
   }
 
-  /**
-   * 统一中性圆角胶囊 + 无变形按住态 + 无倾角 2D Swap 顶层 Ghost 样式片段
-   */
   const PRESET_UPGRADE_CSS = `
     /* 1. 预设操作三项与保存/模块管理统一中性圆角胶囊，去掉亮蓝字与下划线 */
     .ctx-custom-preset-actions {
@@ -319,10 +302,6 @@
     }
   `;
 
-  /**
-   * 归一化预设目录：支持 deletedPresetIds 持久化，确保已删除的内置预设不在重绘/重载/切会话后复活，
-   * 且支持 0 预设空态（不强制回退 'cockpit'）。旧配置无 deletedPresetIds 字段时保留全部内置预设。
-   */
   function normalizePresetCatalog(rawLayout = {}, builtinIds = BUILTIN_PRESET_IDS) {
     const builtins = Array.isArray(builtinIds) ? builtinIds.slice() : [...BUILTIN_PRESET_IDS];
     const builtinSet = new Set(builtins);
@@ -378,11 +357,6 @@
     };
   }
 
-  /**
-   * 逐项删除任意预设（内置 / 自建 / 0 模块空分组）：
-   * - 有剩余时选中相邻可用项（优先原索引位置的新项，否则前一项）
-   * - 删除最后一项时进入 0 预设空态，不自动补回内置项
-   */
   function deletePresetFromCatalog(rawLayout = {}, targetId, builtinIds = BUILTIN_PRESET_IDS) {
     const cleanTarget = String(targetId || '').trim();
     const before = normalizePresetCatalog(rawLayout, builtinIds);
@@ -436,9 +410,6 @@
     };
   }
 
-  /**
-   * 预设 2D 点对点直接互换命中测试（对齐 06 硬参数：11px / 22% 内缩、0.65 指针 + 0.35 胶囊中心）
-   */
   function hitTestFrozenHomeSlots(pointerX, pointerY, ghostRect, homeSlots, params = PRESET_SWAP_PARAMS) {
     if (!Array.isArray(homeSlots) || homeSlots.length === 0) return -1;
     const pw = Number.isFinite(Number(params.pointerWeight)) ? Number(params.pointerWeight) : 0.65;
@@ -464,9 +435,6 @@
     return -1;
   }
 
-  /**
-   * 从冻结基准 baseOrder 直接互换 originIndex 与 targetIndex，中间胶囊保持原位不动
-   */
   function computeDirectSwapOrder(baseOrder, originIndex, targetIndex) {
     const out = Array.isArray(baseOrder) ? baseOrder.slice() : [];
     if (originIndex < 0 || targetIndex < 0 || originIndex >= out.length || targetIndex >= out.length) {
@@ -479,9 +447,6 @@
     return out;
   }
 
-  /**
-   * 严格边界钳制：确保自由画布卡片四边永不越出容器水平范围与零上界（可选垂直上限）
-   */
   function clampFreestyleRect(rect, containerWidth, limits = {}) {
     const cw = Math.max(1, Math.floor(Number(containerWidth) || 0));
     const reqMinW = Number.isFinite(Number(limits.minWidth)) ? Number(limits.minWidth) : 72;
@@ -506,9 +471,6 @@
     return { x, y, w, h };
   }
 
-  /**
-   * 卡片尺寸密度与长宽比形态分类器：驱动微缩/扁长条/窄高柱优雅自适应
-   */
   function classifyCardLayoutState(width, height) {
     const w = Math.max(0, Number(width) || 0);
     const h = Math.max(0, Number(height) || 0);
@@ -526,12 +488,6 @@
     return { density, shape };
   }
 
-  /**
-   * 8 向自由缩放纯几何解算器：
-   * - 支持 8 方向（n/s/e/w/ne/nw/se/sw）任意合法矩形与极紧凑尺寸（freePosition 模式下低至 72×48）
-   * - 左/上边与左上/右上/左下角反向拉伸时同步更新坐标与宽高，严格钳制在 [0, gridW] 与 y >= 0 内
-   * - 兼容旧调用（未传 freePosition 时保留滚动补偿与 180/140 默认下限）
-   */
   function resolveFreeResizeGeometry(drag, pointer, limits = {}) {
     const freePosition = Boolean(limits.freePosition);
     const minFloorW = freePosition ? 48 : 120;
@@ -547,7 +503,7 @@
     const gridW = Math.max(1, Math.floor(Number(drag.gridW) || 360));
     const effMinW = Math.min(minW, gridW);
 
-    const axis = drag.resizeAxis || 'both'; // 'x' | 'y' | 'both'
+    const axis = drag.resizeAxis || 'both';
     const allowX = axis !== 'y';
     const allowY = axis !== 'x';
     const fromLeft = Boolean(drag.fromLeft);
@@ -642,10 +598,6 @@
     };
   }
 
-  /**
-   * 四卡同行尺寸预算计算（对应 06：overview-kpi / trend-pulse / timing-speed / context-inspector）
-   * 给出宽屏四槽预算、极窄可读降级档位与同排对齐行底高度
-   */
   function computeFourCardRowBudget(containerWidth, gap = 10, minReadableFourCardW = 165) {
     const availW = Math.max(200, Math.floor(Number(containerWidth) || 0));
     const g = Math.max(0, Number(gap) || 10);
@@ -671,10 +623,6 @@
     };
   }
 
-  /**
-   * 渲染预设操作胶囊组（替代旧 ctx-mini-link-btn，支持所有内置与自建预设的删除入口）
-   * 引入签名比对与原地属性/文案脏检查，状态未变时跳过 DOM 写入以保持悬停与焦点稳定。
-   */
   function syncPresetActionPillsDom(container, catalog, lang = 'zh-CN', opts = {}) {
     if (!container || !catalog) return { updated: false, skipped: true, signature: '' };
     const normLang = resolveLang(lang);
@@ -726,9 +674,6 @@
     return { updated: true, skipped: false, signature: sig };
   }
 
-  /**
-   * 预设看板开关状态原地脏检查同步：按签名跳过无变化轮询，仅对变更项原地更新属性与文本，保焦点与悬停稳定。
-   */
   function syncPresetToggleStatesDom(container, states = [], opts = {}) {
     if (!container || !Array.isArray(states)) return { updated: false, skipped: true, signature: '' };
     const sig = states.map(item => [

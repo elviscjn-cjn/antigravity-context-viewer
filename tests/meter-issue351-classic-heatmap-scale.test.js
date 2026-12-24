@@ -302,7 +302,6 @@ test('#351: every daily and tier view shares the unified scale and legend colors
     assert.equal(q('[data-om-hm-lvl-range="4"]').textContent, '> 600M', subview);
     assert.equal(legend(4).getAttribute('data-range-label'), 'L4: > 600M', subview);
     assert.match(legend(4).title, /600M/, subview);
-    // 300M under Ultra [80, 240, 600] -> L3; 0 -> L0
     const mid = getMid();
     const zero = getZero();
     assert.ok(mid && zero, subview);
@@ -431,8 +430,7 @@ test('#351: a late settings response seeds an empty port only before a user edit
   assert.equal(saves.length, 0);
   for (const n of [10, 11, 12]) a.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [n, 15, 20] });
   restore();
-  // restoreSettingsFromHost replaces the boot object after the appearance
-  // hook, even if its request started before the last edit.
+
   h.win.__AGContextMeterSettings = { uiPreferences: {
     heatThresholdConfig: { mode: 'absolute', thresholdsM: [80, 240, 600] }
   } };
@@ -483,7 +481,6 @@ test('#351: the compact panel follows cutoffs, language and view changes, includ
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const render = main.slice(main.indexOf('  function renderActiveHeatView('), main.indexOf('  function switchHeatView('));
   vm.runInContext(render, sb);
-  // The bundled cold start calls switchHeatView before module constants run.
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'heatmap.js'), 'utf8');
   vm.runInNewContext('renderHeatmapGrid();\n' + source + '\nfunction updateSummaryBar() {}', { ...sb });
   sb.renderActiveHeatView();
@@ -728,7 +725,6 @@ test('#351: large safe integer cutoffs round-trip without losing a token in the 
 });
 
 test('#351: a hidden classic grid opens on recent days and retains a manual scroll position', () => {
-  // 1. Trailing >1-year window: recent days sit at the right edge (scrollLeft === scrollWidth)
   const hTrailing = createHeatmapVmHarness();
   let resizeTrailing;
   hTrailing.sb.ResizeObserver = class {
@@ -753,7 +749,6 @@ test('#351: a hidden classic grid opens on recent days and retains a manual scro
   assert.equal(gridT().scrollLeft, 115, 'trailing classic grid must retain manual scroll across mode switches');
   ctrlT.destroy();
 
-  // 2. Left-aligned first-year window (short history): opens at 0 so active left-side days stay visible
   const h = createHeatmapVmHarness();
   let resize;
   h.sb.ResizeObserver = class {
@@ -774,7 +769,6 @@ test('#351: a hidden classic grid opens on recent days and retains a manual scro
   assert.equal(grid().scrollLeft, 115, 'left-aligned classic grid must retain manual scroll position');
   ctrl.destroy();
 
-  // 3. Mid-year (9 months) narrow viewport: scrolls just enough to keep today inside the viewport without future blanks
   const hMid = createHeatmapVmHarness();
   let resizeMid;
   hMid.sb.ResizeObserver = class {
@@ -819,31 +813,25 @@ test('#351: daily_1 (19W + 90d microbars) and daily_2 (4-month Bento) follow exa
     assert.equal(bar.getAttribute('data-level'), lvl);
     assert.equal(bar.getAttribute('data-heat-color'), legend(lvl).style.background);
   }
-  // Peak day (day 6) microbar keeps peak highlight, non-peak day 3 uses var(--om-hm-lvl-2)
   assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-03"]').style.backgroundColor, 'var(--om-hm-lvl-2)');
   assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-06"]').style.backgroundColor, 'var(--om-v-peak)');
-  // Selecting non-peak day 3 shows L2 in the banner badge and live-updates to L1 when T1 rises above 1.234568M
   cell(3).click();
   assert.match(q('[data-om-v-banner]').textContent, /L2/);
   input0.value = '1.23457';
   input0.dispatchEvent({ type: 'input' });
   assert.match(q('[data-om-v-banner]').textContent, /L1/);
-  // Invalid draft reverts daily_1 cells, microbars and banner badge to committed [3, 15, 60]
   input0.value = '99';
   input0.dispatchEvent({ type: 'input' });
   assert.equal(cell(6).getAttribute('data-level'), '2', '9.876544M under [3, 15, 60] is L2');
   assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-06"]').getAttribute('data-level'), '2');
   assert.match(q('[data-om-v-banner]').textContent, /L1/);
-  // Commit exact cutoffs
   input0.value = String(exact[0]);
   fields()[2].dispatchEvent({ type: 'change' });
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(i => cell(i).getAttribute('data-level')), ['1', '1', '2', '2', '3', '4']);
-  // Palette change keeps daily_1 cell and microbar metadata synced with legend
   q('[data-om-hm-preset="green"]').click();
   assert.equal(cell(3).getAttribute('data-heat-color'), legend(2).style.background);
   assert.equal(q('[data-om-hm-micro-bar][data-date="2026-12-03"]').getAttribute('data-heat-color'), legend(2).style.background);
 
-  // Switch to daily_2 and verify exact cutoffs, legend-matched colors, and live preview
   ctrl.setSubview('day', 'daily_2');
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(i => cell(i).getAttribute('data-level')), ['1', '1', '2', '2', '3', '4']);
   for (let i = 1; i <= 6; i++) {
@@ -858,7 +846,6 @@ test('#351: daily_1 (19W + 90d microbars) and daily_2 (4-month Bento) follow exa
   assert.equal(cell(3).getAttribute('data-level'), '1');
   assert.equal(cell(3).style.backgroundColor, 'var(--om-hm-lvl-1)');
   assert.equal(cell(3).getAttribute('data-heat-color'), legend(1).style.background);
-  // Non-increasing draft ('2' > T2 '1.234599') reverts daily_2 cell 3 back to L2
   d2Input.value = '2';
   d2Input.dispatchEvent({ type: 'input' });
   assert.equal(cell(3).getAttribute('data-level'), '2');
@@ -883,7 +870,6 @@ test('#351: weekly_1, weekly_2 and cum_3 daily cells follow unified cutoffs, liv
     b.ctrl.setRange(range);
     b.ctrl.setSubview(range, subview);
     a.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [3, 15, 60] });
-    // Under [3, 15, 60]: 2M->1, 10M->2, 40M->3, 90M->4, 200M->4, 500M->4
     assert.deepEqual(
       [1, 2, 3, 4, 5, 6].map(d => a.q(`${selPrefix}[data-date="2026-12-0${d}"]`).getAttribute('data-level')),
       ['1', '2', '3', '4', '4', '4'],
@@ -894,12 +880,10 @@ test('#351: weekly_1, weekly_2 and cum_3 daily cells follow unified cutoffs, liv
       ['1', '2', '3', '4', '4', '4'],
       subview + ' peer'
     );
-    // Live draft preview inside drawer keeps input mounted and updates cells to Ultra [80, 240, 600]
     const inp0 = a.fields()[0];
     a.fields().forEach((el, i) => { el.value = String([80, 240, 600][i]); });
     inp0.dispatchEvent({ type: 'input' });
     assert.ok(a.fields()[0] === inp0, subview + ' keeps input mounted');
-    // Under [80, 240, 600]: 2M->1, 10M->1, 40M->1, 90M->2, 200M->2, 500M->3
     assert.deepEqual(
       [1, 2, 3, 4, 5, 6].map(d => a.q(`${selPrefix}[data-date="2026-12-0${d}"]`).getAttribute('data-level')),
       ['1', '1', '1', '2', '2', '3'],
@@ -908,7 +892,6 @@ test('#351: weekly_1, weekly_2 and cum_3 daily cells follow unified cutoffs, liv
     const cell4 = a.q(`${selPrefix}[data-date="2026-12-04"]`);
     assert.equal(cell4.style.backgroundColor, 'var(--om-hm-lvl-2)', subview);
     assert.equal(cell4.getAttribute('data-heat-color'), a.legend(2).style.background, subview);
-    // Commit syncs peer b
     a.fields()[2].dispatchEvent({ type: 'change' });
     assert.equal(b.q(`${selPrefix}[data-date="2026-12-06"]`).getAttribute('data-level'), '3', subview + ' peer synced');
     assert.equal(b.legend(4).getAttribute('data-range-label'), 'L4: > 600M', subview + ' peer legend');
@@ -933,12 +916,10 @@ test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact bounda
   const bucket = id => q(`[data-om-v-bucket="${id}"]`);
   const allBuckets = mount.querySelectorAll('[data-om-v-bucket]');
   assert.equal(allBuckets.length, 4);
-  // Strict token & day conservation (10 days: Dec 1..10, 6 positive + 4 zero)
   const expectedTotal = values.reduce((a, b) => a + b, 0);
   assert.equal(allBuckets.reduce((s, el) => s + Number(el.getAttribute('data-bucket-tokens')), 0), expectedTotal);
   assert.equal(allBuckets.reduce((s, el) => s + Number(el.getAttribute('data-bucket-days')), 0), 10);
 
-  // Exact boundary check: <=1.234599M -> normal (3 days), (1.234599M..9.876543M] -> high (2 days), >9.876543M -> burst (1 day), 0 -> zero (4 days)
   assert.equal(bucket('burst').getAttribute('data-bucket-days'), '1');
   assert.equal(bucket('burst').getAttribute('data-bucket-tokens'), String(9876544));
   assert.equal(bucket('burst').getAttribute('data-range-label'), '> 9.876543M');
@@ -951,7 +932,6 @@ test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact bounda
   assert.equal(bucket('zero').getAttribute('data-bucket-days'), '4');
   assert.equal(bucket('zero').getAttribute('data-range-label'), '0');
 
-  // Pareto segments & chronological time cells match L0..L4 legend colors
   for (let i = 1; i <= 6; i++) {
     const pSeg = q(`[data-om-v-pareto-seg][data-date="2026-12-0${i}"]`);
     const tCell = q(`[data-om-v-time-cell][data-date="2026-12-0${i}"]`);
@@ -967,7 +947,6 @@ test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact bounda
   assert.equal(zeroTimeCell.style.backgroundColor, 'var(--om-hm-lvl-0)');
   assert.equal(zeroTimeCell.getAttribute('data-heat-color'), legend(0).style.background);
 
-  // Activate 'high' bucket filter, then live-preview a threshold edit and invalid rollback without losing input DOM
   bucket('high').click();
   const inp2 = fields()[2];
   assert.equal(q('[data-om-v-time-cell][data-date="2026-12-05"]').style.opacity, '1');
@@ -978,13 +957,11 @@ test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact bounda
   assert.equal(bucket('high').getAttribute('data-bucket-days'), '3', '9.876544M moves into high when T3=10M');
   assert.equal(bucket('burst').getAttribute('data-bucket-days'), '0');
   assert.equal(q('[data-om-v-time-cell][data-date="2026-12-06"]').style.opacity, '1');
-  // Invalid input reverts bucket counts & filter opacity
   inp2.value = '0.5';
   inp2.dispatchEvent({ type: 'input' });
   assert.equal(bucket('high').getAttribute('data-bucket-days'), '2');
   assert.equal(q('[data-om-v-time-cell][data-date="2026-12-06"]').style.opacity, '0.15');
 
-  // Tied quantiles -> high tier shows empty band ∅ with 0 days
   q('[data-om-hm-threshold-mode="quantile"]').click();
   ctrl.update({
     firstUseDate: '2026-12-01',
@@ -996,7 +973,6 @@ test('#351: cum_4 Usage Tiers align with absolute/quantile cutoffs, exact bounda
   assert.equal(bucket('burst').getAttribute('data-bucket-days'), '1');
   assert.equal(bucket('normal').getAttribute('data-bucket-days'), '4');
 
-  // < 4 active days fallback in quantile mode uses [3M, 15M, 60M]
   ctrl.update({
     firstUseDate: '2026-12-01',
     todayStr: '2026-12-04',
@@ -1059,11 +1035,9 @@ test('#351: compact monthly heatmap follows unified cutoffs, exact precision, le
   assert.equal(monthCell(8).style.backgroundColor, palette[4]);
   assert.match(legend(4).title, /^en .*625M Tokens/);
 
-  // Cache-hit re-render preserves compact legend ranges
   sb.renderActiveHeatView();
   assert.match(legend(4).title, /^en .*625M Tokens/);
 
-  // Live threshold update from profile chart refreshes active compact monthly view
   const chart = openChart(h);
   chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
   assert.equal(monthCell(1).getAttribute('data-level'), '2');
@@ -1072,12 +1046,10 @@ test('#351: compact monthly heatmap follows unified cutoffs, exact precision, le
   assert.equal(monthCell(7).getAttribute('data-level'), '4');
   assert.match(legend(4).title, /^en .*600M Tokens/);
 
-  // Language switch updates monthly legend
   sb.currentPanelLanguage = 'ja';
   sb.renderActiveHeatView();
   assert.match(legend(4).title, /^ja .*600M Tokens/);
 
-  // Exact integer token cutoffs classify adjacent values in monthly compact cells
   sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = {
     '2026-12-01': { total: 1234567 },
     '2026-12-02': { total: 1234568 },
@@ -1091,7 +1063,6 @@ test('#351: compact monthly heatmap follows unified cutoffs, exact precision, le
   sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = map;
   chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
 
-  // Switching to weekly clears compact legend; returning to monthly restores it
   sb.activeHeatView = 'weekly';
   sb.renderActiveHeatView();
   assert.equal(legend(4).hasAttribute('data-range-label'), false);
@@ -1100,7 +1071,6 @@ test('#351: compact monthly heatmap follows unified cutoffs, exact precision, le
   sb.renderActiveHeatView();
   assert.match(legend(4).title, /600M Tokens/);
 
-  // Tied quantiles show empty band ∅ and <4 active days falls back to continuous interpolation
   chart.ctrl.setHeatThresholdConfig({ mode: 'quantile', thresholdsM: [3, 15, 60] });
   sb.ANTIGRAVITY_TOKEN_DATA.dailyMap = Object.fromEntries([1, 1, 1, 1, 8].map((total, i) =>
     ['2026-12-0' + (i + 1), { total: total * 1e6 }]));
@@ -1149,7 +1119,6 @@ test('#351: narrow widths, light/dark themes and all 21 locales (including RTL a
     mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background
   );
 
-  // Switch through all remaining daily/tier views at 380px narrow width and verify drawer & legend remain intact
   for (const [r, sub] of [['day', 'daily_classic'], ['day', 'daily_1'], ['day', 'daily_2'], ['week', 'weekly_1'], ['week', 'weekly_2'], ['all', 'cum_3']]) {
     ctrl.setRange(r);
     ctrl.setSubview(r, sub);
@@ -1157,7 +1126,6 @@ test('#351: narrow widths, light/dark themes and all 21 locales (including RTL a
     assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').getAttribute('data-range-label'), 'L4: > 300M', `narrow ${sub}`);
   }
 
-  // Switch back to cum_4 and dark theme and verify 1-to-1 legend parity still holds
   ctrl.setRange('all');
   ctrl.setSubview('all', 'cum_4');
   ctrl.update(undefined, { theme: 'dark' });
@@ -1167,7 +1135,6 @@ test('#351: narrow widths, light/dark themes and all 21 locales (including RTL a
     mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background
   );
 
-  // Every additional locale defines all 3 range-based tier keys with {range}
   for (const [lang, dict] of Object.entries(locales)) {
     for (const key of ['hmDyn.tierBurstRange', 'hmDyn.tierHighRange', 'hmDyn.tierNormalRange']) {
       assert.ok(dict[key] && dict[key].includes('{range}'), `${lang} missing ${key}`);
@@ -1185,7 +1152,6 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
   }
   const map = {};
   for (let i = 1; i <= 8; i++) map['2026-12-0' + i] = { total: i * 100e6 };
-  // Clock-skewed future date beyond today (2026-12-20) with huge token count
   map['2026-12-25'] = { total: 999e6 };
   const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
   const start = new Date(2026, 0, 1);
@@ -1208,7 +1174,6 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
     updateSummaryBar() {}, hidePopover() {}, updateHeatTabThumb() {}, renderHeatmapWeekly() {}
   });
 
-  // Load BOTH renderActiveHeatView AND the real ag-heatmap-threshold-change listener from main.js
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const renderBlock = main.slice(main.indexOf('  function renderActiveHeatView('), main.indexOf('  function switchHeatView('));
   const listenerStart = main.indexOf("  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {\n    window.addEventListener('ag-heatmap-threshold-change'");
@@ -1227,23 +1192,20 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
   const monthCell = dk => els['h-monthly-box'].querySelector('[data-date="' + dk + '"]');
   const dailyCell = dk => els['h-grid-cols'].querySelector('[data-date="' + dk + '"]');
 
-  // Initial monthly render: future date 2026-12-25 clamped to level 0 and excluded from quantile cuts (same 625M upper quartile)
   sb.renderActiveHeatView();
   assert.equal(monthlyCalls, 1);
   assert.match(legend(4).title, /625M Tokens/);
   assert.equal(monthCell('2026-12-25').getAttribute('data-level'), '0');
   assert.equal(monthCell('2026-12-25').hasAttribute('data-heat-color'), false);
 
-  // Direct CustomEvent with event.detail updates active monthly view immediately and sticks on next renderActiveHeatView
   win.dispatchEvent(new sb.CustomEvent('ag-heatmap-threshold-change', {
     detail: { mode: 'absolute', thresholdsM: [150, 350, 700] }
   }));
   assert.equal(monthlyCalls, 2);
-  assert.equal(monthCell('2026-12-01').getAttribute('data-level'), '1'); // 100M <= 150M
-  assert.equal(monthCell('2026-12-02').getAttribute('data-level'), '2'); // 200M <= 350M
-  assert.equal(monthCell('2026-12-08').getAttribute('data-level'), '4'); // 800M > 700M
+  assert.equal(monthCell('2026-12-01').getAttribute('data-level'), '1');
+  assert.equal(monthCell('2026-12-02').getAttribute('data-level'), '2');
+  assert.equal(monthCell('2026-12-08').getAttribute('data-level'), '4');
   assert.match(legend(4).title, /700M Tokens/);
-  // Invalid event.detail is ignored without reverting the synced thresholds
   win.dispatchEvent(new sb.CustomEvent('ag-heatmap-threshold-change', {
     detail: { mode: 'absolute', thresholdsM: [500, 100, 50] }
   }));
@@ -1251,14 +1213,12 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
   sb.renderActiveHeatView(true);
   assert.match(legend(4).title, /700M Tokens/);
 
-  // Profile chart edit via omHmPublishThresholds invokes compact monthly render ONCE (no double trigger)
   const chart = openChart(h, [100e6, 200e6, 300e6, 400e6, 500e6, 600e6, 700e6, 800e6]);
   const callsBeforePublish = monthlyCalls;
   chart.ctrl.setHeatThresholdConfig({ mode: 'absolute', thresholdsM: [80, 240, 600] });
   assert.equal(monthlyCalls, callsBeforePublish + 1, 'omHmPublishThresholds must not double-render compact monthly when main.js listener is attached');
   assert.match(legend(4).title, /600M Tokens/);
 
-  // Compact daily view: direct event.detail updates daily grid + future clock-skewed date 2026-12-25 stays clamped to level 0
   sb.activeHeatView = 'daily';
   sb.renderActiveHeatView();
   const gridBeforeEvent = gridCalls;
@@ -1266,12 +1226,11 @@ test('#351: main.js ag-heatmap-threshold-change listener applies event.detail on
     detail: { mode: 'absolute', thresholdsM: [250, 450, 750] }
   }));
   assert.equal(gridCalls, gridBeforeEvent + 1);
-  assert.equal(dailyCell('2026-12-02').getAttribute('data-level'), '1'); // 200M <= 250M
-  assert.equal(dailyCell('2026-12-08').getAttribute('data-level'), '4'); // 800M > 750M
+  assert.equal(dailyCell('2026-12-02').getAttribute('data-level'), '1');
+  assert.equal(dailyCell('2026-12-08').getAttribute('data-level'), '4');
   assert.equal(dailyCell('2026-12-25').getAttribute('data-level'), '0', 'clock-skewed future date stays level 0 in compact daily grid');
   assert.equal(dailyCell('2026-12-25').hasAttribute('data-heat-color'), false);
 
-  // Profile daily_classic: future date stays clamped to level 0 and L0 swatch color on initial render and live edit
   const futureMount = doc.createElement('div');
   doc.body.appendChild(futureMount);
   const fc = win.renderProfileHeatmapInto(futureMount, {

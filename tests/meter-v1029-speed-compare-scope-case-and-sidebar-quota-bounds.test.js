@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 11 沙箱单测：
- * 1. model-speed-compare: 大小写混杂 accountScopeKey（原始记录、聚合速度桶、缺失速度桶与大写筛选器）
- *    严格对齐零漏单，大写 CLI 来源正确归类，且 speedAggregateBuckets 透传 cacheCreationTokens.
- * 2. sidebar-account: resolveDualWindowQuota 与 resolveCompactQuotaHint 跳过 noPermission 池、
- *    免疫 remainingFraction: ''/false 误报 0%、免疫 credits: { remaining: null } 误报 0 credits，
- *    并支持 bucketId 兜底与忽略 windowKey='quota' 不完整源.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -73,13 +64,11 @@ test('切片11-1: model-speed-compare 跨大小写 accountScopeKey 与聚合/缺
     ]
   });
 
-  // 1. 聚合速度桶必须保留 cacheCreationTokens 且 accountScopeKey 归一为小写
   assert.equal(records._speedAggregateBuckets.length, 1);
   assert.equal(records._speedAggregateBuckets[0].accountScopeKey, scopeLower);
   assert.equal(records._speedAggregateBuckets[0].cacheCreationTokens, 12345);
   assert.equal(records._speedAggregateBuckets[0].source, 'cli');
 
-  // 2. 使用大写 filters.accountScope 与大写 filters.source 筛选，1 + 5 + 3 = 9 次调用必须全部命中无漏单
   const pool = speedCompare.filterAndBuildModelPool(records, {
     dateRange: 'all',
     source: 'CLI',
@@ -97,7 +86,6 @@ test('切片11-1: model-speed-compare 跨大小写 accountScopeKey 与聚合/缺
 test('切片11-2: sidebar-account 跳过无权限池、免疫空串/布尔 remainingFraction 与 null credits 误报 0', () => {
   const ctrl = createSidebarAccountController({ t: (k) => k });
 
-  // 1. resolveDualWindowQuota: 主池无权限时自动回退至有权限池；空串/false 分数返回 null；credits.remaining=null 不误报 0
   const dual = ctrl.resolveDualWindowQuota({
     email: 'test@example.com',
     quotaSnapshot: {
@@ -125,7 +113,6 @@ test('切片11-2: sidebar-account 跳过无权限池、免疫空串/布尔 remai
   assert.equal(dual.pctWeekly, 72);
   assert.equal(dual.credits, null, 'credits.remaining=null 绝不可被 Number(null)===0 误报成 0 credits');
 
-  // 2. resolveCompactQuotaHint: 跳过 status='no_permission' 池与 windowKey='quota' 不完整源，支持 bucketId 兜底
   const hintGood = ctrl.resolveCompactQuotaHint({
     quotaSnapshot: {
       pools: [
@@ -147,7 +134,6 @@ test('切片11-2: sidebar-account 跳过无权限池、免疫空串/布尔 remai
   assert.equal(hintGood.pct, 65);
   assert.equal(hintGood.text, '7D 65%');
 
-  // 3. resolveCompactQuotaHint: 损坏 remainingFraction: false 返回 unknown/null 而非 0% danger
   const hintCorrupt = ctrl.resolveCompactQuotaHint({
     quotaSnapshot: {
       pools: [

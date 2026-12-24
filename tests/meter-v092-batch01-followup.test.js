@@ -16,9 +16,6 @@ const RENDERER_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter
 const I18N_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8');
 const TPL_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
 
-/**
- * 构建带真实 Antigravity 宿主设置 DOM 与 Shadow DOM 支持的轻量渲染器测试夹具。
- */
 function createBatch01Harness(options = {}) {
   const shadowElements = new Map();
   const docElements = new Map();
@@ -356,7 +353,6 @@ function createBatch01Harness(options = {}) {
     return false;
   }
 
-  // 解析真实 template.html 的结构树，确保测试针对真实控件 ID 与关系运行
   const shadowRoot = makeNode('shadow-root');
   function buildTemplateTreeIntoShadow() {
     const bodyBtnCloseRe = /<([a-z0-9-]+)([^>]*?)\b(id="([^"]+)"[^>]*)?>/gi;
@@ -375,7 +371,6 @@ function createBatch01Harness(options = {}) {
       return n;
     };
 
-    // 从 template.html 提取所有 id 建立兜底节点
     for (const m of TPL_SOURCE.matchAll(/<([a-z0-9-]+)([^>]*?)\bid="([^"]+)"([^>]*)>/gi)) {
       const attrsStr = (m[2] || '') + ' ' + (m[4] || '');
       const clsMatch = attrsStr.match(/\bclass="([^"]*)"/i);
@@ -394,7 +389,6 @@ function createBatch01Harness(options = {}) {
       }
     }
 
-    // 精确建立关键父子关系以便测试移动工作区、折叠与标签栏顺序（去重后仅 3 个平级 Tab）
     const panel = ensureEl('panel', 'section');
     const ctxTabsBar = ensureEl('ctx-tabs-bar', 'div');
     const tabs = ['session', 'speed', 'models'].map((k) => {
@@ -409,7 +403,6 @@ function createBatch01Harness(options = {}) {
       panel.appendChild(ensureEl(`pane-ctx-${k}`, 'div'));
     }
 
-    // 关键工作区和弹窗层级关系（对应真实 template.html）
     const paneSettings = ensureEl('pane-ctx-settings', 'div');
     const workspace = ensureEl('ag-cm-settings-workspace', 'div');
     const fallbackBanner = ensureEl('settings-fallback-banner', 'div');
@@ -431,12 +424,10 @@ function createBatch01Harness(options = {}) {
       acctCard.appendChild(ensureEl(cid, cid.startsWith('chk') || cid.startsWith('inp') ? 'input' : 'div'));
     }
 
-    // 确认弹窗位于顶层 shadow 而不是 workspace 内部（验收重点）
     ensureEl('global-restart-modal', 'div', { hidden: true });
     ensureEl('account-remove-modal', 'div', { hidden: true });
     ensureEl('ctx-unlock-restart-modal', 'div', { hidden: true });
 
-    // 让 ctx-tabs-bar 保留真实的源码 DOM 顺序检测
     void bodyBtnCloseRe;
   }
 
@@ -601,7 +592,6 @@ function createBatch01Harness(options = {}) {
     sidebar.setAttribute('data-testid', 'settings-sidebar');
     const listRoot = makeNode('div');
 
-    // 第 1 组：常规大组（General, Editor, Browser）
     const groupGeneral = makeNode('div');
     groupGeneral.className = 'settings-group-general';
     const mkNavBtn = (id, label, active = false) => {
@@ -620,7 +610,6 @@ function createBatch01Harness(options = {}) {
     groupGeneral.appendChild(btnEditor);
     groupGeneral.appendChild(btnBrowser);
 
-    // 第 2 组：账户大组（验证跨大组切换时高亮不重影且不误把组当右栏）
     const groupAccount = makeNode('div');
     groupAccount.className = 'settings-group-account';
     const btnAccount = mkNavBtn('Account', 'Account', false);
@@ -699,7 +688,6 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     const modal = h.mountRealHostSettingsModal();
     assert.equal(h.api.syncHostSettingsForTest(), true, '应准确识别真实 settings-sidebar 与右栏 splitRow');
 
-    // 验证导航插在 Browser 后，而非 Account 大组，且移除旧回跳按钮
     const navBtn = h.docElements.get('ag-cm-host-settings-nav');
     assert.ok(navBtn, '左侧导航必须插入 Context Meter 独立入口');
     assert.equal(navBtn.parentElement, modal.groupGeneral);
@@ -707,7 +695,6 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     assert.equal(generalChildren.indexOf(navBtn), generalChildren.indexOf(modal.btnBrowser) + 1);
     assert.equal(modal.closeBtn.hidden, false, '右上角原生关闭按钮绝不能被隐藏');
 
-    // 点开 Context Meter 独立页
     h.api.openContextSettingsForTest({ section: 'accounts' });
     await h.flush();
 
@@ -719,7 +706,6 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     assert.equal(modal.btnGeneral.getAttribute('aria-selected'), 'false', '原生导航高亮必须消退');
     assert.equal(modal.nativeGeneralContent.hidden, true, '原生右侧内容在 Context Meter 页下应隐藏');
 
-    // 验证原生设置页挂载于右栏 Shadow DOM，且移除了旧跳回看板按钮 ag-hs-btn-open-settings
     const hsState = h.api.getHostSettingsStateForTest();
     assert.equal(hsState.mounted, true);
     assert.equal(hsState.selected, true);
@@ -728,11 +714,9 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     const workspace = h.elements.get('ag-cm-settings-workspace');
     assert.equal(modal.rightPane.querySelector('#ag-hs-btn-open-settings'), null, '不得再渲染跳回插件看板的旧按钮');
 
-    // 确认弹窗位于顶层 shadow 而不是被吞进宿主右栏内部
     assert.notEqual(h.elements.get('global-restart-modal').parentElement, workspace);
     assert.notEqual(h.elements.get('account-remove-modal').parentElement, workspace);
 
-    // 在右侧真实控件（#ag-cm-host-settings-page Shadow DOM 内 #ag-ns-sw-betaChannel）直接修改并保存，再切回原生与重开读回
     const hostPage = modal.rightPane.querySelector('#ag-cm-host-settings-page');
     assert.ok(hostPage?.shadowRoot, '右侧设置容器必须创建 Shadow DOM');
     const swBeta = hostPage.shadowRoot.getElementById('ag-ns-sw-betaChannel');
@@ -741,7 +725,6 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     await h.flush();
     assert.ok(h.savedSettingsPayloads.some((p) => p.allowBetaUpdates === true || p.uiPreferences?.allowBetaUpdates === true));
 
-    // 切回跨组原生导航 Account，确认原生右栏恢复、scrollTop 保留、Context Meter 取消高亮
     modal.btnAccount.click();
     await h.flush();
     assert.equal(h.api.getHostSettingsStateForTest().selected, false);
@@ -751,13 +734,11 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     assert.equal(navBtn.getAttribute('aria-selected'), 'false');
     assert.equal(modal.btnAccount.getAttribute('aria-selected'), 'true');
 
-    // 验证 Browser -> Context Meter -> Account -> Context Meter 连续往返与右栏 DOM 重建后重绑定
     modal.btnBrowser.click();
     await h.flush();
     assert.equal(h.api.getHostSettingsStateForTest().selected, false);
     assert.equal(modal.btnBrowser.getAttribute('aria-selected'), 'true');
 
-    // 模拟宿主框架重绘右栏节点（替换 rightPane），再点 Context Meter
     const replacedPane = h.makeNode('div');
     replacedPane.setAttribute('data-settings-content-pane', 'true');
     replacedPane.className = 'flex-1 overflow-y-auto';
@@ -780,14 +761,12 @@ test('第 1 项：宿主设置真实结构独立 Context Meter 页、右侧保�
     modal.rightPane = replacedPane;
     modal.nativeGeneralContent = freshNativeBody;
 
-    // 模拟重开读回：重置当前表单值后经 restoreSettingsForTest() 从持久化读取并重新进入 Context Meter 核对
     await h.api.restoreSettingsForTest();
     h.api.openContextSettingsForTest({ section: 'settings-update-card' });
     await h.flush();
     assert.equal(h.api.getUpdateStateForTest().allowBetaUpdates, true, '重新读回必须恢复已保存更新通道状态');
     assert.equal(hostPage.shadowRoot.getElementById('ag-ns-sw-betaChannel').getAttribute('aria-checked'), 'true', '右侧页重新打开必须显示已保存开关值');
 
-    // 卸载宿主设置模态框 -> 降级到面板内置 #pane-ctx-settings 并显式说明原因
     modal.dialog.remove();
     h.api.openContextSettingsForTest({ section: 'general' });
     await h.flush();
@@ -891,7 +870,6 @@ test('第 2 项：看板第 4 标签账号与共享池、双脱敏切号、展�
   });
 
   try {
-    // 1. 去重后标签顺序与冗余旧视图彻底清理验证
     const tplSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/template.html'), 'utf8');
     assert.equal(tplSrc.includes('id="ctx-tabs-bar"'), false, '旧主分页栏 #ctx-tabs-bar 必须已移除');
     assert.equal(tplSrc.includes('id="tab-ctx-accounts"'), false, '冗余 #tab-ctx-accounts 必须已移除');
@@ -899,12 +877,10 @@ test('第 2 项：看板第 4 标签账号与共享池、双脱敏切号、展�
     assert.equal(tplSrc.includes('id="pane-ctx-speed"'), false, '旧速度对比 #pane-ctx-speed 必须已移除');
     assert.equal(h.api.getAccountsTabStateForTest().legacyAccountsTabPresent, false);
 
-    // 2. 旧持久化标识 'settings' / 'accounts' / 'speed' 自动迁移至 'session'
     assert.equal(h.api.getAccountsTabStateForTest().activeContextTab, 'session');
     assert.equal(h.sandbox.localStorage.getItem('ag_ctx_active_tab'), 'session');
     assert.equal(h.elements.get('pane-ctx-session').hidden, false);
 
-    // 3. 写入账号列表 + 设置当前会话模型上下文，验证切号与展开其他池不变更会话模型
     h.api.setContextLatestForTest({
       model: 'Gemini 4 Pro High',
       modelId: 'gemini-4-pro-high',
@@ -923,14 +899,12 @@ test('第 2 项：看板第 4 标签账号与共享池、双脱敏切号、展�
     h.api.selectQuotaPoolBrowseForTest('shared_claude_alt');
     assert.equal(h.api.syncContextModelSelectionForTest().activeSessionModelKey, beforeSessionModel, '展开其他共享池绝不能修改当前会话模型');
 
-    // 手动点击 Bob 账号的切换按钮（降级设置卡中） -> 刷新实际生效账号
     const switchBtn = h.elements.get('quota-accounts-list').querySelectorAll('button').find((b) => String(b.textContent).includes('切'));
     assert.ok(switchBtn, '应渲染切换账号按钮');
     switchBtn.click();
     await h.flush();
     assert.equal(h.api.getAccountsTabStateForTest().activeEmail, 'bob.jones@example.com');
 
-    // 4. 额度看板已净化（删除底部账号入口卡），无宿主设置弹窗时切换至账号入口平滑回退到设置页账号专卡
     assert.equal(h.elements.get('btn-quota-open-accounts-settings'), undefined);
     h.api.switchContextTabForTest('accounts');
     assert.equal(h.elements.get('pane-ctx-settings').hidden, false);
@@ -997,7 +971,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(h.elements.get('quota-entry-autoswitch-pill'), undefined, '额度看板已移除底部多账号入口卡');
       const quotaPill = h.elements.get('auto-switch-status-pill');
 
-      // 1. 已有合法保存规则且无未保存草稿 -> 直接拨动总开关应立即提交并反馈双维度状态
       chk.checked = true;
       chk.trigger('change');
       await h.flush();
@@ -1005,7 +978,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(quotaPill.textContent, '已开启 · 监控中');
       assert.equal(h.elements.get('auto-switch-status-pill').textContent, '已开启 · 监控中');
 
-      // 2. 在已确认开启状态下直切关闭若失败 -> 恢复最后确认值 (true) 并明确提示原因
       saveShouldFail = true;
       chk.checked = false;
       chk.trigger('change');
@@ -1013,7 +985,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(chk.checked, true, '直切保存失败必须恢复到最后确认值 true');
       assert.match(saveStatus.textContent, /失败.*网络超时|网络超时/);
 
-      // 3. 关闭成功，再测试快速连续点击防重入
       saveShouldFail = false;
       chk.checked = false;
       chk.trigger('change');
@@ -1034,14 +1005,12 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(chk.disabled, false);
       assert.equal(chk.checked, true);
 
-      // 4. 存在未保存草稿修改 -> 同步显示待保存，此时拨动总开关提示先保存规则；保存草稿与 mutationSeq 并发防倒灌正常
       th.value = '25';
       th.trigger('input');
       assert.match(saveStatus.textContent, /未保存|待保存/);
       assert.match(quotaPill.textContent, /待保存/);
       assert.equal(h.api.getAccountsTabStateForTest().draftDirty, true);
 
-      // 2. 保存失败 -> 保留未提交草稿并展示具体错误原因
       saveShouldFail = true;
       h.elements.get('btn-save-auto-switch').click();
       await h.flush();
@@ -1050,7 +1019,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(th.value, '25');
       assert.equal(h.api.getAccountsTabStateForTest().draftDirty, true);
 
-      // 3. 发起慢速 overview 刷新与保存并发：先发慢刷新，再完成保存，慢刷新晚到时 mutationSeq 必须拦截其回滚已确认状态
       let slowOverviewFired = false;
       h.sandbox.window.contextMeterAPI.getAccountsOverview = () => {
         if (!slowOverviewFired) {
@@ -1070,13 +1038,11 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(quotaPill.textContent, '已开启 · 监控中');
       assert.equal(h.api.getAccountsTabStateForTest().draftDirty, false);
 
-      // 释放更早发出的旧 overview (enabled: false) -> mutationSeq 拦截，绝不得回滚已确认启用状态
       if (releaseSlowOverview) releaseSlowOverview({ ...baseOverview, autoSwitch: { ...baseOverview.autoSwitch, enabled: false } });
       await h.flush();
       assert.equal(h.api.getAccountsTabStateForTest().autoSwitchEnabled, true, '旧 overview 晚到绝不得回滚已保存状态');
       assert.equal(quotaPill.textContent, '已开启 · 监控中');
 
-      // 验证开启但无候选账号与免改盘模式下的双维度状态和阻塞原因清晰展示
       h.api.setAccountsOverviewForTest({
         ...baseOverview,
         autoSwitch: { ...baseOverview.autoSwitch, enabled: true, candidates: [] },
@@ -1085,7 +1051,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(quotaPill.textContent, '已开启 · 受阻 · 缺少候选账号');
       assert.match(h.elements.get('auto-switch-last-note').textContent, /候选账号/);
 
-      // 此时若在缺少候选且未保存条件下直开，不得假成功
       h.api.setAccountsOverviewForTest({
         ...baseOverview,
         autoSwitch: { ...baseOverview.autoSwitch, enabled: false, candidates: [] },
@@ -1110,7 +1075,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
   });
 
   test('第 4 项：deriveTrustedAutoSwitchQuotaContext、countOpenHostWindows、可控时钟阈值评估、防误切与失败恢复', async () => {
-    // A. 测试 countOpenHostWindows 同窗口/WebContents 去重（注入临时 utils/electron stub 并严格复原）
     const Module = require('node:module');
     const sharedWc = { id: 42, getURL: () => 'http://127.0.0.1:43210/c/conv1', isDestroyed: () => false };
     const fakeWin1 = { isDestroyed: () => false, webContents: sharedWc };
@@ -1138,7 +1102,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
     }
     assert.equal(winCount, 2, '相同 webContents.id 窗口必须去重，有效宿主窗口应精确为 2');
 
-    // B. 测试 deriveTrustedAutoSwitchQuotaContext 对 stale / account_mismatch / error 的拦截
     const freshSnap = {
       ok: true,
       email: 'a@example.com',
@@ -1153,7 +1116,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
     assert.equal(accountsMod.deriveTrustedAutoSwitchQuotaContext({ res: freshSnap, activeEmail: 'b@example.com', nowMs: 110000 }).syncState, 'account_mismatch');
     assert.equal(accountsMod.deriveTrustedAutoSwitchQuotaContext({ res: { ok: false, error: 'timeout' }, activeEmail: 'a@example.com', nowMs: 110000 }).trusted, false);
 
-    // C. 使用临时目录 + 可控时钟 nowMs 完整验证状态机、防误切与失败恢复
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-b01-'));
     let activeCred = {
       email: 'a@example.com',
@@ -1235,27 +1197,22 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
         }]
       });
 
-      // 给 b@example.com 写入充足额度快照，给 a@example.com 写入正常快照
       await mgr.refreshAccountQuota('b@example.com', { mockQuotaSnapshot: makeSnapshot(0.85), nowMs: 90000 });
       await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: makeSnapshot(0.45), nowMs: 95000 });
 
-      // 1. 未越阈不切
       let r = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: makeSnapshot(0.45), syncState: 'fresh', nowMs: 100000 });
       assert.equal(r.action, 'ok_above_threshold');
       assert.equal(restartCalls, 0);
 
-      // 2. isResetPassed 重置点已过旧桶不切
       r = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: makeSnapshot(0.05, { resetPassed: true }), syncState: 'fresh', nowMs: 110000 });
       assert.equal(r.action, 'blocked');
       assert.equal(r.reason, 'target_window_reset_passed');
 
-      // 3. 防抖后校验：未保存草稿拦截
       await mgr.updateAutoSwitchConfig({ debounceSec: 0 });
       r = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: makeSnapshot(0.05), syncState: 'fresh', hasUnsavedDraft: true, nowMs: 120000 });
       assert.equal(r.action, 'waiting_idle');
       assert.equal(r.reason, 'unsaved_draft_present');
 
-      // 4. 多窗口拦截（需要客户端重启但打开多个窗口）
       r = await mgr.evaluateAutoSwitch({
         activeEmail: 'a@example.com',
         activeSnapshot: makeSnapshot(0.05),
@@ -1268,7 +1225,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(r.action, 'blocked');
       assert.equal(r.reason, 'multi_window_open');
 
-      // 5. 先切回安全阈值清掉旧 debounceState，再测生成中先防抖后 waiting_idle
       await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: makeSnapshot(0.45), syncState: 'fresh', nowMs: 135000 });
       await mgr.updateAutoSwitchConfig({ debounceSec: 10 });
       r = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: makeSnapshot(0.10), syncState: 'fresh', isGenerating: true, openWindowCount: 1, nowMs: 140000 });
@@ -1277,7 +1233,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(r.action, 'waiting_idle');
       assert.equal(r.reason, 'generation_in_progress');
 
-      // 6. preCommitCheck 在写凭据前临时中止 -> 凭据绝不修改
       await mgr.updateAutoSwitchConfig({ debounceSec: 0 });
       r = await mgr.evaluateAutoSwitch({
         activeEmail: 'a@example.com',
@@ -1295,7 +1250,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(r.action, 'waiting_idle');
       assert.equal(activeCred.email, 'a@example.com', 'before_credential_write 拦截时凭据绝不能被改写');
 
-      // 7. preCommitCheck 在写后、重启前动态中止 -> 必须回滚原凭据且不发重启
       r = await mgr.evaluateAutoSwitch({
         activeEmail: 'a@example.com',
         activeSnapshot: makeSnapshot(0.08),
@@ -1319,7 +1273,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(activeCred.email, 'a@example.com', 'before_restart 动态中止必须把写出的凭据恢复回 a@example.com');
       assert.equal(restartCalls, 0);
 
-      // 8. 正常空闲（LS 语言服务重启校验通过）-> 仅触发 1 次切号
       r = await mgr.evaluateAutoSwitch({
         activeEmail: 'a@example.com',
         activeSnapshot: makeSnapshot(0.08),
@@ -1334,12 +1287,10 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(activeCred.email, 'b@example.com');
       assert.equal(restartCalls, 1);
 
-      // 冷却期内再次评估仅命中 cooldown，不会连切
       r = await mgr.evaluateAutoSwitch({ activeEmail: 'b@example.com', activeSnapshot: makeSnapshot(0.08), syncState: 'fresh', isGenerating: false, openWindowCount: 1, nowMs: 181000 });
       assert.equal(r.action, 'cooldown');
       assert.equal(restartCalls, 1);
 
-      // 9. 先验证候选账号快照过期时归为 all_candidates_exhausted，再刷新候选快照验证重启硬失败自动回滚并自动关闭开关
       await mgr.updateAutoSwitchConfig({ candidates: ['a@example.com'], enabled: true, debounceSec: 0 });
       r = await mgr.evaluateAutoSwitch({
         activeEmail: 'b@example.com',
@@ -1379,13 +1330,11 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
 
   test('第 5 项：窗口拖动防吞区域、双向客户端语言切换保留品牌、与宿主强调色开关绑定', async () => {
     const CSS_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
-    // 1. 验证径向浮层与顶栏拖动选择器安全隔离
     assert.doesNotMatch(RENDERER_SOURCE, /#ag-context-meter-radial-host[^}]*-webkit-app-region:\s*no-drag/i, 'radialHost 外壳禁止带 no-drag');
     assert.match(CSS_SOURCE, /\.ctx-radial-orb:not\(\[hidden\]\)[\s\S]*?-webkit-app-region:\s*no-drag/);
     assert.match(RENDERER_SOURCE, /#ag-context-meter\[hidden\][\s\S]*?pointer-events:\s*none\s*!important/);
     assert.match(CSS_SOURCE, /--ag-host-accent,\s*var\(--primary,\s*#3274f6\)/);
 
-    // 2. 双向客户端语言切换 zh-CN <-> en（保留品牌且不改面板语言，严格写入隔离临时目录）
     const modConfigMod = require('../lib/modules-config');
     const tmpCfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-lang-cfg-'));
     const tmpCfg = path.join(tmpCfgDir, 'modules.json');
@@ -1445,7 +1394,6 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
   });
 
 test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节点重绑、Windows独立菜单栏拖拽、dialog重启弹窗、无noticeId历史事件与跨冷启动零重播', async () => {
-  // 1. P0-1: 真实 Antigravity 2.35.1 DOM（div.relative.group/nav-item.mx-2 包裹 button[data-testid="settings-nav-item-Browser"]）
   const h = createBatch01Harness();
   try {
     await h.api.restoreSettingsForTest();
@@ -1474,7 +1422,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     };
     const itemGeneral = makeVxItem('General', true);
     const itemBrowser = makeVxItem('Browser', false);
-    // 预埋一个未绑定当前控制器的僵尸旧导航节点，验证 syncModalMount 会替换并重新绑定
     const staleWrap = h.makeNode('div');
     staleWrap.setAttribute('data-ag-hs-nav-wrapper', 'true');
     const staleBtn = h.makeNode('button');
@@ -1500,7 +1447,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     modal.appendChild(splitRow);
     h.bodyNode.appendChild(modal);
 
-    // 宿主先开设置（插件面板保持收起）
     h.api.syncHostSettingsForTest();
     const firstNavBtn = h.docElements.get('ag-cm-host-settings-nav');
     assert.ok(firstNavBtn && firstNavBtn !== staleBtn, '必须替换未绑定当前控制器的遗留僵尸按钮');
@@ -1508,19 +1454,16 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     assert.equal(firstNavBtn.parentElement.parentElement, groupGeneral, 'wrapper 必须是 navList 直接子项');
     assert.equal(itemBrowser.wrap.nextElementSibling, firstNavBtn.parentElement, '必须紧跟在 Browser wrapper 之后而非塞进 Browser wrapper 内部');
 
-    // 连续多次 syncModalMount 绝不得销毁重建按钮
     h.api.syncHostSettingsForTest();
     h.api.syncHostSettingsForTest();
     assert.equal(h.docElements.get('ag-cm-host-settings-nav'), firstNavBtn, '多次 syncModalMount 不得销毁重建导航按钮');
 
-    // 一次点击直接激活 Context Meter
     firstNavBtn.click();
     await h.flush();
     assert.equal(h.api.getHostSettingsStateForTest().selected, true, '一次点击必须立即选中 Context Meter');
     assert.equal(nativeGeneral.hidden, true, '激活后必须隐藏原生 General 内容');
     assert.equal(firstNavBtn.getAttribute('data-active'), 'true');
 
-    // General -> Context Meter -> Browser -> Context Meter 往返
     itemGeneral.btn.click();
     await h.flush();
     assert.equal(h.api.getHostSettingsStateForTest().selected, false);
@@ -1539,7 +1482,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     await h.flush();
     assert.equal(h.api.getHostSettingsStateForTest().selected, true);
 
-    // 2. P0-2: Windows 独立菜单栏存在时仍注入 drag/no-drag 标题栏规则
     const titleMenuBar = h.makeNode('div');
     titleMenuBar.setAttribute('data-testid', 'title-menu-bar');
     h.bodyNode.appendChild(titleMenuBar);
@@ -1550,13 +1492,11 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     assert.match(fixStyle.textContent, /\[class\*="@container\/titlebar"\]:not\(\[style\*="cursor: grab"\]\)/);
     assert.match(fixStyle.textContent, /\[data-testid="title-menu-bar"\] \[data-testid="title-menu-bar-item"\]/);
 
-    // 3. P0-3: #global-restart-modal 模板必须为原生 <dialog>
     assert.match(TPL_SOURCE, /<dialog\s+id="global-restart-modal"/, 'global-restart-modal 必须使用原生 <dialog> 元素');
   } finally {
     h.api.dispose();
   }
 
-  // 4. P0-4: 后端旧记录无 noticeId 零回放 + 新事件跨冷启动（清空 localStorage）零重播
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-p04-notice-'));
   try {
     const legacyStore = {
@@ -1580,7 +1520,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
           verifiedEffective: true,
           verifiedAtMs: 1795570170000,
           message: '已自动切换至 b***@example.com，重启后已通过 GetUserStatus 核验生效。'
-          // 刻意缺失 noticeId，复现 09:29:26 旧历史记录
         }
       },
       quotaIntervals: [],
@@ -1595,7 +1534,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     assert.equal(legacyOv.autoSwitchStatus.lastResult.noticeConsumed, true, '缺 noticeId 的历史成功记录必须视为已消费零回放');
     assert.ok(legacyOv.autoSwitchStatus.lastResult.message, '历史记录本身仍保留可查阅');
 
-    // 前端读取历史旧事件绝不弹窗
     const h1 = createBatch01Harness({ initialOverview: legacyOv });
     try {
       h1.api.setAccountsOverviewForTest(legacyOv);
@@ -1606,7 +1544,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
       h1.api.dispose();
     }
 
-    // 写入一条带新 noticeId 的新核验成功事件
     legacyStore.autoSwitchStatus.lastResult = {
       ...legacyStore.autoSwitchStatus.lastResult,
       noticeId: 'as_new_event_20261125_01',
@@ -1616,7 +1553,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     const freshOv = mgr.getOverviewState();
     assert.equal(freshOv.autoSwitchStatus.lastResult.noticeConsumed, false);
 
-    // 模拟后端 ack_auto_switch_notice 持久化落盘
     const ackRes = await accountsMod.dispatchAccountsAction(mgr, {
       action: 'ack_auto_switch_notice',
       noticeId: 'as_new_event_20261125_01'
@@ -1626,7 +1562,6 @@ test('v0.9.3 实机返工回归：2.35.1 VX外层包装导航零重建与旧节�
     assert.ok(ackRes.overview.autoSwitchStatus.consumedNoticeIds.includes('as_new_event_20261125_01'));
     assert.equal(ackRes.overview.autoSwitchStatus.lastResult.noticeConsumed, true);
 
-    // 模拟完全冷启动（新 manager 实例读取磁盘 + 全新渲染实例且 localStorage 完全为空）
     const mgrAfterRestart = accountsMod.createAccountsManager({ stateDir: tmpDir });
     const restartedOv = mgrAfterRestart.getOverviewState();
     assert.equal(restartedOv.autoSwitchStatus.lastResult.noticeConsumed, true, '跨冷启动后磁盘仍保持已消费状态');

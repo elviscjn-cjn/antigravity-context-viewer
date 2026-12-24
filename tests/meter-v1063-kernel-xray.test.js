@@ -1,16 +1,4 @@
 'use strict';
-/**
- * v1.0.63 底层 7 层内核透视全面单元测试 (tests/meter-v1063-kernel-xray.test.js)
- *
- * 覆盖：
- * 1. kernel-xray.js 核心状态机 buildKernelXraySnapshot：L1 暗装注入 / L2 缓存判定与压缩 /
- *    L3 首字等待 vs 429 限流退避 / L4 思考流与正文流分离 / L5 本地白名单 vs 云端审查暗卡 /
- *    L6 原子工具步骤 / L7 子代理并发与后置回环。
- * 2. 主聊天区原生「正在运行 / Running」微状态副标挂载器（幂等挂载、排除插件自身 DOM、运行结束自动清除）。
- * 3. 形态一 · 精简面板实时内核透视脉冲条（运行态/就绪态、点击原地展开 L1-L7 比例条与微动作流水、销毁零泄漏）。
- * 4. 形态二 · 完整面板「时间泳道 | 内核透视」双视图（Sliding Pill 滑动药丸底块、禁用词红线、L1-L7 全链路与筛选）。
- * 5. 21 国语言包完整性及构建产物 lib/meter-renderer.js 符号校验。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -420,7 +408,6 @@ test('1. buildKernelXraySnapshot: 完整推演 L1-L7 七层底层内核状态机
   assert.equal(snap.layers.length, 7);
   assert.deepEqual(snap.layers.map((l) => l.code), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7']);
 
-  // L1 暗装注入四类完整拆解
   assert.equal(snap.injections.breakdownByKind.rules, 11200);
   assert.equal(snap.injections.breakdownByKind.memory, 8300);
   assert.equal(snap.injections.breakdownByKind.skills, 4100);
@@ -428,43 +415,36 @@ test('1. buildKernelXraySnapshot: 完整推演 L1-L7 七层底层内核状态机
   assert.equal(snap.injections.totalTokens, 25450);
   assert.ok(snap.injections.items.some((i) => i.label === 'AGENTS.md'));
 
-  // L2 上下文装配与缓存命中率
   assert.equal(snap.contextCache.packedTokens, 249000);
   assert.equal(snap.contextCache.limitTokens, 512000);
   assert.equal(snap.contextCache.cacheHitPct, 92);
   assert.equal(snap.contextCache.compactionTriggered, false);
 
-  // L3 TTFT 等待（无 429 退避）
   assert.equal(snap.waitRateLimit.ttftMs, 820);
   assert.equal(snap.waitRateLimit.rateLimitActive, false);
   assert.equal(snap.waitRateLimit.waitKind, 'ttft');
 
-  // L4 思考流与正文流分离
   assert.equal(snap.streamSplit.thinkingEffort, 'XHigh');
   assert.equal(snap.streamSplit.thinkingTokens, 980);
   assert.equal(snap.streamSplit.outputTokens, 610);
   assert.ok(snap.streamSplit.thinkingTps > 400);
   assert.equal(snap.streamSplit.thinkingSharePct + snap.streamSplit.outputSharePct, 100);
 
-  // L5 本地白名单 vs 云端安全审查对比（read_file=7ms vs edit_file 实测间隙 1240ms + run_command 1330ms）
   assert.equal(snap.safetyAudit.localAllowlistCount, 1);
   assert.equal(snap.safetyAudit.localAllowlistMs, 7);
-  assert.equal(snap.safetyAudit.cloudReviewCount, 3); // edit_file + run_command + live running tool
+  assert.equal(snap.safetyAudit.cloudReviewCount, 3);
   assert.ok(snap.safetyAudit.cloudReviewMs >= 3000);
 
-  // L6 原子工具步骤含行号定位
   const readStep = snap.atomicSteps.find((s) => s.toolName === 'read_file');
   assert.ok(readStep);
   assert.equal(readStep.safetyGate, 'local_allowlist');
   assert.match(readStep.target, /execution-trace\.js:L1-L200/);
 
-  // L7 子代理并发与回环
   assert.equal(snap.loopSummary.loopCount, 2);
   assert.equal(snap.loopSummary.subagentTotal, 2);
   assert.equal(snap.loopSummary.subagentRunning, 1);
   assert.ok(snap.loopSummary.toolReturnAddedTokens >= 4360);
 
-  // 实时聊天微副标
   assert.match(snap.chatMicroBadgeText, /L5 安全审查 1\.2s/);
 });
 
@@ -512,13 +492,11 @@ test('3. 主聊天区原生「正在运行 / Running」微状态副标挂载器�
   nativeRunSpan.textContent = '正在运行';
   chatRow.appendChild(spinner);
   chatRow.appendChild(nativeRunSpan);
-  // 模拟真实浏览器非 Array 的 NodeList 类数组对象，防止父容器被误当成叶节点双重挂载
   Object.defineProperty(chatRow, 'childNodes', {
     get() { return { length: this.children.length, [Symbol.iterator]: () => this.children[Symbol.iterator]() }; }
   });
   doc.body.appendChild(chatRow);
 
-  // 插件自有节点内的「运行中」不得被误挂
   const pluginBox = doc.createElement('div');
   pluginBox.setAttribute('data-ag-plugin-owned', 'true');
   const pluginSpan = doc.createElement('span');
@@ -537,7 +515,6 @@ test('3. 主聊天区原生「正在运行 / Running」微状态副标挂载器�
   assert.equal(badges1.length, 1);
   assert.match(badges1[0].textContent, /L2 装填 249K \(缓存 92%\) · 等首字/);
 
-  // 重复同步幂等更新，不会重复插入
   const runningSnap2 = kernelXray.buildKernelXraySnapshot(buildRichTurnSessionData(), {
     isRunning: true,
     phase: 'safety_review',
@@ -549,7 +526,6 @@ test('3. 主聊天区原生「正在运行 / Running」微状态副标挂载器�
   assert.equal(badges2.length, 1);
   assert.match(badges2[0].textContent, /L5 安全审查 1\.2s/);
 
-  // 运行结束后自动清除，零残留
   const idleSnap = kernelXray.buildKernelXraySnapshot(buildRichTurnSessionData(), { isRunning: false });
   const res3 = kernelXray.syncChatRunningBadge(doc, idleSnap);
   assert.equal(res3.mounted, 0);
@@ -593,7 +569,6 @@ test('4. 形态一 · 精简面板实时内核透视脉冲条：胶囊展示、�
   assert.ok(doc.querySelector('[data-testid="ag-compact-kernel-xray-timer"]'), '运行态显示读秒');
   assert.equal(doc.querySelector('[data-testid="ag-compact-kernel-xray-drawer"]'), null, '默认收起抽屉');
 
-  // 点击展开抽屉
   const toggleBtn = doc.querySelector('[data-testid="ag-compact-kernel-xray-toggle"]');
   toggleBtn.click();
   assert.equal(kxWrap.getAttribute('data-kx-expanded'), 'true');
@@ -602,16 +577,13 @@ test('4. 形态一 · 精简面板实时内核透视脉冲条：胶囊展示、�
   assert.ok(stepsBox, '展开后显示原子微动作流水单');
   assert.ok(stepsBox.children.length >= 2);
 
-  // 再次点击原地收起
   toggleBtn.click();
   assert.equal(kxWrap.getAttribute('data-kx-expanded'), 'false');
   assert.equal(doc.querySelector('[data-testid="ag-compact-kernel-xray-drawer"]'), null);
 
-  // 检查样式包含触觉缩放反馈
   const styleEl = doc.getElementById('ag-compact-right-pane-style');
   assert.ok(styleEl && styleEl.textContent.includes('scale(0.98)'));
 
-  // 销毁后无残留定时器与监听器
   ctrl.dispose();
   const stAfter = ctrl.getState();
   assert.equal(stAfter.remountTimerActive, false);
@@ -638,7 +610,6 @@ test('5. 形态二 · 完整面板「时间泳道 | 内核透视」双视图切�
     initialMode: 'duration'
   });
 
-  // 默认时间泳道激活
   const switchEl = container.querySelector('[data-om-trace-view-switch="true"]');
   const sliderEl = container.querySelector('[data-om-trace-view-slider="true"]');
   const btnTimeline = container.querySelector('[data-om-trace-view="timeline"]');
@@ -649,23 +620,19 @@ test('5. 形态二 · 完整面板「时间泳道 | 内核透视」双视图切�
   assert.equal(handle.getState().view, 'timeline');
   assert.equal(container.querySelector('[data-om-trace-xray-view="true"]').hidden, true);
 
-  // 点击切换到内核透视
   btnXray.click();
   assert.equal(handle.getState().view, 'xray');
   assert.equal(sliderEl.style.transform, 'translate3d(100%, 0, 0)');
   const xrayStage = container.querySelector('[data-om-trace-xray-view="true"]');
   assert.equal(xrayStage.hidden, false);
 
-  // 严禁出现「驾驶舱」禁用词
   assert.equal(xrayStage.textContent.includes('驾驶舱'), false, '界面严禁出现禁用词驾驶舱');
   assert.equal(switchEl.textContent.includes('驾驶舱'), false, '顶栏切换严禁出现禁用词驾驶舱');
 
-  // 核验 L1 -> L7 七个流程节点全部渲染
   const nodes = container.querySelectorAll('[data-om-kx-node]');
   assert.equal(nodes.length, 7);
   assert.deepEqual(nodes.map((n) => n.getAttribute('data-om-kx-node')), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7']);
 
-  // 核验 7 层比例横条、暗装清单、安全审查对比、原子流水表与回环条
   assert.ok(container.querySelector('[data-om-kx-ratio-bar="true"]'));
   assert.ok(container.querySelector('[data-om-kx-injections="true"]').textContent.includes('AGENTS.md'));
   assert.ok(container.querySelector('[data-om-kx-safety-local="true"]').textContent.includes('1 次'));
@@ -674,7 +641,6 @@ test('5. 形态二 · 完整面板「时间泳道 | 内核透视」双视图切�
   assert.equal(allStepRows.length, 3);
   assert.ok(container.querySelector('[data-om-kx-loop="true"]').textContent.includes('i18n Verifier'));
 
-  // 点击 L5 节点仅筛选云端审查步骤，点击重置恢复
   const l5Node = container.querySelector('[data-om-kx-node="L5"]');
   l5Node.click();
   assert.equal(container.querySelectorAll('[data-om-kx-step-row]').length, 2, '选中 L5 仅展示云端审查步骤');
@@ -683,7 +649,6 @@ test('5. 形态二 · 完整面板「时间泳道 | 内核透视」双视图切�
   resetBtn.click();
   assert.equal(container.querySelectorAll('[data-om-kx-step-row]').length, 3, '点击全部层级恢复全部步骤');
 
-  // 核验隐藏规则不会被 display: inline-flex 覆盖
   const traceStyleEl = doc.getElementById('ag-om-execution-trace-view-style');
   assert.ok(traceStyleEl && traceStyleEl.textContent.includes('.om-trace-modes[hidden]') && traceStyleEl.textContent.includes('display: none !important'));
 

@@ -130,7 +130,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       }
     });
 
-    // 1. 点击左侧 Context Meter，检验唯一滚动容器高度约束与初始首屏位置
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-nav').click()`);
     await waitForPageReady(cdp, `document.getElementById('ag-cm-host-settings-nav').getAttribute('data-active') === 'true'`);
 
@@ -167,18 +166,15 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     assert.ok(initMetrics.pgScrollH > initMetrics.pgClientH, `设置页内容必须真实溢出以触发滚动: scrollH=${initMetrics.pgScrollH}, clientH=${initMetrics.pgClientH}`);
     assert.equal(initMetrics.closeHitId, 'host-close-settings-btn', '右上角宿主关闭按钮必须可正常命中');
 
-    // 默认将截图保存在隔离临时目录（测试结束自动清理），仅在显式设置 AG_CM_EXPORT_SCREENSHOT_DIR 时才导出到外部目录
     const explicitShotDir = process.env.AG_CM_EXPORT_SCREENSHOT_DIR ? path.resolve(process.env.AG_CM_EXPORT_SCREENSHOT_DIR) : '';
     const shotDir = explicitShotDir || path.join(userDataDir, 'screenshots');
     fs.mkdirSync(shotDir, { recursive: true });
     const shotDarkTop = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, '01-native-settings-dark-top.png'), Buffer.from(shotDarkTop.data, 'base64'));
 
-    // 1.5 进入「更新、恢复与诊断」子页，验证子页仅显示该类设置且具备真实纵向滚动溢出
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-cat-updates').click()`);
     await new Promise((r) => setTimeout(r, 80));
 
-    // 2. 用真实鼠标滚轮从顶连续向下滚动至子页底部，检查末项清理缓存按钮进入视口且右栏背景不跟随
     const wheelX = Math.round(initMetrics.pgLeft + initMetrics.pgWidth / 2);
     const wheelY = Math.round(initMetrics.pgTop + initMetrics.pgHeight / 2);
     for (let i = 0; i < 22; i++) {
@@ -210,7 +206,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     assert.ok(bottomMetrics.pgScrollTop > 100 && bottomMetrics.pgScrollTop >= bottomMetrics.maxScroll - 4, `连续滚轮必须滚到底部: scrollTop=${bottomMetrics.pgScrollTop}, max=${bottomMetrics.maxScroll}`);
     assert.equal(bottomMetrics.clearInView, true, '底部第 9 组清理缓存按钮必须真正进入可视区');
 
-    // 在底部点击 Beta 开关切换并验证即时保存、状态文案更新且 scrollTop 不回顶
     const beforeToggleScroll = bottomMetrics.pgScrollTop;
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-sw-betaChannel').click()`);
     await new Promise((r) => setTimeout(r, 120));
@@ -234,8 +229,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     assert.equal(afterBottomToggle.statusText, '', '第 01 批开关稳态不显示冗余已开启/已关闭文字');
     assert.ok(Math.abs(afterBottomToggle.scrollTop - beforeToggleScroll) <= 2, '底部保存刷新不得跳回顶部');
 
-    // 2.5 验证设置页 3 个下拉 + 同级「账号与额度」页 2 个四项监控额度下拉（合计 5 个自定义暗色下拉）与候选账号滑动开关
-    // PR #187 在无 CSRF Token 的冷启动夹具中按预期等待 2.5s 缓冲后再发首次 getQuota，复用 waitForPageReady 等待实时额度返回并完成渲染帧，保留严格 28% / 72% 断言
     await waitForPageReady(cdp, `window.__testQuotaResolvedCount > 0`, 5000);
     await cdp.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     const autoSwitchCheck = await cdp.evaluate(`(() => {
@@ -315,7 +308,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     await new Promise((r) => setTimeout(r, 80));
     const shotAutoSwitch = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, '04-native-settings-autoswitch-4targets.png'), Buffer.from(shotAutoSwitch.data, 'base64'));
-    // 切回 Context Viewer 主页并切到语言与关于标签保持在底部，以便继续验证滚轮回顶与键盘导航
     await cdp.evaluate(`(() => {
       const nav = document.getElementById('ag-cm-host-settings-nav');
       if (nav) nav.click();
@@ -327,7 +319,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     })()`);
     await new Promise((r) => setTimeout(r, 60));
 
-    // 3. 滚轮向上滚回顶部，随后测键盘 End / Home 可达性
     for (let i = 0; i < 22; i++) {
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
@@ -341,7 +332,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     const backTopScroll = await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').scrollTop`);
     assert.equal(backTopScroll, 0, '滚轮向上应能顺利滚回顶部');
 
-    // 3.5 使用真实 CDP 键盘事件（PageDown / End / Home + 底部控件焦点可达）取代脚本直接写 scrollTop
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: wheelX, y: wheelY, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: wheelX, y: wheelY, button: 'left', clickCount: 1 });
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').focus();`);
@@ -377,7 +367,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     const afterHomeScroll = await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').scrollTop`);
     assert.equal(afterHomeScroll, 0, `真实 Home 按键必须滚回顶部, 实得 scrollTop=${afterHomeScroll}`);
 
-    // 4. 往返切页 Browser -> Context Meter -> Models -> Context Meter，含异步右栏 DOM 重建与宿主强调色同步
     await cdp.evaluate(`document.getElementById('settings-nav-item-Browser').click()`);
     await new Promise((r) => setTimeout(r, 60));
     const browserActive = await cdp.evaluate(`document.getElementById('native-browser-body').hidden === false && document.getElementById('ag-cm-host-settings-page').hidden === true`);
@@ -390,7 +379,6 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-nav').click()`);
     await new Promise((r) => setTimeout(r, 80));
 
-    // 动态修改宿主浅色主题 + 自定义强调色，验证开关轨道色实时跟随 --ag-host-accent
     await cdp.evaluate(`(() => {
       document.documentElement.classList.add('light-theme');
       document.documentElement.style.setProperty('--primary', '#2563eb');
@@ -599,7 +587,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     await cdp.send('Runtime.enable');
     await waitForPageReady(cdp, `Boolean(document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page'))`);
 
-    // 1. 验证 VX 同构 wrapper 挂载且等待 220ms 后节点身份未变动（彻底无 50ms 销毁重建死循环）
     await cdp.evaluate(`window.__NAV_REF_0 = document.getElementById('ag-cm-host-settings-nav'); true;`);
     await new Promise((r) => setTimeout(r, 220));
     const navStability = await cdp.evaluate(`(() => {
@@ -627,7 +614,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(navStability.hasGroupHeader, true, '旧版无分组标题 VX 侧栏也应优雅降级展示 Context Viewer 独立分类小标题');
     assert.equal(navStability.navCount, 1);
 
-    // 2. 用真实鼠标点击行内空白区域（78% 宽度处），一次点击必须直接打开 Context Meter
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: navStability.clickX, y: navStability.clickY, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: navStability.clickX, y: navStability.clickY, button: 'left', clickCount: 1 });
     await new Promise((r) => setTimeout(r, 120));
@@ -640,7 +626,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(afterFirstClick.pageHidden, false, '首次点击必须立刻显示右侧 Context Meter 设置页');
     assert.equal(afterFirstClick.generalHidden, true, '激活后原生 General 必须隐藏');
 
-    // 3. 在 z-[5000] Settings 弹窗打开且 #root 为 inert 时，选择简体中文并点击「应用并重启」
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       sr.getElementById('ag-ns-btn-client-zh').click();
@@ -652,7 +637,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
       return Boolean(dlg && dlg.open && !dlg.hidden);
     })()`, 5000);
 
-    // 验证 <dialog> 处于顶层且按钮真实可点击命中（不被 z-[5000] 设置弹窗挡住，不受 #root inert 影响）
     const modalHit = await cdp.evaluate(`(() => {
       const mh = document.getElementById('ag-context-meter-modal-host');
       const dlg = mh.shadowRoot.getElementById('global-restart-modal');
@@ -681,7 +665,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(modalHit.topAtConfirmId, 'ag-context-meter-modal-host', '确认按钮坐标处顶层命中必须是 modal-host 而非宿主设置弹窗');
     assert.equal(modalHit.shadowHitId, 'btn-modal-restart-confirm', 'Shadow 内部必须精确命中确认重启按钮');
 
-    // 真实鼠标点取消 -> 关闭重启弹窗但不关设置弹窗
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: modalHit.cancelX, y: modalHit.cancelY, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: modalHit.cancelX, y: modalHit.cancelY, button: 'left', clickCount: 1 });
     await new Promise((r) => setTimeout(r, 80));
@@ -700,7 +683,6 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(afterCancel.settingsStillOpen, true);
     assert.equal(afterCancel.restartCalls, 0);
 
-    // 再次点击「应用并重启」并真实鼠标点击「确认重启」-> 触发 restartHost
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-btn-apply-client-lang').click();`);
     await waitForPageReady(cdp, `Boolean(document.getElementById('ag-context-meter-modal-host')?.shadowRoot?.getElementById('global-restart-modal')?.open)`, 5000);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: modalHit.confirmX, y: modalHit.confirmY, button: 'left', clickCount: 1 });
@@ -912,9 +894,9 @@ test('设置快捷入口跳转宿主设置页高亮目标区块且与搜索高�
     assert.equal(fallbackCheck.panelActive, false);
   } finally {
     if (cdp) cdp.close();
-    try { chromeProc.kill(); } catch { /* 进程已退出时无需处理 */ }
+    try { chromeProc.kill(); } catch {  }
     server.close();
     await new Promise((r) => setTimeout(r, 150));
-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* 临时目录已清理时无需处理 */ }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {  }
   }
 });

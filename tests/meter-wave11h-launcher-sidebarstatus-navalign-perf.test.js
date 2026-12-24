@@ -500,7 +500,6 @@ test('W11-H 1: launcher-config 元数据探测按规范化路径 + (mtimeMs, siz
   assert.equal(counts.readFileSync, readsAfterFirst, '文件未变更时连续状态检查必须零重复 readFileSync');
   assert.equal(launcherConfig.getLauncherConfigCacheStats().hits, 18);
 
-  // 含冗余相对片段与 Windows 大小写差异的路径应归一化命中同一缓存键
   const redundantCfgPath = path.join(launcherDir, '.', 'sub', '..', 'launch-config.json');
   const cfgFromRedundant = launcherConfig.readLauncherJsonCached(redundantCfgPath, {
     platform: 'win32',
@@ -558,7 +557,6 @@ test('W11-H 2: launcher-config 缓存返回深拷贝隔离外部修改，且容�
   assert.equal(second.shortcutRecords.itemA.nested.flag, true, '深层嵌套属性必须深拷贝隔离');
   assert.equal(second.proxySpec.proxyUrl, '');
 
-  // 验证 32 容量有界 LRU 淘汰
   launcherConfig.clearLauncherConfigCacheForTest();
   const files = [];
   for (let i = 0; i < 36; i += 1) {
@@ -573,7 +571,6 @@ test('W11-H 2: launcher-config 缓存返回深拷贝隔离外部修改，且容�
   }
   assert.equal(launcherConfig.getLauncherConfigCacheStats().size, 32);
 
-  // 访问 files[0] 刷新其 LRU 热度，再写入 4 个新键 -> 应淘汰 files[1..4]，保留 files[0]
   assert.equal(launcherConfig.readLauncherJsonCached(files[0], { _rawFs: countingFs })?.index, 0);
   for (let i = 32; i < 36; i += 1) {
     assert.equal(launcherConfig.readLauncherJsonCached(files[i], { _rawFs: countingFs })?.index, i);
@@ -600,7 +597,6 @@ test('W11-H 3: launcher-config 文件变更、内部写入、文件删除与 byp
   const macAppDir = path.join(tmpDir, 'Apps');
   const appPath = launcherConfig.resolveNativeMacLauncherAppPath({ homeDir: tmpDir, macLauncherDir: macAppDir });
 
-  // 1. 安装 macOS 启动器并通过 inspectExistingMacLauncher 建立缓存
   launcherConfig.installNativeMacLauncherApp({
     homeDir: tmpDir,
     macLauncherDir: macAppDir,
@@ -624,7 +620,6 @@ test('W11-H 3: launcher-config 文件变更、内部写入、文件删除与 byp
   assert.equal(mac2.hasCdp, true);
   assert.equal(counts.readFileSync, readsAfterMac1, '未修改时二次探测 macOS 启动器应命中缓存');
 
-  // 2. 重新调用 installNativeMacLauncherApp 开启代理 -> 内部写盘必须立即失效旧缓存
   launcherConfig.installNativeMacLauncherApp({
     homeDir: tmpDir,
     macLauncherDir: macAppDir,
@@ -646,7 +641,6 @@ test('W11-H 3: launcher-config 文件变更、内部写入、文件删除与 byp
   assert.equal(mac3.configObj?.proxyEnabled, true);
   assert.ok(counts.readFileSync > readsAfterMac1);
 
-  // 3. 相同字节长度外部覆写 + mtimeMs 更新 -> 必须失效重读
   const portFile = path.join(tmpDir, 'DevToolsActivePort');
   fs.writeFileSync(portFile, '9222\n', 'utf8');
   assert.equal(launcherConfig.readDevToolsPortCached(portFile, { _rawFs: countingFs }), 9222);
@@ -661,7 +655,6 @@ test('W11-H 3: launcher-config 文件变更、内部写入、文件删除与 byp
   assert.equal(launcherConfig.readDevToolsPortCached(portFile, { _rawFs: countingFs }), 9444, '同长度但 mtimeMs 变化必须失效重读');
   assert.equal(counts.readFileSync, readsBeforePortBump + 1);
 
-  // 4. bypassCache: true 强制读盘 & 删除文件后立即返回 null
   assert.equal(launcherConfig.readDevToolsPortCached(portFile, { _rawFs: countingFs, bypassCache: true }), 9444);
   assert.equal(counts.readFileSync, readsBeforePortBump + 2, 'bypassCache: true 必须强制读盘');
   assert.equal(launcherConfig.getLauncherConfigCacheStats().bypasses, 1);
@@ -683,7 +676,7 @@ test('W11-H 4: launcher-config Windows 子进程 100% 携带 windowsHide: true �
     execPath: 'D:\\MockApp\\Antigravity.exe',
     cdpEnabled: true,
     proxySpec: { enabled: false },
-    timeoutMs: 120000, // 超过上限时应钳制到 60000ms
+    timeoutMs: 120000,
     _existsSync: () => true,
     _spawnSync: (cmd, args, opts) => {
       syncCalls.push({ cmd, args, opts });
@@ -768,7 +761,6 @@ test('W11-H 5: sidebar-status 紧凑快照签名未变时 O(1) 短路零 DOM 重
   });
   ctrl.start();
 
-  // 校验色调档位辅助函数与快照签名构建
   assert.equal(AGSidebarStatus.resolveSidebarStatusTone('blocked'), 'danger');
   assert.equal(AGSidebarStatus.resolveSidebarStatusTone('in_review'), 'warning');
   assert.equal(AGSidebarStatus.resolveSidebarStatusTone('in_progress'), 'active');
@@ -776,7 +768,6 @@ test('W11-H 5: sidebar-status 紧凑快照签名未变时 O(1) 短路零 DOM 重
   assert.equal(AGSidebarStatus.resolveSidebarAttentionTone({ in_review: 1, blocked: 0 }), 'review');
   assert.equal(AGSidebarStatus.resolveSidebarAttentionTone({ in_review: 1, blocked: 1 }), 'critical');
 
-  // 重置全树 DOM 变更与查询计数器，连续执行 5 次无变化 syncAll
   h.doc.body.resetCounters();
   for (let i = 0; i < 5; i += 1) {
     const res = ctrl.syncAll();
@@ -786,7 +777,6 @@ test('W11-H 5: sidebar-status 紧凑快照签名未变时 O(1) 短路零 DOM 重
   assert.equal(sidebar.totalTreeMutations(), 0, '快照短路期间侧栏子树 DOM 属性与文本重写次数必须为 0');
   assert.equal(r1.queryCalls + r2.queryCalls + r3.queryCalls, 0, '快照短路期间会话行 querySelector 次数必须为 0');
 
-  // 1. 色调档位与状态数值变化（in_review -> blocked，attentionTone 从 review 升为 critical）-> 立即更新 DOM
   h.storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
     's-1': { status: 'blocked', updatedAt: 300 },
     's-2': { status: 'in_progress', updatedAt: 200 }
@@ -796,12 +786,10 @@ test('W11-H 5: sidebar-status 紧凑快照签名未变时 O(1) 短路零 DOM 重
   assert.equal(r1.querySelector('[data-ag-sidebar-status="icon"]')?.getAttribute('data-status'), 'blocked');
   assert.ok(ctrl.getFilterBarEl()?.querySelector('[data-testid="ag-sb-filter-chip-blocked"]'));
 
-  // 2. 主题切换 (dark -> light) -> 立即更新 data-theme，随后再次调用恢复 O(1) 短路
   ctrl.setTheme('light');
   assert.equal(ctrl.getFilterBarEl()?.getAttribute('data-theme'), 'light');
   assert.equal(r1.querySelector('[data-ag-sidebar-status="icon"]')?.getAttribute('data-theme'), 'light');
 
-  // 3. 语种切换 (zh-CN -> en) -> 立即更新国际化标签，随后再次调用恢复 O(1) 短路
   ctrl.setLang('en');
   const attBtnEn = ctrl.getFilterBarEl()?.querySelector('[data-testid="ag-sb-filter-needs-attention"]');
   assert.ok(attBtnEn?.textContent.includes('Needs attention'));
@@ -845,7 +833,6 @@ test('W11-H 6: sidebar-status 隐藏态挂起 MutationObserver 与定时器零�
   assert.equal(h.mutationObservers.length, 1);
   assert.equal(h.mutationObservers[0].observing, true);
 
-  // 先在可见态制造一个未决增量行 rAF，随即切入 hidden -> 必须立即取消已挂起 rAF 并断开 MutationObserver
   const rPending = makeRow('s-h2', '切换前新增会话');
   sidebar.appendChild(rPending);
   h.mutationObservers[0].trigger([{ type: 'childList', target: sidebar, addedNodes: [rPending], removedNodes: [] }]);
@@ -861,7 +848,6 @@ test('W11-H 6: sidebar-status 隐藏态挂起 MutationObserver 与定时器零�
   assert.equal(ctrl.getPerfStats().observerSuspended, true);
   assert.equal(ctrl.getPerfStats().pendingHiddenSync, true);
 
-  // 在 hidden 期间连续触发 storage 更新、自定义状态事件、窗口 focus、归档点击与静默 DOM 新增行
   h.doc.body.resetCounters();
   const r3 = makeRow('s-h3', '后台新增阻塞会话');
   sidebar.appendChild(r3);
@@ -887,7 +873,6 @@ test('W11-H 6: sidebar-status 隐藏态挂起 MutationObserver 与定时器零�
   assert.equal(ctrl.getPerfStats().pendingHiddenSync, true);
   assert.ok(ctrl.getPerfStats().hiddenDeferCount >= 4);
 
-  // 恢复可见：即使连续收到两次 visibilitychange，也只应调度单帧 rAF 合并补刷一次
   const fullSyncBeforeResume = ctrl.getPerfStats().fullSyncCount;
   h.doc.hidden = false;
   h.doc.visibilityState = 'visible';
@@ -898,7 +883,6 @@ test('W11-H 6: sidebar-status 隐藏态挂起 MutationObserver 与定时器零�
   assert.equal(h.rafQueue.size, 1, '恢复可见时必须合并为单帧 requestAnimationFrame 补刷');
   assert.equal(ctrl.getPerfStats().fullSyncCount, fullSyncBeforeResume, 'rAF 触发前不应同步阻塞重绘');
 
-  // 推进单帧 rAF 完成合并补刷
   const flushedFrames = h.stepNextRaf();
   assert.equal(flushedFrames, 1);
   assert.equal(ctrl.getPerfStats().hiddenResumeFlushCount, 1);
@@ -937,7 +921,6 @@ test('W11-H 7: sidebar-status 销毁对称解绑监听与清理挂起帧零泄�
   ctrl.start();
   assert.ok(h.activeListenerCount() >= 5, '启动后应注册 visibilitychange/click/focus/storage/custom 监听');
 
-  // 验证 prefers-reduced-motion: reduce 下动态图标标记 data-animated="false" 且样式表提供降级保护
   const icon = row.querySelector('[data-ag-sidebar-status="icon"]');
   assert.equal(icon?.getAttribute('data-animated'), 'false');
   const cssText = h.doc.getElementById(AGSidebarStatus.STYLE_ID)?.textContent || '';
@@ -945,7 +928,6 @@ test('W11-H 7: sidebar-status 销毁对称解绑监听与清理挂起帧零泄�
   assert.match(cssText, /backface-visibility:\s*hidden/);
   assert.match(cssText, /translateZ\(0\)/);
 
-  // 制造可见恢复挂起帧 + 归档定时器，然后在帧执行前直接 dispose()
   const archiveBtn = h.doc.createElement('button');
   archiveBtn.textContent = 'archive';
   h.doc.dispatchEvent({ type: 'click', target: archiveBtn });
@@ -1059,7 +1041,6 @@ test('W11-H 8: host-settings-nav-align 隐藏态短路与 2000ms 内 getComputed
   const btn1 = makePluginBtn();
   const btn2 = makePluginBtn();
 
-  // 1. hidden 态直接短路：零 getComputedStyle 调用
   const hiddenRes = AGHostSettingsNavAlign.alignHostSettingsNavTypography(
     nativeBrowser,
     [btn1],
@@ -1071,7 +1052,6 @@ test('W11-H 8: host-settings-nav-align 隐藏态短路与 2000ms 内 getComputed
   assert.equal(csCalls, 0, 'document.visibilityState === "hidden" 时不得调用 getComputedStyle');
   assert.equal(AGHostSettingsNavAlign.getNavAlignStyleCacheStats().hiddenSkips, 1);
 
-  // 2. 切回 visible 首次采样：建立快照缓存
   mockDoc.hidden = false;
   mockDoc.visibilityState = 'visible';
   const firstRes = AGHostSettingsNavAlign.alignHostSettingsNavTypography(
@@ -1087,11 +1067,10 @@ test('W11-H 8: host-settings-nav-align 隐藏态短路与 2000ms 内 getComputed
   const csAfterFirst = csCalls;
   assert.ok(csAfterFirst >= 2, '首次可见测量应调用 getComputedStyle 采集基准项与根节点样式');
 
-  // 3. 2000ms 窗口内（含侧栏纵向滚动改变 top 但未改变按钮几何宽高/左偏移）连续调用 + 新挂载按钮 btn2：零新增 getComputedStyle
   const btn1WritesAfterFirst = btn1.style.writeCount;
   for (const stepMs of [120, 480, 950, 1850]) {
     nowMs = 10000 + stepMs;
-    rect = { ...rect, top: 140 + stepMs * 0.1 }; // 仅纵向滚动偏移变化，按钮自身尺寸与水平缩进未变
+    rect = { ...rect, top: 140 + stepMs * 0.1 };
     const cachedRes = AGHostSettingsNavAlign.alignHostSettingsNavTypography(
       nativeBrowser,
       [btn1, btn2],
@@ -1165,13 +1144,11 @@ test('W11-H 9: host-settings-nav-align 主题切换、参考节点几何尺寸�
     }
   };
 
-  // 初始采样
   const r1 = AGHostSettingsNavAlign.alignHostSettingsNavTypography(nativeBrowser, [pluginBtn], mockWin);
   assert.equal(r1.fromCache, false);
   assert.equal(pluginBtn.style['--ag-hs-inactive-color'], 'rgb(161, 161, 170)');
   const callsAfterInit = csCalls;
 
-  // 1. 仅过 200ms 但宿主切换为浅色主题 -> 立即失效重采
   nowMs += 200;
   rootEl.attrs['data-theme'] = 'light';
   rootEl.className = 'light';
@@ -1181,7 +1158,6 @@ test('W11-H 9: host-settings-nav-align 主题切换、参考节点几何尺寸�
   assert.ok(csCalls > callsAfterInit);
   const callsAfterTheme = csCalls;
 
-  // 2. 仅过 200ms 但参考兄弟节点几何尺寸变化 (width 220 -> 248) -> 立即失效重采
   nowMs += 200;
   rect = { width: 248, height: 34, left: 12, top: 100 };
   currentPaddingLeft = '14px';
@@ -1191,7 +1167,6 @@ test('W11-H 9: host-settings-nav-align 主题切换、参考节点几何尺寸�
   assert.ok(csCalls > callsAfterTheme);
   const callsAfterGeom = csCalls;
 
-  // 3. 同主题同几何推进超过 2000ms TTL (nowMs += 2050) -> 到期重采
   nowMs += 2050;
   currentFontSize = '14px';
   const rTtl = AGHostSettingsNavAlign.alignHostSettingsNavTypography(nativeBrowser, [pluginBtn], mockWin);
@@ -1221,7 +1196,6 @@ test('W11-H 10: 静态门禁：四个边界文件零永久禁用词、渲染样�
     }
   }
 
-  // 检查两个渲染模块源码与生成样式的字重、过渡属性与配色门禁
   const rendererFiles = [
     'src/renderer/sidebar-status.js',
     'src/renderer/host-settings-nav-align.js'
@@ -1268,7 +1242,6 @@ test('W11-H 10: 静态门禁：四个边界文件零永久禁用词、渲染样�
   ctrl.start();
   const sidebarCss = h.doc.getElementById(AGSidebarStatus.STYLE_ID)?.textContent || '';
   assert.ok(sidebarCss.length > 0);
-  // 剔除来自外部共享 token 的引用，仅或连同整体核验侧栏自身全部规则无 >=600 与无 transition: all
   assert.equal(/font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)\b/i.test(sidebarCss), false, 'sidebar-status 样式严禁包含 font-weight >= 600');
   assert.equal(/transition\s*:\s*all\b/i.test(sidebarCss), false, 'sidebar-status 样式严禁使用 transition: all');
   assert.equal(harshPurpleHexRe.test(sidebarCss), false, 'sidebar-status 样式严禁包含刺眼紫色');

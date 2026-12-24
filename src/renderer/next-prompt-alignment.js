@@ -1,17 +1,4 @@
 'use strict';
-/**
- * 下一句预测内联几何对齐与六色调试开关模块
- *
- * 续写提示颜色与对齐约束：
- * 1. 旧 CSS 写了 `inset: 0 !important; padding: 0 !important;`，导致 JS 的 syncInlineGhostGeometry
- *    写入的 top / left / width / paddingTop / paddingLeft 全部被 CSS !important 覆盖，预览文字与真实编辑行错位。
- * 2. 颜色采用低饱和中性灰系，与宿主输入区协调一致。
- * 3. 本模块提供：
- *    - 去掉冲突 !important 的精确对齐 CSS（默认中性灰 #9A9A9A，浅色自适应，不覆盖宿主原生 placeholder/草稿色）；
- *    - 六色对比度可选档（#474747、#9A9A9A、#959595、#7E7E7E、#555555、#868686）与实时 WCAG 对比度计算；
- *    - 亚像素级编辑行几何同步 syncAlignedInlineGhostGeometry，使预览文字与真实输入的起点与基线差 <= 1 CSS px，
- *      且不增高输入框。
- */
 (function (rootScope) {
   const ALIGNED_GHOST_STYLE_ID = 'ag-next-prompt-aligned-style';
   const DEFAULT_DARK_GHOST_COLOR = '#9A9A9A';
@@ -54,10 +41,6 @@
     return 'zh-CN';
   }
 
-  /**
-   * 纯净对齐样式：显式移除 inset: 0 !important 与 padding: 0 !important，
-   * 仅把绝对定位基准交给 syncAlignedInlineGhostGeometry 精确计算。
-   */
   const ALIGNED_GHOST_CSS = `
     .ag-np-inline-host.ag-np-inline-host-relative {
       position: relative;
@@ -142,9 +125,6 @@
     return 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
   }
 
-  /**
-   * 计算前景色与背景色的 WCAG 合成对比度（保留 2 位小数，如 #9A9A9A on #252525 => 5.45）
-   */
   function computeContrastRatio(fgHex, bgHex = '#252525') {
     const fg = parseHexRgb(fgHex);
     const bg = parseHexRgb(bgHex);
@@ -156,9 +136,6 @@
     return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
   }
 
-  /**
-   * 精确恢复由下一句多行预测临时撑高的编辑器 minHeight，不留任何内联残留，绝不清空宿主类样式
-   */
   function restoreNextPromptEditorHeight(editor) {
     if (!editor) return false;
     try {
@@ -221,10 +198,6 @@
     return true;
   }
 
-  /**
-   * 纯读取阶段：在同一帧内一次性完成所有 getComputedStyle / getBoundingClientRect / scrollHeight 几何读取，
-   * 不触发任何 style 写入，避免写后读造成的强制同步布局回流。
-   */
   function measureInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
     const getCS = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
     const cs = getCS ? getCS(editor) : null;
@@ -302,11 +275,6 @@
     };
   }
 
-  /**
-   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px；
-   * 严格执行「先合并读取，再签名比对，最后差异写入」的读写分离流程：
-   * 坐标与尺寸整数签名未变时跳过全部 style 写入；若预测文字折行则安全撑高编辑器 minHeight（上限 6 行 / 180px）。
-   */
   function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
     if (!ghost || !editor) return null;
     if (ghost.hidden) {
@@ -315,7 +283,6 @@
       return null;
     }
 
-    // 阶段 1：集中读取全部样式与盒模型几何（读阶段零 style 写入）
     const m = measureInlineGhostGeometry(ghost, editor, anchorParent, win);
 
     const typoSig = [
@@ -363,7 +330,6 @@
       const baseEditorH = m.alreadyExpanded ? (m.baseHeightAttr || m.er.height) : m.er.height;
       const baseContentH = Math.max(0, baseEditorH - m.borderTop * 2);
 
-      // 首次同步前若 ghost 尚未写入目标行高或内边距，在读阶段纯数学按目标行高/内边距换算等效多行高度，避免写后读回流且防止首帧偏矮裁切
       let effectiveContentH = m.measuredContentH;
       if (effectiveContentH > baseContentH + 2) {
         const ghostFs = parseFloat(m.ghostFontSize) || parsedFs;
@@ -400,7 +366,6 @@
       return prevState.geometry;
     }
 
-    // 阶段 2：仅当整数坐标/尺寸或排版签名变化时，执行一次性差异 style 写入
     if (ghost.style) {
       if (!prevState || prevState.typoSig !== typoSig) {
         if (m.fontSize) setStylePropIfChanged(ghost.style, 'fontSize', m.fontSize);
@@ -472,9 +437,6 @@
     return geometry;
   }
 
-  /**
-   * 帧级合并几何同步：同一动画帧内多次触发（光标跳动 / 连续按键 / 视口变更）合并为单次 rAF 读写分离任务。
-   */
   function scheduleAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null), onSynced = null) {
     if (!ghost || !editor) return false;
     if (!pendingRafByGhost) {
@@ -511,9 +473,6 @@
     return true;
   }
 
-  /**
-   * 六色试验本地调试开关控制器（供本地对比 #474747/#9A9A9A/#959595/#7E7E7E/#555555/#868686）
-   */
   function createNextPromptColorDebugController(deps = {}) {
     let activeColor = SIX_COLOR_EXPERIMENT_SWATCHES.includes(String(deps.initialColor || '').toUpperCase())
       ? String(deps.initialColor).toUpperCase()
@@ -568,9 +527,6 @@
     };
   }
 
-  /**
-   * 校验样式文本不含覆盖 JS 几何同步的 inset: 0 !important 或 padding: 0 !important
-   */
   function hasConflictingGhostGeometryCss(cssText) {
     const raw = String(cssText || '');
     const m = raw.match(/\.ag-np-ghost\.ag-np-inline-ghost\s*\{([\s\S]*?)\}/);

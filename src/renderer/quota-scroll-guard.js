@@ -1,14 +1,6 @@
 (function (root) {
   'use strict';
 
-  /**
-   * 额度看板多层滚动锚点与用户意图保护控制器
-   * - 覆盖内层 view-quota、panel-quota 以及外层实际宿主滚动容器
-   * - 防止宿主快照刷新、后台用量迟到重绘与关闭重开抢回用户滚动位置
-   * - 支持内容缩短时安全夹紧、滚底跨多轮保持底部锚定与用户滚轮/键盘/拖拽立即取消恢复定时器
-   * - 全部滚动与触摸/滚轮守卫监听均显式使用 { passive: true }，不阻塞普通页面滚动
-   * - 后台隐藏态严格跳过容器遍历与边界几何测量回流，销毁时对称清理全部监听、定时器与挂起帧
-   */
   const DEFAULT_RESTORE_STEPS_MS = Object.freeze([0, 120, 400, 1200, 2200]);
   const DEFAULT_USER_INTENT_GRACE_MS = 350;
   const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
@@ -294,7 +286,6 @@
         const curTop = Math.max(0, Number(rawTop) || 0);
         const scrollHeight = Number(item.node.scrollHeight) || 0;
         const clientHeight = Number(item.node.clientHeight) || 0;
-        // 若容器刚在重绘中被重置为 0 但先前有非零锚点且非用户主动归顶，则保留先前锚点
         const preservePrev = curTop === 0 && prev && prev.scrollTop > 0 && (nowFn() - userIntentAtMs) >= userIntentGraceMs;
         const effectiveTop = preservePrev ? prev.scrollTop : curTop;
         const stickBottom = preservePrev ? Boolean(prev.stickBottom) : isAtBottomMetrics(scrollHeight, clientHeight, curTop);
@@ -337,7 +328,6 @@
             .filter(item => item && item.node && item.id && anchorsById.has(item.id))
             .map(item => ({ id: item.id, node: item.node, ...anchorsById.get(item.id) }));
 
-      // 批量读阶段：单次读取各容器几何信息，避免读-写交替引发布局抖动
       const plan = [];
       for (const t of targets) {
         if (!t || !t.node) continue;
@@ -361,7 +351,6 @@
         });
       }
 
-      // 批量写阶段：仅在目标位置变化超过 1px 时写入 scrollTop，写后不再回读避免强制同步回流
       const appliedList = [];
       let writeCount = 0;
       programmatic = true;

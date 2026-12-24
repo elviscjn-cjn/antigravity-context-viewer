@@ -366,29 +366,24 @@ test('2.32.1 真实载荷：共享池归组、多档位折叠、极小非零精�
   const snap = core.buildModelQuotaSnapshot({
     userStatusRes,
     quotaSummaryRes,
-    currentModel: 'MODEL_PLACEHOLDER_M38', // Gemini 3.8 Flash (Medium)
+    currentModel: 'MODEL_PLACEHOLDER_M38',
     fetchMeta: { fetchedAtMs: nowMs },
     nowMs
   });
 
-  // 应折叠出 4 个共享池组，而非把 14 个档位/配置拆成 14 行
   assert.equal(snap.pools.length, 4);
 
-  // 1. Gemini Main 共享池合并 Hydrogen (Low/Med/High/XHigh) 与 Flash (Low/Med/High)
   const mainPool = snap.pools.find(p => p.poolKey === 'shared_gemini_main');
   assert.ok(mainPool);
   assert.equal(mainPool.models.length, 2);
   const hydrogen = mainPool.models.find(m => m.productLabel.includes('Hydrogen'));
   assert.deepEqual(hydrogen.efforts, ['Low', 'Medium', 'High', 'XHigh']);
   assert.equal(mainPool.buckets.length, 2);
-  // 取更紧的 5h (45.065%) 作为主限制 -> 45%
   assert.equal(mainPool.percentText, '45%');
   assert.equal(snap.activeStatus, 'available');
   assert.equal(snap.badge.text, '45%');
   assert.equal(snap.badge.tag, '5h');
 
-  // 2. 第三方 3p 共享池包含 Claude Opus 5.5 + Sonnet 5.5 + GPT-OSS 120B
-  // 其中 remainingFraction = 0.0013412 (0.134%) 绝不可四舍五入为 0% 误判耗尽
   const pool3p = snap.pools.find(p => p.poolKey === 'shared_3p_pool');
   assert.ok(pool3p);
   assert.equal(pool3p.isExhausted, false);
@@ -399,20 +394,17 @@ test('2.32.1 真实载荷：共享池归组、多档位折叠、极小非零精�
   assert.equal(gptOss.noPermission, false);
   assert.match(gptOss.noticeText, /removed from Antigravity/i);
 
-  // 3. Orchestrator (Argon) 应准确归入 Argon 池，不误入 Carbon
   const argonPool = snap.pools.find(p => p.poolKey === 'shared_gemini_argon');
   assert.ok(argonPool);
   assert.ok(argonPool.models.some(m => m.productLabel.includes('Orchestrator')));
   assert.equal(argonPool.percentText, '87%');
 
-  // 4. Gemini 4 Carbon (disabled + Unavailable) 应判定权限不足，不误标耗尽
   const carbonPool = snap.pools.find(p => p.poolKey === 'shared_gemini_carbon');
   assert.ok(carbonPool);
   assert.equal(carbonPool.status, 'no_permission');
   assert.equal(carbonPool.isExhausted, false);
   assert.match(carbonPool.unavailabilityReason, /Ultra plan/i);
 
-  // 5. 口径声明存在，且不虚构剩余 Token 总数
   assert.match(snap.basisNote, /不.*换算剩余 Token/);
 });
 
@@ -423,7 +415,6 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
   assert.equal(core.formatQuotaPercentText(0.456), '46%');
   assert.equal(core.formatQuotaPercentText(null), '未知');
 
-  // 1. 仅在明确来源为 exa.codeium_common_pb.QuotaInfo (普通 proto3 float + json omitempty) 且含有效 resetTime、未禁用时，才将省略的 remainingFraction 判为 0 耗尽
   const protoZero = core.parseQuotaFraction(
     { resetTime: '2026-11-16T00:00:00Z' },
     { schemaKind: 'codeium_quota_info' }
@@ -432,7 +423,6 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
   assert.equal(protoZero.isExhausted, true);
   assert.equal(protoZero.source, 'proto3_zero_with_reset');
 
-  // 2. 未指明消息契约或 QuotaSummaryBucket (oneof remaining { float remaining_fraction; int64 remaining_amount; }) 缺分支时，即便带 resetTime 也绝不可任意推定耗尽，必须显示未知
   const genericMissing = core.parseQuotaFraction({ resetTime: '2026-11-16T00:00:00Z' });
   assert.equal(genericMissing.fraction, null);
   assert.equal(genericMissing.isExhausted, false);
@@ -446,7 +436,6 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
   assert.equal(bucketMissingOneof.isExhausted, false);
   assert.equal(bucketMissingOneof.source, 'missing');
 
-  // 3. QuotaSummaryBucket 选择 remainingAmount 分支但缺少总额时：正数返回未知而非耗尽；显式 "0"/0 才判耗尽
   const amtPositiveNoTotal = core.parseQuotaFraction(
     { remainingAmount: '15', resetTime: '2026-11-16T00:00:00Z' },
     { schemaKind: 'quota_summary_bucket' }
@@ -463,7 +452,6 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
   assert.equal(amtExplicitZero.isExhausted, true);
   assert.equal(amtExplicitZero.source, 'amount_zero');
 
-  // 4. 在完整 buildModelQuotaSnapshot 中验证：QuotaSummaryBucket 缺失 remaining 分支 + 存在 resetTime -> 池状态为 unknown（保留 resetTime，不判耗尽）
   const unknownBucketSnap = core.buildModelQuotaSnapshot({
     userStatusRes: { userStatus: { cascadeModelConfigData: { clientModelConfigs: [] } } },
     quotaSummaryRes: {
@@ -485,18 +473,15 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
   assert.equal(unknownPool.isExhausted, false);
   assert.equal(unknownPool.hasResetTime, true);
 
-  // 空对象 {} 且非不可用模型 -> 未知（缺失字段）
   const emptyMissing = core.parseQuotaFraction({}, { schemaKind: 'codeium_quota_info' });
   assert.equal(emptyMissing.fraction, null);
   assert.equal(emptyMissing.isExhausted, false);
 
-  // 无可靠重置时间时不伪造倒计时
   const noReset = core.formatQuotaResetMeta(null, 1763136000000);
   assert.equal(noReset.hasResetTime, false);
   assert.equal(noReset.countdownText, null);
   assert.equal(noReset.resetTimeText, null);
 
-  // 已超过重置时间 -> 标为已到重置时间待确认
   const passed = core.formatQuotaResetMeta('2026-11-15T00:00:00Z', Date.parse('2026-11-15T00:05:00Z'));
   assert.equal(passed.isResetPassed, true);
   assert.match(passed.countdownText, /待确认/);
@@ -505,7 +490,6 @@ test('Protobuf3 零余额、极小非零精度、未知字段及缺失/过期重
 test('网络失败与过期状态严格区分，不将网络报错标成额度耗尽', async () => {
   collector.resetQuotaHostCacheForTest();
 
-  // 1. 无缓存时网络报错 -> error 状态，非 exhausted
   const errOnly = await collector.fetchQuotaSnapshotFromHost({
     error: new Error('connect ETIMEDOUT 127.0.0.1:58818'),
     nowMs: 1763136000000
@@ -516,7 +500,6 @@ test('网络失败与过期状态严格区分，不将网络报错标成额度�
   assert.equal(errOnly.snapshot.activeStatus, 'error');
   assert.equal(errOnly.snapshot.badge.text, '失败');
 
-  // 2. 先成功一次建立缓存，随后发生网络报错 -> 保留历史数据标 stale，仍不标耗尽
   const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
   let callCount = 0;
   const okRes = await collector.fetchQuotaSnapshotFromHost({
@@ -532,7 +515,6 @@ test('网络失败与过期状态严格区分，不将网络报错标成额度�
   assert.equal(okRes.snapshot.syncState, 'fresh');
   assert.equal(callCount, 2);
 
-  // 同批并发非 force 调用应直接命中短缓存不重复发起 RPC
   const cachedRes = await collector.fetchQuotaSnapshotFromHost({
     connect: async () => { throw new Error('should use cache'); },
     nowMs: nowMs + 2000
@@ -540,7 +522,6 @@ test('网络失败与过期状态严格区分，不将网络报错标成额度�
   assert.equal(cachedRes.ok, true);
   assert.equal(cachedRes.snapshot.pools.length, 4);
 
-  // force 触发强制刷新遇到连接拒绝 -> 回落 stale 并带出原因
   const failAfterCache = await collector.fetchQuotaSnapshotFromHost({
     force: true,
     connect: async () => ({
@@ -552,7 +533,6 @@ test('网络失败与过期状态严格区分，不将网络报错标成额度�
   assert.equal(failAfterCache.snapshot.syncState, 'stale');
   assert.equal(failAfterCache.snapshot.pools.length, 4);
 
-  // 3. 切换账号 -> 识别 accountSwitched 并清理旧账号缓存
   const accountBStatus = JSON.parse(JSON.stringify(userStatusRes));
   accountBStatus.userStatus.email = 'bob.other@example.com';
   accountBStatus.userStatus.cascadeModelConfigData.clientModelConfigs[4].quotaInfo.remainingFraction = 0.99;
@@ -578,7 +558,6 @@ test('渲染器与全链路集成：顶栏入口、三时间分列、切换/浏�
   const api = h.sandbox.__AGContextMeter;
   const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
 
-  // 设置当前会话模型为 Gemini 3.8 Flash (Medium)
   api.setContextLatestForTest(
     { model: 'Gemini 3.8 Flash (Medium)', modelId: 'MODEL_PLACEHOLDER_M38', actual: 12000, budget: 256000 },
     userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
@@ -591,30 +570,25 @@ test('渲染器与全链路集成：顶栏入口、三时间分列、切换/浏�
     nextRefreshAtMs: nowMs + 60000
   }, nowMs);
 
-  // 顶栏既有圆环弧度也有文字与窗口标，不单靠颜色
   assert.equal(h.elements.get('badge-quota').getAttribute('data-quota-state'), 'available');
   assert.equal(h.elements.get('quota-badge-val').textContent, '45%');
   assert.equal(h.elements.get('quota-badge-tag').textContent, '5h');
   assert.notEqual(h.elements.get('quota-time-updated').textContent, h.elements.get('quota-time-next').textContent);
   assert.notEqual(h.elements.get('quota-time-updated').textContent, h.elements.get('quota-time-reset').textContent);
 
-  // 切换面板内浏览另一共享池（如 3p 池），不得改变实际会话模型！
   const beforeSess = api.getContextPreferencesState().activeSessionModelKey;
   api.selectQuotaPoolBrowseForTest('shared_3p_pool');
   const afterBrowseSess = api.getContextPreferencesState().activeSessionModelKey;
   assert.equal(afterBrowseSess, beforeSess);
   assert.equal(h.elements.get('quota-badge-val').textContent, '45%');
 
-  // 当前会话切换到 Claude Opus 5.5，顶栏应立即跟随显示 0.1%（非 0% 耗尽），且面板切换到 Carbon 时显示无权限
   api.setContextLatestForTest(
     { model: 'Claude Opus 5.5 (Low)', modelId: 'MODEL_PLACEHOLDER_M40', actual: 15000, budget: 200000 }
   );
-  // 用同一 nowMs 重新评估视图确保倒计时对齐
   const claudeView = api.getModelQuotaStateForTest(nowMs).view;
   assert.equal(claudeView.badge.text, '0.1%');
   assert.equal(claudeView.activeStatus, 'low');
 
-  // 切到 Gemini 4 Carbon (disabled) -> 显示无权限
   api.setContextLatestForTest(
     { model: 'Gemini 4 Carbon', modelId: 'MODEL_PLACEHOLDER_M670', actual: 1000, budget: 256000 }
   );
@@ -622,12 +596,10 @@ test('渲染器与全链路集成：顶栏入口、三时间分列、切换/浏�
   assert.equal(carbonView.activeStatus, 'no_permission');
   assert.equal(h.elements.get('quota-badge-val').textContent, '无权限');
 
-  // 切到英文语言 -> 状态文字动态切换
   await api.setPanelLanguage('en', { persist: false });
   assert.equal(h.elements.get('quota-badge-val').textContent, 'No Access');
   await api.setPanelLanguage('zh-CN', { persist: false });
 
-  // 打开面板按需触发 1 次同步；先完结在途请求后再测连点刷新严格去重
   api.showQuotaPanelForTest(true);
   assert.equal(h.elements.get('panel-quota').hidden, false);
   if (h.quotaRequests.length > 0) {
@@ -672,7 +644,6 @@ test('渲染器与全链路集成：顶栏入口、三时间分列、切换/浏�
   });
   await Promise.all([p1, p2]);
 
-  // 通过 token-history 模拟账号切换 -> 立即清理旧配额快照并触发新拉取
   const preSwitchReqCount = h.quotaRequests.length;
   api.setTokenHistoryForTest({
     isAccountSwitched: true,
@@ -683,7 +654,6 @@ test('渲染器与全链路集成：顶栏入口、三时间分列、切换/浏�
   assert.equal(api.getModelQuotaStateForTest(nowMs).state.accountScopeKey, 'acct_bob_new');
   assert.ok(h.quotaRequests.length > preSwitchReqCount);
 
-  // 销毁窗口清理全部配额定时器与轮询，且销毁后不再发起任何请求
   const quotaTimersBeforeDispose = h.scheduledTimeouts.filter(t => t.isQuota);
   assert.ok(quotaTimersBeforeDispose.length >= 1);
   api.dispose();
@@ -759,13 +729,11 @@ test('PR #66 加固：额度 IPC 拒绝渲染进程伪造 origin/userStatus 且 
 test('顶栏入口顺序、独立弹窗锚点、防底裁切 maxHeight 与 Notice: New 过滤', () => {
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/template.html'), 'utf8');
   const mtbSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/morph-indicator-toolbar.js'), 'utf8');
-  // v3 任务书 4.1：五槽位胶囊迁至主窗会话头 morph-indicator-toolbar.js，额度入口位于最左侧，上下文与速度紧邻
   assert.match(mtbSrc, /quota[\s\S]{0,200}context[\s\S]{0,200}speed|SLOT_ORDER/, 'v3 五槽位胶囊中额度入口必须位于工具组最左侧且上下文紧邻速度');
   assert.equal(tpl.includes('id="quota-usage-tip"'), false, 'v0.8.9 精简应移除冗余 quota-usage-tip 占位');
   assert.equal(tpl.includes('id="quota-basis-note"'), false, 'v0.8.9 精简应移除大段 quota-basis-note');
   assert.ok(tpl.includes('id="quota-basis-help"'), '应保留 (?) 悬浮提示按钮替代静态大段说明');
 
-  // 2. 验证纯 New/Beta 装饰角标不触发 Notice: New 占地，而真实警示意图保留
   const availNew = core.classifyModelQuotaAvailability({
     label: 'Gemini 4 Hydrogen',
     tagTitle: 'New',
@@ -782,7 +750,6 @@ test('顶栏入口顺序、独立弹窗锚点、防底裁切 maxHeight 与 Notic
   });
   assert.equal(availNotice.noticeText, 'Model deprecated on Nov 18');
 
-  // 3. 验证矮窗口 + 锚点分离下动态 maxHeight 防止面板被视口底边截断
   const h = createQuotaRendererHarness({
     innerWidth: 1180,
     innerHeight: 540,
@@ -801,10 +768,9 @@ test('顶栏入口顺序、独立弹窗锚点、防底裁切 maxHeight 与 Notic
   const pMaxH = parseInt(pQuota.style.maxHeight, 10);
   assert.ok(Number.isFinite(pMaxH) && pTop + pMaxH <= 540 - 14, `面板顶+最大高(${pTop}+${pMaxH})绝不可超出视口`);
 
-  // 点击 speed 与 badge 触发不同的面板锚点，互不串用
   h.elements.get('badge-speed').click();
   const panelLeftFromSpeed = parseInt(h.elements.get('panel').style.left, 10);
-  h.elements.get('badge').click(); // close since already open at speed? clicking badge switches anchor and stays open
+  h.elements.get('badge').click();
   const panelLeftFromBadge = parseInt(h.elements.get('panel').style.left, 10);
   assert.notEqual(panelLeftFromSpeed, panelLeftFromBadge, '速度与上下文入口应各自锚定自身按钮右缘');
   assert.notEqual(pQuota.style.left, h.elements.get('panel').style.left, '额度与上下文弹窗锚点必须独立');
@@ -862,7 +828,6 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
     }
   };
 
-  // 1. 连点两次手动刷新 -> 严格合并只发 1 次 RPC，且请求中复用 DOM 行且顶栏不归零
   const reqBefore = h.quotaRequests.length;
   const rp1 = api.refreshQuotaForTest(true, { manual: true });
   const rp2 = api.refreshQuotaForTest(true, { manual: true });
@@ -870,7 +835,6 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
   assert.equal(h.elements.get('quota-badge-val').textContent, '45%');
   assert.equal(getBoardRows().find(r => r.getAttribute('data-row-id') === 'gemini-5h'), gem5hRowBefore);
 
-  // 返回新值 85% (从 45% 变 85%) -> DOM 行 100% 复用，且顶栏 rAF 220ms 平滑数字过渡
   const nextSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   nextSummary.response.groups[0].buckets[0].remainingFraction = 0.85;
   h.quotaRequests[reqBefore].resolve({
@@ -892,12 +856,10 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
   await Promise.all([rp1, rp2]);
   assert.equal(getBoardRows().find(r => r.getAttribute('data-row-id') === 'gemini-5h'), gem5hRowBefore, '刷新后必须复用同一个主看板行 DOM 节点');
 
-  // 顶栏 rAF 中途 (110ms) 处于 45% 和 85% 之间的中间数值，绝不从 0 重播
   h.stepRaf(110);
   const midPct = parseInt(h.elements.get('quota-badge-val').textContent, 10);
   assert.ok(midPct > 45 && midPct < 85, `平滑动画中点应落在 (45, 85)，实际为 ${midPct}%`);
 
-  // 连续触发第二次手动刷新并回落到 60% -> 安全打断旧动画并落到 60%
   const nextSummary2 = JSON.parse(JSON.stringify(quotaSummaryRes));
   nextSummary2.response.groups[0].buckets[0].remainingFraction = 0.6;
   const rp3 = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
@@ -921,7 +883,6 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
   await drainBoardTimersAndRafs();
   assert.equal(h.elements.get('quota-badge-val').textContent, '60%');
 
-  // 2. 手动刷新返回完全一致的数据 -> 落稳后展示轻量 "已更新" 提示与 "✓ 已刷新"
   for (const t of h.scheduledTimeouts.filter(t => !t.cleared && t.ms === 900)) {
     t.cleared = true;
     t.fn();
@@ -948,7 +909,6 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
   assert.equal(h.elements.get('quota-refresh-feedback').hidden, false);
   assert.equal(h.elements.get('quota-refresh-feedback').textContent, '已更新');
 
-  // 3. 刷新失败保留已有数据与进度条，不归零
   const rpErr = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
   h.quotaRequests[h.quotaRequests.length - 1].resolve({
     ok: true,
@@ -962,7 +922,6 @@ test('刷新交互：原地 DOM 节点复用、不清空归零、220ms 平滑数
   api.dispose();
   assert.equal(h.getActiveRafCount(), 0, 'dispose 后所有 rAF 必须清理');
 
-  // 4. prefers-reduced-motion 降动画模式直接到位，不产生 rAF
   const hReduced = createQuotaRendererHarness({ reducedMotion: true });
   const apiR = hReduced.sandbox.__AGContextMeter;
   apiR.setContextLatestForTest(
@@ -1016,7 +975,6 @@ test('约剩余 Token 估算：5h/weekly 独立校准、相邻差值收敛、多
     nowMs
   });
 
-  // 1. 无本周期实耗样本时绝不伪造“约剩余 Token”
   const noUsageOut = core.applyQuotaTokenEstimates(baseSnap, {
     accountScopeKey: 'acct_est_1',
     usageEvents: [],
@@ -1027,14 +985,12 @@ test('约剩余 Token 估算：5h/weekly 独立校准、相邻差值收敛、多
   assert.equal(poolGeminiNoUsage.buckets[0].tokenEstimate.estRemainingTokens, null);
   assert.equal(poolGeminiNoUsage.buckets[1].tokenEstimate.estRemainingTokens, null);
 
-  // 2. 同周期内 5h 与 weekly 分别校准与估算（无前置 cycle 样本 -> delta 差值法精准校准：掉 20% 对应 200K -> 1M）
   const s1Summary = JSON.parse(JSON.stringify(quotaSummaryRes));
-  s1Summary.response.groups[0].buckets[0].remainingFraction = 0.80; // 5h: 80%
-  s1Summary.response.groups[0].buckets[1].remainingFraction = 0.90; // weekly: 90%
+  s1Summary.response.groups[0].buckets[0].remainingFraction = 0.80;
+  s1Summary.response.groups[0].buckets[1].remainingFraction = 0.90;
   const snap1 = core.buildModelQuotaSnapshot({ userStatusRes, quotaSummaryRes: s1Summary, fetchMeta: { fetchedAtMs: nowMs + 1000 }, nowMs: nowMs + 1000 });
   const r1 = core.applyQuotaTokenEstimates(snap1, { accountScopeKey: 'acct_est_1', usageEvents: [], calibrationMap: {}, nowMs: nowMs + 1000 });
 
-  // 接着 5h 从 80% 降到 60%（deltaF=0.20，本地增耗 200,000），weekly 从 90% 降到 85%（deltaF=0.05，本地增耗 200,000 -> weekly 总容量推算为 4M）
   const s2Summary = JSON.parse(JSON.stringify(quotaSummaryRes));
   s2Summary.response.groups[0].buckets[0].remainingFraction = 0.60;
   s2Summary.response.groups[0].buckets[1].remainingFraction = 0.85;
@@ -1058,7 +1014,6 @@ test('约剩余 Token 估算：5h/weekly 独立校准、相邻差值收敛、多
   assert.equal(bWeek.tokenEstimate.estTotalTokens, 4000000);
   assert.equal(bWeek.tokenEstimate.estRemainingTokens, 3400000);
 
-  // 3. 多设备未记录外耗防御：另一设备打掉了 60% 额度，本地几乎无消耗（50 tokens）-> 拒绝产出虚假小容量
   const multiDevSnap = core.buildModelQuotaSnapshot({
     userStatusRes,
     quotaSummaryRes: {
@@ -1084,7 +1039,6 @@ test('约剩余 Token 估算：5h/weekly 独立校准、相邻差值收敛、多
   assert.equal(pool3pM.buckets[0].tokenEstimate.externalDivergence, true);
   assert.equal(pool3pM.buckets[0].tokenEstimate.estBasis, 'incomplete_samples');
 
-  // 4. 真实归档目录验证 collectTokenHistoryAsync 输出 recentModelUsage
   const tmpAgDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ag-quota-usage-'));
   try {
     const convDir = path.join(tmpAgDir, 'brain', 'test-conv', '.system_generated', 'logs');
@@ -1122,7 +1076,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   const gemBucket5h = base5h.pools.find(p => p.poolKey === 'shared_gemini_main').buckets.find(b => b.windowKey === '5h');
   const gemPool = base5h.pools.find(p => p.poolKey === 'shared_gemini_main');
 
-  // 1. 仅凭 resetAt - windowMs 无法证明周期全覆盖 -> 严禁方法 B 强行推算
   const halfStartEvents = [
     { poolKey: 'gemini-4-hydrogen', sharedGroupKey: 'shared_gemini_main', ts: nowMs - 1800000, inputTokens: 10000, cacheTokens: 80000, outputTokens: 10000, totalTokens: 100000 }
   ];
@@ -1137,7 +1090,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(noCov.estBasis, 'coverage_incomplete');
   assert.equal(noCov.isReliable, false);
 
-  // 传入早于 cycleStartMs (resetAtMs - 5h) 的 historyCoverageStartMs 且同池混用两款模型 -> 合法允许 cycle 推算并标记口径与混用
   const fullCovEvents = [
     { poolKey: 'gemini-4-hydrogen', sharedGroupKey: 'shared_gemini_main', ts: nowMs - 30 * 60000, inputTokens: 20000, cacheTokens: 70000, outputTokens: 10000, totalTokens: 100000 },
     { poolKey: 'gemini-3.8-flash', sharedGroupKey: 'shared_gemini_main', ts: nowMs - 10 * 60000, inputTokens: 10000, cacheTokens: 35000, outputTokens: 5000, totalTokens: 50000 }
@@ -1157,8 +1109,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(withCov.cycleCacheTokens, 105000);
   assert.equal(withCov.cycleOutputTokens, 15000);
 
-  // 2. 先通过增量法 delta 建立独立有效校准，再触发外部消耗：
-  //    estBasis 必须保持 stale_with_divergence，绝不能被后续覆写为 delta_calibrated！
   const cal1 = core.computeBucketTokenEstimate(gemPool, { ...gemBucket5h, remainingFraction: 0.90 }, {
     nowMs: nowMs + 1000,
     usageEvents: [],
@@ -1172,7 +1122,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(cal2.estBasis, 'delta_calibrated');
   assert.equal(cal2.estTotalTokens, 1000000);
 
-  // 接着另一台设备打掉 10% 额度 (0.70 -> 0.60)，本地增耗为 0
   const extAfterDelta = core.computeBucketTokenEstimate(gemPool, { ...gemBucket5h, remainingFraction: 0.60 }, {
     nowMs: nowMs + 120000,
     usageEvents: [{ poolKey: 'gemini-4-hydrogen', sharedGroupKey: 'shared_gemini_main', ts: nowMs + 30000, totalTokens: 200000 }],
@@ -1184,7 +1133,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(extAfterDelta.isStaleCalibration, true);
   assert.equal(extAfterDelta.estRemainingTokens, 600000);
 
-  // 3. 若此前仅有 cycle 推算（非独立先验）然后发生外部消耗，必须强制置空 estRemainingTokens
   const extAfterCycle = core.computeBucketTokenEstimate(gemPool, { ...gemBucket5h, remainingFraction: 0.25 }, {
     nowMs: nowMs + 120000,
     usageEvents: fullCovEvents,
@@ -1196,7 +1144,6 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(extAfterCycle.estBasis, 'incomplete_samples');
   assert.equal(extAfterCycle.isReliable, false);
 
-  // 4. 跨周期沿用标为非实时可靠，且超过 TTL 必须失效为 calibration_expired
   const nextCycleBucket = {
     ...gemBucket5h,
     remainingFraction: 0.98,
@@ -1213,7 +1160,7 @@ test('估算有效性边界：覆盖证明门禁、外部消耗降级防覆写�
   assert.equal(nextCycleRef.isStaleCalibration, true);
 
   const expiredTtl = core.computeBucketTokenEstimate(gemPool, nextCycleBucket, {
-    nowMs: nowMs + 9 * 86400000, // 超过 5h 校准 7 天有效期
+    nowMs: nowMs + 9 * 86400000,
     usageEvents: [],
     calibrationEntry: cal2.nextCalibrationEntry
   });
@@ -1226,17 +1173,14 @@ test('实机回归保护：暗黑宿主切浅色不继承黑背景且过滤纯�
   const h = createQuotaRendererHarness({ hostBgColor: 'rgb(24, 24, 24)' });
   const api = h.sandbox.__AGContextMeter;
 
-  // 1. 暗黑宿主 (#181818) 下手动切到浅色主题，--ag-host-bg 不得继承 #181818
   api.setTheme('light');
   assert.equal(h.host.getAttribute('data-theme'), 'light');
   assert.equal(h.host.style.getPropertyValue('--ag-host-bg'), '#ffffff');
 
-  // 2. 切回深色时正常对齐宿主 #181818
   api.setTheme('dark');
   assert.equal(h.host.getAttribute('data-theme'), 'dark');
   assert.equal(h.host.style.getPropertyValue('--ag-host-bg'), '#181818');
 
-  // 3. 装饰性 Notice: New 不占行显示大框，而真实通知正文正常显示
   const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
   const hydrogenEntry = userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs.find(m => m.label === 'Gemini 4 Hydrogen (High)');
   hydrogenEntry.tagTitle = 'New';
@@ -1257,12 +1201,10 @@ test('实机回归保护：暗黑宿主切浅色不继承黑背景且过滤纯�
   assert.equal(h.elements.get('quota-cur-alert').hidden, false);
   assert.equal(h.elements.get('quota-cur-alert').textContent, '模型提示：GPT-OSS will be removed from Antigravity on November 18, 2026.');
 
-  // 4. UI 展示回归：异常或过期校准不得渲染为“实耗差值校准”，缺失完整周期覆盖不误显虚构数字
   api.setContextLatestForTest(
     { model: 'Gemini 4 Hydrogen (High)', modelId: 'MODEL_PLACEHOLDER_M28', actual: 1000, budget: 256000 },
     userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
   );
-  // 场景 A: 无本地历史且周期已消耗 55% (remainingFraction 0.45065)，本地 recentModelUsage 为空 -> externalDivergence -> incomplete_samples
   api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_ui_guard',
     fetchedAtMs: nowMs,
@@ -1275,7 +1217,6 @@ test('实机回归保护：暗黑宿主切浅色不继承黑背景且过滤纯�
   assert.doesNotMatch(gem5hGuardCaption.textContent, /实耗差值校准/);
   assert.equal(/[()（）]/.test(gem5hGuardCaption.textContent), false, '估算提示应零中英文括号');
 
-  // 场景 B: 预置先验有效 delta 校准，此时同周期大幅扣减 -> 渲染 stale_with_divergence 警告文案，绝不展示“实耗差值校准”
   h.sandbox.localStorage.setItem('ag_quota_token_cal_v2_acct_ui_guard2', JSON.stringify({
     'acct_ui_guard2::shared_gemini_main::5h': {
       schemaVersion: 2,
@@ -1310,7 +1251,6 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
   const { computeBucketTokenEstimate } = core;
   const resetAtMs = Date.parse('2026-11-15T10:00:00Z');
   const nowMs = resetAtMs - 3600000;
-  // 构造历史未覆盖全周期、且周期已消耗 >= 15% 但本地零耗的初始异常状态 -> 产生 cycleInvalidationReason='external_divergence'
   const bucket = {
     windowKey: '5h',
     remainingFraction: 0.80,
@@ -1331,7 +1271,6 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
     });
     assert.equal(stepWarn.invalidationReason, 'external_divergence');
 
-    // 同周期随后补齐完整覆盖且本机有效增量消耗出现 -> 成功 delta_calibrated 后必须清空 invalidationReason 与持久化的 cycleInvalidationReason
       const stepCalibrated = computeBucketTokenEstimate(pool, { ...bucket, remainingFraction: 0.72 }, {
         accountScopeKey: 'acct_reason_clear',
         nowMs: nowMs + 120000,
@@ -1349,7 +1288,6 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
 
     test('UI 首页无路由隔离与宿主无括号模型选择器实时跟踪回归', () => {
     const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
-    // 1. 无 state.route 且宿主页面不存在 model-selector-trigger -> 必须维持未知状态
     const hNoDom = createQuotaRendererHarness();
     const apiNoDom = hNoDom.sandbox.__AGContextMeter;
     apiNoDom.setQuotaSnapshotForTest({ accountScopeKey: 'acct_nodom', fetchedAtMs: nowMs, userStatusRes, quotaSummaryRes }, nowMs);
@@ -1357,7 +1295,6 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
     assert.equal(hNoDom.elements.get('quota-cur-model').textContent, '暂未识别当前模型');
     apiNoDom.dispose();
 
-    // 2. 无 state.route（首页 /）但宿主页面有 [data-testid="model-selector-trigger"] 无括号显示 "Gemini 4 Hydrogen Medium"
     const hWithDom = createQuotaRendererHarness();
     let triggerText = 'Gemini 4 Hydrogen Medium';
     const origQuerySelectorAll = hWithDom.sandbox.document.querySelectorAll;
@@ -1377,14 +1314,12 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
 
     const apiWithDom = hWithDom.sandbox.__AGContextMeter;
     apiWithDom.setQuotaSnapshotForTest({ accountScopeKey: 'acct_withdom', fetchedAtMs: nowMs, userStatusRes, quotaSummaryRes }, nowMs);
-    // 通过宿主 DOM（无 route）强制触发一次 render()（如同首页初始化 render），验证识别为 Gemini 4 Hydrogen
     apiWithDom.setContextLatestForTest(null, userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs);
     const v1 = apiWithDom.getModelQuotaStateForTest(nowMs).view;
     assert.equal(v1.currentModel?.productKey, 'product:google:gemini-4-hydrogen');
     assert.equal(hWithDom.elements.get('quota-cur-model').textContent, 'Gemini 4 Hydrogen');
     assert.notEqual(v1.activeStatus, 'unknown');
 
-    // 切换宿主触发器为同池第二个模型 "Gemini 3.8 Flash Medium" 后再走一次 render，必须精准落到 Gemini 3.8 Flash 而非共享池第 0 项
     triggerText = 'Gemini 3.8 Flash Medium';
     apiWithDom.setContextLatestForTest(null, userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs);
     const v2 = apiWithDom.getModelQuotaStateForTest(nowMs).view;
@@ -1397,7 +1332,6 @@ test('核心估算回归：有效 cycle_estimated / delta_calibrated 不残留�
 test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无变化不重设条形、连击防重与失败保旧值', async () => {
   const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
   const h = createQuotaRendererHarness();
-  // 结束 harness 初始化 tick() 触发的首轮静默 getQuota 占位请求，以免 quotaState.busy 保持 true
   for (const req of h.quotaRequests) {
     req.resolve({ ok: false, error: 'init-noop' });
   }
@@ -1420,7 +1354,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
     userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
   );
 
-  // 1. 首帧建立初始快照，带有效的 nextRefreshAtMs 倒计时
   const initialSnap = api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_anim_stable',
     fetchedAtMs: nowMs,
@@ -1438,7 +1371,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
   assert.match(initialNextText, /· 3分/);
   assert.equal(/[()（）]/.test(initialNextText), false, '下次自动刷新文案必须零括号');
 
-  // 2. 连续快速点击（调用 refreshQuotaForTest 两次），期间校验不叠加请求、不闪烁按钮文字/下次刷新时间、不清空卡片
   const p1 = api.refreshQuotaForTest(true, { manual: true });
   const p2 = api.refreshQuotaForTest(true, { manual: true });
   assert.equal(getQuotaCallCount, 1);
@@ -1448,7 +1380,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
   assert.equal(tNext.textContent, initialNextText);
   assert.notEqual(h.elements.get('quota-cur-model').textContent, '暂未识别当前模型');
 
-  // 3. 首次手动刷新返回“数据未变化”同内容新快照 -> 触发已更新反馈、进度条行 DOM 原地复用不重建
   const sameViewSnap = api.getModelQuotaStateForTest(nowMs).view;
   const mainBoard = h.elements.get('quota-main-board');
   const firstRowRef = mainBoard.children.find(c => String(c.className || '').includes('quota-row'));
@@ -1479,7 +1410,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
   assert.equal(mainBoard.children.find(c => String(c.className || '').includes('quota-row')), firstRowRef);
   assert.equal(sameViewSnap.pools.length, api.getModelQuotaStateForTest(nowMs + 1000).view.pools.length);
 
-  // 3b. 验证静态节点无变化不触发重复 DOM 写入，且滚动位置保持不变
   api.showQuotaPanelForTest(true);
   const viewQuotaEl = h.elements.get('view-quota');
   viewQuotaEl.scrollTop = 148;
@@ -1492,7 +1422,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
     set: v => { curModelTextWrites += 1; curModelRawText = String(v); }
   });
 
-  // 4. 模拟刷新失败：保留现有旧值，横幅显示错误，不归零，且先前“已更新”反馈应自动收起
   const beforeErrBadge = h.elements.get('quota-badge-val').textContent;
   const pErr = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
   resolveNextRpc({ ok: false, error: '模拟超时' });
@@ -1508,7 +1437,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
   assert.equal(viewQuotaEl.scrollTop, 148);
   assert.equal(curModelTextWrites, 0, '模型名称未变时不应触发多余 DOM textContent 写入');
 
-  // 5. 隔离场景验证：setQuotaSnapshotForTest 触发数值变化时，调用 rAF 渐进插值数字而非直接跳终值
   const changedSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   const changedUserStatus = JSON.parse(JSON.stringify(userStatusRes));
   for (const grp of (changedSummary.response?.groups || [])) {
@@ -1527,7 +1455,6 @@ test('手动刷新动效与防闪烁回归：按钮/时间文字不抽动、无�
     userStatusRes: changedUserStatus,
     quotaSummaryRes: changedSummary
   }, nowMs + 5000);
-  // 刚触发变化时，rAF 已排队且数值从原值向 88% 平滑推进
   assert.ok(h.getActiveRafCount() > 0, '数值变化时应启用 rAF 平滑数字插值而非硬切');
   h.stepRaf(250);
   assert.equal(h.elements.get('quota-badge-val').textContent, '88%');
@@ -1542,7 +1469,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   const fWeek = new Date(nowMs + 3 * 86400000).toISOString();
   const fArgon = new Date(nowMs + 5 * 86400000).toISOString();
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(nowIso, f5h, fWeek, fArgon);
-  // 注入一个零余额、一个低余额、一个未知桶用于完整边界校验
   quotaSummaryRes.response.groups[1].buckets = [
     { bucketId: '3p-exhausted', window: 'weekly', remainingFraction: 0, resetTime: fWeek },
     { bucketId: '3p-low', window: '5h', remainingFraction: 0.12, resetTime: f5h }
@@ -1574,7 +1500,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
     quotaSummaryRes
   }, nowMs);
   api.showQuotaPanelForTest(true);
-  // 若 showPanel 因上次 fetch 为 null 触发了 maybeRefreshQuotaOnOpen，先结束它确保状态干净
   if (resolveNextRpc) {
     resolveNextRpc({
       ok: true,
@@ -1612,7 +1537,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   assert.equal(argonRow.getAttribute('data-quota-state'), 'unknown', '未知池保持独立未知状态');
   assert.equal(argonRow.getAttribute('data-red-alert'), 'false', '未知池绝不得误标为红警');
 
-  // 1. 阶段一退潮归零 + 慢回包进入纯中性灰扫描（真实回包未到绝不报成功，且真实快照未清空）
   const btnRefresh = h.elements.get('btn-quota-refresh');
   const txtRefresh = h.elements.get('quota-refresh-text');
   const pManual1 = api.refreshQuotaForTest(true, { manual: true });
@@ -1620,7 +1544,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   assert.equal(txtRefresh.textContent, '刷新');
   assert.equal(api.getQuotaBoardStateForTest().phase, 'drain', '手动刷新启动应立即进入 Stage 1 退潮');
 
-  // 推进 Stage 1 退潮到完全归零 (0.3x 节奏下约 500-700ms) -> 检查全空零残留并自动进入中性灰扫描
   for (let i = 0; i < 10; i++) {
     h.stepRaf(100);
     await h.flush();
@@ -1635,13 +1558,11 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   assert.equal(gem5hPctNode?.textContent, '--%', '扫描等待期间百分比应显示 --%');
   assert.equal(getDial(gem5hRow).classList.contains('is-fetching'), true, '扫描等待期间 70px 圆盘应进入 is-fetching 轨道旋转');
   assert.equal(h.elements.get('quota-badge-val').textContent, '45%', '展示层退潮扫描绝不能清空顶栏或真实可信快照');
-  // 再步进一帧验证中性灰 scan-peak / scan-mid 扫描生效
   h.stepRaf(180);
   await h.flush();
   const scanHighlightCount = getCells(gem5hRow).filter(c => c.classList.contains('scan-peak') || c.classList.contains('scan-mid')).length;
   assert.ok(scanHighlightCount >= 1, '慢回包扫描阶段必须存在纯中性灰 scan-peak / scan-mid 单元格');
 
-  // 2. 真实回包到达 -> 先走 200ms 全空换气停顿 -> Stage 2 逐格机械上电 -> 落稳前按钮绝不报成功
   const sameSnap = core.buildModelQuotaSnapshot({
     userStatusRes,
     quotaSummaryRes,
@@ -1668,7 +1589,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   await h.flush();
   assert.equal(btnRefresh.getAttribute('data-refresh-state'), 'loading', '回充中途按钮仍为 loading 不提前报成功');
 
-  // 推进完成全部回充与圆盘落稳
   for (let i = 0; i < 20; i++) {
     h.stepRaf(120);
     await h.flush();
@@ -1685,7 +1605,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   assert.equal(btnRefresh.getAttribute('data-refresh-state'), 'idle');
   assert.equal(txtRefresh.textContent, '刷新');
 
-  // 3. 自动静默轮询绝不触发退潮归零
   const pAuto = api.refreshQuotaForTest(false, { silent: true });
   resolveNextRpc({
     ok: true,
@@ -1694,7 +1613,6 @@ test('额度进度条充能动画：仅手动刷新成功后按真实比例与�
   await pAuto;
   assert.equal(api.getQuotaBoardStateForTest().phase, 'idle');
 
-  // 4. 失败响应优雅回充恢复旧数据，不报成功，不卡死在 0%
   const pFail = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
   resolveNextRpc({ ok: false, error: '请求失败' });
   await pFail;
@@ -1805,7 +1723,6 @@ test('模型列表与下拉小额度圆环联动：同池共享状态一致、�
     { model: 'Gemini 4 Hydrogen (High)', modelId: 'MODEL_PLACEHOLDER_M28', actual: 1000, budget: 256000 },
     userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
   );
-  // 注入一条仅历史记录模型，验证非当前账号目录模型标为 unknown 而不误报耗尽
   api.setSpeedRecordsForTest([{ model: 'Claude Opus 4.6 (Thinking)', modelId: 'claude-opus-4-6-thinking', tps: 50, duration: 2 }]);
   api.setContextScopeModeForTest('per_model');
   api.setQuotaSnapshotForTest({
@@ -1852,7 +1769,6 @@ test('模型列表与下拉小额度圆环联动：同池共享状态一致、�
 
   const chipText = chip => String((chip?.children || []).find(c => c.className === 'ctx-model-quota-val')?.textContent || chip?.textContent || '');
 
-  // 同属 Gemini 主池：百分比与状态一致 (45% available)
   assert.equal(hydrogen.chip.getAttribute('data-quota-state'), 'available');
   assert.equal(flash38.chip.getAttribute('data-quota-state'), 'available');
   assert.equal(chipText(hydrogen.chip), '45%');
@@ -1860,7 +1776,6 @@ test('模型列表与下拉小额度圆环联动：同池共享状态一致、�
   assert.equal(hydrogen.chip.getAttribute('data-pool-key'), flash38.chip.getAttribute('data-pool-key'));
   assert.ok(hydrogen.row.title.includes('45%') && hydrogen.row.title.includes('重置'));
 
-  // 同属 3P 池：极小非零精度 (0.1% low)，且圆环具有可见弧段（offset < 周长）
   for (const item of [claudeOpus, claudeSonnet, gptOss]) {
     assert.equal(item.chip.getAttribute('data-quota-state'), 'low');
     assert.equal(chipText(item.chip), '0.1%');
@@ -1868,17 +1783,14 @@ test('模型列表与下拉小额度圆环联动：同池共享状态一致、�
     assert.ok(Number.isFinite(offset) && offset < 34.56, '0.1% 仍应保留最小可见弧段');
   }
 
-  // Gemini 4 Carbon：无权限，绝不标成 0% 耗尽
   assert.equal(carbon.chip.getAttribute('data-quota-state'), 'no_permission');
   assert.equal(chipText(carbon.chip), '无权限');
   assert.equal(carbon.fill.getAttribute('stroke-dasharray'), '0 34.56');
 
-  // 仅历史记录模型：标为未知与虚线弧段
   assert.equal(histOpus.chip.getAttribute('data-quota-state'), 'unknown');
   assert.equal(chipText(histOpus.chip), '未知');
   assert.equal(histOpus.fill.getAttribute('stroke-dasharray'), '8 26.56');
 
-  // 下拉菜单预渲染项同样包含小额度圆环芯片且悬浮包含池与重置信息
   const dropdownMenu = h.elements.get('ctx-model-dropdown-menu');
   const dropdownList = (dropdownMenu.children || [])[1];
   const dropdownItems = (dropdownList?.children || []).filter(c => String(c.className || '').includes('ag-dropdown-item'));
@@ -1886,7 +1798,6 @@ test('模型列表与下拉小额度圆环联动：同池共享状态一致、�
   const ddCarbon = dropdownItems.find(it => it.getAttribute('data-value') === carbon.row.getAttribute('data-product-key'));
   assert.ok(ddCarbon && ddCarbon.title.includes('无权限'));
 
-  // 原有模型行点击交互与上下文卡片正常保留，且详情卡顶部插槽同步展示小圆环
   claudeOpus.row.click();
   await h.flush();
   assert.equal(api.getContextPreferencesState().selectedProductKey, claudeOpus.row.getAttribute('data-product-key'));
@@ -1956,7 +1867,6 @@ test('模型列表小额度圆环同步与异常隔离：刷新变更/耗尽/错
   const gptChipBefore = findChipByPart('gpt-oss');
   assert.equal(chipText(claudeChipBefore), '0.1%');
 
-  // 1. 模拟手动刷新：Gemini 主池升至 82%，3P 池耗尽至 0%
   const updatedSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   updatedSummary.response.groups[0].buckets[0].remainingFraction = 0.82;
   updatedSummary.response.groups[1].buckets[0].remainingFraction = 0;
@@ -1982,7 +1892,6 @@ test('模型列表小额度圆环同步与异常隔离：刷新变更/耗尽/错
   });
   await pRefresh;
 
-  // 原地复用 DOM 节点且同池模型同步变更为最新状态
   assert.equal(findChipByPart('hydrogen'), hydrogenChipBefore);
   assert.equal(findChipByPart('flash'), flashChipBefore);
   assert.equal(chipText(hydrogenChipBefore), '82%');
@@ -1993,13 +1902,11 @@ test('模型列表小额度圆环同步与异常隔离：刷新变更/耗尽/错
   assert.equal(gptChipBefore.getAttribute('data-quota-state'), 'exhausted');
   assert.equal(chipText(gptChipBefore), '耗尽');
 
-  // 确认与看板当前池显示一致，且除了原有的 quota 自动/重置调度外无新增独立轮询
   const curPoolText = api.getModelQuotaStateForTest(nowMs + 5000).view.pools[0].percentText;
   assert.equal(chipText(hydrogenChipBefore), curPoolText);
   const extraNonQuotaTimers = h.scheduledTimeouts.slice(timersBefore).filter(t => !t.isQuota);
   assert.equal(extraNonQuotaTimers.length, 0);
 
-  // 2. 无快照下报错 -> error 而不标成耗尽
   api.setQuotaSnapshotForTest(null, nowMs + 6000);
   api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_model_err',
@@ -2010,7 +1917,6 @@ test('模型列表小额度圆环同步与异常隔离：刷新变更/耗尽/错
   assert.equal(chipText(hydrogenChipBefore), '失败');
   assert.equal(findChipByPart('carbon').getAttribute('data-quota-state'), 'no_permission');
 
-  // 3. 有旧快照但已过期 -> 标为 stale
   api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_model_stale',
     fetchedAtMs: nowMs - 600000,
@@ -2131,7 +2037,6 @@ test('上下文面板后台刷新与下拉展开不触发 scrollIntoView，scrol
     assert.equal(listReplaceCount, listReplacesAfterInit, '模型列表结构未变时不得重复 replaceChildren');
     assert.equal(viewQuota.scrollTop, 320, '额度看板 view-quota scrollTop 必须保持不变');
 
-    // 主动展开下拉菜单：仅调整下拉菜单自身 scrollTop，绝不触动外层 panel.scrollTop，focus 携带 preventScroll
     const timersBeforeOpen = h.scheduledTimeouts.length;
     trigger.click();
     for (const t of h.scheduledTimeouts.slice(timersBeforeOpen)) {
@@ -2236,14 +2141,12 @@ test('g1-ultra-tier 搭配 TEAMS_TIER_PRO 与 allowedTiers/New 角标不得误�
   assert.equal(geminiPool?.models[0]?.noPermission, false);
   assert.equal(claudePool?.models[0]?.noPermission, false);
 
-  // Ultra 在缺少 teamsTier 时面对 TEAMS_TIER_PRO_ULTIMATE 也应放行
   const ultraNoTeams = core.classifyModelQuotaAvailability(
     { label: 'Gemini 4 Carbon', tagTitle: 'New', allowedTiers: ['TEAMS_TIER_PRO_ULTIMATE'] },
     { tierId: 'g1-ultra-tier', tierKey: 'ultra', teamsTier: null }
   );
   assert.equal(ultraNoTeams.noPermission, false);
 
-  // 真正不在 allowedTiers 内的套餐应拦截且优先给出套餐原因而非装饰性 New 标签
   const freeBlocked = core.classifyModelQuotaAvailability(
     { label: 'Gemini 4 Carbon', tagTitle: 'New', allowedTiers: ['TEAMS_TIER_PRO_ULTIMATE'] },
     { tierId: 'free-tier', tierKey: 'free', teamsTier: 'TEAMS_TIER_FREE' }
@@ -2258,7 +2161,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
   const future5hIso = new Date(nowMs + 3 * 3600000).toISOString();
   const futureWeekIso = new Date(nowMs + 4 * 86400000).toISOString();
 
-  // 1. sanitizeCascadeModelConfig 必须剥离被装饰标签 New 污染的 unavailabilityReason
   const sanitizedDisabledNew = collector.sanitizeCascadeModelConfig({
     modelId: 'gemini-4-carbon-xhigh',
     label: 'Gemini 4 Carbon (XHigh)',
@@ -2278,7 +2180,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
   assert.equal(availFromSanitized.noPermission, true, '服务端 disabled=true 即使带 90% 额度与匹配套餐也不得放行');
   assert.equal(availFromSanitized.reason, '当前套餐无权访问该模型');
 
-  // 2. fetchQuotaSnapshotFromHost 同账号缓存与账号切换彻底隔离（含 Carbon/Hydrogen/Sonnet 全模型）
   collector.resetQuotaHostCacheForTest();
   let callIndex = 0;
   const ultraUserStatus = {
@@ -2388,7 +2289,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
     }
   });
 
-  // 2a. 首次 Ultra 账号获取：Carbon(86%) / Hydrogen(94%) 正常可用，Sonnet(0%) 为耗尽而非无权限
   const resUltra = await collector.fetchQuotaSnapshotFromHost({ connect: mockConnect, nowMs, currentModel: 'MODEL_PLACEHOLDER_M670' });
   assert.equal(resUltra.ok, true);
   assert.equal(resUltra.collectorVersion, pkgVersion);
@@ -2403,19 +2303,16 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
   assert.equal(sonnetPool?.noPermission, false);
   assert.equal(sonnetPool?.status, 'exhausted');
 
-  // 2b. 15s 内走同账号短缓存命中（不会触发错误路径）
   callIndex = 1;
   const resCached = await collector.fetchQuotaSnapshotFromHost({ connect: mockConnect, nowMs: nowMs + 5000 });
   assert.equal(resCached.ok, true);
   assert.equal(resCached.snapshot.pools.find(p => p.poolKey === 'shared_gemini_carbon')?.noPermission, false);
 
-  // 2c. 强制刷新遇到网络失败：保留同账号最后有效快照并标为 stale
   const resStale = await collector.fetchQuotaSnapshotFromHost({ connect: mockConnect, force: true, nowMs: nowMs + 20000 });
   assert.equal(resStale.ok, false);
   assert.equal(resStale.errorKind, 'timeout');
   assert.equal(resStale.snapshot.syncState, 'stale');
 
-  // 2d. 账号切换至 Free 受限账号：立即清掉 Ultra 旧缓存，所有受限模型切为 no_permission
   callIndex = 2;
   const resFree = await collector.fetchQuotaSnapshotFromHost({ connect: mockConnect, force: true, nowMs: nowMs + 30000, currentModel: 'MODEL_PLACEHOLDER_M670' });
   assert.equal(resFree.ok, true);
@@ -2425,7 +2322,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
   assert.equal(resFree.snapshot.pools.find(p => p.poolKey === 'shared_gemini_main')?.noPermission, true);
   collector.resetQuotaHostCacheForTest();
 
-  // 3. 渲染层三端一致性 + 桥接缺失 / 待重启提示 / 已重启不掩盖验证
   const h = createQuotaRendererHarness();
   try {
     for (const req of h.quotaRequests) {
@@ -2457,7 +2353,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
     };
     const chipVal = chip => String((chip?.children || []).find(c => c.className === 'ctx-model-quota-val')?.textContent || '');
 
-    // 3a. 顶栏、额度看板、上下文模型列表三端全部一致（Carbon 86%, Hydrogen 94%, Sonnet 耗尽）
     assert.equal(h.elements.get('quota-badge-val').textContent, '86%');
     assert.equal(h.elements.get('quota-cur-status').getAttribute('data-lamp'), 'available');
     assert.match(String(h.elements.get('quota-cur-status').getAttribute('aria-label') || ''), /^正常可用/);
@@ -2467,7 +2362,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
     assert.equal(chipVal(findChipByPart('hydrogen')), '94%');
     assert.equal(chipVal(findChipByPart('sonnet')), '耗尽');
 
-    // 3b. 切换到受限 Free 账号：三端同时变为无权限，且已重启版本对齐下不得出现重启提示掩盖
     h.sandbox.window.contextMeterAPI.getQuota = async () => ({ ok: true, data: resFree });
     await api.refreshQuotaForTest(true);
     await h.flush();
@@ -2479,7 +2373,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
     assert.equal(h.elements.get('quota-banner').hidden, true, '版本已对齐且无待重启时，权限不足不得靠重启提示掩盖');
     assert.equal(h.elements.get('btn-quota-banner-restart').hidden, true);
 
-    // 3c. 模拟应用内更新尚未重启（pendingUpdateRestart + 旧主进程版本）：才展示待重启横幅与重启按钮
     api.setPendingUpdateRestartForTest(true);
     h.sandbox.window.contextMeterAPI.getQuota = async () => ({
       ok: true,
@@ -2491,7 +2384,6 @@ test('全矩阵回归：Carbon/Hydrogen/Sonnet 权限校验、同账号缓存与
     assert.equal(h.elements.get('btn-quota-banner-restart').hidden, false);
     assert.match(h.elements.get('quota-banner-text').textContent, /重启/);
 
-    // 3d. 缺少任何额度桥接时：明确报 bridge_unavailable 并给出重启按钮，不卡在“未知”
     api.setPendingUpdateRestartForTest(false);
     delete h.sandbox.window.contextMeterAPI.getQuota;
     delete h.sandbox.window.__AGContextMeterLive;
@@ -2517,7 +2409,6 @@ test('安装与热加载桥接核验：live-host 版本元数据、cli.js 不重
   assert.match(cliSrc, /hasQuotaIpcBridge:\s*Boolean\(window\.contextMeterAPI\?\.getQuota\)/);
   assert.match(cliSrc, /info\.hasQuota\s*&&\s*\(!currentPkgVersion\s*\|\|\s*info\.version\s*===\s*currentPkgVersion\)/);
 
-  // cli.js install 命令不应在 install() 内部 tryHotInject 之后再重复调用第二次 tryHotInject
   const installSectionMatch = cliSrc.match(/if \(cmd === 'install'\) \{([\s\S]*?)\} else if \(cmd === 'live'\)/);
   assert.ok(installSectionMatch);
   assert.equal((installSectionMatch[1].match(/tryHotInject\(/g) || []).length, 0, 'cli.js install 分支不得重复触发第二次 tryHotInject');
@@ -2529,7 +2420,6 @@ test('跨平台 HTTP+HTTPS 多窗口 origin 隔离、系统代理免疫及非法
   const https = require('https');
   const crypto = require('crypto');
 
-  // 生成纯 Node 自签本地回环证书（含 SAN 127.0.0.1）
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const spkiDer = publicKey.export({ type: 'spki', format: 'der' });
   const derLen = (n) => (n < 128 ? Buffer.from([n]) : Buffer.from([0x81, n]));
@@ -2568,7 +2458,6 @@ test('跨平台 HTTP+HTTPS 多窗口 origin 隔离、系统代理免疫及非法
   const appDataDir = path.join(homeDir, 'Library', 'Application Support');
   fs.mkdirSync(path.join(appDataDir, 'Antigravity'), { recursive: true });
 
-  // 窗口 1：HTTP 本地端口（模拟 Mac HTTP 主窗口，账号 A）
   let originA = '';
   let originB = '';
   const srvA = http.createServer((req, res) => {
@@ -2591,7 +2480,6 @@ test('跨平台 HTTP+HTTPS 多窗口 origin 隔离、系统代理免疫及非法
   t.after(() => new Promise(r => srvA.close(r)));
   originA = `http://127.0.0.1:${srvA.address().port}`;
 
-  // 窗口 2：HTTPS 本地端口（模拟 HTTPS 主窗口，账号 B）
   const srvB = https.createServer({ key: keyPem, cert: certPem }, (req, res) => {
     if (req.url === '/') {
       res.end('<script>window.__APP_CONFIG__ = {"csrfToken":"csrf-win-b"};</script>');
@@ -2620,7 +2508,6 @@ test('跨平台 HTTP+HTTPS 多窗口 origin 隔离、系统代理免疫及非法
     if (prevRejectTls === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED; else process.env.NODE_TLS_REJECT_UNAUTHORIZED = prevRejectTls;
   });
 
-  // 按 origin 分别拉取额度快照，绝不串用账号与 token
   const resA = await collector.fetchQuotaSnapshotFromHost({
     force: true,
     origin: originA,
@@ -2639,11 +2526,9 @@ test('跨平台 HTTP+HTTPS 多窗口 origin 隔离、系统代理免疫及非法
   assert.ok(resA.accountScopeKey && resB.accountScopeKey);
   assert.notEqual(resA.accountScopeKey, resB.accountScopeKey);
 
-  // 通过 /json/list 发现并保留多窗口 origins 列表
   const multiConn = await connectLocalApi({ appDataDir });
   assert.deepEqual(multiConn.origins, [originA, originB]);
 
-  // 非回环或非法端口 origin 必须拒绝
   await assert.rejects(() => connectLocalApi({ appDataDir, origin: 'https://evil.example.com:8443' }), /非法的本机回环页面地址/);
   await assert.rejects(() => connectLocalApi({ appDataDir, origin: 'http://127.0.0.1:70000' }), /非法的本机回环页面地址/);
 });
@@ -2656,7 +2541,6 @@ test('隔离额度请求遇到窗口未就绪、CSRF 缺失及 401/403 鉴权失
   const appDataDir = path.join(homeDir, 'Library', 'Application Support');
   fs.mkdirSync(path.join(appDataDir, 'Antigravity'), { recursive: true });
 
-  // 场景 1：页面尚无 __APP_CONFIG__（窗口未就绪）
   let originNotReady = '';
   const srvNotReady = http.createServer((req, res) => {
     if (req.url === '/json/list') {
@@ -2681,7 +2565,6 @@ test('隔离额度请求遇到窗口未就绪、CSRF 缺失及 401/403 鉴权失
   assert.notEqual(notReadyRes.snapshot.activeStatus, 'exhausted');
   assert.notEqual(notReadyRes.snapshot.activeStatus, 'no_permission');
 
-  // 场景 2：页面存在 __APP_CONFIG__ 但缺少 csrfToken
   let originNoCsrf = '';
   const srvNoCsrf = http.createServer((req, res) => {
     if (req.url === '/json/list') {
@@ -2705,7 +2588,6 @@ test('隔离额度请求遇到窗口未就绪、CSRF 缺失及 401/403 鉴权失
   assert.notEqual(noCsrfRes.snapshot.activeStatus, 'exhausted');
   assert.notEqual(noCsrfRes.snapshot.activeStatus, 'no_permission');
 
-  // 场景 3：RPC 返回 HTTP 403 Unauthorized
   let origin403 = '';
   const srv403 = http.createServer((req, res) => {
     if (req.url === '/') {
@@ -2737,7 +2619,6 @@ test('Antigravity v2.33 合并 Gemini 池与 Gemini 4 Neon / Orchestrator (Neon)
   assert.equal(core.getModelPoolKey('gemini-pro-orchestrator-neon'), 'gemini-4-neon');
   assert.equal(core.getSharedQuotaGroupKey('Gemini 4 Neon (High)'), 'shared_gemini_main');
   assert.equal(core.getSharedQuotaGroupKey('Orchestrator (Neon)'), 'shared_gemini_main');
-  // 保持 Argon 独立映射语义不变
   assert.equal(core.getModelPoolKey('Orchestrator (Argon)'), 'gemini-4-argon');
   assert.equal(core.getSharedQuotaGroupKey('Orchestrator (Argon)'), 'shared_gemini_argon');
 
@@ -2780,7 +2661,6 @@ test('Antigravity v2.33 合并 Gemini 池与 Gemini 4 Neon / Orchestrator (Neon)
     }
   };
 
-  // 1. 合并池包含 Orchestrator (Argon) 与 Neon/Hydrogen/Flash 时，应归为 shared_gemini_main 而非 shared_gemini_argon
   const snap = core.buildModelQuotaSnapshot({
     cascadeModelConfigs: v233Configs,
     quotaSummaryRes: v233Summary,
@@ -2794,7 +2674,6 @@ test('Antigravity v2.33 合并 Gemini 池与 Gemini 4 Neon / Orchestrator (Neon)
   assert.equal(snap.badge.text, '81%');
   assert.equal(snap.currentModel?.productLabel, 'Gemini 4 Neon');
 
-  // 2. modelId 为未知占位符但 label 可匹配产品名时（兼容未来新模型），也能准确匹配所在池
   const snapByLabel = core.buildModelQuotaSnapshot({
     cascadeModelConfigs: [
       ...v233Configs,
@@ -2819,7 +2698,6 @@ test('Antigravity v2.33 合并 Gemini 池与 Gemini 4 Neon / Orchestrator (Neon)
   assert.equal(snapByLabel.badge.text, '81%');
   assert.equal(snapByLabel.currentModel?.productLabel, 'Gemini 4 Krypton');
 
-  // 3. 渲染层仅拿到标准化 snapshot（无 rawInput）且当前会话为 gemini-4-neon-high 时，顶栏显示 81% 而非未知
   const snapWithoutCurrent = core.buildModelQuotaSnapshot({
     cascadeModelConfigs: v233Configs,
     quotaSummaryRes: v233Summary,
@@ -2862,7 +2740,6 @@ test('共享额度池随 5h/weekly 窗口切换同步更新状态与手动刷新
   const argonResetIso = '2026-11-21T11:48:00Z';
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(nowIso, future5hIso, futureWeekIso, argonResetIso);
 
-  // 让 Gemini Main 5h=5% (low) 但 weekly=80% (available)，验证切换窗口模式时 pool.status 随 pb 同步变化
   userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs[0].quotaInfo.remainingFraction = 0.05;
   quotaSummaryRes.response.groups[0].buckets[0].remainingFraction = 0.05;
   quotaSummaryRes.response.groups[0].buckets[1].remainingFraction = 0.80;
@@ -2878,7 +2755,6 @@ test('共享额度池随 5h/weekly 窗口切换同步更新状态与手动刷新
       nowMs
     });
 
-    // 先完结初始化时自动发起的配额请求，避免占用 quotaInFlightPromise
     while (h.quotaRequests.length > 0) {
       h.quotaRequests.shift().resolve({
         ok: true,
@@ -2887,8 +2763,6 @@ test('共享额度池随 5h/weekly 窗口切换同步更新状态与手动刷新
     }
     await h.flush();
 
-    // 验证静默后台刷新进行中时，手动强刷绝不复用旧静默请求而是立即发起独立 force: true 强刷，
-    // 且旧静默回包晚于强刷到达时不得倒灌覆盖新状态
     const req0Count = h.quotaRequests.length;
     const silentPromise = api.refreshQuotaForTest(false, { manual: false, silent: true });
     const manualPromise = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
@@ -2905,7 +2779,6 @@ test('共享额度池随 5h/weekly 窗口切换同步更新状态与手动刷新
       fetchMeta: { fetchedAtMs: nowMs + 500 },
       nowMs: nowMs + 500
     });
-    // 强刷先返回并提交，随后旧静默带着过时 99% 晚到，不得倒灌覆盖
     queuedManualReq.resolve({
       ok: true,
       data: { ok: true, accountScopeKey: 'acct_alice', fetchedAtMs: nowMs + 500, lastSuccessAtMs: nowMs + 500, snapshot: freshSnap }
@@ -2926,7 +2799,6 @@ test('共享额度池随 5h/weekly 窗口切换同步更新状态与手动刷新
     });
     await silentPromise;
 
-    // 验证 5h -> weekly 切换时 shared_gemini_main 的 pool.status 跟随 pb 更新（low -> available）
     api.setQuotaBadgeWindowMode('5h', { persist: false });
     const view5h = api.getModelQuotaStateForTest(nowMs).view;
     const pool5h = view5h.pools.find(p => p.poolKey === 'shared_gemini_main');
@@ -2953,7 +2825,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
   const logsDir = path.join(tmpAgDir, 'brain', cid, '.system_generated', 'logs');
   fs.mkdirSync(logsDir, { recursive: true });
 
-  // 构造跨 24h 与最近 5h 的真实 transcript 记录（不含 responseId，extractCallId 会生成 cid#stepIndex）
   const recentIso1 = new Date(nowMs - 20 * 60000).toISOString();
   const recentIso2 = new Date(nowMs - 10 * 60000).toISOString();
   const olderIso = new Date(nowMs - 26 * 3600000).toISOString();
@@ -2983,7 +2854,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
 
   const acctActiveKey = collector.buildAccountScopeKey('active@example.com');
 
-  // 账本保存服务端真实 responseId，与 transcript 的 cid#stepIndex 键不同，且使用不同占位模型 ID
   collector.recordModelCalls([
     {
       callId: 'resp_live_h530_step2',
@@ -3064,13 +2934,11 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
     useWorker: false
   });
 
-  // 1. 绝不双倍计算 matchedTranscriptReqs，也不混入其他账号记录
   assert.equal(hist.recentModelUsage.length, 3, '3条已对齐记录只各计1次，且隔离其他账号');
   const sumRecentTokens = hist.recentModelUsage.reduce((s, e) => s + e.totalTokens, 0);
   assert.equal(sumRecentTokens, 102000 + 51000 + 104000);
   assert.ok(hist.recentModelUsage.every(e => e.sharedGroupKey === 'shared_gemini_main'), 'M530/M532/M669 均应准确归入 shared_gemini_main');
 
-  // 2. summarizeAccountWindowUsage 对齐占位模型后不再返回 0
   const winSummary = collector.summarizeAccountWindowUsage({
     agDir: tmpAgDir,
     accountScopeKey: acctActiveKey,
@@ -3081,14 +2949,12 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
   assert.equal(winSummary.requestCount, 2);
   assert.equal(winSummary.totalTokens, 153000);
 
-  // 3. computeBucketTokenEstimate 自愈（竞态滞后 + 旧版 2x 污染数据升级）及跨池 Argon 隔离
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(
     new Date(nowMs).toISOString(),
     new Date(nowMs + 4 * 3600000).toISOString(),
     new Date(nowMs + 5 * 86400000).toISOString(),
     new Date(nowMs + 5 * 86400000).toISOString()
   );
-  // 模拟新版服务端将 Orchestrator (Argon) (M668) 置于 Gemini Models 共享池，而 Gemini 4 Argon (M417) 保持独立池
   quotaSummaryRes.response.groups[0].modelIds = ['Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Orchestrator (Argon)', 'Gemini 3.8 Flash'];
   const snap = core.buildModelQuotaSnapshot({
     userStatusRes,
@@ -3100,8 +2966,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
   const gem5h = gemPool.buckets.find(b => b.windowKey === '5h');
   const gemWeek = gemPool.buckets.find(b => b.windowKey === 'weekly');
 
-  // 模拟冷启动/竞态：先遇到 frac 下降 >=3% 且本地尚未扫到新样本 -> 暂标 external_divergence；
-  // 随后在 frac 未再继续下降的前提下补齐本地 153K 样本 -> 自愈解除锁定并正常 delta 校准
   const t0 = core.computeBucketTokenEstimate(gemPool, { ...gem5h, remainingFraction: 0.95 }, {
     nowMs: nowMs - 60000,
     accountScopeKey: acctActiveKey,
@@ -3129,7 +2993,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
   assert.equal(t2Healed.invalidationReason, null);
   assert.equal(t2Healed.cycleTokensUsed, 153000);
 
-  // 旧版（无 usageAccountingRev）因 2x / 竞态遗留的 externalDivergenceInCycle 缓存应在升级后自动解封恢复
   const legacyPoisoned = {
     schemaVersion: 2,
     calibratedTotalTokens: 300000000,
@@ -3144,7 +3007,7 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
     externalDivergenceInCycle: true,
     cycleInvalidationReason: 'external_divergence',
     anchorFraction: 0.72,
-    anchorCycleTokens: 400000, // 旧 2x 虚高锚点 > 修复后真实 257K
+    anchorCycleTokens: 400000,
     updatedAt: nowMs - 3600000
   };
   const weekHealed = core.computeBucketTokenEstimate(gemPool, { ...gemWeek, remainingFraction: 0.61 }, {
@@ -3152,7 +3015,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
     accountScopeKey: acctActiveKey,
     usageEvents: [
       ...hist.recentModelUsage,
-      // 混入独立池 Gemini 4 Argon (M417) 用量，验证不会被误算入 Gemini Models 共享池
       { poolKey: 'gemini-4-argon', sharedGroupKey: 'shared_gemini_argon', modelExactId: 'MODEL_PLACEHOLDER_M417', ts: nowMs - 60000, totalTokens: 999999 }
     ],
     historyCoverageStartMs: nowMs - 8 * 86400000,
@@ -3163,7 +3025,6 @@ test('PR #64 回归：5h/weekly 用量统计防双倍重复、占位模型归池
   assert.equal(weekHealed.invalidationReason, null);
   assert.equal(weekHealed.cycleTokensUsed, 257000);
 
-  // 4. 渲染器冷启动保护：recentModelUsage 尚未加载前调用 setQuotaSnapshotForTest 不得向 localStorage 写入锁定状态
   const h = createQuotaRendererHarness();
   const api = h.sandbox.__AGContextMeter;
   const coldScope = 'acct_cold_guard';
@@ -3224,7 +3085,6 @@ test('额度消耗节奏数学模型：20格分段、极小非零保护、三色
     ...extra
   });
 
-  // 1. +10 / -5 / 红色严重偏快(-40pp 与 Rq<25% 且 delta<-20pp)精确边界
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.60, 0.50 * fiveHMs), nowMs).tier, 1, '+10pp 边界应落入 1 档(宽裕)');
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.599, 0.50 * fiveHMs), nowMs).tier, 2, '+9.9pp 应落入 2 档(均衡)');
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.45, 0.50 * fiveHMs), nowMs).tier, 2, '-5pp 边界应落入 2 档(均衡)');
@@ -3234,7 +3094,6 @@ test('额度消耗节奏数学模型：20格分段、极小非零保护、三色
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.24, 0.44 * fiveHMs), nowMs).tier, 3, 'Rq < 0.25 但 delta = -20pp 边界未满足 < -0.20 应保持 3 档(偏快橙)');
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.24, 0.45 * fiveHMs), nowMs).tier, 4, 'Rq < 0.25 且 delta = -21pp (< -0.20) 应落入 4 档(透支红)');
 
-  // 2. 用户截图实测样本与整数剩余时间文案校验
   const liveSample55 = core.evaluateQuotaPace(makeBucket('weekly', 0.55, 0.948 * weekMs), nowMs);
   assert.equal(liveSample55.tier, 3, '55% / 94.8% (delta=-39.8pp) 必须为橙色偏快(3档)');
   assert.equal(liveSample55.colorGroup, 'amber');
@@ -3280,7 +3139,6 @@ test('额度消耗节奏数学模型：20格分段、极小非零保护、三色
   assert.equal(pdfBalanced.fullBlocks, 10);
   assert.ok(Math.abs(pdfBalanced.partialBlockFrac - 0.4) < 1e-6);
 
-  // 3. 极小非零保护 (<1 格) 与 0% 已耗尽强制 4 档 (即使仅剩 10 分钟重置)
   const tinyNonZero = core.evaluateQuotaPace(makeBucket('5h', 0.00134, 0.50 * fiveHMs), nowMs);
   assert.equal(tinyNonZero.available, true);
   assert.equal(tinyNonZero.fullBlocks, 0);
@@ -3295,7 +3153,6 @@ test('额度消耗节奏数学模型：20格分段、极小非零保护、三色
   assert.equal(zeroNearReset.fullBlocks, 0);
   assert.equal(zeroNearReset.partialBlockFrac, 0);
 
-  // 4. 异常与静默边界（缺重置时间、周期未知、已过期、无权限、取数失败、数据过期、未知状态）
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.65, null), nowMs).available, false);
   assert.equal(core.evaluateQuotaPace(makeBucket('daily', 0.65, 12 * 3600000), nowMs).available, false);
   assert.equal(core.evaluateQuotaPace(makeBucket('5h', 0.65, -60000, { isResetPassed: true }), nowMs).available, false);
@@ -3310,8 +3167,8 @@ test('额度消耗节奏数学模型：20格分段、极小非零保护、三色
 test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏时间白点零重绘、输入框双显/限额提醒/开关/窄窗及静默隐藏', async () => {
   const nowMs = Date.parse('2026-11-22T06:00:00Z');
   const nowIso = new Date(nowMs).toISOString();
-  const f5h = new Date(nowMs + Math.round(0.75 * 5 * 3600000)).toISOString(); // 75% timeRemaining -> delta -10% (fast)
-  const fWeek = new Date(nowMs + Math.round(0.96 * 7 * 86400000)).toISOString(); // 96% timeRemaining -> delta -37% (overburn)
+  const f5h = new Date(nowMs + Math.round(0.75 * 5 * 3600000)).toISOString();
+  const fWeek = new Date(nowMs + Math.round(0.96 * 7 * 86400000)).toISOString();
   const fArgon = new Date(nowMs + Math.round(0.50 * 7 * 86400000)).toISOString();
 
   const h = createQuotaRendererHarness({ innerWidth: 1280 });
@@ -3385,7 +3242,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
     nowMs
   }, nowMs);
 
-  // 1. 校验 10.html 主看板双池四行 20 格、精确左对齐小数格、4px 双色基准轨与白标游标
   const mainBoard = h.elements.get('quota-main-board');
   const getBoardRow = (id) => mainBoard.children.find(c => c.getAttribute('data-row-id') === id);
   const getRowCells = (row) => row.children[0].children[1].children[0].children;
@@ -3409,7 +3265,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   assert.equal(getRowRail(row7d).children[1].style.left, '96.00%', '白色基准游标应按真实剩余时间精度定位');
   assert.match(getRowPacePill(row7d).textContent, /透支\s*-37%/);
 
-  // 2. 校验 3P 池 0% 耗尽行 20 格全空并保留红警与真实时间基准轨
   const zeroCompactSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   zeroCompactSummary.response.groups[1].buckets[0] = {
     bucketId: '3p-5h',
@@ -3430,7 +3285,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   assert.notEqual(getRowRail(shared5hZero).children[0].children[1].style.width, '0%', '0% 耗尽静态时继续显示真实时间基线与差额');
   assert.equal(getRowRail(shared5hZero).children[1].style.opacity, '1', '0% 耗尽静态时保留白标');
 
-  // 3. 顶栏圆环时间刻点与零冗余重绘校验（复原无 0% 修改的原主验证快照测试）
   api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_pace_ui',
     userStatusRes,
@@ -3467,7 +3321,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   }
   assert.equal(attrWrites, 0, '手动刷新相同数据时绝不重复重绘 #quota-ring-fill');
 
-  // 4. 输入框下方额度摘要：5h/周双显、另一条限额提醒、其余池+N、窄窗收敛与开关持久化
   const csbWide = api.getComposerQuotaSummaryStateForTest(nowMs);
   assert.equal(csbWide.groupHidden, false);
   assert.equal(csbWide.win5hHidden, false);
@@ -3478,7 +3331,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   assert.match(csbWide.altWarnText, /5H 偏快/);
   assert.equal(csbWide.moreText, '');
 
-  // 切窄窗 (< 560) -> widthMode = tight，隐藏次要窗口与 +N，仍保留紧缩主窗口(7d)与另一条限额提醒(5h 偏快)
   h.sandbox.window.innerWidth = 480;
   const csbNarrow = api.getComposerQuotaSummaryStateForTest(nowMs);
   assert.equal(csbNarrow.widthMode, 'tight');
@@ -3487,7 +3339,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   assert.equal(csbNarrow.altWarnHidden, false);
   h.sandbox.window.innerWidth = 1280;
 
-  // 补充任务 A: 底栏额度项首帧直达额度看板，二次点击关闭
   h.elements.get('panel-quota').hidden = true;
   h.elements.get('csb-group-quota').click();
   assert.equal(h.elements.get('panel-quota').hidden, false, '补充任务 A: 点击底栏额度项直达模型额度看板');
@@ -3509,7 +3360,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   assert.equal(h.storageMap.get('ag_show_composer_quota'), 'true');
   assert.ok(savedSettingsPayloads.some(p => p.showComposerQuotaSummary === true));
 
-  // 主进程 settings 持久化往返
   const tmpSettingsDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ag-pace-settings-'));
   try {
     assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, true);
@@ -3519,7 +3369,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
     fs.rmSync(tmpSettingsDir, { recursive: true, force: true });
   }
 
-  // 5. 极小非零(<1格)、0% 已耗尽、缺重置时间及未知周期、无权限与异常态 UI 静默隐藏
   const edgeSummary = {
     response: {
       groups: [
@@ -3546,16 +3395,13 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   }, nowMs);
   const edgeGem5h = getBoardRow('gemini-5h');
   const edgeGem7d = getBoardRow('gemini-7d');
-  // 极小非零 0.134% -> 10.html 红警且第 1 格左对齐保留最小 6% 可见宽
   assert.equal(edgeGem5h.getAttribute('data-red-alert'), 'true');
   assert.equal(getRowCells(edgeGem5h)[0].children[0].style.width, '6.00%');
   assert.equal(getRowCells(edgeGem5h)[0].children[0].style.opacity, '1');
-  // 0% 耗尽保持红警且 20 格全 0%
   assert.equal(edgeGem7d.getAttribute('data-red-alert'), 'true');
   assert.equal(getRowCells(edgeGem7d)[0].children[0].style.width, '0%');
   assert.match(getRowPacePill(edgeGem7d).textContent, /已耗尽 0%/);
 
-  // 数据过期时整体隐藏顶栏时间刻点并清空主看板时间基准轨
   api.setQuotaSnapshotForTest({
     accountScopeKey: 'acct_pace_ui',
     error: 'stale timeout',
@@ -3590,7 +3436,6 @@ test('v0.9.0-beta.1 同快照额度百分比在顶栏、双轨卡与输入框摘
       { model: 'Gemini 4 Hydrogen', modelId: 'MODEL_PLACEHOLDER_M578', actual: 18000, budget: 256000 },
       userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
     );
-    // 1. 同快照 0.0614952 -> 三处统一显示 6%（不出现 7.26% 等异快照混淆）
     const snapReal = {
       response: {
         groups: [{
@@ -3610,7 +3455,6 @@ test('v0.9.0-beta.1 同快照额度百分比在顶栏、双轨卡与输入框摘
     const row5hSame = api.getQuotaBoardStateForTest().rows.find(r => r.id === 'gemini-5h');
     assert.equal(row5hSame.pctText, '6%');
 
-    // 2. 极小非零 0.0005 (0.05%) 与 core.formatQuotaPercentText 均返回 '<0.1%'
     assert.equal(core.formatQuotaPercentText(0.0005), '<0.1%');
     const snapMicro = {
       response: {
@@ -3727,7 +3571,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     );
     api.setQuotaSnapshotForTest({ accountScopeKey: 'acct_pr74', userStatusRes, quotaSummaryRes, fetchedAtMs: nowMs, nowMs }, nowMs);
 
-    // 1. 多分屏右窗格聚焦时优先提取右侧带前缀模型 Orchestrator · Gemini 4 Neon (XHigh)
     const syncedRight = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedRight.activeSessionModelRole, 'orchestrator');
     assert.equal(syncedRight.activeSessionEffort, 'XHigh');
@@ -3736,7 +3579,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(h.elements.get('quota-badge-val').textContent, '78%');
     assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).win5hText, '5H 78%');
 
-    // 2. Orchestrator (Carbon) & Orchestrator (Argon) 各自命中独立池与 41% / 92% 读数
     activeTriggerTextRight = 'Orchestrator (Carbon)';
     const syncedCarbon = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedCarbon.activeSessionModelRole, 'orchestrator');
@@ -3747,13 +3589,11 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(syncedArgon.activeSessionModelRole, 'orchestrator');
     assert.equal(h.elements.get('quota-badge-val').textContent, '92%');
 
-    // 3. Worker (M669) 保留 worker 身份且命中共享主池
     activeTriggerTextRight = 'Worker · Gemini 4 Hydrogen (Orchestrator)';
     const syncedWorker = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedWorker.activeSessionModelRole, 'worker');
     assert.equal(h.elements.get('quota-badge-val').textContent, '78%');
 
-    // 4. 名字已知但档位未知时显示 '未知档位'，且绝不从配置数组偷取其他成员档位
     activeTriggerTextRight = 'Orchestrator · Gemini 4 Neon';
     const syncedNoEff = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedNoEff.activeSessionProductKey, 'product:google:gemini-4-neon');
@@ -3768,7 +3608,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(syncedUnkEff.activeSessionEffortUnknown, true);
     assert.match(h.elements.get('ctx-card-session-effort').textContent, /未知档位/);
 
-    // 5. 切到无法识别的未知模型：保留未知名称，彻底清除上一个模型的 78%/92% 额度读数、bucket 与输入框摘要
     activeTriggerTextRight = 'Future Mystery 9';
     const syncedUnknown = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedUnknown.activeSessionModelUnknown, true);
@@ -3786,7 +3625,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(vUnknownBoth.badge.dualBuckets, null);
     assert.equal(vUnknownBoth.badge.fraction, null);
 
-    // 6. 切回左侧聚焦分屏应立即恢复左窗格 Gemini 4 Hydrogen (Low) 并支持 dual/auto 切换
     focusedPane = 'left';
     const syncedLeft = api.syncContextModelSelectionForTest(nowMs);
     assert.equal(syncedLeft.activeSessionModelUnknown, false);
@@ -3804,7 +3642,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   collector.resetQuotaHostCacheForTest();
   const { nowMs, userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures();
 
-  // 1.1 装饰标签「新建」与 New 统一识别并规范为 NEW，且不误判为 Notice/无权限；真实下线、Notice、无权限各自保留
   assert.equal(core.isDecorativeBadgeTagTitle('New'), true);
   assert.equal(core.isDecorativeBadgeTagTitle('新建'), true);
   assert.equal(core.normalizeDecorativeBadgeTagTitle('New'), 'NEW');
@@ -3830,7 +3667,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.match(leavingAvail.noticeText, /Leaving on Nov 30/);
   assert.equal(leavingAvail.decorativeBadgeTag, null);
 
-  // 1.2 force: true 穿透 15s 短缓存并向 RetrieveUserQuotaSummary 传 { forceRefresh: true }
   const rpcLog = [];
   const res1 = await collector.fetchQuotaSnapshotFromHost({
     origin: 'https://127.0.0.1:59001',
@@ -3845,7 +3681,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.equal(res1.ok, true);
   assert.equal(rpcLog.find(r => r.method === 'RetrieveUserQuotaSummary').params.forceRefresh, undefined);
 
-  // 15s 内非强刷命中短缓存，不发 RPC
   const resCached = await collector.fetchQuotaSnapshotFromHost({
     origin: 'https://127.0.0.1:59001',
     nowMs: nowMs + 3000,
@@ -3854,7 +3689,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.equal(resCached.ok, true);
   assert.equal(resCached.cacheHit, true);
 
-  // 15s 内 force: true 穿透短缓存且传入 { forceRefresh: true }
   const updatedSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   updatedSummary.response.groups[0].buckets[0].remainingFraction = 0.72;
   const forceRpcLog = [];
@@ -3878,7 +3712,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.deepEqual(qReq.params, { forceRefresh: true });
   assert.equal(resForce.snapshot.pools.find(p => p.poolKey === 'shared_gemini_main').buckets[0].remainingFraction, 0.72);
 
-  // 1.3 单 RPC 失败（如 RetrieveUserQuotaSummary 失败但 GetUserStatus 成功）不得进入成功状态，且保留同账号上次可信快照
   const singleFail = await collector.fetchQuotaSnapshotFromHost({
     origin: 'https://127.0.0.1:59001',
     force: true,
@@ -3894,7 +3727,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.equal(singleFail.snapshot.syncState, 'stale');
   assert.equal(singleFail.snapshot.pools.find(p => p.poolKey === 'shared_gemini_main').buckets[0].remainingFraction, 0.72, '失败必须回退到同账号上次可信快照 72%');
 
-  // 1.4 并发同源强刷共享同一在途 Promise（不堆叠 RPC），而旧非强刷后台晚于新强刷返回时不倒灌
   let resolveBgQuota = null;
   let forceCallCounter = 0;
   const bgPromise = collector.fetchQuotaSnapshotFromHost({
@@ -3936,7 +3768,6 @@ test('02 批强刷穿透 forceRefresh、单 RPC 失败拒绝成功、同源强�
   assert.equal(rf2.snapshot.pools[0].buckets[0].remainingFraction, 0.88);
   assert.equal(rf3.snapshot.pools[0].buckets[0].remainingFraction, 0.88);
 
-  // 旧后台晚到带着过时 45% -> 不得倒灌覆盖缓存中的 88%
   resolveBgQuota(quotaSummaryRes);
   const rBg = await bgPromise;
   assert.equal(rBg.staleDiscarded, true);
@@ -3956,12 +3787,11 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
   const fWeek = new Date(nowMs + 5 * 86400000).toISOString();
   const fArgon = new Date(nowMs + 6 * 86400000).toISOString();
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(new Date(nowMs).toISOString(), f5h, fWeek, fArgon);
-  quotaSummaryRes.response.groups[0].buckets[0].remainingFraction = 0.88; // 5h 88%
-  quotaSummaryRes.response.groups[0].buckets[1].remainingFraction = 0.96; // 7d 96%
+  quotaSummaryRes.response.groups[0].buckets[0].remainingFraction = 0.88;
+  quotaSummaryRes.response.groups[0].buckets[1].remainingFraction = 0.96;
 
   const h = createQuotaRendererHarness();
   try {
-    // 清理初始化请求
     while (h.quotaRequests.length > 0) {
       h.quotaRequests.shift().resolve({ ok: false, error: 'init-noop' });
     }
@@ -3969,10 +3799,8 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
 
     const api = h.sandbox.__AGContextMeter;
 
-    // 2.1 冷启动未知套餐显示「待识别」，绝不写死 Google AI Pro
     assert.equal(h.elements.get('quota-plan-tier-pill').textContent, '待识别');
 
-    // 2.2 注入当前模型与初始快照（88% 5h / 96% 7d），默认 auto 显示最紧缩 88% 5h
     api.setContextLatestForTest(
       { model: 'Gemini 4 Hydrogen (High)', modelId: 'MODEL_PLACEHOLDER_M28', actual: 1000, budget: 256000 },
       userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
@@ -3986,29 +3814,26 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
     assert.equal(h.elements.get('quota-badge-val').textContent, '88%');
     assert.equal(h.elements.get('quota-badge-tag').textContent, '5h');
 
-    // 2.3 1 秒连点顶栏 #badge-quota 3 次：每次即时切周期 (auto->5h->weekly->both)，按 Issue #164 仅读缓存不发查询
     const badgeQuota = h.elements.get('badge-quota');
     const qFill = h.elements.get('quota-ring-fill');
     const reqBefore = h.quotaRequests.length;
-    badgeQuota.dispatchEvent({ type: 'click', detail: 1 }); // -> 5h
+    badgeQuota.dispatchEvent({ type: 'click', detail: 1 });
     assert.equal(api.getQuotaBadgeWindowMode(), '5h');
     assert.equal(h.elements.get('quota-badge-val').textContent, '88%');
 
-    badgeQuota.dispatchEvent({ type: 'click', detail: 1 }); // -> weekly
+    badgeQuota.dispatchEvent({ type: 'click', detail: 1 });
     assert.equal(api.getQuotaBadgeWindowMode(), 'weekly');
     assert.equal(h.elements.get('quota-badge-val').textContent, '96%');
     assert.equal(h.elements.get('quota-badge-tag').textContent, '7d');
 
-    badgeQuota.dispatchEvent({ type: 'click', detail: 1 }); // -> both
+    badgeQuota.dispatchEvent({ type: 'click', detail: 1 });
     assert.equal(api.getQuotaBadgeWindowMode(), 'both');
     assert.equal(h.elements.get('quota-badge-dual').hidden, false);
     assert.equal(h.elements.get('quota-badge-dual').children[0].textContent, '5h 88%');
     assert.equal(h.elements.get('quota-badge-dual').children[1].textContent, '7d 96%');
 
-    // 任务 7 (Issue #164)：顶栏轮播不再单独触发额度查询
     assert.equal(h.quotaRequests.length, reqBefore, '顶栏徽章轮播只读缓存，不发额外 RPC');
 
-    // 手动触发刷新（连点 2 次合并为 1 条在途强刷 RPC），期间给圆环同步脉冲属性
     const pMan1 = api.refreshQuotaForTest(true, { manual: true });
     const pMan2 = api.refreshQuotaForTest(true, { manual: true });
     assert.equal(badgeQuota.getAttribute('data-quota-syncing'), 'true', '手动刷新等待期间给圆环克制同步脉冲属性');
@@ -4016,7 +3841,6 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
     assert.equal(h.quotaRequests[reqBefore].opts.force, true);
     assert.equal(h.quotaRequests[reqBefore].opts.manual, true);
 
-    // 回包带新数值 (5h 85% / 7d 94%) 与真实 Ultra 套餐 -> 原子同步顶栏、悬停菜单、底栏与套餐徽标
     api.setComposerQuotaSummaryEnabledForTest(true);
     const ultraUserStatus = JSON.parse(JSON.stringify(userStatusRes));
     ultraUserStatus.userStatus.userTier = { id: 'g1-ultra-tier', name: 'Google AI Ultra' };
@@ -4052,9 +3876,7 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
     assert.equal(h.elements.get('csb-quota-text-7d').textContent, '7D 94%');
     assert.equal(h.elements.get('quota-plan-tier-pill').textContent, 'Google AI Ultra', '同账号套餐随强刷原子提交，无需等待历史扫描');
 
-    // 2.4 Issue #107：其他徽章 (#badge / #badge-tokens / #badge-speed) 在浅色与深色状态下右键均不切主题、不写 ag_theme_mode、不改面板、不发刷新
     for (const targetTheme of ['light', 'dark']) {
-      // 通过明确的 #theme-toggle 按钮切换到目标初始主题，确保内存态与 storage 一致
       let guard = 0;
       while (h.storageMap.get('ag_theme_mode') !== targetTheme && guard < 4) {
         h.elements.get('theme-toggle').click();
@@ -4074,7 +3896,6 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
       }
     }
 
-    // 2.5 #badge-quota 右键只开关 #panel-quota，不改周期、不改主题，并完整消费事件
     const modeBeforeCtx = api.getQuotaBadgeWindowMode();
     const themeBeforeCtx = h.storageMap.get('ag_theme_mode');
     let qPrev = false; let qStop = false; let qStopImm = false;
@@ -4089,12 +3910,10 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
     assert.equal(api.getQuotaBadgeWindowMode(), modeBeforeCtx);
     assert.equal(h.storageMap.get('ag_theme_mode'), themeBeforeCtx);
 
-    // 明确主题按钮 #theme-toggle 仍可正常切换主题
     const themeBeforeBtn = h.storageMap.get('ag_theme_mode');
     h.elements.get('theme-toggle').click();
     assert.notEqual(h.storageMap.get('ag_theme_mode'), themeBeforeBtn, '明确主题按钮必须正常切换主题');
 
-    // 2.6 #overflow-quota-btn 悬停菜单入口直达 #panel-quota 且滚动缩短夹紧有效
     h.elements.get('close-quota').click();
     assert.equal(h.elements.get('panel-quota').hidden, true);
     h.elements.get('overflow-quota-btn').click();
@@ -4104,7 +3923,6 @@ test('02 批& 3：顶栏 1 秒 3 次即时轮换合并强刷、额度直达无�
     viewQuota.scrollHeight = 900;
     viewQuota.clientHeight = 400;
     viewQuota.scrollTop = 450;
-    // 模拟内容缩短（scrollHeight 从 900 缩至 520，最大有效 scrollTop=120）
     viewQuota.scrollHeight = 520;
     api.setQuotaSnapshotForTest({
       accountScopeKey: 'acct_cycle3',
@@ -4123,7 +3941,7 @@ test('02 批两段式 20 格差分微反馈（下降暖红/上涨高亮）、圆
   const fWeek = new Date(nowMs + 4 * 86400000 + 6 * 3600000).toISOString();
   const fArgon = new Date(nowMs + 5 * 86400000).toISOString();
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(new Date(nowMs).toISOString(), f5h, fWeek, fArgon);
-  quotaSummaryRes.response.groups[0].buckets[0].remainingFraction = 0.60; // 12 格
+  quotaSummaryRes.response.groups[0].buckets[0].remainingFraction = 0.60;
 
   const h = createQuotaRendererHarness();
   try {
@@ -4182,13 +4000,12 @@ test('02 批两段式 20 格差分微反馈（下降暖红/上涨高亮）、圆
       }
     };
 
-    // 4.1 余量下降（60% 12 格 -> 40% 8 格）：退潮清零后逐格机械弹起至 8 格，落稳后按钮才切 done 并 900ms 回 idle
     const dropReqIdx = h.quotaRequests.length;
     const pDrop = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
     assert.equal(api.getQuotaBoardStateForTest().phase, 'drain');
 
     const dropSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
-    dropSummary.response.groups[0].buckets[0].remainingFraction = 0.40; // 8 格
+    dropSummary.response.groups[0].buckets[0].remainingFraction = 0.40;
     h.quotaRequests[dropReqIdx].resolve({
       ok: true,
       data: {
@@ -4216,11 +4033,10 @@ test('02 批两段式 20 格差分微反馈（下降暖红/上涨高亮）、圆
     }
     assert.equal(h.elements.get('btn-quota-refresh').getAttribute('data-refresh-state'), 'idle');
 
-    // 4.2 余量增加（40% 8 格 -> 75% 15 格）：完整时间线记录 drain -> refill -> settled
     const gainReqIdx = h.quotaRequests.length;
     const pGain = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
     const gainSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
-    gainSummary.response.groups[0].buckets[0].remainingFraction = 0.75; // 15 格
+    gainSummary.response.groups[0].buckets[0].remainingFraction = 0.75;
     h.quotaRequests[gainReqIdx].resolve({
       ok: true,
       data: {
@@ -4252,7 +4068,6 @@ test('02 批两段式 20 格差分微反馈（下降暖红/上涨高亮）、圆
     }
     assert.equal(h.elements.get('btn-quota-refresh').getAttribute('data-refresh-state'), 'idle');
 
-    // 4.3 快响应保留 200ms 全空换气停顿（不传 skipScanFloor）
     const fastReqIdx = h.quotaRequests.length;
     const pFast = api.refreshQuotaForTest(true, { manual: true });
     h.quotaRequests[fastReqIdx].resolve({
@@ -4279,7 +4094,6 @@ test('02 批两段式 20 格差分微反馈（下降暖红/上涨高亮）、圆
       t.cleared = true; t.fn();
     }
 
-    // 4.4 失败或取消（AbortError）不得进入已刷新，优雅回充恢复上次可信 75%
     const failReqIdx = h.quotaRequests.length;
     const pFail = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
     h.quotaRequests[failReqIdx].resolve({ ok: false, error: 'AbortError: cancelled by host' });
@@ -4317,7 +4131,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
     return clone;
   };
 
-  // 1.1 A 后台慢回包 (seq=1) 挂起 -> 切到 B 强刷 (seq=2) 先完成 -> 释放 A -> 随后 B 非强刷命中 B 的 TTL 缓存而非 A
   const origin1 = 'https://127.0.0.1:59101';
   let releaseSlowA = null;
   const pSlowA = collector.fetchQuotaSnapshotFromHost({
@@ -4357,7 +4170,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(resSlowA.staleDiscarded, true, '迟到的跨账号旧回包必须标为 staleDiscarded=true');
   assert.equal(resSlowA.accountScopeKey, scopeB, '迟到回包不得删掉 B 缓存或把作用域回写成 A');
 
-  // 随后客户端明确要求 B 的非强刷请求必须命中 B 的 TTL 缓存（0.91），绝不命中 A（0.22）
   const resBTtl = await collector.fetchQuotaSnapshotFromHost({
     origin: origin1,
     force: false,
@@ -4370,7 +4182,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(resBTtl.accountScopeKey, scopeB);
   assert.equal(resBTtl.snapshot.pools[0].buckets[0].remainingFraction, 0.91);
 
-  // 1.2 A 强刷 (seq=1) 未完成即切 B (seq=2)，且 A 先于 B 返回 -> A 必须立即被丢弃，绝不污染缓存
   const origin2 = 'https://127.0.0.1:59102';
   let releaseForceA = null;
   let releaseForceB = null;
@@ -4413,7 +4224,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rForceB.accountScopeKey, scopeB);
   assert.equal(rForceB.snapshot.pools[0].buckets[0].remainingFraction, 0.84);
 
-  // 1.3 B 无可信快照：A 已有缓存后切 B 发起强刷但 B 失败 -> 返回 error 空池，绝不回退 A 缓存，后续 B 非强刷也不命中 A TTL
   const origin3 = 'https://127.0.0.1:59103';
   const rSeedA = await collector.fetchQuotaSnapshotFromHost({
     origin: origin3,
@@ -4456,7 +4266,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rBNonForceMiss.accountScopeKey, scopeB);
   assert.equal(rBNonForceMiss.snapshot.pools[0].buckets[0].remainingFraction, 0.79);
 
-  // 1.4 账号未知（缺 email）与显式目标账号不匹配：均拒绝成功、不删改 B 缓存、不推进 committedSeq
   const noEmailStatus = makeUserStatus('');
   delete noEmailStatus.userStatus.email;
   const rUnknownId = await collector.fetchQuotaSnapshotFromHost({
@@ -4473,7 +4282,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rUnknownId.errorKind, 'unverified_account');
   assert.equal(rUnknownId.accountScopeKey, 'anonymous');
 
-  // 显式指定全新预期账号 C，但 RPC 返回了旧账号 A -> 明确错账号拦截
   const emailC = 'probe.gamma@example.com';
   const scopeC = scopeOf(emailC);
   const rMismatch = await collector.fetchQuotaSnapshotFromHost({
@@ -4491,7 +4299,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rMismatch.snapshot.syncState, 'error');
   assert.equal(rMismatch.snapshot.pools.length, 0);
 
-  // 1.5 合法切号：原稳定在 A，客户端仍带旧 expectedAccountScopeKey=A 刷新，宿主返回可信新身份 B -> 合法更新预期账号为 B，避免卡在旧身份
   const origin4 = 'https://127.0.0.1:59104';
   const rStableA = await collector.fetchQuotaSnapshotFromHost({
     origin: origin4,
@@ -4528,7 +4335,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rAfterSwitchCache.accountScopeKey, scopeB);
   assert.equal(rAfterSwitchCache.snapshot.pools[0].buckets[0].remainingFraction, 0.93);
 
-  // 1.6 同账号三次并发强刷合并为 1 次 RPC
   const origin5 = 'https://127.0.0.1:59105';
   let mergeRpcCount = 0;
   let releaseMerged = null;
@@ -4556,7 +4362,6 @@ test('02 批续跑缺口 1：跨账号旧回包防清缓存倒灌、强刷未完
   assert.equal(rm1.snapshot.pools[0].buckets[0].remainingFraction, 0.73);
   assert.equal(rm3.snapshot.pools[0].buckets[0].remainingFraction, 0.73);
 
-  // 1.7 meter-main IPC、live-host 保护与 deriveTrustedAutoSwitchQuotaContext：已判过期/错账号/未验证身份均不写入可信快照、不刷新可信时间、不触发自动切号
   const { registerMeterIpcHandlers } = require('../lib/meter-main');
   const accountsMod = require('../lib/meter-accounts');
   const liveHostSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'live-host.js'), 'utf8');
@@ -4628,7 +4433,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   const originFb = 'https://127.0.0.1:59201';
   const email = userStatusRes.userStatus.email;
 
-  // 2.1 先建立一次正常缓存采样（lastSuccessAtMs = nowMs）
   const seedRes = await collector.fetchQuotaSnapshotFromHost({
     origin: originFb,
     force: false,
@@ -4640,7 +4444,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   assert.equal(seedRes.ok, true);
   assert.equal(seedRes.lastSuccessAtMs, nowMs);
 
-  // 2.2 模拟旧协议返回 unknown field forceRefresh -> 回退 {} 拿到同账号缓存，但不返回 ok:true、不刷新 lastSuccessAtMs、不覆写新鲜 TTL 缓存
   const fbCalls = [];
   const fbSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
   fbSummary.response.groups[0].buckets[0].remainingFraction = 0.45;
@@ -4670,7 +4473,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   assert.equal(fbRes.snapshot.syncState, 'stale');
   assert.ok(fbRes.snapshot.pools.length > 0, '缓存回退应保留同账号有用的缓存池数据');
 
-  // 2.3 暂时网络错误（timeout / 503）绝不得走 {} 回退，与显式不支持字段严格区分
   const netCalls = [];
   const netErrRes = await collector.fetchQuotaSnapshotFromHost({
     origin: originFb,
@@ -4690,7 +4492,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   assert.equal(netErrRes.dataFreshness, 'error_fallback');
   assert.equal(netErrRes.errorKind, 'timeout');
 
-  // 2.4 单 RPC 失败（GetUserStatus 失败）亦不得进入成功状态
   const statusFailRes = await collector.fetchQuotaSnapshotFromHost({
     origin: originFb,
     force: true,
@@ -4706,7 +4507,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   assert.equal(statusFailRes.forceRefreshFallback, false);
   assert.equal(statusFailRes.snapshot.syncState, 'stale');
 
-  // 2.5 旧协议回退但缺有效数据（冷启动无历史缓存且 {} 返回空池与空模型配置）
   const originEmptyFb = 'https://127.0.0.1:59202';
   const emptyUserStatus = { userStatus: { email: 'empty.fb@example.com', cascadeModelConfigData: { clientModelConfigs: [] } } };
   const emptyFbRes = await collector.fetchQuotaSnapshotFromHost({
@@ -4727,9 +4527,8 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
   assert.equal(emptyFbRes.snapshot.syncState, 'error');
   assert.equal(emptyFbRes.snapshot.pools.length, 0);
 
-  // 2.6 deriveTrustedAutoSwitchQuotaContext 与 evaluateAutoSwitch：即使强行构造 ok:true + fresh 的 host_cache_fallback 也绝不触发自动切号
   const lowQuotaSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
-  lowQuotaSummary.response.groups[0].buckets[0].remainingFraction = 0.05; // 5% 低于阈值 20%
+  lowQuotaSummary.response.groups[0].buckets[0].remainingFraction = 0.05;
   const lowSnap = core.buildModelQuotaSnapshot({
     userStatusRes,
     quotaSummaryRes: lowQuotaSummary,
@@ -4793,10 +4592,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 2.7 渲染层端到端回归：
-  // (a) 旧宿主 host_cache_fallback（即便 payload 带 ok:true）保留同账号缓存、不刷新 lastSuccessAtMs、不播充能、按钮为 fallback「仅缓存」、展示警告提示与横幅
-  // (b) 缺有效数据的 host_cache_fallback 按钮进入 error 且展示无可用缓存横幅
-  // (c) 真正的 2.35.1 强刷成功且额度未变化：正常播充能、按钮进 done「✓ 已刷新」、提示「已更新」并回 idle
   const h = createQuotaRendererHarness();
   try {
     while (h.quotaRequests.length > 0) {
@@ -4824,7 +4619,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
     const prevSuccessTs = api.getModelQuotaStateForTest(nowMs).state.lastSuccessAtMs;
     assert.equal(h.elements.get('quota-badge-val').textContent, '45%');
 
-    // (a) 真正的 2.35.1 强刷成功且额度未变化（45% -> 45%，forceRefreshApplied: true, dataFreshness: 'live_force_refresh'）
     const reqRealIdx = h.quotaRequests.length;
     const pManualReal = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
     const unchangedLiveSnap = core.buildModelQuotaSnapshot({
@@ -4869,7 +4663,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
     }
     assert.equal(h.elements.get('btn-quota-refresh').getAttribute('data-refresh-state'), 'idle');
 
-    // (b) 模拟旧协议缓存回退（含防御性 ok:true + host_cache_fallback）
     const beforeFbSuccessTs = api.getModelQuotaStateForTest(nowMs + 4000).state.lastSuccessAtMs;
     assert.equal(beforeFbSuccessTs, nowMs + 4000);
     const reqFbIdx = h.quotaRequests.length;
@@ -4901,7 +4694,6 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
     }
     assert.equal(h.elements.get('btn-quota-refresh').getAttribute('data-refresh-state'), 'idle');
 
-    // (c) 冷启动无有效数据的旧协议缓存回退 -> error 态横幅，绝不展示成功
     api.setQuotaSnapshotForTest(null, nowMs + 15000);
     const reqEmptyIdx = h.quotaRequests.length;
     const pEmptyFb = api.refreshQuotaForTest(true, { manual: true, skipScanFloor: true });
@@ -4921,13 +4713,12 @@ test('02 批续跑缺口 2：区分强刷成功与旧宿主缓存回退、显式
 
 test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78%/46%/10%/0%/10.1%/未知/无权限)、双色阶切换、尾格左对齐宽、70px 总小时圆盘(124:00/168:00/04:59)与三语400px窄栏', async () => {
   const nowMs = Date.now();
-  const f5h = new Date(nowMs + 4 * 3600000 + 59 * 60000 + 30000).toISOString(); // 04:59
-  const fWeek124 = new Date(nowMs + (5 * 24 + 4) * 3600000 + 42000).toISOString(); // 124:00
-  const fWeek168 = new Date(nowMs + 7 * 86400000 + 10000).toISOString(); // 168:00
+  const f5h = new Date(nowMs + 4 * 3600000 + 59 * 60000 + 30000).toISOString();
+  const fWeek124 = new Date(nowMs + (5 * 24 + 4) * 3600000 + 42000).toISOString();
+  const fWeek168 = new Date(nowMs + 7 * 86400000 + 10000).toISOString();
   const fArgon = new Date(nowMs + 5 * 86400000).toISOString();
   const { userStatusRes, quotaSummaryRes } = buildRealistic2321Fixtures(new Date(nowMs).toISOString(), f5h, fWeek124, fArgon);
 
-  // 构造 10.html 验收边界：Gemini 7d=78%(124:00), Gemini 5h=10.1%(刚超10%非红警,04:59), Shared 7d=46%(168:00), Shared 5h=10%(红警)
   quotaSummaryRes.response.groups[0].buckets = [
     { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.78, resetTime: fWeek124 },
     { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.101, resetTime: f5h }
@@ -4936,7 +4727,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.46, resetTime: fWeek168 },
     { bucketId: '3p-5h', window: '5h', remainingFraction: 0.10, resetTime: new Date(nowMs + 42 * 60000 + 25000).toISOString() }
   ];
-  // 去掉第 3 组验证标准双池四行（稍后再测额外独立池）
   quotaSummaryRes.response.groups = quotaSummaryRes.response.groups.slice(0, 2);
 
   const h = createQuotaRendererHarness();
@@ -4969,7 +4759,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     const getCells = (row) => row.children[0].children[1].children[0].children;
     const getDial = (row) => row.children[1].children[0];
 
-    // 1. 双池四行顺序：第一组 GEMINI (7d -> 5h)，第二组 CLAUDE / GPT 共用 (7d -> 5h)，额外真实独立池继续可查看
     const rowIds = mainBoard.children.filter(c => String(c.className || '').includes('quota-row')).map(c => c.getAttribute('data-row-id'));
     assert.deepEqual(rowIds.slice(0, 4), ['gemini-7d', 'gemini-5h', 'shared-7d', 'shared-5h']);
     const carbonNoPermState = api.getQuotaBoardStateForTest().rows.find(r => String(r.id).includes('carbon'));
@@ -4980,7 +4769,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     const bState = api.getQuotaBoardStateForTest();
     assert.equal(bState.colorMode, 'uniform', '首开默认应为整条随档位变色');
 
-    // 2. 十阶色值与未四舍五入红警边界
     const rGem7d = bState.rows.find(r => r.id === 'gemini-7d');
     const rGem5h = bState.rows.find(r => r.id === 'gemini-5h');
     const rSh7d = bState.rows.find(r => r.id === 'shared-7d');
@@ -4998,7 +4786,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     assert.equal(rSh5h.isRedAlert, true, '10% 必须触发统一红警 #EF4444');
     assert.equal(rSh5h.colorHex, '#EF4444');
 
-    // 3. 78% 精确 20 格尾格左对齐宽 (15 满格 + 第 16 格 60.00% 宽、opacity=1)
     const gem7dCells = getCells(getRow('gemini-7d'));
     assert.equal(gem7dCells[14].children[0].style.width, '100.00%');
     assert.equal(gem7dCells[15].children[0].style.width, '60.00%', '78% 第 16 格必须为 60.00% 宽度');
@@ -5006,7 +4793,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     assert.equal(gem7dCells[16].children[0].style.width, '0%');
     assert.equal(gem7dCells[0].children[0].style.backgroundColor, '#3CC999', 'uniform 模式首格取当前档位色');
 
-    // 4. 切换至「条内 10 阶逐段加深」原地重绘：健康行首对用 segment0Hex，红警行仍全红 #EF4444
     h.elements.get('quota-color-mode-progressive').click();
     assert.equal(api.getQuotaBoardStateForTest().colorMode, 'progressive');
     assert.equal(gem7dCells[0].children[0].style.backgroundColor, '#F2FDF9', 'progressive 健康行首对必须用 segment0Hex');
@@ -5016,7 +4802,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     h.elements.get('quota-color-mode-uniform').click();
     assert.equal(api.getQuotaBoardStateForTest().colorMode, 'uniform');
 
-    // 5. 70px 圆盘总小时:分钟 (124:00 / 168:00 / 04:59 / 00:42) 与三位缩字 is-three-digits
     assert.equal(rGem7d.dialText, '124:00', '5 天 4 小时整显示 124:00');
     assert.equal(rGem7d.dialThreeDigits, true);
     assert.equal(rSh7d.dialText, '168:00', '7 天整显示 168:00');
@@ -5025,10 +4810,9 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     assert.equal(rGem5h.dialThreeDigits, false);
     assert.equal(rSh5h.dialText, '00:42');
 
-    // 6. 0%、未知、无权限边界与三语零中英文括号
     const edgeSummary = JSON.parse(JSON.stringify(quotaSummaryRes));
-    edgeSummary.response.groups[0].buckets[0].remainingFraction = 0; // 0%
-    edgeSummary.response.groups[0].buckets[1].remainingFraction = null; // 未知
+    edgeSummary.response.groups[0].buckets[0].remainingFraction = 0;
+    edgeSummary.response.groups[0].buckets[1].remainingFraction = null;
     edgeSummary.response.groups[0].buckets[1].resetTime = null;
     api.setQuotaSnapshotForTest({
       accountScopeKey: 'acct_10html_port',
@@ -5047,7 +4831,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     assert.equal(unkRow.dialPending, true);
     assert.equal(unkRow.dialText, '--:--');
 
-    // 三语 (zh-CN / zh-TW / en) 零中英文括号核验 + 零行级「同池共用」与零档位色号胶囊
     for (const lang of ['zh-CN', 'zh-TW', 'en']) {
       await api.setPanelLanguage(lang, { persist: false });
       api.setQuotaSnapshotForTest({
@@ -5075,7 +4858,6 @@ test('02 批续稿终极验证10.html 原样双池四行映射、十阶边界(78
     }
     await api.setPanelLanguage('zh-CN', { persist: false });
 
-    // 7. CSS 宽栏/窄栏 400px 响应式契约核验
     const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
     assert.match(cssSrc, /@container\s+quota-panel\s*\(max-width:\s*560px\)/);
     assert.match(cssSrc, /#panel-quota\s+\.dial-digits\.is-three-digits/);
@@ -5147,7 +4929,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
       quotaSummaryRes
     }, nowMs);
 
-    // 1. 标题区生产回归：真实 renderQuotaBoard 呈现套餐胶囊与单一更新时间
     assert.equal(h.elements.get('quota-plan-tier-pill').hidden, false);
     assert.equal(h.elements.get('quota-plan-tier-pill').textContent, 'Google AI Pro');
     const updatedMeta = h.elements.get('quota-updated-meta');
@@ -5156,17 +4937,14 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.match(updatedTimeVal, /\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/);
     assert.equal(/更新于/.test(updatedTimeVal), false, '不得出现「上次更新 更新于」重复文案');
 
-    // 2. 临界 10.1% 显示精度：即使上游 percentText 已被取整成 "10%" 也必须显示 10.1% 且不触发红警
     const darkState = api.getQuotaBoardStateForTest();
     const g5hRow = darkState.rows.find(r => r.id === 'gemini-5h');
     assert.equal(g5hRow.isRedAlert, false);
     assert.equal(g5hRow.pctText, '10.1%', '10.1% 必须与 10% 红警在文案上清晰区分');
 
-    // 3. 深浅色四行成对采样验证（uniform 与 progressive 模式共享同一浅色明度派生规则）
     const palettes = ['gemini-7d', 'gemini-5h', 'shared-7d', 'shared-5h'];
     for (const pid of palettes) {
       let prevLightLum = 1.01;
-      // 逐段模式首对格 (cellIndex=0)
       const seg0Dark = api.resolveQuotaCellColorForTest(pid, 0, 40, 'progressive', { surface: 'dark' });
       const seg0Light = api.resolveQuotaCellColorForTest(pid, 0, 40, 'progressive', { surface: 'light' });
       assert.ok(hexToLum(seg0Light) < hexToLum(seg0Dark) - 0.10, `${pid} 逐段首对格浅色必须明显深于深色`);
@@ -5180,7 +4958,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
         assert.ok(hueDiff < 8, `${pid} ${pct}% 浅色派生必须保持色相一致 (diff=${hueDiff.toFixed(1)})`);
       }
     }
-    // 同组 7d 浅于 5h 的层级保持
     for (const pct of [20, 30, 40, 80, 100]) {
       const g7 = api.resolveQuotaDecileSpecForTest('gemini-7d', pct, { surface: 'light' });
       const g5 = api.resolveQuotaDecileSpecForTest('gemini-5h', pct, { surface: 'light' });
@@ -5190,7 +4967,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
       assert.ok(hexToLum(s7.hex) > hexToLum(s5.hex), `浅色 ${pct}% Shared 7d 必须浅于 5h`);
     }
 
-    // 4. 切换主题与自定义面板表面色时，看板立即原位重绘所有有效格
     const mainBoard = h.elements.get('quota-main-board');
     const g7RowDom = mainBoard.children.find(c => c.getAttribute('data-row-id') === 'gemini-7d');
     const g7Cell0Fill = g7RowDom.children[0].children[1].children[0].children[0].children[0];
@@ -5204,19 +4980,16 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.notEqual(lightHexAfter, darkHexBefore, '切浅色主题必须立即原位加深有效格');
     assert.ok(hexToLum(lightHexAfter) < hexToLum(darkHexBefore), '浅色有效格亮度必须低于深色');
 
-    // 在浅色主题下设置自定义深色面板背景，必须尊重 data-panel-tone="dark" 切回深色原色
     api.setCustomPanelBgForTest('#181818');
     assert.equal(api.getQuotaBoardStateForTest().surfaceTone, 'dark');
     assert.equal(g7Cell0Fill.style.backgroundColor, '#B0EDD8');
     api.setCustomPanelBgForTest('');
     assert.equal(api.getQuotaBoardStateForTest().surfaceTone, 'light');
 
-    // 5. 顶行压缩重复天小时 + 缺失绝对时间但有倒计时时省略「未知」与分隔符
     const g7Summary = api.getQuotaBoardStateForTest().rows.find(r => r.id === 'gemini-7d').timeSummary;
     assert.equal(/122h|\d+h$/.test(g7Summary), false, '7d 顶行应压缩重复的总小时摘要');
     assert.ok(api.getQuotaBoardStateForTest().rows.find(r => r.id === 'gemini-7d').subtext.includes('122'), '完整小时数保留在副文案');
 
-    // 构造无 resetTimeText 但有有效 resetAtMs + 上游 percentText 被取整为 "10%" 的 10.1% 视图
     const snapMissingRt = core.buildModelQuotaSnapshot({
       userStatusRes,
       quotaSummaryRes,
@@ -5225,7 +4998,7 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
       nowMs
     });
     snapMissingRt.pools[0].buckets[1].resetTimeText = '';
-    snapMissingRt.pools[0].buckets[1].percentText = '10%'; // 模拟上游已四舍五入为 10%
+    snapMissingRt.pools[0].buckets[1].percentText = '10%';
     snapMissingRt.pools[0].buckets[1].remainingFraction = 0.101;
     api.setQuotaSnapshotForTest({
       accountScopeKey: 'acct_light_polish',
@@ -5241,7 +5014,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.equal(/^·|·$/.test(missingRtSummary.trim()), false, '不得残留孤立分隔符');
     assert.ok(missingRtSummary.includes('36'), '仍保留有效倒计时读数');
 
-    // 6. Gemini 估算副文案不误标「同池混用模型」；Claude + GPT 跨厂商真实混用正确标注且零括号
     api.setTokenHistoryForTest({
       accountScopeKey: 'acct_light_polish',
       quotaUsageCoverageStartMs: nowMs - 8 * 86400000,
@@ -5270,7 +5042,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.equal(/同池混用/.test(sharedCap), true, `Claude + GPT 跨厂商混用保留提示: ${sharedCap}`);
     assert.equal(/[()（）]/.test(sharedCap), false, '跨厂商混用副文案零括号');
 
-    // 7. 分段选择器复用 ctx-segmented / ctx-seg-pill、键盘导航与持久化重开读回
     const tplSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
     assert.match(tplSrc, /id="quota-color-mode-segmented"\s+class="ctx-segmented ctx-seg-pill quota-color-mode-segmented"/, '模板必须复用 ctx-segmented ctx-seg-pill');
     assert.match(tplSrc, /id="quota-color-mode-uniform"\s+class="ctx-seg-btn active"/, '按钮必须复用 ctx-seg-btn');
@@ -5283,7 +5054,6 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.equal(btnUni.getAttribute('aria-pressed'), 'true');
     assert.equal(btnProg.getAttribute('aria-pressed'), 'false');
 
-    // 键盘 ArrowRight 切到 progressive
     let prevented = false;
     segGroup.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: btnUni, preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);
@@ -5293,11 +5063,9 @@ test('02 批浅色可读性与看板细节收口：四行统一浅色加深、�
     assert.equal(btnUni.classList.contains('active'), false);
     assert.equal(h.sandbox.localStorage.getItem('ag_quota_color_mode'), 'progressive');
 
-    // progressive 浅色首对格使用浅色派生值
     const progLightCell0 = g7Cell0Fill.style.backgroundColor;
     assert.equal(progLightCell0, api.resolveQuotaCellColorForTest('gemini-7d', 0, 36, 'progressive', { surface: 'light' }));
 
-    // 键盘 Home 回到 uniform
     segGroup.dispatchEvent({ type: 'keydown', key: 'Home', target: btnProg, preventDefault: () => { } });
     assert.equal(api.getQuotaBoardStateForTest().colorMode, 'uniform');
     assert.equal(h.sandbox.localStorage.getItem('ag_quota_color_mode'), 'uniform');
@@ -5325,7 +5093,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
   const accountsMod = require('../lib/meter-accounts');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-task7-'));
   try {
-    // 1. 设置规范化与持久化：默认关闭、默认 15 分钟，不接受低于 15 分钟的值（仅 15 / 30 / 60）
     assert.deepEqual(core.VALID_AUTO_QUOTA_INTERVAL_MINUTES, [15, 30, 60]);
     assert.equal(core.normalizeAutoQuotaSettings({}).enabled, false);
     assert.equal(core.normalizeAutoQuotaSettings({}).intervalMin, 15);
@@ -5336,7 +5103,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     assert.equal(core.resolveAutoQuotaMinIntervalMs(15, true), 30 * 60 * 1000, '窗口在后台时至少 30 分钟');
     assert.equal(core.resolveAutoQuotaMinIntervalMs(60, true), 60 * 60 * 1000);
 
-    // 后端 settings 持久化验证
     const saveRes = collector.savePluginSettings({
       autoQuotaRefreshEnabled: false,
       autoQuotaRefreshIntervalMin: 30
@@ -5346,7 +5112,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     assert.equal(readBack.autoQuotaRefreshEnabled, false);
     assert.equal(readBack.autoQuotaRefreshIntervalMin, 30);
 
-    // 2. 开关关闭 30 分钟仿真（5 轮对话 + 5 次切换窗口 + 定时 + 重置 + 自动切号 + 顶栏轮播）-> 自动请求数为 0；手动刷新成功 1 次
     const baseT = Date.parse('2026-12-01T10:00:00Z');
     const gateOff = core.createAutoQuotaGate({ autoQuotaRefreshEnabled: false, autoQuotaRefreshIntervalMin: 15 });
     let rpcCallsOff = 0;
@@ -5376,7 +5141,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     });
 
     collector.resetQuotaHostCacheForTest();
-    // 30 分钟内各种自动触发
     const offEvents = [
       { min: 0, source: 'startup_initial' },
       { min: 3, source: 'pre_turn_submit' },
@@ -5417,7 +5181,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     }
     assert.equal(rpcCallsOff, 0, '开关关闭 30 分钟内所有自动查询必须发出 0 次请求');
 
-    // 开关关闭期间手动点击刷新照常放行
     const manualRes = await collector.fetchQuotaSnapshotFromHost({
       origin: 'https://127.0.0.1:59801',
       source: 'panel_manual_refresh',
@@ -5433,32 +5196,25 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     assert.equal(manualRes.ok, true, '开关关闭时手动刷新必须正常成功');
     assert.equal(rpcCallsOff, 2, '手动刷新发 1 轮 GetUserStatus + RetrieveUserQuotaSummary');
 
-    // 3. 开关开启（默认 15 分钟，关闭每轮额度统计时测纯空闲限速）60 分钟仿真
-    //    自动请求总数 <= 4 次，且任意两次之间间隔 >= 15 分钟
     const gateOn = core.createAutoQuotaGate({ autoQuotaRefreshEnabled: true, autoQuotaRefreshIntervalMin: 15, perTurnQuotaStatsEnabled: false });
     const allowedAuto = [];
     for (let m = 0; m < 60; m++) {
       const tNow = baseT + m * 60000;
-      // 每 6 分钟一轮对话（10 轮：pre_turn + turn_end）
       if (m % 6 === 0) {
         assert.equal(gateOn.checkAndConsume({ source: 'pre_turn_submit', nowMs: tNow }).allowed, false);
         assert.equal(gateOn.checkAndConsume({ source: 'turn_end', nowMs: tNow + 15000 }).allowed, false);
       }
-      // 每 6 分钟切回窗口 1 次（10 次）
       if (m % 6 === 1) {
         const wf = gateOn.checkAndConsume({ source: 'window_focus', nowMs: tNow });
         if (wf.allowed) allowedAuto.push({ atMs: tNow, source: 'window_focus' });
       }
-      // 顶栏轮播永不发请求
       if (m % 10 === 2) {
         assert.equal(gateOn.checkAndConsume({ source: 'topbar_badge_cycle', nowMs: tNow }).allowed, false);
       }
-      // 定时刷新尝试（即使高频调用也被全局 15 分钟限速兜底）
       if (m % 5 === 0) {
         const ap = gateOn.checkAndConsume({ source: 'auto_poll', nowMs: tNow });
         if (ap.allowed) allowedAuto.push({ atMs: tNow, source: 'auto_poll' });
       }
-      // 自动切号防抖尝试也不能绕过限速
       if (m === 7 || m === 22) {
         const asd = gateOn.checkAndConsume({ source: 'autoswitch_debounce', nowMs: tNow });
         assert.equal(asd.allowed, false, '自动切号防抖在 15 分钟限速窗内绝不能绕过关卡');
@@ -5470,12 +5226,10 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
       assert.ok(gap >= 15 * 60 * 1000, `任意两次自动请求间隔必须 >= 15 分钟，实际=${gap}ms`);
     }
 
-    // 额度重置时间到了：同一个 resetKey 最多补查 1 次，且受限速约束
     const resetGate = core.createAutoQuotaGate({ autoQuotaRefreshEnabled: true, autoQuotaRefreshIntervalMin: 15 });
     assert.equal(resetGate.checkAndConsume({ source: 'reset_timer', resetKey: 'k1', nowMs: baseT }).allowed, true);
     assert.equal(resetGate.checkAndConsume({ source: 'reset_timer', resetKey: 'k1', nowMs: baseT + 20 * 60000 }).allowed, false, '同一重置键最多补查 1 次');
 
-    // 4. 自动切号候选补查也必须经过同一个统一关卡，受开关和限速约束，不能绕过
     let candFetchCount = 0;
     const acctDir = path.join(tmpDir, 'accts');
     fs.mkdirSync(acctDir, { recursive: true });
@@ -5501,7 +5255,6 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
       autoSwitchStatus: { state: 'watching' }
     }), 'utf8');
     const sharedGateForSwitch = core.createAutoQuotaGate({ autoQuotaRefreshEnabled: true, autoQuotaRefreshIntervalMin: 15 });
-    // 先消耗一次自动配额（模拟刚查过当前账号），随后 20 秒内自动切号触发候选补查必须被同一关卡限速拦下
     assert.equal(sharedGateForSwitch.checkAndConsume({ source: 'auto_poll', nowMs: baseT }).allowed, true);
     const mgr = accountsMod.createAccountsManager({
       stateDir: acctDir,
@@ -5513,12 +5266,10 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
     await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: activeSnap, syncState: 'fresh', nowMs: baseT + 16000 });
     assert.equal(candFetchCount, 0, '限速期内自动切号候选补查绝不能绕过统一关卡发请求');
 
-    // 开关关闭时 evaluateAutoSwitch 直接阻断
     const blockedOff = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: activeSnap, syncState: 'fresh', autoQuotaEnabled: false, nowMs: baseT + 20 * 60000 });
     assert.equal(blockedOff.action, 'blocked');
     assert.equal(blockedOff.reason, 'auto_quota_disabled');
 
-    // 5. 渲染层 UI 与自动切号置灰 + 数据时间 + 关闭提示验证
     const h = createQuotaRendererHarness();
     try {
       while (h.quotaRequests.length > 0) h.quotaRequests.shift().resolve({ ok: false, error: 'init-noop' });
@@ -5533,11 +5284,9 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
         userStatusRes,
         quotaSummaryRes
       }, snapNow);
-      // 数据时间标注「15 分钟前」
       assert.match(h.elements.get('quota-time-updated').textContent, /15 分钟前/);
       assert.match(h.elements.get('badge-quota').title, /15 分钟前/);
 
-      // 关闭自动查询额度开关 -> 看板和顶栏提示「自动查询已关闭，点击刷新」，所有自动触发 0 请求，自动切号开关置灰
       api.setAutoQuotaSettingsForTest({ autoQuotaRefreshEnabled: false });
       assert.equal(h.elements.get('quota-time-next').textContent, '自动查询已关闭，点击刷新');
       assert.match(h.elements.get('badge-quota').title, /自动查询已关闭，点击刷新/);
@@ -5551,12 +5300,10 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
       await api.refreshQuotaForTest(false, { source: 'autoswitch_debounce', respectAutoQuotaGate: true });
       assert.equal(h.quotaRequests.length, beforeReqs, '开关关闭后所有自动触发点发出的请求数必须为 0');
 
-      // 账号与额度页自动切号总开关在开关关闭时置灰并提示「需开启自动查询额度」
       const asChk = h.elements.get('chk-auto-switch-enabled');
       if (asChk) {
         assert.equal(asChk.disabled, true, '关闭自动查询额度时面板自动切号总开关必须置灰');
       }
-      // 手动刷新不受关闭影响
       const pManual = api.refreshQuotaForTest(true, { manual: true });
       assert.equal(h.quotaRequests.length, beforeReqs + 1, '手动点击刷新必须不受自动查询关闭开关影响');
       h.quotaRequests[beforeReqs].resolve({ ok: false, error: 'done' });

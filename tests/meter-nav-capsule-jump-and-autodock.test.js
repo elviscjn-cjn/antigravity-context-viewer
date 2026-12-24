@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * 提问导航胶囊精准跳转、嵌套消息去重、星标文档委托、虚拟列表防冲底与贴边悬停自动展开回归测试
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -262,13 +258,11 @@ test('nested user-input-step inside user-message is deduplicated with monotonic 
   assert.equal(m0.inner.getAttribute('data-ag-step-index'), null);
   assert.equal(m1.inner.getAttribute('data-ag-step-index'), null);
 
-  // Append a new user message later and re-run enhanceMessageStars: stepIndex must remain monotonic (2, never reset to 0)
   const m2 = addNestedUserMsg('Third question');
   ctrl.enhanceMessageStars();
   assert.equal(env.doc.querySelectorAll('.ag-msg-star').length, 3);
   assert.equal(m2.outer.getAttribute('data-ag-step-index'), '2');
 
-  // Clicking a message star outside #ag-cmdk-nav-root toggles bookmark via delegated doc listener
   const firstStar = m0.outer.querySelector('.ag-msg-star');
   assert.ok(firstStar);
   firstStar.click();
@@ -306,28 +300,23 @@ test('collapsed nav capsule auto-expands on hover/proximity and collapses after 
   const cap = env.doc.querySelector('[data-ag-nav-capsule]');
   assert.ok(cap);
 
-  // Collapse to edge
   ctrl.setNavCapsuleCollapsed(true);
   assert.equal(cap.getAttribute('data-ag-nav-collapsed'), 'true');
   assert.equal(cap.getAttribute('data-ag-nav-hover-expanded'), 'false');
   assert.equal(cap.classList.contains('is-hover-expanded'), false);
 
-  // Pointer approaches right edge near capsule center -> expands automatically
   env.doc.dispatchEvent({ type: 'pointermove', clientX: 1340, clientY: 456 });
   assert.equal(ctrl.isNavCapsuleHoverExpanded(), true);
   assert.equal(cap.getAttribute('data-ag-nav-hover-expanded'), 'true');
   assert.equal(cap.classList.contains('is-hover-expanded'), true);
-  // Persisted collapsed state remains true so moving away tucks it back
   assert.equal(cap.getAttribute('data-ag-nav-collapsed'), 'true');
 
-  // Mouse leaves -> collapses after grace timer fires
   cap.dispatchEvent({ type: 'mouseleave' });
   assert.equal(ctrl.isNavCapsuleHoverExpanded(), true, 'grace timer should prevent immediate jitter collapse');
   env.flushTimers();
   assert.equal(ctrl.isNavCapsuleHoverExpanded(), false);
   assert.equal(cap.getAttribute('data-ag-nav-hover-expanded'), 'false');
 
-  // Zero infinite CSS animations & zero idle rAF
   assert.doesNotMatch(cmdkMod.buildCommandPaletteAndNavCss(), /\binfinite\b/i);
   assert.equal(ctrl.getPerfStats().hasActiveRaf, false);
 
@@ -418,7 +407,6 @@ test('disabled nav capsule suppresses star click delegation & pointermove watche
   orphanStar.click();
   assert.equal(ctrl.getBookmarks('sess-1').length, 0, '关闭开关时星标点击委托不得生效');
 
-  // 重新开启并验证遮挡态通过 html[data-ag-nav-obscured="true"] 隐藏而非 body:has(...)
   enabled = true;
   ctrl.setNavCapsuleVisible(true);
   assert.equal(env.doc.documentElement.getAttribute('data-ag-nav-obscured'), null);

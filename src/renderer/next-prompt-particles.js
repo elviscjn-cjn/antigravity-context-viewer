@@ -1,44 +1,25 @@
 'use strict';
-/**
- * 下一句预测 · B 点阵粒子组字（按 Tab 接受建议时播放）
- *
- * 弧线涌入点阵动效：
- * - 输入框底部升起一座由细密圆点组成的「点阵山峰」（主峰 + 左右副峰 + 波纹起伏），峰顶随当前组字位置左右漂移；
- * - 建议文字按词 / 中文语块逐个组字：每个词的粒子从峰顶起飞，沿三次贝塞尔弧线飞向该词真实字形的笔画采样点，
- *   落点吸附成点阵字形并微闪，随后与真实文字融合；真实文字由微模糊凝结为清晰（is-crystallized）；
- * - 全部词组好后山峰柔和沉降消失，再把文字写成可编辑草稿（由调用方在 onDone 里完成）。
- * 约束：
- * - 真实文字始终在 DOM（幽灵层）里，粒子只是入场动画；减少动态效果 / 无画布能力 / 采样失败时直接显示文字。
- * - 任何时刻可取消（IME、输入、切换会话、再次按 Tab 快进、编辑器卸载），取消后立即显示真实文字。
- * - 纯计算部分（分词、时间表、山峰高度、贝塞尔）可在 Node 里单测。
- */
 (function (rootScope) {
   const PARTICLE_STYLE_ID = 'ag-next-prompt-particle-style';
 
-  // 时间轴（秒）：与素材 CYCLE 同比例，按词数压缩组字窗口，保证短建议不拖沓、长建议仍逐词流动
-  const PREP_SEC = 0.35;            // 底部点阵山峰升起
-  const TOKEN_GAP_SEC = 0.2;        // 相邻词起飞间隔（素材约 0.37s/词，组字场景压缩到 0.2s）
-  const MAX_ASSEMBLE_SEC = 2.6;     // 组字窗口上限
-  const FLIGHT_SEC = 0.52;          // 单粒子飞行时长基准（素材 arc 模式）
-  const HOLD_SEC = 0.24;            // 落点凝结停留
-  const MELT_SEC = 0.24;            // 与真实文字融合
-  const SETTLE_SEC = 0.7;           // 山峰沉降
-  const MAX_POINTS_PER_TOKEN = 76;  // 素材 dots 风格每词采样上限
-  const SAMPLE_STEP_CSS = 2.45;     // 素材 dots 风格采样步长
-  const GRID_SNAP_CSS = 2.4;        // 点阵栅格对齐
-  const EMITTER_PITCH = 6;          // 山峰点阵间距
-  const EMITTER_MAX_H = 46;         // 山峰最大高度（输入框比素材卡片矮，按比例收）
+  const PREP_SEC = 0.35;
+  const TOKEN_GAP_SEC = 0.2;
+  const MAX_ASSEMBLE_SEC = 2.6;
+  const FLIGHT_SEC = 0.52;
+  const HOLD_SEC = 0.24;
+  const MELT_SEC = 0.24;
+  const SETTLE_SEC = 0.7;
+  const MAX_POINTS_PER_TOKEN = 76;
+  const SAMPLE_STEP_CSS = 2.45;
+  const GRID_SNAP_CSS = 2.4;
+  const EMITTER_PITCH = 6;
+  const EMITTER_MAX_H = 46;
 
-  // 「粒子落地 → 实体字显形 → 交接给可编辑草稿」的交叉溶解参数
-  // 旧值只在 FLIGHT_SEC*0.86 处一次性加 is-crystallized（blur 4px→0，420ms ease），
-  // 而此刻粒子仍在 0.96 高亮脉冲态 → 亮度先叠加再骤降，最后一下发硬。
-  // 现在：字形提前在 0.58 处以极低不透明度起显（is-crystallizing），0.8 处补满（is-crystallized）；
-  // 同时粒子在飞行后段提前衰减、落地后按同一进度把点阵淡掉，两条曲线重叠衔接。
-  const CRYSTAL_START_RATIO = 0.58;   // 字形开始起显（相对单粒子飞行时长）
-  const CRYSTAL_FULL_RATIO = 0.8;     // 字形补满清晰
-  const CRYSTAL_INITIAL_BLUR_PX = 2.2; // 初始模糊半径下调（原 4px 显形瞬间过硬）
-  const HANDOVER_SEC = 0.34;          // 粒子淡出与字形淡入共用的交叉窗口
-  const HANDOFF_ALIGN_MS = 190;       // 幽灵层对齐真实草稿的过渡时长，对齐完成后才写入草稿
+  const CRYSTAL_START_RATIO = 0.58;
+  const CRYSTAL_FULL_RATIO = 0.8;
+  const CRYSTAL_INITIAL_BLUR_PX = 2.2;
+  const HANDOVER_SEC = 0.34;
+  const HANDOFF_ALIGN_MS = 190;
 
   const PARTICLE_CSS = `
 .ag-np-ghost-text { transition: opacity 220ms ease; }
@@ -83,7 +64,6 @@
     return h >>> 0;
   }
 
-  /** 素材 tokenizeText：英文按单词（带紧邻标点），中文按 1~2 字语块；保留空格与换行 */
   function tokenizeText(raw) {
     const text = String(raw || '');
     if (!text.trim()) return [];
@@ -106,7 +86,6 @@
     return tokens;
   }
 
-  /** 逐词起飞时间（秒，相对动画起点）：按素材权重（词长、逗号停顿、句末停顿）分配到压缩后的组字窗口 */
   function buildTokenSchedule(tokenTexts) {
     const list = Array.isArray(tokenTexts) ? tokenTexts : [];
     if (!list.length) return { starts: [], assembleSec: 0, totalSec: PREP_SEC + SETTLE_SEC };
@@ -128,7 +107,6 @@
     return { starts, assembleSec, totalSec: Math.max(lastLand, PREP_SEC + assembleSec + SETTLE_SEC) };
   }
 
-  /** 素材 sampleEmitterHeight：主峰 + 左右副峰 + 波纹，两端渐隐（u 为 0..1 横向位置） */
   function sampleEmitterHeightAt(u, centerX, wavePhase, emitterHeight) {
     const dist = u - centerX;
     const mainBell = Math.exp(-(dist * dist) / 0.045);
@@ -176,7 +154,6 @@
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
   }
 
-  /** 素材 sampleGlyphStrokePoints：离屏 2x 画布按真实字体绘制词，按点阵步长采样笔画并对齐点阵栅格（坐标相对舞台） */
   function sampleTokenPoints(doc, win, span, stageRect, offCtx) {
     const r = span.getBoundingClientRect();
     const ox = r.left - stageRect.left;
@@ -233,10 +210,6 @@
     return { rect: { x: ox, y: oy, w: ow, h: oh }, points };
   }
 
-  /**
-   * 启动组字。返回 { cancel, finishNow, isRunning }；不能播放时返回 null 并保证文字可见。
-   * opts: { document, window, ghostEl, textEl, text, stageEl?, onDone }
-   */
   function startParticleCompose(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     const win = opts.window || (typeof window !== 'undefined' ? window : null);
@@ -246,7 +219,6 @@
     if (prefersReducedMotion(win) || isDocumentHidden(doc)) { reveal(); return null; }
     ensureParticleStyles(doc);
 
-    // 舞台：整个输入框（山峰从输入框底边升起），没有就退回幽灵层
     const stageEl = opts.stageEl || ghostEl;
     let stage;
     try {
@@ -258,7 +230,6 @@
       stage = { left: sr.left, top, width: sr.width, height: bottom - top };
     } catch { reveal(); return null; }
 
-    // 把幽灵文字拆成词 span，逐词凝结；原文本快照用于取消时还原
     const originalNodes = Array.from(textEl.childNodes || []);
     const tokens = tokenizeText(text);
     const spans = [];
@@ -282,7 +253,6 @@
     const restoreText = () => {
       try {
         textEl.classList.remove('ag-np-composing');
-        // 交接时临时写入的颜色 / 过渡 / 字重必须清掉，否则幽灵层复用时会带上草稿色或卡在过渡态
         if (textEl.style) {
           textEl.style.transition = '';
           textEl.style.color = '';
@@ -297,7 +267,6 @@
     };
     if (!spans.length) { restoreText(); reveal(); return null; }
 
-    // 点色：跟随输入框正文颜色（深色主题亮点、浅色主题暗点）
     let ink = [255, 255, 255];
     try {
       const host = ghostEl.parentElement || stageEl;
@@ -339,7 +308,6 @@
     const particles = [];
     const reveals = [];
     const sparks = [];
-    // 每个词的字形淡入起点（秒）：粒子按同一进度反向衰减，两条曲线重叠衔接
     const revealStartByToken = new Array(spans.length).fill(null);
 
     const triggerToken = (i) => {
@@ -371,7 +339,6 @@
           age: 0, px: x0, py: y0, cx: x0, cy: y0, started: false, stage: 'wait', u: 0
         });
       }
-      // 两级显形：先极低不透明度的「微虚」起显，再补满清晰，避免最后一下硬台阶
       const atStart = sim.t + FLIGHT_SEC * CRYSTAL_START_RATIO;
       const atFull = sim.t + FLIGHT_SEC * CRYSTAL_FULL_RATIO;
       revealStartByToken[i] = atStart;
@@ -398,7 +365,6 @@
 
     const renderEmitter = () => {
       if (sim.alpha <= 0.01 || sim.height <= 0.8) return;
-      // 底部柔光
       const gcx = W * sim.cx;
       const radius = Math.max(60, 76 + sim.height * 1.5);
       const grad = ctx.createRadialGradient(gcx, H + 10, 4, gcx, H + 10, radius);
@@ -408,7 +374,6 @@
       grad.addColorStop(1, inkCss(0));
       ctx.fillStyle = grad;
       ctx.fillRect(0, H - radius, W, radius);
-      // 点阵山峰
       const cols = Math.floor(W / EMITTER_PITCH);
       const maxRows = Math.ceil((sim.height + 12) / EMITTER_PITCH);
       const tick = Math.floor(sim.t * 16);
@@ -472,7 +437,6 @@
       }
       paused = false;
       lastTs = null;
-      // 已触发过且因后台休眠释放粒子的词直接平滑凝结，避免重回前台出现缺失
       for (const idx of triggered) {
         const sp = spans[idx];
         if (sp && sp.classList) {
@@ -542,11 +506,6 @@
       }
     } catch { reducedMotionMql = null; }
 
-    /**
-     * 交接对齐：把幽灵层的排版 / 颜色 / 透明度对齐到真实可编辑草稿，
-     * 让「幽灵文字 → 输入框草稿」在同一帧上像素级重合，消除切换瞬间的亮度与清晰度跳变。
-     * 返回 true 表示正在播放颜色过渡（调用方等它走完再写入草稿）。
-     */
     const alignGhostForHandoff = () => {
       try {
         let editor = opts.editorEl || null;
@@ -570,7 +529,6 @@
         if (!targetColor) return false;
         const norm = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
         if (norm(textEl.style.color || win.getComputedStyle(textEl).color) === norm(targetColor)) {
-          // 颜色已经一致：只把字重 / 字距对齐，不需要过渡
           if (pcs?.fontWeight) textEl.style.fontWeight = pcs.fontWeight;
           if (pcs?.letterSpacing) textEl.style.letterSpacing = pcs.letterSpacing;
           return false;
@@ -578,7 +536,6 @@
         textEl.style.transition = `color ${HANDOFF_ALIGN_MS}ms cubic-bezier(.33,.05,.28,1), opacity ${HANDOFF_ALIGN_MS}ms cubic-bezier(.33,.05,.28,1)`;
         if (pcs?.fontWeight) textEl.style.fontWeight = pcs.fontWeight;
         if (pcs?.letterSpacing) textEl.style.letterSpacing = pcs.letterSpacing;
-        // 强制一次样式提交，保证颜色过渡从当前色开始而不是直接跳到目标色
         try { void textEl.offsetWidth; } catch { }
         textEl.style.color = targetColor;
         return true;
@@ -596,7 +553,6 @@
       releaseTransientParticles();
       reveals.length = 0;
       triggered.clear();
-      // 文字一次性全部凝结清晰（未显形的词补齐），画布淡出
       for (const sp of spans) {
         sp.classList.remove('is-crystallizing');
         sp.classList.add('is-crystallized');
@@ -604,7 +560,6 @@
       canvas.classList.add('ag-np-particle-fading');
       setTimeout(() => { try { canvas.remove(); } catch { } }, 210);
       if (!completed) { restoreText(); reveal(); return; }
-      // 交割：先对齐幽灵层与真实草稿的排版 / 颜色，再写入草稿并撤掉幽灵层
       const handoff = () => {
         if (typeof opts.onDone === 'function') { try { opts.onDone(); } catch { } }
         setTimeout(() => {
@@ -642,7 +597,6 @@
       for (let i = reveals.length - 1; i >= 0; i--) {
         if (sim.t < reveals[i].at) continue;
         const rv = reveals[i];
-        // 已显形的字不会再退回「微虚」态；两级类名都保留，CSS 过渡自然补间
         if (rv.stage === 'crystallizing') {
           if (!rv.span.classList.contains('is-crystallized')) rv.span.classList.add('is-crystallizing');
         } else {
@@ -691,12 +645,10 @@
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (!p.started) continue;
-        // 字形淡入进度：粒子据此反向衰减，亮度总和保持连续（不再出现「点很亮 + 字突然全亮」的尖峰）
         const revealAt = revealStartByToken[p.token];
         const fade = revealAt == null ? 0 : smoothstep(0, 1, clamp((sim.t - revealAt) / HANDOVER_SEC, 0, 1));
         let alpha; let radius = p.size;
         if (p.stage === 'flight') {
-          // 飞行前段渐亮、后段提前柔和衰减，避免落点一瞬间最亮
           alpha = smoothstep(0, 0.16, p.u) * (0.42 + 0.44 * p.u) * (1 - 0.5 * smoothstep(0.56, 1, p.u));
           radius = p.size * (0.68 + 0.42 * p.u);
           ctx.strokeStyle = inkCss(alpha * 0.28 * (1 - 0.6 * fade));

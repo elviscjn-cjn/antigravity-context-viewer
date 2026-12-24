@@ -197,13 +197,11 @@ test('轨迹 Tab：泳道拖选时间区间——区间外变淡、列表与计�
   assert.equal(chip().hidden, true);
   assert.equal(overlay().length, 0);
 
-  // 小位移（2px）不算拖选
   svg.dispatch('pointerdown', { clientX: 300, button: 0, pointerId: 1 });
   svg.dispatch('pointermove', { clientX: 302, pointerId: 1 });
   svg.dispatch('pointerup', { clientX: 302, pointerId: 1 });
   assert.match(count(), /^3 \/ 3/, '小位移不改变筛选');
 
-  // 拖选 ratio 0.2~0.8（x = 44 + r * 868）：只覆盖 n2
   svg.dispatch('pointerdown', { clientX: 217.6, button: 0, pointerId: 1 });
   svg.dispatch('pointermove', { clientX: 500, pointerId: 1 });
   svg.dispatch('pointermove', { clientX: 738.4, pointerId: 1 });
@@ -216,19 +214,16 @@ test('轨迹 Tab：泳道拖选时间区间——区间外变淡、列表与计�
   assert.equal(clearBtn().hidden, false);
   assert.equal(clearBtn().textContent, '清除区间');
 
-  // 拖选结束后紧随的 click 不得选中节点（吞掉）
   const n2 = findAll(container, (el) => el.getAttribute('data-om-node-id') === 'n2')[0];
   n2.dispatch('click');
   const rows = findAll(container, (el) => el.getAttribute('data-om-trace-row') != null);
   assert.ok(rows.every((r) => r.getAttribute('data-om-trace-row') === 'n2'), '列表只剩区间内的行');
 
-  // 清除
   clearBtn().dispatch('click');
   assert.match(count(), /^3 \/ 3/);
   assert.equal(overlay().length, 0);
   assert.equal(chip().hidden, true);
 
-  // Esc 清除（泳道容器）
   svg.dispatch('pointerdown', { clientX: 217.6, button: 0, pointerId: 1 });
   svg.dispatch('pointermove', { clientX: 738.4, pointerId: 1 });
   svg.dispatch('pointerup', { clientX: 738.4, pointerId: 1 });

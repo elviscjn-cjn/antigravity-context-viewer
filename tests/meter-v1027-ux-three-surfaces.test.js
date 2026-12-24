@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.27 UX 自洽切片 2：原创三界面（Context Anatomy / Turn Stream / Full Studio）
- * 覆盖：
- * 1. Context Anatomy 容器查询（container-name: om-ctx）替换视口 @media，彻底解决大屏窄辅助栏错位挤压
- * 2. Context Anatomy 时间线与柱条全键盘步进（ArrowLeft / ArrowRight / Home / End）及焦点环
- * 3. Full Studio 320px~1600px 任意宽度与自定义列宽窄栏防溢出零虚空 + 抽屉窄栏防越界
- * 4. Full Studio 全屏 12 卡 Alt+左右切换、抽屉 req/step `[` `]` 步进、预设栏方向键漫游与零 crosshair/零 :has( 门禁
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -69,7 +60,6 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
   assert.match(CTX_INSP_SRC, /if \(key === 'ArrowLeft' \|\| key === 'ArrowUp'\) nextIdx = Math\.max\(0, curIdx - 1\);[\s\S]{0,280}else if \(key === 'End'\) nextIdx = barEntries\.length - 1;/, '必须完整处理 ArrowLeft / ArrowRight / ArrowUp / ArrowDown / Home / End 键盘步进');
   assert.match(CTX_INSP_SRC, /target\.scrollIntoView\?\.\(\{ inline: 'nearest', block: 'nearest' \}\)/, '键盘切步后必须自动滚入可视区');
 
-  // 在轻量仿真 DOM 环境下真实驱动时间线按键事件验证状态同步
   function makeNode(tag) {
     const attrs = new Map();
     const classes = new Set();
@@ -211,7 +201,6 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
   assert.ok(chart && bars.length === 3 && stepCard, '必须渲染出时间线图表、3 根柱条和单步详情卡');
   assert.equal(stepCard.getAttribute('data-selected-step'), '9', '默认选中最新一步 step 9');
 
-  // ArrowLeft 退回到 step 5
   let prevented = false;
   chart.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
@@ -219,17 +208,14 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
   assert.equal(bars[1].getAttribute('aria-pressed'), 'true');
   assert.equal(bars[1].scrolledIntoView, true);
 
-  // Home 跳至第一步 step 2，并把焦点移到目标柱条
   bars[1].dispatchEvent({ type: 'keydown', key: 'Home', preventDefault() {}, stopPropagation() {} });
   assert.equal(stepCard.getAttribute('data-selected-step'), '2', 'Home 必须直达首步 step 2');
   assert.equal(bars[0].focused, true, '在柱条上按 Home 必须将焦点同步移到首根柱条');
 
-  // End 跳回末步 step 9
   bars[0].dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {}, stopPropagation() {} });
   assert.equal(stepCard.getAttribute('data-selected-step'), '9', 'End 必须直达末步 step 9');
   assert.equal(bars[2].focused, true);
 
-  // 等价快照轮询 update() 必须零冗余全量重绘，数据变化时立即触发重绘
   const baseRenderCount = res.getState().renderCount;
   res.update({
     lang: 'zh-CN',
@@ -260,7 +246,6 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
   });
   assert.equal(res.getState().renderCount, baseRenderCount + 1, '真实数据变化必须立即触发增量重绘');
 
-  // 新建空白会话（0 轮 0 步）稳健渲染且零 NaN/Infinity
   const emptyContainer = makeNode('div');
   const emptyRes = ctx.renderContextInspectorInto(emptyContainer, { lang: 'zh-CN', timeline: { turns: [] }, usedTokens: 0, budgetTokens: 0 });
   assert.ok(emptyRes, '空白会话下 Context Anatomy 必须稳健渲染不抛错');
@@ -273,7 +258,6 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   const fsp = loadFspExports();
   assert.ok(fsp && typeof fsp.computeFullPanelLayout === 'function', '必须导出 computeFullPanelLayout');
 
-  // 逐档扫描 320px ~ 1600px（包含极端自定义列宽压缩）确保零右溢出与零右虚空
   const widths = [320, 380, 460, 580, 680, 820, 1024, 1280, 1600];
   for (const w of widths) {
     const out = fsp.computeFullPanelLayout({
@@ -293,7 +277,6 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
     assert.ok(Math.abs(w - maxRight) <= 4, `宽度 ${w}px 卡片总占宽必须填满容器零虚空 (maxRight=${maxRight})`);
   }
 
-  // 抽屉窄栏钳制、键盘导航与零 crosshair / 零 :has( 门禁
   assert.match(FSP_SRC, /const drW = Math\.min\(416,\s*Math\.max\(220,\s*Math\.min\(rootW - 8,\s*rootW\)\)\);/, '窄栏抽屉宽度必须受容器宽度钳制不越界');
   assert.match(FSP_SRC, /e\.altKey && !e\.ctrlKey && !e\.metaKey && !inInput && st\.fsId && \(e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'\)/, '全屏单卡模式必须支持 Alt+ArrowLeft / Alt+ArrowRight 切换 12 卡');
   assert.match(FSP_SRC, /!inInput && st\.drawerOpen && \(e\.key === '\[' \|\| e\.key === '\]'\)/, '抽屉聚焦 req/step 必须支持 [ / ] 快速前后步进');

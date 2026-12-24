@@ -53,7 +53,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
       return { on() {}, unref() {} };
     };
 
-    // 1) 普通含中文空格文件 + #L 行号（Windows explorer /select 参数数组，shell: false）
     const uri1 = `file:///${normalFile.replace(/\\/g, '/').replace(/ /g, '%20')}#L1-L5`;
     const res1 = revealLocalFileInManager(encodeURI(`file:///${normalFile.replace(/\\/g, '/')}`) + '#L1-L5', {
       platform: 'win32',
@@ -65,7 +64,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
     assert.equal(spawnCalls[0].opts.shell, false);
     assert.equal(spawnCalls[0].args[0], `/select,"${normalFile}"`);
 
-    // 2) 可执行文件 .bat 仅定位选中（绝不直接执行）
     const resExe = revealLocalFileInManager(exeFile, {
       platform: 'win32',
       spawnProcess: fakeSpawn
@@ -74,7 +72,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
     assert.equal(spawnCalls[1].cmd, 'explorer.exe');
     assert.ok(spawnCalls[1].args[0].startsWith('/select,'));
 
-    // 3) 优先走 Electron shell.showItemInFolder
     const shown = [];
     const resElectron = revealLocalFileInManager(normalFile, {
       platform: 'win32',
@@ -84,7 +81,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
     assert.equal(resElectron.method, 'electron-shell');
     assert.equal(shown[0], normalFile);
 
-    // 4) 已删除文件但父目录存在 -> 打开父目录并提示 parent_opened
     const deletedFile = path.join(tmpDir, 'deleted-file.md');
     const resDeleted = revealLocalFileInManager(deletedFile, {
       platform: 'win32',
@@ -96,7 +92,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
     assert.equal(resDeleted.openedPath, tmpDir);
     assert.deepEqual(spawnCalls[2].args, [tmpDir]);
 
-    // 5) 父目录也不存在 -> 返回 not_found
     const missingBoth = path.join(tmpDir, 'no-such-dir', 'missing.md');
     const resMissing = revealLocalFileInManager(missingBoth, {
       platform: 'win32',
@@ -105,7 +100,6 @@ test('2. revealLocalFileInManager 安全参数数组定位、可执行文件仅�
     assert.equal(resMissing.ok, false);
     assert.equal(resMissing.status, 'not_found');
 
-    // 6) macOS 使用 open -R 参数数组
     const macCalls = [];
     const macRes = revealLocalFileInManager(normalFile, {
       platform: 'darwin',
@@ -242,13 +236,11 @@ test('3. context-menu-hub 精准识别对话区文件链接且不干扰网页链
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(preCodePath), null);
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(plainSpan), null);
 
-  // 解码复制路径
   assert.equal(
     AGContextMenuHub.decodeLocalPathForCopy('file:///d:/my%20dir/%E4%B8%AD%E6%96%87.md#L10-L20', 'win32'),
     'D:\\my dir\\中文.md'
   );
 
-  // 校验所有三语文案不含括号
   for (const lang of ['zh-CN', 'zh-TW', 'en']) {
     for (const [k, v] of Object.entries(AGContextMenuHub.CONTEXT_MENU_I18N[lang])) {
       assert.equal(/[()（）]/.test(v), false, `context-menu-hub ${lang}.${k} 不得包含括号: ${v}`);
@@ -477,7 +469,6 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   });
   hub.start();
 
-  // 1) 增强模式：拦截右键并弹出插件菜单
   const rEnhanced = doc.fireContextMenu(titleSpan);
   assert.equal(rEnhanced.prevented, true);
   assert.equal(rEnhanced.stopped, true);
@@ -485,7 +476,6 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.equal(stagedPayloads.length, 0);
   hub.closeMenu();
 
-  // 2) 原始模式：完全放行原生右键，不弹插件菜单也不向主进程暂存任何追加项
   hub.setConfig({ sidebarContextMenuMode: 'native' });
   assert.equal(hub.getSidebarContextMenuMode(), 'native');
   const rNative = doc.fireContextMenu(titleSpan);
@@ -494,7 +484,6 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.equal(hub.isMenuOpen(), false);
   assert.equal(stagedPayloads.length, 0);
 
-  // 3) 兼容模式：放行原生右键，并向主进程暂存「设置状态」原生悬停子菜单与「导出会话」供原生 OS 菜单合并
   hub.setConfig({ sidebarContextMenuMode: 'compat' });
   assert.equal(hub.getSidebarContextMenuMode(), 'compat');
   const rCompat = doc.fireContextMenu(titleSpan);
@@ -515,7 +504,6 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.ok(stagedPayloads[0].items[1].submenu.some((i) => i.id === '__ag_cm_status_clear__'));
   assert.equal(stagedPayloads[0].items[2].id, '__ag_cm_export__');
 
-  // 模拟主进程回传直接点击原生子菜单项（无需二次弹窗）
   assert.equal(typeof actionListener, 'function');
   actionListener({ actionId: '__ag_cm_status__:in_progress', sessionId: 'sess-001', sessionTitle: '测试会话' });
   assert.equal(hub.isMenuOpen(), false);
@@ -542,7 +530,6 @@ test('4b. meter-main installNativeContextMenuAugmentHook 在主进程合并原�
     on(ch, fn) { listeners.set(ch, fn); }
   };
 
-  // 先模拟宿主已注册 window:show-context-menu
   const receivedMenus = [];
   let nextSelection = null;
   fakeIpcMain.handle('window:show-context-menu', async (_ev, items) => {
@@ -574,7 +561,6 @@ test('4b. meter-main installNativeContextMenuAugmentHook 在主进程合并原�
     { id: '__ag_cm_export__', label: '导出会话', type: 'normal' }
   ];
 
-  // 1) 暂存后点击插件子菜单项 -> 合并到原生菜单，返回 null 给宿主并通知渲染层
   listeners.get('context-meter:stage-native-context-menu')(fakeEvent, {
     sessionId: 'sess-abc',
     sessionTitle: 'Demo',
@@ -595,7 +581,6 @@ test('4b. meter-main installNativeContextMenuAugmentHook 在主进程合并原�
     payload: { actionId: '__ag_cm_status__:in_progress', sessionId: 'sess-abc', sessionTitle: 'Demo', x: 150, y: 220 }
   }]);
 
-  // 2) 一次性消费：下次无暂存时原样透传原生菜单，不污染其他右键
   nextSelection = 'select-multiple';
   const res2 = await handlers.get('window:show-context-menu')(fakeEvent, nativeItems);
   assert.equal(res2, 'select-multiple');
@@ -639,7 +624,6 @@ test('6. 插件版无主进程 IPC 时停用兼容模式并安全回退增强菜
     true
   );
 
-  // 无 stageNativeContextMenu 时，即使配置为 compat，右键侧栏也安全回退到增强菜单而非无响应
   const docListeners = new Map();
   function makeEl(tag, attrs = {}) {
     const el = {
@@ -743,7 +727,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     openLocalFileSafe
   } = require('../lib/meter-file-reveal');
 
-  // 1) 后缀提取防绕过（双后缀、尾部空格与点、大小写）
   assert.equal(extractNormalizedExtension('C:\\tmp\\report.pdf.EXE', 'win32'), '.exe');
   assert.equal(extractNormalizedExtension('C:\\tmp\\script.bat . . ', 'win32'), '.bat');
   assert.equal(extractNormalizedExtension('C:\\tmp\\payload.exe   .', 'win32'), '.exe');
@@ -752,7 +735,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
   assert.equal(isUncPath('file://evil-server/share/doc.pdf'), true);
   assert.equal(isUncPath('C:\\Users\\demo\\doc.pdf'), false);
 
-  // NTFS Alternate Data Stream 拦截
   assert.equal(parseLocalFileTarget('C:\\dir\\safe.txt:evil.exe', { platform: 'win32' }).ok, false);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-safe-open-'));
@@ -783,7 +765,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
       showItemInFolder: () => {}
     };
 
-    // Tier 1: 二进制可执行默认打开强拒 executable_blocked，绝不调 openPath / spawn
     const rExeDefault = await openLocalFileSafe(exeFile, {
       mode: 'default',
       platform: 'win32',
@@ -796,7 +777,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(shellOpenPaths.length, 0);
     assert.equal(spawnCalls.length, 0);
 
-    // Tier 1: open_with 允许唤起 Windows OpenAs_RunDLL（零 shell 拼接）
     const rExeOpenWith = await openLocalFileSafe(exeFile, {
       mode: 'open_with',
       platform: 'win32',
@@ -808,7 +788,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(spawnCalls[0].args[0], 'shell32.dll,OpenAs_RunDLL');
     assert.equal(spawnCalls[0].opts.shell, false);
 
-    // Tier 2: .ps1 在 Windows 下强制降级 notepad.exe，绝不走 shell.openPath
     const rPs1Win = await openLocalFileSafe(ps1File, {
       mode: 'default',
       platform: 'win32',
@@ -822,7 +801,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(spawnCalls[1].opts.shell, false);
     assert.equal(shellOpenPaths.length, 0, '脚本文本绝不可调用 shell.openPath');
 
-    // Tier 2: .sh 在 macOS 下强制走 open -t，绝不直接 open
     const rShMac = await openLocalFileSafe(shFile, {
       mode: 'default',
       platform: 'darwin',
@@ -835,7 +813,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(spawnCalls[2].args[0], '-t');
     assert.equal(spawnCalls[2].opts.shell, false);
 
-    // Tier 2: 无后缀文本文件（Makefile）按安全纯文本打开
     const rNoExt = await openLocalFileSafe(noExtFile, {
       mode: 'default',
       platform: 'win32',
@@ -844,7 +821,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(rNoExt.ok, true);
     assert.equal(rNoExt.status, 'opened_as_text');
 
-    // Tier 3: 普通文档 .pdf 走 shell.openPath
     const rPdf = await openLocalFileSafe(pdfFile, {
       mode: 'default',
       platform: 'win32',
@@ -855,7 +831,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(rPdf.status, 'file_opened');
     assert.equal(shellOpenPaths.length, 1);
 
-    // Tier 3: 本地 .html 支持 browser_html 模式直达外部浏览器
     const rHtml = await openLocalFileSafe(htmlFile, {
       mode: 'browser_html',
       platform: 'win32',
@@ -867,7 +842,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(shellExternalUrls.length, 1);
     assert.ok(shellExternalUrls[0].startsWith('file:///'));
 
-    // browser_html 支持校验后的 https URL，拒绝 javascript: 与非 HTML 本地文件
     const rWebOk = await openLocalFileSafe('https://example.com/report', {
       mode: 'browser_html',
       electronShell: fakeShell
@@ -878,7 +852,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal((await openLocalFileSafe(ps1File, { mode: 'browser_html', electronShell: fakeShell })).status, 'not_html_file');
     assert.equal((await openLocalFileSafe(exeFile, { mode: 'browser_html', electronShell: fakeShell })).status, 'executable_blocked');
 
-    // 符号链接双路径最严格层级校验（模拟 readme.txt -> evil.ps1 与 doc.pdf -> payload.exe 与 local.html -> evil.exe）
     const fakeSymlinkFs = {
       lstatSync: () => ({ isSymbolicLink: () => false }),
       statSync: () => ({ isDirectory: () => false, mode: 0o644 }),
@@ -912,7 +885,6 @@ test('7. 三级安全打开策略：可执行禁默认打开、脚本强制纯�
     assert.equal(rLinkToUnc.ok, false);
     assert.equal(rLinkToUnc.status, 'unc_blocked');
 
-    // UNC 路径在 statSync 之前直接阻断（零 SMB/NTLM 网络触发）
     let statCalledForUnc = false;
     const guardFs = {
       statSync: () => { statCalledForUnc = true; throw new Error('must not call statSync on UNC'); }
@@ -939,7 +911,7 @@ test('8. probeLocalHtmlRisk 快速头部采样拦截超大与压缩单行 HTML�
     const minifiedHtml = path.join(tmpDir, 'minified.htm');
     const mdFile = path.join(tmpDir, 'notes.md');
     fs.writeFileSync(smallHtml, '<!doctype html>\n<html><body><p>hello</p></body></html>\n', 'utf8');
-    fs.writeFileSync(largeHtml, '<div>line</div>\n'.repeat(40000), 'utf8'); // ~640 KB
+    fs.writeFileSync(largeHtml, '<div>line</div>\n'.repeat(40000), 'utf8');
     fs.writeFileSync(minifiedHtml, '<!doctype html><html><body>' + 'a'.repeat(30 * 1024) + '</body></html>', 'utf8');
     fs.writeFileSync(mdFile, '# Title\n', 'utf8');
 
@@ -975,13 +947,11 @@ test('8. probeLocalHtmlRisk 快速头部采样拦截超大与压缩单行 HTML�
 });
 
 test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览器外跳修复、HTML 防卡死横幅与 i18n-runtime 高亮容器豁免', async () => {
-  // 1) 客户端策略分类一致性
   assert.equal(AGContextMenuHub.classifyLocalFilePathClient('C:\\a\\tool.exe').tier, 'blocked_binary');
   assert.equal(AGContextMenuHub.classifyLocalFilePathClient('C:\\a\\run.ps1 .').tier, 'script_as_text');
   assert.equal(AGContextMenuHub.classifyLocalFilePathClient('C:\\a\\index.html').isHtml, true);
   assert.equal(AGContextMenuHub.classifyLocalFilePathClient('\\\\server\\share\\a.pdf').tier, 'unc_blocked');
 
-  // 2) 构建轻量测试 DOM，覆盖右键菜单分级、预览顶栏快捷按钮、外跳按钮修复、大 HTML 防卡死拦截
   const docListeners = new Map();
   function makeEl(tag, initialAttrs = {}) {
     const attrs = { ...initialAttrs };
@@ -1081,7 +1051,6 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
   };
   const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
 
-  // 对话区含 exe、ps1、html 三类链接 + 预览顶栏 + 侧栏网页预览按钮
   const conv = makeEl('div', { 'data-testid': 'agent-response' });
   const exeLink = makeEl('a', { href: 'file:///C:/tmp/app.exe' });
   const ps1Link = makeEl('a', { href: 'file:///C:/tmp/run.ps1' });
@@ -1124,7 +1093,6 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
   try {
     hub.start();
 
-    // A) 文件预览顶栏应为 .ps1 注入「以纯文本打开」「选择打开方式」「在资源管理器中显示」
     const fpBar = previewHdr.querySelector('[data-testid="ag-file-preview-actions"]');
     assert.ok(fpBar, '预览顶栏应注入快捷操作条');
     const fpPrimary = fpBar.querySelector('[data-testid="ag-fp-open-default"]');
@@ -1141,7 +1109,6 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
     assert.ok(posixBtn);
     assert.equal(AGContextMenuHub.extractPreviewHeaderTarget(previewHdr).rawUri, '/workspace/test.js');
 
-    // B) 对话链接右键：exe 禁默认打开但保留「选择打开方式」
     for (const fn of (docListeners.get('contextmenu') || [])) {
       fn({ target: exeLink, clientX: 50, clientY: 60, preventDefault() {}, stopPropagation() {} });
     }
@@ -1150,7 +1117,6 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
     assert.ok(exeMenu.querySelector('[data-testid="ag-cm-open-with"]'), 'exe 右键应保留选择打开方式');
     hub.closeMenu();
 
-    // C) 侧栏网页预览「Open in External Browser」按钮外跳修复
     const unrelated = makeEl('button', { 'aria-label': 'Open in External Browser', 'data-url': 'https://example.org/outside' });
     body.appendChild(unrelated);
     assert.equal(unrelated.click(), false);
@@ -1161,24 +1127,20 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
     extBtn.click();
     assert.deepEqual(openCalls[1], { uri: 'https://docs.example.com/guide', mode: 'browser_html' });
 
-    // D) 大体积本地 HTML 点击被拦截并弹出提示条，不直接触发宿主脆弱内置预览
     hugeHtmlLink.click();
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(hugeNativeOpens, 0, '大体积 HTML 须先拦截防止宿主卡死');
     const guardSr = hub.getHtmlGuardHost()?.shadowRoot;
     assert.ok(guardSr?.querySelector('[data-testid="ag-html-guard-banner"]'));
-    // 点击「外部浏览器打开」
     guardSr.querySelector('[data-testid="ag-html-guard-open-browser"]').click();
     await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual(openCalls[2], { uri: 'file:///C:/tmp/huge.html', mode: 'browser_html' });
 
-    // 再次点击大 HTML -> 选择「仍用内置预览」放行一次
     hugeHtmlLink.click();
     await new Promise((r) => setTimeout(r, 15));
     hub.getHtmlGuardHost().shadowRoot.querySelector('[data-testid="ag-html-guard-still-preview"]').click();
     assert.equal(hugeNativeOpens, 1, '用户明确选择仍用内置预览后应放行一次');
 
-    // 小体积 HTML 探针通过后无缝自动放行
     smallHtmlLink.click();
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(smallNativeOpens, 1, '小体积普通 HTML 应无缝放行');
@@ -1187,13 +1149,11 @@ test('9. 渲染层分级右键菜单、文件预览顶栏注入、外部浏览�
   }
   assert.equal(previewHdr.querySelector('[data-testid="ag-file-preview-actions"]'), null, 'dispose 后须清理预览顶栏注入节点');
 
-  // 3) 校验 i18n-runtime.js 已豁免常见 HTML/代码高亮预览容器
   const i18nRuntimeSrc = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
   for (const cls of ['syntax-highlighter', 'file-preview-code', 'cm-editor', 'language-html']) {
     assert.ok(i18nRuntimeSrc.includes(cls), `i18n-runtime.js 须豁免 HTML 预览高亮容器 ${cls}`);
   }
 
-  // 4) 校验 localHtmlGuardEnabled 设置持久化
   const { getPluginSettings, savePluginSettings } = require('../lib/meter-collector');
   const tmpCfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-html-guard-pref-'));
   try {
@@ -1224,7 +1184,6 @@ test('10. 三端桥接契约核验：IPC/Preload/Live-HTTP/IDE-Bridge 全对齐�
   const rendererMainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.equal(rendererMainSrc.includes('callLiveHttpRoute'), false, '渲染层严禁使用 callLiveHttpRoute');
 
-  // 预览顶栏对 .exe 不注入默认打开、对 .html 注入外部浏览器打开、对 UNC 不注入任何打开按钮
   const makeSimpleEl = (tag, attrs = {}) => {
     const a = { ...attrs };
     const ch = [];
@@ -1283,7 +1242,6 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
   const { isUncPath, openLocalFileSafe, probeLocalHtmlRisk } = require('../lib/meter-file-reveal');
   const { createLiveRequestHandler } = require('../lib/live-host');
 
-  // 1) UNC 变形与设备命名空间在 statSync 之前一律拦截
   const uncVariants = [
     'file://///evil-host/share/doc.pdf',
     'file:///%5c%5cevil-host%5cshare%5cdoc.pdf',
@@ -1309,7 +1267,6 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
   }
   assert.equal(statTouched, false, '所有 UNC 变形必须在文件系统调用前阻断');
 
-  // 2) 本地软链指向 UNC 目标：通过 lstatSync+readlinkSync 在 statSync 之前阻断，零 NTLM 探测
   let statCalledOnUncLink = false;
   const uncSymlinkFs = {
     lstatSync: () => ({ isSymbolicLink: () => true }),
@@ -1322,8 +1279,6 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
   assert.equal(rLinkProbe.reason, 'unc_path_blocked');
   assert.equal(statCalledOnUncLink, false, '指向 UNC 的软链必须在 statSync 触发 SMB 之前拦截');
 
-  // 3) Windows OpenAs_RunDLL 对含空格+中文路径必须传 windowsVerbatimArguments:true（防 libuv 加双引号导致 OpenAs_RunDLL 失败）
-  //    并校验扩展危险后缀（.msixbundle / .appx / .workflow / .vb）
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pr1-hardened-'));
   try {
     const spacedDir = path.join(tmpDir, 'My Folder 中文');
@@ -1352,7 +1307,6 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
     const rVb = await openLocalFileSafe(vbScript, { mode: 'default', platform: 'win32', spawnProcess: fakeSpawn });
     assert.equal(rVb.status, 'opened_as_text');
 
-    // 4) 预览顶栏前置 <button title="Close"> 不干扰后续真实文件路径节点识别，且复用顶栏更新属性后点击打开最新文件
     const makeEl = (tag, attrs = {}) => {
       const a = { ...attrs };
       const ch = [];
@@ -1441,13 +1395,11 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
     hub.start();
     const defBtn = hdr.querySelector('[data-testid="ag-fp-open-default"]');
     assert.ok(defBtn);
-    // 模拟宿主 React 原地更新属性切换文件（在防抖未完成前点击按钮仍必须解析最新路径）
     pathSpan.setAttribute('title', vbScript);
     defBtn.click();
     assert.equal(openLog[0]?.uri, vbScript, '点击预览顶栏按钮须实时读取最新文件路径，不得误开旧文件');
     hub.dispose();
 
-    // 4b) HTML 防卡死横幅 Escape 关闭 + Ctrl+Click 不拦截
     const convDiv = makeEl('div', { 'data-testid': 'agent-response' });
     const htmlA = makeEl('a', { href: `file:///${bigHtml.replace(/\\/g, '/')}` });
     convDiv.appendChild(htmlA);
@@ -1463,14 +1415,12 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
       }
     });
     hubGuard.start();
-    // Ctrl+Click 不触发 HTML guard 拦截
     let ctrlPrevented = false;
     for (const fn of (docLs.get('click') || [])) {
       fn({ target: htmlA, button: 0, ctrlKey: true, preventDefault() { ctrlPrevented = true; }, stopPropagation() {} });
     }
     assert.equal(ctrlPrevented, false, 'Ctrl+Click 修饰键点击不得被 HTML 防卡死保险丝拦截');
     assert.equal(probeCalls, 0);
-    // 普通点击触发横幅，按 Escape 自动关闭
     for (const fn of (docLs.get('click') || [])) {
       fn({ target: htmlA, button: 0, preventDefault() {}, stopPropagation() {} });
     }
@@ -1482,7 +1432,6 @@ test('11. 安全加固与 Live HTTP 回环实测：UNC 变形/软链前置拦截
     assert.equal(hubGuard.getHtmlGuardHost(), null, '按 Escape 须关闭 HTML 防卡死横幅');
     hubGuard.dispose();
 
-    // 5) 真实 Live HTTP 本地回环往返校验 /probe-local-html 与 /open-local-file（含 Origin/Token 403 鉴权校验）
     const secret = 'test-live-secret-pr1';
     const allowedOrigin = 'http://127.0.0.1:1';
     const handler = createLiveRequestHandler({
@@ -1551,7 +1500,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
     probeLocalHtmlRisk
   } = require('../lib/meter-file-reveal');
 
-  // 1) 父目录软链/联接指向 UNC 时，必须自顶向下逐段拦截，绝不可对子文件触发 lstatSync / statSync / realpathSync
   const touchedPaths = [];
   const parentUncFs = {
     lstatSync(p) {
@@ -1598,7 +1546,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
   assert.equal(rParentReveal.ok, false);
   assert.equal(rParentReveal.status, 'unc_blocked');
 
-  // 本地 Windows 联接返回 \\?\C:\real_dir 时必须正常放行，不误杀本地目录联接
   const localJunctionFs = {
     lstatSync(p) {
       if (p === 'C:\\work\\local_junc') return { isSymbolicLink: () => true };
@@ -1622,7 +1569,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
   assert.equal(rLocalJunc.status, 'file_opened');
   assert.equal(localJuncSpawns.length, 1);
 
-  // 2) revealLocalFileInManager 阻断直接 UNC / file:// UNC / file:\\ UNC，零 statSync 与零 spawn
   let revealStatHit = false;
   let revealSpawnHit = false;
   const revealGuardFs = {
@@ -1640,7 +1586,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
   assert.equal(revealStatHit, false, 'reveal 阻断 UNC 时不得触发 statSync');
   assert.equal(revealSpawnHit, false, 'reveal 阻断 UNC 时不得启动 explorer');
 
-  // 3) 补全 Windows / macOS 高危后缀分类，前后端保持严格一致
   const fakeNormalFs = {
     lstatSync: () => ({ isSymbolicLink: () => false }),
     statSync: () => ({ isDirectory: () => false, mode: 0o644 }),
@@ -1657,7 +1602,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
     assert.equal(AGContextMenuHub.classifyLocalFilePathClient(full).tier, 'script_as_text', `前端应纯文本降级 ${scriptFile}`);
   }
 
-  // 4) 非字符串 / null-prototype 输入及非法 mode 绝不抛 TypeError
   const nullProto = Object.create(null);
   assert.equal(isUncPath(nullProto), false);
   assert.equal(parseLocalFileTarget(nullProto).ok, false);
@@ -1668,7 +1612,6 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
   assert.equal(typeof AGContextMenuHub.getMenuCopy('toString'), 'object');
   assert.equal(AGContextMenuHub.getMenuCopy('toString').copyFilePath, AGContextMenuHub.CONTEXT_MENU_I18N.en.copyFilePath);
 
-  // 5) 异步 HTML 探针竞态隔离：先点慢 huge.html，再点快 small.html，过期的 huge.html 探针不得反客为主弹出横幅
   const docListeners = new Map();
   const makeEl = (tag, initialAttrs = {}) => {
     const attrs = { ...initialAttrs };
@@ -1776,12 +1719,10 @@ test('12. 深度安全与竞态加固：父目录 UNC 软链零 SMB 拦截、rev
 test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、文件/产物列表及插件视图右键扩展、启停门禁协同与 i18n-runtime 字节一致', async () => {
   const { createPluginToggleGate } = require('../src/renderer/plugin-gate');
 
-  // 1) 校验 i18n/i18n-runtime.js === src/i18n/i18n-runtime.js 字节级一致
   const runtimeA = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'));
   const runtimeB = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'));
   assert.equal(Buffer.compare(runtimeA, runtimeB), 0, 'i18n/i18n-runtime.js 必须与 src/i18n/i18n-runtime.js 字节完全一致');
 
-  // 2) 构建支持 #id / 属性子串 / composedPath / window 事件的测试 DOM
   const docListeners = new Map();
   const winListeners = new Map();
   const makeEl = (tag, initialAttrs = {}) => {
@@ -1887,7 +1828,6 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
     dispatchEvent(ev) { for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev); }
   };
 
-  // A) 扩展右键作用域：file-tree / file-list / artifact / #ag-context-insights-page / #fsp-root
   const fileTree = makeEl('div', { 'data-testid': 'workspace-file-tree' });
   const treeLink = makeEl('a', { href: 'file:///C:/repo/src/app.js' });
   const treePlain = makeEl('span'); treePlain.textContent = 'C:\\repo\\src\\plain.js';
@@ -1946,14 +1886,12 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(insightsLink)?.rawUri, 'file:///C:/repo/stats.json');
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(fspLink)?.rawUri, 'file:///C:/repo/transcript.md');
 
-  // 非法/受保护目标在扩展作用域内一律放行原生右键
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(treePlain), null, '文件树纯文本不得拦截');
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(treeWeb), null, '普通网页链接不得拦截');
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(treeImg), null, '图片元素不得拦截');
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(treeCodeLink), null, '围栏代码块 <pre> 内链接不得拦截');
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(insightsWeb), null, '插件视图内普通网页链接不得拦截');
 
-  // B) #350 宿主主题令牌、syncThemeTarget、ag-host-theme-palette-change、markPluginOwnedNode 与 plugin-gate 协同
   const syncedNodes = [];
   const markedNodes = [];
   let activeTone = 'dark';
@@ -2000,7 +1938,6 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
     hub = createHub();
     hub.start();
 
-    // 验证 .ag-fp-actions 注入与 i18n-skip 标记 + 宿主主题令牌 CSS
     const fpBar = previewHdr.querySelector('[data-testid="ag-file-preview-actions"]');
     assert.ok(fpBar);
     assert.equal(fpBar.getAttribute('data-ag-plugin-i18n'), 'true');
@@ -2011,7 +1948,6 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
     assert.ok(fpStyle.textContent.includes('var(--ag-host-accent,'));
     assert.ok(fpStyle.textContent.includes('[data-panel-tone="light"]'));
 
-    // Shadow DOM (#fsp-root) 经 composedPath() 打开文件右键菜单，验证菜单 CSS 令牌与标记
     for (const [scope, attr] of [[fspRoot, 'data-fsp-pv-path'], [insightsPage, 'data-ag-file-path']]) {
       const localBtn = makeEl('button', { [attr]: '/workspace/page.html' });
       scope.appendChild(localBtn);
@@ -2054,20 +1990,17 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
       assert.ok(menuStyle.includes(token), `右键菜单与 HTML 守卫样式须消费 ${token}`);
     }
 
-    // 触发 ag-host-theme-palette-change -> menuHost 与 .ag-fp-actions 实时切换至 light tone
     activeTone = 'light';
     win.dispatchEvent({ type: 'ag-host-theme-palette-change' });
     assert.equal(menuHost.getAttribute('data-panel-tone'), 'light');
     assert.equal(fpBar.getAttribute('data-panel-tone'), 'light');
 
-    // 关闭 fileLinkContextMenuEnabled -> 关闭已打开文件菜单并卸载 .ag-fp-actions；重新开启 -> 恢复注入
     hub.setConfig({ fileLinkContextMenuEnabled: false });
     assert.equal(hub.isMenuOpen(), false, '关闭 fileLinkContextMenuEnabled 须关闭已打开的文件右键菜单');
     assert.equal(previewHdr.querySelector('[data-testid="ag-file-preview-actions"]'), null, '关闭 fileLinkContextMenuEnabled 须移除预览顶栏按钮');
     hub.setConfig({ fileLinkContextMenuEnabled: true });
     assert.ok(previewHdr.querySelector('[data-testid="ag-file-preview-actions"]'), '重新开启 fileLinkContextMenuEnabled 须恢复预览顶栏按钮');
 
-    // 触发大 HTML 探针展示横幅，再经 plugin-gate suspendAll -> 清理横幅、.ag-fp-actions 与 theme 监听
     for (const fn of (docListeners.get('click') || [])) {
       fn({ target: hugeHtml, button: 0, preventDefault() {}, stopPropagation() {} });
     }
@@ -2076,13 +2009,11 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
     assert.ok(hub.getHtmlGuardHost(), 'HTML 防卡死横幅须已弹出');
     assert.equal(hub.getHtmlGuardHost().getAttribute('data-panel-tone'), 'light');
 
-    // 再发一个在途探针，随后立即 suspendAll
     for (const fn of (docListeners.get('click') || [])) {
       fn({ target: hugeHtml, button: 0, preventDefault() {}, stopPropagation() {} });
     }
     const staleResolve = resolvePendingProbe;
 
-    // 标记当前 hub 已挂载并执行 plugin-gate suspendAll
     const gate2 = createPluginToggleGate({ initialEnabled: true });
     gate2.register('context-menu-hub', {
       order: 30,
@@ -2096,12 +2027,10 @@ test('13. 现有系统集成：#350 宿主主题色板继承与事件清理、�
     assert.equal((winListeners.get('ag-host-theme-palette-change') || []).length, 0, 'dispose 后须清理 ag-host-theme-palette-change 监听');
     assert.equal((winListeners.get('ag-host-theme-config-updated') || []).length, 0, 'dispose 后须清理 ag-host-theme-config-updated 监听');
 
-    // suspend 期间滞后返回的探针不得弹出横幅
     staleResolve({ ok: true, isHtml: true, risky: true, sizeBytes: 900 * 1024, maxLineBytes: 50000 });
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(doc.getElementById('ag-html-guard-banner-host'), null);
 
-    // resumeAll 恢复挂载
     gate2.resumeAll('test-resume');
     assert.ok(previewHdr.querySelector('[data-testid="ag-file-preview-actions"]'), 'resumeAll 后须恢复 .ag-fp-actions');
     gate2.suspendAll('cleanup');
@@ -2264,12 +2193,10 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
   const compactPane = require('../src/renderer/compact-right-pane');
   const core = require('../lib/meter-core');
 
-  // 0) i18n-runtime 双份字节级一致校验
   const rtA = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'));
   const rtB = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'));
   assert.equal(Buffer.compare(rtA, rtB), 0, 'i18n/i18n-runtime.js 与 src/i18n/i18n-runtime.js 必须保持字节完全一致');
 
-  // 1) openContextInventoryItemById: 普通规则文档打开 + openLocalFileSafe 分级策略透传 + 伪造 ID 拒绝 + 零原始磁盘路径泄露
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pr1-r4-ctx-'));
   try {
     const geminiRoot = path.join(tmpRoot, '.gemini');
@@ -2309,7 +2236,6 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
     assert.equal(openedPaths.length, 1);
     assert.equal(JSON.stringify(resMd).includes(tmpRoot), false, 'openContextInventoryItemById 绝不可向渲染层暴露真实磁盘绝对路径');
 
-    // 验证当 openLocalFileSafe 返回 Tier 2 opened_as_text 时，openContextInventoryItemById 透传 openedAsText 并剥离全部原始路径
     const resAsText = await collector.openContextInventoryItemById(mdItem.itemId, {
       openLocalFileSafe: async (realPath, opts) => ({
         ok: true,
@@ -2331,7 +2257,6 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
     assert.equal(resBad.errorCode, 'unknown_item_id');
     assert.equal(resBad.status, 'unknown_item_id');
 
-    // 安全路径防泄露回归：spawn 异常消息含绝对路径 / openLocalFileSafe 抛错含绝对路径，绝不得向渲染层回传任何磁盘路径
     const resSpawnErr = await collector.openContextInventoryItemById(mdItem.itemId, {
       platform: 'win32',
       spawnProcess: () => { throw new Error(`EACCES: permission denied ${mdFile}`); }
@@ -2350,7 +2275,6 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
     assert.equal(resThrown.errorCode, 'open_failed');
     assert.equal(String(resThrown.reason || '').includes(tmpRoot), false, 'openLocalFileSafe 异常不得泄露原始磁盘路径');
 
-    // 2) 三端桥接能力与路由对齐 (meter-main / modular-installer / live-host / ide-bridge / host-transport / main.js)
     const ipcHandlers = new Map();
     meterMain.registerMeterIpcHandlers({ handle(ch, fn) { ipcHandlers.set(ch, fn); } });
     const openCtxIpc = ipcHandlers.get('context-meter:open-context-item');
@@ -2410,7 +2334,6 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
     assert.ok(mainSrc.includes('async function openContextInventoryItemFromBackend'), 'main.js 必须实现 openContextInventoryItemFromBackend');
 
-    // 3) Compact Right Pane Context File Viewer: ag-compact-file-viewer-open & openCurrent() 反馈与零 innerHTML 隔离
     let openCalls = [];
     let ideJumpCalls = 0;
     const fvCtrl = compactPane.createContextFileViewerController({
@@ -2471,11 +2394,9 @@ test('15. 全插件 6 处本地文件入口功能一致性：openContextInventor
     await fvCtrl.openCurrent();
     assert.equal(fvCtrl.getState().openStatus, 'file_not_found');
 
-    // 4) Audit Widgets File Radar: data-ag-file-path 属性写入且保留左键展开
     const auditSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'audit-widgets.js'), 'utf8');
     assert.ok(auditSrc.includes("row.setAttribute('data-ag-file-path', f.path.trim())"), 'audit-widgets File Radar 行须写入 data-ag-file-path');
 
-    // 5) Full Session Panel + Context Menu Hub Shadow DOM composedPath 穿透真实 Chromium 验证
     const browser = [
       process.env.AG_CM_TEST_BROWSER, process.env.AG_TEST_BROWSER_PATH,
       'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -2974,13 +2895,11 @@ test('context-menu-hub defers preview header sync while document.hidden === true
   assert.equal(visListeners.length, 1);
   const callsAfterStart = queryCalls;
 
-  // Mutate while hidden: MUST NOT schedule sync timer or scan DOM
   fakeDoc.hidden = true;
   observerCb([{ target: { nodeType: 1, closest: () => null } }]);
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(queryCalls, callsAfterStart, 'hidden document must defer preview header DOM sync');
 
-  // Restore visibility: visibilitychange MUST flush deferred sync once
   fakeDoc.hidden = false;
   for (const fn of [...visListeners]) fn();
   await new Promise((r) => setTimeout(r, 200));

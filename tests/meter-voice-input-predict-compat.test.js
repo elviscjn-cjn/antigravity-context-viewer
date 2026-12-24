@@ -110,7 +110,6 @@ async function runScenario(scenario) {
     if (scenario === 'keyboard') mic.click();
     const before = calls;
     editor.innerHTML = '<p><span>他</span></p>';
-    // Native MutationObserver delivery only. No timers or animation frames.
     await Promise.resolve();
     check(hidden(), '语音首字出现后仍有预测重影');
     const node = editor.querySelector('span').firstChild;

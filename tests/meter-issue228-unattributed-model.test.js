@@ -13,7 +13,6 @@ function loadI18nCatalog() {
   const sandbox = { window: {}, globalThis: {}, console };
   vm.createContext(sandbox);
   vm.runInContext(i18nSrc, sandbox);
-  // Load 17 external locale JSONs via globalThis registration or direct read
   const locales = {};
   for (const f of fs.readdirSync(LOCALES_DIR)) {
     if (!f.endsWith('.json')) continue;
@@ -107,7 +106,6 @@ test('Issue 228: unknown raw placeholder IDs are listed individually while keepi
   const core = require('../lib/meter-core');
   const collector = require('../lib/meter-collector');
 
-  // 1) resolveModelUsageBucket splits raw placeholder IDs out of __unattributed__ without guessing
   const bRaw1 = core.resolveModelUsageBucket({ model: 'MODEL_PLACEHOLDER_M999' });
   assert.equal(bRaw1.isAttributed, true);
   assert.equal(bRaw1.isUnknownRawId, true);
@@ -126,7 +124,6 @@ test('Issue 228: unknown raw placeholder IDs are listed individually while keepi
   assert.equal(bTrulyMissing.modelKey, core.UNATTRIBUTED_MODEL_KEY);
   assert.equal(bTrulyMissing.rawPlaceholderId, undefined);
 
-  // 2) summarizeModelUsageWindow keeps distinct raw IDs separate under both groupBy='model' and 'variant'
   const dailyModelMap = {
     '2026-12-08': {
       'gemini-4-neon:high': { total: 10000, input: 7000, output: 1000, cache: 2000, steps: 2 },
@@ -173,13 +170,12 @@ test('Issue 228: unknown raw placeholder IDs are listed individually while keepi
     assert.ok(sumEn.legend.some(x => x.label === 'Unknown model (MODEL_PLACEHOLDER_M999)'));
   }
 
-  // 3) buildDailyModelBreakdown total, daily, and per-source (all/desktop/cli) invariance with reconciliation remainder
   const finalCallsEntries = [
     ['k1', { source: 'desktop', model: 'MODEL_PLACEHOLDER_M999', inputTokens: 3000, cacheTokens: 1000, outputTokens: 500, totalTokens: 4500 }],
     ['k2', { source: 'desktop', model: '', inputTokens: 1000, cacheTokens: 0, outputTokens: 500, totalTokens: 1500 }],
     ['k3', { source: 'cli', model: 'MODEL_PLACEHOLDER_M777', inputTokens: 2000, cacheTokens: 500, outputTokens: 500, totalTokens: 3000 }]
   ];
-  const mergedDesktop = { '2026-12-08': { total: 7000, input: 4500, cache: 1000, output: 1500, steps: 3 } }; // 1000 remainder -> __unattributed__
+  const mergedDesktop = { '2026-12-08': { total: 7000, input: 4500, cache: 1000, output: 1500, steps: 3 } };
   const mergedCli = { '2026-12-08': { total: 3000, input: 2000, cache: 500, output: 500, steps: 1 } };
   const breakdown = collector.buildDailyModelBreakdown({
     recentRequests: [],

@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3A: 全景脉冲趋势增强 · 全会话压缩带 / 耗时叠加 / 事件标旗 / Hover Scrub 与三行摘要
-// =========================================================================
-
 const TREND_PULSE_MAX_SAFE_TOKENS = 1e12;
 const TREND_SPARKLINE_LRU_CAPACITY = 32;
 
@@ -50,9 +46,6 @@ function sanitizeTrendNonNeg(val) {
   return Math.min(TREND_PULSE_MAX_SAFE_TOKENS, n);
 }
 
-/**
- * 计算趋势点集与画布几何的紧凑签名，用于轮询期间跳过无变化重绘。
- */
 function buildTrendPointsSignature(pts, layoutMeta = {}, flags = {}) {
   const list = Array.isArray(pts) ? pts : [];
   const w = Math.round(sanitizeTrendFinite(layoutMeta?.width, 0));
@@ -76,12 +69,6 @@ function buildTrendPointsSignature(pts, layoutMeta = {}, flags = {}) {
   return parts.join('|');
 }
 
-/**
- * 自适应纵轴极值保护：
- * - 全 0 点集：保护 yMax = 1，span = 1，零 NaN/Infinity；
- * - 单点或平直常量点集：保留非零安全刻度，零除零异常；
- * - 10M+ 超大上下文：按实际极值等比映射，零坐标溢出。
- */
 function computeAdaptiveTrendYBounds(values, options = {}) {
   const list = Array.isArray(values) ? values : [];
   let rawMax = 0;
@@ -118,10 +105,6 @@ function computeAdaptiveTrendYBounds(values, options = {}) {
   };
 }
 
-/**
- * 将趋势点集投影为安全有限的 SVG 坐标与火花线路径（全 0 / 单点 / 10M+ 零 NaN/Infinity），
- * 并通过容量 32 的有界 LRU 缓存冻结坐标与路径字符串，跳过悬停擦洗或无变轮询重复计算。
- */
 function projectTrendSparklinePoints(pts, layoutMeta = {}) {
   const list = Array.isArray(pts) ? pts : [];
   const width = Math.max(40, sanitizeTrendFinite(layoutMeta?.width, 320));
@@ -225,9 +208,6 @@ function projectTrendSparklinePoints(pts, layoutMeta = {}) {
   return result;
 }
 
-/**
- * 轻量趋势火花线渲染器（带点集签名比对与自适应纵轴极值保护）。
- */
 function renderTrendSparkline(svg, pts, layoutMeta = {}) {
   const projected = projectTrendSparklinePoints(pts, layoutMeta);
   if (!svg) return { skipped: true, signature: projected.signature, projected };
@@ -288,9 +268,6 @@ function renderTrendSparkline(svg, pts, layoutMeta = {}) {
   return { skipped: false, signature: projected.signature, projected };
 }
 
-/**
- * 在步骤快览条中匹配并渲染当前悬停或选中点的三行语义摘要。
- */
 function resolveTrendStepQuickSummary(pt, timelineSrc) {
   if (!pt) return null;
   const trace = timelineSrc?.executionTrace || null;
@@ -335,9 +312,6 @@ function resolveTrendStepQuickSummary(pt, timelineSrc) {
   };
 }
 
-/**
- * 渲染趋势图下方 3 行一步语义快览条，点击可平滑定位上下文解剖台。
- */
 function renderTrendStepQuickbar(pt, timelineSrc) {
   const bar = el('ctx-trend-step-quickbar');
   if (!bar) return;
@@ -384,9 +358,6 @@ function renderTrendStepQuickbar(pt, timelineSrc) {
   bar.setAttribute('data-step-index', quick.stepIndex != null ? String(quick.stepIndex) : '');
 }
 
-/**
- * 悬停趋势节点时的实时 Scrub：联动检查文本、快览条及预览窗高亮，不改动持久化固定步骤。
- */
 function handleTrendPointHover(pt, timelineSrc) {
   if (!pt) return;
   const inspectEl = el('ctx-trend-inspect');
@@ -403,9 +374,6 @@ function handleTrendPointHover(pt, timelineSrc) {
   renderTrendStepQuickbar(pt, timelineSrc);
 }
 
-/**
- * 在趋势图基础 SVG 之上叠加全会话压缩态标识、右轴耗时折线、事件标旗交互与 3 行步骤快览。
- */
 function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
   const compressBtn = el('btn-trend-compress-all');
   if (compressBtn) {
@@ -452,7 +420,6 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
   }
   const mountedOverlays = [];
 
-  // 若开启耗时叠加，在同一画布右轴绘制步骤耗时折线与峰值标注
   if (state.trendLatencyOverlay) {
     const durValues = pts.map(p => {
       const n = Number(p?.durationSec);
@@ -528,7 +495,6 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
   }
   svg.__agTrendPulseOverlays = mountedOverlays;
 
-  // 在事件标记点或压缩标记点旁补充可点击提示，点击联动跳转上下文异动日志
   const existingEvNodes = svg.querySelectorAll ? Array.from(svg.querySelectorAll('[data-event-type]')) : [];
   for (const evDot of existingEvNodes) {
     if (evDot._trendEventBound) continue;
@@ -538,7 +504,6 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
     });
   }
 
-  // 全会话压缩带模式下保留左右全跨度标记徽标
   if (state.trendCompressAll && series?.totalPoints > pts.length) {
     const truncEl = el('ctx-trend-trunc-note');
     if (truncEl) {
@@ -548,9 +513,6 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
   }
 }
 
-/**
- * 绑定全景脉冲趋势卡片交互控件。
- */
 function initTrendPulseControls() {
   const compressBtn = el('btn-trend-compress-all');
   if (compressBtn && !compressBtn._trendPulseBound) {

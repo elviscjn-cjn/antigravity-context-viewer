@@ -145,9 +145,6 @@ function createMiniDom() {
   return doc;
 }
 
-// =========================================================================
-// 1. 预算引擎相同签名缓存命中与边界安全
-// =========================================================================
 test('context-budget-engine: 预算分桶相同签名 O(1) 缓存命中，输入变化立即失效重算', () => {
   budgetEngine.clearBudgetBucketCache();
 
@@ -190,7 +187,6 @@ test('context-budget-engine: 预算分桶相同签名 O(1) 缓存命中，输入
   assert.equal(first.buckets.length, 3);
   assert.equal(first.buckets[0].key, 'messages');
 
-  // 输入任意数值变化即触发新签名重算
   const changed = budgetEngine.computeBudgetBuckets({
     used: 240000,
     budget: 256000,
@@ -200,7 +196,6 @@ test('context-budget-engine: 预算分桶相同签名 O(1) 缓存命中，输入
   assert.equal(changed.level, 'critical');
   assert.equal(budgetEngine.getBudgetBucketCacheStats().misses, 2);
 
-  // 异常极值清洗：NaN / Infinity / 负值不产生 NaN
   const extreme = budgetEngine.computeBudgetBuckets({
     used: NaN,
     budget: Infinity,
@@ -209,7 +204,6 @@ test('context-budget-engine: 预算分桶相同签名 O(1) 缓存命中，输入
   assert.equal(Number.isFinite(extreme.usedPct), true);
   assert.equal(Number.isFinite(extreme.remainingPct), true);
 
-  // 高频能力汇总与统一预测同样支持签名缓存命中
   const prod = {
     productKey: 'product:google:gemini-4-neon',
     productLabel: 'Gemini 4 Neon',
@@ -228,9 +222,6 @@ test('context-budget-engine: 预算分桶相同签名 O(1) 缓存命中，输入
   assert.strictEqual(proj1, proj2, '相同统一预算预测参数应命中缓存');
 });
 
-// =========================================================================
-// 2. 上下文拆解条重复渲染零节点重建（保留悬停元素引用）与细粒度脏检查
-// =========================================================================
 test('ctx-breakdown: 重复渲染零节点重建、保留悬停元素引用，且细粒度跳过未变宽度与图例百分比写入', () => {
   ctxBreakdown.clearBreakdownCache();
 
@@ -266,13 +257,11 @@ test('ctx-breakdown: 重复渲染零节点重建、保留悬停元素引用，�
   assert.equal(barEl.children.length, 3);
   assert.equal(legendEl.children.length, 3);
 
-  // 记录用户当前悬停的分段节点引用与图例节点引用
   const hoveredSegRef = barEl.children[0];
   const hoveredToolRef = barEl.children[1];
   const legendRef0 = legendEl.children[0];
   hoveredSegRef._styleWrites.length = 0;
 
-  // 相同数据二次渲染：必须零重建、零宽度样式写入、零图例百分比写入，悬停引用不变
   const secondRun = ctxBreakdown.patchBreakdownBarAndLegend(barEl, legendEl, initialSegs, { budget: 300000 });
   assert.equal(secondRun.createdSegments, 0, '相同数据不应创建任何新分段节点');
   assert.equal(secondRun.reusedSegments, 3, '应 100% 复用既有分段节点');
@@ -284,7 +273,6 @@ test('ctx-breakdown: 重复渲染零节点重建、保留悬停元素引用，�
   assert.strictEqual(legendEl.children[0], legendRef0, '图例 DOM 引用必须完整保留');
   assert.equal(hoveredSegRef._styleWrites.length, 0, '未变化的悬停分段不应产生任何 style 写操作');
 
-  // 仅更新 messages 宽度与占比，tools / system 保持不变：零重建且仅脏项更新
   const partialSegs = [
     { key: 'messages', label: 'Messages', tokens: 180000, widthPct: 60, pct: 78.3, color: 'var(--ag-viz-user-mid, #59A167)' },
     { key: 'tools', label: 'Tools', tokens: 30000, widthPct: 10, pct: 15, color: 'var(--ag-viz-tool-defs-mid, #BA8A28)' },
@@ -303,9 +291,6 @@ test('ctx-breakdown: 重复渲染零节点重建、保留悬停元素引用，�
   assert.equal(hoveredToolRef._styleWrites.length, 0, '未变分段零样式写入');
 });
 
-// =========================================================================
-// 3. 趋势折线：全 0 / 单点 / 10M 超大值零 NaN/Infinity 与点集签名跳过
-// =========================================================================
 test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Infinity，点集签名比对避免重复重绘', () => {
   const doc = createMiniDom();
   const trendSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'trend-pulse.js'), 'utf8');
@@ -352,7 +337,6 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
 
   const layout = { width: 320, height: 96, padL: 8, padR: 8, padT: 8, padB: 8, plotW: 304, plotH: 80 };
 
-  // A. 全 0 点集
   const allZeroPts = [
     { index: 0, totalContextTokens: 0 },
     { index: 1, totalContextTokens: 0 },
@@ -363,7 +347,6 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
   assert.ok(zeroProj.bounds.span > 0);
   assertCoordsClean(zeroProj, '全 0 点集');
 
-  // B. 单点会话
   const singlePt = [{ index: 0, stepIndex: 1, totalContextTokens: 42000, durationSec: 2.5 }];
   const singleProj = tp.projectTrendSparklinePoints(singlePt, layout);
   assert.equal(singleProj.isSinglePoint, true);
@@ -371,7 +354,6 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
   assert.equal(singleProj.coords[0].x, 160, '单点会话水平坐标应安全居中');
   assertCoordsClean(singleProj, '单点会话');
 
-  // C. 10M 超大上下文 + 混入脏值 NaN / Infinity / 负数
   const hugePts = [
     { index: 0, totalContextTokens: 0, durationSec: 0 },
     { index: 1, totalContextTokens: 5_000_000, durationSec: 12.4 },
@@ -383,7 +365,6 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
   assert.equal(hugeProj.bounds.rawMax, 10_000_000);
   assertCoordsClean(hugeProj, '10M 超大上下文');
 
-  // D. 火花线签名比对跳过重复重绘
   const sparkSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const r1 = tp.renderTrendSparkline(sparkSvg, hugePts, layout);
   assert.equal(r1.skipped, false);
@@ -394,7 +375,6 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
   assert.equal(r2.skipped, true, '点集签名未变时应跳过 SVG 重绘');
   assert.strictEqual(sparkSvg.children[0], firstPathNode, '跳过重绘时原有 SVG 路径节点引用保留');
 
-  // E. renderTrendPulseExtras 在耗时叠加下的极值保护与签名去重
   const overlaySvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   tp.renderTrendPulseExtras({ totalPoints: 1 }, singlePt, overlaySvg, {}, { ...layout, slotW: 0, displayPt: singlePt[0] });
   const countAfterFirst = overlaySvg.children.length;
@@ -409,11 +389,7 @@ test('trend-pulse: 全 0 点集、单点会话与 10M 超大上下文零 NaN/Inf
   assert.equal(overlaySvg.children.length, countAfterFirst, '相同签名重复调用不得叠加泄漏节点');
 });
 
-// =========================================================================
-// 4. 跨会话洞察与配额看板 GPU 动效、按压回弹与 reduced-motion 降级
-// =========================================================================
 test('cross-session-insights & quota-board: GPU transform+opacity 过渡、:active 按压回弹与 prefers-reduced-motion 降级', () => {
-  // A. Cross-Session Insights
   const csiDoc = createMiniDom();
   const csiSec = csiDoc.createElement('section');
   csiSec.id = 'cross-session-insights-section';
@@ -491,15 +467,12 @@ test('cross-session-insights & quota-board: GPU transform+opacity 过渡、:acti
   const cardBefore = archiveList.children[0];
   assert.ok(cardBefore, '应渲染会话档案卡片');
   assert.equal(cardBefore.getAttribute('aria-expanded'), 'false');
-  // 相同数据二次渲染应跳过重建，保留卡片 DOM 引用
   csi.renderCrossSessionInsightsSection();
   assert.strictEqual(archiveList.children[0], cardBefore, '签名一致时应保留卡片 DOM 引用');
-  // 点击展开后同步 aria-expanded 与 is-expanded
   cardBefore.click();
   assert.equal(cardBefore.getAttribute('aria-expanded'), 'true');
   assert.equal(cardBefore.classList.contains('is-expanded'), true);
 
-  // B. Quota Board
   const qbDoc = createMiniDom();
   const boardEl = qbDoc.createElement('div');
   boardEl.setAttribute('data-surface-tone', 'dark');
@@ -568,11 +541,9 @@ test('cross-session-insights & quota-board: GPU transform+opacity 过渡、:acti
   ctrl.syncStatic(spec.items, { forceStatic: true });
   const row0 = boardEl.querySelector('.quota-row');
   assert.ok(row0);
-  // 重复静默同步：DOM 行引用与结构零重建
   ctrl.syncStatic(spec.items);
   assert.strictEqual(boardEl.querySelector('.quota-row'), row0, '配额行静默轮询应原地复用 DOM');
 
-  // 卡片展开与池切换 + reduced-motion 降级静默直切
   assert.equal(ctrl.setRowExpanded('gemini-7d', true), true);
   assert.equal(row0.classList.contains('is-expanded'), true);
   assert.equal(row0.getAttribute('aria-expanded'), 'true');
@@ -586,9 +557,6 @@ test('cross-session-insights & quota-board: GPU transform+opacity 过渡、:acti
   ctrl.destroy();
 });
 
-// =========================================================================
-// 5. 全局红线静态门禁（零亮紫硬编码 / font-weight < 600 / 零禁用词）
-// =========================================================================
 test('wave4b 门禁自检: 目标文件零亮紫色硬编码、零 font-weight >= 600、零禁用中文词', () => {
   const targets = [
     'src/renderer/context-budget-engine.js',

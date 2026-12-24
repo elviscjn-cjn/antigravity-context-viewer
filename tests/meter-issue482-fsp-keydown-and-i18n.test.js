@@ -361,7 +361,6 @@ test('Issue #482 (Bug 2): insights.unattributedAccount is localized across all 2
   const insightsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'insights-and-views.js'), 'utf8');
   assert.ok(!insightsSrc.includes("copy.unattributedAccount || '无法归属的历史'"), 'Must not fall back to hardcoded Simplified Chinese literal');
 
-  // Verify built-in 3 languages via real getInsightsCopy exported on window / IIFE probe
   const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8');
   const exposedSrc = insightsSrc.replace(
     'function getInsightsCopy(lang) {',
@@ -381,7 +380,6 @@ test('Issue #482 (Bug 2): insights.unattributedAccount is localized across all 2
   assert.equal(sandbox.__TEST_GET_INSIGHTS_COPY__('zh-TW').unattributedAccount, '無法歸屬的歷史');
   assert.equal(sandbox.__TEST_GET_INSIGHTS_COPY__('en').unattributedAccount, 'Unattributed history');
 
-  // Verify all 18 external locale JSON files have non-empty, non-Simplified-Chinese translations
   const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
   const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
   assert.equal(localeFiles.length, 18, 'Expected 18 external locale JSON files (21 total languages)');

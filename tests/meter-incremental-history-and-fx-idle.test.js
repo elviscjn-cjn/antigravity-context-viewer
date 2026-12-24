@@ -45,11 +45,9 @@ test('持久化 transcript 单文件增量缓存：Worker 重启后仅变动 1 �
     collector.resetTokenHistoryMemoryCacheForTest();
   });
 
-  // 首次冷扫描建立磁盘单文件增量缓存
   const first = await collector.collectTokenHistoryAsync({ agDir, force: true, hostFetcher: async () => null });
   assert.equal(first.summary.grandTotalTokens, 100 * 1000);
 
-  // 仅修改第 0 个会话，然后清空全部内存缓存模拟 Worker 重启
   const targetTr = path.join(brainDir, '44444444-4444-4444-8444-000000000000', '.system_generated', 'logs', 'transcript.jsonl');
   fs.appendFileSync(targetTr, JSON.stringify({
     type: 'MODEL_RESPONSE',
@@ -181,7 +179,6 @@ test('typing-prediction-fx: 稳态停帧后重复收到同坐标 selectionchange
   assert.equal(settled.activeRafCount, 0);
   const framesAtRest = instBefore.framesRendered || 0;
 
-  // 连续触发 10 次同坐标 syncTargets / 编辑器 focus 复检（光标与预测完全未变）
   for (let i = 0; i < 10; i++) {
     editorEl.dispatchEvent({ type: 'focus' });
     now += 32;

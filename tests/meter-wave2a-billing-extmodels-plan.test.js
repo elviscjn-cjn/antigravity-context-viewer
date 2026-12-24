@@ -1,13 +1,5 @@
 'use strict';
 
-/**
- * 战区 W2-A 专项回归测试：
- * 1. usage-billing-center.js：Canvas rAF 单帧合并、rect/样式缓存、GPU 浮标定位、Escape 焦点归还、空账单/极端金额防 NaN 与 reduced-motion 降级
- * 2. plan-page-redesign.js：3D 滚轮按需休眠 rAF、拖拽 rect 缓存与 GPU 触控圆点、价格胶囊测宽探针复用与缓存、Escape 焦点归还、自定义实付极值容错
- * 3. external-models-ui.js：DOM 脏检查跳过无变化重绘、LS 连通态与模型抽屉/思考强度/检测勾选原地增量更新不丢焦点、超长 URL/模型 ID 弹性省略与极值清洗
- * 4. 全局红线门禁：三份目标源码严禁出现禁用词
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -535,9 +527,6 @@ function createRichDom(options = {}) {
   };
 }
 
-// ============================================================================
-// 1. usage-billing-center.js：Canvas rAF 单帧合并、rect 缓存、GPU 浮标与极值防 NaN
-// ============================================================================
 test('1. usage-billing-center：高频 pointermove 缓存 rect 且 rAF 单帧合并重绘，折线浮标走 GPU translate3d', () => {
   const dom = createRichDom();
   const createBilling = createUsageBillingModule({
@@ -580,7 +569,6 @@ test('1. usage-billing-center：高频 pointermove 缓存 rect 且 rAF 单帧合
   stCanvas._rect = { left: 100, top: 50, right: 740, bottom: 210, width: 640, height: 160 };
   const initialPaintCount = stCanvas.pg.perf.paintCount;
 
-  // 在单帧内连续派发 6 次 pointermove 跨越不同柱子 -> rect 仅读 1 次，且 Canvas 重绘合并为 1 次 rAF
   for (let i = 0; i < 6; i++) {
     const b = stCanvas.pg.bars[i % stCanvas.pg.bars.length];
     const cx = 100 + (b.x + b.w / 2);
@@ -593,7 +581,6 @@ test('1. usage-billing-center：高频 pointermove 缓存 rect 且 rAF 单帧合
   assert.equal(stCanvas.pg.perf.paintCount, initialPaintCount + 1, '6 次高频移动应合并为单帧 1 次 Canvas 绘制');
   assert.equal(stCanvas._canvasResizeCount, 1, '宽高未变时严禁重复重置 canvas.width 重建 GPU 纹理');
 
-  // 折线图悬停浮标走 GPU transform: translate3d 定位，避免重复读 offsetWidth
   const lineCanvas = dom.rootShadow.querySelector('[data-lc-canvas="tools"]');
   assert.ok(lineCanvas, '应渲染工具活动折线图 Canvas');
   lineCanvas._rect = { left: 100, top: 50, right: 740, bottom: 226, width: 640, height: 176 };
@@ -605,7 +592,6 @@ test('1. usage-billing-center：高频 pointermove 缓存 rect 且 rAF 单帧合
   assert.match(tip.style.transform, /^translate3d\(\d+px,4px,0\)$/, '浮标定位必须使用 GPU translate3d');
   assert.equal(tip._offsetReads, 1, '连续悬停移动仅应测一次 tip.offsetWidth 并复用缓存');
 
-  // 聊天详情按 Escape 应原地收起并把焦点归还行按钮
   const chatBtn = dom.rootShadow.querySelector('.chat-row');
   assert.ok(chatBtn, '应渲染聊天排行行按钮');
   chatBtn.click();
@@ -674,7 +660,6 @@ test('2. usage-billing-center：空账单历史与极端金额/非法币种/NaN 
     inst.destroy();
   }
 
-  // 空账单与空账户列表容错
   const emptyApi = createBilling({
     t: (k) => k,
     locale: () => 'en',
@@ -690,9 +675,6 @@ test('2. usage-billing-center：空账单历史与极端金额/非法币种/NaN 
   emptyInst.destroy();
 });
 
-// ============================================================================
-// 2. plan-page-redesign.js：3D 滚轮按需休眠、拖拽 rect 缓存、价格胶囊测宽缓存与极值清洗
-// ============================================================================
 test('3. plan-page-redesign：3D 滚轮按需休眠 rAF、拖拽 rect 缓存与 GPU 触控点、Escape 焦点归还', () => {
   const dom = createRichDom();
   for (const id of [
@@ -725,10 +707,8 @@ test('3. plan-page-redesign：3D 滚轮按需休眠 rAF、拖拽 rect 缓存与 
 
   const wheel = ctrl.openWheel('country', trig);
   assert.ok(wheel);
-  // 刚打开静止态不应挂起无限空转 rAF
   assert.equal(dom.getPendingRafCount(), 0, '3D 滚轮静止打开后不得挂起 60fps 空转 rAF');
 
-  // 拖拽期间：pointerdown 缓存 1 次 rect，连续 8 次 pointermove 复用缓存 rect 且 rAF 单帧合并
   wheel.vpEl._rect = { left: 100, top: 80, right: 476, bottom: 376, width: 376, height: 296 };
   const beforeRenders = wheel._perf.frameRenders;
   wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 200, clientY: 220, pointerId: 3 });
@@ -741,7 +721,6 @@ test('3. plan-page-redesign：3D 滚轮按需休眠 rAF、拖拽 rect 缓存与 
   dom.flushRaf();
   assert.equal(wheel._perf.frameRenders, beforeRenders + 1, '8 次拖拽移动应合并为单帧 1 次 renderFrame');
 
-  // 松手触发惯性动画，运行至归位后 rAF 应自动休眠
   wheel.vpEl.dispatch('pointerup', { pointerId: 3 });
   let steps = 0;
   while (dom.getPendingRafCount() > 0 && steps < 180) {
@@ -750,7 +729,6 @@ test('3. plan-page-redesign：3D 滚轮按需休眠 rAF、拖拽 rect 缓存与 
   }
   assert.equal(dom.getPendingRafCount(), 0, '惯性回弹归位后 3D 滚轮必须自动休眠停止 rAF');
 
-  // 从滚轮内取消按钮按 Escape 应关闭弹层并把焦点归还给触发器
   wheel.cancelEl.focus();
   wheel.cancelEl.dispatch('keydown', { key: 'Escape' });
   assert.equal(ctrl.getActiveWheel(), null, '滚轮任意子元素按 Escape 必须关闭浮层');
@@ -768,14 +746,12 @@ test('4. plan-page-redesign：价格胶囊测宽探针复用与缓存、极值�
   dom.rootShadow.appendChild(badgeEl);
 
   const animator = redesign.createPriceCapsuleAnimator({ win: dom.win, doc: dom.doc });
-  // 首次测量
   animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '$', num: 19.99, cycle: '/月', cnyText: '· ≈ ¥134.3 CNY', cnyNum: 134.3,
     prefs: { priceAnim: 'slot', priceMs: 300, showDelta: true },
     lang: 'zh-CN'
   });
-  // 切换到 99.99 再切回 19.99 -> 命中宽度缓存，且仅挂载 1 个复用探针节点
   animator.apply({
     badgeEl, priceValEl, priceCnyEl, deltaEl,
     symbol: '$', num: 99.99, cycle: '/月', cnyText: '· ≈ ¥671.9 CNY', cnyNum: 671.9,
@@ -794,7 +770,6 @@ test('4. plan-page-redesign：价格胶囊测宽探针复用与缓存、极值�
   animator.reset();
   assert.equal(dom.body.children.length, 0, 'reset 后应清理复用探针');
 
-  // 极端实付金额清洗：0 / 逗号小数 / 超大数钳制 / 负数与非法字符拦截
   assert.equal(redesign.sanitizeMoneyAmount('0'), 0);
   assert.equal(redesign.sanitizeMoneyAmount('1,234.567'), 1234.57);
   assert.equal(redesign.sanitizeMoneyAmount('99999999999999'), redesign.MAX_SAFE_PLAN_AMOUNT);
@@ -807,7 +782,6 @@ test('4. plan-page-redesign：价格胶囊测宽探针复用与缓存、极值�
   assert.equal(redesign.formatCompactMoneyNumber(Infinity), '');
   assert.equal(redesign.formatPlainMoneyNumber(-5), '');
 
-  // CSS 包含完整 reduced-motion 降级与 :focus-visible 焦点环，且保留原版 PRO 电光蓝紫渐变
   const css = redesign.buildPlanRedesignCss();
   assert.match(css, /\.ag-pw-close-btn:focus-visible/);
   assert.match(css, /@keyframes ag-pw-enter/);
@@ -815,9 +789,6 @@ test('4. plan-page-redesign：价格胶囊测宽探针复用与缓存、极值�
   assert.match(css, /#2563eb 0%, #4f46e5 48%, #7c3aed 100%/);
 });
 
-// ============================================================================
-// 3. external-models-ui.js：DOM 脏检查、原地增量更新保焦点、超长省略与极值清洗
-// ============================================================================
 test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强度/检测勾选原地增量更新且不丢焦点', async () => {
   const dom = createRichDom();
   const extMod = createExtModelsModule({ window: dom.win, document: dom.doc });
@@ -894,7 +865,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   await ctrl.load();
   assert.equal(ctrl.getState().renderCount, 1, '首次加载应渲染 1 次');
 
-  // 1) 无变化重复 render() -> 脏检查直接跳过，输入框 DOM 引用与焦点保持不变
   const baseUrlInputBefore = container.querySelector('[data-ext-field="base-url"]');
   assert.ok(baseUrlInputBefore);
   baseUrlInputBefore.focus();
@@ -904,7 +874,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(container.querySelector('[data-ext-field="base-url"]'), baseUrlInputBefore, 'DOM 节点引用必须稳定');
   assert.equal(dom.getFocused(), baseUrlInputBefore, '输入框焦点绝不能丢失');
 
-  // 2) 后端连通性刷新（仅 lsAttached 改变）-> 原地更新状态条，不整页重建，不丢焦点
   mockLsAttached = true;
   await ctrl.load(true);
   assert.equal(ctrl.getState().renderCount, 1, '仅 LS 连通状态变化时必须原地同步 banner，不整页重建');
@@ -912,18 +881,15 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(container.querySelector('[data-ext-field="base-url"]'), baseUrlInputBefore);
   assert.equal(dom.getFocused(), baseUrlInputBefore, 'LS 连通态刷新后输入框焦点必须保持');
 
-  // 3) 点击已激活供应商标签 -> 零重绘
   const activeTab = container.querySelector('[data-provider-tab="deepseek"]');
   activeTab.click();
   assert.equal(ctrl.getState().renderCount, 1, '重复点击当前已激活供应商标签应零重绘');
 
-  // 4) 超长 URL 预览与超长模型 ID 必须带完整 title 且 CSS 启用省略防撑破
   const epPreview = container.querySelector('.ctx-ext-endpoint-preview');
   assert.ok(epPreview.title.includes(longUrl), '超长 Base URL 预览必须提供完整 title 悬停查看');
   const modelIdEl = container.querySelector('.ctx-ext-model-id');
   assert.equal(modelIdEl.title, longModelId, '超长模型 ID 必须提供完整 title 悬停查看');
 
-  // 5) 点击模型头部展开抽屉 + 切换思考强度 -> 全部原地增量更新，不重建整页
   const modelHead = container.querySelector('.ctx-ext-model-head');
   modelHead.click();
   assert.equal(ctrl.getState().renderCount, 1, '展开模型抽屉必须原地增量更新，零整页重绘');
@@ -934,7 +900,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(ctrl.getState().renderCount, 1, '切换思考强度胶囊必须原地增量更新，零整页重绘');
   assert.ok(ctrl.getState().inPlacePatchCount >= 2);
 
-  // 6) 极值输入清洗（context / output / pricing 输入负数、NaN、超大值保存时自动清洗）
   const ctxInp = container.querySelector('[data-ext-model-input="deepseek:1620:context"]');
   const outInp = container.querySelector('[data-ext-model-input="deepseek:1620:output"]');
   const priceInp = container.querySelector('[data-ext-model-input="deepseek:1620:price:input"]');
@@ -952,7 +917,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(savedM.output, undefined, '负数 output 必须被过滤');
   assert.equal(savedM.pricing.input, 100000, '超大单价必须被钳制至安全上限');
 
-  // 7) 检测模型后勾选某模型 -> 原地更新模型列表且搜索框 DOM 引用与焦点不丢失
   const detectBtn = container.querySelectorAll('.ctx-ext-toolbar .ctx-ext-btn')[0];
   assert.ok(detectBtn, '应存在检测模型按钮');
   detectBtn.click();
@@ -969,7 +933,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(container.querySelector('.ctx-ext-detect-search'), searchInp, '搜索框 DOM 节点必须保持同一引用');
   assert.equal(dom.getFocused(), searchInp, '勾选检测结果模型后搜索框焦点绝不能丢失');
 
-  // 8) 协议下拉键盘无障碍（ArrowDown 打开 -> Escape 关闭并归还焦点给 trigger）
   const protoTrig = container.querySelector('#ctx-ext-protocol-trigger');
   protoTrig.focus();
   protoTrig.dispatch('keydown', { key: 'ArrowDown' });
@@ -980,7 +943,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.equal(protoMenu.hidden, true, '菜单项按 Escape 应关闭下拉');
   assert.equal(dom.getFocused(), protoTrig, '下拉按 Escape 关闭后焦点必须归还给 trigger');
 
-  // 8) CSS 包含省略防护、:focus-visible 与 reduced-motion 全量静默规则
   const extCss = extMod.buildExternalModelsCenterCss();
   assert.match(extCss, /\.ctx-ext-endpoint-preview[\s\S]*text-overflow:\s*ellipsis/);
   assert.match(extCss, /\.ctx-ext-model-id[\s\S]*text-overflow:\s*ellipsis/);
@@ -989,9 +951,6 @@ test('5. external-models-ui：脏检查跳过无变化重绘、抽屉/思考强�
   assert.ok(apiCalls >= 3);
 });
 
-// ============================================================================
-// 4. 全局门禁：禁用词扫描与动效降级规则核验
-// ============================================================================
 test('6. 全局门禁：三份目标源码零禁用词，且三模块均具备完整 prefers-reduced-motion 降级', () => {
   const forbiddenRe = /驾驶舱|全景驾驶舱|cockpit|圣诞/i;
   for (const [name, src] of [

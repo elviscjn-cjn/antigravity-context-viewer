@@ -267,7 +267,6 @@ test('快捷置顶图钉挂载于归档按钮左侧、沿用宿主按钮样式�
   const ctrl = quickPinMod.createSidebarQuickPinController({ document: doc, window: win, lang: 'zh-CN' });
   ctrl.start();
 
-  // 有归档按钮时排在归档左侧
   const pinA = r1.actions.children[0];
   assert.equal(pinA.getAttribute('data-ag-quick-pin'), 'true');
   assert.equal(pinA.nextElementSibling, r1.archiveBtn);
@@ -279,7 +278,6 @@ test('快捷置顶图钉挂载于归档按钮左侧、沿用宿主按钮样式�
   assert.ok(pinA.innerHTML.includes('rotate(45 12 12)'));
   assert.equal(pinA.innerHTML.includes('fill="currentColor"'), false);
 
-  // 无归档按钮时排在 kebab 左侧，已置顶态用填充图钉
   const pinB = r2.actions.children[0];
   assert.equal(pinB.getAttribute('data-ag-quick-pin'), 'true');
   assert.equal(pinB.nextElementSibling, r2.kebabBtn);
@@ -288,7 +286,6 @@ test('快捷置顶图钉挂载于归档按钮左侧、沿用宿主按钮样式�
   assert.equal(pinB.getAttribute('aria-pressed'), 'true');
   assert.ok(pinB.innerHTML.includes('fill="currentColor"'));
 
-  // 三语切换实时更新（zh-TW / en / zh-CN）
   ctrl.setLang('zh-TW');
   assert.equal(pinA.getAttribute('aria-label'), '置頂會話');
   assert.equal(pinB.getAttribute('aria-label'), '取消置頂');
@@ -299,7 +296,6 @@ test('快捷置顶图钉挂载于归档按钮左侧、沿用宿主按钮样式�
   assert.equal(pinA.getAttribute('title'), 'Pin conversation');
   assert.equal(pinB.getAttribute('title'), 'Unpin conversation');
 
-  // 样式规则覆盖悬停/焦点显隐、已置顶会话非悬停隐藏图钉（仿 Codex），悬停/焦点时展示取消图钉
   const styleTag = doc.getElementById(quickPinMod.QUICK_PIN_STYLE_ID);
   assert.ok(styleTag);
   assert.ok(styleTag.textContent.includes(':focus-within .agy-row-actions'));
@@ -318,7 +314,6 @@ test('点击及键盘 Enter/Space 仅切换置顶状态，复用宿主原生置�
   let workspacePinCalls = 0;
   const pinHistory = [];
 
-  // 当前正在编辑的会话 A 输入框草稿
   const editor = doc.createElement('div');
   editor.setAttribute('data-lexical-editor', 'true');
   editor.setAttribute('contenteditable', 'true');
@@ -326,7 +321,6 @@ test('点击及键盘 Enter/Space 仅切换置顶状态，复用宿主原生置�
   doc.body.appendChild(editor);
   editor.focus();
 
-  // 未打开的会话 B
   const rB = buildConversationRow(doc, {
     id: 'conv-b',
     title: '未打开会话 B',
@@ -349,7 +343,6 @@ test('点击及键盘 Enter/Space 仅切换置顶状态，复用宿主原生置�
   const pinBtn = rB.actions.querySelector('[data-ag-quick-pin="true"]');
   assert.equal(pinBtn.tabIndex, 0);
 
-  // 点击置顶：调用宿主原生 pin，不触发行点击导航、不误触 pin-workspace、保留草稿与焦点
   pinBtn.click();
   observers[0].trigger([{ type: 'attributes', attributeName: 'data-pinned', target: rB.row }]);
   assert.deepEqual(pinHistory, [true]);
@@ -361,7 +354,6 @@ test('点击及键盘 Enter/Space 仅切换置顶状态，复用宿主原生置�
   assert.equal(pinBtn.getAttribute('aria-label'), '取消置顶');
   assert.ok(pinBtn.innerHTML.includes('fill="currentColor"'));
 
-  // 键盘聚焦并用 Enter 取消置顶，再用 Space 再次置顶
   pinBtn.focus();
   pinBtn.dispatchEvent({ type: 'keydown', key: 'Enter' });
   observers[0].trigger([{ type: 'attributes', attributeName: 'data-pinned', target: rB.row }]);
@@ -377,7 +369,6 @@ test('点击及键盘 Enter/Space 仅切换置顶状态，复用宿主原生置�
   assert.equal(rowNavClicks, 0);
   assert.equal(editor.textContent, '保留中的未发送草稿');
 
-  // 模拟宿主原菜单修改 data-pinned 为 false -> 快捷图钉自动双向同步
   rB.row.setAttribute('data-pinned', 'false');
   observers[0].trigger([{ type: 'attributes', attributeName: 'data-pinned', target: rB.row }]);
   assert.equal(pinBtn.getAttribute('aria-pressed'), 'false');

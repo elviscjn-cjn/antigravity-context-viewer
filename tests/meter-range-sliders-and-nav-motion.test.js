@@ -252,13 +252,11 @@ function createMockDom({ forbidRangeGeometryReads = false } = {}) {
         if (typeof e.composedPath !== 'function') {
           e.composedPath = () => chain.slice();
         }
-        // capture phase
         for (let i = chain.length - 1; i >= 0; i--) {
           const node = chain[i];
           const capList = node === doc ? (doc._capListeners.get(e.type) || []) : (node._capListeners?.get(e.type) || []);
           for (const fn of [...capList]) fn(e);
         }
-        // target + bubble phase
         const maxIdx = e.bubbles === false ? 1 : chain.length;
         for (let i = 0; i < maxIdx; i++) {
           const node = chain[i];
@@ -336,7 +334,6 @@ test('1. enhanceRangeSliders(root): 纯数学计算 --ag-range-pct、动态拖�
   const root = doc.createElement('div');
   doc.body.appendChild(root);
 
-  // 滑块 1：输入框流光流速 [0.25, 4.0], value = 1.0 -> (1.0 - 0.25) / 3.75 = 20%
   const slSpeed = doc.createElement('input');
   slSpeed.setAttribute('type', 'range');
   slSpeed.setAttribute('min', '0.25');
@@ -345,7 +342,6 @@ test('1. enhanceRangeSliders(root): 纯数学计算 --ag-range-pct、动态拖�
   slSpeed.setAttribute('value', '1.0');
   root.appendChild(slSpeed);
 
-  // 滑块 2：打字光束长度 [100, 420], value = 260 -> (260 - 100) / 320 = 50%
   const slBeam = doc.createElement('input');
   slBeam.setAttribute('type', 'range');
   slBeam.setAttribute('min', '100');
@@ -353,7 +349,6 @@ test('1. enhanceRangeSliders(root): 纯数学计算 --ag-range-pct、动态拖�
   slBeam.setAttribute('value', '260');
   root.appendChild(slBeam);
 
-  // 滑块 3：边界退化与越界夹紧测试
   const slClamp = doc.createElement('input');
   slClamp.setAttribute('type', 'range');
   slClamp.setAttribute('min', '10');
@@ -368,16 +363,14 @@ test('1. enhanceRangeSliders(root): 纯数学计算 --ag-range-pct、动态拖�
   assert.equal(slBeam.style.getPropertyValue('--ag-range-pct'), '50%');
   assert.equal(slClamp.style.getPropertyValue('--ag-range-pct'), '100%');
 
-  // 连续拖动 input 事件更新（forbidRangeGeometryReads=true 下任何 offsetWidth/getBoundingClientRect 读取会立即抛错）
-  slSpeed.value = '2.125'; // (2.125 - 0.25) / 3.75 = 50%
+  slSpeed.value = '2.125';
   slSpeed.dispatchEvent({ type: 'input', bubbles: true });
   assert.equal(slSpeed.style.getPropertyValue('--ag-range-pct'), '50%');
 
-  slBeam.value = '180'; // (180 - 100) / 320 = 25%
+  slBeam.value = '180';
   slBeam.dispatchEvent({ type: 'change', bubbles: true });
   assert.equal(slBeam.style.getPropertyValue('--ag-range-pct'), '25%');
 
-  // 动态插入新滑块（如耗时竞速卡/会话导出弹窗动态创建）通过根委托自动接管
   const slDynamic = doc.createElement('input');
   slDynamic.setAttribute('type', 'range');
   slDynamic.setAttribute('min', '9');
@@ -388,7 +381,6 @@ test('1. enhanceRangeSliders(root): 纯数学计算 --ag-range-pct、动态拖�
   assert.equal(slDynamic.getAttribute('data-ag-range-enhanced'), 'true');
   assert.equal(slDynamic.style.getPropertyValue('--ag-range-pct'), '50%');
 
-  // 退化区间 min === max 安全返回 0
   const slDegenerate = doc.createElement('input');
   slDegenerate.setAttribute('type', 'range');
   slDegenerate.setAttribute('min', '5');
@@ -452,7 +444,6 @@ test('3. 四视图切换栏 (.om-st-tablist) 与设置顶/侧导航磁吸悬停�
 
   const { doc } = createMockDom();
 
-  // (A) 主对话顶部四视图胶囊栏 (.om-st-tablist)：悬停追随 + 激活胶囊滑行
   const tablist = doc.createElement('div');
   tablist.className = 'om-st-tablist';
   tablist.setAttribute('role', 'tablist');
@@ -496,7 +487,6 @@ test('3. 四视图切换栏 (.om-st-tablist) 与设置顶/侧导航磁吸悬停�
   assert.equal(omGlider.activePill.getAttribute('data-active-index'), '4');
   assert.equal(omGlider.activePill.style.transform, 'translate3d(332px, 3px, 0)');
 
-  // (B) 宿主设置左侧栏插件导航组 ([data-ag-hs-nav-group-section="true"])：嵌套 wrapper 纵向 2D 悬停追随 + prependPill 不破坏末尾节点契约
   const hsSection = doc.createElement('div');
   hsSection.setAttribute('data-ag-hs-nav-group-section', 'true');
   const hsHdr = doc.createElement('div');
@@ -538,7 +528,6 @@ test('3. 四视图切换栏 (.om-st-tablist) 与设置顶/侧导航磁吸悬停�
   assert.equal(hsGlider.hoverPill.getAttribute('data-hover-active'), 'true');
   assert.equal(hsGlider.hoverPill.style.transform, 'translate3d(8px, 96px, 0)', '纵向侧栏导航应累加嵌套 wrapper 偏移量实现精准 2D translate3d 追随');
 
-  // (C) 主设置页 5 大子分区切换 (setContextSettingsView)：方向感知 data-slide-dir 与 DOM 容器 100% 保活秒切
   const settingsRoot = doc.createElement('div');
   const nsContainer = doc.createElement('section');
   nsContainer.id = 'ag-ns-root';
@@ -606,7 +595,6 @@ test('4. 130ms 纯 opacity+translate3d 微过渡、零冗余 backdrop-filter: bl
   const uiFeedbackSrc = fs.readFileSync(path.join(RENDERER_DIR, 'ui-feedback.js'), 'utf8');
   const tfxSrc = fs.readFileSync(path.join(RENDERER_DIR, 'typing-prediction-fx.js'), 'utf8');
 
-  // 4.1 130ms 纯 opacity (0.72 -> 1 零黑屏) + translate3d 微位移过渡审计
   assert.match(
     mainSrc,
     /\[data-om-session-view\]:not\(\[hidden\]\)\[data-slide-dir="right"\]\s*\{\s*animation:\s*agOmViewSlideRight\s+130ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)/,
@@ -628,7 +616,6 @@ test('4. 130ms 纯 opacity+translate3d 微过渡、零冗余 backdrop-filter: bl
     '宿主设置一级页切换必须具备 130ms GPU 微位移过渡'
   );
 
-  // 4.2 零残留高开销 backdrop-filter: blur 审计
   const omTablistBlock = mainSrc.match(/\.om-st-tablist\s*\{[^}]*\}/);
   assert.ok(omTablistBlock, 'main.js 必须包含 .om-st-tablist 样式定义');
   assert.doesNotMatch(omTablistBlock[0], /backdrop-filter\s*:\s*blur\(/i, '.om-st-tablist 四视图切换栏严禁残留 backdrop-filter: blur');
@@ -637,7 +624,6 @@ test('4. 130ms 纯 opacity+translate3d 微过渡、零冗余 backdrop-filter: bl
   assert.doesNotMatch(hostSettingsSrc, /backdrop-filter\s*:\s*blur\(/i, 'host-settings.js 严禁包含 backdrop-filter: blur');
   assert.doesNotMatch(tfxSrc, /backdrop-filter\s*:\s*blur\(/i, 'typing-prediction-fx.js 严禁包含 backdrop-filter: blur');
 
-  // 4.3 零 Windows 彩色立体 Emoji 与 \uFE0F 变体选择符审计
   const auditedFiles = [
     'src/renderer/styles.css',
     'src/renderer/ui-feedback.js',

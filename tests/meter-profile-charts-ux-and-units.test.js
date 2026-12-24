@@ -521,23 +521,19 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       };
     })()`);
 
-    // 1. 经典热力图月轴与日期窗口完全一致（左起 12月 -> 1月 -> ... -> 11月）
     assert.deepEqual(res.quotaClassic.months, res.tokenClassic.months, '周额度经典热力图月份顺序必须与 Token 总量完全一致');
     assert.equal(res.quotaClassic.range, res.tokenClassic.range, '起止日期区间应一致');
     assert.equal(res.quotaClassic.firstDate, res.tokenClassic.firstDate);
     assert.equal(res.quotaClassic.lastDate, res.tokenClassic.lastDate);
     assert.equal(res.quotaClassic.months[0], '12月');
 
-    // 2. 窄窗左起年度热力图锚定 scrollLeft === 0
     assert.equal(res.narrowQuotaClassic.scrollAnchor, 'start');
     assert.equal(res.narrowQuotaClassic.scrollLeft, 0, '窄窗左起年度热力图不得自动滚到最右侧');
 
-    // 3. 周额度百分比最多 2 位小数，整周等效 Token 保持 M 契约
     assert.doesNotMatch(res.quotaSummaryText, /\.\d{3,}%/, '周额度汇总百分比不应出现 3 位以上小数: ' + res.quotaSummaryText);
     assert.match(res.quotaSummaryText, /199\.53%/, '周额度汇总应简洁四舍五入为 2 位小数: ' + res.quotaSummaryText);
     assert.match(res.quotaCapText, /4169\.97M Token/, 'PR #380 整周等效 Token 仍保持 M 单位契约');
 
-    // 4. 分时段折线：初始不遮挡曲线、detached 挂载后 pointermove 坐标精准、点击不锁死、移出自动收起、零蓝框
     assert.ok(res.stageRectLeft > 20, '确保测试环境中图表存在真实左偏移，覆盖 detached rect bug');
     assert.equal(res.initialTipVisible, false, '初始渲染不应让悬浮小卡常驻遮挡曲线');
     assert.equal(res.hoverLeft.visible, true);
@@ -551,7 +547,6 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.equal(res.kbVisibleAfterMouseLeave, true, '键盘聚焦浏览时鼠标移出图表不得误关键盘悬浮卡');
     assert.equal(res.kbVisibleAfterEsc, false, '按 Escape 后键盘悬浮卡应立即收起');
 
-    // 5. 同日对比与跨日趋势大额 Token 统一 M 单位，精确长数字放 title
     const yestRight = res.hoverRight.readings.find(r => r.id === 'yesterday');
     assert.ok(yestRight, '应包含昨日读数');
     assert.match(yestRight.text, /90\.45M$/, '90,451,444 应统一显示为 90.45M，实得: ' + yestRight.text);
@@ -565,7 +560,6 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.match(res.trendTotal.text, /622\.23M$/, '622,226,622 合计应显示为 622.23M，实得: ' + res.trendTotal.text);
     assert.match(res.trendTotal.title, /622,226,622/, '合计精确值应保留在 title 中');
 
-    // 6. 周额度副标题去模型/缓存字样 & cum_4 轻量 hover/focus 预览
     assert.doesNotMatch(res.cum3Desc, /模型|缓存/, '周额度 cum_3 副标题不应提及模型或缓存: ' + res.cum3Desc);
     assert.doesNotMatch(res.cum4Desc, /4\s*档/, '周额度 cum_4 副标题不应误标 4 档: ' + res.cum4Desc);
     assert.notEqual(res.cum4HoverActive, res.cum4DefaultHover, 'cum_4 悬停应即时更新底部预览栏');
@@ -575,7 +569,6 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.equal(res.cum4FocusAfterLeave, res.cum4FocusActive, 'cum_4 键盘聚焦状态下鼠标移出不得清空预览栏');
     assert.equal(res.cum4BlurRestored, res.cum4DefaultHover, 'cum_4 失焦后应恢复默认提示');
 
-    // 7. 账单中心真实 DOM 大额 Token 统一 M 单位，精确值保留在 title
     assert.match(res.ubHtml, /90\.45M Token/, '账单中心大额 Token 应使用 M 单位显示');
     assert.match(res.ubHtml, /title="90,451,444 Token"/, '账单中心原精确整数应保存在 title 中');
   } finally {
@@ -600,8 +593,7 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
   const uiFbSrc = fs.readFileSync(UI_FEEDBACK_SRC_PATH, 'utf8');
   const arDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/renderer/locales/ar.json'), 'utf8'));
   const fixtureData = buildProfileFixture();
-  // Add an identical-value slot so formatRelDelta hits the 0% branch in RTL as well,
-  // plus model equivalents so capacity breakdown RTL isolation is exercised.
+
   fixtureData.quotaLedger.tokenSlots['2026-12-22'][0] = fixtureData.quotaLedger.tokenSlots['2026-12-21'][0];
   fixtureData.quotaLedger.byPool[MAIN_POOL].weeklyCapacity.models = [
     { modelKey: 'gemini-4-neon', equivalentTokens: 3_000_000_000 }
@@ -859,7 +851,6 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
       };
     })()`);
 
-    // Helper: verify balanced LRI/PDI pairs (\u2066...\u2069) with zero nesting or dangling math operators outside isolation
     const assertBalancedIsolation = (text, label) => {
       let depth = 0;
       for (const ch of String(text || '')) {
@@ -872,7 +863,6 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
         }
       }
       assert.equal(depth, 0, `${label}: unclosed LRI isolation in ${JSON.stringify(text)}`);
-      // Strip isolated spans; no bare %, M/K/B/T numeric tokens, ≈, +/- digits, ISO dates, or time ranges should leak outside LRI in Arabic RTL
       const outside = String(text || '').replace(/\u2066[^\u2069]*\u2069/g, '');
       assert.doesNotMatch(outside, /≈|[+-]\s*\d|\d\s*[%MKB]|<|\d{4}-\d{2}-\d{2}|\d{2}[–-]\d{2}|\b\d+D\b/,
         `${label}: unisolated math/unit/date token leaked outside \\u2066...\\u2069: outside=${JSON.stringify(outside)} full=${JSON.stringify(text)}`);
@@ -898,7 +888,6 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
       if (snap.total) assertBalancedIsolation(snap.total, `${label} total`);
     };
 
-    // 1. RTL classic heatmap assertions
     assert.equal(res.tokenClassicWide.wrapDir, 'rtl');
     assert.equal(res.tokenClassicWide.scrollerDir, 'ltr', 'Classic heatmap grid must stay LTR inside RTL page');
     assert.ok(res.tokenClassicWide.docOverflow <= 2, 'RTL profile page must not overflow horizontally');
@@ -921,7 +910,6 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
       'Added custom compare date must be isolated in RTL legend: ' + JSON.stringify(res.compareLegendLabels));
     for (const sp of res.trendSpanLabels) assertBalancedIsolation(sp, 'RTL trend span button');
 
-    // 2. RTL line-chart tooltips: zero clipping & intact math isolation across wide, narrow (440px, 4 series + badges) & ultra-narrow (200px) viewports
     res.narrowQuotaCompare.forEach((snap, idx) => {
       assert.equal(snap.readings.length, 4, `RTL narrow(440px) quota compare[${idx}] must render all 4 series including custom ISO date`);
       assertTooltipNoClip(snap, `RTL narrow(440px) quota compare[${idx}]`);
@@ -935,14 +923,11 @@ test('3. 真实无头浏览器 RTL (ar, dir="rtl") 验收：经典热力图对�
     res.wideTokenCompare.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token compare[${idx}]`));
     res.wideTokenTrend.forEach((snap, idx) => assertTooltipNoClip(snap, `RTL wide(900px) token trend[${idx}]`));
 
-    // Verify compare titles & trend ISO date titles are isolated
     assert.match(res.wideTokenCompare[0].title, /\u206600–06\u2069/);
     assert.match(res.wideTokenCompare[2].title, /\u206618–24\u2069/);
     assert.match(res.wideTokenTrend[2].title, /\u20662026-12-22\u2069/);
-    // Verify 0% delta branch is isolated in RTL (slot 0 had identical today & yesterday tokens)
     assert.ok(res.wideTokenCompare[0].deltas.some(d => d === '\u20660%\u2069'),
       'RTL 0% relative delta must be LRI-isolated: ' + JSON.stringify(res.wideTokenCompare[0].deltas));
-    // Verify keyboard focus in RTL
     assertTooltipNoClip(res.kbSample0, 'RTL keyboard focus[0]');
     assertTooltipNoClip(res.kbSample1, 'RTL keyboard ArrowRight[1]');
     assert.equal(res.hit0Outline, 'none', 'RTL keyboard focus must keep zero blue SVG focus box');

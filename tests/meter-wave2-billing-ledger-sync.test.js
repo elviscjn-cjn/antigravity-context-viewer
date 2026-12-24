@@ -102,7 +102,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
     }
   };
 
-  // 1. Authoritative weekly ledger capacity takes precedence over intervals / tier_ref on fresh weekly window
   const staleIntervals = [{
     accountScopeKey: ACCT_A, poolKey: POOL_MAIN, totalTokens: 50000000,
     bucketDeltas: { weekly: { startRemainingPct: 100, endRemainingPct: 80 } }
@@ -115,7 +114,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
   assert.equal(rLedger.source, 'quota_ledger');
   assert.ok(Math.abs(rLedger.rate - 1 / 1200000) < 1e-12);
 
-  // 2. Level 1 active-window consumption rate still wins over quotaLedger when available
   const activeWeekWin = { ...weekWin, remaining: 90 };
   const rL1 = api.resolveWindowRate({
     rows: [{ pool: POOL_MAIN, ts: NOW - 30 * 60000, tokens: 8000000 }],
@@ -125,7 +123,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
   assert.equal(rL1.level, 1);
   assert.ok(Math.abs(rL1.rate - 10 / 8000000) < 1e-12);
 
-  // 3. 5H window never consumes weekly quotaLedger capacity (falls back to Level 4 tier ref)
   const rFive = api.resolveWindowRate({
     rows: [], now: NOW, intervals: [], active, accounts: [active],
     price: { tierCode: 'PRO' }, quotaLedger: validLedger
@@ -133,7 +130,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
   assert.equal(rFive.level, 4);
   assert.equal(rFive.source, undefined);
 
-  // 4. Implausible tokensPerPp (too small -> cap < 50k; too large -> cap > 50B; non-finite) falls back cleanly
   for (const badTpp of [10, 1e10, 0, -500, NaN, null]) {
     const badLedger = {
       ok: true, accountScopeKey: ACCT_A,
@@ -148,7 +144,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
     assert.ok(Math.abs(res.rate - 20 / 50000000) < 1e-12);
   }
 
-  // 5. Foreign account's quotaLedger is strictly ignored (no cross-account leakage)
   const foreignLedger = { ...validLedger, accountScopeKey: ACCT_B };
   const rForeign = api.resolveWindowRate({
     rows: [], now: NOW, intervals: [], active, accounts: [active],
@@ -165,7 +160,6 @@ test('resolveWindowRate aligns weekly windows with authoritative quotaLedger.wee
     assert.equal(rate.source, undefined, 'only the scoped weekly ledger can calibrate the current pool');
   }
 
-  // 6. Missing/failed ledger falls back gracefully to Level 4
   const rAbsent = api.resolveWindowRate({
     rows: [], now: NOW, intervals: [], active, accounts: [active],
     price: { tierCode: 'PRO' }, quotaLedger: { ok: false }
@@ -229,15 +223,14 @@ test('meter-quota-ledger exposes authoritative recentSnapshots and collectLedger
     assert.equal(poolSummary.recentSnapshots.length, 3);
     assert.deepEqual(poolSummary.recentSnapshots.map(s => s.remainingPct), [96, 91, 82]);
 
-    // collectLedgerBalanceSamples rejects estimated, future, and out-of-range points
     const api = createUsageBillingCenter({ t: mockT, locale: () => 'en-US' });
     const filtered = api.collectLedgerBalanceSamples({
       recentSnapshots: [
         ...poolSummary.recentSnapshots,
         { ts: baseMs + 20 * HOUR, remainingPct: 70, estimated: true },
-        { ts: baseMs + 100 * HOUR, remainingPct: 60 }, // future (> maxTs)
-        { ts: baseMs + 6 * HOUR, remainingPct: 120 },  // invalid >100
-        { ts: baseMs + 7 * HOUR, remainingPct: -5 }    // invalid <0
+        { ts: baseMs + 100 * HOUR, remainingPct: 60 },
+        { ts: baseMs + 6 * HOUR, remainingPct: 120 },
+        { ts: baseMs + 7 * HOUR, remainingPct: -5 }
       ],
       dailyMap: {
         '2026-12-19': {
@@ -321,8 +314,7 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
 
   let cdp = null;
   try {
-    // Edge on Windows can relaunch without inheriting stderr. Resolve the
-    // ephemeral port from this test's profile and wait for our specific page.
+
     const portFile = path.join(userDataDir, 'DevToolsActivePort');
     let target;
     for (let i = 0; i < 120 && !target; i++) {
@@ -332,7 +324,7 @@ test('real Chromium: async quotaLedger race/dispose safety, weekly capacity hint
         if (!(debugPort > 0)) continue;
         const pages = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
         target = pages.find(p => p.type === 'page' && p.url === 'http://127.0.0.1:' + port + '/');
-      } catch { /* The browser is still starting. */ }
+      } catch {  }
     }
     assert.ok(target?.webSocketDebuggerUrl, 'billing test page must be available via CDP');
     cdp = new CdpClient(target.webSocketDebuggerUrl);

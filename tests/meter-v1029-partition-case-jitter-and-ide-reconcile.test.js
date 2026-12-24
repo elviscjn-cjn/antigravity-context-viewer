@@ -54,7 +54,6 @@ test('v1.0.29 切片 2-1: 分片同步大小写归一化防 Windows 覆盖丢数
       }
     };
 
-    // 1) 通过 recordModelCalls 写入隔离沙箱 JSON 与 account_ledgers 分片，验证大小写合并到同一分片文件无覆盖丢失
     const recRes = collector.recordModelCalls(Object.values(calls), { ledgerPath, agDir: tmpDir, disableSqlite: true });
     assert.equal(recRes.ok, true);
     const partFile = path.join(tmpDir, 'account_ledgers', `${scopeLower}.json`);
@@ -63,7 +62,6 @@ test('v1.0.29 切片 2-1: 分片同步大小写归一化防 Windows 覆盖丢数
     assert.equal(partJson.callCount, 2, '大小写混杂的同一账号记录必须合并，严禁 Windows 同名覆盖丢失');
     assert.equal(Object.keys(partJson.calls || {}).length, 2);
 
-    // 2) 迁移至 SQLite 后验证 summarizeAccountWindowUsage 大小写无关聚合全命中
     const sqlWrite = storage.writeSqliteLedgerAllSync(ledgerPath, {
       version: '1.0.0',
       updatedAt: new Date(nowMs).toISOString(),
@@ -90,7 +88,6 @@ test('v1.0.29 切片 2-2: computeAccountApiUsageSummary 已过重置点不倒推
   const twoDaysAgoMs = nowMs - 2 * 86400 * 1000;
   const twoHoursAgoMs = nowMs - 2 * 3600 * 1000;
 
-  // 1) computeAccountApiUsageSummary: 5h 桶在 5 分钟前已过重置点（resetTimeIso <= nowMs），weekly 桶在 5 天后重置（仅提供 resetTimeIso）
   const accounts = [{
     accountScopeKey: 'acct_reset_guard',
     email: 'reset.guard@example.com',
@@ -139,7 +136,6 @@ test('v1.0.29 切片 2-2: computeAccountApiUsageSummary 已过重置点不倒推
   assert.equal(w7d.windowLedgerTokens, 180000, 'weekly 桶应通过 resetTimeIso 正确计入本周期全部 180K Token');
   assert.equal(w7d.windowCostUsd, 2);
 
-  // 2) computeBucketTokenEstimate: 服务端滚动重置时间抖动 +25s 时，不误退化为 cross_cycle_unverified
   const baseResetMs = nowMs + 4 * 3600 * 1000;
   const pool = {
     poolKey: 'shared_gemini_main',
@@ -156,13 +152,11 @@ test('v1.0.29 切片 2-2: computeAccountApiUsageSummary 已过重置点不倒推
     outputTokens: 100000,
     totalTokens: 1000000
   }];
-  // 先在满额基线观察起点
   const r0 = core.computeBucketTokenEstimate(
     pool,
     { windowKey: '5h', remainingFraction: 1.0, hasResetTime: true, resetAtMs: baseResetMs },
     { nowMs: nowMs - 35 * 60 * 1000, accountScopeKey: 'acct_jitter', usageEvents: [] }
   );
-  // 消耗 10%（1M Token -> 满池 10M）建立 delta 校准
   const r1 = core.computeBucketTokenEstimate(
     pool,
     { windowKey: '5h', remainingFraction: 0.90, hasResetTime: true, resetAtMs: baseResetMs },
@@ -172,7 +166,6 @@ test('v1.0.29 切片 2-2: computeAccountApiUsageSummary 已过重置点不倒推
   assert.equal(r1.isReliable, true);
   assert.equal(r1.estTotalTokens, 10000000);
 
-  // 下一轮服务端返回 resetAtMs 漂移 +25,000ms（±60s 容忍内），余量不变
   const r2 = core.computeBucketTokenEstimate(
     pool,
     { windowKey: '5h', remainingFraction: 0.90, hasResetTime: true, resetAtMs: baseResetMs + 25000 },
@@ -185,7 +178,6 @@ test('v1.0.29 切片 2-2: computeAccountApiUsageSummary 已过重置点不倒推
 });
 
 test('v1.0.29 切片 2-3: IDE Bridge 排除无权限/过期池防误报警与入账脏数据净化，CLI UI 原子落盘与跨端源隔离', async () => {
-  // 1) buildIdeStatusSummary 跳过 noPermission 与 isResetPassed 过期 0% 池，避免误亮 lowQuotaWarning
   const statusSummary = await ideBridge.buildIdeStatusSummary({
     listIdeSessions: async () => ({
       connected: true,
@@ -214,7 +206,6 @@ test('v1.0.29 切片 2-3: IDE Bridge 排除无权限/过期池防误报警与入
   assert.equal(statusSummary.lowestQuotaPct, 82, '应跳过无权限与已过期池，取真实有效池 82%');
   assert.equal(statusSummary.lowQuotaWarning, false);
 
-  // 2) IDE Bridge /record-calls 过滤脏元素并归一化大小写 source
   let capturedCalls = null;
   const bridge = ideBridge.createIdeBridge({
     getSharedAccountsManager: () => ({ getOverviewState: () => ({ activeAccountEmail: null, accountSessions: [] }) }),
@@ -235,7 +226,6 @@ test('v1.0.29 切片 2-3: IDE Bridge 排除无权限/过期池防误报警与入
     bridge.dispose();
   }
 
-  // 3) CLI UI 原子落盘无残留 .tmp 且 getCliSessionTimeline 按 source 严格隔离桌面/CLI 同 ID 调用
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1029-cliui-'));
   try {
     const stateDir = path.join(tmpDir, 'state');

@@ -1,19 +1,3 @@
-/* global __AG_LOCALIZE_DICT__ */
-/**
- * Antigravity 全能型会话批量操作与跨项目会话迁移前端交互模块 (session-batch-manager.js)
- *
- * 核心职责与设计红线：
- * 1. 导出并挂载 globalThis.__AGSessionBatchManager = { createSessionBatchController, buildSessionBatchCss, mount, start }，
- *    控制器实例与顶层导出对象均同时暴露幂等 mount() 与 start() 方法，供总控线一键接入渲染包与左栏/顶栏入口。
- * 2. 在左栏「会话列表」标题旁挂载极简原生的「多选管理」切换图标按钮；开启多选模式后，每条会话行左侧浮现
- *    原生圆角复选框，支持单击勾选、Shift 连选、全选当前筛选可见会话与反选。
- * 3. 勾选 >= 1 个会话时，在底部/左栏下方丝滑弹出纯 transform + opacity GPU 合成层动画的「批量操作动作坞」：
- *    一键批量置顶、批量归档、批量打 #tag、批量导出（MD / HTML / JSON）、跨项目迁移...、批量删除。
- * 4. 点击「跨项目迁移...」或「批量删除」弹出清晰的二次确认安全对话框（实时列出受影响会话数量、总大小、
- *    自动备份路径承诺，并绑定防篡改 confirmToken）；执行后浮现带 15 秒快捷倒计时入口与历史备份列表的
- *    「已自动备份 · 一键撤销」安全横条。
- * 5. 全程零彩色 Windows Emoji，全部采用 14~16px 干净线性 SVG 图标，完整适配深浅主题变量与 prefers-reduced-motion。
- */
 (function (rootScope) {
   'use strict';
 
@@ -207,9 +191,6 @@
     })
   });
 
-  /**
-   * 全套 14~16px 纯线性 SVG 图标库（零彩色 Emoji）。
-   */
   const BATCH_ICONS_SVG = Object.freeze({
     multiSelect: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="m4.6 7 1.1 1.1 2-2.1"/><line x1="13" y1="7" x2="21" y2="7"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><line x1="13" y1="17" x2="21" y2="17"/></svg>',
     check: '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -319,10 +300,6 @@
     return true;
   }
 
-  /**
-   * 构建批量管理全部样式表：
-   * 严格保证所有动画与过渡 100% 仅使用 GPU 合成属性 transform 与 opacity，零布局重排动画。
-   */
   function buildSessionBatchCss() {
     return `
       .ag-sbm-header-bar {
@@ -972,9 +949,6 @@
     };
   }
 
-  /**
-   * 定位左栏「会话列表」标题栏或列表顶部的挂载锚点。
-   */
   function findSidebarBatchHeaderAnchor(doc, customContainer = null) {
     if (customContainer && typeof customContainer.appendChild === 'function') {
       return { mode: 'append', parent: customContainer, beforeNode: null };
@@ -1042,10 +1016,6 @@
     }
   }
 
-  /**
-   * 创建全能型会话批量管理前端控制器实例。
-   * 同时暴露 start() 与 mount()（及 dispose() 与 unmount()）幂等生命周期方法。
-   */
   function createSessionBatchController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -1076,7 +1046,6 @@
     let historyRequestSeq = 0;
     let confirmReturnFocusEl = null;
 
-    // 核心受控 DOM 节点引用
     let headerBarEl = null;
     let toggleBtnEl = null;
     let selectToolsEl = null;
@@ -1434,7 +1403,6 @@
         actionsRow.appendChild(migrateBtnEl);
         actionsRow.appendChild(deleteBtnEl);
 
-        // #tag 内联批量编辑条
         tagPanelEl = doc.createElement('div');
         tagPanelEl.className = 'ag-sbm-subpanel';
         tagPanelEl.setAttribute('data-testid', 'ag-batch-tags-panel');
@@ -1464,7 +1432,6 @@
         tagPanelEl.appendChild(addTagBtn);
         tagPanelEl.appendChild(removeTagBtn);
 
-        // 批量导出格式选择条 (MD / HTML / JSON)
         exportPanelEl = doc.createElement('div');
         exportPanelEl.className = 'ag-sbm-subpanel';
         exportPanelEl.setAttribute('data-testid', 'ag-batch-export-panel');
@@ -1502,7 +1469,6 @@
         activeSubpanel = '';
       }
 
-      // 若所选会话在当前 DOM 中全部都是已置顶，按钮自动展示「取消置顶」
       const allRows = queryAllRows();
       const selectedRows = allRows.filter((r) => selectedIds.has(extractRowSessionId(r)));
       const allPinned = selectedRows.length > 0 && selectedRows.every(
@@ -2505,7 +2471,6 @@
             const m = mutations[i];
             const t = m?.target;
             if (!t || isBatchPluginOwnedNode(t)) continue;
-            // O(1) 忽略聊天内容区 DOM 变更，避免切换 1,758 步会话时微任务同步扫侧栏并触发 getBoundingClientRect 回流
             if (isChatMessageAreaNode(t)) continue;
             if (isSidebarRelatedNode(t)) {
               shouldSync = true;
@@ -2712,7 +2677,6 @@
       return true;
     }
 
-    // mount() 与 start() 完整等价并支持传入自定义宿主挂载容器
     function mount(targetOrOpts = null) {
       if (targetOrOpts && typeof targetOrOpts === 'object') {
         if (typeof targetOrOpts.appendChild === 'function') {
@@ -2813,7 +2777,6 @@
     return api;
   }
 
-  // 顶层默认单例快捷入口，确保直接调用 __AGSessionBatchManager.mount(opts) 或 .start(opts) 同样开箱即用
   let defaultControllerInstance = null;
 
   function startDefaultController(options = {}) {

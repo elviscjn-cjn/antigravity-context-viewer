@@ -58,14 +58,12 @@ test('Phase 6 backend: CloudCode tools:[] + mode:NONE、不启动子进程、输
   assert.ok(serializedPrompt.includes('[REDACTED_SECRET]'));
   assert.ok(serializedPrompt.includes('[REDACTED_EMAIL]'));
 
-  // 绝不尝试重复建议 task.md 中已经勾掉 [x] 的条目，也绝不接受空话 "继续"
   assert.equal(nextPrompt.sanitizeAndValidateSuggestion('继续', { taskChecklist: { completed: [] } }), '');
   assert.equal(
     nextPrompt.sanitizeAndValidateSuggestion('完成插件安装', { taskChecklist: { completed: ['完成插件安装'] } }),
     ''
   );
 
-  // 后台通知轮次前直接前置弃权（requestCount === 0）
   const bgAbstain = await nextPrompt.predictNextPromptAsync({
     cascadeId: 'conv-p6-bg',
     turns: [
@@ -79,13 +77,11 @@ test('Phase 6 backend: CloudCode tools:[] + mode:NONE、不启动子进程、输
   assert.equal(bgAbstain.abstained, true);
   assert.equal(bgAbstain.requestCount, 0);
 
-  // 显式关闭受控回退时，CloudCode 失败不得调用 GetModelResponse
   const failNoFallback = await nextPrompt.callControlledGetModelResponseFallback({ systemPrompt: 'a', userPrompt: 'b' }, {
     allowGetModelResponseFallback: false
   });
   assert.equal(failNoFallback.ok, false);
 
-  // 确保无 child_process / spawn / execFile 子进程生成代码
   const srcMod = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-next-prompt.js'), 'utf8');
   assert.equal(/require\(['"](?:node:)?child_process['"]\)|\bspawnSync?\s*\(|\bexecFile(?:Sync)?\s*\(/i.test(srcMod), false);
 });
@@ -104,7 +100,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-np-settings-'));
   try {
-    // 1. 首装默认关闭
     assert.equal(getPluginSettings({ agDir: tmpDir }).nextPromptEnabled, false);
     savePluginSettings({ nextPromptEnabled: true }, { agDir: tmpDir });
     assert.equal(getPluginSettings({ agDir: tmpDir }).nextPromptEnabled, true);
@@ -224,7 +219,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
   vm.runInContext(source, sandbox);
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 默认关闭时不发预测请求
     assert.equal(api.getNextPromptStateForTest().enabled, false);
     const rOff = await api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -234,7 +228,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     assert.equal(rOff.skipped, true);
     assert.equal(predictCalls.length, 0);
 
-    // 2. 开启开关并触发预测，Tab 填入草稿且绝不自动发送，Esc 消除
     api.setNextPromptEnabledForTest(true);
     const p1 = api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -248,7 +241,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     assert.equal(res1.suggestion, '发一条消息，确认能收到回复');
     assert.equal(api.getNextPromptStateForTest().ghostHidden, false);
 
-    // 同一轮不重复调用
     const dupRes = await api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
       composer: compA,
@@ -257,11 +249,9 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     });
     assert.equal(dupRes.reason, 'already_predicted_for_turn');
 
-    // Esc 关闭
     sandbox.document.dispatchEvent({ type: 'keydown', key: 'Escape', target: edA, preventDefault() {} });
     assert.equal(api.getNextPromptStateForTest().ghostHidden, true);
 
-    // 重新预测并通过 Tab 填入草稿，确认草稿填入且 ghost 消失
     const p2 = api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
       composer: compA,
@@ -270,7 +260,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     });
     pendingResolve({ ok: true, suggestion: '发一条消息，确认能收到回复', model: 'gemini-3-flash' });
     await p2;
-    // 候选返回后：只显示浅色建议与左侧「Tab 填入」，不播放点阵、不写入草稿
     const shownState = api.getNextPromptStateForTest();
     assert.equal(shownState.ghostHidden, false);
     assert.equal(shownState.tabHintVisible, true, '建议左侧必须显示「Tab 填入」提示');
@@ -279,7 +268,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     assert.equal(edA.textContent, '', '按 Tab 前候选不得写入草稿');
     sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', target: edA, preventDefault() {} });
     if (api.getNextPromptStateForTest().accepting) {
-      // 点阵组字进行中：草稿仍为空；再按一次 Tab 立即落成草稿
       assert.equal(edA.textContent, '', '组字完成前不得提前写入草稿');
       assert.equal(api.getNextPromptStateForTest().tabHintVisible, false, '按 Tab 后隐藏提示');
       sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', target: edA, preventDefault() {} });
@@ -288,7 +276,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     assert.equal(api.getNextPromptStateForTest().ghostHidden, true);
     assert.equal(api.getNextPromptStateForTest().accepting, false);
 
-    // 3. 验收场景 4：主会话预测请求在途，切到支线且支线已有草稿时，迟到结果被丢弃且支线草稿不被覆盖
     edA.textContent = '';
     const pLate = api.maybeRequestNextPromptForTest({
       routeId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -296,7 +283,6 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
       turnKey: 'turn-late',
       turns: [{ role: 'user', text: 'install' }, { role: 'assistant', text: 'done' }]
     });
-    // 切换当前聚焦路由至 Side Chat convB
     api.setContextLatestForTest(null, null, { route: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' });
     activeComp = edB;
     sandbox.location.pathname = '/c/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -321,14 +307,12 @@ test('#143 live 模式：/predict-next-prompt 必须在 ALLOWED_ROUTES 白名单
 
 test('B 点阵粒子组字（素材 a_b.html 方案 B · 弧线涌入）：分词、逐词时间表、点阵山峰、贝塞尔落点；减少动态效果不播放', () => {
   const P = require('../src/renderer/next-prompt-particles');
-  // 分词：英文按单词带标点，中文 1~2 字语块并吸收紧邻标点，保留空格与换行
   const en = P.tokenizeText('Remind me to call Maya, then' + String.fromCharCode(10) + 'book a table.').filter(t => t.type === 'token').map(t => t.text);
   assert.deepEqual(en, ['Remind', 'me', 'to', 'call', 'Maya,', 'then', 'book', 'a', 'table.']);
   const zh = P.tokenizeText('明天上午提醒我，再订桌。').filter(t => t.type === 'token').map(t => t.text);
   assert.ok(zh.every(t => t.replace(/[，。]/g, '').length <= 2), '中文按 1~2 字语块');
   assert.equal(zh.join(''), '明天上午提醒我，再订桌。');
   assert.deepEqual(P.tokenizeText('   '), []);
-  // 时间表：首词在山峰升起后起飞、单调递增、组字窗口封顶；逗号后停顿更长
   const sch = P.buildTokenSchedule(['Remind', 'me', 'to', 'call', 'Maya,', 'then', 'book']);
   assert.equal(sch.starts[0], P.PREP_SEC);
   for (let i = 1; i < sch.starts.length; i++) assert.ok(sch.starts[i] > sch.starts[i - 1]);
@@ -337,18 +321,15 @@ test('B 点阵粒子组字（素材 a_b.html 方案 B · 弧线涌入）：分�
   const long = P.buildTokenSchedule(Array.from({ length: 80 }, (_, i) => 'w' + i));
   assert.equal(long.assembleSec, P.MAX_ASSEMBLE_SEC, '长建议组字窗口封顶');
   assert.ok(sch.totalSec > sch.starts[sch.starts.length - 1] + P.FLIGHT_SEC, '最后一词落定后才结束');
-  // 点阵山峰：峰顶最高、两端渐隐为 0、随峰心漂移
   const peak = P.sampleEmitterHeightAt(0.5, 0.5, 0, 40);
   assert.ok(peak > P.sampleEmitterHeightAt(0.3, 0.5, 0, 40));
   assert.equal(P.sampleEmitterHeightAt(0.02, 0.5, 0, 40), 0);
   assert.equal(P.sampleEmitterHeightAt(0.98, 0.5, 0, 40), 0);
   assert.ok(P.sampleEmitterHeightAt(0.62, 0.62, 0, 40) > P.sampleEmitterHeightAt(0.62, 0.4, 0, 40));
-  // 贝塞尔：起止点精确
   const p = { x0: 10, y0: 90, c1x: 20, c1y: 10, c2x: 60, c2y: 5, tx: 80, ty: 20 };
   assert.deepEqual(P.bezierAt(p, 0), { x: 10, y: 90 });
   assert.deepEqual(P.bezierAt(p, 1), { x: 80, y: 20 });
 
-  // 减少动态效果：不播放，文字直接可见（返回 null）
   const pending = { classList: { removed: [], remove(c) { this.removed.push(c); }, add() {} } };
   const res = P.startParticleCompose({
     document: { getElementById: () => null, createElement: () => ({}), head: null },
@@ -369,11 +350,9 @@ test('B 点阵：进入组字态不做 opacity 过渡（不先闪现真实文字
 
 test('下一句：模型用目录别名；Tab 按下 0ms 立即同步原子写入（不阻塞于粒子动画）；Lexical 失焦 execCommand 失效时自动回退 ClipboardEvent paste 写入', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'next-prompt.js'), 'utf8');
-  // 模型：宿主只认 MODEL_* 别名
   assert.match(src, /function resolveNextPromptModelAlias\(\)/);
   assert.match(src, /\/\^MODEL_\/\.test\(alias\)/);
   assert.match(src, /model: opts\.model \|\| resolveNextPromptModelAlias\(\)/);
-  // 展示不播点阵；window 捕获级抢占 Tab 后 0ms 同步调用 acceptNextPromptIntoComposer
   const renderAt = src.indexOf('function renderNextPromptGhost(');
   const renderBody = src.slice(renderAt, src.indexOf('function extractTurnsFromVisibleConversationDom', renderAt));
   assert.doesNotMatch(renderBody, /startParticleCompose/);
@@ -382,7 +361,6 @@ test('下一句：模型用目录别名；Tab 按下 0ms 立即同步原子写�
   const acceptBeginBody = src.slice(acceptBeginAt, src.indexOf('function renderNextPromptGhost(', acceptBeginAt));
   assert.match(acceptBeginBody, /return acceptNextPromptIntoComposer\(liveComp\);/);
   assert.doesNotMatch(acceptBeginBody, /startParticleCompose/);
-  // 写入：execCommand 成功且同步读回落地即停，否则顺序回退 ClipboardEvent('paste') -> beforeinput -> DOM 兜底
   assert.match(src, /if \(cmdOk && didTextLand\(\)\)/);
   assert.match(src, /const pastePrevented = dispatchSyntheticPaste\(editor, text\);/);
   assert.match(src, /if \(biEv\.defaultPrevented \|\| didTextLand\(\)\)/);

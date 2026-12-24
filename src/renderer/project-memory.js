@@ -380,7 +380,6 @@ function createProjectMemory(deps) {
       lastModalRenderSig = fullSig;
       dialog.setAttribute('data-ag-pm-sig', fullSig);
 
-      // 复用已有列表与详情容器，保滚动条位置、焦点与悬停稳定
       if (!enabledShell || enabledShell.list.parentElement !== body || enabledShell.detail.parentElement !== body) {
         body.replaceChildren();
         const list = el('aside', 'ag-ws-notes');
@@ -393,7 +392,6 @@ function createProjectMemory(deps) {
       }
       const { list, detail } = enabledShell;
 
-      // 1. 左侧笔记列表签名比对与原地增量更新
       const listDigest = notes.map(n => `${n.id}|${n.day || ''}|${n.at || 0}|${n.title || ''}|${String(n.text || '').split('\n')[0]}`).join(';;');
       const listSig = `${memoryLabel(data)}|${langTag}|${dateLocale}|${pluginFlag}|${showConsolidate ? '1' : '0'}|${listDigest}`;
       if (lastEnabledListSig !== listSig) {
@@ -445,13 +443,11 @@ function createProjectMemory(deps) {
         list.replaceChildren(frag);
         list.scrollTop = prevScrollTop;
       } else {
-        // 列表项未变，仅原地同步 aria-pressed，零节点重建，100% 保持焦点与悬停态
         for (const [nid, link] of noteButtonMap.entries()) {
           setAttrIfDiff(link, 'aria-pressed', String(nid === currentId));
         }
       }
 
-      // 2. 右侧详情区签名比对，未变且非编辑态时跳过重建以保持滚动位置与选中文本
       const detailSig = current
         ? `${current.id}|${current.title || ''}|${current.path || ''}|${current.source || ''}|${current.day || ''}|${current.at || 0}|${hashNoteText(current.text)}|${langTag}|${dateLocale}`
         : `empty|${langTag}|${pluginFlag}`;
@@ -583,7 +579,6 @@ function createProjectMemory(deps) {
         apply(res, st.scopeKey);
       });
     } else {
-      // 原地更新属性与文案，保留开关与管理按钮 DOM 节点及当前焦点
       refs.id = id;
       refs.draft = draft;
       if (refs.scopeKey !== scopeKey) {
@@ -737,9 +732,6 @@ function createProjectMemory(deps) {
     cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
     return cachedConvView;
   };
-  /**
-   * O(1) 判定节点是否位于聊天消息视图内部（同时保护设置弹窗 #agent-permissions）。
-   */
   const isInConversationViewFast = (node) => {
     if (!node) return false;
     const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
@@ -790,7 +782,6 @@ function createProjectMemory(deps) {
       if (r.type === 'attributes') {
         if (target.nodeType !== 1) continue;
         if (r.attributeName === 'data-cascade-id') {
-          // 仅在记忆弹窗或设置行存活时，才响应会话根节点 data-cascade-id 变更
           if (watchModalOrRow && !isHighFreqPluginNode(target)) {
             shouldSchedule = true;
             break;
@@ -808,7 +799,6 @@ function createProjectMemory(deps) {
       }
 
       if (r.type === 'childList') {
-        // 聊天消息流内部 childList 风暴 O(1) 直接短路，绝不遍历数千 addedNodes 或调 querySelector
         if (isInConversationViewFast(target)) continue;
         if (isHighFreqPluginNode(target)) continue;
         if (activeEditable && (target === activeEditable || activeEditable.contains?.(target))) continue;
@@ -830,7 +820,6 @@ function createProjectMemory(deps) {
             }
           }
           if (allOwnOrChat) {
-            // 若弹窗/设置行存活且外部直接替换了带 data-cascade-id 的 conversation-view，仅需触发一次调度
             if (watchModalOrRow) {
               for (let a = 0; a < addedLen; a++) {
                 const n = added[a];

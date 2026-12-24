@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * 完整面板 12 张定稿重塑卡片与丝滑微动画 1:1 实装专项回归测试
- * 覆盖：
- * 1. 中性微透墨色框选令牌、零禁用词审计、分段滑动胶囊 (.fsp-vseg-ind) 与 360° 刷新旋钮动画
- * 2. 01 卡 4 阶段临界转折色折线 + 连续平滑任务进度条 (.fsp-task-pbar)
- * 3. 03 / 05 / 06 / 08 / 09 / 10 卡单维指标点击切换、自适应重拉坐标轴撑满 90% 与恢复堆叠
- * 4. 07 卡 5 视图切换（默认空间格 treemap）+ WizTree 嵌套空间格多层级点击下钻、面包屑回退与表格联动
- * 5. 11 卡索尼 Astro Bot 呆萌小机器人 SVG 微动画、明亮活力/硬核暗灰双配色、7 代理零截断完整工位编队与 4 视图切换
- * 6. 12 卡 5 种表现手法切换 + ipclat 波形拖选实时联动下方诊断明细条与右侧 #fsp-drawer 尖峰详情抽屉
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -127,7 +116,7 @@ function buildRich12CardsPayload() {
     const cache = 22000 + i * 2800;
     const out = 900 + (i % 4) * 650;
     const think = 300 + (i % 3) * 420;
-    const ctx = 32000 + i * 3100; // 最大约 87.8K，远低于 512K 上限，用于测试 03 卡自适应纵轴
+    const ctx = 32000 + i * 3100;
     calls.push({
       callId: `c12-${i}`,
       stepIndex: i * 3,
@@ -259,7 +248,6 @@ test('1. 静态代码与词典红线审计：中性墨色框选色值、清透�
   assert.ok(FSP_SRC.includes("genCobalt: '#3B87E8'") && FSP_SRC.includes("genCobalt: '#2E74D6'"), '必须锁定清透钴蓝生成段色值');
   assert.ok(FSP_SRC.includes('function snapFspTablesToWholeRows('), '必须实现滚动表格整数行高吸附函数 snapFspTablesToWholeRows');
 
-  // 严禁残留任何紫系色值（#8C72D8, #9B82E0, #B7A2F0, #7A5AC8, #C76293, #D56C9E, #A855F7, #8B5CF6）
   const bannedPurples = ['#8C72D8', '#9B82E0', '#B7A2F0', '#7A5AC8', '#C76293', '#D56C9E', '#A855F7', '#8B5CF6'];
   for (const hex of bannedPurples) {
     assert.equal(FSP_SRC.toUpperCase().includes(hex), false, `full-session-panel.js 严禁残留紫色色值: ${hex}`);

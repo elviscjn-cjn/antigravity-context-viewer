@@ -1,9 +1,4 @@
 'use strict';
-/**
- * 隔离客户端与本地更新源测试：
- * 验证 0.8.2 更新器在安装更高测试版本成功后，不重启主进程再次检查是否停止重复提示更新。
- * 零外网访问、零真实生产客户端改写、零 GitHub Release 创建。
- */
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -17,7 +12,6 @@ function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-// 纯 Node.js 组装标准简单 zip 缓冲区
 function createSimpleZip(fileMap) {
   const crcTable = [];
   for (let n = 0; n < 256; n++) {
@@ -137,7 +131,6 @@ async function runIsolatedVerification() {
   fs.mkdirSync(isolateStateDir, { recursive: true });
   fs.mkdirSync(path.dirname(isolateAsar), { recursive: true });
 
-  // 1. 模拟隔离宿主环境：初始安装为 0.8.2
   fs.writeFileSync(isolateAsar, Buffer.from('FAKE_ASAR_CONTENT_v0.8.2', 'utf8'));
   const initialManifest = {
     meterVersion: '0.8.2',
@@ -147,7 +140,6 @@ async function runIsolatedVerification() {
   };
   fs.writeFileSync(isolateInstJson, JSON.stringify(initialManifest, null, 2), 'utf8');
 
-  // 2. 准备本地测试更新源：提供更高测试版本 0.8.3
   const testPkgJson = JSON.stringify({ name: 'antigravity-context-viewer', version: '0.8.3' });
   const testZipBuf = createSimpleZip({
     'package.json': testPkgJson,
@@ -179,7 +171,6 @@ async function runIsolatedVerification() {
     }
   ];
 
-  // 本地隔离更新流 mock
   const localSourceFetcher = async (urlStr, opts = {}) => {
     if (opts.streamTo) {
       if (urlStr.endsWith('checksums.txt')) {
@@ -196,9 +187,7 @@ async function runIsolatedVerification() {
   process.env.AG_METER_STATE_DIR = isolateStateDir;
 
   try {
-    // -------------------------------------------------------------
-    // 0.8.2 主进程首次检查更新
-    // -------------------------------------------------------------
+
     console.log('\n[阶段一] 0.8.2 主进程首次执行更新检测 (模拟用户点击“检查更新”)...');
     const check1 = await checkUpdateAsync({
       currentVersion: '0.8.2',
@@ -213,12 +202,8 @@ async function runIsolatedVerification() {
     assert.equal(check1.hasUpdate, true, '必须发现更高测试版本 0.8.3');
     assert.equal(check1.latestVersion, '0.8.3');
 
-    // -------------------------------------------------------------
-    // 模拟调用 applyUpdateAsync 执行安装并写入磁盘
-    // -------------------------------------------------------------
     console.log('\n[阶段二] 触发更新安装入口 (从本地更新源下载并安装 0.8.3)...');
     
-    // 模拟子进程安装过程将新版写回磁盘
     const mockSpawn = (runtime, args, opts) => {
       const { EventEmitter } = require('events');
       const child = new EventEmitter();
@@ -226,7 +211,6 @@ async function runIsolatedVerification() {
       child.stderr = new EventEmitter();
       
       setImmediate(() => {
-        // 模拟 install.js 将新版本 manifest 写入磁盘
         const updatedManifest = {
           meterVersion: '0.8.3',
           installed: isolateAsar,
@@ -255,35 +239,26 @@ async function runIsolatedVerification() {
     assert.equal(applyRes.ok, true, '更新安装必须成功完成');
     assert.equal(applyRes.installedVersion, '0.8.3', '安装返回的已装版本必须是 0.8.3');
 
-    // -------------------------------------------------------------
-    // 核心实测——不重启主进程，再次执行检查更新
-    // -------------------------------------------------------------
     console.log('\n[阶段三] 核心验证：主进程不重启 (内存仍为 0.8.2)，立即再次检查更新...');
     const check2 = await checkUpdateAsync({
-      currentVersion: '0.8.2', // 真实模拟：主进程未完全重启，运行时变量依然是 0.8.2
+      currentVersion: '0.8.2',
       asarPath: isolateAsar,
       installationJsonPath: isolateInstJson,
-      force: false, // 模拟正常二次打开面板或自然周期触发（非 force，检验旧缓存是否完全失效）
+      force: false,
       _requestGithubUrl: localSourceFetcher
     });
 
     console.log(`  -> 二次检测结果: ok=${check2.ok}, hasUpdate=${check2.hasUpdate}, installedVersion=${check2.installedVersion}, diskPendingRestart=${check2.diskPendingRestart}`);
     
-    // 断言 1: 不得重复提示有更新
     assert.equal(check2.hasUpdate, false, '更新安装完成后，二次检查不应继续提示有新版本');
     
-    // 断言 2: 准确识别磁盘实际已装版本
     assert.equal(check2.installedVersion, '0.8.3', '【关键断言通过】准确识别磁盘已更新至 0.8.3');
     
-    // 断言 3: 准确标记待重启主进程完整生效
     assert.equal(check2.diskPendingRestart, true, '【关键断言通过】准确判定磁盘版本高于当前运行版本，提示待重启');
 
-    // -------------------------------------------------------------
-    // 验证完全重启后的状态自愈表现
-    // -------------------------------------------------------------
     console.log('\n[阶段四] 验证完全重启后 (主进程运行版本与磁盘对齐为 0.8.3)...');
     const check3 = await checkUpdateAsync({
-      currentVersion: '0.8.3', // 重启后运行版本已升级
+      currentVersion: '0.8.3',
       asarPath: isolateAsar,
       installationJsonPath: isolateInstJson,
       force: false,

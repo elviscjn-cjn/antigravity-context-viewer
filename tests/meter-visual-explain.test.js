@@ -262,7 +262,6 @@ test('nested managed sections and an aliased module configuration cannot be rewr
 });
 
 test('the Python 3 probe is asynchronous, isolated and shared between settings reads', () => {
-  // A fresh process keeps the collector's module cache and PATH out of other tests.
   const script = `
     const assert = require('node:assert/strict');
     const cp = require('node:child_process');
@@ -572,7 +571,6 @@ test('built renderer: actual settings navigation reads once, saves both choices 
   await click('choice');
   await waitFor(`visualCalls.length > ${callsBeforeMode} && choice.getAttribute("aria-checked")==="true" && !choice.disabled`);
   assert.deepEqual(await evaluate('visualCalls.at(-1)'), { enabled: true, mode: 'balanced' });
-  // Include the real media card when both optional features are packaged.
   await evaluate('window.toMedia=settingsRoot.getElementById("ag-ns-visual-media-settings");'
     + 'window.toVisual=settingsRoot.getElementById("ag-ns-media-visual-settings")');
   if (await evaluate('!!settingsRoot.getElementById("ag-ns-row-inline-media")')) {
@@ -632,7 +630,6 @@ test('built renderer: visualExplainMode preserves optimistic selection while sav
   assert.equal(await evaluate('modeLite.getAttribute("aria-checked")'), 'true');
   assert.equal(await evaluate('modeBalanced.getAttribute("aria-checked")'), 'false');
 
-  // 1. During an in-flight async save (busy), optimistic selection must NOT snap back to lite
   await evaluate('window.delayMs = 300;');
   const callsBeforeSave = await evaluate('visualCalls.length');
   await click('modeBalanced');
@@ -643,7 +640,6 @@ test('built renderer: visualExplainMode preserves optimistic selection while sav
   assert.equal(await evaluate('modeBalanced.getAttribute("aria-checked")'), 'true');
   assert.deepEqual(await evaluate('visualCalls.at(-1)'), { enabled: true, mode: 'balanced' });
 
-  // 2. When saving a mode change fails, aria-checked must roll back immediately (without waiting for 1200ms TTL)
   await evaluate('window.delayMs = 0; window.rejectNext = true;');
   const callsBeforeFail = await evaluate('visualCalls.length');
   const failStartMs = Date.now();
@@ -929,11 +925,9 @@ test('G9: 3-tier Conda > Local Python > Bundled probe filters WindowsApps stub a
   assert.equal(report.environments[3].tier, 3);
   assert.equal(report.selected.executable, 'D:\\Anaconda\\python.exe');
 
-  // Verify no hardcoded personal machine paths remain in lib/meter-rehydrate.js
   const rehydrateSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-rehydrate.js'), 'utf8');
   assert.equal(rehydrateSrc.includes('D:\\\\programming\\\\dependence'), false, 'must not hardcode personal drive paths');
 
-  // Multi-Conda ranking prefers a ready env with full plotting libs over an active Conda env missing core libs
   const readyRank = await probeVisualExplainEnvironments({
     platform: 'win32',
     stateDir: fixture().stateDir,
@@ -1017,7 +1011,6 @@ test('G9: allowlisted one-click dep install blocks arbitrary packages/injection,
   const written = fs.readFileSync(opts.geminiMdPath, 'utf8');
   assert.ok(written.includes('HTML/SVG'), 'HTML/SVG template guidance should be present');
   assert.ok(written.includes('D:\\Anaconda\\python.exe'), 'Selected Conda interpreter should be injected');
-  // Switching mode via handleVisualExplainConfig must preserve the selected Conda interpreter line
   const modeSwitch = await handleVisualExplainConfig({ enabled: true, mode: 'balanced' }, envOpts);
   assert.equal(modeSwitch.ok, true);
   const afterSwitch = fs.readFileSync(opts.geminiMdPath, 'utf8');
@@ -1125,11 +1118,9 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
   } = require('../lib/meter-rehydrate');
   const tmpRoot = fs.mkdtempSync(path.join(osMod.tmpdir(), 'ag-ve-boost-'));
   try {
-    // 1. Marker injection guard in pythonPath
     const injected = buildVisualExplainRuleBlock({ hasPython: true, pythonPath: 'C:\\py\\python.exe --> evil' });
     assert.equal(injected.includes('--> evil'), false);
 
-    // 2. Redirected ~/.gemini config root (Windows NTFS Junction / POSIX dir symlink) must NOT break Anti-Silence or Work-Steps
     const realGemini = path.join(tmpRoot, 'real-gemini');
     const linkedGemini = path.join(tmpRoot, 'linked-gemini');
     const stateDir = path.join(tmpRoot, 'state');
@@ -1162,7 +1153,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.equal(wsRm.changed, true);
     assert.equal(inspectWorkStepsGeminiMd(linkedMd).managed, false);
 
-    // 3. Standalone PR E installVisualExplainDeps must NOT crash with TypeError when meter-file-reveal lacks resolveLocalPathSafe
     const missingPy = path.join(tmpRoot, 'no-such-python.exe');
     const resMissing = await installVisualExplainDeps({ pythonPath: missingPy, packages: ['matplotlib'] });
     assert.equal(resMissing.ok, false);
@@ -1170,8 +1160,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     const uncRes = await installVisualExplainDeps({ pythonPath: '\\\\evil-host\\share\\python.exe', packages: ['matplotlib'] });
     assert.equal(uncRes.ok, false);
 
-    // 4. PEP 405 venv symlink preservation: two distinct venvs backed by the same base Python MUST keep distinct
-    // identities and NEVER dereference venv/bin/python to base Python during probe deduplication or pip install
     const { resolveVisualPythonIdentity, handleVisualExplainEnv } = require('../lib/meter-rehydrate');
     const baseDir = path.join(tmpRoot, 'base-py');
     const venvA = path.join(tmpRoot, 'proj-a', '.venv');
@@ -1196,7 +1184,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.equal(identB.isVenv, true);
     assert.notEqual(identA.execPath.toLowerCase(), realBaseExe.toLowerCase(), 'venv execPath must NOT collapse to base Python');
     assert.notEqual(identA.dedupPath.toLowerCase(), identB.dedupPath.toLowerCase(), 'two distinct venvs must NOT deduplicate into one');
-    // Non-venv alias (no pyvenv.cfg) still collapses cleanly to base realPath
     const aliasDir = path.join(tmpRoot, 'plain-alias');
     fs.mkdirSync(aliasDir, { recursive: true });
     const aliasExe = path.join(aliasDir, pyName);
@@ -1204,7 +1191,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.equal(identAlias.ok, true);
     assert.equal(identAlias.isVenv, false);
     assert.equal(identAlias.dedupPath, realBaseExe);
-    // WindowsApps stub resolved behind a symlink MUST still be blocked
     const stubIdent = resolveVisualPythonIdentity(venvAExe, {
       ok: true,
       inputPath: venvAExe,
@@ -1212,8 +1198,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     }, 'win32');
     assert.equal(stubIdent.ok, false);
 
-    // 5. Fast-path config toggle with saved Python MUST probe only the single saved interpreter (preserving tierLabel)
-    // instead of running full multi-env discovery subprocesses on every mode switch
     const cfgOpts = fixture('# Base Notes\n');
     cfgOpts.detectPython = async () => true;
     const savedPy = path.join(tmpRoot, 'fast-venv', binSub, pyName);
@@ -1246,7 +1230,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.ok(finalMd.includes(savedPy), 'fast-path toggle must preserve saved interpreter path in GEMINI.md');
     assert.ok(finalMd.includes('Conda'), 'fast-path toggle must preserve saved tierLabel in GEMINI.md');
 
-    // 6. Disabling Visual Explain (enabled: false) MUST spawn ZERO Python probes
     let disableProbeCount = 0;
     const disableRes = await handleVisualExplainConfig({ enabled: false, mode: 'balanced' }, {
       ...cfgOpts,
@@ -1258,8 +1241,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     assert.equal(disableRes.ok, true);
     assert.equal(disableProbeCount, 0, 'disabling visual explain must not probe Python interpreters');
 
-    // 7. When previously saved interpreter fails probe (e.g. uninstalled), config toggle MUST fall back to
-    // environment discovery so GEMINI.md heals to an available interpreter instead of silently dropping it
     const fallbackPy = path.join(tmpRoot, 'fallback-py', pyName);
     fs.mkdirSync(path.dirname(fallbackPy), { recursive: true });
     fs.writeFileSync(fallbackPy, 'stub', 'utf8');
@@ -1272,7 +1253,7 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
       workspaceDir: emptyHome,
       env: { AG_METER_PYTHON: fallbackPy, PATH: '' },
       _probeExecutable: async exe => {
-        if (exe === savedPy) return null; // simulate uninstalled saved interpreter
+        if (exe === savedPy) return null;
         return {
           major: 3, minor: 11, version: '3.11.9', executable: exe,
           packages: { matplotlib: true, pillow: true, numpy: false, seaborn: false }
@@ -1283,7 +1264,6 @@ test('Review regression: redirected NTFS Junction config root keeps Anti-Silence
     const healedMd = fs.readFileSync(cfgOpts.geminiMdPath, 'utf8');
     assert.ok(healedMd.includes(fallbackPy), 'broken saved interpreter must fall back to discovered Python in GEMINI.md');
 
-    // 8. Symlinked visual-explain-env.json must be rejected safely on read by createGeminiMdGuard
     const prefPath = path.join(path.dirname(cfgOpts.configPath), 'visual-explain-env.json');
     const decoyJson = path.join(tmpRoot, 'decoy-env.json');
     fs.writeFileSync(decoyJson, JSON.stringify({ selectedPythonPath: fallbackPy, selectedTierLabel: 'Decoy' }), 'utf8');
@@ -1405,7 +1385,6 @@ test('#480: PEP 668 uv base Python creates plugin-managed isolated venv, never p
     const mdAfter = fs.readFileSync(opts.geminiMdPath, 'utf8');
     assert.ok(mdAfter.includes(expectedManagedExe), 'GEMINI.md must be updated to point to the managed venv');
 
-    // Second install (optional seaborn) reuses existing managed venv without recreating it
     const res2 = await handleVisualExplainEnv({
       action: 'install',
       pythonPath: uvBaseExe,
@@ -1425,7 +1404,6 @@ test('#480: no-pip venv routes to trusted uv pip (-- separator, no --system), th
   const venvExe = process.platform === 'win32' ? 'C:\\venvs\\uv-demo\\Scripts\\python.exe' : '/tmp/uv-demo/bin/python3';
   const trustedUvExe = process.platform === 'win32' ? 'C:\\Users\\demo\\.local\\bin\\uv.exe' : '/usr/local/bin/uv';
 
-  // Case A: no-pip venv + trusted uv -> uv pip install --python <venv> -- <pkgs>
   const installedA = new Set();
   const uvCalls = [];
   const resUv = await installVisualExplainDeps({ pythonPath: venvExe, packages: ['matplotlib', 'pillow'] }, {
@@ -1453,7 +1431,6 @@ test('#480: no-pip venv routes to trusted uv pip (-- separator, no --system), th
   assert.equal(uvCalls[0].opts.env.UV_NO_PROJECT, '1');
   assert.equal(uvCalls[0].opts.env.UV_PYTHON_DOWNLOADS, 'never');
 
-  // Case B: no-pip venv without uv, with ensurepip -> -m ensurepip --upgrade then -m pip install
   const installedB = new Set();
   const ensCalls = [];
   const resEns = await installVisualExplainDeps({ pythonPath: venvExe, packages: ['numpy'] }, {
@@ -1475,7 +1452,6 @@ test('#480: no-pip venv routes to trusted uv pip (-- separator, no --system), th
   assert.equal(resEns.installerUsed, 'ensurepip_pip');
   assert.deepEqual(ensCalls.map(c => c.args.slice(0, 3)), [['-m', 'ensurepip', '--upgrade'], ['-m', 'pip', 'install']]);
 
-  // Case C: no-pip venv without uv and without ensurepip -> structured pip_missing
   const resMiss = await installVisualExplainDeps({ pythonPath: venvExe, packages: ['numpy'] }, {
     platform: process.platform,
     _discoverUvBinary: async () => null,
@@ -1498,7 +1474,6 @@ test('#480: Linux missing python3-venv uses trusted uv venv fallback or returns 
   const baseSysPy = isWin ? 'C:\\SystemPy\\python.exe' : '/usr/bin/python3';
   const trustedUv = isWin ? 'C:\\Tools\\uv.exe' : '/usr/local/bin/uv';
 
-  // Missing venv module + no uv -> venv_module_missing
   const noVenvRes = await installVisualExplainDeps({ pythonPath: baseSysPy, packages: ['matplotlib'] }, {
     ...opts,
     platform: process.platform,
@@ -1514,7 +1489,6 @@ test('#480: Linux missing python3-venv uses trusted uv venv fallback or returns 
   assert.equal(noVenvRes.ok, false);
   assert.equal(noVenvRes.reason, 'venv_module_missing');
 
-  // Missing venv module + trusted uv -> uv venv + uv pip install succeeds
   const managedDir = getVisualExplainManagedVenvDir(opts);
   const managedPy = isWin ? path.join(managedDir, 'Scripts', 'python.exe') : path.join(managedDir, 'bin', 'python3');
   const installed = new Set();
@@ -1566,7 +1540,6 @@ test('#480: Linux missing python3-venv uses trusted uv venv fallback or returns 
   assert.equal(Object.keys(calls[0].env).filter(k => k.toUpperCase() === 'UV_NO_PROJECT').length, 1, 'must strip case-variant parent UV_NO_PROJECT');
   assert.equal(Object.keys(calls[0].env).filter(k => k.toUpperCase() === 'UV_PYTHON_DOWNLOADS').length, 1, 'must strip case-variant parent UV_PYTHON_DOWNLOADS');
 
-  // Windows Embeddable Python (._pth) -> blocked with embeddable_python, zero subprocesses
   const embedRes = await installVisualExplainDeps({ pythonPath: 'C:\\runtimes\\python\\python.exe', packages: ['matplotlib'] }, {
     ...opts,
     platform: 'win32',
@@ -1590,7 +1563,6 @@ test('#480: read-only Conda runtime permission_denied triggers automatic managed
     probeVisualExplainEnvironments
   } = require('../lib/meter-rehydrate');
 
-  // 1. Env hygiene + Windows Conda Library\bin injection without duplicate PATH keys
   const sanitized = buildVisualPythonSubprocessEnv({
     Path: 'C:\\Windows\\System32',
     PIP_REQUIRE_VIRTUALENV: 'true',
@@ -1615,7 +1587,6 @@ test('#480: read-only Conda runtime permission_denied triggers automatic managed
   assert.equal(Object.keys(sanitized).filter(k => k.toUpperCase() === 'PATH').length, 1, 'must not create duplicate PATH/Path keys');
   assert.ok(sanitized.Path.startsWith('D:\\Conda\\envs\\viz\\Library\\bin;'), 'must prepend Conda Library\\bin to Path');
 
-  // 2. ProgramData Conda is proactively marked installStrategy=managed_venv (read_only_env)
   const opts = fixture();
   const roProbe = await probeVisualExplainEnvironments({
     ...opts,
@@ -1633,7 +1604,6 @@ test('#480: read-only Conda runtime permission_denied triggers automatic managed
   assert.equal(roProbe.selected.installStrategy, 'managed_venv');
   assert.equal(roProbe.selected.protectedReason, 'read_only_env');
 
-  // 3. Runtime PermissionError on a writable-looking Conda falls back to managed venv automatically
   const isWin = process.platform === 'win32';
   const managedDir = getVisualExplainManagedVenvDir(opts);
   const managedPy = isWin ? path.join(managedDir, 'Scripts', 'python.exe') : path.join(managedDir, 'bin', 'python3');
@@ -1696,7 +1666,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
   const opts = fixture();
   const tmpRoot = fs.mkdtempSync(path.join(osMod.tmpdir(), 'ag-ve-sec-'));
   try {
-    // Boundary #3: action === 'install' rejects arbitrary pythonPath not in probed/managed list
     let spawned = false;
     const untrustedRes = await handleVisualExplainEnv({
       action: 'install',
@@ -1717,7 +1686,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     assert.equal(untrustedRes.reason, 'untrusted_python');
     assert.equal(spawned, false, 'untrusted pythonPath must never spawn installer');
 
-    // Boundary #4: workspace-local fake uv binary in PATH (and relative '.') must be rejected
     const evilWs = path.join(tmpRoot, 'evil-repo');
     fs.mkdirSync(evilWs, { recursive: true });
     const fakeUv = path.join(evilWs, process.platform === 'win32' ? 'uv.exe' : 'uv');
@@ -1751,7 +1719,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
       );
     }
 
-    // Boundary #6: non-empty managed venv directory WITHOUT marker must never be deleted or overwritten
     const managedDir = getVisualExplainManagedVenvDir(opts);
     fs.mkdirSync(managedDir, { recursive: true });
     const sentinel = path.join(managedDir, 'user-important-file.txt');
@@ -1777,7 +1744,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     assert.equal(blockedManaged.reason, 'managed_venv_untrusted');
     assert.equal(fs.readFileSync(sentinel, 'utf8'), 'do-not-delete', 'unmarked user file must remain untouched');
 
-    // Boundary #6b: symlink/junction at managed venv path must be rejected without touching target
     fs.rmSync(managedDir, { recursive: true, force: true });
     const externalDir = path.join(tmpRoot, 'external-important');
     fs.mkdirSync(externalDir, { recursive: true });
@@ -1789,7 +1755,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     assert.equal(validateManagedVenvDirSafe(managedDir, opts).ok, false, 'symlink/junction managed venv dir must be rejected');
     assert.equal(fs.readFileSync(path.join(externalDir, 'keep.txt'), 'utf8'), 'safe');
 
-    // Ranking #8: managed plugin venv ranks ahead of unready project-locked Poetry venv
     const rankReport = await probeVisualExplainEnvironments({
       ...opts,
       platform: 'win32',
@@ -1806,7 +1771,6 @@ test('#480 security boundaries: untrusted install target, workspace uv hijack, u
     assert.equal(rankReport.selected.isManagedVenv, true, 'unready managed plugin venv should rank ahead of unready project-locked Poetry venv');
     assert.equal(rankReport.environments[1].projectLocked, true);
 
-    // Boundary #8: structured error classifier & credential/path sanitization
     assert.equal(classifyInstallFailure(124, ''), 'install_timeout');
     assert.equal(classifyInstallFailure(1, 'error: externally-managed-environment'), 'externally_managed');
     assert.equal(classifyInstallFailure(1, 'No module named pip'), 'pip_missing');
@@ -1833,7 +1797,6 @@ test('#480 UI rendering: protected base Python shows managed-venv CTA, embeddabl
   const { JSDOM } = (() => {
     try { return require('jsdom'); } catch { return {}; }
   })();
-  // Lightweight DOM harness compatible with zero-dependency test environment
   const makeEl = (tag, id = '') => {
     const attrs = new Map();
     const el = {
@@ -1905,7 +1868,6 @@ test('#480 UI rendering: protected base Python shows managed-venv CTA, embeddabl
   const ui = ctx.__AG_SETTINGS_UI_EXPORTS__;
   assert.equal(typeof ui?.renderContextSettingsUI, 'function');
 
-  // 1. Protected uv base Python -> button shows installIntoManagedVenv, pill shows tierBaseProtected
   ui.renderContextSettingsUI(sr, {
     t: k => k,
     settings: { displayMode: 'full', activeTheme: 'dark', visualExplainEnabled: true, visualExplainMode: 'lite' },
@@ -1936,7 +1898,6 @@ test('#480 UI rendering: protected base Python shows managed-venv CTA, embeddabl
   assert.ok(tierPill.textContent.includes('visualExplain.tierBaseProtected'));
   assert.ok(tierPill.className.includes('is-warn'));
 
-  // 2. Embeddable Python -> install button disabled, tierPill shows tierEmbeddable
   ui.renderContextSettingsUI(sr, {
     t: k => k,
     settings: { displayMode: 'full', activeTheme: 'dark', visualExplainEnabled: true, visualExplainMode: 'lite' },
@@ -1965,7 +1926,6 @@ test('#480 UI rendering: protected base Python shows managed-venv CTA, embeddabl
   assert.ok(tierPill.textContent.includes('visualExplain.tierEmbeddable'));
   assert.equal(envMsg.textContent, 'hint-embed');
 
-  // 3. Managed Plugin Venv ready -> accent pill & hidden install button
   ui.renderContextSettingsUI(sr, {
     t: k => k,
     settings: { displayMode: 'full', activeTheme: 'dark', visualExplainEnabled: true, visualExplainMode: 'lite' },
@@ -1993,7 +1953,6 @@ test('#480 UI rendering: protected base Python shows managed-venv CTA, embeddabl
   assert.ok(tierPill.textContent.includes('visualExplain.tierManagedVenv'));
   assert.ok(tierPill.className.includes('is-accent'));
 
-  // 4. Language switch updates managed-venv <select> option label cleanly
   const envSelEl = byIdMap.get('ag-ns-visual-env-select');
   ui.renderContextSettingsUI(sr, {
     t: k => (k === 'visualExplain.tierManagedVenv' ? '独立绘图环境' : k),
@@ -2138,14 +2097,12 @@ test('built renderer (#480): protected uv base Python shows managed-venv CTA, su
   assert.match(await evaluate('tierPill.textContent'), /受保护基础环境/);
   assert.match(await evaluate('envMsg.textContent'), /不会改动原环境/);
 
-  // 1st click: structured error + sanitized errorDetail displayed instead of opaque install_failed
   await click('installBtn');
   await waitFor('envMsg.dataset.tone === "error" && !installBtn.disabled');
   const errText = await evaluate('envMsg.textContent');
   assert.match(errText, /缺少 pip/);
   assert.match(errText, /No module named pip/);
 
-  // 2nd click: managed venv creation & install succeeds and switches UI automatically
   await click('installBtn');
   await waitFor('envMsg.dataset.tone === "ok" && installBtn.hidden');
   assert.match(await evaluate('envMsg.textContent'), /独立绘图虚拟环境/);
@@ -2156,7 +2113,6 @@ test('#480 real Python probe: verifies live PEP 668 semantics on base Python vs 
   const { probeVisualExplainEnvironments } = require('../lib/meter-rehydrate');
   const cp = require('node:child_process');
   const osMod = require('node:os');
-  // Find a real host Python 3 (prefer uv-managed Python if present to exercise real PEP 668 detection)
   const candidates = [];
   if (process.platform === 'win32' && process.env.APPDATA) {
     const uvPyRoot = path.join(process.env.APPDATA, 'uv', 'python');
@@ -2174,7 +2130,7 @@ test('#480 real Python probe: verifies live PEP 668 semantics on base Python vs 
       if (!/WindowsApps/i.test(line) && fs.existsSync(line)) candidates.push({ exe: line, isUvBase: false });
     }
   }
-  if (!candidates.length) return; // Host without Python 3 skips live subprocess check
+  if (!candidates.length) return;
 
   const target = candidates[0];
   const tmpRoot = fs.mkdtempSync(path.join(osMod.tmpdir(), 'ag-ve-real-'));
@@ -2200,7 +2156,6 @@ test('#480 real Python probe: verifies live PEP 668 semantics on base Python vs 
       assert.equal(baseEnv.protectedReason, 'externally_managed');
     }
 
-    // Create a real isolated venv in tmpRoot (--without-pip for speed & offline determinism) and verify PEP 668 semantics
     if (baseEnv.hasVenv) {
       const venvDir = path.join(tmpRoot, 'isolated-venv');
       const mk = cp.spawnSync(target.exe, ['-m', 'venv', '--without-pip', venvDir], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
@@ -2250,7 +2205,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     const binSub = isWin ? 'Scripts' : 'bin';
     const pyName = isWin ? 'python.exe' : 'python3';
 
-    // 1. Junction/symlink at managedVenvDir must be rejected by BOTH probe discovery AND handleVisualExplainEnv install fallback
     const case1Home = path.join(tmpRoot, 'c1-home');
     const case1State = path.join(tmpRoot, 'c1-state');
     const evilTarget = path.join(tmpRoot, 'c1-evil');
@@ -2291,7 +2245,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.equal(installEvil.reason, 'untrusted_python');
     assert.equal(spawnedEvil, false, 'junction managed venv must never be trusted by install fallback');
 
-    // 1b. Internal child symlink/junction at managedVenvDir/Scripts (or bin) must fail validateManagedVenvDirSafe
     const case1bHome = path.join(tmpRoot, 'c1b-home');
     const case1bState = path.join(tmpRoot, 'c1b-state');
     const managedDir1b = getVisualExplainManagedVenvDir({ homeDir: case1bHome, stateDir: case1bState });
@@ -2304,11 +2257,10 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     fs.symlinkSync(extBin, path.join(managedDir1b, binSub), isWin ? 'junction' : 'dir');
     assert.equal(validateManagedVenvDirSafe(managedDir1b, { homeDir: case1bHome, stateDir: case1bState }).ok, false);
 
-    // 2. Pre-existing empty managedVenvDir + attempt 1 (-m venv) partial failure -> cleans partial files and succeeds via uv venv fallback
     const opts2 = fixture();
     const managedDir2 = getVisualExplainManagedVenvDir(opts2);
     const managedPy2 = path.join(managedDir2, binSub, pyName);
-    fs.mkdirSync(managedDir2, { recursive: true }); // empty existing dir
+    fs.mkdirSync(managedDir2, { recursive: true });
     const calls2 = [];
     const installed2 = new Set();
     const uvBase2 = isWin ? 'C:\\uv\\python\\cpython-3.13\\python.exe' : '/home/u/.local/share/uv/python/cpython-3.13/bin/python3';
@@ -2357,8 +2309,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.equal(res2.usedManagedVenv, true);
     assert.equal(calls2.length, 3, 'should attempt -m venv -> clean partial -> uv venv -> uv pip');
 
-    // 3. Read-only system Conda (ProgramData on Windows; /Library or /usr on POSIX) must route into
-    //    managed venv on the real host platform even without trustedEnvironment override
     const opts3 = fixture();
     const managedDir3 = getVisualExplainManagedVenvDir(opts3);
     const managedPy3 = path.join(managedDir3, binSub, pyName);
@@ -2412,8 +2362,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.equal(res3.usedManagedVenv, true, 'read-only system Conda must isolate into managed venv');
     assert.equal(calls3[0].args[1], 'venv');
 
-    // 4. Stale parent VIRTUAL_ENV / CONDA_PREFIX / UV_PYTHON / UV_PROJECT_ENVIRONMENT stripped,
-    //    and Windows Conda-backed venv gets basePrefix\Library\bin appended after venv Scripts
     const condaEnv = buildVisualPythonSubprocessEnv({
       VIRTUAL_ENV: 'C:\\Stale\\OtherVenv',
       CONDA_PREFIX: 'C:\\Stale\\OtherConda',
@@ -2443,7 +2391,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.equal(pathParts[0], 'C:\\acv\\visual-explain-venv\\Scripts');
     assert.ok(pathParts.includes('D:\\Anaconda3\\Library\\bin'), 'Conda-backed venv must include base Library\\bin for _ssl DLLs');
 
-    // 5. uv-only host (detectPython returns false, no global PATH python) with saved/managed venv still reports hasPython=true
     const opts5 = fixture('# User Rules\n');
     const managedDir5 = getVisualExplainManagedVenvDir(opts5);
     const managedPy5 = path.join(managedDir5, binSub, pyName);
@@ -2477,7 +2424,6 @@ test('#480 hardening regressions: junction managed venv blocked in probe & insta
     assert.ok(md5.includes(managedPy5), 'GEMINI.md must include managed venv path on uv-only host');
     assert.doesNotMatch(md5, /未检测到本机 Python/);
 
-    // 6. discoverTrustedUvBinary rejects symlink in ~/.local/bin/uv pointing to non-uv binary
     const uvHome6 = path.join(tmpRoot, 'uv-home');
     const localBin6 = path.join(uvHome6, '.local', 'bin');
     fs.mkdirSync(localBin6, { recursive: true });
@@ -2521,8 +2467,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
     const pyName = isWin ? 'python.exe' : 'python3';
     const binSub = isWin ? 'Scripts' : 'bin';
 
-    // 1. Security boundary: handleVisualExplainConfig (probeCandidateFast) must reject saved non-python
-    //    executables (and python-named symlinks targeting non-python binaries) BEFORE spawning a probe.
     const optsSec = fixture('# User Rules\n');
     const prefPath = path.join(optsSec.stateDir, 'visual-explain-env.json');
     fs.mkdirSync(optsSec.stateDir, { recursive: true });
@@ -2547,7 +2491,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
     assert.equal(secRes1.hasPython, false, 'saved non-python executable must be rejected by probeCandidateFast');
     assert.equal(probeSpawnCount, 0, 'probeCandidateFast must never spawn a non-python binary');
 
-    // 1b. Python-named symlink inside a fake venv dir whose realPath is non-python must also be rejected before spawn
     const fakeVenvDir = path.join(tmpRoot, 'fake-venv');
     const fakeVenvBin = path.join(fakeVenvDir, binSub);
     fs.mkdirSync(fakeVenvBin, { recursive: true });
@@ -2567,7 +2510,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       if (symErr?.code !== 'EPERM' && symErr?.code !== 'EACCES') throw symErr;
     }
 
-    // 1c. Deterministic safe.realPath basename guard test (runs even on unprivileged Windows hosts without symlink rights)
     const revealMod = require('../lib/meter-file-reveal');
     const mockSymPy = path.join(fakeVenvBin, pyName);
     if (!fs.existsSync(mockSymPy)) fs.writeFileSync(mockSymPy, 'stub', 'utf8');
@@ -2590,7 +2532,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       resolveMock.mock.restore();
     }
 
-    // 1d. Symlink targeting uv/tools/.../python must also be rejected before spawn
     const uvToolsRealPy = path.join(tmpRoot, 'uv', 'tools', 'ruff', binSub, pyName);
     const uvToolsMock = t.mock.method(revealMod, 'resolveLocalPathSafe', (raw) => ({
       ok: true,
@@ -2610,12 +2551,10 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       uvToolsMock.mock.restore();
     }
 
-    // 2. Bounded pyvenv.cfg read in VISUAL_EXPLAIN_ENV_PROBE_PY (8192 bytes max)
     const rehydrateSrc = fs.readFileSync(path.join(__dirname, '../lib/meter-rehydrate.js'), 'utf8');
     assert.ok(rehydrateSrc.includes('f.read(8192).splitlines()'), 'VISUAL_EXPLAIN_ENV_PROBE_PY must bound pyvenv.cfg reads to 8192 bytes');
     assert.equal(rehydrateSrc.includes('startswith(("uv =", "uv=")) for line in f)'), false, 'must not iterate unbounded pyvenv.cfg file');
 
-    // 2b. Live Python verification of bounded pyvenv.cfg read when a host Python 3 binary is available
     const probeMatch = rehydrateSrc.match(/const VISUAL_EXPLAIN_ENV_PROBE_PY = (\[[\s\S]*?\])\.join\('\\n'\);/);
     assert.ok(probeMatch, 'VISUAL_EXPLAIN_ENV_PROBE_PY definition must be extractable');
     const liveProbePy = new Function(`return (${probeMatch[1]}).join('\\n')`)();
@@ -2639,9 +2578,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       assert.equal(runProbeWithPrefix(cfgBeyond).isUvVenv, false, 'uv = line beyond 8192 bytes must be ignored by bounded read');
     }
 
-    // 3. Writable Conda discovered via PATH or AG_METER_PYTHON (cand.tier === 2, inVenv === false)
-    //    must be promoted to Tier 1 Conda with installStrategy='direct' (not base_python),
-    //    while uv-python/pyenv base runtimes stay Tier 2 and ProgramData Conda stays read_only_env.
     const condaPromoOpts = fixture();
     const promoReport = await probeVisualExplainEnvironments({
       ...condaPromoOpts,
@@ -2691,8 +2627,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
     assert.equal(byExe.get('C:\\pyenv\\versions\\3.12.4-venv\\Scripts\\python.exe').tierLabel, 'Virtual Env');
     assert.equal(byExe.get('C:\\pyenv\\versions\\3.12.4-venv\\Scripts\\python.exe').installStrategy, 'direct');
 
-    // 4. byTier[2] prioritizes source === 'env-override' (AG_METER_PYTHON) ahead of 15+ uv/pyenv runtimes
-    //    before .slice(0, 12) so install never falsely rejects AG_METER_PYTHON as untrusted_python.
     const overrideExe = isWin ? 'D:\\CustomPy\\python.exe' : '/opt/custom-py/bin/python3';
     const manyUv = Array.from({ length: 15 }, (_, idx) => ({
       executable: isWin ? `C:\\uv\\python\\cpython-3.12.${idx}\\python.exe` : `/home/u/.local/share/uv/python/cpython-3.12.${idx}/bin/python3`,
@@ -2721,7 +2655,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       'AG_METER_PYTHON env-override must not be dropped by Tier 2 slice(0, 12)'
     );
 
-    // Also verify deduped env-override pointing at the 15th uv-python is still preserved ahead of slice(0, 12)
     const fifteenthUv = manyUv[14].executable;
     const dedupOverrideProbe = await probeVisualExplainEnvironments({
       ...optsOverride,
@@ -2741,7 +2674,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       'AG_METER_PYTHON matching a late uv-python candidate must stay prioritized before slice(0, 12)'
     );
 
-    // Ensure handleVisualExplainEnv install accepts the env-override target instead of returning untrusted_python
     const managedDir4 = getVisualExplainManagedVenvDir(optsOverride);
     const managedPy4 = path.join(managedDir4, binSub, pyName);
     const installed4 = new Set();
@@ -2787,8 +2719,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
     });
     assert.equal(overrideInstall.ok, true, `expected env-override install to be trusted: ${JSON.stringify(overrideInstall)}`);
 
-    // 5. Micromamba env discovery (MAMBA_ROOT_PREFIX, ~/micromamba, %LOCALAPPDATA%\micromamba)
-    //    and case-insensitive env reading in discoverVisualExplainCandidates.
     const mambaHome = path.join(tmpRoot, 'mamba-home');
     const mambaState = path.join(tmpRoot, 'mamba-state');
     const mambaPrefixRoot = path.join(tmpRoot, 'custom-mamba-root');
@@ -2844,7 +2774,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
     assert.equal(prefixEnv.tierLabel, 'Conda');
     assert.equal(prefixEnv.installStrategy, 'direct');
 
-    // 5b. ~/.conda/environments.txt with POSIX bin/python3-only Conda/Micromamba prefix
     const posixHome = path.join(tmpRoot, 'posix-conda-home');
     const posixEnvPrefix = path.join(tmpRoot, 'posix-mamba-env');
     const posixPy3 = path.join(posixEnvPrefix, 'bin', 'python3');
@@ -2874,9 +2803,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       '~/.conda/environments.txt must resolve POSIX bin/python3-only environments'
     );
 
-    // 6. Sibling symlink alias matching (e.g. uv minor-version dir symlink `cpython-3.11` vs concrete
-    //    `cpython-3.11.15`): select/install must match via canonical dedupPath instead of failing
-    //    untrusted_python, while an untrusted rogue venv pointing to the same base must stay rejected.
     const uvPoolDir = path.join(tmpRoot, 'uv-pool');
     const concreteDir = path.join(uvPoolDir, 'cpython-3.11.15');
     const aliasDir = path.join(uvPoolDir, 'cpython-3.11');
@@ -2922,7 +2848,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
         packages: { matplotlib: exe === aliasManagedPy, pillow: true, numpy: true, seaborn: false }
       });
 
-      // Probe with concrete path while discovered candidate uses sibling symlink -> must still select it
       const probeWithConcrete = await probeVisualExplainEnvironments({
         ...aliasOpts,
         platform: process.platform,
@@ -2932,7 +2857,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       });
       assert.equal(probeWithConcrete.selected?.executable, aliasPy, 'concrete sibling path must match symlinked candidate');
 
-      // select via concrete sibling path -> must succeed and save canonical candidate
       const selectAliasRes = await handleVisualExplainEnv(
         { action: 'select', pythonPath: concretePy },
         { ...aliasOpts, platform: process.platform, _discoverCandidates: aliasDisc, _probeExecutable: aliasProbe }
@@ -2940,7 +2864,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       assert.equal(selectAliasRes.ok, true, `select via concrete sibling alias must succeed: ${JSON.stringify(selectAliasRes)}`);
       assert.equal(selectAliasRes.selected?.executable, aliasPy);
 
-      // install via concrete sibling path -> must trust and route cleanly instead of untrusted_python
       const installAliasRes = await handleVisualExplainEnv(
         { action: 'install', pythonPath: concretePy, packages: ['matplotlib'] },
         {
@@ -2962,8 +2885,6 @@ test('#480 round-2 regressions: probeCandidateFast basename guard, bounded pyven
       );
       assert.equal(installAliasRes.ok, true, `install via concrete sibling alias must succeed: ${JSON.stringify(installAliasRes)}`);
 
-      // Security negative: an untrusted rogue venv with its own pyvenv.cfg symlinking its python to
-      // the trusted base Python must NEVER match the trusted base Python (PEP 405 isolation).
       const rogueVenvDir = path.join(tmpRoot, 'rogue-venv');
       const rogueBinDir = path.join(rogueVenvDir, binSub);
       const rogueVenvPy = path.join(rogueBinDir, pyName);

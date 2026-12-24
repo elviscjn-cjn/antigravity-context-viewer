@@ -1,10 +1,4 @@
 'use strict';
-/**
- * Antigravity Auto Smart Approval PreToolUse Hook (autoguard/auto_guard_hook.js)
- * Works via Antigravity's official PreToolUse lifecycle hook protocol (~/.gemini/config/hooks.json):
- *   stdin:  { toolCall: { name, args }, workspacePaths, ... }
- *   stdout: { decision: "auto_approve" | "force_ask" | "deny" | "allow", reason }
- */
 
 const fs = require('fs');
 const os = require('os');
@@ -350,8 +344,7 @@ function appendAuditEntrySafe(stateDir, entry) {
 }
 
 async function runCliHook() {
-  // 2.39.0 中工具调用前钩子如果失败退出，客户端会放行工具；
-  // 因此在护栏开启状态下，任何输入读取失败、JSON 损坏或内部异常都必须以退出码 0 主动返回 deny。
+
   let cfg = null;
   try {
     cfg = loadEffectiveConfig();

@@ -170,7 +170,6 @@ test('Wave R3: 16-theme Chroma-Aware surface stratification (Gruvbox Warm Brown,
   const { sb, rootStyle, setBridgeResp } = loadColorsSandbox();
 
   const themes16 = [
-    // 12 training/official/popular themes
     { id: 'default-light', light: true, bg: '#ffffff', fg: '#18181b', accent: '#2563eb', expectNeutralWhite: true },
     { id: 'default-dark', light: false, bg: '#181818', fg: '#f4f4f5', accent: '#3b82f6' },
     { id: 'nord-dark', light: false, bg: '#2e3440', card: '#3b4252', fg: '#d8dee9', accent: '#88c0d0' },
@@ -183,7 +182,6 @@ test('Wave R3: 16-theme Chroma-Aware surface stratification (Gruvbox Warm Brown,
     { id: 'solarized-dark', light: false, bg: '#002b36', card: '#073642', fg: '#93a1a1', accent: '#2aa198' },
     { id: 'everforest-light', light: true, bg: '#f8f0dc', fg: '#5c6a72', accent: '#8da101', expectWarmRB: 12 },
     { id: 'dracula-dark', light: false, bg: '#282a36', card: '#44475a', fg: '#f8f8f2', accent: '#bd93f9' },
-    // 4 synthetic holdout light pastel themes (zero theme-name hardcoding validation)
     { id: 'holdout-sakura-pink', light: true, bg: '#fdf0f4', fg: '#4a2535', accent: '#db2777', expectChannel: 'r>g' },
     { id: 'holdout-mint-green', light: true, bg: '#ecf7f1', fg: '#1e3a2f', accent: '#059669', expectChannel: 'g>r' },
     { id: 'holdout-mist-blue', light: true, bg: '#eaf2fa', fg: '#1e334a', accent: '#2563eb', expectChannel: 'b>r' },
@@ -206,7 +204,6 @@ test('Wave R3: 16-theme Chroma-Aware surface stratification (Gruvbox Warm Brown,
     const tokens = sb.resolveHostThemeSurfaceTokens(th.light);
     const surfaces = [tokens.bg, tokens.card, tokens.surface, tokens.inset, tokens.elevated, tokens.popoverBg, tokens.rowBg];
 
-    // WCAG contrast gates across ALL 7 surfaces
     for (const s of surfaces) {
       assert.match(s, /^#[0-9a-f]{6}$/, `${th.id} surface ${s} must be hex`);
       assert.ok(sb.computeContrastRatio(tokens.fg, s) >= 4.5, `${th.id} fg ${tokens.fg} on ${s} < 4.5:1`);
@@ -245,16 +242,13 @@ test('Wave R3: applyTheme ordering + pendingThemeFanout guarantees full fanout a
   rootStyle.set('--background', '#f9f5d7');
   rootStyle.set('--foreground', '#3c3836');
 
-  // Switch to light with deferHeavy (simulating active topbar slider transition)
   vm.runInContext("currentThemeMode = 'light'", sb);
   fanoutCalls.length = 0;
   sb.applyTheme({ deferHeavy: true });
-  // Lightweight chrome attrs (orb, capsule, session tabs) updated immediately!
   assert.equal(sb.radialHost.getAttribute('data-theme'), 'light');
   assert.equal(sb.mainCapsuleHostEl.getAttribute('data-theme'), 'light');
   assert.equal(sb.sessionTabsHostEl.getAttribute('data-theme'), 'light');
-  // Now flush deferred heavy work — surfaceSync.changed is FALSE because tokens were already written in applyTheme!
-  // pendingThemeFanout MUST still force full fanout to every controller.
+
   fanoutCalls.length = 0;
   sb.flushDeferredThemeHeavyWork();
   for (const expected of [
@@ -263,7 +257,6 @@ test('Wave R3: applyTheme ordering + pendingThemeFanout guarantees full fanout a
     assert.ok(fanoutCalls.includes(expected), `deferred flush missed ${expected}; got ${fanoutCalls.join(', ')}`);
   }
 
-  // Now switch back to dark with deferHeavy and verify light panel-tone is cleared immediately and all controllers fanout to dark
   rootStyle.set('--background', '#2e3440');
   rootStyle.set('--foreground', '#d8dee9');
   vm.runInContext("currentThemeMode = 'dark'", sb);
@@ -288,7 +281,6 @@ test('Wave R3: real Chromium 3x round-trip Gruvbox Warm Light <-> Nord/Default D
   if (!page) return;
   const { evaluate } = page;
 
-  // Load real modules present in this branch directly into Chromium page
   const filesToLoad = [
     'src/renderer/hstrip-nav.js',
     'src/renderer/status-pill.js',
@@ -300,12 +292,10 @@ test('Wave R3: real Chromium 3x round-trip Gruvbox Warm Light <-> Nord/Default D
     await evaluate(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'));
   }
 
-  // Extract styles for radial-orb from styles.css so Chromium tests real CSS selectors
   const stylesCss = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
   const orbIdx = stylesCss.indexOf('.ctx-radial-orb {');
   const orbCssSlice = stylesCss.slice(orbIdx, orbIdx + 2200);
 
-  // Compute real chroma-aware tokens using colors.js for Gruvbox Warm Light, Nord Dark, Default Dark
   const { sb, rootStyle, setBridgeResp } = loadColorsSandbox();
   const buildVarsFor = async (cfg) => {
     rootStyle.set('--background', cfg.bg);
@@ -502,7 +492,6 @@ test('Wave R3: real Chromium 3x round-trip Gruvbox Warm Light <-> Nord/Default D
   for (const snap of results) {
     const isLight = snap.phase.includes('light');
     if (isLight) {
-      // Warm Gruvbox Light: zero white bleaching (R-B >= 12) and bright warm surfaces (lum > 0.65)
       for (const key of ['sessionTabs', 'radialOrb', 'capsuleQuota']) {
         const s = snap[key];
         assert.ok(s, `${snap.phase} missing ${key}`);
@@ -514,7 +503,6 @@ test('Wave R3: real Chromium 3x round-trip Gruvbox Warm Light <-> Nord/Default D
       assert.ok(snap.sidebarChipDraft.rb >= 12, `${snap.phase} sidebar draft chip not warm-tinted! R-B=${snap.sidebarChipDraft.rb}`);
       assert.ok(snap.sidebarChipDraft.cr >= 4.5, `${snap.phase} sidebar draft chip contrast < 4.5:1: ${snap.sidebarChipDraft.cr}`);
     } else {
-      // Dark round-trip: 100% synced back to dark (lum < 0.25, zero warm-light bleed) & WCAG >= 4.5:1
       for (const key of ['sessionTabs', 'radialOrb', 'capsuleQuota', 'sidebarChipDraft']) {
         const s = snap[key];
         assert.ok(s, `${snap.phase} missing ${key}`);

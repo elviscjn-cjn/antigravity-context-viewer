@@ -103,7 +103,6 @@ test('W6-D status-bar: 签名脏检查跳过重复属性赋值、细粒度更新
     backgroundColor: undefined
   });
 
-  // 连续提交 200 次相同状态：仅首次写入与 show()，后续 199 次完全跳过
   const firstRes = applyStatusBarState(item, formatted, { visible: true, ThemeColor: MockThemeColor });
   assert.equal(firstRes.updated, true);
   assert.equal(firstRes.visibilityChanged, true);
@@ -119,7 +118,6 @@ test('W6-D status-bar: 签名脏检查跳过重复属性赋值、细粒度更新
   assert.equal(item.counts.backgroundColorWrites, 1);
   assert.equal(item.counts.showCalls, 1);
 
-  // 仅 text 变化而 tooltip 不变时，不重写 tooltip（保护悬浮 Tooltip 不闪烁）
   const textOnlyChanged = { ...formatted, text: '$(pulse) AGY: 121K (12%) · 68%' };
   const textRes = applyStatusBarState(item, textOnlyChanged, { visible: true, ThemeColor: MockThemeColor });
   assert.equal(textRes.updated, true);
@@ -127,7 +125,6 @@ test('W6-D status-bar: 签名脏检查跳过重复属性赋值、细粒度更新
   assert.equal(item.counts.tooltipWrites, 1, 'tooltip 未变时不应重写 tooltip');
   assert.equal(item.counts.showCalls, 1, '已处于显示状态时不应重复调用 show()');
 
-  // 进入低额度告警并设置自定义 color -> 更新 backgroundColor 与 color
   const warnSummary = { ...baseSummary, lowestQuotaPct: 10, quotaSummary: '10%' };
   const warnState = {
     ...formatStatusBarState(warnSummary, { lowQuotaThresholdPct: 20, lang: 'en' }),
@@ -140,19 +137,16 @@ test('W6-D status-bar: 签名脏检查跳过重复属性赋值、细粒度更新
   assert.equal(item.counts.backgroundColorWrites, 2);
   assert.equal(item.counts.colorWrites, 1);
 
-  // 重复提交告警态不触发任何写入
   const warnDup = applyStatusBarState(item, warnState, { visible: true, ThemeColor: MockThemeColor });
   assert.equal(warnDup.updated, false);
   assert.equal(item.counts.backgroundColorWrites, 2);
   assert.equal(item.counts.colorWrites, 1);
 
-  // 恢复正常态 -> 清除 backgroundColor 与 color
   const recoverRes = applyStatusBarState(item, formatted, { visible: true, ThemeColor: MockThemeColor });
   assert.equal(recoverRes.updated, true);
   assert.equal(item.backgroundColor, undefined);
   assert.equal(item.color, undefined);
 
-  // 隐藏后再重复隐藏仅触发一次 hide()，再恢复显示不重写内容
   const hide1 = applyStatusBarState(item, null, { visible: false, ThemeColor: MockThemeColor });
   const hide2 = applyStatusBarState(item, null, { visible: false, ThemeColor: MockThemeColor });
   assert.equal(hide1.visibilityChanged, true);
@@ -343,7 +337,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   ctrl.register({ subscriptions: [] });
   await ctrl.refreshAll({ force: false });
 
-  // 连续 8 次相同状态栏快照轮询：tooltip 仅在首次与连通切换时写入，不重复刷新
   const tooltipWritesAfterConnect = statusBarItem.counts.tooltipWrites;
   for (let i = 0; i < 8; i++) {
     await ctrl.refreshAll({ force: false });
@@ -351,7 +344,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   assert.equal(statusBarItem.counts.tooltipWrites, tooltipWritesAfterConnect, '相同状态栏指标轮询不应重写 tooltip');
   assert.ok(ctrl.getStateForTest().statusBarSkippedCount >= 8);
 
-  // 挂载侧边栏 Webview（初始可见）
   const sidebarWv = makeMockWebview();
   let visHandler = null;
   const mockSidebarView = {
@@ -369,7 +361,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   await ctrl.refreshAll({ force: false });
   assert.equal(ctrl.getStateForTest().currentPollingIntervalMs, 5000);
 
-  // 折叠侧边栏：visible = false -> 自动降频至 15000ms，跳过一切大体积 sessions-update 推送
   mockSidebarView.visible = false;
   visHandler();
   assert.equal(ctrl.getStateForTest().currentPollingIntervalMs, 15000, '侧边栏折叠后应降频至 3x (15000ms)');
@@ -383,7 +374,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   assert.equal(ctrl.getStateForTest().sidebarPendingSessionsDirty, true);
   assert.ok(ctrl.getStateForTest().skippedHiddenPosts >= 5);
 
-  // 恢复可见：onDidChangeVisibility 触发瞬间（同步 0ms，不 await！）必须立即补推最新 rev=6 一帧
   mockSidebarView.visible = true;
   visHandler();
   const immediateSessionsMsg = sidebarWv.posted.find(m => m.type === 'sessions-update');
@@ -392,7 +382,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   assert.equal(ctrl.getStateForTest().sidebarPendingSessionsDirty, false);
   assert.equal(ctrl.getStateForTest().currentPollingIntervalMs, 5000, '侧边栏恢复可见后应立即恢复正常轮询间隔');
 
-  // 同步验证编辑器 WebviewPanel 隐藏期间跳过推送，恢复可见立即补推
   ctrl.openDashboardPanel('quota');
   assert.ok(createdEditorPanel);
   createdEditorPanel.emitViewState(false);
@@ -409,7 +398,6 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   const flushedPanelMsg = createdEditorPanel.webview.posted.find(m => m.type === 'sessions-update');
   assert.equal(flushedPanelMsg?.activeSessionId, 'sess-rev-7', 'editorPanel 恢复可见后应立即补推最新帧');
 
-  // 停用 / dispose 必须 100% 清理所有定时器与事件句柄
   ctrl.dispose();
   assert.equal(activeIntervals.size, 0, 'dispose 后不应残留任何 setInterval');
   assert.equal(activeTimeouts.size, 0, 'dispose 后不应残留任何 setTimeout');
@@ -426,7 +414,6 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
 
   const runtimeDir = path.join(__dirname, '..', 'lib');
 
-  // 1. 路径穿越与非法输入全部拒绝
   const maliciousInputs = [
     '../package',
     '..\\package',
@@ -445,13 +432,11 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   }
   assert.equal(getLocaleCacheStats().panelRejected, maliciousInputs.length);
 
-  // 内置三语无需外部 JSON
   for (const builtin of ['en', 'en-US', 'zh-CN', 'zh-TW', 'zh-HK']) {
     assert.equal(normalizePanelLocaleCode(builtin), null);
     assert.equal(loadPanelLocaleBundle(builtin, runtimeDir), null);
   }
 
-  // 2. 规范化语言码缓存命中，避免重复同步读盘 JSON.parse
   let readFileCalls = 0;
   const origReadFileSync = fs.readFileSync;
   fs.readFileSync = function wrappedReadFileSync(...args) {
@@ -472,7 +457,6 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   assert.strictEqual(ja4, ja1, '大小写/下划线变体 JA_jp 应规范化命中 ja 缓存');
   assert.equal(readFileCalls, 1, '缓存命中期间读盘次数应保持为 1');
 
-  // 覆盖全部 18 种扩展语言包（21 总语言除去 3 内置语）
   const extraLocales = SUPPORTED_VSCODE_LOCALES.filter(c => !['en', 'zh-CN', 'zh-TW'].includes(c));
   assert.equal(extraLocales.length, 18);
   for (const code of extraLocales) {
@@ -484,12 +468,10 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
     assert.equal(readFileCalls, readsAfterFirst, `${code} 二次读取不应触盘`);
   }
 
-  // getWebviewLocaleStrings 同样按规范化语言码缓存对象引用
   assert.strictEqual(getWebviewLocaleStrings('ar-SA'), getWebviewLocaleStrings('ar'));
   assert.equal(isRtlLang('ar-EG'), true);
   assert.equal(resolveVscodeLang('no-NO'), 'nb-NO');
 
-  // 3. 安全模板拼装提速、严格 CSP 与阿拉伯语 RTL 校验
   const arBundle = loadPanelLocaleBundle('ar', runtimeDir);
   const htmlAr = buildWebviewHtml({
     cspSource: 'vscode-webview://rtl-origin',
@@ -508,7 +490,6 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   assert.ok(htmlAr.includes('\\u003c/script\\u003e'));
   assert.ok(htmlAr.includes('id="ag-ide-panel-locales"'));
 
-  // 重复构建 50 次带 7000+ 键大语言包的 Webview HTML 基准计时
   const t0 = performance.now();
   let lastHtmlLen = 0;
   for (let i = 0; i < 50; i++) {
@@ -529,7 +510,6 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   assert.ok(lastHtmlLen > 100000);
   assert.ok(htmlBenchMs < 2000, `50 次大语言包 Webview HTML 构建耗时过长: ${htmlBenchMs.toFixed(2)}ms`);
 
-  // 验证单遍 JSON 转义与经典语义一致
   const escaped = serializeBootConfigJson({ a: '</script>&\u2028\u2029' });
   assert.equal(escaped, '{"a":"\\u003c/script\\u003e\\u0026\\u2028\\u2029"}');
   assert.ok(t('zh-CN', 'status.disconnected').length > 0);
@@ -542,7 +522,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  // ===== 1. 10,000 轮模拟长会话 transcript.jsonl 流式增量采集与句柄泄漏检测 =====
   const convId = '11111111-2222-3333-4444-555555555555';
   const logsDir = path.join(tmpDir, 'brain', convId, '.system_generated', 'logs');
   fs.mkdirSync(logsDir, { recursive: true });
@@ -570,7 +549,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   }
   fs.writeFileSync(transcriptPath, baseChunks.join(''), 'utf8');
 
-  // 追踪底层 openSync / closeSync 句柄配对（不覆盖 isFsMonkeyPatched 检查的 7 个方法，保持原生流式路径）
   const openFds = new Set();
   let openCount = 0;
   let closeCount = 0;
@@ -595,7 +573,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   collector.clearIncrementalReadCachesForTest();
   const localCache = new Map();
 
-  // 冷读 9,900 轮
   const coldStat = fs.statSync(transcriptPath);
   const tColdStart = performance.now();
   const coldRes = collector.loadIncrementalTranscriptRecords(transcriptPath, coldStat, localCache);
@@ -604,12 +581,10 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   assert.equal(coldRes.records.length, BASE_TURNS);
   assert.equal(openFds.size, 0, '冷读后不应有未关闭文件句柄');
 
-  // 无变更缓存命中
   const hitRes = collector.loadIncrementalTranscriptRecords(transcriptPath, coldStat, localCache);
   assert.equal(hitRes.mode, 'cache-hit');
   assert.equal(hitRes.bytesRead, 0);
 
-  // 分 10 批流式追加 100 轮直至满 10,000 轮
   let incrTotalMs = 0;
   let incrTotalBytes = 0;
   let cursorIdx = BASE_TURNS;
@@ -621,7 +596,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
       deltaText += makeTurnLine(cursorIdx++);
     }
     fs.appendFileSync(transcriptPath, deltaText, 'utf8');
-    // 确保 mtimeMs 在粗粒度文件系统上也变化
     const stNow = fs.statSync(transcriptPath);
     const nextStat = {
       size: stNow.size,
@@ -648,7 +622,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   assert.equal(openFds.size, 0, '压测结束后未关闭句柄数必须为 0');
   assert.equal(openCount, closeCount, `openSync (${openCount}) 与 closeSync (${closeCount}) 必须完全配对`);
 
-  // ===== 2. 10,000 条配额样本账本聚合基准 =====
   const QUOTA_SAMPLES = 10000;
   const thirtyDaysMs = 30 * 86400000;
   const endTs = Date.UTC(2026, 11, 21, 0, 0, 0);
@@ -684,7 +657,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
     nowMs: endTs,
     includeSamples: false
   });
-  // 连续 1,000 步状态机转移推进
   let cursor = null;
   let totalTransitionsDelta = 0;
   for (let i = 0; i < 1000; i++) {
@@ -717,14 +689,12 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   assert.ok(totalTransitionsDelta > 0);
   assert.ok(quotaBenchMs < 500, `10,000 条配额账本聚合耗时过长: ${quotaBenchMs.toFixed(2)}ms`);
 
-  // 参考线性求和核对 Kahan 补偿精度
   const ref30dSum = quotaSamples.reduce((acc, s) => acc + s.deltaPp, 0);
   assert.ok(
     Math.abs(q30d.totalConsumedPp - ref30dSum) < 1e-6,
     `30d 聚合总消耗与参考求和偏差过大: got=${q30d.totalConsumedPp}, ref=${ref30dSum}`
   );
 
-  // ===== 3. 21 国语言全量 7,049 键无漏键无错位断言 =====
   const tLocaleStart = performance.now();
   const catalog = checkLocales.buildSourceCatalog();
   const requiredKeys = Object.keys(catalog.keyMap).sort();
@@ -743,7 +713,6 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
     assert.equal(langReport.missingPhrases, 0, `语言 ${code} 存在短语缺失`);
   }
 
-  // 逐文件核对 18 份扩展语言包键集完全对齐且无错位多余键
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
   for (const langSpec of checkLocales.EXTRA_LANGUAGES) {
     const bundle = JSON.parse(fs.readFileSync(path.join(localesDir, `${langSpec.code}.json`), 'utf8'));

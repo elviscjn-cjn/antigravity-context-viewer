@@ -2,7 +2,6 @@
 
 const { isolatedIdeOptions } = require('./isolated-profile');
 
-// Use a fresh authenticated server and a fake Electron sender. Never attach to a running hub.
 async function testBridges(t, profile, opts = {}) {
   const { registerMeterIpcHandlers } = require('../lib/meter-main');
   const { createIdeBridge } = require('../lib/ide-bridge');

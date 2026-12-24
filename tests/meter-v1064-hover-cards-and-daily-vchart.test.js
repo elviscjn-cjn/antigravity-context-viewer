@@ -1,17 +1,4 @@
 'use strict';
-/**
- * v1.0.64 专项自动化与真实 Chromium 浏览器验收测试
- * 覆盖：
- * 1. 断言 A：精简模式 (displayMode === 'compact') 与完整模式 (displayMode === 'full') 下，
- *    悬停底栏 #csb-group-tokens / #csb-group-quota / #csb-group-daily、克隆底栏 .ag-csb-pane-clone
- *    以及回复脚标「本轮汇总」(.ag-cm-turn-footer) 时，悬浮卡片均 100% 正常弹出可见，
- *    且精简模式下宿主挂载在 document.body 零占地，旧顶栏与主面板保持隐藏零占地。
- * 2. 断言 B：新增持久化开关 hoverCardsEnabled（默认 true），切为 false 后精简与完整模式下
- *    悬停底栏与脚标均不再弹出悬浮卡片，跨冷重载持久化保持 false；重新切回 true 立即恢复。
- * 3. 断言 C：#csb-card-daily 渲染为三组并排纵向对比柱状图 (.csb-daily-vchart / .csb-daily-vcol)，
- *    验证柱子 height 随数值比例高低分明且无旧版水平横条，缺样本时虚线空槽标 — 不伪造 0。
- * 4. 当设置 AG_V1064_SCREENSHOTS_DIR 时，以 deviceScaleFactor=2 导出 3 张高清实拍验收图。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -992,7 +979,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
 
     await waitReady();
 
-    // 工具函数：在页面内触发底栏与脚标悬停并测量各悬浮卡片真实几何
     const measureHoverSuite = async (mode) => cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       api.setDisplayMode(${JSON.stringify(mode)}, { persist: false });
@@ -1059,7 +1045,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       };
     })()`);
 
-    // === 断言 A：精简模式与完整模式下，底栏 3 核心浮卡 + 脚标浮卡均 100% 正常弹出可见 ===
     const compactRes = await measureHoverSuite('compact');
     assert.equal(compactRes.mode, 'compact');
     assert.equal(compactRes.hostHidden, false, '精简模式下 host.hidden 必须为 false 以放行悬浮卡片');
@@ -1075,7 +1060,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(compactRes.turnFooter.exists, true, '精简模式下回复脚标悬浮卡必须弹出');
     assert.ok(compactRes.turnFooter.width > 180 && compactRes.turnFooter.height > 60, `精简模式下回复脚标悬浮卡尺寸异常: ${JSON.stringify(compactRes.turnFooter)}`);
 
-    // 额外验证克隆底栏 .ag-csb-pane-clone 悬停（源码中为 statusBtn/speedBtn/ctxBtn/dailyBtn 全部补齐悬停）
     const cloneHoverRes = await cdp.evaluate(`(() => {
       const mainJsCheck = Boolean(window.__AGContextMeter);
       // 验证主底栏五项按钮悬停均正常（含 speed 与 context）
@@ -1097,7 +1081,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(cloneHoverRes.out['csb-group-context'].hidden, false);
     assert.ok(cloneHoverRes.out['csb-group-context'].w > 180 && cloneHoverRes.out['csb-group-context'].h > 60);
 
-    // 导出截图 2：精简模式下右侧开着精简面板，底栏悬停完美弹出今日昨日纵向柱状图悬浮卡
     if (screenshotsDir) {
       await cdp.evaluate(`(async () => {
         const dailyBtn = document.getElementById('csb-group-daily');
@@ -1120,7 +1103,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(fullRes.turnFooter.exists, true, '完整模式下回复脚标悬浮卡必须弹出');
     assert.ok(fullRes.turnFooter.width > 180 && fullRes.turnFooter.height > 60);
 
-    // === 断言 C：#csb-card-daily 渲染为三组纵向并排对比柱状图，高低比例清晰，无旧版水平横条，缺样本虚线空槽 ===
     const vchartAudit = await cdp.evaluate(`(async () => {
       const api = window.__AGContextMeter;
       api.setDisplayMode('compact', { persist: false });
@@ -1167,7 +1149,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.ok(q5Col.tHeight > q5Col.yHeight + 4, `5H 组今日柱(${q5Col.tHeight}px)应高于昨日柱(${q5Col.yHeight}px)`);
     assert.ok(q7Col.yHeight > q7Col.tHeight + 4, `7D 组昨日柱(${q7Col.yHeight}px)应高于今日柱(${q7Col.tHeight}px)`);
 
-    // 导出截图 1：深浅双色高清展示 #csb-card-daily 全新纵向并排对比柱状图悬浮卡
     if (screenshotsDir) {
       const stageRect = await cdp.evaluate(`(async () => {
         const host = document.getElementById('ag-context-meter');
@@ -1225,7 +1206,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       })()`);
     }
 
-    // 验证昨日同刻缺失样本时呈现虚线空槽占位且不伪造 0（切到冷启动无昨日样本 URL）
     await cdp.evaluate(`localStorage.removeItem('ag_daily_usage_compare_v1')`);
     await cdp.send('Page.navigate', { url: baseUrl + '?missingY=1' });
     await waitReady();
@@ -1250,13 +1230,11 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     await cdp.send('Page.navigate', { url: baseUrl });
     await waitReady();
 
-    // === 断言 B：通过 Context Viewer 设置页关闭 hoverCardsEnabled -> 双模式悬停全部禁用 + 跨重载持久化 + 重新开启恢复 ===
     await cdp.evaluate(`document.getElementById('btn-open-settings').click()`);
     await waitForExpr(cdp, `Boolean(document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page'))`, 8000);
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-nav').click()`);
     await waitForExpr(cdp, `document.getElementById('ag-cm-host-settings-nav').getAttribute('data-active') === 'true'`, 6000);
 
-    // 切到「侧栏与对话」标签页，确保 #ag-ns-sec-bottombar 内的 #ag-ns-row-hover-cards 可见并滚到视口中央
     const settingsRowInfo = await cdp.evaluate(`(async () => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
@@ -1294,7 +1272,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(settingsRowInfo.title, '悬停详情卡片');
     assert.ok(settingsRowInfo.rowW > 240 && settingsRowInfo.rowH > 32, `设置开关行必须真实可见: ${JSON.stringify(settingsRowInfo)}`);
 
-    // 导出截图 3：Context Viewer 设置页展示新增的「悬停详情卡片」独立开关
     if (screenshotsDir) {
       const modalClip = await cdp.evaluate(`(() => {
         const m = document.querySelector('.settings-modal-container');
@@ -1308,7 +1285,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
       );
     }
 
-    // 点击真实开关关闭悬停详情卡片
     await cdp.evaluate(`(async () => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sw = pg.shadowRoot.getElementById('ag-ns-sw-hoverCardsEnabled');
@@ -1330,7 +1306,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(offFull.daily.hidden, true, '关闭开关后完整模式昨日同刻悬停卡不得弹出');
     assert.equal(offFull.turnFooter.exists, false, '关闭开关后完整模式回复脚标悬停卡不得弹出');
 
-    // 页面冷重载验证跨重载持久化
     await cdp.send('Page.reload', { ignoreCache: true });
     await waitReady();
     const afterReloadEnabled = await cdp.evaluate(`window.__AGContextMeter.getHoverCardsEnabledForTest()`);
@@ -1339,7 +1314,6 @@ test('2. 真实 Chromium 验收：精简/完整双模式悬浮卡可见 + 悬停
     assert.equal(reloadOffCompact.tokens.hidden, true, '冷重载后关闭态下悬停仍不得弹出');
     assert.equal(reloadOffCompact.turnFooter.exists, false, '冷重载后关闭态下脚标悬停仍不得弹出');
 
-    // 重新切回开启 -> 精简与完整模式均立即恢复弹出
     await cdp.evaluate(`window.__AGContextMeter.setHoverCardsEnabledForTest(true, { persist: true });`);
     await new Promise(r => setTimeout(r, 200));
     assert.equal(serverSettings.hoverCardsEnabled, true, '切回 true 后后端应持久化恢复为 true');

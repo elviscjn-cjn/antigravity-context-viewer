@@ -1,17 +1,4 @@
 'use strict';
-/**
- * 宿主 Settings 左栏字体、字重、16x16 简笔画图标与颜色对齐模块
- *
- * 结合 Antigravity 2.42.0 真实宿主 DOM（[data-testid="settings-sidebar"]）：
- * - 官方导航项左侧配备 16x16 单色简笔画 <svg> 图标（gap: 6px，未选中色 var(--muted-foreground)，悬停与选中色 var(--foreground)）
- * - 官方未选中项与选中项均使用纤细原生字重（350~400），绝无粗体字重人工加粗。
- *
- * 本模块提供：
- * 1. 纯净样式规则 `buildAlignedHostSettingsNavCss`（零加粗覆盖、16x16 简笔画图标与 gap 对齐、悬停与选中态同步官方高亮）；
- * 2. 未选中官方基准项选取函数 `pickUnselectedNativeNavRef`（避免把选中项样式抄给未选中插件项）；
- * 3. 运行时计算样式同步 `alignHostSettingsNavTypography`（同步 fontFamily / fontSize / fontWeight /
- *    lineHeight / letterSpacing / gap / color / opacity / paddingLeft，并区分未选中与选中态）。
- */
 (function (rootScope) {
   const HOST_SETTINGS_NAV_IDS = Object.freeze([
     'ag-cm-host-settings-nav',
@@ -31,10 +18,6 @@
     return /\b(active|is-active|selected|bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-ide-input-background)\b/.test(cls);
   }
 
-  /**
-   * 从宿主设置左栏官方按钮中选取一个「未选中」的基准按钮（优先 Browser / 浏览器），
-   * 同时返回当前已选中的官方按钮（如有），用于采集官方选中态底色与前景色。
-   */
   function pickUnselectedNativeNavRef(nativeBtns, preferredBtn = null) {
     const list = (Array.isArray(nativeBtns) ? nativeBtns : []).filter(Boolean);
     const activeRef = list.find((b) => isNativeNavBtnSelected(b)) || null;
@@ -53,12 +36,6 @@
     return { unselectedRef: anyUnselected, activeRef };
   }
 
-  /**
-   * 纯净的宿主设置左栏样式块：
-   * - 移除所有高于官方项的 font-weight 加粗覆盖与纯白强覆写
-   * - 对齐 Antigravity 2.42.0 原生 16x16 简笔画图标与 gap: 6px 间距
-   * - 未选中态严格贴齐官方未选中色值与不透明度；悬停态同步官方 hover；选中态同步官方高亮背景与前景色
-   */
   function buildAlignedHostSettingsNavCss(navIds = HOST_SETTINGS_NAV_IDS) {
     const ids = Array.isArray(navIds) && navIds.length ? navIds : HOST_SETTINGS_NAV_IDS;
     const baseSel = ids.map(id => `#${id}`).join(',\n');
@@ -146,9 +123,6 @@
     `;
   }
 
-  /**
-   * 检测样式文本是否仍包含违规的插件导航加粗覆盖
-   */
   function hasForbiddenNavBoldOverride(cssText) {
     const raw = String(cssText || '');
     const normalized = raw.replace(/\$\{[A-Z0-9_]+\}/g, (token) => {
@@ -400,7 +374,6 @@
       if (typeof btn.style.setProperty === 'function') {
         try {
           if (hasLiveHostThemeVars) {
-            // 宿主具备实时深浅色语义变量时，清除静态 RGB 采样值，避免切主题后残留旧主题文字色
             removeCssCustomPropIfPresent(btn.style, '--ag-hs-inactive-color');
             removeCssCustomPropIfPresent(btn.style, '--ag-hs-active-bg');
             removeCssCustomPropIfPresent(btn.style, '--ag-hs-active-color');
@@ -437,11 +410,6 @@
     }
   }
 
-  /**
-   * 运行时将宿主原生未选中基准按钮（优先 Browser / 浏览器）的排版与视觉计算样式对齐到插件导航按钮：
-   * fontFamily / fontSize / fontWeight / lineHeight / letterSpacing / color / opacity / paddingLeft。
-   * 未选中态 100% 贴齐官方未选中项；选中态同步官方高亮背景与前景色，不人工加粗。
-   */
   function alignHostSettingsNavTypography(nativeRefBtn, pluginNavBtns, win = (typeof window !== 'undefined' ? window : null), opts = {}) {
     const doc = resolveNavAlignDocument(win, opts, nativeRefBtn);
     if (opts?.forceWhenHidden !== true && isNavAlignDocumentHidden(doc)) {
@@ -569,9 +537,6 @@
     return { applied: true, fromCache: false, metrics: { ...metrics } };
   }
 
-  /**
-   * 精确补丁描述（向后兼容导出）
-   */
   const HOST_SETTINGS_PATCH_SPEC = Object.freeze({
     targetFile: 'src/renderer/host-settings.js',
     lineRange: '114-138',

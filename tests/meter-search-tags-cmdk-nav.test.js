@@ -79,10 +79,6 @@ function createMemoryStorage() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 轻量 DOM 模拟，覆盖本模块使用的 createElement / 事件冒泡 / 属性选择器
-// ---------------------------------------------------------------------------
-
 function createFakeDom() {
   function parseAttrSelector(selector) {
     const m = String(selector).match(/^\[([A-Za-z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]$/);
@@ -345,10 +341,6 @@ function makeKeyEvent(overrides = {}) {
   };
 }
 
-// ===========================================================================
-// 1. 后端：中文二元 bigram + 精确子串双引擎、英文词元索引与高亮片段
-// ===========================================================================
-
 test('后端检索：中文句子与罕见词双引擎、英文词元增量索引、多词 AND / 精确短语与带上下提高亮片段', async (t) => {
   const rootDir = makeTmpDir(t, 'acv-search-cjk-');
   const t1 = '2026-12-23T08:00:00.000Z';
@@ -457,10 +449,6 @@ test('后端纯函数：中文 bigram、英文词元、短语解析、片段合�
   assert.deepEqual(normalizeTagList(['#A', 'a', 'B bug', '']), ['a', 'b-bug']);
 });
 
-// ===========================================================================
-// 2. 四维组合查询与 #tag 标签存储
-// ===========================================================================
-
 test('#tag 标签存储持久化、词频云与增删改查', (t) => {
   const stateDir = makeTmpDir(t, 'acv-search-tags-');
   let now = 1700000000000;
@@ -556,12 +544,10 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   index.addTag('beta-1', 'release');
   index.addTag('alpha-3', 'urgent');
 
-  // 内联 #tag 解析 + 关键词
   const inlineTag = index.searchSessions({ keyword: 'hotfix #urgent', now });
   assert.deepEqual(inlineTag.results.map((r) => r.cascadeId).sort(), ['alpha-1', 'alpha-3']);
   assert.ok(inlineTag.query.tags.includes('urgent'));
 
-  // 标签 + 关键词 + 项目 + 近 30 天
   const fourD = index.searchSessions({
     keyword: 'hotfix',
     tags: ['release'],
@@ -572,7 +558,6 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   assert.equal(fourD.ok, true);
   assert.deepEqual(fourD.results.map((r) => r.cascadeId).sort(), ['alpha-1', 'alpha-2']);
 
-  // 时间范围收窄为近 7 天
   const sevenDays = index.searchSessions({
     keyword: 'hotfix',
     tags: ['release'],
@@ -582,7 +567,6 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   });
   assert.deepEqual(sevenDays.results.map((r) => r.cascadeId), ['alpha-1']);
 
-  // 自定义起止时间戳命中 10 天前的会话
   const custom = index.searchSessions({
     keyword: 'hotfix',
     project: 'AlphaProject',
@@ -591,11 +575,9 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   });
   assert.deepEqual(custom.results.map((r) => r.cascadeId), ['alpha-2']);
 
-  // 今日范围命中今天写入的会话
   const today = index.searchSessions({ keyword: 'hotfix', timeRange: 'today', now });
   assert.deepEqual(today.results.map((r) => r.cascadeId), ['alpha-3']);
 
-  // 项目路径过滤（Beta）
   const beta = index.searchSessions({
     keyword: 'hotfix',
     tags: ['release'],
@@ -604,7 +586,6 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   });
   assert.deepEqual(beta.results.map((r) => r.cascadeId), ['beta-1']);
 
-  // 内联 project: 过滤 + 无关键词时按标签与时间返回会话
   const inlineProject = index.searchSessions({ keyword: 'project:BetaProject', now });
   assert.deepEqual(inlineProject.results.map((r) => r.cascadeId), ['beta-1']);
 
@@ -615,16 +596,11 @@ test('四维组合过滤：#tag + 关键词 + 项目 + 时间范围（今日/近
   assert.ok(Array.isArray(topResult.messageHits));
   assert.equal(tagOnly.results.every((r) => r.messageHits.length === 0), true);
 
-  // 时间范围规格解析校验
   assert.equal(resolveTimeRange('today', now).range.preset, 'today');
   assert.equal(resolveTimeRange({ start: now - 1000, end: now }, now).range.preset, 'custom');
   assert.equal(resolveTimeRange('bad-range', now).valid, false);
   assert.equal(resolveTimeRange({ start: 100, end: 50 }, now).valid, false);
 });
-
-// ===========================================================================
-// 3. 增量 mtime 索引刷新、超大行保护与尾部半行续读
-// ===========================================================================
 
 test('增量 mtime / size 索引刷新：未变更复用缓存，追加写入仅解析新增完整行，重写回退全量重建', async (t) => {
   const rootDir = makeTmpDir(t, 'acv-search-incr-');
@@ -645,7 +621,6 @@ test('增量 mtime / size 索引刷新：未变更复用缓存，追加写入仅
   assert.equal(second.sessions[0].mode, 'reused');
   assert.equal(second.sessions[0].messageCount, 2);
 
-  // 追加两条完整消息
   const extra1 = userStep(2, '追加提问 新增增量词条 首次出现', '2026-12-21T02:00:00.000Z');
   const extra2 = assistantStep(3, '追加回复 新增增量词条 再次命中', '2026-12-21T02:01:00.000Z');
   fs.appendFileSync(transcriptPath, JSON.stringify(extra1) + '\n' + JSON.stringify(extra2) + '\n', 'utf8');
@@ -664,10 +639,8 @@ test('增量 mtime / size 索引刷新：未变更复用缓存，追加写入仅
   assert.deepEqual(hitSteps, [2, 3]);
   const userHit = afterAppend.results[0].messageHits.find((h) => h.stepIndex === 2);
   assert.equal(userHit.turnIndex, 2);
-  // 旧消息仍在索引中可检索
   assert.equal(index.searchSessions({ keyword: '初始关键词' }).total, 1);
 
-  // 追加半行（无换行符）时保持读取游标，不解析半截 JSON
   const partialJson = JSON.stringify(userStep(4, '半行消息 尚未完成', '2026-12-22T03:00:00.000Z'));
   const half = partialJson.slice(0, Math.floor(partialJson.length / 2));
   fs.appendFileSync(transcriptPath, half, 'utf8');
@@ -685,7 +658,6 @@ test('增量 mtime / size 索引刷新：未变更复用缓存，追加写入仅
   assert.equal(afterComplete.total, 1);
   assert.equal(afterComplete.results[0].messageHits[0].stepIndex, 4);
 
-  // 文件被重写（大小回退）时回退全量重建，旧关键词不再命中
   writeTranscript(rootDir, 'inc-1', [
     userStep(0, '完全重写后的会话 全新关键词 Omega', '2026-12-23T04:00:00.000Z')
   ]);
@@ -738,10 +710,6 @@ test('超大行跳过、消息截断与索引统计', async (t) => {
   assert.equal(messages.length, 3);
   assert.equal(messages.find((m) => m.stepIndex === 2).text.length, 60);
 });
-
-// ===========================================================================
-// 4. 前端：Ctrl+K 命令面板、命令过滤与搜索联动
-// ===========================================================================
 
 test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   assert.equal(globalThis.__AGCommandPaletteAndNav, rendererMod);
@@ -804,7 +772,6 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   assert.ok(doc.getElementById('ag-command-palette-and-nav-styles'), '应注入样式节点');
   assert.ok(doc.getElementById('ag-cmdk-nav-root'), '应挂载根节点');
 
-  // Ctrl+K 打开命令面板
   const openEvt = makeKeyEvent({ key: 'k', code: 'KeyK', ctrlKey: true });
   assert.equal(controller.handleKeyDown(openEvt), true);
   assert.equal(openEvt.defaultPrevented, true);
@@ -813,19 +780,16 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   assert.equal(state.mode, 'command');
   assert.ok(state.commandItems.length >= 17);
 
-  // 输入 > 前缀过滤命令
   controller.setPaletteInput('>mode');
   state = controller.getPaletteState();
   assert.equal(state.mode, 'command');
   assert.deepEqual(state.commandItems.map((c) => c.id), ['mode.toggle']);
 
-  // Enter 执行当前选中命令并关闭面板
   const enterEvt = makeKeyEvent({ key: 'Enter' });
   assert.equal(controller.handleKeyDown(enterEvt), true);
   assert.equal(calls[0].handler, 'toggleMode');
   assert.equal(controller.getPaletteState().open, false);
 
-  // 过滤导出命令并执行参数透传
   controller.openPalette();
   controller.setPaletteInput('>export json');
   assert.deepEqual(controller.getPaletteState().commandItems.map((c) => c.id), ['session.export.json']);
@@ -833,7 +797,6 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   assert.equal(execRes.ok, true);
   assert.deepEqual(calls[1], { handler: 'exportSession', args: { format: 'json' } });
 
-  // 主题与存储清理命令
   controller.openPalette();
   controller.setPaletteInput('>深色');
   assert.ok(controller.getPaletteState().commandItems.some((c) => c.id === 'theme.dark'));
@@ -841,13 +804,11 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   assert.equal(controller.selectPaletteItem(0).id, 'storage.cleanup');
   assert.equal(calls[2].handler, 'openStorageCleanup');
 
-  // Alt+Shift+S 全局快捷键触发存储清理
   const storageEvt = makeKeyEvent({ key: 'S', code: 'KeyS', altKey: true, shiftKey: true });
   assert.equal(controller.handleKeyDown(storageEvt), true);
   assert.equal(storageEvt.defaultPrevented, true);
   assert.equal(calls.filter((c) => c.handler === 'openStorageCleanup').length, 2);
 
-  // 面板内键盘上下选择与 Escape 关闭
   controller.openPalette();
   controller.setPaletteInput('>theme');
   const beforeIndex = controller.getPaletteState().selectedIndex;
@@ -856,12 +817,10 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   controller.handleKeyDown(makeKeyEvent({ key: 'Escape' }));
   assert.equal(controller.getPaletteState().open, false);
 
-  // 缺少处理器时返回明确错误
   const missing = controller.executeCommand('community.open');
   assert.equal(missing.ok, false);
   assert.equal(missing.error, 'HANDLER_UNAVAILABLE');
 
-  // 通过左栏/顶栏搜索触发器点击打开面板
   const trigger = doc.createElement('button');
   trigger.setAttribute('data-ag-cmd-search-trigger', '1');
   doc.body.appendChild(trigger);
@@ -871,7 +830,6 @@ test('前端导出契约、命令过滤与 Ctrl+K 面板交互', (t) => {
   trigger.click();
   assert.equal(controller.getPaletteState().open, false);
 
-  // 普通单键与可编辑区域输入不触发快捷键
   assert.equal(controller.handleKeyDown(makeKeyEvent({ key: 'k' })), false);
   assert.equal(controller.handleKeyDown(makeKeyEvent({ key: 'm', altKey: true, target: { tagName: 'INPUT' } })), true);
 
@@ -932,12 +890,10 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   assert.equal(state.searchTotal, 2);
   assert.equal(state.searchResults.length, 2);
 
-  // 命中中文高亮片段，并正确转义 HTML
   const markup = controller.getMarkup().list;
   assert.ok(markup.includes('<mark class="ag-cp-hl">中文检索</mark>'));
   assert.ok(!markup.includes('<script>alert(1)</script>'), '高亮渲染必须转义原始 HTML');
 
-  // 搜索包含标签尖括号的内容时，片段必须转义而非注入
   controller.setPaletteInput('script');
   controller.flushPendingSearch();
   const escapedMarkup = controller.getMarkup().list;
@@ -948,7 +904,6 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   controller.setPaletteInput('中文检索');
   controller.flushPendingSearch();
 
-  // 点击标签胶囊筛选（#perf）
   state.tagPills = controller.getTagPills();
   assert.deepEqual(state.tagPills.map((t) => t.tag).sort(), ['perf', '中文'].sort());
   controller.toggleTagFilter('#perf');
@@ -957,7 +912,6 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   state = controller.getPaletteState();
   assert.equal(state.searchTotal, 2);
 
-  // 叠加项目筛选与近 7 天时间范围 -> 仅 sess-a
   controller.setProjectFilter('AlphaProject');
   controller.setTimeRangeFilter('7d');
   controller.flushPendingSearch();
@@ -966,7 +920,6 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   assert.equal(state.searchResults[0].cascadeId, 'sess-a');
   assert.equal(state.searchResults[0].projectName, 'AlphaProject');
 
-  // 点击搜索结果跳转到目标消息楼层并关闭面板
   const firstResult = state.searchResults[0];
   const targetHit = firstResult.messageHits[0];
   const jumpRes = controller.selectSearchResult(firstResult);
@@ -976,7 +929,6 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   assert.equal(jumped[0].stepIndex, targetHit.stepIndex);
   assert.equal(controller.getPaletteState().open, false);
 
-  // 清空时间/项目筛选后使用内联 #标签 语法
   controller.openPalette();
   controller.setPaletteMode('search');
   controller.setFilters({ tags: [], project: '', timeRange: 'all' });
@@ -986,16 +938,11 @@ test('Ctrl+K 全文检索模式与 #tag / 项目 / 时间范围组合筛选及�
   assert.equal(state.searchTotal, 1);
   assert.equal(state.searchResults[0].cascadeId, 'sess-b');
 
-  // 当前会话增删标签
   const tagAdd = controller.addCurrentSessionTag('新标签');
   assert.equal(tagAdd.ok, false);
   assert.equal(tagAdd.error, 'NO_ACTIVE_SESSION');
   controller.dispose();
 });
-
-// ===========================================================================
-// 5. 消息书签、长会话提问导航与星标按钮
-// ===========================================================================
 
 test('消息书签增删、持久化、瞬移与上一条/下一条提问导航', (t) => {
   const storage = createMemoryStorage();
@@ -1027,7 +974,6 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   const controller = makeController();
   controller.start();
 
-  // 当前楼层（stepIndex=5）添加书签
   const added = controller.toggleBookmarkAt({});
   assert.equal(added.ok, true);
   assert.equal(added.bookmarked, true);
@@ -1039,12 +985,10 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   const storedRaw = JSON.parse(storage.getItem('ag.sessionBookmarks.v1'));
   assert.equal(storedRaw.bookmarks.length, 1);
 
-  // 同一楼层再次切换为移除
   const removed = controller.toggleBookmarkAt({});
   assert.equal(removed.bookmarked, false);
   assert.equal(controller.getBookmarks('sess-bookmark').length, 0);
 
-  // 批量添加两个书签并持久化到新控制器
   const bm1 = controller.toggleBookmarkAt({ stepIndex: 0, role: 'user', preview: '第一问重点' });
   const bm2 = controller.toggleBookmarkAt({ stepIndex: 9 });
   assert.equal(bm1.bookmarked, true);
@@ -1058,26 +1002,22 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   assert.deepEqual(persisted.map((b) => b.stepIndex), [0, 9]);
   assert.equal(persisted[0].preview, '第一问重点');
 
-  // 瞬移到书签楼层
   const jump = controller2.jumpToBookmark(persisted[1].id);
   assert.equal(jump.ok, true);
   assert.equal(jumped[0].cascadeId, 'sess-bookmark');
   assert.equal(jumped[0].stepIndex, 9);
   assert.equal(jumped[0].source, 'bookmark');
 
-  // 打开/关闭书签面板
   controller2.openBookmarksPanel();
   assert.equal(controller2.getPaletteState().bookmarksPanelOpen, true);
   assert.ok(controller2.getMarkup().bookmarks.includes('第一问重点'));
   controller2.closeBookmarksPanel();
   assert.equal(controller2.getPaletteState().bookmarksPanelOpen, false);
 
-  // 移除单个书签
   const removeRes = controller2.removeBookmark(persisted[0].id);
   assert.equal(removeRes.removed, true);
   assert.equal(controller2.getBookmarks('sess-bookmark').length, 1);
 
-  // 上一条 / 下一条用户提问导航
   assert.deepEqual(controller2.getUserTurns(messages).map((m) => m.stepIndex), [0, 4, 9]);
   currentStepRaw = 5;
   jumped.length = 0;
@@ -1100,7 +1040,6 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   const noNext = controller2.jumpToQuestion('next');
   assert.equal(noNext.ok, false);
 
-  // Alt+[ / Alt+] 快捷键与命令面板书签瞬移
   currentStepRaw = 5;
   jumped.length = 0;
   const prevKey = makeKeyEvent({ key: '[', code: 'BracketLeft', altKey: true });
@@ -1118,7 +1057,6 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   controller2.selectPaletteItem(paletteItems.indexOf(bookmarkItem));
   assert.equal(jumped[jumped.length - 1].stepIndex, 9);
 
-  // 消息星标挂载：悬停按钮点击可增删书签
   const messageNode = doc.createElement('div');
   messageNode.setAttribute('data-ag-message-role', 'user');
   messageNode.setAttribute('data-ag-step-index', '4');
@@ -1139,10 +1077,6 @@ test('消息书签增删、持久化、瞬移与上一条/下一条提问导航'
   controller.dispose();
   controller2.dispose();
 });
-
-// ===========================================================================
-// 6. 全局快捷键冲突检测、自定义录制与持久化
-// ===========================================================================
 
 test('快捷键规范化、冲突检测、录制改键与恢复默认持久化', (t) => {
   assert.equal(rendererMod.normalizeShortcut('ctrl+k'), 'Ctrl+K');
@@ -1179,18 +1113,15 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   assert.equal(manager.get('mode.toggle'), 'Alt+M');
   assert.equal(manager.get('storage.cleanup'), 'Alt+Shift+S');
 
-  // 冲突改键被拒绝
   const conflictSet = manager.set('nav.prevQuestion', 'Alt+M');
   assert.equal(conflictSet.ok, false);
   assert.equal(conflictSet.error, 'SHORTCUT_CONFLICT');
   assert.equal(conflictSet.conflictWith, 'mode.toggle');
   assert.equal(manager.get('nav.prevQuestion'), 'Alt+[');
 
-  // 非法单键与未知动作被拒绝
   assert.equal(manager.set('nav.prevQuestion', 'k').error, 'INVALID_SHORTCUT');
   assert.equal(manager.set('unknown.action', 'Ctrl+U').error, 'UNKNOWN_ACTION');
 
-  // 合法改键并持久化
   const okSet = manager.set('nav.prevQuestion', 'Ctrl+Alt+P');
   assert.equal(okSet.ok, true);
   assert.equal(okSet.shortcut, 'Ctrl+Alt+P');
@@ -1200,7 +1131,6 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   assert.equal(managerReloaded.get('nav.prevQuestion'), 'Ctrl+Alt+P');
   assert.equal(managerReloaded.getConflicts().length, 0);
 
-  // 恢复单个动作与全部默认
   const resetOne = manager.set('palette.open', 'Ctrl+Shift+K');
   assert.equal(resetOne.ok, true);
   manager.resetAction('palette.open');
@@ -1210,7 +1140,6 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   const storedAfterReset = JSON.parse(storage.getItem('ag.commandPalette.shortcuts.v1'));
   assert.deepEqual(storedAfterReset.overrides, {});
 
-  // 控制器录制改键 + 冲突提示 + 重置
   const { doc } = createFakeDom();
   const controller = rendererMod.createCommandPaletteAndNavController({
     document: doc,
@@ -1238,7 +1167,6 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   assert.equal(controller.getShortcuts()['nav.prevQuestion'], 'Ctrl+Alt+P');
   assert.equal(controller.getShortcutPanelState().recordingAction, null);
 
-  // 录制态下 handleKeyDown 拦截按键并完成录制，Escape 取消录制
   controller.beginShortcutRecording('mode.toggle');
   const recordEvt = makeKeyEvent({ key: 'j', ctrlKey: true, altKey: true });
   assert.equal(controller.handleKeyDown(recordEvt), true);
@@ -1249,7 +1177,6 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   assert.equal(controller.handleKeyDown(cancelEvt), true);
   assert.equal(controller.getShortcutPanelState().recordingAction, null);
 
-  // 自定义后的快捷键实际生效
   const customModeEvt = makeKeyEvent({ key: 'j', ctrlKey: true, altKey: true });
   assert.equal(controller.handleKeyDown(customModeEvt), true, '自定义 Alt+Ctrl+J 应触发模式切换');
 
@@ -1257,10 +1184,6 @@ test('快捷键规范化、冲突检测、录制改键与恢复默认持久化',
   assert.equal(controller.getShortcuts()['mode.toggle'], 'Alt+M');
   controller.dispose();
 });
-
-// ===========================================================================
-// 7. 代码块增强：另存为、默认编辑器测试态拦截、折叠条共存与扩展名推断
-// ===========================================================================
 
 test('代码块扩展名推断与文件名生成', () => {
   assert.equal(rendererMod.inferCodeExtension('javascript'), 'js');
@@ -1286,7 +1209,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   });
   const tmpStateDir = makeTmpDir(t, 'acv-editor-guard-');
 
-  // 后端接口在测试态严格拦截且不写预览文件
   const blockedByTestMode = await openCodeBlockWithDefaultEditor(
     { code: 'print("hi")', language: 'python' },
     { stateDir: tmpStateDir, env: { AG_METER_TEST_MODE: '1', NODE_TEST_CONTEXT: '' } }
@@ -1306,7 +1228,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   assert.equal(spawnCalls.length, 0, '测试态真实 spawn 调用次数必须为 0');
   assert.equal(spawnMock.mock.callCount(), 0);
 
-  // 渲染层接口测试态拦截：注入的 bridge / fetch 均不被调用
   let bridgeCalls = 0;
   let fetchCalls = 0;
   const blockedRenderer = await rendererMod.openCodeBlockInEditor(
@@ -1322,7 +1243,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   assert.equal(bridgeCalls, 0);
   assert.equal(fetchCalls, 0);
 
-  // 生产态后端桥接（显式清空测试环境变量 + fake spawn）写入预览文件并调用系统打开器
   const fakeSpawnCalls = [];
   const prodResult = await openCodeBlockWithDefaultEditor(
     { code: 'fn main() { println!("ok"); }', language: 'rust', fileName: 'demo.rs' },
@@ -1347,7 +1267,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   assert.equal(fakeSpawnCalls[0].opts.windowsHide, true);
   assert.equal(spawnCalls.length, 0, '注入 fake spawn 时不得调用真实 child_process.spawn');
 
-  // 生产态渲染层桥接放行
   let prodBridgePayload = null;
   const prodRenderer = await rendererMod.openCodeBlockInEditor(
     { code: 'hello', language: 'python' },
@@ -1361,7 +1280,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   assert.equal(prodBridgePayload.language, 'python');
   assert.equal(prodBridgePayload.fileName, 'code-snippet-1700000000000.py');
 
-  // 渲染层代码块增强：折叠条共存、按钮动作、测试态拦截与不重复挂载
   const { doc } = createFakeDom();
   const chat = doc.createElement('div');
   doc.body.appendChild(chat);
@@ -1371,13 +1289,11 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   codeEl.textContent = 'print("hello")';
   pre.appendChild(codeEl);
   chat.appendChild(pre);
-  // 模拟已有折叠条
   const collapseBar = doc.createElement('div');
   collapseBar.setAttribute('data-ag-cc-bar', 'true');
   collapseBar.className = 'ag-cc-bar';
   chat.appendChild(collapseBar);
 
-  // 插件自有面板内的代码块应跳过
   const pluginRoot = doc.createElement('div');
   pluginRoot.id = 'ag-meter-root';
   const pluginPre = doc.createElement('pre');
@@ -1419,7 +1335,6 @@ test('代码块动作栏与折叠条共存、另存为回调与测试态默认�
   assert.deepEqual(blockedClick, { ok: true, blockedInTestMode: true });
   assert.equal(enhancerBridgeCalls, 0);
 
-  // 控制器默认测试环境下同样拦截
   const controller = rendererMod.createCommandPaletteAndNavController({
     document: doc,
     lang: 'zh-CN',
@@ -1454,10 +1369,6 @@ test('测试态外部打开判定与路径解析纯函数', () => {
   assert.equal(jobs.size, 0);
 });
 
-// ===========================================================================
-// 8. 样式、图标与动画约束
-// ===========================================================================
-
 test('命令面板样式使用毛玻璃自适应、动画仅 transform/opacity、含无障碍降级与零彩色 Emoji', () => {
   const css = rendererMod.buildCommandPaletteAndNavCss();
   assert.ok(css.includes('backdrop-filter'));
@@ -1467,7 +1378,6 @@ test('命令面板样式使用毛玻璃自适应、动画仅 transform/opacity�
   assert.ok(css.includes('.ag-nav-capsule'));
   assert.ok(css.includes('.ag-cb-bar'));
 
-  // @keyframes 仅允许 opacity 与 transform
   const keyframeBlocks = [...css.matchAll(/@keyframes\s+[\w-]+\s*\{([\s\S]*?)\n\}/g)];
   assert.ok(keyframeBlocks.length >= 2);
   for (const block of keyframeBlocks) {
@@ -1478,12 +1388,10 @@ test('命令面板样式使用毛玻璃自适应、动画仅 transform/opacity�
     }
   }
 
-  // 不出现 font-weight >= 600 或 bold
   for (const line of css.split(/\r?\n/)) {
     assert.doesNotMatch(line, /font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)\b/i);
   }
 
-  // 源码与图标零彩色 Windows Emoji
   const source = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'command-palette-and-nav.js'), 'utf8');
   const forbidden = /[\u{1F000}-\u{1FAFF}\uFE0F🔄💬📈📊💾🧾⚡📋🌐🖥🔍🎨👤🧠✨📦🖊🟢⚪⏳🚀✅💰🌏❌🎉🩹🛡💡🧊📄📂🔒🔓🧲💎🌗🌓📡🔥⚠⚙✎☀🌙⭐✔✖]/gu;
   const matches = source.match(forbidden);
@@ -1497,10 +1405,6 @@ test('命令面板样式使用毛玻璃自适应、动画仅 transform/opacity�
   }
 });
 
-// ===========================================================================
-// 9. Ultra 主线双向对齐：后端路由兼容分发与前端选项字段兼容
-// ===========================================================================
-
 test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSessionTagsAction / handleSessionTagsAction 导出与 live-host 路由调用名契合', async (t) => {
   const rootDir = makeTmpDir(t, 'acv-ultra-route-alias-');
   const fixedNow = Date.parse('2026-12-24T10:00:00.000Z');
@@ -1510,7 +1414,6 @@ test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSess
     assistantStep(1, '路由兼容验证 与 route alias probe 结果', iso(fixedNow - 30 * 1000), { model: 'route-test-model' })
   ]);
 
-  // live-host 注册的路由查找名必须全部命中
   assert.equal(typeof searchLib.searchSessions, 'function');
   assert.equal(typeof searchLib.dispatchSessionSearch, 'function');
   assert.equal(typeof searchLib.handleSessionSearchQuery, 'function');
@@ -1529,7 +1432,6 @@ test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSess
   });
   const dispatcher = searchLib.createSessionSearchDispatcher({ index, now: () => fixedNow });
 
-  // 分发器自动触发索引并返回带统计的检索结果
   const viaDispatcher = await dispatcher.searchSessions({ keyword: 'route alias probe' });
   assert.equal(viaDispatcher.ok, true);
   assert.equal(viaDispatcher.total, 1);
@@ -1538,14 +1440,12 @@ test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSess
   assert.equal(dispatcher.dispatchSessionSearch, dispatcher.searchSessions);
   assert.equal(dispatcher.handleSessionTagsAction, dispatcher.dispatchSessionTagsAction);
 
-  // 顶层导出走 options 注入索引同样可用（与 live-host 直接调用 searchFn(request) 等价）
   const viaTopLevel = await searchLib.searchSessions({ keyword: '路由兼容验证' }, { index, now: () => fixedNow });
   assert.equal(viaTopLevel.ok, true);
   assert.equal(viaTopLevel.total, 1);
   const viaTopLevelAlias = await searchLib.dispatchSessionSearch({ keyword: '不存在的关键词zzz' }, { index, now: () => fixedNow });
   assert.equal(viaTopLevelAlias.total, 0);
 
-  // 标签动作分发：增删改查与词频云
   const tagAdded = dispatcher.dispatchSessionTagsAction({ action: 'add', cascadeId: 'sess-route-1', tag: '#路由 标签' });
   assert.equal(tagAdded.ok, true);
   assert.equal(tagAdded.changed, true);
@@ -1573,7 +1473,6 @@ test('Ultra 路由兼容：searchSessions / dispatchSessionSearch / dispatchSess
   const afterClear = dispatcher.tagsAction({ action: 'list', cascadeId: 'sess-route-1' });
   assert.deepEqual(afterClear.tags, []);
 
-  // 顶层标签导出未传 options 时也可用持久化存储正常执行
   const stateDir = makeTmpDir(t, 'acv-ultra-tag-toplevel-');
   const topAdd = searchLib.dispatchSessionTagsAction(
     { action: 'add', cascadeId: 'sess-top-1', tag: 'TopTag' },
@@ -1632,7 +1531,6 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
     writeClipboard: (text) => { copied.push(text); return true; }
   });
 
-  // Ultra 通过 mount() 启动控制器
   assert.equal(typeof controller.mount, 'function');
   controller.mount();
   const root = doc.getElementById('ag-cmdk-nav-root');
@@ -1641,7 +1539,6 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
   assert.equal(root.getAttribute('data-ag-cp-theme'), 'light');
   assert.equal(controller.getCopy().paletteTitle, 'Global commands & search', 'getLang 返回值应即时决定界面语言');
 
-  // 动作回调映射：命令执行透传至 Ultra 传入的顶层回调
   controller.executeCommand('mode.toggle');
   controller.executeCommand('storage.cleanup');
   controller.executeCommand('session.batchManage');
@@ -1651,12 +1548,10 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
   assert.deepEqual(handlerCalls, ['toggleMode', 'storage', 'batch', 'export', 'community', 'context']);
   assert.equal(controller.getPaletteState().displayMode, 'compact');
 
-  // getCurrentSessionId 支持：书签与标签动作均解析为当前会话
   const bm = controller.toggleBookmarkAt({ stepIndex: 2, preview: '后端兼容书签' });
   assert.equal(bm.ok, true);
   assert.equal(bm.bookmark.cascadeId, 'sess-ultra-99');
 
-  // searchBackend 异步检索
   controller.openPalette({ mode: 'search' });
   controller.setPaletteInput('needle-backend');
   controller.flushPendingSearch();
@@ -1667,7 +1562,6 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
   assert.equal(results[0].cascadeId, 'sess-backend-1');
   assert.equal(controller.getPaletteState().searchTotal, 1);
 
-  // tagsBackend 标签云与标签写入
   const cloud = await controller.refreshTagCloud();
   assert.equal(cloud.some((item) => item.tag === '热点' && item.count === 3), true);
   assert.equal(controller.getTagPills().some((item) => item.tag === '热点'), true);
@@ -1680,7 +1574,6 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
   assert.equal(removed.ok, true);
   assert.equal(tagRequests.some((req) => req.action === 'remove' && req.cascadeId === 'sess-ultra-99'), true);
 
-  // openSnippetInEditor 桥接：把代码块 { code, language } 转换为路由载荷 { content, ext }
   currentLang = 'zh-CN';
   const editorResult = await controller.openCodeBlockWithEditor({ code: 'const answer = 42;', language: 'javascript' });
   assert.equal(editorResult.ok, true);
@@ -1693,10 +1586,6 @@ test('Ultra 选项双向兼容：getLang / getTheme / getCurrentSessionId / disp
   controller.dispose();
   assert.equal(doc.getElementById('ag-cmdk-nav-root'), null);
 });
-
-// ===========================================================================
-// 10. 自主新增：当前会话代码块与 Markdown 表格汇总提取抽屉
-// ===========================================================================
 
 test('前端纯函数：代码块与 Markdown 表格解析、TSV 转义与空输入降级', () => {
   const sampleText = [
@@ -1731,7 +1620,6 @@ test('前端纯函数：代码块与 Markdown 表格解析、TSV 转义与空输
   assert.equal(codeBlocks[2].language, 'python');
   assert.equal(codeBlocks[2].code, 'print("hi")');
   assert.equal(codeBlocks[2].lineCount, 1);
-  // 未闭合围栏不产生半截代码块
   assert.deepEqual(rendererMod.extractCodeBlocksFromText('```js\nconst open = 1;'), []);
   assert.deepEqual(rendererMod.extractCodeBlocksFromText(''), []);
   assert.deepEqual(rendererMod.extractCodeBlocksFromText(null), []);
@@ -1750,7 +1638,6 @@ test('前端纯函数：代码块与 Markdown 表格解析、TSV 转义与空输
   assert.deepEqual(rendererMod.extractTablesFromText(''), []);
   assert.deepEqual(rendererMod.extractTablesFromText('没有表格'), []);
 
-  // TSV 转义：制表符、换行、回车与双引号按引号字段规则包裹并双写双引号
   assert.equal(rendererMod.escapeTsvCell('plain'), 'plain');
   assert.equal(rendererMod.escapeTsvCell('a\tb'), '"a\tb"');
   assert.equal(rendererMod.escapeTsvCell('he said "hi"'), '"he said ""hi"""');
@@ -1766,7 +1653,6 @@ test('前端纯函数：代码块与 Markdown 表格解析、TSV 转义与空输
     '"col\t1"\t"col""2"\n"x\ty"\t"he said ""hi"""\n"line1\nline2"\tplain'
   );
 
-  // 整会话提取：聚合多条消息中的代码块与表格并附带定位元数据
   const extracted = rendererMod.extractSessionArtifacts([
     { role: 'user', stepIndex: 0, text: '帮我看这段代码\n```ts\nconst n: number = 1;\n```' },
     { role: 'assistant', stepIndex: 1, turnIndex: 1, content: [{ type: 'text', text: sampleText }] },
@@ -1819,7 +1705,6 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   });
   controller.start();
 
-  // 命令面板中可直接检索并执行提取命令
   assert.ok(rendererMod.filterCommands('代码块', { lang: 'zh-CN' }).some((c) => c.id === 'session.extractArtifacts'));
   assert.ok(rendererMod.filterCommands('tsv', { lang: 'en' }).some((c) => c.id === 'session.extractArtifacts'));
   controller.openPalette();
@@ -1834,7 +1719,6 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   assert.equal(controller.getPaletteState().artifactsPanelOpen, true);
   assert.equal(controller.getPaletteState().open, false);
 
-  // 抽屉标记渲染：代码块语言标签、行数、表格维度与全部操作按钮
   const root = doc.getElementById('ag-cmdk-nav-root');
   assert.ok(root.querySelector('[data-ag-artifacts-panel="1"]'), '应挂载提取抽屉容器');
   const markup = controller.getMarkup().artifacts;
@@ -1851,19 +1735,16 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   assert.ok(!/[<]script/i.test(markup));
   assert.ok(markup.includes('指标 | 方案A | 方案B'));
 
-  // 代码块一键复制
   const codeCopy = await controller.copyArtifact('code', 0);
   assert.equal(codeCopy.ok, true);
   assert.equal(codeCopy.format, 'code');
   assert.equal(copied[copied.length - 1], 'const x = 1;\nconsole.log(x);');
 
-  // 表格复制为 TSV（可直接粘贴进 Excel / Google Sheets）
   const tsvCopy = await controller.copyArtifact('table', 0, 'tsv');
   assert.equal(tsvCopy.ok, true);
   assert.equal(tsvCopy.format, 'tsv');
   assert.equal(copied[copied.length - 1], '指标\t方案A\t方案B\n延迟\t12ms\t8ms\n备注\t"""稳定"""\t含 | 管道');
 
-  // 表格复制为纯 Markdown
   const mdCopy = await controller.copyArtifact('table', 0, 'md');
   assert.equal(mdCopy.ok, true);
   assert.equal(mdCopy.format, 'markdown');
@@ -1872,7 +1753,6 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
     '| 指标 | 方案A | 方案B |\n| --- | ---: | :---: |\n| 延迟 | 12ms | 8ms |\n| 备注 | "稳定" | 含 \\| 管道 |'
   );
 
-  // 通过抽屉 DOM 按钮点击触发复制与另存为
   const copyBtn = doc.createElement('button');
   copyBtn.setAttribute('data-ag-artifact-copy', 'code:1');
   root.appendChild(copyBtn);
@@ -1892,17 +1772,14 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   editorBtn.setAttribute('data-ag-artifact-editor', 'code:0');
   root.appendChild(editorBtn);
   editorBtn.click();
-  // 测试态下编辑器桥接被拦截且不触发真实外部进程
   assert.equal(editorRequests.length, 0);
 
-  // 越界索引明确报错
   const missingArtifact = await controller.copyArtifact('table', 9, 'tsv');
   assert.equal(missingArtifact.ok, false);
   assert.equal(missingArtifact.error, 'ARTIFACT_NOT_FOUND');
   const invalidKind = await controller.copyArtifact('video', 0);
   assert.equal(invalidKind.error, 'ARTIFACT_NOT_FOUND');
 
-  // 抽屉关闭（按钮与 Escape）
   const closeBtn = doc.createElement('button');
   closeBtn.setAttribute('data-ag-panel-close', 'artifacts');
   root.appendChild(closeBtn);
@@ -1913,7 +1790,6 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   assert.equal(controller.getArtifactsState().open, false);
   controller.dispose();
 
-  // 空会话安全降级：零崩溃、空态文案与明确报错
   const emptyDom = createFakeDom();
   const emptyController = rendererMod.createCommandPaletteAndNavController({
     document: emptyDom.doc,
@@ -1939,7 +1815,6 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   const emptyCopy = await emptyController.copyArtifact('code', 0);
   assert.equal(emptyCopy.ok, false);
   assert.equal(emptyCopy.error, 'ARTIFACT_NOT_FOUND');
-  // 配置了 openSnippetInEditor 时仍正常响应另存为与打开编辑器调用
   const bridgeCalls = [];
   const bridgedController = rendererMod.createCommandPaletteAndNavController({
     document: createFakeDom().doc,

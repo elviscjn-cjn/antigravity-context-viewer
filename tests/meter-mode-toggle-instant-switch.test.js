@@ -234,7 +234,6 @@ test('1. 顶栏切换按钮 #ag-overview-mode-toggle-btn 四态均无蓝色激�
     assert.ok(styleNode, '按钮样式表必须已注入');
     const cssText = String(styleNode.textContent || '');
 
-    // 严禁任何 [data-active="true"] 蓝色激活高亮规则与蓝色色值
     assert.equal(/\[data-active="true"\]/.test(cssText), false, 'OVERVIEW_MODE_TOGGLE_CSS 不得再包含任何 [data-active="true"] 样式覆写');
     for (const forbidden of [
       /rgba\(\s*59\s*,\s*130\s*,\s*246/i,
@@ -280,7 +279,6 @@ test('1. 顶栏切换按钮 #ag-overview-mode-toggle-btn 四态均无蓝色激�
 });
 
 test('2. 源码契约与 fullSessionPanelCtrl 同帧/同几何短路防抖验证：消灭 1000ms 空转轮询与连续 3 次重复 layout', () => {
-  // 1) ensureAuxSidebarExpanded 不再包含 while (Date.now() < deadline 空转轮询
   const fnStart = MAIN_SRC.indexOf('async function ensureAuxSidebarExpanded(');
   const fnEnd = MAIN_SRC.indexOf('async function copyTextToClipboardSafe(', fnStart);
   assert.ok(fnStart > 0 && fnEnd > fnStart);
@@ -288,7 +286,6 @@ test('2. 源码契约与 fullSessionPanelCtrl 同帧/同几何短路防抖验证
   assert.equal(/while\s*\(\s*Date\.now\(\)\s*</.test(ensureFnBody), false, 'ensureAuxSidebarExpanded 不得使用 while 空转轮询');
   assert.match(ensureFnBody, /if\s*\(\s*!auxToggle\s*\|\|\s*isAuxSidebarExpanded\(\)\s*\)\s*\{\s*return null;/, '无 toggle-aux-sidebar 时必须 0ms 立即返回 null');
 
-  // 2) setDisplayMode 支持 deferFullRender、隐藏设置页/额度板跳过与异步落盘
   const dmStart = MAIN_SRC.indexOf('function setDisplayMode(mode, opts = {})');
   const dmEnd = MAIN_SRC.indexOf('var compactFullOverlayOpen =', dmStart);
   assert.ok(dmStart > 0 && dmEnd > dmStart);
@@ -299,7 +296,6 @@ test('2. 源码契约与 fullSessionPanelCtrl 同帧/同几何短路防抖验证
   assert.match(dmBody, /isHostSettingsVisibleNow/);
   assert.match(dmBody, /asyncPersist !== false/);
 
-  // 3) full-session-panel.js 同帧短路防抖字段与 GPU 合成层切入动效
   assert.match(FSP_SRC, /lastFullLayoutFrameTs/);
   assert.match(FSP_SRC, /lastAppliedContentW/);
   assert.match(FSP_SRC, /lastAppliedAvailH/);
@@ -740,7 +736,6 @@ test('3. 真实 Chromium 实测：四态 computedStyle 零蓝色高亮 + 无 aux
   assert.equal(result.hasAuxToggle, false, '前置 DOM 必须不含 toggle-aux-sidebar');
   assert.equal(result.hasOverviewPanel, false, '前置 DOM 必须不含 overview-panel');
 
-  // 1) 四态真实 computedStyle 校验：0 蓝色激活背景/边框/图标色
   assert.equal(result.styleMatrix.length, 4);
   for (const row of result.styleMatrix) {
     const bgRgb = parseRgb(row.bg);
@@ -759,11 +754,9 @@ test('3. 真实 Chromium 实测：四态 computedStyle 零蓝色高亮 + 无 aux
     }
   }
 
-  // 2) ensureAuxSidebarExpanded 零盲等（对比修复前 1000ms）
   assert.equal(result.ensureResIsNull, true);
   assert.ok(result.ensureMs < 30, `无 toggle-aux-sidebar 时 ensureAuxSidebarExpanded 应 0ms 瞬返（< 30ms），实测 ${result.ensureMs}ms`);
 
-  // 3) 真实点击按钮 full -> compact -> full 往返耗时 < 50ms，且 layoutSeq 增量 <= 2、异步落盘、隐藏设置页零同步阻塞
   for (const r of result.rounds) {
     assert.equal(r.modeAfterCompact, 'compact');
     assert.equal(r.iconAfterCompact, 'compact');
@@ -784,12 +777,10 @@ test('3. 真实 Chromium 实测：四态 computedStyle 零蓝色高亮 + 无 aux
     assert.equal(r.settingsMutFull, 0, '切回完整时隐藏设置页不得在点击帧同步重绘 DOM');
   }
 
-  // 4) openModeAwareContextInRightPane 双分支零盲等（对比修复前 1000~1320ms）
   assert.equal(result.openCompactMode, 'compact_overview');
   assert.ok(result.openCompactMs < 50, `无 overview-panel 时 openModeAwareContextInRightPane(compact) 耗时应 < 50ms，实测 ${result.openCompactMs}ms`);
   assert.equal(result.openFullMode, 'full_panel');
   assert.ok(result.openFullMs < 50, `无 toggle-aux-sidebar 时 openModeAwareContextInRightPane(full) 耗时应 < 50ms，实测 ${result.openFullMs}ms`);
 
-  // 5) 连续 4 次同帧 layout(false) 仅执行 1 次真实 layout
   assert.equal(result.seqBurstDelta, 1, `同帧连续 4 次 layout(false) 必须短路至只增 1 次 layoutSeq，实测 ${result.seqBurstDelta}`);
 });

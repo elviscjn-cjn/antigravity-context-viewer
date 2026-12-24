@@ -22,7 +22,6 @@ fn blake2s_hex(data: &[u8], digest_size: usize) -> String {
     hex
 }
 
-/// 对齐 rehydrate_after_compact.py `_cp_uid`（第 77-79 行）
 pub fn cp_uid(step: i64, created_at: Option<&Value>) -> String {
     let cat = match created_at {
         Some(Value::String(s)) => s.as_str(),
@@ -32,8 +31,6 @@ pub fn cp_uid(step: i64, created_at: Option<&Value>) -> String {
     blake2s_hex(input.as_bytes(), 6)
 }
 
-/// 对齐 rehydrate_after_compact.py `STEP_RE = rb'(?<!\\)"step_index"\s*:\s*(-?\d+)'`
-/// 仅取首个匹配；若数值溢出 i64 则视为无提示
 pub fn find_step_index_hint(line: &[u8]) -> Option<i64> {
     const NEEDLE: &[u8] = b"\"step_index\"";
     let mut pos = 0usize;
@@ -42,7 +39,6 @@ pub fn find_step_index_hint(line: &[u8]) -> Option<i64> {
             .windows(NEEDLE.len())
             .position(|w| w == NEEDLE)?;
         let idx = pos + rel;
-        // 检查负向后顾 (?<!\\)
         if idx > 0 && line[idx - 1] == b'\\' {
             pos = idx + 1;
             continue;
@@ -95,7 +91,6 @@ pub fn bytes_contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// 对齐 rehydrate_after_compact.py `_anchor_digest`（第 278-291 行）
 pub fn anchor_digest(f: &mut File, offset: u64) -> String {
     if offset == 0 {
         return String::new();
@@ -155,8 +150,6 @@ fn read_up_to(f: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
     Ok(total)
 }
 
-/// 对齐 rehydrate_after_compact.py `_parse_tok`（第 294-299 行）
-/// 镜像 Python ValueError: 若 a.lstrip("-").isdigit() 为真但 int(a) 失败（如 "--5"），返回 Err(Abort)
 pub fn parse_tok(tok: Option<&Value>) -> Result<Option<(i64, String)>, Abort> {
     let Some(Value::String(s)) = tok else {
         return Ok(None);
@@ -166,13 +159,11 @@ pub fn parse_tok(tok: Option<&Value>) -> Result<Option<(i64, String)>, Abort> {
     };
     let stripped = a.trim_start_matches('-');
     if !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_digit()) {
-        // ASCII 情况：前导 '-' 多于 1 个会触发 Python int(a) ValueError -> Abort
         match a.parse::<i64>() {
             Ok(v) => return Ok(Some((v, b.to_string()))),
             Err(_) => return Err(Abort),
         }
     }
-    // 非 ASCII Unicode 数字（如 "²"）在 Python 中 isdigit() 为真但 int() 抛 ValueError -> Abort
     if !stripped.is_empty() && stripped.chars().all(|c| c.is_numeric()) {
         return Err(Abort);
     }
@@ -214,7 +205,6 @@ fn value_eq_u64(v: Option<&Value>, target: u64) -> bool {
     }
 }
 
-/// 对齐 rehydrate_after_compact.py `_scan_transcript`（第 302-351 行）
 pub fn scan_transcript(
     t_path: &Path,
     state: &Map<String, Value>,

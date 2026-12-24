@@ -54,7 +54,6 @@ test('SQLite ledger migration, O(1) recordModelCalls hot path, indexed cascade q
 
     const jsonStBefore = fs.statSync(jsonPath);
 
-    // 1. Force migrate to SQLite and insert via hot path
     const sampleCall = {
       callId: 'hot_call_2',
       responseId: 'hot_call_2',
@@ -83,24 +82,20 @@ test('SQLite ledger migration, O(1) recordModelCalls hot path, indexed cascade q
     assert.equal(recRes.ok, true);
     assert.equal(recRes.changed, true);
 
-    // Base JSON remains unchanged after SQLite migration
     const jsonStAfter = fs.statSync(jsonPath);
     assert.equal(jsonStAfter.size, jsonStBefore.size);
     assert.equal(jsonStAfter.mtimeMs, jsonStBefore.mtimeMs);
     assert.equal(fs.existsSync(storage.getPricingLedgerSqlitePath(jsonPath)), true);
 
-    // 2. Duplicate insert is idempotent (re-check after pricing settled)
     collector.recordModelCalls([sampleCall], { agDir: tmpDir, useSqlite: true });
     const dupRes = collector.recordModelCalls([sampleCall], { agDir: tmpDir, useSqlite: true });
     assert.equal(dupRes.ok, true);
     assert.equal(dupRes.changed, false);
 
-    // 3. Indexed cascade query returns exact calls for cidHot
     const hotRows = collector.loadLedgerCallsForCascadeSync(tmpDir, cidHot, { readOnly: true });
     assert.equal(hotRows.length, 2);
     assert.deepEqual(hotRows.map(r => r.callId).sort(), ['hot_call_1', 'hot_call_2']);
 
-    // 4. Cold archive moves calls older than 30 days into .cold-archive.sqlite
     const archRes = collector.archiveColdPricingLedger(tmpDir, { retentionDays: 30, nowMs });
     assert.equal(archRes.ok, true);
     assert.equal(archRes.archivedCount, 1);
@@ -112,7 +107,6 @@ test('SQLite ledger migration, O(1) recordModelCalls hot path, indexed cascade q
     assert.equal(loadedHot.calls.old_call_1, undefined);
     assert.equal(loadedHot.calls.hot_call_2.outputTokens, 120);
 
-    // 5. Export back to JSON works cleanly
     const exportPath = path.join(tmpDir, 'exported_ledger.json');
     const expRes = collector.exportSqliteLedgerToJsonSync(jsonPath, exportPath);
     assert.equal(expRes.ok, true);
@@ -225,7 +219,6 @@ test('SQLite migration incrementally absorbs records appended later to pricing_l
     }], { agDir: tmpDir, useSqlite: true });
     assert.equal(recRes.ok, true);
 
-    // Simulate an older version or external process appending a new call and enriching an existing call in pricing_ledger_v1.json
     const updatedJsonCalls = {
       ...baseCalls,
       'call_base_1': {

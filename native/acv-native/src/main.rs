@@ -82,7 +82,6 @@ fn dispatch(cmd: Command) -> i32 {
         #[cfg(feature = "parity-dev")]
         Command::Dev { ref func } => run_dev(func),
         Command::Unknown => {
-            // 未知子命令安全退出
             0
         }
     }
@@ -93,7 +92,6 @@ fn main() {
     IS_HOOK_CMD.store(cmd.is_hook(), Ordering::SeqCst);
     install_panic_hook();
 
-    // 在 64 MiB 栈的工作线程上执行业务，避免 990 层嵌套 JSON 触发默认栈溢出
     let handle = thread::Builder::new()
         .name("acv-worker".to_string())
         .stack_size(64 * 1024 * 1024)

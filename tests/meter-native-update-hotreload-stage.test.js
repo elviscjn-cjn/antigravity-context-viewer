@@ -1,12 +1,4 @@
 'use strict';
-/**
- * 原生插件在线更新状态机与热重载自动转生效回归测试：
- * 1. nativePluginUpdated / replugRequired 在热重载完成前归入 pending_restart（展示 update.nativeUpdatedRestart），
- *    不再被 diskInstalled:false 误归类为 downloaded（“已暂存至免改盘更新目录 / node cli.js live”）；
- * 2. 当渲染层与后台均对齐目标版本（热重载成功）后，自动切为 active 并展示 update.doneHotFull；
- * 3. checkUpdateAsync 在 nativePlugin:true + liveOnly:true 下返回 nativePluginUpdated 而非 livePendingReload；
- * 4. 真实 Headless Chromium 验证新版 meter-renderer.js 热重注后通过 sessionStorage 交接键自动确认 active 生效态。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +18,6 @@ const ROOT = path.resolve(__dirname, '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 test('1. computeStrictUpdateState 区分原生插件更新与纯免改盘暂存，并在前后端版本对齐后自动转 active', () => {
-  // 1a. 原生插件刚完成磁盘替换、尚未热重载完成 -> pending_restart + nativePluginUpdated: true（绝非 downloaded）
   const nativePending = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '1.0.97',
@@ -49,7 +40,6 @@ test('1. computeStrictUpdateState 区分原生插件更新与纯免改盘暂存�
   assert.equal(nativePending.nativePluginUpdated, true);
   assert.equal(nativePending.activeConfirmed, false);
 
-  // 1b. 仅后台 Sidecar 已热重载到新版、主窗口前端仍停留在旧版 -> 保持 pending_restart，不假报 active
   const halfReloaded = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '1.0.97',
@@ -70,7 +60,6 @@ test('1. computeStrictUpdateState 区分原生插件更新与纯免改盘暂存�
   assert.equal(halfReloaded.stage, 'pending_restart', '前后端版本未同时对齐前不得假报 active');
   assert.equal(halfReloaded.nativePluginUpdated, true);
 
-  // 1c. 前后端均已热重载对齐目标版本 -> 自动切入 active，即便 pendingUpdateRestart 尚未手动清除
   const nativeHotActive = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '1.0.99',
@@ -92,7 +81,6 @@ test('1. computeStrictUpdateState 区分原生插件更新与纯免改盘暂存�
   assert.equal(nativeHotActive.activeConfirmed, true);
   assert.equal(nativeHotActive.nativePluginUpdated, true);
 
-  // 1d. 纯免改盘 live/watch 暂存仍保持 downloaded，避免回归
   const liveOnly = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '1.0.97',

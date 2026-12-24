@@ -26,9 +26,6 @@ fn parse_u4(bytes: &[u8]) -> Option<u16> {
     Some((a << 12) | (b << 8) | (c << 4) | d)
 }
 
-/// 扫描 JSON 文本：
-/// 1) 统计结构最大嵌套深度（大于 MAX_JSON_DEPTH 时返回 Err 模拟 Python RecursionError）；
-/// 2) 将字符串字面量内的孤立代理转义 (\uD800..\uDFFF) 替换为 \uFFFD，合法代理对与 \\uXXXX 保持原样.
 pub fn preprocess_json_str(raw: &str) -> Result<Cow<'_, str>, ()> {
     let bytes = raw.as_bytes();
     let mut in_string = false;
@@ -75,7 +72,6 @@ pub fn preprocess_json_str(raw: &str) -> Result<Cow<'_, str>, ()> {
             if bytes[i + 1] == b'u' && i + 6 <= bytes.len() {
                 if let Some(code) = parse_u4(&bytes[i + 2..i + 6]) {
                     if (0xD800..=0xDBFF).contains(&code) {
-                        // 检查后面是否紧跟合法低代理 \uDC00..\uDFFF
                         let has_low = i + 12 <= bytes.len()
                             && bytes[i + 6] == b'\\'
                             && bytes[i + 7] == b'u'
@@ -102,7 +98,6 @@ pub fn preprocess_json_str(raw: &str) -> Result<Cow<'_, str>, ()> {
                     }
                 }
             }
-            // 普通转义（含 \\ \" \/ \n 等），消费 2 字节
             i += 2;
         } else {
             i += 1;
@@ -118,7 +113,6 @@ pub fn preprocess_json_str(raw: &str) -> Result<Cow<'_, str>, ()> {
     }
 }
 
-/// 兼容 Python 深度限制与孤立代理清洗的 JSON 解析入口
 pub fn parse_json_py(raw: &str) -> Result<Value, ()> {
     let cleaned = preprocess_json_str(raw)?;
     let mut de = Deserializer::from_str(&cleaned);
@@ -128,7 +122,6 @@ pub fn parse_json_py(raw: &str) -> Result<Value, ()> {
     Ok(val)
 }
 
-/// 对齐 Python `_strict_int`: JSON 整数（排除 bool 与浮点）
 #[inline]
 pub fn strict_int(v: Option<&Value>) -> Option<i64> {
     match v {
@@ -149,7 +142,6 @@ pub fn is_strict_int(v: Option<&Value>) -> bool {
     strict_int(v).is_some()
 }
 
-/// 对齐 Python 真值判定 (bool(v))
 pub fn py_truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -171,7 +163,6 @@ pub fn py_truthy(v: &Value) -> bool {
     }
 }
 
-/// 对齐 Python `v in (None, False, "")`（注意 0 == False 且 0.0 == False）
 pub fn py_is_no_error(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => true,
@@ -286,7 +277,6 @@ fn py_repr_value(v: &Value) -> String {
     }
 }
 
-/// 对齐 Python `str(x)`
 pub fn py_str(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),

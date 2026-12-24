@@ -4,9 +4,6 @@ const assert = require('node:assert/strict');
 
 const mod = require('../src/renderer/right-pane-session.js');
 
-/**
- * 零依赖轻量 DOM 仿真，覆盖属性、类名、事件冒泡、closest、querySelector/All 与 Fragment。
- */
 function createMiniDom() {
   class MiniClassList {
     constructor(el) { this._el = el; this._set = new Set(); }
@@ -141,7 +138,6 @@ function createMiniDom() {
         preventDefault() { this.defaultPrevented = true; },
         stopPropagation() { this.propagationStopped = true; }
       };
-      // 模拟 document 捕获监听 -> 目标自身监听
       const docCaps = this.ownerDocument?._listeners?.get('click:cap');
       if (docCaps) {
         for (const fn of Array.from(docCaps)) {
@@ -228,12 +224,10 @@ test('相邻轮次计算：仅同会话、同模型、同窗口、同口径可�
   const t3 = mk({ callId: 'c3', stepIndex: 3, inputTokens: 8000, cacheReadTokens: 10000 });
   const t4 = mk({ callId: 'c4', stepIndex: 4, inputTokens: 8000, cacheReadTokens: 10000 });
 
-  // 首轮
   const cmpFirst = mod.compareAdjacentTurnRecords(null, t1);
   assert.equal(cmpFirst.comparable, false);
   assert.equal(cmpFirst.reasonCode, 'first_turn');
 
-  // 正增长：30000 -> 42000 = +12000
   const cmpUp = mod.compareAdjacentTurnRecords(t1, t2);
   assert.equal(cmpUp.comparable, true);
   assert.equal(cmpUp.delta, 12000);
@@ -241,26 +235,22 @@ test('相邻轮次计算：仅同会话、同模型、同窗口、同口径可�
   assert.equal(cmpUp.isCompactionDrop, false);
   assert.equal(cmpUp.basis, 'reported');
 
-  // 精简/压缩负增长：42000 -> 18000 = -24000
   const cmpDown = mod.compareAdjacentTurnRecords(t2, t3);
   assert.equal(cmpDown.comparable, true);
   assert.equal(cmpDown.delta, -24000);
   assert.equal(cmpDown.direction, 'down');
   assert.equal(cmpDown.isCompactionDrop, true);
 
-  // 无变化
   const cmpFlat = mod.compareAdjacentTurnRecords(t3, t4);
   assert.equal(cmpFlat.comparable, true);
   assert.equal(cmpFlat.delta, 0);
   assert.equal(cmpFlat.direction, 'flat');
 
-  // 跨会话不可比
   const otherSess = mk({ callId: 'c5', cascadeId: 'sess-B', stepIndex: 5, inputTokens: 20000, cacheReadTokens: 10000 });
   const cmpSess = mod.compareAdjacentTurnRecords(t1, otherSess);
   assert.equal(cmpSess.comparable, false);
   assert.equal(cmpSess.reasonCode, 'session_changed');
 
-  // 同模型不同字段来源（一条带 modelExactId + modelLabel，另一条仅带 model）必须判定为同模型可比
   const sameModelWithExactId = mk({
     callId: 'c6-same',
     stepIndex: 5,
@@ -281,19 +271,16 @@ test('相邻轮次计算：仅同会话、同模型、同窗口、同口径可�
   assert.equal(cmpSameModel.comparable, true);
   assert.equal(cmpSameModel.delta, 2000);
 
-  // 切模型不可比
   const otherModel = mk({ callId: 'c6', stepIndex: 6, model: 'Claude Sonnet 4.6', inputTokens: 15000, cacheReadTokens: 20000 });
   const cmpModel = mod.compareAdjacentTurnRecords(t1, otherModel);
   assert.equal(cmpModel.comparable, false);
   assert.equal(cmpModel.reasonCode, 'model_switched');
 
-  // 窗口上限变化不可比
   const otherWin = mk({ callId: 'c7', stepIndex: 7, windowTokens: 1000000, inputTokens: 15000, cacheReadTokens: 20000 });
   const cmpWin = mod.compareAdjacentTurnRecords(t1, otherWin);
   assert.equal(cmpWin.comparable, false);
   assert.equal(cmpWin.reasonCode, 'window_changed');
 
-  // 宿主报告值 vs 估算值 口径不一致不可比
   const estRec = mod.normalizeSessionTurnRecord({
     callId: 'c8',
     cascadeId: 'sess-A',
@@ -308,7 +295,6 @@ test('相邻轮次计算：仅同会话、同模型、同窗口、同口径可�
   assert.equal(cmpSrc.comparable, false);
   assert.equal(cmpSrc.reasonCode, 'source_mismatch');
 
-  // 缺少数值样本不可比
   const missingRec = mod.normalizeSessionTurnRecord({
     callId: 'c9',
     cascadeId: 'sess-A',

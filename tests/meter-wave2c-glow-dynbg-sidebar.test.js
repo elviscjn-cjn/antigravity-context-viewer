@@ -551,7 +551,6 @@ test('W2-C.1 dynamic-bg: visibilityState === "hidden" 100% 挂起所有动画帧
   assert.equal(mActive.livePollActive, true, '前台思考态轮询定时器应运行');
   assert.equal(mActive.durationExpiryTimerActive, true, '限定时长定时器应已挂载');
 
-  // 仅设置 visibilityState = 'hidden'（模拟 doc.hidden 未同步场景），验证 100% 零占用挂起
   h.doc.hidden = false;
   h.doc.visibilityState = 'hidden';
   h.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -566,7 +565,6 @@ test('W2-C.1 dynamic-bg: visibilityState === "hidden" 100% 挂起所有动画帧
   assert.equal(mHidden.durationExpiryTimerActive, false, '隐藏后限定时长定时器必须清零');
   assert.equal(h.rafQueue.size, 0, '隐藏后待执行 rAF 队列必须为 0');
 
-  // 隐藏期间收到 ResizeObserver 与宿主信号均不得唤醒 rAF 或重建定时器
   const framesAtHidden = mHidden.frameCount;
   stage._rect = stage.__rect = { left: 100, top: 36, width: 1180, height: 764 };
   for (const ro of h.resizeObservers) ro.trigger();
@@ -576,7 +574,6 @@ test('W2-C.1 dynamic-bg: visibilityState === "hidden" 100% 挂起所有动画帧
   assert.equal(ctrl.getMetrics().durationExpiryTimerActive, false);
   assert.equal(ctrl.getMetrics().frameCount, framesAtHidden);
 
-  // 模拟后台停留 5 秒后切回前台：平滑续接且恢复定时器
   h.setNow(h.getNow() + 5000);
   h.doc.visibilityState = 'visible';
   h.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -588,7 +585,6 @@ test('W2-C.1 dynamic-bg: visibilityState === "hidden" 100% 挂起所有动画帧
   h.stepRaf(16);
   assert.ok(ctrl.getMetrics().frameCount > framesAtHidden, '恢复前台后应继续正常绘制帧');
 
-  // 关闭总开关后 100% 清理零泄漏
   ctrl.setConfig({ dynamicBgEnabled: false });
   const mOff = ctrl.getMetrics();
   assert.equal(mOff.rafActive, false);
@@ -604,7 +600,6 @@ test('W2-C.1 dynamic-bg: visibilityState === "hidden" 100% 挂起所有动画帧
 test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize 合并与相同整数尺寸零冗余写样式、Fork 顶条联动与减弱动效兼容', () => {
   const h = createHarness({ innerWidth: 1280, innerHeight: 800, dpr: 1, reducedMotion: false });
 
-  // 构造含 Fork 会话顶条的宿主布局
   const header = h.doc.createElement('div');
   header.setAttribute('data-testid', 'conversation-fork-banner');
   header._rect = { left: 240, top: 36, width: 1040, height: 32 };
@@ -637,11 +632,9 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
   const canvas = inst.getCanvas();
   const pad = composerGlowMod.COMPOSER_GLOW_PAD_CSS;
 
-  // 确认 Fork 会话顶条已被纳入 ResizeObserver 观察集合
   const observedForkBanner = h.resizeObservers.some((ro) => ro.targets.has(header));
   assert.equal(observedForkBanner, true, 'Fork 会话顶条应被纳入 ResizeObserver 几何同步范围');
 
-  // 1. 相同整数尺寸下的亚像素抖动（Math.round 后同为 200, 620, 640, 96）不得产生任何冗余 style 写入
   canvas.styleWrites.length = 0;
   const writesBeforeSubpixel = inst.getDebugState().styleWriteCount;
   for (let i = 0; i < 8; i += 1) {
@@ -653,7 +646,6 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
     };
     for (const ro of h.resizeObservers) ro.trigger(header);
   }
-  // 同一帧内 8 次高频回调被合并到单帧 rAF，推进一帧完成尾帧核对
   h.stepRaf(16);
   assert.equal(
     inst.getDebugState().styleWriteCount,
@@ -663,12 +655,10 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
   const geomStyleWrites = canvas.styleWrites.filter(([k]) => ['left', 'top', 'width', 'height'].includes(k));
   assert.equal(geomStyleWrites.length, 0, '相同整数尺寸下 canvas.style.left/top/width/height 写入次数必须为 0');
 
-  // 2. 当 Fork 顶条高度变化导致输入框整数 top 下移 +36px 时，立即精准同步到新整数坐标
   shell._rect = { left: 200, top: 656, width: 640, height: 96 };
   for (const ro of h.resizeObservers) ro.trigger(header);
   assert.equal(canvas.style.top, `${656 - pad}px`, 'Fork 顶条展开导致输入框下移时画布 top 应同步更新');
 
-  // 3. CSS 降级模式下同样验证相同整数尺寸零冗余写样式
   ctrl.simulateContextLostForTest();
   h.stepRaf(16);
   const fallbackEl = inst.getFallbackEl();
@@ -681,7 +671,6 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
   assert.equal(inst.getDebugState().styleWriteCount, fbWritesBefore);
   ctrl.simulateContextRestoredForTest();
 
-  // 4. visibilityState === 'hidden' 100% 挂起所有动画帧与定时器
   h.doc.hidden = false;
   h.doc.visibilityState = 'hidden';
   h.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -693,19 +682,16 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
   assert.equal(h.rafQueue.size, 0, '隐藏时 rAF 队列必须清空');
   assert.equal(h.timeoutQueue.size, 0, '隐藏时定时器队列必须清空');
 
-  // 切回前台平滑恢复
   h.doc.visibilityState = 'visible';
   h.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(ctrl.getMetrics().rafRunning, true, '切回前台后应平滑恢复流光动画');
 
-  // 5. prefers-reduced-motion 兼容：平滑收敛至静态微光后自动停帧（0 常驻 rAF）
   ctrl.setReducedMotionForTest(true);
   for (let i = 0; i < 40 && h.rafQueue.size > 0; i += 1) {
     h.stepRaf(30);
   }
   assert.equal(h.rafQueue.size, 0, '减弱动效下收敛至静态微光后必须停帧');
 
-  // 6. 关闭功能开关时 100% 清理定时器与 rAF
   ctrl.setReducedMotionForTest(false);
   ctrl.setConfig({ enabled: false });
   const mDisabled = ctrl.getMetrics();
@@ -715,7 +701,6 @@ test('W2-C.2 composer-glow: visibilityState="hidden"/关闭零占用、Resize �
   assert.equal(h.rafQueue.size, 0);
   assert.equal(h.timeoutQueue.size, 0);
 
-  // 校验 GPU 合成层 CSS 规则存在
   const styleCss = h.doc.getElementById('ag-composer-glow-styles')?.textContent || '';
   assert.ok(styleCss.includes('translate3d(0, 0, 0)'), '流光层应启用 GPU 合成层提示');
 
@@ -758,7 +743,6 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
     return row;
   }
 
-  // 1. 预置 150 个历史会话，其中 20 个带有状态标签
   const statusData = {};
   const initialRows = [];
   for (let i = 0; i < 150; i += 1) {
@@ -787,11 +771,9 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
   });
   statusCtrl.start();
 
-  // 核验初始 150 行全部打上 dataset 签名标记
   assert.ok(initialRows[0].dataset.agQuickPinSig, '快捷置顶行必须写入 dataset.agQuickPinSig');
   assert.ok(initialRows[0].dataset.agSbStSig, '状态图标行必须写入 dataset.agSbStSig');
 
-  // 2. 重置旧 150 行的 querySelector 计数，再次全量触发 syncAllRows / syncAll -> 全部走 dataset O(1) 快速跳过（0 次子树查询！）
   for (const r of initialRows) r.resetQueryCounts();
   const qpSkipBefore = quickPinCtrl.getPerfStats().fastSkipCount;
   const stSkipBefore = statusCtrl.getPerfStats().fastSkipCount;
@@ -814,7 +796,6 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
   }, 0);
   assert.equal(redundantQueries, 0, 'O(1) 快速跳过路径下旧行不得执行任何 querySelector/querySelectorAll');
 
-  // 3. 模拟虚拟滚动快速上下滑动：同一帧内连续派发 30 次 MutationObserver 新增 30 个会话行
   const qpFullBefore = quickPinCtrl.getPerfStats().fullSyncCount;
   const qpFlushBefore = quickPinCtrl.getPerfStats().batchFlushCount;
   const stFullBefore = statusCtrl.getPerfStats().fullSyncCount;
@@ -832,11 +813,9 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
       removedNodes: []
     }]);
   }
-  // 同一帧内 30 次突变仅挂起 1 个 rAF
   assert.equal(quickPinCtrl.getPerfStats().rafScheduled, true);
   assert.equal(h.rafQueue.size, 1, '同帧 30 次虚拟滚动突变必须合并为单次 rAF 批处理');
 
-  // 推进 rAF：先刷 quick-pin 批处理，再刷 sidebar-status 增量批处理
   h.stepRaf(16);
   h.stepRaf(16);
 
@@ -848,7 +827,6 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
     assert.ok(nr.querySelector('[data-ag-quick-pin="true"]'), '新增虚拟行必须成功注入快捷置顶图钉');
   }
 
-  // 4. 校验侧栏状态筛选胶囊与快捷图钉交互手感 CSS（:active 微回弹、:focus-visible 焦点环、reduced-motion 降级）
   const qpCss = h.doc.getElementById(quickPinMod.QUICK_PIN_STYLE_ID)?.textContent || '';
   assert.ok(qpCss.includes(':active') && qpCss.includes('scale(0.88)'), '快捷图钉应包含细腻的 :active 按压微回弹');
   assert.ok(qpCss.includes(':focus-visible') && qpCss.includes('outline:'), '快捷图钉应包含清晰的 :focus-visible 焦点环');
@@ -860,7 +838,6 @@ test('W2-C.3 sidebar-quick-pin & sidebar-status: 百行列表 rAF 批处理、da
   assert.ok(stCss.includes('.ag-sb-filter-clear:focus-visible'), '清除按钮应包含清晰 :focus-visible 焦点环');
   assert.ok(stCss.includes('prefers-reduced-motion: reduce'), '侧栏状态筛选样式应兼容 prefers-reduced-motion');
 
-  // 5. 卸载零泄漏验证
   statusCtrl.dispose();
   quickPinCtrl.dispose();
   assert.equal(h.rafQueue.size, 0, 'dispose 后 rAF 队列必须清空');

@@ -187,7 +187,6 @@ test('W-DEFER-3: applyUpdateAsync 在 Windows 遇锁时持久化暂存、checkUp
     return { status: 0 };
   };
 
-  // 模拟官方 v1.0.97 未修版 install.js 在运行中客户端撞上 Windows EPERM 锁
   const mockLockedSpawn = () => {
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
@@ -222,14 +221,12 @@ test('W-DEFER-3: applyUpdateAsync 在 Windows 遇锁时持久化暂存、checkUp
   assert.equal(applyRes.diskInstalled, false);
   assert.equal(applyRes.targetVersion, '1.0.97');
 
-  // 确认持久化暂存文件在 applyUpdateAsync 清理临时目录后仍完整留在 stateDir
   const pending = readValidPendingAsarUpdate({ stateDir, currentVersion: '1.0.95' });
   assert.ok(pending, 'stateDir 中应存在合法有效的 pending-update.json');
   assert.equal(pending.targetVersion, '1.0.97');
   assert.equal(fs.existsSync(pending.cliPath), true);
   assert.equal(fs.existsSync(path.join(getPendingAsarUpdateDir({ stateDir }), 'apply-pending-asar-update.js')), true);
 
-  // checkUpdateAsync 应直接识别为 deferredPendingRestart 且不再要求重复下载
   const checkRes = await checkUpdateAsync({
     force: true,
     currentVersion: '1.0.95',
@@ -242,13 +239,11 @@ test('W-DEFER-3: applyUpdateAsync 在 Windows 遇锁时持久化暂存、checkUp
   assert.equal(checkRes.deferredPendingRestart, true);
   assert.equal(checkRes.installedVersion, '1.0.97');
 
-  // 防路径穿越校验：篡改 cliPath 指向 pendingDir 之外时必须拒绝
   const origManifestContent = fs.readFileSync(pending.manifestPath, 'utf8');
   fs.writeFileSync(pending.manifestPath, JSON.stringify({ ...pending, cliPath: path.join(tmpDir, 'evil.js') }, null, 2));
   assert.equal(readValidPendingAsarUpdate({ stateDir, currentVersion: '1.0.95' }), null, '越界 cliPath 必须被安全拒绝');
   fs.writeFileSync(pending.manifestPath, origManifestContent, 'utf8');
 
-  // 当运行版本追平 >= 1.0.97 时，应自动清理过时暂存目录
   const staleCheck = readValidPendingAsarUpdate({ stateDir, currentVersion: '1.0.97' });
   assert.equal(staleCheck, null);
   assert.equal(fs.existsSync(pending.manifestPath), false, '陈旧 pending-update.json 应自动清理');
@@ -328,7 +323,6 @@ test('W-DEFER-5: meter-main handleRestartHost（立即重启）与 dispatchDefer
     quit() { quitCalls += 1; }
   };
 
-  // 1. 立即重启：必须跳过 Electron app.relaunch()，改由脱离进程树的落盘器携带 --relaunch=1 接管重开，再优雅 quit
   const resNow = await meterMain.handleRestartHost(localEvent, {
     appOverride: fakeApp,
     stateDir,
@@ -347,7 +341,6 @@ test('W-DEFER-5: meter-main handleRestartHost（立即重启）与 dispatchDefer
   assert.equal(spawnCalls[0].opts.windowsHide, true);
   assert.ok(spawnCalls[0].args.includes('--relaunch=1'));
 
-  // 2. 稍后自己退出（will-quit）：必须携带 --relaunch=0，静默替换后绝不擅自重开软件
   const willQuitCalls = [];
   const resLater = meterMain.dispatchDeferredAsarUpdateOnWillQuit({
     stateDir,
@@ -362,7 +355,6 @@ test('W-DEFER-5: meter-main handleRestartHost（立即重启）与 dispatchDefer
   assert.equal(willQuitCalls.length, 1);
   assert.ok(willQuitCalls[0].args.includes('--relaunch=0'));
 
-  // 3. 清理暂存后普通重启应恢复走原生 app.relaunch() + app.quit()
   clearPendingAsarUpdate({ stateDir });
   const resPlain = await meterMain.handleRestartHost(localEvent, {
     appOverride: fakeApp,
@@ -387,7 +379,6 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
   fs.mkdirSync(extractSrc, { recursive: true });
   fs.mkdirSync(path.dirname(targetAsar), { recursive: true });
 
-  // 模拟假宿主重开入口：记录参数与环境变量（验证 ELECTRON_RUN_AS_NODE 与合成 AG_METER_STATE_DIR 未污染重开宿主）
   fs.writeFileSync(relaunchScript, [
     'const fs = require("fs");',
     `fs.writeFileSync(${JSON.stringify(relaunchMarker)}, JSON.stringify({`,
@@ -398,7 +389,6 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
     '}));'
   ].join('\n'));
 
-  // 模拟新版 v1.0.97 cli.js：第 1 次故意模拟残留 GPU 子进程瞬时锁返回 EPERM，第 2 次成功原子覆写 app.asar
   const attemptFile = path.join(tmpDir, 'install-attempts.txt');
   fs.writeFileSync(path.join(extractSrc, 'package.json'), JSON.stringify({ version: '1.0.97' }));
   fs.writeFileSync(path.join(extractSrc, 'cli.js'), [
@@ -416,7 +406,6 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
     'console.log("Installed v1.0.97 ok");'
   ].join('\n'));
 
-  // Case A: --relaunch=1（模拟用户点击「立即重启」）
   fs.writeFileSync(targetAsar, 'OLD-V1.0.95');
   const stagedA = stagePendingAsarUpdate({
     extractRoot: extractSrc,
@@ -427,7 +416,6 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
     options: { stateDir, standaloneNodePath: process.execPath, hostExecPath: process.execPath }
   });
 
-  // 拉起一个 350ms 后自然退出的真实假宿主子进程
   const fakeHostA = spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(0), 350)'], {
     stdio: 'ignore',
     windowsHide: true
@@ -447,7 +435,6 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
   });
   assert.equal(spawnA.ok, true);
 
-  // 等待端到端完成（最长 10s）
   const deadlineA = Date.now() + 10000;
   while (Date.now() < deadlineA) {
     if (fs.existsSync(relaunchMarker) && fs.readFileSync(targetAsar, 'utf8') === 'PATCHED-TO-V1.0.97') break;
@@ -463,9 +450,8 @@ test('W-DEFER-6: 真端到端实测 — 真实子进程退出 + 瞬时锁重试 
   assert.equal(relaunchInfo.electronRunAsNode, null, '重开宿主必须剥离 ELECTRON_RUN_AS_NODE');
   assert.equal(relaunchInfo.stateDirEnv, process.env.AG_METER_STATE_DIR || null, '不得向重开宿主注入多余的 AG_METER_STATE_DIR');
 
-  // Case B: --relaunch=0（模拟用户选「稍后自己重启」并手动关闭客户端）
   fs.unlinkSync(relaunchMarker);
-  fs.writeFileSync(attemptFile, '1'); // 下一次直接第 1 次成功
+  fs.writeFileSync(attemptFile, '1');
   fs.writeFileSync(targetAsar, 'OLD-V1.0.95-LATER');
   const stagedB = stagePendingAsarUpdate({
     extractRoot: extractSrc,
@@ -512,7 +498,6 @@ test('W-DEFER-7 (Windows 内核真锁实测): 真实持有无 FILE_SHARE_DELETE 
   fs.mkdirSync(path.dirname(targetAsar), { recursive: true });
   fs.writeFileSync(targetAsar, 'LOCKED-BY-WIN32-ELECTRON-SIM');
 
-  // 真实执行 renameSync 的新版安装器桩
   fs.writeFileSync(path.join(extractSrc, 'package.json'), JSON.stringify({ version: '1.0.97' }));
   fs.writeFileSync(path.join(extractSrc, 'cli.js'), [
     'const fs = require("fs");',
@@ -540,7 +525,6 @@ test('W-DEFER-7 (Windows 内核真锁实测): 真实持有无 FILE_SHARE_DELETE 
     options: { stateDir, standaloneNodePath: process.execPath }
   });
 
-  // 启动 PowerShell 子进程：使用 .NET FileStream FileShare.ReadWrite（底层正是 FILE_SHARE_READ | FILE_SHARE_WRITE，无 FILE_SHARE_DELETE！）真实锁定 targetAsar 1200ms 后退出
   const lockerPs = path.join(tmpDir, 'win-lock-holder.ps1');
   const readyFile = path.join(tmpDir, 'lock-ready.txt');
   fs.writeFileSync(lockerPs, [
@@ -562,7 +546,6 @@ test('W-DEFER-7 (Windows 内核真锁实测): 真实持有无 FILE_SHARE_DELETE 
   }
   assert.equal(fs.existsSync(readyFile), true, 'Win32 FileShare.ReadWrite 锁进程应成功持锁');
 
-  // 确认持锁期间直接 renameSync 确实报 EPERM/EBUSY（100% 复现真机故障！）
   const probeTmp = `${targetAsar}.probe.tmp`;
   fs.writeFileSync(probeTmp, 'probe');
   let lockedErrCode = null;
@@ -575,7 +558,6 @@ test('W-DEFER-7 (Windows 内核真锁实测): 真实持有无 FILE_SHARE_DELETE 
   }
   assert.ok(['EPERM', 'EBUSY', 'EACCES'].includes(lockedErrCode), `持锁期间 renameSync 应抛出 EPERM/EBUSY，实际=${lockedErrCode}`);
 
-  // 拉起退出落盘器等待该真实持锁进程退出并原子替换
   const spawnRes = spawnPendingAsarUpdateApplier({
     stateDir,
     currentVersion: '1.0.95',

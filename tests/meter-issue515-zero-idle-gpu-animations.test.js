@@ -2,18 +2,6 @@
 process.noAsar = true;
 process.env.AG_METER_TEST_MODE = '1';
 
-/**
- * Issue #515 零空闲 GPU/Renderer 动画空转与高 CPU 根治门禁回归单测
- *
- * 覆盖：
- * 1. 静态 CSS 门禁：解析全部 8 个独占渲染模块的样式规则，断言所有 infinite 动画必须严格挂载在
- *    显式交互态或短暂活跃态选择器上，禁止任何默认常驻静止态选择器挂载 infinite 动画。
- * 2. 常驻 will-change 门禁：主题开关、支持者徽章与社区弹幕默认静止态不得常驻 will-change。
- * 3. 运行时门禁：挂载 AGThemeTriSwitch、AGStarFounderBadge、AGStatusPill、ComposerGlow、
- *    DynamicBg、CommunityLounge 与 OrbPositioning，验证静止/关闭/隐藏态 0 活跃动画、0 rAF 循环、
- *    0 后台泄漏观察器/定时器，且悬停/点击切换等交互反馈保持正常可用。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,9 +13,6 @@ function readUtf8(relPath) {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 }
 
-/**
- * 去除 CSS 注释并递归提取所有样式规则的 { selector, body }，跳过 @keyframes 内部帧定义。
- */
 function parseCssRules(cssText) {
   const cleaned = String(cssText || '').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [];
@@ -95,9 +80,6 @@ function parseCssRules(cssText) {
   return rules;
 }
 
-/**
- * 顶层逗号拆分选择器（保留 :not(...) / :is(...) / :has(...) 内部逗号）。
- */
 function splitSelectors(selectorList) {
   const parts = [];
   let cur = '';
@@ -117,9 +99,6 @@ function splitSelectors(selectorList) {
   return parts;
 }
 
-/**
- * 判断单个选择器是否具备合法的非静止活跃/交互门控（允许挂载 infinite 动画）。
- */
 function isAllowedActiveOrInteractiveInfiniteSelector(sel) {
   const s = String(sel || '').replace(/\s+/g, ' ').trim();
   const allowedPatterns = [
@@ -679,9 +658,6 @@ function createRichMockDom(opts = {}) {
   return { doc, win, rafQueue, timerQueue, intervalQueue, stats, stepClock, getNow: () => nowMs };
 }
 
-// =========================================================================
-// 1. 静态 CSS 门禁：8 个独占文件严禁任何默认常驻静止态选择器挂载 infinite 动画
-// =========================================================================
 test('静态门禁：全部独占渲染模块的 CSS 规则中，默认常驻静止态选择器严禁挂载 infinite 动画', () => {
   const targets = [
     'src/renderer/theme-tri-switch.js',
@@ -716,7 +692,6 @@ test('静态门禁：全部独占渲染模块的 CSS 规则中，默认常驻静
 });
 
 test('静态门禁：核心毒瘤选择器均已清除默认 infinite 与常驻 will-change', () => {
-  // 1. theme-tri-switch.js
   const triCss = extractCssFromJsModule('src/renderer/theme-tri-switch.js');
   const triRules = parseCssRules(triCss);
   const defaultTriGlowRules = triRules.filter((r) => (
@@ -734,7 +709,6 @@ test('静态门禁：核心毒瘤选择器均已清除默认 infinite 与常驻 
   assert.ok(defaultAnchorRule, '应存在 .anchor 默认规则');
   assert.doesNotMatch(defaultAnchorRule.body, /will-change\s*:\s*transform/i, '静止态 .anchor 不得常驻 will-change: transform');
 
-  // 2. star-founder-badge.js
   const badgeCss = extractCssFromJsModule('src/renderer/star-founder-badge.js');
   const badgeRules = parseCssRules(badgeCss);
   const founderPillDefault = badgeRules.find((r) => r.selector.trim() === '.ag-star-corner-pill.is-founder::after');
@@ -747,11 +721,9 @@ test('静态门禁：核心毒瘤选择器均已清除默认 infinite 与常驻 
   assert.match(founderPillHover.body, /agFounderBadgeSheen[\s\S]*\b1\b/, '创世徽章悬停扫光应为单次（iteration-count: 1）');
   assert.doesNotMatch(founderPillHover.body, /\binfinite\b/i, '创世徽章悬停扫光不得为 infinite');
 
-  // 3. dynamic-bg.js 欢迎页彩色 Logo 不得跑带 blur 的无限呼吸动画
   const dynCss = extractCssFromJsModule('src/renderer/dynamic-bg.js');
   assert.doesNotMatch(dynCss, /agDynbgLogoIdleBreath[^;]*infinite/i, '欢迎页 Logo 模糊光晕不得常驻 infinite 呼吸');
 
-  // 4. community-lounge.js 弹幕轨道常态必须 animation: none 且 will-change: auto
   const clCss = extractCssFromJsModule('src/renderer/community-lounge.js');
   const clRules = parseCssRules(clCss);
   const defaultMarquee = clRules.find((r) => r.selector.trim() === '.ag-cl-marquee-track');
@@ -759,7 +731,6 @@ test('静态门禁：核心毒瘤选择器均已清除默认 infinite 与常驻 
   assert.match(defaultMarquee.body, /animation\s*:\s*none/i);
   assert.match(defaultMarquee.body, /will-change\s*:\s*auto/i);
 
-  // 5. status-pill.js 非活跃态不得无限循环
   const spMod = loadStatusPillModule();
   for (const idleStatus of ['draft', 'todo', 'in_review', 'completed', 'shipped', 'paused']) {
     const bareInfiniteRe = new RegExp(`\\[data-status="${idleStatus}"\\]\\s+\\.ag-status-pill-[^{]*\\{[^}]*infinite`, 'i');
@@ -767,9 +738,6 @@ test('静态门禁：核心毒瘤选择器均已清除默认 infinite 与常驻 
   }
 });
 
-// =========================================================================
-// 2. 运行时门禁：AGThemeTriSwitch 静止 0 动画 / 0 rAF，点击切换激活后即刻收敛停帧
-// =========================================================================
 test('运行时门禁：AGThemeTriSwitch 挂载静止态 0 rAF、0 切换态，切换期间激活并结束后彻底停帧', () => {
   const mod = loadThemeTriSwitchModule();
   const env = createRichMockDom();
@@ -785,7 +753,6 @@ test('运行时门禁：AGThemeTriSwitch 挂载静止态 0 rAF、0 切换态，�
   });
   parent.appendChild(sw.host);
 
-  // 执行 bootTimer(0) 后推进 1 秒静止时间
   env.stepClock(1000, 16);
 
   const wrap = sw.host.shadowRoot.querySelector('.wrap');
@@ -796,27 +763,23 @@ test('运行时门禁：AGThemeTriSwitch 挂载静止态 0 rAF、0 切换态，�
   assert.equal(sw.host.hasAttribute('data-transitioning'), false, '静止态不得残留 data-transitioning 属性');
   assert.equal(sw.getState().animating, false);
 
-  // 点击切换到 dark：过渡期间正常激活动画与视觉反馈
   sw.choose('dark');
   assert.deepEqual(selectedModes, ['dark']);
   assert.equal(wrap.classList.contains('is-switching'), true, '切换过渡期间应挂载 is-switching 激活流光');
   assert.equal(sw.host.getAttribute('data-transitioning'), 'true', '切换过渡期间应挂载 data-transitioning');
   assert.ok(env.rafQueue.size > 0 || env.stats.waapiAnimateCalls > 0, '切换期间应触发合成位移或点阵粒子形变');
 
-  // 推进 300ms 超过 DURATION_MS(200ms)：切换完毕立即停帧归零
   env.stepClock(320, 16);
   assert.equal(wrap.classList.contains('is-switching'), false, '切换完成后必须立即移除 is-switching 停帧');
   assert.equal(sw.host.hasAttribute('data-transitioning'), false, '切换完成后必须移除 data-transitioning');
   assert.equal(env.rafQueue.size, 0, '切换完成后 rAF 队列必须立即归 0');
   assert.equal(sw.getState().animating, false);
 
-  // 重复点击当前已激活档位 dark：不应空跑 rAF 与切换动画
   const rafBeforeSame = env.stats.rafScheduled;
   sw.choose('dark');
   assert.equal(env.stats.rafScheduled, rafBeforeSame, '点击已选中的相同档位不应空跑 rAF');
   assert.equal(wrap.classList.contains('is-switching'), false);
 
-  // 窗口隐藏时同步 data-page-hidden="true"
   env.doc.hidden = true;
   env.doc.visibilityState = 'hidden';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -826,9 +789,6 @@ test('运行时门禁：AGThemeTriSwitch 挂载静止态 0 rAF、0 切换态，�
   assert.equal(env.rafQueue.size, 0);
 });
 
-// =========================================================================
-// 3. 运行时门禁：StarFounderBadge 挂载静止态 0 无限扫光，后台自动暂停
-// =========================================================================
 test('运行时门禁：StarFounderBadge 创世金徽章与流光黑金外观静止态无常驻无限扫光且支持隐藏暂停', () => {
   const starBadgeUi = require('../src/renderer/star-founder-badge.js');
   const env = createRichMockDom();
@@ -869,11 +829,9 @@ test('运行时门禁：StarFounderBadge 创世金徽章与流光黑金外观静
   assert.equal(env.rafQueue.size, 0, '徽章挂载静止态 0 rAF');
   assert.equal(env.intervalQueue.size, 0, '徽章挂载静止态 0 定时器');
 
-  // 精简右栏徽章同样正常挂载且 0 定时/0 rAF
   const compactEl = starBadgeUi.buildCompactCornerBadgeEl(env.doc, founderBadge);
   assert.ok(compactEl.querySelector('.ag-star-corner-pill.is-founder'), '精简右栏创世徽章应正常渲染');
 
-  // 隐藏态挂载暂停属性
   env.doc.hidden = true;
   starBadgeUi.applyFounderGoldThemeAttrs([host, panel], founderBadge, { document: env.doc });
   assert.equal(host.getAttribute('data-founder-gold-paused'), 'true');
@@ -881,9 +839,6 @@ test('运行时门禁：StarFounderBadge 创世金徽章与流光黑金外观静
   ctrl.dispose();
 });
 
-// =========================================================================
-// 4. 运行时门禁：AGStatusPill 静止态 0 rAF、隐藏暂停与切换形变正常
-// =========================================================================
 test('运行时门禁：AGStatusPill 静止态 0 持续 rAF，切换状态可触发短暂形变，隐藏时同步暂停属性', () => {
   const spMod = loadStatusPillModule();
   const env = createRichMockDom();
@@ -899,17 +854,14 @@ test('运行时门禁：AGStatusPill 静止态 0 持续 rAF，切换状态可触
   const rootBox = ctrl.host.shadowRoot.querySelector('#ag-status-pill-root');
   assert.equal(rootBox.getAttribute('data-status'), 'draft');
 
-  // 点击切换到下一态（todo）触发短暂形变
   ctrl.sync({ status: 'completed', animate: true });
   assert.equal(rootBox.getAttribute('data-status'), 'completed');
   assert.equal(rootBox.classList.contains('ag-status-pill-is-morphing'), true);
 
-  // 推进 600ms 形变类名清理完毕
   env.stepClock(600, 16);
   assert.equal(rootBox.classList.contains('ag-status-pill-is-morphing'), false);
   assert.equal(env.rafQueue.size, 0);
 
-  // 窗口隐藏时挂起 data-page-hidden="true"
   env.doc.hidden = true;
   env.doc.visibilityState = 'hidden';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -918,9 +870,6 @@ test('运行时门禁：AGStatusPill 静止态 0 持续 rAF，切换状态可触
   ctrl.destroy();
 });
 
-// =========================================================================
-// 5. 运行时门禁：ComposerGlow 默认关闭零观察器零 rAF，开启休眠同步暂停 fallback
-// =========================================================================
 test('运行时门禁：ComposerGlow 默认关闭态 0 MutationObserver/0 ResizeObserver/0 rAF，开启休眠后停帧', () => {
   const composerGlowMod = require('../src/renderer/composer-glow.js');
   const env = createRichMockDom();
@@ -935,13 +884,12 @@ test('运行时门禁：ComposerGlow 默认关闭态 0 MutationObserver/0 Resize
   shell.appendChild(btn);
   env.doc.body.appendChild(shell);
 
-  // 1) 默认关闭态：严禁挂载全局 MutationObserver / ResizeObserver 或启动 rAF
   const ctrl = composerGlowMod.createComposerGlowController({
     document: env.doc,
     window: env.win,
     initialConfig: { enabled: false },
     getExtraComposers: () => [shell],
-    canvasContextFactory: () => null, // 强制走 CSS fallback 路径以验证 fallback 休眠暂停
+    canvasContextFactory: () => null,
     watchDocumentMutations: true
   });
   ctrl.start();
@@ -951,7 +899,6 @@ test('运行时门禁：ComposerGlow 默认关闭态 0 MutationObserver/0 Resize
   assert.equal(env.stats.resizeObserversCreated, 0, '默认关闭态不得创建全局 ResizeObserver');
   assert.equal(env.rafQueue.size, 0, '默认关闭态 rAF 队列必须为 0');
 
-  // 2) 开启流光并走 CSS fallback -> 先让淡入过渡收敛，确认 fallback 处于 running -> 再推进 31 秒进入深度休眠 -> fallback 切为 paused 且 0 rAF
   ctrl.setConfig({ enabled: true, trigger: 'always', style: 'comet' });
   env.stepClock(1500, 16);
   const fbEl = env.doc.querySelector('.ag-composer-glow-fallback');
@@ -968,9 +915,6 @@ test('运行时门禁：ComposerGlow 默认关闭态 0 MutationObserver/0 Resize
   ctrl.dispose();
 });
 
-// =========================================================================
-// 6. 运行时门禁：DynamicBg 默认关闭 0 rAF/0 定时；开启后打字静置 12s 自动休眠停帧
-// =========================================================================
 test('运行时门禁：DynamicBg 默认关闭 0 渲染，开启后输入静置 12 秒自动停帧休眠且隐藏停帧', () => {
   const dynBgMod = require('../src/renderer/dynamic-bg.js');
   const env = createRichMockDom({ startMs: 1000 });
@@ -983,7 +927,6 @@ test('运行时门禁：DynamicBg 默认关闭 0 渲染，开启后输入静置 
   stage.appendChild(editor);
   env.doc.body.appendChild(stage);
 
-  // 1) 默认关闭态：0 rAF、0 interval
   const ctrl = dynBgMod.createDynamicBgController({
     document: env.doc,
     window: env.win,
@@ -996,7 +939,6 @@ test('运行时门禁：DynamicBg 默认关闭 0 渲染，开启后输入静置 
   assert.equal(env.rafQueue.size, 0, '默认关闭态 0 rAF');
   assert.equal(env.intervalQueue.size, 0, '默认关闭态 0 setInterval');
 
-  // 2) 开启并进入 typing 态后，无继续键入超过 12s 自动停帧
   ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgDotTrigger: 'cold_only' });
   ctrl.updateHostSignal({ route: '', phase: 'idle', isGenerating: false, isEmptyWelcome: true });
   env.doc.dispatchEvent({ type: 'input', target: editor });
@@ -1009,12 +951,10 @@ test('运行时门禁：DynamicBg 默认关闭 0 渲染，开启后输入静置 
   assert.equal(stAfterIdle.rafActive, false, '输入静置休眠后 rafActive 必须为 false');
   assert.equal(env.rafQueue.size, 0, '输入静置休眠后 rAF 队列必须为 0');
 
-  // 再次键入应立即唤醒绘制
   editor.textContent = 'hello world';
   env.doc.dispatchEvent({ type: 'input', target: editor });
   assert.equal(ctrl.getMetrics().rafActive, true, '新输入到来后应立即唤醒绘制');
 
-  // 窗口隐藏立即停帧
   env.doc.hidden = true;
   env.doc.visibilityState = 'hidden';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
@@ -1024,9 +964,6 @@ test('运行时门禁：DynamicBg 默认关闭 0 渲染，开启后输入静置 
   ctrl.dispose();
 });
 
-// =========================================================================
-// 7. 运行时门禁：CommunityLounge 关闭与隐藏态彻底清除弹幕轨道并停帧
-// =========================================================================
 test('运行时门禁：CommunityLounge 关闭社区页/悬浮卡后清除弹幕轨道节点，页面隐藏时挂起停帧标记', () => {
   const clMod = require('../src/renderer/community-lounge.js');
   const env = createRichMockDom();
@@ -1045,31 +982,26 @@ test('运行时门禁：CommunityLounge 关闭社区页/悬浮卡后清除弹幕
     })
   });
 
-  // 打开全页社区页 -> 应渲染弹幕轨道
   ctrl.openFullPage();
   const pageEl = env.doc.getElementById('ag-community-lounge-page');
   assert.ok(pageEl, '应创建社区全页容器');
   assert.equal(pageEl.hidden, false);
 
-  // 文档隐藏时必须挂载 data-cl-page-hidden="true"
   env.doc.hidden = true;
   env.doc.visibilityState = 'hidden';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(pageEl.getAttribute('data-cl-page-hidden'), 'true', '文档隐藏时社区页必须标记 data-cl-page-hidden="true" 强制停帧');
 
-  // 恢复可见
   env.doc.hidden = false;
   env.doc.visibilityState = 'visible';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(pageEl.hasAttribute('data-cl-page-hidden'), false);
 
-  // 关闭社区全页 -> 必须彻底清除弹幕轨道 DOM 且标记 paused
   ctrl.closeFullPage({ viaNativeNav: true });
   assert.equal(pageEl.hidden, true);
   assert.equal(pageEl.getAttribute('data-cl-paused'), 'true');
   assert.equal(pageEl.querySelectorAll('.ag-cl-marquee-track').length, 0, '关闭社区页后 DOM 中严禁残留后台弹幕轨道');
 
-  // 打开悬浮卡（折叠条含弹幕）-> 关闭悬浮卡后同样 0 弹幕残留
   ctrl.detachToFloatingCard({ collapsed: true });
   const floatEl = env.doc.getElementById('ag-community-floating-card');
   assert.ok(floatEl);
@@ -1082,9 +1014,6 @@ test('运行时门禁：CommunityLounge 关闭社区页/悬浮卡后清除弹幕
   ctrl.destroy();
 });
 
-// =========================================================================
-// 8. 运行时门禁：OrbPositioning 静止态 0 rAF，页面隐藏时取消未决拖拽与重排 rAF
-// =========================================================================
 test('运行时门禁：OrbPositioning 静止态 0 rAF，窗口隐藏时立即取消进行中拖拽与挂起 rAF', () => {
   const orbMod = require('../src/renderer/orb-positioning.js');
   const env = createRichMockDom();
@@ -1099,7 +1028,6 @@ test('运行时门禁：OrbPositioning 静止态 0 rAF，窗口隐藏时立即�
   ctrl.attach(orbEl);
   assert.equal(env.rafQueue.size, 0, '悬浮球静止挂载 0 rAF');
 
-  // 触发一次窗口 resize 挂起单帧 rAF，然后窗口隐藏应立即取消
   env.win.dispatchEvent({ type: 'resize' });
   assert.equal(env.rafQueue.size, 1);
   env.doc.hidden = true;

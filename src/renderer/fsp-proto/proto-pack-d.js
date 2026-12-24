@@ -1,20 +1,6 @@
-/* ==========================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 搬运引擎 D 组 (Card 11 子代理协作)
-   回归方案: 官方 Swarm 简笔画小机器人动效 × 硬核详细数据 · 4 版融合方案
-   挂载导出: globalThis.__AGProtoPackD & module.exports
-   视觉与工程铁律:
-     1. 100% 还原纯手写精工简笔画小机器人 botSVG（stroke-width 1.5, 圆角方头小天线, 4 兵种 × 4 状态 GPU 微动效）
-     2. 完整搬运 4 视图滑动胶囊（工位编队 / 拓扑网络 / 领航泳道 / 状态看板）+ 实时流转开关
-     3. 代理数 > 5 时 .sq-deck 自动多行折行（每行最多 5 列），全部代理工位卡 100% 完整展示不截断
-     4. canvas[data-fsp-v="agmulti"] 多轨并发波形支持离屏预渲染、最小 14px 轨高翻轨与 2D 墨色拉框 + 150ms 阻尼吸附
-     5. table.fsp-ag 严格保证 tr.children[3] 为请求数列，canvas.fsp-ags 强制 pointer-events:none 与 _brush=null/_hit=null
-     6. 所有固定 UI 词条统一走传入 tx(key, fallback) 并在 PROTO_D_I18N 导出中/英/繁三语字典
-     7. 0 紫色 / 0 禁用词 / 仅 400-450-500 字重 / table td 恒定 11px / 整数行高收边零半行削字
-   ========================================================================== */
 (function initProtoPackD(rootScope) {
   'use strict';
 
-  /* ==================== 1. 中 / 英 / 繁 三语词条字典 PROTO_D_I18N ==================== */
   const PROTO_D_I18N = Object.freeze({
     'zh-CN': {
       'c11.title': '子代理协作',
@@ -378,7 +364,6 @@
     }
   });
 
-  /** 创建多语翻译器：优先调用外部传入 tx(key, fallback)，再按需插值 {var} */
   function createTranslator(txFn, langHint) {
     const rawLang = String(
       langHint
@@ -397,7 +382,7 @@
         try {
           const r = txFn(key, fb);
           if (r && r !== key) out = String(r);
-        } catch (_) { /* 外部翻译器异常时回退内置词条 */ }
+        } catch (_) {  }
       }
       if (vars && typeof vars === 'object') {
         out = out.replace(/\{(\w+)\}/g, (_, k) => (
@@ -408,7 +393,6 @@
     };
   }
 
-  /* ==================== 2. 通用数学、格式化、断点分档与主题检测 ==================== */
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -454,7 +438,6 @@
     return '$' + usd.toFixed(2);
   }
 
-  /** 7 档窗口宽高响应式断点（与 11 卡原件 100% 对齐） */
   function tierOf(w, h) {
     if (h < 64) return 'XS';
     if (w >= 960 && h >= 440) return 'FS';
@@ -465,7 +448,6 @@
     return 'S';
   }
 
-  /** 代理语义色变量映射（与原件完全一致，0 紫色） */
   function agentColorVar(idx, isMain, unpricedOnly) {
     if (isMain) return '--ag-main';
     if (unpricedOnly) return '--ag-unp';
@@ -475,7 +457,6 @@
     return '--ag-alt';
   }
 
-  /** 将 hex 颜色转带透明度 rgba 字符串 */
   function hexAlpha(hex, a) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
     if (!m) return hex;
@@ -483,13 +464,11 @@
     return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
   }
 
-  /** 贴合 cubic-bezier(0.23, 1, 0.32, 1) 的 150ms 阻尼吸附缓动 */
   function easeOutQuintic(t) {
     const u = clamp(t, 0, 1);
     return 1 - Math.pow(1 - u, 4.2);
   }
 
-  /** 检测当前容器所处深浅主题（兼容 Shadow DOM :host 与普通 DOM） */
   function detectTheme(el, optTheme) {
     if (optTheme === 'light' || optTheme === 'dark') return optTheme;
     if (!el) return 'dark';
@@ -508,7 +487,6 @@
     return 'dark';
   }
 
-  /** 读取当前生效的设计令牌色板 */
   function readPalette(el, themeHint) {
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
     const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
@@ -539,7 +517,6 @@
     };
   }
 
-  /** 获取或挂载 11 卡独立跟随浮卡（优先挂在同一 ShadowRoot 下共享样式） */
   function ensureTipEl(anchorEl) {
     if (typeof document === 'undefined') return null;
     const root = anchorEl && anchorEl.getRootNode ? anchorEl.getRootNode() : document;
@@ -559,15 +536,10 @@
     return tip;
   }
 
-  /* ==================== 3. 官方 Swarm 精工简笔画小机器人 SVG 引擎 ==================== */
   const SVG_REFRESH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>';
   const SVG_EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 2.8h3.4v3.4M6.2 13.2H2.8V9.8M13.2 2.8 9.2 6.8M2.8 13.2l4-4"/></svg>';
   const SVG_SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.2H9.8V2.8M2.8 9.8h3.4v3.4M9.8 6.2l3.4-3.4M6.2 9.8l-3.4 3.4"/></svg>';
 
-  /**
-   * 完整对齐原装样机纯手写精工简笔画小机器人 SVG
-   * stroke-width 1.5, 圆角方头小天线, 4 兵种 × 4 状态 GPU 合成微动效
-   */
   function botSVG(roleType, state, accentVar, size, opts) {
     const sz = size == null ? 28 : size;
     const o = opts || {};
@@ -633,7 +605,6 @@
     return `<svg class="bot-svg" data-role="${role}" data-st="${st}" width="${sz}" height="${sz}" viewBox="0 0 36 36" fill="none" aria-hidden="true">${orbit}<g class="bot-body">${headAndAnt}<g class="bot-eyes">${eyes}</g></g>${doneBadge}${warnBadge}</svg>`;
   }
 
-  /* ==================== 4. 真实账本 & 原件双格式归一化与同源聚合 ==================== */
   function inferRoleType(name, roleStr, isMain) {
     if (isMain) return 'coordinator';
     const s = `${name || ''} ${roleStr || ''}`.toLowerCase();
@@ -666,17 +637,10 @@
       .slice(0, 14);
   }
 
-  /**
-   * 将任意输入数据归一化为 11 卡标准数据模型 D：
-   *   1) 原件 DATA_CACHE 格式（含 agentOrder + hubByAgent + requests）直接无损透传
-   *   2) 客户端真实 buildFullSessionLedger 格式（含 agents + requests/asc + steps + agentFleetSummary）完整适配
-   *   3) 空会话优雅回退为单主代理空闲态
-   */
   function normalizeLiveData11(liveData, t) {
     const tr = typeof t === 'function' ? t : createTranslator();
     const ld = liveData && typeof liveData === 'object' ? liveData : {};
 
-    // 路径 A：原件数据结构直通（保证 1:1 并排核验零偏差）
     if (Array.isArray(ld.agentOrder) && ld.hubByAgent && Array.isArray(ld.requests)) {
       const reqs = ld.requests.map((r, i) => ({
         n: Number(r.n != null ? r.n : (i + 1)),
@@ -734,7 +698,6 @@
       };
     }
 
-    // 路径 B：客户端真实 full-session-panel ledger 适配（兼容 asc / requests / calls）
     const rawReqsSrc = Array.isArray(ld.asc) && ld.asc.length
       ? ld.asc
       : (Array.isArray(ld.requests) && ld.requests.length
@@ -749,7 +712,6 @@
       ? ld.agentFleetSummary.delegatedTasks
       : (Array.isArray(ld.taskList) ? ld.taskList : []);
 
-    // 确定时间轴锚点与相对秒窗口
     let maxTsMs = 0;
     let minRelSec = 0;
     rawReqsSrc.forEach((r) => {
@@ -820,7 +782,6 @@
       Number(ld.winSec || ld.timelineWindowSec || Math.ceil(Math.abs(minComputedRel) / 30) * 30 || 240)
     );
 
-    // 整理代理顺序（main 置顶，其余按传入 agents 与请求出现顺序合集）
     const orderSet = new Set();
     const agentMetaMap = new Map();
     rawAgents.forEach((a) => {
@@ -951,7 +912,6 @@
     };
   }
 
-  /** 根据当前时间窗筛选重算全代理账本（严格保证各代理请求数之和 === 匹配总请求数） */
   function computeAgentLedger(D, filter) {
     const tr = filter && filter.trange ? filter.trange : null;
     const matchedReqs = tr
@@ -1031,7 +991,6 @@
       const scaleRatio = fullCount > 0 ? reqCount / fullCount : 0;
       const toolCallsScaled = reqCount > 0 ? Math.max(1, Math.round((hub.toolCalls || 0) * scaleRatio)) : 0;
 
-      // 占比条算法：已定价且全局有费用按费用占比；未定价代理自动退化按 Token 占比防隐身
       let sharePct = 0;
       let shareBasis = 'cost';
       if (reqCount === 0) {
@@ -1119,15 +1078,8 @@
     };
   }
 
-  /* ==================== 5. 11 卡原装挂载引擎 mountCard11 ==================== */
   const VALID_VIZ = ['squad', 'topology', 'lanes', 'board'];
 
-  /**
-   * 挂载 11 卡（子代理协作 · 官方 Swarm 简笔画小机器人 × 硬核详细数据 · 4 版融合）
-   * @param {HTMLElement} cardEl 卡片容器（自动确保 id="fsp-card-agent-collab"）
-   * @param {Object} liveData 真实 ledger 或原件场景数据
-   * @param {Object} uiState 可选配置（theme / lang / tx / viz / anim / freeze / filter / width / height / 回调）
-   */
   function mountCard11(cardEl, liveData, uiState) {
     if (!cardEl) throw new Error('mountCard11 requires a valid cardEl');
     if (cardEl._agpD11 && typeof cardEl._agpD11.destroy === 'function') {
@@ -1219,7 +1171,6 @@
       st.isFullscreen = st.tier === 'FS' || Boolean(st.opts.isFullscreen);
     };
 
-    /* ---------- HTML 构建函数群（100% 走 t() 词条，完整对齐原装样机） ---------- */
     function buildVizSwitcherHtml(activeViz, animOn, compact) {
       const modes = [
         { id: 'squad', name: t('c11.viz.squad'), full: t('c11.viz.squadFull') },
@@ -1272,7 +1223,6 @@
   </div>`;
     }
 
-    /** 方案 A：官方 Swarm 机器人工位编队舱（>5 代理自动多行折行排布，绝不 slice 截断） */
     function buildSquadDeckHtml(ledger, tier, iw) {
       const filterActive = hasAnyFilter();
       const ags = ledger.agents;
@@ -1303,7 +1253,6 @@
       return `<div class="${deckCls}" style="--sq-cols:${cols}">${items}</div>`;
     }
 
-    /** 方案 B：主脑->子代理动态粒子贝塞尔拓扑网络 + 右侧遥测台账卡 */
     function buildTopologyHtml(ledger, tier, focusAg) {
       const ags = ledger.agents;
       const mainAg = ags.find((a) => a.isMain) || ags[0];
@@ -1404,7 +1353,6 @@
   </div>`;
     }
 
-    /** 方案 C：小机器人领航增强型并发泳道舱（带动态游标机器人 + 2D 墨色自由拉框 Canvas） */
     function buildLanesHtml(ledger, D) {
       const filterActive = hasAnyFilter();
       const visAgs = ledger.agents;
@@ -1449,7 +1397,6 @@
   </div>`;
     }
 
-    /** 方案 D：Swarm 三态编队看板 + 吞吐效能对比双翼条 */
     function buildBoardHtml(ledger, tier) {
       const filterActive = hasAnyFilter();
       const coords = ledger.agents.filter((a) => a.isMain);
@@ -1551,7 +1498,6 @@
       return `<b>${nAg}</b> ${escHtml(t('c11.agentUnit'))} <span class="mu">·</span> <span>${escHtml(subCostStr)}</span>`;
     }
 
-    /** 代理遥测台账表（宽表严格保证 tbody tr.children[3] 是请求数列！） */
     function buildTableHtml(ledger, tier, iw) {
       const isNarrow = iw < 470;
       const showShare = !isNarrow && iw >= 560;
@@ -1616,7 +1562,6 @@
           caTok: fmtTok(ag.cacheReadTokens),
           outTok: fmtTok(ag.outputTokens)
         });
-        // 严格保证 tr.children[3] 是请求数列 ag.reqCount！
         return `<tr class="${trCls}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(ag.name)}" data-ag="${escHtml(ag.name)}">${agCell}${stCell}<td class="l" title="${escHtml(ag.model)}">${escHtml(ag.modelShort)}</td><td class="c-num">${ag.reqCount}</td>${toolCell}<td title="${escHtml(tokTitle)}">${tokTxt}</td><td>${hitTxt}</td>${spdCell}<td>${durTxt}</td><td class="${costCls}" data-col="cost">${escHtml(costTxt)}</td>${shareCell}${spCell}</tr>`;
       }).join('');
 
@@ -1645,7 +1590,6 @@
       return `<div class="viz-stage" data-viz-stage="board">${buildBoardHtml(st.ledger, st.tier)}</div>`;
     }
 
-    /* ---------- 滑动胶囊指示器 & 整行视口防削字 ---------- */
     function syncVizIndicator() {
       if (!st.cardEl) return;
       const seg = q('.viz-seg', st.cardEl);
@@ -1685,7 +1629,6 @@
       }
     }
 
-    /* ---------- 跟随浮卡控制 ---------- */
     function showLaneTip(ln, clientX, clientY) {
       if (!ln || !tipEl) return;
       const ag = ln.ag;
@@ -1725,7 +1668,6 @@
       tipEl.hidden = true;
     }
 
-    /* ---------- 行内迷你火花线 (canvas.fsp-ags) ---------- */
     function drawAllRowSparks() {
       if (!st.cardEl) return;
       const pal = readPalette(st.cardEl, st.theme);
@@ -1733,7 +1675,6 @@
       const dpr = Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
       const sparks = qa('canvas.fsp-ags', st.cardEl);
       sparks.forEach((cv) => {
-        // 单测铁律：绝对零事件拦截，显式声明 _brush = null, _hit = null
         cv._brush = null;
         cv._hit = null;
         const agName = cv.getAttribute('data-ag-name');
@@ -1803,7 +1744,6 @@
       });
     }
 
-    /* ---------- 方案 C 领航泳道 2D 墨色拉框 Canvas ---------- */
     function bindLanesBrush(cv) {
       if (!cv) return;
       const setupSize = () => {
@@ -1940,7 +1880,6 @@
       cv.addEventListener('pointercancel', end);
     }
 
-    /* ---------- 500Hz 多轨并发波形画布 (canvas[data-fsp-v="agmulti"]) ---------- */
     function shiftLaneOffset(delta) {
       if (!st.agCanvas || !st.agCanvas._geo) return;
       const total = st.ledger.agents.length;
@@ -2644,7 +2583,6 @@
       });
     }
 
-    /* ---------- 筛选操作与局部无损同步 ---------- */
     function clearFilter() {
       st.filter.agent = null;
       st.filter.agents = null;
@@ -2699,7 +2637,6 @@
       else st.drawLanesOverlay = null;
     }
 
-    /** 局部无损刷新：保持 agmulti Canvas 与 150ms 阻尼吸附不中断 */
     function syncCard(rebuildCanvasBg) {
       if (!st.cardEl || st.destroyed) return;
       st.ledger = computeAgentLedger(st.D, st.filter);
@@ -2745,7 +2682,6 @@
       alignScrollViewports();
     }
 
-    /** 完整挂载或重建卡片骨架 */
     function render() {
       if (st.destroyed) return;
       hideTip();
@@ -2811,7 +2747,6 @@
       alignScrollViewports();
     }
 
-    /* ---------- 委托 DOM 事件 ---------- */
     const onCardClick = (e) => {
       const vizBtn = e.target.closest('button[data-card-viz]');
       if (vizBtn) {
@@ -3049,7 +2984,6 @@
     return handle;
   }
 
-  /* ==================== 6. 模块导出 (globalThis.__AGProtoPackD + CommonJS) ==================== */
   const ProtoPackD = Object.freeze({
     version: '1.0.0',
     PROTO_D_I18N,

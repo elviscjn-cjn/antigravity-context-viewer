@@ -246,20 +246,17 @@ test('解耦设置项 A & B: topbarMode 与 panelDockMode 独立切换、正交�
     h.finishScan();
     await h.flush();
 
-    // 初始状态默认为 full + popover
     assert.equal(api.getTopbarMode(), 'full');
     assert.equal(api.getPanelDockMode(), 'popover');
     assert.equal(activeHost.getAttribute('data-topbar-mode'), 'full');
     assert.equal(activeHost.getAttribute('data-panel-dock-mode'), 'popover');
 
-    // 1. 切换 topbarMode 为 compact，panelDockMode 保持 popover
     api.setTopbarMode('compact', { persist: false });
     assert.equal(api.getTopbarMode(), 'compact');
     assert.equal(api.getPanelDockMode(), 'popover');
     assert.equal(activeHost.getAttribute('data-topbar-mode'), 'compact');
     assert.equal(activeHost.getAttribute('data-dock'), 'compact');
 
-    // 2. 正交组合: compact + aux（顶栏保持 compact 圆环，面板显示在右侧辅助栏）
     api.setPanelDockMode('aux', { persist: false });
     assert.equal(api.getTopbarMode(), 'compact', '切至 aux 时严禁强行将 topbarMode 恢复为 full');
     assert.equal(api.getPanelDockMode(), 'aux');
@@ -267,14 +264,12 @@ test('解耦设置项 A & B: topbarMode 与 panelDockMode 独立切换、正交�
     assert.equal(activeHost.getAttribute('data-panel-dock-mode'), 'aux');
     assert.equal(activeHost.getAttribute('data-dock'), 'aux');
 
-    // 3. 正交组合: hidden + aux（顶栏隐藏，面板显示在右侧辅助栏）
     api.setTopbarMode('hidden', { persist: false });
     assert.equal(api.getTopbarMode(), 'hidden');
     assert.equal(api.getPanelDockMode(), 'aux');
     assert.equal(activeHost.getAttribute('data-topbar-hidden'), 'true');
     assert.equal(activeHost.getAttribute('data-panel-dock-mode'), 'aux');
 
-    // 4. 正交组合: full + page（顶栏标准完整，面板独立页面）
     api.setTopbarMode('full', { persist: false });
     api.setPanelDockMode('page', { persist: false });
     assert.equal(api.getTopbarMode(), 'full');
@@ -299,18 +294,14 @@ test('autoHideTopbarOnDockedPanel 联动: 辅助栏/独立页展开时自动隐�
     api.setPanelDockMode('aux', { persist: false });
     api.setAutoHideTopbarOnDockedPanel(true, { persist: false });
 
-    // 面板未打开时，顶栏入口正常显示
     assert.equal(activeHost.getAttribute('data-dock-collapsed-topbar'), null);
 
-    // 打开面板（停靠在 aux），顶栏入口自动收起零冗余
     api.toggle(true, 'context');
     assert.equal(activeHost.getAttribute('data-dock-collapsed-topbar'), 'true', 'aux 面板展开时必须带有 data-dock-collapsed-topbar');
 
-    // 关闭面板，顶栏入口自动恢复
     api.toggle(false);
     assert.equal(activeHost.getAttribute('data-dock-collapsed-topbar'), null, '关闭面板后必须清除 data-dock-collapsed-topbar 恢复顶栏');
 
-    // 关闭 autoHide 开关，展开 aux 时不隐藏顶栏
     api.setAutoHideTopbarOnDockedPanel(false, { persist: false });
     api.toggle(true, 'context');
     assert.equal(activeHost.getAttribute('data-dock-collapsed-topbar'), null, '关闭自动隐藏时展开 aux 依然保留顶栏入口');
@@ -322,24 +313,20 @@ test('autoHideTopbarOnDockedPanel 联动: 辅助栏/独立页展开时自动隐�
 test('旧 5 态配置向下兼容与无损持久化', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dock-test-'));
   try {
-    // 写入旧版 compact 配置
     collector.savePluginSettings({ dockPosition: 'compact' }, { targetDir: tmpDir });
     const s1 = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(s1.topbarMode, 'compact');
     assert.equal(s1.panelDockMode, 'popover');
     assert.equal(s1.autoHideTopbarOnDockedPanel, false);
 
-    // 写入旧版 aux 配置
     collector.savePluginSettings({ dockPosition: 'aux' }, { targetDir: tmpDir });
     const s2 = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(s2.panelDockMode, 'aux');
 
-    // 写入旧版 hide 配置
     collector.savePluginSettings({ hideTopbar: true }, { targetDir: tmpDir });
     const s3 = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(s3.topbarMode, 'hidden');
 
-    // page 模式持久化契约: 内存中为 page，持久化回退至 flow 防止冷启动锁死
     const h = harness();
     const api = h.sandbox.__AGContextMeter;
     try {
@@ -371,7 +358,6 @@ test('底栏交互: 四组按钮分别直达对应看板，二次点击关闭，
     const csbQuota = h.elements.get('csb-group-quota');
     const csbStatus = h.elements.get('csb-group-status');
     const pTokens = h.elements.get('panel-tokens');
-    // 1. 点击 tokens 胶囊直达实时请求
     csbTokens.click();
     assert.equal(pTokens.hidden, false);
     const reqBtn = h.elements.get('tok-view-requests');
@@ -380,11 +366,9 @@ test('底栏交互: 四组按钮分别直达对应看板，二次点击关闭，
     assert.equal(reqView.style.display, 'flex');
     assert.equal(reqBtn.classList.contains('active'), true);
 
-    // 关闭面板
     api.toggle(false);
     assert.equal(pTokens.hidden, true);
 
-    // 2. 点击 speed / quota 分别直达对应面板，二次点击关闭
     csbSpeed.click();
     assert.equal(h.elements.get('panel').hidden, false, '点击速度项直达当前会话监控面板');
     assert.equal(h.elements.get('pane-ctx-session').hidden, false);
@@ -401,7 +385,6 @@ test('底栏交互: 四组按钮分别直达对应看板，二次点击关闭，
       assert.equal(h.elements.get('token-five-line-card').hidden, true);
     }
 
-    // 3. 原生 title 清空以消除黑框双气泡，提示内容存入 data-tooltip
     assert.equal(String(csbTokens.title || ''), '');
     assert.equal(String(csbSpeed.title || ''), '');
     assert.ok(csbTokens.getAttribute('data-tooltip'));
@@ -422,10 +405,8 @@ test('底栏缩略卡居中锚定与空会话提示', async () => {
     const card = h.elements.get('csb-card-tokens');
     const legacyCard = h.elements.get('token-five-line-card');
 
-    // 校验 styles.css 包含 fixed 定位
     assert.match(STYLES_SOURCE, /\.ag-mini-float-card\s*\{[^}]*position:\s*fixed/);
 
-    // 预设有效统计数据，悬停弹出
     api.setComposerStateForTest({
       sessionStats: { usedTokens: 50000, inputTokens: 40000, outputTokens: 10000, cachedTokens: 30000 },
       hasActiveTurn: false
@@ -439,7 +420,6 @@ test('底栏缩略卡居中锚定与空会话提示', async () => {
     csbTokens.trigger('mouseleave');
     assert.equal(card.hidden, true);
 
-    // 补充任务 A: 空指标会话状态下悬停依然弹出悬停卡展示概览信息，不静默
     api.setComposerStateForTest({
       sessionStats: { usedTokens: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0 },
       hasActiveTurn: false
@@ -454,7 +434,6 @@ test('底栏缩略卡居中锚定与空会话提示', async () => {
 test('界面可见文案不带括号红线检测', async () => {
   const bracketRegex = /[（）\(\)]/;
 
-  // 1. template.html 中的分段器与复选框文案
   const topbarModeSeg = TPL_SOURCE.match(/<div id="topbar-mode-segmented"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '';
   const panelDockModeSeg = TPL_SOURCE.match(/<div id="panel-dock-mode-segmented"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '';
   const autoHideChk = TPL_SOURCE.match(/<label id="lbl-autohide-topbar-docked"[^>]*>([\s\S]*?)<\/label>/)?.[1] || '';
@@ -463,7 +442,6 @@ test('界面可见文案不带括号红线检测', async () => {
   assert.doesNotMatch(panelDockModeSeg, bracketRegex, 'panel-dock-mode-segmented 内文案严禁使用中英文括号');
   assert.doesNotMatch(autoHideChk, bracketRegex, 'lbl-autohide-topbar-docked 文案严禁使用中英文括号');
 
-  // 2. i18n.js 中新增的键值
   const i18nMatches = I18N_SOURCE.match(/(settings\.topbarMode|settings\.panelDockMode|settings\.autoHideTopbarDocked|composer\.card\.clickHint)[\s\S]*?['"`]([^'"`]+)['"`]/g) || [];
   for (const m of i18nMatches) {
     assert.doesNotMatch(m, bracketRegex, `i18n 词条严禁含有中英文括号: ${m}`);
@@ -483,18 +461,15 @@ test('Issue #107: 顶栏额度圆环左键切换 5H/7D、右键与 Alt+左键打
     const badgeTokens = h.elements.get('badge-tokens');
     assert.ok(badgeQuota && panelQuota);
 
-    // 1. 左键点击切换 5H/7D 周期模式，不误开额度大面板
     const mode0 = api.getQuotaBadgeWindowMode();
     badgeQuota.trigger('click', { altKey: false, detail: 1, preventDefault() {}, stopPropagation() {} });
     const mode1 = api.getQuotaBadgeWindowMode();
     assert.notEqual(mode1, mode0, '左键点击额度圆环应轮切 5H/7D 显示模式');
     assert.equal(panelQuota.hidden, true, '普通左键切换模式不应打开额度大面板');
 
-    // 2. Alt+左键打开额度大面板
     badgeQuota.trigger('click', { altKey: true, detail: 1, preventDefault() {}, stopPropagation() {} });
     assert.equal(panelQuota.hidden, false, 'Alt+左键应打开额度大面板');
 
-    // 3. 右键关闭/打开额度大面板，并完整拦截默认右键菜单（抑制宿主 Copy 菜单）
     let prevented = false;
     let stopped = false;
     let immediateStopped = false;
@@ -509,7 +484,6 @@ test('Issue #107: 顶栏额度圆环左键切换 5H/7D、右键与 Alt+左键打
     assert.equal(immediateStopped, true);
     assert.equal(panelQuota.hidden, true, '右键应切换额度大面板开关态');
 
-    // 4. 其他顶栏图标右键不误切主题也不误开额度面板
     const themeBefore = h.host.getAttribute('data-theme');
     let otherPrevented = false;
     badgeCtx?.trigger('contextmenu', { target: badgeCtx, preventDefault() { otherPrevented = true; } });

@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 渲染层与 Sidecar 面板严格国际化静态校验工具 (scripts/check-i18n-strict.js)
- *
- * 检查范围：
- * 1. 代码与模板中引用的 i18n 键必须存在于主词典（PANEL_I18N + 17 个扩展语言包）或 sidecar-i18n.json；
- * 2. src/renderer/template.html 中的可见文本及可翻译属性必须带有 data-i18n* 标记；
- * 3. src/renderer 与 sidecars/panel 中不得存在仅判断 en / zh-TW / zh-CN 的三语言硬编码分支；
- * 4. src/renderer 与 sidecars/panel 业务代码中不得存在未国际化的写死中文界面文案。
- *
- * 所有例外必须逐条登记在清单中并注明原因，不得整文件跳过。
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -51,9 +40,6 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/command-palette-and-nav.js': ['CMD_PALETTE_I18N']
 };
 
-/**
- * 逐条登记的三语言分支例外清单（不得整文件跳过）
- */
 const THREE_LANG_ALLOWLIST = [
   {
     file: 'src/renderer/i18n.js',
@@ -97,9 +83,6 @@ const THREE_LANG_ALLOWLIST = [
   }
 ];
 
-/**
- * 逐条登记的写死中文例外清单（仅允许宿主 DOM 检测词、搜索别名、内部识别正则、技术数据表与语言自称）
- */
 const HARDCODED_ZH_ALLOWLIST = [
   {
     file: 'src/renderer/host-settings.js',
@@ -288,9 +271,6 @@ const HARDCODED_ZH_ALLOWLIST = [
   }
 ];
 
-/**
- * template.html 逐条登记的可见文本例外清单
- */
 const TEMPLATE_ALLOWLIST = [
   { id: 'btn-client-lang-zh-CN', text: '简体中文', reason: '客户端语言切换按钮的语言自称' },
   { id: 'btn-client-lang-en', text: 'English', reason: '客户端语言切换按钮的语言自称' },
@@ -491,7 +471,6 @@ function checkUnknownI18nKeys(dicts, rootDir = ROOT) {
     });
   }
 
-  // 检查 template.html 与 sidecar-ui.html 中的 data-i18n* 键
   const htmlTargets = [
     { rel: 'src/renderer/template.html', isSidecar: false },
     { rel: 'sidecars/panel/sidecar-ui.html', isSidecar: true }
@@ -522,7 +501,6 @@ function checkTemplateUntranslated(rootDir = ROOT) {
   const rel = 'src/renderer/template.html';
   const raw = fs.readFileSync(path.join(rootDir, rel), 'utf8');
   const violations = [];
-  // 去掉 HTML 注释但保留换行符以维持行号准确
   const noComments = raw.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ''));
 
   const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
@@ -536,7 +514,6 @@ function checkTemplateUntranslated(rootDir = ROOT) {
     const lineNo = noComments.slice(0, offset).split('\n').length;
 
     if (match[5] !== undefined) {
-      // 文本节点
       const txt = match[5].replace(/\s+/g, ' ').trim();
       if (!txt || isPurePunctuationOrSymbol(txt)) continue;
       if (stack.some(s => SKIP_TAGS.has(s.tag))) continue;
@@ -592,7 +569,6 @@ function checkTemplateUntranslated(rootDir = ROOT) {
       const cls = clsMatch ? clsMatch[1] : '';
       const hasI18n = /\bdata-i18n(?:=""|="[^"]+"|-html="[^"]+")/.test(attrs);
 
-      // 检查含中文的可翻译属性（title/placeholder/aria-label/data-tooltip）是否漏标 data-i18n-*
       if (!stack.some(s => SKIP_TAGS.has(s.tag)) && !SKIP_TAGS.has(tag)) {
         const attrPairs = [
           ['title', ['data-i18n-title']],
@@ -680,7 +656,6 @@ function checkHardcodedChineseUi(rootDir = ROOT) {
       if (/^\s*console\.(log|warn|error|debug|info)\b/.test(trimmed)) return;
       if (/__AG_TR__\s*\(/.test(trimmed)) return;
       if (rel === 'src/renderer/i18n.js') {
-        // i18n.js 内部除已注册常量外的中文映射函数逐条核验
         if (/translateBackendText|formatDurationForLang|BACKEND_REGEX_RULES|BACKEND_PREFIX|zh-CN|zh-TW|简体中文|繁體中文/.test(trimmed)) return;
       }
 

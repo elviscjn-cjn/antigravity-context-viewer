@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * 主对话顶部四视图悬浮胶囊条几何、无幽灵滚动条、零漂移与高不透明遮挡真 Chromium 回归测试：
- * 1. 900px 宽敞主对话列下（含宿主 [role="tablist"] 宽度污染护栏），.om-st-tablist 紧凑贴合按钮无右侧空槽，
- *    overflow-x 为 hidden，scrollWidth <= clientWidth + 1，无任何横向滚动条；
- * 2. 悬停遍历各标签、移出胶囊归零 hoverPill、点击胶囊右侧内边距/底边槽位，以及依次切换
- *    对话 -> 上下文解剖 -> 时间线 -> 完整工作台 -> 对话 全程 scrollLeft === 0，对话按钮始终完整可见；
- * 3. 深色与浅色双主题下胶囊条、同行更多按钮及会话回顶圆钮 computedStyle.backgroundColor 不透明度 alpha >= 0.95；
- * 4. 外挂注入无关按钮节点不干扰磁吸滑块定位与滚动计算；极窄分栏 (<360px) 支持滚轮平滑横滑且恢复宽屏后自动归零。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -315,7 +305,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-  // 1. 等待 900px 主对话列挂载四视图胶囊条并测量紧凑几何
   const initialGeom = await cdp.evaluate(`new Promise((resolve, reject) => {
     const start = Date.now();
     const poll = () => {
@@ -392,7 +381,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
     `除上下 1px 边框外严禁占用底部横向滚动条轨道高度 (offsetHeight=${initialGeom.offsetHeight}, clientHeight=${initialGeom.clientHeight})`
   );
 
-  // 2. 验证深色与浅色主题下胶囊条、更多按钮与回顶悬浮圆钮 alpha >= 0.95 且完全遮挡底层聊天大标题
   const darkTablistAlpha = parseCssColorAlpha(initialGeom.tablistBg);
   const darkMoreAlpha = parseCssColorAlpha(initialGeom.moreBtnBg);
   const darkBackTopAlpha = parseCssColorAlpha(initialGeom.backTopBg);
@@ -447,7 +435,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   assert.ok(lightMoreAlpha >= 0.95, `浅色模式更多按钮背景不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightMoreBg} (alpha=${lightMoreAlpha})`);
   assert.ok(lightBackTopAlpha >= 0.95, `浅色模式会话回顶圆钮背景不透明度必须 >= 0.95，实测 ${occlusionAndLightCheck.lightBackTopBg} (alpha=${lightBackTopAlpha})`);
 
-  // 3. 真实鼠标移入移出全部标签 + 点击胶囊最右侧内边距与底边边缘：验证 hoverPill 归零且 scrollLeft 恒为 0
   const tabCenters = await cdp.evaluate(`(() => {
     const tablist = document.querySelector('#ag-om-session-tabs .om-st-tablist');
     const tlRect = tablist.getBoundingClientRect();
@@ -501,7 +488,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   assert.equal(afterLeaveSnap.scrollLeft, 0);
   assert.ok(afterLeaveSnap.scrollWidth <= afterLeaveSnap.clientWidth + 1);
 
-  // 点击胶囊最右侧内边距与底边区域，验证绝不把左侧标签滚飞
   await cdp.clickAt(tabCenters.rightPaddingPt.x, tabCenters.rightPaddingPt.y);
   await cdp.clickAt(tabCenters.bottomRightGutterPt.x, tabCenters.bottomRightGutterPt.y);
   const afterBlankClick = await cdp.evaluate(`(() => {
@@ -519,7 +505,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
   assert.equal(afterBlankClick.activeTab, 'chat', '点击胶囊内边距空白处不得误切视图');
   assert.equal(afterBlankClick.chatFullyVisible, true, '点击胶囊右侧空白后「对话」标签必须 100% 完整可见');
 
-  // 4. 依次真实点击切换：对话 -> 上下文解剖 -> 时间线 -> 完整工作台 -> 对话
   const switchSequence = ['chat', 'context', 'trace', 'studio', 'chat'];
   for (const stepKey of switchSequence) {
     const pt = await cdp.evaluate(`(() => {
@@ -529,7 +514,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
     })()`);
     await cdp.clickAt(pt.x, pt.y);
 
-    // 校验点击瞬时帧、过渡中段帧（60ms）与过渡稳定帧（220ms）scrollLeft 均为 0、scrollWidth 不溢出且「对话」标签始终完整在框内
     for (const waitMs of [0, 60, 220]) {
       if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
       const stepState = await cdp.evaluate(`(() => {
@@ -558,7 +542,6 @@ test('四视图顶部胶囊栏 (真实 Chromium 900px 会话列): 紧凑贴合�
     }
   }
 
-  // 5. 外挂翻译按钮注入胶囊末尾过滤验证 + <360px 极窄分栏无滚动条轨道平滑横滑与回宽归零验证
   const foreignAndNarrowRes = await cdp.evaluate(`(async () => {
     const tl = document.querySelector('#ag-om-session-tabs .om-st-tablist');
     const hp = tl.querySelector('.ag-seg-hover-pill');

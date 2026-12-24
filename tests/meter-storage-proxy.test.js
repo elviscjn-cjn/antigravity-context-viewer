@@ -88,7 +88,6 @@ test('safeWriteJsonSync: 临时文件写入失败时正确返回错误并清理�
     assert.equal(writeRes.phase, 'write_temp');
     assert.match(writeRes.error, /Disk full on write/);
     assert.equal(fs.existsSync(targetPath), false);
-    // 验证同目录下没有遗留 .tmp 文件
     const files = fs.readdirSync(tempDir);
     assert.equal(files.filter(f => f.endsWith('.tmp')).length, 0);
   } finally {
@@ -117,11 +116,9 @@ test('safeWriteJsonSync: 重命名失败后原文件保持完整无损，且不�
     assert.equal(writeRes.phase, 'rename');
     assert.match(writeRes.error, /EPERM/);
 
-    // 写入失败时保留原文件内容
     const preserved = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
     assert.deepEqual(preserved, originalData);
 
-    // 验证临时文件已被清理
     const files = fs.readdirSync(tempDir);
     assert.equal(files.filter(f => f.endsWith('.tmp')).length, 0);
   } finally {
@@ -135,7 +132,6 @@ test('safeWriteJsonSync: 校验失败时错误正确传播并区分前置与后�
     const targetPath = path.join(tempDir, 'validate.json');
     fs.writeFileSync(targetPath, JSON.stringify({ initial: true }), 'utf8');
 
-    // 1. 替换前校验失败 (pre_verify)
     const writeRes1 = safeWriteJsonSync(targetPath, { score: 5 }, {
       validate: (data) => data.score > 10
     });
@@ -143,7 +139,6 @@ test('safeWriteJsonSync: 校验失败时错误正确传播并区分前置与后�
     assert.equal(writeRes1.phase, 'pre_verify');
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), { initial: true });
 
-    // 2. 替换后校验失败 (post_verify)
     let hasRenamed = false;
     const mockFs = {
       ...fs,
@@ -153,7 +148,7 @@ test('safeWriteJsonSync: 校验失败时错误正确传播并区分前置与后�
       },
       readFileSync(p, enc) {
         if (hasRenamed && p === path.resolve(targetPath)) {
-          return '{"score": 2}'; // 模拟被篡改或不合法
+          return '{"score": 2}';
         }
         return fs.readFileSync(p, enc);
       }
@@ -177,16 +172,13 @@ test('loadPricingLedger & recordModelCalls: 损坏文件隔离保护与拒绝空
     const ledgerPath = path.join(tempDir, 'pricing_ledger_v1.json');
     fs.writeFileSync(ledgerPath, '{ invalid json truncated content...', 'utf8');
 
-    // 1. 读取损坏账本：标记损坏，不伪装成空账本
     const ledger = loadPricingLedger(tempDir);
     assert.equal(ledger.__corrupted, true);
 
-    // 验证损坏文件已被隔离备份
     const files = fs.readdirSync(tempDir);
     const corruptBaks = files.filter(f => f.includes('.corrupt.'));
     assert.equal(corruptBaks.length, 1);
 
-    // 2. 尝试向损坏账本写入：拒绝空覆盖
     const call = {
       callId: 'call-safety-1',
       modelId: 'gemini-2.5-flash',
@@ -199,10 +191,8 @@ test('loadPricingLedger & recordModelCalls: 损坏文件隔离保护与拒绝空
     assert.equal(recRes.changed, false);
     assert.match(recRes.error, /账本已损坏/);
 
-    // 验证原损坏文件没有被清空覆盖
     assert.equal(fs.readFileSync(ledgerPath, 'utf8').startsWith('{ invalid json'), true);
 
-    // 3. 当备份文件存在且完好时，验证能自动从备份恢复
     const bakPath = path.join(tempDir, 'pricing_ledger_v1.bak.json');
     const goodData = { version: '1.0.0', updatedAt: '', calls: { 'call-from-bak': { outputTokens: 50 } } };
     fs.writeFileSync(bakPath, JSON.stringify(goodData), 'utf8');
@@ -218,7 +208,6 @@ test('loadPricingLedger & recordModelCalls: 损坏文件隔离保护与拒绝空
 test('recordModelCalls: 保存失败时内存缓存不被污染', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cache-guard-'));
   try {
-    // 将目标路径建为同名目录，使写入必定失败
     const ledgerPath = path.join(tempDir, 'pricing_ledger_v1.json');
     fs.mkdirSync(ledgerPath, { recursive: true });
 
@@ -240,7 +229,6 @@ test('recordModelCalls: 保存失败时内存缓存不被污染', () => {
 test('savePluginSettings: 主配置成功但派生归档失败时返回明确的部分成功状态', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-settings-partial-'));
   try {
-    // 构造损坏的 v2 归档文件
     const archivePathV2 = path.join(tempDir, 'token_usage_archive_v2.json');
     fs.writeFileSync(archivePathV2, '{{bad json archive!!', 'utf8');
 
@@ -253,13 +241,11 @@ test('savePluginSettings: 主配置成功但派生归档失败时返回明确的
     };
 
     const res = savePluginSettings(payload, { targetDir: tempDir });
-    // 主设置成功，归档回写遇到损坏文件，产生明确的部分成功状态
     assert.equal(res.ok, true);
     assert.equal(res.partial, true);
     assert.match(res.warning, /派生归档同步失败/);
     assert.equal(res.archiveSynced, false);
 
-    // 验证主设置文件确实成功落盘
     const settingsPath = path.join(tempDir, 'custom_plan_v1.json');
     assert.equal(fs.existsSync(settingsPath), true);
     const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
@@ -272,13 +258,11 @@ test('savePluginSettings: 主配置成功但派生归档失败时返回明确的
 test('meter-proxy: 统一配置探测、禁用与优先级解析', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-proxy-test-'));
   try {
-    // 1. 候选路径应为绝对路径
     const candidates = getProxyCandidatePaths();
     for (const cand of candidates) {
       assert.ok(path.isAbsolute(cand));
     }
 
-    // 2. 模拟配置生效
     const cfgPath = path.join(tempDir, 'proxy.json');
     fs.writeFileSync(cfgPath, JSON.stringify({
       enabled: true,
@@ -292,14 +276,12 @@ test('meter-proxy: 统一配置探测、禁用与优先级解析', () => {
     assert.equal(detected.httpProxy, 'http://127.0.0.1:7890');
     assert.equal(detected.allProxy, 'socks5://127.0.0.1:7890');
 
-    // 3. 注入目标环境变量（已有变量优先）
     const targetEnv = { HTTP_PROXY: 'http://existing-proxy:8080' };
     applyProxyEnvironment(targetEnv, { candidates: [cfgPath] });
-    assert.equal(targetEnv.HTTP_PROXY, 'http://existing-proxy:8080'); // 保持原有
-    assert.equal(targetEnv.HTTPS_PROXY, 'http://127.0.0.1:7890'); // 自动补齐缺少的
+    assert.equal(targetEnv.HTTP_PROXY, 'http://existing-proxy:8080');
+    assert.equal(targetEnv.HTTPS_PROXY, 'http://127.0.0.1:7890');
     assert.equal(targetEnv.ALL_PROXY, 'socks5://127.0.0.1:7890');
 
-    // 4. enabled: false 明确禁用
     const disabledCfg = path.join(tempDir, 'disabled.json');
     fs.writeFileSync(disabledCfg, JSON.stringify({
       enabled: false,
@@ -312,7 +294,6 @@ test('meter-proxy: 统一配置探测、禁用与优先级解析', () => {
     applyProxyEnvironment(emptyEnv, { candidates: [disabledCfg] });
     assert.equal(emptyEnv.HTTP_PROXY, undefined);
 
-    // 5. buildCliProxyEnv 剥离 Electron 变量与 Windows 色彩支持
     const cliEnv = buildCliProxyEnv({ ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1' }, { candidates: [cfgPath] });
     assert.equal(cliEnv.ELECTRON_RUN_AS_NODE, undefined);
     assert.equal(cliEnv.HTTPS_PROXY, 'http://127.0.0.1:7890');
@@ -328,11 +309,9 @@ test('meter-proxy: 统一配置探测、禁用与优先级解析', () => {
 test('savePluginSettings & getPluginSettings: panelLanguage 白名单校验、持久化且不干扰 contextPreferences', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-panel-lang-'));
   try {
-    // 1. 默认老用户（无 panelLanguage）返回 zh-CN
     const init = getPluginSettings({ agDir: tempDir });
     assert.equal(init.panelLanguage, 'zh-CN');
 
-    // 2. 先保存模型上下文偏好，再切换面板语言为 zh-TW 和 en
     const r1 = savePluginSettings({
       contextPreference: { modelId: 'product:google:gemini-3-1-pro', mode: 'fixed', limitTokens: 512000 }
     }, { agDir: tempDir });
@@ -344,13 +323,11 @@ test('savePluginSettings & getPluginSettings: panelLanguage 白名单校验、�
     assert.equal(s2.panelLanguage, 'zh-TW');
     assert.equal(s2.contextPreferences['product:google:gemini-3-1-pro'].limitTokens, 512000);
 
-    // 3. 非法语言代码回退/保留当前合法值，不写入脏值
     const r3 = savePluginSettings({ panelLanguage: 'fr-FR' }, { agDir: tempDir });
     assert.equal(r3.ok, true);
     const s3 = getPluginSettings({ agDir: tempDir });
     assert.equal(s3.panelLanguage, 'zh-TW');
 
-    // 4. 切换为 en 并重新读取验证落盘
     const r4 = savePluginSettings({ uiPreferences: { panelLanguage: 'en' } }, { agDir: tempDir });
     assert.equal(r4.ok, true);
     const reloaded = getPluginSettings({ agDir: tempDir });
@@ -371,7 +348,6 @@ test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替
   try {
     process.env.AG_DIR = tempDir;
 
-    // 1. 实时 IPC 路径（不传 agDir，走默认 AG_DIR）写入记录 A
     const resA = recordModelCalls([{
       callId: 'call-live-A',
       source: 'desktop',
@@ -391,7 +367,6 @@ test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替
     assert.equal(resA.ok, true);
     assert.equal(resA.changed, true);
 
-    // 2. 扫描路径（显式传 { agDir: tempDir }）写入记录 B（同时测试 collectTokenHistoryAsync 落盘）
     const brainSessionDir = path.join(tempDir, 'brain', '22222222-2222-2222-2222-222222222222', '.system_generated', 'logs');
     fs.mkdirSync(brainSessionDir, { recursive: true });
     fs.writeFileSync(
@@ -414,7 +389,6 @@ test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替
       userStatus: { userTier: { name: 'Pro' }, planStatus: { availablePromptCredits: 500 } }
     });
 
-    // 3. 再次走实时 IPC 路径（不传 agDir）写入记录 C，并校准记录 A 的 stepIndex 回填
     const resC = recordModelCalls([
       {
         callId: 'call-live-C',
@@ -444,7 +418,6 @@ test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替
       assert.ok(target.calls['call-live-C'], 'C 必须成功追加');
     }
 
-    // 4. 切换 AG_DIR 环境变量时，缓存按解析后绝对路径严格隔离
     process.env.AG_DIR = tempDir2;
     const isolatedLedger = loadPricingLedger();
     assert.deepEqual(isolatedLedger.calls, {});
@@ -494,13 +467,11 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
   };
 
   try {
-    // 0. 当账本文件真实不存在 (ENOENT) 时正常初始化并写入 A + B
     const seedRes = recordModelCalls([callA, callB], { agDir: tempDir });
     assert.equal(seedRes.ok, true);
     assert.equal(seedRes.changed, true);
     assert.deepEqual(Object.keys(JSON.parse(origReadFileSync(ledgerPath, 'utf8')).calls).sort(), ['call-guard-A', 'call-guard-B']);
 
-    // 1. 注入一次 statSync 的 EBUSY：必须拒绝写入并返回失败，磁盘完整保留 A + B
     let statFaultActive = true;
     fs.statSync = function (p, ...rest) {
       if (statFaultActive && path.resolve(String(p)) === ledgerPath) {
@@ -524,7 +495,6 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
       'statSync EBUSY 后磁盘必须完整保留 A+B，绝不能被 C 覆盖'
     );
 
-    // 2. 注入一次 readFileSync 的 EACCES（上面已失效缓存，本次必走磁盘读取）：必须拒绝写入，磁盘保留 A + B
     let readFaultActive = true;
     fs.readFileSync = function (p, ...rest) {
       if (readFaultActive && path.resolve(String(p)) === ledgerPath) {
@@ -548,7 +518,6 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
       'readFileSync EACCES 后磁盘必须完整保留 A+B，绝不能被 C 覆盖'
     );
 
-    // 3. statSync 已确认文件存在，但后续读取阶段返回 exists: false（如瞬态竞争或外部拦截）：同样必须阻断写入
     let statCallCount = 0;
     const inconsistentFs = {
       ...fs,
@@ -575,7 +544,6 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
       'stat 存在但后续读取返回 exists:false 时必须阻断写入保留 A+B'
     );
 
-    // 3b. renameSync 阶段出现 EPERM 锁冲突时，同样向上层完整透传 code: 'EPERM' 且保留原文件
     const renameBusyFs = {
       ...fs,
       renameSync() {
@@ -590,7 +558,6 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
     assert.equal(resRenamePerm.phase, 'rename');
     assert.equal(resRenamePerm.code, 'EPERM');
 
-    // 3c. pre_verify 临时文件读回校验出现 EACCES 锁冲突时，同样完整透传 phase: 'pre_verify' 与 code: 'EACCES' 且保留原文件
     const preVerifyDeniedFs = {
       ...fs,
       readFileSync(p, ...rest) {
@@ -613,7 +580,6 @@ test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync E
       'pre_verify 读回失败时必须保留原账本 A+B'
     );
 
-    // 4. 故障解除后重试写入 C：成功读取既有 A + B 并合并落盘得到 A + B + C
     const resRetryOk = recordModelCalls([callC], { agDir: tempDir });
     assert.equal(resRetryOk.ok, true);
     assert.equal(resRetryOk.changed, true);
@@ -650,7 +616,6 @@ test('loadPricingLedger: 读取前后 statSync (mtimeMs / size) 发生变化时�
     };
     fs.writeFileSync(ledgerPath, JSON.stringify(v1, null, 2) + '\n', 'utf8');
 
-    // 模拟在 readFileSync 刚读出旧内容 v1 后、post-read statSync 执行前，外部进程并发原子更新了账本为 v2
     let injectedConcurrentWrite = false;
     fs.readFileSync = function (p, ...rest) {
       const content = origReadFileSync.call(fs, p, ...rest);
@@ -666,7 +631,6 @@ test('loadPricingLedger: 读取前后 statSync (mtimeMs / size) 发生变化时�
     assert.equal(Boolean(firstRead.calls['call-v1']), true);
     assert.equal(Boolean(firstRead.calls['call-v2-concurrent']), false);
 
-    // 若旧实现直接用 stAfter 缓存了 firstRead，则此处会命中 v2 的 (mtimeMs, size) 却永久返回缺失 call-v2-concurrent 的陈旧数据
     const secondRead = loadPricingLedger(tempDir);
     assert.equal(Boolean(secondRead.calls['call-v2-concurrent']), true, '读取前后 stat 不一致时不得缓存旧快照');
     assert.equal(secondRead.calls['call-v2-concurrent'].totalTokens, 999);
@@ -688,7 +652,6 @@ test('meter-proxy & modules-config: modules.json 优先于遗留 proxy.json，�
     if (process.platform === 'win32') process.env.LOCALAPPDATA = tempDir;
     else process.env.XDG_STATE_HOME = tempDir;
 
-    // 同时存在历史遗留 proxy.json（启用 7897）与新统一 modules.json（关闭，端口 17890）
     fs.writeFileSync(path.join(stateRoot, 'proxy.json'), JSON.stringify({
       enabled: true,
       httpProxy: 'http://127.0.0.1:7897',
@@ -712,7 +675,6 @@ test('meter-proxy & modules-config: modules.json 优先于遗留 proxy.json，�
     assert.equal(detected.detected, true);
     assert.equal(path.resolve(detected.configPath), path.resolve(path.join(stateRoot, 'modules.json')));
 
-    // 重新开启 modules.json 代理，env 注入应读取新端口 17890 而非 7897
     const cfg = JSON.parse(fs.readFileSync(path.join(stateRoot, 'modules.json'), 'utf8'));
     cfg.modules.proxy.enabled = true;
     fs.writeFileSync(path.join(stateRoot, 'modules.json'), JSON.stringify(cfg, null, 2), 'utf8');
@@ -733,7 +695,6 @@ test('testProxyHealth: 协议/端口边界校验与 HTTP/SOCKS5 分层连通性�
   const net = require('net');
   const { testProxyHealth } = require('../lib/modules-config');
 
-  // 1. 非法协议与空地址校验
   const badEmpty = await testProxyHealth('');
   assert.equal(badEmpty.configValid, false);
   const badProto = await testProxyHealth('ftp://127.0.0.1:7897');
@@ -741,7 +702,6 @@ test('testProxyHealth: 协议/端口边界校验与 HTTP/SOCKS5 分层连通性�
   const badPort = await testProxyHealth('http://127.0.0.1:99999');
   assert.equal(badPort.configValid, false);
 
-  // 2. HTTP 代理端口可达 + 外网通 vs 端口可达但外网不通
   const httpProxy = http.createServer((req, res) => {
     res.writeHead(req.url.includes('generate_204') ? 204 : 502);
     res.end();
@@ -762,7 +722,6 @@ test('testProxyHealth: 协议/端口边界校验与 HTTP/SOCKS5 分层连通性�
   });
   await new Promise((r) => deadOnlineProxy.listen(0, '127.0.0.1', r));
 
-  // 3. 本地 SOCKS5 模拟服务器（greeting + CONNECT + generate_204）
   const socksProxy = net.createServer((sock) => {
     let stage = 0;
     sock.on('data', () => {
@@ -829,7 +788,6 @@ test('meter-main.js 模块 IPC: 跨平台提示无 install.bat、代理校验与
     const localFrame = { url: 'https://127.0.0.1:5173/' };
     const localEv = { senderFrame: localFrame, sender: { mainFrame: localFrame } };
 
-    // 1. 在 macOS 下请求开启未注入组件时，不得出现 install.bat 字样
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
     const fakeUninjectedAsar = path.join(tempDir, 'empty.asar');
     const modResMac = await handlers['context-meter:toggle-module'](localEv, 'proxy', true, { asarPath: fakeUninjectedAsar });
@@ -838,7 +796,6 @@ test('meter-main.js 模块 IPC: 跨平台提示无 install.bat、代理校验与
     assert.doesNotMatch(modResMac.error, /install\.bat/);
     assert.match(modResMac.error, /node cli\.js proxy:enable/);
 
-    // 2. status 返回包含 runtime 元数据
     const statusRes = await handlers['context-meter:modules-status'](localEv, fakeUninjectedAsar);
     assert.equal(statusRes.ok, true);
     assert.equal(typeof statusRes.runtime, 'object');
@@ -886,7 +843,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
   }
 
   try {
-    // 1. 锁文件残留（不存在的 PID 999999）
     fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, createdAtMs: Date.now() - 5000, nonce: 'dead' }), 'utf8');
     const rDead = await measureEventLoopMaxLag(() =>
       withFileLockAsync(targetPath, async () => 'ok-dead', { timeoutMs: 2000 })
@@ -895,7 +851,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
     assert.ok(rDead.maxLagMs < 100, `死锁残留回收期间事件循环阻塞应 < 100ms，实际 ${rDead.maxLagMs}ms`);
     assert.equal(fs.existsSync(lockPath), false);
 
-    // 2. 锁文件为空（0 字节残留空锁，曾导致 15s 卡死）
     fs.writeFileSync(lockPath, '', 'utf8');
     const rEmpty = await measureEventLoopMaxLag(() =>
       withFileLockAsync(targetPath, async () => 'ok-empty', { timeoutMs: 2000, emptyGraceMs: 40 })
@@ -904,7 +859,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
     assert.ok(rEmpty.maxLagMs < 100, `空锁回收期间事件循环阻塞应 < 100ms，实际 ${rEmpty.maxLagMs}ms`);
     assert.equal(fs.existsSync(lockPath), false);
 
-    // 3. 跨进程竞争（真实子进程持有锁 ~220ms 后释放，主进程异步等锁不得阻塞事件循环）
     const holderReadyFile = path.join(tempDir, 'holder.ready');
     const childCode = `
       const fs = require('fs');
@@ -938,7 +892,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
     assert.equal(rContend.res, 'ok-contend');
     assert.ok(rContend.maxLagMs < 100, `跨进程等锁期间事件循环阻塞应 < 100ms，实际 ${rContend.maxLagMs}ms`);
 
-    // 4. 过期回收（即使持锁 PID 是当前存活进程，超过 staleMs 也应回收）+ 超时报错
     fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, createdAtMs: Date.now() - 1000, nonce: 'expired' }), 'utf8');
     const rStale = await withFileLockAsync(targetPath, async () => 'ok-stale', { timeoutMs: 1000, staleMs: 200 });
     assert.equal(rStale, 'ok-stale');
@@ -950,7 +903,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
     );
     fs.unlinkSync(lockPath);
 
-    // 5. 主进程异步账本写入与纠偏 API 在空锁存在时同样 < 100ms 阻塞并正常落盘
     fs.writeFileSync(lockPath, '', 'utf8');
     const recRes = await measureEventLoopMaxLag(() =>
       recordModelCallsLockedAsync([{
@@ -976,7 +928,6 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
 });
 
 test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防注入转义与跨平台脚本生成', () => {
-  // 1. buildHostProxyLaunchSpec: socks5h -> socks5 转换、剥离 ELECTRON_RUN_AS_NODE、不污染原环境
   const baseEnv = { PATH: '/usr/bin', ELECTRON_RUN_AS_NODE: '1', NO_PROXY: 'old.example' };
   const spec = buildHostProxyLaunchSpec({
     proxyUrl: 'socks5h://127.0.0.1:7897/',
@@ -986,7 +937,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   });
   assert.equal(spec.proxyUrl, 'socks5h://127.0.0.1:7897');
   assert.equal(spec.chromiumProxyUrl, 'socks5://127.0.0.1:7897');
-  // language_server 严格校验协议白名单 (http/https/socks5)，env 必须将 socks5h 标准化为 socks5
   assert.equal(spec.env.HTTP_PROXY, 'socks5://127.0.0.1:7897');
   assert.equal(spec.env.HTTPS_PROXY, 'socks5://127.0.0.1:7897');
   assert.equal(spec.env.ALL_PROXY, 'socks5://127.0.0.1:7897');
@@ -1000,7 +950,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     '--remote-debugging-port=9222'
   ]);
 
-  // 空 bypassList 应清除 NO_PROXY 且不附加 --proxy-bypass-list
   const specEmptyBypass = buildHostProxyLaunchSpec({
     proxyUrl: 'http://127.0.0.1:7897',
     noProxy: '',
@@ -1010,10 +959,8 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   assert.equal('no_proxy' in specEmptyBypass.env, false);
   assert.deepEqual(specEmptyBypass.args, ['--proxy-server=http://127.0.0.1:7897']);
 
-  // 非法代理地址报错
   assert.throws(() => buildHostProxyLaunchSpec({ proxyUrl: 'ftp://127.0.0.1:21' }), /代理地址/);
 
-  // 2. resolveAntigravityExecutable 支持按 asarPath 推导各平台可执行程序
   const fakeExisting = new Set([
     'C:\\Apps\\antigravity\\Antigravity.exe',
     '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
@@ -1033,7 +980,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     '/opt/antigravity/antigravity'
   );
 
-  // 3. Windows VBS 必须为纯 ASCII（避免中文系统 ANSI/UTF-8 编码冲突）且拒绝换行注入
   const vbs = generateWindowsNoTunVbs({
     exePath: 'C:\\Users\\demo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe',
     proxyUrl: 'http://127.0.0.1:7897',
@@ -1053,7 +999,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   assert.match(localizedVbs, /Workspace\\Bob's Antigravity/);
   assert.match(localizedVbs, /env\("AG_METER_NO_TUN_LAUNCH"\) = "1"/);
 
-  // The Language Server wrapper runs this function after the login-shell merge.
   const launch = buildHostProxyLaunchSpec({ proxyUrl: 'http://127.0.0.1:7897', noProxy: '', baseEnv: {} });
   const merged = { ...launch.env, HTTPS_PROXY: 'http://127.0.0.1:9999', NO_PROXY: 'old-shell' };
   require('../lib/meter-proxy').applyProxyEnvironment(merged, { overrideExisting: true, launchEnv: launch.env, candidates: [] });
@@ -1067,7 +1012,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     noProxy: 'localhost'
   }), /控制字符/);
 
-  // 4. POSIX 脚本安全转义单引号并拒绝换行注入
   const sh = generatePosixNoTunLauncher({
     exePath: "/opt/it's/antigravity",
     proxyUrl: 'http://127.0.0.1:7897',
@@ -1082,7 +1026,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     noProxy: 'localhost'
   }), /控制字符/);
 
-  // 5. 免 TUN 回归防护：DEFAULT_NO_PROXY 不含 <-loopback>、socks5h 转 socks5、系统代理探测与回环绕过兜底
   const {
     formatChromiumBypassList,
     formatEnvNoProxy,
@@ -1110,7 +1053,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   assert.equal(macSys.detected, true);
   assert.equal(macSys.proxyUrl, 'http://127.0.0.1:6152');
 
-  // 5. createStandaloneNoTunLauncher 在隔离目录写入启动器与快捷方式（mock PowerShell 调用，不碰真实桌面）
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-notun-launcher-'));
   try {
     const fakeExe = path.join(tempDir, 'Antigravity.exe');
@@ -1165,7 +1107,6 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 
-  // 6. cli.js parseCliArgs 正确接受 proxy:launch 与 proxy:launcher 及其参数
   const { parseCliArgs } = require('../cli');
   assert.deepEqual(parseCliArgs(['proxy:launch', 'http://127.0.0.1:7897', '--bypass', 'localhost']).cmd, 'proxy:launch');
   assert.equal(parseCliArgs(['proxy:launch', 'http://127.0.0.1:7897', '--bypass', 'localhost']).showHelp, false);

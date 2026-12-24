@@ -1,17 +1,3 @@
-/* global __AG_LOCALIZE_DICT__, AGAuxQuickSwitch */
-/**
- * Native SidePanelV2 Multi-File Tabs, Light Editor & Sandboxed Local HTML Dual-Mode Preview (aux-file-tabs.js).
- *
- * Architecture (PR 5B):
- * - Reuses `aux-quick-switch.js` native `[data-side-panel-strip="true"]` + `.agy-aux-tab` + `[data-side-panel-body="true"]`
- *   and `[data-ag-aux-native-occluded="true"]` non-destructive host body occlusion (preserves Swarm & WcvBrowser).
- * - Desktop-only: excluded from IDE slim bundle via `IDE_EXCLUDED_RENDERER_MODULES`.
- * - Sandboxed local HTML dual-mode: defaults to Render Preview (`sandbox=""`), one-click toggle to isolated
- *   `sandbox="allow-scripts"` (STRICTLY forbids `allow-same-origin`, `allow-top-navigation`,
- *   `allow-popups-to-escape-sandbox`, `allow-modals`) + CSP blocking localhost/127.0.0.1 probes.
- * - Does NOT re-implement a Markdown renderer (host already provides native MD preview/source).
- * - Optimistic concurrency lock (`expectedMtimeMs`) on save prevents overwriting external AI edits.
- */
 (function (rootScope) {
   'use strict';
 
@@ -178,7 +164,6 @@
       s = s.replace(/[\\/]+$/, '');
       return NATIVE_PASSTHROUGH_EXT_RE.test(s);
     }
-    // Local filesystem path (Windows/POSIX): preserve literal '#' in parent folder or file names (e.g. D:\C# Projects\guide.pdf)
     s = s.replace(/[\\/]+$/, '');
     if (/%[0-9A-Fa-f]{2}/.test(s)) s = safeDecodePercentSegments(s);
     const lastSep = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
@@ -196,20 +181,10 @@
     return s;
   }
 
-  /**
-   * Returns strictly hardened sandbox token string.
-   * NEVER emits allow-same-origin, allow-top-navigation, allow-popups-to-escape-sandbox, or allow-modals.
-   */
   function getSandboxAttr(allowScripts) {
     return allowScripts === true ? 'allow-scripts' : '';
   }
 
-  /**
-   * Injects strict CSP into local HTML srcdoc to prevent probing 127.0.0.1 / localhost plugin ports
-   * or leaking network requests while allowing inline styles/data images (and inline scripts only when user opts in).
-   * Always injects right after any leading BOM/whitespace/doctype so HTML comments like `<!-- <head> -->`
-   * or script literals can NEVER trick or bypass the CSP meta element.
-   */
   function buildSafeHtmlSandboxSrcdoc(rawHtml, allowScripts = false) {
     const cspPolicy = allowScripts === true
       ? "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none';"
@@ -242,7 +217,7 @@
     let disposed = false;
     let tabSeq = 0;
     const MAX_CONVERSATION_BUCKETS = 24;
-    const tabsByConversation = new Map(); // conversationKey -> { tabs: [], activeTabId: '' }
+    const tabsByConversation = new Map();
     let currentConvKey = '';
     let bodyHostEl = null;
     let bodyShadow = null;
@@ -284,7 +259,6 @@
       const k = String(convKey || '__draft__');
       let bucket = tabsByConversation.get(k);
       if (bucket) {
-        // Refresh LRU recency
         tabsByConversation.delete(k);
         tabsByConversation.set(k, bucket);
       } else {
@@ -383,7 +357,6 @@
 
     function detectHostAux() {
       if (!doc) return null;
-      // Refuse to silently mount into an explicitly collapsed side panel
       const anyOpenPanel = doc.querySelector?.('[data-side-panel-open="true"], [data-aux-pane-open="true"]');
       const anyClosedPanel = doc.querySelector?.('[data-side-panel-open="false"], [data-aux-pane-open="false"]');
       if (!anyOpenPanel && anyClosedPanel) return null;
@@ -689,7 +662,6 @@
         const btn = ev?.target?.closest?.('button[data-tab-id], [data-testid="side-panel-new-tab-button"]');
         if (!btn) return;
         if (btn.getAttribute?.('data-ag-aux-file-tab') === 'true') return;
-        // User clicked a native tab (Swarm / Browser / ContextViewer / FileView) -> immediately yield control!
         const bucket = getConvState();
         if (bucket.activeTabId) {
           bucket.activeTabId = '';
@@ -735,7 +707,6 @@
         scrollContainer?.classList?.remove?.('scrollbar-none');
       } catch { }
 
-      // Remove ALL stale or orphaned plugin file tab nodes globally across stripEl/doc (prevents dead orphan tabs when tabsScrollEl shifts)
       removeAllPluginTabWraps(aux.stripEl);
       const copy = getCopy(getLangNow());
       const bucket = getConvState();
@@ -917,7 +888,6 @@
           tab.dirty = false;
           tab._pendingCloseWarned = false;
           tab.deleted = false;
-          // For local HTML files, mint a bounded loopback streaming preview ticket (zero 1 MiB truncation / zero IPC freeze!)
           if (HTML_EXT_RE.test(tab.name) && !tab.isBinary && typeof options.onWorkspaceFs === 'function') {
             await refreshTabHtmlPreviewTicket(tab, loadGen);
             if (disposed || tab._loadGen !== loadGen || !isTabStillOpen(tab)) return;
@@ -957,7 +927,6 @@
       const isHtml = HTML_EXT_RE.test(tab.name);
       const isMedia = MEDIA_EXT_RE.test(tab.name);
 
-      // Top toolbar
       const bar = doc.createElement('div');
       bar.className = 'bar';
       const pathSpan = doc.createElement('span');
@@ -1037,7 +1006,6 @@
 
       rootWrap.appendChild(bar);
 
-      // Banners: deleted / optimistic lock conflict / large truncated / risky HTML
       if (tab.deleted) {
         const b = doc.createElement('div');
         b.className = 'banner err';
@@ -1144,8 +1112,7 @@
         iframe.setAttribute('data-testid', 'ag-aux-html-sandbox-iframe');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
         if (tab.previewTicket?.url) {
-          // Streamed from isolated ephemeral loopback 127.0.0.1:<random> origin (zero same-origin sharing with host!).
-          // Static mode stays sandbox=""; opt-in scripts uses allow-scripts allow-same-origin ONLY on this isolated ephemeral origin so SPAs/localStorage/type="module" work cleanly.
+
           iframe.setAttribute('sandbox', tab.allowScripts ? 'allow-scripts allow-same-origin' : '');
           iframe.src = `${tab.previewTicket.url}?scripts=${tab.allowScripts ? '1' : '0'}`;
         } else {
@@ -1154,7 +1121,6 @@
         }
         stage.appendChild(iframe);
       } else {
-        // Source / plain text / code / MD light editor (no duplicate MD renderer!)
         const isRiskyHtml = isHtml && Boolean(tab.htmlRisk?.risky);
         if (isRiskyHtml) {
           const b = doc.createElement('div');
@@ -1193,7 +1159,6 @@
 
       rootWrap.appendChild(stage);
 
-      // Footer status strip
       const foot = doc.createElement('div');
       foot.className = 'foot';
       const lineCount = tab.isBinary ? 0 : countLinesFast(tab.content);
@@ -1225,7 +1190,6 @@
       const bucket = getConvState();
       const idx = bucket.tabs.findIndex(t => t.id === tabId);
       if (idx === -1) {
-        // Fallback cleanup for orphaned DOM tabs (e.g. after tabsScrollEl drift or conversation switch)
         let removedAny = false;
         if (orphanWrapEl && typeof orphanWrapEl.remove === 'function') {
           try { orphanWrapEl.remove(); removedAny = true; } catch { }
@@ -1236,7 +1200,6 @@
             try { wrap.remove(); removedAny = true; } catch { }
           }
         }
-        // Also search other conversations in case stale close button belongs to another bucket
         for (const other of tabsByConversation.values()) {
           const oIdx = other.tabs.findIndex(t => t.id === tabId);
           if (oIdx !== -1) {
@@ -1285,12 +1248,10 @@
       if (!enabled || disposed) return { ok: false, errorCode: 'disabled' };
       const cleanPath = String(rawPath || '').trim();
       const displayPath = extractDisplayLocalPath(cleanPath) || cleanPath;
-      // Always release Markdown & PDF unconditionally to Antigravity's native viewer & annotation tools.
       if (isNativePassthroughFile(cleanPath) || isNativePassthroughFile(displayPath)) {
         return { ok: false, errorCode: 'native_passthrough', passthrough: true };
       }
       const baseName = displayPath.split(/[\\/]/).pop() || 'file';
-      // Media files go straight to lightbox without an extra intermediate confirmation card!
       if (MEDIA_EXT_RE.test(baseName) && typeof options.onOpenLightbox === 'function'
           && (typeof options.isLightboxEnabled !== 'function' || options.isLightboxEnabled() !== false)) {
         try { options.onOpenLightbox(cleanPath); } catch { }
@@ -1348,7 +1309,6 @@
       if (disposed || !bucket.tabs.includes(tab)) {
         return { ok: false, errorCode: 'tab_closed' };
       }
-      // Normalize pathKey after backend realPath resolution and merge duplicate tab across junctions/aliases
       if (tab.realPath) {
         const resolvedKey = normalizePathKey(tab.realPath);
         tab.pathKey = resolvedKey;

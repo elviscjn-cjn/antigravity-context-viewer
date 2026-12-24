@@ -62,7 +62,6 @@ function contrastRatio(a, b) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-// All 17 official Antigravity built-in themes (21 mode variants)
 const BUILTIN_THEMES = [
   { name: 'Default (Dark)', mode: 'dark', stock: true, seeds: {} },
   { name: 'Default (Light)', mode: 'light', stock: true, seeds: {} },
@@ -87,7 +86,6 @@ const BUILTIN_THEMES = [
   { name: 'Vesper', mode: 'dark', seeds: { background: '#101010', foreground: '#ffffff', card: '#1c1c1c', border: '#2a2a2a' } }
 ];
 
-// Unseen external theme parameter scenarios
 const EXTERNAL_THEMES = [
   { name: 'external-minimal-bg-only', mode: 'dark', seeds: { background: '#313846' } },
   { name: 'external-strong-keys-derived', mode: 'dark', seeds: { background: '#222b26', card: '#2c3831', border: '#48605388', foreground: '#d9ece2' } },
@@ -184,7 +182,6 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const ubSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'usage-billing-center.js'), 'utf8');
 
-  // Verify FSP main palette parser & Pack C parseHex functionally handle CSS Color 4 color(srgb ...)
   const fspParserMatch = fspSrc.match(/const parseCssColorToRgbTriplet = \(raw\) => \{[\s\S]*?\n    \};/);
   assert.ok(fspParserMatch, 'full-session-panel parseCssColorToRgbTriplet must exist');
   const parseCssColorToRgbTriplet = new Function(`${fspParserMatch[0]}; return parseCssColorToRgbTriplet;`)();
@@ -199,7 +196,6 @@ test('Issue #449: real browser verifies all 17 built-in themes (21 variants) + u
   assert.equal(parseCssColorToRgbTriplet('oklab(0.62 0.08 -0.10 / 0.01)'), null, 'near-transparent oklab must be rejected');
   assert.match(ubSrc, /ag-host-theme-palette-change/, 'usage-billing-center must invalidate and repaint on ag-host-theme-palette-change');
 
-  // Extract representative live CSS snippets from compact-right-pane, heatmap, quota-activity, ui-feedback
   const extractTemplateCss = (src, marker, endMarker = '`;') => {
     const start = src.indexOf(marker);
     if (start < 0) return '';
@@ -533,12 +529,10 @@ window.syncHostChatCanvasBg = (isLight) => {
       const qaTip = parseRgb(s.qaTooltip.bg);
       const toast = parseRgb(s.toast.bg);
 
-      // All 4 prototype card packs (A/B/C/D) must resolve identically to the unified card token
       assert.deepEqual(cardB, cardA, `${sc.name}: Pack B card must match Pack A card`);
       assert.deepEqual(cardC, cardA, `${sc.name}: Pack C card must match Pack A card`);
       assert.deepEqual(cardD, cardA, `${sc.name}: Pack D card must match Pack A card`);
 
-      // Text contrast >= 4.5 WCAG AA across cards, topbar, compact pane, tooltip & toast
       assert.ok(contrastRatio(parseRgb(s.cardA.color), cardA) >= 4.5, `${sc.name}: Pack A card text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.cardB.color), cardB) >= 4.5, `${sc.name}: Pack B card text WCAG AA`);
       assert.ok(contrastRatio(parseRgb(s.cardC.color), cardC) >= 4.5, `${sc.name}: Pack C card text WCAG AA`);
@@ -566,7 +560,6 @@ window.syncHostChatCanvasBg = (isLight) => {
           `${sc.name}: status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${s.spMenu.bg}; tone=${s.popoverTone} synced=${s.pillSyncedTheme} menuAttr=${s.menuTheme})`);
       }
 
-      // Compact switch button border must be valid (fixed undefined --ag-cp-border)
       assert.equal(s.compactSwitchBtn.borderWidth, '1px', `${sc.name}: Compact switch button border must render`);
 
       if (sc.stock) {
@@ -576,7 +569,6 @@ window.syncHostChatCanvasBg = (isLight) => {
           assert.deepEqual(cardA, { r: 252, g: 252, b: 253 }, `${sc.name}: stock light card stays #FCFCFD`);
         }
       } else if (!isLight && sc.seeds.background !== '#000000' && sc.seeds.background !== '#101010') {
-        // Non-stock dark themes (Nord, One Dark Pro, Dracula, Everforest, etc.) must NEVER stay locked to pure black #151517 / #111215
         assert.notDeepEqual(cardA, { r: 21, g: 21, b: 23 }, `${sc.name}: themed dark card must not lock to obsidian #151517 (${s.cardA.bg})`);
         assert.notDeepEqual(pbar, { r: 17, g: 18, b: 21 }, `${sc.name}: themed dark topbar must not lock to obsidian #111215 (${s.pbar.bg})`);
         assert.deepEqual(compactCard, cardA, `${sc.name}: compact pane card must match workbench card`);
@@ -587,7 +579,6 @@ window.syncHostChatCanvasBg = (isLight) => {
       }
     }
 
-    // Special external scenario: host config & html/body are stock #181818, ONLY conversation-view canvas paints #2c353f
     const canvasOnly = await applyAndSample({
       name: 'external-chat-canvas-only',
       mode: 'dark',
@@ -600,7 +591,6 @@ window.syncHostChatCanvasBg = (isLight) => {
     assert.ok(canvasCard.b > canvasCard.r, `Chat-canvas-only external theme card must preserve cool blue-slate tint (${canvasOnly.cardA.bg})`);
     assert.ok(contrastRatio(parseRgb(canvasOnly.cardA.color), canvasCard) >= 4.5, 'Chat-canvas-only card text WCAG AA');
 
-    // Mixed polarity guard 1: light host + forced dark panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
     const mixedDark = await applyAndSample({
       name: 'mixed-light-host-dark-panel',
       mode: 'light',
@@ -635,7 +625,6 @@ window.syncHostChatCanvasBg = (isLight) => {
         `Mixed light-host/dark-panel status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${mixedDark.spMenu.bg})`);
     }
 
-    // Mixed polarity guard 2: dark host + forced light panel tone must keep Packs A-D & Toast warn/err readable (>=4.5:1)
     const mixedLight = await applyAndSample({
       name: 'mixed-dark-host-light-panel',
       mode: 'dark',
@@ -672,7 +661,6 @@ window.syncHostChatCanvasBg = (isLight) => {
         `Mixed dark-host/light-panel status-pill menu[${mKey}] WCAG AA (${node.color} on ${node.bg} over ${mixedLight.spMenu.bg})`);
     }
 
-    // Hot theme toggle without resize: usage-billing-center analytics canvas must repaint & flip .light class
     const ubHot = await evalJs(`(() => {
       const nowMs = new Date(2026, 11, 20, 12, 0).getTime();
       const dayMs = 86400000;
@@ -754,7 +742,6 @@ test('Issue #449: real Chromium verifies Card 07 c07PaletteOf() resolves compute
     return src.slice(start, end + endToken.length);
   };
 
-  // Extract the real parseHex / mixHex / C07_CATS / c07PaletteOf definitions from BOTH proto-pack-c.js and full-session-panel.js
   const buildC07Extractor = (src) => {
     const sansLine = extractFn(src, /const SANS_FF = /, ';');
     const parseHexFn = extractFn(src, /function parseHex\(hexStr\) \{/, '\n  }');
@@ -983,7 +970,6 @@ window.__fspC07 = ${fspExtractor};
       await new Promise((r) => setTimeout(r, 80));
     }
 
-    // Part A: Card 07 c07PaletteOf() with unevaluated color-mix(...) --card custom property
     const c07Res = await evalJs(`(() => {
       const cardEl = window.__sr.getElementById('fsp-card-context-inspector');
       const runCase = (theme, cardExpr) => {
@@ -1065,7 +1051,6 @@ window.__fspC07 = ${fspExtractor};
       }
     };
 
-    // Dark color-mix(in srgb, #1c3554 78%, #88c0d0 22%) => [28*0.78+136*0.22=51.8, 53*0.78+192*0.22=83.6, 84*0.78+208*0.22=111.3]
     assert.match(c07Res.darkMix.rawCard, /color-mix\(/i, 'Chromium must keep --card custom property as unevaluated color-mix(...)');
     assert.doesNotMatch(c07Res.darkMix.packCard, /color-mix\(|var\(/i, 'proto-pack-c c07PaletteOf must resolve computed card background');
     assert.equal(c07Res.darkMix.fspCard, c07Res.darkMix.packCard, 'full-session-panel c07PaletteOf must match proto-pack-c');
@@ -1074,7 +1059,6 @@ window.__fspC07 = ${fspExtractor};
     assert.notDeepEqual(c07Res.darkMix.packRgb, [21, 21, 23], 'must not drop to hardcoded stock dark #151517');
     assert.notEqual(c07Res.darkMix.packSystemTint, c07Res.darkMix.fallbackGrayTint, 'catTint must blend against real computed color-mix background, not fallback gray');
 
-    // Light color-mix(in srgb, #eef3fa 82%, #3b82f6 18%) => [238*0.82+59*0.18=205.8, 243*0.82+130*0.18=222.7, 250*0.82+246*0.18=249.3]
     assert.match(c07Res.lightMix.rawCard, /color-mix\(/i, 'Chromium must keep light --card custom property as unevaluated color-mix(...)');
     assert.doesNotMatch(c07Res.lightMix.packCard, /color-mix\(|var\(/i, 'light c07PaletteOf must resolve computed card background');
     assert.equal(c07Res.lightMix.fspCard, c07Res.lightMix.packCard);
@@ -1082,7 +1066,6 @@ window.__fspC07 = ${fspExtractor};
     assert.notDeepEqual(c07Res.lightMix.packRgb, [252, 252, 253], 'must not drop to hardcoded stock light #FCFCFD');
     assert.notEqual(c07Res.lightMix.packSystemTint, c07Res.lightMix.fallbackGrayTint);
 
-    // Non-sRGB color-mix(in oklch, #1c3554 78%, #88c0d0 22%) => Chromium computes oklab(...), parseHex must convert accurately (blue-slate, never [128,128,136])
     assert.match(c07Res.oklchMix.rawCard, /color-mix\(/i, 'Chromium must keep oklch --card as unevaluated color-mix(...)');
     assert.match(c07Res.oklchMix.computedBg, /oklch\(|oklab\(|color\(|rgb\(/i, 'Chromium computes oklch color-mix to oklch/oklab/color/rgb');
     assert.equal(c07Res.oklchMix.fspCard, c07Res.oklchMix.packCard, 'FSP and Pack C must resolve oklch color-mix identically');
@@ -1092,7 +1075,6 @@ window.__fspC07 = ${fspExtractor};
       `oklch color-mix blue-slate must preserve cool hue (got ${JSON.stringify(c07Res.oklchMix.packRgb)})`);
     assert.notEqual(c07Res.oklchMix.packSystemTint, c07Res.oklchMix.fallbackGrayTint);
 
-    // Transparent child mount container must inherit ancestor .fsp-card color-mix background
     assert.match(c07Res.childOwnBg, /rgba\(0,\s*0,\s*0,\s*0\)|transparent/i, 'mountHost itself must be transparent');
     assertRgbNear(c07Res.childPackRgb, [52, 84, 111], 'Transparent child Card 07 pack palette');
     assert.deepEqual(c07Res.childFspRgb, c07Res.childPackRgb);
@@ -1101,7 +1083,6 @@ window.__fspC07 = ${fspExtractor};
       'Real 3-arg Card 07 mount must render non-zero canvas under color-mix(--card)');
     assert.equal(c07Res.mountState?.theme, 'dark', 'Real 3-arg mountCard07 must honor opts.theme');
 
-    // Part B: RTL (ar, dir="rtl") smoke check across representative built-in, external & mixed-polarity themes at desktop (1280px) and narrow (480px) widths
     const rtlScenarios = [
       { name: 'RTL Default Dark', mode: 'dark', stock: true, seeds: {}, stageWidth: 1240 },
       { name: 'RTL Default Light', mode: 'light', stock: true, seeds: {}, stageWidth: 1240 },
@@ -1179,7 +1160,6 @@ window.__fspC07 = ${fspExtractor};
         };
       })()`);
 
-      // Direction contract in RTL (ar, dir="rtl")
       assert.equal(sample.fspRoot.dir, 'rtl', `${sc.name}: #fsp-root must be rtl`);
       assert.equal(sample.fspGrid.dir, 'ltr', `${sc.name}: #fsp-grid preserves LTR grid layout while cards remain RTL`);
       assert.equal(sample.cardA.dir, 'rtl', `${sc.name}: Pack A card content must be rtl`);
@@ -1189,7 +1169,6 @@ window.__fspC07 = ${fspExtractor};
       assert.equal(sample.qaTooltip.dir, 'rtl', `${sc.name}: profile tooltip must be rtl`);
       assert.equal(sample.toast.dir, 'rtl', `${sc.name}: global toast must be rtl`);
 
-      // No horizontal overflow or clipped/collapsed geometry
       assert.ok(sample.docOverflow <= 1, `${sc.name}: document must not horizontally overflow in RTL (delta=${sample.docOverflow}px)`);
       for (const [label, box] of [
         ['fspRoot', sample.fspRoot],
@@ -1208,7 +1187,6 @@ window.__fspC07 = ${fspExtractor};
           `${sc.name}: ${label} must stay inside RTL stage [${sample.stageRect.left}, ${sample.stageRect.right}], got [${box.left}, ${box.right}]`);
       }
 
-      // Surface parity & WCAG AA >= 4.5 contrast in RTL
       const cA = parseRgb(sample.cardA.bg);
       const cB = parseRgb(sample.cardB.bg);
       const cC = parseRgb(sample.cardC.bg);

@@ -55,11 +55,6 @@ function buildI18nBundleScript() {
     + '\nwindow.__TEST_I18N__ = { tForLang, t, PANEL_I18N };\n';
 }
 
-/**
- * 本地全仓库 GitHub Issues & PRs Mock REST 服务：
- * 覆盖 #161(置顶讨论)、#463(Open Issue)、#471(Closed Issue)、#454(Open PR)、#478(Draft PR)、#473(Merged PR)、
- * 跨帖最新评论流、单帖主楼与多页评论、新建 Issue、新建 PR 及任意 Issue/PR 直发跟帖评论。
- */
 function createMockGithubHubServer() {
   const now = Date.now();
   const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
@@ -544,7 +539,6 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
   assert.ok(built.includes('ag-community-floating-card'), 'meter-renderer.js 必须包含悬浮卡 ID');
   assert.equal(/ag-cl-verified-pill/.test(built), false, '构建产物中不得残留认证绿标节点或样式');
 
-  // 路由与 IPC 全链路注册断言
   assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-lounge-feed'], 'communitySubmit');
   assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-lounge-comment'], 'communitySubmit');
   assert.equal(HOST_TRANSPORT_ROUTE_CAPABILITY_MAP['/community-submit-issue'], 'communitySubmit');
@@ -558,7 +552,6 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
   assert.ok(liveHostSrc.includes("'/community-submit-issue'"));
   assert.ok(liveHostSrc.includes("'/community-submit-pr'"));
 
-  // XSS 清洗与 Thread/Comment 归一化验证
   const cleaned = AGCommunityLounge.sanitizePlainText('<script>alert(1)</script><img src=x onerror=alert(1)> Hello <b>world</b> javascript:void(0)');
   assert.equal(cleaned.includes('<script'), false);
   assert.equal(cleaned.includes('onerror'), false);
@@ -622,19 +615,16 @@ test('2. 纯前端无后端双保险 REST API 兜底：全仓库 Issues + PRs �
     apiBaseUrl
   });
 
-  // 2.1 拉取全仓库 Issues + PRs 索引
   const r1 = await ctrl.syncHubIndex({ force: true });
   assert.equal(r1.ok, true);
   assert.equal(r1.threadsCount, 6, '应同步全部 6 条真实 Issues 与 PRs');
   assert.equal(r1.openIssuesCount, 2, '开放 Issue 数为 2 (#161, #463)');
   assert.equal(r1.openPrsCount, 2, '开放 PR 数为 2 (#454, #478)');
 
-  // 2.2 二次同步命中 ETag 304
   const r2 = await ctrl.syncHubIndex({ force: false });
   assert.equal(r2.ok, true);
   assert.equal(r2.status, 304, '二次索引同步必须命中 ETag 304');
 
-  // 2.3 拉取单个 PR (#473) 完整详情与 diff 统计
   const prDetail = await ctrl.loadThread(473, { force: true });
   assert.equal(prDetail.ok, true);
   assert.equal(prDetail.thread.kind, 'pr');
@@ -644,14 +634,12 @@ test('2. 纯前端无后端双保险 REST API 兜底：全仓库 Issues + PRs �
   assert.equal(prDetail.thread.changedFiles, 3);
   assert.equal(prDetail.comments.length, 2);
 
-  // 2.4 拉取单个 Issue (#463) 完整主楼与楼层评论
   const issueDetail = await ctrl.loadThread(463, { force: true });
   assert.equal(issueDetail.ok, true);
   assert.equal(issueDetail.thread.kind, 'issue');
   assert.equal(issueDetail.thread.state, 'open');
   assert.equal(issueDetail.comments.length, 2);
 
-  // 2.5 敏感凭证本地拦截（评论、新建 Issue、新建 PR 均拦截）
   const b1 = await ctrl.postMessage({ number: 463, body: 'leak ghp_1234567890abcdef123456' });
   assert.equal(b1.ok, false);
   assert.equal(b1.reason, 'sensitive');
@@ -1246,12 +1234,10 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
     return;
   }
 
-  // 最小有效 1x1 GIF 字节，用于真实加载测试避免外网依赖
   const TINY_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
   const now = Date.now();
   const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
 
-  // 构造 135 条真实 Issues & PRs（跨 2 页）
   const bulkIssues = [
     {
       number: 161,
@@ -1333,7 +1319,6 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
   const { port } = server.address();
   const mockApiBase = `http://127.0.0.1:${port}`;
 
-  // 4A. 纯 Node 验证前端兜底多页拉齐 135 条全量 Issues & PRs + 仅标题（空正文）创建 Issue
   const storageMap = new Map();
   const fakeStorage = {
     getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
@@ -1367,7 +1352,6 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
   assert.equal(capturedMinimalIssuePayload.body, '');
   nodeCtrl.destroy();
 
-  // 4B. 真实 Chromium E2E 全量覆盖 8 项旗舰验收点
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-community-flagship-e2e-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const i18nBundleFile = path.join(tmp, 'i18n-bundle.js');

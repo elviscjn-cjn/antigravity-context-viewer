@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * 完整会话面板布局与主干四卡专项测试（含数据口径修复、双合布局引擎、持久化隔离与真实 Chromium 几何/性能压测）
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -292,9 +288,6 @@ class SimpleCdp {
   close() { try { this.ws.close(); } catch { } }
 }
 
-// =========================================================================
-// 1. 统一会话派生账本与 5 大历史数据口径修复
-// =========================================================================
 test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算、无费率标明、宿主 DB 优先、缺退出码标未知', () => {
   const payload = createSyntheticSessionPayload({ withSubagents: true, withHostContextDb: true });
   const ledger = core.buildFullSessionLedger(payload);
@@ -304,13 +297,11 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   assert.ok(ledger.requests.some((r) => r.status === 'failed'), '必须保留失败请求');
   assert.ok(ledger.requests.some((r) => r.status === 'interrupted'), '必须保留中断请求');
 
-  // 口径 1：思考 Token 不重复计入总 Token（freshInputTokens + cacheReadTokens + outputTokens === totalTokens）
   const tot = ledger.totals;
   assert.equal(tot.freshInputTokens + tot.cacheReadTokens + tot.outputTokens, tot.totalTokens, '总 Token 必须严格等于 fresh + cache + output');
   assert.equal(tot.regularOutputTokens + tot.thinkingTokens, tot.outputTokens, '常规输出 + 思考输出 必须等于总输出');
   assert.ok(tot.thinkingTokens > 0 && tot.thinkingTokens <= tot.outputTokens);
 
-  // 口径 2：无费率请求单独计数不伪造 $0.00，且筛选集同源重算
   assert.equal(tot.unpricedCount, 1, '第 12 笔无费率请求必须计入 unpricedCount');
   const onlyUnpriced = core.computeFullSessionScopedStats(ledger, new Set([12]), null);
   assert.equal(onlyUnpriced.hasAnyPriced, false, '全为无费率请求的筛选集 hasAnyPriced 必须为 false');
@@ -320,13 +311,11 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   const expectedSubCost = [2, 3, 4, 5].reduce((acc, n) => acc + ledger.requests.find((r) => r.n === n).costUSD, 0);
   assert.ok(Math.abs(subset.totalCostUSD - expectedSubCost) < 1e-5, '筛选集费用必须与选中请求之和严格相等');
 
-  // 口径 3：上下文 8 类优先宿主 contextFromDb，缺失时回退估算标 isEstimated=true
   assert.equal(ledger.contextStructure.isEstimated, false, '存在宿主 contextFromDb 时应标为非估算');
   assert.equal(ledger.contextStructure.items.length, 8);
   const estLedger = core.buildFullSessionLedger(createSyntheticSessionPayload({ withHostContextDb: false }));
   assert.equal(estLedger.contextStructure.isEstimated, true, '无宿主 contextFromDb 时回退估算必须明确标 isEstimated=true');
 
-  // 口径 4：无退出码命令不得标成功，必须标 unknown；缺耗时工具不得填 120ms 假值
   assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: null, status: '' }), 'unknown');
   assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: 0 }), 'completed');
   assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: 2 }), 'failed');
@@ -336,7 +325,6 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   const noDurStep = ledger.steps.find((s) => s.opName === 'read_file');
   assert.equal(noDurStep.durationSec, null, '缺失工具耗时必须保持 null');
 
-  // 校验新派生的 growthSources、readSearchLogs、programStats、flowSamples 与 fieldCoverage
   assert.ok(Array.isArray(ledger.contextStructure.growthSources) && ledger.contextStructure.growthSources.length > 0, '应派生真实上下文增长来源');
   assert.ok(Array.isArray(ledger.readSearchLogs) && ledger.readSearchLogs.length > 0, '应派生真实读取与检索流水');
   assert.ok(Array.isArray(ledger.programStats) && ledger.programStats.length === 3, '应按程序聚合 3 个程序统计');
@@ -352,7 +340,6 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   assert.equal(ledger.fieldCoverage.find((f) => f.key === 'contextStructure').precision, 'exact');
   assert.equal(estLedger.fieldCoverage.find((f) => f.key === 'contextStructure').precision, 'estimated');
 
-  // 四维账单 Token 之和 === 多模型表各模型 Token 之和 === totalTokens；四维费用之和 === 多模型费用之和 === totalCostUSD
   const modelTokSum = tot.byModel.reduce((a, m) => a + m.totalTokens, 0);
   assert.equal(modelTokSum, tot.totalTokens, '多模型 Token 之和必须严格等于 totalTokens');
   const fourDimCost = (tot.freshInputCostUSD || 0) + (tot.cacheReadCostUSD || 0) + (tot.regularOutputCostUSD || 0) + (tot.thinkingCostUSD || 0);
@@ -360,7 +347,6 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   assert.ok(Math.abs(fourDimCost - tot.totalCostUSD) < 1e-4, `四维费用之和 ${fourDimCost} 必须等于总费用 ${tot.totalCostUSD}`);
   assert.ok(Math.abs(modelCostSum - tot.totalCostUSD) < 1e-4, `多模型费用之和 ${modelCostSum} 必须等于总费用 ${tot.totalCostUSD}`);
 
-  // 验证 collector.extractSessionToolInsights 同样不把缺退出码命令标成 completed
   const ins = collector.extractSessionToolInsights([
     { name: 'run_command', args: { CommandLine: 'echo hi' }, stepIndex: 1 },
     { name: 'run_command', args: { CommandLine: 'npm test' }, exitCode: 0, stepIndex: 2 }
@@ -371,9 +357,6 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   assert.equal(ins.commandExecutions.find((c) => c.command === 'npm test').status, 'completed');
 });
 
-// =========================================================================
-// 2. 纯函数布局引擎 300px -> 2600px 步进与回返、滞回防抖、3 卡贴底、RTL 与无子代理自动收合
-// =========================================================================
 test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、±16px 滞回、核心三视图贴底与 RTL 镜像', () => {
   const vmCtx = loadFspModuleInVm();
   const fspApi = vmCtx.__AGFullSessionPanel;
@@ -390,7 +373,6 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
   const widthsForward = [300, 364, 420, 540, 560, 580, 674, 900, 920, 940, 1034, 1260, 1280, 1300, 1434, 1660, 1680, 1700, 2100, 2560, 2600];
   const widthsAll = [...widthsForward, ...[...widthsForward].reverse()];
 
-  // 2.1 全景极客 12 卡全宽步进与回返
   let prevTier = null;
   for (const w of widthsAll) {
     const res = computeFullPanelLayout({
@@ -408,7 +390,6 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
     assertNoOverlapAndNoOverflow(rects, w, `panorama@${w}`);
   }
 
-  // 2.2 核心三剑客 3 卡自动铺满与贴底误差 <= 2px
   for (const w of [674, 1034, 1434, 2100, 2560]) {
     const res = computeFullPanelLayout({
       width: w,
@@ -431,7 +412,6 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
     }
   }
 
-  // 2.3 排障模式与成本性能预设零重叠零溢出
   for (const pid of ['debug', 'cost_perf']) {
     for (const w of [364, 674, 1034, 1434, 2100]) {
       const res = computeFullPanelLayout({
@@ -446,7 +426,6 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
     }
   }
 
-  // 2.4 断点 ±16px 滞回防抖（PAN_TEMPLATE_DEFS.L.min = 920）
   const atL = computeFullPanelLayout({ width: 1034, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: null, hasSubagentActivity: true });
   assert.equal(atL.tier, 'L');
   const nearDown = computeFullPanelLayout({ width: 910, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'L', hasSubagentActivity: true });
@@ -458,12 +437,10 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
   const pastUp = computeFullPanelLayout({ width: 942, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'M', hasSubagentActivity: true });
   assert.equal(pastUp.tier, 'L', '超过 920 + 16 = 936 后应升为 L');
 
-  // 2.5 全景预设无子代理时自动收合 agent-collab
   const noSub = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: false });
   assert.equal(noSub.boxes['agent-collab'], undefined, '无子代理时全景模式应自动收合子代理卡片');
   assertNoOverlapAndNoOverflow(Object.values(noSub.boxes), 1434, 'panorama-noSub@1434');
 
-  // 2.6 阿拉伯语 RTL 镜像坐标零越界零重叠
   const ltr = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: true, isRtl: false });
   const rtl = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: true, isRtl: true });
   assertNoOverlapAndNoOverflow(Object.values(rtl.boxes), 1434, 'panorama-rtl@1434');
@@ -472,9 +449,6 @@ test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、�
   assert.ok(Math.abs((ltrReq.x + ltrReq.w) - (1434 - rtlReq.x)) <= 2, 'RTL 下卡片 x 坐标应镜像对称');
 });
 
-// =========================================================================
-// 3. 新布局 fullPanelLayoutV1 持久化隔离，旧 sessionCockpitLayout SHA256 零改写
-// =========================================================================
 test('3. fullPanelLayoutV1 独立持久化往返，旧 sessionCockpitLayout SHA256 读写前后完全一致', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-fsp-persist-'));
   try {
@@ -541,9 +515,6 @@ test('3. fullPanelLayoutV1 独立持久化往返，旧 sessionCockpitLayout SHA2
   }
 });
 
-// =========================================================================
-// 4. 20 种语言词典 100% 同步与 12 张卡片新短标题校验
-// =========================================================================
 test('4. 20 种语言词典均含 12 张卡片新短标题及全部 fsp.* 词条且占位符一致', () => {
   const expectedZhTitles = {
     'session.widget.overviewKpi': '总览',
@@ -577,9 +548,6 @@ test('4. 20 种语言词典均含 12 张卡片新短标题及全部 fsp.* 词条
   }
 });
 
-// =========================================================================
-// 5. 真实 Chromium 几何、全交互闭环、RTL/浅色主题与 200 次拖拽重排性能压测
-// =========================================================================
 test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12卡全屏/滚位恢复、跨图联动、搜索隐藏卡闭环与 200 次重排性能', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
@@ -733,7 +701,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       await new Promise((r) => setTimeout(r, 100));
     }
 
-    // 5.1 五档断点与 2560x1440 真实 DOM 几何采集 + 表格 11px 恒定字号校验（含 debug / cost_perf 预设）
     const geomReport = await cdp.eval(`(() => {
       const report = { panorama: {}, triad: {}, debug2560: null, costPerf2560: null, tableFonts: [] };
       const sampleWidths = [364, 674, 1034, 1434, 2100, 2560];
@@ -805,7 +772,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       assert.equal(fz, '11px', `表格字号在全宽度档位必须恒定 11px，实际 ${fz}`);
     }
 
-    // 5.2 全部 12 张卡片逐一切换单卡全屏与 Esc 退出恢复滚位
     const fsRes = await cdp.eval(`(() => {
       window.__fspWrap.style.width = '1434px';
       window.__fspWrap.style.height = '900px';
@@ -829,7 +795,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       assert.equal(r.outFs, null, `按 Esc 退出 ${r.id} 全屏失败`);
     }
 
-    // 5.3 跨图拖选联动 + _brush 归属校验 + 搜索隐藏卡片抽屉提示条一键展开 + 排序 + H 键重点强调 + RTL/浅色
     const interactRes = await cdp.eval(`(async () => {
       const sh = window.__fspShadow;
       const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -942,7 +907,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     assert.equal(interactRes.sortPillShown, true, '点击表头必须激活排序底条胶囊');
     assert.equal(interactRes.arDir, 'rtl', '阿拉伯语下 #fsp-root 必须切换为 RTL');
 
-    // 5.5 副卡八卡五级规格、6 类画布拖选、20 类抽屉深钻与 4 项视觉微瑕回归验证
     const secondaryRes = await cdp.eval(`(async () => {
       const sh = window.__fspShadow;
       const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -1056,7 +1020,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       return { fsCheck, brushResults, drawerCheck, spotBtnText, emWhiteSpaces, arAxisLeft, arTtftWidth };
     })()`);
 
-    // 断言 8 张副卡 FS 规格与闭合关系
     assert.equal(secondaryRes.fsCheck['token-breakdown'].hasSplit3, true, 'token-breakdown FS 宽屏应展开 3 栏');
     assert.equal(secondaryRes.fsCheck['token-breakdown'].canvases[0].v, 'scope');
     assert.equal(secondaryRes.fsCheck['token-breakdown'].canvases[0].brushKind, 'time');
@@ -1084,7 +1047,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       assert.ok(info.overflowX <= 1, `${cid} FS 模式下不允许横向溢出，实际 ${info.overflowX}px`);
     }
 
-    // 断言 5 类副卡画布拖选全部生效
     assert.equal(secondaryRes.brushResults.scope.winScope.k, 'trange');
     assert.equal(secondaryRes.brushResults.evline.winScope.k, 'srange');
     assert.equal(secondaryRes.brushResults.ticks.winScope.k, 'srange');
@@ -1093,19 +1055,16 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     assert.ok(secondaryRes.brushResults.evline.bounds && secondaryRes.brushResults.evline.bounds.sMin != null, 'evline 拖选必须产出 M.bounds.sMin/sMax');
     assert.ok(secondaryRes.brushResults.ticks.bounds && secondaryRes.brushResults.ticks.bounds.sMin != null, 'ticks 拖选必须产出 M.bounds.sMin/sMax');
 
-    // 断言 20 类详情抽屉全部正常渲染
     assert.equal(Object.keys(secondaryRes.drawerCheck).length, 20);
     for (const [k, info] of Object.entries(secondaryRes.drawerCheck)) {
       assert.equal(info.hasTitle, true, `抽屉节点 ${k} 必须渲染标题块`);
       assert.ok(info.len > 60, `抽屉节点 ${k} 必须渲染有效内容`);
     }
 
-    // 断言 4 项微瑕回归
     assert.ok(secondaryRes.spotBtnText.includes('✦'), '重点强调按钮必须包含 ✦ 前缀');
     assert.ok(secondaryRes.emWhiteSpaces.length > 0 && secondaryRes.emWhiteSpaces.every((ws) => ws === 'nowrap'), '总览 XL/FS 第三行 em 必须单行防折行');
     assert.ok(secondaryRes.arAxisLeft > secondaryRes.arTtftWidth, `阿语动态左轴 x0 (${secondaryRes.arAxisLeft}px) 必须大于阿语左轴标签宽度 (${secondaryRes.arTtftWidth}px)`);
 
-    // 5.3.5 宽屏搜索框占位符完整显示、cost_perf 下 timing-speed 双图双表、以及抽屉原地源码预览防 XSS
     const previewAndGeomRes = await cdp.eval(`(async () => {
       currentPanelLanguage = 'zh-CN';
       window.__fspHost.removeAttribute('dir');
@@ -1156,7 +1115,6 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     assert.match(previewAndGeomRes.injLine2, /<script>/, '原始标签必须以纯文本展示');
     assert.equal(previewAndGeomRes.xssHit, 0, '恶意 XSS 负载必须零执行');
 
-    // 5.4 连续 200 次面板宽度拖拽重排性能压测
     const perfRes = await cdp.eval(`(() => {
       window.__fspCtrl.loadPreset('panorama');
       window.__fspCtrl.layout(true);
@@ -1207,15 +1165,11 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
   }
 });
 
-// =========================================================================
-// 6. 双模式并排预览引导、持久化独立触发、对称切换与上下文多来源 itemId 关联
-// =========================================================================
 test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模式互切按钮与多来源 injectedItems 独立 itemId', (t) => {
   const compactPane = require('../src/renderer/compact-right-pane');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dual-showcase-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 6.1 旧版 compactModeToggleGuideSeen=true 时，新版 dualModeShowcaseV1017Seen 仍独立默认为 false，确认后持久化为 true
   collector.savePluginSettings({ compactModeToggleGuideSeen: true }, { agDir: tmpDir });
   const before = collector.getPluginSettings({ agDir: tmpDir });
   assert.equal(before.compactModeToggleGuideSeen, true);
@@ -1225,7 +1179,6 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   const after = collector.getPluginSettings({ agDir: tmpDir });
   assert.equal(after.dualModeShowcaseV1017Seen, true);
 
-  // 6.2 双模式并排预览引导控制器渲染、选择模式与 forceOpen 重复唤起
   const makeFakeEl = (tag) => {
     const attrs = new Map();
     const listeners = new Map();
@@ -1291,7 +1244,6 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   assert.deepEqual(chosenModes, ['full']);
   assert.equal(showcase.isVisible(), false);
 
-  // 设置页重复唤起
   const r2 = showcase.open({ force: true, displayMode: 'full', lang: 'zh-CN', theme: 'dark' });
   assert.equal(r2.visible, true);
   const btnCompact = [...allCreated].reverse().find((n) => n.getAttribute('data-testid') === 'ag-dual-mode-choose-compact');
@@ -1299,7 +1251,6 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   btnCompact.dispatchEvent({ type: 'click', stopPropagation: () => {} });
   assert.deepEqual(chosenModes, ['full', 'compact']);
 
-  // 6.3 校验模板与原生设置页对称按钮及多来源同名注入项独立 itemId
   assert.match(TEMPLATE_SRC, /id="btn-panel-switch-compact"/);
   assert.match(TEMPLATE_SRC, /id="panel-display-mode-segmented"/);
   assert.match(TEMPLATE_SRC, /id="btn-open-dual-mode-showcase"/);
@@ -1329,9 +1280,6 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   assert.equal(agentsItems[0].path, undefined, '注入项不得包含明文绝对路径');
 });
 
-// =========================================================================
-// 7. 全场景几何越界压测：五档宽度定制弹窗局部坐标夹紧、方形磁贴、双端拖拽、预设自由删复、窄屏防截断与双频动态休眠
-// =========================================================================
 test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方形点亮磁贴、双端拖拽排序、预设自由删复与动态休眠', { timeout: 60000 }, async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
@@ -1765,7 +1713,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
       };
     })()`);
 
-    // 断言七档宽度下定制面板 100% 在面板与视口内零越界，且 KPI 文字与折线 0px 重叠、总览卡 0 坍塌、340px 超窄表格 0 硬切
     for (const w of [340, 380, 450, 680, 960, 1080, 2560]) {
       const m = res.byWidth[w];
       assert.ok(m.cbtnRect.left >= m.panelRect.left - 1 && m.cbtnRect.right <= m.panelRect.right + 1, `${w}px 定制按钮必须在面板内部`);
@@ -1799,7 +1746,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
       assert.ok(m.fbOverflowX <= 2, `${w}px 筛选提示栏不得出现横向裁切，overflowX=${m.fbOverflowX}px`);
     }
 
-    // 断言拖拽调序进入 grid24 后总览卡 0 坍塌与 0 压字
     for (const gw of [380, 680, 960, 1080]) {
       const g = res.grid24OvChecks[gw];
       assert.ok(g.scrollH <= g.clientH + 2, `grid24@${gw}px 总览卡不得坍塌: scrollH=${g.scrollH}, clientH=${g.clientH}`);
@@ -1807,40 +1753,34 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
       assert.ok(g.maxBotOver <= 1, `grid24@${gw}px KPI 格底边不得被卡片裁断: maxBotOver=${g.maxBotOver}px`);
     }
 
-    // 断言阿拉伯语 RTL 统计徽标 BiDi 隔离、空闲筛选栏无常驻长句且提示完整收纳进悬停标题
     assert.equal(res.arCheck.fbIdle, 'true', '无筛选空闲态 #fsp-fb 必须标记 data-fsp-idle="true"');
     assert.equal(res.arCheck.hasIdleHintNode, false, '空闲态筛选栏不得再渲染常驻三行教学长句 .fsp-idle-hint');
     assert.equal(res.arCheck.cntDir, 'ltr', 'RTL 下 .fsp-cnt 必须锁定 direction: ltr 防 BiDi 乱序');
     assert.equal(res.arCheck.cntBidi, 'isolate', 'RTL 下 .fsp-cnt 必须启用 unicode-bidi: isolate');
     assert.ok(res.arCheck.spotTitle.endsWith('الحجم'), `RTL 提示语收纳到重点强调悬停标题后必须完整闭合不漏末词: ${res.arCheck.spotTitle}`);
 
-    // 校验 4 个初始预设新命名
     const presetTexts1080 = res.byWidth[1080].presetBtns.map((b) => b.text);
     assert.ok(presetTexts1080.some((s) => s.includes('全景')));
     assert.ok(presetTexts1080.some((s) => s.includes('核心三视图')));
     assert.ok(presetTexts1080.some((s) => s.includes('执行排障')));
     assert.ok(presetTexts1080.some((s) => s.includes('成本与耗时')));
 
-    // 断言方形磁贴切换与双端拖拽排序
     assert.equal(res.checkedBefore, 'true');
     assert.equal(res.checkedAfter, 'false');
     assert.equal(res.cardHiddenAfter, true);
     assert.notDeepEqual(res.orderAfterCustDrag, res.orderBeforeCustDrag, '配置面板内手柄拖拽必须真实改变卡片排序');
     assert.notDeepEqual(res.orderAfterGridDrag, res.orderBeforeGridDrag, '主网格卡片头拖拽必须真实改变卡片排序');
 
-    // 断言自由删除初始预设、重启不复活、恢复初始预设且保留自定义预设
     assert.equal(res.visibleAfterDelete.includes('debug'), false, '点击 × 后初始预设 debug 必须立即消失');
     assert.ok(res.deletedBuiltinsSaved.includes('debug'), '删除的初始预设必须持久化至 deletedBuiltinPresets');
     assert.equal(res.visibleAfterReload.includes('debug'), false, '重载持久化后被删初始预设绝不可复活');
     assert.ok(['panorama', 'triad', 'debug', 'cost_perf'].every((id) => res.visibleAfterRestore.includes(id)), '点击恢复初始预设后全部 4 个初始预设必须恢复');
     assert.ok(res.customPresetsAfterRestore.includes('我的自定义'), '恢复初始预设不得清空用户自定义预设');
 
-    // 断言双频动态引擎运转与隐藏态 0 CPU 休眠
     assert.ok(res.motion.m1 > res.motion.m0 && res.motion.p1 !== res.motion.p0, `面板可见时动态引擎必须推进: ${JSON.stringify(res.motion)}`);
     assert.equal(res.motion.mHiddenB, res.motion.mHiddenA, `面板隐藏后动态引擎必须彻底休眠停止计数: ${JSON.stringify(res.motion)}`);
     assert.ok(res.motion.mResumed > res.motion.mHiddenB, `恢复可见后动态引擎必须重新唤醒: ${JSON.stringify(res.motion)}`);
 
-    // 断言静置轮询快速指纹短路零重算与详情抽屉 DOM 引用保持（不冲毁用户文字选区）
     const idlePollRes = await cdp.eval(`(() => {
       const baseInput = {
         route: 'sess-idle-fast-poll',
@@ -1896,7 +1836,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.equal(idlePollRes.afterChangeBuildCalls, 1, '新增请求到达后必须立即穿透指纹缓存重新构建账本');
     assert.equal(idlePollRes.reqCountAfterChange, 3, '新增请求后统计总数必须更新为 3');
 
-    // P1-5: 断言中间调用回填 (calls[1].inputTokens)、任务状态原地变更 (taskList[0].status)、配置项 token 变更及 refreshI18nAndTheme 均零漏检穿透短路
     const p15Res = await cdp.eval(`(() => {
       const makeInput = () => ({
         route: 'sess-p15-rolling-hash',
@@ -1986,7 +1925,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.equal(p15Res.idleDelta, 0, '数据完全不变时滚动哈希必须稳定短路 (+0)');
     assert.equal(p15Res.themeRefreshDelta, 1, 'refreshI18nAndTheme 必须清空签名使下次 updateData 刷新 (+1)');
 
-    // 7.9 (V21-P0-1) 同代理断缓存隔离、cache_break 标签悬停 title 与单请求/标记抽屉三类根因展示
     const v21CbRes = await cdp.eval(`(() => {
       const root = window.__fspShadow;
       const panBtn = root.querySelector('[data-fsp-preset="panorama"]');
@@ -2028,7 +1966,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.ok(v21CbRes.drawerAfterReq.includes('8m'), `R3 请求详情抽屉应显示空闲 8m 断缓存原因, 实际: ${v21CbRes.drawerAfterReq}`);
     assert.ok(v21CbRes.drawerAfterFlag.includes('3 R'), `flag:cache_break 抽屉应仅统计主代理 3 次真断缓存（排除子代理首轮）, 实际: ${v21CbRes.drawerAfterFlag}`);
 
-    // 7.10 (V21-P1-2) 顶栏「复制交接词」data-fsp-act="copyhandoff" 零弹窗原位状态反馈与多语言模板联动
     const v21HandoffRes = await cdp.eval(`(() => {
       const root = window.__fspShadow;
       currentPanelLanguage = 'zh-CN';
@@ -2103,7 +2040,6 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.ok(v21HandoffRes.labelAfterNb.startsWith('Overlevering for ny økt kopiert ('));
     assert.ok(v21HandoffRes.nbPrompt.includes('# Overleveringsnotat for ny økt'));
 
-    // V22-P0-1: 验证 cacheWriteTokens=0 时保持原 4 行零干扰，cacheWriteTokens>0 时渲染 tok:cache_write 行与倍增微标并支持点击过滤
     const v22CacheWriteRes = await cdp.eval(`(() => {
       const shell = document.getElementById('panel-shell');
       if (shell) shell.style.width = '1440px';

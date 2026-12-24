@@ -1,4 +1,3 @@
-/* global __AG_LOCALIZE_DICT__, AGStatusPill */
 /**
  * Antigravity 统一上下文右键分发器与原生风菜单模块 (context-menu-hub.js)
  *
@@ -264,8 +263,6 @@
     return VALID_PANEL_RESCUE_POSITIONS.has(v) ? v : 'off';
   }
 
-  // Read-only React Fiber path/directory extractor verified on Antigravity 2.42.0 (G5 recon:
-  // tab-file-tree-sidebar -> Hye(rootUris) -> FileTreeNode(Dye) -> [data-testid="file-tree-node-icon"](PI {uri,isDirectory})).
   function readFiberPropsSafe(node, maxDepth = 24) {
     if (!node || typeof node !== 'object') return [];
     const results = [];
@@ -307,7 +304,6 @@
       return true;
     }
     if (typeof node.querySelectorAll === 'function') {
-      // A multi-row scroll container or folder subtree wrapper contains > 1 icon or > 1 treeitem and MUST NOT be mistaken for a single file row.
       const treeItems = node.querySelectorAll('[role="treeitem"]');
       if (treeItems && treeItems.length > 0) return false;
       const icons = node.querySelectorAll('[data-testid="file-tree-node-icon"]');
@@ -350,7 +346,6 @@
       sidebarEl = targetEl.closest('[data-testid="tab-file-tree-sidebar"], [data-testid*="file-tree"]');
     }
     if (!sidebarEl) return null;
-    // Ignore filter input & header action buttons
     if (targetEl.closest?.('[data-testid="file-tree-filter-input"], [data-testid="file-tree-filter-clear"], input, textarea, button[aria-label*="refresh" i], button[aria-label*="\u5237\u65b0"]')) {
       return null;
     }
@@ -376,7 +371,6 @@
       }
     }
 
-    // Collect workspace root URIs from ancestor React Fiber (`Hye` rootUris) up to depth 24
     const workspaceRoots = [];
     const seenRoots = new Set();
     const pushRoot = (u) => {
@@ -396,7 +390,6 @@
     if (attrRoot) pushRoot(attrRoot);
     collectRootsFromProps(readFiberPropsSafe(sidebarEl, 24));
 
-    // State 3: Blank background click inside file-tree sidebar (not on any treeitem/file row)
     if (!rowEl || rowEl === sidebarEl) {
       if (!workspaceRoots.length) {
         const sampleNode = sidebarEl.querySelector?.('[role="treeitem"], [data-testid="file-tree-node-icon"]') || null;
@@ -419,7 +412,6 @@
     const rowAndIconProps = [...readFiberPropsSafe(iconEl, 24), ...readFiberPropsSafe(rowEl, 24)];
     collectRootsFromProps(rowAndIconProps);
 
-    // Layer 1: explicit DOM attributes
     const explicitAttrs = [
       rowEl.getAttribute?.('data-file-path'),
       rowEl.getAttribute?.('data-local-path'),
@@ -446,7 +438,6 @@
       }
     }
 
-    // Layer 2: read-only React Fiber on row & [data-testid="file-tree-node-icon"] (Antigravity 2.42.0 Dye/PI)
     const candidateProps = rowAndIconProps;
     for (const p of candidateProps) {
       const entry = p.entry && typeof p.entry === 'object' ? p.entry : null;
@@ -469,7 +460,6 @@
       }
     }
 
-    // Layer 3: visible tree hierarchy reconstruction (needs backend verifyPath)
     const labelEl = rowEl.querySelector?.('.truncate, span, div:last-child') || rowEl;
     const itemName = String(labelEl?.textContent || '').trim();
     if (!itemName) return null;
@@ -561,7 +551,6 @@
       s = s.replace(/[\\/]+$/, '');
       return NATIVE_PASSTHROUGH_EXT_RE.test(s);
     }
-    // Local filesystem path (Windows/POSIX): preserve literal '#' in parent folder or file names (e.g. D:\C# Projects\guide.pdf)
     s = s.replace(/[\\/]+$/, '');
     if (/%[0-9A-Fa-f]{2}/.test(s)) s = safeDecodePercentForPassthrough(s);
     const lastSep = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
@@ -836,9 +825,6 @@
     }
   }
 
-  /**
-   * 渲染层本地路径解码工具（供复制路径使用，与后端 meter-file-reveal.js 保持一致）。
-   */
   function decodeLocalPathForCopy(rawInput, platform = 'win32') {
     const raw = String(rawInput || '').trim();
     if (!raw || /[\x00\r\n]/.test(raw)) return '';
@@ -879,8 +865,7 @@
     if (looksLikeLocalPathString(text)) return true;
     const s = String(text || '').trim();
     if (!s || s.length > 520 || /[\x00-\x1f\x7f\r\n]/.test(s)) return false;
-    // Explicit local-file attributes (data-ag-file-path / data-fsp-pv-path / data-file-path / data-local-path)
-    // may point to any POSIX absolute path (e.g. /workspace/app.js, /root/.gemini/AGENTS.md, /data/file.md).
+
     if (/^\/(?!\/)[^<>|"?*\r\n]+$/.test(s)) return true;
     return false;
   }
@@ -924,9 +909,6 @@
     return base.slice(dotIdx).toLowerCase();
   }
 
-  /**
-   * 渲染层三级后缀预判（仅用于菜单/工具栏按钮展示，真实安全门禁与软链校验由后端权威执行）。
-   */
   function classifyLocalFilePathClient(rawUri) {
     const raw = String(rawUri || '').trim();
     if (!raw || isClientUncPath(raw)) {
@@ -1076,10 +1058,6 @@
     return null;
   }
 
-  /**
-   * 判定右键事件是否命中对话区、宿主文件/产物列表或插件视图内的本地文件链接（严格排除网页链接、图片、代码块与普通文本）。
-   * 支持穿透 open Shadow DOM 的 composedPath() 解析（#panel / #fsp-root / #ag-context-insights-page）。
-   */
   function extractLocalFileTargetFromEvent(target, composedPath = null) {
     const pathElements = Array.isArray(composedPath)
       ? composedPath
@@ -1094,7 +1072,6 @@
       || Boolean(closestAcrossShadow(el, selector))
     );
 
-    // 1. 排除自身右键浮层/提示条、输入编辑器、图片媒体、围栏代码块（穿透 Shadow DOM 边界校验）
     if (pathMatches(OWN_MENU_OVERLAY_SELECTOR)) {
       return null;
     }
@@ -1104,7 +1081,6 @@
     if (pathMatches('img, video, audio, canvas, pre')) {
       return null;
     }
-    // 若点击在普通 http/https/mailto 网页链接上，直接放行宿主原生右键
     const anyAnchor = pathElements.find((n) => matchesSelectorSafe(n, 'a[href]')) || el.closest?.('a[href]');
     if (anyAnchor) {
       const hrefVal = String(anyAnchor.getAttribute?.('href') || '').trim();
@@ -1118,12 +1094,10 @@
       return null;
     }
 
-    // 2. 必须在对话区域、宿主文件/产物列表或插件详情视图内（支持 Shadow Host / composedPath 作用域）
     const inConversation = pathMatches(CONVERSATION_SCOPE_SELECTOR);
     const inExtraFileScope = inPluginFileView || pathMatches(EXTRA_FILE_CONTEXT_SCOPE_SELECTOR);
     if (!inConversation && !inExtraFileScope) return null;
 
-    // 3. 优先命中显式 file:// 链接或 data-uri / data-file-path / data-local-path / data-ag-file-path / data-fsp-pv-path 属性
     for (const node of pathElements) {
       if (matchesSelectorSafe(node, FILE_LINK_SELECTOR)) {
         const rawUri = readExplicitLocalFileAttr(node);
@@ -1140,10 +1114,8 @@
       }
     }
 
-    // 仅在对话区域内兼容无显式属性的文件芯片与内联 <code> 路径；文件树/产物列表与插件视图严格要求显式本地文件链接
     if (!inConversation) return null;
 
-    // 4. 兼容宿主带 title 或本地路径文本的文件芯片与内联 <code> 路径（严格排除 <pre> 围栏代码块）
     const chip = typeof el.closest === 'function' ? el.closest('button, a, [role="link"], [role="button"], span[title], code') : null;
     if (chip && !chip.closest?.('pre')) {
       const titleAttr = String(chip.getAttribute?.('title') || '').trim();
@@ -1159,9 +1131,6 @@
     return null;
   }
 
-  /**
-   * 判定右键事件是否命中左侧会话列表行。
-   */
   function extractSidebarRowFromEvent(target) {
     if (!target || typeof target !== 'object') return null;
     const el = target.nodeType === 1 ? target : target.parentElement;
@@ -1500,11 +1469,6 @@
     return { width: w, height: h };
   }
 
-  /**
-   * 视口四边防裁切定位：
-   * 当贴近屏幕右边或底边弹出时自动向左/向上翻转，并严格夹紧在安全边距内，
-   * 同时返回匹配的 transformOrigin 以便 scale(0.96)->scale(1) 从锚点自然展开。
-   */
   function computeMenuPlacement(x, y, width, height, win, margin = 8) {
     const vw = Math.max(120, Number(win?.innerWidth) || 1280);
     const vh = Math.max(120, Number(win?.innerHeight) || 800);
@@ -1655,7 +1619,7 @@
     let workspaceFileTreeContextMenuEnabled = options.workspaceFileTreeContextMenuEnabled !== false;
     let workspaceFileTreeSingleClickNewTab = options.workspaceFileTreeSingleClickNewTab === true;
     let panelRescueButtonPosition = normalizePanelRescuePosition(options.panelRescueButtonPosition);
-    let treeClipboard = null; // { mode: 'copy' | 'cut', paths: string[], workspaceRoot?: string }
+    let treeClipboard = null;
     let modalHost = null;
     let rescueDockBtn = null;
     let rescueDockRow = null;
@@ -1687,7 +1651,6 @@
     let closeListenersBound = false;
     let unsubNativeMenuAction = null;
     const bypassHtmlGuardMap = new WeakMap();
-    // 左侧栏参考按钮与容器采样样式短时缓存（2 秒或主题变化失效），避免反复调用 6 次 getComputedStyle
     const RESCUE_STYLE_CACHE_TTL_MS = 2000;
     let rescueStyleCacheRev = 1;
     let excludedNavRefCache = new WeakMap();
@@ -2651,7 +2614,6 @@
       }
       cancelBtn.addEventListener('click', closeModalHost);
       okBtn.addEventListener('click', () => { void submit(); });
-      // Listen INSIDE ShadowRoot on backdrop so Shadow DOM event retargeting never misidentifies clicks inside card/input as outside clicks!
       backdrop.addEventListener('pointerdown', (e) => {
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
         if (e.target === backdrop && !path.includes(card)) {
@@ -2715,7 +2677,7 @@
           workspaceRoot = verified.workspaceRoot || workspaceRoot;
           isProtected = isBlank ? true : Boolean(verified.protected);
         } else if (treeHit.needsBackendVerify) {
-          return; // Unverified Layer-3 fallback must not pop menu on ambiguous node
+          return;
         }
       }
       if (!resolvedPath && !isBlank) return;
@@ -2788,7 +2750,6 @@
       };
 
       if (isBlank) {
-        // State 3: Blank background — ONLY New File, New Folder, Paste, Open in Explorer, Refresh
         if (typeof options.onWorkspaceFs === 'function' && parentDir) {
           addItem('ag-cm-tree-new-file', copy.treeNewFile, openNewFileDialog);
           addItem('ag-cm-tree-new-folder', copy.treeNewFolder, openNewFolderDialog);
@@ -2806,7 +2767,6 @@
           triggerWorkspaceTreeRefresh(doc, treeHit.sidebarEl);
         });
       } else if (isDirectory) {
-        // State 2: Directory row — NO file-open actions; Explorer reveal + dir create/paste/manage + path copy
         addItem('ag-cm-tree-reveal', openFolderLabel, async () => {
           closeMenu();
           await invokeRevealLocalFile(resolvedPath);
@@ -2867,7 +2827,6 @@
           if (await copyText(entryName)) emitToast(`${copy.copiedPath}: ${entryName}`, 'ok');
         });
       } else {
-        // State 1: File row — Open actions + Rename/Copy/Cut/Trash (NO New File / New Folder / Paste!) + Path copy
         const treeLightboxOn = typeof options.isLightboxEnabled !== 'function' || options.isLightboxEnabled() !== false;
         if (treeLightboxOn && typeof options.onOpenLightbox === 'function'
           && /\.(?:png|jpe?g|webp|gif|svg|bmp|avif|mp4|webm|og[gv]|heic|heif|tiff?|psd|raw|dng|cr[23]|nef|arw|raf|orf|rw2|mkv|avi|mov|m4v|wmv|flv)$/i.test(resolvedPath)) {
@@ -3197,7 +3156,6 @@
       const sbList = pos === 'sidebar-panel-bar'
         ? doc.querySelector?.('[data-testid="conversation-list-sidebar"]')
         : null;
-      // Resolve real Antigravity 2.42.0 left sidebar anchor — ONLY sidebar-nav / sidebar-panel-bar (never floating orb or chat corners!)
       let container = null;
       if (pos === 'sidebar-nav') {
         container = navContainer;
@@ -3617,7 +3575,6 @@
       if (!started || !ev) return;
       const targetEl = resolveEventTarget(ev);
 
-      // 1. 左侧会话列表行右键（增强模式 / 兼容模式 / 原始模式）
       const rowHit = extractSidebarRowFromEvent(targetEl) || extractSidebarRowFromEvent(ev.target);
       if (rowHit) {
         if (sidebarContextMenuMode === 'native') {
@@ -3641,7 +3598,6 @@
         return;
       }
 
-      // 2. 侧栏 Workspace 文件树右键菜单（PR 5A：三层路径解析 + 安全打开 + 资源管理器写操作）
       const composedPath = resolveEventComposedPath(ev);
       if (workspaceFileTreeContextMenuEnabled) {
         const treeHit = extractWorkspaceTreeNodeFromEvent(targetEl, composedPath)
@@ -3658,7 +3614,6 @@
         }
       }
 
-      // 3. 对话区/文件列表/插件视图本地文件链接右键（安全打开 + 选择打开方式 + 文件夹定位 + 复制路径；支持 composedPath Shadow DOM 穿透）
       if (fileLinkContextMenuEnabled) {
         const fileHit = extractLocalFileTargetFromEvent(targetEl, composedPath)
           || (targetEl !== ev.target ? extractLocalFileTargetFromEvent(ev.target, composedPath) : null);
@@ -3673,20 +3628,17 @@
           return;
         }
       }
-      // 其它区域不拦截，保持宿主原样
     }
 
     function handleDocumentClick(ev) {
       if (!started || !ev || ev.button > 0) return;
       const targetEl = resolveEventTarget(ev);
-      // Right-click discovery includes our Shadow DOM. Left clicks inside it must
-      // reach the drawer, copy button or radar row without a synthetic replay.
+
       const owned = PLUGIN_VIEW_FILE_SCOPE_SELECTOR + ', [data-ag-ws-owned="true"], ' + OWN_MENU_OVERLAY_SELECTOR;
       if (resolveEventComposedPath(ev).some(node => matchesSelectorSafe(node, owned))
           || closestAcrossShadow(targetEl, owned)) return;
       if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
 
-      // 1) 修复侧栏内置网页预览中「在外部浏览器中打开」按钮失效问题（仅放行 http/https 或校验通过的本地 .html/.htm）
       if (ev.isTrusted !== false && typeof options.onOpenLocalFile === 'function') {
         const extTarget = extractExternalBrowserActionTarget(targetEl) || (targetEl !== ev.target ? extractExternalBrowserActionTarget(ev.target) : null);
         if (extTarget && extTarget.targetUrl) {
@@ -3697,13 +3649,11 @@
         }
       }
 
-      // 2) 侧栏 Workspace 文件树单击：放行 .md/.pdf 归还宿主原生；高风险 HTML 始终防卡死拦截；其它文件单击仅选中，不劫持打开（双击再打开）
       const clickComposed = resolveEventComposedPath(ev);
       const treeClickHit = extractWorkspaceTreeNodeFromEvent(targetEl, clickComposed)
         || (targetEl !== ev.target ? extractWorkspaceTreeNodeFromEvent(ev.target, clickComposed) : null);
       if (treeClickHit && !treeClickHit.isBlank && !treeClickHit.isDirectory) {
         const rawClickTarget = treeClickHit.rawUri || treeClickHit.relativePath || '';
-        // Release .md and .pdf unconditionally to Antigravity's superior native preview (including Layer 3 relativePath fallback)
         if (isNativePassthroughFile(rawClickTarget)) {
           return;
         }
@@ -3740,7 +3690,6 @@
               return;
             }
           }
-          // Single-click selects row without prematurely opening plugin tabs/lightbox; double-click opens!
           if (treeClickHit.rowEl && !treePolicy.isHtml) {
             const isMediaFile = TREE_MEDIA_EXT_RE.test(cleanClickPath);
             const lightboxOn = typeof options.isLightboxEnabled !== 'function' || options.isLightboxEnabled() !== false;
@@ -3758,7 +3707,6 @@
         }
       }
 
-      // 3) 对话区本地 HTML 防卡死保险丝（默认开启，可设置关闭；放行带修饰键的多选/辅助点击）
       if (!localHtmlGuardEnabled || typeof options.onProbeLocalHtml !== 'function') return;
       const hit = extractLocalFileClickTarget(targetEl) || (targetEl !== ev.target ? extractLocalFileClickTarget(ev.target) : null);
       if (!hit || !hit.rawUri) return;
@@ -3810,7 +3758,6 @@
         || (targetEl !== ev.target ? extractWorkspaceTreeNodeFromEvent(ev.target, dblComposed) : null);
       if (!treeHit || treeHit.isBlank || treeHit.isDirectory) return;
 
-      // Release .md and .pdf unconditionally to Antigravity native dual-mode / annotated viewer (including Layer 3 relativePath fallback)
       if (isNativePassthroughFile(treeHit.rawUri || treeHit.relativePath || '')) return;
       if (!treeHit.rawUri) return;
 
@@ -3831,7 +3778,6 @@
       if (treePolicy.isHtml && !treePolicy.uncBlocked) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        // Cancel any in-flight single-click HTML risk probe so it cannot pop a guard banner over the opened preview
         htmlProbeSeq += 1;
         if (typeof options.onOpenInAuxTab === 'function') {
           closeHtmlGuardBanner();
@@ -3994,8 +3940,6 @@
     };
   }
 
-  // Desktop 2.42 restores pane trees from both generations of the host
-  // store. Closing the visible tab alone leaves other conversations pinned.
   async function resetHostSidePanels(win, store) {
     const keys = ['aux-pane-session', 'aux-pane-v2-session'];
     let live = false;
@@ -4018,14 +3962,12 @@
           const clear = panelScope => store.dispatch({ type: 'sidePanelV2/clearTree', payload: { panelScope } });
           for (const id of before.conversations) clear({ kind: 'cascadeId', cascadeId: id });
           for (const id of before.views) clear({ kind: 'customView', viewId: id });
-          // Also clear no-project / draft conversation side-panel scope (fixes ghost PDF / demo.html stuck in draft sessions)
           try { clear({ kind: 'draft' }); } catch { }
           for (const id of before.overviews) store.dispatch({ type: 'sidePanelV2/setOverviewPanelOpen', payload: { cascadeId: id, open: false } });
           const after = inspect();
           live = after.known && !(after.conversations.length || after.views.length || after.overviews.length);
         }
       }
-      // Remove any orphaned plugin aux file tab DOM nodes and host overlays
       try {
         const d = win?.document;
         if (d && typeof d.querySelectorAll === 'function') {
@@ -4037,7 +3979,7 @@
           }
         }
       } catch { }
-    } catch { /* The persistence bridge may still be usable without the current view. */ }
+    } catch {  }
     try {
       if (typeof win?.nativeStorage?.updateItems === 'function') {
         const result = await win.nativeStorage.updateItems(Object.fromEntries(keys.map(key => [key, null])));

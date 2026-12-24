@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 工单 [PRO-1129] 专项回归测试（真 Headless Chromium 端到端实测）：
- * 1. 宿主强蓝色污染（button[aria-pressed="true"], button[data-active="true"] 等 !important 蓝底）下，
- *    #ag-overview-mode-toggle-btn 在 compact/full、dark/light 及 normal/:hover/:active/:focus/:focus-visible 全状态
- *    100% 零蓝色偏移（|B - R| <= 4），无 aria-pressed/data-active/data-state 属性，仅在双态图标间切换；
- * 2. 完整侧边栏 (560px) -> 精简概览栏 -> 完整侧边栏往返 6 次切换（含同帧 React 批处理吞掉第一次 ovToggle 点击的苛刻场景）：
- *    - full -> compact：右侧 aux 侧边栏 100% 关闭（width === 0），主对话区填满原空白零黑洞，
- *      [data-testid="overview-panel"] 100% 自动展开，#ag-compact-right-pane-root 100% 挂载在概览面板内可见；
- *    - compact -> full：overview-panel 自动收起，aux 右侧边栏直接展开挂载完整面板，零浮窗覆盖对话；
- * 3. 无 toggle-aux-sidebar 仅剩 aux 头部关闭按钮或残留空壳时，切精简仍 100% 零留白且严禁误关 overview-panel。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -320,7 +309,6 @@ test('1. 模拟宿主强蓝色污染环境：#ag-overview-mode-toggle-btn 在 co
   const snapshots = [];
   for (const theme of ['dark', 'light']) {
     for (const mode of ['compact', 'full']) {
-      // 模拟宿主或旧逻辑尝试注入 aria-pressed/data-active/data-state 后同步清理
       await page.evaluate(`(() => {
         const api = window.__AGContextMeter;
         const btn = document.getElementById('ag-overview-mode-toggle-btn');
@@ -399,7 +387,6 @@ test('1. 模拟宿主强蓝色污染环境：#ag-overview-mode-toggle-btn 在 co
     }
   }
 
-  // 点击只在两套图标间切换并立刻 blur
   const clickCheck = await page.evaluate(`(() => {
     const btn = document.getElementById('ag-overview-mode-toggle-btn');
     const before = btn.getAttribute('data-mode-icon');
@@ -673,7 +660,6 @@ test('2. 真 Chromium 完整侧边栏(560px) -> 精简概览栏 -> 完整侧边�
   assert.ok(report.hostStats.ovSwallowedClicks >= 1, '测试必须真实触发同帧吞点击场景以验证 rAF 自动补点恢复');
 
   for (const r of report.rounds) {
-    // 校验每次 full -> compact
     assert.equal(r.compact.auxWidth, 0, `第 ${r.round} 轮 (${r.compactTrigger}) 切精简后 aux 宽度必须严格为 0px，实测 ${r.compact.auxWidth}px`);
     assert.ok(r.compact.ovWidth >= 300, `第 ${r.round} 轮切精简后 overview-panel 必须自动展开可见，实测宽 ${r.compact.ovWidth}px`);
     assert.ok(r.compact.chatWidth > report.initChatWidth + 150, `第 ${r.round} 轮切精简后主对话区必须显著扩展填满原 560px aux 区域，初始=${report.initChatWidth}px 实测=${r.compact.chatWidth}px`);
@@ -681,7 +667,6 @@ test('2. 真 Chromium 完整侧边栏(560px) -> 精简概览栏 -> 完整侧边�
     assert.equal(r.compact.compactRootInOverview, true, `第 ${r.round} 轮切精简后 #ag-compact-right-pane-root 必须挂载在 overview-panel 内部, diag=${JSON.stringify(r.compact.cpDiag)}`);
     assert.ok(r.compact.compactRootHeight > 40, `第 ${r.round} 轮切精简后精简卡片必须实际渲染可见，实测高 ${r.compact.compactRootHeight}px`);
 
-    // 校验每次 compact -> full
     assert.equal(r.full.displayMode, 'full');
     assert.equal(r.full.ovWidth, 0, `第 ${r.round} 轮切回完整态后 overview-panel 必须自动收起`);
     assert.ok(r.full.auxWidth >= 300, `第 ${r.round} 轮切回完整态后 aux 侧边栏必须展开`);

@@ -1,8 +1,3 @@
-// =========================================================================
-// 模块 1B: 完整上下文面板 Soft Ink 浅墨语义色板 (chart-palette.js)
-// 唯一语义色彩真源：集中定义浅色(#FCFCFD)与深色(#151517)双主题数据可视化 Token，
-// 彻底与宿主强调色(--ag-host-accent / --primary)解耦，所有 strong >= 4.5:1、mid >= 3.0:1。
-// =========================================================================
 const __AG_CHART_PALETTE__ = (function (rootScope) {
   'use strict';
 
@@ -94,11 +89,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     failed: 'error'
   });
 
-  /**
-   * 浅色（卡片底 #FCFCFD）与深色（卡片底 #151517）Soft Ink 语义色表。
-   * 浅色所有 strong 对 #FCFCFD >= 4.5:1，所有 mid 对 #FCFCFD >= 3.0:1；
-   * 深色对齐视觉参考 preview.html .dark .pal-new，所有 strong 对 #151517 >= 4.5:1，mid >= 3.0:1。
-   */
   const VIZ_PALETTES = Object.freeze({
     light: Object.freeze({
       theme: 'light',
@@ -405,9 +395,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return _vizCssVarsBlockCache[bucket];
   }
 
-  /**
-   * 上下文构成类别 -> Soft Ink 语义映射（兼顾 full-session-panel 8 类、main.js 9 类与 ctx-breakdown 9 类）。
-   */
   const CONTEXT_CATEGORY_TO_SEMANTIC = Object.freeze({
     system: 'system',
     tools: 'toolDefs',
@@ -451,9 +438,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return useCache ? _lruCatColor.set(cacheKey, val) : val;
   }
 
-  /**
-   * 上下文事件类型 -> Soft Ink 语义映射（B 条规范）。
-   */
   const EVENT_TYPE_TO_SEMANTIC = Object.freeze({
     compaction: 'tool',
     compact: 'tool',
@@ -487,7 +471,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     else if (tp === 'cache_break') val = computeVizTokenRaw('warn', 'strong', isLight);
     else {
       const sem = EVENT_TYPE_TO_SEMANTIC[tp] || 'system';
-      // 视觉真源 preview.html：浅色事件点用 mid，深色事件点用 strong 以在深底高可读
       val = computeVizTokenRaw(sem, isLight ? 'mid' : 'strong', isLight);
     }
     return useCache ? _lruEventColor.set(cacheKey, val) : val;
@@ -557,9 +540,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return { baseColor, rgb };
   }
 
-  /**
-   * 按「主题 + 调色板键/色值 + 档位 + 透明度参数」记忆化派生 rgba 色值（有界 LRU 容量 128）。
-   */
   function getVizAlphaColor(semanticOrColor, alpha = 0.16, tier = 'mid', themeOrIsLight) {
     const isLight = resolveIsLight(themeOrIsLight);
     const normAlpha = normalizeVizAlpha(alpha, 0.16);
@@ -576,9 +556,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return useCache ? _lruDerivedColor.set(cacheKey, rgba) : rgba;
   }
 
-  /**
-   * 按「主题 + 调色板键 + 渐变断点签名」记忆化生成 Canvas/SVG 渐变色标（返回深冻结对象防篡改）。
-   */
   function getVizGradientStops(semanticOrColor, options = {}, themeOrIsLight) {
     const isLight = resolveIsLight(themeOrIsLight);
     const sKey = String(semanticOrColor ?? '');
@@ -645,9 +622,6 @@ const __AG_CHART_PALETTE__ = (function (rootScope) {
     return useCache ? _lruDerivedColor.set(cacheKey, result) : result;
   }
 
-  /**
-   * 按「主题 + 语义键 + 参数签名」记忆化生成图表序列完整派生色包（深冻结防外部污染）。
-   */
   function getVizDerivedTokens(semantic, options = {}, themeOrIsLight) {
     const isLight = resolveIsLight(themeOrIsLight);
     const sKey = String(semantic ?? '');

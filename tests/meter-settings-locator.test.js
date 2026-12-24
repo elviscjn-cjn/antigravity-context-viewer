@@ -98,7 +98,7 @@ async function runInRealTimeBrowser(browser, fileUrl, dir, evalExpr) {
       ws.close();
     }
   } finally {
-    try { proc.kill(); } catch { /* 进程已退出时无需处理 */ }
+    try { proc.kill(); } catch {  }
     await new Promise(r => setTimeout(r, 150));
   }
 }

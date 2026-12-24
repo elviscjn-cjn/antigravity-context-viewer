@@ -276,20 +276,17 @@ test('任务 A1：恢复右侧标签页与并排分栏双模式同级切换，�
   assert.equal(btnTab.textContent, '标签页');
   assert.equal(btnSplit.textContent, '并排');
 
-  // 切换到并排
   btnSplit.click();
   assert.deepEqual(layoutChanges, ['split']);
   assert.equal(btnSplit.getAttribute('aria-selected'), 'true');
   assert.equal(btnTab.getAttribute('aria-selected'), 'false');
 
-  // 同步并排模式与 both 视图：互换按钮可用，切换顺序仅靠 CSS order
   ctrl.sync({ layoutMode: 'split', mode: 'both', compactForNativeTab: false });
   assert.equal(btnSwap.hidden, false);
   assert.equal(btnSwap.textContent, '互换');
   btnSwap.click();
   assert.equal(viewChanges.at(-1).paneOrder, 'browser-first');
 
-  // 切回标签页
   btnTab.click();
   assert.deepEqual(layoutChanges, ['split', 'tab']);
   ctrl.destroy();
@@ -334,7 +331,6 @@ test('任务 A2：死保宿主右侧标签栏末尾原生 + 新建标签按钮�
     getPluginHost: () => pluginHost
   });
 
-  // 场景 1：先有 Swarm，再挂载并激活 ContextMeter -> + 按钮仍在末尾、未隐藏、未遮罩
   nativeCtrl.sync(scope, pluginHost, { forceActive: true });
   const cmTabWrap = strip.querySelector('#ag-aux-native-tab-wrap');
   assert.ok(cmTabWrap, 'ContextMeter 原生页签应已挂入 strip');
@@ -343,7 +339,6 @@ test('任务 A2：死保宿主右侧标签栏末尾原生 + 新建标签按钮�
   assert.equal(plusBtn.getAttribute('data-ag-aux-native-occluded'), null);
   assert.ok(strip.children.indexOf(cmTabWrap) < strip.children.indexOf(plusBtn), 'ContextMeter 页签必须插在 + 按钮之前，+ 按钮保持末尾');
 
-  // 场景 2：模拟宿主重排把 + 按钮意外放到了前面或外部误设为隐藏 -> 下一次 sync 立刻自动修复保活
   plusBtn.hidden = true;
   plusBtn.style.display = 'none';
   strip.insertBefore(plusBtn, cmTabWrap);
@@ -352,7 +347,6 @@ test('任务 A2：死保宿主右侧标签栏末尾原生 + 新建标签按钮�
   assert.notEqual(plusBtn.style.display, 'none', '+ 按钮绝不可被设为 display:none');
   assert.ok(strip.children.indexOf(cmTabWrap) < strip.children.indexOf(plusBtn), '+ 按钮始终位于 ContextMeter 之后');
 
-  // 场景 3：点击 + 按钮立即退场 ContextMeter 且 + 按钮可正常触发点击
   let plusClicked = 0;
   plusBtn.addEventListener('click', () => { plusClicked += 1; });
   plusBtn.click();
@@ -365,7 +359,6 @@ test('任务 A2：死保宿主右侧标签栏末尾原生 + 新建标签按钮�
 });
 
 test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/7D 微标+防雪崩节流刷新、槽位 3 智能切换与手动锁定、CLI 三态配色）', () => {
-  // 1. 彻底去除硬编码紫色
   assert.equal(/#a78bfa|#c084fc/i.test(morphIndicatorToolbar.MTB_PROD_CSS), false, '胶囊样式不得残留硬编码紫色');
   assert.equal(/#a78bfa|#c084fc/i.test(auxQuickSwitch.AUX_NATIVE_TAB_CSS), false, '原生页签样式不得残留硬编码紫色');
 
@@ -393,7 +386,6 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
   });
   const rootEl = mtb.mount(container);
 
-  // 槽位 1：5H / 7D 微型标识 + 单击切换并节流刷新 + 右键展开大面板
   const quotaBtn = rootEl.querySelector('#ag-v2-mtb-slot-ring-primary');
   const b5 = rootEl.querySelector('#ag-v2-mtb-quota-badge-5h');
   const b7 = rootEl.querySelector('#ag-v2-mtb-quota-badge-7d');
@@ -402,7 +394,6 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
   assert.equal(b5.getAttribute('data-active'), 'true');
   assert.equal(b7.getAttribute('data-active'), 'false');
 
-  // 第 1 次左键：切到 7D 并触发刷新脉冲
   quotaBtn.click();
   assert.equal(cycleEvents.length, 1);
   assert.equal(cycleEvents[0].nextWindow, '7d');
@@ -410,29 +401,25 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
   assert.equal(quotaBtn.getAttribute('data-refreshing'), 'true');
   assert.equal(b7.getAttribute('data-active'), 'true');
 
-  // 紧接着高频第 2 次左键：仍切回 5H，但刷新被防雪崩节流拦截
   quotaBtn.click();
   assert.equal(cycleEvents.length, 2);
   assert.equal(cycleEvents[1].nextWindow, '5h');
   assert.equal(cycleEvents[1].shouldRefresh, false);
   assert.equal(cycleEvents[1].throttled, true);
 
-  // 右键额度环：原地展开大面板并抑制宿主菜单
   const ctxEv = quotaBtn.dispatchEvent({ type: 'contextmenu', target: quotaBtn });
   assert.equal(ctxEv.defaultPrevented, true);
   assert.equal(quotaPanelEvents.length, 1);
   assert.equal(quotaPanelEvents[0].source, 'contextmenu');
 
-  // 槽位 3：智能自动切换（waiting -> ttft 沙漏；streaming -> tok-speed 仪表盘）
   mtb.render({ scopeKey: 'acct1::s1', phase: 'waiting', ttftElapsedSec: 4, tps: null });
   assert.equal(mtb.getState().activeTools.ttftGroup, 'ttft');
 
   mtb.render({ scopeKey: 'acct1::s1', phase: 'streaming', ttftElapsedSec: 4, tps: 92 });
   assert.equal(mtb.getState().activeTools.ttftGroup, 'tok-speed');
 
-  // 手动锁定沙漏到最前：即使进入 streaming 仍保持锁定在 ttft
-  rootEl.querySelector('#ag-v2-mtb-tool-tok-speed').click(); // 展开二级菜单
-  rootEl.querySelector('#ag-v2-mtb-tool-ttft').click(); // 选中并锁定 ttft
+  rootEl.querySelector('#ag-v2-mtb-tool-tok-speed').click();
+  rootEl.querySelector('#ag-v2-mtb-tool-ttft').click();
   assert.equal(mtb.getState().statusPinMode, 'ttft');
   assert.equal(rootEl.querySelector('#ag-v2-mtb-tool-ttft').getAttribute('data-pinned'), 'true');
   assert.equal(pinChanges.at(-1), 'ttft');
@@ -440,7 +427,6 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
   mtb.render({ scopeKey: 'acct1::s1', phase: 'streaming', ttftElapsedSec: 5, tps: 118 });
   assert.equal(mtb.getState().activeTools.ttftGroup, 'ttft', '手动锁定后流式输出不得覆盖已锁定的沙漏');
 
-  // 再次点击已锁定项 -> 解锁恢复智能自动切换
   mtb.openGroup('ttft-group');
   rootEl.querySelector('#ag-v2-mtb-tool-ttft').click();
   assert.equal(mtb.getState().statusPinMode, 'auto');
@@ -453,7 +439,6 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
   mtb.setActiveScope('acct1::s2');
   assert.equal(rootEl.querySelector('#ag-v2-mtb-group-stats').getAttribute('data-open'), 'false');
 
-  // 槽位 5：CLI 三态配色实时生效
   const cliBtn = rootEl.querySelector('#ag-v2-mtb-slot-cli');
   mtb.render({ scopeKey: 'acct1::s2', cliColorMode: 'mono' });
   assert.equal(cliBtn.getAttribute('data-cli-color-mode'), 'mono');
@@ -465,7 +450,6 @@ test('任务 B：右上角 5 槽位原位折叠胶囊（去硬编码紫色、5H/
 });
 
 test('设置页与 main.js 接线契约：双模式配置、CLI 图标颜色三选一、跨模块主页事件与不带括号三语文案', () => {
-  // 1. context-settings-ui.js 新增配置项 HTML 存在且三语字典严格零中英文括号
   assert.match(SETTINGS_UI_SOURCE, /data-ag-ns-seg="cliIconColorMode"/);
   assert.match(SETTINGS_UI_SOURCE, /data-ag-ns-color-pick="cliIcon"/);
   assert.match(SETTINGS_UI_SOURCE, /data-ag-ns-seg="auxCoexistMode"/);
@@ -485,7 +469,6 @@ test('设置页与 main.js 接线契约：双模式配置、CLI 图标颜色三�
   const parenViolations = allStrings.filter(s => /[()（）]/.test(s));
   assert.deepEqual(parenViolations, [], `发现违规括号文案: ${JSON.stringify(parenViolations)}`);
 
-  // 2. main.js 关键跨模块与并排/保活接线契约
   assert.match(MAIN_SOURCE, /function setAuxCoexistMode\(/);
   assert.match(MAIN_SOURCE, /ag_aux_coexist_mode/);
   assert.match(MAIN_SOURCE, /auxCoexistMode !== 'split'/);

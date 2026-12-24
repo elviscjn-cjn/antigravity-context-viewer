@@ -1,6 +1,5 @@
 :root {
   color-scheme: light dark;
-  /* Context Viewer 自有工程设计色板（严格隔离宿主 --primary，杜绝任何紫色混入） */
   --sc-bg: #0C0D10;
   --sc-card: #151517;
   --sc-card-hover: #1D1D21;
@@ -119,7 +118,6 @@ strong, b {
   font-weight: 500;
 }
 
-/* 顶层紧凑壳层与响应式 Bento 网格 */
 .ag-sc-shell {
   padding: 10px;
   display: flex;
@@ -254,7 +252,6 @@ strong, b {
   animation: agScSpin360 0.72s linear infinite;
 }
 
-/* 紧凑内联状态横幅 */
 .ag-sc-banner {
   border: 1px solid var(--sc-accent-border);
   background: var(--sc-accent-soft);
@@ -309,7 +306,6 @@ strong, b {
   color: var(--sc-warn);
 }
 
-/* Bento 响应式双列瀑布流（窄屏 < 720px 单列流式，宽屏 >= 720px 双列零留白紧凑排布） */
 .ag-sc-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -366,7 +362,6 @@ strong, b {
   }
 }
 
-/* 通用卡片与排版 */
 .ag-sc-card {
   border: 1px solid var(--sc-border);
   background: var(--sc-card);
@@ -420,7 +415,6 @@ strong, b {
   color: var(--sc-muted);
 }
 
-/* 上下文窗口卡片 */
 .ag-sc-metric-row {
   display: flex;
   align-items: baseline;
@@ -509,7 +503,6 @@ strong, b {
   white-space: nowrap;
 }
 
-/* 配额与多账号紧凑栈 */
 .ag-sc-stack {
   display: flex;
   flex-direction: column;
@@ -652,7 +645,6 @@ strong, b {
   font-size: 11px !important;
 }
 
-/* 按钮与表单基础控件（统一 30px 高度、7px 圆角、清透钴蓝） */
 .ag-sc-row {
   display: flex;
   align-items: center;
@@ -804,7 +796,6 @@ select.ag-sc-input {
   background: var(--sc-card-hover);
 }
 
-/* 显示与启动设置状态指示圆点按钮 */
 .ag-sc-status-btn {
   height: 27px;
   padding: 0 9px;
@@ -866,9 +857,6 @@ select.ag-sc-input {
   color: var(--sc-fg);
 }
 
-/* ==========================================================================
-   模型提供方（1:1 对齐主插件 external-models-ui 精致分段胶囊与紧凑双列工程美学）
-   ========================================================================== */
 #cv-model-panel {
   position: relative;
   margin: 0;
@@ -919,7 +907,6 @@ details[open] > summary .cv-chevron {
   gap: 9px;
 }
 
-/* 右上角胶囊拨动总开关（保留原生 <input type="checkbox" id="cv-model-enabled">） */
 .cv-master-toggle {
   position: absolute;
   top: 1px;
@@ -984,7 +971,6 @@ input.cv-toggle-switch:disabled {
   font-size: 11px;
 }
 
-/* 精致自定义圆角勾选框 */
 .cv-check {
   display: inline-flex;
   align-items: center;
@@ -1025,7 +1011,6 @@ input.cv-toggle-switch:focus-visible {
   outline-offset: 2px;
 }
 
-/* 服务商横向分段胶囊切换栏（Provider Tabs） */
 .cv-provider-tabs {
   display: flex;
   align-items: center;
@@ -1103,7 +1088,6 @@ input.cv-toggle-switch:focus-visible {
   color: inherit;
 }
 
-/* 服务商配置面板与紧凑双列网格 */
 #cv-providers {
   display: flex;
   flex-direction: column;
@@ -1256,7 +1240,6 @@ input.cv-toggle-switch:focus-visible {
   border-radius: 7px;
 }
 
-/* 模型检测结果框 */
 .cv-choice {
   width: 100%;
   max-width: 100%;
@@ -1301,7 +1284,6 @@ input.cv-toggle-switch:focus-visible {
   font-size: 11.5px;
 }
 
-/* 已配置模型列表与折叠模型行 */
 .cv-models {
   display: flex;
   flex-direction: column;
@@ -1417,7 +1399,6 @@ input.cv-toggle-switch:focus-visible {
   background: var(--sc-danger-soft);
 }
 
-/* 卡片底栏与保存配置主按钮 */
 .cv-footer-bar {
   display: flex;
   align-items: center;
@@ -1458,7 +1439,6 @@ input.cv-toggle-switch:focus-visible {
   color: var(--sc-ok);
 }
 
-/* 最近调用与缓存折叠条 */
 .cv-usage-drawer {
   margin-top: 8px;
   border: 1px solid var(--sc-border);

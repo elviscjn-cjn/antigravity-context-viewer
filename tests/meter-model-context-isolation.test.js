@@ -98,7 +98,6 @@ test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编
     [opus46Key]: { mode: 'fixed', limitTokens: 333333 }
   };
 
-  // A. Connect 5-byte Envelope JSON (SendUserCascadeMessage)
   const reqPayload = {
     cascadeId: 'conv-env-1',
     cascadeConfig: {
@@ -122,7 +121,6 @@ test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编
   assert.equal(unpackedEnv.format, 'connect_envelope');
   assert.equal(unpackedEnv.payload.cascadeConfig.checkpointConfig.maxTokenLimit, 512000);
 
-  // B. flags=1 压缩帧不可破坏，必须标记 uninjectable 并原样透传
   const compressed = makeEnvelope(reqPayload, 1);
   const txCompressed = engine.transformOutgoingSendRequest(compressed, {
     channel: 'fetch',
@@ -136,7 +134,6 @@ test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编
   assert.equal(txCompressed.uninjectable, true);
   assert.equal(txCompressed.modified, false);
 
-  // C. 宿主 Lcc WebSocket JSON 封装（payload 携带任意非整千 custom 值 333333，完整保留外层 streamId/headers/type）
   const lccFrame = JSON.stringify({
     streamId: 'stream-99',
     type: 'start',
@@ -168,7 +165,6 @@ test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编
   assert.equal(outFrame.payload.cascadeConfig.checkpointConfig.maxTokenLimit, 333333);
   assert.deepEqual(outFrame.payload.cascadeConfig.conversationHistoryConfig, {});
 
-  // D. StartCascade 不含 cascade_config，必须严格透传不注入虚构字段
   const startCascadeFrame = JSON.stringify({
     streamId: 'stream-1',
     type: 'start',
@@ -188,14 +184,11 @@ test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编
 });
 
 test('2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无损保留其余字段与动态清除', () => {
-  // 构造真实 SendUserCascadeMessageRequest 二进制：
-  // 1: cascade_id = "conv-bin-1"
-  // 5: cascade_config -> 1: planner_config(1: plan_model = 1037), 3: executor_config(opaque 保留字节)
-  // 9: sibling top-level bytes (保留)
-  const plannerBytes = engine.encodeVarintField(1, 1037); // PLACEHOLDER_M37 -> Flash
+
+  const plannerBytes = engine.encodeVarintField(1, 1037);
   const existingCpBytes = concatBytes(
-    engine.encodeVarintField(2, 1), // is_sync = true
-    encodeStringField(36, '512K') // context_window = '512K'
+    engine.encodeVarintField(2, 1),
+    encodeStringField(36, '512K')
   );
   const executorOpaque = encodeStringField(1, 'preserve-executor');
   const cascadeCfgBytes = concatBytes(
@@ -209,7 +202,6 @@ test('2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无�
     encodeStringField(9, 'preserve-top')
   );
 
-  // 注入非整千 333333
   const prefs = {
     'product:google:gemini-3.8-flash': { mode: 'fixed', limitTokens: 333333 }
   };
@@ -229,7 +221,6 @@ test('2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无�
   assert.equal(txProto.productKey, 'product:google:gemini-3.8-flash');
   assert.equal(txProto.sentLimitTokens, 333333);
 
-  // 解析注入后的 wire 字段号，确认绝对是 SendUser(5).CascadeConfig(2).CheckpointConfig(5)，而非错误字段 3/2
   const meta = engine.extractProtoSendMessageMetadata(txProto.output);
   assert.equal(meta.cascadeId, 'conv-bin-1');
   assert.equal(meta.planModelEnum, 1037);
@@ -245,7 +236,6 @@ test('2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无�
   assert.equal(Number(cpSub.find(f => f.fieldNumber === 2).varintValue), 1, 'CheckpointConfig.is_sync(2) 必须保持为 true');
   assert.equal(Number(cpSub.find(f => f.fieldNumber === 5).varintValue), 333333, 'CheckpointConfig.max_token_limit(5) 必须精确等于 333333');
 
-  // 切回 dynamic 后，再从同一二进制报文清除 max_token_limit(5)，is_sync(2) 与 context_window(36) 仍完整保留
   const txClean = engine.transformOutgoingSendRequest(txProto.output, {
     channel: 'fetch',
     urlOrProcedure: '/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage',
@@ -268,7 +258,6 @@ test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透�
     'product:anthropic:claude-opus-4-6-thinking': { mode: 'fixed', limitTokens: 600000 }
   };
 
-  // Scenario A: 请求缺少模型且无已验证同会话绑定 -> 严禁按面板正在查看的模型猜测注入，必须透传并标记 uninjectable
   const unknownReq = {
     cascadeId: 'conv-no-model',
     cascadeConfig: { plannerConfig: {} }
@@ -286,7 +275,6 @@ test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透�
   assert.equal(txUnknown.modified, false);
   assert.equal(unknownReq.cascadeConfig.checkpointConfig, undefined);
 
-  // Scenario B: 请求携带 @bufbuild/protobuf v2 $typeName（Flash），面板哪怕正查看 Opus，仍按 Flash 写入 512000 并保留 $typeName
   const protoJsReq = {
     $typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
     cascadeId: 'conv-flash-buf',
@@ -311,7 +299,6 @@ test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透�
   assert.equal(protoJsReq.cascadeConfig.checkpointConfig.$typeName, 'exa.cortex_pb.CheckpointConfig');
   assert.equal(protoJsReq.cascadeConfig.checkpointConfig.maxTokenLimit, 512000);
 
-  // Scenario C: 切回 default 时清理既有 maxTokenLimit 且不串值
   const txDef = engine.transformOutgoingSendRequest(protoJsReq, {
     channel: 'client_object',
     scopeMode: 'per_model',
@@ -323,7 +310,6 @@ test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透�
   assert.equal(txDef.modified, true);
   assert.equal(protoJsReq.cascadeConfig.checkpointConfig.maxTokenLimit, undefined);
 
-  // Scenario D: 2.39.0 protobuf v2 新建 CascadeConfig 与 CheckpointConfig 必须补齐 repeated 与隐式标量默认字段
   const minimalProtoReq = {
     $typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
     cascadeId: 'conv-minimal-proto'
@@ -349,7 +335,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   const flashProd = { productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash' };
   const opusProd = { productKey: 'product:anthropic:claude-opus-4-6-thinking', productLabel: 'Claude Opus 4.6 (Thinking)' };
 
-  // 1. 历史快照 call-1 (step=2, budget=983040) 在 t=1000 观测
   tracker.recordObservation({
     convoId: 'conv-flash',
     productKey: flashProd.productKey,
@@ -359,7 +344,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
     ts: 1000
   });
 
-  // 2. 用户在 conv-flash (t=10000) 发送设定 512000，并发在 conv-opus 发送 600000
   const dispFlash = tracker.beginDispatch({
     cascadeId: 'conv-flash',
     productKey: flashProd.productKey,
@@ -381,7 +365,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
     timestamp: 10010
   });
 
-  // 3. 反复轮询到同一个旧快照 call-1 (哪怕调用时间已是 12000)，绝不伪造新时间戳导致假确认或假 mismatch
   fakeNow = 12000;
   tracker.recordObservation({
     convoId: 'conv-flash',
@@ -400,7 +383,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalWait.status, 'dispatched_pending_confirm', '旧快照不能被当作本次发送后的新观测');
 
-  // 4. 在另一全新空白会话 conv-flash-2 上查看 Flash：不应被 conv-flash 的发送/观测污染
   const evalOtherConv = tracker.evaluateStatus({
     product: flashProd,
     scopeMode: 'per_model',
@@ -410,7 +392,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalOtherConv.status, 'saved_pending_dispatch', '不同会话绝不可串用发送和确认状态');
 
-  // 5. conv-flash 收到新步骤 call-2 (budget=512000) -> 精确确认 confirmed
   tracker.recordObservation({
     convoId: 'conv-flash',
     productKey: flashProd.productKey,
@@ -428,7 +409,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalFlashOk.status, 'confirmed');
 
-  // 6. 修改目标为 333333 但未再次发送 -> 必须回退为 saved_pending_dispatch，不能复用旧的 512000 确认
   const evalEdited = tracker.evaluateStatus({
     product: flashProd,
     scopeMode: 'per_model',
@@ -438,7 +418,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalEdited.status, 'saved_pending_dispatch');
 
-  // 7. conv-opus 收到 186368 且无明确服务端上限元数据 -> mismatch（不能臆断为模型上限限制）
   tracker.recordObservation({
     convoId: 'conv-opus',
     productKey: opusProd.productKey,
@@ -456,7 +435,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalOpusMismatch.status, 'mismatch');
 
-  // 8. 若存在明确 serviceLimit (如 200000) 且设定值 600000 超限，才判定为 clamped_by_model_limit
   tracker.recordObservation({
     convoId: 'conv-opus',
     productKey: opusProd.productKey,
@@ -475,7 +453,6 @@ test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、�
   });
   assert.equal(evalOpusClamped.status, 'clamped_by_model_limit');
 
-  // 9. 发送失败（send_failed）与超时未确认（timeout_unconfirmed）
   tracker.updateDispatchStatus(dispFlash.dispatchId, { status: 'send_failed', errorMessage: 'HTTP 502' });
   const evalFailed = tracker.evaluateStatus({
     product: flashProd,
@@ -566,7 +543,6 @@ test('5: 冷启动 preload 注入的主世界客户端装饰器链式兼容、�
   assert.equal(hookOutcomes.length, 1);
   assert.equal(hookOutcomes[0].ok, true);
 
-  // 测试拒绝回传
   const failClient = {
     sendUserCascadeMessage() {
       return Promise.reject(new Error('network boom'));
@@ -620,7 +596,6 @@ test('7: sanitizeCascadeModelConfig 保留 Carbon/Argon/Hydrogen Unavailable 状
   assert.equal(argon.unavailable, true);
   assert.equal(hydrogen.unavailable, true);
 
-  // Even if raw disabled/unavailable booleans were missing and only tagTitle="Unavailable" existed:
   const tagOnlyUnavail = collector.sanitizeCascadeModelConfig({
     modelId: 'MODEL_PLACEHOLDER_M104',
     label: 'Carbon',
@@ -630,7 +605,6 @@ test('7: sanitizeCascadeModelConfig 保留 Carbon/Argon/Hydrogen Unavailable 状
   assert.equal(tagOnlyUnavail.unavailable, true);
   assert.equal(tagOnlyUnavail.unavailabilityReason, 'Preview access disabled');
 
-  // Verify MODEL_ prefix stripping aligns Protobuf enum name with catalog
   const resolvedFlash = resolveStableModelId({ modelId: 'PLACEHOLDER_M37' }, sanitizedCatalog);
   assert.equal(resolvedFlash, 'model_placeholder_m37');
   assert.notEqual(groupModelProduct(sanitizedCatalog[1]).productKey, groupModelProduct(sanitizedCatalog[5]).productKey);
@@ -695,7 +669,6 @@ test('8: 已构建的 meter-renderer.js 端到端集成（DOM 排除、WebSocket
     return el;
   };
 
-  // Fake host trigger outside #ag-context-meter selecting Flash, plus a decoy inside host shadow/panel
   const realHostTrigger = createEl('button', { textContent: 'Gemini 3.8 Flash' });
   const fakeMeterTrigger = createEl('button', { textContent: 'Claude Opus 5.5' });
 
@@ -767,14 +740,12 @@ test('8: 已构建的 meter-renderer.js 端到端集成（DOM 排除、WebSocket
   vm.runInNewContext(rendererCode, sandbox);
   assert.ok(meterHostRef, 'meter-renderer 必须成功挂载');
 
-  // 触发 state.latest 为历史模型 Opus 5.5，宿主真实选择仍应优先识别 Flash
   const selRes = sandbox.__AGContextMeter.setContextLatestForTest(
     { model: 'Claude Opus 5.5', modelId: 'claude-opus-5-5', budget: 186368 },
     SAMPLE_CATALOG.map(collector.sanitizeCascadeModelConfig)
   );
   assert.equal(selRes.activeSessionProductKey, 'product:google:gemini-3.8-flash', '必须排除插件 DOM 并以宿主选择 Flash 为准，不可被历史 Opus 5.5 覆盖');
 
-  // 经由 WebSocket.prototype.send 发送宿主 Lcc JSON 帧，应自动注入 Flash 设定的 512000
   const ws = new sandbox.WebSocket('wss://127.0.0.1/connect-websocket');
   ws.send(JSON.stringify({
     streamId: 's-live-1',
@@ -866,7 +837,6 @@ test('模型能力采集：GetAvailableModels 与 Step.metadata.modelInfo 提取
 });
 
 test('能力参考推导公式、超限评估、统一模式逐模型预测与脱敏追踪边界', () => {
-  // 1. Flash (1048576 / 65536) 在 Dynamic 下默认=983040，最大可调=983040；在 Stock ORIG 下默认钳位=256000
   const flashProd = {
     productKey: 'product:google:gemini-3.8-flash',
     productLabel: 'Gemini 3.8 Flash',
@@ -882,7 +852,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   const flashStockCap = engine.deriveModelCapabilitySummary(flashProd, { configuredMode: 'default', gate3a: { clampState: 'ORIG' } });
   assert.equal(flashStockCap.effectiveDefaultBudget, 256000, '未解锁时默认预算应诚实反映 256K 钳位');
 
-  // 2. Hydrogen (1048576 / 262144) -> default/maxAdjustable = 786432
   const hydroProd = {
     productKey: 'product:google:gemini-4-hydrogen',
     productLabel: 'Gemini 4 Hydrogen',
@@ -892,7 +861,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   const hydroCap = engine.deriveModelCapabilitySummary(hydroProd, { configuredMode: 'dynamic' });
   assert.equal(hydroCap.maxAdjustableTokens, 786432);
 
-  // 3. 同一产品不同档位能力不同时应检出 hasTierVariance
   const multiTierProd = {
     productKey: 'product:anthropic:claude-opus-4.6',
     productLabel: 'Claude Opus 4.6',
@@ -906,7 +874,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   assert.equal(multiCap.hasTierVariance, true);
   assert.equal(multiCap.tierDetails.length, 2);
 
-  // 4. 缺失元数据的小模型不可靠模型名硬编码
   const noMetaClaude = {
     productKey: 'product:anthropic:claude-next-unknown',
     productLabel: 'Claude Opus 4.6',
@@ -917,7 +884,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   assert.equal(unknownCap.hasMetadata, false);
   assert.equal(unknownCap.maxAdjustableTokens, null);
 
-  // 5. 超限与未解锁检测
   const overEv = engine.evaluateLimitInput(900000, hydroCap, { configuredMode: 'dynamic' });
   assert.equal(overEv.exceedsModelLimit, true);
   assert.equal(overEv.adoptableTokens, 786432);
@@ -925,7 +891,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   const lockEv = engine.evaluateLimitInput(512000, flashStockCap, { configuredMode: 'default', gate3a: { clampState: 'ORIG' } });
   assert.equal(lockEv.requiresDynamicUnlock, true);
 
-  // 6. 统一模式逐模型预测
   const projs = engine.projectUnifiedBudgetForProducts(
     { mode: 'fixed', limitTokens: 900000 },
     [flashProd, hydroProd, noMetaClaude],
@@ -937,7 +902,6 @@ test('能力参考推导公式、超限评估、统一模式逐模型预测与�
   assert.equal(projs[1].projectedTokens, 786432);
   assert.equal(projs[2].outcome, 'unknown_cap');
 
-  // 7. 追踪诊断导出：严格脱敏不含提示正文/CSRF
   const tracker = engine.createContextBudgetTracker({ now: () => 5000 });
   tracker.beginDispatch({
     cascadeId: 'c-sec-1',
@@ -1140,7 +1104,6 @@ test('端到端 UI 能力参考、按模型最大可用预设、超限不静默�
   assert.equal(elemMap.get('ctx-ref-sent').textContent, '尚无本次验证');
   assert.equal(elemMap.get('ctx-ref-adopted').textContent, '尚无本次验证');
 
-  // 点击「按模型最大可用」应填充并保存 786432
   const grid = elemMap.get('ctx-preset-grid');
   const modelMaxBtn = grid.children.find(b => b.getAttribute('data-ctx-mode') === 'model_max');
   assert.equal(modelMaxBtn.disabled, false);
@@ -1150,7 +1113,6 @@ test('端到端 UI 能力参考、按模型最大可用预设、超限不静默�
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(savePayloads.at(-1).contextPreference.limitTokens, 786432);
 
-  // 输入超出 786432 的数字（如 900000）点击保存：必须阻断静默下调，不可冒充保存成功
   const inputEl = elemMap.get('ctx-custom-limit-input');
   inputEl.value = '900000';
   inputEl.trigger('input');
@@ -1160,7 +1122,6 @@ test('端到端 UI 能力参考、按模型最大可用预设、超限不静默�
   assert.equal(savePayloads.length, prevSaveCount, '单模型超限时严禁静默修改或虚假保存');
   assert.match(elemMap.get('unlock-result-text').innerHTML, /786,432/);
 
-  // 切换到仅 168,000 可调上限的小模型，256,000 与 512,000 预设按钮必须被禁用
   elemMap.get('ctx-model-select').value = 'product:other:small-model-200k';
   elemMap.get('ctx-model-select').trigger('change', { target: { value: 'product:other:small-model-200k' } });
   await new Promise(resolve => setImmediate(resolve));
@@ -1171,7 +1132,6 @@ test('端到端 UI 能力参考、按模型最大可用预设、超限不静默�
   assert.equal(p512Btn.disabled, true);
   assert.equal(p128Btn.disabled, false);
 
-  // 切换到统一模式：按模型最大可用按钮禁用，且显示逐模型预估截断提醒
   api.setContextScopeModeForTest('unified');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(modelMaxBtn.disabled, true);
@@ -1208,7 +1168,6 @@ test('能力参考、预设校验与统一模式预测在 default / fixed 不同
   };
   const products = [flashProduct, hydroProduct];
 
-  // 1. default (256,000) 运行已确认：模型理论上限仍为 983,040，但当前可调与策略默认均为 256,000；统一 512,000 不可预测为 exact
   const statusDefault = { status: 'not_patched', configuredMode: 'default', gate3a: { clampState: 'ORIG' } };
   const capDefault = engine.deriveModelCapabilitySummary(flashProduct, statusDefault);
   assert.equal(capDefault.modelTheoreticalMaxTokens, 983040);
@@ -1231,7 +1190,6 @@ test('能力参考、预设校验与统一模式预测在 default / fixed 不同
   assert.equal(projDef512[1].outcome, 'exceeds_client_policy');
   assert.equal(projDef512[1].projectedTokens, 256000);
 
-  // 2. fixed 不同数值验证（128000 / 600000 / 1200000）：真实纳入计算，绝不统一当作 256000
   const statusFixed128 = { status: 'patched_loaded', configuredMode: 'fixed', configuredLimitTokens: 128000 };
   const capFixed128 = engine.deriveModelCapabilitySummary(flashProduct, statusFixed128);
   assert.equal(capFixed128.modelTheoreticalMaxTokens, 983040);
@@ -1267,7 +1225,6 @@ test('能力参考、预设校验与统一模式预测在 default / fixed 不同
   assert.equal(capFixed1200.maxAdjustableTokens, 983040);
   assert.equal(capFixed1200.rangeMax, 983040);
 
-  // 3. dynamic (patched_loaded)：策略默认 budget 与理论上限分别精确计算
   const statusDynamic = { status: 'patched_loaded', configuredMode: 'dynamic', gate3a: { clampState: 'DYN' } };
   const capDynamicFlash = engine.deriveModelCapabilitySummary(flashProduct, statusDynamic);
   assert.equal(capDynamicFlash.modelTheoreticalMaxTokens, 983040);
@@ -1284,7 +1241,6 @@ test('能力参考、预设校验与统一模式预测在 default / fixed 不同
   assert.equal(projDyn900[1].outcome, 'clamped_to_model_max');
   assert.equal(projDyn900[1].projectedTokens, 786432);
 
-  // 4. 未知 / 部分异常 / 磁盘修改待重启 / 进程未确认：严禁把模型理论参考或磁盘态冒充当前运行预算
   const unresolvedCases = [
     { input: null, expectedOutcome: 'unknown_policy', expectedState: 'unknown' },
     { input: { status: 'partial_match', configuredMode: 'partial' }, expectedOutcome: 'partial_policy_unconfirmed', expectedState: 'partial' },
@@ -1447,7 +1403,6 @@ test('端到端 UI 一致性回归：fixed(128K) 与磁盘待重启态下参考�
     return { api, elemMap, grid };
   }
 
-  // Case A: fixed(128,000)
   const a = await mountWithUnlockStatus({ status: 'patched_loaded', configuredMode: 'fixed', configuredLimitTokens: 128000 });
   assert.equal(a.elemMap.get('ctx-cap-model-max').textContent, '983,040 tokens');
   assert.match(a.elemMap.get('ctx-cap-client-policy').textContent, /128,000/);
@@ -1465,7 +1420,6 @@ test('端到端 UI 一致性回归：fixed(128K) 与磁盘待重启态下参考�
   assert.match(projTextA, /128,000/);
   a.api.dispose();
 
-  // Case B: patched_pending_restart (磁盘改为 dynamic，但尚未重启)
   const b = await mountWithUnlockStatus({ status: 'patched_pending_restart', configuredMode: 'dynamic', runtimeEvidence: { restartDetected: false } });
   assert.equal(b.elemMap.get('ctx-cap-model-max').textContent, '983,040 tokens');
   assert.match(b.elemMap.get('ctx-cap-client-policy').textContent, /待重启/);
@@ -1492,7 +1446,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   const prod = { productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash' };
   const convoId = '55555555-5555-4555-8555-555555555555';
 
-  // 1. 发送前基线观测（包含明确 callId 与 stepCount=10）
   tracker.recordObservation({
     convoId,
     productKey: prod.productKey,
@@ -1503,7 +1456,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
     ts: 1000
   });
 
-  // 2. 设置目标 512000 并发送
   tracker.beginDispatch({
     convoId,
     productKey: prod.productKey,
@@ -1516,7 +1468,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
     timestamp: 2000
   });
 
-  // 3. 竞态：新回复未到前，scan() 以 missing callId / 较低 stepCount=4 且更新 scannedAt=2500 返回旧预算 256000
   tracker.recordObservation({
     convoId,
     productKey: prod.productKey,
@@ -1535,7 +1486,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   });
   assert.equal(sWait.status, 'dispatched_pending_confirm', '缺少 callId 且步数未增的旧预算扫描不得误判为 mismatch 或 confirmed');
 
-  // 同理：即便带有相同的旧 callId 且仅 ts=2700 更新，也不得误确认
   tracker.recordObservation({
     convoId,
     productKey: prod.productKey,
@@ -1554,7 +1504,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   });
   assert.equal(sWaitSameCall.status, 'dispatched_pending_confirm');
 
-  // 4. 收到真正的发送后新回复
   tracker.recordObservation({
     convoId,
     productKey: prod.productKey,
@@ -1573,7 +1522,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   });
   assert.equal(sConfirmed.status, 'confirmed');
 
-  // 5. 切回恢复默认（尚未发默认请求）：不残留上一次 512000 的 dispatched
   const sDefPending = tracker.evaluateStatus({
     product: prod,
     scopeMode: 'per_model',
@@ -1585,7 +1533,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   assert.equal(sDefPending.diagnosisCode, 'default_pending_dispatch');
   assert.equal(sDefPending.dispatched, null);
 
-  // 6. 以默认模式发起新请求但回复未到：进入待确认而不是提前显示已采用
   tracker.beginDispatch({
     convoId,
     productKey: prod.productKey,
@@ -1606,7 +1553,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   });
   assert.equal(sDefAwaiting.status, 'dispatched_pending_confirm');
 
-  // 7. 默认请求收到新回复（如 983040）：转为 default_confirmed
   tracker.recordObservation({
     convoId,
     productKey: prod.productKey,
@@ -1627,7 +1573,6 @@ test('v0.8.3 回归 14: scan 降级快照防假确认、恢复默认与失败改
   assert.equal(sDefConfirmed.diagnosisCode, 'default_confirmed');
   assert.equal(sDefConfirmed.observation.budget, 983040);
 
-  // 8. 上次目标 512000 send_failed 后修改目标为 333333：直接回到 saved_pending_dispatch
   const failedRec = tracker.beginDispatch({
     convoId,
     productKey: prod.productKey,
@@ -1737,7 +1682,6 @@ test('v0.8.3 回归 15: meter-renderer 部分档位不可用不误杀整产品�
   vm.runInNewContext(rendererCode, sandbox);
   const api = sandbox.__AGContextMeter;
 
-  // 1. 当前模型未确认时，摘要卡绝不借用首模型保存值 512K
   api.setContextLatestForTest(
     null,
     [
@@ -1775,7 +1719,6 @@ test('v0.8.3 回归 15: meter-renderer 部分档位不可用不误杀整产品�
   const compactSavedEl = elemMap.get('ctx-compact-saved');
   assert.equal(compactSavedEl.textContent.includes('512'), false, '当前模型未确认时不得借用首模型保存的 512K 展示');
 
-  // 2. 验证同一产品一档可用、一档不可用时不标记整产品不可用
   api.switchContextTabForTest('models');
   const listEl = elemMap.get('ctx-model-list');
   const flatText = JSON.stringify(listEl.children);
@@ -1854,7 +1797,6 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
       const sandbox = {
         URL,
         localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) || null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
-        // 关键：模拟 Mac 客户端可能使用的 http://127.0.0.1 非 HTTPS 本地窗口
         location: { protocol: 'http:', hostname: '127.0.0.1', port: '51234', pathname: '/c/77777777-7777-4777-8777-777777777777' },
         document: {
           documentElement: makeEl('html', 'HTML'),
@@ -1910,7 +1852,6 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
       maxOutputTokens: 32000
     });
 
-    // 1. 磁盘预先保存了 customPlan + unified 409600，慢返回 getSettings 在 40ms 后企图回写旧状态
     await collector.savePluginSettings({
       customPlan: { provider: 'google', tier: 'pro' },
       contextScopeMode: 'unified',
@@ -1941,7 +1882,6 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
     assert.equal(api1.getContextScopeModeForTest(), 'unified', '启动即应从 __AGContextMeterSettings 恢复 contextScopeMode');
     assert.equal(api1.getContextUnifiedPreferenceForTest().limitTokens, 409600, '启动即应恢复统一上限 409600');
 
-    // 在启动 40ms 异步 getSettings 尚未返回前，用户立刻切换到 per_model 并修改模型值为 655360 且点击保存
     api1.setContextScopeModeForTest('per_model');
     api1.setContextLatestForTest(
       { modelId: 'MODEL_CLAUDE_4_OPUS_THINKING', model: 'Claude Opus 4.6 (Thinking)', modelDisplayName: 'Claude Opus 4.6 (Thinking)' },
@@ -1952,7 +1892,6 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
     inputEl.dispatchEvent({ type: 'input', target: inputEl });
     h1.elemMap.get('btn-save-model-ctx').dispatchEvent({ type: 'click', target: h1.elemMap.get('btn-save-model-ctx') });
 
-    // 等候 80ms，确保慢返回 restoreSettingsFromHost 和异步 saveSettings 都已落地
     await new Promise(r => setTimeout(r, 80));
 
     assert.equal(api1.getContextScopeModeForTest(), 'per_model', '慢返回不得将 per_model 覆盖回 unified');
@@ -1962,14 +1901,12 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
       '用户刚保存的 655360 不得被慢返回覆盖为 {}'
     );
 
-    // 切换模型再切回验证内存与缓存未串扰
     api1.setContextLatestForTest({ modelId: 'MODEL_PLACEHOLDER_M37_LOW', model: 'Gemini 3.8 Flash Low', modelDisplayName: 'Gemini 3.8 Flash Low' }, [flashCfg, opusCfg]);
     const backState = api1.setContextLatestForTest({ modelId: 'MODEL_CLAUDE_4_OPUS_THINKING', model: 'Claude Opus 4.6 (Thinking)', modelDisplayName: 'Claude Opus 4.6 (Thinking)' }, [flashCfg, opusCfg]);
     assert.equal(backState.draft.mode, 'fixed');
     assert.equal(backState.draft.limitTokens, 655360);
     api1.dispose();
 
-    // 2. 模拟冷启动新开窗口（全新沙箱，无 localStorage），从磁盘同一 agDir 读回配置
     const boot2 = await collector.getPluginSettings({ agDir: tmpDir });
     const h2 = createHttpSandbox(boot2, {
       onSave: (payload) => collector.savePluginSettings(payload, { agDir: tmpDir })
@@ -2072,7 +2009,6 @@ test('模型设置页档位去重与规范排序：同一档位多个成员仅�
   await api.setPanelLanguage('en', { persist: false });
   api.setContextScopeModeForTest('per_model');
 
-  // 故意乱序提供 4 个档位配置，并混入历史 placeholder ID 和基础模型 ID，复现同档位多成员
   const neonConfigs = [
     { modelId: 'gemini-4-neon-xhigh', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' }, label: 'Gemini 4 Neon (XHigh)', maxTokens: 1048576, maxOutputTokens: 65536 },
     { modelId: 'gemini-4-neon-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' }, label: 'Gemini 4 Neon (High)', maxTokens: 1048576, maxOutputTokens: 65536 },
@@ -2096,7 +2032,6 @@ test('模型设置页档位去重与规范排序：同一档位多个成员仅�
   const effortsText = elemMap.get('ctx-card-efforts-list').textContent;
   assert.equal(effortsText, 'Efforts: Low · Medium · High · XHigh', '档位列表必须按 meter-core 顺序去重展示');
 
-  // 验证保存当前产品设置不受影响
   const inputEl = elemMap.get('ctx-custom-limit-input');
   inputEl.value = '512000';
   inputEl.dispatchEvent({ type: 'input', target: inputEl });
@@ -2129,7 +2064,6 @@ test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下
   };
   const stockUnlock = { status: 'not_patched', configuredMode: 'default', gate3a: { clampState: 'ORIG' } };
 
-  // 1. dynamic 代理：磁盘字段保持 default(256000) 不被伪造，有效运行策略为 dynamic
   const ccDynamic = { ok: true, enabled: true, running: true, port: 54852, overrides: { '*': 'dynamic' } };
   const neonDynCap = engine.deriveModelCapabilitySummary(neonProd, stockUnlock, null, ccDynamic);
   assert.equal(neonDynCap.runtimePolicy.diskMode, 'default');
@@ -2150,7 +2084,6 @@ test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下
     ]
   );
 
-  // 2. 比例 (95%) 与单模型覆盖规则：按每模型 C_dyn 线性求值
   const ccMixed = {
     ok: true,
     enabled: true,
@@ -2173,7 +2106,6 @@ test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下
     [747110, 512000, 933888]
   );
 
-  // 3. 优先级契约：静态已加载/待重启/部分异常均不被代理覆盖；新版 unsupported 原版则正常由代理接管
   const patchedFixed = { status: 'patched_loaded', configuredMode: 'fixed', configuredLimitTokens: 320000 };
   const patchedCap = engine.deriveModelCapabilitySummary(neonProd, patchedFixed, null, ccDynamic);
   assert.equal(patchedCap.runtimePolicy.policySource, undefined);
@@ -2190,7 +2122,6 @@ test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下
   assert.equal(futureCap.runtimePolicy.policySource, 'cloudcode_proxy');
   assert.equal(futureCap.currentStrategyDefaultBudget, 786432);
 
-  // 4. 渲染层 DOM 端到端校验（参考卡、统一预测列表与概览页状态胶囊同步更新）
   const rendererCode = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   const elemMap = new Map();
   const makeEl = (id, tag = 'DIV') => {

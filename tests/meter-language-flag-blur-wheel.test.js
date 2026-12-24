@@ -1,12 +1,4 @@
 'use strict';
-/**
- * 21 国圆形矢量国旗 + 语种双语名 3D 景深滚轮 UI 专项测试：
- * 1. 验证 plan-page-redesign.js 21 种语言精确映射与 SVG 细节（含 DE/RU/IN/TH/NO 等专项校验），零系统 Emoji、零外链；
- * 2. 验证 sidebar-account.js 在独立无 AGPlanPageRedesign 依赖环境下仍 100% 渲染 21 国圆形矢量国旗；
- * 3. 真 Chromium E2E：验证快捷切号菜单原地展开 3D 景深滚轮（零旧模态 dialog）、21 面 SVG 完整、
- *    3D 景深模糊缩放参数、鼠标 wheel 滚轮惯性滑动、指针拖拽不误关、点击非中心行吸附居中再点中心行或底部胶囊切换语言、
- *    语系分组胶囊过滤、返回按钮切回账号列表，以及主设置页语言触发器与 3D 国旗滚轮联动。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,7 +55,6 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
     assert.equal(/https?:\/\//i.test(svg), false, `${langCode} 不得包含外部图片链接`);
   }
 
-  // 专项国旗矢量细节校验
   const deSvg = redesign.renderLanguageFlagSvg('de', 24);
   assert.ok(deSvg.includes('#111111') && deSvg.includes('#dd0000') && deSvg.includes('#ffce00'), '德国国旗必须为黑红金 #111111/#dd0000/#ffce00');
 
@@ -80,7 +71,6 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
   const noSvg = redesign.renderLanguageFlagSvg('nb-NO', 24);
   assert.ok(noSvg.includes('#ba0c2f') && noSvg.includes('#ffffff') && noSvg.includes('#00205b'), '挪威国旗必须包含红底+白十字+深蓝内十字');
 
-  // 繁體中文（zh-TW / zh-HK / zh-MO / zh-Hant）统一采用 HK 香港紫荆红旗专项校验
   for (const variant of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant']) {
     const hkSvg = redesign.renderLanguageFlagSvg(variant, 22);
     assert.ok(hkSvg.includes('data-flag-code="HK"'), `${variant} 必须输出 data-flag-code="HK"`);
@@ -95,7 +85,6 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
     assert.equal(hkSvg.includes('<clipPath'), false, `${variant} 香港紫荆旗严禁使用固定 id 的 <clipPath>`);
   }
 
-  // 原有单地区 TW / HK 旗帜分支保持独立可用，其中 HK 为升级后的精致五瓣洋紫荆红旗
   const twRegionSvg = redesign.renderRegionFlagSvg('TW', 22);
   const hkRegionSvg = redesign.renderRegionFlagSvg('HK', 22);
   assert.ok(twRegionSvg.includes('data-flag-code="TW"') && twRegionSvg.includes('#fe0000') && twRegionSvg.includes('#000095'), '单地区 TW 旗帜须保留');
@@ -567,7 +556,6 @@ test('4. openLanguageWheelPopover 脱离设置页 ShadowRoot 挂载顶层 body p
   trigger.getRootNode = () => pageShadow;
   trigger.getBoundingClientRect = () => ({ left: 900, right: 1120, top: 240, bottom: 280, width: 220, height: 40 });
 
-  // 1) 触发器位于设置页 ShadowRoot 内时，语言滚轮必须挂载到 document.body 的顶层 portal，而非 pageShadow
   const handle = redesign.openLanguageWheelPopover({
     doc,
     win,
@@ -591,7 +579,6 @@ test('4. openLanguageWheelPopover 脱离设置页 ShadowRoot 挂载顶层 body p
   assert.equal(handle.box.style.getPropertyValue('--ag-host-accent'), '#3b82f6', '应透传宿主主题强调色变量');
   assert.equal(handle.box.style.getPropertyValue('pointer-events'), 'auto', '浮层本体须显式允许指针事件');
 
-  // 2) 若存在残留包含块偏移（如 body transform/zoom），应自动做 dx/dy 补偿
   handle.box._rectFn = () => ({
     left: (parseFloat(handle.box.style.left) || 0) + 200,
     top: (parseFloat(handle.box.style.top) || 0) + 120,
@@ -603,7 +590,6 @@ test('4. openLanguageWheelPopover 脱离设置页 ShadowRoot 挂载顶层 body p
   assert.equal(handle.box.style.top, '64px', '应补偿纵向偏移 dy=120');
   handle.box._rectFn = null;
 
-  // 3) 捕获阶段 Escape 应阻止冒泡并关闭浮层、移除 portal 且清理全部监听
   let stopped = false;
   let prevented = false;
   const escListener = doc.getListeners('keydown').find((x) => x.cap === true);
@@ -620,14 +606,12 @@ test('4. openLanguageWheelPopover 脱离设置页 ShadowRoot 挂载顶层 body p
   assert.equal(doc.getListeners('scroll').length, 0, '关闭后须清理 scroll 监听');
   assert.equal(win.getListeners('resize').length, 0, '关闭后须清理 resize 监听');
 
-  // 4) 触发器从 DOM 卸载后收到 scroll 事件应自动关闭并清理 portal
   redesign.openLanguageWheelPopover({ doc, win, triggerEl: trigger, scopeEl, theme: 'dark', currentLang: 'en' });
   assert.equal(body.children.length, 1);
   trigger.isConnected = false;
   doc.getListeners('scroll')[0].fn({ type: 'scroll', target: body, composedPath: () => [body] });
   assert.equal(body.children.length, 0, '触发器卸载后应自动关闭语言滚轮');
 
-  // 5) 非标准 DOM 无 body/documentElement 时应安全回退到 rootNode
   const fallbackDoc = makeEl('#document');
   fallbackDoc.body = null;
   fallbackDoc.documentElement = null;

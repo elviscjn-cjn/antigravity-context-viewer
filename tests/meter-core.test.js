@@ -197,9 +197,7 @@ test('inline attachments and images are fully counted and parsed instead of unkn
   assert.equal(scanned[0].low, 258);
   assert.deepEqual(scanned[0].unknownParts, []);
 });
-// ============================================================================
-// 第三阶段测试：API 等值计价、长上下文阈值、日期切换与套餐解析
-// ============================================================================
+
 const {
   GEMINI_PRICING_TABLE,
   normalizeModelId,
@@ -219,7 +217,6 @@ test('3.8 Flash API pricing accurately matches reference fixtures: $4.575 today 
   const res2026 = calculateRequestApiCost(req2026);
   assert.equal(res2026.isPriced, true);
   assert.equal(res2026.modelKey, 'gemini-3.8-flash');
-  // (1 * 0.75 + 1 * 0.075 + 1 * 3.75) = 4.575
   assert.equal(res2026.costUSD, 4.575);
 
   const req2027 = {
@@ -231,35 +228,30 @@ test('3.8 Flash API pricing accurately matches reference fixtures: $4.575 today 
   };
   const res2027 = calculateRequestApiCost(req2027);
   assert.equal(res2027.isPriced, true);
-  // (1 * 1.50 + 1 * 0.15 + 1 * 7.50) = 9.15
   assert.equal(res2027.costUSD, 9.15);
 });
 
 test('3.1 Pro Preview shifts tier at 200K prompt threshold on single-request basis', () => {
-  // 单次 prompt <= 200K (低档: input $2.00, output $12.00, cache $0.20)
   const reqLow = {
     model: 'Gemini 3.1 Pro Preview',
     input_tokens: 150000,
-    cache_read_tokens: 50000, // totalPrompt = 200000
+    cache_read_tokens: 50000,
     output_tokens: 10000,
     date: '2026-11-08'
   };
   const resLow = calculateRequestApiCost(reqLow);
   assert.equal(resLow.isPriced, true);
-  // (0.15 * 2.00 + 0.05 * 0.20 + 0.01 * 12.00) = 0.30 + 0.01 + 0.12 = 0.43
   assert.equal(resLow.costUSD, 0.43);
 
-  // 单次 prompt = 200001 (高档: input $4.00, output $18.00, cache $0.40)
   const reqHigh = {
     model: 'Gemini 3.1 Pro Preview',
     input_tokens: 150001,
-    cache_read_tokens: 50000, // totalPrompt = 200001
+    cache_read_tokens: 50000,
     output_tokens: 10000,
     date: '2026-11-08'
   };
   const resHigh = calculateRequestApiCost(reqHigh);
   assert.equal(resHigh.isPriced, true);
-  // (0.150001 * 4.00 + 0.05 * 0.40 + 0.01 * 18.00) = 0.600004 + 0.02 + 0.18 = 0.800004
   assert.equal(resHigh.costUSD, 0.800004);
 });
 
@@ -268,19 +260,18 @@ test('output tokens already include thinking tokens and are not double-counted',
     model: 'gemini-3.8-flash',
     input_tokens: 100000,
     cache_read_tokens: 0,
-    output_tokens: 20000, // 已含 thinking
+    output_tokens: 20000,
     thinking_output_tokens: 10000,
     date: '2026-11-08'
   };
   const res = calculateRequestApiCost(req);
   assert.equal(res.isPriced, true);
-  // (0.1 * 0.75 + 0.02 * 3.75) = 0.075 + 0.075 = 0.15
   assert.equal(res.costUSD, 0.15);
 });
 
 test('unknown model or legacy archive requests are labeled unpriced without inventing $0 cost', () => {
   const requests = [
-    { model: 'gemini-3.8-flash', input_tokens: 1000000, output_tokens: 1000000, cache_read_tokens: 0, date: '2026-11-08' }, // $4.50
+    { model: 'gemini-3.8-flash', input_tokens: 1000000, output_tokens: 1000000, cache_read_tokens: 0, date: '2026-11-08' },
     { model: 'unknown-experimental-model', input_tokens: 500000, output_tokens: 200000, cache_read_tokens: 0, date: '2026-11-08' }
   ];
   const summary = summarizeApiCost(requests);
@@ -360,7 +351,6 @@ test('collectTokenHistoryAsync runs dual-source scan and returns valid data stru
     fs.mkdirSync(path.join(tempCliDir, 'brain', 'sample_cli'), { recursive: true });
     fs.mkdirSync(path.join(tempCliDir, 'conversations'), { recursive: true });
 
-    // 写入模拟 desktop 对话 transcript.jsonl
     const desktopEvent = {
       created_at: '2026-11-08T10:00:00Z',
       model: 'gemini-3.8-flash',
@@ -370,7 +360,6 @@ test('collectTokenHistoryAsync runs dual-source scan and returns valid data stru
     };
     fs.writeFileSync(path.join(tempDir, 'brain', 'sample_desktop', 'transcript.jsonl'), JSON.stringify(desktopEvent) + '\n', 'utf8');
 
-    // 写入模拟 cli 对话 transcript.jsonl
     const cliEvent = {
       created_at: '2026-11-08T11:00:00Z',
       model: 'gemini-3.8-flash',
@@ -439,7 +428,6 @@ test('parseGeneratorCall handles modelDisplayName, responseModel and stepIndices
   assert.equal(call.outputTokens, 1000);
   assert.equal(call.status, 'final');
   assert.equal(call.isEstimated, false);
-  // (0.01 * 0.75 + 0.02 * 0.075 + 0.001 * 3.75) = 0.0075 + 0.0015 + 0.00375 = 0.01275
   assert.equal(call.costUSD, 0.01275);
 });
 
@@ -457,16 +445,14 @@ test('cache tokens are preserved through parseGeneratorCall and summarizeApiCost
   };
   const call = parseGeneratorCall(row, 'convo-1', 'desktop');
   assert.equal(call.costUSD, 0.01275);
-  // 单条账本记录再经由 summarizeApiCost 重新计算，费用必须仍为 0.01275 美元，绝不降为 0.0112 美元
   const summary = summarizeApiCost([call]);
-  assert.equal(summary.pricedCostUSD, 0.0128); // toFixed(4)
+  assert.equal(summary.pricedCostUSD, 0.0128);
   assert.equal(summary.pricedTokens, 31000);
   assert.equal(summary.byModel['gemini-3.8-flash'].costUSD, 0.01275);
 });
 
 test('prompt cache tokens trigger tiered pricing threshold accurately', () => {
-  // gemini-3.1-pro-preview: 阈值 200,000 prompt tokens
-  // input: 150,000, cacheRead: 60,000 => totalPrompt = 210,000 (> 200,000 触发高档费率)
+
   const req = {
     model: 'gemini-3.1-pro-preview',
     inputTokens: 150000,
@@ -476,8 +462,7 @@ test('prompt cache tokens trigger tiered pricing threshold accurately', () => {
   const res = calculateRequestApiCost(req);
   assert.equal(res.isPriced, true);
   assert.equal(res.matchedTier.minPromptTokens, 200001);
-  // 高档 input 4.00/M, cacheRead 0.40/M, output 18.00/M
-  // (150000 * 4 + 60000 * 0.4 + 1000 * 18) / 1000000 = (600000 + 24000 + 18000) / 1000000 = 0.642
+
   assert.equal(res.costUSD, 0.642);
 });
 
@@ -550,7 +535,6 @@ test('recordModelCalls calibrates from partial streaming usage to final usage an
     assert.equal(ledger.calls['call-calibrate-1'].status, 'final');
     assert.equal(ledger.calls['call-calibrate-1'].date, '2026-10-25');
 
-    // 迟到旧数据 (如回退为 200 outputTokens) 绝不能覆盖已完成的 400
     const callStale = {
       callId: 'call-calibrate-1',
       model: 'gemini-3.8-flash',
@@ -581,9 +565,7 @@ test('install script exposes recordCalls in preload and includes local-api in bu
 });
 
 test('calculateReferenceModelCost: Gemini 3.8 Flash 2026-11-08 fixture matches $211.64 and enforces cache discount', () => {
-  // 提示词中的标准验算 fixture:
-  // input=75639212, output=8354728, cache=1647757871
-  // input/1M×0.75 + output/1M×3.75 + cache/1M×0.075 = 211.641479
+
   const res = calculateReferenceModelCost({
     inputTokens: 75639212,
     outputTokens: 8354728,
@@ -596,7 +578,6 @@ test('calculateReferenceModelCost: Gemini 3.8 Flash 2026-11-08 fixture matches $
   assert.equal(res.cacheCostUSD, 123.5818);
   assert.equal(res.outputCostUSD, 31.3302);
   assert.equal(res.totalCostUSD, 211.6415);
-  // 严禁将 16.47 亿 cache 按普通输入价 0.75 算成所谓的“节省”
   assert.notEqual(res.cacheCostUSD, (1647757871 * 0.75) / 1000000);
 });
 
@@ -625,7 +606,6 @@ test('calculateReferenceModelCost: hybrid mode subtracts known usage without dou
 
   assert.ok(res.hybrid);
   assert.equal(res.hybrid.knownCostUSD, 0.05);
-  // residual: input=50000 ($0.0375), cache=100000 ($0.0075), output=5000 ($0.01875) => 0.06375
   assert.equal(res.hybrid.unpricedResidualCostUSD, 0.0638);
   assert.equal(res.hybrid.combinedTotalUSD, 0.1138);
 });
@@ -637,7 +617,7 @@ test('resolveEffectivePlanStatus: actual live values strictly take priority over
     tierName: 'Google AI Pro',
     email: 'user@example.com',
     region: '日本 (JP)',
-    actualPricePaid: 0, // 0 元促销是有效实际值
+    actualPricePaid: 0,
     officialPriceMonthly: 19.99,
     currency: 'USD',
     billingCycle: '月付'
@@ -651,12 +631,11 @@ test('resolveEffectivePlanStatus: actual live values strictly take priority over
   };
 
   const effective = resolveEffectivePlanStatus(live, custom);
-  // 实际值优先：地区为日本，实付为 0
   assert.equal(effective.region, '日本 (JP)');
   assert.equal(effective.regionSource, 'live');
   assert.equal(effective.actualPricePaid, 0);
   assert.equal(effective.priceSource, 'live');
-  assert.equal(effective.customNote, '促销备注'); // 备注仅作为展示旁注
+  assert.equal(effective.customNote, '促销备注');
 });
 
 test('resolveEffectivePlanStatus: fallback to custom when live is unknown and enforces account isolation', () => {
@@ -670,7 +649,6 @@ test('resolveEffectivePlanStatus: fallback to custom when live is unknown and en
     officialPriceMonthly: 19.99
   };
 
-  // 1) 账号匹配时：采用自定义手填
   const customMatched = {
     email: 'current@example.com',
     region: '新加坡 (SG)',
@@ -684,7 +662,6 @@ test('resolveEffectivePlanStatus: fallback to custom when live is unknown and en
   assert.equal(effMatched.actualPricePaid, 21.5);
   assert.equal(effMatched.priceSource, 'custom');
 
-  // 2) 账号不匹配时：绝不继承其他账号设置
   const customOtherAccount = {
     email: 'other@example.com',
     region: '新加坡 (SG)',
@@ -744,7 +721,6 @@ test('quarantineSyntheticCalls: isolates synthetic test items into quarantine fi
 });
 
 test('calculateReferenceModelCost: hybrid mode with full coverage has zero residual and matches priced cost', () => {
-  // 混合模式边界：已知用量完全覆盖总用量时，残差必须为 0，且综合费用严格等于已知费用
   const totalTotals = {
     inputTokens: 10000,
     cacheTokens: 20000,
@@ -768,7 +744,7 @@ test('calculateReferenceModelCost: hybrid mode with full coverage has zero resid
   assert.ok(res.hybrid);
   assert.equal(res.hybrid.unpricedResidualTokens, 0);
   assert.equal(res.hybrid.unpricedResidualCostUSD, 0);
-  assert.equal(res.hybrid.combinedTotalUSD, 0.01275); // 全覆盖残差为0，严格等于已识别金额
+  assert.equal(res.hybrid.combinedTotalUSD, 0.01275);
   assert.equal(res.hybrid.residualTokensBreakdown.input, 0);
   assert.equal(res.hybrid.residualTokensBreakdown.cache, 0);
   assert.equal(res.hybrid.residualTokensBreakdown.output, 0);
@@ -805,10 +781,9 @@ test('resolveEffectivePlanStatus: free/promotional users correctly display 0 pai
   assert.match(effective.priceRangeNote, /¥0/);
   assert.equal(effective.isExpired, false);
 
-  // 测试已到期状态
   const expiredCustom = {
     ...custom,
-    validEndDate: '2025-01-01' // 历史已到期
+    validEndDate: '2025-01-01'
   };
   const effExpired = resolveEffectivePlanStatus(live, expiredCustom);
   assert.equal(effExpired.isExpired, true);
@@ -819,7 +794,6 @@ test('resolveEffectivePlanStatus: free/promotional users correctly display 0 pai
 test('subscription regions preset and CNY currency conversion match market rates', () => {
   assert.ok(SUBSCRIPTION_REGIONS_PRESET.length >= 15);
 
-  // 地区查询与别名识别
   const us = findRegionPreset('美国');
   assert.equal(us.id, 'US');
   assert.equal(us.currency, 'USD');
@@ -841,24 +815,18 @@ test('subscription regions preset and CNY currency conversion match market rates
   assert.equal(ng.id, 'NG');
   assert.equal(ng.currency, 'NGN');
 
-  // 汇率换算折合人民币核验
-  // 19.99 USD * 6.72 = 134.33
   const cnyUS = convertToCNY(19.99, 'USD', '美国');
   assert.equal(cnyUS, 134.33);
 
-  // 2900 JPY * 0.0425 = 123.25
   const cnyJP = convertToCNY(2900, 'JPY', '日本');
   assert.equal(cnyJP, 123.25);
 
-  // 158 HKD * 0.857 = 135.41
   const cnyHK = convertToCNY(158, 'HKD', '中国香港');
   assert.equal(cnyHK, 135.41);
 
-  // 869.99 TRY * 0.133 = 115.71
   const cnyTR = convertToCNY(869.99, 'TRY', '土耳其');
   assert.equal(cnyTR, 115.71);
 
-  // 28500 NGN * 0.0042 = 119.70
   const cnyNG = convertToCNY(28500, 'NGN', '尼日利亚');
   assert.equal(cnyNG, 119.7);
 });
@@ -904,7 +872,6 @@ test('plugin settings persistence: distinct country, subscriptionRegion, currenc
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-settings-test-'));
   try {
-    // 1. 保存三项独立设置：国家 (美国)、订阅地区 (韩国)、币种 (KRW)
     const saveRes = savePluginSettings({
       email: 'user@example.com',
       customPlan: {
@@ -923,14 +890,12 @@ test('plugin settings persistence: distinct country, subscriptionRegion, currenc
     assert.equal(saveRes.planStatus.currency, 'KRW');
     assert.equal(saveRes.planStatus.currencySymbol, '₩');
 
-    // 2. 重启后读取（含未识别邮箱时通过 default / lastAccount 恢复）
     const loadedNoEmail = getPluginSettings({ agDir: tmpDir });
     assert.equal(loadedNoEmail.ok, true);
     assert.equal(loadedNoEmail.customPlan.country, '美国 (US)');
     assert.equal(loadedNoEmail.customPlan.subscriptionRegion, '韩国 (KRW)');
     assert.equal(loadedNoEmail.customPlan.currency, 'KRW');
 
-    // 3. 单独修改币种为 AUD，验证国家与订阅地区不被覆盖
     const saveCurOnly = savePluginSettings({
       email: 'user@example.com',
       customPlan: {
@@ -944,7 +909,6 @@ test('plugin settings persistence: distinct country, subscriptionRegion, currenc
     assert.equal(saveCurOnly.planStatus.currency, 'AUD');
     assert.equal(saveCurOnly.planStatus.currencySymbol, 'AU$');
 
-    // 4. 兼容旧配置（仅含 region、含无效币种与非法价格）
     const cfgFile = path.join(tmpDir, 'custom_plan_v1.json');
     fs.writeFileSync(cfgFile, JSON.stringify({
       version: '1.0.0',
@@ -964,13 +928,11 @@ test('plugin settings persistence: distinct country, subscriptionRegion, currenc
     assert.equal(resolvedLegacy.currency, 'AUD');
     assert.equal(resolvedLegacy.actualPricePaid, 32.99);
 
-    // 5. 配置文件损坏时自动隔离备份并恢复默认结构
     fs.writeFileSync(cfgFile, '{corrupted json content!!!', 'utf8');
     const corruptLoaded = loadCustomPlanSettings(tmpDir);
     assert.equal(corruptLoaded.recoveredFromCorruption, true);
     assert.ok(fs.existsSync(path.join(tmpDir, 'custom_plan_v1.corrupt.bak.json')));
 
-    // 6. 保存失败时返回真实错误反馈（将目标文件位置建为目录以触发写入失败）
     const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-settings-fail-'));
     fs.mkdirSync(path.join(badDir, 'custom_plan_v1.json'), { recursive: true });
     const failRes = savePluginSettings({
@@ -997,19 +959,16 @@ test('CLI resolution & workspace handling: Chinese/space paths, fallback directo
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-test-'));
   try {
-    // 1. 创建含中文与空格的项目目录及模拟 CLI 文件
     const cnSpaceDir = path.join(tmpRoot, '测试 项目 (中文 Space Dir)');
     fs.mkdirSync(cnSpaceDir, { recursive: true });
     const fakeCli = path.join(tmpRoot, 'agy.exe');
     fs.writeFileSync(fakeCli, 'fake-binary', 'utf8');
 
-    // 2. 验证显式传入及 file:// URI 编码的中文空格路径解析
     const encodedUri = pathToFileURL(cnSpaceDir).href;
     const wsFromUri = await resolveCliWorkspace({ cwd: encodedUri });
     assert.equal(wsFromUri.ok, true);
     assert.equal(wsFromUri.cwd, cnSpaceDir);
 
-    // 3. 验证 dryRun 启动命令组装与参数传递
     const dryRes = await launchCliSession({
       cliPath: fakeCli,
       cwd: cnSpaceDir,
@@ -1022,7 +981,6 @@ test('CLI resolution & workspace handling: Chinese/space paths, fallback directo
     assert.equal(dryRes.cwd, cnSpaceDir);
     assert.deepEqual(dryRes.args, ['--model', 'gemini-3.8-flash-high', '--continue']);
 
-    // 4. 验证 CLI 不存在时的明确报错反馈
     const missingCliPath = path.join(tmpRoot, 'nonexistent-dir', 'missing-agy.exe');
     const missingRes = await launchCliSession({
       cliPath: missingCliPath,
@@ -1032,7 +990,6 @@ test('CLI resolution & workspace handling: Chinese/space paths, fallback directo
     assert.equal(missingRes.code, 'CLI_NOT_FOUND');
     assert.match(missingRes.error, /不存在|不可用/);
 
-    // 5. 验证未打开项目时的默认目录回退
     const fallbackWs = await resolveCliWorkspace({
       cascadeId: '00000000-0000-0000-0000-000000000000',
       agDir: tmpRoot,
@@ -1048,9 +1005,6 @@ test('CLI resolution & workspace handling: Chinese/space paths, fallback directo
   }
 });
 
-// ============================================================================
-// 错误分类与状态识别行为测试
-// ============================================================================
 test('server explicit quota error classifies as quota_exhausted with affected model info', () => {
   const d = entry({ inputTokens: 5000 });
   d.chatModel.modelDisplayName = 'Gemini 4 Argon (High)';
@@ -1072,7 +1026,6 @@ test('exhausted model quota does not leak into isolated model pools with remaini
     { modelId: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)', quotaInfo: { remainingFraction: 0.99, resetTime: '2026-11-09T15:22:10Z' } }
   ];
 
-  // 1. Argon 请求：配额确凿为 0，发生非取消错误时判定为额度耗尽
   const argonEntry = entry({ inputTokens: 10000 });
   argonEntry.chatModel.modelDisplayName = 'Gemini 4 Argon (High)';
   argonEntry.chatModel.retryInfos = [{ error: 'request failed: ResourceExhausted', usage: { model: 'gemini-4-argon-high' } }];
@@ -1081,7 +1034,6 @@ test('exhausted model quota does not leak into isolated model pools with remaini
   assert.equal(sArgon.errorClassification.kind, 'quota_exhausted');
   assert.match(sArgon.errorClassification.detail, /Gemini 4 Argon.*额度已用尽/);
 
-  // 2. Flash 请求：配额剩余 99%，即使遇到通用报错，绝不能被 Argon 的耗尽影响
   const flashEntry = entry({ inputTokens: 10000 });
   flashEntry.chatModel.modelDisplayName = 'Gemini 3.8 Flash (High)';
   flashEntry.chatModel.retryInfos = [{ error: 'request failed: internal error', usage: { model: 'gemini-3.8-flash-high' } }];
@@ -1105,7 +1057,6 @@ test('network errors are not misclassified as quota exhaustion even when remaini
     previousValidContext: { used: 538000, actual: 538000, budget: 983040 }
   });
 
-  // 必须严格判定为网络错误，绝不编造成额度耗尽！
   assert.equal(s.exceeded, false);
   assert.equal(s.network, true);
   assert.equal(s.status, 'network');
@@ -1113,13 +1064,11 @@ test('network errors are not misclassified as quota exhaustion even when remaini
   assert.equal(s.errorClassification.badgeText, '网络');
   assert.match(s.errorClassification.detail, /超时|网络/);
 
-  // 上下文容量与错误状态解耦：有效用量与预算得到保留，绝不置为 null 或 0
   assert.equal(s.budget, 983040);
   assert.equal(s.used, 538000);
 });
 
 test('rate limits with retry-after are distinguished from long-term quota exhaustion', () => {
-  // A: 触发请求频率限制（含 retry-after 25s）
   const rateLimitEntry = entry({ inputTokens: 2000 });
   rateLimitEntry.chatModel.retryInfos = [{ error: 'HTTP 429 Too Many Requests: Rate limit exceeded, retry in 25s', usage: { model: 'gemini' } }];
   const sRate = summarize(rateLimitEntry, { currentModel: 'Gemini 3.8 Flash' });
@@ -1129,7 +1078,6 @@ test('rate limits with retry-after are distinguished from long-term quota exhaus
   assert.equal(sRate.errorClassification.retryAfterSec, 25);
   assert.match(sRate.errorClassification.detail, /25/);
 
-  // B: 长期配额耗尽
   const quotaEntry = entry({ inputTokens: 2000 });
   quotaEntry.chatModel.retryInfos = [{ error: 'HTTP 429 ResourceExhausted: You have exhausted your current quota for the month', usage: { model: 'gemini' } }];
   const sQuota = summarize(quotaEntry, { currentModel: 'Gemini 3.8 Flash' });
@@ -1228,7 +1176,6 @@ test('cancelled requests are not relabeled exhausted from quota snapshot alone',
 });
 
 test('getLvlForRange: accurate thresholds for day, week and month ranges', () => {
-  // 1. day: 绝对阈值 (0, <3M, <15M, <60M, >=60M)
   assert.equal(getLvlForRange(0, 'day'), 0);
   assert.equal(getLvlForRange(1000, 'day'), 1);
   assert.equal(getLvlForRange(2999999, 'day'), 1);
@@ -1239,7 +1186,6 @@ test('getLvlForRange: accurate thresholds for day, week and month ranges', () =>
   assert.equal(getLvlForRange(60000000, 'day'), 4);
   assert.equal(getLvlForRange(1e9, 'day'), 4);
 
-  // 2. week / month: 相对最大值分位 (0, <=25%, <=50%, <=75%, >75%)
   const maxVal = 100000;
   assert.equal(getLvlForRange(0, 'week', maxVal), 0);
   assert.equal(getLvlForRange(10000, 'week', maxVal), 1);
@@ -1259,7 +1205,6 @@ test('getLvlForRange: accurate thresholds for day, week and month ranges', () =>
 });
 
 test('calculateIntervalCost: day->week->month->year->cum sum equivalence (< 1e-9) and future exclusion', () => {
-  // 固定测试样本数据
   const dailyMap = {
     '2026-11-01': { input: 100000, cache: 20000, output: 10000, total: 130000 },
     '2026-11-02': { input: 200000, cache: 50000, output: 30000, total: 280000 },
@@ -1268,7 +1213,6 @@ test('calculateIntervalCost: day->week->month->year->cum sum equivalence (< 1e-9
     '2026-11-05': { input: 300000, cache: 80000, output: 50000, total: 430000 },
     '2026-11-06': { input: 50000, cache: 0, output: 5000, total: 55000 },
     '2026-11-07': { input: 120000, cache: 30000, output: 15000, total: 165000 },
-    // 假设今日为 2026-11-07，以下为未来日期
     '2026-11-08': { input: 0, cache: 0, output: 0, total: 0 },
     '2026-11-09': { input: 0, cache: 0, output: 0, total: 0 }
   };
@@ -1282,11 +1226,9 @@ test('calculateIntervalCost: day->week->month->year->cum sum equivalence (< 1e-9
   const costW2 = calculateIntervalCost(dailyMap, datesWeek2, 'gemini-3.8-flash', options);
   const costAll = calculateIntervalCost(dailyMap, allDates, 'gemini-3.8-flash', options);
 
-  // 1. 逐级求和一致性（周1费用 + 周2费用 == 全月费用，误差 < 1e-9）
   const sumWeeks = costW1.totalCostUSD + costW2.totalCostUSD;
   assert.ok(Math.abs(sumWeeks - costAll.totalCostUSD) < 1e-9, `sumWeeks (${sumWeeks}) should equal costAll (${costAll.totalCostUSD})`);
 
-  // 2. 独立按单日计算之和校验
   let independentSum = 0;
   for (const d of ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-05', '2026-11-06', '2026-11-07']) {
     const single = getDailyModelCost(dailyMap[d], d, 'gemini-3.8-flash', options);
@@ -1294,9 +1236,8 @@ test('calculateIntervalCost: day->week->month->year->cum sum equivalence (< 1e-9
   }
   assert.ok(Math.abs(independentSum - costAll.totalCostUSD) < 1e-9);
 
-  // 3. 未来日期排除：参与天数一共 9 天，但 08 和 09 是未来，pastDays 应为 7
   assert.equal(costAll.pastDays, 7);
-  assert.equal(costAll.activeDays, 6); // 11-04 为 0 token，活跃天数是 6
+  assert.equal(costAll.activeDays, 6);
   assert.equal(costAll.dailyAverageUSD, Number((costAll.totalCostUSD / 7).toFixed(4)));
   assert.equal(costAll.activeDailyAverageUSD, Number((costAll.totalCostUSD / 6).toFixed(4)));
 });
@@ -1317,7 +1258,6 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   assert.equal(compareVersions('0.8.8', '0.8.8'), 0);
   assert.equal(compareVersions('0.8.9', '0.8.8'), 1);
 
-  // 1.x 核心版本序：0.9.9 < 1.0.0 < 1.0.9 < 1.0.10 < 1.0.99 < 1.1.0
   assert.equal(compareVersions('0.9.9', '1.0.0'), -1);
   assert.equal(compareVersions('1.0.0', '0.9.9'), 1);
   assert.equal(compareVersions('1.0.9', '1.0.10'), -1);
@@ -1325,13 +1265,11 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   assert.equal(compareVersions('1.0.99', '1.1.0'), -1);
   assert.equal(compareVersions('1.1.0', '1.0.99'), 1);
 
-  // 发布端 99 进位约定（不影响客户端读取合法历史版本）
   assert.equal(getNextReleaseVersion('1.0.0'), '1.0.1');
   assert.equal(getNextReleaseVersion('1.0.9'), '1.0.10');
   assert.equal(getNextReleaseVersion('1.0.98'), '1.0.99');
   assert.equal(getNextReleaseVersion('1.0.99'), '1.1.0');
 
-  // 预发布版本比较规则：0.9.9 < 1.0.0-beta.1 < 1.0.0-beta.2 < 1.0.0-beta.10 < 1.0.0
   assert.deepEqual(parseSemver('v0.8.9-beta.1'), { major: 0, minor: 8, patch: 9, prerelease: 'beta.1' });
   assert.deepEqual(parseSemver('v1.0.0-beta.1'), { major: 1, minor: 0, patch: 0, prerelease: 'beta.1' });
   assert.equal(compareVersions('0.8.8', '0.8.9-beta.1'), -1);
@@ -1346,19 +1284,15 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   assert.equal(compareVersions('1.0.0-beta.10', '1.0.0'), -1);
   assert.equal(compareVersions('1.0.0', '1.0.0-rc.1'), 1);
 
-  // Release 通道隔离与 beta 升级到正式版
   const preReleases = [
     { tag_name: 'v0.8.9-beta.1', draft: false, prerelease: true, html_url: 'https://github.com/.../v0.8.9-beta.1', assets: [] },
     { tag_name: 'v0.8.9-beta.2', draft: false, prerelease: true, html_url: 'https://github.com/.../v0.8.9-beta.2', assets: [] }
   ];
-  // 正式版用户默认不推送 beta
   assert.equal(filterReleases(preReleases, '0.8.8').length, 0);
   assert.equal(filterReleases(preReleases, '0.8.8', { allowBetaUpdates: false }).length, 0);
-  // 正式版用户开启 beta 开关时可收到 beta.2
   const optInForStable = filterReleases(preReleases, '0.8.8', { allowBetaUpdates: true });
   assert.equal(optInForStable.length, 2);
   assert.equal(optInForStable[0].version, '0.8.9-beta.2');
-  // beta.1 用户可升级到 beta.2 与正式版 0.8.9（且 0.8.9 排在最前）
   const withStable = [
     ...preReleases,
     { tag_name: 'v0.8.9', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.8.9', assets: [] }
@@ -1370,14 +1304,13 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   assert.equal(forBetaUser[1].version, '0.8.9-beta.2');
   assert.equal(forBetaUser[1].prerelease, true);
 
-  // Release 过滤测试：忽略非标准标签与 draft，按整数 SemVer 降序排列并支持 0.9.9 -> 1.0.0 -> 1.0.10 -> 1.1.0
   const mockReleases = [
-    { tag_name: 'legacy-2.7.4', draft: false, prerelease: false }, // 非 SemVer 标签应忽略
+    { tag_name: 'legacy-2.7.4', draft: false, prerelease: false },
     { tag_name: 'v1.0.0', draft: false, prerelease: false, html_url: 'https://github.com/.../v1.0.0', assets: [] },
     { tag_name: 'v0.9.9', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.9.9', assets: [] },
     { tag_name: 'v0.8.1', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.8.1', assets: [] },
-    { tag_name: 'v0.8.0', draft: false, prerelease: false }, // 不大于当前版本
-    { tag_name: 'v0.10.0-draft', draft: true, prerelease: false } // draft 忽略
+    { tag_name: 'v0.8.0', draft: false, prerelease: false },
+    { tag_name: 'v0.10.0-draft', draft: true, prerelease: false }
   ];
 
   const valid = filterReleases(mockReleases, '0.8.0');
@@ -1398,7 +1331,6 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   ], '1.0.9');
   assert.deepEqual(v1Seq.map(r => r.version), ['1.1.0', '1.0.99', '1.0.10']);
 
-  // 0.8.8 比较：同版本 v0.8.8 (title: 'v0.8.8 α') 判无更新；存在 v0.8.9 判有更新
   assert.equal(filterReleases([
     { tag_name: 'v0.8.8', name: 'v0.8.8 α', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.8.8', assets: [] }
   ], '0.8.8').length, 0);
@@ -1409,7 +1341,6 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
   assert.equal(valid089.length, 1);
   assert.equal(valid089[0].version, '0.8.9');
 
-  // 资产匹配测试（即使历史文件名带 2.7.x 也能基于 platform/arch 正确解析）
   const mockAssets = [
     { name: 'antigravity-context-viewer_2.7.2_windows_amd64.zip', browser_download_url: 'https://.../win.zip' },
     { name: 'antigravity-context-viewer_2.7.2_darwin_arm64.zip', browser_download_url: 'https://.../mac.zip' },
@@ -1435,10 +1366,9 @@ test('isValidExternalUrl: strictly allows only official repository paths and sub
   assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/issues'), true);
   assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.0'), true);
 
-  // 拒绝非官方仓库与恶意跳转
   assert.equal(isValidExternalUrl('https://github.com/other-user/antigravity-context-viewer'), false);
   assert.equal(isValidExternalUrl('https://malicious.com/github.com/elviscjn-cjn/antigravity-context-viewer'), false);
-  assert.equal(isValidExternalUrl('http://github.com/elviscjn-cjn/antigravity-context-viewer'), false); // 非 https
+  assert.equal(isValidExternalUrl('http://github.com/elviscjn-cjn/antigravity-context-viewer'), false);
   assert.equal(isValidExternalUrl('javascript:alert(1)'), false);
   assert.equal(isValidExternalUrl(''), false);
   assert.equal(isValidExternalUrl(null), false);
@@ -1461,7 +1391,6 @@ test('collectTokenHistoryAsync 连续两次非强制调用不会卡在旧 active
     fs.mkdirSync(path.join(tempCliDir, 'brain'), { recursive: true });
     fs.mkdirSync(path.join(tempCliDir, 'conversations'), { recursive: true });
 
-    // 写入第一个对话数据（5500 tokens）
     const event1 = {
       created_at: '2026-11-08T10:00:00Z',
       model: 'gemini-3.8-flash',
@@ -1469,12 +1398,10 @@ test('collectTokenHistoryAsync 连续两次非强制调用不会卡在旧 active
     };
     fs.writeFileSync(path.join(tempDir, 'brain', 'session_1', 'transcript.jsonl'), JSON.stringify(event1) + '\n', 'utf8');
 
-    // 1. 发起第一次调用（非强制，初始化全局缓存与 activeScanPromise）
     const res1 = await collectTokenHistoryAsync({ force: false });
     assert.ok(res1);
     assert.equal(res1.summary.grandTotalTokens, 5500);
 
-    // 2. 写入第二个对话数据（新增 2300 tokens）
     fs.mkdirSync(path.join(tempDir, 'brain', 'session_2'), { recursive: true });
     const event2 = {
       created_at: '2026-11-08T11:00:00Z',
@@ -1483,7 +1410,6 @@ test('collectTokenHistoryAsync 连续两次非强制调用不会卡在旧 active
     };
     fs.writeFileSync(path.join(tempDir, 'brain', 'session_2', 'transcript.jsonl'), JSON.stringify(event2) + '\n', 'utf8');
 
-    // recordModelCalls 入账成功并重置 cachedTokenHistoryAt = 0 使缓存失效
     const recRes = recordModelCalls([{
       callId: 'call_regress_deadlock_1',
       model: 'gemini-3.8-flash',
@@ -1495,14 +1421,10 @@ test('collectTokenHistoryAsync 连续两次非强制调用不会卡在旧 active
     assert.equal(recRes.ok, true);
     assert.equal(recRes.changed, true);
 
-    // 3. 发起第二次非强制调用（force: false）
-    // 旧代码由于 runner.finally 比较错误，activeScanPromise 永远不为空，后续所有 force: false 调用恒返回旧的首次结果 (5500)
-    // 修复后 activeScanPromise 在首次完成后已成功释放，缓存已失效，此处必须执行新扫描并返回 7800 tokens
     const res2 = await collectTokenHistoryAsync({ force: false });
     assert.ok(res2);
     assert.equal(res2.summary.grandTotalTokens, 7800);
 
-    // 4. 验证顶层 savedHeatView 与 autoCheckUpdate 的持久化与读取一致性
     const { savePluginSettings, getPluginSettings } = require('../lib/meter-collector');
     const saveUiRes = savePluginSettings({ savedHeatView: 'monthly', autoCheckUpdate: false }, { agDir: tempDir });
     assert.equal(saveUiRes.ok, true);
@@ -1513,7 +1435,6 @@ test('collectTokenHistoryAsync 连续两次非强制调用不会卡在旧 active
     assert.equal(loadedUi.uiPreferences.savedHeatView, 'monthly');
     assert.equal(loadedUi.uiPreferences.autoCheckUpdate, false);
 
-    // 5. 验证 getDailyModelCost 分项费用 (inputCost / cacheCost / outputCost) 正确返回非零数值
     const { getDailyModelCost, clearDailyCostCache } = require('../lib/meter-core');
     clearDailyCostCache();
     const dayCost = getDailyModelCost(
@@ -1562,7 +1483,6 @@ test('产品分组严守档位白名单、不破坏 Carbon/Argon 与代际，且
   assert.equal(detectModelVendor('Claude Sonnet 4.6', 'claude-sonnet-4-6'), 'Anthropic');
   assert.equal(detectModelVendor('GPT-5.4 Mini', 'gpt-5-4-mini'), 'OpenAI');
 
-  // 验证 normalizeModelId 计费归一化未被改动
   assert.equal(normalizeModelId('gemini-3.8-flash-high'), 'gemini-3.8-flash');
   assert.equal(normalizeModelId('gemini-4-argon-low'), 'gemini-4-argon');
   assert.equal(normalizeModelId('gemini-3.1-pro-high'), 'gemini-3.1-pro-preview');
@@ -1588,12 +1508,10 @@ test('formatTokensK 与速度统计纯函数：中位数、样本数、无效样
 
   const now = Date.parse('2026-11-13T12:00:00Z');
   const calls = [
-    // 模型 A: 2 条有效样本 + 1 条无效估算（排除）+ 1 条缺失 ttft（保持 null）
     { callId: 'a1', modelExactId: 'gemini-4-hydrogen-low', modelLabel: 'Gemini 4 Hydrogen (Low)', status: 'final', outputTokens: 100, durationSec: 2, tps: 50, timestamp: now - 1000 },
     { callId: 'a2', modelExactId: 'gemini-4-hydrogen-low', modelLabel: 'Gemini 4 Hydrogen (Low)', status: 'final', outputTokens: 200, durationSec: 2, tps: 100, ttftSec: 0.8, timestamp: now - 500 },
     { callId: 'a-est', modelExactId: 'gemini-4-hydrogen-low', modelLabel: 'Gemini 4 Hydrogen (Low)', status: 'final', isEstimated: true, outputTokens: 500, durationSec: 1, tps: 500, timestamp: now - 200 }
   ];
-  // 模型 B: 205 条样本（最旧 5 条 tps=10 应被 200 条上限裁掉，最近 200 条 tps=80）
   for (let i = 0; i < 205; i++) {
     const isOld = i < 5;
     calls.push({
@@ -1617,7 +1535,7 @@ test('formatTokensK 与速度统计纯函数：中位数、样本数、无效样
   assert.equal(rowA.count, 2);
   assert.equal(rowA.lowSample, true);
   assert.equal(rowA.medianTps, 75);
-  assert.equal(rowA.medianTtft, 0.8); // 缺失 ttft 的 a1 不补零，仅按有效 ttft 计算
+  assert.equal(rowA.medianTtft, 0.8);
   assert.equal(rowB.count, 200);
   assert.equal(rowB.lowSample, false);
   assert.equal(rowB.medianTps, 80);
@@ -1639,15 +1557,11 @@ test('groupModelProduct: Hydrogen 与 Hydrogen (XHigh) 归入同一模型产品�
   assert.notEqual(orch.productKey, argon.productKey);
 });
 
-// --- PR #9 计价与账本对齐测试 ---
 const { resolveModelQuota } = require('../lib/meter-core');
-// ============================================================================
-// Antigravity 2.31.2 回归测试：新模型计价/配额池、TTL 重扫解锁与账本-日志零双计对齐
-// ============================================================================
+
 test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Sonnet 5.5, quota pool, and GPT-OSS unpriced invariant', () => {
   const { resolveModelQuota, extractCallId } = require('../lib/meter-core');
 
-  // 1. Gemini 4 Carbon: 2026-11 ($2 / $10 / $0.10) vs 2026-12 ($4 / $20 / $0.20)，无 >200K 溢价
   const carbonNov = calculateRequestApiCost({
     model: 'Gemini 4 Carbon (High)',
     inputTokens: 250000,
@@ -1657,7 +1571,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   });
   assert.equal(carbonNov.isPriced, true);
   assert.equal(carbonNov.modelKey, 'gemini-4-carbon');
-  // (0.25 * 2.0 + 0.1 * 0.10 + 0.01 * 10.0) = 0.50 + 0.01 + 0.10 = 0.61
   assert.equal(carbonNov.costUSD, 0.61);
 
   const carbonDec = calculateRequestApiCost({
@@ -1671,7 +1584,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   assert.equal(carbonDec.modelKey, 'gemini-4-carbon');
   assert.equal(carbonDec.costUSD, 1.22);
 
-  // 2. Claude Opus 5.5 ($4 / $20 / $0.20) & Claude Sonnet 5.5 ($2 / $10 / $0.10)
   const opus = calculateRequestApiCost({
     model: 'Claude Opus 5.5 (Medium)',
     inputTokens: 300000,
@@ -1681,7 +1593,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   });
   assert.equal(opus.isPriced, true);
   assert.equal(opus.modelKey, 'claude-opus-5-5');
-  // (0.3 * 4.0 + 0.1 * 0.20 + 0.005 * 20.0) = 1.20 + 0.02 + 0.10 = 1.32
   assert.equal(opus.costUSD, 1.32);
 
   const sonnet = calculateRequestApiCost({
@@ -1695,7 +1606,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   assert.equal(sonnet.modelKey, 'claude-sonnet-5-5');
   assert.equal(sonnet.costUSD, 0.66);
 
-  // 3. GPT-OSS 120B 保持未计价（无单一官方费率，绝不编造 $0）
   const gptOss = calculateRequestApiCost({
     model: 'GPT-OSS 120B (Medium)',
     inputTokens: 10000,
@@ -1705,7 +1615,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   assert.equal(gptOss.isPriced, false);
   assert.equal(gptOss.modelKey, null);
 
-  // 4. Gemini 4 Carbon 配额池匹配（支持裸 responseModel 与具体档位 label）
   const configs = [
     { modelId: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)', quotaInfo: { remainingFraction: 0.894, resetTime: '2026-11-12T05:03:08Z' } }
   ];
@@ -1715,7 +1624,6 @@ test('2.31.2 model lineup: Gemini 4 Carbon (2026-11 vs 2026-12), Claude Opus/Son
   assert.equal(quota.poolName, 'Gemini 4 Carbon 配额池');
   assert.equal(quota.remainingFraction, 0.894);
 
-  // 5. parseGeneratorCall 持久化 stepIndex、totalTokens 并统一 extractCallId 优先级
   const parsed = parseGeneratorCall({
     stepIndices: [5, 6],
     callId: 'lower-priority-call-id',
@@ -1775,11 +1683,9 @@ test('collectTokenHistoryAsync default branch (!options.agDir) clears activeScan
     );
 
     const mockUserStatus = { userTier: { name: 'Pro' }, planStatus: { availablePromptCredits: 500 } };
-    // 先用 force: true 初始化全局默认分支基准缓存，随后走真实 !options.force && !options.agDir 路径
     const r1 = await collectTokenHistoryAsync({ force: true, userStatus: mockUserStatus });
     assert.equal(r1.summary.grandTotalTokens, 1700);
 
-    // 追加新一轮 PLANNER_RESPONSE 步骤
     fs.appendFileSync(
       transcriptPath,
       JSON.stringify({
@@ -1795,12 +1701,10 @@ test('collectTokenHistoryAsync default branch (!options.agDir) clears activeScan
       'utf8'
     );
 
-    // TTL 15s 内：force: false 返回内存缓存
     fakeNow += 5000;
     const rWithinTtl = await collectTokenHistoryAsync({ force: false, userStatus: mockUserStatus });
     assert.equal(rWithinTtl.summary.grandTotalTokens, 1700);
 
-    // 跨过 15s TTL（+16000ms）：force: false 必须释放已完成的 activeScanPromise 并重扫出最新 6100 tokens！
     fakeNow += 12000;
     const rAfterTtl = await collectTokenHistoryAsync({ force: false, userStatus: mockUserStatus });
     assert.equal(rAfterTtl.summary.grandTotalTokens, 6100);
@@ -1830,10 +1734,6 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
     const todayLocal = formatLocalDateKey(now);
     const cid = '929f8a67-2f81-47e0-bf59-2f7af9aefcaf';
 
-    // 构造真实 2.31.2 账本：
-    // 1) 100-token 未计价请求 (GPT-OSS 120B, legacy 无 stepIndex, callId=responseId) -> 仅计 100 unpriced (绝不翻倍为 200)
-    // 2) 100-token 未计价请求 (共享显式 callId) -> 仅计 100 unpriced (绝不翻倍为 200)
-    // 3) 1000-token 历史 Gemini 4 Carbon 请求 (磁盘旧状态 isPriced: false, 含 stepIndex: 6) -> 动态重算为已计价，且不额外计入 missingModel
     savePricingLedger({
       version: '1.0.0',
       updatedAt: todayIso,
@@ -1884,7 +1784,7 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
           cacheReadTokens: 300,
           outputTokens: 200,
           status: 'final',
-          isPriced: false, // 模拟旧版本落盘状态
+          isPriced: false,
           costUSD: 0,
           date: todayLocal,
           created_at: todayIso
@@ -1892,22 +1792,16 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
       }
     }, tempAgDir);
 
-    // 写入对应真实无 model、无 responseId 的桌面端 transcript.jsonl + 1 条未入账的 50-token 历史步骤
     const deskLogDir = path.join(tempAgDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(deskLogDir, { recursive: true });
     const deskLines = [
-      // 匹配 resp_legacy_unpriced_1 (Pass 2: 用量指纹 60/20/20 = 100 tok)
       { step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: todayIso, input_tokens: 60, cache_read_tokens: 20, output_tokens: 20 },
-      // 匹配 shared_unpriced_call_2 (Pass 1: callId / stepIndex 4 = 100 tok)
       { step_index: 4, callId: 'shared_unpriced_call_2', source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: todayIso, input_tokens: 70, cache_read_tokens: 10, output_tokens: 20 },
-      // 匹配 resp_carbon_retro_3 (Pass 1: stepIndex 6 = 1000 tok)
       { step_index: 6, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: todayIso, input_tokens: 500, cache_read_tokens: 300, output_tokens: 200 },
-      // 未被账本覆盖的桌面端步骤 (50 tok -> missingModel)
       { step_index: 8, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: todayIso, input_tokens: 30, cache_read_tokens: 10, output_tokens: 10 }
     ];
     fs.writeFileSync(path.join(deskLogDir, 'transcript.jsonl'), deskLines.map(x => JSON.stringify(x)).join('\n') + '\n', 'utf8');
 
-    // 写入 1 条未被账本覆盖的 CLI 步骤 (80 tok -> missingModel)
     const cliLogDir = path.join(tempCliDir, 'brain', 'bbbbbbbb-2222-3333-4444-cccccccccccc', '.system_generated', 'logs');
     fs.mkdirSync(cliLogDir, { recursive: true });
     fs.writeFileSync(
@@ -1923,7 +1817,6 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
       userStatus: { userTier: { name: 'Pro' }, planStatus: { availablePromptCredits: 500 } }
     });
 
-    // 桌面端：1 条已计价 (1000 tok)，3 条未计价 = 2 条账本 GPT-OSS (100+100=200 tok, unsupportedModel: 2) + 1 条未匹配步骤 (50 tok, missingModel: 1) => 250 tok (绝非 450/1450!)
     const desk = data.costEstimateBySource.desktop;
     assert.equal(desk.pricedRequestsCount, 1);
     assert.equal(desk.pricedTokens, 1000);
@@ -1932,14 +1825,12 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
     assert.equal(desk.unpricedReasons.unsupportedModel, 2);
     assert.equal(desk.unpricedReasons.missingModel, 1);
 
-    // CLI 端：0 条已计价，1 条未计价 (80 tok, missingModel: 1)
     const cli = data.costEstimateBySource.cli;
     assert.equal(cli.pricedRequestsCount, 0);
     assert.equal(cli.unpricedRequestsCount, 1);
     assert.equal(cli.unpricedTokens, 80);
     assert.equal(cli.unpricedReasons.missingModel, 1);
 
-    // 全量 (All) 与 本期自然月 (CurrentMonth) 完全一致且零双计：已计价 1000 tok，未计价 250 + 80 = 330 tok
     for (const summary of [data.costEstimate, data.costEstimateCurrentMonth]) {
       assert.equal(summary.pricedRequestsCount, 1);
       assert.equal(summary.pricedTokens, 1000);
@@ -1949,7 +1840,6 @@ test('ledger & transcript alignment: zero double-counting of unpriced/priced cal
       assert.equal(summary.unpricedReasons.missingModel, 2);
     }
 
-    // 混合模式残差同样精确等于 330 未计价 tokens
     assert.equal(data.referenceCost.hybrid.hybrid.unpricedResidualTokens, 330);
     assert.equal(data.referenceCost.currentMonthHybrid.hybrid.unpricedResidualTokens, 330);
   } finally {
@@ -1969,7 +1859,6 @@ test('RPC responseId + model-bearing transcript cascadeId#stepIndex never double
   const todayLocal = formatLocalDateKey(now);
   const mockUserStatus = { userTier: { name: 'Pro' }, planStatus: { availablePromptCredits: 500 } };
 
-  // 场景 A: [RPC -> Scan] 顺序（账本已有 responseId 100 tok，随后扫描带 model 且无 responseId 的 transcript cascadeId#stepIndex）
   const agDirA = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-rpc-then-scan-'));
   const cliDirA = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-rpc-then-scan-cli-'));
   try {
@@ -2017,7 +1906,6 @@ test('RPC responseId + model-bearing transcript cascadeId#stepIndex never double
     fs.rmSync(cliDirA, { recursive: true, force: true });
   }
 
-  // 场景 B: [Scan -> RPC] 顺序（扫描先写入 cascadeId#stepIndex 100 tok，随后 RPC 写入真实 responseId 100 tok）
   const agDirB = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-scan-then-rpc-'));
   const cliDirB = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-scan-then-rpc-cli-'));
   try {
@@ -2056,7 +1944,6 @@ test('RPC responseId + model-bearing transcript cascadeId#stepIndex never double
     }, cidB, 'desktop');
     recordModelCalls([rpcCallLater], { agDir: agDirB });
 
-    // 合成键已原地迁移为真实 responseId，且再次传入合成键绝不重复新增
     assert.deepEqual(Object.keys(loadPricingLedger(agDirB).calls || {}), ['resp_rpc_after_scan_100']);
     recordModelCalls([{
       callId: `${cidB}#3`,
@@ -2102,7 +1989,6 @@ test('v2 archive-only usage (200 archived tokens + 100 priced ledger tokens) rep
     const todayIso = now.toISOString();
     const todayLocal = formatLocalDateKey(now);
 
-    // 仅存在 v2 归档（200 tokens, 2 steps），无任何实时 transcript.jsonl
     fs.writeFileSync(path.join(tempAgDir, 'token_usage_archive_v2.json'), JSON.stringify({
       version: '2.0.0',
       firstUseDate: todayLocal,
@@ -2116,7 +2002,6 @@ test('v2 archive-only usage (200 archived tokens + 100 priced ledger tokens) rep
       }
     }, null, 2), 'utf8');
 
-    // 账本中仅有 1 条 100-token 已计价记录
     savePricingLedger({
       version: '1.0.0',
       updatedAt: todayIso,
@@ -2166,7 +2051,6 @@ test('v2 archive-only usage (200 archived tokens + 100 priced ledger tokens) rep
     assert.equal(data.referenceCost.hybrid.hybrid.unpricedResidualTokens, 100);
     assert.equal(data.referenceCost.currentMonthHybrid.hybrid.unpricedResidualTokens, 100);
 
-    // 直接校验 summarizeApiCost 防卫：即便 unpricedRequestsCount === 0，只要 unpricedTokens > 0 也绝不能返回 100%
     const directGuard = summarizeApiCost(
       [{ model: 'Gemini 4 Carbon (High)', inputTokens: 60, cacheTokens: 20, outputTokens: 20, date: '2026-11-12' }],
       0,
@@ -2185,7 +2069,6 @@ test('v2 archive-only usage (200 archived tokens + 100 priced ledger tokens) rep
 test('Claude 5 vs Claude 5.5 strict alias matching: claude-opus-5 and claude-sonnet-5 stay unpriced while 5.5 is priced', () => {
   const { normalizeModelId } = require('../lib/meter-core');
 
-  // 非 5.5 的 Claude 5 系列变体必须保持 null（未计价），绝不误归入 5.5 费率
   for (const unpricedRaw of [
     'claude-opus-5',
     'claude-opus-5-20260514',
@@ -2202,7 +2085,6 @@ test('Claude 5 vs Claude 5.5 strict alias matching: claude-opus-5 and claude-son
     assert.equal(calc.isPriced, false, `expected ${unpricedRaw} to stay unpriced`);
   }
 
-  // 明确的 5.5 / 5-5 变体正常识别计价
   for (const [raw55, expectedKey] of [
     ['claude-opus-5-5', 'claude-opus-5-5'],
     ['Claude Opus 5.5 (Thinking)', 'claude-opus-5-5'],
@@ -2230,7 +2112,6 @@ test('two distinct real responseId calls in the same step (100 + 120 = 220 token
 
   try {
     const cid = '33333333-4444-5555-6666-777777777777';
-    // 先模拟扫描产生合成键 cid#3 (100 tok)，再写入同步骤两条独立真实 responseId (100 + 120 = 220 tok)
     const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(
@@ -2281,7 +2162,6 @@ test('two distinct real responseId calls in the same step (100 + 120 = 220 token
       }
     }, cid, 'desktop');
 
-    // 先插入一条合成兜底键，验证第一条真实 ID 升级合成键后，第二条同步骤真实 ID 绝不吞并第一条真实 ID
     recordModelCalls([{
       ...callA,
       callId: `${cid}#3`
@@ -2322,7 +2202,6 @@ test('pre-seeded duplicate (responseId, cascadeId#stepIndex) reconciles to 100 p
       const cid = '88888888-9999-aaaa-bbbb-cccccccccccc';
       const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
 
-      // 预置旧版遗留双键：真实 responseId (含或不含 stepIndex) + 合成键 cid#4 (均为 100 tokens)
       const realEntry = {
         callId: 'resp_preseeded_100',
         source: 'desktop',
@@ -2373,7 +2252,6 @@ test('pre-seeded duplicate (responseId, cascadeId#stepIndex) reconciles to 100 p
         'utf8'
       );
 
-      // 1) 纯读取路径不改写磁盘，但内存态立即消解为单条 100 tokens（绝不翻倍为 200）
       const memBeforeWrite = loadPricingLedger(agDir);
       assert.deepEqual(Object.keys(memBeforeWrite.calls), ['resp_preseeded_100']);
       assert.equal(memBeforeWrite.calls.resp_preseeded_100.stepIndex, 4);
@@ -2386,7 +2264,6 @@ test('pre-seeded duplicate (responseId, cascadeId#stepIndex) reconciles to 100 p
       assert.equal(scanRes.costEstimate.unpricedRequestsCount, 0);
       assert.equal(scanRes.costEstimate.unpricedTokens, 0);
 
-      // 2) 再次以真实 responseId 调用 recordModelCalls 时，磁盘上的遗留合成键被彻底清除并持久化
       const recRes = recordModelCalls([realEntry], { agDir });
       assert.equal(recRes.ok, true);
       const rawDiskAfterWrite = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
@@ -2416,7 +2293,6 @@ test('matched transcript with richer model and 120 tokens enriches model-less 10
   try {
     const cid = 'dddddddd-eeee-4444-8888-ffffffffffff';
 
-    // 账本已有 { callId: "x", model: "", 100 tokens }（未计价）
     savePricingLedger({
       version: '1.0.0',
       updatedAt: todayIso,
@@ -2441,7 +2317,6 @@ test('matched transcript with richer model and 120 tokens enriches model-less 10
       }
     }, agDir);
 
-    // transcript 含同一 callId: "x"、完整 model: "Gemini 4 Carbon" 与更新的 120 tokens
     const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(
@@ -2475,7 +2350,6 @@ test('matched transcript with richer model and 120 tokens enriches model-less 10
     assert.equal(res.costEstimateCurrentMonth.pricedRequestsCount, 1);
     assert.equal(res.costEstimateCurrentMonth.pricedTokens, 120);
 
-    // 反向防回退校验：若账本已有 120 tokens (缺 model) 而后到记录含 model 但仅 100 tokens，必须补齐 model 且保留 120 tokens
     recordModelCalls([{
       callId: 'y',
       source: 'desktop',
@@ -2560,7 +2434,6 @@ test('order-independent synthetic-key migration & insufficient-evidence preserva
     );
   };
 
-  // 1) & 2) 单批次两种排列顺序：[real_100, real_120] 与 [real_120, real_100] 均精确得到 220 tokens (绝非 240)
   for (const batchOrder of [[real100, real120], [real120, real100]]) {
     const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-batch-'));
     const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-cli-'));
@@ -2584,7 +2457,6 @@ test('order-independent synthetic-key migration & insufficient-evidence preserva
     }
   }
 
-  // 3) 分批先后到达：先有 120-tok 合成记录 -> 先仅到达 real_100 (中间态保留 resp_100 + conv1#5 = 220 tok) -> 重扫仍为 220 tok -> 后到达 real_120 (消解为 resp_100 + resp_120 = 220 tok)
   const agSeq = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-seq-'));
   const cliSeq = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-seq-cli-'));
   try {
@@ -2593,7 +2465,6 @@ test('order-independent synthetic-key migration & insufficient-evidence preserva
     assert.deepEqual(Object.keys(loadPricingLedger(agSeq).calls || {}), [`${cid}#5`]);
     assert.equal(scanInitial.costEstimate.pricedTokens, 120);
 
-    // real_100 先到达：由于两者均为已完结且含模型、用量 100 !== 120，证据不足绝不误合并，保持 100 + 120 = 220
     recordModelCalls([real100], { agDir: agSeq });
     const midCalls = loadPricingLedger(agSeq).calls || {};
     assert.deepEqual(Object.keys(midCalls).sort(), [`${cid}#5`, 'resp_100']);
@@ -2605,7 +2476,6 @@ test('order-independent synthetic-key migration & insufficient-evidence preserva
     assert.equal(scanMid.costEstimate.pricedTokens, 220);
     assert.equal(scanMid.costEstimate.unpricedTokens, 0);
 
-    // real_120 随后到达：精确匹配 120-tok 合成键并完成迁移，最终仅保留 resp_100 + resp_120 = 220
     recordModelCalls([real120], { agDir: agSeq });
     const finalCalls = loadPricingLedger(agSeq).calls || {};
     assert.deepEqual(Object.keys(finalCalls).sort(), ['resp_100', 'resp_120']);
@@ -2620,7 +2490,6 @@ test('order-independent synthetic-key migration & insufficient-evidence preserva
     fs.rmSync(cliSeq, { recursive: true, force: true });
   }
 
-  // 4) 证据不足保护：合成键 120 tok，RPC 返回 [real_80, real_100]（均不等于 120）-> 三条记录全部保留 (80 + 100 + 120 = 300 tokens)
   const agInsuf = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-insuf-'));
   const cliInsuf = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-order-indep-insuf-cli-'));
   try {
@@ -2672,10 +2541,8 @@ test('production model-less transcript.jsonl with 120 tokens never overwrites co
       }
     }, cid, 'desktop');
 
-    // 1) RPC 先写入已完成的 resp_100 (100 tokens, step 5)
     recordModelCalls([resp100], { agDir });
 
-    // 2) 生产格式无 model 的 transcript.jsonl 在 step_index: 5 处有一条已完成 120-token 记录
     const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(
@@ -2702,7 +2569,6 @@ test('production model-less transcript.jsonl with 120 tokens never overwrites co
     assert.equal(scanBefore120.costEstimate.unpricedRequestsCount, 1);
     assert.equal(scanBefore120.costEstimate.unpricedTokens, 120);
 
-    // 3) 随后同步骤第二条 RPC 调用 resp_120 (120 tokens, step 5) 到达并重扫 -> 精确得到 220 已计价 tokens (绝非 240)
     recordModelCalls([resp120], { agDir });
     const scanAfter120 = await collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, userStatus: mockUserStatus });
     const finalCalls = loadPricingLedger(agDir).calls || {};
@@ -2733,7 +2599,6 @@ test('completed zero-output (outputTokens=0, isEstimated=true) RPC call is never
   try {
     const cid = 'abababab-1234-4444-8888-cdcdcdcdcdcd';
 
-    // 1) parseGeneratorCall 对 outputTokens: 0 的已完成调用设置 status: 'final', isEstimated: true
     const callZeroOut = parseGeneratorCall({
       created_at: nowIso,
       status: 'final',
@@ -2750,7 +2615,6 @@ test('completed zero-output (outputTokens=0, isEstimated=true) RPC call is never
 
     recordModelCalls([callZeroOut], { agDir });
 
-    // 2) 扫描同步骤 120-token 无模型 transcript.jsonl -> resp_zero_out 保持 100 tokens（100 已计价 + 120 未计价 = 220）
     const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logDir, { recursive: true });
     fs.writeFileSync(
@@ -2777,7 +2641,6 @@ test('completed zero-output (outputTokens=0, isEstimated=true) RPC call is never
     assert.equal(scanMid.costEstimate.unpricedRequestsCount, 1);
     assert.equal(scanMid.costEstimate.unpricedTokens, 120);
 
-    // 3) 随后同步骤第二条 RPC 调用 resp_120 (90 + 30 = 120 tokens) 到达并重扫 -> 2 条已计价记录共 220 tokens (绝非 240)
     const call120 = parseGeneratorCall({
       created_at: nowIso,
       status: 'final',
@@ -2800,7 +2663,6 @@ test('completed zero-output (outputTokens=0, isEstimated=true) RPC call is never
     assert.equal(scanAfter120.costEstimate.unpricedRequestsCount, 0);
     assert.equal(scanAfter120.costEstimate.unpricedTokens, 0);
 
-    // 4) 同一显式 callId ('resp_zero_out') 后续校准用量 (100 + 25 = 125 tokens) 依然正常原地修订为 125 tokens
     const callZeroOutRevised = parseGeneratorCall({
       created_at: nowIso,
       status: 'final',
@@ -2834,11 +2696,10 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
   const prevWindow = globalThis.window;
 
   try {
-    // (1) 跨调价日向前回拨：在 2026-12-02 打开 2026-11-25 的历史会话，RPC 无时间先打上临时 12-02 ($1.22)，扫描对齐 transcript 后必须将 11-25 与 $0.61 一并落盘
     const cidRate = '12121212-2525-4444-8888-aaaaaaaaaaaa';
     const prevDateNow = Date.now;
     globalThis.window = {};
-    Date.now = () => new Date(2026, 11, 2, 14, 0, 0).getTime(); // 本地 2026-12-02 14:00:00
+    Date.now = () => new Date(2026, 11, 2, 14, 0, 0).getTime();
     let rpcProvisionalDec;
     try {
       rpcProvisionalDec = parseGeneratorCall({
@@ -2881,7 +2742,6 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
       'utf8'
     );
 
-    // (2) 同费率跨月修正：2026-10-28 的 Claude Opus 5.5 会话在 2026-11-12 打开，费率相同 ($1.32) 但日期跨月，对齐后磁盘日期必须修正为 2026-10-28
     const cidMonth = '10101010-2828-4444-8888-bbbbbbbbbbbb';
     const rpcProvisionalNov = parseGeneratorCall({
       date: '2026-11-12',
@@ -2913,9 +2773,8 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
       'utf8'
     );
 
-    // (3) 向后跨日修正：临时或 UTC 切片日期为 2026-11-30 ($0.61)，真实本地时间为 2026-12-01 01:30 ($1.22)，必须向后跨日修正日期与费用并落盘
     const cidForward = '11301201-0130-4444-8888-cccccccccccc';
-    const localDec1Early = new Date(2026, 11, 1, 1, 30, 0); // 本地时间 2026-12-01 01:30:00（在 UTC+8 下 ISO 为 2026-11-30T17:30:00.000Z）
+    const localDec1Early = new Date(2026, 11, 1, 1, 30, 0);
     const dec1Iso = localDec1Early.toISOString();
     assert.equal(formatLocalDateKey(localDec1Early), '2026-12-01');
 
@@ -2961,11 +2820,9 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
     );
 
     const scanRes = await collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, userStatus: mockUserStatus });
-    // 合计已计价：0.61 (11-25) + 1.32 (10-28) + 1.22 (12-01) = 3.15
     assert.equal(scanRes.costEstimate.pricedCostUSD, 3.15);
     assert.equal(scanRes.costEstimate.unpricedTokens, 0);
 
-    // 核验磁盘持久化账本：三类日期与重算费用必须全部落盘，且解除 provisional 标记
     const diskLedger = JSON.parse(fs.readFileSync(path.join(agDir, 'pricing_ledger_v1.json'), 'utf8'));
     assert.equal(diskLedger.calls.resp_nov25_opened_dec2.date, '2026-11-25');
     assert.equal(diskLedger.calls.resp_nov25_opened_dec2.costUSD, 0.61);
@@ -2979,7 +2836,6 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
     assert.equal(diskLedger.calls.resp_forward_nov30_to_dec1.costUSD, 1.22);
     assert.equal(diskLedger.calls.resp_forward_nov30_to_dec1.dateIsProvisional, false);
 
-    // 后续前端再次发送带临时日期 (2026-12-02, $1.22) 的同 callId 记录，绝不能回退覆盖已校准的真实历史日期与费用
     const stalePollRes = recordModelCalls([rpcProvisionalDec], { agDir });
     assert.equal(stalePollRes.ok, true);
     assert.equal(stalePollRes.changed, false);
@@ -2987,7 +2843,6 @@ test('[P2] time-source provenance calibrates provisional RPC dates & costs on di
     assert.equal(afterStaleDisk.calls.resp_nov25_opened_dec2.date, '2026-11-25');
     assert.equal(afterStaleDisk.calls.resp_nov25_opened_dec2.costUSD, 0.61);
 
-    // 清理 10-28 的 transcript.jsonl（仅剩 v2 归档 + 账本）后重扫：2026-10-28 的 v2 归档被精确抵扣，零未计价残差泄漏
     fs.rmSync(path.join(agDir, 'brain', cidMonth), { recursive: true, force: true });
     const scanAfterCleanup = await collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, userStatus: mockUserStatus });
     assert.equal(scanAfterCleanup.costEstimate.pricedCostUSD, 3.15);
@@ -3014,7 +2869,6 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
   try {
     const cid = '55555555-6666-4444-8888-999999999999';
 
-    // 1) 跨键占位符消重：合成键 <cid>#2 含 MODEL_PLACEHOLDER_M437 (100 tok) 与真实 ID resp_carbon_2 (100 tok) 自动归并为单键；但不同用量 (100 vs 140) 的已完成真实记录仍保持跨键隔离守卫
     const synPlaceholder = {
       callId: `${cid}#2`,
       source: 'desktop',
@@ -3048,7 +2902,6 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
     assert.equal(afterCrossMerge.resp_carbon_2.model, 'Gemini 4 Carbon (Medium)');
     assert.equal(afterCrossMerge.resp_carbon_2.isPriced, true);
 
-    // 验证跨键严格用量守卫未松动：已完成非零真实记录 (100 tok) 遇到 140-tok 占位符合成键时绝不跨键篡改用量，双键独立保留
     const synDiffUsage = {
       ...synPlaceholder,
       callId: `${cid}#2`,
@@ -3063,7 +2916,6 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
     assert.equal(guardedCalls.resp_carbon_2.totalTokens, 100);
     assert.equal(guardedCalls[`${cid}#2`].totalTokens, 140);
 
-    // 2) 同 callId 补上无公开费率真实模型 (MODEL_PLACEHOLDER_M999 -> GPT-OSS 120B (Medium))：recordModelCalls 与 collectTokenHistoryAsync 均须更新落盘且防逆向回退
     const phGpt = parseGeneratorCall({
       date: '2026-11-12',
       stepIndices: [6],
@@ -3091,12 +2943,10 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
     assert.equal(diskAfterRpcGpt.calls.resp_gptoss_rpc.model, 'GPT-OSS 120B (Medium)');
     assert.equal(diskAfterRpcGpt.calls.resp_gptoss_rpc.isPriced, false);
 
-    // 逆向迟到占位符不得把 GPT-OSS 120B 覆盖回 MODEL_PLACEHOLDER_M999
     const rollbackRes = recordModelCalls([phGpt], { agDir });
     assert.equal(rollbackRes.changed, false);
     assert.equal(loadPricingLedger(agDir).calls.resp_gptoss_rpc.model, 'GPT-OSS 120B (Medium)');
 
-    // 验证扫描路径 applyTranscriptMatch (modelEnriched) 对同一 callId 同样完成 MODEL_PLACEHOLDER -> GPT-OSS 120B 落盘
     const phScanSeed = {
       ...phGpt,
       callId: 'resp_gptoss_scan',
@@ -3122,7 +2972,6 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
     const diskAfterScanGpt = JSON.parse(fs.readFileSync(path.join(agDir, 'pricing_ledger_v1.json'), 'utf8'));
     assert.equal(diskAfterScanGpt.calls.resp_gptoss_scan.model, 'GPT-OSS 120B (Medium)');
 
-    // 3) P3 resolveModelQuota 双路径核验：modelOrAlias.model 精确匹配 + label 模型家族匹配 + Argon 5h 池命名
     const liveClientConfigs = [
       {
         label: 'Gemini 4 Carbon (Medium)',
@@ -3151,7 +3000,6 @@ test('[P2 & P3] MODEL_PLACEHOLDER_* cross-key dedup, same-callId GPT-OSS 120B en
     assert.ok(familyArgonQuota);
     assert.equal(familyArgonQuota.poolName, 'Gemini 4 Argon 配额池（周限额）');
 
-    // 4) P3 通用短标签（如 label: "High" / "Medium"）不得遮住可识别的 modelId 或 modelOrAlias.model
     const genericLabelConfigs = [
       {
         label: 'High',
@@ -3193,7 +3041,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
   const { resolveModelQuota } = require('../lib/meter-core');
   const { loadPricingLedger } = require('../lib/meter-collector');
 
-  // 1) resolveModelQuota：当 modelId 非空（如占位符）且同池前序项存在时，仍必须优先精确命中 modelOrAlias.model
   const aliasShadowConfigs = [
     {
       modelId: 'MODEL_PLACEHOLDER_M401',
@@ -3213,7 +3060,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
   assert.equal(exactAliasQuota.remainingFraction, 0.1, '必须精确命中第二项 modelOrAlias.model 而非退回池级首项');
   assert.equal(exactAliasQuota.label, 'Claude Opus 5.5 (Thinking)');
 
-  // 2) normalizeModelId：拒绝 5.5.1 / 5-5-1 等独立补丁子版本，同时兼容 8 位日期后缀与 Thinking/High 标签
   assert.equal(normalizeModelId('claude-opus-5.5.1'), null);
   assert.equal(normalizeModelId('claude-opus-5-5-1'), null);
   assert.equal(normalizeModelId('claude-sonnet-5.5.2'), null);
@@ -3222,7 +3068,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
   assert.equal(normalizeModelId('claude-sonnet-5-5-20261101'), 'claude-sonnet-5-5');
   assert.equal(normalizeModelId('Claude Opus 5.5 (Thinking)'), 'claude-opus-5-5');
 
-  // 3) recordModelCalls 同等级权威时间双向修订（基于显式修订依据）、同用量迟到旧快照防回滚、无版本冲突稳定策略与 (tot↑, out↓) 交叉快照一致性
   const revDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-same-rank-date-rev-'));
   try {
     const cid = 'cccccccc-1111-4444-8888-222222222222';
@@ -3244,7 +3089,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.date, '2026-11-12');
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 0.61);
 
-    // 3a) 正向修正：2026-11-12 -> 2026-12-01（携带显式 sourceRevision: 2，即使未同步重算 date 字段也必须生效）
     const rForward = recordModelCalls([{
       ...parseGeneratorCall({ ...baseRow, sourceRevision: 2 }, cid, 'desktop'),
       date: '2026-11-12',
@@ -3256,7 +3100,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 1.22);
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.sourceRevision, 2);
 
-    // 3b) 同用量迟到的初始无版本快照与 sourceRevision: 1 旧快照（及重复重放）严禁把已修正的 12-01 ($1.22) 回滚回 11-12 ($0.61)
     const lateInitialRes1 = recordModelCalls([initialUnversioned], { agDir: revDir });
     assert.equal(lateInitialRes1.ok, true);
     assert.equal(lateInitialRes1.changed, false, '同用量迟到的无版本初始快照不得回滚已修正日期');
@@ -3271,7 +3114,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.date, '2026-12-01');
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 1.22);
 
-    // 3c) 逆向修正：2026-12-01 -> 2026-11-20（更高 sourceRevision: 3 / updated_at 支持双向日期校准，不以 created_at 本身判先后）
     const rBackward = recordModelCalls([parseGeneratorCall({
       ...baseRow,
       sourceRevision: 3,
@@ -3282,7 +3124,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.date, '2026-11-20');
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 0.61);
 
-    // 迟到的 rev=2 (12-01) 与重复包不得将 11-20 ($0.61) 反弹回 12-01 ($1.22)
     const lateRev2A = recordModelCalls([parseGeneratorCall({
       ...baseRow,
       sourceRevision: 2,
@@ -3298,7 +3139,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.date, '2026-11-20');
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 0.61);
 
-    // 3d) 乱序迟到的残缺低用量快照即使带新日期亦不得篡改已确认的权威日期
     const rStaleRollback = recordModelCalls([parseGeneratorCall({
       ...baseRow,
       created_at: '2026-12-05T10:00:00Z',
@@ -3311,7 +3151,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.date, '2026-11-20');
     assert.equal(loadPricingLedger(revDir).calls.resp_same_rank_rev.costUSD, 0.61);
 
-    // 3e) 无修订依据且同用量的冲突策略：保留首个已入账权威日期，交替输入两版无版本数据零震荡
     const unvNov = parseGeneratorCall({
       ...baseRow,
       created_at: '2026-11-12T10:00:00Z',
@@ -3335,7 +3174,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(loadPricingLedger(revDir).calls.resp_unversioned_tie.date, '2026-11-12');
     assert.equal(loadPricingLedger(revDir).calls.resp_unversioned_tie.costUSD, 0.61);
 
-    // 3f) “总量增加、输出量下降”交叉变化用例：input=100k,output=20k,tot=120k,11-12 ($0.40) -> input=130k,output=10k,tot=140k,12-01 ($0.72)
     const crossInitial = parseGeneratorCall({
       stepIndices: [5],
       status: 'final',
@@ -3370,7 +3208,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     assert.equal(crossSaved.date, '2026-12-01');
     assert.equal(crossSaved.costUSD, 0.72);
 
-    // 迟到的原快照 (tot=120k, out=20k) 属于总量倒退，必须被拒绝
     const crossReverseRes = recordModelCalls([crossInitial], { agDir: revDir });
     assert.equal(crossReverseRes.changed, false);
     assert.equal(loadPricingLedger(revDir).calls.resp_tot_up_out_down.totalTokens, 140000);
@@ -3380,7 +3217,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
     fs.rmSync(revDir, { recursive: true, force: true });
   }
 
-  // 4) Pass 2 历史无 stepIndex 用量指纹对齐：双边唯一性门禁与遍历顺序无关性验证
   const runPass2OrderCase = async (reverseInsertionOrder) => {
     const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pass2-uniq-'));
     const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pass2-uniq-cli-'));
@@ -3414,7 +3250,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
       const ordered = reverseInsertionOrder ? [entryDec, entryNov] : [entryNov, entryDec];
       recordModelCalls(ordered, { agDir });
 
-      // 日志中仅有 1 条同会话同用量 (250k/100k/10k) 的未匹配合成记录（日期 2026-12-01）：因账本侧存在 2 条候选，必须保持双边不匹配
       const logDir = path.join(agDir, 'brain', cid, '.system_generated', 'logs');
       fs.mkdirSync(logDir, { recursive: true });
       fs.writeFileSync(
@@ -3453,7 +3288,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
   assert.equal(costOrderA, costOrderB, 'Pass 2 歧义场景下的计费总额必须与账本键遍历顺序严格无关');
   assert.equal(costOrderA, 1.83);
 
-  // 4b) 对称歧义（1 条无 stepIndex 账本记录 vs 2 条同用量未匹配日志）不得匹配；不同模型同用量互不干扰可各自唯一匹配
   {
     const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pass2-sym-'));
     const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pass2-sym-cli-'));
@@ -3494,7 +3328,6 @@ test('Codex 审阅回归：resolveModelQuota 非空占位 modelId 不遮蔽 mode
       assert.equal(loadPricingLedger(agDir).calls.resp_one_ledger.stepIndex, null, '1 对 2 日志歧义时不得任选一条绑定');
       assert.equal(loadPricingLedger(agDir).calls.resp_one_ledger.date, '2026-11-28');
 
-      // 不同家族模型即使同会话同用量，在兼容二分图上各自度数为 1，应各自精确完成 1-to-1 对齐
       const cidDiffModel = 'ffffffff-4444-4444-8888-555555555555';
       recordModelCalls([
         {
@@ -3586,7 +3419,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
     }
   ];
 
-  // 1) 线上 4 档 Hydrogen 模型 ID 与展示名（含新增 XHigh 思考档）识别及配额池家族回退归类
   const hydrogenVariants = [
     'gemini-4-hydrogen',
     'gemini-4-hydrogen-low',
@@ -3607,7 +3439,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
     assert.equal(q.remainingFraction, 0.86);
   }
 
-  // 2) Orchestrator 原始 ID 与边界：2.32.1 客户端已将裸 gemini-pro-orchestrator 归入 Argon，-carbon 归入 Carbon，未知后缀保持未计价
   assert.equal(normalizeModelId('gemini-pro-orchestrator'), 'gemini-4-argon');
   assert.equal(resolveModelQuota('gemini-pro-orchestrator', multiPoolConfigs).poolKey, 'gemini-4-argon');
   assert.equal(normalizeModelId('Orchestrator (Carbon)'), 'gemini-4-carbon');
@@ -3618,8 +3449,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
   assert.equal(normalizeModelId('gemini-pro-orchestrator-xenon'), null, '未知 Orchestrator 变体不得误套 Argon/Carbon 费率');
   assert.equal(resolveModelQuota('gemini-pro-orchestrator-xenon', multiPoolConfigs), null);
 
-  // 3) 1M 窗口统一单档费率（$1.50 / $7.50 / $0.075 per 1M）：超 200K 上下文及跨年均无阶梯跳涨
-  //    400k input ($0.60) + 200k cache ($0.015) + 20k output ($0.15) = $0.765
   const costNov = calculateRequestApiCost({
     modelDisplayName: 'Gemini 4 Hydrogen (XHigh)',
     inputTokens: 400000,
@@ -3651,7 +3480,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
   assert.equal(refHydrogen.modelDisplayName, 'Gemini 4 Hydrogen');
   assert.equal(refHydrogen.totalCostUSD, 0.765);
 
-  // 4) resolveModelQuota：非空占位 modelId 下优先精确命中对应档位的 modelOrAlias.model
   const hydrogenTierConfigs = [
     {
       modelId: 'MODEL_PLACEHOLDER_M501',
@@ -3673,7 +3501,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
   assert.equal(exactLowQuota.label, 'Gemini 4 Hydrogen (Low)');
   assert.equal(exactLowQuota.remainingFraction, 0.42);
 
-  // 5) 历史账本兼容重算：旧版未收录时落盘的 isPriced=false Hydrogen 记录升级后自动识别重算
   const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-hydrogen-upgrade-'));
   const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-hydrogen-upgrade-cli-'));
   try {
@@ -3714,7 +3541,6 @@ test('Gemini 4 Hydrogen 四档模型识别、1M 统一单档计价、配额池�
     assert.equal(hist.costEstimate.pricedCostUSD, 0.765);
     assert.equal(hist.costEstimate.unpricedTokens, 0);
 
-    // 新入账的 Hydrogen 调用直接落盘 modelKey='gemini-4-hydrogen' 与准确费用
     const recRes = recordModelCalls([parseGeneratorCall({
       stepIndices: [2],
       status: 'final',
@@ -3804,7 +3630,7 @@ test('Model usage breakdown: unifies desktop & CLI model variants and summarizes
     modelMetaByKey: meta
   });
   assert.equal(winNoCacheVar.days.length, 30);
-  assert.equal(winNoCacheVar.windowTotalTokens, 500); // (100+100) + (50+50) + (100+100)
+  assert.equal(winNoCacheVar.windowTotalTokens, 500);
   assert.equal(winNoCacheVar.legend.length, 3);
   assert.equal(winNoCacheVar.legend[0].label, 'Gemini 4 Hydrogen (Medium)');
   assert.equal(winNoCacheVar.legend[0].pctLabel, '40%');
@@ -3842,7 +3668,6 @@ test('Model usage chart palette: native theme colors, custom accent, effort grad
   assert.ok(hexLuminance(cMedium) > hexLuminance(cHigh));
   assert.ok(hexLuminance(cHigh) > hexLuminance(cXHigh));
 
-  // 当主模型使用与 gpt-oss 默认色冲突的自定义 accentColor 时，次模型应自动避让不撞色
   const sampleMap = {
     '2026-11-15': {
       'gemini-4-hydrogen:medium': { total: 800, input: 100, cache: 600, output: 100, steps: 1 },
@@ -3993,7 +3818,6 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
     buildModelQuotaSnapshot
   } = require('../lib/meter-core');
 
-  // 1. 保留与透传 teamsTier（live / cached_live / custom 补充场景）
   const ultraFeedbackPlan = parseUserPlanStatus({
     userStatus: {
       email: 'ultra.user@example.com',
@@ -4014,7 +3838,6 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
   assert.equal(effCached.teamsTier, 'TEAMS_TIER_PRO');
   assert.equal(effCached.tierId, 'g1-ultra-tier');
 
-  // 仅凭 planInfo.teamsTier 也可识别套餐
   const onlyTeamsTier = parseUserPlanStatus({
     userStatus: {
       email: 'teams@example.com',
@@ -4025,7 +3848,6 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
   assert.equal(onlyTeamsTier.tierKey, 'ultra');
   assert.equal(onlyTeamsTier.teamsTier, 'TEAMS_TIER_PRO_ULTIMATE');
 
-  // 2. Pro 套餐面对仅限 Ultra 的 TEAMS_TIER_PRO_ULTIMATE 必须拦截（禁止子串 includes 误放行）
   const proPlan = { status: 'identified', tierKey: 'pro', tierId: 'g1-pro-tier', teamsTier: 'TEAMS_TIER_PRO' };
   const ultraOnlyModel = {
     label: 'Gemini 4 Carbon (XHigh)',
@@ -4038,12 +3860,10 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
   assert.match(proOnUltraModel.reason || '', /TEAMS_TIER_PRO_ULTIMATE/);
   assert.notEqual(proOnUltraModel.reason, 'New');
 
-  // Pro 面对 TEAMS_TIER_PRO 模型应正常放行（含缺少 teamsTier 时按 tierKey 推导）
   const proSharedModel = { label: 'Gemini 4 Hydrogen', tagTitle: 'New', allowedTiers: ['TEAMS_TIER_PRO', 'TEAMS_TIER_PRO_ULTIMATE'] };
   assert.equal(classifyModelQuotaAvailability(proSharedModel, proPlan).noPermission, false);
   assert.equal(classifyModelQuotaAvailability(proSharedModel, { status: 'identified', tierKey: 'pro', tierId: 'g1-pro-tier', teamsTier: null }).noPermission, false);
 
-  // 3. Ultra 账号（含 TEAMS_TIER_PRO 与缺失 teamsTier）允许 Carbon / Hydrogen / Sonnet，但拦截企业专享模型
   assert.equal(classifyModelQuotaAvailability(ultraOnlyModel, ultraFeedbackPlan).noPermission, false);
   assert.equal(classifyModelQuotaAvailability(ultraOnlyModel, { status: 'identified', tierKey: 'ultra', tierId: 'g1-ultra-tier', teamsTier: null }).noPermission, false);
   const entOnly = classifyModelQuotaAvailability(
@@ -4053,12 +3873,10 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
   assert.equal(entOnly.noPermission, true);
   assert.match(entOnly.reason || '', /TEAMS_TIER_ENTERPRISE_SAAS/);
 
-  // 4. 真正受限套餐（Free 无 ID / Free 有 ID / 名称包含 ultra 的过期或非官方 custom 套餐）必须拦截
   assert.equal(classifyModelQuotaAvailability(proSharedModel, { status: 'identified', tierKey: 'free', tierId: null, teamsTier: null }).noPermission, true);
   assert.equal(classifyModelQuotaAvailability(proSharedModel, { status: 'identified', tierKey: 'free', tierId: 'free-tier', teamsTier: 'TEAMS_TIER_FREE' }).noPermission, true);
   assert.equal(classifyModelQuotaAvailability(ultraOnlyModel, { status: 'identified', tierKey: 'custom', tierId: 'ultra_expired', teamsTier: null }).noPermission, true);
 
-  // 5. 服务端明确禁用时，即使套餐允许且 quotaInfo 返回剩余百分比，也必须判无权限且 New 不覆盖故障原因
   const serverDisabledWithPct = classifyModelQuotaAvailability(
     {
       label: 'Gemini 4 Carbon',
@@ -4073,7 +3891,6 @@ test('parseUserPlanStatus、resolveEffectivePlanStatus 与严格 allowedTiers �
   assert.equal(serverDisabledWithPct.noPermission, true);
   assert.equal(serverDisabledWithPct.reason, '当前套餐无权访问该模型');
 
-  // 6. 未知套餐不按 allowedTiers 猜测误判无权限，保持 unknown 状态
   const unknownPlanSnap = buildModelQuotaSnapshot({
     userStatusRes: {
       userStatus: {
@@ -4205,14 +4022,12 @@ test('Issue #202 回归：仅探测真正运行中的 WSL 发行版，不访问 
     discoverWslGeminiDirsAsync
   } = require('../lib/meter-collector');
 
-  // 1. 解析 UTF-16LE（带 BOM 与 NUL）和 UTF-8 输出，并过滤 docker-desktop
   const utf16Buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Ubuntu\r\ndocker-desktop\r\nDebian\r\n', 'utf16le')]);
   const parsedUtf16 = parseRunningWslOutput(utf16Buf);
   assert.deepEqual(parsedUtf16.map(d => d.name), ['Ubuntu', 'Debian']);
   assert.deepEqual(parseRunningWslOutput('Ubuntu-24.04\n').map(d => d.name), ['Ubuntu-24.04']);
   assert.deepEqual(parseRunningWslOutput(''), []);
 
-  // 2. wsl.exe 返回空（所有发行版处于 Stopped）时，listRunningWslDistros 返回空且绝不触发任何 UNC 探测
   const probedTargets = [];
   const noRunning = await discoverWslGeminiDirsAsync({
     platform: 'win32',
@@ -4226,14 +4041,12 @@ test('Issue #202 回归：仅探测真正运行中的 WSL 发行版，不访问 
   assert.deepEqual(noRunning.distros, []);
   assert.deepEqual(probedTargets, [], '无运行中 WSL 发行版时不得触发任何 UNC 探测');
 
-  // 3. wsl.exe 失败时 fail-closed 不回退 reg.exe 盲扫
   const failedList = listRunningWslDistros({
     platform: 'win32',
     spawnSync: () => ({ status: 1, error: new Error('ENOENT'), stdout: '' })
   });
   assert.deepEqual(failedList, []);
 
-  // 4. 仅对 Running 发行版执行探测
   const runningProbed = [];
   const withRunning = await discoverWslGeminiDirsAsync({
     platform: 'win32',
@@ -4265,7 +4078,6 @@ test('collectTokenHistoryAsync aggregates WSL desktop/cli sessions without doubl
     const d1 = formatLocalDateKey(new Date(ts1));
     const d2 = formatLocalDateKey(new Date(ts2));
 
-    // Windows 主目录会话（含与 WSL 重复的 eventId & conversation 名称，用于验证去重）
     const winConvDir = path.join(winAgDir, 'conversations');
     const winBrainDir = path.join(winAgDir, 'brain', 'conv-shared', '.system_generated', 'logs');
     fs.mkdirSync(winConvDir, { recursive: true });
@@ -4279,7 +4091,6 @@ test('collectTokenHistoryAsync aggregates WSL desktop/cli sessions without doubl
       chatModel: { usage: { inputTokens: 1000, cacheReadTokens: 500, outputTokens: 200, responseId: 'resp_shared_1' } }
     }) + '\n', 'utf8');
 
-    // WSL /root desktop 目录（1 条重复事件 + 1 条 WSL 独有事件）
     const wslRootAg = path.join(wslRoot, 'root', '.gemini', 'antigravity');
     const wslRootConv = path.join(wslRootAg, 'conversations');
     const wslRootSharedBrain = path.join(wslRootAg, 'brain', 'conv-shared', '.system_generated', 'logs');
@@ -4302,7 +4113,6 @@ test('collectTokenHistoryAsync aggregates WSL desktop/cli sessions without doubl
       chatModel: { usage: { inputTokens: 4000, cacheReadTokens: 2000, outputTokens: 500, responseId: 'resp_wsl_2' } }
     }) + '\n', 'utf8');
 
-    // WSL /home/alice antigravity-cli 目录（仅 WSL 侧有 CLI 记录）
     const wslCliAg = path.join(wslRoot, 'home', 'alice', '.gemini', 'antigravity-cli');
     const wslCliConv = path.join(wslCliAg, 'conversations');
     const wslCliBrain = path.join(wslCliAg, 'brain', 'conv-wsl-cli', '.system_generated', 'logs');
@@ -4339,7 +4149,6 @@ test('collectTokenHistoryAsync aggregates WSL desktop/cli sessions without doubl
     assert.equal(res.sources.wsl.desktopDirsCount, 1);
     assert.equal(res.sources.wsl.cliDirsCount, 1);
 
-    // 确认不会向 WSL 目录写入归档或账本文件（只读扫描 WSL）
     assert.equal(fs.existsSync(path.join(wslRootAg, 'token_usage_archive_v2.json')), false);
     assert.equal(fs.existsSync(path.join(wslRootAg, 'pricing_ledger_v1.json')), false);
     assert.equal(fs.existsSync(path.join(winAgDir, 'token_usage_archive_v2.json')), true);
@@ -4418,7 +4227,7 @@ test('Model usage breakdown: unifies desktop & CLI model variants and summarizes
     modelMetaByKey: meta
   });
   assert.equal(winNoCacheVar.days.length, 30);
-  assert.equal(winNoCacheVar.windowTotalTokens, 500); // (100+100) + (50+50) + (100+100)
+  assert.equal(winNoCacheVar.windowTotalTokens, 500);
   assert.equal(winNoCacheVar.legend.length, 3);
   assert.equal(winNoCacheVar.legend[0].label, 'Gemini 4 Hydrogen (Medium)');
   assert.equal(winNoCacheVar.legend[0].pctLabel, '40%');
@@ -4456,7 +4265,6 @@ test('Model usage chart palette: native theme colors, custom accent, effort grad
   assert.ok(hexLuminance(cMedium) > hexLuminance(cHigh));
   assert.ok(hexLuminance(cHigh) > hexLuminance(cXHigh));
 
-  // 当主模型使用与 gpt-oss 默认色冲突的自定义 accentColor 时，次模型应自动避让不撞色
   const sampleMap = {
     '2026-11-15': {
       'gemini-4-hydrogen:medium': { total: 800, input: 100, cache: 600, output: 100, steps: 1 },
@@ -4609,7 +4417,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
     computeCumulativeStripSummary
   } = require('../lib/meter-core');
 
-  // 1. 同一气泡/日柱/周柱跨所有包络边界 (a-1, a, a+1) 必须严格连续单调不缩小，且跨包络切换后同值像素/颜色完全稳定
   const bubbleBoundaries = [100e3, 1e6, 10e6, 100e6, 1e9];
   const expectedBubbleCaps = [24, 32, 40, 49, 58];
   bubbleBoundaries.forEach((b, idx) => {
@@ -4621,7 +4428,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
     const dHi = mapBubbleDiameter(b + 1, envHi).diameter;
     assert.ok(Math.abs(dAt - expectedBubbleCaps[idx]) < 1e-6, `气泡锚点 ${b} 应精确等于 ${expectedBubbleCaps[idx]}px`);
     assert.ok(dLo <= dAt && dAt <= dHi, `气泡边界 ${b}: ${dLo} <= ${dAt} <= ${dHi} 不得跨档缩小`);
-    // 验证同值点 1.82M / 100K / 100M 在更高包络下绝对尺寸与颜色不变
     assert.equal(mapBubbleDiameter(1.82e6, envLo).diameter, mapBubbleDiameter(1.82e6, envHi).diameter);
     assert.equal(computeColorScaleResponse(100e6, 'yearly'), computeColorScaleResponse(100e6, 'yearly'));
   });
@@ -4660,7 +4466,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   });
   assert.equal(mapBarHeightPx(3.64e9, resolveScaleEnvelope(3.64e9, 'weekly'), 96, { minPx: 3.0, scaleKind: 'weekly' }).overflow, true);
 
-  // 2. 堆叠柱 1.5px 微段保底 & 严格总和恒等 & 原始百分比不被保底篡改
   const barMixedH = mapBarHeightPx(100e6 + 100, resolveScaleEnvelope(100e6 + 100, 'dailyBar'), 140).height;
   const allocated = allocateStackedSegmentHeights([
     { key: 'major', value: 100e6 },
@@ -4675,7 +4480,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   assert.ok(Math.abs(segSum - barMixedH) < 1e-9);
   assert.ok(allocated[1].rawRatio < 0.00001);
 
-  // 3. 连续 HSL 插值 & 双门槛峰值
   const stops = ['#2E1A47', '#6D28D9', '#9333EA', '#D8B4FE'];
   const c18 = interpolateScaleColorHsl(computeColorScaleResponse(18e6, 'yearly'), stops);
   const c29 = interpolateScaleColorHsl(computeColorScaleResponse(29e6, 'yearly'), stops);
@@ -4683,7 +4487,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   assert.equal(shouldShowYearlyPeakBadge([1.82e6, 0, 0]), false);
   assert.equal(shouldShowYearlyPeakBadge([100, 10e6, 0]), true);
 
-  // 4. 累计总量 A+C 核心算法验证：30 天含 0 用量与相邻高峰合并 + 最短 >=50% 集中区间 + 不足 7 天 + >90 天分周 + 0 空态 + log 尺
   const dm30 = {};
   const zeroDates = new Set(['2026-10-24', '2026-11-02', '2026-11-08', '2026-11-09']);
   const peakMap = { '2026-10-29': 620e6, '2026-10-30': 710e6, '2026-10-31': 580e6 };
@@ -4709,7 +4512,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   assert.equal(cum30.dailyEntries[29].cumulativeTokens, cum30.intervalTotal);
   assert.ok(cum30.concentration && cum30.concentration.sharePct >= 50);
 
-  // 并列最短 50% 集中区间必须取最早区间
   const dmTie = {
     '2026-11-01': { total: 250 },
     '2026-11-02': { total: 250 },
@@ -4724,7 +4526,6 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   assert.equal(cumTie.concentration.endDate, '2026-11-02');
   assert.equal(cumTie.concentration.daysCount, 2);
 
-  // 3 天记录不足 7 天：保留峰值，省略集中度
   const cum3d = computeCumulativeStripSummary(
     { '2026-11-17': { total: 1000 }, '2026-11-18': { total: 5000 }, '2026-11-19': { total: 6500 } },
     '2026-11-17',
@@ -4736,14 +4537,12 @@ test('v0.8.8 chart visual scale: continuous piecewise anchor interpolation (zero
   assert.equal(cum3d.peakDay.date, '2026-11-19');
   assert.equal(cum3d.ruler.status, 'below_min');
 
-  // 0 总量防除零 & 超 100B 量级尺
   const cumEmpty = computeCumulativeStripSummary({}, '2026-11-01', '2026-11-10');
   assert.equal(cumEmpty.intervalTotal, 0);
   assert.equal(cumEmpty.ruler.status, 'zero');
   assert.equal(computeLogRulerPosition(150e9).status, 'above_max');
   assert.equal(computeLogRulerPosition(150e9).pct, 100);
 
-  // 超过 90 天自动按起点每 7 天分组
   const cumLong = computeCumulativeStripSummary(dm30, '2026-07-01', '2026-11-18');
   assert.equal(cumLong.grouping, 'weekly');
   assert.ok(cumLong.segments.length >= 20 && cumLong.segments[0].days.length === 7);
@@ -4838,7 +4637,6 @@ test('PR #30 supplement: archive dirty key re-bucketing, existing modelExactId l
   const { resolveModelUsageBucket, lookupModelDisplayLabel } = require('../lib/meter-core');
   const { buildDailyModelBreakdown, needsDbLabelEnrichment, backfillMissingModelsFromConversationDb } = require('../lib/meter-collector');
 
-  // 1. Worker / Orchestrator 显示名映射
   assert.equal(lookupModelDisplayLabel({ model: 'gemini-flash-worker-agy' }), 'Gemini 4 Hydrogen (Orchestrator)');
   assert.equal(lookupModelDisplayLabel({ modelExactId: 'MODEL_PLACEHOLDER_M669' }), 'Gemini 4 Hydrogen (Orchestrator)');
   assert.equal(lookupModelDisplayLabel({ model: 'model_placeholder_m667' }), 'Orchestrator (Carbon)');
@@ -4846,7 +4644,6 @@ test('PR #30 supplement: archive dirty key re-bucketing, existing modelExactId l
   assert.equal(lookupModelDisplayLabel({ model: 'placeholder-m681' }), 'Orchestrator (Argon)');
   assert.equal(resolveModelUsageBucket({ model: 'MODEL_PLACEHOLDER_M668' }).variantLabel, 'Orchestrator (Argon)');
 
-  // 2. 旧归档脏 key 合并与总量守恒
   const archiveV2 = {
     modelMetaByKey: {
       'placeholder-m402': { modelKey: 'placeholder-m402', modelLabel: 'placeholder-m402', variantKey: 'placeholder-m402', variantLabel: 'placeholder-m402' },
@@ -4894,7 +4691,6 @@ test('PR #30 supplement: archive dirty key re-bucketing, existing modelExactId l
   assert.deepEqual(dayAll['orchestrator:carbon'], { total: 400, input: 100, cache: 250, output: 50, steps: 1 });
   assert.deepEqual(dayAll['orchestrator:argon'], { total: 300, input: 80, cache: 180, output: 40, steps: 1 });
 
-  // 验证重新归类前后总量守恒
   const sumVals = Object.values(dayAll).reduce((acc, r) => ({
     total: acc.total + r.total,
     input: acc.input + r.input,
@@ -4906,7 +4702,6 @@ test('PR #30 supplement: archive dirty key re-bucketing, existing modelExactId l
   assert.equal(breakdown.modelMetaByKey['placeholder-m402'], undefined);
   assert.equal(breakdown.modelMetaByKey['claude-opus-5-5:high'].variantLabel, 'Claude Opus 5.5 (High)');
 
-  // 3. 已有 modelExactId 但缺少 modelLabel 时触发 needsDbLabelEnrichment 并回填显示名
   const recNeedLabel = {
     tot: 500,
     cascadeId: '66666666-6666-6666-6666-666666666666',
@@ -5018,7 +4813,6 @@ test('Issue #41 settings: selectPrimaryQuotaBucket supports auto/5h/weekly and d
 });
 
 test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolveEffectivePlanStatus 手动覆盖', () => {
-  // 1. 服务端返回 5x 明确子档倍率（字符串）
   const res5x = parseUserPlanStatus({
     userStatus: {
       userTier: { id: 'g1-ultra-5x-tier', name: 'Google AI Ultra 5x' }
@@ -5028,7 +4822,6 @@ test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolve
   assert.equal(res5x.tierName, 'Google AI Ultra 5x');
   assert.equal(res5x.multiplier, 5);
 
-  // 2. 服务端返回 20x 明确子档倍率（数值 multiplier）
   const res20x = parseUserPlanStatus({
     userStatus: {
       userTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra', multiplier: 20 }
@@ -5038,7 +4831,6 @@ test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolve
   assert.equal(res20x.tierName, 'Google AI Ultra 20x');
   assert.equal(res20x.multiplier, 20);
 
-  // 3. 用户手动选择覆盖：优先于服务端返回值
   const effManual5x = resolveEffectivePlanStatus(res20x, {
     planTierOverride: 'ultra_5x'
   });
@@ -5047,7 +4839,6 @@ test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolve
   assert.equal(effManual5x.multiplier, 5);
   assert.equal(effManual5x.sources.tier, 'custom');
 
-  // 4. 手动覆盖为 Free / Pro / Ultra 20x
   const effFree = resolveEffectivePlanStatus(res20x, { planTierOverride: 'free' });
   assert.equal(effFree.tierKey, 'free');
   assert.equal(effFree.tierName, 'Free');
@@ -5056,7 +4847,6 @@ test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolve
   assert.equal(effPro.tierKey, 'pro');
   assert.equal(effPro.tierName, 'Google AI Pro');
 
-  // 5. 手动选择 auto 时，恢复以服务端返回为准
   const effAuto = resolveEffectivePlanStatus(res20x, { planTierOverride: 'auto' });
   assert.equal(effAuto.tierKey, 'ultra');
   assert.equal(effAuto.tierName, 'Google AI Ultra 20x');
@@ -5066,7 +4856,6 @@ test('Issue #49: parseUserPlanStatus 自动提取 5x/20x 倍率子档与 resolve
 
 test('PR #37 核心遥测回归：cacheCreationInputTokens 归口、流式 warming 防抖与 summarizeTurnTiming 轮次墙钟拆解', () => {
   const core = require('../lib/meter-core');
-  // 1. summarize 正确纳 cacheCreationInputTokens 入 uncachedInput 与 totalInput，且输出不入缓存分母
   const sumCache = core.summarize({
     chatModel: {
       model: 'claude-sonnet-5-5',
@@ -5089,7 +4878,6 @@ test('PR #37 核心遥测回归：cacheCreationInputTokens 归口、流式 warmi
   assert.equal(sumCache.speed.phase, 'settled');
   assert.equal(sumCache.speed.isWarmingStream, false);
 
-  // 2. 早期起流 (<0.45s 且 <12 tokens) 标记 warming 防抖
   const sumWarm = core.summarize({
     chatModel: {
       model: 'gemini-4-hydrogen',
@@ -5102,7 +4890,6 @@ test('PR #37 核心遥测回归：cacheCreationInputTokens 归口、流式 warmi
   assert.equal(sumWarm.speed.isWarmingStream, true);
   assert.equal(sumWarm.speed.displayTps, null);
 
-  // 3. summarizeTurnTiming 并发工具时间段合并去重与端到端墙钟拆解
   const t0 = 1700000000000;
   const timing = core.summarizeTurnTiming({
     steps: [
@@ -5118,10 +4905,10 @@ test('PR #37 核心遥测回归：cacheCreationInputTokens 归口、流式 warmi
     nowMs: t0 + 10000
   });
   assert.equal(timing.isRunning, false);
-  assert.equal(timing.toolWallSec, 5); // [2000,6000] U [3000,7000] = 5s
+  assert.equal(timing.toolWallSec, 5);
   assert.equal(timing.llmDurationSec, 2.5);
   assert.equal(timing.wallDurationSec, 10);
-  assert.equal(timing.scheduleGapSec, 2.5); // 10 - 2.5 - 5 = 2.5
+  assert.equal(timing.scheduleGapSec, 2.5);
   assert.equal(timing.endToEndTps, 25);
 
   const collectorMod = require('../lib/meter-collector');
@@ -5143,7 +4930,6 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
     }
   };
 
-  // 1. 超限报错后紧跟成功的 checkpoint -> 自动清除旧超限报错，并准确切片检查点及后续内容
   const stepsAfterCompact = [
     { userInput: { userResponse: 'x'.repeat(40000), media: [{ uri: 'file:///old.txt', mimeType: 'text/plain' }] } },
     { plannerResponse: { response: 'y'.repeat(40000), thinking: 't'.repeat(10000) } },
@@ -5166,7 +4952,6 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
   assert.ok(s1.postCheckpoint.textTotal.chars < 200, '压缩后切片仅包含检查点摘要文本，不包含前序 80K 历史');
   assert.ok(s1.total.chars > 80000, '全量累计统计仍完整保留整场历史');
 
-  // 2. 失败的 checkpoint (modelSummarizationFailed: true) 不清除前序超限报错
   const stepsFailedCompact = [
     { userInput: { userResponse: 'hello' } },
     overflowErr,
@@ -5178,11 +4963,9 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
   assert.equal(sFail.lastCheckpointFailed, true);
   assert.ok(sFail.currentError, '摘要生成失败时必须保留前序超限错误');
 
-  // 3. 检查点之后再次发生的新错误仍正常保留
   const sPostErr = analyzeSteps([...stepsAfterCompact, overflowErr]);
   assert.ok(sPostErr.currentError, '检查点之后新发生的错误必须正常告警');
 
-  // 4. 因果时序判定：压缩前旧调用 (step 1) 与摘要生成调用本身 (step 3 === checkpointIndex) 均判定为压缩态
   const preMeta = {
     stepIndices: [1],
     chatModel: {
@@ -5201,7 +4984,6 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
   assert.equal(isCheckpointNewerThanGenerator(s1, preMeta, summarize(preMeta)), true);
   assert.equal(isCheckpointNewerThanGenerator(s1, summarizerMeta, summarize(summarizerMeta)), true);
 
-  // 5. 本地兜底中位值 vs 宿主 ContextWindowUsage 优先级
   const sysM = measure('System instructions '.repeat(200));
   const defM = measure('Tool definitions '.repeat(200));
   const localPost = buildPostCompactSummary({
@@ -5234,7 +5016,6 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
   assert.equal(hostPost.postCompactEstimate, 18432);
   assert.equal(hostPost.percent, (18432 / 256000) * 100);
 
-  // 6. 检查点之后产生新对话实测 (step 5 > 3) -> 自动退出压缩态
   const nextTurnMeta = {
     stepIndices: [5],
     chatModel: {
@@ -5245,7 +5026,6 @@ test('compact & checkpoint 核心因果判定：检查点切片、摘要调用�
   };
   assert.equal(isCheckpointNewerThanGenerator(s1, nextTurnMeta, summarize(nextTurnMeta)), false);
 
-  // 7. 进行中 (RUNNING) 与已取消 (CANCELED) 的 checkpoint 步骤状态隔离：不提前覆盖旧检查点基线
   const runningSteps = [
     ...stepsAfterCompact,
     { userInput: { userResponse: '二次对话输入' } },
@@ -5544,7 +5324,6 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
       note: '跨字节UTF8汉字测试🔥'
     });
 
-    // 1) UTF-8 多字节字符被劈在文件末尾（“汉”的前 2 个字节）且无结束换行：不得推进 parsedOffset，也不得破坏后续续读
     const splitTargetBuf = Buffer.from(line1Complete, 'utf8');
     const hanPos = splitTargetBuf.indexOf(Buffer.from('汉', 'utf8'));
     assert.ok(hanPos > 0);
@@ -5557,12 +5336,10 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
     assert.equal(r1.records.length, 7);
     assert.equal(r1.records[0].stepIndex, 10);
 
-    // mtime/size 未变 -> cache-hit 且 bytesRead === 0
     const rHit = loadIncrementalTranscriptRecords(filePath, fs.statSync(filePath), cacheMap);
     assert.equal(rHit.mode, 'cache-hit');
     assert.equal(rHit.bytesRead, 0);
 
-    // 2) 补全后半个 UTF-8 字符及尾行（故意不带结尾 \n）-> 增量解析恢复完整汉字，但 tail 不提前提交 parsedOffset
     fs.writeFileSync(filePath, Buffer.concat([Buffer.from(committedPrefix, 'utf8'), splitTargetBuf]));
     const r2 = loadIncrementalTranscriptRecords(filePath, fs.statSync(filePath), cacheMap);
     assert.equal(r2.mode, 'incremental');
@@ -5570,7 +5347,6 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
     assert.equal(r2.records[7].stepIndex, 11);
     assert.equal(r2.records[7].tot, 6150);
 
-    // 3) 追加第三行含 \n，并对比全新全量读取
     const line2 = JSON.stringify({
       type: 'PLANNER_RESPONSE',
       created_at: '2026-11-20T08:02:00Z',
@@ -5593,7 +5369,6 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
       rFullRef.records.map(x => ({ eventId: x.eventId, tot: x.tot, inp: x.inp, outp: x.outp, cap: x.cap }))
     );
 
-    // 4) 同大小覆写（文件字节长度完全一致，mtimeMs +1s 更新且首行头部发生变更）-> headBuf 失配，必须触发 full 全量重读！
     const prevSt = fs.statSync(filePath);
     const sameSizeLine0 = line0.replace('"input_tokens":1000', '"input_tokens":7777');
     const sameSizeBuf = Buffer.from(`${sameSizeLine0}\n${prefixLines.join('\n')}\n${line1Complete}\n${line2}\n`, 'utf8');
@@ -5605,13 +5380,11 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
     assert.equal(rSameSize.mode, 'full');
     assert.equal(rSameSize.records[0].inp, 7777);
 
-    // 5) 截断回退（体积变小）-> 自动 full 重读
     fs.writeFileSync(filePath, Buffer.from(`${line0}\n`, 'utf8'));
     const rTrunc = loadIncrementalTranscriptRecords(filePath, fs.statSync(filePath), cacheMap);
     assert.equal(rTrunc.mode, 'full');
     assert.equal(rTrunc.records.length, 1);
 
-    // 6) 日志轮换（删除后重建新 inode）-> 自动识别轮换并全量读取
     const rotLine = JSON.stringify({
       type: 'PLANNER_RESPONSE',
       created_at: '2026-11-20T09:00:00Z',
@@ -5628,7 +5401,6 @@ test('PR #36 JSONL 增量扫描边界：UTF-8 跨字节截断、无换行尾行�
     assert.equal(rRot.records[0].stepIndex, 5);
     assert.equal(rRot.records[0].tot, 1000);
 
-    // 7) 只读模式 + 多账号根目录隔离：不创建账本/归档/备份文件，且 acctA 与 acctB 互不串读
     const agA = path.join(tmpDir, 'acctA');
     const agB = path.join(tmpDir, 'acctB');
     const cliA = path.join(tmpDir, 'cliA');
@@ -5672,7 +5444,6 @@ test('PR #74 & PR #27: M537/M667/M668/M669/M681 归池、Neon 官方费率与未
     buildModelQuotaSnapshot
   } = require('../lib/meter-core');
 
-  // 1. 核心占位 ID / Worker / Orchestrator 映射与归池
   assert.equal(normalizeModelId('MODEL_PLACEHOLDER_M537'), 'gemini-4-neon');
   assert.equal(normalizeModelId('placeholder-m667'), 'gemini-4-carbon');
   assert.equal(normalizeModelId('MODEL_PLACEHOLDER_M668'), 'gemini-4-argon');
@@ -5690,7 +5461,6 @@ test('PR #74 & PR #27: M537/M667/M668/M669/M681 归池、Neon 官方费率与未
   assert.equal(getSharedQuotaGroupKey('MODEL_PLACEHOLDER_M668'), 'shared_gemini_argon');
   assert.equal(getSharedQuotaGroupKey('MODEL_PLACEHOLDER_M681'), 'shared_gemini_argon');
 
-  // 2. Neon 费率校验与动态价格优先级（保留内置分段价，不被单点动态价格覆盖）
   const neonRules = getEffectivePricingRules('gemini-4-neon');
   assert.ok(Array.isArray(neonRules) && neonRules.length >= 1);
   assert.equal(neonRules[0].inputPerMillion, 3.0);
@@ -5709,7 +5479,6 @@ test('PR #74 & PR #27: M537/M667/M668/M669/M681 归池、Neon 官方费率与未
     setDynamicPricingCatalog(prevDyn || {});
   }
 
-  // 3. 缺可靠费率时标记未定价且照常累计 Token；Orchestrator 不同变体名称归一化互不串池
   assert.notEqual(
     require('../lib/meter-core').normalizeModelLookupName('Orchestrator (Carbon)'),
     require('../lib/meter-core').normalizeModelLookupName('Orchestrator (Neon)')
@@ -5728,7 +5497,6 @@ test('PR #74 & PR #27: M537/M667/M668/M669/M681 归池、Neon 官方费率与未
   assert.ok(costSum.pricedCostUSD > 0);
   assert.equal(costSum.unpricedRequestsCount, 1);
 
-  // 4. PR #27 allowedTiers 跨连字符/下划线与大小写变体兼容，且不放宽企业级隔离
   const proPlan = require('../lib/meter-core').parseUserPlanStatus({
     userStatus: {
       userTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
@@ -5748,7 +5516,6 @@ test('PR #74 & PR #27: M537/M667/M668/M669/M681 归池、Neon 官方费率与未
   }, proPlan);
   assert.equal(entOnlyCfg.noPermission, true);
 
-  // 5. 动态新增模型与池改名同时生效，且继续严格屏蔽 2.5 与内部占位模型
   const dynSnap = buildModelQuotaSnapshot({
     userStatusRes: {
       userStatus: {
@@ -5793,12 +5560,10 @@ test('v0.9.0-beta.1: unknown_drop 无证据突降防误判、组成步骤边界/
     sanitizeCompositionPreview
   } = require('../lib/meter-core');
 
-  // 1. 脱敏辅助：隐藏用户主目录与密钥/Token
   const masked = sanitizeCompositionPreview('cmd C:\\Users\\demo\\secret\\run.ps1 --token sk-1234567890abcdef');
   assert.equal(masked.includes('demo'), false);
   assert.equal(masked.includes('sk-1234567890abcdef'), false);
 
-  // 2. 无 checkpoint 与 prune 证据时的上下文突降，不得误判为 prune，必须记为 unknown_drop
   const plainSteps = [
     { userInput: { userResponse: 'read C:\\Users\\demo\\notes.md and check --api-key=secret_token_999' }, createdAt: '2026-11-23T00:00:00Z' },
     { plannerResponse: { response: 'step 1 ok', thinking: 'thinking trace' }, createdAt: '2026-11-23T00:00:10Z' },
@@ -5817,7 +5582,6 @@ test('v0.9.0-beta.1: unknown_drop 无证据突降防误判、组成步骤边界/
   assert.equal(unknownDrop.beforeTokens, 42000);
   assert.equal(unknownDrop.afterTokens, 11000);
 
-  // 3. stepCompositionItems、残差分离与步骤前缀对比
   const analyzed = analyzeSteps(plainSteps);
   assert.ok(analyzed.stepCompositionItems.user.length >= 2);
   assert.equal(analyzed.stepCompositionItems.user[0].preview.includes('secret_token_999'), false);
@@ -5828,7 +5592,6 @@ test('v0.9.0-beta.1: unknown_drop 无证据突降防误判、组成步骤边界/
   const userCat = comp.items.find(i => i.key === 'user');
   assert.ok(userCat && userCat.deltaTokens > 0);
 
-  // 4. 并发墙钟 vs 累计任务耗时与子代理模型拆分
   const tBase = Date.parse('2026-11-23T00:00:00Z');
   const grouped = groupSessionCallsByTurns(
     [{ stepIndex: 0, timestamp: tBase, preview: 'concurrent work' }],
@@ -5864,7 +5627,6 @@ test('双轨主轨口径：同请求实报输入占用 ÷ 宿主窗口（输出�
     chatModel: { modelDisplayName: 'Gemini 4 Neon (Medium)', usage, chatStartMetadata: { contextWindowMetadata: ctxMeta } }
   });
 
-  // 输入 = 新增输入 + 读缓存 = 256000；输出 8000 不得抬高主轨
   const d = mk({ inputTokens: 56000, cacheReadTokens: 200000, outputTokens: 8000 }, { maxContextTokens: 512000 });
   const t = core.computeMainTrackFill(d);
   assert.equal(t.known, true);
@@ -5875,21 +5637,18 @@ test('双轨主轨口径：同请求实报输入占用 ÷ 宿主窗口（输出�
   assert.equal(t.overflow, false);
   assert.ok(d.percent > 50, '旧口径（含输出）会高于 50%，证明主轨已改用输入口径');
 
-  // 超限：图形封顶 100，文字实值保留
   const over = core.computeMainTrackFill(mk({ inputTokens: 300000, cacheReadTokens: 300000, outputTokens: 10 }, { maxContextTokens: 512000 }));
   assert.equal(over.known, true);
   assert.equal(over.fillPct, 100);
   assert.equal(over.ratioPct, 117.2);
   assert.equal(over.overflow, true);
 
-  // 缺窗口 / 非实报：未知，不是 0
   const noWindow = core.computeMainTrackFill(mk({ inputTokens: 1000, outputTokens: 10 }, {}));
   assert.equal(noWindow.known, false);
   assert.equal(noWindow.fillPct, null);
   assert.equal(core.computeMainTrackFill(null).known, false);
   assert.equal(core.computeMainTrackFill({ actual: null, estimated: true, input: 5000, budget: 512000 }).known, false);
 
-  // 真 0：实报输入为 0 是已知的 0%，与未知区分
   const zero = core.computeMainTrackFill({ actual: 10, estimated: false, input: 0, budget: 512000 });
   assert.equal(zero.known, true);
   assert.equal(zero.ratioPct, 0);
@@ -5906,17 +5665,14 @@ test('副轨缓存结构：只拆输入侧，分母为实报输入占用，各�
   assert.equal(s.cacheReadPct, 78.1);
   assert.equal(s.hasCacheWrite, true, '写缓存字段存在（值为 0）');
 
-  // 三段都有值时取整后仍合计 100.0（最大余数法）
   const t = core.computeCacheStructure({ inputTokens: 1, cacheCreationInputTokens: 1, cacheReadTokens: 1 });
   assert.equal(Number((t.freshPct + t.cacheWritePct + t.cacheReadPct).toFixed(1)), 100);
 
-  // 写缓存字段缺失：标记为缺失，而不是 0
   const noWrite = core.computeCacheStructure({ inputTokens: 100, cacheReadTokens: 300 });
   assert.equal(noWrite.hasCacheWrite, false);
   assert.equal(noWrite.cacheWriteTokens, 0);
   assert.equal(noWrite.freshPct + noWrite.cacheReadPct, 100);
 
-  // 无输入：未知
   const none = core.computeCacheStructure({ outputTokens: 500 });
   assert.equal(none.known, false);
   assert.equal(none.freshPct + none.cacheWritePct + none.cacheReadPct, 0);
@@ -5929,7 +5685,6 @@ test('cache hit rate: calculateCacheHitStats, summarize cold-turn boundary, spee
     normalizeTokenHistoryPayload
   } = require('../lib/meter-core');
 
-  // 1. 基础计算与边界条件（零输入返回 null 而非 0%）
   const emptyStats = calculateCacheHitStats(0, 0);
   assert.equal(emptyStats.hitRate, null);
   assert.equal(emptyStats.totalPromptTokens, 0);
@@ -5942,7 +5697,6 @@ test('cache hit rate: calculateCacheHitStats, summarize cold-turn boundary, spee
   assert.equal(warmStats.totalPromptTokens, 18920);
   assert.ok(Math.abs(warmStats.hitRate - (15429 / 18920) * 100) < 1e-9);
 
-  // 2. summarize 正确输出 uncachedInput / cacheHitRate 且冷启动轮次不继承上一轮缓存
   const prevSummary = summarize(entry({ inputTokens: 1000, cacheReadTokens: 9000, outputTokens: 200 }));
   assert.equal(prevSummary.uncachedInput, 1000);
   assert.equal(prevSummary.cached, 9000);
@@ -5963,7 +5717,6 @@ test('cache hit rate: calculateCacheHitStats, summarize cold-turn boundary, spee
   assert.equal(errorFallback.cached, 9000);
   assert.equal(errorFallback.cacheHitRate, 90);
 
-  // 3. summarizeCacheHitRecords 与 summarizeSpeedByModel 汇总缓存命中率（含 cacheCreationInputTokens 与 medianStreamingTps）
   const agg = summarizeCacheHitRecords([
     { inputTokens: 1500, cacheCreationInputTokens: 500, cacheReadTokens: 8000 },
     { inputTokens: 1000, cacheTokens: 9000 }
@@ -5980,7 +5733,6 @@ test('cache hit rate: calculateCacheHitStats, summarize cold-turn boundary, spee
   assert.equal(speedSummary[0].cacheHitRate, 85);
   assert.equal(speedSummary[0].medianStreamingTps, 225);
 
-  // 4. normalizeTokenHistoryPayload 按来源精确拆分今日/本年缓存命中基础字段
   const hist = normalizeTokenHistoryPayload({
     dailyMapBySource: {
       all: {
@@ -6007,22 +5759,15 @@ test('summarizeTurnTiming: multi-step executionId wall-clock duration, merged ov
   const baseMs = Date.parse('2026-11-17T04:00:00.000Z');
   const iso = offsetSec => new Date(baseMs + offsetSec * 1000).toISOString();
 
-  // 包含上一轮 (eid-old) 与当前多步轮次 (eid-cur: 0s 提问 -> 108s 完成，共 3 次模型调用 + 并发工具)
   const steps = [
     { userInput: { userResponse: 'old' }, metadata: { executionId: 'eid-old', createdAt: iso(-200) } },
     { plannerResponse: { response: 'old done' }, metadata: { executionId: 'eid-old', createdAt: iso(-199), finishedGeneratingAt: iso(-190), completedAt: iso(-190) } },
-    // 当前轮起点 t=0s
     { userInput: { userResponse: 'check timing' }, metadata: { executionId: 'eid-cur', createdAt: iso(0) } },
-    // Step 1 模型推理: ttft 18s + stream 6s = 24s (t=0.2s..24.2s)
     { plannerResponse: {}, metadata: { executionId: 'eid-cur', createdAt: iso(0.2), viewableAt: iso(18.2), finishedGeneratingAt: iso(24.2), completedAt: iso(24.2) } },
-    // Step 2 & 3 并发工具: [25s..40s] 与 [28s..45s] 并集应为 20s（而非相加 32s）
     { viewFile: {}, metadata: { executionId: 'eid-cur', toolCall: { name: 'read_file' }, startedAt: iso(25), completedAt: iso(40) } },
     { runCommand: {}, metadata: { executionId: 'eid-cur', toolCall: { name: 'run_command' }, startedAt: iso(28), completedAt: iso(45) } },
-    // Step 4 模型推理: ttft 22s + stream 8s = 30s (t=46s..76s)
     { plannerResponse: {}, metadata: { executionId: 'eid-cur', createdAt: iso(46), viewableAt: iso(68), finishedGeneratingAt: iso(76), completedAt: iso(76) } },
-    // Step 5 串行工具: [77s..97s] = 20s (工具并集合计 20 + 20 = 40s)
     { runCommand: {}, metadata: { executionId: 'eid-cur', toolCall: { name: 'run_command' }, startedAt: iso(77), completedAt: iso(97) } },
-    // Step 6 最终汇总模型推理: ttft 5s + stream 5s = 10s (t=98s..108s) —— 旧逻辑只看这最后一步的 10s！
     { plannerResponse: { response: 'done' }, metadata: { executionId: 'eid-cur', createdAt: iso(98), viewableAt: iso(103), finishedGeneratingAt: iso(108), completedAt: iso(108) } }
   ];
 
@@ -6056,7 +5801,6 @@ test('summarizeTurnTiming: multi-step executionId wall-clock duration, merged ov
   assert.equal(doneTurn.responseTokens, 600);
   assert.equal(formatCompactDurationSec(doneTurn.wallDurationSec), '1m 48s');
 
-  // 运行中态：nowMs = baseMs + 125s 时墙钟随 nowMs 实时推进到 125s (2m 05s)
   const runningTurn = summarizeTurnTiming({
     steps,
     generatorMetadata,
@@ -6067,7 +5811,6 @@ test('summarizeTurnTiming: multi-step executionId wall-clock duration, merged ov
   assert.equal(runningTurn.wallDurationSec, 125.4);
   assert.equal(formatCompactDurationSec(runningTurn.wallDurationSec, { live: true }), '2m 05s');
 
-  // 本地刚发送新消息 (fallbackTurnStartMs 晚于上一轮完成时刻)：清零上一轮耗时，开启新一轮实时计时
   const freshDispatch = summarizeTurnTiming({
     steps,
     generatorMetadata,
@@ -6080,7 +5823,6 @@ test('summarizeTurnTiming: multi-step executionId wall-clock duration, merged ov
   assert.equal(freshDispatch.wallDurationSec, 14.8);
   assert.equal(formatCompactDurationSec(freshDispatch.wallDurationSec, { live: true }), '14s');
 
-  // parseGeneratorCall 保留 executionId 与 stepIndex 供同轮费用聚合
   const parsed = parseGeneratorCall({
     executionId: 'eid-cur',
     stepIndices: [6],
@@ -6101,18 +5843,11 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   const baseMs = Date.parse('2026-11-17T09:00:00.000Z');
   const iso = offsetSec => new Date(baseMs + offsetSec * 1000).toISOString();
 
-  // 真实复现：第 1 轮 (step 8) 与第 2 轮 (step 10) 共享同一个 executionId = "shared-exec-id"
-  // 且工具步骤在 LLM 流式输出期间提前创建 (createdAt=t+11s, PENDING)，直到流式结束后 t+25s 才真正 startedAt 执行
   const tailSteps = [
-    // step 8: 上一轮用户提问 (20 分钟前)
     { userInput: { userResponse: 'turn 1' }, metadata: { executionId: 'shared-exec-id', createdAt: iso(-1200) } },
-    // step 9: 上一轮模型回复
     { plannerResponse: { response: 'turn 1 done' }, metadata: { executionId: 'shared-exec-id', createdAt: iso(-1190), completedAt: iso(-600) } },
-    // step 10: 当前第 2 轮用户提问 (t=0s)
     { userInput: { userResponse: 'turn 2 check tool time' }, metadata: { executionId: 'shared-exec-id', createdAt: iso(0) } },
-    // step 11: 当前轮第 1 次推理 (ttft=9s, stream=15s => 24s, t=0.5s..24.5s)
     { plannerResponse: {}, metadata: { executionId: 'shared-exec-id', createdAt: iso(0.5), viewableAt: iso(9.5), finishedGeneratingAt: iso(24.5), completedAt: iso(24.5) } },
-    // step 12: 流式期间 t=11s 已创建为 PENDING，但实际 t=25s 才开始运行、t=31s 结束 (真实工具耗时仅 6s，而非 31-11=20s！)
     {
       codeAction: {},
       metadata: {
@@ -6130,7 +5865,6 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
         }
       }
     },
-    // step 13: 仍在队列 PENDING 尚未 startedAt 的第二个工具，不应计入已运行工具耗时
     {
       codeAction: {},
       metadata: {
@@ -6147,9 +5881,7 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   ];
 
   const generatorMetadata = [
-    // 上一轮残留的巨量同 executionId 调用（共 600s TTFT + 400s 流式），绝不能混入第 2 轮！
     { executionId: 'shared-exec-id', stepIndices: [9], chatModel: { timeToFirstToken: '600s', streamingDuration: '400s', usage: { outputTokens: '50000' } } },
-    // 当前轮 step 11 的真实调用 (ttft=9s, stream=15s)
     { executionId: 'shared-exec-id', stepIndices: [11, 12, 13], chatModel: { timeToFirstToken: '9s', streamingDuration: '15s', usage: { outputTokens: '320' } } }
   ];
 
@@ -6174,7 +5906,6 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   assert.equal(turn.scheduleGapSec, 3);
   assert.equal(turn.outputTokens, 320);
 
-  // pollOnly 场景 (steps=[] 但携带 minStepIndex=10) 同样严禁跨轮累加旧的同 executionId 记录
   const pollOnly = summarizeTurnTiming({
     steps: [],
     minStepIndex: 10,
@@ -6198,7 +5929,6 @@ test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算�
   const sysM = measure('System instructions '.repeat(120));
   const defM = measure('Tool definitions '.repeat(120));
 
-  // 宿主推送虚高估算 495833 >= 压缩前实测 463885 -> 必须拒绝宿主估算并回退本地中位值
   const inflated = buildPostCompactSummary({
     session,
     system: sysM,
@@ -6215,7 +5945,6 @@ test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算�
   assert.equal(inflated.postCompactSource, 'local_post_checkpoint_midpoint');
   assert.ok(inflated.postCompactEstimate > 0 && inflated.postCompactEstimate < 463885);
 
-  // 正常压缩后宿主估算 42570 < 390914 -> 正常采信宿主估算
   const normal = buildPostCompactSummary({
     session,
     system: sysM,
@@ -6360,7 +6089,6 @@ test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上�
     assert.notEqual(merged.contextActualTokens, null);
   }
 
-  // Duplicate transcript with the same input-only zero-output triplet must still keep pending null.
   const pendingRpc = parseGeneratorCall({
     callId: 'c-pending',
     stepIndex: 210,
@@ -6438,7 +6166,6 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
     const convLogsDir = path.join(tmpDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(convLogsDir, { recursive: true });
 
-    // P1-1 (a): 统帅指定载荷 'A'*(1MB+10)+'\n'+'B'*(1MB+50)+'\n'，以及跨块尾换行落在块首 <32B 内 ('A'*(1MB+10)+'\n')
     for (const [label, rawContent] of [
       ['single-cross-chunk-lt32', `${'A'.repeat(1024 * 1024 + 10)}\n`],
       ['double-cross-chunk-directive', `${'A'.repeat(1024 * 1024 + 10)}\n${'B'.repeat(1024 * 1024 + 50)}\n`],
@@ -6474,9 +6201,8 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
       assert.equal(res2.records[0].inp, 500);
     }
 
-    // P1-2: 33MB 单行跨多块 + 后续 1 行正常 JSON，断言正常行 lineIdx === 1 且 oversizedLines 统计递增
     const f2 = path.join(convLogsDir, 'transcript-33mb.jsonl');
-    const oneMbX = Buffer.alloc(1024 * 1024, 0x58); // 'X'
+    const oneMbX = Buffer.alloc(1024 * 1024, 0x58);
     const validLine = JSON.stringify({
       type: 'PLANNER_RESPONSE',
       created_at: '2026-12-13T01:05:00Z',
@@ -6518,7 +6244,6 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
     assert.equal(res33.records[0].eventId, `${cid}#1`, '无 stepIndex 记录的回退 eventId 必须稳定使用 lineIdx=1 (#1)');
     assert.ok(getIncrementalReadStats().transcriptOversizedLines >= 2, 'incrementalReadStats.transcriptOversizedLines 应累加超长行计数');
 
-    // P1-3: 时间线增量缓存文件整体替换检测（3 行 A -> writeFileSync 覆写为更大的 5 行 B，输出只含 B 不含 A）
     clearIncrementalReadCachesForTest();
     const f3 = path.join(convLogsDir, 'transcript-timeline-replace.jsonl');
     const linesA = [
@@ -6547,7 +6272,6 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
     assert.deepEqual(tlB.calls.map(c => c.callId), ['call-B-1', 'call-B-2', 'call-B-3'], '覆写为更大文件 B 后必须丢弃旧缓存，仅含 B 的事件');
     assert.equal(tlB.turns.some(t => String(t.preview || '').includes('A-turn-1')), false, '时间线输出严禁残留 A 的旧轮次');
 
-    // P1-4: 时间线增量路径与全量路径一致，对无结尾换行的合法 JSON 尾行立即摄入且后续补换行不重复
     clearIncrementalReadCachesForTest();
     const f4 = path.join(convLogsDir, 'transcript-timeline-tail.jsonl');
     const tLine0 = JSON.stringify({ type: 'USER_INPUT', step_index: 0, content: 'tail-test-user', created_at: '2026-12-13T04:00:00Z' });
@@ -6558,13 +6282,11 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
     const step1 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
     assert.equal(step1.calls.length, 0);
 
-    // 追加无结尾换行的合法 JSON 尾行 -> 增量路径应立即显示 call-tail-1
     fs.appendFileSync(f4, tLine1NoNl, 'utf8');
     const step2 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
     assert.equal(getIncrementalReadStats().transcriptIncrementalReads, 1);
     assert.deepEqual(step2.calls.map(c => c.callId), ['call-tail-1'], '增量路径应对无换行合法 JSON 尾行立即摄入');
 
-    // 宿主补上换行并继续追加下一行 -> 不重复计入 call-tail-1，且正常摄入 call-tail-2
     fs.appendFileSync(f4, '\n' + tLine2WithNl, 'utf8');
     const step3 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
     assert.deepEqual(step3.calls.map(c => c.callId), ['call-tail-1', 'call-tail-2']);
@@ -6646,7 +6368,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
   const ledger = buildFullSessionLedger({
     nowMs: t0 + 600000,
     calls: [
-      // R1: 主代理 100k 高命中
       {
         callId: 'main-1',
         stepIndex: 1,
@@ -6659,7 +6380,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
         outputTokens: 600,
         status: 'completed'
       },
-      // R2: 派生子代理首轮 22k 零缓存命中 -> 不得误判为主代理 compactedFrom=100k 或 cacheBreak=true
       {
         callId: 'sub-1',
         stepIndex: 2,
@@ -6673,7 +6393,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
         outputTokens: 400,
         status: 'completed'
       },
-      // R3: 主代理下一轮 102k 高命中 -> 仍与主代理 R1 (100k) 连续比较，不触发断缓存
       {
         callId: 'main-2',
         stepIndex: 3,
@@ -6686,7 +6405,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
         outputTokens: 500,
         status: 'completed'
       },
-      // R4: 主代理间隔 420s (>300s) 后缓存冷失效 -> idle_ttl
       {
         callId: 'main-3-idle',
         stepIndex: 4,
@@ -6699,7 +6417,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
         outputTokens: 500,
         status: 'completed'
       },
-      // R5: 主代理 15s 后切换模型至 claude-opus-5-5 -> model_switch
       {
         callId: 'main-4-model',
         stepIndex: 5,
@@ -6712,7 +6429,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
         outputTokens: 700,
         status: 'completed'
       },
-      // R6: 主代理 20s 后同模型低命中 -> prefix_mutated
       {
         callId: 'main-5-prefix',
         stepIndex: 6,
@@ -6754,8 +6470,6 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
   assert.equal(main5.cacheBreakReason, 'prefix_mutated');
   assert.equal(main5.cacheBreakIdleSec, null);
 
-  // V21-P0-1b: 真实空闲仅 90s (<300s) 但当前请求自身慢 TTFT + 长思考耗时 250s (endedAtMs - prev.endedAtMs = 340s >= 300s)
-  // 必须按 reqStartMs - prev.reqEndMs (90s) 判定为 prefix_mutated，绝不冤枉为 idle_ttl；且缺失真实时间戳时不误判 idle_ttl
   const timingLedger = buildFullSessionLedger({
     nowMs: t0 + 900000,
     calls: [
@@ -6814,7 +6528,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   const nowMs = 1_765_600_000_000;
   const HOUR = 3_600_000;
 
-  // 1) 刚重置 < 6h (elapsed = 4h, rem = 164h) -> 不报警
   const tooEarly = computeWeeklyQuotaPacing({
     remainingPct: 75,
     resetAtMs: nowMs + 164 * HOUR,
@@ -6823,7 +6536,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(tooEarly.active, false);
   assert.equal(tooEarly.warnEarlyExhaust, false);
 
-  // 2) 已用 < 15% (elapsed = 48h, used = 10%) -> 不报警
   const lowUsed = computeWeeklyQuotaPacing({
     remainingPct: 90,
     resetAtMs: nowMs + 120 * HOUR,
@@ -6832,7 +6544,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(lowUsed.active, false);
   assert.equal(lowUsed.warnEarlyExhaust, false);
 
-  // 3) 健康配速 0.8x (elapsed = 84h = 半周, ideal = 50%, used = 40%, rem = 60%) -> active=true, warnEarlyExhaust=false
   const healthy = computeWeeklyQuotaPacing({
     remainingPct: 60,
     resetAtMs: nowMs + 84 * HOUR,
@@ -6843,8 +6554,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(healthy.paceMultiplier, 0.8);
   assert.equal(healthy.shortfallHoursRounded, 0);
 
-  // 4) 超速 1.5x (elapsed = 56h = 1/3 周, ideal = 33.33%, used = 50%, remHours = 112h)
-  // burnRate = 50/56 %/h => hoursToExhaust = 56h => shortfallHours = 112 - 56 = 56h
   const overPace = computeWeeklyQuotaPacing({
     remainingPct: 50,
     resetAtMs: nowMs + 112 * HOUR,
@@ -6858,7 +6567,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(overPace.shortfallHours, 56);
   assert.equal(overPace.shortfallHoursRounded, 56);
 
-  // 5) remainingPct = 0 或已过重置时间 -> 安全返回 active=false
   assert.deepEqual(
     computeWeeklyQuotaPacing({ remainingPct: 0, resetAtMs: nowMs + 50 * HOUR, nowMs }),
     { active: false, warnEarlyExhaust: false }
@@ -6868,7 +6576,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
     { active: false, warnEarlyExhaust: false }
   );
 
-  // 6) computePromptCacheWarmth: <30k、流式中、零缓存、无完成时间均不展示
   assert.equal(computePromptCacheWarmth({
     lastCompletedAtMs: nowMs - 30_000,
     contextTokens: 29_999,
@@ -6894,7 +6601,6 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
     nowMs
   }).active, false);
 
-  // 7) warm (剩余 252s -> 4:12) -> expiring (剩余 45s -> 0:45) -> cold (0s -> 0:00)
   const warm = computePromptCacheWarmth({
     lastCompletedAtMs: nowMs - 48_000,
     contextTokens: 84_000,
@@ -6952,16 +6658,16 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
   const { buildSessionHandoffPrompt } = require('../lib/meter-core');
 
   const files = [
-    { path: 'src/low-read.js', readCount: 1, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 1 (should be dropped outside Top 8)
-    { path: 'src/low-read-2.js', readCount: 2, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 2 (dropped outside Top 8)
-    { path: 'src/renderer/full-session-panel.js', readCount: 4, writeCount: 5, addedLines: 68, removedLines: 2 }, // score 19 (#1)
-    { path: 'meter-core.js', readCount: 5, writeCount: 4, addedLines: 320, removedLines: 0 }, // score 17 (#2)
-    { path: 'C:\\Users\\demo_user\\project\\src\\renderer\\i18n.js', readCount: 2, writeCount: 3, addedLines: 12, removedLines: 0 }, // score 11 (#3)
-    { path: 'docs/spec.md', readCount: 9, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 9 (#4, read-only)
-    { path: 'meter-core.test.js', readCount: 2, writeCount: 2, addedLines: 95, removedLines: 0 }, // score 8 (#5)
-    { path: 'src/renderer/styles.css', readCount: 1, writeCount: 2, addedLines: 4, removedLines: 0 }, // score 7 (#6)
-    { path: 'scripts/check-locales.js', readCount: 6, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 6 (#7, read-only)
-    { path: 'scripts/check-clean.js', readCount: 5, writeCount: 0, addedLines: 0, removedLines: 0 } // score 5 (#8, read-only)
+    { path: 'src/low-read.js', readCount: 1, writeCount: 0, addedLines: 0, removedLines: 0 },
+    { path: 'src/low-read-2.js', readCount: 2, writeCount: 0, addedLines: 0, removedLines: 0 },
+    { path: 'src/renderer/full-session-panel.js', readCount: 4, writeCount: 5, addedLines: 68, removedLines: 2 },
+    { path: 'meter-core.js', readCount: 5, writeCount: 4, addedLines: 320, removedLines: 0 },
+    { path: 'C:\\Users\\demo_user\\project\\src\\renderer\\i18n.js', readCount: 2, writeCount: 3, addedLines: 12, removedLines: 0 },
+    { path: 'docs/spec.md', readCount: 9, writeCount: 0, addedLines: 0, removedLines: 0 },
+    { path: 'meter-core.test.js', readCount: 2, writeCount: 2, addedLines: 95, removedLines: 0 },
+    { path: 'src/renderer/styles.css', readCount: 1, writeCount: 2, addedLines: 4, removedLines: 0 },
+    { path: 'scripts/check-locales.js', readCount: 6, writeCount: 0, addedLines: 0, removedLines: 0 },
+    { path: 'scripts/check-clean.js', readCount: 5, writeCount: 0, addedLines: 0, removedLines: 0 }
   ];
 
   const sampleLedger = {
@@ -6987,10 +6693,8 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
       { title: 'Optional skipped item', status: 'skipped' }
     ],
     commands: [
-      // Earlier failed command that later succeeded -> must NOT be reported as unresolved
       { stepIndex: 10, command: 'node scripts/check-locales.js --check', exitCode: 1, status: 'failed', outputPreview: 'missing key' },
       { stepIndex: 14, command: 'node scripts/check-locales.js --check', exitCode: 0, status: 'completed', outputPreview: 'ok' },
-      // Latest unresolved failure with sensitive token -> must be reported with token redacted
       { stepIndex: 18, command: 'node --test meter-full-session-panel.test.js', exitCode: 1, status: 'failed', outputPreview: 'AssertionError with Bearer ya29.super_secret_oauth_token_12345' }
     ]
   };
@@ -7003,7 +6707,6 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
   assert.ok(zhOut.includes('Build zero-token Copy Handoff Prompt and wire it to FSP preset bar'));
   assert.ok(!zhOut.includes('hook noise'), 'SYSTEM_MESSAGE noise must be stripped');
 
-  // Top 8 ranking order & modified/read-only formatting
   const idxFsp = zhOut.indexOf('`src/renderer/full-session-panel.js` — modified (+68/-2)');
   const idxCore = zhOut.indexOf('`meter-core.js` — modified (+320/-0)');
   const idxI18n = zhOut.indexOf('`~/project/src/renderer/i18n.js` — modified (+12/-0)');
@@ -7011,19 +6714,16 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
   assert.ok(idxFsp > 0 && idxCore > idxFsp && idxI18n > idxCore && idxSpec > idxI18n, 'Top files must be ordered by writeCount*3 + readCount with home path redacted');
   assert.ok(!zhOut.includes('src/low-read.js') && !zhOut.includes('src/low-read-2.js'), 'Files beyond Top 8 must be excluded');
 
-  // Task grouping: done merged on 1 line, in_progress & pending highlighted individually
   assert.ok(zhOut.includes('- [x] 已完成 (2): Audit buildFullSessionLedger schema · Design 21-language handoff templates'));
   assert.ok(zhOut.includes('- [>] [进行中] Wire data-fsp-act=copyhandoff button'));
   assert.ok(zhOut.includes('- [ ] [待办] Run 4 static gates and unit tests'));
   assert.ok(!zhOut.includes('Optional skipped item'));
 
-  // Error section: resolved error ignored, unresolved error included with secret redacted
   assert.ok(!zhOut.includes('missing key'), 'Resolved earlier failure must not be reported as unresolved');
   assert.ok(zhOut.includes('`node --test meter-full-session-panel.test.js`'));
   assert.ok(!zhOut.includes('ya29.super_secret_oauth_token_12345'), 'OAuth token in command preview must be redacted');
   assert.ok(zhOut.includes('[REDACTED]'));
 
-  // Stress test budget enforcement <= 1800 chars across all 21 languages
   const heavyLedger = {
     ...sampleLedger,
     sessionTitle: 'Heavy Long Session '.repeat(8),
@@ -7064,7 +6764,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
   } = require('../lib/meter-core');
 
   const cid = '22222222-aaaa-4bbb-cccc-dddddddddddd';
-  // R1 (main 首轮正常写缓存 50k): 不应标为隐性重写
   const c1 = parseGeneratorCall({
     callId: 'cw-r1',
     stepIndex: 1,
@@ -7074,7 +6773,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
       usage: { inputTokens: 1200, cacheCreationInputTokens: 50000, cacheReadTokens: 0, outputTokens: 800, thinkingOutputTokens: 300 }
     }
   }, cid);
-  // R2 (main 非首轮，命中率 64.9% >= 45% 未触发 cacheBreak，但中段工具集变化导致 cacheWrite=32k >> fresh=400*2): 隐性重写 #1
   const c2 = parseGeneratorCall({
     callId: 'cw-r2',
     stepIndex: 3,
@@ -7084,7 +6782,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
       usage: { inputTokens: 400, cacheCreationInputTokens: 32000, cacheReadTokens: 60000, outputTokens: 900, thinkingOutputTokens: 200 }
     }
   }, cid);
-  // R3 (main 非首轮，命中率 68.0% >= 45%，再次发生大额 cacheWrite=30k >> fresh=600*2): 隐性重写 #2
   const c3 = parseGeneratorCall({
     callId: 'cw-r3',
     stepIndex: 5,
@@ -7094,7 +6791,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
       usage: { inputTokens: 600, cacheCreationInputTokens: 30000, cacheReadTokens: 65000, outputTokens: 700, thinkingOutputTokens: 100 }
     }
   }, cid);
-  // R4 (subagent 首轮写缓存 24k): 子代理独立首轮，不应误判为隐性重写
   const c4 = {
     ...parseGeneratorCall({
       callId: 'cw-sub1',
@@ -7112,7 +6808,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
   const ledger = buildFullSessionLedger({ calls: [c1, c2, c3, c4], contextUsed: 95600 });
   const tot = ledger.totals;
 
-  // 1. 单请求 totalTokens 累加 === ledger.totals.totalTokens，且互斥五维相加严格闭合
   const sumReqTotal = ledger.requests.reduce((s, r) => s + r.totalTokens, 0);
   assert.equal(tot.totalTokens, sumReqTotal, 'ledger.totals.totalTokens 必须与 sum(r.totalTokens) 严格相等');
   assert.equal(tot.freshInputTokens, 1200 + 400 + 600 + 500);
@@ -7125,7 +6820,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
     'fresh + cacheWrite + cacheRead + output 必须严格等于 totalTokens'
   );
 
-  // 2. cacheHitPct 分母必须包含 cacheWriteTokens（在 totals、byModel、agents 三处全量一致）
   const expectedInDenom = tot.freshInputTokens + tot.cacheWriteTokens + tot.cacheReadTokens;
   const expectedHitPct = Number(((tot.cacheReadTokens / expectedInDenom) * 100).toFixed(1));
   assert.equal(tot.cacheHitPct, expectedHitPct);
@@ -7141,7 +6835,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
   const mainDenom = (1200 + 400 + 600) + (50000 + 32000 + 30000) + (60000 + 65000);
   assert.equal(mainAg.cacheHitPct, Number((((60000 + 65000) / mainDenom) * 100).toFixed(1)));
 
-  // 3. 五维费用闭合（含 cacheWriteCostUSD）
   assert.ok(tot.cacheWriteCostUSD > 0);
   assert.ok(tot.effRateCacheWrite > 0);
   const fiveWayCost = (tot.freshInputCostUSD || 0)
@@ -7151,7 +6844,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
     + (tot.thinkingCostUSD || 0);
   assert.ok(Math.abs(fiveWayCost - tot.totalCostUSD) < 1e-4, `五维费用之和 ${fiveWayCost} 必须与 totalCostUSD ${tot.totalCostUSD} 严格闭合`);
 
-  // 4. 中途写缓存倍增微标检测：仅非首轮 R2、R3 命中，首轮 R1 与子代理首轮 R4 不误报
   const alert = ledger.cacheRewriteAlert;
   assert.equal(alert.active, true);
   assert.equal(alert.warn, true);
@@ -7162,13 +6854,11 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
   assert.equal(ledger.asc[2].cacheRewriteSpike, true);
   assert.equal(ledger.asc[3].cacheRewriteSpike, false);
 
-  // 5. 仅首轮写缓存的健康会话不得误报 warn
   const singleTurnAlert = computeMidSessionCacheRewriteAlert({ asc: [ledger.asc[0]], contextUsed: 51200 });
   assert.equal(singleTurnAlert.active, true);
   assert.equal(singleTurnAlert.warn, false);
   assert.equal(singleTurnAlert.rewriteReqCount, 0);
 
-  // 6. 子集筛选同源重算闭合
   const subStats = computeFullSessionScopedStats(ledger, new Set([2]), null);
   assert.equal(subStats.freshInputTokens, 400);
   assert.equal(subStats.cacheWriteTokens, 32000);
@@ -7178,7 +6868,6 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
 test('V22-P1-1: computeHarnessBallastRatio enforces >=30k absolute ballast floor to eliminate turn-1 false positives and ranks Top 3 resident items', () => {
   const { computeHarnessBallastRatio, buildFullSessionLedger } = require('../lib/meter-core');
 
-  // 1) 轻量新会话第 1 轮 (ballast=12k, used=14k, limit=200k -> shareOfUsedPct=85.7%)：绝对体量 <30k，绝不误报 heavyWarn
   const lightTurn1 = computeHarnessBallastRatio({
     residentTokens: 12000,
     usedTokens: 14000,
@@ -7196,7 +6885,6 @@ test('V22-P1-1: computeHarnessBallastRatio enforces >=30k absolute ballast floor
   assert.equal(lightTurn1.shareOfWindowPct, 6.0);
   assert.equal(lightTurn1.heavyWarn, false, 'ballast < 30,000 时即使占比 85.7% 也绝不可误报 heavyWarn');
 
-  // 2) 重型底座会话 (ballast=44k, used=60k, limit=200k -> shareOfUsedPct=73.3%, shareOfWindowPct=22.0%)：精准报警并返回 Top 3
   const heavy = computeHarnessBallastRatio({
     residentTokens: 44000,
     usedTokens: 60000,
@@ -7206,7 +6894,7 @@ test('V22-P1-1: computeHarnessBallastRatio enforces >=30k absolute ballast floor
       { name: 'AGENTS.md', category: 'rules', tokens: 11200 },
       { name: 'frontend-design/SKILL.md', category: 'skills', tokens: 6400 },
       { name: 'minor-rule.md', category: 'rules', tokens: 1900 },
-      { name: 'session-note', category: 'dialogue', tokens: 15000 } // 非 resident 分类必须排除
+      { name: 'session-note', category: 'dialogue', tokens: 15000 }
     ],
     items: [
       { key: 'system', label: 'System Prompt', tokens: 6000, resident: true },
@@ -7225,7 +6913,6 @@ test('V22-P1-1: computeHarnessBallastRatio enforces >=30k absolute ballast floor
     '应按 tokens 降序返回常驻分类 Top 3 并排除动态对话项'
   );
 
-  // 3) 验证 buildFullSessionLedger 自动挂载 contextStructure.ballastSummary 与 residentTokens 同源一致
   const ledger = buildFullSessionLedger({
     contextUsed: 60000,
     contextBudget: 200000,

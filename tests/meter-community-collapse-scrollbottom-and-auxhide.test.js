@@ -1,12 +1,4 @@
 'use strict';
-/**
- * 专项回归单测（v1.1.15）：
- * 1. 讨论区「一键到最底部」居中悬浮胶囊（.ag-cl-jump-bottom-pill）+ streamHead 辅助按钮 + 悬浮卡复用 + 超长楼层瞬达；
- * 2. 左侧「话题频道与 PR 广场」收起 / 展开全宽聊天模式（.ag-cl-collapse-left-btn / .ag-cl-expand-left-btn / localStorage 持久化）；
- * 3. 所有左栏独立单一页面彻底隐藏右上角原生会话侧边栏按钮 [data-testid="toggle-aux-sidebar"]，保留 [data-testid="custom-window-controls"]，
- *    退出独立页后立即 100% 恢复原状；
- * 4. 21 国多语言文案、纯线条 SVG 零 Emoji 与 :hover / :active 物理按压缩放反馈契约。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -165,10 +157,8 @@ test('1. 静态契约：纯线条 SVG、零 Emoji、物理按压 scale、21 国�
   const communitySrc = fs.readFileSync(COMMUNITY_JS_PATH, 'utf8');
   const insightsCss = insightsMod.SIDEBAR_INSIGHTS_HOST_CSS;
 
-  // 零彩色 Emoji
   assert.equal(/\p{Extended_Pictographic}/u.test(communitySrc), false, 'community-lounge.js 严禁包含彩色 Emoji');
 
-  // 纯线条 SVG 与按压态缩放
   assert.match(communitySrc, /arrowToBottom:\s*\['M8 2\.5v8\.2'/, '必须包含向下直达底部纯线条 SVG');
   assert.match(communitySrc, /sidebarCollapse:/, '必须包含左侧栏收起纯线条 SVG');
   assert.match(communitySrc, /sidebarExpand:/, '必须包含左侧栏展开纯线条 SVG');
@@ -179,7 +169,6 @@ test('1. 静态契约：纯线条 SVG、零 Emoji、物理按压 scale、21 国�
   assert.match(communitySrc, /\.ag-cl-hub-grid\.is-left-collapsed\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s*!important;/, '收起态必须单列全宽');
   assert.match(communitySrc, /\.ag-cl-hub-grid\.is-left-collapsed\s*>\s*\.ag-cl-hub-left\s*\{[\s\S]*?display:\s*none\s*!important;/, '收起态必须隐藏左栏');
 
-  // 独立单页彻底隐藏右上角会话侧边栏按钮，绝不隐藏 custom-window-controls
   for (const cssText of [insightsCss, communitySrc]) {
     assert.match(cssText, /html\[data-om-fullpage-active="true"\]\s*\[data-testid="toggle-aux-sidebar"\]/);
     assert.match(cssText, /html\[data-om-fullpage-active="true"\]\s*\[data-testid="toggle-overview-panel"\]/);
@@ -188,7 +177,6 @@ test('1. 静态契约：纯线条 SVG、零 Emoji、物理按压 scale、21 国�
     assert.equal(/html\[data-om-fullpage-active="true"\]\s*\[data-testid="custom-window-controls"\]/.test(cssText), false, '绝不可隐藏 custom-window-controls');
   }
 
-  // 21 国多语言完整对齐（18 个 locales JSON + i18n.js 基础 3 语）
   const requiredKeys = [
     'communityLounge.jumpToBottom',
     'communityLounge.jumpToBottomTitle',

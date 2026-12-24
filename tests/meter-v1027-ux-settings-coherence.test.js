@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.27 UX 自洽切片 1：设置页全量开关交互自洽度与零双滚动条终极体检单测
- * 覆盖：
- * 1. 左上角品牌文字 / 客户端界面语言待重启就近一键重启客户端按钮显隐闭环
- * 2. 底栏与回复尾标字号双父从属置灰、自动压缩阈值随开关禁用联动、账号页每轮统计标准 is-sub-disabled 拦截
- * 3. Webhook 通知脏态检测（未改置灰「已保存」、空 URL 禁用测试、保存成功自动复位）与自动切号阈值钳制 1–95%
- * 4. 设置弹窗单滚动条加固：Radix Viewport 阻断、插件页内部根容器 overflow: visible、缩放/ResizeObserver 实时压制悬浮滚动条且不触碰左栏
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -47,7 +38,6 @@ test('1.4 设置弹窗零双滚动条终极加固：Radix Viewport 压制、单�
   assert.match(HOST_SETTINGS_SRC, /rightPaneResizeObserver = new RO\(scheduleRescan\)/, '打开插件设置页期间必须监听尺寸变化自动重扫悬浮滚动条');
   assert.match(HOST_SETTINGS_SRC, /function stopRightPaneScrollbarWatch\(\)/, '切回原生页或清理时必须完整断开 ResizeObserver 与 window resize 监听');
 
-  // 红线复查：严禁在修改后的两文件中引入任何 :has( 或 scrollbar-width: thin
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CONTEXT_UI_SRC)), false, 'context-settings-ui.js 不得引入 :has(');
   assert.equal(/:has\(/.test(stripComments(HOST_SETTINGS_SRC)), false, 'host-settings.js 不得引入 :has(');

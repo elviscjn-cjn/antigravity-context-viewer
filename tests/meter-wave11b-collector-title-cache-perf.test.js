@@ -92,7 +92,6 @@ test('W11-B 1: 未变更历史会话标题二次解析命中缓存且零重复�
   assert.equal(stats1.misses, 1);
   assert.equal(stats1.diskReads, 1);
 
-  // 同路径连续解析 5 次 + 含 ".." 的非规范化路径（及 Windows 大小写路径）解析，全部必须零重复读盘
   const denormPath = path.join(subDir, '.', '..', 'sess-alpha', 'transcript.jsonl');
   for (let i = 0; i < 5; i++) {
     assert.equal(collector.readFirstUserTitleFromTranscriptCached(txPath, countingFs), first);
@@ -124,7 +123,6 @@ test('W11-B 2: 会话文件增长、同尺寸改 mtimeMs 或首轮刚生成标�
   const countingFs = createCountingFs();
   const txPath = path.join(tmpDir, 'evolving-session.jsonl');
 
-  // 阶段 A：首轮刚开始只有系统事件，尚无有效标题 -> 不得将空标题缓存污染
   fs.writeFileSync(
     txPath,
     JSON.stringify({ type: 'SYSTEM_INIT', source: 'SYSTEM_SDK', content: 'Workspace: D:/repo' }) + '\n',
@@ -134,17 +132,14 @@ test('W11-B 2: 会话文件增长、同尺寸改 mtimeMs 或首轮刚生成标�
   assert.equal(emptyTitle, '');
   assert.equal(collector.getCollectorTitleCacheStats().size, 0, '空标题不得占槽或污染有效缓存');
 
-  // 阶段 B：首轮用户输入落盘（文件增长）-> 实时识别新标题并入缓存
   fs.appendFileSync(txPath, makeUserPromptLine('首轮生成的新会话标题 A01'), 'utf8');
   const title1 = collector.readFirstUserTitleFromTranscriptCached(txPath, countingFs);
   assert.equal(title1, '首轮生成的新会话标题 A01');
   assert.equal(collector.getCollectorTitleCacheStats().size, 1);
 
-  // 立即二次读取应命中缓存
   assert.equal(collector.readFirstUserTitleFromTranscriptCached(txPath, countingFs), title1);
   const readsAfterHit = countingFs.counts.openCalls;
 
-  // 阶段 C：同字节长度覆盖并推进 mtimeMs（模拟首行标题原地修订）-> 必须立即失效重读
   const revisedLine = makeUserPromptLine('首轮生成的新会话标题 B02');
   const prevLen = fs.statSync(txPath).size;
   const padSize = Math.max(0, prevLen - Buffer.byteLength(revisedLine, 'utf8'));
@@ -157,7 +152,6 @@ test('W11-B 2: 会话文件增长、同尺寸改 mtimeMs 或首轮刚生成标�
   assert.equal(countingFs.counts.openCalls, readsAfterHit + 1, 'mtimeMs 变化必须立即触发失效重读');
   assert.ok(collector.getCollectorTitleCacheStats().invalidations >= 1);
 
-  // 阶段 D：文件被删除 -> 清理缓存条目并返回空字符串
   fs.unlinkSync(txPath);
   const afterDelete = collector.readFirstUserTitleFromTranscriptCached(txPath, countingFs);
   assert.equal(afterDelete, '');
@@ -182,7 +176,6 @@ test('W11-B 3: 容量 512 有界 LRU 淘汰验证——热点会话访问晋升�
     filePaths.push(fp);
   }
 
-  // 先装满恰好 512 条（0..511）
   for (let i = 0; i < 512; i++) {
     assert.equal(collector.readFirstUserTitleFromTranscriptCached(filePaths[i], countingFs), `历史会话编号 #${i}`);
   }
@@ -191,12 +184,10 @@ test('W11-B 3: 容量 512 有界 LRU 淘汰验证——热点会话访问晋升�
   assert.equal(fullStats.maxSize, 512);
   assert.equal(fullStats.evictions, 0);
 
-  // 访问最早写入的 0 号会话使其晋升为最新热点（此时 1..8 号为最旧冷会话）
   const openBeforePromote = countingFs.counts.openCalls;
   assert.equal(collector.readFirstUserTitleFromTranscriptCached(filePaths[0], countingFs), '历史会话编号 #0');
   assert.equal(countingFs.counts.openCalls, openBeforePromote, '0 号热点会话此时仍在缓存中');
 
-  // 再写入 8 条新会话（512..519），应触发 8 次 LRU 淘汰，淘汰对象为 1..8 号，0 号热点必须保留
   for (let i = 512; i < totalFiles; i++) {
     assert.equal(collector.readFirstUserTitleFromTranscriptCached(filePaths[i], countingFs), `历史会话编号 #${i}`);
   }
@@ -205,17 +196,14 @@ test('W11-B 3: 容量 512 有界 LRU 淘汰验证——热点会话访问晋升�
   assert.equal(afterEvictStats.size, 512, '缓存容量必须严格封顶 512');
   assert.equal(afterEvictStats.evictions, 8, '超出 512 上限的 8 条写入必须精确触发 8 次淘汰');
 
-  // 验证 0 号热点仍在缓存中（零读盘命中）
   const openCheckHot = countingFs.counts.openCalls;
   assert.equal(collector.readFirstUserTitleFromTranscriptCached(filePaths[0], countingFs), '历史会话编号 #0');
   assert.equal(countingFs.counts.openCalls, openCheckHot, '经 LRU 晋升的 0 号热点会话不得被淘汰');
 
-  // 验证 1 号最旧冷会话已被淘汰（重新读取需再次开盘）
   const openCheckCold = countingFs.counts.openCalls;
   assert.equal(collector.readFirstUserTitleFromTranscriptCached(filePaths[1], countingFs), '历史会话编号 #1');
   assert.equal(countingFs.counts.openCalls, openCheckCold + 1, '最久未访问的 1 号冷会话应已被淘汰并触发重读');
 
-  // 同步验证运行时边界统计对外暴露一致上限
   const bounds = collector.getRuntimeCacheBoundsStatsForTest();
   assert.equal(bounds.limits.collectorTitleCache, 512);
   assert.equal(bounds.sizes.collectorTitleCache, 512);
@@ -254,7 +242,6 @@ test('W11-B 4: clearCollectorTitleCacheForTest 彻底重置缓存容量与全部
     diskReads: 0
   });
 
-  // 重置后再次读取必须重新开盘解析并重新计数
   assert.equal(collector.readFirstUserTitleFromTranscriptCached(fp, countingFs), '待重置验证的历史会话标题');
   assert.equal(countingFs.counts.openCalls, 2);
   assert.equal(collector.getCollectorTitleCacheStats().misses, 1);
@@ -284,7 +271,6 @@ test('W11-B 5: 大体积历史会话文件仅读取前 64KB 头部提取标题�
     }
   };
 
-  // 1. 构造 > 200KB 的历史转录文件，验证仅按 64KB 窗口分片读取
   const bigPath = path.join(tmpDir, 'large-history.jsonl');
   const paddingPayload = JSON.stringify({ type: 'TOOL_RESULT', content: 'A'.repeat(200 * 1024) }) + '\n';
   fs.writeFileSync(bigPath, makeUserPromptLine('超大历史会话前 64KB 快速标题提取') + paddingPayload, 'utf8');
@@ -293,7 +279,6 @@ test('W11-B 5: 大体积历史会话文件仅读取前 64KB 头部提取标题�
   assert.equal(bigTitle, '超大历史会话前 64KB 快速标题提取');
   assert.equal(lastReadLen, 65536, '读取长度必须严格封顶 64KB (65536 字节)');
 
-  // 2. 构造仅含元数据 title 字段（无 USER_INPUT）的历史会话文件，验证消除未命名兜底与缓存命中
   const metaPath = path.join(tmpDir, 'meta-only.jsonl');
   fs.writeFileSync(
     metaPath,
@@ -385,7 +370,6 @@ test('W11-B 6: 端到端 collectTokenHistoryAsync 多次聚合历史排行零重
     'utf8'
   );
 
-  // 第 1 次全量采集：从 extraBrainRoot 读取 2 个历史会话标题并缓存
   const hist1 = await collector.collectTokenHistoryAsync({
     agDir,
     agCliDir: cliDir,
@@ -405,7 +389,6 @@ test('W11-B 6: 端到端 collectTokenHistoryAsync 多次聚合历史排行零重
   assert.equal(statsAfterRun1.size, 2);
   assert.equal(statsAfterRun1.diskReads, 2);
 
-  // 第 2 次强制重算采集：2 个未变更历史会话标题必须 100% 命中 LRU 缓存，diskReads 零增长
   const hist2 = await collector.collectTokenHistoryAsync({
     agDir,
     agCliDir: cliDir,
@@ -422,7 +405,6 @@ test('W11-B 6: 端到端 collectTokenHistoryAsync 多次聚合历史排行零重
   assert.equal(statsAfterRun2.diskReads, 2, '二次汇总未变更历史会话严禁重复读盘');
   assert.equal(statsAfterRun2.hits, statsAfterRun1.hits + 2);
 
-  // 更新会话 B 标题并推进 mtimeMs，第 3 次采集应仅重读会话 B（+1 次读盘），会话 A 继续零读盘命中
   fs.writeFileSync(txB, makeUserPromptLine('账号 Beta 已刷新最新会话标题'), 'utf8');
   const futureSec = Math.floor(Date.now() / 1000) + 20;
   fs.utimesSync(txB, futureSec, futureSec);
@@ -451,11 +433,9 @@ test('W11-B 7: 静态门禁——新建单测与 W11-B 标题缓存实现零永�
     'i'
   );
 
-  // 检查本测试文件全文零永久禁用词
   const selfSrc = fs.readFileSync(__filename, 'utf8');
   assert.doesNotMatch(selfSrc, forbiddenWordRe, '测试文件不得包含任何永久禁用词');
 
-  // 检查 lib/meter-collector.js 中本次 W11-B 涉及的标题缓存与多源解析器源码段零永久禁用词
   const collectorSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-collector.js'), 'utf8');
   const cacheStart = collectorSrc.indexOf('const MAX_COLLECTOR_TITLE_CACHE_ENTRIES');
   const cacheEnd = collectorSrc.indexOf('function discoverProfileSubdirs', cacheStart);

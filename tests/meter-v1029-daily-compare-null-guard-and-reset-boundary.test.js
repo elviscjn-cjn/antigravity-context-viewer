@@ -16,12 +16,10 @@ test('v1.0.29 切片 4-1: daily-usage-compare 免疫 tokens:null 检查点失真
   const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
   const s = D.createEmptyState();
 
-  // 昨日 09:00 仅配额刷新（tokens: null），10:00 记入 2000，12:00 记入 6000
   D.recordCheckpoint(s, 'ACCT_DAILY', at(2026, 12, 13, 9, 0), {});
   D.recordCheckpoint(s, 'ACCT_DAILY', at(2026, 12, 13, 10, 0), { total: 2000 });
   D.recordCheckpoint(s, 'ACCT_DAILY', at(2026, 12, 13, 12, 0), { total: 6000 });
 
-  // 今日 08:30 仅配额刷新（tokens: null），09:00 记入首个有效 Token 检查点 1000，随后消耗 10pp 5H
   D.applyQuotaSnapshot(s, {
     schemaVersion: 1,
     accountScopeKey: 'ACCT_DAILY',
@@ -51,23 +49,19 @@ test('v1.0.29 切片 4-1: daily-usage-compare 免疫 tokens:null 检查点失真
 
   const tokensByDay = {
     '2026-12-13': { input: 1000, cacheWrite: 2000, cache: 2500, output: 500 },
-    '2026-12-14': { input: 500, cacheWrite: 1500, cache: 2500, output: 500 } // 总和 5000（无显式 total 字段）
+    '2026-12-14': { input: 500, cacheWrite: 1500, cache: 2500, output: 500 }
   };
 
-  // 昨日 09:30 早于首个有效 Token 检查点 10:00 -> 必须返回 null，不能把 09:00 的 null 当 0 插值！
   const cmpEarly = D.buildDailyComparison(s, 'acct_daily', at(2026, 12, 14, 9, 30), tokensByDay);
   assert.equal(cmpEarly.yesterdaySameTime.tokens, null, 'tokens:null 检查点绝不可被 Number(null) 当 0 参与插值');
 
-  // 今日 11:00：大小写无关命中 ACCT_DAILY，昨日同时刻在 10:00(2000)~12:00(6000) 插值 = 4000
   const cmp = D.buildDailyComparison(s, 'acct_daily', at(2026, 12, 14, 11, 0), tokensByDay);
   assert.equal(cmp.today.tokens, 5000, '应将 cacheWrite 计入今日总 Token');
   assert.equal(cmp.today.cacheWrite, 1500);
   assert.equal(cmp.yesterdayFull.tokens, 6000, '应将 cacheWrite 计入昨日总 Token');
   assert.equal(Math.round(cmp.yesterdaySameTime.tokens), 4000);
-  // 效率：今日 5000 减去首个有效检查点 1000（跳过 08:30 的 null）= 4000 / 10pp = 400
   assert.equal(cmp.efficiency.today5, 400, '首个有效检查点必须跳过 tokens:null');
 
-  // 验证确定性 tzOffsetMinutes 日切（2026-12-14T23:30Z 在 UTC+8 已是 2026-12-15）
   const utcLateMs = Date.parse('2026-12-14T23:30:00.000Z');
   assert.equal(D.localDayKey(utcLateMs, 480), '2026-12-15');
   assert.equal(D.previousDayKey(utcLateMs, 480), '2026-12-14');
@@ -90,7 +84,6 @@ test('v1.0.29 切片 4-2: daily-usage-compare 跨过 prev.resetAtMs（即使 cur
       }
     }
   });
-  // 13:00 已跨过 12:00 重置点，新周期已消耗 30% 到 70%，且服务端暂未返回 resetAtMs
   const applied = D.applyQuotaSnapshot(s, {
     schemaVersion: 1,
     accountScopeKey: 'acct_rst',
@@ -118,8 +111,8 @@ test('v1.0.29 切片 4-3: AccountsManager.recordQuotaComparisonSample 识别 res
       agDir: tmpDir
     });
     const t0 = Date.parse('2026-12-14T10:00:00.000Z');
-    const resetAt = t0 + 5 * 60 * 1000; // 10:05 重置
-    const t1 = t0 + 10 * 60 * 1000; // 10:10 采样（跨过 10:05 重置，且新周期已烧至 70% < 80%）
+    const resetAt = t0 + 5 * 60 * 1000;
+    const t1 = t0 + 10 * 60 * 1000;
 
     mgr.addAccountWithCredential({
       email: 'reset.cross@example.com',
@@ -127,7 +120,6 @@ test('v1.0.29 切片 4-3: AccountsManager.recordQuotaComparisonSample 识别 res
       accessToken: 'tok-rc',
       refreshToken: 'ref-rc'
     });
-    // 第一次同步：80%，resetAtMs 为 10:05（用 resetAtMs 数值，不带 resetTimeIso）
     mgr.syncActiveHostQuotaSnapshot({
       fetchedAtMs: t0,
       snapshot: {
@@ -141,7 +133,6 @@ test('v1.0.29 切片 4-3: AccountsManager.recordQuotaComparisonSample 识别 res
       }
     }, 'reset.cross@example.com');
 
-    // 第二次同步：10:10 剩余 70%，暂缺 next resetTimeIso/resetAtMs
     mgr.syncActiveHostQuotaSnapshot({
       fetchedAtMs: t1,
       snapshot: {

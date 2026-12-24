@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * v1.0.34 外部模型 LS 自动挂载重启、全局应用按钮本体状态机、自定义主题下拉框与像素级对齐自动化验证
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -72,7 +68,6 @@ test('v1.0.34 任务1：handleCustomModelsAction 保存启用 DeepSeek 自动启
   };
 
   try {
-    // 1. 首次保存启用 DeepSeek，应自动启动固定端口本地代理并精准重启当前宿主 LS（不设 intentionalTermination=true）
     const saveRes = await meterMain.handleCustomModelsAction(
       {
         save: {
@@ -118,11 +113,9 @@ test('v1.0.34 任务1：handleCustomModelsAction 保存启用 DeepSeek 自动启
     assert.equal(intentionalFlag, false, '严禁将 intentionalTermination 设为 true，否则宿主不会自动重拉 LS');
     assert.deepEqual(terminatedHostPids, [55123]);
 
-    // 2. 模拟宿主 monitorLsCrashInternal 重新调用 startLanguageServer() -> resolveCustomModelsLsEndpointIfEnabled()
     const ep = await meterMain.resolveCustomModelsLsEndpointIfEnabled({ customModelsFile: cfgFile, watch: false });
     assert.match(String(ep || ''), /^http:\/\/127\.0\.0\.1:\d+$/, '重启后应返回有效本地回环代理地址');
 
-    // 3. 关闭外部模型后，resolveCustomModelsLsEndpointIfEnabled() 应返回 null 还原官方直连
     const disableRes = await meterMain.handleCustomModelsAction(
       {
         save: {

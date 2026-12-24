@@ -325,8 +325,7 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
       };
       return { afterCompact1, afterFull, afterCompact2 };
     `);
-    // v1.0.64 keeps the host mounted for hover cards. It must not take
-    // space or intercept clicks when switching back from either full layout.
+
     const compact = { hidden: false, carrier: 'true', onBody: true, width: 0, height: 0, pointerEvents: 'none' };
     assert.deepEqual(check.afterCompact1.shell, compact);
     assert.equal(check.afterCompact1.qsBars, 0);
@@ -789,7 +788,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
     }
   ];
 
-  // 后端基于账本真实调用聚合 API 价值与当前配额周期账本消耗
   const usageSummary = collector.computeAccountApiUsageSummary(accounts, {
     nowMs,
     calls: [
@@ -825,7 +823,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
   });
   assert.equal(calIndex.byTier, undefined, '必须彻底移除跨账号 byTier 借用索引');
 
-  // 账号 A 实测桶在显式 remUsd=null 时必须按本号实测单价算出正的剩余 API 价值（严防 Number(null)===0 退化为 $0.00）
   const estA = contextSettingsUi.resolveAccountBarTokenEstimate(
     accounts[0],
     { barKey: 'gemini:7d', hasVal: true, pct: 50, isIncomplete: false, assumedReset: false },
@@ -839,7 +836,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
   assert.ok(estA.estRemainingApiUsd > 100 && estA.estTotalApiUsd > 200, `账号 A 剩余/满池 API 价值应大于 $100/$200 (实际: ${estA.estRemainingApiUsd}/${estA.estTotalApiUsd})`);
   assert.equal(estA.text.includes('$0.00'), false, `账号 A 剩余 API 价值文案严禁误显 $0.00 (实际: ${estA.text})`);
 
-  // 账号 B（5x Ultra，无本机样本）必须严格返回 uncalibrated，绝不能借用账号 A 的 653.6M
   const estB = contextSettingsUi.resolveAccountBarTokenEstimate(
     accounts[1],
     { barKey: 'gemini:7d', hasVal: true, pct: 100, isIncomplete: false, assumedReset: false },
@@ -854,7 +850,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
   assert.equal(estB.estTotalTokens, null);
   assert.equal(estB.text, '待本机消耗后倒推');
 
-  // 账号 C 本周期消耗 45M Token / $12.50 且配额剩 90%（下降 10%）-> 满池 450M / $125, 剩余 405M / $112.5
   const estCBefore = contextSettingsUi.resolveAccountBarTokenEstimate(
     accounts[2],
     { barKey: 'gemini:7d', hasVal: true, pct: 90, isIncomplete: false, assumedReset: false },
@@ -869,7 +864,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
   assert.equal(estCBefore.estTotalApiUsd, 125);
   assert.equal(estCBefore.estRemainingApiUsd, 112.5);
 
-  // 手动切换套餐 override（free -> pro -> ultra_5x -> ultra_20x）前后，剩余与满池 Token 严格 100% 不变
   for (const ov of ['free', 'pro', 'ultra_5x', 'ultra_20x']) {
     const mutatedAcc = { ...accounts[2], planTierOverride: ov, tierCode: ov.toUpperCase() };
     const estAfter = contextSettingsUi.resolveAccountBarTokenEstimate(
@@ -884,7 +878,6 @@ test('断言 5: 多账号配额严禁跨号/手选档位篡改、支持本周期
     assert.equal(estAfter.estTotalTokens, estCBefore.estTotalTokens);
   }
 
-  // PRO 徽章严禁带 1x 前缀
   const proVisual = planRedesign.resolveAccountVisualTierMeta({ tierCode: 'PRO', tierName: 'Google AI Pro' }, null, null);
   assert.equal(proVisual.badgeLabel, 'PRO');
   assert.equal(proVisual.badgeLabel.includes('1x'), false);
@@ -911,7 +904,6 @@ test('断言 6: Windows 归一化小写 targetKey 与旧版大小写敏感原版
     assert.equal(resolved.targetKey, normKey);
     assert.equal(resolved.legacyTargetKey, legacyKey);
 
-    // 当规范新路径存在时优先命中新路径
     const primaryFile = path.join(tmpDir, `app-2.39.0-${normKey}-base.asar`);
     fs.writeFileSync(primaryFile, 'clean-new-backup', 'utf8');
     const resolvedPrimary = asarEngine.resolveExistingBaseBackupPath(tmpDir, '2.39.0', winMixedPath, fs, 'win32');

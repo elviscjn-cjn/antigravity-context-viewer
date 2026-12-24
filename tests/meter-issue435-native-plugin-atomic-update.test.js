@@ -82,7 +82,6 @@ test('场景 1: 两阶段原子提交确保业务模块 100% 先于宿主触发�
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 先预装一版，再修改目标目录中关键业务文件与触发器文件，确保升级时所有文件都会真实重写
     await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -194,7 +193,6 @@ test('场景 1: 两阶段原子提交确保业务模块 100% 先于宿主触发�
       `全部业务文件必须先于触发器落盘: lastPayloadIdx=${lastPayloadIdx}, firstTriggerIdx=${firstTriggerIdx}`
     );
 
-    // 验证阶段 2 触发器严格按 HOST_RELOAD_TRIGGER_FILES 顺序提交，且 plugin.json 为触发器最后一项
     for (let i = 1; i < triggerIndices.length; i++) {
       assert.ok(
         triggerIndices[i - 1] < triggerIndices[i],
@@ -212,12 +210,10 @@ test('场景 1: 两阶段原子提交确保业务模块 100% 先于宿主触发�
       'plugin.json 必须是所有触发器中最后一个落盘的文件'
     );
 
-    // 所有经 staging 写入的文件都必须完成 fsync
     for (const item of commitOrder) {
       assert.equal(item.fsynced, true, `${item.rel} 落盘前必须先对 staging 临时文件执行 fsyncSync`);
     }
 
-    // 验证 marker 记录了 rendererVersion 和 fileDigests，且完整性校验通过
     const marker = JSON.parse(fs.readFileSync(path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE), 'utf8'));
     assert.equal(marker.version, pkg.version);
     assert.equal(marker.rendererVersion, pkg.version);
@@ -243,7 +239,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 1. 先完整安装当前版本，再制造 @TimeseekerKK 真实故障现场
     await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -256,22 +251,18 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
       allowNonIsolatedInTest: true
     });
 
-    // 残留 24KB 全零孤儿临时文件
     const orphanTmp = path.join(pluginDir, '.ag-plug-32392-a5fcfd01.tmp');
     fs.writeFileSync(orphanTmp, Buffer.alloc(24 * 1024, 0));
 
-    // meter-renderer.js 滞留在旧版 1.0.91
     fs.writeFileSync(
       path.join(pluginDir, 'meter-renderer.js'),
       `(function () {\n  const METER_VERSION = '1.0.91';\n  const METER_DISPLAY_VERSION = '1.0.91';\n})();\n`,
       'utf8'
     );
 
-    // 部分业务模块缺失或哈希不符（滞留旧版）
     fs.unlinkSync(path.join(pluginDir, 'meter-next-prompt.js'));
     fs.writeFileSync(path.join(pluginDir, 'meter-accounts.js'), "'use strict'; /* stale v1.0.70 */\n", 'utf8');
 
-    // 2. 完整性自检与迁移状态必须精准检出故障
     const integrityBefore = inspectNativePluginIntegrity(pluginDir);
     assert.equal(integrityBefore.healthy, false);
     assert.equal(integrityBefore.repairNeeded, true);
@@ -290,7 +281,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
     assert.equal(migStatus.pluginIntegrity.healthy, false);
     assert.equal(migStatus.pluginIntegrity.repairNeeded, true);
 
-    // 3. 打包当前版本官方 _plugin.zip，模拟远端最新同为 pkg.version
     const pluginZip = packMod.packagePluginBundle(pkg.version, { distDir });
     const checksumTxt = `${pluginZip.sha256}  ${pluginZip.name}\n`;
     const downloadedUrls = [];
@@ -301,7 +291,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
       downloadedUrls
     });
 
-    // 远端最新同为 pkg.version，checkUpdateAsync 仍必须返回 hasUpdate: true & repairRequired: true
     const checkRes = await checkUpdateAsync({
       nativePlugin: true,
       currentVersion: pkg.version,
@@ -316,7 +305,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
     assert.equal(checkRes.latestVersion, pkg.version);
     assert.ok(Array.isArray(checkRes.integrityIssues) && checkRes.integrityIssues.length > 0);
 
-    // 4. 执行同版本 applyUpdateAsync 完成自愈覆盖
     const applyRes = await applyUpdateAsync({
       nativePlugin: true,
       version: pkg.version,
@@ -332,7 +320,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
     assert.equal(applyRes.repaired, true);
     assert.ok(downloadedUrls.some(u => u.endsWith(pluginZip.name)), '应下载官方 _plugin.zip');
 
-    // 5. 校验全部故障已消除且完整性恢复 healthy: true
     assert.equal(fs.existsSync(orphanTmp), false, '残留的 .ag-plug-*.tmp 必须被清空');
     assert.equal(fs.existsSync(path.join(pluginDir, 'meter-next-prompt.js')), true, '缺失模块必须恢复');
     assert.equal(extractRendererBundleVersion(path.join(pluginDir, 'meter-renderer.js')), pkg.version);
@@ -345,7 +332,6 @@ test('场景 2: 模拟半途强杀后的残缺混用目录自检、同版本识�
     assert.deepEqual(integrityAfter.tempResidues, []);
     assert.equal(integrityAfter.rendererVersion, pkg.version);
 
-    // 6. 恢复健康后再次检查更新，面对同版本应正常显示已是最新（hasUpdate: false）
     const checkAfter = await checkUpdateAsync({
       nativePlugin: true,
       currentVersion: pkg.version,
@@ -373,7 +359,6 @@ test('场景 3: Windows NTFS 进程文件锁 Rename-Aside 免死与退避文件�
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 3a. 单文件 syncSinglePluginFile 级验证：直接覆盖目标抛 EBUSY，但允许改名为 .ag-old-*.bak
     const srcFile = path.join(srcDir, 'locked-helper.exe');
     const destDir = path.join(tmpBase, 'dest-single');
     const destFile = path.join(destDir, 'locked-helper.exe');
@@ -393,13 +378,11 @@ test('场景 3: Windows NTFS 进程文件锁 Rename-Aside 免死与退避文件�
         return fs.copyFileSync(from, to);
       },
       renameSync(from, to) {
-        // 目标路径被运行锁定，不能直接被 rename 覆盖
         if (path.resolve(to) === path.resolve(destFile) && targetLocked) {
           const e = new Error('EPERM: operation not permitted, rename over locked file');
           e.code = 'EPERM';
           throw e;
         }
-        // NTFS 允许将正在运行的锁定文件同目录改名退避为 .ag-old-*.bak
         if (path.resolve(from) === path.resolve(destFile) && /^\.ag-old-.+\.bak$/i.test(path.basename(to))) {
           fs.renameSync(from, to);
           targetLocked = false;
@@ -426,18 +409,15 @@ test('场景 3: Windows NTFS 进程文件锁 Rename-Aside 免死与退避文件�
     assert.equal(fs.readFileSync(destFile, 'utf8'), 'NEW-BINARY-V2-UPDATED', '新文件必须已原子就位');
     assert.equal(fs.existsSync(syncRes.backupAsideFile), true, '旧进程仍持锁时 .bak 静默保留不报错');
 
-    // 仍锁定状态调用 cleanupPluginTempResidue 不报错且计入 lockedBackups
     const cleanWhileLocked = cleanupPluginTempResidue(destDir, { fsOps: ntfsLockFsOps });
     assert.equal(cleanWhileLocked.lockedBackups, 1);
     assert.equal(fs.existsSync(syncRes.backupAsideFile), true);
 
-    // 模拟旧进程退出解锁后，cleanupPluginTempResidue 自动清理 .ag-old-*.bak
     lockedBackups.clear();
     const cleanAfterUnlock = cleanupPluginTempResidue(destDir);
     assert.equal(cleanAfterUnlock.backupRemoved, 1);
     assert.equal(fs.existsSync(syncRes.backupAsideFile), false);
 
-    // 3b. 完整 installNativePlugin 级验证：更新时 meter-accounts.js 被锁 -> 经 rename-aside 完成更新，下次安装自动清掉已解锁 .bak
     await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -507,7 +487,6 @@ test('场景 3: Windows NTFS 进程文件锁 Rename-Aside 免死与退避文件�
     assert.equal(fs.existsSync(bakFile), true);
     assert.equal(inspectNativePluginIntegrity(pluginDir).healthy, true, '已退避的 .bak 不应导致新安装目录误报损坏');
 
-    // 下次安装（无锁）自动清理历史 .ag-old-*.bak
     const inst2 = await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -527,7 +506,6 @@ test('场景 3: Windows NTFS 进程文件锁 Rename-Aside 免死与退避文件�
 });
 
 test('场景 4: extractRendererBundleVersion 兼容真实产物、极简桩不误伤、全零文件检出与正常待重启不误报修复', async () => {
-  // 真实 24MB 产物极速提取版本号
   assert.equal(extractRendererBundleVersion(path.join(ROOT, 'lib', 'meter-renderer.js')), pkg.version);
 
   const tmpBase = makeTmpDir('ag-issue435-s4-');
@@ -549,7 +527,6 @@ test('场景 4: extractRendererBundleVersion 兼容真实产物、极简桩不�
       allowNonIsolatedInTest: true
     });
 
-    // 4a. 将 meter-renderer.js 替换为极简无版本号桩，并移除 marker 的 fileDigests / rendererVersion -> 不误伤极简单测
     const rendererPath = path.join(pluginDir, 'meter-renderer.js');
     fs.writeFileSync(rendererPath, '// minimal mock renderer stub without version constant\n', 'utf8');
     const markerPath = path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE);
@@ -564,14 +541,12 @@ test('场景 4: extractRendererBundleVersion 兼容真实产物、极简桩不�
     assert.equal(stubIntegrity.rendererVersion, null);
     assert.equal(stubIntegrity.healthy, true, `极简桩文件不应误报损坏: ${JSON.stringify(stubIntegrity)}`);
 
-    // 4b. 全零字节损坏的 meter-renderer.js 必须检出 renderer_zero_bytes
     fs.writeFileSync(rendererPath, Buffer.alloc(1024, 0));
     const zeroIntegrity = inspectNativePluginIntegrity(pluginDir);
     assert.equal(zeroIntegrity.healthy, false);
     assert.equal(zeroIntegrity.repairNeeded, true);
     assert.ok(zeroIntegrity.reasons.includes('renderer_zero_bytes'));
 
-    // 4c. 正常已升级磁盘待重启场景（磁盘完整健康为 pkg.version，内存 runtimeVersion 与 rendererVersion 为旧版 1.0.91）不应误判 repairRequired
     await installNativePlugin({
       sourceDir: ROOT,
       pluginDir,
@@ -631,7 +606,6 @@ test('场景 5: live-host /native-migration-status 与 /check-update 透传原�
       disableLegacyAutostart: false,
       allowNonIsolatedInTest: true
     });
-    // 破坏 meter-renderer.js 为旧版并留一个 .tmp
     fs.writeFileSync(
       path.join(pluginDir, 'meter-renderer.js'),
       `(function () {\n  const METER_VERSION = '1.0.91';\n})();\n`,
@@ -681,7 +655,6 @@ test('场景 5: live-host /native-migration-status 与 /check-update 透传原�
     assert.equal(migRes.json.pluginIntegrity.rendererVersion, '1.0.91');
     assert.ok(migRes.json.pluginIntegrity.tempResidues.includes('.ag-plug-9999-deadbeef.tmp'));
 
-    // 同时验证 checkUpdateAsync 接受 backendMismatch 与 rendererVersion 显式信号
     const mismatchCheck = await checkUpdateAsync({
       nativePlugin: true,
       currentVersion: pkg.version,

@@ -217,7 +217,6 @@ test('typing-prediction-fx: 聚焦静止稳态后自动停止 rAF，且 500Hz �
   ctrl.start();
   editorEl.dispatchEvent({ type: 'focus' });
 
-  // 模拟 500Hz 高刷屏（每 2ms 触发一帧）推进 2 秒，无任何输入与光标移动
   for (let step = 0; step < 1000; step++) {
     now += 2;
     const pending = Array.from(rafQueue.entries());
@@ -230,7 +229,6 @@ test('typing-prediction-fx: 聚焦静止稳态后自动停止 rAF，且 500Hz �
   assert.equal(mAfterIdle.activeRafCount, 0, `聚焦静止稳态后应自动停帧停止 rAF，当前 activeRafCount=${mAfterIdle.activeRafCount}, framesRendered=${instAfterIdle.framesRendered}`);
   assert.ok((instAfterIdle.framesRendered || 0) < 90, `2 秒静止内渲染帧数不应按 500Hz 爆画，实际 framesRendered=${instAfterIdle.framesRendered}`);
 
-  // 触发输入事件后应立即重新唤醒绘制
   editorEl.dispatchEvent({ type: 'input' });
   const pendingInput = Array.from(rafQueue.entries());
   rafQueue.clear();
@@ -324,7 +322,6 @@ test('composer-glow: 500Hz 高刷屏空闲常驻自动限帧降频，窗口隐�
   });
   ctrl.start();
 
-  // 模拟 500Hz 高刷屏推进 2000ms（1000 次 2ms tick）
   for (let step = 0; step < 1000; step++) {
     now += 2;
     for (const [tid, item] of Array.from(timerQueue.entries())) {
@@ -345,7 +342,6 @@ test('composer-glow: 500Hz 高刷屏空闲常驻自动限帧降频，窗口隐�
     `500Hz 屏上 2 秒空闲常驻流光应限帧降频至 <= 90 次绘制，实际 drawCount=${mIdle.drawCount}`
   );
 
-  // 窗口隐藏时立即停帧，后续 1 秒内绘制增量必须为 0
   const drawsBeforeHide = mIdle.drawCount;
   doc.hidden = true;
   doc.visibilityState = 'hidden';
@@ -369,7 +365,6 @@ test('composer-glow: 500Hz 高刷屏空闲常驻自动限帧降频，窗口隐�
 });
 
 test('plugin-gate 与 main.js: 窗口隐藏暂停轮询、轨迹与状态读取记忆化、空闲 DOM 巡检降频', async () => {
-  // 1. plugin-gate 隐藏时跳过 pollOnce 自动轮询
   let fetchCount = 0;
   let hiddenFlag = true;
   const gate = pluginGateMod.createPluginToggleGate({
@@ -385,7 +380,6 @@ test('plugin-gate 与 main.js: 窗口隐藏暂停轮询、轨迹与状态读取�
   assert.equal(fetchCount, 1);
   gate.destroy();
 
-  // 2. 验证 main.js 包含引用记忆化、隐藏暂停与空闲降频逻辑
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /cachedHostLiveTrajectoryState/, 'readHostLiveTrajectoryState 应做 Redux 引用记忆化');
   assert.match(mainSrc, /cachedSessionStatusRawJson/, 'readSessionStatusMap 应做 localStorage 字符串记忆化');

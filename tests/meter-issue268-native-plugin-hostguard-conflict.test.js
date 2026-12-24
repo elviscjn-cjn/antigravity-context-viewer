@@ -185,7 +185,6 @@ test('Issue #268 用例 2: 原生插件模式下 /host-guard-action enable/recov
   assert.equal(recoverRes.json?.unsupportedInNativePlugin, true);
   assert.equal(recoverRes.json?.action, 'managed_by_official_plugin');
 
-  // 底层 enableHostGuard 直接调用也必须硬拦截
   let spawned = false;
   const directEnable = await hostGuard.enableHostGuard({
     stateDir,
@@ -201,7 +200,6 @@ test('Issue #268 用例 2: 原生插件模式下 /host-guard-action enable/recov
   assert.equal(directEnable.action, 'managed_by_official_plugin');
   assert.equal(spawned, false, '原生插件模式下绝不可拉起外置守护进程');
 
-  // 未注册任何自启、未生成 VBS、modules.json 未被篡改为 enabled:true 或 preference:enabled
   assert.equal(regStub.isRegistered(), false);
   assert.equal(regStub.calls.some(c => c[0] === 'reg' && c[1] === 'add'), false);
   assert.equal(fs.existsSync(path.join(stateDir, hostGuard.WINDOWS_SILENT_LAUNCHER_NAME)), false);
@@ -219,7 +217,6 @@ test('Issue #268 用例 3: 存量已踩坑用户升级重启 Sidecar 自动自�
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = stateDir;
 
-  // 1. 模拟旧版 1.0.23 原生插件用户误开启宿主守护后的残留现场
   const cfg = loadModulesConfig({ stateDir, platform: 'win32' });
   cfg.modules.hostGuard = {
     ...(cfg.modules.hostGuard || {}),
@@ -270,7 +267,6 @@ test('Issue #268 用例 3: 存量已踩坑用户升级重启 Sidecar 自动自�
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  // 2. 验证启动即自愈结果
   const bridgeState = runtime.getNativeBridgeState();
   assert.equal(bridgeState.healedExternalHostGuard, true, '启动应自动触发外部冲突宿主守护自愈');
   assert.equal(fs.existsSync(vbsPath), false, '残留 host-guard-launcher.vbs 必须被删除');
@@ -283,7 +279,6 @@ test('Issue #268 用例 3: 存量已踩坑用户升级重启 Sidecar 自动自�
   assert.equal(healedCfg.modules.hostGuard.preference, 'default');
   assert.equal(healedCfg.modules.hostGuard.disabledBy, null);
 
-  // 3. 验证内嵌 live-host 通过 Sidecar API 正常响应 /host-guard-status 与 /scan，零 403 Forbidden
   const statusRes = await runtime.dispatchPanelApi('/api/invoke', {
     route: '/host-guard-status',
     body: {}
@@ -307,14 +302,12 @@ test('Issue #268 用例 4: 前端设置页在 nativePluginMode 下开关为 unch
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8');
 
-  // 确认渲染层源码包含原生插件判定与前端防误点拦截逻辑
   assert.ok(mainSrc.includes('function isNativePluginHostGuardStatus(hg)'));
   assert.ok(mainSrc.includes("t('ns.hostGuard.statusPluginManaged')"));
   assert.ok(mainSrc.includes("t('ns.hostGuard.pluginManagedNote')"));
   assert.ok(i18nSrc.includes("'ns.hostGuard.statusPluginManaged'"));
   assert.ok(i18nSrc.includes("'ns.hostGuard.pluginManagedNote'"));
 
-  // 验证 context-settings-ui 渲染设置页 DOM 状态映射
   const swEl = {
     id: 'ag-ns-sw-hostGuardEnabled',
     attrs: { 'data-ag-ns-switch': 'hostGuardEnabled' },
@@ -411,7 +404,6 @@ test('Issue #268 用例 5: Windows 与 Linux 标准 ASAR 模式零回归（新�
 
   const winReg = makeWinRegistryStub(null);
 
-  // 1. Windows 与 Linux 标准版新装默认 enabled:true
   const winDefault = hostGuard.getHostGuardOverview({
     stateDir: winStateDir,
     platform: 'win32',
@@ -430,7 +422,6 @@ test('Issue #268 用例 5: Windows 与 Linux 标准 ASAR 模式零回归（新�
   assert.equal(linuxDefault.enabled, true);
   assert.equal(linuxDefault.nativePluginMode, false);
 
-  // 2. 标准版支持正常手动关闭再重新开启
   const disabled = await hostGuard.disableHostGuard({
     stateDir: winStateDir,
     platform: 'win32',

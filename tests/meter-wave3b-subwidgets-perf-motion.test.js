@@ -1,14 +1,4 @@
 'use strict';
-/**
- * 战区 W3-B 专项回归测试 (tests/meter-wave3b-subwidgets-perf-motion.test.js)
- *
- * 覆盖：
- * 1. kernel-xray / execution-trace / agent-collab-hub / context-inspector 相同快照重复渲染零 DOM 重建（保留展开态、滚动条与焦点）
- * 2. 超长执行轨迹（240 步）防同步回流缓存 rect、ResizeObserver 与 pointermove rAF 帧合并
- * 3. 0 步骤空闲态、缺失/反转时间戳、负耗时、NaN/Infinity 与超长工具参数/路径边缘态加固
- * 4. document.visibilityState === 'hidden' 后台隐藏态动画挂起、定时器暂停与恢复，以及 dispose/cleanup 零泄漏
- * 5. 四模块静态样式红线校验：font-weight <= 500、prefers-reduced-motion: reduce、GPU 合成层过渡、无禁用词与亮紫硬编码
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -385,7 +375,6 @@ test('1. execution-trace: 相同快照重复渲染零 DOM 重建（保留展开�
   hdr2.focus();
   hdr2.click();
 
-  // 单行原地展开：n2 展开详情，兄弟节点 n1/n3 未被重建，焦点仍停留在 hdr2
   const detail2Before = container.querySelector('[data-om-trace-detail="n2"]');
   assert.ok(detail2Before, '点击展开后存在入参详情节点');
   assert.equal(container.querySelector('[data-om-trace-row="n1"]'), row1Before, '兄弟节点 n1 零重建');
@@ -395,14 +384,12 @@ test('1. execution-trace: 相同快照重复渲染零 DOM 重建（保留展开�
   const scrollBox = container.querySelector('[data-om-trace-stream="true"]');
   scrollBox.scrollTop = 188;
 
-  // 相同快照重复 update：零 DOM 重建、保留展开态与滚动条位置
   handle.update(payload, { lang: 'zh-CN', active: true });
   handle.update(JSON.parse(JSON.stringify(payload)), { lang: 'zh-CN', active: true });
   assert.equal(handle.getState().renderCount, 1, '相同轨迹快照重复刷新 renderCount 保持 1');
   assert.equal(container.querySelector('[data-om-trace-detail="n2"]'), detail2Before, '展开详情 DOM 引用零重建');
   assert.equal(scrollBox.scrollTop, 188, '滚动条位置原样保留');
 
-  // 切换到内核透视视图并验证相同快照零重绘
   handle.setView('xray');
   assert.equal(handle.getState().xrayRenderCount, 1);
   const pipeBefore = container.querySelector('[data-om-kx-pipeline="true"]');
@@ -410,7 +397,6 @@ test('1. execution-trace: 相同快照重复渲染零 DOM 重建（保留展开�
   assert.equal(handle.getState().xrayRenderCount, 1, '内核透视相同快照零重建');
   assert.equal(container.querySelector('[data-om-kx-pipeline="true"]'), pipeBefore);
 
-  // 实时信号变化时精确触发重绘
   handle.update(payload, { lang: 'zh-CN', active: true, liveSignal: { isRunning: true, phase: 'safety_review', safetyReviewMs: 1250 } });
   assert.equal(handle.getState().xrayRenderCount, 2, 'liveSignal 变化触发内核透视更新');
 
@@ -445,7 +431,6 @@ test('2. execution-trace: 240 步超长轨迹拖拽缓存 rect 防同步回流 +
   assert.ok(svg);
   svg._rectCalls = 0;
 
-  // 一次 pointerdown + 连续 12 次 pointermove + pointerup：只应测量一次 rect，避免每帧强制回流
   svg.dispatch('pointerdown', { clientX: 120, button: 0, pointerId: 1 });
   for (let k = 1; k <= 12; k++) {
     svg.dispatch('pointermove', { clientX: 120 + k * 25, pointerId: 1 });
@@ -456,7 +441,6 @@ test('2. execution-trace: 240 步超长轨迹拖拽缓存 rect 防同步回流 +
   svg.dispatch('pointerup', { clientX: 420, pointerId: 1 });
   assert.equal(svg._rectCalls, 1, 'pointerup 同样复用缓存 rect');
 
-  // ResizeObserver 连续触发多次也仅合并到 1 个 rAF
   assert.equal(win.resizeObservers.length, 1);
   win.flushRaf();
   win.resizeObservers[0].trigger();
@@ -472,7 +456,6 @@ test('2. execution-trace: 240 步超长轨迹拖拽缓存 rect 防同步回流 +
 test('3. kernel-xray / agent-collab-hub / context-inspector: 相同快照零重建、呼吸灯与指针 rAF 合并', () => {
   const { doc, win } = createRichMockDom();
 
-  // 3A. kernel-xray: 签名稳定性 + 聊天微副标脏检查短路零重复扫描
   const row = doc.createElement('div');
   const nativeRun = doc.createElement('span');
   nativeRun.textContent = 'Running';
@@ -493,7 +476,6 @@ test('3. kernel-xray / agent-collab-hub / context-inspector: 相同快照零重�
   assert.equal(doc.getQsaCalls(), qsaAfterFirst, '短路时零全树 DOM 扫描');
   kernelXray.clearChatRunningBadges(doc);
 
-  // 3B. agent-collab-hub: 呼吸灯 + 重复 update 零重建（保留检查器与滚动条）
   const collabSb = loadRendererModule('src/renderer/agent-collab-hub.js', { doc, win });
   const collabHost = doc.createElement('div');
   doc.body.appendChild(collabHost);
@@ -527,7 +509,6 @@ test('3. kernel-xray / agent-collab-hub / context-inspector: 相同快照零重�
   assert.equal(collabScroll.scrollTop, 144, '滚动位置完整保留');
   collabHandle.cleanup();
 
-  // 3C. context-inspector: 相同快照零重建（保留分类下钻展开态与滚动条）+ pointermove rAF 合并
   const ctxSb = loadRendererModule('src/renderer/context-inspector.js', { doc, win });
   const ctxHost = doc.createElement('div');
   doc.body.appendChild(ctxHost);
@@ -564,7 +545,6 @@ test('3. kernel-xray / agent-collab-hub / context-inspector: 相同快照零重�
   assert.equal(ctxHost.querySelector('.om-source'), sourceBtnBefore, '分类下钻子项 DOM 引用保留');
   assert.equal(ctxScroll.scrollTop, 96, '上下文检查器滚动条位置保留');
 
-  // pointermove 合并至 rAF 验证
   const chart = ctxHost.querySelector('[data-om-ctx-timeline-chart="true"]');
   const bars = ctxHost.querySelectorAll('[data-om-timeline-bar="true"]');
   assert.equal(bars.length, 2);
@@ -586,7 +566,6 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
   const longPath = '/workspace/' + 'nested_directory_segment/'.repeat(16) + 'ultra_long_filename_without_spaces.js';
   const longArgs = '{"command":"' + 'echo_very_long_argument_token_'.repeat(18) + '"}';
 
-  // 4A. kernel-xray 空态 + 异常时间戳/负耗时
   const emptyKx = kernelXray.buildKernelXraySnapshot({}, null);
   assert.equal(emptyKx.hasAnyData, false);
   assert.equal(Number.isNaN(emptyKx.elapsedMs), false);
@@ -610,7 +589,7 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
         startLine: -5,
         endLine: NaN,
         startMs: 1700000050000,
-        endMs: 1700000010000, // 反转时间戳
+        endMs: 1700000010000,
         durationMs: -120,
         safetyReviewMs: -40,
         resultTokens: NaN
@@ -622,7 +601,6 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
   assert.equal(badKx.atomicSteps[0].target.length <= 92, true, '超长路径安全截断防撑破');
   assert.equal(JSON.stringify(badKx).includes('NaN'), false, '快照序列化结果零 NaN');
 
-  // 4B. execution-trace 0 步骤空态 + 异常节点
   const traceSb = loadRendererModule('src/renderer/execution-trace.js', { doc, win });
   const tHostEmpty = doc.createElement('div');
   doc.body.appendChild(tHostEmpty);
@@ -646,7 +624,6 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
   assert.equal(/-\d+\s*(?:ms|s)/.test(tHostBad.textContent), false, '异常轨迹零负数耗时');
   hBad.cleanup();
 
-  // 4C. agent-collab-hub 0 子代理与异常数值
   const collabSb = loadRendererModule('src/renderer/agent-collab-hub.js', { doc, win });
   const cHost = doc.createElement('div');
   doc.body.appendChild(cHost);
@@ -660,7 +637,6 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
   assert.equal(cHost.textContent.includes('Infinity'), false, '编队视图异常数值零 Infinity');
   hCollab.cleanup();
 
-  // 4D. context-inspector 0 步骤空闲态与异常时间戳/负耗时
   const ctxSb = loadRendererModule('src/renderer/context-inspector.js', { doc, win });
   const iHost = doc.createElement('div');
   doc.body.appendChild(iHost);
@@ -682,7 +658,6 @@ test('4. 极端空值、缺失/反转时间戳、负耗时与超长路径零 NaN
 test('5. 后台隐藏态 (document.visibilityState === hidden) 动画挂起、省电停表与恢复 + cleanup 零泄漏', () => {
   const { doc, win } = createRichMockDom();
 
-  // 5A. kernel-xray observer 后台挂起与恢复
   const chatRow = doc.createElement('div');
   const runLbl = doc.createElement('span');
   runLbl.textContent = 'Running';
@@ -699,7 +674,6 @@ test('5. 后台隐藏态 (document.visibilityState === hidden) 动画挂起、�
   assert.equal(badge.getAttribute('data-kx-motion-paused'), null, '恢复可见后解除挂起');
   obs.dispose();
 
-  // 5B. execution-trace 后台挂起与延迟补渲
   const traceSb = loadRendererModule('src/renderer/execution-trace.js', { doc, win });
   const tHost = doc.createElement('div');
   doc.body.appendChild(tHost);
@@ -714,7 +688,6 @@ test('5. 后台隐藏态 (document.visibilityState === hidden) 动画挂起、�
   assert.equal(tHandle.getState().renderCount, rcHidden + 1, '恢复可见后补渲最新快照');
   tHandle.cleanup();
 
-  // 5C. agent-collab-hub 后台挂起与恢复
   const collabSb = loadRendererModule('src/renderer/agent-collab-hub.js', { doc, win });
   const cHost = doc.createElement('div');
   doc.body.appendChild(cHost);
@@ -725,7 +698,6 @@ test('5. 后台隐藏态 (document.visibilityState === hidden) 动画挂起、�
   assert.equal(cHandle.getState().motionPaused, false, 'agent-collab-hub 恢复可见解除挂起');
   cHandle.cleanup();
 
-  // 5D. context-inspector 后台挂起动画且停掉 5m Cache setInterval
   const ctxSb = loadRendererModule('src/renderer/context-inspector.js', { doc, win });
   const iHost = doc.createElement('div');
   doc.body.appendChild(iHost);

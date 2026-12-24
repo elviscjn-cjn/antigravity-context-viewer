@@ -1,6 +1,3 @@
-  // =========================================================================
-  // 模型额度看板核心引擎 (10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
-  // =========================================================================
   const QB_SVG_NS = 'http://www.w3.org/2000/svg';
   const QB_CELL_COUNT = 20;
   const QB_MINI_R = 6.8;
@@ -11,11 +8,9 @@
   const QB_DIAL_R = 25.4;
   const QB_DIAL_C = 2 * Math.PI * QB_DIAL_R;
 
-  // 固定动效节奏：默认 0.3x 细腻观感
   const QB_PROD_SPEED = 0.3;
   const QB_PROD_SPEED_SCALE = 1 / QB_PROD_SPEED;
 
-  // 配额看板 GPU 合成层微动效样式（卡片展开、池切换、刷新与色阶按键按压回弹 + reduced-motion 静默直切）
   const QUOTA_BOARD_MOTION_CSS = [
     '.quota-row {',
     '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
@@ -99,7 +94,6 @@
     return true;
   }
 
-  // 统一 <=10% 临界红警规范
   const RED_ALERT_HEX = '#EF4444';
   const RED_ALERT_SPEC = Object.freeze({
     step: 1,
@@ -119,7 +113,6 @@
     pillText: '#FCA5A5'
   });
 
-  // 未知与无权限独立视觉规范 (不要被误判为红警或 0%)
   const QB_UNKNOWN_SPEC = Object.freeze({
     step: 0,
     pctLabel: '',
@@ -158,7 +151,6 @@
     pillText: '#93C5FD'
   });
 
-  // 完整四套 10 阶动态色表 (索引 0 为红警，1..9 为 20%..100%)
   const POOL_PALETTES = Object.freeze({
     'gemini-7d': Object.freeze({
       id: 'gemini-7d',
@@ -230,7 +222,6 @@
     })
   });
 
-  // ── 内置色盘：四个进度条可自定义主色，按主色生成 10 阶色表 ─────────────
   const POOL_COLOR_STORAGE_KEY = 'ag-quota-pool-colors';
   const POOL_SLOT_BY_PALETTE = {
     'gemini-7d': 'poolGem7d',
@@ -455,11 +446,6 @@
     };
   }
 
-  /**
-   * 浅色表面统一有效格明度派生规则 (整条随档 uniform 与条内逐段 progressive 共用同一规则)
-   * - 严格保持原色相 H，对明度 L 做单调压深 (dL'/dL = 0.70 > 0)
-   * - 保证四套色表各自十阶顺序与 7d/5h 同组层级完整保留，且白底 20%~40% 及逐段首对格清晰可辨
-   */
   function deriveLightSurfaceFillHex(hex) {
     const { r, g, b } = qbHexToRgb(hex);
     const { h, s, l } = qbRgbToHsl(r, g, b);
@@ -470,9 +456,6 @@
     return qbRgbToHex(rgb.r, rgb.g, rgb.b);
   }
 
-  /**
-   * 浅色表面高对比文字与胶囊文字派生 (保持同色相，确保白底与淡色底胶囊达到清晰可读对比度)
-   */
   function deriveLightReadableTextHex(hex) {
     const { r, g, b } = qbHexToRgb(hex);
     const { h, s, l } = qbRgbToHsl(r, g, b);
@@ -720,10 +703,6 @@
     return null;
   }
 
-  /**
-   * 显式从实际看板表面解析明暗状态 ('light' | 'dark')
-   * 优先级：显式参数 -> 看板/宿主 data-panel-tone -> data-theme -> 计算背景表面亮度
-   */
   function resolveBoardSurfaceTone(targetEl = null, opts = {}) {
     if (opts && (opts.surface === 'light' || opts.surface === 'dark')) return opts.surface;
     if (opts && typeof opts.isLight === 'boolean') return opts.isLight ? 'light' : 'dark';
@@ -773,21 +752,12 @@
     return resolveBoardSurfaceTone(targetEl, opts) === 'light';
   }
 
-  /**
-   * 精确十阶档位映射 (按未四舍五入的真实百分比判断)：
-   * - pct <= 10 -> 1 档 (统一红警 #EF4444)
-   * - pct > 10  -> Math.min(10, Math.ceil(pct / 10)) (2..10 档 -> 20%..100%)
-   */
   function getDecileStep(pct) {
     const clamped = qbClamp(Number(pct), 0, 100);
     if (clamped <= 10) return 1;
     return Math.min(10, Math.ceil(clamped / 10));
   }
 
-  /**
-   * 边界敏感百分比文案格式化：
-   * - 真实 pct <= 10 触发红警；pct > 10 且 < 10.5 (如 10.1%) 即使上游 percentText 已被取整为 "10%"，也必须显示 10.1% 等有区别精度
-   */
   function qbFormatBoundaryAwarePercent(pct, upstreamPercentText) {
     const pctNum = qbFiniteNumOrNull(pct);
     if (pctNum === null) {
@@ -809,9 +779,6 @@
     return `${Math.round(clamped)}%`;
   }
 
-  /**
-   * 规范化绝对重置时间文案：空值或占位「未知」视为缺失，避免拼出「未知 · 36分」
-   */
   function qbNormalizeResetTimeText(raw) {
     if (typeof raw !== 'string') return '';
     const trimmed = raw.trim();
@@ -823,9 +790,6 @@
     return trimmed;
   }
 
-  /**
-   * 解析指定主题行与真实百分比的完整十阶视觉色值 (浅色表面统一按 HSL 单调压深)
-   */
   function resolveDecileSpec(paletteId, pct, opts = {}) {
     const isLight = qbIsLightSurface(opts.boardEl || null, opts);
     if (opts.noPermission) {
@@ -897,9 +861,6 @@
     };
   }
 
-  /**
-   * 计算单格填充色 (支持整条随档位 uniform 与条内 10 阶逐段加深 progressive，浅色模式共用同一派生规则)
-   */
   function resolveCellColor(paletteId, cellIndex, targetPct, colorMode, opts = {}) {
     const isLight = qbIsLightSurface(opts.boardEl || null, opts);
     const spec = resolveDecileSpec(paletteId, targetPct, { ...opts, isLight });
@@ -915,9 +876,6 @@
     return isLight ? deriveLightSurfaceFillHex(baseHex) : baseHex;
   }
 
-  /**
-   * 精确 20 格分解 (78% -> 15 满格 + 第 16 格 60% 左对齐宽；极小非零保留至少 6% 可见宽)
-   */
   function computeCellSpec(pct) {
     const pctNum = qbFiniteNumOrNull(pct);
     if (pctNum === null) {
@@ -937,9 +895,6 @@
     return { activeCells, fullCells, tailRatio };
   }
 
-  /**
-   * 总小时与分钟转换 (5 天 4 小时 -> 124:00，7 天整 -> 168:00，4 小时 59 分 -> 04:59)
-   */
   function splitDialTotalHours(remainSec) {
     const safe = Math.max(0, Math.floor(Number(remainSec) || 0));
     const totalHours = Math.floor(safe / 3600);
@@ -948,9 +903,6 @@
     return { left, right: qbPad2(mins), totalHours };
   }
 
-  /**
-   * 悬停与无障碍提示文案 (不带括号)
-   */
   function formatExactTotalHoursTooltip(remainSec, remainPct, resetAt) {
     const safe = Math.max(0, Math.floor(Number(remainSec) || 0));
     const totalHours = Math.floor(safe / 3600);
@@ -985,9 +937,6 @@
     );
   }
 
-  /**
-   * 去除展示文案中的中英文括号，统一以中点分隔保持干净排版
-   */
   function qbStripParensForDisplay(raw) {
     if (!raw) return '';
     return String(raw)
@@ -998,9 +947,6 @@
       .trim();
   }
 
-  /**
-   * 根据真实余量与基准时间生成节奏胶囊文案 (不带括号)
-   */
   function qbComputePaceLabel(pct, benchmarkPct, opts = {}) {
     if (opts.noPermission) return t('quota.state.no_permission');
     const pctNum = qbFiniteNumOrNull(pct);
@@ -1023,9 +969,6 @@
     return `${t('quota.pace.overburn')} ${diff}%`;
   }
 
-  /**
-   * 构建 18px 左侧迷你圆环 SVG
-   */
   function buildMiniRingSvg() {
     const svg = qbCreateSvgEl('svg', {
       class: 'mini-ring',
@@ -1060,9 +1003,6 @@
     return { svg, arc, topDot };
   }
 
-  /**
-   * 构建 70px 右侧圆形重置倒计时表盘 (带唯一 Shadow DOM SVG gradId)
-   */
   function buildCircularDial(uidPrefix, rowId, title) {
     const safeId = String(rowId || 'row').replace(/[^a-zA-Z0-9_-]/g, '_');
     const gradId = `agQbDialGrad_${uidPrefix}_${safeId}`;
@@ -1184,10 +1124,6 @@
     };
   }
 
-  /**
-   * 精确按真实池 ID 与窗口键将 QuotaView 映射为双池四行 + 可选额外真实独立池
-   * 不要按数组顺序或模型名称猜测归属
-   */
   function buildQuotaBoardItemsFromView(view, nowMs, opts = {}) {
     const safeNowMs = qbNormalizeEpochMsOrNull(nowMs) ?? Date.now();
     const paceSuppressed = Boolean(opts.paceSuppressed);
@@ -1199,7 +1135,6 @@
     const accountScopeKey = opts.accountScopeKey || normalizedView?.accountScopeKey || (typeof quotaState !== 'undefined' ? quotaState?.accountScopeKey : null) || null;
     const autoStartSummary = qbReadAutoStartSummary(accountScopeKey, safeNowMs, opts);
 
-    // 独立池（Carbon / Argon）不得抢占 Gemini 主池位置，固定进入 extraPools 独立展示
     const isStandaloneGeminiVariant = (p) => {
       const pk = String(p?.poolKey || '').toLowerCase();
       if (pk.includes('carbon') || pk.includes('argon') || pk.includes('m670') || pk.includes('m417') || pk.includes('m668')) return true;
@@ -1327,7 +1262,6 @@
         timeSummary = isPaygRow ? t('quota.est.enterprisePayg') : t('quota.est.enterpriseShared');
         resetSubtext = isPaygRow ? 'PAYG' : t('quota.short.shared_pool');
       } else if (hasResetTime) {
-        // 顶行压缩重复的总小时摘要；缺少绝对时间文案时省略缺失项与分隔符，避免拼出「未知 · 倒计时」
         const summaryParts = [];
         if (cleanResetAt) summaryParts.push(cleanResetAt);
         if (compactCountdown) summaryParts.push(compactCountdown);
@@ -1360,7 +1294,6 @@
         : '';
       const tokenCaption = qbStripParensForDisplay(rawTokenCaption);
 
-      // 清理所有行级「同池共用」徽标，仅保留大写 5H/7D 周期标签与当前使用标记，内部 windowKey 沿用原协议
       const displayWindowTag = isEnterpriseSharedRow
         ? (isPaygRow ? 'PAYG' : 'TEAM')
         : qbFormatWindowDisplayTag(normWindowTag || windowTag);
@@ -1533,7 +1466,6 @@
       );
     }
 
-    // 其他真实独立池继续保留可查看，按真实池键与窗口挂载
     for (let epIdx = 0; epIdx < extraPools.length; epIdx++) {
       const ep = extraPools[epIdx];
       const epBuckets = Array.isArray(ep.buckets) && ep.buckets.length ? ep.buckets : [null];
@@ -1577,10 +1509,6 @@
 
   let qbInstanceCounter = 0;
 
-  /**
-   * 模型额度看板控制器
-   * - 管理纯平双池四行 DOM 复用、色阶模式切换、1 秒实时倒计时对齐与三段式无残留动效状态机
-   */
   function createQuotaBoardController(boardEl, options = {}) {
     const uidPrefix = String(++qbInstanceCounter);
     const onRefreshIconSpin = typeof options.onRefreshIconSpin === 'function' ? options.onRefreshIconSpin : () => {};
@@ -1593,10 +1521,10 @@
     ensureQuotaBoardMotionStyles(boardEl);
 
     const ctrlState = {
-      colorMode: 'uniform', // 默认首开为整条随档位变色
+      colorMode: 'uniform',
       surfaceTone: resolveBoardSurfaceTone(boardEl),
       runId: 0,
-      phase: 'idle', // idle | drain | scan | pause | refill
+      phase: 'idle',
       activeRafs: new Set(),
       activeTimers: new Set(),
       rows: [],
@@ -2109,7 +2037,6 @@
 
       row.pacingRailWrap.classList?.remove?.('is-animating-rail');
 
-      // 抖动收敛：20 格电池条只在组成/配色真正变化时才重写，避免每次数据轮询都逐格刷一遍
       const cellSig = [
         cellSpec.activeCells,
         cellSpec.fullCells,
@@ -2247,7 +2174,6 @@
       });
       top.appendChild(colorDot);
 
-      // 纯平单实体 20 格电池条 (完全不含底层彩条、连续盖层和多余阴影)
       const segBarWrap = qbCreateEl('div', 'seg-bar-wrap');
       const segGrid = qbCreateEl('div', 'seg-grid');
       segGrid.setAttribute('role', 'progressbar');
@@ -2266,7 +2192,6 @@
       }
       segBarWrap.appendChild(segGrid);
 
-      // 4px 双色时间基准轨 + 2x12 白游标
       const pacingRailWrap = qbCreateEl('div', 'pacing-rail-wrap');
       const pacingTrack = qbCreateEl('div', 'pacing-track');
       const pacingBaseFill = qbCreateEl('div', 'pacing-base-fill');
@@ -2336,7 +2261,6 @@
       applyTimingVars();
       const sig = items.map(it => `${it.groupId}:${it.id}`).join('|');
       if (ctrlState.structureSig === sig && ctrlState.rows.length === items.length) {
-        // 原地更新分组头三语文本 (语言切换时同步更新)
         let lastG = null;
         let gIdx = 0;
         const headers = [];
@@ -2459,7 +2383,6 @@
       scheduleRaf(tick);
     }
 
-    // 阶段 1：退潮归零
     function runStage1Drain(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'drain';
@@ -2546,7 +2469,6 @@
       });
     }
 
-    // 慢回包等待：纯中性灰单格扫描 + --% 待定 + 圆盘加载环
     function startPendingNetworkScan(runId) {
       ctrlState.phase = 'scan';
       boardEl?.setAttribute?.('data-board-phase', 'scan');
@@ -2596,7 +2518,6 @@
       };
     }
 
-    // 全空换气停顿 (60ms * speedScale = 200ms)
     function runEmptyBreathPause(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'pause';
@@ -2611,7 +2532,6 @@
       });
     }
 
-    // 阶段 2 & 3：逐格机械上电 + 3 合 1 rAF 锁步 + 4px 基准轨重建 + 70px 圆盘落稳
     function runStage2Refill(runId, targetItems, opts = {}) {
       return new Promise((resolve) => {
         ctrlState.phase = 'refill';
@@ -2733,10 +2653,6 @@
       });
     }
 
-    /**
-     * 静态原地同步（用于首屏、后台静默轮询、色阶模式切换、语言/主题切换）
-     * 当手动刷新动画正在进行时，不会破坏正在播放的退潮/扫描/回充画面
-     */
     function syncStatic(items, opts = {}) {
       const effItems = items === undefined && ctrlState.rows.length
         ? ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }))
@@ -2792,9 +2708,6 @@
       return true;
     }
 
-    /**
-     * 实时 1 秒倒计时对齐（直接基于真实 resetAtMs - nowMs，无独立时钟漂移）
-     */
     function tickLiveCountdowns(nowMs = Date.now()) {
       if (!ctrlState.rows.length) return false;
       if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
@@ -2835,9 +2748,6 @@
       return true;
     }
 
-    /**
-     * 开始一轮手动刷新展示层动效（并行执行 Stage 1 退潮；退潮后若真实回包未到自动进中性灰扫描）
-     */
     function beginManualRefreshCycle(generation, fallbackItems) {
       ctrlState.runId += 1;
       const myRunId = ctrlState.runId;
@@ -2889,9 +2799,6 @@
       return myRunId;
     }
 
-    /**
-     * 真实回包落定后收尾刷新动效（成功则回充新数据并在落稳后回调 onSettled；失败/仅缓存则回充恢复最后可信快照）
-     */
     async function completeManualRefreshCycle(runId, targetItems, opts = {}) {
       const { kind = 'success', onSettled = null, skipPause = false } = opts;
       if (ctrlState.runId !== runId) return false;

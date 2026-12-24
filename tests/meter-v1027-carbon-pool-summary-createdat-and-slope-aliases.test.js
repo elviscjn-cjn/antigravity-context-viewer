@@ -96,17 +96,14 @@ test('Round 13-1: computeAccountApiUsageSummary 精准隔离 Carbon/Argon 独立
   const acc = summaryMap[scopeKey];
   assert.ok(acc, '应返回目标账号汇总');
 
-  // 1. five_hour 别名必须映射到 5h 池窗且绝不被 Carbon/Argon 污染
   assert.equal(acc.poolWindows['shared_gemini_main::5h']?.windowLedgerTokens, 110_000);
   assert.equal(acc.poolWindows['shared_gemini_main::5h']?.windowCostUsd, 0.5);
 
-  // 2. Carbon (M670) 与 Argon 各自独立归仓
   assert.equal(acc.poolWindows['shared_gemini_carbon::weekly']?.windowLedgerTokens, 450_000);
   assert.equal(acc.poolWindows['shared_gemini_carbon::weekly']?.windowCostUsd, 3.2);
   assert.equal(acc.poolWindows['shared_gemini_argon::weekly']?.windowLedgerTokens, 220_000);
   assert.equal(acc.poolWindows['shared_gemini_argon::weekly']?.windowCostUsd, 1.4);
 
-  // 3. 第三方池与本周期总 API 价值守恒
   assert.equal(acc.poolWindows['shared_3p_pool::5h']?.windowLedgerTokens, 90_000);
   assert.equal(acc.currentCycleApiCostUsd, 7.2);
 });
@@ -129,7 +126,6 @@ test('Round 13-2: resolveLedgerCallTimestampMs 优先解析 created_at (snake_ca
     }
   ];
 
-  // 仅有 created_at (11:30Z，在 09:00Z~12:00Z 的 5h 窗口内) 和 date (2026-12-14 -> 00:00Z 在窗口外)
   const calls = [
     {
       callId: 'c_snake_created_at',
@@ -175,7 +171,7 @@ test('Round 13-3: estimateQuotaCapacityFromLedgerSamples 兼容 five_hour / buck
         poolKey: 'shared_gemini_main',
         isReliableContinuous: true,
         totalTokens: 1_000_000,
-        costUsd: -50.0, // 异常负成本，应被归一化为 0 而非拉低满池美元价值
+        costUsd: -50.0,
         bucketDeltas: {
           'five-hour': { startRemainingFraction: 0.9, endRemainingFraction: 0.8 }
         }
@@ -187,7 +183,6 @@ test('Round 13-3: estimateQuotaCapacityFromLedgerSamples 兼容 five_hour / buck
   assert.equal(est.sampleCount, 2);
   assert.equal(est.estTotalTokens, 10_000_000);
   assert.equal(est.estRemainingTokens, 5_000_000);
-  // 有效成本仅来自第 1 段（4.0 / 0.1 = $40 满池，$20 剩余），不受第 2 段负成本干扰
   assert.equal(est.estTotalApiUsd, 40);
   assert.equal(est.estRemainingApiUsd, 20);
 });
@@ -200,7 +195,6 @@ test('Round 13-4: JSON 热账本 + 独立冷归档走 O(1) 流式融合（includ
     const scopeKey = buildAccountScopeKey('cold-stream@example.com');
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
 
-    // 1. 先构造仅存在于冷归档库中的记录（含 1 条与热 JSON 同 key 的旧版记录 + 1 条 45 天前冷记录）
     const tmpSeedJson = path.join(tmpDir, '_seed_cold.json');
     const seedRes = storage.writeSqliteLedgerAllSync(tmpSeedJson, {
       version: '1.0.0',
@@ -234,7 +228,6 @@ test('Round 13-4: JSON 热账本 + 独立冷归档走 O(1) 流式融合（includ
     assert.equal(seedRes.ok, true);
     fs.renameSync(storage.getPricingLedgerSqlitePath(tmpSeedJson), coldPath);
 
-    // 2. 写入热 JSON 账本（不创建热 .sqlite），dup_key 更新为更高准确值，验证热优先去重
     storage.safeWriteJsonSync(ledgerPath, {
       version: '1.0.0',
       updatedAt: new Date(nowMs).toISOString(),
@@ -253,7 +246,6 @@ test('Round 13-4: JSON 热账本 + 独立冷归档走 O(1) 流式融合（includ
       }
     });
 
-    // 验证 forEachSqliteLedgerCallSync({ includeHot: false, includeColdArchive: true }) 仅扫冷归档
     const coldScanned = [];
     const coldOnlyRes = storage.forEachSqliteLedgerCallSync(
       ledgerPath,
@@ -265,7 +257,6 @@ test('Round 13-4: JSON 热账本 + 独立冷归档走 O(1) 流式融合（includ
     assert.equal(coldOnlyRes.coldOk, true);
     assert.equal(coldScanned.length, 2);
 
-    // 验证 computeAccountApiUsageSummary 在仅 JSON 热账本 + 独立冷归档场景下热优先去重且累计无损
     const summaryMap = collector.computeAccountApiUsageSummary(
       [{ email: 'cold-stream@example.com', accountScopeKey: scopeKey }],
       { agDir: tmpDir, nowMs }
@@ -276,7 +267,6 @@ test('Round 13-4: JSON 热账本 + 独立冷归档走 O(1) 流式融合（includ
     assert.equal(acc.tokenBreakdown.cacheCreationTokens, 50_000);
     assert.equal(acc.totalApiCostUsd, 7.5);
 
-    // 验证 summarizeAccountWindowUsage 同样不会因为仅有冷归档而跳过热 JSON 账本
     const winStats = collector.summarizeAccountWindowUsage({
       agDir: tmpDir,
       accountScopeKey: scopeKey,

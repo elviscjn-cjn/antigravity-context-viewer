@@ -1,13 +1,5 @@
 'use strict';
 
-/**
- * 测试态防真实外部唤起护栏专项单测：
- * 覆盖 lib/meter-accounts.js、lib/meter-community-submit.js、lib/meter-file-reveal.js
- * 1) 测试态且未注入 mock spawn 时，挂钩 child_process.spawn 断言真实调用次数严格为 0；
- * 2) 测试态显式注入 mock spawn / electronShell / openBrowserFn / ghWebSpawner 时，断言正常放行且跨平台参数完全正确；
- * 3) 模拟生产态环境（AG_METER_TEST_MODE='' 且 NODE_TEST_CONTEXT=''）+ fake spawn 时，断言生产链路 100% 正常。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -74,16 +66,12 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
 
   const testUrl = 'https://accounts.google.com/o/oauth2/auth?client_id=demo&response_type=code&state=xyz';
 
-  // 1a) 测试态（默认 NODE_TEST_CONTEXT）且未传任何 mock -> 拦截返回 false，真实 spawn 次数为 0
   assert.equal(openExternalUrlWithOsFallback(testUrl), false);
   assert.equal(openExternalUrlWithOsFallback(testUrl, { platform: 'win32' }), false);
   assert.equal(openExternalUrlWithOsFallback(testUrl, { platform: 'darwin' }), false);
   assert.equal(openExternalUrlWithOsFallback(testUrl, { platform: 'linux' }), false);
-  // 即使将真实 cp.spawn 传给 deps.spawn 也不能绕过测试态护栏
   assert.equal(openExternalUrlWithOsFallback(testUrl, { platform: 'win32', spawn: cp.spawn }), false);
-  // 传入不含 openExternal 的假 electronShell 对象且无 mock spawn 时，也不得回退到真实 spawn
   assert.equal(openExternalUrlWithOsFallback(testUrl, { platform: 'win32', electronShell: {} }), false);
-  // 单独由 AG_METER_TEST_MODE=1 触发测试态拦截（即使清空 NODE_TEST_CONTEXT）
   assert.equal(
     openExternalUrlWithOsFallback(testUrl, {
       platform: 'win32',
@@ -91,7 +79,6 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
     }),
     false
   );
-  // 单独由 NODE_TEST_CONTEXT 触发测试态拦截（即使清空 AG_METER_TEST_MODE）
   assert.equal(
     openExternalUrlWithOsFallback(testUrl, {
       platform: 'win32',
@@ -101,7 +88,6 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
   );
   assert.equal(realSpawnMock.mock.callCount(), 0, '测试态未 mock 时真实 child_process.spawn 调用次数必须严格为 0');
 
-  // 1b) 测试态显式注入 mock electronShell -> 正常放行
   const shellOpened = [];
   assert.equal(
     openExternalUrlWithOsFallback(testUrl, {
@@ -111,7 +97,6 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
   );
   assert.deepEqual(shellOpened, [testUrl]);
 
-  // 1c) 测试态显式注入 mock spawn -> 跨平台参数完全正确（win32 rundll32 / win32 powershell fallback / darwin / linux）
   const calls = [];
   const fakeSpawn = (cmd, args, opts) => {
     calls.push({ cmd, args: args.slice(), opts: { ...opts } });
@@ -128,7 +113,6 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
   assert.deepEqual(calls[2].cmd, 'xdg-open');
   assert.deepEqual(calls[2].args, [testUrl]);
 
-  // Windows rundll32 抛错时安全降级 PowerShell env 传参
   const fbCalls = [];
   const fallbackSpawn = (cmd, args, opts) => {
     fbCalls.push({ cmd, args: args.slice(), opts: { ...opts } });
@@ -141,7 +125,6 @@ test('1. meter-accounts openExternalUrlWithOsFallback：测试态无 mock 严格
   assert.equal(fbCalls[1].opts.env.AG_OPEN_URL, testUrl);
   assert.ok(fbCalls[1].args.includes('Start-Process -FilePath $env:AG_OPEN_URL'));
 
-  // 1d) 模拟生产态环境（清空 AG_METER_TEST_MODE 与 NODE_TEST_CONTEXT）+ fake spawn -> 生产链路 100% 正常
   const prodCalls = [];
   const prodSpawn = (cmd, args, opts) => {
     prodCalls.push({ cmd, args: args.slice(), opts: { ...opts } });
@@ -168,7 +151,6 @@ test('2. meter-community-submit tryOpenBrowserDirect 与 startGhWebBrowserAuthEn
   });
   const deviceUrl = 'https://github.com/login/device';
 
-  // 2a) 测试态无 mock：tryOpenBrowserDirect 严禁真实 spawn，直接返回 false
   assert.equal(tryOpenBrowserDirect(deviceUrl, { autoOpenBrowser: true, platform: 'win32' }), false);
   assert.equal(tryOpenBrowserDirect(deviceUrl, { autoOpenBrowser: true, platform: 'darwin' }), false);
   assert.equal(tryOpenBrowserDirect(deviceUrl, { autoOpenBrowser: true, platform: 'linux' }), false);
@@ -182,7 +164,6 @@ test('2. meter-community-submit tryOpenBrowserDirect 与 startGhWebBrowserAuthEn
     false
   );
 
-  // 2b) 测试态无 mock：startGhWebBrowserAuthEngine 与 startGithubBrowserAuth(preferEngine='gh-web') 严禁真实拉起 gh auth login --web
   const blockedEngine = await startGhWebBrowserAuthEngine('gh', {});
   assert.equal(blockedEngine.ok, false);
   assert.equal(blockedEngine.reason, 'blocked_in_test_mode');
@@ -205,7 +186,6 @@ test('2. meter-community-submit tryOpenBrowserDirect 与 startGhWebBrowserAuthEn
 
   assert.equal(realSpawnMock.mock.callCount(), 0, '测试态未 mock 时真实 child_process.spawn 调用次数必须严格为 0');
 
-  // 2c) 测试态注入 openBrowserFn / mock spawn -> 正常执行且三平台参数正确
   const fnUrls = [];
   assert.equal(
     tryOpenBrowserDirect(deviceUrl, { openBrowserFn: (u) => { fnUrls.push(u); return true; } }),
@@ -229,7 +209,6 @@ test('2. meter-community-submit tryOpenBrowserDirect 与 startGhWebBrowserAuthEn
   assert.equal(browserSpawnCalls[2].cmd, 'xdg-open');
   assert.deepEqual(browserSpawnCalls[2].args, [deviceUrl]);
 
-  // 2d) 测试态注入 mock spawn 到 startGhWebBrowserAuthEngine -> 正常拉起且解析验证码
   const ghSpawnCalls = [];
   const okGh = await startGhWebBrowserAuthEngine('mock-gh', {
     spawn: makeGhWebChildFactory(ghSpawnCalls)
@@ -243,7 +222,6 @@ test('2. meter-community-submit tryOpenBrowserDirect 与 startGhWebBrowserAuthEn
   assert.equal(ghSpawnCalls[0].opts.windowsHide, true);
   assert.equal(ghSpawnCalls[0].opts.env.GH_NO_UPDATE_NOTIFIER, '1');
 
-  // 2e) 模拟生产态环境 + fake spawn -> tryOpenBrowserDirect 与 startGhWebBrowserAuthEngine 均 100% 正常工作
   const prodBrowserCalls = [];
   const prodBrowserSpawn = (cmd, args, opts) => {
     prodBrowserCalls.push({ cmd, args: args.slice(), opts: { ...opts } });
@@ -298,7 +276,6 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
     assert.ok(res.error.length > 0, `${label}: error 不可为空`);
   };
 
-  // 3a) 测试态无 mock：覆盖全部可能触发系统进程拉起的分支
   const rRevealWin = await revealLocalFileInManager(docFile, { platform: 'win32' });
   assertBlockedObj(rRevealWin, 'revealLocalFileInManager(win32)');
 
@@ -332,7 +309,6 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
   const rOpenBrowserHtml = await openLocalFileSafe(htmlFile, { mode: 'browser_html', platform: 'win32' });
   assertBlockedObj(rOpenBrowserHtml, 'openLocalFileSafe(browser_html local html)');
 
-  // publicFileResult 投影保留测试态拦截错误码且不泄露磁盘绝对路径
   const projected = publicFileResult(rOpenDoc, 'open_failed');
   assert.equal(projected.ok, false);
   assert.equal(projected.errorCode, 'BLOCKED_IN_TEST_MODE');
@@ -341,7 +317,6 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
 
   assert.equal(realSpawnMock.mock.callCount(), 0, '测试态未 mock 时真实 child_process.spawn 调用次数必须严格为 0');
 
-  // 3b) 测试态显式传入 mock spawn（同时验证 options.spawn 与 options.spawnProcess 两种注入方式）
   const mockCalls = [];
   const fakeSpawn = makeAsyncSpawnMock(mockCalls);
 
@@ -380,7 +355,6 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
   assert.equal(mockCalls[4].cmd, 'xdg-open');
   assert.deepEqual(mockCalls[4].args, ['https://github.com/elviscjn-cjn/antigravity-context-viewer']);
 
-  // 3c) 模拟生产态环境（AG_METER_TEST_MODE='' 且 NODE_TEST_CONTEXT=''）+ fake spawn -> 生产链路 100% 正常
   const prodCalls = [];
   const prodSpawn = makeAsyncSpawnMock(prodCalls);
 
@@ -427,7 +401,6 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
   });
 
-  // 1) lib/meter-cli-ui.js: 测试态未注入 mock spawn 时硬拦截；注入 mock spawn 时正常调用；含控制字符 URL 直接拒绝
   const { openUrlInDefaultBrowser } = require('../lib/meter-cli-ui');
   assert.equal(openUrlInDefaultBrowser('http://127.0.0.1:56780/', {
     env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' }
@@ -445,7 +418,6 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
   assert.equal(uiMockCalls.length, 1);
   assert.equal(uiMockCalls[0].cmd, 'cmd.exe');
 
-  // 2) lib/meter-cli-launcher.js: macOS 与 Windows 测试态未注入 _spawn 时均返回 BLOCKED_IN_TEST_MODE 且 0 真实 spawn
   const { launchCliSession } = require('../lib/meter-cli-launcher');
   const macBlocked = await launchCliSession({
     platform: 'darwin',
@@ -468,7 +440,6 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
   assert.equal(winBlocked.code, 'BLOCKED_IN_TEST_MODE');
   assert.equal(winBlocked.blockedInTestMode, true);
 
-  // 3) lib/ide-bridge.js: /open-external 拒绝控制字符 URL；/open-dashboard-browser 测试态强制 openedExternal: false
   const { createIdeBridge } = require('../lib/ide-bridge');
   const bridge = createIdeBridge({
     homeDir: tmpDir,
@@ -483,7 +454,6 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
   assert.equal(dashRes.ok, true);
   assert.equal(dashRes.openedExternal, false);
 
-  // 4) lib/live-host.js: /open-external 拒绝控制字符 URL
   const { createLiveRequestHandler } = require('../lib/live-host');
   const http = require('node:http');
   const testOrigin = 'http://127.0.0.1:41999';
@@ -522,7 +492,6 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
   assert.equal(liveCtrlRes.ok, false);
   assert.equal(liveCtrlRes.blockedInTestMode, undefined);
 
-  // 5) lib/meter-main.js: 验证全部 7 处 IPC 外部打开/文件唤起处理器均接入测试态守卫
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
   const guardCalls = mainSrc.match(/isMainExternalOpenBlockedInTestMode\(/g) || [];
   assert.ok(guardCalls.length >= 8, `lib/meter-main.js 应包含函数定义及至少 7 处 IPC 守卫调用，当前为 ${guardCalls.length}`);

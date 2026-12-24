@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * 模块 B 专项单测：
- * 1. 开启「允许插件直接请求 Google 接口」（含别名字段）后，未登录备用账号走代理/直连 OAuth 刷新并提取真实 5H/7D 配额与实时可用模型家族标签
- * 2. 实时套餐可用模型核实（Ultra vs Pro 差异化真实可用模型、无快照待核实与完整模型清单 tooltip）
- * 3. 视觉对齐：零节日帽饰 SVG/DOM，PRO 徽标严格复用原版电光蓝紫渐变胶囊（与侧栏账号条 1:1 一致），布尔开关使用中性钴蓝令牌
- * 4. usage-billing-center.js 与 context-settings-ui.js 布尔开关原地零重建切换（根子节点/Canvas/账号行引用不变 + 短时乐观锁防竞态回弹）
- * 5. 批量/单行刷新完成后自动同步后端最新 overview，杜绝停留在旧快照或缺少 refresh_token 静默无反馈
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -291,14 +282,12 @@ test('1. 开启直连 Google 开关（含别名字段）后未登录备用账号
   fs.mkdirSync(agDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 验证别名字段 allowDirectGoogleRequests 正确归一化落盘到 directBackupAccountQuotaQueryEnabled
   const saveRes = collector.savePluginSettings({ allowDirectGoogleRequests: true }, agDir);
   assert.equal(saveRes.ok, true);
   const loadedSettings = collector.getPluginSettings(agDir);
   assert.equal(loadedSettings.directBackupAccountQuotaQueryEnabled, true);
   assert.equal(loadedSettings.uiPreferences.directBackupAccountQuotaQueryEnabled, true);
 
-  // 写入测试用 accounts_v1.json：1 个活跃 Ultra 账号 + 1 个未登录备用 Pro 账号（accessToken 表观未过期但服务端将返回 401） + 1 个缺少凭据的备用账号
   const nowMs = Date.now();
   const futureExpIso = new Date(nowMs + 30 * 60 * 1000).toISOString();
   const standbyEmail = 'standby-pro@example.com';
@@ -428,7 +417,6 @@ test('1. 开启直连 Google 开关（含别名字段）后未登录备用账号
       fetch: mockFetch
     });
 
-    // 1) 未登录备用账号单行刷新：遇到旧 access_token 401 自动用 refresh_token 强刷重试并成功提取配额与实时模型
     const res = await accountsMod.dispatchAccountsAction(mgr, {
       action: 'refresh_quota',
       email: standbyEmail,
@@ -446,13 +434,11 @@ test('1. 开启直连 Google 开关（含别名字段）后未登录备用账号
     assert.equal(Math.round(gemPool.buckets.find(b => b.windowKey === 'weekly').remainingFraction * 100), 94);
     assert.equal(Math.round(p3Pool.buckets.find(b => b.windowKey === '5h').remainingFraction * 100), 72);
 
-    // 实时可用模型核实字段必须匹配实测返回（不含未返回的 Helium / Argon）
     assert.equal(res.account.verifiedModels.status, 'verified');
     assert.deepEqual(res.account.verifiedModels.families, ['Neon', 'Carbon', 'Hydrogen', 'Claude 5.5', 'GPT-OSS']);
     assert.ok(res.account.verifiedModels.models.includes('Claude Sonnet 5.5'));
     assert.ok(!res.account.verifiedModels.families.includes('Helium'));
 
-    // 2) 缺少 refresh_token 与 access_token 的备用账号显式刷新，返回清晰中文提示而非静默无反馈
     const missRes = await accountsMod.dispatchAccountsAction(mgr, {
       action: 'refresh_quota',
       email: missingCredEmail,
@@ -461,14 +447,12 @@ test('1. 开启直连 Google 开关（含别名字段）后未登录备用账号
     assert.equal(missRes.ok, false);
     assert.match(missRes.error || '', /refresh_token|重新导入|重新授权/);
 
-    // 3) 批量刷新时对缺失凭据的备用账号在 results 中明确标注 missing_refresh_token，不静默吞掉
     const batchRes = await accountsMod.dispatchAccountsAction(mgr, { action: 'refresh_quota', force: true });
     assert.equal(batchRes.skippedMissingCred, 1);
     const missEntry = batchRes.results.find(r => r.email === missingCredEmail);
     assert.ok(missEntry && missEntry.reason === 'missing_refresh_token');
     assert.match(missEntry.error, /refresh_token/);
 
-    // 4) 验证本地 HTTP 代理隧道确实被 fetchJsonWithProxy 复用（模拟 127.0.0.1 代理）
     const connectTargets = [];
     const proxyServer = http.createServer((_req, resp) => { resp.writeHead(405); resp.end(); });
     proxyServer.on('connect', (req, clientSocket) => {
@@ -568,7 +552,6 @@ test('2. 实时套餐可用模型核实：区分 Ultra 与 Pro 真实可用模�
   assert.deepEqual(emptyVerified.families, []);
   assert.equal(emptyVerified.inferredTierHint, 'Google AI Pro');
 
-  // 验证前端 helper tooltip 包含核实时间与完整可用模型清单
   const uiMetaUltra = ctxUi.resolveAccountVerifiedModelsMeta({ verifiedModels: ultraVerified, tierName: 'Google AI Ultra' }, {}, 'zh-CN', nowMs);
   assert.equal(uiMetaUltra.verified, true);
   assert.match(uiMetaUltra.tooltip, /实时核实可用模型/);
@@ -591,8 +574,6 @@ test('3. 视觉对齐与模型过滤：零节日帽饰 SVG/DOM，PRO 徽标严�
   assert.match(css, /\.ag-ac-mini-tag\.ag-plan-tier-badge\s*\{[^}]*border-radius:\s*999px/i, 'PRO 套餐徽标必须保持原版圆角胶囊形态');
   assert.match(css, /--ag-ns-switch-on:\s*#2f6feb/i, '布尔开关保持中性钴蓝令牌');
 
-  // 1) 验证真实 CloudCode v1internal:fetchAvailableModels 载荷：
-  // agentModelSorts 含 Neon/Carbon/Helium/Hydrogen/Claude 5.5，同时 imageGenerationModelIds / tieredModelIds 含已下架的 3.1 Flash Image / 3.5 Flash Lite / 3.8 Flash
   const nowMs = Date.now();
   const realLikeFetch = async (url) => {
     const u = String(url);
@@ -677,7 +658,6 @@ test('3. 视觉对齐与模型过滤：零节日帽饰 SVG/DOM，PRO 徽标严�
   );
   assert.ok(!ccRes.verifiedModels.models.some((m) => /flash|argon|banana/i.test(m)), `可用模型清单严禁混入下架 Flash/Argon/画图模型: ${JSON.stringify(ccRes.verifiedModels.models)}`);
 
-  // 2) 验证宿主混入用户外接自定义模型（cv-* / DeepSeek-V4.1-Flash）时被 100% 隔离剔除，不计入 Google 账号套餐自带模型
   const hostMixedSnap = {
     fetchedAtMs: nowMs,
     groupedModels: {
@@ -732,7 +712,6 @@ test('4. usage-billing-center.js 布尔开关点击零抽动：Canvas 与容器�
   host.attachShadow = () => {
     const sr = doc.createElement('shadow-root');
     sr._isRoot = true;
-    // 支持简单解析 usage-billing-center 的 <style> 和 <main class="ub">
     Object.defineProperty(sr, 'innerHTML', {
       get() { return this._innerHTML; },
       set(val) {
@@ -748,7 +727,6 @@ test('4. usage-billing-center.js 布尔开关点击零抽动：Canvas 与容器�
             innerSetCount += 1;
             mainEl._innerSetCount = innerSetCount;
             origDesc.set.call(this, htmlStr);
-            // 构造最小但真实的 DOM 子树：err、canvas、2 个 switch
             const errP = doc.createElement('p');
             errP.className = 'ub-err';
             errP.setAttribute('role', 'alert');
@@ -840,7 +818,6 @@ test('4. usage-billing-center.js 布尔开关点击零抽动：Canvas 与容器�
     const lowSwitch = rootMain.querySelector('[data-pref="low"]');
     assert.ok(beforeCanvas && beforeSection && lowSwitch);
 
-    // 1) 成功切换开关：零 innerHTML 重建、Canvas 与开关引用 100% 不变、不闪烁 disabled
     lowSwitch.checked = true;
     lowSwitch.dispatchEvent({ type: 'change', bubbles: true });
     assert.equal(lowSwitch.disabled, false, '切换开关时不得置 disabled 引起灰显闪烁');
@@ -854,7 +831,6 @@ test('4. usage-billing-center.js 布尔开关点击零抽动：Canvas 与容器�
     assert.equal(prefs.usageBilling_low, true);
     assert.equal(rootMain.querySelector('.ub-err').hidden, true);
 
-    // 2) 持久化失败时：原地回滚开关状态与错误提示，仍零 innerHTML 重建
     failNext = true;
     lowSwitch.checked = false;
     lowSwitch.dispatchEvent({ type: 'change', bubbles: true });
@@ -882,7 +858,6 @@ test('5. context-settings-ui.js 账号页底部开关零整表重建抽动、乐
   acRoot.id = 'ag-ac-root';
   root.appendChild(acRoot);
 
-  // 挂载账号页关键结构（与 buildHostAccountsPageHtml ID 一致）
   const heroRing = doc.createElement('span');
   heroRing.id = 'ag-ac-hero-avatar-ring';
   const staleHat = doc.createElement('span');
@@ -982,22 +957,18 @@ test('5. context-settings-ui.js 账号页底部开关零整表重建抽动、乐
   });
   ctxUi.renderHostAccountsPage(root, accountsData);
 
-  // 1) 历史残留帽饰节点已被清除，且行头像不含任何帽饰节点
   assert.equal(root.querySelectorAll('[data-ag-active-avatar-hat]').length, 0, '头像不得渲染或残留任何帽饰 DOM');
 
-  // 记录账号列表现有行节点引用
   const beforeRowItems = rowsBox.querySelectorAll('.ag-ac-item');
   assert.equal(beforeRowItems.length, 2);
   const ultraRowRef = beforeRowItems[0];
   const standbyRowRef = beforeRowItems[1];
 
-  // Ultra 账号展示实测 Helium 徽标；备用账号无实时模型列表时展示「模型待核实」
   const ultraBadges = ultraRowRef.querySelectorAll('[data-ac-model-badge]').map(n => n.textContent);
   assert.ok(ultraBadges.includes('Helium'), `Ultra 必须展示实时核实的 Helium 徽标: ${JSON.stringify(ultraBadges)}`);
   const standbyBadges = standbyRowRef.querySelectorAll('[data-ac-model-badge]').map(n => n.textContent);
   assert.deepEqual(standbyBadges, ['模型待核实'], `无实时模型列表时不得写死静态标签: ${JSON.stringify(standbyBadges)}`);
 
-  // 2) 点击开启「允许插件直接请求 Google 接口」并在确认弹窗点确定 -> 立即原地切换 + 乐观锁抗旧快照回弹 + rowsBox 零 DOM 销毁重建
   directSw.click();
   assert.equal(dqModal.hidden, false);
   dqOk.click();
@@ -1006,11 +977,9 @@ test('5. context-settings-ui.js 账号页底部开关零整表重建抽动、乐
   assert.equal(backupNote.hidden, true);
   assert.equal(changeEvents.some(e => e.k === 'directBackupAccountQuotaQueryEnabled' && e.v === true), true);
 
-  // 模拟保存异步完成前，滞后的旧配置快照回调 renderHostAccountsPage(directBackupAccountQuotaQueryEnabled: false)
   ctxUi.renderHostAccountsPage(root, { ...accountsData, directBackupAccountQuotaQueryEnabled: false });
   assert.equal(directSw.getAttribute('aria-checked'), 'true', '短时乐观写锁期内不得被滞后旧回包弹回');
 
-  // 模拟保存完成后新配置回调 renderHostAccountsPage(directBackupAccountQuotaQueryEnabled: true)
   ctxUi.renderHostAccountsPage(root, { ...accountsData, directBackupAccountQuotaQueryEnabled: true });
   const afterRowItems = rowsBox.querySelectorAll('.ag-ac-item');
   assert.equal(afterRowItems.length, 2);
@@ -1019,7 +988,6 @@ test('5. context-settings-ui.js 账号页底部开关零整表重建抽动、乐
   const standbyRfBtn = standbyRowRef.querySelector('[data-ac-op="refresh"]');
   assert.equal(standbyRfBtn.getAttribute('data-can-refresh'), 'true', '开启直连开关后原地刷新按钮必须变为可刷新态');
 
-  // 3) 模拟 host-settings.js 批量刷新路径：completeAccountQuotaRefreshMotion 收到旧 data 时自动补拉 getAccountsOverview() 并刷新 UI
   const freshTs = Date.now() + 500;
   let overviewFetchCalls = 0;
   doc.defaultView.contextMeterAPI = {
@@ -1056,7 +1024,6 @@ test('5. context-settings-ui.js 账号页底部开关零整表重建抽动、乐
   ctxUi.beginAccountQuotaRefreshMotion(root, 'standby@example.com');
   assert.equal(standbyRowRef.querySelector('[data-ac-op="refresh"]').classList.contains('is-spinning'), true);
 
-  // 故意传入旧快照（复现 host-settings.js 未同步 res.overview 的场景）
   ctxUi.completeAccountQuotaRefreshMotion(root, 'standby@example.com', {
     ok: true,
     data: { ...accountsData, directBackupAccountQuotaQueryEnabled: true }
@@ -1104,12 +1071,10 @@ test('6. context-settings-ui.js 通用设置页布尔开关原地乐观切换 + 
   assert.equal(changes.length, 1);
   assert.deepEqual(changes[0], { k: 'hoverCardsEnabled', v: true });
 
-  // 模拟异步持久化期间父级用旧快照回调 renderContextSettingsUI
   ctxUi.renderContextSettingsUI(root, { settings: { hoverCardsEnabled: false }, status: {} });
   assert.equal(nsRoot.querySelector('#ag-ns-sw-hoverCardsEnabled'), beforeSwRef, '设置页开关切换绝不可重建 DOM 节点');
   assert.equal(sw.getAttribute('aria-checked'), 'true', '短时乐观写锁期间不得被滞后旧配置弹回抽动');
 
-  // 若持久化返回明确 error 反馈，则立即解除乐观锁并回滚
   ctxUi.renderContextSettingsUI(root, {
     settings: { hoverCardsEnabled: false },
     status: { switchFeedback: { hoverCardsEnabled: { tone: 'error', text: '保存失败' } } }

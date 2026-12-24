@@ -158,7 +158,6 @@ test('autostart 7: Windows 未写入时启用会调用 reg add 携带 /f', async
 test('autostart 8: Node 查找优先当前运行 Node(排除 Electron)，其次 PATH，最后固定路径，且严格校验可执行与 >= 22.4', () => {
   const { findStandaloneNodePath, resolveNodePath } = require('../lib/autostart');
 
-  // 1) 当前运行的是 nvm Node v24.14.0，即使 /usr/local/bin/node 和 /opt/homebrew/bin/node 都存在也优先当前 Node
   const nvmNode = '/Users/dev/.nvm/versions/node/v24.14.0/bin/node';
   const pickedCurrent = resolveNodePath(null, {
     platform: 'darwin',
@@ -171,7 +170,6 @@ test('autostart 8: Node 查找优先当前运行 Node(排除 Electron)，其次 
   });
   assert.equal(pickedCurrent, nvmNode);
 
-  // 2) 在 Electron 进程内跳过 execPath，按 PATH -> 固定路径顺序过滤损坏或 <22.4 的候选
   const brokenBrew = '/usr/local/bin/node';
   const oldNode18 = '/Users/dev/.old/bin/node';
   const goodVolta = '/Users/dev/.volta/bin/node';
@@ -193,7 +191,6 @@ test('autostart 8: Node 查找优先当前运行 Node(排除 Electron)，其次 
   });
   assert.equal(pickedFromPath, goodVolta);
 
-  // 3) PATH 中无有效 Node（损坏或低于 22.4）时，才回退到固定路径中的可用版本
   const pickedFixed = findStandaloneNodePath({
     platform: 'darwin',
     homeDir: '/Users/dev',
@@ -210,7 +207,6 @@ test('autostart 8: Node 查找优先当前运行 Node(排除 Electron)，其次 
   });
   assert.equal(pickedFixed, '/usr/local/bin/node');
 
-  // 4) 所有候选均低于 22.4 或无法运行时返回 null
   const noneValid = findStandaloneNodePath({
     platform: 'darwin',
     homeDir: '/Users/dev',
@@ -235,7 +231,6 @@ test('autostart 9: macOS 启动器重装仅清理插件旧入口保留用户文�
     fs.mkdirSync(macosDir, { recursive: true });
     fs.mkdirSync(codeSigDir, { recursive: true });
 
-    // 先由 install-plugin 写入旧入口 launch 与旧签名，再放一个用户自定义文件
     const legacyEntry = path.join(macosDir, 'launch');
     const userFile = path.join(macosDir, 'my-user-note.txt');
     fs.writeFileSync(legacyEntry, '#!/bin/sh\necho legacy\n', 'utf8');
@@ -269,7 +264,6 @@ test('autostart 9: macOS 启动器重装仅清理插件旧入口保留用户文�
     assert.equal(fs.existsSync(userFile), true);
     assert.ok(signCalls.some((c) => c[0] === 'codesign' && c.includes('--force') && c.includes('--sign')));
 
-    // 反向场景：再运行 installNativeMacLauncherApp，应清理 launch-antigravity-meter 并保留用户文件
     const nativeSignCalls = [];
     const nativeRes = installNativeMacLauncherApp({
       platform: 'darwin',
@@ -299,7 +293,6 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-autostart-i230-'));
   const stateDir = path.join(tmpHome, 'state');
   try {
-    // 默认 KeepAlive 为 false，不破坏原有行为
     const defaultPlist = buildLaunchAgentPlist({
       nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
       scriptPath: '/opt/app/cli.js',
@@ -308,7 +301,6 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
     assert.match(defaultPlist, /<key>KeepAlive<\/key>\s*<false\/>/);
     assert.match(defaultPlist, /\/Users\/dev\/\.nvm\/versions\/node\/v24\.14\.0\/bin/);
 
-    // 显式透传 --live-only --no-launch --relaunch --chinese 与 keepAlive
     const singleIconPlist = buildLaunchAgentPlist({
       nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
       scriptPath: '/opt/app/cli.js',
@@ -327,7 +319,6 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
     assert.ok(args.includes('--relaunch'));
     assert.ok(args.includes('--chinese'));
 
-    // 持久化开启简体中文后，enableAutostart 不显式传 chinese 也自动附带 --chinese
     saveModulesConfig({
       modules: {
         chinese: { enabled: true, language: 'zh-CN', brandTitle: 'english' }
@@ -352,7 +343,6 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
     assert.match(res.command, /--relaunch/);
     assert.match(res.command, /--chinese/);
 
-    // 若显式传入 chinese: false (--no-chinese)，则覆盖自动检测不带 --chinese
     const resOff = await enableAutostart({
       platform: 'darwin',
       homeDir: tmpHome,
@@ -373,7 +363,6 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
 test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口（Apple 芯片、Intel、node@22、损坏与指向不同 Node 场景）', () => {
   const { findStandaloneNodePath, resolveNodePath } = require('../lib/autostart');
 
-  // 1) Apple Silicon: /opt/homebrew/Cellar/node/24.1.0/bin/node -> /opt/homebrew/bin/node
   const armCellar = '/opt/homebrew/Cellar/node/24.1.0/bin/node';
   const armPicked = resolveNodePath(null, {
     platform: 'darwin',
@@ -387,7 +376,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
   });
   assert.equal(armPicked, '/opt/homebrew/bin/node');
 
-  // 2) Intel Mac: /usr/local/Cellar/node/24.1.0/bin/node -> /usr/local/bin/node
   const intelCellar = '/usr/local/Cellar/node/24.1.0/bin/node';
   const intelPicked = findStandaloneNodePath({
     platform: 'darwin',
@@ -401,7 +389,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
   });
   assert.equal(intelPicked, '/usr/local/bin/node');
 
-  // 3) Keg-only node@22: /opt/homebrew/Cellar/node@22/22.14.0/bin/node -> /opt/homebrew/opt/node@22/bin/node
   const node22Cellar = '/opt/homebrew/Cellar/node@22/22.14.0/bin/node';
   const node22Stable = '/opt/homebrew/opt/node@22/bin/node';
   const node22Picked = resolveNodePath(null, {
@@ -420,7 +407,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
   });
   assert.equal(node22Picked, node22Stable);
 
-  // 4) 固定入口损坏（dyld 失败或不可运行）：回退使用当前 Cellar 路径
   const brokenStablePicked = resolveNodePath(null, {
     platform: 'darwin',
     homeDir: '/Users/dev',
@@ -437,7 +423,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
   });
   assert.equal(brokenStablePicked, armCellar);
 
-  // 5) 固定入口指向另一个 Node（即使版本也 >= 22.4）：不得改用不同 Node，回退当前路径
   const otherNodePicked = resolveNodePath(null, {
     platform: 'darwin',
     homeDir: '/Users/dev',
@@ -455,7 +440,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
   });
   assert.equal(otherNodePicked, armCellar);
 
-  // 6) 非 Homebrew 路径（nvm）仍保持优先当前运行 Node，不回归到无条件优先 Homebrew
   const nvmNode = '/Users/dev/.nvm/versions/node/v24.14.0/bin/node';
   const nvmPicked = resolveNodePath(null, {
     platform: 'darwin',
@@ -471,7 +455,6 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
 });
 
 test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=Interactive 且启用 AbandonProcessGroup，并自动无损升级旧版 Background plist (#246)', async () => {
-  // 1) 无论 keepAlive/persistent 为 true 还是 false，plist 均不得降级为 Background，且必须声明 AbandonProcessGroup=true
   for (const modeOpts of [
     { keepAlive: false, persistent: false },
     { keepAlive: true, liveOnly: true, noLaunch: true, relaunch: true, chinese: true },
@@ -489,7 +472,6 @@ test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=
     assert.equal(needsLaunchAgentPlistUpgrade(plist), false);
   }
 
-  // 2) 旧版含 ProcessType=Background 且缺 AbandonProcessGroup 的 plist，不带 --force 重跑 enableAutostart 时自动原地无损升级
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-autostart-i246-'));
   try {
     const target = resolveAutostartTarget({ platform: 'darwin', homeDir: tmpHome });
@@ -553,7 +535,6 @@ test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=
     assert.doesNotMatch(diskPlist, /<key>ProcessType<\/key>\s*<string>Background<\/string>/);
     assert.match(diskPlist, /<key>AbandonProcessGroup<\/key>\s*<true\/>/);
     assert.match(diskPlist, /<key>KeepAlive<\/key>\s*<true\/>/);
-    // 原有 ProgramArguments 完整保留，不被默认无参调用覆盖
     assert.deepEqual(readLaunchAgentProgramArguments(diskPlist), [
       '/Users/dev/.local/node-v22/bin/node',
       '/opt/custom/cli.js',
@@ -565,7 +546,6 @@ test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=
     ]);
     assert.equal(needsLaunchAgentPlistUpgrade(diskPlist), false);
 
-    // 3) 升级后再次调用（无 --force）恢复幂等返回 already_enabled
     const callsBefore = calls.length;
     const second = await enableAutostart({
       platform: 'darwin',
@@ -578,7 +558,6 @@ test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=
     assert.equal(second.action, 'already_enabled');
     assert.equal(calls.length, callsBefore);
 
-    // 4) 纯缺少 ProcessType 与 AbandonProcessGroup 的极简旧 plist 也能正确插到顶层 dict 末尾（不破坏内层 EnvironmentVariables dict）
     const minimalLegacy = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>

@@ -1,14 +1,6 @@
-// =========================================================================
-// 模块: 完整会话监控面板（像素布局引擎、预设客制化、下钻筛选、主干四卡与详情抽屉）
-// =========================================================================
 (function (rootScope) {
   const FULL_PANEL_STORAGE_KEY = 'ag_full_panel_layout_v1';
 
-  /**
-   * 完整会话面板全局滚动锚点守卫（主控制器与 12 张原装卡片共用）：
-   * 重绘或局部列表刷新前采集根容器与全部可滚动子容器的 scrollTop / scrollLeft / 贴底状态，
-   * 同步帧立即无闪烁恢复，并在下一帧对被浏览器重排意外清零的容器做单次兜底校正。
-   */
   const FSP_SCROLL_BOX_SEL = '.fsp-bd, .tb, .tw, .tv, .dw, .tbs-sc, .ft-wrap, .fb-wrap, .pv-tabs, .fsp-cv-lines, .bd, .db, .bars-cols, .pv pre, .ag-tbl-w, .sq-deck, .detail-dock, .fsp-clist, .t12-list';
 
   function resolveFspScrollKey(node, rootEl, idxMap) {
@@ -159,12 +151,6 @@
     rootScope.__AGFspScrollGuard = { capture: captureFspScrollBoxes, restore: restoreFspScrollBoxes };
   }
 
-  /**
-   * Compute safe screen-space clamping bounds and fixed-position containing-block
-   * origin for floating tooltips inside Full Session Panel (including Shadow DOM
-   * hosts with `overflow: hidden` such as `:host([data-dock="page"])`, aux panes,
-   * docked panels, and transformed/contained ancestors).
-   */
   function resolveFspTipBounds(tipEl, anchorEl, pad = 8) {
     const p = Number.isFinite(pad) ? pad : 8;
     const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
@@ -277,11 +263,6 @@
     };
   }
 
-  /**
-   * Position a `position: fixed; left: 0; top: 0` floating tooltip inside safe
-   * viewport/host bounds without clipping on any edge, adapting `maxWidth` on
-   * narrow containers and compensating for fixed containing-block offsets.
-   */
   function applyFspFixedTipPosition(tipEl, opts = {}) {
     if (!tipEl) return null;
     const pad = Number.isFinite(opts.pad) ? opts.pad : 8;
@@ -482,11 +463,6 @@
   const SIDEBAR_MIN_MAIN_CHAT_PX = 320;
   const SIDEBAR_SAFE_DEFAULT_WIDTH_PX = 400;
 
-  /**
-   * 右侧侧边栏宽度健康巡检与自动复位：
-   * 检测 NaN、非正数、< 340px 死锁、或 > viewportWidth - 320px 异常挤压主对话区时，
-   * 自动平滑复位至安全默认窄宽（380~420px 区间，默认 400px），无需 Ctrl+R 恢复。
-   */
   function sanitizeAndRecoverSidebarWidth(width, viewportWidth, opts = {}) {
     const vpW = (Number.isFinite(Number(viewportWidth)) && Number(viewportWidth) > 0)
       ? Math.round(Number(viewportWidth))
@@ -517,9 +493,6 @@
     return { width: rounded, recovered: false, reason: 'ok', minWidth, maxWidth: maxAllowed, defaultWidth: safeDefault };
   }
 
-  /**
-   * 精简切到完整模式启动宽度策略：默认采用清爽安全窄宽（380~420px），避免首次切入或异常残留挤爆主对话区。
-   */
   function resolveCompactToFullSafeWidth(viewportWidth, savedWidth = null, opts = {}) {
     const check = sanitizeAndRecoverSidebarWidth(savedWidth, viewportWidth, opts);
     if (check.recovered) return check.defaultWidth;
@@ -529,10 +502,6 @@
     return check.width;
   }
 
-  /**
-   * 右侧侧边栏拖拽手柄防死锁守卫：
-   * 统一监听 pointercancel / lostpointercapture / window.blur，确保异常打断时立即释放拖拽态并触发宽度巡检自愈。
-   */
   function createSidebarResizerGuard(resizerEl, opts = {}) {
     if (!resizerEl || typeof resizerEl.addEventListener !== 'function') {
       return { dispose: () => {}, getStats: () => ({ releaseCount: 0, lastReason: null }) };
@@ -597,11 +566,6 @@
     };
   }
 
-  /**
-   * 完整切回精简模式或关闭右侧完整侧栏时的宿主右侧占位 100% 彻底清理：
-   * 清除 body.ag-panel-docked-right、--ag-docked-width 以及宿主主容器残留的右侧 margin/padding/width 挤压样式，
-   * 让主对话区与顶栏底部分隔线立刻撑回 100% 全宽，绝不残留纯黑空白死区。
-   */
   function clearHostDockedRightOccupancy(doc = (typeof document !== 'undefined' ? document : null), hostEl = null) {
     const cleaned = {
       classesRemoved: 0,
@@ -647,7 +611,6 @@
           if (!node || node === hostEl) continue;
           const isPinnedDock = node.getAttribute?.('data-ag-ws-pinned-dock') === 'true';
           if (isPinnedDock) {
-            // 精简态清空并折叠插件自建停靠壳，释放 100% 右侧空间
             const hasNativeOverview = Boolean(node.querySelector?.('[data-testid="overview-panel"]'));
             if (!hasNativeOverview) {
               if (node.style) {
@@ -691,10 +654,6 @@
     return cleaned;
   }
 
-  /**
-   * 第 1 卡概览 KPI 响应式列数决策：
-   * 窄宽（< 460px）自动由 3 列变为 2 列，极窄（< 300px）变为 1 列，彻底避免「距压缩阈值」等指标被挤压截断。
-   */
   function resolveOverviewKpiCols(tier, width) {
     const w = Number(width) || 0;
     if (w > 0 && w < 300) return 1;
@@ -716,7 +675,6 @@
     const width = Number(w) || 0;
     const twoRow = resolveOverviewTwoRow(width, opts?.prevOvTwoRow);
     if (!twoRow) return opts && opts.includePstrip ? 272 : 254;
-    // 单调不增：宽度变宽时最小高度绝不反跳上涨，杜绝 920px 附近滚动条乒乓死循环；窄屏 <262 避免误跳 4 行 t-L 档
     if (width < 560) return 260;
     return 258;
   }
@@ -828,10 +786,6 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
-  /**
-   * 抗离群值双段自适应动态比例函数：
-   * 存在极端离群峰值时将 P90 内常规区间展开至 [0.16, 0.80]，超限离群软压缩至 [0.80, 1.00]。
-   */
   function computeSortedP90(sortedPosVals) {
     if (!Array.isArray(sortedPosVals) || !sortedPosVals.length) return 0;
     const idx = Math.min(sortedPosVals.length - 1, Math.max(0, Math.floor((sortedPosVals.length - 1) * 0.9)));
@@ -1283,9 +1237,6 @@
     return 46 + (hasStrip ? FSP_STRIP_H : 0) + FSP_ROW_H * (map[id] + 1) + (mode === 'both' && second[id] ? 13 + FSP_ROW_H * second[id] : 0);
   }
 
-  /**
-   * 纯函数像素布局计算器：不读写 DOM，输出每张可见卡片的绝对坐标与尺寸档位。
-   */
   function computeFullPanelLayout(opts = {}) {
     const w = Math.max(260, Number(opts.width) || 360);
     const vh = Math.max(320, Number(opts.availHeight) || 640);
@@ -1458,7 +1409,6 @@
       return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: ws, grid24Band, ovTwoRow };
     }
 
-    // 24 轨自定义与精简预设铺满引擎
     let vis = cardsCfg.filter((c) => c.vis);
     if (!vis.length && cardsCfg.length && !opts.allowEmpty) vis = [cardsCfg[0]];
     if (!vis.length) {
@@ -1524,7 +1474,6 @@
       extra -= usedE;
       actIdx = nextAct;
     }
-    // 消除浮点舍入并严守 <= targetVh（一屏刚好放下绝不无故闪出假滚动条）
     const roundedH = rowH.map((h) => Math.floor(h));
     if (rows.length > 0 && rowW.some((rw) => rw > 0)) {
       const sumRounded = roundedH.reduce((a, b) => a + b, 0) + FSP_GAP * Math.max(0, rows.length - 1);
@@ -1922,7 +1871,6 @@
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
       const fastSig = `${light ? 'L' : 'D'}|${st.themePaletteRev}${readInlineSig(rootEl, FSP_INLINE_SIG_ROOT_KEYS)}${readInlineSig(hostEl, FSP_INLINE_SIG_HOST_KEYS)}${readInlineSig(docEl, FSP_INLINE_SIG_HOST_KEYS)}`;
       const nowPalMs = Date.now();
-      // 仅在控制器已挂载并具备主题变更主动失效钩子时启用 500ms computed-style TTL；未挂载态退回同微任务缓存以免吞掉外部样式表更新
       const computedTtlValid = Boolean(st?.mounted) && (nowPalMs - livePaletteComputedAtMs) < 500;
       if (fastSig === livePaletteFastKey && livePaletteCacheObj && (livePaletteFastInlineOnly || livePaletteSameTickValid || computedTtlValid)) {
         return livePaletteCacheObj;
@@ -2335,7 +2283,6 @@
       }
     };
 
-    // 初始化先从 localStorage 读 ag_full_panel_layout_v1，不读取或修改旧 ag_session_cockpit_layout_v1
     try {
       const savedRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(FULL_PANEL_STORAGE_KEY) : null;
       applySavedLayout(savedRaw ? JSON.parse(savedRaw) : null, { persistLocal: false });
@@ -2363,7 +2310,6 @@
     };
 
     const allActiveNodes = () => [...(st.winScope ? [st.winScope] : []), ...st.chain, ...st.extras];
-    // Keep short labels and legacy filter IDs for unique names.
     const duplicateFileNames = new Set();
     const fileLabel = (f) => duplicateFileNames.has(f.basename) && f.path ? f.path : f.basename;
 
@@ -2676,7 +2622,6 @@
       return mm.on ? ld.steps.filter((s) => mm.matchedSteps.has(s)) : ld.steps;
     };
 
-    // 通用表格排序与重点强调引擎
     const SPOT_DEFAULT_COL = {
       req: 'cost',
       trace_log: 'dur',
@@ -2955,7 +2900,6 @@
         + `<i class="fsp-rz fsp-rz-br${hasR ? '' : ' fsp-off'}" data-fsp-rz="${id}:br"></i>`;
     };
 
-    // ==================== 卡片 1: 总览 (overview-kpi) ====================
     function buildOverviewKpiDefs(cellW = 180) {
       const ld = getLedger();
       const sc = getScopedStats();
@@ -3154,7 +3098,6 @@
       const ovFsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
       const fsBtn = `<button class="fsp-fsbtn" type="button" data-fsp-fs="overview-kpi" title="${escHtml(ovFsTitle)}" aria-label="${escHtml(ovFsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(isFs ? tr('fsp.fs.backShort') : '⛶')}</button>`;
 
-      // 仅在会话存在真实任务清单时显示步进格 + 同色系连续平滑进度条
       let taskHtml = '';
       if (ld.taskProgress && ld.taskProgress.total > 0) {
         const segs = ld.taskProgress.items.slice(0, 12).map((tk) => {
@@ -3269,7 +3212,6 @@
       }
     }
 
-    // ==================== 卡片 2: 请求明细 (request-cost) ====================
     function buildReqHeaderLinks(nar) {
       const pool = getParentReqs();
       let sl = 0; let lo = 0; let re = 0; let fa = 0; let br = 0;
@@ -3296,7 +3238,6 @@
     function buildReqTableHtml(iw, tier) {
       const effW = isRtl() ? Math.round(iw * 0.72) : iw;
       const lv = ((tier === 'FS' && effW >= 900) || effW >= 940) ? 4 : (effW >= 700 ? 3 : (effW >= 550 ? 2 : (effW >= 420 ? 1 : 0)));
-      // 超窄并排/窄栏（内宽 < 355px）隐藏最右标记列，保留核心数值列，避免标记文本竖向半字硬切；点击行可在抽屉查看完整标记
       const flagMinLv = effW < 355 ? 1 : 0;
       const pool = getParentReqs();
       const maxDur = Math.max(0.5, ...pool.map((x) => (Number.isFinite(x.totalDurationSec) && x.totalDurationSec > 0 ? x.totalDurationSec : 0)));
@@ -3410,7 +3351,6 @@
         + `<span style="margin-inline-start:auto">${escHtml(tr('fsp.req.sumCost'))} <b>${escHtml(costDisp)}</b>${agg.unpricedCount ? ` · ${escHtml(tr('fsp.unpricedN', { n: agg.unpricedCount }))}` : ''}</span></div>`;
     }
 
-    // ==================== 卡片 3: 上下文趋势 (trend-pulse) ====================
     function buildTrendExtra(iw, h, tier) {
       const ld = getLedger();
       const rs = getMatchedReqs();
@@ -3512,7 +3452,6 @@
           : `<div class="fsp-bd">${tG}<hr>${tC}${extraEv}</div>`);
     }
 
-    // ==================== 卡片 4: 执行轨迹 (execution-trace) ====================
     const laneColor = (lane) => {
       if (lane === 'model') return 'var(--ag-viz-fresh-mid)';
       if (lane === 'command') return 'var(--ag-viz-tool-mid)';
@@ -3642,7 +3581,6 @@
         + '</div>';
     }
 
-    // Squarified Treemap 黄金长宽比空间分割算法（供 07 空间格 WizTree / 09 文件格 / 10 分类格复用）
     function squarifyRects(rawItems, rx, ry, rw, rh) {
       const valid = (rawItems || []).filter((it) => Number(it?.val || 0) > 0).sort((a, b) => b.val - a.val);
       if (!valid.length || rw <= 1 || rh <= 1) return [];
@@ -3695,7 +3633,6 @@
       return out;
     }
 
-    // 07 卡 WizTree 4 层空间树构建（全部上下文 -> 常驻底座/动态增长 -> 分类 -> 具体条目 -> 内部构成子格）
     function buildCtxWizTree(cs, pal) {
       const ld = getLedger();
       const items = (cs?.items || []).filter((it) => Number(it?.tokens || 0) > 0);
@@ -3754,7 +3691,6 @@
             });
           }
         }
-        // 从真实会话账本补充细粒度子块（文件、轮次、步骤、请求），确保 WizTree 每块都呈现丰富嵌套网格
         if (!catChildren.length) {
           if ((it.key === 'files' || it.key === 'cache') && Array.isArray(ld?.files) && ld.files.length) {
             const fTop = ld.files.slice(0, 6);
@@ -3887,7 +3823,6 @@
       return zones;
     }
 
-    // 10 卡命令安全审查耗时拆分与四类工程归类
     function estimateCmdReviewSplit(c) {
       const dur = Math.max(0.15, Number(c?.durationSec || 0.4));
       const cmdStr = String(c?.command || '').toLowerCase();
@@ -3904,25 +3839,20 @@
       return 'ops';
     }
 
-    // 11 卡：索尼 Astro Bot 呆萌俏皮小机器人 SVG 微动画生成器（亮白太空头盔 + 深色圆角护目镜 + #3CE6FF 发光冰蓝萌眼）
     function buildAstroBotSvg(stateKey, accentHex, size = 34) {
       const stNorm = ['working', 'done', 'waiting', 'blocked'].includes(stateKey) ? stateKey : 'waiting';
       const acc = accentHex || '#389BFF';
       let eyesSvg = '';
       if (stNorm === 'done') {
-        // 弯弯月牙开心笑眼 ^ ^
         eyesSvg = '<path d="M11.2 18.8 Q13.8 15.2 16.4 18.8" fill="none" stroke="#3CE6FF" stroke-width="2.1" stroke-linecap="round"/>'
           + '<path d="M19.6 18.8 Q22.2 15.2 24.8 18.8" fill="none" stroke="#3CE6FF" stroke-width="2.1" stroke-linecap="round"/>';
       } else if (stNorm === 'blocked') {
-        // 惊讶圆圈眼 O O
         eyesSvg = '<circle cx="13.8" cy="18.2" r="2.5" fill="none" stroke="#3CE6FF" stroke-width="1.9"/>'
           + '<circle cx="22.2" cy="18.2" r="2.5" fill="none" stroke="#3CE6FF" stroke-width="1.9"/>';
       } else if (stNorm === 'waiting') {
-        // 柔和呼吸圆润萌眼
         eyesSvg = '<rect x="11.5" y="16.6" width="4.4" height="3.2" rx="1.6" fill="#3CE6FF"/>'
           + '<rect x="20.1" y="16.6" width="4.4" height="3.2" rx="1.6" fill="#3CE6FF"/>';
       } else {
-        // working：灵动大萌眼 + 高光星点
         eyesSvg = '<rect x="11.3" y="15.4" width="4.7" height="5.6" rx="2.3" fill="#3CE6FF"/>'
           + '<rect x="20.0" y="15.4" width="4.7" height="5.6" rx="2.3" fill="#3CE6FF"/>'
           + '<circle cx="14.7" cy="16.9" r="0.9" fill="#E8FCFF"/>'
@@ -3942,7 +3872,6 @@
         + '</g></svg>';
     }
 
-    // 12 卡：公用双通道延迟采样时间轴映射（当采样墙钟跨度较短时平滑铺展至全窗口，确保波形横跨全画布且与 trange 框选 1:1 对齐）
     function buildIpcTimelinePoints(winSec = 90) {
       const nowMs = Date.now();
       const rawMerged = [...st.ipcLatencySamples, ...st.liveTelemetrySamples].sort((a, b) => a.tsMs - b.tsMs).slice(-120);
@@ -4009,7 +3938,6 @@
       return mapped;
     }
 
-    // 12 卡：计算框选时间窗 [t1, t2] 内的 IPC 采集与面板渲染延迟诊断汇总
     function computeIpcTrangeDiagnostics(trangeStr) {
       if (!trangeStr) return null;
       const parts = String(trangeStr).split(',').map(Number);
@@ -4105,7 +4033,6 @@
       const core = getCore();
       const stripCls = tier === 'FS' ? 'fsp-strip fsp-fsstrip' : ((tier === 'L' || tier === 'XL') ? 'fsp-strip fsp-tall' : 'fsp-strip');
 
-      // 5. Token 与费用
       if (id === 'token-breakdown') {
         const rs = getMatchedReqs();
         const T = Math.max(1, eff.totalTokens);
@@ -4278,7 +4205,6 @@
           + '</div>';
       }
 
-      // 6. 耗时与速度（清透钴蓝生成段 + 三阶段单维点击切换与自适应横轴）
       if (id === 'timing-speed') {
         const rs = getMatchedReqs();
         const sts = getMatchedSteps();
@@ -4456,7 +4382,6 @@
           + '</div>';
       }
 
-      // 7. 上下文来源（5 视图切换 + WizTree 空间格多层级点击下钻与明细表联动）
       if (id === 'context-inspector') {
         const cs = ld.contextStructure;
         const ctxMode = st.cardViews['context-inspector'] || 'treemap';
@@ -4650,7 +4575,6 @@
           + '</div>';
       }
 
-      // 8. 上下文事件
       if (id === 'context-events') {
         const evMode = st.cardViews['context-events'] || 'pulse';
         const evSubSeg = (cardMode !== 'sum' && iw < 420)
@@ -4712,7 +4636,6 @@
         });
         if (!split2) return `${spHtml}<div class="fsp-bd">${tEv}</div>`;
 
-        // 右栏按当前匹配事件集实时聚合，确保各类型次数之和 === matchedEvs.length
         const byType = new Map();
         for (const ev of matchedEvs) {
           const tp = ev.type || 'other';
@@ -4769,7 +4692,6 @@
           + '</div>';
       }
 
-      // 9. 文件（4 种视图切换 + 热点榜写入/读取/新增/删除单维纯色柱切换）
       if (id === 'file-radar') {
         const fView = st.cardViews['file-radar'] || 'fmatrix';
         const fDim = st.dimFocus['file-radar'] || '';
@@ -4900,7 +4822,6 @@
           + '</div>';
       }
 
-      // 10. 命令（锁定钴蓝翡翠配色 + 5 视图切换 + 脉冲柱 6 指标单维切换）
       if (id === 'command-audit') {
         const cView = st.cardViews['command-audit'] || 'bars';
         const cDim = st.dimFocus['command-audit'] || '';
@@ -5041,7 +4962,6 @@
           + '</div>';
       }
 
-      // 11. 子代理（索尼 Astro Bot 小机器人微动画 + 明亮活力/硬核暗灰双配色 + 完整多列多行编队 + 4 视图）
       if (id === 'agent-collab') {
         const rs = getMatchedReqs();
         const sts = getMatchedSteps();
@@ -5056,7 +4976,6 @@
         const mutedHexes = ['#5E7FB5', '#4B857B', '#528296', '#9E7F47', '#A36262'];
         const palHexes = agPal === 'muted' ? mutedHexes : vibrantHexes;
 
-        // 严守单测硬约束：tr.children[3] 必须始终是请求数列 reqs，新增的 tools 列放在 children[4]
         const cols = isNarrow
           ? [
             { key: 'agent', label: tr('fsp.col.agent') },
@@ -5176,7 +5095,6 @@
         let visualHtml = '';
         if (cardMode !== 'sum' && tier !== 'S') {
           if (agView === 'squad') {
-            // 视图 1：Astro Bot 工位编队（完整渲染全部代理，绝不 slice(0,5) 截断，双行完整显示状态描述）
             const pods = agentStats.map((x) => {
               const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
               const stTxt = tr(`fsp.agState.${x.astroState}`);
@@ -5203,7 +5121,6 @@
             }).join('');
             visualHtml = `<div class="fsp-astro-deck" data-testid="fsp-astro-squad-deck">${pods}</div>`;
           } else if (agView === 'topology') {
-            // 视图 2：拓扑网络（中央主代理中枢 + 环绕子代理双向流动粒子/虚线）
             const mainAg = agentStats.find((a) => a.ag.isMain) || agentStats[0];
             const subs = agentStats.filter((a) => a !== mainAg);
             const svgW = Math.max(280, Math.min(860, Math.round(iw)));
@@ -5227,7 +5144,6 @@
             }
             visualHtml = `<div class="fsp-ag-topo" style="height:${svgH}px"><svg class="fsp-topo-svg" viewBox="0 0 ${svgW} ${svgH}">${linesSvg}${nodesSvg}</svg></div>`;
           } else if (agView === 'lanes') {
-            // 视图 3：领航泳道（带前端奔跑 Astro Bot 小机器人游标）
             const maxDur = Math.max(1, fspArrMax(agentStats.map((x) => x.aDur), 1));
             const laneRows = agentStats.map((x) => {
               const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
@@ -5239,7 +5155,6 @@
             }).join('');
             visualHtml = `<div class="fsp-ag-lanes">${laneRows}</div>`;
           } else {
-            // 视图 4：状态看板（运行中 / 已完成 / 待命中 / 受阻 4 列分组）
             const groups = ['working', 'done', 'waiting', 'blocked'];
             const colsHtml = groups.map((gk) => {
               const gList = agentStats.filter((x) => x.astroState === gk);
@@ -5265,7 +5180,6 @@
         return `${subControls}<canvas class="fsp-strip" style="height:${waveH}px;min-height:${waveH}px;flex:0 0 ${waveH}px" data-fsp-v="agmulti"></canvas><div class="fsp-bd"><div class="fsp-ag-wrap" data-ag-pal="${escHtml(agPal)}">${visualHtml}${tblHtml}</div></div>`;
       }
 
-      // 12. 技术信息与全局浓缩（5 种表现手法 + 波形框选实时诊断明细条联动）
       if (tier === 'S' && cardMode !== 'fs') return '';
       const techView = st.cardViews['tech-drawer'] || 'classic';
       const lastIpc = st.ipcLatencySamples.length ? st.ipcLatencySamples[st.ipcLatencySamples.length - 1] : null;
@@ -5275,7 +5189,6 @@
         ? `<div class="fsp-subbar">${buildViewSegHtml('tech-drawer', [['classic', tr('fsp.techView.classic')], ['digest', tr('fsp.techView.digest')], ['hybrid', tr('fsp.techView.hybrid')], ['pipeline', tr('fsp.techView.pipeline')], ['triage', tr('fsp.techView.triage')]], techView)}</div>`
         : '';
 
-      // 识别活跃 trange 框选并在波形下方亮出「框选区间诊断明细条」
       const activeTrange = getScopeVal('trange');
       let ipcDiagBarHtml = '';
       if (activeTrange) {
@@ -5790,7 +5703,6 @@
 
       const existing = st.protoHandles[id];
       if (!existing) {
-        // 首次接管清空旧 DOM，保留拉伸手柄
         const rzEls = Array.from(e.querySelectorAll(':scope > .fsp-rz'));
         e.innerHTML = '';
         rzEls.forEach((r) => e.appendChild(r));
@@ -5949,7 +5861,6 @@
       toggleCls(e, 'fsp-fs', cardMode === 'fs');
       toggleCls(e, 'fsp-compact-tech', id === 'tech-drawer' && tier === 'S' && cardMode !== 'sum');
 
-      // 原装 1:1 卡片引擎总装接管（01~12 全部 12 张卡）
       if (cardMode !== 'sum' && PROTO_CARD_SPEC[id]) {
         const protoDataKey = [
           'proto', id, cardMode, tier,
@@ -5963,7 +5874,6 @@
         const protoKey = `${protoDataKey}|${protoGeomKey}`;
         if (e._fspKey !== protoKey) {
           const existingHandle = st.protoHandles[id];
-          // 纯几何尺寸变化快速路径：数据、档位、筛选与语言均未变时直接 resize，跳过全量数据归一化与 DOM 重建
           if (existingHandle && e._fspProtoDataKey === protoDataKey && typeof existingHandle.resize === 'function') {
             e._fspProtoGeomKey = protoGeomKey;
             e._fspKey = protoKey;
@@ -6240,7 +6150,6 @@
 
       html += buildRzHandles(id, cardMode);
       e.innerHTML = html;
-      // 驱动分段胶囊滑块底块 GPU translate3d 平滑过渡与指针悬停追随
       const attachFspGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
@@ -6267,7 +6176,6 @@
       restoreFspScrollBoxes(e, cardScrollSnap);
     }
 
-    // ==================== 实时 Canvas 绘制引擎 ====================
     const drawText = (ctx, text, x, y, align = 'left', color) => {
       ctx.fillStyle = color;
       ctx.textAlign = align;
@@ -6346,7 +6254,6 @@
       ctx.restore();
     };
 
-    // 柱状图 220ms 平滑高度插值引擎（单维切换与纵轴重拉丝滑过渡）
     const stepBarMorph = (morphKey, targetArr, cv = null) => {
       if (!Array.isArray(targetArr) || !targetArr.length) return targetArr;
       if (prefersReducedMotionNow()) {
@@ -6377,7 +6284,6 @@
         return entry.cur;
       }
       const rawT = clampNum((now - entry.t0) / 220, 0, 1);
-      // cubic-bezier(0.23, 1, 0.32, 1) 近似阻尼缓动
       const ease = 1 - Math.pow(1 - rawT, 3.2);
       const out = new Array(targetArr.length);
       for (let i = 0; i < targetArr.length; i++) {
@@ -6394,7 +6300,6 @@
       return out;
     };
 
-    // 160ms cubic-bezier(0.23,1,0.32,1) 松手框选弹簧阻尼吸附插值
     const resolveSnappedRect = (cvKey, targetX1, targetX2, targetY1, targetY2, cv = null) => {
       const snap = st.brushSnap;
       if (!snap || snap.cvKey !== cvKey || prefersReducedMotionNow()) {
@@ -6483,7 +6388,6 @@
       let left = anchorX + 12;
       let top = anchorY - tipH / 2;
       if (cvRect.height < 68) {
-        // 矮画布：置于画布上方或下方避免裁切与遮挡主体
         left = anchorX - tipW * 0.35;
         top = localCvTop - tipH - 6;
         const panelTopLocal = (getPanelEl()?.getBoundingClientRect?.().top ?? rootRect.top) - rootRect.top;
@@ -6715,7 +6619,6 @@
       const H = st.hover.cv === cv ? st.hover : null;
       let hit = null;
 
-      // 多行网格连续折行框选区间计算
       const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
       let brushMinIdx = -1;
       let brushMaxIdx = -1;
@@ -6808,9 +6711,6 @@
       return { hit, limitK, usedK, threshK, cols, rows, unit, X0, Y0, mw, mh, nCells };
     };
 
-    /**
-     * 克制实心锚点：去除外层发光光晕，保留清晰实心圆点与卡片底色细描边，仅保留克制透明度微呼吸（尊重 reduced-motion）
-     */
     const drawGlowDot = (ctx, x, y, color, radius = 2.0, phaseOffset = 0, pal = null) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       const tm = Number.isFinite(st.animSec) ? st.animSec : (Date.now() / 1000);
@@ -6829,9 +6729,6 @@
       ctx.restore();
     };
 
-    /**
-     * 进场与数据切换 480ms 从左至右平滑阻尼舒展（easeOutCubic）
-     */
     const calcIntroGrowEase = (index, total) => {
       const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       const elapsed = st.trendGrowStartAt > 0 ? Math.max(0, nowPerf - st.trendGrowStartAt) : 520;
@@ -6841,7 +6738,6 @@
       return raw >= 1 ? 1 : (1 - Math.pow(1 - raw, 3));
     };
 
-    // 双时钟解耦：墙上秒表时钟供「距上次请求」递增；时间轴偏移时钟在历史静置会话下恒为 0
     const getWallElapsedSec = () => {
       const elapsed = (Date.now() - (st.clockAnchorMs || Date.now())) / 1000;
       return Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
@@ -6852,9 +6748,6 @@
       return ld.isTimelineLiveAnchored ? clampNum(getWallElapsedSec(), 0, 3600) : 0;
     };
 
-    /**
-     * 自适应执行轨迹时间窗（支持自动窗口 / 固定档位 / 全程 -1）
-     */
     const resolveEffectiveTraceWinSec = (ld, iw = 480) => {
       const span = Number(ld?.sessionSpanSec || 0);
       if (st.traceWinSec === -1) {
@@ -6889,9 +6782,6 @@
       return clampNum(raw, 180, 3600);
     };
 
-    /**
-     * 自适应示波器与子代理波形活跃簇窗口：紧贴最近连续活跃簇
-     */
     const resolveEffectiveScopeWinSec = (ld) => {
       const asc = Array.isArray(ld?.asc) ? ld.asc : [];
       const samples = Array.isArray(ld?.flowSamples) ? ld.flowSamples : [];
@@ -7077,7 +6967,6 @@
         const H = st.hover.cv === cv ? st.hover : null;
         const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
 
-        // 计算鼠标所在虚拟地址槽以保持 Shift+点击产出 mrange 100% 兼容
         let vk0 = 0;
         let vk1 = unit;
         if (H) {
@@ -7142,7 +7031,6 @@
             const hasSub = showSubGrid && Array.isArray(node.children) && node.children.length > 0;
             const hdrH = (hasSub && rh >= 30 && rw >= 40) ? 17 : 0;
             if (hdrH > 0) {
-              // 顶部 17px 标题头深色微衬 + 3px 内边距后递归绘制子格与孙格（WizTree 大框套中框、中框套小框）
               ctx.fillStyle = hexToRgba(node.color, isDim ? 0.18 : (pal.light ? 0.28 : 0.34));
               fillRoundRect(ctx, rx + 1, ry + 1, Math.max(1, rw - 2), hdrH - 1, 2);
               const subRects = squarifyRects(node.children, rx + 3, ry + hdrH + 1, Math.max(2, rw - 6), Math.max(2, rh - hdrH - 4));
@@ -7205,7 +7093,6 @@
 
           const activeZones = [zones.resident, zones.dynamic].filter((z) => z.tokens > 0);
           if (!dZone) {
-            // 深度 0：全部上下文（分区外框 -> 分类格 -> WizTree 嵌套子条目小格子）
             const zInput = activeZones.map((z) => ({ val: z.tokens, z }));
             const zRects = squarifyRects(zInput, X0, top, mw, mh);
             for (const zr of zRects) {
@@ -7228,14 +7115,12 @@
               }
             }
           } else if (zones[dZone] && !dCat) {
-            // 深度 1：分区内各分类格及嵌套子条目
             const z = zones[dZone];
             const cRects = squarifyRects(z.cats, X0, top, mw, mh);
             for (const cr of cRects) {
               drawWizLeafAndSub(cr, { label: cr.label, val: cr.val, catKey: cr.key, color: cr.color, children: cr.children, action: `cat:${cr.key}` }, [dZone, cr.key], true);
             }
           } else if (zones[dZone] && dCat && !dItem) {
-            // 深度 2：具体分类下的全部子条目及嵌套内部构成子格
             const cObj = zones[dZone].cats.find((c) => c.key === dCat) || zones[dZone].cats[0];
             if (cObj) {
               const iRects = squarifyRects(cObj.children, X0, top, mw, mh);
@@ -7244,7 +7129,6 @@
               }
             }
           } else if (zones[dZone] && dCat && dItem) {
-            // 深度 3：具体条目内部构成格
             const cObj = zones[dZone].cats.find((c) => c.key === dCat) || zones[dZone].cats[0];
             const iObj = cObj?.children?.find((ch) => ch.id === dItem) || cObj?.children?.[0];
             if (cObj && iObj) {
@@ -7278,7 +7162,6 @@
             }
           }
         } else if (viewMode === 'flame') {
-          // 表现形式 2：分段条（总容量槽 + 常驻/动态层 + 分类分段带）
           const padX = 4;
           const barW = Math.max(20, mw - padX * 2);
           const denom = Math.max(1, ld.contextUsed);
@@ -7286,7 +7169,6 @@
           const yA = top + 4;
           const yB = yA + rowH + 5;
           const yC = yB + rowH + 5;
-          // 第 1 条：已用 vs 上限
           ctx.fillStyle = pal.emptyCell;
           fillRoundRect(ctx, padX, yA, barW, rowH, 3);
           const usedW = clampNum(ld.contextUsed / Math.max(1, ld.contextLimit), 0, 1) * barW;
@@ -7297,7 +7179,6 @@
           ctx.fillRect(Math.round(thX), yA - 1, 1.5, rowH + 2);
           ctx.font = '9px "Cascadia Mono", Consolas, monospace';
           drawText(ctx, `${usedK.toFixed(1)}K / ${limitK}K · -${remK.toFixed(1)}K`, padX + 5, yA + rowH * 0.5 + 3, 'left', pal.text);
-          // 第 2 条：常驻底座 vs 动态增长
           const resTok = cs.residentTokens || 0;
           const resW = clampNum(resTok / denom, 0, 1) * barW;
           ctx.fillStyle = hexToRgba(pal.sys, 0.65);
@@ -7306,7 +7187,6 @@
           fillRoundRect(ctx, padX + resW + 1, yB, Math.max(2, barW - resW - 1), rowH, 3);
           if (resW > 64) drawText(ctx, `${tr('fsp.ctxDrill.resident')} ${formatTokK(resTok)}`, padX + 5, yB + rowH * 0.5 + 3, 'left', pal.text);
           if (barW - resW > 64) drawText(ctx, `${tr('fsp.ctxDrill.dynamic')} ${formatTokK(Math.max(0, ld.contextUsed - resTok))}`, padX + resW + 6, yB + rowH * 0.5 + 3, 'left', pal.text);
-          // 第 3 条：各分类精细分段条
           let cx = padX;
           items.forEach((it, idx) => {
             const sw = Math.max(2, (it.tokens / denom) * barW);
@@ -7326,7 +7206,6 @@
             cx += sw;
           });
         } else if (viewMode === 'bars') {
-          // 表现形式 3：分类榜（水平排行条 + 220ms 阻尼插值）
           const sorted = [...items].sort((a, b) => b.tokens - a.tokens);
           const maxVis = Math.max(3, Math.min(sorted.length, Math.floor(mh / 16)));
           const vis = sorted.slice(0, maxVis);
@@ -7358,7 +7237,6 @@
             }
           });
         } else if (viewMode === 'sankey') {
-          // 表现形式 4：流向图（总上下文 -> 常驻底座/动态增长 -> 具体分类贝塞尔丝带）
           const total = Math.max(1, items.reduce((s, x) => s + x.tokens, 0));
           const xL = 8; const xM = Math.round(mw * 0.36); const xR = Math.round(mw * 0.72);
           const nodeW = 8;
@@ -7419,7 +7297,6 @@
           });
           drawText(ctx, `${usedK.toFixed(1)}K`, xL + nodeW + 4, top + padY + 10, 'left', pal.text);
         } else {
-          // 表现形式 5：占比环（居中 Donut Ring + 右侧高对比图例）
           const total = Math.max(1, items.reduce((s, x) => s + x.tokens, 0));
           const rOuter = Math.max(18, Math.min(mh * 0.44, mw * 0.18));
           const rInner = rOuter * 0.60;
@@ -7451,7 +7328,6 @@
           ctx.font = '10px "Cascadia Mono", Consolas, monospace';
           const usedPctTxt = `${((ld.contextUsed / Math.max(1, ld.contextLimit)) * 100).toFixed(0)}%`;
           drawText(ctx, usedPctTxt, cx, cy + 3, 'center', pal.text);
-          // 右侧分类图例列
           const legX = cx + rOuter + 18;
           const legW = Math.max(40, mw - legX - 4);
           const legCols = legW >= 220 ? 2 : 1;
@@ -7588,7 +7464,6 @@
         let maxBarH = 0;
         let growComplete = true;
 
-        // 预计算目标柱高并通过 220ms 阻尼插值过渡
         const sliceMeta = [];
         const targetBarHs = [];
         for (let k = 0; k < gN; k++) {
@@ -7746,7 +7621,6 @@
         drawText(ctx, ttftLbl, x0 - 6, tY - 2, 'right', pal.sub);
         drawText(ctx, outLbl, x0 - 6, oY - 2, 'right', pal.sub);
         if (isSingleReq) {
-          // 单请求态严禁左右重复打印两个 R1：主柱、绿点、下方迷你柱与 R1 标签严格垂直对齐同一中心 X
           const singleCenterX = singleX + singleBw / 2;
           drawText(ctx, 'R1', singleCenterX, h - 2, 'center', pal.sub);
           cv._trendAxisLabels = ['R1'];
@@ -7799,7 +7673,6 @@
         const costLbl = tr('fsp.col.cost');
         const durLbl = tr('fsp.col.dur');
 
-        // 统计正费用与正耗时有序序列用于抗离群双段比例映射与左侧基准刻度
         const posCosts = asc
           .map((r) => (r.isPriced && Number.isFinite(r.costUSD) && r.costUSD > 0 ? r.costUSD : 0))
           .filter((v) => v > 0)
@@ -7878,7 +7751,6 @@
           const isHov = k === hk;
           const hasSingleSel = Boolean(!isBrushingHere && !mm.macroOn && st.selReqNum);
 
-          // 选定态 / 悬停态背景胶囊带
           if (isSel && !isBrushingHere) {
             ctx.fillStyle = hexToRgba(pal.out, pal.light ? 0.16 : 0.22);
             fillRoundRect(ctx, x0 + k * stepPx, 1, Math.max(bw + 2, stepPx), h - 2, 3);
@@ -7890,7 +7762,6 @@
           const barBaseAlpha = okk ? (hasSingleSel && !isSel && !isHov ? Math.max(0.46, dimA) : 1) : (isBrushingHere ? 0.24 : dimA);
           ctx.globalAlpha = barBaseAlpha * (isLatest ? (0.84 + 0.16 * st.pulse) : 1);
 
-          // 上半：费用双段自适应比例柱
           const isPricedPos = q.isPriced && Number.isFinite(q.costUSD) && q.costUSD > 0;
           const costRatio = isPricedPos ? computeRobustPulseRatio(q.costUSD, posCosts) : 0;
           const rawCh = isPricedPos ? Math.max(3, costRatio * upMaxH) : 2;
@@ -7901,13 +7772,11 @@
           if (bw >= 3 && ch >= 4) fillRoundRect(ctx, xx, costTopY, bw, ch, 1.2);
           else ctx.fillRect(xx, costTopY, bw, ch);
 
-          // 离群费用峰值顶帽（cap mark）
           if (isPricedPos && hasCostOutlier && q.costUSD > p90C * 1.75 && ch >= 4) {
             ctx.fillStyle = pal.light ? '#0f172a' : 'rgba(255,255,255,0.92)';
             ctx.fillRect(xx, Math.max(1, costTopY - 0.5), bw, 1.5);
           }
 
-          // 下半：耗时双段自适应比例柱
           const totDur = Number.isFinite(q.totalDurationSec) && q.totalDurationSec > 0 ? q.totalDurationSec : 0;
           const durRatio = totDur > 0 ? computeRobustPulseRatio(totDur, posDurs) : 0;
           const rawDh = totDur > 0 ? Math.max(3, durRatio * dnMaxH) : 1.5;
@@ -7923,7 +7792,6 @@
           ctx.fillStyle = pal.a;
           if (tlh > 0.2) ctx.fillRect(xx, mid + 2 + th + oh, bw, tlh);
 
-          // 离群耗时峰值顶帽（cap mark）
           if (totDur > 0 && hasDurOutlier && totDur > p90D * 1.75 && dh >= 4) {
             ctx.fillStyle = pal.light ? '#0f172a' : 'rgba(255,255,255,0.92)';
             ctx.fillRect(xx, Math.min(h - 2, mid + 2 + dh - 1), bw, 1.5);
@@ -7931,7 +7799,6 @@
 
           ctx.globalAlpha = 1;
 
-          // 选中态 / 悬停态 / 框选预高亮边框
           const boxTop = Math.max(1, costTopY - 1);
           const boxBot = Math.min(h - 1, mid + 2 + dh + 1);
           if (isSel && !isBrushingHere) {
@@ -7954,7 +7821,6 @@
         cv._pulseGeom = { h, mid, upMaxH, dnMaxH, bars: barGeoms, singleSummary: null };
         if (isSinglePulse && asc[0]) {
           const sq = asc[0];
-          // 单请求绘制清晰水平虚线导轨 + 紧凑数值摘要，杜绝孤零零悬浮光点
           ctx.save();
           ctx.strokeStyle = hexToRgba(lastCostCol, 0.36);
           ctx.setLineDash([3, 3]);
@@ -8061,7 +7927,6 @@
           if (!latestBar || endRel >= latestBar.endRel) latestBar = bar;
         }
 
-        // Pass 1：绘制步骤条块及选中/框选高亮
         for (const b of visBars) {
           ctx.globalAlpha = (b.laneIdx > 3 ? 0.82 : 1) * (b.okk ? 1 : (isBrushingHere ? 0.25 : dimA));
           ctx.fillStyle = b.col;
@@ -8090,7 +7955,6 @@
           drawHighlightBox(ctx, hitBar.x1 - 0.5, hitBar.barY - 0.5, hitBar.barW + 1, barH + 1, pal, { mode: 'hover', radius: 2 });
         }
 
-        // Pass 2：按同泳道未被遮挡可见净宽绘制条内文字并做省略裁切
         ctx.font = '9px "Cascadia Mono", Consolas, monospace';
         for (const b of visBars) {
           const laneList = barsByLane[b.laneIdx];
@@ -8350,7 +8214,6 @@
               ctx.lineTo(Math.round(near.cx) + 0.5, usableH);
               ctx.stroke();
               ctx.setLineDash([]);
-              // 三通道高亮采样圆点
               const drawSampleRing = (sx, sy, col) => {
                 if (sy == null) return;
                 ctx.save();
@@ -8741,7 +8604,6 @@
           ctx.lineWidth = 1.4;
           ctx.stroke();
 
-          // 框选中实时点亮框内采样点 & 已选采样点常驻圆环
           for (const pt of spPts) {
             const inBr = isBrushingHere && pt.x >= Math.max(mid + 8, brA) && pt.x <= brB;
             const isSelPt = Boolean(!isBrushingHere && st.selReqNum && pt.r.n === st.selReqNum);
@@ -8968,7 +8830,6 @@
         }
         const keyHaloBreath = 0.5 + 0.5 * Math.sin(t * 1.9);
 
-        // 先测悬停最近事件
         let near = null;
         let nd = 11;
         if (H && !sm && !isBrushingHere) {
@@ -9135,7 +8996,6 @@
               if (!isBrushingHere && H && H.x >= rx && H.x <= rx + rw && H.y >= ry && H.y <= ry + rh) hitCell = cellRec;
             }
           } else if (fView === 'tree') {
-            // 目录树分组卡片格
             const dirMap = new Map();
             files.slice(0, 20).forEach((f, fi) => {
               const norm = String(f.path || f.basename || '').replace(/\\/g, '/');
@@ -9176,7 +9036,6 @@
               }
             }
           } else {
-            // 热点榜 bars（支持 write / read / added / removed 单维纯色柱切换 + 220ms 平滑插值）
             const soloDim = st.dimFocus['file-radar'] || '';
             const dimVal = (f) => {
               if (soloDim === 'write') return f.writeCount || 0;
@@ -9510,7 +9369,6 @@
         if (!sm && cView !== 'bars') {
           let hitCmd = null;
           if (cView === 'gantt') {
-            // 表现形式 2：甘特轴（左审查琥珀金 + 右执行钴蓝/翡翠绿）
             const rows = Math.max(3, Math.min(visCmds.length, Math.floor(h / 14)));
             const list = visCmds.slice(0, rows).reverse();
             const lwG = Math.min(118, Math.max(54, Math.floor(w * 0.24)));
@@ -9540,7 +9398,6 @@
               }
             });
           } else if (cView === 'stream') {
-            // 表现形式 3：终端流（紧凑终端提示符流水 + 右侧耗时微条）
             const rows = Math.max(3, Math.min(visCmds.length, Math.floor(h / 14)));
             const list = visCmds.slice(0, rows);
             const rh = h / Math.max(1, list.length);
@@ -9564,7 +9421,6 @@
               }
             });
           } else if (cView === 'butterfly') {
-            // 表现形式 4：双翼条（按程序聚合：左翼频次，右翼总耗时）
             const pMap = new Map();
             for (const c of cmds) {
               const k = c.program || 'cmd';
@@ -9601,7 +9457,6 @@
               }
             });
           } else {
-            // 表现形式 5：分类格（4 大工程分类 Treemap）
             const catOrder = [
               { id: 'test', label: tr('fsp.cmdCat.test'), col: p1.ok },
               { id: 'build', label: tr('fsp.cmdCat.build'), col: p1.exec },
@@ -9644,7 +9499,6 @@
           return;
         }
 
-        // 默认表现形式 1：脉冲柱（钴蓝翡翠配色 + 审查/执行双段或 6 指标单维纯色自适应纵轴 + 220ms 插值）
         const barCmds = cmds.slice(0, n);
         const top = sm ? 0 : 9;
         const ah = Math.max(8, h - top);
@@ -9890,7 +9744,6 @@
         const plotH = Math.max(8, h - 14);
         const yBudget = 2 + plotH * (1 - clampNum(16.7 / maxV, 0, 1));
 
-        // 水平参考网格线与 16.7ms 帧预算红虚线
         ctx.fillStyle = pal.grid;
         ctx.fillRect(x0, 2, pw, 1);
         ctx.fillRect(x0, 2 + plotH, pw, 1);
@@ -9915,7 +9768,6 @@
         }
         ctx.restore();
 
-        // 标出超 16.7ms 帧预算尖峰采样圆环 + 活跃 trange 常驻中性微透墨色选区框
         const bd = getMatchState().bounds;
         const activeTr = getScopeVal('trange');
         let selT1 = bd && bd.tMin != null ? bd.tMin : null;
@@ -10086,7 +9938,6 @@
       }
     };
 
-    // 01 卡 12 宫格 4 阶段临界转折色判定（1 钴蓝 #338CED -> 2 青碧 #00A888 -> 3 暖琥珀 #E0A028 -> 4 珊瑚红 #E5534B）
     const resolveKpiStage4 = (ki, v, lo, hi) => {
       const span = Math.max(1e-4, hi - lo);
       const u = clampNum((v - lo) / span, 0, 1);
@@ -10100,7 +9951,6 @@
       return u < 0.30 ? 0 : (u < 0.58 ? 1 : (u < 0.82 ? 2 : 3));
     };
 
-    // Catmull-Rom 样条平滑细分（每段细分 4 个子采样点，让 KPI 正面迷你折线丝滑灵动不生硬）
     const subdivideKpiSpline = (rawPts, yMin, yMax) => {
       if (rawPts.length <= 2) return rawPts;
       const out = [];
@@ -10185,7 +10035,6 @@
         ]);
         const kpPts = rawKpPts;
 
-        // 按 4 阶段临界转折切分连续分段（在交界中点平滑衔接，零断缝）
         const runs = [];
         let curRun = { sg: smoothPts[0][2], pts: [[smoothPts[0][0], smoothPts[0][1]]] };
         for (let i = 1; i < smoothPts.length; i++) {
@@ -10375,7 +10224,6 @@
       const checkProtoSizes = Boolean(forceAll || st.protoSizeCheckNeeded);
       st.protoSizeCheckNeeded = false;
 
-      // 若全部画布均由 ProtoCard 接管且当前无需尺寸巡检，0 次 getBoundingClientRect 直接返回
       let hasHostDrawCanvas = false;
       for (let i = 0; i < canvases.length; i++) {
         const cv = canvases[i];
@@ -10390,7 +10238,6 @@
         return;
       }
 
-      // 滚动视口可见性裁剪：仅重绘处于滚动视口（含 ±48px 预热缓冲）内的 Canvas
       const panelEl = getPanelEl();
       const panelRect = (hasHostDrawCanvas && panelEl?.getBoundingClientRect) ? panelEl.getBoundingClientRect() : null;
       const winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 0;
@@ -10438,7 +10285,6 @@
         const rw = Math.round(rect.width || cv.clientWidth || 0);
         const rh = Math.round(rect.height || cv.clientHeight || 0);
         if (rw <= 0 || rh <= 0) continue;
-        // 兼容向下滚动后滚出视口上方的负 rect.bottom，同时避免 jsdom 全 0 mock 误裁
         const hasRectBounds = (rect.height > 0) || (rect.top !== 0) || (rect.bottom !== 0);
         if (canCull && hasRectBounds && (rect.bottom < visTop - 48 || rect.top > visBottom + 48)) {
           culledCount += 1;
@@ -10483,7 +10329,6 @@
       st.lastCanvasDrawDurationMs = Number(Math.max(0.05, tDrawEnd - tDrawStart).toFixed(2));
       st.lastViewportCanvasCount = measured.length;
       st.lastCulledCanvasCount = culledCount;
-      // 刚完成全视口重绘，清掉已被本帧涵盖的待合并单卡悬停绘制避免同周期背靠背双画
       if (st.hoverPendingMap.size > 0) {
         for (const item of measured) st.hoverPendingMap.delete(item.cv);
         if (st.hoverPendingMap.size === 0 && st.hoverRafId && typeof cancelAnimationFrame === 'function') {
@@ -10524,7 +10369,6 @@
       }
     }
 
-    // ==================== 顶部控制区、搜索索引、定制配置器与详情抽屉 ====================
     function resolvePanelWidthBand(w) {
       if (w < 460) return 'xs';
       if (w < 560) return 'sm';
@@ -10542,7 +10386,6 @@
       const panelRect = typeof panelEl?.getBoundingClientRect === 'function'
         ? panelEl.getBoundingClientRect()
         : rootRect;
-      // 使用不包含纵向滚动条的内容可用宽度 rootEl.clientWidth 计算定位，防止窄栏压盖滚动条
       const measuredRootW = Number(rootEl.clientWidth || 0) || Number(panelEl?.clientWidth || 0) || Number(rootRect.width || 0) || 420;
       const rootW = Math.max(1, Math.floor(measuredRootW));
       const isNarrow = rootW < 460;
@@ -10639,7 +10482,6 @@
           + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" aria-label="${escHtml(tr('fsp.preset.delTip'))}" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
           + '</button>';
       }
-      // 顶栏预设快捷「+」新增预设交互控件（原地展开紧凑输入框 + ✓/×）
       if (!st.quickAddOpen) {
         html += `<span class="fsp-padd-wrap" data-fsp-quickadd-wrap="1">`
           + `<button type="button" class="fsp-padd-btn" data-fsp-act="quickaddopen" aria-label="${escHtml(tr('fsp.preset.quickAddTitle'))}" title="${escHtml(tr('fsp.preset.quickAddTitle'))}">+</button>`
@@ -10683,7 +10525,6 @@
           try { nextFocusEl.focus?.({ preventScroll: true }); } catch { }
         }
       }
-      // 预设栏内容变化后通知外层合并顶栏重新核对单行/折行留白
       const auxBar = pb.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
       if (auxBar) {
         auxBar._lastAuxFitKey = '';
@@ -10696,7 +10537,6 @@
     function renderGuideBar() {
       const g = qs('#fsp-guide');
       if (!g) return;
-      // 已切换至核心三视图等其他预设时自动收起首次引导横幅（除非用户手动点 ? 展开），避免文案自相矛盾并释放卡片空间
       const shouldHide = Boolean(st.guideHidden || (!st.guideOpen && st.presetId !== 'panorama'));
       toggleCls(g, 'fsp-hide', shouldHide);
       const guideBase = tr('fsp.guide.text');
@@ -11151,7 +10991,6 @@
       const rs = getMatchedReqs();
       const sts = getMatchedSteps();
 
-      // 1. req
       if (node.k === 'req') {
         const r = reqByNum(node.v);
         if (!r) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyRequests'))}</p>`;
@@ -11217,7 +11056,6 @@
         return html;
       }
 
-      // 2. step
       if (node.k === 'step') {
         const s = stepById(node.v);
         if (!s) return `<p class="fsp-mu">${escHtml(tr('fsp.emptySteps'))}</p>`;
@@ -11253,7 +11091,6 @@
         return html;
       }
 
-      // 3. prompt
       if (node.k === 'prompt') {
         const p = promptById(node.v);
         if (!p) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyData'))}</p>`;
@@ -11265,10 +11102,8 @@
           + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`;
       }
 
-      // 4. file
       if (node.k === 'file') {
-        // Older filters may supply only a basename. Let the user resolve
-        // collisions instead of opening the first matching file.
+
         const matches = node.filePath ? ld.files.filter(f => f.path === node.filePath)
           : ld.files.filter(f => f.basename === node.v || f.path === node.v);
         if (!node.filePath && matches.length > 1) {
@@ -11282,7 +11117,6 @@
         const hasPath = Boolean(filePathStr && (/[\\/]/.test(filePathStr) || /^[a-zA-Z]:/.test(filePathStr)));
         const pvKey = `file:${filePathStr}`;
         const canPreview = hasPath && getMediaPreview()?.canPreview(filePathStr);
-        // Never load binary previews through the text reader. SVG keeps its source view.
         const canReadSource = readSessionFileFn && (!canPreview || /\.svg$/i.test(filePathStr));
         const isExpanded = !st.previewCollapsedFiles.has(pvKey);
         const hlRange = extractRecentFileLineRange(fl);
@@ -11321,7 +11155,6 @@
         return html;
       }
 
-      // 4.5 inj (受控规则 / 记忆 / Skill / MCP 注入项原地源码预览)
       if (node.k === 'inj') {
         const itemId = String(node.v || '').trim();
         const found = (ld.contextStructure?.injectedItems || []).find((x) => x.itemId === itemId)
@@ -11346,7 +11179,6 @@
         return html;
       }
 
-      // 5. cmd
       if (node.k === 'cmd') {
         const runs = getMatchedCommands().filter((c) => c.command === node.v);
         const durs = runs.map((c) => c.durationSec).filter((v) => Number.isFinite(v) && v >= 0);
@@ -11376,7 +11208,6 @@
         return html;
       }
 
-      // 6. prog
       if (node.k === 'prog') {
         const runs = getMatchedCommands().filter((c) => c.program === node.v);
         const failCnt = runs.filter((c) => c.status === 'failed').length;
@@ -11399,7 +11230,6 @@
         return html;
       }
 
-      // 7. tool
       if (node.k === 'tool') {
         const tSts = sts.filter((s) => s.lane === node.v || s.opName === node.v);
         const totDur = tSts.reduce((a, s) => a + (s.durationSec || 0), 0);
@@ -11417,7 +11247,6 @@
         return html;
       }
 
-      // 8. flag
       if (node.k === 'flag') {
         let html = `<div class="fsp-dt"><b>${escHtml(tr(`fsp.flag.${node.v}`))}</b><span class="fsp-mu">${rs.length} R</span></div>${aggReqsKv(rs)}`;
         if (node.v === 'cache_break' && rs.length) {
@@ -11445,7 +11274,6 @@
         return html;
       }
 
-      // 9. model
       if (node.k === 'model') {
         return `<div class="fsp-dt"><b>${escHtml(node.v)}</b><span class="fsp-mu">${rs.length} R</span></div>`
           + aggReqsKv(rs)
@@ -11453,7 +11281,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.topExpReqs'))}</h4>${reqBars([...rs].sort((a, b) => (b.costUSD || 0) - (a.costUSD || 0)), (r) => r.costUSD || r.totalTokens, pal.g, (v, r) => (r.isPriced ? formatUsd(r.costUSD, 3) : formatTokK(r.totalTokens)))}`;
       }
 
-      // 10. agent
       if (node.k === 'agent') {
         const agIdx = Math.max(0, ld.agents.findIndex((a) => a.name === node.v));
         const disp = node.v === 'main' ? tr('fsp.agentMain') : node.v;
@@ -11465,7 +11292,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.topExpReqs'))}</h4>${reqBars(rs, (r) => r.costUSD || r.totalTokens, agIdx ? pal.p : pal.b, (v, r) => (r.isPriced ? formatUsd(r.costUSD, 3) : formatTokK(r.totalTokens)))}`;
       }
 
-      // 11. ev
       if (node.k === 'ev') {
         const es = getMatchedEvents();
         const tpLbl = tr(`fsp.ev.${node.v}`);
@@ -11496,7 +11322,6 @@
         return html;
       }
 
-      // 12. tok
       if (node.k === 'tok') {
         const metricMap = {
           fresh: (r) => r.freshInputTokens,
@@ -11525,7 +11350,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.topMetricReqs'))}</h4>${reqBars([...rs].sort((a, b) => mFn(b) - mFn(a)), mFn, col, fmt)}`;
       }
 
-      // 13. phase
       if (node.k === 'phase') {
         const phMap = {
           ttft: (r) => r.ttftSec,
@@ -11549,7 +11373,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.slowestReqs'))}</h4>${reqBars([...rs].sort((a, b) => (mFn(b) || 0) - (mFn(a) || 0)), (r) => mFn(r) || 0, col, (v) => `${v.toFixed(1)}s`)}`;
       }
 
-      // 14. cat
       if (node.k === 'cat') {
         const cs = ld.contextStructure;
         const items = cs.items || [];
@@ -11586,7 +11409,6 @@
         return html;
       }
 
-      // 15. mrange
       if (node.k === 'mrange') {
         const [a, b] = String(node.v || '0-0').split('-').map(Number);
         const cs = ld.contextStructure;
@@ -11609,7 +11431,6 @@
         return html;
       }
 
-      // 16. fset
       if (node.k === 'fset') {
         const names = String(node.v || '').split(',').filter(Boolean);
         const fObjs = names.map((nm) => ld.files.find((f) => f.basename === nm) || { basename: nm, addedLines: 0, removedLines: 0, testStatus: 'read_only' });
@@ -11619,7 +11440,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_fs')}`;
       }
 
-      // 17. range
       if (node.k === 'range') {
         return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`
           + aggReqsKv(rs)
@@ -11629,7 +11449,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(sts)}`;
       }
 
-      // 18. trange（专门增强：IPC 与渲染延迟采样汇总 + 超 16.7ms 尖峰时刻列表 + 区间内关联请求与原子步骤）
       if (node.k === 'trange') {
         const dg = computeIpcTrangeDiagnostics(node.v);
         let ipcHtml = '';
@@ -11678,7 +11497,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(sts)}`;
       }
 
-      // 19. srange
       if (node.k === 'srange') {
         return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${sts.length} S · ${rs.length} R</span></div>`
           + aggReqsKv(rs)
@@ -11686,7 +11504,6 @@
           + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_sr')}`;
       }
 
-      // 20. q 及其他兜底
       return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`
         + aggReqsKv(rs)
         + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_q')}`
@@ -11936,7 +11753,6 @@
         const bdTopStr = `${localTop}px`;
         const bdHStr = `${drH}px`;
         if (isSheet) {
-          // hostW < 720 窄分屏升级为紧凑全幅 Sheet（四周留 10px 精致毛玻璃边距），彻底消灭左边缘竖切底层文字
           const sheetTopStr = `${localTop + 8}px`;
           const sheetHStr = `${Math.max(220, drH - 16)}px`;
           if (dr.style.left !== '10px') dr.style.left = '10px';
@@ -11945,7 +11761,6 @@
           if (dr.style.top !== sheetTopStr) dr.style.top = sheetTopStr;
           if (dr.style.height !== sheetHStr) dr.style.height = sheetHStr;
         } else {
-          // 720 <= hostW < 1080 中屏浮层抽屉 + 6px 毛玻璃遮罩虚化底层
           const drW = Math.min(400, Math.max(300, Math.round(rootW * 0.52)));
           const wStr = `${drW}px`;
           if (dr.style.left) dr.style.left = '';
@@ -12083,10 +11898,6 @@
       }
     }
 
-    /**
-     * 滚动表格整数行高吸附引擎：消除容器底边半行水平腰斩文字（0px 半行削字）。
-     * 采用「批量重置 -> 批量只读测量 -> 批量写入」三段式零抖动吸附。
-     */
     function snapFspTablesToWholeRows(scopeEl = null) {
       const scope = scopeEl || qs('#fsp-root');
       if (!scope || typeof scope.querySelectorAll !== 'function') return 0;
@@ -12147,7 +11958,6 @@
       return snaps.length;
     }
 
-    // ==================== 核心交互动作 ====================
     function notifyChanged() {
       st.fv += 1;
       const reqNode = [...st.chain].reverse().find((c) => c.k === 'req');
@@ -12201,8 +12011,7 @@
       const parts = String(f).split(':');
       const k = parts[0];
       const value = parts.slice(1).join(':');
-      // Request and step filters still use basenames. Keep the exact path
-      // with a drawer selection so two rows named chart.png stay distinct.
+
       const file = k === 'file' && /[\\/]/.test(value) && getLedger().files.find(item => item.path === value);
       const v = file ? file.basename : value;
       const selection = file ? { k, v, filePath: file.path } : { k, v };
@@ -12438,7 +12247,6 @@
       persistLayout(true);
     }
 
-    // ==================== 布局主驱动 ====================
     function layout(forceContent = false, _repass = false, opts = null) {
       const root = qs('#fsp-root');
       const grid = qs('#fsp-grid');
@@ -12447,7 +12255,6 @@
       const isLightResize = Boolean(opts && opts.lightResize);
       const panelEl = getPanelEl();
 
-      // 实时同步抽屉停靠/浮层模式与窄屏钳制宽度，防止从宽屏拖窄时旧 fsp-dock 416px 挤压 12 卡
       if (st.drawerOpen) {
         syncDrawerGeometry(isLightResize ? opts?.knownWidth : null);
       }
@@ -12554,7 +12361,6 @@
       const agentCfg = st.cardsCfg.find((c) => c.id === 'agent-collab');
       const explicitAgentVis = Boolean(st.modified && agentCfg?.vis);
 
-      // 记录换档视线锚点（轻量化拖拽帧跳过同步 getBoundingClientRect，避免读写交错强制回流）
       let anchor = null;
       const prevTierBefore = st.curTier;
       const nextTierPreview = pickPanoramaTier(contentW, st.curTier);
@@ -12715,7 +12521,6 @@
           elCard._fspProtoDataKey = '';
           elCard._fspProtoGeomKey = '';
         }
-        // 轻量化拖拽帧仅在档位切换、卡模式变化或首次渲染时重绘卡内 HTML，平滑跟宽时仅同步原装卡尺寸与画布缓冲
         const isFirstMountDeferredInViewport = Boolean(
           deferOffscreen
           && box.cardMode !== 'fs'
@@ -12802,7 +12607,6 @@
       for (const id of Object.keys(st.cardEls)) {
         if (!used.has(id) && st.cardEls[id].style.display !== 'none') st.cardEls[id].style.display = 'none';
       }
-      // 0 卡全不选优雅空态引导（点击一键恢复或打开卡片配置）
       const existingEmpty = grid.querySelector?.('.fsp-empty-board');
       if (used.size === 0) {
         const gObj = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : rootScope);
@@ -12866,7 +12670,6 @@
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
         }
-        // 将所有纵向滚动表格可视底边精确吸附到整数行边界，彻底杜绝半行水平腰斩（同几何+同数据热复用或首帧减负切入时延后至次帧执行，避免点击帧强制同步回流）
         const snapTablesKey = `${contentW}|${availH}|${st.dataRev}|${st.presetId}|${st.fsId || ''}|${st.drawerOpen ? 1 : 0}`;
         if (forceContent || st.lastSnapTablesKey !== snapTablesKey) {
           st.lastSnapTablesKey = snapTablesKey;
@@ -12903,7 +12706,6 @@
       return res;
     }
 
-    // ==================== 磁吸边缘拉伸、双端拖拽排序与画布拖选 ====================
     function showMagGuides(gx, gy, hudText, cx, cy) {
       const rootEl = qs('#fsp-root');
       const mx = qs('#fsp-magx');
@@ -13004,7 +12806,6 @@
           matchedRows.add(cell.bi);
         }
       }
-      // 纯水平拖线（垂直跨度 < 6px）未直接命中单行活跃格时，兜底收集横向覆盖的文件列
       if (!matchedFiles.length && (y1 - y0) < 6 && Array.isArray(g.fileNames) && g.fileNames.length) {
         const slotW = Math.max(1, g.slotW || g.cw || 1);
         const f1 = clampNum(Math.floor((x0 - g.x0) / slotW), 0, g.fileNames.length - 1);
@@ -13528,7 +13329,6 @@
           e.stopPropagation();
           const [cid, nextView] = String(vswBtn.dataset.fspVsw || '').split(':');
           if (cid && nextView && st.cardViews[cid] !== nextView) {
-            // 点击当帧第一行立即乐观切换卡片内部视图切换按钮状态与滑块指示器
             const segGroup = vswBtn.parentElement;
             if (segGroup && typeof segGroup.querySelectorAll === 'function') {
               for (const sb of Array.from(segGroup.querySelectorAll('[data-fsp-vsw]') || [])) {
@@ -13567,7 +13367,6 @@
           const [cid, dk] = String(dimBtn.dataset.fspDim || '').split(':');
           if (cid && dk) {
             const nextDim = st.dimFocus[cid] === dk ? '' : dk;
-            // 点击当帧第一行立即乐观切换维度胶囊按钮高亮态
             const dimGroup = dimBtn.parentElement;
             if (dimGroup && typeof dimGroup.querySelectorAll === 'function') {
               for (const db of Array.from(dimGroup.querySelectorAll(`[data-fsp-dim^="${cid}:"]`) || [])) {
@@ -13619,7 +13418,6 @@
           e.stopPropagation();
           const tabCid = tabBtn.dataset.fspTab;
           const tabIdx = Number(tabBtn.dataset.fspTi) || 0;
-          // 当帧第一行立即乐观切换卡片内部 Tab 选中态
           const tabGroup = tabBtn.parentElement;
           if (tabGroup && typeof tabGroup.querySelectorAll === 'function') {
             for (const tb of Array.from(tabGroup.querySelectorAll('[data-fsp-tab]') || [])) {
@@ -13637,7 +13435,6 @@
           e.stopPropagation();
           const targetOpenId = openBtn.dataset.fspOpen;
           const nextExpanded = st.openSummaryId !== targetOpenId;
-          // 当帧第一行立即乐观切换折叠/展开按钮状态
           openBtn.setAttribute?.('aria-expanded', nextExpanded ? 'true' : 'false');
           openBtn.classList?.toggle?.('fsp-on', nextExpanded);
           const hadFocus = (getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null)) === openBtn;
@@ -13794,7 +13591,6 @@
         }
       };
 
-      // 点击委托：#fsp-root 与 #fsp-pbar（合并入顶栏后独立于 #fsp-root）共用处理函数
       addL(root, 'click', handleFspClick);
       addL(root, 'keydown', (e) => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -14043,7 +13839,6 @@
         });
       }
 
-      // 配置面板内拖拽排序（手柄即时拖拽或行长按 150ms 拖拽）
       const custPopEl = qs('#fsp-custpop');
       if (custPopEl) {
         addL(custPopEl, 'pointerdown', (e) => {
@@ -14076,7 +13871,6 @@
         });
       }
 
-      // 双击标题切换全屏
       addL(grid, 'dblclick', (e) => {
         const hd = e.target.closest?.('.fsp-h[data-fsp-hid]');
         if (hd && !e.target.closest?.('button') && !e.target.closest?.('.fsp-lk')) {
@@ -14084,7 +13878,6 @@
         }
       });
 
-      // 边缘磁吸拉伸与卡片头/总览条/折叠摘要条长按或拖动排序
       addL(grid, 'pointerdown', (e) => {
         const rz = e.target.closest?.('[data-fsp-rz]');
         if (rz && !e.button && !rz.classList.contains('fsp-off')) {
@@ -14125,7 +13918,6 @@
         }
         const dragEl = e.target.closest?.('[data-fsp-drag]');
         if (dragEl && !e.button && !st.fsId) {
-          // 排除按钮、链接、缩放柄与标签切换（保留折叠摘要条本身作为拖拽源）
           const hitInteractive = e.target.closest?.('button:not(.fsp-sumb), .fsp-lk, [data-fsp-f], [data-fsp-tab], [data-fsp-fs]');
           if (hitInteractive) return;
           const dragId = dragEl.dataset.fspDrag;
@@ -14390,7 +14182,6 @@
         }
       };
 
-      // 画布区间拖选（7px 灵敏防误触阈值，点击与划定范围无冲突分流）
       addL(grid, 'mousedown', (e) => {
         if (e.button || e.target.closest?.('[data-fsp-rz]') || e.target.closest?.('[data-fsp-drag]')) return;
         let cv = e.target.closest?.('canvas[data-fsp-v]');
@@ -14405,7 +14196,6 @@
         const b = cv.getBoundingClientRect();
         const localX = clampNum(e.clientX - b.left, 0, b.width);
         const localY = clampNum(e.clientY - b.top, 0, b.height);
-        // spdist 左侧直方图区仅做点击单选，右侧速度曲线区支持按住横拉框选
         if (cv._brush.kind === 'spdist' && localX < (cv._brush.x0 - 4)) return;
         st.brush = {
           on: true,
@@ -14559,7 +14349,6 @@
         flushPendingUpdateIfIdle();
       };
 
-      // 搜索框交互（含中文 IME 拼字保护，避免选词 Enter 误触发提交或每击键重建搜索索引）
       const qInp = qs('#fsp-q');
       const qClear = qs('#fsp-qclear');
       if (qInp) {
@@ -14782,7 +14571,6 @@
         return candidates.some(isEditableEl);
       };
 
-      // 快捷键：/、Ctrl+K、H 重点强调、Esc 逐层回退
       const onKeyDown = (e) => {
         const panelEl = getPanelEl();
         const paneEl = qs('#pane-ctx-session');
@@ -14804,7 +14592,6 @@
           toggleSpotlight();
           return;
         }
-        // 全屏单卡模式 Alt+ArrowLeft / Alt+ArrowRight 顺滑切换 12 张卡
         if (e.altKey && !e.ctrlKey && !e.metaKey && !inInput && st.fsId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
           const idx = FULL_PANEL_CARD_META.findIndex((m) => m.id === st.fsId);
           if (idx >= 0) {
@@ -14815,7 +14602,6 @@
             return;
           }
         }
-        // 抽屉聚焦 req / step 时，[ / ] 快速切换上一笔/下一笔请求或步进
         if (!e.ctrlKey && !e.metaKey && !e.altKey && !inInput && st.drawerOpen && (e.key === '[' || e.key === ']')) {
           const focus = activeFocusNode();
           const ld = getLedger();
@@ -14941,7 +14727,6 @@
           st.visObserver = null;
         });
       }
-      // 为侧栏拖拽手柄挂载 pointercancel / lostpointercapture / blur 防死锁守卫与异常宽度自动巡检自愈
       const recoverPersistedSidebarWidth = () => {
         try {
           if (typeof localStorage === 'undefined') return;
@@ -15045,7 +14830,6 @@
       const perfNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       const now = (typeof rafTs === 'number' && Number.isFinite(rafTs) && Math.abs(rafTs - perfNow) <= 5000) ? rafTs : perfNow;
       const targetStepMs = 32;
-      // 跨 60Hz/240Hz/500Hz 与无头软件合成恒定 ~30fps 补偿节拍器（避免 Windows 15.6ms 时钟滴答与 rAF 二次叠加掉帧）
       if (st.lastMotionFrameTs > 0 && now >= st.lastMotionFrameTs && (now - st.lastMotionFrameTs) < 24) {
         if (!st.motionTimer) {
           const waitMs = Math.max(4, Math.round(targetStepMs - (now - st.lastMotionFrameTs)));
@@ -15062,7 +14846,6 @@
       }
       const ld = getLedger();
       const isStreamingActive = Boolean(ld.isLiveStreaming || ld.runningCount > 0);
-      // 无论是否流式，面板可见时一律稳定 30fps（~33ms 步长），隐藏/后台/减动效时立即停表 0% CPU
       st.motionMode = isStreamingActive ? 'active' : 'live';
       const isResizingNow = Boolean(st.isLiveResizing || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true');
       const isThemeFlipQuietWindow = Boolean(
@@ -15082,7 +14865,6 @@
         const prevTs = st.lastMotionFrameTs;
         st.lastMotionFrameTs = now;
         if (prevTs > 0 && Number.isFinite(st.animSec)) {
-          // 钳制单步增量 <= 0.2s，防止休眠唤醒或后台切回前台时波形相位瞬间跳变
           st.animSec += clampNum((now - prevTs) / 1000, 0, 0.2);
         } else {
           st.animSec = now / 1000;
@@ -15096,7 +14878,6 @@
         drawAllCanvases(false);
         tickProtoCardsLive(st.pulse, st.animSec);
         updateStopwatchInPlace();
-        // 每满 1.0s 记录一次真实帧绘制微延迟心跳样本，驱动卡片 12 遥测折线持续向左滚动
         if (now - st.lastTelemetrySampleAt >= 1000) {
           st.lastTelemetrySampleAt = now;
           st.liveTelemetrySamples.push({
@@ -15279,7 +15060,6 @@
           const liveRoot = qs('#fsp-root');
           const panelEl = getPanelEl();
           if (!liveRoot || liveRoot.isConnected === false || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
-          // 插件分隔线主动拖拽期间由 scheduleDragLightLayoutSync 单通道喂入宽度，跳过 RO 避免双源 ping-pong
           if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return;
           const liveStage = qs('#fsp-stage') || liveRoot;
           let rectW = 0;
@@ -15306,7 +15086,6 @@
           st.lastObservedIntW = checkW;
           st.lastObservedIntH = checkH;
 
-          // 与 layout() 保持统一 clientWidth 宽度口径，避免 stage padding 导致 contentRect 与 clientWidth 差 16px 误触发
           let measuredW = Math.round(liveStage?.clientWidth || 0);
           if (measuredW <= 0) {
             measuredW = checkW;
@@ -15314,7 +15093,6 @@
           const measuredH = checkH;
           if (measuredW <= 0) return;
           const nowTs = Date.now();
-          // 乒乓振荡阻尼熔断：若 250ms 内出现 A -> B -> A 往复且 |A - B| <= 18px，锁定 Math.min(A, B) 彻底停止抽搐
           if (st.roOscLock) {
             if (nowTs < st.roOscLock.until && Math.abs(measuredW - st.roOscLock.w) <= 18) {
               return;
@@ -15639,7 +15417,6 @@
         st.pendingUpdateInput = input;
         return st.ledger;
       }
-      // 隐藏态/未展开态仅缓存最新数据与脏标记，跳过 ledger 聚合与全部 DOM 构建/布局读取
       if (!(opts && opts.forceRenderWhenHidden === true) && isFspHiddenForDataUpdate()) {
         st.pendingData = { input, opts };
         st.pendingDataDirty = true;
@@ -15718,7 +15495,6 @@
         st.previewCache.clear();
         st.previewCollapsedFiles.clear();
         st.previewFeedback = null;
-        // 切换会话时彻底清空跨会话脏筛选与抽屉状态，杜绝旧会话 R39 等筛选毒化新会话总览卡
         st.chain = [];
         st.winScope = null;
         st.extras = [];
@@ -15751,7 +15527,6 @@
       st.lastStopwatchSec = -1;
       if (dataChanged || sessionChanged || !wasMounted) {
         st.dataRev += 1;
-        // 越界自愈保护：剥离在当前会话 requests/steps 中不存在的失效 req/step 筛选节点，绝不允许把总览卡毒化成 0 请求
         const validReqNums = new Set((nextLedger.requests || []).map((r) => String(r.n)));
         const validStepIds = new Set((nextLedger.steps || []).map((s) => String(s.stepId)));
         const maxReqN = (nextLedger.requests || []).reduce((m, r) => Math.max(m, Number(r.n || 0)), 0);
@@ -15843,7 +15618,6 @@
       const hs = hostEl?.style || null;
       const hg = (k) => (hs && typeof hs.getPropertyValue === 'function' ? hs.getPropertyValue(k).trim() : '');
       const hasInlineHost = Boolean(hostTokens || hg('--ag-host-fg'));
-      // When hostTokens or host inline --ag-* vars are present, derive all tokens in pure JS (0 getComputedStyle recalcs!).
       const cs = (!hasInlineHost && rootEl && typeof getComputedStyle === 'function') ? getComputedStyle(rootEl) : null;
       const g = (k) => (cs ? cs.getPropertyValue(k).trim() : '');
       const explicitSecondary = hostTokens?.secondary || hg('--ag-host-fg-secondary');
@@ -15946,8 +15720,7 @@
         '--bgc': '#6F7C91',
         '--ff': ff
       };
-      // Pack C cards (07/09/10/12) use slightly darker light-mode fallbacks (#555863 / #686C77)
-      // when host secondary/muted CSS variables are unset.
+
       const packCT2 = explicitSecondary || (light ? '#555863' : '#A6A7AE');
       const packCT3 = explicitMuted || (light ? '#686C77' : '#6F7079');
       const packCLine = _fspRgbaFromHex(t1, light ? 0.085 : 0.08, line);
@@ -16031,7 +15804,6 @@
         elCard._fspThemeRev = rev;
         return true;
       }
-      // Fallback for non-proto or summary-mode cards: repaint only canvases, 0 innerHTML rebuilds.
       const canvases = elCard.querySelectorAll ? elCard.querySelectorAll('canvas[data-fsp-v]') : [];
       for (let i = 0; i < canvases.length; i++) {
         try { drawSingleCanvas(canvases[i]); } catch { }
@@ -16077,7 +15849,6 @@
           }
         }
       };
-      // 让出首帧与次帧合成，再在空闲期温和完成离屏已挂载卡片重绘，避免与首屏绘制争抢主线程
       if (typeof requestIdleCallback === 'function') {
         st.themeSliceIdleId = requestIdleCallback(() => { void runSlices(); }, { timeout: 110 });
       } else if (typeof setTimeout === 'function') {
@@ -16097,17 +15868,10 @@
       return true;
     }
 
-    /**
-     * Pure theme/polarity flip fast path:
-     * - 0 innerHTML rebuilds, 0 layout(true), 0 forced synchronous offsetWidth reflows
-     * - Single root CSS snapshot shared across all 12 cards (0 per-card getComputedStyle thrashing)
-     * - Visible-viewport cards redraw immediately; offscreen cards defer via IntersectionObserver + yielded idle slices
-     */
     function classifyVisibleAndOffscreenCards(activeIds) {
       const panelEl = typeof deps.getPanelEl === 'function' ? deps.getPanelEl() : null;
       const visibleIds = [];
       const offscreenIds = [];
-      // 优先使用已缓存的 st.lastBoxes 坐标与 panelEl.scrollTop 纯数学判定（0 次循环 getBoundingClientRect 强制回流）
       const boxes = st.lastBoxes || null;
       const canUseMath = Boolean(boxes && panelEl && activeIds.every((id) => boxes[id] && Number.isFinite(boxes[id].y) && Number.isFinite(boxes[id].h)));
       if (canUseMath) {
@@ -16270,8 +16034,6 @@
         }
       };
 
-      // Phase C & D (rapid burst path): pure class writes with 0 layout/style reads;
-      // defer classification, CSS snapshot, and heavy Canvas redraws to a single trailing rAF.
       if (inRapidBurst) {
         toggleCls(root, 'th-light', light);
         toggleCls(root, 'th-dark', !light);
@@ -16303,12 +16065,8 @@
         return true;
       }
 
-      // Phase A (PURE READ): reuse pre-captured visibleCardIds when provided (0 post-write forced layouts!),
-      // otherwise classify active cards into visible vs offscreen using clean layout geometry.
       const { visibleIds, offscreenIds } = resolveVisibleSplit(detail?.visibleCardIds || null);
 
-      // Phase B (BATCH WRITE): flip polarity classes together; build shared CSS snapshot
-      // without per-card getComputedStyle (and with 0 getComputedStyle when detail.tokens provided).
       toggleCls(root, 'th-light', light);
       toggleCls(root, 'th-dark', !light);
       const sharedCss = buildSharedFspCssSnapshot(root, light, detail?.tokens || null);
@@ -16360,7 +16118,6 @@
         st.needsThemeI18nRefreshOnVisible = true;
         return;
       }
-      // 宿主容器未挂载或当前隐藏不可见时仅标记脏位，待显示时再执行重绘，避免后台空耗
       if (!isFspHostVisibleForThemeRefresh()) {
         st.needsThemeI18nRefreshOnVisible = true;
         st.needsRedrawOnVisible = true;
@@ -16680,24 +16437,12 @@
         capture: () => null,
         restore: () => {}
       };
-  // --- Embedded proto-pack-a.js ---
-// ============================================================================
-// Antigravity Context Viewer · 完整面板原装样机引擎 A 组 (proto-pack-a.js)
-// 导出接口（globalThis.__AGProtoPackA & module.exports）：
-//   - PROTO_A_I18N                      中 / 英 / 繁 三语词条字典
-//   - renderQuickPresetAddController    顶栏快捷「+」新增预设 + 配置弹窗「全选 / 全不选」与 0 卡空态
-//   - enhanceCustPopoverSelectNone      配置弹窗「全选 / 全不选」双按钮独立增强器
-//   - renderZeroCardsEmptyState         0 卡空状态优雅引导提示
-//   - mountCard01                       01 会话总览 1:1 原装引擎 (#fsp-card-overview-kpi)
-//   - mountCard02                       02 请求明细 1:1 原装引擎 (#fsp-card-request-cost)
-//   - mountCard03                       03 上下文趋势 1:1 原装引擎 (#fsp-card-trend-pulse)
-// ============================================================================
+
 (function (rootScope) {
   'use strict';
 
   const FF = '"Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
 
-  // ==================== 1. 中 / 英 / 繁 三语词条字典 ====================
   const PROTO_A_I18N = (function () {
     const _en = {
   "fsp.preset.quickAddTitle": "Save current layout as new preset",
@@ -16865,7 +16610,6 @@
     return Object.freeze({ 'zh-CN': _mkProxy('zh-CN'), 'zh-TW': _mkProxy('zh-TW'), en: _en });
   })();
 
-  /** 创建多语翻译器，优先调用传入的 tx(key, fallback) */
   function createTranslator(txFn, langHint) {
     const rawLang = String(langHint || (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'zh-CN');
     const normLang = /^zh-(tw|hk|mo|hant)/i.test(rawLang) ? 'zh-TW' : (/^en/i.test(rawLang) ? 'en' : 'zh-CN');
@@ -16878,7 +16622,7 @@
         try {
           const r = txFn(key, fb);
           if (r && r !== key) out = String(r);
-        } catch (_) { /* 忽略外部翻译异常并回退内置词条 */ }
+        } catch (_) {  }
       }
       if (vars && typeof vars === 'object') {
         out = out.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
@@ -16887,7 +16631,6 @@
     };
   }
 
-  // ==================== 2. 通用数学、格式化、主题与共享跟随浮卡 ====================
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const escHtml = (s) => String(s == null ? '' : s)
@@ -16994,7 +16737,6 @@
     return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
   };
 
-  /** 检测当前容器所处深浅主题 */
   function detectTheme(el, optTheme) {
     if (optTheme === 'light' || optTheme === 'dark') return optTheme;
     if (!el) return 'dark';
@@ -17011,7 +16753,6 @@
     return 'dark';
   }
 
-  /** 获取或创建共享跟随浮卡（优先挂在同一 ShadowRoot 下以共享 CSS） */
   function ensureTipEl(anchorEl) {
     const docObj = typeof document !== 'undefined' ? document : null;
     const root = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : docObj;
@@ -17073,7 +16814,6 @@
     tip.style.transform = `translate3d(${Math.round(X)}px,${Math.round(Y)}px,0)`;
   }
 
-  /** ProtoPack A 统一 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高休眠 + 零句柄泄漏） */
   function observeCardResizeA(targetEl, onResize) {
     if (typeof ResizeObserver === 'undefined' || !targetEl) return null;
     const initClientW = Math.round(targetEl.clientWidth || 0);
@@ -17156,7 +16896,6 @@
     tip.hidden = true;
   }
 
-  /** 将真实客户端 breakdown / contextStructure 映射到统一 8 类（单位均为原始 token 数） */
   function mapBreakdownTokens(rawBreakdown, contextUsedTokens) {
     const out = { msg: 0, user: 0, asst: 0, sum: 0, skill: 0, mem: 0, unacc: 0, stool: 0, inj: 0, sys: 0, mcp: 0 };
     if (!rawBreakdown) {
@@ -17165,7 +16904,6 @@
       out.asst = out.msg - out.user;
       return out;
     }
-    // 支持数组形式（如 ledger.contextStructure.items）
     if (Array.isArray(rawBreakdown)) {
       for (const it of rawBreakdown) {
         const k = String(it.key || it.id || '').toLowerCase();
@@ -17189,7 +16927,6 @@
       }
       return out;
     }
-    // 支持对象形式（兼容单位为 K 或 原始 token：通过与 contextUsedTokens 量级判断）
     const b = rawBreakdown;
     const rawVals = Object.values(b).filter((v) => typeof v === 'number' && Number.isFinite(v));
     const rawSum = sum(rawVals);
@@ -17218,10 +16955,6 @@
     return out;
   }
 
-  /**
-   * 将客户端传入的 liveData（支持 calls/turns/breakdown/contextUsed/contextBudget/sessionStats
-   * 以及 full-session-panel 的 ledger 格式）统一归一化，供 01/02/03 三卡共享读取。
-   */
   function normalizeLiveData(liveData, t) {
     const ld = liveData && typeof liveData === 'object' ? liveData : {};
     const normCacheBag = ld.__fspNormCache && typeof ld.__fspNormCache === 'object' ? ld.__fspNormCache : null;
@@ -17234,7 +16967,6 @@
       : (Array.isArray(ld.asc) && ld.asc.length ? ld.asc : (Array.isArray(ld.requests) ? [...ld.requests].sort((a, b) => (a.n || 0) - (b.n || 0)) : []));
     const rawTurns = Array.isArray(ld.turns) ? ld.turns : (Array.isArray(ld.prompts) ? ld.prompts : []);
 
-    // 归一化逐请求数组（按序号升序）
     let cumTok = 0;
     let cumEv = 0;
     const calls = rawCalls.map((r, idx) => {
@@ -17292,14 +17024,12 @@
       };
     });
 
-    // 标记压缩后的 cmp 延续状态
     let cmpSeen = 0;
     for (const c of calls) {
       if (c.comp) cmpSeen = 1;
       c.cmp = cmpSeen;
     }
 
-    // 归一化提示词轮次
     let turns = [];
     if (rawTurns.length) {
       turns = rawTurns.map((p, pi) => {
@@ -17326,7 +17056,6 @@
     const compTok = mapBreakdownTokens(breakdownRaw, contextUsed);
     const resTok = compTok.skill + compTok.mem + compTok.unacc + compTok.stool + compTok.inj + compTok.sys + compTok.mcp;
 
-    // 给每条请求补全 8 类构成 cat（如果原始请求里没带）
     for (let i = 0; i < calls.length; i++) {
       const c = calls[i];
       if (!c.cat) {
@@ -17347,7 +17076,6 @@
       }
     }
 
-    // 关键里程碑事件
     let events = [];
     if (Array.isArray(ld.events) && ld.events.length) {
       events = ld.events.map((e) => ({
@@ -17399,11 +17127,6 @@
     return outNorm;
   }
 
-  // ==================== 3. 顶栏快捷「+」新增预设 + 配置弹窗「全选 / 全不选」与 0 卡空态 ====================
-
-  /**
-   * 渲染 0 卡空状态优雅引导提示（当用户在配置弹窗点击「全不选」或清空全部卡片时显示）
-   */
   function renderZeroCardsEmptyState(gridEl, opts = {}) {
     if (!gridEl) return null;
     const t = createTranslator(opts.tx, opts.lang);
@@ -17433,10 +17156,6 @@
     return box;
   }
 
-  /**
-   * 增强配置弹窗 (#fsp-custpop / #fsp-cpop)：
-   * 保证「全选 12 卡」旁存在「全不选」按钮，点「全不选」时取消全部卡片勾选并渲染 0 卡优雅引导。
-   */
   function enhanceCustPopoverSelectNone(custPopEl, opts = {}) {
     if (!custPopEl) return null;
     const t = createTranslator(opts.tx, opts.lang);
@@ -17531,12 +17250,6 @@
     };
   }
 
-  /**
-   * 预设栏快捷「+」新增预设交互控制器：
-   * - 点击「+」原地丝滑展开紧凑输入框 + 保存(✓) / 取消(×)微按钮
-   * - 回车或点保存直接将当前布局保存为新自定义预设胶囊（自定义预设带 × 可删）
-   * - 同时支持关联配置弹窗的「全选 / 全不选」双按钮与 0 卡空态优雅引导
-   */
   function renderQuickPresetAddController(pbarOrOpts, maybeOpts) {
     const isDirectEl = pbarOrOpts && typeof pbarOrOpts === 'object' && typeof pbarOrOpts.querySelector === 'function';
     const opts = isDirectEl ? (maybeOpts || {}) : (pbarOrOpts || {});
@@ -17576,7 +17289,6 @@
     }
 
     function mountControls() {
-      // 如果传入了完整 presets 数组，则托管渲染整个预设胶囊区（含内建与可删自定义胶囊 + 快捷 +）
       if (state.presets) {
         const canDelAny = state.presets.length > 1;
         const buttonsHtml = state.presets.map((p) => {
@@ -17590,7 +17302,6 @@
           `</button>`;
         }).join('');
 
-        // 保留顶栏右侧自定义按钮（如果宿主已挂载 .fsp-psp 之后的内容）
         let slot = pbarEl.querySelector('[data-fsp-preset-slot="1"]');
         if (!slot) {
           pbarEl.innerHTML = `<span data-fsp-preset-slot="1" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;"></span>` +
@@ -17600,7 +17311,6 @@
         slot.innerHTML = buttonsHtml;
         slot.appendChild(renderQuickAddFragment());
       } else {
-        // 增强模式：在宿主已渲染的 #fsp-pbar 最后一个 .fsp-pbtn 之后原地注入「+」按钮
         const old = pbarEl.querySelector('[data-fsp-quickadd-wrap="1"]');
         if (old) old.remove();
         const frag = renderQuickAddFragment();
@@ -17619,7 +17329,7 @@
           try {
             inp.focus({ preventScroll: true });
             inp.setSelectionRange(inp.value.length, inp.value.length);
-          } catch (_) { /* 忽略非聚焦态 */ }
+          } catch (_) {  }
         }
       }
     }
@@ -17636,7 +17346,7 @@
       mountControls();
       if (restoreFocus) {
         const plusBtn = pbarEl.querySelector('[data-fsp-act="quickaddopen"]');
-        if (plusBtn) try { plusBtn.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+        if (plusBtn) try { plusBtn.focus({ preventScroll: true }); } catch (_) {  }
       }
     }
 
@@ -17653,7 +17363,6 @@
         state.activePresetId = newId;
         state.visibleCount = count;
       } else {
-        // 增强模式若外部未重绘，也在最后一个预设胶囊后直接插入自定义胶囊
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'fsp-pbtn fsp-on';
@@ -17753,7 +17462,6 @@
     pbarEl.addEventListener('input', onInput);
     mountControls();
 
-    // 若同时指定了配置弹窗（或同容器下存在 #fsp-custpop / #fsp-cpop），自动绑定「全选 / 全不选」
     const rootNode = pbarEl.getRootNode ? pbarEl.getRootNode() : document;
     const custPopEl = opts.custPopEl
       || (rootNode && rootNode.querySelector ? (rootNode.querySelector('#fsp-custpop') || rootNode.querySelector('#fsp-cpop')) : null);
@@ -17786,7 +17494,6 @@
     };
   }
 
-  // ==================== 4. 01 会话总览 1:1 原装引擎 (mountCard01) ====================
   const IC01 = {
     fs: '<svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>',
     ex: '<svg viewBox="0 0 16 16"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg>',
@@ -17858,7 +17565,6 @@
       folded: false
     };
 
-    // 保留宿主可能已经挂载的 .fsp-rz 拉伸手柄，单独创建内部 .card 骨架
     let cardEl = container.querySelector(':scope > .card.fsp-proto-card-01');
     if (!cardEl) {
       const rzEls = Array.from(container.querySelectorAll(':scope > .fsp-rz'));
@@ -18596,7 +18302,6 @@
           x.strokeRect(X + 0.5, Y + 0.5, wC - 1, hC - 1);
         }
       }
-      // 97% 自动压缩阈值格
       {
         const r = Math.floor(thrI / cf.cols);
         const q = thrI % cf.cols;
@@ -18874,7 +18579,7 @@
       const idx = gridIdx(gb, e);
       if (idx < 0) return;
       e.preventDefault();
-      try { gb.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { gb.setPointerCapture(e.pointerId); } catch (_) {  }
       st.brush = { a: idx, b: idx, el: gb, pid: e.pointerId };
     };
 
@@ -18893,7 +18598,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       if (e.type === 'pointercancel' || !st.grid) { st.gh = null; hideSharedTip(tip); render(); return; }
       const u = st.grid.unit;
@@ -19120,7 +18825,6 @@
     };
   }
 
-  // ==================== 5. 02 请求明细 1:1 原装引擎 (mountCard02) ====================
   const IC02 = {
     fold: '<svg viewBox="0 0 16 16"><path d="M5.5 2.5 8 5l2.5-2.5M5.5 13.5 8 11l2.5 2.5M3 8h10"/></svg>',
     unfold: '<svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
@@ -19174,8 +18878,7 @@
     };
     const fullPass = runPass(maxX);
     if (fullPass.omitted <= 0 || (!summaryText && !compactSummaryText)) return fullPass.placed;
-    // Reserve right-hand summary badge slot so dense sessions always show total count without overlap.
-    // On ultra-narrow viewports or verbose locales, fall back to compactSummaryText (e.g. "×36").
+
     let chosenSummary = summaryText || compactSummaryText;
     let badgeW = Math.ceil(measureWidth(chosenSummary));
     if (maxX - badgeW < minX && compactSummaryText && compactSummaryText !== chosenSummary) {
@@ -19908,7 +19611,6 @@
       }
     }
 
-    /** 表体高度自适应填满：1:1 对齐定稿原件流式滚区，消除底部截断留白带 */
     function snapWholeRows() {
       const tb = cardEl.querySelector('.tb');
       if (!tb) return;
@@ -20028,7 +19730,7 @@
       const cv = e.target.closest && e.target.closest('canvas[data-rp]');
       if (!cv || !st.pg || !st.pg.bars.length) return;
       e.preventDefault();
-      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {  }
       const xx = pulseX(st.pg, cv.getBoundingClientRect(), e.clientX);
       st.brush = { pid: e.pointerId, el: cv, xa: xx, xb: xx, moved: false, cx: e.clientX };
     };
@@ -20052,7 +19754,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       hideSharedTip(tip);
       st.hov = -1;
@@ -20203,7 +19905,6 @@
     };
   }
 
-  // ==================== 6. 03 上下文趋势 1:1 原装引擎 (mountCard03) ====================
   function tierOf03(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -20331,11 +20032,6 @@
       return { ok: avg > 0, avg, cur, rem: avg > 0 ? Math.max(0, Math.ceil((THR() - cur) / avg)) : null };
     }
 
-    /**
-     * 主趋势轨纵轴自适应引擎：
-     * - 单维纯色柱模式 (singleDim=true)：强制自适应重拉纵轴，最高单维柱稳稳撑满主轨 91%~92% 高度！
-     * - 全量堆叠模式：峰值 < 85% 压缩阈值时自适应撑满 ~92%；≥85% 或选全量轴时切换 0 – LIMIT。
-     */
     function yAxisOf(vals, singleDim) {
       const n = vals.length;
       const lim = LIMIT();
@@ -21217,10 +20913,10 @@
       const cv = e.target.closest && e.target.closest('canvas[data-tr]');
       if (!cv || !st.pg || !st.pg.bars.length) return;
       e.preventDefault();
-      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 忽略 */ }
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {  }
       st.ptrFocus = true;
       cv.classList.add('pf');
-      try { cv.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+      try { cv.focus({ preventScroll: true }); } catch (_) {  }
       const xx = canvasX(st.pg, cv.getBoundingClientRect(), e.clientX);
       st.brush = { pid: e.pointerId, el: cv, xa: xx, xb: xx, moved: false, cx: e.clientX };
     };
@@ -21244,7 +20940,7 @@
     const onWinPointerUp = (e) => {
       const B = st.brush;
       if (!B || e.pointerId !== B.pid) return;
-      try { B.el.releasePointerCapture(B.pid); } catch (_) { /* 忽略 */ }
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {  }
       st.brush = null;
       hideSharedTip(tip);
       st.hov = -1;
@@ -21426,7 +21122,6 @@
     };
   }
 
-  // ==================== 7. 模块导出 (globalThis.__AGProtoPackA + CommonJS) ====================
   const ProtoPackA = Object.freeze({
     version: '1.0.0',
     PROTO_A_I18N,
@@ -21445,11 +21140,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = ProtoPackA;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
 
-  // --- Embedded proto-pack-b.js ---
-/* =====================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 交互引擎 (Pack B: 04 / 05 / 06 / 08)
-   挂载至 globalThis.__AGProtoPackB 并支持 CommonJS module.exports
-   ===================================================================== */
 (function (root) {
   'use strict';
 
@@ -21463,7 +21153,6 @@
     catch (_) { return false; }
   };
 
-  /** 三次贝塞尔缓动求值，与 CSS cubic-bezier(0.23, 1, 0.32, 1) 同解 */
   function bezier(p1x, p1y, p2x, p2y) {
     const cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
     const cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
@@ -21500,7 +21189,6 @@
     return Math.ceil(v / q - 1e-9) * q;
   }
 
-  /* ---------- 中英繁三语完整字典 (PROTO_B_I18N) ---------- */
   const PROTO_B_I18N = (function () {
     const _en = {
   "b.common.clear": "Clear",
@@ -21762,14 +21450,13 @@
     }
     return currentLang;
   }
-  /** 统一多语翻译：优先宿主覆盖，回退 PROTO_B_I18N 三语词典与 fallback */
   function tx(key, fallback, vars, opts) {
     let raw = null;
     if (opts && typeof opts.tx === 'function') {
       try {
         const hostVal = opts.tx(key, fallback, vars);
         if (typeof hostVal === 'string' && hostVal && hostVal !== key) raw = hostVal;
-      } catch (_) { /* 忽略宿主翻译异常 */ }
+      } catch (_) {  }
     }
     if (raw == null) {
       const lang = getLang(opts);
@@ -21780,7 +21467,6 @@
     return String(raw).replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
   }
 
-  /** 自动识别深浅主题，支持显式选项、节点类名与属性 */
   function detectTheme(el, opts) {
     if (opts && (opts.theme === 'light' || opts.theme === 'dark')) return opts.theme;
     if (el && typeof el.closest === 'function') {
@@ -21808,7 +21494,6 @@
     return { w: Math.max(260, w), h: Math.max(40, h) };
   }
 
-  /** 表格滚动区底部渐隐守卫：仅当确实存在超出底部的隐藏行时柔化底部边缘，避免末行完整可见时被误淡化 */
   function updateScrollFade(sc) {
     if (!sc) return;
     const rem = sc.scrollHeight - (sc.scrollTop + sc.clientHeight);
@@ -21832,7 +21517,6 @@
     });
   }
 
-  /** 安全重写卡片内部 DOM：内容未变短路跳过，重写前后自动保存恢复所有卡内可滚动容器，保留 .fsp-rz 拉伸手柄 */
   function setCardHtmlKeepRz(el, html, cardId) {
     if (!el) return false;
     if (el._fspLastHtml === html && el.children && el.children.length > 0) {
@@ -21863,7 +21547,6 @@
     return true;
   }
 
-  /** 计算真实 ledger 相对时间跨度（秒），与宿主 trange 刷选口径对齐 */
   function resolveLedgerSpanSec(data) {
     const asc = Array.isArray(data && data.asc) && data.asc.length
       ? data.asc
@@ -21877,7 +21560,6 @@
     return span >= 10 ? Math.min(3600, Math.max(30, span)) : 90;
   }
 
-  /** 按卡片 ID 创建独占受控浮动 Tooltip（优先挂载于同一 ShadowRoot 以共享 CSS，destroy 时安全销毁） */
   function createTipEl(cls, anchorEl, opts) {
     if (typeof document === 'undefined') return null;
     const rootNode = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : null;
@@ -21896,7 +21578,6 @@
     return el;
   }
 
-  /** 统一提取实际 ledger 与 options（兼容直传 ledger 或 { ledger, theme, ... } 包装对象） */
   function unpackInput(liveData, options) {
     const opts = Object.assign({}, options || {});
     if (liveData && typeof liveData === 'object' && liveData.ledger && typeof liveData.ledger === 'object') {
@@ -21909,7 +21590,6 @@
     return { data: liveData || {}, raw: liveData || {}, opts };
   }
 
-  /** 绑定轻量 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高跳过 + 零句柄泄漏） */
   function attachResizeObserver(el, onResize, initW, initH) {
     if (typeof ResizeObserver === 'undefined' || !el) return null;
     const initClientW = Math.round(el.clientWidth || initW || 0);
@@ -21964,9 +21644,6 @@
     };
   }
 
-  /* =====================================================================
-     CARD 04 / 12 · 执行轨迹 (mountCard04)
-     ===================================================================== */
   function tierOf04(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -22021,7 +21698,6 @@
     chev: '<svg viewBox="0 0 10 10"><path d="M3.5 2 6.5 5 3.5 8"/></svg>'
   };
 
-  /** 将真实客户端 ledger 或原件样机数据适配为 04 卡标准毫秒段结构 */
   function adaptCard04Data(data) {
     const _nc = data && typeof data === 'object' ? data.__fspNormCache : null;
     if (_nc && _nc.c04) return _nc.c04;
@@ -22078,7 +21754,6 @@
     }
 
     let t = 0;
-    // L1 暗装注入（来自真实 contextStructure.injectedItems）
     const byCat = { rule: [], skill: [], hook: [], mem: [] };
     injItems.forEach((it) => {
       const cat = String(it.category || it.kind || '').toLowerCase();
@@ -22100,7 +21775,6 @@
     addInjGroup('mem', byCat.mem, __AG_TR__(null,"记忆文件","记忆文件","Memory Files"));
     if (t > 0) t += 30;
 
-    // 按 reqNum 分组工具步骤
     const stepsByReq = new Map();
     const unlinkedSteps = [];
     rawSteps.forEach((st) => {
@@ -22121,7 +21795,6 @@
     }
     let hasWarn = false;
 
-    // 优先使用最近一轮的请求序列（单轮超过 18 次时保留全部请求以完整呈现）
     const targetReqs = asc.length > 24 ? asc.slice(-24) : asc;
     targetReqs.forEach((r, idx) => {
       const g = idx + 1;
@@ -22252,7 +21925,6 @@
     return out04;
   }
 
-  /* Card 04 格式化与工具函数 */
   function c04Tk(v) {
     const n = Number(v);
     if (!Number.isFinite(n)) return '0';
@@ -22305,7 +21977,6 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  /** 挂载 04 / 12 执行轨迹卡片 */
   function mountCard04(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -22640,7 +22311,6 @@
         `<span class="sp-f"></span><button class="ib" data-a="unfold" aria-label="${esc(tFn('b.common.unfold', "Expand"))}" title="${esc(tFn('b.common.unfold', "Expand"))}">${C04_IC.unfold}</button>`;
     }
 
-    /* ---------- Card 04 四泳道毫秒级甘特 Canvas 引擎 ---------- */
     const SNAP_MS = 160, FADE_MS = 150, EMPTY_FADE_MS = 140, ALPHA_TAU = 42, ZOOM_MS = 200;
 
     function laneDims(W, H) {
@@ -23414,10 +23084,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 05 / 12 · Token 与费用 (mountCard05)
-     严格 0 紫色 · 220ms 单维/模型切换平滑插值 · 自适应纵轴撑满 90%
-     ===================================================================== */
   function tierOf05(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -23437,7 +23103,6 @@
   ];
   const C05_DIM = Object.fromEntries(C05_DIMS.map((d) => [d.k, d]));
   const C05_STACK = ['cache', 'fresh', 'cache_write', 'out', 'thinking'];
-  /** 模型路由独立非紫配色板（深色/浅色双套） */
   const C05_MODEL_PAL = {
     dark:  ['#5F8DE8', '#3E9E8F', '#C9973F', '#46AD72', '#D4726A', '#38A3C7'],
     light: ['#2E74D6', '#21917E', '#B45309', '#2F945A', '#C25D55', '#2389AD']
@@ -23460,7 +23125,6 @@
     return s.replace(/^Claude\s+/i, '').replace(/^Gemini\s+/i, '').replace(/^DeepSeek\s+/i, '').slice(0, 14);
   }
 
-  /** 将真实客户端 ledger 或样机数据统一适配为 05 卡请求序列 */
   function adaptCard05Data(data) {
     const _nc = data && typeof data === 'object' ? data.__fspNormCache : null;
     if (_nc && _nc.c05) return _nc.c05;
@@ -23554,7 +23218,6 @@
   const c05FPct0 = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : round(v) + '%');
   const c05LvOf = (h) => (h == null ? 3 : h >= 80 ? 1 : h >= 60 ? 2 : h >= 40 ? 3 : 4);
 
-  /** 挂载 05 / 12 Token 与费用卡片 */
   function mountCard05(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -23934,7 +23597,6 @@
       });
     }
 
-    /* ---------- Card 05 五维堆叠 / 单维 / 模型独立显色脉冲柱状图 Canvas ---------- */
     const SNAP_MS = 160, FADE_MS = 150, EMPTY_FADE_MS = 140, MORPH_MS = 220, ALPHA_TAU = 42;
 
     function visibleReqs() {
@@ -24101,7 +23763,6 @@
           ends.push({ x: x0 + pw - 3, y: yTop + bandH * 0.5, col: ch.col });
           return;
         }
-        // 填充轻微面积 + 清晰主曲线确保三通道彩色像素饱满
         x.beginPath();
         x.moveTo(pts[0][0], yBot);
         for (let pi = 0; pi < pts.length; pi++) x.lineTo(pts[pi][0], pts[pi][1]);
@@ -24329,7 +23990,6 @@
           yTicks, bars, idxMap, xLabs, alertSet, RS, rk, rangeBox, hasList: N > 0
         };
       } else {
-        // Refresh cached segment colors for the active theme palette without recomputing bar geometry
         const barsCached = cg.bars;
         for (let k = 0; k < barsCached.length; k++) {
           const b = barsCached[k];
@@ -24787,7 +24447,6 @@
     function setTok(next, opts2 = {}) {
       const target = next && C05_DIM[next] ? next : null;
       if (inst.st.tok === target) return;
-      // 当帧第一行立即乐观切换第 05 卡维度胶囊高亮态
       const allBtn = inst.el.querySelector?.('.lgd-all');
       if (allBtn) allBtn.setAttribute('aria-pressed', String(!target));
       inst.el.querySelectorAll?.('button.lgd-b[data-f^="tok:"]').forEach((b) => {
@@ -24984,7 +24643,6 @@
         if (inst.destroyed) return;
         inst.th = th === 'light' ? 'light' : 'dark';
         applyCardTheme(inst.el, inst.th);
-        // Sync inline model-color swatches without rebuilding DOM
         try {
           const rows = inst.el.querySelectorAll('tr[data-f^="model:"]');
           for (let i = 0; i < rows.length; i++) {
@@ -25030,10 +24688,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 06 / 12 · 耗时与速度 (mountCard06)
-     正文与思考生成段锁定清透钴蓝：深色 #3B87E8 / 浅色 #2E74D6；0 紫色
-     ===================================================================== */
   function tierOf06(w, h) {
     if (h < 64) return 'XS';
     if (w >= 1000 && h >= 440) return 'FS';
@@ -25066,7 +24720,6 @@
     return C06_OPS[k] || C06_OPS[k.toLowerCase()] || k;
   }
 
-  /** 将真实客户端 ledger 或样机数据适配为 06 卡标准请求序列（rs 新→旧） */
   function adaptCard06Data(data) {
     const _nc = data && typeof data === 'object' ? data.__fspNormCache : null;
     if (_nc && _nc.c06) return _nc.c06;
@@ -25139,7 +24792,6 @@
   const c06LvOf = (v) => (v >= 240 ? 0 : v >= 160 ? 1 : v >= 80 ? 2 : 3);
   function c06FmtTick(t) { if (t === 0) return '0'; if (t < 1) return t.toFixed(1) + 's'; if (t >= 60 && t % 60 === 0) return t / 60 + 'm'; return t + 's'; }
 
-  /** 挂载 06 / 12 耗时与速度卡片 */
   function mountCard06(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -26374,10 +26026,6 @@
     return handle;
   }
 
-  /* =====================================================================
-     CARD 08 / 12 · 上下文事件 (mountCard08)
-     原装脉冲时间轴 evline · 0 事件会话轮次基线脉冲轨 · 双栏发丝线台账
-     ===================================================================== */
   function tierOf08(w, h) {
     if (h < 64) return 'XS';
     if (w < 560) return h >= 340 ? 'L' : w < 372 ? 'C' : 'S';
@@ -26425,7 +26073,6 @@
     return 7;
   }
 
-  /** 将真实客户端 ledger 或原件样机数据统一适配为 08 卡结构 */
   function adaptCard08Data(data) {
     const _nc = data && typeof data === 'object' ? data.__fspNormCache : null;
     if (_nc && _nc.c08) return _nc.c08;
@@ -26486,7 +26133,6 @@
     return out08;
   }
 
-  /** 挂载 08 / 12 上下文事件卡片 */
   function mountCard08(container, liveData, options) {
     if (!container) return null;
     const { data, opts } = unpackInput(liveData, options);
@@ -26736,7 +26382,6 @@
       cv._brush = mini ? null : { kind: 'step', w, mx: Math.max(1, hi), maxStep: Math.max(1, hi), sMin: lo, sMax: hi };
       cv._hit = null;
 
-      // 空会话态：绘出干净的基线轨道与 97% 阈值虚线 + 温和文案，绝不留黑洞
       if (!ld.asc.length) {
         if (!mini) {
           ln08(ctx, left, base + 0.5, right, base + 0.5, grid, 1);
@@ -26775,7 +26420,6 @@
         }
       }
 
-      // 阶梯上下文水位曲线
       ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
       for (let i = 1; i < points.length; i++) {
         const p = points[i]; ctx.lineTo(p.x, points[i - 1].y); ctx.lineTo(p.x, p.y);
@@ -26785,7 +26429,6 @@
       ctx.lineTo(last.x, base); ctx.lineTo(left, base); ctx.closePath(); ctx.fillStyle = fresh + '18'; ctx.fill();
       cir08(ctx, last.x, last.y, mini ? 1.7 : h >= 60 ? 3 : 2.2, fresh, bg);
 
-      // 当会话暂无断缓/压缩等异常事件时，绘制清晰的会话轮次基线脉冲轨（底轨柔和脉冲竖针与节点）
       if (!markers.length && !mini) {
         const maxTicks = Math.max(4, Math.floor((right - left) / 14));
         const stepP = Math.max(1, Math.ceil(points.length / maxTicks));
@@ -26800,7 +26443,6 @@
         ctx.restore();
       }
 
-      // 当切换为 bars 柱状视图时，额外绘制按步聚合的彩色事件柱
       if (inst.evMode === 'bars' && !mini) {
         const palColsBars = colors();
         const byStep = new Map();
@@ -27219,7 +26861,6 @@
     return handle;
   }
 
-  /* ---------- 统一导出接口 ---------- */
   const PACK_B = {
     version: '1.0.0',
     PROTO_B_I18N,
@@ -27247,20 +26888,9 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = PACK_B;
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
-  // --- Embedded proto-pack-c.js ---
-/* ==========================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 搬运引擎 C 组 (Cards 07 / 09 / 10 / 12)
-   挂载: globalThis.__AGProtoPackC & module.exports
-   视觉与工程铁律:
-   1. 0 紫系强调色，交互严格使用中性墨色，数据使用低饱和语义色
-   2. 07 卡空间格严格实施最小像素面积聚合阈值，彻底杜绝碎块密恐小框
-   3. 100% 对接真实 liveData，所有 UI 词条经 tx(key, fallback) 并在 PROTO_C_I18N 导出中英繁三语
-   4. 所有滚动表格整数行收边，table.fsp-tbl td 恒定 11px
-   ========================================================================== */
 (function initProtoPackC(rootScope) {
   'use strict';
 
-  /* ==================== 1. 中英繁三语词条字典 PROTO_C_I18N ==================== */
   const PROTO_C_I18N = (function () {
     const _en = {
   "c07.title": "Context Inspector",
@@ -27405,7 +27035,6 @@
     return Object.freeze({ 'zh-CN': _mkProxy('zh-CN'), 'zh-TW': _mkProxy('zh-TW'), en: _en });
   })();
 
-  /* ==================== 2. 通用工具函数与跨卡片基础组件 ==================== */
   const SANS_FF = '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif';
   const MONO_FF = 'ui-monospace,"Cascadia Mono","JetBrains Mono","SFMono-Regular",Menlo,Consolas,monospace';
 
@@ -27479,7 +27108,6 @@
     return (Number.isFinite(n) ? n : 0).toFixed(1) + '%';
   }
 
-  /** ProtoPack C 统一 ResizeObserver（单帧 rAF 合并 + 整数像素短路 + 隐藏/0宽高跳过 + 零句柄泄漏） */
   function observeCardResizeC(targetEl, onResize) {
     if (typeof ResizeObserver === 'undefined' || !targetEl) return null;
     const initClientW = Math.round(targetEl.clientWidth || 0);
@@ -27562,13 +27190,12 @@
         try {
           const res = extTx(key, fb, vars);
           if (res !== undefined && res !== null && res !== '' && res !== key) out = String(res);
-        } catch (_) { /* 回退字典 */ }
+        } catch (_) {  }
       }
       return formatTemplate(out, vars);
     };
   }
 
-  /** 切换卡片档位与主题类而不破坏宿主的 fsp-fs 等类（去重写入避免无效样式失效） */
   function applyTierAndThemeC(el, t, theme) {
     if (!el || !el.classList) return;
     const cl = el.classList;
@@ -27586,7 +27213,6 @@
     if (!cl.contains(wantTheme)) cl.add(wantTheme);
   }
 
-  /** 安全重写卡片内部 DOM：内容未变短路跳过，重写前后自动保存恢复所有卡内可滚动容器，保留 .fsp-rz 拉伸手柄 */
   function setCardHtmlKeepRzC(el, html, cardId) {
     if (!el) return false;
     if (el._fspLastHtml === html && el.children && el.children.length > 0) {
@@ -27786,7 +27412,6 @@
     return true;
   }
 
-  /** 经典 Squarified Treemap 布局（支持自定义间隙 gapPx） */
   function squarifyLayout(nodes, rx, ry, rw, rh, gapPx = 1) {
     const out = [];
     const valid = nodes.filter(n => (Number(n.tokens ?? n.weight) || 0) > 0).map(n => ({ ...n, _val: Number(n.tokens ?? n.weight) || 0 }));
@@ -27854,7 +27479,6 @@
     return out;
   }
 
-  /** 将纵向滚动表格精确吸附至最后一个完整可见行的底边，杜绝半行削字 */
   function alignScrollTablesToWholeRows(rootEl) {
     if (!rootEl) return;
     const tbs = rootEl.querySelectorAll('.tb');
@@ -27883,7 +27507,6 @@
     });
   }
 
-  /** 滑动底块胶囊指示器定位 */
   function placeSlidingInd(wrapEl, indSel, immediate) {
     if (!wrapEl) return;
     const ind = wrapEl.querySelector(indSel);
@@ -27900,7 +27523,6 @@
     }
   }
 
-  /** 全局共享悬浮提示卡（自动挂在所属 Root / body，不污染宿主样式） */
   function ensureTipEl(ownerEl) {
     const rootNode = ownerEl && ownerEl.getRootNode ? ownerEl.getRootNode() : document;
     const host = rootNode && rootNode.body ? rootNode.body : (rootNode instanceof ShadowRoot ? rootNode : document.body);
@@ -27953,7 +27575,6 @@
     tip.hidden = true;
   }
 
-  /* ==================== 3. CARD 07 · 上下文解剖（重中之重） ==================== */
   const C07_CATS = [
     { key: 'system', res: true },
     { key: 'tools', res: true },
@@ -27972,14 +27593,6 @@
     return String(name || '').replace(/\/SKILL\.md$/i, '').replace(/\.md$/i, '').replace(/\.test\.js$/i, '.test');
   }
 
-  /**
-   * 严格最小像素面积聚合阈值算法（彻底杜绝真机高密度 55+ skills/tools 苍蝇屎小框）
-   * @param {Array} entries - 降序排列的条目列表（均含 tokens 字段）
-   * @param {number} areaW - 目标区域像素宽
-   * @param {number} areaH - 目标区域像素高
-   * @param {string} catKey - 所属分类 key
-   * @param {object} opts - { minAreaPx, maxVisible, tx, depthTag, parentUid }
-   */
   function compactTreemapEntries(entries, areaW, areaH, catKey, opts) {
     const list = (entries || []).filter(e => (Number(e.tokens) || 0) > 0).slice().sort((a, b) => b.tokens - a.tokens);
     if (!list.length) return [];
@@ -28040,7 +27653,6 @@
     return kept;
   }
 
-  /** 为单项生成结构化构成子块（用于 2 级条目内部下钻） */
   function buildC07SubBlocks(node) {
     if (Array.isArray(node.subBlocks) && node.subBlocks.length) return node.subBlocks;
     const tok = Math.max(1, Number(node.tokens) || 1);
@@ -28072,7 +27684,6 @@
     });
   }
 
-  /** 将客户端真实 liveData（ledger 或简化对象）归一化为 07 卡统一数据结构 D */
   function normalizeLiveData07(liveData, tx) {
     const raw = liveData || {};
     const _nc = raw && typeof raw === 'object' ? raw.__fspNormCache : null;
@@ -28082,7 +27693,6 @@
     const limit = Math.max(16000, Number(raw.contextLimit || raw.contextBudget || cs.limit || 200000));
     const est = Boolean(cs.isEstimated || raw.isEstimated || raw.source === 'local_estimate');
 
-    // 解析 8 分类值
     const catMap = {};
     if (Array.isArray(cs.items) && cs.items.length) {
       cs.items.forEach(it => {
@@ -28096,11 +27706,9 @@
       });
     }
 
-    // 注入项与增长来源
     const rawInj = Array.isArray(cs.injectedItems) ? cs.injectedItems : (Array.isArray(raw.injectedItems) ? raw.injectedItems : (Array.isArray(raw.inj) ? raw.inj : []));
     const rawGrowth = Array.isArray(cs.growthTop) ? cs.growthTop : (Array.isArray(raw.growth) ? raw.growth : (Array.isArray(raw.growthSources) ? raw.growthSources : []));
 
-    // 若未给明确 catMap 但给了 rawInj / rawGrowth，自动反推汇总
     if (sumArr(Object.values(catMap)) <= 0 && (rawInj.length || rawGrowth.length)) {
       rawInj.forEach(x => {
         const ck = C07_CAT_MAP[x.category] ? x.category : (x.kind === 'mcpTools' || x.kind === 'mcpInstructions' ? 'tools' : (x.kind === 'memoryFiles' ? 'rules' : (x.kind === 'system' ? 'system' : 'skills')));
@@ -28116,7 +27724,6 @@
     const used = Math.max(0, Math.round(Number(raw.contextUsed ?? raw.used ?? catSum)));
     const usedEff = used > 0 ? Math.max(used, catSum) : 0;
 
-    // 若 used > 0 但 catSum === 0，做保守均匀回退，防止空白
     if (usedEff > 0 && catSum === 0) {
       const weights = { system: 0.10, tools: 0.16, rules: 0.08, skills: 0.16, dialogue: 0.14, toolResults: 0.16, files: 0.12, thinking: 0.08 };
       let acc = 0;
@@ -28143,7 +27750,6 @@
     const dynamicTokens = sumArr(items.filter(x => !x.res).map(x => x.val));
     const finalUsed = Math.max(usedEff, residentTokens + dynamicTokens);
 
-    // 整理常驻条目节点与动态增长节点
     const inj = rawInj.map((x, idx) => {
       const ck = C07_CAT_MAP[x.category] ? x.category : (x.kind === 'mcpTools' || x.kind === 'mcpInstructions' ? 'tools' : (x.kind === 'memoryFiles' ? 'rules' : (x.kind === 'system' ? 'system' : 'skills')));
       return {
@@ -28174,7 +27780,6 @@
       };
     });
 
-    // 为所有分类构建完整实体列表与线性偏移 k0..k1
     const allResNodes = [];
     const allDynNodes = [];
     const segs = [];
@@ -28300,7 +27905,6 @@
     const heavy = residentTokens >= 30000 && (sw >= 18 || (finalUsed >= 45000 && su >= 40));
     const topRes = allResNodes.slice().sort((a, b) => b.tokens - a.tokens).slice(0, 3);
 
-    // 桑基 5 大来源聚合
     const srcDefs = [
       { key: 'kernel', name: __AG_TR__(null,"内核系统","内核系统","Kernel System"), sh: __AG_TR__(null,"内核","内核","Kernel"), group: 'res', colorCat: 'system', matchRes: x => x.cat === 'system' },
       { key: 'userGlobal', name: __AG_TR__(null,"用户全局规则与技能","用户全局规则与技能","User Global Rules & Skills"), sh: __AG_TR__(null,"全局规则","全局规则","Global Rules"), group: 'res', colorCat: 'skills', matchRes: x => (x.cat === 'rules' || x.cat === 'skills') && x.scope !== 'workspace' },
@@ -28883,7 +28487,6 @@
       return `<table class="fsp-tbl" data-fsp-tbl="src_i">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
     }
 
-    /* ----- 07 卡主 Canvas 几何与绘制（空间格 / 分段条 / 流向图 / 占比环） ----- */
     function drawTreemapView(cv, t, w, h) {
       const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
@@ -28919,7 +28522,6 @@
       let aggregatedBuckets = 0;
       let minBoxAreaPx = Infinity;
 
-      // 构建分类内嵌套子块（强制经过最小像素面积聚合阈值，0 苍蝇屎小框）
       const buildNestedCats = (catItems, bx, by, bw0, bh0) => {
         const catNodes = catItems.filter(it => it.val > 0).map(it => {
           const entries = D.catEntries[it.key] || [];
@@ -28985,7 +28587,6 @@
             tx,
             depthTag: `d${view.depth}`
           });
-          // 二次物理尺寸门禁：保证下钻后每个独立块至少宽 76px、高 40px，杜绝裸数字小格
           let laid = squarifyLayout(compacted, padX, tmY, pw, tmH, 1.5);
           const tinySingles = laid.filter(b => !b.isAggBucket && (b.w < 76 || b.h < 40));
           if (tinySingles.length > 0 && compacted.length > 2) {
@@ -29029,7 +28630,6 @@
       cv._treemapStats = { totalRenderedSubBoxes, aggregatedBuckets, minBoxAreaPx: Number.isFinite(minBoxAreaPx) ? Math.round(minBoxAreaPx) : 0, depth: view.depth };
       state.mg = G;
 
-      // 绘制：顶部 97% 分段进度条 + 两大圆角分区容器 + 垫式嵌套圆角色块
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -29223,7 +28823,6 @@
       const resW = Math.max(4, Math.round(pw * (D.residentTokens / D.limit)));
       const dynW = Math.max(4, Math.round(pw * (D.dynamicTokens / D.limit)));
       const usedW = Math.min(pw, resW + dynW), freeW = Math.max(0, pw - usedW);
-      // 第 1 层
       rrect(ctx, padX + 0.5, l1Y + 0.5, Math.max(2, resW - 1), l1H - 1, 4); ctx.fillStyle = P.barResFill; ctx.fill(); ctx.strokeStyle = P.line2; ctx.stroke();
       ctx.fillStyle = P.t2; ctx.fillRect(padX + 1, l1Y + 4, 2, Math.max(2, l1H - 8));
       ctx.font = `450 10px ${P.bodyFont}`;
@@ -29244,7 +28843,6 @@
       }
       ctx.save(); ctx.strokeStyle = P.bad; ctx.setLineDash([3, 2]); ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(Math.round(threshX) + 0.5, l1Y - 1); ctx.lineTo(Math.round(threshX) + 0.5, l1Y + l1H + 1); ctx.stroke(); ctx.restore();
 
-      // 第 2 层 8 分类
       const gGap = 5, usableW = pw - gGap;
       const rTotW = Math.max(24, Math.round(usableW * (D.residentTokens / Math.max(1, D.used))));
       const dTotW = Math.max(24, usableW - rTotW);
@@ -29273,7 +28871,6 @@
         ctx.restore();
       });
 
-      // 第 3 层 Top 12 实体
       const src3 = activeCat ? (D.catEntries[activeCat] || []).slice(0, 12) : D.flameTop;
       const tot3 = Math.max(1, sumArr(src3.map(x => x.tokens)));
       let cx3 = padX;
@@ -29479,7 +29076,6 @@
         } else if (t === 'L' || t === 'M') {
           html += `<div class="bd"><div class="pane fsp-pane"><div class="tb"><div class="sec">${esc(tx('c07.tbl.growth', "Growth Sources"))}<span>${gSub}</span></div>${tblGrowthHTML(t)}<div class="hr"></div><div class="sec">${esc(tx('c07.tbl.inj', "Injected Items"))}<span>${iSub}</span></div>${tblInjHTML(t)}</div></div></div>`;
         } else {
-          // 宽屏 / XL / FS 始终呈现原装三栏发丝线台账 .fsp-split3
           html += `<div class="bd fsp-split3">
             <div class="pane fsp-pane cat3"><div class="phdr">${esc(tx('c07.tbl.cat', "Category Summary"))}<span>${esc(tx('c07.resident', "Resident Base"))} + ${esc(tx('c07.dynamic', "Dynamic Session"))}</span></div><div class="tb">${tblCatHTML()}</div></div>
             <div class="pane fsp-pane g3"><div class="phdr">${esc(tx('c07.tbl.growth', "Growth Sources"))}<span>${gSub}</span></div><div class="tb">${tblGrowthHTML(t)}</div></div>
@@ -29528,7 +29124,6 @@
       const vBtn = e.target.closest('button[data-viz]');
       if (vBtn) {
         if (state.viz === vBtn.dataset.viz) return;
-        // 点击当帧立即乐观切换第 07 卡视图按钮高亮与滑块位置
         const vizWrap = vBtn.closest('.viz-sw');
         if (vizWrap) {
           vizWrap.querySelectorAll('button[data-viz]').forEach((b) => b.setAttribute('aria-pressed', String(b === vBtn)));
@@ -29607,7 +29202,6 @@
         const px = (e.clientX - r.left) * (state.mg.W / Math.max(1, r.width));
         const py = (e.clientY - r.top) * (state.mg.H / Math.max(1, r.height));
         if (state.mg.kind === 'treemap') {
-          // 优先检查是否点击聚合块或子块
           for (let i = state.mg.rects.length - 1; i >= 0; i--) {
             const b = state.mg.rects[i];
             if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
@@ -29719,7 +29313,6 @@
     };
   }
 
-  /* ==================== 4. CARD 09 · 文件雷达 (4 视图 + 安全代码预览) ==================== */
   const C09_VIZ_ORDER = ['tree', 'treemap', 'bars', 'matrix'];
   const C09_ICO = {
     refresh: '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65"/><path d="M13.5 2.7v2.9h-2.9"/></svg>',
@@ -30126,7 +29719,6 @@
       const rows = t === 'FS' ? 10 : (t === 'XL' || t === 'M' || t === 'L' ? 7 : 5);
       const top0 = 5, bot = H - (t === 'FS' || t === 'XL' ? 16 : 5), plotH = Math.max(18, bot - top0);
 
-      // 右侧 W/R/S 汇总栏
       const rxStart = W - RW;
       ctx.strokeStyle = g('--line'); ctx.beginPath(); ctx.moveTo(rxStart + 0.5, 4); ctx.lineTo(rxStart + 0.5, H - 4); ctx.stroke();
       const sumIt = [{ k: 'W', v: state.D.totals.w, c: g('--c-write') }, { k: 'R', v: state.D.totals.r, c: g('--c-read') }, { k: 'S', v: state.D.totals.s, c: g('--c-search') }];
@@ -30156,7 +29748,6 @@
       ctx.fillText(`S${state.D.minStep}`, LW - 7, Math.round(top0 + rh * 0.5));
       ctx.fillText(`S${state.D.maxStep}`, LW - 7, Math.round(bot - rh * 0.5));
 
-      // 单路径批量填充空格子背景，将 O(cols*rows) 次 Canvas fill 合并为 1 次
       const emptyRr = Math.max(0, Math.min(2, drawCellW / 2, drawCellH / 2));
       ctx.fillStyle = g('--cell-empty');
       ctx.beginPath();
@@ -30423,7 +30014,6 @@
       const vBtn = e.target.closest('button[data-vsw]');
       if (vBtn) {
         if (state.viz === vBtn.dataset.vsw) return;
-        // 点击当帧立即乐观切换第 09 卡视图切换按钮高亮与滑块
         const vswWrap = vBtn.closest('.vsw');
         if (vswWrap) {
           vswWrap.querySelectorAll('button[data-vsw]').forEach((b) => b.setAttribute('aria-pressed', String(b === vBtn)));
@@ -30581,7 +30171,6 @@
     };
   }
 
-  /* ==================== 5. CARD 10 · 命令审计 (锁定 P1 钴蓝翡翠) ==================== */
   const C10_VIZ_ORDER = ['gantt', 'stream', 'butterfly', 'treemap', 'bars'];
   const C10_P1 = {
     dark: { exec: '#3B87E8', review: '#D49B38', reviewText: '#D49B38', ok: '#2FBF71', okText: '#2FBF71', bad: '#E5534B', badText: '#E5534B', bgc: '#6F7C91', cardBg: '#151517', surface2: '#1A1B1F', grid: 'rgba(255,255,255,0.065)', gridSoft: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.11)', axisText: '#6F7079', text1: '#ECECEF', text2: '#A6A7AE', text3: '#6F7079', ink: '#ECECEF', unkFill: 'rgba(212,155,56,0.20)', unkStroke: '#D49B38', badSoft: 'rgba(229,83,75,0.12)', okSoft: 'rgba(47,191,113,0.12)', execSoft: 'rgba(59,135,232,0.14)', bgcSoft: 'rgba(111,124,145,0.14)', reviewSoft: 'rgba(212,155,56,0.12)' },
@@ -30825,7 +30414,6 @@
           }
         }
 
-        // 自适应均分铺满绘图区，避免柱数较少时缩在中央留下左右大片空洞
         const rawSlot = plotW / Math.max(1, visCmds.length);
         const sp = isMini ? Math.max(4, Math.min(8, Math.floor(rawSlot))) : Math.max(minSp, Math.min(68, rawSlot));
         lastSp = sp;
@@ -30866,7 +30454,6 @@
             if (c.status === 'failed') { ctx.fillStyle = pal.bad; ctx.fillRect(x - 0.5, topY - 2, barW + 1, 2.5); }
             else if (c.status === 'completed' && bh - revH >= 5) { ctx.fillStyle = pal.ok; ctx.fillRect(x, topY, barW, 2); }
           }
-          // 最高柱正上方绘制清晰数值标（确保不顶边）
           if (!isMini && H >= 74 && i === peakIdx && eff > 0.01) {
             ctx.font = `450 9.5px ${SANS_FF}`;
             ctx.fillStyle = c.status === 'failed' ? pal.badText : pal.exec;
@@ -31046,7 +30633,6 @@
       const failCls = cnt.failed > 0 ? 'fail-lnk has-fail' : (cnt.total > 0 ? 'fail-lnk all-ok' : 'fail-lnk');
       const hdHtml = `<div class="hd"><div class="st"><i class="dot ${dotCls}"></i><span class="st-t">${esc(tx('c10.title', "Command Audit"))}</span></div>${isDual && all.length > 0 ? vzHtml : ''}${chip}<span class="sp-f"></span><button type="button" class="${failCls}${state.filter.flagFailed ? ' on' : ''}" data-act="toggle-failed"><span class="fc-n">${cnt.failed}${__AG_TR__(null," 失败"," 失败","fail")}</span> / ${cnt.total}${__AG_TR__(null," 命令"," 命令","Info")}</button>${isNarrow && all.length > 0 ? `<div class="vw"><div class="vw-ind"></div><button type="button" data-vw="recent" aria-pressed="${state.narrowTab === 'recent'}${__AG_TR__(null,"\">最近","\">最近","\">Latest")}</button><button type="button" data-vw="prog" aria-pressed="${state.narrowTab === 'prog'}${__AG_TR__(null,"\">程序","\">程序","\">")}</button></div>` : ''}<button type="button" class="ib" data-act="rf" aria-label="${__AG_TR__(null,"刷新","刷新","Info")}">${C07_ICO.rf}</button><button type="button" class="ib" data-act="fs" aria-label="${__AG_TR__(null,"最大化","最大化","Info")}">${C07_ICO.fs}</button></div>`;
 
-      // 空数据单态保护：无终端命令时只渲染单一干净的空状态面板，彻底隐藏空脉冲柱空提示、空表头与第二次重复空提示
       if (!all.length) {
         const emptyMsg = esc(tx('c10.empty', 'No terminal commands executed in this session'));
         const singleEmptyHtml = `<div class="fsp-cmd-empty-state" data-testid="fsp-cmd-single-empty"><b>${emptyMsg}</b></div>`;
@@ -31123,7 +30709,6 @@
       const vzBtn = e.target.closest('button[data-vz]');
       if (vzBtn) {
         if (state.viz === vzBtn.dataset.vz) return;
-        // 点击当帧立即乐观切换第 10 卡视图按钮高亮与滑块
         const vzWrap = vzBtn.closest('.vz');
         if (vzWrap) {
           vzWrap.querySelectorAll('button[data-vz]').forEach((b) => b.setAttribute('aria-pressed', String(b === vzBtn)));
@@ -31238,7 +30823,6 @@
     };
   }
 
-  /* ==================== 6. CARD 12 · 技术信息与诊断详情抽屉 ==================== */
   const C12_VIZ_ORDER = ['classic', 'digest', 'hybrid', 'pipeline', 'triage'];
   const C12_PATHS = {
     refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
@@ -31917,7 +31501,6 @@
     };
   }
 
-  /* ==================== 7. 全局挂载与 CommonJS 导出 ==================== */
   const ProtoPackC = {
     version: '1.0.0',
     PROTO_C_I18N,
@@ -31946,24 +31529,9 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = ProtoPackC;
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
-  // --- Embedded proto-pack-d.js ---
-/* ==========================================================================
-   Antigravity Context Viewer · 原装预览样机 1:1 搬运引擎 D 组 (Card 11 子代理协作)
-   回归方案: 官方 Swarm 简笔画小机器人动效 × 硬核详细数据 · 4 版融合方案
-   挂载导出: globalThis.__AGProtoPackD & module.exports
-   视觉与工程铁律:
-     1. 100% 还原纯手写精工简笔画小机器人 botSVG（stroke-width 1.5, 圆角方头小天线, 4 兵种 × 4 状态 GPU 微动效）
-     2. 完整搬运 4 视图滑动胶囊（工位编队 / 拓扑网络 / 领航泳道 / 状态看板）+ 实时流转开关
-     3. 代理数 > 5 时 .sq-deck 自动多行折行（每行最多 5 列），全部代理工位卡 100% 完整展示不截断
-     4. canvas[data-fsp-v="agmulti"] 多轨并发波形支持离屏预渲染、最小 14px 轨高翻轨与 2D 墨色拉框 + 150ms 阻尼吸附
-     5. table.fsp-ag 严格保证 tr.children[3] 为请求数列，canvas.fsp-ags 强制 pointer-events:none 与 _brush=null/_hit=null
-     6. 所有固定 UI 词条统一走传入 tx(key, fallback) 并在 PROTO_D_I18N 导出中/英/繁三语字典
-     7. 0 紫色 / 0 禁用词 / 仅 400-450-500 字重 / table td 恒定 11px / 整数行高收边零半行削字
-   ========================================================================== */
 (function initProtoPackD(rootScope) {
   'use strict';
 
-  /* ==================== 1. 中 / 英 / 繁 三语词条字典 PROTO_D_I18N ==================== */
   const PROTO_D_I18N = (function () {
     const _en = {
   "c11.title": "Subagent Collab",
@@ -32101,7 +31669,6 @@
     return Object.freeze({ 'zh-CN': _mkProxy('zh-CN'), 'zh-TW': _mkProxy('zh-TW'), en: _en });
   })();
 
-  /** 创建多语翻译器：优先调用外部传入 tx(key, fallback)，再按需插值 {var} */
   function createTranslator(txFn, langHint) {
     const rawLang = String(
       langHint
@@ -32120,7 +31687,7 @@
         try {
           const r = txFn(key, fb);
           if (r && r !== key) out = String(r);
-        } catch (_) { /* 外部翻译器异常时回退内置词条 */ }
+        } catch (_) {  }
       }
       if (vars && typeof vars === 'object') {
         out = out.replace(/\{(\w+)\}/g, (_, k) => (
@@ -32131,7 +31698,6 @@
     };
   }
 
-  /* ==================== 2. 通用数学、格式化、断点分档与主题检测 ==================== */
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const sum = (a) => a.reduce((x, y) => x + y, 0);
 
@@ -32184,7 +31750,6 @@
     return '$' + Number(usd).toFixed(2);
   }
 
-  /** 7 档窗口宽高响应式断点（与 11 卡原件 100% 对齐） */
   function tierOf(w, h) {
     if (h < 64) return 'XS';
     if (w >= 960 && h >= 440) return 'FS';
@@ -32195,7 +31760,6 @@
     return 'S';
   }
 
-  /** 代理语义色变量映射（与原件完全一致，0 紫色） */
   function agentColorVar(idx, isMain, unpricedOnly) {
     if (isMain) return '--ag-main';
     if (unpricedOnly) return '--ag-unp';
@@ -32205,7 +31769,6 @@
     return '--ag-alt';
   }
 
-  /** 将 hex 颜色转带透明度 rgba 字符串 */
   function hexAlpha(hex, a) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
     if (!m) return hex;
@@ -32213,13 +31776,11 @@
     return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
   }
 
-  /** 贴合 cubic-bezier(0.23, 1, 0.32, 1) 的 150ms 阻尼吸附缓动 */
   function easeOutQuintic(t) {
     const u = clamp(t, 0, 1);
     return 1 - Math.pow(1 - u, 4.2);
   }
 
-  /** 检测当前容器所处深浅主题（兼容 Shadow DOM :host 与普通 DOM） */
   function detectTheme(el, optTheme) {
     if (optTheme === 'light' || optTheme === 'dark') return optTheme;
     if (!el) return 'dark';
@@ -32238,7 +31799,6 @@
     return 'dark';
   }
 
-  /** 读取当前生效的设计令牌色板 */
   function readPalette(el, themeHint, sharedCss) {
     const cs = (!sharedCss && typeof getComputedStyle === 'function') ? getComputedStyle(el) : null;
     const g = (k) => (sharedCss ? sharedCss.get(k) : (cs ? cs.getPropertyValue(k).trim() : ''));
@@ -32269,7 +31829,6 @@
     };
   }
 
-  /** 获取或挂载 11 卡独立跟随浮卡（优先挂在同一 ShadowRoot 下共享样式） */
   function ensureTipEl(anchorEl) {
     if (typeof document === 'undefined') return null;
     const root = anchorEl && anchorEl.getRootNode ? anchorEl.getRootNode() : document;
@@ -32289,15 +31848,10 @@
     return tip;
   }
 
-  /* ==================== 3. 官方 Swarm 精工简笔画小机器人 SVG 引擎 ==================== */
   const SVG_REFRESH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>';
   const SVG_EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 2.8h3.4v3.4M6.2 13.2H2.8V9.8M13.2 2.8 9.2 6.8M2.8 13.2l4-4"/></svg>';
   const SVG_SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.2H9.8V2.8M2.8 9.8h3.4v3.4M9.8 6.2l3.4-3.4M6.2 9.8l-3.4 3.4"/></svg>';
 
-  /**
-   * 完整对齐原装样机纯手写精工简笔画小机器人 SVG
-   * stroke-width 1.5, 圆角方头小天线, 4 兵种 × 4 状态 GPU 合成微动效
-   */
   function botSVG(roleType, state, accentVar, size, opts) {
     const sz = size == null ? 28 : size;
     const o = opts || {};
@@ -32363,7 +31917,6 @@
     return `<svg class="bot-svg" data-role="${role}" data-st="${st}" width="${sz}" height="${sz}" viewBox="0 0 36 36" fill="none" aria-hidden="true">${orbit}<g class="bot-body">${headAndAnt}<g class="bot-eyes">${eyes}</g></g>${doneBadge}${warnBadge}</svg>`;
   }
 
-  /* ==================== 4. 真实账本 & 原件双格式归一化与同源聚合 ==================== */
   function inferRoleType(name, roleStr, isMain) {
     if (isMain) return 'coordinator';
     const s = `${name || ''} ${roleStr || ''}`.toLowerCase();
@@ -32396,12 +31949,6 @@
       .slice(0, 14);
   }
 
-  /**
-   * 将任意输入数据归一化为 11 卡标准数据模型 D：
-   *   1) 原件 DATA_CACHE 格式（含 agentOrder + hubByAgent + requests）直接无损透传
-   *   2) 客户端真实 buildFullSessionLedger 格式（含 agents + requests/asc + steps + agentFleetSummary）完整适配
-   *   3) 空会话优雅回退为单主代理空闲态
-   */
   function normalizeLiveData11(liveData, t) {
     const tr = typeof t === 'function' ? t : createTranslator();
     const ld = liveData && typeof liveData === 'object' ? liveData : {};
@@ -32409,7 +31956,6 @@
     const _ncKey11 = _nc ? `c11:${tr('c11.role.coordinator')}` : '';
     if (_nc && _nc[_ncKey11]) return _nc[_ncKey11];
 
-    // 路径 A：原件数据结构直通（保证 1:1 并排核验零偏差）
     if (Array.isArray(ld.agentOrder) && ld.hubByAgent && Array.isArray(ld.requests)) {
       const reqs = ld.requests.map((r, i) => ({
         n: Number(r.n != null ? r.n : (i + 1)),
@@ -32469,7 +32015,6 @@
       return out11a;
     }
 
-    // 路径 B：客户端真实 full-session-panel ledger 适配（兼容 asc / requests / calls）
     const rawReqsSrc = Array.isArray(ld.asc) && ld.asc.length
       ? ld.asc
       : (Array.isArray(ld.requests) && ld.requests.length
@@ -32484,7 +32029,6 @@
       ? ld.agentFleetSummary.delegatedTasks
       : (Array.isArray(ld.taskList) ? ld.taskList : []);
 
-    // 确定时间轴锚点与相对秒窗口
     let maxTsMs = 0;
     let minRelSec = 0;
     rawReqsSrc.forEach((r) => {
@@ -32555,7 +32099,6 @@
       Number(ld.winSec || ld.timelineWindowSec || Math.ceil(Math.abs(minComputedRel) / 30) * 30 || 240)
     );
 
-    // 整理代理顺序（main 置顶，其余按传入 agents 与请求出现顺序合集）
     const orderSet = new Set();
     const agentMetaMap = new Map();
     rawAgents.forEach((a) => {
@@ -32688,7 +32231,6 @@
     return out11;
   }
 
-  /** 根据当前时间窗筛选重算全代理账本（严格保证各代理请求数之和 === 匹配总请求数） */
   function computeAgentLedger(D, filter) {
     const tr = filter && filter.trange ? filter.trange : null;
     const matchedReqs = tr
@@ -32768,7 +32310,6 @@
       const scaleRatio = fullCount > 0 ? reqCount / fullCount : 0;
       const toolCallsScaled = reqCount > 0 ? Math.max(1, Math.round((hub.toolCalls || 0) * scaleRatio)) : 0;
 
-      // 占比条算法：已定价且全局有费用按费用占比；未定价代理自动退化按 Token 占比防隐身
       let sharePct = 0;
       let shareBasis = 'cost';
       if (reqCount === 0) {
@@ -32856,15 +32397,8 @@
     };
   }
 
-  /* ==================== 5. 11 卡原装挂载引擎 mountCard11 ==================== */
   const VALID_VIZ = ['squad', 'topology', 'lanes', 'board'];
 
-  /**
-   * 挂载 11 卡（子代理协作 · 官方 Swarm 简笔画小机器人 × 硬核详细数据 · 4 版融合）
-   * @param {HTMLElement} cardEl 卡片容器（自动确保 id="fsp-card-agent-collab"）
-   * @param {Object} liveData 真实 ledger 或原件场景数据
-   * @param {Object} uiState 可选配置（theme / lang / tx / viz / anim / freeze / filter / width / height / 回调）
-   */
   function mountCard11(cardEl, liveData, uiState) {
     if (!cardEl) throw new Error('mountCard11 requires a valid cardEl');
     if (cardEl._agpD11 && typeof cardEl._agpD11.destroy === 'function') {
@@ -32956,7 +32490,6 @@
       st.isFullscreen = st.tier === 'FS' || Boolean(st.opts.isFullscreen);
     };
 
-    /* ---------- HTML 构建函数群（100% 走 t() 词条，完整对齐原装样机） ---------- */
     function buildVizSwitcherHtml(activeViz, animOn, compact) {
       const modes = [
         { id: 'squad', name: t('c11.viz.squad'), full: t('c11.viz.squadFull') },
@@ -33009,7 +32542,6 @@
   </div>`;
     }
 
-    /** 方案 A：官方 Swarm 机器人工位编队舱（>5 代理自动多行折行排布，绝不 slice 截断） */
     function buildSquadDeckHtml(ledger, tier, iw) {
       const filterActive = hasAnyFilter();
       const ags = ledger.agents;
@@ -33040,7 +32572,6 @@
       return `<div class="${deckCls}" style="--sq-cols:${cols}">${items}</div>`;
     }
 
-    /** 方案 B：主脑->子代理动态粒子贝塞尔拓扑网络 + 右侧遥测台账卡 */
     function buildTopologyHtml(ledger, tier, focusAg) {
       const ags = ledger.agents;
       const mainAg = ags.find((a) => a.isMain) || ags[0];
@@ -33141,7 +32672,6 @@
   </div>`;
     }
 
-    /** 方案 C：小机器人领航增强型并发泳道舱（带动态游标机器人 + 2D 墨色自由拉框 Canvas） */
     function buildLanesHtml(ledger, D) {
       const filterActive = hasAnyFilter();
       const visAgs = ledger.agents;
@@ -33186,7 +32716,6 @@
   </div>`;
     }
 
-    /** 方案 D：Swarm 三态编队看板 + 吞吐效能对比双翼条 */
     function buildBoardHtml(ledger, tier) {
       const filterActive = hasAnyFilter();
       const coords = ledger.agents.filter((a) => a.isMain);
@@ -33288,7 +32817,6 @@
       return `<b>${nAg}</b> ${escHtml(t('c11.agentUnit'))} <span class="mu">·</span> <span>${escHtml(subCostStr)}</span>`;
     }
 
-    /** 代理遥测台账表（宽表严格保证 tbody tr.children[3] 是请求数列！） */
     function buildTableHtml(ledger, tier, iw) {
       const isNarrow = iw < 470;
       const showShare = !isNarrow && iw >= 560;
@@ -33353,7 +32881,6 @@
           caTok: fmtTok(ag.cacheReadTokens),
           outTok: fmtTok(ag.outputTokens)
         });
-        // 严格保证 tr.children[3] 是请求数列 ag.reqCount！
         return `<tr class="${trCls}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(ag.name)}" data-ag="${escHtml(ag.name)}">${agCell}${stCell}<td class="l" title="${escHtml(ag.model)}">${escHtml(ag.modelShort)}</td><td class="c-num">${ag.reqCount}</td>${toolCell}<td title="${escHtml(tokTitle)}">${tokTxt}</td><td>${hitTxt}</td>${spdCell}<td>${durTxt}</td><td class="${costCls}" data-col="cost">${escHtml(costTxt)}</td>${shareCell}${spCell}</tr>`;
       }).join('');
 
@@ -33382,7 +32909,6 @@
       return `<div class="viz-stage" data-viz-stage="board">${buildBoardHtml(st.ledger, st.tier)}</div>`;
     }
 
-    /* ---------- 滑动胶囊指示器 & 整行视口防削字 ---------- */
     function syncVizIndicator() {
       if (!st.cardEl) return;
       const seg = q('.viz-seg', st.cardEl);
@@ -33422,7 +32948,6 @@
       }
     }
 
-    /* ---------- 跟随浮卡控制 ---------- */
     function showLaneTip(ln, clientX, clientY) {
       if (!ln || !tipEl) return;
       const ag = ln.ag;
@@ -33478,7 +33003,6 @@
       tipEl.hidden = true;
     }
 
-    /* ---------- 行内迷你火花线 (canvas.fsp-ags) ---------- */
     function drawAllRowSparks() {
       if (!st.cardEl) return;
       const pal = readPalette(st.cardEl, st.theme, st.sharedCss);
@@ -33486,7 +33010,6 @@
       const dpr = Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
       const sparks = qa('canvas.fsp-ags', st.cardEl);
       sparks.forEach((cv) => {
-        // 单测铁律：绝对零事件拦截，显式声明 _brush = null, _hit = null
         cv._brush = null;
         cv._hit = null;
         const agName = cv.getAttribute('data-ag-name');
@@ -33562,7 +33085,6 @@
       });
     }
 
-    /* ---------- 方案 C 领航泳道 2D 墨色拉框 Canvas ---------- */
     function bindLanesBrush(cv) {
       if (!cv) return;
       const setupSize = () => {
@@ -33699,7 +33221,6 @@
       cv.addEventListener('pointercancel', end);
     }
 
-    /* ---------- 500Hz 多轨并发波形画布 (canvas[data-fsp-v="agmulti"]) ---------- */
     function shiftLaneOffset(delta) {
       if (!st.agCanvas || !st.agCanvas._geo) return;
       const total = st.ledger.agents.length;
@@ -34432,7 +33953,6 @@
       });
     }
 
-    /* ---------- 筛选操作与局部无损同步 ---------- */
     function clearFilter() {
       st.filter.agent = null;
       st.filter.agents = null;
@@ -34487,7 +34007,6 @@
       else st.drawLanesOverlay = null;
     }
 
-    /** 局部无损刷新：保持 agmulti Canvas 与 150ms 阻尼吸附不中断 */
     function syncCard(rebuildCanvasBg) {
       if (!st.cardEl || st.destroyed) return;
       st.ledger = computeAgentLedger(st.D, st.filter);
@@ -34565,7 +34084,6 @@
       __AGFspScrollGuard.restore(st.cardEl, sc11Sync);
     }
 
-    /** 完整挂载或重建卡片骨架 */
     function render() {
       if (st.destroyed) return;
       hideTip();
@@ -34636,7 +34154,6 @@
       __AGFspScrollGuard.restore(cardEl, sc11Render);
     }
 
-    /* ---------- 委托 DOM 事件 ---------- */
     const onCardClick = (e) => {
       const vizBtn = e.target.closest('button[data-card-viz]');
       if (vizBtn) {
@@ -34947,7 +34464,6 @@
     return handle;
   }
 
-  /* ==================== 6. 模块导出 (globalThis.__AGProtoPackD + CommonJS) ==================== */
   const ProtoPackD = Object.freeze({
     version: '1.0.0',
     PROTO_D_I18N,

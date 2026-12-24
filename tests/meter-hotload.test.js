@@ -588,7 +588,6 @@ test('热加载 1：旧 electron-ipc(v0.8.5) 存在时优先切换至新版 live
     assert.equal(h.shadowElements.get('quota-banner').hidden, true);
     assert.equal(h.shadowElements.get('quota-badge-val').textContent, '88%');
 
-    // 验证上下文模型列表已同步新版 cascadeModelConfigs 且状态与看板一致
     h.sandbox.__AGContextMeter.switchContextTabForTest('models');
     await h.flush();
     const collectTexts = (node) => {
@@ -601,7 +600,6 @@ test('热加载 1：旧 electron-ipc(v0.8.5) 存在时优先切换至新版 live
     assert.match(listText, /88%/);
     assert.match(listText, /无权限/);
 
-    // 验证重启入口仍精确走 Electron 主进程 restartHost，而非被 live-host 吞掉
     const restartRes = await h.sandbox.window.contextMeterAPI.restartHost();
     assert.equal(restartHits, 1);
     assert.equal(restartRes.supported, true);
@@ -657,7 +655,6 @@ test('热加载 2：接口存在但后台仍旧版 & live-host 失败回退旧 I
     assert.equal(h.sandbox.__AGContextMeter.getBackendStatusForTest().backendVersion, PROJECT_VERSION);
     assert.equal(h.shadowElements.get('quota-banner').hidden, true);
 
-    // 模拟 live-host 意外断开，触发受控回退到旧 electron-ipc (0.8.5)
     liveShouldFail = true;
     await h.sandbox.__AGContextMeter.refreshQuotaForTest(true);
     await h.flush();
@@ -699,7 +696,6 @@ test('热加载 3：重复热注入保持幂等、完全清理旧定时器、无
     const firstInstance = h.sandbox.__AGContextMeter;
     assert.equal(firstInstance.isDisposedForTest(), false);
 
-    // 模拟用户在热加载瞬间已打开模型设置列表、滚动到 240px，且修改了代理 URL 草稿尚未点保存
     h.sandbox.__AGContextMeter.showQuotaPanelForTest(false);
     const pCtx = h.shadowElements.get('panel');
     pCtx.hidden = false;
@@ -716,7 +712,6 @@ test('热加载 3：重复热注入保持幂等、完全清理旧定时器、无
     const intervalsBefore = h.getActiveIntervalCount();
     assert.equal(intervalsBefore, 1, '单实例只应有 1 个主轮询定时器');
 
-    // 连续重复热注入 2 次
     h.runBundle();
     await h.flush(60);
     assert.equal(firstInstance.isDisposedForTest(), true, '旧实例必须被完整 dispose');
@@ -782,11 +777,9 @@ test('热加载 4：live-host 多窗口 origin 隔离、不串账号缓存、/ru
   });
 
   try {
-    // 非授权 origin 必须严格 403 拒绝
     const badOriginRes = await postToLive('/runtime-info', 'https://127.0.0.1:59999');
     assert.equal(badOriginRes.status, 403);
 
-    // 两个授权窗口均可正常读取 /runtime-info 并返回精确匹配的 CORS Origin
     const rt1 = await postToLive('/runtime-info', origin1);
     assert.equal(rt1.status, 200);
     assert.equal(rt1.headers['access-control-allow-origin'], origin1);
@@ -799,7 +792,6 @@ test('热加载 4：live-host 多窗口 origin 隔离、不串账号缓存、/ru
     assert.equal(rt2.headers['access-control-allow-origin'], origin2);
     assert.deepEqual(rt2.json.origins.sort(), [origin1, origin2].sort());
 
-    // 测试 install.js probeLiveHostRuntimeInfo 与 shutdownLiveHostGracefully
     const probe = await probeLiveHostRuntimeInfo({ port, token: secret, origin: origin1 }, origin2);
     assert.equal(probe.ok, true);
     assert.equal(probe.backendVersion, PROJECT_VERSION);
@@ -859,7 +851,6 @@ test('热加载 5：应用内更新免 CDP 多窗口热加载闭环与失败安�
 
   let shutdownOldPids = [];
   try {
-    // 5a. 成功免 CDP 多窗口热加载：先起新 live-host -> 注入双窗口 -> 校验版本 -> 再关旧 live-host
     const okRes = await tryInAppHotReloadAfterUpdate({
       ok: true,
       diskInstalled: true,
@@ -895,7 +886,6 @@ test('热加载 5：应用内更新免 CDP 多窗口热加载闭环与失败安�
     assert.ok(win2Scripts[0].includes('54002') && win2Scripts[0].includes('42000'));
     assert.equal(JSON.parse(fs.readFileSync(stampPath, 'utf8')).pid, 2222);
 
-    // 5b. 失败回滚：当新 live-host 不可用时，保留原有 .live-session.json 并准确返回 restartRequired: true
     fs.writeFileSync(stampPath, JSON.stringify({ port: 41000, token: 'old-tok', pid: 1111, version: '0.8.6', origin: 'https://127.0.0.1:54001' }));
     const failLiveRes = await tryInAppHotReloadAfterUpdate({
       ok: true,
@@ -922,7 +912,6 @@ test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干
   const { dir, stateDir } = createIsolatedEnvDir('ag-upd-retry-');
   try {
     await withStateDir(stateDir, async () => {
-      // 确保默认不改变用户代理选择（插件代理默认关闭）
       const cfg = loadModulesConfig();
       cfg.modules.proxy.enabled = false;
       saveModulesConfig(cfg);
@@ -1012,7 +1001,6 @@ test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干
       assert.equal(zipAttempts, 3, '前两次瞬态 ETIMEDOUT 后第三次重试必须成功');
       assert.equal(retryOk.diagnostics.package.attemptsCount, 3);
 
-      // 超过最大重试次数仍失败时，必须保留脱敏阶段/超时位置诊断
       const alwaysFailFetcher = async (url, opts = {}) => {
         if (!opts.streamTo && String(url).includes('/releases')) return flakyFetcher(url, opts);
         const err = new Error('connect ETIMEDOUT 20.247.166.64:443');
@@ -1042,7 +1030,6 @@ test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干
       assert.equal(failRes.diagnostics.timeoutPhase, 'tcp_connect');
       assert.equal(failRes.diagnostics.attemptsCount, 2);
 
-      // 测试真实 requestGithubUrl 在开启带凭据自定义代理并连接失败时，诊断必须剥离用户名密码
       const deadSrv = http.createServer();
       await new Promise(r => deadSrv.listen(0, '127.0.0.1', r));
       const deadPort = deadSrv.address().port;
@@ -1082,7 +1069,6 @@ test('热加载 7：PROJECT_VERSION 精确跟随本插件 package.json 但不误
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-ver-iso-'));
   let h = null;
   try {
-    // 模拟 ASAR 内部 dist/modules-config.js 与上级宿主 package.json (2.32.1) 共存
     const distDir = path.join(dir, 'dist');
     fs.mkdirSync(distDir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'antigravity-host', version: '2.32.1' }));
@@ -1095,7 +1081,6 @@ test('热加载 7：PROJECT_VERSION 精确跟随本插件 package.json 但不误
     const hostModCfg = require(path.join(distDir, 'modules-config.js'));
     assert.equal(hostModCfg.PROJECT_VERSION, expectedPkgVersion, '未存在插件自身 package.json 时必须回退插件版本，绝不能误读宿主 2.32.1');
 
-    // 同目录存在本插件 package.json 时，应动态对齐新版本（例如 0.8.9）
     const extDir = path.join(dir, 'ext');
     fs.mkdirSync(extDir, { recursive: true });
     fs.writeFileSync(path.join(extDir, 'package.json'), JSON.stringify({ name: 'antigravity-context-viewer', version: '0.8.9' }));
@@ -1106,7 +1091,6 @@ test('热加载 7：PROJECT_VERSION 精确跟随本插件 package.json 但不误
     const extModCfg = require(path.join(extDir, 'modules-config.js'));
     assert.equal(extModCfg.PROJECT_VERSION, '0.8.9', '存在本插件 package.json 时 PROJECT_VERSION 必须随包版本动态更新');
 
-    // 渲染层：applyUpdate 返回 liveInjected: false 时不得将 #v 伪造为新版号
     h = createHotloadDomSandbox({
       liveBridge: null,
       contextMeterAPI: {
@@ -1226,7 +1210,6 @@ test('热加载 9：cli 注入失败时 rollbackPreparedLiveBridge 恢复旧 .li
     assert.equal(rb2.rolledBack, true);
     assert.equal(fs.existsSync(sessionPath), false, '无旧连接时回滚应清理新建的 .live-session.json');
 
-    // timingSafeTokenEqual 拒绝错长度与空/错误 token
     const { createLiveRequestHandler } = require('../lib/live-host');
     const handler = createLiveRequestHandler({
       api: { origin: 'https://127.0.0.1:51111', origins: ['https://127.0.0.1:51111'] },
@@ -1240,7 +1223,6 @@ test('热加载 9：cli 注入失败时 rollbackPreparedLiveBridge 恢复旧 .li
     await handler({ method: 'POST', url: '/runtime-info', headers: { origin: 'https://127.0.0.1:51111', 'x-ag-context-token': 'secret-token-value-999999' } }, rBadSameLen);
     assert.equal(rBadSameLen.status, 403);
 
-    // checkUpdateAsync 报错脱敏代理凭据
     const collector = require('../lib/meter-collector');
     const errRes = await collector.checkUpdateAsync({
       force: true,
@@ -1371,7 +1353,6 @@ test('热加载 12：build-renderer 检测到 truncated for diff preview 时立�
     assert.equal(Buffer.compare(beforeBytes, afterBytes), 0, '严禁覆盖或修改截断源文件现场字节');
     assert.equal(fs.readFileSync(tmpOut, 'utf8'), '// PREVIOUS_VALID_BUNDLE', '中止构建时不得覆写已有构建产物');
 
-    // 恢复为正常完整源码后应能正常构建
     fs.copyFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), truncatedMainPath);
     buildRenderer({ rootDir: tmpRoot, srcDir: tmpSrc, targetFile: tmpOut });
     const builtContent = fs.readFileSync(tmpOut, 'utf8');
@@ -1388,7 +1369,6 @@ test('热加载 10：live-host /runtime-info 返回 hostBuildId 且 cli 同版�
 
   const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-buildid-mismatch-'));
   try {
-    // 写入与当前 version 相同但 hostBuildId 明显陈旧的 .live-session.json
     const staleStamp = {
       port: 65431,
       token: 'stale-tok',
@@ -1403,7 +1383,6 @@ test('热加载 10：live-host /runtime-info 返回 hostBuildId 且 cli 同版�
 
     const fakeSnapshot = { running: true, pageFound: true, origin: 'https://127.0.0.1:59991', origins: ['https://127.0.0.1:59991'], ipcBackendVersion: '0.8.7', hasIpcBridge: true, hasQuotaIpcBridge: true };
     const { ensureLiveBridgeIfNeeded } = require('../cli');
-    // 在无真实 Antigravity 环境下验证不复用旧构建后进入拉新流程且不返回 reused: true
     const res = await ensureLiveBridgeIfNeeded(fakeSnapshot, { stateDir: tmpState });
     assert.notEqual(res?.reused, true, '同版本不同 hostBuildId 时绝不能直接复用旧 live-host 内存进程');
     if (res?.pid && Number(res.pid) !== process.pid) {
@@ -1466,11 +1445,9 @@ test('热加载 11：仅更新 meter-task-quota.js 时 hostCore 与 watchBundle 
     const bundleBefore = getWatchBundleBuildId(fakeRepo);
     assert.match(hostBefore, /^[0-9a-f]{12}$/);
     assert.match(bundleBefore, /^[0-9a-f]{12}$/);
-    // 文件未变时连续查询保持稳定
     assert.equal(getHostCoreBuildId(fakeRepo), hostBefore);
     assert.equal(getWatchBundleBuildId(fakeRepo), bundleBefore);
 
-    // 1. 文件未变化时，守护进程多轮轮询不会触发自重载
     let unchangedReloadCount = 0;
     const steadyRes = await cli.runWatchDaemon({
       bundleDir: fakeRepo,
@@ -1492,7 +1469,6 @@ test('热加载 11：仅更新 meter-task-quota.js 时 hostCore 与 watchBundle 
     assert.equal(steadyRes.selfReloaded, false, '文件未变化时不应触发自重载');
     assert.equal(unchangedReloadCount, 0, '文件未变化时不应产生重载子进程');
 
-    // 2. 仅更新 meter-task-quota.js 后，两个构建标识都应更新，且守护进程触发一次自重载
     const quotaPath = path.join(fakeRepo, 'meter-task-quota.js');
     let mutated = false;
     let changedReloadCount = 0;
@@ -1527,7 +1503,6 @@ test('热加载 11：仅更新 meter-task-quota.js 时 hostCore 与 watchBundle 
     assert.equal(reloadRes.exitReason, 'host_bundle_reloaded');
     assert.equal(changedReloadCount, 1, '单次变更应只触发一次自重载');
 
-    // 3. 新版本稳定后再次运行多轮轮询，不会反复触发重载
     let postReloadCount = 0;
     const postSteadyRes = await cli.runWatchDaemon({
       bundleDir: fakeRepo,

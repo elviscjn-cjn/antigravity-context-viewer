@@ -23,7 +23,6 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
     const fiveHoursAgo = nowMs - 5 * 3600 * 1000;
     const calls = {};
 
-    // 写入 4000 条 30 天内历史噪音（窗口外）
     for (let i = 0; i < 4000; i++) {
       const ts = fiveHoursAgo - 60000 - i * 500000;
       calls[`hist_${i}`] = {
@@ -40,7 +39,6 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
       };
     }
 
-    // 写入 3 条 5H 窗口内的目标记录（含大写 accountScopeKey 与大写 CLI source）+ 1 条 timestamp=0 遗留行
     calls.win_1 = {
       callId: 'win_1',
       cascadeId: 'cid_win_1',
@@ -85,7 +83,6 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
     });
     assert.equal(writeRes.ok, true);
 
-    // 1. 验证窗口流式下推只扫描 3 条（2 条窗口内 + 1 条 timestamp=0 遗留行），而非 4003 条全账号行
     const matchedKeys = [];
     const t0 = Date.now();
     const winRes = storage.forEachSqliteLedgerCallsInWindowSync(
@@ -104,7 +101,6 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
     assert.deepEqual(matchedKeys.sort(), ['legacy_zero_ts', 'win_1', 'win_2']);
     assert.ok(elapsedMs < 500, `4000 条大账本窗口下推应毫秒级完成，实际耗时 ${elapsedMs}ms`);
 
-    // 2. 用 EXPLAIN QUERY PLAN 实证 UNION ALL 命中双列范围索引 (account_scope_key=? AND timestamp>? AND timestamp<?)
     const sqlitePath = storage.getPricingLedgerSqlitePath(ledgerPath);
     const db = new DatabaseSync(sqlitePath, { readOnly: true });
     try {
@@ -116,14 +112,12 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
       const details = plan.map(r => String(r.detail || '')).join(' | ');
       assert.match(details, /idx_calls_account_ts\s*\(account_scope_key=\?\s+AND\s+timestamp>\?\s+AND\s+timestamp<\?\)/i);
 
-      // 验证大写 source: 'CLI' 已在入库列规范化为 'cli'
       const srcRow = db.prepare('SELECT source FROM calls WHERE call_key = ?').get('win_1');
       assert.equal(srcRow?.source, 'cli');
     } finally {
       db.close();
     }
 
-    // 3. 验证 forEachSqliteLedgerCallsBySourceSync('cli') 可精准命中原大写 CLI 记录
     const cliKeys = [];
     const cliRes = storage.forEachSqliteLedgerCallsBySourceSync(ledgerPath, 'cli', (_c, k) => cliKeys.push(k), {
       includeColdArchive: false,
@@ -139,7 +133,6 @@ test('v1.0.29 切片 1-1: SQLite 窗口下推 UNION ALL 命中复合索引双列
 test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早期重度消耗倒计时，及 0% 耗尽态保留满池容量估算', () => {
   const nowMs = Date.parse('2026-12-14T12:00:00.000Z');
 
-  // 1) 7D 周窗口刚过去 4 小时（elapsedFrac = 4 / 168 ≈ 0.0238 < 0.05），但已重度消耗 40%（usedFrac = 0.40 >= 0.15）
   const sevenDaysMs = 7 * 24 * 3600 * 1000;
   const elapsed4hMs = 4 * 3600 * 1000;
   const burstPace = core.evaluateQuotaPace({
@@ -149,11 +142,9 @@ test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早�
   }, nowMs);
   assert.equal(burstPace.available, true);
   assert.equal(burstPace.tierKey, 'fast');
-  // 按 4h 烧 40% 推算，剩余 60% 预计 6 小时（21,600,000ms）耗尽
   assert.ok(Number.isFinite(burstPace.estRunoutMs), '早期重度消耗（>=15%）应给出 estRunoutMs 预警');
   assert.ok(Math.abs(burstPace.estRunoutMs - 6 * 3600 * 1000) < 60000, `预期约 6h，实际 ${burstPace.estRunoutMs}ms`);
 
-  // 2) 早期微小消耗（elapsedFrac = 2.4%, usedFrac = 5% < 15%）仍稳健抑制噪声返回 null
   const quietEarly = core.evaluateQuotaPace({
     windowKey: 'weekly',
     remainingFraction: 0.95,
@@ -162,7 +153,6 @@ test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早�
   assert.equal(quietEarly.available, true);
   assert.equal(quietEarly.estRunoutMs, null);
 
-  // 3) 兼容 bucketId 兜底识别 5h 窗口 + 10 位秒级 resetAtMs（同时严格保持 daily 静默）
   const secResetPace = core.evaluateQuotaPace({
     bucketId: 'quota_five_hour_pool',
     remainingFraction: 0.5,
@@ -173,7 +163,6 @@ test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早�
   assert.equal(secResetPace.timePct, 50);
   assert.equal(core.evaluateQuotaPace({ windowKey: 'daily', remainingFraction: 0.5, resetAtMs: nowMs + 3600000 }, nowMs).available, false);
 
-  // 4) estimateQuotaCapacityFromLedgerSamples 在 0% 耗尽临界态保留满池总容量与满池 API 价值
   const exhaustedWithLedger = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: 'acct_zero@example.com',
     poolKey: 'shared_gemini_main',
@@ -189,7 +178,6 @@ test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早�
   assert.equal(exhaustedWithLedger.estTotalTokens, 85000000);
   assert.equal(exhaustedWithLedger.estTotalApiUsd, 24.5);
 
-  // 无任何样本的 0% 耗尽态仍保持兼容返回 null 满池容量与 0 剩余
   const exhaustedNoSamples = core.estimateQuotaCapacityFromLedgerSamples({
     accountScopeKey: 'acct_zero@example.com',
     poolKey: 'shared_gemini_main',
@@ -202,7 +190,6 @@ test('v1.0.29 切片 1-2: evaluateQuotaPace 窗口全兼容/秒级时间戳/早�
 });
 
 test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI queryCliUsage 写缓存闭环、scanCliSessions timestampMs 与 companion 原子写', async () => {
-  // 1) buildUsageOverviewReconciliation: 大小写 CLI、大小写 accountScopeKey、responseId 去重与 modelExactId 补算成本
   const recon = core.buildUsageOverviewReconciliation([
     {
       responseId: 'resp_dup_1',
@@ -217,7 +204,6 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
       status: 'final'
     },
     {
-      // 同一 responseId 的重复推送必须去重，不能双计
       responseId: 'resp_dup_1',
       source: 'cli',
       accountScopeKey: 'acct_elvis@example.com',
@@ -242,7 +228,6 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
   assert.equal(recon.cost.pricedCount, 1, '仅有 modelExactId 时应自动补算费用');
   assert.ok(recon.cost.totalCostUSD > 0);
 
-  // 2) queryCliUsage: 注入自定义 _history，验证 today/month/all 写缓存守恒与自定义 now 不被陈旧 summary.todayTokens 污染
   const fakeHistory = {
     summary: {
       grandTotalTokens: 1000000,
@@ -252,7 +237,7 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
       totalOutputTokens: 100000,
       totalSteps: 10,
       activeDaysCount: 2,
-      todayTokens: 999999 // 故意设为与目标 now 日期不符的陈旧值
+      todayTokens: 999999
     },
     dailyMap: {
       '2026-12-13': { total: 600000, input: 100000, cacheWrite: 200000, cache: 250000, output: 50000, steps: 6 },
@@ -277,7 +262,7 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
   try {
     const todayRes = await cliMonitor.queryCliUsage({
       period: 'today',
-      now: new Date('2026-12-14T00:15:00.000Z'), // UTC+8 为 2026-12-14 08:15
+      now: new Date('2026-12-14T00:15:00.000Z'),
       tzOffsetMinutes: 480,
       agDir: tmpDir,
       stateDir: tmpDir,
@@ -288,7 +273,6 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
     assert.equal(todayRes.totals.cacheCreationTokens, 100000);
     assert.equal(todayRes.topModels[0].cacheCreationTokens, 100000);
 
-    // 3) scanCliSessions: SQLite 仅带 timestampMs 的更新调用不被较旧 transcript 尾行覆盖
     const agCliDir = path.join(tmpDir, 'cli');
     const agDir = path.join(tmpDir, 'ag');
     const sid = 'sess-v1029-tsms';
@@ -349,7 +333,6 @@ test('v1.0.29 切片 1-3: 多端对账大小写无关/responseId去重、CLI que
     assert.equal(matched.sessionCacheCreationTokens, 3000);
     assert.equal(matched.latestCallMetrics?.stepIndex, 2);
 
-    // 4) companion 进程会话绑定原子落盘无残留 .tmp 文件
     cliCompanion.recordProcessSessionBinding({
       pid: process.pid,
       sessionId: sid,

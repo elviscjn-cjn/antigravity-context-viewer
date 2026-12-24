@@ -154,7 +154,6 @@ test('live-i18n: 主页面冷启动未水合返回 non_host_page 时，即使内
 
   const cfg = { enabled: true, language: 'zh-CN', brandTitle: 'english', shouldInject: true };
 
-  // 1. 首次调用：主页面尚未水合（non_host_page），iframe 成功 -> 整体仍必须返回 ok: false + no_host_page_targets
   const bootRes = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfg,
     _discoverCdp: discover,
@@ -165,7 +164,6 @@ test('live-i18n: 主页面冷启动未水合返回 non_host_page 时，即使内
   assert.equal(mainEnv.init, false);
   assert.equal(iframeEnv.init, true);
 
-  // 2. 主页面水合完成后再次注入 -> 整体返回 ok: true 且主页面完成注入
   mainEnv.isHostPage = true;
   const readyRes = await liveI18n.injectRuntimeI18nIntoTargets({
     chineseConfig: cfg,
@@ -210,7 +208,6 @@ test('live-host: inspectPageInjectionState 在单次复检中回传运行时汉�
     close() {}
   });
 
-  // 1. evaluatePageNeedsReinject 单次调用即返回 runtimeI18nActive
   const verdict = await evaluatePageNeedsReinject(page, {
     expectedVer: '1.1.6',
     expectedPort: 49123,
@@ -222,7 +219,6 @@ test('live-host: inspectPageInjectionState 在单次复检中回传运行时汉�
   assert.equal(verdict.runtimeI18nActive, false);
   assert.equal(evalCalls, 1);
 
-  // 2. reinjectMissingCdpPagesIfNeeded 将 runtimeI18nActive 同步写入 verifiedPageMap
   const verifiedPageMap = new Map();
   const cdpSnap = { port: 58321, pages: [page], allTargets: [page] };
   const liveInfo = { port: 49123, version: '1.1.6' };
@@ -237,7 +233,6 @@ test('live-host: inspectPageInjectionState 在单次复检中回传运行时汉�
   assert.equal(r1.reinjected, false);
   assert.equal(verifiedPageMap.get('page-1')?.runtimeI18nActive, false);
 
-  // 3. 当页面完全失活后触发热重注，verifiedPageMap 应显式将 runtimeI18nActive 置为 false 驱动后续补注汉化
   pageState = { mounted: false };
   verifiedPageMap.get('page-1').runtimeI18nActive = true;
   const r2 = await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveInfo, {
@@ -370,7 +365,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   });
   t.after(() => rt.shutdown({ disposeWindows: false }));
 
-  // 1. 冷启动竞态：第 1 轮主页面返回 non_host_page（即使整体返回 ok:true 也不能写死缓存）
   nextInjectResult = {
     ok: true,
     buildHash: 'hash12345678',
@@ -386,28 +380,23 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 1, '第 1 轮应尝试注入');
 
-  // 2. 第 2 轮主页面水合完成，因上轮未锁死缓存，应自动补注并成功
   nextReinjectPlan = { reinjected: false, ownedByAnother: false, setRuntimeI18n: undefined };
   nextInjectResult = null;
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 2, '冷启动 non_host_page 后下轮必须自动重试补注');
 
-  // 3. 稳态轮询（主页面 runtimeI18nActive=true 且配置未变）应跳过多余注入
   nextReinjectPlan = { reinjected: false, ownedByAnother: false, setRuntimeI18n: true };
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 2, '稳态下不应重复触发 CDP 汉化注入');
 
-  // 4. 模拟窗口原地刷新（同 page.id、同 url）：插件本体被重注 (reinjected: true) -> 必须立即同步重注汉化
   nextReinjectPlan = { reinjected: true, ownedByAnother: false, setRuntimeI18n: false };
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 3, '同 page.id 重载导致本体重注后，必须自动重新注入汉化');
 
-  // 5. 模拟仅汉化丢失（插件本体仍在 reinjected: false，但页面探活返回 runtimeI18nActive: false）-> 自动补注
   nextReinjectPlan = { reinjected: false, ownedByAnother: false, setRuntimeI18n: false };
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 4, '仅汉化失活时复检必须自动补注汉化');
 
-  // 6. 后打开第三方 plugin:// iframe 不触发注入；后打开内置 plugin://swarm iframe 立即触发补注
   nextReinjectPlan = { reinjected: false, ownedByAnother: false, setRuntimeI18n: true };
   currentCdpSnap = {
     ...currentCdpSnap,
@@ -423,7 +412,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 5, '后打开的内置 plugin:// 子框架必须自动补注汉化');
 
-  // 7. 内置 plugin:// 子框架原地刷新（同 id 与 url）时，周期探活发现 i18nActive=false 后自动补注
   nextProbeResult = {
     activeTargets: 1,
     chineseActiveTargets: 1,
@@ -437,7 +425,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   assert.ok(probeCalls >= 1, '存在内置子框架时应执行子框架存活探测');
   assert.equal(injectCalls.length, 6, '内置子框架原地刷新失活后必须自动补注');
 
-  // 8. 窗口列表短暂为空后恢复（同 page.id）-> lastChineseSig 已被清空，应重新注入
   currentCdpSnap = { cdpPortAlive: true, port: 58321, pages: [], allTargets: [] };
   await rt.runDualModePollCycle();
   currentCdpSnap = { cdpPortAlive: true, port: 58321, pages: [pageMain], allTargets: [pageMain] };
@@ -445,7 +432,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 7, 'pages 短暂清空后恢复时必须重新注入汉化');
 
-  // 9. 关闭中文后再重新开启 -> 必须重新触发注入
   writeChineseModuleConfig(tmpDir, { enabled: false, language: 'en', brandTitle: 'english', meterEnabled: true });
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 7, '关闭中文且品牌为英文时不应注入');
@@ -453,7 +439,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 8, '重新开启中文后必须重新注入');
 
-  // 10. 若窗口存在外部旧运行时返回 reloadRequired: true，同签名后续轮询不得重复刷 CDP；直到窗口重载失活后才恢复重试
   writeChineseModuleConfig(tmpDir, { enabled: true, language: 'zh-CN', brandTitle: 'translated', meterEnabled: true });
   nextInjectResult = {
     ok: false,
@@ -466,7 +451,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 9, 'reloadRequired 同签名不应反复刷 CDP');
 
-  // 页面真实重载后解除 reloadRequired 锁定
   nextInjectResult = {
     ok: true,
     buildHash: 'hash12345678',
@@ -480,7 +464,6 @@ test('sidecar runDualModePollCycle: 同 page.id 重载、单汉化失活、冷�
   await rt.runDualModePollCycle();
   assert.equal(injectCalls.length, 10, '窗口真实重载后必须解除 reloadRequired 并完成注入');
 
-  // 11. 即使 meter 模块被关闭（skippedReason: 'meter_disabled'），周期探活发现页面失去汉化后仍应自动补注
   writeChineseModuleConfig(tmpDir, { enabled: true, language: 'zh-CN', brandTitle: 'translated', meterEnabled: false });
   nextReinjectPlan = { reinjected: false, ownedByAnother: false, setRuntimeI18n: undefined, skippedReason: 'meter_disabled' };
   nextProbeResult = {

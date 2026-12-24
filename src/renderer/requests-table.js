@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 可复用请求记录表格组件 (createRequestsTable)
- *
- * 职责：
- * - 独立实例化（插件面板与个人详情页各自持有实例），替代 cloneNode(true) DOM 镜像
- * - 每个实例拥有独立状态：状态筛选、7 项排序、单行展开详情、滚动位置、分页批加载（100/批，最多 300 条）、
- *   来源/账号范围筛选、刷新与同步价格按钮反馈（3 秒自动消失内联提示）
- * - 直接在当前实例的 Shadow Root 内挂载 req-sort-dropdown.js，弹出菜单位于按钮正下方且可见
- * - 宽度自适应隐藏列顺序：账号 -> 会话 -> 输出 -> 费用，任何宽度不出现横向滚动条
- * - 定时刷新增量更新，新数据插到顶部，保留排序/筛选/展开行/滚动位置
- */
 (function (rootScope) {
   const MAX_RECORDS = 300;
   const PAGE_STEP = 100;
@@ -29,14 +18,6 @@
     'cache_hit_asc'
   ]);
 
-  /**
-   * 按容器实际宽度计算需要收进展开详情的列集合（严格按 账号 -> 会话 -> 输出 -> 费用 顺序）
-   * - >= 1100px: 全部 9 列显示
-   * - 960 ~ 1099px: 隐藏 账号
-   * - 820 ~ 959px (含 900px): 隐藏 账号、会话
-   * - 720 ~ 819px: 隐藏 账号、会话、输出
-   * - < 720px (含 700px): 隐藏 账号、会话、输出、费用
-   */
   function computeResponsiveHiddenCols(widthPx) {
     const w = Number(widthPx);
     if (!Number.isFinite(w) || w <= 0 || w >= 1100) return [];
@@ -46,9 +27,6 @@
     return ['account', 'session', 'output', 'cost'];
   }
 
-  /**
-   * 邮箱打码：如 alice.demo@example.com -> ali***emo
-   */
   function maskAccountEmail(raw) {
     const str = String(raw || '').trim();
     if (!str) return '—';
@@ -200,11 +178,6 @@
     return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
   }
 
-  /**
-   * 格式化时间列：
-   * - 今天显示 HH:MM:SS，非今天显示 MM-DD HH:MM
-   * - provisional 时间前加 "≈"，悬停提示中标明来源
-   */
   function rtFiniteNumOrNull(val) {
     if (val === null || val === undefined || typeof val === 'boolean') return null;
     if (typeof val === 'string' && !val.trim()) return null;
@@ -263,9 +236,6 @@
     return { text, fullText, tooltip, isProvisional: isProv, ts: rawTs };
   }
 
-  /**
-   * 提取实际模型名、思考档位标签、以及是否需要展示小字「请求 xxx」
-   */
   function resolveModelDisplay(rec, options = {}) {
     const clean = (v) => {
       const s = String(v || '').trim();
@@ -274,7 +244,6 @@
     };
     const actual = clean(rec?.modelKey) || clean(rec?.modelExactId) || clean(rec?.model) || '—';
 
-    // 提取思考档位（High / Medium / Low / Minimal / XHigh / Max）
     let effort = clean(rec?.effort);
     if (!effort) {
       const probe = `${rec?.modelLabel || ''} ${rec?.model || ''} ${rec?.requestedModel || ''}`;
@@ -309,9 +278,6 @@
     return { actual, effort, requestedDiffText };
   }
 
-  /**
-   * 动态计算单条记录的费用、单价明细及缓存节省金额
-   */
   function computeRecordCostDetail(rec, options = {}) {
     const inp = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens) ?? 0);
     const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens) ?? 0);
@@ -1077,11 +1043,6 @@
     }
   `;
 
-  /**
-   * 创建独立的请求记录表格组件实例
-   * @param {HTMLElement} container 挂载容器
-   * @param {Object} options 配置与回调
-   */
   function createRequestsTable(container, options = {}) {
     if (!container) return null;
     const doc = options.document || container.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -1092,7 +1053,6 @@
       || (typeof rootScope !== 'undefined' ? rootScope.AGReqSortDropdown : null)
       || (typeof window !== 'undefined' ? window.AGReqSortDropdown : null);
 
-    // 实例私有状态（不同实例之间完全隔离）
     const state = {
       statusFilter: options.initialStatusFilter || 'all',
       sortBy: options.initialSortBy || 'time_desc',
@@ -1113,7 +1073,7 @@
     };
 
     let toastTimer = null;
-    let toastState = null; // { kind: 'ok'|'err'|'info', text: '' }
+    let toastState = null;
     let latestRecords = [];
     let latestRenderedRows = [];
     let latestVisibleKeys = [];
@@ -1123,7 +1083,6 @@
     let latestRenderSig = '';
     let latestVirtualRangeKey = '';
     let filterSortCache = { sig: '', result: null };
-    // 按 rowKey 缓存已创建的 <tr> 节点与单行视觉签名，排序/筛选/单条流式更新时直接复用既有 DOM
     const rowNodeCache = new Map();
     const perfStats = {
       sortCount: 0,
@@ -1139,7 +1098,6 @@
       virtualWindowRange: [0, 0]
     };
 
-    // 独立 Shadow Root（不克隆任何既有 DOM）
     const hostEl = doc.createElement('div');
     hostEl.className = 'ag-requests-table-host';
     hostEl.setAttribute('data-ag-requests-table', 'true');
@@ -1159,7 +1117,6 @@
     rootEl.setAttribute('data-theme', state.theme);
     shadow.appendChild(rootEl);
 
-    // 1. 顶部工具栏
     const toolbarEl = doc.createElement('div');
     toolbarEl.className = 'rt-toolbar';
 
@@ -1172,7 +1129,6 @@
 
     const rtT = (key, vars = null) => rtTranslate(state.lang, key, vars);
 
-    // 全部 / 成功 / 异常 筛选
     const filterSeg = doc.createElement('div');
     filterSeg.className = 'rt-seg';
     filterSeg.setAttribute('role', 'group');
@@ -1194,7 +1150,6 @@
         if (state.statusFilter === fk) return;
         state.statusFilter = fk;
         state.loadedCount = PAGE_STEP;
-        // 点击当帧第一行立即同步状态筛选按钮高亮态
         syncFilterButtons();
         render({ reuseSortCache: true });
       });
@@ -1207,7 +1162,6 @@
       || null;
     if (attachRtGlider) attachRtGlider(filterSeg, '.rt-seg-btn');
 
-    // 排序下拉（直接复用 req-sort-dropdown.js，挂载在本实例 Shadow Root 内）
     const sortSlot = doc.createElement('div');
     sortSlot.className = 'rt-sort-slot';
     sortSlot.setAttribute('data-rt-sort-slot', 'true');
@@ -1228,14 +1182,12 @@
       sortCtrl.mount(sortSlot, shadow);
     }
 
-    // 同步价格按钮
     const syncPriceBtn = doc.createElement('button');
     syncPriceBtn.type = 'button';
     syncPriceBtn.className = 'rt-btn';
     syncPriceBtn.setAttribute('data-rt-action', 'sync-pricing');
     syncPriceBtn.textContent = rtT('reqTable.syncPrice');
 
-    // 刷新按钮
     const refreshBtn = doc.createElement('button');
     refreshBtn.type = 'button';
     refreshBtn.className = 'rt-btn rt-btn-icon';
@@ -1254,7 +1206,6 @@
     toolbarEl.appendChild(actionsEl);
     rootEl.appendChild(toolbarEl);
 
-    // Toast 内联提示条（3 秒自动消失，不用 alert）
     const toastEl = doc.createElement('div');
     toastEl.className = 'rt-toast-bar';
     toastEl.setAttribute('role', 'status');
@@ -1262,7 +1213,6 @@
     toastEl.setAttribute('data-rt-toast', 'true');
     rootEl.appendChild(toastEl);
 
-    // 2. 表格滚动容器 + Sticky 表头 + Tbody
     const scrollWrap = doc.createElement('div');
     scrollWrap.className = 'rt-table-scroll';
     scrollWrap.setAttribute('data-rt-scroll', 'true');
@@ -1327,7 +1277,6 @@
     scrollWrap.appendChild(emptyEl);
     rootEl.appendChild(scrollWrap);
 
-    // 3. 底部常驻状态条（分页信息 + 价格更新与来源）
     const footerEl = doc.createElement('div');
     footerEl.className = 'rt-footer';
     const pagerInfoEl = doc.createElement('span');
@@ -1620,7 +1569,6 @@
         return v;
       };
 
-      // 1. 基本信息
       const secBase = makeSection(rtT('reqTable.secInfo'));
       const idRow = doc.createElement('div');
       idRow.className = 'rt-detail-kv';
@@ -1663,7 +1611,6 @@
       addKv(secBase, rtT('reqTable.colSession'), getSessionTitle(rec), getSessionTitle(rec));
       grid.appendChild(secBase);
 
-      // 2. Token 明细
       const secTok = makeSection(rtT('reqTable.secTokens'));
       addKv(secTok, rtT('reqTable.newInput'), formatExactInt(costDetail.inp));
       addKv(secTok, rtT('turnHover.cacheRead'), formatExactInt(costDetail.cacheRead));
@@ -1674,7 +1621,6 @@
       }
       grid.appendChild(secTok);
 
-      // 3. 耗时明细
       const secTime = makeSection(rtT('reqTable.secTiming'));
       addKv(secTime, rtT('reqTable.ttft'), formatDurationShort(rec?.ttftSec, state.lang));
       addKv(secTime, rtT('reqTable.streamDur'), formatDurationShort(rec?.streamingSec, state.lang));
@@ -1683,7 +1629,6 @@
       addKv(secTime, rtT('reqTable.e2eSpeed'), speedPair.e2e.text, speedPair.e2e.tooltip);
       grid.appendChild(secTime);
 
-      // 4. 费用明细
       const secCost = makeSection(rtT('reqTable.secCost'));
       addKv(
         secCost,
@@ -1721,7 +1666,6 @@
 
       td.appendChild(grid);
 
-      // 5. 状态 + 错误原文 + 跳到会话按钮
       const statusInfo = resolveRecordStatus(rec, state.lang);
       if (rec?.error) {
         const errBox = doc.createElement('div');
@@ -1766,9 +1710,6 @@
     let latestCostCache = new Map();
     let latestFilterSortSig = '';
 
-    /**
-     * 原地 O(1) 切换单行展开详情（不重建全表 100~300 行 DOM，保留滚动位置与既有行引用）
-     */
     function toggleExpandedRowInPlace(nextRowKey) {
       const targetKey = nextRowKey || null;
       const savedScrollTop = scrollWrap.scrollTop;
@@ -1833,7 +1774,6 @@
       const speedPair = resolveSpeedPair(rec, { ...options, lang: state.lang });
       const sessionTitle = getSessionTitle(rec);
 
-      // 1. 时间
       const tdTime = doc.createElement('td');
       tdTime.setAttribute('data-col', 'time');
       if (timeInfo.tooltip) tdTime.title = timeInfo.tooltip;
@@ -1851,7 +1791,6 @@
       tdTime.appendChild(timeWrap);
       tr.appendChild(tdTime);
 
-      // 2. 会话
       const tdSession = doc.createElement('td');
       tdSession.setAttribute('data-col', 'session');
       if (rec?.cascadeId) {
@@ -1877,7 +1816,6 @@
       }
       tr.appendChild(tdSession);
 
-      // 3. 模型
       const tdModel = doc.createElement('td');
       tdModel.setAttribute('data-col', 'model');
       const mStack = doc.createElement('div');
@@ -1907,7 +1845,6 @@
       tdModel.appendChild(mStack);
       tr.appendChild(tdModel);
 
-      // 4. 账号
       const tdAccount = doc.createElement('td');
       tdAccount.setAttribute('data-col', 'account');
       tdAccount.className = acctInfo.masked === '—' ? 'rt-muted' : '';
@@ -1915,7 +1852,6 @@
       if (acctInfo.email) tdAccount.title = acctInfo.email;
       tr.appendChild(tdAccount);
 
-      // 5. 输入（主数字总输入，小字 缓存 xx · 新增 xx）
       const tdInput = doc.createElement('td');
       tdInput.setAttribute('data-col', 'input');
       tdInput.className = 'is-num';
@@ -1933,7 +1869,6 @@
       tdInput.appendChild(inStack);
       tr.appendChild(tdInput);
 
-      // 6. 缓存命中（小进度条 + 百分比）
       const tdCache = doc.createElement('td');
       tdCache.setAttribute('data-col', 'cacheHit');
       tdCache.className = 'is-num';
@@ -1960,21 +1895,18 @@
       tdCache.appendChild(cWrap);
       tr.appendChild(tdCache);
 
-      // 7. 输出
       const tdOutput = doc.createElement('td');
       tdOutput.setAttribute('data-col', 'output');
       tdOutput.className = 'is-num';
       tdOutput.textContent = formatCompactTokens(costDetail.outp);
       tr.appendChild(tdOutput);
 
-      // 8. 费用
       const tdCost = doc.createElement('td');
       tdCost.setAttribute('data-col', 'cost');
       tdCost.className = `is-num rt-cost-val${costDetail.isPriced ? '' : ' is-unpriced'}`;
       tdCost.textContent = costDetail.isPriced ? formatUsd3(costDetail.costUSD) : '—';
       tr.appendChild(tdCost);
 
-      // 9. 耗时（总耗时 + 小字 首字 xx 秒 · xx tok/s）
       const tdDur = doc.createElement('td');
       tdDur.setAttribute('data-col', 'duration');
       tdDur.className = 'is-num';
@@ -2021,9 +1953,6 @@
       }
     }
 
-    /**
-     * 计算单行展示级内容签名：用于行节点 DOM 复用与局部单行 Patch
-     */
     function computeRowRenderSignature(rec, costDetail, pricingMeta, todayYmd) {
       const ts = rtResolveTimestampMs(rec);
       const isProv = Boolean(rec?.dateIsProvisional === true || rec?.dateSource === 'provisional');
@@ -2056,9 +1985,6 @@
       ].join('|');
     }
 
-    /**
-     * 获取或复用指定 rowKey 的数据行 <tr>，签名一致时零节点创建直接复用
-     */
     function acquireDataRow(rec, idx, costDetail, pricingMeta, nowDate, todayYmd) {
       const rowKey = getRecordKey(rec, idx);
       const rowSig = computeRowRenderSignature(rec, costDetail, pricingMeta, todayYmd);
@@ -2127,7 +2053,6 @@
       const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
       const renderSig = `${filterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
 
-      // 零闪烁全模式短路：轮询快照、过滤/排序条件、展开态与分页未变化且非虚拟窗滚动切窗时直接跳过重排与 DOM 重建
       if (!opts.force && !opts.virtualWindowRefresh && latestRenderSig && renderSig === latestRenderSig) {
         perfStats.renderSkipCount += 1;
         return;
@@ -2147,7 +2072,6 @@
       const visible = rows.slice(0, shownCount);
       const visibleKeys = visible.map((r, i) => getRecordKey(r, i));
 
-      // 超过 150 条自动激活大列表可视区 CSS content-visibility 跳过离屏重排
       const isLargeList = visible.length > LARGE_LIST_ROW_THRESHOLD;
       perfStats.largeListOptimized = isLargeList;
       if (isLargeList) tableEl.setAttribute('data-rt-large', 'true');
@@ -2175,7 +2099,6 @@
       const useVirtualWindow = Boolean(state.virtualize && isLargeList);
       perfStats.virtualWindowActive = useVirtualWindow;
 
-      // 显式虚拟滚动模式（>150 条）：仅渲染可视区窗口切片 + 上下占位行，并复用行节点池
       if (useVirtualWindow) {
         const { start, end } = computeVirtualRange(visible.length);
         const rangeKey = `${start}:${end}:${visible.length}`;
@@ -2213,7 +2136,6 @@
       perfStats.virtualWindowRange = [0, visible.length];
       latestVirtualRangeKey = '';
 
-      // 分页尾部增量追加快速路径：仅 loadedCount 增长且前缀完全一致时直接追加新行，不销毁重建前面已渲染行
       const canAppendPageOnly = metaSig === latestRenderedMetaSig
         && pricingMeta.sig === latestPricingSig
         && latestVisibleKeys.length > 0
@@ -2238,7 +2160,6 @@
         return;
       }
 
-      // 同键序列局部单行 Patch 快速路径：key 顺序未变仅少数行数据刷新（如 streaming 更新）时，原地替换变动行而不重建整表
       const sameKeySequence = metaSig === latestRenderedMetaSig
         && latestVisibleKeys.length === visibleKeys.length
         && latestVisibleKeys.length > 0
@@ -2291,7 +2212,6 @@
         && visibleKeys.length >= latestVisibleKeys.length;
 
       if (canPrependOnly) {
-        // 检查旧顶部 key 在新列表里的位置：若新记录只插在顶部，则直接 insertBefore 顶部新行，保留旧 DOM 与展开状态
         const oldFirstKey = latestVisibleKeys[0];
         const shiftIdx = visibleKeys.indexOf(oldFirstKey);
         if (shiftIdx === 0 && visibleKeys.length === latestVisibleKeys.length && visibleKeys.every((k, i) => k === latestVisibleKeys[i])) {
@@ -2312,7 +2232,6 @@
               tbodyEl.insertBefore(built.tr, firstExisting);
               if (built.detailTr) tbodyEl.insertBefore(built.detailTr, firstExisting);
             }
-            // 超出当前页上限的尾部行裁掉（不含展开行）
             while (tbodyEl.querySelectorAll('tr.rt-row').length > visible.length) {
               const last = tbodyEl.lastElementChild;
               if (!last) break;
@@ -2354,7 +2273,6 @@
       state.scrollTop = savedScrollTop;
     }
 
-    // 滚动监听：保留滚动位置，虚拟窗模式下同步切窗，触底自动加载下一批 100 条（上限 300）
     function onTableScroll() {
       if (state.disposed) return;
       state.scrollTop = scrollWrap.scrollTop || 0;
@@ -2370,7 +2288,6 @@
     }
     scrollWrap.addEventListener('scroll', onTableScroll);
 
-    // 刷新按钮交互（同步进入加载态并防重复提交，完成后 3 秒结果提示）
     async function handleRefreshClick() {
       if (state.refreshBusy || state.disposed) return;
       state.refreshBusy = true;
@@ -2417,7 +2334,6 @@
     }
     refreshBtn.addEventListener('click', () => { void handleRefreshClick(); });
 
-    // 同步价格按钮交互（同步进入加载态并防重复提交，完成后 3 秒结果提示）
     async function handleSyncPricingClick() {
       if (state.pricingSyncBusy || state.disposed) return;
       state.pricingSyncBusy = true;
@@ -2436,7 +2352,6 @@
           showToast('err', rtT('reqTable.syncFail', { err: res.error || rtT('common.unknownError') }));
         } else {
           const updatedCount = Number(res?.modelCount ?? res?.updatedModels ?? res?.updatedCount ?? 0);
-          // 强制重新计算全部行的费用列与汇总条
           latestPricingSig = '';
           latestRenderSig = '';
           filterSortCache = { sig: '', result: null };
@@ -2463,7 +2378,6 @@
     }
     syncPriceBtn.addEventListener('click', () => { void handleSyncPricingClick(); });
 
-    // 按 Esc 收起当前展开行（捕获阶段拦截，防止冒泡误关闭整个个人详情页）
     function onKeyDown(ev) {
       if (state.disposed) return;
       if (ev?.key === 'Escape' && state.expandedCallId) {
@@ -2475,7 +2389,6 @@
     }
     doc.addEventListener?.('keydown', onKeyDown, true);
 
-    // 初始数据
     if (Array.isArray(options.initialRecords)) {
       latestRecords = options.initialRecords.slice();
     }

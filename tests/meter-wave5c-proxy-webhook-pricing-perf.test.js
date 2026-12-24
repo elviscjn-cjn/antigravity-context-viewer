@@ -39,7 +39,6 @@ test('W5-C 1: model-pricing 10,000 次计价与模型匹配 LRU 缓存一致性�
   const matcherA2 = pricing.index(customCfgA);
   assert.equal(matcherA1, matcherA2, '自定义覆盖表签名未变时应 O(1) 复用已构建索引');
 
-  // 严格区分 Claude 5 与 Claude 5.5 价格规格，包括 legacy custom-hermes 路径
   const opus5 = matcherA1({ model: 'custom-hermes-x-claude-opus-5-abc-high' });
   const opus55 = matcherA1({ model: 'custom-hermes-x-claude-opus-5-5-abc-high' });
   assert.equal(opus5.id, 'claude-opus-5');
@@ -57,7 +56,6 @@ test('W5-C 1: model-pricing 10,000 次计价与模型匹配 LRU 缓存一致性�
   assert.equal(sonnet5.pricing.cache, 0.2);
   assert.equal(sonnet55.pricing.cache, 0.1);
 
-  // 返回对象应为安全拷贝：外部修改不影响后续 LRU 命中结果
   const firstAstra = matcherA1({ modelExactId: 'model_placeholder_m1606' });
   assert.equal(firstAstra.pricing.input, 9.5);
   firstAstra.label = 'MUTATED';
@@ -66,7 +64,6 @@ test('W5-C 1: model-pricing 10,000 次计价与模型匹配 LRU 缓存一致性�
   assert.equal(secondAstra.label, 'Astra Custom');
   assert.equal(secondAstra.pricing.input, 9.5);
 
-  // 覆盖表价格变更后签名失效，立即返回最新自定义费率
   const customCfgB = {
     providers: [
       {
@@ -81,7 +78,6 @@ test('W5-C 1: model-pricing 10,000 次计价与模型匹配 LRU 缓存一致性�
   assert.notEqual(matcherB, matcherA1);
   assert.equal(matcherB({ modelExactId: 'model_placeholder_m1606' }).pricing.input, 12.25);
 
-  // 10,000 次混合账本匹配与峰谷电价计算基准
   const sampleCalls = [
     { modelExactId: 'model_placeholder_m1601', inputTokens: 12000, cacheReadTokens: 8000, outputTokens: 2000, ts: Date.UTC(2026, 11, 15, 2, 30) },
     { modelExactId: 'model_placeholder_m1602', inputTokens: 12000, cacheReadTokens: 8000, outputTokens: 2000, ts: Date.UTC(2026, 11, 15, 2, 30) },
@@ -90,7 +86,6 @@ test('W5-C 1: model-pricing 10,000 次计价与模型匹配 LRU 缓存一致性�
     { model: 'custom-hermes-n-claude-opus-5-5-tail-high', inputTokens: 5000, outputTokens: 1500, ts: Date.UTC(2026, 11, 15, 11, 0) }
   ];
 
-  // 计算单轮基线结果
   const expectedCosts = sampleCalls.map((c) => {
     const m = matcherA1(c);
     return pricing.quote(m.pricing, c, c.ts).costUSD;
@@ -146,7 +141,6 @@ test('W5-C 2: model-icons 10,000 次后缀剥离、品牌识别与 SVG Data URI 
 });
 
 test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且无悬挂句柄与遗漏 windowsHide', async (t) => {
-  // 1) 真实本地端口连接成功 -> 探测完成后服务端连接立即关闭
   const activeServerSockets = new Set();
   const tcpServer = net.createServer((sock) => {
     activeServerSockets.add(sock);
@@ -166,7 +160,6 @@ test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且
   }
   assert.equal(activeServerSockets.size, 0, '探测成功后客户端 socket 应已销毁关闭');
 
-  // 2) 超时分支：模拟永不触发 connect 的半开 socket，验证超时立刻 destroy()
   let createdFakeSock = null;
   let destroyCalls = 0;
   const fakeConnect = () => {
@@ -190,7 +183,6 @@ test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且
   assert.equal(createdFakeSock.destroyed, true);
   assert.equal(destroyCalls, 1);
 
-  // 3) AbortSignal 取消分支：立即销毁 socket
   destroyCalls = 0;
   const ac = new AbortController();
   const pendingProbe = proxy.probeLocalProxySocket('http://127.0.0.1:7897', {
@@ -205,7 +197,6 @@ test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且
   assert.equal(createdFakeSock.destroyed, true);
   assert.equal(destroyCalls, 1);
 
-  // 4) openHttpConnectTunnel 超时确定性关闭服务端连接
   const hangSockets = new Set();
   const hangProxy = net.createServer((sock) => {
     hangSockets.add(sock);
@@ -228,12 +219,11 @@ test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且
   }
   assert.equal(hangSockets.size, 0, 'HTTP CONNECT 超时后服务端不应残留悬挂 socket');
 
-  // 5) launch-proxy-probe 硬超时兜底与凭据脱敏
   const probeTimeout = await runLaunchProxyProbe(
     ['--url', 'http://alice:super-secret@127.0.0.1:7897', '--max-wait', '200'],
     {
       hardTimeoutMs: 60,
-      probeProxyForLaunch: () => new Promise(() => { /* intentionally never settles */ })
+      probeProxyForLaunch: () => new Promise(() => {  })
     }
   );
   assert.equal(probeTimeout.exitCode, 2);
@@ -242,7 +232,6 @@ test('W5-C 3: 本地代理探测成功/超时/取消确定性销毁 socket，且
   assert.equal(probeTimeout.payload.proxyUrlRedacted, 'http://127.0.0.1:7897');
   assert.ok(!JSON.stringify(probeTimeout.payload).includes('super-secret'));
 
-  // 6) 静态审计 meter-proxy.js 中每处外部命令调用均携带 windowsHide: true
   const proxyLines = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-proxy.js'), 'utf8').split(/\r?\n/);
   const execCallIndices = [];
   for (let i = 0; i < proxyLines.length; i += 1) {
@@ -261,7 +250,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
   webhook.resetWebhookCooldownForTest();
   t.after(() => webhook.resetWebhookCooldownForTest());
 
-  // 1) scrubSensitiveText 对完整 Webhook URL 的 Query Token 与 Secret 路径段自动掩码
   const leakedLog = [
     'Failed POST https://oapi.dingtalk.com/robot/send?access_token=dingtalk_secret_token_9876543210',
     'wecom https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=wecom-secret-key-abcdef1234',
@@ -282,7 +270,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
   }
   assert.ok(scrubbed.includes(webhook.WEBHOOK_MASK_MARKER));
 
-  // 2) 本地服务端测试：慢滴响应总超时销毁 + 500 响应体回显敏感 URL 自动脱敏 + 短窗口防风暴去重
   let slowConnClosed = false;
   let slowDripTimer = null;
   let receivedAlertPosts = 0;
@@ -320,7 +307,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
 
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  // 2a) 慢滴流即使每 25ms 有字节写入，也必须在总超时 120ms 内被硬超时销毁
   const t0 = Date.now();
   const slowRes = await webhook.sendWebhookNotification(
     { enabled: true, provider: 'generic', url: `${baseUrl}/slow-drip` },
@@ -336,7 +322,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
   }
   assert.equal(slowConnClosed, true, '总超时后应销毁底层连接并通知对端关闭');
 
-  // 2b) 500 响应体中包含的 Webhook URL 敏感 token 在返回的 error 文案中被自动脱敏
   const errEchoRes = await webhook.sendWebhookNotification(
     { enabled: true, provider: 'generic', url: `${baseUrl}/err-echo?token=query-secret-9999` },
     { event: 'test_ping' },
@@ -347,7 +332,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
   assert.ok(!errEchoRes.error.includes('ultra-secret-wecom-key-4242'));
   assert.ok(errEchoRes.error.includes(webhook.WEBHOOK_MASK_MARKER));
 
-  // 2c) 同告警键短窗口重复触发幂等抑制（防风暴）
   const cfg = {
     enabled: true,
     provider: 'generic',
@@ -377,7 +361,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
   assert.equal(r3.reason, 'alert_deduped');
   assert.equal(receivedAlertPosts, 1, '短窗口内同告警键并发触发只应发出 1 次请求');
 
-  // 超过防抖窗口后允许再次发送
   const rAfter = await webhook.sendWebhookNotification(
     cfg,
     { ...ev, nowMs: nowBase + 6000 },
@@ -389,7 +372,6 @@ test('W5-C 4: Webhook 慢滴总超时销毁、错误日志 URL 密钥脱敏与�
 });
 
 test('W5-C 5: quota-autostart 并发重入互斥、调度器定时器 unref 与 dispose 立即清理挂起等待', async (t) => {
-  // 1) createQuotaAutoStartScheduler: 定时器 unref + 并发 tick 互斥 + 幂等启停
   let unrefCalled = false;
   let clearedCount = 0;
   let intervalCb = null;
@@ -419,7 +401,6 @@ test('W5-C 5: quota-autostart 并发重入互斥、调度器定时器 unref 与 
   assert.equal(sched.start(), false, '重复 start 应保持幂等，不叠加多个定时器');
   assert.equal(unrefCalled, true, '调度定时器必须调用 unref() 避免阻塞退出');
 
-  // 模拟连续多次定时器脉冲重入
   const p1 = sched.runTick();
   intervalCb();
   const pSkipped = await sched.runTick();
@@ -435,7 +416,6 @@ test('W5-C 5: quota-autostart 并发重入互斥、调度器定时器 unref 与 
   assert.equal(clearedCount, 1);
   assert.equal((await sched.runTick()).skipped, 'disposed');
 
-  // 2) 多 pool 同账号并发 evaluateAndTrigger 互斥 + dispose 立即唤醒取消 15s 验证等待定时器
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-w5c-qas-'));
   t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
 
@@ -470,7 +450,7 @@ test('W5-C 5: quota-autostart 并发重入互斥、调度器定时器 unref 与 
       enabledPools: ['shared_gemini_main', 'shared_3p_pool']
     }),
     nowFn: () => nowMs,
-    verifyAfterMs: 15000, // 使用默认真实 unref 定时器，测试 dispose 立即中断释放
+    verifyAfterMs: 15000,
     listRunningConversations: async () => [],
     invokeTrigger: async () => {
       triggerSentCount += 1;
@@ -482,7 +462,6 @@ test('W5-C 5: quota-autostart 并发重入互斥、调度器定时器 unref 与 
 
   const run1 = ctrl.evaluateAndTrigger(multiPoolSnap);
   await sentPromise;
-  // 此时 run1 正在 15s 验证等待中，同一 scope 再次并发调用必须立刻返回 in_flight，不会并发触发第二个 pool
   const run2 = await ctrl.evaluateAndTrigger(multiPoolSnap);
   assert.equal(run2.skipped, 'in_flight');
   assert.equal(triggerSentCount, 1);

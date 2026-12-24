@@ -117,7 +117,6 @@ test('2.39 汉化 1: 上游 v2.39.0 增量合并、保留定制与 2.38 词条�
   assert.ok(Object.keys(dict.exact).length >= 8000, '增量合并后应同时保留原词条与合入 2.39.0 新增词条');
 
   const engine = createI18nEngine(dict);
-  // 2.39.0 新增静态词条
   assert.equal(engine.translate('Fork in Current Folder'), '在当前文件夹中派生');
   assert.equal(engine.translate('Fork in New Git Worktree'), '在新的 Git 工作树中派生');
   assert.equal(engine.translate('API Keys'), 'API 密钥');
@@ -125,7 +124,6 @@ test('2.39 汉化 1: 上游 v2.39.0 增量合并、保留定制与 2.38 词条�
   assert.equal(engine.translate('Gemini 5-hour and 7-day limits'), 'Gemini 5 小时与 7 天限额');
   assert.equal(engine.translate('Locked while grouped by Status'), '按状态分组时已锁定');
 
-  // 2.39.0 新增动态规则
   assert.equal(
     engine.translate('Your 5-hour usage limit has been reached. It will refresh on Dec 9, 2026.'),
     '您的 5 小时用量上限已达，将于 Dec 9, 2026 刷新。'
@@ -134,7 +132,6 @@ test('2.39 汉化 1: 上游 v2.39.0 增量合并、保留定制与 2.38 词条�
   assert.equal(engine.translate('12 results'), '12 条结果');
   assert.equal(engine.translate('Show in Sidebar (3/5)'), '在侧边栏中显示 (3/5)');
 
-  // 保留既有定制译法与 2.38.0 词条
   assert.equal(engine.translate('Customizations'), '自定义扩展');
   assert.equal(engine.translate('Marketplace'), '插件市场');
   assert.equal(engine.translate('Request Review'), '请求审查');
@@ -169,7 +166,6 @@ test('2.39 汉化 2: fastpick 搜索高亮、文件名、CSS 变量、会话标�
   sb.__AGY_I18N_DATA__ = dict;
   vm.runInNewContext(rtSrc, sb);
 
-  // 1) fastpick 搜索结果中的高亮切片: context-settings-ui.js 与 --ag-settings-angle
   const fpRoot = appendChild(body, makeDomNode('div', { attrs: { 'data-testid': 'fastpick' } }));
   const fpConvItem = appendChild(fpRoot, makeDomNode('div', { attrs: { 'data-testid': 'fastpick-item-afedfbcd-ca86-4126-9e0d-4c02203edf77' } }));
   appendChild(fpConvItem, makeDomNode('span', { attrs: { 'data-testid': 'palette-conversation-icon' } }));
@@ -185,14 +181,12 @@ test('2.39 汉化 2: fastpick 搜索高亮、文件名、CSS 变量、会话标�
   appendChild(hlIdent, makeText('settings'));
   appendChild(fpSnippet, makeText('Res'));
 
-  // 2) 非 fastpick 场景下的独立内联标识符切片也不可被误译
   const inlineHolder = appendChild(body, makeDomNode('div'));
   appendChild(inlineHolder, makeText('--ag-'));
   const inlineSeg = appendChild(inlineHolder, makeDomNode('span'));
   appendChild(inlineSeg, makeText('settings'));
   appendChild(inlineHolder, makeText('-angle'));
 
-  // 3) 2.39.0 新增受保护用户内容 testid: 分组标题、分支名、终端 cwd
   const grpHeader = appendChild(body, makeDomNode('div', { attrs: { 'data-testid': 'conversation-group-header' } }));
   appendChild(grpHeader, makeText('Settings'));
   const branchOpt = appendChild(body, makeDomNode('div', { attrs: { 'data-testid': 'branch-option' } }));
@@ -200,12 +194,10 @@ test('2.39 汉化 2: fastpick 搜索高亮、文件名、CSS 变量、会话标�
   const termCwd = appendChild(body, makeDomNode('div', { attrs: { 'data-testid': 'terminal-cwd-1' } }));
   appendChild(termCwd, makeText('Settings'));
 
-  // 4) 插件元素继续跳过
   const pluginBox = appendChild(body, makeDomNode('div', { id: 'ag-context-meter', attrs: { 'data-ag-plugin-i18n': 'true' } }));
   const pluginLabel = appendChild(pluginBox, makeDomNode('span'));
   appendChild(pluginLabel, makeText('Settings'));
 
-  // 5) 正常 2.39.0 宿主 UI 正常翻译
   const hostBtn = appendChild(body, makeDomNode('button', { attrs: { 'data-testid': 'permissions-preset-option-default' } }));
   appendChild(hostBtn, makeText('Request Review'));
   const hostLimit = appendChild(body, makeDomNode('div'));

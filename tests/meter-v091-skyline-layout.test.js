@@ -1,7 +1,5 @@
 'use strict';
 
-// v0.9.1 第五轮：2D Skyline 紧凑自动排版 + 卡内 @container 自适应
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -215,7 +213,6 @@ test('两张自由宽卡并排拼行且不重叠', async () => {
     h.finishScan();
     await h.flush();
 
-    // 660 宽容器、10px 间距，两张 320 宽卡必须落在同一行
     const placed = api.packSkylineBoxesForTest([{ w: 320, h: 260 }, { w: 320, h: 300 }], 660, 10);
     assert.equal(placed.length, 2);
     assert.equal(placed[0].y, 0);
@@ -223,7 +220,6 @@ test('两张自由宽卡并排拼行且不重叠', async () => {
     assert.equal(placed[1].x, 330, '第二张必须紧贴第一张右侧并留出 10px 间距');
     assert.equal(overlaps(placed[0], placed[1]), false, '并排卡严禁重叠');
 
-    // 第三张放不下时自动折行
     const three = api.packSkylineBoxesForTest([{ w: 320, h: 260 }, { w: 320, h: 260 }, { w: 320, h: 200 }], 660, 10);
     assert.equal(three[2].x, 0, '放不下必须折行到左侧起始');
     assert.equal(three[2].y, 270, '折行后的 y 必须紧接上一行底部加间距');
@@ -244,20 +240,17 @@ test('高度变化自动下推、行尾碎缝贴齐、任意组合零重叠', as
     h.finishScan();
     await h.flush();
 
-    // 前卡变高必须把后续卡整体下推
     const short = api.packSkylineBoxesForTest([{ w: 600, h: 200 }, { w: 600, h: 200 }], 620, 10);
     const tall = api.packSkylineBoxesForTest([{ w: 600, h: 400 }, { w: 600, h: 200 }], 620, 10);
     assert.equal(short[1].y, 210);
     assert.equal(tall[1].y, 410, '前卡自然高度变大后，后卡必须被自动下推');
 
-    // 行尾 < 24px 缝隙贴齐右缘，> 24px 保持原宽
     const sliver = api.packSkylineBoxesForTest([{ w: 400, h: 100 }, { w: 205, h: 100 }], 620, 10);
     const sliverRight = Math.max(...sliver.map(p => p.x + p.w));
     assert.ok(Math.abs(sliverRight - 620) < 0.51, `行尾碎缝必须贴齐右缘，实际右缘 ${sliverRight}`);
     const wideGap = api.packSkylineBoxesForTest([{ w: 300, h: 100 }], 620, 10);
     assert.equal(wideGap[0].w, 300, '缝隙较大时不得强行拉伸');
 
-    // 随机组合的通用无重叠保证
     const combos = [
       [{ w: 300, h: 180 }, { w: 300, h: 240 }, { w: 300, h: 200 }],
       [{ w: 200, h: 500 }, { w: 400, h: 200 }, { w: 610, h: 150 }],
@@ -285,47 +278,40 @@ test('窄容器收敛单列 100% 宽，宽容器按 widthRatio 换算像素宽',
     h.finishScan();
     await h.flush();
 
-    // < 520px 容器：无论比例如何一律单列满宽并纵向堆叠
     const narrow = api.packSkylineBoxesForTest([{ w: 300, h: 200 }, { w: 180, h: 200 }], 480, 10);
     assert.equal(narrow[0].w, 480, '窄容器必须收敛为单列满宽');
     assert.equal(narrow[1].w, 480, '窄容器下第二张也必须满宽');
     assert.equal(narrow[1].x, 0);
     assert.equal(narrow[1].y, 210, '窄容器必须纵向堆叠');
 
-    // 宽容器：widthRatio 精确换算
     assert.equal(api.resolveSkylineCardWidthForTest({ widthRatio: 0.5 }, 800, 10), 400);
     assert.equal(api.resolveSkylineCardWidthForTest({ widthRatio: 0.25 }, 800, 10), 200);
-    // 旧 span 配置向下兼容
     assert.equal(api.resolveSkylineCardWidthForTest({ span: 6 }, 800, 10), 395);
     assert.equal(api.resolveSkylineCardWidthForTest({ span: 12 }, 800, 10), 800);
-    // 窄容器下即使有比例也强制满宽
     assert.equal(api.resolveSkylineCardWidthForTest({ widthRatio: 0.3 }, 480, 10), 480);
   } finally {
     api.dispose();
   }
 });
 
-test('卡内自适应与 2D 排版样式契约齐全', () => {  // 2D 排版接管定位
+test('卡内自适应与 2D 排版样式契约齐全', () => {
   const skylineGrid = ruleOf(STYLES_SOURCE, '#pane-ctx-session .ctx-cockpit-grid[data-layout-engine="skyline"]');
   assert.match(skylineGrid, /display:\s*block/, 'skyline 模式下网格必须退化为普通块容器');
   const skylineCard = ruleOf(STYLES_SOURCE, '#pane-ctx-session .ctx-cockpit-grid[data-layout-engine="skyline"] > .ctx-widget-card');
   assert.match(skylineCard, /position:\s*absolute/, 'skyline 模式下卡片必须绝对定位');
   assert.match(skylineCard, /box-sizing:\s*border-box/);
 
-  // 卡内三档宽度属性
   assert.match(GRID_SOURCE, /data-card-size/, '必须按实测宽度写入 data-card-size 档位');
   assert.match(GRID_SOURCE, /'compact'/, '必须存在 compact 档');
   assert.match(GRID_SOURCE, /'regular'/, '必须存在 regular 档');
   assert.match(GRID_SOURCE, /COCKPIT_CARD_COMPACT_MAX = 360/, 'compact 档阈值必须为 360px');
 
-  // 卡内窄态容器查询
   assert.match(STYLES_SOURCE, /@container ctx-widget \(max-width: 360px\)/, '必须存在 360px 卡内容器查询');
   assert.match(STYLES_SOURCE, /@container ctx-widget \(max-width: 360px\)[\s\S]{0,240}\.ctx-token-breakdown-visual\s*\{[\s\S]{0,160}flex-direction:\s*column/,
     'Token 构成与费用卡变窄时环形图与图例必须转为上下堆叠');
   assert.match(STYLES_SOURCE, /@container ctx-widget \(max-width: 360px\)[\s\S]{0,600}\.ctx-kpi-link-pills/, '窄态下 KPI 联动胶囊必须转纵向');
   assert.match(STYLES_SOURCE, /container:\s*ctx-widget\s*\/\s*inline-size/, '卡片必须是 inline-size 容器');
 
-  // 结构兜底：flex 纵向 + 内容区独立滚动
   const cardRule = ruleOf(STYLES_SOURCE, '#pane-ctx-session .ctx-widget-card');
   assert.match(cardRule, /display:\s*flex/);
   assert.match(cardRule, /flex-direction:\s*column/);
@@ -337,7 +323,6 @@ test('卡内自适应与 2D 排版样式契约齐全', () => {  // 2D 排版接�
   const hdrRule = ruleOf(STYLES_SOURCE, '#pane-ctx-session .ctx-widget-hdr');
   assert.match(hdrRule, /flex-shrink:\s*0/, '标题栏不得被压缩');
 
-  // 重排防护：ResizeObserver 触发重新排版 + 拖动中不写位置
   assert.match(GRID_SOURCE, /needsRepack = true/, '卡片自然高度变化必须触发重新排版');
   assert.match(GRID_SOURCE, /if \(state\.disposed \|\| activeDrag\) return;/, '拖动中必须跳过重排以免抖动');
   assert.match(
@@ -366,14 +351,12 @@ test('v0.9.1 第十轮 / E: 初始宽 0 不接管，面板延迟打开变宽后�
     const cardA = mkCard('overview-kpi');
     const cardB = mkCard('token-breakdown');
 
-    // 1) 面板未展开：网格宽 0，绝不能落到绝对定位
     grid.clientWidth = 0;
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
     api.applyCockpitLayoutForTest();
     assert.equal(grid.getAttribute('data-layout-engine'), null, '宽度为 0 时不得标记 skyline');
     assert.equal(cardA.style.position || '', '', '宽度为 0 时卡片必须留在常规流，不能绝对定位');
 
-    // 2) 面板延迟打开：宽度变为 700，必须立即切入 skyline
     grid.clientWidth = 700;
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 700, height: 400, right: 700, bottom: 400 });
     cardA.getBoundingClientRect = () => ({ left: 0, top: 0, width: 700, height: 200, right: 700, bottom: 200 });
@@ -397,7 +380,6 @@ test('v0.9.1 第20轮 / A: Skyline 拖拽保持 absolute 不切 fixed，结束�
     'Skyline 下必须保持 absolute，严禁切 fixed');
   assert.match(src, /card\.style\.zIndex = '100';/, 'Skyline 拖拽只抬 z-index');
   assert.match(src, /card\.style\.willChange = 'translate';/, '必须用 translate 跟随指针');
-  // 清理兜底
   assert.match(src, /c\.style\.removeProperty\?\.\('translate'\);/, '结束时必须清 translate');
   assert.match(src, /c\.style\.removeProperty\?\.\('will-change'\);/, '结束时必须清 will-change');
   assert.match(src, /c\.style\.removeProperty\?\.\('pointer-events'\);/, '结束时必须恢复 pointer-events');
@@ -518,10 +500,6 @@ test('Skyline repacks neighbors using the natural height at the final sliver-adj
   }
 });
 
-// =========================================================================
-// 回归 #6-A：超级自由化 8 向缩放 + 自由画布 + 严格边界钳制 + 首次非空态 + 卡片自适应
-// 直接在隔离 VM 加载最新源码 src/renderer/preset-board-upgrades.js + dashboard-grid.js
-// =========================================================================
 function createFreestyleSourceHarness(gridW = 800, initialStorage = null) {
   const upgradesSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'preset-board-upgrades.js'), 'utf8');
   const gridSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'dashboard-grid.js'), 'utf8');
@@ -764,18 +742,15 @@ function createFreestyleSourceHarness(gridW = 800, initialStorage = null) {
 }
 
 test('首次默认初始化加载全套模块不误显空态，主动删空全部模块才显空态并支持一键恢复', () => {
-  // 1. 纯净首次打开（localStorage 为空）：加载 11 个默认模块，绝不误显空态
   const fresh = createFreestyleSourceHarness(800, null);
   const freshLayout = fresh.sandbox.getCockpitLayout();
   assert.equal(freshLayout.widgets.filter(w => w.visible).length, 11, '首次打开必须加载默认全套 11 个模块');
   assert.equal(fresh.emptyState.hidden, true, '首次打开严禁误显空态');
 
-  // 2. 损坏/未初始化的旧快照（modules: [] 但无 emptyGroup / userClearedAll）：自动恢复默认模块不误显空态
   const stale = createFreestyleSourceHarness(800, { presetId: 'cockpit', modules: [], widgets: [] });
   assert.equal(stale.sandbox.getCockpitLayout().widgets.filter(w => w.visible).length, 11, '非显式空分组不得误判为空态');
   assert.equal(stale.emptyState.hidden, true);
 
-  // 3. 用户主动逐个隐藏所有模块 -> 显示空态 + 一键恢复默认模块按钮，重开读回保留空态
   const visibleIds = freshLayout.widgets.filter(w => w.visible).map(w => w.id);
   for (const id of visibleIds) {
     fresh.sandbox.toggleCockpitWidgetVisibility(id, false);
@@ -788,12 +763,10 @@ test('首次默认初始化加载全套模块不误显空态，主动删空全�
   const restoreBtn = fresh.emptyState.querySelector('#btn-ctx-empty-restore-default');
   assert.ok(restoreBtn, '空态必须提供一键恢复默认模块按钮');
 
-  // 4. 重开读回仍保留用户主动清空态
   const reopenedEmpty = createFreestyleSourceHarness(800, JSON.parse(fresh.storageMap.get('ag_session_cockpit_layout_v1')));
   assert.equal(reopenedEmpty.sandbox.getCockpitLayout().widgets.filter(w => w.visible).length, 0);
   assert.equal(reopenedEmpty.emptyState.hidden, false);
 
-  // 5. 点击一键恢复默认模块 -> 立刻恢复全部默认模块并隐藏空态
   restoreBtn.click();
   assert.equal(fresh.sandbox.getCockpitLayout().widgets.filter(w => w.visible).length, 11, '一键恢复必须恢复全套默认模块');
   assert.equal(fresh.emptyState.hidden, true, '恢复后空态必须隐藏');
@@ -804,13 +777,11 @@ test('8 方向自由缩放至极紧凑 72×48、严格边界钳制、首行自�
   const ovCard = h.cards.get('overview-kpi');
   const techCard = h.cards.get('tech-drawer');
 
-  // 1. 全部卡片（含 tech-drawer）必须具备 8 个方向句柄（n/s/e/w/ne/nw/se/sw）
   for (const card of [ovCard, techCard]) {
     const dirs = card.querySelectorAll('[data-resize-dir]').map(n => n.getAttribute('data-resize-dir')).sort();
     assert.deepEqual(dirs, ['e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w'], '每张卡必须具备完整 8 向缩放句柄');
   }
 
-  // 2. 通过右下角 (se) 把 overview-kpi 极限缩小到 72×48（解除旧 176/140/260 硬锁），且不越界
   const seHandle = ovCard.querySelector('[data-resize-dir="se"]');
   h.grid.trigger('pointerdown', { target: seHandle, pointerId: 11, pointerType: 'mouse', button: 0, clientX: 800, clientY: 180 });
   h.winTrigger('pointermove', { pointerId: 11, pointerType: 'mouse', buttons: 1, clientX: -500, clientY: -500 });
@@ -820,7 +791,6 @@ test('8 方向自由缩放至极紧凑 72×48、严格边界钳制、首行自�
   assert.equal(ovCard.getAttribute('data-card-density'), 'micro', '72×48 必须进入 micro 紧凑密度档');
   assert.equal(ovCard.getAttribute('data-card-shape'), 'micro-tile', '72×48 必须识别为 micro-tile 形态');
 
-  // 3. 左上角 (nw) 与左/上纯边反向拉伸同步更新坐标与宽高，且严格钳制在 x >= 0, y >= 0, x + w <= 800
   const upg = h.sandbox.AGPresetBoardUpgrades;
   const nwRes = upg.resolveFreeResizeGeometry(
     { startX: 200, startY: 200, startW: 200, startH: 160, gridW: 800, gridLeft: 200, gridTop: 200, fromLeft: true, fromTop: true, resizeAxis: 'both' },
@@ -832,11 +802,9 @@ test('8 方向自由缩放至极紧凑 72×48、严格边界钳制、首行自�
   assert.equal(nwRes.width, 400, 'nw 反向拉伸同步增大宽并锁住右缘 400');
   assert.equal(nwRes.height, 360, 'nw 反向拉伸同步增大高并锁住底缘 360');
 
-  // 4. 扁长条 (wide-strip) 与窄高柱 (tall-strip) 形态分类校验
   assert.equal(upg.classifyCardLayoutState(460, 72).shape, 'wide-strip');
   assert.equal(upg.classifyCardLayoutState(140, 300).shape, 'tall-strip');
 
-  // 5. 首行自由并排 5 张模块（每张 148px 宽，间距 10px，总宽 780 <= 800）+ 重开精准读回 + 窄容器自动钳制
   const layout = h.sandbox.getCockpitLayout();
   const row1Ids = ['overview-kpi', 'token-breakdown', 'timing-speed', 'trend-pulse', 'context-inspector'];
   row1Ids.forEach((id, idx) => {
@@ -855,7 +823,6 @@ test('8 方向自由缩放至极紧凑 72×48、严格边界钳制、首行自�
     assert.equal(parseFloat(card.style.height), 96);
   }
 
-  // 重开读回：完全一致
   const reopened = createFreestyleSourceHarness(800, JSON.parse(h.storageMap.get('ag_session_cockpit_layout_v1')));
   for (let i = 0; i < row1Ids.length; i++) {
     const card = reopened.cards.get(row1Ids[i]);
@@ -865,7 +832,6 @@ test('8 方向自由缩放至极紧凑 72×48、严格边界钳制、首行自�
     assert.equal(parseFloat(card.style.height), 96);
   }
 
-  // 容器缩窄到 420px：所有卡片自动严格钳制回 [0, 420]，严禁任何一边越界
   reopened.grid.clientWidth = reopened.grid.offsetWidth = 420;
   reopened.sandbox.applyCockpitLayoutToDom();
   for (const id of row1Ids) {
@@ -884,7 +850,6 @@ test('全 8 向 Pointer Events + setPointerCapture 缩放、窄面板自由缩�
   const card = h.cards.get('overview-kpi');
   const card2 = h.cards.get('token-breakdown');
 
-  // 1. 窄面板 (380px < 520px) 下通过 se 柄缩成极紧凑 120×64，松手精准停留不弹回 100% 宽
   let capturedId = null;
   const seHandle = card.querySelector('[data-resize-dir="se"]');
   seHandle.setPointerCapture = (pid) => { capturedId = pid; };
@@ -896,7 +861,6 @@ test('全 8 向 Pointer Events + setPointerCapture 缩放、窄面板自由缩�
   assert.equal(parseFloat(card.style.width), 120, '窄面板自由缩放宽 120px 必须精准停留');
   assert.equal(parseFloat(card.style.height), 64, '窄面板自由缩放高 64px 必须精准停留');
 
-  // 2. 通过 w/n/e/s/nw/ne/sw/se 全部 8 个方向句柄均能驱动缩放且严格不越出 [0, 380] 与 y >= 0
   const layout = h.sandbox.getCockpitLayout();
   const wCfg = layout.widgets.find(w => w.id === 'overview-kpi');
   wCfg.freeRect = { x: 100, y: 80, w: 160, h: 100, xRatio: 100 / 380, wRatio: 160 / 380, baseW: 380 };
@@ -931,7 +895,6 @@ test('全 8 向 Pointer Events + setPointerCapture 缩放、窄面板自由缩�
     assert.ok(w >= 72 && ht >= 48, `${tc.dir} 缩放后满足最小紧凑尺寸 (got ${w}x${ht})`);
   }
 
-  // 3. 自由拖拽越界钳制：把卡片拖出左上 (-400, -300) 与右下 (+1200, 120)，四边严格停留在 [0, 380] 与 y >= 0
   const dragHandle = card2.querySelector('.ag-widget-drag-handle');
   assert.ok(dragHandle, '卡片必须包含拖拽手柄');
   h.grid.trigger('pointerdown', { target: dragHandle, pointerId: 91, pointerType: 'mouse', button: 0, clientX: 20, clientY: 200 });
@@ -942,7 +905,6 @@ test('全 8 向 Pointer Events + setPointerCapture 缩放、窄面板自由缩�
   assert.equal(parseFloat(card2.style.top), 0, '拖出上界必须严格钳制在 y=0');
   assert.ok(parseFloat(card2.style.left) + parseFloat(card2.style.width) <= 380, '拖出左界后右缘必须 <= 380');
 
-  // 再把紧凑卡往右拖出容器 (+1200, 120)，右缘必须严格 <= 380
   const card1Handle = card.querySelector('.ag-widget-drag-handle');
   h.grid.trigger('pointerdown', { target: card1Handle, pointerId: 92, pointerType: 'mouse', button: 0, clientX: 20, clientY: 20 });
   h.winTrigger('pointermove', { pointerId: 92, pointerType: 'mouse', buttons: 1, clientX: 30, clientY: 24 });
@@ -965,7 +927,6 @@ test('布局卡片碰撞让位：拉高上方卡片时按需推开下方卡片�
     }
     return null;
   };
-  // 双栏：A(左上) 被拉高到压住 B(左下)；B 下面还有通栏 D；右栏 C 与 A/B 横向不重叠
   const rects = [
     { id: 'A', x: 0, y: 0, w: 300, h: 500 },
     { id: 'B', x: 0, y: 230, w: 300, h: 200 },
@@ -979,13 +940,11 @@ test('布局卡片碰撞让位：拉高上方卡片时按需推开下方卡片�
   assert.equal(byId.C.y, 0, '右栏横向不重叠的卡片留在原位');
   assert.equal(byId.D.y, 720, '连续碰撞逐级传递：D 跟着 B 下移');
   assert.equal(noOverlap(out), null);
-  // 没有碰撞时不移动任何卡片
   const calm = api.resolveCockpitRectCollisionsForTest([
     { id: 'A', x: 0, y: 0, w: 300, h: 200 },
     { id: 'B', x: 0, y: 210, w: 300, h: 200 }
   ], { pinnedIds: ['A'], gap });
   assert.deepEqual(calm.map(r => r.y), [0, 210]);
-  // 旧预设已有重叠（无固定卡片）：按纵坐标顺序修正，结果无相交
   const legacy = api.resolveCockpitRectCollisionsForTest([
     { id: 'P', x: 0, y: 0, w: 600, h: 300 },
     { id: 'Q', x: 100, y: 120, w: 400, h: 200 },
@@ -993,7 +952,6 @@ test('布局卡片碰撞让位：拉高上方卡片时按需推开下方卡片�
   ], { gap });
   assert.equal(noOverlap(legacy), null);
   assert.equal(legacy[0].y, 0);
-  // 输入不被修改
   assert.equal(rects[1].y, 230);
 });
 
@@ -1002,10 +960,10 @@ test('卡片缩放接轨链：只收紧贴在活动卡片下方（间距内）�
   const chain = api.resolveCockpitAttachedChainForTest(
     { x: 0, y: 0, w: 300, h: 200 },
     [
-      { id: 'B', x: 0, y: 210, w: 300, h: 100 },   // 紧贴 A
-      { id: 'C', x: 0, y: 320, w: 600, h: 100 },   // 紧贴 B（通栏）
-      { id: 'D', x: 310, y: 0, w: 290, h: 300 },   // 右栏，不在 A 下方
-      { id: 'E', x: 0, y: 480, w: 300, h: 100 }    // 与 C 之间留了 60px，用户刻意的间隔
+      { id: 'B', x: 0, y: 210, w: 300, h: 100 },
+      { id: 'C', x: 0, y: 320, w: 600, h: 100 },
+      { id: 'D', x: 310, y: 0, w: 290, h: 300 },
+      { id: 'E', x: 0, y: 480, w: 300, h: 100 }
     ],
     10
   );
@@ -1017,7 +975,6 @@ test('卡片缩放规则：内容高度封顶、紧贴卡片链随底边双向�
   assert.match(GRID_SOURCE, /if \(drag\.contentMaxH > 0 && height > capH\)/);
   assert.match(GRID_SOURCE, /chainDelta = \(activeRect\.y \+ activeRect\.h\) - \(drag\.gridTop \+ drag\.startH\);/);
   assert.match(GRID_SOURCE, /y: drag\.attachedChain\?\.has\(b\.id\) \? Math\.max\(0, b\.y \+ chainDelta\) : b\.y,/);
-  // 兄弟卡片落盘用自然高度，不写入同行等高的 min-height 结果
   assert.match(GRID_SOURCE, /const naturalH = Number\(node\.__agLastNaturalH\);/);
 });
 
@@ -1046,11 +1003,9 @@ test('默认宽栏按宽度排版，卡片标识不触发特殊跨行', () => {
   assert.ok(by['context-inspector'].y > by['trend-pulse'].y);
   const swapped = api.packSidebarDefaultBoxesForTest(hs.map((h,i) => ({w:i>=7 ? 810 : 400,h})),ids.slice().reverse(),810,10);
   assert.equal(JSON.stringify(swapped),JSON.stringify(out));
-  // 通栏
   assert.equal(by['command-audit'].x, 0);
   assert.equal(by['command-audit'].w, 810);
   assert.ok(by['agent-collab'].y > by['command-audit'].y);
-  // 任意两张卡片矩形（含拉伸后的行高）不相交
   const rects = ids.map(id => ({ id, x: by[id].x, y: by[id].y, w: by[id].w, h: by[id].rowHeight }));
   for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
     const a = rects[i], b = rects[j];
@@ -1064,7 +1019,6 @@ test('默认布局窄栏单列 -> 宽栏两列 -> 窄栏回单列，且有 activ
   assert.ok(GRID_SOURCE.includes('const widthCss = `${place.w}px`;'));
   assert.ok(GRID_SOURCE.includes('if (item.card.style.width !== widthCss) item.card.style.width = widthCss;'));
   assert.match(STYLES_SOURCE, /#panel\[data-aux-tier\]\[data-sidebar-responsive-default="true"\]\s+\.ctx-widget-card\[data-widget-id\]:not\(\[hidden\]\)/);
-  // 验证窄栏 (<520) -> 宽栏 (760) -> 窄栏 (380) 默认布局卡片坐标完整回退
   const api = harness().sandbox.__AGContextMeter;
   const ids = ['token-breakdown', 'timing-speed', 'overview-kpi', 'trend-pulse', 'context-inspector', 'context-events', 'file-radar', 'command-audit', 'agent-collab'];
   const hs = [180, 180, 220, 200, 320, 160, 160, 240, 200];
@@ -1095,7 +1049,6 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
     h.finishScan();
     await h.flush();
 
-    // 1. 纯算法测试：保持 x/w/h 不变，按 (y, x) 竖向重力压缩，任意上下相邻卡间距严格等于 gap (10px)
     const scattered = [
       { id: 'c1', x: 0, y: 120, w: 300, h: 200 },
       { id: 'c2', x: 310, y: 80, w: 300, h: 150 },
@@ -1106,22 +1059,18 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
     const snapped = Array.from(api.snapUpFreestyleRectsForTest(scattered, { gap: 10 }));
     const byId = Object.fromEntries(snapped.map(r => [r.id, r]));
 
-    // 校验所有卡的 x/w/h 逐项一致
     for (const orig of scattered) {
       const cur = byId[orig.id];
       assert.equal(cur.x, orig.x, `${orig.id} 的 x 必须不变`);
       assert.equal(cur.w, orig.w, `${orig.id} 的 w 必须不变`);
       assert.equal(cur.h, orig.h, `${orig.id} 的 h 必须不变`);
     }
-    // 校验竖向位置与相邻间距严格等于 gap = 10
     assert.equal(byId.c1.y, 0);
     assert.equal(byId.c2.y, 0);
     assert.equal(byId.c3.y, 200 + 10, 'c3 必须紧贴 c1 下方 10px');
     assert.equal(byId.c4.y, 150 + 10, 'c4 必须紧贴 c2 下方 10px');
-    // c5 跨两列，必须落于 max(c3.bottom=390, c4.bottom=380) + 10 = 400
     assert.equal(byId.c5.y, 390 + 10, 'c5 跨两列必须紧贴左右最高底边下方 10px');
 
-    // 2. 端到端布局吸附 + 标记未保存 + 撤销逐项还原
     const savedPresetWidgets = [
       { id: 'overview-kpi', span: 6, height: 'standard', visible: true, freeRect: { x: 0, y: 100, w: 300, h: 200, xRatio: 0, wRatio: 0.48, baseW: 620 } },
       { id: 'timing-speed', span: 6, height: 'standard', visible: true, freeRect: { x: 310, y: 350, w: 300, h: 180, xRatio: 0.5, wRatio: 0.48, baseW: 620 } },
@@ -1136,7 +1085,6 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
       widgets: JSON.parse(JSON.stringify(savedPresetWidgets))
     };
     h.lStore.setItem('ag_session_cockpit_layout_v1', JSON.stringify(seedLayout));
-    // 准备真实卡片子节点与容器宽度
     const grid = h.elements.get('ctx-bento-grid');
     grid.clientWidth = 620;
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, width: 620, height: 800, right: 620, bottom: 800 });
@@ -1146,9 +1094,7 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
       grid.appendChild(card);
     }
     api.normalizeCockpitLayoutForTest(seedLayout);
-    // 重新触发载入到内存布局（通过 applyCockpitPreset 切入自定义预设）
     const snapBeforeMap = Object.fromEntries(savedPresetWidgets.map(w => [w.id, { ...w.freeRect }]));
-    // 直接通过 click 触发切入 custom-snap-test，确保 sessionCockpitLayout 同步
     const layoutBefore = api.getCockpitLayoutForTest();
     layoutBefore.activeCustomId = 'custom-snap-test';
     layoutBefore.customPresets = JSON.parse(JSON.stringify(seedLayout.customPresets));
@@ -1164,10 +1110,8 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
     }
     api.applyCockpitLayoutForTest();
 
-    // 验证任务 1：隐藏的 tech-drawer (y=9800) 不得撑高画布，画布高度 = maxVisibleBottom(1500+240=1740) + gap(10) = 1750
     assert.equal(grid.getAttribute('data-layout-height'), '1750', '隐藏卡不得撑高画布，画布高度应为最大可见底边 + 1 个 gap');
 
-    // 执行一键吸附
     const res = api.snapUpCockpitLayoutForTest({ silentToast: true });
     assert.equal(res.ok, true);
     assert.equal(res.changed, true);
@@ -1181,14 +1125,11 @@ test('一键吸附（竖向重力压缩）：严格保持 x/w/h 不变、竖向�
     assert.equal(afterById['overview-kpi'].freeRect.h, snapBeforeMap['overview-kpi'].h);
     assert.equal(afterById['timing-speed'].freeRect.y, 0);
     assert.equal(afterById['trend-pulse'].freeRect.y, 210, 'trend-pulse 竖向间距必须严格等于 10px');
-    // 校验预设尚未被自动覆写
     const storedPreset = afterLayout.customPresets.find(p => p.id === 'custom-snap-test');
     const storedTrend = storedPreset.widgets.find(w => w.id === 'trend-pulse');
     assert.equal(storedTrend.freeRect.y, 1500, '未点保存/覆盖保存前不得写进预设');
-    // 吸附后画布高度 = max(210+240=450, 0+180=180) + 10 = 460
     assert.equal(grid.getAttribute('data-layout-height'), '460');
 
-    // 执行撤销：所有 freeRect 逐项恢复一致
     const undoRes = api.undoSnapUpCockpitLayoutForTest({ silentToast: true });
     assert.equal(undoRes.ok, true);
     const restored = api.getCockpitLayoutForTest();
@@ -1238,11 +1179,9 @@ test('隐藏卡片重新显示时若旧 y 大于当前可见卡最大底边，�
       }
     }
 
-    // 第 1 次布局：仅 overview-kpi (底 786) 与 context-inspector (底 2112) 可见，画布高 = 2122
     api.applyCockpitLayoutForTest();
     assert.equal(grid.getAttribute('data-layout-height'), '2122');
 
-    // 模拟面板拉宽或重新勾选，3 张隐藏卡同时重新显示
     for (const id of ['context-events', 'file-radar', 'tech-drawer']) {
       const w = layout.widgets.find(x => x.id === id);
       w.visible = true;
@@ -1250,25 +1189,21 @@ test('隐藏卡片重新显示时若旧 y 大于当前可见卡最大底边，�
     api.applyCockpitLayoutForTest();
 
     const byId = Object.fromEntries(layout.widgets.map(w => [w.id, w]));
-    // context-events 旧 y=1901 <= 2112，不大于当前最大底边，保持 1901；放完后 runningMaxBottom = max(2112, 1901+1600) = 3501
     assert.equal(byId['context-events'].freeRect.y, 1901);
     assert.equal(byId['context-events'].freeRect.x, 418);
     assert.equal(byId['context-events'].freeRect.w, 409);
     assert.equal(byId['context-events'].freeRect.h, 1600);
 
-    // file-radar 旧 y=4690 > 3501，应放到 3501 + 10 = 3511，x/w/h 保持不变
     assert.equal(byId['file-radar'].freeRect.y, 3511);
     assert.equal(byId['file-radar'].freeRect.x, 0);
     assert.equal(byId['file-radar'].freeRect.w, 408);
     assert.equal(byId['file-radar'].freeRect.h, 1600);
 
-    // tech-drawer 旧 y=19726 > 3511+1600=5111，应放到 5111 + 10 = 5121，x/w/h 保持不变
     assert.equal(byId['tech-drawer'].freeRect.y, 5121);
     assert.equal(byId['tech-drawer'].freeRect.x, 0);
     assert.equal(byId['tech-drawer'].freeRect.w, 827);
     assert.equal(byId['tech-drawer'].freeRect.h, 68);
 
-    // 画布高度紧贴 5121 + 68 + 10 = 5199，彻底消除 19794 大空白
     assert.equal(grid.getAttribute('data-layout-height'), '5199');
   } finally {
     api.dispose();
@@ -1302,7 +1237,6 @@ test('resolveLatestSessionCallRecord 在对象原地修改 tps/streamingTps/outp
     assert.equal(first.tps, 60.0);
     assert.equal(first.streamingTps, 80.0);
 
-    // 原地修改同一引用对象的 tps、streamingTps 与 outputTokens（模拟 meter-collector.js:9427-9430 原地写回场景）
     liveRec.outputTokens = 450;
     liveRec.totalTokens = 1450;
     liveRec.tps = 92.4;
@@ -1320,7 +1254,6 @@ test('resolveLatestSessionCallRecord 在对象原地修改 tps/streamingTps/outp
 });
 
 test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、宽/窄一键吸附自由画布与 600±14px 滞回均正常单双列切换', () => {
-  // 1. 复现用户旧自定义分组（如 “新分组 1”）：前 5 张可并排卡被旧配置锁成 span=12, widthRatio=1
   const legacyCustom = {
     version: 1,
     presetId: 'cockpit',
@@ -1345,18 +1278,15 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
     w: parseFloat(h.cards.get(id).style.width)
   });
 
-  // 窄栏 420px：全部单列满宽
   for (const id of ['timing-speed', 'token-breakdown', 'overview-kpi', 'context-events', 'file-radar']) {
     assert.equal(c(h1, id).x, 0, `420px 下 ${id} 必须位于单列 x=0`);
     assert.equal(c(h1, id).w, 420, `420px 下 ${id} 必须单列满宽 420px`);
   }
 
-  // 拖宽到 608px（未超过滞回上沿 614px）：保持单列不抖动
   h1.grid.clientWidth = h1.grid.offsetWidth = 608;
   h1.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h1, 'token-breakdown').x, 0, '从单列拖到 608px (<614px) 必须受滞回保护保持单列');
 
-  // 拖宽跨过 614px 到 740px：自动两列并排并保持用户顺序（timing-speed 左、token-breakdown 右；overview 与 trend 并排；agent-collab 通栏）
   h1.grid.clientWidth = h1.grid.offsetWidth = 740;
   h1.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h1, 'timing-speed').x, 0);
@@ -1369,18 +1299,15 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   assert.equal(c(h1, 'agent-collab').w, 740, 'Swarm 卡必须跨列通栏');
   assert.equal(c(h1, 'command-audit').w, 740, '命令执行卡必须跨列通栏');
 
-  // 拖窄到 592px（未低于滞回下沿 586px）：保持双列不来回跳
   h1.grid.clientWidth = h1.grid.offsetWidth = 592;
   h1.sandbox.applyCockpitLayoutToDom();
   assert.ok(c(h1, 'token-breakdown').x > 280, '从双列缩到 592px (>586px) 必须受滞回保护保持双列');
 
-  // 拖窄过 586px 到 420px：恢复单列
   h1.grid.clientWidth = h1.grid.offsetWidth = 420;
   h1.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h1, 'token-breakdown').x, 0, '拖窄到 420px 必须恢复单列');
   assert.equal(c(h1, 'token-breakdown').w, 420);
 
-  // 2. 宽栏一键吸附后的自由布局（baseW=760）：拖窄到 420px 自动收单列且不破坏 freeRect，拖宽回 760px 无损还原
   const wideSnapped = {
     version: 1,
     presetId: 'cockpit',
@@ -1399,13 +1326,11 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   assert.equal(c(h2, 'token-breakdown').w, 420, '宽栏吸附布局拖窄必须收敛单列满宽');
   assert.equal(c(h2, 'timing-speed').x, 0);
   assert.equal(c(h2, 'timing-speed').w, 420);
-  // 拖回 760px 必须无损还原自由坐标
   h2.grid.clientWidth = h2.grid.offsetWidth = 760;
   h2.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h2, 'timing-speed').x, 385, '拖宽回 760px 必须无损恢复一键吸附后的原双列坐标');
   assert.equal(c(h2, 'timing-speed').w, 375);
 
-  // 3. 窄栏一键吸附后的全宽自由布局（baseW=380, wRatio=1）：拖宽到 760px 自动并排且宽卡跨列，拖窄恢复单列
   const narrowSnapped = {
     version: 1,
     presetId: 'cockpit',
@@ -1428,9 +1353,6 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   assert.equal(c(h3, 'timing-speed').x, 0, '再次拖窄回 380px 恢复单列');
   assert.equal(c(h3, 'timing-speed').w, 380);
 
-  // 4. 窄栏保存的混合手调宽度自由布局（对应实机「新分组 2」：baseW=544，含 context-events wRatio=0.5625、file-radar wRatio=0.5643）
-  //    窄栏 (382px) 单列可读；拖宽 (802px) 可并排卡实际并排、通栏卡保持通栏可读；拖回窄栏 (382px) 恢复单列；
-  //    全程 0 重叠，且保存配置中的顺序、手调尺寸与 freeRect 逐字节不变。
   const mixedNarrowSaved = {
     version: 1,
     presetId: 'cockpit',
@@ -1482,7 +1404,6 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
     return overlaps;
   };
 
-  // 窄栏 382px：全部按视觉顺序单列满宽且 0 重叠（context-events / file-radar 不应缩成半宽悬空）
   for (const id of all11Ids) {
     assert.equal(c(h4, id).x, 0, `窄栏 382px 下 ${id} 必须单列 x=0`);
     assert.equal(c(h4, id).w, 382, `窄栏 382px 下 ${id} 必须单列满宽 382px`);
@@ -1492,7 +1413,6 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   assert.ok(c(h4, 'context-events').y < c(h4, 'file-radar').y);
   assert.equal(countOverlaps(h4, all11Ids), 0, '窄栏 382px 下不得存在卡片重叠');
 
-  // 拖宽到 802px：可并排卡片自动双列并排，通栏卡保持 802px 满宽，0 重叠
   h4.grid.clientWidth = h4.grid.offsetWidth = 802;
   h4.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h4, 'overview-kpi').y, c(h4, 'token-breakdown').y, '宽栏 802px 下 overview-kpi 与 token-breakdown 必须同行并排');
@@ -1507,7 +1427,6 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   }
   assert.equal(countOverlaps(h4, all11Ids), 0, '宽栏 802px 下不得存在卡片重叠');
 
-  // 拖回窄栏 382px：全部恢复单列满宽，0 重叠
   h4.grid.clientWidth = h4.grid.offsetWidth = 382;
   h4.sandbox.applyCockpitLayoutToDom();
   for (const id of all11Ids) {
@@ -1516,7 +1435,6 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   }
   assert.equal(countOverlaps(h4, all11Ids), 0, '拖回窄栏 382px 后不得存在卡片重叠');
 
-  // 核对保存配置：顺序、手调宽度、freeRect 逐字节未被篡改
   const rawSavedAfter = h4.storageMap.get('ag_session_cockpit_layout_v1');
   assert.equal(rawSavedAfter, rawSavedBefore, '窄 → 宽 → 窄 临时响应式适配不得改写保存配置');
   const savedAfterObj = JSON.parse(rawSavedAfter);

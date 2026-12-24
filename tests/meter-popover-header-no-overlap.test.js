@@ -1,11 +1,4 @@
 'use strict';
-/**
- * 浮层（popover 472px）与整页（page）模式下完整会话面板顶栏零叠层回归测试：
- * 1. 验证 syncAuxHeaderMerge 在 popover / page 模式下将 #fsp-pbar 保留在 #fsp-topchrome，
- *    不再与 .panel-header-actions（精简模式 / 创世铭牌 / 提意见）挤入同一行导致叠字；
- * 2. 验证真实 Headless Chromium 在 472px 浮层 + Founders Gold 主题下，
- *    .panel-header-bar 与 #fsp-pbar 垂直分离零重叠，且顶栏所有可见按钮零水平重叠、零右缘裁切。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

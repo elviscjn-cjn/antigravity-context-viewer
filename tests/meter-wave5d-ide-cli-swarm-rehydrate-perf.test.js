@@ -59,7 +59,6 @@ function createTrackedFs(realFs = fs, { failOnRead = false } = {}) {
 test('W5-D WSL: UNC 大小写/斜杠边界兼容与双向路径有界 LRU 缓存命中', () => {
   wslUtils.clearWslPathCaches();
 
-  // UNC 大小写混合、双斜杠、反斜杠混排与长路径前缀
   assert.equal(
     wslUtils.windowsPathToWslPath('\\\\WSL.LOCALHOST\\Ubuntu-24.04\\home\\dev\\repo\\'),
     '/home/dev/repo'
@@ -89,7 +88,6 @@ test('W5-D WSL: UNC 大小写/斜杠边界兼容与双向路径有界 LRU 缓存
     null
   );
 
-  // 反向转换边界：多余斜杠、挂载盘符与 legacy wsl$
   assert.equal(
     wslUtils.wslPathToWindowsUncPath('/home//dev/repo/', 'Ubuntu-24.04'),
     '\\\\wsl.localhost\\Ubuntu-24.04\\home\\dev\\repo'
@@ -111,7 +109,6 @@ test('W5-D WSL: UNC 大小写/斜杠边界兼容与双向路径有界 LRU 缓存
     'C:\\'
   );
 
-  // 验证 LRU 缓存命中
   const beforeHits = wslUtils.getWslCacheStats();
   for (let i = 0; i < 20; i++) {
     assert.equal(
@@ -127,7 +124,6 @@ test('W5-D WSL: UNC 大小写/斜杠边界兼容与双向路径有界 LRU 缓存
   assert.equal(afterHits.winToWsl.hits - beforeHits.winToWsl.hits, 20);
   assert.equal(afterHits.wslToWin.hits - beforeHits.wslToWin.hits, 20);
 
-  // 验证有界容量淘汰（不超过上限 512）
   for (let i = 0; i < 620; i++) {
     wslUtils.windowsPathToWslPath(`C:\\Work\\Proj\\file-${i}.js`);
   }
@@ -135,7 +131,6 @@ test('W5-D WSL: UNC 大小写/斜杠边界兼容与双向路径有界 LRU 缓存
   assert.ok(boundedStats.winToWsl.size <= boundedStats.winToWsl.maxSize);
   assert.ok(boundedStats.winToWsl.evictions > 0, '超出容量后应触发 LRU 淘汰');
 
-  // 验证 probeWindowsHostPathsFromWsl 探测缓存命中与目录变更自动刷新
   const tmpDir = makeTempDir('w5d-wsl-probe-');
   try {
     const usersRoot = path.join(tmpDir, 'mnt', 'c', 'Users');
@@ -169,7 +164,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
   try {
     const logPath = path.join(tmpDir, 'large-session.jsonl');
     const lines = [];
-    // 构造超过 400KB 且包含多字节 UTF-8 中文内容的超大 JSONL
     const cnPadding = '中文上下文测试片段'.repeat(18);
     for (let i = 0; i < 900; i++) {
       lines.push(JSON.stringify({
@@ -183,7 +177,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
         timestampMs: 1730000000000 + i * 1000
       }));
     }
-    // 注入损坏 JSON 行、非对象 JSON 行，以及尾部未闭合的写入中半行 JSON
     lines.push('{corrupt_json_line_missing_quotes');
     lines.push('["non-object-array-line"]');
     lines.push(JSON.stringify({
@@ -199,7 +192,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
     const rawBody = lines.join('\n') + '\n{"seq":902,"partial":"正在写入的半行';
     fs.writeFileSync(logPath, rawBody, 'utf8');
 
-    // 1. 正常定长尾部读取，校验只读取有界字节、无 UTF-8 乱码、句柄完全闭合
     const trackedFs = createTrackedFs(fs);
     const tailRes = cliAdapter.readTailJsonlRecordsSync(logPath, {
       maxBytes: 16384,
@@ -221,7 +213,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
     assert.equal(tailRes.latest?.note, '最新有效记录-中文校验');
     assert.equal(tailRes.records.some(r => String(r.note || '').includes('\uFFFD')), false, 'UTF-8 边界对齐后不应产生替换字符乱码');
 
-    // 2. 模拟 readSync 抛出异常时，finally 仍必须 100% 关闭 fd
     const failingFs = createTrackedFs(fs, { failOnRead: true });
     assert.throws(() => {
       cliAdapter.readFileTailChunkSync(logPath, { maxBytes: 4096, fs: failingFs });
@@ -231,7 +222,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
     assert.equal(m2.closeCount, 1);
     assert.equal(m2.leakedFds, 0, '异常路径下 finally 必须关闭文件描述符');
 
-    // 3. 验证 companion 尾部摘要缓存复用与文件更新后自动失效
     const sum1 = cliCompanion.collectCliSessionTailSummary(logPath, { maxBytes: 16384 });
     assert.equal(sum1.ok, true);
     assert.equal(sum1.fromCache, false);
@@ -243,7 +233,6 @@ test('W5-D CLI 适配器与伴生监控: 大文件尾部定长块读取、fd 零
     assert.equal(sum2.fromCache, true, '文件 (mtimeMs, size) 未变时应直接复用摘要缓存');
     assert.equal(sum2.usedTokens, 88888);
 
-    // 追加新行后自动刷新
     fs.appendFileSync(logPath, '\n' + JSON.stringify({
       seq: 903,
       sessionId: 'cli-sess-w5d',
@@ -303,7 +292,6 @@ test('W5-D Swarm: 150+ 节点 O(N) 线性拓扑构建、环路安全防护与磁
     });
   }
 
-  // 注入一对互相指向的环路节点，验证 BFS 环路防死循环
   members.push(
     { name: 'cycle-a', conversation_id: 'conv-cycle-a', parentConversationId: 'conv-cycle-b' },
     { name: 'cycle-b', conversation_id: 'conv-cycle-b', parentConversationId: 'conv-cycle-a' }
@@ -332,7 +320,6 @@ test('W5-D Swarm: 150+ 节点 O(N) 线性拓扑构建、环路安全防护与磁
   assert.equal(coordNode.receivedCount, N);
   assert.equal(coordNode.childIds.length, 15);
 
-  // 磁盘 Map 预索引：150 个 worker 反查均通过单次目录扫描 + O(1) Map 命中
   const tmpAppData = makeTempDir('w5d-swarm-disk-');
   swarmBridge.clearSwarmDiskCacheForTest();
   try {
@@ -372,7 +359,6 @@ test('W5-D Swarm: 150+ 节点 O(N) 线性拓扑构建、环路安全防护与磁
 test('W5-D 压缩回水: JSONL 截断行/坏行单行隔离自愈与大文件流式有界扫描', () => {
   const tmpDir = makeTempDir('w5d-rehydrate-');
   try {
-    // 1. 内存文本单行隔离测试
     const mixed = [
       JSON.stringify({ role: 'user', content: '第一步需求说明' }),
       '{"role":"user","content":"被截断的一半',
@@ -385,7 +371,6 @@ test('W5-D 压缩回水: JSONL 截断行/坏行单行隔离自愈与大文件流
     assert.equal(parsed.stats.validLines, 2);
     assert.equal(parsed.stats.corruptLines, 3);
 
-    // 2. 构造 > 512KB 大文件（含多字节 UTF-8、超长脏行、损坏行、末尾半行）
     const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
     const chunks = [];
     for (let i = 0; i < 800; i++) {
@@ -396,7 +381,6 @@ test('W5-D 压缩回水: JSONL 截断行/坏行单行隔离自愈与大文件流
         content: `第 ${i} 条历史轨迹记录-中文多字节测试-${'数据'.repeat(60)}`
       }));
     }
-    // 插入一条超长异常行（超过 maxLineBytes 阈值，应被流式丢弃而非 OOM）
     chunks.push(`{"role":"assistant","blob":"${'x'.repeat(30000)}"}`);
     chunks.push('{broken-middle-line');
     chunks.push(JSON.stringify({
@@ -437,7 +421,6 @@ test('W5-D 压缩回水: JSONL 截断行/坏行单行隔离自愈与大文件流
     assert.equal(tailCtx.stats.skippedOversizedLines, 1, '应隔离跳过超过 maxLineBytes 的异常巨行');
     assert.equal(tailCtx.stats.droppedPartialTail, true);
 
-    // 3. head 模式有界扫描校验
     const headScan = rehydrate.scanTranscriptJsonlBounded(transcriptPath, {
       mode: 'head',
       maxBytes: 4096,
@@ -457,7 +440,6 @@ test('W5-D IDE 桥接: 文件 (mtimeMs, size) 元数据快照复用、写入失�
   const tmpDir = makeTempDir('w5d-ide-cache-');
   ideBridge.clearIdeBridgeSnapshotCache();
   try {
-    // 1. readJsonFileSnapshotCached 文件元数据缓存命中与失效
     const stateFile = path.join(tmpDir, 'bridge-state.json');
     fs.writeFileSync(stateFile, JSON.stringify({ rev: 1, status: 'idle' }), 'utf8');
 
@@ -471,7 +453,6 @@ test('W5-D IDE 桥接: 文件 (mtimeMs, size) 元数据快照复用、写入失�
     assert.equal(st1.parses, 1, '文件未变化时应仅解析一次 JSON');
     assert.equal(st1.hits, 2, '后续两次读取应直接命中元数据缓存');
 
-    // 修改文件内容（size 变化），应立即重新解析
     fs.writeFileSync(stateFile, JSON.stringify({ rev: 2, status: 'active', tokens: 42000 }), 'utf8');
     const d4 = ideBridge.readJsonFileSnapshotCached(stateFile);
     assert.equal(d4.rev, 2);
@@ -479,7 +460,6 @@ test('W5-D IDE 桥接: 文件 (mtimeMs, size) 元数据快照复用、写入失�
     const st2 = ideBridge.getIdeBridgeSnapshotCacheStats().jsonFiles;
     assert.equal(st2.parses, 2, '文件变更后应重新解析 JSON');
 
-    // 2. createIdeBridge /ide-status-summary 在 snapshotFiles (mtimeMs, size) 未变时复用轻量快照
     let collectCalls = 0;
     let quotaCalls = 0;
     const sessId = '11111111-2222-3333-4444-555555555555';
@@ -532,13 +512,11 @@ test('W5-D IDE 桥接: 文件 (mtimeMs, size) 元数据快照复用、写入失�
       assert.equal(quotaCalls, 1, '监控文件未变时二次状态轮询应复用快照不重复拉取 quota');
       assert.equal(bridge.getSnapshotCacheStats().hits, 1);
 
-      // 监控文件变更后立即失效重新采集
       fs.writeFileSync(stateFile, JSON.stringify({ rev: 3, status: 'updated', extra: 'changed-size' }), 'utf8');
       const s3 = await bridge.dispatch('/ide-status-summary', {});
       assert.equal(s3.ok, true);
       assert.equal(collectCalls, 2, '监控文件 (mtimeMs, size) 变化后应刷新快照');
 
-      // 显式 force: true 或 /save-settings 写操作均应失效缓存
       await bridge.dispatch('/save-settings', { panelLanguage: 'zh-CN' });
       await bridge.dispatch('/ide-status-summary', {});
       assert.equal(collectCalls, 3, '保存设置后应立即清空桥接状态快照缓存');
@@ -546,7 +524,6 @@ test('W5-D IDE 桥接: 文件 (mtimeMs, size) 元数据快照复用、写入失�
       bridge.dispose();
     }
 
-    // 3. discoverIdeHubs 目录元数据签名缓存命中测试（使用隔离空 daemonDir）
     const daemonDir = path.join(tmpDir, 'daemon');
     fs.mkdirSync(daemonDir, { recursive: true });
     const h1 = await ideBridge.discoverIdeHubs({ daemonDir, skipProcessInspection: true });

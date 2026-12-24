@@ -1,25 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 18 沙箱单测：
- * 1. meter-core:
- *    - formatLocalDateStr 免疫 tzOffsetMinutes 为 '' / false / true 误退回 UTC+0；
- *    - summarizeApiCost 未计价分支免疫非法字符串/负数输入，防 unpricedTokens / coveragePercent 被毒化为 NaN；
- *    - resolveEffectivePlanStatus 免疫 options.nowMs 为 null / '' / false 触发 Number(null)===0 (1970-01-01)
- *      漏判过期订阅，并正确归一化 10 位秒级时间戳；
- *    - calculateIntervalCost 免疫 opts.nowMs 为 null / '' / false 变 1970 年导致 dailyAverageUSD 虚高 30 倍，
- *      同时拒绝 costUSD: true 被 Number(true)===1 误算 $1。
- * 2. src/renderer/context-inspector.js:
- *    - omCtxBuildSnapshot 全面提取写缓存（含 cache_creation_tokens / cacheWriteTokens 别名），纳入 totalTok、
- *      cacheHitPct 分母（freshIn + cacheWrite + cacheRead）与 stepPoints.cacheWriteTokens；
- *    - 免疫 latest.cacheHitPct 为 '' / false 误报 0%；
- *    - 线性 O(N) 轮次预览查找 + 无展开运算符求 maxTurnIdx（150,000 步不栈溢出）。
- * 3. src/renderer/full-session-panel.js:
- *    - fspFiniteNum / fspArrMin / fspArrMax（150,000 元素零 RangeError 栈溢出）；
- *    - formatHms / formatClock（含 10 位秒级时间戳归一化）/ formatUsd 拒绝 '' / boolean；
- *    - computeFastPollInputSig（通过源码与控制器行为双重核验）识别 cache_creation_tokens 变更。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -104,7 +84,6 @@ test('切片18-1: formatLocalDateStr 免疫空串与布尔 tzOffsetMinutes 退�
   assert.equal(core.formatLocalDateStr(sample, '   '), expectedLocal);
   assert.equal(core.formatLocalDateStr(sample, false), expectedLocal);
   assert.equal(core.formatLocalDateStr(sample, true), expectedLocal);
-  // 合法数字偏移仍精准生效（UTC+8 下 20:30Z 已跨到次日 2026-12-15）
   assert.equal(core.formatLocalDateStr(sample, 480), '2026-12-15');
   assert.equal(core.formatLocalDateStr(sample, 0), '2026-12-14');
 });
@@ -135,7 +114,7 @@ test('切片18-2: summarizeApiCost 未计价分支免疫非法字符串与负数
 
   assert.equal(res.unpricedRequestsCount, 2);
   assert.equal(Number.isFinite(res.unpricedTokens), true);
-  assert.equal(res.unpricedTokens, 10000); // 2000 + (3000 + 5000)
+  assert.equal(res.unpricedTokens, 10000);
   assert.equal(Number.isFinite(res.coveragePercent), true);
   assert.ok(res.coveragePercent > 0 && res.coveragePercent <= 100);
 });
@@ -147,13 +126,11 @@ test('切片18-3: resolveEffectivePlanStatus 免疫 nowMs null/空串/布尔 197
     validEndDate: '2020-01-01',
     acquisitionCostUSD: 20
   };
-  // 传入 nowMs: null / '' / false 时不得退化为 1970-01-01 导致 2020-01-01 误判未过期
   for (const badNow of [null, '', '   ', false, true, 0, -100]) {
     const status = core.resolveEffectivePlanStatus(null, expiredPlan, { nowMs: badNow, tzOffsetMinutes: 480 });
     assert.equal(status.isExpired, true, `nowMs=${String(badNow)} 不应导致已过期订阅被误判有效`);
   }
 
-  // 10 位秒级时间戳（2026-12-15T00:00:00Z = 1797292800）正常归一化并判断过期
   const futureCheckExpired = core.resolveEffectivePlanStatus(
     null,
     { tier: 'pro', validEndDate: '2026-12-10' },
@@ -177,7 +154,6 @@ test('切片18-4: calculateIntervalCost 免疫 nowMs null/空串/布尔防日均
   };
   const dateKeys = ['2026-12-01', '2026-12-02', '2026-12-03'];
 
-  // 传入 nowMs: null 但没有传 todayStr 时，必须使用当前真实日期（2026-12-15 > 2026-12-03，pastDays=3），而不是 1970-01-01（pastDays=0 -> elapsed=1 虚高 3 倍）
   const resNullNow = core.calculateIntervalCost(dailyMap, dateKeys, 'gemini-3.8-flash', { nowMs: null, tzOffsetMinutes: 0 });
   const resValidNow = core.calculateIntervalCost(
     dailyMap,
@@ -188,7 +164,6 @@ test('切片18-4: calculateIntervalCost 免疫 nowMs null/空串/布尔防日均
   assert.equal(resNullNow.pastDays, 3);
   assert.equal(resNullNow.dailyAverageUSD, resValidNow.dailyAverageUSD);
 
-  // 10 位秒级时间戳（2026-12-02T12:00:00Z -> pastDays = 2）
   const resSecNow = core.calculateIntervalCost(
     dailyMap,
     dateKeys,
@@ -197,7 +172,6 @@ test('切片18-4: calculateIntervalCost 免疫 nowMs null/空串/布尔防日均
   );
   assert.equal(resSecNow.pastDays, 2);
 
-  // costUSD: true 绝不能被当作 $1.00，必须回退到该模型真实参考价（远低于 $1）
   const resBoolCost = core.calculateIntervalCost(
     { '2026-12-01': { input: 1000, cache: 0, output: 100, costUSD: true } },
     ['2026-12-01'],
@@ -210,7 +184,6 @@ test('切片18-4: calculateIntervalCost 免疫 nowMs null/空串/布尔防日均
 test('切片18-5: context-inspector.omCtxBuildSnapshot 写缓存全口径贯通、空串命中率防误报与超大会话零栈溢出', () => {
   const ci = loadContextInspectorInVm();
 
-  // 1. 写缓存别名（cache_creation_tokens）计入 totalTok、cacheHitPct 分母与 stepPoints
   const snap = ci.omCtxBuildSnapshot({
     timeline: {
       turns: [
@@ -231,15 +204,14 @@ test('切片18-5: context-inspector.omCtxBuildSnapshot 写缓存全口径贯通�
     }
   });
   assert.equal(snap.cacheWrite, 80000);
-  assert.equal(snap.totalTok, 205000); // 20k + 80k + 100k + 5k
-  assert.equal(snap.cacheHitPct, 50); // 100k / (20k + 80k + 100k) = 50%，绝非 83.3%
+  assert.equal(snap.totalTok, 205000);
+  assert.equal(snap.cacheHitPct, 50);
   assert.equal(snap.stepPoints.length, 1);
   assert.equal(snap.stepPoints[0].cacheWriteTokens, 80000);
   assert.equal(snap.stepPoints[0].actualTokens, 200000);
   assert.equal(snap.stepPoints[0].cacheHitPct, 50);
   assert.equal(snap.stepPoints[0].userSummary, '第一轮分析写缓存');
 
-  // 2. latest.cacheHitPct 为 '' / false 且无 token 输入时返回 null 而非 0%
   const snapEmptyHit = ci.omCtxBuildSnapshot({
     latest: { cacheHitPct: '' },
     calls: []
@@ -251,7 +223,6 @@ test('切片18-5: context-inspector.omCtxBuildSnapshot 写缓存全口径贯通�
   });
   assert.equal(snapBoolHit.cacheHitPct, null);
 
-  // 3. 大规模 130,000 步压测：不触发 Math.max(...spread) RangeError 且轮次映射 O(N) 毫秒级完成
   const bigCalls = new Array(130000);
   for (let i = 0; i < bigCalls.length; i++) {
     bigCalls[i] = {
@@ -273,7 +244,6 @@ test('切片18-5: context-inspector.omCtxBuildSnapshot 写缓存全口径贯通�
 test('切片18-6: full-session-panel 边界数值格式化、150k 极值零栈溢出与写缓存签名感知', () => {
   const fsp = loadFspInVm();
 
-  // 1. fspFiniteNum / formatHms / formatClock / formatUsd 拒绝 '' / boolean
   assert.equal(fsp.fspFiniteNum(''), null);
   assert.equal(fsp.fspFiniteNum('   '), null);
   assert.equal(fsp.fspFiniteNum(false), null);
@@ -289,7 +259,6 @@ test('切片18-6: full-session-panel 边界数值格式化、150k 极值零栈�
   assert.equal(fsp.formatClock(false), '—');
   assert.equal(fsp.formatClock(true), '—');
   assert.equal(fsp.formatClock(0), '—');
-  // 10 位秒级时间戳与 13 位毫秒级时间戳输出一致
   const tsMs = Date.parse('2026-12-14T12:34:56Z');
   const tsSec = Math.floor(tsMs / 1000);
   assert.equal(fsp.formatClock(tsSec), fsp.formatClock(tsMs));
@@ -300,7 +269,6 @@ test('切片18-6: full-session-panel 边界数值格式化、150k 极值零栈�
   assert.equal(fsp.formatUsd(0), '≈$0.00');
   assert.equal(fsp.formatUsd(1.234, 2), '≈$1.23');
 
-  // 2. 150,000 元素数组求最小/最大值不抛出 Maximum call stack size exceeded
   const huge = new Array(150000);
   for (let i = 0; i < huge.length; i++) {
     huge[i] = i === 12345 ? -42.5 : (i === 98765 ? 999999.25 : i * 0.5);
@@ -310,13 +278,11 @@ test('切片18-6: full-session-panel 边界数值格式化、150k 极值零栈�
   assert.equal(fsp.fspArrMin([], 7), 7);
   assert.equal(fsp.fspArrMax([], 9), 9);
 
-  // 3. computeFastPollInputSig 包含全部写缓存别名（静态契约核验）
   assert.match(
     FSP_SRC,
     /c\.cacheCreationInputTokens\s*\?\?\s*c\.cache_creation_input_tokens\s*\?\?\s*c\.cache_creation_tokens\s*\?\?\s*c\.cacheWriteTokens\s*\?\?\s*c\.cacheCreationTokens/,
     'computeFastPollInputSig 必须覆盖所有写缓存字段别名防止跳过刷新'
   );
-  // 确认热点绘图区无残余 Math.min(...arr) / Math.max(...arr) 展开风险
   assert.doesNotMatch(
     FSP_SRC,
     /Math\.(min|max)\([^)]*\.\.\.(vis|spReqs|nums|vals|durs)\b/,

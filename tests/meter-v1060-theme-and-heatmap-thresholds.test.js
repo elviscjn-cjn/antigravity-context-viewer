@@ -364,14 +364,12 @@ test('1. 精简模式右栏卡片移除内部多余切换键，仅保留右上�
   const r = paneCtrl.render(ctxModel, qModel);
   assert.equal(r.mounted, true);
 
-  // 卡片内部上下文标题栏右侧与额度区块底栏右侧均不再渲染多余的「⇄ 完整模式」按钮
   assert.equal(doc.querySelector('[data-testid="ag-compact-header-switch-full"]'), null);
   assert.equal(doc.querySelector('[data-testid="ag-compact-switch-full"]'), null);
   const compactRoot = doc.getElementById(compactMod.COMPACT_ROOT_ID);
   assert.ok(compactRoot);
   assert.equal(compactRoot.textContent.includes('完整模式'), false);
 
-  // 右上角唯一概览切换键正常挂载并可一键切回完整模式
   const topHeader = doc.createElement('div');
   topHeader.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1300, bottom: 36, width: 400, height: 36 });
   const nativeOvBtn = doc.createElement('button');
@@ -391,7 +389,6 @@ test('1. 精简模式右栏卡片移除内部多余切换键，仅保留右上�
   toggleBtn.click();
   assert.equal(activeMode, 'full');
 
-  // 当右栏概览未挂载时，顶栏故障兜底入口保留正常
   let fallbackTriggered = 0;
   const topAnchor = doc.createElement('div');
   doc.body.appendChild(topAnchor);
@@ -420,7 +417,6 @@ test('2. Issue #350: readHostThemeConfig 提取 Nord #2E3440 与 JSONC 插件主
     fs.mkdirSync(nordThemesDir, { recursive: true });
     fs.mkdirSync(lightThemesDir, { recursive: true });
 
-    // 写入包含 // 行注释、/* */ 块注释、URL 字符串与尾逗号的 JSONC 主题文件
     fs.writeFileSync(path.join(nordThemesDir, 'nord.json'), `
       // Nord dark theme definition with https://nordtheme.com/* reference
       {
@@ -490,7 +486,6 @@ test('2. Issue #350: readHostThemeConfig 提取 Nord #2E3440 与 JSONC 插件主
     assert.equal(res.seedsLight.foregroundOverride, '#383a42');
     assert.equal(res.seedsLight.primary, '#2563eb');
 
-    // 当缺失 background 时，可选读取 app_storage.json 的 hubSurfaceBackgroundColor 兜底且不跨深浅污染
     const cfgNoBg = path.join(tmpDir, 'config-nobg.json');
     const appStoragePath = path.join(tmpDir, 'app_storage.json');
     fs.writeFileSync(cfgNoBg, JSON.stringify({
@@ -570,7 +565,6 @@ test('3. Issue #350: colors.js 解析空格 hsl() 与 oklch()，同步 --ag-host
   vm.runInContext(`${colorsSrc}\n;globalThis.__colorsTestApi = { normalizeHex, getHostZeroLevelBg, setCustomColor, applyTheme, applyHostThemeConfigSnapshot };`, sb);
   const api = sb.__colorsTestApi;
 
-  // CSS Color 4 空格分隔 hsl() 与 oklch() 精确转换及透明过滤
   assert.equal(api.normalizeHex('hsl(220 16% 22% / 1)'), '#2f3541');
   assert.equal(api.normalizeHex('hsl(220 16% 22%)'), '#2f3541');
   assert.equal(api.normalizeHex('hsl(220 16% 22% / 0)'), null);
@@ -583,7 +577,6 @@ test('3. Issue #350: colors.js 解析空格 hsl() 与 oklch()，同步 --ag-host
   assert.equal(api.normalizeHex('oklch(0 0 0)'), '#000000');
   assert.equal(api.normalizeHex('oklch(0.6 0.12 240 / 0.005)'), null);
 
-  // 深色 Nord 下根级 CSS 变量写入真实 #2e3440 而非 #181818
   doc.documentElement.setAttribute('data-theme', 'dark');
   api.applyTheme();
   assert.equal(api.getHostZeroLevelBg(false), '#2e3440');
@@ -593,14 +586,12 @@ test('3. Issue #350: colors.js 解析空格 hsl() 与 oklch()，同步 --ag-host
   assert.equal(doc.documentElement.style.getPropertyValue('--ag-host-card'), '#3b4252');
   assert.equal(doc.documentElement.style.getPropertyValue('--ag-host-border'), '#4c566a');
 
-  // 浅色 One Light #F5F5F5 下不再被纯白 #ffffff 覆盖
   doc.documentElement.setAttribute('data-theme', 'light');
   api.applyTheme();
   assert.equal(api.getHostZeroLevelBg(true), '#f5f5f5');
   assert.equal(host.style.getPropertyValue('--ag-host-bg'), '#f5f5f5');
   assert.equal(doc.documentElement.style.getPropertyValue('--ag-host-bg'), '#f5f5f5');
 
-  // 当无主题种子文件但宿主 :root 提供空格 hsl / oklch --background 变量时，同样自动解析跟随
   win.__AGHostThemeConfig = null;
   api.applyHostThemeConfigSnapshot({ ok: true, seedsDark: {}, seedsLight: {} });
   doc.documentElement.setAttribute('data-theme', 'dark');
@@ -609,7 +600,6 @@ test('3. Issue #350: colors.js 解析空格 hsl() 与 oklch()，同步 --ag-host
   assert.equal(api.getHostZeroLevelBg(false), '#2f3541');
   assert.equal(host.style.getPropertyValue('--ag-host-bg'), '#2f3541');
 
-  // 用户手动设置的 customColors.panelBg 具有最高优先级，清空后立即回退宿主背景
   api.setCustomColor('panelBg', '#1a2b3c');
   assert.equal(api.getHostZeroLevelBg(false), '#1a2b3c');
   assert.equal(host.style.getPropertyValue('--ag-custom-panel-bg'), '#1a2b3c');
@@ -617,7 +607,6 @@ test('3. Issue #350: colors.js 解析空格 hsl() 与 oklch()，同步 --ag-host
   assert.equal(api.getHostZeroLevelBg(false), '#2f3541');
   assert.equal(host.style.getPropertyValue('--ag-custom-panel-bg'), '');
 
-  // 免重启事件推送更新
   win.dispatchEvent({
     type: 'ag-host-theme-config-updated',
     detail: {
@@ -638,13 +627,12 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
   assert.match(hostSettingsSrc, /--ag-hs-surface:\s*var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,\s*#ffffff\)\)/);
   assert.doesNotMatch(hostSettingsSrc, /--ag-hs-surface:[^;]*var\(--background\b/);
 
-  // 验证 insights-and-views 全屏页在 rect.hostEl 自身透明时向上追溯祖先链与 --ag-host-bg，且优先尊重 customColors.panelBg
   const { doc, win, computedOverrides, listenerCount } = createLightweightDom();
   doc.documentElement.setAttribute('data-theme', 'dark');
   doc.documentElement.style.setProperty('--ag-host-bg', '#2e3440');
 
   const appShell = doc.createElement('div');
-  computedOverrides.set(appShell, { backgroundColor: 'rgb(46, 52, 64)' }); // #2E3440
+  computedOverrides.set(appShell, { backgroundColor: 'rgb(46, 52, 64)' });
   const sidebar = doc.createElement('aside');
   const btnPlugins = doc.createElement('button');
   btnPlugins.setAttribute('data-testid', 'plugins-button');
@@ -652,7 +640,7 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
   sidebar.appendChild(btnPlugins);
   const transparentMain = doc.createElement('main');
   transparentMain.setAttribute('data-testid', 'main-content');
-  computedOverrides.set(transparentMain, { backgroundColor: 'rgba(0, 0, 0, 0)' }); // 自身透明
+  computedOverrides.set(transparentMain, { backgroundColor: 'rgba(0, 0, 0, 0)' });
   appShell.appendChild(sidebar);
   appShell.appendChild(transparentMain);
   doc.body.appendChild(appShell);
@@ -681,7 +669,6 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
     `深色 Nord 透明子容器下应向上采到 #2e3440 而非 #151518，实际: ${darkPageBg}`
   );
 
-  // 切换到浅色非纯白预设 #F5F5F5（仅通过根级 CSS 变量 --background 提供，祖先节点全透明）
   ctrl.close?.();
   doc.documentElement.setAttribute('data-theme', 'light');
   doc.documentElement.style.removeProperty('--ag-host-bg');
@@ -691,7 +678,6 @@ test('4. Issue #350: host-settings 与 insights-and-views 跟随非纯黑/非纯
   const lightPageBg = fullPageEl.style.getPropertyValue('--ag-si-page-bg').toLowerCase();
   assert.equal(lightPageBg, '#f5f5f5', '浅色 #F5F5F5 预设下不得被硬编码 #ffffff 覆盖');
 
-  // 用户手动设置 customColors.panelBg 时拥有最高优先级
   meterHost.style.setProperty('--ag-custom-panel-bg', '#1e293b');
   ctrl.close?.();
   win.__agContextMeterViews.openContextDetails();
@@ -739,7 +725,6 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   const mount = doc.createElement('div');
   doc.body.appendChild(mount);
 
-  // 构造 20 天日均 100M ~ 850M 的 Ultra 重度账本（均远高于旧版 60M 上限）
   const ultraValuesM = [
     100, 120, 140, 160, 180,
     220, 250, 280, 310, 340,
@@ -772,7 +757,6 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   assert.ok(mount.querySelector('[data-om-v-daily-classic="true"]'));
   assert.equal(ctrl.getHeatThresholdConfig().mode, 'quantile');
 
-  // 统计 20 个活跃高用量日的等级分布：必须均匀覆盖 L1, L2, L3, L4 四个等级，不再全部拍平为 L4
   const levelCounts = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0 };
   for (let idx = 0; idx < ultraValuesM.length; idx++) {
     const dk = `2026-11-${String(idx + 1).padStart(2, '0')}`;
@@ -789,7 +773,6 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   const zeroCell = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-22"]');
   assert.equal(zeroCell.getAttribute('data-level'), '0');
 
-  // 校验 5 个图例色块 title 与 data-range-label 显示精确区间
   const swatches = [0, 1, 2, 3, 4].map((l) => mount.querySelector(`[data-om-hm-legend-lvl="${l}"]`));
   assert.equal(swatches[0].getAttribute('data-range-label'), 'L0: 0');
   assert.match(swatches[1].getAttribute('data-range-label'), /^L1: >0 – \d+(\.\d+)?M$/);
@@ -798,40 +781,33 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   assert.match(swatches[4].getAttribute('data-range-label'), /^L4: > \d+(\.\d+)?M$/);
   assert.ok(swatches[4].title.includes(swatches[4].getAttribute('data-range-label')));
 
-  // 打开「色阶自定义」抽屉，校验 L1~L5 标签旁区间展示、分档基准切换与阈值编辑
   mount.querySelector('[data-om-hm-palette-toggle="true"]').click();
   assert.equal(mount.querySelector('[data-om-hm-lvl-range="0"]').textContent, '0');
   assert.match(mount.querySelector('[data-om-hm-lvl-range="4"]').textContent, /^> \d+(\.\d+)?M$/);
 
-  // 切换到「固定阈值（绝对）」模式 -> 持久化到 localStorage 与 window.__AGContextMeterSettings.uiPreferences.heatThresholdConfig
   mount.querySelector('[data-om-hm-threshold-mode="absolute"]').click();
   assert.equal(ctrl.getHeatThresholdConfig().mode, 'absolute');
   assert.deepEqual(Array.from(ctrl.getHeatThresholdConfig().thresholdsM), [3, 15, 60]);
   assert.equal(win.__AGContextMeterSettings.uiPreferences.heatThresholdConfig.mode, 'absolute');
   assert.equal(JSON.parse(lsStore.get('ag_heat_threshold_config_v1')).mode, 'absolute');
 
-  // 默认标准 [3M, 15M, 60M] 下，100M 全部 > 60M 为 L4
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-01"]').getAttribute('data-level'), '4');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').getAttribute('data-range-label'), 'L4: > 60M');
 
-  // 点击一键快捷预设：重度 Ultra (80M / 240M / 600M) -> 立即生效
   mount.querySelector('[data-om-hm-threshold-preset="ultra"]').click();
   assert.deepEqual(Array.from(ctrl.getHeatThresholdConfig().thresholdsM), [80, 240, 600]);
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="1"]').getAttribute('data-range-label'), 'L1: >0 – 80M');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="2"]').getAttribute('data-range-label'), 'L2: 80M – 240M');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').getAttribute('data-range-label'), 'L3: 240M – 600M');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').getAttribute('data-range-label'), 'L4: > 600M');
-  // 100M (11-01) -> L2, 310M (11-09) -> L3, 850M (11-20) -> L4
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-01"]').getAttribute('data-level'), '2');
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-09"]').getAttribute('data-level'), '3');
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-20"]').getAttribute('data-level'), '4');
 
-  // 点击轻量预设 (1M / 5M / 20M)
   mount.querySelector('[data-om-hm-threshold-preset="light"]').click();
   assert.deepEqual(Array.from(ctrl.getHeatThresholdConfig().thresholdsM), [1, 5, 20]);
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').getAttribute('data-range-label'), 'L4: > 20M');
 
-  // 自定义编辑 3 个分界输入框 (150 / 350 / 700) 并验证自动递增校验
   const inp0 = mount.querySelector('[data-om-hm-threshold-input="0"]');
   const inp1 = mount.querySelector('[data-om-hm-threshold-input="1"]');
   const inp2 = mount.querySelector('[data-om-hm-threshold-input="2"]');
@@ -840,13 +816,12 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   inp2.value = '700';
   inp2.dispatchEvent({ type: 'change', target: inp2 });
   assert.deepEqual(Array.from(ctrl.getHeatThresholdConfig().thresholdsM), [150, 350, 700]);
-  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-02"]').getAttribute('data-level'), '1'); // 120M <= 150M
-  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-06"]').getAttribute('data-level'), '2'); // 220M <= 350M
-  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-12"]').getAttribute('data-level'), '3'); // 440M <= 700M
-  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-19"]').getAttribute('data-level'), '4'); // 800M > 700M
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-02"]').getAttribute('data-level'), '1');
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-06"]').getAttribute('data-level'), '2');
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-12"]').getAttribute('data-level'), '3');
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-19"]').getAttribute('data-level'), '4');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').getAttribute('data-range-label'), 'L3: 350M – 700M');
 
-  // 输入非递增数值（如 200 / 100 / 50）自动递增修正
   const i0 = mount.querySelector('[data-om-hm-threshold-input="0"]');
   const i1 = mount.querySelector('[data-om-hm-threshold-input="1"]');
   const i2 = mount.querySelector('[data-om-hm-threshold-input="2"]');
@@ -857,7 +832,6 @@ test('5. Issue #351: daily_classic 高用量自适应分位 L1..L4、低样本�
   const fixedThresholds = ctrl.getHeatThresholdConfig().thresholdsM;
   assert.ok(fixedThresholds[0] < fixedThresholds[1] && fixedThresholds[1] < fixedThresholds[2], `应自动递增修正: ${fixedThresholds}`);
 
-  // 切回自动分位，且当活跃正值样本 < 4 天（仅 2 天: 2M 与 200M）时平滑回退到默认绝对阈值 [3M, 15M, 60M]
   mount.querySelector('[data-om-hm-threshold-mode="quantile"]').click();
   ctrl.update({
     firstUseDate: '2026-11-01',

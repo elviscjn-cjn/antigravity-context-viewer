@@ -18,7 +18,6 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     assert.equal(res.ok, true);
     assert.ok(res.count >= 18, `expected >= 18 fixture files, got ${res.count}`);
 
-    // 1. Large SPA HTML (> 1 MiB) & minified single-line HTML structural properties (+ risk probe when present)
     const largeHtmlPath = path.join(tmpDir, 'html', 'large-spa-1mb.html');
     assert.ok(fs.statSync(largeHtmlPath).size > 1024 * 1024, 'large SPA fixture must exceed 1 MiB');
     const largeHead = fs.readFileSync(largeHtmlPath, 'utf8').slice(0, 4096);
@@ -34,7 +33,6 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
       assert.equal(probeLocalHtmlRisk(minHtmlPath).risky, true);
     }
 
-    // 2. Valid PNG, GIF89a, SVG, corrupt PNG & unsupported PSD magic bytes (+ media slice probe when present)
     const pngPath = path.join(tmpDir, 'media', '01_landscape.png');
     assert.deepEqual([...fs.readFileSync(pngPath).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
     const gifPath = path.join(tmpDir, 'media', '05_anim.gif');
@@ -57,7 +55,6 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
       assert.equal(psdRes.kind, 'metadata');
     }
 
-    // 3. Native passthrough files (.md / .pdf / .bin) & GALLERY_VERIFICATION.md exist and are non-empty
     const pdfBuf = fs.readFileSync(path.join(tmpDir, 'native', 'sample_annotated.pdf'));
     assert.ok(pdfBuf.subarray(0, 5).toString('ascii') === '%PDF-');
     const checklist = fs.readFileSync(path.join(tmpDir, 'GALLERY_VERIFICATION.md'), 'utf8');
@@ -69,24 +66,20 @@ test('Wave 7 (#11): generate-dev-fixtures creates valid HTML/media/native corpus
     assert.ok(checklist.includes('Long gallery scroll anti-collapse stress'));
     assert.ok(checklist.includes('```mermaid'));
 
-    // 4. Verify .gitignore keeps default output directory out of git and releases
     const gitignore = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
     assert.match(gitignore, /^test-fixtures\/$/m);
 
-    // 5. Verify removeDevFixtures cleanly deletes the corpus without regenerating it
     const rmRes = removeDevFixtures(tmpDir);
     assert.equal(rmRes.ok, true);
     assert.equal(rmRes.removed, true);
     assert.equal(fs.existsSync(tmpDir), false);
 
-    // 6. Safety guard: refuse destructive remove/clean on filesystem root, repo root/core subdirs, home, tmpdir, or symlink
     assert.throws(() => removeDevFixtures(path.parse(tmpDir).root), /protected path/);
     assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..')), /protected path/);
     assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..', 'lib')), /protected path/);
     assert.throws(() => removeDevFixtures(path.resolve(__dirname, '..', 'src')), /protected path/);
     assert.throws(() => removeDevFixtures(os.homedir()), /protected path/);
     assert.throws(() => removeDevFixtures(os.tmpdir()), /protected path/);
-    // Non-clean generateDevFixtures must ALSO refuse writing into protected repo subtrees or ancestor junctions pointing into them
     assert.throws(() => generateDevFixtures({ outDir: path.resolve(__dirname, '..', 'src'), clean: false }), /protected path/);
     assert.throws(() => generateDevFixtures({ outDir: path.resolve(__dirname, '..', 'lib', 'nested'), clean: false }), /protected path/);
     const symTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dev-sym-target-'));

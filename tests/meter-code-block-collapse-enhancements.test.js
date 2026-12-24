@@ -235,7 +235,6 @@ test('20 种语言与阿拉伯语 RTL: 所有 locale 包含完整 codeCollapse �
     }
   }
 
-  // 验证阿拉伯语 RTL 布局与自定义 t() 注入
   const doc = createMockDocument();
   const chat = doc.createElement('div');
   chat.setAttribute('data-testid', 'conversation-view');
@@ -301,12 +300,10 @@ test('性能隔离与窗口隐藏暂停: 观察器限定聊天区、忽略输入
   });
   ctrl.start();
 
-  // 1) 必须优先锁定聊天容器而非整颗 document.body
   assert.equal(observedTargets.length, 1);
   assert.equal(observedTargets[0].target, chat, 'MutationObserver 应优先观察聊天消息区容器而非整个 document.body');
 
   const baseScans = scanCalls;
-  // 2) 输入框与插件面板内的变动绝不触发扫描
   mutationCb([
     { target: composer, type: 'characterData', addedNodes: [], removedNodes: [] },
     { target: pluginHost, type: 'childList', addedNodes: [doc.createElement('span')], removedNodes: [] }
@@ -314,7 +311,6 @@ test('性能隔离与窗口隐藏暂停: 观察器限定聊天区、忽略输入
   await new Promise(r => setTimeout(r, 260));
   assert.equal(scanCalls, baseScans, '输入框和插件面板变动不得触发代码块重扫');
 
-  // 3) 窗口隐藏时暂停扫描，恢复可见后才补扫
   doc.hidden = true;
   doc.visibilityState = 'hidden';
   doc.dispatchEvent('visibilitychange');
@@ -357,7 +353,6 @@ test('安全边界与原样纯文本复制: 跳过插件面板和文件查看器
     assert.equal(shouldSkipPre(pre), true, `必须跳过容器 ${tag} ${JSON.stringify(attrs)} 内的代码块`);
   }
 
-  // 原样纯文本复制校验（包含 HTML 标签、尖括号与引号，且不得混入行号和顶栏按钮文字）
   const chat = doc.createElement('div');
   chat.setAttribute('data-testid', 'conversation-view');
   doc.body.appendChild(chat);
@@ -439,7 +434,6 @@ test('SPA 切会话重绑: 切换会话后旧消息区被替换且新消息异�
   ctrl.start();
   assert.equal(observed[observed.length - 1].target, msgA, '对话 A 应锁定到不含输入框的 flex-grow 消息区，而非 pointer-events-none 装饰层或整颗 conversation-view');
 
-  // 模拟 SPA 路由先触发，随后异步卸载对话 A 并挂载对话 B 与 15 行长代码块
   ctrl.notifyRouteChange();
   await new Promise((r) => setTimeout(r, 180));
   doc.body.removeChild(convA);

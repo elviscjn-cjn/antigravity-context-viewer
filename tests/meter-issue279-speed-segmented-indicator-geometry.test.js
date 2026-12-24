@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * Issue #279 回归单测：速度对比页分段按钮滑块（.ag-spd-seg-indicator）真实 Chromium 双主题几何断言
- * 覆盖：
- * 1. 静态防回归：杜绝 scaleX(pxWidth) 像素缩放反模式，确认 border-box 与 overflow: hidden 约束
- * 2. 真实无头 Chromium 浅色（light）与深色（dark）双主题：
- *    - 顶部「纯流式 / 端到端」与「P50 / 均值 / 综合效率 / P90」逐项点击切换
- *    - 展开「深入分析实验室」->「代际发布」->「世代跃迁哑铃」-> 切换「1vN 全池倍率发散」与「1v1 世代跃迁哑铃」及子指标分段
- *    - 切换语言与容器缩放（ResizeObserver）后重算几何
- *    - 严格断言 getBoundingClientRect() 对齐 activeBtn、零越界父容器、零覆盖右侧「锚点基准」控件且无横向缩放畸变
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -104,7 +93,6 @@ async function launchChromiumPage(html) {
   const browserPath = findBrowserExecutable();
   if (!browserPath) return null;
 
-  // 所有浏览器临时数据严格隔离于 os.tmpdir()，严禁触碰默认状态目录
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue279-browser-'));
   const server = http.createServer((req, res) => {
     const urlPath = String(req.url || '/');
@@ -375,7 +363,6 @@ test('真实 Chromium 双主题（Light / Dark）几何回归：顶部与世代�
     for (const theme of ['light', 'dark']) {
       await cdp.eval(`(async () => { window.__speedCompareMount(${JSON.stringify(theme)}, 'zh-CN'); await window.__waitSettled(260); return true; })()`);
 
-      // 1. 顶部「纯流式 / 端到端」分段按钮逐一点击
       const rateSamples = {};
       for (const rateVal of ['e2e', 'streaming']) {
         const res = await cdp.eval(`(async () => {
@@ -388,7 +375,6 @@ test('真实 Chromium 双主题（Light / Dark）几何回归：顶部与世代�
         rateSamples[rateVal] = res;
       }
 
-      // 2. 顶部「P50 / 均值 / 综合效率 / P90」分段按钮逐一点击
       const statSamples = {};
       for (const statVal of ['mean', 'efficiency', 'p90', 'p50']) {
         const res = await cdp.eval(`(async () => {
@@ -401,7 +387,6 @@ test('真实 Chromium 双主题（Light / Dark）几何回归：顶部与世代�
         statSamples[statVal] = res;
       }
 
-      // 3. 展开「深入分析实验室」->「代际发布」->「世代跃迁哑铃」-> 切换「1vN 全池倍率发散」与「1v1 世代跃迁哑铃」
       const dumbPairSnap = await cdp.eval(`(async () => {
         const toggleBtn = document.querySelector('[data-spd-act="toggle-deep-dive"]');
         toggleBtn.click();
@@ -434,7 +419,6 @@ test('真实 Chromium 双主题（Light / Dark）几何回归：顶部与世代�
         `[${theme}] 1v1 滑块右边界 (${dumbPairSnap.modeSeg.indRect.right}) 不得覆盖右侧「锚点基准」下拉控件 (${dumbPairSnap.anchorTriggerRect.left})`
       );
 
-      // 4. 点击右侧按钮「1vN 全池倍率发散」（Issue #279 原报告最高危复现路径！）并检验指标子分段
       const dumbFieldSnap = await cdp.eval(`(async () => {
         const fieldBtn = document.querySelector('[data-spd-view="dumbbell"] [data-spd-act="set-opt"][data-key="dumbMode"][data-val="field"]');
         fieldBtn.click();
@@ -463,7 +447,6 @@ test('真实 Chromium 双主题（Light / Dark）几何回归：顶部与世代�
         `[${theme}] 1vN 滑块右边界 (${dumbFieldSnap.modeSeg.indRect.right}) 严禁覆盖相邻「锚点基准」下拉框 (${dumbFieldSnap.anchorTriggerRect.left})`
       );
 
-      // 5. 在 1vN 模式下再切回 1v1、切换英文语言并缩放容器触发 ResizeObserver，验证所有可见 .ag-spd-seg 滑块仍 100% 精确贴合
       const resizeAndLangSnap = await cdp.eval(`(async () => {
         window.__cmp.update({ lang: 'en' });
         await window.__waitSettled(260);

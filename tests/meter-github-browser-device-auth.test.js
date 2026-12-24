@@ -283,7 +283,6 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-oauth-device-flow-'));
 
   try {
-    // 1) 启动纯 Node Device Flow
     const startRes = await collector.startGithubBrowserAuth(
       { preferEngine: 'device-flow', force: true },
       { stateDir, oauthBaseUrl: baseUrl, apiBaseUrl: baseUrl, useProxy: false }
@@ -295,18 +294,15 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
     assert.equal(startRes.verificationUri, 'https://github.com/login/device');
     assert.ok(startRes.sessionId);
 
-    // 2) 第 1 次轮询 -> authorization_pending
     const poll1 = await collector.pollGithubBrowserAuth({ sessionId: startRes.sessionId }, { stateDir, useProxy: false });
     assert.equal(poll1.ok, true);
     assert.equal(poll1.status, 'pending');
 
-    // 3) 第 2 次轮询 -> slow_down
     const poll2 = await collector.pollGithubBrowserAuth({ sessionId: startRes.sessionId }, { stateDir, useProxy: false });
     assert.equal(poll2.ok, true);
     assert.equal(poll2.status, 'pending');
     assert.equal(poll2.slowDown, true);
 
-    // 4) 第 3 次轮询 -> 拿到 access_token -> /user 校验用户名 -> 安全落盘且不向前端泄露明文 token
     const poll3 = await collector.pollGithubBrowserAuth({ sessionId: startRes.sessionId }, { stateDir, useProxy: false });
     assert.equal(poll3.ok, true);
     assert.equal(poll3.status, 'authorized');
@@ -316,14 +312,12 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
     assert.equal(poll3.access_token, undefined, '轮询响应不得向前端暴露明文 access_token');
     assert.equal(poll3.token, undefined, '轮询响应不得向前端暴露明文 token');
 
-    // 校验本地存储文件 community_github_oauth_v1.json 存在且包含登录凭据
     const storeFile = path.join(stateDir, submitMod.COMMUNITY_OAUTH_FILENAME);
     assert.equal(fs.existsSync(storeFile), true, '应在本地状态目录创建 community_github_oauth_v1.json');
     const savedJson = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
     assert.equal(savedJson.token, mockOAuthToken);
     assert.equal(savedJson.login, 'elvis-browser-user');
 
-    // 5) 探测能力接口应立即反馈浏览器 OAuth 已就绪（即使没有安装 gh）
     const cap = await collector.getCommunitySubmitCapability({
       stateDir,
       force: true,
@@ -337,7 +331,6 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
     assert.equal(cap.authSource, 'oauth-browser');
     assert.equal(cap.ready, true);
 
-    // 6) 直接使用刚刚浏览器一键验证保存的 OAuth Token 原地发送 Issue
     const issueRes = await collector.submitCommunityIssue(
       {
         title: 'Add passwordless GitHub browser auth',
@@ -353,7 +346,6 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
     assert.equal(issueRes.issueNumber, 777);
     assert.equal(issueRes.issueUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/777');
 
-    // 7) 断开连接后凭据文件被清理，不再处于已连接态
     const discRes = collector.disconnectGithubBrowserAuth({}, { stateDir });
     assert.equal(discRes.ok, true);
     assert.equal(fs.existsSync(storeFile), false, '断开连接后应删除本地 OAuth 凭据文件');
@@ -416,7 +408,6 @@ test('2. 本机 gh auth login --web 引擎 A：严格 windowsHide: true 解析�
   assert.equal(p1.ok, true);
   assert.equal(p1.status, 'pending');
 
-  // 模拟用户在浏览器点击 Authorize 后 gh 子进程正常退出
   childRef.emit('exit', 0);
   await new Promise((r) => setTimeout(r, 20));
 
@@ -426,7 +417,6 @@ test('2. 本机 gh auth login --web 引擎 A：严格 windowsHide: true 解析�
   assert.equal(p2.engine, 'gh-web');
   assert.equal(p2.login, 'gh-web-user');
 
-  // 测试取消进行中的会话立即 kill 子进程
   const startCancel = await submitMod.startGithubBrowserAuth({
     preferEngine: 'gh-web',
     force: true,
@@ -512,12 +502,10 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   await new Promise((r) => setTimeout(r, 20));
   const modal = ctrl.getModalElement();
 
-  // 未连接态应展示醒目的一键浏览器验证按钮
   const authCta = modal.querySelector('[data-testid="acv-github-browser-auth-cta"]');
   const authBtn = modal.querySelector('[data-testid="acv-github-browser-auth-btn"]');
   assert.equal(authCta.hidden, false, '未连接时必须展示浏览器一键验证按钮');
 
-  // 点击一键验证 -> 自动复制 ABCD-1234 + 自动打开 https://github.com/login/device + 显示大字验证码卡片
   authBtn.click();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(copiedTexts[0], 'ABCD-1234', '应自动复制 8 位设备验证码到剪贴板');
@@ -525,7 +513,6 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   assert.equal(modal.querySelector('[data-testid="acv-browser-auth-code-card"]').hidden, false);
   assert.equal(modal.querySelector('[data-testid="acv-browser-auth-user-code"]').textContent, 'ABCD-1234');
 
-  // 等待后台自动轮询完成授权 -> 顶部切绿显示 @ui-verified-dev，主按钮切换为插件内直发
   await new Promise((r) => setTimeout(r, 90));
   assert.ok(pollHits >= 2, '应自动后台轮询授权状态');
   assert.equal(modal.querySelector('[data-testid="acv-browser-auth-code-card"]').hidden, true, '授权成功后应自动收起验证码卡片');
@@ -534,7 +521,6 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   assert.ok(statusBadge.textContent.includes('@ui-verified-dev'));
   assert.equal(modal.querySelector('[data-testid="acv-issue-submit-btn"]').textContent, '直接在插件内发送 Issue');
 
-  // 渠道 1：插件内原地直发 Issue
   modal.querySelector('[data-testid="acv-issue-title-input"]').setInputValue('支持一键浏览器免密验证 GitHub');
   modal.querySelector('[data-testid="acv-issue-body-input"]').setInputValue('体验非常顺滑，验证一次永久原地发 Issue。');
   modal.querySelector('[data-testid="acv-issue-submit-btn"]').click();
@@ -543,7 +529,6 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   assert.equal(modal.querySelector('[data-testid="acv-submit-success"]').hidden, false);
   assert.ok(modal.querySelector('[data-testid="acv-submit-success-text"]').textContent.includes('#909'));
 
-  // 渠道 2：保留带已写内容跳 GitHub 网页提交
   modal.querySelector('[data-testid="acv-issue-web-fallback-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
   const webUrl = new URL(openedUrls[openedUrls.length - 1]);
@@ -552,7 +537,6 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   assert.ok(webUrl.searchParams.get('title').includes('支持一键浏览器免密验证 GitHub'));
   assert.ok(webUrl.searchParams.get('body').includes('体验非常顺滑'));
 
-  // 渠道 3：去 X (@nan_elvis) 提需求（有草稿时拼 intent/tweet，无草稿时直达作者主页）
   modal.querySelector('[data-testid="acv-issue-x-channel-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
   const xIntentUrl = new URL(openedUrls[openedUrls.length - 1]);
@@ -561,14 +545,12 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   assert.ok(xIntentUrl.searchParams.get('text').startsWith('@nan_elvis '));
   assert.ok(xIntentUrl.searchParams.get('text').includes('支持一键浏览器免密验证 GitHub'));
 
-  // 清空输入框再点 X 渠道按钮 -> 直达 https://x.com/nan_elvis
   modal.querySelector('[data-testid="acv-issue-title-input"]').setInputValue('');
   modal.querySelector('[data-testid="acv-issue-body-input"]').setInputValue('');
   modal.querySelector('[data-testid="acv-issue-x-channel-btn"]').click();
   await new Promise((r) => setTimeout(r, 15));
   assert.equal(openedUrls[openedUrls.length - 1], 'https://x.com/nan_elvis');
 
-  // 切换到 PR 页签同样具备三渠道按钮
   modal.querySelector('[data-testid="acv-submit-tab-pr"]').click();
   assert.ok(modal.querySelector('[data-testid="acv-pr-submit-btn"]'));
   assert.ok(modal.querySelector('[data-testid="acv-pr-web-fallback-btn"]'));
@@ -578,7 +560,6 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
 });
 
 test('4. 外链白名单、21 国语言、全链路桥接与严格零 Windows 彩色 Emoji 契约校验', () => {
-  // 4a. 外链白名单：精准放行 GitHub device 页与作者 X 链接，拒绝钓鱼域名/任意账号
   for (const okUrl of [
     'https://github.com/login/device',
     'https://x.com/nan_elvis',
@@ -599,7 +580,6 @@ test('4. 外链白名单、21 国语言、全链路桥接与严格零 Windows �
     assert.equal(portalMod.isSafeHttpsUrl(badUrl), false, `quick-portal 必须拒绝非白名单链接: ${badUrl}`);
   }
 
-  // 4b. 严格零 Windows 彩色 Emoji 校验（源码与 21 国语言新增词条）
   const portalSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'quick-issue-pr-portal.js'), 'utf8');
   const backendSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-community-submit.js'), 'utf8');
   assert.deepEqual(portalSrc.match(COLOR_EMOJI_RE) || [], [], 'quick-issue-pr-portal.js 严禁包含彩色 Emoji');
@@ -618,7 +598,6 @@ test('4. 外链白名单、21 国语言、全链路桥接与严格零 Windows �
     assert.ok(i18n.tForLang(spec.code, 'quickPortal.modal.browserAuthSuccess', { login: 'octocat' }).includes('@octocat'));
   }
 
-  // 4c. 跨进程全链路路由与 IPC 接线齐全
   const mainSrc = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'lib', 'modular-installer.js'), 'utf8');
   const liveHostSrc = fs.readFileSync(path.join(ROOT, 'lib', 'live-host.js'), 'utf8');

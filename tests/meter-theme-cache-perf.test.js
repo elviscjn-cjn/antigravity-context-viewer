@@ -64,7 +64,6 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
     };
 
     try {
-      // 1. Cold read #1 scans config + plugins; warm reads #2..#10 must perform 0 readFileSync and 0 readdirSync
       trackStart();
       const first = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
       const coldReads = readCalls;
@@ -87,7 +86,6 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
       assert.equal(statsAfter10.configHits, 9, `expected 9 configHits out of 10 calls, got ${statsAfter10.configHits}`);
       assert.ok(coldDirs >= 1);
 
-      // 2. writeHostThemeMode must NOT scan pluginsDir before or after RPC (<=1 readFileSync for config.json verify, 0 readdirSync)
       readCalls = 0;
       readdirCalls = 0;
       const writeRes = await localApi.writeHostThemeMode('light', {
@@ -109,17 +107,14 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
       assert.ok(readCalls <= 1, `writeHostThemeMode must perform <=1 readFileSync (config.json verify only), got ${readCalls}`);
       assert.equal(readdirCalls, 0, `writeHostThemeMode must perform 0 plugin readdirSync, got ${readdirCalls}`);
 
-      // 3. In-place edit of external theme JSON (same byte length!) must immediately invalidate cache
       const targetThemeFile = path.join(pluginsDir, 'ext-pack-5', 'themes', 'theme-5-2.json');
       const editedContent = origReadFile(targetThemeFile, 'utf8').replace('#1f2430', '#2b1e38');
       fs.writeFileSync(targetThemeFile, editedContent);
-      // Ensure filesystem timestamp differs even on coarse-granularity FS
       const curStat = fs.statSync(targetThemeFile);
       fs.utimesSync(targetThemeFile, new Date(curStat.atimeMs + 2000), new Date(curStat.mtimeMs + 2000));
       const afterEdit = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
       assert.equal(afterEdit.seedsDark.background, '#2b1e38', 'edited external theme file must invalidate cache immediately');
 
-      // 4. Adding a new higher-priority external theme file must invalidate directory cache immediately
       const newThemeFile = path.join(pluginsDir, 'ext-pack-0', 'themes', 'aaa-override.json');
       fs.writeFileSync(newThemeFile, JSON.stringify({
         name: 'Ext Theme 5-2',
@@ -129,12 +124,10 @@ test('Phase 1 (L3 Disk Cache): 10x readHostThemeConfig incurs 0 warm disk reads,
       const afterAdd = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
       assert.equal(afterAdd.seedsDark.background, '#14262e', 'newly added external theme file must invalidate directory cache immediately');
 
-      // 5. Deleting an entire themes/ dir must evict dir cache entry cleanly without returning stale seeds
       fs.rmSync(path.join(pluginsDir, 'ext-pack-0', 'themes'), { recursive: true, force: true });
       const afterDeleteDir = localApi.readHostThemeConfig({ configPath: cfgPath, pluginsDir });
       assert.equal(afterDeleteDir.seedsDark.background, '#2b1e38', 'deleting overriding themes/ dir must fall back to remaining plugin theme immediately');
 
-      // 6. Missing pluginsDir created later (without modifying config.json!) must invalidate immediately
       const lateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-theme-l3-late-'));
       try {
         const latePluginsDir = path.join(lateDir, 'plugins');
@@ -256,7 +249,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
     };
   };
 
-  // Session 1: Built-in warm cache + cold->warm external theme caching
   const s1 = makeSandbox();
   s1.sb.warmBuiltinThemeTokenCache();
   let solveCount = 0;
@@ -264,7 +256,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   const resetSolves = (ctx) => { ctx.sb.__solveCalls = 0; };
   const getSolves = (ctx) => ctx.sb.__solveCalls || 0;
 
-  // All built-in presets (including stock empty-fg Dark/Light) hit L1 immediately with 0 solveContrastColor calls
   resetSolves(s1);
   for (const [isL, bg, fg, card] of [
     [false, '#181818', '', ''],
@@ -282,7 +273,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   }
   assert.equal(getSolves(s1), 0, 'pre-warmed built-in themes must perform 0 solveContrastColor calls');
 
-  // Unseen external theme: cold once (dark + light) -> warm 10x alternating (0 solves, 100% L1 hits)
   const extDark = { isL: false, bg: '#1b242c', fg: '#d4e4f2', card: '#222e38', primary: '#38bdf8' };
   const extLight = { isL: true, bg: '#eef5fa', fg: '#23384a', card: '#e2edf5', primary: '#0284c7' };
 
@@ -301,10 +291,9 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   s1.rootStyle.set('--primary', extLight.primary);
   const coldLightTok = s1.sb.resolveHostThemeSurfaceTokens(true);
   assert.ok(getSolves(s1) > 0, 'first cold external light theme must run contrast solver');
-  s1.flushTimers(); // flush L2 localStorage persistence
+  s1.flushTimers();
   assert.ok(storageMap.has('ag_theme_token_cache_v1'), 'external theme tokens must persist to L2 localStorage');
 
-  // Warm 10x alternating toggles on external theme
   resetSolves(s1);
   const beforeWarmL1 = s1.sb.getThemeTokenCacheStats().l1Hits;
   for (let i = 0; i < 10; i++) {
@@ -319,7 +308,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(getSolves(s1), 0, '10x warm external theme switches must perform 0 solveContrastColor calls');
   assert.equal(s1.sb.getThemeTokenCacheStats().l1Hits - beforeWarmL1, 10, '10x warm external theme switches must achieve 100% L1 hit rate');
 
-  // Session 2: Simulate cold restart (fresh sandbox, empty L1 memory, preserved L2 localStorage)
   const s2 = makeSandbox();
   vm.runInContext('const __origSolve = solveContrastColor; solveContrastColor = function(...a){ globalThis.__solveCalls = (globalThis.__solveCalls || 0) + 1; return __origSolve.apply(this, a); };', s2.sb);
   resetSolves(s2);
@@ -332,11 +320,10 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(getSolves(s2), 0, 'cold-start L2 hit must perform 0 synchronous solveContrastColor calls');
   assert.equal(s2.sb.getThemeTokenCacheStats().l2Hits - beforeRestoreL2, 1, 'cold-start external theme restore must record exactly 1 L2 hit');
 
-  // Session 3: Corrupt an L2 entry to simulate stale cached token and verify SWR self-healing on idle
   const parsedL2 = JSON.parse(storageMap.get('ag_theme_token_cache_v1'));
   const targetPair = parsedL2.surfaces.find(([k]) => k.includes(extDark.bg));
   assert.ok(targetPair, 'expected extDark entry in L2 storage');
-  targetPair[1].fg = '#123456'; // poison cached foreground
+  targetPair[1].fg = '#123456';
   storageMap.set('ag_theme_token_cache_v1', JSON.stringify(parsedL2));
 
   const s3 = makeSandbox();
@@ -347,7 +334,7 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   const staleFirst = s3.sb.resolveHostThemeSurfaceTokens(false);
   assert.equal(staleFirst.fg, '#123456', 'SWR serves cached entry immediately on first frame');
   s3.resetDispatchedEvents();
-  s3.flushIdle(); // run background idle SWR validation
+  s3.flushIdle();
   const s3Stats = s3.sb.getThemeTokenCacheStats();
   assert.ok(s3Stats.swrChecks >= 1, 'idle SWR validation must execute');
   assert.ok(s3Stats.swrRefreshes >= 1, 'SWR must detect stale mismatch and refresh entry');
@@ -355,7 +342,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   const healed = s3.sb.resolveHostThemeSurfaceTokens(false);
   assert.equal(healed.fg, coldDarkTok.fg, 'SWR must self-heal stale cached tokens to exact fresh WCAG AA color');
 
-  // Single-pass event coalescing: same already-committed theme dispatches 0; switching to light dispatches 1; duplicate dispatches 0
   s3.resetDispatchedEvents();
   vm.runInContext("currentThemeMode = 'dark'; applyTheme();", s3.sb);
   assert.equal(s3.getDispatchedEvents(), 0, 'applyTheme matching already-committed SWR palette must dispatch 0 redundant events');
@@ -370,8 +356,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   vm.runInContext("applyTheme();", s3.sb);
   assert.equal(s3.getDispatchedEvents(), 0, 'duplicate-signature applyTheme must dispatch 0 redundant events');
 
-  // Session 4: SWR polarity guard — L2 hit in Light mode queues SWR, user switches to Dark before SWR runs;
-  // SWR must heal L2 cache silently WITHOUT overwriting active Dark CSS variables!
   const parsedL2Pol = JSON.parse(storageMap.get('ag_theme_token_cache_v1'));
   const lightPair = parsedL2Pol.surfaces.find(([k]) => k.includes(extLight.bg));
   assert.ok(lightPair, 'expected extLight entry in L2 storage');
@@ -384,7 +368,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   s4.rootStyle.set('--foreground', extLight.fg);
   s4.rootStyle.set('--card', extLight.card);
   vm.runInContext("currentThemeMode = 'light'; applyTheme();", s4.sb);
-  // Immediately flip to Dark mode before idle SWR callback fires
   s4.docEl.setAttribute('data-theme', 'dark');
   s4.rootStyle.set('--background', extDark.bg);
   s4.rootStyle.set('--foreground', extDark.fg);
@@ -395,19 +378,16 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   s4.flushIdle();
   assert.equal(s4.hostStyle.get('--ag-host-bg'), darkBgBeforeSwr, 'late light-mode SWR must never overwrite active dark --ag-host-bg');
   assert.equal(s4.hostStyle.get('--ag-host-fg'), darkFgBeforeSwr, 'late light-mode SWR must never overwrite active dark --ag-host-fg');
-  // Yet switching back to light now reads the healed WCAG AA foreground
   s4.rootStyle.set('--background', extLight.bg);
   s4.rootStyle.set('--foreground', extLight.fg);
   s4.rootStyle.set('--card', extLight.card);
   const healedLightAfter = s4.sb.resolveHostThemeSurfaceTokens(true);
   assert.equal(healedLightAfter.fg, coldLightTok.fg, 'SWR must still heal L1/L2 cache entry for background polarity');
 
-  // Border consistency across applyTheme({ deferHeavy: true }) -> flushDeferredThemeHeavyWork()
   const s5 = makeSandbox();
   s5.rootStyle.set('--background', '#1f2335');
   s5.rootStyle.set('--foreground', '#c0caf5');
   s5.rootStyle.set('--card', '#24283b');
-  // Put --border ONLY in computed style (simulating stylesheet theme, NOT inline)
   const origGetCs = s5.sb.window.getComputedStyle;
   s5.sb.window.getComputedStyle = () => ({
     ...origGetCs(),
@@ -422,7 +402,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(borderAfterFlush, borderOnClick, 'flushDeferredThemeHeavyWork must keep identical border token');
   assert.equal(solveCount, 0);
 
-  // Session 6: Boot window.__AGHostThemeConfig sync + in-flight stale get() invalidation + partial seeds merge + !canAnimate & themeOrb single-event
   let resolveStaleGet = null;
   const staleGetPromise = new Promise((r) => { resolveStaleGet = r; });
   const s6 = makeSandbox();
@@ -457,7 +436,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(s6.getDispatchedEvents(), 1, 'stale in-flight get() returning after theme switch must dispatch 0 extra events');
   assert.equal(s6.hostStyle.get('--ag-host-bg'), '#fbf1c7', 'stale in-flight get() must never clobber freshly committed seeds');
 
-  // Partial seedsLight snapshot must preserve existing dark seeds (both in cache and window.__AGHostThemeConfig)
   s6.sb.applyHostThemeConfigSnapshot({
     ok: true,
     seedsLight: { background: '#fdf6e3', foreground: '#657b83', card: '#eee8d5' }
@@ -465,7 +443,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
   assert.equal(vm.runInContext('cachedHostThemeSeeds.dark?.background', s6.sb), '#282828', 'partial seedsLight must preserve cached dark seeds');
   assert.equal(vm.runInContext('window.__AGHostThemeConfig?.seedsDark?.background', s6.sb), '#282828', 'partial seedsLight must preserve window.__AGHostThemeConfig.seedsDark');
 
-  // !canAnimate menubar switch (deferHeavy=false) & non-fastSet themeOrb path must both adopt writeRes seeds and fire strictly 1 event
   for (const srcTag of ['menubar', 'themeOrb']) {
     const sMode = makeSandbox();
     sMode.sb.window.contextMeterAPI = {
@@ -485,7 +462,6 @@ test('Phase 2 (L1/L2 Token Cache + SWR + Event Coalescing): built-in pre-warm, e
     assert.equal(sMode.hostStyle.get('--ag-host-bg'), '#fbf1c7', `${srcTag} switch must commit returned Gruvbox Light seeds`);
   }
 
-  // FSP getPalette() fast cache must reuse within same tick yet observe stylesheet updates across ticks & docEl inline updates immediately
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   const parseStart = fspSrc.indexOf('const parseCssColorToRgbTriplet =');
   const parseEnd = fspSrc.indexOf('const resolveCatColor =', parseStart);
@@ -547,7 +523,6 @@ test('Phase 3 & 4 (Real Chromium Full Workbench 12 Cards / 2,191 Requests Benchm
   const fspHtml = templateSrc
     .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
-  // Build synthetic 2,191-request ledger across 88 turns, 32 files, 28 commands, 24 events
   const nowMs = Date.now();
   const baseTs = nowMs - 3600000;
   const calls = Array.from({ length: 2191 }, (_, k) => {
@@ -1152,7 +1127,7 @@ test('Phase 4 (Adversarial Real Chromium Audit): 12-card pixel parity (Card 05 b
   for (const item of audit.parityResults) {
     assert.equal(item.rebuilds, 0, `Card ${item.cid} must perform 0 innerHTML rebuilds on theme flip, got ${item.rebuilds}`);
     for (const cv of item.canvases) {
-      if (cv.key === 'hb#0' || cv.key === 'kp0#1') continue; // animated live pulse / heartbeat phase
+      if (cv.key === 'hb#0' || cv.key === 'kp0#1') continue;
       assert.ok(cv.diffPct >= 0 && cv.diffPct <= 1.5, `Card ${item.cid} canvas ${cv.key} fast redrawTheme diverged from full render by ${cv.diffPct}% (${JSON.stringify(cv)})`);
     }
   }

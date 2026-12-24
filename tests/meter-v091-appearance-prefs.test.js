@@ -1,7 +1,5 @@
 'use strict';
 
-// v0.9.1 模块一：外观与停靠配置页 4 分组重构 + 3 个独立径向开关共存 + 旧配置无损迁移
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -223,7 +221,6 @@ test('外观与停靠配置页渲染 4 个分组、每行左文右控且无重�
     'ctx-prefs-group-theme'
   ], '配置页必须严格渲染 4 个分组卡片');
 
-  // 每个分组都有克制的小标题
   for (const id of ids) {
     const block = TPL_SOURCE.match(new RegExp(`<section class="ctx-prefs-group" id="${id}"[\\s\\S]*?</section>`))?.[0] || '';
     assert.ok(block, `${id} 分组必须存在`);
@@ -231,13 +228,11 @@ test('外观与停靠配置页渲染 4 个分组、每行左文右控且无重�
     assert.match(block, /class="ctx-prefs-row"/, `${id} 必须使用设置行排版`);
   }
 
-  // 左文右控：每个设置行都同时具备主文案区与控件区
   const prefsRegion = TPL_SOURCE.slice(
     TPL_SOURCE.indexOf('<section class="ctx-prefs-group" id="ctx-prefs-group-open"'),
     TPL_SOURCE.indexOf('<div id="dock-fallback-note"')
   );
   const rowStarts = Array.from(prefsRegion.matchAll(/<div class="ctx-prefs-row[^"]*" id="([^"]+)">/g));
-  // 已删除被右上角胶囊取代的 4 行（顶栏状态条 / 顶栏额度窗口 / 顶栏径向展开 / 停靠时收起顶栏）
   assert.ok(rowStarts.length >= 6, `设置行数量必须覆盖全部选项，实际 ${rowStarts.length}`);
   for (const gone of ['row-topbar-mode', 'row-quota-mode', 'row-radial-topbar', 'row-autohide-topbar-docked']) {
     assert.ok(!rowStarts.some(m => m[1] === gone), `${gone} 已随旧顶栏入口删除`);
@@ -251,7 +246,6 @@ test('外观与停靠配置页渲染 4 个分组、每行左文右控且无重�
     assert.match(chunk, /ctx-prefs-row-ctl|ctx-prefs-action-row|ctx-toggle/, `${rowId} 行必须包含右侧控件区`);
   }
 
-  // 分组 1：4 个互不重复的快捷操作按钮，且彻底删除第二个「在外部浏览器打开」
   const quickRow = TPL_SOURCE.match(/<div class="ctx-prefs-row ctx-prefs-row-stack" id="row-quick-actions">([\s\S]*?)<\/div>\s*<\/section>/)?.[1] || '';
   assert.ok(quickRow, '必须存在当前会话快捷操作条');
   for (const btnId of ['btn-dock-open-right', 'btn-dock-fb-page', 'btn-dock-fb-copy', 'btn-dock-open-browser']) {
@@ -260,7 +254,6 @@ test('外观与停靠配置页渲染 4 个分组、每行左文右控且无重�
   assert.equal(TPL_SOURCE.includes('id="btn-dock-fb-external"'), false, '重复的外部浏览器按钮必须彻底删除');
   assert.equal((TPL_SOURCE.match(/data-i18n="settings\.dock\.openExternalBtn"/g) || []).length, 1, '外部浏览器入口全页只允许一处');
 
-  // 分组 2：旧 4 选 1 单选与反向复选框彻底移除，改为 3 个正向开关
   assert.equal(TPL_SOURCE.includes('id="radial-menu-style-segmented"'), false, '旧的 4 选 1 径向单选必须移除');
   assert.equal(TPL_SOURCE.includes('data-quick-menu='), false, '旧单选按钮彻底移除');
   assert.equal(TPL_SOURCE.includes('id="radial-orb-hidden-row"'), false, '旧的反向隐藏行必须移除');
@@ -268,13 +261,10 @@ test('外观与停靠配置页渲染 4 个分组、每行左文右控且无重�
   for (const switchId of ['chk-radial-orb', 'chk-radial-bottombar']) {
     assert.equal((radialGroup.match(new RegExp(`id="${switchId}"`, 'g')) || []).length, 1, `${switchId} 必须且仅出现一次`);
   }
-  // 顶栏径向展开随旧顶栏入口下线，开关不再出现
   assert.equal((radialGroup.match(/id="chk-radial-topbar"/g) || []).length, 0, '顶栏径向开关已删除');
-  // 兼容桥保留但不下发可见 UI
   assert.ok(TPL_SOURCE.includes('id="chk-hide-radial-orb"'), '旧隐藏复选框必须保留为兼容桥接节点');
   assert.ok(TPL_SOURCE.includes('id="chk-hide-topbar"'), '旧顶栏隐藏复选框必须保留为兼容桥接节点');
 
-  // 全部布尔项统一为正向滑动开关，禁止出现反向语义
   const switchLabels = ['chk-radial-orb', 'chk-radial-bottombar', 'chk-show-composer-quota', 'chk-show-turn-footer-stats'];
   for (const id of switchLabels) {
     const block = TPL_SOURCE.match(new RegExp(`<label class="ctx-toggle"[^>]*>\\s*<input id="${id}"`, 'g')) || [];
@@ -292,7 +282,6 @@ test('三开关全开共存、单开与全关降级、运行期互斥只展开�
     h.finishScan();
     await h.flush();
 
-    // 全开
     api.setRadialOrbEnabledForTest(true, { persist: false });
     api.setRadialTopbarEnabledForTest(true, { persist: false });
     api.setRadialBottombarEnabledForTest(true, { persist: false });
@@ -303,7 +292,6 @@ test('三开关全开共存、单开与全关降级、运行期互斥只展开�
     assert.equal(host.getAttribute('data-radial-modes'), 'orb topbar bottombar', '三开关全开时宿主必须汇总三个入口');
     assert.equal(h.elements.get('ctx-radial-orb').hidden, false, '全开时悬浮球必须可见');
 
-    // 三个入口共存，但同一时刻只展开一处
     api.toggleRadialMenuForTest('topbar', h.elements.get('badge'));
     state = api.getRadialMenuStateForTest();
     assert.equal(state.open, true, '顶栏入口必须能展开径向菜单');
@@ -320,7 +308,6 @@ test('三开关全开共存、单开与全关降级、运行期互斥只展开�
     state = api.getRadialMenuStateForTest();
     assert.equal(state.open, false, '再次点击当前入口必须收起');
 
-    // 单开降级：仅开顶栏时底栏点击首次直达会话面板
     api.setRadialTopbarEnabledForTest(false, { persist: false });
     api.setRadialBottombarEnabledForTest(false, { persist: false });
     api.setRadialOrbEnabledForTest(false, { persist: false });
@@ -335,7 +322,6 @@ test('三开关全开共存、单开与全关降级、运行期互斥只展开�
     assert.equal(pContext.hidden, false, '底栏径向关闭时必须零闪烁直达当前会话面板');
     assert.equal(api.getRadialMenuStateForTest().open, false, '底栏径向关闭时不得展开径向菜单');
 
-    // 全关后顶栏点击回到经典列表弹层行为
     api.setRadialTopbarEnabledForTest(false, { persist: false });
     assert.equal(api.getRadialMenuStateForTest().radialTopbarEnabled, false);
   } finally {
@@ -379,7 +365,6 @@ test('右键隐藏悬浮球同步关闭「悬浮圆环」开关并持久化', as
 });
 
 test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久化', async () => {
-  // 旧 orb 且未隐藏 → 仅悬浮圆环开启
   const hOrb = harness({ ag_quick_menu_style: 'orb' });
   try {
     hOrb.finishScan();
@@ -392,7 +377,6 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hOrb.sandbox.__AGContextMeter.dispose();
   }
 
-  // 旧 topbar → 仅顶栏径向开启
   const hTop = harness({ ag_quick_menu_style: 'topbar' });
   try {
     hTop.finishScan();
@@ -405,7 +389,6 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hTop.sandbox.__AGContextMeter.dispose();
   }
 
-  // 旧 bottombar → 仅底栏径向开启
   const hBottom = harness({ ag_quick_menu_style: 'bottombar' });
   try {
     hBottom.finishScan();
@@ -418,7 +401,6 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hBottom.sandbox.__AGContextMeter.dispose();
   }
 
-  // 旧 classic → 三者皆关闭
   const hClassic = harness({ ag_quick_menu_style: 'classic' });
   try {
     hClassic.finishScan();
@@ -432,7 +414,6 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hClassic.sandbox.__AGContextMeter.dispose();
   }
 
-  // 旧反向隐藏字段 floatingOrbHidden / ag_radial_orb_hidden 迁移
   const hHidden = harness({ ag_quick_menu_style: 'floating', ag_radial_orb_hidden: 'true' });
   try {
     hHidden.finishScan();
@@ -443,7 +424,6 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hHidden.sandbox.__AGContextMeter.dispose();
   }
 
-  // 冷重载持久化：三开关任意组合在重新加载后完整恢复
   const seed = {
     ag_radial_orb_enabled: 'true',
     ag_radial_topbar_enabled: 'true',
@@ -488,7 +468,6 @@ test('新增三语词条不带括号零禁用词，且分组小标题三语齐�
     assert.doesNotMatch(line, bracketRegex, `${key} 三语词条严禁含中英文括号`);
     assert.doesNotMatch(line, banned, `${key} 三语词条含禁用旧用语`);
   }
-  // 可见按钮文案不得残留旧的重复入口长句，仅允许 aria 无障碍名保留完整表述
   assert.equal(I18N_SOURCE.includes("'settings.dock.openRightBtn': { 'zh-CN': '在右侧打开当前会话'"), false,
     '可见按钮文案必须收口为短标签');
 });
@@ -501,13 +480,11 @@ test('Issue #181: 五槽位胶囊自定义读数字号独立持久化、实际�
   const mtbSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/morph-indicator-toolbar.js'), 'utf8');
   const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/context-settings-ui.js'), 'utf8');
 
-  // 1. 源码验证：移除非整数倍 transform: scale(...)，改用 --ag-mtb-micro-font-size 与 transform: none
   assert.ok(mtbSrc.includes('font-size: var(--ag-mtb-micro-font-size, 10px);'), '五槽位胶囊读数必须直接按实际字号变量渲染');
   assert.ok(mtbSrc.includes('transform: none;'), '五槽位胶囊读数必须移除非整数倍 scale 缩放');
   assert.ok(settingsUiSrc.includes('id="ag-ns-row-capsule-metric-font-size"'), '设置页必须提供独立的五槽位胶囊读数字号行');
   assert.ok(settingsUiSrc.includes('id="ag-ns-btn-capsule-font-reset"'), '设置页必须提供恢复默认按钮');
 
-  // 2. 持久化与独立性验证：修改 capsuleMetricFontSize 不影响 barFontScale，重启读取保持一致
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cap-font-'));
   try {
     const defSettings = collector.getPluginSettings({ agDir: tmpDir });
@@ -519,12 +496,10 @@ test('Issue #181: 五槽位胶囊自定义读数字号独立持久化、实际�
     assert.equal(after13.capsuleMetricFontSize, 13, '13px 设置必须持久化保存');
     assert.equal(after13.barFontScale, 'standard', '修改胶囊字号不得影响底栏与回复尾标字号');
 
-    // 恢复默认（10px）
     collector.savePluginSettings({ uiPreferences: { capsuleMetricFontSize: 10 } }, { agDir: tmpDir });
     const afterReset = collector.getPluginSettings({ agDir: tmpDir });
     assert.equal(afterReset.capsuleMetricFontSize, 10, '恢复默认必须回到 10px');
 
-    // 渲染层状态读写、重启恢复与独立性
     const seed = { ag_capsule_metric_font_size: '12', ag_bar_font_scale: 'large' };
     const h = harness(seed);
     try {

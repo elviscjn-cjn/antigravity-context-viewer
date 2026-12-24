@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * 下一句预测离线与在线 A/B 评估脚本 (scripts/eval-next-prompt.js)
- * 用同一模型、同一档位（非推理/极低随机度单句预测）对比：
- *   - Group A (baseline): 仅看上一轮（无历史目标、待办、验证结果与严谨弃权规则）
- *   - Group B (enhanced): 注入最近目标/偏好、task.md 已/未完成状态、验证证据、来源角色标记与留空规则
- *
- * 默认以可重复确定性模拟器运行全部 18 条中英文脱敏案例；传入 `--live` 时尝试使用当前活跃 OAuth 凭据直连 CloudCode 实测并记录真实延迟与 Token。
- */
-
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -20,7 +11,6 @@ const {
 } = require('../lib/meter-next-prompt');
 
 const EVAL_CASES = [
-  // === 中文场景（9 条）===
   {
     id: 'zh-01-install-then-send',
     language: 'zh-CN',
@@ -152,7 +142,6 @@ const EVAL_CASES = [
     }
   },
 
-  // === 英文场景（9 条）===
   {
     id: 'en-01-build-then-test-pending',
     language: 'en',
@@ -284,9 +273,6 @@ const EVAL_CASES = [
   }
 ];
 
-/**
- * 确定性离线评分模拟生成器（按 Prompt 中实际包含的信息构造贴合模型能力的输出对比 A/B 提示差异）
- */
 function buildOfflineDeterministicGenerator(mode) {
   return async (prompts, ctx) => {
     const start = Date.now();
@@ -296,7 +282,6 @@ function buildOfflineDeterministicGenerator(mode) {
 
     let rawText = 'NO_SUGGESTION';
     if (!isEnhanced) {
-      // 基线（仅看上一轮一问一答）：缺少 task.md、偏好与严谨弃权约束，容易对已结束任务说 "继续" 或在选项间乱猜
       if (/你想采用 A 还是 B|Option A.*Option B/i.test(ctx.lastAssistantText)) {
         rawText = ctx.language.startsWith('zh') ? '先用方案 A 试试。' : 'Use Option A for now.';
       } else if (/已通过 install\.js|installed/i.test(ctx.lastAssistantText)) {
@@ -309,7 +294,6 @@ function buildOfflineDeterministicGenerator(mode) {
         rawText = ctx.language.startsWith('zh') ? '继续下一步' : 'Proceed to the next step';
       }
     } else {
-      // 增强版（严格依据目标、偏好、task.md 未完成项与验证证据）：
       const pendingLine = userPrompt.match(/Remaining pending \[ \]:\s*(.+)/)?.[1] || '';
       const inProgLine = userPrompt.match(/In progress \[\/\]:\s*(.+)/)?.[1] || '';
       const hasDoneAll = userPrompt.includes('Already completed [x]') && !pendingLine && !inProgLine;

@@ -427,9 +427,6 @@ function createFixtureHtml() {
 </html>`;
 }
 
-// =========================================================================
-// 单元测试：0kzh/glisse 精确闭式解析弹簧 60Hz vs 500Hz 帧率无关收敛精度验证
-// =========================================================================
 test('Glisse 闭式解析阻尼弹簧在 60Hz 与 500Hz 下 180ms 物理位移精度完全一致', () => {
   const { advanceSpring, REST, DRAG } = bindLiquidGlassPillTabs;
   assert.equal(typeof advanceSpring, 'function', '必须导出闭式解析弹簧步进函数 advanceSpring');
@@ -445,9 +442,8 @@ test('Glisse 闭式解析阻尼弹簧在 60Hz 与 500Hz 下 180ms 物理位移�
     { name: 'overdamped', stiffness: 400, damping: 50, target: 300 }
   ];
 
-  const totalSec = 0.18; // 180ms
+  const totalSec = 0.18;
   for (const c of cases) {
-    // 60Hz (dt = 16.6667ms，10 步 + 残余步长凑齐精确 180ms)
     const s60 = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
     const dt60 = 1 / 60;
     let t60 = 0;
@@ -459,13 +455,11 @@ test('Glisse 闭式解析阻尼弹簧在 60Hz 与 500Hz 下 180ms 物理位移�
       advanceSpring(s60, totalSec - t60);
     }
 
-    // 500Hz (dt = 2ms，严格 90 步 = 180ms)
     const s500 = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
     for (let i = 0; i < 90; i++) {
       advanceSpring(s500, 0.002);
     }
 
-    // 单步闭式直算 180ms 理论精确解
     const sExact = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
     advanceSpring(sExact, totalSec);
 
@@ -478,9 +472,6 @@ test('Glisse 闭式解析阻尼弹簧在 60Hz 与 500Hz 下 180ms 物理位移�
   }
 });
 
-// =========================================================================
-// 真无头 Chromium 端到端验收 + 5 张高清实机验证截图
-// =========================================================================
 test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG 光学折射 + 浅色实心弹窗真浏览器验收', { timeout: 90000 }, async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
@@ -582,9 +573,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
 
     const exportDir = resolveScreenshotExportDir();
 
-    // =========================================================================
-    // 1. 深色主题光学结构 + 高通透透明度 + 同 Root SVG 滤镜 + 滚动透底截图 (01)
-    // =========================================================================
     const darkOptics = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
@@ -656,7 +644,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.ok(darkLensColor && darkLensColor.a <= 0.10, `深色透镜本体 alpha 必须 <= 0.10, 实际=${darkLensColor?.a}`);
     assert.ok(darkOptics.alignDiff <= 1.5, `首帧对齐误差必须 <= 1.5px, 实际=${darkOptics.alignDiff}`);
 
-    // 深色页面精确滚动，让彩色徽章与渐变色带正好穿过吸顶导航栏正后方，导出截图 01
     const scroll01 = await cdp.evaluate(`(() => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
@@ -701,7 +688,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       await capturePng(cdp, path.join(exportDir, '01-dark-glisse-sticky-translucent-over-content.png'));
     }
 
-    // 恢复滚回顶部做后续交互验收
     await cdp.evaluate(`(() => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
@@ -709,9 +695,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     })()`);
     await new Promise((r) => setTimeout(r, 120));
 
-    // =========================================================================
-    // 2. 点按弹簧滑动：零 style.width/height 变更 + 单帧 JS < 0.5ms + 0 空闲 rAF
-    // =========================================================================
     const clickSpringRes = await cdp.evaluate(`(async () => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
@@ -800,9 +783,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.ok(clickSpringRes.alignErr <= 1.5, `收敛对齐误差必须 <= 1.5px, 实际=${clickSpringRes.alignErr}`);
     assert.equal(clickSpringRes.tab4Selected, 'true');
 
-    // =========================================================================
-    // 3. 拖拽零 DOM 分组切换 + Press-to-Lift + 真光学 SVG 折射像素验证 + 截图 (02)
-    // =========================================================================
     const tabCoords = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const ids = ['panel', 'sidebar', 'visual', 'kernel', 'about'];
@@ -815,7 +795,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       return { tabs: map, bar: { x: tabsRect.left, y: tabsRect.top, width: tabsRect.width, height: tabsRect.height } };
     })()`);
 
-    // 挂载分组 hidden 监听器和 width 变更监听器
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
@@ -850,7 +829,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       window.__dragStyleMo.observe(lens, { attributes: true, attributeFilter: ['style'] });
     })()`);
 
-    // 3a. 按下 Tab 4 (kernel) 立即校验 Press-to-Lift（未拖动 4px 透镜已浮起，且不切换分组）
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved', x: Math.round(tabCoords.tabs.kernel.cx), y: Math.round(tabCoords.tabs.kernel.cy), button: 'none'
     });
@@ -878,7 +856,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.ok(pressLiftCheck.liftVal > 0.5 && pressLiftCheck.lensOpacity > 0.6, `Press-to-Lift 按下瞬间透镜必须立刻浮起, lift=${pressLiftCheck.liftVal}, opacity=${pressLiftCheck.lensOpacity}`);
     assert.equal(pressLiftCheck.hiddenChangesOnDown, 0, '按下瞬间不得触碰下方分组 DOM');
 
-    // 3b. 连续拖过 Tab 3 (visual) 到 Tab 2 (sidebar) 途中：严格 0 次下方分组 hidden 变更！
     await cdp.evaluate(`window.__dragAudit.inDragMove = true;`);
     const dragWaypoints = [
       tabCoords.tabs.visual.cx + 12,
@@ -922,7 +899,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.equal(duringDragCheck.kernelStillVisible, true, '拖拽未松手前原页面卡片必须保持静止不变');
     assert.equal(duringDragCheck.sidebarStillHidden, true, '拖拽未松手前目标页面卡片必须尚未展开');
 
-    // 3c. 松手 pointerup：此时才触发一次视图切换！
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased', x: Math.round(tabCoords.tabs.sidebar.cx), y: Math.round(tabCoords.tabs.sidebar.cy), button: 'left', buttons: 0, clickCount: 1
     });
@@ -954,7 +930,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.equal(afterReleaseCheck.kernelHidden, true, '松手后必须隐藏原 kernel 分组');
     assert.ok(afterReleaseCheck.alignErr <= 1.5, `松手落槽对齐误差 <= 1.5px, 实际=${afterReleaseCheck.alignErr}`);
 
-    // 3d. 导出深色高清特写截图 (02) + 实测像素验证 Shadow DOM SVG <feDisplacementMap> 真折射生效！
     await cdp.evaluate(`(() => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
@@ -999,7 +974,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     }
     await new Promise((r) => setTimeout(r, 100));
 
-    // 拍带 SVG 折射滤镜的高清特写截图 (02)
     const bufWithSvgFilter = await capturePng(cdp, exportDir ? path.join(exportDir, '02-dark-glisse-lifted-waterdrop-lens-refracting-text.png') : null, barNow.clip);
     const lensClip = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
@@ -1023,7 +997,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
 
     assert.equal(Buffer.compare(lensShotOn, lensShotOff) !== 0, true, 'Shadow DOM 下 SVG <feDisplacementMap> 必须产生真实像素级光学折射差异（而非无效滤镜）');
 
-    // 松手并回到面板顶部
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased', x: Math.round(barNow.pMid.cx), y: Math.round(barNow.pMid.cy), button: 'left', buttons: 0, clickCount: 1
     });
@@ -1034,9 +1007,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     })()`);
     await new Promise((r) => setTimeout(r, 350));
 
-    // =========================================================================
-    // 4. 分段胶囊 .ag-ns-seg 拖拽零重排 + 高通透验证
-    // =========================================================================
     const segCoords = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const seg = sr.querySelector('[data-ag-ns-seg="topbarUsageStyle"]');
@@ -1087,13 +1057,9 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.equal(segRes.hasLens, true, '分段胶囊必须具备同 Root 光学折射透镜');
     assert.ok(segRes.alignErr <= 1.5, `分段胶囊对齐误差 <= 1.5px, 实际=${segRes.alignErr}`);
 
-    // 切回五槽位胶囊
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-btn-topbar-usage-capsule').click()`);
     await new Promise((r) => setTimeout(r, 340));
 
-    // =========================================================================
-    // 5. 浅色主题高通透冰晶玻璃 + 滚动透底截图 (03) + 浅色水滴折射特写截图 (04)
-    // =========================================================================
     const scroll03 = await cdp.evaluate(`(() => {
       document.documentElement.classList.add('light-theme', 'light');
       document.documentElement.setAttribute('data-theme', 'light');
@@ -1156,7 +1122,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       await capturePng(cdp, path.join(exportDir, '03-light-glisse-sticky-translucent-and-lens.png'));
     }
 
-    // 浅色水滴透镜拖拽滑过标签文字交界特写截图 (04)
     const lightBarNow = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
@@ -1192,9 +1157,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     });
     await new Promise((r) => setTimeout(r, 360));
 
-    // =========================================================================
-    // 6. Issue #313-1 浅色主题风险二次确认弹窗（.ag-ac-modal-card）实心纯白底修复验证 + 截图 (05)
-    // =========================================================================
     await cdp.evaluate(`(() => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
@@ -1263,9 +1225,6 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
   }
 });
 
-// =========================================================================
-// 回归单元测试 1：buildGlisseMagnifierMap 超椭圆球冠凸透镜位移场数学性质验证
-// =========================================================================
 test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<128、无 0/255 截断、C1 边界连续与解析精度', () => {
   const buildMagnifierMap = bindLiquidGlassPillTabs.buildMagnifierMap;
   assert.equal(typeof buildMagnifierMap, 'function', 'bindLiquidGlassPillTabs.buildMagnifierMap 必须导出');
@@ -1296,7 +1255,6 @@ test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<12
     }
   };
 
-  // (A) 完整深色配方：中心球冠 1.24x + 边缘 Snell 挤压
   const w = 140;
   const h = 34;
   const r = 17;
@@ -1310,7 +1268,6 @@ test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<12
     return { r: rgba[o], g: rgba[o + 1], b: rgba[o + 2], a: rgba[o + 3] };
   };
 
-  // 1. 中心像素接近零位移（对称四像素均值精确为 128）
   const cColL = Math.floor(cols / 2) - 1;
   const cColR = Math.floor(cols / 2);
   const cRowT = Math.floor(rows / 2) - 1;
@@ -1320,19 +1277,16 @@ test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<12
   assert.ok(Math.abs(centerAvgR - 128) <= 0.5, `中心像素 R 均值必须为 128, 实际=${centerAvgR}`);
   assert.ok(Math.abs(centerAvgG - 128) <= 0.5, `中心像素 G 均值必须为 128, 实际=${centerAvgG}`);
 
-  // 2. x = +halfW/2, y = 0 处必须向中心采样（R < 128 代表 dx < 0 = 放大）；对称左侧 R > 128
   const qRightCol = Math.floor(cols * 0.75);
   const qLeftCol = Math.floor(cols * 0.25);
   const midRow = Math.floor(rows * 0.5);
   assert.ok(pxAt(qRightCol, midRow).r < 128, `x=+halfW/2 处 R 必须 < 128（向中心放大采样）, 实际=${pxAt(qRightCol, midRow).r}`);
   assert.ok(pxAt(qLeftCol, midRow).r > 128, `x=-halfW/2 处 R 必须 > 128（对称向中心放大采样）, 实际=${pxAt(qLeftCol, midRow).r}`);
 
-  // 3. 胶囊外角像素严格零位移（R=G=128）
   const cornerPx = pxAt(0, 0);
   assert.equal(cornerPx.r, 128, '胶囊外角像素 R 必须为 128');
   assert.equal(cornerPx.g, 128, '胶囊外角像素 G 必须为 128');
 
-  // 4. 全图无 0 / 255 截断（S 留有 4% 余量）
   for (let i = 0; i < cols * rows; i++) {
     const rv = rgba[i * 4];
     const gv = rgba[i * 4 + 1];
@@ -1340,12 +1294,10 @@ test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<12
     assert.ok(gv > 0 && gv < 255, `G 通道不得出现 0/255 截断, idx=${i}, gv=${gv}`);
   }
 
-  // 5. C1 边界连续性：沿中线向右逼近右端边界（col = cols-1），相邻像素位移跳变温和且边界内侧像素收敛到零位移附近
   const nearEdgePx = pxAt(cols - 1, midRow);
   const nearEdgeDx = mapFull.scale * (nearEdgePx.r / 255 - 0.5);
   assert.ok(Math.abs(nearEdgeDx) < 0.35, `贴近外缘像素位移必须连续趋近于 0（无环状断层）, 实际=${nearEdgeDx.toFixed(4)}px`);
 
-  // (B) 纯球冠公式精度验证（squeeze=0）：反推位移与解析式 -x*alpha*(1-rho^2)^2 误差 < 0.1px
   const pureCfg = { zoom: 1.24, squeeze: 0, bezel: 11, superellipse: 2.6, density: 2 };
   const mapPure = buildMagnifierMap(fakeDoc, w, h, r, pureCfg);
   const capPure = captures[captures.length - 1];
@@ -1362,9 +1314,6 @@ test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<12
   assert.ok(Math.abs(decodedDx - expectedDx) < 0.1, `反推位移与解析式误差必须 < 0.1px, expected=${expectedDx.toFixed(4)}, decoded=${decodedDx.toFixed(4)}`);
 });
 
-// =========================================================================
-// 轻量指针/窗口事件测试夹具（覆盖 D1/D2/D3/D4/D10）
-// =========================================================================
 function createFakeTrackEnv(options = {}) {
   const winListeners = [];
   const timers = [];
@@ -1492,7 +1441,6 @@ function createFakeTrackEnv(options = {}) {
       stopPropagation() { ev.propagationStopped = true; },
       stopImmediatePropagation() { ev.propagationStopped = true; ev.immediateStopped = true; }
     };
-    // 1. window 捕获阶段
     for (const item of winListeners.slice()) {
       if (item.type === ev.type && item.capture) {
         item.fn(ev);
@@ -1500,7 +1448,6 @@ function createFakeTrackEnv(options = {}) {
       }
     }
     if (ev.propagationStopped) return ev;
-    // 2. 节点捕获阶段（自顶向下）
     for (let i = chain.length - 1; i >= 0; i--) {
       for (const item of chain[i]._listeners.slice()) {
         if (item.type === ev.type && item.capture) {
@@ -1510,7 +1457,6 @@ function createFakeTrackEnv(options = {}) {
       }
       if (ev.propagationStopped) return ev;
     }
-    // 3. 节点冒泡阶段（自底向上）
     for (let i = 0; i < chain.length; i++) {
       for (const item of chain[i]._listeners.slice()) {
         if (item.type === ev.type && !item.capture) {
@@ -1605,11 +1551,7 @@ function createFakeTrackEnv(options = {}) {
   };
 }
 
-// =========================================================================
-// 回归单元测试 2：commitSelection 不向 trackEl 外泄漏合成 click + D1 捕获策略 + setOptions
-// =========================================================================
 test('commitSelection（D1/D4）：有 onSelect 不派发 btn.click，无 onSelect 合成 click 不漏出 trackEl，且 setOptions 正确合并', () => {
-  // Case A：flat tabs 模式（先绑定无 onSelect，再通过 setOptions 合并 onSelect）
   const envA = createFakeTrackEnv({ seg: false });
   const origPerfNow = performance.now.bind(performance);
   performance.now = envA.getNow;
@@ -1631,11 +1573,9 @@ test('commitSelection（D1/D4）：有 onSelect 不派发 btn.click，无 onSele
     });
     assert.equal(ctrl1, ctrl2, '重复绑定应返回同一实例并合并 setOptions');
 
-    // pointerdown 在 btn1 上按下，必须立即建立 setPointerCapture
     envA.dispatchBubbleEvent(envA.btn1, { type: 'pointerdown', pointerId: 7, clientX: 650, clientY: 128 });
     assert.deepEqual(envA.trackEl.capturedIds, [7], 'D1：pointerdown 必须立即对 trackEl 调用 setPointerCapture');
 
-    // pointerup 释放：不得手动调用 releasePointerCapture，且同步阶段尚未触发 onSelect（setTimeout 0 延后）
     envA.dispatchBubbleEvent(envA.trackEl, { type: 'pointerup', pointerId: 7, clientX: 650, clientY: 128 });
     assert.deepEqual(envA.trackEl.releasedIds, [], 'D1：pointerup 期间严禁手动 releasePointerCapture');
     assert.equal(envA.btn1.clickCalls, 0, 'D4：传入 onSelect 时绝不得调用合成 btn.click()');
@@ -1650,7 +1590,6 @@ test('commitSelection（D1/D4）：有 onSelect 不派发 btn.click，无 onSele
     performance.now = origPerfNow;
   }
 
-  // Case B：seg 控件模式（无 onSelect，走合成 btn.click 但被 containClick 严格收口在 trackEl 内）
   const envB = createFakeTrackEnv({ seg: true });
   performance.now = envB.getNow;
   try {
@@ -1674,9 +1613,6 @@ test('commitSelection（D1/D4）：有 onSelect 不派发 btn.click，无 onSele
   }
 });
 
-// =========================================================================
-// 回归单元测试 3：window 捕获吸收器 + 320ms 幽灵点击护栏（D2/D3/D10）
-// =========================================================================
 test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞掉越界释放与 320ms 幽灵区点击，不误伤正常点击与键盘', () => {
   const env = createFakeTrackEnv({ seg: false });
   const origPerfNow = performance.now.bind(performance);
@@ -1700,7 +1636,6 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
       onSelect: () => { }
     });
 
-    // 1. D2：在 btn1 按下，甩出弹窗在 backdrop 上释放并产生逃逸 mouseup/click
     env.dispatchBubbleEvent(env.btn1, { type: 'pointerdown', pointerId: 3, clientX: 650, clientY: 128 });
     env.dispatchBubbleEvent(env.trackEl, { type: 'pointerup', pointerId: 3, clientX: 650, clientY: 128 });
     const strayUp = env.dispatchBubbleEvent(env.backdropEl, { type: 'mouseup', isTrusted: true, clientX: 650, clientY: 60 });
@@ -1709,14 +1644,12 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
     assert.equal(strayClick.immediateStopped, true, 'D2：本手势原生 click 必须在 window 捕获阶段被吞掉');
     assert.equal(backdropClicks, 0, 'D2：宿主 backdrop 绝不能收到逃逸 click');
 
-    // 2. D10：抑制窗口内键盘 Enter/Space 触发的 click（detail===0）绝不能被误吞
     env.advanceClock(30);
     const kbClick = env.dispatchBubbleEvent(env.btn1, { type: 'click', isTrusted: true, detail: 0 });
     assert.equal(kbClick.immediateStopped, false, 'D10：键盘触发的 detail===0 click 必须放行');
     assert.equal(btnKeyboardClicks, 1, 'D10：键盘 click 监听必须正常触发');
 
-    // 3. D3：切页后 120ms（< 320ms 护栏期）落在原标签条右扩 Close 热区（x=1195 ∈ [447, 1209], y=123）的误点必须被吞掉
-    env.advanceClock(90); // 距切页 120ms
+    env.advanceClock(90);
     const ghostDown = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
     const ghostUp = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'mouseup', isTrusted: true, clientX: 1195, clientY: 123 });
     const ghostClick = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
@@ -1726,7 +1659,6 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
     assert.equal(closeDowns, 0, 'D3：Close 按钮在护栏期内不得收到 pointerdown');
     assert.equal(closeClicks, 0, 'D3：Close 按钮在护栏期内不得收到 click');
 
-    // 4. 护栏期外（> 320ms + eatStray 清理后）正常点击 Close 按钮必须放行，绝不误伤
     env.advanceClock(400);
     const realDown = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
     const realClick = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
@@ -1735,14 +1667,12 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
     assert.equal(closeDowns, 1);
     assert.equal(closeClicks, 1);
 
-    // 5. destroy() 必须对称移除所有 window 捕获监听
     ctrl.destroy();
     assert.equal(env.winListeners.length, 0, 'destroy() 后 window 监听器必须全部清零');
   } finally {
     performance.now = origPerfNow;
   }
 
-  // 6. §5.4：普通无 ghostGuard 的 seg 控件切换后，紧挨右侧 18px 处按钮点击绝不能被吞
   const segEnv = createFakeTrackEnv({ seg: true });
   performance.now = segEnv.getNow;
   try {
@@ -1757,7 +1687,6 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
     });
     segEnv.dispatchBubbleEvent(segEnv.btn1, { type: 'pointerdown', pointerId: 11, clientX: 650, clientY: 128 });
     segEnv.dispatchBubbleEvent(segEnv.trackEl, { type: 'pointerup', pointerId: 11, clientX: 650, clientY: 128 });
-    // 100ms 后点击紧邻右侧 18px 处（x=1195 ∈ [447, 1209]）的“恢复默认”类按钮
     segEnv.advanceClock(100);
     const nDown = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
     const nClick = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
@@ -1771,9 +1700,6 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
   }
 });
 
-// =========================================================================
-// 回归单元测试 4 & 5：host-settings.js 快路径、吸顶 scrollTop 稳定（D6/D7）与 syncModalMount 180ms 滞回（D8）
-// =========================================================================
 function createHostSettingsHarness() {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'host-settings.js'), 'utf8');
   let nowTs = 50000;
@@ -1921,7 +1847,6 @@ function createHostSettingsHarness() {
   docEl.appendChild(head);
   docEl.appendChild(body);
 
-  // 搭建宿主设置弹窗 DOM
   const modal = new MiniEl('DIV', 'host-settings-dialog');
   modal.setAttribute('role', 'dialog');
   modal.classList.add('settings-modal-container');
@@ -1975,7 +1900,7 @@ function createHostSettingsHarness() {
   const nsHeader = new MiniEl('DIV', 'ag-ns-header-hub');
   nsHeader.offsetTop = 28;
   nsHeader.offsetHeight = 52;
-  nsHeader._rect = { left: 457, top: 0, width: 700, height: 0, right: 1157, bottom: 0 }; // 无真实布局高度，走 offsetTop 回退
+  nsHeader._rect = { left: 457, top: 0, width: 700, height: 0, right: 1157, bottom: 0 };
   const nsFlatTabs = new MiniEl('DIV', 'ag-ns-flat-tabs');
   nsRoot.appendChild(nsHeader);
   nsRoot.appendChild(nsFlatTabs);
@@ -2047,12 +1972,10 @@ function createHostSettingsHarness() {
     onHostPageDeactivated: () => { deactivatedCount += 1; }
   });
 
-  // 注入预置的 nsRoot / nsHeader 到创建的 pageEl 中
   ctrl.syncModalMount();
   ctrl.activateHostPage({ page: 'settings', subpage: 'kernel' });
   const pageEl = ctrl.getPageHost();
   pageEl.appendChild(nsRoot);
-  // 重新验证呈现并重置计数器
   renderUiCalls = 0;
   setViewCalls = [];
 
@@ -2063,7 +1986,6 @@ function createHostSettingsHarness() {
     }
   };
 
-  // 构建全新宿主弹窗节点用于模拟主题翻转导致 React 重挂 Dialog
   const replaceModal = () => {
     modal.remove();
     const modal2 = new MiniEl('DIV', 'host-settings-dialog-v2');
@@ -2111,27 +2033,21 @@ function createHostSettingsHarness() {
 test('navigateToSettingsCategory 快路径与吸顶 scrollTop 稳定（D6/D7）', () => {
   const h = createHostSettingsHarness();
   try {
-    // 模拟用户已在长页滚到 400px（header.offsetTop=28, offsetHeight=52 → naturalTabsTop=98, stickyThreshold=84）
     h.pageEl.scrollTop = 400;
-    // 同时模拟外层 contentPane 也有纵向滚动
     h.contentPane.scrollHeight = 1100;
     h.contentPane.clientHeight = 736;
     h.contentPane.scrollTop = 260;
 
-    // 连续快速切页 3 次
     assert.equal(h.ctrl.navigateToSettingsCategory('about'), true);
     assert.equal(h.ctrl.navigateToSettingsCategory('visual'), true);
     assert.equal(h.ctrl.navigateToSettingsCategory('panel'), true);
 
-    // D7 快路径：同步阶段不重跑 renderContextSettingsUI（未触发 activateHostPage 的 5 连刷），仅通过 setContextSettingsView 切视图
     assert.equal(h.getSetViewCalls().length, 3, 'D7：快路径应直接调用 setContextSettingsView 切换 3 次子页');
     assert.equal(h.getRenderUiCalls(), 0, 'D7：同步切页期间不得触发整页重渲染，应合并到单次 rAF');
 
-    // D6：吸顶 scrollTop 精确停留在 min(curScroll, stickyThreshold=84)，不再粗暴归 0
     assert.equal(h.pageEl.scrollTop, 84, `D6：pageEl.scrollTop 必须稳定保持在吸顶临界值 84, 实际=${h.pageEl.scrollTop}`);
     assert.equal(h.contentPane.scrollTop, 84, `D6：外层滚动容器 activeContentPane.scrollTop 也必须保持在吸顶临界值 84, 实际=${h.contentPane.scrollTop}`);
 
-    // 单次 rAF 合并渲染：3 次快速切页仅执行 1 次 renderPage
     h.flushRaf();
     assert.equal(h.getRenderUiCalls(), 1, `D7：3 次连续切页在 rAF 中必须合并为 1 次 renderPage, 实际=${h.getRenderUiCalls()}`);
   } finally {
@@ -2144,28 +2060,23 @@ test('syncModalMount 180ms 滞回不闪断撤页（D8）', () => {
   try {
     assert.equal(h.ctrl.isHostPageSelected(), true, '初始状态插件设置页必须处于激活态');
 
-    // 模拟宿主 React 瞬间重排导致 findHostSettingsTargets 查不到节点，但 activeModal 仍连接且可见
     h.setHideTargets(true);
 
-    // t = 0ms 首次失败：进入 180ms 滞回期，不得撤页
     assert.equal(h.ctrl.syncModalMount(), false);
     assert.equal(h.ctrl.isHostPageSelected(), true, 'D8：首次瞬时识别失败不得撤下插件页');
     assert.equal(h.getDeactivatedCount(), 0, 'D8：滞回期内不得调用 deactivateHostPage');
 
-    // t = 120ms (< 180ms) 再次失败：仍在滞回期内，不撤页
     h.advanceTime(120);
     assert.equal(h.ctrl.syncModalMount(), false);
     assert.equal(h.ctrl.isHostPageSelected(), true, 'D8：120ms 内识别失败仍不得撤下插件页');
     assert.equal(h.getDeactivatedCount(), 0);
 
-    // 若 150ms 时宿主重排完成目标恢复：重置滞回计时，全程无闪断
     h.advanceTime(30);
     h.setHideTargets(false);
     assert.equal(h.ctrl.syncModalMount(), true, 'D8：目标恢复后 syncModalMount 应返回 true 并重置滞回');
     assert.equal(h.ctrl.isHostPageSelected(), true);
     assert.equal(h.getDeactivatedCount(), 0);
 
-    // 真实关窗场景：超过 180ms 仍持续找不到目标且弹窗断开连接 → 立即正常撤页清理
     h.setHideTargets(true);
     h.ctrl.syncModalMount();
     h.advanceTime(200);
@@ -2178,9 +2089,6 @@ test('syncModalMount 180ms 滞回不闪断撤页（D8）', () => {
   }
 });
 
-// =========================================================================
-// 回归单元测试 6：§5.1-§5.5 光学配方、跨 ShadowRoot 底色解析、alpha 压平与 LRU=16 回收
-// =========================================================================
 test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、surface alpha 压平滤镜与 LRU=16 DOM 回收', () => {
   const {
     LENS_PROFILE,
@@ -2189,7 +2097,6 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
     ensureMagnifierFilter
   } = bindLiquidGlassPillTabs;
 
-  // §5.2 / R2-1 / R4 §2.3 光学配方断言
   assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须保持 1.32');
   assert.equal(LENS_PROFILE.dark.dispersion, 0.05, 'R2-1：色散仅作用于边缘后，深色色散恢复至 0.05');
   assert.equal(LENS_PROFILE.dark.filterTail, 'saturate(1.10)', 'R4 §2.3：深色滤镜尾部必须改为纯透 saturate(1.10)');
@@ -2198,7 +2105,6 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   assert.equal(LENS_PROFILE.light.dispersion, 0.035, 'R2-1：色散仅作用于边缘后，浅色色散恢复至 0.035');
   assert.equal(FILTER_CACHE_MAX, 16, 'LRU 缓存上限必须为 16');
 
-  // §5.1 resolveGlisseSurfaceColor：沿祖先链穿透透明元素与 ShadowRoot 宿主命中外层不透明底色
   const stylesByNode = new Map();
   const fakeView = {
     getComputedStyle(el) {
@@ -2214,16 +2120,14 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   const trackInShadow = { parentElement: pageContainer, ownerDocument: fakeDocSurf, getRootNode: () => shadowRoot };
 
   stylesByNode.set(pageContainer, 'rgba(0, 0, 0, 0)');
-  stylesByNode.set(shadowHost, 'rgba(24, 24, 24, 0.50)'); // 半透明，应继续向上找
-  stylesByNode.set(dialogEl, 'rgb(20, 22, 26)');          // 不透明，应精准命中
+  stylesByNode.set(shadowHost, 'rgba(24, 24, 24, 0.50)');
+  stylesByNode.set(dialogEl, 'rgb(20, 22, 26)');
   assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(20, 22, 26)', '必须穿透 ShadowRoot 与半透明层命中首个不透明祖先底色');
 
-  // 全部透明时正确回退主题默认底色
   stylesByNode.set(dialogEl, 'rgba(0, 0, 0, 0)');
   assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(24, 24, 24)');
   assert.equal(resolveSurfaceColor(trackInShadow, true), 'rgb(255, 255, 255)');
 
-  // §5.1 + §5.5：构造轻量 SVG DOM 验证 surface alpha 压平节点与 LRU=16 回收 + pinned 保护
   const makeSvgEl = (tag) => {
     const attrs = new Map();
     const children = [];
@@ -2284,7 +2188,6 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   };
   const fakeTrack = { ownerDocument: fakeDoc, getRootNode: () => fakeDoc };
 
-  // 生成 22 个不同宽度的放大镜滤镜（超过 LRU 上限 16）
   const createdIds = [];
   for (let i = 0; i < 22; i++) {
     const id = ensureMagnifierFilter(fakeTrack, fakeDoc, 120 + i * 2, 34, 17, {
@@ -2301,7 +2204,6 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   const latestFilter = defsEl.querySelector('#' + createdIds[createdIds.length - 1]);
   assert.ok(latestFilter, '§5.5：最新创建的滤镜节点必须保留在 DOM 中');
 
-  // 验证最新滤镜内部包含 §5.1 的 surface feFlood + flat feComposite 与 R2-1 边缘加权色散三通道结构
   const surfaceFlood = latestFilter.children.find((c) => c.tagName === 'feFlood' && c.getAttribute('result') === 'surface');
   const flatComp = latestFilter.children.find((c) => c.tagName === 'feComposite' && c.getAttribute('result') === 'flat');
   const mapRImg = latestFilter.children.find((c) => c.tagName === 'feImage' && c.getAttribute('result') === 'map-r-raw');
@@ -2323,9 +2225,6 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   assert.equal(dispScales[1], dispScales[2], 'R2-1：G/B 通道必须共享同一公共 scale');
 });
 
-// =========================================================================
-// 回归单元测试 7：R2-1 边缘加权色散位移图逐字节同位性与边缘色散分离验证
-// =========================================================================
 test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字节相等、边缘 2px 斜面带 R/B 分离、dispersion=0 复用单图', () => {
   const buildMagnifierMap = bindLiquidGlassPillTabs.buildMagnifierMap;
   const capturedByUrl = new Map();
@@ -2356,7 +2255,6 @@ test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字
     }
   };
 
-  // (1) dispersion = 0.05（深色配方）
   const w = 144;
   const h = 34;
   const r = 17;
@@ -2377,12 +2275,11 @@ test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字
     return { r: img.rgba[o], g: img.rgba[o + 1] };
   };
 
-  // 中心像素及 x = ±halfW / 3 处（depth >= bezel=11，wEdge=0）：三张图 R/G 逐字节相等
   const midRow = Math.floor(rows * 0.5);
   const centerCols = [
     Math.floor(cols * 0.5),
-    Math.floor(cols * (0.5 - 1 / 6)), // x = -halfW / 3
-    Math.floor(cols * (0.5 + 1 / 6))  // x = +halfW / 3
+    Math.floor(cols * (0.5 - 1 / 6)),
+    Math.floor(cols * (0.5 + 1 / 6))
   ];
   for (const col of centerCols) {
     const gPx = pxOf(imgG, col, midRow);
@@ -2394,13 +2291,11 @@ test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字
     assert.equal(bPx.g, gPx.g, `中心区 col=${col} B 图与 G 图 G 通道必须逐字节相等`);
   }
 
-  // 离右边缘 2px 的斜面带像素（depth ≈ 2 < bezel=11）：R 图与 B 图的 R 通道值必须不相等
-  const edgeCol = cols - Math.round(2 * 2) - 1; // density=2 → 距右缘约 2.25px
+  const edgeCol = cols - Math.round(2 * 2) - 1;
   const rEdge = pxOf(imgR, edgeCol, midRow);
   const bEdge = pxOf(imgB, edgeCol, midRow);
   assert.notEqual(rEdge.r, bEdge.r, `距边缘 2px 斜面带 col=${edgeCol} 处 R 图与 B 图必须产生真实色散分离, R=${rEdge.r}, B=${bEdge.r}`);
 
-  // (2) dispersion = 0 时 urlR === url && urlB === url
   const mapZero = buildMagnifierMap(fakeDoc, w, h, r, {
     zoom: 1.32, squeeze: 1.6, dispersion: 0, bezel: 11, superellipse: 2.6, density: 2
   });
@@ -2408,9 +2303,6 @@ test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字
   assert.equal(mapZero.urlB, mapZero.url, 'dispersion=0 时 urlB 必须复用 url');
 });
 
-// =========================================================================
-// 回归单元测试 8（R4 A1 + A2）：seg 控件延后提交不冒泡 + theme-orb 阻止冒泡延后翻转
-// =========================================================================
 test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒泡出 group；theme-orb 阻止冒泡并延后触发', async () => {
   const env = createFakeTrackEnv({ seg: true });
   const origPerfNow = performance.now.bind(performance);
@@ -2420,7 +2312,6 @@ test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒�
     env.btn0.setAttribute('data-val', 'dark');
     env.btn1.setAttribute('data-val', 'light');
 
-    // 挂载 #ag-ns-theme-orb
     const orbBtn = {
       tagName: 'BUTTON',
       parentElement: env.parentEl,
@@ -2451,23 +2342,19 @@ test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒�
       onAction: (name, payload) => actions.push({ name, payload })
     });
 
-    // A1：pointerdown -> pointerup 切换 themeMode 到 light
     env.dispatchBubbleEvent(env.btn1, { type: 'pointerdown', pointerId: 21, clientX: 650, clientY: 128 });
     env.dispatchBubbleEvent(env.trackEl, { type: 'pointerup', pointerId: 21, clientX: 650, clientY: 128 });
-    // 紧随的原生 click 亦被吞掉/收口
     env.dispatchBubbleEvent(env.btn1, { type: 'click', isTrusted: true, detail: 1, clientX: 650, clientY: 128 });
     assert.equal(changes.length, 0, 'A1：pointerup 同步栈内不得直接触发 onChange 翻转主题');
     assert.equal(parentClicks, 0, 'A1：seg 控件 click 绝不得冒泡到父节点');
     env.flushTimers();
     assert.deepEqual(changes, [{ key: 'themeMode', val: 'light' }], 'A1：推进计时器 0ms 后必须准确调用 1 次 onChange');
 
-    // 合成 click（键盘 Enter/Space，detail===0）在 group 上仍被 containClicks 截断不冒泡，同时照常触发 onChange
     env.dispatchBubbleEvent(env.btn0, { type: 'click', isTrusted: true, detail: 0 });
     assert.equal(parentClicks, 0, 'A1：键盘/合成 click 也必须由 containClicks 阻断在 group 内');
     assert.equal(changes.length, 2, 'A1：键盘 detail===0 click 必须正常触发 onChange');
     assert.equal(changes[1].val, 'dark');
 
-    // A2：#ag-ns-theme-orb 点击立即 stopPropagation 且 onAction 延后 setTimeout 0 执行
     const orbEv = env.dispatchBubbleEvent(orbBtn, { type: 'click', isTrusted: true, detail: 1 });
     assert.equal(orbEv.propagationStopped, true, 'A2：toggleThemeOrb 点击必须立即 stopPropagation');
     assert.equal(parentClicks, 0, 'A2：toggleThemeOrb 点击不得冒泡到父容器');
@@ -2482,13 +2369,9 @@ test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒�
   }
 });
 
-// =========================================================================
-// 回归单元测试 9（R4 B）：左上角顶栏三态开关遮罩穿透转发
-// =========================================================================
 test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转发给内部 .track，遮罩空白处不受影响', () => {
   const h = createHostSettingsHarness();
   try {
-    // 构造左上角三态开关（位于 (190, 12) ~ (272, 38)，在弹窗 (208, 92) 之外）
     const swHost = new h.MiniEl('DIV', 'ag-theme-tri-switch-host');
     swHost.setAttribute('data-ag-theme-tri-switch', 'true');
     swHost._rect = { left: 190, top: 12, width: 82, height: 26, right: 272, bottom: 38 };
@@ -2499,7 +2382,7 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
     };
     swHost.shadowRoot = {
       contains: (n) => n === innerTrack,
-      elementsFromPoint: () => [], // 模拟被顶层遮罩覆盖时 elementsFromPoint 未返回内部节点，测试兜底直达 .track
+      elementsFromPoint: () => [],
       querySelector: (sel) => (sel.includes('.track') ? innerTrack : null),
       firstElementChild: innerTrack
     };
@@ -2528,7 +2411,6 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
 
     const backdropNode = new h.MiniEl('DIV', 'settings-modal-backdrop');
 
-    // 1. 点击开关中心 (231, 25)，composedPath 仅含遮罩（不含 swHost）
     const eDown = h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
     const eMove = h.dispatchWindowCapture(makeEvt('pointermove', 255, 25, [backdropNode]));
     const eUp = h.dispatchWindowCapture(makeEvt('pointerup', 255, 25, [backdropNode]));
@@ -2546,7 +2428,6 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
     assert.equal(forwarded[0].clientX, 231);
     assert.equal(forwarded[2].clientX, 255);
 
-    // 1b. R5 §5：开关手势结束 100ms 后（仍处于 500ms triEatUntil 窗口内），点击弹窗内 (700, 400) 必须完全放行
     h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
     h.dispatchWindowCapture(makeEvt('pointerup', 231, 25, [backdropNode]));
     h.advanceTime(100);
@@ -2555,7 +2436,6 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
     assert.equal(inModalDown.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 mousedown 绝不能被吞');
     assert.equal(inModalClick.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 click 绝不能被吞');
 
-    // 2. 超过 500ms 吞噬窗口后点击遮罩空白处 (100, 500)，必须完全放行让弹窗正常关闭
     h.advanceTime(600);
     const blankDown = h.dispatchWindowCapture(makeEvt('pointerdown', 100, 500, [backdropNode]));
     const blankClick = h.dispatchWindowCapture(makeEvt('click', 100, 500, [backdropNode]));
@@ -2567,9 +2447,6 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
   assert.equal(h.winListeners.filter((l) => l.capture).length, 0, 'B：dispose() 后必须完全解绑全部 window 穿透捕获监听');
 });
 
-// =========================================================================
-// 回归单元测试 10（R4 C）：noteThemeFlip 1.5s 护栏与弹窗节点替换自动恢复
-// =========================================================================
 test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后自动恢复原子页与滚动位置，主动切原生页作废快照', () => {
   const h = createHostSettingsHarness();
   try {
@@ -2577,10 +2454,8 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
     assert.equal(h.ctrl.isHostPageSelected(), true);
     assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel');
 
-    // 触发主题翻转护栏（快照 settings / kernel / scrollTop=84）
     h.ctrl.noteThemeFlip(1500);
 
-    // 1. 翻转期间 800ms 内宿主卸载旧弹窗重渲染：syncModalMount 绝不撤页
     h.advanceTime(800);
     h.modal.isConnected = false;
     h.setHideTargets(true);
@@ -2588,7 +2463,6 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
     assert.equal(h.getDeactivatedCount(), 0, 'C：1.5s 护栏期内识别失败绝不能调用 deactivateHostPage');
     assert.equal(h.ctrl.isHostPageSelected(), true);
 
-    // 2. 1000ms 时宿主挂载新弹窗节点 modal2：syncModalMount 换节点并自动恢复到原 settings/kernel/scrollTop=84
     h.advanceTime(200);
     h.replaceModal();
     h.setHideTargets(false);
@@ -2597,14 +2471,12 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
     assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel', 'C：自动恢复后必须回到原子页 kernel');
     assert.equal(h.pageEl.scrollTop, 84, 'C：自动恢复后必须还原原 scrollTop=84');
 
-    // 3. 若用户主动点原生导航离开插件页，快照作废，不被拉回
     h.ctrl.noteThemeFlip(1500);
     h.ctrl.deactivateHostPage({ clickedNativeBtn: h.navGeneral });
     h.advanceTime(100);
     assert.equal(h.ctrl.syncModalMount(), true);
     assert.equal(h.ctrl.isHostPageSelected(), false, 'C：用户主动切原生页后快照必须作废，不被拉回插件页');
 
-    // 4. R5 §6：无参 deactivateHostPage()（如搜索结果按 Enter / host-native 跳转）也必须默认作废快照，绝不被拉回插件页
     h.ctrl.activateHostPage({ page: 'settings', subpage: 'kernel' });
     assert.equal(h.ctrl.isHostPageSelected(), true);
     h.ctrl.noteThemeFlip(1500);
@@ -2617,15 +2489,11 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
   }
 });
 
-// =========================================================================
-// 回归单元测试 11：彻底清除竖条纹栅格 + 深浅模式纯黑/纯白纯透明玻璃防回退
-// =========================================================================
 test('Liquid Glass 防回退：严禁竖条纹栅格，深浅模式底槽/按钮/透镜全透明，浅色光学参数对齐纯透标准', () => {
   const css = buildNativeSettingsPageCss();
   assert.equal(typeof css, 'string');
   assert.ok(css.length > 0, 'buildNativeSettingsPageCss 必须返回非空样式文本');
 
-  // 1. 严禁任何竖条纹栅格变量或 repeating-linear-gradient 死灰复燃
   assert.equal(
     css.includes('--ag-ns-glass-track-texture'),
     false,
@@ -2637,7 +2505,6 @@ test('Liquid Glass 防回退：严禁竖条纹栅格，深浅模式底槽/按钮
     '设置页 CSS 中严禁再出现 repeating-linear-gradient 竖条纹栅格'
   );
 
-  // 2. 深色与浅色块中的 track/pill/lens 背景全部为 rgba(255, 255, 255, 0)
   for (const prop of ['--ag-ns-glass-track-bg', '--ag-ns-glass-pill-bg', '--ag-ns-glass-lens-bg']) {
     const matches = Array.from(css.matchAll(new RegExp(`${prop}\\s*:\\s*([^;]+);`, 'g'))).map((m) => m[1].trim());
     assert.equal(matches.length, 2, `${prop} 必须在深色与浅色主题块中各定义 1 次, 实际=${JSON.stringify(matches)}`);
@@ -2646,7 +2513,6 @@ test('Liquid Glass 防回退：严禁竖条纹栅格，深浅模式底槽/按钮
     }
   }
 
-  // 3. 浅色透镜光学配方对齐纯透标准（不额外增亮、轨道边缘高光降为 0.20）
   const { LENS_PROFILE } = bindLiquidGlassPillTabs;
   assert.equal(LENS_PROFILE.light.filterTail, 'saturate(1.10)', '浅色透镜 filterTail 必须为 saturate(1.10)');
   assert.equal(LENS_PROFILE.light.trackShine, 0.2, '浅色轨道 trackShine 必须为 0.2');

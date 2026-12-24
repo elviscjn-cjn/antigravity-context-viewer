@@ -205,7 +205,6 @@ const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 pub type FileSlot = (String, String);
 
-/// 对齐 rehydrate_after_compact.py `_eligible_files`（第 549-601 行）
 pub fn eligible_files(
     segments: &[Segment],
     payload: &Map<String, Value>,

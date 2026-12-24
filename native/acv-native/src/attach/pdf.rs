@@ -70,7 +70,6 @@ fn strip_stream_payload(obj_body: &[u8]) -> &[u8] {
     }
 }
 
-/// 抽取 FlateDecode 对象流 (/Type /ObjStm) 内的压缩对象
 fn extract_objstm_objects(obj_body: &[u8], out: &mut HashMap<u64, Vec<u8>>) {
     let re = pdf_res();
     let Some(stream_kw) = find_subslice(obj_body, b"stream") else {
@@ -113,7 +112,6 @@ fn extract_objstm_objects(obj_body: &[u8], out: &mut HashMap<u64, Vec<u8>>) {
         return;
     };
     let raw_stream = &obj_body[data_start..data_start + end_rel];
-    // 去掉 endstream 前可能的换行
     let trimmed_stream = raw_stream
         .strip_suffix(b"\r\n")
         .or_else(|| raw_stream.strip_suffix(b"\n"))
@@ -194,7 +192,6 @@ fn count_pages_recursive(
                 return Some(total);
             }
         }
-        // 回退到该 Pages 节点的 /Count
         if let Some(c) = re
             .count_val
             .captures(dict)
@@ -215,7 +212,6 @@ fn count_pages_recursive(
     None
 }
 
-/// 分层解析 PDF 页数（纯 Rust，支持经典 xref、xref stream + ObjStm、增量更新、加密探测）
 pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
     let Ok(raw) = fs::read(path) else {
         return PdfPageResult::Unrecognized;
@@ -227,7 +223,6 @@ pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
     let re = pdf_res();
     let is_encrypted = re.encrypt_key.is_match(&raw);
 
-    // 1. 解析全部顶层 indirect objects（后出现的增量更新覆盖同名对象）
     let mut objects: HashMap<u64, Vec<u8>> = HashMap::new();
     let starts: Vec<(u64, usize)> = re
         .obj_start
@@ -254,7 +249,6 @@ pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
         objects.insert(obj_num, body.to_vec());
     }
 
-    // 2. 非加密 PDF：解压 /Type /ObjStm 补齐内嵌对象
     if !is_encrypted {
         let mut objstm_extracted: HashMap<u64, Vec<u8>> = HashMap::new();
         for body in objects.values() {
@@ -265,7 +259,6 @@ pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
         }
     }
 
-    // 策略 1 & 2: 从最后一个 /Root n g R 出发定位 Catalog -> /Pages -> 递归计数 /Kids
     let last_root = re
         .root_ref
         .captures_iter(&raw)
@@ -291,7 +284,6 @@ pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
         }
     }
 
-    // 策略 3: 取所有无 /Parent 的 /Type /Pages 字典中最大的 /Count
     let mut best_root_count: u64 = 0;
     for body in objects.values() {
         let dict = strip_stream_payload(body);
@@ -312,7 +304,6 @@ pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
         return PdfPageResult::Pages(best_root_count);
     }
 
-    // 策略 4: 在对象字典中统计 /Type /Page (不含 /Pages)
     let mut heuristic_pages: u64 = 0;
     for body in objects.values() {
         let dict = strip_stream_payload(body);

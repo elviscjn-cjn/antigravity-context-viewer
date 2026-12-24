@@ -70,9 +70,6 @@ function makeHostQuotaPayload({
   };
 }
 
-// =========================================================================
-// 1. 单次任务 5H/7D 额度追踪全边界回归 (02 + 07 共享契约)
-// =========================================================================
 test('02/07 单任务额度观测：正常差值(3pp & 0.4pp)、零变化、同池多模型不重复计、多回复仅终结挂一次、三语不带括号', () => {
   const t0 = 1795679000000;
   const startRaw = makeHostQuotaPayload({ g5h: 1.0, g7d: 0.85, fetchedAtMs: t0 });
@@ -90,7 +87,6 @@ test('02/07 单任务额度观测：正常差值(3pp & 0.4pp)、零变化、同�
     modelId: 'gemini-4-neon-medium',
     nowMs: t0 + 100
   });
-  // 同一任务多模型落入同一 shared_gemini_main 池，只记一次池观察，保留全部模型追踪
   tracker.recordModelCall('task-001', { modelId: 'gemini-3.8-flash-high', poolKey: 'gemini-3.8-flash' });
   const obs = tracker.finishTask('task-001', { taskStatus: 'completed', endSnapshot: endRaw, nowMs: t0 + 15000 });
 
@@ -110,13 +106,11 @@ test('02/07 单任务额度观测：正常差值(3pp & 0.4pp)、零变化、同�
     assert.equal(/[()（）]/.test(compact), false, `${lang} 紧凑文案必须零中英文括号: ${compact}`);
   }
 
-  // 多助手回复仅终结回复挂载一次
   const attached = taskQuota.attachTaskQuotaToReplies(obs, ['msg-1', 'msg-2', 'msg-3']);
   assert.equal(attached.filter(x => x.taskQuotaSummary !== null).length, 1);
   assert.equal(attached[2].isTaskTerminalReply, true);
   assert.equal(attached[0].taskQuotaSummary, null);
 
-  // 有效采样无变化 -> 明确 observed_zero，不混同缺失
   const sameSnap = makeHostQuotaPayload({ g5h: 0.97, g7d: 0.846, fetchedAtMs: t0 + 25000 });
   const zeroObs = taskQuota.evaluateTaskQuotaDelta({
     startSnapshot: taskQuota.normalizeHostQuotaSnapshot(endRaw, { nowMs: t0 + 15000 }),
@@ -135,7 +129,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
     { nowMs: t0 }
   );
 
-  // 1. 周期重置 (resetTime 推进)
   const resetSnap = taskQuota.normalizeHostQuotaSnapshot(
     makeHostQuotaPayload({ g5h: 0.99, g7d: 0.695, reset5h: '2026-11-27T16:21:56Z', fetchedAtMs: t0 + 10000 }),
     { nowMs: t0 + 10000 }
@@ -151,7 +144,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(resetRes.windows['weekly'].status, 'observed');
   assert.equal(resetRes.windows['weekly'].deltaPp, 0.5);
 
-  // 2. 剩余回升 (无 resetTime 变动但余量升高)
   const reboundSnap = taskQuota.normalizeHostQuotaSnapshot(
     makeHostQuotaPayload({ g5h: 0.65, g7d: 0.70, reset5h: '2026-11-27T11:21:56Z', fetchedAtMs: t0 + 10000 }),
     { nowMs: t0 + 10000 }
@@ -165,7 +157,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(rebRes.windows['5h'].status, 'rebounded');
   assert.equal(rebRes.windows['5h'].deltaPp, null);
 
-  // 3. 跨源相减保护 (GetUserStatus vs RetrieveUserQuotaSummary 严禁相减)
   const userStatusEnd = taskQuota.normalizeHostQuotaSnapshot(
     makeHostQuotaPayload({ g5h: 0.58, g7d: 0.69, fetchedAtMs: t0 + 10000, sourceType: 'model_configs_only' }),
     { nowMs: t0 + 10000 }
@@ -179,7 +170,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(mixRes.windows['5h'].status, 'source_mismatch');
   assert.equal(mixRes.windows['5h'].deltaPp, null);
 
-  // 4. 并发重叠 + 晚到幂等补记一次 + 超窗缺样本
   const tracker = taskQuota.createTaskQuotaTracker({ syncWindowMs: 30000 });
   const rawStart = makeHostQuotaPayload({ g5h: 0.80, g7d: 0.90, fetchedAtMs: t0 });
   tracker.recordSnapshot(rawStart, { nowMs: t0 });
@@ -189,7 +179,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(pending.windows['5h'].status, 'pending_sync');
   assert.equal(pending.windows['5h'].deltaPp, null);
 
-  // 窗口内宿主更新到达 -> 幂等补记，标记 concurrent_ambiguous 不可摊派
   const rawLate1 = makeHostQuotaPayload({ g5h: 0.76, g7d: 0.895, fetchedAtMs: t0 + 12000 });
   tracker.recordSnapshot(rawLate1, { nowMs: t0 + 12000 });
   const afterLate1 = tracker.getTaskObservation('t-conc-1', t0 + 12000);
@@ -199,20 +188,17 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.ok(afterLate1.windows['5h'].concurrentTaskIds.includes('t-conc-2'));
   const settledBefore = tracker.getSettledWriteCount();
 
-  // 再次收到更晚快照 -> 幂等不覆写已结案记录
   const rawLate2 = makeHostQuotaPayload({ g5h: 0.50, g7d: 0.80, fetchedAtMs: t0 + 20000 });
   tracker.recordSnapshot(rawLate2, { nowMs: t0 + 20000 });
   assert.equal(tracker.getTaskObservation('t-conc-1', t0 + 20000).windows['5h'].deltaPp, 4);
   assert.equal(tracker.getSettledWriteCount(), settledBefore);
 
-  // 超窗缺样本
   tracker.beginTask({ taskId: 't-miss', accountScopeKey: rawStart.accountScopeKey, poolKey: 'shared_gemini_main', nowMs: t0 + 40000 });
   tracker.finishTask('t-miss', { taskStatus: 'completed', nowMs: t0 + 45000 });
   const expiredObs = tracker.getTaskObservation('t-miss', t0 + 90000);
   assert.equal(expiredObs.windows['5h'].status, 'missing_end');
   assert.equal(expiredObs.windows['5h'].deltaPp, null);
 
-  // 5. 切号分段：绝不把旧账号前值与新账号后值相减
   const acctAStart = makeHostQuotaPayload({ email: 'a@example.com', g5h: 0.90, g7d: 0.90, fetchedAtMs: t0 });
   const acctAEnd = makeHostQuotaPayload({ email: 'a@example.com', g5h: 0.88, g7d: 0.898, fetchedAtMs: t0 + 3000 });
   const acctBStart = makeHostQuotaPayload({ email: 'b@example.com', g5h: 0.50, g7d: 0.50, fetchedAtMs: t0 + 3500 });
@@ -234,7 +220,6 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(swObs.accountSegments[0].windows['5h'].deltaPp, 2);
   assert.equal(swObs.accountSegments[1].windows['5h'].deltaPp, 1);
 
-  // 6. 取消/失败保留真实终态与观测值，不假定未扣
   const cancelEnd = taskQuota.normalizeHostQuotaSnapshot(
     makeHostQuotaPayload({ g5h: 0.59, g7d: 0.699, fetchedAtMs: t0 + 4000 }),
     { nowMs: t0 + 4000 }
@@ -250,11 +235,7 @@ test('02/07 单任务额度边界：重置/回升/晚到幂等/超窗缺样本/�
   assert.equal(cancelRes.windows['5h'].deltaPp, 1);
 });
 
-// =========================================================================
-// 2. 07 实时请求表端到端速度口径、排序一致性与流式详情短样本归因
-// =========================================================================
 test('07 实时请求表：端到端速度为默认列与排序共享未舍入值、6768.6 短流式归详情不兜底、缺样本排后', () => {
-  // 截图可解释性对照：863 tok, 流式 0.1275s (6768.6 tok/s), 总耗时 25.0s -> E2E 34.5 tok/s
   const burstRec = {
     callId: 'req-burst',
     outputTokens: 863,
@@ -327,7 +308,6 @@ test('07 实时请求表：端到端速度为默认列与排序共享未舍入�
   assert.equal(burstSpd.streamingDetail.rawStreamingSec, 0.1275);
   assert.equal(burstSpd.streamingDetail.speed, 6768.6);
 
-  // 批量到达：E2E 可算 (200/4=50.0)，详情流式不可用
   const batchSpd = core.resolveRequestTableSpeed(batchRec);
   assert.equal(batchSpd.calculable, true);
   assert.equal(batchSpd.speed, 50.0);
@@ -335,13 +315,11 @@ test('07 实时请求表：端到端速度为默认列与排序共享未舍入�
   assert.equal(batchSpd.streamingDetail.reliability, 'unavailable');
   assert.equal(batchSpd.streamingDetail.reasonCode, 'batch_arrival_non_streaming');
 
-  // 未关联计时：绝不拿流式峰值 3000 兜底
   const unlinkedSpd = core.resolveRequestTableSpeed(unlinkedRec);
   assert.equal(unlinkedSpd.calculable, false);
   assert.equal(unlinkedSpd.sortValue, null);
   assert.equal(unlinkedSpd.reasonCode, 'unlinked_timing');
 
-  // 排序：进行中置顶 -> 有效 E2E 降序 (batch 50.0 == normal 50.0 按时间新优先 -> burst 34.5) -> 无效样本排后
   const sorted = [burstRec, noOutRec, unlinkedRec, normalRec, liveRec, batchRec]
     .sort(core.compareRequestRowsByE2eSpeed);
   assert.deepEqual(sorted.map(r => r.callId), [
@@ -353,12 +331,10 @@ test('07 实时请求表：端到端速度为默认列与排序共享未舍入�
     'req-unlinked'
   ]);
 
-  // 未舍入精度排序区分：100 / 2.99 = 33.4448 > 100 / 3.00 = 33.3333 (二者四舍五入前不同)
   const rA = { callId: 'a', outputTokens: 100, rawDurationSec: 2.99, status: 'final', timestamp: 100 };
   const rB = { callId: 'b', outputTokens: 100, rawDurationSec: 3.00, status: 'final', timestamp: 200 };
   assert.deepEqual([rB, rA].sort(core.compareRequestRowsByE2eSpeed).map(x => x.callId), ['a', 'b']);
 
-  // #114/#130 会话统计平均/峰值/最近同口径
   const sessSpd = core.summarizeSessionSpeed([
     { callId: 's1', status: 'final', outputTokens: 100, streamingSec: 1.0, durationSec: 5.0, timestamp: 1000 },
     { callId: 's2', status: 'final', outputTokens: 300, streamingSec: 2.0, durationSec: 10.0, timestamp: 2000 }
@@ -373,9 +349,6 @@ test('07 实时请求表：端到端速度为默认列与排序共享未舍入�
   assert.equal(e2eMode.recent, 30);
 });
 
-// =========================================================================
-// 3. 02 配额看板逻辑：5H/7D 大写映射、浅色四行压深、10% vs 10.1%、重置去未知、#83 滚动保护
-// =========================================================================
 test('02 配额看板：5H/7D 大写徽标(保 windowKey 协议)、去同池共用与色号胶囊、浅色压深、10.1% 边界与重置去未知', () => {
   assert.equal(core.formatQuotaWindowDisplayTag('5h'), '5H');
   assert.equal(core.formatQuotaWindowDisplayTag('7d'), '7D');
@@ -395,7 +368,6 @@ test('02 配额看板：5H/7D 大写徽标(保 windowKey 协议)、去同池共�
   vm.runInContext(`${qbSrc}\nthis.__exports = { POOL_PALETTES, buildQuotaBoardItemsFromView, resolveDecileSpec, resolveCellColor, qbFormatBoundaryAwarePercent, qbFormatWindowDisplayTag };`, ctx);
   const qb = ctx.__exports;
 
-  // 5H/7D 展示映射 & windowKey 协议保留
   assert.equal(qb.POOL_PALETTES['gemini-7d'].shortName, 'Gemini 7D');
   assert.equal(qb.POOL_PALETTES['gemini-5h'].shortName, 'Gemini 5H');
   assert.equal(qb.POOL_PALETTES['shared-7d'].shortName, 'Claude / GPT 7D');
@@ -430,7 +402,6 @@ test('02 配额看板：5H/7D 大写徽标(保 windowKey 协议)、去同池共�
   const g5 = items.find(i => i.id === 'gemini-5h');
   const s5 = items.find(i => i.id === 'shared-5h');
 
-  // 徽标大写 5H/7D、内部 windowKey 保持原协议、无同池共用
   assert.equal(g7.badges[0].label, '7D');
   assert.equal(g7.windowKey, 'weekly');
   assert.equal(g5.badges[0].label, '5H');
@@ -438,21 +409,17 @@ test('02 配额看板：5H/7D 大写徽标(保 windowKey 协议)、去同池共�
   for (const it of items) {
     assert.equal(it.badges.some(b => /同池共用|Shared/i.test(b.label)), false);
   }
-  // 重置摘要省略「未知」与多余分隔符
   assert.equal(g7.timeSummary.includes('未知'), false);
   assert.equal(g5.timeSummary, '36分');
-  // 10.1% 不红警且显示 10.1%，10% 触发红警
   assert.equal(g5.percentText, '10.1%');
   assert.equal(qb.resolveDecileSpec('gemini-5h', 10.1, { surface: 'light' }).isRedAlert, false);
   assert.equal(qb.resolveDecileSpec('shared-5h', 10.0, { surface: 'light' }).isRedAlert, true);
-  // 浅色统一压深：uniform 与 progressive 均比同档深色更深
   const darkHex = qb.resolveDecileSpec('gemini-7d', 35, { surface: 'dark' }).hex;
   const lightHex = qb.resolveDecileSpec('gemini-7d', 35, { surface: 'light' }).hex;
   assert.notEqual(darkHex, lightHex);
   const darkProg0 = qb.resolveCellColor('shared-7d', 0, 40, 'progressive', { surface: 'dark' });
   const lightProg0 = qb.resolveCellColor('shared-7d', 0, 40, 'progressive', { surface: 'light' });
   assert.notEqual(darkProg0, lightProg0);
-  // 确认源码无 decileStatus 开发胶囊残留
   assert.equal(qbSrc.includes('decileStatus'), false);
 });
 
@@ -469,7 +436,7 @@ test('02 PR #83 滚动保护：内外多层容器、后台重绘锚定、滚底�
       emit(evt, payload = {}) { for (const fn of (listeners[evt] || [])) fn(payload); }
     };
   };
-  const inner = makeNode(1200, 400, 800); // 滚底
+  const inner = makeNode(1200, 400, 800);
   const outer = makeNode(1000, 500, 260);
   let visible = true;
 
@@ -482,7 +449,6 @@ test('02 PR #83 滚动保护：内外多层容器、后台重绘锚定、滚底�
   });
 
   const snap = guard.captureSnapshot();
-  // 模拟后台刷新导致 DOM 重绘把 scrollTop 清零且内容变长 (1200 -> 1400)
   inner.scrollHeight = 1400;
   inner.scrollTop = 0;
   outer.scrollTop = 0;
@@ -491,7 +457,6 @@ test('02 PR #83 滚动保护：内外多层容器、后台重绘锚定、滚底�
   assert.equal(inner.scrollTop, 1000, '滚底锚定应跟随新内容高度贴底 (1400 - 400)');
   assert.equal(outer.scrollTop, 260, '外层滚动容器应恢复原锚点');
 
-  // 用户手动滚轮打断 -> 取消所有未触发定时器且不抢回滚动
   fakeNow += 50;
   outer.scrollTop = 90;
   outer.emit('wheel');
@@ -502,9 +467,6 @@ test('02 PR #83 滚动保护：内外多层容器、后台重绘锚定、滚底�
   assert.equal(outer.scrollTop, 90);
 });
 
-// =========================================================================
-// 4. 02 宿主快照边界降级、429 退避、单账号刷新去重/无变化/hostOnlyBoundary
-// =========================================================================
 test('02 服务边界：自动来源 force 降级本地读数、429 退避保留旧读数且不发请求、单账号刷新合并在途与无变化反馈', async () => {
   collector.resetQuotaHostCacheForTest();
   let forceCalls = 0;
@@ -541,7 +503,6 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
     }
   };
 
-  // 自动来源(如 auto_poll / turn_end / window_focus / menu_open) 即使传 force: true 也必须降级为本地快照读取
   const autoRes = await collector.fetchQuotaSnapshotFromHost({
     force: true,
     source: 'turn_end',
@@ -554,7 +515,6 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
   assert.equal(forceCalls, 0);
   assert.equal(localCalls, 1);
 
-  // 429 限流 -> 触发退避、保留旧快照与原 lastSuccessAtMs，退避期内二次请求零 RPC
   let rpc429Count = 0;
   const api429 = {
     call: async () => {
@@ -593,7 +553,6 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
   assert.equal(blockedRes.dataFreshness, 'backoff_cached');
   assert.equal(rpc429Count, countBeforeBackoff, '退避窗口内零额外 RPC');
 
-  // 单账号刷新：hostOnlyBoundary 下活跃账号走宿主快照、合并并发点击、无变化返回 unchanged、非活跃账号拒绝私有 CloudCode 探针
   const tmpDir = makeTempDir('ag-acct-');
   try {
     let hostFetchHits = 0;
@@ -612,7 +571,6 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
     st.activeAccountEmail = 'active@example.com';
     mgr.saveStore(st);
 
-    // 并发两次点击合并为 1 次宿主快照读取
     const [r1, r2] = await Promise.all([
       mgr.refreshAccountQuota('active@example.com', { nowMs: 20000 }),
       mgr.refreshAccountQuota('active@example.com', { nowMs: 20001 })
@@ -622,14 +580,12 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
     assert.equal(r1.status, 'updated');
     assert.equal(r2.ok, true);
 
-    // 再次刷新数值未变 -> status='unchanged', unchanged=true
     const r3 = await mgr.refreshAccountQuota('active@example.com', { nowMs: 30000 });
     assert.equal(r3.ok, true);
     assert.equal(r3.status, 'unchanged');
     assert.equal(r3.unchanged, true);
     assert.equal(mgr.getAccountRefreshStatus('active@example.com').state, 'unchanged');
 
-    // 回归 #1：撤销 cloudcode_direct_disabled 拦截，非活跃账号单行刷新不再返回 unsupported，无 OAuth 凭据时返回明确错误并保留旧采样时间
     const rOther = await mgr.refreshAccountQuota('other@example.com', { nowMs: 31000 });
     assert.equal(rOther.ok, false);
     assert.notEqual(rOther.reason, 'cloudcode_direct_disabled');
@@ -639,9 +595,6 @@ test('02 服务边界：自动来源 force 降级本地读数、429 退避保留
   }
 });
 
-// =========================================================================
-// 5. 07 账本(#60/#77)、压缩终态与去重(#34)、子智能体独立容量、Neon Medium、图三对账、Orchestrator
-// =========================================================================
 test('07 子智能体独立模型容量分母：不再借用主窗口 sessionBudgetHint，未知容量保留已用且占比为 null', () => {
   const calls = [
     {
@@ -708,10 +661,10 @@ test('07 子智能体独立模型容量分母：不再借用主窗口 sessionBud
     calls,
     {
       cascadeId: 'cid-main',
-      budgetTokens: 512000, // 主窗口 512K
+      budgetTokens: 512000,
       cascadeModelConfigs: [
         { modelId: 'gemini-4-neon-high', maxTokens: 512000 },
-        { modelId: 'claude-sonnet-5-5-medium', maxTokens: 200000 } // 子智能体自身 200K 容量
+        { modelId: 'claude-sonnet-5-5-medium', maxTokens: 200000 }
       ]
     }
   );
@@ -734,7 +687,6 @@ test('07 子智能体独立模型容量分母：不再借用主窗口 sessionBud
 });
 
 test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M533 归属、图三对账与 Orchestrator 真实性', () => {
-  // 1. 压缩终态保护：completed 绝不被迟到 cancelled / failed / working 覆写
   const settled = core.reconcileCompactionTerminalState(
     { taskKey: 'cp-1', phase: 'compacting', beforeTokens: 216800, startedAtMs: 1000 },
     { taskKey: 'cp-1', phase: 'completed', afterTokens: 61500, checkpointIndexBefore: 458, checkpointIndexAfter: 597 },
@@ -748,7 +700,6 @@ test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M53
   assert.equal(lateCancel.ignored, true);
   assert.equal(lateCancel.record.phase, 'completed');
 
-  // 2. #34 已完成压缩去重计数
   const cpSum = core.summarizeSessionCompactions({
     records: [
       { taskKey: 't1', phase: 'completed', checkpointIndexAfter: 597 },
@@ -768,7 +719,6 @@ test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M53
   assert.equal(cpSum.failedCount, 1);
   assert.equal(cpSum.coverage, 'partial');
 
-  // 3. Neon Medium M533 归属 + 末尾无标签子调用不挤掉主模型
   const neonAttr = core.resolveTurnFooterModelAttribution([
     { model: 'MODEL_PLACEHOLDER_M533', inputTokens: 1000000, cacheReadTokens: 1900000, outputTokens: 16600, totalTokens: 2916600 },
     { model: '', outputTokens: 10, totalTokens: 100 }
@@ -777,7 +727,6 @@ test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M53
   assert.match(neonAttr.unknownReason, /1 条辅助子调用缺模型字段/);
   assert.equal(/[()（）]/.test(neonAttr.unknownReason), false);
 
-  // 4. 图三本机用量对账：均值费用仅用已定价数作分母、模型成功率仅用确定结局作分母
   const rec = core.buildUsageOverviewReconciliation([
     { callId: 'u1', date: '2026-11-26', source: 'desktop', accountScopeKey: 'acct_a', modelLabel: 'Gemini 4 Neon', inputTokens: 100, cacheReadTokens: 900, outputTokens: 200, isPriced: true, costUSD: 0.2, status: 'final', outcomeStatus: 'success' },
     { callId: 'u2', date: '2026-11-26', source: 'desktop', accountScopeKey: 'acct_a', modelLabel: 'Gemini 4 Neon', inputTokens: 100, cacheReadTokens: 0, outputTokens: 50, isPriced: false, status: 'final', outcomeStatus: 'failed', error: 'err' },
@@ -793,7 +742,6 @@ test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M53
   assert.equal(rec.modelTimeline['Gemini 4 Neon'].decidedCount, 2);
   assert.equal(rec.modelTimeline['Gemini 4 Neon'].successRatePct, 50);
 
-  // 5. Orchestrator 真实性：仅有配置无运行时角色事件 -> configured_only，严禁凭 Hydrogen/顺序编造交接
   const cfgOnly = core.extractOrchestratorTelemetry({
     cascadeModelConfigs: [{ modelId: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)' }],
     sessionCalls: [{ callId: 'c1', model: 'gemini-4-hydrogen-high', totalTokens: 5000 }]
@@ -802,7 +750,6 @@ test('07 压缩终态单调保护、已完成去重计数(#34)、Neon Medium M53
   assert.equal(cfgOnly.runtimeRecorded, false);
   assert.equal(cfgOnly.handoffs.length, 0);
 
-  // 有可核验运行时角色与交接 -> recorded，含重叠检测与去重
   const realOrch = core.extractOrchestratorTelemetry({
     cascadeModelConfigs: [{ modelId: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', plannerModel: 'Neon', executorModel: 'Flash' }],
     sessionCalls: [
@@ -839,7 +786,6 @@ test('07 账本 #60 备份幂等与 #77 当日删历史后继续累计', async (
     const today = collector.formatLocalDateKey(new Date());
     const isoNow = `${today}T02:00:00.000Z`;
 
-    // #77: 先写会话 A 的 transcript，跑一次采集入账并归档
     fs.writeFileSync(path.join(brainA, 'transcript.jsonl'), JSON.stringify({
       created_at: isoNow,
       chatModel: {
@@ -850,7 +796,6 @@ test('07 账本 #60 备份幂等与 #77 当日删历史后继续累计', async (
     const run1 = await collector.collectTokenHistoryAsync({ agDir: tmpDir, agCliDir: path.join(tmpDir, 'cli'), force: true });
     assert.equal(run1.dailyMap[today].total, 3500);
 
-    // 当日删除会话 A 的 transcript，再新增会话 B -> 总量必须继续累计为 3500 + 2500 = 6000，绝不吞掉新增
     fs.rmSync(brainA, { recursive: true, force: true });
     fs.writeFileSync(path.join(brainB, 'transcript.jsonl'), JSON.stringify({
       created_at: `${today}T03:00:00.000Z`,
@@ -862,7 +807,6 @@ test('07 账本 #60 备份幂等与 #77 当日删历史后继续累计', async (
     const run2 = await collector.collectTokenHistoryAsync({ agDir: tmpDir, agCliDir: path.join(tmpDir, 'cli'), force: true });
     assert.equal(run2.dailyMap[today].total, 6000, '当日删除旧会话历史后新增用量必须继续累计');
 
-    // #60: 连续两次执行账本修复迁移 -> 第二次 changed=false 且不新增多余 .bak 备份
     const rep1 = collector.repairAndMigrateAccountLedger({ ledgerPath, agDir: tmpDir, accountSessions: [] });
     assert.equal(rep1.ok, true);
     const baksAfter1 = collector.listLedgerRepairBackups(ledgerPath);
@@ -876,9 +820,6 @@ test('07 账本 #60 备份幂等与 #77 当日删历史后继续累计', async (
   }
 });
 
-// =========================================================================
-// PR #132 / #130 / #134 回归：CLI 报告总量对齐、速度口径设置持久化、SSH 远端回退与跨端口 Token 隔离
-// =========================================================================
 test('PR #132: CLI 会话详情对齐 agy 报告总量 (18,250 报告 / 13,299 缓存 / 31,549 处理量)', () => {
   const cid = 'cli-pr132-0000-0000-0000-000000000001';
   const calls = [
@@ -935,7 +876,6 @@ test('PR #130: speedDisplayMode 持久化兼容 stream / streaming / e2e', () =>
     assert.equal(r3.ok, true);
     assert.equal(collector.getPluginSettings(tmpDir).speedDisplayMode, 'streaming');
 
-    // 非法值被忽略，不破坏既有有效设置
     collector.savePluginSettings({ uiPreferences: { speedDisplayMode: 'invalid_mode' } }, tmpDir);
     assert.equal(collector.getPluginSettings(tmpDir).speedDisplayMode, 'streaming');
   } finally {
@@ -989,7 +929,6 @@ test('PR #134: SSH 远端窗口额度回退至本机宿主 LS 且不应跨端口
 test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #141 代理配置保护 + 回归 #6 freeRect/48px 落盘', async () => {
   const tmpRoot = makeTempDir('ag-pr-data-closeout-');
   try {
-    // 1. PR #134 Tier 2: 主连接失败时优先走同源 rendererRpcFetcher，命中即不回退 Tier 3
     let tier3Called = false;
     const tier2Res = await collector.fetchQuotaSnapshotFromHost({
       origin: 'https://127.0.0.1:49911',
@@ -1019,7 +958,6 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     assert.equal(tier2Res.ok, true);
     assert.equal(tier3Called, false, 'Tier 2 同源渲染层成功时不应回退 Tier 3');
 
-    // 2. PR #132: collectSessionTimelineAsync 真实 CLI transcript 样本 (18,250 报告 / 13,299 缓存 / 31,549 处理量)
     const agDir = path.join(tmpRoot, 'desktop');
     const agCliDir = path.join(tmpRoot, 'cli');
     const stateDir = path.join(tmpRoot, 'state');
@@ -1034,7 +972,6 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     assert.deepEqual(cliTimeline.cliReportedUsage, { inputTokens: 17820, outputTokens: 430, cacheReadTokens: 13299, totalTokens: 18250 });
     assert.equal(cliTimeline.sessionTokenTotals.totalTokens, 31549);
 
-    // 3. ELV-101: 归属纠偏备份上限 (MAX_LEDGER_REPAIR_BACKUPS = 3) 与旧堆积备份升级清理 (keep=1)
     const bakDir = path.join(tmpRoot, 'elv101');
     fs.mkdirSync(bakDir, { recursive: true });
     const lPath = path.join(bakDir, 'pricing_ledger_v1.json');
@@ -1049,7 +986,6 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     assert.equal(upClean.keptCount, 1, '升级清理后仅保留最新 1 份历史备份');
     assert.equal(collector.listLedgerRepairBackups(lPath).length, 1);
 
-    // 4. Issue #141: modules.json 代理配置启用/持久化/冷重启读回 + meter-enhance 损坏配置 fail-closed 不覆盖代理配置
     const modStateDir = path.join(tmpRoot, 'proxy-state');
     fs.mkdirSync(modStateDir, { recursive: true });
     const { loadModulesConfig, saveModulesConfig } = require('../lib/modules-config');
@@ -1061,7 +997,6 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     const readBack = detectProxyConfig({ candidates: [path.join(modStateDir, 'modules.json')] });
     assert.equal(readBack.enabled, true);
     assert.equal(readBack.httpProxy, 'http://127.0.0.1:7897');
-    // 损坏 modules.json 时 meter-enhance 不得用默认值覆写原文件
     const modPath = path.join(modStateDir, 'modules.json');
     const corruptRaw = '{ broken json proxy config';
     fs.writeFileSync(modPath, corruptRaw, 'utf8');
@@ -1072,14 +1007,13 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     }
     assert.equal(fs.readFileSync(modPath, 'utf8'), corruptRaw, '配置文件损坏时必须 fail-closed 保留原文件，绝不覆盖');
 
-    // 5. 回归 #6: sanitizeSessionCockpitLayout 放宽最小高度至 48px、透传 freeRect，且仅显式清空才置 emptyGroup
     const settingsDir = path.join(tmpRoot, 'cockpit-settings');
     fs.mkdirSync(settingsDir, { recursive: true });
     const saveCockpit = collector.savePluginSettings({
       sessionCockpitLayout: {
         presetId: 'cockpit',
         layoutMode: 'freestyle',
-        modules: [], // 仅空数组无 emptyGroup/userClearedAll 时不应误判为空态
+        modules: [],
         widgets: [
           { id: 'overview-kpi', span: 4, visible: true, customHeightPx: 48, freeRect: { x: 0, y: 0, w: 96, h: 48, xRatio: 0, wRatio: 0.2, baseW: 480 } }
         ]
@@ -1093,7 +1027,6 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + 多实例备份上限 + Issue #
     assert.equal(ovCard.customHeightPx, 48, '48px 极紧凑高度必须完整持久化读回');
     assert.deepEqual(ovCard.freeRect, { x: 0, y: 0, w: 96, h: 48, xRatio: 0, wRatio: 0.2, baseW: 480 });
 
-    // 6. PR #138 (#117): barFontScale & footerContrast 持久化与旧键兼容映射
     collector.savePluginSettings({ barFontScale: 'large', footerContrast: 'high' }, settingsDir);
     const s117 = collector.getPluginSettings(settingsDir);
     assert.equal(s117.barFontScale, 'large');
@@ -1164,7 +1097,6 @@ test('Issue #151: spaced/tiered model names normalize to shared_gemini_main and 
   assert.equal(settled.windows.weekly.status, 'observed');
   assert.equal(settled.windows.weekly.deltaPp, 2);
 
-  // Merged-pool fallback when caller passes dedicated shared_gemini_carbon poolKey but host exposes shared_gemini_main
   const normStart = tq.normalizeHostQuotaSnapshot({
     fetchedAtMs: t0,
     syncState: 'fresh',
@@ -1189,7 +1121,6 @@ test('Issue #151: spaced/tiered model names normalize to shared_gemini_main and 
   assert.equal(mergedObs.windows['5h'].deltaPp, 4);
   assert.equal(mergedObs.windows.weekly.status, 'observed');
 
-  // finishTask settles immediately when latestSnapByAccount already holds a fresh post-end snapshot
   const trackerRace = tq.createTaskQuotaTracker({ syncWindowMs: 90000 });
   const tStart = 1770001000000;
   trackerRace.recordSnapshot({
@@ -1206,7 +1137,6 @@ test('Issue #151: spaced/tiered model names normalize to shared_gemini_main and 
     modelId: 'Gemini 4 Hydrogen (XHigh)',
     nowMs: tStart + 100
   });
-  // Snapshot lands slightly after real completion (tStart+1000) before delayed finishTask runs with nowMs=tStart+1000
   trackerRace.recordSnapshot({
     fetchedAtMs: tStart + 1200,
     syncState: 'fresh',
@@ -1233,12 +1163,11 @@ test('个人用量分账号：采集端按账本归属产出 dailyByAccount / da
         chatModel: { model: 'gemini-4-neon-high', usage: { ...usage, responseId: resp } }
       }) + '\n');
     };
-    writeSess('sess-a', '01', 'resp-acct-a', { inputTokens: 1000, cacheReadTokens: 2000, outputTokens: 500 }); // 3500
-    writeSess('sess-b', '02', 'resp-acct-b', { inputTokens: 1500, cacheReadTokens: 500, outputTokens: 500 });  // 2500
-    writeSess('sess-u', '03', 'resp-acct-u', { inputTokens: 400, cacheReadTokens: 100, outputTokens: 100 });   // 600
+    writeSess('sess-a', '01', 'resp-acct-a', { inputTokens: 1000, cacheReadTokens: 2000, outputTokens: 500 });
+    writeSess('sess-b', '02', 'resp-acct-b', { inputTokens: 1500, cacheReadTokens: 500, outputTokens: 500 });
+    writeSess('sess-u', '03', 'resp-acct-u', { inputTokens: 400, cacheReadTokens: 100, outputTokens: 100 });
     await collector.collectTokenHistoryAsync({ agDir: tmpDir, agCliDir: path.join(tmpDir, 'cli'), force: true });
 
-    // 给账本中的两条调用显式绑定账号，第三条保持无法归属
     const ledgerPath = path.join(tmpDir, 'pricing_ledger_v1.json');
     const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
     const A = 'acct_aaaaaaaaaaaaaaaa';
@@ -1273,7 +1202,6 @@ test('个人用量分账号：采集端按账本归属产出 dailyByAccount / da
 });
 
 test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测账单并锁定真实值', () => {
-  // 1. 压缩刚完成时尚无有效压缩后用量 -> afterTokens/releasedTokens 保持 null（不误算 100% 或 0 释放）
   const pending = core.reconcileCompactionTerminalState(
     { taskKey: 'cp-258', phase: 'compacting', beforeTokens: 463885, startedAtMs: 1000 },
     { taskKey: 'cp-258', phase: 'completed', afterTokens: null, afterTokensSource: null, checkpointIndexBefore: 10614, checkpointIndexAfter: 10844 },
@@ -1285,7 +1213,6 @@ test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测
   assert.equal(pending.record.afterTokens, null);
   assert.equal(pending.record.releasedTokens, null);
 
-  // 2. 首轮真实账单到达 -> allowMetricsEnrich=true 回填实测值且保持 completedAtMs 冻结不变
   const enriched = core.reconcileCompactionTerminalState(
     pending.record,
     { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 101311, afterTokensSource: 'actual' },
@@ -1298,7 +1225,6 @@ test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测
   assert.equal(enriched.record.releasedTokens, 362574);
   assert.equal(enriched.record.releasedPct, 78.2);
 
-  // 3. 锁定 actual 后，后续估算值或重复相同回填均被忽略
   const downgrade = core.reconcileCompactionTerminalState(
     enriched.record,
     { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 495833, afterTokensSource: 'host_estimate' },

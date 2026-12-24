@@ -264,7 +264,11 @@ const TEST_FILES = [
   'tests/meter-issue523-config-backup-sync.test.js',
   'tests/meter-issue523-config-sync-ui.test.js',
   'tests/meter-issue242-remote-mcp-account-switch.test.js',
-  'tests/meter-ui-element-visibility-toggles.test.js'
+  'tests/meter-ui-element-visibility-toggles.test.js',
+  'tests/rsi-w2-backend-atomic-and-env-hygiene.test.js',
+  'tests/rsi-w2-renderer-race-pointer-modal-a11y.test.js',
+  'tests/rsi-w2-translator-lang-and-split-nav-ro.test.js',
+  'tests/rsi-w2-community-and-storage-ux-polish.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

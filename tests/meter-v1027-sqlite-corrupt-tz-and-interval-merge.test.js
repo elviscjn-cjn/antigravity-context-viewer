@@ -23,7 +23,6 @@ test('Round 10-1: 损坏 SQLite 热库/冷归档下 lookup 与 cascadeId 查询�
     const coldPath = storage.getPricingLedgerColdArchivePath(ledgerPath);
     const scopeKey = buildAccountScopeKey('fallback-user@example.com');
 
-    // 写入合法 JSON 账本，同时制造损坏的热库和冷归档 SQLite 文件
     storage.safeWriteJsonSync(ledgerPath, {
       version: '1.0.0',
       updatedAt: '2026-12-14T08:00:00.000Z',
@@ -50,18 +49,15 @@ test('Round 10-1: 损坏 SQLite 热库/冷归档下 lookup 与 cascadeId 查询�
     fs.writeFileSync(sqlitePath, 'NOT_A_VALID_SQLITE_DATABASE_HEADER_CORRUPT_BYTES', 'utf8');
     fs.writeFileSync(coldPath, 'CORRUPTED_COLD_ARCHIVE_FILE_BYTES', 'utf8');
 
-    // 1. 底层只读查询绝不抛出 ERR_SQLITE_ERROR，统一安全返回 null
     assert.equal(storage.lookupSqliteLedgerCallsSync(ledgerPath, { keys: ['resp_existing_1'] }), null);
     assert.equal(storage.querySqliteLedgerByCascadeIdsSync(ledgerPath, ['cas-fallback-001']), null);
     assert.equal(storage.querySqliteColdArchiveByCascadeIdsSync(ledgerPath, ['cas-fallback-001']), null);
 
-    // 2. 上层按 cascadeId 查询无感回退 JSON 账本并读出完整记录
     const queried = collector.loadLedgerCallsForCascadeSync(ledgerPath, ['cas-fallback-001']);
     assert.equal(queried.length, 1);
     assert.equal(queried[0].callId, 'resp_existing_1');
     assert.equal(queried[0].cacheCreationInputTokens, 3000);
 
-    // 3. 上层 recordModelCalls 遇到损坏热库安全回退 JSON 路径而不抛异常
     const recRes = collector.recordModelCalls([
       {
         callId: 'resp_new_after_corrupt',
@@ -90,10 +86,8 @@ test('Round 10-1: 损坏 SQLite 热库/冷归档下 lookup 与 cascadeId 查询�
 test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、calculateIntervalCost 与 archiveOldSqliteLedgerCallsSync）', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1027-tz-cutoff-'));
   try {
-    // 2026-12-14T16:30:00Z -> UTC 仍为 2026-12-14，北京 UTC+8 (+480) 已进入 2026-12-15 00:30，纽约 UTC-5 (-300) 为 2026-12-14 11:30
     const utcMidnightCrossMs = Date.UTC(2026, 11, 14, 16, 30, 0);
 
-    // 1. 订阅有效期判断：validEndDate = 2026-12-14 在 UTC+8 凌晨已过期，在 UTC+0 未过期
     const planUtc8 = core.resolveEffectivePlanStatus(
       { status: 'identified', tierKey: 'pro', tierName: 'Google AI Pro', email: 'tz@example.com' },
       { email: 'tz@example.com', validEndDate: '2026-12-14' },
@@ -107,7 +101,6 @@ test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、cal
     assert.equal(planUtc8.isExpired, true);
     assert.equal(planUtc0.isExpired, false);
 
-    // 2. 区间成本统计：UTC+8 凌晨 00:30 统计 12-14 与 12-15 两天时，12-15 不应被误判为未来日期
     const dailyMap = {
       '2026-12-14': { input: 100000, cache: 0, output: 10000, total: 110000, costUSD: 1.5 },
       '2026-12-15': { input: 200000, cache: 0, output: 20000, total: 220000, costUSD: 2.5 }
@@ -124,8 +117,6 @@ test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、cal
     assert.equal(intervalUtc8.totalCostUSD, 4);
     assert.equal(intervalUtc0.pastDays, 1);
 
-    // 3. SQLite 冷归档 cutoffDate 按 tzOffsetMinutes 确定性计算（10 天前：UTC+8 为 12-05，UTC-5 为 12-04）
-    // 同时验证旧库 timestamp IS NULL 的仅日期遗留行也能按本地 cutoffDate 准确归档
     const ledgerPath = path.join(tmpDir, 'pricing_ledger_v1.json');
     const writeRes = storage.writeSqliteLedgerAllSync(ledgerPath, {
       version: '1.0.0',
@@ -146,7 +137,6 @@ test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、cal
       }
     });
     assert.equal(writeRes.ok, true);
-    // 模拟旧版数据库里 timestamp 为 NULL 或 0 的遗留行
     const rawDb = new DatabaseSync(storage.getPricingLedgerSqlitePath(ledgerPath));
     try {
       rawDb.exec("UPDATE calls SET timestamp = NULL WHERE call_key = 'legacy_date_only_dec04'");
@@ -155,7 +145,6 @@ test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、cal
       rawDb.close();
     }
 
-    // UTC-5 下 cutoffDate 为 2026-12-04，date < '2026-12-04' 为 0 条
     const archUtcMinus5 = storage.archiveOldSqliteLedgerCallsSync(ledgerPath, {
       retentionDays: 10,
       nowMs: utcMidnightCrossMs,
@@ -165,7 +154,6 @@ test('Round 10-2: 跨时区本地日切修复（resolveEffectivePlanStatus、cal
     assert.equal(archUtcMinus5.cutoffDate, '2026-12-04');
     assert.equal(archUtcMinus5.archivedCount, 0);
 
-    // UTC+8 下 cutoffDate 为 2026-12-05，date < '2026-12-05' 准确迁出 legacy_date_only_dec04
     const archUtcPlus8 = storage.archiveOldSqliteLedgerCallsSync(ledgerPath, {
       retentionDays: 10,
       nowMs: utcMidnightCrossMs,
@@ -186,7 +174,6 @@ test('Round 10-3: computeBucketTokenEstimate 写缓存分项守恒、Orchestrato
   const resetIso = new Date(nowMs + 4 * 3600_000).toISOString();
   const scopeKey = buildAccountScopeKey('carbon-pool@example.com');
 
-  // 1. 仅 clientModelConfigs 合成的 Gemini 4 Carbon 应识别为 weekly/7d 且 isIncompleteSource=false
   const snapCarbonOnly = core.buildModelQuotaSnapshot({
     nowMs,
     userStatusRes: {
@@ -210,7 +197,6 @@ test('Round 10-3: computeBucketTokenEstimate 写缓存分项守恒、Orchestrato
   assert.equal(carbonPool.primaryBucket?.windowShort, '7d');
   assert.equal(carbonPool.primaryBucket?.isIncompleteSource, false);
 
-  // 2. computeBucketTokenEstimate 完整透出 cycleCacheWriteTokens 且不让主池反吞独立 Carbon 池事件
   const mainPool = {
     poolKey: 'shared_gemini_main',
     models: [
@@ -252,7 +238,6 @@ test('Round 10-3: computeBucketTokenEstimate 写缓存分项守恒、Orchestrato
       cacheReadTokens: 60_000,
       outputTokens: 20_000
     },
-    // 独立 Gemini 4 Carbon 池调用：不应被 shared_gemini_main 中挂接的 orchestrator-carbon 误吞
     {
       accountScopeKey: scopeKey,
       poolKey: 'gemini-4-carbon',
@@ -299,7 +284,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
     const resetMain2 = new Date(baseMs + 10 * 3600_000).toISOString();
     const reset3p = new Date(baseMs + 7 * 86400_000).toISOString();
 
-    // 写入少量真实账本记录供 rebuild 重算校验
     storage.safeWriteJsonSync(ledgerPath, {
       version: '1.0.0',
       updatedAt: new Date(baseMs).toISOString(),
@@ -337,12 +321,10 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
 
     const mgr = createAccountsManager({ stateDir: tmpDir, collector });
     const storePath = path.join(tmpDir, 'accounts_v1.json');
-    // 构造多池按时间交错的连续碎片 + 重置跳变 + 同池跨账号插队
     storage.safeWriteJsonSync(storePath, {
       version: 1,
       accounts: {},
       quotaIntervals: [
-        // t0~t1: accA main (100% -> 95%)
         {
           id: 'iv1', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_gemini_main', windowKey: 'five_hour',
@@ -351,7 +333,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { five_hour: { startRemainingFraction: 1, endRemainingFraction: 0.95, resetTimeIso: resetMain1 } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t0~t1: accA 3p (100% -> 96%) — 与 main 交错排列！
         {
           id: 'iv2', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_3p_pool', windowKey: 'weekly',
@@ -360,7 +341,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { weekly: { startRemainingFraction: 1, endRemainingFraction: 0.96, resetTimeIso: reset3p } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t1~t2: accA main 续段 (95% -> 90%) — 应与 iv1 合并！
         {
           id: 'iv3', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_gemini_main', windowKey: 'five_hour',
@@ -369,7 +349,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { five_hour: { startRemainingFraction: 0.95, endRemainingFraction: 0.9, resetTimeIso: resetMain1 } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t1~t2: accA 3p 续段 (96% -> 91%) — 应与 iv2 合并！
         {
           id: 'iv4', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_3p_pool', windowKey: 'weekly',
@@ -378,7 +357,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { weekly: { startRemainingFraction: 0.96, endRemainingFraction: 0.91, resetTimeIso: reset3p } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t2~t3: accA main 主桶 resetTimeIso 漂移（新周期）— 严禁与前面合并！
         {
           id: 'iv5', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_gemini_main', windowKey: 'five_hour',
@@ -387,7 +365,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { five_hour: { startRemainingFraction: 0.9, endRemainingFraction: 0.86, resetTimeIso: resetMain2 } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t2~t3: accB 插入 shared_3p_pool — 应阻断 accA 后续同池向前回溯合并！
         {
           id: 'iv6', email: 'beta@example.com', accountScopeKey: accB,
           poolKey: 'shared_3p_pool', windowKey: 'weekly',
@@ -396,7 +373,6 @@ test('Round 10-4: rebuildQuotaIntervalsFromHistory 按池独立合并交错碎�
           bucketDeltas: { weekly: { startRemainingFraction: 1, endRemainingFraction: 0.98, resetTimeIso: reset3p } },
           isReliableContinuous: true, hasSamplingGap: false, splitReason: null
         },
-        // t3~t4: accA 再次切回 shared_3p_pool — 因为中间有 accB，严禁并回 iv2+iv4！
         {
           id: 'iv7', email: 'alpha@example.com', accountScopeKey: accA,
           poolKey: 'shared_3p_pool', windowKey: 'weekly',

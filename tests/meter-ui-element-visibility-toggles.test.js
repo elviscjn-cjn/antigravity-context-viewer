@@ -434,7 +434,6 @@ test('1. meter-collector 持久化：11 项开关默认全开、顶层与 uiPref
       assert.equal(initial[k], true, `默认状态下 ${k} 应为 true`);
     }
 
-    // 顶层 payload 关闭部分开关
     const save1 = collector.savePluginSettings({
       classicTopbarShowSpeed: false,
       classicTopbarShowCli: false,
@@ -460,7 +459,6 @@ test('1. meter-collector 持久化：11 项开关默认全开、顶层与 uiPref
     assert.equal(after1.sidebarStorageBadgeEnabled, false);
     assert.equal(after1.questionNavCapsuleEnabled, false);
 
-    // 嵌套 uiPreferences 更新并混合无关字段，已关闭开关不得被重置
     const save2 = collector.savePluginSettings({
       themeMode: 'dark',
       uiPreferences: {
@@ -546,7 +544,6 @@ test('3. 社区讨论入口开关：关闭仅卸载侧栏入口与侧栏观察�
   assert.equal(ctrl.syncMount('zh-CN'), true);
   assert.ok(doc.getElementById('ag-sidebar-community-btn'), '默认应挂载侧栏社区讨论按钮');
 
-  // 关闭入口：卸载按钮但保留实例，仍可通过命令面板打开全屏页
   assert.equal(ctrl.setSidebarEntryVisible(false), false);
   assert.equal(doc.getElementById('ag-sidebar-community-btn'), null, '关闭后应移除侧栏社区讨论按钮');
   assert.equal(ctrl.syncMount('zh-CN'), false, '关闭状态下调用 syncMount 不应重挂侧栏按钮');
@@ -555,7 +552,6 @@ test('3. 社区讨论入口开关：关闭仅卸载侧栏入口与侧栏观察�
   ctrl.openFullPage();
   assert.equal(ctrl.getState().fullPageOpen, true, '隐藏侧栏入口后仍可按需打开社区讨论独立页');
 
-  // 重新打开入口：同一实例恢复侧栏按钮
   assert.equal(ctrl.setSidebarEntryVisible(true), true);
   assert.ok(doc.getElementById('ag-sidebar-community-btn'), '重新开启后应恢复侧栏按钮');
   ctrl.destroy();
@@ -593,7 +589,6 @@ test('4. 批量管理入口开关：关闭退出多选并保留撤销条，重�
   await ctrl.executeQuickPinBatch();
   assert.ok(doc.querySelector('.ag-sbm-undo-banner'), '批量操作后应展示撤销横条');
 
-  // 关闭入口开关：退出多选、清容器属性、移除顶条与复选框、断开观察器，但保留撤销横条
   assert.equal(ctrl.setEntryVisible(false), false);
   assert.equal(ctrl.isSelectionMode(), false);
   assert.equal(sidebarList.getAttribute('data-ag-batch-mode'), null);
@@ -602,7 +597,6 @@ test('4. 批量管理入口开关：关闭退出多选并保留撤销条，重�
   assert.equal(getObserverStats().activeMutationObservers, 0, '关闭入口且退出多选后应断开空闲 MutationObserver');
   assert.ok(doc.querySelector('.ag-sbm-undo-banner'), '关闭批量入口后必须保留撤销横条');
 
-  // 重新开启入口开关并进入多选，原会话行整行点击必须仍有效（boundRows 已被清理）
   assert.equal(ctrl.setEntryVisible(true), true);
   assert.ok(doc.querySelector('[data-testid="ag-batch-header-bar"]'));
   ctrl.enterSelectionMode();
@@ -660,7 +654,6 @@ test('5. 会话存储双开关：双关跳过启动扫盘与监听、冷启动�
   assert.equal(doc.getElementById('ag-topbar-storage-wrap'), null);
   assert.equal(doc.querySelector('[data-ag-session-storage-badge="true"]'), null);
 
-  // 冷启动首次打开清理中心：异步拉取完成后应自动预勾选可回收会话
   const modal = ctrl.openCleanupCenter();
   assert.ok(modal, 'openCleanupCenter 应保持同步返回模态根节点');
   await new Promise((r) => setTimeout(r, 10));
@@ -671,24 +664,20 @@ test('5. 会话存储双开关：双关跳过启动扫盘与监听、冷启动�
   assert.equal(checkedInputs.length, 1, '冷启动首开应预勾选 1 条可回收会话');
   ctrl.closeCleanupCenter();
 
-  // 仅开顶栏存储徽章
   ctrl.setDisplayOptions({ showTopbarPill: true });
   assert.ok(doc.getElementById('ag-topbar-storage-wrap'), '开启顶栏开关应挂载顶栏存储胶囊');
   assert.equal(doc.querySelector('[data-ag-session-storage-badge="true"]'), null, '关闭侧栏开关不应挂载侧栏微标');
 
-  // 仅开侧栏会话体积
   ctrl.setDisplayOptions({ showTopbarPill: false, showSidebarBadges: true });
   assert.equal(doc.getElementById('ag-topbar-storage-wrap'), null, '关闭顶栏开关应移除顶栏存储胶囊');
   assert.equal(doc.getElementById('ag-topbar-storage-popover'), null, '关闭顶栏开关应移除顶栏明细浮卡');
   assert.ok(doc.querySelector('[data-ag-session-storage-badge="true"]'), '开启侧栏开关应挂载侧栏体积微标');
 
-  // 再次双关：断开观察器并清空全部 UI
   ctrl.setDisplayOptions({ showTopbarPill: false, showSidebarBadges: false });
   assert.equal(doc.querySelector('[data-ag-session-storage-badge="true"]'), null);
   assert.equal(getObserverStats().activeMutationObservers, 0, '双关后应断开 MutationObserver');
   ctrl.dispose();
 
-  // 默认双开冷启动且首个统计请求尚在途时，回填两个原值 true 不得重复触发第 2、3 次扫盘
   let inflightFetchCount = 0;
   let resolveInflight = null;
   const ctrlDefault = storageUiMod.createSessionStorageUiController({
@@ -744,21 +733,18 @@ test('6. 提问导航悬浮条开关：禁用后首帧隐藏悬浮条与消息�
   assert.equal(userMsg.getAttribute('data-ag-star-attached'), null);
   assert.equal(ctrl.enhanceMessageStars(), 0, '关闭开关时手动调用 enhanceMessageStars 不应注入星标');
 
-  // 命令面板与书签功能仍可用
   ctrl.openPalette();
   assert.equal(ctrl.getPaletteState().open, true, '隐藏悬浮条不影响打开命令面板');
   ctrl.closePalette();
   ctrl.toggleBookmarkAt({ cascadeId: 'sess-nav', stepIndex: 1, text: 'hello' });
   assert.equal(ctrl.getBookmarks().length, 1, '隐藏悬浮条不影响书签收藏');
 
-  // 动态重新开启悬浮条：同步恢复消息收藏星标
   const resOn = ctrl.setNavCapsuleVisible(true);
   assert.equal(resOn.visible, true);
   assert.equal(capsule.hidden, false);
   assert.ok(getObserverStats().activeResizeObservers >= 1, '重新开启后应恢复几何 ResizeObserver');
   assert.equal(doc.querySelectorAll('.ag-msg-star').length, 2, '重新开启后应为消息节点恢复楼层收藏星标');
 
-  // 再次关闭悬浮条：同步卸载消息收藏星标与附着标记
   const resOff = ctrl.setNavCapsuleVisible(false);
   assert.equal(resOff.visible, false);
   assert.equal(capsule.hidden, true);
@@ -767,7 +753,6 @@ test('6. 提问导航悬浮条开关：禁用后首帧隐藏悬浮条与消息�
   assert.equal(userMsg.getAttribute('data-ag-star-attached'), null, '再次关闭应清理星标附着标记');
   assert.equal(assistantMsg.getAttribute('data-ag-star-attached'), null);
 
-  // 再次开启可干净重挂，dispose 时也一并清理
   ctrl.setNavCapsuleVisible(true);
   assert.equal(doc.querySelectorAll('.ag-msg-star').length, 2, '清理标记后再次开启应可干净重挂星标');
   ctrl.dispose();

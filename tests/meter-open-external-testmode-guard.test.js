@@ -1,10 +1,5 @@
 'use strict';
 
-/**
- * 专项单测：验证 live-host.js 与 sidecars/panel/main.mjs 的 /open-external 及 /open-dashboard-browser
- * 测试态双重防外部唤起护栏，以及生产环境完整兼容性（全程 0 次真实外部进程唤起）。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -107,16 +102,13 @@ async function startHandlerServer(handlerOptions = {}) {
 test('isExternalOpenBlockedInTestMode: 测试态双重判定矩阵与零真实 spawn 绕过开关', () => {
   const fakeSpawn = () => ({ on() {}, unref() {} });
 
-  // 真实生产环境（无测试环境变量）返回 false，保留原有系统打开能力
   assert.equal(isExternalOpenBlockedInTestMode({ env: {} }), false);
   assert.equal(isExternalOpenBlockedInTestMode({ env: { AG_METER_TEST_MODE: '0' } }), false);
 
-  // 任一测试环境变量命中且未注入受控 fake spawn 时，一律返回 true
   assert.equal(isExternalOpenBlockedInTestMode({ env: { AG_METER_TEST_MODE: '1' } }), true);
   assert.equal(isExternalOpenBlockedInTestMode({ env: { AG_METER_TEST_MODE: ' 1 ' } }), true);
   assert.equal(isExternalOpenBlockedInTestMode({ env: { NODE_TEST_CONTEXT: 'child-v8' } }), true);
 
-  // 传入真实 child_process.spawn 或企图传绕过标记，仍必须返回 true
   assert.equal(isExternalOpenBlockedInTestMode({
     env: { AG_METER_TEST_MODE: '1' },
     spawn: childProcess.spawn
@@ -126,7 +118,6 @@ test('isExternalOpenBlockedInTestMode: 测试态双重判定矩阵与零真实 s
     _allowRealSpawnInTest: true
   }), true);
 
-  // 仅当显式注入受控 fake spawn 时，允许进入受控 mock 分支
   assert.equal(isExternalOpenBlockedInTestMode({
     env: { AG_METER_TEST_MODE: '1' },
     spawn: fakeSpawn
@@ -150,7 +141,6 @@ test('live-host.js: 测试态下 /open-external 与 /open-dashboard-browser 默�
 
     const srv = await startHandlerServer();
     try {
-      // 1. /open-external 在 AG_METER_TEST_MODE='1' + NODE_TEST_CONTEXT 下拦截
       const res1 = await srv.post('/open-external', { url: 'https://example.com' });
       assert.equal(res1.status, 200);
       assert.deepEqual(res1.json, {
@@ -160,7 +150,6 @@ test('live-host.js: 测试态下 /open-external 与 /open-dashboard-browser 默�
         error: 'Blocked external browser launch in test mode'
       });
 
-      // 2. 即使删掉 AG_METER_TEST_MODE，在 node --test (NODE_TEST_CONTEXT) 下依然硬拦截
       delete process.env.AG_METER_TEST_MODE;
       const res2 = await srv.post('/open-external', { url: 'https://example.com' });
       assert.equal(res2.status, 200);
@@ -168,7 +157,6 @@ test('live-host.js: 测试态下 /open-external 与 /open-dashboard-browser 默�
       assert.equal(res2.json.blockedInTestMode, true);
       assert.equal(res2.json.url, 'https://example.com/');
 
-      // 3. /open-dashboard-browser 传入 openExternal: true 时跳过外部唤起并回传 openedExternal: false
       const dashRes = await srv.post('/open-dashboard-browser', { openExternal: true });
       assert.equal(dashRes.status, 200);
       assert.equal(dashRes.json.ok, true);
@@ -197,7 +185,6 @@ test('sidecars/panel/main.mjs: /api/invoke 网关第一道防线在测试态直�
     let rtHttp = null;
     let rtSpy = null;
     try {
-      // 1. 真实独立 HTTP 端点 POST /api/invoke -> /open-external
       rtHttp = await mainMod.bootNativeSidecarRuntime({
         forceStandalone: true,
         standalonePort: 0,
@@ -219,7 +206,6 @@ test('sidecars/panel/main.mjs: /api/invoke 网关第一道防线在测试态直�
         error: 'Blocked external browser launch in test mode'
       });
 
-      // 字符串形式 payload.body 也同样被第一道防线拦截
       const resStr = await postJson({
         port: rtHttp.webPort,
         routePath: '/api/invoke',
@@ -231,7 +217,6 @@ test('sidecars/panel/main.mjs: /api/invoke 网关第一道防线在测试态直�
       assert.equal(resStr.json.blockedInTestMode, true);
       assert.equal(resStr.json.url, 'https://example.com/');
 
-      // 2. 验证确由 Sidecar 网关第一道防线直接拦截，根本未向下游 embeddedHost.invokeLocal 放行
       let invokeLocalCalls = 0;
       rtSpy = await mainMod.bootNativeSidecarRuntime({
         forceStandalone: true,
@@ -362,7 +347,6 @@ test('生产环境兼容性验证: 注入受控 fake _spawnExternal 并在无测
     const srv = await startHandlerServer({ _spawnExternal: fakeSpawn });
     let rt = null;
     try {
-      // 1. live-host.js /open-external 生产分支精确验证
       const lhRes = await srv.post('/open-external', { url: targetUrl });
       assert.equal(lhRes.status, 200);
       assert.deepEqual(lhRes.json, { ok: true, url: targetUrl });
@@ -387,14 +371,12 @@ test('生产环境兼容性验证: 注入受控 fake _spawnExternal 并在无测
         assert.equal(firstCall.opts?.detached, true);
       }
 
-      // 2. live-host.js /open-dashboard-browser 生产分支验证
       const dashRes = await srv.post('/open-dashboard-browser', { openExternal: true });
       assert.equal(dashRes.status, 200);
       assert.equal(dashRes.json.ok, true);
       assert.equal(dashRes.json.openedExternal, true);
       assert.equal(fakeCalls.length, 2, 'Dashboard 生产分支应正常调用受控 fake spawn');
 
-      // 3. sidecars/panel/main.mjs 生产分支正常转发至 embeddedHost.invokeLocal
       rt = await mainMod.bootNativeSidecarRuntime({
         forceStandalone: true,
         standalonePort: 0,

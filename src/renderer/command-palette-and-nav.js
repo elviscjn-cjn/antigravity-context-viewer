@@ -1,15 +1,4 @@
 'use strict';
-/**
- * Antigravity 超级生产力套件前端模块 (command-palette-and-nav.js)
- *
- * 模块组成：
- * A. Ctrl+K 全局命令面板与全文 + #tag 筛选检索中心；
- * B. 代码块操作栏增强（另存为文件 / 用默认编辑器打开，测试态先行拦截）；
- * C. 长会话右侧导航胶囊与消息书签（持久化书签存储、上一提问/下一提问与星标）；
- * D. 全局快捷键管理器（默认组合、输入框避让、冲突检测、按键录制与恢复默认）。
- *
- * 所有图标均为精细单色 SVG 线性图标，动效仅使用 transform 与 opacity。
- */
 (function (rootScope) {
   'use strict';
 
@@ -40,7 +29,6 @@
   ];
   const OVERLAY_PAGE_ID_SET = new Set(OVERLAY_PAGE_IDS);
 
-  /* global __AG_LOCALIZE_DICT__ */
   const CMD_PALETTE_I18N = {
     'zh-CN': {
       paletteTitle: '全局命令与检索',
@@ -493,10 +481,6 @@
     return Boolean(source.NODE_TEST_CONTEXT && String(source.NODE_TEST_CONTEXT).trim());
   }
 
-  // ---------------------------------------------------------------------------
-  // 快捷键规范化、冲突检测与管理器
-  // ---------------------------------------------------------------------------
-
   function normalizeShortcut(rawCombo) {
     const raw = String(rawCombo == null ? '' : rawCombo).trim();
     if (!raw) return '';
@@ -724,10 +708,6 @@
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 命令过滤
-  // ---------------------------------------------------------------------------
-
   function resolveLegacyCommandAlias(cmd) {
     if (!cmd || !cmd.legacySuffix) return '';
     return `${LEGACY_SESSION_CMD_PREFIX}${cmd.legacySuffix}`;
@@ -791,10 +771,6 @@
     scored.sort((a, b) => b.score - a.score);
     return scored.map((entry) => toCommandView(entry.cmd, lang));
   }
-
-  // ---------------------------------------------------------------------------
-  // 消息书签存储
-  // ---------------------------------------------------------------------------
 
   function makeBookmarkId(cascadeId, stepIndex, turnIndex) {
     if (stepIndex != null && Number.isFinite(Number(stepIndex))) {
@@ -963,10 +939,6 @@
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 代码块增强：扩展名推断、文本提取、语言识别与默认编辑器安全调用
-  // ---------------------------------------------------------------------------
-
   function inferCodeExtension(language) {
     const key = String(language == null ? '' : language).trim().toLowerCase().replace(/^language-/, '');
     if (!key) return 'txt';
@@ -991,10 +963,6 @@
     const stamp = options.timestamp != null ? options.timestamp : Date.now();
     return `${base}-${stamp}.${ext}`;
   }
-
-  // ---------------------------------------------------------------------------
-  // 会话代码块与 Markdown 表格提取
-  // ---------------------------------------------------------------------------
 
   function getArtifactMessageText(message) {
     if (typeof message === 'string') return message;
@@ -1303,10 +1271,6 @@
     return '';
   }
 
-  /**
-   * 渲染层调用默认编辑器打开代码块：测试态返回 { ok: true, blockedInTestMode: true }，
-   * 其余情况优先使用后端桥接回调或配置的 HTTP 后端地址。
-   */
   async function openCodeBlockInEditor(payload = {}, callOptions = {}) {
     const envSource = callOptions.env !== undefined
       ? callOptions.env
@@ -1431,7 +1395,6 @@
         ? nextSibling
         : null;
       if (collapseBar && typeof collapseBar.appendChild === 'function') {
-        // 与已有代码折叠条共存：动作按钮挂入折叠条，不再额外插入同级节点
         bar.className = 'ag-cb-bar is-inline';
         collapseBar.appendChild(bar);
         mountedBars.add(bar);
@@ -1567,15 +1530,32 @@
       setCopy(nextCopy, nextLang) {
         if (nextCopy && typeof nextCopy === 'object') copy = nextCopy;
         if (nextLang != null) lang = normalizeLang(nextLang);
+        for (const bar of Array.from(mountedBars)) {
+          if (!bar || bar.isConnected === false) {
+            if (bar && bar.isConnected === false) mountedBars.delete(bar);
+            continue;
+          }
+          if (typeof bar.querySelectorAll !== 'function') continue;
+          const btns = bar.querySelectorAll('[data-ag-cb-action]');
+          for (const btn of btns) {
+            const action = btn.getAttribute ? btn.getAttribute('data-ag-cb-action') : '';
+            const nextLabel = action === 'save'
+              ? copy.saveCode
+              : (action === 'open-editor' ? copy.openEditor : '');
+            if (!nextLabel) continue;
+            if (typeof btn.setAttribute === 'function') {
+              btn.setAttribute('title', nextLabel);
+              btn.setAttribute('aria-label', nextLabel);
+            }
+            const span = typeof btn.querySelector === 'function' ? btn.querySelector('span') : null;
+            if (span) span.textContent = nextLabel;
+          }
+        }
       },
       dispose
     };
     return api;
   }
-
-  // ---------------------------------------------------------------------------
-  // 样式
-  // ---------------------------------------------------------------------------
 
   function buildCommandPaletteAndNavCss() {
     return `
@@ -2277,10 +2257,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
 `;
   }
 
-  // ---------------------------------------------------------------------------
-  // 命令面板与导航主控制器
-  // ---------------------------------------------------------------------------
-
   function createCommandPaletteAndNavController(options = {}) {
     const doc = options.document || (rootScope && rootScope.document) || null;
     const safeInvoke = (fn, fallback) => {
@@ -2532,7 +2508,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     function setNavCapsuleCollapsed(collapsed, collapseOpts = {}) {
       const next = Boolean(collapsed);
       if (navCapsuleAutoCollapsed && !navCapsuleCollapsedPref && collapseOpts.persist !== true) {
-        // 窄屏自动避让态下，点击小把手可在不覆盖宽屏偏好的前提下临时展开或重新收起
         navCapsuleNarrowTempExpanded = !next;
       } else {
         navCapsuleCollapsedPref = next;
@@ -2615,7 +2590,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
     let questionCountDirty = false;
     let lastQuestionCountRefreshAt = 0;
 
-    // 增量 DOM 增强队列：避免在 MutationObserver 微任务中全文档扫描，每帧严控时间预算 <= 6ms
     const incQueue = {
       walkStack: [],
       walkVisited: new Set(),
@@ -2700,6 +2674,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         lang = nextLang;
         copy = getCopy(lang);
         codeEnhancer.setCopy(copy, lang);
+        if (dom.root) {
+          try { renderAll(); } catch { }
+        }
       }
     }
 
@@ -3216,8 +3193,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       return next;
     }
 
-    // ------------------------- 书签 -------------------------
-
     function resolveActiveSession() {
       const session = getCurrentSession();
       if (typeof session === 'string') {
@@ -3314,8 +3289,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       renderAll();
       return true;
     }
-
-    // ------------------------- 会话内提问导航 -------------------------
 
     function getUserTurns(messages) {
       const list = Array.isArray(messages) ? messages : [];
@@ -3450,8 +3423,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       return { ok: true, direction, target: payload };
     }
 
-    // ------------------------- 标签操作 -------------------------
-
     function addCurrentSessionTag(rawTag) {
       const session = resolveActiveSession();
       const cascadeId = String(session.cascadeId || '').trim();
@@ -3511,8 +3482,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       renderAll();
       return { ok: true, summary };
     }
-
-    // ------------------------- 代码块与表格提取抽屉 -------------------------
 
     function extractCurrentSessionArtifacts(messagesOverride) {
       const messages = messagesOverride !== undefined ? messagesOverride : (getCurrentSessionMessages() || []);
@@ -3611,8 +3580,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
       return { ...res, format: target.format, length: target.text.length };
     }
-
-    // ------------------------- 快捷键面板 -------------------------
 
     function getShortcutList() {
       const all = shortcutManager.getAll();
@@ -3746,7 +3713,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
       const action = shortcutManager.match(event);
       if (!action) return false;
-      // 普通单键打字不进入全局快捷键链路；可编辑区域仅响应带修饰键的快捷组合
       if (isEditableTarget(event.target) && !event.ctrlKey && !event.altKey && !event.metaKey) return false;
       if (action === 'palette.open') {
         safePrevent(event);
@@ -3780,8 +3746,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       }
       return false;
     }
-
-    // ------------------------- 代码块增强入口 -------------------------
 
     function enhanceCodeBlocks(scope) {
       return codeEnhancer.enhanceAll(scope);
@@ -3825,8 +3789,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         }
       );
     }
-
-    // ------------------------- 标记渲染 -------------------------
 
     function renderPaletteFiltersMarkup() {
       const tags = getTagPills();
@@ -4110,8 +4072,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       refreshStarStates();
     }
 
-    // ------------------------- DOM 挂载 -------------------------
-
     function isElementVisibleForOverlay(el, minW = 80, minH = 80) {
       if (!el || el.hidden === true) return false;
       if (el.isConnected === false) return false;
@@ -4205,15 +4165,11 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         dom.navHideBtn.setAttribute('title', copy.hideNav);
         dom.navHideBtn.setAttribute('aria-label', copy.hideNav);
       }
-      // 贴边收起态（未悬停展开）下紧贴对话区右边缘；鼠标靠近展开时平滑滑出留白
       const appliedRightPx = (effectiveCollapsed && !hoverExpanded) ? Math.max(0, baseRightPx - 12) : baseRightPx;
       if (cap.style) cap.style.right = `${appliedRightPx}px`;
       return { collapsed: effectiveCollapsed, hoverExpanded, appliedRightPx };
     }
 
-    /**
-     * 通过 html 根节点属性同步导航胶囊的遮挡隐藏状态，避免使用全局 :has(...) 选择器触发整页样式失效。
-     */
     function syncRootNavObscuredAttr(obscured) {
       const htmlEl = doc?.documentElement;
       if (!htmlEl) return;
@@ -4846,7 +4802,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
       let sawQuestionNode = false;
       const withinBudget = () => (perfNowFn() - startTs) < limit;
 
-      // 1) 在时间预算内迭代展开新增子树，绝不对整棵 document 执行 querySelectorAll
       while (incQueue.walkStack.length > 0) {
         const container = incQueue.walkStack.pop();
         if (!container || container.isConnected === false || isPluginOwnedOrIgnoredElement(container)) continue;
@@ -4880,7 +4835,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         if ((steps & 15) === 0 && !withinBudget()) break;
       }
 
-      // 2) 在剩余时间预算内消费待增强 <pre> 队列
       while (incQueue.preHead < incQueue.preList.length) {
         if (!withinBudget() && steps > 0) break;
         const pre = incQueue.preList[incQueue.preHead];
@@ -4896,7 +4850,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
         if ((steps & 3) === 0 && !withinBudget()) break;
       }
 
-      // 3) 在剩余时间预算内消费待挂载星标消息队列
       while (incQueue.starHead < incQueue.starList.length) {
         if (!withinBudget() && steps > 0) break;
         const msgNode = incQueue.starList[incQueue.starHead];
@@ -5093,7 +5046,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
           }
         }
         const MutationObs = (winObj && winObj.MutationObserver) || (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
-        // 仅在根节点（无 subtree）监听全屏/宿主设置页属性切换，零全树属性扫描开销
         if (MutationObs && (doc.documentElement || doc.body) && !dom.navAttrObserver) {
           dom.navAttrObserver = new MutationObs(() => scheduleNavGeo());
           try {
@@ -5201,7 +5153,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
           }
         }
 
-        // 首次启动时以增量队列方式执行首帧预算内增强，避免打开超长历史会话时同步卡死主线程
         if (doc.body) {
           enqueueSingleElement(doc.body);
           const initialSlice = drainIncrementalWorkSlice(frameBudgetMs);
@@ -5257,7 +5208,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
           dom.chatObserver.observe(doc.body, { childList: true, subtree: true });
         }
 
-        // 在 chatObserver 之后按需挂载胶囊几何与根节点属性观察器（关闭开关时零 ResizeObserver 开销）
         if (isNavCapsuleEnabledNow()) {
           ensureNavCapsuleWatchers();
         }

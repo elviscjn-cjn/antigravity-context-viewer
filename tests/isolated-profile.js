@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-// Call before loading any host modules. Some of them resolve the home directory at import time.
 function isolateTestProfile() {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-profile-'));
   const stateDir = path.join(homeDir, 'state');

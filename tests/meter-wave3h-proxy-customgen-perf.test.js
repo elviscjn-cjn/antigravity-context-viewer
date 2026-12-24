@@ -66,7 +66,6 @@ test('SSE events() uses StringDecoder to preserve 3-byte CJK, 4-byte Emoji and s
     assert.deepEqual(parsed[3], { done: true });
   }
 
-  // Non-SSE JSON response split mid-UTF8 across 2-byte chunks
   const jsonBuf = Buffer.from(JSON.stringify({
     choices: [{ message: { content: richText }, finish_reason: 'stop' }]
   }), 'utf8');
@@ -88,7 +87,7 @@ test('End-to-end proxy streaming across Chat/Responses/Claude preserves split UT
 
   for (const protocol of ['chat', 'responses', 'claude']) {
     const upstreamSrv = http.createServer(async (req, res) => {
-      for await (const _ of req) { /* drain */ }
+      for await (const _ of req) {  }
       if (req.url.startsWith('/v1internal:')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ models: {} }));
@@ -126,7 +125,6 @@ test('End-to-end proxy streaming across Chat/Responses/Claude preserves split UT
         ssePayload += `data: ${JSON.stringify({ type: 'message_stop', usage: { input_tokens: 30, output_tokens: 50 } })}\r\n\r\n`;
       }
 
-      // Intentionally slice raw UTF-8 bytes every 5 bytes so multi-byte CJK/Emoji and CRLF are cut mid-sequence
       const rawBytes = Buffer.from(ssePayload, 'utf8');
       for (const piece of splitBufferByStep(rawBytes, 5)) {
         res.write(piece);
@@ -196,9 +194,8 @@ test('End-to-end proxy streaming across Chat/Responses/Claude preserves split UT
     }
   }
 
-  // Non-streaming codex mode coalesces streamed thought & text deltas without O(N^2) concat
   const codexSrv = http.createServer(async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    for await (const _ of req) {  }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { thinking: '第一段思考，' } })}\n\n`);
     res.write(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { thinking: '第二段思考 🚀' } })}\n\n`);
@@ -284,7 +281,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
       return;
     }
     if (req.url === '/v1internal:fetchAvailableModels') {
-      // Simulate stalled upstream models endpoint to verify requestTimeoutMs 504 & socket cleanup
       return;
     }
     res.writeHead(404);
@@ -320,7 +316,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
 
   const st = await proxy.applyConfig({ enabled: true, overrides: {}, syncLs: false, skipProbe: true });
 
-  // 1. Direct upstream connection reuse via Keep-Alive pool
   directConnections = 0;
   for (let i = 0; i < 3; i++) {
     const pingRes = await fetch(`${st.localUrl}/v1internal:ping`, { method: 'POST', body: '{}' });
@@ -329,7 +324,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
   }
   assert.equal(directConnections, 1, 'sequential direct upstream requests should reuse 1 keep-alive TCP connection');
 
-  // 2. Client aborts custom external model SSE stream mid-flight -> upstream socket destroyed immediately
   await new Promise((resolve, reject) => {
     const clientReq = http.request(`${st.localUrl}/v1internal:streamGenerateContent?alt=sse`, {
       method: 'POST',
@@ -358,7 +352,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(proxy.getStatus().customModels[0].lastAttempt.state, 'cancelled');
 
-  // 3. Client aborts native passthrough SSE stream after sending POST body -> upstream socket destroyed immediately
   await new Promise((resolve, reject) => {
     const clientReq = http.request(`${st.localUrl}/v1internal:streamGenerateContent?alt=sse`, {
       method: 'POST',
@@ -386,7 +379,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
   assert.equal(nativeClosedFast, true, 'native CloudCode upstream stream must be destroyed immediately on client disconnect');
   assert.equal(activeUpstreamTimers.size, 0, 'all upstream streaming timers must be cleaned up');
 
-  // 4. Stalled fetchAvailableModels triggers 504 timeout cleanly without double-counting transient failures
   const timeoutResp = await fetch(`${st.localUrl}/v1internal:fetchAvailableModels`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -397,14 +389,12 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
   assert.equal(timeoutBody.errorCode, 'timeout');
   assert.equal(proxy.getStatus().enabled, true, 'single timeout must not double-count into auto-disable threshold (2)');
 
-  // 5. TLS handshake timeout over CONNECT tunnel releases both client/server tunnel sockets idempotently
   const acceptedTargetSockets = new Set();
   const stalledTlsTarget = net.createServer((sock) => {
     acceptedTargetSockets.add(sock);
     sock.resume();
     sock.once('close', () => acceptedTargetSockets.delete(sock));
     sock.once('end', () => sock.destroy());
-    // Accept TCP but never send TLS ServerHello
     sock.on('error', () => { });
   });
   await new Promise((r) => stalledTlsTarget.listen(0, '127.0.0.1', r));
@@ -451,7 +441,6 @@ test('Client mid-stream abort immediately destroys upstream streams & sockets wi
     await new Promise((r) => stalledTlsTarget.close(r));
   }
 
-  // 6. Unconsumed one-shot tunneled agent destroy() releases underlying socket
   let rawDestroyed = false;
   const mockRawSock = { destroyed: false, destroy() { this.destroyed = true; rawDestroyed = true; } };
   const unusedTunnelAgent = createTunneledRequestAgent(http, mockRawSock);
@@ -496,7 +485,6 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
     }]
   }, fileB);
 
-  // Count fs.readFileSync invocations on fileA & fileB
   const origReadFileSync = fs.readFileSync;
   const diskReads = { a: 0, b: 0 };
   fs.readFileSync = function (targetPath, ...rest) {
@@ -507,7 +495,6 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
   };
   t.after(() => { fs.readFileSync = origReadFileSync; });
 
-  // First read after saveConfig invalidation populates stat cache (1 disk read each)
   const a1 = readConfig(fileA);
   const b1 = readConfig(fileB);
   assert.equal(diskReads.a, 1);
@@ -515,7 +502,6 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
   assert.equal(a1.providers[0].apiKey, 'sk-alpha-1');
   assert.equal(b1.providers[0].apiKey, 'sk-beta-1');
 
-  // Mutate returned clone in-memory -> cached snapshot and other path must remain isolated
   a1.enabled = false;
   a1.providers[0].apiKey = 'polluted-in-memory';
   a1.providers[0].models[0].effort = 'none';
@@ -534,7 +520,6 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
   assert.equal(diskReads.a, 1, 'repeated readConfig(fileA) with unchanged (mtimeMs, size) must hit memory cache');
   assert.equal(diskReads.b, 1, 'repeated readConfig(fileB) with unchanged (mtimeMs, size) must hit memory cache');
 
-  // saveQuickEffort (via saveConfig -> writeConfig) immediately invalidates fileA without invalidating fileB
   saveQuickEffort(1610, 'low', fileA);
   const aAfterQuick = readConfig(fileA);
   const bStillCached = readConfig(fileB);
@@ -543,15 +528,13 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
   assert.equal(diskReads.b, 1, 'updating fileA must not invalidate isolated fileB cache');
   assert.equal(bStillCached.providers[0].id, 'beta');
 
-  // Direct writeConfig also invalidates immediately even when byte length is identical within same millisecond
   const directNext = readConfig(fileA);
-  directNext.providers[0].apiKey = 'sk-alpha-2'; // exact same byte length as 'sk-alpha-1'
+  directNext.providers[0].apiKey = 'sk-alpha-2';
   writeConfig(directNext, fileA);
   const aAfterWriteConfig = readConfig(fileA);
   assert.equal(aAfterWriteConfig.providers[0].apiKey, 'sk-alpha-2');
   assert.equal(diskReads.a, 3, 'writeConfig must immediately invalidate cache even for identical file byte size');
 
-  // Defensive hardening against prototype pollution & malformed fields
   const protoFile = path.join(dirA, 'proto.json');
   fs.writeFileSync(
     protoFile,
@@ -600,20 +583,17 @@ test('custom-models readConfig stat cache hits, clone safety, multi-path isolati
 });
 
 test('rewriteFetchAvailableModelsPayload & custom.rewrite hot-path short-circuits and SHA-1 cache preserve 1M context rules', () => {
-  // 1. Short-circuit when overrides are empty or payload lacks "models"
   const nonModelsText = '{"experimentFlags":[{"key":"other","val":1}]}';
   assert.deepEqual(rewriteFetchAvailableModelsPayload(nonModelsText, { '*': 'dynamic' }), {
     modified: false,
     text: nonModelsText
   });
-  // When overrides are empty, even non-JSON text returns untouched immediately without JSON.parse
   const unparsedSentinel = '{not-json-but-no-overrides';
   assert.deepEqual(rewriteFetchAvailableModelsPayload(unparsedSentinel, {}), {
     modified: false,
     text: unparsedSentinel
   });
 
-  // 2. Full 1M experiment contract (sharedModelExperiments + checkpoint-variant + ignoreExperimentNames + small model skip)
   const samplePayload = JSON.stringify({
     sharedModelExperiments: {
       exp_group_1: {
@@ -659,11 +639,9 @@ test('rewriteFetchAvailableModelsPayload & custom.rewrite hot-path short-circuit
     const parsesAfterCold = parseCount;
     assert.ok(parsesAfterCold >= 1, 'cold rewrite must parse JSON payload');
 
-    // Warm call with identical payload and equivalent overrides hits SHA-1 + length cache with 0 JSON.parse calls
     warmRes = rewriteFetchAvailableModelsPayload(samplePayload, { '*': 'auto' });
     assert.equal(parseCount, parsesAfterCold, 'warm cache hit with canonicalized identical rule must perform 0 JSON.parse');
 
-    // Different override rule ('50%') must miss cache and compute distinct limit
     pctRes = rewriteFetchAvailableModelsPayload(samplePayload, { '*': '50%' });
     assert.ok(parseCount > parsesAfterCold, 'distinct override rule must not collide with cached dynamic result');
   } finally {
@@ -691,7 +669,6 @@ test('rewriteFetchAvailableModelsPayload & custom.rewrite hot-path short-circuit
   );
   assert.equal(pctCk.max_token_limit, '436000');
 
-  // 3. custom.rewrite fast substring short-circuit when listExperiments payload lacks orchestrator-model-roles
   const cm = createModels({
     enabled: true,
     providers: [{

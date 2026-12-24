@@ -1,9 +1,3 @@
-// =========================================================================
-// 宿主传输层与能力抽象 (Host Transport & Capability Abstraction)
-// 允许同一套渲染层运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
-// 或标准 IDE/浏览器本地 HTTP+SSE 宿主，桌面端默认不修改宿主结构。
-// =========================================================================
-
 const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   embedMode: 'desktop-overlay',
   nativeTitlebar: true,
@@ -627,7 +621,6 @@ async function invokeHostTransport(routePath, body = {}, opts = {}) {
     }
     const hasSignalGuard = Boolean(callOpts.signal);
     const hasTimeoutGuard = Number.isFinite(Number(callOpts.timeoutMs)) && Number(callOpts.timeoutMs) > 0;
-    // 无取消/超时守卫的普通设置补丁：若显式开启 coalesceSettingsPatch 则启用零延迟单飞衔接，否则零额外对象开销直通
     if (!hasSignalGuard && !hasTimeoutGuard) {
       if (
         cleanRoute === '/save-settings'
@@ -686,7 +679,6 @@ async function invokeHostTransport(routePath, body = {}, opts = {}) {
         inFlightMap.delete(sigKey);
       }
     });
-    // 防止全部等待者提前取消后底层 Promise 拒绝产生未捕获异常
     workPromise.catch(() => { });
     entry.promise = workPromise;
     inFlightMap.set(sigKey, entry);

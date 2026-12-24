@@ -106,26 +106,22 @@ test('设置热更新行为: 默认开启 12 行，关闭立刻恢复原样，�
 
   const ctrl = createCodeBlockCollapseController({ document: doc, window: fakeWin, lang: 'zh-CN' });
   ctrl.start();
-  // 默认开启 12 行生效
   assert.equal(ctrl.getPrefs().enabled, true);
   assert.equal(ctrl.getPrefs().thresholdLines, 12);
   assert.equal(pre15.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
   assert.equal(pre25.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
 
-  // 调整阈值到 20 并持久化：15 行立即恢复原样，25 行保持折叠
   ctrl.setPrefs({ enabled: true, thresholdLines: 20 }, { persist: true });
   assert.equal(readStoredPrefs(fakeWin).thresholdLines, 20);
   assert.equal(pre15.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
   assert.equal(pre15.nextElementSibling, pre25);
   assert.equal(pre25.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
 
-  // 关闭开关并持久化：25 行也立即恢复原样，移除底部操作栏
   ctrl.setPrefs({ enabled: false, thresholdLines: 20 }, { persist: true });
   assert.equal(readStoredPrefs(fakeWin).enabled, false);
   assert.equal(pre25.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
   assert.equal(pre25.nextElementSibling, null);
 
-  // 重新开启且改回 12 行：两者均立即恢复折叠
   ctrl.setPrefs({ enabled: true, thresholdLines: 12 }, { persist: true });
   assert.equal(pre15.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
   assert.equal(pre25.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');

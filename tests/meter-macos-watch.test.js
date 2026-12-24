@@ -16,10 +16,6 @@ const {
 } = require('../lib/local-api');
 const cli = require('../cli');
 
-/**
- * 构建一个符合 RFC 6455 的轻量本地 CDP Mock Server。
- * 在 Upgrade 握手阶段严格断言不含 `Origin` 头（兼容 Chromium/Electron 默认安全策略）。
- */
 function createMockCdpServer(handler) {
   let pageState = handler?.initialState || {
     hasMeter: false,
@@ -185,18 +181,15 @@ test('RFC6455 CDP WebSocket 不发送 Origin 头并支持 AG_CDP_PORT 与候选�
     { type: 'page', id: 'page-2', url: `http://127.0.0.1:${port + 1}/c/22222222-2222-4222-8222-222222222222`, webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/page-2` }
   ];
 
-  // 1. 直接连接 WebSocket 并断言服务端未收到任何 Origin 头
   const ws = await connectCdpWebSocket(`ws://127.0.0.1:${port}/devtools/page/page-main`, { timeoutMs: 2500 });
   ws.close();
   assert.equal(mock.state.hadOriginHeader, false, 'CDP WebSocket 握手不得携带 Origin 请求头');
 
-  // 2. 通过 createCdpClient evaluateValue 调用
   const client = await createCdpClient(`ws://127.0.0.1:${port}/devtools/page/page-main`, { timeoutMs: 2500 });
   const appCfg = await client.evaluateValue('(() => window.__APP_CONFIG__)()');
   client.close();
   assert.deepEqual(appCfg, { hasConfig: true, csrfToken: 'mock-cdp-csrf' });
 
-  // 3. 验证显式 port 与 AG_CDP_PORT 发现及多窗口过滤
   const prevEnvPort = process.env.AG_CDP_PORT;
   process.env.AG_CDP_PORT = String(port);
   t.after(() => {
@@ -217,24 +210,20 @@ test('watch 免改盘守护完整生命周期：等待窗口 -> 挂载注入 -> 
   const stateDir = path.join(tmpDir, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 创建假的 app.asar，监控全周期前后校验哈希一字节不变（免改盘保证）
   const fakeAsarPath = path.join(tmpDir, 'app.asar');
   fs.writeFileSync(fakeAsarPath, 'mock-electron-app-asar-payload-keep-untouched');
   const asarShaBefore = crypto.createHash('sha256').update(fs.readFileSync(fakeAsarPath)).digest('hex');
 
   const pkgVer = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
 
-  // 启动一个轻量级真实子进程模拟运行中的 live-host，验证宿主退出后被真实终止且无孤儿进程
   const { spawn } = require('child_process');
   const dummyChild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], { stdio: 'ignore' });
   t.after(() => { try { dummyChild.kill('SIGKILL'); } catch {} });
 
-  // 阶段机：cycle 1 未启动 -> cycle 2 就绪且含 2 个窗口 -> cycle 3 稳态不重注 -> cycle 4 页面刷新(active=false) -> cycle 5 窗口关闭消失
   let probeCall = 0;
   let injectedLog = [];
   let ensureBridgeCalls = 0;
 
-  // 写入 live-session（含存活进程 pid），验证稳态复用且 window_closed 退出时会自动终止该后台进程
   fs.writeFileSync(path.join(stateDir, '.live-session.json'), JSON.stringify({
     pid: dummyChild.pid,
     port: 54321,
@@ -271,7 +260,6 @@ test('watch 免改盘守护完整生命周期：等待窗口 -> 挂载注入 -> 
         };
       }
       if (probeCall === 3) {
-        // 模拟某次已注入后稳定期
         return {
           running: true,
           pageFound: true,
@@ -284,7 +272,6 @@ test('watch 免改盘守护完整生命周期：等待窗口 -> 挂载注入 -> 
         };
       }
       if (probeCall === 4) {
-        // 模拟页面刷新：页面重新加载导致 window.__AGContextMeter 丢失 (active: false)
         return {
           running: true,
           pageFound: true,
@@ -296,7 +283,6 @@ test('watch 免改盘守护完整生命周期：等待窗口 -> 挂载注入 -> 
           liveBridgeAttached: null
         };
       }
-      // 模拟宿主窗口关闭
       return { running: false, pageFound: false };
     },
     _ensureBridge: async (live) => {
@@ -328,12 +314,10 @@ test('watch 免改盘守护完整生命周期：等待窗口 -> 挂载注入 -> 
   assert.equal(injectedLog.length, 2);
   assert.equal(res.injectedCount, 4);
 
-  // 验证退出时已清理 watch.pid、watch-meta.json 与 .live-session.json（无残留）
   assert.equal(fs.existsSync(cli.getWatchPidPath(stateDir)), false);
   assert.equal(fs.existsSync(cli.getWatchMetaPath(stateDir)), false);
   assert.equal(fs.existsSync(path.join(stateDir, '.live-session.json')), false);
 
-  // 验证免改盘模式 app.asar SHA256 零变动
   const asarShaAfter = crypto.createHash('sha256').update(fs.readFileSync(fakeAsarPath)).digest('hex');
   assert.equal(asarShaAfter, asarShaBefore, '免改盘 watch 守护全程绝不能改动 app.asar 字节');
 });
@@ -344,7 +328,6 @@ test('stopWatchDaemon 清理锁文件并支持单实例接管信号中断', asyn
   const stateDir = path.join(tmpDir, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 写入孤立过期 lockInfo，验证 shouldTakeOverWatchLock 准确接管并执行 stopWatchDaemon 清理
   fs.writeFileSync(cli.getWatchPidPath(stateDir), JSON.stringify({ format: 'json', pid: 999998, version: '0.8.7', buildId: 'old', script: __filename }));
   fs.writeFileSync(cli.getWatchMetaPath(stateDir), JSON.stringify({ pid: 999998, buildId: 'old' }));
   const lockInfo = cli.readWatchLockInfo(stateDir);
@@ -382,7 +365,6 @@ test('Issue #42: v2.33 免 CDP 时通过 daemon hub 发现运行中 origin、不
   fs.mkdirSync(path.join(appSupportDir, 'Antigravity'), { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 1. 模拟 v2.33.0 macOS 正常启动：无 DevToolsActivePort，但 ~/.gemini/antigravity/daemon/hub_*.json 存在存活语言服务
   fs.writeFileSync(path.join(daemonDir, 'hub_1.json'), JSON.stringify({
     pid: process.pid,
     httpsPort: 54399,
@@ -401,7 +383,6 @@ test('Issue #42: v2.33 免 CDP 时通过 daemon hub 发现运行中 origin、不
   assert.equal(liveSnap.discoverySource, 'daemon_hub');
   assert.deepEqual(liveSnap.origins, ['https://127.0.0.1:54399']);
 
-  // 2. runLiveCommand 在 running && cdpEnabled===false 时不自动结束进程，只抛出含手动重启命令的提示
   await assert.rejects(
     cli.runLiveCommand({
       platform: 'darwin',
@@ -416,7 +397,6 @@ test('Issue #42: v2.33 免 CDP 时通过 daemon hub 发现运行中 origin、不
     }
   );
 
-  // 3. watch 在前两轮看到 running && !cdpEnabled 时仅提示手动操作，用户手动带端口重启后第三轮顺利接入注入
   let cycle = 0;
   let injected = 0;
   const watchRes = await cli.runWatchDaemon({
@@ -561,7 +541,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     execPath: "D:\\测试 目录 'A [v2.34]\\Antigravity.exe"
   };
 
-  // 1. 客户端未运行且含中文/空格/单引号/方括号路径：自动带空闲 CDP 端口启动并多窗口注入
   {
     let hostRunning = false;
     let launched = null;
@@ -572,7 +551,7 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
       launchTimeoutMs: 500,
       _hostTarget: specialTarget,
       _isHostRunning: async () => hostRunning,
-      _isPortFree: async (p) => p !== 58321, // 58321 被占用，顺延选 58322
+      _isPortFree: async (p) => p !== 58321,
       _launchHost: async (target, port) => {
         launched = { target, port };
         hostRunning = true;
@@ -592,7 +571,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     assert.equal(res.injectedCount, 2, '应完整复用多窗口目标');
   }
 
-  // 2. 显式指定 --port 且被非 CDP 服务占用，必须报出明确占用错因
   {
     await assert.rejects(
       () => cli.cmdLive(null, { port: 58329, strictPort: true }, {
@@ -607,7 +585,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     );
   }
 
-  // 3. 已有 CDP 运行时直接复用不重拉起
   {
     let launchCount = 0;
     const res = await cli.cmdLive(null, {}, {
@@ -622,7 +599,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     assert.equal(launchCount, 0);
   }
 
-  // 4. 启动超时场景
   {
     await assert.rejects(
       () => cli.cmdLive(null, {}, {
@@ -640,7 +616,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     );
   }
 
-  // 5. 已裸开且位于宿主内部会话（ANTIGRAVITY_AGENT=1 / ANTIGRAVITY_VSCODE_HOST=1），哪怕传 --relaunch 也严禁杀进程
   {
     let quitCalled = false;
     await assert.rejects(
@@ -658,7 +633,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     assert.equal(quitCalled, false);
   }
 
-  // 6. 宿主外显式 --relaunch 优雅退出后带 CDP 重开连接
   {
     let hostRunning = true;
     let cdpEnabled = false;
@@ -690,7 +664,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     assert.equal(res.port, 58321, '最终连接端口必须与启动目标端口一致');
   }
 
-  // 6b. 优雅退出受阻超时 (relaunch_quit_timeout)：绝不强杀运行进程，绝不启动第二实例，保留原始现场
   {
     let launchCalled = 0;
     let quitAttempts = 0;
@@ -714,7 +687,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
     assert.equal(launchCalled, 0, '退出受阻超时后绝不可拉起第二份实例');
   }
 
-  // 7. 重复 watch（同构建防重退出）、watch 启动引导及 cli 参数解析
   assert.equal(cli.parseCliArgs(['live', '--relaunch']).cmd, 'live');
   assert.equal(cli.parseCliArgs(['watch', '--no-launch']).cmd, 'watch');
   assert.equal(cli.parseCliArgs(['install', '--force-mac-asar']).cmd, 'install');
@@ -728,7 +700,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
   });
   const stateDir = path.join(tmpDir, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
-  // 写入另一存活进程的同构建 watch.pid + watch-meta.json，验证重复 watch 自动退出且不启动第二实例
   const curBuildId = cli.getWatchBundleBuildId();
   fs.writeFileSync(cli.getWatchPidPath(stateDir), JSON.stringify({
     pid: holder.pid,
@@ -753,7 +724,6 @@ test('PR #43: live/watch 自动启动(含特殊路径与多窗口)、已有 CDP 
   assert.equal(dupRes.alreadyRunning, true);
   assert.equal(dupRes.pid, holder.pid);
 
-  // 8. 同机并存 Antigravity IDE/agy 共享 daemon_hub 但目标桌面端未运行时，cmdLive 不误报运行中而是正常冷启动桌面端
   {
     let desktopRunning = false;
     let launchedTarget = null;
@@ -794,7 +764,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
   fs.mkdirSync(path.join(appSupportDir, 'Antigravity'), { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 1. 模拟点击 Mac 红色关闭按钮后：CDP 端口仍存活但 pages 为空，同时语言服务 hub 仍存活
   const mock = createMockCdpServer();
   await new Promise(r => mock.server.listen(0, '127.0.0.1', r));
   t.after(() => mock.close());
@@ -821,7 +790,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
   assert.equal(dockSnap.windowCount, 0);
   assert.equal(dockSnap.reason, 'no_page_targets');
 
-  // 2. watch 守护：初次挂载 -> 红灯关窗连续 5 轮零窗口(>maxConsecutiveMisses)不退出 -> Dock 重开自动重注 -> Cmd+Q 退出
   const { spawn } = require('node:child_process');
   const dummyLiveHost = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], { stdio: 'ignore' });
   t.after(() => { try { dummyLiveHost.kill('SIGKILL'); } catch {} });
@@ -890,7 +858,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
   assert.equal(watchInjections, 2, '初次打开与从 Dock 重开新窗口均必须完成自动挂载');
   assert.equal(watchRes.exitReason, 'window_closed', 'Cmd+Q 彻底退出客户端后 watch 应正常收尾退出');
 
-  // 3. 单次 node cli.js live 在 Mac Dock 零窗口驻留态自动唤醒主窗口并挂载（无需重启）
   {
     const macTarget = {
       platform: 'darwin',
@@ -932,7 +899,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
     assert.equal(launchCalls, 0, '已有 CDP 端口驻留时绝不能重复冷启动');
   }
 
-  // 4. live-host 零窗口识别与重开自动补注，且与 watch 互斥
   {
     const cdpEmpty = await liveHost.inspectLiveCdpState({ appDataDir: appSupportDir, includeCandidatePorts: false });
     assert.equal(cdpEmpty.cdpPortAlive, true);
@@ -948,7 +914,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
       origins: ['https://127.0.0.1:56991']
     };
 
-    // 4a. watch 守护存活时，live-host 让出注入权
     fs.writeFileSync(cli.getWatchPidPath(stateDir), JSON.stringify({ pid: process.ppid }), 'utf8');
     const skipped = await liveHost.reinjectMissingCdpPagesIfNeeded(reopenedState, liveInfo, {
       stateDir,
@@ -959,7 +924,6 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
     assert.equal(skipped.skippedReason, 'watch_active');
     assert.equal(skipped.reinjected, false);
 
-    // 4b. 移除 watch.pid 后，未挂载新窗口自动补注，已挂载且在缓存窗口内不再重复注入
     fs.unlinkSync(cli.getWatchPidPath(stateDir));
     let reinjectCalls = 0;
     const reinjected = await liveHost.reinjectMissingCdpPagesIfNeeded(reopenedState, liveInfo, {
@@ -1002,7 +966,6 @@ test('Issue #161 (1): 中文 locale 下 macOS ps 同步/异步进程检测强制
   const stateFlagPath = path.join(tmpDir, 'host-alive.flag');
   fs.writeFileSync(stateFlagPath, '1', 'utf8');
 
-  // 真实子进程脚本：校验从父进程实际传递进来的 process.env.LC_ALL
   fs.writeFileSync(fakePsScript, `
 const fs = require('node:fs');
 const lcAll = process.env.LC_ALL || '';
@@ -1018,7 +981,6 @@ rows.push(' 43212 ' + dateText + ' /Applications/Other App.app/Contents/MacOS/la
 process.stdout.write(rows.join('\\n') + '\\n');
 `, 'utf8');
 
-  // 1. 对照证明：在中文 locale 且未传 LC_ALL=C 时，子进程输出中文日期，现有 parsePsOutput 解析为 0 条
   const rawChineseOut = childProcess.execFileSync(process.execPath, [fakePsScript, '-ax', '-o', 'pid=,lstart=,comm='], {
     encoding: 'utf8',
     env: { ...process.env, LANG: 'zh_CN.UTF-8', LC_ALL: 'zh_CN.UTF-8', LC_TIME: 'zh_CN.UTF-8' }
@@ -1027,7 +989,6 @@ process.stdout.write(rows.join('\\n') + '\\n');
   const { parsePsOutput } = require('../lib/macos-binary-utils');
   assert.equal(parsePsOutput(rawChineseOut).length, 0, '未设置 LC_ALL=C 时中文 lstart 会导致解析失败');
 
-  // 2. 通过真实子进程分别检验 listMacProcessesSync 与 listMacProcessesAsync 的实际 env（只修一处必败）
   const origPlatformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
   const origEnv = {
     LANG: process.env.LANG,
@@ -1097,7 +1058,6 @@ process.stdout.write(rows.join('\\n') + '\\n');
       assert.ok(otherProc && !macUtils.isExactMacLanguageServerProcess(otherProc.path), `${label} 路径不得误匹配第三方同名 language_server`);
     }
 
-    // 3. 验证 cli.isAntigravityHostRunning 与 cmdLive --relaunch 在中文 locale + 含空格路径下完成挂载
     delete process.env.AG_METER_TEST_MODE;
     delete process.env.NODE_ENV;
     const targetObj = {
@@ -1156,7 +1116,6 @@ process.stdout.write(rows.join('\\n') + '\\n');
     else delete require.cache[macUtilsPath];
   }
 
-  // 4. 在真实 macOS 环境（本地真机或 macOS CI）下再执行一次真实 /bin/ps 中文 locale 校验
   if (process.platform === 'darwin') {
     const prevLang = process.env.LANG;
     const prevLcAll = process.env.LC_ALL;
@@ -1217,7 +1176,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
     });
   }
 
-  // 1. 静态 LIVE_CAPABILITIES 默认仍为 false；无重启执行方时 /runtime-info 与 /restart-host 均保持关闭
   assert.equal(liveHost.LIVE_CAPABILITIES.restartHost, false, '无外部 watcher 时默认静态能力不得声明 restartHost');
   const noWatcherHandler = liveHost.createLiveRequestHandler({
     api: { origin, origins: [origin] },
@@ -1232,7 +1190,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(restartOff.json.supported, false);
   assert.equal(restartOff.json.reason, 'live_mode_cannot_auto_restart');
 
-  // 2. 绑定存活 watchControl 时动态开放 restartHost；watcher 离线后立即降级为 false
   let watchAlive = true;
   let restartPayloads = [];
   const withWatcherHandler = liveHost.createLiveRequestHandler({
@@ -1258,7 +1215,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(restartPayloads.length, 1);
   assert.equal(restartPayloads[0].preferredCdpPort, 59501);
 
-  // watcher 离线立即降级
   watchAlive = false;
   const rtDegraded = await invokeHandler(withWatcherHandler, '/runtime-info');
   assert.equal(rtDegraded.json.capabilities.restartHost, false, 'watcher 进程离线后 restartHost 必须立即降级为 false');
@@ -1266,7 +1222,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(restartDegraded.json.supported, false);
   assert.equal(restartDegraded.json.reason, 'live_mode_cannot_auto_restart');
 
-  // 3. 验证真实 loopback watchControlClient 存活性检测与 token 鉴权
   const ctrlReceived = [];
   const ctrlSrv = await cli.startWatchRestartControlServer((payload) => {
     ctrlReceived.push(payload);
@@ -1296,7 +1251,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(deadRes.supported, false);
   assert.equal(deadRes.reason, 'live_mode_cannot_auto_restart');
 
-  // 4. 验证自动切号在 live-host 守卫逻辑：生成中 / 草稿 / 多窗 / 无重启执行方 / 失败回滚防循环 / 旧版 <2.34.0 免重启
   const appliedHistory = [];
   let currentCred = { email: 'a@example.com', accessToken: 'tok-a', refreshToken: 'ref-a', expiresAt: Date.now() + 3600_000 };
   const mockCredStore = {
@@ -1370,7 +1324,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
     autoSwitchStatus: { state: 'watching', lastSwitchAtMs: 0, lastResult: null }
   }, null, 2));
 
-  // 4a. 生成中拦截
   const genBlocked = await mgr.evaluateAutoSwitch({
     activeEmail: 'a@example.com',
     activeSnapshot: lowSnap,
@@ -1385,7 +1338,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(genBlocked.reason, 'generation_in_progress');
   assert.equal(appliedHistory.length, 0);
 
-  // 4b. 未保存草稿拦截
   const draftBlocked = await mgr.evaluateAutoSwitch({
     activeEmail: 'a@example.com',
     activeSnapshot: lowSnap,
@@ -1400,7 +1352,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(draftBlocked.reason, 'unsaved_draft_present');
   assert.equal(appliedHistory.length, 0);
 
-  // 4c. 无重启执行方（一次性 live 模式）保留 live_mode_cannot_auto_restart
   const noExecBlocked = await mgr.evaluateAutoSwitch({
     activeEmail: 'a@example.com',
     activeSnapshot: lowSnap,
@@ -1414,7 +1365,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(noExecBlocked.reason, 'live_mode_cannot_auto_restart');
   assert.equal(appliedHistory.length, 0);
 
-  // 4d. 受控重启执行方返回失败时，自动回滚凭据并停止自动切号防循环
   const failRes = await mgr.evaluateAutoSwitch({
     activeEmail: 'a@example.com',
     activeSnapshot: lowSnap,
@@ -1429,7 +1379,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(currentCred.email, 'a@example.com', '重启失败必须回滚至原账号凭据');
   assert.equal(mgr.getOverviewState().autoSwitch.enabled, false, '重启失败必须停止自动切号避免重启循环');
 
-  // 4e. 旧版本（< 2.34.0）无需客户端重启：直接走语言服务切换并核验生效，零客户端重启调用
   mgr.updateAutoSwitchConfig({ enabled: true });
   let oldVerRestartCalls = 0;
   const oldVerRes = await mgr.evaluateAutoSwitch({
@@ -1446,7 +1395,6 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
   assert.equal(lsRestartCount, 1, '旧版本 <2.34.0 应走语言服务重启而非重启客户端');
   assert.equal(currentCred.email, 'b@example.com');
 
-  // 5. 端到端核对 live-host /accounts-overview 与 /accounts-action 路由对 canAutoRestart 与 openWindowCount 的真实传递
   const origStateEnv = process.env.AG_METER_STATE_DIR;
   try {
     process.env.AG_METER_STATE_DIR = tmpDir;
@@ -1487,23 +1435,19 @@ test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/�
       return origLoad.apply(this, arguments);
     };
     try {
-      // 5a. >=2.34.0 + 有存活 watcher + deferRestart:true -> canAutoRestart:true 且由前端单次接续 /restart-host（不重复调 restartClient）
       const actWithWatch = await invokeHandler(ovMultiHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: true });
       assert.equal(actWithWatch.json.requiresClientRestart, true);
       assert.equal(actWithWatch.json.canAutoRestart, true);
       assert.equal(actWithWatch.json.hasRestartClientFn, false);
 
-      // 5b. >=2.34.0 + 有存活 watcher + deferRestart:false -> 后端直接持唯一 restartClient 回调
       const actDirect = await invokeHandler(ovMultiHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: false });
       assert.equal(actDirect.json.canAutoRestart, true);
       assert.equal(actDirect.json.hasRestartClientFn, true);
 
-      // 5c. >=2.34.0 + 无 watcher -> canAutoRestart:false, hasRestartClientFn:false
       const actNoWatch = await invokeHandler(noWatcherHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: true });
       assert.equal(actNoWatch.json.canAutoRestart, false);
       assert.equal(actNoWatch.json.hasRestartClientFn, false);
 
-      // 5d. 旧版本 <2.34.0 + 有 watcher -> requiresClientRestart:false, canAutoRestart:false, hasRestartClientFn:false
       const oldVerHandler = liveHost.createLiveRequestHandler({
         api: { origin, origins: [origin] },
         secret,
@@ -1547,7 +1491,7 @@ test('Issue #161 (2B): persistent watch 切号受控重启唯一执行方、双�
     execPath: fakeExec
   };
 
-  let hostPhase = 'running_v1'; // running_v1 -> quitting -> running_v2 -> brief_disconnect -> running_v2 -> user_quit
+  let hostPhase = 'running_v1';
   let currentHostPid = 61001;
   let currentCdpPort = 59601;
   let quitCalls = 0;
@@ -1633,7 +1577,6 @@ test('Issue #161 (2B): persistent watch 切号受控重启唯一执行方、双�
       }
       if (hostPhase === 'running_v2') {
         discoverTicksAfterV2++;
-        // 重连恢复挂载后，依次模拟：1 次普通临时断连（不重启）-> 用户主动退出（释放桥接且不重启）
         if (discoverTicksAfterV2 === 3) {
           hostPhase = 'brief_disconnect';
           return { running: false, cdpEnabled: false, pageFound: false };
@@ -1687,7 +1630,6 @@ test('Issue #161 (2B): persistent watch 切号受控重启唯一执行方、双�
         port: currentCdpPort,
         restartCap: Boolean(injectOpts.liveInfo?.capabilities?.restartHost)
       });
-      // 首次挂载完成后，模拟免改盘切号连续触发 2 次 /restart-host（测试单飞锁防重复重启）
       if (!phaseTriggeredRestart && watchCtrlClient) {
         phaseTriggeredRestart = true;
         restartReqResult1 = await watchCtrlClient.requestRestart({ trigger: 'manual_switch', reason: 'account_switch', preferredCdpPort: currentCdpPort });
@@ -1745,7 +1687,6 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
     execPath: path.join(tmpDir, 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
   };
 
-  // 1. 优雅退出超时：记录具体原因 relaunch_quit_timeout，不拉起新进程、不陷入重启循环
   let launchCount = 0;
   let ctrlClient = null;
   let triggered = false;
@@ -1806,7 +1747,6 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
   assert.equal(failRes.controlledRestartHistory[0].ok, false);
   assert.equal(failRes.controlledRestartHistory[0].reason, 'relaunch_quit_timeout');
 
-  // 2. 验证 cli.js persistent watch 参数与渲染层 triggerSmoothAccountSwitch / hasLiveRouteCapability 接线
   const cliSrc = fs.readFileSync(path.join(__dirname, '..', 'cli.js'), 'utf8');
   assert.match(cliSrc, /const watchLaunchFlags = resolveWatchLaunchFlags\(/, 'watch 命令须统一通过 resolveWatchLaunchFlags 解耦 --no-launch 与 --relaunch');
   assert.equal(cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true }).relaunch, true);
@@ -1817,7 +1757,6 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
   assert.match(rendererSrc, /const hasLiveRestart = !hasIpcRestart && hasLiveHttpBridge\(\) && hasLiveRouteCapability\('\/restart-host'\)/, '免改盘手动切号仅在 live-host 声明 restartHost 能力时才自动调用 /restart-host');
   assert.match(rendererSrc, /await invokeRestartHostApi\(\)/, '免改盘手动切号接续重启应统一通过 invokeRestartHostApi 触发 /restart-host');
 
-  // 3. 验证 ensureLiveBridgeIfNeeded 不会复用无 restartHost 能力的旧 live-host，且控制令牌只放环境变量不进命令行参数
   const stateDirBridge = path.join(tmpDir, 'bridge-state');
   fs.mkdirSync(stateDirBridge, { recursive: true });
   const oldInfoPath = path.join(stateDirBridge, '.live-session.json');
@@ -1889,9 +1828,8 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
   const persistedStampRaw = fs.readFileSync(oldInfoPath, 'utf8');
   assert.equal(persistedStampRaw.includes('secret-watch-ctrl-token-xyz'), false, 'watch 控制令牌严禁写入 .live-session.json');
 
-  // 4. 非 persistent 普通 watch：受控重启期间不误判为 window_closed；重连恢复后遇到用户主动退出才按 window_closed 清理退出
   const stateDirNormal = path.join(tmpDir, 'normal-watch-state');
-  let normalPhase = 'v1'; // v1 -> quitting -> v2 -> user_quit
+  let normalPhase = 'v1';
   let normalQuitCount = 0;
   let normalLaunchCount = 0;
   let normalCtrlClient = null;
@@ -1979,7 +1917,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
     execPath: path.join(tmpDir, 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
   };
 
-  // 1. CLI 参数解析语义保持不变：--no-launch 与 --relaunch 互相独立
   assert.equal(typeof cli.resolveWatchLaunchFlags, 'function');
   const macFlags = cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true });
   assert.equal(macFlags.autoLaunch, false);
@@ -1991,7 +1928,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.equal(winGuardFlags.relaunch, false);
   assert.equal(winGuardFlags.autoBootstrapHost, false);
 
-  // 2. 20 种语言通知字典均包含 relaunch_stopped
   assert.equal(Array.isArray(hostGuard.SUPPORTED_NOTIFICATION_LANGS), true);
   assert.equal(hostGuard.SUPPORTED_NOTIFICATION_LANGS.length, 21);
   for (const lang of hostGuard.SUPPORTED_NOTIFICATION_LANGS) {
@@ -2000,7 +1936,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
     assert.ok(entry && typeof entry.body === 'string' && entry.body.trim().length > 0, `${lang} missing relaunch_stopped.body`);
   }
 
-  // 2b. inspectHostMainProcessIdentity 解析 macOS ps -ax -o pid=,lstart=,command=（忽略 Helper、读不到启动时间返回 ok:false）
   const macPsSample = [
     '  43101 Wed Dec  9 17:58:12 2026 /Applications/Antigravity.app/Contents/MacOS/Antigravity',
     '  43102 Wed Dec  9 17:58:13 2026 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --type=renderer'
@@ -2021,11 +1956,9 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.equal(missingStartProc.ok, false);
   assert.equal(missingStartProc.reason, 'missing_start_time');
 
-  // 3. 同一版本下先后两个不同进程都会被接管，同一进程不会接管两次，且不读写更新后自动重启标记
   const stateDir1 = path.join(tmpDir, 'state-two-procs');
   fs.mkdirSync(stateDir1, { recursive: true });
   const targetKey1 = computeAsarTargetKey(fakeAsar);
-  // 预先写入“该版本已做过更新后自动重启”的标记 -> 接管仍须正常进行
   hostGuard.markAutoRestartedForVersion(stateDir1, targetKey1, '2.39.0', 'sha-2.39.0');
   assert.equal(hostGuard.hasAutoRestartedForVersion(stateDir1, targetKey1, '2.39.0', 'sha-2.39.0'), true);
 
@@ -2081,33 +2014,27 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
     _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
     _discoverWindow: async () => {
       discoverCalls1 += 1;
-      // 1-2: 客户端未开 -> 不主动启动
       if (discoverCalls1 <= 2) {
         phase1 = 'stopped';
         currentProc1 = null;
         return { running: false, cdpEnabled: false, pageFound: false };
       }
-      // 3: 进程 A 无 CDP -> 接管 #1
       if (discoverCalls1 === 3) {
         phase1 = 'running_no_cdp';
         currentProc1 = { ok: true, pid: 11001, startTime: 'Wed Dec  9 10:00:01 2026', processKey: '11001:Wed Dec  9 10:00:01 2026' };
         return { running: true, cdpEnabled: false, pageFound: false };
       }
-      // 4-5: 接管 #1 后带 CDP 正常就绪
       if (discoverCalls1 <= 5) {
         return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51001', origins: ['https://127.0.0.1:51001'] };
       }
-      // 6: 用户退出后从 Dock 重新打开同版本新进程 B -> 接管 #2
       if (discoverCalls1 === 6) {
         phase1 = 'running_no_cdp';
         currentProc1 = { ok: true, pid: 11002, startTime: 'Wed Dec  9 10:05:00 2026', processKey: '11002:Wed Dec  9 10:05:00 2026' };
         return { running: true, cdpEnabled: false, pageFound: false };
       }
-      // 7-8: 接管 #2 后带 CDP 正常就绪
       if (discoverCalls1 <= 8) {
         return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51002', origins: ['https://127.0.0.1:51002'] };
       }
-      // 9+: 同一进程 A 再次出现（相同 PID + 启动时间） -> 绝不能再接管第二次
       phase1 = 'running_no_cdp';
       currentProc1 = { ok: true, pid: 11001, startTime: 'Wed Dec  9 10:00:01 2026', processKey: '11001:Wed Dec  9 10:00:01 2026' };
       return { running: true, cdpEnabled: false, pageFound: false };
@@ -2117,7 +2044,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.deepEqual(quitPids1, [11001, 11002], 'must take over two distinct processes of the same version and never take over the same process twice');
   assert.equal(launchCount1, 2);
 
-  // 反过来：在干净 stateDir 上执行接管后，不得写入 autoRestartedVersions / autoRestartedShas，更新后自动重启照常进行
   const stateDirIso = path.join(tmpDir, 'state-iso-auto-restart');
   fs.mkdirSync(stateDirIso, { recursive: true });
   const targetKeyIso = computeAsarTargetKey(fakeAsar);
@@ -2185,7 +2111,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   });
   assert.equal(autoRestartGate.eligible, true, 'post-update auto restart must remain eligible after takeover relaunch');
 
-  // 4. 读不到启动时间时不重拉
   const stateDirNoStart = path.join(tmpDir, 'state-no-start');
   fs.mkdirSync(stateDirNoStart, { recursive: true });
   let noStartQuits = 0;
@@ -2220,7 +2145,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   });
   assert.equal(noStartQuits, 0, 'must not relaunch when host process start time cannot be read');
 
-  // 5. 重开后新进程仍无 CDP 不再对它重拉；连续 2 次失败后停止接管并只发一次通知；用户手动打开带 CDP 客户端后恢复
   const stateDirFail = path.join(tmpDir, 'state-fail2');
   fs.mkdirSync(stateDirFail, { recursive: true });
   let failPhase = 'running_no_cdp';
@@ -2280,26 +2204,20 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
     _sleep: async () => {
       inLaunchWait = false;
       failStep += 1;
-      // step 1: 刚重开出的 14101 仍无 CDP（不改 failProc） -> 必须跳过不重拉 14101
       if (failStep === 2) {
-        // step 2: 用户再从 Dock 打开新无 CDP 进程 14002 -> 第 2 次连续失败 -> 停止自动接管并只发 1 次通知
         failProc = { ok: true, pid: 14002, startTime: 'Wed Dec  9 12:10:00 2026', processKey: '14002:Wed Dec  9 12:10:00 2026' };
       } else if (failStep === 3 || failStep === 4) {
-        // step 3-4: 停止状态下又出现新无 CDP 进程 14003 -> 绝不再重拉，也不再重复通知
         failProc = { ok: true, pid: 14003, startTime: 'Wed Dec  9 12:20:00 2026', processKey: '14003:Wed Dec  9 12:20:00 2026' };
       } else if (failStep === 5) {
-        // step 5: 用户手动打开带 CDP 客户端 14004 -> 自动恢复接管能力
         failProc = { ok: true, pid: 14004, startTime: 'Wed Dec  9 12:30:00 2026', processKey: '14004:Wed Dec  9 12:30:00 2026' };
         failPhase = 'manual_cdp';
       } else if (failStep === 6) {
-        // step 6: 后续再次出现新无 CDP 进程 14005 -> 恢复后可再次接管
         failProc = { ok: true, pid: 14005, startTime: 'Wed Dec  9 12:40:00 2026', processKey: '14005:Wed Dec  9 12:40:00 2026' };
         failPhase = 'running_no_cdp';
       }
     },
     _discoverWindow: async () => {
       if (inLaunchWait) {
-        // 前两次重拉故意不返回 CDP；第 3 次（恢复后 14005）成功拿到 CDP
         if (failQuits.length >= 3) {
           return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51005', origins: ['https://127.0.0.1:51005'] };
         }
@@ -2314,7 +2232,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.deepEqual(failQuits, [14001, 14002, 14005], 'must skip post-relaunch no-CDP child, halt after 2 failures (skipping 14003), and recover after manual CDP window (taking over 14005)');
   assert.equal(failNotifications.length, 1, 'must send exactly one system notification when halting after 2 consecutive takeover failures');
 
-  // 6. 有对话在运行时等待，等待期间至少隔 10 秒查一次，结束后再接管
   const stateDirWait = path.join(tmpDir, 'state-wait-conv');
   fs.mkdirSync(stateDirWait, { recursive: true });
   let fakeNow = 100000;
@@ -2354,7 +2271,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
     _isHostRunning: async () => waitPhase !== 'quitting',
     _hasActiveConversation: async () => {
       checkTimestamps.push(fakeNow);
-      // 1st check (t=100000) & 2nd check (t>=110000): running; 3rd check (t>=120000): idle
       return checkTimestamps.length < 3;
     },
     _quitHost: async () => { waitQuits += 1; waitPhase = 'quitting'; },
@@ -2373,7 +2289,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.ok(checkTimestamps[1] - checkTimestamps[0] >= 10000, `expected >=10s between conversation checks, got ${checkTimestamps[1] - checkTimestamps[0]}ms`);
   assert.ok(checkTimestamps[2] - checkTimestamps[1] >= 10000, `expected >=10s between conversation checks, got ${checkTimestamps[2] - checkTimestamps[1]}ms`);
 
-  // 7. 优雅退出超时时不强杀、不启动第二个客户端，且安装器运行时不动
   const stateDirTimeout = path.join(tmpDir, 'state-timeout');
   fs.mkdirSync(stateDirTimeout, { recursive: true });
   let timeoutQuits = 0;
@@ -2412,7 +2327,6 @@ test('persistent watch with --no-launch --relaunch takes over per host process, 
   assert.equal(timeoutQuits, 1, 'must only attempt graceful quit once for the same process');
   assert.equal(timeoutLaunches, 0, 'must never spawn a second host when graceful quit times out');
 
-  // 安装器运行或处于客户端内部会话时均不动
   let guardQuits = 0;
   await cli.runWatchDaemon({
     stateDir: path.join(tmpDir, 'state-installer'),

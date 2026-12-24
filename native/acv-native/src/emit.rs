@@ -6,8 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub static EMITTED: AtomicBool = AtomicBool::new(false);
 
-/// 匹配 Python `json.dumps(obj, ensure_ascii=False)` 的紧凑格式器
-/// 键值分隔符为 `": "`，元素分隔符为 `", "`，非 ASCII 原样输出
 pub struct PyCompactFormatter {
     ensure_ascii: bool,
 }
@@ -112,12 +110,10 @@ impl Formatter for PyCompactFormatter {
     }
 }
 
-/// 标准紧凑格式 (serde_json 默认 `:` `,` 无空格)，用于 version --json
 pub fn to_compact_json(val: &Value) -> String {
     serde_json::to_string(val).unwrap_or_else(|_| "{}".to_string())
 }
 
-/// Python `json.dumps(val, ensure_ascii=False)` 兼容格式
 pub fn to_py_json(val: &Value) -> String {
     let mut buf = Vec::new();
     let mut ser = Serializer::with_formatter(&mut buf, PyCompactFormatter::new(false));
@@ -127,7 +123,6 @@ pub fn to_py_json(val: &Value) -> String {
     String::from_utf8(buf).unwrap_or_else(|_| "{}".to_string())
 }
 
-/// Python `json.dumps(val, ensure_ascii=True)` 兼容格式 (用于 attachment-scan)
 pub fn to_py_json_ascii(val: &Value) -> String {
     let mut buf = Vec::new();
     let mut ser = Serializer::with_formatter(&mut buf, PyCompactFormatter::new(true));
@@ -137,7 +132,6 @@ pub fn to_py_json_ascii(val: &Value) -> String {
     String::from_utf8(buf).unwrap_or_else(|_| "{}".to_string())
 }
 
-/// Python `json.dumps(val, ensure_ascii=False, indent=2) + "\n"` 兼容格式
 pub fn to_py_pretty_json(val: &Value) -> String {
     let mut buf = Vec::new();
     let mut ser = Serializer::with_formatter(&mut buf, PrettyFormatter::with_indent(b"  "));
@@ -148,7 +142,6 @@ pub fn to_py_pretty_json(val: &Value) -> String {
     String::from_utf8(buf).unwrap_or_else(|_| "{}\n".to_string())
 }
 
-/// Hook 专用单次 stdout 输出器：保证整个进程生命周期最多写一行 JSON
 pub fn emit_hook_once(val: &Value) {
     if EMITTED
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)

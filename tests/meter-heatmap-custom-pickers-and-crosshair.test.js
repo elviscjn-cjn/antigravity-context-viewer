@@ -289,14 +289,12 @@ test('1. 源码静态扫描：零原生 select/date、零紫色描边硬编码�
   const hmSrc = fs.readFileSync(HEATMAP_SRC_PATH, 'utf8');
   const qaSrc = fs.readFileSync(QUOTA_ACTIVITY_SRC_PATH, 'utf8');
 
-  // 严禁原生 select 与 input[type=date]
   assert.doesNotMatch(qaSrc, /node\(\s*[^,]+,\s*['"]select['"]/i, 'quota-activity.js 不得构造原生 <select>');
   assert.doesNotMatch(qaSrc, /createElement\(\s*['"]select['"]\s*\)/i, 'quota-activity.js 不得通过 createElement 构造原生 <select>');
   assert.doesNotMatch(qaSrc, /\.type\s*=\s*['"]date['"]/i, 'quota-activity.js 不得构造原生 <input type="date">');
   assert.doesNotMatch(hmSrc, /createElement\(\s*['"]select['"]\s*\)/i, 'heatmap.js 不得构造原生 <select>');
   assert.doesNotMatch(hmSrc, /\.type\s*=\s*['"]date['"]/i, 'heatmap.js 不得构造原生 <input type="date">');
 
-  // 清除紫色描边与亮紫发光硬编码（仅允许热力图 5 档预设调色板数组定义）
   const forbiddenPurpleRe = /(?:#(?:e879f9|a855f7|8b5cf6|7c3aed|a78bfa|c084fc|9053f8|652ab7|4c1d95|9333ea|6b21a8|e9d5ff)\b|rgba?\(\s*(?:232\s*,\s*121\s*,\s*249|192\s*,\s*132\s*,\s*252|139\s*,\s*92\s*,\s*246|124\s*,\s*58\s*,\s*237|168\s*,\s*85\s*,\s*247|167\s*,\s*139\s*,\s*250))/i;
   const checkFilePurple = (fname, src) => {
     const lines = src.split(/\r?\n/);
@@ -315,10 +313,8 @@ test('1. 源码静态扫描：零原生 select/date、零紫色描边硬编码�
   checkFilePurple('heatmap.js', hmSrc);
   checkFilePurple('quota-activity.js', qaSrc);
 
-  // quota-activity 样式表内激活胶囊不得再借用宿主 accent（防紫色宿主污染）
   assert.doesNotMatch(qaSrc, /--om-hm-accent/, 'quota-activity.js 不得引用可能为紫色的 --om-hm-accent');
 
-  // 严禁禁用词
   const forbiddenWordRe = new RegExp('(?:' + ['\u9a7e\u9a76\u8231', '\u5168\u666f\u9a7e\u9a76\u8231', 'cockpit', '\u5723\u8bde'].join('|') + ')', 'i');
   assert.doesNotMatch(hmSrc, forbiddenWordRe, 'heatmap.js 不得包含禁用词');
   assert.doesNotMatch(qaSrc, forbiddenWordRe, 'quota-activity.js 不得包含禁用词');
@@ -341,7 +337,6 @@ test('2. 定制周额度池下拉选择器：零原生 select、自定义浮层�
   assert.ok(menu);
   assert.equal(menu.hidden, true);
 
-  // 点击展开定制菜单
   trigger.click();
   assert.equal(menu.hidden, false);
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
@@ -352,18 +347,15 @@ test('2. 定制周额度池下拉选择器：零原生 select、自定义浮层�
   assert.equal(opts[0].querySelector('.om-qa-pool-check').textContent, '✓');
   assert.equal(opts[1].getAttribute('aria-selected'), 'false');
 
-  // Escape 关闭
   doc.fireDoc('keydown', { key: 'Escape' });
   assert.equal(menu.hidden, true);
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
 
-  // 再次展开并点击外部关闭
   trigger.click();
   assert.equal(menu.hidden, false);
   doc.fireDoc('pointerdown', { target: outsideNode });
   assert.equal(menu.hidden, true);
 
-  // 展开并点击切换到 3P 池
   trigger.click();
   get('[data-om-quota-pool-option="' + THIRD_POOL + '"]').click();
   const afterTrigger = get('[data-om-quota-pool="true"]');
@@ -377,7 +369,6 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   const { ctrl, get, all, doc, outsideNode } = mountMockHeatmap(buildFixtureData(), { lang: 'zh-CN' });
   get('[data-om-v-subview="daily_slots_line"]').click();
 
-  // 不得存在任何原生 <input type="date">
   const allInputs = all('input');
   assert.equal(allInputs.filter(n => n.type === 'date' || n.getAttribute('type') === 'date').length, 0, '不得渲染原生 <input type="date">');
   assert.equal(all('select').length, 0, '不得渲染原生 <select>');
@@ -390,19 +381,16 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   const popover = get('[data-qa-date-popover="true"]');
   assert.equal(popover.hidden, true);
 
-  // 打开日历浮层
   dateTrigger.click();
   assert.equal(popover.hidden, false);
   assert.equal(dateTrigger.getAttribute('aria-expanded'), 'true');
 
-  // 验证中文年月标题与 7 列星期头
   const titleZh = get('[data-qa-cal-title="true"]').textContent;
   assert.match(titleZh, /2026/, '日历标题应含年份');
   assert.match(titleZh, /12/, '中文日历标题应含 12 月');
   assert.equal(all('.om-qa-cal-weekday').length, 7);
   assert.equal(all('[data-qa-cal-day]').length, 42);
 
-  // 验证禁用边界：早于首次使用日 2026-12-10 的 2026-12-09 禁用；晚于今天 2026-12-21 的 2026-12-22 禁用
   const beforeFirst = get('[data-qa-cal-day="2026-12-09"]');
   assert.equal(beforeFirst.disabled, true);
   assert.equal(beforeFirst.getAttribute('data-disabled-reason'), 'before-first');
@@ -411,7 +399,6 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   assert.equal(futureDay.disabled, true);
   assert.equal(futureDay.getAttribute('data-disabled-reason'), 'future');
 
-  // 验证已加入对比线的日期（今日与昨日）带对比圆点标记
   const todayCell = get('[data-qa-cal-day="' + TODAY + '"]');
   assert.equal(todayCell.disabled, false);
   assert.equal(todayCell.getAttribute('data-compared'), 'true');
@@ -420,19 +407,16 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   const selectedCell = get('[data-qa-cal-day="2026-12-19"]');
   assert.equal(selectedCell.getAttribute('data-selected'), 'true');
 
-  // 点击清除按钮清空日期并关闭浮层
   get('[data-qa-cal-action="clear"]').click();
   assert.equal(popover.hidden, true);
   assert.equal(dateTrigger.value, '');
   assert.equal(get('[data-qa-add-date="true"]').disabled, true);
 
-  // 点击今天按钮回到今天
   dateTrigger.click();
   get('[data-qa-cal-action="today"]').click();
   assert.equal(popover.hidden, true);
   assert.equal(dateTrigger.value, TODAY);
 
-  // 打开日历点击历史日 2026-12-12 后关闭浮层并联动添加为第 4 条曲线
   dateTrigger.click();
   get('[data-qa-cal-day="2026-12-12"]').click();
   assert.equal(popover.hidden, true);
@@ -443,13 +427,11 @@ test('3. 定制主题日历浮层 Popover：零原生 date 输入、语言年月
   assert.equal(all('[data-qa-line]').length, 4, '应成功添加 2026-12-12 为第 4 条对比曲线');
   assert.ok(get('[data-qa-toggle="2026-12-12"]'));
 
-  // 再次打开日历，2026-12-12 应带已对比圆点标记，点击外部关闭
   get('[data-qa-compare-date="true"]').click();
   assert.equal(get('[data-qa-cal-day="2026-12-12"]').getAttribute('data-compared'), 'true');
   doc.fireDoc('pointerdown', { target: outsideNode });
   assert.equal(get('[data-qa-date-popover="true"]').hidden, true);
 
-  // 切换英文语言验证年月本地化
   ctrl.setLang('en');
   get('[data-qa-compare-date="true"]').click();
   assert.match(get('[data-qa-cal-title="true"]').textContent, /December.*2026|2026/i);
@@ -469,7 +451,6 @@ test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、�
   assert.ok(tooltip, '应渲染悬浮详情小卡');
   assert.equal(tooltip.classList.contains('is-visible'), false, '初始未悬停时不常驻遮挡曲线');
 
-  // 悬停最左时段 00–06：小卡位于右侧
   const slot0 = get('[data-qa-inspect="0"]');
   slot0.fire('mouseenter');
   assert.equal(tooltip.classList.contains('is-visible'), true);
@@ -481,13 +462,11 @@ test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、�
   assert.ok(all('[data-qa-delta]').length >= 2, '对比曲线应展示相对差值');
   assert.ok(all('[data-qa-halo]').length >= 1, '激活时段圆点应渲染高亮微光环');
 
-  // 悬停最右时段 18–24：小卡自动翻转至左侧避让边界
   const slot3 = get('[data-qa-inspect="3"]');
   slot3.fire('mouseenter');
   assert.equal(tooltip.getAttribute('data-placement'), 'left');
   assert.equal(get('[data-qa-tip-title="true"]').textContent, '18–24');
 
-  // 点击 12–18 查看后不锁死悬停，鼠标移到其他时段立即追随
   const slot2 = get('[data-qa-inspect="2"]');
   slot2.click();
   assert.equal(tooltip.getAttribute('data-pinned'), 'false');
@@ -497,18 +476,15 @@ test('4. 分时段折线交互重塑：竖向虚线准星、高亮微光环、�
   slot0.fire('mouseenter');
   assert.equal(get('[data-qa-tip-title="true"]').textContent, '00–06', '点击后移动鼠标必须立即追随新时段');
 
-  // 鼠标离开图表自动隐藏悬浮小卡与准星
   get('[data-qa-chart-stage="true"]').fire('mouseleave');
   assert.equal(tooltip.classList.contains('is-visible'), false, '离开图表后小卡自动收起');
   assert.equal(cross.classList.contains('is-active'), false, '离开图表后准星自动隐藏');
 
-  // 键盘导航与 Escape 收起保持可用
   slot2.fire('focus');
   assert.equal(tooltip.classList.contains('is-visible'), true);
   slot2.fire('keydown', { key: 'Escape' });
   assert.equal(tooltip.classList.contains('is-visible'), false, '按 Escape 应立即收起悬浮小卡');
 
-  // 切到跨日趋势模式也具备悬浮小卡、合计与准星
   get('[data-qa-mode="trend"]').click();
   const trendTarget = get('[data-qa-inspect="6"]');
   trendTarget.fire('focus');
@@ -635,7 +611,6 @@ test('5. 真实无头 Chromium 双主题验收：零白框、零紫边、248px �
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    // 等待页面挂载完毕
     for (let i = 0; i < 40; i++) {
       const ready = await cdp.evaluate('Boolean(document.querySelector("[data-om-profile-heatmap]"))');
       if (ready) break;

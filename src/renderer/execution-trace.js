@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3C: 会话执行轨迹 · 独立全视角视图 (renderExecutionTraceInto) + 兼容旧版面板组件
-// =========================================================================
-
 const TRACE_TRACK_DEFS = [
   { key: 'user', color: 'var(--ag-viz-user-mid, #59A167)', labelKey: 'session.trace.catUser' },
   { key: 'thinking', color: 'var(--ag-viz-thinking-mid, #D56C9E)', labelKey: 'session.trace.catThinking' },
@@ -185,10 +181,6 @@ function omTraceFormatDur(sec) {
   return rem > 0 ? `${mins}m${rem}s` : `${mins}m`;
 }
 
-/**
- * 泳道上节点的归一化横向区间 [r0, r1]（0..1），与 renderSwimlane 的定位口径一致：
- * duration 按起始偏移/耗时占总跨度；turn 按轮次槽位；call/subcall 按序号槽位。
- */
 function omTraceNodeRatioSpan(node, idx, count, maxTurn, totalSpanSec, mode) {
   if (mode === 'turn') {
     const slot = 1 / Math.max(1, maxTurn);
@@ -210,7 +202,6 @@ function omTraceNodeRatioSpan(node, idx, count, maxTurn, totalSpanSec, mode) {
   return [start, start + dur];
 }
 
-/** 区间选取：节点与 [r0, r1] 有重叠即在区间内 */
 function omTraceNodeInRange(span, range) {
   if (!range) return true;
   const lo = Math.min(range.r0, range.r1);
@@ -1346,10 +1337,6 @@ function omTraceExtractNormalized(data) {
   };
 }
 
-/**
- * 统一契约：将完整「轨迹」视图渲染到任意独立滚动容器。
- * 布局说明见下。
- */
 function renderExecutionTraceInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -1389,8 +1376,8 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     opts: { ...opts },
     filteredNodes: [],
     totalSpanSec: 1,
-    range: null,        // { r0, r1 } 归一化泳道区间，null 表示未选取
-    brush: null,        // 拖选中的临时状态
+    range: null,
+    brush: null,
     suppressClickUntil: 0
   };
 
@@ -1400,7 +1387,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   if (opts.theme === 'light') root.setAttribute('data-theme', 'light');
   if (doc.visibilityState === 'hidden') root.setAttribute('data-om-motion-paused', 'true');
 
-  // 顶部控制条：视图分段切换（时间泳道 | 内核透视）+ 泳道模式筛选 + 搜索框
   const toolbar = doc.createElement('div');
   toolbar.className = 'om-trace-toolbar';
   toolbar.setAttribute('data-om-trace-toolbar', 'true');
@@ -1544,7 +1530,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   toolbar.appendChild(modesWrap);
   toolbar.appendChild(rightTools);
 
-  // 贯通全宽三轨彩色泳道（输入 / 模型 / 工具）
   const swimWrap = doc.createElement('div');
   swimWrap.className = 'om-trace-swimlane-wrap';
   swimWrap.setAttribute('data-om-trace-swimlane', 'true');
@@ -1565,8 +1550,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       renderAll();
     }
   });
-  // 拖选时间区间：位移 >= 4px 才算拖选（否则仍是点击选中节点）；拖选结束后吞掉紧随其后的 click
-  // 缓存泳道 rect 并在 ResizeObserver/rAF 中更新，避免 pointermove 期间触发强制同步回流
+
   const SWIM_VIEW_W = 920;
   const SWIM_PAD_L = 44;
   const SWIM_PAD_R = 8;
@@ -1684,7 +1668,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   };
   try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
 
-  // 独立滚动流水列表区（支持长会话虚拟滚动）
   const scrollBox = doc.createElement('div');
   scrollBox.className = 'om-trace-scroll';
   scrollBox.setAttribute('data-om-view-scroll', 'trace');
@@ -1700,7 +1683,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   scrollBox.appendChild(itemsHost);
   scrollBox.appendChild(botSpacer);
 
-  // 内核透视全链路舞台（L1 -> L7 流程节点链、7 层耗时比例横条、暗装注入清单、安全审查对比、原子流水表）
   const xrayStage = doc.createElement('div');
   xrayStage.className = 'om-kx-stage';
   xrayStage.setAttribute('data-om-trace-xray-view', 'true');
@@ -2197,7 +2179,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
 
     const frag = doc.createDocumentFragment();
 
-    // 1. 顶部实时/就绪摘要条
     const strip = mk('div', 'om-kx-summary-strip');
     const sLeft = mk('div', 'om-kx-summary-left');
     sLeft.appendChild(mk('span', `om-kx-status-dot${snap.isRunning ? ' is-running' : ''}`));
@@ -2230,7 +2211,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     strip.appendChild(sRight);
     frag.appendChild(strip);
 
-    // 2. L1 -> L7 流程节点链
     const pipe = mk('div', 'om-kx-pipeline');
     pipe.setAttribute('data-native-scrollbar', 'true');
     pipe.setAttribute('data-om-kx-pipeline', 'true');
@@ -2284,7 +2264,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     });
     frag.appendChild(pipe);
 
-    // 3. 7 层耗时比例横条与数值徽标
     const ratioCard = mk('div', 'om-kx-card');
     const ratioHdr = mk('div', 'om-kx-card-hdr');
     ratioHdr.appendChild(mk('span', 'om-kx-card-title', tx('kernelXray.barTitle')));
@@ -2317,10 +2296,8 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     ratioCard.appendChild(badgesWrap);
     frag.appendChild(ratioCard);
 
-    // 4. 双栏深度解剖：L1 暗装注入清单 + L5 安全审查暗卡对比 & L2/L3/L4 指标
     const grid = mk('div', 'om-kx-grid');
 
-    // 左卡：L1 暗装注入清单
     const injCard = mk('div', 'om-kx-card');
     injCard.setAttribute('data-om-kx-injections', 'true');
     const injHdr = mk('div', 'om-kx-card-hdr');
@@ -2363,7 +2340,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     injCard.appendChild(injList);
     grid.appendChild(injCard);
 
-    // 右卡：L5 本地白名单 vs 云端安全审查对比 + L2/L3/L4 核心指标
     const safetyCard = mk('div', 'om-kx-card');
     safetyCard.setAttribute('data-om-kx-safety', 'true');
     const safHdr = mk('div', 'om-kx-card-hdr');
@@ -2387,7 +2363,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     safSplit.appendChild(cloudBox);
     safetyCard.appendChild(safSplit);
 
-    // L2 / L3 / L4 关键子信号条
     const subSigs = mk('div', 'om-kx-subsignals');
     const l2Row = mk('div', 'om-kx-subsig-row');
     l2Row.appendChild(mk('span', 'om-kx-card-sub', `L2 · ${tx('kernelXray.ctxPacked', { tok: fmtTok(snap.contextCache.packedTokens) })}`));
@@ -2428,7 +2403,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
     grid.appendChild(safetyCard);
     frag.appendChild(grid);
 
-    // 5. L6-L7 原子工具步骤与回环流水表
     const stepsCard = mk('div', 'om-kx-card');
     stepsCard.setAttribute('data-om-kx-steps', 'true');
     const stHdr = mk('div', 'om-kx-card-hdr');
@@ -2490,7 +2464,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       stepsCard.appendChild(mk('div', 'om-kx-card-sub', tx('kernelXray.stepsEmpty')));
     }
 
-    // L7 子代理与回环底栏
     const loopBar = mk('div', 'om-kx-loop-bar');
     loopBar.setAttribute('data-om-kx-loop', 'true');
     const lp = snap.loopSummary;
@@ -2587,7 +2560,6 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       return hay.includes(q);
     });
 
-    // 区间选取：泳道始终按（模式+搜索）后的全集绘制，区间外变淡；列表只显示区间内的节点
     const baseNodes = st.filteredNodes;
     let inRangeIds = null;
     if (st.range) {
@@ -2749,13 +2721,6 @@ if (typeof window !== 'undefined') {
   window.renderExecutionTraceInto = renderExecutionTraceInto;
 }
 
-// =========================================================================
-// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
-// =========================================================================
-
-/**
- * 在执行轨迹组件内同步按钮状态并渲染五泳道甘特图与步骤明细流。
- */
 function renderExecutionTraceWidget(tl) {
   const segWrap = el('ctx-trace-view-segs');
   const catWrap = el('ctx-trace-cat-filters');
@@ -2980,9 +2945,6 @@ function renderExecutionTraceWidget(tl) {
   }
 }
 
-/**
- * 绑定会话执行轨迹视图分段、分类筛选胶囊及搜索框。
- */
 function initExecutionTraceControls() {
   const segWrap = el('ctx-trace-view-segs');
   if (segWrap && !segWrap._traceBound) {

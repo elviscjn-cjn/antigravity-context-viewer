@@ -120,7 +120,6 @@ test('Issue #350: readHostThemeConfig reads full config.json seeds, JSONC plugin
   fs.mkdirSync(pluginThemesDir, { recursive: true });
   fs.mkdirSync(disabledThemesDir, { recursive: true });
 
-  // JSONC plugin theme with comments and trailing commas
   fs.writeFileSync(path.join(pluginThemesDir, 'nord-aurora.json'), `{
     // Aurora custom dark theme
     "id": "nord-aurora",
@@ -140,7 +139,6 @@ test('Issue #350: readHostThemeConfig reads full config.json seeds, JSONC plugin
     label: 'Nord Aurora', mode: 'light', seeds: { card: '#eeeeee' }
   }), 'utf8');
 
-  // Disabled plugin using same label must be ignored
   fs.writeFileSync(path.join(disabledThemesDir, 'override.json'), JSON.stringify({
     id: 'override',
     label: 'Nord Aurora',
@@ -184,7 +182,6 @@ test('Issue #350: readHostThemeConfig reads full config.json seeds, JSONC plugin
   assert.equal(res.seedsDark.sidebar, '#272c36');
   assert.equal(res.seedsDark.border, '#4c566a88');
 
-  // app_storage fallback when config.json has no customThemeSeedsDark.background
   const bareCfgPath = path.join(tmpDir, 'bare-config.json');
   const appStoragePath = path.join(tmpDir, 'app_storage.json');
   fs.writeFileSync(bareCfgPath, JSON.stringify({ userSettings: { themeMode: 'THEME_MODE_DARK' } }), 'utf8');
@@ -503,7 +500,6 @@ test('Issue #350: layered host surface tokens adapt cleanly across dark/light cu
     assert.ok(sb.computeContrastRatio(tokens.secondary, tokens.bg) >= 4.5, `${t.name} secondary on bg`);
     assert.ok(sb.computeContrastRatio(tokens.muted, tokens.bg) >= 4.5, `${t.name} muted on bg`);
 
-    // Non-stock themed surfaces expose --ag-panel-* layered tokens and never lock to obsidian
     if (t.name !== 'pure-black') {
       assert.equal(hostStyle.get('--ag-panel-card'), tokens.card, `${t.name} --ag-panel-card`);
       assert.equal(hostStyle.get('--ag-panel-surface'), tokens.surface, `${t.name} --ag-panel-surface`);
@@ -513,7 +509,6 @@ test('Issue #350: layered host surface tokens adapt cleanly across dark/light cu
       assert.notEqual(tokens.inset, '#111113', `${t.name} inset must not lock to obsidian`);
       assert.notEqual(tokens.surface, '#1d1d20', `${t.name} surface must not lock to obsidian`);
     }
-    // Slate dark surface hierarchy is distinct from canvas and preserves cool slate hue (b > r)
     if (t.name === 'slate-dark') {
       assert.equal(tokens.bg, '#282c34');
       assert.notEqual(tokens.card, tokens.bg);
@@ -526,7 +521,6 @@ test('Issue #350: layered host surface tokens adapt cleanly across dark/light cu
     }
   }
 
-  // Stock dark and stock light keep --ag-panel-* unset while still providing readable --ag-host-* tokens
   sb.setCustomColor('panelBg', '');
   setHostThemeResponse({ ok: true, seedsDark: {}, seedsLight: {} });
   await sb.refreshHostAccentFromConfigBridge();
@@ -543,7 +537,6 @@ test('Issue #350: layered host surface tokens adapt cleanly across dark/light cu
     assert.ok(hostStyle.get('--ag-host-surface-elevated'));
   }
 
-  // Cross-tone custom panelBg overrides derive contrast-safe layered surfaces for both directions
   for (const [hostIsLight, customBg, expectedTone] of [
     [true, '#1e293b', 'dark'],
     [false, '#faf4e8', 'light'],
@@ -569,7 +562,6 @@ test('Issue #350: Full Workbench (#fsp-root) and related workbench panes have ze
   assert.ok(fspStart > 0, 'styles.css must contain .fsp-root token block');
   const fspTokenBlock = styles.slice(fspStart, styles.indexOf('.fsp-topchrome', fspStart));
 
-  // Verify zero hardcoded obsidian or static white lock-in inside .fsp-root dark & light token blocks
   for (const token of ['--fsp-card-bg', '--fsp-pop-bg', '--fsp-btn-bg', '--fsp-input-bg', '--fsp-guide-bg', '--fsp-fsbar-bg', '--fsp-ln', '--fsp-chrome-bg']) {
     const matches = fspTokenBlock.match(new RegExp(`${token}\\s*:\\s*([^;]+);`, 'g')) || [];
     assert.ok(matches.length >= 2, `${token} must be declared for both dark and light modes`);
@@ -582,7 +574,6 @@ test('Issue #350: Full Workbench (#fsp-root) and related workbench panes have ze
   assert.match(fspTokenBlock, /\.fsp-root\s*\{[^}]*background:\s*var\(--fsp-bg\)/);
   assert.match(styles, /:host\(\[data-dock="page"\]\)\s+#panel\[data-panel-docked="true"\]\s+#pane-ctx-session/);
 
-  // Verify related workbench modules consume host tokens instead of static obsidian/white lock-in
   const moduleChecks = [
     ['src/renderer/compact-right-pane.js', /--ag-cp-card-bg:\s*var\(--ag-panel-card,/],
     ['src/renderer/requests-table.js', /--rt-surface-head:\s*var\(--ag-panel-surface,/],
@@ -628,7 +619,6 @@ test('Issue #350: full-session-panel canvas palette adapts live to host theme to
       isLightTheme: () => isLight
     });
 
-    // 1. Slate dark theme tokens
     hostVars.set('--ag-panel-card', '#31343c');
     hostVars.set('--ag-panel-elevated', '#393c44');
     hostVars.set('--ag-host-fg', '#d8dee9');
@@ -639,12 +629,10 @@ test('Issue #350: full-session-panel canvas palette adapts live to host theme to
     assert.equal(slatePal.badgeBg, 'rgba(49,52,60,0.84)');
     assert.equal(slatePal.text, '#d8dee9');
     assert.equal(slatePal.sub, '#a0a7b2');
-    // Semantic data-vis colors stay intact
     assert.equal(slatePal.b, '#5F8DE8');
     assert.equal(slatePal.t, '#3E9E8F');
     assert.equal(slatePal.out, '#3B87E8');
 
-    // 2. Live switch to Warm Sepia light theme
     isLight = true;
     hostVars.set('--ag-panel-card', '#efe9e0');
     hostVars.set('--ag-panel-elevated', '#f9f6f1');
@@ -885,7 +873,6 @@ window.t = (k) => k;
     })()`);
     };
 
-    // 1. Custom Slate Dark (#282c34) in BOTH data-dock="page" AND data-dock="aux"
     await evalJs(`(() => {
       document.documentElement.setAttribute('data-theme', 'dark');
       window.__host.setAttribute('data-theme', 'dark');
@@ -910,7 +897,6 @@ window.t = (k) => k;
       const popRgb = parseRgb(s.pop.bg);
       const fgRgb = parseRgb(s.heading.color);
 
-      // Host pane, #fsp-root canvas & .fsp-card all follow live Slate Dark host theme (#282c34) in both page & aux docks
       assert.deepEqual(paneRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #pane-ctx-session must be #282c34`);
       assert.deepEqual(rootRgb, { r: 40, g: 44, b: 52 }, `Slate ${dock} #fsp-root must follow host canvas #282c34: ${s.root.bg}`);
       assert.notDeepEqual(cardRgb, { r: 21, g: 21, b: 23 }, `Slate ${dock} .fsp-card must adapt to Slate host theme instead of obsidian #151517: ${s.card.bg}`);
@@ -922,7 +908,6 @@ window.t = (k) => k;
       assert.ok(ratio(pillFgRgb, pillRgb) >= 4.5, `Slate ${dock} pill text contrast >= 4.5`);
     }
 
-    // 2. Live switch to Custom Warm Sepia Light (#f5efe6)
     await evalJs(`(() => {
       document.documentElement.setAttribute('data-theme', 'light');
       window.__host.setAttribute('data-theme', 'light');
@@ -945,7 +930,6 @@ window.t = (k) => k;
     assert.ok(sepiaCard.r > sepiaCard.b && sepiaCard.r >= 225, `Warm sepia .fsp-card must stay warm-tinted: ${sepia.card.bg}`);
     assert.ok(ratio(sepiaFg, sepiaCard) >= 4.5, 'Warm sepia card text contrast >= 4.5');
 
-    // 2b. Aux-dock dynbg-active under Warm Sepia light keeps #fsp-root transparent and topchrome light frosted
     await evalJs(`(() => {
       document.documentElement.classList.add('ag-dynbg-active');
       window.__host.setAttribute('data-dock', 'aux');
@@ -963,7 +947,6 @@ window.t = (k) => k;
       window.__host.setAttribute('data-dock', 'page');
     })()`);
 
-    // 3. Cross-tone custom panelBg override (dark navy #1e293b while host is light)
     await evalJs(`setCustomColor('panelBg', '#1e293b')`);
     const crossDark = await sampleAll();
     const crossDarkCard = parseRgb(crossDark.card.bg);
@@ -972,7 +955,6 @@ window.t = (k) => k;
     assert.notDeepEqual(crossDarkCard, { r: 21, g: 21, b: 23 }, `Cross-tone dark card must derive from navy #1e293b instead of obsidian #151517: ${crossDark.card.bg}`);
     assert.ok(crossDarkCard.b > crossDarkCard.r && relLum(crossDarkCard) < 0.15, `Cross-tone dark card must stay navy dark: ${crossDark.card.bg}`);
     assert.ok(ratio(parseRgb(crossDark.heading.color), crossDarkCard) >= 4.5, 'Cross-tone dark contrast >= 4.5');
-    // Soft Ink --ag-viz-* semantic statuses must use dark-surface tokens on dark panelBg (not light #2F7A40/#946014/#C53030)
     assert.ok(ratio(parseRgb(crossDark.ok.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-ok contrast >= 4.5 (${crossDark.ok.color} on ${crossDark.card.bg})`);
     assert.ok(ratio(parseRgb(crossDark.wa.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-wa contrast >= 4.5 (${crossDark.wa.color} on ${crossDark.card.bg})`);
     assert.ok(ratio(parseRgb(crossDark.bad.color), crossDarkCard) >= 4.5, `Cross-tone dark .fsp-bad contrast >= 4.5 (${crossDark.bad.color} on ${crossDark.card.bg})`);
@@ -980,7 +962,6 @@ window.t = (k) => k;
     assert.ok(relLum(parseRgb(crossDark.checkbox.bg)) < 0.25, `Cross-tone dark checkbox must stay dark: ${crossDark.checkbox.bg}`);
     assert.ok(relLum(parseRgb(crossDark.fiveLine.bg)) < 0.25, `Cross-tone dark .token-five-line-card must stay dark: ${crossDark.fiveLine.bg}`);
 
-    // 3b. Cross-tone dark panelBg under aux dynbg-active must stay dark (never white-on-white!)
     await evalJs(`(() => {
       document.documentElement.classList.add('ag-dynbg-active');
       window.__host.setAttribute('data-dock', 'aux');
@@ -996,14 +977,12 @@ window.t = (k) => k;
       window.__host.setAttribute('data-dock', 'page');
     })()`);
 
-    // 4. Clearing custom panelBg restores Warm Sepia host pane & warm-tinted #fsp-root immediately
     await evalJs(`setCustomColor('panelBg', '')`);
     const restored = await sampleAll();
     const restoredCard = parseRgb(restored.card.bg);
     assert.deepEqual(parseRgb(restored.pane.bg), { r: 245, g: 239, b: 230 }, 'Clearing panelBg must restore host theme on pane');
     assert.ok(restoredCard.r > restoredCard.b && restoredCard.r >= 225, `Clearing panelBg must restore warm sepia card: ${restored.card.bg}`);
 
-    // 5. Cross-tone custom light panelBg (#faf4e8) on a dark host
     await evalJs(`(() => {
       document.documentElement.setAttribute('data-theme', 'dark');
       window.__host.setAttribute('data-theme', 'dark');
@@ -1016,7 +995,6 @@ window.t = (k) => k;
     assert.ok(crossLightCard.r > crossLightCard.b && relLum(crossLightCard) > 0.7, `Cross-tone light card must stay warm light: ${crossLight.card.bg}`);
     assert.ok(ratio(parseRgb(crossLight.heading.color), crossLightCard) >= 4.5, 'Cross-tone light contrast >= 4.5');
 
-    // 6. Stock dark (#181818) & stock light (#ffffff) fallbacks keep readable layered surfaces
     await evalJs(`(() => {
       setCustomColor('panelBg', '');
       applyHostThemeConfigSnapshot({ ok: true, seedsDark: {}, seedsLight: {} });
@@ -1064,18 +1042,15 @@ test('Issue #350: isLightWorkspaceThemeNow prioritizes data-panel-tone over data
   attrs.delete('data-panel-tone');
   assert.equal(fn(), false);
 
-  // Verify plan-page-redesign, model-usage, and profile requests-table route through isLightWorkspaceThemeNow()
   assert.match(mainSrc, /getTheme:\s*\(\)\s*=>\s*\(isLightWorkspaceThemeNow\(\)\s*\?\s*'light'\s*:\s*'dark'\)/);
   assert.match(mainSrc, /const isLightTone = isLightWorkspaceThemeNow\(\);/);
   assert.match(mainSrc, /const resolveCurrentTheme = \(\)\s*=>\s*\(isLightWorkspaceThemeNow\(\)\s*\?\s*'light'\s*:\s*'dark'\);/);
 
-  // Verify plan-page-redesign uses host surface tokens and cross-tone guards
   const planSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'plan-page-redesign.js'), 'utf8');
   assert.match(planSrc, /--ag-pt-bg-card:\s*var\(--ag-panel-card,\s*var\(--ag-host-card,\s*#161618\)\)/);
   assert.match(planSrc, /--ag-pt-bg-elev:\s*var\(--ag-panel-elevated,\s*var\(--ag-host-surface-elevated,\s*#1e1e20\)\)/);
   assert.match(planSrc, /:host\(\[data-theme="light"\]:not\(\[data-panel-tone="dark"\]\)\)/);
 
-  // Verify context-inspector cross-tone light guard
   const ctxInspSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-inspector.js'), 'utf8');
   assert.ok(
     ctxInspSrc.includes('.om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]'),
@@ -1086,14 +1061,12 @@ test('Issue #350: isLightWorkspaceThemeNow prioritizes data-panel-tone over data
 test('Issue #350: universal solveContrastColor guarantees WCAG AA across 6 training + 8 holdout external themes without theme hardcoding', async () => {
   const { sb, hostStyle, rootStyle, setHostThemeResponse } = loadColorsHelpers();
   const themes14 = [
-    // 6 training set
     { id: 'stock-dark', light: false, bg: '#181818', card: '#1f1f24', fg: '#ececef', accent: '#60a5fa' },
     { id: 'stock-light', light: true, bg: '#ffffff', card: '#f4f4f5', fg: '#18181b', accent: '#2563eb' },
     { id: 'nord-slate', light: false, bg: '#2e3440', card: '#3b4252', fg: '#d8dee9', accent: '#88c0d0', border: '#4c566a88' },
     { id: 'solarized-light', light: true, bg: '#fdf6e3', card: '#eee8d5', fg: '#586e75', accent: '#268bd2' },
     { id: 'solarized-dark', light: false, bg: '#002b36', card: '#073642', fg: '#93a1a1', accent: '#2aa198' },
     { id: 'custom-panel', light: false, bg: '#181818', panelBg: '#2b3648', fg: '#e2e8f0', accent: '#38bdf8' },
-    // 8 holdout validation set (external plugin themes)
     { id: 'oled-neon', light: false, bg: '#000000', card: '#080808', fg: '#e5e7eb', accent: '#00f5d4' },
     { id: 'haze-mid-slate', light: false, bg: '#3b4252', card: '#4c566a', fg: '#e5e9f0', accent: '#81a1c1' },
     { id: 'dracula', light: false, bg: '#282a36', card: '#44475a', fg: '#f8f8f2', accent: '#ff79c6' },
@@ -1145,7 +1118,6 @@ test('Issue #350: universal solveContrastColor guarantees WCAG AA across 6 train
       assert.ok(sb.computeContrastRatio(accentBorder, s) >= 3.0, `${th.id} accent border on ${s} >= 3.0:1`);
     }
     assert.ok(sb.computeContrastRatio(accentOnSoft, accentSoft) >= 4.5, `${th.id} accentOnSoft on accentSoft >= 4.5:1`);
-    // Document root must mirror accent tokens for Light DOM popovers and fullpages
     assert.equal(rootStyle.get('--ag-host-accent-soft-bg'), accentSoft, `${th.id} mirrors --ag-host-accent-soft-bg to documentElement`);
     assert.equal(rootStyle.get('--ag-panel-popover-bg'), popover, `${th.id} mirrors --ag-panel-popover-bg to documentElement`);
   }
@@ -1158,11 +1130,9 @@ test('Issue #350 follow-up: model-speed-compare, heatmap and usage-billing consu
   const hmSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/heatmap.js'), 'utf8');
   const ubSrc = fs.readFileSync(path.join(rootDir, 'src/renderer/usage-billing-center.js'), 'utf8');
 
-  // Style versions bumped so live hot-injection refreshes cached <style> nodes
   assert.doesNotMatch(spdSrc, /const STYLE_VERSION = '3\.1\.0';/, 'model-speed-compare STYLE_VERSION must be bumped');
   assert.doesNotMatch(hmSrc, /const OM_PROFILE_HM_STYLE_VER = 'v1\.0\.72-custom-pickers-neutral-crosshair';/, 'heatmap OM_PROFILE_HM_STYLE_VER must be bumped');
 
-  // model-speed-compare floating menu & picker tokens + light specificity + AA fallbacks + ui-feedback-compatible focus rules
   assert.match(spdSrc, /\.ag-spd-floating-menu\s*\{[^}]*background:\s*var\(--ag-panel-popover-bg,/);
   assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s*\{[^}]*background:\s*var\(--ag-panel-popover-bg,/);
   assert.match(spdSrc, /\.ag-spd-floating-menu\[data-theme="light"\]\s+\.ag-ts-check\s*\{[^}]*#047857/);
@@ -1182,7 +1152,6 @@ test('Issue #350 follow-up: model-speed-compare, heatmap and usage-billing consu
   assert.ok(tierCountBlock, '.ag-spd-tier-count CSS block must exist');
   assert.doesNotMatch(tierCountBlock, /opacity:\s*0\./, '.ag-spd-tier-count must not dim text with bare opacity');
 
-  // heatmap adjacent segmented controls unified to 999px pills without bare opacity + themed popover vars preserving hover/active hierarchy
   assert.match(hmSrc, /--om-hm-popover-bg:\s*var\(--ag-panel-popover-bg,\s*#18191D\)/);
   assert.match(hmSrc, /--om-hm-popover-bg:\s*var\(--ag-panel-popover-bg,\s*#ffffff\)/);
   assert.match(hmSrc, /--om-hm-popover-item-hover:\s*color-mix\(in srgb,\s*var\(--ag-host-fg,\s*#ffffff\)\s*7%,\s*transparent\)/);
@@ -1196,7 +1165,6 @@ test('Issue #350 follow-up: model-speed-compare, heatmap and usage-billing consu
   assert.match(subBtnBlock, /border-radius:\s*999px/, '.om-v-subbar-btn must match adjacent .om-hm-range-btn 999px radius');
   assert.doesNotMatch(subBtnBlock, /opacity:\s*0\./, '.om-v-subbar-btn must use --om-hm-muted instead of bare opacity');
 
-  // usage-billing-center dropdown popover & isolated --menu-hover consume #350 surface tokens without altering page-canvas --hover
   assert.match(ubSrc, /--menu:var\(--ag-panel-popover-bg,#252528\)/);
   assert.match(ubSrc, /--menu:var\(--ag-panel-popover-bg,#FFFFFF\)/);
   assert.match(ubSrc, /--menu-bd:var\(--ag-host-control-border,/);

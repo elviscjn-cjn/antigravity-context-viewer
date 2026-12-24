@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * v1.0.63 专项回归测试：
- * 1. Fork 分支会话（顶部含 `⑂ 分支自 ...` / `Forked from ...` 状态横条）思考态动态背景顶部零断层、
- *    findStageAssociatedHeaders 全量捕获横条与包装壳、syncCanvasBoundsNow 自下而上迭代吸附至 0px、
- *    无真实可见浏览器洞时自动防退化满血触发思考态。
- * 2. 无独立可见菜单栏（[data-testid="title-menu-bar"] 不存在或不可见）的现代一体化顶栏窗口：
- *    resolveNativeTitlebarOverlayColors 优先读取 --ag-host-chat-bg / 可见 @container/titlebar / --background，
- *    syncNativeOverlayTheme 传递 #00000000 全透明底板 + 精确 frameColor/symbolColor，根除右上角 `— □ ×` 黑补丁块。
- * 3. 真实无头 Chromium (deviceScaleFactor=2) 像素与布局级验证。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -420,7 +409,6 @@ function createRendererOverlayHarness({
 }
 
 test('1. Fork 分支会话：findStageAssociatedHeaders 全量捕获标题栏、分支横条与外包壳，syncCanvasBoundsNow 自下而上吸附至 0px', () => {
-  // 场景 A：直接平铺兄弟（标题栏 0..46px + Fork 分支条 46..80px + stage 80..800px）
   const envA = createMockDynEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1 });
   const paneA = envA.doc.createElement('div');
   paneA.__rect = { left: 240, top: 0, width: 1040, height: 800 };
@@ -447,7 +435,6 @@ test('1. Fork 分支会话：findStageAssociatedHeaders 全量捕获标题栏、
   assert.ok(assocA.headers.includes(titleA), '必须捕获主标题栏');
   assert.ok(assocA.headers.includes(forkA), '必须捕获 Fork 分支来源横条');
 
-  // 即使没有预先挂 user-message 且 route 为空，只要有 Fork 横条与思考信号就必须满血触发思考态
   const ctrlA = dynamicBgMod.createDynamicBgController({
     document: envA.doc,
     window: envA.win,
@@ -465,7 +452,6 @@ test('1. Fork 分支会话：findStageAssociatedHeaders 全量捕获标题栏、
   assert.equal(forkInnerA.getAttribute('data-ag-dynbg-surface'), 'true', 'Fork 横条内部实色容器必须同步透明化');
   ctrlA.dispose();
 
-  // 场景 B：stageEl 外包了一层滚动包装壳，顶部组合壳包含英文 Forked from 横条（高 32px）+ 标题栏（高 44px）
   const envB = createMockDynEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1 });
   const paneB = envB.doc.createElement('div');
   paneB.__rect = { left: 260, top: 0, width: 1020, height: 800 };
@@ -524,7 +510,6 @@ test('2. 浏览器挖洞保护：隐藏/残留 data-ag-browser-hole-active 自�
   stage.appendChild(msg);
   env.doc.body.appendChild(stage);
 
-  // 放置一个 display:none 的不可见 [data-browser-hole] + 残留的 data-ag-browser-hole-active="true"
   const hiddenHole = env.doc.createElement('div');
   hiddenHole.setAttribute('data-browser-hole', 'true');
   hiddenHole.__rect = { left: 780, top: 44, width: 500, height: 756 };
@@ -545,7 +530,6 @@ test('2. 浏览器挖洞保护：隐藏/残留 data-ag-browser-hole-active 自�
   assert.equal(env.doc.documentElement.hasAttribute('data-ag-browser-hole-active'), false, '仅有隐藏洞时必须自愈清除 data-ag-browser-hole-active');
   assert.equal(canvas.style.clipPath || '', '', '不可见洞口不得错误裁剪动态背景 Canvas');
 
-  // 让洞口变为真实可见 -> 必须恢复 evenodd 挖洞保护
   hiddenHole.__computedStyle = { display: 'block', visibility: 'visible', opacity: '1' };
   env.doc.documentElement.setAttribute('data-ag-browser-hole-active', 'true');
   ctrl.notifyLayoutBoundsChanged();
@@ -554,7 +538,6 @@ test('2. 浏览器挖洞保护：隐藏/残留 data-ag-browser-hole-active 自�
 });
 
 test('3. 原生标题栏覆层：无独立菜单栏窗口透明底板 #00000000 + 精准 frameColor，根除右上角异色黑方块', () => {
-  // 场景 A：现代无菜单栏深色窗口（--vscode-titleBar-activeBackground / --sidebar 为更黑的 #131313，实际顶栏与聊天底色为 #18181a）
   const hDark = createRendererOverlayHarness({
     hasVisibleMenuBar: false,
     menuBarDisplay: 'none',
@@ -576,7 +559,6 @@ test('3. 原生标题栏覆层：无独立菜单栏窗口透明底板 #00000000 
     hDark.sandbox.__AGContextMeter.dispose();
   }
 
-  // 场景 B：现代无菜单栏窗口且 --ag-host-chat-bg 未设置，应回落可见 @container/titlebar 背景色而非 --sidebar #131313
   const hBarFallback = createRendererOverlayHarness({
     hasVisibleMenuBar: false,
     menuBarDisplay: 'none',
@@ -596,7 +578,6 @@ test('3. 原生标题栏覆层：无独立菜单栏窗口透明底板 #00000000 
     hBarFallback.sandbox.__AGContextMeter.dispose();
   }
 
-  // 场景 C：存在可见独立菜单栏 [data-testid="title-menu-bar"] 时，常规态保留菜单栏精确底色，动态背景激活态再透明
   const hMenu = createRendererOverlayHarness({
     hasVisibleMenuBar: true,
     menuBarBg: '#212121',

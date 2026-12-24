@@ -121,13 +121,11 @@ test('1. loadCodeAssist 完成后若无后续流量则自动重绑，并屏蔽�
     assert.equal(started.ok, true);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 1);
 
-    // 绑定刚完成 10ms 内的 loadCodeAssist（模拟 SetCloudCodeURL -> resetCaches 回声）不得触发再次重绑
     const echoRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(echoRes.status, 200);
     await sleep(90);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 1, '绑定冷却期内的 loadCodeAssist 回声不得触发重绑');
 
-    // 超过冷却期后，模拟 Antigravity 2.42 每 6 分钟一次的 AuthClient loadCodeAssist（随后 LS 被重置，不再有流量抵达代理）
     const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(authRes.status, 200);
     await sleep(90);
@@ -137,13 +135,11 @@ test('1. loadCodeAssist 完成后若无后续流量则自动重绑，并屏蔽�
     assert.equal(setUrlCalls[1].payload?.url, started.localUrl);
     assert.equal(proxy.getStatus().autoRebindCount, 1);
 
-    // 自动重绑后紧接着到来的回声 loadCodeAssist 必须再次被冷却窗口吞掉，绝不死循环
     const postRebindEcho = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(postRebindEcho.status, 200);
     await sleep(90);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 2, '自动重绑后的 loadCodeAssist 回声不得引起重绑循环');
 
-    // 验证重绑后的模型目录响应继续正常改写上限
     const modelsRes = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
     assert.equal(modelsRes.status, 200);
     const parsed = JSON.parse(modelsRes.body);
@@ -190,7 +186,6 @@ test('2. loadCodeAssist 结束后观察窗口内收到后续代理请求，证�
     const lcaRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(lcaRes.status, 200);
 
-    // 紧随 loadCodeAssist 后发出 fetchAvailableModels（模拟 CodeAssistClient 正常成对刷新，未触发 UpdateEndpointURL）
     await sleep(15);
     const modelsRes = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
     assert.equal(modelsRes.status, 200);
@@ -247,19 +242,15 @@ test('3. 流式生成进行中时推迟 post-loadCodeAssist 重绑，待生成�
     assert.equal(setCalls.length, 1);
 
     await sleep(35);
-    // 启动一条进行中的流式生成请求
     const streamPromise = sendProxyPost(started.port, '/v1internal:streamGenerateContent');
     await streamStarted;
 
-    // 流式生成进行期间触发 6 分钟 loadCodeAssist
     const lcaRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(lcaRes.status, 200);
 
-    // 即使已超过 postAuthRebindDelayMs，只要流式生成还在进行就不得触发重绑
     await sleep(80);
     assert.equal(setCalls.length, 1, '流式生成尚未结束前不得调用 SetCloudCodeURL');
 
-    // 结束流式生成 -> 推迟的重绑立即补发
     releaseStream();
     const streamRes = await streamPromise;
     assert.equal(streamRes.status, 200);
@@ -307,7 +298,6 @@ test('4. 停用或关闭代理时必须取消待执行的 post-loadCodeAssist �
     const lcaRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(lcaRes.status, 200);
 
-    // 观察窗口内用户关闭代理，应切回原上游且不再触发任何指向本地端口的残留重绑
     const offRes = await proxy.applyConfig({ enabled: false, syncLs: true });
     assert.equal(offRes.enabled, false);
     assert.equal(setCalls.length, 2);
@@ -354,14 +344,12 @@ test('5. ensureLanguageServerBound 在同端口静默失绑（流量超时）时
     assert.equal(started.ok, true);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 1);
 
-    // 刚收到流量时，同端口巡检应跳过
     const m1 = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
     assert.equal(m1.status, 200);
     const freshCheck = await proxy.ensureLanguageServerBound({ api: mockApi, minIntervalMs: 0 });
     assert.equal(freshCheck.ok, true);
     assert.equal(freshCheck.rebound, false);
 
-    // 超过 1x 静默阈值（55ms）无任何流量 -> 判定静默失绑并执行同端口重绑
     await sleep(70);
     const staleRebind1 = await proxy.ensureLanguageServerBound({ api: mockApi, minIntervalMs: 0 });
     assert.equal(staleRebind1.ok, true);
@@ -369,13 +357,11 @@ test('5. ensureLanguageServerBound 在同端口静默失绑（流量超时）时
     assert.equal(staleRebind1.trafficStale, true);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 2);
 
-    // 若离线仍持续无流量，第 2 次静默重绑应退避到 2x（110ms），70ms 时不应频繁刷 SetCloudCodeURL
     await sleep(70);
     const backedOff = await proxy.ensureLanguageServerBound({ api: mockApi, minIntervalMs: 0 });
     assert.equal(backedOff.ok, true);
     assert.equal(backedOff.rebound, false, '离线持续无流量时应受 2x 退避保护');
 
-    // 再等待超过 2x 阈值 -> 允许再次兜底重绑
     await sleep(55);
     const staleRebind2 = await proxy.ensureLanguageServerBound({ api: mockApi, minIntervalMs: 0 });
     assert.equal(staleRebind2.ok, true);
@@ -383,7 +369,6 @@ test('5. ensureLanguageServerBound 在同端口静默失绑（流量超时）时
     assert.equal(staleRebind2.trafficStale, true);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 3);
 
-    // 一旦恢复真实流量，退避计数立刻清零回到 1x（55ms）
     const m2 = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
     assert.equal(m2.status, 200);
     await sleep(70);
@@ -484,14 +469,12 @@ test('7. sidecars/panel/main.mjs 在仅开启上下文上限代理（无外部�
       cloudCodeProxy: fakeProxy
     });
 
-    // 切到 sidecar-only 模式后调用轮询循环：即使跳过 CDP 注入也必须执行代理绑定巡检
     await sidecarRt.setNativeMountMode('sidecar-only');
     ensureCalls.length = 0;
     await sidecarRt.runDualModePollCycle();
     assert.equal(ensureCalls.length, 1, 'sidecar-only 模式下轮询周期也应对纯上下文上限代理触发 ensureLanguageServerBound');
     assert.equal(ensureCalls[0]?.connectOptions?.useSidecarEnv, true);
 
-    // /api/snapshot 同样应对纯上下文上限代理触发巡检
     await sidecarRt.dispatchPanelApi('/api/snapshot', {});
     assert.equal(ensureCalls.length, 2, '快照刷新应对纯上下文上限代理触发 ensureLanguageServerBound');
     assert.equal(ensureCalls[1]?.connectOptions?.useSidecarEnv, true);
@@ -613,7 +596,6 @@ test('9. 端到端模拟 Antigravity 2.42 连续 3 轮 6 分钟鉴权重置（Up
       if (method === 'SetCloudCodeURL') {
         setCloudCodeCount += 1;
         lsEndpointUrl = payload.url;
-        // 模拟 CodeAssistClient.SetEndpointURL -> resetCaches() 异步触发回声 loadCodeAssist + fetchAvailableModels
         const t = setTimeout(() => {
           void postToUrl(lsEndpointUrl, '/v1internal:loadCodeAssist')
             .then(() => postToUrl(lsEndpointUrl, '/v1internal:fetchAvailableModels'))
@@ -646,24 +628,19 @@ test('9. 端到端模拟 Antigravity 2.42 连续 3 轮 6 分钟鉴权重置（Up
     assert.equal(started.ok, true);
     assert.equal(lsEndpointUrl, started.localUrl);
 
-    // 等待首次 resetCaches 回声完成
     await sleep(75);
     assert.equal(setCloudCodeCount, 1, '首次绑定后的回声不得引发二次重绑');
     assert.equal(proxy.getStatus().rewriteCount, 1);
 
-    // 连续模拟 3 轮 Antigravity 2.42 周期性 AuthClient 校验（发送 loadCodeAssist 后将 endpointURL 重置回官方直连）
     for (let cycle = 1; cycle <= 3; cycle += 1) {
       const lcaRes = await postToUrl(lsEndpointUrl, '/v1internal:loadCodeAssist');
       assert.equal(lcaRes.status, 200);
-      // 模拟 ValidateAndOnboardAccount -> AntigravityHubAuthProvider.UpdateEndpointURL 静默覆盖回官方上游
       lsEndpointUrl = upstreamUrl;
 
-      // 等待代理观察窗口结束并完成自动重绑 + 回声吸收
       await sleep(100);
       assert.equal(lsEndpointUrl, started.localUrl, `第 ${cycle} 轮静默重置后 LS 端点必须自愈回本地代理`);
       assert.equal(setCloudCodeCount, 1 + cycle, `第 ${cycle} 轮应且仅应触发 1 次自愈重绑（无死循环）`);
 
-      // 验证随后拉取的模型上限仍为覆写值 800000，而非官方默认 512000
       const modelsRes = await postToUrl(lsEndpointUrl, '/v1internal:fetchAvailableModels');
       assert.equal(modelsRes.status, 200);
       const parsed = JSON.parse(modelsRes.body);
@@ -725,7 +702,6 @@ test('10. 动态自动重连开关默认关闭：关闭时不触发同端口重�
     assert.equal(started.autoRebind, false);
     assert.equal(ls1Calls.filter((c) => c.method === 'SetCloudCodeURL').length, 1);
 
-    // 开关关闭时：loadCodeAssist 后与流量超时后均不得对同端口 LS 重发 SetCloudCodeURL
     await sleep(30);
     const lca1 = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(lca1.status, 200);
@@ -736,14 +712,12 @@ test('10. 动态自动重连开关默认关闭：关闭时不触发同端口重�
     assert.equal(staleCheckOff.ok, true);
     assert.equal(staleCheckOff.rebound, false, '关闭开关时同端口流量超时不得触发重绑');
 
-    // 但当 LS 真正重启换端口（endpointChanged=true）时，仍应照常恢复绑定
     const portChangeRes = await proxy.ensureLanguageServerBound({ api: api2, minIntervalMs: 0 });
     assert.equal(portChangeRes.ok, true);
     assert.equal(portChangeRes.rebound, true);
     assert.equal(portChangeRes.endpointChanged, true);
     assert.equal(ls2Calls.filter((c) => c.method === 'SetCloudCodeURL').length, 1);
 
-    // 运行期通过 setAutoRebind(true) 即时开启：不重启代理即可开始处理 post-loadCodeAssist 自愈
     assert.equal(proxy.setAutoRebind(true), true);
     assert.equal(proxy.getStatus().autoRebind, true);
     await sleep(30);
@@ -752,7 +726,6 @@ test('10. 动态自动重连开关默认关闭：关闭时不触发同端口重�
     await sleep(60);
     assert.equal(ls2Calls.filter((c) => c.method === 'SetCloudCodeURL').length, 2, '运行期开启后应自动重绑');
 
-    // 观察窗口内运行期关闭 setAutoRebind(false) 必须立刻取消挂起的重绑
     await sleep(30);
     const lca3 = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(lca3.status, 200);
@@ -777,7 +750,6 @@ test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开�
     savePluginSettings({ cloudCodeContextAutoRebind: false }, { agDir: tmpDir });
     assert.equal(getPluginSettings({ agDir: tmpDir }).cloudCodeContextAutoRebind, false);
 
-    // 验证 live-host /cloudcode-context-save 仅传 { autoRebind } 时只更新重连开关，不调用 applyConfig 误启停主代理
     let applyCount = 0;
     const setAutoRebindLog = [];
     let currentAutoRebind = false;
@@ -857,7 +829,6 @@ test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开�
       await new Promise((r) => srv.close(r));
     }
 
-    // 校验双端 UI 标记与 21 国语言风险提示完整性
     const sidecarHtml = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.html'), 'utf8');
     assert.ok(sidecarHtml.includes('id="ag-sc-toggle-cc-rebind"'), 'Sidecar UI 应包含防失绑自动重连按钮');
     assert.ok(sidecarHtml.includes('data-i18n="sidecar.ctxProxyAutoRebindDesc"'), 'Sidecar UI 应展示简短风险提示');
@@ -906,7 +877,6 @@ test('12. loadCodeAssist 等待上游返回期间若并发抵达 fetchAvailableM
     assert.equal(setCalls.length, 1);
 
     await sleep(35);
-    // 模拟真实 5 分钟刷新：loadCodeAssist 先发出并在等待上游，20ms 后 fetchAvailableModels 并发到达
     const lcaPromise = sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     await sleep(20);
     const modelsRes = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
@@ -915,12 +885,10 @@ test('12. loadCodeAssist 等待上游返回期间若并发抵达 fetchAvailableM
     assert.equal(modelsRes.status, 200);
     assert.equal(proxy.getStatus().rewriteCount, 1);
 
-    // 超过 postAuthRebindDelayMs 后仍不得触发多余 SetCloudCodeURL
     await sleep(90);
     assert.equal(setCalls.length, 1, '并发 fetchAvailableModels 同组刷新不得触发多余 SetCloudCodeURL');
     assert.equal(proxy.getStatus().autoRebindCount, 0);
 
-    // 随后单独发出的 6 分钟 AuthClient loadCodeAssist（无并发 fetchAvailableModels）仍应正常触发自愈重绑
     const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(authRes.status, 200);
     await sleep(90);

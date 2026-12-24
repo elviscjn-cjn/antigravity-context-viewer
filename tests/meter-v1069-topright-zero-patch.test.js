@@ -1,23 +1,5 @@
 'use strict';
 
-/**
- * v1.0.69 专项回归测试：
- * 彻底根除 Antigravity 2.42.0 客户端右上角窗口控制三键（— ❐ ×）与侧栏切换键（[◫]）
- * 在常规非思考态及全状态（深色/浅色/自定义 Nord 主题/侧栏展开+思考流光态）下的矩形灰色底块色差。
- *
- * 验证内容：
- * 1. 源码与打包产物契约：全状态无门控透明化外层壳、常态内部按钮去底保留悬停/聚焦/激活态、
- *    markHostTopRightControlWrappers 1~3 层标记与卸载彻底还原。
- * 2. 真实无头 Chromium (2x DPR) 注入真实 lib/meter-renderer.js：
- *    - 精简模式常规非思考态（侧栏收起）：两块外层灰底归零，PNG 实拍像素 RGB 差值 === 0；
- *    - 悬停 — 恢复原生微亮底色，悬停 × 恢复 #e81123 (232,17,35) 原生红底白字；
- *    - 保护“打开 IDE ⌄”胶囊、弹窗关闭键、左侧栏与大圆角容器零误伤；
- *    - 支持无 data-testid 仅带 aria-label="Minimize/Maximize/Close" 与中文标签的外层 1~3 层外壳；
- *    - 宿主 React 重挂载顶栏与路由切换自动补标；
- *    - dispose() 卸载后 100% 清理 data-ag-top-ctrl-wrap 与样式节点；
- *    - 浅色常规态、Nord 主题态、侧栏展开+思考流光态全状态实测 RGB 差值 === 0。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -114,10 +96,6 @@ class SimpleCdp {
   close() { try { this.ws.close(); } catch { } }
 }
 
-/**
- * 纯原生 PNG 解码器（支持 8-bit TrueColor / TrueColor+Alpha 与 5 种标准行滤镜），
- * 用于直接读取无头 Chromium 截屏字节并做精确像素 RGB 断言。
- */
 function decodePng(buf) {
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (!buf.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG signature');
@@ -473,11 +451,8 @@ async function sampleScenePixels(cdp) {
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   const png = decodePng(Buffer.from(shot.data, 'base64'));
   const s = rects.dpr;
-  // 采样顶栏无文字空白处（titlebar 中偏左空隙）
   const basePt = { x: (rects.titlebar.left + 260) * s, y: (rects.titlebar.top + 8) * s };
-  // 采样 [◫] 外层壳左上角内部（避开按钮图标，位于外包灰框区域内）
   const auxPt = { x: (rects.auxOuter.left + 3) * s, y: (rects.auxOuter.top + 8) * s };
-  // 采样 — ❐ × 外层壳左上角内部（避开符号，位于按钮与外壳边缘内）
   const wcoPt = { x: (rects.wcoOuter.left + 5) * s, y: (rects.wcoOuter.top + 8) * s };
   return {
     rects,
@@ -516,13 +491,11 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
       await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
       await new Promise((r) => setTimeout(r, 250));
 
-      // 修复前：确认确实存在两块高亮灰底补丁块
       const beforePx = await sampleScenePixels(cdp);
       assert.deepEqual(beforePx.baseRgb, [24, 24, 26], '修复前顶栏基准色应为 #18181a');
       assert.deepEqual(beforePx.auxWrapRgb, [40, 41, 46], '修复前 [◫] 外壳应为突出灰块 #28292e');
       assert.deepEqual(beforePx.wcoWrapRgb, [40, 41, 46], '修复前 — ❐ × 外壳应为突出灰块 #28292e');
 
-      // 注入真实打包后的 lib/meter-core.js + lib/meter-renderer.js
       await cdp.eval(`new Promise((resolve, reject) => {
         const load = (src) => new Promise((ok, fail) => {
           const sc = document.createElement('script');
@@ -534,7 +507,6 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
         load('/meter-core.js').then(() => load('/bundle.js')).then(() => setTimeout(resolve, 260)).catch(reject);
       })`);
 
-      // 检查属性、样式及防误伤隔离
       const domState = await cdp.eval(`(() => {
         const html = document.documentElement;
         const g = (id) => document.getElementById(id);
@@ -591,12 +563,10 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
       assert.equal(domState.btnMinBg, 'rgba(0, 0, 0, 0)');
       assert.equal(domState.btnCloseBg, 'rgba(0, 0, 0, 0)');
 
-      // 修复后像素级 RGB 断言：差值必须严格为 0
       const afterPx = await sampleScenePixels(cdp);
       assert.equal(rgbMaxDiff(afterPx.baseRgb, afterPx.auxWrapRgb), 0, `常规深色态 [◫] 外壳像素 RGB 差值必须为 0: base=${afterPx.baseRgb} aux=${afterPx.auxWrapRgb}`);
       assert.equal(rgbMaxDiff(afterPx.baseRgb, afterPx.wcoWrapRgb), 0, `常规深色态 — ❐ × 外壳像素 RGB 差值必须为 0: base=${afterPx.baseRgb} wco=${afterPx.wcoWrapRgb}`);
 
-      // 真实鼠标悬停 — 按钮：保留原生微亮悬停底色
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved',
         x: Math.round(afterPx.rects.btnMin.left + afterPx.rects.btnMin.width / 2),
@@ -606,7 +576,6 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
       const hoverMinBg = await cdp.eval(`getComputedStyle(document.getElementById('btn-min')).backgroundColor`);
       assert.notEqual(hoverMinBg, 'rgba(0, 0, 0, 0)', `悬停 — 按钮必须保留原生悬停底色，实际=${hoverMinBg}`);
 
-      // 真实鼠标悬停 × 按钮：保留 #e81123 原生红底白字 + 像素级验证
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved',
         x: Math.round(afterPx.rects.btnClose.left + afterPx.rects.btnClose.width / 2),
@@ -622,11 +591,9 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
       const hoverClosePx = await sampleScenePixels(cdp);
       assert.deepEqual(hoverClosePx.closeCornerRgb, [232, 17, 35], '悬停 × 按钮实拍像素必须为 #e81123');
 
-      // 移开鼠标后恢复常态透明
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 10 });
       await new Promise((r) => setTimeout(r, 60));
 
-      // 模拟宿主 React 顶栏重挂载 + 路由切换 -> 自动重新补标
       await cdp.eval(`(() => {
         const oldWco = document.getElementById('wco-outer-shell');
         const fresh = document.createElement('div');
@@ -646,7 +613,6 @@ test('2. 真实无头 Chromium (2x DPR): 常规深色非思考态精简模式零
       assert.equal(remountState.midAttr, 'true', '宿主 React 重挂载中文三键内层壳后必须自动补标');
       assert.equal(remountState.outerBg, 'rgba(0, 0, 0, 0)', '重挂载后外层壳背景必须重新归零透明');
 
-      // 卸载 dispose() 后必须 100% 清理 data-ag-top-ctrl-wrap 与样式节点
       const disposeDiag = await cdp.eval(`(() => {
         const hasMeter = Boolean(window.__AGContextMeter);
         const hasDispose = typeof window.__AGContextMeter?.dispose === 'function';

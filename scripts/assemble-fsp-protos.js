@@ -1,21 +1,4 @@
 'use strict';
-/**
- * 完整会话面板原装样机引擎幂等总装脚本 (scripts/assemble-fsp-protos.js)
- *
- * 职责：
- * 1. 按确定顺序读取 src/renderer/fsp-proto/ 下的原装样式与引擎包：
- *    - proto-pack-a (.css / .js): 顶栏快捷「+」/ 配置弹窗全选全不选 / 0 卡空态 + 01 / 02 / 03 卡
- *    - proto-pack-b (.css / .js): 04 / 05 / 06 / 08 卡
- *    - proto-pack-c (.css / .js): 07 / 09 / 10 / 12 卡与抽屉联动
- *    - proto-pack-d (.css / .js): 预留第 11 卡（子代理编队）定稿扩展位，存在即自动拼入
- * 2. 执行红线合规门禁（零紫色色值、零宿主强调色变量引用、零禁用词、零 crosshair 光标）。
- * 3. 将三组（或四组）原装 CSS + Shadow DOM 双主题与主网格定位保护层，幂等写入
- *    src/renderer/styles.css 的受控标记区。
- * 4. 将三组（或四组）原装 JS 经过 21 语词典代理与 __AG_TR__ 国际化解耦变换后，
- *    幂等内联写入 src/renderer/full-session-panel.js 的受控标记区，保证单独加载
- *    full-session-panel.js + styles.css 在 Node VM 与无头 Chromium 中 100% 自包含可用，
- *    且 100% 通过 check-i18n-strict.js（totalViolations = 0）。
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -37,9 +20,6 @@ const OPTIONAL_PACK_D = 'proto-pack-d';
 const BANNED_WORD_RE = /驾驶舱|全景驾驶舱|cockpit|圣诞|火焰尺|存储舱|元凶/i;
 const BANNED_PURPLE_RE = /#(?:7c5cff|8b5cf6|a855f7|8c72d8|9b82e0|b7a2f0|7a5ac8|c76293|d56c9e)\b|--ag-host-accent\b|--primary\b/i;
 
-/**
- * 常见中文片段到简洁英文的辅助翻译对照表，确保非中文界面下 Tooltip 与子标签也完全自然无裸中文
- */
 const AUX_ZH_TO_EN = new Map([
   ['主代理', 'Main Agent'],
   ['轮次', 'Turn'],
@@ -144,7 +124,6 @@ const AUX_ZH_TO_EN = new Map([
 function fallbackEnForZh(zh) {
   const trimmed = String(zh || '').trim();
   if (AUX_ZH_TO_EN.has(trimmed)) return AUX_ZH_TO_EN.get(trimmed);
-  // 尽量将内置中文词根映射为易读英文，避免直出裸中文
   let s = String(zh || '');
   const pairs = [
     ['用户提示词与工具结果 + 助手输出与思考，压缩后还包含历史摘要.', 'User prompts, tool outputs, assistant replies & thinking, plus compaction summaries.'],
@@ -239,7 +218,6 @@ function fallbackEnForZh(zh) {
   for (const [k, v] of pairs) {
     if (s.includes(k)) s = s.split(k).join(v);
   }
-  // 如仍残余少量汉字，转作英文占位确保非中文界面整洁
   if (/[\u4e00-\u9fff]/.test(s)) {
     const cleaned = s.replace(/[\u4e00-\u9fff]+/g, ' ').replace(/\s+/g, ' ').trim();
     return cleaned || 'Info';
@@ -247,9 +225,6 @@ function fallbackEnForZh(zh) {
   return s;
 }
 
-/**
- * 找出 const <dictName> = (Object.freeze)?({ ... }) 的起止索引与解析后的英文键值表
- */
 function locateDictDeclaration(code, dictName) {
   const re = new RegExp(`const\\s+${dictName}\\s*=\\s*(?:Object\\.freeze\\s*\\()?\\s*\\{`);
   const m = re.exec(code);
@@ -289,7 +264,6 @@ function locateDictDeclaration(code, dictName) {
     }
   }
   let end = i + 1;
-  // 如果外层包了 Object.freeze(...)，吃掉收尾的 )
   const after = code.slice(end);
   const closeParen = /^\s*\)/.exec(after);
   if (m[0].includes('Object.freeze') && closeParen) {
@@ -303,12 +277,7 @@ function locateDictDeclaration(code, dictName) {
   return { start, end, parsed };
 }
 
-/**
- * 词法级将 JS 代码中的中文字符串与模板文本段安全转换为 __AG_TR__ 调用，
- * 完整保留所有注释、正则表达式、模板插值 ${...} 与非中文代码。
- */
 function internationalizeJsLiterals(code, enDict) {
-  // 1. 先将 tx('key', '中文fallback'...) 和 tFn('key', '中文fallback'...) 的中文 fallback 替换为纯英文 fallback
   code = code.replace(
     /(\b(?:tx|tFn)\s*\(\s*['"]([a-zA-Z0-9_.-]+)['"]\s*,\s*)(['"])([^'"\n]*[\u4e00-\u9fff][^'"\n]*)\3/g,
     (full, prefix, key, _q, zhFallback) => {
@@ -317,7 +286,6 @@ function internationalizeJsLiterals(code, enDict) {
     }
   );
 
-  // 2. 词法扫描整个文件：处理普通单/双引号字符串与模板字符串中的中文文本段
   const out = [];
   const len = code.length;
   let i = 0;
@@ -328,7 +296,6 @@ function internationalizeJsLiterals(code, enDict) {
       for (let j = s.length - 1; j >= 0; j--) {
         const ch = s[j];
         if (!/\s/.test(ch)) {
-          // 读取前面的标识符（若有）
           if (/[A-Za-z0-9_$]/.test(ch)) {
             let word = ch;
             let p = j - 1;
@@ -358,12 +325,10 @@ function internationalizeJsLiterals(code, enDict) {
     const flushChunk = () => {
       if (!chunk) return;
       if (/[\u4e00-\u9fff]/.test(chunk)) {
-        // 拆出 chunk 中的中文内容（保持其中 HTML 标签结构完整，只包不含 '<' '>' 的纯文本段）
         const parts = chunk.split(/(<[^>]*>)/g);
         for (const pt of parts) {
           if (!pt) continue;
           if ((pt.startsWith('<') && pt.endsWith('>')) || !/[\u4e00-\u9fff]/.test(pt)) {
-            // 特殊检查：如果标签属性如 aria-label="中文" / title="中文" 含中文，也国际化属性值
             if (pt.startsWith('<') && /[\u4e00-\u9fff]/.test(pt)) {
               const attrFixed = pt.replace(/(\b(?:aria-label|title|placeholder|alt)\s*=\s*")([^"]*[\u4e00-\u9fff][^"]*)"/g, (_, pre, zhVal) => {
                 const enVal = fallbackEnForZh(zhVal);
@@ -399,7 +364,6 @@ function internationalizeJsLiterals(code, enDict) {
       }
       if (ch === '$' && code[p + 1] === '{') {
         flushChunk();
-        // 扫描 ${ ... } 内部表达式（递归处理内部嵌套字符串与模板！）
         let depth = 1;
         let ep = p + 2;
         while (ep < len && depth > 0) {
@@ -448,7 +412,6 @@ function internationalizeJsLiterals(code, enDict) {
 
   while (i < len) {
     const ch = code[i];
-    // 行注释
     if (ch === '/' && code[i + 1] === '/') {
       const nl = code.indexOf('\n', i);
       const end = nl === -1 ? len : nl;
@@ -456,7 +419,6 @@ function internationalizeJsLiterals(code, enDict) {
       i = end;
       continue;
     }
-    // 块注释
     if (ch === '/' && code[i + 1] === '*') {
       const end = code.indexOf('*/', i + 2);
       const next = end === -1 ? len : end + 2;
@@ -464,7 +426,6 @@ function internationalizeJsLiterals(code, enDict) {
       i = next;
       continue;
     }
-    // 正则字面量
     if (ch === '/' && isRegexStart()) {
       let p = i + 1;
       let inClass = false;
@@ -481,7 +442,6 @@ function internationalizeJsLiterals(code, enDict) {
       i = p;
       continue;
     }
-    // 单/双引号字符串
     if (ch === "'" || ch === '"') {
       const q = ch;
       let p = i + 1;
@@ -491,7 +451,6 @@ function internationalizeJsLiterals(code, enDict) {
         p++;
       }
       const lit = code.slice(i, p);
-      // 检查是否作为对象键名（后紧跟冒号）
       let look = p;
       while (look < len && (code[look] === ' ' || code[look] === '\t')) look++;
       const isObjKey = code[look] === ':' && prevNonWsToken(out) !== '?';
@@ -507,7 +466,6 @@ function internationalizeJsLiterals(code, enDict) {
       i = p;
       continue;
     }
-    // 模板字符串
     if (ch === '`') {
       const parsed = parseTemplate(i);
       out.push(parsed.text);
@@ -529,8 +487,7 @@ function buildEmbeddedPackJs(packName, rawJs) {
     const loc = locateDictDeclaration(code, dn);
     if (!loc) continue;
     enDict = Object.assign({}, enDict, (loc.parsed && loc.parsed.en) || {});
-    // 生成轻量 21 语代理对象：中文与其余 20 语优先通过 globalThis.__AG_T_FOR_LANG__ / __AG_T__ 查完整 PANEL_I18N + 18 语包，
-    // 离线纯 VM 环境下回退到纯英文表（不含硬编码中文，确保 check-i18n-strict 0 违规且体积精简）
+
     const enJson = JSON.stringify(loc.parsed.en || {}, null, 2);
     const replacement =
       `const ${dn} = (function () {\n` +
@@ -555,7 +512,6 @@ function buildEmbeddedPackJs(packName, rawJs) {
 
   code = internationalizeJsLiterals(code, enDict);
 
-  // 语法自检
   try {
     new vm.Script(code, { filename: `${packName}.embedded.js` });
   } catch (err) {
@@ -702,13 +658,11 @@ function assembleFspProtos(opts = {}) {
     }
   }
 
-  // 1. 幂等拼入 styles.css
   const stylesBefore = fs.readFileSync(STYLES_PATH, 'utf8');
   const stylesPayload = cssParts.join('\n\n') + '\n' + buildHostBridgeCss().trim();
   const stylesAfter = upsertManagedSection(stylesBefore, CSS_BEGIN, CSS_END, stylesPayload, true);
   fs.writeFileSync(STYLES_PATH, stylesAfter, 'utf8');
 
-  // 2. 幂等拼入 full-session-panel.js（放在文件末尾受控区，确保主 IIFE 与原装引擎同文件自包含）
   const fspBefore = fs.readFileSync(FSP_JS_PATH, 'utf8');
   const trHelper =
     `(function __initFspProtoPacks() {\n` +
@@ -727,7 +681,6 @@ function assembleFspProtos(opts = {}) {
     `})();`;
 
   const fspAfter = upsertManagedSection(fspBefore, JS_BEGIN, JS_END, trHelper, true);
-  // 整体语法自检
   new vm.Script(fspAfter, { filename: 'full-session-panel.js' });
   fs.writeFileSync(FSP_JS_PATH, fspAfter, 'utf8');
 

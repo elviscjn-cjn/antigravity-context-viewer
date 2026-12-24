@@ -84,7 +84,6 @@ test('Round 16-1: fetchAccountQuotaViaCloudCode 完整兼容 CloudCode snake_cas
     return { ok: false, status: 404, text: async () => '{}' };
   };
 
-  // 场景 A: paid_tier 使用 snake_case display_name + quota_multiplier: 20，且 cloudaicompanion_project 为对象
   const res20x = await fetchAccountQuotaViaCloudCode('mock-token-20x', {
     fetch: makeMockFetch({
       cloudaicompanion_project: { id: 'proj-snake-20x' },
@@ -119,7 +118,6 @@ test('Round 16-1: fetchAccountQuotaViaCloudCode 完整兼容 CloudCode snake_cas
   assert.equal(resolved20x.tierName, 'Google AI Ultra 20x');
   assert.equal(resolved20x.tierLockedByOfficial, true);
 
-  // 场景 B: 无 paid_tier / current_tier，仅在 allowed_tiers 中通过 is_active: true + tier_multiplier: 5 标识 ULTRA 5x
   const res5x = await fetchAccountQuotaViaCloudCode('mock-token-5x', {
     fetch: makeMockFetch({
       cloudaicompanion_project: 'proj-snake-5x',
@@ -161,12 +159,6 @@ test('Round 16-2: collectTokenHistoryAsync 全链路写缓存日汇总、全站�
     const nowMs = now.getTime();
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
 
-    // 3 条调用覆盖:
-    // 1) 已归属 Desktop: input 20k, cacheWrite 80k, cacheRead 100k, output 10k -> total 210k
-    // 2) 已归属 CLI:     input 10k, cacheWrite 40k, cacheRead 50k,  output 5k  -> total 105k
-    // 3) 未归属 Desktop: input 5k,  cacheWrite 30k, cacheRead 15k,  output 2k  -> total 52k
-    // 合计: input 35k, cacheWrite 150k, cacheRead 165k, output 17k, total 367k
-    // 总缓存命中率 = 165k / (35k + 150k + 165k) = 165 / 350 = 47.1%（若漏掉 cacheWrite 会虚高至 165/200 = 82.5%）
     const calls = {
       desk_acct_cw: {
         callId: 'desk_acct_cw',
@@ -242,19 +234,16 @@ test('Round 16-2: collectTokenHistoryAsync 全链路写缓存日汇总、全站�
       now
     });
 
-    // 1. 全站与分来源日汇总 cacheWrite 守恒
     assert.equal(hist.dailyMap[todayKey]?.cacheWrite, 150_000);
     assert.equal(hist.dailyMapBySource.desktop[todayKey]?.cacheWrite, 110_000);
     assert.equal(hist.dailyMapBySource.cli[todayKey]?.cacheWrite, 40_000);
     assert.equal(hist.summary.totalCacheCreationTokens, 150_000);
     assert.equal(hist.summary.currentMonthCacheCreation, 150_000);
 
-    // 2. 全站 cacheReadStats 与 dailyInsights 的缓存命中率均计入 cacheWrite 分母 (165 / 350 = 47.1%)
     assert.equal(hist.summary.cacheReadStats.cacheReadPct, 47.1);
     assert.equal(hist.crossSessionInsights.dailyInsights[todayKey]?.cacheWrite, 150_000);
     assert.equal(hist.crossSessionInsights.dailyInsights[todayKey]?.cacheReadPct, 47.1);
 
-    // 3. 账号归属 + 未归属在 cacheWrite 维度严格守恒
     const acctRec = hist.usageByAccount[scopeKey];
     const unattrRec = hist.unattributedUsage;
     assert.ok(acctRec, '应生成已归属账号明细');
@@ -263,14 +252,11 @@ test('Round 16-2: collectTokenHistoryAsync 全链路写缓存日汇总、全站�
     assert.equal(unattrRec.totalCacheCreationTokens, 30_000);
     assert.equal(unattrRec.currentMonthCacheCreation, 30_000);
     assert.equal(unattrRec.dailyMap[todayKey]?.cacheWrite, 30_000);
-    // 未归属缓存命中率 = 15k / (5k + 30k + 15k) = 30.0%
     assert.equal(unattrRec.cacheReadStats.cacheReadPct, 30);
 
-    // 4. dailyByAccount 写缓存维度守恒
     assert.equal(hist.crossSessionInsights.dailyByAccount[scopeKey]?.[todayKey]?.cacheWrite, 120_000);
     assert.equal(hist.crossSessionInsights.dailyByAccount.unattributed?.[todayKey]?.cacheWrite, 30_000);
 
-    // 5. 全站 hybrid 参考成本正确扣除已计价写缓存 (120k)，仅对未计价残差写缓存 (30k) 估价
     const hybrid = hist.referenceCost?.hybrid;
     assert.ok(hybrid && hybrid.hybrid, '应返回有效 hybrid 参考成本');
     assert.equal(hybrid.cacheWriteTokens, 150_000, '全站参考成本应携带完整 150k 写缓存');
@@ -295,7 +281,6 @@ test('Round 16-3: meter-core 缓存命中率统计完整兼容 snake_case 写缓
       outputTokens: 5_000
     }
   ]);
-  // 50k / (10k + 40k + 50k) = 50%
   assert.equal(stats.cacheReadPct, 50);
   assert.equal(stats.totalUncachedInput, 50_000);
   assert.equal(stats.totalCacheRead, 50_000);

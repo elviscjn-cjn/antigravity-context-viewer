@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3E: KPI 联动跳转条 / Token 构成环形图 / 异动日志 / 文件变更雷达 / 终端命令审计
-// =========================================================================
-
 const EVENT_TYPE_COLORS = {
   compaction: 'var(--ag-viz-tool-mid, #BF8128)',
   prune: 'var(--ag-viz-cache-mid, #389A8B)',
@@ -73,9 +69,6 @@ function buildAuditCommandsSig(commands, summary) {
   return parts.join('\x1e');
 }
 
-/**
- * 1. 渲染「总览与双轨健康」底部 KPI 联动跳转胶囊，点击直达对应会话详情组件。
- */
 function renderKpiLinkagePills(tl, breakdown) {
   const wrap = el('ctx-kpi-link-pills');
   if (!wrap) return;
@@ -123,9 +116,6 @@ function renderKpiLinkagePills(tl, breakdown) {
   }
 }
 
-/**
- * 2. 渲染 Token 构成环形图与缓存命中成本摘要。
- */
 function renderTokenBreakdownWidget(tl, activeCall) {
   const donutSvg = el('ctx-token-donut-svg');
   const listEl = el('ctx-token-breakdown-list');
@@ -159,7 +149,6 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   }
   AUDIT_WIDGET_CACHE.tokenSig = tokenSig;
 
-  // 思考 Token 属于输出子集，拆分为常规输出与思考输出后总和等于 新增输入 + 缓存读取 + 输出
   const parts = [
     { key: 'fresh', label: t('session.dual.cacheFresh'), color: 'var(--ag-viz-fresh-mid, #5B8DEF)', val: freshIn },
     { key: 'cache', label: t('session.dual.cacheRead'), color: 'var(--ag-viz-cache-mid, #389A8B)', val: cacheRead },
@@ -186,7 +175,6 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   const activeParts = parts.filter((p) => p.val > 0);
   if (sum > 0 && activeParts.length > 0) {
     const multi = activeParts.length > 1;
-    // 多段预留圆角端帽与呼吸净空，避免平头硬拼
     const trimPx = multi ? (strokeW + 2.4) : 0;
     let offset = 0;
     for (const p of activeParts) {
@@ -275,9 +263,6 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   stripEl.textContent = stripParts.join(' · ') || '—';
 }
 
-/**
- * 3. 渲染上下文异动日志 Widget。
- */
 function renderContextEventsWidget(tl) {
   const countPill = el('ctx-events-count-pill');
   const filterBar = el('ctx-events-filter-bar');
@@ -373,9 +358,6 @@ function renderContextEventsWidget(tl) {
   if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
-/**
- * 4. 渲染文件变更雷达 Widget：按读/写/搜/图过滤、行增删数与可展开操作链。
- */
 function renderFileRadarWidget(tl) {
   const countEl = el('ctx-file-radar-count');
   const filterWrap = el('ctx-file-radar-filters');
@@ -503,9 +485,6 @@ function renderFileRadarWidget(tl) {
   if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
-/**
- * 5. 渲染双栏联动终端命令审计 Widget：左侧程序分布柱与状态卡，右侧可展开脱敏命令流。
- */
 function renderCommandAuditWidget(tl) {
   const countEl = el('ctx-cmd-audit-count');
   const statsEl = el('ctx-cmd-audit-stats');
@@ -659,9 +638,6 @@ function renderCommandAuditWidget(tl) {
   if (savedScrollTop > 0) listEl.scrollTop = savedScrollTop;
 }
 
-/**
- * 统一触发会话详情 KPI 联动条与 4 枚深度审计卡片刷新。
- */
 function renderAuditWidgetsSection(tl, breakdown, activeCall) {
   renderKpiLinkagePills(tl, breakdown);
   renderTokenBreakdownWidget(tl, activeCall);
@@ -670,9 +646,6 @@ function renderAuditWidgetsSection(tl, breakdown, activeCall) {
   renderCommandAuditWidget(tl);
 }
 
-/**
- * 绑定文件变更雷达与终端命令审计筛选搜索交互。
- */
 function initAuditWidgetsControls() {
   const getTl = () => (typeof resolveTrendTimelineSource === 'function' ? resolveTrendTimelineSource() : state.sessionTimeline);
 

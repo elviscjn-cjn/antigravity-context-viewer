@@ -1,11 +1,3 @@
-/**
- * ContextMeter 隔离 Chromium 浏览器测试夹具（可复用）
- *
- * 约定：
- * - 每次运行实时加载仓库最新生产产物 meter-core.js 与 meter-renderer.js，并打印 buildId 与文件哈希；
- * - 截图与日志默认输出到系统临时目录（可通过环境变量覆盖）。
- */
-
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -1355,7 +1347,6 @@ export async function runStage1Verification(opts = {}) {
   let timeOriginInvariant = true;
 
   try {
-    // 先分别截取四态基线截图（首轮每态稳定后出图）
     for (let round = 1; round <= rounds; round++) {
       for (const mode of modes) {
         await switchAuxFourState(cdp, mode);
@@ -1422,7 +1413,6 @@ export async function runStage1Verification(opts = {}) {
 
     const logFiles = writeSwitchLogs(logData, { outputDir, baseName: 'stage1-switch-log' });
 
-    // 额外采集 3 次自愈失败后的本地化兜底提示截图与诊断数据
     let fallbackEvidence = null;
     if (captureShots) {
       await switchAuxFourState(cdp, 'tab');
@@ -1484,7 +1474,6 @@ export async function runStage2Verification(opts = {}) {
   try {
     await waitUntilAuxModeHealthy(cdp, 'tab', 800);
 
-    // 1. 头栏精简特写（含右侧顶栏与语言切换 / GitHub / 关闭 / 纯文字版本）
     if (captureShots) {
       const headerClip = await cdp.evaluate(`(() => {
         const auxOuter = document.getElementById('aux-outer');
@@ -1505,7 +1494,6 @@ export async function runStage2Verification(opts = {}) {
       screenshots.push({ mode: 'header-closeup', label: '头栏精简特写', ...sHeader });
     }
 
-    // 2. 仅插件标签态（清空原生 Browser/Swarm 标签，只留插件标签 + 末尾加号）
     await cdp.evaluate(`(() => {
       window.__setNativeTabsForTest([]);
       window.__AGContextMeter?.tickForTest?.();
@@ -1532,7 +1520,6 @@ export async function runStage2Verification(opts = {}) {
       screenshots.push({ mode: 'plugin-only-plus', label: '仅插件标签加号常驻', ...sPlus });
     }
 
-    // 点击加号应正常拉出原生浏览器
     await cdp.evaluate(`document.getElementById('host-plus-btn').click()`);
     await new Promise((r) => setTimeout(r, 120));
     const afterPlusClick = await cdp.evaluate(`({
@@ -1547,7 +1534,6 @@ export async function runStage2Verification(opts = {}) {
       })()
     })`);
 
-    // 3. 并排态（带互换按钮与唯一入口）
     await cdp.evaluate(`(() => {
       window.__setNativeTabsForTest(['browser', 'swarm']);
       window.__AGContextMeter?.setAuxCoexistMode?.('split', { persist: false });
@@ -1644,7 +1630,6 @@ export async function runStage3Verification(opts = {}) {
   const screenshots = [];
 
   try {
-    // 1. 规则一：辅助栏仅开浏览器且未开插件，主会话 >= 1100px -> 胶囊常驻完整形态
     await cdp.evaluate(`(() => {
       window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false });
       window.__setMainSessionWidthForTest(1160);
@@ -1656,7 +1641,6 @@ export async function runStage3Verification(opts = {}) {
       screenshots.push({ mode: 'capsule-full', label: '主窗五槽胶囊完整形态', ...s1 });
     }
 
-    // 2. 槽位 3 原位横向展开形态
     await cdp.evaluate(`(() => {
       const h = document.querySelector('[data-om-main-capsule-host]') || document.querySelector('[data-om-capsule-host]');
       const sr = h?.shadowRoot;
@@ -1669,11 +1653,9 @@ export async function runStage3Verification(opts = {}) {
       const s3 = await captureDualScreenshot(cdp, 'stage3-03-slot3-expanded.png', { outputDir, brainDir });
       screenshots.push({ mode: 'slot3-expanded', label: '槽3原位横向展开态', ...s3 });
     }
-    // 按 Esc 收起
     await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await new Promise((r) => setTimeout(r, 240));
 
-    // 3. 规则二：辅助栏打开 ContextMeter 插件 -> 胶囊平滑缩进右缘仅留极简呼出把手
     await cdp.evaluate(`(() => {
       window.__setMainSessionWidthForTest(null);
       window.__AGContextMeter?.switchAuxMode?.('tab', { persist: false });
@@ -1685,7 +1667,6 @@ export async function runStage3Verification(opts = {}) {
       screenshots.push({ mode: 'capsule-tucked', label: '开插件缩进右缘把手态', ...s2 });
     }
 
-    // 4. 规则三：窄宽度简化形态（< 760px，如 680px，仅留额度圆环与 CLI）
     await cdp.evaluate(`(() => {
       window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false });
       window.__setMainSessionWidthForTest(680);
@@ -1970,7 +1951,6 @@ export async function runStage5Verification(opts = {}) {
       screenshots.push({ mode: 'detailed-context-top', label: '详细上下文总览与并排不裁切', ...s1 });
     }
 
-    // 向下滚动展示四列排行与会话网格卡，并打开左下角账号上拉菜单验证浮于最上层
     await cdp.evaluate(`(async () => {
       const page = document.getElementById('ag-context-insights-page') || document.querySelector('[data-om-detailed-context-page]');
       if (page) page.scrollTop = 480;
@@ -2052,7 +2032,6 @@ export async function runStage6Verification(opts = {}) {
       screenshots.push({ mode: 'profile-home-top', label: '个人主页首屏KPI与缓存', ...s1 });
     }
 
-    // 滚动到热力图 + 点击今日格展开当日明细 + 展示底部洞察列表
     const heatmapAudit = await cdp.evaluate(`(async () => {
       const page = document.getElementById('ag-profile-home-page') || document.querySelector('[data-om-profile-home-page]');
       const root = page?.shadowRoot || page;
@@ -2108,7 +2087,6 @@ export async function runStage7Verification(opts = {}) {
     await cdp.evaluate(`window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false })`);
     await new Promise((r) => setTimeout(r, 200));
 
-    // 1. 账号与额度页（全简体、无英文残留、无硬编码紫）
     await cdp.evaluate(`(async () => {
       window.__toggleHostSettingsModal(true);
       await new Promise((r) => setTimeout(r, 150));
@@ -2123,7 +2101,6 @@ export async function runStage7Verification(opts = {}) {
     await cdp.evaluate(`window.__toggleHostSettingsModal(false)`);
     await new Promise((r) => setTimeout(r, 120));
 
-    // 2. 悬浮球全页避让验证（打开详细上下文时悬浮球隐藏不压 KPI/热力图）
     await openDetailedContextFullpage(cdp);
     await new Promise((r) => setTimeout(r, 220));
     const orbAvoidAudit = await cdp.evaluate(`(() => {

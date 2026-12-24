@@ -62,11 +62,6 @@ function buildI18nBundleScript() {
     + '\nwindow.__TEST_I18N__ = { tForLang, t, PANEL_I18N };\n';
 }
 
-/**
- * 模拟 GitHub 列表读写分离索引延迟的 Mock REST 服务：
- * - POST /issues 与 POST /pulls 立即成功返回 201 及新编号；
- * - GET /issues?since=... 或未显式解除延迟前，故意返回空数组 [] 或不含新编号的旧列表，精准复现线上 1~8 秒索引延迟。
- */
 function createStaleIndexMockGithubServer() {
   const baseTs = Date.UTC(2026, 11, 22, 10, 0, 0);
   const baseThreads = [
@@ -233,17 +228,14 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
     ghRunner: async () => ({ ok: false, code: 1, stdout: '', stderr: 'no gh' })
   };
 
-  // 3.1 验证 computeSafeSinceIso 精确回退 60 秒（60_000 ms）
   const sampleMaxMs = Date.UTC(2026, 11, 23, 12, 0, 0);
   const sinceIso = computeSafeSinceIso(new Map([[495, { updatedMs: sampleMaxMs }]]), sampleMaxMs);
   assert.equal(Date.parse(sinceIso), sampleMaxMs - 60_000, 'computeSafeSinceIso 必须固定回退 60 秒防止时钟偏移与传播延迟漏单');
 
-  // 3.2 先建立全量快照基线（落盘到 stateDir）
   const warmRes = await fetchCommunityLoungeFeed({ mode: 'index', force: true }, { ...baseOpts, nowMs: 1_000_000 });
   assert.equal(warmRes.ok, true);
   assert.equal(warmRes.threads.length, 2);
 
-  // 3.3 通过 REST API 创建 Issue，紧接着强刷 index（远端 ?since= 返回空数组 []）
   const issueRes = await submitCommunityIssue(
     {
       category: 'bug',
@@ -271,7 +263,6 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
     '远端 incremental ?since= 返回 [] 时，后端必须凭借写穿快照 100% 返回刚创建的 Issue'
   );
 
-  // 3.4 通过 REST API 创建 PR，紧接着强刷 index（远端 ?since= 返回空数组 []）
   const prRes = await submitCommunityPr(
     {
       head: 'real_creator:fix/v116-race',
@@ -298,7 +289,6 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
     '远端 incremental ?since= 返回 [] 时，后端必须凭借写穿快照 100% 返回刚创建的 PR'
   );
 
-  // 3.5 验证磁盘持久化快照同步写入，即使清空内存缓存模拟重启也能立即读回新创建的 Issue 与 PR
   const diskFile = path.join(stateDir, COMMUNITY_HUB_THREADS_CACHE_FILENAME);
   assert.equal(fs.existsSync(diskFile), true, '磁盘快照文件必须已更新');
   const diskData = JSON.parse(fs.readFileSync(diskFile, 'utf8'));
@@ -310,7 +300,6 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
   assert.ok(feedAfterRestart.threads.some((item) => item.number === issueRes.number), '清内存后从磁盘加载基线仍必须保留刚创建的 Issue');
   assert.ok(feedAfterRestart.threads.some((item) => item.number === prRes.number), '清内存后从磁盘加载基线仍必须保留刚创建的 PR');
 
-  // 3.6 通过 gh-cli 通道创建 Issue 与 PR，同样验证写穿快照与返回归一化 thread/author/body
   const ghOpts = {
     ...baseOpts,
     ghAvailable: true,
@@ -353,7 +342,6 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
   assert.ok(feedAfterGh.threads.some((item) => item.number === 611), 'gh-cli 创建的 Issue 必须写穿快照立即可见');
   assert.ok(feedAfterGh.threads.some((item) => item.number === 612 && item.kind === 'pr'), 'gh-cli 创建的 PR 必须写穿快照立即可见');
 
-  // 3.7 即使显式 fullReload: true 且远端全量列表仍未索引，3 分钟保活池也要确保不丢单
   const fullReloadFeed = await fetchCommunityLoungeFeed({ mode: 'index', force: true, fullReload: true }, { ...baseOpts, nowMs: 1_009_000 });
   assert.equal(fullReloadFeed.syncMode, 'full');
   assert.ok(fullReloadFeed.threads.some((item) => item.number === 611), 'fullReload 命中延迟列表时保活池必须兜住刚创建的 Issue');

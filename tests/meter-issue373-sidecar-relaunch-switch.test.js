@@ -1,13 +1,5 @@
 'use strict';
 
-/**
- * Issue #373 回归测试：
- * 验证原生插件 Sidecar 切号及自动切号后，经 relaunchDesktopHost 拉起脱离重启脚本时：
- * 1. win32 / darwin / linux 三个平台的成功返回对象均包含 supported: true（以及 ok: true / relaunching: true）；
- * 2. dispatchAccountsAction('switch') 与自动切号链路调用 relaunchDesktopHost 后绝不误触发 restoreSnapshot 回滚凭据；
- * 3. 真正不支持自动重启或启动脚本失败的环境（supported: false / ok: false / test_mode_isolated）仍保留安全回滚。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -244,7 +236,6 @@ test('Issue #373: 自动切号链路经 relaunchDesktopHost 重启时不回滚�
   assert.equal(credStore.getRestoreCount(), 0, '自动切号成功拉起重启脚本后不得回滚凭据');
   assert.equal(credStore.getApplied().email, 'auto@example.com', '凭据存储必须保留自动切号目标账号');
 
-  // 兜底兼容：即便调用方仅返回 { ok: true, relaunching: true }（未显式写 supported: false），也不应误回滚
   const credStore2 = makeMockCredStore('old@example.com');
   const stateDir2 = path.join(tmpDir, 'state-compat');
   fs.mkdirSync(stateDir2, { recursive: true });

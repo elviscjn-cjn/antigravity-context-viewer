@@ -388,7 +388,6 @@ function createMiniDom() {
 }
 
 test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloated 三档判定、Top 3 巨型会话与重度附件识别', () => {
-  // 1.1 空记录或轻量健康会话 -> healthy
   const emptyReport = storageStats.buildStorageHealthReport({});
   assert.equal(emptyReport.grade, 'healthy');
   assert.equal(emptyReport.hugeSessionCount, 0);
@@ -402,7 +401,7 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
         title: '日常代码问答',
         totalBytes: 6 * MB,
         transcriptBytes: 2 * MB,
-        mediaBytes: 3 * MB, // 50% (<60%) 且 <10MB -> 非重度附件
+        mediaBytes: 3 * MB,
         tempSystemBytes: 0.5 * MB,
         artifactOtherBytes: 0.5 * MB,
         reclaimableBytes: 0.4 * MB,
@@ -414,7 +413,7 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
         title: '单测修复',
         totalBytes: 15 * MB,
         transcriptBytes: 6 * MB,
-        mediaBytes: 8 * MB, // <10MB -> 非重度附件
+        mediaBytes: 8 * MB,
         tempSystemBytes: 0.5 * MB,
         artifactOtherBytes: 0.5 * MB,
         reclaimableBytes: 0,
@@ -429,7 +428,6 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
   assert.equal(healthyReport.topSessions.length, 2);
   assert.equal(healthyReport.topSessions[0].conversationId, 'sess-light-2');
 
-  // 1.2 存在重度媒体附件会话（>=60% 且 >=10MB）或单个超 50MB 会话 -> moderate
   const moderateReport = storageStats.buildStorageHealthReport({
     sessions: [
       {
@@ -437,7 +435,7 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
         title: 'UI 走查截图集',
         totalBytes: 20 * MB,
         transcriptBytes: 3 * MB,
-        mediaBytes: 14 * MB, // 70% (>=60%) 且 14MB (>=10MB) -> 命中重度附件
+        mediaBytes: 14 * MB,
         tempSystemBytes: 2 * MB,
         artifactOtherBytes: 1 * MB,
         reclaimableBytes: 1.5 * MB,
@@ -449,7 +447,7 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
         title: '混合日志会话',
         totalBytes: 30 * MB,
         transcriptBytes: 15 * MB,
-        mediaBytes: 12 * MB, // 40% (<60%) -> 不命中重度附件
+        mediaBytes: 12 * MB,
         tempSystemBytes: 2 * MB,
         artifactOtherBytes: 1 * MB,
         reclaimableBytes: 0,
@@ -463,7 +461,6 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
   assert.equal(moderateReport.heavyMediaSessions[0].conversationId, 'sess-media-heavy');
   assert.equal(moderateReport.heavyMediaSessions[0].mediaSharePct, 70);
 
-  // 1.3 多巨型会话 + 高额可回收临时空间 -> bloated，且精确提取 Top 3 巨型会话与建议项
   const bloatedReport = storageStats.buildStorageHealthReport({
     sessions: [
       { conversationId: 'huge-1', title: '4K 视频渲染流', totalBytes: 180 * MB, mediaBytes: 130 * MB, tempSystemBytes: 40 * MB, transcriptBytes: 8 * MB, artifactOtherBytes: 2 * MB, reclaimableBytes: 36 * MB, reclaimableFileCount: 15, fileCount: 60 },
@@ -496,7 +493,6 @@ test('1. buildStorageHealthReport 健康分级算法：healthy / moderate / bloa
   assert.ok(actionTypes.includes('inspect_heavy_media'));
   assert.ok(actionTypes.includes('export_markdown_report'));
 
-  // Markdown 双语体检摘要生成与零 Emoji 守卫
   assert.match(bloatedReport.markdownSummary, /# 会话存储与空间膨胀体检摘要/);
   assert.match(bloatedReport.markdownSummary, /4K 视频渲染流/);
   assert.equal(FORBIDDEN_EMOJI_RE.test(bloatedReport.markdownSummary), false);
@@ -514,7 +510,6 @@ test('2. scanAllSessionsStorage 真实磁盘扫描自动附带 healthReport 并�
   const nowMs = Date.UTC(2026, 11, 24, 9, 0, 0);
   const oldMtime = nowMs - 7 * 24 * 60 * 60 * 1000;
 
-  // 使用自定义较低阈值验证真实磁盘扫描 -> healthReport 完整链路（避免测试写入数百 MB 临时文件）
   const sessBig = 'conv-disk-big';
   const sessMedia = 'conv-disk-media';
   await writeAgedFile(path.join(appDataDir, 'brain', sessBig, 'transcript.jsonl'), 64 * 1024, oldMtime);
@@ -547,7 +542,6 @@ test('2. scanAllSessionsStorage 真实磁盘扫描自动附带 healthReport 并�
 });
 
 test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (>50MB) 过滤芯片、复制体检摘要与 UI 规范红线', async () => {
-  // 3.1 静态 CSS 红线校验：全部 font-weight <= 500，输入框 :focus 无强调色边框，过渡仅用 transform/opacity，零彩色 Emoji
   const css = storageUi.buildSessionStorageCss();
   assert.equal(FORBIDDEN_EMOJI_RE.test(css), false, 'CSS 严禁含彩色 Emoji 或变体选择符');
   const weightMatches = [...css.matchAll(/font-weight\s*:\s*([^;}\n]+)/gi)];
@@ -564,7 +558,6 @@ test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (
   assert.match(css, /\.ag-scc-search-input:focus[\s\S]*?outline:\s*none/, '搜索输入框 :focus 必须禁用外框');
   assert.match(css, /\.ag-scc-chip-btn\s*\{[\s\S]*?transition:\s*transform 120ms ease,\s*opacity 120ms ease;/, '快诊芯片动效仅限 transform 与 opacity');
 
-  // 3.2 挂载模态窗并测试快诊横条、巨型会话过滤与复制体检摘要
   const { document: doc, window: win, clipboardWrites } = createMiniDom();
   const copiedPayloads = [];
 
@@ -586,7 +579,7 @@ test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (
         title: '设计稿多图评审',
         totalBytes: 80 * MB,
         transcriptBytes: 6 * MB,
-        mediaBytes: 60 * MB, // 75% >= 60% 且 >= 10MB -> 重度附件 + 巨型会话
+        mediaBytes: 60 * MB,
         tempSystemBytes: 10 * MB,
         artifactOtherBytes: 4 * MB,
         reclaimableBytes: 8 * MB,
@@ -627,16 +620,13 @@ test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (
   const healthBar = doc.getElementById('ag-scc-health-advisor-bar');
   const gradeBadge = doc.getElementById('ag-scc-health-grade-badge');
   assert.ok(healthBar && gradeBadge, '应渲染空间健康快诊横条与分级徽章');
-  // 总占用 184MB (>=150MB) + 巨型会话 2 个 + 可回收 84MB (>=80MB) -> bloated
   assert.equal(healthBar.getAttribute('data-health-grade'), 'bloated');
   assert.equal(gradeBadge.textContent, '空间膨胀');
 
-  // 重度媒体附件会话行应带重度附件标识
   const heavyPills = modal.querySelectorAll('[data-ag-heavy-media="true"]');
   assert.equal(heavyPills.length, 1);
   assert.match(heavyPills[0].textContent, /75%/);
 
-  // 点击「仅看巨型会话 (>50MB)」快捷过滤芯片
   const hugeChip = doc.getElementById('ag-scc-filter-huge-chip');
   assert.ok(hugeChip);
   assert.equal(hugeChip.getAttribute('data-active'), 'false');
@@ -652,14 +642,12 @@ test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (
     .map((r) => r.getAttribute('data-session-row-id'));
   assert.deepEqual(filteredIds, ['sess-huge-logs', 'sess-huge-media'], '开启巨型过滤后应仅展示 >50MB 会话并按总占用降序');
 
-  // 再次点击关闭巨型会话过滤，恢复全部 3 个会话
   activeHugeChip.click();
   assert.equal(
     doc.getElementById('ag-storage-cleanup-modal').querySelectorAll('.ag-scc-row').length,
     3
   );
 
-  // 点击「复制体检摘要」芯片按钮
   const copyBtn = doc.getElementById('ag-scc-copy-health-btn');
   assert.ok(copyBtn);
   copyBtn.click();
@@ -672,7 +660,6 @@ test('3. 存储清理中心 UI：空间健康快诊横条、仅看巨型会话 (
   assert.equal(ctrl.getLastCopiedHealthMarkdown(), copiedPayloads[0].md);
   assert.equal(doc.getElementById('ag-scc-copy-health-btn').getAttribute('data-copied'), 'true');
 
-  // 切换英文语言：验证全量文案走国际化映射，无残留裸中文 UI 标签
   ctrl.setLang('en');
   assert.equal(doc.getElementById('ag-scc-health-grade-badge').textContent, 'Bloated');
   assert.match(doc.getElementById('ag-scc-filter-huge-chip').textContent, /Huge Only \(>50MB\)/);

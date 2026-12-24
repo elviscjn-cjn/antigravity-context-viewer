@@ -1,15 +1,4 @@
 'use strict';
-/**
- * 端到端真实无头 Chromium 回归验收测试：
- * - Bug A：Tab 预测输入胶囊徽章样式（.ag-np-tab-hint）、未聚焦/工具栏按钮/外部选区全局安全 Tab 采纳（覆盖 next-prompt 与 typing-predictor 双引擎）、
- *   Lexical 原子填入后末尾折叠光标态，以及弹窗/其他输入框不误拦截。
- * - Bug B：官方原生「上下文使用统计」双圆环浮窗（顶栏右上角 + 输入框右下角）单一真源展开/折叠（3 轮无死锁）、
- *   新开实例干净全折叠、17 项子列表 +9 展开全部/收起、140 字超长子行横向省略零溢出、以及双圆环视口高度/定位安全钳制防切头不乱飞。
- *
- * 环境变量：
- * - AG_EXPORT_SCREENSHOTS_DIR：指定目录时导出 6 张 2x 验证截图。
- * - AG_WRITE_METRICS_JSON：指定路径时写出真实浏览器几何与交互实测指标 JSON。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -839,7 +828,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     browser = await launchHeadlessBrowser(baseUrl, tmpDir, { width: 1440, height: 900, deviceScaleFactor: 2 });
     const { cdp } = browser;
 
-    // 按真实加载顺序注入全部前端模块
     await cdp.evaluate(`
       (async () => {
         const load = (src) => new Promise((resolve, reject) => {
@@ -872,9 +860,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
 
     const suggestionText = '我重启完PixPin了，帮我确认一下快捷保存路径没被覆盖';
 
-    // =========================================================================
-    // Part 1: Bug A — next-prompt 路径（胶囊样式 + 4 种焦点/选区场景 + 不误拦截）
-    // =========================================================================
     const capsuleMetrics = await cdp.evaluate(`
       (() => {
         const comp = document.getElementById('main-composer');
@@ -911,7 +896,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       await cdp.screenshotViewport(path.join(exportDir, '01-tab-hint-capsule-before-accept.png'));
     }
 
-    // 场景 A-1：document.activeElement === document.body 时按真实 Tab 键
     await cdp.evaluate(`
       (() => {
         if (document.activeElement && document.activeElement !== document.body) {
@@ -951,7 +935,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       await cdp.screenshotViewport(path.join(exportDir, '02-tab-accepted-from-unfocused-body.png'));
     }
 
-    // 验证清空输入框并触发 input 后，宿主原生 placeholder 干净恢复可见
     const phRestoredAfterClear = await cdp.evaluate(`
       (() => {
         const ed = document.getElementById('lexical-editor');
@@ -964,7 +947,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     `);
     assert.equal(phRestoredAfterClear, true, 'next-prompt: 清空草稿并触发 input 后宿主原生 placeholder 必须恢复可见');
 
-    // 场景 A-2 / A-3 / A-4（next-prompt 引擎）：聊天消息节点、工具栏按钮、聊天区非折叠外部选区
     const nextPromptScenarios = ['chat-message', 'toolbar-button', 'external-selection'];
     for (const sc of nextPromptScenarios) {
       await cdp.evaluate(`
@@ -1013,7 +995,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       assert.equal(res.selInsideEditor, true, `next-prompt [${sc}]: 填入后光标必须在编辑器内`);
     }
 
-    // 场景 A-5（next-prompt 引擎）：焦点在 [role="dialog"] 或其他 <input> 时绝不误拦截 Tab
     const npNonIntercept = await cdp.evaluate(`
       (() => {
         const comp = document.getElementById('main-composer');
@@ -1046,9 +1027,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     assert.equal(npNonIntercept.inputBlocked, false, 'next-prompt: 焦点在其他 <input> 时绝不得拦截 Tab');
     assert.equal(npNonIntercept.dialogBlocked, false, 'next-prompt: 焦点在 [role="dialog"] 时绝不得拦截 Tab');
 
-    // =========================================================================
-    // Part 2: Bug A — typing-predictor + typing-prediction-fx 路径（4 场景 + 不误拦截）
-    // =========================================================================
     await cdp.evaluate(`
       (() => {
         const fx = window.AGTypingPredictionFx.createTypingPredictionFxController({
@@ -1174,9 +1152,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     assert.equal(tpNonIntercept.inputBlocked, false, 'typing-predictor: 焦点在其他 <input> 时绝不得拦截 Tab');
     assert.equal(tpNonIntercept.dialogBlocked, false, 'typing-predictor: 焦点在 [role="dialog"] 时绝不得拦截 Tab');
 
-    // =========================================================================
-    // Part 3: Bug B — 双圆环官方原生「上下文使用统计」浮窗交互与视口钳制
-    // =========================================================================
     const richModel = buildRichContextModel();
     await cdp.evaluate(`
       (() => {
@@ -1275,7 +1250,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       })();
     `);
 
-    // ---- 3A. 打开右上角顶栏浮窗，测试 3 轮多行展开 + +9 展开全部/收起 + 逐行点击折叠收回（零死锁）----
     await cdp.evaluate(`document.getElementById('topbar-indicator').click();`);
     await new Promise(r => setTimeout(r, 150));
 
@@ -1283,7 +1257,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     const targetKeys = ['conversation', 'systemPrompt', 'systemTools', 'mcpTools'];
 
     for (let cycle = 1; cycle <= 3; cycle++) {
-      // 依次点击展开 4 个分类行
       const expandCheck = await cdp.evaluate(`
         (async () => {
           const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -1343,7 +1316,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
         await cdp.screenshotViewport(path.join(exportDir, '03-topbar-popover-expanded-in-bounds.png'));
       }
 
-      // 逐行点击折叠收回（从最早展开的 conversation 开始，验证彻底消灭 pinnedKey === row.key 死锁）
       const collapseCheck = await cdp.evaluate(`
         (async () => {
           const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -1377,7 +1349,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       }
     }
 
-    // 刻意在右上角留下 2 个展开项再关闭，验证底部新开浮窗不会继承右上角展开残留！
     await cdp.evaluate(`
       (() => {
         const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -1388,7 +1359,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     `);
     await new Promise(r => setTimeout(r, 120));
 
-    // ---- 3B. 点击输入框右下角小圆环 (top=816, left=980) 打开底部小浮窗 ----
     await cdp.evaluate(`document.getElementById('bottom-indicator').click();`);
     await new Promise(r => setTimeout(r, 180));
 
@@ -1412,7 +1382,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     assert.ok(bottomInitial.cardRect.bottom >= 816 - 30, `底部浮窗初始底边不得悬在半空飞到顶栏，实测 ${bottomInitial.cardRect.bottom}`);
     assert.ok(bottomInitial.titleTop >= bottomInitial.cardRect.top, '底部浮窗初始标题不得被切头');
 
-    // 在底部小浮窗依次展开含 140 字符超长摘要与长路径的 对话、系统提示词、内置工具
     const bottomExpanded = await cdp.evaluate(`
       (async () => {
         const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -1469,7 +1438,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       await cdp.screenshotViewport(path.join(exportDir, '05-composer-bottom-popover-expanded-no-fly-no-overflow.png'));
     }
 
-    // 在底部小浮窗依次点按折叠全部 3 项，验证 100% 收回并稳贴输入框圆环正上方
     const bottomCollapsed = await cdp.evaluate(`
       (async () => {
         const panel = document.querySelector('[data-testid="context-usage-panel"]');

@@ -105,7 +105,6 @@ test('分账号用量隔离: A -> B -> C -> B 切换与历史未归属严格独�
   fs.mkdirSync(agDir, { recursive: true });
   fs.mkdirSync(cliDir, { recursive: true });
 
-  // 1. 写入旧历史（无可靠账号依据，模拟历史 v1/v2 与无归属旧调用）
   fs.writeFileSync(path.join(agDir, 'token_usage_archive_v1.json'), JSON.stringify({
     firstUseDate: '2026-10-01',
     dailyMap: {
@@ -120,7 +119,6 @@ test('分账号用量隔离: A -> B -> C -> B 切换与历史未归属严格独�
   const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
   const day = collector.formatLocalDateKey(new Date());
 
-  // 2. 模拟 A -> B -> C -> B 依次实时入账
   collector.recordModelCalls([
     { callId: 'real_a_1', model: 'Gemini 4 Hydrogen (High)', inputTokens: 1000, cacheReadTokens: 3000, outputTokens: 200, date: day, timestamp: Date.now() - 40000 }
   ], { ledgerPath, confirmedAccountEmail: 'a@example.com' });
@@ -133,12 +131,10 @@ test('分账号用量隔离: A -> B -> C -> B 切换与历史未归属严格独�
     { callId: 'real_c_1', model: 'Gemini 4 Carbon', inputTokens: 500, cacheReadTokens: 0, outputTokens: 100, date: day, timestamp: Date.now() - 20000 }
   ], { ledgerPath, confirmedAccountEmail: 'c@example.com' });
 
-  // 切回 B 后再新增一条
   collector.recordModelCalls([
     { callId: 'real_b_2', model: 'Claude Opus 5.5', inputTokens: 1000, cacheReadTokens: 1000, outputTokens: 200, date: day, timestamp: Date.now() - 10000, isKeepalive: true }
   ], { ledgerPath, confirmedAccountEmail: 'b@example.com' });
 
-  // 物理分片校验：account_ledgers/ 下各自独立
   const partDir = path.join(agDir, 'account_ledgers');
   assert.equal(fs.existsSync(path.join(partDir, `${keyA}.json`)), true);
   assert.equal(fs.existsSync(path.join(partDir, `${keyB}.json`)), true);
@@ -146,7 +142,6 @@ test('分账号用量隔离: A -> B -> C -> B 切换与历史未归属严格独�
   assert.equal(JSON.parse(fs.readFileSync(path.join(partDir, `${keyA}.json`), 'utf8')).callCount, 1);
   assert.equal(JSON.parse(fs.readFileSync(path.join(partDir, `${keyB}.json`), 'utf8')).callCount, 2);
 
-  // 3. 聚合输出：验证各账号互不串用，且旧历史保留在 unattributedUsage（当前账户绝不吞并旧历史）
   const hist = await collector.collectTokenHistoryAsync({
     agDir,
     agCliDir: cliDir,
@@ -155,15 +150,14 @@ test('分账号用量隔离: A -> B -> C -> B 切换与历史未归属严格独�
   });
 
   assert.equal(hist.usageByAccount[keyA].totalTokens, 4200);
-  assert.equal(hist.usageByAccount[keyA].cacheReadStats.cacheReadPct, 75); // 3000 / (1000+3000)
-  assert.equal(hist.usageByAccount[keyB].totalTokens, 12700); // 10500 + 2200
+  assert.equal(hist.usageByAccount[keyA].cacheReadStats.cacheReadPct, 75);
+  assert.equal(hist.usageByAccount[keyB].totalTokens, 12700);
   assert.equal(hist.usageByAccount[keyB].keepaliveRequests, 1);
   assert.equal(hist.usageByAccount[keyB].keepaliveTokens, 2200);
   assert.equal(hist.usageByAccount[keyC].totalTokens, 600);
   assert.equal(hist.unattributedUsage.totalTokens, 21200, '无账号证据的 21200 旧历史必须保留在 unattributedUsage 中');
   assert.notEqual(hist.usageByAccount[keyC].totalTokens, 21200 + 600, '当前登录账号 C 严禁默认吞并历史记录');
 
-  // 验证 overview 对外视图不包含明文 token
   const mgr = accountsMod.createAccountsManager({
     stateDir,
     credentialStore: makeMockCredStore(),
@@ -237,18 +231,15 @@ test('真实切号验证与失败保护 + 阈值自动切号边界全矩阵（�
   mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'tB', refreshToken: 'rB', expiresAt: futureExp });
   mgr.addAccountWithCredential({ email: 'c@example.com', accessToken: 'tC', refreshToken: 'rC', expiresAt: futureExp });
 
-  // 验证默认关闭
   assert.equal(mgr.getOverviewState().autoSwitch.enabled, false);
   const offEval = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: buildMockQuotaSnapshot(0.02), syncState: 'fresh' });
   assert.equal(offEval.action, 'noop');
   assert.equal(offEval.state, 'disabled');
 
-  // 刷新模拟快照：B=65%, C=5%
   await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.08), nowMs: 1000 });
   await mgr.refreshAccountQuota('b@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.65), nowMs: 1000 });
   await mgr.refreshAccountQuota('c@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.05), nowMs: 1000 });
 
-  // 写入失败时自动无损回滚
   credStore.setFailWrite(true);
   const failWriteRes = await mgr.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
   assert.equal(failWriteRes.ok, false);
@@ -256,12 +247,10 @@ test('真实切号验证与失败保护 + 阈值自动切号边界全矩阵（�
   assert.equal(credStore.getRestoreCount(), 1);
   credStore.setFailWrite(false);
 
-  // GetUserStatus 未确认为目标邮箱时，不虚报成功
   const unverifiedRes = await mgr.switchActiveAccount('b@example.com', { skipTokenRefresh: true, verifyTimeoutMs: 50 });
   assert.equal(unverifiedRes.ok, false);
   assert.equal(unverifiedRes.verifiedEffective, false);
 
-  // 开启自动切号：threshold <= 10%，debounce 10s，cooldown 120s
   mgr.updateAutoSwitchConfig({
     enabled: true,
     poolKey: 'shared_gemini_main',
@@ -274,16 +263,13 @@ test('真实切号验证与失败保护 + 阈值自动切号边界全矩阵（�
     candidates: ['b@example.com', 'c@example.com']
   });
 
-  // 1) 过期/未知状态不得触发
   const staleRes = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: buildMockQuotaSnapshot(0.05), syncState: 'stale', nowMs: 2000 });
   assert.equal(staleRes.action, 'blocked');
   assert.equal(staleRes.state, 'blocked_untrusted_quota');
 
-  // 2) 首次触线进防抖
   const deb1 = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: buildMockQuotaSnapshot(0.10), syncState: 'fresh', nowMs: 3000 });
   assert.equal(deb1.action, 'pending_debounce');
 
-  // 3) 正在生成中：等待安全时机，不静默中断
   const busyRes = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: buildMockQuotaSnapshot(0.08), syncState: 'fresh', isGenerating: true, nowMs: 15000 });
   assert.equal(busyRes.action, 'waiting_idle');
 
@@ -293,23 +279,19 @@ test('真实切号验证与失败保护 + 阈值自动切号边界全矩阵（�
   });
   assert.equal(restartBlocked.reason, 'client_restart_requires_idle_window');
 
-  // 4) 生成空闲 + 过防抖期 + 正常验证切换 -> 选中更高余量的 B（65%），绝不选已低于阈值的 C（5%）
-  currentHostEmail = 'b@example.com'; // 模拟 LS 重启后生效为 B
+  currentHostEmail = 'b@example.com';
   const switchedRes = await mgr.evaluateAutoSwitch({ activeEmail: 'a@example.com', activeSnapshot: buildMockQuotaSnapshot(0.08), syncState: 'fresh', isGenerating: false, nowMs: 16000, skipTokenRefresh: true });
   assert.equal(switchedRes.ok, true);
   assert.equal(switchedRes.action, 'switched');
   assert.equal(switchedRes.toEmail, 'b@example.com');
 
-  // 5) 冷却期内不再触发切号
   const coolRes = await mgr.evaluateAutoSwitch({ activeEmail: 'b@example.com', activeSnapshot: buildMockQuotaSnapshot(0.05), syncState: 'fresh', nowMs: 25000 });
   assert.equal(coolRes.action, 'cooldown');
 
-  // 6) 若额度重置或滚动恢复回到 >10%，清除状态并回到 watching
   const recovRes = await mgr.evaluateAutoSwitch({ activeEmail: 'b@example.com', activeSnapshot: buildMockQuotaSnapshot(1.00), syncState: 'fresh', nowMs: 200000 });
   assert.equal(recovRes.action, 'ok_above_threshold');
   assert.equal(recovRes.state, 'watching');
 
-  // 7) 全部候选均不足时停止循环并提示 all_candidates_exhausted
   await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.04), nowMs: 300000 });
   await mgr.refreshAccountQuota('c@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.02), nowMs: 300000 });
   mgr.updateAutoSwitchConfig({ debounceSec: 0, candidates: ['a@example.com', 'c@example.com'] });
@@ -317,7 +299,6 @@ test('真实切号验证与失败保护 + 阈值自动切号边界全矩阵（�
   assert.equal(exRes.action, 'all_candidates_exhausted');
   assert.equal(exRes.state, 'all_candidates_exhausted');
 
-  // 8) 多窗口并发锁：当 switch 锁被另一窗口持有时，绝不并发重复切换
   fs.writeFileSync(mgr.getPaths().switchLockPath, JSON.stringify({ pid: 999999, token: 'other-win', acquiredAtMs: Date.now() }));
   const lockBlocked = await mgr.switchActiveAccount('a@example.com', { skipTokenRefresh: true });
   assert.equal(lockBlocked.ok, false);
@@ -336,11 +317,10 @@ test('共享账号配额区间对照（80%->72% / 切号 / 缺口 / 重置分段
   const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
 
   const t1 = 1760000000000;
-  const t2 = t1 + 600000; // 10 min later (continuous)
-  const t3 = t2 + 60 * 60000; // 60 min gap (> 30m -> sampling_gap split)
-  const t4 = t3 + 300000; // reset to 100%
+  const t2 = t1 + 600000;
+  const t3 = t2 + 60 * 60000;
+  const t4 = t3 + 300000;
 
-  // 在 [t1, t2] 区间发生 2 次本地请求
   collector.recordModelCalls([
     { callId: 'c57_1', model: 'Gemini 4 Hydrogen (High)', inputTokens: 1000, cacheReadTokens: 4000, outputTokens: 300, timestamp: t1 + 10000 },
     { callId: 'c57_2', model: 'Gemini 4 Hydrogen (High)', inputTokens: 500, cacheReadTokens: 1500, outputTokens: 200, timestamp: t1 + 20000 }
@@ -357,15 +337,15 @@ test('共享账号配额区间对照（80%->72% / 切号 / 缺口 / 重置分段
 
   await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.80), nowMs: t1 });
   await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.72), nowMs: t2 });
-  await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.65), nowMs: t3 }); // >30m gap
-  await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(1.00), nowMs: t4 }); // reset
+  await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(0.65), nowMs: t3 });
+  await mgr.refreshAccountQuota('a@example.com', { mockQuotaSnapshot: buildMockQuotaSnapshot(1.00), nowMs: t4 });
 
   const intervals = mgr.getOverviewState().quotaIntervals.filter(i => i.poolKey === 'shared_gemini_main');
   const firstIv = intervals.find(i => i.startAtMs === t1 && i.endAtMs === t2);
   assert.ok(firstIv);
   assert.equal(firstIv.startRemainingPct, 80);
   assert.equal(firstIv.endRemainingPct, 72);
-  assert.equal(firstIv.deltaPp, -8); // 下降 8 个百分点
+  assert.equal(firstIv.deltaPp, -8);
   assert.equal(firstIv.requestCount, 2);
   assert.equal(firstIv.uncachedInputTokens, 1500);
   assert.equal(firstIv.cacheReadTokens, 5500);
@@ -380,12 +360,10 @@ test('共享账号配额区间对照（80%->72% / 切号 / 缺口 / 重置分段
   const resetIv = intervals.find(i => i.startAtMs === t3 && i.endAtMs === t4);
   assert.equal(resetIv.splitReason, 'quota_reset');
 
-  // ELV-52 保活安全校验
   const kaStore = mgr.loadStore();
   kaStore.activeAccountEmail = 'a@example.com';
   mgr.saveStore(kaStore);
 
-  // 未获维护者批准禁止真实发请求
   mgr.updateKeepaliveConfig({
     enabled: true,
     experimentApproved: false,
@@ -403,7 +381,6 @@ test('共享账号配额区间对照（80%->72% / 切号 / 缺口 / 重置分段
   assert.equal(blockedKa.reason, 'pending_maintainer_experiment_approval');
   assert.equal(sentCount, 0);
 
-  // 维护者批准最小可控实验后验证：活跃会话生成中不插入、429 退避、达上限自动停、切号先停保活
   mgr.updateKeepaliveConfig({ enabled: true, experimentApproved: true });
   const deferKa = await mgr.evaluateKeepaliveTick({
     confirmedActiveEmail: 'a@example.com',
@@ -519,7 +496,6 @@ test('UI 整合验证: 英文面板标题 Context Viewer (+ Antigravity Context 
 
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 英文面板标题使用 Context Viewer 且悬停完整名称为 Antigravity Context Viewer
     await api.setPanelLanguage('en', { persist: false });
     const titleNode = elements.get('panel-ctx-title-node');
     assert.equal(titleNode.textContent, 'Context Viewer');
@@ -528,7 +504,6 @@ test('UI 整合验证: 英文面板标题 Context Viewer (+ Antigravity Context 
     await api.setPanelLanguage('zh-CN', { persist: false });
     assert.equal(titleNode.textContent, '当前会话上下文');
 
-    // 2. 分账号隔离展示：传入 usageByAccount 与 unattributedUsage，切换筛选后严格隔离
     const keyA = collector.buildAccountScopeKey('a@example.com');
     const keyB = collector.buildAccountScopeKey('b@example.com');
     api.setAccountsOverviewForTest({
@@ -560,24 +535,21 @@ test('UI 整合验证: 英文面板标题 Context Viewer (+ Antigravity Context 
 
     api.setTokenAccountFilterForTest(keyA);
     assert.equal(elements.get('token-amount').textContent, '3.0K');
-    assert.equal(api.getTokenCacheBreakdownForTest().ratio, '60%'); // 1500 / (1000+1500)
+    assert.equal(api.getTokenCacheBreakdownForTest().ratio, '60%');
     api.setTokenAccountFilterForTest(keyB);
     assert.equal(elements.get('token-amount').textContent, '2.0K');
-    assert.equal(api.getTokenCacheBreakdownForTest().ratio, '66.7%'); // 1000 / (500+1000)
+    assert.equal(api.getTokenCacheBreakdownForTest().ratio, '66.7%');
     assert.match(elements.get('token-account-scope-note').textContent, /保活消耗 1 次/);
     api.setTokenAccountFilterForTest('unattributed');
     assert.equal(elements.get('token-amount').textContent, '6.0K');
-    // 切回 A 后仍准确恢复 A 此前账本（不串用）
     api.setTokenAccountFilterForTest(keyA);
     assert.equal(elements.get('token-amount').textContent, '3.0K');
 
-    // 3. 顶栏额度百分比与异常状态验证（确保 unknown/stale/error/no_permission 不显示 0%）
     for (const [frac, expectTxt] of [[0.09, '9%'], [0.10, '10%'], [0.99, '99%'], [1.0, '100%'], [0.0005, '<0.1%']]) {
       assert.equal(core.formatQuotaPercentText(frac), expectTxt);
     }
     assert.equal(core.formatQuotaPercentText(0), '0%');
 
-    // 4. OAuth 动态配置优先级（显式参数优先级 > 环境变量 > 宿主二进制，零硬编码密钥字面量）
     const explicitOAuth = accountsMod.resolveAntigravityOAuthConfig({
       oauthClientId: 'mock-client-id',
       oauthClientSecret: 'mock-client-secret'
@@ -594,12 +566,10 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
   const stateDir = path.join(tmpDir, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 1. 掩码需区分同前缀不同末尾邮箱
   assert.notEqual(accountsMod.maskEmail('alphatestuser@example.com'), accountsMod.maskEmail('alphaother123@example.com'));
   assert.equal(accountsMod.maskEmail('alphatestuser@example.com'), 'al***er@example.com');
   assert.equal(accountsMod.maskEmail('alphaother123@example.com'), 'al***23@example.com');
 
-  // 2. 验证 requestWithProxyTunnel: 本机 127.0.0.1 强制直连，外部主机显式走 HTTP 代理 CONNECT（且绝不静默直连）
   const connectSeen = [];
   const targetSrv = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -628,7 +598,6 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
   const proxyPort = proxySrv.address().port;
 
   try {
-    // loopback URL 必须强制直连，connectSeen 不得增加
     const cfgDir = path.join(tmpDir, 'proxy-cfg');
     fs.mkdirSync(cfgDir, { recursive: true });
     const fakeCfgPath = path.join(cfgDir, 'modules.json');
@@ -641,7 +610,6 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
     assert.equal(directResp.status, 200);
     assert.equal(connectSeen.length, 0, '本机 loopback 回调绝对不得走远端代理');
 
-    // 外部域通过配置 HTTP CONNECT 隧道转发至本地目标桩
     const tunnelResp = await proxyMod.requestWithProxyTunnel(`http://example.invalid:${targetPort}/tunnel-ok`, {
       method: 'GET',
       timeoutMs: 3000,
@@ -651,7 +619,6 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
     assert.equal(tunnelResp.diagnostics.proxySource, 'plugin_config');
     assert.ok(connectSeen.some(s => s.startsWith('CONNECT:example.invalid:')));
 
-    // 外部域指向不可用端口插件代理，验证严格经代理连接失败且绝不静默直连真实外网
     const deadCfgPath = path.join(cfgDir, 'dead-modules.json');
     fs.writeFileSync(deadCfgPath, JSON.stringify({ modules: { proxy: { enabled: true, httpProxy: 'http://127.0.0.1:1', noProxy: '' } } }));
     await assert.rejects(
@@ -663,7 +630,6 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
       (err) => err && err.diagnostics?.proxySource === 'plugin_config' && err.diagnostics?.targetHost === 'oauth2.googleapis.com'
     );
 
-    // 3. 完整 OAuth 阶段隔离测试：Token + UserInfo 成功入列后，CloudCode 503 配额失败不得把整个账号丢弃
     let failQuota = true;
     const customFetch = async (url, init = {}) => {
       const u = String(url);
@@ -720,7 +686,6 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
         const parsed = new URL(authUrl);
         const redirectUri = parsed.searchParams.get('redirect_uri');
         const state = parsed.searchParams.get('state');
-        // 异步模拟浏览器完成授权回调本地 127.0.0.1 端口
         setTimeout(() => {
           http.get(`${redirectUri}?code=mock_auth_code_777&state=${encodeURIComponent(state)}`, { agent: false }).on('error', () => {});
         }, 40);
@@ -736,19 +701,16 @@ test('OAuth 代理隧道与本地直连隔离 + 身份入列/额度分离 + 脱�
     assert.equal(addRes.account.email, 'primary.demo@example.com');
     assert.ok(addRes.account.lastQuotaError);
 
-    // 重新实例检查持久化与列表可见性
     const mgrReload = accountsMod.createAccountsManager({ stateDir, credentialStore: makeMockCredStore(), fetch: customFetch });
     const persistedAcct = mgrReload.getOverviewState().accounts.find(a => a.email === 'primary.demo@example.com');
     assert.ok(persistedAcct, '重启后新添加账号必须持久化在列表中');
     assert.equal(persistedAcct.hasRefreshToken, true);
 
-    // 恢复额度接口，执行单账号重试
     failQuota = false;
     const retryRes = await mgr.refreshAccountQuota('primary.demo@example.com');
     assert.equal(retryRes.ok, true);
     assert.equal(retryRes.account.lastQuotaError, null);
 
-    // 验证脱敏诊断日志绝不泄露任何敏感值
     const diagFile = path.join(stateDir, 'oauth_diagnostics.jsonl');
     assert.equal(fs.existsSync(diagFile), true);
     const diagContent = fs.readFileSync(diagFile, 'utf8');
@@ -781,7 +743,7 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
   const nowMs = baseNow.getTime();
   const day = collector.formatLocalDateKey(baseNow);
 
-  const t0 = nowMs - 3600 * 1000; // 早于追踪起点
+  const t0 = nowMs - 3600 * 1000;
   const tAStart = nowMs - 1800 * 1000;
   const tAEnd = nowMs - 1200 * 1000;
   const tBStart = nowMs - 900 * 1000;
@@ -791,7 +753,6 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
     { email: 'b@example.com', accountScopeKey: scopeB, source: 'desktop', startAtMs: tBStart, lastVerifiedAtMs: nowMs, endAtMs: null, evidence: 'account_switch_verified' }
   ];
 
-  // 1. 种子坏数据：模拟旧 bug 把早期记录、缺时间记录及 IDE 记录错标成当前账号 B
   collector.savePricingLedger({
     version: 1,
     calls: {
@@ -860,7 +821,6 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
     }
   }, ledgerPath);
 
-  // 2. 首次执行修复迁移（验证自动备份 + 精准拆清/回填）
   const rep1 = collector.repairAndMigrateAccountLedger({ ledgerPath, accountSessions, backupSuffix: 'unit1' });
   assert.equal(rep1.ok, true);
   assert.ok(fs.existsSync(rep1.backupPath), '必须先备份原账本');
@@ -868,12 +828,10 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
   assert.equal(rep1.after.attributed[scopeB], 1, '仅窗口 B 内有效调用保留在 B');
   assert.equal(rep1.after.unattributed, 3, '起点前 + IDE + 跨边界记录必须归入未归属');
 
-  // 再次执行必须完全幂等
   const rep2 = collector.repairAndMigrateAccountLedger({ ledgerPath, accountSessions, backupSuffix: 'unit2' });
   assert.equal(rep2.ok, true);
   assert.equal(rep2.updatedCount, 0, '二次迁移必须零修改且幂等');
 
-  // 3. 验证后续扫描带 trustTranscriptDate 时绝不吞噬未归属或跨窗口，并写入与账本匹配的日归档以供完整守恒核对
   collector.recordModelCalls([
     { callId: 'late_no_ts', source: 'desktop', model: 'Gemini 4 Carbon', inputTokens: 200, outputTokens: 50, totalTokens: 250, date: day }
   ], { ledgerPath, trustTranscriptDate: true, accountSessions });
@@ -885,7 +843,6 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
     }
   }));
 
-  // 4. 全量聚合与严格守恒核对
   const hist = await collector.collectTokenHistoryAsync({
     agDir,
     agCliDir: cliDir,
@@ -903,7 +860,6 @@ test('时间窗严格归属、IDE 拦截、幂等账本纠偏及 ALL == SUM(attr
   assert.ok(hist.usageByAccount[scopeA].dailyModelMapBySource?.all?.[day], '分账号统计必须带有逐日逐模型分布');
   assert.ok(hist.unattributedUsage.dailyModelMapBySource?.all?.[day], '未归属历史也必须保留按模型分布');
 
-  // 5. 验证连续采样同池区间自动就地合并（不生成海量 0pp 碎片）
   const mgr = accountsMod.createAccountsManager({
     stateDir,
     credentialStore: makeMockCredStore(),
@@ -1009,7 +965,6 @@ test('UI 深度回归: 8 处统一下拉规范、无用量账号归零、NoPerm 
 
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 确认 template.html 与 RENDERER_SOURCE 中已全部升级 8 处自定义下拉组件且绑定 ARIA 属性
     for (const sid of selectIds) {
       const trig = elements.get(`${sid === 'token-account-select' ? 'token-account' : sid}-dropdown-trigger`);
       const menu = elements.get(`${sid === 'token-account-select' ? 'token-account' : sid}-dropdown-menu`);
@@ -1019,7 +974,6 @@ test('UI 深度回归: 8 处统一下拉规范、无用量账号归零、NoPerm 
       assert.equal(menu.getAttribute('role'), 'listbox');
     }
 
-    // 2. 筛选零用量账号时，累计 / 今日 / 本月 / 年度 / 按模型 / 费用必须全部同步归零，绝不保留全局 4.59B / 3.40B
     const keyZero = collector.buildAccountScopeKey('zero@example.com');
     const keyUsed = collector.buildAccountScopeKey('used@example.com');
     const today = collector.formatLocalDateKey(new Date());
@@ -1083,7 +1037,6 @@ test('UI 深度回归: 8 处统一下拉规范、无用量账号归零、NoPerm 
     assert.doesNotMatch(elements.get('t-total-cost').textContent, /\$0\.00/);
     assert.match(elements.get('t-total-cost').textContent, /暂无此账号记录/);
 
-    // 3. 验证三语下无 NoPerm、英文模式下界面账号/费用等动态文案无中文泄漏，且已删除的保活诊断节点不再出现在额度看板 DOM
     await api.setPanelLanguage('en', { persist: false });
     assert.match(elements.get('t-total-cost').textContent, /No records for account/);
     const acctListJsonEn = JSON.stringify(elements.get('quota-accounts-list').children);
@@ -1098,7 +1051,6 @@ test('UI 深度回归: 8 处统一下拉规范、无用量账号归零、NoPerm 
     const acctListJsonTw = JSON.stringify(elements.get('quota-accounts-list').children);
     assert.match(acctListJsonTw, /無模型權限/);
 
-    // 4. 模型括号档位去重验证（确认 splitModelDisplayAndEffort 集成效果）
     const dedup = core.splitModelDisplayAndEffort('Gemini 4 Hydrogen (High) (High)', 'High');
     assert.equal(dedup.baseLabel, 'Gemini 4 Hydrogen');
     assert.equal(dedup.effort, 'High');
@@ -1118,7 +1070,7 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
     const nowMs = new Date().setHours(12, 0, 0, 0);
     const tOldStart = nowMs - 2 * 86400000;
     const tOldEnd = nowMs - 86400000;
-    const tNewStart = nowMs - 600000; // 10 分钟前首次登录新号
+    const tNewStart = nowMs - 600000;
     const today = collector.formatLocalDateKey(new Date(nowMs));
 
     const cidOld = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -1127,7 +1079,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
     const oldWindowCreatedAt = new Date(tOldStart + 120000).toISOString();
     const newWindowCreatedAt = new Date(tNewStart + 60000).toISOString();
 
-    // 建立对应会话 transcript 文件（模拟真实场景：2026-10-26 历史记录 + 旧账号记录 + 新账号今天记录）
     const logDirOld = path.join(agDir, 'brain', cidOld, '.system_generated', 'logs');
     const logDirNew = path.join(agDir, 'brain', cidNew, '.system_generated', 'logs');
     fs.mkdirSync(logDirOld, { recursive: true });
@@ -1150,7 +1101,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       input_tokens: 2000, cache_read_tokens: 3000, output_tokens: 500
     }) + '\n');
 
-    // 建立账号存储及活跃时段窗口
     fs.writeFileSync(path.join(stateDir, 'accounts_v1.json'), JSON.stringify({
       version: 1,
       activeAccountEmail: newEmail,
@@ -1164,7 +1114,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       ]
     }));
 
-    // 写入混合账本：1) 无可靠时间/早于窗口却错标为新号的 2026-10-26 旧记录 2) 旧账号真实记录 3) 仅今天属于新号的真实记录
     fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify({
       version: 1,
       calls: {
@@ -1224,7 +1173,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       }
     }));
 
-    // 1. 首次历史采集自动触发 elv89-v2 纠偏，生成 .bak-pre-elv89 备份，且二次执行结果完全不变
     const res1 = await collector.collectTokenHistoryAsync({ agDir, stateDir, wslRoots: [], force: true });
     const res2 = await collector.collectTokenHistoryAsync({ agDir, stateDir, wslRoots: [], force: true });
 
@@ -1241,11 +1189,9 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       res1.usageByAccount[oldScope].totalTokens + res1.usageByAccount[newScope].totalTokens + res1.unattributedUsage.totalTokens,
       '全量必须严格等于各账号 + 未归属之和'
     );
-    // 重复执行幂等不变
     assert.deepEqual(res2.usageByAccount[newScope], res1.usageByAccount[newScope]);
     assert.deepEqual(res2.unattributedUsage, res1.unattributedUsage);
 
-    // 2. UI 验证：新账号记录全在今天 -> 四个卡片与今天相等、首次使用=今天；零记录账号 -> 0 与 首次使用：--；来回切换无残留
     const elements = new Map();
     const makeNode = (id) => {
       const attrs = new Map();
@@ -1312,7 +1258,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       });
       api.applyTokenHistoryPayload(res1);
 
-      // 切到全在今天的新号 -> 4 卡片均等于 5500（5.5K）
       const [ty, tm, td] = today.split('-').map(Number);
       api.setTokenAccountFilterForTest(newScope);
       assert.equal(elements.get('t-total-val').textContent, '5.5K');
@@ -1322,7 +1267,6 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       assert.equal(elements.get('token-amount').textContent, '5.5K');
       assert.equal(elements.get('first-use-badge').textContent, `首次使用：${ty}年${tm}月${td}日`);
 
-      // 切到没有任何可靠记录的全新号 -> 全 0 且首次使用：--
       api.setTokenAccountFilterForTest(brandNewScope);
       assert.equal(elements.get('t-total-val').textContent, '0');
       assert.equal(elements.get('t-today-val').textContent, '0');
@@ -1331,14 +1275,12 @@ test('v0.8.8 账本回归: 旧账号历史 + 新账号首次登录自动纠偏�
       assert.equal(elements.get('token-amount').textContent, '0');
       assert.equal(elements.get('first-use-badge').textContent, '首次使用：--');
 
-      // 切到老号 -> 老号独立数据 15.5K，再切回 brandNew -> 仍为 0 与 --，无残留
       api.setTokenAccountFilterForTest(oldScope);
       assert.equal(elements.get('t-total-val').textContent, '15.5K');
       api.setTokenAccountFilterForTest(brandNewScope);
       assert.equal(elements.get('t-total-val').textContent, '0');
       assert.equal(elements.get('first-use-badge').textContent, '首次使用：--');
 
-      // 切回全账号 -> 331.0K
       api.setTokenAccountFilterForTest('all');
       assert.equal(elements.get('t-total-val').textContent, '331.0K');
     } finally {
@@ -1362,7 +1304,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
     const today = collector.formatLocalDateKey(new Date(nowMs));
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
 
-    // 先写入归属到 active@example.com 的本机用量
     collector.recordModelCalls([
       {
         callId: 'req_rm_keep_1',
@@ -1392,12 +1333,10 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
     });
     mgr.addAccountWithCredential({ email: emailA, accessToken: 'ta', refreshToken: 'ra', expiresAt: new Date(nowMs + 3600000).toISOString() });
     mgr.addAccountWithCredential({ email: emailB, accessToken: 'tb', refreshToken: 'rb', expiresAt: new Date(nowMs + 3600000).toISOString() });
-    // 将 A 置为当前活跃账号，再清零 switchCalled 以严格验证移除期间绝不触发切号
     await mgr.switchActiveAccount(emailA, { forceWhileBusy: true, assumeVerifiedInDryRun: true });
     switchCalled = 0;
     mgr.updateAutoSwitchConfig({ enabled: true, candidates: [emailA, emailB] });
 
-    // 1. 后端移除当前活跃账号 active@example.com：凭据与候选清除、不擅自切到 B、历史账本原归属保留
     const rm1 = await accountsMod.dispatchAccountsAction(mgr, { action: 'remove', email: emailA });
     assert.equal(rm1.ok, true);
     assert.equal(rm1.wasActive, true);
@@ -1407,7 +1346,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
     assert.deepEqual(rm1.overview.autoSwitch.candidates, [emailB]);
     assert.equal(rm1.overview.accounts.length, 1);
 
-    // 移除最后一个账号 B：autoSwitch 自动收拢关闭，历史账本依旧保留原归属
     const rm2 = await accountsMod.dispatchAccountsAction(mgr, { action: 'remove', email: emailB });
     assert.equal(rm2.ok, true);
     assert.equal(rm2.remainingCount, 0);
@@ -1418,7 +1356,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
     assert.equal(persistedLedger.calls.req_rm_keep_1.accountScopeKey, scopeA, '移除账号后原账本归属与用量必须完整保留');
     assert.equal(persistedLedger.calls.req_rm_keep_1.totalTokens, 11000);
 
-    // 重新建一个 2 账号经理供 UI 弹窗交互与失败重试测试
     const mgrUi = accountsMod.createAccountsManager({
       stateDir: makeTempDir('acm-rm-ui-'),
       credentialStore: makeMockCredStore(),
@@ -1517,11 +1454,9 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
         unattributedUsage: { totalTokens: 0, todayTokens: 0, monthTokens: 0, yearTokens: 0, dailyMap: {} }
       });
 
-      // 正在筛选 active@example.com
       api.setTokenAccountFilterForTest(scopeA);
       assert.equal(api.getAccountsPanelStateForTest().activeFilter, scopeA);
 
-      // 2. 打开确认框 -> 取消不修改任何状态且支持三语确认文案
       const findRemoveBtn = (email) => {
         for (const card of elements.get('quota-accounts-list').children) {
           const topRow = card.children?.[0];
@@ -1550,7 +1485,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
       assert.equal(ipcCalls, 0);
       assert.equal(api.getAccountsPanelStateForTest().activeFilter, scopeA);
 
-      // 3. 重新打开并点击确认 -> 首次模拟失败可重试
       rmBtnA.dispatchEvent({ type: 'click' });
       const failRes = await api.confirmRemoveAccountModalForTest();
       assert.equal(failRes.ok, false);
@@ -1558,7 +1492,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
       assert.equal(elements.get('btn-modal-account-remove-confirm').disabled, false, '失败后确认按钮恢复可重试');
       assert.match(elements.get('modal-account-remove-feedback').textContent, /模拟磁盘忙/);
 
-      // 4. 重试触发期间防止并发二次提交
       releaseDelay = () => {};
       const p1 = api.confirmRemoveAccountModalForTest();
       const p2 = api.confirmRemoveAccountModalForTest();
@@ -1584,7 +1517,6 @@ test('v0.8.8 移除账号回归: 取消/防重/失败重试/筛选复位/活跃�
 test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标 authInvalid / 真正 invalid_grant 标记重授 / 切号失败回滚保留原活跃号 / 失败不显示操作已完成', async () => {
   const stateDir = makeTempDir('acm-oauth-401-');
   try {
-    // 1. 若宿主安装了 Antigravity 二进制，校验官方配对表里 clientId 与 clientSecret 严格配对（不再把 107100... 配给 GOCSPX-9Y...）
     const pairs = accountsMod.resolveAllAntigravityOAuthConfigs();
     if (pairs.length >= 2 && pairs[0].source === 'antigravity_host_binary') {
       const defPair = pairs.find(p => p.key === 'antigravity_default');
@@ -1594,7 +1526,6 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
       assert.notEqual(defPair.clientSecret, entPair.clientSecret);
     }
 
-    // 2. 模拟历史因 401 client secret is invalid 误标的账号自动自愈 + 401 invalid_client 不误标 authInvalid 且保留上次快照
     const preHealPath = path.join(stateDir, 'accounts_v1.json');
     fs.writeFileSync(preHealPath, JSON.stringify({
       version: 1,
@@ -1680,12 +1611,10 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
       restartLanguageServers: async () => ({ ok: true })
     });
 
-    // 加载即自愈误标 authInvalid
     const ovInit = mgr.getOverviewState();
     const healedInit = ovInit.accounts.find(a => a.email === 'healed@example.com');
     assert.equal(healedInit.authInvalid, false, '历史 client_secret 401 误标应自动清除');
 
-    // A) 模拟刷新遇到 HTTP 401 invalid_client：不误标 authInvalid，保留上次快照，并返回明确错误
     fetchMode = 'http401_client_secret';
     const fail401 = await accountsMod.dispatchAccountsAction(mgr, { action: 'refresh_quota', email: 'healed@example.com' });
     assert.equal(fail401.ok, false);
@@ -1699,14 +1628,12 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
     assert.equal(after401.lastQuotaUpdatedAtMs, 1760000000000);
     assert.match(after401.lastQuotaError, /HTTP 401/);
 
-    // B) 真正 invalid_grant 才标记 authInvalid = true 并允许切号拒绝
     fetchMode = 'refresh_success';
     const failGrant = await accountsMod.dispatchAccountsAction(mgr, { action: 'refresh_quota', email: 'revoked@example.com' });
     assert.equal(failGrant.ok, false);
     assert.equal(failGrant.authInvalid, true);
     assert.equal(failGrant.overview.accounts.find(a => a.email === 'revoked@example.com').authInvalid, true);
 
-    // C) 批量刷新只要有失败项，绝不返回 ok:true（否则前端会显示"操作已完成"）
     fetchMode = 'refresh_success';
     const batchRes = await accountsMod.dispatchAccountsAction(mgr, { action: 'refresh_quota' });
     assert.equal(batchRes.ok, false, '含失败项的批量刷新不能返回 ok:true');
@@ -1717,14 +1644,12 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
     assert.equal(healedNow.quotaSnapshot.pools[0].remainingFraction, 0.91, '成功刷新必须更新为最新额度快照');
     assert.equal(healedNow.lastQuotaError, null);
 
-    // D) 手动切号验证失败（GetUserStatus 仍返回原账号）时自动回滚凭据，界面保持原活跃账号且提示失败
     const swFail = await accountsMod.dispatchAccountsAction(mgr, { action: 'switch', email: 'healed@example.com', forceWhileBusy: true, verifyTimeoutMs: 60 });
     assert.equal(swFail.ok, false);
     assert.equal(swFail.rolledBack, true);
     assert.equal(credStore.getApplied().email, 'keep@example.com');
     assert.equal(swFail.overview.activeAccountEmail, 'keep@example.com', '切号失败必须继续保持原活跃账号');
 
-    // E) UI 验证：失败操作绝不显示"操作已完成"且 feedbackTone === 'error'
     const elements = new Map();
     const makeNode = (id) => {
       const attrs = new Map(); const evs = new Map(); const clsSet = new Set();
@@ -1784,7 +1709,6 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
         }
         return null;
       };
-      // 点切号失败
       const swBtn = findSwitchBtn('healed@example.com');
       assert.ok(swBtn);
       swBtn.dispatchEvent({ type: 'click' });
@@ -1796,7 +1720,6 @@ test('v0.8.8 OAuth配对与切号刷新闭环: 401 client_secret 错配不误标
       assert.doesNotMatch(api.getAccountsPanelStateForTest().feedback, /操作已完成/);
       assert.match(api.getAccountsPanelStateForTest().feedback, /凭据验证未生效|回滚/);
 
-      // 真实切号成功后再验证 UI 变为成功且切换活跃账号
       hostActiveEmail = 'healed@example.com';
       const swSuccess = await accountsMod.dispatchAccountsAction(mgr, { action: 'switch', email: 'healed@example.com', forceWhileBusy: true, verifyTimeoutMs: 60 });
       assert.equal(swSuccess.ok, true);
@@ -1887,14 +1810,11 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
       mockQuotaSnapshot: { pools: [makePool('shared_gemini_main', 0.50)] },
       nowMs: 1000
     });
-    // 给 B 预设一个过期的旧快照（lastQuotaUpdatedAtMs = 1000）
     await mgr.refreshAccountQuota('b@example.com', {
       mockQuotaSnapshot: { pools: [makePool('shared_gemini_main', 0.90), makePool('shared_3p_pool', 0.90)] },
       nowMs: 1000
     });
 
-    // 场景 1: blocked_missing_pool 三种根因精确分型 + 修改规则清除旧 blockedReason
-    // 1A: 监控池在当前账号快照中完全缺失 -> target_pool_missing_in_snapshot（不得误报无权限）
     mgr.updateAutoSwitchConfig({
       enabled: true,
       poolKey: 'shared_3p_pool',
@@ -1916,7 +1836,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     assert.equal(missPoolRes.reason, 'target_pool_missing_in_snapshot');
     assert.equal(missPoolRes.blockedMeta?.poolKey, 'shared_3p_pool');
 
-    // 1B: 监控池存在但无权限 -> target_pool_no_permission
     const noPermRes = await mgr.evaluateAutoSwitch({
       activeEmail: 'a@example.com',
       activeSnapshot: { pools: [makePool('shared_3p_pool', 0, { noPermission: true })] },
@@ -1926,7 +1845,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     assert.equal(noPermRes.state, 'blocked_missing_pool');
     assert.equal(noPermRes.reason, 'target_pool_no_permission');
 
-    // 1C: 开启态修改规则切换回 shared_gemini_main 且指定 7d（若快照仅含 5h，不回退 main 顶层 -> target_window_unavailable）
     const updRes = mgr.updateAutoSwitchConfig({ poolKey: 'shared_gemini_main', windowKey: '7d' });
     assert.equal(updRes.autoSwitchStatus.state, 'watching');
     assert.equal(updRes.autoSwitchStatus.blockedReason, null);
@@ -1942,7 +1860,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     assert.equal(missWinRes.state, 'blocked_missing_pool');
     assert.equal(missWinRes.reason, 'target_window_unavailable');
 
-    // 场景 2: 切回 5h 窗口、设 debounce 10s：剩余 11% > 10% 保持不切且清除旧 blockedReason
     mgr.updateAutoSwitchConfig({ poolKey: 'shared_gemini_main', windowKey: '5h', debounceSec: 10, thresholdPct: 10 });
     const aboveRes = await mgr.evaluateAutoSwitch({
       activeEmail: 'a@example.com',
@@ -1953,7 +1870,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     assert.equal(aboveRes.action, 'ok_above_threshold');
     assert.equal(aboveRes.state, 'watching');
 
-    // 场景 3: 恰好达到阈值 (10% <= 10%) 触发防抖；随后恢复至 40% 重置该规则键的防抖计数；再跌回 10% 仍需重新经过 10s 防抖，不得瞬间误切！
     const debStart = await mgr.evaluateAutoSwitch({
       activeEmail: 'a@example.com',
       activeSnapshot: { pools: [makePool('shared_gemini_main', 0.10)] },
@@ -1968,7 +1884,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
       nowMs: 25000
     });
     assert.equal(recoveredRes.action, 'ok_above_threshold');
-    // 此处距离 20000ms 已超过 10s，但因刚才 40% 清除了 `a@example.com|shared_gemini_main|primary` 防抖键，此时 10% 必须重新进入 pending_debounce！
     const debRestart = await mgr.evaluateAutoSwitch({
       activeEmail: 'a@example.com',
       activeSnapshot: { pools: [makePool('shared_gemini_main', 0.10)] },
@@ -1977,7 +1892,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     });
     assert.equal(debRestart.action, 'pending_debounce', '恢复高于阈值后再跌回必须重新计时防抖');
 
-    // 场景 4 & 5: 过防抖期 (47000ms)，且候选 B 快照已过期 (nowMs - 1000 = 46000 > maxStaleMs=10000) -> 静默刷新 B 且成功切换 A -> B，并收敛 state = cooldown
     currentHostEmail = 'b@example.com';
     const swRes = await mgr.evaluateAutoSwitch({
       activeEmail: 'a@example.com',
@@ -1996,7 +1910,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     assert.equal(mgr.getOverviewState().autoSwitchStatus.state, 'cooldown');
     assert.equal(mgr.getOverviewState().autoSwitchStatus.blockedReason, null);
 
-    // 场景 6: 冷却期内再次达阈值不重复切换
     const cdRes = await mgr.evaluateAutoSwitch({
       activeEmail: 'b@example.com',
       activeSnapshot: { pools: [makePool('shared_gemini_main', 0.05)] },
@@ -2005,7 +1918,6 @@ test('v0.9.0 自动切号精修 7+ 场景闭环: blocked_missing_pool 精确分�
     });
     assert.equal(cdRes.action, 'cooldown');
 
-    // 场景 7: 关闭自动切号后彻底不触发
     mgr.updateAutoSwitchConfig({ enabled: false });
     const disRes = await mgr.evaluateAutoSwitch({
       activeEmail: 'b@example.com',
@@ -2041,7 +1953,6 @@ test('Phase 1.3: 取消重启安全回滚原凭据 / 25s后错账及120s超时�
     mgr1.addAccountWithCredential({ email: 'b@example.com', accessToken: 'tok-b', refreshToken: 'rt-b', expiresAt: new Date(Date.now() + 3600000).toISOString() });
     await mgr1.detectCurrentActiveAccount();
 
-    // 1. 保存自动切号规则后重建管理器实例模拟冷重启，校验字段完整保留且默认首次安装为关闭
     mgr1.updateAutoSwitchConfig({
       enabled: true,
       poolKey: 'shared_gemini_main',
@@ -2063,7 +1974,6 @@ test('Phase 1.3: 取消重启安全回滚原凭据 / 25s后错账及120s超时�
     assert.equal(ov2.autoSwitch.thresholdPct, 22);
     assert.deepEqual(ov2.autoSwitch.candidates, ['b@example.com']);
 
-    // 2. 手动切换取消重启：凭据回滚至 A，state 恢复 watching，lastError 清空
     const cancelRes = await mgr2.switchActiveAccount('b@example.com', {
       skipTokenRefresh: true,
       restartClient: async () => ({ cancelled: true })
@@ -2074,7 +1984,6 @@ test('Phase 1.3: 取消重启安全回滚原凭据 / 25s后错账及120s超时�
     assert.equal(mgr2.getOverviewState().autoSwitchStatus.state, 'watching');
     assert.equal(mgr2.getOverviewState().autoSwitchStatus.lastError, null);
 
-    // 3. 模拟自动切号发起重启但新进程超过 25s 仍回报原账号 A：安全回滚凭据并自动停用防循环
     const autoPendRes = await mgr2.switchActiveAccount('b@example.com', {
       trigger: 'auto_switch',
       skipTokenRefresh: true,
@@ -2083,8 +1992,8 @@ test('Phase 1.3: 取消重启安全回滚原凭据 / 25s后错账及120s超时�
     assert.equal(autoPendRes.restartPending, true);
     const storePath = path.join(tmpDir, 'accounts_v1.json');
     const rawStore = JSON.parse(fs.readFileSync(storePath, 'utf8'));
-    rawStore.autoSwitchStatus.lastResult.pid = process.pid + 99999; // 模拟跨重启新进程
-    rawStore.autoSwitchStatus.lastResult.atMs = Date.now() - 30000; // 超过 25s 启动宽限
+    rawStore.autoSwitchStatus.lastResult.pid = process.pid + 99999;
+    rawStore.autoSwitchStatus.lastResult.atMs = Date.now() - 30000;
     fs.writeFileSync(storePath, JSON.stringify(rawStore, null, 2));
 
     await mgr2.detectCurrentActiveAccount();
@@ -2134,7 +2043,6 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
     mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'tB', refreshToken: 'rB', expiresAt: exp });
     await mgr.refreshAccountQuota('b@example.com', { mockQuotaSnapshot: makeSnap({ g5h: 0.95, g7d: 0.95, c5h: 0.95, c7d: 0.95 }), nowMs: 1000 });
 
-    // 1. 精确浮点边界：显示取整为 10% 剩余 / 90% 已用（0.1004），绝不得提前触发；精确 0.10 必须触发
     const matrix = [
       { poolKey: 'shared_gemini_main', windowKey: '5h', field: 'g5h', otherField: 'g7d' },
       { poolKey: 'shared_gemini_main', windowKey: '7d', field: 'g7d', otherField: 'g5h' },
@@ -2160,7 +2068,6 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
         assert.equal(cfgRes.ok, true, `${item.poolKey}:${item.windowKey} (${mode}) 应允许保存`);
         clock += 20000;
 
-        // 1A. 其他窗口跌破 1% 但所选窗口仍充足 -> 不触发
         const otherLow = await mgr.evaluateAutoSwitch({
           activeEmail: 'a@example.com',
           activeSnapshot: makeSnap({ [item.otherField]: 0.01, [item.field]: 0.50 }),
@@ -2170,7 +2077,6 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
         });
         assert.equal(otherLow.action, 'ok_above_threshold', `${item.poolKey}:${item.windowKey} 监控下其他窗口先跌破不得触发`);
 
-        // 1B. 0.1004 剩余（已用 89.96%，显示取整为 10% / 90%）-> 不得提前触发
         clock += 20000;
         const roundGuard = await mgr.evaluateAutoSwitch({
           activeEmail: 'a@example.com',
@@ -2181,7 +2087,6 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
         });
         assert.equal(roundGuard.action, 'ok_above_threshold', `${item.poolKey}:${item.windowKey} (${mode}) 0.1004 显示取整不得提前触发`);
 
-        // 1C. 恰好 0.10 剩余（已用 90.0%）-> 必须触发切换至 B
         clock += 20000;
         await mgr.refreshAccountQuota('b@example.com', { mockQuotaSnapshot: makeSnap({ g5h: 0.95, g7d: 0.95, c5h: 0.95, c7d: 0.95 }), nowMs: clock });
         activeHostEmail = 'b@example.com';
@@ -2199,7 +2104,6 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
       }
     }
 
-    // 2. 旧规则保留与迁移拦截：磁盘写入旧规则 shared_gemini_carbon + primary + enabled: true + candidates
     const storePath = path.join(tmpDir, 'accounts_v1.json');
     const rawStore = JSON.parse(fs.readFileSync(storePath, 'utf8'));
     rawStore.autoSwitch = {
@@ -2229,13 +2133,11 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
     assert.equal(legacyEval.state, 'blocked_legacy_rule');
     assert.equal(legacyEval.reason, 'legacy_rule_needs_migration');
 
-    // 尝试不改目标直接启用 -> 拒绝且保留候选账号
     const rejectEnable = mgr.updateAutoSwitchConfig({ enabled: true });
     assert.equal(rejectEnable.ok, false);
     assert.equal(rejectEnable.reason, 'legacy_rule_needs_migration');
     assert.deepEqual(rejectEnable.autoSwitch.candidates, ['b@example.com']);
 
-    // 重选合法四项之一后保存 -> 恢复 watching 且保留原候选账号
     const migrated = mgr.updateAutoSwitchConfig({ enabled: true, poolKey: 'shared_3p_pool', windowKey: '7d' });
     assert.equal(migrated.ok, true);
     assert.equal(migrated.autoSwitchStatus.state, 'watching');
@@ -2253,7 +2155,6 @@ test('Accounts & Quota 底层抓数重构: Daily->Sandbox 不应回退 Prod、Ar
     createAccountsManager
   } = require('../lib/meter-accounts');
 
-  // 1. 套餐层级规范化（消除 g1-pro-tier / free-tier 裸露）
   assert.deepEqual(normalizeSubscriptionTierInfo('g1-ultra-tier'), { tierCode: 'ULTRA', tierName: 'Google AI Ultra', rawTier: 'g1-ultra-tier' });
   assert.deepEqual(normalizeSubscriptionTierInfo('g1-pro-tier'), { tierCode: 'PRO', tierName: 'Google AI Pro', rawTier: 'g1-pro-tier' });
   assert.deepEqual(normalizeSubscriptionTierInfo('free-tier'), { tierCode: 'FREE', tierName: 'Free', rawTier: 'free-tier' });
@@ -2265,7 +2166,6 @@ test('Accounts & Quota 底层抓数重构: Daily->Sandbox 不应回退 Prod、Ar
     json: async () => bodyObj
   });
 
-  // 2. Daily 失败 -> 回退 Sandbox（严禁触碰 Prod）+ agentModelSorts 对象数组解析 + Argon 独立池 + resetTime 同步输出
   const requestedUrls = [];
   const res = await fetchAccountQuotaViaCloudCode('test-access-token', {
     fetch: async (url) => {
@@ -2345,7 +2245,6 @@ test('Accounts & Quota 底层抓数重构: Daily->Sandbox 不应回退 Prod、Ar
   assert.equal(gPool.buckets[0].resetTime, '2026-11-28T06:00:00Z', 'bucket 必须同时输出 resetTime 与 resetTimeIso');
   assert.equal(gPool.buckets[0].resetTimeIso, '2026-11-28T06:00:00Z');
 
-  // 3. 3P 隔离：当模型池不含 Claude/GPT 时，不得保留虚假 3P 组
   const resNo3p = await fetchAccountQuotaViaCloudCode('test-no-3p', {
     fetch: async (url) => {
       if (String(url).includes('loadCodeAssist')) {
@@ -2373,7 +2272,6 @@ test('Accounts & Quota 底层抓数重构: Daily->Sandbox 不应回退 Prod、Ar
   assert.equal(resNo3p.tierCode, 'FREE');
   assert.equal((resNo3p.snapshot?.pools || []).some((p) => p.poolKey === 'shared_3p_pool'), false, '无 3P 模型权限时必须隔离虚假 3P 组');
 
-  // 4. importFromAntigravityTools 完整导入 Tools 本地 quota_groups、subscription_tier 与 last_used
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-tools-import-'));
   const toolsDir = path.join(tmpDir, '.antigravity_tools');
   const toolsAccountsDir = path.join(toolsDir, 'accounts');
@@ -2438,7 +2336,6 @@ test('Accounts & Quota 底层抓数重构: Daily->Sandbox 不应回退 Prod、Ar
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 5. 新增 21 条三语文案严格零中英文括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/i18n.js'), 'utf8');
   const i18nVm = require('node:vm');
   const i18nCtx = {};
@@ -2485,7 +2382,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   const tmpDir = makeTempDir();
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1. 验证 meter-main.js 与 live-host.js 彻底移除崩溃与合规阉割拦截
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
   const liveHostSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'live-host.js'), 'utf8');
   assert.match(mainSrc, /collector\.fetchQuotaSnapshotFromHost\(/, 'meter-main.js 必须通过 collector.fetchQuotaSnapshotFromHost 调用，消除 ReferenceError');
@@ -2497,7 +2393,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   assert.equal(mainSrc.includes('const productionAlertOnly = options?.allowDispatchForOfflineTest !== true'), false, 'meter-main.js 不得残留 productionAlertOnly 拦截');
   assert.equal(liveHostSrc.includes('productionAlertOnly: request?.allowDispatchForOfflineTest !== true'), false, 'live-host.js 不得残留 productionAlertOnly 拦截');
 
-  // 2. PR #96: 手动切号在 LS 验证超时后保留凭据并返回 pendingRestart: true（不回滚）
   const credStore = makeMockCredStore();
   const futureExp = new Date(Date.now() + 3600000).toISOString();
   const mgr = accountsMod.createAccountsManager({
@@ -2521,7 +2416,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   assert.equal(swRes.pendingRestart, true, 'PR #96 必须返回 pendingRestart: true');
   assert.equal(credStore.getApplied()?.email, 'beta@example.com', '系统凭据应保持为目标账号 beta@example.com');
 
-  // 3. 非活跃账号手动刷新：彻底撤销 cloudcode_direct_disabled，真实拉取 Gemini/Claude/Argon 多池余量
   const mockCloudFetch = async (url) => {
     const u = String(url || '');
     const makeResp = (status, body) => ({
@@ -2577,7 +2471,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   assert.ok(poolKeys.includes('shared_3p_pool'), '非活跃账号刷新必须返回 Claude/GPT 池');
   assert.ok(poolKeys.includes('shared_gemini_argon'), '非活跃账号刷新必须返回 Argon 高阶池');
 
-  // 4. Issue #128: Cockpit Tools 全格式兼容（SQLite + JSON 索引、明文 / token_encrypted / 整文件 AES-256-GCM 信封 + 导出备份 JSON + 缺密钥优雅降级）
   const cockpitHome = path.join(tmpDir, 'cockpit-home');
   const cockpitRoot = path.join(cockpitHome, '.cockpit_tools');
   const cockpitAcctsDir = path.join(cockpitRoot, 'accounts');
@@ -2596,14 +2489,12 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   fs.writeFileSync(path.join(cockpitRoot, 'secure-account-storage.key'), storageKey.toString('base64'), 'utf8');
   fs.writeFileSync(path.join(cockpitRoot, 'account-token.key'), tokenKey.toString('base64'), 'utf8');
 
-  // 格式 1: 明文 JSON
   fs.writeFileSync(path.join(cockpitAcctsDir, 'antigravity_0001.json'), JSON.stringify({
     id: 'antigravity_0001',
     email: 'plain@cockpit.test',
     name: 'Plain User',
     token: { refresh_token: '1//rt-plain', access_token: 'ya29.plain', expiry_timestamp: 1790000000 }
   }));
-  // 格式 2: 字段级 token_encrypted
   const tokEnc = encGcm(tokenKey, { refresh_token: '1//rt-field', access_token: 'ya29.field', oauth_client_key: 'antigravity_default' });
   fs.writeFileSync(path.join(cockpitAcctsDir, 'antigravity_0002.json'), JSON.stringify({
     id: 'antigravity_0002',
@@ -2611,7 +2502,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
     name: 'Field Enc User',
     token_encrypted: { version: 1, nonce: tokEnc.nonce, ciphertext: tokEnc.ciphertext }
   }));
-  // 格式 3: 整文件加密信封
   const envEnc = encGcm(storageKey, {
     id: 'antigravity_0003',
     email: 'env@cockpit.test',
@@ -2627,7 +2517,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
     ciphertext: envEnc.ciphertext,
     encrypted_at: 1764200000
   }));
-  // 格式 4: 未知版本加密信封（必须优雅降级不影响其余账号导入）
   fs.writeFileSync(path.join(cockpitAcctsDir, 'antigravity_badv.json'), JSON.stringify({
     version: 99,
     kind: 'antigravity',
@@ -2667,7 +2556,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
     assert.ok(rec && rec.hasRefreshToken === true, `Cockpit Tools 账号 ${em} 必须具备真实 refreshToken`);
   }
 
-  // Cockpit Tools 备份导出 JSON (schema: cockpit-tools.data-transfer)
   const backupRes = await accountsMod.dispatchAccountsAction(mgrCockpit, {
     action: 'import_cockpit_backup',
     data: {
@@ -2686,7 +2574,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   assert.equal(backupRes.importedCount, 1);
   assert.equal(mgrCockpit.getOverviewState().accounts.find((a) => a.email === 'backup@cockpit.test')?.hasRefreshToken, true);
 
-  // 5. ELV-102: OAuth 登录启动与取消闭环（无 plugin_oauth_disabled 拦截）
   let openedAuthUrl = '';
   let resolveOpened = null;
   const openedPromise = new Promise((resolve) => { resolveOpened = resolve; });
@@ -2708,7 +2595,6 @@ test('真实切号/OAuth取消/Cockpit Tools全格式导入/非活跃账号Cloud
   const loginRes = await loginPromise;
   assert.equal(loginRes.cancelled, true, '取消 OAuth 后必须返回 cancelled: true 而非挂死超时');
 
-  // 6. 校验 meter-main.js accounts-action IPC 已显式引入 collector 且无退化拦截项
   const mainIpcSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
   const actStart = mainIpcSrc.indexOf("ipcMain.handle('context-meter:accounts-action'");
   const actEnd = mainIpcSrc.indexOf("ipcMain.handle('context-meter:sync-pricing'", actStart);
@@ -2819,7 +2705,6 @@ test('非活跃账号行内刷新闭环: 准确定向更新、明确数据来源
     }
   });
 
-  // 1. 点非活跃账号 b@example.com 行内刷新：仅查 b，不查 active/c，不走宿主快照，返回明确来源和采集时间
   const okRes = await accountsMod.dispatchAccountsAction(
     mgr,
     { action: 'refresh_quota', email: 'b@example.com', force: true },
@@ -2847,7 +2732,6 @@ test('非活跃账号行内刷新闭环: 准确定向更新、明确数据来源
   const savedSnapBeforeFail = JSON.stringify(accB.quotaSnapshot);
   const savedAtBeforeFail = accB.lastQuotaUpdatedAtMs;
 
-  // 2. 再次点 b@example.com 行内刷新，模拟 HTTP 503 失败：返回真实原因、保留已有快照与原更新时间
   failNext = true;
   const failRes = await accountsMod.dispatchAccountsAction(
     mgr,
@@ -2861,7 +2745,6 @@ test('非活跃账号行内刷新闭环: 准确定向更新、明确数据来源
   assert.equal(JSON.stringify(failRes.account.quotaSnapshot), savedSnapBeforeFail, '失败时必须完整保留已有快照');
   assert.match(String(failRes.account.lastQuotaError || ''), /503/, '账号记录必须持久化真实失败原因');
 
-  // 3. 核对前端账号页在已有旧快照 + 刷新失败时仍保留配额条并显示真实原因与原更新时间
   const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.match(settingsUiSrc, /data-ac-stale-error/, '已有旧快照且刷新失败时必须渲染行内失败原因与更新时间提示条');
 });
@@ -2894,7 +2777,6 @@ test('双入口单击真实切号闭环: 零二次确认、deferRestart 自动�
 
   const mgr = accountsMod.createAccountsManager({ stateDir: tmpDir, credentialStore: credStore });
 
-  // 1. 失败场景：写入凭据报错 -> 回滚保留当前账号 a@example.com，暴露真实错误，不返回 restartPending
   credStore.setFailWrite(true);
   const failRes = await accountsMod.dispatchAccountsAction(
     mgr,
@@ -2914,7 +2796,6 @@ test('双入口单击真实切号闭环: 零二次确认、deferRestart 自动�
   assert.equal(failRes.overview.activeAccountEmail, 'a@example.com', '失败时活跃账号必须保持不变');
   assert.notEqual(failRes.restartPending, true, '失败不得进入待重启态');
 
-  // 2. 成功场景（deferRestart: true）：写入 b@example.com 凭据并返回 restartPending + canAutoRestart，交由前端自动单次接续 restartHost
   credStore.setFailWrite(false);
   const okRes = await accountsMod.dispatchAccountsAction(
     mgr,
@@ -2934,7 +2815,6 @@ test('双入口单击真实切号闭环: 零二次确认、deferRestart 自动�
   assert.equal(okRes.manualRestartRequired, false);
   assert.equal(credStore.getApplied().email, 'b@example.com', '目标账号凭据必须已写入');
 
-  // 3. 核对双入口（左下角菜单 & 设置账号页）零二次确认、前端自动接续单次 restartHost 与主进程防重入锁
   const sidebarSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'sidebar-account.js'), 'utf8');
   const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   const rendererMainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
@@ -3019,7 +2899,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
     oauthClientSecret: 'test-client-secret'
   });
 
-  // 1. 取消授权：立即释放监听且零半成品记录，活跃账号不变
   let cancelAuthUrl = '';
   const cancelPromise = accountsMod.dispatchAccountsAction(
     mgr,
@@ -3038,7 +2917,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
   assert.equal(cancelRes.overview.accounts.length, 1, '取消授权绝不能留下半成品账号记录');
   assert.equal(cancelRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 2. 授权失败（回调返回 access_denied）：返回真实原因且零半成品记录
   const denyRes = await accountsMod.dispatchAccountsAction(
     mgr,
     { action: 'oauth_login', timeoutMs: 8000 },
@@ -3056,7 +2934,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
   assert.equal(denyRes.overview.accounts.length, 1, '授权拒绝绝不能留下半成品记录');
   assert.equal(denyRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 3. 授权失败（换取 token 失败）：返回真实错误且零半成品记录
   oauthMockMode = 'token_fail';
   const tokFailRes = await accountsMod.dispatchAccountsAction(
     mgr,
@@ -3075,7 +2952,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
   assert.equal(tokFailRes.overview.accounts.length, 1, 'token 换取失败绝不能留下半成品记录');
   assert.equal(tokFailRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 4. 首次授权成功（含混合大小写邮箱）：保存归一化身份、列表立即出现新增项、当前活跃账号保持原样
   oauthMockMode = 'success';
   userEmailToReturn = 'NewUser@Example.com';
   userNameToReturn = 'New User V1';
@@ -3099,7 +2975,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
   assert.equal(addRes.overview.accounts.length, 2, '账号列表必须立即包含新增账号');
   assert.equal(addRes.overview.activeAccountEmail, 'active@example.com', '当前活跃账号必须保持原样');
 
-  // 5. 重复添加同一账号：合并更新、不产生重复条目、不篡改当前活跃账号
   userNameToReturn = 'New User V2';
   const dupRes = await accountsMod.dispatchAccountsAction(
     mgr,
@@ -3119,7 +2994,6 @@ test('添加账号 OAuth 登录闭环: 真实授权入列保当前活跃号、�
   assert.equal(dupRes.overview.accounts.length, 2, '重复添加不得产生重复条目');
   assert.equal(dupRes.overview.activeAccountEmail, 'active@example.com', '重复添加不得篡改当前活跃账号');
 
-  // 6. 前端调用链核验：双入口均走 triggerOAuthAddAccount，且 performAccountAction 对 oauth_cancel 绕过 busy 锁
   const rendererMainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(rendererMainSrc, /onAddAccount:\s*\(\)\s*=>\s*triggerOAuthAddAccount\(\{\s*source:\s*'sidebar'\s*\}\)/);
   assert.match(rendererMainSrc, /actionName === 'addAccount'[\s\S]{0,120}triggerOAuthAddAccount\(\{\s*source:\s*'accountsPage'\s*\}\)/);
@@ -3150,14 +3024,12 @@ test('导入 Tools 全链路闭环: 有效导入即刻入列、重复去重、�
 
   const mgr = accountsMod.createAccountsManager({ stateDir: tmpState, homeDir: tmpHome });
 
-  // 1. 来源缺失：明确失败并保留已有账号与活跃态
   const missingRes = await accountsMod.dispatchAccountsAction(mgr, { action: 'import_tools' }, {});
   assert.equal(missingRes.ok, false);
   assert.match(String(missingRes.error || ''), /未发现/);
   assert.equal(missingRes.overview.accounts.length, 1);
   assert.equal(missingRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 2. 数据损坏（accounts.json 非法 JSON）：返回 ok: false + 具体损坏原因，已有账号毫发无损
   const toolsDir = path.join(tmpHome, '.antigravity_tools');
   fs.mkdirSync(path.join(toolsDir, 'accounts'), { recursive: true });
   fs.writeFileSync(path.join(toolsDir, 'accounts.json'), '{broken json', 'utf8');
@@ -3167,7 +3039,6 @@ test('导入 Tools 全链路闭环: 有效导入即刻入列、重复去重、�
   assert.equal(corruptRes.overview.accounts.length, 1);
   assert.equal(corruptRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 3. 混合有效账号 + 重复邮箱 + 无效记录（缺邮箱）+ 单条损坏详情文件：有效入列、去重、暴露具体异常、保当前活跃号
   fs.writeFileSync(path.join(toolsDir, 'accounts.json'), JSON.stringify({
     accounts: [
       { id: 't-valid-1', email: 'ToolsUser@Example.com', name: 'Tools Valid' },
@@ -3194,13 +3065,11 @@ test('导入 Tools 全链路闭环: 有效导入即刻入列、重复去重、�
   assert.equal(partialRes.overview.accounts.length, 3, '列表应立即包含原活跃号 + 2 个去重后的新增号');
   assert.equal(partialRes.overview.activeAccountEmail, 'active@example.com', '导入 Tools 绝不得改变当前活跃账号');
 
-  // 4. 重复点击导入 Tools：同一邮箱仍只保留一条记录、当前活跃账号保持原样
   const repeatRes = await accountsMod.dispatchAccountsAction(mgr, { action: 'import_tools' }, {});
   assert.equal(repeatRes.ok, true);
   assert.equal(repeatRes.overview.accounts.length, 3, '重复导入同一邮箱绝不得产生重复条目');
   assert.equal(repeatRes.overview.activeAccountEmail, 'active@example.com');
 
-  // 5. 前端按钮与动作接线校验
   const settingsUiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   const rendererMainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(settingsUiSrc, /id="ag-ac-btn-import-tools"[\s\S]{0,120}data-ag-ac-action="importTools"/);
@@ -3208,9 +3077,6 @@ test('导入 Tools 全链路闭环: 有效导入即刻入列、重复去重、�
   assert.match(rendererMainSrc, /actionName === 'importTools'[\s\S]{0,160}performAccountAction\('import_tools'\)/);
 });
 
-// =========================================================================
-// 任务 6 回归：账号能力标签按「实际解锁模型」动态生成，已下线的 Argon 不再显示
-// =========================================================================
 function capModel(productLabel, extra = {}) {
   return {
     productLabel,
@@ -3237,7 +3103,6 @@ test('账号能力标签：已下线 Argon 不再显示（残留 Argon 池 + ULT
         capModel('Claude 5.5 Sonnet'),
         capModel('GPT-OSS 120B')
       ]),
-      // 历史残留的独立高阶池：即便宿主还在返回，也不得派生 Argon 能力标签
       capPool('shared_gemini_argon', 'Gemini 4 Argon', [capModel('Gemini 4 Argon')])
     ]
   };
@@ -3248,7 +3113,6 @@ test('账号能力标签：已下线 Argon 不再显示（残留 Argon 池 + ULT
   const ultraTags = accountsMod.deriveAccountCapabilities(snapshot, 'ULTRA');
   assert.deepEqual(ultraTags, proTags, `ULTRA 档位不得硬编码追加 Argon: ${JSON.stringify(ultraTags)}`);
 
-  // 只有 Argon 残留池、没有任何其它解锁模型时，标签必须为空（不再凭空生成 Argon）
   const onlyArgon = accountsMod.deriveAccountCapabilities({
     pools: [capPool('shared_gemini_argon', 'Gemini 4 Argon', [capModel('Gemini 4 Argon')])]
   }, 'ULTRA');
@@ -3256,13 +3120,11 @@ test('账号能力标签：已下线 Argon 不再显示（残留 Argon 池 + ULT
 });
 
 test('账号能力标签：按实际解锁模型动态生成，无权限/未解锁模型不计入，空快照返回空', () => {
-  // 仅有 Gemini 4 Neon + Carbon（Pro 账号），标签必须与解锁模型一一对应
   const geminiOnly = accountsMod.deriveAccountCapabilities({
     pools: [capPool('shared_gemini_main', 'Gemini', [capModel('Gemini 4 Neon'), capModel('Gemini 4 Carbon')])]
   }, 'PRO');
   assert.deepEqual(geminiOnly, ['Gemini 4 Neon', 'Gemini 4 Carbon']);
 
-  // 无权限模型（noPermission）与整个无权限池都不得计入
   const denied = accountsMod.deriveAccountCapabilities({
     pools: [
       capPool('shared_gemini_main', 'Gemini', [capModel('Gemini 4 Neon'), capModel('Gemini 4 Carbon', { noPermission: true })]),
@@ -3271,11 +3133,9 @@ test('账号能力标签：按实际解锁模型动态生成，无权限/未解�
   }, 'PRO');
   assert.deepEqual(denied, ['Gemini 4 Neon'], `无权限模型不得计为解锁: ${JSON.stringify(denied)}`);
 
-  // 空快照 / 无 pools 一律返回空数组，绝不编造
   assert.deepEqual(accountsMod.deriveAccountCapabilities(null, 'ULTRA'), []);
   assert.deepEqual(accountsMod.deriveAccountCapabilities({ pools: [] }, 'ULTRA'), []);
 
-  // 版本族标签归一化：去掉档位后缀、统一显示名；已下线的 Argon 与 3.8 Flash 均返回 null
   assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 4 Hydrogen (High)'), 'Gemini 4 Hydrogen');
   assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini Helium (XHigh)'), 'Gemini Helium');
   assert.equal(accountsMod.resolveGeminiCapabilityTag('Gemini 3.8 Flash'), null, '已在 Antigravity 下架的 3.8 Flash 不得解析出标签');
@@ -3288,7 +3148,6 @@ test('旧缓存清理：历史 capabilities 里的 Argon 在加载时被剔除�
   const cleaned = accountsMod.sanitizeAccountCapabilities(['Argon', 'Claude 5.5', 'Gemini 4 Argon', 'Argon', '  ', null, 'GPT-120B', 'Claude 5.5']);
   assert.deepEqual(cleaned, ['Claude 5.5', 'GPT-120B'], `旧缓存必须剔除 Argon 并去重: ${JSON.stringify(cleaned)}`);
   assert.ok(cleaned.length <= accountsMod.CAPABILITY_MAX_TAGS);
-  // 账号概览链路：快照优先实时重算；快照缺失时才回落到清理后的旧缓存
   const accountsSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-accounts.js'), 'utf8');
   assert.match(accountsSrc, /const derivedCapabilities = deriveAccountCapabilities\(normSnap, tierInfo\.tierCode\);/);
   assert.match(accountsSrc, /sanitizeAccountCapabilities\(rec\.capabilities\)/);
@@ -3298,12 +3157,9 @@ test('旧缓存清理：历史 capabilities 里的 Argon 在加载时被剔除�
 
 test('渲染链路：账号卡片能力标签过滤已下线模型，无权限或无余量的池行不展示', () => {
   const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
-  // 能力标签：渲染前过滤 Argon（防御旧缓存 / 旧 IPC 回包）
   assert.match(uiSrc, /\.filter\(function \(v\) \{ return v && !\/\\bargon\\b\/i\.test\(v\); \}\)/);
-  // 独立高阶池行：无权限、无有效余量的池一律跳过
   assert.match(uiSrc, /if \(pl\.noPermission\) continue;/);
   assert.match(uiSrc, /if \(!hasAnyVal\) continue;/);
-  // 已构建产物同样带上过滤逻辑
   assert.ok(RENDERER_SOURCE.includes('argon\\b/i.test(v)'), '构建产物必须包含能力标签 Argon 过滤');
 });
 
@@ -3313,7 +3169,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-task9-regression-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1) buildModelQuotaSnapshot: 缺 fetchedAtMs 或仅 model_configs_only / 缺规则所需 5h bucket 时，syncState 绝不能是 fresh
   const nowMs = Date.UTC(2026, 11, 1, 13, 30, 0);
   const modelConfigsOnlyRes = {
     userStatus: {
@@ -3376,7 +3231,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
   });
   assert.notEqual(snapMissing5h.syncState, 'fresh', '缺少规则所需 5h 窗口时 syncState 绝不能是 fresh');
 
-  // 2) UI: windowKey = "quota" / client_config 的 bucket 绝不能显示成"周配额"，必须显示成"额度（来源不完整）"并标灰
   const barsForQuotaBucket = ctxSettingsUi.buildAccountQuotaBarsSpec({
     quotaSnapshot: snapModelConfigsOnly
   }, {
@@ -3390,7 +3244,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
   assert.equal(barsForQuotaBucket[0].isIncomplete, true, '来源不完整 bucket 必须标记 isIncomplete');
   assert.equal(barsForQuotaBucket[0].tone, 'muted', '来源不完整 bucket 必须标灰 (tone=muted)');
 
-  // 3) fetchAccountQuotaViaCloudCode: 使用 Antigravity 2.36.0 hub UA，拿到 5h + weekly + fetchedAtMs，且不吞 401/403
   let capturedSummaryUa = '';
   const okDualRes = await accountsMod.fetchAccountQuotaViaCloudCode('tok-ok', {
     email: 'pro@example.com',
@@ -3442,7 +3295,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
   const okGm = okDualRes.snapshot.pools.find(p => p.poolKey === 'shared_gemini_main');
   assert.deepEqual(okGm.buckets.map(b => `${b.windowKey}:${b.fractionSource}`).sort(), ['5h:fraction', 'weekly:fraction']);
 
-  // 部分失败不吞错：fetchAvailableModels=200 但 retrieveUserQuotaSummary=401 时必须抛 isAuthInvalid=true
   await assert.rejects(
     () => accountsMod.fetchAccountQuotaViaCloudCode('tok-expired', {
       email: 'expired@example.com',
@@ -3465,7 +3317,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
     'retrieveUserQuotaSummary 返回 401 时不得被 availRes=200 静默吞掉'
   );
 
-  // 4) 自动切号：候选缺少 5H 窗口时先补查一次（经统一 gate）；补查仍缺则阻止切号，且页面"当次可切"与后台判定一致
   const futureIso = new Date(Math.max(Date.now(), nowMs) + 3600000).toISOString();
   const buildFullSnap = (rem5h, rem7d, tsMs = nowMs) => ({
     schemaVersion: 1,
@@ -3585,13 +3436,11 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
     }
   });
 
-  // 4a. 触发防抖前，overview 里的"当次可切"已经是 0（与后台一致，不再误报 2）
   const ovBefore = mgr.getOverviewState();
   assert.equal(ovBefore.autoSwitchReadiness.switchableCount, 0, '候选缺 5H 或需重登时，overview 当次可切必须为 0');
   assert.deepEqual(ovBefore.autoSwitchReadiness.missingWindowEmails, ['cand-missing@example.com']);
   assert.deepEqual(ovBefore.autoSwitchReadiness.reauthEmails, ['cand-reauth@example.com']);
 
-  // 4b. 触发防抖 + 16s 后评估：即使 cand-missing 刚更新过(0秒前)，因为缺 5H 窗口也必须补查一次；补查后仍缺，返回明确受阻原因
   const deb = await mgr.evaluateAutoSwitch({ activeEmail: 'active@example.com', activeSnapshot: buildFullSnap(0.10, 0.77, nowMs), syncState: 'fresh', nowMs });
   assert.equal(deb.action, 'pending_debounce');
   const blocked = await mgr.evaluateAutoSwitch({ activeEmail: 'active@example.com', activeSnapshot: buildFullSnap(0.10, 0.77, nowMs + 16000), syncState: 'fresh', nowMs: nowMs + 16000 });
@@ -3605,7 +3454,6 @@ test('完整回归: hub UA / 部分 401-403 不吞错 / 不完整快照 syncStat
   const ovAfterBlocked = mgr.getOverviewState();
   assert.equal(ovAfterBlocked.autoSwitchReadiness.switchableCount, 0, '受阻后页面当次可切与后台判定保持 0 一致');
 
-  // 4c. 补查拿到 5H 窗口后，自动切到剩余最多的候选账号
   backfillMode = 'full_5h';
   const switched = await mgr.evaluateAutoSwitch({
     activeEmail: 'active@example.com',
@@ -3629,7 +3477,6 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
     try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch { }
   });
 
-  // 1) 从安装目录 resources/app/product.json 读取最新版本（优先 ideVersion/version）
   const installA = path.join(tmpRoot, 'client-product');
   fs.mkdirSync(path.join(installA, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(path.join(installA, 'resources', 'app', 'product.json'), JSON.stringify({ nameShort: 'Antigravity', ideVersion: '2.39.4' }), 'utf8');
@@ -3640,7 +3487,6 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
     'antigravity/hub/2.39.4 (os_type=windows; arch=amd64)'
   );
 
-  // 2) 从安装目录 resources/app/package.json 读取版本号（验证 macOS arm64 与 Linux x64 格式）
   const installB = path.join(tmpRoot, 'client-pkg');
   fs.mkdirSync(path.join(installB, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(path.join(installB, 'resources', 'app', 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.41.0' }), 'utf8');
@@ -3655,7 +3501,6 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
     'antigravity/hub/2.41.0 (os_type=linux; arch=amd64)'
   );
 
-  // 3) 从 language_server 启动参数 --override_ide_version 读取
   const emptyDir = path.join(tmpRoot, 'client-empty');
   fs.mkdirSync(emptyDir, { recursive: true });
   const detArgs = accountsMod.resolveAntigravityClientVersion({
@@ -3665,7 +3510,6 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
   assert.equal(detArgs.version, '2.42.1');
   assert.equal(detArgs.source, 'language_server_args');
 
-  // 4) 任何来源都读不到时，安全回退到 2.36.0
   const detFallback = accountsMod.resolveAntigravityClientVersion({ installDir: emptyDir });
   assert.equal(detFallback.version, '2.36.0');
   assert.equal(detFallback.source, 'fallback');
@@ -3688,7 +3532,6 @@ test('directBackupAccountQuotaQueryEnabled 从 agDir/custom_plan_v1.json 正确�
     collector.savePluginSettings({ directBackupAccountQuotaQueryEnabled: true }, agDir);
     assert.equal(fs.existsSync(path.join(separateStateDir, 'custom_plan_v1.json')), false);
 
-    // 1) 真实目录结构下，stateDir 与 custom_plan_v1.json 所在 agDir 分离时，startOAuthLogin 应放行直连开关
     let mgr = null;
     mgr = accountsMod.createAccountsManager({
       agDir,
@@ -3706,7 +3549,6 @@ test('directBackupAccountQuotaQueryEnabled 从 agDir/custom_plan_v1.json 正确�
     assert.notEqual(allowedRes.blockedByPolicy, true);
     assert.equal(allowedRes.cancelled, true);
 
-    // 2) 当设置写入 AG_DIR 但测试传入独立的临时 stateDir（无 custom_plan_v1.json）时，仍保持隔离拦截
     process.env.AG_DIR = agDir;
     const isolatedMgr = accountsMod.createAccountsManager({
       stateDir: isolatedTmpDir,
@@ -3734,7 +3576,6 @@ test('Linux 凭据存储默认路径、secret-tool / python3 Secret Service 读�
   fs.mkdirSync(stateDir, { recursive: true });
   const prevXdg = process.env.XDG_CONFIG_HOME;
   try {
-    // 1) Linux state.vscdb 默认路径与 XDG_CONFIG_HOME 解析
     const homeStore = accountsMod.createDefaultSystemCredentialStore({ platform: 'linux', homeDir: fakeHome });
     assert.equal(
       homeStore.getPaths().desktopDbPath,
@@ -3753,7 +3594,6 @@ test('Linux 凭据存储默认路径、secret-tool / python3 Secret Service 读�
     if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = prevXdg;
 
-    // 2) 通过 mock linuxSecretBackend 验证 importFromCurrentClient + captureSnapshot + applyCredential + restoreSnapshot
     const futureIso = new Date(Date.now() + 3600000).toISOString();
     let keyringPayload = {
       token: { access_token: 'old-acc-tok', token_type: 'Bearer', refresh_token: 'old-ref-tok', expiry: futureIso },
@@ -3803,7 +3643,6 @@ test('Linux 凭据存储默认路径、secret-tool / python3 Secret Service 读�
     assert.equal(keyringPayload.id_token_email, 'old@example.com');
     assert.equal(keyringPayload.token.refresh_token, 'old-ref-tok');
 
-    // 3) stub spawnSync 验证 secret-tool 与 ENOENT 时回退 python3（密钥仅通过 stdin input 传递）
     const calls = [];
     const encodedInitial = `go-keyring-base64:${Buffer.from(JSON.stringify({ id_token_email: 'st@example.com', token: { refresh_token: 'st-ref' } }), 'utf8').toString('base64')}`;
     const secretToolStore = accountsMod.createDefaultSystemCredentialStore({
@@ -3896,7 +3735,6 @@ test('切号前从 preSnap 自动补存原账号缺失的 refreshToken 并校验
       return String(p?.id_token_email || '').trim().toLowerCase();
     }
 
-    // 1) a@example.com 以 client_auto_detected 入列（无 refreshToken），b@example.com 已带 refreshToken
     mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'b-acc', refreshToken: 'b-ref', expiresAt: futureIso });
     const seedStore = mgr.loadStore();
     seedStore.activeAccountEmail = 'a@example.com';
@@ -3911,7 +3749,6 @@ test('切号前从 preSnap 自动补存原账号缺失的 refreshToken 并校验
     };
     mgr.saveStore(seedStore);
 
-    // 2) a -> b 切号：应在覆盖密钥环前自动把 a-ref 补存进 a@example.com
     const swToB = await mgr.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
     assert.equal(swToB.ok, true);
     assert.equal(swToB.email, 'b@example.com');
@@ -3919,13 +3756,11 @@ test('切号前从 preSnap 自动补存原账号缺失的 refreshToken 并校验
     assert.equal(afterBStore.activeAccountEmail, 'b@example.com');
     assert.equal(afterBStore.accounts['a@example.com'].credential.refreshToken, 'a-ref');
 
-    // 3) 直接 b -> a 切回：不再报「缺少可切换凭据」
     const swBackA = await mgr.switchActiveAccount('a@example.com', { skipTokenRefresh: true });
     assert.equal(swBackA.ok, true);
     assert.equal(swBackA.email, 'a@example.com');
     assert.equal(mgr.loadStore().activeAccountEmail, 'a@example.com');
 
-    // 4) 跨号防护：若 preActiveEmail 缺失 refreshToken 但 preSnap 中是 c@example.com 的凭据，不得串号污染 a@example.com
     const guardStateDir = path.join(tmpRoot, 'state-guard');
     fs.mkdirSync(guardStateDir, { recursive: true });
     let cKeyring = {
@@ -4038,7 +3873,6 @@ test('PR #184 回归 1: 切号补存凭据严格同源校验（桌面库 A 与�
   }
 
   try {
-    // 1) 桌面数据库显示 A 而系统密钥环属于 C：从 A 切到 B 时，C 的凭据绝不能写入 A
     const mgrMismatch = setupSwitchFixture('db-a-keyring-c', {
       dbEntries: {
         'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
@@ -4053,7 +3887,6 @@ test('PR #184 回归 1: 切号补存凭据严格同源校验（桌面库 A 与�
     assert.equal(resMismatch.ok, true);
     assert.equal(mgrMismatch.loadStore().accounts['a@example.com'].credential.refreshToken, '', '桌面库 A 与密钥环 C 冲突时不得把 C 凭据写入 A');
 
-    // 1b) 桌面数据库有 A（含 token 与 userStatus）但系统密钥环明确属于 C：桌面双源身份矛盾，同样不得写入错误凭据
     const mgrDualConflict = setupSwitchFixture('dual-conflict', {
       dbEntries: {
         'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' }),
@@ -4073,7 +3906,6 @@ test('PR #184 回归 1: 切号补存凭据严格同源校验（桌面库 A 与�
     assert.equal(resDualConflict.ok, true);
     assert.equal(mgrDualConflict.loadStore().accounts['a@example.com'].credential.refreshToken, '', '桌面双源身份矛盾时应保守跳过补存');
 
-    // 2) 身份不明时跳过补存（密钥环仅含 token 无任何邮箱/id_token，即使桌面 DB 显示 A 也不得跨源借用身份）
     const mgrUnknown = setupSwitchFixture('unknown-identity', {
       dbEntries: {
         'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
@@ -4087,7 +3919,6 @@ test('PR #184 回归 1: 切号补存凭据严格同源校验（桌面库 A 与�
     assert.equal(resUnknown.ok, true);
     assert.equal(mgrUnknown.loadStore().accounts['a@example.com'].credential.refreshToken, '', '身份不明时必须跳过补存');
 
-    // 3) 身份确认为 A 时仍可正常补存（且随后能直接切回 A）
     const mgrVerifiedA = setupSwitchFixture('verified-a', {
       dbEntries: {
         'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
@@ -4135,7 +3966,6 @@ test('PR #184 回归 3: 生产入口 createAccountsManager 保留 Windows APPDAT
   }
 
   try {
-    // 1) Windows 生产入口重定向 APPDATA：断言解析及实际访问的 state.vscdb 路径
     const winProdStateDir = path.join(tmpRoot, 'prod-state-win');
     const redirectedAppData = path.join(tmpRoot, 'redirected-roaming');
     const expectedWinDb = path.join(redirectedAppData, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
@@ -4157,7 +3987,6 @@ test('PR #184 回归 3: 生产入口 createAccountsManager 保留 Windows APPDAT
     assert.equal(winImported.account?.email, 'win-redirected@example.com');
     assert.equal(winProdMgr.loadStore().accounts['win-redirected@example.com']?.credential?.refreshToken, 'win-ref-1');
 
-    // 2) Linux 生产入口自定义 XDG_CONFIG_HOME：断言解析及实际访问的 state.vscdb 路径
     const linuxProdStateDir = path.join(tmpRoot, 'prod-state-linux');
     const customXdg = path.join(tmpRoot, 'custom-xdg-config');
     const expectedLinuxDb = path.join(customXdg, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
@@ -4179,7 +4008,6 @@ test('PR #184 回归 3: 生产入口 createAccountsManager 保留 Windows APPDAT
     assert.equal(linuxImported.account?.email, 'linux-xdg@example.com');
     assert.equal(linuxProdMgr.loadStore().accounts['linux-xdg@example.com']?.credential?.refreshToken, 'linux-ref-1');
 
-    // 3) 显式指定的测试隔离目录仍生效（不被环境变量 APPDATA / XDG_CONFIG_HOME 穿透）
     const isolatedStateDir = path.join(tmpRoot, 'isolated-state');
     const explicitHomeDir = path.join(tmpRoot, 'explicit-home');
     const explicitAppDataDir = path.join(tmpRoot, 'explicit-appdata');
@@ -4241,7 +4069,6 @@ test('locked oauthClientKey 遇到 invalid_grant 不被 fallback 客户端 401 U
   const tmpRoot = makeTempDir('acm-reauth-401-mask-');
   const tmpBinDir = path.join(tmpRoot, 'bin');
   fs.mkdirSync(tmpBinDir, { recursive: true });
-  // 如果当前主机未安装 language_server，也能通过 env + 多对 fallback 测试逻辑验证（这里测试 explicit single/multi behavior + lockedClientKey）
   try {
     const storePath = path.join(tmpRoot, 'accounts_v1.json');
     fs.writeFileSync(storePath, JSON.stringify({
@@ -4302,7 +4129,6 @@ test('locked oauthClientKey 遇到 invalid_grant 不被 fallback 客户端 401 U
     assert.equal(mgr.loadStore().accounts['revoked@example.com'].authInvalid, true);
     assert.equal(seenGrantRequests.length, 1);
 
-    // 2) 当返回 401 client_mismatch 时，切号结果也应带出 needsReauth 与引导提示，便于 UI 展示一键重新授权按钮
     const mgr401 = accountsMod.createAccountsManager({
       stateDir: path.join(tmpRoot, 's401'),
       oauthClientId: 'cid-default',
@@ -4343,8 +4169,7 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     { key: 'antigravity_enterprise', clientId: 'cid-enterprise', clientSecret: 'sec-enterprise' }
   ];
   try {
-    // 1) 导入企业账号但被推断为 antigravity_default (oauthClientKeyVerified: false)：
-    //    default 报 invalid_grant 时继续尝试 enterprise 客户端并成功刷新，刷新后升级为已验证绑定
+
     const state1 = path.join(tmpRoot, 's1');
     fs.mkdirSync(state1, { recursive: true });
     fs.writeFileSync(path.join(state1, 'accounts_v1.json'), JSON.stringify({
@@ -4398,7 +4223,6 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     assert.equal(savedCorp.oauthClientKeyVerified, true, '刷新成功后应确立已验证客户端绑定');
     assert.equal(savedCorp.authInvalid, false);
 
-    // 2) 已验证绑定 (oauthClientKeyVerified: true) 遇到 invalid_grant 时立即加锁，不再回退到次级客户端
     const triedClients2 = [];
     const mgr2 = accountsMod.createAccountsManager({
       stateDir: state1,
@@ -4413,7 +4237,6 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
       getHostUserStatus: async () => ({ email: 'active@example.com' }),
       restartLanguageServers: async () => ({ ok: true })
     });
-    // 将已验证绑定的 corp 凭据设为过期再触发切换
     const st2 = mgr2.loadStore();
     st2.accounts['corp@example.com'].credential.expiresAt = '2020-01-01T00:00:00.000Z';
     mgr2.saveStore(st2);
@@ -4423,7 +4246,6 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     assert.equal(swRevoked.needsReauth, true);
     assert.deepEqual(triedClients2, ['cid-enterprise'], '已验证绑定遇到 invalid_grant 后不得回退尝试其他客户端');
 
-    // 3) 推断绑定两个客户端都失败（先 invalid_grant，后 401 invalid_client）仍保留最初 invalid_grant 原因
     const state3 = path.join(tmpRoot, 's3');
     fs.mkdirSync(state3, { recursive: true });
     fs.writeFileSync(path.join(state3, 'accounts_v1.json'), JSON.stringify({
@@ -4463,7 +4285,6 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     assert.equal(swBothFail.needsReauth, true);
     assert.match(swBothFail.error, /登录授权已过期或被撤销/);
 
-    // 4) 429 限流、503 服务不可用、普通网络错误：不标记 authInvalid / needsReauth，保留对应原因
     for (const [label, mockFn, expectRe] of [
       ['429', async () => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: 'rate_limit_exceeded', error_description: 'Too Many Requests' }) }), /HTTP 429.*Too Many Requests/],
       ['503', async () => ({ ok: false, status: 503, text: async () => JSON.stringify({ error: 'service_unavailable', error_description: 'Service Temporarily Unavailable' }) }), /HTTP 503.*Service Temporarily Unavailable/],
@@ -4493,8 +4314,6 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
       assert.match(swErr.error, expectRe, `${label} 应保留真实原因`);
     }
 
-    // 5) 20 种面板语言 translateBackendText 校验：
-    //    401/400 展示重新授权引导；429/503 保留原因且不提示重新授权；非中文 18 种语言绝不泄漏繁体中文
     const vm = require('vm');
     const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8');
     const localeDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
@@ -4549,7 +4368,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
   const tmpRoot = makeTempDir('acm-issue201-');
   const futureIso = new Date(Date.now() + 3600000).toISOString();
   try {
-    // 1) A 自动探测入列时若本机客户端存在已确认属于 A 的授权，detectCurrentActiveAccount 自动补存并支持 A -> B -> A 往返
     const stateDir1 = path.join(tmpRoot, 'state-recoverable');
     fs.mkdirSync(stateDir1, { recursive: true });
     const secretA = '1//0g_FAKE_TEST_SECRET_TOKEN_A_9981';
@@ -4587,10 +4405,9 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     assert.equal(swBackA.ok, true, 'B -> A 快捷切回必须成功');
     assert.equal(mgr1.loadStore().activeAccountEmail, 'alpha201@example.com');
 
-    // 2) A 无法恢复时：手动切出前拦截并清楚说明，确认后放行；自动切号独立记账诊断；切回缺失凭据的 A 前置校验写入脱敏诊断日志
     const stateDir2 = path.join(tmpRoot, 'state-unrecoverable');
     fs.mkdirSync(stateDir2, { recursive: true });
-    let keyring2 = null; // 模拟客户端无可用属于 A 的同源凭据
+    let keyring2 = null;
     let activeHost2 = 'nobackup201@example.com';
     const mgr2 = accountsMod.createAccountsManager({
       platform: 'linux',
@@ -4609,7 +4426,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     await mgr2.detectCurrentActiveAccount();
     mgr2.addAccountWithCredential({ email: 'beta201@example.com', accessToken: 'ya29.fake_access_b', refreshToken: secretB, expiresAt: futureIso });
 
-    // 手动切出：切出前应拦截并返回 requiresConfirm + 明确说明，且不写入 B 凭据
     const blockedManual = await mgr2.switchActiveAccount('beta201@example.com', {
       skipTokenRefresh: true,
       trigger: 'manual',
@@ -4622,7 +4438,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     assert.match(blockedManual.error, /无法直接快捷切回|重新授权/);
     assert.equal(keyring2, null, '切出前拦截不得写入新账号凭据');
 
-    // 用户确认后带 confirmSwitchWithoutBackup 放行
     const confirmedManual = await mgr2.switchActiveAccount('beta201@example.com', {
       skipTokenRefresh: true,
       trigger: 'manual',
@@ -4631,7 +4446,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     });
     assert.equal(confirmedManual.ok, true);
 
-    // 尝试切回缺失凭据的 A -> 前置校验失败且写入脱敏诊断日志
     const failBack = await mgr2.switchActiveAccount('nobackup201@example.com', {
       skipTokenRefresh: true,
       trigger: 'manual'
@@ -4641,7 +4455,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     assert.equal(failBack.needsReauth, true);
     assert.ok(failBack.diagnostic && failBack.diagnostic.stage === 'preflight_credential');
 
-    // 自动切号路径对不可切回账号前置失败也落盘脱敏日志
     const failAuto = await mgr2.switchActiveAccount('nobackup201@example.com', {
       skipTokenRefresh: true,
       trigger: 'auto'
@@ -4649,7 +4462,6 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     assert.equal(failAuto.ok, false);
     assert.equal(failAuto.reason, 'missing_target_refresh_token');
 
-    // 核对 oauth_diagnostics.jsonl 落盘记录含时间/阶段/脱敏原因且绝无明文令牌
     const diagFile1 = path.join(stateDir1, 'oauth_diagnostics.jsonl');
     const diagFile2 = path.join(stateDir2, 'oauth_diagnostics.jsonl');
     assert.equal(fs.existsSync(diagFile1), true);
@@ -4674,7 +4486,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
   const liveHost = require('../lib/live-host');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-remote-acct-'));
   try {
-    // 1. 校验 meter-main.js 账号相关 IPC 均已透传 Remote 会话鉴权与同源 RPC 钩子
     const mainIpcSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
     const ovStart = mainIpcSrc.indexOf("ipcMain.handle('context-meter:accounts-overview'");
     const ovEnd = mainIpcSrc.indexOf("ipcMain.handle('context-meter:accounts-action'", ovStart);
@@ -4689,7 +4500,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     assert.match(actBlock, /createSenderQuotaRpcFetcher\(/, 'accounts-action 须注入 rendererRpcFetcher');
     assert.match(actBlock, /allowHostOriginFallback:\s*true/, 'accounts-action 须放开宿主 origin 回退');
 
-    // 2. 校验 getSharedAccountsManager 在 Remote SSH 窗口下的三层识别与跨窗口防泄露
     const stateDir1 = path.join(tmpRoot, 's1');
     fs.mkdirSync(stateDir1, { recursive: true });
     const connectCalls = [];
@@ -4726,7 +4536,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     assert.equal(connectCalls.length, 1);
     assert.equal(connectCalls[0].sessionFetch, fakeSessionFetch);
 
-    // 3. Tier 1 失败时自动走 Tier 2 同源 rendererRpcFetcher，且切回本地 origin 时不再携带旧 Remote sessionFetch
     const stateDir2 = path.join(tmpRoot, 's2');
     fs.mkdirSync(stateDir2, { recursive: true });
     const tier2ConnectCalls = [];
@@ -4768,7 +4577,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     assert.equal(det2.email, 'remote.rpc@example.com', 'Tier 2 rendererRpcFetcher 应直接识别远端登录账号');
     assert.equal(mgrShared.getOverviewState().accounts.length, 1);
 
-    // 切换到本地窗口复用同一个 shared manager：不得泄露上次 Remote 窗口的 sessionFetch
     tier2ConnectCalls.length = 0;
     const mgrLocalReuse = accountsMod.getSharedAccountsManager({
       stateDir: stateDir2,
@@ -4780,7 +4588,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     assert.equal(detLocal.email, 'local.win@example.com');
     assert.equal(tier2ConnectCalls[0].sessionFetch, undefined, '切回本地窗口时不得残留旧 Remote 窗口的 sessionFetch');
 
-    // 3b. 并发安全校验：Remote 窗口异步 detectCurrentActiveAccount 挂起期间触发同窗 record-calls 与另一窗口请求，不得冲刷进行中的 Remote 快照
     let releaseSlowConnect = null;
     const slowConnectApi = {
       isSameLoopbackEndpoint: (a, b) => String(a) === String(b),
@@ -4808,14 +4615,12 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     });
     const pendingRemoteDetect = mgrConcurrent.detectCurrentActiveAccount();
     await new Promise((r) => setTimeout(r, 10));
-    // 挂起期间插入 record-calls (preserveAuthHooks) 与另一本地窗口调用
     accountsMod.getSharedAccountsManager({ stateDir: stateDir2, origin: 'https://127.0.0.1:49903', preserveAuthHooks: true });
     accountsMod.getSharedAccountsManager({ stateDir: stateDir2, origin: 'https://127.0.0.1:41000', isRemoteSender: false, localApi: slowConnectApi });
     releaseSlowConnect();
     const concurrentRes = await pendingRemoteDetect;
     assert.equal(concurrentRes.email, 'remote.concurrent@example.com', '并发窗口切换与 record-calls 不得冲刷进行中 Remote 识别请求的快照');
 
-    // 4. 免改盘 live-host CDP Bridge 端到端测试：页面屏蔽 http://127.0.0.1 fetch 时，经 Runtime.addBinding 完整拿回远端账号概览
     const remoteOrigin = 'https://127.0.0.1:49988';
     const secret = 'test-cdp-bridge-secret-123456';
     const allowedOrigins = new Set([remoteOrigin]);
@@ -4913,7 +4718,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
       assert.ok(pageWindow.__AGContextMeterHostTransport && typeof pageWindow.__AGContextMeterHostTransport.invoke === 'function');
       assert.equal(pageWindow.__AGContextMeterHostTransport.capabilities.embedMode, 'desktop-overlay');
 
-      // 同 origin 挂载第二个 Remote 窗口并关闭后，存活的 page1 仍保留 bridgesByOrigin 与 rendererRpcFetcher
       const attachRes2 = await bridgeMgr.attachPage(page2);
       assert.equal(attachRes2.ok, true);
       await bridgeMgr.syncPages([page1]);
@@ -4921,12 +4725,10 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
       assert.equal(bridgeMgr.hasBridgeForOrigin(remoteOrigin), true, '关闭同 origin 的其中一个窗口后，存活窗口须保持 origin 映射');
       assert.equal(typeof bridgeMgr.getRendererRpcFetcher(remoteOrigin), 'function');
 
-      // 在模拟浏览器 fetch 100% 抛出 Failed to fetch 的情况下，经 CDP Bridge 拉取 /accounts-overview 应成功识别远端账号与中文昵称
       const ovRes = await pageWindow.__AGContextMeterHostTransport.invoke('/accounts-overview', {});
       assert.equal(ovRes.activeAccountEmail, 'sunny.remote@example.com', '免改盘 Remote SSH 窗口经 CDP Bridge 应完整识别远端账号');
       assert.ok(Array.isArray(ovRes.accounts) && ovRes.accounts.some((a) => a.email === 'sunny.remote@example.com' && a.name === '远程中文昵称测试'));
 
-      // 非法路由通过 CDP Bridge 应返回 403 拒绝
       await assert.rejects(
         () => pageWindow.__AGContextMeterHostTransport.invoke('/shutdown', {}),
         /403|not allowed/i
@@ -4942,9 +4744,6 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
   }
 });
 
-// =========================================================================
-// Issue #218 回归测试：添加当前账号同源整组提取 + 活跃账号系统凭据 30 秒缓存
-// =========================================================================
 function createIssue218TestHelpers() {
   const { DatabaseSync } = require('node:sqlite');
   const makeJwt = (payloadObj) => {
@@ -5249,23 +5048,20 @@ test('Issue #218 场景 6: 检测当前账号优先系统凭据 B 于旧 state.v
       nowRef
     });
 
-    // 1) 客户端无回应：30 秒内连续检测 10 次，识别为 B 且仅调用 1 次 readWindowsSystemCredential
     liveHostEmail = null;
     for (let i = 0; i < 10; i += 1) {
-      nowRef.ms += 2500; // 共推进 25 秒（< 30 秒 TTL）
+      nowRef.ms += 2500;
       const det = await mgr.detectCurrentActiveAccount();
       assert.equal(det.email, 'b@example.com');
       assert.equal(det.sources?.osEmail, 'b@example.com');
     }
     assert.equal(getWinCredReadCalls(), 1, '30 秒内连续检测 10 次应仅调用 1 次 readWindowsSystemCredential');
 
-    // 2) 超过 30 秒 TTL 后再次检测才重新读取（第 2 次）
     nowRef.ms += 31000;
     const detAfterTtl = await mgr.detectCurrentActiveAccount();
     assert.equal(detAfterTtl.email, 'b@example.com');
     assert.equal(getWinCredReadCalls(), 2, '超过 30 秒缓存失效后应重新读取系统凭据');
 
-    // 3) 导入成功后立即清缓存，随后检测触发重新读取（导入强制读 1 次 + 清缓存后检测读 1 次）
     const imp = await mgr.importFromCurrentClient();
     assert.equal(imp.ok, true);
     const callsAfterImport = getWinCredReadCalls();
@@ -5274,7 +5070,6 @@ test('Issue #218 场景 6: 检测当前账号优先系统凭据 B 于旧 state.v
     assert.equal(detAfterImport.email, 'b@example.com');
     assert.equal(getWinCredReadCalls(), 4, '导入成功后应立即清空系统凭据缓存');
 
-    // 4) 客户端有回应时（即使超过 30 秒缓存过期），连续检测 5 次均不触发 readWindowsSystemCredential
     liveHostEmail = 'b@example.com';
     for (let i = 0; i < 5; i += 1) {
       nowRef.ms += 35000;
@@ -5331,7 +5126,6 @@ test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on
     const targetFile = path.join(tmpRoot, 'accounts_v1.json');
     fs.writeFileSync(targetFile, JSON.stringify({ intact: true, rev: 1 }), 'utf8');
 
-    // 1. 改名遇到 EPERM/EBUSY/EACCES 时短暂重试并最终成功，且临时文件名含随机部分不残留
     const seenTmpNames = [];
     let failCount = 0;
     const retryCodes = ['EPERM', 'EBUSY', 'EACCES'];
@@ -5352,7 +5146,6 @@ test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on
     assert.match(seenTmpNames[0], /^accounts_v1\.json\.\d+\.\d+\.[0-9a-f]{8}\.tmp$/, '临时文件名必须包含随机十六进制部分');
     assert.equal(fs.readdirSync(tmpRoot).filter(f => f.endsWith('.tmp')).length, 0, '成功后不得残留任何 .tmp');
 
-    // 2. 持续 EPERM 最终失败：删除自身临时文件、把错误抛给调用处、原文件完好不变
     let caughtErr = null;
     try {
       accountsMod.atomicWriteJson(targetFile, { intact: false, rev: 99 }, {
@@ -5371,7 +5164,6 @@ test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on
     assert.equal(JSON.parse(fs.readFileSync(targetFile, 'utf8')).rev, 2, '原文件必须完好无损');
     assert.equal(fs.readdirSync(tmpRoot).filter(f => f.endsWith('.tmp')).length, 0, '最终失败也必须删除自己的临时文件');
 
-    // 3. 同一毫秒连续两次生成不同临时文件名
     const origDateNow = Date.now;
     const namesSameMs = [];
     Date.now = () => 1700000000000;
@@ -5389,7 +5181,6 @@ test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on
     }
     assert.notEqual(namesSameMs[0], namesSameMs[1], '同一毫秒内生成的临时文件名不得重复');
 
-    // 4. 启动时清理历史残留：仅删准确匹配格式 + 进程已不存在 + 超过 10 分钟的文件
     const sweepDir = path.join(tmpRoot, 'sweep');
     const avatarsDir = path.join(sweepDir, 'avatars');
     fs.mkdirSync(avatarsDir, { recursive: true });
@@ -5474,8 +5265,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     email
   });
 
-  // 1. 场景 A：待重启切号后，60ms 首轮探测 LS 尚未就绪（保留 A + pendingRestartTargetEmail=B），
-  //    随后 /quota 收到 B 的真实非缓存实时快照时必须立刻收口 restartPending 并把 B 标为活跃账号
   const credStore = makeMockCredStore();
   let currentHostEmail = emailA;
   const mgrRestart = accountsMod.createAccountsManager({
@@ -5503,19 +5292,16 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
   assert.equal(swPending.overview.activeAccountEmail, emailA);
   assert.equal(swPending.overview.pendingRestartTargetEmail, emailB);
 
-  // 模拟重启瞬间 LS 尚未就绪：detectCurrentActiveAccount 不清除 restartPending
   currentHostEmail = '';
   const bootDet = await mgrRestart.detectCurrentActiveAccount();
   assert.equal(bootDet.email, emailA);
   assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailA);
   assert.equal(mgrRestart.getOverviewState().pendingRestartTargetEmail, emailB);
 
-  // 模拟重启前仍命中 A 的实时快照：不应误清 B 的待重启态
   mgrRestart.syncActiveHostQuotaSnapshot({ ok: true, email: emailA, fetchedAtMs: Date.now(), snapshot: makeSnapForEmail(emailA, 0.8) }, emailA);
   assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailA);
   assert.equal(mgrRestart.getOverviewState().pendingRestartTargetEmail, emailB);
 
-  // 模拟重启完成、LS 上报 B 并经 meter-main IPC /quota 返回真实非缓存快照
   currentHostEmail = emailB;
   const { registerMeterIpcHandlers } = require('../lib/meter-main');
   const ipcHandlers = new Map();
@@ -5547,7 +5333,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     assert.equal(ipcRes.accountsOverview.accounts.find(a => a.email === emailB).isActive, true);
     assert.equal(ipcRes.accountsOverview.accounts.find(a => a.email === emailA).isActive, false);
 
-    // 2. 场景 B：原地切号至 A 再切至 B 后，来自旧账号 A 的限流缓存 / TTL 缓存 / 退避缓存绝不得把活跃账号倒回 A
     currentHostEmail = emailA;
     await mgrRestart.switchActiveAccount(emailA, { forceWhileBusy: true, verifyTimeoutMs: 200 });
     currentHostEmail = emailB;
@@ -5600,7 +5385,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
       assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailB, '旧账号缓存响应不得把活跃账号写回 A');
     }
 
-    // ide-bridge /quota 同样不得被旧账号缓存回写
     const { createIdeBridge } = require('../lib/ide-bridge');
     const ideBridge = createIdeBridge({
       discoverLiveDaemonHubs: () => [{ origin: 'https://127.0.0.1:59846', pid: 3001, csrfToken: 's', mtimeMs: 1 }],
@@ -5616,7 +5400,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     mgrMock.mock.restore();
   }
 
-  // live-host /quota 真实 collector TTL 缓存不得覆盖已切走的新账号
   const liveHost = require('../lib/live-host');
   let liveHostEmail = emailA;
   const mgrLive = accountsMod.createAccountsManager({
@@ -5679,7 +5462,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     assert.equal(r1.ok, true);
     assert.equal(r1.data.email, emailA);
 
-    // 切号到 B，紧接着以 A 作用域发一次非强刷 /quota（命中 collector_ttl_cache 或 auto_quota_gated_cache）
     liveRpcEmail = emailB;
     liveHostEmail = emailB;
     await mgrLive.switchActiveAccount(emailB, { forceWhileBusy: true, verifyTimeoutMs: 200 });
@@ -5694,9 +5476,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     await new Promise((resolve) => liveServer.close(resolve));
   }
 
-  // 3. 场景 C：验证渲染层 bundle（meter-renderer.js）
-  //    C1) 原地切号后主动重置 quotaState.accountScopeKey，且不受旧账号 gated 缓存倒灌；
-  //    C2) 重启后首轮拿到 pendingRestartTargetEmail 时，transport-ready 与兜底重核均能自动更新，无需手动再点一次左下角
   const runRendererSwitchHarness = async ({
     autoQuotaRefreshEnabled = true,
     overviewSequence = [],
@@ -5908,7 +5687,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     quotaIntervals: []
   });
 
-  // C1: 原地切号后，post_switch_sync 必须携带新账号 scopeB 且不被 A 缓存倒灌
   const seenQuotaCallsC1 = [];
   const h1 = await runRendererSwitchHarness({
     overviewSequence: [makeOverviewObj(emailA)],
@@ -5964,7 +5742,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     h1.api.dispose();
   }
 
-  // C2: 重启首轮 60ms 拿到旧账号 A + pendingRestartTargetEmail=B 后，transport-ready 自动对账升级为 B
   const h2 = await runRendererSwitchHarness({
     overviewSequence: [makeOverviewObj(emailB, null)]
   });
@@ -5985,7 +5762,6 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     h2.api.dispose();
   }
 
-  // C3: autoQuotaRefreshEnabled=false 且无 transport-ready 时，有界重启后重核定时器自动把 A 刷新为 B
   const h3 = await runRendererSwitchHarness({
     autoQuotaRefreshEnabled: false,
     useRealTimers: true,
@@ -6009,7 +5785,6 @@ test('Issue #296 回归: meter-main accounts-action openExternal 不抛 Referenc
   const mainPath = require.resolve('../lib/meter-main');
   const mainSrc = fs.readFileSync(mainPath, 'utf8');
 
-  // 1. 静态防回归：顶部必须声明 let shell = null 并在 require('electron') 中安全赋值
   assert.match(mainSrc, /\blet\s+shell\s*=\s*null\s*;/, 'meter-main.js 顶部必须声明 let shell = null;');
   assert.match(mainSrc, /\bshell\s*=\s*electron\.shell\s*\|\|\s*null\s*;/, 'meter-main.js 必须在 Electron 加载块内安全赋值 shell = electron.shell || null;');
 
@@ -6017,7 +5792,6 @@ test('Issue #296 回归: meter-main accounts-action openExternal 不抛 Referenc
   const frame = { url: 'http://127.0.0.1:59321/chat' };
   const ipcEvent = { senderFrame: frame, sender: { mainFrame: frame } };
 
-  // 2. 纯 Node 环境（electron 不可用，shell === null）：openExternal 不得抛 ReferenceError，应走 OS 回退
   {
     const meterMain = require('../lib/meter-main');
     const ipcHandlers = new Map();
@@ -6048,7 +5822,6 @@ test('Issue #296 回归: meter-main accounts-action openExternal 不抛 Referenc
     }
   }
 
-  // 3. Electron 环境（electron.shell.openExternal 可用）：优先调用 shell.openExternal 且不触发 OS 回退
   {
     const prevCachedMain = require.cache[mainPath];
     const origLoad = Module._load;

@@ -265,7 +265,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
     const tPath = path.join(logsDir, 'transcript.jsonl');
     const fullPath = path.join(logsDir, 'transcript_full.jsonl');
 
-    // 使用真实 Antigravity transcript_full.jsonl 结构：无 id 的 tool_calls(args) + type:'GENERIC' + Created/Completed At 时间头
     const tsHdr = 'Created At: 2026-11-17T08:00:03+08:00\nCompleted At: 2026-11-17T08:00:04+08:00\n';
     const records = [
       { step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: '2026-11-17T08:00:01Z', content: '<USER_REQUEST>Build feature X safely</USER_REQUEST>' },
@@ -337,7 +336,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
     assert.match(msg, /settings\.ini/);
     assert.match(msg, /exit0_ok\.txt/);
 
-    // 源码普通变量与函数调用不得被误脱敏，引号字面量、环境变量与 INI/YAML 无引号密钥必须被遮蔽
     assert.equal(msg.includes('const token = getToken();'), true, '普通代码 token = getToken() 不得被误脱敏破坏');
     assert.equal(msg.includes('const password = req.body.password;'), true, '普通属性读取不得被误脱敏破坏');
     assert.equal(msg.includes('this.password = user.password;'), true, '属性赋值不得被误脱敏破坏');
@@ -351,7 +349,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
 
     const sec4 = msg.split('## 4. Restored Active Workspace Files')[1] || '';
 
-    // 带时间头且以 Error: 或非零退出码失败的真实 GENERIC 工具结果不得恢复进第 4 节文件快照，退出码 0 应恢复
     assert.equal(sec4.includes('exit0_ok.txt'), true, '退出码 0 的结果不应被误判失败');
     assert.equal(sec4.includes('failed_read.txt'), false, '报错的工具调用目标文件不得被恢复进第 4 节');
     assert.equal(sec4.includes('exit2_fail.txt'), false, '非零退出码的工具调用目标文件不得被恢复进第 4 节');
@@ -376,7 +373,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
       assert.equal(msg.includes(forbidden), false, `敏感文件内容不得出现在回注结果中: ${forbidden}`);
     }
 
-    // 第二次立即调用必须去重返回 {}，且状态文件不得残留 in_progress_cp_token
     const out2Raw = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
       input: payload,
       encoding: 'utf8',
@@ -390,7 +386,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
     assert.ok(typeof savedDoneTok === 'string' && savedDoneTok.startsWith('17:'));
     assert.equal(savedState1.in_progress_cp_token, undefined, '正常完成后应清除 in_progress_cp_token');
 
-    // 验证上一轮在重活中途被宿主强杀（仅保留 in_progress_cp_token）时，下一轮直接跳过并固化 done_cp_token
     fs.writeFileSync(stateFile1, JSON.stringify({ in_progress_cp_token: savedDoneTok }) + '\n', 'utf8');
     const outKilledRaw = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
       input: payload,
@@ -402,7 +397,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
     assert.equal(recoveredState.done_cp_token, savedDoneTok);
     assert.equal(recoveredState.in_progress_cp_token, undefined);
 
-    // 验证 rehydrate_state.json 为符号链接/重解析点时拒绝覆写目标文件
     const cid2 = '22222222-3333-4444-5555-666666666666';
     const logsDir2 = path.join(tmpRoot, 'brain', cid2, '.system_generated', 'logs');
     fs.mkdirSync(logsDir2, { recursive: true });
@@ -430,7 +424,6 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
       });
       assert.equal(fs.readFileSync(victimFile, 'utf8'), victimOriginal, '符号链接指向的目标文件绝不能被覆写');
     } else {
-      // Windows 非管理员环境下同时验证真实目录联接 (Junction) 拦截与 Python 层 is_symlink 原子写保护
       const junctionTargetDir = path.join(tmpRoot, 'junction-target-dir');
       fs.mkdirSync(junctionTargetDir, { recursive: true });
       fs.symlinkSync(junctionTargetDir, statePath2, 'junction');
@@ -490,13 +483,11 @@ test('2. 隔离环境完整生命周期与共存 Hook (herdr) 绝对保留验证
     const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
     const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: mockPy };
 
-    // 1. 默认 Opt-in 未安装
     assert.equal(modulesCfg.DEFAULT_CONFIG.modules.rehydrate.enabled, false);
     const st0 = rehydrate.getRehydrateStatus(opts);
     assert.equal(st0.status, 'not_installed');
     assert.deepEqual(st0.otherHookNames, ['herdr']);
 
-    // 2. 启用部署
     const applyRes1 = rehydrate.applyRehydrate(opts);
     assert.equal(applyRes1.ok, true);
     assert.equal(applyRes1.changed, true);
@@ -509,12 +500,10 @@ test('2. 隔离环境完整生命周期与共存 Hook (herdr) 绝对保留验证
     assert.deepEqual(afterApplyHooks.herdr, initialHooks.herdr, '启用回水不得修改已有 herdr Hook');
     assert.equal(afterApplyHooks['post-compact-rehydrate'].enabled, true);
 
-    // 3. 幂等重启用
     const applyRes2 = rehydrate.applyRehydrate(opts);
     assert.equal(applyRes2.ok, true);
     assert.equal(applyRes2.changed, false);
 
-    // 4. 停用（保留脚本与 herdr）
     const disRes = rehydrate.disableRehydrate(opts);
     assert.equal(disRes.ok, true);
     assert.equal(disRes.changed, true);
@@ -524,12 +513,10 @@ test('2. 隔离环境完整生命周期与共存 Hook (herdr) 绝对保留验证
     assert.deepEqual(afterDisHooks.herdr, initialHooks.herdr);
     assert.equal(afterDisHooks['post-compact-rehydrate'].enabled, false);
 
-    // 5. 再次启用
     const applyRes3 = rehydrate.applyRehydrate(opts);
     assert.equal(applyRes3.ok, true);
     assert.equal(applyRes3.status.status, 'enabled');
 
-    // 6. 移除（删除 post-compact-rehydrate 与部署脚本，完整保留 herdr 与兄弟脚本）
     const remRes = rehydrate.restoreRehydrate(opts);
     assert.equal(remRes.ok, true);
     assert.equal(remRes.changed, true);
@@ -564,7 +551,6 @@ test('3. 异常防护：损坏 hooks.json fail-closed、Python 版本不足、�
     assert.equal(failApply.errorKey, 'rehydrate.err.corruptHooksJson');
     assert.equal(fs.readFileSync(hooksJsonPath, 'utf8'), brokenContent, '损坏时绝不能覆写用户 hooks.json');
 
-    // 修复 hooks.json，校验 Python < 3.10 拦截
     fs.writeFileSync(hooksJsonPath, '{}\n', 'utf8');
     const lowPyRes = rehydrate.applyRehydrate({
       configDir: env.configDir,
@@ -574,7 +560,6 @@ test('3. 异常防护：损坏 hooks.json fail-closed、Python 版本不足、�
     assert.equal(lowPyRes.ok, false);
     assert.equal(lowPyRes.errorKey, 'rehydrate.err.noPython310');
 
-    // 验证用户自定义脚本在覆写、默认退回与强制移除前的 .bak 备份行为
     const hooksDir = path.join(env.configDir, 'hooks');
     const scriptPath = path.join(hooksDir, 'rehydrate_after_compact.py');
     fs.mkdirSync(hooksDir, { recursive: true });
@@ -597,7 +582,6 @@ test('3. 异常防护：损坏 hooks.json fail-closed、Python 版本不足、�
     assert.equal(fs.readFileSync(`${scriptPath}.bak`, 'utf8'), '# edited again\n');
     assert.equal(fs.existsSync(scriptPath), false);
 
-    // 验证 buildHookCommand：Windows 无引号 Base64 runpy 与 POSIX 单引号安全转义
     const bothSpacesCmd = rehydrate.buildHookCommand(
       'C:\\Program Files (x86)\\Bob & Co\\Python312\\python.exe',
       'C:\\Users\\Alice Smith\\.gemini\\config\\hooks\\rehydrate_after_compact.py',
@@ -623,7 +607,6 @@ test('3. 异常防护：损坏 hooks.json fail-closed、Python 版本不足、�
       "'/opt/my py/python3' -X utf8 '/Users/alice smith/.gemini/config/hooks/rehydrate_after_compact.py'"
     );
 
-    // 若运行在本机 Windows 且存在 Python 3.10+，真实验证 cmd /c 在无关 cwd、含空格+(x86)+&+% 路径下的双向执行（escaped & verbatim）
     if (process.platform === 'win32') {
       const py = rehydrate.resolvePython310();
       if (py.ok) {
@@ -743,7 +726,6 @@ test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语�
     assert.equal(h.elements.get('rehydrate-badge').textContent, '未开启');
     assert.match(h.elements.get('rehydrate-stat-siblings').textContent, /herdr/);
 
-    // 单独卡片启用 -> 停用 -> 二次确认显式卸载移除（首次点击仅进入确认态，二次点击才传入 { force: true }）
     const rehydrateSwitch = h.elements.get('btn-rehydrate-switch');
     assert.equal(rehydrateSwitch.getAttribute('aria-checked'), 'false');
     rehydrateSwitch.click();
@@ -764,13 +746,11 @@ test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语�
     assert.equal(h.elements.get('btn-rehydrate-remove').textContent, '确认卸载？');
     assert.match(h.elements.get('rehydrate-result-text').textContent, /确认卸载/);
 
-    // 刷新状态或切换语言应自动解除二次确认态
     h.elements.get('btn-rehydrate-refresh').click();
     await h.flush();
     assert.equal(h.elements.get('btn-rehydrate-remove').textContent, '卸载移除');
     assert.equal(calls.restore, 0);
 
-    // 再次连续点击两次执行真正卸载
     h.elements.get('btn-rehydrate-remove').click();
     assert.equal(calls.restore, 0);
     h.elements.get('btn-rehydrate-remove').click();
@@ -779,7 +759,6 @@ test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语�
     assert.deepEqual(restorePayloads[0], { force: true });
     assert.equal(h.elements.get('rehydrate-badge').textContent, '未开启');
 
-    // 推荐配置勾选框联动启用与「全部恢复官方默认」（默认恢复不得传 force: true）
     h.elements.get('chk-rec-prompt').checked = false;
     h.elements.get('chk-rec-title').checked = false;
     h.elements.get('chk-rec-lang').checked = false;
@@ -796,14 +775,12 @@ test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语�
     assert.equal(calls.restore, 2);
     assert.deepEqual(restorePayloads[1], {});
 
-    // 点击参考方案外链时应显示「参考方案页面」提示，而非「原作者帖子」
     h.sandbox.window.contextMeterAPI.openExternal = async () => ({ ok: true });
     h.elements.get('link-rehydrate-author').trigger('click', { preventDefault() {}, stopPropagation() {} });
     await h.flush();
     assert.match(h.elements.get('rehydrate-link-toast').textContent, /参考方案页面/);
     assert.doesNotMatch(h.elements.get('rehydrate-link-toast').textContent, /原作者帖子/);
 
-    // 三语言检查，且英文模式绝无中文残留
     const keysToCheck = [
       'enhance.preset.itemRehydrate',
       'rehydrate.card.title',
@@ -965,7 +942,6 @@ test('8. 独立 Hook 保护 (P1 #2)：默认恢复不误删用户独立部署的
     const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
     const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: mockPy };
 
-    // A. 未经过插件开启（managed=false）时，触发默认恢复（全部恢复官方默认 / restore --all）绝不删改独立 Hook
     const skipRes = rehydrate.restoreRehydrate(opts);
     assert.equal(skipRes.ok, true);
     assert.equal(skipRes.changed, false);
@@ -974,7 +950,6 @@ test('8. 独立 Hook 保护 (P1 #2)：默认恢复不误删用户独立部署的
     assert.equal(fs.readFileSync(scriptPath, 'utf8'), independentScriptRaw, '未托管的脚本必须字节不变');
     assert.equal(skipRes.status.status, 'enabled');
 
-    // B. 插件接管后再次触发默认恢复：精准退回插件接管前的独立 Hook 与原自定义脚本
     const takeOverRes = rehydrate.applyRehydrate(opts);
     assert.equal(takeOverRes.ok, true);
     assert.equal(takeOverRes.changed, true);
@@ -988,7 +963,6 @@ test('8. 独立 Hook 保护 (P1 #2)：默认恢复不误删用户独立部署的
     assert.equal(fs.readFileSync(scriptPath, 'utf8'), independentScriptRaw, '默认恢复后应精准还原接管前的自定义脚本');
     assert.equal(fs.existsSync(`${scriptPath}.pre-plugin.bak`), false);
 
-    // B2. 全新由插件创建启用后，若用户手动把 post-compact-rehydrate 改写成无关外部脚本，默认恢复不误删该条目
     const env2 = createTmpIsolatedEnv('ag-rehydrate-rewritten-');
     try {
       const opts2 = { configDir: env2.configDir, stateDir: path.join(env2.root, 'state2'), _pythonProbe: mockPy };
@@ -1006,7 +980,6 @@ test('8. 独立 Hook 保护 (P1 #2)：默认恢复不误删用户独立部署的
       env2.cleanup();
     }
 
-    // C. 显式卸载移除（force: true）才删除 post-compact-rehydrate 并保留 herdr 与 .bak 备份
     const forceRes = rehydrate.restoreRehydrate({ ...opts, force: true });
     assert.equal(forceRes.ok, true);
     assert.equal(forceRes.changed, true);
@@ -1026,7 +999,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
   const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
 
   try {
-    // 1. P1：多轮显式卸载无历史丢失（内容寻址历史归档 + 重复内容幂等去重）
     {
       const env = createTmpIsolatedEnv('ag-rh-dualver-');
       process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1041,7 +1013,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
         const v3 = '# v3 second lifecycle\n';
         const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: mockPy };
 
-        // 第一轮：v1 -> 接管 -> 手改 v2 -> 显式卸载
         fs.writeFileSync(scriptPath, v1, 'utf8');
         assert.equal(rehydrate.applyRehydrate(opts).ok, true);
         fs.writeFileSync(scriptPath, v2, 'utf8');
@@ -1052,10 +1023,9 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
         assert.equal(fs.readFileSync(`${scriptPath}.bak`, 'utf8'), v2);
         assert.equal(fs.readFileSync(`${scriptPath}.bak.${sha8(v1)}`, 'utf8'), v1);
 
-        // 第二轮：写入 v3 -> 再次接管 -> 再次显式卸载（确保 v1 / v2 / v3 全部完好且相同内容不产生重复文件）
         fs.writeFileSync(scriptPath, v3, 'utf8');
         assert.equal(rehydrate.applyRehydrate(opts).ok, true);
-        assert.equal(rehydrate.applyRehydrate(opts).ok, true); // 重复调用幂等，不生成冗余备份
+        assert.equal(rehydrate.applyRehydrate(opts).ok, true);
         const force2 = rehydrate.restoreRehydrate({ ...opts, force: true });
         assert.equal(force2.ok, true);
         assert.equal(fs.existsSync(scriptPath), false);
@@ -1068,7 +1038,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
       }
     }
 
-    // 1b. P1：脚本已被外部提前删除时，force 移除应将 .pre-plugin.bak 提升为 .bak 而不是删除丢失
     {
       const env = createTmpIsolatedEnv('ag-rh-extdel-');
       process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1092,7 +1061,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
       }
     }
 
-    // 2. P2：首次 apply 在捕获基线、覆写脚本后中断（managed 仍为 false），重试后再默认恢复应精准还原初始 v1 基线
     {
       const env = createTmpIsolatedEnv('ag-rh-retry-');
       process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1112,7 +1080,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
         const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: mockPy };
         assert.equal(rehydrate.applyRehydrate(opts).ok, true);
 
-        // 模拟写入状态尚未置 managed=true 时发生中断，但基线（baselineCaptured: true）已在改写前安全落盘
         const cfg = modulesCfg.loadModulesConfig({ stateDir: env.stateDir });
         cfg.modules.rehydrate.managed = false;
         cfg.modules.rehydrate.enabled = false;
@@ -1131,7 +1098,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
       }
     }
 
-    // 3. P2：接管前自定义脚本的 .pre-plugin.bak 缺失时，默认恢复应明确报错中止且不破坏 hooks.json / 托管态；force 移除仍可清理
     {
       const env = createTmpIsolatedEnv('ag-rh-missbak-');
       process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1167,7 +1133,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
       }
     }
 
-    // 4. P2：默认恢复已还原 scriptPath=v1 与 .bak=v2，但在写回 modules.json 状态前中断；重试恢复必须成功且不覆写 .bak=v2
     {
       const env = createTmpIsolatedEnv('ag-rh-restoreretry-');
       process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1181,7 +1146,6 @@ test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无�
         assert.equal(rehydrate.applyRehydrate(opts).ok, true);
         fs.writeFileSync(scriptPath, '# v2 edited during managed\n', 'utf8');
 
-        // 模拟第一次 restore 写回 .bak=v2 和 scriptPath=v1 后状态尚未翻转为 managed=false 的场景
         fs.writeFileSync(`${scriptPath}.bak`, '# v2 edited during managed\n', 'utf8');
         fs.writeFileSync(scriptPath, '# v1 baseline\n', 'utf8');
         assert.equal(fs.existsSync(`${scriptPath}.pre-plugin.bak`), true);
@@ -1241,7 +1205,6 @@ test('10. v0.8.7 集成对齐：modules.json 损坏 fail-closed 保护 & 同版�
     assert.equal(hooksAfter['post-compact-rehydrate'], undefined);
     assert.ok(hooksAfter.herdr);
 
-    // 同版本热加载（免绑定端口，适配受限沙箱）：若运行中宿主缺乏 rehydrate IPC 能力，不得提前跳过 live-host
     const pkgVer = modulesCfg.PROJECT_VERSION;
     const origin = 'https://127.0.0.1:55111';
     const token = 'rh-cap-secret';
@@ -1290,7 +1253,6 @@ test('10. v0.8.7 集成对齐：modules.json 损坏 fail-closed 保护 & 同版�
     assert.equal(alignedIpc.needed, false);
     assert.equal(alignedIpc.backendSource, 'electron-ipc');
 
-    // 渲染层能力门控：未显式声明 rehydrate 的旧 live-host 绝不能被发送 /rehydrate-* 请求
     const h = createRendererHarness();
     try {
       const fetchedUrls = [];
@@ -1406,7 +1368,6 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
 
     assert.equal(rehydrate.resolvePosixCommandInPath('python3', mockEnvPath), fakeBrewPy);
 
-    // 1. darwin 下返回词法 Homebrew bin 路径，而非裸 'python3' 或 Cellar 物理路径
     rehydrate.clearPythonProbeCache();
     const res1 = rehydrate.resolvePython310({ platform: 'darwin', envPath: mockEnvPath });
     assert.equal(res1.ok, true);
@@ -1416,7 +1377,6 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
     assert.equal(res1.executable, fakeCellarPy);
     assert.equal(syncSpawns, 1);
 
-    // 2. ok: true 短 TTL 内存缓存命中（同步与异步共享，不再重复拉起 Python 进程）
     const res2 = rehydrate.resolvePython310({ platform: 'darwin', envPath: mockEnvPath });
     const res3 = await rehydrate.resolvePython310Async({ platform: 'darwin', envPath: mockEnvPath });
     assert.equal(res2.command, fakeBrewPy);
@@ -1424,7 +1384,6 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
     assert.equal(syncSpawns, 1, 'ok: true 缓存有效期内不得再次同步拉起 Python');
     assert.equal(asyncSpawns, 0, 'ok: true 缓存有效期内不得再次异步拉起 Python');
 
-    // 3. ok: false 不缓存，确保用户新安装 Python 3.10+ 后立即可被探测到
     rehydrate.clearPythonProbeCache();
     mockProbeOutput = '3.9|/usr/bin/python3\n';
     const failProbe = rehydrate.resolvePython310({ platform: 'darwin', envPath: mockEnvPath });
@@ -1436,14 +1395,12 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
     assert.equal(recoveredProbe.command, fakeBrewPy);
     assert.equal(syncSpawns, spawnsAfterFail + 1, 'ok: false 不得被缓存拦截后续探测');
 
-    // 4. win32 保持返回裸命令 'python'
     rehydrate.clearPythonProbeCache();
     mockProbeOutput = '3.12|C:\\Python312\\python.exe\n';
     const winRes = rehydrate.resolvePython310({ platform: 'win32', envPath: 'C:\\Python312' });
     assert.equal(winRes.ok, true);
     assert.equal(winRes.command, 'python');
 
-    // 4b. darwin 下即使宿主机存在 /opt/homebrew/bin/python3 固定路径，也必须保留该词法符号链接而非 Cellar 路径
     fs.existsSync = (target, ...rest) => {
       if (String(target) === '/opt/homebrew/bin/python3') return true;
       if (String(target) === '/usr/local/bin/python3' || String(target) === '/usr/bin/python3') return false;
@@ -1456,7 +1413,6 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
     assert.equal(brewFixedRes.command, '/opt/homebrew/bin/python3');
     assert.equal(brewFixedRes.command.includes('Cellar'), false);
 
-    // 5. restoreRehydrate / restoreRehydrateAsync 支持 skipPythonProbe: true（零次探测调用）
     const env = createTmpIsolatedEnv('ag-rh-skip-probe-');
     const prevStateDir = process.env.AG_METER_STATE_DIR;
     process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1524,7 +1480,6 @@ test('8. 缺 Python 时一键安装：win32 下载解压路径、已就绪短路
     const cliDir = path.join(env.configDir, 'antigravity-cli');
     fs.mkdirSync(cliDir, { recursive: true });
 
-    // 1. 模拟缺 Python -> win32 内嵌版下载并解压，随后重新探测就绪
     let probeReady = false;
     const downloadCalls = [];
     const execCalls = [];
@@ -1558,7 +1513,6 @@ test('8. 缺 Python 时一键安装：win32 下载解压路径、已就绪短路
     assert.match(downloadCalls[0].url, /python-3\.12\.8-embed-amd64\.zip/);
     assert.ok(execCalls.length >= 1);
 
-    // 2. 已就绪时直接返回 already_installed，不重复下载
     const alreadyRes = await rehydrate.installPythonRuntimeAsync({
       cliDir,
       homeDir: env.root,
@@ -1571,7 +1525,6 @@ test('8. 缺 Python 时一键安装：win32 下载解压路径、已就绪短路
     assert.equal(alreadyRes.ok, true);
     assert.equal(alreadyRes.alreadyInstalled, true);
 
-    // 3. UI 渲染层：pythonReady=false 显示一键安装按钮，点击触发 installRehydratePython 后隐藏按钮
     const h = createRendererHarness();
     try {
       let mockStatus = {
@@ -1637,7 +1590,6 @@ test('10. 目录联结/目录软链接兼容：合法本地 configDir 联结正�
     fs.mkdirSync(path.dirname(linkedConfigDir), { recursive: true });
     fs.symlinkSync(realConfigDir, linkedConfigDir, linkType);
 
-    // 1. 纯规则单测：拒绝 UNC、根目录与受限系统目录，放行常规本地迁移目录
     assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\server\\share\\config', 'win32'), true);
     assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\?\\UNC\\server\\share\\config', 'win32'), true);
     assert.equal(rehydrate.isUnsafeConfigRootTarget('D:\\', 'win32'), true);
@@ -1652,7 +1604,6 @@ test('10. 目录联结/目录软链接兼容：合法本地 configDir 联结正�
     assert.equal(rehydrate.isUnsafeConfigRootTarget('/Users/alice/dotfiles/gemini-config', 'darwin'), false);
     assert.equal(rehydrate.isUnsafeConfigRootTarget('/private/tmp/ag-test/config', 'darwin'), false);
 
-    // 2. 合法目录联结下：完整生命周期（status / apply / disable / restore）均正常工作
     const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
     const opts = { configDir: linkedConfigDir, stateDir: env.stateDir, _pythonProbe: mockPy };
 
@@ -1684,7 +1635,6 @@ test('10. 目录联结/目录软链接兼容：合法本地 configDir 联结正�
     assert.equal(restoreRes.status.status, 'not_installed');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(realConfigDir, 'hooks.json'), 'utf8')), siblingHooks);
 
-    // 3. 悬空目录联结必须拦截
     fs.mkdirSync(danglingTarget, { recursive: true });
     fs.symlinkSync(danglingTarget, danglingConfigDir, linkType);
     fs.rmSync(danglingTarget, { recursive: true, force: true });
@@ -1693,7 +1643,6 @@ test('10. 目录联结/目录软链接兼容：合法本地 configDir 联结正�
     assert.equal(danglingSt.hooksFileExists, null);
     assert.equal(danglingSt.errorKey, 'rehydrate.err.symlinkBlocked');
 
-    // 4. 联结目录内部子路径（hooks/ 子目录联结至外部）仍必须严格拦截
     fs.mkdirSync(outsideHooksDir, { recursive: true });
     const linkedHooksDir = path.join(realConfigDir, 'hooks');
     if (fs.existsSync(linkedHooksDir)) fs.rmSync(linkedHooksDir, { recursive: true, force: true });
@@ -1931,7 +1880,6 @@ test('config root policy compares complete segments and native directory identit
   try {
     const alias = path.join(env.root, 'config');
     fs.symlinkSync(env.configDir, alias, process.platform === 'win32' ? 'junction' : 'dir');
-    // Simulate an alias whose spelling is only expanded by native realpath.
     const native = fs.realpathSync.native;
     const protectedPath = process.platform === 'win32' ? 'C:\\Program Files\\Example' : '/usr/example';
     t.mock.method(fs.realpathSync, 'native', (p, ...args) => p === alias ? protectedPath : native(p, ...args));
@@ -1993,7 +1941,6 @@ test('legacy migrated rehydrate can restore with skipPythonProbe or changed Pyth
   fs.renameSync(env.configDir, moved);
   fs.symlinkSync(moved, env.configDir, process.platform === 'win32' ? 'junction' : 'dir');
 
-  // Foreign command targeting a different script path must still be rejected.
   const json = path.join(env.configDir, 'hooks.json');
   const savedHooks = fs.readFileSync(json, 'utf8');
   const foreignHooks = JSON.parse(savedHooks);
@@ -2002,7 +1949,6 @@ test('legacy migrated rehydrate can restore with skipPythonProbe or changed Pyth
   fs.writeFileSync(json, JSON.stringify(foreignHooks, null, 2));
   assert.equal(rehydrate.restoreRehydrate({ configDir: env.configDir, stateDir: env.stateDir, skipPythonProbe: true }).ok, false);
 
-  // Restoring the genuine migrated legacy installation without probing Python must succeed.
   fs.writeFileSync(json, savedHooks);
   const res = rehydrate.restoreRehydrate({ configDir: env.configDir, stateDir: env.stateDir, skipPythonProbe: true });
   assert.equal(res.ok, true);
@@ -2025,7 +1971,6 @@ test('rehydrate detects ancestor junction migration and protects retargeted lega
   const opts = { configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
   assert.equal(rehydrate.applyRehydrate(opts).ok, true);
 
-  // Convert to legacy state (no configRootId), then retarget parent junction to another dir.
   const cfg = modulesCfg.loadModulesConfig(opts);
   delete cfg.modules.rehydrate.configRootId;
   delete cfg.modules.rehydrate.preexistingScriptBackupSha256;
@@ -2129,7 +2074,6 @@ test('12. Issue #286: 外部同源 Hook 冲突平滑备份接管 (.external.bak)
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = env.stateDir;
   try {
-    // 校验全仓打包与安装清单包含 silent_turn_nudge.py
     for (const [rel, needle] of [
       ['lib/install.js', 'silent_turn_nudge.py'],
       ['lib/native-plugin-installer.js', "'rehydrate/silent_turn_nudge.py'"],
@@ -2170,7 +2114,6 @@ test('12. Issue #286: 外部同源 Hook 冲突平滑备份接管 (.external.bak)
     assert.equal(applyRes.status.scriptMatchesBundled, true);
     assert.deepEqual(applyRes.status.otherHookNames, ['herdr']);
 
-    // 卸载移除仅清理我们部署的脚本，保留 .external.bak 与无关 Hook
     const removeRes = rehydrate.restoreRehydrate({ ...opts, force: true });
     assert.equal(removeRes.ok, true);
     assert.equal(fs.existsSync(scriptPath), false);
@@ -2228,7 +2171,6 @@ test('13. Issue #286: 防长链静默进度汇报 (antiSilenceNudge) 开关、GE
     assert.equal(st0.enabled, false);
     assert.equal(st0.externalGeminiMdConflict, true);
 
-    // 1. 开启开关：自动备份外部脚本和外部 GEMINI.md 块，平滑去重接管
     const enableRes = rehydrate.applyAntiSilenceNudge(opts);
     assert.equal(enableRes.ok, true);
     assert.equal(enableRes.changed, true);
@@ -2254,12 +2196,10 @@ test('13. Issue #286: 防长链静默进度汇报 (antiSilenceNudge) 开关、GE
     assert.equal(mdAfterEnable.includes('Keep answers concise.'), true, '用户头部规则必须保留');
     assert.equal(mdAfterEnable.includes('Always run tests.'), true, '用户底部规则必须保留');
 
-    // 2. 幂等重开启
     const enableAgain = rehydrate.applyAntiSilenceNudge(opts);
     assert.equal(enableAgain.ok, true);
     assert.equal(enableAgain.changed, false);
 
-    // 3. 关闭开关：精准移除 silent-turn-nudge、脚本和标记块，保留 post-compact-rehydrate、herdr、用户 GEMINI.md 与 .external.bak
     const disableRes = rehydrate.disableAntiSilenceNudge(opts);
     assert.equal(disableRes.ok, true);
     assert.equal(disableRes.changed, true);
@@ -2334,7 +2274,6 @@ test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮�
       tool_calls: [{ name: 'read_file', args: { Path: '/tmp/a.js' } }]
     });
 
-    // A. <5 轮静默工具调用（4 轮，间隔 8 秒）-> 不注入
     const records4 = [
       { step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T08:00:00Z', content: 'Fix bug' },
       makeSilentStep(2, 2),
@@ -2345,7 +2284,6 @@ test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮�
     fs.writeFileSync(tPath, records4.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
     assert.deepEqual(runNudge(), {}, '<5 轮静默工具调用时不得注入轻推');
 
-    // B. 连续第 5 轮静默工具调用 -> 精准注入 1 次 [进度轻推]
     const records5 = [...records4, makeSilentStep(6, 10)];
     fs.writeFileSync(tPath, records5.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
     const out5 = runNudge();
@@ -2353,7 +2291,6 @@ test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮�
     const msg5 = out5.injectSteps[0]?.systemMessage?.systemMessage || '';
     assert.ok(msg5.includes('[进度轻推]'), '轻推文案必须包含 [进度轻推] 标记');
 
-    // C. 已轻推过 1 次后不再重复刷屏（即使继续第 6 轮静默，以及 transcript 含 SYSTEM_MESSAGE 标记）
     assert.deepEqual(runNudge(), {}, '同一静默段再次调用不得重复刷屏');
     const records6 = [
       ...records5,
@@ -2363,7 +2300,6 @@ test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮�
     fs.writeFileSync(tPath, records6.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
     assert.deepEqual(runNudge(), {}, '包含 [进度轻推] 标记后继续静默不得再次刷屏');
 
-    // D. 助手开口汇报可见正文后重置计数；新静默达到环境变量 AG_NUDGE_TURN_THRESHOLD=2 时再次轻推 1 次
     const recordsReset = [
       ...records6,
       { step_index: 9, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-01T08:00:15Z', content: '已完成第一步，继续排查测试。', tool_calls: [{ name: 'read_file', args: { Path: '/tmp/b.js' } }] },
@@ -2375,7 +2311,6 @@ test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮�
     assert.equal(Array.isArray(outEnv.injectSteps), true, '助手汇报后的新静默段达到环境变量阈值应再次轻推 1 次');
     assert.ok((outEnv.injectSteps[0]?.systemMessage?.systemMessage || '').includes('[进度轻推]'));
 
-    // E. 静默秒数 >= 60 秒触发（即使只有 2 轮）
     const recordsTime = [
       { step_index: 20, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T08:10:00Z', content: 'Run long task' },
       { step_index: 21, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-01T08:10:01Z', content: '', tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] },

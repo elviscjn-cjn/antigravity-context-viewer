@@ -44,7 +44,6 @@ test('W10-A-1: safeWriteJsonIfChangedSync 首次落盘，二次相同数据命�
       }
     };
 
-    // 首次写入必须真实落盘
     const r1 = safeWriteJsonIfChangedSync(targetPath, payload, { fs: trackedFs });
     assert.equal(r1.ok, true);
     assert.equal(r1.skippedUnchanged, undefined);
@@ -52,12 +51,10 @@ test('W10-A-1: safeWriteJsonIfChangedSync 首次落盘，二次相同数据命�
     assert.equal(renames, 1);
 
     const expectedBytes = fs.statSync(targetPath).size;
-    // 固定 mtime 验证免重写不会触碰文件元数据
     const fixedSec = (Date.now() - 120_000) / 1000;
     fs.utimesSync(targetPath, fixedSec, fixedSec);
     const mtimeBefore = fs.statSync(targetPath).mtimeMs;
 
-    // 二次写入完全相同数据：跳过 .tmp 与 renameSync
     const r2 = safeWriteJsonIfChangedSync(targetPath, payload, { fs: trackedFs });
     assert.deepEqual(r2, {
       ok: true,
@@ -69,7 +66,6 @@ test('W10-A-1: safeWriteJsonIfChangedSync 首次落盘，二次相同数据命�
     assert.equal(renames, 1, '相同数据不应再触发 renameSync');
     assert.equal(fs.statSync(targetPath).mtimeMs, mtimeBefore, '跳过写入后文件 mtimeMs 应保持不变');
 
-    // 真实 fs 路径下同样命中免重写并保持 mtimeMs 不变
     const r3 = safeWriteJsonIfChangedSync(targetPath, { ...payload, nested: { count: 42 } });
     assert.equal(r3.ok, true);
     assert.equal(r3.skippedUnchanged, true);
@@ -91,12 +87,10 @@ test('W10-A-2: 字段变化或字节长度相同但相差 1 个字符时必须�
     assert.equal(r1.ok, true);
     assert.equal(r1.skippedUnchanged, undefined);
 
-    // 预热读取缓存
     const read1 = safeReadJsonSync(targetPath);
     assert.equal(read1.ok, true);
     assert.deepEqual(read1.data, initial);
 
-    // 1. 字节长度完全相同，但单字符不同（status-A -> status-B）
     const sameLenDiffChar = { label: 'status-B', count: 100, note: '甲' };
     assert.equal(
       Buffer.byteLength(JSON.stringify(initial, null, 2) + '\n', 'utf8'),
@@ -112,7 +106,6 @@ test('W10-A-2: 字段变化或字节长度相同但相差 1 个字符时必须�
     assert.deepEqual(read2.data, sameLenDiffChar);
     assert.deepEqual(JSON.parse(fs.readFileSync(targetPath, 'utf8')), sameLenDiffChar);
 
-    // 2. 多字节 UTF-8 同字节长度不同汉字（甲 -> 乙）
     const sameLenUtf8Diff = { label: 'status-B', count: 100, note: '乙' };
     const r3 = safeWriteJsonIfChangedSync(targetPath, sameLenUtf8Diff);
     assert.equal(r3.ok, true);
@@ -122,7 +115,6 @@ test('W10-A-2: 字段变化或字节长度相同但相差 1 个字符时必须�
     assert.equal(read3.ok, true);
     assert.deepEqual(read3.data, sameLenUtf8Diff);
 
-    // 3. 任意字段增删/数值变化
     const fieldChanged = { label: 'status-B', count: 101, note: '乙', extra: true };
     const r4 = safeWriteJsonIfChangedSync(targetPath, fieldChanged);
     assert.equal(r4.ok, true);
@@ -219,7 +211,6 @@ test('W10-A-5: 超过 2 MiB 阈值的大 JSON 即使启用 skipIfUnchanged 也�
   try {
     resetJsonReadCacheForTest();
     const targetPath = path.join(dir, 'over_2mb.json');
-    // 构造略大于 2 MiB 的 JSON 对象
     const largeData = { blob: 'x'.repeat(2 * 1024 * 1024 + 1024) };
 
     const r1 = safeWriteJsonIfChangedSync(targetPath, largeData);
@@ -242,21 +233,17 @@ test('W10-A-6: 内存读缓存命中与清空后磁盘字节比对回退均可�
     const targetPath = path.join(dir, 'cached.json');
     const data = { k: 'v', arr: [1, 2, 3, 4] };
 
-    // 外部直接按标准格式写盘，无缓存
     const raw = JSON.stringify(data, null, 2) + '\n';
     fs.writeFileSync(targetPath, raw, 'utf8');
 
-    // 先 safeReadJsonSync 预热 jsonReadCacheByPath（含 rawBuffer）
     const readRes = safeReadJsonSync(targetPath);
     assert.equal(readRes.ok, true);
 
-    // 紧接着 safeWriteJsonIfChangedSync 命中缓存，返回 skippedUnchanged
     const w1 = safeWriteJsonIfChangedSync(targetPath, data);
     assert.equal(w1.ok, true);
     assert.equal(w1.skippedUnchanged, true);
     assert.equal(w1.bytes, Buffer.byteLength(raw, 'utf8'));
 
-    // 清空读缓存后，仍通过直接读取原文件字节做 Buffer.equals 命中 skippedUnchanged
     resetJsonReadCacheForTest();
     const w2 = safeWriteJsonSync(targetPath, data, { skipIfUnchanged: true });
     assert.equal(w2.ok, true);
@@ -275,14 +262,10 @@ test('W10-A-7: pruneStaleJsonTempFilesSync 精确清理超龄死进程 .tmp，�
     const alivePid = process.pid;
 
     const files = {
-      // 1. 应删除：匹配格式 + 20 分钟前 + 死进程
       staleDead1: path.join(dir, `.custom_plan_v1.json.${deadPid}.1760000000000.deadbeef.tmp`),
       staleDead2: path.join(dir, `.pricing_ledger_v1.json.${deadPid}.1760000000123.0123abcd.tmp`),
-      // 2. 应保留：匹配格式 + 仅 5 分钟前（未满 15 分钟）+ 死进程
       recentDead: path.join(dir, `.custom_plan_v1.json.${deadPid}.1760000000456.aabbccdd.tmp`),
-      // 3. 应保留：匹配格式 + 25 分钟前 + 当前存活进程（未满 60 分钟）
       staleAlive: path.join(dir, `.session_status_v1.json.${alivePid}.1760000000789.11223344.tmp`),
-      // 4. 应忽略（不触碰）：非本模块格式的用户 .tmp / .json 文件
       userTmp: path.join(dir, 'user-draft.tmp'),
       shortHexTmp: path.join(dir, `.custom_plan_v1.json.${deadPid}.1760000000000.abcd.tmp`),
       noLeadingDotTmp: path.join(dir, `custom_plan_v1.json.${deadPid}.1760000000000.deadbeef.tmp`),
@@ -294,7 +277,6 @@ test('W10-A-7: pruneStaleJsonTempFilesSync 精确清理超龄死进程 .tmp，�
       fs.writeFileSync(filePath, '{"ok":true}\n', 'utf8');
     }
 
-    // 5. 应忽略/跳过：即使子目录名凑巧匹配正则也绝不可删除
     const fakeTmpDir = path.join(dir, `.nested.json.${deadPid}.1760000000999.cafebabe.tmp`);
     fs.mkdirSync(fakeTmpDir);
     fs.writeFileSync(path.join(fakeTmpDir, 'inside.txt'), 'keep', 'utf8');
@@ -317,11 +299,9 @@ test('W10-A-7: pruneStaleJsonTempFilesSync 精确清理超龄死进程 .tmp，�
 
     assert.deepEqual(res, { scanned: 5, removed: 2, skipped: 3 });
 
-    // 两个超龄死进程 .tmp 已被清理
     assert.equal(fs.existsSync(files.staleDead1), false);
     assert.equal(fs.existsSync(files.staleDead2), false);
 
-    // 其余全部完好保留
     assert.equal(fs.existsSync(files.recentDead), true);
     assert.equal(fs.existsSync(files.staleAlive), true);
     assert.equal(fs.existsSync(files.userTmp), true);
@@ -350,7 +330,6 @@ test('W10-A-8: pruneStaleJsonTempFilesSync 超过 60 分钟强制回收且防御
     setFileAgeMs(veryOldAlive, 61 * 60 * 1000, nowMs);
     setFileAgeMs(freshDead, 60 * 1000, nowMs);
 
-    // 传入 null / '' / false / true 等脏 maxAgeMs 时，必须回退默认 15 分钟，不误删 1 分钟前的 freshDead
     for (const badAge of [null, '', '   ', false, true]) {
       const checkRes = pruneStaleJsonTempFilesSync(dir, {
         nowMs,
@@ -361,7 +340,6 @@ test('W10-A-8: pruneStaleJsonTempFilesSync 超过 60 分钟强制回收且防御
       assert.equal(checkRes.scanned >= 1, true);
     }
 
-    // 超过 60 分钟的 veryOldAlive 已被安全回收，freshDead 仍保留
     assert.equal(fs.existsSync(veryOldAlive), false, '年龄超过 60 分钟的匹配临时文件即使 PID 存活也应回收');
     assert.equal(fs.existsSync(freshDead), true);
   } finally {
@@ -401,7 +379,6 @@ test('W10-A-9: pruneStaleJsonTempFilesSync 忽略瞬态 unlink 错误并容错�
     assert.equal(fs.existsSync(lockedTmp), true);
     assert.equal(fs.existsSync(removableTmp), false);
 
-    // 不存在的目录与非法参数应静默返回全 0
     assert.deepEqual(pruneStaleJsonTempFilesSync(path.join(dir, 'does-not-exist')), {
       scanned: 0,
       removed: 0,

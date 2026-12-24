@@ -92,10 +92,6 @@ function postJsonHttp(port, routePath, token, payload = {}) {
   });
 }
 
-// ============================================================================
-// 缺陷 1 [P0]: 全仓零 callLiveHttpRoute + 7 条 live-host 路由三端对齐与真 HTTP 实测
-// ============================================================================
-
 test('缺陷1 [P0]: src/renderer 与 meter-renderer.js 零 callLiveHttpRoute，且 7 条 live-host 路由三端对齐', () => {
   const rendererDir = path.join(ROOT_DIR, 'src', 'renderer');
   const jsFiles = collectFilesRecursive(rendererDir).filter((f) => f.endsWith('.js'));
@@ -169,7 +165,6 @@ test('缺陷1 [P0]: live-host HTTP 桥接 7 条路由实测返回 HTTP 200 并�
   process.env.AG_DIR = agDir;
   process.env.AG_METER_STATE_DIR = stateDir;
 
-  // 隔离 /reveal-local-file，避免测试在宿主桌面弹出真实文件管理器窗口
   const revealModPath = require.resolve('../lib/meter-file-reveal');
   const revealMod = require(revealModPath);
   const origRevealFn = revealMod.revealLocalFileInManager;
@@ -238,10 +233,6 @@ test('缺陷1 [P0]: live-host HTTP 桥接 7 条路由实测返回 HTTP 200 并�
   assert.equal(guardActionRes.json?.backendSource, 'live-host');
 });
 
-// ============================================================================
-// 缺陷 2 [P0]: #119-B macOS --force-mac-asar 安装与还原期间 .app 内零 .lock / .tmp 污染
-// ============================================================================
-
 test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Resources/ 不存在任何 .lock 或临时文件', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-mac-119b-'));
   const prevStateDir = process.env.AG_METER_STATE_DIR;
@@ -270,7 +261,6 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
   const cleanAsar = await createMockAsar(tmpDir, '2.38.0', SAMPLE_V238_UTILS);
   fs.copyFileSync(cleanAsar, macAsarPath);
 
-  // 预先模拟旧版本遗留的死亡 PID 陈旧锁文件，验证重签前会被自动清理
   fs.writeFileSync(macAsarPath + '.lock', '999999', 'utf8');
 
   const observedSnapshots = [];
@@ -284,7 +274,6 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
     if (args[0] === '--force') {
       const entriesNow = collectFilesRecursive(bundleDir).map((p) => path.relative(bundleDir, p).replace(/\\/g, '/'));
       observedSnapshots.push({ phase: 'codesign_force', entries: entriesNow });
-      // 严禁任何 .lock / .tmp 文件进入封签目录
       const dirty = entriesNow.filter((rel) => /\.lock$|\.tmp|app\.asar\.tmp_|restore_tmp_/i.test(rel));
       assert.deepEqual(dirty, [], `codesign 封签瞬间 .app 内不得存在任何锁或临时文件: ${dirty.join(', ')}`);
       sealedFileList = entriesNow.slice();
@@ -306,7 +295,6 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
     return '';
   };
 
-  // 1) install 路径
   const instRes = await install({
     path: macAsarPath,
     stateDir,
@@ -321,13 +309,11 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
   assert.equal(instRes.macResign?.ok, true);
   assert.equal(fs.existsSync(macAsarPath + '.lock'), false, 'install 结束后 .app 内不得存在 app.asar.lock');
 
-  // 模拟 install 结束后外部再运行一次 codesign --verify（锁早已释放，封签列表所有文件必须仍存在！）
   assert.equal(mockCodesignExec('codesign', ['--verify', '--deep', '--strict', '--verbose=1', bundleDir]), 'valid on disk');
   const lockDir = path.join(stateDir, 'locks');
   assert.equal(fs.existsSync(lockDir), true, '锁文件应路由至外部 stateDir/locks 目录');
   assert.deepEqual(fs.readdirSync(lockDir), [], 'install 结束后外部锁文件必须已释放');
 
-  // 2) restore（整包备份还原）路径
   signedValid = false;
   fs.writeFileSync(macAsarPath + '.lock', '999998', 'utf8');
   const resBackup = await restore({
@@ -346,7 +332,6 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
   assert.equal(mockCodesignExec('codesign', ['--verify', '--deep', '--strict', '--verbose=1', bundleDir]), 'valid on disk');
   assert.deepEqual(fs.readdirSync(lockDir), [], 'restore 结束后外部锁文件必须已释放');
 
-  // 3) restore（--in-place 原位卸载）路径
   signedValid = false;
   await install({
     path: macAsarPath,
@@ -377,10 +362,6 @@ test('缺陷2 [P0] #119-B: macOS install 与 restore 重签时 .app/Contents/Res
   assert.equal(mockCodesignExec('codesign', ['--verify', '--deep', '--strict', '--verbose=1', bundleDir]), 'valid on disk');
   assert.ok(observedSnapshots.length >= 3, 'install、restore 备份、restore --in-place 三条路径均完成封签洁净检查');
 });
-
-// ============================================================================
-// 缺陷 3 [P0]: live-host 同进程下不触发 120s 假回滚、状态不脑裂与 watch --persistent 提示
-// ============================================================================
 
 test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列表不误标目标为当前，宿主重启后同进程即时核验生效', async (t) => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-live-switch-'));
@@ -432,7 +413,6 @@ test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列�
   mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'tok-b', refreshToken: 'ref-b', expiresAt: exp });
   await mgr.detectCurrentActiveAccount();
 
-  // 1) 免改盘手动切号（无 watch --persistent 自动重启能力）
   const swRes = await mgr.switchActiveAccount('b@example.com', {
     requiresClientRestart: true,
     allowManualRestartPending: true,
@@ -448,7 +428,6 @@ test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列�
   assert.match(String(swRes.message || ''), /watch\s+--persistent/i, '待手动重启提示必须告知 watch --persistent 可支持自动重启');
   assert.equal(appliedEmail, 'b@example.com', 'Keychain 应已写入目标账号 B 凭据');
 
-  // 校验列表状态不脑裂：A 仍为当前，B 绝不能标为 isActive，而是 pendingRestartTarget
   const ovPending = mgr.getOverviewState();
   assert.equal(ovPending.activeAccountEmail, 'a@example.com');
   assert.equal(ovPending.pendingRestartTargetEmail, 'b@example.com');
@@ -460,7 +439,6 @@ test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列�
   assert.equal(accB.pendingRestartTarget, true);
   assert.equal(accB.pendingManualRestart, true);
 
-  // 2) 时间推进 180 秒（> 120000ms），live-host 同进程且用户尚未手动重启：绝不能触发假回滚！
   fakeNow += 180_000;
   const detAfter180s = await mgr.detectCurrentActiveAccount();
   assert.equal(detAfter180s.email, 'a@example.com');
@@ -472,7 +450,6 @@ test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列�
   assert.equal(ov180.autoSwitchStatus.lastError, null);
   assert.equal(ov180.autoSwitchStatus.lastResult.restartPending, true);
 
-  // 3) 时间推进到 300 秒，用户手动重启客户端（live-host 自身 process.pid 不变，但宿主 GetUserStatus 回报 b@example.com）
   fakeNow += 120_000;
   hostPid = 42099;
   hostEmail = 'b@example.com';
@@ -487,15 +464,10 @@ test('缺陷3 [P0]: live-host 同进程待手动重启 >120s 不假回滚，列�
   assert.equal(ovFinal.accounts.find((x) => x.email === 'b@example.com').isActive, true);
 });
 
-// ============================================================================
-// 缺陷 4 [P1]: macOS Desktop 2.38.0 无 User/ 子目录 state.vscdb 探测与诊断
-// ============================================================================
-
 test('缺陷4 [P1]: 兼容 macOS Desktop 2.38.0 无 User/ 子目录 state.vscdb 路径探测与不存在时清晰跳过诊断', (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-mac-vscdb-'));
   t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
-  // 场景 A: macOS 2.38.0 目录结构：Library/Application Support/Antigravity/globalStorage/state.vscdb（无 User/）
   const macHome238 = path.join(tmpRoot, 'mac-home-238');
   const mac238Db = path.join(macHome238, 'Library', 'Application Support', 'Antigravity', 'globalStorage', 'state.vscdb');
   fs.mkdirSync(path.dirname(mac238Db), { recursive: true });
@@ -511,7 +483,6 @@ test('缺陷4 [P1]: 兼容 macOS Desktop 2.38.0 无 User/ 子目录 state.vscdb 
   assert.equal(paths238.desktopDbExists, true);
   assert.ok(paths238.desktopDbCandidates.length >= 2);
 
-  // 场景 B: macOS 上 state.vscdb 均不存在时，不阻断 Keychain/CLI 同步并输出清晰诊断日志
   const macHomeEmpty = path.join(tmpRoot, 'mac-home-empty');
   fs.mkdirSync(macHomeEmpty, { recursive: true });
   const storeEmpty = accountsMod.createDefaultSystemCredentialStore({
@@ -533,10 +504,6 @@ test('缺陷4 [P1]: 兼容 macOS Desktop 2.38.0 无 User/ 子目录 state.vscdb 
   assert.equal(applyRes.stepResults.desktopDb?.reason, 'state_db_not_found');
   assert.ok(Array.isArray(applyRes.stepResults.desktopDb?.checkedPaths) && applyRes.stepResults.desktopDb.checkedPaths.length >= 2);
 });
-
-// ============================================================================
-// 缺陷 5 [P1] + 缺陷 3 前端: manualRestartRequired 弹窗不为绿色假成功，列表不标当前
-// ============================================================================
 
 function createMiniDom() {
   class MiniClassList {
@@ -737,7 +704,6 @@ test('缺陷5 [P1] + 缺陷3前端: manualRestartRequired 切号弹窗绝不显�
   const mainSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'main.js'), 'utf8');
   const i18nSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'i18n.js'), 'utf8');
 
-  // 1) 从 i18n.js 校验三语文案
   const i18nCtx = { Object };
   vm.runInNewContext(`${i18nSrc}\nthis._PANEL_I18N = PANEL_I18N;`, i18nCtx);
   const dict = i18nCtx._PANEL_I18N;
@@ -749,7 +715,6 @@ test('缺陷5 [P1] + 缺陷3前端: manualRestartRequired 切号弹窗绝不显�
     dict['accountsPage.switchOverlayDone']['zh-CN']
   );
 
-  // 2) 直接提取并运行 createAccountSwitchOverlayController，断言 phase: 'manual' 不得呈现绿色 is-done 与 ✓
   const ctrlStart = mainSrc.indexOf('  function createAccountSwitchOverlayController() {');
   const ctrlEnd = mainSrc.indexOf('\n  accountSwitchOverlayCtrl = createAccountSwitchOverlayController();', ctrlStart);
   assert.ok(ctrlStart > 0 && ctrlEnd > ctrlStart);
@@ -783,7 +748,6 @@ test('缺陷5 [P1] + 缺陷3前端: manualRestartRequired 切号弹窗绝不显�
   assert.equal(titleEl.textContent, '凭据已写入，待重启生效');
   assert.notEqual(titleEl.textContent, '账号切换已核实生效');
 
-  // 核实只有在 phase: 'done'（真正重启并核验通过）时才展示绿色 ✓ 标题
   ctrl.show({
     phase: 'done',
     email: 'b@example.com',
@@ -795,14 +759,12 @@ test('缺陷5 [P1] + 缺陷3前端: manualRestartRequired 切号弹窗绝不显�
   assert.equal(icon.textContent, '✓');
   assert.equal(titleEl.textContent, '账号切换已核实生效');
 
-  // 同时校验 triggerSmoothAccountSwitch 源码对 phase: 'manual' 使用 switchOverlayPendingRestart 而非 switchOverlayDone
   const manualBlockStart = mainSrc.indexOf("phase: 'manual',");
   assert.ok(manualBlockStart > 0);
   const manualBlock = mainSrc.slice(manualBlockStart, manualBlockStart + 420);
   assert.match(manualBlock, /title:\s*t\('accountsPage\.switchOverlayPendingRestart'\)/);
   assert.doesNotMatch(manualBlock, /switchOverlayDone/);
 
-  // 3) 校验原生设置账号页 renderHostAccountsPage：未生效目标 B 不标「当前」，显示「待重启生效」；原账号 A 仍为「当前」
   const uiApi = require('../src/renderer/context-settings-ui');
   assert.ok(uiApi && typeof uiApi.renderHostAccountsPage === 'function');
 
@@ -834,10 +796,6 @@ test('缺陷5 [P1] + 缺陷3前端: manualRestartRequired 切号弹窗绝不显�
   assert.equal(rowB.querySelector('.ag-ac-mini-tag.is-active'), null, '待重启目标 B 不得显示「当前」标签');
 });
 
-// ============================================================================
-// 缺陷 6 [P2]: 侧边栏 #ag-sidebar-insights-btn 全局唯一去重 & macOS install-cli 文案
-// ============================================================================
-
 test('缺陷6 [P2]: #ag-sidebar-insights-btn 在多次挂载、宿主重挂载与孤儿重复节点场景下数量恒为 1', () => {
   const insightsMod = require('../src/renderer/insights-and-views');
   const { doc, win } = createMiniDom();
@@ -864,7 +822,6 @@ test('缺陷6 [P2]: #ag-sidebar-insights-btn 在多次挂载、宿主重挂载�
   assert.equal(ctrl1.syncMount('zh-CN'), true);
   assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1);
 
-  // 模拟宿主重渲染/插件页切换时残留一个重复孤儿按钮（并排两个 #ag-sidebar-insights-btn）
   const dupBtn = doc.createElement('button');
   dupBtn.id = 'ag-sidebar-insights-btn';
   dupBtn.setAttribute('data-ag-sidebar-insights', 'true');
@@ -872,12 +829,10 @@ test('缺陷6 [P2]: #ag-sidebar-insights-btn 在多次挂载、宿主重挂载�
   navList.appendChild(dupBtn);
   assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 2, '前提：先构造出 2 个重复按钮');
 
-  // 再次 syncMount 必须打破 fast-path 并立即去重至 1 个
   assert.equal(ctrl1.syncMount('zh-CN'), true);
   assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1, 'syncMount 后必须严格去重为 1 个');
   assert.equal(doc.querySelectorAll('[data-ag-sidebar-insights="true"]').length, 1);
 
-  // 模拟热重载 / 第二个控制器实例重复挂载：依然全局唯一为 1 个
   const ctrl2 = insightsMod.createSidebarInsightsHostController({
     document: doc,
     window: win,
@@ -909,14 +864,12 @@ test('收尾补充 [macOS]: buildManualCdpRestartGuidance、watch --persistent �
   const { buildManualCdpRestartGuidance, runWatchDaemon } = require('../cli');
   const { buildLaunchAgentPlist, findStandaloneNodePath } = require('../lib/autostart');
 
-  // 1. macOS 无 CDP 提示必须给出免改盘 watch --persistent 或 --force-mac-asar，不再误导仅运行 install
   const macGuide = buildManualCdpRestartGuidance(null, { platform: 'darwin', port: 58321 });
   const joined = macGuide.lines.join('\n');
   assert.match(joined, /open -a Antigravity --args --remote-debugging-port=58321/);
   assert.match(joined, /watch --persistent --live-only --relaunch/);
   assert.match(joined, /--force-mac-asar/);
 
-  // 2. watch --persistent 遇到从 Dock 打开的无 CDP 客户端时，单次运行周期精确提示 1 次，退出重开后可再次提示
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-watch-persistent-cdp-'));
   try {
     let tick = 0;
@@ -943,7 +896,6 @@ test('收尾补充 [macOS]: buildManualCdpRestartGuidance、watch --persistent �
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 3. macOS LaunchAgent 透传 options 并在 ~/.local/bin 存在 node22（而 node 断链）时正确兜底，PATH 含 ~/.local/bin
   const found = findStandaloneNodePath({
     platform: 'darwin',
     homeDir: '/Users/tester',
@@ -981,13 +933,11 @@ test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock
   } = require('../lib/autostart');
   const { createStandaloneNoTunLauncher } = require('../lib/meter-proxy');
 
-  // 1. CLI 参数解析覆盖 launcher:* 与 --force-relaunch / --add-to-dock / --keep-dock / --no-relaunch / --no-tun
   const parsedInstall = parseCliArgs(['launcher:install', '--add-to-dock', '--port', '58321']);
   assert.equal(parsedInstall.cmd, 'launcher:install');
   const parsedRun = parseCliArgs(['launcher:run', '--force-relaunch', '--no-tun', '--no-relaunch']);
   assert.equal(parsedRun.cmd, 'launcher:run');
 
-  // 2. macOS 免 TUN 启动器同时生成带 --remote-debugging-port 的 .sh 与 .app（含 ~/.local/bin/node22 兜底）
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-m2-port-'));
   try {
     const fakeExe = path.join(tmpRoot, 'Antigravity');
@@ -1010,7 +960,6 @@ test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock
     assert.match(appExec, /launcher:run --port 58329 --no-tun --no-relaunch/);
     assert.match(appExec, /\.local\/bin\/node22/);
 
-    // 3. resolveSavedProxyLaunchSpec 正确读取已保存的 proxy 配置并构造启动参数
     const stateDir = path.join(tmpRoot, 'state');
     fs.mkdirSync(stateDir, { recursive: true });
     fs.writeFileSync(path.join(stateDir, 'modules.json'), JSON.stringify({
@@ -1021,7 +970,6 @@ test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock
     assert.ok(proxySpec.spec.args.some((a) => a.includes('--proxy-server=http://127.0.0.1:7897')));
     assert.equal(proxySpec.spec.env.NODE_USE_ENV_PROXY, '1');
 
-    // 4. Dock 启动器安装 / 状态 / 移除与 runMacDockLauncher --no-tun 拦截保护
     const dockCalls = [];
     const dockExec = (file, args) => {
       dockCalls.push([file, ...args]);
@@ -1060,7 +1008,6 @@ test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock
     assert.equal(noTunBlocked.ok, false);
     assert.equal(noTunBlocked.reason, 'host_missing_notun_args');
 
-    // 5. autostart launchd bootout 等待卸载 + Bootstrap failed: 5 (EIO) 自动重试至成功
     const autostartHome = path.join(tmpRoot, 'autostart-home');
     let printCalls = 0;
     let bootstrapCalls = 0;
@@ -1092,7 +1039,6 @@ test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock
     assert.equal(autoRes.warning, null, 'EIO 瞬态错误应在等待卸载并重试后恢复成功');
     assert.equal(bootstrapCalls, 3);
 
-    // 6. renderer 构建产物同步包含免 TUN live 放行逻辑且不含 callLiveHttpRoute
     const rendererBundle = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-renderer.js'), 'utf8');
     assert.match(rendererBundle, /isProxyLiveReady/);
     assert.match(rendererBundle, /lastProxyActionFeedback/);

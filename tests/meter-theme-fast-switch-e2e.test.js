@@ -1,15 +1,4 @@
 'use strict';
-/**
- * PR #454 / Issue #449 — Host-Synchronized Atomic Commit, True Single-Flight RPC Serialization,
- * Anti-Inversion Rapid-Reversal Guard, Zero-Muddy-Wash Clicks, Context Summary Light Contrast,
- * Focus-Visible Ring Guard & Blink Containment E2E Suite
- *
- * Tests real production modules (lib/local-api.js, src/renderer/colors.js,
- * src/renderer/main.js runMenuThemeSceneTransition + session-tabs CSS,
- * src/renderer/theme-tri-switch.js, src/renderer/sidebar-status.js,
- * src/renderer/full-session-panel.js, src/renderer/insights-and-views.js,
- * src/renderer/styles.css) in real headless Chromium.
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -44,7 +33,6 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
       return { ok: true };
     };
 
-    // Burst A: 10 concurrent alternating writes ending on DARK (differs from first write LIGHT) -> strictly 2 RPCs
     const burstA = ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark'];
     const resA = await Promise.all(burstA.map((m) => localApi.writeHostThemeMode(m, { configPath: cfgPath, _callRpc: mockRpc })));
     assert.equal(maxConcurrent, 1, `maxConcurrent must be 1, got ${maxConcurrent}`);
@@ -53,7 +41,6 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     assert.equal(resA[resA.length - 1].ok, true);
     assert.equal(resA[resA.length - 1].mode, 'dark');
 
-    // Burst B: 10 concurrent alternating writes ending on LIGHT (matches first write LIGHT) -> strictly 1 RPC (0 extra)
     rpcLog.length = 0;
     maxConcurrent = 0;
     const burstB = ['light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'dark', 'light'];
@@ -64,7 +51,6 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     assert.equal(resB[resB.length - 1].ok, true);
     assert.equal(resB[resB.length - 1].mode, 'light');
 
-    // Burst C: In-flight throw must NOT deadlock or leak lane.pending
     let afterRpc = false;
     const throwOpts = {
       origin: 'http://127.0.0.1:41999',
@@ -88,7 +74,6 @@ test('Single-Flight Latest-Wins: lib/local-api writeHostThemeMode coalesces 10x 
     assert.equal(nextResult.ok, true, 'Pending queued write must execute and succeed after in-flight throw');
     assert.equal(nextResult.mode, 'dark');
 
-    // Burst D: Slow 450ms RPC + normalized trailing-slash origin share ONE single-flight lane (maxConcurrent === 1)
     rpcLog.length = 0;
     maxConcurrent = 0;
     rpcDelay = 450;
@@ -135,13 +120,11 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   const fspHtml = templateSrc
     .slice(templateSrc.indexOf('<div id="fsp-root"'), templateSrc.lastIndexOf('</div>', templateSrc.indexOf('<div id="pane-ctx-settings"')));
 
-  // Extract REAL runMenuThemeSceneTransition + helpers verbatim from src/renderer/main.js
   const sceneStart = mainSrc.indexOf('  let menuBarThemeSwitch = null;');
   const sceneEnd = mainSrc.indexOf('  function findHostMenuBarRow()', sceneStart);
   assert.ok(sceneStart > 0 && sceneEnd > sceneStart, 'Must extract real runMenuThemeSceneTransition block from main.js');
   const realSceneBlock = mainSrc.slice(sceneStart, sceneEnd);
 
-  // Extract REAL session-tabs CSS verbatim from src/renderer/main.js
   const tabsCssStart = mainSrc.indexOf('[data-om-session-tabs="true"] {');
   const tabsCssEnd = mainSrc.indexOf('.om-st-tab-ico {', tabsCssStart);
   assert.ok(tabsCssStart > 0 && tabsCssEnd > tabsCssStart, 'Must extract real session-tabs CSS from main.js');
@@ -261,7 +244,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
     25000
   );
 
-  // Bootstrap real production runtime inside the Chromium page
   const boot = await cdp.evaluate(`(async () => {
     const OrigMO = window.MutationObserver;
     let liveMoCount = 0;
@@ -640,7 +622,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   };
 
-  // === 1. Zero Plugin-Ahead Tear + Host-Synchronized Atomic Commit (rpc=60ms, domFlip=80ms -> host flips ~140ms) + 0 Muddy Wash + 0 Focus Ring ===
   await cdp.evaluate(`(() => {
     window.__e2e.resetSim();
     window.__sim.rpcDelayMs = 60;
@@ -770,7 +751,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(atomicRes.finalFspRefreshDelta, 1, `Strictly 1 FSP redraw per switch (got ${atomicRes.finalFspRefreshDelta})`);
   assert.equal(atomicRes.paletteEvents, 1, `Strictly 1 palette event per switch (got ${atomicRes.paletteEvents})`);
 
-  // === 2. Keyboard navigation MUST preserve :focus-visible ring ===
   await cdp.evaluate('window.__e2e.menuBarThemeSwitch.focusOption("light");');
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
@@ -780,7 +760,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   await cdp.evaluate('document.activeElement?.blur?.(); window.__e2e.menuBarThemeSwitch.host.shadowRoot.activeElement?.blur?.();');
   await new Promise((r) => setTimeout(r, 260));
 
-  // === 3. <head> <style>-only flip wakes atomic commit immediately (<=300ms) & worst-case (never flips) settles <=480ms ===
   const headAndWorstRes = await cdp.evaluate(`(async () => {
     window.__e2e.setDarkInstant();
     await new Promise((r) => setTimeout(r, 160));
@@ -822,9 +801,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(headAndWorstRes.worstAccent, '#3274f6', 'Fallback commit must still resolve Light target accent #3274f6');
   assert.equal(headAndWorstRes.worstCardsLight, true, 'Fallback commit must flip all 12 FSP cards to Light');
 
-  // === 4. Anti-Inversion Rapid Reversal (reproducing recording 02.85s / 27.85s bug) ===
-  // Click Light (rpc=200ms), then 80ms later click back to Dark -> RPC #1 finishes at 200ms & briefly flips host DOM to Light ->
-  // Plugin MUST NEVER flip to stale Light; single-flight queue sends RPC #2 (Dark) sequentially -> both settle cleanly on Dark!
   const antiInvRes = await cdp.evaluate(`(async () => {
     window.__e2e.setDarkInstant();
     await new Promise((r) => setTimeout(r, 160));
@@ -903,7 +879,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(antiInvRes.finalDocTheme, 'dark');
   assert.equal(antiInvRes.finalCardsDark, true);
 
-  // === 5. Decoupled UI Fallback (<=480ms) vs True Single-Flight RPC Lock (Slow 550ms RPC = maxConcurrent 1, NO premature double-RPC storm) + Hung RPC Recovery ===
   const watchdogRes = await cdp.evaluate(`(async () => {
     // 5A. Slow legitimate 550ms desktop RPC: UI commits & unblocks <=480ms WITHOUT releasing RPC flight lock or double-firing at 380ms
     window.__e2e.setDarkInstant();
@@ -1019,7 +994,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.ok(watchdogRes.hung.recoveryWait >= 0, 'Healthy switch must recover after dead-socket hard timeout');
   assert.equal(watchdogRes.hung.recoveredDocTheme, 'dark');
 
-  // === 6. 10x rapid spam-clicks (slow 110ms opposite, slow 110ms same, fast 10ms opposite) ===
   const spamRes = await cdp.evaluate(`(async () => {
     const runBurst = async (rpcDelayMs, sequence) => {
       window.__e2e.setDarkInstant();
@@ -1098,7 +1072,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   }
   assert.equal(spamRes.slowSame.rpcCalls.length, 1, `10x burst ending on same mode as first write must emit strictly 1 RPC (0 extra), got ${JSON.stringify(spamRes.slowSame.rpcCalls)}`);
 
-  // === 7. Blink Recalculate Style isolation on Full Workbench .fsp-card + 0px layout shift on scroll ===
   const containRes = await cdp.evaluate(`(async () => {
     const cards = Array.from(window.__e2e.shadow.querySelectorAll('.fsp-card'));
     const beforeGeom = cards.map((c) => {
@@ -1149,7 +1122,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   const zeroCanvases = containRes.afterGeom.filter((c) => c.hasCanvas && (c.canvasW <= 0 || c.canvasH <= 0));
   assert.equal(zeroCanvases.length, 0, `All scrolled-in cards must have live non-zero canvases, found zero-sized: ${JSON.stringify(zeroCanvases)}`);
 
-  // === 8. Dark -> Auto (OS Light): Host-Synchronized Atomic Commit + 0 bounce-back + tinted #fdf6e3 preservation ===
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   const autoAndTintRes = await cdp.evaluate(`(async () => {
     window.__e2e.setPresetColors('light', '#fdf6e3');
@@ -1181,7 +1153,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(autoPostBounce.length, 0, `Dark->Auto (OS Light) must flip atomically on host flip & never bounce back (bad samples: ${JSON.stringify(autoPostBounce)})`);
   assert.ok(autoAndTintRes.settledTabsVarBg.includes('#fdf6e3'), `Settled sessionTabs --om-st-bg must preserve tinted host #fdf6e3 (got "${autoAndTintRes.settledTabsVarBg}")`);
 
-  // === 9. Hardening: External host change, +160ms normal 2nd-click 0ms delay, caller response isolation, drag preview cancel, warm Stock atomic commit & inline --primary ===
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   const hardeningRes = await cdp.evaluate(`(async () => {
     window.__e2e.hostWrap.scrollTop = 0;
@@ -1335,11 +1306,6 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
   assert.equal(hardeningRes.rafCancelCheck.scheduledRaf, true);
   assert.equal(hardeningRes.rafCancelCheck.clearTimeoutSawRafId, false);
 
-  // === 10. Context Summary (insights-and-views.js) Light-Mode Button Contrast Regression (WCAG AA!) ===
-  // Even with dark charcoal residual raw host vars (--secondary/#1e1e22, --background/#141416, --card/#1b1b1f, etc.)
-  // AND Stock Light (no --ag-panel-* overrides), EVERY Context Summary header button (.ag-ci-btn), active pill
-  // (.ag-ci-seg-btn[aria-pressed="true"]), and active tab (.ag-ci-top-tab[aria-selected="true"]) must render with
-  // Light background luminance > 0.7 and WCAG AA contrast ratio >= 4.5:1 (NEVER dark charcoal with dark text!).
   const insightsContrastRes = await cdp.evaluate(`(async () => {
     const iv = window.AGInsightsAndViews;
     // Inject real production SIDEBAR_INSIGHTS_HOST_CSS

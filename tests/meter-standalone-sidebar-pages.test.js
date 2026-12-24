@@ -1,18 +1,4 @@
 'use strict';
-/**
- * 专项回归单测：左侧栏「上下文汇总」「个人主页」「社区讨论」真正独立页面隔离 + 原生插件模式外链跳转通道
- *
- * 验证要点：
- * 1. 打开「上下文汇总」或「社区讨论」(#ag-community-lounge-page) 时，html[data-om-fullpage-active] 稳定保持 'true'，
- *    调用 syncRadialOrbVisibility() 后绝不会被重置为 'false'，且 80% 悬浮圆球 (#ctx-radial-orb) 与底部状态条同步隐藏；
- * 2. orb-positioning.detectBlockingHostModal 准确识别 communityLoungeActive 与 #ag-community-lounge-page；
- * 3. computeMainContentRect 与独立页定位逻辑将高度直铺到底边 vh（bottom: 0px）、宽度铺满右侧主区直达 vw（覆盖分屏辅助栏）；
- * 4. syncStandaloneTitlebarMask 精确覆盖中间旧会话顶栏，动态避让左上角全局工具按钮簇（含深浅三态胶囊）与右上角窗口控制区（兜底 140px），
- *    并支持仅打开「社区讨论」时同步启用、关闭时自动隐藏；
- * 5. 左侧栏旧会话列表项在独立页激活时彻底压灭双高亮；
- * 6. 原生插件模式（hasHostTransport() === true 但 window.__AGContextMeterLive === undefined）下，
- *    点击 X 外链（onOpenExternal / openQuickPortalUrlSafe）通过 callBackendWithPriority 准确触发 /open-external 路由。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,9 +17,6 @@ const insightsMod = require(INSIGHTS_JS_PATH);
 const orbPosMod = require(ORB_POS_JS_PATH);
 const quickPortalMod = require(QUICK_PORTAL_JS_PATH);
 
-/**
- * 轻量 DOM 模拟器：支持 querySelector/querySelectorAll/closest/style.setProperty/classList/getBoundingClientRect
- */
 function createMockDom({ width = 1400, height = 900 } = {}) {
   class MockClassList {
     constructor(el) {
@@ -85,7 +68,6 @@ function createMockDom({ width = 1400, height = 900 } = {}) {
     const sel = String(rawSel || '').trim();
     if (!sel || !el || el.nodeType !== 1) return false;
 
-    // 处理后代组合（空格分隔，如 "[data-testid=\"title-menu-bar\"] button"）
     const parts = [];
     let buf = '';
     let bracketDepth = 0;
@@ -114,7 +96,6 @@ function createMockDom({ width = 1400, height = 900 } = {}) {
     if (buf.trim()) parts.push(buf.trim());
 
     if (parts.length > 1) {
-      // 处理 ">" 子代组合
       const last = parts[parts.length - 1];
       if (!matchSimpleCompound(el, last)) return false;
       let idx = parts.length - 2;
@@ -154,7 +135,6 @@ function createMockDom({ width = 1400, height = 900 } = {}) {
         s = s.replace(notMatch[0], '');
       }
     }
-    // 属性选择器
     const attrRe = /\[\s*([a-zA-Z0-9_-]+)(?:\s*(\*?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?(?:\s+[iI])?\s*\]/g;
     let m;
     while ((m = attrRe.exec(s)) !== null) {
@@ -463,9 +443,6 @@ function createMockDom({ width = 1400, height = 900 } = {}) {
   return { doc, win };
 }
 
-/**
- * 从 main.js 提取指定函数源码段，用于精准单元测试真实函数行为
- */
 function extractTopLevelFunction(source, funcHeader) {
   const start = source.indexOf(funcHeader);
   assert.notEqual(start, -1, `未找到函数定义: ${funcHeader}`);
@@ -636,12 +613,10 @@ test('2. main.js syncRadialOrbVisibility 在上下文汇总或社区讨论打开
   vm.createContext(ctx);
   vm.runInContext(`${syncOrbSrc}\nthis.runSync = syncRadialOrbVisibility;`, ctx);
 
-  // 初始会话态：圆球可见，data-om-fullpage-active 为 false
   ctx.runSync();
   assert.equal(doc.documentElement.getAttribute('data-om-fullpage-active'), 'false');
   assert.equal(orbEl.hidden, false);
 
-  // 打开「社区讨论」：即使连续多次调用 syncRadialOrbVisibility，也必须稳定保持 'true' 并隐藏圆球与启用顶栏遮罩
   clFullPageOpen = true;
   clPage.hidden = false;
   ctx.runSync();
@@ -652,7 +627,6 @@ test('2. main.js syncRadialOrbVisibility 在上下文汇总或社区讨论打开
   const maskForCl = doc.getElementById('ag-standalone-titlebar-mask');
   assert.ok(maskForCl && !maskForCl.hidden, '社区讨论打开时必须同步激活顶栏遮罩带');
 
-  // 切回会话：恢复圆球、关闭顶栏遮罩
   clFullPageOpen = false;
   clPage.hidden = true;
   ctx.runSync();
@@ -660,7 +634,6 @@ test('2. main.js syncRadialOrbVisibility 在上下文汇总或社区讨论打开
   assert.equal(orbEl.hidden, false);
   assert.equal(doc.getElementById('ag-standalone-titlebar-mask')?.hidden, true);
 
-  // 打开「上下文汇总」：保持 'true' 且隐藏圆球
   insPageVisible = true;
   insPage.hidden = false;
   ctx.runSync();
@@ -684,7 +657,6 @@ test('3. computeMainContentRect 直铺到底边 vh 且横跨整个右侧主区�
   const sidebar = doc.createElement('aside');
   sidebar._rect = { left: 0, top: 36, right: 256, bottom: 900, width: 256, height: 864 };
 
-  // 模拟旧会话 .agy-sheet 底部留出 64px 状态条区且右侧因开着辅助分屏只到 980px
   const sheet = doc.createElement('div');
   sheet.className = 'agy-sheet';
   sheet._rect = { left: 257, top: 36, right: 980, bottom: 836, width: 723, height: 800 };
@@ -722,7 +694,6 @@ test('4. syncStandaloneTitlebarMask 精确遮盖中间旧会话顶栏，避让�
   titleMenu.setAttribute('data-testid', 'title-menu-bar');
   titleMenu._rect = { left: 0, top: 0, right: 1400, bottom: 38, width: 1400, height: 38 };
 
-  // 左上角全局工具簇：A 菜单 + 侧栏开关 + 后退前进 + 搜索 + 深浅三态胶囊 (最右 292px)
   const appMenu = doc.createElement('button');
   appMenu.setAttribute('data-testid', 'app-menu-button');
   appMenu._rect = { left: 8, top: 6, right: 36, bottom: 32, width: 28, height: 26 };
@@ -739,12 +710,10 @@ test('4. syncStandaloneTitlebarMask 精确遮盖中间旧会话顶栏，避让�
   triSwitch.id = 'ag-theme-tri-switch-host';
   triSwitch._rect = { left: 212, top: 6, right: 292, bottom: 32, width: 80, height: 26 };
 
-  // 中间旧会话面包屑与「打开 IDE」按钮（位于 330px ~ 1120px，必须被完全遮盖）
   const crumbBtn = doc.createElement('button');
   crumbBtn.textContent = 'antigravity-test / 打标签';
   crumbBtn._rect = { left: 330, top: 6, right: 520, bottom: 32, width: 190, height: 26 };
 
-  // 最右上角窗口三键（1262 ~ 1400, 宽 138px）
   const winCtrls = doc.createElement('div');
   winCtrls.setAttribute('data-testid', 'custom-window-controls');
   winCtrls._rect = { left: 1262, top: 0, right: 1400, bottom: 38, width: 138, height: 38 };
@@ -778,12 +747,10 @@ test('4. syncStandaloneTitlebarMask 精确遮盖中间旧会话顶栏，避让�
   assert.equal(maskEl.style.getPropertyValue('height'), '38px');
   assert.equal(maskEl.style.getPropertyValue('-webkit-app-region'), 'drag');
 
-  // 移除自定义窗口控制容器，验证兜底 140px
   winCtrls.remove();
   const fallbackRes = insightsMod.syncStandaloneTitlebarMask(doc, win, { active: true, sidebarContainer: sidebar });
   assert.equal(fallbackRes.right, 140, '缺失窗口控制容器时必须兜底预留 140px');
 
-  // 切出独立页 -> 自动隐藏遮罩
   const offRes = insightsMod.syncStandaloneTitlebarMask(doc, win, { active: false });
   assert.equal(offRes.visible, false);
   assert.equal(maskEl.hidden, true);
@@ -871,7 +838,6 @@ test('5. 独立页打开时彻底压灭左侧旧会话双高亮、设置 bottom:
   assert.equal(pageEl.style.getPropertyValue('right'), '0px', '上下文汇总独立页必须直铺 right: 0px');
   assert.equal(doc.getElementById('ag-standalone-titlebar-mask')?.hidden, false);
 
-  // 关闭独立页返回原会话，恢复旧会话高亮并撤除顶栏遮罩
   ctrl.closeContextDetails({ viaNativeNav: false });
   assert.equal(doc.documentElement.getAttribute('data-om-fullpage-active'), 'false');
   assert.equal(oldSessionRow.getAttribute('aria-current'), 'page');
@@ -884,7 +850,6 @@ test('6. 原生插件 hostTransport 模式下（无 __AGContextMeterLive）外�
   const mainSrc = fs.readFileSync(MAIN_JS_PATH, 'utf8');
   const hostTransportSrc = fs.readFileSync(HOST_TRANSPORT_JS_PATH, 'utf8');
 
-  // 确认 main.js 同步社区控制器时已完整透传 #161 读写与鉴权能力及全通道外链，且 btn-panel-switch-compact 主动 blur
   assert.match(mainSrc, /onOpenExternal:\s*\(url\)\s*=>\s*\{\s*void openExternalViaHostPriority\(url\);\s*\}/);
   assert.match(mainSrc, /getSubmitStatus:\s*\(opts\)\s*=>\s*fetchCommunitySubmitStatusFromHost\(opts\)/);
   assert.match(mainSrc, /liveRoute:\s*'\/community-lounge-feed'/);
@@ -893,7 +858,6 @@ test('6. 原生插件 hostTransport 模式下（无 __AGContextMeterLive）外�
   assert.match(mainSrc, /liveRoute:\s*'\/community-auth-poll'/);
   assert.match(mainSrc, /el\('btn-panel-switch-compact'\)\?\.addEventListener\('click',\s*\(\)\s*=>\s*\{[\s\S]{0,120}\.blur\?\.\(\)/);
 
-  // 真实提取并运行 host-transport + hasLiveHttpBridge + callBackendWithPriority + openExternalViaHostPriority + openQuickPortalUrlSafe
   const hasLiveFn = extractTopLevelFunction(mainSrc, 'function hasLiveHttpBridge()');
   const shouldPreferFn = extractTopLevelFunction(mainSrc, 'function shouldPreferLiveHost(');
   const callBackendFn = extractTopLevelFunction(mainSrc, 'async function callBackendWithPriority(');
@@ -959,7 +923,6 @@ test('6. 原生插件 hostTransport 模式下（无 __AGContextMeterLive）外�
     sandbox
   );
 
-  // 场景 A：社区讨论 onOpenExternal -> openExternalViaHostPriority('https://x.com/nan_elvis')
   const r1 = await sandbox.openExternalViaHostPriority('https://x.com/nan_elvis');
   assert.equal(r1.ok, true, '原生插件 hostTransport 模式下点击 X 按钮必须成功打开');
   assert.equal(invokedCalls.length, 1);
@@ -969,7 +932,6 @@ test('6. 原生插件 hostTransport 模式下（无 __AGContextMeterLive）外�
   });
   assert.equal(windowOpenCalled, false, 'hostTransport 成功打开后不应降级调用 window.open');
 
-  // 场景 B：QuickPortal openQuickPortalUrlSafe('https://x.com/nan_elvis')
   const r2 = await sandbox.openQuickPortalUrlSafe('https://x.com/nan_elvis');
   assert.equal(r2.ok, true);
   assert.equal(invokedCalls.length, 2);
@@ -1004,7 +966,6 @@ test('7. ensureComposerStatusBarMounted 在独立页激活时立刻隐藏底部�
   vm.createContext(ctx);
   vm.runInContext(`${csbMountSrc}\nthis.runMount = ensureComposerStatusBarMounted;`, ctx);
 
-  // 独立页激活 -> 底栏必须立即隐藏且清理所有克隆底栏
   doc.documentElement.setAttribute('data-om-fullpage-active', 'true');
   const res = ctx.runMount();
   assert.equal(Array.from(res || []).length, 0);
@@ -1074,7 +1035,6 @@ test('8. Issue #491：完整工作台（pageDockFullVisible）不得将 data-om-
   vm.createContext(ctx);
   vm.runInContext(`${syncOrbSrc}\nthis.runSync = syncRadialOrbVisibility;`, ctx);
 
-  // 场景 A：仅打开会话内完整工作台（pageDockFullVisible = true, standalonePageActive = false）
   ctx.runSync();
   assert.equal(
     doc.documentElement.getAttribute('data-om-fullpage-active'),
@@ -1087,7 +1047,6 @@ test('8. Issue #491：完整工作台（pageDockFullVisible）不得将 data-om-
   const maskInStudio = doc.getElementById('ag-standalone-titlebar-mask');
   assert.ok(!maskInStudio || maskInStudio.hidden, '完整工作台打开时不得激活独立页顶栏遮罩带');
 
-  // 场景 B：在完整工作台打开状态下进入真正独立页（上下文汇总）
   insPageVisible = true;
   insPage.hidden = false;
   ctx.runSync();
@@ -1099,7 +1058,6 @@ test('8. Issue #491：完整工作台（pageDockFullVisible）不得将 data-om-
   const maskInStandalone = doc.getElementById('ag-standalone-titlebar-mask');
   assert.ok(maskInStandalone && !maskInStandalone.hidden, '切入真正独立页后必须激活顶栏遮罩带');
 
-  // 场景 C：退出独立页回到完整工作台，属性回落 false 且圆球仍隐藏
   insPageVisible = false;
   insPage.hidden = true;
   ctx.runSync();

@@ -52,7 +52,6 @@ fn matchers() -> &'static RedactMatchers {
             ),
         ];
 
-        // 对齐 rehydrate_after_compact.py 第 55 行
         let quoted_kv = FancyRegexBuilder::new(
             r#"(?i)(["']?\b(?:[A-Za-z0-9_.-]*?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|bearer[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|password|passwd)|token|secret)\b["']?\s*(?<![=!<>])[:=](?!=)\s*)(["'])(?!\[REDACTED)([^"'\r\n]{6,})\2"#,
         )
@@ -60,7 +59,6 @@ fn matchers() -> &'static RedactMatchers {
         .build()
         .unwrap();
 
-        // 对齐 rehydrate_after_compact.py 第 57-59 行
         let unquoted_kv = FancyRegexBuilder::new(
             r#"(?im)(\b(?:[A-Za-z0-9_.-]*?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|bearer[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|password|passwd)|[A-Za-z0-9_.-]+[_.-](?:key|token|secret))\s*(?<![=!<>])[:=](?!=)\s*|^(?:export\s+)?(?:token|secret)\s*(?<![=!<>])[:=](?!=)\s*)(?!\[REDACTED)([^\s"',;}{()\[\]\r\n]{6,})"#,
         )
@@ -136,8 +134,6 @@ where
     Ok(out)
 }
 
-/// 对齐 rehydrate_after_compact.py `_redact`（第 198-216 行）
-/// 回溯超限时返回 Err(Abort)，由顶层输出 `{}`，不泄露未脱敏内容
 pub fn redact(text: &str) -> Result<String, Abort> {
     let m = matchers();
     let mut out = text.to_string();
@@ -155,7 +151,6 @@ pub fn redact(text: &str) -> Result<String, Abort> {
         let prefix = caps.get(1).map(|x| x.as_str()).unwrap_or("");
         let val = caps.get(2).map(|x| x.as_str()).unwrap_or("");
 
-        // 对齐: rest = m.string[m.end():m.end() + 8].lstrip(" \t")
         let after_slice = &full[full_m.end()..];
         let rest_8 = py_prefix_chars(after_slice, 8);
         let rest = rest_8.trim_start_matches(|c| c == ' ' || c == '\t');
@@ -169,7 +164,6 @@ pub fn redact(text: &str) -> Result<String, Abort> {
             return full_m.as_str().to_string();
         }
 
-        // 对齐: before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
         let before_start = full[..full_m.start()]
             .rfind('\n')
             .map(|p| p + 1)

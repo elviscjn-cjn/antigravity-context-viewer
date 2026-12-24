@@ -32,9 +32,6 @@ function createTranslator(langRef) {
   };
 }
 
-/**
- * 轻量高仿真宿主 DOM（贴合 Antigravity 2.38.0 settings-sidebar + settings-search-input/results 结构）
- */
 function createFakeHostEnv() {
   class FakeClassList {
     constructor(el) {
@@ -208,7 +205,6 @@ function createFakeHostEnv() {
       event.preventDefault = event.preventDefault || (() => { event.defaultPrevented = true; });
       event.stopPropagation = event.stopPropagation || (() => { stopped = true; });
       event.stopImmediatePropagation = event.stopImmediatePropagation || (() => { stoppedImmediate = true; stopped = true; });
-      // capture path
       const chain = [];
       let cur = this;
       while (cur) { chain.unshift(cur); cur = cur.parentElement; }
@@ -221,7 +217,6 @@ function createFakeHostEnv() {
         }
         if (stopped) return !event.defaultPrevented;
       }
-      // bubble path
       for (let i = chain.length - 1; i >= 0; i--) {
         const node = chain[i];
         const list = node._listeners.get(`${event.type}:false`) || [];
@@ -285,7 +280,6 @@ function createFakeHostEnv() {
   function matchesSingle(el, rawSel) {
     let sel = String(rawSel || '').trim();
     if (!sel) return false;
-    // 处理 :not(...)
     const notMatches = [];
     sel = sel.replace(/:not\(([^)]+)\)/g, (_, inner) => {
       notMatches.push(inner.trim());
@@ -407,7 +401,6 @@ function createFakeHostEnv() {
   doc.documentElement.appendChild(doc.head);
   doc.documentElement.appendChild(doc.body);
 
-  // 构建宿主 2.38.0 原生设置弹窗（含搜索输入框、原生结果列表、空提示、侧栏分类、右栏）
   const modal = doc.createElement('div');
   modal.className = 'settings-modal-container';
   modal.setAttribute('role', 'dialog');
@@ -484,7 +477,6 @@ function createFakeHostEnv() {
   modal.appendChild(splitRow);
   doc.body.appendChild(modal);
 
-  // 模拟宿主原生 React 搜索行为（输入非空时卸载 navGroup，匹配原生项 "Screen reader mode" / "Theme"）
   const nativeCatalog = [
     { id: 'screenReaderMode', label: '屏幕阅读器支持', path: 'Appearance', keywords: ['screen reader', 'accessibility'] },
     { id: 'theme', label: '主题', path: 'Appearance', keywords: ['theme', 'dark', 'light', '外观'] }
@@ -497,7 +489,6 @@ function createFakeHostEnv() {
     searchInput.value = hostQuery;
     const trimmed = hostQuery.trim().toLowerCase();
     clearBtn.hidden = !trimmed;
-    // 清除旧原生 li（保留外部节点检查）
     for (const ch of searchResults.children.slice()) {
       if (ch.getAttribute('data-ag-search-result') !== 'true') ch.remove();
     }
@@ -519,7 +510,6 @@ function createFakeHostEnv() {
             clickedNativeItems.push(h.id);
             simulateHostSearch('');
           });
-          // 插入在插件结果前面（模拟 React 维护自身节点）
           const firstPlugin = searchResults.children.find((c) => c.getAttribute('data-ag-search-result') === 'true') || null;
           searchResults.insertBefore(li, firstPlugin);
         });
@@ -627,21 +617,16 @@ function loadHostSettingsController(env, opts = {}) {
   return { ctrl, sideEffects, langRef, t };
 }
 
-/* =========================================================================
-   1. 冷启动原生搜索、标题路径、键盘导航、自动展开折叠区与零副作用
-   ========================================================================= */
 test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选择、自动展开折叠区且零副作用', async () => {
   const env = createFakeHostEnv();
   const { ctrl, sideEffects } = loadHostSettingsController(env);
   ctrl.start({ watchDom: false });
 
-  // 尚未点开任何插件页：确认改名为 Context Viewer
   const navBtn = env.doc.getElementById('ag-cm-host-settings-nav');
   assert.ok(navBtn, '应挂载主入口');
   assert.equal(navBtn.textContent.trim(), 'Context Viewer');
   assert.equal(ctrl.getStateForTest().selected, false, '冷启动尚未访问插件页');
 
-  // 1) 直接搜索「五槽位胶囊读数字号」
   env.simulateHostSearch('五槽位胶囊读数字号');
   await new Promise((r) => setTimeout(r, 10));
   const opts1 = env.searchResults.querySelectorAll('li[data-ag-search-result="true"]');
@@ -651,7 +636,6 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   assert.equal(env.searchResults.getAttribute('data-ag-has-plugin-results'), 'true');
   assert.equal(env.sidebar.getAttribute('data-ag-hs-search-active'), 'true');
 
-  // 键盘 Enter 命中并打开正确子页
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
   await new Promise((r) => setTimeout(r, 15));
   const navState1 = ctrl.getSettingsNavigationStateForTest();
@@ -661,7 +645,6 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   assert.equal(env.searchInput.value, '', '命中后应清空搜索框');
   assert.equal(sideEffects.length, 0, '搜索回车只导航，绝不触发任何业务副作用');
 
-  // 2) 搜索折叠区设置：输入框流光「灯丝线宽」
   env.simulateHostSearch('灯丝线宽');
   await new Promise((r) => setTimeout(r, 10));
   const glowOpts = env.searchResults.querySelectorAll('li[data-ag-search-result="true"]');
@@ -674,7 +657,6 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   assert.equal(advBody.hidden, false, '命中高级光学细项时必须自动展开折叠区');
   assert.equal(sideEffects.length, 0, '进入流光页细项不触发任何改动');
 
-  // 3) 搜索账号页折叠区设置：「监控额度」和敏感操作「清理本地统计缓存」
   env.simulateHostSearch('监控额度');
   await new Promise((r) => setTimeout(r, 10));
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
@@ -689,7 +671,6 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   assert.ok(['about', 'updates'].includes(ctrl.getSettingsNavigationStateForTest().subpage));
   assert.equal(sideEffects.length, 0, '命中清理缓存只导航，绝不触发清理动作');
 
-  // 4) 搜索同排不同目标：「账单地区」与「显示货币」分别命中
   env.simulateHostSearch('账单地区');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(env.searchResults.querySelectorAll('li[data-ag-search-result="true"]')[0].children[0].textContent, '账单地区');
@@ -698,25 +679,19 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   assert.equal(env.searchResults.querySelectorAll('li[data-ag-search-result="true"]')[0].children[0].textContent, '显示货币');
 });
 
-/* =========================================================================
-   2. 无关词隔离、混合查询（原生 + 插件 + 键盘切换）、清空恢复与旧名别名
-   ========================================================================= */
 test('无关词不残留插件导航、混合查询原生与插件共存、键盘切换原生/插件并清空恢复', async () => {
   const env = createFakeHostEnv();
   const { ctrl } = loadHostSettingsController(env);
   ctrl.start({ watchDom: false });
 
-  // 无关词搜索
   env.simulateHostSearch('zzzzzz_unrelated_xyz');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(env.sidebar.getAttribute('data-ag-hs-search-active'), 'true', '搜索态必须标记隐藏插件一级侧栏导航');
   assert.equal(env.sidebar.getAttribute('data-ag-hs-has-plugin-results'), null, '无关词无插件结果，保留原生空提示');
   assert.equal(env.searchResults.querySelectorAll('li[data-ag-search-result="true"]').length, 0);
-  // 再次 syncModalMount 也不得把插件导航插进搜索区
   ctrl.syncModalMount();
   assert.equal(env.scrollCol.querySelector('#ag-cm-host-settings-nav'), null, '搜索态不得残留插件一级导航');
 
-  // 混合查询「主题」：同时命中宿主原生「主题」和插件「插件与客户端主题」
   env.simulateHostSearch('主题');
   await new Promise((r) => setTimeout(r, 10));
   const allMix = env.searchResults.querySelectorAll('li[role="option"]');
@@ -725,14 +700,12 @@ test('无关词不残留插件导航、混合查询原生与插件共存、键�
   assert.ok(nativeMix.length >= 1, '混合查询应包含宿主原生结果');
   assert.ok(pluginMix.length >= 1, '混合查询应包含插件结果');
 
-  // ArrowDown 从第 0 项（原生）移动到第 1 项（插件）再回车
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
   assert.equal(allMix[1].getAttribute('aria-selected'), 'true');
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
   await new Promise((r) => setTimeout(r, 15));
   assert.ok(['about', 'visual', 'appearance'].includes(ctrl.getSettingsNavigationStateForTest().subpage));
 
-  // 再次混合查询「主题」，这次直接 Enter 选第 0 项原生项：必须退出插件页并触发原生项点击
   env.simulateHostSearch('主题');
   await new Promise((r) => setTimeout(r, 10));
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
@@ -740,7 +713,6 @@ test('无关词不残留插件导航、混合查询原生与插件共存、键�
   assert.equal(env.clickedNativeItems.includes('theme'), true, '选中原生项必须触发原生点击');
   assert.equal(ctrl.isHostPageSelected(), false, '命中原生设置后必须退出插件页');
 
-  // 纯原生结果下（无插件结果）在插件页内按 Enter，必须立即退出插件页还原原生右栏
   ctrl.activateHostPage({ page: 'settings', subpage: 'topbar' });
   assert.equal(ctrl.isHostPageSelected(), true);
   env.simulateHostSearch('screen reader');
@@ -750,36 +722,29 @@ test('无关词不残留插件导航、混合查询原生与插件共存、键�
   await new Promise((r) => setTimeout(r, 15));
   assert.equal(ctrl.isHostPageSelected(), false, '纯原生搜索结果按 Enter 时必须退出插件页');
 
-  // 清空搜索后恢复 4 个插件一级导航
   env.simulateHostSearch('');
   await new Promise((r) => setTimeout(r, 40));
   ctrl.syncModalMount();
   assert.equal(env.sidebar.getAttribute('data-ag-hs-search-active'), null);
   assert.equal(ctrl.getStateForTest().mounted, true);
 
-  // 旧名别名「Context Meter」与常用别名「TTFT」「TUN」可命中
   assert.ok(ctrl.searchSettingsForTest('Context Meter').length > 0, '旧名 Context Meter 应作为搜索别名命中');
   assert.ok(ctrl.searchSettingsForTest('TTFT').some((e) => e.id === 'topbar.capsuleMetricFontSize'), 'TTFT 别名应命中五槽位胶囊读数字号');
   assert.ok(ctrl.searchSettingsForTest('TUN').some((e) => e.id === 'network.proxyEnabled'), 'TUN 别名应命中免 TUN 代理');
 });
 
-/* =========================================================================
-   3. 语言切换即时更新不重复 + 隐私红线检查 + 子页切换/返回/重开设置
-   ========================================================================= */
 test('语言切换结果刷新不重复、严禁收录敏感信息、子页切换与返回一致', async () => {
   const env = createFakeHostEnv();
   const langRef = { lang: 'zh-CN' };
   const { ctrl } = loadHostSettingsController(env, { langRef });
   ctrl.start({ watchDom: false });
 
-  // 隐私红线：账号邮箱、代理 URL 值、本机路径、诊断正文不得出现在索引中
   const idxZh = ctrl.getSearchIndexForTest();
   const serialized = JSON.stringify(idxZh);
   assert.equal(serialized.includes('private-secret-user@example.com'), false, '索引严禁包含账号邮箱');
   assert.equal(serialized.includes('127.0.0.1:7897'), false, '索引严禁包含代理地址值');
   assert.equal(serialized.includes('SecretPrivatePath'), false, '索引严禁包含本机安装路径');
 
-  // 切换语言到英文并搜索：结果更新为英文、零重复
   env.simulateHostSearch('capsule');
   await new Promise((r) => setTimeout(r, 10));
   langRef.lang = 'en';
@@ -794,13 +759,11 @@ test('语言切换结果刷新不重复、严禁收录敏感信息、子页切�
   assert.ok(enFontItem, '英文下应命中 5-slot capsule metric font size');
   assert.equal(enFontItem.children[0].textContent, '5-slot capsule metric font size');
   assert.equal(enFontItem.children[1].textContent, 'Context Viewer › Top Bar & Capsule');
-  // 重复渲染不得重复注入 li
   const countBefore = enItems.length;
   ctrl.renderPage();
   ctrl.syncHostSearchForTest();
   assert.equal(env.searchResults.querySelectorAll('li[data-ag-search-result="true"]').length, countBefore, '重复渲染与同步不得重复注册搜索结果');
 
-  // 扁平标签直出切换校验（默认展开面板与顶栏 -> 切到压缩与内核 -> 切回面板与顶栏）
   env.simulateHostSearch('');
   await new Promise((r) => setTimeout(r, 40));
   ctrl.activateHostPage({ page: 'settings', subpage: 'panel' });
@@ -817,20 +780,15 @@ test('语言切换结果刷新不重复、严禁收录敏感信息、子页切�
   assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, false, '切回面板与顶栏标签应立即恢复展示');
 });
 
-/* =========================================================================
-   4. 独立覆盖率审计：直接从 4 个页面真实 DOM 扫描功能，与已注册索引逐项对账 (N/N)
-   ========================================================================= */
 test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功能，与搜索索引逐项比对达到 N/N', async () => {
   const env = createFakeHostEnv();
   const { ctrl } = loadHostSettingsController(env, { toolsAvailable: false });
   ctrl.start({ watchDom: false });
-  // 确保 4 个页面 DOM 均已实际构建挂载
   ctrl.activateHostPage({ page: 'settings' });
   ctrl.activateHostPage({ page: 'compaction' });
   ctrl.activateHostPage({ page: 'accounts' });
   ctrl.activateHostPage({ page: 'composer-glow' });
 
-  // 从实际渲染的 Shadow DOM 独立提取每一页应收录的用户可查找功能目标
   const nsRoot = ctrl.getPageRoot();
   const cpRoot = ctrl.getCompactPageRoot();
   const acRoot = ctrl.getAccountsPageRoot();
@@ -839,7 +797,6 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
   const expectedTargets = [];
   const addExp = (bucket, targetKey) => expectedTargets.push({ bucket, targetKey });
 
-  // A. 独立扫描 Context Viewer 8 个子页 DOM（包含展开颜色折叠区后的全部色块和重置按钮）
   assert.equal(nsRoot.getElementById('ag-ns-sec-billing'), null, '设置页不得保留旧「订阅与费用估算」区块');
   for (const grp of nsRoot.querySelectorAll('[data-ag-ns-subpage]')) {
     const subpage = grp.getAttribute('data-ag-ns-subpage');
@@ -852,22 +809,19 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
       }
     }
   }
-  // 展开颜色折叠区独立扫描
   for (const pick of nsRoot.querySelectorAll('[data-ag-ns-color-pick]')) {
     const ck = pick.getAttribute('data-ag-ns-color-pick');
-    if (ck === 'cliIcon') continue; // 属于 CLI 图标颜色同一行内控件
+    if (ck === 'cliIcon') continue;
     addExp('appearance', `[data-ag-ns-color-pick="${ck}"]`);
   }
   if (nsRoot.getElementById('ag-ns-reset-colors')) addExp('appearance', 'ag-ns-reset-colors');
 
-  // B. 独立扫描压缩进度页
   addExp('compaction-page', 'ag-cp-root');
   for (const secId of ['ag-cp-sec-live', 'ag-cp-sec-context', 'ag-cp-sec-events']) {
     if (cpRoot.getElementById(secId)) addExp('compaction-page', secId);
   }
   if (cpRoot.getElementById('ag-cp-btn-manual-compact')) addExp('compaction-page', 'ag-cp-btn-manual-compact');
 
-  // C. 独立扫描账号与额度页（含展开两个 <details> 折叠区；排除 toolsAvailable=false 隐藏条件项与每轮额度统计镜像行）
   addExp('accounts-page', 'ag-ac-root');
   for (const id of [
     'ag-ac-btn-refresh', 'ag-ac-btn-switch-best', 'ag-ac-btn-import-current',
@@ -880,19 +834,15 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
     assert.ok(node, `账号与额度页应存在真实 DOM 节点 #${id}`);
     addExp('accounts-page', id);
   }
-  // 确认条件项 importTools 在 toolsAvailable=false 时确实 hidden 且未被收录
   assert.equal(acRoot.getElementById('ag-ac-btn-import-tools').hidden, true);
 
-  // D. 独立扫描输入框流光页（含展开高级光学折叠区后的全部设置行）
   addExp('composer-glow', 'ag-cg-root');
   if (cgRoot.getElementById('ag-cg-preview-stage')) addExp('composer-glow', 'ag-cg-preview-stage');
   for (const row of cgRoot.querySelectorAll('.ag-ns-row')) {
     if (row.id) addExp('composer-glow', row.id);
   }
 
-  // 与已注册搜索索引双向核验
   const registered = ctrl.getSearchIndexForTest();
-  // 校验索引 ID 唯一无重复
   const seenIds = new Set();
   const duplicateIds = [];
   for (const item of registered) {
@@ -902,7 +852,6 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
   assert.deepEqual(duplicateIds, [], '搜索索引不得存在重复 ID');
   assert.equal(registered.some((e) => e.id === 'accountsPage.importTools'), false, 'toolsAvailable=false 时不得收录条件隐藏项 importTools');
 
-  // 逐项核对覆盖与实际搜索 + 落点可达性
   const missing = [];
   const broken = [];
   for (const exp of expectedTargets) {
@@ -911,13 +860,11 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
       missing.push(exp);
       continue;
     }
-    // 1. 能被自身标题搜到
     const searchHits = ctrl.searchSettingsForTest(matchEntry.label);
     if (!searchHits.some((h) => h.id === matchEntry.id)) {
       broken.push({ ...exp, reason: 'not_found_by_label', label: matchEntry.label });
       continue;
     }
-    // 2. 导航后目标页/子页正确且目标节点存在
     const navOk = ctrl.navigateToSearchEntryForTest(matchEntry.id);
     if (!navOk) {
       broken.push({ ...exp, reason: 'navigate_failed' });
@@ -939,7 +886,6 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
   assert.deepEqual(broken, [], `独立 DOM 覆盖检查发现失效落点: ${JSON.stringify(broken)}`);
   assert.ok(expectedTargets.length >= 85, `应收录功能总数应符合实盘规模，实得 ${expectedTargets.length}`);
 
-  // 条件项开启时 (toolsAvailable=true) 应动态收录 importTools
   const env2 = createFakeHostEnv();
   const { ctrl: ctrl2 } = loadHostSettingsController(env2, { toolsAvailable: true });
   ctrl2.start({ watchDom: false });
@@ -951,7 +897,6 @@ test('8. 纯插件词（如「压缩」）在原生结果列表被卸载时自�
   const { ctrl } = loadHostSettingsController(env);
   ctrl.start({ watchDom: false });
 
-  // 模拟宿主原生无匹配时直接卸载原生 results，只保留空提示
   env.searchResults.remove();
   env.searchInput.value = '压缩';
   ctrl.syncHostSearchForTest();
@@ -961,18 +906,15 @@ test('8. 纯插件词（如「压缩」）在原生结果列表被卸载时自�
   const firstPluginLi = fallbackList.querySelector('li[data-ag-search-result="true"]');
   assert.ok(firstPluginLi, '搜「压缩」必须展示插件压缩相关设置项');
 
-  // 模拟高频同步刷新：同一查询不得销毁重建 <li>，防止点击在 mousedown→mouseup 间失效
   ctrl.syncHostSearchForTest();
   const firstPluginLiAfter = fallbackList.querySelector('li[data-ag-search-result="true"]');
   assert.equal(firstPluginLiAfter, firstPluginLi, '同一查询同步不得销毁重建已有搜索结果节点');
 
-  // 模拟真实鼠标左键 mousedown 触发跳转
   firstPluginLiAfter.dispatchEvent({ type: 'mousedown', button: 0, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
   const navAfterClick = ctrl.getSettingsNavigationStateForTest();
   assert.ok(navAfterClick.activeCustomPage === 'settings' || navAfterClick.activeCustomPage === 'compaction', '点击「压缩」搜索结果后必须成功打开对应插件设置页');
   assert.equal(ctrl.getStateForTest().selected, true, '点击后插件页必须处于激活态');
 
-  // 验证字体继承宿主客户端而非硬编码 Microsoft YaHei
   const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.match(uiSrc, /font-family:\s*var\(--ag-host-font-family,\s*inherit\);/, '设置页根宿主必须继承宿主客户端字体栈');
 });
@@ -982,7 +924,6 @@ test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡�
   const { ctrl: ctrlOn, sideEffects: fxOn } = loadHostSettingsController(envOn, { profileHomeEnabled: true });
   ctrlOn.start({ watchDom: false });
 
-  // 1) 「账号与额度」子页与侧栏独立页通过完整路径明确区分
   const accHits = ctrlOn.searchSettingsForTest('账号与额度');
   const subCatHit = accHits.find((e) => e.id === 'category.accounts');
   const sidebarPageHit = accHits.find((e) => e.id === 'accountsPage.page');
@@ -992,7 +933,6 @@ test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡�
   assert.equal(sidebarPageHit.path, '设置 › 账号与额度');
   assert.notEqual(subCatHit.path, sidebarPageHit.path, '两个同名去向必须通过完整路径区分');
 
-  // 2) 开启个人主页时，搜索「订阅档位」「账单地区」「显示货币」直达个人主页并定位对应字段
   for (const [kw, expectedId, expectedField] of [
     ['订阅档位', 'accounts.planTier', 'tier'],
     ['账单地区', 'accounts.billingRegion', 'region'],
@@ -1010,7 +950,6 @@ test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡�
     assert.equal(lastFx.payload.focusField, expectedField);
   }
 
-  // 3) 关闭个人主页时，搜索费用项不得静默打开开关，而是定位到「个人 Token 用量主页」开关行并给出明确去向与提示
   const envOff = createFakeHostEnv();
   const { ctrl: ctrlOff, sideEffects: fxOff } = loadHostSettingsController(envOff, { profileHomeEnabled: false });
   ctrlOff.start({ watchDom: false });

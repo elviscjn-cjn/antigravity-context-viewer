@@ -1,6 +1,3 @@
-// =========================================================================
-// 模块 0: 插件面板 21 种语言国际化 (zh-CN / zh-TW / en + 18 种全球语言包)
-// =========================================================================
 const PANEL_LANGUAGES = Object.freeze([
   Object.freeze({ code: 'zh-CN', label: '简体中文', dateLocale: 'zh-CN', rtl: false }),
   Object.freeze({ code: 'zh-TW', label: '繁體中文', dateLocale: 'zh-TW', rtl: false }),
@@ -48,15 +45,10 @@ function markPluginOwnedNode(el) {
 
 const RTL_LTR_ISOLATE_RE = new RegExp(
   [
-    // 规则路径和组合周期均作为一个左到右片段，避免路径前缀或周期顺序翻转。
     '~/\\.gemini/GEMINI\\.md\\b|\\b5H\\s*/\\s*7D\\b',
-    // 日期范围 (YYYY.MM.DD – YYYY.MM.DD, YYYY-MM-DD – YYYY-MM-DD, MM.DD–MM.DD)
     '(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})\\s*[–—-]\\s*(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})',
-    // 金额 (≈ $123.45, +$5.2, HK$158, NT$650, CA$20, AU$20, S$20, R$99, ¥134.3, €20, £15, ₩29,000, ₹1,950, ₺869.99, ₦28,500)
     '(?:[≈~+-]\\s*)?(?:US|HK|NT|CA|AU|S|R|RM|Rp)?[$¥€£₩₹₺₽₫฿₦₱]\\s*\\d[\\d,]*(?:\\.\\d+)?(?:\\s*(?:[KMB]|USD|CNY|HKD|TWD|EUR|GBP|JPY|KRW))?(?:\\/(?:mo|yr|M|d))?',
-    // 单个 ISO/点分日期 (2026-12-08, 2026.12.08)
     '\\b\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}\\b',
-    // 比率/带拉丁单位的数字 (33d, 33 d, 7d, 5H, 7D, 16W, 12/30d, 1.2K, 179.9M, 50%, 120 tok/s)
     '(?:[≈~+↑↓→-]\\s*)?\\b\\d[\\d,]*(?:\\.\\d+)?(?:\\/\\d[\\d,]*)?\\s*(?:tok\\/s|tokens?|ms|s|m|h|H|d|D|w|W|K|M|B|%|x)\\b',
     '(?:[≈~+↑↓→-]\\s*)?\\b\\d[\\d,]*(?:\\.\\d+)?%'
   ].join('|'),
@@ -70,7 +62,6 @@ function isolateRtlNumericSegments(text, lang = currentPanelLanguage) {
     if (already) return already;
     return seg.replace(RTL_LTR_ISOLATE_RE, (m) => `\u2066${m}\u2069`);
   });
-  // 若含 HTML 标签，仅隔离标签外部的纯文本片段，避免破坏标签属性
   if (text.indexOf('<') !== -1 && text.indexOf('>') !== -1) {
     return text.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, plain) => {
       if (tag) return tag;
@@ -115,9 +106,6 @@ function normalizePanelLanguageExact(lang) {
   return null;
 }
 
-/**
- * 读取用户显式保存的面板语言偏好；未曾主动设置时返回 null。
- */
 function resolveExplicitPanelLanguagePref() {
   try {
     const hostSettings = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
@@ -140,9 +128,6 @@ function resolveExplicitPanelLanguagePref() {
   return null;
 }
 
-/**
- * 探测宿主/客户端当前运行语言信号，仅存在明确信号时返回目标面板语言。
- */
 function resolveHostClientLanguageSignal() {
   try {
     const i18nCfg = (typeof window !== 'undefined' && window.__AGY_I18N_CONFIG__)
@@ -414,7 +399,6 @@ const PANEL_I18N = {
   'compact.settings.draft': { 'zh-CN': '需要一个空闲、无草稿和附件的会话输入框.', 'zh-TW': '需要一個閒置、無草稿及附件的輸入框.', en: 'Requires one idle composer with no draft or attachments.' },
   'compact.settings.noModel': { 'zh-CN': '请先在当前会话中选择一个可用模型.', 'zh-TW': '請先在目前工作階段中選擇一個可用模型.', en: 'Select an available model in the current chat first.' },
   'compact.settings.submitted': { 'zh-CN': '已提交官方 /compact，进度见顶栏圆环.', 'zh-TW': '已送出官方 /compact，進度見頂欄圓環.', en: 'Official /compact sent. Progress appears in the context ring.' },
-  // 顶部入口单元与气泡
   'badge.aria': { 'zh-CN': '会话与上下文统计', 'zh-TW': '對話與 Context 統計', en: 'Session and context statistics' },
   'badge.reading': { 'zh-CN': '读取中…', 'zh-TW': '讀取中…', en: 'Loading…' },
   'badge.speed.aria': { 'zh-CN': '当前会话平均生成速度与耗时统计', 'zh-TW': '目前工作階段平均生成速度與耗時統計', en: 'Session average output speed and latency' },
@@ -453,7 +437,6 @@ const PANEL_I18N = {
   'cli.error': { 'zh-CN': '启动 CLI 失败：{err}', 'zh-TW': '啟動 CLI 失敗：{err}', en: 'Failed to launch CLI: {err}' },
   'cli.unavailable': { 'zh-CN': '当前环境不支持启动 CLI', 'zh-TW': '目前環境不支援啟動 CLI', en: 'CLI launch is unavailable in this environment' },
 
-  // 上下文面板头部与分页
   'panel.ctx.aria': { 'zh-CN': '会话与上下文详情', 'zh-TW': '對話與 Context 詳細資訊', en: 'Session & Context Details' },
   'panel.ctx.title': { 'zh-CN': '当前会话上下文', 'zh-TW': '目前對話 Context', en: 'Context Viewer' },
   'panel.ctx.fullName': { 'zh-CN': 'Antigravity Context Viewer', 'zh-TW': 'Antigravity Context Viewer', en: 'Antigravity Context Viewer' },
@@ -485,7 +468,6 @@ const PANEL_I18N = {
   'tab.accounts': { 'zh-CN': '账号与共享池', 'zh-TW': '帳號與共享池', en: 'Accounts & Pools' },
   'tab.settings': { 'zh-CN': '配置', 'zh-TW': '配置', en: 'setting' },
 
-  // 分页 1: 当前会话
   'session.costBar.title': { 'zh-CN': '当前模型调用的 API 等值参考金额，按已返回用量或实时生成估算', 'zh-TW': '目前模型呼叫的 API 等值參考金額，依已回傳用量或即時生成估算', en: 'Estimated API-equivalent cost for the current model (based on returned usage or live output)' },
   'session.roundCost': { 'zh-CN': '本轮估值：{val}', 'zh-TW': '本輪估值：{val}', en: 'This turn: {val}' },
   'session.sessionCost': { 'zh-CN': '当前会话合计：{val}', 'zh-TW': '目前工作階段合計：{val}', en: 'Session total: {val}' },
@@ -544,7 +526,6 @@ const PANEL_I18N = {
     en: 'Cumulative session totals include all readable archived history (including compressed turns). They do not equal the active context sent to the model and must not be divided by 1M to judge remaining space. Attachment text and tool-read text may appear separately in history and are counted per occurrence. Unsent drafts and pending uploads are excluded.<br><br>Local token ranges are text heuristics, not exact Gemini tokenization or strict bounds. Images, audio/video, encrypted, inaccessible, or unparsed items are marked unknown (never zero). Only server-returned counts are labeled actual usage. No files are sent externally and no macros are executed.'
   },
 
-  // 分页 2: 模型设置
   'models.list.aria': { 'zh-CN': '按厂商分组的模型产品列表', 'zh-TW': '依廠商分組的模型產品清單', en: 'Models grouped by vendor' },
   'models.list.empty': { 'zh-CN': '暂无已知模型，发一条消息或等待模型列表加载后显示.', 'zh-TW': '暫無已知模型，發送一則訊息或等待模型清單載入後顯示.', en: 'No models detected yet. Send a message or wait for the model list to load.' },
   'models.restartBtn': { 'zh-CN': '重启客户端使设置生效', 'zh-TW': '重新啟動用戶端使設定生效', en: 'Restart client to apply' },
@@ -661,7 +642,6 @@ const PANEL_I18N = {
   'models.credit.copyTitle': { 'zh-CN': '复制原作者帖子链接', 'zh-TW': '複製原作者文章連結', en: 'Copy original post link' },
   'models.credit.adapter': { 'zh-CN': '本项目负责 Node.js 适配与集成', 'zh-TW': '本專案負責 Node.js 適配與整合', en: 'Node.js adaptation & integration by this project' },
 
-  // 状态与反馈通用
   'status.savedDefault': { 'zh-CN': '未单独设置 · 使用默认', 'zh-TW': '未單獨設定 · 使用預設', en: 'Default' },
   'status.savedShortDefault': { 'zh-CN': '默认', 'zh-TW': '預設', en: 'Default' },
   'status.badge.unavailable': { 'zh-CN': '暂时无法读取客户端状态', 'zh-TW': '暫時無法讀取用戶端狀態', en: 'Client status unavailable' },
@@ -694,7 +674,6 @@ const PANEL_I18N = {
   'msg.writeFail': { 'zh-CN': '写入失败：{err}', 'zh-TW': '寫入失敗：{err}', en: 'Write failed: {err}' },
   'msg.unknownErr': { 'zh-CN': '未知错误', 'zh-TW': '未知錯誤', en: 'Unknown error' },
 
-  // 分页 3: 速度对比
   'speed.range.aria': { 'zh-CN': '时间范围', 'zh-TW': '時間範圍', en: 'Time range' },
   'speed.range.1d': { 'zh-CN': '今日', 'zh-TW': '今日', en: 'Today' },
   'speed.range.3d': { 'zh-CN': '近 3 天', 'zh-TW': '近 3 天', en: '3D' },
@@ -801,7 +780,6 @@ const PANEL_I18N = {
   'speed.sampleCount': { 'zh-CN': '样本数：{n} 条', 'zh-TW': '樣本數：{n} 筆', en: 'Samples: {n}' },
   'speed.latestAt': { 'zh-CN': '最近：{time}', 'zh-TW': '最近：{time}', en: 'Latest: {time}' },
 
-  // 齿轮设置页
   'settings.back': { 'zh-CN': '‹ 返回', 'zh-TW': '‹ 返回', en: '‹ Back' },
   'settings.title': { 'zh-CN': '设置语言、网络代理与外观', 'zh-TW': '設定語言、網路代理與外觀', en: 'Settings: Language, Proxy & Appearance' },
   'settings.panelLang.title': { 'zh-CN': 'Context Viewer 插件面板语言', 'zh-TW': 'Context Viewer 外掛面板語言', en: 'Context Viewer Panel Language' },
@@ -837,7 +815,6 @@ const PANEL_I18N = {
   'drawer.expandSettings': { 'zh-CN': '▼ 展开设置', 'zh-TW': '▼ 展開設定', en: '▼ Expand' },
   'drawer.collapseSettings': { 'zh-CN': '▲ 收起设置', 'zh-TW': '▲ 收起設定', en: '▲ Collapse' },
 
-  // 下拉菜单通用
   'dropdown.searchPlaceholder': { 'zh-CN': '搜索...', 'zh-TW': '搜尋...', en: 'Search...' },
   'dropdown.empty': { 'zh-CN': '未找到匹配项', 'zh-TW': '找不到相符項目', en: 'No matching items' },
   'dropdown.modelSearch': { 'zh-CN': '搜索模型或厂商…', 'zh-TW': '搜尋模型或廠商…', en: 'Search model or vendor…' },
@@ -845,7 +822,6 @@ const PANEL_I18N = {
   'dropdown.speedSearch': { 'zh-CN': '搜索模型或档位…', 'zh-TW': '搜尋模型或檔位…', en: 'Search model or effort…' },
   'dropdown.speedEmpty': { 'zh-CN': '未找到匹配的模型记录', 'zh-TW': '找不到符合的模型記錄', en: 'No matching speed records' },
 
-  // Token 面板 & 颜色选择器 & 更新浮层
   'tokens.title': { 'zh-CN': '本机已记录用量', 'zh-TW': '本機已記錄用量', en: 'Local Recorded Usage' },
   'tokens.sourceLabel': { 'zh-CN': '来源:', 'zh-TW': '來源:', en: 'Source:' },
   'tokens.src.all': { 'zh-CN': '全部', 'zh-TW': '全部', en: 'All' },
@@ -1081,7 +1057,6 @@ const PANEL_I18N = {
   'tokens.cache.missingNote': { 'zh-CN': '当前来源记录缺少输入/缓存细分字段，不作零缓存推断.', 'zh-TW': '目前來源紀錄缺少輸入/快取細分欄位，不作零快取推論.', en: 'Input/cache split fields unavailable for active source; not assumed 0%.' },
   'tokens.cache.zeroInputNote': { 'zh-CN': '当前来源总输入为 0，缓存读取占比不适用.', 'zh-TW': '目前來源總輸入為 0，快取讀取佔比不適用.', en: 'Total input is 0 for active source; cache ratio is N/A.' },
 
-  // 生成体验面板多语标签
   'session.speedSummary.titleNoBolt': { 'zh-CN': '生成体验与速度统计', 'zh-TW': '生成體驗與速度統計', en: 'Generation Speed & Experience' },
   'session.speed.avgStreamRate': { 'zh-CN': '会话纯流式均速', 'zh-TW': '工作階段純串流均速', en: 'Session Stream Avg' },
   'session.speed.avgE2eRate': { 'zh-CN': '会话端到端均速', 'zh-TW': '工作階段端到端均速', en: 'Session E2E Avg' },
@@ -1115,7 +1090,6 @@ const PANEL_I18N = {
   'session.latestCall.unknownMappedModel': { 'zh-CN': '未知模型 (无映射 · 原始 {id})', 'zh-TW': '未知模型 (無對映 · 原始 {id})', en: 'Unknown Model (Unmapped · {id})' },
   'session.latestCall.rawIdNote': { 'zh-CN': '原始 ID: {id}', 'zh-TW': '原始 ID: {id}', en: 'Raw ID: {id}' },
 
-  // 最新调用卡片与会话时间线
   'session.latestCall.title': { 'zh-CN': '最新调用', 'zh-TW': '最新呼叫', en: 'Latest Call' },
   'session.latestCall.newAvailable': { 'zh-CN': '有新调用完成 · 点击查看最新', 'zh-TW': '有新呼叫完成 · 點擊檢視最新', en: 'New call available · Click to view latest' },
   'session.latestCall.statusSuccess': { 'zh-CN': '成功', 'zh-TW': '成功', en: 'Done' },
@@ -1503,7 +1477,6 @@ const PANEL_I18N = {
   'theme.lightTitle': { 'zh-CN': '当前主题：浅色模式 (固定)\n点击切换为：深色模式', 'zh-TW': '目前主題：淺色模式 (固定)\n點擊切換為：深色模式', en: 'Theme: Light (Fixed)\nClick to switch to Dark' },
   'theme.darkTitle': { 'zh-CN': '当前主题：深色模式 (固定)\n点击切换为：跟随宿主', 'zh-TW': '目前主題：深色模式 (固定)\n點擊切換為：跟隨宿主', en: 'Theme: Dark (Fixed)\nClick to switch to Follow IDE' },
 
-  // 本轮/会话估值
   'cost.streamingEst': { 'zh-CN': '生成中暂估', 'zh-TW': '生成中暫估', en: 'Streaming est.' },
   'cost.returnedEst': { 'zh-CN': '按已返回用量估算', 'zh-TW': '依已回應用量估算', en: 'Based on returned usage' },
   'cost.latestTurn': { 'zh-CN': '最近调用 {val} · {label}', 'zh-TW': '最近呼叫 {val} · {label}', en: 'Latest turn {val} · {label}' },
@@ -1515,7 +1488,6 @@ const PANEL_I18N = {
   'cost.unpricedTip': { 'zh-CN': '模型：{model}（公开费率未收录）', 'zh-TW': '模型：{model}（公開費率未收錄）', en: 'Model: {model} (public rate unavailable)' },
   'cost.missingModel': { 'zh-CN': '缺少模型信息', 'zh-TW': '缺少模型資訊', en: 'Missing model info' },
 
-  // 模块状态（客户端语言 / 代理）
   'mod.readFail': { 'zh-CN': '读取失败', 'zh-TW': '讀取失敗', en: 'Read Failed' },
   'mod.readErr': { 'zh-CN': '读取异常', 'zh-TW': '讀取異常', en: 'Read Error' },
   'mod.processing': { 'zh-CN': '正在处理…', 'zh-TW': '正在處理…', en: 'Processing…' },
@@ -1569,7 +1541,6 @@ const PANEL_I18N = {
   'mod.proxy.testing': { 'zh-CN': '正在测试…', 'zh-TW': '正在測試…', en: 'Testing…' },
   'mod.proxy.testingDetail': { 'zh-CN': '正在发起本地与网络连通性测试…', 'zh-TW': '正在發起本機與網路連通性測試…', en: 'Testing local port and internet reachability…' },
 
-  // 模型卡片与列表细节
   'models.list.currentTag': { 'zh-CN': '当前', 'zh-TW': '目前', en: 'Current' },
   'models.list.quotaPrefix': { 'zh-CN': '余量', 'zh-TW': '餘量', en: 'Quota' },
   'models.list.conflictPill': { 'zh-CN': '多档位冲突', 'zh-TW': '多檔位衝突', en: 'Conflict' },
@@ -1612,7 +1583,6 @@ const PANEL_I18N = {
   'models.conflict.selfSet': { 'zh-CN': '自己设置', 'zh-TW': '自行設定', en: 'Set manually' },
   'models.dropdown.empty': { 'zh-CN': '暂无已知模型', 'zh-TW': '暫無已知模型', en: 'No models yet' },
 
-  // 速度图内部与提示
   'speed.unitSec': { 'zh-CN': '{val} 秒', 'zh-TW': '{val} 秒', en: '{val} s' },
   'speed.unknown': { 'zh-CN': '未知', 'zh-TW': '未知', en: 'Unknown' },
   'speed.originProbe': { 'zh-CN': '主动测试', 'zh-TW': '主動測試', en: 'Probe' },
@@ -1626,7 +1596,6 @@ const PANEL_I18N = {
   'speed.tip.origin': { 'zh-CN': '来源：{val}', 'zh-TW': '來源：{val}', en: 'Source: {val}' },
   'speed.tip.tpsLine': { 'zh-CN': '#{idx} · {tps} tokens/秒', 'zh-TW': '#{idx} · {tps} tokens/秒', en: '#{idx} · {tps} tok/s' },
 
-  // 悬停气泡与顶部胶囊
   'tip.title.normal': { 'zh-CN': '上下文窗口：', 'zh-TW': 'Context 視窗：', en: 'Context window:' },
   'tip.title.stale': { 'zh-CN': '上下文窗口（数据过期）：', 'zh-TW': '上下文視窗（資料過期）：', en: 'Context window (stale):' },
   'tip.title.high90': { 'zh-CN': '上下文窗口（高占用告警）：', 'zh-TW': '上下文視窗（高佔用警示）：', en: 'Context window (high usage):' },
@@ -1704,7 +1673,6 @@ const PANEL_I18N = {
   'update.downloading': { 'zh-CN': '正在下载安装包并校验 SHA-256...', 'zh-TW': '正在下載安裝套件並校驗 SHA-256...', en: 'Downloading package and verifying SHA-256…' },
   'update.noApi': { 'zh-CN': '更新接口不可用', 'zh-TW': '更新介面無法使用', en: 'Update API unavailable' },
 
-  // CLI 启动提示
   'cli.busy': { 'zh-CN': 'CLI 正在启动中，请稍候…', 'zh-TW': 'CLI 正在啟動中，請稍候…', en: 'CLI is launching, please wait…' },
   'cli.noBridge': { 'zh-CN': '本地桥接服务未连接，请执行 node cli.js install 或重启客户端', 'zh-TW': '本機橋接服務未連線，請執行 node cli.js install 或重新啟動用戶端', en: 'Local bridge is not connected. Run `node cli.js install` or restart the client.' },
   'cli.defaultCwd': { 'zh-CN': '默认', 'zh-TW': '預設', en: 'Default' },
@@ -1713,11 +1681,9 @@ const PANEL_I18N = {
   'cli.failed': { 'zh-CN': '✕ 启动 CLI 失败：{err}', 'zh-TW': '✕ 啟動 CLI 失敗：{err}', en: '✕ Failed to launch CLI: {err}' },
   'cli.exception': { 'zh-CN': '启动 CLI 发生异常', 'zh-TW': '啟動 CLI 發生異常', en: 'Unexpected error launching CLI' },
 
-  // 折叠抽屉开关
   'drawer.colors.expand': { 'zh-CN': '▼ 展开设置', 'zh-TW': '▼ 展開設定', en: '▼ Expand' },
   'drawer.colors.collapse': { 'zh-CN': '▲ 收起设置', 'zh-TW': '▲ 收起設定', en: '▲ Collapse' },
 
-  // 会话关键摘要 & 技术明细
   'key.overflowUsed': { 'zh-CN': '超限', 'zh-TW': '超限', en: 'Exceeded' },
   'key.overflowRem': { 'zh-CN': '0 (已溢出)', 'zh-TW': '0 (已溢位)', en: '0 (Overflow)' },
   'key.estShort': { 'zh-CN': '约 {val} (估算)', 'zh-TW': '約 {val} (估算)', en: '~{val} (est.)' },
@@ -1801,7 +1767,6 @@ const PANEL_I18N = {
   'files.hiddenSheets': { 'zh-CN': '（含 {n} 个隐藏表）', 'zh-TW': '（含 {n} 個隱藏工作表）', en: ' ({n} hidden)' },
   'files.unknownPrefix': { 'zh-CN': '未计全：{parts}', 'zh-TW': '未計全：{parts}', en: 'Partial: {parts}' },
 
-  // 热力图与 Token 用量弹窗
   'heat.today': { 'zh-CN': '（今日）', 'zh-TW': '（今日）', en: ' (Today)' },
   'heat.firstUse': { 'zh-CN': '（首次使用）', 'zh-TW': '（首次使用）', en: ' (First use)' },
   'heat.future': { 'zh-CN': '未来日期（待产生记录）', 'zh-TW': '未來日期（尚無記錄）', en: 'Future date (no records yet)' },
@@ -1815,7 +1780,6 @@ const PANEL_I18N = {
   'heat.roi': { 'zh-CN': '{ratio}x 回本', 'zh-TW': '{ratio}x 回本', en: '{ratio}x ROI' },
   'heat.peak': { 'zh-CN': '峰值', 'zh-TW': '尖峰', en: 'Peak' },
 
-  // 模型卡片折叠详情、历史分组与按钮状态补齐
   'models.card.detailsToggle': { 'zh-CN': '实测预算、速度与内部详情', 'zh-TW': '實測預算、速度與內部詳情', en: 'Observed budget, speed & details' },
   'models.list.historyGroup': { 'zh-CN': '仅历史记录 / 本地设置', 'zh-TW': '僅歷史記錄 / 本機設定', en: 'History / Local Only' },
   'models.list.historyTag': { 'zh-CN': '仅历史', 'zh-TW': '僅歷史', en: 'History' },
@@ -1825,7 +1789,6 @@ const PANEL_I18N = {
   'header.theme.aria': { 'zh-CN': '切换浅色/深色主题', 'zh-TW': '切換淺色/深色主題', en: 'Toggle light/dark theme' },
   'header.theme.title': { 'zh-CN': '当前：跟随IDE（点击切换：浅色 / 深色 / 自动）', 'zh-TW': '目前：跟隨IDE（點擊切換：淺色 / 深色 / 自動）', en: 'Current: Follow IDE (click to cycle Light / Dark / Auto)' },
 
-  // 订阅详情与地区/币种选择
   'plan.detail.toggleOpen': { 'zh-CN': '详情 ▼', 'zh-TW': '詳細資訊 ▼', en: 'Details ▼' },
   'plan.detail.toggleClose': { 'zh-CN': '详情收回 ▲', 'zh-TW': '收回詳細資訊 ▲', en: 'Hide ▲' },
   'plan.detail.title': { 'zh-CN': 'AI 订阅与额度详情', 'zh-TW': 'AI 訂閱與額度詳細資訊', en: 'AI Subscription & Credits' },
@@ -1920,7 +1883,6 @@ const PANEL_I18N = {
   'plan.form.cancel': { 'zh-CN': '取消', 'zh-TW': '取消', en: 'Cancel' },
   'plan.form.save': { 'zh-CN': '保存', 'zh-TW': '儲存', en: 'Save' },
 
-  // API 参考金额与展开详情
   'cost.title': { 'zh-CN': '本期 API 参考金额', 'zh-TW': '本期 API 參考金額', en: 'Period API Reference Cost' },
   'cost.periodTag': { 'zh-CN': '本月自然月', 'zh-TW': '本月自然月', en: 'This Calendar Month' },
   'cost.calendarMonth': { 'zh-CN': '自然月', 'zh-TW': '自然月', en: 'Calendar Month' },
@@ -1947,7 +1909,6 @@ const PANEL_I18N = {
     en: 'Note: Estimates reflect public API retail rates for equivalent usage. Subscriptions/promos differ from pay-as-you-go API billing; differences do not equal cash saved. Cache reads are priced at 10%; storage and grounding fees are excluded. Repeated cache reads do not represent unique text.'
   },
 
-  // Token 统计与热力图控制
   'tokens.titleCost': { 'zh-CN': 'API 价格折算', 'zh-TW': 'API 價格換算', en: 'API Equivalent Cost' },
   'tokens.firstUse': { 'zh-CN': '首次使用：{date}', 'zh-TW': '首次使用：{date}', en: 'First use: {date}' },
   'tokens.heat.presetLabel': { 'zh-CN': '5 档色阶预设：', 'zh-TW': '5 檔色階預設：', en: '5-step presets:' },
@@ -1970,7 +1931,6 @@ const PANEL_I18N = {
   'tokens.heat.accentColors': { 'zh-CN': '累计与强调指标色', 'zh-TW': '累計與強調指標色', en: 'Total & accent colors' },
   'tokens.colors.followTheme': { 'zh-CN': '跟随主题', 'zh-TW': '跟隨佈景主題', en: 'Follow theme' },
 
-  // 动态费用明细与 Token 卡片补齐
   'cost.titleAll': { 'zh-CN': '全量 API 参考金额', 'zh-TW': '全量 API 參考金額', en: 'All-Time API Reference Cost' },
   'cost.allHistory': { 'zh-CN': '全历史累计', 'zh-TW': '全歷史累計', en: 'All history' },
   'cost.approx': { 'zh-CN': '约 ${val}', 'zh-TW': '約 ${val}', en: '~${val}' },
@@ -1999,7 +1959,6 @@ const PANEL_I18N = {
   'tokens.srcAllLabel': { 'zh-CN': '全部来源', 'zh-TW': '全部來源', en: 'All Sources' },
   'tokens.srcDesktopLabel': { 'zh-CN': '桌面端', 'zh-TW': '桌面端', en: 'Desktop' },
 
-  // 模型卡片/解锁/异常状态与动态文案补齐
   'models.status.savedPendingDispatch': { 'zh-CN': '已保存，下一次发送时尝试应用', 'zh-TW': '已儲存，下一次發送時嘗試套用', en: 'Saved; will attempt to apply on next message' },
   'models.status.dispatchedPendingConfirm': { 'zh-CN': '已发送设置，等待确认', 'zh-TW': '已發送設定，等待確認', en: 'Setting dispatched; awaiting confirmation' },
   'models.status.confirmed': { 'zh-CN': '实际预算已确认', 'zh-TW': '實際預算已確認', en: 'Observed budget confirmed' },
@@ -2044,7 +2003,6 @@ const PANEL_I18N = {
   'models.credit.openFallback': { 'zh-CN': '无法直接唤起外部浏览器，原作者帖子链接已复制到剪贴板，可直接在浏览器粘贴访问.', 'zh-TW': '無法直接開啟外部瀏覽器，原作者貼文連結已複製到剪貼簿，可直接在瀏覽器貼上存取.', en: 'Could not launch browser; link copied to clipboard.' },
   'models.credit.copiedLink': { 'zh-CN': '已复制原作者帖子链接', 'zh-TW': '已複製原作者貼文連結', en: 'Author thread link copied' },
 
-  // 异常诊断态
   'diag.ctx.badge': { 'zh-CN': '超限', 'zh-TW': '超限', en: 'Limit' },
   'diag.ctx.amount': { 'zh-CN': '服务端超限', 'zh-TW': '伺服器端超限', en: 'Server Limit' },
   'diag.ctx.keyBadge': { 'zh-CN': '已超限', 'zh-TW': '已超限', en: 'Exceeded' },
@@ -2119,7 +2077,6 @@ const PANEL_I18N = {
   'diag.unknown.status': { 'zh-CN': '最近请求遇到错误，当前无法独立确认具体原因（{diag}）.', 'zh-TW': '最近請求遇到錯誤，目前無法獨立確認具體原因（{diag}）.', en: 'Recent request failed; cannot confirm exact reason ({diag}).' },
   'diag.unknown.takeaway': { 'zh-CN': '✕ 最近请求遇到错误，当前无法独立确认具体原因（{diag}）.', 'zh-TW': '✕ 最近請求遇到錯誤，目前無法獨立確認具體原因（{diag}）.', en: '✕ Recent request failed; cannot confirm exact reason ({diag}).' },
 
-  // Token 统计、热力图与成本细节补齐
   'tokens.badge.today': { 'zh-CN': ' · 今日 {val}', 'zh-TW': ' · 今日 {val}', en: ' · Today {val}' },
   'common.unknown': { 'zh-CN': '未知', 'zh-TW': '未知', en: 'Unknown' },
   'common.notProvided': { 'zh-CN': '未提供', 'zh-TW': '未提供', en: 'Not provided' },
@@ -2153,7 +2110,6 @@ const PANEL_I18N = {
   'cost.covFull': { 'zh-CN': '100% 折算覆盖', 'zh-TW': '100% 換算覆蓋', en: '100% priced' },
   'cost.refApprox': { 'zh-CN': '约 ${val}', 'zh-TW': '約 ${val}', en: '~${val}' },
 
-  // 调色板与下拉选择器
   'colors.resetLevel': { 'zh-CN': '恢复该档预设', 'zh-TW': '還原該檔預設', en: 'Reset step' },
   'colors.followTheme': { 'zh-CN': '跟随主题', 'zh-TW': '跟隨佈景主題', en: 'Follow theme' },
   'colors.lvl0': { 'zh-CN': '色阶第 1 档（少/无用量）', 'zh-TW': '色階第 1 檔（少/無用量）', en: 'Step 1 (None/Min)' },
@@ -2182,7 +2138,6 @@ const PANEL_I18N = {
   'dropdown.perMonth': { 'zh-CN': '/月', 'zh-TW': '/月', en: '/mo' },
   'dropdown.regionUnknownShort': { 'zh-CN': '未知 · 点击选择订阅国家与币种', 'zh-TW': '未知 · 點擊選擇訂閱國家與幣別', en: 'Unknown · select billing country' },
 
-  // 速度图表 Aria 与 设置/更新弹窗
   'speed.barSvg.aria': { 'zh-CN': '各模型与档位速度对比柱状图', 'zh-TW': '各模型與檔位速度對比長條圖', en: 'Model & effort speed comparison bar chart' },
   'speed.lineSvg.aria': { 'zh-CN': '所选模型与档位历史输出速度折线图', 'zh-TW': '所選模型與檔位歷史輸出速度折線圖', en: 'Selected model & effort speed trend line chart' },
   'settings.common.reading': { 'zh-CN': '读取中…', 'zh-TW': '讀取中…', en: 'Loading…' },
@@ -2260,7 +2215,6 @@ const PANEL_I18N = {
   'update.failStatus': { 'zh-CN': '✕ 更新失败: {err}', 'zh-TW': '✕ 更新失敗: {err}', en: '✕ Update failed: {err}' },
   'update.errStatus': { 'zh-CN': '✕ 更新异常: {err}', 'zh-TW': '✕ 更新異常: {err}', en: '✕ Update error: {err}' },
 
-  // 模型查看提示 & 状态扩展 & 重启交互
   'panel.ctx.viewModelHint': { 'zh-CN': '仅查看模型配置；在此切换不会改变发送模型', 'zh-TW': '僅檢視模型設定；在此切換不會改變發送模型', en: 'Inspect model config only; does not change active chat model' },
   'status.badge.partialMatch': { 'zh-CN': '特征未识别（部分匹配）', 'zh-TW': '特徵未識別（部分匹配）', en: 'Signature mismatch (partial)' },
   'client.restart.hostNotSupported': { 'zh-CN': '当前窗口为热注入或预览模式，不支持一键重启客户端，请手动完全退出后重新打开.', 'zh-TW': '目前視窗為熱注入或預覽模式，不支援一鍵重啟用戶端，請手動完全結束後重新開啟.', en: 'Current mode does not support one-click host restart. Fully quit and reopen Antigravity manually.' },
@@ -2274,7 +2228,6 @@ const PANEL_I18N = {
   'models.btn.recheck': { 'zh-CN': '重新检测', 'zh-TW': '重新偵測', en: 'Re-detect' },
   'models.card.partialFailDetail': { 'zh-CN': '未定位到完整的上下文写入点，为保护二进制完整性已中止写入. {reason}', 'zh-TW': '未定位到完整的上下文寫入點，為保護二進位完整性已中止寫入. {reason}', en: 'Could not locate all required binary gates; aborted safely. {reason}' },
 
-  // 推荐配置 / 提示词档位 / 品牌标题 / 增强设置
   'enhance.preset.title': { 'zh-CN': '推荐配置（按需主动应用）', 'zh-TW': '推薦設定（依需求主動套用）', en: 'Recommended Setup (Opt-In)' },
   'enhance.preset.desc': { 'zh-CN': '勾选为开，未勾选为关. 安装默认全部关闭；只有磁盘上已经打开的项才会显示为开. 确认前不会写入.', 'zh-TW': '勾選為開，未勾選為關. 安裝預設全部關閉；只有磁碟上已經開啟的項才會顯示為開. 確認前不會寫入.', en: 'Checked is on, unchecked is off. Install defaults to all off; only items already written on disk show as on. Nothing is written before confirmation.' },
   'enhance.preset.itemPrompt': { 'zh-CN': '精简防幻觉增强提示词 (4档)', 'zh-TW': '精簡防幻覺增強提示詞 (4檔)', en: 'Lean Anti-Hallucination Prompt (Tier 4)' },
@@ -2394,7 +2347,6 @@ const PANEL_I18N = {
   'enhance.result.noBridge': { 'zh-CN': '当前预览模式未连接到语言服务增强桥接，可通过 node cli.js enhance-status 查看或执行.', 'zh-TW': '目前預覽模式未連線到語言服務增強橋接，可透過 node cli.js enhance-status 檢視或執行.', en: 'Enhance bridge unavailable in this mode. Use `node cli.js enhance-status` via CLI.' },
   'enhance.result.fail': { 'zh-CN': '操作失败：{err}', 'zh-TW': '操作失敗：{err}', en: 'Action failed: {err}' },
 
-  // 改善 AGY 有损压缩 (Post-Compact Rehydration Hook)
   'rehydrate.card.title': { 'zh-CN': '改善 AGY 有损压缩', 'zh-TW': '改善 AGY 有損壓縮', en: 'Mitigate AGY Lossy Compaction' },
   'rehydrate.card.plainIntro': { 'zh-CN': 'AGY 自动压缩（或执行 /compact）只保留概括摘要，容易丢失细节. 开启后会在压缩完成时自动从本地完整记录把最初要求、最近几轮原话和刚读写过的文件补回给 AI；未检测到新的压缩检查点时，不注入额外上下文.', 'zh-TW': 'AGY 自動壓縮（或執行 /compact）只保留概括摘要，容易遺失細節. 開啟後會在壓縮完成時自動從本機完整記錄把最初要求、最近幾輪原話與剛讀寫過的檔案補回給 AI；未偵測到新的壓縮檢查點時，不注入額外上下文.', en: 'AGY compaction (/compact) leaves only a lossy summary. When enabled, this automatically restores bounded excerpts of your initial requests, recent verbatim turns, and recently used workspace files after compaction; when no new compaction checkpoint is detected, no extra context is injected.' },
   'rehydrate.stat.hook': { 'zh-CN': '当前状态', 'zh-TW': '目前狀態', en: 'Current Status' },
@@ -2461,7 +2413,6 @@ const PANEL_I18N = {
   'rehydrate.err.missingBackup': { 'zh-CN': '未找到开启前的原始脚本备份文件，为避免覆盖丢失已中止自动还原；如需直接清理可点击“卸载移除”.', 'zh-TW': '未找到開啟前的原始腳本備份檔案，為避免覆蓋遺失已中止自動還原；如需直接清理可點擊「解除安裝」.', en: 'Pre-existing script backup file is missing; automatic restore aborted safely. Click Remove if you want to uninstall directly.' },
   'rehydrate.result.enabledAdopted': { 'zh-CN': '✓ 已开启压缩后恢复，检测到外部旧脚本已自动备份为 .external.bak 并平滑接管.', 'zh-TW': '✓ 已開啟壓縮後恢復，偵測到外部舊腳本已自動備份為 .external.bak 並平滑接管.', en: '✓ Compaction recovery enabled; existing external script backed up to .external.bak and adopted smoothly.' },
 
-  // 防长链静默进度汇报（边干边说 / Anti-Silence Progress Nudge）
   'visualExplain.title': { 'zh-CN': "图文辅助讲解", 'zh-TW': "圖文輔助講解", en: "Visual explanations" },
   'visualExplain.summary': { 'zh-CN': "开启后会将图表讲解规则写入 ~/.gemini/GEMINI.md，可能增加用量。", 'zh-TW': "開啟後會將圖表講解規則寫入 ~/.gemini/GEMINI.md，可能增加用量。", en: "Adds a visual guidance rule to ~/.gemini/GEMINI.md when on. Usage may increase." },
   'visualExplain.desc': { 'zh-CN': "开启后在 ~/.gemini/GEMINI.md 写入受管规则，引导模型按需用图表、流程图或本机 Python 讲解。关闭时只移除此规则。生成图表或调用工具会增加回复 Token 与操作步骤，可能加快 5H / 7D 额度消耗。", 'zh-TW': "開啟後會在 ~/.gemini/GEMINI.md 寫入受管規則，引導模型視需要使用圖表、流程圖或本機 Python 講解。關閉時只移除此規則。產生圖表或呼叫工具會增加回覆 Token 與操作步驟，可能加快 5H / 7D 額度消耗。", en: "Enabling adds a managed rule to ~/.gemini/GEMINI.md that suggests charts, flowcharts or local Python plots when useful. Turning it off removes only this rule. Charts and tools add response tokens and steps and may use your 5H / 7D quota faster." },
@@ -2532,7 +2483,6 @@ const PANEL_I18N = {
   'nudge.err.missingScript': { 'zh-CN': '配置文件已注册 silent-turn-nudge，但缺失脚本文件 silent_turn_nudge.py，请重新开启.', 'zh-TW': '設定檔已註冊 silent-turn-nudge，但缺少腳本檔案 silent_turn_nudge.py，請重新開啟.', en: 'silent-turn-nudge is registered, but silent_turn_nudge.py is missing. Re-enable to restore it.' },
   'nudge.err.missingBundledScript': { 'zh-CN': '未找到随包附带的 silent_turn_nudge.py 脚本资源.', 'zh-TW': '未找到隨包附帶的 silent_turn_nudge.py 腳本資源.', en: 'Bundled silent_turn_nudge.py script resource not found.' },
 
-  // Auto 智能审批护栏 (Win10 可用)
   'autoguard.picker.triggerLabel': { 'zh-CN': 'Auto', 'zh-TW': 'Auto', en: 'Auto' },
   'autoguard.picker.title': { 'zh-CN': 'Auto 智能审批', 'zh-TW': 'Auto 智慧審批', en: 'Auto Smart Guard' },
   'autoguard.picker.desc.smart': { 'zh-CN': '自动放行常规操作，高危命令与跨工作区修改弹窗确认', 'zh-TW': '自動放行常規操作，高危指令與跨工作區修改彈窗確認', en: 'Auto-approve safe actions; ask on risky or out-of-workspace ops' },
@@ -2556,7 +2506,6 @@ const PANEL_I18N = {
   'autoguard.result.removed': { 'zh-CN': '✓ 已卸载移除 Auto 智能审批护栏', 'zh-TW': '✓ 已解除安裝 Auto 智慧審批護欄', en: '✓ Auto Smart Approval Guard removed' },
   'autoguard.result.noBridge': { 'zh-CN': '当前预览模式未连接到本机配置桥接，可通过 node cli.js autoguard-status 或 autoguard:enable 管理.', 'zh-TW': '目前預覽模式未連線到本機設定橋接，可透過 node cli.js autoguard-status 或 autoguard:enable 管理.', en: 'Local config bridge unavailable. Use `node cli.js autoguard:enable`.' },
 
-  // 颜色与拾色器 & 更新弹窗补充
   'colors.swatchTitle': { 'zh-CN': '点击打开调色板', 'zh-TW': '點擊開啟調色盤', en: 'Click to pick color' },
   'colors.lvl0Title': { 'zh-CN': '热力图第1档：少/无用量（点击独立调色）', 'zh-TW': '熱力圖第1檔：少/無用量（點擊獨立調色）', en: 'Heatmap Level 1: None/Low (click to edit)' },
   'colors.lvl1Title': { 'zh-CN': '热力图第2档：低用量（点击独立调色）', 'zh-TW': '熱力圖第2檔：低用量（點擊獨立調色）', en: 'Heatmap Level 2: Light (click to edit)' },
@@ -2574,7 +2523,6 @@ const PANEL_I18N = {
   'cp.copyHsl': { 'zh-CN': '复制 HSL', 'zh-TW': '複製 HSL', en: 'Copy HSL' },
   'update.dialogAria': { 'zh-CN': '软件更新', 'zh-TW': '軟體更新', en: 'Software Update' },
 
-  // 订阅表单、自定义日期选择器与热力图补充
   'plan.country.title': { 'zh-CN': '仅作为本地显示记录 · 不修改实际 Google 账号', 'zh-TW': '僅作為本機顯示記錄 · 不修改實際 Google 帳號', en: 'Local display record only · does not change your Google account' },
   'plan.region.title': { 'zh-CN': '实际购买或支付订阅所在的国家或地区', 'zh-TW': '實際購買或支付訂閱所在的國家或地區', en: 'Country or region where the subscription is billed' },
   'plan.currency.aria': { 'zh-CN': '选择订阅币种', 'zh-TW': '選擇訂閱幣別', en: 'Select subscription currency' },
@@ -2635,7 +2583,6 @@ const PANEL_I18N = {
   'tokens.heat.totalSwatch': { 'zh-CN': '累计 token 用量', 'zh-TW': '累計 Token 用量', en: 'Total Tokens Color' },
   'tokens.heat.accentSwatch': { 'zh-CN': 'Token 強調色', 'zh-TW': 'Token 強調色', en: 'Token Accent Color' },
 
-  // 其余散落文案
   'drawer.shortExpand': { 'zh-CN': '▼ 展开', 'zh-TW': '▼ 展開', en: '▼ Expand' },
   'drawer.shortCollapse': { 'zh-CN': '▲ 收起', 'zh-TW': '▲ 收起', en: '▲ Collapse' },
   'scan.failPrefix': { 'zh-CN': '读取会话失败：{err}', 'zh-TW': '讀取工作階段失敗：{err}', en: 'Failed to read session: {err}' },
@@ -2645,7 +2592,6 @@ const PANEL_I18N = {
   'mod.proxy.connOk': { 'zh-CN': '✓ 本地代理正常，Google 连通 ({ms}ms)', 'zh-TW': '✓ 本機代理正常，Google 連通 ({ms}ms)', en: '✓ Proxy healthy, Google reachable ({ms}ms)' },
   'mod.proxy.connFail': { 'zh-CN': '✕ 连通性测试失败：{detail}', 'zh-TW': '✕ 連通性測試失敗：{detail}', en: '✕ Connectivity test failed: {detail}' },
 
-  // 模型额度看板
   'badge.quota.aria': { 'zh-CN': '模型剩余额度与重置状态', 'zh-TW': '模型剩餘額度與重設狀態', en: 'Model remaining quota and reset status' },
   'overflow.quota': { 'zh-CN': '模型额度', 'zh-TW': '模型額度', en: 'Model Quota' },
   'quota.panel.aria': { 'zh-CN': '模型额度看板', 'zh-TW': '模型額度看板', en: 'Model Quota Board' },
@@ -2714,7 +2660,6 @@ const PANEL_I18N = {
   'quota.est.basisCached': { 'zh-CN': '沿用上周期校准参考，待本周期复核', 'zh-TW': '沿用上週期校準參考，待本週期覆核', en: 'Prior-cycle calibration ref · unverified' },
   'quota.est.basisStaleDivergence': { 'zh-CN': '历史校准不可靠 · 检测到未采集消耗', 'zh-TW': '歷史校準不可靠 · 偵測到未採集消耗', en: 'Stale calibration unreliable · external usage detected' },
 
-  // 多账号、自动切号、配额对照与保活
   'accounts.filterLabel': { 'zh-CN': '账本范围:', 'zh-TW': '帳本範圍:', en: 'Account Scope:' },
   'accounts.filterAria': { 'zh-CN': '按账号筛选统计账本', 'zh-TW': '依帳號篩選統計帳本', en: 'Filter ledger by account' },
   'accounts.filterAll': { 'zh-CN': '全部已记用量含未归属', 'zh-TW': '全部已記用量含未歸屬', en: 'All Recorded incl. Unattributed' },
@@ -3182,7 +3127,6 @@ const PANEL_I18N = {
   'models.cap.diskUnconfirmed': { 'zh-CN': '磁盘为 {disk}（运行态未确认）', 'zh-TW': '磁碟為 {disk}（執行態未確認）', en: 'Disk: {disk} (runtime unconfirmed)' },
   'models.cap.fixedAdvice': { 'zh-CN': '固定单一上限模式 ({val}，建议升级为动态跟随)', 'zh-TW': '固定單一上限模式 ({val}，建議升級為動態跟隨)', en: 'Fixed single limit ({val}, Dynamic mode recommended)' },
 
-  // 同屏多会话视角切换（Split Right / Split Down / Side Chat）
   'scope.bar.aria': { 'zh-CN': '同屏会话视角切换', 'zh-TW': '同畫面對話視角切換', en: 'On-screen session view switcher' },
   'scope.pills.aria': { 'zh-CN': '同屏会话列表', 'zh-TW': '同畫面對話清單', en: 'On-screen sessions' },
   'scope.pane.single': { 'zh-CN': '主对话', 'zh-TW': '主對話', en: 'Main' },
@@ -3210,7 +3154,6 @@ const PANEL_I18N = {
   'scope.pill.titleOther': { 'zh-CN': '{label}（ID: {id}）— 点击仅在面板中查看，不切换客户端对话', 'zh-TW': '{label}（ID: {id}）— 點擊僅於面板檢視，不切換用戶端對話', en: '{label} (ID: {id}) — click to inspect in panel without switching client focus' },
   'scope.pill.titleBlankFallback': { 'zh-CN': '当前聚焦空白新窗格，面板暂展示 {label}', 'zh-TW': '目前聚焦空白新窗格，面板暫時顯示 {label}', en: 'Blank new pane focused; showing {label}' },
 
-  // 4 行 Bento 当前会话工作台与双轨分析面板
   'session.ov.noTitle': { 'zh-CN': '未命名会话', 'zh-TW': '未命名對話', en: 'Untitled Session' },
   'session.ov.turnsSteps': { 'zh-CN': '{turns} 轮 · {steps} 步', 'zh-TW': '{turns} 輪 · {steps} 步', en: '{turns} turns · {steps} steps' },
   'session.ov.turnsOnly': { 'zh-CN': '{turns} 轮', 'zh-TW': '{turns} 輪', en: '{turns} turns' },
@@ -3307,7 +3250,6 @@ const PANEL_I18N = {
   'session.audit.fleetShort': { 'zh-CN': '子 Agent', 'zh-TW': '子 Agent', en: 'Subagents' },
   'session.audit.subUnknownRel': { 'zh-CN': '关系未知 / 待确认', 'zh-TW': '關係未知 / 待確認', en: 'Relation Unknown' },
 
-  // 模块 2 & 模块 3：12 列驾驶舱预设、11 Widget、脉冲趋势、解剖台、执行轨迹、协作中枢、审计与跨会话洞察
   'session.preset.label': { 'zh-CN': '布局预设', 'zh-TW': '佈局預設', en: 'Layout preset' },
   'session.preset.cockpit': { 'zh-CN': '会话总览', 'zh-TW': '會話總覽', en: 'Session overview' },
   'session.preset.minimal': { 'zh-CN': '极简遥测', 'zh-TW': '極簡遙測', en: 'Minimal Telemetry' },
@@ -3753,7 +3695,6 @@ const PANEL_I18N = {
   'ns.hostGuard.legacyPromptKeepOff': { 'zh-CN': '保持关闭', 'zh-TW': '保持關閉', en: 'Keep Off' },
   'quota.unknownModel': { 'zh-CN': '未知模型', 'zh-TW': '未知模型', en: 'Unknown model' },
 
-  // 压缩停用反馈、实时压缩进度、双轨口径、速度口径与可读性偏好（不带括号）
   'ns.autoCompact.title': { 'zh-CN': '达到阈值时自动发送压缩命令', 'zh-TW': '達到閾值時自動發送壓縮命令', en: 'Auto-send compact command at threshold' },
   'ns.autoCompact.desc': { 'zh-CN': '默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关', 'zh-TW': '預設關閉 · 獨立於壓縮後恢復，停用上方恢復卡時會同步關閉此開關', en: 'Off by default · Independent from rehydrate; disabling rehydrate also turns this off' },
   'ns.rehydrate.feedbackEnabling': { 'zh-CN': '正在开启压缩后恢复…', 'zh-TW': '正在開啟壓縮後恢復…', en: 'Enabling post-compact rehydrate…' },
@@ -3861,7 +3802,6 @@ const PANEL_I18N = {
   'settings.dock.auxSessionTagLocked': { 'zh-CN': '已锁定', 'zh-TW': '已鎖定', en: 'Locked' },
   'settings.dock.auxSessionTagFocused': { 'zh-CN': '焦点', 'zh-TW': '焦點', en: 'Focused' },
 
-  // 同级账号与额度页、底栏账号胶囊、全客户端主题同步、自定义安装路径与开关派生说明（不带括号）
   'ns.shortcuts.title': { 'zh-CN': '账号与数据面板直达', 'zh-TW': '帳號與資料面板直達', en: 'Accounts and Data Shortcuts' },
   'ns.shortcuts.desc': { 'zh-CN': '账号与规则位于左侧同级账号与额度页，模型额度看板与历史用量可由此快速打开', 'zh-TW': '帳號與規則位於左側同級帳號與額度頁，模型額度看板與歷史用量可由此快速開啟', en: 'Accounts live in the sidebar page; open quota board or usage history here' },
   'ns.radialTopbar.disabledHint': { 'zh-CN': '顶栏入口已隐藏', 'zh-TW': '頂欄入口已隱藏', en: 'Topbar entry hidden' },
@@ -3931,7 +3871,6 @@ const PANEL_I18N = {
   'accountsPage.poolCarbonWeekly': { 'zh-CN': 'Gemini 4 Carbon 7D', 'zh-TW': 'Gemini 4 Carbon 7D', en: 'Gemini 4 Carbon 7D' },
   'accountsPage.quotaIncompleteLabel': { 'zh-CN': '额度（来源不完整）', 'zh-TW': '額度（來源不完整）', en: 'Quota (incomplete source)' },
 
-  // 输入框流光独立设置页三语可见文案，不含任何中英文括号
   'composerGlow.navLabel': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
   'composerGlow.heading': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
   'composerGlow.subtitle': { 'zh-CN': '在聊天输入框边缘渲染四色环绕流光与发送加速收束效果', 'zh-TW': '在聊天輸入框邊緣渲染四色環繞流光與傳送加速收束效果', en: 'Render a four-color ambient border glow and send burst around the chat composer' },
@@ -4127,7 +4066,6 @@ const PANEL_I18N = {
   'sidebarQuickPin.pin': { 'zh-CN': '置顶会话', 'zh-TW': '置頂會話', en: 'Pin conversation' },
   'sidebarQuickPin.unpin': { 'zh-CN': '取消置顶', 'zh-TW': '取消置頂', en: 'Unpin conversation' },
 
-  // 打字预测光效三语可见文案，不含任何中英文括号
   'typingPredictionFx.group.title': { 'zh-CN': '打字预测光效', 'zh-TW': '打字預測光效', en: 'Typing Prediction Glow' },
   'typingPredictionFx.enabled.title': { 'zh-CN': '启用打字预测光效', 'zh-TW': '啟用打字預測光效', en: 'Enable typing prediction glow' },
   'typingPredictionFx.enabled.desc': { 'zh-CN': '在聊天输入框光标处渲染体积探照光束、漂浮星尘与预测字渐隐增强，关闭后立即停帧并保留当前参数', 'zh-TW': '在聊天輸入框游標處渲染體積探照光束、漂浮星塵與預測字漸隱增強，關閉後立即停幀並保留目前參數', en: 'Render volumetric searchlight cursor, stardust and inline prediction glow inside the composer; turning off pauses frames while keeping parameters' },
@@ -6641,7 +6579,6 @@ const PANEL_I18N = {
   "c11.fallback.receipt": { 'zh-CN': "已完成 {reqs} 次请求 · 累计 {tok} Token · {tools} 次工具调用", 'zh-TW': "已完成 {reqs} 次請求 · 累計 {tok} Token · {tools} 次工具呼叫", en: "Completed {reqs} reqs · {tok} tokens · {tools} tool calls" },
   "c11.fallback.waitBubble": { 'zh-CN': "等待首轮模型请求...", 'zh-TW': "等待首輪模型請求...", en: "Waiting for first request..." },
   // === END FSP_PROTO_I18N ===
-  // === BEGIN COMMUNITY_LOUNGE_I18N ===
   "communityLounge.navLabel": { 'zh-CN': "社区讨论", 'zh-TW': "社群討論", en: "Community" },
   "communityLounge.pageTitle": { 'zh-CN': "社区讨论", 'zh-TW': "社群討論", en: "Community Lounge" },
   "communityLounge.verifiedBadge": { 'zh-CN': "100% Antigravity 装机实测玩家", 'zh-TW': "100% Antigravity 裝機實測玩家", en: "100% Verified Antigravity Users" },
@@ -6753,8 +6690,7 @@ const PANEL_I18N = {
   "communityLounge.collapseTopicList": { 'zh-CN': "收起话题列表", 'zh-TW': "收起話題列表", en: "Collapse topic list" },
   "communityLounge.expandTopicList": { 'zh-CN': "展开话题列表", 'zh-TW': "展開話題列表", en: "Expand topic list" },
   "communityLounge.topicsShort": { 'zh-CN': "话题广场", 'zh-TW': "話題廣場", en: "Topics" },
-  // === END COMMUNITY_LOUNGE_I18N ===
-  // === BEGIN CONFIG_BACKUP_SYNC_AND_REMOTE_MCP_I18N ===
+
   "cfgSync.secTitle": { 'zh-CN': "配置备份与跨设备同步", 'zh-TW': "設定備份與跨裝置同步", en: "Config Backup & Cross-Device Sync" },
   "cfgSync.secDesc": { 'zh-CN': "一键导出或恢复插件设置、自定义模型与主题配置，并支持通过云盘目录、GitHub 私有 Gist 或 WebDAV 在多台设备间同步", 'zh-TW': "一鍵匯出或還原外掛設定、自訂模型與主題配置，並支援透過雲端硬碟目錄、GitHub 私人 Gist 或 WebDAV 在多台裝置間同步", en: "Export or restore plugin settings, custom models, and themes, and sync across devices via cloud folders, private GitHub Gist, or WebDAV" },
   "cfgSync.blockBackupTitle": { 'zh-CN': "一键备份导出与导入", 'zh-TW': "一鍵備份匯出與匯入", en: "One-Click Backup Export & Import" },
@@ -6854,7 +6790,6 @@ const PANEL_I18N = {
   "remoteMcp.switchToggleDesc": { 'zh-CN': "需手机端明确二次确认后才执行本机切号、拉起备用账号 Remote Control 并推送 Webhook 通知", 'zh-TW': "需手機端明確二次確認後才執行本機切號、啟動備用帳號 Remote Control 並推送 Webhook 通知", en: "Executes local switching, launches standby Remote Control, and pushes Webhook alerts only after explicit mobile confirmation" },
   "remoteMcp.saveOk": { 'zh-CN': "手机端 Remote Control 联动权限已保存", 'zh-TW': "手機端 Remote Control 連動權限已儲存", en: "Mobile Remote Control MCP permissions saved" },
   "remoteMcp.saveErr": { 'zh-CN': "权限保存失败: {reason}", 'zh-TW': "權限儲存失敗: {reason}", en: "Failed to save permissions: {reason}" },
-  // === END CONFIG_BACKUP_SYNC_AND_REMOTE_MCP_I18N ===
 };
 
 function tForLang(lang, key, vars = null) {
@@ -7237,7 +7172,6 @@ function localizeBackendMessage(text) {
     }
   }
 
-  // 模式化翻译：思考 token 摘要与未知模型标识、额度重置倒计时
   if (trimmed === '未知模型') return t('quota.unknownModel');
   if (trimmed === '无外显思考') return t('reqTable.thinking') + ': 0';
   const thinkTokMatch = trimmed.match(/^思考\s+(\d+)\s+tok$/);
@@ -7253,7 +7187,6 @@ function localizeBackendMessage(text) {
     return t('duration.hrMin', { h: hrMinMatch[1], m: hrMinMatch[2] });
   }
 
-  // 模式化翻译：客户端固定限制说明
   const fixedLimitMatch = trimmed.match(/^当前客户端运行于固定限制\s+([0-9,]+)\s+tokens$/);
   if (fixedLimitMatch) {
     if (currentPanelLanguage === 'zh-TW') {
@@ -7262,7 +7195,6 @@ function localizeBackendMessage(text) {
     return `Client is running with a fixed limit of ${fixedLimitMatch[1]} tokens`;
   }
 
-  // 模式化翻译：ASAR 未注入模块提示（兼容任意模块名称）
   const asarMissingMatch = trimmed.match(/^当前客户端磁盘\s*ASAR\s*未注入(.+?)组件（或组件不完整）。/);
   if (asarMissingMatch) {
     const modRaw = asarMissingMatch[1].trim();
@@ -7276,13 +7208,11 @@ function localizeBackendMessage(text) {
     return `${modEn} module is missing or incomplete in Antigravity app.asar. Because the running client locks its files, completely quit Antigravity and run install.bat from the package directory.`;
   }
 
-  // 模式化翻译：本地代理端口无法连接（兜底旧版无状态码文本）
   const proxyUnreachMatch = trimmed.match(/^本地代理端口\s*\((.+?)\)\s*无法连接/);
   if (proxyUnreachMatch) {
     return t('proxy.code.portUnreachable', { endpoint: proxyUnreachMatch[1] });
   }
 
-  // 模式化翻译：文件被运行中后台服务锁定
   const fileLockSwapMatch = trimmed.match(/^文件正被运行中的后台服务锁定且重命名替换失败（可点击「重启客户端」或退出后重试）[:：]\s*(.+)$/);
   if (fileLockSwapMatch) {
     return currentPanelLanguage === 'zh-TW'
@@ -7290,7 +7220,6 @@ function localizeBackendMessage(text) {
       : `Target binary is locked by a running background service and atomic swap failed (click Restart Antigravity or quit and retry): ${translateBackendText(fileLockSwapMatch[1])}`;
   }
 
-  // 模式化翻译：更新安装异常 / 热安装失败 / 子进程超时（兼容 180000ms 及 AG_UPDATE_INSTALL_TIMEOUT_MS 自定义毫秒值）
   if (trimmed === '更新任务正在执行中，请勿重复操作') {
     return currentPanelLanguage === 'zh-TW'
       ? '更新任務正在執行中，請勿重複操作'
@@ -7318,7 +7247,6 @@ function localizeBackendMessage(text) {
       : `Update installer subprocess timed out (${msVal}ms)`;
   }
 
-  // 模式化翻译：上下文长度超限
   const ctxRangeMatch = trimmed.match(/^上下文长度超出工程可写范围\s*\((.+?)\)$/);
   if (ctxRangeMatch) {
     return currentPanelLanguage === 'zh-TW'
@@ -7326,7 +7254,6 @@ function localizeBackendMessage(text) {
       : `Context limit out of supported range (${ctxRangeMatch[1]})`;
   }
 
-  // 模式化翻译：文件名/目标被占用或锁定
   const inUseMatch = trimmed.match(/^(.+?)\s*被占用$/);
   if (inUseMatch) {
     return currentPanelLanguage === 'zh-TW' ? `${inUseMatch[1]} 正被佔用` : `${inUseMatch[1]} is in use`;
@@ -7351,7 +7278,6 @@ function localizeBackendMessage(text) {
       }
     }
   }
-  // 模式化翻译：账号切换成功、验证未生效/回滚、刷新额度与客户端限制明细
   const switchOkMatch = trimmed.match(/^已切换至\s+(\S+?)，语言服务已重启并通过 GetUserStatus 核验生效。$/);
   if (switchOkMatch) {
     return currentPanelLanguage === 'zh-TW'
@@ -7408,7 +7334,6 @@ function localizeBackendMessage(text) {
     || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
   if (refreshTokenMatch) {
     const status = refreshTokenMatch[1];
-    // 仅认证类失败（400/401/403）才提示重新授权；限流/服务故障等可重试失败保留原始原因，不指令用户点不存在的重新授权按钮
     const isAuthStatus = status === '400' || status === '401' || status === '403';
     if (isAuthStatus) {
       if (currentPanelLanguage === 'zh-TW') {
@@ -7441,7 +7366,6 @@ function localizeBackendMessage(text) {
     const btnLabel = t('accounts.reauthOAuthBtn') || 'Re-authorize with Google';
     return `Sign-in for ${acct} has expired. Click "${btnLabel}" before switching.`;
   }
-  // 防止非中文模式下未知中文后端文本泄漏造成中英混杂拼接
   if (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW' && /[\u4e00-\u9fa5]/.test(trimmed)) {
     return 'Backend operation failed (see desktop log for details)';
   }
@@ -7475,9 +7399,6 @@ function formatVendorLabel(vendor) {
   return vendor;
 }
 
-// =========================================================================
-// 全局货币换算与三语差异化格式化中心 + 预设地区本地化映射
-// =========================================================================
 const FALLBACK_RATES_TO_CNY = {
   CNY: 1.0,
   USD: 6.72,
@@ -7539,12 +7460,6 @@ function formatCompactRefNum(val, cur) {
   return String(Math.round(num));
 }
 
-/**
- * 统一格式化 USD API 估算费用（三语差异化规则）：
- * - en: 纯 USD（不含任何 ¥ / CNY）
- * - zh-CN: USD + CNY（≈ $618.53 (¥4156.54)）
- * - zh-TW: 紧凑单行模式 USD + HKD/TWD（≈ $618.53 (HK$4850 / NT$19793)）；detail=true 完整四币种 USD+HKD+TWD+CNY
- */
 function formatUsdMetricDisplay(usdAmount, options = {}) {
   const num = Number(usdAmount || 0);
   const safeUsd = Number.isFinite(num) ? num : 0;
@@ -7628,7 +7543,6 @@ function formatSubscriptionSecondaryConversion(amount, currency, regionQuery = n
     return options.short ? `≈ ${joined}${suffixMo}` : `約合 ≈ ${joined}${suffixMo}`;
   }
 
-  // zh-CN: USD + CNY 双币参考
   if (cur === 'CNY') return '';
   const cny = convertCurrencyUi(amount, cur, 'CNY', regionQuery);
   if (cny === null) return '';
@@ -7680,10 +7594,6 @@ function getLocalizedPresetName(presetOrCode, lang = currentPanelLanguage) {
   return getIntlRegionName(presetOrCode.id, normLang) || presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
 }
 
-/**
- * 将任意已存储或输入框中的常见预设地区名称（含 "美国 (US)" / "美国 (USD)" / "澳大利亚" 等）
- * 映射转换为当前面板语言对应的本地化地区文本；无法识别的纯自定义输入保持原样。
- */
 function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
   if (!raw || typeof raw !== 'string') return '';
   const trimmed = raw.trim();
@@ -7697,7 +7607,6 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
   const baseText = parenMatch ? parenMatch[1].trim() : (leadCodeMatch ? leadCodeMatch[2].trim() : trimmed);
   const baseLower = baseText.toLowerCase();
 
-  // 1. 优先查特例（含 英国 UK / 德国 DE / 埃及 EG / 中国大陆 CN / 欧洲 EU / 澳大利亚 AU）
   for (const [id, loc] of Object.entries(EXTRA_COUNTRY_LOCALES)) {
     const names = [loc.name.toLowerCase(), loc.nameTw.toLowerCase(), loc.nameEn.toLowerCase()];
     if (names.includes(baseLower) || id === suffixCode || (!parenMatch && !leadCodeMatch && id === trimmed.toUpperCase())) {
@@ -7709,7 +7618,6 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
     }
   }
 
-  // 2. 查询 SUBSCRIPTION_REGIONS_PRESET
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const presets = core?.SUBSCRIPTION_REGIONS_PRESET || [];
   let matched = presets.find(p => {
@@ -7830,9 +7738,6 @@ const PROXY_STATUS_CODE_KEY_MAP = {
   proxy_disabled_launcher_restore_failed: 'proxy.code.disabledLauncherRestoreFailed'
 };
 
-/**
- * 按后端返回的稳定代理状态码与参数生成 20 语言本地化提示（不再依赖中文正则匹配）
- */
 function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanelLanguage) {
   const tr = (key, vars) => tForLang(lang, key, vars);
   if (payload && typeof payload === 'object') {

@@ -151,22 +151,17 @@ test('Integration Wiring: all 11 newly inlined modules have real non-comment run
   const collectorJs = stripComments(readUtf8('meter-collector.js'));
   const bundleJs = readUtf8('meter-renderer.js');
 
-  // 1. AGAuxQuickSwitch (real contract: onApplyAuxViewTab + onSwapPaneOrder)
   assert.match(mainJs, /AGAuxQuickSwitch[\s\S]{0,160}createAuxQuickSwitchController/);
   assert.match(mainJs, /onApplyAuxViewTab:/);
   assert.match(mainJs, /onSwapPaneOrder:/);
-  // 2. AGHostSettingsNavAlign
   assert.match(hostSettingsJs, /AGHostSettingsNavAlign\??\.buildAlignedHostSettingsNavCss/);
   assert.match(hostSettingsJs, /window\.AGHostSettingsNavAlign/);
-  // 3. AGReqSortDropdown
   assert.match(mainJs, /AGReqSortDropdown[\s\S]{0,180}createReqSortDropdownController/);
   assert.match(mainJs, /AGReqSortDropdown[\s\S]{0,180}sortRequestRecords/);
-  // 4. AGPresetBoardUpgrades
   assert.match(dashboardGridJs, /AGPresetBoardUpgrades[\s\S]{0,180}normalizePresetCatalog/);
   assert.match(dashboardGridJs, /AGPresetBoardUpgrades[\s\S]{0,180}deletePresetFromCatalog/);
   assert.match(dashboardGridJs, /AGPresetBoardUpgrades[\s\S]{0,240}syncPresetActionPillsDom/);
   assert.match(dashboardGridJs, /AGPresetBoardUpgrades[\s\S]{0,180}resolveFreeResizeGeometry/);
-  // 5. AGMorphIndicatorToolbar (v3 contract: main-window 5-slot capsule + retracted/showRetractHandle + quota5h/quota7d + taskQuotaObservation)
   assert.match(mainJs, /AGMorphIndicatorToolbar[\s\S]{0,180}createMorphIndicatorToolbarController/);
   assert.match(mainJs, /retracted,\s*\r?\n\s*showRetractHandle\b/);
   assert.match(mainJs, /quota5h:\s*b5/);
@@ -180,29 +175,23 @@ test('Integration Wiring: all 11 newly inlined modules have real non-comment run
     readUtf8('src/renderer/host-settings.js'),
     /if\s*\(typeof opts\.onResolved === 'function'\)\s*\{\s*const mySeq = \+\+pendingOpenSeq/
   );
-  // 6. AGQuickModelEffortPicker removed (Regression #2: native model selector 100% untouched)
   assert.equal(fs.existsSync(path.join(ROOT, 'src/renderer/quick-model-effort-picker.js')), false, 'quick-model-effort-picker.js must be deleted');
   assert.doesNotMatch(mainJs, /AGQuickModelEffortPicker|syncQuickModelEffortPicker/);
   assert.doesNotMatch(readUtf8('scripts/build-renderer.js'), /quick-model-effort-picker|INSERT_QUICK_MODEL_EFFORT_PICKER_MODULE/);
   assert.equal(bundleJs.includes('AGQuickModelEffortPicker'), false, 'meter-renderer.js must not include AGQuickModelEffortPicker');
   assert.equal(bundleJs.includes('syncQuickModelEffortPicker'), false, 'meter-renderer.js must not include syncQuickModelEffortPicker');
-  // 7. AGNextPromptAlignment (real contract: setColor, NOT selectColor)
   assert.match(nextPromptJs, /AGNextPromptAlignment[\s\S]{0,160}ALIGNED_GHOST_CSS/);
   assert.match(nextPromptJs, /AGNextPromptAlignment[\s\S]{0,160}syncAlignedInlineGhostGeometry/);
   assert.match(nextPromptJs, /dbgCtrl(?:\?\.)?setColor(?:\?\.)?\(/);
   assert.doesNotMatch(nextPromptJs, /selectColor/);
-  // 8. AGOrbPositioning
   assert.match(mainJs, /AGOrbPositioning[\s\S]{0,160}detectBlockingHostModal/);
   assert.match(mainJs, /AGOrbPositioning\??\.clampOrbCoord/);
-  // 9. AGInsightsAndViews (v3 contract: createSidebarInsightsHostController/syncMount, syncSessionFourViewsHost under conversation header, flattened render)
   assert.match(mainJs, /AGInsightsAndViews[\s\S]{0,400}createSidebarInsightsHostController/);
   assert.match(mainJs, /insightsHostCtrl\.syncMount\(/);
   assert.match(mainJs, /syncSessionFourViewsHost\(/);
   assert.match(mainJs, /mapOrchestratorTelemetryToVisualState\(/);
   assert.doesNotMatch(mainJs, /mountSidebarEntry|insightsPageCtrl\.syncData|sessionFourViewsCtrl\.mount\(/);
-  // 10. __AGQuotaScrollGuard
   assert.match(mainJs, /__AGQuotaScrollGuard\??\.createQuotaScrollGuard/);
-  // 11. __AGTaskQuota / meter-task-quota.js (real contract: recordSnapshot / beginTask / finishTask / getTaskObservation)
   assert.match(mainJs, /__AGTaskQuota\??\.createTaskQuotaTracker/);
   assert.match(mainJs, /tracker\.recordSnapshot\(/);
   assert.match(mainJs, /tracker\.beginTask\(/);
@@ -239,7 +228,6 @@ test('Behavioral Wiring: meter-task-quota, AGMorphIndicatorToolbar, AGInsightsAn
   const npAlign = require('../src/renderer/next-prompt-alignment.js');
   const core = require('../lib/meter-core.js');
 
-  // 1. meter-task-quota end-to-end: recordSnapshot -> beginTask -> finishTask -> recordSnapshot -> attachTaskQuotaToReplies -> formatTurnFooterCompactLine
   const tracker = tq.createTaskQuotaTracker();
   const baseMs = 1795800000000;
   const makeHostSnap = (f5h, f7d, ts) => ({
@@ -276,7 +264,6 @@ test('Behavioral Wiring: meter-task-quota, AGMorphIndicatorToolbar, AGInsightsAn
   assert.match(footerLine, /5H −5% 观测/);
   assert.match(footerLine, /7D −1% 观测/);
 
-  // 2. AGMorphIndicatorToolbar: auxViewerVisible hides on browser-only, quota5h/quota7d renders real percentage
   const doc = createMiniDom();
   const mtbHost = doc.createElement('div');
   doc.body.appendChild(mtbHost);
@@ -302,7 +289,6 @@ test('Behavioral Wiring: meter-task-quota, AGMorphIndicatorToolbar, AGInsightsAn
   assert.equal(mtbRoot.hidden, true);
   mtbCtrl.destroy();
 
-  // 3. AGInsightsAndViews: sidebar anchor + openPage/closePage + mountSwitcher + Orchestrator flattened render
   const sidebar = doc.createElement('nav');
   const custBtn = doc.createElement('button');
   custBtn.textContent = 'Customizations';
@@ -360,7 +346,6 @@ test('Behavioral Wiring: meter-task-quota, AGMorphIndicatorToolbar, AGInsightsAn
   assert.equal(norm.actionText, '执行测试脚本');
   orchCtrl.destroy();
 
-  // 4. AGNextPromptAlignment: setColor applies CSS custom property and attribute on ghost element
   const ghost = doc.createElement('div');
   const dbg = npAlign.createNextPromptColorDebugController({ initialColor: '#9A9A9A', ghostEl: ghost });
   const colorRes = dbg.setColor('#7E7E7E');
@@ -473,11 +458,9 @@ test('P2(1) native_guide overlay re-verify callback reuses runVerifyActiveAccoun
   assert.ok(matches.length >= 2, 'Both initial and retry native_guide overlays must bind onVerify: runVerifyActiveAccount');
 });
 
-// #153 的 flex 布局方案（PR #157 hunk）尚未合入：当前零位移覆盖层需先在 D 盘客户端实测，再决定是否采用，因此标 todo。
 test('Issue #153（PR #157）四视角横条采用零位移覆盖层：不改宿主会话区 flex 结构，输入框与原生概览菜单不被挤压或遮挡', () => {
   const mainJs = readUtf8('src/renderer/main.js');
-  // 本地实现：横条挂在独立的固定覆盖根上（不插入会话区文档流），因此不需要 PR #157 的 flex 宿主改写；
-  // 实机核对（宿主 2.36.0）：输入框底边 1062 ≤ 会话区底边 1102、原生概览菜单顶边在横条底边之下、关闭后还原（issue153.json）
+
   assert.ok(mainJs.includes("root.setAttribute('data-om-session-views-root', 'true');"));
   assert.ok(mainJs.includes('[data-om-session-views-root="true"]'));
   assert.ok(!mainJs.includes("anchor.parent.setAttribute?.('data-om-session-views-host', 'true')"), '不再把宿主会话容器改成 flex 宿主');
@@ -487,7 +470,6 @@ test('Issues #151/#152 regression wiring in renderer, collector, and i18n', () =
   const collectorJs = readUtf8('meter-collector.js');
   const i18nJs = readUtf8('src/renderer/i18n.js');
 
-  // Issue #151: collector keys task by user turn anchor, passes poolKey & records rotating calls; renderer restricts fallback to latest turn
   assert.match(collectorJs, /getSharedQuotaGroupKey/);
   assert.match(collectorJs, /sharedTaskQuotaTracker\.recordModelCall\(/);
   assert.match(collectorJs, /turnAnchor\s*=\s*lastUserStepIdx\s*>=\s*0/);
@@ -502,7 +484,6 @@ test('Issues #151/#152 regression wiring in renderer, collector, and i18n', () =
   assert.match(mainJs, /scheduleQuotaPostTurnRefresh\(finishNowMs\)/);
   assert.match(mainJs, /renderTurnFooterStats\(\)/);
 
-  // Issue #152: native settings badge reflects clientUpdatedSinceSave & disk mismatch and switchFeedback populates enhanceChineseTitle
   assert.match(mainJs, /enhSyncState === 'client_updated_mismatch'\s*\|\|\s*enhSummary\?\.clientUpdatedSinceSave/);
   assert.match(mainJs, /enhanceChineseTitle:\s*enhTitleSwitchFb/);
   for (const key of [
@@ -525,18 +506,14 @@ test('双轨手动刷新动画接线：退零 180ms / 空槽 60ms / 回长 420ms
     assert.ok(mainJs.includes("setTrackPhase('" + phase + "')"), `主轨相位 ${phase} 必须被驱动`);
     assert.match(css, new RegExp(`data-track-phase="${phase}"`), `样式必须覆盖相位 ${phase}`);
   }
-  // 单飞：已有请求在途时直接返回；换路由/卸载取消动画
   assert.match(mainJs, /if \(refreshFeedbackInFlight\) return false;/);
   assert.match(mainJs, /cancelTrackRefreshAnimation\(\);\s*applyRefreshFeedbackState\('idle'\);/);
-  // 减少动态效果：JS 不启动动画，CSS 兜底关闭
   assert.match(mainJs, /const animateTrack = Boolean\(el\('ctx-main-track'\)\) && !isReducedMotionPreferred\(\);/);
   assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*\.ctx-main-track\[data-track-phase\]/);
-  // 只改 transform，不改宽度
   const trackAnimStart = css.indexOf('.ctx-main-track[data-track-phase] > .key-bar-fill,');
   const trackAnimEnd = css.indexOf('@keyframes agRefreshSpin', trackAnimStart);
   assert.ok(trackAnimStart > 0 && trackAnimEnd > trackAnimStart);
   assert.doesNotMatch(css.slice(trackAnimStart, trackAnimEnd), /\bwidth\s*:/);
-  // 成功路径不再触发扫光
   assert.doesNotMatch(mainJs, /scheduleRefreshTerminal\('done'\);\s*triggerOverviewTrackShimmer\(\);/);
 });
 
@@ -592,22 +569,17 @@ test('四视角层级：横条独立根恒在上方；舞台只在「非对话�
   const syncAt = src.indexOf('function syncSessionViewsOverlayStacking(hostElevated)');
   assert.ok(syncAt > 0);
   const syncBody = src.slice(syncAt, syncAt + 1400);
-  // 舞台根：仅在非对话视角且宿主抬升时降到抬升层级之下
   assert.match(syncBody, /const lower = sessionViewsHostElevated && activeSessionViewTab !== 'chat';/);
   assert.match(syncBody, /root\.style\.zIndex = String\(lower \? CONTEXT_PANEL_STACK_LEVEL - 1 : CONTEXT_PANEL_STACK_LEVEL \+ 1\);/);
   assert.match(syncBody, /setSessionStageBackgroundYield\(lower && /);
-  // 横条根：始终保持在上方
   assert.match(syncBody, /tabsRoot\.style\.zIndex = String\(CONTEXT_PANEL_STACK_LEVEL \+ 1\);/);
   assert.match(src, /root\.setAttribute\('data-om-session-tabs-root', 'true'\);/);
   assert.match(src, /tabsRoot\.appendChild\(bar\);/);
-  // 宿主抬升/还原、切换视角时都会重新判定
   const elevAt = src.indexOf('function syncHostStackingElevation(elevate)');
   assert.match(src.slice(elevAt, elevAt + 700), /syncSessionViewsOverlayStacking\(Boolean\(elevate\)\);/);
   const switchAt = src.indexOf('function switchSessionViewTab(nextTabRaw');
   assert.match(src.slice(switchAt, src.indexOf('return getSessionFourViewsState();\n  }',switchAt)), /activeSessionViewTab = nextTab;\s*syncSessionTabsUiSelection\(\);\s*syncSessionViewsOverlayStacking\(\);/);
-  // 让位结束后原样恢复被临时透明的原生底色
   assert.match(src, /stageYieldBgNodes\.clear\(\);/);
-  // 浮层默认紧贴顶栏底边展开；仅当实际四视图胶囊本体 (.om-st-tablist) 横向重叠时避让，额度圆环悬停汇总菜单紧贴圆环展开
   assert.match(src, /if \(pillRect && pillRect\.width > 0 && pillRect\.height > 0 && !\(isPickerMenu && openAbove\) && !ringHoverMenu\) \{[\s\S]{0,260}if \(overlapsHorizontally && top < pillRect\.bottom \+ 4\) \{/);
   assert.match(src, /const composerRect = resolveCsbComposerRect\(anchor\);/);
   assert.match(src, /const bottomY = Math\.max\(8, screenH - avoidTop \+ 8\);/);
@@ -639,20 +611,15 @@ test('逐轮「打开上下文侧栏」：统计之后、原生复制之前；�
   const tpl = readUtf8('src/renderer/template.html');
   assert.doesNotMatch(tpl, /id="btn-open-context-details"/);
   assert.doesNotMatch(src, /el\('btn-open-context-details'\)/);
-  // 位置：紧跟统计徽标
   assert.match(src, /if \(badge\.nextElementSibling !== btn\) badge\.after \? badge\.after\(btn\) : row\.insertBefore\(btn, badge\.nextSibling\);/);
-  // 外观复用原生图标按钮（中英文界面的复制按钮 aria-label 不同）
   assert.match(src, /row\.querySelector\?\.\('button\.agy-button-icon:not\(\[data-ag-turn-ctx-btn\]\)'\)/);
-  // 委托点击，随实例销毁移除
   assert.match(src, /const btn = ev\.target\?\.closest\?\.\('\[data-ag-turn-ctx-btn\]'\);/);
-  // 真开关：已显示本会话时再点收起，否则打开并切到该会话；tooltip 与 aria-pressed 随状态更新
   assert.match(src, /toggleContextSidebarForTurn\(btn\.getAttribute\('data-ag-pane-session-id'\) \|\| ''\)/);
   assert.match(src, /if \(isContextSidebarShowingSession\(sessionId\)\) return closeContextSidebarFromTurn\(\);/);
   assert.match(src, /return Boolean\(state\.route && sameRouteId\(state\.route, sessionId\)\);/);
   assert.match(src, /const toggleBtn = findHostSidePanelToggleButton\(null, \{ wantOpen: false \}\);/);
   assert.match(src, /const label = isOn \? t\('turnFooter\.closeSidebar'\) : t\('turnFooter\.openSidebar'\);/);
   assert.match(src, /activeDisposers\.add\(\(\) => document\.removeEventListener\?\.\('click', onClick, true\)\);/);
-  // 打开：委托模式感知入口 → 绑定窗格会话 → 展开辅助栏 → 停靠 → 当前会话页 → 聚焦面板
   const atTurn = src.indexOf('async function openContextSidebarForTurn(sessionId)');
   assert.ok(atTurn > 0);
   assert.match(src.slice(atTurn, atTurn + 220), /return openModeAwareContextInRightPane\(sessionId\);/);
@@ -664,7 +631,6 @@ test('逐轮「打开上下文侧栏」：统计之后、原生复制之前；�
   assert.match(body, /switchContextTab\('session'\)/);
   assert.match(body, /showPanel\('context'(?:,\s*\{[^}]*\})?\)/);
   assert.match(body, /panel\.focus\?\.\(\{ preventScroll: true \}\)/);
-  // 统计关闭或徽标移除时按钮一并移除
   assert.match(src, /document\.querySelectorAll\('\[data-ag-turn-ctx-btn\]'\)\.forEach\(n => n\.remove\?\.\(\)\);/);
 });
 
@@ -674,7 +640,6 @@ test('缓存副轨只有一个写入者：底栏不再写 key-seg-*，面板以�
   assert.match(src, /applySegmentBar\(el\('tfl-seg-fresh'\), el\('tfl-seg-write'\), el\('tfl-seg-read'\), el\('tfl-seg-bar'\), el\('tfl-seg-legend'\)\);/);
   assert.match(src, /keySegTrack\.setAttribute\('data-seg-writer', 'session-bento'\);/);
   assert.match(src, /sp\.textContent = t\('session\.dual\.cacheUnknown'\);/);
-  // 只有面板这一处给 key-seg 段设宽度
   const widthWrites = src.match(/el\('key-seg-(fresh|cache-write|cache-read)'\)\.style\.width = `\$\{struct\./g) || [];
   assert.equal(widthWrites.length, 3);
 });
@@ -688,9 +653,7 @@ test('个人用量页「缓存记录」子页：使用独立 createRequestsTable
   assert.equal(/function mountRequestsLiveMirror/.test(src), false, '不得保留旧版 cloneNode DOM 镜像函数');
   assert.match(src, /mod\.createRequestsTable\(containerEl,/);
   assert.match(src, /mountCacheRecords: \(containerEl, opts = \{\}\) => mountProfileRequestsTable\(containerEl,/);
-  // 原面板数据刷新时通知已挂载独立实例增量更新
   assert.match(src, /for \(const holder of reqTableInstances\) \{\s*try \{ holder\.update\(\{ force: false \}\); \} catch \{ \}/);
-  // 个人页：子页签（含「套餐设置」与动态「使用情况和计费」）、顶栏 section=cache 直达、缓存页原地刷新不销毁表格、切走/关闭时卸载
   assert.match(views, /(?:for \(const sk of \['tokens', 'models', 'cost', 'requests', 'cache', 'plan'(?:,\s*\.\.\.\(billingCenter \? \['usage-billing'\] : \[\]\))?\]\)|const subtabOrder = \['tokens', 'models', 'cost', 'requests', 'cache', 'plan',\s*\.\.\.\(hasBillingTab \? \['usage-billing'\] : \[\]\)\];[\s\S]{0,160}for \(const sk of subtabOrder\))/);
   assert.match(views, /if \(section === 'cache'\) profileSubtab = 'cache';/);
   assert.match(views, /profileCacheRecordsCtrl = typeof deps\.mountCacheRecords === 'function'\s*\? deps\.mountCacheRecords\(mountEl,/);
@@ -710,20 +673,17 @@ test('菜单行三态主题：浅色 · 跟随系统 · 深色；跟随系统直
   assert.match(main, /onSelect: \(mode\) => runMenuThemeSceneTransition\(mode\),/);
   assert.match(main, /onDragProgress: \(p, mode\) => previewMenuThemeWash\(p, mode\),/);
   assert.match(main, /return setPluginThemeMode\(mode, \{ persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' \}\);/);
-  // 宿主同步原子换肤：不再用 View Transition 冻结整页，点击切换零灰雾罩层（仅拖动保留预览罩层）；
-  // t=0ms 内存预热令牌并立即下发单飞宿主 RPC，宿主翻色同一微任务（或 320ms 有界兜底）再一次性原子提交全插件表面。
+
   assert.ok(!main.includes('document.startViewTransition('), '菜单行换肤不得再用 View Transition 冻结整页');
   assert.ok(main.includes('prewarmTargetThemeTokensInMemory?.(targetEff)'), '点击换肤 t=0ms 应仅内存预热目标极性令牌');
   assert.ok(main.includes('commitPluginThemeAtomically({ targetMode: mode, targetEff })'), '宿主翻色后应执行单次原子提交');
   assert.match(main, /const hostFlipPromise = waitHostFlip\(\);[\s\S]{0,180}const applyTask = Promise\.resolve\(\)\s*\.then\(\(\) => applyMenuThemeMode\(mode\)\)[\s\S]{0,420}await hostFlipPromise;/);
-  // 跟随系统不先还原接管前模式（否则宿主连换两次主题）
   assert.ok(colors.includes("if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode"));
   assert.ok(!mod.includes('rawT >= 0.5 && s.pending'), '换肤不再等到滑块中点');
   assert.ok(!mod.includes('ctx.shadowBlur'), '粒子光晕不再逐点 shadowBlur');
   assert.match(mod, /const result = opts\.onSelect\?\.\(mode\);|opts\.onSelect\?\.\(mode\)/);
   assert.match(colors, /if \(opts\.hostFollowSystem === true && finalHostMode !== 'auto'\) \{/);
   assert.match(colors, /invokeHostThemeBridge\(\{ action: 'set', mode: 'auto' \}\)/);
-  // 移植自素材 ui.html：轨道 + 圆角方形滑块 + 三层流光 + 圆角方块点阵；三档 深色(0) · 跟随系统(0.5) · 浅色(1)
   assert.ok(mod.includes('const STOPS = { dark: 0, auto: 0.5, light: 1 };'));
   for (const fn of ['function generateMoonPoints()', 'function generateSunPoints()', 'function generateMonitorPoints()']) {
     assert.ok(mod.includes(fn), fn);
@@ -731,12 +691,10 @@ test('菜单行三态主题：浅色 · 跟随系统 · 深色；跟随系统直
   for (const layer of ['.bloom {', '.halo {', '.crisp {', '@keyframes agTriGlowSpin']) assert.ok(mod.includes(layer), layer);
   assert.ok(mod.includes('ctx.roundRect(x - r, y - r, r * 2, r * 2, r * 0.55)'), '圆角方块点阵');
   assert.ok(mod.includes('const buckets = new Map();'), '同透明度点合批填充');
-  // 交互：点击左/中/右区域、拖动吸附、方向键、不可拖动区
   assert.ok(mod.includes("choose(ratio < 1 / 3 ? 'dark' : (ratio > 2 / 3 ? 'light' : 'auto'));"));
   assert.ok(mod.includes('const nearestMode = (p) =>'));
   assert.ok(mod.includes("e.key === 'ArrowLeft'"));
   assert.ok(mod.includes('-webkit-app-region: no-drag;'));
-  // 选档即发起换肤（整窗渐变由宿主侧罩层随滑块连续推进）；减少动态效果直接切换
   assert.match(mod, /runSceneTransition\(mode\);\s*kick\(\);/);
   assert.ok(mod.includes('if (reducedMotion()) {'));
 });

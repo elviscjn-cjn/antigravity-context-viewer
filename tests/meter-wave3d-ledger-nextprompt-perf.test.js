@@ -45,7 +45,7 @@ function linearFilterSamples(samples, { startMs = -Infinity, endMs = Infinity, a
 test('W3-D-1: 万条账本样本窗口查询（5H/7D/30D/分账号/分池）二分下界加速与线性全表扫描 100% 精确等价', () => {
   const TOTAL = 20000;
   const endMs = Date.UTC(2026, 11, 20, 12, 0, 0);
-  const spanMs = 60 * 86400000; // 60 天跨度
+  const spanMs = 60 * 86400000;
   const stepMs = Math.floor(spanMs / TOTAL);
   const startBase = endMs - stepMs * (TOTAL - 1);
   const accounts = ['acct_alpha_001', 'acct_beta_002'];
@@ -64,7 +64,6 @@ test('W3-D-1: 万条账本样本窗口查询（5H/7D/30D/分账号/分池）二�
     };
   }
 
-  // 1) 5H 窗口 + 分账号 + 分池查询：跳过绝大多数陈旧样本
   const q5h = ledger.queryQuotaWindowSamples(samples, {
     windowRange: '5h',
     nowMs: endMs,
@@ -86,7 +85,6 @@ test('W3-D-1: 万条账本样本窗口查询（5H/7D/30D/分账号/分池）二�
   assert.equal(q5h.totalConsumedPp, ref5h.total);
   assert.deepEqual(q5h.samples.map(s => s.id), ref5h.matched.map(s => s.id));
 
-  // 2) 7D / 30D 重复高频轮询命中单调性 WeakMap 缓存，直接二分并精确等价
   for (const [rangeKey, durMs] of [['7d', 7 * 86400000], ['30d', 30 * 86400000]]) {
     const q = ledger.queryQuotaWindowSamples(samples, { windowRange: rangeKey, nowMs: endMs });
     const ref = linearFilterSamples(samples, { startMs: endMs - durMs, endMs });
@@ -98,7 +96,6 @@ test('W3-D-1: 万条账本样本窗口查询（5H/7D/30D/分账号/分池）二�
     assert.deepEqual(q.byPool, ref.byPool);
   }
 
-  // 3) 乱序样本安全回退线性扫描，不漏任何数据
   const shuffled = samples.slice();
   [shuffled[10], shuffled[19990]] = [shuffled[19990], shuffled[10]];
   const qShuffled = ledger.queryQuotaWindowSamples(shuffled, { windowRange: '7d', nowMs: endMs });
@@ -107,7 +104,6 @@ test('W3-D-1: 万条账本样本窗口查询（5H/7D/30D/分账号/分池）二�
   assert.equal(qShuffled.matchedCount, ref7d.matched.length);
   assert.equal(qShuffled.totalConsumedPp, ref7d.total);
 
-  // 4) computeSnapshotTransition 面对大量有序 callWeightsBySlot 时二分过滤结果精确
   const weights = [];
   for (let d = 1; d <= 20; d++) {
     const dayYmd = `2026-12-${String(d).padStart(2, '0')}`;
@@ -179,7 +175,6 @@ test('W3-D-2: 任务配额状态落盘前有效字段比对抑制冗余写盘，
     assert.equal(first.writesPerformed, 1);
     assert.equal(fs.existsSync(filePath), true);
 
-    // 连续 20 次高频轮询：savedAtMs 和 updatedAtMs 不断变化，但有效额度状态未变 -> 全部跳过落盘
     for (let i = 1; i <= 20; i++) {
       const sameHist = new Map([['sess-1', new Map([['sess-1::turn-1', makeEntry(2.5, 1000 + i * 5000)]])]]);
       assert.equal(taskQuota.hasTaskQuotaHistoryChanged(history, sameHist), false);
@@ -190,7 +185,6 @@ test('W3-D-2: 任务配额状态落盘前有效字段比对抑制冗余写盘，
     }
     assert.deepEqual(guard.getStats(), { writesPerformed: 1, writesSkipped: 20 });
 
-    // 实质数值变更（deltaPp 2.5 -> 3.0）-> 立即落盘
     const changedHist = new Map([['sess-1', new Map([['sess-1::turn-1', makeEntry(3.0, 200000)]])]]);
     assert.equal(taskQuota.hasTaskQuotaHistoryChanged(history, changedHist), true);
     const second = guard.persistIfChanged(filePath, changedHist, { nowMs: 1795679999000 });
@@ -198,7 +192,6 @@ test('W3-D-2: 任务配额状态落盘前有效字段比对抑制冗余写盘，
     assert.equal(second.skipped, false);
     assert.equal(second.writesPerformed, 2);
 
-    // 模拟重启后从磁盘文件 seed 基线 -> 相同状态首次轮询 0 次多余写盘
     const restartedGuard = taskQuota.createTaskQuotaHistoryPersistenceGuard();
     assert.equal(restartedGuard.seedFromFile(filePath), true);
     const afterRestart = restartedGuard.persistIfChanged(filePath, changedHist, { nowMs: 1795680000000 });
@@ -206,7 +199,6 @@ test('W3-D-2: 任务配额状态落盘前有效字段比对抑制冗余写盘，
     assert.equal(afterRestart.reason, 'unchanged');
     assert.equal(restartedGuard.getStats().writesPerformed, 0);
 
-    // 写入失败不污染基线指纹，下一次可正常重试落盘
     let failOnce = true;
     const retryGuard = taskQuota.createTaskQuotaHistoryPersistenceGuard();
     const failed = retryGuard.persistIfChanged(filePath, changedHist, {
@@ -249,7 +241,6 @@ test('W3-D-3: 后端下一句预测并发相同上下文 Single-Flight 仅发 1 
     ]
   };
 
-  // 1) 5 个并发请求携带完全相同上下文 + model + lang -> Single-Flight 合并，底层严格仅发 1 次
   const concurrentPromises = [
     nextPrompt.predictNextPromptAsync({ ...baseInput, turnId: 'turn-a' }, { model: 'gemini-3-flash', generateFn }),
     nextPrompt.predictNextPromptAsync({ ...baseInput, turnId: 'turn-b' }, { model: 'gemini-3-flash', generateFn }),
@@ -258,7 +249,6 @@ test('W3-D-3: 后端下一句预测并发相同上下文 Single-Flight 仅发 1 
     nextPrompt.predictNextPromptAsync({ ...baseInput, turnId: 'turn-e' }, { model: 'gemini-3-flash', generateFn })
   ];
 
-  // 等待进入 generateFn
   await new Promise(r => setTimeout(r, 10));
   assert.equal(underlyingCalls, 1, '并发 5 个相同签名请求底层必须只发 1 次');
   releaseGate();
@@ -275,7 +265,6 @@ test('W3-D-3: 后端下一句预测并发相同上下文 Single-Flight 仅发 1 
     assert.equal(results[i].requestCount, 0);
   }
 
-  // 2) 后续再次请求相同上下文 -> 命中 LRU，0 请求、0ms 秒返
   const lruRes = await nextPrompt.predictNextPromptAsync(
     { ...baseInput, turnId: 'turn-after' },
     {
@@ -289,7 +278,6 @@ test('W3-D-3: 后端下一句预测并发相同上下文 Single-Flight 仅发 1 
   assert.equal(lruRes.latencyMs, 0);
   assert.equal(lruRes.suggestion, '把回归测试结果和提交哈希整理汇报一下');
 
-  // 3) 切换 model 维度 -> 签名不同，不串缓存
   let diffModelCalls = 0;
   const otherModelRes = await nextPrompt.predictNextPromptAsync(baseInput, {
     model: 'gemini-4-neon',
@@ -301,7 +289,6 @@ test('W3-D-3: 后端下一句预测并发相同上下文 Single-Flight 仅发 1 
   assert.equal(diffModelCalls, 1);
   assert.equal(otherModelRes.suggestion, '顺便跑一下 i18n 严格校验');
 
-  // 4) LRU 有界容量淘汰验证（上限 2 条，写入第 3 条后第 1 条被淘汰）
   nextPrompt.resetNextPromptCacheForTest();
   let seqCalls = 0;
   const fastGen = async (_p, _c, o) => {
@@ -325,7 +312,6 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
   const rendererSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-renderer.js'), 'utf8');
   const nextPromptSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'renderer', 'next-prompt.js'), 'utf8');
 
-  // 静态护栏：无亮紫色硬编码、无 font-weight >= 600、无禁用词、仅 GPU 合成层属性
   assert.doesNotMatch(nextPromptSrc, /#(?:a855f7|c084fc|9333ea|d946ef|bf00ff|ff00ff)/i);
   assert.doesNotMatch(nextPromptSrc, /font-weight\s*:\s*(?:[6-9]\d\d|bold)/i);
   assert.doesNotMatch(nextPromptSrc, /\u9a7e\u9a76\u8231|\u5168\u666f\u9a7e\u9a76\u8231|cock\x70it|\u5723\u8bde/i);
@@ -503,7 +489,6 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
       { role: 'assistant', text: '全部优化与测试已完成。' }
     ];
 
-    // 1) 前端并发 2 次相同上下文预测（模拟焦点抖动）-> Single-Flight 仅发 1 次底层 IPC
     const p1 = api.maybeRequestNextPromptForTest({
       routeId: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
       composer: comp,
@@ -526,7 +511,6 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
 
     const ghost = comp.querySelector('[data-ag-next-prompt-ghost]');
     assert.ok(ghost, '必须挂载幽灵节点');
-    // 入场初始处于 ag-np-entering，下一帧 rAF 切为 ag-np-visible（GPU 合成层平滑过渡）
     assert.equal(ghost.classList.contains('ag-np-entering'), true);
     assert.equal(ghost.classList.contains('ag-np-visible'), false);
     const pendingRaf = rafQueue.splice(0);
@@ -534,14 +518,12 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
     assert.equal(ghost.classList.contains('ag-np-entering'), false);
     assert.equal(ghost.classList.contains('ag-np-visible'), true);
 
-    // 2) 用户输入首字（keydown 可打印字符）0ms 瞬时消隐零残留
     sandbox.window.dispatchEvent({ type: 'keydown', key: 'a', target: editor, ctrlKey: false, metaKey: false, altKey: false });
     assert.equal(ghost.hidden, true, '用户输入首字时幽灵字必须 0ms 立即隐藏');
     assert.equal(ghost.classList.contains('ag-np-dismissed'), true, '必须进入无过渡瞬时消隐态 ag-np-dismissed');
     assert.equal(ghost.classList.contains('ag-np-visible'), false);
     assert.equal(api.getNextPromptStateForTest().suggestion, '', '建议正文必须立即清空零残留');
 
-    // 3) 再次触发相同上下文 -> 命中前端 LRU 缓存，0ms 0 请求秒返；同时测试 prefers-reduced-motion 直达 visible
     reducedMotion = true;
     const lruHit = await api.maybeRequestNextPromptForTest({
       routeId: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
@@ -556,7 +538,6 @@ test('W3-D-4: 渲染端 Single-Flight + LRU 秒返、GPU 合成层微入场、pr
     assert.equal(ghost.classList.contains('ag-np-entering'), false, 'reduced-motion 模式下不走 entering 过渡帧');
     assert.equal(ghost.classList.contains('ag-np-visible'), true);
 
-    // 4) beforeinput 插入首字（兼容语音听写/粘贴首字）0ms 瞬时消隐零残留
     sandbox.document.dispatchEvent({ type: 'beforeinput', inputType: 'insertText', data: '你', target: editor });
     assert.equal(ghost.hidden, true, 'beforeinput 首字出现时必须 0ms 瞬时消隐');
     assert.equal(ghost.classList.contains('ag-np-dismissed'), true);

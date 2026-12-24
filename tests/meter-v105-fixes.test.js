@@ -305,7 +305,6 @@ test('Issue #206 回归：未开插件免 TUN 时自动透传 OS 系统代理；
   const proxyPort = proxySrv.address().port;
 
   try {
-    // 1. 插件免 TUN 关闭，但 Windows 注册表启用了系统代理 -> 自动走系统代理隧道成功，并支持 binary: true 返回 buffer
     const mockWinReg = () => `
 HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings
     ProxyEnable    REG_DWORD    0x1
@@ -336,7 +335,6 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settin
     assert.equal(Buffer.isBuffer(resBin.buffer), true, 'binary: true 经代理隧道应返回 Buffer');
     assert.equal(resBin.buffer[0], 0x89);
 
-    // 2. macOS scutil 系统代理 + ExceptionsList 绕过列表解析
     const macDetected = proxyMod.detectSystemProxy({
       platform: 'darwin',
       env: {},
@@ -357,7 +355,6 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settin
     assert.equal(macDetected.proxyUrl, `http://127.0.0.1:${proxyPort}`);
     assert.equal(macDetected.noProxy.includes('*.local'), true);
 
-    // 3. 系统代理指向未监听的死端口（例如用户关闭 Clash 但系统代理残留）-> 自动安全回退直连
     const deadPortSrv = net.createServer();
     await new Promise((r) => deadPortSrv.listen(0, '127.0.0.1', r));
     const deadPort = deadPortSrv.address().port;
@@ -377,7 +374,6 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settin
     assert.equal(fbDiag?.proxySource, 'direct_fallback', '死系统代理端口应自动安全回退直连而非卡在隧道阶段');
     assert.equal(fbDiag?.proxyFallbackFrom, 'system_proxy');
 
-    // 4. 插件显式开启免 TUN 代理指向死端口 -> 维持严格契约直接报错不静默降级
     const strictCfg = path.join(tmpDir, 'modules-strict.json');
     fs.writeFileSync(strictCfg, JSON.stringify({ modules: { proxy: { enabled: true, httpProxy: `http://127.0.0.1:${deadPort}`, noProxy: 'localhost' } } }));
     await assert.rejects(
@@ -443,7 +439,6 @@ test('账号与额度页回归：9 个账号刷新第 2 页账号后筛选 Pro/U
     ]
   });
 
-  // 构造 9 个账号：1 个 Ultra（当前），7 个 Pro，1 个 Free（第 9 个在第 2 页）
   const accounts = [
     { accountId: 'u1', accountScopeKey: 'ultra1@gmail.com', email: 'ultra1@gmail.com', name: 'Ultra One', isActive: true, hasRefreshToken: true, tierCode: 'ULTRA_20X', planLabel: 'Google AI Ultra', quotaSnapshot: makeSnap(0.95, 0.99) },
     { accountId: 'p1', accountScopeKey: 'pro1@gmail.com', email: 'pro1@gmail.com', name: 'Pro Calibrated', isActive: false, hasRefreshToken: true, tierCode: 'PRO', planLabel: 'Google AI Pro', quotaSnapshot: makeSnap(0.90, 0.85) },
@@ -456,8 +451,6 @@ test('账号与额度页回归：9 个账号刷新第 2 页账号后筛选 Pro/U
     { accountId: 'f9', accountScopeKey: 'free9@gmail.com', email: 'free9@gmail.com', name: 'Free Nine', isActive: false, hasRefreshToken: true, tierCode: 'FREE', planLabel: 'Free', quotaSnapshot: makeSnap(1.0, 1.0) }
   ];
 
-  // Pro1 有历史消耗对照区间：消耗 10% 用了 1.5M Token -> 倒推满额 15M -> 剩余 90% 约剩 13.5M；
-  // Pro2 无自身样本 -> 走同级 Pro 参考（满额 15M × 80% = 约剩 12M）
   const pageData = {
     lang: 'zh-CN',
     nowMs,
@@ -489,28 +482,23 @@ test('账号与额度页回归：9 个账号刷新第 2 页账号后筛选 Pro/U
   assert.equal(pagBox.hidden, false, '9 个账号必须显示分页栏');
   assert.equal(pageNum.textContent, '1 / 2');
 
-  // 复现原 9 账号锁死根因：对位于第 2 页的第 9 个账号发起刷新动效（当前页找不到 DOM 行 -> barNodes.length === 0）
   const m9 = uiMod.beginAccountQuotaRefreshMotion(root, 'free9@gmail.com');
   assert.equal(m9.phase, 'waiting', '跨页无 DOM 行的账号刷新不得卡死在 draining 阶段');
   uiMod.completeAccountQuotaRefreshMotion(root, 'free9@gmail.com', { ok: true, data: pageData });
   assert.equal(root._agAcLocalState.refreshMotions.size, 0, '跨页账号刷新完成后 refreshMotions 必须清零不泄漏');
 
-  // 即使此时正有另一个账号在刷新动画中，用户主动操作也绝不得被锁死
   uiMod.beginAccountQuotaRefreshMotion(root, 'ultra1@gmail.com');
 
-  // 1) 点击 Pro 筛选 -> 仅展示 7 个 Pro 账号
   const proFilterBtn = root.querySelector('[data-ac-plan-filter="pro"]');
   assert.ok(proFilterBtn, '应渲染 Pro 筛选按钮');
   proFilterBtn.click();
   assert.equal(rowsBox.querySelectorAll('.ag-ac-item').length, 7, '点击 Pro 筛选后应仅展示 7 个 Pro 账号');
 
-  // 2) 点击 Ultra 筛选 -> 仅展示 1 个 Ultra 账号
   const ultraFilterBtn = root.querySelector('[data-ac-plan-filter="ultra"]');
   assert.ok(ultraFilterBtn, '应渲染 Ultra 筛选按钮');
   ultraFilterBtn.click();
   assert.equal(rowsBox.querySelectorAll('.ag-ac-item').length, 1, '点击 Ultra 筛选后应仅展示 1 个 Ultra 账号');
 
-  // 3) 切回全部 -> 点击下一页翻到第 2 页，展示第 9 个账号
   root.querySelector('[data-ac-plan-filter="all"]').click();
   assert.equal(pageNum.textContent, '1 / 2');
   nextBtn.click();
@@ -521,12 +509,10 @@ test('账号与额度页回归：9 个账号刷新第 2 页账号后筛选 Pro/U
   prevBtn.click();
   assert.equal(pageNum.textContent, '1 / 2');
 
-  // 4) 点击卡片模式 -> ag-ac-rows 必须切换为 is-cards 且表头隐藏
   cardsBtn.click();
   assert.equal(rowsBox.classList.contains('is-cards'), true, '点击卡片模式后必须挂载 is-cards 类');
   assert.equal(listHeader.style.display, 'none', '卡片模式下列表表头应隐藏');
 
-  // 5) 核验进度条下方 Token 预估标注（历史 10% 倒推 + 同级 Pro 参考）
   const pro1Row = rowsBox.querySelectorAll('.ag-ac-item').find(el => el.getAttribute('data-account-email') === 'pro1@gmail.com');
   const pro1Bar = pro1Row.querySelector('[data-bar-key="gemini:5h"]');
   const pro1Est = pro1Bar ? pro1Bar.querySelector('.ag-ac-pool-est') : null;
@@ -602,7 +588,6 @@ test('左下角与个人主页头像会员圆环回归：付费账号显示 is-p
   assert.match(src, /\.sa-avatar-ring\.is-paid-ring\s+\.sa-avatar-ring-gap/, '必须提供圆环内圈干净间隙');
   assert.match(insightsSrc, /\.ag-ph-avatar-ring\.is-paid-ring\s*\{[\s\S]*?conic-gradient\([\s\S]*?#a9a8ff[\s\S]*?#3186ff[\s\S]*?box-shadow:\s*none;/, '个人主页大头像圆环必须同步对齐官方配方且无外光晕');
 
-  // 验证真实 render() 切换付费与免费账号时 data-paid-ring 状态同步
   const { doc, win } = createLiteDomEnv();
   const prevDoc = global.document;
   const prevWin = global.window;
@@ -716,7 +701,6 @@ test('Issue #207 底部对话框防错位防悬浮回归：不覆写宿主非 st
   const npSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/next-prompt.js'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/main.js'), 'utf8');
 
-  // 1. dynamic-bg.js 不得对 [data-ag-dynbg-stage-content="true"] 强制 position: relative，仅针对原本为 static 的舞台补位
   assert.doesNotMatch(
     dynSrc,
     /html\.ag-dynbg-active\s+\[data-ag-dynbg-stage-content="true"\]\s*\{\s*position:\s*relative/,
@@ -724,19 +708,15 @@ test('Issue #207 底部对话框防错位防悬浮回归：不覆写宿主非 st
   );
   assert.match(dynSrc, /html\.ag-dynbg-active\s+\[data-ag-dynbg-stage-static="true"\]\s*\{\s*position:\s*relative;/);
 
-  // 2. next-prompt-alignment.js 与 next-prompt.js 不得用 position: relative !important 覆盖宿主定位
   assert.doesNotMatch(npAlignMod.ALIGNED_GHOST_CSS, /position:\s*relative\s*!important/);
   assert.doesNotMatch(npSrc, /position:\s*relative\s*!important/);
 
-  // 3. main.js isValidComposerMountHost 拒绝脱离文档流的 absolute/fixed 节点并阻止向上爬入含滚动消息流的容器
   assert.match(mainSrc, /const COMPOSER_NON_HOST_CONTENT_SELECTOR\s*=.*autoscroll-viewport/);
   assert.match(mainSrc, /if\s*\(cPos === 'absolute' \|\| cPos === 'fixed'\)\s*\{\s*return false;\s*\}/);
 
-  // 4. main.js applySessionViewsContentInset 记录原始 padding 防止重入叠层 calc，且排除 composer 容器
   assert.match(mainSrc, /data-om-inset-orig-pt/);
   assert.match(mainSrc, /k\.closest\?\.\('\.surface-composer, \[data-testid="composer"\], #ag-context-meter'\)/);
 
-  // 5. dynamic-bg 运行时验证：当 stageEl 本身是 position: absolute 时绝不打上 data-ag-dynbg-stage-static，原本为 static 才补位
   const { doc, win } = createLiteDomEnv();
   const stage = doc.createElement('div');
   stage.setAttribute('data-testid', 'conversation-view');
@@ -782,14 +762,12 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
     fileLinkContextMenuEnabled: true
   };
   try {
-    // 1. 初始默认值应与前端约定一致
     const initial = getPluginSettings({ agDir: tmpDir });
     assert.equal(initial.ok, true);
     for (const [key, defVal] of Object.entries(expectedDefaults)) {
       assert.equal(initial[key], defVal, `初始默认值不匹配: ${key}`);
     }
 
-    // 2. 逐项模拟前端 persistBooleanPreferenceToggle 仅提交顶层平铺字段，确认写入磁盘且可跨读取保留
     for (const [key, defVal] of Object.entries(expectedDefaults)) {
       const flipped = !defVal;
       const saveRes = savePluginSettings({ [key]: flipped }, { agDir: tmpDir });
@@ -800,13 +778,11 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
       assert.equal(reloaded.uiPreferences[key], flipped, `uiPreferences 未持久化: ${key}`);
     }
 
-    // 3. 校验磁盘上的 custom_plan_v1.json 确实包含所有 8 个字段
     const persistedJson = JSON.parse(fs.readFileSync(path.join(tmpDir, 'custom_plan_v1.json'), 'utf8'));
     for (const [key, defVal] of Object.entries(expectedDefaults)) {
       assert.equal(persistedJson.uiPreferences[key], !defVal, `磁盘配置文件缺失或值错误: ${key}`);
     }
 
-    // 4. 全部切回原值后同样可正确持久化
     for (const [key, defVal] of Object.entries(expectedDefaults)) {
       const restoreRes = savePluginSettings({ [key]: defVal }, { agDir: tmpDir });
       assert.equal(restoreRes.ok, true);
@@ -815,7 +791,6 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
       assert.equal(restored.uiPreferences[key], defVal, `uiPreferences 恢复原值失败: ${key}`);
     }
 
-    // 5. 静态防回归：src/renderer/main.js 中所有 persistBooleanPreferenceToggle 的 payloadKey 均应被 meter-collector.js 接住
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/main.js'), 'utf8');
     const collectorSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-collector.js'), 'utf8');
     const togglePayloadKeys = new Set();
@@ -848,7 +823,6 @@ test('Issue #208 同源加固：themeMode / auxCoexistMode / shareButton* 顶层
     assert.equal(initial.shareButtonPosition, 'off');
     assert.equal(initial.shareButtonShowLabel, false);
 
-    // 1. 仅提交顶层平铺字段（模拟 colors.js:1229 与 main.js:10506）
     assert.equal(savePluginSettings({ themeMode: 'dark' }, { agDir: tmpDir }).ok, true);
     assert.equal(savePluginSettings({ auxViewTab: 'both', auxCoexistMode: 'split' }, { agDir: tmpDir }).ok, true);
     assert.equal(savePluginSettings({ shareButtonPosition: 'bottom-left', shareButtonShowLabel: true }, { agDir: tmpDir }).ok, true);
@@ -867,7 +841,6 @@ test('Issue #208 同源加固：themeMode / auxCoexistMode / shareButton* 顶层
     assert.equal(persistedJson.uiPreferences.shareButtonPosition, 'bottom-left');
     assert.equal(persistedJson.uiPreferences.shareButtonShowLabel, true);
 
-    // 2. 非法枚举值不得污染已持久化配置
     assert.equal(savePluginSettings({ themeMode: 'neon', uiPreferences: { themeMode: 'neon', auxCoexistMode: 'invalid' } }, { agDir: tmpDir }).ok, true);
     const afterInvalid = getPluginSettings({ agDir: tmpDir });
     assert.equal(afterInvalid.themeMode, 'dark');

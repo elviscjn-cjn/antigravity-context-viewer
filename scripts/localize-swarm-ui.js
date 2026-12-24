@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * 把 Antigravity 官方 Swarm 侧车面板汉化（可重复执行、可还原）。
- *
- * 用法:
- *   node scripts/localize-swarm-ui.js              # 打补丁（幂等，可反复跑）
- *   node scripts/localize-swarm-ui.js --restore    # 还原官方原文件
- *   node scripts/localize-swarm-ui.js --dir <swarm_board 目录>
- *
- * 词典: scripts/swarm-zh-dict.json（直接改这个文件即可扩充）
- *
- * 原理: 官方面板是被宿主 iframe 加载的本地页面，跨域无法从外部注入；
- * 所以直接改它自己的前端文件——注入 localize-zh.js 做文本替换 + MutationObserver，
- * 宿主下次加载面板时即生效。
- */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -57,7 +43,6 @@ const rules = (rawDict.rules || []).map((r) => '[' + JSON.stringify(r.pattern) +
 
 const runtime = [
   '(function () {',
-  // 官方 UI 的文案覆盖钩子：hive.js 的 ui(k) 优先读 window.SwarmHive.viewCopy.ui
   '  try {',
   '    window.SwarmHive = window.SwarmHive || {};',
   '    var vc = window.SwarmHive.viewCopy = window.SwarmHive.viewCopy || {};',
@@ -131,8 +116,7 @@ if (!fs.existsSync(backupPath)) {
   fs.writeFileSync(backupPath, original, 'utf8');
   console.log('[localize-swarm-ui] 已备份 index.html');
 }
-// 注意: sidecar 只服务 STATIC 白名单里的文件, 外部 /localize-zh.js 会 404,
-// 所以把本地化脚本直接内联进 index.html（每次从备份重建，保证幂等）。
+
 fs.writeFileSync(scriptPath, runtime, 'utf8');
 
 let html = fs.readFileSync(backupPath, 'utf8');

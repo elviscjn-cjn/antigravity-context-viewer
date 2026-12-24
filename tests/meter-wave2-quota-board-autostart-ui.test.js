@@ -303,7 +303,6 @@ test('default-off zero noise: renders 0 auto-start chips and keeps row DOM ident
   const nowMs = Date.UTC(2026, 11, 20, 10, 0);
   const view = makeView();
 
-  // Case 1: getQuotaAutoStartSummary completely undefined
   const envMissing = createQuotaBoardSandbox({ lang: 'en' });
   const specMissing = envMissing.buildQuotaBoardItemsFromView(view, nowMs, {});
   const ctrlMissing = envMissing.createQuotaBoardController(envMissing.boardEl, {});
@@ -314,7 +313,6 @@ test('default-off zero noise: renders 0 auto-start chips and keeps row DOM ident
     assert.equal(titleWrap.children.length, 3, 'titleWrap must keep exact baseline children when auto-start unavailable');
   }
 
-  // Case 2: explicitly off (weeklyEnabled: false)
   const offSummary = core.summarizeQuotaAutoStartStatus({ config: { weeklyEnabled: false, enabledPools: [] } }, { nowMs });
   const envOff = createQuotaBoardSandbox({ lang: 'en', getQuotaAutoStartSummary: () => offSummary });
   const specOff = envOff.buildQuotaBoardItemsFromView(view, nowMs, {});
@@ -357,7 +355,7 @@ test('armed visibility: shown only on full unstarted windows (pct >= 99.99 && !s
   const view = makeView({
     gem7d: { remainingFraction: 0.9999, hasResetTime: false, resetAtMs: null },
     gem5h: { remainingFraction: 1, hasResetTime: false, resetAtMs: null },
-    carbon7d: { remainingFraction: 1, hasResetTime: true, resetAtMs: nowMs - 1000 } // expired reset -> unstarted
+    carbon7d: { remainingFraction: 1, hasResetTime: true, resetAtMs: nowMs - 1000 }
   });
   const spec = env.buildQuotaBoardItemsFromView(view, nowMs, {});
   const ctrl = env.createQuotaBoardController(env.boardEl, {});
@@ -376,7 +374,6 @@ test('armed visibility: shown only on full unstarted windows (pct >= 99.99 && !s
   assert.equal(carbonRow.autoStartState, 'armed', 'extra pool shared_gemini_carbon with expired resetAtMs <= nowMs must show armed');
   assert.equal(gem7dRow.badges.includes('Auto-start armed'), false, 'badgeList must stay strictly separate from autoStart chip');
 
-  // Enable 5h + start 7d window (future resetAtMs) -> 7d armed hides, 5h armed appears
   const summaryWith5h = core.summarizeQuotaAutoStartStatus({
     config: { weeklyEnabled: true, fiveHourEnabled: true, enabledPools: ['shared_gemini_main'] }
   }, { nowMs, accountScopeKey: 'acct_0123456789abcdef' });
@@ -390,13 +387,11 @@ test('armed visibility: shown only on full unstarted windows (pct >= 99.99 && !s
   assert.equal(dbg2.rows.find(r => r.id === 'gemini-7d').autoStartState, null, 'started window with future resetAtMs must hide armed badge');
   assert.equal(dbg2.rows.find(r => r.id === 'gemini-5h').autoStartState, 'armed', 'full unstarted 5h must show armed when fiveHourEnabled=true');
 
-  // Ensure chip DOM node was actually removed from gemini-7d when armed hid
   const domRows = env.boardEl.querySelectorAll('.quota-row');
   const domGem7d = domRows.find(r => r.getAttribute('data-row-id') === 'gemini-7d');
   assert.equal(domGem7d.querySelectorAll('.qb-autostart-chip').length, 0);
   assert.equal(domGem7d.children[0].children[0].children[0].children.length, 3);
 
-  // Below 99.99% or noPermission must never show armed
   const subFullView = makeView({
     gem7d: { remainingFraction: 0.9998, hasResetTime: false, resetAtMs: null },
     gem5h: { remainingFraction: null, hasResetTime: false, resetAtMs: null }
@@ -442,17 +437,14 @@ test('started windows still surface cooldown, in_flight, and paused states; live
   assert.equal(s7d.autoStartState, 'paused');
   assert.equal(s7d.autoStartText, 'Auto-start paused');
 
-  // Tick 5 minutes forward -> cooldown text updates live to 10m
   ctrl.tickLiveCountdowns(nowMs + 5 * 60000);
   assert.equal(ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d').autoStartText, 'Cooldown 10m');
 
-  // Tick past cooldown expiry on a STARTED window -> chip cleanly removed
   ctrl.tickLiveCountdowns(nowMs + 15 * 60000 + 1000);
   const afterExp = ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d');
   assert.equal(afterExp.autoStartState, null);
   assert.equal(afterExp.autoStartText, '');
 
-  // Tick past cooldown expiry on an UNSTARTED full window -> transitions back to armed
   const unstartedView = makeView({
     accountScopeKey: acct,
     gem7d: { remainingFraction: 1, hasResetTime: false, resetAtMs: null }
@@ -509,17 +501,14 @@ test('multi-account scope isolation: Account A block/cooldown never bleeds into 
   const env = createQuotaBoardSandbox({ lang: 'en', getQuotaAutoStartSummary: getter });
   const ctrl = env.createQuotaBoardController(env.boardEl, {});
 
-  // Account A sees paused (accountBlocked)
   const specA = env.buildQuotaBoardItemsFromView(makeView({ accountScopeKey: acctA }), nowMs, { accountScopeKey: acctA });
   ctrl.syncStatic(specA.items, { forceStatic: true });
   assert.equal(ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d').autoStartState, 'paused');
 
-  // Account B (unstarted) sees armed, NOT paused
   const specB = env.buildQuotaBoardItemsFromView(makeView({ accountScopeKey: acctB }), nowMs, { accountScopeKey: acctB });
   ctrl.syncStatic(specB.items, { forceStatic: true });
   assert.equal(ctrl.getDebugState().rows.find(r => r.id === 'gemini-7d').autoStartState, 'armed');
 
-  // Verify no raw accountScopeKey or email ever appears in chip attributes/text
   const chip = env.boardEl.querySelector('.qb-autostart-chip');
   const dump = [chip.textContent, chip.title, chip.getAttribute('aria-label')].join(' ');
   assert.equal(dump.includes(acctA), false);
@@ -589,7 +578,6 @@ test('click-to-settings callback fires with targetId and stops event propagation
     targetId: 'ag-ns-row-quotaAutoStartWeekly'
   });
 
-  // Non-clickable mode renders <span> without misleading settings click prompt
   const envRo = createQuotaBoardSandbox({ lang: 'en', getQuotaAutoStartSummary: () => summary });
   const ctrlRo = envRo.createQuotaBoardController(envRo.boardEl, {});
   ctrlRo.syncStatic(envRo.buildQuotaBoardItemsFromView(makeView(), nowMs, {}).items, { forceStatic: true });
@@ -606,7 +594,6 @@ test('dark & light host theme WCAG AA contrast (>= 4.5:1), live theme sync, font
   }, { nowMs });
 
   const env = createQuotaBoardSandbox({ lang: 'en', surfaceTone: 'dark', getQuotaAutoStartSummary: () => summary });
-  // Check contrast of every state palette in both dark & light modes
   const darkBackdrop = [24, 24, 28];
   const lightBackdrop = [255, 255, 255];
   for (const state of ['armed', 'in_flight', 'cooldown', 'paused']) {
@@ -623,7 +610,6 @@ test('dark & light host theme WCAG AA contrast (>= 4.5:1), live theme sync, font
     assert.ok(lightRatio >= 4.5, `light ${state} contrast ${lightRatio.toFixed(2)} must be >= 4.5`);
   }
 
-  // Live theme switch updates chip inline colors without DOM innerHTML writes
   const ctrl = env.createQuotaBoardController(env.boardEl, {});
   ctrl.syncStatic(env.buildQuotaBoardItemsFromView(makeView(), nowMs, {}).items, { forceStatic: true });
   const chip = env.boardEl.querySelector('.qb-autostart-chip');
@@ -666,7 +652,6 @@ test('RTL Arabic (ar) rendering and 21/21 locale parity with zero parentheses', 
     assert.equal(ch.style.marginRight, undefined);
   }
 
-  // Verify all 18 JSON locales have all 9 keys non-empty, placeholder-matched, and paren-free
   const localeFiles = fs.readdirSync(LOCALES_DIR).filter(f => f.endsWith('.json'));
   assert.equal(localeFiles.length, 18);
   for (const file of localeFiles) {

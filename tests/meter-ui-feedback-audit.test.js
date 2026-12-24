@@ -1,10 +1,4 @@
 'use strict';
-/**
- * 任务 13（v0.9.4 发布前）自动化交互反馈测试套件：
- * 1. 公共异步反馈函数 runWithFeedback 单元测试（<100ms 加载态、防重入、成功/无变化/失败 3 秒提示与失败恢复）；
- * 2. 开关关闭时「导入当前账号」正常可用且向 *.googleapis.com 发出 0 次真实请求；
- * 3. 普通窗口（1280x860）与最大化窗口（1920x1080）双状态下，全插件 21 个页面/视图 1,100+ 可交互元素全量盘点与动态点击检查（0 失败、0 真实请求）。
- */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -37,7 +31,6 @@ test('公共异步函数 runWithFeedback: <100ms 加载态、防重复点击、�
     };
   };
 
-  // 1) 成功 + 防重入
   const btn = makeFakeBtn('刷新数据');
   let resolveFn = null;
   let callCount = 0;
@@ -49,14 +42,12 @@ test('公共异步函数 runWithFeedback: <100ms 加载态、防重复点击、�
     successText: (r) => r.added > 0 ? `已刷新 · 新增 ${r.added} 条` : '已经是最新',
     showToast: (msg, tone) => toasts.push({ msg, tone })
   });
-  // 同步（0ms，远小于 100ms）进入加载态且禁用
   assert.equal(btn.disabled, true);
   assert.equal(btn.getAttribute('aria-busy'), 'true');
   assert.equal(btn.getAttribute('data-ag-fb-loading'), 'true');
   assert.equal(btn.classList.contains('ag-fb-loading'), true);
   assert.equal(btn.textContent, '刷新中…');
 
-  // 并发二次点击必须被拦截
   const p2 = await uiFeedback.runWithFeedback(btn, async () => { callCount += 1; return { ok: true }; });
   assert.equal(p2.busy, true);
   assert.equal(callCount, 1);
@@ -68,7 +59,6 @@ test('公共异步函数 runWithFeedback: <100ms 加载态、防重复点击、�
   assert.equal(btn.textContent, '刷新数据');
   assert.deepEqual(toasts[toasts.length - 1], { msg: '已刷新 · 新增 3 条', tone: 'ok' });
 
-  // 2) 无变化也要明确提示
   await uiFeedback.runWithFeedback(btn, async () => ({ ok: true, unchanged: true }), {
     loadingText: '刷新中…',
     unchangedText: '已经是最新',
@@ -76,7 +66,6 @@ test('公共异步函数 runWithFeedback: <100ms 加载态、防重复点击、�
   });
   assert.deepEqual(toasts[toasts.length - 1], { msg: '已经是最新', tone: 'ok' });
 
-  // 3) 失败后恢复可点击，并提示明确原因
   await uiFeedback.runWithFeedback(btn, async () => ({ ok: false, error: '网络超时' }), {
     loadingText: '同步中…',
     errorPrefix: '同步价格失败',
@@ -162,7 +151,6 @@ test('原生设置页 CSS :host 块完整且无块外残留，:host([hidden]) �
   assert.ok(hostMatch[1].includes('-webkit-font-smoothing: antialiased;'), '-webkit-font-smoothing: antialiased 必须在 :host 块内部');
   assert.ok(hostMatch[1].includes('-webkit-app-region: no-drag;'), ':host 块内部必须包含 no-drag');
 
-  // 花括号平衡与块外无残留声明检查
   let depth = 0;
   let inComment = false;
   let inStr = null;
@@ -226,10 +214,8 @@ test('全插件所有文本输入框与文本域聚焦态无外圈强调色选�
     let m;
     while ((m = inputRuleRe.exec(src)) !== null) {
       const sel = m[1].trim().replace(/\s+/g, ' ');
-      // 排除仅针对 checkbox/radio/range 滑块圆钮的选择器
       if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio|range)["']\]|::-webkit-slider-thumb/.test(sel)) continue;
-      // 排除搜索结果按钮等非文本输入元素（仅校验实际输入框选择器）
-      if (/\.ag-search-result\b|data-ag-search-result/.test(sel)) continue;
+      if (/\.ag-search-result\b|data-ag-search-result|\.ag-cl-search-clear\b/.test(sel)) continue;
       matchedRules += 1;
       const body = m[2].trim().replace(/\s+/g, ' ');
       const decls = body.split(';').map((s) => s.trim()).filter(Boolean);

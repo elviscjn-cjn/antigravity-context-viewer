@@ -79,9 +79,6 @@ function makeFakeComment(id, threadNum, body = 'hello world') {
   };
 }
 
-/**
- * 轻量内存 DOM 仿真器（无外部浏览器依赖、零进程弹窗，供前端控制器精准测试三态渲染、倒计时与幽灵空帖根除）。
- */
 function createMiniDom() {
   class MiniClassList {
     constructor(el) {
@@ -355,7 +352,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
         'X-RateLimit-Reset': String(resetEpoch)
       };
 
-      // 旧路径 /repos/elviscjn-cjn/antigravity-context-viewer... -> 301 重定向到 canonical /repositories/1079825753...
       const legacyPrefix = `/repos/${COMMUNITY_REPO_OWNER}/${COMMUNITY_REPO_NAME}`;
       if (parsed.pathname.startsWith(legacyPrefix)) {
         const tail = parsed.pathname.slice(legacyPrefix.length);
@@ -433,7 +429,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
     await stub.close();
   });
 
-  // 1A. 社区 index 首次同步自动跟随 301 并解析限流头 + 缓存 canonical 前缀
   const idxRes = await fetchCommunityLoungeFeed(
     { mode: 'index', force: true },
     { apiBaseUrl: stub.baseUrl, skipGhAuthLookup: true, disableOAuthFileStore: true, disableDiskCache: true }
@@ -445,7 +440,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
   assert.equal(idxRes.rateLimit.resetEpochSec, resetEpoch);
   assert.ok(resolveRepoApiBase(stub.baseUrl).endsWith('/repositories/1079825753'), '必须缓存 canonical repository API 前缀');
 
-  // 1B. 第二次增量同步直连 canonical 前缀，不再击中旧路径产生 301
   const beforeCount = requests.length;
   const idxRes2 = await fetchCommunityLoungeFeed(
     { mode: 'index', force: true },
@@ -460,7 +454,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
     '缓存 canonical 前缀后不得再次向旧路径发 301 请求'
   );
 
-  // 1C. POST 遇 307 Temporary Redirect 必须完整保留方法与 JSON 请求体
   clearCanonicalRepoApiCache();
   const post307 = await requestGithubJsonAsync({
     url: `${stub.baseUrl}/repos/${COMMUNITY_REPO_OWNER}/${COMMUNITY_REPO_NAME}/issues`,
@@ -473,7 +466,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
   assert.equal(post307.redirected, true);
   assert.equal(post307.data.echoedTitle, 'Preserve POST body on 307');
 
-  // 1D. 跨域重定向安全边界：跳转到未知第三方域名直接拒绝，绝不泄露 Authorization
   const blockedRes = await requestGithubJsonAsync({
     url: `${stub.baseUrl}/cross-origin-trap`,
     method: 'GET',
@@ -482,7 +474,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
   assert.equal(blockedRes.ok, false);
   assert.equal(blockedRes.error, 'redirect_host_blocked');
 
-  // 1E. Star 徽章模块同样自动跟随 301、缓存 canonical 前缀并利用 ETag 304 零配额命中
   const star1 = await fetchRepoStarCountAsync({ apiBaseUrl: stub.baseUrl, useProxy: false });
   assert.equal(star1.ok, true);
   assert.equal(star1.stars, 4567);
@@ -500,7 +491,6 @@ test('1. 301 Location 自动跟随、canonical 前缀缓存、POST 307 保留与
   assert.equal(star2Reqs[0].path, '/repositories/1079825753');
   assert.equal(star2Reqs[0].headers['if-none-match'], 'W/"repo-stars-4567"');
 
-  // Star 徽章 requestJsonGet 同样拦截跨域跳转
   const starBlocked = await requestJsonGet(`${stub.baseUrl}/cross-origin-trap`, { useProxy: false });
   assert.equal(starBlocked.ok, false);
   assert.equal(starBlocked.error, 'redirect_host_blocked');
@@ -581,7 +571,6 @@ test('2. ETag If-None-Match -> HTTP 304 零配额命中缓存（requestGithubJso
     await stub.close();
   });
 
-  // 2A. 底层 requestGithubJsonAsync 304 契约
   const raw304 = await requestGithubJsonAsync({
     url: `${stub.baseUrl}/repos/${COMMUNITY_REPO_OWNER}/${COMMUNITY_REPO_NAME}/issues/161`,
     headers: { 'If-None-Match': 'W/"issue-161-stable"' }
@@ -592,7 +581,6 @@ test('2. ETag If-None-Match -> HTTP 304 零配额命中缓存（requestGithubJso
   assert.equal(raw304.etag, 'W/"issue-161-stable"');
   assert.equal(raw304.rateLimit.remaining, 55);
 
-  // 2B. index 全量 -> 第 1 次增量建立 inc ETag -> 第 2 次增量命中 304
   const baseOpts = { apiBaseUrl: stub.baseUrl, skipGhAuthLookup: true, disableOAuthFileStore: true, disableDiskCache: true };
   const r1 = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...baseOpts, nowMs: 1_000_000 });
   assert.equal(r1.ok, true);
@@ -606,7 +594,6 @@ test('2. ETag If-None-Match -> HTTP 304 零配额命中缓存（requestGithubJso
   assert.equal(r3.threads.length, 1);
   assert.ok(issues304Hits >= 1, '增量同步必须携带 If-None-Match 并命中 304');
 
-  // 2C. thread 详情二次拉取（超过 15s 短缓存后）命中 304 复用全部楼层
   const t1 = await fetchCommunityLoungeFeed({ mode: 'thread', number: 161 }, { ...baseOpts, nowMs: 1_000_000 });
   assert.equal(t1.ok, true);
   assert.equal(t1.comments.length, 1);
@@ -675,7 +662,6 @@ test('3. 403 Rate Limit 识别 rate_limited + 倒计时元数据 + 重启后返�
     disableOAuthFileStore: true
   };
 
-  // 先成功同步一次，落盘 community_hub_threads_cache_v1.json
   const first = await fetchCommunityLoungeFeed({ mode: 'index' }, { ...opts, nowMs: 1_700_000_000_000 });
   assert.equal(first.ok, true);
   assert.equal(first.threads.length, 3);
@@ -683,7 +669,6 @@ test('3. 403 Rate Limit 识别 rate_limited + 倒计时元数据 + 重启后返�
   assert.ok(fs.existsSync(cacheFile), '磁盘缓存文件必须落盘');
   assert.equal(readHubThreadsDiskSnapshot(cacheFile).threadsMap.size, 3);
 
-  // 模拟客户端重启（清空内存缓存），随后立即撞上 403 Rate Limit
   clearCommunityLoungeFeedCache();
   mode = 'rate_limited';
 
@@ -701,14 +686,12 @@ test('3. 403 Rate Limit 识别 rate_limited + 倒计时元数据 + 重启后返�
   assert.equal(rlRes.stats.openPrsCount, 1);
   assert.equal(rlRes.loungeIssue?.number, 161);
 
-  // 单帖 mode:'thread' 撞限流同样从磁盘快照兜底主楼不返回空壳
   const rlThread = await fetchCommunityLoungeFeed({ mode: 'thread', number: 305 }, { ...opts, nowMs: 1_700_000_061_000 });
   assert.equal(rlThread.ok, false);
   assert.equal(rlThread.errorCategory, 'rate_limited');
   assert.equal(rlThread.cachedFallback, true);
   assert.equal(rlThread.thread?.number, 305);
 
-  // Star 徽章撞限流同样静默降级返回旧缓存 + rateLimited & errorCategory
   const starStatus = await getStarBadgeStatusAsync({
     apiBaseUrl: stub.baseUrl,
     useProxy: false,
@@ -771,7 +754,6 @@ test('4. 401 识别 auth_expired 并自动剥离过期 Token 无感降级匿名�
     await stub.close();
   });
 
-  // 4A. 单跳 401 分类校验
   const raw401 = await requestGithubJsonAsync({
     url: `${stub.baseUrl}/repos/${COMMUNITY_REPO_OWNER}/${COMMUNITY_REPO_NAME}/issues`,
     headers: { Authorization: 'Bearer ghp_expired_1234567890' }
@@ -780,7 +762,6 @@ test('4. 401 识别 auth_expired 并自动剥离过期 Token 无感降级匿名�
   assert.equal(raw401.status, 401);
   assert.equal(raw401.errorCategory, 'auth_expired');
 
-  // 4B. index 读接口遇过期 token 401 自动匿名重试一次成功返回数据
   const idxRes = await fetchCommunityLoungeFeed(
     { mode: 'index', githubToken: 'ghp_expired_1234567890' },
     { apiBaseUrl: stub.baseUrl, skipGhAuthLookup: true, disableOAuthFileStore: true, disableDiskCache: true }
@@ -792,7 +773,6 @@ test('4. 401 识别 auth_expired 并自动剥离过期 Token 无感降级匿名�
   assert.equal(idxRes.authReady, false);
   assert.equal(idxRes.threads.length, 1);
 
-  // 4C. thread 读接口遇过期 token 401 同样无感回退匿名只读
   const thRes = await fetchCommunityLoungeFeed(
     { mode: 'thread', number: 161, githubToken: 'ghp_expired_1234567890' },
     { apiBaseUrl: stub.baseUrl, skipGhAuthLookup: true, disableOAuthFileStore: true, disableDiskCache: true }
@@ -809,7 +789,6 @@ test('5. 网络断开 (ECONNREFUSED) 与 502 网关异常识别 network_offline 
   clearCommunityLoungeFeedCache();
   clearCanonicalRepoApiCache();
 
-  // 找一个已关闭的空闲端口模拟连接被拒断网
   const deadStub = await startLocalStubServer((_req, res) => { res.end(); });
   const deadBaseUrl = deadStub.baseUrl;
   await deadStub.close();
@@ -822,7 +801,6 @@ test('5. 网络断开 (ECONNREFUSED) 与 502 网关异常识别 network_offline 
   assert.equal(offlineRes.errorCategory, 'network_offline');
   assert.equal(offlineRes.cachedFallback, false);
 
-  // 502 Bad Gateway 识别为 network_offline
   const err502Stub = await startLocalStubServer((_req, res) => {
     res.writeHead(502, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ message: 'Bad Gateway' }));
@@ -838,7 +816,6 @@ test('5. 网络断开 (ECONNREFUSED) 与 502 网关异常识别 network_offline 
 });
 
 test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清零、消灭幽灵 #161 与回帖占位符零重复拼接', async (t) => {
-  // 6A. 纯函数契约校验：回帖占位符绝不出现 #161 (#161) 重复与多余空格
   const phEmpty = CommunityLounge.formatComposerPlaceholder(161, '');
   const phSame = CommunityLounge.formatComposerPlaceholder(161, '#161');
   const phPrefix = CommunityLounge.formatComposerPlaceholder(161, 'Issue #161');
@@ -851,7 +828,6 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
   assert.equal(phSame.includes('(#161)'), false);
   assert.equal(phEmpty.includes(' ，'), false);
 
-  // 倒计时与指数退避阶梯 15s -> 30s -> 60s -> 120s -> 300s 精确验证
   assert.equal(CommunityLounge.formatCountdownMmSs(125), '02:05');
   assert.equal(CommunityLounge.formatCountdownMmSs(0), '00:00');
   const noJitter = () => 0.5;
@@ -863,7 +839,6 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
   assert.equal(CommunityLounge.computeAutoSyncBackoffDelayMs({ errorCategory: 'network_offline', retryAttempt: 5, randomFn: noJitter }), 300000);
   assert.equal(CommunityLounge.computeAutoSyncBackoffDelayMs({ errorCategory: 'network_offline', retryAttempt: 9, randomFn: noJitter }), 300000);
 
-  // 限流退避优先对齐 resetEpochSec
   const rlDelay = CommunityLounge.computeAutoSyncBackoffDelayMs({
     errorCategory: 'rate_limited',
     rateLimit: { resetEpochSec: 2000 },
@@ -873,11 +848,9 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
   });
   assert.equal(rlDelay, 101500, '限流应等待至 resetEpochSec + 1.5s 缓冲而非 15s 狂刷');
 
-  // 外链白名单同时放行旧 owner 与改名后的 elvisc06
   assert.equal(CommunityLounge.SAFE_URL_RE.test('https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'), true);
   assert.equal(CommunityLounge.SAFE_URL_RE.test('https://github.com/elvisc06/antigravity-context-viewer/issues/161'), true);
 
-  // 6B. 冷启动断网且无任何历史缓存：彻底消灭幽灵空帖 #161，右栏渲染干净离线引导卡
   {
     const { doc, win, storage } = createMiniDom();
     const ctrl = CommunityLounge.createCommunityLoungeController({
@@ -912,7 +885,6 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
     assert.ok(resBar.textContent.includes('网络连接中断或本地代理未响应'));
   }
 
-  // 6C. 先成功同步 2 条话题，随后遭遇 403 Rate Limit：绝不清零、展示缓存时间、倒计时归零自动重连
   {
     const { doc, win, storage } = createMiniDom();
     let mockPhase = 'ok';
@@ -990,7 +962,6 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
     await ctrl.syncHubIndex({ force: true });
     assert.equal(ctrl.getState().threadsCount, 2);
 
-    // 切换至限流阶段：绝不清零，展示缓存于 xx:xx 与限流倒计时
     mockPhase = 'rate_limited';
     const rlSync = await ctrl.syncHubIndex({ force: true });
     assert.equal(rlSync.ok, false);
@@ -1011,14 +982,12 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
     assert.equal(cachePill.hidden, false);
     assert.match(cachePill.textContent, /缓存于 \d{2}:\d{2}/);
 
-    // 等待倒计时归零（约 2.6s 内）自动平滑重连恢复在线
     await new Promise((r) => setTimeout(r, 2600));
     assert.equal(autoReconnectTriggered, true, '限流倒计时归零后必须自动触发平滑重连');
     assert.equal(ctrl.getState().errorCategory, null, '重连成功后必须清除限流告警态');
     assert.equal(resBar.hidden, true, '恢复在线后柔和横条应自动收起');
   }
 
-  // 6D. 后端 401 自动降级只读（auth_expired）
   {
     const { doc, win, storage } = createMiniDom();
     const ctrl = CommunityLounge.createCommunityLoungeController({
@@ -1053,7 +1022,6 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
     assert.ok(resBar.textContent.includes('已自动降级只读浏览'));
   }
 
-  // 6E. 冷启动断网但后端附带磁盘缓存快照 cachedFallback：水合完整列表不归零并标注缓存时间
   {
     const { doc, win, storage } = createMiniDom();
     const cachedTs = Date.now() - 180_000;

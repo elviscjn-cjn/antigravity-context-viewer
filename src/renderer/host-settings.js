@@ -1,11 +1,3 @@
-/**
- * 宿主原生设置弹窗融合模块
- * 负责在 Antigravity 原生设置弹窗左侧导航栏紧贴 Browser 项下方单实例挂载 Context Meter 独立设置页，
- * 由受高度约束的单一纵向滚动容器承载原生风格设置 UI，并在切换回宿主原生页时无损还原原生面板.
- * 第三方开源归属声明统一见根目录 THIRD_PARTY_NOTICES.md.
- * @param {Object} deps
- * @returns {Object}
- */
 function createHostSettingsController(deps = {}) {
   const {
     t = (k) => k,
@@ -118,8 +110,8 @@ function createHostSettingsController(deps = {}) {
   let glowPageEl = null;
   let glowPageShadow = null;
   let hostSelected = false;
-  let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'models' | 'composer-glow'
-  let activeSettingsView = 'hub'; // 'hub' | 'subpage'
+  let activeCustomPage = null;
+  let activeSettingsView = 'hub';
   let activeSettingsSubpage = null;
   let lastReportedModalOpen = false;
   let savedHiddenNodes = [];
@@ -137,17 +129,15 @@ function createHostSettingsController(deps = {}) {
   let lastMountDiagnostic = 'not_mounted';
   let activeEnsureTimer = null;
   let activeLateEnsureTimer = null;
-  let modalMissSinceTs = 0;       // D8：宿主弹窗识别失败起始时间
-  let subpageRenderRaf = 0;       // D7：子页切换合并重渲染
-  // B：左上角顶栏三态开关遮罩穿透转发状态（theme-tri-switch 仅监听 pointer 事件，不监听 click）
+  let modalMissSinceTs = 0;
+  let subpageRenderRaf = 0;
   const TRI_FORWARD_CLICK = false;
-  let triGesture = null;          // { pointerId, target }
+  let triGesture = null;
   let triLastTarget = null;
   let triEatUntil = 0;
   let triPassThroughBound = false;
-  // C：主题翻转护栏与插件页自动恢复状态
   let themeFlipGuardUntil = 0;
-  let themeFlipResume = null;     // { page, subpage, view, scrollTop }
+  let themeFlipResume = null;
   let themeAttrObserver = null;
   let pendingOpenTimer = null;
   let pendingOpenSeq = 0;
@@ -204,7 +194,6 @@ function createHostSettingsController(deps = {}) {
         }
       } catch { }
     }
-    // 异步持久化到宿主设置后端（兼容未修改 main.js 的独立双向同步链路）
     try {
       const payload = { questionNavCapsuleEnabled: enabled, uiPreferences: { questionNavCapsuleEnabled: enabled } };
       if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function') {
@@ -237,7 +226,6 @@ function createHostSettingsController(deps = {}) {
     return (ariaTxt && ariaTxt !== 'ns.settings.aria') ? ariaTxt : 'Context Viewer 设置';
   }
 
-  // 账号页顶部药丸升级与三语可见文案（不带括号）
   const AC_UPGRADE_I18N = {
     refreshAll: { 'zh-CN': '刷新全部账号', 'zh-TW': '重新整理全部帳號', en: 'Refresh All Accounts' },
     refreshProgress: { 'zh-CN': '正在刷新 {done}/{total}', 'zh-TW': '正在重新整理 {done}/{total}', en: 'Refreshing {done}/{total}' },
@@ -652,7 +640,6 @@ function createHostSettingsController(deps = {}) {
     if (!secEl) return;
     const bodyEl = secEl.querySelector?.('.ag-ac-details-body');
     if (!bodyEl) return;
-    // 防重：如历史 DOM 存在多余的总开关行，仅保留首个
     const existingRows = typeof acRoot.querySelectorAll === 'function'
       ? Array.from(acRoot.querySelectorAll('#ag-ns-row-autoSwitchEnabled') || [])
       : [];
@@ -907,7 +894,6 @@ function createHostSettingsController(deps = {}) {
     const displayTarget = snap?.hideEmail
       ? (targetAcc.maskedEmail || targetAcc.email)
       : (targetAcc.email || targetAcc.maskedEmail);
-    // 当帧立即加锁并置为忙碌态防止连点重复发起切号，完成后自动解除
     switchBestInFlight = true;
     if (switchBestTimer) { clearTimeout(switchBestTimer); switchBestTimer = null; }
     syncAccountsTopPillButtons(acRoot, snap);
@@ -1593,7 +1579,6 @@ function createHostSettingsController(deps = {}) {
     return false;
   }
 
-  // 宿主原生设置分类标签集合与显式设置弹窗信号判定
   const SETTINGS_CATEGORY_LABEL_RE = /^(?:general|browser|account|models?|appearance|keybindings?|shortcuts?|notifications?|privacy|agent|editor|terminal|mcp|extensions?|plugins?|billing|通用|应用|应用设置|應用|應用設定|浏览器|瀏覽器|账号|帳號|账户|帳戶|模型|外观|外觀|快捷键|快捷鍵|通知|隐私|隱私|代理|编辑器|編輯器|终端|終端|扩展|擴展|插件)$/i;
 
   function hasExplicitSettingsModalSignal(modal, browserBtn, navBtns) {
@@ -1617,9 +1602,6 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
-  /**
-   * 校验候选模态框是否为宿主设置弹窗，防止把归档通知、普通 [role="dialog"] 确认框或 macOS 归档 toast 误判为 Settings
-   */
   function isLikelyRealHostSettingsModal(modal) {
     if (!modal || isPluginOwnedNode(modal)) return false;
     const role = String(modal.getAttribute?.('role') || '').toLowerCase();
@@ -1634,7 +1616,6 @@ function createHostSettingsController(deps = {}) {
     const btns = getNavButtons(modal);
     const hasExplicitSettingsAnchor = hasExplicitSettingsModalSignal(modal, null, btns);
     if (hasExplicitSettingsAnchor) return true;
-    // 明确排除归档通知卡片及多条叠加的通知栈（例如 "Conversation Archived / View archived in the sidebar / Undo / Dismiss"）
     if (modal.querySelector?.('[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]')) {
       return false;
     }
@@ -1642,14 +1623,12 @@ function createHostSettingsController(deps = {}) {
     if (/conversation\s+archived|view\s+archived|archived\s+in\s+the\s+sidebar|对话已归档|對話已歸檔|已归档会话|已歸檔會話/i.test(rawText)) {
       return false;
     }
-    // 无显式 settings-sidebar 时，如果渲染尺寸明显是右侧窄条 toast/通知卡或小确认框，不要挂载设置页
     if (typeof modal.getBoundingClientRect === 'function') {
       try {
         const rect = modal.getBoundingClientRect();
         if (rect && Number(rect.width) > 0 && Number(rect.width) < 420) return false;
       } catch { }
     }
-    // 兼容无 data-testid 的降级结构：必须至少命中 2 个不同标准宿主设置分类页签，且不能是归档/撤销/确认/关闭通知框
     if (btns.length < 2) return false;
     const nonSettingsActionRe = /^(dismiss|undo|archive|unarchive|view\s+archive|cancel|confirm|continue|proceed|ok|yes|no|close|delete|remove|×|✕|关闭|關閉|取消|确认|確認|继续|繼續|撤销|撤銷|归档|歸檔|查看归档|查看歸檔|知道了|忽略)$/i;
     const nonSettingsActionCount = btns.filter((b) => nonSettingsActionRe.test(String(b.textContent || b.getAttribute?.('aria-label') || '').trim())).length;
@@ -1842,7 +1821,6 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
-  // ── 宿主设置左侧栏分类分组探测与 1:1 克隆样式（Antigravity 分组侧栏：首选项 / 智能体 / 跟随系统 / 项目列表）──
   const SIDEBAR_GROUP_ROLE_RULES = [
     ['preferences', /^(?:preferences?|settings|general|首选项|首選項|偏好设置|偏好設定|常规|常規|環境設定|기본\s*설정)$/i],
     ['agent', /^(?:agents?|智能体|智能體|代理|エージェント|에이전트)$/i],
@@ -1930,11 +1908,9 @@ function createHostSettingsController(deps = {}) {
               isHeaderLikeStructuralElement(node)
             );
             if (role || hasSiblingNav) {
-              // 排除搜索框容器内标签或纯装饰元素
               const inSearchBox = Boolean(node.closest?.('[data-testid="settings-search-results"], [data-testid="settings-search-empty"]'));
               if (!inSearchBox) {
                 rawHits.push({ el: node, text, role: role || 'other' });
-                // 已命中标题容器，不再把其内部纯文本 span 重复收录
                 return;
               }
             }
@@ -1980,15 +1956,6 @@ function createHostSettingsController(deps = {}) {
     return byRole('system') || byRole('agent') || byRole('projects') || headers[1]?.el || headers[0]?.el || null;
   }
 
-  /**
-   * 探测宿主设置侧栏的分组结构与最优挂载方案：
-   * 1. multi-section：新版多分组容器（首选项 / 智能体 / 跟随系统 / 项目列表），创建独立 Context Viewer 分组插在 跟随系统 下方、项目列表 上方；
-   * 2. flat-headed：新版单列表分组标题，直接将 Context Viewer 分类小标题及导航项插在 项目列表 标题上方或 跟随系统（环境）下方；
-   * 3. legacy-multi-group：旧版无标题多组侧栏（如 main + account），在常规设置组末尾创建独立分组块与分类小标题；
-   * 4. legacy-vx-inline：旧版单组 VX wrapper 侧栏，在首项 wrapper 顶部渲染独立分类小标题，保持与历史单测兼容；
-   * 5. legacy-flat-sidebar：旧版单组裸按钮侧栏，在常规设置末尾插入分类小标题与导航项；
-   * 6. legacy-bare：无 settings-sidebar 的远古裸按钮弹窗，保持原位兼容。
-   */
   function discoverHostSidebarGroupPlan(sidebar, navList, anchorBtn, useRowWrapper) {
     const scope = sidebar || navList;
     const nativeHeaders = scope ? findNativeSidebarGroupHeaders(scope) : [];
@@ -2002,7 +1969,6 @@ function createHostSettingsController(deps = {}) {
         || nativeHeaders[1]?.el
         || null;
 
-      // 判定是否为多分组容器布局（各分组各自拥有独立 section 容器，且挂在同一父容器下）
       const annotated = nativeHeaders.map((h) => ({
         ...h,
         sectionEl: findSectionContainerForHeader(h.el, headerEls, sidebar || navList?.parentElement || navList)
@@ -2039,7 +2005,6 @@ function createHostSettingsController(deps = {}) {
           const sampleHeaderInSection = (systemHit?.sectionEl === sampleSection && systemHit?.el)
             || (agentHit?.sectionEl === sampleSection && agentHit?.el)
             || sampleHeader;
-          // 检测原生分组内部是否存在包住导航项的二级列表容器（如 section > [header, itemsList]）
           let sampleInnerList = null;
           if (sampleSection && sampleHeaderInSection) {
             const headerDirectChild = resolveDirectChildOf(sampleSection, sampleHeaderInSection);
@@ -2047,7 +2012,6 @@ function createHostSettingsController(deps = {}) {
             if (otherDirectKids.length === 1 && getNavButtons(otherDirectKids[0]).length > 0) {
               const onlyKid = otherDirectKids[0];
               if (onlyKid.tagName !== 'BUTTON' && onlyKid.getAttribute?.('role') !== 'tab') {
-                // 若唯一子项本身只是一个单按钮 wrapper（其自身 className 与 anchorRow 一致），不视为二级列表容器
                 const kidBtns = getNavButtons(onlyKid);
                 const anchorRowSample = resolveNavRowInList(navList, anchorBtn);
                 const looksLikeSingleRowWrap = kidBtns.length === 1 && anchorRowSample && anchorRowSample !== anchorBtn && onlyKid.className === anchorRowSample.className;
@@ -2057,7 +2021,6 @@ function createHostSettingsController(deps = {}) {
               }
             }
           }
-          // 选取组内用于克隆按钮行样式的基准原生按钮（优先跟随系统或智能体组内的按钮）
           const sectionStyleAnchorBtn = (systemHit?.sectionEl && getNavButtons(systemHit.sectionEl)[0])
             || (agentHit?.sectionEl && getNavButtons(agentHit.sectionEl)[0])
             || anchorBtn;
@@ -2076,7 +2039,6 @@ function createHostSettingsController(deps = {}) {
         }
       }
 
-      // 扁平单列表含分类小标题布局（标题与导航项同属一个列表容器）
       const flatParentCounts = new Map();
       for (const h of nativeHeaders) {
         const p = h.el.parentElement;
@@ -2132,7 +2094,6 @@ function createHostSettingsController(deps = {}) {
       };
     }
 
-    // ── 旧版无分组标题宿主优雅降级 ──
     if (sidebar && useRowWrapper) {
       return {
         mode: 'legacy-vx-inline',
@@ -2256,7 +2217,6 @@ function createHostSettingsController(deps = {}) {
       : () => null;
     const isLightTheme = isLightHostSidebarThemeNow();
 
-    // 读取菜单锚点按钮（或其内部文本 span）的计算字号，用于原生分组小标题字号护栏
     const anchorTextEl = anchorBtn
       ? (resolveDeepestSingleTextChild(anchorBtn) || anchorBtn.querySelector?.('span, div, p') || anchorBtn)
       : null;
@@ -2269,7 +2229,6 @@ function createHostSettingsController(deps = {}) {
       const nextCls = sampleCls ? `${sampleCls} ag-cm-host-group-header` : 'ag-cm-host-group-header';
       if (headerEl.className !== nextCls) headerEl.className = nextCls;
 
-      // 外框盒模型间距从 sampleHeader 外层容器采样；字体与颜色优先从最深层非空单文本子元素采样
       const boxCs = getCS(sampleHeader);
       const textSampleEl = resolveDeepestSingleTextChild(sampleHeader) || sampleHeader;
       const textCs = textSampleEl !== sampleHeader ? getCS(textSampleEl) : boxCs;
@@ -2304,7 +2263,6 @@ function createHostSettingsController(deps = {}) {
         marginTop = secCs.marginTop;
       }
 
-      // 原生字号护栏：若采样字号为空或 >= 菜单按钮字号 - 0.5px（外/内层均未取到 text-xs），强制回退原生小标题字号
       const sampledPx = parseFloat(fontSize);
       if (!Number.isFinite(sampledPx) || sampledPx <= 0 || (Number.isFinite(btnPx) && btnPx > 0 && sampledPx >= btnPx - 0.5)) {
         fontSize = '11.5px';
@@ -2312,7 +2270,6 @@ function createHostSettingsController(deps = {}) {
         lineHeight = '1.35';
       }
 
-      // 原生灰度护栏：若深色模式下采样颜色接近纯白高不透明，或浅色模式下缺少/过亮颜色，强制使用原生暗灰分类标题色
       const parsedColor = parseCssRgbColor(color);
       const parsedOpacity = parseFloat(opacity);
       const effectiveOpacity = (Number.isFinite(parsedOpacity) ? parsedOpacity : 1) * (parsedColor ? parsedColor.a : 1);
@@ -2481,7 +2438,6 @@ function createHostSettingsController(deps = {}) {
       const navBtns = getNavButtons(modal);
       if (!browserBtn && navBtns.length === 0) continue;
       const isExplicitSettingsModal = hasExplicitSettingsModalSignal(modal, browserBtn, navBtns);
-      // 对话搜索与快速切换等非设置弹窗不挂载 Context Meter 导航
       if (!isExplicitSettingsModal && isSearchOrPickerDialog(modal)) continue;
       const matchedCategoryBtns = getMatchedSettingsCategoryButtons(navBtns);
       if (!isExplicitSettingsModal && matchedCategoryBtns.length < 2) continue;
@@ -2495,7 +2451,6 @@ function createHostSettingsController(deps = {}) {
           navList = directParent;
         }
       } else {
-        // 不回退到盲选 navBtns[0]，仅使用标准宿主设置分类或带 settings-nav-item-* 标记的锚点
         const sampleBtn = matchedCategoryBtns[0]
           || (isExplicitSettingsModal ? navBtns.find((b) => isHostNavTestId(b)) : null);
         if (!sampleBtn) continue;
@@ -2593,10 +2548,8 @@ function createHostSettingsController(deps = {}) {
       cur = cur.parentElement;
       depth += 1;
     }
-    // 清理挂在 body 与弹窗右栏区域的宿主悬浮滚动条，绝不触碰左侧导航栏的滚动条
     suppressRightPaneOverlayScrollbarsOnce();
 
-    // 窗口缩放或弹窗高度变化时自动重扫，防止宿主重新挂载第二条悬浮滚动条
     const scheduleRescan = () => {
       if (!hostSelected || !activeContentPane) return;
       if (rightPaneResizeDebounceTimer) {
@@ -2689,7 +2642,6 @@ function createHostSettingsController(deps = {}) {
       const scope = activeSidebar || activeModal || activeNavList;
       const nativeBtns = getNavButtons(scope);
       const anchor = preferredAnchorBtn || findBrowserAnchorButton(activeNavList, null) || nativeBtns[0] || null;
-      // 仅同步插件菜单按钮的字体字号，绝不污染 navGroupHeaderEl
       const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, modelsNavButtonEl, billingNav, glowNavButtonEl]
         .filter((btn) => Boolean(btn) && btn !== navGroupHeaderEl);
       if (!pluginBtns.length) return;
@@ -2700,7 +2652,6 @@ function createHostSettingsController(deps = {}) {
         if (picked.unselectedRef) {
           const navScope = activeSidebar || activeModal || activeNavList;
           const isCustomActiveNow = navScope?.getAttribute?.('data-ag-hs-custom-active') === 'true';
-          // 仅在原生项处于真实选中态（未被插件 custom-active 覆盖底色与字色）时采集原生选中高亮色，避免反采被压平的灰字
           const res = navAlign.alignHostSettingsNavTypography(picked.unselectedRef, pluginBtns, typeof window !== 'undefined' ? window : null, {
             activeNativeRefBtn: isCustomActiveNow ? null : picked.activeRef
           });
@@ -2795,7 +2746,6 @@ function createHostSettingsController(deps = {}) {
     const navScope = activeSidebar || activeModal || activeNavList;
     const wasCustomActive = navScope?.getAttribute?.('data-ag-hs-custom-active') === 'true';
     if (active && !wasCustomActive) {
-      // 仅在刚切入 custom-active 覆盖原生选中样式前采集一次原生真实选中态与未选中态字色
       syncPluginNavTypography();
     }
     if (navScope) {
@@ -2938,8 +2888,7 @@ function createHostSettingsController(deps = {}) {
     ).trim();
     const themed = typeof document !== 'undefined' && document.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg');
     const sampled = themed || sampleNativeHostModalSurfaceBg(isLightHostTone);
-    // A neutral surface must be explicit. Falling through to the host's
-    // --background here can put light-theme text on a dark-theme surface.
+
     const useDefault = !themed && (!sampled || (typeof isStockHostSurface === 'function' && isStockHostSurface(sampled)));
     const sampledModalBg = useDefault ? (isLightHostTone ? '#ffffff' : '#181818') : sampled;
     for (const p of pages) {
@@ -2951,7 +2900,6 @@ function createHostSettingsController(deps = {}) {
           continue;
         }
       }
-      // Let a page-local tone switch take effect before the next sync.
       p.style.setProperty('--ag-host-bg', useDefault ? 'initial' : sampledModalBg);
     }
     for (const hostContainer of [activeModal, activeContentPane]) {
@@ -3093,7 +3041,6 @@ function createHostSettingsController(deps = {}) {
         el = uiRoot.querySelector(`#${targetId}`) || uiRoot.querySelector(`[data-section-id="${targetId}"]`);
       }
     }
-    // 自定义下拉包装了原生 <select> 时，定位到对应的可视化触发按钮
     if (el && String(el.tagName || '').toUpperCase() === 'SELECT' && el.id) {
       const ddTrigger = (typeof uiRoot.getElementById === 'function' ? uiRoot.getElementById(`${el.id}-trigger`) : null)
         || uiRoot.querySelector?.(`#${el.id}-trigger`);
@@ -3126,7 +3073,6 @@ function createHostSettingsController(deps = {}) {
     try {
       document.dispatchEvent(new CustomEvent('ag-settings-target-clear'));
     } catch {
-      // 精简 DOM 测试环境未实现自定义事件派发时跳过
     }
   }
 
@@ -3147,7 +3093,6 @@ function createHostSettingsController(deps = {}) {
           setContextSettingsView(root, { view: 'flat', subpage: flatTabId, targetId: opts.targetId || opts.section || null, t });
         }
       }
-      // 如果目标自身或其祖先处于未展开的 <details> 或折叠参数区（打字光效/动态背景/高级参数/颜色区）内，自动逐层展开
       let cur = target;
       while (cur) {
         if (String(cur.tagName || '').toUpperCase() === 'DETAILS' && !cur.open) {
@@ -3216,7 +3161,6 @@ function createHostSettingsController(deps = {}) {
         }
       }
     } catch {
-      // 宿主节点在滚动间隙被卸载时忽略 DOM 异常
     }
     return true;
   }
@@ -3250,7 +3194,6 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
-  // D6：计算切页后应保持的 scrollTop，使吸顶标签条停在原屏幕位置（不再瞬移 83px）
   function computeStableSubpageScrollTop(targetScroller) {
     const scroller = targetScroller || pageEl;
     if (!scroller || typeof scroller.scrollTop !== 'number') return 0;
@@ -3271,14 +3214,12 @@ function createHostSettingsController(deps = {}) {
           if (Number.isFinite(parsedMb) && parsedMb >= 0) headerMarginBottom = parsedMb;
         }
         naturalTabsTop = Math.round((hr.bottom - sr.top) + curScroll + headerMarginBottom);
-        // 若当前尚未处于吸顶态且 flatTabs 有真实几何，直接以实测几何差校准自然位置
         if (fr && fr.height > 0 && fr.top > sr.top + 20) {
           naturalTabsTop = Math.round((fr.top - sr.top) + curScroll);
         }
       }
     } catch { }
     if (!(naturalTabsTop > 0)) {
-      // 无真实布局回退（含轻量单测 DOM）：header 底 + margin-bottom(18)；吸顶 top = 14
       naturalTabsTop = (header.offsetTop || 0) + (header.offsetHeight || 0) + 18;
     }
     const stickyThreshold = Math.max(0, naturalTabsTop - 14);
@@ -3321,7 +3262,6 @@ function createHostSettingsController(deps = {}) {
     }, 200);
   }
 
-  // D7：子页切换的数据刷新合并为单次 rAF renderPage
   function scheduleSubpageRender() {
     if (subpageRenderRaf || typeof requestAnimationFrame !== 'function') return;
     subpageRenderRaf = requestAnimationFrame(() => {
@@ -3330,7 +3270,6 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
-  // D5：实测宿主 Close 按钮与插件页右缘的重叠量，注入 --ag-ns-close-safe-end
   function syncCloseButtonSafeInset() {
     if (!pageEl || !activeModal || typeof pageEl.getBoundingClientRect !== 'function') return;
     try {
@@ -3342,7 +3281,7 @@ function createHostSettingsController(deps = {}) {
       const root = findElInPage('ag-ns-root');
       const pageBox = root?.getBoundingClientRect?.() || pr;
       const isRtl = root?.getAttribute?.('dir') === 'rtl';
-      const PAD_END = 40; // .ag-ns-page 的 inline-end padding（LTR padding-right / RTL padding-left）
+      const PAD_END = 40;
       const GAP = 10;
       const overlap = isRtl
         ? (cr.right + GAP) - pageBox.left - PAD_END
@@ -3363,7 +3302,6 @@ function createHostSettingsController(deps = {}) {
       return activateHostPage({ page: 'compaction' });
     }
     const nextSubpage = String(catId);
-    // D6：同时核实 pageEl 与外层 activeContentPane 的纵向滚动状态，保持吸顶标签条屏幕位置不动
     const pageHasScroll = Boolean(pageEl && (
       ((pageEl.scrollHeight || 0) > (pageEl.clientHeight || 0) + 4) ||
       (typeof pageEl.scrollTop === 'number' && pageEl.scrollTop > 0)
@@ -3378,7 +3316,6 @@ function createHostSettingsController(deps = {}) {
     const stableTop = pageHasScroll ? computeStableSubpageScrollTop(pageEl) : 0;
     const stablePaneTop = paneHasScroll ? computeStableSubpageScrollTop(activeContentPane) : 0;
 
-    // D7 快路径：已在插件设置页内的子页切换只做视图切换，不重跑 activateHostPage 的 5 连刷
     if (hostSelected && activeCustomPage === 'settings' && pageEl && pageEl.isConnected !== false && !pageEl.hidden && verifyHostPagePresented()) {
       activeSettingsView = 'subpage';
       activeSettingsSubpage = nextSubpage;
@@ -3567,7 +3504,6 @@ function createHostSettingsController(deps = {}) {
         }
       } catch { }
     }
-    // 第一时间当帧同步切换页面 hidden 与左侧导航 aria-selected，零等待秒切
     hideNativeContentNodes();
     const wasBillingHidden = billingPage ? billingPage.hidden : true;
     setHiddenSafe(pageEl, !isSettings);
@@ -3596,7 +3532,6 @@ function createHostSettingsController(deps = {}) {
       }
     }
     markRightPaneAncestorsAndSuppressOverlaySbs();
-    // 弹窗打开时 Radix 常自动聚焦右上角关闭按钮，切入插件页时主动释放该默认焦点以避免常驻焦点环
     try {
       const actEl = document.activeElement;
       if (
@@ -3610,7 +3545,6 @@ function createHostSettingsController(deps = {}) {
         actEl.blur?.();
       }
     } catch { }
-    // 防止宿主右栏此前存在滚动偏移导致右上角原生关闭按钮或独立页首屏被顶出视口
     if (typeof activeContentPane.scrollTop === 'number' && activeContentPane.scrollTop !== 0) {
       savedNativePaneScrollTop = activeContentPane.scrollTop;
       activeContentPane.scrollTop = 0;
@@ -3622,7 +3556,6 @@ function createHostSettingsController(deps = {}) {
           plan: () => {
             if (!onOpenProfileBilling?.({ modal: activeModal })) activateHostPage({ page: 'settings', targetId: 'ag-ns-row-profile-home-enabled' });
           },
-          // 「打开聊天 ↗」：先关闭设置弹窗，再由宿主切换到对应会话
           openChat: (info) => onOpenChat?.(info, { modal: activeModal })
         });
       }
@@ -3652,7 +3585,6 @@ function createHostSettingsController(deps = {}) {
       ? `settings:${activeSettingsView}:${activeSettingsSubpage || ''}`
       : String(activeCustomPage || 'settings');
     triggerPageEnterTransition(activePageHost, activeRouteKey);
-    // 合并为单次主题与宿主字体栈同步（syncThemeToPageHost 内部已含 syncHostTypographyToPages）
     syncThemeToPageHost();
     renderPage({ activeOnly: true });
     syncCloseButtonSafeInset();
@@ -3769,7 +3701,6 @@ function createHostSettingsController(deps = {}) {
       if (disposed) return;
       e?.stopPropagation?.();
       e?.preventDefault?.();
-      // 已在 Context Viewer 子页中再次点击主入口时，返回分类目录
       if (targetPage === 'settings' && hostSelected && activeCustomPage === 'settings' && activeSettingsView === 'subpage') {
         backToSettingsHub();
         return;
@@ -5484,7 +5415,6 @@ function createHostSettingsController(deps = {}) {
     updateNavButtonLabel(glowNavButtonEl, t('composerGlow.navLabel'));
     updateNavButtonLabel(navButtonEl, getBrandLabel());
     updateNavButtonLabel(billingNav, t('usageBilling.title'));
-    // 语言切换后若宿主搜索框有查询，即时重算插件搜索结果且不重复注册
     if (langChanged) {
       lastSearchLangSig = nextLangSig;
       if (activeSearchInputEl && String(activeSearchInputEl.value || '').trim()) {
@@ -5660,7 +5590,6 @@ function createHostSettingsController(deps = {}) {
     }
     const onNativeNavClick = (ev) => {
       if (disposed) return;
-      // D9：插件页内部（含 ShadowRoot）事件一律忽略，不依赖 target 重定向结果
       try {
         const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
         for (const node of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, billingPage, glowPageEl]) {
@@ -5668,7 +5597,6 @@ function createHostSettingsController(deps = {}) {
         }
       } catch { }
       const target = ev?.target;
-      // 命中宿主原生搜索结果项时，立即退出插件页，还原原生右栏
       const hitOption = typeof target?.closest === 'function'
         ? target.closest('li[role="option"]')
         : null;
@@ -5680,7 +5608,6 @@ function createHostSettingsController(deps = {}) {
         ? target.closest('button, [role="tab"]')
         : target;
       if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_MODELS_ID || hitBtn.id === NAV_USAGE_BILLING_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
-      // 忽略搜索框内的清空按钮，防止清空搜索时误触发退出插件设置页
       if (hitBtn.parentElement?.querySelector?.('input[data-settings-search="true"], [data-testid="settings-search-input"]')) return;
       const navScope = activeSidebar || activeNavList;
       const isNavBtn = (navScope && (navScope.contains?.(hitBtn) || Array.from(navScope.children || []).includes(hitBtn)))
@@ -5692,9 +5619,6 @@ function createHostSettingsController(deps = {}) {
     container.addEventListener?.('click', onNativeNavClick, true);
   }
 
-  // =========================================================================
-  // 宿主原生「搜索设置」融合引擎（Antigravity 2.38.0 settings-search-input/results）
-  // =========================================================================
   function getCurrentSearchIndex() {
     if (typeof buildPluginSettingsSearchIndex !== 'function') return [];
     const acSnap = typeof getAccountsPageSnapshot === 'function' ? (getAccountsPageSnapshot() || {}) : {};
@@ -5762,7 +5686,6 @@ function createHostSettingsController(deps = {}) {
 
   function isElementActuallyHidden(node) {
     if (!node) return true;
-    // 在真实浏览器下验证：加上 data-ag-has-plugin-results="true" 后是否仍被父容器或更高优先级样式隐藏
     if (typeof getComputedStyle === 'function') {
       try {
         let cur = node;
@@ -5819,7 +5742,6 @@ function createHostSettingsController(deps = {}) {
     lastSearchMatches = [];
     searchActiveIndex = 0;
     if (!input) return;
-    // 优先点击宿主清除按钮（与 React controlled state 完全同步，语言无关）
     const clearBtn = input.parentElement?.querySelector?.('button[type="button"], button') || null;
     if (clearBtn && typeof clearBtn.click === 'function') {
       try { clearBtn.click(); } catch { }
@@ -5852,7 +5774,6 @@ function createHostSettingsController(deps = {}) {
     const cachedSidebar = activeSidebar;
     const cachedContentPane = activeContentPane;
     clearHostSearchInput();
-    // 尝试同步挂载；若 React 尚未完成清空后的侧栏恢复，保留已连接的弹窗与右栏容器直接切页
     syncModalMount();
     if (!activeModal && cachedModal && cachedModal.isConnected !== false) activeModal = cachedModal;
     if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
@@ -5868,7 +5789,6 @@ function createHostSettingsController(deps = {}) {
           || (entry.targetSelector && pane.querySelector(entry.targetSelector))
           || null;
         if (!targetEl && activeSidebar) {
-          // 自动切到宿主 Agent / 智能体原生设置分类以挂载自定义回复指令区块
           const navBtns = Array.from(activeSidebar.querySelectorAll('button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"], [role="tab"]') || [])
             .filter((b) => b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_MODELS_ID && b.id !== NAV_USAGE_BILLING_ID && b.id !== NAV_GLOW_ID);
           const agentBtn = navBtns.find((b) => /agent|智能体|エージェント|에이전트|agente|агент/i.test(String(b.id || '') + ' ' + String(b.textContent || ''))) || navBtns[0];
@@ -5914,7 +5834,6 @@ function createHostSettingsController(deps = {}) {
         });
         return Boolean(res !== false);
       }
-      // 个人主页关闭时不静默打开开关，而是定位到已有启用开关并给出清晰提示
       const fallbackOpts = {
         page: 'settings',
         subpage: 'session',
@@ -5967,7 +5886,6 @@ function createHostSettingsController(deps = {}) {
         highlight: true
       });
     };
-    // 同步一次渲染后再次精确定位，确保折叠区展开与 React 清空搜索恢复侧栏后仍准确落点
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(refocus);
     }
@@ -6046,7 +5964,6 @@ function createHostSettingsController(deps = {}) {
       return;
     }
 
-    // 决定挂载容器：优先复用宿主原生结果列表；若宿主无原生结果导致 results 不存在或仍不可见，则自动启用兜底列表
     let targetList = null;
     if (results) {
       results.setAttribute?.('data-ag-has-plugin-results', 'true');
@@ -6074,7 +5991,6 @@ function createHostSettingsController(deps = {}) {
     const existingPluginItems = typeof targetList.querySelectorAll === 'function'
       ? Array.from(targetList.querySelectorAll('li[data-ag-search-result="true"]') || [])
       : Array.from(targetList.children || []).filter((ch) => ch?.getAttribute?.('data-ag-search-result') === 'true');
-    // 关键：相同查询与命中列表直接复用现有 <li>，避免高频 MutationObserver/定时刷新在 mousedown→mouseup 间销毁节点导致点不动
     if (
       existingPluginItems.length === matched.length
       && targetList.getAttribute?.('data-ag-search-render-sig') === renderSig
@@ -6117,7 +6033,6 @@ function createHostSettingsController(deps = {}) {
         li.appendChild(pathSpan);
       }
 
-      // 鼠标左键按下即阻止 input 失焦并直接触发导航，同时保留 click 兜底（含 120ms 防重入去重）
       li.addEventListener?.('mousedown', (ev) => {
         if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
         ev?.preventDefault?.();
@@ -6245,7 +6160,6 @@ function createHostSettingsController(deps = {}) {
       const jump = (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
-        // 关闭 2.39.0 统一搜索/命令面板后打开设置页并定位到对应插件设置项
         try {
           doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         } catch { }
@@ -6337,7 +6251,6 @@ function createHostSettingsController(deps = {}) {
         const allOpts = getAllSearchOptionElements(curResults);
         const hasPlugin = allOpts.some((li) => li.getAttribute?.('data-ag-search-result') === 'true');
         if (!hasPlugin || !allOpts.length) {
-          // 纯原生结果下按 Enter 时宿主通过 React 回调切页而非 DOM click，需同步退出插件页还原原生右栏
           if (e.key === 'Enter' && allOpts.length > 0 && hostSelected) {
             deactivateHostPage();
           }
@@ -6387,7 +6300,6 @@ function createHostSettingsController(deps = {}) {
         if (boundSearchResultsLists) boundSearchResultsLists.add(results);
         else results.__agHsListBoundToken = controllerToken;
 
-        // 鼠标移入原生结果项时，同步混合索引高亮
         results.addEventListener?.('mousemove', (ev) => {
           if (disposed) return;
           const li = ev?.target?.closest?.('li[role="option"]');
@@ -6480,8 +6392,7 @@ function createHostSettingsController(deps = {}) {
     let cur = modal;
     while (cur && cur.nodeType === 1) {
       if (cur.hidden === true || cur.hasAttribute?.('hidden')) return false;
-      // 2.38.0 打开设置弹窗或顶层浮层时会对 #root 挂 aria-hidden="true"，而设置弹窗容器位于 #root 内部：
-      // 仅当弹窗自身为 aria-hidden 或弹窗无可见渲染盒时判定隐藏，避免误杀可见设置弹窗
+
       if (cur.getAttribute?.('aria-hidden') === 'true') {
         if (cur === modal || !modalRectVisible) return false;
       }
@@ -6497,7 +6408,6 @@ function createHostSettingsController(deps = {}) {
     return true;
   }
 
-  // B：左上角顶栏三态开关遮罩穿透转发
   function findThemeTriSwitch() {
     try { return document.querySelector('[data-ag-theme-tri-switch]'); } catch { return null; }
   }
@@ -6506,7 +6416,6 @@ function createHostSettingsController(deps = {}) {
     return Boolean(r && r.width > 0 && r.height > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad);
   }
 
-  // 求开关内部真实命中元素（穿过遮罩；兼容开关挂在 ShadowRoot 内，兜底直达 .track / [role="slider"]）
   function resolveTriSwitchHitTarget(sw, x, y) {
     try {
       const sr = sw.shadowRoot;
@@ -6551,13 +6460,12 @@ function createHostSettingsController(deps = {}) {
   const onTriPassThroughCapture = (e) => {
     if (disposed || !e || e.isTrusted === false) return;
     const type = e.type;
-    if (type === 'pointermove' && !triGesture) return; // 高频事件快速路径
+    if (type === 'pointermove' && !triGesture) return;
     if (!activeModal || activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal)) {
       triGesture = null;
       return;
     }
     const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
-    // 手势进行中：move / up / cancel 全部由捕获层 1:1 拦截并转发，绝不重复触发
     if (triGesture && (type === 'pointermove' || type === 'pointerup' || type === 'pointercancel')) {
       if (e.pointerId !== triGesture.pointerId) return;
       e.preventDefault?.();
@@ -6569,10 +6477,8 @@ function createHostSettingsController(deps = {}) {
       }
       return;
     }
-    // 手势收尾：吞掉落在遮罩上的兼容鼠标事件与 click，阻断遮罩 onClick 关窗
     if (type === 'mousedown' || type === 'mouseup' || type === 'click' || type === 'dblclick' || type === 'auxclick') {
       if (now <= triEatUntil) {
-        // §5：只吞落在弹窗外（遮罩 / 开关区域）的事件；弹窗内容内的正常点击一律放行
         const pathEat = typeof e.composedPath === 'function' ? e.composedPath() : [];
         if (activeModal && (pathEat.includes(activeModal) || pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0))) {
           return;
@@ -6590,16 +6496,15 @@ function createHostSettingsController(deps = {}) {
     const sw = findThemeTriSwitch();
     if (!sw) return;
     if (!pointInRect(e.clientX, e.clientY, sw.getBoundingClientRect?.(), 1)) return;
-    if (pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0)) return; // 弹窗内容内不干预
+    if (pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0)) return;
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-    if (path.includes(sw)) return; // 开关没被遮挡，走原生流程
-    e.preventDefault?.(); // 同时抑制兼容 mousedown/mouseup
+    if (path.includes(sw)) return;
+    e.preventDefault?.();
     e.stopImmediatePropagation?.();
     const target = resolveTriSwitchHitTarget(sw, e.clientX, e.clientY);
     triGesture = { pointerId: e.pointerId, target };
     triLastTarget = target;
     triEatUntil = now + 500;
-    // 不调用 target.setPointerCapture，避免真实指针与捕获转发同时直达 track 造成双重触发
     forwardToTriSwitch(target, e, 'pointerdown');
   };
 
@@ -6620,7 +6525,6 @@ function createHostSettingsController(deps = {}) {
     for (const evType of TRI_EVENT_TYPES) window.removeEventListener(evType, onTriPassThroughCapture, true);
   }
 
-  // C：主题翻转护栏，快照当前插件页以便宿主重挂 Settings 弹窗后自动恢复
   function noteThemeFlip(ms = 1500) {
     lastStableMountSig = '';
     themeFlipGuardUntil = Date.now() + ms;
@@ -6692,14 +6596,12 @@ function createHostSettingsController(deps = {}) {
     if (!accountsPageEl || accountsPageEl.parentElement !== activeContentPane) return false;
     if (!modelsPageEl || modelsPageEl.parentElement !== activeContentPane) return false;
 
-    // 搜索框激活或输入变化时不可短路
     if (lastSearchQuery) return false;
     if (activeSearchInputEl) {
       if (activeSearchInputEl.isConnected === false) return false;
       if (String(activeSearchInputEl.value || '').trim()) return false;
     }
 
-    // 焦点/路由、语言或主题变更时不可短路
     if (computeCurrentMountEnvSig() !== lastStableMountSig) return false;
     const currentNativeActive = findCurrentSelectedNativeBtn(navScope);
     if (currentNativeActive !== lastMountedNativeActiveBtn) return false;
@@ -6722,12 +6624,10 @@ function createHostSettingsController(deps = {}) {
     perfStats.fullScanCount += 1;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
-      // C：主题翻转窗口内弹窗可能正在重挂，最长等待 1.5s，不撤页
       if (Date.now() < themeFlipGuardUntil && (hostSelected || themeFlipResume)) {
         scheduleSync();
         return false;
       }
-      // D8：弹窗节点仍连接且插件页激活时，单次识别失败不立即撤页，滞回 180ms 复核
       if (hostSelected && activeModal && activeModal.isConnected !== false && isHostModalActuallyVisible(activeModal)) {
         const nowTs = Date.now();
         if (!modalMissSinceTs) modalMissSinceTs = nowTs;
@@ -6823,7 +6723,6 @@ function createHostSettingsController(deps = {}) {
     ensureStyles();
     bindHostSearchIntegration(sidebar || modal);
 
-    // 宿主原生搜索非空时，原生分类侧栏会被 React 卸载：不把插件一级入口追加进搜索区，直接同步搜索结果
     const searchNodes = findHostSearchNodes(sidebar || modal);
     const activeSearchQueryNow = String(searchNodes.input?.value || '').trim();
     if (activeSearchQueryNow) {
@@ -6904,7 +6803,6 @@ function createHostSettingsController(deps = {}) {
       navItemEl = navButtonEl;
     }
 
-    // 左侧导航栏收敛为专属分类下的 4 个核心入口（Context Viewer / 账号与额度 / 模型提供方 / 使用情况和计费），移除独立的压缩进度与输入框流光侧栏项
     for (const staleSelector of [`#${NAV_COMPACT_ID}`, `[${NAV_COMPACT_WRAPPER_ATTR}="true"]`, `#${NAV_GLOW_ID}`, `[${NAV_GLOW_WRAPPER_ATTR}="true"]`]) {
       try {
         for (const staleNode of Array.from(navSearchScope?.querySelectorAll?.(staleSelector) || [])) {
@@ -7170,7 +7068,6 @@ function createHostSettingsController(deps = {}) {
     setHiddenSafe(modelsPageEl, !(hostSelected && activeCustomPage === 'models'));
     setHiddenSafe(glowPageEl, !(hostSelected && activeCustomPage === 'composer-glow'));
     if (hostSelected) {
-      // 仅当弹窗结构发生实际变更或当前自定义页未完成挂载呈递时才重跑呈现，防止 MutationObserver 反复触发整页重绘导致频闪与点击吞掉
       if (modalChanged || !verifyHostPagePresented()) {
         applyHostPageActivePresentation();
       } else {
@@ -7194,7 +7091,7 @@ function createHostSettingsController(deps = {}) {
           savedPageScrollTop = r.scrollTop || 0;
         }
       } else if (Date.now() > themeFlipGuardUntil + 500) {
-        themeFlipResume = null; // 翻转平稳结束，丢弃快照
+        themeFlipResume = null;
       }
     }
     lastStableMountSig = computeCurrentMountEnvSig();
@@ -7352,7 +7249,6 @@ function createHostSettingsController(deps = {}) {
               }
               if (allPlugin) continue;
             }
-            // 设置弹窗已稳固打开时，弹窗外部的流式聊天/编辑器 DOM 变更若未触及弹窗或新 dialog，直接降噪忽略
             if (modalAlive && mt && mt !== activeModal && typeof activeModal.contains === 'function' && !activeModal.contains(mt)) {
               const touchesModalOrDialog = mutationTouchesNode(added, isPotentialSettingsContainerNode)
                 || mutationTouchesNode(removed, (n) => n === activeModal || (n?.nodeType === 1 && typeof n.contains === 'function' && n.contains(activeModal)));
@@ -7395,7 +7291,6 @@ function createHostSettingsController(deps = {}) {
         } catch { }
       }
     }
-    // C：自动侦测宿主/插件主题翻转（只观察主题属性，绝不观察 style 避免 Radix 滚动锁误触发）
     if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && !themeAttrObserver) {
       themeAttrObserver = new MutationObserver(() => { if (!disposed) noteThemeFlip(); });
       try {
@@ -7404,7 +7299,6 @@ function createHostSettingsController(deps = {}) {
         if (document.body) themeAttrObserver.observe(document.body, { attributes: true, attributeFilter: filter });
       } catch { }
     }
-    // B：左上角三态开关遮罩穿透仅在设置弹窗实际打开时按需挂载（见 syncModalMount），保持常规空闲窗口零多余监听
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !questionNavSyncHandler) {
       questionNavSyncHandler = (ev) => {
         if (disposed) return;

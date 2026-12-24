@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.34 专项验收测试：
- * 1. 全插件布尔开关原生胶囊触感（0 scale(0.97)、0 width:20px、0 超调曲线、0 点击 DOM 重建、0 旁侧文字推拉抖动）
- * 2. 一键移除所有模型 + 单行快捷 × 移除 + DeepSeek 1214 官方规范化映射
- * 3. 外部模型 LS 计划内零冷却重启 + 宿主前端 ConnectRPC 即时刷新 + 底栏红点抑制窗
- * 4. Antigravity 2.40.1 真实顶栏左上角明暗主题切换器挂载与浅色/深色切换
- * 5. Antigravity 2.40.1 真实 Hub DOM 下全部核心宿主开关与挂载点实测
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -84,7 +75,6 @@ test('任务2：DeepSeek 1214 官方 derive 规范化、官方预设精简与旧
   assert.equal(derived.model.label, 'DeepSeek-V4.1-Flash 1214');
   assert.equal(derived.model.vision, true);
 
-  // 发往官方 https://api.deepseek.com 时历史模型 ID 自动归一映射为 deepseek-flash
   for (const legacyId of ['deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash', 'deepseek-v4-flash-0731']) {
     const req = payload(
       {
@@ -100,7 +90,6 @@ test('任务2：DeepSeek 1214 官方 derive 规范化、官方预设精简与旧
     assert.equal(req.model, 'deepseek-flash', `${legacyId} 发往官方 DeepSeek 端点应自动映射为 deepseek-flash`);
   }
 
-  // 非官方第三方中转不强行改写模型 ID
   const thirdParty = payload(
     {
       id: 'deepseek-v4.1-flash-1214',
@@ -140,7 +129,6 @@ function monitorLsCrashInternal(handle, port, csrf, options) {
   const decScript = modularInstaller.generateMainWorldDecoratorScript();
   assert.match(decScript, /__AG_METER_HOST_LS_CLIENT__/, '主世界装饰器必须捕获最新 ConnectRPC client 引用');
 
-  // 验证 handleCustomModelsAction 等待新 LS PID 与端口就绪
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1034-ls-ready-'));
   const cfgFile = path.join(tmpDir, 'context-viewer-models.json');
   let curProc = { pid: 70001, exitCode: null, signalCode: null, kill() {} };
@@ -289,7 +277,6 @@ test('任务1+2+3 Chromium 实测：开关原地零重建切换、一键移除�
   try {
     await new Promise((r) => setTimeout(r, 250));
 
-    // 截取外部模型工具栏（「一键移除所有模型」+ 单行× + 精简 DeepSeek 1214 列表）高清验收图
     if (SHOT_DIR) {
       fs.mkdirSync(SHOT_DIR, { recursive: true });
       const shot = await session.cdp.send('Page.captureScreenshot', { format: 'png' });
@@ -395,7 +382,6 @@ test('任务1+2+3 Chromium 实测：开关原地零重建切换、一键移除�
 test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗切换器挂载、浅深色切换与核心宿主开关验收', { timeout: 90000 }, async () => {
   const verifyMod = await import(pathToFileURL(path.join(ROOT, 'scripts', 'verify-rework-v3.mjs')).href);
 
-  // 严格复刻 Antigravity 2.40.1 真实 Hub DOM 结构（取自实机 language_server.exe main.js）
   const hub2401Html = `<!doctype html>
 <html lang="zh-CN" data-theme="dark" data-agy-theme="dark" class="dark">
 <head>
@@ -609,7 +595,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
   try {
     await new Promise((r) => setTimeout(r, 700));
 
-    // 若首次模式引导弹窗弹出：先断言不含 1.0.17 且随明暗主题实时切换 data-theme，随后彻底关闭以免遮挡主工作区
     const showcaseCheck = await session.cdp.evaluate(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       let el = document.getElementById('ag-dual-mode-showcase-overlay');
@@ -647,7 +632,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
     assert.equal(showcaseCheck.darkAttr, 'dark', '深色换肤时 #ag-dual-mode-showcase-overlay 必须立即同步为 data-theme="dark"');
     assert.equal(showcaseCheck.stillPresent, false, '关闭首次引导弹窗后必须彻底卸载，不得遮挡主工作区');
 
-    // 确认 2.40.1 顶栏左上角三态主题开关及全量核心模块已默认挂载且无任何遮罩
     const darkState = await session.cdp.evaluate(`(() => {
       const sw = document.querySelector('[data-ag-theme-tri-switch]');
       const navCluster = document.getElementById('hub-2401-nav-cluster');
@@ -693,7 +677,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
       fs.writeFileSync(path.join(SHOT_DIR, '02-topbar-theme-switch-2401-dark.png'), Buffer.from(shotDark.data, 'base64'));
     }
 
-    // 用真实鼠标坐标点击三态主题开关右侧（浅色档），等待 themeWashEl 彻底淡出移除后断言并截屏
     const clickTarget = await session.cdp.evaluate(`(() => {
       const sw = document.querySelector('[data-ag-theme-tri-switch]');
       const r = sw.getBoundingClientRect();
@@ -737,7 +720,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
       fs.writeFileSync(path.join(SHOT_DIR, '03-topbar-theme-switch-2401-light.png'), Buffer.from(shotLight.data, 'base64'));
     }
 
-    // 验证当宿主桥接返回 unsupported 时，runMenuThemeSceneTransition 必须提前唤醒退场，绝不挂满 1000ms 超时
     const unsupportedWashCheck = await session.cdp.evaluate(`(async () => {
       window.__mockHostThemeUnsupported = true;
       const sw = document.querySelector('[data-ag-theme-tri-switch]');
@@ -763,7 +745,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
     assert.equal(unsupRes.washGone, true, '宿主桥接 unsupported 时必须立即淡出移除 themeWashEl');
     assert.ok(unsupElapsed < 850, `宿主桥接 unsupported 时不得挂满 1000ms 超时，实测耗时 ${unsupElapsed}ms`);
 
-    // 恢复正常宿主桥接并切回深色（确保 html 也翻回 dark）
     await session.cdp.evaluate(`(async () => {
       window.__mockHostThemeUnsupported = false;
       await window.contextMeterAPI.hostTheme({ action: 'set', mode: 'dark' });
@@ -783,7 +764,6 @@ test('任务4+5 Chromium 实测：Antigravity 2.40.1 真实顶栏左上角明暗
     assert.equal(backDarkState.htmlTheme, 'dark', '宿主文档应切回 dark');
     assert.equal(backDarkState.hasWash, false, '切回深色后不得残留 themeWashEl');
 
-    // 直接调用真实插件打开原生设置页，展示多组真实 .ag-ns-switch 原生胶囊布尔开关长列表
     const nativeSettingsVerify = await session.cdp.evaluate(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       window.__AGContextMeter?.openContextSettingsForTest?.();

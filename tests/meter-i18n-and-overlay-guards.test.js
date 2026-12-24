@@ -121,7 +121,6 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
     assert.deepEqual(cjkLeaks, [], `${lang}.json 存在中文残留: ${cjkLeaks.slice(0, 10).join(', ')}`);
   }
 
-  // 校验 sidecar-i18n.json 覆盖全部 20 语言与 sidecar-ui.html data-i18n 键
   const sidecarI18nPath = path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json');
   assert.ok(fs.existsSync(sidecarI18nPath), '构建后必须生成 sidecars/panel/sidecar-i18n.json');
   const sidecarDicts = JSON.parse(fs.readFileSync(sidecarI18nPath, 'utf8'));
@@ -136,7 +135,6 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
     }
   }
 
-  // 校验客户端汉化跳过全部插件容器（包括底栏 composer-status-bar 与悬浮卡片）
   for (const rtRel of ['i18n/i18n-runtime.js', 'src/i18n/i18n-runtime.js']) {
     const rtSrc = fs.readFileSync(path.join(ROOT, rtRel), 'utf8');
     assert.match(rtSrc, /['"]composer-status-bar['"]/, `${rtRel} 必须保护 composer-status-bar`);
@@ -144,7 +142,6 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
     assert.match(rtSrc, /PLUGIN_OWNED_ID_PREFIX_RE/, `${rtRel} 必须包含插件 ID 前缀保护规则`);
   }
 
-  // 校验 template.html 新增关键展示节点全部带有 data-i18n
   const tpl = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
   for (const reqKey of [
     'composer.card.cacheRw',
@@ -208,13 +205,9 @@ test('插件主文档节点必须带有兼容新旧客户端汉化脚本的跳�
     'context-tooltip'
   ];
 
-  // 运行时对 #composer-status-bar 容器挂载 markPluginOwnedNode
   const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /markPluginOwnedNode\(csb\)/, 'main.js 必须在运行时为 #composer-status-bar 挂载跳过标记');
 
-  // 模拟客户端历史汉化脚本的忽略判断：
-  // 1) 新版通过 data-ag-plugin-i18n 属性跳过
-  // 2) 旧版通过 IGNORED_CLASSES 子串匹配（含 editor-instance）跳过，且部分旧版仅检查自身及至多 3 层祖先
   const legacyShouldIgnore = (tagOpen) => {
     const clsMatch = tagOpen.match(/\bclass="([^"]*)"/);
     const cls = clsMatch ? clsMatch[1] : '';

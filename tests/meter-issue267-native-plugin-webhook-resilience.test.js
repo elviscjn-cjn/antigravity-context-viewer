@@ -123,7 +123,6 @@ test('Issue #267 断言 2: 模拟 1.0.23 旧更新器漏拷 meter-webhook.js，�
   });
   assert.equal(inst.ok, true);
 
-  // 故意物理删除目标插件目录中的 meter-webhook.js，复现旧版 1.0.20~1.0.23 在线更新漏拷场景
   const webhookTarget = path.join(pluginDir, 'meter-webhook.js');
   assert.equal(fs.existsSync(webhookTarget), true);
   fs.unlinkSync(webhookTarget);
@@ -282,7 +281,6 @@ test('Issue #267 断言 4: applyUpdateAsync 原生插件更新优先委托新版
   const futureVersion = '9.9.9';
   const zipName = `antigravity-context-viewer_${futureVersion}_plugin.zip`;
 
-  // 基于当前真实 native-plugin-installer.js 构造新版安装器，额外增加一个旧版清单中不存在的新模块
   const realInstallerSrc = fs.readFileSync(path.join(repoRoot, 'lib', 'native-plugin-installer.js'), 'utf8');
   const upgradedInstallerSrc = realInstallerSrc.replace(
     "'meter-webhook.js',",

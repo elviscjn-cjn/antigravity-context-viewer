@@ -42,7 +42,6 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     const companionScript = path.join(tmpDir, 'meter-cli-companion.js');
     const settingsPath = path.join(tmpDir, 'settings.json');
 
-    // 写入模拟的原版代理脚本
     const originalScriptContent = [
       '@echo off',
       'setlocal',
@@ -55,21 +54,18 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     fs.writeFileSync(rawBinary, 'mock-binary', 'utf8');
     fs.writeFileSync(companionScript, '// mock companion', 'utf8');
 
-    // 用户原先拥有自己自定义的 statusLine 配置
     const userOriginalStatusLine = { command: 'my-custom-statusline-tool', stack_with_default: false };
     fs.writeFileSync(settingsPath, JSON.stringify({
       model: 'Gemini 4 Hydrogen',
       statusLine: userOriginalStatusLine
     }, null, 2), 'utf8');
 
-    // 1. 链路解析验证
     const chainInfo = resolveAgyLaunchChain({
       launchChain: [proxyScript, rawBinary]
     });
     assert.equal(chainInfo.proxyScript, proxyScript);
     assert.equal(chainInfo.rawBinary, rawBinary);
 
-    // 2. 增强生成验证 (保留代理、参数、退出码与 --run 包装托管)
     const adaptedContent = buildAdaptedProxyScript(originalScriptContent, companionScript, rawBinary);
     assert.ok(adaptedContent.includes('HTTP_PROXY=http://127.0.0.1:7897'), '必须保留原 HTTP_PROXY');
     assert.ok(adaptedContent.includes('HTTPS_PROXY=http://127.0.0.1:7897'), '必须保留原 HTTPS_PROXY');
@@ -80,7 +76,6 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     assert.equal(isScriptAdapted(originalScriptContent), false);
     assert.equal(isScriptAdapted(adaptedContent), true);
 
-    // 3. 安装适配器验证
     const installRes = installCliAdapter({
       proxyScript,
       rawBinary,
@@ -93,7 +88,6 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     assert.ok(fs.existsSync(`${proxyScript}.bak`), '必须生成 .bak 备份');
     assert.equal(fs.readFileSync(`${proxyScript}.bak`, 'utf8'), originalScriptContent, '备份内容必须与原版一致');
 
-    // 再次安装不覆盖已有原版 .bak
     const reInstallRes = installCliAdapter({
       proxyScript,
       rawBinary,
@@ -103,7 +97,6 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     assert.equal(reInstallRes.ok, true);
     assert.equal(reInstallRes.backupCreated, false, '重复安装绝不覆盖已有原版备份');
 
-    // 检查 settings.json 配置已指向 ACM
     const updatedSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     assert.ok(updatedSettings.statusLine, 'settings.json 必须配置 statusLine');
     assert.equal(updatedSettings.statusLine.stack_with_default, true);
@@ -118,13 +111,11 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
       assert.equal(buildCompatibleStatusLineCommand('/opt/my-tools/cli.js'), 'node /opt/my-tools/cli.js statusline');
     }
 
-    // 4. 状态检查验证
     const st = statusCliAdapter({ proxyScript, settingsPath });
     assert.equal(st.isAdapted, true);
     assert.equal(st.backupExists, true);
     assert.equal(st.statusLineConfigured, true);
 
-    // 5. 无损还原验证：必须将用户原先的 statusLine 原样恢复！
     const restoreRes = restoreCliAdapter({ proxyScript, settingsPath });
     assert.equal(restoreRes.ok, true);
     assert.equal(restoreRes.scriptRestored, true);
@@ -141,7 +132,6 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
 test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未就绪等待约束', () => {
   const tmpDir = makeTempDir('acm-companion-st-');
   try {
-    // 1. 参数解析
     const opts = parseCompanionArgs([
       '--target-pid', '99999',
       '--parent-pid', '88888',
@@ -155,7 +145,6 @@ test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未�
     assert.equal(opts.interval, 1000);
     assert.equal(opts.once, true);
 
-    // 2. PID 注册表读写与清理
     recordProcessSessionBinding({
       pid: process.pid,
       sessionId: 'test-sess-bind-1234',
@@ -166,7 +155,6 @@ test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未�
     assert.ok(binding);
     assert.equal(binding.sessionId, 'test-sess-bind-1234');
 
-    // 3. 多会话隔离匹配 (通过 PID 绑定精准匹配属于自身的会话)
     const mockScan = {
       sessions: [
         { sessionId: 'test-sess-other', cwd: 'D:\\work\\project-a', contextUsedTokens: 12000 },
@@ -181,22 +169,18 @@ test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未�
     assert.equal(matched.sessionId, 'test-sess-bind-1234');
     assert.equal(matched.contextUsedTokens, 34000);
 
-    // 4. 严格防串线约束：当未建立明确绑定时，绝不借用其他会话，必须返回 null！
     const unbindMatched = resolveSessionForCwd(mockScan, 'D:\\work\\project-a', {
-      targetPid: 987654, // 无任何绑定的无关 PID
+      targetPid: 987654,
       stateDir: tmpDir
     });
     assert.equal(unbindMatched, null, '未建立绑定的终端严禁回退到 scan.sessions[0]，必须返回 null');
 
-    // 5. 清理绑定
     removeProcessSessionBinding(process.pid, { stateDir: tmpDir });
     assert.equal(getProcessSessionBinding(process.pid, { stateDir: tmpDir }), null);
 
-    // 6. 进程存活检查
     assert.equal(isPidAlive(process.pid), true);
     assert.equal(isPidAlive(2147483640), false);
 
-    // 7. 跨子 shell (AG_METER_COMPANION_PID + targetPid) 同源绑定与清理验证
     recordProcessSessionBinding({
       pid: 445566,
       companionPid: 778899,
@@ -212,8 +196,8 @@ test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未�
       stateDir: tmpDir
     });
     const matchedByCompanion = resolveSessionForCwd(mockScan, 'D:\\work\\project-a', {
-      targetPid: 999111, // agy pid
-      companionPid: 778899, // companion pid
+      targetPid: 999111,
+      companionPid: 778899,
       stateDir: tmpDir
     });
     assert.equal(matchedByCompanion?.sessionId, 'test-sess-bind-1234', '状态栏通过 companionPid 写入的绑定必须被标题守护进程同源识别');
@@ -247,7 +231,6 @@ test('Step 7.1: 无代理原脚本适配与无 .bak 还原不注入硬编码 127
     assert.equal(adapted.includes('D:\\agy\\bin\\agy.exe'), false);
     assert.ok(adapted.includes(path.resolve(rawBinary)));
 
-    // 模拟已适配脚本但不存在 .bak 时的 restore 回退
     fs.writeFileSync(proxyScript, adapted, 'utf8');
     const restoreRes = restoreCliAdapter({ proxyScript, settingsPath });
     assert.equal(restoreRes.ok, true);
@@ -325,7 +308,6 @@ test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字�
     const settingsPath = path.join(tmpDir, 'settings.json');
     fs.writeFileSync(companionScript, '// mock companion\n', 'utf8');
 
-    // 构造带合法 Mach-O 64-bit LE 魔数 + 不可解码 UTF-8 字节 + NUL 的模拟原生二进制
     const machOBuf = Buffer.concat([
       Buffer.from([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01]),
       Buffer.from([0xFF, 0xFE, 0x80, 0x00, 0xC3, 0x28, 0xA0, 0xA1, 0x00, 0x00]),
@@ -335,7 +317,6 @@ test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字�
     const origSha = sha(machOBuf);
     assert.equal(isLikelyBinaryFile(agyBin), true, '应准确识别 Mach-O 二进制');
 
-    // 1. 模拟 Windows 误命中二进制：直接拒绝改写，原文件零改动
     const winReject = installCliAdapter({
       proxyScript: agyBin,
       rawBinary: agyBin,
@@ -347,7 +328,6 @@ test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字�
     assert.equal(winReject.code, 'BINARY_PROXY_UNSUPPORTED');
     assert.equal(sha(fs.readFileSync(agyBin)), origSha);
 
-    // 2. 模拟 macOS 自检失败：必须自动字节级回滚且不破坏原二进制
     const failRes = installCliAdapter({
       proxyScript: agyBin,
       rawBinary: agyBin,
@@ -362,7 +342,6 @@ test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字�
     assert.equal(sha(fs.readFileSync(agyBin)), origSha, '自检失败必须字节级回滚原 Mach-O 二进制');
     assert.equal(fs.existsSync(`${agyBin}.real`), false, '回滚后应清理旁置 .real 副本');
 
-    // 3. 模拟 macOS 正常安装：备份 SHA-256 逐字节一致，wrapper 为 POSIX #!/bin/sh 且 --run 指向 agy.real（不递归自身、不含 @echo off）
     const okRes = installCliAdapter({
       proxyScript: agyBin,
       rawBinary: agyBin,
@@ -384,7 +363,6 @@ test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字�
     assert.ok(wrapperTxt.includes('--run'), 'wrapper 必须包含 --run');
     assert.ok(wrapperTxt.includes(`${path.resolve(agyBin)}.real`), 'wrapper --run 必须指向 agy.real，禁止递归指向自身');
 
-    // 4. 无损还原：从 .bak 字节级还原原 Mach-O 并清理 agy.real
     const restRes = restoreCliAdapter({ proxyScript: agyBin, settingsPath, platform: 'darwin' });
     assert.equal(restRes.ok, true);
     assert.equal(restRes.scriptRestored, true);

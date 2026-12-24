@@ -104,7 +104,6 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
     now: () => mockNow
   });
 
-  // 预置 12 个带完整配额快照与多池多桶信息的账号
   for (let i = 1; i <= 12; i += 1) {
     const email = `member${String(i).padStart(2, '0')}@example.com`;
     mgr.addAccountWithCredential({
@@ -126,7 +125,6 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
   }
   mgr.saveStore(seededStore);
 
-  // 第 1 次为冷启动 miss
   const first = mgr.getOverviewState();
   assert.equal(first.ok, true);
   assert.equal(first.accounts.length, 12);
@@ -135,24 +133,21 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
   assert.equal(statsAfterFirst.misses, 1);
   assert.equal(statsAfterFirst.hits, 0);
 
-  // 原地篡改第 1 次（miss）返回对象的深层字段，不得污染内部缓存
   first.accounts[0].tierName = 'MUTATED_ON_MISS';
   first.accounts[0].capabilities.push('InjectedModel');
   first.accounts[0].quotaSnapshot.pools[0].remainingFraction = 0.001;
   first.autoSwitch.thresholdPct = 99;
 
-  // 短窗内连续调用 99 次（合计 100 次），全部命中缓存
   const cachedStart = performance.now();
   let lastCached = null;
   for (let i = 0; i < 99; i += 1) {
-    mockNow += 5; // 总前进 495ms < 1000ms
+    mockNow += 5;
     const snap = mgr.getOverviewState();
     if (i === 0) {
       assert.notEqual(snap.accounts[0].tierName, 'MUTATED_ON_MISS', '首次 miss 返回对象原地修改不得污染内部缓存');
       assert.equal(snap.accounts[0].capabilities.includes('InjectedModel'), false);
       assert.notEqual(snap.accounts[0].quotaSnapshot.pools[0].remainingFraction, 0.001);
       assert.notEqual(snap.autoSwitch.thresholdPct, 99);
-      // 再篡改 hit 返回的对象，验证深拷贝隔离
       snap.accounts[0].tierName = 'MUTATED_ON_HIT';
       snap.accounts[0].verifiedModels.families.push('TamperedFamily');
       snap.webhookNotification.provider = 'tampered';
@@ -169,7 +164,6 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
   assert.equal(statsAfter100.misses, 1, '短窗 100 次调用仅应构建 1 次');
   assert.equal(statsAfter100.hits, 99, '后 99 次应全部命中缓存');
 
-  // 对照 100 次 bypassCache 完整重算耗时，验证记忆化加速显著
   const uncachedStart = performance.now();
   for (let i = 0; i < 100; i += 1) {
     mgr.getOverviewState({ bypassCache: true });
@@ -180,13 +174,11 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
     `100 次缓存路径 (${cachedDurationMs.toFixed(2)}ms) 应明显快于 100 次无缓存重算 (${uncachedDurationMs.toFixed(2)}ms)`
   );
 
-  // 时间前进超过 1000ms TTL 后自动过期重算
   const missesBeforeExpire = mgr.getOverviewCacheStats().misses;
   mockNow += 1200;
   mgr.getOverviewState();
   assert.equal(mgr.getOverviewCacheStats().misses, missesBeforeExpire + 1, '超过 1000ms 短窗后应重新计算');
 
-  // 跨过配额 resetTime 边界时即使仍在 1000ms 内也会自动穿透重算
   mgr.addAccountWithCredential({
     email: 'reset-edge@example.com',
     name: 'Reset Edge',
@@ -199,10 +191,10 @@ test('W7-B: getOverviewState 短窗连续 100 次调用缓存加速与返回对�
   mgr.saveStore(resetStore);
   mgr.getOverviewState();
   const missesBeforeReset = mgr.getOverviewCacheStats().misses;
-  mockNow += 200; // 尚未跨过 400ms resetTime，命中缓存
+  mockNow += 200;
   mgr.getOverviewState();
   assert.equal(mgr.getOverviewCacheStats().misses, missesBeforeReset);
-  mockNow += 250; // 总推进 450ms < 1000ms，但跨过 400ms resetTime 边界
+  mockNow += 250;
   mgr.getOverviewState();
   assert.equal(mgr.getOverviewCacheStats().misses, missesBeforeReset + 1, '跨过账号配额重置点应立即穿透缓存重算');
 });
@@ -211,7 +203,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   const tmpRoot = makeTempDir('acm-w7b-invalidation-');
   t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
-  // 固定同一毫秒时间戳，验证全部变更在 0ms 间隔下即时生效
   const fixedNow = Date.now();
   let hostEmail = 'alpha@example.com';
   let activeOsCred = {
@@ -243,12 +234,10 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
     getHostUserStatus: async () => ({ email: hostEmail, userStatus: { email: hostEmail } })
   });
 
-  // 初始预热缓存
   const ov0 = mgr.getOverviewState();
   assert.equal(ov0.accounts.length, 0);
   const epoch0 = mgr.getOverviewCacheStats().mutationEpoch;
 
-  // 1. 导入当前客户端账号 -> 0ms 即时看到新账号
   const impRes = await mgr.importFromCurrentClient();
   assert.equal(impRes.ok, true);
   const ov1 = mgr.getOverviewState();
@@ -256,7 +245,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   assert.equal(ov1.activeAccountEmail, 'alpha@example.com');
   assert.ok(mgr.getOverviewCacheStats().mutationEpoch > epoch0);
 
-  // 2. 新增第二个账号 -> 0ms 即时可见
   mgr.addAccountWithCredential({
     email: 'beta@example.com',
     name: 'Beta User',
@@ -267,7 +255,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   const ov2 = mgr.getOverviewState();
   assert.equal(ov2.accounts.length, 2);
 
-  // 3. 同步配额刷新 -> 0ms 即时看到新剩余额度
   mgr.syncActiveHostQuotaSnapshot(
     {
       ok: true,
@@ -281,7 +268,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   const alphaView = ov3.accounts.find((a) => a.email === 'alpha@example.com');
   assert.equal(alphaView.quotaSnapshot.pools[0].remainingFraction, 0.35);
 
-  // 4. 自动切号配置更新 -> 0ms 即时可见
   const asRes = mgr.updateAutoSwitchConfig({
     enabled: true,
     thresholdPct: 18,
@@ -293,7 +279,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   assert.equal(ov4.autoSwitch.enabled, true);
   assert.equal(ov4.autoSwitch.thresholdPct, 18);
 
-  // 5. Webhook 配置更新 -> 0ms 即时可见
   const whRes = mgr.updateWebhookConfig({
     enabled: true,
     provider: 'generic',
@@ -304,32 +289,27 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   assert.equal(ov5.webhookNotification.enabled, true);
   assert.equal(ov5.webhookNotification.hasUrl, true);
 
-  // 6. 保活配置更新 -> 0ms 即时可见
   const kaRes = mgr.updateKeepaliveConfig({ intervalSec: 300 });
   assert.equal(kaRes.ok, true);
   const ov6 = mgr.getOverviewState();
   assert.equal(ov6.keepalive.intervalSec, 300);
 
-  // 7. 真实切号 alpha -> beta -> 0ms 即时切换活跃账号
   const swRes = await mgr.switchActiveAccount('beta@example.com', { verifyTimeoutMs: 1000 });
   assert.equal(swRes.ok, true);
   const ov7 = mgr.getOverviewState();
   assert.equal(ov7.activeAccountEmail, 'beta@example.com');
 
-  // 8. 标记封禁 -> 0ms 即时可见
   const susRes = mgr.markAccountSuspended('alpha@example.com', 'ACCOUNT_SUSPENDED');
   assert.equal(susRes.ok, true);
   const ov8 = mgr.getOverviewState();
   assert.equal(ov8.accounts.find((a) => a.email === 'alpha@example.com').suspended, true);
 
-  // 9. 删除账号 -> 0ms 即时移除
   const rmRes = mgr.removeAccount('alpha@example.com');
   assert.equal(rmRes.ok, true);
   const ov9 = mgr.getOverviewState();
   assert.equal(ov9.accounts.length, 1);
   assert.equal(ov9.accounts[0].email, 'beta@example.com');
 
-  // 10. 底层 accounts_v1.json 文件被外部修改（mtimeMs/size 变动）-> 立即递增 mutationEpoch 并返回新状态
   const storePath = mgr.getPaths().storePath;
   const epochBeforeDiskEdit = mgr.getOverviewCacheStats().mutationEpoch;
   const rawStore = JSON.parse(fs.readFileSync(storePath, 'utf8'));
@@ -342,7 +322,6 @@ test('W7-B: 任意账号状态变更（导入/刷新/切号/封禁/删除/配置
   assert.equal(ov10.accounts[0].name, 'Beta Externally Updated Name', '外部修改 accounts_v1.json 后应立即失效缓存并读取新值');
   assert.ok(mgr.getOverviewCacheStats().mutationEpoch > epochBeforeDiskEdit, '底层文件变动应立即递增 mutationEpoch');
 
-  // 11. 外部修改 custom_plan_v1.json（套餐覆盖 / webhook）-> 立即失效缓存
   const epochBeforePlanEdit = mgr.getOverviewCacheStats().mutationEpoch;
   collectorMod.savePluginSettings({
     webhookNotification: {
@@ -489,7 +468,6 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
     keyBeta: 'VAL_0002'
   });
 
-  // 1. 首次读取 miss，随后不同键顺序与等价路径表示均命中同一缓存条目
   const r1 = accountsMod.readStateDbItems(mainDb, ['keyAlpha', 'keyBeta']);
   assert.equal(r1.keyAlpha, 'VAL_0001');
   assert.equal(r1.keyBeta, 'VAL_0002');
@@ -503,7 +481,6 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
   assert.equal(accountsMod.getStateDbItemsCacheStatsForTest().hits, 1, '键序不同与等价路径应命中同一缓存');
   assert.equal(accountsMod.getStateDbItemsCacheSizeForTest(), 1);
 
-  // 2. writeStateDbItems 覆写同长度值后立即精准失效（即便是同毫秒、同字节长度覆写）
   const wr = accountsMod.writeStateDbItems(altPath, { keyAlpha: 'VAL_9999' });
   assert.equal(wr.ok, true);
   assert.ok(accountsMod.getStateDbItemsCacheStatsForTest().invalidations >= 1, '写盘后应立即失效该库缓存');
@@ -512,7 +489,6 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
   assert.equal(r3.keyAlpha, 'VAL_9999', '写盘后立刻读取必须返回最新值');
   assert.equal(accountsMod.getStateDbItemsCacheStatsForTest().misses, 2);
 
-  // 3. 超过 MAX_STATE_DB_ITEMS_CACHE (32) 时按标准 LRU 单条淘汰，不发生整表清空抖动
   accountsMod.resetStateDbItemsCacheForTest();
   const dbPaths = [];
   for (let i = 0; i < 40; i += 1) {
@@ -521,7 +497,6 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
     dbPaths.push(p);
   }
 
-  // 先填满 32 条 [0..31]
   for (let i = 0; i < 32; i += 1) {
     const out = accountsMod.readStateDbItems(dbPaths[i], ['slot']);
     assert.equal(out.slot, `db-${i}`);
@@ -529,13 +504,11 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
   assert.equal(accountsMod.getStateDbItemsCacheSizeForTest(), 32);
   assert.equal(accountsMod.getStateDbItemsCacheStatsForTest().evictions, 0);
 
-  // 再次访问 dbPaths[0] 使其晋升为最近使用（LRU 尾部），避免被接下来 8 条挤出
   const hotRead = accountsMod.readStateDbItems(dbPaths[0], ['slot']);
   assert.equal(hotRead.slot, 'db-0');
   const hitsAfterHot = accountsMod.getStateDbItemsCacheStatsForTest().hits;
   assert.equal(hitsAfterHot, 1);
 
-  // 再读取 8 个新库 [32..39]，应触发精确 8 次单条淘汰，缓存大小稳定为 32
   for (let i = 32; i < 40; i += 1) {
     const out = accountsMod.readStateDbItems(dbPaths[i], ['slot']);
     assert.equal(out.slot, `db-${i}`);
@@ -545,7 +518,6 @@ test('W7-B: readStateDbItems 键序复用、writeStateDbItems 写后即时失效
   const afterOverflow = accountsMod.getStateDbItemsCacheStatsForTest();
   assert.equal(afterOverflow.evictions, 8, '超出 8 条应触发精确 8 次单条淘汰');
 
-  // 热点 dbPaths[0] 仍在缓存中（再次读取命中 hit），而冷门 dbPaths[1] 已被淘汰（再次读取触发 miss）
   accountsMod.readStateDbItems(dbPaths[0], ['slot']);
   assert.equal(accountsMod.getStateDbItemsCacheStatsForTest().hits, afterOverflow.hits + 1, 'LRU 晋升的热点 db0 应保留在缓存中');
 
@@ -607,7 +579,6 @@ test('W7-B: cleanupStaleAccountTempFiles 与 atomicWriteJson 临时凭据防残�
   assert.equal(fs.existsSync(aliveBakTmp), true, '存活进程对应的备份临时文件不得误删');
   assert.equal(fs.existsSync(realOauthFile), true, '正式凭据文件不得误删');
 
-  // 故障注入：当敏感模式 atomicWriteJson 重命名失败且 unlink 也失败时，临时文件内容应已被清零截断
   let leakedTmpPath = '';
   assert.throws(() => {
     accountsMod.atomicWriteJson(path.join(stateDir, 'accounts_v1.json'), { secret: 'sensitive-token-payload' }, {

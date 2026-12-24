@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * 校验 docs/swarm-migration-blueprint.md 里的证据是否成立：
- *  1) 所有 file:line 引用（IX/APP/HIVE/MM/BC/CH/RD/NS/PA/NA/MO/sidecar.json/hive.css/styles.css/gif.js/package.json/narrator_bootstrap.js）
- *     是否落在源文件行数范围内；
- *  2) 文档里出现的 DOM 标识（swarm- 前缀、o2- 前缀、data-testid= 与 #id 形式）是否真的存在于 UI 源码中。
- *
- * 用法: node scripts/verify-swarm-blueprint.mjs [--doc <path>] [--root <builtin 目录>]
- */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -41,11 +33,8 @@ const MAP = {
   'narrator_bootstrap.js': path.join(BOARD, 'narrator_bootstrap.js'),
 };
 
-// README 记载但源码中不存在的标识（已知漂移，正文已标注）
 const KNOWN_DRIFT = new Set(['swarm-member-model', 'swarm-members-show-killed', 'swarm-members-toolbar']);
-// 属于宿主 bundle 的标识
 const HOST_SIDE = new Set(['sidecar-iframe-slot']);
-// 文档自身的工具名前缀，不是 DOM 标识
 const NOISE = new Set(['swarm-blueprint']);
 
 const doc = fs.readFileSync(DOC, 'utf8');

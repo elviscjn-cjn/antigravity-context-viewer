@@ -45,7 +45,6 @@ test('Issue #224: WSL2 下 getStateDir 自动桥接到 Windows 侧 AntigravityCo
   const sandbox = makeSandboxDir('ag-issue224-state-');
   wslUtils.clearWslPathCaches();
   try {
-    // 构造虚拟 /mnt/c/Users/Alice/... 与 /home/alice/.gemini/config/plugins/context-viewer
     const winStateReal = path.join(sandbox, 'mnt', 'c', 'Users', 'Alice', 'AppData', 'Local', 'AntigravityContextMeter');
     const winAppDataReal = path.join(sandbox, 'mnt', 'c', 'Users', 'Alice', 'AppData', 'Roaming', 'Antigravity');
     const wslPluginReal = path.join(sandbox, 'home', 'alice', '.gemini', 'config', 'plugins', 'context-viewer');
@@ -54,7 +53,6 @@ test('Issue #224: WSL2 下 getStateDir 自动桥接到 Windows 侧 AntigravityCo
     fs.mkdirSync(wslPluginReal, { recursive: true });
     fs.writeFileSync(path.join(winStateReal, 'accounts_v1.json'), JSON.stringify({ accounts: [{ email: 'alice@example.com' }] }), 'utf8');
 
-    // 1. 虚拟 POSIX FS：零配置自动桥接到 /mnt/c/Users/Alice/AppData/Local/AntigravityContextMeter
     const vfs = createVirtualPosixFs(sandbox);
     const bridgedVirtual = asarEngine.getStateDir({
       enableWslBridge: true,
@@ -68,7 +66,6 @@ test('Issue #224: WSL2 下 getStateDir 自动桥接到 Windows 侧 AntigravityCo
     assert.equal(bridgedVirtual, '/mnt/c/Users/Alice/AppData/Local/AntigravityContextMeter');
     assert.equal(vfs.existsSync(`${bridgedVirtual}/accounts_v1.json`), true);
 
-    // 2. 真实 os.tmpdir() winUsersRoot 路径（不传虚拟 fs）同样自动桥接
     const bridgedReal = asarEngine.getStateDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -80,7 +77,6 @@ test('Issue #224: WSL2 下 getStateDir 自动桥接到 Windows 侧 AntigravityCo
     });
     assert.equal(path.resolve(bridgedReal), path.resolve(winStateReal));
 
-    // 3. 通过 AG_METER_WIN_USERPROFILE 明确指定自定义盘 /mnt/d/Users/Bob（即使状态目录尚未创建）也能自动桥接并创建目录
     const bobProfileReal = path.join(sandbox, 'mnt', 'd', 'Users', 'Bob');
     fs.mkdirSync(bobProfileReal, { recursive: true });
     const bridgedBob = asarEngine.getStateDir({
@@ -104,7 +100,6 @@ test('Issue #224: WSL2 下 probeWindowsHostPathsFromWsl 自动发现自定义盘
   const sandbox = makeSandboxDir('ag-issue224-custom-drive-');
   wslUtils.clearWslPathCaches();
   try {
-    // /mnt/c/Users 仅有系统保留目录，真实用户数据位于 /mnt/d/Users/Carol
     fs.mkdirSync(path.join(sandbox, 'mnt', 'c', 'Users', 'Public'), { recursive: true });
     fs.mkdirSync(path.join(sandbox, 'mnt', 'd', 'Users', 'Carol', 'AppData', 'Local', 'AntigravityContextMeter'), { recursive: true });
     fs.mkdirSync(path.join(sandbox, 'mnt', 'd', 'Users', 'Carol', 'AppData', 'Roaming', 'Antigravity'), { recursive: true });
@@ -151,7 +146,6 @@ test('Issue #224: WSL2 下 getAppDataDir 在 Linux ~/.config/Antigravity 缺失�
 
     const vfs = createVirtualPosixFs(sandbox);
 
-    // 1. Linux ~/.config/Antigravity 缺失时自动回退到 /mnt/c/Users/Alice/AppData/Roaming
     const bridgedRoaming = asarEngine.getAppDataDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -164,7 +158,6 @@ test('Issue #224: WSL2 下 getAppDataDir 在 Linux ~/.config/Antigravity 缺失�
     assert.equal(bridgedRoaming, '/mnt/c/Users/Alice/AppData/Roaming');
     assert.equal(vfs.existsSync(`${bridgedRoaming}/Antigravity/User/globalStorage`), true);
 
-    // 2. 显式 XDG_CONFIG_HOME 优先，不触发 Windows 回退
     const explicitXdg = asarEngine.getAppDataDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -176,7 +169,6 @@ test('Issue #224: WSL2 下 getAppDataDir 在 Linux ~/.config/Antigravity 缺失�
     });
     assert.equal(explicitXdg, '/home/alice/.custom-config');
 
-    // 3. 若 Linux 本地 ~/.config/Antigravity 已存在，优先使用本地 Linux 配置目录
     fs.mkdirSync(path.join(sandbox, 'home', 'alice', '.config', 'Antigravity'), { recursive: true });
     const localConfig = asarEngine.getAppDataDir({
       enableWslBridge: true,
@@ -223,7 +215,6 @@ test('Issue #224: WSL2 下 resolveAsarTarget 在 Linux 路径均未命中时自�
     assert.equal(resUser.source, 'wsl_windows_host');
     assert.equal(resUser.asarPath, '/mnt/c/Users/Alice/AppData/Local/Programs/antigravity/resources/app.asar');
 
-    // 移除用户目录安装后应继续命中 Program Files/Antigravity/resources/app.asar
     fs.unlinkSync(userAsarReal);
     const resPf = asarEngine.resolveAsarTarget(null, {
       enableWslBridge: true,
@@ -256,7 +247,6 @@ test('Issue #224: 纯 Linux 桌面与显式 AG_METER_STATE_DIR / XDG_STATE_HOME 
 
     const vfs = createVirtualPosixFs(sandbox);
 
-    // 1. 纯 Linux 桌面（非 WSL）即使开启 enableWslBridge 也不桥接 /mnt/c
     const pureLinuxState = asarEngine.getStateDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -279,7 +269,6 @@ test('Issue #224: 纯 Linux 桌面与显式 AG_METER_STATE_DIR / XDG_STATE_HOME 
     });
     assert.equal(pureLinuxAppData.replace(/\\/g, '/'), '/home/linuxuser/.config');
 
-    // 2. WSL2 下显式设置 AG_METER_STATE_DIR 保持原显式路径
     const explicitEnvState = asarEngine.getStateDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -291,7 +280,6 @@ test('Issue #224: 纯 Linux 桌面与显式 AG_METER_STATE_DIR / XDG_STATE_HOME 
     });
     assert.equal(explicitEnvState, '/home/linuxuser/my-state');
 
-    // 3. WSL2 下显式设置 XDG_STATE_HOME 保持 XDG 路径不自动桥接 Windows
     const explicitXdgState = asarEngine.getStateDir({
       enableWslBridge: true,
       platform: 'linux',
@@ -316,7 +304,6 @@ test('Issue #224: 测试隔离安全门禁在 NODE_ENV=test / NODE_TEST_CONTEXT 
     fs.mkdirSync(path.join(sandbox, 'mnt', 'c', 'Users', 'Alice', 'AppData', 'Roaming', 'Antigravity'), { recursive: true });
     fs.mkdirSync(path.join(sandbox, 'home', 'alice'), { recursive: true });
 
-    // 1. 当前处于 node:test (NODE_TEST_CONTEXT 非空)，未显式传 enableWslBridge: true 时不访问 /mnt/c 与 /proc/version
     const touchedPaths = [];
     const vfs = createVirtualPosixFs(sandbox, touchedPaths);
     const stateInTest = asarEngine.getStateDir({
@@ -343,7 +330,6 @@ test('Issue #224: 测试隔离安全门禁在 NODE_ENV=test / NODE_TEST_CONTEXT 
       `测试隔离门禁下不得探测 /mnt 或 /proc/version，实际触达: ${JSON.stringify(touchedPaths)}`
     );
 
-    // 2. 独立子进程在 NODE_ENV=test（清除 NODE_TEST_CONTEXT）下无参调用 getStateDir() 仍保持隔离
     const subHome = path.join(sandbox, 'isolated-home');
     fs.mkdirSync(subHome, { recursive: true });
     const subOut = execFileSync(process.execPath, ['-e', `
@@ -393,7 +379,6 @@ test('Issue #224: buildWslSyncDiagnosticSummary 在 wsl_windows_host_auto 自动
       noCache: true
     };
 
-    // 1. 无需手写 AG_METER_STATE_DIR，自动桥接生效 + WSL 插件已安装 -> stateDirBridged=true, ready=true
     const diagAuto = wslUtils.buildWslSyncDiagnosticSummary(null, baseOpts);
     assert.equal(diagAuto.isWsl, true);
     assert.equal(diagAuto.hasWinStateDir, true);
@@ -408,7 +393,6 @@ test('Issue #224: buildWslSyncDiagnosticSummary 在 wsl_windows_host_auto 自动
     assert.equal(planAuto.ready, true);
     assert.deepEqual(planAuto.steps, []);
 
-    // 2. 若用户显式设置了 XDG_STATE_HOME 或将 AG_METER_STATE_DIR 指向隔离路径，则不算桥接至 Windows
     const diagXdg = wslUtils.buildWslSyncDiagnosticSummary(null, {
       ...baseOpts,
       env: { ...WSL2_ENV, XDG_STATE_HOME: path.join(sandbox, 'xdg-state') }

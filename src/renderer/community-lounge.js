@@ -1,22 +1,3 @@
-/**
- * 左侧主导航列「社区讨论」全仓库 GitHub Issues & PRs 双向同步原生广场与可剥离悬浮卡片模块
- * (src/renderer/community-lounge.js)
- *
- * 核心职责：
- * 1. 在左侧主导航列紧贴「上下文汇总」(#ag-sidebar-insights-btn) 正下方同级挂载 #ag-sidebar-community-btn，
- *    复用宿主原生导航几何与 8px 图文间距，保留 MutationObserver 短路 + rAF 节流与无延迟深浅主题同步；
- * 2. 提供全屏独立页 (#ag-community-lounge-page)，完整铺满右侧视口 (bottom: 0) 并联动遮罩宿主顶栏残留，
- *    零 100% 绿标、零彩色 Emoji、零毛玻璃、零假种子用户、零原生 select 下拉框；
- * 3. 全仓库 GitHub Issues（每个 Issue 即独立话题频道，#161 置顶综合讨论大厅）与 Pull Requests 双向实时同步：
- *    - 优先通过 deps / HostTransport / IPC 走后端 /community-lounge-feed、/community-lounge-comment、
- *      /community-submit-issue、/community-submit-pr；
- *    - 无后端时自带纯前端 fetch GitHub REST API 双保险兜底，并按线程缓存至内存与 localStorage 实现切帖秒开；
- * 4. 支持在插件内直接「+ 开新话题（新建 Issue）」与「+ 提交 PR」，创建成功立即插入左侧列表并自动切入讨论串；
- *    支持切换任意 #Issue / #PR 查看完整主楼（含 PR 分支与 diff 统计）与时间顺序楼层评论，并在底部直接双向回帖；
- * 5. 保留可剥离悬浮卡片 (#ag-community-floating-card)：500Hz GPU translate3d 丝滑拖拽、右下角缩放、
- *    36px 极薄单轨实时动态脉冲条，以及自绘深碳圆角上拉话题/PR 选择器与直发回帖；
- * 6. 所有外链与纯 𝕏 矢量单图标按钮统一走多通道安全外链桥 openExternalSafe。
- */
 (function (rootScope) {
   'use strict';
 
@@ -89,7 +70,6 @@
     LEFT_COLLAPSED: 'ag_cl_left_collapsed_v1'
   });
 
-  /* 筛选分段标签定义（磁吸滑块） */
   const FILTER_TABS = Object.freeze([
     { id: 'all', labelKey: 'filterAll', shortKey: 'filterAllShort', icon: 'layers' },
     { id: 'issues', labelKey: 'filterIssues', shortKey: 'filterIssuesShort', icon: 'issueOpen' },
@@ -98,7 +78,6 @@
     { id: 'closed', labelKey: 'filterClosed', shortKey: 'filterClosedShort', icon: 'issueClosed' }
   ]);
 
-  /* 新建 Issue 话题类型（供自绘深碳圆角下拉菜单使用，严格对齐后端 ISSUE_CATEGORY_PREFIX） */
   const ISSUE_CATEGORIES = Object.freeze([
     { id: 'feedback', labelKey: 'catDiscussion', descKey: 'catDiscussionDesc', icon: 'bubbles', dotColor: '#5f8de8', prefix: '[Feedback]' },
     { id: 'feature', labelKey: 'catFeature', descKey: 'catFeatureDesc', icon: 'spark', dotColor: '#34d399', prefix: '[Feature]' },
@@ -106,7 +85,6 @@
   ]);
   const ISSUE_CATEGORY_MAP = Object.freeze(Object.fromEntries(ISSUE_CATEGORIES.map((c) => [c.id, c])));
 
-  /* 向后兼容保留历史频道常量导出与分类器 */
   const CHANNELS = Object.freeze([
     { id: 'all', labelKey: 'communityLounge.chAll', shortKey: 'communityLounge.chAllShort', icon: 'layers', tone: 'blue', barColor: '#5f8de8' },
     { id: 'pain', labelKey: 'communityLounge.chPain', shortKey: 'communityLounge.chPainShort', icon: 'alert', tone: 'rose', barColor: '#f43f5e' },
@@ -917,9 +895,6 @@
     ));
   }
 
-  /**
-   * 格式化限流剩余倒计时为 mm:ss（超过 1 小时保留完整分钟数如 65:00，最小 00:00）。
-   */
   function formatCountdownMmSs(remainingSec) {
     const safeSec = Math.max(0, Math.ceil(Number(remainingSec) || 0));
     const mins = Math.floor(safeSec / 60);
@@ -927,9 +902,6 @@
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  /**
-   * 格式化缓存时间标签（返回 HH:MM，便于顶栏胶囊与横条紧凑显示“缓存于 xx:xx”）。
-   */
   function formatCachedAtClock(cachedAtMs) {
     const ms = Number(cachedAtMs);
     if (!Number.isFinite(ms) || ms <= 0) return '';
@@ -940,9 +912,6 @@
     return `${hh}:${mm}`;
   }
 
-  /**
-   * 格式化回帖输入框占位符：当帖子标题为空或与 #number 重复时仅显示 #number，彻底杜绝 `#161 (#161) ，` 重复拼接。
-   */
   function formatComposerPlaceholder(number, rawTitle, exFn, maxTitleLen = 32) {
     const num = Math.max(1, Number(number) || ISSUE_NUMBER);
     const cleanTitle = String(rawTitle || '').replace(/\s+/g, ' ').trim();
@@ -963,9 +932,6 @@
       : `\u76f4\u63a5\u53cc\u5411\u56de\u5e16\u81f3 #${num}\uff08${truncated}\uff09\uff0c\u56de\u8f66\u53d1\u9001...`;
   }
 
-  /**
-   * 解析前端直连 fetch 响应头中的 GitHub 限流元数据。
-   */
   function parseFrontendRateLimitHeaders(headers, nowMs = Date.now()) {
     const readH = (name) => {
       if (!headers) return '';
@@ -1004,9 +970,6 @@
     };
   }
 
-  /**
-   * 从前后端统一响应体推断三态错误分类：rate_limited / auth_expired / network_offline / null。
-   */
   function inferErrorCategoryFromResponse(res) {
     if (!res || typeof res !== 'object') return 'network_offline';
     if (res.errorCategory === 'rate_limited' || res.errorCategory === 'auth_expired' || res.errorCategory === 'network_offline') {
@@ -1037,9 +1000,6 @@
     return 'network_offline';
   }
 
-  /**
-   * 计算后台自动重连退避时长（正常 30s；错误走 15s->30s->60s->120s->300s 指数退避 + ±10% 抖动；限流优先等待 resetEpochSec）。
-   */
   function computeAutoSyncBackoffDelayMs({
     errorCategory = null,
     rateLimit = null,
@@ -1135,15 +1095,11 @@
     return text;
   }
 
-  /**
-   * 安全清洗 Markdown 源码：剥离危险脚本/标签/内联事件，但完整保留 GFM 语法与安全 <img> 标签。
-   */
   function sanitizeMarkdownSource(input, maxLen = 16000) {
     let text = String(input == null ? '' : input);
     text = text.replace(/<!--[\s\S]*?-->/g, '');
     text = text.replace(/<\s*(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
     text = text.replace(/<br\s*\/?>/gi, '\n');
-    // 仅保留清洗后的安全 <img> 标签，其余 HTML 标签安全剥离
     text = text.replace(/<img\b([^>]*)>/gi, (_, attrs) => {
       const srcMatch = String(attrs || '').match(/\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
       const rawSrc = (srcMatch && (srcMatch[1] || srcMatch[2] || srcMatch[3]) || '').trim();
@@ -1167,9 +1123,6 @@
     return text;
   }
 
-  /**
-   * 清洗主楼正文：保留换行结构以便阅读，同时剥离危险 HTML/脚本/内联事件与隐藏环境注释。
-   */
   function sanitizeThreadBody(input, maxLen = 6000) {
     let text = String(input == null ? '' : input);
     text = text.replace(/<!--[\s\S]*?-->/g, '');
@@ -1351,9 +1304,6 @@
     );
   }
 
-  /**
-   * 预构建轻量小写搜索索引串（含 #编号、标题、@作者、PR 分支与标签），避免搜索输入时重复拼接与 .toLowerCase()。
-   */
   function buildThreadSearchText(t) {
     if (!t || typeof t !== 'object') return '';
     const num = t.number != null ? String(t.number) : '';
@@ -1366,9 +1316,6 @@
     return `#${num} ${title} @${author} ${head} ${labelsStr}`.toLowerCase();
   }
 
-  /**
-   * 归一化单个 GitHub Issue / PR 话题条目（同时兼容后端规范结构与 GitHub REST 原始结构）。
-   */
   function normalizeThreadItem(raw, prExtra = null) {
     if (!raw || typeof raw !== 'object') return null;
     const num = Number(raw.number);
@@ -1478,9 +1425,6 @@
     return threadObj;
   }
 
-  /**
-   * 归一化单条真实 GitHub 评论（同时支持单帖评论流与全仓库跨帖最新评论流）。
-   */
   function normalizeRealComment(raw, fallbackFloor = null, fallbackThreadNumber = null) {
     if (!raw || typeof raw !== 'object') return null;
     const commentId = Number(raw.commentId ?? raw.id) || 0;
@@ -1548,7 +1492,6 @@
     };
   }
 
-  /* === 1.45px 单色线性 SVG 图标集（严格零彩色 Emoji） === */
   function createSvg(doc, kind, size = 13, extraClass = '') {
     const ns = 'http://www.w3.org/2000/svg';
     const mk = (tag) => (typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, tag) : doc.createElement(tag));
@@ -1688,11 +1631,6 @@
     return { icon: 'issueOpen', tone: 'emerald', stateKey: 'stateOpen' };
   }
 
-  /**
-   * 完整且安全（纯 DOM，不经 innerHTML）的 GitHub Flavored Markdown (GFM) 渲染器：
-   * 支持图片、GIF 动图、GitHub user-attachments/assets、点击灯箱放大、失败降级卡片、
-   * 围栏代码块与一键复制、引用块、标题、表格、自绘任务清单、有序/无序列表、行内格式、#号互跳、@提及与安全外链。
-   */
   function renderGfmToElement(doc, rawMarkdown, opts = {}) {
     const root = doc.createElement('div');
     root.className = 'ag-cl-md';
@@ -1751,7 +1689,6 @@
     const appendInlineNodes = (parent, text) => {
       const str = String(text || '');
       if (!str) return;
-      // 顺序匹配：HTML <img> | MD ![alt](url) | 行内代码 | MD [text](url) | 裸 URL | 加粗 | 删除线 | 斜体 | #编号 | @用户名
       const tokenRe = /(<img\b[^>]+>)|(!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(`([^`]+)`)|(\[([^\]]+)\]\((https:\/\/[^)\s]+)\))|((?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)[^\s<>"'`)\]]+)|(\*\*([^*]+)\*\*|__([^_]+)__)|(~~([^~]+)~~)|(\*([^*\n]+)\*)|((?:^|[\s([（])#(\d{1,6})\b)|((?:^|[\s([（])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\b)/g;
       let lastIdx = 0;
       let m;
@@ -1906,7 +1843,6 @@
           continue;
         }
 
-        // 1. 围栏代码块
         const fenceM = line.match(/^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+.#-]*)\s*$/);
         if (fenceM) {
           const fenceCh = fenceM[1][0];
@@ -1958,7 +1894,6 @@
           continue;
         }
 
-        // 2. 水平分割线
         if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(trimmed)) {
           const hr = doc.createElement('hr');
           hr.className = 'ag-cl-md-hr';
@@ -1967,7 +1902,6 @@
           continue;
         }
 
-        // 3. 标题 # ~ ####
         const headM = line.match(/^\s*(#{1,4})\s+(.+)$/);
         if (headM) {
           const level = Math.min(4, headM[1].length);
@@ -1979,7 +1913,6 @@
           continue;
         }
 
-        // 4. 引用块 > ...
         if (/^\s*>/.test(line)) {
           const qLines = [];
           while (i < lines.length && (/^\s*>/.test(lines[i]) || (lines[i].trim() === '' && i + 1 < lines.length && /^\s*>/.test(lines[i + 1])))) {
@@ -1994,7 +1927,6 @@
           continue;
         }
 
-        // 5. GFM 表格
         if (line.includes('|') && i + 1 < lines.length && isTableSepLine(lines[i + 1])) {
           const headers = splitTableRow(line);
           i += 2;
@@ -2032,7 +1964,6 @@
           continue;
         }
 
-        // 6. 任务清单与无序/有序列表
         const ulMatch = line.match(/^\s*[-*+]\s+(.*)$/);
         const olMatch = !ulMatch ? line.match(/^\s*(\d+)\.\s+(.*)$/) : null;
         if (ulMatch || olMatch) {
@@ -2069,7 +2000,6 @@
           continue;
         }
 
-        // 7. 独立成行的图片 / GIF / GitHub 附件 URL
         if (/^<img\b[^>]+>$/i.test(trimmed)) {
           const parsedImg = parseCleanImgTag(trimmed);
           if (parsedImg) container.appendChild(createMediaFigure(parsedImg.src, parsedImg.alt, parsedImg.width));
@@ -2088,7 +2018,6 @@
           continue;
         }
 
-        // 8. 普通段落（合并连续非特殊文本行）
         const pLines = [];
         while (i < lines.length) {
           const cur = lines[i];
@@ -5194,9 +5123,6 @@
     });
   }
 
-  /**
-   * 社区讨论主控制器（全仓库 GitHub Issues 话题频道 + PRs 双向原生广场 + 可剥离悬浮卡片）
-   */
   function createCommunityLoungeController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || (typeof window !== 'undefined' ? window : null);
@@ -5322,7 +5248,6 @@
         try {
           const out = deps.onOpenExternal(target);
           if (out === false) {
-            // 显式返回 false 时继续走下一级桥接
           } else if (out && typeof out.then === 'function') {
             out.then((resolved) => {
               if (resolved === false || (resolved && resolved.ok === false)) {
@@ -5355,7 +5280,6 @@
       return openViaTempAnchor(target);
     };
 
-    // === 真实 GitHub Issues & PRs 广场状态库（严格零假种子数据） ===
     const cachedIndex = safeStorageGet(storage, STORAGE_KEYS.INDEX_CACHE);
     const cachedThreadsMapRaw = safeStorageGet(storage, STORAGE_KEYS.THREAD_CACHE);
     const persistedVotes = safeStorageGet(storage, STORAGE_KEYS.VOTES) || {};
@@ -5414,23 +5338,23 @@
         : hydratedThreads.filter((t) => t.kind === 'pr' && t.rawState === 'open').length,
       syncedAt: Number.isFinite(Number(cachedIndex?.syncedAt)) ? Number(cachedIndex.syncedAt) : 0,
       indexEtag: typeof cachedIndex?.indexEtag === 'string' ? cachedIndex.indexEtag : '',
-      syncStatus: hydratedThreads.length ? 'synced' : 'idle', // idle | loading | synced | error
+      syncStatus: hydratedThreads.length ? 'synced' : 'idle',
       syncError: '',
-      errorCategory: null, // rate_limited | auth_expired | network_offline | null
+      errorCategory: null,
       rateLimit: null,
       cachedFallback: false,
       cachedAtMs: Number.isFinite(Number(cachedIndex?.syncedAt)) ? Number(cachedIndex.syncedAt) : 0,
       authExpiredDegraded: false,
       retryAttempt: 0,
       nextRetryAtMs: 0,
-      filterTab: 'all', // all | issues | prs | open | closed
-      floatingFilter: 'all', // all | issues | prs
+      filterTab: 'all',
+      floatingFilter: 'all',
       searchQuery: '',
       activeThreadNumber: defaultActiveNum,
-      activeThreadStatus: threadDetailsMap.has(defaultActiveNum) ? 'synced' : 'idle', // idle | loading | synced | error
+      activeThreadStatus: threadDetailsMap.has(defaultActiveNum) ? 'synced' : 'idle',
       activeThreadError: '',
-      commentSort: 'asc', // asc | desc
-      rightMode: 'thread', // thread | new-issue | new-pr
+      commentSort: 'asc',
+      rightMode: 'thread',
       expandedOpMap: {},
       paused: false,
       draftByThread: {},
@@ -5453,7 +5377,7 @@
       authReady: null,
       authLogin: '',
       showAuthPrompt: false,
-      authPromptContext: 'comment', // comment | issue | pr
+      authPromptContext: 'comment',
       authInProgress: false,
       authSessionId: '',
       authUserCode: '',
@@ -5465,7 +5389,7 @@
       leftPaneCollapsed: initialLeftPaneCollapsed,
       tickerSpeed: initialTickerSpeed,
       renderedThreadLimit: LEFT_LIST_PAGE_SIZE,
-      composerMode: 'write', // write | preview
+      composerMode: 'write',
       composerEditorHeight: initialComposerHeight,
       insertMediaOpen: false,
       pasteImageHintVisible: false,
@@ -5719,10 +5643,9 @@
       return list;
     }
 
-    // === 前后端双通道拉取全仓库 Issues/PRs 索引与单帖详情（带纯前端 fetch 兜底） ===
     const RECENTLY_CREATED_TTL_MS = 180 * 1000;
     const POST_CREATE_SYNC_DELAY_MS = 2500;
-    const recentlyCreatedThreads = new Map(); // number -> { thread, expiresAt }
+    const recentlyCreatedThreads = new Map();
     const postCreateSyncTimers = new Set();
     let inFlightIndexPromise = null;
     let indexSyncSeq = 0;
@@ -5939,7 +5862,6 @@
         };
       }
 
-      // 并行分页拉齐全量 Issues & PRs（按 Link 头或满页自动分页至多 MAX_INDEX_PAGES 页）
       const allRawIssues = issuesP1.data.slice();
       const linkLastIssues = parseGithubLastPage(issuesP1.linkHeader);
       if (linkLastIssues > 1) {
@@ -6200,7 +6122,6 @@
               ? sortThreadsList(res.threads.map((t) => normalizeThreadItem(t)).filter(Boolean))
               : [];
 
-            // 兼容旧版只返回 #161 comments 的后端响应
             if (!threads.length && Array.isArray(res.comments)) {
               const legacyComments = res.comments.map((c, idx) => normalizeRealComment(c, idx + 1, ISSUE_NUMBER)).filter(Boolean);
               const fallback161 = normalizeThreadItem({
@@ -6232,7 +6153,6 @@
               .sort((a, b) => (b.createdMs - a.createdMs) || (b.commentId - a.commentId))
               .slice(0, 30);
 
-            // 合并 3 分钟内本地已确认创建成功的新帖保活池，彻底防止 GitHub 列表读写分离延迟覆盖抹杀新帖
             pruneExpiredRecentlyCreated(Date.now());
             let mergedLocalCreated = false;
             for (const [createdNum, entry] of Array.from(recentlyCreatedThreads.entries())) {
@@ -6264,7 +6184,6 @@
             storeState.syncStatus = 'synced';
             storeState.syncError = '';
 
-            // 确保默认选中有效话题（只要存在于列表、3 分钟保活池或详情缓存中，绝不踢回 #161）
             const currentActiveNum = storeState.activeThreadNumber;
             const activeStillValid = threads.some((t) => t.number === currentActiveNum)
               || recentlyCreatedThreads.has(currentActiveNum)
@@ -6279,7 +6198,6 @@
             ensureAutoSyncLoop(true);
             rerenderActiveSurfaces();
 
-            // 如果当前选中帖子尚无详情缓存或显式强刷，顺带同步该帖主楼与楼层
             const activeNum = storeState.activeThreadNumber;
             const cachedActive = threadDetailsMap.get(activeNum);
             if (activeNum && (force || !cachedActive || !cachedActive.syncedAt)) {
@@ -6301,7 +6219,6 @@
             };
           }
 
-          // === 同步失败（限流 / 断网 / 凭证失效）：优先水合后端持久化磁盘缓存或保留现有本地缓存，绝不清零 ===
           const errCat = inferErrorCategoryFromResponse(res);
           const nextRl = (res && res.rateLimit && typeof res.rateLimit === 'object') ? res.rateLimit : storeState.rateLimit;
           storeState.errorCategory = errCat;
@@ -6627,7 +6544,6 @@
       ensureRateLimitCountdownLoop();
     }
 
-    // === 双向写操作通道（任意 Issue/PR 回帖 + Reactions + 新建 Issue + 新建 PR + 免密 GitHub OAuth） ===
     async function invokeCommentChannelPayload(payload) {
       if (typeof deps.postLoungeComment === 'function') return await deps.postLoungeComment(payload);
       const ht = getHostTransportObj();
@@ -6686,7 +6602,6 @@
         }
       }
 
-      // 原地轻量刷新反应胶囊，不销毁任何滚动容器与楼层节点
       updateReactionsInPlace(surfaceEl || pageEl, targetType, targetNum, commentId);
 
       const res = await invokeCommentChannelPayload({
@@ -6892,7 +6807,6 @@
           }
           threadDetailsMap.set(targetNum, prevEntry);
 
-          // 同步写入顶部跨帖双轨微弹幕
           storeState.recentComments = [norm, ...storeState.recentComments.filter((c) => c.id !== norm.id)].slice(0, 35);
           storeState.syncedAt = Date.now();
           storeState.authReady = true;
@@ -7057,7 +6971,6 @@
             onAction: () => openExternalSafe(url)
           });
         }
-        // 创建成功后延迟 2.5s 静默同步远端详情与索引，避开 GitHub 索引延迟窗口且受 3 分钟保活池保护
         if (createdThread) {
           schedulePostCreateBackgroundSync(createdThread.number);
         }
@@ -7355,7 +7268,6 @@
       return tx('communityLounge.timeDayAgo', { n: Math.floor(diff / 86400) });
     }
 
-    // === 主题实时同步（带 2 秒短缓存 + 零回流签名，主题变更即时失效） ===
     let lightThemeFallbackCache = { sig: '', ts: 0, isLight: false };
     let sidebarBtnStyleCache = { refBtn: null, isLight: false, sig: '', ts: 0, box: null, cssVars: null };
     let hostPaletteTokensCache = { isLight: false, sig: '', ts: 0, tokens: null };
@@ -7426,7 +7338,6 @@
       return false;
     }
 
-    // === DOM 引用与观察器 ===
     let sidebarBtnEl = null;
     let sidebarRowEl = null;
     let boundSidebarContainer = null;
@@ -7929,7 +7840,6 @@
         if (v) result[name] = v;
       }
 
-      // 若宿主未挂载 --ag-host-bg，则实时采样 .agy-shell / .bg-background / body 真实背景与文字色
       if (!result['--ag-host-bg']) {
         const customBg = readVar('--ag-custom-panel-bg') || result['--ag-host-theme-bg'];
         if (isVisibleColor(customBg)) {
@@ -8168,7 +8078,6 @@
       floatingEl.style.height = viewState.floatingCollapsed ? '36px' : `${viewState.cardHeight}px`;
     }
 
-    /* === 公共纯 DOM 控件工厂（零 innerHTML、零彩色 Emoji、零原生 select 下拉框） === */
     function makePureXIconButton() {
       const btn = doc.createElement('button');
       btn.type = 'button';
@@ -8526,7 +8435,6 @@
       return list;
     }
 
-    /* === 双轨错速 GPU 微弹幕舞台（无 mask-image、0.5x~2.0x 无极调速、直接发弹幕、全仓库实时动态） === */
     function buildTickerItems() {
       const items = [];
       const seen = new Set();
@@ -8790,7 +8698,6 @@
       return bWrap;
     }
 
-    /* === 左栏单张话题/PR 卡片 === */
     function buildThreadCard(thread) {
       const selected = storeState.rightMode === 'thread' && storeState.activeThreadNumber === thread.number;
       const cls = ['ag-cl-thread-card'];
@@ -8931,7 +8838,6 @@
 
       if (!forceRebuild && listEl._agListFp === fullFp) return;
 
-      // 仅选中帖子/右侧模式变化且列表数据完全一致时，原地 O(1) 切换卡片高亮态，避免重建全部卡片
       if (!forceRebuild && !listOpts.appendOnly && listEl._agListDataFp === dataFp && listEl._agRenderedCount > 0) {
         listEl._agListFp = fullFp;
         syncThreadCardSelectionInPlace(listEl);
@@ -8940,7 +8846,6 @@
 
       const prevScrollTop = listEl.scrollTop || 0;
 
-      // 增量追加快速路径（滚近底部或点击「加载更多」时仅追加新增卡片，不销毁既有节点，绝不回跳 scrollTop）
       if (
         listOpts.appendOnly
         && filtered.length > 0
@@ -8986,7 +8891,6 @@
       listEl.replaceChildren();
 
       if (filtered.length > 0) {
-        // 首屏渐进分批渲染（Progressive Windowing）：超过 60 条时第一帧先同步渲染前 50 条可见卡片（<3ms），下一空闲帧自动增量补齐剩余目标条数并锁死 scrollTop
         const useProgressive = !listOpts.syncAll
           && filtered.length > PROGRESSIVE_LIST_THRESHOLD
           && targetVisibleCount > PROGRESSIVE_INITIAL_BATCH;
@@ -9173,13 +9077,12 @@
       listEl.appendChild(stateBox);
     }
 
-    /* === 自绘深碳圆角下拉菜单组件（零原生 select 下拉框，零紫/蓝默认焦点框） === */
     function buildCustomDropdown({
       ariaLabel,
       triggerAction,
       selectedId,
       options,
-      direction = 'up', // 'up' | 'down'
+      direction = 'up',
       fullWidth = false,
       onPick
     }) {
@@ -9295,7 +9198,6 @@
       return wrap;
     }
 
-    /* === 免密 GitHub 授权引导条（同时支持回帖、开新话题、提 PR） === */
     function buildAuthBannerIfNeeded(surfaceEl, context = 'comment') {
       if (!storeState.showAuthPrompt) return null;
       if (storeState.authPromptContext !== context && context !== 'any') return null;
@@ -9412,7 +9314,6 @@
       openExternalSafe(PR_URL);
     }
 
-    /* === 右栏形态 A：内联「开新话题（新建 Issue）」面板 === */
     function buildNewIssueDrawer(surfaceEl) {
       const frag = doc.createDocumentFragment();
 
@@ -9456,7 +9357,6 @@
       sub.textContent = ex('newIssueSub');
       form.appendChild(sub);
 
-      // 自绘深碳圆角下拉菜单选择话题类型（严禁原生 select 下拉框）
       const catField = doc.createElement('div');
       catField.className = 'ag-cl-field';
       const catLbl = doc.createElement('label');
@@ -9602,7 +9502,6 @@
       return frag;
     }
 
-    /* === 右栏形态 B：内联「提交 PR」面板 === */
     function buildNewPrDrawer(surfaceEl) {
       const frag = doc.createDocumentFragment();
 
@@ -9789,7 +9688,6 @@
       return frag;
     }
 
-    /* === 楼层跟帖单行（完整 GFM + 多表情 Reactions + Quote 引用回复）与富文本编辑器 === */
     function setComposerTextAndFocus(surfaceEl, nextText) {
       const num = storeState.activeThreadNumber || ISSUE_NUMBER;
       storeState.draftByThread[num] = nextText;
@@ -9967,7 +9865,6 @@
           storeState.draftByThread[targetNum] = input.value;
         });
 
-        // 悬浮卡底部左侧：自绘深碳圆角上拉话题/PR 切换菜单（零原生 select 下拉框）
         const poolThreads = getFilteredThreads(storeState.floatingFilter, '');
         const listForPicker = poolThreads.length ? poolThreads : storeState.threads;
         const options = listForPicker.slice(0, 24).map((t) => {
@@ -10022,7 +9919,6 @@
         return form;
       }
 
-      // === 全屏模式：完整复刻 GitHub Write/Preview 富文本 Markdown 跟帖编辑器 ===
       const resizeGrip = doc.createElement('div');
       resizeGrip.className = 'ag-cl-composer-resize-grip';
       resizeGrip.setAttribute('data-testid', 'ag-cl-composer-resize-grip');
@@ -10697,7 +10593,6 @@
       }
       opCard.appendChild(authorRow);
 
-      // 主楼正文卡（接入完整安全 GFM 渲染器，支持图片/GIF/代码块/表格/超长折叠）
       const bodyMd = activeThread?.markdownBody || activeThread?.body || '';
       const bodyWrap = doc.createElement('div');
       bodyWrap.className = 'ag-cl-op-body-wrap';
@@ -10736,7 +10631,6 @@
       }
       opCard.appendChild(bodyWrap);
 
-      // 主楼多表情 Reactions 反应栏
       if (activeThread) {
         const opReactRow = doc.createElement('div');
         opReactRow.className = 'ag-cl-msg-footer';
@@ -10751,7 +10645,6 @@
       return opCard;
     }
 
-    /* === 持久化全屏独立页壳层 #ag-community-lounge-page（只挂载一次，消除重绘抽搐与滚动回跳） === */
     function ensureFullPageEl() {
       if (!doc) return null;
       const host = doc.body || doc.documentElement;
@@ -10777,7 +10670,6 @@
 
       disposePersistentSegs();
 
-      // 1. 顶栏（Header Bar）
       const head = doc.createElement('header');
       head.className = 'ag-cl-page-head';
 
@@ -10882,7 +10774,6 @@
       head.appendChild(headLeft);
       head.appendChild(headActions);
 
-      // 1.5 三态韧性柔和提示横条（限流实时倒计时 / 断网缓存兜底 / 凭证过期降级只读）
       const resilienceBar = doc.createElement('div');
       resilienceBar.className = 'ag-cl-resilience-bar';
       resilienceBar.setAttribute('data-testid', 'ag-cl-resilience-bar');
@@ -10921,7 +10812,6 @@
       resilienceBar.appendChild(resilienceMain);
       resilienceBar.appendChild(resilienceActions);
 
-      // 2. 顶部社区定位导语横幅（可临时收起与问号展开）
       const banner = doc.createElement('div');
       banner.className = 'ag-cl-banner';
       banner.setAttribute('data-ag-community-banner', 'true');
@@ -10943,7 +10833,6 @@
       banner.appendChild(bannerMain);
       banner.appendChild(bannerClose);
 
-      // 3. 筛选分段滑块栏（持久化 DOM 实例，永不重建，彻底消除切换抽搐）
       const chBar = doc.createElement('div');
       chBar.className = 'ag-cl-channel-bar';
       const chScroll = doc.createElement('div');
@@ -11005,7 +10894,6 @@
       chTools.appendChild(pauseBtn);
       chBar.appendChild(chTools);
 
-      // 4. 持久化弹幕舞台（无 mask-image + 0.5x~2.0x 无极变速 + 直接发弹幕输入栏）
       const tickerWrap = doc.createElement('div');
       tickerWrap.className = 'ag-cl-b-wrap';
       tickerWrap.setAttribute('data-ag-ticker-stage', 'true');
@@ -11067,7 +10955,6 @@
       tickerStage.appendChild(fadeR);
       tickerWrap.appendChild(tickerStage);
 
-      // 弹幕舞台底部：直接发弹幕快捷输入条
       const danmakuForm = doc.createElement('form');
       danmakuForm.className = 'ag-cl-b-send-bar';
       danmakuForm.setAttribute('data-ag-danmaku-bar', 'true');
@@ -11103,12 +10990,10 @@
       });
       tickerWrap.appendChild(danmakuForm);
 
-      // 5. 主体左右双栏工作区
       const hubGrid = doc.createElement('div');
       hubGrid.className = storeState.leftPaneCollapsed ? 'ag-cl-hub-grid is-left-collapsed' : 'ag-cl-hub-grid';
       hubGrid.setAttribute('data-left-collapsed', storeState.leftPaneCollapsed ? 'true' : 'false');
 
-      // 左栏
       const hubLeft = doc.createElement('div');
       hubLeft.className = 'ag-cl-hub-left';
       const lHead = doc.createElement('div');
@@ -11140,7 +11025,6 @@
       lHead.appendChild(lHeadRight);
       hubLeft.appendChild(lHead);
 
-      // 左栏顶部常驻「一键极速开话题」单行输入条（仅输入标题 1 秒创建 Issue）
       const quickTopicForm = doc.createElement('form');
       quickTopicForm.className = 'ag-cl-quick-topic-bar';
       quickTopicForm.setAttribute('data-ag-quick-topic-bar', 'true');
@@ -11212,7 +11096,6 @@
       });
       hubLeft.appendChild(threadListEl);
 
-      // 绑定搜索框事件到持久 threadListEl（同值短路 + 首屏渐进分批渲染）
       searchInput.addEventListener('input', () => {
         if (searchInput.value === storeState.searchQuery) return;
         requestSeq += 1;
@@ -11232,7 +11115,6 @@
         try { searchInput.focus(); } catch { }
       });
 
-      // 右栏（持久化分区视图：详情视图 / 新建 Issue 视图 / 新建 PR 视图）
       const hubRight = doc.createElement('div');
       hubRight.className = 'ag-cl-hub-right';
 
@@ -11240,7 +11122,6 @@
       threadViewEl.className = 'ag-cl-right-view';
       threadViewEl.setAttribute('data-ag-right-view', 'thread');
 
-      // 持久化右栏滚动容器外层相对包裹与底部居中回到底部胶囊（绝不在轮询、点赞、展开主楼、切排序时销毁）
       const detailScrollWrap = doc.createElement('div');
       detailScrollWrap.className = 'ag-cl-detail-scroll-wrap';
 
@@ -11357,7 +11238,6 @@
       hubGrid.appendChild(hubLeft);
       hubGrid.appendChild(hubRight);
 
-      // 6. 持久化高清图片 / GIF 灯箱浮层
       const lbRoot = doc.createElement('div');
       lbRoot.className = 'ag-cl-lightbox';
       lbRoot.setAttribute('role', 'dialog');
@@ -11658,7 +11538,6 @@
       const activeThread = getActiveThreadSummary();
       const comments = getActiveThreadComments();
 
-      // 彻底消灭幽灵空帖 #161：当既无在线数据也无任何历史缓存时，右栏展示统一离线/加载引导卡，绝不伪造绿色 Issue #161 Open
       if (!activeThread && storeState.threads.length === 0) {
         const offlineFp = `empty|${lang}|${storeState.syncStatus}|${storeState.errorCategory || ''}|${storeState.rateLimit?.resetEpochSec || 0}`;
         if (opts.forceOp || shell.lastOpFp !== offlineFp) {
@@ -11688,7 +11567,6 @@
       const switchedThread = shell.lastDetailNumber !== targetNum;
       shell.lastDetailNumber = targetNum;
 
-      // 1. 按指纹局部刷新主楼 OP Card（保留 scrollTop）
       const expanded = Boolean(storeState.expandedOpMap[targetNum]);
       const opFp = [
         lang,
@@ -11709,7 +11587,6 @@
         shell.opCardHost.replaceChildren(buildOpCardNode(shell.pg, activeThread, targetNum));
       }
 
-      // 2. 更新楼层数与持久化排序滑块
       shell.streamTitleTxt.textContent = ex('commentsStreamTitle', { count: totalComments });
       shell.sortSeg._agSegApi.updateItems([
         { id: 'asc', label: ex('sortAsc') },
@@ -11717,7 +11594,6 @@
       ]);
       shell.sortSeg._agSegApi.setActive(storeState.commentSort);
 
-      // 3. 按指纹局部刷新全量楼层评论（保留 scrollTop）
       const commentsFp = [
         lang,
         targetNum,
@@ -11778,7 +11654,6 @@
         }
       }
 
-      // 4. 精确滚动定位：仅在切换至不同 #number 帖子时置顶，同帖一切刷新 100% 恢复 prevScrollTop！
       if (switchedThread) {
         shell.detailScroll.scrollTop = 0;
       } else if (opts.scrollToNewComment) {
@@ -11793,7 +11668,6 @@
         });
       }
 
-      // 5. 授权引导条与持久化编辑器
       const authFp = `${lang}|${storeState.showAuthPrompt ? 1 : 0}|${storeState.authPromptContext}|${storeState.authInProgress ? 1 : 0}|${storeState.authUserCode}|${targetNum}`;
       if (shell.lastAuthFp !== authFp) {
         shell.lastAuthFp = authFp;
@@ -11820,7 +11694,6 @@
 
       const counts = computeFilterCounts(storeState.threads);
 
-      // 1. 原地更新顶栏文案与按钮状态
       shell.titleTxt.textContent = ex('hubTitle');
       shell.syncPill.setAttribute('title', ex('statusTooltip'));
       populateSyncPill(shell.syncPill);
@@ -11833,7 +11706,6 @@
       shell.detachTxt.textContent = tx('communityLounge.btnDetach');
       shell.backTxt.textContent = tx('communityLounge.btnBack');
 
-      // 2. 原地更新持久化筛选滑块（同一 DOM 实例，零销毁重建、零抽搐）
       shell.filterSeg._agSegApi.updateItems(FILTER_TABS.map((tb) => ({
         id: tb.id,
         label: ex(tb.labelKey),
@@ -11849,10 +11721,8 @@
       shell.searchClearBtn.setAttribute('aria-label', ex('btnClearSearch'));
       shell.searchClearBtn.hidden = !storeState.searchQuery;
 
-      // 3. 弹幕舞台按指纹增量更新
       syncPersistentTickerStage(langChanged);
 
-      // 4. 左栏标题、极速开话题条与持久化列表
       shell.lTitleTxt.textContent = ex('leftPaneTitle');
       const collapseTip = ux21('collapseTopicList');
       shell.collapseLeftBtn.setAttribute('aria-label', collapseTip);
@@ -11870,7 +11740,6 @@
       shell.quickTopicExpandTxt.textContent = ex('quickTopicExpand');
       populateThreadListContainer(shell.threadListEl, shell.leftCountBadge, langChanged);
 
-      // 5. 右栏视图切换（详情 / 开新话题 / 提 PR）
       const mode = storeState.rightMode;
       shell.threadViewEl.hidden = mode !== 'thread';
       shell.newIssueViewEl.hidden = mode !== 'new-issue';
@@ -11893,13 +11762,11 @@
       }
       syncLeftPaneCollapsedView();
 
-      // 6. 灯箱文案与显示状态
       shell.lightbox.openTxt.textContent = ex('lightboxOpenOriginal');
       shell.lightbox.closeTxt.textContent = ex('lightboxClose');
       syncLightboxView();
     }
 
-    /* === 渲染可剥离悬浮卡片 #ag-community-floating-card === */
     function ensureFloatingCardEl() {
       if (!doc) return null;
       const host = doc.body || doc.documentElement;
@@ -11920,9 +11787,6 @@
       return floatingEl;
     }
 
-    /**
-     * 500Hz GPU 合成层丝滑拖拽（pointermove 期间严禁触碰 style.left/top，仅 rAF 合并写入 transform: translate3d）
-     */
     function bindFloatingDrag(headEl) {
       if (!headEl || !win || !doc) return;
       const onStart = (ev) => {
@@ -12278,7 +12142,6 @@
 
         body.appendChild(buildDualLaneTicker(true));
 
-        // 悬浮卡当前选中帖子精简主楼条（冷启动完全无数据且离线时绝不伪造绿色 #161）
         const isColdOffline = !activeThread && storeState.threads.length === 0 && storeState.syncStatus === 'error';
         if (!isColdOffline) {
           const miniOp = doc.createElement('div');
@@ -12479,7 +12342,6 @@
       } catch { }
     }
 
-    /* === 页面与悬浮卡生命周期控制 === */
     function openFullPage() {
       if (disposed || !doc) return { active: false };
       ensureGlobalListeners();
@@ -12590,7 +12452,6 @@
       return { open: false };
     }
 
-    /* === 全局与侧栏事件联动 === */
     function isSidebarAccountOverlay(ev, target) {
       const check = (n) => {
         if (!n) return false;
@@ -12773,7 +12634,6 @@
       if (syncCommunityHiddenAttr()) return;
       if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
       const nowMs = Date.now();
-      // 处于限流锁定期或退避窗口内绝不狂刷，尊重配额重置与指数退避节律
       if (storeState.errorCategory === 'rate_limited' && getRateLimitRemainingSec(nowMs) > 0) return;
       if (storeState.nextRetryAtMs > nowMs && storeState.retryAttempt > 0) return;
       if (nowMs - storeState.syncedAt < FOCUS_SYNC_COOLDOWN_MS) return;
@@ -12820,7 +12680,6 @@
       };
       if (typeof win?.requestAnimationFrame === 'function') {
         sidebarMutationRafId = win.requestAnimationFrame(runHeal);
-        // 后台/失焦窗口或 headless 环境下 rAF 可能暂停，50ms 兜底防永久挂起（正常前台下一帧即取消）
         sidebarMutationFallbackTimer = setTimeout(runHeal, 50);
       } else {
         sidebarMutationFallbackTimer = setTimeout(runHeal, 16);
@@ -12892,7 +12751,6 @@
         bodyAnchorObserver = new Obs(() => {
           if (disposed || isInternalMount) return;
           if (isSupersededInstance()) { destroy(); return; }
-          // O(1) 短路：按钮与已绑定侧栏容器均在位时两次布尔检查即返回，零 DOM 查询与零 rAF
           if (
             sidebarBtnEl
             && sidebarBtnEl.isConnected !== false
@@ -12939,8 +12797,7 @@
         if (n === keepBtn) continue;
         const p = n.parentElement;
         const rowWrap = p && p !== keepRow && p.getAttribute?.(SIDEBAR_COMMUNITY_ROW_ATTR) === 'true' ? p : null;
-        // 兼容热注入覆盖旧版 app.asar(v1.1.3~v1.1.8) 遗留的无主僵尸观察器：
-        // 若直接 remove() 会令旧闭包 isConnected 变 false 触发 60Hz 互殴，改为原位静默隔离使其永久短路休眠
+
         if (n.getAttribute?.('data-ag-cl-managed') !== 'v119' && n.isConnected !== false) {
           retireLegacySidebarCommunityNode(n, rowWrap);
           continue;
@@ -13018,7 +12875,6 @@
             && existingLiveBtn.getAttribute?.('data-ag-cl-retired') !== '1'
             && anchor.parent.contains?.(existingLiveBtn)
           ) {
-            // 同 ID 健康在位节点无损收编：复用已有 DOM 节点引用不 remove()，避免未重启旧 Preload 实例的 MutationObserver 触发 60fps 乒乓互删
             sidebarBtnEl = existingLiveBtn;
             const existingRow = existingLiveBtn.closest?.(`[${SIDEBAR_COMMUNITY_ROW_ATTR}="true"]`) || null;
             sidebarRowEl = (existingRow && anchor.parent.contains?.(existingRow)) ? existingRow : existingLiveBtn;

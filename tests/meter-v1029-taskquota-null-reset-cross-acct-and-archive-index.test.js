@@ -18,7 +18,6 @@ test('v1.0.29 切片 3-1: 根治 Number(null)===0 连锁漏洞（fetchedAtMs/res
   const resetIso = new Date(nowMs + 4 * 3600 * 1000).toISOString();
   const resetMs = Date.parse(resetIso);
 
-  // 1) fetchedAtMs: null 不退化为 0；resetAtMs: null 且提供 reset_time 时正确解析 ISO；10 位秒级 resetAtMs 自动转毫秒
   const norm = taskQuota.normalizeHostQuotaSnapshot({
     fetchedAtMs: null,
     accountScopeKey: 'ACCT_MIXED_CASE',
@@ -38,7 +37,6 @@ test('v1.0.29 切片 3-1: 根治 Number(null)===0 连锁漏洞（fetchedAtMs/res
   assert.equal(norm.pools.shared_gemini_main.buckets['5h'].resetAtMs, resetMs, 'resetAtMs: null 时必须解析 reset_time 而非写入 0');
   assert.equal(norm.pools.shared_gemini_main.buckets.weekly.resetAtMs, Math.floor((nowMs + 5 * 86400 * 1000) / 1000) * 1000);
 
-  // 2) createEstimatedTurnQuotaObservation 传入 startedAtMs/endedAtMs 为 null 时回退 nowMs 而非 0
   const estTurn = taskQuota.createEstimatedTurnQuotaObservation({
     taskId: 'task_null_ts',
     accountScopeKey: 'acct_mixed_case',
@@ -51,7 +49,6 @@ test('v1.0.29 切片 3-1: 根治 Number(null)===0 连锁漏洞（fetchedAtMs/res
   assert.equal(estTurn.startedAtMs, nowMs + 1000);
   assert.equal(estTurn.endedAtMs, nowMs + 1000);
 
-  // 3) reconcileEstimatedTurnsWithRealSnapshot: prevBucket.resetAtMs 为 null、nextBucket.resetAtMs 有值时，绝不能误判 resetAdvanced
   const prevSnapNoReset = taskQuota.normalizeHostQuotaSnapshot({
     fetchedAtMs: nowMs,
     accountScopeKey: 'ACCT_MIXED_CASE',
@@ -88,7 +85,6 @@ test('v1.0.29 切片 3-1: 根治 Number(null)===0 连锁漏洞（fetchedAtMs/res
   assert.equal(rec.turns[0].windows['5h'].status, 'reconciled_real');
   assert.equal(rec.turns[0].windows['5h'].deltaPp, 10);
 
-  // 4) ±45s 重置时间微抖动（<= 60s 容差）正常产出 observed，不误判 reset_crossed
   const snapA = taskQuota.normalizeHostQuotaSnapshot({
     fetchedAtMs: nowMs,
     accountScopeKey: 'acct_jitter',
@@ -126,13 +122,11 @@ test('v1.0.29 切片 3-1: 根治 Number(null)===0 连锁漏洞（fetchedAtMs/res
 test('v1.0.29 切片 3-2: Orchestrator (Carbon) 独立池路由、跨账号对账隔离防线与 tracker 账号缓存封顶', () => {
   const nowMs = Date.parse('2026-12-14T12:00:00.000Z');
 
-  // 1) Carbon 池优先于通用 orchestrator 识别，绝不误归已下线 Argon
   assert.equal(taskQuota.normalizePoolKey('Orchestrator (Carbon)'), 'shared_gemini_carbon');
   assert.equal(taskQuota.normalizePoolKey('MODEL_PLACEHOLDER_M670'), 'shared_gemini_carbon');
   assert.equal(taskQuota.normalizePoolKey('Orchestrator (Argon)'), 'shared_gemini_argon');
   assert.equal(taskQuota.normalizePoolKey('MODEL_PLACEHOLDER_M668'), 'shared_gemini_argon');
 
-  // 2) reconcileEstimatedTurnsWithRealSnapshot 拦截跨账号相减，且过滤混入的他号轮次
   const snapAcctA = taskQuota.normalizeHostQuotaSnapshot({
     fetchedAtMs: nowMs,
     accountScopeKey: 'acct_alpha',
@@ -183,7 +177,6 @@ test('v1.0.29 切片 3-2: Orchestrator (Carbon) 独立池路由、跨账号对�
   assert.equal(crossRes.reason, 'account_scope_mismatch', '严禁将 A 账号前值与 B 账号后值跨号相减');
   assert.equal(calStore.size, 0, '跨号拦截时绝不污染校准表');
 
-  // 同号 A 对账时，自动忽略混入数组中的 B 号轮次，仅把 A 号 10pp 差值全部分摊给 turnA
   const snapAcctA2 = taskQuota.normalizeHostQuotaSnapshot({
     fetchedAtMs: nowMs + 30000,
     accountScopeKey: 'ACCT_ALPHA',
@@ -207,7 +200,6 @@ test('v1.0.29 切片 3-2: Orchestrator (Carbon) 独立池路由、跨账号对�
   assert.equal(sameRes.turns[0].windows['5h'].deltaPp, 10);
   assert.equal(sameRes.turns[1].windows['5h'].status, 'estimated', '混入的他号轮次必须保持原样不被错误分摊');
 
-  // 3) tracker 账号快照表 LRU 封顶（写入 80 个不同账号后最旧被淘汰，最新保留且大小写无关可读）
   const tracker = taskQuota.createTaskQuotaTracker();
   for (let i = 0; i < 80; i++) {
     tracker.recordSnapshot({
@@ -227,7 +219,6 @@ test('v1.0.29 切片 3-3: archiveOldSqliteLedgerCallsSync UNION ALL 全走 idx_c
     const nowMs = Date.parse('2026-12-14T12:00:00.000Z');
     const calls = {};
 
-    // 200 条近期热记录（5 天内）
     for (let i = 0; i < 200; i++) {
       calls[`hot_${i}`] = {
         callId: `hot_${i}`,
@@ -242,7 +233,6 @@ test('v1.0.29 切片 3-3: archiveOldSqliteLedgerCallsSync UNION ALL 全走 idx_c
         totalTokens: 1200
       };
     }
-    // 5 条超过 30 天的旧记录（带 timestampMs）
     for (let i = 0; i < 5; i++) {
       calls[`old_ts_${i}`] = {
         callId: `old_ts_${i}`,
@@ -257,7 +247,6 @@ test('v1.0.29 切片 3-3: archiveOldSqliteLedgerCallsSync UNION ALL 全走 idx_c
         totalTokens: 2400
       };
     }
-    // 2 条 timestamp=0 的历史旧日期遗留行（应归档）+ 1 条 timestamp=0 且 date='' 空日期行（不应归档）
     calls.legacy_old_date_1 = {
       callId: 'legacy_old_date_1',
       cascadeId: 'cid_legacy_old',
@@ -288,12 +277,10 @@ test('v1.0.29 切片 3-3: archiveOldSqliteLedgerCallsSync UNION ALL 全走 idx_c
     });
     assert.equal(writeRes.ok, true);
 
-    // 人为把 legacy_old_date_1 的 timestamp 置为 0 模拟旧版无时间戳遗留行
     const sqlitePath = storage.getPricingLedgerSqlitePath(ledgerPath);
     const fixDb = new DatabaseSync(sqlitePath);
     try {
       fixDb.prepare("UPDATE calls SET timestamp = 0 WHERE call_key = 'legacy_old_date_1'").run();
-      // 验证 EXPLAIN QUERY PLAN 三段 UNION ALL 全部命中 idx_calls_ts
       const plan = fixDb.prepare(
         "EXPLAIN QUERY PLAN SELECT call_key FROM calls WHERE timestamp > 0 AND timestamp < ? "
         + "UNION ALL SELECT call_key FROM calls WHERE timestamp <= 0 AND date != '' AND date < ? "

@@ -1,15 +1,4 @@
 'use strict';
-/**
- * v1.0.34 专项回归与真实 Chromium 验证测试（指令 7、8、9）
- * 覆盖：
- * 1. 必改项 7：精简上下文卡片 & 原生上下文浮层点按进度条色段 (.ag-cp-seg) / 分类行 (.ag-cp-row)
- *    原地零 DOM 重建锁定高亮、进度条宽度 0.0px 零坍缩闪烁、子项原地展开/收起。
- * 2. 必改项 8：模式感知右栏呼出（compact 模式点击浮层右上角图标激活右侧原生概览精简面板且 0 报错框；
- *    full 模式点击同一图标展开右侧完整上下文面板），且 compact 模式下彻底阻断 aux fallback 报错。
- * 3. 必改项 9：原生上下文浮层无内部下滑条一次性展示全部 10 项分类、删除底部大宽按钮改为顶部与
- *    「上下文窗口大小」垂直中心 <= 2px 齐平的 24x24 侧边栏小图标按钮、与下方原生「用量」区块左右对齐无缝融合。
- * 4. 可选通过环境变量 AG_EXPORT_SCREENSHOTS_DIR 导出 4 张 2x 高清实测截图。
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -794,7 +783,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
   fs.mkdirSync(userDataDir1, { recursive: true });
   fs.mkdirSync(userDataDir2, { recursive: true });
 
-  // 在临时工作目录构建测试用最新 renderer bundle，绝不触碰仓库内的 lib/meter-renderer.js
   buildRenderer({ targetFile: tmpRendererBundlePath });
   const tempRendererCode = fs.readFileSync(tmpRendererBundlePath, 'utf8');
 
@@ -825,9 +813,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-    // =========================================================================
-    // 阶段 A：项 7（精简上下文点按零闪烁）+ 项 9（原生上下文浮层无滚条/顶部齐平图标/双主题原生融合）
-    // =========================================================================
     browser1 = await launchHeadlessChrome(`${baseUrl}/harness`, userDataDir1, {
       width: 1280,
       height: 860,
@@ -835,7 +820,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     });
     const cdp1 = browser1.cdp;
 
-    // 注入真实源码模块（ui-feedback + compact-right-pane + right-pane-session）
     await cdp1.evaluate(UI_FEEDBACK_SRC_CODE);
     await cdp1.evaluate(COMPACT_SRC_CODE);
     await cdp1.evaluate(RP_SESSION_SRC_CODE);
@@ -844,7 +828,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     const ctxLight = buildMockTenRowContextModel('light');
     const quotaDark = buildMockQuotaModel('dark');
 
-    // 初始化精简概览面板与原生上下文浮层桥接
     await cdp1.evaluate(`
       (() => {
         window.__ctxDark = ${JSON.stringify(ctxDark)};
@@ -883,7 +866,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
 
     await new Promise(r => setTimeout(r, 180));
 
-    // ---- 断言 3：原生上下文浮层无下滑条 + 顶部齐平图标 + 原生紧贴融合（深色）----
     const darkPopoverMetrics = await cdp1.evaluate(`
       (() => {
         const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -948,12 +930,10 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     assert.ok(darkPopoverMetrics.leftEdgeDeltaPx <= 1, `上下文区与原生用量区左边缘未对齐: ${darkPopoverMetrics.leftEdgeDeltaPx}px`);
     assert.ok(darkPopoverMetrics.rightEdgeDeltaPx <= 1, `上下文区与原生用量区右边缘未对齐: ${darkPopoverMetrics.rightEdgeDeltaPx}px`);
 
-    // 导出截图 01（深色原生浮层）
     if (screenshotDir) {
       await cdp1.screenshotClip(darkPopoverMetrics.cardClip, path.join(screenshotDir, '01-native-popover-all-items-no-scrollbar-dark.png'));
     }
 
-    // 切换浅色模式并验证 + 导出截图 02
     const lightPopoverMetrics = await cdp1.evaluate(`
       (() => {
         document.documentElement.setAttribute('data-theme', 'light');
@@ -985,7 +965,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
       await cdp1.screenshotClip(lightPopoverMetrics.cardClip, path.join(screenshotDir, '02-native-popover-all-items-no-scrollbar-light.png'));
     }
 
-    // 切回深色模式测断言 1（精简概览面板与原生浮层点按零闪烁）
     await cdp1.evaluate(`
       (() => {
         document.documentElement.setAttribute('data-theme', 'dark');
@@ -1114,9 +1093,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     await browser1.close();
     browser1 = null;
 
-    // =========================================================================
-    // 阶段 B：项 8（完整渲染器端到端：compact 点击浮层图标呼出概览零报错框 + full 点击展开完整面板）
-    // =========================================================================
     browser2 = await launchHeadlessChrome(`${baseUrl}/full-renderer`, userDataDir2, {
       width: 1280,
       height: 820,
@@ -1124,7 +1100,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     });
     const cdp2 = browser2.cdp;
 
-    // 等待通过 <script src="/meter-renderer.js"> 自动加载的完整渲染器启动完成
     const bootDeadline = Date.now() + 10000;
     let bootReady = false;
     while (Date.now() < bootDeadline) {
@@ -1134,7 +1109,6 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     }
     assert.equal(bootReady, true, '完整渲染器应在真实 Chromium 中成功启动');
 
-    // 场景 1：displayMode === 'compact'，右栏初始关闭（且默认选中 Browser 标签），打开浮层后点击右上角侧边栏小图标
     const compactModeRes = await cdp2.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -1185,12 +1159,10 @@ test('v1.0.34 真实 Chromium 专项验收：项7零闪烁点按 + 项8模式感
     assert.equal(compactModeRes.fallbackCount, 0, 'compact 模式下严禁出现 [data-om-aux-fallback="true"] 报错框');
     assert.equal(compactModeRes.pageHasErrorText, false, 'compact 模式下严禁出现「右侧面板内容加载失败」报错文案');
 
-    // 导出截图 04（精简模式下点击小图标后干净呼出右侧概览精简面板，零报错框）
     if (screenshotDir) {
       await cdp2.screenshotClip(null, path.join(screenshotDir, '04-compact-mode-icon-click-opens-overview-cleanly.png'));
     }
 
-    // 场景 2：切换到 displayMode === 'full'，点击同一侧边栏小图标，验证完整上下文面板成功展开显示
     const fullModeRes = await cdp2.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -1618,7 +1590,6 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
     }
     assert.equal(bootReady, true, '渲染器应在真实 Chromium 中成功启动');
 
-    // 场景 1：完整模式开启 auxGlobalSidePanelPin = 'open' -> 切到 compact 模式 -> 切换会话并触发跨会话侧栏同步
     const scenario1 = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -1665,7 +1636,6 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
     assert.equal(scenario1.guardState.pluginWorkspaceLayoutActive, false, '精简模式下 isPluginWorkspaceLayoutActive 必须返回 false');
     assert.ok(scenario1.rightVoidPx <= 2, `主会话区右侧出现黑洞残留: ${scenario1.rightVoidPx}px`);
 
-    // 场景 2：精简模式下出现无原生页签的纯黑空壳辅助栏 + 5 种残留属性 + 固定宽度 -> 自愈收起并彻底清零
     const scenario2 = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -1715,13 +1685,11 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
     assert.equal(scenario2.bodyVisibility, '', '残留 visibility:hidden 遮罩必须恢复');
     assert.ok(scenario2.rightVoidPx <= 2, `空壳自愈后主会话区右侧仍有黑洞: ${scenario2.rightVoidPx}px`);
 
-    // 导出高保真截图 05（精简模式切会话 + 空壳辅助栏自动收起后，主对话区 100% 全宽舒展，零纯黑空洞）
     if (screenshotDir) {
       await new Promise(r => setTimeout(r, 120));
       await cdp.screenshotClip(null, path.join(screenshotDir, '05-compact-no-black-void-sidebar.png'));
     }
 
-    // 场景 3A：openModeAwareContextInRightPane 在精简模式下优先触发宿主原生 Overview 按钮（不先误点 toggle-aux-sidebar）
     const scenario3a = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -1754,7 +1722,6 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
     assert.equal(scenario3a.auxStillHidden, true, '空辅助栏应保持关闭');
     assert.equal(scenario3a.compactRootMounted, true, '精简上下文卡片应成功挂载到原生概览面板内');
 
-    // 场景 3B：当 Overview 按钮无效且展开的辅助栏本身为 0 原生页签纯黑空壳时，立即自动收起刚点开的空辅助栏
     const scenario3b = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -2147,8 +2114,6 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
     }
     assert.equal(bootReady, true, '渲染器应在真实 Chromium 中成功启动');
 
-    // 1. 复现现场：先在 full + aux 态让 .panel-header-actions 合入 #dock-aux-context-bar，再切入 compact 模式且右侧内置浏览器侧边栏持续展开
-    // 并人为将 #ag-context-meter 停留在聊天顶栏动作区内 (data-dock="flow") 后反复触发 syncAuxContextBar / syncAuxHeaderMerge(true) / ensureHostDocked / DOM 巡检
     const compactState = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -2279,13 +2244,11 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
     assert.ok(compactState.maxOverlapPx <= 0.5, `聊天顶栏按钮间不得相互重叠，实测重叠 ${compactState.maxOverlapPx.toFixed(2)}px`);
     assert.ok(compactState.actionsHeight <= compactState.titlebarHeight + 0.5, `聊天顶栏动作区不得折成两行撑高顶栏: actions=${compactState.actionsHeight}px, titlebar=${compactState.titlebarHeight}px`);
 
-    // 如指定截图导出路径，在此真实修复后状态下导出 2x 高清实机验证图
     if (screenshotOutPath) {
       await new Promise(r => setTimeout(r, 150));
       await cdp.screenshotClip(null, screenshotOutPath);
     }
 
-    // 2. 生命周期验证：精简模式下打开临时完整面板浮层 -> 正常可用 -> 关闭后立刻恢复零泄漏
     const overlayCycle = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;
@@ -2333,7 +2296,6 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
     assert.equal(overlayCycle.closeSnap.barHidden, true, '关闭覆盖层后 #dock-aux-context-bar 必须恢复隐藏');
     assert.equal(overlayCycle.closeSnap.barDisplay, 'none', '关闭覆盖层后 #dock-aux-context-bar 必须严格 display:none');
 
-    // 3. 生命周期验证：从精简模式切回完整模式 -> #dock-aux-context-bar 与 .panel-header-actions 100% 恢复正常工作
     const backToFull = await cdp.evaluate(`
       (async () => {
         const api = window.__AGContextMeter;

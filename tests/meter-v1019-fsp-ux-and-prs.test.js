@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * 完整会话面板 12 卡比例起伏、去雾、零 crosshair 四级手势、单选/框选双模协同及 PR 合入专项回归测试
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -148,19 +144,12 @@ class SimpleCdp {
   close() { try { this.ws.close(); } catch { } }
 }
 
-/**
- * 构造含 50 笔常规请求 + 1 笔高费/长耗时离群请求、多文件活跃矩阵、多分类宿主 DB 与完整 12 卡数据的测试会话
- */
 function createOutlierAndMatrixPayload(extraCalls = 0) {
   const nowMs = 1796100600000;
   const totalCalls = 51 + extraCalls;
   const baseTs = nowMs - totalCalls * 18000;
   const calls = [];
-  // 使用 gemini-2.5-pro：fresh=$1.25/M, cache=$0.125/M, out=$10/M
-  // 常规低档：fresh=48000 ($0.060) + cache=40000 ($0.005) + out=1500 ($0.015) = $0.080
-  // 常规中档：fresh=72000 ($0.090) + cache=80000 ($0.010) + out=2000 ($0.020) = $0.120
-  // 常规高档：fresh=96000 ($0.120) + cache=80000 ($0.010) + out=3000 ($0.030) = $0.160
-  // 离群峰值（第 26 笔）：fresh=1080000 ($1.350) + cache=0 + out=30000 ($0.300) = $1.650, duration=330s
+
   for (let i = 1; i <= totalCalls; i++) {
     const isOutlier = i === 26;
     const band = i % 3;
@@ -224,7 +213,6 @@ function createOutlierAndMatrixPayload(extraCalls = 0) {
     ]
   };
 
-  // 8 个文件分布在不同时间片（步数 2..102），确保 fmatrix 同时存在活跃格与空白底格
   const fileSpecs = [
     { name: 'alpha.js', steps: [4, 6], kind: 'write', r: 1, w: 2 },
     { name: 'beta.js', steps: [16, 18], kind: 'write', r: 1, w: 2 },
@@ -301,14 +289,10 @@ function createOutlierAndMatrixPayload(extraCalls = 0) {
   return { nowMs, timeline, latest, scan, contextFromDb };
 }
 
-// =========================================================================
-// 1. 算法与 PR 合入集成校验：抗离群比例函数、PR #256/#257 能力及 #242 双槽位凭据
-// =========================================================================
 test('1. 抗离群比例函数 computeRobustPulseRatio、PR #256/#257 入口与 #242 CLI 双槽位凭据', async () => {
   const fsp = loadFspExports();
   assert.equal(typeof fsp.computeRobustPulseRatio, 'function', '必须导出 computeRobustPulseRatio');
 
-  // 50 笔常规值 (0.08 / 0.12 / 0.16) + 1 笔离群值 (1.65)
   const sample = [];
   for (let i = 0; i < 50; i++) {
     sample.push(i % 3 === 0 ? 0.08 : (i % 3 === 1 ? 0.12 : 0.16));
@@ -328,20 +312,16 @@ test('1. 抗离群比例函数 computeRobustPulseRatio、PR #256/#257 入口与 
   assert.ok(r16 > r12 + 0.08 && r16 <= 0.805, `0.16 (${r16}) 应贴近 P90 上界 0.80 且高于 0.12`);
   assert.ok(rOut > 0.95 && rOut <= 1.0, `离群峰值 1.65 应落在顶部压缩带 (0.95, 1.0]，实际 ${rOut}`);
 
-  // 无离群均匀序列
   const flat = [0.10, 0.12, 0.14, 0.16, 0.18];
   const fLow = fsp.computeRobustPulseRatio(0.10, flat);
   const fHigh = fsp.computeRobustPulseRatio(0.18, flat);
   assert.ok(fLow > 0.4 && fHigh === 1, `无离群序列应温和非线性映射: low=${fLow}, high=${fHigh}`);
 
-  // PR #256 Windows 重启辅助模块与导出核验
   assert.equal(typeof launcherConfig.relaunchDesktopHost, 'function', 'PR #256 relaunchDesktopHost 必须可用');
 
-  // PR #257 非实时缓存态判定与待重启和解辅助核验
   assert.equal(typeof accounts.isNonLiveQuotaCacheResult, 'function', 'PR #257 isNonLiveQuotaCacheResult 必须可用');
   assert.equal(accounts.isNonLiveQuotaCacheResult({ ok: true, cacheHit: true, source: 'disk_cache' }), true);
 
-  // #242 CLI 双槽位隔离凭据同步落盘核验
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-dual-slot-'));
   try {
     const stateDir = path.join(tmpDir, 'state');
@@ -387,9 +367,6 @@ test('1. 抗离群比例函数 computeRobustPulseRatio、PR #256/#257 入口与 
   }
 });
 
-// =========================================================================
-// 2. 真实无头 Chromium 端到端验证：reqpulse 像素起伏、KPI 去雾、12 卡零 crosshair 四级手势与单选/框选双模协同
-// =========================================================================
 test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 卡零 crosshair 四级手势与 fmatrix/memmap/wfall/spdist 双模交互', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
@@ -1035,7 +1012,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
       };
     })()`);
 
-    // 输出结构化实测数据供验收回执直接核对
     console.log('[fsp-ux-metrics] ' + JSON.stringify({
       pulseL: report.pulseL,
       pulseXL: report.pulseXL,
@@ -1052,7 +1028,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
     }));
     console.log('[fsp-cursor-matrix] ' + JSON.stringify(report.gestures.cursorMatrix));
 
-    // A. 断言 reqpulse 离群样本柱高像素与多档高度
     assert.ok(report.pulseL.pulseH >= 52, `L 档 reqpulse 高度必须 >= 52px，实际 ${report.pulseL.pulseH}px`);
     assert.ok(report.pulseXL.pulseH >= 70, `XL 档 reqpulse 高度必须 >= 70px，实际 ${report.pulseXL.pulseH}px`);
     assert.ok(report.pulseFS.pulseH >= 120, `FS 档 reqpulse 高度必须 >= 120px，实际 ${report.pulseFS.pulseH}px`);
@@ -1062,7 +1037,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
     assert.ok(report.pulseXL.highCostPx - report.pulseXL.lowCostPx >= 4.0, `XL 档 $0.16 (${report.pulseXL.highCostPx}px) 与 $0.08 (${report.pulseXL.lowCostPx}px) 必须有明显像素差`);
     assert.ok(report.pulseFS.highCostPx - report.pulseFS.lowCostPx >= 8.0, `FS 档 $0.16 (${report.pulseFS.highCostPx}px) 与 $0.08 (${report.pulseFS.lowCostPx}px) 必须有明显像素差`);
 
-    // B. 断言总览 KPI 零雾气与类名解耦
     assert.ok(report.kpi.bumpCount >= 1, '数值更新后必须使用新微动效类 .fsp-kpi-bump');
     assert.equal(report.kpi.legacyFlCount, 0, 'KPI 数字绝不得挂接 .fsp-fl 类名');
     for (const s of [...report.kpi.kpiNormalStyles, ...report.kpi.kpiScopedStyles]) {
@@ -1071,7 +1045,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
     }
     assert.equal(report.kpi.semanticBadShadows.length, 0, `全面板语义文字不得含 textShadow: ${JSON.stringify(report.kpi.semanticBadShadows)}`);
 
-    // C. 断言 12 卡零 crosshair 四级手势与矮画布 DOM 防裁切浮窗
     assert.equal(report.gestures.anyCrosshair, false, '全部 12 张卡片任何状态下都不得出现 crosshair 光标');
     assert.deepEqual(report.gestures.kpiCellCursors, ['pointer'], 'KPI 指标格光标必须为 pointer');
     assert.deepEqual(report.gestures.kpiKbgCursors, ['grab'], 'KPI 底部可拖选迷你图光标必须为 grab');
@@ -1097,7 +1070,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
       }
     }
 
-    // D1. 断言卡片 9 fmatrix 单选 + Shift 多选 + 再点取消 + 2D 矩形框选
     assert.ok(report.fmatrix.fmatGeom.slotW >= 12, `fmatrix 列宽必须 >= 12px，实际 ${report.fmatrix.fmatGeom.slotW}px`);
     assert.equal(report.fmatrix.blankHover?.hit, null, 'fmatrix 空白格不得生成假命中 _hit');
     assert.equal(report.fmatrix.blankHover?.cursor, 'grab', 'fmatrix 空白格光标应为 grab 供按住框选');
@@ -1117,14 +1089,12 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
     assert.ok(f2dList.includes(report.fmatrix.cellAName) && f2dList.includes(report.fmatrix.cellBName), `2D 矩形框选必须命中矩形内活跃文件: ${JSON.stringify(f2dList)}`);
     assert.equal(f2dList.includes('theta.md'), false, '2D 矩形框选不得误选矩形外文件');
 
-    // D2. 断言卡片 7 memmap 多行折行精确 mrange 无错位
     assert.ok(report.memmap.rows >= 2, 'memmap 全屏必须为多行网格');
     assert.ok(report.memmap.memSingleCat.some((x) => x.startsWith('cat:')), 'memmap 普通单格点击应选中分类');
     assert.equal(report.memmap.memShiftCell?.k, 'mrange', 'memmap Shift 单格点击应锁定单格 mrange');
     assert.equal(report.memmap.memDragScope?.k, 'mrange');
     assert.equal(report.memmap.memDragScope?.v, report.memmap.expectedMemVal, `多行折行拖选地址区间必须精确为 ${report.memmap.expectedMemVal}，实际 ${report.memmap.memDragScope?.v}`);
 
-    // D3. 断言卡片 6 timing-speed 补齐单选与框选且无「无框选」字样
     assert.equal(report.timing.timeHeadText.includes('无框选'), false, '耗时与速度卡头部不得再拼接「无框选」');
     assert.ok(report.timing.wfallClickState.some((x) => x.startsWith('req:')), 'wfall 单击行必须单选 req:N');
     assert.equal(report.timing.wfallDragScope?.k, 'range', 'wfall 纵向拖选必须产出 range 区间');
@@ -1132,7 +1102,6 @@ test('2. 真实 Chromium: reqpulse 抗离群像素高度、KPI 零雾气、12 �
     assert.equal(report.timing.spRightDragScope?.k, 'range', 'spdist 右侧速度曲线横向拖选必须产出 range 区间');
     assert.ok(report.timing.spLeftClickHit && (report.timing.spLeftClickResult?.chain?.length > 0 || Boolean(report.timing.spLeftClickResult?.winScope)), 'spdist 左侧 TTFT 直方图单击必须触发筛选');
 
-    // D4. 断言 4px 轻抖点击不被 brush 吞掉 + 非匹配项阻尼过渡生效
     assert.ok(report.afterJitterClick.some((x) => x.startsWith('req:')), `4px 轻抖松手必须触发单选，实际 ${JSON.stringify(report.afterJitterClick)}`);
     assert.ok(report.alphaMotion.alphaBefore > 0.9 && report.alphaMotion.alphaAfter < 0.35, `筛选后 unmatchedAlpha 应平滑阻尼降至约 0.22，实际 before=${report.alphaMotion.alphaBefore}, after=${report.alphaMotion.alphaAfter}`);
   } finally {

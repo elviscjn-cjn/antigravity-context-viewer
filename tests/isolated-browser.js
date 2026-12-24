@@ -7,7 +7,6 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { CdpClient, createHostFixtureHtml, findBrowserExecutable, waitForPageReady } = require('./host-settings-browser-fixture');
 
-// Only connect to the debugging port published in our fresh temporary profile.
 async function openTestBrowser(t, homeDir, setupHost) {
   const browser = findBrowserExecutable().path;
   if (!browser) {
@@ -43,8 +42,7 @@ async function openTestBrowser(t, homeDir, setupHost) {
   const closed = new Promise(resolve => proc.once('close', resolve));
   proc.on('error', err => { launchError = err; });
   let cdp;
-  // Chrome may exit without acknowledging Browser.close. Keep the deadline
-  // referenced while waiting, even if the last CDP socket has already closed.
+
   async function waitForShutdown(promise, ms) {
     let timer;
     try {
@@ -59,7 +57,6 @@ async function openTestBrowser(t, homeDir, setupHost) {
       cdp.close();
       await waitForShutdown(closed, 1000);
     }
-    // Only the process spawned for this temporary profile. Startup can fail before CDP connects.
     if (proc.pid && proc.exitCode === null && proc.signalCode === null) proc.kill();
     proc.unref();
   });
@@ -73,7 +70,7 @@ async function openTestBrowser(t, homeDir, setupHost) {
       const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(1500) })).json();
       const tab = tabs.find(entry => entry.type === 'page' && entry.url === origin + '/');
       if (tab) cdp = new CdpClient(tab.webSocketDebuggerUrl);
-    } catch { /* Browser startup may publish the port before serving requests. */ }
+    } catch {  }
   }
   if (!cdp) throw new Error('Chromium did not load the local fixture');
   await cdp.connect();

@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * Issue #304 / PR #305 回归测试：
- * 验证 macOS relaunchDesktopHost 优先经 `open -a` 拉起 `.app` 以保留 Launch Services / Keychain 登录态，
- * 开启免 TUN 代理时经 `open --env` 透传代理环境变量并具备三级回退，
- * 同时对所有分支生成的 POSIX sh 命令执行真实 `sh -n` 静态语法校验。
- */
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,9 +9,6 @@ const { spawnSync } = require('node:child_process');
 
 const { relaunchDesktopHost } = require('../lib/launcher-config');
 
-/**
- * 捕获 macOS relaunchDesktopHost 传给 `/bin/sh -c` 的完整命令字符串
- */
 function captureMacRelaunchCmd(options = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue304-mac-'));
   const calls = [];
@@ -47,9 +37,6 @@ function captureMacRelaunchCmd(options = {}) {
   }
 }
 
-/**
- * 自动探测本机可用的 POSIX sh 可执行路径（支持 Linux/macOS 与 Windows Git Bash / w64devkit）
- */
 function findPosixShell() {
   const candidates = process.platform === 'win32'
     ? [
@@ -90,10 +77,8 @@ test('Issue #304 场景 A：开启免 TUN 代理 + .app 路径，经 open -a --e
     proxySpec: SAMPLE_PROXY_SPEC
   });
 
-  // 必须包含 open -a 目标 .app Bundle
   assert.ok(cmd.includes("open -a '/Applications/Antigravity.app'"), '应优先使用 open -a 拉起 .app');
 
-  // 校验 open --env 透传所有免 TUN 代理变量与标志
   const expectedEnvPairs = [
     'HTTP_PROXY=http://127.0.0.1:7897',
     'HTTPS_PROXY=http://127.0.0.1:7897',
@@ -109,7 +94,6 @@ test('Issue #304 场景 A：开启免 TUN 代理 + .app 路径，经 open -a --e
     assert.ok(cmd.includes(`--env '${kv}'`), `open 命令必须包含 --env '${kv}'`);
   }
 
-  // 提取最终 launch 条件分支（避开 buildPosixProxyProbeLines 前段环境准备分支），校验 open --env 绝不传递 NODE_USE_ENV_PROXY 或 NODE_CHILD_ONLY_ENV_KEYS
   const launchBranchLine = cmd
     .split('\n')
     .filter((line) => line.includes('if [ "$AG_PROXY_USE" = "1" ]; then'))
@@ -120,7 +104,6 @@ test('Issue #304 场景 A：开启免 TUN 代理 + .app 路径，经 open -a --e
     assert.ok(!launchBranchLine.includes(forbidden), `启动分支的 open --env 严禁传递 ${forbidden}`);
   }
 
-  // 校验 --args 透传、三级回退结构、旁路直连 --env 以及圆括号包裹的 nohup（杜绝 &;）
   assert.ok(
     launchBranchLine.includes("--args '--remote-debugging-port=0' '--proxy-server=http://127.0.0.1:7897' '--proxy-bypass-list=localhost;127.0.0.1;::1'"),
     '代理分支应经 --args 传递完整 CDP 与代理参数'

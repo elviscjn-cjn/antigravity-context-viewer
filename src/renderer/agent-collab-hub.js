@@ -1,7 +1,3 @@
-// =========================================================================
-// 模块 3D: 多代理协作中枢 · 独立全视角「编队」视图 (renderAgentCollabInto) + 兼容旧版面板组件
-// =========================================================================
-
 const COLLAB_STATUS_COLORS = {
   running: 'var(--ag-viz-fresh-strong, #3B6FD8)',
   in_progress: 'var(--ag-viz-fresh-strong, #3B6FD8)',
@@ -907,10 +903,6 @@ function omCollabNormalizeData(data, copy) {
   };
 }
 
-/**
- * 统一契约：将完整「编队」视图渲染到任意独立滚动容器。
- * 布局说明见下。
- */
 function renderAgentCollabInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -930,13 +922,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     data: data || null,
     opts: { ...opts },
     selectedAgentId: null,
-    crossSort: 'oldest',    // 'oldest' | 'newest'
+    crossSort: 'oldest',
     crossQuery: '',
-    taskFilter: 'all',      // 'all' | 'in_progress' | 'pending' | 'completed'
-    eventFilter: 'all',     // 'all' | 'message' | 'report' | 'delegate'
+    taskFilter: 'all',
+    eventFilter: 'all',
     eventQuery: '',
     selectedEventId: null,
-    subTab: 'overview',  // 'overview' | 'board' | 'members' | 'graph'
+    subTab: 'overview',
     crossComposing: false,
     eventComposing: false,
     lastDataSig: '',
@@ -1062,8 +1054,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     paneGraph.setAttribute('data-om-collab-pane', 'graph');
     paneGraph.hidden = st.subTab !== 'graph';
 
-
-    // 1. 顶部多 Agent 编队概览条（4 计数：Agent 数 / 运行中 / 工作项 / 消息数）
     const banner = doc.createElement('section');
     banner.className = 'om-collab-banner';
     banner.setAttribute('data-om-collab-banner', 'true');
@@ -1101,7 +1091,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     banner.appendChild(statGrid);
     paneOverview.appendChild(banner);
 
-    // Overview：成员状态 + 最近活动（对齐官方 Overview 的概览信息）
     const ovGrid = doc.createElement('div');
     ovGrid.className = 'om-collab-ov-grid';
 
@@ -1197,7 +1186,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     ovGrid.appendChild(ovRecent);
     paneOverview.appendChild(ovGrid);
 
-    // 1B. 子视角分段：把 swarm 拆成「成员 / 协作 / 事件」三块
     const subCounts = {
       overview: null,
       board: snap.crossEvents.length + snap.delegatedTasks.length,
@@ -1242,9 +1230,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     }
     frag.appendChild(subBar);
 
-    // 2. 中部：成员网络卡片（放在「成员」子视角里）
-
-    // 2A. 中部左：Agent 网络拓扑画布
     const netCard = doc.createElement('section');
     netCard.className = 'om-collab-card';
     netCard.setAttribute('data-om-collab-network', 'true');
@@ -1493,11 +1478,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       netCard.appendChild(insp);
     }
 
-    // 2B. 中部右上下叠：跨 Agent 协作 + 协作任务
     const rightStack = doc.createElement('div');
     rightStack.className = 'om-collab-right-stack';
 
-    // Top: 跨 Agent 协作
     const crossCard = doc.createElement('section');
     crossCard.className = 'om-collab-card';
     crossCard.setAttribute('data-om-collab-swimlane', 'true');
@@ -1597,7 +1580,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       crossCard.appendChild(list);
     }
 
-    // Bottom: 协作任务（进行中 / 待处理 / 已完成 三态计数）
     const tasksCard = doc.createElement('section');
     tasksCard.className = 'om-collab-card';
     tasksCard.setAttribute('data-om-collab-tasks', 'true');
@@ -1672,7 +1654,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       tasksCard.appendChild(tList);
     }
 
-    // 2C. 关系图子视角：节点＝成员，边＝跨 Agent 交接次数（纯 SVG，无外部依赖）
     const graphCard = doc.createElement('section');
     graphCard.className = 'om-collab-card';
     graphCard.setAttribute('data-om-collab-relation-graph', 'true');
@@ -1796,7 +1777,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     frag.appendChild(paneMembers);
     frag.appendChild(paneGraph);
 
-    // 3. 底部通栏：事件检查（左 4 筛选 + 列表，右详情预览）
     const evCard = doc.createElement('section');
     evCard.className = 'om-collab-card';
     evCard.setAttribute('data-om-collab-events', 'true');
@@ -2027,13 +2007,6 @@ if (typeof window !== 'undefined') {
   window.renderAgentCollabInto = renderAgentCollabInto;
 }
 
-// =========================================================================
-// 兼容旧版面板 Widget 导出（保留以保障既有单测 100% 通过）
-// =========================================================================
-
-/**
- * 格式化多代理节点状态文案，保持无括号简洁语义。
- */
 function resolveCollabTaskStatusLabel(statusVal) {
   const s = String(statusVal || '').toLowerCase();
   if (s === 'in_progress' || s === 'running') return t('session.collab.taskInProgress');
@@ -2042,9 +2015,6 @@ function resolveCollabTaskStatusLabel(statusVal) {
   return t('session.collab.taskCompleted');
 }
 
-/**
- * 构建轻量内联输入/缓存/输出三段微条，直观对比主代理与子代理上下文形态。
- */
 function buildCollabMiniBar(inpTok, cacheTok, outTok) {
   const bar = document.createElement('div');
   bar.className = 'csi-archive-bar';
@@ -2063,9 +2033,6 @@ function buildCollabMiniBar(inpTok, cacheTok, outTok) {
   return bar;
 }
 
-/**
- * 渲染多代理协作中枢：含顶部聚合条、主子拓扑卡片、跨代理泳道、委派任务列表与回执双栏详情。
- */
 function renderAgentCollabHubWidget(tl) {
   const countPill = el('ctx-collab-count-pill');
   const summaryStrip = el('ctx-collab-summary-strip');
@@ -2350,5 +2317,4 @@ function renderAgentCollabHubWidget(tl) {
 }
 
 function initAgentCollabHubControls() {
-  // 多代理协作中枢交互均随动态节点即时绑定，此入口保留作初始化对齐钩子
 }

@@ -1,16 +1,3 @@
-/**
- * 插件内显眼位置「提意见 · Issue」与「加功能 · PR」原生内嵌提交工作台与共建入口模块
- * (src/renderer/quick-issue-pr-portal.js)
- *
- * 职责：
- * 1. 提供深浅主题自适应、Esc/遮罩/关闭按钮可关闭的插件内嵌模态提交工作台 (acv-quick-submit-modal)，
- *    支持 Issue / PR 双页签原地填表并经由本机 gh CLI 或可选本地 Token API 直接发送到 GitHub；
- * 2. 实时展示通道就绪状态；若未检测到 gh 登录且未配置 Token，或直发失败，一键携带已填标题与正文
- *    无损跳转 GitHub 预填提交页（New Issue / Compare），不丢失用户输入；
- * 3. 构造严格脱敏的公开环境标识（仅含版本号、运行模式与通用平台名，过滤本机路径/邮箱/用户名/Token）；
- * 4. 在完整工作台顶栏、精简右栏及设置页三处提供主题自适应、窄窗 (<420px) 自动精简的统一入口，
- *    外链打开与剪贴板复制均提供优雅降级，离线或受限时静默处理。
- */
 (function (rootScope) {
   'use strict';
 
@@ -159,9 +146,6 @@
     return formatParams(FALLBACK_EN_MAP[key] || key, params);
   }
 
-  /**
-   * 归一化操作系统平台名称为公开通用标签，不泄露具体版本号、主机名或完整 UserAgent。
-   */
   function normalizePlatformName(rawPlatform) {
     let raw = typeof rawPlatform === 'string' ? rawPlatform.trim() : '';
     if (!raw && typeof navigator !== 'undefined') {
@@ -198,9 +182,6 @@
     return tokens.slice(0, 2).join('/');
   }
 
-  /**
-   * 仅保留公开脱敏技术字段（version / runtimeMode / platform），过滤一切本机路径与敏感凭据。
-   */
   function sanitizeRuntimeMeta(meta = {}) {
     const src = (meta && typeof meta === 'object') ? meta : {};
     return {
@@ -215,9 +196,6 @@
     return `v${clean.version} | ${clean.runtimeMode} | ${clean.platform}`;
   }
 
-  /**
-   * 格式化 Issue 标题：按 category 自动补齐 [Feedback] / [Bug] / [Feature] 前缀（已有 [...] 前缀不重复叠加）。
-   */
   function formatQuickIssueTitle(rawTitle, category = 'feedback') {
     const cleaned = String(rawTitle || '').replace(/[\r\n\0]+/g, ' ').trim();
     if (!cleaned) return '';
@@ -228,9 +206,6 @@
     return `${ISSUE_CATEGORY_PREFIX[catKey]} ${cleaned}`.slice(0, TITLE_MAX_LEN);
   }
 
-  /**
-   * 校验 PR Fork 分支规格 (<github-user>:<branch>)，拒绝以 - 开头或含非法字符。
-   */
   function validatePrHeadSpec(rawHead) {
     const trimmed = String(rawHead || '').trim();
     if (!trimmed || trimmed.length > 160) return { ok: false, head: '' };
@@ -256,9 +231,6 @@
     return { ok: true, base: trimmed };
   }
 
-  /**
-   * 检查并补齐 PR 正文末尾的 Markdown 任务清单 (- [x] / - [ ])。
-   */
   function ensurePrChecklist(body, checklistConfirmed = true) {
     const trimmed = String(body || '').trim();
     if (CHECKLIST_ITEM_RE.test(trimmed)) return trimmed;
@@ -271,9 +243,6 @@
     return trimmed ? `${trimmed}\n\n${block}` : block;
   }
 
-  /**
-   * 构造预填进 GitHub New Issue 正文的脱敏环境头与标题。
-   */
   function buildQuickIssueEnvHeader(meta = {}, opts = {}) {
     const clean = sanitizeRuntimeMeta(meta);
     const heading = tr(opts.t, 'quickPortal.issueBodyHeading');
@@ -281,9 +250,6 @@
     return `<!-- Environment: Antigravity Context Viewer v${clean.version} | Mode: ${clean.runtimeMode} | Platform: ${clean.platform} -->\n\n${safeHeading}\n\n`;
   }
 
-  /**
-   * 生成带脱敏环境头（以及可选用户已填标题与正文）的 GitHub New Issue 预填直达链接。
-   */
   function buildQuickIssueUrl(meta = {}, opts = {}) {
     const clean = sanitizeRuntimeMeta(meta);
     const userTitle = typeof opts.title === 'string' && opts.title.trim()
@@ -303,9 +269,6 @@
     return `${ISSUE_NEW_URL}?title=${encodeURIComponent(userTitle)}&body=${encodeURIComponent(bodyText)}`;
   }
 
-  /**
-   * 生成携带已填 Fork 分支、标题、改动说明与 - [x] 清单的 GitHub PR Compare 预填链接。
-   */
   function buildQuickPrComparePrefillUrl(opts = {}) {
     const headRaw = typeof opts.head === 'string' ? opts.head.trim() : '';
     const headValid = validatePrHeadSpec(headRaw);
@@ -333,27 +296,16 @@
     return `${basePath}?${params.join('&')}`;
   }
 
-  /**
-   * 生成 GitHub PR 贡献指南或发起 PR compare 链接。
-   */
   function buildQuickPrUrl(target = 'contributing') {
     if (target === 'compare') return PR_COMPARE_URL;
     if (target === 'pulls') return `${REPO_BASE_URL}/pulls`;
     return PR_CONTRIBUTING_URL;
   }
 
-  /**
-   * 生成社区留言板 (#161) 直达链接。
-   */
   function buildGuestbookUrl() {
     return GUESTBOOK_ISSUE_URL;
   }
 
-  /**
-   * 生成「去 X (@nan_elvis) 提需求」直达链接：
-   * - 若用户已在撰写框填写了标题或正文摘要，自动脱敏拼接至 X 发帖意图链接；
-   * - 若撰写框为空，直接打开作者 X 主页 https://x.com/nan_elvis。
-   */
   function buildAuthorXRequestUrl(opts = {}) {
     const src = (opts && typeof opts === 'object') ? opts : {};
     const rawTitle = String(src.title || '').replace(/[\r\n\0]+/g, ' ').trim();
@@ -378,10 +330,6 @@
     return `${AUTHOR_X_INTENT_URL}?text=${encodeURIComponent(tweetText)}`;
   }
 
-  /**
-   * 生成供用户一键复制给 Antigravity Agent 的精炼提 PR 提示词；
-   * 若传入 featureTitle，将自动拼入需求说明中。
-   */
   function buildAiPrPrompt(meta = {}, opts = {}) {
     const clean = sanitizeRuntimeMeta(meta);
     let prompt = tr(opts.t, 'quickPortal.aiPrPrompt', {
@@ -429,10 +377,6 @@
     }
   }
 
-  /**
-   * 安全外链打开：优先使用宿主注入回调 / contextMeterAPI.openExternal / live HTTP bridge / window.open，
-   * 离线或受限时静默优雅降级，不抛出未捕获异常。
-   */
   async function openExternalUrlSafe(url, opts = {}) {
     if (!isSafeHttpsUrl(url)) {
       return { ok: false, degraded: true, reason: 'invalid_url' };
@@ -486,9 +430,6 @@
     return { ok: false, degraded: true, reason: 'open_unavailable' };
   }
 
-  /**
-   * 安全剪贴板复制：支持注入回调、navigator.clipboard 与 textarea execCommand 兜底。
-   */
   async function copyTextSafe(text, opts = {}) {
     const content = String(text || '');
     if (!content) return false;
@@ -530,9 +471,6 @@
     return false;
   }
 
-  /**
-   * 生成图标 SVG 字符串与 DOM 节点（气泡反馈 / Git PR / 留言板 / 复制提示词）。
-   */
   function buildIconSvgHtml(kind, size = 12) {
     const px = Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 12;
     if (kind === 'issue') {
@@ -664,9 +602,6 @@
     return svg;
   }
 
-  /**
-   * 完整工作台顶栏、精简右栏、设置页操作条及原生内嵌提交工作台模态框样式（深浅双主题自适应，字重严格 <= 500）。
-   */
   function buildQuickPortalCss() {
     return `
 /* === 快速提意见 (Issue) 与加功能 (PR) 社区直达微胶囊 === */
@@ -2132,10 +2067,6 @@
     return 'dark';
   }
 
-  /**
-   * 原生内嵌社区提交工作台控制器 (acv-quick-submit-modal)
-   * 支持 Issue / PR 双页签原地填写直发（gh CLI / 本地 Token API 双通道）及不丢字网页预填兜底。
-   */
   function createQuickSubmitModalController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let currentT = typeof opts.t === 'function' ? opts.t : null;
@@ -2837,7 +2768,6 @@
       card.setAttribute('data-testid', 'acv-quick-submit-card');
       card.addEventListener('click', (e) => { e?.stopPropagation?.(); });
 
-      // Header
       const header = doc.createElement('div');
       header.className = 'acv-qsm-header';
       const titleRow = doc.createElement('div');
@@ -2856,7 +2786,6 @@
       header.appendChild(closeBtn);
       card.appendChild(header);
 
-      // Tabs (single-slot magnetic segmented track)
       const tabsBar = doc.createElement('div');
       tabsBar.className = 'acv-qsm-tabs-bar';
       tabsBar.setAttribute('role', 'tablist');
@@ -2882,11 +2811,9 @@
       tabsBar.appendChild(tabPrBtn);
       card.appendChild(tabsBar);
 
-      // Scroll body
       const bodyScroll = doc.createElement('div');
       bodyScroll.className = 'acv-qsm-body-scroll';
 
-      // Channel status badge (neutral micro-border card + left 6px status indicator dot)
       const statusRow = doc.createElement('div');
       statusRow.className = 'acv-qsm-status-row';
       statusRow.setAttribute('data-testid', 'acv-submit-channel-badge');
@@ -2919,7 +2846,6 @@
       statusRow.appendChild(statusOps);
       bodyScroll.appendChild(statusRow);
 
-      // One-click Passwordless Browser Auth CTA
       const browserAuthCta = doc.createElement('div');
       browserAuthCta.className = 'acv-qsm-browser-auth-cta';
       browserAuthCta.setAttribute('data-testid', 'acv-github-browser-auth-cta');
@@ -2936,7 +2862,6 @@
       browserAuthCta.appendChild(browserAuthBtn);
       bodyScroll.appendChild(browserAuthCta);
 
-      // Device code display card during browser auth
       const authCard = doc.createElement('div');
       authCard.className = 'acv-qsm-auth-card';
       authCard.setAttribute('data-testid', 'acv-browser-auth-code-card');
@@ -3005,7 +2930,6 @@
       authCard.appendChild(authCardStatus);
       bodyScroll.appendChild(authCard);
 
-      // Collapsible optional GitHub Token box
       const tokenBox = doc.createElement('div');
       tokenBox.className = 'acv-qsm-token-box';
       const tokenToggle = doc.createElement('button');
@@ -3018,7 +2942,6 @@
       tokenToggle.appendChild(tokenToggleChevron);
       tokenToggle.addEventListener('click', () => {
         state.tokenExpanded = !state.tokenExpanded;
-        // 当帧直接切换展开区显隐与箭头字符，不触发整块文案重刷
         refs.tokenPanel.hidden = !state.tokenExpanded;
         refs.tokenToggleChevron.textContent = state.tokenExpanded ? '▾' : '▸';
       });
@@ -3032,7 +2955,6 @@
       tokenInput.setAttribute('data-testid', 'acv-submit-token-input');
       tokenInput.setAttribute('autocomplete', 'off');
       tokenInput.addEventListener('input', () => {
-        // 仅当直发通道可用性状态发生翻转时轻量更新状态横幅与提交按钮，连续打字零整块重刷
         const nextReady = hasInlineDirectChannel();
         if (nextReady !== lastDirectChannelReady) {
           syncChannelStatusAndSubmitState();
@@ -3074,7 +2996,6 @@
       tokenBox.appendChild(tokenPanel);
       bodyScroll.appendChild(tokenBox);
 
-      // Alert & Success banners
       const alertEl = doc.createElement('div');
       alertEl.className = 'acv-qsm-alert';
       alertEl.setAttribute('data-testid', 'acv-submit-error');
@@ -3119,7 +3040,6 @@
       successEl.appendChild(successActions);
       bodyScroll.appendChild(successEl);
 
-      // === Issue Panel ===
       const issuePanel = doc.createElement('div');
       issuePanel.className = 'acv-qsm-panel';
       issuePanel.setAttribute('data-testid', 'acv-submit-panel-issue');
@@ -3135,7 +3055,6 @@
         b.addEventListener('click', () => {
           if (state.issueCategory === cat) return;
           state.issueCategory = cat;
-          // 分类胶囊切换当帧原地切换选中态与滑块，不重刷无关区域
           syncCategoryVisualsOnly(false);
         });
         return b;
@@ -3208,7 +3127,6 @@
       issuePanel.appendChild(issueActions);
       bodyScroll.appendChild(issuePanel);
 
-      // === PR Panel ===
       const prPanel = doc.createElement('div');
       prPanel.className = 'acv-qsm-panel';
       prPanel.setAttribute('data-testid', 'acv-submit-panel-pr');
@@ -3310,7 +3228,6 @@
       prActions.appendChild(prXBtn);
       prPanel.appendChild(prActions);
 
-      // AI helper & quick community links inside PR tab
       const aiBox = doc.createElement('div');
       aiBox.className = 'acv-qsm-ai-box';
       const aiHeading = doc.createElement('div');
@@ -3480,7 +3397,6 @@
           }
         }
       } catch {
-        // 静默降级为网页预填兜底态
       } finally {
         state.checkingStatus = false;
         syncChannelStatusAndSubmitState();
@@ -3492,7 +3408,6 @@
       const nextTab = tab === 'pr' ? 'pr' : 'issue';
       if (state.activeTab === nextTab) return;
       state.activeTab = nextTab;
-      // 当帧第一行即刻切换页签高亮与面板显隐
       syncTabAndCategoryVisuals();
       clearAlerts();
       if (state.open && refs) {
@@ -3527,7 +3442,6 @@
         if (typeof prefill.base === 'string' && prefill.base.trim()) refs.prBaseInput.value = prefill.base.trim();
       }
 
-      // 弹窗打开当帧立即切为可见并同步主题/页签态，异步探测状态不阻塞首帧显示
       syncTheme();
       syncDynamicLabels();
       modal.hidden = false;
@@ -3548,7 +3462,6 @@
 
     function close() {
       if (!state.open && (!backdropEl || backdropEl.hidden)) return false;
-      // 关闭当帧第一行立即隐藏弹窗
       state.open = false;
       if (backdropEl) backdropEl.hidden = true;
       unbindEscListener();
@@ -3708,9 +3621,6 @@
     return group;
   }
 
-  /**
-   * 位置 A：完整工作台顶栏微胶囊控制器（紧邻求 Star 胶囊，自动随 aux/page/popover 顶栏同步）。
-   */
   function createQuickPortalPanelController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     const shadow = opts.shadow || null;
@@ -3790,9 +3700,6 @@
     };
   }
 
-  /**
-   * 位置 B：精简右栏微胶囊 DOM 节点（与求 Star 胶囊同排紧邻，窄宽自动精简为图标 + Issue / PR）。
-   */
   function buildCompactQuickPortalEl(doc, opts = {}) {
     if (!doc || typeof doc.createElement !== 'function') return null;
     return createQuickPillPair(doc, {
@@ -3801,9 +3708,6 @@
     });
   }
 
-  /**
-   * 位置 C：设置页「社区共建与意见直通车」紧凑横排操作条 HTML。
-   */
   function buildQuickPortalSettingsBarHtml() {
     const issueIcon = buildIconSvgHtml('issue', 13);
     const prIcon = buildIconSvgHtml('pr', 13);
@@ -3849,9 +3753,6 @@
     return null;
   }
 
-  /**
-   * 绑定设置页「社区共建与意见直通车」按钮事件与 1.8s 原地“已复制”轻量状态反馈。
-   */
   function initQuickPortalSettings(root, callbacks = {}) {
     if (!root) return null;
     const bar = byId(root, 'ag-ns-quick-portal-bar');
@@ -3990,9 +3891,6 @@
     return ctrl;
   }
 
-  /**
-   * 增量同步设置页共建直通条多语言文案与 tooltip。
-   */
   function renderQuickPortalSettings(root, opts = {}) {
     if (!root) return false;
     const bar = byId(root, 'ag-ns-quick-portal-bar');

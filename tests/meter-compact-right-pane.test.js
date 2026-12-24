@@ -1,20 +1,4 @@
 'use strict';
-/**
- * 右栏精简模式全面单元测试 (meter-compact-right-pane.test.js)
- * 覆盖：
- * 1. 压缩线观测学习：同模型+同窗口最近最多 5 次中位数、优先级（宿主阈值 > 观测中位数 > 无观测不画线）、
- *    防模型切换/跨会话/重复事件误记、本地持久化与恢复。
- * 2. 预测逻辑：明确区分窗口剩余 vs 距离自动压缩、<= 15% 温和预警、最近 5 轮至少 2 次可比正增长才估轮数、
- *    无压缩线且 >= 95% 硬上限警示。
- * 3. 七类与官方分段归一化：用户/助手合并为「消息」且下钻保留区分、工具结果与工具定义分开、
- *    MCP/系统工具仅在可靠数据下拆分且严禁父子重复加总、实报/估算/未归因标注、延迟加载单列且不计入已占用、
- *    缺字段显未知真零显零。
- * 4. 额度视图：单账号脱敏、仅适用额度池 5H/7D、30%/10% 阈值分级与文字标记、仅开启自动切号时显示实际阈值、
- *    失败/陈旧/未登录/自动查询关闭状态。
- * 5. 原生「概览」右栏自然文档流挂载、新增后台任务后仍居末尾、单实例去重、悬停与键盘聚焦联动、
- *    一次展开细项、模式切换菜单与卸载后监听器计数归零。
- * 6. collector 偏好持久化：displayMode ('compact'/'full') 与 compactionLineObservations 落盘且不破坏 sessionCockpitLayout。
- */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,7 +9,6 @@ const compactMod = require('../src/renderer/compact-right-pane.js');
 const rpMod = require('../src/renderer/right-pane-session.js');
 const collector = require('../lib/meter-collector.js');
 
-// 轻量可审计 DOM 桩（支持 childList MutationObserver、事件监听器计数、focus/click/mouseenter）
 function createMockDom() {
   const observers = [];
   class MockClassList {
@@ -262,12 +245,10 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
   };
   const store = compactMod.createCompactionLineStore({ storage: mockStorage });
 
-  // 初始无观测不画线
   const th0 = store.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 512000 });
   assert.equal(th0.tokens, null);
   assert.equal(th0.source, 'none');
 
-  // 拒绝模型切换、跨会话、未确认或未下降的观测
   assert.equal(store.recordObservation({
     confirmed: true, modelSwitched: true, sessionId: 's1', modelKey: 'Gemini 4 Neon',
     windowTokens: 512000, beforeTokens: 400000, afterTokens: 80000, eventKey: 'bad-switch'
@@ -282,7 +263,6 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
   }).recorded, false);
   assert.equal(store.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 512000 }).tokens, null);
 
-  // 构造 3 次有效观测：41.8万、42.0万、42.3万 => 中位数精确 42.0万
   for (const [idx, before] of [[1, 418000], [2, 420000], [3, 423000]]) {
     const r = store.recordObservation({
       confirmed: true, sessionId: 's1', modelKey: 'Gemini 4 Neon · High',
@@ -290,7 +270,6 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
     });
     assert.equal(r.recorded, true);
   }
-  // 同事件重复刷新不重复计入
   assert.equal(store.recordObservation({
     confirmed: true, sessionId: 's1', modelKey: 'Gemini 4 Neon',
     windowTokens: 512000, beforeTokens: 420000, afterTokens: 86000, eventKey: 'ev-2'
@@ -301,11 +280,9 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
   assert.equal(th3.source, 'observed_median');
   assert.equal(th3.sampleCount, 3);
 
-  // 不同模型/不同窗口互不串扰
   assert.equal(store.getThreshold({ modelKey: 'Claude Sonnet', windowTokens: 512000 }).tokens, null);
   assert.equal(store.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 1000000 }).tokens, null);
 
-  // 超过 5 次只保留最近 5 次
   for (const [idx, before] of [[4, 430000], [5, 440000], [6, 450000]]) {
     store.recordObservation({
       confirmed: true, sessionId: 's1', modelKey: 'Gemini 4 Neon',
@@ -314,15 +291,12 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
   }
   const obs = store.getObservations('Gemini 4 Neon', 512000);
   assert.equal(obs.length, 5);
-  // 最近 5 次：420k, 423k, 430k, 440k, 450k => 中位数 430k
   assert.equal(store.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 512000 }).tokens, 430000);
 
-  // 宿主原生阈值优先于观测估算
   const thHost = store.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 512000, hostThresholdTokens: 410000 });
   assert.equal(thHost.tokens, 410000);
   assert.equal(thHost.source, 'host');
 
-  // 重启恢复
   const storeReloaded = compactMod.createCompactionLineStore({ storage: mockStorage });
   assert.equal(storeReloaded.getThreshold({ modelKey: 'Gemini 4 Neon', windowTokens: 512000 }).tokens, 430000);
 });
@@ -330,7 +304,6 @@ test('1. 压缩线观测学习：同模型同窗口最近 5 次中位数、去�
 test('2. 压缩预测：区分窗口剩余与距压缩线、15% 阈值、至少 2 次可比正增长才估轮数', () => {
   const line = { tokens: 420000, source: 'observed_median', sampleCount: 3, pctOfWindow: 82.03 };
 
-  // 距离 26000 <= 420000 * 0.15 (63000) => 接近压缩；只有 1 次正增长 => 不预测轮数
   const fc1 = compactMod.computeCompactionForecast({
     usedTokens: 394000,
     limitTokens: 512000,
@@ -345,7 +318,6 @@ test('2. 压缩预测：区分窗口剩余与距压缩线、15% 阈值、至少 
   assert.equal(fc1.isNearCompaction, true);
   assert.equal(fc1.estimatedTurnsLeft, null);
 
-  // 2 次可比正增长（12000、14000 => 均值 13000）=> 约 2 轮
   const fc2 = compactMod.computeCompactionForecast({
     usedTokens: 394000,
     limitTokens: 512000,
@@ -359,7 +331,6 @@ test('2. 压缩预测：区分窗口剩余与距压缩线、15% 阈值、至少 
   assert.equal(fc2.isNearCompaction, true);
   assert.equal(fc2.estimatedTurnsLeft, 2);
 
-  // 无压缩线且超过 95% => 硬上限警示
   const fcCap = compactMod.computeCompactionForecast({
     usedTokens: 498000,
     limitTokens: 512000,
@@ -374,7 +345,6 @@ test('2. 压缩预测：区分窗口剩余与距压缩线、15% 阈值、至少 
 });
 
 test('3. 七类与官方分段归一：消息下钻保留区分、工具结果与定义分离、MCP 不重复加总、延迟加载单列、缺字段显未知真零显零', () => {
-  // 缺字段显未知，真零显零
   assert.equal(compactMod.formatTokensDisplay(null, 'zh-CN'), '未知');
   assert.equal(compactMod.formatTokensDisplay(undefined, 'en'), 'Unknown');
   assert.equal(compactMod.formatTokensDisplay(0, 'zh-CN'), '0');
@@ -389,7 +359,6 @@ test('3. 七类与官方分段归一：消息下钻保留区分、工具结果�
     }]
   });
 
-  // 官方分段包含 MCP Tools、Tools、Chat Messages(含 user/assistant/tool)、System Prompt 和 Deferred
   const model = compactMod.buildCompactContextModel({
     lang: 'zh-CN',
     theme: 'dark',
@@ -420,24 +389,21 @@ test('3. 七类与官方分段归一：消息下钻保留区分、工具结果�
   assert.equal(model.usedSource, 'reported');
   assert.equal(model.hasReliableToolSourceSplit, true);
 
-  // 所有已占用分段之和精确等于 301000（含 18000 未归因残差，绝不含 149000 延迟加载！）
   const rowSum = model.rows.reduce((s, r) => s + r.tokens, 0);
   assert.equal(rowSum, 301000);
 
   const msgRow = model.rows.find(r => r.key === 'messages');
   assert.ok(msgRow);
-  assert.equal(msgRow.tokens, 91000); // 30000 + 61000
+  assert.equal(msgRow.tokens, 91000);
   assert.equal(msgRow.children.length, 2);
   assert.equal(msgRow.children.find(c => c.key === 'user').rawTokens, 30000);
   assert.equal(msgRow.children.find(c => c.key === 'assistant').rawTokens, 61000);
 
-  // 工具结果与工具定义分开
   assert.equal(model.rows.find(r => r.key === 'toolResults').tokens, 142000);
   assert.equal(model.rows.find(r => r.key === 'systemTools').tokens, 15000);
   assert.equal(model.rows.find(r => r.key === 'mcpTools').tokens, 11000);
   assert.equal(model.rows.find(r => r.key === 'unaccounted').tokens, 18000);
 
-  // 延迟加载单列且未加入已占用
   assert.equal(model.deferredItems.length, 1);
   assert.equal(model.deferredItems[0].tokens, 149000);
 });
@@ -460,7 +426,6 @@ test('4. 额度视图：脱敏账号、5H/7D 分级、仅开启自动切号显�
     }
   };
 
-  // 未开启自动切号：不显示自动切号阈值
   const qOff = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     quotaView: qView,
@@ -476,7 +441,6 @@ test('4. 额度视图：脱敏账号、5H/7D 分级、仅开启自动切号显�
   assert.equal(qOff.windows[1].tone, 'bad');
   assert.equal(qOff.windows[1].toneText, '极低');
 
-  // 开启自动切号且匹配 5H：仅 5H 显示实际阈值 20%
   const qOn = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     quotaView: qView,
@@ -489,7 +453,6 @@ test('4. 额度视图：脱敏账号、5H/7D 分级、仅开启自动切号显�
   assert.equal(qOn.windows[1].autoSwitchText, '');
   assert.equal(qOn.statusText, '自动查询已关闭');
 
-  // 未登录/陈旧态
   const qUnauth = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: { syncState: 'unauthenticated' } });
   assert.equal(qUnauth.isUnauth, true);
   assert.equal(qUnauth.statusText, '未登录');
@@ -500,7 +463,6 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
   const prevMO = global.MutationObserver;
   global.MutationObserver = MockMutationObserver;
   try {
-    // 构造原生概览右栏 DOM（审查、后台任务、已修改文件、上传内容）
     const overview = doc.createElement('div');
     overview.setAttribute('data-testid', 'overview-panel');
     const scrollBox = doc.createElement('div');
@@ -551,14 +513,12 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     assert.equal(ctrl.getState().instanceCount, 1);
     assert.equal(scrollBox.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
 
-    // 宿主新增一个后台任务 section 到 scrollBox 末尾 => 观察器自动将精简面板保底留在自然文档流末尾
     const newTask = doc.createElement('div');
     newTask.textContent = '后台任务 6';
     scrollBox.appendChild(newTask);
     assert.equal(scrollBox.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
     assert.equal(ctrl.getState().instanceCount, 1);
 
-    // 键盘聚焦联动高亮与点击一次展开消息下钻
     const msgRow = doc.querySelector('[data-cp-row-key="messages"]');
     const msgSeg = doc.querySelector('[data-cp-seg-key="messages"]');
     assert.ok(msgRow && msgSeg);
@@ -573,7 +533,6 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     assert.match(detail.textContent, /助手消息/);
     assert.match(detail.textContent, /用户消息/);
 
-    // 折叠与展开上下文下拉栏（不再弹模式菜单）
     assert.equal(doc.querySelector('[data-testid="ag-compact-mode-menu"]'), null);
     const ctxToggle = doc.querySelector('[data-testid="ag-compact-context-toggle"]');
     assert.ok(ctxToggle);
@@ -585,7 +544,6 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     doc.querySelector('[data-testid="ag-compact-context-toggle"]').click();
     assert.equal(doc.querySelector('[data-testid="ag-compact-context-body"]').hidden, false);
 
-    // 精简模式卡片内不再渲染多余的「⇄ 完整模式」按钮，仅通过右上角概览顶栏唯一切换键切回完整模式
     assert.equal(doc.querySelector('[data-testid="ag-compact-header-switch-full"]'), null);
     assert.equal(doc.querySelector('[data-testid="ag-compact-switch-full"]'), null);
     const headerBar = doc.createElement('div');
@@ -605,7 +563,6 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     ovModeCtrl.dispose();
     headerBar.remove();
 
-    // 卸载后所有观察器、定时器与文档监听器严格归零
     ctrl.unmount();
     assert.equal(ctrl.getListenerStats().observerCount, 0);
     assert.equal(ctrl.getListenerStats().listenerCount, 0);
@@ -621,7 +578,6 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
 test('6. collector 持久化 displayMode 与 compactionLineObservations 且不破坏 sessionCockpitLayout', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-compact-settings-'));
   try {
-    // 先保存老用户完整模式布局
     collector.savePluginSettings({
       sessionCockpitLayout: {
         presetId: 'cockpit',
@@ -632,7 +588,6 @@ test('6. collector 持久化 displayMode 与 compactionLineObservations 且不�
       }
     }, { agDir: tmpDir });
 
-    // 切到精简模式并保存压缩线观测
     const obsDump = {
       schemaVersion: 1,
       buckets: {
@@ -652,7 +607,6 @@ test('6. collector 持久化 displayMode 与 compactionLineObservations 且不�
     assert.ok(loaded.sessionCockpitLayout);
     assert.equal(loaded.sessionCockpitLayout.widgets[0].id, 'overview-kpi');
 
-    // 切回完整模式，老布局完好无损
     collector.savePluginSettings({ displayMode: 'full' }, { agDir: tmpDir });
     const loadedFull = collector.getPluginSettings({ agDir: tmpDir });
     assert.equal(loadedFull.displayMode, 'full');
@@ -679,7 +633,6 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
     onToggleDisplayMode: () => { mode = mode === 'compact' ? 'full' : 'compact'; }
   });
 
-  // 完整模式下挂载于「切换概览面板」按钮正左侧，且使用纯图标形态（无「精简」文字）
   const r1 = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
   assert.equal(r1.mounted, true);
   const toggleBtn = doc.querySelector('[data-testid="ag-overview-mode-toggle"]');
@@ -693,7 +646,6 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   assert.equal(toggleBtn.getAttribute('title'), null, '纯图标按钮改用原生同款胶囊 Tooltip，不应保留系统原生 title 属性');
   assert.ok(toggleBtn.getAttribute('aria-label'), '纯图标按钮须保留可读的 aria-label');
 
-  // 点击切换到精简模式并同步图标态（不写 aria-pressed / data-active 避免触发宿主蓝底）
   toggleBtn.click();
   assert.equal(mode, 'compact');
   ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
@@ -703,11 +655,9 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'compact');
   assert.equal(toggleBtn.getAttribute('data-theme'), 'light');
 
-  // 重复同步不产生重复实例
   ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
   assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 1);
 
-  // 首次进入客户端一次性引导 UI：锚定右上角切换图标，点击「知道了」后关闭且不再重复弹出
   let dismissCount = 0;
   const guideCtrl = compactMod.createModeToggleOnboardingGuideController({
     document: doc,
@@ -732,7 +682,6 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   assert.equal(g2.visible, false, '关闭后同一周期内不得再次弹出');
   guideCtrl.dispose();
 
-  // 卸载后监听与节点全部归零
   ctrl.dispose();
   assert.equal(ctrl.getListenerStats().listenerCount, 0);
   assert.equal(ctrl.getListenerStats().mounted, false);
@@ -792,12 +741,10 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
 
     ctrl.render(ctxModel, qModel, { force: true });
 
-    // 默认折叠状态：自动压缩显示「自动」、模型上下文长度默认收起仅单行
     const acTrigger = doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]');
     assert.ok(acTrigger && acTrigger.textContent.includes('自动'));
     assert.equal(doc.querySelector('[data-testid="ag-compact-ctxlen-panel"]'), null);
 
-    // 打开自动压缩菜单（512K 窗口 -> 48万/40万/35万/30万）并选择 40万 (78%)，当前 180K 不触发立即压缩
     acTrigger.click();
     const btn40w = doc.querySelector('[data-testid="ag-compact-autocompact-78"]');
     assert.ok(btn40w && btn40w.textContent.includes('40万'));
@@ -805,7 +752,6 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
     btn40w.click();
     assert.deepEqual(calls.autoCompact[0], { enabled: true, threshold: 78, triggerImmediately: false });
 
-    // 当已用 380K / 512K (74.2%) 时，35万 (68%) 与 30万 (59%) 标注「将立即压缩」，点击传 triggerImmediately: true
     const highCtx = compactMod.buildCompactContextModel({
       lang: 'zh-CN',
       theme: 'dark',
@@ -819,7 +765,6 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
     btn35w.click();
     assert.deepEqual(calls.autoCompact[1], { enabled: true, threshold: 68, triggerImmediately: true });
 
-    // 验证 1M 窗口 76.3万已用下的档位与「将立即压缩」判定
     const presets1m = compactMod.buildAutoCompactPresets(1000000, 763000, 'zh-CN');
     assert.deepEqual(
       presets1m.map(p => ({ label: p.label, pct: p.pct, now: p.willCompactNow })),
@@ -831,7 +776,6 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
       ]
     );
 
-    // 验证自定义阈值解析与下拉内「自定义…」原地输入提交（支持百分比与万/K 简写）
     assert.deepEqual(compactMod.parseAutoCompactCustomInput('82%', 512000), { ok: true, pct: 82, tokens: 419840 });
     assert.deepEqual(compactMod.parseAutoCompactCustomInput('42万', 512000), { ok: true, pct: 82, tokens: 420000 });
     assert.deepEqual(compactMod.parseAutoCompactCustomInput('400k', 512000), { ok: true, pct: 78, tokens: 400000 });
@@ -839,7 +783,6 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
     assert.equal(compactMod.parseAutoCompactCustomInput('100', 512000).ok, false);
     assert.equal(compactMod.parseAutoCompactCustomInput('abc', 512000).ok, false);
 
-    // 在高占用 380K/512K (74.2%) 状态下点开「自定义…」并输入 62% -> triggerImmediately: true
     doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]').click();
     const openCustomBtn = doc.querySelector('[data-testid="ag-compact-autocompact-custom-open"]');
     assert.ok(openCustomBtn);
@@ -852,13 +795,11 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
     customOk.click();
     assert.deepEqual(calls.autoCompact[2], { enabled: true, threshold: 62, triggerImmediately: true });
 
-    // 点击手动压缩按钮
     const manualBtn = doc.querySelector('[data-testid="ag-compact-manual-btn"]');
     assert.ok(manualBtn);
     manualBtn.click();
     assert.equal(calls.manual, 1);
 
-    // 展开模型上下文长度面板，切换预设 256K 并点击「保存并解锁」与「还原底座」
     const lenToggle = doc.querySelector('[data-testid="ag-compact-ctxlen-toggle"]');
     lenToggle.click();
     assert.ok(doc.querySelector('[data-testid="ag-compact-ctxlen-panel"]'));
@@ -909,13 +850,10 @@ test('9. 开关概览面板彻底销毁重建后自动极速重挂，卸载后�
     assert.equal(ctrl.render(ctxModel, qModel).mounted, true);
     assert.equal(first.sb.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
 
-    // 模拟宿主彻底关闭并销毁概览面板
     first.ov.remove();
     assert.equal(ctrl.getState().mounted, false);
 
-    // 模拟用户再次点击原生「切换概览面板」按钮并由宿主新建概览 DOM
     const second = makeOverview();
-    // 模拟文档捕获点击事件
     const clickList = doc._docListeners.get('click') || [];
     for (const fn of clickList.slice()) fn({ target: ovBtn });
 
@@ -924,7 +862,6 @@ test('9. 开关概览面板彻底销毁重建后自动极速重挂，卸载后�
     assert.equal(ctrl.getState().instanceCount, 1);
     assert.equal(second.sb.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
 
-    // 卸载后监听器与所有重挂定时器严格归零
     ctrl.dispose();
     const stats = ctrl.getListenerStats();
     assert.equal(stats.observerCount, 0);
@@ -938,7 +875,6 @@ test('9. 开关概览面板彻底销毁重建后自动极速重挂，卸载后�
 test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载，且官方弹窗与 Swarm 同级插件菜单桥正常挂载卸载', () => {
   const { doc } = createMockDom();
 
-  // 1) 官方 dbContext + envInventory 精确拆源且不重复加总
   const dbContext = {
     usedTokens: 257267,
     maxTokens: 512000,
@@ -988,10 +924,8 @@ test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载�
   assert.equal(byKey.mcpInstructions.tokens, 168);
   assert.equal(byKey.memoryFiles.tokens, 16087);
   assert.equal(byKey.skills.tokens, 13330);
-  // 严格不重复加总：总分类之和 === 257267
   const sumUsed = model.rows.reduce((s, r) => s + r.tokens, 0);
   assert.equal(sumUsed, 257267);
-  // 2 个未加载 MCP 工具进入延迟加载（600+900=1500），不计入已占用
   assert.equal(model.deferredItems.length, 1);
   assert.equal(model.deferredItems[0].tokens, 1500);
   assert.deepEqual(model.inventoryLists.map(x => [x.key, x.count]), [
@@ -1000,10 +934,9 @@ test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载�
     ['deferred_mcp', 2]
   ]);
 
-  // 2) 官方原生上下文弹窗细分渲染器
   const pop = doc.createElement('div');
   pop.setAttribute('data-testid', 'context-usage-panel');
-  pop.appendChild(doc.createElement('div')); // title
+  pop.appendChild(doc.createElement('div'));
   const oldRow = doc.createElement('div');
   const oldBar = doc.createElement('div');
   pop.appendChild(oldRow);
@@ -1016,7 +949,6 @@ test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载�
   const popWrap = pop.querySelector('[data-ag-native-popover-compact="true"]');
   assert.ok(popWrap && popWrap.querySelectorAll('.ag-cp-seg').length >= 5);
 
-  // 3) Swarm 同级「插件」子菜单桥
   const menu = doc.createElement('div');
   menu.setAttribute('role', 'menu');
   const swarmItem = doc.createElement('div');
@@ -1049,8 +981,7 @@ test('11. 压缩完成后上下文数值立即回落至 postCompactEstimate，�
   global.MutationObserver = MockMutationObserver;
 
   try {
-    // 1) 压缩刚完成、新请求尚未发出：latest.actual === null, postCompactEstimate === 55000，
-    //    但 activeCall 仍是压缩前 300000、dbContext 仍是压缩前 300000
+
     const rpDetail = rpMod.computeRightPaneSessionDetail({
       sessionId: 'sess-post-compact',
       latest: { compacted: true, actual: null, postCompactEstimate: 55000, budget: 512000, model: 'Gemini 4 Neon' },
@@ -1084,7 +1015,6 @@ test('11. 压缩完成后上下文数值立即回落至 postCompactEstimate，�
     assert.equal(ctxModel.forecast.isNearCompaction, false);
     assert.equal(ctxModel.forecast.distanceToCompactionTokens, 245000);
 
-    // 2) 概览置顶标记与刷新旋转按钮类
     const ov = doc.createElement('div');
     ov.setAttribute('data-testid', 'overview-panel');
     const sb = doc.createElement('div');
@@ -1115,7 +1045,6 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
   global.MutationObserver = MockMutationObserver;
 
   try {
-    // 1) 真实概览结构：actions + 子智能体 + 后台任务 + 已使用技能
     const ov = doc.createElement('div');
     ov.setAttribute('data-testid', 'overview-panel');
     const sb = doc.createElement('div');
@@ -1164,7 +1093,6 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     const ctrl = compactMod.createCompactRightPaneController({ document: doc });
     ctrl.render(ctxModel, qModel, { force: true });
 
-    // 验证零 DOM 搬迁 + 全部 5 项原生区精确融合 slot 标记 + split-flow
     assert.equal(subagentsBox.parentElement, sb);
     assert.equal(tasksBox.parentElement, sb);
     assert.equal(filesBox.parentElement, sb);
@@ -1186,11 +1114,9 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     assert.ok(root.querySelector('[data-testid="ag-compact-part-bottom"]'));
     assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), 'false');
 
-    // 收起上下文时同步标记折叠态
     doc.querySelector('[data-testid="ag-compact-context-toggle"]').click();
     assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), 'true');
 
-    // 卸载后彻底清除所有槽位标记
     ctrl.unmount();
     assert.equal(actions.getAttribute('data-ag-ov-slot'), null);
     for (const bx of [subagentsBox, skillsBox, tasksBox, filesBox, uploadsBox]) {
@@ -1201,7 +1127,6 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     assert.equal(sb.getAttribute('data-ag-ov-has-tail'), null);
     ctrl.dispose();
 
-    // 2) 侧面板新标签页插件按钮（new-tab-card-extensions）触发 role="group" 内 Swarm 同级注入
     const extBtn = doc.createElement('button');
     extBtn.setAttribute('data-testid', 'new-tab-card-extensions');
     extBtn.setAttribute('aria-haspopup', 'menu');
@@ -1252,7 +1177,6 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mode-presets-'));
   try {
-    // 1) 默认值：#161 极简默认配置下附加挂件均默认关闭，仅完整模式默认保留顶栏入口
     const init = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(init.displayModePresets.compact.sessionStatusPill, false);
     assert.equal(init.displayModePresets.compact.composerStatusBar, true);
@@ -1261,7 +1185,6 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
     assert.equal(init.displayModePresets.full.radialOrb, false);
     assert.equal(init.displayModePresets.full.topbarUsage, true);
 
-    // 2) 自定义编辑精简/完整预设并过滤非法键
     collector.savePluginSettings({
       displayModePresets: {
         compact: { radialOrb: true, sessionFourViews: true, unknownJunk: true },
@@ -1279,7 +1202,6 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 3) 关键 Shadow DOM 与全局样式必须声明主题化滚动条且禁用原生上下箭头
   for (const rel of [
     'src/renderer/session-export.js',
     'src/renderer/styles.css',
@@ -1299,12 +1221,10 @@ test('14. 设置侧栏选中插件项不压暗原生项字色，且全项目所�
   const fs = require('node:fs');
   const path = require('node:path');
 
-  // 1) host-settings.js 绝不能给原生未选中设置项强压 opacity: 0.72，并须还原原选中原生项字色
   const hsSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/host-settings.js'), 'utf8');
   assert.equal(hsSrc.includes('opacity: 0.72'), false, '选中插件设置项时不得压暗其余原生设置项透明度');
   assert.ok(hsSrc.includes('[data-ag-hs-muted="true"]:not(:hover) *'), '选中插件设置项时原生项及其子文本应还原为原生未选中字色与字重');
 
-  // 2) 全项目所有含头像的模块均包含同源官方蓝+淡薰衣草 is-paid-ring 渐变圆环与 data-paid-ring 合约
   for (const rel of [
     'src/renderer/context-settings-ui.js',
     'src/renderer/sidebar-account.js',
@@ -1319,7 +1239,6 @@ test('14. 设置侧栏选中插件项不压暗原生项字色，且全项目所�
 });
 
 test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验小字号圆润字体与分段光谱和耗时瀑布', async () => {
-  // 1) 真实定时验证冷却从 2s -> 1s -> 0s 自动恢复可点击，不卡死在 2s
   const { doc, MockMutationObserver } = createMockDom();
   const prevMO = global.MutationObserver;
   global.MutationObserver = MockMutationObserver;
@@ -1366,14 +1285,12 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     assert.ok(refBtn.textContent.includes('2s'), `初始应显示 2s，实际: ${refBtn.textContent}`);
     assert.equal(ctrl.getListenerStats().timerCount, 1, '冷却中应激活 1 个倒计时定时器');
 
-    // 等待两次 30ms tick 后自动归零并恢复可点击
     await new Promise((r) => setTimeout(r, 120));
     refBtn = doc.querySelector('[data-testid="ag-compact-quota-refresh"]');
     assert.equal(refBtn.disabled, false, '冷却归零后按钮必须恢复可点击，不能卡死在 2s');
     assert.equal(refBtn.textContent.includes('2s'), false, `冷却归零后不应再残留 2s，实际: ${refBtn.textContent}`);
     assert.equal(ctrl.getListenerStats().timerCount, 0, '冷却归零后定时器必须自动清零');
 
-    // 再次进入冷却后立即 unmount/dispose，确保 timerCount 严格归零
     ctrl.render(ctxModel, { ...qModel, cooldownRemainSec: 3 }, { force: true });
     assert.equal(ctrl.getListenerStats().timerCount, 1);
     ctrl.unmount();
@@ -1383,7 +1300,6 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     global.MutationObserver = prevMO;
   }
 
-  // 2) 精简面板与全项目宿主原生 Google Sans Flex 字体栈继承、精简面板微缩字号与全目录零 >=600 粗体防退化
   const cpSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/compact-right-pane.js'), 'utf8');
   assert.ok(
     cpSrc.includes('--ag-host-font-family') || cpSrc.includes('"Google Sans Flex"'),
@@ -1406,7 +1322,6 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     assert.ok(!src.includes('"SF Pro Rounded"'), `${rel} 不得硬编码 "SF Pro Rounded" 截胡宿主字体`);
   }
 
-  // 全 src/renderer/ 目录零处 font-weight >= 600 或 bold（排除 host-settings-nav-align.js 的检测正则与注释）
   const rendererDir = path.join(__dirname, '..', 'src/renderer');
   for (const fileName of fs.readdirSync(rendererDir).filter((f) => /\.(js|css|html)$/.test(f))) {
     if (fileName === 'host-settings-nav-align.js') continue;
@@ -1422,7 +1337,6 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     }
   }
 
-  // 3) 会话与汇总各自使用轨道，独立审计组件仍检查弧端。
   const inspector = fs.readFileSync(path.join(__dirname,'../src/renderer/context-inspector.js'),'utf8');
   const hub = fs.readFileSync(path.join(__dirname,'../src/renderer/insights-and-views.js'),'utf8');
   assert.match(inspector,/om-pressure/);
@@ -1449,7 +1363,6 @@ test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶�
     })
   };
 
-  // 构造底部触发圆环（top=820）与 Radix Popper 浮层容器
   const ind = doc.createElement('button');
   ind.setAttribute('data-testid', 'context-usage-indicator');
   ind.getBoundingClientRect = () => ({ left: 960, top: 820, right: 984, bottom: 844, width: 24, height: 24 });
@@ -1471,7 +1384,6 @@ test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶�
     rpDetail: { sessionId: 's-pop', usedTokens: 286000, usedSource: 'reported', limitTokens: 512000, modelKey: 'gemini-4-neon', recentTurns: [] }
   });
 
-  // 场景 A：模拟此前被推飞到天花板悬空（top=56, bottom=556，距 safeBottom=810 悬空 254px）且残留旧 marginTop=-220px
   popper.style.marginTop = '-220px';
   popper.getBoundingClientRect = () => {
     const mt = parseFloat(popper.style.marginTop || '0') || 0;
@@ -1482,7 +1394,6 @@ test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶�
   assert.equal(rectA.bottom, 810, `飘到顶部时必须双向拉回底边紧贴圆环上方 10px (810)，实际=${rectA.bottom}`);
   assert.ok(rectA.top >= 52, `顶边不得侵入顶栏，实际=${rectA.top}`);
 
-  // 场景 B：模拟底边下溢遮挡输入框（top=420, bottom=920 > safeBottom=810）
   popper.getBoundingClientRect = () => {
     const mt = parseFloat(popper.style.marginTop || '0') || 0;
     return { left: 740, top: 420 + mt, right: 1020, bottom: 920 + mt, width: 280, height: 500 };
@@ -1491,7 +1402,6 @@ test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶�
   const rectB = popper.getBoundingClientRect();
   assert.equal(rectB.bottom, 810, `底边下溢时必须精确上收至圆环上方 10px (810)，实际=${rectB.bottom}`);
 
-  // 重复调用幂等（绝不双重叠加推飞）
   compactMod.renderCompactContextIntoNativePopover(panel, ctxModel, { document: doc });
   const rectB2 = popper.getBoundingClientRect();
   assert.equal(rectB2.bottom, 810, `重复调用必须保持幂等贴合在 810，实际=${rectB2.bottom}`);
@@ -1530,13 +1440,11 @@ test('17. 精简模式隐藏侧栏入口时绝不禁用或关闭「个人 Token 
 });
 
 test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超速门槛、零余额、切号/重置/过期快照/缺重置时间', () => {
-  const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime(); // 本地 2026-12-07 15:00
+  const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime();
   const HOUR = 3600_000;
   const MIN = 60_000;
   const DAY = 86400_000;
 
-  // 验收组 1：5H 已过 3 小时（剩余 2 小时重置），剩余 28%
-  // 推算：used=72%, elapsedRatio=0.6, projectedEndUsedPct=120% > 105%, depleteIn=70m(1小时10分), earlyBy=50m(50分钟)
   const qCase1 = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     accountScopeKey: 'acct_a',
@@ -1565,7 +1473,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(w5Case1.forecast.hasDetail, true);
   assert.equal(w5Case1.forecast.projectedEndUsedPct, 120);
 
-  // 7D 窗口超速验证：已过 3.5 天，剩余 20% -> used=80%, projected=160%, 预计 21 小时后用完，比重置早 2 天 15 小时
   const w7Case1 = qCase1.windows[1];
   assert.equal(w7Case1.forecast.kind, 'over_pace');
   assert.equal(w7Case1.forecast.inlineText, '按本周期速度，约 21 小时后用完');
@@ -1573,8 +1480,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.match(w7Case1.forecast.depleteAtText, /^\d{2}-\d{2} \d{2}:\d{2}$/);
   assert.match(w7Case1.forecast.resetAtText, /^\d{2}-\d{2} \d{2}:\d{2}$/);
 
-  // 验收组 2：5H 已过 4 小时 30 分（剩余 30 分重置），剩余 64%
-  // 推算：used=36%, elapsedRatio=0.9, projectedEndUsedPct=40% <= 105%, projectedEndRemPct=60%
   const qCase2 = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     accountScopeKey: 'acct_a',
@@ -1602,26 +1507,21 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(w5Case2.forecast.resetAtText, '15:30');
   assert.equal(w5Case2.forecast.hasDetail, true);
 
-  // 7D 正常速度：已过 3.5 天，剩余 85% -> used=15%, projected=30%, 预计重置时剩余约 70%
   assert.equal(qCase2.windows[1].forecast.kind, 'normal_pace');
   assert.equal(qCase2.windows[1].forecast.inlineText, '');
   assert.equal(qCase2.windows[1].forecast.detailSummary, '预计重置时剩余约 70%');
 
-  // 门槛验证 A：推算周期末用量 104%（<= 105%）归入正常速度，不报提前耗尽
   const fc104 = compactMod.computeCompactQuotaDepletionForecast({
     lang: 'zh-CN',
     windowKey: '5h',
     hasData: true,
-    remainingPct: 48, // used=52%, elapsed=2.5h(0.5) => projected=104%
+    remainingPct: 48,
     bucket: { windowKey: '5h', resetAtMs: fixedNow + 2.5 * HOUR },
     nowMs: fixedNow
   });
   assert.equal(fc104.kind, 'normal_pace');
   assert.equal(fc104.inlineText, '');
 
-  // 门槛验证 B：推算超 105% 但预计早于重置不足 1 分钟（~59.8 秒），不报提前耗尽
-  // 构造：windowMs = 20m, elapsed = 16m (ratio=0.8), remaining = 4m, rem = 15.8% (used = 84.2%)
-  // projectedEndUsedPct = 105.25% > 105%, deplete = 3.0024m, early = 0.9976m < 1m
   const fcUnder1Min = compactMod.computeCompactQuotaDepletionForecast({
     lang: 'zh-CN',
     windowKey: '5h',
@@ -1634,7 +1534,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(fcUnder1Min.kind, 'normal_pace', '提前耗尽少于 1 分钟不得报提前耗尽');
   assert.equal(fcUnder1Min.inlineText, '');
 
-  // 冷启动：刚开周期无消耗、已过 3% 且仅用 2% -> 均隐藏预测保留原有额度显示
   const fcIdle = compactMod.computeCompactQuotaDepletionForecast({
     lang: 'zh-CN', windowKey: '5h', hasData: true, remainingPct: 100,
     bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 30_000 }, nowMs: fixedNow
@@ -1645,7 +1544,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
     bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 9 * MIN }, nowMs: fixedNow
   });
   assert.equal(fcCold.kind, 'none');
-  // 冷启动快速消耗分支：已过 2 分钟且已用 20% (>=15%) -> 允许预测
   const fcFastBurn = compactMod.computeCompactQuotaDepletionForecast({
     lang: 'zh-CN', windowKey: '5h', hasData: true, remainingPct: 80,
     bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 2 * MIN }, nowMs: fixedNow
@@ -1653,7 +1551,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(fcFastBurn.kind, 'over_pace');
   assert.match(fcFastBurn.inlineText, /按本周期速度，约 8 分钟后用完/);
 
-  // 零余额：直接显示「已耗尽」，10 格全空
   const qZero = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     accountScopeKey: 'acct_a',
@@ -1674,7 +1571,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(qZero.windows[0].usageTier, 'exhausted');
   assert.equal(qZero.windows[0].segments.every(s => s.fillPct === 0), true);
 
-  // 缺重置时间：不显示预测，保留原有显示
   const qNoReset = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     nowMs: fixedNow,
@@ -1693,7 +1589,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(qNoReset.windows[0].forecast.inlineText, '');
   assert.equal(qNoReset.windows[0].forecast.hasDetail, false);
 
-  // 快照过期（> 180s 或 syncState='stale'）：清除旧预测
   const qExpired = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     nowMs: fixedNow,
@@ -1713,7 +1608,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(qExpired.windows[0].forecast.inlineText, '');
   assert.equal(qExpired.windows[0].forecast.hasDetail, false);
 
-  // 切号（当前账号与残留 view 账号不一致）：清除旧预测
   const qSwitched = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     accountScopeKey: 'acct_b',
@@ -1735,7 +1629,6 @@ test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超�
   assert.equal(qSwitched.windows[0].forecast.inlineText, '');
   assert.equal(qSwitched.windows[0].forecast.hasDetail, false);
 
-  // 额度重置（resetAtMs 已过 或 推进到全新满额周期）：清除旧预测
   const qResetPassed = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     nowMs: fixedNow,
@@ -1782,7 +1675,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     ]
   };
 
-  // 切换到 Claude 模型：必须自动选中 Claude 池、标题纯净为 Claude 5H / Claude 7D、无 GPT 字样、采用橙色主题
   const qClaude = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     theme: 'dark',
@@ -1799,18 +1691,16 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
   assert.equal(/gpt/i.test(qClaude.windows[1].label), false);
   assert.equal(qClaude.poolAccentColor, compactMod.COMPACT_QUOTA_TIER_COLORS.claude.dark.accent);
 
-  // 10 格分块精确验证：59% => 5 满格 + 第 6 格 90% + 后 4 空格
   const segs59 = qClaude.windows[0].segments;
   assert.equal(segs59.length, 10);
   assert.deepEqual(segs59.map(s => s.fillPct), [100, 100, 100, 100, 100, 90, 0, 0, 0, 0]);
 
-  // 5 档颜色严格区分（满状态 / 使用 20% / 使用 40% / 使用 50%-60% / 使用 80%+）
   const samples = [
-    { rem: 100, expectTier: 'full' },      // 满状态
-    { rem: 80, expectTier: 'used_20' },    // 使用 20%
-    { rem: 60, expectTier: 'used_40' },    // 使用 40%
-    { rem: 45, expectTier: 'used_50_60' }, // 使用 55%（50%-60%）
-    { rem: 18, expectTier: 'used_80_plus' } // 使用 82%（快用完了）
+    { rem: 100, expectTier: 'full' },
+    { rem: 80, expectTier: 'used_20' },
+    { rem: 60, expectTier: 'used_40' },
+    { rem: 45, expectTier: 'used_50_60' },
+    { rem: 18, expectTier: 'used_80_plus' }
   ];
   for (const poolTheme of ['gemini', 'claude']) {
     const colors = new Set();
@@ -1824,7 +1714,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     assert.equal(colors.size, 5, `${poolTheme} 池 5 档使用率颜色必须互不相同`);
   }
 
-  // 验证 DOM 渲染：10 格、预测文本、悬停/聚焦详情浮层、Claude 橙色顶栏与切号清理
   const { doc, MockMutationObserver } = createMockDom();
   const prevMO = global.MutationObserver;
   global.MutationObserver = MockMutationObserver;
@@ -1842,7 +1731,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
       latest: { actual: 180000, budget: 512000, model: 'Claude Sonnet 4.5' }
     });
 
-    // 渲染验收组 1（5H 已过 3h 剩 28%）+ 组 2（另一轮）+ Claude 池
     const qRender1 = compactMod.buildCompactQuotaModel({
       lang: 'zh-CN', theme: 'dark', accountScopeKey: 'acct_1', accountEmail: 'elvis@example.com',
       activeModel: 'Claude Sonnet 4.5', nowMs: fixedNow,
@@ -1868,7 +1756,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     assert.ok(bar5h);
     assert.equal(bar5h.children.length, 10, '必须渲染 10 格分块进度条');
     assert.equal(bar5h.children.filter(c => c.className === 'ag-cp-q-cell').length, 10);
-    // 28% => 前 2 格 100%, 第 3 格 80%, 后 7 格 0%
     assert.deepEqual(bar5h.children.map(c => c.children[0]?.style?.width), ['100%', '100%', '80%', '0%', '0%', '0%', '0%', '0%', '0%', '0%']);
     const fc5h = doc.querySelector('[data-testid="ag-compact-quota-forecast-5h"]');
     assert.ok(fc5h);
@@ -1879,13 +1766,11 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     assert.match(tip5h.textContent, /17:00/);
     assert.match(tip5h.textContent, /比重置早 50 分钟/);
 
-    // 7D 正常速度：条下无提前耗尽行，但详情浮层包含「预计重置时剩余约 70%」
     assert.equal(doc.querySelector('[data-testid="ag-compact-quota-forecast-weekly"]'), null);
     const tip7d = doc.querySelector('[data-testid="ag-compact-quota-tip-weekly"]');
     assert.ok(tip7d);
     assert.match(tip7d.textContent, /预计重置时剩余约 70%/);
 
-    // 切号为 stale/无预测新账号时，DOM 中旧预测必须立即消失
     const qSwitchClean = compactMod.buildCompactQuotaModel({
       lang: 'zh-CN', theme: 'dark', accountScopeKey: 'acct_2', accountEmail: 'next@example.com',
       nowMs: fixedNow,
@@ -1901,7 +1786,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     assert.equal(doc.querySelector('[data-testid="ag-compact-quota-forecast-5h"]'), null);
     assert.equal(doc.querySelector('[data-testid="ag-compact-quota-tip-5h"]'), null);
 
-    // 顶栏 Claude 橙色同步验证
     const tbParent = doc.createElement('div');
     doc.body.appendChild(tbParent);
     const tbCtrl = compactMod.createCompactTopbarController({ document: doc });
@@ -1923,7 +1807,6 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
 test('20. 发版前代码审查修复回归：切号未知态同步、观测并集合并、局部预设不覆盖、输入框聚焦防抢焦与总开关停用清理', () => {
   const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime();
 
-  // P1 #5: 切号过渡期 accountMismatchWithView=true 时，pctText / remainingPct / usageTier 同步回落未知态
   const qMis = compactMod.buildCompactQuotaModel({
     lang: 'zh-CN',
     accountScopeKey: 'acct_b',
@@ -1948,7 +1831,6 @@ test('20. 发版前代码审查修复回归：切号未知态同步、观测并�
   assert.equal(qMis.windows[0].usageTier, 'unknown');
   assert.equal(qMis.windows[0].tone, 'unknown');
 
-  // P2 #11: mergeExternalData 不得覆写内存已有新观测，并按 eventKey 去重与遵守 MAX_OBS_BUCKETS 上限
   const store = compactMod.createCompactionLineStore();
   store.recordObservation({
     confirmed: true, sessionId: 's1', modelKey: 'Gemini 4 Neon', windowTokens: 512000,
@@ -1967,7 +1849,6 @@ test('20. 发版前代码审查修复回归：切号未知态同步、观测并�
   assert.equal(mergedObs[0].eventKey, 'disk_ev_0');
   assert.equal(mergedObs[1].eventKey, 'mem_ev_1');
 
-  // P1 #4: collector 顶层 displayModePresets 局部补丁不覆盖另一模式已有定制
   const collector = require('../lib/meter-collector.js');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-preset-merge-'));
   try {
@@ -1982,7 +1863,6 @@ test('20. 发版前代码审查修复回归：切号未知态同步、观测并�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // P1 #1 & #3 & #6: 验证 main.js 总开关停用守卫、pluginToggleGate 精简组件注册、完整模式 topbarUsage 守卫及手动压缩不污染观测
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/main.js'), 'utf8');
   assert.ok(mainSrc.includes("pluginToggleGate.register('compact-right-pane-suite'"), 'pluginToggleGate 必须接管精简模式组件');
   assert.ok(mainSrc.includes("rec?.source !== 'plugin_manual'"), '手动 /compact 不得写入自动压缩观测学习');
@@ -1995,7 +1875,6 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
   const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
   assert.equal(localeFiles.length, 18, '扩展语言包应有 18 个（合计 21 种面板语言）');
 
-  // 1) 验证全部 21 种语言的缓存保温三态文案与周配速预警文案非空且无残留占位符
   const prevLocalize = globalThis.__AG_LOCALIZE_DICT__;
   const prevNormLang = globalThis.__AG_NORMALIZE_PANEL_LANG__;
   const bundles = {};
@@ -2056,7 +1935,6 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
       assert.ok(!/\{\w+\}/.test(qOver.windows[1].weeklyPacingText), `${lang} 周配速文案不得残留占位符`);
     }
 
-    // 2) 账号卡片周配额池副标题：1.5x 超速生成 pacingWarnText，0.8x 健康配速为空
     const fixedNow = 1_765_600_000_000;
     const barsOver = settingsUiMod.buildAccountQuotaBarsSpec({
       email: 'elvis@example.com',
@@ -2092,7 +1970,6 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
     }, {}, { nowMs: fixedNow, lang: 'zh-CN' });
     assert.equal(Boolean(barsHealthy[0]?.pacingWarnText), false, '0.8x 健康周配速不应展示多余警告文字');
 
-    // 3) 精简面板 DOM 胶囊渲染与非空转定时器生命周期（hidden 停表、cold 停表、unmount 归零）
     const { doc, MockMutationObserver } = createMockDom();
     const prevMO = global.MutationObserver;
     global.MutationObserver = MockMutationObserver;
@@ -2116,7 +1993,7 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
         nowMs: realNow,
         rpDetail: { sessionId: 's-cache', usedTokens: 84000, usedSource: 'reported', limitTokens: 200000, recentTurns: [] },
         calls: [{ callId: 'c1', timestamp: realNow - 48_000, inputTokens: 8000, cacheReadTokens: 76000, isStreaming: false }],
-        cacheTtlMs: 50_000 // 剩 2 秒即冷失效，加速验证自动停表
+        cacheTtlMs: 50_000
       });
       const qHealthy = compactMod.buildCompactQuotaModel({
         lang: 'zh-CN',
@@ -2140,12 +2017,10 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
       const pacingBadge = doc.querySelector('[data-testid="ag-compact-quota-pacing-weekly"]');
       assert.ok(pacingBadge && pacingBadge.textContent.includes('1.5x'), '周配额副标题应渲染 1.5x 提前耗尽微提示');
 
-      // 窗口隐藏时立即停表 (0 空转开销)
       doc.hidden = true;
       for (const fn of (doc._docListeners.get('visibilitychange') || [])) fn({ type: 'visibilitychange' });
       assert.equal(ctrl.getListenerStats().timerCount, 0, 'document.hidden=true 时必须立即清除保温计时器');
 
-      // 恢复可见并将 ttl 设为已过期 => 原地切换为 cold 且不再重排任何定时器
       ctxWarm.cacheWarmth._input.lastCompletedAtMs = Date.now() - 60_000;
       doc.hidden = false;
       for (const fn of (doc._docListeners.get('visibilitychange') || [])) fn({ type: 'visibilitychange' });
@@ -2187,7 +2062,6 @@ test('V22-P1-1: 精简面板开场固定底座税占比 (Harness Ballast Ratio) 
     return out;
   };
   try {
-    // 1) 21 语格式化无占位符残留校验
     for (const lang of all21) {
       const view = compactMod.formatBallastSummaryView({
         active: true,
@@ -2207,7 +2081,6 @@ test('V22-P1-1: 精简面板开场固定底座税占比 (Harness Ballast Ratio) 
       assert.ok(view.tooltip.includes('mcp_figma') && !/\{\w+\}/.test(view.tooltip), `${lang} tooltip 应包含 Top 常驻项`);
     }
 
-    // 2) DOM 渲染核验：轻量首轮 (12k / 14k) 不挂载偏重微标，重型底座 (44k / 60k) 挂载偏重微标与合并 Tooltip
     const { doc, MockMutationObserver } = createMockDom();
     const prevMO = global.MutationObserver;
     global.MutationObserver = MockMutationObserver;
@@ -2275,7 +2148,6 @@ test('V22-P1-1: 精简面板开场固定底座税占比 (Harness Ballast Ratio) 
 test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 pane-titlebar-toolbar 右侧，排除左侧栏/窗口控制区并在原生出现后自动迁移', () => {
   const { doc } = createMockDom();
 
-  // 1) 只有左侧栏与窗口控制按钮区时绝不误挂载
   const sidebar = doc.createElement('aside');
   const sidebarBtn = doc.createElement('button');
   sidebarBtn.setAttribute('aria-label', 'Sidebar Toggle');
@@ -2306,7 +2178,6 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   const rNone = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark', force: true });
   assert.equal(rNone.mounted, false);
 
-  // 2) 空会话页出现 [data-testid="pane-titlebar-toolbar"] 但宿主 D2d 未渲染原生概览按钮：应兜底挂在工具栏右侧且位于窗口控制前
   const toolbar = doc.createElement('div');
   toolbar.setAttribute('data-testid', 'pane-titlebar-toolbar');
   toolbar.getBoundingClientRect = () => ({ left: 820, top: 10, width: 160, height: 28 });
@@ -2326,7 +2197,6 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   assert.ok(toggleBtn && toggleBtn.parentElement === toolbar);
   assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'fallback');
 
-  // 点击切换模式在兜底态下正常工作
   toggleBtn.click();
   assert.equal(mode, 'compact');
   const rFallbackCompact = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
@@ -2336,7 +2206,6 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   assert.equal(toggleBtn.getAttribute('data-active'), null);
   assert.equal(toggleBtn.getAttribute('aria-pressed'), null);
 
-  // 3) 用户发消息后宿主渲染出原生 [data-testid="toggle-overview-panel"]：下次 sync 自动无缝迁移至原生按钮正左侧
   const ovBtn = doc.createElement('button');
   ovBtn.setAttribute('data-testid', 'toggle-overview-panel');
   ovBtn.getBoundingClientRect = () => ({ left: 890, top: 12, width: 24, height: 24 });
@@ -2349,14 +2218,12 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'overview');
   assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 1);
 
-  // 4) 切回新空会话导致原生 ovBtn 销毁：再次同步无缝回落到工具栏兜底位不失踪
   ovBtn.remove();
   const rBackToFb = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
   assert.equal(rBackToFb.mounted, true);
   assert.equal(rBackToFb.fallback, true);
   assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'fallback');
 
-  // 5) main.js 顶栏唤醒选择器补齐 2.40.0 的 [data-testid="toggle-overview-panel"] 与 [data-overview-panel-toggle]
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   assert.ok(
     mainSrc.includes('[data-testid="toggle-overview-panel"], [data-overview-panel-toggle], [data-testid="overview-panel-overview-toggle"]'),
@@ -2376,7 +2243,6 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
     for (const fn of list) fn(ev);
   };
 
-  // 1) 四张 WebP 资产均可解析为有效 data:image/webp;base64, 且深浅/双模式各不相同
   const cDark = compactMod.resolveShowcasePreviewSrc('compact', 'dark');
   const cLight = compactMod.resolveShowcasePreviewSrc('compact', 'light');
   const fDark = compactMod.resolveShowcasePreviewSrc('full', 'dark');
@@ -2389,7 +2255,6 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
   assert.notEqual(fDark, fLight, '完整模式深浅主题截图应独立区分');
   assert.notEqual(cDark, fDark, '精简模式与完整模式截图应独立区分');
 
-  // 2) 打开深色双模式对比弹窗，验证真实 <img> 节点与属性
   const dismissed = [];
   const chosen = [];
   const showcase = compactMod.createDualModeShowcaseController({
@@ -2414,14 +2279,12 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
   assert.equal(imgCompactDark.decoding, 'async');
   assert.ok(String(imgCompactDark.alt || '').length > 0);
 
-  // 3) 切换至浅色主题时自动更新为浅色实拍 WebP
   showcase.sync({ displayMode: 'compact', lang: 'zh-CN', theme: 'light' });
   const imgCompactLight = doc.querySelector('[data-testid="ag-dual-mode-img-compact"]');
   const imgFullLight = doc.querySelector('[data-testid="ag-dual-mode-img-full"]');
   assert.equal(imgCompactLight.src, cLight);
   assert.equal(imgFullLight.src, fLight);
 
-  // 4) 点击预览图打开灯箱，按 Escape 仅关闭灯箱不关闭外层双模式弹窗
   const previewFull = doc.querySelector('[data-testid="ag-dual-mode-preview-full"]');
   assert.ok(previewFull);
   previewFull.click();
@@ -2435,7 +2298,6 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
   assert.equal(showcase.isVisible(), true, '首次 Escape 关闭灯箱时不得关闭外层双模式弹窗');
   assert.deepEqual(dismissed, []);
 
-  // 5) 再次打开灯箱后点关闭按钮仅关闭灯箱；再按 Escape 才关闭主弹窗
   previewFull.click();
   assert.equal(showcase.isLightboxVisible(), true);
   const lbClose = doc.querySelector('[data-testid="ag-dual-mode-lightbox-close"]');
@@ -2449,7 +2311,6 @@ test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点�
   assert.deepEqual(dismissed, ['escape']);
   assert.equal(showcase.getListenerStats().listenerCount, 0);
 
-  // 6) 校验构建产物已内联 4 张 WebP 实拍截图且无占位符残留
   const builtRenderer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
   assert.equal(/@INSERT_SHOWCASE_/.test(builtRenderer), false, '构建产物中不应残留 @INSERT_SHOWCASE_ 占位符');
   assert.ok(builtRenderer.includes(cDark), '构建产物应内联精简模式深色 WebP');
@@ -2509,7 +2370,6 @@ test('精简右侧工作台原地主题切换：setTheme 与纯 theme 变化 ren
     return origReplace(...args);
   };
 
-  // 1) 直接调用 setTheme('light') 零重建切主题
   assert.equal(ctrl.setTheme('light'), true);
   assert.equal(replaceCalls, 0, 'setTheme 必须原地换肤，禁止 replaceChildren 重建 DOM');
   assert.equal(rootEl.getAttribute('data-theme'), 'light');
@@ -2518,7 +2378,6 @@ test('精简右侧工作台原地主题切换：setTheme 与纯 theme 变化 ren
   const availSwLight = rootEl.querySelector('[data-cp-pal-key="free"]');
   assert.equal(availSwLight?.style.backgroundColor, compactMod.COMPACT_PALETTE.light.free);
 
-  // 2) 通过 render() 传入仅 theme 变化的新模型同样走零重建原地换肤
   const ctxDarkAgain = { ...ctxDark, theme: 'dark' };
   const second = ctrl.render(ctxDarkAgain, qModel);
   assert.equal(second.rendered, false);
@@ -2528,13 +2387,11 @@ test('精简右侧工作台原地主题切换：setTheme 与纯 theme 变化 ren
   assert.equal(availSwLight?.style.backgroundColor, compactMod.COMPACT_PALETTE.dark.free);
   assert.equal(ctrl.getState().themeInPlaceCount >= 2, true);
 
-  // 3) setSyncing 立即切换 data-theme-syncing 属性反馈
   assert.equal(ctrl.setSyncing(true), true);
   assert.equal(rootEl.getAttribute('data-theme-syncing'), 'true');
   assert.equal(ctrl.setSyncing(false), true);
   assert.equal(rootEl.getAttribute('data-theme-syncing'), null);
 
-  // 4) 精简顶栏原地 setTheme 零重建切色
   const tbParent = doc.createElement('div');
   doc.body.appendChild(tbParent);
   const tbCtrl = compactMod.createCompactTopbarController({ document: doc });
@@ -2629,13 +2486,11 @@ test('Issue #458: 精简模式新会话自动展开右侧概览栏默认关闭�
   });
   doc.body.appendChild(ovBtn);
 
-  // 1) 默认关闭：不自动点击原生概览按钮
   const defaultCtrl = compactMod.createCompactRightPaneController({ document: doc, autoOpenCooldownMs: 1 });
   defaultCtrl.render(makeCtx('sess-default-off'), qModel, { force: true });
   assert.equal(toggleClicks, 0, '默认关闭时不应自动展开概览栏');
   defaultCtrl.dispose();
 
-  // 2) 开启后、窗口隐藏态不触发
   doc.hidden = true;
   const ctrl = compactMod.createCompactRightPaneController({
     document: doc,
@@ -2645,27 +2500,23 @@ test('Issue #458: 精简模式新会话自动展开右侧概览栏默认关闭�
   ctrl.render(makeCtx('sess-hidden'), qModel, { force: true });
   assert.equal(toggleClicks, 0, '窗口处于隐藏态时不应自动展开');
 
-  // 3) 窗口可见 + 精简模式 + 概览栏未展开 -> 自动点击一次
   doc.hidden = false;
   ctrl.render(makeCtx('sess-1'), qModel, { force: true });
   assert.equal(toggleClicks, 1, '新会话进入精简模式应自动触发一次展开');
   assert.ok(overviewEl && overviewEl.isConnected, '点击后概览栏应已展开');
 
-  // 4) 用户手动点击切换按钮关闭概览栏 -> 当前会话不再自动弹回
-  ovBtn.click(); // 模拟用户手动关闭（toggleClicks=2）
+  ovBtn.click();
   assert.equal(toggleClicks, 2);
   assert.equal(overviewEl, null);
   ctrl.render(makeCtx('sess-1'), qModel, { force: true });
   assert.equal(toggleClicks, 2, '同一会话手动收起后不得再次自动弹回');
 
-  // 5) 切换到新会话 ID（超出冷却期）-> 自动展开一次
   const waitUntil = Date.now() + 5;
-  while (Date.now() < waitUntil) { /* brief spin past 1ms cooldown */ }
+  while (Date.now() < waitUntil) {  }
   ctrl.render(makeCtx('sess-2'), qModel, { force: true });
   assert.equal(toggleClicks, 3, '切换到新会话 ID 后应自动展开一次');
   assert.ok(overviewEl && overviewEl.isConnected);
 
-  // 6) 冷却期内即便切到新会话也不重复触发
   const cooldownCtrl = compactMod.createCompactRightPaneController({
     document: doc,
     autoOpenOverview: true,

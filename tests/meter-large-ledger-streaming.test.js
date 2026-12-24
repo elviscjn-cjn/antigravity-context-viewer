@@ -42,12 +42,10 @@ test('Issue #193: 流式读写精确往返（含中文、转义引号、嵌套�
     assert.equal(parsed.updatedAt, '2026-12-04T12:00:00.000Z');
     assert.deepEqual(parsed.calls, calls);
 
-    // 截断损坏文件必须抛 SyntaxError
     const truncated = path.join(dir, 'truncated.json');
     fs.writeFileSync(truncated, fs.readFileSync(file, 'utf8').slice(0, 60), 'utf8');
     assert.throws(() => readLedgerJsonStreamingSync(truncated), SyntaxError);
 
-    // 尾部非法垃圾必须抛 SyntaxError
     const trailing = path.join(dir, 'trailing.json');
     fs.writeFileSync(trailing, fs.readFileSync(file, 'utf8') + 'GARBAGE', 'utf8');
     assert.throws(() => readLedgerJsonStreamingSync(trailing), SyntaxError);
@@ -113,18 +111,15 @@ test('Issue #193: 大账本流式持久化、写时增量入账、重复入账�
       attributionRepairVersion: 3
     });
 
-    // 1) 追加入账（显式 disableSqlite: true 以专测纯 JSON 流式写盘与账号分片路径）
     const c1 = makeCall(1, 'acct_aaaa1111bbbb2222');
     const r1 = await recordModelCallsLockedAsync([c1], { agDir: dir, disableSqlite: true });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
 
-    // 2) 重复入账幂等
     const rDup = await recordModelCallsLockedAsync([c1], { agDir: dir, disableSqlite: true });
     assert.equal(rDup.ok, true);
     assert.equal(rDup.changed, false);
 
-    // 3) 并发写入 4 条不同记录
     const concRes = await Promise.all([2, 3, 4, 5].map((seq) =>
       recordModelCallsLockedAsync([makeCall(seq, seq % 2 === 0 ? 'acct_aaaa1111bbbb2222' : 'acct_cccc3333dddd4444')], { agDir: dir, disableSqlite: true })
     ));
@@ -133,7 +128,6 @@ test('Issue #193: 大账本流式持久化、写时增量入账、重复入账�
       assert.equal(r.changed, true);
     }
 
-    // 4) 核对全量记录数、费用与分片一致性
     const loaded = loadPricingLedger(dir, { readOnly: true, disableSqlite: true });
     assert.equal(Object.keys(loaded.calls).length, TOTAL + 5);
     const partA = JSON.parse(fs.readFileSync(path.join(dir, 'account_ledgers', 'acct_aaaa1111bbbb2222.json'), 'utf8'));

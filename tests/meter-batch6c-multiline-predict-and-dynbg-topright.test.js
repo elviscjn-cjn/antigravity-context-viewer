@@ -1,11 +1,5 @@
 'use strict';
 
-/**
- * v1.0.17 第 6C 批专项回归测试：
- * 1. 回复预测与下一句预测折到第 2~3 行时自动撑高输入框防截断 + 清空后精确还原单行高度
- * 2. 动态光学背景全激活期（answering / thinking / typing）右上角按钮直角外框与窗口控制区 [—][□][×] 100% 透明零色差 + 悬停保留 + 关闭还原 + 原生 WCO 双保险
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -272,7 +266,6 @@ ${DYNBG_SRC}
     }
     assert.equal(ready, true, '无头测试页必须在 10s 内加载完毕');
 
-    // A. 多行回复预测撑高输入框防截断 + 恢复单行原高度 + 下一句预测对齐撑高测试
     const predRes = await cdp.eval(`(async () => {
       const editor = document.getElementById('composer-editor');
       const toolbar = document.getElementById('composer-toolbar');
@@ -371,7 +364,6 @@ ${DYNBG_SRC}
     assert.equal(predRes.npRestoredH, predRes.npBaseH, '下一句预测清除后必须恢复原高度');
     assert.equal(predRes.npAttrAfter, null, '下一句预测清除后必须移除 data-ag-np-expanded');
 
-    // B. 动态光学背景全激活期（answering / thinking / typing）右上角外框与窗口控制区 100% 透明零色差 + 悬停保留 + 关闭还原
     const dynRes = await cdp.eval(`(async () => {
       const auxWrap = document.getElementById('aux-toggle-wrap');
       const rightWrap = document.getElementById('topbar-right-wrap');
@@ -434,7 +426,6 @@ ${DYNBG_SRC}
       assert.equal(snap.btnCloseBg, 'rgba(0, 0, 0, 0)', `${stName} 态下非悬停关闭按钮背景必须严格透明，实际 ${snap.btnCloseBg}`);
     }
 
-    // 使用 CDP CSS.forcePseudoState 强制给关闭按钮施加 :hover，验证原生红色高亮完好保留
     const docNode = await cdp.send('DOM.getDocument', { depth: -1 });
     const closeNode = await cdp.send('DOM.querySelector', { nodeId: docNode.root.nodeId, selector: '#btn-win-close' });
     await cdp.send('CSS.forcePseudoState', { nodeId: closeNode.nodeId, forcedPseudoClasses: ['hover'] });
@@ -442,7 +433,6 @@ ${DYNBG_SRC}
     await cdp.send('CSS.forcePseudoState', { nodeId: closeNode.nodeId, forcedPseudoClasses: [] });
     assert.equal(closeHoverBg, 'rgb(232, 17, 35)', `关闭按钮 :hover 必须保留原生红色高亮，实际 ${closeHoverBg}`);
 
-    // 关闭动态背景后断言属性全部清理且原实心底色 100% 恢复
     const afterOff = await cdp.eval(`(async () => {
       window.__dynCtrlForTest.setConfig({ dynamicBgEnabled: false });
       await new Promise((r) => setTimeout(r, 120));

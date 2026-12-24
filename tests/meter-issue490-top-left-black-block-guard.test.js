@@ -1,12 +1,4 @@
 'use strict';
-/**
- * Issue #490 专项回归测试：
- * 根治 macOS 点击顶部状态栏图标时，窗口左边顶部 (0, 0) 区域出现异常黑块的四大类隐患：
- * 1. FSP Proto 全部 4 个 Pack（Card 01-12）全部 6 类跟随 Tooltip 挂载默认 hidden / display:none / 0x0；
- * 2. 顶栏胶囊 #ag-v2-mtb-quota-preview 先定位后 showPopover + 零尺寸与聚合菜单接管保护，以及 #ag-status-pill-menu-host 零尺寸透明壳与 :host([hidden]) 强隐藏；
- * 3. macOS 下 syncStandaloneTitlebarMask 严格避让左上红黄绿交通灯 (>=78px) 与 .agy-inset-shell > div.absolute.left-0.top-0 救援容器，且宿主容器永不渲染黑底或焦点黑框；
- * 4. 全部 body Portal Host 外壳、主宿主浮层承载体与悬浮提示节点的零尺寸透明壳与 [hidden] 强隐藏守卫。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -39,7 +31,6 @@ function findBrowser() {
   return candidates.find((p) => { try { return fs.existsSync(p); } catch { return false; } }) || null;
 }
 
-/** 启动临时 HTTP 服务 + 无头 Chromium 并执行指定页面审计函数 */
 async function runInHeadlessBrowser(t, routes, evalExpression) {
   const browserPath = findBrowser();
   if (!browserPath) {
@@ -362,7 +353,6 @@ window.runIssue490Audit = function() {
     assert.equal(st.width, 0, `${sel} 挂载初始宽度必须为 0`);
     assert.equal(st.height, 0, `${sel} 挂载初始高度必须为 0`);
   }
-  // Pack C .fsp-pc-tip 按需创建；若已存在同样必须 hidden/0x0
   if (res.onMount['.fsp-pc-tip']?.exists) {
     assert.equal(res.onMount['.fsp-pc-tip'].hidden, true);
     assert.equal(res.onMount['.fsp-pc-tip'].display, 'none');
@@ -710,7 +700,6 @@ test('3. Node 运行时: macOS 下 syncStandaloneTitlebarMask 避让交通灯 (>
     getComputedStyle: (el) => el._computedStyle || { display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)' }
   };
 
-  // 场景 A: macOS 下无 title-menu-bar、侧栏完全收起 -> maskLeft 必须 >= 78 避让交通灯，且右侧不硬留 140px
   const shell = doc.createElement('div');
   shell.className = 'agy-shell';
   const titleRow = doc.createElement('div');
@@ -733,7 +722,6 @@ test('3. Node 运行时: macOS 下 syncStandaloneTitlebarMask 避让交通灯 (>
   assert.ok(resA.left >= 78, `macOS 无侧栏时 maskLeft 必须 >= 78 避让红黄绿交通灯 (实际 ${resA.left})`);
   assert.equal(resA.right, 0, 'macOS 无右上 Windows 三键时不应硬留 140px 缝隙');
 
-  // 场景 B: 挂载 .agy-inset-shell > div.absolute.left-0.top-0 左上救援容器与展开按钮 (right=116) -> 精准避让
   const insetShell = doc.createElement('div');
   insetShell.className = 'agy-inset-shell';
   const floatHost = doc.createElement('div');
@@ -749,13 +737,11 @@ test('3. Node 运行时: macOS 下 syncStandaloneTitlebarMask 避让交通灯 (>
   const resB = insightsMod.syncStandaloneTitlebarMask(doc, win, { active: true });
   assert.ok(resB.left >= 120, `macOS 下存在左上救援容器(right=118)时 maskLeft 必须 >= 120 避让 (实际 ${resB.left})`);
 
-  // 场景 C: 动态背景激活时遮罩背景必须保持 transparent，禁止画出实色黑条
   doc.documentElement.classList.add('ag-dynbg-active');
   const resC = insightsMod.syncStandaloneTitlebarMask(doc, win, { active: true });
   assert.equal(resC.background, 'transparent', '动态背景开启时独立页顶栏遮罩必须透明');
   doc.documentElement.classList.remove('ag-dynbg-active');
 
-  // 场景 D: 退出独立页 -> 立刻 hidden 且宽高与背景清零
   const resD = insightsMod.syncStandaloneTitlebarMask(doc, win, { active: false });
   const maskEl = doc.getElementById('ag-standalone-titlebar-mask');
   assert.equal(resD.visible, false);
@@ -764,7 +750,6 @@ test('3. Node 运行时: macOS 下 syncStandaloneTitlebarMask 避让交通灯 (>
   assert.equal(maskEl.style.getPropertyValue('height'), '0px');
   assert.equal(maskEl.style.getPropertyValue('background'), 'transparent');
 
-  // 校验宿主 CSS 对 .agy-inset-shell > div.absolute.left-0.top-0 零黑底与焦点零黑框护栏
   const hostCss = insightsMod.SIDEBAR_INSIGHTS_HOST_CSS;
   assert.match(hostCss, /\.agy-inset-shell\s*>\s*div\.absolute\.left-0\.top-0[\s\S]*?background:\s*transparent\s*!important/, '左上角救援宿主容器必须恒为透明底');
   assert.match(hostCss, /\.agy-inset-shell\s*>\s*div\.absolute\.left-0\.top-0:focus[\s\S]*?outline:\s*none\s*!important/, '左上角救援宿主容器聚焦不得出现黑框');
@@ -784,7 +769,6 @@ test('4. 全渲染层门禁: 所有 body Portal Host 外壳、主宿主浮层承
   const presetSrc = readRel('src/renderer/preset-board-upgrades.js');
   const insightsSrc = readRel('src/renderer/insights-and-views.js');
 
-  // 主宿主 #ag-context-meter 浮层承载体与 modal/radial host
   assert.match(mainSrc, /:host\(#ag-context-meter\[data-capsule-popover="true"\]\)[\s\S]*?background:\s*transparent\s*!important[\s\S]*?box-shadow:\s*none\s*!important/);
   assert.match(mainSrc, /:host\(#ag-context-meter\[data-picker-carrier="true"\]\)[\s\S]*?width:\s*0\s*!important[\s\S]*?height:\s*0\s*!important[\s\S]*?background:\s*transparent\s*!important/);
   assert.match(mainSrc, /setAttribute\?\.\('data-picker-carrier',\s*'true'\)/);
@@ -795,14 +779,12 @@ test('4. 全渲染层门禁: 所有 body Portal Host 外壳、主宿主浮层承
   assert.match(mainSrc, /extractRadialTopLayerCss[\s\S]*?:host\(\[hidden\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/);
   assert.match(mainSrc, /candidate\.id\s*=\s*MODAL_TOP_HOST_ID;[\s\S]*?background:transparent!important;box-shadow:none!important[\s\S]*?:host\(\[hidden\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/);
 
-  // #context-tooltip 与 #heat-pop 初始 HTML 及 CSS 强隐藏
   assert.match(templateHtml, /<div[^>]*id="context-tooltip"[^>]*aria-hidden="true"[^>]*hidden>/);
   assert.match(templateHtml, /<div[^>]*id="heat-pop"[^>]*aria-hidden="true"[^>]*hidden>/);
   assert.match(stylesCss, /#context-tooltip\[hidden\][\s\S]*?display:\s*none\s*!important/);
   assert.match(stylesCss, /\.heat-popover\[hidden\][\s\S]*?display:\s*none\s*!important/);
   assert.match(stylesCss, /\.ag-pbar-ghost-layer\s*\{[\s\S]*?width:\s*0\s*!important;[\s\S]*?height:\s*0\s*!important;[\s\S]*?background:\s*transparent\s*!important/);
 
-  // sidebar-account / status-pill / context-menu-hub / composer-drafts Shadow Host 均带 :host([hidden]) 与零尺寸透明壳
   assert.match(sidebarSrc, /:host\(\[hidden\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/);
   assert.match(sidebarSrc, /ag-sidebar-account-popover-host[\s\S]*?width:0;height:0;[\s\S]*?background:transparent;box-shadow:none/);
   assert.match(sidebarSrc, /ag-sidebar-quota-portal-host[\s\S]*?width:0;height:0;[\s\S]*?background:transparent;box-shadow:none/);
@@ -810,15 +792,12 @@ test('4. 全渲染层门禁: 所有 body Portal Host 外壳、主宿主浮层承
   assert.match(ctxMenuSrc, /:host\(\[hidden\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/);
   assert.match(draftsSrc, /:host\(\[hidden\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/);
 
-  // dashboard-grid / preset-board-upgrades 拖拽幽灵 portal 外壳恒为 0x0 透明
   assert.match(gridSrc, /ag-pbar-ghost-portal[\s\S]*?width:\s*0\s*!important;height:\s*0\s*!important;[\s\S]*?border:\s*0\s*!important;background:\s*transparent\s*!important;box-shadow:\s*none\s*!important/);
   assert.match(presetSrc, /#ag-pbar-ghost-portal\.ag-pbar-ghost-layer[\s\S]*?width:\s*0\s*!important;[\s\S]*?height:\s*0\s*!important;[\s\S]*?border:\s*0\s*!important;[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important/);
 
-  // compact-right-pane 引导卡与 insights 悬停提示均挂载默认 hidden 且带 [hidden] CSS 隐藏
   assert.match(compactSrc, /#\$\{MODE_TOGGLE_GUIDE_ID\}\[hidden\][\s\S]*?display:\s*none\s*!important/);
   assert.match(insightsSrc, /#ag-ci-hover-tip\[hidden\][\s\S]*?display:\s*none\s*!important/);
 
-  // fsp-proto 源模块与 full-session-panel.js / styles.css 全部 4 个 Pack Tooltip 隐身同步
   for (const rel of [
     'src/renderer/fsp-proto/proto-pack-a.css',
     'src/renderer/fsp-proto/proto-pack-b.css',
@@ -839,7 +818,6 @@ test('5. 全局红线守卫: 渲染层字重上限 <=500 且 colors.js 保留 do
   assert.match(colorsSrc, /document\.body/, 'colors.js 必须保留排除 document.body');
   assert.match(colorsSrc, /document\.head/, 'colors.js 必须保留排除 document.head');
 
-  // 检查本次修改涉及的全部渲染层文件不包含非法粗体 font-weight (600/700/bold/bolder)
   const rendererDir = path.join(ROOT, 'src', 'renderer');
   const walk = (dir, out = []) => {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -852,7 +830,6 @@ test('5. 全局红线守卫: 渲染层字重上限 <=500 且 colors.js 保留 do
   const violations = [];
   for (const file of walk(rendererDir)) {
     const raw = fs.readFileSync(file, 'utf8');
-    // 剥离块注释与单行注释后再检测
     const stripped = raw
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|\s)\/\/.*$/gm, '');

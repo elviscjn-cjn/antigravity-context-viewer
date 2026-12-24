@@ -10,26 +10,24 @@ pub const DEFAULT_TAIL_LINES: usize = 32;
 pub const MAX_TAIL_LINES: usize = 256;
 const CHUNK_SIZE: usize = 64 * 1024;
 
-// 模式字面量与对应稀有锚字节下标，与 Node 侧纯 JS 回退保持逐字节一致
 const NEEDLE_COMPACT_XML: &[u8] = b"<CONTEXT_SUMMARY>";
-const ANCHOR_COMPACT_XML: usize = 0; // '<'
+const ANCHOR_COMPACT_XML: usize = 0;
 
 const NEEDLE_COMPACT_QUOTED: &[u8] = b"\"compacted\"";
-const ANCHOR_COMPACT_QUOTED: usize = 4; // 'p'
+const ANCHOR_COMPACT_QUOTED: usize = 4;
 
 const NEEDLE_COMPACT_SNAKE: &[u8] = b"context_compaction";
-const ANCHOR_COMPACT_SNAKE: usize = 5; // 'x'
+const ANCHOR_COMPACT_SNAKE: usize = 5;
 
 const NEEDLE_TOOL_CALLS: &[u8] = b"\"toolCalls\"";
-const ANCHOR_TOOL_CALLS: usize = 5; // 'C'
+const ANCHOR_TOOL_CALLS: usize = 5;
 
 const NEEDLE_TOOL_NAME: &[u8] = b"\"toolName\"";
-const ANCHOR_TOOL_NAME: usize = 5; // 'N'
+const ANCHOR_TOOL_NAME: usize = 5;
 
 const NEEDLE_SUBAGENT: &[u8] = b"\"invoke_subagent\"";
-const ANCHOR_SUBAGENT: usize = 5; // 'k'
+const ANCHOR_SUBAGENT: usize = 5;
 
-// 最长模式为 context_compaction (18 字节)，跨块边界保留末尾 17 字节即可覆盖所有跨界匹配
 const CARRY_CAP: usize = 17;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,14 +1,3 @@
-/**
- * 共享轻量横向溢出滚动增强器 (hstrip-nav.js)
- *
- * 职责：
- * 1. 强制隐藏宿主/Chromium 浮压滚动条（!important 双重隔离 + scrollbar-none 标记），保护紧凑胶囊下半区点击热区；
- * 2. 由 ResizeObserver / MutationObserver / scroll 动态维护 data-overflow-left 与 data-overflow-right，
- *    自动呈现边缘渐隐遮罩与不侵占热区的紧凑 < / > 滚动微调按钮（浅色/深色自适应回退 + RTL 负 scrollLeft 坐标支持）；
- * 3. 将非 Ctrl/Cmd 的普通鼠标纵向 wheel(deltaY) 映射为横向滚动（到头自动交还页面纵滚，按 rAF 合帧），
- *    保留 5px 防误触左键拖拽平移与键盘聚焦 scrollIntoView；
- * 4. 完整支持 Light DOM 与 Shadow DOM，并在 dispose() 中零残留清理监听与观察器。
- */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
@@ -247,7 +236,6 @@
       const doc = docOverride || node?.ownerDocument || (typeof document !== 'undefined' ? document : null);
       if (!doc || typeof doc.createElement !== 'function') return;
       const rootNode = typeof node?.getRootNode === 'function' ? node.getRootNode() : doc;
-      // Only treat real ShadowRoot (with .host) as a shadow injection root; never inject <style> into a DocumentFragment.
       const isShadowRoot = Boolean(rootNode && rootNode !== doc && rootNode.host && typeof rootNode.querySelector === 'function');
       if (isShadowRoot) {
         if (rootNode.querySelector(`#${STYLE_ID}`)) return;
@@ -402,7 +390,6 @@
 
     const clampScroll = (val, maxScroll, rtl) => clampStripScroll(val, maxScroll, rtl);
 
-    // 整数几何与属性脏检查缓存，避免每次滚动/滚轮微事件重复读写 DOM 属性引发回流
     let lastScrollLeftInt = -1;
     let lastScrollWidthInt = -1;
     let lastClientWidthInt = -1;
@@ -414,7 +401,6 @@
     let lastRightLabel = '';
     let cachedOverflow = { left: false, right: false, maxScroll: 0, rtl: false };
 
-    // requestAnimationFrame 合并调度状态（同时合帧处理 wheel 增量与溢出遮罩更新）
     let pendingUpdateRaf = null;
     let initRafId = null;
     let pendingWheelDelta = 0;
@@ -454,8 +440,7 @@
       if (maxScroll <= 1) {
         cachedOverflow = { left: false, right: false, maxScroll: 0, rtl };
       } else if (rtl) {
-        // In Chromium RTL negative-scrollLeft coordinates, scrollLeft=0 aligns to visual right edge,
-        // so initial overflow lies to visual LEFT and grows toward -maxScroll.
+
         cachedOverflow = {
           left: slInt < maxScroll - 1,
           right: slInt > 1,
@@ -522,13 +507,11 @@
       const needTheme = force || opts.syncTheme !== false || pendingThemeSync;
       pendingThemeSync = false;
 
-      // 阶段 1（纯读 Read Phase）：先集中读取滚动几何、方向、主题与按钮文案，杜绝写后强读触发同步回流
       const ov = opts.precomputedOverflow || computeOverflow(force);
       const nextLightTheme = needTheme && boxEl ? detectLightContext(stripEl, doc) : lastLightTheme;
       const nextLeftLabel = leftBtn ? resolveArrowLabel('left', options) : '';
       const nextRightLabel = rightBtn ? resolveArrowLabel('right', options) : '';
 
-      // 阶段 2（纯写 Write Phase）：再集中执行所有属性与按钮状态写入
       if (needTheme && boxEl) applyThemeAttrValue(nextLightTheme, force);
       if (leftBtn && (force || nextLeftLabel !== lastLeftLabel)) {
         lastLeftLabel = nextLeftLabel;
@@ -571,7 +554,6 @@
       if (pendingWheelDelta !== 0) {
         const delta = pendingWheelDelta;
         pendingWheelDelta = 0;
-        // Read Phase：单次读完 scrollWidth / clientWidth / scrollLeft 与方向，纯计算滚动目标与新溢出态
         const swInt = Math.round(Number(stripEl.scrollWidth || 0));
         const cwInt = Math.round(Number(stripEl.clientWidth || 0));
         const curSl = Number(stripEl.scrollLeft || 0);
@@ -579,7 +561,6 @@
         const maxScroll = Math.max(0, swInt - cwInt);
         const nextSl = maxScroll > 1 ? clampScroll(curSl + delta, maxScroll, rtl) : curSl;
         const nextOv = computeOverflowForScroll(nextSl, swInt, cwInt, rtl);
-        // Write Phase：先写 scrollLeft，再复用已算好的溢出态集中写按钮/遮罩属性，零二次读回流
         if (maxScroll > 1) {
           applyScrollTarget(nextSl);
         }
@@ -652,7 +633,6 @@
     const onScroll = () => scheduleUpdate();
     stripEl.addEventListener('scroll', onScroll, { passive: true });
 
-    // Non-Ctrl/Cmd vertical mouse wheel -> horizontal scroll (hands back to page at edges; RTL-aware), coalesced per rAF
     const onWheel = (e) => {
       if (!e || e.ctrlKey || e.metaKey) return;
       const { maxScroll, rtl } = computeOverflow(pendingWheelDelta === 0);
@@ -685,7 +665,6 @@
     };
     stripEl.addEventListener('wheel', onWheel, { passive: false });
 
-    // Keyboard focus stays visible inside scroll-padding-inline
     const onFocusIn = (e) => {
       const target = e?.target;
       if (target && target !== stripEl && typeof target.scrollIntoView === 'function') {
@@ -695,7 +674,6 @@
     };
     stripEl.addEventListener('focusin', onFocusIn);
 
-    // Drag-to-pan with 5px click-guard threshold
     let dragging = false;
     let moved = false;
     let startX = 0;

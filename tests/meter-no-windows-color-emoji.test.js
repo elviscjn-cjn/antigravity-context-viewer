@@ -10,7 +10,6 @@ const RENDERER_DIR = path.join(ROOT_DIR, 'src', 'renderer');
 
 const SCANNED_EXTENSIONS = new Set(['.js', '.html', '.css', '.json']);
 
-// Supplemental color emoji block + explicit Windows color/plastic emoji & variation selector list
 const FORBIDDEN_EMOJI_RE = /[\u{1F000}-\u{1FAFF}\uFE0F🔄💬📈📊💾🧾⚡📋🌐🖥🔍🎨👤🧠✨📦🖊🟢⚪⏳🚀✅💰🌏❌🎉🩹🛡💡🧊📄📂🔒🔓🧲💎🌗🌓📡🔥⚠⚙✎☀🌙⭐✔✖]/gu;
 
 function collectRendererFiles(dir, out = []) {

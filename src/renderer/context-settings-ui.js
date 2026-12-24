@@ -1,11 +1,3 @@
-/**
- * Context Meter 原生设置页、压缩进度页与同级「账号与额度」页 UI 模块（Shadow DOM 安全）
- *
- * 本模块统一承载宿主 Settings 左栏三个同级自定义页：
- * 1. Context Meter（设置页，对齐宿主 max-w-2xl mx-auto p-6 居中排版、透明画布卡片、胶囊控件与宿主 Accent 实时同步）
- * 2. 压缩进度（实时阶段与检查点追踪页）
- * 3. 账号与额度（页首当前账号与 Google 会员等级卡、搜索/套餐筛选/列表卡片/分页、逐账号可独立折叠 5H/7D 配额详情、页尾历史阈值规则与共享池及本机消耗对账）
- */
 const {
   buildNativeSettingsPageCss,
   buildNativeSettingsPageHtml,
@@ -39,12 +31,6 @@ const {
 } = (function () {
   'use strict';
 
-  /**
-   * 判断当前预测推理后端配置是否会触碰 Google 内部直连接口：
-   * - 仅本地补全 (local_only) -> 0 请求，不触碰；
-   * - 模型提供方 (external_models) 或自定义端点 (custom_endpoint) 且开启严格隔离 (predictStrictIsolation !== false) -> 不触碰；
-   * - 其余情况（主账号或关闭严格隔离）-> 会触碰 Google 直连接口。
-   */
   function doesPredictionTouchGoogleDirectApi(settings) {
     var tfx = (settings && typeof settings === 'object' && settings.typingPredictionFx && typeof settings.typingPredictionFx === 'object')
       ? settings.typingPredictionFx
@@ -58,11 +44,6 @@ const {
     return true;
   }
 
-  /**
-   * 设置页 / 压缩进度页 / 账号与额度页 / 输入框流光页共享滚动守卫：
-   * 重绘或局部列表重建前，沿 DOM 与 ShadowRoot 宿主链采集所有带滚动偏移的祖先与局部滚动容器，
-   * 重绘完成后在同步帧立即无闪烁恢复 scrollTop / scrollLeft（并贴底锚定），杜绝后台轮询把页面弹回顶部。
-   */
   function captureSettingsScrollGuard(root, container, extraNodes) {
     var entries = [];
     var seen = new Set();
@@ -6395,12 +6376,6 @@ svg[hidden] {
     return curVal;
   }
 
-  /**
-   * 原生设置页与同级账号页自定义下拉组件：
-   * 1. 稳定 menu 节点事件委托 + mousedown 阻止触发器失焦；
-   * 2. 基于选项列表签名 + 过滤词缓存，展开期间后台刷新只原地更新选中态，不重建 DOM；
-   * 3. 识别旧规则可见空值占位项，即使目标值与首项相同也强制走一次真实 change 进入草稿。
-   */
   function enhanceNativeSelect(container, sel) {
     if (!container || !sel || sel._agNsDdCtrl) return sel?._agNsDdCtrl || null;
     var doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -6663,7 +6638,6 @@ svg[hidden] {
       if (!kw) restoreSettingsScrollGuard(menuScrollGuard);
     }
 
-    // 稳定菜单节点事件委托：防 mousedown 失焦 + 刷新夹在按下与松开之间仍准确命中
     menu.addEventListener('mousedown', function (ev) {
       var itemNode = ev.target && ev.target.closest ? ev.target.closest('.ag-ns-dd-item') : null;
       if (itemNode && menu.contains(itemNode)) {
@@ -6698,7 +6672,6 @@ svg[hidden] {
       var lang = wantSearch ? getUiLangHint() : '';
       var existingList = menu.querySelector ? menu.querySelector('.ag-ns-dd-list') : null;
       var existingSearch = menu.querySelector ? menu.querySelector('.ag-ns-dd-search-input') : null;
-      // 选项列表与搜索形态未变时直接复用既有菜单 DOM，零节点销毁重建
       if (
         existingList
         && lastMenuSearchMode === wantSearch
@@ -6758,7 +6731,6 @@ svg[hidden] {
       var redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
       if (isPanelLangWheel && redesign && typeof redesign.openLanguageWheelPopover === 'function') {
         var curLang = String(sel.value || 'zh-CN');
-        // Keep the empty built-in .ag-ns-dd-menu hidden while the external 3D language wheel overlay is open
         wrap.classList?.add?.('is-external-popover', 'is-open');
         menu.hidden = true;
         menu.setAttribute?.('aria-hidden', 'true');
@@ -6932,7 +6904,6 @@ svg[hidden] {
       }
       trigger.disabled = Boolean(sel.disabled);
       if (wrap.classList?.contains?.('is-open') && !activeLangWheelOverlay) {
-        // 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
         renderMenuItems(currentFilterKw, false);
       }
     }
@@ -6952,18 +6923,12 @@ svg[hidden] {
     }
   }
 
-  // =========================================================================
-  // 0kzh/glisse 原版闭式阻尼解析弹簧 + Snell 定律光学折射与物理法线高光引擎
-  // =========================================================================
   var GLISSE_REST = [1024, 58.9, 676, 47.8];
   var GLISSE_DRAG = [2500, 94, 576, 44.2];
-  // 透镜光学配方：对应 glisse --lg-glass-zoom / bend(<0 挤压) / dispersion / rim-shine 的语义
   var GLISSE_LENS_PROFILE = {
     dark: {
       zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6,
-      // 去掉把黑底洗灰的 brightness(1.07) / contrast(1.05)；底色已由 surface 压平为 #181818
       filterTail: 'saturate(1.10)',
-      // 透镜物理法线亮边保持锐利（边缘表达玻璃）；轨道上下沿高光减弱避免透明底槽出现灰框
       rimShine: 0.82, rimEdge: [205, 225, 255, 0.30], trackShine: 0.20
     },
     light: {
@@ -6976,7 +6941,6 @@ svg[hidden] {
   var GLISSE_FILTER_CACHE_MAX = 16;
   var GLISSE_SVG_NS = 'http://www.w3.org/2000/svg';
 
-  // 1:1 移植 0kzh/glisse/src/internal/spring.ts 闭式二阶阻尼谐振子解析解（100% 帧率无关）
   function advanceGlisseSpring(s, dt) {
     if (!(dt > 0)) return;
     var x = s.value - s.target;
@@ -7008,7 +6972,6 @@ svg[hidden] {
     }
   }
 
-  // 1:1 移植 0kzh/glisse/src/internal/lens.ts Snell 定律圆角斜面折射查找表（n = 1.5）
   var GLISSE_BEZEL = (function () {
     var samples = new Float32Array(256);
     var most = 0;
@@ -7082,7 +7045,6 @@ svg[hidden] {
     }
   }
 
-  // 生成胶囊水滴凸透镜的 Snell 斜面 X/Y 灰度位移贴图（中心平坦零畸变，四周圆弧斜面真实弯曲）
   function buildGlisseBezelMaps(doc, width, height, radius, depth, density) {
     var w = Math.max(24, Math.round(width));
     var h = Math.max(16, Math.round(height));
@@ -7146,7 +7108,6 @@ svg[hidden] {
 
   var _glisseMagMapCache = new Map();
 
-  // 连续可导凸透镜位移场：超椭圆球冠中心放大 + 胶囊 SDF 边缘 Snell 挤压，单张 RG 编码
   function buildGlisseMagnifierMap(doc, width, height, radius, cfg) {
     var c = cfg || {};
     var w = Math.max(24, Math.round(width));
@@ -7161,7 +7122,6 @@ svg[hidden] {
     var key = w + '|' + h + '|' + r + '|' + zoom.toFixed(3) + '|' + n + '|' + bezel.toFixed(2) + '|' + squeeze.toFixed(2) + '|' + dens + '|' + disp.toFixed(3);
     var cached = _glisseMagMapCache.get(key);
     if (cached) {
-      // LRU：命中即刷新访问顺序
       _glisseMagMapCache.delete(key);
       _glisseMagMapCache.set(key, cached);
       return cached;
@@ -7174,7 +7134,7 @@ svg[hidden] {
     var alpha = 1 - 1 / zoom;
     var dxs = new Float32Array(cols * rows);
     var dys = new Float32Array(cols * rows);
-    var ws = new Float32Array(cols * rows); // 色散边缘权重：斜面带内 (1-d/β)²，中心为 0
+    var ws = new Float32Array(cols * rows);
     var maxAbs = 0;
     var at = { distance: 0, x: 0, y: 0 };
 
@@ -7186,10 +7146,9 @@ svg[hidden] {
         var idx = row * cols + col;
         glisseEdgeOf(x, y, halfW, halfH, r, at);
         var depth = -at.distance;
-        if (!(depth > 0)) continue; // 胶囊外：零位移
+        if (!(depth > 0)) continue;
         var ox = 0;
         var oy = 0;
-        // (A) 中心球冠放大：D = -p·α·(1-ρ²)²，ρ=1 处二重根 C¹ 无缝
         var u = Math.abs(x) / halfW;
         var rho = Math.pow(Math.pow(u, n) + Math.pow(v, n), 1 / n);
         if (rho < 1) {
@@ -7198,7 +7157,6 @@ svg[hidden] {
           ox -= x * fall;
           oy -= y * fall;
         }
-        // (B) 边缘 Snell 挤压：沿外法线向外采样，g(t)=6.75·t·(1-t)²，采样点恒在胶囊内
         if (squeeze > 0 && depth < bezel) {
           var t = depth / bezel;
           var g = 6.75 * t * (1 - t) * (1 - t);
@@ -7216,7 +7174,6 @@ svg[hidden] {
       }
     }
 
-    // 公共 scale 覆盖 R 通道 (1+δ) 的最大位移；三张图共享同一 scale，保证中心区三通道 100% 同位
     var S = Math.max(0.5, maxAbs * 2 * (1 + disp) * 1.04);
     var encodeMap = function (sign) {
       var rgba = new Uint8ClampedArray(cols * rows * 4);
@@ -7243,7 +7200,6 @@ svg[hidden] {
     return res;
   }
 
-  // 1:1 移植 0kzh/glisse/src/internal/refraction.ts rimMap（45°/30° 对角物理法线 1.22px 镜面高光环）
   function buildGlisseRimUrl(doc, width, height, radius, shine, edgeRgba, density) {
     var w = Math.max(24, Math.round(width));
     var h = Math.max(16, Math.round(height));
@@ -7300,7 +7256,6 @@ svg[hidden] {
     return url;
   }
 
-  // 1:1 移植 0kzh/glisse/src/internal/refraction.ts alongRimMap（轨道上下沿 1.22px 高光与 7px 柔晕）
   function buildGlisseAlongRimUrl(doc, width, height, radius, shine, density) {
     var w = Math.max(32, Math.round(width / 4) * 4);
     var h = Math.max(18, Math.round(height));
@@ -7361,10 +7316,6 @@ svg[hidden] {
     return el;
   }
 
-  // 将隐藏 SVG <defs><filter> 注入与 .ag-glisse-lens 相同的 Root（ShadowRoot 或 document.body）
-  // 严格对齐 0kzh/glisse/src/internal/lens.ts createBackdropLens：
-  // filterUnits & primitiveUnits 均为 userSpaceOnUse，尺寸精确匹配元素 layout box (baseW x baseH)，
-  // 并以 feFlood(rgb(128,128,128)) 兜底，杜绝高 DPR / transform scale 下的直角硬边与偏移伪影
   function ensureGlisseSvgFilter(trackEl, doc, width, height, radius, depth) {
     if (!trackEl || !doc || typeof doc.createElementNS !== 'function') return null;
     var rootNode = typeof trackEl.getRootNode === 'function' ? trackEl.getRootNode() : doc;
@@ -7426,7 +7377,6 @@ svg[hidden] {
       'color-interpolation-filters': 'sRGB'
     });
 
-    // 中性灰底（128 = 零位移）与精确 layout box 尺寸的 X/Y 灰度位移贴图
     filterEl.appendChild(createGlisseSvgEl(doc, 'feFlood', {
       x: '0',
       y: '0',
@@ -7472,7 +7422,6 @@ svg[hidden] {
     filterEl.appendChild(halfAcross);
     filterEl.appendChild(halfDown);
 
-    // 克制精准的 Snell 边缘折射 + 极细腻三通道棱镜色散（±6%，无荧光彩边伪影）
     var channels = [
       '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.3333 0',
       '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0.3333 0',
@@ -7533,8 +7482,8 @@ svg[hidden] {
   }
 
   var _glisseFilterIdByKey = new Map();
-  var _glisseDefsStores = new Set();       // 所有挂载过 defs 的仓库
-  var _glissePinnedFilterIds = new Map();  // ctrl token -> [fullId, halfId]，被引用的 id 不回收
+  var _glisseDefsStores = new Set();
+  var _glissePinnedFilterIds = new Map();
 
   function isGlisseFilterPinned(id) {
     var pinned = false;
@@ -7569,7 +7518,6 @@ svg[hidden] {
     }
   }
 
-  // 复用隐藏 <svg><defs> 创建逻辑，按挂载父节点缓存
   function getGlisseDefsStore(doc, mountParent) {
     if (!mountParent || typeof mountParent.appendChild !== 'function') return null;
     var store = _glisseRootSvgMap ? _glisseRootSvgMap.get(mountParent) : null;
@@ -7599,8 +7547,6 @@ svg[hidden] {
     return store;
   }
 
-  // 解析透镜所在页面的不透明底色：沿祖先链穿透 ShadowRoot 宿主直到 documentElement，
-  // 命中首个 alpha >= 0.98 的非透明背景色（精准命中宿主 Settings Dialog 真实像素底色）
   function resolveGlisseSurfaceColor(trackEl, isLight) {
     var fallback = isLight ? 'rgb(255, 255, 255)' : 'rgb(24, 24, 24)';
     try {
@@ -7664,8 +7610,7 @@ svg[hidden] {
     filterEl.appendChild(createGlisseSvgEl(doc, 'feComposite', {
       in: 'map-raw', in2: 'neutral', operator: 'over', result: 'map'
     }));
-    // P1/P2：Backdrop Root（轨道）底色半透明，必须先把 backdrop 压平为 alpha=1，
-    // 否则滤镜输出半透明，source-over 叠回时原文字以 28%/50% 透出形成残影，且色散合成产生饱和彩边
+
     var srcIn = 'SourceGraphic';
     if (cfg && cfg.surface) {
       filterEl.appendChild(createGlisseSvgEl(doc, 'feFlood', {
@@ -7686,7 +7631,6 @@ svg[hidden] {
       }));
       return filterEl;
     }
-    // R / B 色散位移图（仅斜面带内与 G 不同），各自先合成到中性灰底
     var extraMaps = [['map-r-raw', 'map-r', map.urlR], ['map-b-raw', 'map-b', map.urlB]];
     for (var mi = 0; mi < extraMaps.length; mi++) {
       filterEl.appendChild(createGlisseSvgEl(doc, 'feImage', {
@@ -7720,7 +7664,6 @@ svg[hidden] {
     return filterEl;
   }
 
-  // 双挂载：ShadowRoot 与 document.body 各一份同 id 滤镜，无论 url(#id) 按哪个 tree scope 解析都能命中
   function ensureGlisseMagnifierFilter(trackEl, doc, width, height, radius, cfg) {
     if (!trackEl || !doc || typeof doc.createElementNS !== 'function') return null;
     var fw = Math.max(24, Number(Number(width).toFixed(1)));
@@ -7785,7 +7728,6 @@ svg[hidden] {
   function bindLiquidGlassPillTabs(trackEl, options) {
     if (!trackEl) return null;
     if (trackEl._agGlassPillCtrl) {
-      // 已绑定时仅合并关键回调，保证 onSelect / containClicks 不因调用顺序丢失
       if (options && typeof trackEl._agGlassPillCtrl.setOptions === 'function') {
         trackEl._agGlassPillCtrl.setOptions(options);
       }
@@ -7848,7 +7790,6 @@ svg[hidden] {
     var pillEl = ensureThumbEl();
     var lensEl = ensureLensEl();
 
-    // 缓存 prefers-reduced-motion MediaQueryList，避免 500Hz 每帧重复调用 matchMedia
     var reducedMotionMql = null;
     var reducedMotionCached = null;
     var reducedMotionSubscribed = false;
@@ -7985,20 +7926,17 @@ svg[hidden] {
       if (!force && key === lastOpticsKey) return;
       lastOpticsKey = key;
 
-      // 轨道上下沿高光（深色由 0.27 提到 0.34，让底槽边缘在黑底上可读）
       var trackRadius = trackBounds.isMultiLine ? 16 : (th * 0.5);
       var trackRimUrl = buildGlisseAlongRimUrl(doc, tw, th, trackRadius, prof.trackShine, 1);
       if (trackRimUrl && trackEl.style) {
         trackEl.style.setProperty('--ag-glisse-track-rim', 'url("' + trackRimUrl + '")');
       }
 
-      // 透镜菲涅尔亮边（深色 0.44 → 0.82，冷白微青描边）
       var lensRimUrl = buildGlisseRimUrl(doc, lw, lh, lh * 0.5, prof.rimShine, prof.rimEdge, dpr);
       if (lensRimUrl && lensEl.style) {
         lensEl.style.setProperty('--ag-glisse-lens-rim', 'url("' + lensRimUrl + '")');
       }
 
-      // 位移场严格建在 transform 前的 layout box（baseW × baseH）userSpaceOnUse 坐标系上
       var radius = baseH * 0.5;
       var bezel = Math.min(baseH * 0.36, prof.bezel);
       var fullCfg = {
@@ -8015,7 +7953,6 @@ svg[hidden] {
       if (fullId) _glissePinnedFilterIds.set(pinToken, [fullId]);
       var halfId = ensureGlisseMagnifierFilter(trackEl, doc, baseW, baseH, radius, halfCfg) || fullId;
       if (!fullId) {
-        // 兜底：无 canvas 等环境退回旧版边缘折射
         fullId = halfId = ensureGlisseSvgFilter(trackEl, doc, baseW, baseH, radius, bezel);
       }
       lensFilterTail = prof.filterTail;
@@ -8030,7 +7967,6 @@ svg[hidden] {
       }
     };
 
-    // 强度档位滞回切换：half ≥0.60 → full，full ≤0.45 → half，单次手势最多 3 次 backdrop-filter 重建
     var applyLensFilterTier = function (lift) {
       var next = lensFilterTier;
       if (!next) next = lift >= 0.5 ? 'full' : 'half';
@@ -8085,7 +8021,6 @@ svg[hidden] {
         if (trackEl.classList?.contains?.('ag-ns-seg')) {
           trackEl.setAttribute?.('data-glass-multiline', trackBounds.isMultiLine ? 'true' : 'false');
         }
-        // 仅在测量/Resize 阶段写入一次基准尺寸，动画帧与拖拽帧严格 0 次 width/height 写入
         var nextBaseW = sumW / list.length;
         var nextBaseH = sumH / list.length;
         if (nextBaseW > 0 && nextBaseH > 0 && (Math.abs(nextBaseW - baseW) > 0.25 || Math.abs(nextBaseH - baseH) > 0.25)) {
@@ -8112,7 +8047,6 @@ svg[hidden] {
       return null;
     };
 
-    // 五通道闭式二阶阻尼弹簧状态
     var spX = { value: 0, target: 0, velocity: 0, stiffness: GLISSE_REST[0], damping: GLISSE_REST[1] };
     var spY = { value: 0, target: 0, velocity: 0, stiffness: GLISSE_REST[0], damping: GLISSE_REST[1] };
     var spW = { value: 0, target: 0, velocity: 0, stiffness: GLISSE_REST[0], damping: GLISSE_REST[1] };
@@ -8154,14 +8088,13 @@ svg[hidden] {
     var bypassClickSuppress = false;
     var suppressNativeClickUntil = 0;
 
-    // ===== 快速切页关窗防御：手势吸收器 + 切页后幽灵点击护栏 =====
-    var gestureArmed = false;        // 本手势的原生 mouseup/click 尚未被吸收
-    var gestureUpAt = 0;             // 本手势 pointerup 的 performance.now()
-    var absorbUntil = 0;             // 吸收窗口截止
-    var foreignDownAt = 0;           // 最近一次不在 trackEl 内的 pointerdown 时间
-    var postSwitchGuardUntil = 0;    // 切页后幽灵点击护栏截止
-    var eatStrayUntil = 0;           // 被护栏吞掉的 pointerdown 对应的 mouseup/click 吸收截止
-    var lastStripRect = null;        // pointerdown 时标签条的屏幕矩形
+    var gestureArmed = false;
+    var gestureUpAt = 0;
+    var absorbUntil = 0;
+    var foreignDownAt = 0;
+    var postSwitchGuardUntil = 0;
+    var eatStrayUntil = 0;
+    var lastStripRect = null;
     var disarmTimer = 0;
 
     var nowMs = function () {
@@ -8210,7 +8143,6 @@ svg[hidden] {
       }
     };
 
-    // 纯 GPU 合成渲染帧：0 DOM 几何读取、0 width/height 写入；透镜仅在 lift>0 期间可见
     var paintFrame = function (isActiveMotion) {
       if (!pillEl) pillEl = ensureThumbEl();
       if (!lensEl) lensEl = ensureLensEl();
@@ -8226,7 +8158,6 @@ svg[hidden] {
       var thumbSx = w / baseW;
       var thumbSy = h / baseH;
       pillEl.style.transform = 'translate3d(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px, 0) scale(' + thumbSx.toFixed(4) + ', ' + thumbSy.toFixed(4) + ')';
-      // P3：透镜不透明时 thumb 完全让位（与透镜 opacity=lift×4 互补交叉淡化），杜绝“玻璃套玻璃”内胶囊
       pillEl.style.opacity = clamp(1 - liftClamped * 4, 0, 1).toFixed(3);
 
       var lensOn = (liftClamped > 0.015 || isPointerDown || isDragging) && !isReducedMotion();
@@ -8243,14 +8174,11 @@ svg[hidden] {
         var lensSx = (lensW / baseW) * (1 + velStretch);
         var lensSy = (lensH / baseH) * (1 - velStretch * 0.35);
         lensEl.style.transform = 'translate3d(' + lensX.toFixed(2) + 'px, ' + lensY.toFixed(2) + 'px, 0) scale(' + lensSx.toFixed(4) + ', ' + lensSy.toFixed(4) + ')';
-        // 消除双像：仅 lift<0.25（1~2 帧）半透明，其余全程不透明清澈透镜
         lensEl.style.opacity = lensOn ? clamp(liftClamped * 4, 0, 1).toFixed(3) : '0';
         if (lensVisible !== lensOn) {
           lensVisible = lensOn;
-          // 静止态完全不参与 backdrop 计算，文字 100% 锐利
           lensEl.style.visibility = lensOn ? 'visible' : 'hidden';
         }
-        // 500Hz 下降低样式重算：lift 变化 >0.01 才写自定义属性
         if (Math.abs(liftClamped - lastLiftVar) > 0.01 || (liftClamped === 0 && lastLiftVar !== 0)) {
           lastLiftVar = liftClamped;
           lensEl.style.setProperty('--lg-lift', liftClamped.toFixed(3));
@@ -8304,10 +8232,8 @@ svg[hidden] {
       var dt = lastTs ? clamp((now - lastTs) / 1000, 0.0005, 0.08) : (1 / 60);
       lastTs = now;
 
-      // 点按跨格飞越期间自动浮起水滴凸透镜并在临近落槽时顺滑收拢
       if (!isPointerDown && !isDragging) {
         var posDist = Math.abs(spX.target - spX.value) + Math.abs(spY.target - spY.value);
-        // 距目标 >10px 即保持浮起，确保相邻格点按也能达到 full 档放大；<10px 收拢交棒给 thumb
         spLift.target = posDist > 10 ? 0.95 : 0;
       } else {
         spLift.target = 1;
@@ -8363,8 +8289,6 @@ svg[hidden] {
       }
     };
 
-    // 选中提交：优先走内部回调并延后到本次原生 pointerup→mouseup→click 周期结束后执行，
-    // 绝不在 pointerup 中同步重排宿主页面；旧路径的合成 click 严格限制在 trackEl 内冒泡
     var commitSelection = function (btn, source) {
       if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return;
       postSwitchGuardUntil = nowMs() + 320;
@@ -8493,7 +8417,6 @@ svg[hidden] {
       }
     };
 
-    // 拖拽移动途中严格 0 次 DOM 几何读取、0 次 selectItemProgrammatically 切换下方页面分组！
     var updateDragPosition = function (clientX, clientY) {
       if (!gestureBox || !(gestureBox.width > 0)) return;
       var ptrX = (clientX - gestureBox.left) / gestureBox.scaleX - gestureBox.clientLeft;
@@ -8521,7 +8444,6 @@ svg[hidden] {
       spH.target = interp.h;
       spLift.target = 1;
 
-      // 仅更新途经按钮的视觉聚焦属性，绝不在拖拽中切页重排 DOM
       var hoveredRect = findNearestEnabledRect(clampedX + interp.w * 0.5, clampedY + interp.h * 0.5);
       setHoveredBtn(hoveredRect ? hoveredRect.btn : null);
       updatePointerGlow(ptrX);
@@ -8551,9 +8473,7 @@ svg[hidden] {
       gestureBox = null;
       pressedBtn = null;
       removeWindowDragListeners();
-      // 关键：不在 pointerup 派发期间手动 releasePointerCapture。
-      // 浏览器会在 pointerup 之后隐式释放，使紧随其后的兼容 mouseup 与 click 仍以 trackEl 为目标，
-      // 杜绝 mouseup 落在 settings-modal-backdrop 导致 click 公共祖先变成遮罩而关窗。
+
       activePointerId = null;
       trackEl.removeAttribute?.('data-glass-dragging');
       trackEl.removeAttribute?.('data-glisse-lifted');
@@ -8689,7 +8609,6 @@ svg[hidden] {
       var enabled = getEnabledItems();
       if (enabled.length < 2) return;
 
-      // pointerdown 开始时一次性测量并缓存轨道盒与按钮矩形，拖拽全程 0 次 DOM 几何读取
       refreshMeasurements();
       if (!cachedRects.length) return;
       if (!hasInitialSnap) {
@@ -8738,7 +8657,6 @@ svg[hidden] {
       pointerVx = 0;
       pointerVy = 0;
 
-      // D1：按下即捕获，整个手势的 pointermove/pointerup/兼容 mouseup/click 全部锁定在 trackEl
       try {
         if (activePointerId !== null && typeof trackEl.setPointerCapture === 'function') {
           trackEl.setPointerCapture(activePointerId);
@@ -8750,7 +8668,6 @@ svg[hidden] {
       absorbUntil = 0;
       lastStripRect = { left: tr.left, top: tr.top, right: tr.right, bottom: tr.bottom };
 
-      // Press-to-Lift：按下瞬间水滴折射透镜立即浮起，绝不等待拖动 4px，也绝不立即切页
       trackEl.setAttribute?.('data-glisse-lifted', 'true');
       lensEl?.setAttribute?.('data-pressed', 'true');
       updatePointerGlow(ptrX);
@@ -8766,45 +8683,36 @@ svg[hidden] {
       }
 
       if (win && typeof win.addEventListener === 'function') {
-        // 捕获阶段注册：保证先于宿主 React 根监听与 Radix document 监听执行
         win.addEventListener('pointermove', onWindowPointerMove, true);
         win.addEventListener('pointerup', onWindowPointerUp, true);
         win.addEventListener('pointercancel', onWindowPointerCancel, true);
       }
     };
 
-    // D2：本手势的原生 mouseup/click/auxclick/dblclick 在 window 捕获阶段吸收，
-    // 宿主 Dialog / settings-modal-backdrop / Close 按钮的任何 React 监听都收不到
     var onWindowStrayCapture = function (e) {
       if (!e || e.isTrusted === false || destroyed) return;
       var t = nowMs();
       var type = e.type;
-      // D3 被护栏吞掉的 pointerdown 的后续事件一并吞掉
       if (t <= eatStrayUntil) {
         stopHard(e);
         if (type === 'click') eatStrayUntil = 0;
         return;
       }
       if (!gestureArmed) return;
-      // 手势结束后用户已在别处重新按下：立即解除，绝不误吞正常点击
       if (!isPointerDown && foreignDownAt > gestureUpAt) {
         disarmGesture();
         return;
       }
       if (type === 'mouseup') {
-        // 捕获失效兜底：mouseup 逃出 trackEl 时吞掉，阻断 backdrop 的按下/抬起判定
         if (!pathHasTrack(e)) stopHard(e);
         return;
       }
       if (isPointerDown || t <= absorbUntil) {
-        // 本手势的原生 click 一律吸收（选中已由 commitSelection 处理）
         stopHard(e);
         if (type === 'click' && !isPointerDown) disarmGesture();
       }
     };
 
-    // D3：切页后 320ms 内落在原标签条矩形外扩区但已不在 trackEl 内的 pointerdown（标签条已移位，
-    // 指针实际落在标题行、Close 按钮或遮罩上）直接吞掉，Radix pointerdown-outside 与 Close 都收不到
     var onWindowPointerDownCapture = function (e) {
       if (!e || e.isTrusted === false || destroyed) return;
       if (e.button !== undefined && e.button !== 0) return;
@@ -8816,11 +8724,10 @@ svg[hidden] {
       var inGhostZone = e.clientX >= r.left - 10 && e.clientX <= r.right + 32
         && e.clientY >= r.top - 16 && e.clientY <= r.bottom + 16;
       if (!inGhostZone) return;
-      stopHard(e); // preventDefault 同时抑制兼容 mousedown/mouseup
+      stopHard(e);
       eatStrayUntil = foreignDownAt + 600;
     };
 
-    // D10：仅对可信指针 click 做兜底抑制，键盘 Enter/Space 与方向键（detail===0）永不吞
     var onTrackClickCapture = function (e) {
       if (bypassClickSuppress) return;
       if (!e || e.isTrusted === false || e.detail === 0) return;
@@ -8836,7 +8743,6 @@ svg[hidden] {
     };
 
     var onTrackClickBubble = function (e) {
-      // 收口：点击事件不再冒泡出标签条，宿主 bubble 阶段监听（含遮罩 onClick）永远看不到插件标签点击
       if (opts.containClicks && e) e.stopPropagation();
       if (destroyed || isPointerDown || isDragging) return;
       if (typeof Promise === 'function') {
@@ -8860,7 +8766,6 @@ svg[hidden] {
       }
     }
 
-    // 监听主题切换以自动重绘深/浅色物理法线高光环
     var themeMo = null;
     if (typeof MutationObserver === 'function') {
       try {
@@ -8999,13 +8904,10 @@ svg[hidden] {
       itemSelector: '.ag-ns-seg-btn',
       pillClass: 'ag-ns-seg-indicator',
       readyTrackClass: 'has-slider',
-      // 与 flat tabs 一致：点击不冒泡出控件，选中延后到原生 click 周期之后
       containClicks: true
     }, extraOpts || {}));
   }
 
-  // A first visit can leave the destination disabled until its read completes.
-  // Keep the request local to this settings page and respect subsequent navigation.
   var pendingSettingsFocus = new WeakMap();
   function focusLinkedSetting(root, container) {
     var pending = pendingSettingsFocus.get(container);
@@ -9199,7 +9101,6 @@ svg[hidden] {
       }
     };
 
-    // 可选的桌面预览与全局规则相互导航，不代用户更改另一项偏好。
     var mediaRow = byId(root, 'ag-ns-row-inline-media');
     var mediaText = mediaRow?.querySelector?.('.ag-ns-row-text');
     var mediaLink = byId(root, 'ag-ns-visual-media-settings');
@@ -9233,7 +9134,6 @@ svg[hidden] {
         readyTrackClass: 'has-glass-pill',
         containClicks: true,
         ghostGuard: true,
-        // D4：指针选中不再派发合成 btn.click()，直接调用内部导航，且已延后到原生 click 周期之后
         onSelect: function (btn) {
           var tabId = btn && btn.getAttribute ? btn.getAttribute('data-ag-ns-flat-trigger') : '';
           if (!tabId) return;
@@ -9259,11 +9159,9 @@ svg[hidden] {
           var next = key === 'Home' ? 0 : key === 'End' ? tabs.length - 1 : (tabs.indexOf(btn) + step + tabs.length) % tabs.length;
           event.preventDefault();
           event.stopPropagation();
-          // 不再合成 click 冒泡到宿主，直接内部导航
           navigateFlatTab(tabs[next].getAttribute('data-ag-ns-flat-trigger'));
           tabs[next].focus({ preventScroll: true });
         });
-        // 仅服务键盘 Enter/Space（detail===0）与无指针环境；可信指针 click 已在 window 捕获阶段吸收
         btn.addEventListener('click', function (event) {
           if (event && event.isTrusted && event.detail > 0) return;
           navigateFlatTab(btn.getAttribute('data-ag-ns-flat-trigger'));
@@ -9370,7 +9268,6 @@ svg[hidden] {
           var val = btn.getAttribute('data-val');
           var prevVal = readPrevSegVal();
           var mySeq = ++nsSegSeq;
-          // 当帧立即同步翻转分段器高亮与 aria-checked，绝不等待外部回调 settle
           applySegVisualInPlace(group, val);
           nsSegOptimistic.set(key, {
             value: String(val ?? ''),
@@ -9397,7 +9294,6 @@ svg[hidden] {
             });
           }
         };
-        // 指针选中：当帧乐观更新按钮视觉态，commitSelection 延后 setTimeout 0 触发外部回调避免主题翻转与 Radix 点击周期冲突
         ensureLiquidGlassSegControl(group, {
           onOptimisticSelect: function (btn) {
             if (!btn || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return;
@@ -9415,13 +9311,11 @@ svg[hidden] {
           },
           onSelect: function (btn) { emitSegChange(btn); }
         });
-        // 只服务键盘 Enter/Space 与合成 click（detail===0）；可信指针 click 已由 window 吸收器吞掉并走 onSelect
         group.addEventListener('click', function (e) {
           if (e && e.isTrusted && e.detail > 0) return;
           var btn = e.target && e.target.closest ? e.target.closest('.ag-ns-seg-btn') : null;
           emitSegChange(btn);
         });
-        // WAI-ARIA Radiogroup 标准键盘漫游：ArrowLeft/ArrowRight/ArrowUp/ArrowDown/Home/End 直接切换分段选项
         group.addEventListener('keydown', function (e) {
           if (e.altKey || e.ctrlKey || e.metaKey) return;
           var k = String(e.key || '');
@@ -9458,7 +9352,6 @@ svg[hidden] {
       });
     }
 
-    // 双模式预设模块编辑器交互（切换编辑精简/完整预设 + 6项开关实时生效 + 恢复默认）
     var presetEditor = container.querySelector ? container.querySelector('#ag-ns-row-mode-presets') : null;
     if (presetEditor) {
       var presetTabWrap = presetEditor.querySelector('[data-ag-ns-preset-tabs="true"]');
@@ -9686,7 +9579,6 @@ svg[hidden] {
       })(switches[j]);
     }
 
-    // 监听悬浮条关闭按钮或命令面板触发的实时同步事件，双向刷新设置页开关状态
     (function bindQuestionNavExternalSync() {
       var qnWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
       if (!qnWin || typeof qnWin.addEventListener !== 'function' || container._agNsQuestionNavSyncBound) return;
@@ -9918,7 +9810,6 @@ svg[hidden] {
       })(shortcutResetBtns[srIdx]);
     }
 
-    // 五槽位胶囊读数字号（8–14px）步进、直输、即时预览与恢复默认
     var syncCapsuleFontButtonsState = function (clampedPx, decBtn, incBtn, resetBtn) {
       if (decBtn) {
         var decDisabled = clampedPx <= 8;
@@ -10085,7 +9976,6 @@ svg[hidden] {
       })(colorInputs[m]);
     }
 
-    // 点击色块卡片或色块按钮唤起与插件主题一致的自定义颜色选取器，避免系统原生浅色拾色框与深色界面割裂
     var colorCards = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-color-pick]') : [];
     for (var cpIdx = 0; cpIdx < colorCards.length; cpIdx++) {
       (function (cardEl) {
@@ -10132,7 +10022,6 @@ svg[hidden] {
             payload = { customPath: pathInp ? String(pathInp.value || '').trim() : '' };
           }
           if (actionName === 'toggleThemeOrb') {
-            // A2：阻止点击冒泡出 ShadowRoot，并把主题翻转延后到当前点击周期结束后执行
             if (event) event.stopPropagation();
             emitThemeOrbParticles(btn);
             if (typeof cbs.onAction === 'function') {
@@ -10280,7 +10169,6 @@ svg[hidden] {
     // @ag-ide-exclude-end:config-backup-sync
   }
 
-  // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
   function emitThemeOrbParticles(btn) {
     try {
       if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
@@ -10451,14 +10339,12 @@ svg[hidden] {
       }
     }
 
-    // 同步页面内其余可见分段胶囊（如打字光效与动态背景子模块注入的 .ag-ns-seg），跳过已隐藏 Tab 的冗余同步布局测量
     var extraSegs = container.querySelectorAll ? container.querySelectorAll('.ag-ns-seg:not([data-ag-ns-seg])') : [];
     for (var es = 0; es < extraSegs.length; es++) {
       if (!isGroupHidden(extraSegs[es])) syncSegSlider(extraSegs[es]);
     }
     syncSettingsRangeSliders(root);
 
-    // 太阳 / 月亮切换：显示的是当前真实生效的主题（跟随宿主时取宿主当前明暗），点击后切到相反的明暗
     var themeOrb = container.querySelector ? container.querySelector('#ag-ns-theme-orb') : null;
     if (themeOrb) {
       var activeThemeNow = settings.activeTheme === 'dark' ? 'dark' : 'light';
@@ -10466,7 +10352,6 @@ svg[hidden] {
       themeOrb.setAttribute('aria-pressed', activeThemeNow === 'dark' ? 'true' : 'false');
     }
 
-    // 统一父子从属置灰联动工具：同步 .is-sub-disabled 视觉降权、aria-disabled 与内部全部交互控件 disabled
     var applySubRowDisabled = function (rowId, isDisabled, hintText) {
       var rowEl = byId(root, rowId);
       if (!rowEl) return;
@@ -10483,7 +10368,6 @@ svg[hidden] {
       }
     };
 
-    // 派生禁用态：面板与顶栏 / 侧栏与对话全量父子从属关系
     var topbarStyleNow = settings.topbarUsageStyle || (settings.mainCapsuleEnabled === false ? 'off' : 'capsule');
     var topbarHidden = settings.topbarMode === 'hidden' || topbarStyleNow === 'off';
     var capsuleFontDisabled = topbarHidden || topbarStyleNow !== 'capsule';
@@ -10520,7 +10404,6 @@ svg[hidden] {
     renderQuotaProbe(root, settings, status);
     applySubRowDisabled('ag-ns-row-share-button-show-label', shareBtnOff, nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden'));
 
-    // 自动压缩阈值输入框随 autoCompactEnabled 开关同步启用/置灰（保留行内开关可正常点击）
     var autoCompactOn = settings.autoCompactEnabled === true;
     var autoCompactInp = byId(root, 'ag-ns-inp-autoCompactThreshold');
     if (autoCompactInp) {
@@ -10531,7 +10414,6 @@ svg[hidden] {
       }
     }
 
-    // Let the browser manage focus, light dismiss and Escape for in-context help.
     for (const trigger of container.querySelectorAll?.('.ag-ns-help-anchor') || []) {
       if (trigger.__agNsHelpPopoverBound) continue;
       const explanation = byId(root, trigger.getAttribute('popovertarget'));
@@ -10729,7 +10611,6 @@ svg[hidden] {
     container._agNsSyncProxyUrlButtons = syncProxyUrlButtons;
     syncProxyUrlButtons();
 
-    // 同步五槽位胶囊读数字号控件与预览
     var capFontPxRaw = Number(settings.capsuleMetricFontSize);
     var capFontPx = Number.isFinite(capFontPxRaw) ? Math.max(8, Math.min(14, Math.round(capFontPxRaw))) : 10;
     var capFontInpSync = byId(root, 'ag-ns-input-capsuleMetricFontSize');
@@ -11454,7 +11335,6 @@ svg[hidden] {
         : nsT('enhance.btn.restartLsNow', null, 'Restart LS Now');
     }
 
-    // 紧邻免 TUN 代理开关的胶囊只在动态/异常状态出现（待重启、未注入、运行生效差异），稳态不重复显示「已启用/未启用」
     var proxyBadge = byId(root, 'ag-ns-proxy-badge');
     if (proxyBadge) {
       if (status.proxyDynamicBadgeText) {
@@ -11516,7 +11396,6 @@ svg[hidden] {
       checkUpdateBtn.classList?.toggle?.('is-busy', busy);
     }
 
-    // 紧邻宿主守护开关的胶囊只在需要提示的异常/待恢复/读取中态显示，稳态不重复显示「已启用/未启用」
     var hgBadge = byId(root, 'ag-ns-host-guard-badge');
     if (hgBadge) {
       if (status.hostGuardDynamicBadgeText) {
@@ -12002,9 +11881,6 @@ svg[hidden] {
     }
   }
 
-  // =========================================================================
-  // 同级独立「账号与额度」页（高密度三区排版 + 全真实链路 + 退零再充能微动效）
-  // =========================================================================
   function syncActiveAvatarHatNode(_doc, ringEl) {
     if (!ringEl || typeof ringEl.querySelectorAll !== 'function') return null;
     try {
@@ -12342,15 +12218,15 @@ svg[hidden] {
       searchQuery: '',
       planFilter: 'all',
       sortByHighQuota: false,
-      viewMode: 'list', // 'list' | 'cards'
+      viewMode: 'list',
       page: 1,
       pageSize: 8,
       expandedIds: new Set(),
       revealedEmailIds: new Set(),
-      pendingConfirm: null, // { type: 'remove', email: string, stableId: string, isActive: boolean, busy: boolean }
+      pendingConfirm: null,
       switchingEmail: '',
       refreshingEmails: new Set(),
-      refreshMotions: new Map(), // normEmail -> { seq, phase, startedAtMs, drainDoneAtMs, rafId, timerId, prevSnapshots: Map<barKey, {pct, tone, hasVal}>, pendingResult }
+      refreshMotions: new Map(),
       lastData: null,
       lastHeroSig: '',
       lastFiltersSig: '',
@@ -12362,10 +12238,10 @@ svg[hidden] {
       searchRafId: null,
       searchRafUsingTimeout: false,
       searchFlushCount: 0,
-      itemMap: new Map(), // stableId -> acc
-      switchOptimistic: new Map(), // key -> { value, seq, untilMs }
+      itemMap: new Map(),
+      switchOptimistic: new Map(),
       switchSeq: 0,
-      inlineRowHints: new Map() // normEmail -> { tone, text }
+      inlineRowHints: new Map()
     };
   }
 
@@ -12506,7 +12382,6 @@ svg[hidden] {
       for (var vfi = 0; vfi < vm.families.length; vfi++) {
         noteFamilyOnly(vm.families[vfi]);
       }
-      // 同步合并 quotaSnapshot.groupedModels（补齐旧缓存未提取的 Orchestrator / Helium，同时已自动剔除下架 Flash 与外接模型）
       if (acc?.quotaSnapshot) {
         collectFromQuotaSnapshot(acc.quotaSnapshot);
       }
@@ -12880,12 +12755,8 @@ svg[hidden] {
     return null;
   }
 
-  /**
-   * 汇总账号自身校准缓存、活跃实时估算、历史消耗对照区间（rawQuotaIntervals）与本机账本周期汇总（accountUsageByScope）。
-   * 严禁跨账号或基于手动套餐档位借用池容，每个账号只能依据自身本机真实消耗倒推。
-   */
   function buildAccountsTokenCalibrationIndex(accounts, data) {
-    var byAccount = new Map(); // scopeKey -> Map<poolKey::winKey, { totalTokens, source, samples }>
+    var byAccount = new Map();
     var usageByScope = Object.create(null);
     var acctList = Array.isArray(accounts) ? accounts : [];
     var parseStrictFinite = function (v) {
@@ -12949,7 +12820,6 @@ svg[hidden] {
       }
     }
 
-    // 1) localStorage 中按账号持久化的校准映射（ag_quota_token_cal_v2_<scope>）
     var acctCals = data && data.accountCalibrations && typeof data.accountCalibrations === 'object' ? data.accountCalibrations : null;
     if (acctCals) {
       Object.keys(acctCals).forEach(function (rawScope) {
@@ -12975,9 +12845,8 @@ svg[hidden] {
       });
     }
 
-    // 2) 后端历史消耗对照区间 rawQuotaIntervals：按「区间消耗总 Token ÷ 区间下降百分比」做抗离群加权稳健斜率倒推满额池容
     var rawIvs = Array.isArray(data?.rawQuotaIntervals) ? data.rawQuotaIntervals : [];
-    var ivSamplesByKey = new Map(); // scope::pool::win -> Array<{ tokens, usedFrac, impliedTotal }>
+    var ivSamplesByKey = new Map();
     var pushIvSample = function (ivScope, ivPool, ivWin, ivTokens, usedFrac) {
       if (!ivScope || !ivPool) return;
       if (!Number.isFinite(usedFrac) || usedFrac < 0.02 || usedFrac > 1.0) return;
@@ -13198,7 +13067,6 @@ svg[hidden] {
       };
     };
 
-    // 优先级 1：该桶自带的本账号实测校准 tokenEstimate（非跨号推导且非 unreliable_cached）
     var bEst = bucket?.tokenEstimate;
     var bEstRemNum = parseStrictNum(bEst?.estRemainingTokens);
     var bEstTotNum = parseStrictNum(bEst?.estTotalTokens);
@@ -13213,7 +13081,6 @@ svg[hidden] {
       return buildFormattedResult(remTok, totTok, bEst.estSource || 'bucket', tip1, null, null);
     }
 
-    // 优先级 2：该账号自身历史校准或连续配额下降对照区间倒推（rawQuotaIntervals）
     var accEntry = calIndex?.byAccount?.get(scopeKey)?.get(subKey) || null;
     if (accEntry && Number.isFinite(accEntry.totalTokens) && accEntry.totalTokens > 0) {
       var remOwn = Math.max(0, Math.round(accEntry.totalTokens * frac));
@@ -13228,7 +13095,6 @@ svg[hidden] {
       return buildFormattedResult(remOwn, accEntry.totalTokens, accEntry.source, tip2, null, null);
     }
 
-    // 优先级 3：本周期账本直算（该账号当前周期窗口内本机真实消耗 Token 与 API 费用；优先采用高精度浮点 remainingFraction）
     var pctNum = Number(barSpec.pct);
     var usedFrac = hasPreciseBucketFrac ? (1 - frac) : ((100 - pctNum) / 100);
     if (!barSpec.assumedReset && frac > 0 && usedFrac >= 0.02 && poolWin) {
@@ -13251,7 +13117,6 @@ svg[hidden] {
       }
     }
 
-    // 优先级 4：本账号在本机无有效消耗样本时诚实提示，绝不借用其他账号池容
     return {
       text: trLocal('待本机消耗后倒推', '待本機消耗後倒推', 'Awaiting local usage'),
       tag: '',
@@ -13270,12 +13135,6 @@ svg[hidden] {
     };
   }
 
-  /**
-   * 提取单个账号的标准 2 列紧凑配额胶囊列表：
-   * - 第 1 行左：Gemini 5H，第 1 行右：Claude / GPT 5H
-   * - 第 2 行左：Gemini 7D，第 2 行右：Claude / GPT 7D
-   * - 第 3 行通栏：独立高阶池（如 Gemini 4 Argon / Carbon 等）
-   */
   function buildAccountQuotaBarsSpec(acc, labels, barOpts) {
     var pools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
     if (!pools.length) return [];
@@ -13300,8 +13159,7 @@ svg[hidden] {
     };
     var parsedBarNow = parseBarEpochMs(bOpts.nowMs);
     var nowMs = Number.isFinite(parsedBarNow) ? parsedBarNow : Date.now();
-    // 无论是否开启直查，只要备用账号的重置时间（或记录时间+窗口长度）已过，就展示「≈ 已重置」；
-    // 开启直查且成功拉回新数据时，新记录的重置时间在未来，自然会展示最新读数。
+
     var assumeBackupReset = Boolean(!acc?.isActive);
 
     var findPool = function (key) {
@@ -13509,7 +13367,6 @@ svg[hidden] {
           return norm;
         });
       } else {
-        // 兜底：无 core 注入时本地剔除企业共享池合成 1% / 无未来重置时间的哨兵桶
         pools = pools.map(function (p) {
           if (!p || p.noPermission || p.isEnterpriseCredits || !Array.isArray(p.buckets) || !p.buckets.length) return p;
           var personal = p.buckets.filter(function (b) {
@@ -13547,7 +13404,6 @@ svg[hidden] {
     var incompleteLabel = labels.quotaIncompleteLabel || '额度（来源不完整）';
 
     var bars = [];
-    // 行 1：5H 并排（若双池都无真实 5H 例如 Free 账号或来源不完整则不伪造 5H 条）
     var hasAny5h = Boolean(gem5h || p35h);
     if (hasAny5h) {
       if (gem5h) {
@@ -13558,7 +13414,6 @@ svg[hidden] {
       }
     }
 
-    // 行 2：周配额并排（不要将 windowKey = "quota" 等来源不完整 bucket 误标成周配额）
     if (gem7d) {
       bars.push(makeBar('gemini:7d', labels.poolGeminiWeekly || 'Gemini 7D', gem7d, gemPool, { dotKind: 'gemini' }));
     } else if (gemPool && !gem5h && !gemPool.noPermission && (gemPool.isEnterpriseShared || (isEnterpriseAcc && gemPool.remainingFraction == null))) {
@@ -13593,7 +13448,6 @@ svg[hidden] {
       bars.push(makeBar('3p:incomplete', incompleteLabel, p3Inc, p3Pool, { dotKind: 'muted', isIncomplete: true, allowPoolFallback: true }));
     }
 
-    // 行 3+：独立高阶池（如 Argon / Carbon 等）单独通栏展示
     for (var i = 0; i < pools.length; i++) {
       var pl = pools[i];
       if (!pl || pl.poolKey === 'shared_gemini_main' || pl.poolKey === 'shared_3p_pool') continue;
@@ -13684,9 +13538,6 @@ svg[hidden] {
     return svg;
   }
 
-  // =========================================================================
-  // 动效 2：配额刷新进度条「先归零 → 纯空换气 → 从零同频充能」状态机
-  // =========================================================================
   function cancelMotionTimers(motion) {
     if (!motion) return;
     if (motion.rafId) {
@@ -13801,8 +13652,7 @@ svg[hidden] {
     var motion = {
       seq: ((prevMotion && prevMotion.seq) || 0) + 1,
       email: norm,
-      // 若目标账号位于其他分页（当前页无 DOM 行）或无配额条，不得停留在 'draining'，必须直接置为 'waiting'，
-      // 避免 completeAccountQuotaRefreshMotion 误挂起并导致 refreshMotions 永久泄漏锁死筛选/翻页/卡片模式
+
       phase: noAnimatedBars ? 'waiting' : 'draining',
       reduced: reduced,
       startedAtMs: Date.now(),
@@ -13817,7 +13667,6 @@ svg[hidden] {
       prevSnapshots: prevSnapshots,
       pendingResult: null
     };
-    // 25s 安全看门狗兜底：即便上游异常中断漏调 complete，也能自动释放锁避免页面假死
     motion.safetyTimerId = setTimeout(function () {
       motion.safetyTimerId = null;
       if (localState.refreshMotions.get(norm) === motion) {
@@ -13833,7 +13682,6 @@ svg[hidden] {
       return motion;
     }
 
-    // 阶段 1：退潮归零（180ms 真实回落到 0%，露出 100% 纯净空槽，右侧百分比同频回落）
     var win = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
     var rafFn = (win && typeof win.requestAnimationFrame === 'function') ? win.requestAnimationFrame.bind(win) : (fn) => setTimeout(() => fn(Date.now()), 16);
     var startTs = Date.now();
@@ -13841,7 +13689,6 @@ svg[hidden] {
       if (localState.refreshMotions.get(norm) !== motion) return;
       var elapsed = Date.now() - startTs;
       var progress = Math.max(0, Math.min(1, elapsed / motion.drainDurationMs));
-      // easeInCubic 利落退潮
       var eased = 1 - Math.pow(1 - progress, 2);
       var curRow = findRowElementByEmail(root, norm);
       var curBars = curRow ? Array.from(curRow.querySelectorAll('.ag-ac-pool-capsule[data-bar-key]')) : [];
@@ -13887,12 +13734,10 @@ svg[hidden] {
     var ok = Boolean(resultPayload && resultPayload.ok);
     var nextData = (resultPayload && resultPayload.data) || localState.lastData;
 
-    // 停转按钮并移除空槽呼吸，但保留 50ms 纯空换气再开始从 0% 上升
     var startCharge = function () {
       if (localState.refreshMotions.get(norm) !== motion) return;
       motion.phase = 'charging';
 
-      // 先以最新真实数据重绘该行（但条宽初态强制锁在 0%），确保新增的池（如 Argon）与最新倒计时立即就位
       localState.refreshingEmails.delete(norm);
       if (nextData) {
         localState.lastData = nextData;
@@ -13933,11 +13778,10 @@ svg[hidden] {
         if (localState.refreshMotions.get(norm) !== motion) return;
         var elapsed = Date.now() - chargeStartTs;
         var progress = Math.max(0, Math.min(1, elapsed / motion.chargeDurationMs));
-        var eased = 1 - Math.pow(1 - progress, 3); // easeOutCubic
+        var eased = 1 - Math.pow(1 - progress, 3);
         for (var tIdx = 0; tIdx < targets.length; tIdx++) {
           var item = targets[tIdx];
           if (!item.hasVal) continue;
-          // 目标为 0% 时保持纯净空槽不回升
           var val = item.targetPct <= 0 ? 0 : (item.targetPct * eased);
           setBarVisualState(item.node, val, item.tone, true);
         }
@@ -14057,8 +13901,6 @@ svg[hidden] {
       return true;
     };
 
-    // 若外层刷新批量脚本（例如 host-settings.js refreshAllAccounts）调用 IPC 刷新后未同步最新 overview 回快照，
-    // 自动补拉一次后端最新 getAccountsOverview() 合并最新 5H/7D 百分比、倒计时、实时模型列表与时间戳
     var snapBase = payload.data || localState.lastData;
     var snapAcc = Array.isArray(snapBase?.accounts)
       ? snapBase.accounts.find(function (a) { return a && String(a.email || '').trim().toLowerCase() === norm; })
@@ -14357,7 +14199,6 @@ svg[hidden] {
       });
     }
 
-    // 交互锁 + 全量稳定事件委托：防止后台轮询/状态推送在点击 mousedown->mouseup 间隙摧毁 DOM 造成死按钮
     var rowsBox = byId(root, 'ag-ac-rows');
     if (rowsBox) {
       var lockPointerWindow = function () {
@@ -14389,14 +14230,12 @@ svg[hidden] {
         var labels = (localState.lastData && localState.lastData.labels) || {};
         var busy = Boolean(localState.lastData && localState.lastData.busy);
 
-        // 1. 行内确认条：取消
         var cancelBtn = target.closest('[data-ac-confirm-cancel]');
         if (cancelBtn) {
           localState.pendingConfirm = null;
           if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
           return;
         }
-        // 2. 行内确认条：确认移除
         var goBtn = target.closest('[data-ac-confirm-go]');
         if (goBtn) {
           var pc = localState.pendingConfirm;
@@ -14409,7 +14248,6 @@ svg[hidden] {
         }
         if (!acc) return;
 
-        // 3. 点击邮箱：复制完整邮箱并给即时 toast 反馈（若开启了全局隐藏邮箱则同时临时展开/折叠该行）
         var emailBtn = target.closest('[data-ac-email-btn]');
         if (emailBtn) {
           var fullEmail = String(acc.email || '').trim();
@@ -14426,7 +14264,6 @@ svg[hidden] {
           return;
         }
 
-        // 4. 操作按钮组（刷新 / 切号 / 移除 / 核验 / 支持）
         var opBtn = target.closest('[data-ac-op]');
         if (!opBtn) return;
         var op = opBtn.getAttribute('data-ac-op');
@@ -14518,7 +14355,6 @@ svg[hidden] {
       });
     }
 
-    // 复用增强下拉与规则输入事件（同步作用于独立账号页规则区）
     var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]') : [];
     for (var k = 0; k < selects.length; k++) {
       (function (sel) {
@@ -14663,7 +14499,6 @@ svg[hidden] {
       directQuerySw.addEventListener('click', function () {
         var curOn = directQuerySw.getAttribute('aria-checked') === 'true';
         if (!curOn) {
-          // 每次由关切开前弹出明确风险确认框，用户确认后才生效
           openDirectQueryConfirm('', directQuerySw);
           return;
         }
@@ -14854,7 +14689,6 @@ svg[hidden] {
       });
     }
 
-    // 账号页 5 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号 / 切号后自动重启 / Webhook 通知）：补齐整行点击联动开关，消除假可点行
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
@@ -14918,7 +14752,6 @@ svg[hidden] {
     var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var whPillLive = byId(root, 'ag-ac-webhook-pill');
 
-    // 自动切号阈值输入失焦/回车自动钳制至合法区间 1–95%（空值安全回退默认 10%）
     var acThInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
     if (acThInput) {
       var commitAutoSwitchPct = function () {
@@ -15214,7 +15047,6 @@ svg[hidden] {
       node.className = baseClass + (fallbackMeta.cls ? (' ' + fallbackMeta.cls) : '');
     };
 
-    // 1. 页首当前账号与 Google 会员等级卡片（细粒度脏检查，无变化不重建头像 DOM）
     var heroAvRing = byId(root, 'ag-ac-hero-avatar-ring');
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
@@ -15355,7 +15187,6 @@ svg[hidden] {
       if (hideLbl) hideLbl.textContent = hideEmail ? labels.showEmail : labels.hideEmail;
     }
 
-    // 2. 套餐筛选胶囊 + 「高余量优先」排序胶囊（脏检查）
     var countsByPlan = new Map();
     for (var i = 0; i < accounts.length; i++) {
       var pk = resolvePlanFilterKey(accounts[i]);
@@ -15404,7 +15235,6 @@ svg[hidden] {
         sortPill.textContent = labels.sortHighQuota;
         filtersEl.appendChild(sortPill);
       } else {
-        // 仅切换筛选条件或排序开关时原地翻转选中态，零按钮重建与零焦点丢失
         var planBtns = filtersEl.querySelectorAll ? filtersEl.querySelectorAll('[data-ac-plan-filter]') : [];
         for (var pb = 0; pb < planBtns.length; pb++) {
           var isSelPlan = planBtns[pb].getAttribute('data-ac-plan-filter') === localState.planFilter;
@@ -15429,7 +15259,6 @@ svg[hidden] {
     var viewToggleSync = byId(root, 'ag-ac-view-toggle');
     if (viewToggleSync) ensureLiquidGlassSegControl(viewToggleSync)?.sync?.({ animate: true });
 
-    // 3. 搜索 + 套餐过滤 + 高余量优先排序 + 分页
     var kw = localState.searchQuery.toLowerCase();
     var filtered = accounts.filter(function (acc) {
       if (!acc) return false;
@@ -15451,8 +15280,6 @@ svg[hidden] {
     var startIdx = (localState.page - 1) * localState.pageSize;
     var pageItems = filtered.slice(startIdx, startIdx + localState.pageSize);
 
-    // 刷新动效中或用户正在按下交互锁定窗口内，延迟自动轮询的整表重绘防止吞掉 click 与引发频闪；
-    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）不得被后台刷新动效锁死。
     if (opts.forceRows && localState.refreshMotions.size > 0) {
       localState.refreshMotions.forEach(function (m) {
         cancelMotionTimers(m);
@@ -15517,7 +15344,6 @@ svg[hidden] {
       || isPointerLocked
       || (!opts.forceRows && !opts.forceRowEmail && rowsSig === localState.lastRowsSig);
 
-    // 始终更新 itemMap，确保委托点击能拿到最新账号对象
     localState.itemMap.clear();
     for (var mi = 0; mi < pageItems.length; mi++) {
       var mAcc = pageItems[mi];
@@ -15527,7 +15353,6 @@ svg[hidden] {
 
     var rowsBox = byId(root, 'ag-ac-rows');
     if (rowsBox && skipRowsRebuild && localState.lastDirectQueryOn !== directQueryOn) {
-      // 仅直连开关翻转时原地增量更新既有行节点（零 DOM 销毁重建、零页面抽动跳动）
       localState.lastDirectQueryOn = directQueryOn;
       var existingItems = rowsBox.querySelectorAll ? rowsBox.querySelectorAll('.ag-ac-item[data-account-id]') : [];
       for (var ei = 0; ei < existingItems.length; ei++) {
@@ -15591,7 +15416,6 @@ svg[hidden] {
             var summary = doc.createElement('div');
             summary.className = 'ag-ac-item-summary';
 
-            // ===== 左区：真实头像（Pro 及以上会员带官方渐变圆环）+ 邮箱（默认完整，点击复制） + 真实会员等级徽标 + 精简可用模型能力标签 =====
             var idCell = doc.createElement('div');
             idCell.className = 'ag-ac-id-cell';
 
@@ -15674,7 +15498,6 @@ svg[hidden] {
               tagRow.appendChild(reTag);
             }
 
-            // 实时套餐可用模型核实徽标：优先读取实测刷回的原生模型清单，严格过滤已下架模型（Argon / 3.x Flash）与外接模型
             var verifiedMeta = resolveAccountVerifiedModelsMeta(acc, labels, data.lang || 'zh-CN', data.nowMs);
             var caps = (verifiedMeta.families.length ? verifiedMeta.families : (Array.isArray(acc.capabilities) ? acc.capabilities : []))
               .map(function (v) { return String(v == null ? '' : v).trim(); })
@@ -15754,7 +15577,6 @@ svg[hidden] {
 
             idCell.appendChild(idInfo);
 
-            // ===== 中区：2 列紧凑多池配额条 =====
             var poolsCell = doc.createElement('div');
             poolsCell.className = 'ag-ac-pools-cell';
             var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
@@ -15911,7 +15733,6 @@ svg[hidden] {
               }
             }
 
-            // ===== 右区（卡片视图位于底部）：最后使用时间 + 完整可点击操作按钮组 =====
             var rightCell = doc.createElement('div');
             rightCell.className = 'ag-ac-right-cell';
 
@@ -15942,7 +15763,6 @@ svg[hidden] {
               verBtn.appendChild(createIconSvg(doc, 'refresh'));
               opsCell.appendChild(verBtn);
             } else {
-              // 1. 刷新图标按钮（备用账号在直查关闭时点击弹出明确提示，不做无反馈死按钮）
               var backupRefreshBlocked = Boolean(!acc.isActive && !directQueryOn);
               var canRefresh = !backupRefreshBlocked && Boolean(acc.isActive || acc.hasRefreshToken || acc.hasAccessToken);
               var rfBtn = doc.createElement('button');
@@ -15961,7 +15781,6 @@ svg[hidden] {
               rfBtn.appendChild(createIconSvg(doc, 'refresh'));
               opsCell.appendChild(rfBtn);
 
-              // 2. 切号图标按钮（非当前号单击直接发起平滑切换；无凭据时点击弹出原因提示）
               var swBtn = doc.createElement('button');
               swBtn.type = 'button';
               swBtn.className = 'ag-ac-icon-btn' + (acc.isActive ? ' is-active-mark' : '') + (isRowSwitching ? ' is-spinning' : '');
@@ -15974,7 +15793,6 @@ svg[hidden] {
               opsCell.appendChild(swBtn);
             }
 
-            // 3. 移除图标按钮（页内直接展开确认条，不依赖宿主底层弹窗）
             var rmBtn = doc.createElement('button');
             rmBtn.type = 'button';
             rmBtn.className = 'ag-ac-icon-btn is-danger';
@@ -15991,7 +15809,6 @@ svg[hidden] {
             summary.appendChild(rightCell);
             item.appendChild(summary);
 
-            // 页内行级移除二次确认条
             if (localState.pendingConfirm && localState.pendingConfirm.stableId === stableId) {
               var pc = localState.pendingConfirm;
               var confirmBar = doc.createElement('div');
@@ -16046,7 +15863,6 @@ svg[hidden] {
       }
     }
 
-    // 4. 分页栏
     var pagBox = byId(root, 'ag-ac-pagination');
     if (pagBox) {
       var showPag = filtered.length > localState.pageSize;
@@ -16081,11 +15897,9 @@ svg[hidden] {
     if (btnAgDis) btnAgDis.disabled = Boolean(status.autoGuardBusy || status.autoGuardDisableDisable);
     if (btnAgRem) btnAgRem.disabled = Boolean(status.autoGuardBusy || status.autoGuardDisableRemove);
 
-    // 5. 页尾折叠区 1：历史阈值提醒规则 + 全量候选账号
     var rules = data.rules || {};
     var autoQuotaEnabled = data.autoQuotaRefreshEnabled !== false;
 
-    // 自动查询额度关闭提示条（账号与额度页）：可点击直接手动刷新全部
     var acAutoOffBanner = byId(root, 'ag-ac-auto-quota-off-banner');
     if (!autoQuotaEnabled) {
       if (!acAutoOffBanner) {
@@ -16116,7 +15930,6 @@ svg[hidden] {
       acAutoOffBanner.hidden = true;
     }
 
-    // 自动切号总开关与自动查询额度开关联动：关闭自动查询额度时置灰并提示「需开启自动查询额度」
     var asMasterRow = byId(root, 'ag-ns-row-autoSwitchEnabled');
     var asMasterSw = byId(root, 'ag-ns-sw-autoSwitchEnabled');
     var asMasterStatus = byId(root, 'ag-ns-status-autoSwitchEnabled');
@@ -16333,7 +16146,6 @@ svg[hidden] {
       }
     }
 
-    // 5.5 自动切号区内嵌折叠区：Webhook 通知（仅非编辑草稿态时回填表单，保留用户输入焦点与掩码防窥）
     var whCfg = (data.webhookNotification && typeof data.webhookNotification === 'object')
       ? data.webhookNotification
       : { enabled: false, provider: 'generic', url: '', telegramChatId: '', events: { switchSucceeded: true, switchFailed: true, quotaLow: true } };
@@ -16441,7 +16253,6 @@ svg[hidden] {
         : (whTestState.tone === 'ok' ? 'var(--ag-ns-success,#22c55e)' : '');
     }
 
-    // 6. 页尾折叠区 2：本机消耗与共享账号额度对照（脏检查）
     var intervals = Array.isArray(data.quotaIntervals) ? data.quotaIntervals : [];
     var cmpCountEl = byId(root, 'ag-ac-compare-count');
     if (cmpCountEl && cmpCountEl.textContent !== String(intervals.length)) cmpCountEl.textContent = String(intervals.length);
@@ -16478,10 +16289,6 @@ svg[hidden] {
     restoreSettingsScrollGuard(acScrollGuard);
   }
 
-  /* =========================================================
-   * 输入框流光独立设置页 (Composer Glow Settings Page)
-   * 对齐 672px 内容宽度、透明融底、左文右控与宿主 --primary 强调色
-   * ========================================================= */
   function resolveComposerGlowHelper() {
     if (typeof window !== 'undefined' && window.AGComposerGlow) return window.AGComposerGlow;
     if (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow) return globalThis.AGComposerGlow;
@@ -16905,7 +16712,6 @@ svg[hidden] {
       })(switchRows[sr]);
     }
 
-    // 实时预览舞台挂载同源着色器渲染器，支持测试发送冲刺
     var previewStage = byId(root, 'ag-cg-preview-stage');
     var previewShell = byId(root, 'ag-cg-preview-shell');
     var helper = resolveComposerGlowHelper();
@@ -17248,7 +17054,6 @@ svg[hidden] {
     if (intVal) intVal.textContent = intTxt;
     syncSettingsRangeSliders(root);
 
-    // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
     var isLightTheme = typeof data?.isLightTheme === 'boolean'
@@ -17293,9 +17098,6 @@ svg[hidden] {
     restoreSettingsScrollGuard(cgScrollGuard);
   }
 
-  // =========================================================================
-  // 单源驱动的 Context Viewer 分类子页定义、路由解析与原生搜索索引引擎
-  // =========================================================================
   var SETTINGS_SUBPAGES = Object.freeze([
     Object.freeze({ id: 'appearance', titleKey: 'ns.cat.appearance.title', descKey: 'ns.cat.appearance.desc', page: 'settings', subpage: 'appearance', itemCount: 6 }),
     Object.freeze({ id: 'topbar', titleKey: 'ns.cat.topbar.title', descKey: 'ns.cat.topbar.desc', page: 'settings', subpage: 'topbar', itemCount: 5 }),
@@ -17481,7 +17283,6 @@ svg[hidden] {
     return { view: 'flat', subpage: nextFlatTab };
   }
 
-  // 搜索索引静态三语兜底文案（仅针对 host-settings.js 运行时增强按钮）
   var SEARCH_EXTRA_COPY = Object.freeze({
     'zh-CN': Object.freeze({
       refreshAll: '刷新全部账号',
@@ -17549,12 +17350,6 @@ svg[hidden] {
     _settingsSearchIndexCacheStats.evictions = 0;
   }
 
-  /**
-   * 单源生成当前环境全部可用插件设置的原生搜索索引。
-   * 避免收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
-   * @param {Object} ctx
-   * @returns {Array<Object>}
-   */
   function buildPluginSettingsSearchIndex(ctx) {
     var opts = ctx || {};
     var hasCustomTranslator = typeof opts.t === 'function';
@@ -17673,7 +17468,6 @@ svg[hidden] {
       items.push(entryObj);
     };
 
-    // --- 分类入口自身（对齐宿主 screen:${v} 搜索） ---
     add({
       id: 'category.root',
       label: BRAND,
@@ -17686,7 +17480,7 @@ svg[hidden] {
     });
     for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
       var cat = SETTINGS_SUBPAGES[ci];
-      if (cat.id === 'glow' || cat.id === 'models') continue; // 独立页在下方单独收录，避免重复
+      if (cat.id === 'glow' || cat.id === 'models') continue;
       var catLbl = tx(cat.titleKey, cat.id);
       add({
         id: 'category.' + cat.id,
@@ -17700,7 +17494,6 @@ svg[hidden] {
       });
     }
 
-    // --- 子页 1：外观与语言 (appearance) ---
     add({
       id: 'appearance.themeMode',
       label: tx('ns.themeMode.title', '插件与客户端主题'),
@@ -17827,7 +17620,6 @@ svg[hidden] {
       ]
     });
 
-    // --- 子页 2：顶栏与胶囊 (topbar) ---
     add({
       id: 'topbar.mainCapsuleEnabled',
       label: extra.mainCapsuleTitle,
@@ -17927,7 +17719,6 @@ svg[hidden] {
       keywords: ['orb', 'floating', '悬浮球', '六瓣花环', '拖拽', '悬浮圆环']
     });
 
-    // --- 子页 3：会话与面板 (session) ---
     add({
       id: 'cvSession.sessionFourViewsEnabled',
       label: extra.sessionFourViewsTitle,
@@ -18247,7 +18038,6 @@ svg[hidden] {
       keywords: ['next prompt', 'prediction', 'tab', '实验功能', '预测', '下一句', '补全']
     });
 
-    // --- 子页 4：底栏与回复统计 (bottombar) ---
     add({
       id: 'bottombar.showComposerBar',
       label: tx('ns.showComposerBar.title', '底栏状态条'),
@@ -18313,7 +18103,6 @@ svg[hidden] {
       keywords: ['contrast', 'high contrast', '增强对比度', '浅色', '可读性']
     });
 
-    // --- 子页 5：账号、额度与费用 (accounts) ---
     add({
       id: 'accounts.autoQuotaRefreshEnabled',
       label: tx('ns.autoQuota.title', '自动查询额度'),
@@ -18445,7 +18234,6 @@ svg[hidden] {
       keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种', '订阅币种']
     });
 
-    // --- 子页 6：压缩与回答规则 (compaction) ---
     add({
       id: 'compaction.rehydrate',
       label: tx('rehydrate.card.title', '改善 AGY 有损压缩'),
@@ -18495,7 +18283,6 @@ svg[hidden] {
       keywords: ['chinese title', '会话标题', '中文标题', '命名']
     });
 
-    // --- 子页 7：网络与代理 (network) ---
     add({
       id: 'network.proxyEnabled',
       label: tx('ns.proxyEnabled.title', '启用本地免 TUN 代理'),
@@ -18529,7 +18316,6 @@ svg[hidden] {
       keywords: ['rebind', 'cloudcode', 'context', '512k', 'voice', 'dictation', '重连', '失绑', '上下文代理']
     });
 
-    // --- 子页 8：更新、恢复与诊断 (updates) ---
     add({
       id: 'updates.versionAndUpdate',
       label: tx('hostSettings.sec.version', '运行版本与在线更新'),
@@ -18621,7 +18407,6 @@ svg[hidden] {
     });
     // @ag-ide-exclude-end:config-backup-sync
 
-    // --- 独立页 1：压缩进度 (page: 'compaction') ---
     var cpPageTitle = tx('compactProgress.navLabel', '压缩进度');
     add({
       id: 'compactProgress.page',
@@ -18675,7 +18460,6 @@ svg[hidden] {
       keywords: ['timeline', 'events', '阶段记录', '压缩事件']
     });
 
-    // --- 独立页 2：账号与额度 (page: 'accounts'，宿主左侧栏同名独立页，路径用「设置 › 账号与额度」与 Context Viewer 子页区分) ---
     var acPageTitle = tx('accountsPage.navLabel', '账号与额度');
     add({
       id: 'accountsPage.page',
@@ -18879,7 +18663,6 @@ svg[hidden] {
       keywords: ['compare', 'reconciliation', '共享池', '对账', '本机消耗', '额度对照']
     });
 
-    // --- 独立页：模型提供方 (page: 'models') ---
     var mdPageTitle = tx('modelsPage.navLabel', '模型提供方');
     add({
       id: 'modelSettings-page',
@@ -18913,7 +18696,6 @@ svg[hidden] {
       keywords: ['unlock', '256k', '512k', 'dynamic', '解锁', '反代', '底座', '预设']
     });
 
-    // --- 独立页 3：输入框流光 (page: 'composer-glow') ---
     var cgPageTitle = tx('composerGlow.navLabel', '输入框流光');
     add({
       id: 'composerGlow.page',
@@ -19121,7 +18903,6 @@ svg[hidden] {
       keywords: ['reset glow', '恢复默认', '重置流光']
     });
 
-    // --- 宿主原生页内挂载的插件项：自定义回复指令 ---
     add({
       id: 'host.personalInstructions',
       label: tx('personalInstructions.title', '自定义回复指令'),
@@ -19158,9 +18939,6 @@ svg[hidden] {
   buildPluginSettingsSearchIndex.getCacheStats = getPluginSettingsSearchIndexCacheStats;
   buildPluginSettingsSearchIndex.clearCache = clearPluginSettingsSearchIndexCacheForTest;
 
-  /**
-   * 对齐宿主 /main.js ktc() 匹配算法：多词空格切分 AND 语义 + 4/3/2/1 分值降序排序
-   */
   function matchPluginSettingsSearch(entries, rawQuery) {
     var tokens = String(rawQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!tokens.length || !Array.isArray(entries) || !entries.length) return [];

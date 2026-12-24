@@ -62,7 +62,6 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
   const agCliDir = makeTempDir('acm-ui-cli-');
   const agDir = makeTempDir('acm-ui-ag-');
 
-  // 构造模拟会话: presence lock + brain transcript + pricing ledger
   const sid = 'test-session-uuid-1234-5678';
   const presenceDir = path.join(agCliDir, 'presence');
   fs.mkdirSync(presenceDir, { recursive: true });
@@ -82,7 +81,6 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
     })
   ].join('\n') + '\n', 'utf8');
 
-  // 写入 ledger
   const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
   fs.writeFileSync(ledgerPath, JSON.stringify({
     version: 1,
@@ -119,7 +117,6 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
     assert.equal(srv.reused, false);
     assert.equal(typeof srv.port, 'number');
 
-    // 1. 验证 GET /api/status (禁用 keep-alive)
     const statusRes = await new Promise((resolve, reject) => {
       http.get(`http://127.0.0.1:${srv.port}/api/status`, { agent: false }, (res) => {
         let raw = '';
@@ -130,7 +127,6 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
     assert.equal(statusRes.ok, true);
     assert.equal(statusRes.port, srv.port);
 
-    // 2. 验证 GET /api/sessions (会话隔离与完整指标)
     const sessionsRes = await new Promise((resolve, reject) => {
       http.get(`http://127.0.0.1:${srv.port}/api/sessions`, { agent: false }, (res) => {
         let raw = '';
@@ -145,19 +141,16 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
     assert.equal(targetSession.shortId, 'test-ses');
     assert.equal(targetSession.contextUsedTokens, 14800);
     assert.equal(targetSession.sessionTotalTokens, 14800);
-    // 缓存命中率: 10000 / (4000 + 10000) = 71.4%
     assert.equal(targetSession.cacheHitRate, 71.4);
     assert.equal(targetSession.turnCount, 1);
     assert.equal(targetSession.stepCount, 2);
-    assert.equal(targetSession.speedTokPerSec, 800); // 800 tok / 1s
+    assert.equal(targetSession.speedTokPerSec, 800);
 
-    // 3. 验证 formatCliStatusLine 终端紧凑状态行渲染
     const line = formatCliStatusLine(targetSession, { columns: 120 });
     assert.match(line, /◔ 上下文/);
     assert.match(line, /缓存命中 71\.4%/);
     assert.match(line, /1 轮 2 步/);
 
-    // 4. 验证 POST /api/context-set
     const setRes = await new Promise((resolve, reject) => {
       const req = http.request(`http://127.0.0.1:${srv.port}/api/context-set`, {
         method: 'POST',
@@ -180,7 +173,6 @@ test('CLI 独立看板: 仅监听 127.0.0.1, 正常返回 /api/status, /api/sess
     assert.equal(setRes.ok, true);
     assert.equal(setRes.limitTokens, 256000);
 
-    // 5. 验证单例服务复用: 再次调用 startCliUiServer 返回 reused: true
     secondSrv = await startCliUiServer({
       port: 57890,
       noOpen: true,
@@ -300,7 +292,6 @@ test('会话深度剖析: CLI UI 返回文件/命令/阶段耗时/Agent家族且
   });
 
   try {
-    // 写入带 UTF-8 BOM 的 CLI settings.json 验证兼容
     fs.writeFileSync(path.join(agCliDir, 'settings.json'), '\uFEFF' + JSON.stringify({ contextWindow: '500K' }), 'utf8');
     const logsDir = path.join(agCliDir, 'brain', sid, '.system_generated', 'logs');
     fs.mkdirSync(logsDir, { recursive: true });
@@ -374,7 +365,6 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     }).on('error', reject);
   });
 
-  // 1. CLI 侧放置 2 个存在 presence/*.lock 的会话：1 个刚活跃 (active)，1 个 5 天前已结束 (stale)
   const activeCliId = '11111111-1111-4111-8111-111111111111';
   const staleCliId = '22222222-2222-4222-8222-222222222222';
   const presenceDir = path.join(agCliDir, 'presence');
@@ -401,8 +391,6 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', created_at: nowTs, model: 'gemini-3.8-flash', usage: { inputTokens: 2000, outputTokens: 200 } })
   ].join('\n') + '\n', 'utf8');
 
-  // 2. Desktop 侧放置一个桌面会话 (不在 CLI scan 列表中，模拟从桌面插件精确打开)
-  // 故意将 custom_plan_v1.json 放在 agDir 而非 stateDir，验证不同目录隔离下仍命中模型 512K 限额
   fs.mkdirSync(agDir, { recursive: true });
   fs.writeFileSync(path.join(agDir, 'custom_plan_v1.json'), JSON.stringify({
     version: '1.1.0',
@@ -453,7 +441,6 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     assert.equal(sessionsRes.body.activeSessionCount, 1, '残留 presence lock 的 stale 会话绝不计入活跃');
     assert.equal(sessionsRes.body.staleSessionCount, 1);
 
-    // 验证 HTML 页面源码内活跃计数表达式排除了 hasPresenceLock
     const htmlRes = await new Promise((resolve, reject) => {
       http.get(`http://127.0.0.1:${srv.port}/`, { agent: false }, res => {
         let raw = '';
@@ -464,7 +451,6 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     assert.doesNotMatch(htmlRes, /s\.hasPresenceLock/, '活跃 CLI 数统计不能把残留 lock 算作活跃');
     assert.match(htmlRes, /\/api\/session-detail/);
 
-    // 精确查桌面会话详情 (首屏不列桌面会话时仍必须能精确返回)
     const detailRes = await fetchJsonLocal(`http://127.0.0.1:${srv.port}/api/session-detail?sessionId=${desktopId}&source=desktop`);
     assert.equal(detailRes.status, 200);
     assert.equal(detailRes.body.ok, true);
@@ -477,13 +463,11 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     assert.equal(detailRes.body.timeline.agentFleetSummary.taskEvents.length, 1);
     assert.equal(detailRes.body.timeline.agentFleetSummary.hasTaskDependencyDag, false);
 
-    // 不存在的会话返回 404 且不猜第一条
     const missingRes = await fetchJsonLocal(`http://127.0.0.1:${srv.port}/api/session-detail?sessionId=99999999-9999-4999-8999-999999999999&source=desktop`);
     assert.equal(missingRes.status, 404);
     assert.equal(missingRes.body.ok, false);
     assert.equal(missingRes.body.code, 'SESSION_NOT_FOUND');
 
-    // 非法 ID 返回 400
     const badRes = await fetchJsonLocal(`http://127.0.0.1:${srv.port}/api/session-detail?sessionId=../etc/passwd`);
     assert.equal(badRes.status, 400);
     assert.equal(badRes.body.ok, false);
@@ -506,14 +490,12 @@ test('openUrlInDefaultBrowser blocks real spawn in test mode and survives a miss
     throw new Error(`Unexpected real spawn in openUrlInDefaultBrowser test: ${String(args[0])}`);
   };
   try {
-    // 1. 测试态下未注入 mock spawn 时必须硬拦截，严禁唤起任何外部进程
     const blocked = openUrlInDefaultBrowser('http://127.0.0.1:1/', {
       env: { ...process.env, AG_NO_BROWSER_OPEN: '', AG_METER_TEST_MODE: '1' }
     });
     assert.equal(blocked, false);
     assert.equal(realSpawnCount, 0);
 
-    // 2. 注入模拟缺失 launcher 二进制的 mock spawn（异步触发 ENOENT error 事件）时进程不得崩溃
     const mockCalls = [];
     const opened = openUrlInDefaultBrowser('http://127.0.0.1:1/', {
       platform: 'linux',

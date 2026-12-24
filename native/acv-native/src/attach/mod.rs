@@ -157,7 +157,6 @@ pub fn scan_item(item: &Value) -> Value {
     Value::Object(res)
 }
 
-/// 执行 attachment-scan 子命令，返回退出码（0 正常，64 stdin 非 JSON 数组）
 pub fn run_attachment_scan(json_lines: bool) -> i32 {
     let mut raw_bytes = Vec::new();
     if io::stdin().read_to_end(&mut raw_bytes).is_err() {

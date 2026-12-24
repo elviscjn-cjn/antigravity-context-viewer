@@ -19,7 +19,6 @@ const {
 test('CLI 启动模块 1: resolveCliExecutable 隔离跨平台探测（Windows .exe/.cmd 与 macOS .app）及环境探测', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-resolve-'));
   try {
-    // 1. 隔离模拟 Windows 安装目录 (.gemini/antigravity/bin/agy.exe)
     const winHome = path.join(tmpDir, 'win-home');
     const winBin = path.join(winHome, '.gemini', 'antigravity', 'bin');
     fs.mkdirSync(winBin, { recursive: true });
@@ -29,7 +28,6 @@ test('CLI 启动模块 1: resolveCliExecutable 隔离跨平台探测（Windows .
     assert.equal(resWin.ok, true);
     assert.equal(path.resolve(resWin.exePath), path.resolve(fakeWinExe));
 
-    // 2. 隔离模拟 macOS Google Antigravity.app 安装目录
     const macAppRoot = path.join(tmpDir, 'Google Antigravity.app');
     const macBin = path.join(macAppRoot, 'Contents', 'Resources', 'app', 'bin', 'agy');
     fs.mkdirSync(path.dirname(macBin), { recursive: true });
@@ -38,7 +36,6 @@ test('CLI 启动模块 1: resolveCliExecutable 隔离跨平台探测（Windows .
     assert.equal(resMac.ok, true);
     assert.equal(path.resolve(resMac.exePath), path.resolve(macBin));
 
-    // 3. 如宿主机实际已安装 Antigravity CLI，额外核对真实探测结果格式正确
     const hostRes = resolveCliExecutable();
     if (hostRes.ok) {
       assert.ok(hostRes.exePath && fs.existsSync(hostRes.exePath));
@@ -177,7 +174,6 @@ test('CLI 启动模块 6: helper 缺失与启动失败时真实走标准控制�
       assert.equal(spawnCalls[0].cmd, 'cmd.exe');
       assert.deepEqual(spawnCalls[0].args.slice(0, 2), ['/d', '/k']);
 
-      // 在无窗口后台真实执行生成出来的 runnerBat (/d /c)，验证回退链路可真实启动目标 CLI 与探测 cwd
       const runnerBat = spawnCalls[0].args[2];
       assert.ok(fs.existsSync(runnerBat));
       const execOut = spawnSync('cmd.exe', ['/d', '/c', runnerBat], {
@@ -245,7 +241,6 @@ test('PR #14 独立适配 8: macOS agy 探测、AppleScript Terminal 参数组�
     assert.match(inspect.shellCmd, /HTTP_PROXY='http:\/\/127\.0\.0\.1:7897'/);
     assert.match(inspect.shellCmd, /exec '[^']+' -l/);
 
-    // getAppDataDir & proxy & legacy migration macOS 路径
     const origAppData = process.env.APPDATA;
     delete process.env.APPDATA;
     try {
@@ -267,7 +262,6 @@ test('PR #14 独立适配 8: macOS agy 探测、AppleScript Terminal 参数组�
     assert.equal(proxyRes.enabled, true);
     assert.equal(proxyRes.httpProxy, 'http://127.0.0.1:7897');
 
-    // 验证 Python attachment_scan.py 共享公式纯标准库回退与 _get_state_dir
     const { spawnSync } = require('node:child_process');
     const pyCheck = spawnSync('python', ['-c', `
 import os, attachment_scan as s
@@ -358,7 +352,6 @@ test('CLI 启动模块 9: 探测 ~/.gemini/bin/agy 与 detectCliBinary 原生二
   const { detectCliBinary } = require('../lib/meter-context-unlock');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-gemini-root-bin-'));
   try {
-    // 1. Windows: ~/.gemini/bin/agy.exe 应无需 PATH 即被识别
     const winExe = path.join(tmpDir, '.gemini', 'bin', 'agy.exe');
     fs.mkdirSync(path.dirname(winExe), { recursive: true });
     fs.writeFileSync(winExe, 'MZdummy', 'utf8');
@@ -371,14 +364,12 @@ test('CLI 启动模块 9: 探测 ~/.gemini/bin/agy 与 detectCliBinary 原生二
     const detectedWin = detectCliBinary(null, { platform: 'win32', homeDir: tmpDir, env: {} });
     assert.equal(path.resolve(detectedWin), path.resolve(winExe));
 
-    // 2. Windows 仅有无伴生 .exe 的 .cmd 包装脚本时，detectCliBinary 应拒绝将其送入 PE 解析
     const cmdOnlyHome = path.join(tmpDir, 'cmd-only');
     const winCmd = path.join(cmdOnlyHome, '.gemini', 'bin', 'agy.cmd');
     fs.mkdirSync(path.dirname(winCmd), { recursive: true });
     fs.writeFileSync(winCmd, '@echo off\r\necho agy wrapper\r\n', 'utf8');
     assert.equal(detectCliBinary(null, { platform: 'win32', homeDir: cmdOnlyHome, env: {} }), null);
 
-    // 3. Linux/macOS: ~/.gemini/bin/agy 应被识别
     const unixHome = path.join(tmpDir, 'unix-home');
     const unixBin = path.join(unixHome, '.gemini', 'bin', 'agy');
     fs.mkdirSync(path.dirname(unixBin), { recursive: true });
@@ -465,7 +456,6 @@ test('打包脚本回归: package-release 强制源码编译且忽略残留 .exe
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pkg-test-'));
   let helperInfo = null;
   try {
-    // 1. 构造隔离根目录：复制真实 .cs 源码并故意放入伪造残留 cli-window-helper.exe
     const fakeScripts = path.join(tmpRoot, 'scripts');
     fs.mkdirSync(fakeScripts, { recursive: true });
     fs.copyFileSync(path.join(__dirname, '..', 'scripts', 'cli-window-helper.cs'), path.join(fakeScripts, 'cli-window-helper.cs'));
@@ -480,14 +470,12 @@ test('打包脚本回归: package-release 强制源码编译且忽略残留 .exe
       assert.notEqual(helperInfo.helperSha256, staleSha, 'Windows 本地打包绝不能采用源码目录残留 .exe');
       assert.ok(helperInfo.tempDir && helperInfo.helperPath.startsWith(path.resolve(os.tmpdir())));
 
-      // 编译工具链缺失时必须直接报错，禁止回退到残留 .exe
       assert.throws(
         () => ensureWindowsHelper({ rootDir: tmpRoot, cscCandidates: [path.join(tmpRoot, 'missing-csc.exe')] }),
         /csc\.exe|禁止回退|终止/
       );
     }
 
-    // 2. CI 模式校验：哈希文件缺失或篡改时报错，匹配时通过
     const ciShaFile = path.join(fakeScripts, 'cli-window-helper.exe.sha256');
     assert.throws(
       () => ensureWindowsHelper({ rootDir: tmpRoot, useCiArtifact: true }),
@@ -503,7 +491,6 @@ test('打包脚本回归: package-release 强制源码编译且忽略残留 .exe
     assert.equal(ciRes.source, 'ci_verified_artifact');
     assert.equal(ciRes.helperSha256, staleSha);
 
-    // 3. 验证 packagePlatform 正确打包指定的源码构建产物
     const targetHelperPath = helperInfo ? helperInfo.helperPath : ciRes.helperPath;
     const res = packagePlatform(
       { name: 'windows_amd64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
@@ -529,13 +516,11 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     const storeFile = path.join(stateDir, 'accounts_v1.json');
     const profilesDir = path.join(tmpDir, 'cli-profiles');
 
-    // 1. 无指定账号时保持未隔离
     const resNone = await resolveCliAccountProfile(null, { stateDir, cliProfilesDir: profilesDir });
     assert.equal(resNone.ok, true);
     assert.equal(resNone.isolated, false);
     assert.equal(resNone.email, null);
 
-    // 2. 账号库存在但查询不存在的账号
     const fakeStore = {
       version: 1,
       accounts: {
@@ -556,12 +541,10 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.equal(resMissing.code, 'ACCOUNT_NOT_FOUND');
     assert.match(resMissing.error, /未在多账号管理器中找到指定账号/);
 
-    // 3. 账号存在但无凭据
     const resNoCred = await resolveCliAccountProfile('beta@example.com', { stateDir, cliProfilesDir: profilesDir });
     assert.equal(resNoCred.ok, false);
     assert.equal(resNoCred.code, 'ACCOUNT_NO_CREDENTIALS');
 
-    // 4. 正常账号成功生成隔离 profile、三槽位 0600 token 文件与原生 appDataSubdir（不篡改 HOME、不建 .ssh 软链）
     const realSshDir = path.join(tmpDir, '.ssh');
     fs.mkdirSync(realSshDir, { recursive: true });
     const realSshKey = path.join(realSshDir, 'id_ed25519');
@@ -588,7 +571,6 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.ok(fs.existsSync(standaloneTokenPath), '隔离目录必须同步落盘 jetski-standalone-oauth-token 兜底 standalone 槽位');
     assert.ok(fs.existsSync(path.join(resAlpha.isolatedDir, 'keyring-marker-disabled')));
 
-    // 验证若历史隔离目录残留 .ssh 目录联结/软链，仅解除链接本身，绝不触碰真实 .ssh 私钥
     const legacyLinkPath = path.join(resAlpha.isolatedDir, '.ssh');
     try {
       fs.symlinkSync(realSshDir, legacyLinkPath, process.platform === 'win32' ? 'junction' : 'dir');
@@ -620,7 +602,6 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
       }
     }
 
-    // 跨平台验证 POSIX 分支下 mkdirSync 0700 + writeFileSync 0600 + chmodSync 0600 严格执行
     const chmodCalls = [];
     const writeModes = [];
     const mkdirModes = [];
@@ -678,7 +659,6 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     };
     fs.writeFileSync(storeFile, JSON.stringify(fakeStore), 'utf8');
 
-    // 1. launchCliSession dryRun 验证 (--app_data_dir 原生相对路径居首 + token 打码)
     const dryRes = await launchCliSession({
       cliPath: fakeCli,
       cwd: tmpDir,
@@ -699,7 +679,6 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(JSON.stringify(dryRes).includes('mock_token_iso'), false, 'dryRun 返回对象不得包含完整明文 mock token');
     assert.equal(dryRes.env.AG_CLI_ACCOUNT_EMAIL, 'isolated_user@gmail.com');
 
-    // 2. 通过 cli.js 命令行进程解析验证（打印输出严禁泄露完整 mock token）
     const resCli = spawnSync(
       process.execPath,
       [
@@ -724,7 +703,6 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(parsedOut.env.JETSKI_OAUTH_TOKEN, '***_iso');
     assert.equal(parsedOut.args.includes('-keyring-unavailable'), false);
 
-    // 3. Windows runnerBat 走原生 --app_data_dir、不改写 HOME/USERPROFILE、每次唯一文件名并自删、不含明文 token
     if (process.platform === 'win32') {
       const spawnCalls = [];
       const [batLaunch1, batLaunch2] = await Promise.all([
@@ -780,7 +758,6 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
       assert.equal(fs.existsSync(path.join(batLaunch1.isolatedDir, '.ssh')), false, '隔离目录不得存在 .ssh 软链');
     }
 
-    // 4. macOS AppleScript 与 Linux shellCmd 带原生 --app_data_dir、不改写 HOME 且不含明文 token
     const macLaunch = await launchCliSession({
       platform: 'darwin',
       _inspectAppleScript: true,
@@ -825,7 +802,6 @@ test('CLI 启动模块 12 (PR #137 / Issue #109): resolveCliExecutable 支持自
   try {
     const emptyHome = path.join(tmpDir, 'empty-home');
     fs.mkdirSync(emptyHome, { recursive: true });
-    // 1. 非 C 盘 + 中文空格路径
     const installRoot = path.join(tmpDir, 'F盘模拟 空间', 'Antigravity 客户端');
     const resDir = path.join(installRoot, 'resources');
     const binDir = path.join(installRoot, 'bin');
@@ -844,7 +820,6 @@ test('CLI 启动模块 12 (PR #137 / Issue #109): resolveCliExecutable 支持自
     assert.equal(res.ok, true);
     assert.equal(path.resolve(res.cliPath), path.resolve(cliFile));
 
-    // 2. macOS 自定义 .app 路径
     const macApp = path.join(tmpDir, 'CustomApps', 'Antigravity.app');
     const macRes = path.join(macApp, 'Contents', 'Resources');
     const macBin = path.join(macRes, 'app', 'bin');
@@ -912,7 +887,6 @@ test('Windows 11 DWM 窗口外框暗色同步：COLORREF 换算、nativeTheme �
   };
   assert.equal(meterMain.parseNativeWindowHandleId(fakeWin), String(0x123456));
 
-  // nativeTheme.themeSource 仅在显式 dark/light 时覆盖，auto 保持 system
   const fakeTheme = { themeSource: 'system', shouldUseDarkColors: false };
   meterMain.syncNativeThemeSourceForHost({ _nativeTheme: fakeTheme, _readHostThemeConfig: () => ({ mode: 'dark' }) });
   assert.equal(fakeTheme.themeSource, 'dark');
@@ -921,7 +895,6 @@ test('Windows 11 DWM 窗口外框暗色同步：COLORREF 换算、nativeTheme �
   meterMain.syncNativeThemeSourceForHost({ _nativeTheme: fakeTheme, _readHostThemeConfig: () => ({ mode: 'light' }) });
   assert.equal(fakeTheme.themeSource, 'light');
 
-  // 深色窗口同步：同步 dark=1 + #212121 外框色 + 同参数去重 + 切浅色恢复 default + 非 win32 跳过
   const execCalls = [];
   const mockExec = (bin, args, opts, cb) => {
     execCalls.push({ bin, args, opts });
@@ -970,7 +943,6 @@ test('Windows 11 DWM 窗口外框暗色同步：COLORREF 换算、nativeTheme �
   const rMac = meterMain.syncWin11WindowFrameBorder(fakeWin, { _platform: 'darwin', _execFile: mockExec });
   assert.equal(rMac.skipped, true);
 
-  // 验证 cli-window-helper.cs 包含 --set-dwm-frame 与 dwmapi.dll 入口
   const csSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'cli-window-helper.cs'), 'utf8');
   assert.match(csSrc, /DwmSetWindowAttribute/);
   assert.match(csSrc, /--set-dwm-frame/);
@@ -1011,7 +983,6 @@ test('Issue #219 场景 1: .NET 可用时首次聚焦调用 helper 1 次，签�
     assert.equal(first.applied, true);
     assert.equal(execCalls.length, 1);
 
-    // 签名不变时再连续聚焦 10 次，不重复调用 helper
     for (let i = 0; i < 10; i += 1) {
       const again = meterMain.syncWin11WindowFrameBorder(fakeWin, {
         _platform: 'win32',
@@ -1052,10 +1023,8 @@ test('Issue #219 场景 2: .NET 不可用时创建窗口、聚焦 20 次、切�
       execCalls.push({ file, args });
       if (typeof cb === 'function') cb(null, '', '');
     };
-    // 模拟精简系统注册表缺失 .NET 4.5+
     const regMissing = () => { throw new Error('ERROR: The system was unable to find the specified registry key or value.'); };
 
-    // 1. 窗口创建
     const onCreate = meterMain.syncWin11WindowFrameBorder(fakeWin, {
       _platform: 'win32',
       _stateDir: tmpState,
@@ -1070,7 +1039,6 @@ test('Issue #219 场景 2: .NET 不可用时创建窗口、聚焦 20 次、切�
     assert.equal(onCreate.applied, false);
     assert.equal(onCreate.reason, 'netfx_unavailable');
 
-    // 2. 连续聚焦 20 次
     for (let i = 0; i < 20; i += 1) {
       meterMain.syncWin11WindowFrameBorder(fakeWin, {
         _platform: 'win32',
@@ -1085,7 +1053,6 @@ test('Issue #219 场景 2: .NET 不可用时创建窗口、聚焦 20 次、切�
       });
     }
 
-    // 3. 切换 3 次主题（含 force: true）
     for (const nextDark of [false, true, false]) {
       const rTheme = meterMain.syncWin11WindowFrameBorder(fakeWin, {
         _platform: 'win32',
@@ -1133,7 +1100,6 @@ test('Issue #219 场景 3: helper 第一次调用返回错误后立即熔断，�
     };
     const regOk = () => 533320;
 
-    // 第一次调用触发失败熔断
     meterMain.syncWin11WindowFrameBorder(fakeWin, {
       _platform: 'win32',
       _stateDir: tmpState,
@@ -1147,7 +1113,6 @@ test('Issue #219 场景 3: helper 第一次调用返回错误后立即熔断，�
     });
     assert.equal(execCalls.length, 1);
 
-    // 再连续聚焦 20 次 + 强制切换主题，不得继续重试 helper
     for (let i = 0; i < 20; i += 1) {
       const r = meterMain.syncWin11WindowFrameBorder(fakeWin, {
         _platform: 'win32',
@@ -1166,7 +1131,6 @@ test('Issue #219 场景 3: helper 第一次调用返回错误后立即熔断，�
     }
     assert.equal(execCalls.length, 1, '失败熔断后调用次数必须停留在 1，不能变成 21');
 
-    // 验证持久化文件：模拟新进程启动加载同版本持久化熔断文件，仍不调用 helper
     meterMain.resetWin11DwmHelperStateForTest?.();
     const afterRestart = meterMain.syncWin11WindowFrameBorder(fakeWin, {
       _platform: 'win32',
@@ -1205,7 +1169,7 @@ test('CLI 启动在 .NET 不可用时直接走 cmd.exe 标准控制台，helper 
       cwd: tmpDir,
       stateDir: tmpDir,
       model: 'gemini-3.8-flash-high',
-      _queryRegistry: () => 378388, // 低于 4.5 阈值 378389
+      _queryRegistry: () => 378388,
       _execFile: (file, args, opts, cb) => {
         helperExecCalls.push({ file, args });
         if (typeof cb === 'function') cb(null, '{}', '');
@@ -1233,7 +1197,6 @@ test('DWM helper 进程缓存、瞬态关窗退出码 3 与并发单飞锁校验
   const { syncWin11WindowFrameBorder, resetWin11DwmHelperStateForTest } = require('../lib/meter-main');
   const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-review-'));
   try {
-    // 1. 传入当前平台 process.platform 同样命中进程缓存
     if (process.platform === 'win32') {
       resetNetFrameworkCheckCacheForTest();
       const first = checkNetFramework45Available({ _platform: process.platform });
@@ -1241,7 +1204,6 @@ test('DWM helper 进程缓存、瞬态关窗退出码 3 与并发单飞锁校验
       assert.strictEqual(first, second, '相同平台参数应命中同一进程缓存对象');
     }
 
-    // 2. 窗口销毁引发的 exit code 3 不触发永久熔断
     resetWin11DwmHelperStateForTest();
     const fakeWin = {
       isDestroyed: () => false,
@@ -1282,7 +1244,6 @@ test('DWM helper 进程缓存、瞬态关窗退出码 3 与并发单飞锁校验
     assert.equal(nextRes.applied, true);
     assert.equal(fs.existsSync(path.join(tmpState, 'dwm-helper-circuit.json')), false);
 
-    // 3. 首次 helper 尚未返回前并发调用返回 probe_in_flight，不并发多启
     resetWin11DwmHelperStateForTest();
     let pendingCb = null;
     let spawnCount = 0;
@@ -1323,19 +1284,16 @@ test('V21-P0-0: CLI 默认模型升级 gemini-4-carbon-high、ToS 403 停用前�
   const { detectAccountSuspendedSignal } = require('../lib/meter-accounts');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v21-p0-0-'));
   try {
-    // 1. 默认模型升级与显示名参数安全清洗
     assert.equal(DEFAULT_CLI_MODEL, 'gemini-4-carbon-high');
     assert.equal(sanitizeCliModelName(undefined), 'gemini-4-carbon-high');
     assert.equal(sanitizeCliModelName('Gemini 4 Carbon (High)'), 'Gemini 4 Carbon (High)');
     assert.equal(sanitizeCliModelName('--dangerously-skip-permissions'), 'gemini-4-carbon-high');
     assert.equal(sanitizeCliModelName('bad"quote'), 'gemini-4-carbon-high');
 
-    // 2. Google 线上真机 ToS 403 停用原文精准命中
     const tosErr = 'PERMISSION_DENIED (code 403): This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.';
     const susp = detectAccountSuspendedSignal(tosErr);
     assert.ok(susp && susp.suspended === true, '必须识别 Google 官方 service has been disabled in this account for violation of Terms of Service');
 
-    // 3. 构造主 CLI 目录与多账号状态库
     const stateDir = path.join(tmpDir, 'state');
     const cliAppDir = path.join(tmpDir, '.gemini', 'antigravity-cli');
     const profilesDir = path.join(cliAppDir, 'profiles');
@@ -1391,7 +1349,6 @@ test('V21-P0-0: CLI 默认模型升级 gemini-4-carbon-high、ToS 403 停用前�
       }
     }), 'utf8');
 
-    // 3a. store 中记录 ToS 403 的账号直接前置拦截返回 ACCOUNT_SUSPENDED
     const bannedRes = await resolveCliAccountProfile('banned@example.com', {
       stateDir,
       homeDir: tmpDir,
@@ -1401,7 +1358,6 @@ test('V21-P0-0: CLI 默认模型升级 gemini-4-carbon-high、ToS 403 停用前�
     assert.equal(bannedRes.ok, false);
     assert.equal(bannedRes.code, 'ACCOUNT_SUSPENDED');
 
-    // 3b. 隔离目录最新 cli-*.log 中记录 ToS 403 的账号也被自动识别拦截
     const logBannedLogDir = path.join(profilesDir, 'logbanned_example_com', 'log');
     fs.mkdirSync(logBannedLogDir, { recursive: true });
     fs.writeFileSync(path.join(logBannedLogDir, 'cli-20261213_115119.log'), `E1213 11:51:25 errorreport.go:287] ${tosErr}\n`, 'utf8');
@@ -1414,7 +1370,6 @@ test('V21-P0-0: CLI 默认模型升级 gemini-4-carbon-high、ToS 403 停用前�
     assert.equal(logBannedRes.ok, false);
     assert.equal(logBannedRes.code, 'ACCOUNT_SUSPENDED');
 
-    // 3c. 过期 Token 自动预刷新、同步独立 UUID 的 jetski_state.pbtxt 并将目标 cwd 注入隔离 trustedWorkspaces
     let refreshCalled = 0;
     const freshExp = new Date(Date.now() + 3600000).toISOString();
     const dryLaunch = await launchCliSession({

@@ -1,16 +1,4 @@
 'use strict';
-/**
- * Wave 8A 专项回归单测 (meter-wave8a-compact-turnbranch-perf.test.js)
- * 覆盖：
- * 1. turn-branch 隐藏态连续 20 次 MutationObserver childList 变更严格 0 次 rAF 唤醒，恢复可见精确合并 1 帧补刷并全部挂载更多按钮；
- * 2. turn-branch scheduleSyncToolbars 隐藏态零唤醒与隐藏前挂起 rAF 取消重排；
- * 3. findHostService / findHostRouter 5000ms WeakMap TTL 缓存 O(1) 命中、无 doc 不缓存与过期重查；
- * 4. turn-branch 样式表门禁（无 transition: all、仅 opacity/transform、无 font-weight >= 600、无刺眼紫色、含 :active/:focus-visible/prefers-reduced-motion）；
- * 5. turn-branch scroll 被动监听标记 { capture: true, passive: true } 与 dispose() 全量监听器/节点干净卸载；
- * 6. compact-right-pane 隐藏态宿主 DOM 突变 0 回流/0 rAF，恢复可见单帧合并补刷尾序与槽位；
- * 7. compact-right-pane 隐藏态 nudgeRemount 零定时器唤醒与卸载后监听器审计计数严格归零；
- * 8. 源码与测试永久红线禁用词静态扫描。
- */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -439,7 +427,6 @@ test('W8A-1: turn-branch 在 hidden 态收到连续 20 次 childList 变更严�
   const obs = ctrl.observe(chatRoot);
   assert.ok(obs, '应成功挂载 MutationObserver');
 
-  // 隐藏态下连续 20 次 DOM 新增工具栏与 childList 回调
   const toolbars = [];
   for (let i = 0; i < 20; i++) {
     const tb = createToolbarNode(env.doc, chatRoot);
@@ -455,7 +442,6 @@ test('W8A-1: turn-branch 在 hidden 态收到连续 20 次 childList 变更严�
     'hidden 态休眠期间不应提前挂载更多按钮'
   );
 
-  // 切回 visible 并派发 visibilitychange -> 精确合并为 1 次 rAF 补刷
   env.doc.visibilityState = 'visible';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(env.getRafStats().requested, 1, '恢复可见后应精确调度 1 次单帧合并补刷');
@@ -483,7 +469,6 @@ test('W8A-2: turn-branch scheduleSyncToolbars 在 hidden 态零唤醒，且挂�
     t: k => k
   });
 
-  // 可见态先排 1 帧，但在帧执行前切到 hidden -> 应自动取消 rAF
   const tb1 = createToolbarNode(env.doc, chatRoot);
   ctrl.scheduleSyncToolbars(tb1);
   assert.equal(env.getRafStats().requested, 1);
@@ -494,14 +479,12 @@ test('W8A-2: turn-branch scheduleSyncToolbars 在 hidden 态零唤醒，且挂�
   assert.equal(env.getRafStats().pending, 0, '切入 hidden 时应取消尚未执行的 rAF');
   assert.equal(env.getRafStats().cancelled, 1);
 
-  // 隐藏态再次调用 scheduleSyncToolbars（脏节点 + 全量）仍 0 次新 rAF
   env.resetRafStats();
   const tb2 = createToolbarNode(env.doc, chatRoot);
   ctrl.scheduleSyncToolbars(tb2);
   ctrl.scheduleSyncToolbars();
   assert.equal(env.getRafStats().requested, 0, 'hidden 态调用 scheduleSyncToolbars 不得触发 rAF');
 
-  // 恢复可见 -> 合并为 1 帧并同时挂载 tb1 与 tb2
   env.doc.visibilityState = 'visible';
   env.doc.dispatchEvent({ type: 'visibilitychange' });
   assert.equal(env.getRafStats().requested, 1);
@@ -517,7 +500,6 @@ test('W8A-3: findHostService 与 findHostRouter 5000ms WeakMap 缓存 O(1) 命�
   const serviceA = { forkConversation: async () => ({ newCascadeId: 'a' }) };
   const routerA = { navigate: async () => {}, buildRouteTree: () => ({}) };
 
-  // 构造深层 320 层 Fiber 链表并计数 return 遍历与 __reactFiber 属性读取
   let returnReads = 0;
   let fiberKeyReads = 0;
 
@@ -564,7 +546,6 @@ test('W8A-3: findHostService 与 findHostRouter 5000ms WeakMap 缓存 O(1) 命�
   try {
     const elA = buildDeepElement(serviceA, routerA);
 
-    // 首次查找 service & router：执行深度遍历并写入 WeakMap(doc) 缓存
     const foundSvc1 = turnBranch.findHostService(elA, env.doc);
     assert.equal(foundSvc1, serviceA);
     assert.ok(returnReads >= 320 && fiberKeyReads === 1, '首次查找应遍历 Fiber 链');
@@ -573,7 +554,6 @@ test('W8A-3: findHostService 与 findHostRouter 5000ms WeakMap 缓存 O(1) 命�
     assert.equal(foundRtr1, routerA);
     assert.ok(returnReads >= 640 && fiberKeyReads === 2);
 
-    // TTL (5000ms) 内再次查找：必须 O(1) 命中缓存，0 次 Fiber 属性读取、0 次链表遍历
     returnReads = 0;
     fiberKeyReads = 0;
     fakeNow += 4999;
@@ -582,18 +562,16 @@ test('W8A-3: findHostService 与 findHostRouter 5000ms WeakMap 缓存 O(1) 命�
     assert.equal(returnReads, 0, 'TTL 内二次调用 findHostService/findHostRouter 不得再遍历 Fiber 链表');
     assert.equal(fiberKeyReads, 0, 'TTL 内二次调用不得再读取 __reactFiber 属性');
 
-    // doc 缺失时不走缓存，正常遍历
     assert.equal(turnBranch.findHostService(elA, null), serviceA);
     assert.equal(turnBranch.findHostRouter(elA, undefined), routerA);
     assert.ok(returnReads >= 640, 'doc 缺失时应正常执行 Fiber 遍历不缓存');
 
-    // 超过 5000ms TTL 后缓存失效，重新遍历并返回最新实例
     const serviceB = { forkConversation: async () => ({ newCascadeId: 'b' }) };
     const routerB = { navigate: async () => {}, buildRouteTree: () => ({}) };
     const elB = buildDeepElement(serviceB, routerB);
     returnReads = 0;
     fiberKeyReads = 0;
-    fakeNow += 2; // 累计 +5001ms，超过 TTL
+    fakeNow += 2;
     assert.equal(turnBranch.findHostService(elB, env.doc), serviceB);
     assert.equal(turnBranch.findHostRouter(elB, env.doc), routerB);
     assert.ok(returnReads >= 640, '超过 5000ms TTL 后必须重新遍历并刷新缓存');
@@ -623,13 +601,11 @@ test('W8A-4: turn-branch 样式表门禁：仅 opacity/transform 过渡、无 tr
   assert.doesNotMatch(css, /font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)\b/i, '严禁使用 font-weight >= 600 或 bold');
   assert.doesNotMatch(css, /#(?:8b5cf6|a855f7|9333ea|7c3aed|c084fc|d946ef|ff00ff)\b/i, '严禁使用刺眼紫色');
 
-  // 校验菜单与提示条过渡仅使用 opacity 和 transform
   const menuRule = css.match(/#ag-turn-branch-menu\{[^}]+\}/)?.[0] || '';
   const toastRule = css.match(/#ag-turn-branch-toast\{[^}]+\}/)?.[0] || '';
   assert.match(menuRule, /transition\s*:\s*opacity[^;]*,\s*transform[^;]*;/, '#ag-turn-branch-menu 过渡应仅使用 opacity 和 transform');
   assert.match(toastRule, /transition\s*:\s*opacity[^;]*,\s*transform[^;]*;/, '#ag-turn-branch-toast 过渡应仅使用 opacity 和 transform');
 
-  // 校验按压态、键盘聚焦态与 reduced-motion 降级
   assert.match(css, /#ag-turn-branch-menu\s+\.ag-tb-item:active/, '菜单按钮必须具备 :active 按压态');
   assert.match(css, /#ag-turn-branch-menu\s+\.ag-tb-item:focus-visible/, '菜单按钮必须具备 :focus-visible 键盘态');
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/, '必须补齐 prefers-reduced-motion: reduce 无动画降级规则');
@@ -651,7 +627,6 @@ test('W8A-5: turn-branch scroll 监听带 passive+capture 标记，dispose() 后
   const obs = ctrl.observe(chatRoot);
   ctrl.syncToolbars();
 
-  // 打开菜单以创建 menuEl，再验证 scroll 监听器配置
   const moreBtn = tb.querySelector(`[${turnBranch.MORE_BTN_ATTR}="true"]`);
   assert.ok(moreBtn);
   ctrl.openMenuForButton(moreBtn, tb);
@@ -665,7 +640,6 @@ test('W8A-5: turn-branch scroll 监听带 passive+capture 标记，dispose() 后
   const visRec = env.docListenerLog.find(r => r.type === 'visibilitychange');
   assert.ok(visRec, '应注册 document visibilitychange 监听器');
 
-  // 执行 dispose 后全部监听、观察器与注入节点干净卸载
   ctrl.dispose();
   assert.equal(env.doc.getActiveListenerCount(), 0, 'dispose 后 document 上所有事件监听（含 scroll 与 visibilitychange）必须严格归零');
   assert.equal(env.win.getActiveListenerCount(), 0, 'dispose 后 window 上 resize 监听必须严格归零');
@@ -716,14 +690,12 @@ test('W8A-6: compact-right-pane 在 hidden 态宿主 DOM 突变 0 回流/0 rAF�
     assert.equal(r0.mounted, true);
     assert.equal(scrollBox.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
 
-    // 切入隐藏态
     env.doc.visibilityState = 'hidden';
     env.doc.dispatchEvent({ type: 'visibilitychange' });
     env.resetRafStats();
     env.resetRectReadCount();
     env.doc._qsaCalls = 0;
 
-    // 隐藏态下宿主连续新增 5 个节点到 scrollBox 末尾，同时模拟容器变宽至 460px
     scrollBox._rect.width = 460;
     for (let i = 2; i <= 6; i++) {
       const extraTask = env.doc.createElement('div');
@@ -735,13 +707,11 @@ test('W8A-6: compact-right-pane 在 hidden 态宿主 DOM 突变 0 回流/0 rAF�
       scrollBox.appendChild(extraTask);
     }
 
-    // 断言隐藏态严格 0 rAF、0 getBoundingClientRect、0 querySelectorAll 且尚未触发同步重排
     assert.equal(env.getRafStats().requested, 0, 'hidden 态宿主 DOM 突变不得调度 rAF');
     assert.equal(env.getRectReadCount(), 0, 'hidden 态宿主 DOM 突变不得触发 getBoundingClientRect 回流测量');
     assert.equal(env.doc._qsaCalls, 0, 'hidden 态宿主 DOM 突变不得触发 querySelectorAll DOM 扫描');
     assert.notEqual(scrollBox.lastElementChild.id, compactMod.COMPACT_ROOT_ID, 'hidden 态期间跳过同步重排');
 
-    // 恢复可见并派发 visibilitychange -> 精确调度 1 次单帧合并补刷
     env.doc.visibilityState = 'visible';
     env.doc.dispatchEvent({ type: 'visibilitychange' });
     assert.equal(env.getRafStats().requested, 1, '恢复可见后应调度 1 次单帧合并补刷');
@@ -790,7 +760,6 @@ test('W8A-7: compact-right-pane 隐藏态 nudgeRemount 零定时器/零 rAF 唤�
     const qModel = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: null });
     ctrl.render(ctxModel, qModel, { force: true });
 
-    // 切入隐藏态后触发 nudgeRemount：不得启动任何 rAF 或 setTimeout
     env.doc.visibilityState = 'hidden';
     env.doc.dispatchEvent({ type: 'visibilitychange' });
     env.resetRafStats();
@@ -799,7 +768,6 @@ test('W8A-7: compact-right-pane 隐藏态 nudgeRemount 零定时器/零 rAF 唤�
     assert.equal(env.getRafStats().requested, 0, 'hidden 态 nudgeRemount 不得请求 rAF');
     assert.equal(ctrl.getListenerStats().timerCount, 0, 'hidden 态 nudgeRemount 不得启动任何定时器或 rAF');
 
-    // 验证卸载后监听器、观察器、定时器全部归零
     ctrl.dispose();
     const stats = ctrl.getListenerStats();
     assert.equal(stats.observerCount, 0);

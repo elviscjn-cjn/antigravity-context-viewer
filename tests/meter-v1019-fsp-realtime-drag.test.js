@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * 完整上下文面板拖拽每帧实时自适应与交界零色差融合专项浏览器测试
- * 覆盖：
- * 1. 拖拽中途全程保持 dragging 不触发 mouseup，连续推进宽度 420 -> 580 -> 780 -> 1020px，
- *    逐帧断言 #fsp-stage 与首屏 .fsp-card 总占宽实时等于容器可用宽度、右侧虚空 === 0、零 offscreen 空洞、Canvas 同步拉伸
- * 2. 非分隔线拖拽下的宿主宽度自变化（窗口缩放/侧栏折叠），验证 full-session-panel 自驱动 ResizeObserver 闭环
- * 3. :host([data-dock="aux"]) 交界紧凑留白（左 6px / 右 8px）三线垂直对齐、常规深浅主题 --ag-host-chat-bg RGB 零色差、
- *    html.ag-dynbg-active 激活态画布通透与粘性顶栏毛玻璃
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -402,7 +392,6 @@ test('完整上下文面板拖拽中途未松手逐帧实时重排零虚空与�
     assert.equal(initState.hasFsp, true, `initState=${JSON.stringify(initState)}`);
     await new Promise(r => setTimeout(r, 350));
 
-    // 获取分栏拖条起点，按下左键进入拖拽态（全程不触发 mouseReleased！）
     const startPt = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const r = sr.getElementById('dock-aux-resizer').getBoundingClientRect();
@@ -414,13 +403,12 @@ test('完整上下文面板拖拽中途未松手逐帧实时重排零虚空与�
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: startPt.x, y: startPt.y, button: 'left', buttons: 1, clickCount: 1 });
     await new Promise(r => setTimeout(r, 40));
 
-    // 连续推进目标宽度 420 -> 580 -> 780 -> 1020px，全程按住鼠标不松手！
     const targets = [420, 580, 780, 1020];
     const observedTiers = [];
     let prevCanvasW = 0;
 
     for (const targetW of targets) {
-      const dx = startPt.auxW - targetW; // 向左拖为负，面板拉宽
+      const dx = startPt.auxW - targetW;
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved',
         x: startPt.x + dx,
@@ -428,7 +416,6 @@ test('完整上下文面板拖拽中途未松手逐帧实时重排零虚空与�
         button: 'left',
         buttons: 1
       });
-      // 等待 2 帧 rAF + 90ms canvas 轻量化绘制周期（全程绝不松手 mouseup）
       await new Promise(r => setTimeout(r, 110));
 
       const snap = await cdp.evaluate(`(() => {
@@ -484,11 +471,9 @@ test('完整上下文面板拖拽中途未松手逐帧实时重排零虚空与�
 
     assert.ok(new Set(observedTiers).size >= 2, `宽幅拖拽 420->1020px 期间响应式档位必须实时切换，实际序列: ${JSON.stringify(observedTiers)}`);
 
-    // 释放鼠标
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: startPt.x - (1020 - startPt.auxW), y: startPt.y, button: 'left', buttons: 0, clickCount: 1 });
     await new Promise(r => setTimeout(r, 180));
 
-    // 验证非插件分隔线拖拽下的真实系统窗口缩放：ResizeObserver 自驱动重排零虚空
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 1000, height: 920, deviceScaleFactor: 1, mobile: false
     });
@@ -536,7 +521,6 @@ test('辅助栏完整面板交界紧凑 6px 边距三线对齐、常规底色零
     })()`);
     await new Promise(r => setTimeout(r, 350));
 
-    // 1. 常规深色主题：测量左侧主会话背景色与右侧面板外围背景色 + 交界左内边距 + 三线对齐
     const normalSeam = await cdp.evaluate(`(() => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -579,7 +563,6 @@ test('辅助栏完整面板交界紧凑 6px 边距三线对齐、常规底色零
     assert.ok(normalSeam.leftGapFromAuxEdge >= 4 && normalSeam.leftGapFromAuxEdge <= 8, `交界左留白必须紧凑落在 4..8px（不再 14px+ 宽带），实际=${normalSeam.leftGapFromAuxEdge}px`);
     assert.ok(normalSeam.cardAlignDelta <= 1, `卡片左边缘必须与 grid 垂直对齐，偏差=${normalSeam.cardAlignDelta}px`);
 
-    // 2. 开启 html.ag-dynbg-active (scope='full')：右侧外围底色必须通透 transparent，顶栏具备毛玻璃
     const dynSeam = await cdp.evaluate(`(() => {
       document.documentElement.classList.add('ag-dynbg-active');
       document.documentElement.setAttribute('data-ag-dynbg-scope', 'full');

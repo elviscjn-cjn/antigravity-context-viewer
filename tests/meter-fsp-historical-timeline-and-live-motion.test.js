@@ -1,9 +1,5 @@
 'use strict';
 
-/**
- * 历史静置长会话时间轴锚定、五大显示缺陷回归与全 12 卡 30fps 实时仪器级动态像素差分专项测试
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -109,14 +105,11 @@ class SimpleCdp {
   close() { try { this.ws.close(); } catch { } }
 }
 
-/**
- * 构造贴近真实排障现场的 21.3 小时前（idle = 76,963s）109 次请求历史长会话测试夹具
- */
 function buildHistorical109ReqPayload() {
   const nowMs = 1796600000000;
-  const idleMs = 76963 * 1000; // 1282m43s = 21.37 小时前
+  const idleMs = 76963 * 1000;
   const lastActivityMs = nowMs - idleMs;
-  const sessionSpanMs = 1472 * 1000; // 24m32s
+  const sessionSpanMs = 1472 * 1000;
   const startBaseMs = lastActivityMs - sessionSpanMs;
 
   const calls = [];
@@ -163,8 +156,6 @@ function buildHistorical109ReqPayload() {
     });
   }
 
-  // R90 为子代理（~15K 上下文），R91 为主代理（~240K 上下文）：验证不跨代理相减；
-  // 同时 R95 为主代理缓存失效重读（freshInput=225K, cacheRead=0，实际净增仅 +6K）：验证不虚报 +225K
   calls[89].contextWindowTokens = 15200;
   calls[89].inputTokens = 1800;
   calls[89].cacheReadTokens = 13400;
@@ -231,7 +222,7 @@ function buildHistorical109ReqPayload() {
   for (let ci = 1; ci <= 18; ci++) {
     const stIdx = ci * 22 + 1;
     const ts = ci % 4 === 0
-      ? 0 // 刻意构造缺失时间戳的历史命令，验证回退到关联请求时间而不是 nowMs
+      ? 0
       : Math.round(startBaseMs + (ci / 19) * sessionSpanMs);
     commandExecutions.push({
       id: `hist-cmd-${ci}`,
@@ -245,7 +236,6 @@ function buildHistorical109ReqPayload() {
     });
   }
 
-  // 包含真实 buildExecutionTrace 可能产生的总上下文大数模型节点（tokens=265700 且 stepIndex 与 asc 差 1）以及工具/后台节点，验证去重与真实净增口径
   const executionTrace = {
     nodes: [
       { stepIndex: 14, category: 'tool', label: 'grep_search', summary: 'buildFullSessionLedger', durationSec: 0.42, startMs: 0, status: 'completed' },
@@ -255,7 +245,6 @@ function buildHistorical109ReqPayload() {
     ]
   };
 
-  // 包含真实用户现场暴露的 17 条 unknown_drop 与 1 条 model 裸英文事件
   const contextChangeEvents = [];
   for (let ei = 1; ei <= 17; ei++) {
     contextChangeEvents.push({
@@ -338,14 +327,10 @@ function buildHistorical109ReqPayload() {
   };
 }
 
-// =========================================================================
-// 1. 后端账本：21.3 小时前 109 请求历史长会话时间轴锚定与五大显示缺陷全量硬断言
-// =========================================================================
 test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无漏轨、同代理增长归因与事件归一化', () => {
   const payload = buildHistorical109ReqPayload();
   const ld = core.buildFullSessionLedger(payload);
 
-  // A2: 物理空闲秒表分秒不差，同时时间轴锚定末次活动时刻而非墙上 nowMs
   assert.ok(ld.idleSec >= 76960 && ld.idleSec <= 76970, `idleSec 应约 76963s，实际 ${ld.idleSec}`);
   assert.equal(ld.isTimelineLiveAnchored, false, '历史静置会话 isTimelineLiveAnchored 必须为 false');
   assert.equal(ld.timelineAnchorMs, ld.lastActivityMs, 'timelineAnchorMs 必须等于 lastActivityMs');
@@ -357,7 +342,6 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
   assert.ok(newestStepRel >= -5 && newestStepRel <= 0.05, `最后步骤 endRelSec 应位于 [-5, 0]，实际 ${newestStepRel}`);
   assert.ok(ld.steps.every((s) => s.relSec <= 0.5 && s.relSec >= -2000), '所有历史步骤坐标均不得被墙上 nowMs 污染或飞出 -2000s');
 
-  // A1: 完整 6 轨融合
   const lanesPresent = new Set(ld.steps.map((s) => s.lane));
   for (const lane of ['model', 'command', 'file', 'search', 'subagent', 'background']) {
     assert.ok(lanesPresent.has(lane), `steps 必须包含 ${lane} 泳道，实际已有: ${Array.from(lanesPresent).join(', ')}`);
@@ -370,12 +354,10 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
   assert.ok(r95Step, '必须存在 R95 模型步骤');
   assert.equal(r95Step.tokens, 6000, `R95 断缓重传步骤应按真实净增 6000 统计，实际 ${r95Step.tokens}`);
 
-  // A3: 4 点立体脉冲包络采样
   assert.equal(ld.flowSamples.length, 109 * 4, 'flowSamples 应为每次请求生成 4 个立体脉冲包络采样点');
   const maxFlowRel = Math.max(...ld.flowSamples.map((s) => s.relSec));
   assert.ok(maxFlowRel >= -5 && maxFlowRel <= 0.05, `flowSamples 最新采样点 relSec 应位于 [-5, 0]，实际 ${maxFlowRel}`);
 
-  // A4: growthSources 彻底消除跨主/子代理相减产生的假大数与重复 R90 前缀
   const gs = ld.contextStructure.growthSources || [];
   assert.ok(gs.length > 0, '应派生有效 growthSources');
   const maxAdded = Math.max(...gs.map((g) => g.addedTokens));
@@ -383,7 +365,6 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
   const dupPrefix = gs.filter((g) => /^R\d+\s/.test(g.label));
   assert.equal(dupPrefix.length, 0, `growthSources.label 不得带重复 Rxx 前缀: ${JSON.stringify(dupPrefix.slice(0, 3))}`);
 
-  // A5: 全部事件归一化到标准 8 类枚举，0 裸英文 unknown_drop / model
   const validTypes = new Set(['compaction', 'injection', 'cache_break', 'retry', 'trim', 'error', 'switch', 'other']);
   for (const ev of ld.events) {
     assert.ok(validTypes.has(ev.type), `事件类型必须归一化到标准 8 类之一，实际 ${ev.type}`);
@@ -392,13 +373,9 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
   assert.equal(ld.events.filter((e) => e.type === 'switch').length, 1, '1 条 model 应归一化为 switch');
   assert.ok(ld.events.filter((e) => e.rawType === 'unknown_drop').every((e) => e.summaryNeedsLocale === true), '裸 unknown_drop 摘要必须标 summaryNeedsLocale=true');
 
-  // A6: 源码级反扫描线禁令断言（严禁残留任何竖向/横向扫描光束与跑马灯彗星）
   assert.equal(/createSweepBeamState|drawSweepBeam|drawPathSignalComet/.test(FSP_SRC), false, 'full-session-panel.js 必须彻底清除 createSweepBeamState / drawSweepBeam / drawPathSignalComet');
 });
 
-// =========================================================================
-// 2. 真实无头 Chromium 端到端硬核断言：历史长会话非空画布、跨图刷选命中、零裸英文与全 12 卡 30fps 逐帧像素差分
-// =========================================================================
 test('2. 真实 Chromium: 历史长会话非空波形、跨图刷选命中、一键恢复预设及全 12 卡 30fps 逐帧像素差分与后台停表', async (t) => {
   const browserBin = findBrowserExecutable();
   if (!browserBin) {
@@ -408,7 +385,6 @@ test('2. 真实 Chromium: 历史长会话非空波形、跨图刷选命中、一
 
   const payload = buildHistorical109ReqPayload();
 
-  // 从 i18n.js 提取 zh-CN 词条，保证与正式渲染器中文文案 100% 一致
   const zhDict = {};
   const i18nRe = /'(fsp\.[^']+|session\.widget\.[^']+|session\.tech\.[^']+)'\s*:\s*\{\s*'zh-CN'\s*:\s*"([^"]*)"/g;
   let m;
@@ -525,7 +501,6 @@ ${FSP_SRC}
       deviceScaleFactor: 1,
       mobile: false
     });
-    // 轮询等待 18MB 级 HTML 与内联脚本在并发高负载下彻底挂载完成（超时 10s），消除固定 sleep 竞态
     const readyDeadline = Date.now() + 10000;
     let pageReady = false;
     while (Date.now() < readyDeadline) {
@@ -538,7 +513,6 @@ ${FSP_SRC}
     assert.equal(pageReady, true, '无头页面 window.__fspSr 与 window.__fspCtrl 必须在 10s 内挂载就绪');
     await new Promise((r) => setTimeout(r, 150));
 
-    // A. 验证 DOM 文本无裸英文枚举、上下文来源标题口径一致、一键恢复内置预设、三块核心历史画布非空像素 > 300
     const audit = await cdp.eval(`(async () => {
       const sr = window.__fspSr;
       const ctrl = window.__fspCtrl;
@@ -697,7 +671,6 @@ ${FSP_SRC}
     assert.equal(audit.restoreBtnAppeared, true, '删除内置预设后预设栏尾部应直接出现一键恢复按钮');
     assert.ok(audit.restoredCount >= 4, `一键恢复后应找回全部 4 个内置预设，实际 ${audit.restoredCount}`);
 
-    // B. 跨图时间刷选命中硬断言（trace 全屏 + scope 画布各拖选 30%~75%）
     const brushCheck = await cdp.eval(`(async () => {
       const sr = window.__fspSr;
       const ctrl = window.__fspCtrl;
@@ -754,7 +727,6 @@ ${FSP_SRC}
     assert.equal(brushCheck.scopeWinScope?.k, 'trange', 'scope 拖选应生成 trange 窗口筛选');
     assert.ok(brushCheck.scopeMatch.reqs > 0 && brushCheck.scopeMatch.steps > 0, `scope 刷选必须命中请求与步骤: ${JSON.stringify(brushCheck.scopeMatch)}`);
 
-    // C. 全 12 卡真 30fps 实时动态逐帧像素差分 + 隐藏态停表 0 增量硬断言
     const motionRes = await cdp.eval(`(async () => {
       const sr = window.__fspSr;
       const ctrl = window.__fspCtrl;

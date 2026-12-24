@@ -1,29 +1,4 @@
 'use strict';
-/**
- * 专项回归单测：全项目面板滚动位置保位防回跳 + 上下文汇总页原生宿主背景对齐与分段滑块零抽搐
- *
- * 验证范围：
- * 1. insights-and-views.js（「上下文汇总」#ag-context-insights-page）：
- *    - 首次打开（wasHidden）正常归顶；
- *    - 滚至底部（scrollTop = 680）后遇到后台账本刷新（无变化短路 + 数据变更重绘），即使清空 DOM 模拟高度塌陷归零，
- *      scrollTop 依然在同步帧内精确保持 680 不回跳为 0，内部可滚动子容器的 scrollTop / scrollLeft 也同步保位；
- *    - 分段标签滑块（时间范围 / 来源 / 顶部双标签 / 热力图维度 / 会话排序）切换时滑块轨道 DOM 引用严格不变，零销毁重建零抽搐；
- *    - 主动切换顶部主 Tab（用量总览 <-> 模型横向比较）时正常归顶；
- *    - 页面主背景与卡片大色块 CSS 优先消费 --ag-host-bg / --ag-host-card / --ag-host-surface，且 ensureOverlayHostPosition 同步对齐宿主背景色。
- * 2. insights-and-views.js（「个人用量主页」#ag-profile-home-page）：
- *    - 滚至底部（scrollTop = 680）后触发后台数据刷新重绘 activePane，scrollTop 精确保持 680 不回跳为 0。
- * 3. usage-billing-center.js：
- *    - 数据未变轮询触发 render() 时脏检查短路跳过 innerHTML 覆写；
- *    - 数据变化真实重绘 root.innerHTML 时，跨 Shadow DOM 外层滚动祖先 scrollTop = 680 精确恢复不回跳为 0；
- *    - 主动切换主 Tab（overview -> analytics）时正常切换不强锁旧滚动偏移。
- * 4. full-session-panel.js：
- *    - 卡内可滚动容器（.tb / .tw / .fsp-bd / .ag-tbl-w 等）与 __AGFspScrollGuard 同步保存/恢复，
- *      数据未变短路跳过 innerHTML 覆写，数据变化重绘后 scrollTop 精确保位不回跳为 0。
- * 5. context-settings-ui.js：
- *    - 设置页（renderContextSettingsUI）、压缩进度页（renderCompactionProgressPage）、
- *      账号与额度页（renderHostAccountsPage）滚至底部（scrollTop = 680）后触发后台轮询列表重建，
- *      外层设置滚动容器与内部列表容器 scrollTop 精确保持 680 不回跳为 0。
- */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,12 +12,6 @@ const settingsUiMod = require(path.join(ROOT_DIR, 'src/renderer/context-settings
 const billingSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/usage-billing-center.js'), 'utf8');
 const fullSessionSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/full-session-panel.js'), 'utf8');
 
-/**
- * 带真实「高度塌陷归零」模拟能力的 DOM 环境：
- * 当容器清空子节点（innerHTML = '' / removeChild / replaceChildren()）时，
- * 自动模拟 Chromium 布局引擎将自身及外层可滚动容器的 scrollTop 瞬时钳位归零，
- * 严格检验各模块是否真正实现了同步帧滚动锚点保存与精确恢复。
- */
 function createCollapseAwareMockDom({ hostBg = '' } = {}) {
   const docListeners = new Map();
   const winListeners = new Map();
@@ -137,7 +106,6 @@ function createCollapseAwareMockDom({ hostBg = '' } = {}) {
       set innerHTML(v) {
         _innerHtmlWriteCount += 1;
         _html = String(v ?? '');
-        // 模拟真实 DOM：设置 innerHTML 会先清空旧子树触发高度塌陷归零
         el.children = [];
         collapseScrollOnEmpty(el);
         if (_html.trim()) {
@@ -409,7 +377,6 @@ function createCollapseAwareMockDom({ hostBg = '' } = {}) {
   };
   doc.defaultView = win;
 
-  // 最小化宿主左侧栏，确保 insights-and-views.js 正常挂载
   const sidebar = doc.createElement('aside');
   sidebar.setAttribute('data-testid', 'left-sidebar');
   const pluginsBtn = doc.createElement('button');
@@ -513,7 +480,6 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   assert.equal(pageEl.hidden, false, '打开后页面应可见');
   assert.equal(pageEl.scrollTop, 0, '首次打开（wasHidden）应正常归顶');
 
-  // 断言页面主背景与卡片色块 CSS 优先对齐 --ag-host-bg / --ag-host-card / --ag-host-surface
   const styleEl = doc.getElementById('ag-sidebar-insights-host-style');
   assert.ok(styleEl, '应注入样式表');
   assert.match(styleEl.textContent, /var\(--ag-custom-panel-bg,\s*var\(--ag-host-bg,/);
@@ -521,13 +487,11 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   assert.match(styleEl.textContent, /--ag-ci-surface-2:\s*var\(--ag-host-surface,\s*var\(--ag-host-card,/);
   assert.equal(pageEl.style.getPropertyValue('--ag-si-page-bg'), '#1e293b', '页面背景变量必须优先同步宿主 --ag-host-bg');
 
-  // 模拟页面可滚动高度 1480、视口高度 800，并将页面滚至最底部 scrollTop = 680
   pageEl.scrollHeight = 1480;
   pageEl.clientHeight = 800;
   pageEl._collapseOnDescendantClear = true;
   pageEl.scrollTop = 680;
 
-  // 同时给内部可滚动子容器设置滚动位置
   const sessionGrid = pageEl.querySelector('[data-om-session-grid="true"]');
   assert.ok(sessionGrid, '应存在会话列表网格容器');
   sessionGrid.scrollHeight = 900;
@@ -535,7 +499,6 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   sessionGrid.scrollTop = 240;
   sessionGrid.scrollLeft = 45;
 
-  // 记录分段滑块轨道 DOM 引用（时间范围、来源、顶部双标签、热力图指标、会话排序）
   const rangeSegBefore = pageEl.querySelector('.ag-ci-range-seg');
   const srcSegBefore = pageEl.querySelector('.ag-ci-source-seg');
   const topTabsBefore = pageEl.querySelector('[data-ag-ci-top-tabs="true"]');
@@ -543,7 +506,6 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   const sortSegBefore = pageEl.querySelector('[data-sort-by="recent"]')?.parentElement;
   assert.ok(rangeSegBefore && srcSegBefore && topTabsBefore && metricSegBefore && sortSegBefore, '应存在全部 5 个分段滑块轨道');
 
-  // 场景 A：后台轮询数据真实变化（触发 bodySlot 替换重绘，且 mock DOM 清空瞬间强制将 scrollTop 置 0）
   curTokenData = makeInsightsSampleData(2, 5000);
   if (onRefreshHook) onRefreshHook();
   await new Promise((r) => setTimeout(r, 10));
@@ -553,14 +515,12 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   assert.equal(sessionGridAfterRefresh.scrollTop, 240, '内部归档会话容器 scrollTop 必须同步恢复');
   assert.equal(sessionGridAfterRefresh.scrollLeft, 45, '内部归档会话容器 scrollLeft 必须同步恢复');
 
-  // 刷新后滑块轨道 DOM 不得销毁重建
   assert.strictEqual(pageEl.querySelector('.ag-ci-range-seg'), rangeSegBefore, '刷新后日期分段轨道 DOM 必须原样保活');
   assert.strictEqual(pageEl.querySelector('.ag-ci-source-seg'), srcSegBefore, '刷新后来源分段轨道 DOM 必须原样保活');
   assert.strictEqual(pageEl.querySelector('[data-ag-ci-top-tabs="true"]'), topTabsBefore, '刷新后顶栏双标签轨道 DOM 必须原样保活');
   assert.strictEqual(pageEl.querySelector('[data-metric="tokens"]')?.parentElement, metricSegBefore, '刷新后热力图指标分段轨道 DOM 必须原样保活');
   assert.strictEqual(pageEl.querySelector('[data-sort-by="recent"]')?.parentElement, sortSegBefore, '刷新后会活排序分段轨道 DOM 必须原样保活');
 
-  // 场景 B：局部切换日期范围 / 排序标签 -> 滑块零销毁重建且 scrollTop 依然保持 680
   pageEl.querySelector('[data-range="30d"]').click();
   assert.strictEqual(pageEl.querySelector('.ag-ci-range-seg'), rangeSegBefore, '切换日期范围时滑块轨道 DOM 不得重建');
   assert.equal(pageEl.scrollTop, 680, '局部切换日期范围后 scrollTop 必须保持 680');
@@ -569,17 +529,14 @@ test('1. 上下文汇总页：滚至底部(680)遇到后台数据刷新重绘后
   assert.strictEqual(pageEl.querySelector('[data-sort-by="tokens"]')?.parentElement, sortSegBefore, '切换会话排序时滑块轨道 DOM 不得重建');
   assert.equal(pageEl.scrollTop, 680, '局部切换会话排序后 scrollTop 必须保持 680');
 
-  // 场景 C：数据未变再次 syncMount 触发轮询 -> 脏检查短路且 scrollTop 纹丝不动
   ctrl.syncMount('zh-CN');
   assert.equal(pageEl.scrollTop, 680, '无变化轮询不得改变 scrollTop');
 
-  // 场景 C2：用户处于中段（scrollTop = 320，非贴底）时收到新数据刷新 -> 精确保持 320 既不回顶也不乱跳底
   pageEl.scrollTop = 320;
   curTokenData = makeInsightsSampleData(3, 8800);
   ctrl.syncMount('zh-CN');
   assert.equal(pageEl.scrollTop, 320, '中段浏览遇后台刷新必须精确保持原位 320');
 
-  // 场景 D：主动切换顶部主 Tab（overview -> compare）应正常归顶，且 topTabs 轨道 DOM 依然不销毁重建
   pageEl.querySelector('[data-ag-ci-tab="compare"]').click();
   assert.strictEqual(pageEl.querySelector('[data-ag-ci-top-tabs="true"]'), topTabsBefore, '切换顶部主标签时滑块轨道 DOM 不得重建');
   assert.equal(pageEl.scrollTop, 0, '主动切换主 Tab 时应正常归顶');
@@ -615,14 +572,12 @@ test('2. 个人用量主页(#ag-profile-home-page)：滚至底部(680)后遇后�
   profileEl._collapseOnDescendantClear = true;
   profileEl.scrollTop = 680;
 
-  // 后台刷新带来新请求数据，触发 requests 子面板重建 activePane
   curTokenData = makeInsightsSampleData(2, 9500);
   if (onRefreshHook) onRefreshHook();
   await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(profileEl.scrollTop, 680, '个人主页后台账本刷新重绘后 scrollTop 必须精确保持 680 不回跳为 0');
 
-  // 即使 rAF 前浏览器发生二次重排归零，rAF 兜底也能立刻恢复
   profileEl.scrollTop = 0;
   win.flushRaf();
   assert.equal(profileEl.scrollTop, 680, 'rAF 兜底恢复必须拦截延迟重排导致的归零');
@@ -699,16 +654,13 @@ test('3. usage-billing-center.js：无变化轮询脏检查短路，数据变更
   const ubRoot = host.shadowRoot.querySelector('.ub');
   assert.ok(ubRoot, '应挂载 .ub 主容器');
 
-  // 滚动外层容器到底部 scrollTop = 680
   scrollAncestor.scrollTop = 680;
   const writesBeforePoll = ubRoot._innerHtmlWrites;
 
-  // 场景 A：数据完全未变再次调用 render() -> 脏检查短路跳过 innerHTML 覆写
   inst.render();
   assert.equal(ubRoot._innerHtmlWrites, writesBeforePoll, '数据未变轮询必须短路跳过 root.innerHTML 重建');
   assert.equal(scrollAncestor.scrollTop, 680, '无变化轮询后外层 scrollTop 保持 680');
 
-  // 场景 B：后台配额数据真实变化 -> 重建 root.innerHTML（清空瞬间强制把 scrollAncestor.scrollTop 压回 0）
   remainingFrac = 0.72;
   fetchedAt += 15000;
   inst.render();
@@ -754,7 +706,6 @@ test('4. full-session-panel.js：__AGFspScrollGuard 与卡片重绘点脏检查 
   const guard = sandboxGlobal.__AGFspScrollGuard;
   assert.ok(guard && typeof guard.capture === 'function' && typeof guard.restore === 'function', '应导出 __AGFspScrollGuard 滚动守卫');
 
-  // 模拟卡片容器及其内部可滚动明细表 .tb 与 .fsp-bd
   const cardEl = doc.createElement('section');
   cardEl.className = 'fsp-card';
   const tb = doc.createElement('div');
@@ -772,7 +723,6 @@ test('4. full-session-panel.js：__AGFspScrollGuard 与卡片重绘点脏检查 
   cardEl.appendChild(bd);
   body.appendChild(cardEl);
 
-  // 模拟后台轮询触发卡片重绘：先采集，再清空重建（模拟 innerHTML 覆写归零），最后同步恢复
   const snap = guard.capture(cardEl, { includeRoot: false });
   assert.ok(snap && snap.children.length === 2, '应采集全部卡内可滚动子容器');
   const nextTb = doc.createElement('div');
@@ -792,7 +742,6 @@ test('4. full-session-panel.js：__AGFspScrollGuard 与卡片重绘点脏检查 
   assert.equal(nextTb.scrollLeft, 36, '重绘后 .tb 列表 scrollLeft 必须同步精确恢复为 36');
   assert.equal(nextBd.scrollTop, 320, '重绘后 .fsp-bd 列表 scrollTop 必须同步精确恢复为 320');
 
-  // 断言核心卡片重绘入口（setCardHtmlKeepRz / setCardHtmlKeepRzC / Card01/02/03/08/11 / layout）均已接入脏检查与滚动守卫
   assert.match(fullSessionSrc, /function setCardHtmlKeepRz[\s\S]{0,600}el\._fspLastHtml === html[\s\S]{0,600}__AGFspScrollGuard\.capture/);
   assert.match(fullSessionSrc, /function setCardHtmlKeepRzC[\s\S]{0,600}el\._fspLastHtml === html[\s\S]{0,600}__AGFspScrollGuard\.capture/);
   assert.match(fullSessionSrc, /const panelScrollSnap = \(!isLightResize && !st\.fsId && panelEl\)/);
@@ -802,7 +751,6 @@ test('4. full-session-panel.js：__AGFspScrollGuard 与卡片重绘点脏检查 
 test('5. context-settings-ui.js：压缩进度页与账号与额度页滚至底部(680)遇后台轮询列表重建后精确保位不回跳', () => {
   const { doc, body } = createCollapseAwareMockDom();
 
-  // 5A. 账号与额度页：构造模拟 Shadow DOM 宿主滚动容器（scrollTop = 680）
   const hostScrollPage = doc.createElement('div');
   hostScrollPage.id = 'ag-cm-host-settings-page';
   hostScrollPage.scrollHeight = 1480;
@@ -860,20 +808,16 @@ test('5. context-settings-ui.js：压缩进度页与账号与额度页滚至底�
     quotaIntervals: [{ titleLine: '7D Window', detailLine: `remaining ${Math.round(pct * 100)}%` }]
   });
 
-  // 首次渲染
   settingsUiMod.renderHostAccountsPage(sr, makeAccountsPayload(0.85));
   assert.ok(rowsBox.children.length === 2, '首次渲染应生成 2 条账号行');
 
-  // 将外层设置滚动页与内部账号列表滚至底部
   hostScrollPage.scrollTop = 680;
   rowsBox.scrollTop = 260;
 
-  // 后台轮询推送新配额（0.85 -> 0.60），触发 rowsBox 与 cmpBox 整表重建（清空瞬间会模拟把外层与列表 scrollTop 压回 0）
   settingsUiMod.renderHostAccountsPage(sr, makeAccountsPayload(0.60));
   assert.equal(hostScrollPage.scrollTop, 680, '账号列表后台轮询重建后，外层设置页 scrollTop 必须精确保持 680 不回跳为 0');
   assert.equal(rowsBox.scrollTop, 260, '账号列表自身 scrollTop 必须精确保持 260');
 
-  // 5B. 压缩进度页：新增阶段事件触发 #ag-cp-events 重建后，外层与事件列表 scrollTop 精确保位
   const cpRoot = doc.createElement('section');
   cpRoot.id = 'ag-cp-root';
   const evBox = doc.createElement('div');
@@ -900,7 +844,6 @@ test('5. context-settings-ui.js：压缩进度页与账号与额度页滚至底�
   assert.equal(hostScrollPage.scrollTop, 680, '压缩进度事件刷新后，外层设置页 scrollTop 必须精确保持 680');
   assert.equal(evBox.scrollTop, 180, '阶段事件容器 scrollTop 必须精确保持 180');
 
-  // 5C. 主设置页（renderContextSettingsUI）：依赖列表脏检查短路 + 外层滚底保位
   const nsRoot = doc.createElement('section');
   nsRoot.id = 'ag-ns-root';
   const envBox = doc.createElement('div');
@@ -935,11 +878,9 @@ test('5. context-settings-ui.js：压缩进度页与账号与额度页滚至底�
   settingsUiMod.renderContextSettingsUI(sr, makeSettingsPayload(true));
   assert.equal(depsReplaceCalls, 1, '首次渲染应装配 Python 依赖胶囊');
   hostScrollPage.scrollTop = 680;
-  // 同状态后台轮询 -> depsBox 脏检查短路跳过重建，外层 scrollTop 保持 680
   settingsUiMod.renderContextSettingsUI(sr, makeSettingsPayload(true));
   assert.equal(depsReplaceCalls, 1, '依赖签名未变时不得重复 replaceChildren 重建');
   assert.equal(hostScrollPage.scrollTop, 680, '无变化轮询后设置页外层 scrollTop 必须保持 680');
-  // 依赖状态真实变化 -> 重建 depsBox 并触发高度塌陷模拟，外层 scrollTop 依然精确保持 680
   settingsUiMod.renderContextSettingsUI(sr, makeSettingsPayload(false));
   assert.equal(depsReplaceCalls, 2, '依赖签名变化时应执行重建');
   assert.equal(hostScrollPage.scrollTop, 680, '主设置页依赖区重建后外层 scrollTop 必须精确保持 680 不回跳为 0');

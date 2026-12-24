@@ -20,7 +20,6 @@ const CLI_SRC = fs.readFileSync(path.join(__dirname, '..', 'cli.js'), 'utf8');
 const I18N_RUNTIME_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
 
 test('Phase 8 (PR #90 / #92 / #81 / #86): 性能收敛结构检验与超长文本/marketplace短路量化', () => {
-  // 1. CSS 与 CLI lightProbe 检查
   assert.match(STYLES_SRC, /\.ag-dropdown-menu\s*\{\s*display:\s*none;/);
   assert.match(STYLES_SRC, /\.ag-dropdown-wrapper\.is-open \.ag-dropdown-menu\s*\{\s*display:\s*block;/);
   assert.match(STYLES_SRC, /\.ag-panel\[hidden\]\s*\{[\s\S]*display:\s*none !important;/);
@@ -29,7 +28,6 @@ test('Phase 8 (PR #90 / #92 / #81 / #86): 性能收敛结构检验与超长文�
   assert.match(CLI_SRC, /queryLiveWindow\(\{\s*\.\.\.options,\s*lightProbe:\s*true\s*\}\)/);
   assert.match(MAIN_SRC, /if \(active && host\.getAttribute\?\.\('data-marketplace-active'\) === 'true'\) return true;/);
 
-  // 2. i18n-runtime 长段落 (>280 chars) 快速短路性能实测
   assert.match(I18N_RUNTIME_SRC, /normalized\.length > 280/);
   const longText = 'This is an extremely long assistant markdown response paragraph explaining compiler optimization details and AST lowering steps across multiple passes without UI labels. '.repeat(3);
   assert.ok(longText.length > 280);
@@ -44,7 +42,6 @@ test('Phase 8 (PR #90 / #92 / #81 / #86): 性能收敛结构检验与超长文�
 });
 
 test('Phase 8 (SSH/Remote 5层链路): getActiveHubWindowOrigins 远程过滤、同源代理拒绝越权与 isRemote 跳过本地扫盘', async () => {
-  // Layer 1: meter-main.js getActiveHubWindowOrigins 过滤非 127.0.0.1 / 远端 / file 窗口
   const origLoad = Module._load;
   const mockHubWindows = [
     { isDestroyed: () => false, webContents: { isDestroyed: () => false, getURL: () => 'https://127.0.0.1:51001/c/conv-1' } },
@@ -81,7 +78,6 @@ test('Phase 8 (SSH/Remote 5层链路): getActiveHubWindowOrigins 远程过滤、
     delete require.cache[require.resolve('../lib/meter-main')];
   }
 
-  // Layer 2: live-host 同源策略拒绝远端/非白名单 origin (403)
   const server = http.createServer(liveHost.createLiveRequestHandler({
     api: { origin: 'http://127.0.0.1:51001', origins: ['http://127.0.0.1:51001'] },
     secret: 'ssh-test-secret'
@@ -111,7 +107,6 @@ test('Phase 8 (SSH/Remote 5层链路): getActiveHubWindowOrigins 远程过滤、
     await new Promise((r) => server.close(r));
   }
 
-  // Layer 3: scanFiles 在 isRemote=true 时跳过本地磁盘读取，保留 inlineData 内存计算
   const tinyPngB64 = Buffer.from('89504e470d0a1a0a0000000d494844520000000200000003', 'hex').toString('base64');
   const tmpLocalFile = path.join(os.tmpdir(), `ag-ssh-skip-${Date.now()}.txt`);
   fs.writeFileSync(tmpLocalFile, 'should-not-read-when-remote', 'utf8');

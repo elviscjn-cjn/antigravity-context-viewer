@@ -38,7 +38,6 @@ test('Round 25-1: inspectPoolMetric 与 evaluateAutoSwitch 窗口别名互认、
       restartLanguageServers: async () => ({ ok: true })
     });
 
-    // 1. 窗口别名双向互认：后端返回 five_hour / 7d，分别用 5H / weekly 查询
     const aliasSnap = {
       fetchedAtMs: nowMs - 60_000,
       pools: [{
@@ -71,7 +70,6 @@ test('Round 25-1: inspectPoolMetric 与 evaluateAutoSwitch 窗口别名互认、
     assert.equal(m7d.windowKey, '7d');
     assert.equal(Math.round(m7d.remPct), 78);
 
-    // 2. 无 resetAtMs 的 five_hour 桶超过 5 小时窗口期，在 assumeResetWhenExpired=true 下正确推断为 100%
     const expiredByWinSnap = {
       fetchedAtMs: nowMs - 6 * 3600_000,
       pools: [{
@@ -87,8 +85,6 @@ test('Round 25-1: inspectPoolMetric 与 evaluateAutoSwitch 窗口别名互认、
     assert.equal(assumed.assumedReset, true);
     assert.equal(assumed.pct, 100);
 
-    // 3. 高危防误切验证：resetAtMs <= nowMs 但上游未置 isResetPassed 时，
-    // assumeResetWhenExpired=false 必须返回 target_window_reset_passed，严禁误触自动切号
     const expiredResetSnap = {
       fetchedAtMs: nowMs - 10 * 60_000,
       pools: [{
@@ -132,7 +128,6 @@ test('Round 25-1: inspectPoolMetric 与 evaluateAutoSwitch 窗口别名互认、
     assert.equal(evalRes.action, 'blocked');
     assert.equal(evalRes.reason, 'target_window_reset_passed');
 
-    // 4. restartPending 120s 保护严格遵守 ctx.nowMs（不受宿主真实 Date.now() 干扰）
     const storeFile = path.join(stateDir, 'accounts_v1.json');
     const stJson = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
     stJson.autoSwitchStatus = {
@@ -173,7 +168,6 @@ test('Round 25-2: readStateDbItems/writeStateDbItems 多键集并存缓存、忽
     db.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)').run('kB', 'val-bbbb');
     db.close();
 
-    // 同库交替查两组不同 keys，均驻留缓存不互相覆盖
     const beforeSize = accounts.getStateDbItemsCacheSizeForTest();
     const r1 = accounts.readStateDbItems(dbPath, ['kA']);
     const r2 = accounts.readStateDbItems(dbPath, ['kB', 'kA']);
@@ -181,12 +175,10 @@ test('Round 25-2: readStateDbItems/writeStateDbItems 多键集并存缓存、忽
     assert.equal(r2.kB, 'val-bbbb');
     assert.ok(accounts.getStateDbItemsCacheSizeForTest() >= beforeSize + 2 || accounts.getStateDbItemsCacheSizeForTest() === 32);
 
-    // 写入 0 字节空 -wal 不触发假失效，读回仍正确
     fs.writeFileSync(`${dbPath}-wal`, Buffer.alloc(0));
     const r1Again = accounts.readStateDbItems(dbPath, ['kA']);
     assert.equal(r1Again.kA, 'val-aaaa');
 
-    // 同毫秒等长覆写 kA 与 kB：必须清空同库所有键集缓存，零脏读
     const wr = accounts.writeStateDbItems(dbPath, { kA: 'val-1111', kB: 'val-2222' });
     assert.equal(wr.ok, true);
 
@@ -218,7 +210,6 @@ test('Round 25-3: collectTokenHistoryAsync 打通 speedRecords/recentRequestLogs
     const scopeLower = collector.buildAccountScopeKey(email);
     const scopeUpper = scopeLower.toUpperCase();
 
-    // 构造携带 cacheCreationTokens / cacheWrite 别名及大写 accountScopeKey 的 SQLite 账本记录
     const upsertRes = storage.upsertSqliteLedgerCallsSync(ledgerPath, {
       upserts: [
         {
@@ -287,7 +278,6 @@ test('Round 25-3: collectTokenHistoryAsync 打通 speedRecords/recentRequestLogs
       livePlanStatus: { userEmail: email, cascadeModelConfigs: [] }
     });
 
-    // 1. speedRecords 完整保留 cacheCreationTokens 与 cacheWrite 别名
     const sp1 = (res.speedRecords || []).find(r => r.callId === 'call-r25-cw-1');
     const sp2 = (res.speedRecords || []).find(r => r.callId === 'call-r25-cw-2');
     assert.ok(sp1, 'speedRecords 应包含 call-r25-cw-1');
@@ -295,18 +285,15 @@ test('Round 25-3: collectTokenHistoryAsync 打通 speedRecords/recentRequestLogs
     assert.equal(sp1.cacheCreationTokens, 40_000);
     assert.equal(sp2.cacheCreationTokens, 15_000);
 
-    // 2. recentRequestLogs 完整透出 cacheCreationInputTokens 且 cacheReadPct 分母含写缓存
     const log1 = (res.recentRequestLogs || []).find(r => r.callId === 'call-r25-cw-1');
     const log2 = (res.recentRequestLogs || []).find(r => r.callId === 'call-r25-cw-2');
     assert.ok(log1 && log2);
     assert.equal(log1.cacheCreationInputTokens, 40_000);
-    // 50000 / (10000 + 50000 + 40000) = 50.0%（若漏算写缓存会虚高为 83.3%）
     assert.equal(log1.cacheReadPct, 50.0);
     assert.equal(log2.cacheCreationInputTokens, 15_000);
     assert.equal(log2.cacheReadPct, 50.0);
     assert.ok(Number(log1.costUSD) > 0, 'recentRequestLogs 应正确计算含写缓存成本');
 
-    // 3. recentModelUsage 不因大写 ACCT_... scopeKey 误过滤，且完整保留写缓存
     const rmu1 = (res.recentModelUsage || []).find(r => r.id === 'call-r25-cw-1');
     const rmu2 = (res.recentModelUsage || []).find(r => r.id === 'call-r25-cw-2');
     assert.ok(rmu1, '大写 accountScopeKey 不应导致 recentModelUsage 漏计');
@@ -314,7 +301,6 @@ test('Round 25-3: collectTokenHistoryAsync 打通 speedRecords/recentRequestLogs
     assert.equal(rmu1.cacheCreationInputTokens, 40_000);
     assert.equal(rmu2.cacheCreationInputTokens, 15_000);
 
-    // 4. 运行时缓存边界监控包含 csrfTokenByOrigin 与 latestCollectSeqByOrigin 硬上限
     const bounds = collector.getRuntimeCacheBoundsStatsForTest();
     assert.equal(typeof bounds.sizes.csrfTokenByOrigin, 'number');
     assert.equal(typeof bounds.sizes.latestCollectSeqByOrigin, 'number');

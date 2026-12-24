@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * Antigravity 2.41.3 全量开关交互、乐观态、微弹性动效与 Sidecar 路由回归测试
- * 覆盖全部 6 项修复点：
- * 1. enhanceChineseTitle 开关零延迟草稿切换 + 点亮应用按钮，不绕过应用按钮直接改写二进制/重启 LS
- * 2. ui-feedback.js 彻底移除开关与开关父行 filter: brightness(...) 合成层闪烁；胶囊开关微弹性伸展与热区/reduced-motion
- * 3. autoCompactEnabled / antiSilenceNudgeEnabled / proxyEnabled / hostGuardEnabled 首帧乐观态 + 450ms 延迟 busy + 失败回滚
- * 4. .ag-ns-shortcut-row.is-switch-row (#ag-ns-row-composer-glow-inline) 整行点击 + 禁用开关整行点击 Toast + directQuerySw 焦点回弹 + .ctx-ext-header 整栏点击
- * 5. Sidecar ALLOWED_SIDECAR_INVOKE_ROUTES 补齐全部安全本地路由 + 写操作清缓存 + 初始未读态不锁死开关 + 弹窗预热刷新
- */
-
 process.env.AG_METER_TEST_MODE = '1';
 
 const { test } = require('node:test');
@@ -369,7 +359,6 @@ function deferred() {
 test('1. 整行点击绑定：#ag-ns-row-composer-glow-inline (.ag-ns-shortcut-row.is-switch-row) 整行点击可切换 composerGlowEnabled，禁用开关整行点击弹 Toast', () => {
   const { doc, root, rootEl, toastEl } = createFakeRootWithContainer();
 
-  // 构造 .ag-ns-shortcut-row.is-switch-row (#ag-ns-row-composer-glow-inline)
   const shortcutRow = createDomNode('DIV', doc);
   shortcutRow.id = 'ag-ns-row-composer-glow-inline';
   shortcutRow.className = 'ag-ns-shortcut-row is-switch-row';
@@ -386,7 +375,6 @@ test('1. 整行点击绑定：#ag-ns-row-composer-glow-inline (.ag-ns-shortcut-r
   shortcutRow.appendChild(glowSw);
   rootEl.appendChild(shortcutRow);
 
-  // 构造一个处于禁用态并带 data-disabled-hint 的开关行
   const disabledRow = createDomNode('DIV', doc);
   disabledRow.id = 'ag-ns-row-radial-bottombar';
   disabledRow.className = 'ag-ns-row is-switch-row';
@@ -410,11 +398,9 @@ test('1. 整行点击绑定：#ag-ns-row-composer-glow-inline (.ag-ns-shortcut-r
     onChange(key, val) { changes.push({ key, val }); }
   });
 
-  // 点击 shortcutRow 标题区域必须联动切换 composerGlowEnabled
   titleSpan.dispatchEvent({ type: 'click', target: titleSpan, bubbles: true });
   assert.deepEqual(changes, [{ key: 'composerGlowEnabled', val: true }], '点击 .ag-ns-shortcut-row.is-switch-row 标题必须触发 composerGlowEnabled 切换');
 
-  // 点击禁用态开关整行必须弹出 data-disabled-hint Toast，且不触发 onChange
   disabledTitle.dispatchEvent({ type: 'click', target: disabledTitle, bubbles: true });
   assert.equal(changes.length, 1, '禁用开关整行点击不得触发 onChange');
   assert.equal(toastEl.textContent, '请先开启底栏状态条', '禁用开关整行点击必须弹出 data-disabled-hint 提示');
@@ -425,7 +411,6 @@ test('1B. 账号页整行禁用提示、directQuerySw 焦点回弹与外部模�
   rootEl.id = 'ag-ac-root';
   root.getElementById = (id) => (id === 'ag-ac-root' ? rootEl : rootEl.querySelector(`#${id}`));
 
-  // 账号页禁用开关行
   const acRow = createDomNode('DIV', doc);
   acRow.id = 'ag-ns-row-autoSwitchEnabled';
   acRow.className = 'ag-ns-row is-switch-row';
@@ -441,7 +426,6 @@ test('1B. 账号页整行禁用提示、directQuerySw 焦点回弹与外部模�
   acRow.appendChild(acSw);
   rootEl.appendChild(acRow);
 
-  // directQuerySw + 确认弹窗
   const dqSw = createDomNode('BUTTON', doc);
   dqSw.id = 'ag-ac-sw-directBackupAccountQuotaQueryEnabled';
   dqSw.setAttribute('role', 'switch');
@@ -466,7 +450,6 @@ test('1B. 账号页整行禁用提示、directQuerySw 焦点回弹与外部模�
   assert.equal(dqModal.hidden, true);
   assert.equal(dqSw.focused, true, '取消关闭直接请求确认框后焦点必须回到 directQuerySw');
 
-  // 外部模型页 .ctx-ext-header 整栏点击联动
   const externalModelsUi = loadExternalModelsUiModule();
   const extContainer = createDomNode('DIV', doc);
   const ctrl = externalModelsUi.createExternalModelsController({
@@ -507,11 +490,9 @@ test('2. enhanceChineseTitle 零延迟草稿切换：只更新草稿并点亮应
 
   try {
     await env.api.refreshEnhanceStatusForTest();
-    // 模拟用户在升级后草稿已选档位 4
     env.api.triggerNativeSettingChangeForTest('enhancePromptTier', '4');
     assert.equal(env.api.getEnhanceStateForTest().selectedEnhanceTier, 4);
 
-    // 拨动 enhanceChineseTitle 开关
     env.api.triggerNativeSettingChangeForTest('enhanceChineseTitle', true);
 
     const st = env.api.getEnhanceStateForTest();
@@ -531,7 +512,6 @@ test('2. enhanceChineseTitle 零延迟草稿切换：只更新草稿并点亮应
 test('3. 零滤镜合成层闪烁与微弹性胶囊物理过渡：校验 ui-feedback.js、context-settings-ui.js、external-models-ui.js 与 styles.css', () => {
   const fbCss = uiFeedback.AG_UI_FEEDBACK_CSS;
 
-  // 提取所有包含 filter: brightness 的规则块，剥离 :not(...) 后确认绝不命中开关或开关父行
   const ruleBlocks = fbCss.match(/[^{}]+\{[^{}]*\}/g) || [];
   const brightnessRules = ruleBlocks.filter(block => /filter:\s*brightness/i.test(block));
   for (const block of brightnessRules) {
@@ -542,13 +522,11 @@ test('3. 零滤镜合成层闪烁与微弹性胶囊物理过渡：校验 ui-feed
     assert.equal(selectorPart.includes('[role="switch"]'), false, `包含 filter: brightness 的规则不得命中 [role="switch"]: ${selectorPart}`);
   }
 
-  // .ag-ns-switch 微弹性过渡校验
   const csCss = contextSettingsUi.buildNativeSettingsPageCss();
   assert.match(csCss, /\.ag-ns-switch::after\s*\{[\s\S]*?transition:\s*transform 180ms cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\),\s*width 140ms cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\);/);
   assert.match(csCss, /\.ag-ns-switch:active:not\(:disabled\):not\(\[aria-disabled="true"\]\)::after\s*\{\s*width:\s*21px;\s*\}/);
   assert.match(csCss, /\.ag-ns-switch\[aria-checked="true"\]:active:not\(:disabled\):not\(\[aria-disabled="true"\]\)::after\s*\{\s*width:\s*21px;\s*transform:\s*translate3d\(15px,\s*0,\s*0\);/);
 
-  // .ctx-ext-switch 与 .ctx-ext-switch-sm 微弹性过渡、热区扩展与 reduced-motion 校验
   const extSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/external-models-ui.js'), 'utf8');
   assert.match(extSrc, /\.ctx-ext-header\s*\{[\s\S]*?cursor:\s*pointer;/);
   assert.match(extSrc, /\.ctx-ext-switch::before\s*\{[\s\S]*?inset:\s*-3px -2px;/);
@@ -559,7 +537,6 @@ test('3. 零滤镜合成层闪烁与微弹性胶囊物理过渡：校验 ui-feed
   assert.match(extSrc, /\.ctx-ext-switch-sm\[aria-checked="true"\]:active:not\(:disabled\):not\(\[aria-disabled="true"\]\)::after\s*\{\s*width:\s*17\.5px;\s*transform:\s*translate3d\(12\.5px,\s*0,\s*0\);/);
   assert.match(extSrc, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ctx-ext-switch::after[\s\S]*?transition:\s*none !important;/);
 
-  // styles.css 胶囊开关微弹性过渡校验
   const stylesSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/styles.css'), 'utf8');
   assert.match(stylesSrc, /\.ctx-toggle:active \.ctx-toggle-input:not\(:disabled\)\+\.ctx-toggle-track \.ctx-toggle-knob\s*\{\s*width:\s*21px;\s*\}/);
   assert.match(stylesSrc, /button\.ag-action-switch\):active:not\(:disabled\):not\(\[aria-disabled="true"\]\)::after\s*\{\s*inline-size:\s*17\.5px;\s*\}/);
@@ -608,12 +585,10 @@ test('4. 四个异步内核开关 (autoCompactEnabled / antiSilenceNudgeEnabled 
   });
 
   try {
-    // 4.0 初始未读态（currentAntiSilenceNudgeStatus === null & currentHostGuardStatus === null）不得把开关锁死
     const initSnap = env.api.getHostSettingsSnapshotForTest();
     assert.equal(initSnap.status.switchFeedback.antiSilenceNudgeEnabled.disabled, false, '首次未读完时 antiSilenceNudgeEnabled 不得锁死');
     assert.equal(initSnap.status.switchFeedback.hostGuardEnabled.disabled, false, '首次未读完时 hostGuardEnabled 不得锁死');
 
-    // 打开宿主设置弹窗时必须主动预热 refreshRehydrateStatus 与 refreshHostGuardStatus
     const prevHgCalls = hgStatusCalls;
     const prevRhCalls = rehydrateStatusCalls;
     env.api.triggerHostModalVisibilityForTest(true);
@@ -621,7 +596,6 @@ test('4. 四个异步内核开关 (autoCompactEnabled / antiSilenceNudgeEnabled 
     assert.ok(rehydrateStatusCalls > prevRhCalls, '打开宿主设置弹窗必须预热 refreshRehydrateStatus');
     assert.ok(hgStatusCalls > prevHgCalls, '打开宿主设置弹窗必须预热 refreshHostGuardStatus');
 
-    // 4.1 autoCompactEnabled：t=0ms 乐观翻转且前 450ms 不置 busy/disabled，失败后自动回滚
     saveDeferred = deferred();
     env.api.triggerNativeSettingChangeForTest('autoCompactEnabled', true);
     let snap = env.api.getHostSettingsSnapshotForTest();
@@ -633,7 +607,6 @@ test('4. 四个异步内核开关 (autoCompactEnabled / antiSilenceNudgeEnabled 
     snap = env.api.getHostSettingsSnapshotForTest();
     assert.equal(snap.settings.autoCompactEnabled, false, 'autoCompactEnabled 失败后必须回滚为 false');
 
-    // 4.2 antiSilenceNudgeEnabled：t=0ms 乐观翻转且前 450ms 不置 busy/disabled，失败后自动回滚
     nudgeDeferred = deferred();
     env.api.triggerNativeSettingChangeForTest('antiSilenceNudgeEnabled', true);
     snap = env.api.getHostSettingsSnapshotForTest();
@@ -645,7 +618,6 @@ test('4. 四个异步内核开关 (autoCompactEnabled / antiSilenceNudgeEnabled 
     snap = env.api.getHostSettingsSnapshotForTest();
     assert.equal(snap.settings.antiSilenceNudgeEnabled, false, 'antiSilenceNudgeEnabled 失败后必须回滚为 false');
 
-    // 4.3 proxyEnabled：t=0ms 乐观翻转且前 450ms 不置 busy/disabled，失败后自动回滚
     proxyDeferred = deferred();
     env.api.triggerNativeSettingChangeForTest('proxyEnabled', true);
     snap = env.api.getHostSettingsSnapshotForTest();
@@ -657,7 +629,6 @@ test('4. 四个异步内核开关 (autoCompactEnabled / antiSilenceNudgeEnabled 
     snap = env.api.getHostSettingsSnapshotForTest();
     assert.equal(snap.settings.proxyEnabled, false, 'proxyEnabled 失败后必须回滚为 false');
 
-    // 4.4 hostGuardEnabled：t=0ms 乐观翻转且前 450ms 不置 busy/disabled，失败后自动回滚
     hgDeferred = deferred();
     env.api.triggerNativeSettingChangeForTest('hostGuardEnabled', true);
     snap = env.api.getHostSettingsSnapshotForTest();
@@ -713,7 +684,6 @@ test('5. Sidecar ALLOWED_SIDECAR_INVOKE_ROUTES 白名单完整放行全部本地
     assert.equal(routes.has(r), true, `Sidecar /api/invoke 白名单必须放行 ${r}`);
   }
 
-  // 验证写操作缓存清理正则覆盖 apply / disable / sync
   const cacheClearMatch = sidecarSrc.match(/if \(\/([^/]+)\/i\.test\(route\)\)\s*\{\s*clearSnapshotSubCache\(\);/);
   assert.ok(cacheClearMatch, '必须存在 /api/invoke 写操作清理快照缓存正则');
   const clearRe = new RegExp(cacheClearMatch[1], 'i');
@@ -733,7 +703,6 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   process.on('uncaughtException', onUncaught);
   t.after(() => process.removeListener('uncaughtException', onUncaught));
 
-  // 6A. cliPath 回退到 app.asar 虚拟路径 -> 直接安全中止，不触发 WMI 或 spawn
   const stateDirAsar = path.join(root, 'state-asar');
   fs.mkdirSync(stateDirAsar, { recursive: true });
   const fakeAsarDir = 'D:\\fake\\resources\\app.asar';
@@ -750,7 +719,6 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   assert.equal(resAsar.method, 'aborted_missing_cli');
   assert.match(String(resAsar.cliPath || ''), /app\.asar/i);
 
-  // 6B. live-runtime/cli.js 真实存在，但 nodePath 指向不存在的绝对路径 -> 直接安全中止
   const stateDirMissingNode = path.join(root, 'state-missing-node');
   const liveCli = path.join(stateDirMissingNode, 'live-runtime', 'cli.js');
   fs.mkdirSync(path.dirname(liveCli), { recursive: true });
@@ -769,7 +737,6 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   assert.match(String(resMissingNode.error || ''), /未找到常驻守护所需的独立 Node 运行时/);
   assert.equal(resMissingNode.method, 'aborted_missing_node');
 
-  // 6C. 非绝对路径不存在命令触发真实 spawn -> child.on('error') 兜底，经 event-loop tick 后 0 uncaughtException
   const resFallbackEnoent = hostGuard.spawnPersistentGuardDaemon({
     stateDir: stateDirMissingNode,
     nodePath: 'ag-nonexistent-node-bin-2413-guard-test',
@@ -782,7 +749,6 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   await new Promise(resolve => setTimeout(resolve, 80));
   assert.equal(uncaughtErrors.length, 0, `spawn ENOENT 不得击穿主进程 uncaughtException，实际捕获: ${uncaughtErrors.map(e => e?.message).join('; ')}`);
 
-  // 6D. native-plugin-installer.js 延迟恢复 spawn 同样具备 try/catch 与 child.on('error') 防护
   const npiSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib/native-plugin-installer.js'), 'utf8');
   assert.match(
     npiSrc,

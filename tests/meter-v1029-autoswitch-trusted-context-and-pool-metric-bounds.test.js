@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 9 沙箱单测：
- * 1. deriveTrustedAutoSwitchQuotaContext 免疫 nowMs/maxAgeMs/maxFutureSkewMs 为 null 的 Number(null)===0 陷阱，
- *    并自动归一化 10 位秒级快照时间戳.
- * 2. inspectPoolMetric / evaluateAutoSwitchCandidateReadiness 免疫 remainingFraction: ''/false 变 0%、
- *    resetAtMs: true 变 1970 假重置、秒级 resetAtMs 假过期，支持 bucketId 兜底与 fetchedAtMs/updatedAtMs 兜底新鲜度，
- *    且免疫 thresholdPct: null / maxStaleMs: null / nowMs: null.
- * 3. ide-bridge /record-calls 将大写 'IDE'/'CLI'/'DESKTOP' 统一归一化小写入账.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -32,7 +22,6 @@ test('切片9-1: deriveTrustedAutoSwitchQuotaContext 免疫 null 参数陷阱并
     }
   };
 
-  // nowMs: null, maxAgeMs: null, maxFutureSkewMs: null 不得触发 Number(null)===0 误判 future/stale
   const ctx = accountsMod.deriveTrustedAutoSwitchQuotaContext({
     res: resPayload,
     activeEmail: 'alice@example.com',
@@ -44,7 +33,6 @@ test('切片9-1: deriveTrustedAutoSwitchQuotaContext 免疫 null 参数陷阱并
   assert.equal(ctx.syncState, 'fresh');
   assert.equal(ctx.snapTs, snapSec * 1000, '10 位秒级快照时间戳应归一化为毫秒');
 
-  // 若显式传真实有限 maxAgeMs=5000，则 15s 前的快照应被正确拦成 stale
   const staleCtx = accountsMod.deriveTrustedAutoSwitchQuotaContext({
     res: resPayload,
     activeEmail: 'alice@example.com',
@@ -67,7 +55,6 @@ test('切片9-2: evaluateAutoSwitchCandidateReadiness 免疫空串/布尔损坏�
     const futureSec = Math.floor(Date.parse('2026-12-14T17:00:00Z') / 1000);
 
     const accounts = [
-      // 1. 损坏 remainingFraction: '' 且 resetAtMs: true（绝不可误判成 0% 或 100% 假重置）
       {
         email: 'corrupt-empty@example.com',
         hasRefreshToken: true,
@@ -84,7 +71,6 @@ test('切片9-2: evaluateAutoSwitchCandidateReadiness 免疫空串/布尔损坏�
           }]
         }
       },
-      // 2. 损坏 remainingFraction: false（绝不可当成 0%）
       {
         email: 'corrupt-bool@example.com',
         hasRefreshToken: true,
@@ -101,7 +87,6 @@ test('切片9-2: evaluateAutoSwitchCandidateReadiness 免疫空串/布尔损坏�
           }]
         }
       },
-      // 3. 秒级未来 resetAtMs + 仅剩 5%（绝不可被秒级误判成 1970 过期 100%，也不可因 thresholdPct: null 放行）
       {
         email: 'low-sec-reset@example.com',
         hasRefreshToken: true,
@@ -118,7 +103,6 @@ test('切片9-2: evaluateAutoSwitchCandidateReadiness 免疫空串/布尔损坏�
           }]
         }
       },
-      // 4. 仅通过 bucketId='quota_5h' 匹配，且 lastQuotaUpdatedAtMs 缺失但 quotaSnapshot.fetchedAtMs 新鲜（80% 健康候选）
       {
         email: 'healthy-bucketid@example.com',
         hasRefreshToken: true,

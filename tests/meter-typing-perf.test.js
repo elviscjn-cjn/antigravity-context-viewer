@@ -189,14 +189,12 @@ test('typing-predictor debounces rapid 200-char typing without per-keystroke obs
   const inputHandlers = listeners.get('input') || [];
   const beforeInputHandlers = listeners.get('beforeinput') || [];
 
-  // Simulate 200 rapid keystrokes spaced 15ms apart
   for (let i = 0; i < 200; i++) {
     now += 15;
     editor.textContent += 'a';
     editor.innerText = editor.textContent;
     for (const h of beforeInputHandlers) h({ target: editor, isComposing: false });
     for (const h of inputHandlers) h({ target: editor, isComposing: false });
-    // Fire any due timers
     for (const [id, t] of Array.from(timers.entries())) {
       if (t.at <= now) {
         timers.delete(id);
@@ -377,11 +375,9 @@ test('composer-glow stepAndRender avoids per-frame syncGeometry layout/style thr
   mgr.start();
   mgr.syncTargets();
 
-  // Warmup initial sync
   const bcrAfterMount = bcrCalls;
   const styleAfterMount = computedStyleCalls;
 
-  // Drive 30 consecutive animation frames (at 16ms intervals = 480ms total) with clean geometry
   for (let i = 0; i < 30; i++) {
     now += 16;
     const batch = rafQueue.splice(0, rafQueue.length);

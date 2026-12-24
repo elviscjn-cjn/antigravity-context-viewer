@@ -22,7 +22,6 @@ function createBigSyntheticEnv(rootDir, callCount = 3500) {
   fs.mkdirSync(cliBrainDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
 
-  // 构造 > 2.5 MB 的合成大账本（跨多模型、多日期）
   const calls = {};
   const models = [
     { name: 'Gemini 4 Neon (High)', key: 'gemini-4-neon', exact: 'MODEL_PLACEHOLDER_M532' },
@@ -69,7 +68,6 @@ function createBigSyntheticEnv(rootDir, callCount = 3500) {
   const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
   fs.writeFileSync(ledgerPath, JSON.stringify({ version: '1.0.0', calls }), 'utf8');
 
-  // 构造一个已存在的老会话 transcript（缺少 ttftSec/modelExactId，且其对应 .db 不含这些字段）
   const oldCid = '22222222-2222-4222-8222-000000000001';
   const oldLogDir = path.join(brainDir, oldCid, '.system_generated', 'logs');
   fs.mkdirSync(oldLogDir, { recursive: true });
@@ -89,7 +87,6 @@ function createBigSyntheticEnv(rootDir, callCount = 3500) {
   }
   fs.writeFileSync(path.join(oldLogDir, 'transcript.jsonl'), oldLines.join('\n') + '\n', 'utf8');
 
-  // 创建一个真实但无对应元数据的 SQLite .db 文件（模拟旧客户端 DB）
   const { DatabaseSync } = require('node:sqlite');
   const dbPath = path.join(convDir, `${oldCid}.db`);
   const db = new DatabaseSync(dbPath);
@@ -115,19 +112,16 @@ test('fix193b-1: 30s CLI 会话追加非用量日志时走增量快路径，0 �
   });
   collector.resetTokenHistoryMemoryCacheForTest?.();
 
-  // 首次采集建好基线缓存
   const baseOut = await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir: env.stateDir });
   assert.ok(baseOut.summary.grandTotalTokens > 0);
   const ledgerSize = fs.statSync(env.ledgerPath).size;
   assert.ok(ledgerSize > 2 * 1024 * 1024, `合成大账本应 >2MB，实际 ${ledgerSize}`);
 
-  // 模拟外部 CLI 会话追加一行普通事件，并强制超过 15s 内存 TTL（测试快签名增量路径）
   const cliSessDir = path.join(env.cliBrainDir, '33333333-3333-4333-8333-000000000001', '.system_generated', 'logs');
   fs.mkdirSync(cliSessDir, { recursive: true });
   const cliTranscript = path.join(cliSessDir, 'transcript.jsonl');
   fs.writeFileSync(cliTranscript, JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), content: 'cli-ping-1' }) + '\n', 'utf8');
 
-  // 统计本次刷新期间对 pricing_ledger_v1.json 的物理读盘次数（仅统计无新 token 写入的第二轮增量）
   collector.expireTokenHistoryTtlForTest?.();
   const afterFirstCli = await collector.collectTokenHistoryAsync({ useWorker: false, stateDir: env.stateDir });
   assert.equal(afterFirstCli.summary.grandTotalTokens, baseOut.summary.grandTotalTokens);
@@ -151,7 +145,6 @@ test('fix193b-1: 30s CLI 会话追加非用量日志时走增量快路径，0 �
     '命中增量快路径时不得再次全量读取大账本'
   );
 
-  // 追加一条真实 MODEL_RESPONSE 新用量时必须立即穿透快路径并准确计入新 Token
   fs.appendFileSync(cliTranscript, JSON.stringify({
     type: 'MODEL_RESPONSE',
     responseId: 'cli_real_usage_001',
@@ -181,7 +174,6 @@ test('fix193b-2: 旧会话 hasPendingDbMeta=true 但 .db 未变时经 checkedDbS
   });
   collector.resetTokenHistoryMemoryCacheForTest?.();
 
-  // 第 1 次全量扫描生成 transcript_scan_cache_v1.json（记录 checkedDbSig）
   await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir: env.stateDir });
   const cachePath = path.join(env.agDir, 'transcript_scan_cache_v1.json');
   assert.ok(fs.existsSync(cachePath), '应生成 transcript_scan_cache_v1.json');
@@ -193,7 +185,6 @@ test('fix193b-2: 旧会话 hasPendingDbMeta=true 但 .db 未变时经 checkedDbS
     '缓存条目必须记录 checkedDbSig 以避免重复打开未变动的 .db'
   );
 
-  // 清空内存缓存模拟冷重启后再次全量重算，统计是否跳过重复开旧 .db
   collector.resetTokenHistoryMemoryCacheForTest?.();
   collector.transcriptFileCache?.clear?.();
   const statsBefore = collector.getIncrementalReadStats();
@@ -272,9 +263,7 @@ test('fix193b-4: 标准版 app.asar 子进程优先 ELECTRON_RUN_AS_NODE 且不�
   });
   collector.resetTokenHistoryMemoryCacheForTest?.();
 
-  // 先建立持久化磁盘快照
   const baseOut = await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir: env.stateDir });
-  // 模拟重启清空内存缓存，同时外部 CLI 创建了一个新的 0-token 临时会话目录
   collector.resetTokenHistoryMemoryCacheForTest?.();
   const simDir = path.join(env.agCliDir, 'brain', 'sim-cli-new-001', '.system_generated', 'logs');
   fs.mkdirSync(simDir, { recursive: true });

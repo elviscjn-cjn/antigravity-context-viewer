@@ -1,15 +1,3 @@
-/**
- * 真实聊天输入框四色环绕流光渲染与交互模块 (composer-glow.js)
- *
- * 职责：
- * 1. 配置模型标准化、夹紧、预设映射与四色权重归一化（与设置页共享同一归一化源）。
- * 2. WebGL 逐像素圆角矩形 SDF 着色器：保留等弧长周长参数、circDist 跨首尾融合、
- *    C1 连续周期四色光谱、线性 RGB 混色、9-tap 二维各向同性高斯外晕及三层衰减。
- * 3. 四边 128 CSS px 外扩与边缘 48 CSS px 平滑归零，采用独立顶层无裁切覆盖层防止祖先 overflow 截断。
- * 4. 真实输入框定位（优先基于 #composer-status-bar 与 .surface-composer）、多窗格隔离、
- *    宿主发送快捷键跟随、输入法组合态防误触、发送冲刺去重、WebGL 上下文丢失 CSS @property 兜底与恢复。
- * 5. 按需 rAF 调度、空闲淡出至 opacity <= 0.001 后自动停帧、减弱动效静态降级与自带帧计数指标。
- */
 (function (rootScope) {
   'use strict';
 
@@ -72,10 +60,6 @@
     return clamped;
   }
 
-  /**
-   * 归一化四色权重：渲染层与设置页百分比共用同一份计算逻辑。
-   * 当输入非法或四通道总和 <= 0 时，安全回退到 video 预设权重。
-   */
   function normalizeComposerGlowWeights(rawWeights) {
     const src = (rawWeights && typeof rawWeights === 'object' && !Array.isArray(rawWeights)) ? rawWeights : null;
     const cleaned = { blue: 0, green: 0, yellow: 0, red: 0 };
@@ -113,7 +97,6 @@
       red: effective.red / sum
     };
 
-    // 最大余数法取整，使 4 项百分比之和恒为 100
     const rawPcts = WEIGHT_KEYS.map((k) => {
       const exact = fractions[k] * 100;
       const floorVal = Math.floor(exact);
@@ -156,10 +139,6 @@
     return 'custom';
   }
 
-  /**
-   * 标准化并迁移 composerGlow 配置对象。
-   * 缺失字段逐项补默认值，非法枚举/越界数值安全夹紧，不改变无关字段。
-   */
   function normalizeComposerGlowConfig(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     const enabled = typeof src.enabled === 'boolean' ? src.enabled : COMPOSER_GLOW_DEFAULTS.enabled;
@@ -256,9 +235,6 @@
     return normalizeComposerGlowConfig(COMPOSER_GLOW_DEFAULTS);
   }
 
-  /**
-   * 计算与 WebGL 着色器及 CSS 回退同源的光学剖面参数，供渲染和单测核验使用。
-   */
   function computeComposerGlowOpticalProfile(rawCfg, isLight = false) {
     const cfg = normalizeComposerGlowConfig(rawCfg);
     const sharp = cfg.sharpness;
@@ -342,9 +318,6 @@
     return `conic-gradient(from var(--ag-cg-angle), #EA4335 0%, #EA4335 ${Math.max(0, pR - 2).toFixed(1)}%, #FBBC05 ${pY.toFixed(1)}%, #34A853 ${pG.toFixed(1)}%, #4285F4 ${Math.min(99, pG + 4).toFixed(1)}%, #5D9BFF ${pBMid.toFixed(1)}%, #4285F4 ${pBEnd.toFixed(1)}%, #EA4335 100%)`;
   }
 
-  /* ----------------------------------------------------------------------
-     WebGL 逐像素圆角矩形 SDF + 9-Tap 2D 各向同性扩散着色器
-     ---------------------------------------------------------------------- */
   const VERT_SRC = `
     attribute vec2 aPos;
     void main() {
@@ -678,9 +651,6 @@
     }
   `;
 
-  /* ----------------------------------------------------------------------
-     纯 CSS @property 兜底样式注入
-     ---------------------------------------------------------------------- */
   function ensureGlobalGlowStyles(doc) {
     if (!doc || !doc.head) return;
     if (doc.getElementById(COMPOSER_GLOW_STYLE_TAG_ID)) return;
@@ -808,9 +778,6 @@
     } catch { }
   }
 
-  /* ----------------------------------------------------------------------
-     真实输入框发现、内容读取与发送快捷键检测
-     ---------------------------------------------------------------------- */
   const CG_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
   const CG_TOOL_CARD_ACTION_BTN_RE = /^(?:\u8df3\u8fc7|\u7ee7\u7eed|\u63d0\u4ea4|\u53d6\u6d88|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
   const CG_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
@@ -1018,18 +985,12 @@
     }
   }
 
-  /**
-   * 沿真实输入框容器找到最外层带圆角的实际视觉卡片外壳，
-   * 确保四色流光紧贴最外圈圆角边框而非向内缩进到子容器。
-   */
   function resolveComposerVisualShell(rawHost, win, styleCache = null) {
     if (!rawHost) return null;
     const cache = styleCache || new WeakMap();
-    // 若外层 .surface-composer 自身已具备有效圆角（rad >= 6）且不含状态条，直接优先选用最外层视觉壳
     if (rawHost.classList?.contains?.('surface-composer') && hasOuterRoundedSurface(rawHost, win, cache)) {
       return rawHost;
     }
-    // 若传入的是内层缩进子容器（如 form），检查其外层紧邻 .surface-composer 是否本身就是有效圆角壳
     const outerSurface = rawHost.closest?.('.surface-composer');
     if (outerSurface && outerSurface !== rawHost && !isExcludedContainer(outerSurface) && hasOuterRoundedSurface(outerSurface, win, cache)) {
       return outerSurface;
@@ -1037,7 +998,6 @@
     if (hasOuterRoundedSurface(rawHost, win, cache) || (hasVisibleBoxSurface(rawHost, win, cache) && !rawHost.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'))) {
       return rawHost;
     }
-    // 仅当外层无有效圆角或包裹了状态条时，才向下检查最多 2 层单一容器（要求同时包含编辑器与至少一个按钮）
     let cur = rawHost;
     for (let depth = 0; depth < 2; depth += 1) {
       const kids = Array.from(cur.children || []).filter((ch) => (
@@ -1082,7 +1042,6 @@
       if (!rawCandidates.includes(node)) rawCandidates.push(node);
     };
 
-    // 1. 优先以 #composer-status-bar 及分屏克隆状态栏紧邻的前置输入框容器作为主线索
     const statusBars = [];
     try {
       const primaryBar = doc.getElementById?.('composer-status-bar');
@@ -1109,7 +1068,6 @@
       }
     }
 
-    // 2. 补充扫描常规真实输入框（兼容用户隐藏状态栏或分屏场景）
     if (typeof opts.getExtraComposers === 'function') {
       try {
         const extra = opts.getExtraComposers() || [];
@@ -1129,8 +1087,6 @@
       }
     } catch { }
 
-    // 3. 转换为视觉外壳并去除嵌套重复（全流程共享单次 styleCache，同一元素只调 1 次 getComputedStyle）：
-    // 若外层外壳具备有效圆角（rad >= 6）且不含 #composer-status-bar，优先保留最外层圆角外壳而非缩进子容器
     const styleCache = new WeakMap();
     const resolved = [];
     for (const raw of rawCandidates) {
@@ -1141,7 +1097,6 @@
     }
 
     return resolved.filter((item) => {
-      // 若存在祖先外壳也是合法圆角外壳（不含状态条），丢弃当前内层缩进子容器
       const hasValidOuterAncestor = resolved.some((other) => (
         other !== item
         && typeof other.contains === 'function'
@@ -1149,7 +1104,6 @@
         && hasOuterRoundedSurface(other, win, styleCache)
       ));
       if (hasValidOuterAncestor) return false;
-      // 若当前外壳自身没有有效圆角（或含状态条）且内部已有更精准子外壳，丢弃当前外层
       if (!hasOuterRoundedSurface(item, win, styleCache)) {
         const hasInner = resolved.some((other) => other !== item && typeof item.contains === 'function' && item.contains(other));
         if (hasInner) return false;
@@ -1187,7 +1141,6 @@
 
   function resolveHostSendKeyMode(shell, doc, win, cachedPref = null) {
     if (cachedPref === 'enter' || cachedPref === 'ctrl-enter') {
-      // 若发送按钮上存在更明确的实时标注，优先实时 DOM 标注
       const sendBtnNow = findSendButtonInShell(shell);
       const fromBtnNow = sendBtnNow
         ? detectSendKeyFromText(`${sendBtnNow.getAttribute?.('aria-label') || ''} ${sendBtnNow.getAttribute?.('title') || ''} ${sendBtnNow.getAttribute?.('data-shortcut') || ''}`)
@@ -1316,14 +1269,11 @@
     return outerZ;
   }
 
-  /* ----------------------------------------------------------------------
-     单输入框光效实例
-     ---------------------------------------------------------------------- */
   function createComposerGlowInstance(shell, controllerCtx) {
     const { doc, win, getConfig, getIsLightTheme, getReducedMotion, getHostSendKeyPref, onWake, onLayoutPulse, onFrameDrawn, getCanvasContextFactory } = controllerCtx;
 
     let disposed = false;
-    let engine = 'webgl'; // 'webgl' | 'css-fallback'
+    let engine = 'webgl';
     let gl = null;
     let glProgram = null;
     let glBuffer = null;
@@ -1882,7 +1832,6 @@
       }
       instState.lastSendTriggerAt = ts;
       if (getReducedMotion()) {
-        // 减弱动效下不播放高速冲刺，保持柔和静态微光刷新
         instState.dirtyStaticFrame = true;
         onWake('send_reduced');
         return true;
@@ -1903,7 +1852,6 @@
     }
 
     function onFocusOut() {
-      // 延迟微任务核对焦点是否仍在同一输入框内部切换（如编辑器 -> 发送按钮）
       Promise.resolve().then(() => {
         if (disposed) return;
         refreshDomInputState(false);
@@ -2100,7 +2048,6 @@
         const swell = Math.sin(p * Math.PI);
         arcFrac = Math.min(0.98, arcFrac + swell * 0.24);
         bloomInt *= (1 + swell * 0.36);
-        // 收束阶段平滑衔接非激活态或常驻态
         if (p >= 1) {
           instState.sendActive = false;
           const postTarget = computeTargetVisibility();
@@ -2175,7 +2122,6 @@
         return true;
       }
 
-      // 纯 CSS 兜底层路径
       if (canvas) canvas.style.display = 'none';
       syncFallbackStyles();
       instState.dirtyStaticFrame = false;
@@ -2262,7 +2208,6 @@
       fallbackHaloEl = null;
     }
 
-    // 初始化实例
     createRenderNodes();
     if (initWebGL()) {
       switchToWebGL();
@@ -2294,8 +2239,7 @@
     function rebindLayoutResizeObservers() {
       if (!resizeObserver || disposed) return;
       observeLayoutNode(shell);
-      // 沿完整工作区分栏祖先链向上观察至 body（覆盖 .monaco-workbench / split-view 等深层弹性容器），
-      // 并同步观察每层分栏容器的直接兄弟面板节点，确保点击文件展开/关闭右侧栏导致定宽输入框纯水平平移时同帧同步 (#264)
+
       let prevAnc = shell;
       let anc = shell.parentElement;
       for (let depth = 0; anc && depth < 16 && anc !== doc.body && anc !== doc.documentElement; depth += 1) {
@@ -2414,9 +2358,6 @@
     };
   }
 
-  /* ----------------------------------------------------------------------
-     总控制器：管理多输入框生命周期、单 rAF 调度、主题同步与性能指标
-     ---------------------------------------------------------------------- */
   function createComposerGlowController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -2430,12 +2371,12 @@
     let config = normalizeComposerGlowConfig(options.initialConfig || COMPOSER_GLOW_DEFAULTS);
     let hostOverlayHidden = false;
     let chatViewHidden = false;
-    let hostSendKeyPref = null; // null | 'enter' | 'ctrl-enter'
-    let reducedMotionOverride = null; // null | boolean
+    let hostSendKeyPref = null;
+    let reducedMotionOverride = null;
     let reducedMotionMql = null;
     let reducedMotionActive = false;
 
-    const instances = new Map(); // shellEl -> ComposerGlowInstance
+    const instances = new Map();
     let rafId = null;
     let layoutPulseRafId = null;
     let layoutPulseUntilMs = 0;
@@ -2572,8 +2513,7 @@
     }
 
     function isHostOverlayBlocking() {
-      // 点击切离聊天全屏视图（如时间线/上下文标签页）时隐藏；
-      // 打开设置弹层时，设置优先级高于一切：总开关开启且为「常驻流光」则保持常亮，其他模式仍停帧隐藏。
+
       if (chatViewHidden) return true;
       return Boolean(hostOverlayHidden && !(config.enabled && config.trigger === 'always'));
     }
@@ -2777,11 +2717,6 @@
       }
     }
 
-    /**
-     * 事件触发式 360ms 短脉冲 rAF 贴合器 (#264)：
-     * 仅在宿主分栏 ResizeObserver、分栏过渡动画或工作区外部点击/快捷键触发时启动 360ms 按需逐帧同步，
-     * 满 360ms 或隐藏/关闭时自动归零，保持空闲与日常打字 0 常驻 rAF、0% 额外 CPU。
-     */
     function startLayoutFollowPulse(reason = 'layout_pulse') {
       if (disposed || !anyInstanceVisibleForLayoutFollow()) return;
       const now = getNowMs();
@@ -2856,12 +2791,10 @@
       syncTargetsScheduled = false;
       if (disposed || !doc) return 0;
 
-      // 默认关闭态且尚无实例时直接短路，避免后台扫描 DOM、创建 WebGL/fallback 与挂载 56 节点 ResizeObserver (#515)
       if (!config.enabled && instances.size === 0) {
         return 0;
       }
 
-      // 检测宿主原生 Settings 中是否打开了发送消息快捷键设置
       const domSendPref = detectSendKeyFromNativeSettingsDom(doc);
       if (domSendPref) hostSendKeyPref = domSendPref;
 
@@ -2869,7 +2802,6 @@
       const foundShells = blockedByOverlay ? [] : discoverComposerShells(doc, win, { getExtraComposers });
       const foundSet = new Set(foundShells);
 
-      // 清理已消失或被 React 替换的旧实例
       for (const [shell, inst] of Array.from(instances.entries())) {
         if (!foundSet.has(shell) || shell.isConnected === false) {
           inst.dispose();
@@ -3215,7 +3147,6 @@
               const removed = Array.from(m?.removedNodes || []);
               const changed = added.length && removed.length ? added.concat(removed) : (added.length ? added : removed);
               if (changed.length > 0 && changed.every((n) => isPluginOwnedMutationNode(n))) continue;
-              // 当已缓存输入框 shell 均保持连接且变更发生在无关消息分支且不含新输入框时，O(1) 短路跳过重探测
               if (shellsHealthy && isIrrelevantMessageBranch(target) && !changed.some(nodeMayContainComposer)) {
                 continue;
               }
@@ -3235,7 +3166,6 @@
         }
       };
 
-      // 仅在启用输入框流光时才挂载全局 DOM/Resize 观察器，默认关闭态零常驻观察器开销 (#515)
       if (config.enabled) {
         attachRuntimeObservers();
       }
@@ -3377,9 +3307,6 @@
     };
   }
 
-  /* ----------------------------------------------------------------------
-     设置页顶部实时预览框渲染器（与真实输入框 100% 共享着色器与光学参数）
-     ---------------------------------------------------------------------- */
   function createComposerGlowPreview(stageEl, shellEl, options = {}) {
     const doc = options.document || stageEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
     const win = options.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);

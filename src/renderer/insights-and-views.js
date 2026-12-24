@@ -1,18 +1,4 @@
 'use strict';
-/**
- * 左栏上下文洞察全页（含主内容区全页路由接管）+ 会话四视角 + Orchestrator 两位小机器人编排分工组件
- *
- * 页面结构说明：
- * 1. 左栏上下文洞察入口：
- *    - 锚定宿主左栏 Customizations / 自定义扩展（[data-testid="plugins-button"]）与 Projects 之间；
- *    - 100% 对齐上方官方导航项（新建会话 / 自动化 / 自定义扩展）：补齐同尺寸 16x16 线条图标、常规字重、
- *      文字色、行高、左内边距与悬停/选中胶囊底色（动态采集相邻未选中官方导航项的计算样式，适配深浅主题与宿主版本变化）；
- *    - 点击立刻在主内容区全屏展开完整上下文洞察大盘并互斥清除其余导航高亮；
- *    - 点击任意会话、新建会话、自动化、自定义扩展或设置时单帧切回原生界面，无残留、无双高亮，
- *      完整保留原生会话滚动、草稿、焦点与 Browser；打开零新模型请求与远端额度探针。
- * 2. 会话四视角分段切换：「对话 · 轨迹 · 上下文 · 编队」，默认「对话」，按 paneId/sessionId 隔离。
- * 3. Orchestrator 编排分工可视化：左侧规划机器人、右侧执行机器人、真实事件驱动交接箭头与时间线。
- */
 (function (rootScope) {
   const INSIGHTS_STYLE_ID = 'ag-insights-views-orch-style';
   const SIDEBAR_INSIGHTS_STYLE_ID = 'ag-sidebar-insights-host-style';
@@ -23,11 +9,9 @@
   const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 20;
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'context', 'trace', 'squad']);
-  // 会话顶栏 6 标签紧邻标准顺序：对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 编队
   const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
-  // 顶栏刷新键前置圆形刷新箭头（点击时整圈旋转）
   const AG_IV_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>';
 
   function getPrimaryLeftSidebarToggleFinder() {
@@ -4265,7 +4249,6 @@
     );
     while (cur && cur !== rootEl && cur !== rootEl?.body && depth < 12) {
       const tag = String(cur.tagName || '').toUpperCase();
-      // 防止向上越界把同时包住主对话区的大容器误判为左侧边栏
       const curRect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null;
       if (curRect && curRect.width > 480) break;
       if (cur.querySelector?.('main, [data-testid="conversation-view"], [contenteditable="true"]')) break;
@@ -4292,10 +4275,6 @@
     return outerSidebar || firstSidebar || navFallback || best || anchorNode?.parentElement || null;
   }
 
-  /**
-   * 1. 左栏锚点定位：兼容 Antigravity 2.35.2 data-testid（plugins-button / automations-button / new-conversation-button）
-   *    与经典文本结构，在 Customizations 与 Projects 之间定位精确插入点与官方样式基准项。
-   */
   function findSidebarInsightsAnchor(sidebarRoot) {
     if (!sidebarRoot || typeof sidebarRoot.querySelectorAll !== 'function') return null;
     const explicitPlugins = typeof sidebarRoot.querySelector === 'function'
@@ -4591,14 +4570,11 @@
     return applySidebarInsightsButtonSnapshot(btn, snapshot);
   }
 
-  /**
-   * 2. 左栏上下文洞察全页路由与筛选状态控制器（打开不发模型请求或远端探针）
-   */
   function createContextInsightsPageController(deps = {}) {
     let lang = resolveLang(deps.lang);
     let active = false;
     let activeTab = deps.initialTab === 'compare' ? 'compare' : 'overview';
-    let dateRange = String(deps.initialDateRange || '7d'); // '7d' | '30d' | 'all'
+    let dateRange = String(deps.initialDateRange || '7d');
     let accountScope = String(deps.initialAccountScope || 'all');
     let projectFilter = String(deps.initialProjectFilter || 'all');
     let includeArchived = Boolean(deps.includeArchived);
@@ -4822,7 +4798,7 @@
   }
 
   function startOfWeekMonday(dt) {
-    const dow = dt.getDay(); // 0=Sun..6=Sat
+    const dow = dt.getDay();
     const diff = dow === 0 ? -6 : 1 - dow;
     return addDaysLocal(dt, diff);
   }
@@ -4921,11 +4897,6 @@
     }
   }
 
-  /**
-   * 方向约定：按从左往右排列推进的热力图数据构建器。
-   * - 第 1 列（index 0）永远代表用户最早有记录的起点所在周（或 52 周窗口的最早周），
-   *   随着时间往右自然延展填充，不把当前日期放最右侧导致左侧出现大片空灰格子。
-   */
   function buildLeftToRightHeatmapModel(dailyMap = {}, opts = {}) {
     const metric = HEATMAP_METRIC_KEYS.includes(opts.metric) ? opts.metric : 'tokens';
     const maxWeeks = Math.max(4, Math.min(52, Number(opts.maxWeeks) || 52));
@@ -4974,7 +4945,6 @@
       windowStartMonday = addDaysLocal(todayMonday, -(maxWeeks - 1) * 7);
       colCount = maxWeeks;
     } else if (clampedSpanWeeks < minWeeks) {
-      // 向右延伸空白未来槽位，不向左侧填充空灰列
       colCount = minWeeks;
     }
 
@@ -5062,7 +5032,6 @@
       wb.level = wb.total <= 0 ? 0 : (wb.ratio >= 0.78 ? 4 : (wb.ratio >= 0.48 ? 3 : (wb.ratio >= 0.22 ? 2 : 1)));
     }
 
-    // 累计曲线采样，保持首尾精确且严格从左往右递增
     let cumulativePoints = activeDaySeries;
     if (cumulativePoints.length > 42) {
       const sampled = [];
@@ -5093,10 +5062,6 @@
     };
   }
 
-  /**
-   * 统一读取本地真实账本（桌面 + CLI 合并数据、会话档案、实时上下文快照、请求日志与账号信息）。
-   * 当宿主传参中 state.tokenHistory 为空时，回退读取 ANTIGRAVITY_TOKEN_DATA 与实时状态避免空数据展示。
-   */
   function resolveUnifiedLedgerSnapshot(deps = {}, filterState = {}) {
     const nonEmptyObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0 ? o : null);
     const nonEmptyArr = (a) => (Array.isArray(a) && a.length > 0 ? a : null);
@@ -5113,7 +5078,6 @@
     const sourceFilter = String(filterState.source || 'all');
     const accountScope = String(filterState.accountScope || 'all');
 
-    // 选择来源映射（桌面 + CLI 合并或按来源过滤；不要被空 {} 遮蔽真实账本）
     const bySource = nonEmptyObj(rawPayload.dailyMapBySource) || nonEmptyObj(closureTokenData.dailyMapBySource) || null;
     const baseDailyMap = (sourceFilter !== 'all' && bySource && nonEmptyObj(bySource[sourceFilter]))
       ? bySource[sourceFilter]
@@ -5128,9 +5092,6 @@
       ? rawDailyInsightsBySource[sourceFilter]
       : ((rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object') ? rawCsi.dailyInsights : {});
 
-    // 合并 dailyMap 与 crossSessionInsights.dailyInsights（优先保留逐日精确 costUSD，保持与主账本 0 误差同口径）
-    // 账号过滤：账号不是 all 时日统计与模型账本同步切换至采集端按账号归属的聚合（含 unattributed），
-    // 不回退读全账号全局 dailyModelMap，防止切换单账号时混入其他账号的历史模型。
     const acctAggAll = (rawCsi && rawCsi.dailyByAccount && typeof rawCsi.dailyByAccount === 'object') ? rawCsi.dailyByAccount : null;
     const acctAggBySource = (rawCsi && rawCsi.dailyByAccountBySource && typeof rawCsi.dailyByAccountBySource === 'object') ? rawCsi.dailyByAccountBySource : null;
     const usageByAccountMap = nonEmptyObj(rawPayload.usageByAccount)
@@ -5153,7 +5114,6 @@
           if (emailLow) matchedLowKeys.add(emailLow);
         }
       }
-      // 大小写无关遍历兜底，防止 mapObj 存大写 ACCT_... 而筛选器传小写 acct_... 漏单
       for (const k of Object.keys(mapObj)) {
         if (matchedLowKeys.has(String(k || '').trim().toLowerCase())) {
           return mapObj[k];
@@ -5195,7 +5155,6 @@
           if (sourceFilter !== 'all') return scopedUsageEntry.dailyModelMapBySource[sourceFilter] || {};
           return scopedUsageEntry.dailyModelMapBySource.all || {};
         }
-        // 已启用分账号视图但该账号无模型记录时保持隔离，不回退全局模型账本
         if (accountScopedDaily || usageByAccountMap) return {};
       }
       if (sourceFilter !== 'all' && globalModelBySource && globalModelBySource[sourceFilter] && typeof globalModelBySource[sourceFilter] === 'object') {
@@ -5297,7 +5256,6 @@
       dailySessionSum += rec.sessions || 0;
     }
 
-    // 会话列表归并：优先 extRaw.sessions（非空）-> rawCsi.sessionArchives -> 从 recentRequestLogs 聚合
     const recentLogs = Array.isArray(extRaw.recentRequestLogs) && extRaw.recentRequestLogs.length
       ? extRaw.recentRequestLogs
       : (Array.isArray(closureTokenData.recentRequestLogs) && closureTokenData.recentRequestLogs.length
@@ -5376,7 +5334,6 @@
       if (untilStr && s.date && s.date > untilStr) return false;
       if (normSourceFilter !== 'all' && s.source && String(s.source).trim().toLowerCase() !== normSourceFilter) return false;
       if (normAccountScope !== 'all') {
-        // 会话存档带 accountScopeKeys（可能跨账号）：大小写无关严格按归属过滤
         const keys = Array.isArray(s.accountScopeKeys) && s.accountScopeKeys.length
           ? s.accountScopeKeys.map((k) => String(k || '').trim().toLowerCase())
           : (s.accountScopeKey ? [String(s.accountScopeKey).trim().toLowerCase()] : null);
@@ -5385,7 +5342,6 @@
       return true;
     });
 
-    // 若日期聚合为空但 summary 有真实值（例如单测直接注入 summary），优雅回退到 summary
     const rawSum = (extRaw.summary && Object.keys(extRaw.summary).length ? extRaw.summary : null)
       || closureTokenData.summary
       || rawPayload.summary
@@ -5420,7 +5376,6 @@
       ? Number(((totalCache / totalInPlusCache) * 100).toFixed(1))
       : (rawSum.cacheReadStats?.cacheReadPct ?? null);
 
-    // 工具 / 技能 / 项目排行（支持日期过滤）
     const filterRankedByDate = (arr) => (Array.isArray(arr) ? arr : []).map((it) => {
       if (!it) return null;
       let cnt = Number(it.count || 0);
@@ -5455,7 +5410,6 @@
       commandRuns: Number(rawTallyTotals?.commandRuns || 0) || topCommands.reduce((s, x) => s + x.count, 0)
     };
 
-    // 真实项目名多级聚合（会话 workspaceTag/project/cwd -> rawCsi.topProjects -> extRaw.topProjects）
     const extractProjectName = (s) => {
       const direct = String(s?.workspaceTag || s?.project || '').trim();
       if (direct) return direct;
@@ -5493,7 +5447,6 @@
       topCommands = Array.from(cmdCounts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
     }
 
-    // 耗时与速度统计（同时兼容顶层速度字段与历史归档 speedArchive.* 字段）
     const speedRecords = Array.isArray(extRaw.speedRecords) && extRaw.speedRecords.length
       ? extRaw.speedRecords
       : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
@@ -5604,7 +5557,6 @@
     const avgTtftMs = ttftCount > 0 ? totalTtftMs / ttftCount : 0;
     const avgTps = tpsCount > 0 ? tpsSum / tpsCount : 0;
 
-    // 连续自然日序列：严格以今天（todayStr）为最后一列，缺日补零，不跳日
     const buildContinuousDays = (startDt, endDt) => {
       const out = [];
       const sNorm = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate());
@@ -5678,7 +5630,6 @@
       ? formatDurationCompact(activeTimeMs)
       : (rawSum.activeTimeLabel || (activeDaysCount > 0 ? `${activeDaysCount}d` : '--'));
 
-    // 来源占比（桌面 vs CLI，分账号模式下隔离读取当前账号的分来源日统计）
     const scopedSourceMap = isSingleAccountView
       ? (scopedUsageEntry?.dailyMapBySource || {
         desktop: acctAggBySource?.desktop ? (resolveScopedAccountEntry(acctAggBySource.desktop) || {}) : {},
@@ -5758,9 +5709,6 @@
     };
   }
 
-  /**
-   * 归拢全量缓存统计：全局命中率、当前会话命中率、累计缓存读取、新增非缓存输入占比、按模型缓存命中表现、预估节省费用。
-   */
   function isUnattributedModelSentinel(raw) {
     const s = String(raw || '').trim().toLowerCase();
     return s === '__unattributed__' || s === 'unattributed';
@@ -5827,7 +5775,6 @@
       sessionHitPct = Number(firstSessHitNum.toFixed(1));
     }
 
-    // 优先采用后端逐模型精确计算的 cacheSavingsUSD；缺失时按参考单价估算
     const exactSavedUsd = ivFiniteNumOrNull(ledger?.costEstimate?.cacheSavingsUSD);
     const tier = ledger?.referenceCost?.matchedTier || null;
     const rawInPerM = ivFiniteNumOrNull(tier?.inputPerMillion);
@@ -5838,7 +5785,6 @@
       ? exactSavedUsd
       : (totalCacheRead > 0 ? Math.max(0, (totalCacheRead / 1e6) * Math.max(0, inPerM - cachePerM)) : 0);
 
-    // 按模型聚合缓存命中表现（含写缓存分母）
     const byModelMap = new Map();
     const ingestModelRec = (modelKey, inp, cw, cap, out) => {
       const k = String(modelKey || '').trim();
@@ -5900,9 +5846,6 @@
     };
   }
 
-  /**
-   * 计算个人 Token 用量主页全部真实指标（5 项核心数据条 + 缓存总览 + 底部洞察键值）。
-   */
   function computeProfileHomeMetrics(ledger, opts = {}) {
     const allDaily = ledger?.allDailyMap || {};
     const todayStr = String(opts.todayStr || ledger?.todayStr || formatLocalYmdSafe(new Date()));
@@ -5930,7 +5873,6 @@
       }
     }
 
-    // 连续使用天数（最长连续 + 当前连续）
     let longestStreak = 0;
     let runningStreak = 0;
     let prevDt = null;
@@ -5958,11 +5900,9 @@
       cursorDt = addDaysLocal(cursorDt, -1);
     }
 
-    // 最长任务用时
     const longestTaskMs = Number(ledger?.summary?.maxLatencyMs || 0);
     const longestTaskLabel = longestTaskMs > 0 ? formatDurationCompact(longestTaskMs) : '--';
 
-    // 常用模型 & 推理强度占比
     const modelTotals = new Map();
     for (const dayModels of Object.values(ledger?.dailyModelMap || {})) {
       if (!dayModels || typeof dayModels !== 'object') continue;
@@ -6038,7 +5978,6 @@
     if (!doc) return null;
     const isExcluded = (node) => !node || node === sidebarContainer || node.contains?.(sidebarContainer) || sidebarContainer?.contains?.(node) || node.id === INSIGHTS_FULLPAGE_ID || node.id === PROFILE_HOME_PAGE_ID;
     const containsAuxSidebar = (node) => Boolean(node && typeof node.querySelector === 'function' && node.querySelector('[data-side-panel-open], [data-side-panel-focus-scope]'));
-    // 优先定位不包含右侧辅助栏的主会话主列（如 .left-session-slot），避免并排模式右侧腰斩裁切与标题叠字
     if (typeof doc.querySelector === 'function') {
       const convView = doc.querySelector('[data-testid="conversation-view"]');
       if (convView && !isExcluded(convView)) {
@@ -6108,11 +6047,6 @@
     return doc.body || null;
   }
 
-  /**
-   * 公共主内容区几何计算方法：供详细上下文、个人用量主页及兜底页面统一复用。
-   * 优先定位 2.37.0 主内容区容器（.agy-sheet / [data-testid="aux-pane-split"] / [data-testid="sidebar-split"] 主列），
-   * 并始终确保 top 不低于客户端标题栏下沿（title-menu-bar / 窗口控制栏），让整条客户端标题栏保持原生可见与可拖拽。
-   */
   function computeMainContentRect(doc, win, sidebarContainer) {
     const safeRect = (el) => {
       if (!el || typeof el.getBoundingClientRect !== 'function') return null;
@@ -6128,7 +6062,6 @@
     const vw = Math.max(0, Math.round(Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0));
     const vh = Math.max(0, Math.round(Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0));
 
-    // 1. 测量客户端顶部标题栏下沿（覆盖菜单栏与页面自绘窗口控制按钮行）
     let titleBarBottom = 0;
     let titleBarEl = null;
     if (doc && typeof doc.querySelector === 'function') {
@@ -6156,7 +6089,6 @@
       }
     }
 
-    // 2. 定位 2.37.0 主内容区容器（优先 .agy-sheet -> aux-pane-split -> sidebar-split 主列 -> .workspace-row）
     let contentHost = null;
     let source = 'fallback';
     if (doc && typeof doc.querySelector === 'function') {
@@ -6209,7 +6141,6 @@
       const cr = safeRect(contentHost);
       left = Math.max(0, Math.round(cr.left));
       top = Math.max(titleBarBottom, Math.round(cr.top));
-      // 独立页面完整接管右侧主区：直达窗口最右边界 vw 与最底边 vh，彻底覆盖旧会话底栏与右侧分屏辅助面板
       right = vw > 0 ? vw : Math.round(cr.right);
       bottom = vh > 0 ? vh : Math.round(cr.bottom);
       sidebarCollapsed = left < 80;
@@ -6232,7 +6163,6 @@
     const width = Math.max(0, right - left);
     const height = Math.max(0, bottom - top);
 
-    // 3. 侧边栏收起时，检测 2.37.0 左上角原生浮动按钮簇（含 sidebar-toggle，位于 .agy-inset-shell 内 z-50）
     let hasNativeSidebarToggle = false;
     let floatInsetTop = 0;
     let floatInsetLeft = 0;
@@ -6247,7 +6177,6 @@
       }
     }
 
-    // 4. 检测右上角悬浮系统窗口控制区（最小化/最大化/×）是否侵入独立页顶部，防止右上角操作按钮与 × 上下贴死
     let windowControlsInsetTop = 0;
     if (doc && typeof doc.querySelectorAll === 'function') {
       try {
@@ -6284,14 +6213,6 @@
     };
   }
 
-  /**
-   * 独立页原生顶栏遮罩带（#ag-standalone-titlebar-mask）幂等同步：
-   * - 供「上下文汇总」「个人主页」「社区讨论」三张左侧独立页面共享；
-   * - 仅遮盖顶栏中间旧会话面包屑与会话操作按钮（如打开 IDE、分栏、Context Viewer 标签页），
-   *   精确避让左上角全局工具按钮簇（A 菜单、侧栏开关、前进后退、全局搜索、深浅色三态胶囊）
-   *   与最右上角窗口控制按钮（最小化/最大化/关闭，兜底 140px）；
-   * - 实时采集宿主顶栏背景色与底边框，并保持 -webkit-app-region: drag 让用户可正常拖拽窗口。
-   */
   function syncStandaloneTitlebarMask(doc, win, opts = {}) {
     if (!doc) return { active: false, visible: false, maskEl: null };
     const safeRect = (el) => {
@@ -6356,7 +6277,6 @@
       ? Math.round(sbRect.right)
       : Math.max(0, Math.round(Number(rect?.left || 0)));
 
-    // 1. 动态测量左上角全局客户端工具簇最右侧按钮的 rect.right + 8（至少 >= sidebarRight，macOS 强制避让红黄绿交通灯 78px）
     let maxLeftToolRight = 0;
     const isExpandedSidebar = sidebarRight >= 120;
     const leftClusterLimitX = vw > 0
@@ -6454,7 +6374,6 @@
     const macTrafficLightFloor = isMacPlatform ? 78 : 0;
     const maskLeft = Math.max(sidebarRight, maxLeftToolRight, floatInsetRight > 0 ? floatInsetRight + 8 : 0, macTrafficLightFloor);
 
-    // 2. 动态测量最右上角窗口控制区（最小化 / 最大化 / 关闭）宽度，Windows/Linux 兜底 140px，macOS 交通灯在左上故不硬留 140px
     let winControlsReserveRight = 0;
     let minWinCtrlLeft = Number.POSITIVE_INFINITY;
     const winCtrlSelectors = [
@@ -6520,7 +6439,6 @@
       };
     }
 
-    // 3. 实时采集宿主顶栏真实计算背景色与底边框（短时缓存 + 主题签名变更即时穿透，消除频繁 getComputedStyle）
     const isTransparentColor = (raw) => {
       const s = String(raw || '').trim().toLowerCase();
       if (!s || s === 'transparent') return true;
@@ -6594,7 +6512,6 @@
       borderBottomCss = '';
     }
 
-    // 4. 挂载并更新唯一 #ag-standalone-titlebar-mask 节点
     let maskEl = existing;
     const mountHost = doc.body || doc.documentElement;
     if (!maskEl && mountHost && typeof doc.createElement === 'function') {
@@ -6612,7 +6529,6 @@
     if (!maskEl) {
       return { active: true, visible: false, left: maskLeft, right: winControlsReserveRight, height: titleBarBottom, maskEl: null };
     }
-    // 清理可能出现的重复节点
     try {
       if (typeof doc.querySelectorAll === 'function') {
         for (const dup of Array.from(doc.querySelectorAll(`#${STANDALONE_TITLEBAR_MASK_ID}`) || [])) {
@@ -6655,15 +6571,6 @@
     };
   }
 
-  /**
-   * 2b. 左栏「详细上下文」与「个人 Token 用量主页」宿主集成控制器：
-   *    - 同态对齐左栏官方导航项，更名为 详细上下文 / 詳細上下文 / Context Details
-   *    - 接通插件真实本地账本（桌面 + CLI 合并数据、会话列表、实时快照与历史消耗）
-   *    - 完整承载「个人 Token 用量主页」，挂载 window.__agContextMeterViews 并监听自定义事件
-   *    - z-index 严格设为 20，仅覆盖右侧主内容区，严格低于左下角账号上拉菜单（2147483646）与顶层弹窗
-   */
-  // Server percentages cannot be summed across accounts. For the "all"
-  // page, show a labelled single-account view or no data at all.
   function profileQuotaKey({ scope, active }) {
     const key = String((scope === 'all' ? active : scope) || '').trim().toLowerCase();
     return /^acct_[0-9a-f]{16}$/.test(key) ? key : '';
@@ -6688,8 +6595,6 @@
     } catch { return null; }
   }
 
-  // Reuse the visible profile's sync ticks. A failed local read is not a
-  // cache hit, even when the scheduled snapshot clock is disabled.
   function createProfileQuotaSync({ query, activeScope, getRevision, current, apply, now = Date.now }) {
     let latest;
     return () => {
@@ -6718,8 +6623,7 @@
   }
 
   function createSidebarInsightsHostController(deps = {}) {
-    // An empty live identity means signed out. Never substitute the account
-    // attached to an older Token history response in that case.
+
     const activeQuotaScope = ledger => typeof deps.getActiveQuotaScope === 'function'
       ? deps.getActiveQuotaScope() : ledger?.account?.accountScopeKey;
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
@@ -6755,7 +6659,6 @@
       scrollRestoreRafIds.clear();
     }
 
-    // 统一滚动快照：捕获全页容器自身及内部所有带滚动条子容器的 scrollTop / scrollLeft / 贴底态
     function resolveScrollChildKey(node, surfaceEl, idxCounters) {
       if (!node || node === surfaceEl) return '';
       if (node.id) return `id:${node.id}`;
@@ -6890,7 +6793,6 @@
           if (targetEl) applyScrollBoxRestore(targetEl, item, onlyIfResetToZero);
         }
       };
-      // 同步帧内立即恢复，杜绝肉眼可见的回顶闪烁
       applyPass(false);
       if (typeof win?.requestAnimationFrame === 'function') {
         const prevRaf = scrollRestoreRafIds.get(surfaceEl);
@@ -7078,7 +6980,6 @@
       };
       if (typeof win?.requestAnimationFrame === 'function') {
         sidebarHostMutationRafId = win.requestAnimationFrame(runSync);
-        // 后台/失焦窗口或 headless 环境下 rAF 可能暂停，50ms 兜底防永久挂起（正常前台下一帧即取消）
         sidebarHostMutationFallbackTimer = setTimeout(runSync, 50);
       } else {
         runSync();
@@ -7128,7 +7029,6 @@
         sidebarBootOrDetachObserver = new Obs(() => {
           if (disposed || isInternalSidebarSync) return;
           if (isSupersededInsightsInstance()) { destroy(); return; }
-          // O(1) 短路：隐藏入口模式下或按钮与侧栏容器均在位时，零 DOM 查询、零 rAF 调度
           const btnIntact = sidebarNavEntryHidden
             || Boolean(
               sidebarBtnEl
@@ -7471,7 +7371,6 @@
       try {
         const isLight = typeof isLightOverride === 'boolean' ? isLightOverride : resolvePageLightTheme();
         btn.setAttribute?.('data-ag-si-theme', isLight ? 'light' : 'dark');
-        // 清理可能残留的旧版静态 RGB 内联变量
         btn.style.removeProperty?.('--ag-si-inactive-color');
         btn.style.removeProperty?.('--ag-si-inactive-opacity');
         btn.style.removeProperty?.('--ag-si-active-bg');
@@ -7634,7 +7533,6 @@
               pg.style.setProperty('bottom', '0px', 'important');
               pg.style.setProperty('height', `${rect.height}px`, 'important');
             }
-            // 高于主内容区（z-0/20/30），低于 2.37.0 左上角侧栏切换浮动条（z-50）与顶层弹窗/账号菜单
             pg.style.setProperty('z-index', '40', 'important');
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
             pg.style.setProperty('--ag-si-top', `${rect.top}px`);
@@ -7844,7 +7742,6 @@
       const needTipMeasure = Boolean(opts.measure || hoverTipGeomDirty || hoverTipSizeCache.text !== text || !(hoverTipSizeCache.width > 0));
       const needAnchorMeasure = Boolean(!hasPointerCoords && hoverTipTarget && (opts.measure || hoverTipAnchorCache.target !== hoverTipTarget));
 
-      // 读阶段与写阶段严格分离：pointermove 仅走 rAF 纯 transform 写入，零布局读取；仅切换提示内容时在 rAF 内先统一读取尺寸再写入 transform
       const runMeasureAndPlace = (px, py) => {
         if (!hoverTipEl || hoverTipEl.style.display === 'none') return;
         if (needTipMeasure) {
@@ -7893,7 +7790,6 @@
         hideHoverTip();
         return;
       }
-      // 读阶段优先：在任何 DOM 写入前一次性采集滚动位置、主题属性与必要的锚点几何，避免读写交错触发强制回流
       const surface = target.closest?.('[data-ag-page-theme]') || null;
       const nextScrollTop = surface ? (surface.scrollTop || 0) : 0;
       const nextScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
@@ -7923,7 +7819,6 @@
       hoverTipScrollTop = nextScrollTop;
       hoverTipScrollLeft = nextScrollLeft;
 
-      // 写阶段集中执行
       if (hoverTipEl.getAttribute?.('data-theme') !== nextTheme) {
         hoverTipEl.setAttribute('data-theme', nextTheme);
       }
@@ -8003,9 +7898,6 @@
       }
     }
 
-    /**
-     * 关闭当前打开的主题下拉浮层，并按需归还触发器焦点
-     */
     function closeThemedSelectMenu(opts = {}) {
       if (themedSelectCleanup) {
         try { themedSelectCleanup(); } catch { }
@@ -8041,9 +7933,6 @@
       }
     }
 
-    /**
-     * 创建对齐插件深浅色主题与 select_ui 动效的自定义下拉组件（替代原生 <select>）
-     */
     function createThemedSelect({ items = [], value = 'all', ariaLabel = '', dataAttr = '', extraClass = '', surfaceEl = null, disabled = false, onChange = null } = {}) {
       const normalized = (Array.isArray(items) ? items : []).map((it) => ({
         value: String(it?.value ?? ''),
@@ -8091,7 +7980,6 @@
       caret.appendChild(caretPath);
       trigger.appendChild(caret);
 
-      // 兼容外部或测试脚本通过 .value 读取与赋值
       try {
         Object.defineProperty(trigger, 'value', {
           configurable: true,
@@ -8474,8 +8362,7 @@
 
     function ensureFullPageContainer() {
       if (!doc) return null;
-      // The detailed page is a workspace-level surface: it must cover both the
-      // conversation pane and the auxiliary plugin pane, not just the chat column.
+
       const host = doc.body || doc.documentElement;
       if (!host) return null;
       mainHostEl = host;
@@ -8501,7 +8388,6 @@
       const host = doc.body || doc.documentElement;
       if (!host) return null;
       mainHostEl = host;
-      // 清除任何非当前实例持有的残留同名节点，杜绝双层叠放遮挡交互
       try {
         for (const dup of Array.from(doc.querySelectorAll?.(`#${PROFILE_HOME_PAGE_ID}`) || [])) {
           if (dup && dup !== profileEl) dup.remove?.();
@@ -8808,7 +8694,6 @@
       return 1;
     }
 
-    // 轨道按原始数值分配长度。耗时按先后累积偏移，键盘与鼠标共用提示。
     function createSpectrum(segments, centerText, { waterfall = false, mini = false } = {}) {
       const scale = doc.createElement('div');
       scale.className = 'ag-ci-spectrum' + (waterfall ? ' is-waterfall' : '') + (mini ? ' is-mini' : '');
@@ -8889,7 +8774,6 @@
       const shell = doc.createElement('div');
       shell.className = 'ag-ci-shell';
 
-      // 顶栏与全部分段滑块轨道持久化保活：切换标签或后台刷新绝不销毁重建滑块 DOM，零抽搐
       const header = doc.createElement('header');
       header.className = 'ag-ci-header';
       const sidebarReopen = doc.createElement('button');
@@ -8936,7 +8820,6 @@
         rb.setAttribute('aria-pressed', 'false');
         rb.textContent = rLabel;
         rb.addEventListener('click', () => {
-          // 点击当帧第一行立即切换时间范围按钮高亮与滑块位置
           for (const k of ['7d', '30d', 'all']) {
             rangeBtns[k]?.setAttribute?.('aria-pressed', k === rk ? 'true' : 'false');
           }
@@ -9030,7 +8913,6 @@
         sb.setAttribute('aria-pressed', 'false');
         sb.textContent = sLabel;
         sb.addEventListener('click', () => {
-          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
           for (const k of ['all', 'desktop', 'cli']) {
             srcBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
           }
@@ -9138,7 +9020,6 @@
         tb.textContent = tabText;
         tb.addEventListener('click', () => {
           if (pageCtrl.getState().activeTab === tabKey) return;
-          // 点击当帧第一行立即切换顶栏 Tab 选中态与滑块位置
           for (const k of ['overview', 'compare']) {
             topTabBtns[k]?.setAttribute?.('aria-selected', k === tabKey ? 'true' : 'false');
           }
@@ -9152,7 +9033,6 @@
       }
       shell.appendChild(topTabs);
 
-      // 持久化保活概览区内的热力图指标分段器与会话排序分段器，确保切换时滑块轨道 DOM 零重建、零抽搐
       const metricSeg = doc.createElement('div');
       metricSeg.className = 'ag-ci-seg';
       const metricBtns = Object.create(null);
@@ -9164,7 +9044,6 @@
         mb.setAttribute('aria-pressed', 'false');
         mb.textContent = mLbl;
         mb.addEventListener('click', () => {
-          // 点击当帧第一行立即切换热力图指标按钮高亮态与滑块位置
           for (const k of ['sessions', 'tokens']) {
             metricBtns[k]?.setAttribute?.('aria-pressed', k === mk ? 'true' : 'false');
           }
@@ -9188,7 +9067,6 @@
         sb.setAttribute('aria-pressed', 'false');
         sb.textContent = sLbl;
         sb.addEventListener('click', () => {
-          // 点击当帧第一行立即切换排序按钮高亮态与滑块位置
           for (const k of ['recent', 'tokens', 'context']) {
             sortBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
           }
@@ -9350,8 +9228,6 @@
         const looksLikeSessionId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || '').trim());
         const isSystemNoise = /<SYSTEM_MESSAGE>|not actually sent by the user|^(?:创建于|Created at)/i;
 
-        // 真实标题优先级：宿主左栏标题 > 账本真实标题 > 首条用户消息 > 最近内容 > 未命名占位.
-        // 编号只用于内部定位，不作为用户可见标题.
         let untitledCnt = 0;
         const dayCntMap = new Map();
         enrichedSessions = ledger.sessions.map((s) => {
@@ -9417,7 +9293,6 @@
       const shellState = ensureFullPageShell(copy);
       const bodySlot = shellState.bodySlot;
 
-      // 原地同步保活外壳：日期分段、日期范围芯片、来源分段、账号范围下拉与顶部双标签（零销毁重建滑块轨道 DOM）
       const attachGliderNow = resolveMagneticGlider();
       const rangeChanged = shellState.lastRange !== null && shellState.lastRange !== st.dateRange;
       for (const rk of ['7d', '30d', 'all']) {
@@ -9460,7 +9335,6 @@
       }
       shellState.lastSource = sourceFilter;
 
-      // 账号范围：与个人用量页同一口径（按账号归属的完整日聚合），含「无法归属的历史」；只有一个归属键时不显示
       {
         const seenKeys = new Set();
         const entries = [];
@@ -9575,8 +9449,7 @@
                 selectedHeatmapDate = '';
                 sessionPage = 1;
                 pageScrollMemory = pageEl?.scrollTop || 0;
-                // setFilters always repaints. Stage the range until the next explicit
-                // page action and commit it together with that action, once.
+
                 if (!pageCtrl.pendingCompareRange) {
                   const { getState, setFilters } = pageCtrl;
                   pageCtrl.getState = () => ({ ...getState(), dateRange: pageCtrl.pendingCompareRange });
@@ -9648,7 +9521,6 @@
         heatThresholdSig
       ].join('§§');
 
-      // 脏检查短路：页面已打开且内容签名未发生任何实质变化时，直接跳过内容区 DOM 重建，避免滚动抖动
       if (!renderOpts?.force && !topTabChanged && lastFullPageRenderSig === fullPageContentSig && bodySlot.firstChild) {
         if (statAggMemo.ledgerRef === ledger && statAggMemo.statTotals) statAggMemo.hits += 1;
         if (sessionAggMemo.ledgerRef === ledger && sessionAggMemo.groupProjectCounts) sessionAggMemo.hits += 1;
@@ -9814,8 +9686,7 @@
           explicitConfig: latestHeatThresholdConfig || deps?.heatThresholdConfig || null
         })
         : null;
-      // The session list can be partial. The daily ledger and the list overlap,
-      // so take the larger count for the grid, tooltip and selected day.
+
       const sessionsForDay = (date, count) => Math.max(Number(count) || 0, daySessionCount.get(date) || 0);
       const heatValueOf = (cell) => {
         if (!cell || cell.future) return 0;
@@ -9827,14 +9698,10 @@
         return max;
       }, 0);
 
-      // ================================================================
-      // 第 1 行：三区总览（左 2x3 KPI 卡 | 中 连续自然日双柱图 | 右 自然日活跃度矩阵热力图）
-      // ================================================================
       const row1 = doc.createElement('div');
       row1.className = 'ag-ci-first ag-ci-row1-overview';
       row1.setAttribute('data-om-ci-row', '1');
 
-      // 1A. 左 2x3 KPI 卡
       const kpiGrid = doc.createElement('div');
       kpiGrid.className = 'ag-ci-kpi-grid-2x3 ag-ci-kpis';
       const scopedTps = statsActive ? statTotals.rates / Math.max(1,statTotals.samples) : Number(summary.avgTps || 0);
@@ -9867,7 +9734,6 @@
       }
       row1.appendChild(kpiGrid);
 
-      // 1B. Last 7 days, always seven natural columns ending today.
       const chartCard = doc.createElement('div');
       chartCard.className = 'ag-ci-card ag-ci-usage-card';
       chartCard.setAttribute('data-ag-ci-7d-chart', 'true');
@@ -9991,7 +9857,6 @@
       chartCard.appendChild(usagePlot);
       row1.appendChild(chartCard);
 
-      // 1C. Eight-week activity calendar, Monday-first.
       const heatCard = doc.createElement('div');
       heatCard.className = 'ag-ci-card ag-ci-heat-card';
       heatCard.setAttribute('data-om-ci-heatmap', 'true');
@@ -10141,14 +10006,10 @@
       }
       row1.appendChild(heatCard);
 
-      // ================================================================
-      // 第 2 行：用量光谱与耗时瀑布
-      // ================================================================
       const row2 = doc.createElement('div');
       row2.className = 'ag-ci-grid-2';
       row2.setAttribute('data-om-ci-row', '2');
 
-      // 2A. Token 统计
       const tokCard = doc.createElement('div');
       tokCard.className = 'ag-ci-card';
       tokCard.setAttribute('data-om-ci-card', 'token-stats');
@@ -10212,7 +10073,6 @@
       tokCard.appendChild(tokBody);
       row2.appendChild(tokCard);
 
-      // 2B. 耗时统计（仅显示真实可采集维度，不编造）
       const timeCard = doc.createElement('div');
       timeCard.className = 'ag-ci-card';
       timeCard.setAttribute('data-om-ci-card', 'timing-stats');
@@ -10294,9 +10154,6 @@
       timeCard.appendChild(timeBody);
       row2.appendChild(timeCard);
 
-      // ================================================================
-      // 第 3 行：等宽四列排行卡（项目分布 / 技能加载 / 工具调用 / 命令执行）
-      // ================================================================
       const rankGrid = doc.createElement('div');
       rankGrid.className = 'ag-ci-grid-4';
       rankGrid.setAttribute('data-om-ci-row', '3');
@@ -10352,14 +10209,10 @@
         onSelect: (name) => pickAndRender('commands', name)
       }));
 
-      // ================================================================
-      // 第 4 行：会话网格卡片区（工具条 + 3–6 列自适应卡片网格 + 底部分页）
-      // ================================================================
       const sessCard = doc.createElement('div');
       sessCard.className = 'ag-ci-card ag-ci-sessions-card';
       sessCard.setAttribute('data-om-ci-row', '4');
 
-      // 过滤与排序（直接复用记忆化结果）
       const gridSessions = memoGridSessions;
       const untitledTotal = cachedUntitledTotal;
       const sessToolbar = doc.createElement('div');
@@ -10483,8 +10336,6 @@
       sessToolbar.appendChild(sessRight);
       sessCard.appendChild(sessToolbar);
 
-      // Project groups, the chip rail. Counts follow every session
-      // filter except the project chip itself, so a tool filter updates them.
       const groupScopeSessions = memoGroupScopeSessions;
       const groupProjectCounts = memoGroupProjectCounts;
       const groupsRow = doc.createElement('div');
@@ -10536,7 +10387,6 @@
       }
       sessCard.appendChild(groupsRow);
 
-      // 卡片网格 + 分页
       const PAGE_SIZE = 12;
       const totalPages = Math.max(1, Math.ceil(gridSessions.length / PAGE_SIZE));
       if (sessionPage > totalPages) sessionPage = totalPages;
@@ -10696,7 +10546,6 @@
         for (const n of nextBodyNodes) bodySlot.appendChild(n);
       }
 
-      // 挂载完成后再懒挂载或增量同步内置保活分段滑块，确保几何测量真实、平滑过渡零抽搐且零多余 rAF
       if (!shellState.metricSegGlider) {
         shellState.metricSegGlider = attachGliderNow ? attachGliderNow(shellState.metricSeg, '.ag-ci-seg-btn') : null;
       } else if (metricChanged) {
@@ -10735,10 +10584,6 @@
       }
     }
 
-    /**
-     * 套餐价格：0.9.3 的定价矩阵与价格解析完整保留在 meter-core，这里把它接回个人用量主页。
-     * 数据源：deps.getPlanStatus → resolveEffectivePlanStatus 输出；地区参考价矩阵来自 __AGContextMeterCore。
-     */
     function resolvePlanPriceCore() {
       try {
         return (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) || null;
@@ -11009,7 +10854,6 @@
       const card = doc.createElement('div');
       card.className = 'ag-ph-card';
       card.setAttribute('data-om-ph-plan-price', 'true');
-      // 0.9.3 套餐选择与编辑整套挪进本页：档位、国家、地区、币种、参考价 / 自定义实付与保存
       if (typeof deps.mountPlanEditor === 'function') {
         const planEditorMount = doc.createElement('div');
         planEditorMount.className = 'ag-ph-plan-editor-mount';
@@ -11055,7 +10899,6 @@
       hdr.appendChild(toggle);
       card.appendChild(hdr);
 
-      // 价格主行
       const priceRow = doc.createElement('div');
       priceRow.className = 'ag-ph-plan-price-row';
       const priceVal = doc.createElement('span');
@@ -11091,7 +10934,6 @@
       priceRow.appendChild(tagEl);
       card.appendChild(priceRow);
 
-      // 元信息
       const meta = doc.createElement('div');
       meta.className = 'ag-ph-plan-meta';
       const metaSpecs = [
@@ -11111,7 +10953,6 @@
       }
       card.appendChild(meta);
 
-      // 价格模式切换（跟随参考价 / 自定义实付）
       const modeWrap = doc.createElement('div');
       modeWrap.className = 'ag-ph-plan-mode';
       modeWrap.setAttribute('role', 'group');
@@ -11142,7 +10983,6 @@
       if (card.__agPlanEditorMount) card.appendChild(card.__agPlanEditorMount);
 
       if (profilePlanExpanded) {
-        // 套餐权益
         const spec = model.spec || {};
         const specRows = [
           [copyText.profilePlanPriceMultiplier, spec.multiplier != null ? `${spec.multiplier}x` : null],
@@ -11170,7 +11010,6 @@
           card.appendChild(specList);
         }
 
-        // 地区 × 档位参考价矩阵
         const matrix = model.core && model.core.SUBSCRIPTION_TIER_REGION_PRICES;
         if (matrix && typeof matrix === 'object') {
           const wrap = doc.createElement('div');
@@ -11216,9 +11055,6 @@
       return card;
     }
 
-    /**
-     * 就地同步个人用量主页的套餐价格卡数值与状态，不重建 ag-ph-plan-editor-mount 以保持下拉/输入焦点稳定。
-     */
     function syncProfilePlanPriceCard() {
       if (disposed || !profileEl || !profileActive) return false;
       let planStatus = null;
@@ -11315,9 +11151,6 @@
       return true;
     }
 
-    /**
-     * 渲染「个人 Token 用量主页」（居中极简布局，承载用量概览、左起热力图、全量缓存总览与底部洞察）
-     */
     let __agActiveAvatarHatSeq = 0;
   function buildActiveAvatarHatSvgHtml(prefix) {
     __agActiveAvatarHatSeq += 1;
@@ -11717,7 +11550,6 @@
         b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
         b.addEventListener('click', () => {
           if (profileSubtab === sk) return;
-          // 点击当帧第一行立即切换个人主页子指标按钮高亮与滑块位置
           for (const k of subtabOrder) {
             subtabBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
           }
@@ -11745,7 +11577,6 @@
         sb.textContent = srcLbl;
         sb.addEventListener('click', () => {
           if (profileSourceFilter === srcK) return;
-          // 点击当帧第一行立即切换来源按钮高亮与滑块位置
           for (const k of ['all', 'desktop', 'cli']) {
             srcBtns[k]?.setAttribute?.('aria-pressed', k === srcK ? 'true' : 'false');
           }
@@ -12522,7 +12353,6 @@
             mb.textContent = copy.profileHeatmapModes[mk];
             mb.addEventListener('click', () => {
               if (profileHeatmapMode === mk) return;
-              // 点击当帧第一行立即切换热力图视图模式高亮态
               for (const bNode of Array.from(modeSeg.querySelectorAll('.ag-ph-seg-btn') || [])) {
                 bNode.setAttribute('aria-pressed', bNode.getAttribute('data-heat-mode') === mk ? 'true' : 'false');
               }
@@ -12879,10 +12709,6 @@
       deps.onRouteChange?.({ route: profileActive ? 'profile-home' : 'conversation', active: profileActive });
     }
 
-    /**
-     * 打开个人用量页时的账号范围：显式 detail.accountScope 优先；头像直达（source 含 avatar）落在当前账号；
-     * 其余入口回到「全部账号」，避免沿用上一次下拉的陈旧选择。
-     */
     function resolveProfileOpenAccountScope(detail) {
       const explicit = String(detail?.accountScope || '').trim();
       if (explicit) return explicit;
@@ -12907,7 +12733,6 @@
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
-      // 顶栏用量二级的「缓存记录」落到独立子页；套餐配置入口统一落到「套餐设置」独立子页
       if (section === 'cache') profileSubtab = 'cache';
       if (section === 'plan-price' || section === 'plan') {
         profileSubtab = 'plan';
@@ -13034,8 +12859,7 @@
 
     function openContextDetails(ctx = null) {
       if (disposed) return { active: false };
-      // 详细上下文与个人用量主页互斥：打开详细页必须先撤掉主页，避免宿主重排/侧栏切换后
-      // 详细页被关闭时把后台的个人主页顶到前台，形成错误的右上角 UI。
+
       if (profileActive) closeProfileHome({ viaSwitch: true });
       return pageCtrl.openPage(ctx || (typeof deps.getConversationSnapshot === 'function' ? deps.getConversationSnapshot() : null));
     }
@@ -13103,7 +12927,6 @@
       const closest = typeof target.closest === 'function' ? (sel) => target.closest(sel) : () => null;
       if (closest('input, textarea, [contenteditable="true"]')) return false;
 
-      // 排除侧边栏折叠/展开按钮，避免收起侧栏误关详情页
       const toggleBtn = closest('button, [role="button"]');
       if (toggleBtn) {
         const toggleTid = String(toggleBtn.getAttribute?.('data-testid') || '').toLowerCase();
@@ -13111,16 +12934,13 @@
         if (toggleTid === 'sidebar-toggle' || /^(切换侧边栏|切换侧面板|切换概览面板|toggle sidebar|collapse sidebar|expand sidebar)$/i.test(toggleLabel)) return false;
       }
 
-      // 1. 直接命中带会话标识或会话链接的左侧会话项（无论标签是否为 button / a / div）
       const sessionNode = closest('[data-session-id], [data-cascade-id], a[href*="/c/"]');
       if (sessionNode && !pageEl?.contains?.(sessionNode) && !profileEl?.contains?.(sessionNode) && !isSidebarAccountOverlayEvent(ev, sessionNode)) {
         return true;
       }
 
-      // 2. 命中宿主左侧项目与会话分组区（[data-sidebar-section-drop-id]）内的任意会话行
       const projectSection = closest('[data-sidebar-section-drop-id]');
       if (projectSection && !pageEl?.contains?.(projectSection) && !profileEl?.contains?.(projectSection)) {
-        // 排除直接点在分组外框空白或项目标题折叠按钮上
         const projectHdr = closest('[data-project-label]');
         if (projectHdr) return false;
         const rowNode = closest('button, a, [role="button"], [role="listitem"], [role="treeitem"], [role="option"], [tabindex], .left-nav-item, .cursor-pointer');
@@ -13129,7 +12949,6 @@
         }
       }
 
-      // 3. 命中左侧边栏容器内任意其他交互导航项或会话项（不因 closest('[data-testid]') 落到外层侧边栏容器而漏判）
       const sidebarRoot = boundSidebarContainer || closest('aside, [data-testid*="sidebar"], .bg-sidebar');
       if (sidebarRoot && (sidebarRoot === target || sidebarRoot.contains?.(target))) {
         const hit = closest('button, a, [role="button"], [role="listitem"], [role="treeitem"], [role="option"], .left-nav-item, .cursor-pointer');
@@ -13138,7 +12957,6 @@
         }
       }
 
-      // 4. 命中原生全局导航按钮（设置 / 新建会话 / 自动化 / 自定义扩展）
       const hitBtn = closest('button, a, [role="button"]');
       if (hitBtn && hitBtn !== boundSidebarContainer && hitBtn !== sidebarBtnEl && !sidebarBtnEl?.contains?.(hitBtn) && !isSidebarAccountOverlayEvent(ev, hitBtn)) {
         const tid = String(hitBtn.getAttribute?.('data-testid') || '').toLowerCase();
@@ -13159,7 +12977,6 @@
     const onSidebarNativeClick = (ev) => {
       if (disposed || (!pageCtrl.getState().active && !profileActive)) return;
       if (!isSidebarInteractiveNavOrSessionTarget(ev?.target, ev)) return;
-      // 不阻止默认行为或冒泡，让宿主原生会话切换与激活逻辑照常执行，仅立即退出全页覆盖
       if (pageCtrl.getState().active) pageCtrl.closePage({ viaNativeNav: true });
       if (profileActive) closeProfileHome({ viaNativeNav: true });
     };
@@ -13295,7 +13112,6 @@
       lastResolvedThemeCache.ts = 0;
       lastBtnSafetyCache.ts = 0;
       if (!hasActiveView) {
-        // Inactive views incur 0 DOM/canvas redraws; invalidated theme cache ensures next open reflects new palette immediately.
         return;
       }
       const detailLight = typeof ev?.detail?.isLight === 'boolean' ? ev.detail.isLight : null;
@@ -13510,7 +13326,6 @@
         if (pageCtrl.getState().active) {
           try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
         }
-        // 仅收起侧栏「详细上下文」导航按钮，不关闭也不阻止用户通过左下角头像打开「个人 Token 用量主页」
         if (boundClickBtnEl) {
           try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
           boundClickBtnEl = null;
@@ -13548,7 +13363,6 @@
       }
       registerGlobalViewsBridge();
       if (sidebarNavEntryHidden) {
-        // 即使隐藏侧栏导航按钮，仍静默绑定宿主侧栏容器以便打开个人 Token 用量主页时准确计算主内容区几何
         try {
           if (!boundSidebarContainer || !boundSidebarContainer.isConnected) {
             const anchorInfo = findSidebarNavAnchor(doc);
@@ -13586,7 +13400,6 @@
         sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-color')
         || sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-bg')
       );
-      // 侧栏按钮与宿主侧栏容器均保持挂载、全局唯一、语言与主题未变且未打开详细上下文/个人主页全页时，直接快速返回，避免切会话期重复扫侧栏 DOM
       if (
         !langChanged
         && themeSigNow === lastSyncMountThemeSig
@@ -13641,8 +13454,7 @@
       const copy = getInsightsCopy(lang);
       const refBtn = anchor.referenceBtn || null;
       const baseCls = sanitizeSidebarBtnClass(refBtn);
-      // 入口双通道：左侧栏自定义导航项保留（原有入口，不删除），同时在「当前会话上下文」标题行
-      // 增加一枚图标入口，方便在辅助栏停靠/侧栏折叠时也能直达详细上下文。
+
       const mountSidebarNavEntry = true;
 
       isInternalSidebarSync = true;
@@ -13655,7 +13467,6 @@
             && existingLiveBtn.getAttribute?.('data-ag-si-retired') !== '1'
             && anchor.parent.contains?.(existingLiveBtn)
           ) {
-            // 同 ID 健康在位节点无损收编：保留节点引用不 remove()，彻底止战旧 Preload 隔离世界 60fps 乒乓互删
             sidebarBtnEl = existingLiveBtn;
             const existingRow = existingLiveBtn.closest?.('[data-ag-sidebar-insights-row="true"]') || null;
             sidebarRowEl = (existingRow && anchor.parent.contains?.(existingRow)) ? existingRow : existingLiveBtn;
@@ -13969,12 +13780,6 @@
     };
   }
 
-  /**
-   * 3a. 会话顶栏 6 标签紧邻排序同步器（无抽搐原地重排）：
-   *    确保顶部标签栏严格按「对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 编队」紧邻排列，
-   *    不销毁任何既有按钮节点，100% 保留 click 事件监听、aria-selected 高亮态与磁吸滑块坐标，
-   *    并同步捕获左右方向键使其按排好后的紧邻顺序切换。
-   */
   function syncSessionTopbarTabOrder(rootOrDoc, order = SESSION_TOPBAR_TAB_ORDER) {
     const targetOrder = Array.isArray(order) && order.length ? order : SESSION_TOPBAR_TAB_ORDER;
     if (!rootOrDoc) return { found: false, reordered: false, order: [] };
@@ -14028,7 +13833,6 @@
         && currentKeys.every((k, idx) => k === desiredKeys[idx]);
 
       if (!alreadyOrdered) {
-        // 原地最小移动重排：不销毁任何按钮节点，100% 保留原有事件监听与选中状态
         for (let i = 0; i < desiredButtons.length; i += 1) {
           const wantBtn = desiredButtons[i];
           const curOwned = getOwnedTabButtons(tablist);
@@ -14055,7 +13859,6 @@
         } catch { }
       }
 
-      // 幂等绑定捕获阶段左右方向键导航，确保键盘切换严格遵循紧邻重排后的真实 DOM 顺序
       if (tablist.getAttribute?.('data-ag-topbar-order-nav') !== 'true' && typeof tablist.addEventListener === 'function') {
         tablist.setAttribute?.('data-ag-topbar-order-nav', 'true');
         tablist.addEventListener('keydown', (ev) => {
@@ -14081,9 +13884,6 @@
     return { found: true, reordered: anyReordered, order: lastOrder };
   }
 
-  /**
-   * 安装轻量 MutationObserver，监听顶栏标签条创建或重建时首帧自动同步紧邻顺序
-   */
   function installSessionTopbarTabOrderObserver(doc, win) {
     if (!doc) return { sync: () => ({ found: false, reordered: false, order: [] }), disconnect: () => {} };
     ensureSessionTopbarPillbarOverflowStyle(doc);
@@ -14142,9 +13942,6 @@
     };
   }
 
-  /**
-   * 3. 会话四视角（对话 · 上下文 · 时间线 · 编队）独立控制器，按 paneId/sessionId 隔离并保留草稿与滚动
-   */
   function createSessionFourViewsController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     let lang = resolveLang(deps.lang);
@@ -14196,7 +13993,6 @@
         btn.setAttribute('data-view-key', viewKey);
         btn.textContent = copy.views[viewKey];
         btn.addEventListener('click', () => {
-          // 点击当帧第一行立即切换四视角 Tab aria-selected 高亮态，再执行视图切换回调
           syncTabs(viewKey);
           switchView(pid, viewKey);
         });
@@ -14227,9 +14023,6 @@
     };
   }
 
-  /**
-   * 4. Orchestrator 两位小机器人编排分工可视化组件
-   */
   function normalizeOrchestratorState(raw = {}, lang = 'zh-CN') {
     const copy = getInsightsCopy(lang);
     const events = Array.isArray(raw.events) ? raw.events.filter(Boolean) : [];
@@ -14526,10 +14319,6 @@
     };
   }
 
-  /**
-   * 全页详细上下文里的「请求明细」：最近请求列表 + 选中请求的官方分段构成。
-   * 纯 DOM 构建, 数据全部来自四视角同一份 payload（sessionCalls / contextByStep）。
-   */
   function buildSessionRequestDetail(documentRef, snapshot, copyText = {}) {
     const doc = documentRef;
     if (!doc || !snapshot || typeof snapshot !== 'object') return null;
@@ -14717,7 +14506,6 @@
   if (rootScope && typeof rootScope === 'object') {
     rootScope.AGInsightsAndViews = exported;
   }
-  // 浏览器真实运行时自动安装一次顶栏标签紧邻排序观察器（测试态由单测显式调用，避免隐式全局副作用）
   try {
     const isTestEnv = typeof process !== 'undefined' && (process.env?.AG_METER_TEST_MODE === '1' || process.env?.NODE_TEST_CONTEXT);
     if (!isTestEnv && typeof document !== 'undefined' && !document.__agSessionTopbarOrderInstalled) {

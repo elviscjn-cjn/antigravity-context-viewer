@@ -10,11 +10,6 @@ const vm = require('node:vm');
 const enhance = require('../lib/meter-enhance');
 const modulesCfg = require('../lib/modules-config');
 
-/**
- * 构建带 .rdata Go embed.FS 系统提示词槽位与中文标题原始指令的合成 PE32+ 二进制
- * @param {object} opts
- * @returns {Buffer}
- */
 function buildMockEnhancePe64(opts = {}) {
   const imageBase = 0x140000000n;
   const rdataRva = 0x1000;
@@ -22,26 +17,24 @@ function buildMockEnhancePe64(opts = {}) {
   const totalSize = 0x8000;
   const buf = Buffer.alloc(totalSize, 0);
 
-  // DOS + PE header
   buf.write('MZ', 0, 'ascii');
   buf.writeUInt32LE(0x80, 0x3c);
   buf.write('PE\0\0', 0x80, 'ascii');
-  buf.writeUInt16LE(0x8664, 0x84); // x64
-  buf.writeUInt16LE(1, 0x86); // NumberOfSections = 1
-  buf.writeUInt32LE(0x69100000, 0x88); // TimeDateStamp
-  buf.writeUInt16LE(0xf0, 0x94); // SizeOfOptionalHeader = 240
+  buf.writeUInt16LE(0x8664, 0x84);
+  buf.writeUInt16LE(1, 0x86);
+  buf.writeUInt32LE(0x69100000, 0x88);
+  buf.writeUInt16LE(0xf0, 0x94);
   const opt = 0x98;
-  buf.writeUInt16LE(0x020b, opt); // PE32+
+  buf.writeUInt16LE(0x020b, opt);
   buf.writeBigUInt64LE(imageBase, opt + 24);
-  buf.writeUInt32LE(totalSize, opt + 56); // SizeOfImage
+  buf.writeUInt32LE(totalSize, opt + 56);
 
-  // Section 1: .rdata
   const secOff = opt + 0xf0;
   buf.write('.rdata\0\0', secOff, 'ascii');
-  buf.writeUInt32LE(totalSize - rdataPtr, secOff + 8); // VirtualSize
-  buf.writeUInt32LE(rdataRva, secOff + 12); // VirtualAddress
-  buf.writeUInt32LE(totalSize - rdataPtr, secOff + 16); // SizeOfRawData
-  buf.writeUInt32LE(rdataPtr, secOff + 20); // PointerToRawData
+  buf.writeUInt32LE(totalSize - rdataPtr, secOff + 8);
+  buf.writeUInt32LE(rdataRva, secOff + 12);
+  buf.writeUInt32LE(totalSize - rdataPtr, secOff + 16);
+  buf.writeUInt32LE(rdataPtr, secOff + 20);
 
   const fileOffToVa = (off) => imageBase + BigInt(rdataRva + (off - rdataPtr));
 
@@ -65,7 +58,6 @@ function buildMockEnhancePe64(opts = {}) {
     { shortName: 'system_prompts/plugins.tmpl', content: longDummy('plugins', 120) }
   ];
 
-  // 先写入名称和数据字符串，从 0x500 开始，表写入到 0x3000
   let strCursor = 0x500;
   const tableBase = 0x4800;
   slots.forEach((s, idx) => {
@@ -86,7 +78,6 @@ function buildMockEnhancePe64(opts = {}) {
     buf.writeBigUInt64LE(BigInt(dataLen), entryOff + 24);
   });
 
-  // 写入 3 条中文标题等长特征（从 0x6200 开始）
   let titleCursor = 0x6200;
   for (const rule of enhance.CHINESE_TITLE_RULES) {
     buf.write(rule.oldText, titleCursor, 'ascii');
@@ -106,12 +97,10 @@ test('Prompt Tier 3/4 防幻觉载荷遵循真实工具契约、无过时截止�
     enhance.TIER4_COMMUNICATION_STYLE
   ].join('\n');
 
-  // 应包含 Antigravity 真实工具名与验证规则
   assert.ok(combined.includes('read_file'));
   assert.ok(combined.includes('edit_file'));
   assert.ok(combined.includes('run_command'));
 
-  // 不应包含与当前环境冲突的旧工具名、固定知识截止日或无关配色限制
   for (const forbidden of ['view_file', 'replace_file_content', 'write_to_file', 'knowledge cutoff', 'March 2025', 'purple', '紫蓝']) {
     assert.equal(combined.toLowerCase().includes(forbidden.toLowerCase()), false, `载荷不应包含: ${forbidden}`);
   }
@@ -128,14 +117,12 @@ test('meter-enhance: 0~4 档位切换、中文标题等长替换、状态检测�
     const targets = [{ id: 'desktop', label: '桌面端语言服务', path: binPath }];
     const opts = { targets, backupDir, homeDir: tmpDir, skipProcessCheck: true };
 
-    // 1. 初始应检测为 0档原版 + 英文标题
     const s0 = enhance.getEnhanceStatus(opts);
     assert.equal(s0.ok, true);
     assert.equal(s0.supported, true);
     assert.equal(s0.summary.promptTier, 0);
     assert.equal(s0.summary.chineseTitleEnabled, false);
 
-    // 2. 依次验证 Tier 1 -> 2 -> 3 -> 4 + 中文标题开启
     for (const tier of [1, 2, 3, 4]) {
       const res = enhance.applyEnhancePatch({ promptTier: tier, chineseTitle: tier >= 3 }, opts);
       assert.equal(res.ok, true, `Tier ${tier} 应成功`);
@@ -144,13 +131,11 @@ test('meter-enhance: 0~4 档位切换、中文标题等长替换、状态检测�
       assert.equal(fs.statSync(binPath).size, stockBuf.length, '文件体积必须保持严格等长');
     }
 
-    // 3. 验证中文标题单独关闭而保留 Tier 4
     const toggleTitleOff = enhance.applyEnhancePatch({ chineseTitle: false }, opts);
     assert.equal(toggleTitleOff.ok, true);
     assert.equal(toggleTitleOff.status.summary.promptTier, 4);
     assert.equal(toggleTitleOff.status.summary.chineseTitleEnabled, false);
 
-    // 4. 全部恢复官方默认，二进制必须一字节不差还原
     const restoreRes = enhance.restoreAllEnhance(opts);
     assert.equal(restoreRes.ok, true);
     assert.equal(restoreRes.status.summary.promptTier, 0);
@@ -171,7 +156,6 @@ test('客户端语言与品牌选项默认不暗中启用，支持三态品牌�
   assert.equal(modulesCfg.normalizeBrandTitle('translated'), 'translated');
   assert.equal(modulesCfg.normalizeBrandTitle('unknown-val'), 'english');
 
-  // 运行时 DOM 品牌标题三态真实生效验证（通过 vm 加载 i18n-runtime.js）
   const runtimeCode = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
   const testBrandMode = (mode, rawTitle) => {
     const textNode = { nodeType: 3, nodeValue: rawTitle };
@@ -207,7 +191,6 @@ test('客户端语言与品牌选项默认不暗中启用，支持三态品牌�
   assert.equal(testBrandMode('english', 'Antigravity'), 'Antigravity');
   assert.equal(testBrandMode('hidden', 'Antigravity'), '');
   assert.equal(testBrandMode('translated', 'Antigravity'), '反重力');
-  // 严格限定只控制左上角独立品牌文字，复合标题与其他文本绝不顺带改写
   assert.equal(testBrandMode('hidden', 'Workspace - Antigravity'), 'Workspace - Antigravity');
   assert.equal(testBrandMode('translated', 'Workspace - Antigravity'), 'Workspace - Antigravity');
 });
@@ -218,12 +201,10 @@ test('安全隔离回归：测试下缺失 targets 或误传单数字段时绝�
     const fakeExe = path.join(tmpDir, 'language_server.exe');
     fs.writeFileSync(fakeExe, buildMockEnhancePe64());
 
-    // 1. 误传 targetPath / binPath 代替 options.targets
     const rTypo = enhance.applyEnhancePatch({ promptTier: 1 }, { targetPath: fakeExe, backupDir: path.join(tmpDir, 'bak') });
     assert.equal(rTypo.ok, false);
     assert.equal(rTypo.code, 'INVALID_TARGET_OPTION');
 
-    // 2. node --test 下未传入 options.targets 的 applyEnhancePatch 与 restoreAllEnhance 必须全部拒写
     const rMissing = enhance.applyEnhancePatch({ promptTier: 3, chineseTitle: true }, {});
     assert.equal(rMissing.ok, false);
     assert.equal(rMissing.code, 'MISSING_TARGETS');
@@ -232,7 +213,6 @@ test('安全隔离回归：测试下缺失 targets 或误传单数字段时绝�
     assert.equal(rRestoreMissing.ok, false);
     assert.equal(rRestoreMissing.code, 'MISSING_TARGETS');
 
-    // 3. resolveTargetBinaries 在隔离/测试下缺 targets 时返回空数组
     assert.deepEqual(enhance.resolveTargetBinaries({ skipProcessCheck: true }), []);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -254,7 +234,6 @@ test('identity.tmpl 含内嵌 {{- /* LINT.IfChange */ -}} 注释时不截断，a
     const rdataRva = 0x1000;
     const rdataPtr = 0x400;
     const va = (off) => imageBase + BigInt(rdataRva + (off - rdataPtr));
-    // 更新 .rdata 节大小和第 0 项 identity 数据指针，保持全文件名切片指向原位置
     bigBuf.writeBigUInt64LE(va(dataStart), 0x4800 + 16);
     bigBuf.writeBigUInt64LE(BigInt(dataLen), 0x4800 + 24);
     bigBuf.writeUInt32LE(bigBuf.length - rdataPtr, 0x98 + 0xf0 + 8);
@@ -293,7 +272,6 @@ test('异步增强链路：状态缓存失效、并发串行锁、冷启动恢�
       skipProcessCheck: true
     };
 
-    // 1. 并发同时对同一组目标提交 tier 2 和 tier 4：队列串行，最终写入均一致、无损坏且事件循环可响应
     let timerTicks = 0;
     const heartbeat = setInterval(() => { timerTicks++; }, 5);
     const [rA, rB] = await Promise.all([
@@ -310,12 +288,10 @@ test('异步增强链路：状态缓存失效、并发串行锁、冷启动恢�
     assert.equal(rB.status.summary.syncState, 'applied_saved');
     assert.ok(rB._timings && typeof rB._timings.totalMs === 'number');
 
-    // 2. 相同设置幂等重应用：changed === false
     const rIdem = await enhance.applyEnhancePatchAsync({ promptTier: 4, chineseTitle: true }, opts);
     assert.equal(rIdem.ok, true);
     assert.equal(rIdem.changed, false);
 
-    // 3. 模拟冷启动（清空内存缓存后重新探测）：保存到 modules.json 的偏好与磁盘完全吻合
     enhance.invalidateBinaryCache();
     const coldStatus = await enhance.getEnhanceStatusAsync(opts);
     assert.equal(coldStatus.summary.promptTier, 4);
@@ -325,12 +301,11 @@ test('异步增强链路：状态缓存失效、并发串行锁、冷启动恢�
     assert.equal(coldStatus.summary.clientUpdatedSinceSave, false);
     assert.equal(coldStatus.summary.syncState, 'applied_saved');
 
-    // 4. 命中缓存 vs 外部改写磁盘（客户端更新替换二进制 TimeDateStamp=0x69200000，恢复原版 0档）自动失效缓存并识别升级失配
     const cachedHit = await enhance.getEnhanceStatusAsync({ ...opts, forceRefresh: false });
     assert.equal(cachedHit.summary.promptTier, 4);
 
     const updatedBuf = buildMockEnhancePe64();
-    updatedBuf.writeUInt32LE(0x69200000, 0x88); // 新 PE 构建时间戳
+    updatedBuf.writeUInt32LE(0x69200000, 0x88);
     fs.writeFileSync(lsExe, updatedBuf);
     fs.writeFileSync(agyExe, updatedBuf);
 
@@ -356,7 +331,6 @@ test('多目标部分失败时诚实返回 partialOk 与逐项目标错误信息
     const okExe = path.join(tmpDir, 'ok_ls.exe');
     const badExe = path.join(tmpDir, 'bad_agy.exe');
     fs.writeFileSync(okExe, buildMockEnhancePe64());
-    // badExe 写入非法非 PE 数据触发解析/槽位缺失失败
     fs.writeFileSync(badExe, Buffer.from('NOT_A_VALID_PE_FILE_AT_ALL'));
 
     const res = await enhance.applyEnhancePatchAsync(
@@ -389,17 +363,14 @@ test('多目标部分失败时诚实返回 partialOk 与逐项目标错误信息
 test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文标题与全还原', async () => {
   const buf = Buffer.alloc(0x10000, 0);
   const vmBase = 0x100000000n;
-  // Mach-O 64-bit header (arm64)
   buf.writeUInt32LE(0xfeedfacf, 0);
-  buf.writeUInt32LE(0x0100000c, 4); // CPU_TYPE_ARM64
+  buf.writeUInt32LE(0x0100000c, 4);
   buf.writeUInt32LE(0, 8);
-  buf.writeUInt32LE(2, 12); // MH_EXECUTE
-  buf.writeUInt32LE(2, 16); // ncmds = 2 (LC_UUID + LC_SEGMENT_64)
-  // LC_UUID at 32 (24B)
+  buf.writeUInt32LE(2, 12);
+  buf.writeUInt32LE(2, 16);
   buf.writeUInt32LE(0x1b, 32);
   buf.writeUInt32LE(24, 36);
   Buffer.from('00112233445566778899aabbccddeeff', 'hex').copy(buf, 40);
-  // LC_SEGMENT_64 (__TEXT) at 56 (72 + 2 * 80 = 232B)
   buf.writeUInt32LE(0x19, 56);
   buf.writeUInt32LE(72 + 2 * 80, 60);
   buf.write('__TEXT', 64, 'ascii');
@@ -407,17 +378,15 @@ test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文
   buf.writeBigUInt64LE(0x10000n, 88);
   buf.writeBigUInt64LE(0n, 96);
   buf.writeBigUInt64LE(0x10000n, 104);
-  buf.writeUInt32LE(2, 120); // nsects = 2
-  buf.writeUInt32LE(24 + 72 + 2 * 80, 20); // sizeofcmds
+  buf.writeUInt32LE(2, 120);
+  buf.writeUInt32LE(24 + 72 + 2 * 80, 20);
 
-  // Section 1: __rodata at 0x2000..0x8000
   const s1 = 128;
   buf.write('__rodata', s1, 'ascii');
   buf.write('__TEXT', s1 + 16, 'ascii');
   buf.writeBigUInt64LE(vmBase + 0x2000n, s1 + 32);
   buf.writeBigUInt64LE(0x6000n, s1 + 40);
   buf.writeUInt32LE(0x2000, s1 + 48);
-  // Section 2: __cstring at 0x8000..0xf000
   const s2 = s1 + 80;
   buf.write('__cstring', s2, 'ascii');
   buf.write('__TEXT', s2 + 16, 'ascii');
@@ -491,7 +460,6 @@ test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文
     assert.equal(r0.status.summary.chineseTitleEnabled, false);
     assert.equal(Buffer.compare(fs.readFileSync(binPath), buf), 0);
 
-    // 额外验证 Intel Mac (darwin/x64) 已开放架构识别，不支持的架构仍必须被拒绝；codesign 失败严格回滚原文件
     const intelStatus = await enhance.getEnhanceStatusAsync({
       platform: 'darwin',
       arch: 'x64',
@@ -580,7 +548,6 @@ test('PR #184 回归 2: Linux includeCli=false 时即使 agy 命中已知路径�
     fs.writeFileSync(lsPath, 'ls');
     fs.writeFileSync(agyPath, 'agy');
 
-    // 1) 即使 agy 绝对路径出现在 knownTargetPaths 中，includeCli=false 也必须排除
     const allKnown = [lsPath, agyPath, customAgyPath];
     assert.equal(enhance.isExactLinuxLanguageServerProcess(lsPath, allKnown, false), true);
     assert.equal(enhance.isExactLinuxLanguageServerProcess(agyPath, allKnown, false), false);
@@ -595,7 +562,6 @@ test('PR #184 回归 2: Linux includeCli=false 时即使 agy 命中已知路径�
       { pid: 5104, startTimeMs: Date.now() - 2000, path: '/opt/unrelated/bin/language_server' }
     ];
 
-    // 2) 通过 restartLanguageServersAsync({ includeCli: false }) 实际发现目标并重启，断言独立 CLI 不收 SIGTERM
     const signalsWithoutCli = [];
     const resNoCli = await enhance.restartLanguageServersAsync({
       platform: 'linux',
@@ -609,7 +575,6 @@ test('PR #184 回归 2: Linux includeCli=false 时即使 agy 命中已知路径�
     assert.deepEqual(signalsWithoutCli, [{ pid: 5101, sig: 'SIGTERM' }]);
     assert.deepEqual(resNoCli.killed, ['language_server#5101']);
 
-    // 3) 即使显式传入包含 agy 路径的 knownPaths，includeCli=false 仍必须排除 agy
     const signalsWithExplicitKnown = [];
     const resExplicitKnown = await enhance.restartLanguageServersAsync({
       platform: 'linux',
@@ -621,7 +586,6 @@ test('PR #184 回归 2: Linux includeCli=false 时即使 agy 命中已知路径�
     assert.equal(resExplicitKnown.ok, true);
     assert.deepEqual(signalsWithExplicitKnown, [{ pid: 5101, sig: 'SIGTERM' }]);
 
-    // 4) 对照验证 includeCli=true 时可同时重启语言服务与独立 CLI
     const signalsWithCli = [];
     const resWithCli = await enhance.restartLanguageServersAsync({
       platform: 'linux',

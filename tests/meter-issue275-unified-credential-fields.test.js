@@ -54,7 +54,6 @@ test('Issue #275: 标准 unified 账号切换写入 unified: true 与 43 字符 
   try {
     const { store: credStore, winSlots } = createFakeWinSlottedCredStore({ homeDir, appDataDir });
 
-    // 1. 未传 writerId 时自动生成 43 字符 base64url writer_id
     const resAuto = credStore.applyCredential({
       email: 'unified-auto@example.com',
       name: 'Unified Auto',
@@ -73,7 +72,6 @@ test('Issue #275: 标准 unified 账号切换写入 unified: true 与 43 字符 
     assert.equal(writtenAuto.id_token_email, 'unified-auto@example.com');
     assert.match(String(writtenAuto.writer_id || ''), WRITER_ID_RE);
 
-    // 2. 传入合法 43 字符 base64url writerId 时原样保留
     const customWriterId = generateUnifiedWriterId();
     assert.match(customWriterId, WRITER_ID_RE);
     assert.equal(normalizeUnifiedWriterId(customWriterId), customWriterId);
@@ -91,7 +89,6 @@ test('Issue #275: 标准 unified 账号切换写入 unified: true 与 43 字符 
     assert.equal(writtenPreset.unified, true);
     assert.equal(writtenPreset.writer_id, customWriterId);
 
-    // 3. 传入非法 writerId 时自动生成合规 43 字符 base64url writer_id
     assert.equal(normalizeUnifiedWriterId('invalid short id!'), '');
     const resInvalid = credStore.applyCredential({
       email: 'unified-invalid@example.com',
@@ -190,12 +187,10 @@ test('Issue #275: 抓取已有 unified 系统凭据并经历 classic 往返切�
       getHostUserStatus: async () => ({ email: activeEmail, name: activeEmail.split('@')[0] })
     });
 
-    // 1. 导入带有原生 writer_id 的 unified 账号 u1
     const impU1 = await mgr.importFromCurrentClient();
     assert.equal(impU1.ok, true);
     assert.equal(impU1.account.oauthSlot, 'unified');
 
-    // 2. 导入一个 classic 账号 c1 并切至 c1
     const impC1 = mgr.importFromCockpitBackupJson({
       schema: 'cockpit-tools.data-transfer',
       accounts: {
@@ -229,13 +224,11 @@ test('Issue #275: 抓取已有 unified 系统凭据并经历 classic 往返切�
     assert.equal(Object.prototype.hasOwnProperty.call(writtenC1, 'unified'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(writtenC1, 'writer_id'), false);
 
-    // 模拟重启进入 c1
     hostPid = 52002;
     activeEmail = 'c1@example.com';
     fakeNowMs += 5000;
     await mgr.detectCurrentActiveAccount();
 
-    // 3. 切回 u1，验证保留原生 writer_id 且写入 unified: true
     const swBackU1 = await mgr.switchActiveAccount('u1@example.com', {
       skipTokenRefresh: true,
       requiresClientRestart: true,
@@ -250,7 +243,6 @@ test('Issue #275: 抓取已有 unified 系统凭据并经历 classic 往返切�
     assert.equal(writtenU1?.writer_id, nativeWriterId);
     assert.match(String(writtenU1?.writer_id || ''), WRITER_ID_RE);
 
-    // 4. 再测试一个缺失 writer_id 的旧 unified 系统凭据导入与切回：自动补齐合法 43 字符 base64url writer_id
     hostPid = 52003;
     activeEmail = 'u2-legacy@example.com';
     fakeNowMs += 5000;
@@ -326,7 +318,6 @@ test('Issue #275: classic 槽位账号切换（含超长 id_token 回退）绝�
     assert.equal(Object.prototype.hasOwnProperty.call(writtenNormal, 'unified'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(writtenNormal, 'writer_id'), false);
 
-    // Windows 超长 id_token 裁剪回退分支同样不附加 unified / writer_id
     const resTrimmed = credStore.applyCredential({
       email: 'classic-trimmed@example.com',
       name: 'Classic Trimmed',

@@ -236,7 +236,6 @@
     return `${product.productKey || ''}|${product.productLabel || ''}|${product.vendor || ''}|[${memSig}]`;
   }
 
-  // 来自宿主 bundle E.Model 的已知静态枚举值（动态 PLACEHOLDER_M* 由 cascadeModelConfigs 解析）
   const STATIC_MODEL_ENUM_MAP = {
     235: 'chat_20706',
     246: 'google_gemini_2_5_pro',
@@ -275,9 +274,6 @@
     354: 'google_gemini_example_gemax_sampler'
   };
 
-  /**
-   * 规范化 Protobuf 枚举前缀：将 "MODEL_PLACEHOLDER_M37" 与 "PLACEHOLDER_M37" 对齐
-   */
   function stripModelEnumPrefix(raw) {
     if (raw === null || raw === undefined) return '';
     const s = String(raw).trim();
@@ -285,9 +281,6 @@
     return s.replace(/^MODEL_/i, '');
   }
 
-  /**
-   * 从通用数值编号转成 E.Model 枚举名（支持 1000+ 为 PLACEHOLDER_M{n-1000}）
-   */
   function modelEnumNumberToName(num) {
     const n = Number(num);
     if (!Number.isInteger(n) || n <= 0) return null;
@@ -296,27 +289,12 @@
     return null;
   }
 
-  /**
-   * 判断 URL / RPC 方法是否为允许注入上下文预算的目标 RPC
-   * 事实核对：StartCascadeRequest 不含 cascade_config，仅 SendUserCascadeMessage 携带
-   */
   function isTargetBudgetRpc(urlOrProcedure) {
     if (!urlOrProcedure) return false;
     const s = String(urlOrProcedure);
     if (s.includes('StartCascade')) return false;
     return s.includes('SendUserCascadeMessage');
   }
-
-  // =========================================================================
-  // 1. Protobuf Binary Wire 编解码器（仅使用标准库准确读写 SendUserCascadeMessageRequest）
-  //    真实 Schema 核验结果：
-  //    - SendUserCascadeMessageRequest: 1 = cascade_id (string), 5 = cascade_config (CascadeConfig)
-  //    - CascadeConfig: 1 = planner_config (CascadePlannerConfig), 2 = checkpoint_config (CheckpointConfig)
-  //    - CascadePlannerConfig: 1 = plan_model (enum), 15 = requested_model (ModelOrAlias: 1=model, 2=alias),
-  //                            27 = custom_model_info_override (ModelInfo), 28 = model_name (string)
-  //    - CheckpointConfig: 1 = token_threshold, 2 = is_sync, 5 = max_token_limit (uint32),
-  //                        11 = max_output_tokens, 36 = context_window (string)
-  // =========================================================================
 
   function readVarint(bytes, offset) {
     let result = 0n;
@@ -370,9 +348,6 @@
     return concatUint8Arrays([tag, len, payloadBytes]);
   }
 
-  /**
-   * 严格解析单层 Protobuf 消息字段，保留每个字段的原始完整切片（tag+value）
-   */
   function parseProtoFields(bytes) {
     if (!(bytes instanceof Uint8Array)) throw new Error('Expected Uint8Array');
     const fields = [];
@@ -435,9 +410,6 @@
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   }
 
-  /**
-   * 从二进制 SendUserCascadeMessageRequest 提取 cascadeId、模型标识与既有 checkpointConfig
-   */
   function extractProtoSendMessageMetadata(bytes) {
     const topFields = parseProtoFields(bytes);
     let cascadeId = null;
@@ -509,16 +481,10 @@
     };
   }
 
-  /**
-   * 无损重写二进制 SendUserCascadeMessageRequest 中的 cascade_config(5).checkpoint_config(2).max_token_limit(5)
-   * @param {Uint8Array} bytes
-   * @param {{ mode: 'fixed'|'dynamic'|'default', limitTokens?: number|null }} action
-   */
   function rewriteProtoSendMessageCheckpointLimit(bytes, action) {
     const topFields = parseProtoFields(bytes);
     const isFixed = action?.mode === 'fixed' && Number.isSafeInteger(action?.limitTokens) && action.limitTokens > 0;
 
-    // 重建 CheckpointConfig bytes：保留所有非 field 5 (max_token_limit) 的字段
     const buildCheckpointBytes = (existingCpBytes) => {
       const kept = [];
       if (existingCpBytes) {
@@ -535,7 +501,6 @@
       return concatUint8Arrays(kept);
     };
 
-    // 重建 CascadeConfig bytes：保留所有非 field 2 (checkpoint_config) 的字段
     const buildCascadeConfigBytes = (existingCfgBytes) => {
       const kept = [];
       let mergedCp = null;
@@ -577,10 +542,6 @@
     return concatUint8Arrays(outFields);
   }
 
-  // =========================================================================
-  // 2. 多传输格式解包与回包（JSON / Lcc WebSocket JSON / 5-byte Envelope / Protobuf Binary）
-  // =========================================================================
-
   function toUint8Array(body) {
     if (!body) return null;
     if (body instanceof Uint8Array) return body;
@@ -597,11 +558,6 @@
     return (trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'));
   }
 
-  /**
-   * 统一解包外发请求体或 WebSocket 文本帧
-   * @param {any} body
-   * @param {{ channel?: string, urlOrProcedure?: string, contentType?: string }} [meta]
-   */
   function unpackTransportPayload(body, meta = {}) {
     if (!body) return null;
     const channel = meta.channel || 'http';
@@ -616,7 +572,6 @@
       } catch {
         return null;
       }
-      // 宿主 Lcc WebSocket JSON 封装：{ streamId, type: "start", procedure, stream, headers, payload }
       if (parsed && typeof parsed === 'object' && parsed.type === 'start' && typeof parsed.procedure === 'string' && parsed.payload && typeof parsed.payload === 'object') {
         return {
           format: 'ws_lcc_json',
@@ -631,7 +586,6 @@
     const raw = toUint8Array(body);
     if (!raw || raw.length === 0) return null;
 
-    // 优先判断是否为 5 字节 Connect / gRPC-Web Envelope：[flags(1B), uint32BE length(4B)] + body
     const expectsProtoContentType = contentType.includes('proto') || contentType.includes('grpc');
     if (raw.length >= 5) {
       const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
@@ -658,7 +612,6 @@
       }
     }
 
-    // 尝试纯 UTF-8 JSON 二进制体
     if (!expectsProtoContentType) {
       try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
@@ -677,7 +630,6 @@
       } catch {}
     }
 
-    // 尝试原始二进制 Protobuf（仅当 URL/类型表明是目标 Protobuf RPC，避免对任意二进制误解析）
     if (expectsProtoContentType || isTargetBudgetRpc(urlOrProc)) {
       try {
         const protoMeta = extractProtoSendMessageMetadata(raw);
@@ -728,10 +680,6 @@
     }
     return null;
   }
-
-  // =========================================================================
-  // 2.5 模型能力参考、当前客户端运行策略解析、可调范围与统一模式逐模型预测
-  // =========================================================================
 
   function parseCloudCodeOverrideSpec(rawVal) {
     if (typeof rawVal === 'number') {
@@ -821,11 +769,6 @@
     return null;
   }
 
-  /**
-   * 严格解析底座解锁/运行策略状态，将“磁盘检测模式”与“当前运行态确认状态”完全分离；
-   * 当磁盘为未打补丁原版（或当前二进制不支持静态改写）且本地 CloudCode 上下文代理运行中时，
-   * 按后端真实优先级合成代理生效策略，不篡改磁盘检测字段（diskMode / diskLimitTokens / status）。
-   */
   function resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus = null, product = null) {
     if (!unlockStatus || typeof unlockStatus !== 'object') {
       return {
@@ -848,7 +791,6 @@
       ? unlockStatus.runtimeEvidence
       : null;
 
-    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不全部退化为 256,000）
     let diskMode = 'unknown';
     let diskLimitTokens = null;
     const rawConfMode = unlockStatus.configuredMode;
@@ -875,7 +817,6 @@
       diskMode = 'partial';
     }
 
-    // 2. 判定运行态确认级别（磁盘修改后尚未重启、进程未确认、部分匹配、未知均不可直接冒充已运行生效）
     let runtimeState = 'unknown';
     let policyKnown = false;
     let diskVsRuntimeMismatch = false;
@@ -891,13 +832,10 @@
       runtimeState = 'runtime_unconfirmed';
       diskVsRuntimeMismatch = true;
     } else if (status === 'patched_loaded' || status === 'not_patched' || !status) {
-      // 无否定状态且非待重启时，若传入明确策略（patched_loaded / not_patched / 或直接传入策略对象）则认定策略已知
       runtimeState = 'confirmed';
       policyKnown = true;
     }
 
-    // 3. 合成运行中本地 CloudCode 上下文代理策略：仅在未打静态改写（default 或 unsupported）时生效；
-    //    若已加载静态改写（patched_loaded）或处于待重启/部分异常态，保持静态策略与未确认状态优先。
     const canApplyCloudCodeProxy = Boolean((policyKnown && diskMode === 'default') || status === 'unsupported');
     if (canApplyCloudCodeProxy) {
       const proxyHit = resolveCloudCodeOverrideForProduct(cloudCodeStatus, product);
@@ -978,11 +916,6 @@
     };
   }
 
-  /**
-   * 从产品及其成员（含 GetAvailableModels / Step.metadata.modelInfo）汇总真实能力元数据，
-   * 并严格分离：模型理论能力上限、当前客户端限制、当前策略默认预算、当前环境可采纳范围
-   * 仅采信结构化字段（maxTokens / maxOutputTokens）；不做型号名字猜测或硬编码
-   */
   function deriveModelCapabilitySummary(product, unlockStatus = null, modelCapabilitiesById = null, cloudCodeStatus = null) {
     const capById = modelCapabilitiesById && typeof modelCapabilitiesById === 'object' ? modelCapabilitiesById : null;
     const memoKey = `${buildProductMembersSignature(product, capById)}@@${buildUnlockAndProxySignature(unlockStatus, cloudCodeStatus)}`;
@@ -1042,7 +975,6 @@
     const isDynamicUnlocked = runtimePolicy.isDynamicUnlocked;
     let currentClientLimitTokens = runtimePolicy.currentClientLimitTokens;
 
-    // 1. 模型理论能力上限与动态基准（仅依据模型结构化元数据，不受客户端状态左右）
     let modelTheoreticalMaxTokens = null;
     let dynamicDefaultBudget = null;
     if (maxTokens !== null && maxOutputTokens !== null && maxTokens > maxOutputTokens) {
@@ -1051,12 +983,10 @@
       modelTheoreticalMaxTokens = Math.min(DEFAULT_MAX_TOKENS, maxTokens - maxOutputTokens);
     }
 
-    // 2. 当前策略默认预算（未携带自定义 maxTokenLimit 时的当前运行态默认结果）：
     let currentStrategyDefaultBudget = null;
     if (runtimePolicy.policyKnown) {
       const isProxyPolicy = runtimePolicy.policySource === 'cloudcode_proxy';
       if (isProxyPolicy && dynamicDefaultBudget !== null && dynamicDefaultBudget < PROXY_MIN_CONTEXT_LIMIT) {
-        // 本地代理对可用输入上限 < 32K 的极小模型跳过实验注入，保持原版钳位
         currentStrategyDefaultBudget = Math.min(dynamicDefaultBudget, STOCK_DEFAULT_CLAMP_TOKENS);
         currentClientLimitTokens = currentStrategyDefaultBudget;
       } else if (runtimePolicy.runtimeMode === 'dynamic') {
@@ -1089,7 +1019,6 @@
     }
     const effectiveDefaultBudget = currentStrategyDefaultBudget;
 
-    // 3. 当前环境下可确认的安全可调上限（与参考卡、最大可用按钮、预设/校验和统一预测一致）
     let maxAdjustableTokens = null;
     if (runtimePolicy.policyKnown) {
       const isProxyPolicy = runtimePolicy.policySource === 'cloudcode_proxy';
@@ -1163,10 +1092,6 @@
     return capabilitySummaryMemo.set(memoKey, summaryResult);
   }
 
-  /**
-   * 评估当前输入/预设在对应模型能力与当前客户端运行策略下的合法性及可采纳值
-   * 不静默篡改用户数值并报成功，也不混淆模型能力上限与客户端策略上限
-   */
   function evaluateLimitInput(rawVal, capSummary = null, unlockStatus = null, serviceLimit = null, cloudCodeStatus = null) {
     const rawStr = typeof rawVal === 'number' ? String(rawVal) : String(rawVal ?? '').trim().replace(/[,\s_]/g, '');
     if (!/^\d+$/.test(rawStr)) {
@@ -1276,10 +1201,6 @@
     };
   }
 
-  /**
-   * 统一预算模式下，为每个模型预测当前运行策略下的可采纳结果
-   * 严格区分“预测值”与“运行已确认”，不把未知/待重启/default/fixed 错判为 exact
-   */
   function projectUnifiedBudgetForProducts(unifiedPref, products = [], unlockStatus = null, modelCapabilitiesById = null, cloudCodeStatus = null) {
     const mode = unifiedPref?.mode || 'default';
     const rawLimit = mode === 'fixed' && Number.isSafeInteger(Number(unifiedPref?.limitTokens))
@@ -1437,7 +1358,6 @@
         };
       }
 
-      // runtimeMode === 'default' (256,000) 或 'fixed' (N)
       if (modelCap !== null && rawLimit > modelCap) {
         if (clientCap !== null && clientCap < modelCap && rawLimit > clientCap) {
           return {
@@ -1505,10 +1425,6 @@
     return unifiedProjectionMemo.set(projMemoKey, projectedList);
   }
 
-  // =========================================================================
-  // 3. 请求模型提取（不要回退至插件配置面板选中项或全局历史快照）
-  // =========================================================================
-
   function matchConfigByCandidate(candidate, knownConfigs) {
     if (!Array.isArray(knownConfigs) || !knownConfigs.length || candidate === null || candidate === undefined) {
       return null;
@@ -1564,10 +1480,8 @@
     }
     if (!strVal) return null;
 
-    // 去除 Protobuf enum 前缀并美化可读名称用于分组兜底
     const stripped = stripModelEnumPrefix(strVal);
     if (/^PLACEHOLDER_M\d+$/i.test(stripped)) {
-      // 未能在已知目录中找到具体产品名时，按准确占位 ID 分组而不是跨模型猜测
       const g = groupFn({ modelId: stripped.toLowerCase(), label: stripped.toLowerCase() });
       return {
         productKey: g?.productKey || `product:other:${stripped.toLowerCase()}`,
@@ -1590,17 +1504,6 @@
     };
   }
 
-  /**
-   * 从出站请求对象 / 二进制元数据提取实际模型产品键
-   * @param {object} requestOrProtoMeta
-   * @param {{
-   *   isProtoMeta?: boolean,
-   *   knownConfigs?: Array,
-   *   verifiedConversationBindings?: Record<string, { productKey: string, modelId?: string }>,
-   *   groupProduct?: Function,
-   *   resolveStableModelId?: Function
-   * }} [options]
-   */
   function resolveRequestModel(requestOrProtoMeta, options = {}) {
     if (!requestOrProtoMeta || typeof requestOrProtoMeta !== 'object') {
       return { resolved: false, reason: 'invalid_payload', cascadeId: null };
@@ -1677,10 +1580,6 @@
     return { resolved: false, reason: 'unidentifiable_request_model', cascadeId };
   }
 
-  // =========================================================================
-  // 4. 预算偏好查询与请求篡改（支持对象/JSON/Protobuf、保护 $typeName 与默认清理）
-  // =========================================================================
-
   function findPreferenceForProduct(productKey, contextPreferencesMap) {
     if (!productKey || !contextPreferencesMap || typeof contextPreferencesMap !== 'object') return null;
     if (contextPreferencesMap[productKey]) return contextPreferencesMap[productKey];
@@ -1714,9 +1613,6 @@
     return { mode, limitTokens: null, hasExplicitPref: true };
   }
 
-  /**
-   * 在 JS 请求对象上注入/清理 CheckpointConfig.maxTokenLimit（支持 Snake/Camel 单套与 @bufbuild/protobuf v2 $typeName）
-   */
   function applyBudgetPolicyToObject(payload, policy) {
     if (!payload || typeof payload !== 'object' || !policy) {
       return { modified: false, appliedMode: 'passthrough', sentLimitTokens: null };
@@ -1781,7 +1677,6 @@
       return { modified: true, appliedMode: 'fixed', sentLimitTokens: policy.limitTokens };
     }
 
-    // dynamic 或 default：必须清除任何残留固定阈值，不保留上一次遗留的 fixed 值
     let cleared = false;
     if (payload.cascadeConfig?.checkpointConfig && payload.cascadeConfig.checkpointConfig.maxTokenLimit !== undefined) {
       delete payload.cascadeConfig.checkpointConfig.maxTokenLimit;
@@ -1798,19 +1693,14 @@
     };
   }
 
-  /**
-   * 一体化拦截变换（支持 client_object / HTTP JSON / WebSocket Lcc / Envelope / Protobuf Binary）
-   */
   function transformOutgoingSendRequest(input, context = {}) {
     const channel = context.channel || 'http';
     const urlOrProcedure = context.urlOrProcedure || '';
 
-    // 1. 先检查 RPC 通道目标
     if (channel !== 'ws_frame' && urlOrProcedure && !isTargetBudgetRpc(urlOrProcedure)) {
       return { handled: false, passthrough: true, reason: 'non_target_rpc' };
     }
 
-    // 2. 如果是客户端装饰器直传对象
     if (channel === 'client_object') {
       if (!input || typeof input !== 'object') {
         return { handled: false, passthrough: true, reason: 'invalid_client_request' };
@@ -1868,13 +1758,11 @@
       };
     }
 
-    // 3. 传输层帧/请求体（WebSocket / Fetch / XHR）
     const unpacked = unpackTransportPayload(input, { channel, urlOrProcedure, contentType: context.contentType });
     if (!unpacked) {
       return { handled: false, passthrough: true, reason: 'unrecognized_body' };
     }
 
-    // WebSocket Lcc 帧需在解包后检验 procedure
     if (channel === 'ws_frame') {
       if (!unpacked.procedure || !isTargetBudgetRpc(unpacked.procedure)) {
         return { handled: false, passthrough: true, reason: 'non_target_ws_procedure' };
@@ -1991,10 +1879,6 @@
     };
   }
 
-  // =========================================================================
-  // 5. 发送追踪、因果观测与严格状态机 (杜绝时间戳造假与假确认)
-  // =========================================================================
-
   function makeScopeKey(convoId, productKey) {
     return `${convoId || '__no_conv__'}::${productKey || '__no_product__'}`;
   }
@@ -2004,14 +1888,10 @@
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
     let seqCounter = 0;
 
-    // 按 (convoId, productKey) 隔离保存最近发送记录，防止并发会话/快速切换互相覆盖
     const dispatchesByScope = new Map();
     const dispatchesById = new Map();
-    // 仅在无活跃会话上下文时辅助查询按产品的最近发送，不跨会话冒用确认
     const dispatchesByProduct = new Map();
-    // 按 (convoId, productKey) 隔离保存真实观测快照
     const observationsByScope = new Map();
-    // 已验证的会话->模型绑定（仅来自明确请求的响应或该会话真实 metadata）
     const verifiedConversationBindings = Object.create(null);
 
     function recordConversationBinding(convoId, binding) {
@@ -2050,7 +1930,6 @@
       }
 
       const baseline = getBaselineForScope(convoId, productKey);
-      // 不要在诊断追踪中落盘任何用户对话内容或凭证信息，仅保留结构化预算追踪字段
       const sanitizedPrefSnapshot = info.prefSnapshot && typeof info.prefSnapshot === 'object'
         ? {
           mode: info.prefSnapshot.mode || 'default',
@@ -2106,9 +1985,6 @@
       return rec;
     }
 
-    /**
-     * 记录后端真实观测，不在旧快照上用 Date.now 刷新 ts
-     */
     function recordObservation(obsInput = {}) {
       const convoId = obsInput.convoId || obsInput.cascadeId || null;
       const productKey = obsInput.productKey || null;
@@ -2123,7 +1999,6 @@
       const stepCount = Number.isFinite(Number(obsInput.stepCount)) ? Number(obsInput.stepCount) : -1;
       const explicitTs = Number(obsInput.ts || 0);
 
-      // 判定是否为“新步骤 / 新响应”，而非同一快照反复轮询（不因 poll 时间戳增加而推进旧快照 ts）
       const sameCall = callId ? prev?.callId === callId : prev?.callId === null;
       const sameStep = stepCount === prev?.stepCount;
       const downgradedMissingCall = Boolean(
@@ -2178,7 +2053,6 @@
       if (convoId) {
         return observationsByScope.get(makeScopeKey(convoId, productKey)) || null;
       }
-      // 无活跃会话时不臆测，可按最新 matching scope 返回但标注 convoId
       let latest = null;
       for (const obs of observationsByScope.values()) {
         if (obs.productKey === productKey && (!latest || obs.ts > latest.ts)) {
@@ -2211,11 +2085,9 @@
       const changedCall = Boolean(obs.callId && obs.callId !== dispatch.baselineCallId);
       const advancedStep = obs.stepCount >= 0 && obs.stepCount > dispatch.baselineStepCount;
       if (changedCall || advancedStep) return true;
-      // 若 callId 与发送前基线完全相同且步骤未增长，说明仍是旧快照（即便 scannedAt/ts 更新也绝非新响应）
       if (obs.callId && dispatch.baselineCallId && obs.callId === dispatch.baselineCallId) {
         return false;
       }
-      // 若双方均有明确步数基线且未前进，同样阻止仅靠轮询时间戳伪确认
       if (dispatch.baselineStepCount >= 0 && obs.stepCount >= 0 && obs.stepCount <= dispatch.baselineStepCount) {
         return false;
       }
@@ -2252,7 +2124,6 @@
       const serviceLimit = Number(obs?.serviceLimit || 0);
       const modelHardLimit = Number(params.modelHardLimit || obs?.modelHardLimit || 0);
 
-      // 先校验最近发送记录是否匹配“当前保存的新目标”（含从固定改默认、从失败目标改新值），不匹配则不误报旧结果
       const matchesCurrentTarget = Boolean(
         rawDispatched &&
         rawDispatched.targetMode === targetMode &&
@@ -2367,7 +2238,6 @@
         };
       }
 
-      // 精确整数比对，不随便放宽到 ±5% 或 ±64 掩盖差值
       if (obsBudget === targetLimit) {
         return {
           status: 'confirmed',
@@ -2380,7 +2250,6 @@
         };
       }
 
-      // 仅当存在明确的服务端或 ModelInfo 硬上限证据且目标超出该上限时，才判定为受模型上限限制
       const knownCap = (serviceLimit > 0 ? serviceLimit : 0) || (modelHardLimit > 0 ? modelHardLimit : 0);
       if (knownCap > 0 && targetLimit > knownCap && obsBudget <= knownCap) {
         return {

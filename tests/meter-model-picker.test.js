@@ -225,12 +225,10 @@ test('Phase 5 backend: groupedModels 去重、clientModelSorts 排序、固定�
   assert.equal(quotaRes.clientModelSorts.length, 1);
 
   const menu = quotaRes.groupedModels;
-  // 1. 每个基础模型仅出现一次，且按 clientModelSorts 顺序 Claude Opus 5.5 排在最前
   assert.equal(menu.baseModels.filter(m => m.productLabel === 'Gemini 4 Neon').length, 1);
   assert.equal(menu.baseModels[0].productLabel, 'Claude Opus 5.5');
   assert.equal(menu.baseModels[1].productLabel, 'Gemini 4 Neon');
 
-  // 2. 支持档位只列真实成员，GPT-OSS 120B 仅 1 档标记为只读
   const neon = menu.baseModels.find(m => m.productLabel === 'Gemini 4 Neon');
   assert.deepEqual(Array.from(neon.supportedEfforts), ['Low', 'Medium', 'High']);
   assert.equal(neon.isFixedEffort, false);
@@ -240,8 +238,6 @@ test('Phase 5 backend: groupedModels 去重、clientModelSorts 排序、固定�
   const carbon = menu.baseModels.find(m => m.productLabel === 'Gemini 4 Carbon');
   assert.equal(carbon.unavailable, true);
 
-  // 3. 切换沿用与回退规则：
-  // 3a) Gemini 4 Neon (High) -> Claude Opus 5.5：兼容沿用 High，无回退提示
   const opus = menu.baseModels.find(m => m.productLabel === 'Claude Opus 5.5');
   const resReuse = core.resolveTargetModelAndEffort(menu, opus.productKey, 'High');
   assert.equal(resReuse.ok, true);
@@ -249,7 +245,6 @@ test('Phase 5 backend: groupedModels 去重、clientModelSorts 排序、固定�
   assert.equal(resReuse.fallbackApplied, false);
   assert.equal(resReuse.highFallbackWarning, false);
 
-  // 3b) Gemini 4 Neon (Low) -> Gemini 4 Hydrogen (仅支持 High)：回退并标出 highFallbackWarning
   const hydrogen = menu.baseModels.find(m => m.productLabel === 'Gemini 4 Hydrogen');
   const resFallbackHigh = core.resolveTargetModelAndEffort(menu, hydrogen.productKey, 'Low');
   assert.equal(resFallbackHigh.ok, true);
@@ -257,13 +252,11 @@ test('Phase 5 backend: groupedModels 去重、clientModelSorts 排序、固定�
   assert.equal(resFallbackHigh.fallbackApplied, true);
   assert.equal(resFallbackHigh.highFallbackWarning, true);
 
-  // 4. Orchestrator 合成一个入口；宿主未提供独立角色时不虚构 Planner/Executor 分栏也不支持调档位
   assert.equal(menu.orchestrator.hasOrchestrator, true);
   assert.equal(menu.orchestrator.supportsEffortSelection, false);
   assert.equal(menu.orchestrator.supportsIndependentRoles, false);
   assert.equal(menu.orchestrator.presets.length, 2);
 
-  // 5. 当宿主确实暴露 planner / executor 角色时支持独立配置
   const roleMenu = core.buildGroupedModelMenu({
     cascadeModelConfigs: [
       { label: 'Orchestrator (Neon)', modelId: 'orch-planner-neon', orchestratorRole: 'planner' },
@@ -274,7 +267,6 @@ test('Phase 5 backend: groupedModels 去重、clientModelSorts 排序、固定�
   assert.equal(roleMenu.orchestrator.planners.length, 1);
   assert.equal(roleMenu.orchestrator.executors.length, 1);
 
-  // 6. 精确菜单行匹配绝不把 Gemini 4 Neon 错匹配到 Orchestrator (Neon)
   assert.equal(core.matchHostMenuOptionText('Orchestrator (Neon)', neon.variants[0], 'Gemini 4 Neon'), false);
   assert.equal(core.matchHostMenuOptionText('Gemini 4 Neon High', neon.variants[0], 'Gemini 4 Neon'), true);
 });
@@ -300,7 +292,6 @@ test('Phase 5 UI: 移除自定义模型选择器、清理旧版遗留隐藏状�
   doc.appendChild(head);
   doc.appendChild(body);
 
-  // 模拟旧版遗留样式与探测 class（含已废弃的快捷模型选择器残留）
   const legacyStyle = createDomNode('STYLE');
   legacyStyle.id = 'ag-model-picker-style';
   head.appendChild(legacyStyle);

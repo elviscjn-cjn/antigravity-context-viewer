@@ -60,7 +60,6 @@ test('fix193b-plugin-1: collect 首次扫描支持按步数分页拉取 GetCasca
       };
     }
     if (method === 'GetCascadeTrajectory') {
-      // 模拟超过 32MB 限制的 413 拒绝
       return { ok: false, status: 413, text: async () => 'cdp_session_fetch_payload_too_large' };
     }
     return { ok: true, status: 200, text: async () => '{}' };
@@ -76,7 +75,6 @@ test('fix193b-plugin-1: collect 首次扫描支持按步数分页拉取 GetCasca
   const fullCalls = callsLog.filter(c => c.method === 'GetCascadeTrajectory');
   assert.equal(fullCalls.length, 0, '当 GetAllCascadeTrajectories 与分页接口可用时，首次扫描不得盲目发起巨型 GetCascadeTrajectory(verbosity:3)');
 
-  // 二次空闲调用（15s 内）必须直接命中缓存，0 次新增 LS RPC
   const rpcCountAfterFirst = callsLog.length;
   const res2 = await collector.collect('https://127.0.0.1:59991', fakeCid, {
     csrfToken: 'test-csrf',

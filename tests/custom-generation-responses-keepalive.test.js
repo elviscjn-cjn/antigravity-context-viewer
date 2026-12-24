@@ -69,7 +69,6 @@ async function startUpstreamServer(t, handler) {
 }
 
 test('Issue #489: Responses payload 不注入 reasoning.summary，且流式 reasoning_summary_text.delta / reasoning_text.delta 与多段分隔正确转发', async (t) => {
-  // 1. 校验 payload 绝不注入 reasoning.summary，避免未完成组织认证的账号报 HTTP 400
   const reqPayload = payload(
     { protocol: 'responses', id: 'o3-mini', effort: 'high', provider: 'openai' },
     { request: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] } },
@@ -85,19 +84,14 @@ test('Issue #489: Responses payload 不注入 reasoning.summary，且流式 reas
     receivedBody = JSON.parse(raw);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const events = [
-      // 首段开始前的 added 不应产生前导空行
       { type: 'response.reasoning_summary_part.added', part: { type: 'summary_text', text: '' } },
       { type: 'response.reasoning_summary_text.delta', delta: '第一段摘要：分析需求' },
       { type: 'response.reasoning_summary_text.delta', delta: '与约束。' },
-      // 第二段开始应插入 \n\n 分隔
       { type: 'response.reasoning_summary_part.added', part: { type: 'summary_text', text: '' } },
       { type: 'response.reasoning_text.delta', delta: '第二段推理：校验边界。' },
-      // 空 delta 应被忽略，不产生空思考帧
       { type: 'response.reasoning_summary_text.delta', delta: '' },
-      // response.output_item.done 缺少 item 时应安全防御不抛异常
       { type: 'response.output_item.done' },
       { type: 'response.output_text.delta', delta: '最终正文回答。' },
-      // completed 中的 reasoning 不应重复发出，也不应泄漏到正文
       {
         type: 'response.completed',
         response: {
@@ -161,10 +155,9 @@ test('Issue #489: Responses payload 不注入 reasoning.summary，且流式 reas
 
 test('Issue #489: 隐藏思考 + 仅 function_call 慢回合触发 : keepalive\\n\\n 保活并最终正常输出 functionCall', async (t) => {
   const base = await startUpstreamServer(t, async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    for await (const _ of req) {  }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.socket?.setNoDelay(true);
-    // 模拟上游返回 200 后进入长时间静默隐藏思考（无推理 delta、无正文 delta）
     res.write(`data: ${JSON.stringify({ type: 'response.created', response: { id: 'resp_slow_1' } })}\n\n`);
     await new Promise((r) => setTimeout(r, 110));
     res.write(`data: ${JSON.stringify({
@@ -230,16 +223,14 @@ test('Issue #489: 隐藏思考 + 仅 function_call 慢回合触发 : keepalive\\
     args: { path: 'lib/custom-generation.js' }
   });
 
-  // 确认结束后定时器已清除，后续不再继续向 res 写入心跳
   const countAfterEnd = chunks.length;
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(chunks.length, countAfterEnd, '流结束后必须清理心跳定时器，不得继续写入');
 });
 
 test('Issue #489: response.completed 与非流式响应中 item.type === reasoning 兜底严格输出为 thought 且绝不泄漏到正文', async (t) => {
-  // 场景 1：流式无 delta，仅在 response.completed 的 output 中返回 reasoning(summary + content) 与 function_call
   const streamBase = await startUpstreamServer(t, async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    for await (const _ of req) {  }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.end(`data: ${JSON.stringify({
       type: 'response.completed',
@@ -287,9 +278,8 @@ test('Issue #489: response.completed 与非流式响应中 item.type === reasoni
   assert.equal(streamParsed.functionCalls.length, 1);
   assert.equal(streamParsed.functionCalls[0].name, 'run_check');
 
-  // 场景 2：非流式 JSON 响应（stream=false），同时包含 reasoning 与 message，且延迟超过 keepaliveIntervalMs 时绝不发 SSE 心跳
   const nonStreamBase = await startUpstreamServer(t, async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    for await (const _ of req) {  }
     await new Promise((r) => setTimeout(r, 80));
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
@@ -339,7 +329,7 @@ test('Issue #489: response.completed 与非流式响应中 item.type === reasoni
 test('Issue #489: 上游 HTTP 400/500 或 200 首包即失败时不被心跳抢发 200 头破坏错误状态码（含代理端到端验证）', async (t) => {
   let mode = 'http400';
   const base = await startUpstreamServer(t, async (req, res) => {
-    for await (const _ of req) { /* drain */ }
+    for await (const _ of req) {  }
     if (req.url.startsWith('/v1internal:')) {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ models: {} }));
@@ -370,7 +360,6 @@ test('Issue #489: 上游 HTTP 400/500 或 200 首包即失败时不被心跳抢�
     res.end(`data: ${JSON.stringify({ type: 'response.completed', response: { usage: { input_tokens: 5, output_tokens: 3 } } })}\n\n`);
   });
 
-  // 1. 直接验证 generate() 在上游延迟返回 400/500 时，即使延迟大于 keepaliveIntervalMs 也绝不抢发 200 响应头
   for (const [mName, expectedStatus] of [['http400', 400], ['http500', 500]]) {
     mode = mName;
     const sink = createMockSseRes();
@@ -398,7 +387,6 @@ test('Issue #489: 上游 HTTP 400/500 或 200 首包即失败时不被心跳抢�
     assert.equal(sink.chunks.length, 0);
   }
 
-  // 2. 通过 CloudCode 本地代理端到端验证：400 / 500 / 首包即失败均正常返回 HTTP 502，且慢流通过环境变量触发保活返回 200
   const prevEnv = process.env.AG_SSE_KEEPALIVE_MS;
   process.env.AG_SSE_KEEPALIVE_MS = '30';
   const proxy = createCloudCodeContextProxy({

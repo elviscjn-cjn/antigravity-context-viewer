@@ -222,7 +222,6 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
       return { ok: true, status: 200, text: async () => '{}' };
     };
 
-    // 默认设置：#161 极简默认关闭自动与每轮查询；本用例显式开启自动查额度后检验 30 分钟内 googleapis.com 零直连请求
     const settings = collector.getPluginSettings(tmpDir);
     assert.equal(settings.autoQuotaRefreshEnabled, false);
     assert.equal(settings.autoQuotaRefreshIntervalMin, 15);
@@ -259,7 +258,6 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
     mgr.saveStore(st);
 
     const baseT = Date.UTC(2026, 11, 2, 10, 0, 0);
-    // 模拟 30 分钟运行：每 5 分钟空闲轮询 + 第 6/16/26 分钟发生 3 轮对话（轮前 + 轮后，其中第 1 轮极短 20s 触发 60s 保护）+ 备用账号点击刷新 + 自动切号 + 下一句预测 + OAuth 添加
     for (let sec = 0; sec <= 30 * 60; sec += 20) {
       const tNow = baseT + sec * 1000;
       if (sec % (5 * 60) === 0) {
@@ -270,7 +268,6 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
         const pre = gate.checkAndConsume({ source: 'pre_turn_submit', nowMs: tNow, channel: 'language_server', directGoogleApi: false });
         if (pre.allowed) languageServerCalls.push({ min: Number((sec / 60).toFixed(2)), source: 'pre_turn_submit', rpc: 'GetUserStatus + RetrieveUserQuotaSummary(forceRefresh:true)' });
       }
-      // 第 1 轮只用了 20 秒（应被 60s 最小间隔拦下，随后在 +60s 补刷）；第 2/3 轮用了 80 秒（直接放行）
       if (sec === 6 * 60 + 20) {
         const blockedPost = gate.checkAndConsume({ source: 'post_turn', nowMs: tNow, channel: 'language_server', directGoogleApi: false });
         assert.equal(blockedPost.allowed, false);
@@ -282,7 +279,6 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
       }
     }
 
-    // 期间用户尝试点击备用账号刷新、触发自动切号、尝试 OAuth 添加、尝试下一句预测：全部 0 次 googleapis.com 请求
     const backupRef = await mgr.refreshAccountQuota('backup@example.com');
     assert.equal(backupRef.ok, false);
     assert.equal(backupRef.blockedByPolicy, true);
@@ -309,9 +305,7 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
     assert.equal(npRes.ok, false);
     assert.equal(npRes.reason, 'direct_query_disabled');
 
-    // 核验核心硬指标：插件自己直接发出的 *.googleapis.com 请求数为 0
     assert.equal(directGoogleApiCalls.length, 0, '默认设置下插件自己直接发出的 googleapis.com 请求必须严格为 0');
-    // 核验 language_server 通道调用间隔：空闲 auto_poll 至少 15 分钟一次，所有对话前后调用任意两次间隔 >= 60s
     const idlePolls = languageServerCalls.filter(c => c.source === 'auto_poll');
     assert.equal(idlePolls.length, 3, '0 / 15 / 30 分钟触发 3 次空闲轮询');
     for (let i = 1; i < idlePolls.length; i++) {
@@ -334,7 +328,6 @@ test('对话前后 60s 限速、每轮精确算出 5H/7D 百分比、关闭每�
     perTurnQuotaStatsEnabled: true
   });
   const t0 = Date.UTC(2026, 11, 2, 11, 0, 0);
-  // 轮前允许，30 秒后轮后被 60s 限速挡住，60 秒后放行
   assert.equal(gate.checkAndConsume({ source: 'pre_turn_submit', nowMs: t0 }).allowed, true);
   const tooSoon = gate.checkAndConsume({ source: 'post_turn', nowMs: t0 + 30000 });
   assert.equal(tooSoon.allowed, false);
@@ -342,24 +335,20 @@ test('对话前后 60s 限速、每轮精确算出 5H/7D 百分比、关闭每�
   assert.equal(tooSoon.retryAfterMs, 30000);
   assert.equal(gate.checkAndConsume({ source: 'post_turn', nowMs: t0 + 60000 }).allowed, true);
 
-  // 空闲仍保持 15 分钟一次
   assert.equal(gate.checkAndConsume({ source: 'auto_poll', nowMs: t0 + 61000 }).allowed, true);
   assert.equal(gate.checkAndConsume({ source: 'auto_poll', nowMs: t0 + 10 * 60000 }).allowed, false);
   assert.equal(gate.checkAndConsume({ source: 'auto_poll', nowMs: t0 + 16 * 60000 + 1000 }).allowed, true);
 
-  // 关闭「每轮额度统计」：对话前后返回 per_turn_stats_disabled
   gate.updateSettings({ perTurnQuotaStatsEnabled: false });
   const offPerTurn = gate.checkAndConsume({ source: 'pre_turn_submit', nowMs: t0 + 25 * 60000 });
   assert.equal(offPerTurn.allowed, false);
   assert.equal(offPerTurn.reason, 'per_turn_stats_disabled');
 
-  // 关闭「自动查询额度」总开关：即使每轮统计为 true 也一并停用
   gate.updateSettings({ autoQuotaRefreshEnabled: false, perTurnQuotaStatsEnabled: true });
   const offMaster = gate.checkAndConsume({ source: 'post_turn', nowMs: t0 + 40 * 60000 });
   assert.equal(offMaster.allowed, false);
   assert.equal(offMaster.reason, 'auto_quota_disabled');
 
-  // 每轮真实消耗计算（5H 和 7D 精确百分比）
   const tracker = taskQuota.createTaskQuotaTracker();
   const reset5h = t0 + 4 * 3600000;
   const reset7d = t0 + 6 * 86400000;
@@ -384,7 +373,6 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
   const reset7d = t0 + 6 * 86400000;
   const prevReal = makeQuotaSnap({ fetchedAtMs: t0, frac5h: 0.90, frac7d: 0.96, reset5hMs: reset5h, reset7dMs: reset7d });
 
-  // 初始校准表：5H 100k tok/1%，7D 500k tok/1%
   const calStore = {};
   taskQuota.updateTokensPerPpCalibration(calStore, {
     accountScopeKey: 'acct_main', poolKey: 'shared_gemini_main', windowKey: '5h',
@@ -395,11 +383,9 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
     deltaTokens: 500000, deltaPp: 1, nowMs: t0 - 600000, source: 'seed'
   });
 
-  // 初始化今日用量状态并喂入起始真实快照
   const dailyState = dailyCompare.createEmptyState();
   dailyCompare.applyQuotaSnapshot(dailyState, taskQuota.normalizeHostQuotaSnapshot(prevReal, { nowMs: t0 }));
 
-  // 中间 3 轮拿不到真实数据：100k / 300k / 600k tokens（总计 1,000,000）
   const turnTokensList = [100000, 300000, 600000];
   const estTurns = turnTokensList.map((tok, i) => {
     const est = taskQuota.createEstimatedTurnQuotaObservation({
@@ -419,14 +405,12 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
     return est;
   });
 
-  // 验证 3 轮先显示 ≈ 估算值（1% + 3% + 6% = 10% 估算）
   assert.equal(estTurns[0].windows['5h'].status, 'estimated');
   assert.match(taskQuota.formatTaskQuotaCompact(estTurns[0], 'zh-CN'), /^≈5H −1% · ≈7D −0\.2%/);
   const cmpBefore = dailyCompare.buildDailyComparison(dailyState, 'acct_main', t0 + 4 * 60000, {});
   assert.equal(cmpBefore.today.q5, 10);
   assert.equal(cmpBefore.today.estimated, true);
 
-  // 点击「获取真实数据」拿到真实读数：5H 90% -> 82%（真实差值 8.00pp），7D 96% -> 94.5%（真实差值 1.50pp）
   const nextReal = makeQuotaSnap({ fetchedAtMs: t0 + 5 * 60000, frac5h: 0.82, frac7d: 0.945, reset5hMs: reset5h, reset7dMs: reset7d });
   const rec = taskQuota.reconcileEstimatedTurnsWithRealSnapshot({
     prevRealSnap: prevReal,
@@ -449,7 +433,6 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
     assert.doesNotMatch(taskQuota.formatTaskQuotaCompact(t, 'zh-CN'), /≈/);
   }
 
-  // 验证今日用量同步重算为真实值 8.00 / 1.50 且不再标 estimated
   dailyCompare.reconcileDailyUsageFromRealSnapshot(
     dailyState,
     taskQuota.normalizeHostQuotaSnapshot(nextReal, { nowMs: t0 + 5 * 60000 }),
@@ -460,11 +443,9 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
   assert.equal(cmpAfter.today.q7, 1.5);
   assert.equal(cmpAfter.today.estimated, false);
 
-  // 验证校准值已被本次真实样本更新（1,000,000 / 8 = 125,000，均值从 100,000 上调为 112,500）
   const updatedRate5h = taskQuota.getEffectiveTokensPerPp(calStore, 'acct_main', 'shared_gemini_main', '5h', t0 + 5 * 60000);
   assert.ok(updatedRate5h > 100000 && updatedRate5h <= 125000, `5H 校准值应更新，实际=${updatedRate5h}`);
 
-  // 跨过额度重置时间场景：reset5h 在 t0 + 10m；前 2 轮在重置前，后 2 轮在重置后（200k / 600k）
   const resetBoundary = t0 + 10 * 60000;
   const preResetSnap = makeQuotaSnap({ fetchedAtMs: t0, frac5h: 0.20, frac7d: 0.80, reset5hMs: resetBoundary, reset7dMs: reset7d });
   const postResetSnap = makeQuotaSnap({ fetchedAtMs: t0 + 20 * 60000, frac5h: 0.92, frac7d: 0.78, reset5hMs: resetBoundary + 5 * 3600000, reset7dMs: reset7d });
@@ -487,17 +468,14 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
     nowMs: t0 + 20 * 60000,
     lang: 'zh-CN'
   });
-  // 重置前 2 轮 5H 保留 ≈ 并附原因说明
   assert.equal(crossRes.turns[0].windows['5h'].status, 'estimated');
   assert.equal(crossRes.turns[0].windows['5h'].reconcileBlockedReason, 'reset_boundary_crossed');
   assert.match(crossRes.turns[0].windows['5h'].reconcileBlockedHint, /重置/);
   assert.equal(crossRes.turns[1].windows['5h'].status, 'estimated');
-  // 重置后 2 轮 5H 按新周期满额 100% -> 92% = 8.00pp 按 1:3 分摊成 2.00 + 6.00 = 8.00pp
   assert.equal(crossRes.turns[2].windows['5h'].status, 'reconciled_real');
   assert.equal(crossRes.turns[3].windows['5h'].status, 'reconciled_real');
   assert.equal(crossRes.turns[2].windows['5h'].deltaPp, 2.0);
   assert.equal(crossRes.turns[3].windows['5h'].deltaPp, 6.0);
-  // 未跨重置的 7D 窗口（80% -> 78% = 2.00pp）仍可对全部 4 轮精确分摊
   const sumCross7d = Number(crossRes.turns.reduce((s, x) => s + x.windows.weekly.deltaPp, 0).toFixed(2));
   assert.equal(sumCross7d, 2.0);
 });
@@ -505,7 +483,6 @@ test('中间 3 轮拿不到真实数据 -> ≈估算过渡 -> 拿到真实数据
 test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直接查询必须先弹窗确认、开启后受统一关卡限速且更新日志完整', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-supp4-ui-'));
   try {
-    // 1. 后端备用账号已过重置时间按已重置处理，且自动切号不发外网请求即可选中该候选
     const nowMs = Date.now();
     const expiredResetIso = new Date(nowMs - 2 * 3600000).toISOString();
     const futureResetIso = new Date(nowMs + 3 * 3600000).toISOString();
@@ -538,7 +515,6 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     assert.deepEqual(ov.autoSwitchReadiness.eligibleEmails, ['bak@example.com']);
     assert.equal(directFetchCalls, 0);
 
-    // 2. 加载 context-settings-ui.js 实测：备用账号显示「≈ 已重置」与「4 小时前 · 切换到该账号后更新」、点击刷新提示、开启直查必须先确认
     const uiApi = require('../src/renderer/context-settings-ui');
     assert.ok(uiApi && typeof uiApi.renderHostAccountsPage === 'function');
 
@@ -583,22 +559,18 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     assert.match(rowsText, /≈ 已重置/, '备用账号已过重置时间必须显示 ≈ 已重置');
     assert.match(rowsText, /4 小时前 · 切换到该账号后更新/, '备用账号必须显示上次更新时间与切换后更新提示');
 
-    // 点击备用账号刷新按钮 -> 不调用 onAction，直接弹 toast 提示
     const bakRow = root.querySelectorAll('.ag-ac-item').find(el => el.getAttribute('data-account-email') === 'bak@example.com');
     const bakRefreshBtn = bakRow.querySelector('[data-ac-op="refresh"]');
     bakRefreshBtn.click();
     assert.equal(actions.length, 0, '关闭直查时点备用账号刷新不得触发网络刷新动作');
     assert.match(root.getElementById('ag-ac-toast').textContent, /允许插件直接请求 Google 接口（有封号风险）/);
 
-    // 点击「直接查询」开关 -> 必须先弹出确认框，不直接生效
     dqSw.click();
     assert.equal(dqModal.hidden, false, '第一次点击开启直接查询必须先弹出确认框');
     assert.equal(changes.length, 0, '确认前绝不能直接生效');
-    // 点取消 -> 关闭弹窗仍保持关闭
     dqCancel.click();
     assert.equal(dqModal.hidden, true);
     assert.equal(changes.length, 0);
-    // 再次点击后点确认 -> 真正触发开启
     dqSw.click();
     assert.equal(dqModal.hidden, false);
     dqOk.click();
@@ -607,7 +579,6 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     assert.equal(changes[0].k, 'directBackupAccountQuotaQueryEnabled');
     assert.equal(changes[0].v, true);
 
-    // 3. 开启直接查询后：行为与任务 9 一致（antigravity/hub UA）且受统一关卡限速
     const sentHeaders = [];
     const gate = core.createAutoQuotaGate({ autoQuotaRefreshEnabled: true, autoQuotaRefreshIntervalMin: 15, directBackupAccountQuotaQueryEnabled: true });
     const mgrOn = accountsMod.createAccountsManager({
@@ -630,10 +601,9 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     const manualOnRes = await mgrOn.refreshAccountQuota('bak@example.com', { manual: true, nowMs });
     assert.equal(manualOnRes.ok, true);
     assert.ok(sentHeaders.some(h => /^antigravity\/hub\//.test(h.ua)), '开启直接查询后须保持任务 9 一致的 antigravity/hub UA');
-    // 消耗一次自动额度后，自动切号补查必须受统一关卡限速
     assert.equal(gate.checkAndConsume({ source: 'auto_poll', nowMs }).allowed, true);
     const stOn = mgrOn.loadStore();
-    stOn.accounts['bak@example.com'].lastQuotaUpdatedAtMs = nowMs - 20 * 60000; // 让候选过旧触发自动补查
+    stOn.accounts['bak@example.com'].lastQuotaUpdatedAtMs = nowMs - 20 * 60000;
     mgrOn.saveStore(stOn);
     const beforeLen = sentHeaders.length;
     await mgrOn.evaluateAutoSwitch({
@@ -645,7 +615,6 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     });
     assert.equal(sentHeaders.length, beforeLen, '开启直接查询后自动补查仍必须受任务 7 统一关卡限速');
 
-    // 4. 校验 RELEASE_NOTES.md、风控提示与三语 i18n
     const pkgMeta = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
     const rn = fs.readFileSync(path.join(__dirname, '..', 'docs', 'RELEASE_NOTES.md'), 'utf8');
     const escapedVer = String(pkgMeta.version || '').replace(/\./g, '\\.');
@@ -687,7 +656,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
 
     const st = mgr.loadStore();
     st.activeAccountEmail = 'active@example.com';
-    // 构造 9 小时前、无重置时间、5H 剩 12% 的记录
     st.accounts['old9h@example.com'].lastQuotaUpdatedAtMs = nineHoursAgo;
     st.accounts['old9h@example.com'].quotaSnapshot = {
       schemaVersion: 1,
@@ -701,7 +669,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
         ]
       }]
     };
-    // 构造 2 小时前、无重置时间、5H 剩 12% 的同样记录
     st.accounts['recent2h@example.com'].lastQuotaUpdatedAtMs = twoHoursAgo;
     st.accounts['recent2h@example.com'].quotaSnapshot = {
       schemaVersion: 1,
@@ -715,7 +682,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
         ]
       }]
     };
-    // 构造 8 天前与 3 天前、无重置时间、7D 剩 10% 的记录
     st.accounts['old8d@example.com'].lastQuotaUpdatedAtMs = eightDaysAgo;
     st.accounts['old8d@example.com'].quotaSnapshot = {
       schemaVersion: 1,
@@ -738,7 +704,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
     };
     mgr.saveStore(st);
 
-    // 1. 自动切号评估（5H 阈值 20%）：9 小时前无重置时间 -> 按已重置视为可用；2 小时前无重置时间 -> 仍按 12% 判定不足
     const ready5h = mgr.evaluateAutoSwitchCandidateReadiness(st.accounts, {
       poolKey: 'shared_gemini_main',
       windowKey: '5h',
@@ -751,7 +716,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
     assert.equal(ready5h.eligible[0].remainingPct, 100);
     assert.deepEqual(ready5h.belowThresholdEmails, ['recent2h@example.com'], '2 小时前无重置时间的 5H 12% 仍须按 12% 判定低于阈值');
 
-    // 2. 自动切号评估（7D 阈值 20%）：8 天前 -> 视为已重置可用；3 天前 -> 仍按 10% 判定低于阈值
     const ready7d = mgr.evaluateAutoSwitchCandidateReadiness(st.accounts, {
       poolKey: 'shared_gemini_main',
       windowKey: '7d',
@@ -762,7 +726,6 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
     assert.deepEqual(ready7d.eligible.map(e => e.email), ['old8d@example.com'], '8 天前无重置时间的 7D 10% 必须视为已重置可用');
     assert.deepEqual(ready7d.belowThresholdEmails, ['recent3d@example.com'], '3 天前无重置时间的 7D 10% 仍须按 10% 判定低于阈值');
 
-    // 3. 前端账号与额度页渲染验收
     const uiApi = require('../src/renderer/context-settings-ui');
     const { doc } = makeFakeDomEnv();
     const root = doc.createElement('section');
@@ -814,11 +777,11 @@ test('无重置时间的备用账号记录：超过窗口时长（5H 加 5 小�
 
 test('备用账号重置时间已过时，无论直查开关开启还是关闭均显示 ≈ 已重置且自动切号视为可用', () => {
   const uiApi = require('../src/renderer/context-settings-ui');
-  const beforeResetMs = Date.parse('2026-12-02T04:10:00Z'); // 重置前（北京时间 2026-12-02 12:10:00）
-  const afterResetMs = Date.parse('2026-12-02T08:31:00Z');  // 重置后（北京时间 2026-12-02 16:31:00，晚于 16:30:00）
-  const recordedAtMs = Date.parse('2026-12-01T18:15:00Z'); // 约 10 小时前
-  const expiredResetIso = '2026-12-01T21:21:18Z'; // 已过近 7 小时
-  const futureResetIso = '2026-12-02T08:30:00Z';  // fresh-low 的 5H 重置边界（北京时间 2026-12-02 16:30:00）
+  const beforeResetMs = Date.parse('2026-12-02T04:10:00Z');
+  const afterResetMs = Date.parse('2026-12-02T08:31:00Z');
+  const recordedAtMs = Date.parse('2026-12-01T18:15:00Z');
+  const expiredResetIso = '2026-12-01T21:21:18Z';
+  const futureResetIso = '2026-12-02T08:30:00Z';
 
   for (const directEnabled of [false, true]) {
     let clockNowMs = beforeResetMs;
@@ -842,7 +805,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
           pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', windowShort: '5h', remainingFraction: 0.05, resetTimeIso: futureResetIso }] }]
         }
       };
-      // 1) 有明确重置时间且已过期
       st.accounts['expired-with-iso@example.com'] = {
         email: 'expired-with-iso@example.com',
         credential: { refreshToken: 'rt-b' },
@@ -859,7 +821,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
           }]
         }
       };
-      // 2) 无重置时间但记录时间超过 5 小时窗口
       st.accounts['expired-by-window@example.com'] = {
         email: 'expired-by-window@example.com',
         credential: { refreshToken: 'rt-c' },
@@ -873,7 +834,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
           }]
         }
       };
-      // 3) 刚拉回的新数据（重置时间在 2026-12-02T08:30:00Z，剩余 12% 仍不足）
       st.accounts['fresh-low@example.com'] = {
         email: 'fresh-low@example.com',
         credential: { refreshToken: 'rt-d' },
@@ -897,7 +857,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
       };
       mgr.saveStore(st);
 
-      // ===== 阶段 A：重置前（clockNowMs = 2026-12-02T04:10:00Z）=====
       const readinessBefore = mgr.evaluateAutoSwitchCandidateReadiness(st.accounts, st.autoSwitch, {
         activeEmail: 'active@example.com',
         nowMs: clockNowMs,
@@ -911,7 +870,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
       assert.ok(readinessBefore.eligible.every(e => e.assumedReset === true && e.remainingPct === 100));
       assert.deepEqual(readinessBefore.belowThresholdEmails, ['fresh-low@example.com'], '重置前 fresh-low 未过期应按 12% 判定低于阈值');
 
-      // 概览里的 autoSwitchReadiness 复用同一个可控时钟，不再依赖电脑真实时间
       const overviewBefore = mgr.getOverviewState();
       assert.deepEqual(
         overviewBefore.autoSwitchReadiness.eligibleEmails.slice().sort(),
@@ -920,7 +878,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
       );
       assert.deepEqual(overviewBefore.autoSwitchReadiness.belowThresholdEmails, ['fresh-low@example.com']);
 
-      // 前端渲染账号与额度页（重置前）：过期条显示 ≈ 已重置，未过期 fresh-low 显示 12%
       const { doc } = makeFakeDomEnv();
       const root = doc.createElement('section');
       root.id = 'ag-ac-root';
@@ -962,7 +919,6 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
       assert.equal(barFresh5hBefore.getAttribute('data-assumed-reset'), null);
       assert.match(barFresh5hBefore.textContent, /12%/);
 
-      // ===== 阶段 B：推进可控时钟到重置后（clockNowMs = 2026-12-02T08:31:00Z）=====
       clockNowMs = afterResetMs;
       const readinessAfter = mgr.evaluateAutoSwitchCandidateReadiness(st.accounts, st.autoSwitch, {
         activeEmail: 'active@example.com',
@@ -1004,7 +960,6 @@ test('生产目录分离场景（AG_DIR 与 AG_METER_STATE_DIR 不同）开启�
   process.env.AG_DIR = agDir;
   process.env.AG_METER_STATE_DIR = meterStateDir;
   try {
-    // 1. 模拟生产环境：savePluginSettings() 写入 AG_DIR/custom_plan_v1.json，而 meterStateDir 下无配置文件
     const saveOn = collector.savePluginSettings({
       directBackupAccountQuotaQueryEnabled: true,
       uiPreferences: { directBackupAccountQuotaQueryEnabled: true }
@@ -1014,7 +969,6 @@ test('生产目录分离场景（AG_DIR 与 AG_METER_STATE_DIR 不同）开启�
     assert.equal(fs.existsSync(path.join(meterStateDir, 'custom_plan_v1.json')), false);
 
     let openedAuthUrl = '';
-    // 2. 模拟生产环境调用方式（不显式传 stateDir，由默认 getStateDir() -> AG_METER_STATE_DIR 解析）
     const mgr = accountsMod.createAccountsManager({
       oauthClientId: 'test-client-id',
       oauthClientSecret: 'test-client-secret',
@@ -1030,7 +984,6 @@ test('生产目录分离场景（AG_DIR 与 AG_METER_STATE_DIR 不同）开启�
     assert.notEqual(onRes.reason, 'direct_query_disabled');
     assert.match(openedAuthUrl, /^https:\/\/accounts\.google\.com\/o\/oauth2\/(?:v2\/)?auth\?/);
 
-    // 3. 关闭开关后，重新拦截
     const saveOff = collector.savePluginSettings({
       directBackupAccountQuotaQueryEnabled: false,
       uiPreferences: { directBackupAccountQuotaQueryEnabled: false }

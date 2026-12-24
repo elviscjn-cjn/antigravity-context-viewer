@@ -297,7 +297,6 @@ test('1. 分时段折线高频 pointermove 扫描：容器矩形缓存命中、r
   const tooltip = env.get('[data-qa-tooltip="true"]');
   assert.ok(stage && tooltip, '分时段折线舞台与悬浮小卡应挂载');
 
-  // 初始 inspect(0) 后，清零计数并进入指针交互会话
   stage._rect = { width: 820, height: 235, left: 40, top: 20, right: 860, bottom: 255 };
   tooltip._rect = { width: 220, height: 118, left: 0, top: 0, right: 220, bottom: 118 };
   const initialCount = stage.rectCallCount;
@@ -307,7 +306,6 @@ test('1. 分时段折线高频 pointermove 扫描：容器矩形缓存命中、r
   stage.fire('pointerenter');
   assert.equal(stage.rectCallCount, initialCount, '缓存有效时 pointerenter 不应重复回流测量');
 
-  // 一帧内高频连续派发 30 次 pointermove 扫过全部 4 个时段
   for (let k = 0; k < 30; k++) {
     const clientX = 100 + k * 24;
     stage.fire('pointermove', { clientX, clientY: 120 });
@@ -324,7 +322,6 @@ test('1. 分时段折线高频 pointermove 扫描：容器矩形缓存命中、r
   assert.ok(tr.x >= 0 && tr.y >= 0, 'translate3d 坐标不得为负');
   assert.ok(tr.x + 220 <= 820 && tr.y + 118 <= 235, 'translate3d 坐标不得超出舞台边界');
 
-  // 触发 resize 后缓存失效，下一次 pointermove 精确重测 1 次后继续命中缓存
   stage._rect = { width: 640, height: 220, left: 20, top: 10, right: 660, bottom: 230 };
   env.win.dispatchEvent({ type: 'resize' });
   stage.fire('pointermove', { clientX: 120, clientY: 100 });
@@ -336,7 +333,6 @@ test('1. 分时段折线高频 pointermove 扫描：容器矩形缓存命中、r
   env.flushRaf();
   assert.equal(stage.rectCallCount, initialCount + 1, '重测后继续连续扫描应再次命中缓存');
 
-  // 触发 scroll 后缓存失效并重测 1 次
   env.doc.fireDoc('scroll');
   stage.fire('pointermove', { clientX: 200, clientY: 100 });
   assert.equal(stage.rectCallCount, initialCount + 2, 'scroll 失效后首次 pointermove 应重测 1 次');
@@ -375,7 +371,6 @@ test('2. 月度脉冲与周际山脊连续 pointermove 扫描：零逐事件回�
   assert.ok(tr.x >= 6 && tr.x + 212 <= 680 - 5, `X 坐标应夹紧在舞台内: ${tr.x}`);
   assert.ok(tr.y >= 6 && tr.y + 116 <= 244 - 5, `Y 坐标应夹紧在舞台内: ${tr.y}`);
 
-  // 触发 resize 与 scroll 失效重测
   env.win.dispatchEvent({ type: 'resize' });
   svg.fire('pointermove', { clientX: 120, clientY: 140 });
   env.flushRaf();
@@ -455,14 +450,12 @@ test('3. 极端账本数据回归：0 用量空账本、仅 1 天稀疏账本、
   for (const c of cases) {
     const env = mountMockHeatmapEnv(c.data, { lang: 'zh-CN', firstUseDate: c.firstUseDate });
 
-    // 验证 day 四种形态（含 7x52 经典与分时段折线）
     for (const sub of ['daily_1', 'daily_classic', 'daily_2', 'daily_slots_line']) {
       env.ctrl.setSubview('day', sub);
       const issues = collectInvalidSvgCoords(env.mount);
       assert.deepEqual(issues, [], `${c.name} -> day/${sub} 不得出现非法 SVG 坐标: ${issues.join('; ')}`);
     }
 
-    // 验证 week / month / year / all
     for (const rng of ['week', 'month', 'year', 'all']) {
       env.ctrl.setRange(rng);
       const issues = collectInvalidSvgCoords(env.mount);
@@ -486,7 +479,6 @@ test('4. 悬浮小卡极窄容器与四边极值像素夹紧：零越界、零�
 
   const stage = env.get('[data-qa-chart-stage="true"]');
   const tooltip = env.get('[data-qa-tooltip="true"]');
-  // 模拟极窄且极矮的容器，强制检验左右上下四边夹紧
   stage._rect = { width: 220, height: 130, left: 0, top: 0, right: 220, bottom: 130 };
   tooltip._rect = { width: 240, height: 140, left: 0, top: 0, right: 240, bottom: 140 };
   env.win.dispatchEvent({ type: 'resize' });
@@ -636,14 +628,12 @@ test('5. insights-and-views 全局 hoverTip 零回流缓存、rAF 单帧合并�
   vm.runInContext(insightsSrc, sandbox);
   const mod = sandbox.module.exports;
 
-  // 确认静态 CSS 契约：#ag-ci-hover-tip 采用 GPU 合成层定位，且具备 prefers-reduced-motion 降级
   const combinedCss = `${mod.SIDEBAR_INSIGHTS_HOST_CSS || ''}\n${mod.INSIGHTS_VIEWS_CSS || ''}`;
   assert.match(combinedCss, /#ag-ci-hover-tip\s*\{[\s\S]*will-change:\s*transform,\s*opacity/);
   assert.match(combinedCss, /@keyframes\s+agRefreshSpin/);
   assert.match(combinedCss, /\.ag-session-view-tab:active:not\(:disabled\)\s*\{[\s\S]*scale\(0\.97\)/);
   assert.match(combinedCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 
-  // 通过实际控制器触发 hoverTip 交互验证缓存命中与四边夹紧
   const hostCtrl = mod.createSidebarInsightsHostController({
     document: doc,
     window: win,
@@ -659,14 +649,12 @@ test('5. insights-and-views 全局 hoverTip 零回流缓存、rAF 单帧合并�
   chip.setAttribute('data-tip', 'Token 1.85B · 详情提示');
   pageEl.appendChild(chip);
 
-  // 首次 pointerover 测量一次 hoverTipEl 与 chip
   pageEl.fire('pointerover', { target: chip, currentTarget: pageEl, clientX: 200, clientY: 200 });
   const tipEl = body.children.find(c => c.id === 'ag-ci-hover-tip');
   assert.ok(tipEl, '应创建 #ag-ci-hover-tip 悬浮提示');
   const tipRectAfterShow = tipEl.rectCalls;
   const chipRectAfterShow = chip.rectCalls;
 
-  // 连续 20 次 pointermove 移向右下角极限边界 (1195, 795)
   rafCount = 0;
   for (let i = 0; i < 20; i++) {
     pageEl.fire('pointermove', { target: chip, currentTarget: pageEl, clientX: 1100 + i * 5, clientY: 700 + i * 5 });
@@ -690,7 +678,6 @@ test('6. GPU 合成层微动效、reduced-motion 降级与全局门禁红线静�
   const qaSrc = fs.readFileSync(QUOTA_ACTIVITY_SRC_PATH, 'utf8');
   const ivSrc = fs.readFileSync(INSIGHTS_SRC_PATH, 'utf8');
 
-  // 1. 保留定制下拉与 248px 日历浮层、1.25px 竖向虚线准星，不退回原生控件或 left/top 过渡
   assert.equal(/createElement\(['"`]select['"`]\)/.test(qaSrc), false, 'quota-activity.js 不得回退原生 select');
   assert.equal(/type\s*=\s*['"`]date['"`]/.test(qaSrc), false, 'quota-activity.js 不得回退原生 date 输入');
   assert.match(qaSrc, /\.om-qa-cal-popover\s*\{[\s\S]*width:\s*248px/);
@@ -699,14 +686,12 @@ test('6. GPU 合成层微动效、reduced-motion 降级与全局门禁红线静�
   assert.equal(/transition:[^;\n]*\bleft\b/.test(qaSrc), false, '.om-qa-tooltip 不得对 left 属性做 CSS transition');
   assert.match(qaSrc, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 
-  // 2. heatmap.js 色阶抽屉、月度悬浮卡与胶囊按钮 GPU 合成层过渡 + reduced-motion
   assert.match(hmSrc, /@keyframes\s+omHmDrawerIn/);
   assert.match(hmSrc, /\.om-hm-m-tooltip\s*\{[\s\S]*will-change:\s*transform,\s*opacity/);
   assert.match(hmSrc, /\.om-hm-range-btn:active:not\(:disabled\)\s*\{[\s\S]*scale\(0\.97\)/);
   assert.match(hmSrc, /\.om-v-subbar-btn:active:not\(:disabled\)\s*\{[\s\S]*scale\(0\.97\)/);
   assert.match(hmSrc, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 
-  // 3. 禁用词红线校验（严禁出现 驾驶舱 / 全景驾驶舱 / cockpit / 圣诞）
   const forbidden = ['驾驶舱', '全景驾驶舱', 'cockpit', '圣诞'];
   for (const [name, src] of [['heatmap.js', hmSrc], ['quota-activity.js', qaSrc], ['insights-and-views.js', ivSrc]]) {
     for (const word of forbidden) {

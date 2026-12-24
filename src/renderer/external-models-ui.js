@@ -1,11 +1,3 @@
-/**
- * 主设置页「外部模型接入与独立计费」配置中心与原生模型选择器品牌增强模块 (external-models-ui.js)
- *
- * 设计规范：
- * 1. 严格遵循零双滚动条原则：所有展开抽屉、检测列表、模型卡片均自然撑开外层唯一滚动容器；
- * 2. 顶部主卡片 + 服务商分段胶囊切换 + 紧凑双列网格 + 圆角模型行卡片 + 默认折叠计费面板；
- * 3. 所有可见文案 100% 通过 t('extModels.*') 读取，支持 21 国语言实时切换。
- */
 const {
   createExternalModelsController,
   buildExternalModelsCenterCss
@@ -1829,7 +1821,6 @@ const {
       renderCount += 1;
       lastRenderSignature = nextSignature;
 
-      // 统一管理当前视图内所有自定义下拉浮层的打开与关闭，支持按作用域局部重建且零监听器泄漏
       const managedSelects = [];
       const removeSelectEntriesByScope = (scopeName) => {
         for (let idx = managedSelects.length - 1; idx >= 0; idx -= 1) {
@@ -1998,7 +1989,6 @@ const {
 
             optBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
-              // 当帧立即原地回显选中项文本与图标并关闭下拉菜单，无需等待整页重绘
               trigger.setAttribute('data-value', item.value);
               valMain.replaceChildren();
               if (item.brand) valMain.appendChild(createBrandSvgElement(doc, item.brand, 14));
@@ -2066,7 +2056,6 @@ const {
         return wrap;
       };
 
-      // 1. 顶部主卡片 Header
       const header = doc.createElement('div');
       header.className = 'ctx-ext-header';
 
@@ -2136,7 +2125,6 @@ const {
       });
       container.appendChild(header);
 
-      // 2. LS 挂载状态提示条（启用外部模型后展示）
       const lsBanner = doc.createElement('div');
       lsBanner.className = 'ctx-ext-ls-banner' + (lsAttached && !needsLsRestart ? ' is-connected' : '');
       lsBanner.id = 'ctx-ext-ls-banner';
@@ -2169,7 +2157,6 @@ const {
       }
       container.appendChild(lsBanner);
 
-      // 2.5 子代理模型 DIY 路由设置区（跨服务商全局策略，模式与下拉原地增量切换，零整页重建）
       draftConfig.subagentRouting = normalizeSubagentDraft(draftConfig.subagentRouting);
       const subCfg = draftConfig.subagentRouting;
       const subCard = doc.createElement('div');
@@ -2314,7 +2301,6 @@ const {
           if (mVal === 'custom' && !subCfg.targetModelId && curChoices.length > 0) {
             subCfg.targetModelId = curChoices[0].value;
           }
-          // 当帧原地翻转模式按钮激活态并只更新子代理动态区，零整页重建
           for (const b of subModeBtns) {
             const sel = b === mBtn;
             toggleClassSafe(b, 'is-active', sel);
@@ -2335,7 +2321,6 @@ const {
       subCard.appendChild(subDynamicWrap);
       container.appendChild(subCard);
 
-      // 3. 服务商分段胶囊栏（切换服务商时原地翻转选中态，仅替换下方单一面板，零顶部重建）
       const tabsBar = doc.createElement('div');
       tabsBar.className = 'ctx-ext-provider-tabs';
       tabsBar.setAttribute('role', 'tablist');
@@ -2421,7 +2406,6 @@ const {
       if (attachExtGlider) attachExtGlider(tabsBar, '.ctx-ext-provider-pill');
       container.appendChild(tabsBar);
 
-      // 4. 当前选中服务商表单面板（可原地局部重建，不销毁外部骨架与胶囊栏）
       const renderActiveProviderPanelInPlace = () => {
         cancelDetectSearchRaf();
         removeSelectEntriesByScope('provider');
@@ -2567,7 +2551,6 @@ const {
 
         panel.appendChild(grid);
 
-        // 操作栏
         const toolbar = doc.createElement('div');
         toolbar.className = 'ctx-ext-toolbar';
 
@@ -2787,7 +2770,6 @@ const {
 
           drawer.appendChild(mGrid);
 
-          // 多档思考强度胶囊多选（原地增量更新，零整页重绘）
           const effWrap = doc.createElement('div');
           effWrap.className = 'ctx-ext-field';
           const effLbl = doc.createElement('span');
@@ -2823,7 +2805,6 @@ const {
           effWrap.appendChild(pillRow);
           drawer.appendChild(effWrap);
 
-          // 能力与角色开关
           const flagsRow = doc.createElement('div');
           flagsRow.className = 'ctx-ext-flags-row';
           const addToggle = (labelTxt, checked, onChange) => {
@@ -2856,7 +2837,6 @@ const {
           });
           drawer.appendChild(flagsRow);
 
-          // 默认折叠的 API 计费单价子面板（原生 details 原地切换并记忆展开状态，零整页重绘）
           const pricingDetails = doc.createElement('details');
           pricingDetails.className = 'ctx-ext-pricing-details';
           pricingDetails.open = expandedPricingKeys.has(cardKey);
@@ -3099,7 +3079,6 @@ const {
           });
         };
 
-        // 自动检测结果面板（自然撑开，无嵌套滚动条；勾选时原地增量更新模型列表，不丢失搜索框焦点）
         if (detectState.providerKey === cur._key && (detectState.error || Array.isArray(detectState.entries))) {
           const dBox = doc.createElement('div');
           dBox.className = 'ctx-ext-detect-box';
@@ -3170,7 +3149,6 @@ const {
               const slice = getFilteredEntries().slice(0, 60);
               const visibleSig = slice.map((item) => item.model.id).join('\u0001');
               if (visibleSig === lastDetectVisibleSig && dGrid.children.length === slice.length) {
-                // 命中列表未变时仅原地同步 checkbox 选中态，零节点拆装
                 for (const item of slice) {
                   const cached = detectItemPool.get(item.model.id);
                   if (cached) cached.cb.checked = selectedIds.has(item.model.id);
@@ -3257,7 +3235,6 @@ const {
       renderActiveProviderPanelInPlace();
       container.appendChild(providerHost);
 
-      // 5. 底部保存栏
       const footer = doc.createElement('div');
       footer.className = 'ctx-ext-footer';
       const fb = doc.createElement('div');
@@ -3336,7 +3313,6 @@ const {
       syncingModels = false;
       feedbackText = '';
       feedbackTone = '';
-      // 开启计划内 LS 同步保护窗口，避免重启 LS 期间底栏误报红点「请求异常」
       try { window.__AG_PLANNED_LS_SYNC_UNTIL__ = Math.max(Number(window.__AG_PLANNED_LS_SYNC_UNTIL__ || 0), Date.now() + 8000); } catch { }
       const saveBtnNow = typeof getContainer === 'function' ? getContainer()?.querySelector?.('#ctx-ext-btn-save') : null;
       if (saveBtnNow) syncSaveButtonEl(saveBtnNow);
@@ -3397,7 +3373,6 @@ const {
           if (effectiveApiKey) entry.apiKey = effectiveApiKey;
           providersToSave.push(entry);
         }
-        // 防反直觉陷阱：若初始为关闭且用户未显式关闭总开关，却填了 API Key 或添加/启用了模型并点击应用，则自动一并开启总开关
         const hasConfiguredIntent = providersToSave.some((entry) => {
           if (entry.enabled === false) return false;
           const wp = workingProviders.find((item) => item.id === entry.id);
@@ -3433,13 +3408,11 @@ const {
         hasAppliedOnce = true;
         userExplicitlyDisabledMaster = false;
         syncWorkingFromConfig();
-        // 应用成功反馈直接体现在按钮本体（✓ 已应用 + disabled），左下角仅在失败报错时显示红字
         feedbackTone = '';
         feedbackText = '';
         try {
           window.dispatchEvent(new CustomEvent('cv:models-updated', { detail: res.brandMeta || buildBrandMetaFromDraft() }));
         } catch { }
-        // 主动通知宿主前端重拉 GetUserStatus 更新原生模型菜单，完成后再切换为 ✓ 已应用
         if (typeof window.__AG_METER_REFRESH_HOST_MODELS__ === 'function') {
           try {
             await window.__AG_METER_REFRESH_HOST_MODELS__({
@@ -3458,7 +3431,6 @@ const {
         syncingModels = false;
         const containerNow = typeof getContainer === 'function' ? getContainer() : null;
         if (!saveSucceeded && containerNow?.getAttribute?.('data-ext-rendered') === 'true') {
-          // 保存失败时原地展示错误信息并恢复按钮，保留用户编辑表单、滚动位置与焦点零重刷
           const fbEl = containerNow.querySelector?.('#ctx-ext-feedback');
           if (fbEl) {
             fbEl.textContent = feedbackText;

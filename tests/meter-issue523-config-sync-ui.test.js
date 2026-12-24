@@ -144,11 +144,6 @@ function loadI18nRuntime() {
   };
 }
 
-/**
- * 轻量真实 HTML 解析与 DOM 模拟器：
- * 可直接将 buildConfigBackupSyncCardHtml() 输出解析为完整可交互 DOM 树，
- * 支持 id/class/属性选择器、事件派发、replaceChildren、hidden/value/checked/files。
- */
 function createHtmlMiniDom(htmlText) {
   const dispatchedEvents = [];
   const win = {
@@ -566,7 +561,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.equal(root.getElementById('ag-cbs-gist-reuse-badge').hidden, false);
   assert.equal(root.getElementById('ag-cbs-passphrase-saved-badge').hidden, false);
 
-  // 1. 导出配置文件与复制 JSON + 口令显隐切换
   const passInp = root.getElementById('ag-cbs-inp-passphrase');
   const eyeBtn = root.getElementById('ag-cbs-btn-toggle-passphrase');
   assert.equal(passInp.type, 'password');
@@ -590,7 +584,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.equal(copied.length, 1);
   assert.equal(JSON.parse(copied[0]).encrypted, true);
 
-  // 2. 非法 JSON 拦截 + 合法备份预览与确认导入
   await ctrl.handleImportFileSelected({ text: async () => '{bad-json' });
   assert.equal(root.getElementById('ag-cbs-import-preview').hidden, true);
   assert.equal(root.getElementById('ag-cbs-backup-feedback').getAttribute('data-tone'), 'error');
@@ -606,7 +599,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.equal(refreshedEvents.length, 1);
   assert.equal(dispatchedEvents.some((e) => e.type === 'ag:config-backup-imported'), true);
 
-  // 3. 三段式渠道切换：folder -> gist -> webdav 并保存 + test / push / pull
   root.getElementById('ag-cbs-tab-gist').click();
   assert.equal(root.getElementById('ag-cbs-pane-folder').hidden, true);
   assert.equal(root.getElementById('ag-cbs-pane-gist').hidden, false);
@@ -640,7 +632,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.deepEqual(runActions, ['test', 'push', 'pull']);
   assert.equal(refreshedEvents.length, 2, 'Pull 成功后应触发设置刷新');
 
-  // 4. 快照默认折叠、展开后仅显示最近 10 份并支持一键恢复
   const snapToggleBtn = root.getElementById('ag-cbs-btn-toggle-snapshots');
   const snapBody = root.getElementById('ag-cbs-snapshots-body');
   assert.equal(snapToggleBtn.getAttribute('aria-expanded'), 'false');
@@ -657,7 +648,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.match(root.getElementById('ag-cbs-snapshots-feedback').textContent, /snap-03/);
   assert.equal(refreshedEvents.length, 3, '快照恢复成功后应触发设置刷新');
 
-  // 5. Remote Control 多账号 MCP 双开关持久化与防回跳保护
   await ctrl.handleToggleRemoteMcp('remoteControlMcpEnabled');
   assert.equal(root.getElementById('ag-cbs-sw-remoteControlMcpEnabled').getAttribute('aria-checked'), 'true');
   await ctrl.handleToggleRemoteMcp('remoteControlAllowSwitch');
@@ -667,7 +657,6 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
     remoteControlAllowSwitch: true
   });
 
-  // 模拟旧快照轮询重绘，不应把已保存的开关弹回 false
   cbsUi.renderConfigBackupSyncSettings(root, {
     t: i18n.makeT('zh-CN'),
     lang: 'zh-CN',
@@ -692,7 +681,6 @@ test('21 国语言全量契约与热切换零残留验证', async () => {
     }
   }
 
-  // 在完整展开态 DOM 上连续切换 6 种语言（含 RTL 阿拉伯语），确认静态/动态区域零残留
   const html = cbsUi.buildConfigBackupSyncCardHtml({ t: i18n.makeT('zh-CN') });
   const { root, doc } = createHtmlMiniDom(html);
   const ctrl = cbsUi.initConfigBackupSyncSettings(root, {
@@ -751,7 +739,6 @@ test('严格国际化静态审计 + 设置页集成 + 桌面/IDE 双构建与体
   assert.equal(strictReport.ok, true, `严格 i18n 审计失败: ${JSON.stringify(strictReport)}`);
   assert.equal(strictReport.totalViolations, 0);
 
-  // 设置页挂载与搜索索引集成核验
   const pageHtml = settingsUi.buildNativeSettingsPageHtml();
   const pageCss = settingsUi.buildNativeSettingsPageCss();
   assert.match(pageHtml, /id="ag-ns-sec-config-sync"/);
@@ -764,7 +751,6 @@ test('严格国际化静态审计 + 设置页集成 + 桌面/IDE 双构建与体
   assert.ok(hitSync.some((e) => e.id === 'updates.configSync'), '搜索 WebDAV 应命中跨设备云同步');
   assert.ok(hitMcp.some((e) => e.id === 'updates.remoteControlMcp'), '搜索 Remote Control 应命中手机端联动卡片');
 
-  // 构建配置隔离校验
   assert.equal(IDE_EXCLUDED_RENDERER_MODULES.has('config-backup-sync-ui.js'), true);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-pro5-build-'));
@@ -783,7 +769,6 @@ test('严格国际化静态审计 + 设置页集成 + 桌面/IDE 双构建与体
     assert.ok(ideRes.bytes < 7.6 * 1024 * 1024, `IDE 精简包超出 7.6 MiB 上限: ${ideRes.bytes}`);
     assert.ok(deskRes.bytes > 0);
 
-    // 校验桌面与 IDE 产物均为合法 JavaScript 语法
     assert.doesNotThrow(() => new vm.Script(deskCode, { filename: 'desktop.js' }));
     assert.doesNotThrow(() => new vm.Script(ideCode, { filename: 'ide.js' }));
   } finally {

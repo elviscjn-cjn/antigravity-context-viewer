@@ -385,7 +385,6 @@ test('1. 三语文案严格不带括号 & 导航改名为 详细上下文 / 詳�
   assert.equal(insightsMod.getInsightsCopy('en').sidebarNavLabel, 'Context Summary');
   assert.equal(insightsMod.getInsightsCopy('en').pageTitle, 'Context Summary');
 
-  // 校验 i18n.js 新增词条严格零括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/i18n.js'), 'utf8');
   for (const key of [
     'sidebarAccount.openProfileHome',
@@ -420,19 +419,16 @@ test('2. 热力图方向铁律：严格从左往右排列推进，第 1 列即�
 
   assert.equal(model.direction, 'ltr');
   assert.equal(model.earliestDate, '2026-11-18');
-  // 第 1 列必须直接包含最早活跃日期 2026-11-18，绝不能在左侧填充空周
   const col0Dates = model.columns[0].days.map((d) => d.date);
   assert.ok(col0Dates.includes('2026-11-18'), `第 1 列应包含起点 2026-11-18，实际为 ${col0Dates.join(',')}`);
   assert.ok(model.columns[0].total > 0, '第 1 列必须有真实活跃数据，不能是空灰列');
 
-  // 列日期必须严格从左往右递增
   for (let i = 1; i < model.columns.length; i++) {
     assert.ok(
       model.columns[i].startDate > model.columns[i - 1].startDate,
       `第 ${i} 列起始日期必须晚于第 ${i - 1} 列`
     );
   }
-  // 累计序列必须严格从左往右单调不减
   assert.ok(model.cumulativePoints.length >= 4);
   for (let i = 1; i < model.cumulativePoints.length; i++) {
     assert.ok(model.cumulativePoints[i].date > model.cumulativePoints[i - 1].date);
@@ -461,7 +457,6 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
     document: doc,
     window: win,
     lang: 'zh-CN',
-    // 模拟原 main.js 传入空 summary/sessions 的场景，验证仍能从 tokenData 完整打通
     getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
     tokenData: buildSampleTokenData(),
     liveState: { latest: { cacheHitPct: 78.5 } },
@@ -477,18 +472,15 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
   });
 
   assert.equal(ctrl.syncMount('zh-CN'), true);
-  // 左侧栏入口保留（原有功能），详细上下文页仍可直达
   assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
   assert.equal(ctrl.getButtonEl().textContent, '上下文汇总');
   assert.equal(insightsMod.FULLPAGE_Z_INDEX, 20);
   assert.match(insightsMod.SIDEBAR_INSIGHTS_HOST_CSS, /z-index:\s*20\s*!important/);
 
-  // 通过跨模块事件打开详细上下文
   win.dispatchEvent({ type: 'ag-open-context-details' });
   const pageEl = ctrl.getPageEl();
   assert.ok(pageEl && !pageEl.hidden);
 
-  // 校验 6 大 KPI 全部非 0 真实数据
   const kpiVal = (key) => pageEl.querySelector(`[data-kpi-key="${key}"] .ag-ci-kpi-val`)?.textContent;
   assert.equal(kpiVal('sessions'), '2 / 34');
   assert.equal(kpiVal('tokens'), '1.25M');
@@ -497,7 +489,6 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
   assert.match(kpiVal('speed'), /tok\/s/);
   assert.match(kpiVal('ttft'), /[0-9]/);
 
-  // 自定义日期范围：控件渲染 + 应用后进入 custom 且三个预设都不高亮 + 清除回预设
   const customWrap = pageEl.querySelector('[data-ag-ci-custom-range="true"]');
   assert.ok(customWrap, '自定义范围控件存在');
   const rangeInputs = pageEl.querySelectorAll('[data-range-custom="input"]');
@@ -517,11 +508,9 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
   assert.deepEqual(restoredPressed, ['7d'], '清除后回到近 7 天');
   pageEl.querySelector('[data-range="all"]').click();
 
-  // 校验近 7 天柱状图、从左往右热力图、会话明细可点击跳转
   assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'));
   assert.equal(pageEl.querySelector('[data-heatmap-direction="ltr"]')?.getAttribute('data-heatmap-direction'), 'ltr');
 
-  // 回归校验：停留在「详细上下文」时点击左栏底部账号胶囊 (#ag-sidebar-account-host) 或侧栏空白处，严禁误关全页
   sidebar.setAttribute('data-testid', 'sidebar');
   const acctHost = doc.createElement('div');
   acctHost.id = 'ag-sidebar-account-host';
@@ -868,29 +857,24 @@ test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力�
   });
   ctrl.syncMount('zh-CN');
 
-  // 跨模块全局挂载 API 校验
   assert.equal(typeof win.__agContextMeterViews?.openProfileHome, 'function');
   assert.equal(typeof win.__agContextMeterViews?.closeProfileHome, 'function');
   assert.equal(typeof win.__agContextMeterViews?.openContextDetails, 'function');
   assert.equal(typeof win.__agContextMeterViews?.closeContextDetails, 'function');
 
-  // 通过自定义事件打开个人主页
   win.dispatchEvent({ type: 'ag-open-profile-home', detail: { source: 'sidebar-avatar' } });
   const profileEl = ctrl.getProfilePageEl();
   assert.ok(profileEl && !profileEl.hidden);
 
-  // 顶部右侧仅保留刷新/返回按钮，严禁无关编辑/分享/精选作品
   const topActions = profileEl.querySelectorAll('.ag-ph-topbar button').map((b) => b.getAttribute('data-ag-ph-action'));
   assert.deepEqual(topActions, ['refresh', 'back']);
 
-  // 5 项核心数据胶囊条
   const statVal = (key) => profileEl.querySelector(`[data-stat-key="${key}"] .ag-ph-stat-val`)?.textContent;
   assert.equal(statVal('totalTokens'), '1.25M');
   assert.equal(statVal('peakTokens'), '500.0K');
   assert.equal(statVal('longestTask'), '18.5s');
   assert.equal(statVal('longestStreak'), '4 天');
 
-  // 热力图严格从左往右 + 支持 每天 / 每周 / 累计总量 切换
   const heatCard = profileEl.querySelector('[data-ag-ph-heatmap="true"]');
   assert.equal(heatCard.getAttribute('data-heatmap-direction'), 'ltr');
   assert.equal(heatCard.getAttribute('data-heatmap-mode'), 'daily');
@@ -901,7 +885,6 @@ test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力�
   assert.equal(profileEl.querySelector('[data-ag-ph-heatmap="true"]').getAttribute('data-heatmap-mode'), 'cumulative');
   assert.ok(profileEl.querySelector('[data-cumulative-bars="true"]'));
 
-  // 全量缓存总览
   const cacheVal = (key) => profileEl.querySelector(`[data-cache-key="${key}"] .ag-ph-cache-val`)?.textContent;
   assert.equal(cacheVal('globalHit'), '72.7%');
   assert.equal(cacheVal('sessionHit'), '78.5%');
@@ -909,13 +892,11 @@ test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力�
   assert.equal(cacheVal('uncachedInput'), '300.0K');
   assert.notEqual(cacheVal('savedUsd'), '$0.00');
 
-  // 底部极简洞察明细（非空真实指标）
   const insightsText = profileEl.querySelector('[data-ag-ph-insights="true"]').textContent;
   assert.match(insightsText, /gemini-3\.5-pro/);
   assert.match(insightsText, /high 50%/);
   assert.match(insightsText, /27/);
 
-  // 互斥：打开详细上下文时自动关闭个人主页
   win.__agContextMeterViews.openContextDetails();
   assert.equal(ctrl.getState().profileVisible, false);
   assert.equal(ctrl.getState().pageVisible, true);
@@ -923,7 +904,6 @@ test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力�
 });
 
 test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + 头像直达个人主页 + 折叠态保切号', () => {
-  // 构造支持 ShadowRoot 的轻量 DOM 环境
   const { doc, win } = createMockDom();
   const attachShadowPoly = (node) => {
     node.attachShadow = () => {
@@ -938,7 +918,6 @@ test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + �
   const origCreate = doc.createElement;
   doc.createElement = (tag) => {
     const el = attachShadowPoly(origCreate(tag));
-    // 简易解析 buildTriggerMarkup / buildPopoverMarkup 中的关键 id 节点
     let _rawHtml = '';
     Object.defineProperty(el, 'innerHTML', {
       get: () => _rawHtml,
@@ -1013,7 +992,6 @@ test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + �
     assert.equal(st.popoverZIndex, 2147483646);
     assert.ok(st.popoverZIndex > insightsMod.FULLPAGE_Z_INDEX, '账号菜单 z-index 必须严格高于全页视图');
 
-    // 兼容检查：通过原 shadowRoot 仍能查到 ag-sa-popover
     assert.ok(ctrl.getShadowRoot().getElementById('ag-sa-popover'));
 
     const avatarBtn = ctrl.getShadowRoot().getElementById('ag-sa-avatar-btn');
@@ -1195,13 +1173,11 @@ test('个人用量按账号过滤：日统计/总量/费用随账号变化，分
   assert.equal(all.accountScopeApplied, 'all');
   assert.ok(a.accountScopeKeys.includes(B) && a.accountScopeKeys.includes('unattributed'), '下拉可列出账本里的全部归属键');
 
-  // 账号 + 来源同时过滤取分来源聚合
   assert.equal(snap(A, 'desktop').summary.totalTokens, 300);
   assert.equal(snap(A, 'cli').summary.totalTokens, 100);
   assert.equal(snap(B, 'cli').summary.totalTokens, 0, '该账号在 CLI 无用量必须为 0，不得回落到全部');
   assert.equal(snap('unattributed', 'cli').summary.totalTokens, 50);
 
-  // 未知账号键不回落到全部
   assert.equal(snap('acct_zzzzzzzzzzzzzzzz').summary.totalTokens, 0);
 });
 
@@ -1339,11 +1315,9 @@ test('Token 活动热力图点击常驻、数据刷新保留并更新数字、�
     for (const fn of (node?._listeners?.get(type) || [])) fn({ type, target: node, ...ev });
   };
 
-  // 1. 底部三语文案校验
   const hoverBar = mount.querySelector('[data-om-hm-hover-bar="true"]');
   assert.equal(hoverBar.textContent, '点击格子查看当日明细，再点一次收起');
 
-  // 2. 悬停只更新提示文字，不能打开明细
   const grid = mount.querySelector('[data-om-hm-grid="true"]');
   const cell19 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-19"]');
   assert.ok(cell19);
@@ -1353,7 +1327,6 @@ test('Token 活动热力图点击常驻、数据刷新保留并更新数字、�
   fire(grid, 'mouseleave');
   assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]'), null, '悬停移开不能改变明细状态');
 
-  // 3. 单击展开明细，鼠标移开依然常驻
   cell19.click();
   assert.equal(ctrl.getSelectedDate(), '2026-11-19');
   assert.equal(cell19.getAttribute('data-selected'), 'true');
@@ -1362,25 +1335,21 @@ test('Token 活动热力图点击常驻、数据刷新保留并更新数字、�
   assert.equal(ctrl.getSelectedDate(), '2026-11-19', '鼠标移开不得清空选中状态');
   assert.ok(mount.querySelector('[data-om-hm-day-detail="true"]'), '鼠标移开明细必须常驻');
 
-  // 4. 数据刷新后保留选中状态并更新明细数字
   ctrl.update(makeData(55000));
   assert.equal(ctrl.getSelectedDate(), '2026-11-19', '数据刷新后必须保留选中日期');
   const detailAfterUpdate = mount.querySelector('[data-om-hm-day-detail="true"]');
   assert.ok(detailAfterUpdate, '数据刷新后明细必须继续展开');
   assert.ok(detailAfterUpdate.textContent.includes('55.0k'), '数据刷新后明细数字必须同步更新');
 
-  // 5. 单击另一格直接切换
   const cell20 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-20"]');
   cell20.click();
   assert.equal(ctrl.getSelectedDate(), '2026-11-20');
   assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]').getAttribute('data-selected-date'), '2026-11-20');
 
-  // 6. 再次单击同一格收起
   cell20.click();
   assert.equal(ctrl.getSelectedDate(), null);
   assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]'), null, '再点同一格应收起明细');
 
-  // 7. 英文与繁体文案同步
   ctrl.setLang('en');
   assert.equal(mount.querySelector('[data-om-hm-hover-bar="true"]').textContent, 'Click a cell to see that day, click again to close');
   ctrl.setLang('zh-TW');
@@ -1433,14 +1402,12 @@ test('个人详情页点击左侧非 button 会话项与当前会话项均立刻
   });
   ctrl.syncMount('zh-CN');
 
-  // 1. 打开个人详情页 -> 点击左侧「当前会话」div，立即退出详情页且不阻断宿主事件
   win.__agContextMeterViews.openProfileHome({ source: 'sidebar-avatar' });
   assert.equal(ctrl.getState().profileActive, true);
   curSess.click();
   assert.equal(ctrl.getState().profileActive, false, '点击左侧当前会话必须退出个人详情页');
   assert.equal(hostClickedSid, 'sess-current', '宿主原生会话点击处理不得被拦截');
 
-  // 2. 再次打开个人详情页 -> 点击左侧「另一个会话」div，立即退出详情页且宿主能打开该会话
   win.__agContextMeterViews.openProfileHome({ source: 'sidebar-avatar' });
   assert.equal(ctrl.getState().profileActive, true);
   otherSess.click();
@@ -1489,7 +1456,6 @@ test('公共主内容区定位 computeMainContentRect：2.37.0 .agy-sheet 严格
   shell.appendChild(insetShell);
   doc.body.appendChild(shell);
 
-  // 1) 侧边栏展开
   const rExpanded = insightsMod.computeMainContentRect(doc, win, sidebar);
   assert.equal(rExpanded.source, 'agy-sheet');
   assert.equal(rExpanded.left, 257);
@@ -1500,14 +1466,12 @@ test('公共主内容区定位 computeMainContentRect：2.37.0 .agy-sheet 严格
   assert.equal(rExpanded.sidebarCollapsed, false);
   assert.equal(rExpanded.floatInsetTop, 0);
 
-  // 2) 侧边栏拖动变窄到 200px
   sheetLeft = 201;
   const rResized = insightsMod.computeMainContentRect(doc, win, sidebar);
   assert.equal(rResized.left, 201);
   assert.equal(rResized.top, 30);
   assert.equal(rResized.width, 1199);
 
-  // 3) 侧边栏收起 -> 铺满主内容区但 top 仍为 30（不盖标题栏），并识别 40px 顶部原生浮动条避让
   sheetLeft = 0;
   const rCollapsed = insightsMod.computeMainContentRect(doc, win, sidebar);
   assert.equal(rCollapsed.left, 0);
@@ -1546,7 +1510,6 @@ test('侧边栏详细上下文按钮不固化静态主题 RGB 内联变量，切
   assert.equal(ctrl.syncMount('zh-CN'), true);
   const btn = ctrl.getButtonEl();
   assert.ok(btn);
-  // 模拟曾从深色主题残留的静态选中变量，调用 syncMount 后应被清除，主题属性为 light 且解析出的选中前景色为深色
   btn.style.setProperty('--ag-si-active-color', 'rgb(250, 250, 250)');
   btn.style.setProperty('--ag-si-active-bg', 'rgba(255, 255, 255, 0.08)');
   ctrl.syncMount('zh-CN');
@@ -1644,11 +1607,10 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
     }
   };
   const expectedCum = core.computeCumulativeStripSummary(ledger.dailyMap, '2026-11-10', '2026-12-03');
-  const expectedWeek0 = 4200000 + 18500000 + 65000000; // 2026-11-10..2026-11-16 共 7 天
+  const expectedWeek0 = 4200000 + 18500000 + 65000000;
 
   const ctrl = renderFn(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
 
-  // 1. 每天视图：默认恢复原版左起「经典热力图」(52×7=364 格)，同时保留「近19周热力+柱图」(19×7=133 格，已彻底移除 51 周全景切换) 与「近四月日历」
   assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'light');
   assert.ok(mount.querySelector('[data-om-v-daily-classic="true"]'), '每天默认必须恢复为原版经典热力图');
   assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 364);
@@ -1664,7 +1626,6 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   assert.equal(c15.getAttribute('data-tokens'), '65000000');
   assert.equal(c15.getAttribute('data-level'), '4');
 
-  // 1b. 校验所有周期子样式按钮名称均通俗直观，不再包含「光谱 / 三联舱 / 天平 / Bento / 帕累托」等晦涩命名
   const allSubbarText = [];
   for (const r of ['day', 'week', 'year', 'all']) {
     ctrl.setRange(r);
@@ -1676,7 +1637,6 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   ctrl.setRange('day');
   ctrl.setSubview('day', 'daily_classic');
 
-  // 2. 每周视图：默认子样式「周横向进度榜」倒序最近 10 周 + 点击展开 7 日明细 + 汇总栏总量精确一致
   ctrl.setRange('week');
   const weekRows = mount.querySelectorAll('[data-om-hm-week-bar="true"]');
   assert.equal(weekRows.length, 10);
@@ -1687,14 +1647,12 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   weekWithNov15.click();
   assert.ok(mount.querySelector('[data-om-hm-week-detail="true"]'), '点击周行应展开该周 7 日明细');
 
-  // 3. 每月视图：12 月脉冲波形 31 天交互节点 + 上月导航切到 11 月 30 天交互节点 + 不显示新子样式栏
   ctrl.setRange('month');
   assert.equal(mount.querySelector('[data-om-v-subbar="true"]'), null, '每月周期应保持原有月度组件，不显示子样式栏');
   assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 31);
   mount.querySelector('[data-om-hm-nav="prev"]').click();
   assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 30);
 
-  // 4. 今年视图：默认光谱天平 + 活跃季度三联舱（Q4 三个月数值精确）+ 四季度 Bento 预测（覆盖全部 12 个月）
   ctrl.setRange('year');
   const trioMonths = mount.querySelectorAll('[data-om-hm-year-month]');
   assert.equal(trioMonths.length, 3);
@@ -1705,7 +1663,6 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   mount.querySelector('[data-om-v-subview="yearly_2"]').click();
   assert.equal(mount.querySelectorAll('[data-om-hm-year-month]').length, 12);
 
-  // 5. 累计总量视图：对数贡献光谱与 meter-core 完全一致 + 4 套子样式切换与持久化校验
   ctrl.setRange('all');
   const cumRoot = mount.querySelector('[data-om-hm-cum="true"]');
   assert.ok(cumRoot);
@@ -1716,7 +1673,6 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   assert.ok(mount.querySelector('[data-om-v-cum-today="true"]'), 'cum_1 应包含定位到今天按钮');
   assert.ok(mount.querySelector('[data-om-v-cum-peak="true"]'), 'cum_1 应包含重置峰值按钮');
 
-  // 5b. 切换其余 9 套子样式并验证 localStorage ('token_activity_subview_v1') 持久化 + 四档强度分仓总量严格守恒
   mount.querySelector('[data-om-v-subview="cum_2"]').click();
   assert.ok(mount.querySelector('[data-om-v-cum-milestones="true"]'));
   assert.equal(mount.querySelectorAll('[data-milestone-stage]').length, 5);
@@ -1738,7 +1694,6 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   assert.equal(sumBucketTok, expectedCum.intervalTotal, '四档强度分仓 Token 之和必须严格等于区间总计');
   assert.equal(sumBucketDays, expectedCum.totalDays, '四档强度分仓天数之和必须严格等于区间总天数');
 
-  // 切回每天 -> 四月日历 Bento & 每周 -> 权重光谱+16周跑道，核验 localStorage 持久化
   ctrl.setRange('day');
   mount.querySelector('[data-om-v-subview="daily_2"]').click();
   assert.ok(mount.querySelector('[data-om-v-daily-bento="true"]'));
@@ -1748,16 +1703,13 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   const savedSub = JSON.parse(lsStore.get('token_activity_subview_v1') || '{}');
   assert.deepEqual(savedSub, { day: 'daily_2', week: 'weekly_2', year: 'yearly_2', all: 'cum_4' });
 
-  // 切回 cum_1 测试零用量空态 + 深色默认未使用格 #1f1f24
   ctrl.setRange('all');
   ctrl.setSubview('all', 'cum_1');
-  // 6. 5 档色阶自定义持久化保留
   const custom = ['#111111', '#222222', '#333333', '#444444', '#555555'];
   ctrl.setCustomLevels(custom);
   assert.deepEqual(ctrl.getCustomLevels(), custom);
   ctrl.setCustomLevels(null);
 
-  // 7. 零用量与短历史 (< 7 天) 边界不崩溃，且深色未自定义时未使用格默认校准为 #1f1f24
   ctrl.update({ firstUseDate: '2026-12-01', todayStr: '2026-12-03', dailyMap: {} }, { firstUseDate: '2026-12-01', todayStr: '2026-12-03', range: 'all', theme: 'dark' });
   assert.ok(mount.querySelector('[data-om-hm-cum-empty="true"]'), '零用量应渲染空态');
   const wrapDark = mount.querySelector('[data-om-profile-heatmap="true"]');
@@ -1851,18 +1803,15 @@ test('个人主页热力图 v0.9.3 调色器：五套预设、逐档自定义、
   const ctrl = win.renderProfileHeatmapInto(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
   const wrap = mount.querySelector('[data-om-profile-heatmap="true"]');
 
-  // 展开 v0.9.3 调色抽屉：五套预设齐全
   mount.querySelector('[data-om-hm-palette-toggle="true"]').click();
   const presets = mount.querySelectorAll('[data-om-hm-preset]');
   assert.deepEqual(presets.map(p => p.getAttribute('data-om-hm-preset')), ['purple', 'yellow', 'green', 'blue', 'red']);
 
-  // 切到紫色预设 -> 验证真紫色（非蓝）且图例与热力格同源变量一致
   mount.querySelector('[data-om-hm-preset="purple"]').click();
   assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-4'), '#6b21a8');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background, '#6b21a8');
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]').getAttribute('data-heat-color'), '#6b21a8');
 
-  // 切到蓝色预设再单改 4 档（heatLvl3）-> 图例、编辑器色块、对应档热力格同色
   mount.querySelector('[data-om-hm-preset="blue"]').click();
   const inp3 = mount.querySelector('[data-om-hm-input="heatLvl3"]');
   inp3.value = '#ff2d55';
@@ -1871,12 +1820,10 @@ test('个人主页热力图 v0.9.3 调色器：五套预设、逐档自定义、
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').style.background, '#ff2d55');
   assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-14"]').getAttribute('data-heat-color'), '#ff2d55');
 
-  // 点击恢复 5 档预设 -> 回到蓝色浅色预设
   mount.querySelector('[data-om-hm-reset-lvls="true"]').click();
   assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-3'), '#2563eb');
   assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').style.background, '#2563eb');
 
-  // 两端自动插值
   const inpLow = mount.querySelector('[data-om-hm-input="heatLow"]');
   const inpHigh = mount.querySelector('[data-om-hm-input="heatHigh"]');
   inpLow.value = '#000000';
@@ -1921,7 +1868,6 @@ test('侧栏挂载回退至 before-projects 时不插入项目水平标题行内
     accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
   });
 
-  // 1) 自定义扩展尚未出现时回退至 before-projects：应插在 sidebar 内 projectsHeaderRow 之前，绝不插进 projectsHeaderRow 内部
   assert.equal(ctrl.syncMount('zh-CN'), true);
   const btn = ctrl.getButtonEl();
   assert.ok(btn);
@@ -1930,7 +1876,6 @@ test('侧栏挂载回退至 before-projects 时不插入项目水平标题行内
   assert.equal(btn.nextSibling, projectsHeaderRow, '应紧贴在项目标题行上方');
   assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1, '回退态全程仅存在一个入口');
 
-  // 2) 后续自定义扩展按钮挂载后再次 syncMount：应自动迁移到自定义扩展下方
   const customBtn = doc.createElement('button');
   customBtn.setAttribute('data-testid', 'plugins-button');
   customBtn.textContent = '自定义扩展';
@@ -1940,7 +1885,6 @@ test('侧栏挂载回退至 before-projects 时不插入项目水平标题行内
   assert.equal(customBtn.nextSibling, btn, '应位于自定义扩展按钮正下方');
   assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1, '归位后全程仅存在一个入口');
 
-  // 3) 稳定归位后再次 syncMount 应命中快速缓存，不再重复移动节点
   let insertCount = 0;
   const origInsertBefore = navList.insertBefore.bind(navList);
   navList.insertBefore = (...args) => {
@@ -1960,7 +1904,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   const colorsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
   const builtSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
 
-  // 0. 原型路径与文件名零泄露检查 + 新增三语文案零中英文括号检查
   for (const [label, content] of [
     ['heatmap.js', hmFull],
     ['i18n.js', i18nSrc],
@@ -2044,7 +1987,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
     return { doc, win, sb, lsStore };
   }
 
-  // 1. 损坏持久化配置兜底 + 首次默认（脉冲波形 + 量级刻度）
   const { doc, win, sb, lsStore } = makeSandbox(720, {
     ag_om_profile_month_prefs_v1: '{bad-json'
   });
@@ -2074,7 +2016,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
     todayStr: '2026-12-10'
   });
 
-  // 默认脉冲波形 + 量级刻度 + 当月今日信标 + 未来日不画活动杆
   assert.equal(ctrl.getState().monthView, 'pulse');
   assert.equal(ctrl.getState().monthScaleMode, 'hybrid');
   const pulseSvg = mount.querySelector('[data-om-hm-pulse-svg="true"]');
@@ -2084,7 +2025,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.ok(mount.querySelector('[data-om-hm-future-track="true"]'), '当月剩余未来日期绘制虚线轨迹');
   assert.equal(mount.querySelector('[data-om-hm-pulse-stem="2026-12-15"]'), null, '未来日期不得绘制活动脉冲杆');
 
-  // 叠加累计线开关 & 线性比例切换 + 持久化校验
   mount.querySelector('[data-om-hm-month-toggle="cumulative"]').click();
   assert.equal(ctrl.getState().monthShowCumulative, true);
   assert.ok(mount.querySelector('[data-om-hm-cum-line="true"]'), '开启叠加累计线后必须渲染累计线');
@@ -2096,7 +2036,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(savedPrefs.scaleMode, 'linear');
   assert.equal(savedPrefs.showCumulative, true);
 
-  // 点击 2026-12-06 锁定并检查三视图同一日数据一致性
   mount.querySelector('[data-om-hm-month-day="2026-12-06"]').click();
   assert.equal(ctrl.getSelectedDate(), '2026-12-06');
   const pulseDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
@@ -2104,7 +2043,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   const pulseCost = pulseDayNode.getAttribute('data-cost-usd');
   const detailTextPulse = mount.querySelector('[data-om-hm-day-detail="true"]').textContent;
 
-  // 切到周际山脊 -> 同一天数值与明细一致，支持自然周对齐 / 连续 7 天组
   mount.querySelector('[data-om-hm-month-view-btn="ridgeline"]').click();
   assert.equal(ctrl.getState().monthView, 'ridgeline');
   const ridgeDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
@@ -2116,7 +2054,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(ctrl.getState().monthAlignMonSun, false);
   assert.equal(mount.querySelector('[data-om-hm-ridge-svg="true"]').getAttribute('data-align-mode'), 'rolling');
 
-  // 切到月相刻盘 -> 同一天数值、中央 HUD 与 Top 3 峰值日一致
   mount.querySelector('[data-om-hm-month-view-btn="dial"]').click();
   assert.equal(ctrl.getState().monthView, 'dial');
   const dialDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
@@ -2126,8 +2063,7 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]').length, 3);
   assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]')[0].getAttribute('data-om-hm-peak-day'), '2026-12-06');
 
-  // 上下月翻页：不重置月度偏好，但必须清除上个月锁定日期，历史月不出现今日信标
-  mount.querySelector('[data-om-hm-nav="prev"]').click(); // -> 2026-11
+  mount.querySelector('[data-om-hm-nav="prev"]').click();
   assert.equal(ctrl.getState().monthOffset, -1);
   assert.equal(ctrl.getState().monthView, 'dial', '翻月不得重置视图偏好');
   assert.equal(ctrl.getState().monthScaleMode, 'linear', '翻月不得重置刻度偏好');
@@ -2135,13 +2071,11 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(ctrl.getSelectedDate(), null, '翻月不得残留上个月锁定的日期');
   assert.equal(mount.querySelector('[data-om-hm-today-beacon]'), null, '历史月不得绘制今日信标');
 
-  // 翻到 2026-10（仅 1 天活跃记录，低用量月 <= 10M）：Top 3 仅渲染 1 条，切回量级刻度启用轻度包络 10M
-  mount.querySelector('[data-om-hm-nav="prev"]').click(); // -> 2026-10
+  mount.querySelector('[data-om-hm-nav="prev"]').click();
   mount.querySelector('[data-om-hm-month-scale-btn="hybrid"]').click();
   assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]').length, 1, '有效活跃日不足 3 天时按实际数量展示');
   assert.ok(mount.querySelector('[data-om-hm-month-envelope="true"]').textContent.includes('10M'), '轻度使用月应使用 10M 轻度包络');
 
-  // 量级刻度数学验证（百位 ~ 亿级严格单调，轻度月 1.82M 不过冲到 100%）
   const scaleMixed = sb.omHmGetScaleContext([
     { isFuture: false, tokens: 420 },
     { isFuture: false, tokens: 1820000 },
@@ -2155,11 +2089,9 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(scaleLight.isLightEnvelope, true);
   assert.ok(scaleLight.map(1820000) > 0.5 && scaleLight.map(1820000) < 0.72, '1.82M 在 10M 轻度包络中应位于合理中段而非满格');
 
-  // 整月无数据空态
   ctrl.update({ firstUseDate: '2026-09-01', todayStr: '2026-12-10', dailyMap: {} }, { range: 'month', firstUseDate: '2026-09-01', todayStr: '2026-12-10' });
   assert.ok(mount.querySelector('[data-om-hm-month-empty="true"]'), '整月无数据时应展示空态');
 
-  // 重新实例化验证持久化恢复
   ctrl.destroy();
   const mount2 = doc.createElement('div');
   doc.body.appendChild(mount2);
@@ -2170,7 +2102,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(ctrl2.getState().monthAlignMonSun, false);
   ctrl2.destroy();
 
-  // 2. 窄容器适配（< 560px）：山脊右侧仅留周总额（无迷你占比条），刻盘为上下布局 stacked
   const narrowEnv = makeSandbox(500);
   const nMount = narrowEnv.doc.createElement('div');
   narrowEnv.doc.body.appendChild(nMount);
@@ -2184,7 +2115,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(nMount.querySelector('[data-om-hm-dial-layout]').getAttribute('data-om-hm-dial-layout'), 'stacked', '窄容器刻盘必须改为上下布局');
   nCtrl.destroy();
 
-  // 3. 五套热力图预设在深浅主题下有效色档相对亮度严格单调递减（低用量浅 -> 峰值深）+ 自定义色恢复
   const lum = (hex) => {
     const clean = hex.replace('#', '');
     const [r, g, b] = [0, 2, 4].map(i => parseInt(clean.slice(i, i + 2), 16) / 255)
@@ -2206,7 +2136,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
       for (let i = 1; i < lums.length; i++) {
         assert.ok(lums[i] < lums[i - 1], `${presetName}/${themeMode} 档位 ${i + 1} 应比档位 ${i} 更深: ${scale.join(' -> ')}`);
       }
-      // 同一月份低/高用量日格子与图例同色
       const lowCell = pm.querySelector('[data-om-hm-cell="true"][data-date="2026-11-01"]');
       const highCell = pm.querySelector('[data-om-hm-cell="true"][data-date="2026-11-14"]');
       assert.equal(lowCell.getAttribute('data-level'), '1');
@@ -2214,7 +2143,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
       assert.equal(lowCell.getAttribute('data-heat-color'), pm.querySelector('[data-om-hm-legend-lvl="1"]').style.background);
       assert.equal(highCell.getAttribute('data-heat-color'), pm.querySelector('[data-om-hm-legend-lvl="4"]').style.background);
       assert.ok(lum(highCell.getAttribute('data-heat-color')) < lum(lowCell.getAttribute('data-heat-color')));
-      // 自定义覆盖保留 & 恢复预设回到正确方向
       const inp4 = pm.querySelector('[data-om-hm-input="heatLvl4"]');
       inp4.value = '#112233';
       inp4.dispatchEvent({ type: 'input', target: inp4 });
@@ -2225,14 +2153,12 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
     }
   }
 
-  // 4. 每月三视图主色：默认跟随热力色阶主色 + 支持单独自定义与一键恢复跟随 + 其他视图不显示月度配色按钮
   const colorEnv = makeSandbox(720);
   const cMount = colorEnv.doc.createElement('div');
   colorEnv.doc.body.appendChild(cMount);
   const cCtrl = colorEnv.win.renderProfileHeatmapInto(cMount, ledger, {
     lang: 'zh-CN', theme: 'dark', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10'
   });
-  // 默认蓝预设深色 -> 跟随第 3 档 #3b82f6
   assert.equal(cCtrl.getState().monthColorMode, 'follow');
   assert.equal(cCtrl.getState().monthAccentColor, '#3b82f6');
   assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color'), '#3b82f6');
@@ -2240,7 +2166,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.ok(cMount.querySelector('[data-om-hm-month-color-btn="true"]'), '每月视图底部应显示月度配色按钮');
   assert.equal(cMount.querySelector('[data-om-hm-month-color-reset="true"]'), null, '跟随态不显示额外恢复跟随按钮');
 
-  // 展开色阶抽屉并切到绿色预设 -> 每月主色自动跟随绿色第 3 档 #22c55e
   cMount.querySelector('[data-om-hm-palette-toggle="true"]').click();
   assert.ok(cMount.querySelector('[data-om-hm-month-color-row="true"]'), '每月视图抽屉顶部应显示月度图表主色行');
   cMount.querySelector('[data-om-hm-preset="green"]').click();
@@ -2248,12 +2173,10 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(cCtrl.getState().monthAccentColor, '#22c55e');
   assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color'), '#22c55e');
 
-  // 切浅色主题 -> 自动跟随绿色浅色第 4 档 #16a34a
   cCtrl.update(ledger, { theme: 'light', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10' });
   assert.equal(cCtrl.getState().monthColorMode, 'follow');
   assert.equal(cCtrl.getState().monthAccentColor, '#16a34a');
 
-  // 为每月单独自定义颜色 #ff6600 -> 切换为 custom 模式，不影响热力格色阶，且翻月/切预设均保持独立色
   const mInp = cMount.querySelector('[data-om-hm-input="monthAccent"]');
   mInp.value = '#ff6600';
   mInp.dispatchEvent({ type: 'input', target: mInp });
@@ -2265,7 +2188,6 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(cCtrl.getState().monthColorMode, 'custom', '切换格子预设不得抹掉月度独立自定义色');
   assert.equal(cCtrl.getState().monthAccentColor, '#ff6600');
 
-  // 重新实例化验证月度自定义色持久化
   cCtrl.destroy();
   const cMount2 = colorEnv.doc.createElement('div');
   colorEnv.doc.body.appendChild(cMount2);
@@ -2275,12 +2197,10 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(cCtrl2.getState().monthColorMode, 'custom');
   assert.equal(cCtrl2.getState().monthAccentColor, '#ff6600');
 
-  // 点击底部「跟随色阶」按钮 -> 立即恢复跟随当前热力色阶
   cMount2.querySelector('[data-om-hm-month-color-reset="true"]').click();
   assert.equal(cCtrl2.getState().monthColorMode, 'follow');
   assert.equal(cCtrl2.getState().monthAccentColor, '#3b82f6');
 
-  // 切到每天视图 -> 隐藏月度专属配色控件
   cCtrl2.setRange('day');
   assert.equal(cMount2.querySelector('[data-om-hm-month-color-btn="true"]'), null, '非每月视图不得显示月度配色按钮');
   assert.equal(cMount2.querySelector('[data-om-hm-month-color-row="true"]'), null, '非每月视图抽屉不得显示月度配色行');
@@ -2381,13 +2301,11 @@ test('第三轮第 4 项：侧栏左下角账号胶囊呈现四档金属铁牌�
     assert.equal(planBadge.getAttribute('data-gold-preset'), 'rose');
     assert.ok(planBadge.className.includes('ag-plan-tier-badge'));
 
-    // 切换彩金预设为 neon，验证侧栏铁牌实时同步
     stateObj = { ...stateObj, planUiPrefs: { platinumPreset: 'pt950', goldPreset: 'neon' } };
     ctrl.render(true);
     assert.equal(planBadge.getAttribute('data-gold-preset'), 'neon');
     assert.equal(planBadge.getAttribute('data-platinum-preset'), 'pt950');
 
-    // 切换为 Free 账号，验证哑光钛灰 FREE 铁牌
     stateObj = {
       accounts: [{ accountId: 'a2', email: 'free@example.com', name: 'FreeUser', tierCode: 'FREE', planLabel: 'Free', isActive: true }],
       activeAccount: { accountId: 'a2', email: 'free@example.com', name: 'FreeUser', tierCode: 'FREE', planLabel: 'Free', isActive: true },
@@ -2399,7 +2317,7 @@ test('第三轮第 4 项：侧栏左下角账号胶囊呈现四档金属铁牌�
     assert.equal(planBadge.getAttribute('data-tier'), 'free');
 
     ctrl.dispose();
-    ctrl.dispose(); // 幂等
+    ctrl.dispose();
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
@@ -2456,7 +2374,6 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     });
     ctrl.syncMount('zh-CN');
 
-    // 1) 打开个人用量主页默认在 Token 统计页：付费账号带 Google 彩色圆环 + 20x ULTRA 铁牌，且首屏不再堆套餐卡片
     ctrl.openProfileHome({ subtab: 'tokens' });
     const profileEl = doc.getElementById('ag-profile-home-page');
     assert.ok(profileEl, '个人用量主页容器必须存在');
@@ -2468,7 +2385,6 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     assert.equal(heroBadge.getAttribute('data-tier'), 'ultra20');
     assert.ok(heroBadge.className.includes('ag-plan-tier-badge'));
 
-    // 导航栏必须存在全部 6 个子页签，第 6 个为「套餐设置」
     const subtabBtns = profileEl.querySelectorAll('[data-om-ph-subtab]');
     assert.deepEqual(
       subtabBtns.map((b) => b.getAttribute('data-om-ph-subtab')),
@@ -2477,7 +2393,6 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     assert.equal(subtabBtns[5].textContent, '套餐设置');
     assert.equal(profileEl.querySelector('[data-om-ph-plan-price="true"]'), null, 'Token 统计子页不得再堆套餐价格大卡片');
 
-    // 2) 外部通过 section: 'plan-price' 跳转，自动切到「套餐设置」子页并默认展开编辑器
     const openRes = ctrl.openProfileHome({ section: 'plan-price' });
     assert.equal(openRes.subtab, 'plan', 'section=plan-price 必须自动切到 plan 独立子页');
     assert.ok(profileEl.querySelector('[data-om-ph-subview="plan"]'), '必须渲染套餐设置独立视图');
@@ -2486,7 +2401,6 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     assert.ok(mountCalls.length >= 1, '套餐设置子页必须挂载套餐编辑器');
     assert.equal(mountCalls[mountCalls.length - 1].opts?.defaultExpanded, true, '套餐设置独立子页挂载编辑器时必须默认展开');
 
-    // 3) 切换为 Free 账号，验证无彩色头像圆环 + FREE 铁牌
     currentPlan = { email: 'free@example.com', tierKey: 'free', tierName: 'Free', priceMode: 'preset' };
     ctrl.openProfileHome({ subtab: 'tokens', accountScope: 'free' });
     const freeRing = profileEl.querySelector('[data-ag-ph-avatar-ring="true"]');
@@ -2495,7 +2409,6 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     assert.equal(freeBadge.textContent, 'FREE');
     assert.equal(freeBadge.getAttribute('data-tier'), 'free');
 
-    // 4) 校验 zh-TW / en 导航栏第 6 子页签文案
     ctrl.syncMount('zh-TW');
     assert.equal(profileEl.querySelector('[data-om-ph-subtab="plan"]').textContent, '套餐設定');
     ctrl.syncMount('en');
@@ -2566,7 +2479,6 @@ test('分账号/分来源模型账本严格隔离（Ultra号绝不混入别号3.
   vm.runInContext(hmSrc, sb);
   const renderFn = win.renderProfileHeatmapInto;
 
-  // 1) 构造多账号账本：acct_ultra 仅使用 gemini-4-neon，acct_pro 使用 gemini-3.8-flash
   const tokenData = {
     todayStr: '2026-12-07',
     firstUseDate: '2026-12-01',
@@ -2644,7 +2556,6 @@ test('分账号/分来源模型账本严格隔离（Ultra号绝不混入别号3.
   const allCliLedger = insightsMod.resolveUnifiedLedgerSnapshot({ tokenData, accountState }, { accountScope: 'all', source: 'cli', todayStr: '2026-12-07' });
   assert.deepEqual(Object.keys(allCliLedger.dailyModelMap['2026-12-05'] || {}), ['gemini-3.8-flash-high'], '全部账号切 CLI 来源时模型账本应严格同步为 CLI 模型');
 
-  // 验证累计总量 -> 分类占比与趋势（cum_3）在 Ultra 账号下完全不出现 3.8 Flash
   const mount = doc.createElement('div');
   doc.body.appendChild(mount);
   const hmCtrl = renderFn(mount, {
@@ -2657,13 +2568,11 @@ test('分账号/分来源模型账本严格隔离（Ultra号绝不混入别号3.
   assert.ok(mount.textContent.includes('gemini-4-neon-high'), 'Ultra 账号分类占比应显示 gemini-4-neon-high');
   assert.equal(mount.textContent.includes('3.8-flash'), false, 'Ultra 账号分类占比绝不得串显其他账号的 3.8 Flash');
 
-  // 2) 子样式栏 UI 统一：采用通透胶囊组 .om-v-subbar-pills 且不再硬编码死黑底 #121215 / #141417
   assert.ok(mount.querySelector('.om-v-subbar-pills'), '子样式栏必须使用对齐「每月」的通透胶囊容器 .om-v-subbar-pills');
   assert.equal(hmSrc.includes('--om-v-subbar-bg: #121215'), false, '不得再给子样式栏铺死黑条 #121215');
   assert.equal(hmSrc.includes('--om-v-panel-bg: #141417'), false, '不得再给子视图面板铺死黑底 #141417');
   hmCtrl.destroy();
 
-  // 3) Ultra 20x 底层识别：description / 20倍 / 月度积分量级 / normalizeSubscriptionTierInfo
   const parsedDesc = core.parseUserPlanStatus({
     userStatus: {
       email: 'u@example.com',
@@ -2759,7 +2668,6 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
   global.window = win;
 
   try {
-    // 构造真实宿主结构：右侧栏 sidebar-toggle 在 DOM 中排在前面，左侧主侧栏按钮在 .agy-inset-shell > div.absolute.left-0.top-0 内
     const shell = doc.createElement('div');
     shell.className = 'agy-shell';
     const insetShell = doc.createElement('div');
@@ -2822,7 +2730,6 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
     shell.appendChild(insetShell);
     doc.body.appendChild(shell);
 
-    // 确认 DOM 顺序为右侧栏按钮在前、左侧主侧栏按钮在后
     const allToggles = doc.querySelectorAll('[data-testid="sidebar-toggle"]');
     assert.equal(allToggles.length, 2);
     assert.equal(allToggles[0], rightToggle);
@@ -2843,7 +2750,6 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
     const avatarBtn = ctrl.getShadowRoot().getElementById('ag-sa-avatar-btn');
     const hostEl = ctrl.getHostElement();
 
-    // 4 种左右侧栏展开/收起组合
     const combos = [
       { name: '左展开 + 右收起', leftExp: 'true', rightExp: 'false', expectProfile: true },
       { name: '左展开 + 右展开', leftExp: 'true', rightExp: 'true', expectProfile: true },
@@ -2880,7 +2786,6 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
       assert.equal(rightToggleClicks, beforeRightClicks, `${c.name}: 点头像不应触碰右侧栏`);
     }
 
-    // 悬停临时滑出：即使账号区宽 240px 且右侧栏展开，点头像也只弹账号菜单，不跳转、不展开侧栏
     ctrl.closeMenu(false, true);
     leftToggle.setAttribute('aria-expanded', 'false');
     rightToggle.setAttribute('aria-expanded', 'true');
@@ -2892,7 +2797,6 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
     assert.equal(ctrl.getStateForTest().menuOpen, true);
     peekWrap.setAttribute('data-peek-surface', 'closed');
 
-    // insights computeMainContentRect 与「展开侧栏」按钮均命中左侧按钮，不误点右侧栏
     sheetLeft = 0;
     const collapsedRect = insightsMod.computeMainContentRect(doc, win, leftAside);
     assert.equal(collapsedRect.sidebarCollapsed, true);
@@ -2916,12 +2820,10 @@ test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面�
     assert.equal(rightToggleClicks, 0, '展开侧栏按钮不得误点右侧栏按钮');
     insightsCtrl.destroy();
 
-    // 移除左侧按钮后，只剩右侧栏按钮时查找函数必须返回 null，不得退回到右侧栏按钮
     leftToggle.remove();
     assert.equal(findPrimaryLeftSidebarToggle(doc), null);
     assert.equal(findPrimaryLeftSidebarToggle(doc, { allowAriaLabelFallback: true }), null);
 
-    // 缺失左侧按钮时继续走现有其他判断（如宽度 240px 视为未收起）
     ctrl.closeMenu(false, true);
     rightToggle.setAttribute('aria-expanded', 'false');
     const beforeFallbackProfile = profileOpenedCount;

@@ -35,13 +35,8 @@ const {
   loadAsarEngine
 } = require('../lib/asar-engine');
 
-/**
- * 极简 zip 打包助手（纯 Node.js，无需外部依赖）
- */
 function createSimpleZipBuffer(fileMap) {
-  // 使用最简 ZIP 格式或简易存档
-  // 使用 Node.js 的 adm-zip 或 zip 打包
-  // 这里用简易标准 zipfile 格式组装
+
   const entries = [];
   let offset = 0;
   const localHeaders = [];
@@ -49,9 +44,8 @@ function createSimpleZipBuffer(fileMap) {
   for (const [name, content] of Object.entries(fileMap)) {
     const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
     const nameBuf = Buffer.from(name, 'utf8');
-    const crc = crypto.createHash('sha256').update(data).digest(); // dummy crc or calculate crc32
+    const crc = crypto.createHash('sha256').update(data).digest();
 
-    // Simple CRC32
     let crc32 = 0 ^ (-1);
     for (let i = 0; i < data.length; i++) {
       crc32 = (crc32 >>> 8) ^ table[(crc32 ^ data[i]) & 0xff];
@@ -59,15 +53,15 @@ function createSimpleZipBuffer(fileMap) {
     crc32 = (crc32 ^ (-1)) >>> 0;
 
     const lh = Buffer.alloc(30 + nameBuf.length);
-    lh.writeUInt32LE(0x04034b50, 0); // Local file header signature
-    lh.writeUInt16LE(20, 4); // Version needed
-    lh.writeUInt16LE(0, 6); // General purpose flag
-    lh.writeUInt16LE(0, 8); // Compression method (0 = stored)
-    lh.writeUInt16LE(0, 10); // Time
-    lh.writeUInt16LE(0, 12); // Date
-    lh.writeUInt32LE(crc32, 14); // CRC32
-    lh.writeUInt32LE(data.length, 18); // Compressed size
-    lh.writeUInt32LE(data.length, 22); // Uncompressed size
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(0, 6);
+    lh.writeUInt16LE(0, 8);
+    lh.writeUInt16LE(0, 10);
+    lh.writeUInt16LE(0, 12);
+    lh.writeUInt32LE(crc32, 14);
+    lh.writeUInt32LE(data.length, 18);
+    lh.writeUInt32LE(data.length, 22);
     lh.writeUInt16LE(nameBuf.length, 26);
     lh.writeUInt16LE(0, 28);
     nameBuf.copy(lh, 30);
@@ -81,7 +75,7 @@ function createSimpleZipBuffer(fileMap) {
   let cdOffset = offset;
   for (const e of entries) {
     const cd = Buffer.alloc(46 + e.name.length);
-    cd.writeUInt32LE(0x02014b50, 0); // Central directory header
+    cd.writeUInt32LE(0x02014b50, 0);
     cd.writeUInt16LE(20, 4);
     cd.writeUInt16LE(20, 6);
     cd.writeUInt16LE(0, 8);
@@ -105,7 +99,7 @@ function createSimpleZipBuffer(fileMap) {
   const cdSize = cdHeaders.reduce((sum, h) => sum + h.length, 0);
 
   const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); // EOCD signature
+  eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(0, 4);
   eocd.writeUInt16LE(0, 6);
   eocd.writeUInt16LE(entries.length, 8);
@@ -117,7 +111,6 @@ function createSimpleZipBuffer(fileMap) {
   return Buffer.concat([...localHeaders, ...cdHeaders, eocd]);
 }
 
-// CRC32 table
 const table = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
   let c = i;
@@ -158,12 +151,13 @@ test('交付验证 1: 发布包内容检查（确保包含解锁引擎与所有�
     assert.ok(fs.statSync(full).size > 0, `文件体积不能为 0: ${rel}`);
   }
 
-  // 验证 install.js 的 additions 中包含 meter-context-unlock.js
   const installSrc = fs.readFileSync(path.join(root, 'lib', 'install.js'), 'utf8');
+  const modularInstallerSrc = fs.readFileSync(path.join(root, 'lib', 'modular-installer.js'), 'utf8');
+  const combinedInstallerSrc = `${installSrc}\n${modularInstallerSrc}`;
   assert.ok(installSrc.includes("'meter-context-unlock.js'"), 'install.js 的 additions 必须包含 meter-context-unlock.js');
-  assert.ok(installSrc.includes('getContextUnlockStatus'), 'install.js 的 preload 必须暴露 getContextUnlockStatus');
-  assert.ok(installSrc.includes('applyContextUnlock'), 'install.js 的 preload 必须暴露 applyContextUnlock');
-  assert.ok(installSrc.includes('restoreContextUnlock'), 'install.js 的 preload 必须暴露 restoreContextUnlock');
+  assert.ok(combinedInstallerSrc.includes('getContextUnlockStatus'), '安装器 preload 必须暴露 getContextUnlockStatus');
+  assert.ok(combinedInstallerSrc.includes('applyContextUnlock'), '安装器 preload 必须暴露 applyContextUnlock');
+  assert.ok(combinedInstallerSrc.includes('restoreContextUnlock'), '安装器 preload 必须暴露 restoreContextUnlock');
 });
 
 test('发布预检拒绝逐轮额度模块在发布、安装或热加载清单中遗漏', async (t) => {
@@ -267,7 +261,6 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'update-delivery-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1. 构建模拟新版本文件
   const mockPackageJson = JSON.stringify({ name: 'antigravity-context-viewer', version: '0.9.0' });
   const mockUnlock = "module.exports = { version: '0.9.0-unlocked' };";
   const mockInstallBat = '@echo off\r\necho install complete\r\n';
@@ -305,7 +298,6 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
     }
   ];
 
-  // 模拟下载 fetcher
   const mockFetcher = async (url, opts = {}) => {
     if (opts.streamTo) {
       if (url.endsWith('checksums.txt')) {
@@ -321,7 +313,6 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
     throw new Error('404 Not Found: ' + url);
   };
 
-  // 模拟子进程执行安装入口
   let inspectedExtractedFile = null;
   const mockSpawn = (runtime, subArgs, opts) => {
     const { EventEmitter } = require('events');
@@ -340,7 +331,6 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
     return child;
   };
 
-  // 执行 applyUpdateAsync
   const updateRes = await applyUpdateAsync({
     version: '0.9.0',
     currentVersion: '0.8.10',
@@ -358,7 +348,6 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
   assert.equal(updateRes.diskInstalled, true);
   assert.equal(updateRes.liveInjected, true);
 
-  // 检查解压包中确实包含了 meter-context-unlock.js！
   assert.equal(inspectedExtractedFile, mockUnlock, '发布更新包解压后必须包含 meter-context-unlock.js');
 });
 
@@ -396,7 +385,6 @@ test('交付验证 4: 版本升级识别矩阵（0.8.0 识别 0.8.1 为新版本
     }
   ];
 
-  // 1. 底层 filterReleases 纯函数测试
   const releasesForOld = filterReleases(releasesFixture, '0.8.0');
   assert.equal(releasesForOld.length, 1, '0.8.0 视角应仅过滤出 0.8.1');
   assert.equal(releasesForOld[0].version, '0.8.1');
@@ -405,7 +393,6 @@ test('交付验证 4: 版本升级识别矩阵（0.8.0 识别 0.8.1 为新版本
   const releasesForCurrent = filterReleases(releasesFixture, '0.8.1');
   assert.equal(releasesForCurrent.length, 0, '0.8.1 面对自身及历史版本应无更高可用更新');
 
-  // 2. 模拟 0.8.0 客户端执行 checkUpdateAsync 必须成功识别到 0.8.1
   const checkOld = await checkUpdateAsync({
     currentVersion: '0.8.0',
     installedVersion: '0.8.0',
@@ -419,7 +406,6 @@ test('交付验证 4: 版本升级识别矩阵（0.8.0 识别 0.8.1 为新版本
   assert.equal(checkOld.tagName, 'v0.8.1');
   assert.match(checkOld.releaseNotes, /修复原生 helper 缺失/);
 
-  // 3. 当前默认客户端执行 checkUpdateAsync 面对 0.8.1 Release 必须判定已是最新（无新版本）
   const pkgVersion = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
   const checkCurrent = await checkUpdateAsync({
     force: true,
@@ -434,7 +420,6 @@ test('交付验证 5: 隔离环境中模拟在线安装完成后自动清空缓�
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-update-sync-'));
   const instPath = path.join(tmpDir, 'installation.json');
   try {
-    // 1. 模拟初始状态：磁盘已安装 0.8.0
     fs.writeFileSync(instPath, JSON.stringify({ meterVersion: '0.8.0' }), 'utf8');
 
     const releasesFixture = [
@@ -453,7 +438,6 @@ test('交付验证 5: 隔离环境中模拟在线安装完成后自动清空缓�
       }
     ];
 
-    // 2. 模拟更新检查，此时识别到 0.8.1 为新版本
     const check1 = await checkUpdateAsync({
       currentVersion: '0.8.0',
       installedVersion: '0.8.0',
@@ -464,13 +448,11 @@ test('交付验证 5: 隔离环境中模拟在线安装完成后自动清空缓�
     assert.equal(check1.hasUpdate, true);
     assert.equal(check1.latestVersion, '0.8.1');
 
-    // 3. 模拟完成安装，installation.json 写入 0.8.1
     fs.writeFileSync(instPath, JSON.stringify({ meterVersion: '0.8.1' }), 'utf8');
 
-    // 4. 更新完成后再次检查更新（无论是否 force），必须动态识别磁盘已是 0.8.1，判定 hasUpdate 为 false
     const check2 = await checkUpdateAsync({
-      currentVersion: '0.8.0', // 即使主进程内存仍为旧版
-      installedVersion: '0.8.1', // 磁盘已更新为 0.8.1
+      currentVersion: '0.8.0',
+      installedVersion: '0.8.1',
       force: false,
       _requestGithubUrl: async () => JSON.stringify(releasesFixture)
     });
@@ -584,7 +566,6 @@ test('Issue #22: API 403/429 限流时自动回退官方 releases.atom + expande
 });
 
 test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦截畸形响应、外站链接与错误校验和', async () => {
-  // 1. 429 -> atom 失败 -> releases/latest 成功解析 tag
   const latestRes = await checkUpdateAsync({
     currentVersion: '0.8.3',
     installedVersion: '0.8.3',
@@ -613,7 +594,6 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
   assert.equal(latestRes.latestVersion, '0.9.5');
   assert.equal(latestRes.source, 'latest');
 
-  // 2. 畸形 Atom/HTML 结构异常时准确返回失败与官方手动下载入口
   const badCheck = await checkUpdateAsync({
     currentVersion: '0.8.3',
     installedVersion: '0.8.3',
@@ -639,7 +619,6 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
   assert.match(badAssetsApply.error, /结构异常|手动下载/);
   assert.match(badAssetsApply.htmlUrl, /\/releases\/tag\/v0\.9\.5$/);
 
-  // 3. 路径穿越与外站 URL 守卫验证
   assert.equal(isAllowedDownloadRedirectUrl('/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.5', OFFICIAL_RELEASES_LATEST), true);
   assert.equal(isAllowedDownloadRedirectUrl('https://evil.com/x.zip', OFFICIAL_RELEASES_LATEST), false);
   assert.equal(isOfficialAssetDownloadUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), true);
@@ -647,7 +626,6 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
   assert.equal(isOfficialAssetDownloadUrl('https://user:pass@github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), false);
   assert.equal(parseExpandedAssetsHtml('<a href="/other-owner/repo/releases/download/v0.9.5/checksums.txt">x</a>', 'v0.9.5').length, 0);
 
-  // 4. SHA-256 校验失败拒绝安装
   const badShaRes = await applyUpdateAsync({
     version: '0.9.2',
     currentVersion: '0.8.3',
@@ -728,14 +706,12 @@ test('Issue #22: requestGithubUrl 相对重定向跟随、Authorization 不泄�
       return req;
     };
 
-    // 1. github.com 相对重定向且不附带 GITHUB_TOKEN
     const webRes = await requestGithubUrl(OFFICIAL_RELEASES_LATEST, { resolveWithMeta: true });
     assert.equal(webRes.data, '<html>ok-tag-page</html>');
     assert.equal(webRes.finalUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.6');
     assert.equal(seenRequests[0].headers.Authorization, undefined, '非 API 域禁止携带 GitHub Token');
     assert.equal(seenRequests[1].headers.Authorization, undefined, '重定向目标禁止携带 GitHub Token');
 
-    // 2. api.github.com 携带 Token，但超出 maxBytes 时中止拒绝
     await assert.rejects(
       requestGithubUrl(OFFICIAL_RELEASES_API, { maxBytes: 50 }),
       /超出大小限制/
@@ -773,7 +749,6 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
       }
     ];
 
-    // 1. 默认设置：allowBetaUpdates 必须为 false，正式版 0.8.8 不应收到 beta.1 / beta.2
     assert.equal(getPluginSettings({ agDir: tmpDir }).allowBetaUpdates, false);
     const stableDefaultCheck = await checkUpdateAsync({
       agDir: tmpDir,
@@ -785,7 +760,6 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
     assert.equal(stableDefaultCheck.ok, true);
     assert.equal(stableDefaultCheck.hasUpdate, false);
 
-    // 2. 开启 allowBetaUpdates 后，正式版 0.8.8 可以检测到 beta.2（且缓存随开关自动失效）
     const saved = savePluginSettings({ allowBetaUpdates: true }, { agDir: tmpDir });
     assert.equal(saved.ok, true);
     assert.equal(getPluginSettings({ agDir: tmpDir }).allowBetaUpdates, true);
@@ -798,7 +772,6 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
     assert.equal(stableOptInCheck.hasUpdate, true);
     assert.equal(stableOptInCheck.latestVersion, '0.8.9-beta.2');
 
-    // 3. beta.1 用户面对包含正式版 0.8.9 的列表应优先识别并升级到 0.8.9
     const betaToStableCheck = await checkUpdateAsync({
       agDir: tmpDir,
       currentVersion: '0.8.9-beta.1',
@@ -822,7 +795,6 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
     assert.equal(betaToStableCheck.latestVersion, '0.8.9');
     assert.equal(betaToStableCheck.prerelease, false);
 
-    // 4. release.yml 必须支持 -beta 按 prerelease 发布并使用 displayVersion 作为标题
     const releaseYml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
     assert.match(releaseYml, /is_prerelease/);
     assert.match(releaseYml, /prerelease:\s*\$\{\{\s*steps\.meta\.outputs\.is_prerelease\s*\}\}/);
@@ -833,7 +805,6 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
 });
 
 test('PR #76 / Issue #75: Windows 更新包优先显式 System32\\tar.exe、清空半解压再回退 PowerShell、全部失败销毁目录与原因脱敏', async () => {
-  // 1. Windows 显式调用 System32\tar.exe，不被 PATH 中的 GNU tar 抢占
   const calls1 = [];
   const res1 = await extractUpdateZip('C:\\Temp\\pkg.zip', 'C:\\Temp\\out', {
     platform: 'win32',
@@ -850,7 +821,6 @@ test('PR #76 / Issue #75: Windows 更新包优先显式 System32\\tar.exe、清�
   assert.equal(calls1[0].cmd, 'C:\\Windows\\System32\\tar.exe');
   assert.deepEqual(calls1[0].args, ['-xf', 'C:\\Temp\\pkg.zip', '-C', 'C:\\Temp\\out']);
 
-  // 2. tar 失败时必须先清空半解压目录，再通过环境变量传参回退 PowerShell（支持中文、空格、单引号、方括号）
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pr76-half-'));
   try {
     const specialZip = path.join(tmpRoot, "测试 '包 [1].zip");
@@ -871,7 +841,6 @@ test('PR #76 / Issue #75: Windows 更新包优先显式 System32\\tar.exe、清�
           fs.writeFileSync(path.join(extractDir, 'stale-half-file.txt'), 'corrupt');
           return { status: 1, stdout: '', stderr: 'C:\\Users\\SecretUser\\tar failed' };
         }
-        // 进入 PowerShell 时半解压残留文件必须已被清除
         assert.equal(fs.existsSync(path.join(extractDir, 'stale-half-file.txt')), false);
         fs.writeFileSync(path.join(extractDir, 'cli.js'), 'ok');
         return { status: 0, stdout: '', stderr: '' };
@@ -884,7 +853,6 @@ test('PR #76 / Issue #75: Windows 更新包优先显式 System32\\tar.exe、清�
     assert.equal(fs.existsSync(path.join(extractDir, 'stale-half-file.txt')), false);
     assert.equal(fs.existsSync(path.join(extractDir, 'cli.js')), true);
 
-    // 3. 全部失败：必须彻底销毁半解压目录并脱敏路径中用户名，阻止后续安装
     const badDir = path.join(tmpRoot, 'bad-extract');
     fs.mkdirSync(badDir, { recursive: true });
     fs.writeFileSync(path.join(badDir, 'partial.js'), 'partial');
@@ -907,7 +875,6 @@ test('PR #76 / Issue #75: Windows 更新包优先显式 System32\\tar.exe、清�
     assert.match(res3.detail, /C:\\Users\\<USER>/);
     assert.match(res3.detail, /access_token=<REDACTED>/);
 
-    // 4. 非 Windows 调用 unzip
     const calls4 = [];
     const res4 = await extractUpdateZip('/tmp/pkg.zip', '/tmp/out', {
       platform: 'linux',
@@ -981,7 +948,6 @@ test('applyUpdateAsync 支持指定 prerelease 版本（如 0.9.0-beta.1）透�
   });
   assert.match(seenUrl, /releases/);
   assert.equal(res.ok, false);
-  // 关键断言：不应因未透传 allowBetaUpdates 而报「未获取到可用的官方发布版本」或「未找到版本」，应走到资产缺失校验
   assert.match(res.error, /未提供对应系统架构资产/);
 });
 
@@ -1285,7 +1251,6 @@ test('PR #93: cli.js update 参数解析、--check 纯只读、已是最新时 -
   assert.equal(watchInjectedOpts?.expectedVersion, '0.9.4');
   assert.equal(watchInjectedOpts?.bundleDir, path.resolve(rtDir));
 
-  // 校验失败时（checksum 不匹配）保留既有 live-runtime 不损坏，绝不报错覆盖
   const failStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-update-rollback-pr93-'));
   t.after(() => fs.rmSync(failStateDir, { recursive: true, force: true }));
   const prevUpdatesDir = path.join(failStateDir, 'live-updates');
@@ -1365,7 +1330,6 @@ test('更新闭环修复 3: cli.js update 参数解析、--check 纯只读检查
   assert.equal(applyCalled, 0);
   assert.equal(liveAttached, 1, '已是最新时加 --live 应直接平滑接续挂载');
 
-  // 升级成功后接续 --watch：即使在 .git 仓库 (bundleSynced: false)，也必须绑定新版 liveRuntimeDir 与新版本号
   const watchTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-update-watch-'));
   try {
     const rtDir = path.join(watchTmp, 'live-runtime');

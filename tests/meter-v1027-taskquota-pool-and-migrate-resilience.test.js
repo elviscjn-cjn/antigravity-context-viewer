@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * v1.0.27 Round 10（切片 12）专项单测：
- * 1. meter-task-quota.js 精准识别 gemini-4-carbon / gemini-4-argon / orchestrator 独立共享池，并在无独立池时自动回退 shared_gemini_main
- * 2. ensureSqliteLedgerMigratedSync 在首次迁移与外部 JSON 增量同步中保留全部记录与写缓存字段（含 busyRetry 保护）
- * 3. meter-collector.js 消除超大会话步骤/调用数组 spread `.push(...)` 栈溢出隐患契约
- *
- * 所有用例严格使用 os.tmpdir() 独立临时沙箱目录，并在 finally 中彻底清理。
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -58,7 +49,6 @@ test('Round 10-1: meter-task-quota 精准追踪 Carbon/Argon 独立池消耗，�
   const t1 = t0 + 10000;
   const t2 = t1 + 5000;
 
-  // 场景 A：存在独立 Carbon 池（Carbon 扣 4pp，主池 0pp），必须精准读取 Carbon 池
   const trackerA = taskQuota.createTaskQuotaTracker();
   trackerA.recordSnapshot(buildAuthoritativeHostSnap({
     nowMs: t0,
@@ -93,7 +83,6 @@ test('Round 10-1: meter-task-quota 精准追踪 Carbon/Argon 独立池消耗，�
   assert.equal(obsCarbon.windows.weekly.status, 'observed');
   assert.equal(obsCarbon.windows.weekly.deltaPp, 1);
 
-  // 场景 B：存在独立 Argon 池，orchestrator 与 gemini-4-argon 均精准命中 Argon 池
   assert.equal(taskQuota.normalizePoolKey('gemini-4-argon'), 'shared_gemini_argon');
   assert.equal(taskQuota.normalizePoolKey('orchestrator'), 'shared_gemini_argon');
   const trackerB = taskQuota.createTaskQuotaTracker();
@@ -125,7 +114,6 @@ test('Round 10-1: meter-task-quota 精准追踪 Carbon/Argon 独立池消耗，�
   assert.equal(obsArgon.poolKey, 'shared_gemini_argon');
   assert.equal(obsArgon.windows['5h'].deltaPp, 2.5);
 
-  // 场景 C：老版本未分池账号仅有 shared_gemini_main，gemini-4-carbon 优雅回退至主池
   const trackerC = taskQuota.createTaskQuotaTracker();
   trackerC.recordSnapshot(buildAuthoritativeHostSnap({
     nowMs: t0,
@@ -172,7 +160,6 @@ test('Round 10-2: ensureSqliteLedgerMigratedSync 首次迁移与外部 JSON 增�
     assert.equal(mig1.migrated, true);
     assert.equal(mig1.totalCalls, 1);
 
-    // 模拟外部进程写入新增记录并为已有记录补齐 cacheCreationInputTokens
     storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: '2026-12-14T09:00:00Z' }, 'calls', {
       call_1: {
         callId: 'call_1',

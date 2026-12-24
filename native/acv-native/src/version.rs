@@ -10,7 +10,6 @@ pub const TARGET_TRIPLE: &str = env!("ACV_TARGET");
 pub const BUILD_GIT_SHA: &str = env!("ACV_GIT_SHA");
 pub const BUILD_PROFILE: &str = env!("ACV_PROFILE");
 
-// 与仓库内对应 Python 脚本 LF 归一化后的 SHA-256 保持一致
 pub const PINNED_REHYDRATE: &str =
     "d4b73dabc56900b2f235f35411d4fc944bde625893762c3bbe318add7ca59ab8";
 pub const PINNED_NUDGE: &str =

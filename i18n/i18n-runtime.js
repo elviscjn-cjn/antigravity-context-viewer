@@ -78,8 +78,6 @@
     }).join('+');
   }
 
-  // 单段全小写高频源码目录/路径关键词，仅精确大小写命中词典时才允许翻译（如 "Apps"->"应用", "Docs"->"官方文档"），
-  // 阻止通过 lowerDictionary 大小写不敏感兜底误将文件树或路径片段中的 lowercase "apps" / "docs" 翻成中文。
   var LOWERCASE_PATH_SEGMENT_BLOCKLIST = {
     apps: 1, app: 1, docs: 1, doc: 1, src: 1, lib: 1, dist: 1, build: 1, bin: 1,
     pkg: 1, pkgs: 1, tmp: 1, var: 1, etc: 1, opt: 1, home: 1, root: 1,
@@ -99,20 +97,15 @@
     var s = String(str).trim();
     if (!s) return false;
     if (/^(?:https?|wss?|file|vscode|antigravity):\/\//i.test(s)) return true;
-    // Windows 盘符绝对路径（允许含空格，如 C:\Program Files\...）与 UNC 路径（\\wsl.localhost\...）
     if (/^[a-zA-Z]:[\\/][^\r\n]+$/.test(s)) return true;
     if (/^\\\\[^\s\\]+\\[^\r\n]+$/.test(s)) return true;
     if (/\s/.test(s)) return false;
-    // Windows 相对/根反斜杠路径（如 xx-admin-ui\apps、\apps\web、.\src\docs、..\docs）
     if (/^(?:\.{1,2}|~)?\\[^\s]+$/.test(s)) return true;
     if (/^[a-zA-Z0-9_.\-@]+(?:\\[a-zA-Z0-9_.\-@]+)+\\?$/.test(s)) return true;
-    // POSIX 根路径/前导斜杠/点相对/波浪线路径（如 /xx-admin-ui/docs/、/docs/、./apps、../docs、~/docs）
     if (/^(?:\.{1,2}|~)\/[a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
     if (/^\/[a-zA-Z0-9_.\-@][a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
-    // 常规相对斜杠路径（支持末尾斜杠，如 xx-admin-ui/docs/、src/apps/index.ts；排除纯数字比例如 12/24）
     if (/^[a-zA-Z0-9_.\-@]+\/[a-zA-Z0-9_.\-@\/]*$/.test(s) && !/^\d+\/\d+$/.test(s)) {
       var segs = s.replace(/\/+$/, '').split('/').filter(Boolean);
-      // 含末尾斜杠（如 xx-admin-ui/docs/）、3 段及以上（a/b/c）、或含路径特征符号（- _ . @）或全小写目录名均视为路径
       if (s.endsWith('/') || segs.length >= 3 || /[-_.@]/.test(s) || segs.every(function (seg) { return /^[a-z0-9_.\-]+$/.test(seg); })) {
         return true;
       }
@@ -121,9 +114,6 @@
     return false;
   }
 
-  /**
-   * 构建界面翻译引擎实例 (同时供 Electron 预加载脚本与 Node 单元测试调用)
-   */
   function createI18nEngine(dictData) {
     var data = dictData || {};
     var exactDict = data.exact || {};
@@ -185,11 +175,7 @@
       return lowerDictionary.get(String(keyStr).toLowerCase());
     }
 
-    /**
-     * 运行 Antigravity 2.34.0 动态规则管线（权限审批、Orchestrator、Side Question、分屏、设置、SSH、Computer Use）
-     */
     function applyUpstreamDynamicRules(trimmed) {
-      // 首页问候语
       if (/^(?:Hey|Welcome back|Good to see you)/i.test(trimmed)) {
         var greetingRules = [
           [/^Hey there,\s*what should we build today\?$/i, function () { return '嘿，今天想构建点什么？'; }],
@@ -206,7 +192,6 @@
         }
       }
 
-      // 终端高危命令 / 沙盒跨区拦截 / 运行时权限审批卡片
       if (/^Yes,\s+allow downloads from (.+?) for this run$/i.test(trimmed)) {
         return trimmed.replace(/^Yes,\s+allow downloads from (.+?) for this run$/i, '是，本次运行允许从 $1 下载');
       }
@@ -285,7 +270,6 @@
         );
       }
 
-      // Orchestrator 原生保护 + 思考档位组合（保留 Extra High 完整词组）
       if (/^(Low|Medium|High|Extra\s+High|Extra|Max)\s*·\s*(.+)$/i.test(trimmed)) {
         return trimmed.replace(/^(Low|Medium|High|Extra\s+High|Extra|Max)\s*·\s*(.+)$/i, function (_m, tier, ctx) {
           var tierMap = { low: '低', medium: '中', high: '高', xhigh: '极高', 'extra high': '极高', extra: '极高', max: '最高' };
@@ -293,7 +277,6 @@
         });
       }
 
-      // Side Question 与排队消息
       if (/^Side question \(conversation ([^)]+)\):\s*(.+)$/i.test(trimmed)) {
         return trimmed.replace(/^Side question \(conversation ([^)]+)\):\s*(.+)$/i, '侧边提问（对话 $1）：$2');
       }
@@ -332,7 +315,6 @@
         return trimmed.replace(/^(.+?)\s+On empty prompt, sends next in queue$/, '$1 输入框为空时，发送队列中的下一条');
       }
 
-      // 引用与 /btw 浮动按钮
       if (/^Quote(?:\s+((?:Ctrl|Cmd)(?:\+[a-zA-Z0-9]+)+))?$/i.test(trimmed)) {
         return trimmed.replace(/^Quote(?:\s+((?:Ctrl|Cmd)(?:\+[a-zA-Z0-9]+)+))?$/i, function (_m, sc) {
           return sc ? ('引用 ' + formatShortcut(sc)) : '引用';
@@ -344,7 +326,6 @@
         });
       }
 
-      // v2.34.0 设置、快捷键录制、项目外设置、侧边栏与内联卡片
       if (/^Telemetry is turned off for your account\.\s+This means\s+(.+?)\s+does not collect any of your prompts,\s*content,\s*or model responses,\s*but will still collect general usage patterns\s*\(e\.g\.,\s*feature adoption,\s*active user counts\)\.?$/i.test(trimmed)) {
         return trimmed.replace(
           /^Telemetry is turned off for your account\.\s+This means\s+(.+?)\s+does not collect any of your prompts,\s*content,\s*or model responses,\s*but will still collect general usage patterns\s*\(e\.g\.,\s*feature adoption,\s*active user counts\)\.?$/i,
@@ -468,7 +449,6 @@
         return mappedParts.join('；');
       }
 
-      // 侧边栏 / 归档 / 排序 / 计划步骤 / 配额与倒计时
       if (/^View archived in the sidebar \($/.test(trimmed)) return '已归档内容可在侧边栏（';
       if (/^menu\)\.$/.test(trimmed)) return '菜单）中查看。';
       if (/^Customize Sidebar\)\.$/.test(trimmed)) return '自定义侧边栏）中查看。';
@@ -528,7 +508,6 @@
         });
       }
       if (/^Show\s+(\d+)\s+more\s+subagents?$/i.test(trimmed)) return trimmed.replace(/^Show\s+(\d+)\s+more\s+subagents?$/i, '显示其余 $1 个子智能体');
-      // v2.39.0 5 小时滚动限流 / 基础配额刷新 / AI 点数不足 / 超额启用多段组合
       if (/^(?:You need (?:at least \d+(?:,\d+)*|more) AI Credits to send messages\.|Your plan['’]s baseline quota will refresh on |Your 5-hour usage limit has been reached\.|To continue using this model now,\s*enable AI Credit overages\.?)/i.test(trimmed)) {
         var qRest = trimmed;
         var qNeedPart = '';
@@ -571,7 +550,6 @@
         if (qCombined && !qRest) return qCombined;
       }
 
-      // v2.39.0 设置搜索空态与侧栏/结果计数动态文案
       if (/^No settings match [“"]([^\r\n”"]{1,160})[”"]\.?$/i.test(trimmed)) {
         return trimmed.replace(/^No settings match [“"]([^\r\n”"]{1,160})[”"]\.?$/i, function (_m, q) {
           return '未找到与“' + q + '”匹配的设置。';
@@ -602,13 +580,9 @@
       return null;
     }
 
-    /**
-     * 严守 coreWords 单词边界的轻量短词拼接回退（全英文词 100% 命中才生效，零夹生漏拼）
-     */
     function tryCoreWordsFallback(normalized) {
       if (!coreWords || !normalized || normalized.length > 80) return null;
       if (/[\u4e00-\u9fa5]/.test(normalized) || /[-_\\/.]/.test(normalized)) return null;
-      // 保留 Orchestrator 与含型号数字词条不被拼译
       if (/\bOrchestrator\b/.test(normalized)) return null;
 
       var trailPunc = '';
@@ -639,7 +613,6 @@
       for (var i = 0; i < words.length; i++) {
         var tok = words[i];
         if (!/[a-zA-Z]/.test(tok)) {
-          // 含数字/版本号的组合（如 Gemini 4 Neon Extra High）拒绝拼凑
           return null;
         }
         if (!/^[a-zA-Z]+$/.test(tok)) return null;
@@ -668,7 +641,6 @@
       var normalized = normalizeWhitespace(rawStr);
       if (!normalized) return null;
 
-      // 保留 Orchestrator 原生模式名与文件路径/URL 原样
       if (normalized === 'Orchestrator' || looksLikeFilePathOrUrl(normalized)) {
         return normalized;
       }
@@ -677,7 +649,6 @@
         return translationCache.get(normalized);
       }
 
-      // 超长段落文本绝非 UI 菜单或按钮标签，快速短路避免进入 338 条正则及分句双重循环
       if (normalized.length > 280) {
         return cacheAndReturn(normalized, null);
       }
@@ -792,8 +763,7 @@
 
       if (lowerDictionary) {
         var lowerKey = normalized.toLowerCase();
-        // 纯全小写高频目录/路径词（如 apps / docs）不做大小写不敏感兜底，防止文件树与路径段被误译；
-        // UI 按钮/标签（如 Apps / Docs）已由上面的 exactDict 精确匹配完成翻译。
+
         if (!(normalized === lowerKey && hasOwn.call(LOWERCASE_PATH_SEGMENT_BLOCKLIST, lowerKey))) {
           var ciHit = lowerDictionary.get(lowerKey);
           if (ciHit !== undefined) {
@@ -1020,7 +990,6 @@
     'Git Diff': 1, 'Git 差异': 1
   };
 
-  // 工具执行步骤独立短动作标签白名单（仅在非正文/非代码/非思考链/非输入的短标签节点生效）
   var TOOL_STEP_ACTION_EXACT = {
     Ran: 1, Running: 1,
     Analyzed: 1, Analyzing: 1,
@@ -1050,7 +1019,6 @@
     if (el.hasAttribute && el.hasAttribute('data-ag-ws-i18n')) return false;
     var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
     if (tag !== 'SPAN' && tag !== 'BUTTON' && tag !== 'DIV' && tag !== 'LABEL') return false;
-    // 仅允许纯文本叶子或单层文本包装节点，避免命中复合内容容器
     if (el.children && el.children.length > 0) return false;
     var txt = (el.textContent || '').trim();
     if (!txt || txt.length > 48) return false;
@@ -1058,7 +1026,6 @@
     if (!Object.prototype.hasOwnProperty.call(TOOL_STEP_ACTION_EXACT, txt) && !TOOL_STEP_ACTION_RE.test(txt)) {
       return false;
     }
-    // 严格核查祖先：不要位于 Markdown、代码、用户输入、思考链正文、终端/工具输出或段落列表内
     var cur = el;
     var steps = 0;
     var insideToolOrAssistant = false;
@@ -1122,7 +1089,6 @@
 
   var TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'data-tooltip', 'alt', 'aria-description'];
 
-  // 模型选择器与主界面触发器内的推理深度中文映射（保留模型名原样，仅汉化推理深度）
   var MODEL_EFFORT_ZH_MAP = {
     'minimal': '极低',
     'low': '低思考',
@@ -1152,7 +1118,6 @@
     return false;
   }
 
-  // 判断节点是否位于模型选择器或主界面模型推理深度触发器内
   function isInModelSelector(el) {
     if (!el || el.nodeType !== 1) return false;
     if (isModelSelectorBoundary(el)) return true;
@@ -1171,7 +1136,6 @@
     return false;
   }
 
-  // 仅翻译独立的推理深度标签或模型名末尾附带的推理深度，不改写模型名主体
   function translateModelSelectorEffortText(trimmed) {
     if (!trimmed) return null;
     var lower = trimmed.toLowerCase();
@@ -1191,7 +1155,6 @@
     return null;
   }
 
-  // 翻译模型选择器内的单个文本节点（适配 0.9.9 的 isI18nEnabled 开关）
   function translateModelSelectorEffortTextNode(node) {
     if (!isI18nEnabled() || !node || node.nodeType !== 3) return;
     var original = node.nodeValue;
@@ -1213,7 +1176,6 @@
     }
   }
 
-  // 递归遍历模型选择器子树，定向汉化其中的推理深度文本
   function translateModelSelectorEffort(el, scanId) {
     if (!isI18nEnabled() || !el || el.nodeType !== 1) return;
     var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
@@ -1264,7 +1226,6 @@
       return true;
     }
     if (cur.getAttribute) {
-      // 用户自定义的项目 / 工作区名称、文件路径与 2.39.0 受保护用户内容（搜索高亮、分组、分支、终端工作目录）不按词典翻译
       var tidP = cur.getAttribute('data-testid');
       if (tidP === 'project-header' ||
           tidP === 'fuzzy-match-highlight' ||
@@ -1283,7 +1244,6 @@
           (tidP && /(?:file-path|folder-path|path-segment|workspace-path|project-path|file-tree|dir-name|file-name)/i.test(tidP))) {
         return true;
       }
-      // 2.39.0 fastpick 统一搜索中的会话结果项和文件/文件夹结果项属于用户数据，不翻译其标题、项目名和预览摘要
       if (tidP && tidP.indexOf('fastpick-item-') === 0) {
         var fpItemId = cur.getAttribute('data-item-id') || '';
         if (
@@ -1380,9 +1340,6 @@
     return false;
   }
 
-  /**
-   * 隔离聊天正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出容器，避免正文中单词被 UI 词典误替换
-   */
   function isChatOrMarkdownContent(elem) {
     if (!elem || elem.nodeType !== 1) return false;
     var cur = elem;
@@ -1412,7 +1369,6 @@
     return false;
   }
 
-  // 返回状态：0 = 放行；1 = 忽略；2 = 处于安全白名单控制条内放行；3 = 处于 assistant/tool-step 仅允许扫描内部白名单动作标签
   function inspectIgnoreState(el) {
     if (!el || el.nodeType !== 1) return 0;
     if (isSafeToolStepActionLabel(el)) return 2;
@@ -1518,10 +1474,6 @@
     '.ag-cm-turn-footer'
   ];
 
-  /**
-   * 插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条 + 全页/四视角/侧栏导航）。
-   * 命中后悬停入口与 MutationObserver 立即返回，不将插件英文 UI 误译为中文。
-   */
   function isPluginOwnedNode(el) {
     if (!el || el.nodeType !== 1) return false;
     var cur = el;
@@ -1544,10 +1496,6 @@
     }
   }
 
-  /**
-   * 受保护正文判定（消息正文 / 代码块 / 工具输出 / 终端输出）。
-   * 与 shouldIgnoreElement 共用同一批受保护标记，但这里给悬停入口一个零成本短路。
-   */
   function isProtectedContentNode(el) {
     if (!el || el.nodeType !== 1) return false;
     if (CORE_PROTECTED_TAGS[el.tagName]) return true;
@@ -1667,10 +1615,6 @@
     }
   }
 
-  /**
-   * 判定节点是否位于设置弹窗左侧导航栏的非交互式分组标题（如 Preferences / Agent / System / Projects）。
-   * 用于将独立分类标题 "System" 译为「系统」，同时完整保留外观主题选择器里的 "System" -> 「跟随系统」。
-   */
   function isSettingsSidebarGroupHeaderNode(node) {
     var el = node && (node.nodeType === 1 ? node : (node.parentElement || node.parentNode));
     if (!el || el.nodeType !== 1) return false;
@@ -1713,10 +1657,6 @@
     return true;
   }
 
-  /**
-   * 检测被拆分在多个相邻 DOM/文本节点中的文件路径片段（如 <span>xx-admin-ui</span><span>\</span><span>apps</span>
-   * 或 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>），避免子段单词被 UI 词典误替换。
-   */
   function isSplitFilePathContextNode(node, parent) {
     if (!node) return false;
     var rawText = String(node.nodeValue || '');
@@ -1739,11 +1679,9 @@
         if (prevTxt && /[\/\\]$/.test(prevTxt) && !/\s[\/\\]$/.test(prevTxt)) {
           return true;
         }
-        // 相邻前缀以连字符/下划线紧贴（如 --ag- + settings + -angle、context- + settings + -ui.js）
         if (prevTxt && /[-_]$/.test(prevTxt) && !/\s[-_]$/.test(prevTxt)) {
           return true;
         }
-        // 纯文本兄弟直接以字母数字无空格粘连（如 get + <span>Settings</span>）
         if (prev.nodeType === 3 && prevTxt && /[A-Za-z0-9.]$/.test(prevTxt) && !/\s$/.test(prevTxt)) {
           return true;
         }
@@ -1773,7 +1711,6 @@
           return true;
         }
       }
-      // 若当前文本节点是内联包裹元素（如 <span>docs</span>）的唯一文本子节点，向上检查一层兄弟与合并文本
       var pTag = parent.tagName ? String(parent.tagName).toUpperCase() : '';
       var isInlineWrapper = (pTag === 'SPAN' || pTag === 'A' || pTag === 'B' || pTag === 'EM' || pTag === 'STRONG' || pTag === 'MARK' || pTag === 'DIV');
       if (isInlineWrapper && (!parent.children || parent.children.length === 0)) {
@@ -1936,8 +1873,6 @@
     if (ignoreState === 1) return;
     if (scanId) el._agyScanId = scanId;
 
-    // 在受保护的 assistant / mcp-tool-step 作用域内 (ignoreState === 3)，
-    // 严格跳过当前节点自身的文本与属性翻译，仅有限下钻定位独立白名单工具动作标签与安全控制条
     if (ignoreState === 3) {
       var scopedChild = el.firstChild;
       while (scopedChild) {
@@ -1986,13 +1921,11 @@
       }
     }
 
-    // 表单输入控件只翻译上述属性，不遍历其内部文本或子节点
     var elTagUpper = el.tagName ? String(el.tagName).toUpperCase() : '';
     if (elTagUpper === 'INPUT' || elTagUpper === 'TEXTAREA') {
       return;
     }
 
-    // 空状态多节点混合残片收敛 (如 "No 自动化 yet" -> "暂无自动化")
     if (enabledNow && el.childNodes && el.childNodes.length >= 2 && el.childNodes.length <= 5) {
       var leafTexts = [];
       var allSimple = true;
@@ -2218,8 +2151,7 @@
       if (isPluginOwnedNode(checkEl)) {
         return;
       }
-      // 状态 3 (assistant / mcp-tool-step 作用域) 仅阻止节点自身文本翻译，
-      // 仍允许元素节点入队以便下钻翻译动态新增的独立白名单工具动作标签 (Ran/Analyzed/Edited 等)
+
       if (node.nodeType === 1) {
         if (inspectIgnoreState(checkEl) === 1) return;
       } else if (shouldIgnoreElement(checkEl)) {
@@ -2348,7 +2280,6 @@
       reconnectObserver();
     }
 
-    // 首屏全量翻译后由 MutationObserver 增量处理变化节点，避免定时全树扫描阻塞主线程。
   }
 
   function isFloatingElement(el) {
@@ -2423,8 +2354,7 @@
       var onHoverAction = function (e) {
         var target = e && e.target;
         if (!target || target.nodeType !== 1) return;
-        // 插件自身节点与受保护正文在悬停入口最前面直接返回，
-        // 连节流计时器都不消耗，避免插件面板与正文气泡被反复扫描
+
         if (isPluginOwnedNode(target)) return;
         if (isProtectedContentNode(target)) return;
         if (target.closest && target.closest('[data-testid="app-update-button"], [data-testid="manual-update-button"]')) return;

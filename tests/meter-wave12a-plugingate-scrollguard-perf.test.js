@@ -404,12 +404,10 @@ test('W12-A 2/8 plugin-gate: visibilitychange 恢复可见时通过单帧 rAF �
   const writesBeforeHide = target.writes.length;
   const resolvesBeforeHide = resolveTargetCalls;
 
-  // 切入后台隐藏态：断开观察器与定时器
   h.doc.dispatchVisibility('hidden');
   assert.equal(h.stats().activeObserverCount, 0, '切入隐藏态应立即断开 MutationObserver');
   assert.equal(h.stats().activeIntervalCount, 0, '切入隐藏态应暂停轮询定时器');
 
-  // 隐藏期间发生多次状态变更：全部挂起并置位 pendingHiddenSync
   gate.register('mod-b', { order: 20, mount() {}, dispose() {} });
   gate.suspendAll('bg_disable');
   gate.resumeAll('bg_enable');
@@ -417,7 +415,6 @@ test('W12-A 2/8 plugin-gate: visibilitychange 恢复可见时通过单帧 rAF �
   assert.equal(target.writes.length, writesBeforeHide, '隐藏态多次变更期间零 DOM 属性写入');
   assert.equal(gate.getStatus().pendingHiddenSync, true);
 
-  // 恢复可见 -> 仅排队 1 个 rAF，若中途再次切回隐藏则取消挂起帧且不执行补刷
   h.doc.dispatchVisibility('visible');
   assert.equal(h.stats().activeRafCount, 1, '恢复可见应排队且仅排队 1 帧 rAF');
   h.doc.dispatchVisibility('visible');
@@ -426,7 +423,6 @@ test('W12-A 2/8 plugin-gate: visibilitychange 恢复可见时通过单帧 rAF �
   assert.equal(h.stats().activeRafCount, 0, '未执行帧前再次隐藏必须 cancelAnimationFrame 清理挂起帧');
   assert.equal(target.writes.length, writesBeforeHide, '被取消的帧不得写入 DOM');
 
-  // 再次恢复可见并执行单帧 rAF -> 合并补刷一次
   h.doc.dispatchVisibility('visible');
   assert.equal(h.stats().activeRafCount, 1);
   assert.equal(target.writes.length, writesBeforeHide, 'rAF 执行前不应同步写入 DOM');
@@ -468,7 +464,6 @@ test('W12-A 3/8 plugin-gate: 紧凑签名脏检查跳过无变重复 DOM 属性�
   assert.equal(gate.getStatus().domSyncCount, 1);
   assert.equal(onSyncCalls, 1);
 
-  // 重复同步、同状态 setEnabled、无变化 pollOnce -> 全部命中紧凑签名短路，0 次额外 DOM 改写
   const s1 = gate.syncDomState();
   const s2 = gate.syncDomState();
   gate.setEnabled(true);
@@ -481,20 +476,17 @@ test('W12-A 3/8 plugin-gate: 紧凑签名脏检查跳过无变重复 DOM 属性�
   assert.equal(onSyncCalls, 1, '签名未变时不应重复触发 onSyncDom');
   assert.ok(gate.getStatus().domSyncSkippedCount >= 4);
 
-  // 注册模块导致签名变化：仅改写实际发生变化的属性（data-ag-plugin-gate-sig），不重复写未变的 enabled/suspended
   gate.register('sidebar-account', { order: 30, mount() {}, dispose() {} });
   assert.equal(targetA.writes.length, 4, '仅签名属性变化时应最小化写入，仅写入 1 个变更属性');
   assert.equal(targetA.writes[3].key, 'data-ag-plugin-gate-sig');
   assert.equal(gate.getStatus().domSyncCount, 2);
 
-  // 切换挂载目标 targetA -> targetB：即便状态签名相同，挂载目标引用已变，必须同步写入新目标
   currentTarget = targetB;
   const sTargetSwap = gate.syncDomState();
   assert.equal(sTargetSwap.synced, true);
   assert.equal(targetB.writes.length, 3, '挂载目标切换后必须同步全部 3 个属性到新目标');
   assert.equal(gate.getStatus().domSyncCount, 3);
 
-  // 切到 targetB 后再次重复同步 -> 再次命中签名短路
   const sAfterSwap = gate.syncDomState();
   assert.equal(sAfterSwap.skipped, true);
   assert.equal(sAfterSwap.reason, 'unchanged_signature');
@@ -525,14 +517,12 @@ test('W12-A 4/8 plugin-gate: 50 轮创建/隐藏/挂起帧/观察器/销毁循�
     });
     gate.register(`mod-${i}`, { order: 10, mount() {}, dispose() {} });
     gate.startPolling({ intervalMs: 1000, immediate: false });
-    // 先隐藏再恢复可见，制造挂起中的 rAF 帧后直接销毁
     h.doc.dispatchVisibility('hidden');
     gate.suspendAll('cycle_suspend');
     h.doc.dispatchVisibility('visible');
     assert.equal(h.stats().activeRafCount, 1);
 
     gate.destroy();
-    // 销毁后再次调用安全无副作用
     assert.equal(gate.syncDomState().reason, 'destroyed');
     assert.equal(gate.setEnabled(true).reason, 'destroyed');
   }
@@ -575,7 +565,6 @@ test('W12-A 5/8 quota-scroll-guard: 滚动与触摸/滚轮守卫监听全部采�
   assert.equal(h.docListeners[0].type, 'visibilitychange');
   assert.equal(h.docListeners[0].options?.passive, true);
 
-  // 先建立恢复定时器，再模拟普通滚轮/触摸/滚动交互 -> 不调用 preventDefault 且立即取消恢复定时器
   const snap = guard.captureSnapshot();
   guard.armRestoreAfterRedraw(snap, 'redraw');
   assert.equal(h.stats().activeTimeoutCount, 2);
@@ -611,17 +600,14 @@ test('W12-A 6/8 quota-scroll-guard: 后台隐藏态零边界几何测量回流�
     restoreStepsMs: [0, 120, 400]
   });
 
-  // 可见态先绑定并抓取快照
   const snap = guard.captureSnapshot();
   assert.equal(snap.length, 1);
   assert.equal(snap[0].scrollTop, 420);
 
-  // 模拟页面切入后台隐藏态
   h.doc.dispatchVisibility('hidden');
   scrollNode.resetCounters();
   const resolvesBeforeHidden = resolveCalls;
 
-  // 隐藏态下反复调用各类入口与模拟延迟手势事件 -> 全部跳过，零几何读取、零回流、零 DOM 写入
   assert.equal(guard.bindContainers(), 0);
   assert.deepEqual(guard.captureSnapshot(), []);
   scrollNode.setRawScrollTop(0);
@@ -642,7 +628,6 @@ test('W12-A 6/8 quota-scroll-guard: 后台隐藏态零边界几何测量回流�
   assert.ok(guard.getState().skippedHiddenReflowCount >= 6, '应记录隐藏态跳过的几何回流次数');
   assert.equal(guard.getState().pendingHiddenRestore, true);
 
-  // 恢复可见 -> 单帧 rAF 合并补刷一次，把清零的 scrollTop 恢复回 420
   h.advanceNow(500);
   h.doc.dispatchVisibility('visible');
   assert.equal(h.stats().activeRafCount, 1, '恢复可见应仅排队 1 帧 rAF 补刷');
@@ -680,7 +665,6 @@ test('W12-A 7/8 quota-scroll-guard: 批量读后写防布局抖动、定时自�
   });
 
   const snap = guard.captureSnapshot();
-  // 模拟两层容器都被宿主清零
   inner.setRawScrollTop(0);
   outer.setRawScrollTop(0);
   inner.resetCounters();
@@ -693,18 +677,15 @@ test('W12-A 7/8 quota-scroll-guard: 批量读后写防布局抖动、定时自�
   assert.equal(inner.getRawScrollTop(), 500);
   assert.equal(outer.getRawScrollTop(), 220);
 
-  // 验证每个容器单次恢复仅各读 1 次 scrollTop/scrollHeight/clientHeight，且写后无二次回读
   assert.deepEqual(inner.getReads(), { scrollHeight: 1, clientHeight: 1, scrollTop: 1 }, '单次恢复每个几何属性仅允许读取 1 次且写后不得回读');
   assert.deepEqual(outer.getReads(), { scrollHeight: 1, clientHeight: 1, scrollTop: 1 }, '外层容器几何属性仅允许读取 1 次且写后不得回读');
 
-  // 延迟定时器执行完成后应自动从 activeTimerCount 中清除
   guard.armRestoreAfterRedraw(snap, 'timer_autoclean');
   assert.equal(guard.getState().activeTimerCount, 1);
   h.fireAllTimeouts();
   assert.equal(guard.getState().activeTimerCount, 0, '延迟恢复定时器执行后应自动清零 activeTimerCount');
   guard.destroy();
 
-  // 50 轮绑定/定时器/挂起 rAF/销毁循环零泄漏压力检验
   for (let i = 0; i < 50; i++) {
     const n = createAuditedScrollNode({ scrollHeight: 1200, clientHeight: 400, scrollTop: 180 });
     h.doc.hidden = false;

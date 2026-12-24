@@ -30,7 +30,6 @@ test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与
   assert.equal(pluginManifest.displayName, 'AGY-Context');
 
   const oldBrandRe = /Context[\s-]+Meter|ContextMeter|com\.ContextMeter|\bACM\b/i;
-  // 明确允许保留的历史/兼容白名单（不含任何用户可见产品名）
   const allowedLineWhitelist = [
     /AntigravityContextMeter/,
     /__AGContextMeter/,
@@ -46,7 +45,6 @@ test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与
     /\.managed-by-context-meter/
   ];
 
-  // 1. 17 个扩展语言 JSON 文件
   const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
   for (const lf of fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()) {
     const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
@@ -57,7 +55,6 @@ test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与
     }
   }
 
-  // 2. 用户可见渲染源与文档
   const filesToCheck = [
     'src/renderer/i18n.js',
     'src/renderer/template.html',
@@ -89,7 +86,6 @@ test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与
     });
   }
 
-  // 3. cli.js 帮助文本与 macOS 启动器名称
   const cliSrc = fs.readFileSync(path.join(ROOT, 'cli.js'), 'utf8');
   assert.ok(cliSrc.includes('~/.gemini/config/plugins/context-viewer'), 'cli.js 帮助文案须指向 context-viewer');
   assert.ok(!cliSrc.includes('~/.gemini/config/plugins/context-meter'), 'cli.js 帮助文案不得再指向旧目录 context-meter');
@@ -120,7 +116,6 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
     assert.ok(legacyEntries.length === pluginEntries.length, '兼容包与新包文件数量应完全一致');
     assert.ok(legacyEntries.every(e => e.startsWith('context-meter/')), '_native-plugin.zip 全部条目必须保持 context-meter/ 顶层目录供 1.0.13 自动更新');
 
-    // 验证用 git v1.0.13 标签中的真实更新代码（meter-collector.js）在临时目录从 _native-plugin.zip 更新成功
     const v1013Dir = path.join(tmpBase, 'v1013-runtime');
     fs.mkdirSync(v1013Dir, { recursive: true });
     const v1013Tree = execFileSync('git', ['ls-tree', '-r', '--name-only', 'v1.0.13'], {
@@ -204,7 +199,6 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
     assert.equal(updatedManifest.version, ver);
     assert.equal(updatedManifest.name, 'context-meter', '1.0.13 兼容包更新后留在旧目录时 plugin.json 的 name 应保持 context-meter');
 
-    // 验证当前 1.0.14 更新程序优先下载 _plugin.zip，并识别 context-viewer 顶层目录完成安装
     const v1014DownloadedUrls = [];
     const mockV1014Fetcher = async (url, opts = {}) => {
       v1014DownloadedUrls.push(url);
@@ -245,7 +239,6 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
     assert.equal(curInstalledManifest.name, 'context-viewer');
     assert.equal(curInstalledManifest.version, ver);
 
-    // 验证运行时读取自身 plugin.json 的 name（同时兼容 context-meter 与 context-viewer）
     const hostGuard = require(path.join(ROOT, 'lib', 'host-guard.js'));
     assert.equal(hostGuard.resolveSelfPluginName(targetLegacyInstallDir), 'context-meter');
     assert.equal(hostGuard.resolveSelfPluginName(ROOT), 'context-viewer');
@@ -259,7 +252,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
   const restoreMod = require(path.join(ROOT, 'lib', 'restore.js'));
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1014-migrate-'));
   try {
-    // 场景 1: 无受管标记的旧目录 -> 必须中止并拒绝移动
     const s1Home = path.join(tmpBase, 's1-home');
     const s1Legacy = path.join(s1Home, '.gemini', 'config', 'plugins', 'context-meter');
     const s1New = path.join(s1Home, '.gemini', 'config', 'plugins', 'context-viewer');
@@ -279,7 +271,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     assert.equal(fs.existsSync(s1Legacy), true);
     assert.equal(fs.existsSync(s1New), false);
 
-    // 场景 2: 含 .git 的旧目录 -> 必须中止并拒绝移动
     const s2Home = path.join(tmpBase, 's2-home');
     const s2Legacy = path.join(s2Home, '.gemini', 'config', 'plugins', 'context-meter');
     fs.mkdirSync(path.join(s2Legacy, '.git'), { recursive: true });
@@ -297,7 +288,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     );
     assert.equal(fs.existsSync(s2Legacy), true);
 
-    // 场景 3: 移动旧目录被占用 (EBUSY) -> 必须完整回滚，不能留下双份插件，且给出退出客户端重试提示
     const s3Home = path.join(tmpBase, 's3-home');
     const s3Legacy = path.join(s3Home, '.gemini', 'config', 'plugins', 'context-meter');
     const s3New = path.join(s3Home, '.gemini', 'config', 'plugins', 'context-viewer');
@@ -321,7 +311,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     assert.equal(fs.existsSync(s3Legacy), true, '失败回滚后旧目录必须保持原样');
     assert.equal(fs.existsSync(s3New), false, '失败回滚后不得遗留新创建的 context-viewer 形成双份插件');
 
-    // 场景 4: 正常安全迁移（原停用状态 enabled: false 必须保留，不伪造 sidecars/projects，更新旧路径引用）
     const s4Home = path.join(tmpBase, 's4-home');
     const s4State = path.join(tmpBase, 's4-state');
     const s4PluginsDir = path.join(s4Home, '.gemini', 'config', 'plugins');
@@ -371,7 +360,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     assert.ok(settingsAfter.includes('context-viewer'), '旧目录路径引用应同步更新为 context-viewer');
     assert.ok(!settingsAfter.includes('context-meter'), 'settings.json 不应残留旧插件目录路径');
 
-    // 场景 5: 卸载同时识别新旧两个目录
     const unRes = await installer.uninstallNativePlugin({
       sourceDir: ROOT,
       homeDir: s4Home,
@@ -384,7 +372,6 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     assert.equal(unRes.removed, true);
     assert.equal(fs.existsSync(s4New), false);
 
-    // 验证 restore.unregisterAntigravityPlugin 可清理受管旧目录
     fs.mkdirSync(s4Legacy, { recursive: true });
     fs.writeFileSync(path.join(s4Legacy, '.managed-by-context-meter'), '1', 'utf8');
     const unreg = restoreMod.unregisterAntigravityPlugin({ sourceDir: ROOT, homeDir: s4Home });
@@ -470,7 +457,6 @@ const fetcher = async (url, opts = {}) => {
   };
 
   try {
-    // 构造模拟 1.0.15 插件包与兼容包（修改临时副本中的版本号，使用现有打包工具生成）
     const dist1015 = path.join(tmpBase, 'dist-1015');
     const plugin1015 = packMod.packagePluginBundle('1.0.15', { distDir: dist1015 });
     const legacy1015 = packMod.packageNativePluginBundle('1.0.15', { distDir: dist1015 });
@@ -482,7 +468,6 @@ const fetcher = async (url, opts = {}) => {
       { name: legacy1015.name, browser_download_url: `${base1015Url}/${legacy1015.name}` }
     ];
 
-    // 1. 插件运行在 context-meter（cwd = context-meter/sidecars/panel）-> 原地更新，用 _native-plugin.zip，不建 context-viewer，不改 config.json
     const homeLegacy = path.join(tmpBase, 'home-legacy');
     const stateLegacy = path.join(tmpBase, 'state-legacy');
     const pluginsLegacyDir = path.join(homeLegacy, '.gemini', 'config', 'plugins');
@@ -525,7 +510,6 @@ const fetcher = async (url, opts = {}) => {
     assert.equal(legacyMarkerAfter.version, '1.0.15');
     assert.equal(fs.readFileSync(configLegacyPath, 'utf8'), origConfigRaw, '应用内原地更新不得修改 config.json 里的插件名');
 
-    // 2. 插件运行在 context-viewer（cwd = context-viewer/sidecars/panel）-> 优先使用 _plugin.zip，且仅有 _native-plugin.zip 时也能更新并保持 name=context-viewer
     const homeViewer = path.join(tmpBase, 'home-viewer');
     const stateViewer = path.join(tmpBase, 'state-viewer');
     const pluginsViewerDir = path.join(homeViewer, '.gemini', 'config', 'plugins');
@@ -561,7 +545,6 @@ const fetcher = async (url, opts = {}) => {
     const viewerManifest1 = JSON.parse(fs.readFileSync(path.join(viewerInstalledDir, 'plugin.json'), 'utf8'));
     assert.equal(viewerManifest1.name, 'context-viewer');
 
-    // 2b. 仅提供 _native-plugin.zip 时，context-viewer 也能回退更新成功且 name 仍保持 context-viewer
     const dist1016 = path.join(tmpBase, 'dist-1016');
     const legacy1016 = packMod.packageNativePluginBundle('1.0.16', { distDir: dist1016 });
     const checksum1016 = `${legacy1016.sha256}  ${legacy1016.name}\n`;
@@ -587,7 +570,6 @@ const fetcher = async (url, opts = {}) => {
     const viewerMarker2 = JSON.parse(fs.readFileSync(path.join(viewerInstalledDir, installer.NATIVE_PLUGIN_MARKER_FILE), 'utf8'));
     assert.equal(viewerMarker2.version, '1.0.16');
 
-    // 3. Windows 下真实子进程占用 context-meter/sidecars/panel 时执行 install-plugin 迁移 -> 完整回滚且提示退出 Antigravity
     if (process.platform === 'win32') {
       const holder = spawn(process.execPath, ['-e', 'process.stdout.write("READY\\n"); setInterval(() => {}, 10000);'], {
         cwd: path.join(legacyInstalledDir, 'sidecars', 'panel'),

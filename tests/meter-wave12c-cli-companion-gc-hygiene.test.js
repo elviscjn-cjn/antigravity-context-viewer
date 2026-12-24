@@ -48,7 +48,6 @@ test('W12-C 1: pruneDeadProcessRegistryEntries 自动回收过期死 PID、保�
   assert.equal(res.registry['1003']?.sessionId, 'dead-grace-recent', '宽限期内的近期退出记录应保留');
   assert.equal(res.registry['2001']?.sessionId, 'alive-old', '存活 PID 不受年龄阈值影响');
 
-  // 再次对已干净结果执行清理，应返回 changed: false
   const second = companion.pruneDeadProcessRegistryEntries(res.registry, {
     now,
     deadTtlMs: ttl,
@@ -109,7 +108,6 @@ test('W12-C 3: 注册表容量上限保护 (默认 128) 优先保留受保护 PI
   const reg = {};
   const aliveSet = new Set();
 
-  // 写入 10 个非常老但存活的 PID
   for (let i = 1; i <= 10; i++) {
     const pid = 10000 + i;
     aliveSet.add(pid);
@@ -121,7 +119,6 @@ test('W12-C 3: 注册表容量上限保护 (默认 128) 优先保留受保护 PI
     };
   }
 
-  // 写入 160 个未超过 5 分钟阈值的近期已退出 PID
   for (let i = 1; i <= 160; i++) {
     const pid = 20000 + i;
     reg[String(pid)] = {
@@ -144,13 +141,11 @@ test('W12-C 3: 注册表容量上限保护 (默认 128) 优先保留受保护 PI
   assert.equal(pruned.kept, 128);
   assert.equal(pruned.evictedOverflow, 42);
 
-  // 所有 10 个存活 PID 和受保护 PID 全部保留
   for (const pid of aliveSet) {
     assert.ok(pruned.registry[String(pid)], `存活 PID ${pid} 不得被容量上限误淘汰`);
   }
   assert.ok(pruned.registry['20001'], 'protectPid 必须被优先保留');
 
-  // 最新的近期条目保留，最旧的未受保护死条目被淘汰
   assert.ok(pruned.registry['20160'], '最新的近期记录应被保留');
   assert.equal(pruned.registry['20002'], undefined, '最旧的未受保护死记录应优先被淘汰');
 });
@@ -166,7 +161,6 @@ test('W12-C 4: 清理或重复更新未改变注册表内容时严格跳过无�
   const baseNow = 1_760_000_000_000;
   const regPath = path.join(tmpDir, '.cli-process-sessions.json');
 
-  // 首次写入落盘
   const first = companion.recordProcessSessionBinding({
     pid: process.pid,
     sessionId: 'sess-stable-1',
@@ -177,13 +171,11 @@ test('W12-C 4: 清理或重复更新未改变注册表内容时严格跳过无�
   assert.equal(first.ok, true);
   assert.equal(first.written, true);
 
-  // 将文件 mtime 回拨 30 秒，便于精准验证后续是否发生实际写盘
   const past = new Date(Date.now() - 30_000);
   fs.utimesSync(regPath, past, past);
   companion.clearCompanionCaches();
   const mtimeBefore = fs.statSync(regPath).mtimeMs;
 
-  // 1. 相同绑定在续期窗口内再次调用，无死进程需要清理 -> 跳过写盘
   const second = companion.recordProcessSessionBinding({
     pid: process.pid,
     sessionId: 'sess-stable-1',
@@ -195,7 +187,6 @@ test('W12-C 4: 清理或重复更新未改变注册表内容时严格跳过无�
   assert.equal(second.written, false, '未改变注册表内容时必须跳过磁盘重写');
   assert.equal(fs.statSync(regPath).mtimeMs, mtimeBefore);
 
-  // 2. 删除不存在的 PID 且无过期死条目 -> 跳过写盘
   const rmNoop = companion.removeProcessSessionBinding(99999999, {
     stateDir: tmpDir,
     now: baseNow + 6_000
@@ -204,7 +195,6 @@ test('W12-C 4: 清理或重复更新未改变注册表内容时严格跳过无�
   assert.equal(rmNoop.written, false);
   assert.equal(fs.statSync(regPath).mtimeMs, mtimeBefore);
 
-  // 3. writeProcessRegistryAtomic 写入等价对象 -> 跳过写盘
   const curObj = companion.readProcessRegistry(tmpDir);
   const atomicNoop = companion.writeProcessRegistryAtomic(regPath, curObj, {
     now: baseNow + 6_000
@@ -217,7 +207,6 @@ test('W12-C 5: readTailJsonlRecordsSync 对空文件、空白/BOM、不存在文
   const tmpDir = makeTempDir('acv-w12c-tail-empty-');
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1. 空文件
   const emptyPath = path.join(tmpDir, 'empty.jsonl');
   fs.writeFileSync(emptyPath, '', 'utf8');
   const emptyRes = adapter.readTailJsonlRecordsSync(emptyPath);
@@ -228,7 +217,6 @@ test('W12-C 5: readTailJsonlRecordsSync 对空文件、空白/BOM、不存在文
   assert.equal(emptyRes.stats.validLines, 0);
   assert.equal(emptyRes.stats.corruptLines, 0);
 
-  // 2. 仅空白行文件
   const blankPath = path.join(tmpDir, 'blank.jsonl');
   fs.writeFileSync(blankPath, '   \r\n\n\t  \n', 'utf8');
   const blankRes = adapter.readTailJsonlRecordsSync(blankPath);
@@ -237,7 +225,6 @@ test('W12-C 5: readTailJsonlRecordsSync 对空文件、空白/BOM、不存在文
   assert.equal(blankRes.latest, null);
   assert.equal(blankRes.stats.totalLines, 0);
 
-  // 3. 带 UTF-8 BOM 首行的有效记录
   const bomPath = path.join(tmpDir, 'bom.jsonl');
   fs.writeFileSync(bomPath, '\uFEFF{"sessionId":"bom-ok","usedTokens":42}\n', 'utf8');
   const bomRes = adapter.readTailJsonlRecordsSync(bomPath);
@@ -245,7 +232,6 @@ test('W12-C 5: readTailJsonlRecordsSync 对空文件、空白/BOM、不存在文
   assert.equal(bomRes.latest?.sessionId, 'bom-ok');
   assert.equal(bomRes.latest?.usedTokens, 42);
 
-  // 4. 非法路径与不存在文件均零崩溃返回确定性结构
   for (const badPath of [null, undefined, '', '   ', 12345, path.join(tmpDir, 'missing.jsonl')]) {
     const res = adapter.readTailJsonlRecordsSync(badPath, null);
     assert.equal(res.ok, false);
@@ -260,7 +246,6 @@ test('W12-C 6: readTailJsonlRecordsSync 对超长无换行损坏单行、超长�
   const tmpDir = makeTempDir('acv-w12c-tail-malformed-');
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1. 整个文件只有一条 220KB 且无任何换行符的损坏单行（大于 maxBytes=16KB）
   const singleHugePath = path.join(tmpDir, 'single-huge-corrupt.jsonl');
   fs.writeFileSync(singleHugePath, '{"broken":"' + 'A'.repeat(220 * 1024), 'utf8');
   const res1 = adapter.readTailJsonlRecordsSync(singleHugePath, { maxBytes: 16 * 1024 });
@@ -272,7 +257,6 @@ test('W12-C 6: readTailJsonlRecordsSync 对超长无换行损坏单行、超长�
   assert.equal(res1.stats.oversizedLines, 1);
   assert.equal(res1.stats.corruptLines, 1);
 
-  // 2. 未截断文件中夹杂超过 maxLineChars 的超长损坏行、极深嵌套行与二进制 NUL 脏行，仍准确提取邻近有效行
   const mixedPath = path.join(tmpDir, 'mixed-corrupt.jsonl');
   const hugeLine = '{"corrupt_huge":"' + 'Z'.repeat(20 * 1024);
   const deepNested = '['.repeat(12000) + ']'.repeat(12000);
@@ -303,7 +287,6 @@ test('W12-C 7: 后台子进程 probes 显式携带 windowsHide: true 与合理 t
   const tmpDir = makeTempDir('acv-w12c-winhide-');
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
-  // 1. 动态验证 resolveAgyLaunchChain 的后台探测子进程参数
   const recordedCalls = [];
   adapter.resolveAgyLaunchChain({
     platform: 'win32',
@@ -317,7 +300,6 @@ test('W12-C 7: 后台子进程 probes 显式携带 windowsHide: true 与合理 t
   assert.equal(recordedCalls[0].opts.windowsHide, true);
   assert.ok(recordedCalls[0].opts.timeout > 0 && recordedCalls[0].opts.timeout <= 10_000);
 
-  // 2. 动态验证 getShortPath 在 Windows 含空格真实路径下的探测子进程参数
   const spacedDir = path.join(tmpDir, 'dir with space');
   fs.mkdirSync(spacedDir, { recursive: true });
   const shortCalls = [];
@@ -333,7 +315,6 @@ test('W12-C 7: 后台子进程 probes 显式携带 windowsHide: true 与合理 t
   assert.equal(shortCalls[0].opts.windowsHide, true);
   assert.ok(shortCalls[0].opts.timeout > 0 && shortCalls[0].opts.timeout <= 5_000);
 
-  // 3. 静态审计 meter-cli-adapter.js 所有子进程调用都带 windowsHide: true 与 timeout
   const adapterSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-cli-adapter.js'), 'utf8');
   const adapterLines = adapterSrc.split(/\r?\n/);
   const execCallRe = /\b(?:execFileSync|execProbe)\s*\(/;
@@ -349,12 +330,10 @@ test('W12-C 7: 后台子进程 probes 显式携带 windowsHide: true 与合理 t
   }
   assert.ok(checkedAdapterCalls >= 4, '应至少覆盖全部 4 处后台探测/自检调用');
 
-  // 4. 静态审计 meter-cli-companion.js：后台 cmd.exe title 必须带 /d、windowsHide: true 与 timeout，前台交互 spawn 保持 windowsHide: false 且具 try/catch 兜底
   const companionSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-cli-companion.js'), 'utf8');
   assert.match(companionSrc, /spawnSync\('cmd\.exe',\s*\['\/d',\s*'\/c',\s*'title'[\s\S]*?windowsHide:\s*true[\s\S]*?timeout:\s*1000/);
   assert.match(companionSrc, /try\s*\{\s*child\s*=\s*spawn\(opts\.runTarget,\s*opts\.runArgs,[\s\S]*?windowsHide:\s*false[\s\S]*?\}\s*catch\s*\(/);
 
-  // 5. setTerminalTitle 遇到含 shell 元字符的标题不抛出异常
   assert.doesNotThrow(() => {
     companion.setTerminalTitle('Context 42% & echo hacked | > NUL \x07');
   });

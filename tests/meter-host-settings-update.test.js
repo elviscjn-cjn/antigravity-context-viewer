@@ -449,7 +449,6 @@ test('Phase 7.2: computeStrictUpdateState 严格三态与防假报Active校验',
   const unavail = core.computeStrictUpdateState({ hasBridge: false, rendererVersion: '0.9.2' });
   assert.equal(unavail.stage, 'unavailable');
 
-  // 免改盘暂存：必须严格停留在 downloaded（已下载）
   const liveDownloaded = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '0.9.2',
@@ -460,7 +459,6 @@ test('Phase 7.2: computeStrictUpdateState 严格三态与防假报Active校验',
   assert.equal(liveDownloaded.downloaded, true);
   assert.equal(liveDownloaded.activeConfirmed, false);
 
-  // 磁盘更新后未重开：必须停留在 pending_restart
   const diskPending = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '0.9.2',
@@ -470,7 +468,6 @@ test('Phase 7.2: computeStrictUpdateState 严格三态与防假报Active校验',
   });
   assert.equal(diskPending.stage, 'pending_restart');
 
-  // 前端热注入已是 0.9.3 但后端仍为 0.9.2：严格禁报 新版已生效，停留在 pending_restart
   const halfReloaded = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '0.9.3',
@@ -482,7 +479,6 @@ test('Phase 7.2: computeStrictUpdateState 严格三态与防假报Active校验',
   assert.equal(halfReloaded.backendMismatch, true);
   assert.equal(halfReloaded.activeConfirmed, false);
 
-  // 仅当渲染器与实测后台均对齐 targetVersion 且无待重启标记才返回 active
   const bothActive = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '0.9.3',
@@ -496,7 +492,6 @@ test('Phase 7.2: computeStrictUpdateState 严格三态与防假报Active校验',
   assert.equal(bothActive.stage, 'active');
   assert.equal(bothActive.activeConfirmed, true);
 
-  // 错误态保留现行运行版本
   const errState = core.computeStrictUpdateState({
     hasBridge: true,
     rendererVersion: '0.9.2',
@@ -515,7 +510,6 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     await h.flush();
     const modalCtx = h.mountHostSettingsModal();
 
-    // 多次重复同步不得生成重复导航按钮，并紧贴 settings-nav-item-Browser 下方
     assert.equal(api.syncHostSettingsForTest(), true);
     assert.equal(api.syncHostSettingsForTest(), true);
     const navBtn = h.docElements.get('ag-cm-host-settings-nav');
@@ -523,7 +517,6 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     assert.equal(modalCtx.btnBrowser.nextElementSibling, navBtn, '导航项必须紧贴 Browser 下方');
     assert.equal(api.getHostSettingsStateForTest().navCountInDoc, 1, '严禁生成重复导航项');
 
-    // 点击 Context Meter：无损隐藏原生右侧设置子节点，展示共享专页
     navBtn.click();
     assert.equal(api.getHostSettingsStateForTest().selected, true);
     assert.equal(modalCtx.nativePane1.hidden, true);
@@ -533,7 +526,6 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     const pageEl = h.docElements.get('ag-cm-host-settings-page');
     assert.equal(pageEl.hidden, false);
 
-    // 双向实时同步 1：在宿主设置专页切换 下一句预测（总开关默认关闭时先弹风险确认框，确认后两开关同步开启）
     const hsSwNext = h.docElements.get('ag-ns-sw-nextPromptEnabled');
     assert.ok(hsSwNext, '必须渲染 #ag-ns-sw-nextPromptEnabled');
     hsSwNext.click();
@@ -544,20 +536,17 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     assert.equal(hsSwNext.getAttribute('aria-checked'), 'true');
     assert.ok(h.savedSettingsPayloads.some((p) => p.nextPromptEnabled === true));
 
-    // 双向实时同步 2：在插件面板切换 chk-next-prompt-enabled -> 宿主专页开关同步还原
     const mainChkNext = h.elements.get('chk-next-prompt-enabled');
     mainChkNext.checked = false;
     mainChkNext.trigger('change', { target: mainChkNext });
     assert.equal(hsSwNext.getAttribute('aria-checked'), 'false');
 
-    // 双向实时同步 3：测试版通道开关双向同步
     const hsSwBeta = h.docElements.get('ag-ns-sw-betaChannel');
     assert.ok(hsSwBeta, '必须渲染 #ag-ns-sw-betaChannel');
     hsSwBeta.click();
     assert.equal(h.elements.get('check-allow-beta-updates').checked, true);
     assert.equal(hsSwBeta.getAttribute('aria-checked'), 'true');
 
-    // 快捷直达插件账号 / 额度 / 用量面板
     h.docElements.get('ag-hs-btn-open-quota').click();
     assert.equal(h.elements.get('panel-quota').hidden, false);
     h.docElements.get('ag-hs-btn-open-tokens').click();
@@ -565,7 +554,6 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     h.docElements.get('ag-hs-btn-open-accounts').click();
     assert.equal(h.elements.get('panel').hidden, false);
 
-    // 点回宿主原生标签 Account -> 专页隐藏，原生子节点无损还原先前 display 状态
     modalCtx.btnAccount.click();
     assert.equal(api.getHostSettingsStateForTest().selected, false);
     assert.equal(pageEl.hidden, true);
@@ -574,7 +562,6 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     assert.equal(modalCtx.nativePane2.style.display, 'flex');
     assert.equal(modalCtx.nativePane1.getAttribute('data-ag-hs-hidden'), null);
 
-    // 弹窗关闭后重新打开新弹窗：单实例防重不遗留状态
     modalCtx.modal.remove();
     const modalCtx2 = h.mountHostSettingsModal();
     assert.equal(api.syncHostSettingsForTest(), true);
@@ -608,7 +595,6 @@ test('Phase 7.2: 严格三态更新流程、跨热加载校验对齐后转 Activ
       })
     ],
     applyHandlers: [
-      // 第一轮：免改盘仅暂存 -> downloaded
       async (req) => {
         assert.equal(req.allowBetaUpdates, true);
         assert.equal(req.prerelease, true);
@@ -622,7 +608,6 @@ test('Phase 7.2: 严格三态更新流程、跨热加载校验对齐后转 Activ
           liveInjected: false
         };
       },
-      // 第二轮：下载校验失败 -> error，且保留用户偏好和可点击重试
       async () => ({ ok: false, error: 'checksum mismatch' })
     ],
     runtimeInfos: [
@@ -640,14 +625,12 @@ test('Phase 7.2: 严格三态更新流程、跨热加载校验对齐后转 Activ
     assert.equal(api.getStrictUpdateState().stage, 'available');
     assert.equal(h.docElements.get('ag-hs-update-stage-pill').getAttribute('data-stage'), 'available');
 
-    // 应用免改盘更新 -> 停在 downloaded，不隐藏重试也不要求重启改盘
     await api.applyUpdate();
     const afterLive = api.getStrictUpdateState();
     assert.equal(afterLive.stage, 'downloaded');
     assert.equal(h.docElements.get('ag-hs-update-stage-pill').getAttribute('data-stage'), 'downloaded');
     assert.equal(h.docElements.get('ag-hs-btn-restart-host').hidden, true);
 
-    // 开启设置项后触发更新失败：必须停留在 error 且保留设置、允许重试
     api.setNextPromptEnabledForTest(true);
     await api.checkUpdate(true);
     await api.applyUpdate();
@@ -656,7 +639,6 @@ test('Phase 7.2: 严格三态更新流程、跨热加载校验对齐后转 Activ
     assert.equal(api.getUpdateStateForTest().nextPromptEnabled, true, '更新失败不得重置已有配置');
     assert.equal(h.docElements.get('ag-hs-btn-apply-update').hidden, false, '更新失败必须保留重试按钮');
 
-    // 模拟跨热重载升级验证：新前端已到当前版本，后端尚未对齐前停在 pending_restart，对齐后才转 active
     const currentVer = h.sandbox.__AGContextMeter.version;
     api.setBackendStatusForTest({ backendVersion: '0.8.9', backendSource: 'electron-ipc' });
     api.applyInheritedHotReloadStateForTest({
@@ -733,12 +715,10 @@ test('Phase 7.2: live-host HTTP /apply-update 与 /shutdown 并发防早退保�
 });
 
 test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露出 + 新增三语不带括号检验', async () => {
-  // 1. 静态检查: #composer-status-bar 初始 hidden 且 Shadow DOM 严格隐身（防 Issue #101 顶栏泄露）
   assert.match(TPL_SOURCE, /<div id="composer-status-bar" class="composer-status-bar" data-dock="composer" hidden>/);
   assert.match(STYLES_SOURCE, /:host #composer-status-bar,\s*\.composer-status-bar\[hidden\]\s*\{\s*display:\s*none !important;/);
   assert.match(STYLES_SOURCE, /\.composer-status-bar\[data-csb-width="tight"\] \.csb-runtime-pill[\s\S]*order:\s*-10 !important/);
 
-  // 2. 新增 i18n 词条三语完备且严禁中英文括号
   const keys = [
     'update.doneLiveSynced', 'composer.runtime.clickHint',
     'hostSettings.subtitle', 'hostSettings.sec.version', 'hostSettings.stage.downloaded',
@@ -753,7 +733,6 @@ test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露
     assert.doesNotMatch(match[0], /[（）\(\)]/, `${key} 不得包含括号`);
   }
 
-  // 3. 运行时底栏窄窗 tight 下 widthMode 更新与 #csb-group-status 点击直达且不触发五线卡片
   const h = createHostSettingsTestHarness();
   const api = h.sandbox.__AGContextMeter;
   try {
@@ -783,7 +762,6 @@ test('Issue #124: 普通 [role="dialog"] 提示弹窗与单一按钮确认框不
   try {
     await h.flush();
 
-    // 1. 复现归档会话后右下角出现的 Conversation Archived [role="dialog"] 提示条（含 × 关闭与 Undo）
     const toast = h.createMockNode('div');
     toast.setAttribute('role', 'dialog');
     const toastHeader = h.createMockNode('div');
@@ -806,7 +784,6 @@ test('Issue #124: 普通 [role="dialog"] 提示弹窗与单一按钮确认框不
     assert.equal(h.docElements.get('ag-cm-host-settings-nav'), undefined, '不得挂载 #ag-cm-host-settings-nav');
     assert.equal(toastHeader.children.length, 2, '归档提示头部子节点数量必须保持不变');
 
-    // 2. 仅包含单个关键词的普通确认框（如 Cancel + Remove Account）同样不得误挂载
     toast.remove();
     const confirmDlg = h.createMockNode('div');
     confirmDlg.setAttribute('role', 'dialog');
@@ -826,7 +803,6 @@ test('Issue #124: 普通 [role="dialog"] 提示弹窗与单一按钮确认框不
     assert.equal(api.syncHostSettingsForTest(), false, '仅有单个关键词按钮的普通 [role="dialog"] 不得误挂载');
     assert.equal(h.docElements.get('ag-cm-host-settings-nav'), undefined);
 
-    // 3. 无 .settings-modal-container / settings-nav-item-* 但包含 >= 2 个设置分类导航的真实设置 [role="dialog"] 仍可正常挂载
     confirmDlg.remove();
     const genericSettingsDlg = h.createMockNode('div');
     genericSettingsDlg.setAttribute('role', 'dialog');
@@ -858,7 +834,6 @@ test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载
   try {
     await h.flush();
 
-    // 1. 复现 Antigravity 对话搜索弹窗（顶栏含「对话管理」下拉、筛选按钮与搜索框，下方为会话列表）
     const searchDialog = h.createMockNode('div');
     searchDialog.setAttribute('role', 'dialog');
     const searchHeader = h.createMockNode('div');
@@ -889,7 +864,6 @@ test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载
     assert.equal(api.syncHostSettingsForTest(), false, '对话搜索弹窗不得触发 Context Meter 设置导航挂载');
     assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null, '搜索弹窗内不得出现 #ag-cm-host-settings-nav');
 
-    // 1b. 无 placeholder 且无 listbox 角色的裸搜索弹窗（即使结果行里含 "Browser"）也不得误挂载
     searchDialog.remove();
     const bareSearchDialog = h.createMockNode('div');
     bareSearchDialog.setAttribute('role', 'dialog');
@@ -912,7 +886,6 @@ test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载
     assert.equal(api.syncHostSettingsForTest(), false, '无 placeholder 的搜索弹窗同样不得触发 Context Meter 挂载');
     assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
 
-    // 2. 通用确认弹窗同样不得误挂载
     bareSearchDialog.remove();
     const confirmDialog = h.createMockNode('div');
     confirmDialog.setAttribute('role', 'dialog');
@@ -932,7 +905,6 @@ test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载
     assert.equal(api.syncHostSettingsForTest(), false, '普通确认弹窗不得触发 Context Meter 设置导航挂载');
     assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
 
-    // 3. 真正的原生设置弹窗仍能正常挂载
     confirmDialog.remove();
     h.mountHostSettingsModal();
     assert.equal(api.syncHostSettingsForTest(), true, '真实设置弹窗必须继续正常挂载 Context Meter');
@@ -949,7 +921,6 @@ test('Issue #124: 普通 [role="dialog"] 归档提示与确认弹窗不被误注
   try {
     await h.flush();
 
-    // 1. 归档通知气泡 [role="dialog"]（含标题行 × 关闭按钮与底部“撤销”按钮）
     const toast = h.createMockNode('div');
     toast.setAttribute('role', 'dialog');
     const toastHeader = h.createMockNode('div');
@@ -968,7 +939,6 @@ test('Issue #124: 普通 [role="dialog"] 归档提示与确认弹窗不被误注
     toast.appendChild(toastBody);
     h.bodyNode.appendChild(toast);
 
-    // 2. 普通确认弹窗 [role="dialog"]（含“继续”与“取消”按钮）
     const confirmDialog = h.createMockNode('div');
     confirmDialog.setAttribute('role', 'dialog');
     const confirmContent = h.createMockNode('div');
@@ -989,7 +959,6 @@ test('Issue #124: 普通 [role="dialog"] 归档提示与确认弹窗不被误注
     assert.equal(toastHeader.children.length, 2, '归档提示标题行不得被注入额外按钮');
     assert.equal(confirmActions.children.length, 2, '确认弹窗按钮栏不得被注入额外按钮');
 
-    // 3. 打开真正的宿主设置弹窗后，Context Meter 仍能正常挂载到设置侧栏
     h.mountHostSettingsModal();
     api.syncHostSettingsForTest();
     assert.ok(h.docElements.get('ag-cm-host-settings-nav'), '真实宿主设置弹窗必须正常挂载 Context Meter 导航项');
@@ -1007,7 +976,6 @@ test('底栏挂载防呆: 不得误插进横排分栏右侧且错位后可自愈
     const csbBar = h.elements.get('composer-status-bar');
     assert.ok(csbBar, 'composer-status-bar 应存在');
 
-    // 模拟已错位挂在左右分栏（flex-direction: row）的聊天主栏右侧
     const rowSplit = { tagName: 'DIV', style: { display: 'flex', flexDirection: 'row' }, children: [] };
     const chatColumn = {
       tagName: 'DIV',
@@ -1030,7 +998,6 @@ test('底栏挂载防呆: 不得误插进横排分栏右侧且错位后可自愈
     };
     h.sandbox.window.innerHeight = 900;
 
-    // 没有真实输入框控件时，短路不应放行错位，应自动隐藏防止悬在右侧
     api.ensureComposerStatusBarMountedForTest();
     assert.equal(csbBar.hidden, true, '处于横排分栏右侧时不得短路放行，应隐藏待重挂');
   } finally {

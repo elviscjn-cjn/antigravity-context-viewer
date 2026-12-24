@@ -57,7 +57,6 @@ test('Wave R4: pure-JS OKLab/OKLCH/sRGB/HSL/var() color parsing achieves 0 DOM p
   const triSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'theme-tri-switch.js'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
 
-  // Contract: waitHostFlip MUST NOT use 20ms setInterval polling
   const wfStart = mainSrc.indexOf('const waitHostFlip = () =>');
   const wfEnd = mainSrc.indexOf('themeTransitionTargetMode = mode;', wfStart);
   assert.ok(wfStart > 0 && wfEnd > wfStart, 'waitHostFlip block must exist');
@@ -68,7 +67,6 @@ test('Wave R4: pure-JS OKLab/OKLCH/sRGB/HSL/var() color parsing achieves 0 DOM p
   const mod = ctx.window.AGThemeTriSwitch;
   mod.resetPerfStats();
 
-  // Verify pure-JS parseColor across modern CSS Color 4 formats
   assert.deepEqual([...mod.parseColor('#f9f5d7')], [249, 245, 215, 1]);
   assert.deepEqual([...mod.parseColor('rgb(46, 52, 64)')], [46, 52, 64, 1]);
   assert.deepEqual([...mod.parseColor('hsl(220 16% 22%)')], [47, 53, 65, 1]);
@@ -78,7 +76,6 @@ test('Wave R4: pure-JS OKLab/OKLCH/sRGB/HSL/var() color parsing achieves 0 DOM p
   const okLchAccent = mod.parseColor('oklch(0.62 0.18 255)');
   assert.ok(okLchAccent && okLchAccent[2] > okLchAccent[0], 'oklch blue accent parse failed');
 
-  // Verify readHostTokens with OKLCH / OKLab / var() incurs 0 DOM probes even if createElement is poisoned
   let probeCreated = 0;
   const fakeDoc = {
     documentElement: { getAttribute: () => 'dark', classList: { contains: () => false }, style: {} },
@@ -104,7 +101,6 @@ test('Wave R4: pure-JS OKLab/OKLCH/sRGB/HSL/var() color parsing achieves 0 DOM p
     const tokens = mod.readHostTokens({ ownerDocument: fakeDoc, parentElement: null }, { document: fakeDoc, window: fakeWin, mode: 'dark' });
     assert.ok(tokens && tokens.surface && tokens.accent);
   }
-  // Verify chained var(--a)->var(--b)->hex and dynamic color-mix(... var(--foreground)) never pollute cache across theme switches (0 DOM probes)
   let dynFg = 'rgb(240, 240, 240)';
   const dynVars = { '--border': 'color-mix(in srgb, var(--foreground) 15%, transparent)', '--primary': 'var(--brand)', '--brand': '#e11d48' };
   const dynWin = {
@@ -167,7 +163,6 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
     host: makeEl(hostStyle),
     hostSettingsModalOpen: false,
     lastComputedQuotaView: { ok: true },
-    // Production contract: #panel and #panel-quota are hidden while inner #fsp-root is non-hidden; fullSessionPanelCtrl has NO isOpen() method
     fullSessionPanelCtrl: null,
     el: (id) => (id === 'panel' || id === 'panel-quota') ? hiddenPanelEl : (id === 'fsp-root' ? visibleFspInnerEl : null),
     t: (k) => k,
@@ -230,14 +225,11 @@ test('Wave R4: hidden panels incur 0 redraws on theme switch & syncHostThemeSurf
   assert.equal(vm.runInContext('deferredSettingsThemeDirty', sb), true, 'closed settings modal must be marked dirty for on-open redraw');
   assert.ok(setPropCount < 80, `single theme switch style.setProperty count must be < 80, got ${setPropCount}`);
 
-  // When fullSessionPanelCtrl IS already constructed (without isOpen/getRootElement, matching production) but #panel is hidden:
-  // still 0 redraws and deferredFspThemeDirty must be set to true!
   sb.fullSessionPanelCtrl = { refreshI18nAndTheme: () => { realFspRedraws += 1; } };
   vm.runInContext("currentThemeMode = 'dark'; applyTheme({ deferHeavy: true }); flushDeferredThemeHeavyWork();", sb);
   assert.equal(realFspRedraws, 0, 'real production FSP ctrl (no isOpen method) must perform 0 redraws when #panel is hidden');
   assert.equal(vm.runInContext('deferredFspThemeDirty', sb), true, 'hidden FSP must be marked dirty for on-open refresh');
 
-  // Dynamic color-mix(... var(--background)) in resolveCssColorToHex must NEVER pollute _overlayCssColorCache across themes
   rootStyle.set('--background', '#1e1e1e');
   overlayProbeOut = '#1e1e1e';
   assert.equal(sb.resolveCssColorToHex('color-mix(in srgb, var(--background) 80%, black)', 'backgroundColor'), '#1e1e1e');
@@ -253,7 +245,6 @@ test('Wave R4: real Chromium perf benchmark (5x Dark<->Light & 5x WarmLight<->Da
 
   await evaluate(fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'theme-tri-switch.js'), 'utf8'));
 
-  // Extract real colors.js helpers + measure real style.setProperty & main-thread switch cost across 18 mounted Shadow DOM hosts
   const colorsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'colors.js'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const syncAttrsStart = mainSrc.indexOf('const LEGACY_CHILD_COPY_VARS =');
@@ -439,7 +430,6 @@ test('Wave R4: real Chromium perf benchmark (5x Dark<->Light & 5x WarmLight<->Da
     bench.optMaxTaskMs < 16 || speedup >= 0.7,
     `max main-thread task must be <16ms or >=70% faster (optMax=${bench.optMaxTaskMs.toFixed(2)}ms, optAvg=${bench.optAvgTaskMs.toFixed(2)}ms, legacyAvg=${bench.legacyAvgMs.toFixed(2)}ms)`
   );
-  // Final step was Default Dark (#181818 = rgb(24, 24, 24)) -> verify Shadow DOM child inherited live :root var
   assert.equal(bench.inheritedBg, 'rgb(24, 24, 24)', `Shadow DOM child failed to inherit :root --ag-host-bg: ${bench.inheritedBg}`);
   console.log('[R4 PERF BENCH]', JSON.stringify(bench));
 });

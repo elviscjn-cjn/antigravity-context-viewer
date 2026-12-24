@@ -42,14 +42,12 @@ test('1. model-speed-compare: computeKDE 记忆化缓存命中、置换不变性
   assert.equal(res1.ys.length, 84);
   assert.ok(res1.maxY > 0);
 
-  // 同样本与不同排列的等价样本均直接命中缓存，返回同一对象
   const res2 = AGModelSpeedCompare.computeKDE(baseSamples, 0, 260, 84);
   const res3 = AGModelSpeedCompare.computeKDE(shuffledSamples, 0, 260, 84);
   assert.strictEqual(res2, res1, '重复计算应直接复用缓存结果对象');
   assert.strictEqual(res3, res1, '样本顺序变化但不改变分布时应命中同一 KDE 缓存');
   assert.equal(AGModelSpeedCompare.getKdeCacheStats().hits, 2);
 
-  // 显式更换带宽参数或样本微调时必须重新计算
   const resBw = AGModelSpeedCompare.computeKDE(baseSamples, 0, 260, 84, 18);
   assert.notStrictEqual(resBw, res1);
   assert.equal(resBw.bw, 18);
@@ -61,7 +59,6 @@ test('1. model-speed-compare: computeKDE 记忆化缓存命中、置换不变性
   const resMutated = AGModelSpeedCompare.computeKDE(mutatedSamples, 0, 260, 84);
   assert.notStrictEqual(resMutated, res1);
 
-  // 超过缓存上限自动淘汰，size 不超过 maxEntries
   for (let k = 0; k < 80; k += 1) {
     AGModelSpeedCompare.computeKDE([10 + k, 20 + k, 35 + k], 0, 200, 32);
   }
@@ -112,7 +109,6 @@ test('2. model-speed-compare（Chromium 实测）: 擂台 KDE 缓存零重算、
     await ev(`AGModelSpeedCompare.clearKdeCache(); window.records=${JSON.stringify(records)}; mount(records); view('matrix');`);
     await pause(140);
 
-    // 2.1 验证多模型擂台首次绘制后的 KDE 缓存，以及悬停连续扫描零 getBoundingClientRect 回流
     const hoverAndResizeSnap = await ev(`(() => {
       const before = AGModelSpeedCompare.getKdeCacheStats();
       const svg = q('[data-msc-kde-svg]');
@@ -144,7 +140,6 @@ test('2. model-speed-compare（Chromium 实测）: 擂台 KDE 缓存零重算、
     assert.equal(hoverAndResizeSnap.afterResize.misses, hoverAndResizeSnap.before.misses, '窗口缩放重绘时样本签名未变，KDE 必须零重算');
     assert.ok(hoverAndResizeSnap.afterResize.hits >= hoverAndResizeSnap.before.hits + 3, '窗口缩放重绘 3 款模型 KDE 应全部命中缓存');
 
-    // 2.2 切换到竞速视图并启动动画，验证 document.hidden 自动暂停
     await ev(`view('crossover'); action('race');`);
     await pause(120);
     assert.equal(await ev(`cmp.getActiveDiagnostics().wfRaceRunning`), true);
@@ -160,7 +155,6 @@ test('2. model-speed-compare（Chromium 实测）: 擂台 KDE 缓存零重算、
     assert.equal(hiddenSnap.hasWfRaf, false, 'document.hidden 时必须释放 rAF');
     assert.equal(hiddenSnap.pausedByVisibility, true);
 
-    // 2.3 恢复可见后重启竞速，模拟面板收起（display: none + resize）自动暂停，并验证 destroy 后监听器归零
     const collapseAndDestroySnap = await ev(`(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
@@ -184,7 +178,6 @@ test('2. model-speed-compare（Chromium 实测）: 擂台 KDE 缓存零重算、
 });
 
 test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓存命中与收起视口锚定保护', () => {
-  // 3.1 零分配 countNewlinesFast 准确性与上万行性能
   const bigLines = Array.from({ length: 12000 }, (_, i) => `const row_${i} = ${i} * 2;`);
   const bigText = bigLines.join('\n') + '\n';
   assert.equal(AGCodeBlockCollapse.countNewlinesFast(''), 0);
@@ -306,7 +299,6 @@ test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓�
   assert.equal(layoutReadCount, 0, '行数统计热路径绝不能触发 offsetHeight/scrollHeight 布局测量');
   assert.ok(elapsedMs < 200, `12000 行计数与缓存命中应极快完成，实际 ${elapsedMs.toFixed(1)}ms`);
 
-  // 3.2 原生 .code-block > .code-line O(1) 快速路径（10000 行不走全树 querySelectorAll('.code-line')）
   const nativePre = doc.createElement('pre');
   const block = doc.createElement('div');
   block.className = 'code-block';
@@ -325,7 +317,6 @@ test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓�
   assert.equal(AGCodeBlockCollapse.countCodeLines(nativePre), 10000);
   assert.equal(qsaCodeLineCalled, false, '原生 .code-block 应直接 O(1) 读取 children.length 而非全量 querySelectorAll');
 
-  // 3.3 收起超长代码块时的滚动视口锚定保护 + GPU 微反馈样式检查
   const scroller = doc.createElement('div');
   scroller.className = 'overflow-y-auto';
   scroller.style = { overflowY: 'auto' };
@@ -349,18 +340,15 @@ test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓�
   });
   ctrl.start();
 
-  // 检查样式含 GPU 合成层微反馈与 prefers-reduced-motion 兜底
   const styleEl = doc.getElementById(AGCodeBlockCollapse.CODE_COLLAPSE_STYLE_ID);
   assert.ok(styleEl.textContent.includes('scale(0.96)'));
   assert.ok(styleEl.textContent.includes('prefers-reduced-motion: reduce'));
 
   const bar = longPre.nextElementSibling;
   const toggleBtn = bar.querySelector('button[data-ag-cc-action="toggle"]');
-  // 先展开代码块
   toggleBtn.click();
   assert.equal(longPre.getAttribute(AGCodeBlockCollapse.CODE_COLLAPSE_STATE_ATTR), 'false');
 
-  // 模拟展开态布局：代码块顶在文档 y=800，高度 2000px；收起态高度 140px
   const preDocTop = 800;
   longPre.getBoundingClientRect = () => {
     const collapsed = longPre.getAttribute(AGCodeBlockCollapse.CODE_COLLAPSE_STATE_ATTR) === 'true';
@@ -373,10 +361,8 @@ test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓�
     return { top: preR.bottom, bottom: preR.bottom + 32, height: 32, left: 0, right: 760, width: 760 };
   };
 
-  // 收起前：scrollTop=2500 -> pre.top=-1700, bar.top=300（用户在看代码块底部）
   assert.equal(bar.getBoundingClientRect().top, 300);
 
-  // 点击收起 -> scrollTop 应自动补偿回 640，bar 稳稳锚定在视口 y=300 不乱跳！
   toggleBtn.click();
   assert.equal(longPre.getAttribute(AGCodeBlockCollapse.CODE_COLLAPSE_STATE_ATTR), 'true');
   assert.equal(scroller.scrollTop, 640, '收起超长代码块后滚动偏移必须精确补偿收缩高度');
@@ -387,10 +373,8 @@ test('3. code-block-collapse: 万行代码块零布局测量快速计数、缓�
 });
 
 test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全键盘导航', () => {
-  // 4.1 视口边界自动翻转与安全边距夹紧
   const win1280 = { innerWidth: 1280, innerHeight: 800 };
 
-  // 贴近右下角弹出：水平向左翻转、垂直向上翻转
   const brPos = AGContextMenuHub.computeMenuPlacement(1260, 780, 220, 140, win1280, 8);
   assert.equal(brPos.flippedX, true);
   assert.equal(brPos.flippedY, true);
@@ -400,7 +384,6 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   assert.ok(brPos.left >= 8 && brPos.left + 220 <= 1280 - 8);
   assert.ok(brPos.top >= 8 && brPos.top + 140 <= 800 - 8);
 
-  // 贴近左上角极小坐标：夹紧至安全边距 8px 且不翻转
   const tlPos = AGContextMenuHub.computeMenuPlacement(2, 2, 220, 140, win1280, 8);
   assert.equal(tlPos.flippedX, false);
   assert.equal(tlPos.flippedY, false);
@@ -408,7 +391,6 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   assert.equal(tlPos.top, 8);
   assert.equal(tlPos.transformOrigin, 'left top');
 
-  // 子菜单贴近右边与底边：向左上翻转且不出界
   const subPos = AGContextMenuHub.computeSubmenuPlacement(
     { left: 1050, right: 1260, top: 650, bottom: 780 },
     196,
@@ -421,14 +403,12 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   assert.ok(subPos.left >= 8 && subPos.left + 196 <= 1280 - 8);
   assert.ok(subPos.top >= 8 && subPos.top + 320 <= 800 - 8);
 
-  // 4.2 CSS 含 GPU scale(0.96)->scale(1) 与 prefers-reduced-motion 兜底
   const css = AGContextMenuHub.buildMenuCss();
   assert.ok(css.includes('scale(0.96)'));
   assert.ok(css.includes('scale(1)'));
   assert.ok(css.includes('will-change: transform, opacity'));
   assert.ok(css.includes('prefers-reduced-motion: reduce'));
 
-  // 4.3 全键盘操控：ArrowDown / ArrowUp / Home / End / ArrowRight / ArrowLeft / Enter / Escape
   const docListeners = new Map();
   let focusedEl = null;
 
@@ -589,7 +569,6 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   });
   hub.start();
 
-  // 在右下角弹出并验证菜单自动翻转标记
   doc.fireContextMenu(titleSpan, 1260, 780);
   assert.equal(hub.isMenuOpen(), true);
   const hostEl = hub.getMenuHost();
@@ -599,27 +578,22 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   assert.equal(menuEl.style.transformOrigin, 'right bottom');
 
   const items = menuEl.querySelectorAll('.ag-cm-item');
-  assert.equal(items.length, 3); // 设置状态 / 导出会话 / 更多原生选项
+  assert.equal(items.length, 3);
 
-  // ArrowDown -> 选中第 0 项（设置状态）
   assert.equal(doc.fireKey('ArrowDown'), true);
   assert.ok(items[0].className.includes('is-active'));
   assert.equal(focusedEl, items[0]);
 
-  // End -> 直接跳至最后一项（更多原生选项）
   assert.equal(doc.fireKey('End'), true);
   assert.ok(items[2].className.includes('is-active'));
   assert.equal(focusedEl, items[2]);
 
-  // Home -> 回到第 0 项
   assert.equal(doc.fireKey('Home'), true);
   assert.ok(items[0].className.includes('is-active'));
 
-  // ArrowUp -> 从第 0 项循环至最后一项
   assert.equal(doc.fireKey('ArrowUp'), true);
   assert.ok(items[2].className.includes('is-active'));
 
-  // Home + ArrowRight -> 展开状态子菜单并聚焦首项，ArrowLeft 收回子菜单并还原主菜单焦点
   doc.fireKey('Home');
   doc.fireKey('ArrowRight');
   const submenuEl = hostEl.shadowRoot.querySelector('.ag-cm-submenu');
@@ -631,14 +605,12 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
   assert.equal(hostEl.shadowRoot.querySelector('.ag-cm-submenu'), null, 'ArrowLeft 应收起子菜单');
   assert.equal(focusedEl, items[0]);
 
-  // ArrowDown 到导出会话并按 Enter 触发
   doc.fireKey('ArrowDown');
   assert.ok(items[1].className.includes('is-active'));
   doc.fireKey('Enter');
   assert.equal(hub.isMenuOpen(), false);
   assert.deepEqual(exported, [{ sessionId: 'sess-kb-01', sessionTitle: '键盘测试会话' }]);
 
-  // 再次打开后按 Escape 关闭并恢复先前焦点
   focusedEl = triggerBeforeMenu;
   doc.fireContextMenu(titleSpan, 200, 200);
   assert.equal(hub.isMenuOpen(), true);
@@ -652,19 +624,16 @@ test('4. context-menu-hub: 四边防裁切自动翻转、GPU 弹出动效与全�
 });
 
 test('5. meter-session-export: 嵌套 3/4 反引号围栏自动升阶、未闭合围栏修复与 1500 轮超长会话分块导出加速', () => {
-  // 5.1 围栏长度自动升阶
   assert.equal(SessionExport.computeSafeMarkdownFence('plain code'), '```');
   assert.equal(SessionExport.computeSafeMarkdownFence('a\n```js\nhi\n```\nb'), '````');
   assert.equal(SessionExport.computeSafeMarkdownFence('````md\n```js\n1\n```\n````'), '`````');
 
-  // 5.2 未闭合围栏自动修复，已闭合围栏零变更原样返回
   const closedMd = '```js\nconst a = 1;\n```';
   assert.strictEqual(SessionExport.closeUnbalancedMarkdownFences(closedMd), closedMd);
   const unclosedMd = '输出中断：\n````ts\nconst x = ```raw```;';
   const repairedMd = SessionExport.closeUnbalancedMarkdownFences(unclosedMd);
   assert.ok(repairedMd.endsWith('\n````'), '未闭合 4 反引号围栏必须补齐 4 反引号闭合行');
 
-  // 5.3 含 3/4 反引号嵌套的工具输出与未闭合围栏的对话导出为 Markdown 再渲染 HTML 零破版
   const trickySteps = [
     {
       step_index: 1,
@@ -703,18 +672,15 @@ test('5. meter-session-export: 嵌套 3/4 反引号围栏自动升阶、未闭�
 
   const trickyParsed = SessionExport.buildStructuredTurnsFromSteps(trickySteps, { sessionTitle: '嵌套围栏测试' });
   const mdOut = SessionExport.renderTranscriptMarkdown(trickyParsed, { includeTools: true, includeThinking: true });
-  // 工具参数与输出内含 4 反引号，外层围栏必须自动升阶为 5 反引号
   assert.ok(mdOut.includes('`````json\n'), '含 4 反引号的 JSON 参数必须使用 5 反引号包裹');
   assert.ok(mdOut.includes('`````text\n'), '含 4 反引号的工具输出必须使用 5 反引号包裹');
 
-  // 将导出的 Markdown 再次渲染为 HTML，第二轮标题和链接必须完整解析（未被第一轮吃进代码块！）
   const roundtripHtml = SessionExport.renderMarkdownToHtml(mdOut);
   assert.ok(roundtripHtml.includes('<h2 class="ag-exp-h ag-exp-h2">第 2 轮'), '第 2 轮标题不得被第 1 轮未闭合代码块吞没');
   assert.ok(roundtripHtml.includes('href="https://example.com/turn2-ok"'), '第 2 轮裸链接必须正常解析');
   assert.ok(roundtripHtml.includes('href="https://example.com/docs"'), '第 2 轮 Markdown 链接必须正常解析');
   assert.equal(roundtripHtml.includes('<script>alert('), false, '危险 HTML 标签必须被严格转义');
 
-  // 5.4 1500 轮超长多轮会话导出为 Markdown 与 HTML 的吞吐与完整性验证
   const longSteps = [];
   for (let i = 1; i <= 1500; i += 1) {
     longSteps.push({

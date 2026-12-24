@@ -1,12 +1,4 @@
 'use strict';
-/**
- * v1.0.17 第5批 真实 Chromium 浏览器多档几何 + Esc 闭环硬断言测试
- * 覆盖：
- * 1. Antigravity 2.39.0 独立标签栏行 ([data-side-panel-strip]) 位于 #dock-aux-context-bar 正上方且 :host pointer-events:none 时，bar.style.paddingRight 严格为 '' 或 '0px'
- * 2. 宽屏多档 (960px / 1080px / 1400px / 2560px)：严格单行、左右与 #fsp-fb 对齐、#close 彻底隐藏、顶栏按钮垂直中心线对齐偏差 <= 1.5px
- * 3. 窄屏多档 (680px / 450px / 380px / 340px)：两行/折行每行全宽、零横向截断、同行零水平重叠、#close 彻底隐藏
- * 4. Esc 闭环 4 项硬断言：逐层关子层、无子层按 Esc 真关原生标签并退出最大化、重开 100% 满血恢复、宿主 Ask anything 输入框焦点按 Esc 不误关
- */
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -437,7 +429,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 960, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-  // 等待插件挂载进 aux 原生标签并激活完整面板
   await cdp.evaluate(`new Promise((resolve, reject) => {
     const start = Date.now();
     const poll = () => {
@@ -466,7 +457,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     poll();
   })`);
 
-  // 辅助：按指定辅助栏宽度重排并采样全部几何指标
   async function measureAtAuxWidth(auxWidth, viewportWidth = Math.max(auxWidth + 320, 1440)) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: viewportWidth,
@@ -620,7 +610,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     })()`);
   }
 
-  // 1 & 2. 宽屏多档硬断言 (960 / 1080 / 1400 / 2560)：单行 + 严格 22px 等高 + 三线像素垂直对齐
   for (const w of [960, 1080, 1400, 2560]) {
     const m = await measureAtAuxWidth(w, w + 320);
     assert.ok(
@@ -634,13 +623,11 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     assert.equal(m.closeDisplay, 'none', `[${w}px] aux 停靠态 #close 必须 display:none`);
     assert.equal(m.closeOffsetWidth, 0, `[${w}px] aux 停靠态 #close offsetWidth 必须为 0`);
 
-    // 断言 B（严格等高 0px 差，<= 0.5px）
     assert.ok(m.qsHeight !== null && m.pbtnHeight !== null && m.cbtnHeight !== null && m.modeBtnHeight !== null, `[${w}px] 必须完整渲染分段器与右侧按钮`);
     assert.ok(Math.abs(m.qsHeight - m.pbtnHeight) <= 0.5, `[${w}px] .ag-aux-qs-bar(${m.qsHeight}) 与 .fsp-pbtn(${m.pbtnHeight}) 高度差须 <=0.5px`);
     assert.ok(Math.abs(m.qsHeight - m.cbtnHeight) <= 0.5, `[${w}px] .ag-aux-qs-bar(${m.qsHeight}) 与 .fsp-cbtn(${m.cbtnHeight}) 高度差须 <=0.5px`);
     assert.ok(Math.abs(m.qsHeight - m.modeBtnHeight) <= 0.5, `[${w}px] .ag-aux-qs-bar(${m.qsHeight}) 与 .panel-mode-switch-btn(${m.modeBtnHeight}) 高度差须 <=0.5px`);
 
-    // 断言 C（三线垂直对齐：左线 <= 1.5px，右线 <= 2.0px）
     assert.ok(m.qsLeft !== null && m.qboxLeft !== null && m.ovLeft !== null, `[${w}px] 必须存在 .ag-aux-qs-bar、#fsp-qbox 与总览大卡`);
     assert.ok(Math.abs(m.qsLeft - m.qboxLeft) <= 1.5, `[${w}px] 左线对齐：.ag-aux-qs-bar(${m.qsLeft}) vs #fsp-qbox(${m.qboxLeft}) 差须 <=1.5px`);
     assert.ok(Math.abs(m.qsLeft - m.ovLeft) <= 1.5, `[${w}px] 左线对齐：.ag-aux-qs-bar(${m.qsLeft}) vs 总览大卡(${m.ovLeft}) 差须 <=1.5px`);
@@ -656,7 +643,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     assert.deepEqual(m.overlaps, [], `[${w}px] 同行顶栏按钮不得水平重叠`);
   }
 
-  // 3. 窄屏多档硬断言 A (680 / 450 / 380 / 340)：全部按钮零溢出切字、严格等高 + 380px 定制弹窗左右对称且不压盖滚动条
   for (const w of [680, 450, 380, 340]) {
     const m = await measureAtAuxWidth(w, 1280);
     assert.ok(
@@ -682,7 +668,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     assert.deepEqual(m.overlaps, [], `[${w}px] 窄屏同行顶栏按钮不得水平重叠`);
 
     if (w === 380) {
-      // 在 380px 打开 #fsp-custpop，断言弹窗左右距 #fsp-root 内容区（clientWidth）严格对称（差 <=2px）且不压盖滚动条
       const popGeom = await cdp.evaluate(`(async () => {
         const sr = document.getElementById('ag-context-meter').shadowRoot;
         const cbtn = sr.querySelector('#fsp-pbar .fsp-cbtn');
@@ -716,7 +701,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     }
   }
 
-  // 恢复宽屏进行 Esc 闭环 4 项硬断言
   await measureAtAuxWidth(1080, 1440);
 
   async function sendEscapeKey() {
@@ -725,7 +709,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     await new Promise((r) => setTimeout(r, 120));
   }
 
-  // 4a. 打开「定制」弹窗，按第 1 下 Esc -> 仅关定制弹窗，#panel 与原生标签页完整保留
   await cdp.evaluate(`(() => {
     const sr = document.getElementById('ag-context-meter').shadowRoot;
     const cbtn = sr.querySelector('#fsp-pbar [data-fsp-act="opencust"], .fsp-cbtn');
@@ -755,7 +738,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   assert.equal(afterCustomEsc.panelHidden, false, '关定制弹窗后 #panel 必须完整保留');
   assert.equal(afterCustomEsc.tabVisible, true, '关定制弹窗后原生标签页必须保留');
 
-  // 4b. 主动点击展开「布局说明」，按第 1 下 Esc -> 仅关布局说明，#panel 与原生标签页完整保留
   await cdp.evaluate(`(() => {
     const sr = document.getElementById('ag-context-meter').shadowRoot;
     const hideBtn = sr.querySelector('#fsp-guide [data-fsp-act="hideguide"]');
@@ -783,7 +765,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   assert.equal(afterGuideEsc.guideHidden, true, '按 Esc 必须关闭主动展开的布局说明');
   assert.equal(afterGuideEsc.panelHidden, false, '关布局说明后 #panel 必须完整保留');
 
-  // 4c. 焦点在宿主主聊天输入框 Ask anything 内按 Esc -> 绝不误关右侧 Context Viewer 标签页
   await cdp.evaluate(`(() => {
     const ed = document.getElementById('ask-anything-editor');
     ed.focus();
@@ -802,7 +783,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   assert.equal(afterEditorEsc.panelHidden, false, '宿主输入框内按 Esc 绝不可误关右侧完整面板');
   assert.equal(afterEditorEsc.tabVisible, true, '宿主输入框内按 Esc 绝不可误关 Context Viewer 标签页');
 
-  // 4d. 移出输入框焦点、无内部弹层时按 Esc -> 真关 Context Viewer 原生标签页并恢复宿主原生标签内容可见（绝不留死黑空壳）
   await cdp.evaluate(`(() => {
     document.getElementById('ask-anything-editor').blur();
     document.body.focus();
@@ -827,7 +807,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   assert.equal(afterCloseEsc.nativeOccluded, null, '存在其他原生标签页时必须解除对原生内容的遮挡');
   assert.equal(afterCloseEsc.nativeVisibility, 'visible', '存在其他原生标签页时原生内容必须恢复可见');
 
-  // 4e. 关闭后从 `+` 新建标签页点 Context Viewer 卡片 -> #panel 100% 满血恢复可见，不留空白壳
   await cdp.evaluate(`(async () => {
     document.getElementById('host-plus-btn').click();
     const start = Date.now();
@@ -862,7 +841,6 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
   assert.ok(afterReopen.panelWidth > 200 && afterReopen.panelHeight > 200, `重开后 #panel 尺寸必须正常，实际=${afterReopen.panelWidth}x${afterReopen.panelHeight}`);
   assert.ok(afterReopen.barWidth > 200, `重开后顶栏宽度必须正常，实际=${afterReopen.barWidth}`);
 
-  // 4f. 无其他原生标签且处于最大化态时按 Esc -> 关闭侧栏并退出宿主最大化
   await cdp.evaluate(`(() => {
     window.__removeNativeTabs();
     window.__setHostMaximized(true);
@@ -1202,7 +1180,6 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     }
     assert.equal(ready, true, '2.40.0 Mock 页面内插件必须初始化完成');
 
-    // 1. 常规单栏宽度 540px 下：点击定制并修改状态使预设栏出现 [重置] 按钮，验证 [定制 12/12] 与 [?] 稳居同一行 (<=36px)
     const tab540 = await cdp.evaluate(`(async () => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -1239,7 +1216,6 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     assert.equal(tab540.reserveBg, 'rgba(0, 0, 0, 0)', '右上角 window-controls-reserve 常态背景必须完全透明');
     assert.equal(tab540.maxBtnBg, 'rgba(0, 0, 0, 0)', '右上角最大化按钮常态背景必须完全透明');
 
-    // 2. 点击 [◫ 并排]：即使宿主是 2.40.0 newTab__empty + side-panel-new-tab-view（零 webview/iframe），也必须展开真三栏并排！
     const splitPluginFirst = await cdp.evaluate(`(async () => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -1296,7 +1272,6 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     assert.equal(Math.round(splitPluginFirst.stripRect.height), 46, '宿主标签栏高度必须为 46px 与左侧齐平');
     assert.equal(splitPluginFirst.barInlinePaddingRight, '', 'plugin-first 插件列在中间时顶栏不得浪费右上角避让内边距');
 
-    // 3. 点击 [⇄ 互换] 切到 browser-first：左会话 | 中宿主 | 右插件，且插件列靠最右时自动避让右上角 [⛶ ◧] [— □ ×] 零重叠
     const splitBrowserFirst = await cdp.evaluate(`(async () => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -1333,7 +1308,6 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     assert.ok(splitBrowserFirst.barPaddingRightPx >= 140, `插件列靠最右时顶栏必须自动留出右上角避让 paddingRight，实际=${splitBrowserFirst.barPaddingRightPx}`);
     assert.equal(splitBrowserFirst.topRowOverlap, false, 'browser-first 下插件顶栏按钮严禁与右上角 [⛶ ◧] [— □ ×] 发生任何重叠');
 
-    // 4. 模拟宿主切到 Electron WcvBrowser（DOM 无 webview/iframe 标签的空壳占位），再点 [⇄ 互换] 回到 plugin-first，依然稳稳三栏共存且无多余 paddingRight
     const afterWcvAndSwapBack = await cdp.evaluate(`(async () => {
       window.__switchHostBodyToWcvBrowserShell();
       const host = document.getElementById('ag-context-meter');

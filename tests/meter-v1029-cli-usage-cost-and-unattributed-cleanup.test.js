@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * v1.0.29 切片 7 沙箱单测：
- * 1. 修复 queryCliUsage 中 pricedRequests vs pricedRequestsCount 字段名失配，
- *    确保累计/本月、全账号/按账号（含大小写混杂 scopeKey）/未归属（unattributed）
- *    均能精准透出 referenceCostUSD、cacheSavingsUSD 与 referenceCostNote.
- * 2. formatCliUsageText 准确输出写缓存（cacheCreationTokens）与缓存节省美元（cacheSavingsUSD）.
- * 3. buildAccountUsageBreakdown 彻底清理 unattributed 内部流式累加器 _cacheAcc/_monthCacheAcc，
- *    并将大小写混杂的未归属来源（'IDE' / 'CLI'）正确归类，绝不泄漏内部字段.
- */
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -37,7 +27,6 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
 
     const scopeAlice = collector.buildAccountScopeKey('alice@example.com');
     const scopeAliceUpper = scopeAlice.toUpperCase();
-    // 刻意在 accounts_v1.json 中写入大写 scopeKey 验证 resolveAccountEmailMap 大小写无关映射
     fs.writeFileSync(path.join(stateDir, 'accounts_v1.json'), JSON.stringify({
       version: 1,
       accounts: {
@@ -120,7 +109,6 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
     const ledgerPath = path.join(agDir, 'pricing_ledger_v1.json');
     fs.writeFileSync(ledgerPath, JSON.stringify({ version: 1, calls }, null, 2));
 
-    // 1. 累计全账号查询
     const allRes = await cliMonitor.queryCliUsage({
       period: 'all',
       agDir,
@@ -137,12 +125,10 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
     assert.match(String(allRes.referenceCostNote || ''), /已计价 4 次调用/);
     assert.equal(allRes.totals.cacheCreationTokens, 30000);
 
-    // 账号摘要应能通过大小写无关 emailMap 还原邮箱
     const aliceSummary = allRes.accounts.find((a) => a.accountScopeKey.toLowerCase() === scopeAlice.toLowerCase());
     assert.ok(aliceSummary, 'accountsSummary 中必须存在 alice 账号');
     assert.equal(aliceSummary.email, 'alice@example.com');
 
-    // 2. 本月全账号查询（排除 prevMonth 的 1 次调用，应计价 3 次）
     const monthRes = await cliMonitor.queryCliUsage({
       period: 'month',
       agDir,
@@ -156,7 +142,6 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
     assert.ok(monthRes.referenceCostUSD > 0 && monthRes.referenceCostUSD < allRes.referenceCostUSD);
     assert.match(String(monthRes.referenceCostNote || ''), /本月已计价 3 次调用/);
 
-    // 3. 按单账号邮箱查询（大小写无关）也必须返回独立费用
     const aliceAllRes = await cliMonitor.queryCliUsage({
       period: 'all',
       account: 'ALICE@EXAMPLE.COM',
@@ -171,7 +156,6 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
     assert.ok(aliceAllRes.referenceCostUSD > 0 && aliceAllRes.referenceCostUSD < allRes.referenceCostUSD);
     assert.match(String(aliceAllRes.referenceCostNote || ''), /已计价 2 次调用/);
 
-    // 4. 按未归属（unattributed）查询也必须返回独立费用
     const unattrRes = await cliMonitor.queryCliUsage({
       period: 'all',
       account: 'unattributed',
@@ -186,13 +170,11 @@ test('切片7-1: queryCliUsage 修复 pricedRequestsCount 后全账号/单账号
     assert.ok(unattrRes.referenceCostUSD > 0);
     assert.match(String(unattrRes.referenceCostNote || ''), /已计价 2 次调用/);
 
-    // 5. 费用守恒：aliceAll + unattr === all
     assert.ok(
       Math.abs((aliceAllRes.referenceCostUSD + unattrRes.referenceCostUSD) - allRes.referenceCostUSD) < 1e-4,
       `单账号与未归属费用之和 (${aliceAllRes.referenceCostUSD + unattrRes.referenceCostUSD}) 必须等于总费用 (${allRes.referenceCostUSD})`
     );
 
-    // 6. formatCliUsageText 必须包含写缓存、参考费用与缓存节省文案
     const formatted = cliMonitor.formatCliUsageText(allRes);
     assert.match(formatted, /写缓存:/, '终端文本输出必须展示写缓存 Token');
     assert.match(formatted, /参考费用: \$/, '终端文本输出必须展示参考费用');

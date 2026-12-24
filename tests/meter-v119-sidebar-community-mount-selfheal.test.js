@@ -987,7 +987,6 @@ test('5. live-host 跨世界版本识别：inspectPageInjectionState 与 evaluat
     }
   });
 
-  // 场景 1：Main World 无 __AGContextMeter，但共享 DOM 存在同版本 Preload #ag-context-meter[data-meter-version="1.1.10"]
   const sameVer = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.10' }) }, '1.1.10', 48888);
   const stSame = await sameVer.runInspect();
   assert.equal(stSame.mounted, true);
@@ -998,25 +997,21 @@ test('5. live-host 跨世界版本识别：inspectPageInjectionState 与 evaluat
   assert.equal(verdictSame.needsInject, false);
   assert.equal(verdictSame.ownedByAnother, true);
 
-  // 场景 2：Preload 处于插件挂起态（#ag-context-meter 已移除，但 html[data-ag-plugin-suspended="true"] 与 html[data-ag-meter-version="1.1.10"] 存在）
   const suspSame = runProbeWithDom({ window: {}, document: makeMockDoc({ hasHost: false, docVer: '1.1.10', docSuspended: true }) }, '1.1.10', 48888);
   const verdictSusp = await suspSame.runEvaluate();
   assert.equal(verdictSusp.status, 'owned_by_preload');
   assert.equal(verdictSusp.needsInject, false);
 
-  // 场景 3：Preload 为旧版本（1.1.9），Sidecar 为新版本（1.1.10）-> 允许热升级接管
   const olderPreload = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.9' }) }, '1.1.10', 48888);
   const verdictUpgrade = await olderPreload.runEvaluate();
   assert.equal(verdictUpgrade.status, 'upgrade_older_owner');
   assert.equal(verdictUpgrade.needsInject, true);
 
-  // 场景 4：Preload 为更新版本（1.1.11），Sidecar 为旧版本（1.1.10）-> 不得降级覆盖
   const newerPreload = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '1.1.11' }) }, '1.1.10', 48888);
   const verdictNewer = await newerPreload.runEvaluate();
   assert.equal(verdictNewer.status, 'owned_by_newer');
   assert.equal(verdictNewer.needsInject, false);
 
-  // 场景 5：未带版本属性的旧 1.1.7 Preload -> 识别为 missing，允许热升级接管
   const legacyNoVer = runProbeWithDom({ window: {}, document: makeMockDoc({ hostVer: '', docVer: '' }) }, '1.1.10', 48888);
   const verdictLegacy = await legacyNoVer.runEvaluate();
   assert.equal(verdictLegacy.status, 'missing');
