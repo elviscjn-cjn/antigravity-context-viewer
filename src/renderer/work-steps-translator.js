@@ -463,6 +463,9 @@
     const streamDebounceMs = Number.isFinite(Number(options.streamDebounceMs))
       ? Math.max(0, Number(options.streamDebounceMs))
       : STREAM_DEBOUNCE_MS;
+    const sliceBudgetMs = Number.isFinite(Number(options.sliceBudgetMs)) && Number(options.sliceBudgetMs) > 0
+      ? Number(options.sliceBudgetMs)
+      : SLICE_BUDGET_MS;
 
     let enabled = Boolean(options.enabled);
     let started = false;
@@ -471,6 +474,7 @@
     let sessionEpoch = 0;
     let translationEpoch = 0;
     let observer = null;
+    let visibilityListenerAttached = false;
     let scanScheduled = false;
     let scanTimer = null;
     let sliceRafHandle = null;
@@ -510,17 +514,79 @@
     const lastAppliedByNode = new WeakMap();
     const queuedSnapshotByNode = new WeakMap();
     const processedStateByNode = new WeakMap();
+    const streamBaseByNode = new WeakMap();
+    let forbiddenByElement = new WeakMap();
     const trackedNodes = new Set();
     const markedElements = new Set();
     const streamDebounceTimers = new Map();
     const pendingScanRoots = new Set();
     let fastSkipHits = 0;
     let regexEvalCount = 0;
+    let forbiddenEvalCount = 0;
 
     function nowPerfMs() {
+      if (typeof options.now === 'function') return options.now();
       return (typeof performance !== 'undefined' && typeof performance.now === 'function')
         ? performance.now()
         : Date.now();
+    }
+
+    function isDocumentHidden() {
+      return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+    }
+
+    function isElementForbiddenCached(el) {
+      if (!el || el.nodeType !== 1) return true;
+      const cached = forbiddenByElement.get(el);
+      if (cached !== undefined) return cached;
+      forbiddenEvalCount++;
+      const forbidden = isForbiddenElement(el);
+      forbiddenByElement.set(el, forbidden);
+      return forbidden;
+    }
+
+    function mergeOriginalWithAppendedSuffix(origBase, appendedSuffix) {
+      const base = String(origBase || '');
+      const suffix = String(appendedSuffix || '');
+      if (!suffix) return base;
+      if (!base) return suffix;
+      if (/[A-Za-z0-9]$/.test(base) && /^[A-Za-z0-9]/.test(suffix)) {
+        return `${base} ${suffix}`;
+      }
+      return `${base}${suffix}`;
+    }
+
+    function tryReconstructStreamAppendedOriginal(node, curNodeVal) {
+      const existingBase = streamBaseByNode.get(node);
+      const prevProcessed = processedStateByNode.get(node);
+      const appliedPrefix = existingBase?.appliedPrefix
+        || lastAppliedByNode.get(node)
+        || prevProcessed?.translatedText
+        || '';
+      const origBase = existingBase?.origBase
+        || origTextByNode.get(node)
+        || prevProcessed?.rawText
+        || '';
+      if (
+        !appliedPrefix
+        || !origBase
+        || appliedPrefix === origBase
+        || curNodeVal.length <= appliedPrefix.length
+        || !curNodeVal.startsWith(appliedPrefix)
+      ) {
+        return null;
+      }
+      const appendedSuffix = curNodeVal.slice(appliedPrefix.length);
+      if (!appendedSuffix) return null;
+      const hasEnglishSuffix = /[A-Za-z]/.test(appendedSuffix);
+      if (!hasEnglishSuffix && appendedSuffix.trim() !== '') {
+        return null;
+      }
+      streamBaseByNode.set(node, { appliedPrefix, origBase });
+      return {
+        reconstructed: mergeOriginalWithAppendedSuffix(origBase, appendedSuffix),
+        hasEnglishSuffix
+      };
     }
 
     function readCurrentHref() {
@@ -607,6 +673,7 @@
       pendingScanRoots.clear();
       pendingJobsByText.clear();
       inFlightTexts.clear();
+      forbiddenByElement = new WeakMap();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -674,6 +741,7 @@
       if (!node || disposed || !enabled) return false;
       const orig = captureOriginalIfNeeded(node);
       if (node.nodeValue === newValue) {
+        streamBaseByNode.delete(node);
         lastAppliedByNode.set(node, newValue);
         recordProcessedNode(node, orig, newValue);
         trackedNodes.add(node);
@@ -685,6 +753,7 @@
         }
         return false;
       }
+      streamBaseByNode.delete(node);
       lastAppliedByNode.set(node, newValue);
       recordProcessedNode(node, orig, newValue);
       trackedNodes.add(node);
@@ -909,9 +978,20 @@
       }
 
       const parentEl = node.parentElement;
-      if (!parentEl || isForbiddenElement(parentEl)) return;
+      if (!parentEl || isElementForbiddenCached(parentEl)) return;
 
-      if (prevProcessed && curNodeVal !== prevProcessed.translatedText && curNodeVal !== prevProcessed.rawText) {
+      const streamReconstructed = tryReconstructStreamAppendedOriginal(node, curNodeVal);
+      if (streamReconstructed) {
+        if (!streamReconstructed.hasEnglishSuffix) return;
+        origTextByNode.set(node, streamReconstructed.reconstructed);
+        lastAppliedByNode.delete(node);
+        queuedSnapshotByNode.delete(node);
+        processedStateByNode.delete(node);
+      } else if (
+        (prevProcessed && curNodeVal !== prevProcessed.translatedText && curNodeVal !== prevProcessed.rawText)
+        || (lastAppliedByNode.has(node) && curNodeVal !== lastAppliedByNode.get(node))
+      ) {
+        streamBaseByNode.delete(node);
         origTextByNode.set(node, curNodeVal);
         lastAppliedByNode.delete(node);
         queuedSnapshotByNode.delete(node);
@@ -1149,40 +1229,6 @@
       recordProcessedNode(node, rawOriginal, curNodeVal);
     }
 
-    function scanRoot(rootNode) {
-      if (!isActivelyEnabled() || !doc) return;
-      const target = rootNode || doc.body || doc.documentElement;
-      if (!target) return;
-
-      if (target.nodeType === 3) {
-        processTextNode(target);
-        return;
-      }
-      if (target.nodeType !== 1 && target.nodeType !== 11) return;
-      if (target.nodeType === 1 && isForbiddenElement(target)) return;
-
-      if (typeof doc.createTreeWalker === 'function') {
-        const walker = doc.createTreeWalker(target, 4 );
-        let cur = walker.nextNode();
-        while (cur) {
-          processTextNode(cur);
-          cur = walker.nextNode();
-        }
-      } else {
-        const walk = (n) => {
-          if (!n) return;
-          if (n.nodeType === 3) {
-            processTextNode(n);
-            return;
-          }
-          if (n.nodeType === 1 && isForbiddenElement(n)) return;
-          const children = n.childNodes || n.children || [];
-          for (let i = 0; i < children.length; i++) walk(children[i]);
-        };
-        walk(target);
-      }
-    }
-
     function enqueueRootForScan(rootNode) {
       if (!rootNode) return;
       if (rootNode.nodeType === 1) {
@@ -1204,19 +1250,31 @@
         activeWalkStack = null;
         return;
       }
+      if (isDocumentHidden()) {
+        cancelSliceCallback();
+        return;
+      }
       if (checkRouteChangedAndDiscard()) return;
 
       const sliceStart = nowPerfMs();
       const epochAtStart = sessionEpoch;
 
-      while ((nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+      while ((nowPerfMs() - sliceStart) < sliceBudgetMs) {
+        if (isDocumentHidden()) {
+          cancelSliceCallback();
+          return;
+        }
         if (activeWalker) {
           let steps = 0;
           let cur = activeWalker.nextNode();
           while (cur) {
             processTextNode(cur);
             steps++;
-            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) {
+            if (isDocumentHidden()) {
+              cancelSliceCallback();
+              return;
+            }
+            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= sliceBudgetMs) {
               break;
             }
             cur = activeWalker.nextNode();
@@ -1237,14 +1295,18 @@
             if (n.nodeType === 3) {
               processTextNode(n);
             } else if (n.nodeType === 1 || n.nodeType === 11) {
-              if (n.nodeType === 1 && (isPluginOwnedSubtree(n) || isForbiddenElement(n))) continue;
+              if (n.nodeType === 1 && (isPluginOwnedSubtree(n) || isElementForbiddenCached(n))) continue;
               const children = n.childNodes || n.children || [];
               for (let i = children.length - 1; i >= 0; i--) {
                 activeWalkStack.push(children[i]);
               }
             }
             steps++;
-            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) {
+            if (isDocumentHidden()) {
+              cancelSliceCallback();
+              return;
+            }
+            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= sliceBudgetMs) {
               break;
             }
           }
@@ -1265,7 +1327,7 @@
           continue;
         }
         if (nextRoot.nodeType !== 1 && nextRoot.nodeType !== 11) continue;
-        if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isForbiddenElement(nextRoot))) continue;
+        if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isElementForbiddenCached(nextRoot))) continue;
 
         if (typeof doc.createTreeWalker === 'function') {
           activeWalker = doc.createTreeWalker(nextRoot, 4 );
@@ -1274,7 +1336,7 @@
         }
       }
 
-      if (routeEpochChangedOrInactive(epochAtStart)) return;
+      if (routeEpochChangedOrInactive(epochAtStart) || isDocumentHidden()) return;
       if (activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0) {
         if (!sliceRafHandle) {
           sliceRafHandle = scheduleSliceCallback(drainScanSlice);
@@ -1297,7 +1359,7 @@
         const bodyRoot = doc?.body || doc?.documentElement;
         if (bodyRoot) enqueueRootForScan(bodyRoot);
       }
-      if (scanScheduled || sliceRafHandle) return;
+      if (isDocumentHidden() || scanScheduled || sliceRafHandle) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
         scanScheduled = false;
@@ -1308,6 +1370,7 @@
           activeWalkStack = null;
           return;
         }
+        if (isDocumentHidden()) return;
         drainScanSlice();
       }, 40);
       scanTimer?.unref?.();
@@ -1325,18 +1388,20 @@
         return;
       }
       const parentEl = textNode.parentElement;
-      if (!parentEl || isForbiddenElement(parentEl)) return;
-
-      origTextByNode.set(textNode, curVal);
-      lastAppliedByNode.delete(textNode);
-      queuedSnapshotByNode.delete(textNode);
-      processedStateByNode.delete(textNode);
+      if (!parentEl) return;
+      if (forbiddenByElement.get(parentEl) === true) return;
 
       const oldTimer = streamDebounceTimers.get(textNode);
       if (oldTimer) clearTimeout(oldTimer);
       const tmr = setTimeout(() => {
         streamDebounceTimers.delete(textNode);
         if (!isActivelyEnabled() || textNode.isConnected === false) return;
+        if (isDocumentHidden()) {
+          enqueueRootForScan(textNode);
+          return;
+        }
+        const liveParent = textNode.parentElement;
+        if (!liveParent || isElementForbiddenCached(liveParent)) return;
         processTextNode(textNode);
       }, streamDebounceMs);
       streamDebounceTimers.set(textNode, tmr);
@@ -1354,6 +1419,7 @@
       activeWalker = null;
       activeWalkStack = null;
       pendingScanRoots.clear();
+      forbiddenByElement = new WeakMap();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -1376,6 +1442,7 @@
               }
               node._agyOriginal = orig;
             }
+            streamBaseByNode.delete(node);
             lastAppliedByNode.delete(node);
             queuedSnapshotByNode.delete(node);
             processedStateByNode.delete(node);
@@ -1394,7 +1461,39 @@
       }
     }
 
+    function onVisibilityChange() {
+      if (disposed || !started) return;
+      if (isDocumentHidden()) {
+        if (scanTimer) {
+          clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        scanScheduled = false;
+        cancelSliceCallback();
+        return;
+      }
+      if (!isActivelyEnabled()) return;
+      if (activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0) {
+        if (!sliceRafHandle) {
+          drainScanSlice();
+        }
+      }
+    }
+
+    function attachVisibilityListener() {
+      if (visibilityListenerAttached || !doc || typeof doc.addEventListener !== 'function') return;
+      doc.addEventListener('visibilitychange', onVisibilityChange);
+      visibilityListenerAttached = true;
+    }
+
+    function detachVisibilityListener() {
+      if (!visibilityListenerAttached || !doc || typeof doc.removeEventListener !== 'function') return;
+      doc.removeEventListener('visibilitychange', onVisibilityChange);
+      visibilityListenerAttached = false;
+    }
+
     function ensureObserver() {
+      attachVisibilityListener();
       if (observer || !doc || typeof MutationObserver === 'undefined') return;
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
@@ -1414,6 +1513,7 @@
               const added = mut.addedNodes[j];
               if (!added || isPluginOwnedSubtree(added)) continue;
               if (added.nodeType === 1) {
+                forbiddenByElement.delete(added);
                 const tag = added.tagName ? String(added.tagName).toUpperCase() : '';
                 if (FORBIDDEN_TAGS.has(tag)) continue;
               }
@@ -1422,11 +1522,12 @@
             }
           }
         }
-        if (hasChildAdditions && !scanScheduled && !sliceRafHandle) {
+        if (hasChildAdditions && !isDocumentHidden() && !scanScheduled && !sliceRafHandle) {
           scanScheduled = true;
           scanTimer = setTimeout(() => {
             scanScheduled = false;
             scanTimer = null;
+            if (isDocumentHidden()) return;
             drainScanSlice();
           }, 40);
           scanTimer?.unref?.();
@@ -1440,6 +1541,7 @@
     }
 
     function disconnectObserver() {
+      detachVisibilityListener();
       if (!observer) return;
       try { observer.disconnect(); } catch { }
       observer = null;
@@ -1458,7 +1560,7 @@
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
           enqueueRootForScan(rootEl);
-          drainScanSlice();
+          if (!isDocumentHidden()) drainScanSlice();
         }
       }
     }
@@ -1471,7 +1573,7 @@
           const rootEl = doc?.body || doc?.documentElement;
           if (rootEl) {
             enqueueRootForScan(rootEl);
-            drainScanSlice();
+            if (!isDocumentHidden()) drainScanSlice();
           }
         }
         return enabled;
@@ -1483,11 +1585,12 @@
       } else if (started && isActivelyEnabled()) {
         sessionEpoch++;
         translationEpoch++;
+        forbiddenByElement = new WeakMap();
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
           enqueueRootForScan(rootEl);
-          drainScanSlice();
+          if (!isDocumentHidden()) drainScanSlice();
         }
       }
       return enabled;
@@ -1510,7 +1613,7 @@
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
           enqueueRootForScan(rootEl);
-          drainScanSlice();
+          if (!isDocumentHidden()) drainScanSlice();
         }
       } else if (!isActivelyEnabled()) {
         disconnectObserver();
@@ -1518,10 +1621,19 @@
       return currentTargetLang;
     }
 
-    function scanNow() {
-      if (isActivelyEnabled()) {
-        scanRoot(doc?.body || doc?.documentElement);
+    function scanNow(rootNode) {
+      if (!isActivelyEnabled() || !doc) return;
+      const target = rootNode || doc.body || doc.documentElement;
+      if (!target) return;
+      enqueueRootForScan(target);
+      if (isDocumentHidden()) return;
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
       }
+      scanScheduled = false;
+      cancelSliceCallback();
+      drainScanSlice();
     }
 
     function dispose() {
@@ -1538,16 +1650,20 @@
         enabled,
         active: isActivelyEnabled(),
         observerActive: Boolean(observer),
+        visibilityListenerAttached,
+        pausedByVisibility: isDocumentHidden(),
         trackedNodeCount: trackedNodes.size,
         markedElementCount: markedElements.size,
         pendingScanRootCount: pendingScanRoots.size,
+        hasActiveSliceWork: Boolean(activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0),
         cacheSize: translationCache.size,
         pendingCount: pendingJobsByText.size,
         sessionEpoch,
         translationEpoch,
         targetLang: getEffectiveTargetLang(),
         fastSkipHits,
-        regexEvalCount
+        regexEvalCount,
+        forbiddenEvalCount
       };
     }
 
