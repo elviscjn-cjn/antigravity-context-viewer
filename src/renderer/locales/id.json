@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Perkiraan biaya menggunakan harga referensi regional dan nilai tukar",
   "ns.autoCheckUpdate.title": "Periksa otomatis pembaruan saat startup",
   "ns.autoCheckUpdate.desc": "Beri tahu di dalam UI saja tanpa instalasi otomatis",
+  "ns.updateProxy.title": "Jaringan proxy pembaruan",
+  "ns.updateProxy.desc": "Pilih cara pemeriksaan dan pengunduhan pembaruan terhubung; default menggunakan proxy sistem atau plugin",
+  "ns.updateProxy.modeAuto": "Otomatis (Sistem / Plugin)",
+  "ns.updateProxy.modeCustom": "Proxy Kustom",
+  "ns.updateProxy.modeDirect": "Langsung Saja",
+  "ns.updateProxy.urlLabel": "Alamat proxy kustom",
+  "ns.updateProxy.saved": "Pengaturan proxy pembaruan disimpan",
+  "ns.updateProxy.invalidUrl": "URL proxy tidak valid. Gunakan http://, https://, atau socks5://",
+  "ns.updateProxy.emptyCustom": "Masukkan URL proxy kustom (mis. http://127.0.0.1:7890) atau ubah ke Otomatis/Langsung",
   "ns.hostGuard.title": "Pemulihan Otomatis Setelah Pembaruan Host",
   "ns.hostGuard.desc": "Perhatikan pembaruan host dan pulihkan modul yang diaktifkan dengan aman",
   "ns.hostGuard.statusReading": "Membaca",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Mode plugin bawaan resmi dikelola otomatis oleh Antigravity dan tidak memerlukan daemon pemulihan ASAR eksternal",
     "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Komponen runtime perlindungan persisten tidak ditemukan. Silakan pasang ulang plugin sekali",
-    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
+    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Mode proxy pembaruan tidak valid. Nilai yang didukung: auto, custom, atau direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy pembaruan kustom tidak boleh kosong. Masukkan URL proxy yang valid atau ubah ke Otomatis/Langsung"
   },
   "cmdPalette.cmd_copy_switch_profile": "Salin laporan waktu perpindahan sesi yang disamarkan"
 }

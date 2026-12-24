@@ -1938,6 +1938,7 @@ svg[hidden] {
 }
 
 .ag-ns-seg-btn:hover { color: var(--ag-ns-glass-tab-text-hover); }
+.ag-ns-seg-btn:active:not(:disabled) { transform: scale(0.98); }
 
 .ag-ns-seg-btn.is-active,
 .ag-ns-seg-btn[data-glisse-hover="true"] {
@@ -6147,6 +6148,26 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-update-proxy" class="ag-ns-row ag-ns-row-stack">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div class="ag-ns-row-text">
+            <div id="ag-ns-title-updateProxyMode" class="ag-ns-row-title" data-i18n="ns.updateProxy.title">更新代理网络</div>
+            <div id="ag-ns-desc-updateProxyMode" class="ag-ns-row-desc" data-i18n="ns.updateProxy.desc">控制插件内检查更新与下载资产包时的联网方式，默认自动复用系统或插件代理</div>
+          </div>
+          <div class="ag-ns-control">
+            <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-updateProxyMode" aria-describedby="ag-ns-desc-updateProxyMode" data-ag-ns-seg="updateProxyMode">
+              <button type="button" id="ag-ns-btn-update-proxy-auto" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="auto" data-update-proxy-mode="auto" data-i18n="ns.updateProxy.modeAuto">自动（系统 / 插件代理）</button>
+              <button type="button" id="ag-ns-btn-update-proxy-custom" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="custom" data-update-proxy-mode="custom" data-i18n="ns.updateProxy.modeCustom">自定义代理</button>
+              <button type="button" id="ag-ns-btn-update-proxy-direct" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="direct" data-update-proxy-mode="direct" data-i18n="ns.updateProxy.modeDirect">仅直连</button>
+            </div>
+          </div>
+        </div>
+        <div id="ag-ns-update-proxy-custom-wrap" class="ag-ns-control" style="width:100%" hidden>
+          <input type="text" id="ag-ns-input-updateProxyUrl" class="ag-ns-input ag-ns-input-wide" data-ag-ns-input="updateProxyUrl" placeholder="http://127.0.0.1:7890 / socks5://127.0.0.1:1080" data-i18n-aria="ns.updateProxy.urlLabel" aria-label="自定义代理地址" autocomplete="off" spellcheck="false" />
+        </div>
+        <div id="ag-ns-update-proxy-feedback" class="ag-ns-note-box" role="status" aria-live="polite" hidden></div>
+      </div>
+
       <div id="ag-ns-row-auto-check-update" class="ag-ns-row is-switch-row" data-switch-row="autoCheckUpdate">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoCheckUpdate" class="ag-ns-row-title" data-i18n="ns.autoCheckUpdate.title">启动时自动检查更新但不自动安装</div>
@@ -9739,6 +9760,20 @@ svg[hidden] {
             if (typeof container._agNsSyncInstallPathButtons === 'function') container._agNsSyncInstallPathButtons();
           });
         }
+        if (key === 'updateProxyUrl') {
+          var commitUpdateProxyUrl = function () {
+            if (typeof cbs.onChange === 'function') {
+              cbs.onChange(key, String(inp.value || '').trim(), { sourceEl: inp, eventType: 'commit' });
+            }
+          };
+          inp.addEventListener('change', commitUpdateProxyUrl);
+          inp.addEventListener('keydown', function (ev) {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
+              ev.preventDefault?.();
+              commitUpdateProxyUrl();
+            }
+          });
+        }
         if (key === 'autoCompactThreshold') {
           var commitCompactPct = function () {
             var rawStr = String(inp.value ?? '').trim();
@@ -10562,6 +10597,32 @@ svg[hidden] {
     var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
     if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
+    }
+    var updateProxyWrap = byId(root, 'ag-ns-update-proxy-custom-wrap');
+    var updateProxyInput = byId(root, 'ag-ns-input-updateProxyUrl');
+    var updateProxyModeOpt = nsSegOptMap && nsSegOptMap.has('updateProxyMode') ? nsSegOptMap.get('updateProxyMode') : null;
+    var effectiveUpdateProxyMode = (updateProxyModeOpt && Date.now() < updateProxyModeOpt.untilMs)
+      ? String(updateProxyModeOpt.value || 'auto')
+      : String(settings.updateProxyMode || 'auto');
+    if (updateProxyWrap) {
+      var showCustomUpdateProxy = effectiveUpdateProxyMode === 'custom';
+      updateProxyWrap.hidden = !showCustomUpdateProxy;
+      if (updateProxyWrap.style) updateProxyWrap.style.display = showCustomUpdateProxy ? 'flex' : 'none';
+    }
+    if (updateProxyInput && typeof settings.updateProxyUrl === 'string' && root.activeElement !== updateProxyInput) {
+      if (updateProxyInput.value !== settings.updateProxyUrl) updateProxyInput.value = settings.updateProxyUrl;
+    }
+    var updateProxyFb = byId(root, 'ag-ns-update-proxy-feedback');
+    if (updateProxyFb) {
+      if (status.updateProxyFeedbackText) {
+        updateProxyFb.hidden = false;
+        updateProxyFb.textContent = status.updateProxyFeedbackText;
+        updateProxyFb.className = 'ag-ns-note-box ' + (status.updateProxyFeedbackTone === 'error' ? 'is-error' : (status.updateProxyFeedbackTone === 'ok' ? 'is-ok' : ''));
+      } else {
+        updateProxyFb.hidden = true;
+        updateProxyFb.textContent = '';
+        updateProxyFb.className = 'ag-ns-note-box';
+      }
     }
     var syncProxyUrlButtons = function () {
       var curProxyVal = String((proxyInput ? proxyInput.value : settings.proxyUrl) || '').trim();
@@ -18323,6 +18384,14 @@ svg[hidden] {
       subpage: 'updates',
       targetId: 'ag-ns-row-version-update',
       keywords: ['update', 'version', 'release', '检查更新', '在线更新', '校验运行态', '更新日志', '版本']
+    });
+    add({
+      id: 'updates.updateProxy',
+      label: tx('ns.updateProxy.title', 'Update proxy network'),
+      description: tx('ns.updateProxy.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-update-proxy',
+      keywords: ['update proxy', 'proxy', 'socks5', 'http', 'direct', '更新代理', '代理网络', '自定义代理', '直连']
     });
     add({
       id: 'updates.autoCheckUpdate',

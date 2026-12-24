@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "क्षेत्रीय संदर्भ मूल्य निर्धारण और विनिमय दर का उपयोग करके लागत का अनुमान लगाएं",
   "ns.autoCheckUpdate.title": "स्टार्टअप पर ऑटो-चेक अपडेट",
   "ns.autoCheckUpdate.desc": "केवल ऑटो-इंस्टॉल किए बिना यूआई के अंदर सूचित करें",
+  "ns.updateProxy.title": "अपडेट प्रॉक्सी नेटवर्क",
+  "ns.updateProxy.desc": "प्लगइन के भीतर अपडेट जांच और पैकेज डाउनलोड के लिए नेटवर्क मोड चुनें; डिफ़ॉल्ट रूप से सिस्टम या प्लगइन प्रॉक्सी उपयोग होता है",
+  "ns.updateProxy.modeAuto": "ऑटो (सिस्टम / प्लगइन)",
+  "ns.updateProxy.modeCustom": "कस्टम प्रॉक्सी",
+  "ns.updateProxy.modeDirect": "केवल डायरेक्ट",
+  "ns.updateProxy.urlLabel": "कस्टम प्रॉक्सी पता",
+  "ns.updateProxy.saved": "अपडेट प्रॉक्सी सेटिंग सहेजी गई",
+  "ns.updateProxy.invalidUrl": "अमान्य प्रॉक्सी URL। http://, https:// या socks5:// उपयोग करें",
+  "ns.updateProxy.emptyCustom": "कस्टम प्रॉक्सी URL दर्ज करें (जैसे http://127.0.0.1:7890) या ऑटो/डायरेक्ट चुनें",
   "ns.hostGuard.title": "होस्ट अपडेट के बाद स्वतः पुनर्प्राप्ति",
   "ns.hostGuard.desc": "होस्ट अपडेट पर नज़र रखें और सक्षम मॉड्यूल को सुरक्षित रूप से पुनर्स्थापित करें",
   "ns.hostGuard.statusReading": "पढ़ना",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "आधिकारिक नेटिव प्लगइन मोड Antigravity द्वारा स्वतः प्रबंधित होता है और इसके लिए बाहरी ASAR रिकवरी डेमन की आवश्यकता नहीं है",
     "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "स्थायी सुरक्षा रनटाइम घटक नहीं मिला। कृपया प्लगइन को एक बार फिर से इंस्टॉल करें",
-    "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
+    "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "अमान्य अपडेट प्रॉक्सी मोड। समर्थित मान: auto, custom या direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "कस्टम अपडेट प्रॉक्सी URL खाली नहीं हो सकता। मान्य प्रॉक्सी URL दर्ज करें या ऑटो/डायरेक्ट चुनें"
   },
   "cmdPalette.cmd_copy_switch_profile": "संशोधित सत्र-स्विच समय रिपोर्ट कॉपी करें"
 }

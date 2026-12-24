@@ -134,6 +134,7 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/host-guard-action',
   '/runtime-info',
   '/check-update',
+  '/apply-update',
   '/custom-models',
   '/swarm-session-status',
   '/anti-silence-nudge-status',
@@ -1660,7 +1661,14 @@ export async function bootNativeSidecarRuntime(options = {}) {
         }
         return await embeddedHost.invokeLocal(route, payload?.body || {});
       }
-      const body = payload?.body || {};
+      const rawBody = payload?.body && typeof payload.body === 'object' ? payload.body : {};
+      const body = (route === '/check-update' || route === '/apply-update')
+        ? {
+            ...rawBody,
+            ...(typeof rawBody.updateProxyMode === 'string' ? { updateProxyMode: rawBody.updateProxyMode } : {}),
+            ...(typeof rawBody.updateProxyUrl === 'string' ? { updateProxyUrl: rawBody.updateProxyUrl } : {})
+          }
+        : rawBody;
       const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);
       const isForceRead = Boolean(body?.force === true || body?.manual === true || body?.fullReload === true);
       if (isReadOnlyRoute && !isForceRead) {

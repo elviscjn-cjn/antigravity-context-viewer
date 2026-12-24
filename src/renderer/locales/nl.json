@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Schat de kosten op basis van regionale referentieprijzen en wisselkoersen",
   "ns.autoCheckUpdate.title": "Updates automatisch controleren bij het opstarten",
   "ns.autoCheckUpdate.desc": "Alleen binnen de gebruikersinterface op de hoogte stellen zonder automatische installatie",
+  "ns.updateProxy.title": "Update-proxynetwerk",
+  "ns.updateProxy.desc": "Kies hoe interne updatecontroles en downloads verbinding maken; gebruikt standaard de systeem- of plug-inproxy",
+  "ns.updateProxy.modeAuto": "Auto (Systeem / Plug-in)",
+  "ns.updateProxy.modeCustom": "Aangepaste proxy",
+  "ns.updateProxy.modeDirect": "Alleen direct",
+  "ns.updateProxy.urlLabel": "Aangepast proxyadres",
+  "ns.updateProxy.saved": "Update-proxyinstelling opgeslagen",
+  "ns.updateProxy.invalidUrl": "Ongeldige proxy-URL. Gebruik http://, https:// of socks5://",
+  "ns.updateProxy.emptyCustom": "Voer een aangepaste proxy-URL in (bijv. http://127.0.0.1:7890) of schakel over naar Auto/Direct",
   "ns.hostGuard.title": "Automatisch herstel na hostupdate",
   "ns.hostGuard.desc": "Let op hostupdates en herstel ingeschakelde modules veilig",
   "ns.hostGuard.statusReading": "Lezen",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "De officiële native plug-inmodus wordt automatisch beheerd door Antigravity en heeft geen externe ASAR-hersteldaemon nodig",
     "Official native plugin mode does not need an external host recovery daemon": "De officiële native plug-inmodus heeft geen externe host-hersteldaemon nodig",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Runtime-onderdeel voor permanente beveiliging niet gevonden. Installeer de plug-in eenmaal opnieuw",
-    "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden"
+    "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Ongeldige update-proxymodus. Ondersteunde waarden: auto, custom of direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "De aangepaste update-proxy-URL mag niet leeg zijn. Voer een geldige proxy-URL in of schakel over naar Auto/Direct"
   },
   "cmdPalette.cmd_copy_switch_profile": "Geanonimiseerd tijdrapport van sessiewissel kopiëren"
 }

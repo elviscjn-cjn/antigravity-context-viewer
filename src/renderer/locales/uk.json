@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Оцінка вартості з використанням регіональних довідкових цін і обмінного курсу",
   "ns.autoCheckUpdate.title": "Автоматична перевірка оновлень під час запуску",
   "ns.autoCheckUpdate.desc": "Сповіщати лише всередині інтерфейсу без автоматичного встановлення",
+  "ns.updateProxy.title": "Проксі-мережа оновлень",
+  "ns.updateProxy.desc": "Виберіть спосіб підключення під час перевірки та завантаження оновлень усередині плагіна; типово використовується системний або плагін-проксі",
+  "ns.updateProxy.modeAuto": "Авто (Система / Плагін)",
+  "ns.updateProxy.modeCustom": "Власний проксі",
+  "ns.updateProxy.modeDirect": "Лише напряму",
+  "ns.updateProxy.urlLabel": "Адреса власного проксі",
+  "ns.updateProxy.saved": "Налаштування проксі оновлень збережено",
+  "ns.updateProxy.invalidUrl": "Некоректний URL проксі. Використовуйте http://, https:// або socks5://",
+  "ns.updateProxy.emptyCustom": "Введіть URL власного проксі (наприклад, http://127.0.0.1:7890) або перемкніть на Авто/Напряму",
   "ns.hostGuard.title": "Автоматичне відновлення після оновлення хоста",
   "ns.hostGuard.desc": "Слідкуйте за оновленнями хоста та безпечно відновлюйте активовані модулі",
   "ns.hostGuard.statusReading": "Читання",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Режим офіційного нативного плагіна автоматично керується Antigravity і не потребує зовнішнього демона відновлення ASAR",
     "Official native plugin mode does not need an external host recovery daemon": "У режимі офіційного нативного плагіна зовнішній демон відновлення хоста не потрібен",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент середовища виконання постійного захисту не знайдено. Будь ласка, перевстановіть плагін один раз",
-    "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено"
+    "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Неприпустимий режим проксі оновлень. Підтримуються: auto, custom або direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL власного проксі не може бути порожнім. Введіть коректний URL або перемкніть на Авто/Напряму"
   },
   "cmdPalette.cmd_copy_switch_profile": "Скопіювати знеособлений звіт про час перемикання сесій"
 }

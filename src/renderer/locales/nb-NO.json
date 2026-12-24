@@ -3106,6 +3106,15 @@
   "ns.billingRegion.desc": "Estimerer kostnad ved hjelp av regional referansepris og valutakurs",
   "ns.autoCheckUpdate.title": "Se etter oppdateringer automatisk ved oppstart",
   "ns.autoCheckUpdate.desc": "Varsle kun i grensesnittet uten å installere automatisk",
+  "ns.updateProxy.title": "Proxy-nettverk for oppdateringer",
+  "ns.updateProxy.desc": "Velg hvordan oppdateringssjekker og nedlastinger kobler til; bruker system- eller tilleggsproxy som standard",
+  "ns.updateProxy.modeAuto": "Auto (System / Tillegg)",
+  "ns.updateProxy.modeCustom": "Tilpasset proxy",
+  "ns.updateProxy.modeDirect": "Kun direkte",
+  "ns.updateProxy.urlLabel": "Tilpasset proxy-adresse",
+  "ns.updateProxy.saved": "Proxy-innstilling for oppdatering lagret",
+  "ns.updateProxy.invalidUrl": "Ugyldig proxy-URL. Bruk http://, https:// eller socks5://",
+  "ns.updateProxy.emptyCustom": "Skriv inn en tilpasset proxy-URL (f.eks. http://127.0.0.1:7890) eller bytt til Auto/Direkte",
   "ns.hostGuard.title": "Gjenopprett automatisk etter vertsoppdatering",
   "ns.hostGuard.desc": "Overvåk vertsoppdateringer og gjenopprett aktiverte moduler på en trygg måte",
   "ns.hostGuard.statusReading": "Leser",
@@ -8011,7 +8020,9 @@
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Offisiell innebygd utvidelsesmodus administreres automatisk av Antigravity og trenger ikke en ekstern ASAR-gjenopprettingsbakgrunnsprosess",
     "Official native plugin mode does not need an external host recovery daemon": "Offisiell innebygd utvidelsesmodus trenger ikke en ekstern verts-gjenopprettingsbakgrunnsprosess",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kjøretidskomponent for vedvarende beskyttelse ble ikke funnet. Installer tillegget på nytt én gang",
-    "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet"
+    "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet",
+    "Invalid update proxy mode. Supported values: auto, custom, or direct": "Ugyldig proxy-modus for oppdatering. Støttede verdier: auto, custom eller direct",
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Tilpasset oppdateringsproxy-URL kan ikke være tom. Skriv inn en gyldig proxy-URL eller bytt til Auto/Direkte"
   },
   "cmdPalette.cmd_copy_switch_profile": "Kopier anonymisert tidsrapport for øktbytte"
 }

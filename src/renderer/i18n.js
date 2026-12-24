@@ -3669,6 +3669,15 @@ const PANEL_I18N = {
   'ns.billingRegion.desc': { 'zh-CN': '按所选地区参考定价与汇率折算估算金额', 'zh-TW': '依所選地區參考定價與匯率折算估算金額', en: 'Estimates cost using regional reference pricing and exchange rate' },
   'ns.autoCheckUpdate.title': { 'zh-CN': '启动时自动检查更新但不自动安装', 'zh-TW': '啟動時自動檢查更新但不自動安裝', en: 'Auto-check updates on startup' },
   'ns.autoCheckUpdate.desc': { 'zh-CN': '发现新版本时仅在界面内提示', 'zh-TW': '發現新版本時僅在介面內提示', en: 'Notify inside UI only without auto-installing' },
+  'ns.updateProxy.title': { 'zh-CN': '更新代理网络', 'zh-TW': '更新代理網路', en: 'Update proxy network' },
+  'ns.updateProxy.desc': { 'zh-CN': '控制插件内检查更新与下载资产包时的联网方式，默认自动复用系统或插件代理', 'zh-TW': '控制外掛內檢查更新與下載資產包時的連線方式，預設自動沿用系統或外掛代理', en: 'Choose how in-app update checks and downloads connect; defaults to system or plugin proxy' },
+  'ns.updateProxy.modeAuto': { 'zh-CN': '自动（系统 / 插件代理）', 'zh-TW': '自動（系統 / 外掛代理）', en: 'Auto (System / Plugin)' },
+  'ns.updateProxy.modeCustom': { 'zh-CN': '自定义代理', 'zh-TW': '自訂代理', en: 'Custom Proxy' },
+  'ns.updateProxy.modeDirect': { 'zh-CN': '仅直连', 'zh-TW': '僅直連', en: 'Direct Only' },
+  'ns.updateProxy.urlLabel': { 'zh-CN': '自定义代理地址', 'zh-TW': '自訂代理位址', en: 'Custom proxy address' },
+  'ns.updateProxy.saved': { 'zh-CN': '更新代理设置已保存', 'zh-TW': '更新代理設定已儲存', en: 'Update proxy setting saved' },
+  'ns.updateProxy.invalidUrl': { 'zh-CN': '代理地址格式无效，请填写 http://、https:// 或 socks5:// 地址', 'zh-TW': '代理位址格式無效，請填寫 http://、https:// 或 socks5:// 位址', en: 'Invalid proxy URL. Use http://, https://, or socks5://' },
+  'ns.updateProxy.emptyCustom': { 'zh-CN': '请填写自定义代理地址（例如 http://127.0.0.1:7890），或切换为自动/直连模式', 'zh-TW': '請填寫自訂代理位址（例如 http://127.0.0.1:7890），或切換為自動/直連模式', en: 'Enter a custom proxy URL (e.g. http://127.0.0.1:7890) or switch to Auto/Direct' },
   'ns.hostGuard.title': { 'zh-CN': '宿主更新后自动恢复', 'zh-TW': '宿主更新後自動恢復', en: 'Auto-Recover After Host Update' },
   'ns.hostGuard.desc': { 'zh-CN': '开启后常驻监听宿主覆盖并在安全时机自动恢复已启用模块', 'zh-TW': '開啟後常駐監聽宿主覆蓋並在安全時機自動恢復已啟用模組', en: 'Watch for host updates and restore enabled modules safely' },
   'ns.hostGuard.statusReading': { 'zh-CN': '读取中', 'zh-TW': '讀取中', en: 'Reading' },
@@ -7100,7 +7109,9 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '官方原生插件模式由 Antigravity 自动托管加载，无需启用外部 ASAR 恢复守护': { 'zh-TW': '官方原生外掛模式由 Antigravity 自動託管載入，無需啟用外部 ASAR 恢復守護', en: 'Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon' },
   '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' },
   '未找到常驻守护运行组件，请重新执行一次插件安装': { 'zh-TW': '未找到常駐守護執行元件，請重新執行一次外掛安裝', en: 'Persistent guard runtime component not found. Please reinstall the plugin once' },
-  '未找到常驻守护所需的独立 Node 运行时': { 'zh-TW': '未找到常駐守護所需的獨立 Node 執行環境', en: 'Standalone Node runtime required by the persistent guard was not found' }
+  '未找到常驻守护所需的独立 Node 运行时': { 'zh-TW': '未找到常駐守護所需的獨立 Node 執行環境', en: 'Standalone Node runtime required by the persistent guard was not found' },
+  '无效的更新代理模式，仅支持 auto、custom 或 direct': { 'zh-TW': '無效的更新代理模式，僅支援 auto、custom 或 direct', en: 'Invalid update proxy mode. Supported values: auto, custom, or direct' },
+  '自定义更新代理地址不能为空，请填写有效代理地址或切换为自动/直连模式': { 'zh-TW': '自訂更新代理位址不能為空，請填寫有效代理位址或切換為自動/直連模式', en: 'Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct' }
 };
 
 function localizeBillingCycleLabel(cycle) {
