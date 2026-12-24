@@ -3984,7 +3984,8 @@
 
       try {
         mutationObserver = new win.MutationObserver((records) => {
-          if (disposed || !editorEl.isConnected || !records || records.length === 0) return;
+          const curCfg = getConfig();
+          if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || !editorEl.isConnected || !records || records.length === 0) return;
           if (!cachedConvView || !cachedConvView.isConnected) {
             cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
           }
@@ -4219,10 +4220,26 @@
     const getReducedMotion = () => (reducedMotionOverride !== null ? reducedMotionOverride : reducedMotion);
     const getThemeDark = () => isDarkTheme;
     const getConfig = () => config;
+    const isBothDisabled = () => !config.enabled && !config.predictEnabled;
     const isGloballyPaused = () => Boolean(disposed || !started || !config.enabled || docHidden || chatViewHidden || hostOverlayHidden);
+
+    function disposeAllSessions() {
+      for (const sess of sessions.values()) {
+        sess.dispose();
+      }
+      sessions.clear();
+      try {
+        if (styleTag) styleTag.remove?.();
+      } catch { }
+      styleTag = null;
+    }
 
     function syncTargets() {
       if (disposed || !started || !doc) return 0;
+      if (isBothDisabled()) {
+        disposeAllSessions();
+        return 0;
+      }
       const nextDark = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
       if (nextDark !== isDarkTheme) {
         isDarkTheme = nextDark;
@@ -4264,6 +4281,7 @@
 
     const onVisibilityChange = () => {
       docHidden = Boolean(doc?.hidden);
+      if (isBothDisabled() || sessions.size === 0) return;
       for (const sess of sessions.values()) {
         if (docHidden) sess.forceStopWhenHidden();
         else sess.refresh(false);
@@ -4271,6 +4289,7 @@
     };
 
     const onWindowResize = () => {
+      if (disposed || isBothDisabled() || sessions.size === 0) return;
       bumpFrameReadEpoch(win);
       for (const sess of sessions.values()) {
         sess.refresh(false);
@@ -4280,6 +4299,7 @@
     let motionMql = null;
     const onMotionChange = (e) => {
       reducedMotion = Boolean(e?.matches);
+      if (disposed || isBothDisabled() || sessions.size === 0) return;
       for (const sess of sessions.values()) {
         sess.refresh(true);
       }
@@ -4291,7 +4311,9 @@
       docHidden = Boolean(doc?.hidden);
       isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
       reducedMotion = detectReducedMotion(win);
-      styleTag = ensureRuntimeStyleTag(doc);
+      if (!isBothDisabled()) {
+        styleTag = ensureRuntimeStyleTag(doc);
+      }
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       win?.addEventListener?.('resize', onWindowResize, { passive: true });
       if (win && typeof win.matchMedia === 'function') {
@@ -4315,7 +4337,11 @@
       const prevPredict = config.predictEnabled;
       config = normalizeTypingPredictionFxConfig(nextRaw);
       const paletteChanged = prevPalette !== config.palette;
-      if ((config.enabled || config.predictEnabled) && started && !disposed) {
+      if (isBothDisabled()) {
+        disposeAllSessions();
+        return { ...config };
+      }
+      if (started && !disposed) {
         if (!styleTag) styleTag = ensureRuntimeStyleTag(doc);
         syncTargets();
       }
@@ -4489,14 +4515,36 @@
   }
 
   const activeTypingPreviewByDoc = new WeakMap();
+  const activeTypingSettingsByDoc = new WeakMap();
   let lastActiveTypingPreview = null;
+  let lastActiveTypingSettings = null;
+
+  function disposeStaleTypingSettingsForDoc(doc, currentSec = null, forceDispose = false) {
+    const entry = doc ? activeTypingSettingsByDoc.get(doc) : lastActiveTypingSettings;
+    if (!entry) return;
+    const isDifferentSec = currentSec ? entry.sec !== currentSec : false;
+    const isDetached = entry.sec?.isConnected === false;
+    if (forceDispose || isDifferentSec || isDetached) {
+      try { entry.dispose?.(); } catch { }
+      if (doc && activeTypingSettingsByDoc.get(doc) === entry) {
+        activeTypingSettingsByDoc.delete(doc);
+      }
+      if (lastActiveTypingSettings === entry) {
+        lastActiveTypingSettings = null;
+      }
+    }
+  }
 
   function disposeStaleTypingPreviewForDoc(doc, currentSec = null, forceDispose = false) {
     const entry = doc ? activeTypingPreviewByDoc.get(doc) : lastActiveTypingPreview;
-    if (!entry || !entry.ctrl) return;
+    if (!entry || !entry.ctrl) {
+      disposeStaleTypingSettingsForDoc(doc, currentSec, forceDispose);
+      return;
+    }
     const isDifferentSec = currentSec ? entry.sec !== currentSec : false;
     const isDetached = entry.sec?.isConnected === false || entry.cardEl?.isConnected === false;
     if (forceDispose || isDifferentSec || isDetached) {
+      try { entry.sec?.__agTfxClearDebounceTimers?.(); } catch { }
       try { entry.ctrl.dispose(); } catch { }
       if (doc && activeTypingPreviewByDoc.get(doc) === entry) {
         activeTypingPreviewByDoc.delete(doc);
@@ -4505,6 +4553,7 @@
         lastActiveTypingPreview = null;
       }
     }
+    disposeStaleTypingSettingsForDoc(doc, currentSec, forceDispose);
   }
 
   function createTypingPredictionPreviewController(root, opts = {}) {
@@ -4943,6 +4992,7 @@
       io = null;
       mo = null;
       detachMo = null;
+      try { sec.__agTfxClearDebounceTimers?.(); } catch { }
       if (sec.__agTfxPreviewCtrl === controller) {
         sec.__agTfxPreviewCtrl = null;
       }
@@ -5738,9 +5788,58 @@
           isLightTheme: Boolean(handlers.isLightTheme)
         });
       }
-      return;
+      return {
+        dispose: () => sec.__agTfxDisposeSettings?.(),
+        clearDebounceTimers: () => sec.__agTfxClearDebounceTimers?.()
+      };
     }
     sec.__agTfxInitialized = true;
+
+    const settingsWin = handlers.window || ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const setTimerFn = (settingsWin && typeof settingsWin.setTimeout === 'function')
+      ? settingsWin.setTimeout.bind(settingsWin)
+      : setTimeout;
+    const clearTimerFn = (settingsWin && typeof settingsWin.clearTimeout === 'function')
+      ? settingsWin.clearTimeout.bind(settingsWin)
+      : clearTimeout;
+    const customInputDebounceTimers = new Map();
+    const clearTimerForKey = (key) => {
+      const existing = customInputDebounceTimers.get(key);
+      if (existing != null) {
+        try { clearTimerFn(existing); } catch { }
+        customInputDebounceTimers.delete(key);
+      }
+    };
+    const clearCustomInputDebounceTimers = () => {
+      for (const timerId of customInputDebounceTimers.values()) {
+        try { clearTimerFn(timerId); } catch { }
+      }
+      customInputDebounceTimers.clear();
+    };
+    sec.__agTfxClearDebounceTimers = clearCustomInputDebounceTimers;
+    let settingsDetachMo = null;
+    let settingsEntry = null;
+    let settingsDisposed = false;
+    const disposeSettings = () => {
+      clearCustomInputDebounceTimers();
+      if (settingsDisposed) return;
+      settingsDisposed = true;
+      try { settingsDetachMo?.disconnect?.(); } catch { }
+      settingsDetachMo = null;
+      if (sec.__agTfxPreviewCtrl && !sec.__agTfxPreviewCtrl.getMetrics?.()?.disposed) {
+        try { sec.__agTfxPreviewCtrl.dispose(); } catch { }
+      }
+      if (ownerDoc && settingsEntry && activeTypingSettingsByDoc.get(ownerDoc) === settingsEntry) {
+        activeTypingSettingsByDoc.delete(ownerDoc);
+      }
+      if (lastActiveTypingSettings === settingsEntry) {
+        lastActiveTypingSettings = null;
+      }
+    };
+    sec.__agTfxDisposeSettings = disposeSettings;
+    settingsEntry = { sec, dispose: disposeSettings };
+    if (ownerDoc) activeTypingSettingsByDoc.set(ownerDoc, settingsEntry);
+    lastActiveTypingSettings = settingsEntry;
 
     const onPatch = typeof handlers.onPatch === 'function' ? handlers.onPatch : () => { };
     const onReset = typeof handlers.onReset === 'function' ? handlers.onReset : () => { };
@@ -5875,21 +5974,18 @@
     for (const def of textInputDefs) {
       const inp = findInRoot(root, def.id);
       if (!inp) continue;
-      let debounceTimer = null;
       const emitVal = () => {
-        if (debounceTimer) {
-          clearTimeout(debounceTimer);
-          debounceTimer = null;
-        }
+        clearTimerForKey(def.key);
         onPatch({ [def.key]: String(inp.value || '') });
       };
       inp.addEventListener?.('input', () => {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          debounceTimer = null;
-          if (sec.isConnected === false) return;
+        clearTimerForKey(def.key);
+        const timerId = setTimerFn(() => {
+          customInputDebounceTimers.delete(def.key);
+          if (settingsDisposed || sec.isConnected === false) return;
           onPatch({ [def.key]: String(inp.value || '') });
         }, 220);
+        customInputDebounceTimers.set(def.key, timerId);
       });
       inp.addEventListener?.('change', emitVal);
     }
@@ -5913,6 +6009,28 @@
     });
     if (previewCtrl) {
       sec.__agTfxPreviewCtrl = previewCtrl;
+    } else {
+      const SettingsMO = (typeof settingsWin?.MutationObserver === 'function' ? settingsWin.MutationObserver : null)
+        || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (SettingsMO) {
+        try {
+          const detachTargets = new Set();
+          if (sec.parentElement) detachTargets.add(sec.parentElement);
+          if (root && root.parentElement) detachTargets.add(root.parentElement);
+          if (detachTargets.size > 0) {
+            settingsDetachMo = new SettingsMO(() => {
+              if (sec.isConnected === false) {
+                disposeSettings();
+              }
+            });
+            for (const parentNode of detachTargets) {
+              settingsDetachMo.observe(parentNode, { childList: true });
+            }
+          }
+        } catch {
+          settingsDetachMo = null;
+        }
+      }
     }
 
     const palBtns = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-palette]')) : [];
@@ -5999,6 +6117,10 @@
     if (enhanceFn) {
       try { enhanceFn(sec); } catch { }
     }
+    return {
+      dispose: disposeSettings,
+      clearDebounceTimers: clearCustomInputDebounceTimers
+    };
   }
 
   function renderTypingPredictionSettings(root, rawConfig, opts = {}) {

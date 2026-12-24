@@ -2713,7 +2713,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         if (win) {
           const sx = Number(win.screenX);
           const sy = Number(win.screenY);
-          if ((Number.isFinite(sx) && sx <= -10000) || (Number.isFinite(sy) && sy <= -10000)) return true;
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
         }
         return false;
       } catch {
