@@ -537,6 +537,13 @@
       ${tokenCss}
       ${animCss}
       /* 左侧会话标题正左侧 14px 常驻动态状态图标（独立 GPU 合成层隔离，避免与思考极光毛玻璃层冲突频闪） */
+      /* 同时保护右侧原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）不被左侧标题压缩 */
+      ${ROW_SELECTOR} .agy-row-status,
+      ${ROW_SELECTOR} .agy-row-shortcut-badge,
+      ${ROW_SELECTOR} [data-testid="sidebar-row-shortcut-badge"] {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
       .ag-sb-status-icon {
         display: inline-flex;
         align-items: center;
@@ -2350,6 +2357,49 @@
       }
     }
 
+    let lastShortcutHealAt = 0;
+
+    function healStuckShortcutBadgesIfNeeded(force = false) {
+      if (disposed || !started || !doc || !win) return false;
+      const now = Date.now();
+      if (!force && (now - lastShortcutHealAt) < 220) return false;
+      try {
+        const qp = (typeof globalThis !== 'undefined' ? globalThis.AGSidebarQuickPin : null)
+          || (win ? win.AGSidebarQuickPin : null);
+        if (qp && typeof qp.healStuckSidebarShortcutBadges === 'function') {
+          const healed = qp.healStuckSidebarShortcutBadges(doc, win);
+          if (healed) lastShortcutHealAt = now;
+          return healed;
+        }
+        const badges = Array.from(doc.querySelectorAll?.('[data-testid="sidebar-row-shortcut-badge"], .agy-row-shortcut-badge, .agy-shortcut-keycap') || []);
+        const visible = badges.some((el) => {
+          if (!el || el.hidden || el.isConnected === false) return false;
+          if (el.getAttribute?.('aria-hidden') === 'true') return false;
+          if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') return false;
+          return true;
+        });
+        if (!visible || typeof win.dispatchEvent !== 'function') return false;
+        const KeyEventCtor = win.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+        const ev = typeof KeyEventCtor === 'function'
+          ? new KeyEventCtor('keyup', { key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true })
+          : { type: 'keyup', key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true };
+        win.dispatchEvent(ev);
+        lastShortcutHealAt = now;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function onWindowBlurShortcutGuard() {
+      healStuckShortcutBadgesIfNeeded(true);
+    }
+
+    function onPointerShortcutGuard(ev) {
+      if (!ev || ev.ctrlKey || ev.metaKey) return;
+      healStuckShortcutBadgesIfNeeded(false);
+    }
+
     function start() {
       if (started || !doc) return;
       disposed = false;
@@ -2359,6 +2409,9 @@
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { doc.addEventListener?.('click', onDocArchiveActionClick, true); } catch { }
       try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
+      try { win?.addEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
+      try { win?.addEventListener?.('pointermove', onPointerShortcutGuard, { passive: true }); } catch { }
+      try { win?.addEventListener?.('mousedown', onPointerShortcutGuard, { passive: true }); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       if (isPageHiddenNow()) {
@@ -2500,6 +2553,9 @@
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { doc?.removeEventListener?.('click', onDocArchiveActionClick, true); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
+      try { win?.removeEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
+      try { win?.removeEventListener?.('pointermove', onPointerShortcutGuard); } catch { }
+      try { win?.removeEventListener?.('mousedown', onPointerShortcutGuard); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       removeAllInjectedNodes();

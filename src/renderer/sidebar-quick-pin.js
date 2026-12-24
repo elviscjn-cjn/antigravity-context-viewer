@@ -109,10 +109,20 @@
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
+      /* 未悬停/未聚焦时完整保留原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）的自然宽度预留和左向渐隐遮罩，绝不挤压遮挡 */
       ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] {
         transition: min-inline-size 130ms ease;
-        min-inline-size: 0;
+        flex-shrink: 0;
         justify-content: flex-end;
+      }
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:not(:hover):not(:focus-within) > [${QUICK_PIN_WRAP_ATTR}="true"] {
+        min-inline-size: max-content;
+      }
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:not(:hover):not(:focus-within) .agy-row-status,
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:not(:hover):not(:focus-within) .agy-row-shortcut-badge,
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:not(:hover):not(:focus-within) [data-testid="sidebar-row-shortcut-badge"] {
+        flex-shrink: 0;
+        white-space: nowrap;
       }
       ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:is(:hover, :focus-within) > [${QUICK_PIN_WRAP_ATTR}="true"] {
         min-inline-size: 80px;
@@ -331,6 +341,54 @@
     return 'agy-button agy-button-icon inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center bg-transparent text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:text-foreground focus-visible:bg-secondary h-6 w-6 shrink-0 rounded-md ag-quick-pin-btn';
   }
 
+  const SHORTCUT_BADGE_SELECTOR = '[data-testid="sidebar-row-shortcut-badge"], .agy-row-shortcut-badge, .agy-shortcut-keycap';
+
+  /**
+   * 检测左侧会话栏是否存在因系统截图快捷键/切窗失焦吞掉 Control keyup 而卡死残留的快捷键徽标。
+   */
+  function hasVisibleStuckShortcutBadge(doc, win) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+    try {
+      const badges = Array.from(doc.querySelectorAll(SHORTCUT_BADGE_SELECTOR) || []);
+      for (const el of badges) {
+        if (!el || el.hidden || el.isConnected === false) continue;
+        if (el.getAttribute?.('aria-hidden') === 'true') continue;
+        if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') continue;
+        if (typeof win?.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(el);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) continue;
+          } catch { }
+        }
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 修饰键失焦残留自愈：当检测到宿主因吞掉 Control keyup 而残留显示 sidebar-row-shortcut-badge 时，
+   * 派发一次安全的 ControlLeft keyup 事件让左栏立即恢复显示相对时间。
+   */
+  function healStuckSidebarShortcutBadges(doc, win) {
+    if (!hasVisibleStuckShortcutBadge(doc, win)) return false;
+    const target = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (!target || typeof target.dispatchEvent !== 'function') return false;
+    try {
+      const KeyEventCtor = target.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+      const ev = typeof KeyEventCtor === 'function'
+        ? new KeyEventCtor('keyup', { key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true })
+        : { type: 'keyup', key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true };
+      target.dispatchEvent(ev);
+      if (doc && doc !== target && typeof doc.dispatchEvent === 'function') {
+        try { doc.dispatchEvent(ev); } catch { }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function createSidebarQuickPinController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -350,6 +408,8 @@
     let pendingHiddenSync = false;
     let lastToggleAt = 0;
     let lastToggleKey = '';
+    let lastShortcutHealAt = 0;
+    const SHORTCUT_HEAL_COOLDOWN_MS = 220;
     const debounceMs = Number.isFinite(Number(options.debounceMs)) ? Math.max(0, Number(options.debounceMs)) : 120;
     const setTimer = typeof win?.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
     const clearTimer = typeof win?.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
@@ -734,6 +794,24 @@
       return touched;
     }
 
+    function tryHealStuckShortcutBadges(force = false) {
+      if (disposed || !started) return false;
+      const now = Date.now();
+      if (!force && (now - lastShortcutHealAt) < SHORTCUT_HEAL_COOLDOWN_MS) return false;
+      const healed = healStuckSidebarShortcutBadges(doc, win);
+      if (healed) lastShortcutHealAt = now;
+      return healed;
+    }
+
+    function onWindowBlurForShortcutHeal() {
+      tryHealStuckShortcutBadges(true);
+    }
+
+    function onPointerActivityForShortcutHeal(ev) {
+      if (!ev || ev.ctrlKey || ev.metaKey) return;
+      tryHealStuckShortcutBadges(false);
+    }
+
     function start() {
       if (started || !doc) return;
       disposed = false;
@@ -745,6 +823,9 @@
         syncAllRows();
       }
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { win?.addEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
+      try { win?.addEventListener?.('pointermove', onPointerActivityForShortcutHeal, { passive: true }); } catch { }
+      try { win?.addEventListener?.('mousedown', onPointerActivityForShortcutHeal, { passive: true }); } catch { }
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
@@ -806,6 +887,9 @@
       mutationListeners.clear();
       cancelScheduledSync();
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('blur', onWindowBlurForShortcutHeal); } catch { }
+      try { win?.removeEventListener?.('pointermove', onPointerActivityForShortcutHeal); } catch { }
+      try { win?.removeEventListener?.('mousedown', onPointerActivityForShortcutHeal); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
       if (doc && typeof doc.querySelectorAll === 'function') {
@@ -847,10 +931,13 @@
     QUICK_PIN_COPY,
     PIN_OUTLINE_SVG,
     PIN_FILLED_SVG,
+    SHORTCUT_BADGE_SELECTOR,
     buildQuickPinStyleSheet,
     resolveQuickPinCopy,
     findPinMenuItemFromFiber,
     invokeNativePinAction,
+    hasVisibleStuckShortcutBadge,
+    healStuckSidebarShortcutBadges,
     createSidebarQuickPinController
   };
 
