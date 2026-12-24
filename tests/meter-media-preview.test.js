@@ -714,7 +714,7 @@ test('built renderer: the full session file drawer shares the viewer, reveal and
     panel.updateData({ route: 'local', timeline: { requests: [], fileActivities: [
       { path: '/a/chart.png', basename: 'chart.png', readCount: 1 },
       { path: '/b/chart.png', basename: 'chart.png', readCount: 2 }
-    ] } });
+    ] } }, { forceRenderWhenHidden: true });
     panel.setFullscreen('file-radar');
   }.toString() + ')()');
   assert.deepEqual(await evaluate('panel.buildSearchIndex("chart.png", "file").map(x=>x.f)'),
@@ -1568,7 +1568,7 @@ test('Review regression: rotated pan bounds swap dimensions, zoom-out re-clamps 
   assert.equal(negRes.reason, 'image_too_large');
 
   const src = fs.readFileSync(path.join(__dirname, '../src/renderer/media-lightbox.js'), 'utf8');
-  assert.match(src, /const rotated = Math\.abs\(angle % 180\) === 90;/);
+  assert.match(src, /const rotated = Math\.abs\((?:angle|curAngle) % 180\) === 90;/);
   assert.match(src, /capturedByFile\.delete\(evicted\.file\)/);
   assert.match(src, /capturedByFile\.delete\(rec\.file\)/);
   assert.match(src, /MAX_THUMB_CACHE_BYTES/);
@@ -1632,6 +1632,7 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
     const img = sr.querySelector('img');
     const cw = img.clientWidth;
     const ch = img.clientHeight;
+    const stageW = stage.clientWidth;
 
     // Rotate 90deg and zoom to ~3.05x (5x zoomIn = 1.25^5 = 3.0517)
     sr.querySelector('[data-action="rotate"]').click();
@@ -1676,13 +1677,13 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
     const revokedCount = revoked.length;
     viewer.dispose();
     URL.revokeObjectURL = origRevoke;
-    return { cw, ch, xAfterDrag, xAfterMoveNoDrag, xAfterZoomOut, revokedCount };
+    return { cw, ch, stageW, xAfterDrag, xAfterMoveNoDrag, xAfterZoomOut, revokedCount };
   })()`);
 
   assert.ok(result.ch > result.cw * 2, `expected tall portrait (ch=${result.ch} > 2*cw=${result.cw})`);
   const scale3 = Math.pow(1.25, 5);
-  const expectedRotatedMaxX = (result.ch * scale3) / 2;
-  const unrotatedMaxX = (result.cw * scale3) / 2;
+  const expectedRotatedMaxX = Math.max(0, (result.ch * scale3 - result.stageW) / 2);
+  const unrotatedMaxX = Math.max(0, (result.cw * scale3 - result.stageW) / 2);
   assert.ok(result.xAfterDrag > unrotatedMaxX + 20, `rotated pan x=${result.xAfterDrag} must exceed unrotated bound ${unrotatedMaxX}`);
   assert.ok(Math.abs(result.xAfterDrag - expectedRotatedMaxX) < 2, `rotated pan x=${result.xAfterDrag} must clamp near ${expectedRotatedMaxX}`);
   assert.equal(result.xAfterMoveNoDrag, result.xAfterDrag, 'pointerup must clear drag and prevent sticky drag');
@@ -2731,7 +2732,6 @@ test('Chromium: thinking/work-step inline gallery escapes single-line horizontal
   await key('Escape');
   await waitFor('!document.querySelector("[data-ag-media-lightbox]")');
 
-  // Verify live attribute update & chip removal inside M0 cleanly update / dispose the escaped gallery (no ghost gallery)
   const mutationReport = await evaluate(`(async () => {
     const chip = document.getElementById('vf-chip');
     chip.setAttribute('data-uri', 'file:///w/page_02.png');

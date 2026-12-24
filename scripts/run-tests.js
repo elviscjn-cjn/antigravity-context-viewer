@@ -281,7 +281,8 @@ const TEST_FILES = [
   'tests/rsi-w4-pro4-fsp-layout-and-turn-branch.test.js',
   'tests/rsi-w4-pro5-drafts-export-and-lightbox.test.js',
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
-  'tests/meter-star-verify-resilience.test.js'
+  'tests/meter-star-verify-resilience.test.js',
+  'tests/meter-orb-ttft-slash-guard.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

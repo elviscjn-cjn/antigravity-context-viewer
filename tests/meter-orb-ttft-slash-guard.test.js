@@ -418,7 +418,6 @@ function createOrbSlashSandbox(initialRoute = '11111111-1111-4111-8111-111111111
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
 
-  // Build host conversation view + Lexical composer
   const convView = doc.createElement('div');
   convView.setAttribute('data-testid', 'conversation-view');
   convView.setAttribute('data-cascade-id', initialRoute);
@@ -484,7 +483,6 @@ function createOrbSlashSandbox(initialRoute = '11111111-1111-4111-8111-111111111
 test('PR1: 选取斜杠指令菜单项按 Enter 时不启动悬浮球首字计时，且不污染后续真实 TTFT', () => {
   const h = createOrbSlashSandbox();
   try {
-    // 1. L1 防护：输入 /sw 且宿主原生 typeahead-item 浮层可见时按 Enter 选取斜杠指令
     const popup = h.doc.createElement('div');
     popup.setAttribute('role', 'listbox');
     const opt = h.doc.createElement('div');
@@ -496,7 +494,6 @@ test('PR1: 选取斜杠指令菜单项按 Enter 时不启动悬浮球首字计�
 
     h.editor.textContent = '/sw';
     h.pressEnter();
-    // 模拟宿主选取后关闭浮层并在输入框插入斜杠指令 chip
     popup.remove();
     h.editor.textContent = '';
     const chip = h.doc.createElement('span');
@@ -508,20 +505,16 @@ test('PR1: 选取斜杠指令菜单项按 Enter 时不启动悬浮球首字计�
     assert.equal(h.api.getPendingRequestStateForTest(), null, '斜杠补全浮层打开时按 Enter 不得启动 pending 等待态');
     assert.notEqual(h.getOrbMode(), 'waiting', '悬浮球不得进入 waiting 计时状态');
 
-    // 2. L2 二次确认防护：即使宿主更换了菜单选择器未被 L1 命中，按 Enter 后若输入框仍有指令 chip/文本且无 RPC，也不启动计时
     h.editor.textContent = '/plugin';
     h.pressEnter();
-    // 宿主把 /plugin 保留/展开为指令内容，并未发送
     h.editor.textContent = '/plugin ';
     h.advance(300);
     assert.equal(h.api.getPendingRequestStateForTest(), null, '回车后输入框未清空且无执行证据时，L2 确认应放弃假提交');
     assert.notEqual(h.getOrbMode(), 'waiting');
 
-    // 3. 真正发出提示词：用户输入完整提示词并按 Enter，宿主清空编辑器 -> 以按键时刻精确开始计时
     h.editor.textContent = '/swarm 分析两个 bug';
     const pressTs = h.now();
     h.pressEnter();
-    // 宿主同步/异步清空输入框
     h.editor.textContent = '';
     h.advance(100);
     const pending = h.api.getPendingRequestStateForTest();
@@ -530,13 +523,11 @@ test('PR1: 选取斜杠指令菜单项按 Enter 时不启动悬浮球首字计�
     assert.equal(pending.dispatchedAtMs, pressTs, 'TTFT 起点应精确对准实际提交回车时刻，不被 100ms 校验延迟吞掉');
     assert.equal(h.getOrbMode(), 'waiting');
 
-    // 4. L3 自愈防护：未获 RPC 确认的 fromDom 等待态，用户继续编辑输入框立即撤销
     h.editor.textContent = '继续补写内容';
     h.typeInput();
     assert.equal(h.api.getPendingRequestStateForTest(), null, '未获 RPC 确认的 DOM 等待态在用户继续输入时应立即撤销');
     assert.notEqual(h.getOrbMode(), 'waiting');
 
-    // 5. L3 超时自动回收：纯 fromDom 提交若 4.5s 仍无 RPC/宿主运行证据，自动回滚且不污染后续真实 RPC 派发
     h.editor.textContent = '测试超时回滚';
     h.pressEnter();
     h.editor.textContent = '';
@@ -545,7 +536,6 @@ test('PR1: 选取斜杠指令菜单项按 Enter 时不启动悬浮球首字计�
     h.advance(4600);
     assert.equal(h.api.getPendingRequestStateForTest(), null, '超过 4.5s 仍无 RPC 或宿主运行证据时应自动回滚假等待');
 
-    // 6. Ctrl+Enter 模式与禁用发送按钮防护
     h.sendBtn.setAttribute('aria-label', 'Send message (Ctrl+Enter)');
     h.editor.textContent = '换行测试';
     h.pressEnter();
@@ -652,14 +642,12 @@ test('PR1: composer-glow 在原生斜杠补全浮层打开按 Enter 时不误闪
   });
   ctrl.start();
   try {
-    // 浮层打开时按 Enter：不应触发 sendActive
     for (const fn of listeners.get('keydown') || []) {
       fn({ key: 'Enter', keyCode: 13, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, isComposing: false, target: editor });
     }
     const st1 = ctrl.getMetrics();
     assert.equal(st1.instances[0].sendActive, false, '斜杠补全浮层打开按 Enter 不得触发输入框发送光效');
 
-    // 浮层关闭后按 Enter：应正常触发 sendActive
     popupOpen = false;
     editor.textContent = '/swarm 开始执行';
     for (const fn of listeners.get('keydown') || []) {

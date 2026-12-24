@@ -723,7 +723,6 @@
     return [];
   })();
 
-  // Legacy records without source: only treat stale in_progress as auto residue, preserving legacy manual in_review/paused/completed
   const AUTO_DERIVED_SESSION_STATUSES = new Set(['in_progress']);
   const SESSION_STATUS_VALID_AUTO_REASONS = new Set([
     'running',
@@ -734,7 +733,6 @@
     'user_canceled',
     'paused_resume'
   ]);
-  // Manual milestone statuses that auto-detection never overrides even when a new turn starts
   const MANUAL_HARD_LOCK_STATUSES = new Set(['shipped']);
   const AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS = 3000;
   const AUTO_REVIEW_READ_SETTLE_MS = 1500;
@@ -1333,7 +1331,6 @@
     return true;
   }
 
-  // Detect actionable user-confirmation controls (permission approval, plan Proceed, ask_question) -> in_review
   function detectHostSessionNeedsReviewDom(targetSid = '') {
     try {
       const sid = String(targetSid || '').trim();
@@ -1366,7 +1363,6 @@
     return false;
   }
 
-  // Detect pure continuation/resume pause controls (excluding permission approval) -> paused
   function detectHostSessionPausedDom(targetSid = '') {
     try {
       const sid = String(targetSid || '').trim();
@@ -1683,13 +1679,6 @@
     return 'normal';
   }
 
-  /**
-   * Unified authoritative truth evaluator for session auto-status FSM.
-   * Sources: 1) Host Redux trajectorySummaries (RUNNING/BUSY/CANCELING/waitingSteps/archived);
-   *          2) Aligned foreground DOM (thinking/stop, permission/approval review, resume/continue pause);
-   *          3) Authoritative backend scan/latest error & cancel classification.
-   * Never consumes derived speed estimator signals (liveSpeed/warming/orbMode) that can false-positive on short replies.
-   */
   function evaluateSessionRunningTruth(rawSid, opts = {}) {
     const sid = normalizeSessionStatusId(rawSid);
     const undecided = {
@@ -1769,7 +1758,6 @@
     const domPausedResumeNow = Boolean(domAligned && !domNeedsReviewNow && detectHostSessionPausedDom(sid));
     const terminalKind = inspectCurrentSessionTerminalOutcome(sid, null, rt);
 
-    // 1. Host Redux store authoritative live state (covers both foreground and background conversations)
     if (hostLive.hasHostStore) {
       if (hostLive.archivedIds.has(sid)) {
         return {
@@ -1846,7 +1834,6 @@
       }
     }
 
-    // 2. Without host store: aligned foreground session relies on real DOM controls and backend terminal signals
     if (isActiveRoute) {
       if (domAligned) {
         return {
@@ -1865,7 +1852,6 @@
       return undecided;
     }
 
-    // 3. Background fallback without host store: check active non-stale pending dispatches
     if (typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
       for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
         if (normalizeSessionStatusId(rawRoute) !== sid) continue;
@@ -1924,11 +1910,6 @@
     return undecided;
   }
 
-  /**
-   * Pure deterministic FSM transition solver (Guards G0-G12).
-   * Shared by both foreground sync and periodic background reconciliation to guarantee zero ping-pong divergence.
-   * Returns { action: 'noop' | 'set' | 'clear', status, reason }.
-   */
   function resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now) {
     if (!autoSessionStatusEnabled) {
       return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
@@ -1946,12 +1927,10 @@
     const isAutoEntry = Boolean(existing && existing.source === 'auto');
     const isManualEntry = Boolean(existing && !isAutoEntry && !isLegacyAutoInProg);
 
-    // G3: Hard-locked manual milestone statuses (e.g. shipped) are never overwritten by auto-detection
     if (isManualEntry && MANUAL_HARD_LOCK_STATUSES.has(existing.status)) {
       return { action: 'noop', status: existing.status, reason: '' };
     }
 
-    // Track explicit cancel observation while canceling or canceled
     if (verdict.canceling) {
       if (rt.runEpoch <= 0) rt.runEpoch = 1;
       rt.wasRunning = true;
@@ -1973,7 +1952,6 @@
       rt.unreadReviewInteracted = false;
     }
 
-    // G4: Preserve manual annotations while idle or during the same locked run; only a fresh IDLE->RUNNING edge unlocks non-shipped manual statuses
     if (isManualEntry) {
       if (!isNewRunEdge) {
         if (!isRunningOrWaiting) rt.wasRunning = false;
@@ -1991,7 +1969,6 @@
       return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
     }
 
-    // G7: Highest priority actionable signal — agent is waiting for user approval/input (even if Redux status is still RUNNING)
     if (verdict.waitingForUser) {
       if (verdict.running) {
         rt.wasRunning = true;
@@ -2007,7 +1984,6 @@
       return { action: 'set', status: 'in_review', reason: 'awaiting_user_action' };
     }
 
-    // G5: Running or canceling -> in_progress
     if (verdict.running || verdict.canceling) {
       if (!rt.wasRunning) {
         rt.wasRunning = true;
@@ -2023,8 +1999,6 @@
       return { action: 'set', status: 'in_progress', reason: 'running' };
     }
 
-    // Below here: session is NOT running, NOT waiting for user approval, and NOT canceling.
-    // G12: Clean up legacy un-sourced stale in_progress residue from pre-source versions
     if (isLegacyAutoInProg && !rt.wasRunning) {
       rt.lastAutoStatus = null;
       rt.lastAutoReason = '';
@@ -2033,7 +2007,6 @@
 
     const endedFromRunning = Boolean(rt.wasRunning || (isAutoEntry && existing.status === 'in_progress'));
 
-    // G8: RUNNING -> IDLE transition: settle into concrete terminal status instead of clearing to none
     if (endedFromRunning) {
       rt.wasRunning = false;
       rt.lastRunEndedAtMs = now;
@@ -2060,7 +2033,6 @@
         nextReason = 'completed';
       }
 
-      // Consume the epoch cancel marker once settled so it never leaks into later transitions
       if (rt.cancelObservedInEpoch === rt.runEpoch) {
         rt.cancelObservedInEpoch = 0;
       }
@@ -2073,14 +2045,12 @@
       return { action: 'set', status: nextStatus, reason: nextReason };
     }
 
-    // G9 & G10: Idle auto-managed records — post-run late error/cancel revision + background-unread review settlement
     if (isAutoEntry) {
       const withinPostRunWindow = Boolean(rt.lastRunEndedAtMs > 0 && (now - rt.lastRunEndedAtMs) <= AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS);
       const isBgUnread = existing.status === 'in_review' && existing.reason === 'bg_completed_unread';
       const isAwaitingAction = existing.status === 'in_review' && existing.reason === 'awaiting_user_action';
       const isPausedResume = existing.status === 'paused' && existing.reason === 'paused_resume';
 
-      // G9a: Late authoritative error/cancel/pause arrives shortly after IDLE or when opening a background-unread session
       if ((existing.status === 'completed' && withinPostRunWindow) || isBgUnread) {
         if (verdict.terminalKind === 'canceled') {
           rt.lastAutoStatus = 'canceled';
@@ -2099,7 +2069,6 @@
         }
       }
 
-      // G9b: Previously awaiting approval or paused_resume, but aligned foreground DOM confirms the blocker control is gone
       if ((isAwaitingAction || isPausedResume) && verdict.domAligned && !verdict.waitingForUser && !verdict.pausedResume) {
         if (verdict.terminalKind === 'canceled') {
           rt.lastAutoStatus = 'canceled';
@@ -2116,7 +2085,6 @@
         return { action: 'set', status: 'completed', reason: 'completed' };
       }
 
-      // G10: Background-completed unread review settles to completed once the user actively views the aligned foreground session
       if (isBgUnread) {
         if (verdict.foregroundVisible) {
           if (rt.unreadReviewVisibleSinceMs <= 0) {
@@ -2134,11 +2102,9 @@
         }
       }
 
-      // Preserve existing auto terminal status (completed / blocked / canceled / paused / in_review)
       return { action: 'noop', status: existing.status, reason: existing.reason || '' };
     }
 
-    // G11: Untracked idle cold session — only annotate if there is concrete unresolved foreground evidence
     if (!existing) {
       if (verdict.pausedResume) {
         rt.lastAutoStatus = 'paused';
@@ -2171,7 +2137,6 @@
     const hostLive = readHostLiveTrajectoryState();
     const activeRoute = normalizeSessionStatusId(state.route || '');
 
-    // Keep a 4s grace window for newly dispatched messages before Redux flips to RUNNING
     if (hostLive.hasHostStore && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
       for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
         const normRoute = normalizeSessionStatusId(rawRoute);
@@ -2312,7 +2277,6 @@
     return existingEntry ? existingEntry.status : null;
   }
 
-  // Listen for foreground reading interaction (to settle bg_completed_unread -> completed) and host stop-button cancel clicks
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     const onAutoStatusReadInteraction = (ev) => {
       if (state.disposed || !autoSessionStatusEnabled) return;
@@ -2383,7 +2347,6 @@
     const source = opts.source === 'auto' ? 'auto' : 'manual';
     const reason = normalizeAutoStatusReason(opts.reason, source);
     const map = readSessionStatusMap();
-    // Single status per conversation: purge any case-variant keys before writing
     for (const key of Object.keys(map)) {
       if (normalizeSessionStatusId(key) === sid) {
         delete map[key];
@@ -66930,17 +66893,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function isNativeComposerCompletionMenuOpen(editorEl, composerEl) {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
     try {
-      // 1. Antigravity native Lexical typeahead items (shared with composer-drafts/next-prompt/typing-predictor)
       const typeaheadItems = document.querySelectorAll('[role="option"][id^="typeahead-item-"]');
       for (const item of (typeaheadItems || [])) {
         if (isComposerMenuNodeVisible(item)) return true;
       }
-      // 2. Host mention / slash command menu containers
       const mentionMenus = document.querySelectorAll('[data-mention-menu], [data-lexical-typeahead-menu]');
       for (const menu of (mentionMenus || [])) {
         if (isComposerMenuNodeVisible(menu)) return true;
       }
-      // 3. Active editor ARIA combobox popup state
       const ariaAnchor = editorEl?.closest?.('[role="combobox"], [contenteditable="true"], textarea') || editorEl;
       if (ariaAnchor && typeof ariaAnchor.getAttribute === 'function') {
         if (ariaAnchor.getAttribute('aria-expanded') === 'true') return true;
@@ -66957,7 +66917,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
       }
-      // 4. Composer-scoped open listbox/menu containing selectable options
       if (composerEl && typeof composerEl.querySelectorAll === 'function') {
         const localPopups = composerEl.querySelectorAll('[role="listbox"], [role="menu"]');
         for (const pop of (localPopups || [])) {
@@ -67147,7 +67106,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
     startPendingWaitTickTimer();
-    // Start per-turn quota tracking when dispatch begins
     if (!state.disposed && state.livePendingRequest?.stage === 'dispatched') {
       try { syncRendererTaskQuotaLifecycle(cid); } catch { }
     }
@@ -67223,13 +67181,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       clearPendingDomComposerSubmit();
       return false;
     }
-    // Already taken over by real RPC dispatch
     if (state.livePendingRequest && state.livePendingRequest.cascadeId === cand.cascadeId && state.livePendingRequest.confirmedByRpc) {
       clearPendingDomComposerSubmit();
       return true;
     }
-    // If a completion popup is now open or editor still has non-empty content without host execution evidence,
-    // treat Enter as menu selection / non-submit edit and do NOT start the TTFT timer.
+
     const ed = cand.editorEl;
     const editorDisconnected = Boolean(ed && ed.isConnected === false);
     const currentText = editorDisconnected ? '' : readComposerEditorText(ed);
@@ -67282,7 +67238,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  // Listen for composer queue submit, withdrawal/cancel, and re-edit while guarding against slash/mention menu Enter
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     const onComposerQueueKeydown = (e) => {
       if (state.disposed || !state.route) return;
@@ -78725,7 +78680,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           syncBackgroundSplitPaneSessions(nextLayout);
         }
       }
-      // Run O(1)-cached auto-status reconciliation on its own 1s cadence (not throttled to 2.5s idle DOM sweep)
       if (autoSessionStatusEnabled && id === prevRoute) {
         try { reconcileAutoSessionStatuses(); } catch { }
       }

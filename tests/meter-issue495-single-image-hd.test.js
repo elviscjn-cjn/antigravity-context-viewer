@@ -757,7 +757,6 @@ test('Issue #495 follow-up (Chromium): real Antigravity 2.43 zh-CN/en/ja localiz
     await new Promise(r => setTimeout(r, 30));
   })()`);
 
-  // 1) zh-CN: real "用户上传的媒体 1" alt must NOT poison thumbHdStore.lookup or override title
   await click('document.getElementById("sent-zh")');
   await waitFor('window.__modalLoc()?.querySelector("dialog[open] img")?.naturalWidth === 440');
   const zhRes = await evaluate(`(() => {
@@ -774,7 +773,6 @@ test('Issue #495 follow-up (Chromium): real Antigravity 2.43 zh-CN/en/ja localiz
   await key('Escape');
   await waitFor('!window.__modalLoc()');
 
-  // 2) en: real "User uploaded media 1" alt must NOT poison thumbHdStore.lookup or override title
   await click('document.getElementById("sent-en")');
   await waitFor('window.__modalLoc()?.querySelector("dialog[open] img")?.naturalWidth === 460');
   const enRes = await evaluate(`(() => {
@@ -791,7 +789,6 @@ test('Issue #495 follow-up (Chromium): real Antigravity 2.43 zh-CN/en/ja localiz
   await key('Escape');
   await waitFor('!window.__modalLoc()');
 
-  // 3) ja (non-en/zh locale) with explicit empty mediaItem.description="" must NOT reject thumbHdStore hit
   await click('document.getElementById("sent-ja")');
   await waitFor('window.__modalLoc()?.querySelector("dialog[open] img")?.naturalWidth === 480');
   assert.equal(await evaluate('window.__modalLoc().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -903,7 +900,6 @@ test('Issue #495 follow-up (Chromium): React 18 double-buffered alternate Fiber 
     viewer.start();
   })()`);
 
-  // Case 1: Full alternate swap resolves liveUri1 (460x280) directly without touching staleUri1
   await click('document.getElementById("db-img-1")');
   await waitFor('window.__modalDb()?.querySelector("dialog[open] img")?.naturalWidth === 460');
   assert.equal(await evaluate('window.__modalDb().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -911,7 +907,6 @@ test('Issue #495 follow-up (Chromium): React 18 double-buffered alternate Fiber 
   await key('Escape');
   await waitFor('!window.__modalDb()');
 
-  // Case 2: Bailout boundary snaps from stale vwdA2 to live vwdB2 and opens 500x300 HD
   await click('document.getElementById("db-img-2")');
   await waitFor('window.__modalDb()?.querySelector("dialog[open] img")?.naturalWidth === 500');
   assert.equal(await evaluate('window.__modalDb().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1009,7 +1004,6 @@ test('Issue #495 follow-up (Chromium): .tempmediaStorage -> .user_uploaded sibli
     document.dispatchEvent(pasteEv2);
   })()`);
 
-  // 1) .tempmediaStorage ENOENT automatically retries sibling .user_uploaded and opens 480x260 HD + reveals migrated URI
   await click('document.getElementById("mig-img")');
   await waitFor('window.__modalFb()?.querySelector("dialog[open] img")?.naturalWidth === 480');
   assert.equal(await evaluate('window.__modalFb().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1019,14 +1013,12 @@ test('Issue #495 follow-up (Chromium): .tempmediaStorage -> .user_uploaded sibli
   await key('Escape');
   await waitFor('!window.__modalFb()');
 
-  // 2) Paste event exposing file only via clipboardData.items resolves 520x300 HD in 0ms
   await click('document.getElementById("paste-img")');
   await waitFor('window.__modalFb()?.querySelector("dialog[open] img")?.naturalWidth === 520');
   assert.equal(await evaluate('window.__modalFb().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalFb()');
 
-  // 3) Committed .user_uploaded image.png from an older turn is NOT hijacked by newer turn's clipboard image.png
   await click('document.getElementById("old-clip-img")');
   await waitFor('window.__modalFb()?.querySelector("dialog[open] img")?.naturalWidth === 360');
   assert.equal(await evaluate('window.__modalFb().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1109,7 +1101,6 @@ test('Issue #495 review (Chromium): real top-level brain/tempmediaStorage (no do
     viewer.start();
   })()`);
 
-  // 1) Top-level brain/tempmediaStorage/<file> (real Antigravity 2.43 path) retries brain/<cid>/.user_uploaded/<file>
   await click('document.getElementById("top-img")');
   await waitFor('window.__modalRev1()?.querySelector("dialog[open] img")?.naturalWidth === 470');
   assert.equal(await evaluate('window.__modalRev1().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1119,14 +1110,12 @@ test('Issue #495 review (Chromium): real top-level brain/tempmediaStorage (no do
   await key('Escape');
   await waitFor('!window.__modalRev1()');
 
-  // 2) <cid>/tempmediaStorage/<file> (without leading dot) retries <cid>/.user_uploaded/<file>
   await click('document.getElementById("nodot-img")');
   await waitFor('window.__modalRev1()?.querySelector("dialog[open] img")?.naturalWidth === 490');
   assert.equal(await evaluate('window.__modalRev1().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalRev1()');
 
-  // 3) Traversal cascadeId "../escape" MUST be ignored (no traversal readMedia attempt)
   await click('document.getElementById("evil-img")');
   await waitFor('window.__modalRev1()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   const reads = await evaluate('window.__rev1Reads');
@@ -1235,29 +1224,24 @@ test('Issue #495 review (Chromium): filenames starting with 预览/查看/打开
     await new Promise(r => setTimeout(r, 30));
   })()`);
 
-  // 1) "预览图.png" opens 430x250 HD with exact uncorrupted title "预览图.png" (not "图.png"!)
   await click('document.getElementById("sent-zh-verb")');
   await waitFor('window.__modalRev2()?.querySelector("dialog[open] img")?.naturalWidth === 430');
   assert.equal(await evaluate('window.__modalRev2().querySelector("header strong").textContent'), '预览图.png');
   await key('Escape');
   await waitFor('!window.__modalRev2()');
 
-  // 2) "Open Source.png" opens 450x260 HD with exact uncorrupted title "Open Source.png" (not "Source.png"!)
   await click('document.getElementById("sent-en-verb")');
   await waitFor('window.__modalRev2()?.querySelector("dialog[open] img")?.naturalWidth === 450');
   assert.equal(await evaluate('window.__modalRev2().querySelector("header strong").textContent'), 'Open Source.png');
   await key('Escape');
   await waitFor('!window.__modalRev2()');
 
-  // 3) Pure Layer 1 "预览.png" resolves 440x255 HD with exact title "预览.png" (NOT ".png"!)
   await click('document.getElementById("sent-l1-verb")');
   await waitFor('window.__modalRev2()?.querySelector("dialog[open] img")?.naturalWidth === 440');
   assert.equal(await evaluate('window.__modalRev2().querySelector("header strong").textContent'), '预览.png');
   await key('Escape');
   await waitFor('!window.__modalRev2()');
 
-  // 4) Turn 1 ("design_v1.png") STILL hits thumbHdStore HD even after Turn 2 re-attached identical image as "design_final.png",
-  //    AND each turn displays its own exact title!
   await click('document.getElementById("sent-v1")');
   await waitFor('window.__modalRev2()?.querySelector("dialog[open] img")?.naturalWidth === 470');
   assert.equal(await evaluate('window.__modalRev2().querySelector("header strong").textContent'), 'design_v1.png');
@@ -1337,7 +1321,6 @@ test('Issue #495 review (Chromium): queued-message kfe chips inside .surface-com
     await new Promise(r => setTimeout(r, 40));
   })()`);
 
-  // 1) Clicking kfe <button> edge padding opens 410x230 HD scoped strictly to queued msg (1 / 1, NOT 1 / 2!)
   const kfeEdge = await evaluate(`(() => {
     const r = document.getElementById('kfe-btn').getBoundingClientRect();
     return { x: Math.round(r.left + 3), y: Math.round(r.top + 3) };
@@ -1351,11 +1334,9 @@ test('Issue #495 review (Chromium): queued-message kfe chips inside .surface-com
   await key('Escape');
   await waitFor('!window.__modalRev3()');
 
-  // 2) Queued-message action button ("Send now") is NEVER hijacked
   await click('document.getElementById("q-send-now")');
   assert.equal(await evaluate('window.__qSendNowClicks === 1 && !window.__modalRev3()'), true);
 
-  // 3) Clicking Ade composer attachment opens its own 530x310 HD (not shifted by kfe-img) and is strictly 1 / 1
   await click('document.getElementById("ade-only-img")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 530');
   assert.equal(await evaluate('window.__modalRev3().querySelector("[data-progress]").textContent'), '1 / 1');
@@ -1371,7 +1352,6 @@ test('Issue #495 review (Chromium): same-origin /static/artifacts/ HD fallback (
   if (!page) return;
   const { evaluate, waitFor, click, key } = page;
 
-  // Build real PNG payloads via browser canvas, then serve one on a real same-origin HTTP server
   const pngs = await evaluate(`(async () => {
     async function makePng(w, h, color) {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1520,24 +1500,20 @@ test('Issue #495 review (Chromium): same-origin /static/artifacts/ HD fallback (
     viewer.start();
   })()`);
 
-  // 1) canReadFiles() === false -> uses same-origin /static/artifacts/ (migrates tempmediaStorage -> <cid>/.user_uploaded on 404) -> 460x260 HD!
   await click('document.getElementById("art-img")');
   await waitFor('window.__modalRev4()?.querySelector("dialog[open] img")?.naturalWidth === 460');
   assert.equal(await evaluate('window.__modalRev4().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalRev4()');
 
-  // Enable disk readMedia for cases 2 & 3
   await evaluate('window.__canRead = true');
 
-  // 2) Mixed Wwd [video-chip, photo-img]: mix-img stays an IMAGE (510x290 HD) and is NOT hijacked into a <video>
   await click('document.getElementById("mix-img")');
   await waitFor('window.__modalRev4()?.querySelector("dialog[open] img")?.naturalWidth === 510');
   assert.equal(await evaluate('Boolean(window.__modalRev4().querySelector("video"))'), false, 'photo must not be contaminated by ancestor Wwd.props.media[0] video');
   await key('Escape');
   await waitFor('!window.__modalRev4()');
 
-  // 3) Deep 620-level React 18 alternate tree resolves liveDeepUri (510x290 HD) instead of bailing at 512 onto staleDeepUri
   await click('document.getElementById("deep-img")');
   await waitFor('window.__modalRev4()?.querySelector("dialog[open] img")?.naturalWidth === 510');
   assert.equal(await evaluate('window.__modalRev4().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1714,7 +1690,6 @@ test('Issue #495 review2 (Chromium): dead memory-source onerror recovers via dis
     await new Promise(r => setTimeout(r, 30));
   })()`);
 
-  // 1) Host-owned blob: URL was NOT persisted in thumbHdStore -> reads disk directly (460x260 HD)
   await click('document.getElementById("sent-host-blob")');
   await waitFor('window.__modalMem()?.querySelector("dialog[open] img")?.naturalWidth === 460');
   assert.equal(await evaluate('window.__modalMem().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1722,7 +1697,6 @@ test('Issue #495 review2 (Chromium): dead memory-source onerror recovers via dis
   await key('Escape');
   await waitFor('!window.__modalMem()');
 
-  // 2) Dead memory blob triggers onerror -> falls back to diskFallbackPath + deriveMigratedUploadPaths (510x290 HD + reveal uses migrated URI)
   await click('document.getElementById("sent-dead-mem-disk")');
   await waitFor('window.__modalMem()?.querySelector("dialog[open] img")?.naturalWidth === 510');
   assert.equal(await evaluate('window.__modalMem().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1733,14 +1707,12 @@ test('Issue #495 review2 (Chromium): dead memory-source onerror recovers via dis
   await key('Escape');
   await waitFor('!window.__modalMem()');
 
-  // 3) Dead memory blob -> disk ENOENT -> falls back to same-origin artifactFallbackSrc -> migrates to .user_uploaded (475x265 HD)
   await click('document.getElementById("sent-dead-mem-art")');
   await waitFor('window.__modalMem()?.querySelector("dialog[open] img")?.naturalWidth === 475');
   assert.equal(await evaluate('window.__modalMem().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalMem()');
 
-  // 4) Dead cached entry recovers via disk HD AND invalidates thumbHdStore so 2nd open reads disk cleanly without hitting invalid data URL again
   await click('document.getElementById("sent-dead-cache")');
   await waitFor('window.__modalMem()?.querySelector("dialog[open] img")?.naturalWidth === 440');
   assert.equal(await evaluate('window.__modalMem().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -1898,35 +1870,30 @@ test('Issue #495 review2 (Chromium): rejects 8-char Antigravity 2.43 URL prefix 
     viewer.start();
   })()`);
 
-  // 1) Short 8-char URL prefix /c/0fb35528 MUST be rejected (never requests brain/0fb35528/.user_uploaded/...)
   await click('document.getElementById("img-short-only")');
   await waitFor('window.__modalCid()?.querySelector("dialog[open] img")?.naturalWidth === 28');
   assert.equal(await evaluate('window.__cidReads.some(p => p.includes("/0fb35528/"))'), false, 'must never construct bogus brain/0fb35528/.user_uploaded path from 8-char URL prefix');
   await key('Escape');
   await waitFor('!window.__modalCid()');
 
-  // 2) React 18 dependencies.firstContext context._currentValue yields full UUID -> 495x275 HD
   await click('document.getElementById("img-ctx-curr")');
   await waitFor('window.__modalCid()?.querySelector("dialog[open] img")?.naturalWidth === 495');
   assert.equal(await evaluate('window.__modalCid().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalCid()');
 
-  // 3) React 18 dependencies.firstContext memoizedValue yields full UUID -> 485x270 HD
   await click('document.getElementById("img-ctx-memo")');
   await waitFor('window.__modalCid()?.querySelector("dialog[open] img")?.naturalWidth === 485');
   assert.equal(await evaluate('window.__modalCid().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalCid()');
 
-  // 4) Deep ancestor (>8 hops) above user-input-step yields full UUID -> 505x285 HD
   await click('document.getElementById("img-deep-step")');
   await waitFor('window.__modalCid()?.querySelector("dialog[open] img")?.naturalWidth === 505');
   assert.equal(await evaluate('window.__modalCid().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalCid()');
 
-  // 5) Full 36-char UUID in URL pathname IS still accepted -> 465x255 HD
   await evaluate('history.replaceState({}, "", "/c/' + fullUuid + '")');
   await click('document.getElementById("img-full-url")');
   await waitFor('window.__modalCid()?.querySelector("dialog[open] img")?.naturalWidth === 465');
@@ -2066,15 +2033,12 @@ test('Issue #495 review2 (Chromium): open lightbox auto-upgrades thumbnail -> HD
     defaultViewer.start();
   })()`);
 
-  // 1) Open while migration is still in flight -> starts as 32x20 thumbnail with "thumb" badge
   await click('document.getElementById("img-late")');
   await waitFor('window.__modalUpg()?.querySelector("dialog[open] img")?.naturalWidth === 32');
   assert.equal(await evaluate('window.__modalUpg().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
 
-  // Keep lightbox open: after 200ms backend completes migration & commits React 18 Render-2 alternate Fiber
   await evaluate('setTimeout(() => window.__commitLateRender2(), 200)');
 
-  // Lightbox seamlessly auto-upgrades in-place on the real default 1.2s retry without reopening!
   await waitFor('window.__modalUpg()?.querySelector("dialog[open] img")?.naturalWidth === 540', 5000);
   const upgraded = await evaluate(`(() => {
     const sr = window.__modalUpg();
@@ -2093,10 +2057,8 @@ test('Issue #495 review2 (Chromium): open lightbox auto-upgrades thumbnail -> HD
   await key('Escape');
   await waitFor('!window.__modalUpg()');
 
-  // Switch to fast-backoff viewer for deterministic cancellation, bounded-cap, and document.hidden pause/resume checks
   await evaluate('window.__makeFastViewer()');
 
-  // 2) Escape cancellation: close lightbox before first retry fires -> ZERO ghost readMedia calls afterwards
   await click('document.getElementById("img-cancel")');
   await waitFor('window.__modalUpg()?.querySelector("dialog[open] img")?.naturalWidth === 32');
   await key('Escape');
@@ -2105,18 +2067,15 @@ test('Issue #495 review2 (Chromium): open lightbox auto-upgrades thumbnail -> HD
   await evaluate('new Promise(r => setTimeout(r, 450))');
   assert.equal(await evaluate('window.__upgReads.length'), readsAfterEsc, 'Escape/dispose must cancel all pending upgrade timers with zero ghost readMedia calls');
 
-  // 3) Bounded cap: with 3 configured retries ([70, 90, 110]), permanently missing file stops after exact 3 retries
   const readsBeforeBound = await evaluate('window.__upgReads.length');
   await click('document.getElementById("img-bound")');
   await waitFor('window.__modalUpg()?.querySelector("dialog[open] img")?.naturalWidth === 32');
   await evaluate('new Promise(r => setTimeout(r, 550))');
   const boundDelta = await evaluate('window.__upgReads.length - ' + readsBeforeBound);
-  // 1 initial loadSelection read + 3 bounded upgrade retries = 4 total reads (never unbounded)
   assert.equal(boundDelta, 4, 'bounded auto-upgrade must stop strictly after max attempts (1 initial + 3 retries = 4)');
   await key('Escape');
   await waitFor('!window.__modalUpg()');
 
-  // 4) document.hidden pauses upgrade retries, then resumes and upgrades to 480x260 HD when visible again
   const origHiddenPatched = await evaluate(`(() => {
     window.__origHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden') || Object.getOwnPropertyDescriptor(document, 'hidden');
     window.__fakeHidden = true;
@@ -2130,11 +2089,9 @@ test('Issue #495 review2 (Chromium): open lightbox auto-upgrades thumbnail -> HD
     await waitFor('window.__modalUpg()?.querySelector("dialog[open] img")?.naturalWidth === 32');
     const readsAfterInitialOpen = await evaluate('window.__upgReads.length');
     assert.ok(readsAfterInitialOpen > readsBeforeHidden);
-    // Wait longer than all 3 backoff delays while hidden -> must perform ZERO retry reads
     await evaluate('new Promise(r => setTimeout(r, 350))');
     assert.equal(await evaluate('window.__upgReads.length'), readsAfterInitialOpen, 'upgrade retries must pause completely while document.hidden is true');
 
-    // Now mark disk ready and restore visibility -> resumes and upgrades seamlessly to 480x260 HD!
     await evaluate(`(() => {
       window.__visReady = true;
       window.__fakeHidden = false;
@@ -2304,7 +2261,6 @@ test('Issue #495 review3 (Chromium): transient disk errors (media_changed/unavai
     viewer.start();
   })()`);
 
-  // A) media_changed (transient mid-write) degrades to thumb, then auto-upgrades once write settles!
   await click('document.getElementById("img-mc")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   assert.equal(await evaluate('window.__modalRev3().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
@@ -2314,14 +2270,12 @@ test('Issue #495 review3 (Chromium): transient disk errors (media_changed/unavai
   await key('Escape');
   await waitFor('!window.__modalRev3()');
 
-  // B) unavailable (EBUSY lock on staged tempmediaStorage) immediately tries migrated .user_uploaded path on first open!
   await click('document.getElementById("img-unavail")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 495', 3000);
   assert.equal(await evaluate('window.__modalRev3().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalRev3()');
 
-  // C) Standalone artifactUrl (404 initially + sourceNode detached) STILL auto-upgrades via item.artifactFallbackSrc + migration!
   await evaluate('window.__canRead = false');
   await click('document.getElementById("img-art-late")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 30');
@@ -2333,7 +2287,6 @@ test('Issue #495 review3 (Chromium): transient disk errors (media_changed/unavai
   await waitFor('!window.__modalRev3()');
   await evaluate('window.__canRead = true');
 
-  // D) Detached sourceNode recovery: queued <img> unmounts and new sent <img> mounts with same deterministic thumb src -> upgrades to 530x295 HD!
   await click('document.getElementById("img-rebound-old")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   assert.equal(await evaluate('window.__modalRev3().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
@@ -2343,7 +2296,6 @@ test('Issue #495 review3 (Chromium): transient disk errors (media_changed/unavai
   await key('Escape');
   await waitFor('!window.__modalRev3()');
 
-  // E) Permanent disk rejection (permission_denied) with no alternative artifact performs strictly 1 initial read and ZERO upgrade retries (even while sourceNode stays connected)!
   const readsBeforeDenied = await evaluate('window.__rev3Reads.length');
   await click('document.getElementById("img-denied")');
   await waitFor('window.__modalRev3()?.querySelector("dialog[open] img")?.naturalWidth === 30');
@@ -2521,7 +2473,6 @@ test('Issue #495 review3 (Chromium): dead raw inlineData/File blacklist across r
     };
   })()`);
 
-  // 1) Corrupt Uint8Array still on Fiber: 1st open recovers via disk HD AND blacklists the raw Uint8Array so 2nd open mints ZERO new blob URLs!
   await click('document.getElementById("img-corrupt")');
   await waitFor('window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 485');
   assert.equal(await evaluate('window.__modalR3b().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -2535,7 +2486,6 @@ test('Issue #495 review3 (Chromium): dead raw inlineData/File blacklist across r
   await key('Escape');
   await waitFor('!window.__modalR3b()');
 
-  // 2) Multi-slide: Slide 0 opens thumbnail-only -> upgrades to disk HD -> disk becomes missing -> ArrowRight -> ArrowLeft MUST show thumb badge (never falsely hd!)
   await click('document.getElementById("img-s0")');
   await waitFor('window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   assert.equal(await evaluate('window.__modalR3b().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb');
@@ -2543,7 +2493,6 @@ test('Issue #495 review3 (Chromium): dead raw inlineData/File blacklist across r
   await waitFor('window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 520', 3000);
   assert.equal(await evaluate('window.__modalR3b().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
 
-  // Switch to Slide 1 (dead memory blob -> degrades to thumb with pending upgrade), then make Slide 0 disk unavailable and switch back to Slide 0!
   await key('ArrowRight');
   await waitFor('window.__modalR3b()?.querySelector("[data-progress]")?.textContent === "2 / 2" && window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   await evaluate('window.__s0DiskAvailable = false');
@@ -2551,7 +2500,6 @@ test('Issue #495 review3 (Chromium): dead raw inlineData/File blacklist across r
   await waitFor('window.__modalR3b()?.querySelector("[data-progress]")?.textContent === "1 / 2" && window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   assert.equal(await evaluate('window.__modalR3b().querySelector("[data-hd-badge]").dataset.hdBadge'), 'thumb', 'revisiting slide 0 after disk becomes unavailable must display thumb badge, never stale hd badge');
 
-  // Switch back to Slide 1 and let artifact become ready -> upgrades to 465x260 WITHOUT stale dead-memory byte count!
   await key('ArrowRight');
   await waitFor('window.__modalR3b()?.querySelector("[data-progress]")?.textContent === "2 / 2" && window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 30');
   await evaluate('fetch("/__slide1-art-ready")');
@@ -2562,7 +2510,6 @@ test('Issue #495 review3 (Chromium): dead raw inlineData/File blacklist across r
   await key('Escape');
   await waitFor('!window.__modalR3b()');
 
-  // 3) Cached non-revokable data:image/ URL in thumbHdStore ranks above revokable host blob: URL on Fiber (loads 450x250 directly)
   await click('document.getElementById("img-data-wins")');
   await waitFor('window.__modalR3b()?.querySelector("dialog[open] img")?.naturalWidth === 450');
   assert.equal(await evaluate('window.__modalR3b().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
@@ -2704,35 +2651,30 @@ test('Issue #495 review3 (Chromium): React Context UUID ignores unrelated bare U
     viewer.start();
   })()`);
 
-  // 1) Named conversationId beats earlier bare AccountIdContext UUID!
   await click('document.getElementById("img-shadow")');
   await waitFor('window.__modalR3c()?.querySelector("dialog[open] img")?.naturalWidth === 500');
   assert.equal(await evaluate('window.__r3cReads.some(p => p.includes("99999999"))'), false, 'unrelated bare UUID context must not shadow named conversationId');
   await key('Escape');
   await waitFor('!window.__modalR3c()');
 
-  // 2) Direct string Context Provider value="<realUuid>" is discovered!
   await click('document.getElementById("img-provider")');
   await waitFor('window.__modalR3c()?.querySelector("dialog[open] img")?.naturalWidth === 490');
   assert.equal(await evaluate('window.__modalR3c().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalR3c()');
 
-  // 3) Split-pane Pane 2 reads its own data-session-id instead of Pane 1!
   await click('document.getElementById("img-pane2")');
   await waitFor('window.__modalR3c()?.querySelector("dialog[open] img")?.naturalWidth === 480');
   assert.equal(await evaluate('window.__modalR3c().querySelector("[data-hd-badge]").dataset.hdBadge'), 'hd');
   await key('Escape');
   await waitFor('!window.__modalR3c()');
 
-  // 4) Unlabeled Pane 3 must NEVER steal Pane 1's UUID AND must reject stale/mismatched getConversationId()!
   await click('document.getElementById("img-pane3")');
   await waitFor('window.__modalR3c()?.querySelector("dialog[open] img")?.naturalWidth === 28');
   assert.equal(await evaluate('window.__r3cReads.some(p => p.includes("aaaaaaaa") || p.includes("dddddddd"))'), false, 'must neither steal Pane 1 UUID nor accept prefix-mismatched stale getConversationId');
   await key('Escape');
   await waitFor('!window.__modalR3c()');
 
-  // 5) When Pane 3 is focused and getConversationId() returns prefix-matching full UUID -> accepted and loads 470x265 HD!
   await evaluate(`(() => {
     document.getElementById('pane-3-unlabeled').setAttribute('data-focused', 'true');
     window.__extCidVal = ${JSON.stringify(realUuid)};

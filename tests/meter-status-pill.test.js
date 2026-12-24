@@ -1021,7 +1021,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.tick();
     assert.equal(h.getStoredStatus(SID_B), 'in_progress', 'DOM 确实切换到会话 B 后应正常识别其运行态');
 
-    // 5. 自动终态迁移：权限审批按钮触发 in_review (awaiting_user_action) 而非误标 paused；审批控件消失后自动转入 completed；后台结束的 A 转为 in_review (bg_completed_unread) 且不影响前台 B
     paneB.remove();
     paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: true });
     h.appShell.appendChild(paneB);
@@ -1031,7 +1030,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B);
     assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'in_review');
 
-    // 审批控件消失且进入空闲 -> 自动流转为 completed
     paneB.remove();
     paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: false });
     h.appShell.appendChild(paneB);
@@ -1039,7 +1037,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(h.getStoredStatus(SID_B), 'completed', '审批控件消失后前景会话 B 应自动流转为 completed');
     assert.equal(h.getStoredEntry(SID_B)?.reason, 'completed');
 
-    // 手动为 B 选择待确认 -> 后台结束的 A 自动流转为 in_review (bg_completed_unread)，且不得影响 B 的手动状态与胶囊绑定
     api.setSessionStatusForTest('in_review', SID_B, { source: 'manual' });
     assert.equal(h.getStoredStatus(SID_B), 'in_review');
 
@@ -1055,7 +1052,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B, '后台会话更新不得劫持前台状态胶囊绑定的会话 ID');
     assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'in_review', '后台会话更新不得篡改前台已手动选定的状态');
 
-    // 6. 单会话唯一状态与自动状态全量巡检：大小写不同 UUID 写入自动合并唯一；非运行态自动终态保留不丢失，自动 in_progress 迁移至后台待确认
     const SID_A_UPPER = SID_A.toUpperCase();
     api.setSessionStatusForTest('in_progress', SID_A, { source: 'auto' });
     api.setSessionStatusForTest('completed', SID_A_UPPER, { source: 'manual' });
@@ -1065,7 +1061,6 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     assert.equal(mapAfterSwitch[keysForA[0]].status, 'completed');
     assert.equal(mapAfterSwitch[keysForA[0]].source, 'manual');
 
-    // 模拟巡检：后台自动终态 in_review(bg_completed_unread) 应保留不删；已离场的自动 in_progress 应优雅迁移为后台未读 in_review 而非直接消失
     const SID_C = '33333333-3333-4333-8333-333333333333';
     const SID_D = '44444444-4444-4444-8444-444444444444';
     api.setSessionStatusForTest('in_review', SID_C, { source: 'auto', reason: 'bg_completed_unread' });
@@ -1182,7 +1177,6 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
     }
     assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '后台运行中会话应自动同步为进行中');
 
-    // 3. 两个会话任务全部结束（status=1, active={}）-> 前景自动落为 completed，后台自动落为 in_review(bg_completed_unread)，均持久保留不消失
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1259,7 +1253,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
   const api = h.boot();
   try {
     h.tick();
-    // 1. G7: Redux status=2 (RUNNING) 同时存在 waitingSteps -> 优先标为 in_review(awaiting_user_action) 而非 in_progress
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1276,7 +1269,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredEntry(SID_FG)?.reason, 'awaiting_user_action');
     assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '后台运行会话应自动标为进行中');
 
-    // 用户批准后 waitingSteps 清空 -> 无缝切回 in_progress
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1293,7 +1285,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_BG), 'in_review', '后台会话完成后应标为待确认(后台未读)');
     assert.equal(h.getStoredEntry(SID_BG)?.reason, 'bg_completed_unread');
 
-    // 2. G6 + G8: Redux status=3 (CANCELING) -> status=1 (IDLE) 精准落入 canceled，不误标 completed
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1322,12 +1313,10 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_FG), 'canceled', '经历 CANCELING(3) 后落入 IDLE 应精准标为已取消 canceled');
     assert.equal(h.getStoredEntry(SID_FG)?.reason, 'user_canceled');
 
-    // 3. paused(Continue generation) 与 in_review(Approve) 语义分离验证
     paneFg.remove();
     paneFg = h.buildConversationPane({ sid: SID_FG, focused: true, running: false, resumePaused: true });
     paneFg.__reactFiber$mock = { memoizedProps: { value: { store: mockStore } }, return: null };
     h.appShell.appendChild(paneFg);
-    // 重新跑一轮并在 Continue generation 处停下
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1356,7 +1345,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_FG), 'paused', '纯 Continue generation 续跑控件应精准标为已暂停 paused 而非 in_review');
     assert.equal(h.getStoredEntry(SID_FG)?.reason, 'paused_resume');
 
-    // 4. G9: 正常结束后短窗内收到权威报错 -> 自动纠偏为 blocked(error_blocked)
     paneFg.remove();
     paneFg = h.buildConversationPane({ sid: SID_FG, focused: true, running: false });
     paneFg.__reactFiber$mock = { memoizedProps: { value: { store: mockStore } }, return: null };
@@ -1370,7 +1358,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_FG), 'blocked', '3s 短纠偏窗内后到报错应将 completed 修正为 blocked');
     assert.equal(h.getStoredEntry(SID_FG)?.reason, 'error_blocked');
 
-    // 5. G10: 后台未读 in_review(bg_completed_unread) 切回前台防路过(<1.5s 保持) -> 满 1.5s 自动消解为 completed
     paneFg.remove();
     const paneBg = h.buildConversationPane({ sid: SID_BG, focused: true, running: false });
     paneBg.__reactFiber$mock = { memoizedProps: { value: { store: mockStore } }, return: null };
@@ -1384,14 +1371,11 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_BG), 'completed', '前台停留满 1.5s 后后台未读待确认应自动消解为已完成');
     assert.equal(h.getStoredEntry(SID_BG)?.reason, 'completed');
 
-    // 6. G3 / G4 / G5 手动标注与自动监测门卫矩阵
-    // 6a. 空闲手动标 todo -> 多次巡检不变；新一轮真正启动运行 -> 解锁自动接管为 in_progress
     api.setSessionStatusForTest('todo', SID_BG, { source: 'manual' });
     h.advanceTime(1200);
     h.tick();
     assert.equal(h.getStoredStatus(SID_BG), 'todo', '空闲手动标注 todo 巡检不得覆盖');
 
-    // 6b. 手动标 shipped (G3 强锁) -> 即使开启新一轮 RUNNING 也绝不自动覆盖
     api.setSessionStatusForTest('shipped', SID_SHIP, { source: 'manual' });
     mockStoreState = {
       trajectorySummaries: {
@@ -1408,12 +1392,10 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '非 shipped 手动状态(todo)在新一轮真实启动时应自动转回进行中');
     assert.equal(h.getStoredStatus(SID_SHIP), 'shipped', '手动已交付 shipped 享受 G3 强保护，新运行不得自动降级');
 
-    // 6c. 运行中手动改态 / 手动清除 (G4 同轮锁定) -> 本轮运行与本轮结束均不抢回，直到下一轮全新运行才解锁
     api.setSessionStatusForTest('paused', SID_BG, { source: 'manual' });
     h.advanceTime(1200);
     h.tick();
     assert.equal(h.getStoredStatus(SID_BG), 'paused', '同一轮运行中手动改态为 paused 后不得立刻弹回 in_progress');
-    // 本轮结束 -> 仍尊重用户本轮手动状态 paused
     mockStoreState = {
       trajectorySummaries: {
         summaries: {
@@ -1428,7 +1410,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     h.tick();
     assert.equal(h.getStoredStatus(SID_BG), 'paused', '同一轮运行结束时也不得覆写用户在该轮内手动选定的 paused');
 
-    // 用户空闲手动点「清除状态」-> 保持无状态；下一轮重新运行 -> 正常恢复自动追踪
     api.clearSessionStatusForTest(SID_BG);
     assert.equal(h.getStoredStatus(SID_BG), null);
     h.advanceTime(1200);
@@ -1448,7 +1429,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     h.tick();
     assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '下一轮全新运行启动后应重新解锁并自动标为进行中');
 
-    // 7. 点击宿主停止按钮捕获取消意图 -> 宿主卸载停止按钮且落入 IDLE 时精准落入 canceled，不误落 completed
     const stopBtn = h.doc.createElement('button');
     stopBtn.setAttribute('data-testid', 'input-cancel-button');
     paneBg.appendChild(stopBtn);
@@ -1469,7 +1449,6 @@ test('PR2 自动状态机完整门卫矩阵：waitingSteps/审批(in_review) vs 
     assert.equal(h.getStoredStatus(SID_BG), 'canceled', '点击宿主停止按钮后落入 IDLE 应标为 canceled');
     assert.equal(h.getStoredEntry(SID_BG)?.reason, 'user_canceled');
 
-    // 8. 后台未读 in_review(bg_completed_unread) 在切回前台发生 pointerdown 交互时立即消解为 completed（无需干等 1.5s）
     api.setSessionStatusForTest('in_review', SID_BG, { source: 'auto', reason: 'bg_completed_unread' });
     h.doc.dispatchEvent({ type: 'pointerdown', target: paneBg });
     assert.equal(h.getStoredStatus(SID_BG), 'completed', '前台会话区交互应立即消解后台未读待确认');

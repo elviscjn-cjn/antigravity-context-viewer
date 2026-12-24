@@ -544,9 +544,7 @@
     if (!fiber || typeof fiber !== 'object') return null;
     const alt = fiber.alternate;
     if (!alt || typeof alt !== 'object') return fiber;
-    // React 18 assigns domNode.__reactFiber$ only on initial mount and double-buffers updates onto
-    // `alternate`. Follow React's findCurrentFiberUsingSlowPath so post-send re-renders (e.g. URI
-    // migrating from tempmediaStorage to .user_uploaded) never read stale Render-1 Fiber props.
+
     try {
       let a = fiber;
       let b = alt;
@@ -621,7 +619,7 @@
       if (a.tag === 3 && a.stateNode && a.stateNode.current) {
         return a.stateNode.current === a ? fiber : alt;
       }
-    } catch { /* Read-only host fiber probe. */ }
+    } catch {  }
     return fiber;
   }
 
@@ -653,8 +651,7 @@
   function unwrapActionLabel(val, allowSpacedPrefix = true) {
     const raw = String(val || '').trim();
     if (!raw) return '';
-    // Strip Antigravity localized button wrappers like "查看“foo.png”", "Open foo.png", "打开 foo.png"
-    // without mangling real filenames that begin with action verbs (e.g. "预览图.png", "查看日志.png", "Open Source.png").
+
     const qm = raw.match(QUOTED_ACTION_LABEL_RE);
     if (qm) return qm[1].trim();
     if (allowSpacedPrefix) {
@@ -714,7 +711,6 @@
   function isUsableConversationId(val, fromUrl = false) {
     if (!isSafeConversationId(val)) return false;
     const s = val.trim();
-    // Reject truncated Antigravity 2.43+ short hex URL prefixes like /c/0fb35528 or partial UUID prefixes.
     if (isTruncatedHexConversationId(s)) return false;
     if (fromUrl && !FULL_UUID_RE.test(s) && !HEX_32_RE.test(s) && s.length < 10) return false;
     return true;
@@ -729,7 +725,6 @@
   function shouldTryMigratedDiskPath(data) {
     if (!data) return true;
     if (data.ok === false) return !isPermanentDiskError(data);
-    // 0-byte or mid-write metadata response without decodable image bytes is transient while writing/moving.
     return Boolean(data.kind === 'metadata' && !imageSource(data));
   }
 
@@ -739,7 +734,7 @@
         const pm = location.pathname.match(/\/(?:c|conversation|cascade)\/([0-9a-f-]{6,24})(?:\/|$)/i);
         if (pm && isTruncatedHexConversationId(pm[1])) return pm[1].trim().toLowerCase();
       }
-    } catch { /* Read-only location lookup. */ }
+    } catch {  }
     return '';
   }
 
@@ -799,7 +794,7 @@
         const lm = locPath.match(/\/(?:c|conversation|cascade)\/([0-9a-f-]{32,36})(?:\/|$)/i);
         if (lm && (FULL_UUID_RE.test(lm[1]) || HEX_32_RE.test(lm[1]))) return lm[1].trim();
       }
-    } catch { /* Read-only host object probe. */ }
+    } catch {  }
     return '';
   }
 
@@ -821,8 +816,7 @@
         const fromPending = extractConversationIdFromObject(fiber.pendingProps);
         if (fromPending) return { id: fromPending, confidence: 'named' };
       }
-      // React Context Provider fibers (tag === 10 or type._context): inspect named fields on _context values first,
-      // and treat bare string value="<full-uuid>" with prefix verification so unrelated UUID contexts cannot shadow named IDs.
+
       const ctxValues = [
         fiber.type?._context?._currentValue,
         fiber.type?._context?._currentValue2
@@ -834,8 +828,7 @@
           if (found) return { id: found, confidence: 'named' };
         }
       }
-      // React 18 Context dependencies (e.g. Vwd useContext holding { conversationId, location } on context._currentValue / memoizedValue).
-      // Pass 1: check ALL context dependencies for explicit named properties before falling back to bare UUID strings.
+
       const collectedBareStrings = [];
       if (typeof fiber.memoizedProps?.value === 'string') collectedBareStrings.push(fiber.memoizedProps.value);
       if (fiber.pendingProps && fiber.pendingProps !== fiber.memoizedProps && typeof fiber.pendingProps?.value === 'string') {
@@ -864,7 +857,7 @@
         if (prefixHit) return { id: prefixHit, confidence: 'named' };
       }
       if (bareUuid) return { id: bareUuid, confidence: 'bare' };
-    } catch { /* Read-only host fiber probe. */ }
+    } catch {  }
     return null;
   }
 
@@ -892,8 +885,7 @@
         const ownCid = readUsableDomConversationIdAttr(ownView);
         if (ownCid) return ownCid;
       } else if (typeof document !== 'undefined') {
-        // Only fall back to a document-level conversation-view when not in split-pane mode
-        // (avoids stealing Pane 1's conversationId for a node belonging to Pane 2).
+
         const views = typeof document.querySelectorAll === 'function'
           ? Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
           : [];
@@ -919,14 +911,13 @@
           }
         }
       }
-    } catch { /* Read-only DOM/URL lookup. */ }
+    } catch {  }
     return '';
   }
 
   function deriveMigratedUploadPaths(rawPath, conversationId = '') {
     if (typeof rawPath !== 'string' || !rawPath) return [];
-    // Antigravity 2.43+ stages uploads in either brain/tempmediaStorage/<file> (no leading dot, no <cid>)
-    // or brain/<cid>/.tempmediaStorage/<file> (or <cid>/tempmediaStorage/<file>) before moving to brain/<cid>/.user_uploaded/<file>.
+
     const match = rawPath.match(/^(.*[\\/])\.?tempmediaStorage([\\/][^\\/]+)$/i);
     if (!match) return [];
     const prefix = match[1];
@@ -1135,7 +1126,6 @@
         props.part,
         props
       ];
-      // Antigravity Composer v2 (DQb): parent Fiber holds `attachments` array indexed by `data-attachment-id`
       if (allowListFallback && attachmentIdHint && Array.isArray(props.attachments)) {
         const matched = props.attachments.find(a => a && typeof a === 'object' && String(a.id || '') === String(attachmentIdHint));
         if (matched) {
@@ -1143,7 +1133,6 @@
           sawItemBag = true;
         }
       }
-      // Antigravity Wwd sent-message media list holds `props.media` array (only consult if no per-item Vwd/kfe/xde Fiber was already seen)
       if (allowListFallback && Array.isArray(props.media) && Number.isInteger(itemIndexInScope) && itemIndexInScope >= 0 && itemIndexInScope < props.media.length) {
         const byIdx = props.media[itemIndexInScope];
         if (byIdx && typeof byIdx === 'object') bags.push(byIdx);
@@ -1167,7 +1156,6 @@
             nameHint = origName;
           }
         }
-        // 1. In-memory Fiber inlineData (Antigravity immediate 0ms post-send full-res image or video bytes)
         if (memoryCandidateRank(memory?.kind, memory?.src) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const inlineHit = extractInlineDataEntry(bag);
           if (inlineHit && (inlineHit.kind !== 'url' || inlineHit.mediaKind === 'video' || !displaySrc || inlineHit.src !== displaySrc)) {
@@ -1178,7 +1166,6 @@
             }
           }
         }
-        // 2. Direct Blob / File object on attachment props (image or video)
         if (memoryCandidateRank(memory?.kind, memory?.src) < 2 || (bagIsVideo && memory?.mediaKind !== 'video')) {
           const fileObj = bag.file || bag.rawFile || bag.originalFile;
           if (fileObj && typeof fileObj === 'object' && typeof fileObj.size === 'number'
@@ -1192,7 +1179,6 @@
             }
           }
         }
-        // 3. JI/DH function getter props.src() — ignore degraded fallback when it echoes the exact displayed thumbnail src
         if ((!memory || !artifactUrl) && typeof bag.src === 'function') {
           try {
             const resolved = bag.src();
@@ -1244,7 +1230,7 @@
         }
         if (disk && memoryCandidateRank(memory?.kind, memory?.src) >= 2 && (!bagIsVideo || (disk.mediaKind === 'video' && memory.mediaKind === 'video'))) break;
       }
-    } catch { /* Ignore non-enumerable or proxy host objects. */ }
+    } catch {  }
     if (!disk && !memory && !artifactUrl && !mediaKindHint && !nameHint && !sawEmptyMediaName && !sawItemBag && !conversationId) return null;
     return { disk, memory, artifactUrl, mediaKindHint, nameHint, sawEmptyMediaName, sawItemBag, conversationId };
   }
@@ -1262,9 +1248,7 @@
       const s = String(explicitCandidates[i] || '').trim();
       if (isMeaningfulAlt(s)) return s;
     }
-    // Prefer button/card aria-label (Vwd puts real a.description on <button aria-label>, while <img alt> is
-    // a localized placeholder like "User uploaded media 1" / "用户上传的媒体 1"). Only unwrap spaced action
-    // prefixes ("Open X", "打开 X", "View X") on composer/queued action buttons; Vwd sets raw description directly.
+
     const isActionWrappedBtn = Boolean(
       buttonEl?.getAttribute?.('data-testid') === 'input-attachment-open'
       || buttonEl?.closest?.(QUEUED_MSG)
@@ -1285,8 +1269,7 @@
       if (!firstMeaningful) firstMeaningful = s;
     }
     if (firstMeaningful) {
-      // If React Fiber explicitly confirmed mediaItem.description === "" (empty), any extensionless
-      // alt/aria-label in any of Antigravity's 20+ UI locales is a localized accessibility placeholder.
+
       if (!hasEmptyFiberName) return firstMeaningful;
     }
     const textRoot = (card && card.getAttribute?.('data-testid') !== 'user-message-media-scroll') ? card : (buttonEl || node);
@@ -1415,16 +1398,14 @@
           absorbFiberCid(extractConversationIdFromFiber(fiber, urlHexPrefix));
         }
         let next = fiber.return;
-        // Crossing any React bailout boundary (first child or sibling) can land on a stale
-        // alternate parent; snap back onto the live committed current Fiber before reading ancestor props.
+
         if (next && next.alternate) {
           next = resolveCurrentFiber(next);
         }
         fiber = next;
       }
     }
-    // Deep Fiber/Context probe from [data-testid="user-input-step"] (or node's own conversation container) for full UUID
-    // when $wd / ConversationContext Provider sits above outer xI context menu wrappers.
+
     if (!conversationId) {
       const stepEl = node.closest ? node.closest('[data-testid="user-input-step"],' + USER + ',[data-testid="conversation-view"]') : null;
       let stepFiber = stepEl ? safeReadFiber(stepEl) : null;
@@ -1509,7 +1490,6 @@
       }
     };
     try {
-      // Layer 2: Read-only React Fiber walk on the node, its direct parent, attachment button & card
       const probed = probeRawAttachmentHdFromFiber(node, displaySrc, itemIndexInScope, preferKind, probeCtx);
       bestDisk = probed.disk;
       artifactUrl = probed.artifactUrl || '';
@@ -1521,8 +1501,6 @@
       resolvedName = labelHint;
       const effectiveKind = detectedKind || (USER_VIDEO_EXT.test(labelHint) ? 'video' : (preferKind || ''));
 
-      // Layer 2b: Cross-send deterministic thumbnail-src -> HD cache (survives Antigravity 2.43+ j5b clearing inlineData on send)
-      // Also allows a cached inlineData/File/data:image/ entry to supersede a revokable host-owned blob: URL.
       const hasRevokableHostBlob = Boolean(bestMemory && bestMemory.kind === 'fiber-url' && /^blob:/i.test(bestMemory.src));
       if ((!bestMemory || hasRevokableHostBlob) && effectiveKind !== 'video' && thumbHdStore && typeof thumbHdStore.lookup === 'function' && displaySrc) {
         const cached = thumbHdStore.lookup(displaySrc, labelHint);
@@ -1534,8 +1512,7 @@
       const skipCapturedForNonMedia = hasExplicitNonMediaExt && !isMediaTag && detectedKind !== 'video';
       const inQueuedMsg = Boolean(node.closest?.(QUEUED_MSG));
       const inRealComposer = Boolean(node.closest?.(COMPOSER) && !inQueuedMsg);
-      // Avoid pairing an older evicted turn's committed .user_uploaded disk image with a newer turn's
-      // ambiguous clipboard "image.png" entry in capturedList.
+
       const skipAmbiguousCapturedForCommittedDisk = Boolean(
         !inRealComposer
         && bestDisk?.path
@@ -1588,7 +1565,7 @@
         && thumbHdStore && typeof thumbHdStore.remember === 'function' && displaySrc) {
         thumbHdStore.remember(displaySrc, bestMemoryRaw);
       }
-    } catch { /* Never break host interaction on probe failure. */ }
+    } catch {  }
     if (!bestDisk && !bestMemory && !artifactUrl) return null;
     return {
       disk: bestDisk,
@@ -1665,8 +1642,7 @@
       sourceNode: img,
       ...(Number.isInteger(imgIndexInScope) && imgIndexInScope >= 0 ? { sourceIndex: imgIndexInScope } : {})
     };
-    // 0ms immediate HD: when in-memory inlineData / captured File / getter URL is already ready in RAM,
-    // display it immediately without waiting 10-30s for .user_uploaded disk flush (and never fall back to blurry thumb!).
+
     if (mem && mem.src && (mem.kind === 'inline-data' || mem.kind === 'file-capture' || (mem.kind === 'fiber-url' && mem.src !== src))) {
       return {
         name: cleanAlt || hd?.name || disk?.name || mem.name || baseName,
@@ -2371,9 +2347,7 @@
       } catch {
         data = null;
       }
-      // If a tempmediaStorage / .tempmediaStorage file was already moved into <cid>/.user_uploaded by the
-      // backend (or is mid-write/locked returning media_changed/unavailable/0-byte metadata) before the
-      // trajectory delta updated Vwd's URI, retry the exact migrated .user_uploaded path once.
+
       if (allowMigration && shouldTryMigratedDiskPath(data)) {
         const migratedPaths = deriveMigratedUploadPaths(rawPath, conversationId);
         for (let i = 0; i < migratedPaths.length; i++) {
@@ -2385,7 +2359,7 @@
               data = retryData;
               break;
             }
-          } catch { /* Preserve original failure result. */ }
+          } catch {  }
         }
       }
       return data;
@@ -2695,7 +2669,7 @@
       let data;
       try {
         data = await readMediaWithMigration(item.path, item.conversationId, Boolean(item.isUpload && item.path));
-      } catch { /* Show the same unavailable state as a missing file. */ }
+      } catch {  }
       activeReads--;
       if (revision === current) display(item, data);
       else release(data?.ticket);
@@ -2933,7 +2907,7 @@
             if (liveDisplaySrc && liveDisplaySrc !== currentDisplayedSrc && isSafeSameOriginArtifactUrl(liveDisplaySrc)) {
               addArtifact(liveDisplaySrc);
             }
-          } catch { /* Read-only live Fiber re-probe. */ }
+          } catch {  }
         }
         if (!candidateCid) {
           const lateCid = extractConversationIdFromDomOrUrl(item.sourceNode, helpers?.probeCtx?.getConversationId);
@@ -2952,7 +2926,6 @@
           return;
         }
 
-        // 1) Try newly discovered live in-memory HD source (e.g. inlineData)
         if (candidateMem) {
           const loaded = await preloadUpgradeImage(candidateMem.src, displayRev, node);
           if (disposed || revision !== displayRev || media !== node) return;
@@ -2969,7 +2942,6 @@
           helpers?.invalidateFailedMemorySource?.({ ...item, hdSource: candidateMem.kind, _memoryRawRef: candidateMem.rawRef }, candidateMem.src);
         }
 
-        // 2) Retry disk readMedia (including tempmediaStorage -> <cid>/.user_uploaded migration)
         let sawPermanentDiskError = false;
         let sawRetryableDiskError = false;
         if (candidatePaths.length && typeof readMedia === 'function' && canReadFiles()) {
@@ -3003,7 +2975,6 @@
           }
         }
 
-        // 3) Retry same-origin /static/artifacts/ URLs (including migrated .user_uploaded URL)
         const expandedArtifacts = [];
         for (let i = 0; i < candidateArtifacts.length; i++) {
           const baseArt = candidateArtifacts[i];
@@ -3169,11 +3140,15 @@
       let last;
       function sample(_time, frame) {
         if (media !== video) return;
-        if (last && frame.presentedFrames === last.presentedFrames + 1) {
-          const delta = frame.mediaTime - last.mediaTime;
-          if (delta >= 1 / 240 && delta <= 0.2) frameDuration = delta;
+        if (video.paused || video.seeking) {
+          last = null;
+        } else {
+          if (last && frame.presentedFrames === last.presentedFrames + 1) {
+            const delta = frame.mediaTime - last.mediaTime;
+            if (delta >= 1 / 240 && delta <= 0.2) frameDuration = delta;
+          }
+          last = frame;
         }
-        last = frame;
         video._agVideoFrameCb = video.requestVideoFrameCallback(sample);
       }
       video.onseeking = () => { last = null; sync(); };
@@ -3562,8 +3537,7 @@
     const maxInlineUrlBytes = (Number.isFinite(Number(options._maxInlineUrlBytes)) && Number(options._maxInlineUrlBytes) > 0)
       ? Number(options._maxInlineUrlBytes)
       : MAX_INLINE_URL_BYTES;
-    // Layer 2b (cross-send 0ms HD): bounded LRU map of deterministic thumbnail data:/blob: src -> raw HD image source
-    // Stores raw bytes/File refs (no premature createObjectURL) and enforces both entry-count and total-byte caps.
+
     const failedMemoryRawRefs = new WeakSet();
     const failedMemoryDataUrls = new Set();
     function rememberFailedDataUrl(url) {
@@ -3592,8 +3566,7 @@
         if (!isCacheableThumbKey(thumbSrc) || !cand || typeof cand !== 'object' || cand.mediaKind === 'video') return false;
         if (isFailedMemoryCandidate(cand)) return false;
         if (cand.kind === 'url' && cand.src === thumbSrc) return false;
-        // Never persist external host-owned blob: URLs (e.g. yde/OL/LNb) across sends because the host
-        // may URL.revokeObjectURL() them later. Keep only raw inline-data, File refs, or data:image/ URLs.
+
         if (cand.kind === 'url' && (typeof cand.src !== 'string' || !/^data:image\//i.test(cand.src))) return false;
         const nextRank = memoryCandidateRank(cand.kind, cand.src);
         if (nextRank <= 0) return false;
@@ -4722,8 +4695,7 @@
       if (directBlock && (!assistant || assistant.contains(directBlock))) {
         return directBlock;
       }
-      // Escape inline / single-line horizontal flex / truncate / interactive step-row wrappers
-      // (such as Antigravity L0/M0 thinking & work-step rows) up to the child of a safe vertical container.
+
       let anchor = node;
       let cur = node.parentElement;
       for (let hop = 0; cur && hop < GALLERY_BLOCK_MAX_HOPS; hop += 1) {
@@ -4756,7 +4728,6 @@
       strip.dataset.layout = layoutForCount(items.length);
       details.append(summary, strip);
       root.append(details);
-      // Avoid injecting inside narrow flex artifact cards or single-line row items (prevents horizontal clipping)
       const artifactCard = block.closest?.('[data-testid="artifact-card"]');
       if (artifactCard) artifactCard.after(host);
       else if (block.matches('li') && !isUnsafeGalleryParent(block)) block.append(host);
@@ -5232,7 +5203,6 @@
         }
       }
 
-      // Unified user-uploaded image + video gallery handling across composer (Ade/DQb), queued messages (kfe) and sent messages (A2d/Vwd)
       const queuedScope = target.closest(QUEUED_MSG);
       const userScope = queuedScope || target.closest(USER + ',' + COMPOSER);
       if (userScope) {
@@ -5580,8 +5550,7 @@
             for (let j = 0; j < rec.addedNodes.length; j++) {
               const added = rec.addedNodes[j];
               if (!added || added.nodeType !== 1 || isPluginOwnPanelNode(added)) continue;
-              // Synchronously capture newly mounted composer / queued / single-message attachment thumbnail -> HD mapping
-              // before Enter can trigger j5b clearing inlineData, while keeping large history switches off the hot path.
+
               if (added.tagName === 'IMG') {
                 if (added.closest?.(COMPOSER + ',' + QUEUED_MSG + ',' + ATTACHMENT_CARD + ',' + USER)) {
                   indexAttachmentThumbImg(added);
