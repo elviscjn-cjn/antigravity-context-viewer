@@ -815,11 +815,16 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
  */
 function relaunchTargetHostAfterRecovery(execPath, options = {}) {
   if (!execPath) return { ok: false, reason: 'missing_exec_path' };
+  const cleanEnv = buildCleanHostLaunchEnv(options.env || process.env);
+  for (const key of Object.keys(cleanEnv)) {
+    if (key.toUpperCase() === 'AG_METER_STATE_DIR') {
+      delete cleanEnv[key];
+    }
+  }
   if (typeof options._relaunchHost === 'function') {
-    return options._relaunchHost(execPath);
+    return options._relaunchHost(execPath, cleanEnv);
   }
   try {
-    const cleanEnv = buildCleanHostLaunchEnv(process.env);
     const child = spawn(execPath, [], {
       cwd: path.dirname(execPath),
       detached: true,

@@ -5028,28 +5028,45 @@
               disableTarget.disabled = prevDisabled;
             }
           }
-          if (rawWco > 0) {
-            neededRightClearance = rawWco;
+          neededRightClearance = rawWco;
+          if (vw > 0) {
+            const clusterCandidates = [];
             if (
               topRight &&
               topRight !== wcoTitlebar &&
               !wcoTitlebar.contains?.(topRight) &&
-              !topRight.contains?.(wcoTitlebar) &&
-              topRight.getBoundingClientRect
+              !topRight.contains?.(wcoTitlebar)
             ) {
-              const trRect = topRight.getBoundingClientRect();
-              const isCompactCluster = trRect.width > 0 && trRect.width <= 320 && (vw <= 0 || (vw - trRect.left) <= rawWco + 220);
-              if (isCompactCluster && trRect.top < 20 && vw > 0 && trRect.left < vw && trRect.left < tbRect.right) {
+              clusterCandidates.push(topRight);
+            }
+            if (typeof document.querySelectorAll === 'function') {
+              for (const ctrl of Array.from(document.querySelectorAll('[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"]') || [])) {
+                if (!ctrl || ctrl.hidden || ctrl === wcoTitlebar || wcoTitlebar.contains?.(ctrl) || ctrl.contains?.(wcoTitlebar)) continue;
+                if (!clusterCandidates.includes(ctrl)) clusterCandidates.push(ctrl);
+              }
+            }
+            const maxClusterRightOffset = Math.max(rawWco, 180) + 220;
+            for (const clusterEl of clusterCandidates) {
+              if (!clusterEl?.getBoundingClientRect) continue;
+              try {
+                const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(clusterEl) : null;
+                if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+              } catch { }
+              const trRect = clusterEl.getBoundingClientRect();
+              const isCompactCluster = trRect.width > 0 && trRect.height > 0 && trRect.width <= 360 && (vw - trRect.left) <= maxClusterRightOffset;
+              if (isCompactCluster && trRect.top < 20 && trRect.left < vw && trRect.left < tbRect.right) {
                 neededRightClearance = Math.max(neededRightClearance, Math.ceil(vw - trRect.left) + 6);
               }
             }
+          }
+          if (neededRightClearance > 0) {
             if (maxContentRight !== null && vw > 0) {
               nativeContentClearance = Math.max(0, Math.round(vw - maxContentRight));
               const shortfall = neededRightClearance - nativeContentClearance;
               if (shortfall > 0) {
                 titlebarWcoPad = tbExisting.paddingRight + shortfall;
               }
-            } else {
+            } else if (rawWco > 0) {
               const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
               if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
                 titlebarWcoPad = remainingAfterEdgeAndSpacers;
@@ -5633,6 +5650,7 @@
         return true;
       });
       if (hasVisibleNativeContent) return false;
+      if (hasRealActiveNativeAuxContent(auxRoot)) return false;
 
       return true;
     } catch {
@@ -5685,32 +5703,92 @@
     }
 
     let collapsedEmptyAux = false;
-    // 精确清理 Antigravity v2.43+ [data-testid="aux-pane-split"] 右侧辅助分栏在拖拽后残留的 flex-basis：
-    // 宿主关闭辅助栏时会将右侧子分栏设为 width: 0px，但残留的 flex-basis: 388px 优先级高于 width: 0px 会顶出 388px 右侧空白死区
-    if (displayMode === 'compact' && typeof document?.querySelectorAll === 'function') {
+    // 精确清理 Antigravity v2.43+ [data-testid="aux-pane-split"] 右侧辅助分栏在关闭态残留的 flex-basis：
+    // 宿主关闭辅助栏时会将右侧子分栏设为 width: 0px，但残留的 flex-basis: 388px 优先级高于 width: 0px 会顶出 388px 右侧空白死区；
+    // 若辅助栏已展开（如点击聊天中的文件预览或手动展开右栏），必须释放此前精简清理写下的零宽覆盖，绝不得将正常展开的右栏压成 0px。
+    const syncCompactAuxSplitVoidChildren = () => {
+      if (displayMode !== 'compact' || typeof document?.querySelectorAll !== 'function') return;
       try {
         for (const splitEl of Array.from(document.querySelectorAll('[data-testid="aux-pane-split"]') || [])) {
           for (const child of Array.from(splitEl.children || [])) {
             if (!child || child.getAttribute?.('data-split-sash') === 'true' || child.hasAttribute?.('data-split-fill-edge')) continue;
             if (isChatWorkspacePaneNotAux(child) || isOverviewPanelOrContainsVisibleOverview(child)) continue;
             const inlineW = String(child.style?.width || '').trim();
-            if (inlineW === '0px' || inlineW === '0' || !hasRealActiveNativeAuxContent(child)) {
+            const hasNonZeroInlineW = Boolean(inlineW && inlineW !== '0px' && inlineW !== '0');
+            const isExplicitOpen = Boolean(
+              child.getAttribute?.('data-side-panel-open') === 'true'
+              || child.getAttribute?.('data-aux-pane-open') === 'true'
+              || child.querySelector?.('[data-side-panel-open="true"], [data-aux-pane-open="true"]')
+            );
+            const hasActiveContent = hasRealActiveNativeAuxContent(child);
+            if (isExplicitOpen || (hasNonZeroInlineW && hasActiveContent)) {
+              if (child.getAttribute?.('data-ag-compact-zeroed-aux') === 'true') {
+                if (child.style) {
+                  if (child.style.flexBasis === '0px') child.style.flexBasis = '';
+                  if (child.style.flex === '0 0 0px') child.style.flex = '';
+                  if (child.getAttribute?.('data-ag-compact-zeroed-width') === 'true' && child.style.width === '0px') {
+                    child.style.width = '';
+                  }
+                  if (child.style.minWidth === '0px') child.style.minWidth = '';
+                  if (child.style.maxWidth === '0px') child.style.maxWidth = '';
+                }
+                child.removeAttribute?.('data-ag-compact-zeroed-aux');
+                child.removeAttribute?.('data-ag-compact-zeroed-width');
+              }
+              if (
+                child.getAttribute?.('data-ag-compact-collapsed-empty-aux') === 'true'
+                || child.querySelector?.('[data-ag-compact-collapsed-empty-aux="true"]')
+              ) {
+                restoreCompactCollapsedEmptyAuxShells();
+              }
+              continue;
+            }
+            const isExplicitClosed = Boolean(
+              inlineW === '0px'
+              || inlineW === '0'
+              || child.getAttribute?.('data-side-panel-open') === 'false'
+              || child.getAttribute?.('data-aux-pane-open') === 'false'
+              || child.querySelector?.('[data-side-panel-open="false"], [data-aux-pane-open="false"]')
+            );
+            if (isExplicitClosed && !hasActiveContent) {
               if (child.style) {
-                if (child.style.flexBasis && child.style.flexBasis !== '0px') child.style.flexBasis = '0px';
-                if (child.style.flex && child.style.flex !== '0 0 0px') child.style.flex = '0 0 0px';
-                if (inlineW !== '0px') child.style.width = '0px';
-                if (child.style.minWidth && child.style.minWidth !== '0px') child.style.minWidth = '0px';
-                if (child.style.maxWidth && child.style.maxWidth !== '0px') child.style.maxWidth = '0px';
+                let touchedZeroed = false;
+                if (child.style.flexBasis && child.style.flexBasis !== '0px') {
+                  child.style.flexBasis = '0px';
+                  touchedZeroed = true;
+                }
+                if (child.style.flex && child.style.flex !== '0 0 0px') {
+                  child.style.flex = '0 0 0px';
+                  touchedZeroed = true;
+                }
+                if (inlineW && inlineW !== '0px') {
+                  child.style.width = '0px';
+                  child.setAttribute?.('data-ag-compact-zeroed-width', 'true');
+                  touchedZeroed = true;
+                }
+                if (child.style.minWidth && child.style.minWidth !== '0px') {
+                  child.style.minWidth = '0px';
+                  touchedZeroed = true;
+                }
+                if (child.style.maxWidth && child.style.maxWidth !== '0px') {
+                  child.style.maxWidth = '0px';
+                  touchedZeroed = true;
+                }
+                if (touchedZeroed) {
+                  child.setAttribute?.('data-ag-compact-zeroed-aux', 'true');
+                }
               }
               collapsedEmptyAux = true;
             }
           }
         }
       } catch { }
-    }
+    };
+    syncCompactAuxSplitVoidChildren();
     const withinOpeningGuard = compactOpeningOverviewGuardUntil > 0 && Date.now() < compactOpeningOverviewGuardUntil;
+    const recentlyClickedAuxOpen = !bypassCloseCooldown && auxGlobalSidePanelPin === 'open' && lastExplicitSidePanelToggleAtMs > 0 && (Date.now() - lastExplicitSidePanelToggleAtMs) < 1200;
     const recentlyClickedAuxClose = !bypassCloseCooldown && lastCompactAuxCloseClickAtMs > 0 && (Date.now() - lastCompactAuxCloseClickAtMs) < 450;
-    if (collapseEmptyAux && !withinOpeningGuard) {
+    if (collapseEmptyAux && !withinOpeningGuard && !recentlyClickedAuxOpen) {
       cachedNativeAuxSidebarAt = 0;
       const openAux = findOpenNativeAuxSidebarOnly();
       if (openAux && isOpenNativeAuxEmptyVoidShell(openAux)) {
@@ -5738,6 +5816,8 @@
             if (shellNode.style.flex && !shellNode.style.flex.startsWith('1')) shellNode.style.flex = '';
           }
         }
+        // 空壳收起后同步归零 aux-pane-split 外层子分栏残留的 flex-basis（如拖拽后残留的 388px）
+        syncCompactAuxSplitVoidChildren();
       }
     }
 
@@ -19734,6 +19814,9 @@
           pendingSessionSwitchPinSync = null;
           const isOpenNow = Boolean(findAuxSidebarContainer());
           auxGlobalSidePanelPin = isOpenNow ? 'closed' : 'open';
+          if (!isOpenNow) {
+            restoreCompactCollapsedEmptyAuxShells();
+          }
           if (isOpenNow && dockPosition === 'aux') {
             // 仅同步记录关闭意图并清理常驻承接标记，不在 pointerdown 阶段移走按钮导致宿主 click 落空；
             // 宿主 click 执行后 data-side-panel-open="false" 将经由 hostDomObserver 0ms 微任务急通道立刻隐藏面板与清零宽度
@@ -33367,6 +33450,316 @@
     }
   }
 
+  const HOST_FILE_URI_RPC_SPECS = Object.freeze({
+    StatUri: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    ReadDir: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    ReadFile: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    WriteFile: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    CreateDirectory: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    DeleteFileOrDirectory: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    WatchDirectory: Object.freeze({ jsonSingle: [], jsonArray: ['uris'], protoSingle: [], protoRepeated: [3] }),
+    GetVersionControlFileContent: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [1], protoRepeated: [] }),
+    ResolveContextUri: Object.freeze({ jsonSingle: ['uri'], jsonArray: [], protoSingle: [2], protoRepeated: [] }),
+    DiscardFileChanges: Object.freeze({ jsonSingle: ['workspaceUri', 'workspace_uri'], jsonArray: ['uris'], protoSingle: [1], protoRepeated: [2] })
+  });
+  const HOST_FILE_URI_RPC_RE = /LanguageServerService\/(StatUri|ReadDir|ReadFile|WriteFile|CreateDirectory|DeleteFileOrDirectory|WatchDirectory|GetVersionControlFileContent|ResolveContextUri|DiscardFileChanges)(?:$|[/?#])/;
+
+  function encodeFileUriSegmentClient(seg) {
+    const raw = String(seg || '');
+    if (!raw) return '';
+    try {
+      return encodeURI(raw)
+        .replace(/#/g, '%23')
+        .replace(/\?/g, '%3F')
+        .replace(/\[/g, '%5B')
+        .replace(/\]/g, '%5D');
+    } catch {
+      return raw
+        .replace(/%/g, '%25')
+        .replace(/ /g, '%20')
+        .replace(/#/g, '%23')
+        .replace(/\?/g, '%3F');
+    }
+  }
+
+  /**
+   * 规范化裸 Windows 盘符路径（如 C:/Users/... 或 C:\Users\...）及 UNC 路径为标准 file:// URI。
+   * 用于修复 Windows 下 Antigravity 2.43+ 侧栏文件面包屑 StatUri / 目录读取 ReadDir 将盘符 C: 误判为未知 URI scheme 的问题。
+   * 对已合法的 file:/// 与 file://host/... 严格保持幂等，并兼容自动修复大小写协议与缺失第三斜杠。
+   */
+  function normalizePathToFileUri(rawPathOrUri, options = {}) {
+    if (typeof rawPathOrUri !== 'string') return '';
+    const trimmed = rawPathOrUri.trim();
+    if (!trimmed || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(trimmed)) return rawPathOrUri;
+
+    if (/^file:\/\//i.test(trimmed)) {
+      const twoSlashWin = /^file:\/\/([A-Za-z]:)([\\/].*)$/i.exec(trimmed);
+      if (twoSlashWin) {
+        const restFixed = twoSlashWin[2].replace(/\\/g, '/').replace(/ /g, '%20');
+        return `file:///${twoSlashWin[1][0].toUpperCase()}:${restFixed}`;
+      }
+      const qIdx = trimmed.indexOf('?');
+      const hIdx = trimmed.indexOf('#');
+      let splitIdx = -1;
+      if (qIdx >= 0 && hIdx >= 0) splitIdx = Math.min(qIdx, hIdx);
+      else if (qIdx >= 0) splitIdx = qIdx;
+      else if (hIdx >= 0) splitIdx = hIdx;
+      const head = splitIdx >= 0 ? trimmed.slice(0, splitIdx) : trimmed;
+      const tail = splitIdx >= 0 ? trimmed.slice(splitIdx) : '';
+      let nextHead = head.startsWith('file://') ? head : (`file://${head.slice(7)}`);
+      if (nextHead.includes('\\')) nextHead = nextHead.replace(/\\/g, '/');
+      if (nextHead.includes(' ')) nextHead = nextHead.replace(/ /g, '%20');
+      return `${nextHead}${tail}`;
+    }
+
+    let candidate = trimmed;
+    let anchor = '';
+    if (options.preserveHashAnchor === true) {
+      const anchorMatch = /(#L\d+(?:-L?\d+)?)$/i.exec(candidate);
+      if (anchorMatch) {
+        anchor = anchorMatch[1];
+        candidate = candidate.slice(0, -anchor.length);
+      }
+    }
+
+    const extLocalMatch = /^(?:\\\\\?\\|\/\/\?\/)([A-Za-z]:[\\/].*)$/.exec(candidate);
+    if (extLocalMatch) {
+      candidate = extLocalMatch[1];
+    }
+
+    const extUncMatch = /^(?:\\\\\?\\|\/\/\?\/)UNC[\\/]([^\\/?#\s]+)[\\/](.*)$/i.exec(candidate);
+    if (extUncMatch) {
+      const host = extUncMatch[1];
+      const rest = extUncMatch[2].replace(/\\/g, '/');
+      const encodedRest = rest.split('/').map(encodeFileUriSegmentClient).join('/');
+      return `file://${host}/${encodedRest}${anchor}`;
+    }
+
+    if (/^[A-Za-z]:[\\/]/.test(candidate)) {
+      const drive = `${candidate[0].toUpperCase()}:`;
+      const rest = candidate.slice(2).replace(/\\/g, '/');
+      const encodedRest = rest.split('/').map(encodeFileUriSegmentClient).join('/');
+      return `file:///${drive}${encodedRest}${anchor}`;
+    }
+
+    const uncMatch = /^(?:\\\\|\/\/)([^\\/?#\s]+)[\\/](.*)$/.exec(candidate);
+    if (uncMatch && uncMatch[1] !== '.' && uncMatch[1] !== '?') {
+      const host = uncMatch[1];
+      const rest = uncMatch[2].replace(/\\/g, '/');
+      const encodedRest = rest.split('/').map(encodeFileUriSegmentClient).join('/');
+      return `file://${host}/${encodedRest}${anchor}`;
+    }
+
+    if (options.convertPosixAbsolute === true && candidate.startsWith('/') && !candidate.startsWith('//')) {
+      const encoded = candidate.split('/').map(encodeFileUriSegmentClient).join('/');
+      return `file://${encoded}${anchor}`;
+    }
+
+    return rawPathOrUri;
+  }
+
+  function matchHostFileUriRpcSpec(urlOrProc) {
+    if (typeof urlOrProc !== 'string' || !urlOrProc.includes('LanguageServerService/')) return null;
+    const m = HOST_FILE_URI_RPC_RE.exec(urlOrProc);
+    return m ? (HOST_FILE_URI_RPC_SPECS[m[1]] || null) : null;
+  }
+
+  function normalizeHostFileRpcJsonObject(obj, spec) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !spec) {
+      return { payload: obj, modified: false };
+    }
+    let out = obj;
+    let modified = false;
+    for (const key of spec.jsonSingle) {
+      if (typeof obj[key] === 'string') {
+        const nextVal = normalizePathToFileUri(obj[key]);
+        if (nextVal !== obj[key]) {
+          if (out === obj) out = { ...obj };
+          out[key] = nextVal;
+          modified = true;
+        }
+      }
+    }
+    for (const key of spec.jsonArray) {
+      if (Array.isArray(obj[key])) {
+        let arrChanged = false;
+        const nextArr = obj[key].map((item) => {
+          if (typeof item !== 'string') return item;
+          const nextItem = normalizePathToFileUri(item);
+          if (nextItem !== item) arrChanged = true;
+          return nextItem;
+        });
+        if (arrChanged) {
+          if (out === obj) out = { ...obj };
+          out[key] = nextArr;
+          modified = true;
+        }
+      }
+    }
+    return { payload: out, modified };
+  }
+
+  function normalizeHostFileRpcProtoBytes(rawBytes, spec) {
+    if (!(rawBytes instanceof Uint8Array) || !rawBytes.length || !spec) {
+      return { bytes: rawBytes, modified: false };
+    }
+    const parseProto = typeof budgetEngine?.parseProtoFields === 'function' ? budgetEngine.parseProtoFields : null;
+    const encodeLenField = typeof budgetEngine?.encodeLengthDelimitedField === 'function' ? budgetEngine.encodeLengthDelimitedField : null;
+    if (!parseProto || !encodeLenField) {
+      return { bytes: rawBytes, modified: false };
+    }
+    try {
+      const fields = parseProto(rawBytes);
+      const targetNums = new Set([...spec.protoSingle, ...spec.protoRepeated]);
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      const encoder = new TextEncoder();
+      const parts = [];
+      let modified = false;
+      for (const f of fields) {
+        if (targetNums.has(f.fieldNumber) && f.wireType === 2 && f.bytesValue) {
+          let decoded = null;
+          try { decoded = decoder.decode(f.bytesValue); } catch { decoded = null; }
+          if (typeof decoded === 'string') {
+            const nextStr = normalizePathToFileUri(decoded);
+            if (nextStr !== decoded) {
+              parts.push(encodeLenField(f.fieldNumber, encoder.encode(nextStr)));
+              modified = true;
+              continue;
+            }
+          }
+        }
+        parts.push(f.rawField);
+      }
+      if (!modified) return { bytes: rawBytes, modified: false };
+      let totalLen = 0;
+      for (const p of parts) totalLen += p.length;
+      const merged = new Uint8Array(totalLen);
+      let offset = 0;
+      for (const p of parts) {
+        merged.set(p, offset);
+        offset += p.length;
+      }
+      return { bytes: merged, modified: true };
+    } catch {
+      return { bytes: rawBytes, modified: false };
+    }
+  }
+
+  function normalizeHostFileRpcPayload(rawBody, urlOrProc = '', contentType = '') {
+    try {
+      if (rawBody == null) return { body: rawBody, modified: false };
+      const ctLower = String(contentType || '').toLowerCase();
+      const urlSpec = matchHostFileUriRpcSpec(urlOrProc);
+
+      // 1. 字符串体（HTTP JSON 或 Lcc WebSocket JSON 帧）
+      if (typeof rawBody === 'string') {
+        const trimmed = rawBody.trim();
+        if (!trimmed.startsWith('{')) return { body: rawBody, modified: false };
+        if (!urlSpec && !trimmed.includes('LanguageServerService/')) {
+          return { body: rawBody, modified: false };
+        }
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.procedure === 'string' && parsed.payload && typeof parsed.payload === 'object') {
+            const wsSpec = matchHostFileUriRpcSpec(parsed.procedure);
+            if (!wsSpec) return { body: rawBody, modified: false };
+            const res = normalizeHostFileRpcJsonObject(parsed.payload, wsSpec);
+            if (!res.modified) return { body: rawBody, modified: false };
+            return { body: JSON.stringify({ ...parsed, payload: res.payload }), modified: true };
+          }
+          if (urlSpec) {
+            const res = normalizeHostFileRpcJsonObject(parsed, urlSpec);
+            if (!res.modified) return { body: rawBody, modified: false };
+            return { body: JSON.stringify(res.payload), modified: true };
+          }
+        }
+        return { body: rawBody, modified: false };
+      }
+
+      // 2. 二进制体（Uint8Array / ArrayBuffer / TypedArray）
+      let rawBytes = null;
+      let isArrayBufferInput = false;
+      if (rawBody instanceof Uint8Array) {
+        rawBytes = rawBody;
+      } else if (rawBody instanceof ArrayBuffer) {
+        rawBytes = new Uint8Array(rawBody);
+        isArrayBufferInput = true;
+      } else if (ArrayBuffer.isView(rawBody)) {
+        rawBytes = new Uint8Array(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength);
+      } else {
+        return { body: rawBody, modified: false };
+      }
+      if (!rawBytes.length) return { body: rawBody, modified: false };
+
+      const wrapBinaryOutput = (bytes) => (isArrayBufferInput ? bytes.buffer : bytes);
+      const expectsProto = ctLower.includes('proto') || ctLower.includes('grpc');
+
+      // 2a. 5 字节 Connect / gRPC-Web Envelope：[flags(1B), uint32BE length(4B)] + inner
+      if (urlSpec && rawBytes.length >= 5) {
+        const flags = rawBytes[0];
+        const envLen = ((rawBytes[1] << 24) | (rawBytes[2] << 16) | (rawBytes[3] << 8) | rawBytes[4]) >>> 0;
+        if ((flags === 0 || flags === 1) && envLen === rawBytes.length - 5) {
+          if (flags !== 0) return { body: rawBody, modified: false };
+          const inner = rawBytes.subarray(5);
+          let nextInner = null;
+          if (!expectsProto) {
+            try {
+              const text = new TextDecoder('utf-8', { fatal: true }).decode(inner);
+              if (text.trim().startsWith('{')) {
+                const parsed = JSON.parse(text);
+                const res = normalizeHostFileRpcJsonObject(parsed, urlSpec);
+                if (res.modified) nextInner = new TextEncoder().encode(JSON.stringify(res.payload));
+              }
+            } catch { }
+          }
+          if (!nextInner) {
+            const pRes = normalizeHostFileRpcProtoBytes(inner, urlSpec);
+            if (pRes.modified) nextInner = pRes.bytes;
+          }
+          if (!nextInner) return { body: rawBody, modified: false };
+          const packed = new Uint8Array(5 + nextInner.length);
+          packed[0] = 0;
+          const n = nextInner.length;
+          packed[1] = (n >>> 24) & 0xff;
+          packed[2] = (n >>> 16) & 0xff;
+          packed[3] = (n >>> 8) & 0xff;
+          packed[4] = n & 0xff;
+          packed.set(nextInner, 5);
+          return { body: wrapBinaryOutput(packed), modified: true };
+        }
+      }
+
+      // 2b. 纯 UTF-8 二进制 JSON（含 WS Lcc 二进制 JSON 帧）
+      if (!expectsProto) {
+        let firstNonWs = 0;
+        while (firstNonWs < rawBytes.length && (rawBytes[firstNonWs] === 0x20 || rawBytes[firstNonWs] === 0x09 || rawBytes[firstNonWs] === 0x0a || rawBytes[firstNonWs] === 0x0d)) {
+          firstNonWs++;
+        }
+        if (firstNonWs < rawBytes.length && rawBytes[firstNonWs] === 0x7b) {
+          try {
+            const text = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes);
+            const res = normalizeHostFileRpcPayload(text, urlOrProc, contentType);
+            if (res.modified && typeof res.body === 'string') {
+              return { body: wrapBinaryOutput(new TextEncoder().encode(res.body)), modified: true };
+            }
+            return { body: rawBody, modified: false };
+          } catch { }
+        }
+      }
+
+      // 2c. 原始二进制 Protobuf（仅命中目标文件系统 RPC 时解析）
+      if (urlSpec) {
+        const pRes = normalizeHostFileRpcProtoBytes(rawBytes, urlSpec);
+        if (pRes.modified) {
+          return { body: wrapBinaryOutput(pRes.bytes), modified: true };
+        }
+      }
+      return { body: rawBody, modified: false };
+    } catch {
+      return { body: rawBody, modified: false };
+    }
+  }
+
   function installRequestInterceptor() {
     if (typeof window === 'undefined') return;
     if (window.__agRequestInterceptorInstalled) return;
@@ -33472,6 +33865,8 @@
           const out = processOutgoingBody(data, 'ws_frame', this?.url || '');
           nextData = out.body;
           rec = out.rec;
+          const uriFix = normalizeHostFileRpcPayload(nextData, this?.url || '', '');
+          if (uriFix.modified) nextData = uriFix.body;
         } catch (err) {
           console.warn('[ContextMeter] WebSocket interceptor error:', err);
         }
@@ -33489,9 +33884,23 @@
       const OrigRequest = window.Request;
       window.__agOrigRequest = OrigRequest;
       const WrappedRequest = function (input, init) {
+        let nextInit = init;
+        try {
+          const initUrl = typeof input === 'string' ? input : (input?.url || input?.href || String(input || ''));
+          if (initUrl && init?.body && matchHostFileUriRpcSpec(initUrl)) {
+            const hdrs = init.headers;
+            const initCt = hdrs
+              ? (typeof hdrs.get === 'function' ? (hdrs.get('content-type') || hdrs.get('Content-Type') || '') : (hdrs['content-type'] || hdrs['Content-Type'] || ''))
+              : '';
+            const uriFix = normalizeHostFileRpcPayload(init.body, initUrl, initCt);
+            if (uriFix.modified) {
+              nextInit = { ...init, body: uriFix.body };
+            }
+          }
+        } catch { }
         const reqObj = new.target
-          ? Reflect.construct(OrigRequest, [input, init], new.target)
-          : new OrigRequest(input, init);
+          ? Reflect.construct(OrigRequest, [input, nextInit], new.target)
+          : new OrigRequest(input, nextInit);
         try {
           const urlStr = typeof input === 'string' ? input : (reqObj?.url || '');
           if (urlStr && typeof budgetEngine.isTargetBudgetRpc === 'function' && budgetEngine.isTargetBudgetRpc(urlStr)) {
@@ -33549,6 +33958,17 @@
             : (resource && resource.url ? resource.url : String(resource || ''));
           if (urlStr && /CancelCascade|DeleteQueued|RemoveQueued|AbortCascade/i.test(urlStr)) {
             cancelOrEditQueuedPendingRequest('rpc_cancel');
+          }
+          if (urlStr && init?.body && matchHostFileUriRpcSpec(urlStr)) {
+            const headersObj = init?.headers || resource?.headers;
+            let contentType = '';
+            if (headersObj) {
+              contentType = typeof headersObj.get === 'function'
+                ? (headersObj.get('content-type') || headersObj.get('Content-Type') || '')
+                : (headersObj['content-type'] || headersObj['Content-Type'] || '');
+            }
+            const uriFix = normalizeHostFileRpcPayload(init.body, urlStr, contentType);
+            if (uriFix.modified) init = { ...init, body: uriFix.body };
           }
           if (typeof budgetEngine.isTargetBudgetRpc === 'function' && budgetEngine.isTargetBudgetRpc(urlStr)) {
             const headersObj = init?.headers || resource?.headers;
@@ -33618,6 +34038,10 @@
         let rec = null;
         try {
           const urlStr = this.__agRequestUrl || '';
+          if (body && urlStr && matchHostFileUriRpcSpec(urlStr)) {
+            const uriFix = normalizeHostFileRpcPayload(body, urlStr, this.__agRequestHeaders?.['content-type'] || '');
+            if (uriFix.modified) body = uriFix.body;
+          }
           if (body && typeof budgetEngine.isTargetBudgetRpc === 'function' && budgetEngine.isTargetBudgetRpc(urlStr)) {
             const out = processOutgoingBody(body, 'xhr', urlStr, this.__agRequestHeaders?.['content-type'] || '');
             body = out.body;
@@ -55493,6 +55917,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const isVisibleNode = (n) => {
         if (!n || n === host || n.hidden || n.closest?.('[hidden]')) return false;
         if (n.getAttribute?.('data-ag-ws-owned') === 'true' || n.closest?.('[data-ag-ws-owned="true"]')) return false;
+        if (n.getAttribute?.('data-om-aux-stage') || n.closest?.('[data-om-aux-stage]')) return false;
+        if (n.closest?.('[data-side-panel-open="false"], [data-aux-pane-open="false"]')) return false;
         try {
           const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(n) : null;
           if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
@@ -55503,10 +55929,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } catch { }
         return true;
       };
-      const activeNodes = Array.from(auxRoot.querySelectorAll?.(
-        'webview, iframe, [data-testid*="terminal" i], .xterm, [data-testid*="browser-webview" i]'
+      const nativeTabs = Array.from(auxRoot.querySelectorAll?.(
+        'button[data-tab-id], [role="tab"], .agy-aux-tab, [data-ag-aux-file-tab="true"]'
       ) || []);
-      return activeNodes.some(isVisibleNode);
+      if (nativeTabs.some((tab) => {
+        if (tab.getAttribute?.('data-tab-id') === 'ag-aux-native-tab-context-meter') return false;
+        return isVisibleNode(tab);
+      })) {
+        return true;
+      }
+      const activeNodes = Array.from(auxRoot.querySelectorAll?.(
+        'webview, iframe, [data-browser-hole]:not([data-browser-hole="false"]), [data-testid*="browser" i], [data-testid*="terminal" i], .xterm, [data-testid*="review" i], [data-testid*="swarm" i], [data-testid*="file" i], [data-testid*="editor" i], [data-testid*="preview" i], [data-testid*="artifact" i], [data-testid*="diff" i], [data-testid*="markdown" i], [data-testid*="document" i], [data-testid*="new-tab" i], [data-ag-aux-file-body="true"], .monaco-editor, .cm-editor'
+      ) || []);
+      if (activeNodes.some(isVisibleNode)) return true;
+      const bodyNodes = Array.from(auxRoot.querySelectorAll?.('[data-side-panel-body]') || []);
+      for (const bodyEl of bodyNodes) {
+        if (!bodyEl || bodyEl.hidden) continue;
+        for (const ch of Array.from(bodyEl.children || [])) {
+          if (!isVisibleNode(ch)) continue;
+          const text = String(ch.textContent || '').trim();
+          if (text.length > 0) return true;
+          if (ch.querySelector?.('pre, code, article, canvas, svg, textarea, input, img, video, button, a, table')) {
+            return true;
+          }
+        }
+      }
+      return false;
     } catch {
       return false;
     }
@@ -55642,6 +56090,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         node.removeAttribute('data-ag-compact-aux-prev-maxwidth');
         node.removeAttribute('data-ag-compact-aux-prev-flex');
         node.removeAttribute('data-ag-compact-aux-prev-overflow');
+      }
+      for (const zNode of Array.from(document.querySelectorAll('[data-ag-compact-zeroed-aux="true"]') || [])) {
+        if (!zNode) continue;
+        if (zNode.style) {
+          if (zNode.style.flexBasis === '0px') zNode.style.flexBasis = '';
+          if (zNode.style.flex === '0 0 0px') zNode.style.flex = '';
+          if (zNode.getAttribute?.('data-ag-compact-zeroed-width') === 'true' && zNode.style.width === '0px') {
+            zNode.style.width = '';
+          }
+          if (zNode.style.minWidth === '0px') zNode.style.minWidth = '';
+          if (zNode.style.maxWidth === '0px') zNode.style.maxWidth = '';
+        }
+        zNode.removeAttribute('data-ag-compact-zeroed-aux');
+        zNode.removeAttribute('data-ag-compact-zeroed-width');
       }
     } catch { }
   }
@@ -78136,6 +78598,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setAuxGlobalSidePanelPinForTest: (pin) => { auxGlobalSidePanelPin = pin; return auxGlobalSidePanelPin; },
     triggerCrossSessionPinSyncForTest: (paneEl, desired = 'open') => scheduleCrossSessionSidePanelPinSync(paneEl || null, desired),
     flushHostDomMutationCheckForTest: () => flushHostDomMutationCheck(),
+    normalizePathToFileUriForTest: (raw, opts) => normalizePathToFileUri(raw, opts),
+    normalizeHostFileRpcPayloadForTest: (body, url, ct) => normalizeHostFileRpcPayload(body, url, ct),
     syncAuxContextBarForTest: (opts) => syncAuxContextBar(opts),
     syncAuxHeaderMergeForTest: (activeAux) => syncAuxHeaderMerge(activeAux),
     ensureHostDockedForTest: () => ensureHostDocked(),
