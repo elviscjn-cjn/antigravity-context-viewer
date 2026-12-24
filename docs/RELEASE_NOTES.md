@@ -1,21 +1,21 @@
-# v1.1.44
+# v1.1.45
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.44_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.44_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.44_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.44.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.45_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.45_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.45_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.45.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **主进程 IPC 主帧鉴权、配置监视句柄释放与 PDF 导出超时护栏**. 为 `custom-model-labels-sync`、`custom-role-ids-sync` 与 `sync-overlay` 补齐主帧发送者验证, 将宿主配置 `fs.watch` 纳入注册表幂等释放, 并为隐藏 PDF 导出窗口加入超时自动销毁机制.
-- **Antigravity 2.43.1 Helium 任务配额归池与多厂商缓存读取计费对齐**. 为任务配额计算补齐 `shared_gemini_helium` 及 `m556`~`m559` 模型归池与无快照估算会话时间戳保留, 兼容 Claude、OpenAI 与 Gemini 标准缓存读取字段以保持命中率与成本统计一致, 并防止切号后离线状态误回退旧账号视图.
-- **多账号自定义套餐隔离、滚轮输入法守卫与双栏顶栏渲染优化**. 将套餐设置保存改为浅合并更新并按账号邮箱独立读取, 为套餐与语言滚轮搜索框加入中日韩输入法合成态守卫; 收窄模型选择器菜单扫描范围与底栏读写批次, 并为顶栏环形指示器分配独立 SVG 渐变与遮罩 ID 以适配双栏并存.
-- **关闭态特效零监听空转、左向多联 4K 屏坐标适配与设置预览 WebGL 回收**. 在输入框发光与打字预测光效关闭时摘除全局事件监听与子树观察器, 将 Windows 最小化坐标阈值调整至 `-30000` 以支持左向扩展多联 4K 显示器; 卸载设置面板时同步回收两个 WebGL/Canvas 预览控制器, 并优化拾色器拖拽节流与趋势脉冲卡片状态复位, 继续优化整体流畅性与稳定性.
+- **Hook 配置跨流程文件锁、用户外部脚本还原与嵌入式 Python 重定向白名单**. 为 `hooks.json` 并发读写加入同目录文件锁保护, 在关闭防沉默提醒时自动还原备份的用户原有外部脚本并保留非托管 Hook 项; 为嵌入式 Python 下载加入 HTTPS 与官方域名重定向白名单及独占私有临时目录落盘.
+- **社区后端敏感信息护栏、Win32 gh.exe JSON 输入与严格代理隧道回收**. 为后端创建 Issue 与 PR 入口补齐本机路径和密钥正则拦截, 在 Windows 上优先解析 `gh.exe` 并采用临时 JSON `--input` 传参, 为磁盘 ETag 绑定鉴权指纹; 支持者铭牌网络请求全生命周期销毁代理隧道 Socket 并在严格代理模式下禁止回退直连.
+- **原地恢复宿主资源保护、全模块构建指纹与 WSL 免跨盘阻塞**. 原地恢复 `--in-place` 仅清理插件自有目录以完整保留宿主 `dist/assets`, 隔离编程调用时的 `process.argv` 并支持 `--path=` 等号语法; 构建指纹覆盖全部运行时后端模块, 且在 WSL 单用户未首次启动场景下避免同步遍历 `/mnt` 离线挂载盘.
+- **账单中心缓存写入 Token 口径闭合、协同中心输入法保活与社区页 120Hz 减负**. 将 `cacheWrite` 完整计入账单中心总 Token、堆叠拆分与配额单价折算并消除滑块同步二次回流, 为配额活动页补齐 `Gemini Helium` 与 `Claude Opus 4.7` 展示名及阈值框输入法复位; 保护协同中心搜索框在输入法组合期间不被后台刷新销毁, 修复 `>32MB` Swarm 看板流式行数统计与双栏辅助栏 `+` 菜单误卸载, 并在社区侧栏按钮就绪后立即断开全文档 `bodyAnchorObserver`, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1144-en">
+<details id="v1145-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.44_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.44_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.44_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.44.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.45_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.45_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.45_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.45.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Main-Frame IPC Guards, Watcher Lifecycle Cleanup & PDF Timeout Shields**. Enforced `isLocalMainFrameSender` checks across `custom-model-labels-sync`, `custom-role-ids-sync`, and `sync-overlay`, registered host config file watchers for deterministic teardown, and added configurable timeouts with guaranteed hidden-window cleanup in `renderPdfBuffer`.
-- **Antigravity 2.43.1 Helium Task-Quota Pools & Multi-Vendor Cache-Read Accounting**. Added `shared_gemini_helium` and `m556`-`m559` task-quota pool normalization while preserving top-level timestamps on estimated history entries, recognized standard Claude/OpenAI/Gemini cache-read token fields for accurate hit rates and USD cost estimates, and blocked cross-account fallback reuse on unauthenticated error snapshots.
-- **Per-Account Custom Plan Isolation, CJK IME Wheel Guards & Split-Pane Ring SVG IDs**. Switched custom plan persistence to non-destructive shallow merges with per-email cache isolation, added CJK IME composition guards across plan and language wheel search inputs, scoped model-icon menu observers with batched footer geometry reads, and assigned per-instance SVG gradient/mask IDs in Morph Indicator Toolbars.
-- **Zero Disabled-FX Overhead, Multi-4K Negative-Coordinate Support & WebGL Preview Disposal**. Detached global capture listeners and editor observers whenever Composer Glow and Typing Prediction FX are disabled, updated Windows minimization coordinate thresholds to `-30000` for left-extended multi-4K monitor setups, disposed embedded WebGL/Canvas preview controllers when closing Host Settings, and throttled 120Hz color-picker persistence with continued performance and stability optimizations.
+- **File-Locked Hook Transactions, External Script Restoration & HTTPS Python Redirect Whitelists**. Serialized concurrent `hooks.json` read-modify-write flows with file locks, restored backed-up user scripts (`.external.bak`) when disabling Anti-Silence Nudge without touching unmanaged hooks, and enforced HTTPS host whitelists plus `0o700` `mkdtemp` directories for embedded Python downloads.
+- **Backend Community Credential Guards, Win32 gh.exe JSON Input & Strict-Proxy Socket Cleanup**. Enforced sensitive-path and token regex checks across backend Issue/PR creation endpoints, resolved `gh.exe` on Windows with `0o600` temporary `--input` JSON payloads and auth-scoped ETag caches, and guaranteed proxy tunnel socket destruction without direct-connection fallbacks under strict proxy mode.
+- **In-Place Restore Host Asset Protection, Full-Runtime Build Hashes & Non-Blocking WSL Discovery**. Preserved native host `dist/assets` directories during `--in-place` restores while isolating programmatic `restore()` calls from `process.argv` and supporting `--path=` syntax, expanded bundle build hashes across all runtime backend modules, and avoided synchronous `/mnt/*` scans on single-user WSL setups.
+- **Cache-Write Billing Token Closure, IME-Safe Collab Search & Zero-Idle 120Hz Lounge Observers**. Included `cacheWrite` tokens in Usage Billing Center totals, breakdowns, and quota-rate calculations while batching slider thumb geometry reads, mapped `Gemini Helium` and `Claude Opus 4.7` in Quota Activity with per-input IME reset guards, preserved active IME search inputs in Agent Collaboration Hub and streaming line counts for `>32MB` Swarm boards, scoped split-pane `+` menu launchers, and disconnected `bodyAnchorObserver` once the Community Lounge sidebar button is mounted, with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.45 - 2026-12-25
+
+### 简体中文
+- 为 `hooks.json` 加入跨流程文件锁并在关闭防沉默提醒时自动还原用户外部脚本备份, 为嵌入式 Python 下载加入 HTTPS 域名白名单校验.
+- 为社区后端创建 Issue 与 PR 补齐敏感路径和密钥拦截, 修复 Windows `gh.exe` `--input` JSON 传参与严格代理隧道 Socket 释放.
+- 保护原地恢复 `--in-place` 下的宿主 `dist/assets` 目录, 扩展全运行时模块构建指纹并免除 WSL 单用户跨盘同步遍历阻塞.
+- 将 `cacheWrite` 纳入账单中心总 Token 与配额单价口径, 修复协同中心输入法搜索锁死与双栏 `+` 菜单误卸载, 断开社区页就绪后的全文档观察器并继续优化.
+
+### English
+- Added file-locked `hooks.json` transactions, automatic `.external.bak` restoration on Anti-Silence Nudge disable, and HTTPS redirect whitelists for embedded Python downloads.
+- Enforced sensitive-path/token guards on backend Issue/PR submissions, Win32 `gh.exe` `--input` JSON payloads, auth-scoped ETags, and strict-proxy tunnel socket cleanup.
+- Protected host `dist/assets` directories during `--in-place` restores, expanded runtime module build hashes, and avoided synchronous `/mnt/*` scans on single-user WSL setups.
+- Included `cacheWrite` tokens in Usage Billing totals, preserved active IME search inputs in Agent Collaboration Hub and split-pane `+` menu state, disconnected mounted Community Lounge body observers, and delivered continued optimizations.
 
 ## v1.1.44 - 2026-12-25
 
