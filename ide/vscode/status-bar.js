@@ -25,9 +25,8 @@ function toFiniteNumberOrNull(value) {
 
 function formatStatusBarState(summary, config = {}) {
   const lang = resolveVscodeLang(config?.lang || 'en');
-  const threshold = Number.isFinite(Number(config?.lowQuotaThresholdPct))
-    ? Number(config.lowQuotaThresholdPct)
-    : 20;
+  const rawThreshold = toFiniteNumberOrNull(config?.lowQuotaThresholdPct);
+  const threshold = rawThreshold !== null ? rawThreshold : 20;
 
   if (!summary || !summary.connected) {
     return {
@@ -39,7 +38,8 @@ function formatStatusBarState(summary, config = {}) {
 
   const usedTokens = toFiniteNumberOrNull(summary.usedTokens);
   const limitTokens = toFiniteNumberOrNull(summary.limitTokens);
-  const usagePct = toFiniteNumberOrNull(summary.usagePct);
+  const rawUsagePct = toFiniteNumberOrNull(summary.usagePct);
+  const usagePct = rawUsagePct !== null ? Math.round(rawUsagePct) : null;
   const lowestQuotaPct = toFiniteNumberOrNull(summary.lowestQuotaPct);
 
   const usedText = usedTokens !== null ? formatCompactTokens(usedTokens) : '--';
@@ -63,7 +63,7 @@ function formatStatusBarState(summary, config = {}) {
 
   const lowQuota = Boolean(
     summary.lowQuotaWarning
-    || (lowestQuotaPct !== null && lowestQuotaPct <= threshold)
+    || (threshold > 0 && lowestQuotaPct !== null && lowestQuotaPct <= threshold)
   );
   const highContext = Boolean(usagePct !== null && usagePct >= 85);
   const isWarning = lowQuota || highContext;
@@ -192,19 +192,20 @@ function applyStatusBarState(statusBarItem, state, options = {}) {
   if (hasExplicitBg) {
     nextBgValue = state.backgroundColor;
     nextBgKey = normalizeThemeColorId(nextBgValue);
-  } else if (ThemeColorCtor) {
-    if (state?.isWarning) {
-      nextBgKey = 'statusBarItem.warningBackground';
-      nextBgValue = new ThemeColorCtor(nextBgKey);
-    } else {
-      nextBgKey = '';
-      nextBgValue = undefined;
-    }
+  } else if (state?.isWarning && ThemeColorCtor) {
+    nextBgKey = 'statusBarItem.warningBackground';
+    nextBgValue = new ThemeColorCtor(nextBgKey);
+  } else {
+    nextBgKey = '';
+    nextBgValue = undefined;
   }
 
   const nextSignature = `${nextText}\u0000${nextTooltipKey}\u0000${nextColorKey}\u0000${nextBgKey}`;
 
   if (prev && prev.signature === nextSignature) {
+    if (!hasExplicitBg && !state?.isWarning && statusBarItem.backgroundColor !== undefined) {
+      statusBarItem.backgroundColor = undefined;
+    }
     let visibilityChanged = false;
     if (prev.visible !== true) {
       if (typeof statusBarItem.show === 'function') {
@@ -225,7 +226,9 @@ function applyStatusBarState(statusBarItem, state, options = {}) {
   if ((hasExplicitColor && (!prev || prev.colorKey !== nextColorKey)) || (prev && prev.colorKey !== nextColorKey)) {
     statusBarItem.color = nextColor;
   }
-  if (hasExplicitBg || ThemeColorCtor) {
+  if (!hasExplicitBg && !state?.isWarning) {
+    statusBarItem.backgroundColor = undefined;
+  } else if (hasExplicitBg || ThemeColorCtor) {
     if (!prev || prev.bgKey !== nextBgKey) {
       statusBarItem.backgroundColor = nextBgValue;
     }

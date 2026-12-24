@@ -13,6 +13,8 @@ const BUILTIN_PANEL_LOCALES = new Set(['en', 'zh-CN', 'zh-TW']);
 const RTL_LOCALES = new Set(['ar']);
 const SAFE_RAW_LOCALE_RE = /^[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?$/;
 const SAFE_CANONICAL_LOCALE_RE = /^[a-z]{2}(?:-[A-Z]{2})?$/;
+const MAX_PANEL_LOCALE_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_PANEL_LOCALE_CACHE_ENTRIES = 128;
 
 const resolveLangCache = new Map();
 const webviewLocaleStringsCache = new Map();
@@ -1655,6 +1657,15 @@ function loadPanelLocaleBundle(rawLang, runtimeDir, options = {}) {
   }
   localeCacheStats.panelMisses += 1;
 
+  const storePanelCacheEntry = (val) => {
+    if (options.bypassCache) return;
+    if (panelLocaleBundleCache.size >= MAX_PANEL_LOCALE_CACHE_ENTRIES && !panelLocaleBundleCache.has(cacheKey)) {
+      const oldestKey = panelLocaleBundleCache.keys().next().value;
+      if (oldestKey !== undefined) panelLocaleBundleCache.delete(oldestKey);
+    }
+    panelLocaleBundleCache.set(cacheKey, val);
+  };
+
   const fileName = `${canonical}.json`;
   const candidateDirs = [
     path.join(resolvedRuntime, 'locales'),
@@ -1668,18 +1679,25 @@ function loadPanelLocaleBundle(rawLang, runtimeDir, options = {}) {
       continue;
     }
     try {
-      if (fs.existsSync(candidatePath)) {
-        const parsed = JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const frozen = Object.freeze(parsed);
-          if (!options.bypassCache) {
-            panelLocaleBundleCache.set(cacheKey, frozen);
-          }
-          return frozen;
-        }
+      const stat = fs.lstatSync(candidatePath);
+      if (!stat.isFile()) {
+        localeCacheStats.panelRejected += 1;
+        continue;
       }
+      if (stat.size > MAX_PANEL_LOCALE_FILE_BYTES) {
+        localeCacheStats.panelRejected += 1;
+        continue;
+      }
+      const parsed = JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const frozen = Object.freeze(parsed);
+        storePanelCacheEntry(frozen);
+        return frozen;
+      }
+      localeCacheStats.panelRejected += 1;
     } catch { }
   }
+  storePanelCacheEntry(null);
   return null;
 }
 
