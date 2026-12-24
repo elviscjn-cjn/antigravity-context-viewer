@@ -37,7 +37,7 @@
   const PR_URL = `${REPO_URL}/blob/main/CONTRIBUTING.md`;
   const AUTHOR_X_URL = 'https://x.com/nan_elvis';
   const DEFAULT_API_BASE = 'https://api.github.com';
-  const SAFE_URL_RE = /^https:\/\/(?:x\.com\/nan_elvis(?:[/?#]|$)|github\.com\/elviscjn-cjn\/antigravity-context-viewer(?:[/?#]|$)|github\.com\/login\/device(?:[/?#]|$))/i;
+  const SAFE_URL_RE = /^https:\/\/(?:x\.com\/nan_elvis(?:[/?#]|$)|github\.com\/(?:elviscjn-cjn|elvisc06)\/antigravity-context-viewer(?:[/?#]|$)|github\.com\/login\/device(?:[/?#]|$))/i;
   const SAFE_AVATAR_RE = /^https:\/\/(?:avatars\.githubusercontent\.com|github\.com)\//i;
   const SAFE_HEX_COLOR_RE = /^[0-9a-f]{6}$/i;
   const SAFE_PR_HEAD_RE = /^[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+$/;
@@ -47,6 +47,7 @@
   const MAX_ISSUE_TITLE_LEN = 200;
   const MAX_ISSUE_BODY_LEN = 15000;
   const AUTO_SYNC_INTERVAL_MS = 30 * 1000;
+  const AUTO_SYNC_BACKOFF_STEPS_MS = Object.freeze([15 * 1000, 30 * 1000, 60 * 1000, 120 * 1000, 300 * 1000]);
   const FOCUS_SYNC_COOLDOWN_MS = 5 * 1000;
   const INDEX_PER_PAGE = 100;
   const MAX_INDEX_PAGES = 20;
@@ -195,6 +196,25 @@
       replyTargetIssue: 'Reply #{number}',
       replyTargetPr: 'Follow PR #{number}',
       composerPlaceholderThread: 'Reply directly to #{number} ({title}), press Enter to send...',
+      composerPlaceholderThreadSimple: 'Reply directly to #{number}, press Enter to send...',
+      cachedAtBadge: 'Cached at {time}',
+      pillRateLimited: 'Rate limited \u00b7 resets in {countdown}',
+      pillRateLimitedCached: 'Cached at {time} \u00b7 resets in {countdown}',
+      pillNetworkOffline: 'Offline \u00b7 Click to retry',
+      pillNetworkOfflineCached: 'Cached at {time} \u00b7 Offline',
+      pillAuthExpired: 'Auth expired \u00b7 Read-only fallback',
+      pillAuthExpiredCached: 'Cached at {time} \u00b7 Auth expired',
+      bannerRateLimited: 'GitHub API rate limit reached \u00b7 Auto-resets in {countdown} (Connect GitHub passwordlessly for 5,000 req/hr)',
+      bannerNetworkOfflineCached: 'Network disconnected or local proxy unresponsive \u00b7 Showing local cache',
+      bannerNetworkOfflineEmpty: 'Network disconnected or local proxy unresponsive \u00b7 Check network/proxy and retry',
+      bannerAuthExpired: 'GitHub credentials expired \u00b7 Reconnect passwordlessly (auto-degraded to read-only browsing)',
+      btnConnectGithubHighQuota: 'Connect GitHub',
+      btnReconnectGithub: 'Reconnect GitHub',
+      rightOfflineRateLimitedTitle: 'GitHub API rate limit reached',
+      rightOfflineNetworkTitle: 'Network or local proxy unavailable',
+      rightOfflineAuthTitle: 'GitHub credentials expired',
+      rightLoadingTitle: 'Syncing community threads from GitHub...',
+      rightLoadingSub: 'Waiting for real Issues & Pull Requests to arrive.',
       pickThreadAria: 'Select Issue or PR thread',
       pickCategoryAria: 'Select topic category',
       catDiscussion: 'Discussion & Feedback',
@@ -371,6 +391,25 @@
       replyTargetIssue: '\u56de\u590d #{number}',
       replyTargetPr: '\u8ddf\u8fdb PR #{number}',
       composerPlaceholderThread: '\u76f4\u63a5\u53cc\u5411\u56de\u5e16\u81f3 #{number}\uff08{title}\uff09\uff0c\u56de\u8f66\u53d1\u9001...',
+      composerPlaceholderThreadSimple: '\u76f4\u63a5\u53cc\u5411\u56de\u5e16\u81f3 #{number}\uff0c\u56de\u8f66\u53d1\u9001...',
+      cachedAtBadge: '\u7f13\u5b58\u4e8e {time}',
+      pillRateLimited: '\u914d\u989d\u53d7\u9650 \u00b7 {countdown} \u540e\u91cd\u7f6e',
+      pillRateLimitedCached: '\u7f13\u5b58\u4e8e {time} \u00b7 {countdown} \u540e\u91cd\u7f6e',
+      pillNetworkOffline: '\u7f51\u7edc\u672a\u8fde\u63a5 \u00b7 \u70b9\u51fb\u91cd\u8bd5',
+      pillNetworkOfflineCached: '\u7f13\u5b58\u4e8e {time} \u00b7 \u7f51\u7edc\u79bb\u7ebf',
+      pillAuthExpired: '\u51ed\u8bc1\u5df2\u8fc7\u671f \u00b7 \u5df2\u964d\u7ea7\u53ea\u8bfb',
+      pillAuthExpiredCached: '\u7f13\u5b58\u4e8e {time} \u00b7 \u51ed\u8bc1\u5df2\u8fc7\u671f',
+      bannerRateLimited: 'GitHub \u533f\u540d/\u63a5\u53e3\u914d\u989d\u5df2\u8fbe\u4e0a\u9650 \u00b7 \u5c06\u4e8e {countdown} \u540e\u81ea\u52a8\u91cd\u7f6e\uff08\u514d\u5bc6\u8fde\u63a5 GitHub \u53ef\u4eab 5,000 \u6b21/\u5c0f\u65f6\u9ad8\u914d\u989d\uff09',
+      bannerNetworkOfflineCached: '\u7f51\u7edc\u8fde\u63a5\u4e2d\u65ad\u6216\u672c\u5730\u4ee3\u7406\u672a\u54cd\u5e94 \u00b7 \u6b63\u5728\u5c55\u793a\u672c\u5730\u7f13\u5b58',
+      bannerNetworkOfflineEmpty: '\u7f51\u7edc\u8fde\u63a5\u4e2d\u65ad\u6216\u672c\u5730\u4ee3\u7406\u672a\u54cd\u5e94 \u00b7 \u8bf7\u68c0\u67e5\u7f51\u7edc\u6216\u4ee3\u7406\u540e\u91cd\u8bd5',
+      bannerAuthExpired: 'GitHub \u767b\u5f55\u51ed\u8bc1\u5df2\u8fc7\u671f \u00b7 \u8bf7\u91cd\u65b0\u514d\u5bc6\u8fde\u63a5\uff08\u5df2\u81ea\u52a8\u964d\u7ea7\u53ea\u8bfb\u6d4f\u89c8\uff09',
+      btnConnectGithubHighQuota: '\u514d\u5bc6\u8fde\u63a5 GitHub',
+      btnReconnectGithub: '\u91cd\u65b0\u514d\u5bc6\u8fde\u63a5',
+      rightOfflineRateLimitedTitle: 'GitHub \u63a5\u53e3\u914d\u989d\u5df2\u8fbe\u4e0a\u9650',
+      rightOfflineNetworkTitle: '\u7f51\u7edc\u8fde\u63a5\u4e2d\u65ad\u6216\u672c\u5730\u4ee3\u7406\u672a\u54cd\u5e94',
+      rightOfflineAuthTitle: 'GitHub \u767b\u5f55\u51ed\u8bc1\u5df2\u8fc7\u671f',
+      rightLoadingTitle: '\u6b63\u5728\u4ece GitHub \u540c\u6b65\u793e\u533a\u8bdd\u9898...',
+      rightLoadingSub: '\u6b63\u5728\u62c9\u53d6\u771f\u5b9e Issues \u4e0e Pull Requests \u8ba8\u8bba\u4e32\u3002',
       pickThreadAria: '\u9009\u62e9\u8981\u9605\u8bfb\u6216\u56de\u590d\u7684 Issue \u6216 PR',
       pickCategoryAria: '\u9009\u62e9\u8bdd\u9898\u7c7b\u578b',
       catDiscussion: '\u8ba8\u8bba\u4e0e\u4ea4\u6d41',
@@ -547,6 +586,25 @@
       replyTargetIssue: '\u56de\u8986 #{number}',
       replyTargetPr: '\u8ddf\u9032 PR #{number}',
       composerPlaceholderThread: '\u76f4\u63a5\u96d9\u5411\u56de\u5e16\u81f3 #{number}\uff08{title}\uff09\uff0cEnter \u50b3\u9001...',
+      composerPlaceholderThreadSimple: '\u76f4\u63a5\u96d9\u5411\u56de\u5e16\u81f3 #{number}\uff0cEnter \u50b3\u9001...',
+      cachedAtBadge: '\u5feb\u53d6\u65bc {time}',
+      pillRateLimited: '\u914d\u984d\u53d7\u9650 \u00b7 {countdown} \u5f8c\u91cd\u7f6e',
+      pillRateLimitedCached: '\u5feb\u53d6\u65bc {time} \u00b7 {countdown} \u5f8c\u91cd\u7f6e',
+      pillNetworkOffline: '\u7db2\u8def\u672a\u9023\u7dda \u00b7 \u9ede\u64ca\u91cd\u8a66',
+      pillNetworkOfflineCached: '\u5feb\u53d6\u65bc {time} \u00b7 \u7db2\u8def\u96e2\u7dda',
+      pillAuthExpired: '\u6191\u8b49\u5df2\u904e\u671f \u00b7 \u5df2\u964d\u7d1a\u552f\u8b80',
+      pillAuthExpiredCached: '\u5feb\u53d6\u65bc {time} \u00b7 \u6191\u8b49\u5df2\u904e\u671f',
+      bannerRateLimited: 'GitHub \u533f\u540d/\u4ecb\u9762\u914d\u984d\u5df2\u9054\u4e0a\u9650 \u00b7 \u5c07\u65bc {countdown} \u5f8c\u81ea\u52d5\u91cd\u7f6e\uff08\u514d\u5bc6\u9023\u63a5 GitHub \u53ef\u4eab 5,000 \u6b21/\u5c0f\u6642\u9ad8\u914d\u984d\uff09',
+      bannerNetworkOfflineCached: '\u7db2\u8def\u9023\u7dda\u4e2d\u65b7\u6216\u672c\u6a5f\u4ee3\u7406\u672a\u56de\u61c9 \u00b7 \u6b63\u5728\u5c55\u793a\u672c\u6a5f\u5feb\u53d6',
+      bannerNetworkOfflineEmpty: '\u7db2\u8def\u9023\u7dda\u4e2d\u65b7\u6216\u672c\u6a5f\u4ee3\u7406\u672a\u56de\u61c9 \u00b7 \u8acb\u6aa2\u67e5\u7db2\u8def\u6216\u4ee3\u7406\u5f8c\u91cd\u8a66',
+      bannerAuthExpired: 'GitHub \u767b\u5165\u6191\u8b49\u5df2\u904e\u671f \u00b7 \u8acb\u91cd\u65b0\u514d\u5bc6\u9023\u63a5\uff08\u5df2\u81ea\u52d5\u964d\u7d1a\u552f\u8b80\u700f\u89bd\uff09',
+      btnConnectGithubHighQuota: '\u514d\u5bc6\u9023\u63a5 GitHub',
+      btnReconnectGithub: '\u91cd\u65b0\u514d\u5bc6\u9023\u63a5',
+      rightOfflineRateLimitedTitle: 'GitHub \u4ecb\u9762\u914d\u984d\u5df2\u9054\u4e0a\u9650',
+      rightOfflineNetworkTitle: '\u7db2\u8def\u9023\u7dda\u4e2d\u65b7\u6216\u672c\u6a5f\u4ee3\u7406\u672a\u56de\u61c9',
+      rightOfflineAuthTitle: 'GitHub \u767b\u5165\u6191\u8b49\u5df2\u904e\u671f',
+      rightLoadingTitle: '\u6b63\u5728\u5f9e GitHub \u540c\u6b65\u793e\u7fa4\u8a71\u984c...',
+      rightLoadingSub: '\u6b63\u5728\u62c9\u53d6\u771f\u5be6 Issues \u8207 Pull Requests \u8a0e\u8ad6\u4e32\u3002',
       pickThreadAria: '\u9078\u64c7\u8981\u95b1\u8b80\u6216\u56de\u8986\u7684 Issue \u6216 PR',
       pickCategoryAria: '\u9078\u64c7\u8a71\u984c\u985e\u578b',
       catDiscussion: '\u8a0e\u8ad6\u8207\u4ea4\u6d41',
@@ -855,6 +913,161 @@
     return String(str || '').replace(/\{(\w+)\}/g, (_, k) => (
       params[k] !== undefined && params[k] !== null ? String(params[k]) : `{${k}}`
     ));
+  }
+
+  /**
+   * 格式化限流剩余倒计时为 mm:ss（超过 1 小时保留完整分钟数如 65:00，最小 00:00）。
+   */
+  function formatCountdownMmSs(remainingSec) {
+    const safeSec = Math.max(0, Math.ceil(Number(remainingSec) || 0));
+    const mins = Math.floor(safeSec / 60);
+    const secs = safeSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  /**
+   * 格式化缓存时间标签（返回 HH:MM，便于顶栏胶囊与横条紧凑显示“缓存于 xx:xx”）。
+   */
+  function formatCachedAtClock(cachedAtMs) {
+    const ms = Number(cachedAtMs);
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const d = new Date(ms);
+    if (!Number.isFinite(d.getTime())) return '';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  /**
+   * 格式化回帖输入框占位符：当帖子标题为空或与 #number 重复时仅显示 #number，彻底杜绝 `#161 (#161) ，` 重复拼接。
+   */
+  function formatComposerPlaceholder(number, rawTitle, exFn, maxTitleLen = 32) {
+    const num = Math.max(1, Number(number) || ISSUE_NUMBER);
+    const cleanTitle = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+    const low = cleanTitle.toLowerCase();
+    const isDuplicate = !cleanTitle
+      || low === `#${num}`
+      || low === `issue #${num}`
+      || low === `pr #${num}`
+      || low === `pull #${num}`;
+    if (isDuplicate) {
+      return typeof exFn === 'function'
+        ? exFn('composerPlaceholderThreadSimple', { number: num })
+        : `\u76f4\u63a5\u53cc\u5411\u56de\u5e16\u81f3 #${num}\uff0c\u56de\u8f66\u53d1\u9001...`;
+    }
+    const truncated = cleanTitle.length > maxTitleLen ? cleanTitle.slice(0, maxTitleLen) : cleanTitle;
+    return typeof exFn === 'function'
+      ? exFn('composerPlaceholderThread', { number: num, title: truncated })
+      : `\u76f4\u63a5\u53cc\u5411\u56de\u5e16\u81f3 #${num}\uff08${truncated}\uff09\uff0c\u56de\u8f66\u53d1\u9001...`;
+  }
+
+  /**
+   * 解析前端直连 fetch 响应头中的 GitHub 限流元数据。
+   */
+  function parseFrontendRateLimitHeaders(headers, nowMs = Date.now()) {
+    const readH = (name) => {
+      if (!headers) return '';
+      if (typeof headers.get === 'function') return String(headers.get(name) || '');
+      for (const [k, v] of Object.entries(headers)) {
+        if (String(k).toLowerCase() === name.toLowerCase()) return String(v || '');
+      }
+      return '';
+    };
+    const limRaw = readH('x-ratelimit-limit').trim();
+    const remRaw = readH('x-ratelimit-remaining').trim();
+    const rstRaw = readH('x-ratelimit-reset').trim();
+    const retryRaw = readH('retry-after').trim();
+
+    const limit = limRaw !== '' && Number.isFinite(Number(limRaw)) ? Math.floor(Number(limRaw)) : null;
+    const remaining = remRaw !== '' && Number.isFinite(Number(remRaw)) ? Math.floor(Number(remRaw)) : null;
+    let retryAfterSec = null;
+    if (retryRaw !== '') {
+      const n = Number(retryRaw);
+      if (Number.isFinite(n) && n >= 0) retryAfterSec = Math.ceil(n);
+      else {
+        const dt = Date.parse(retryRaw);
+        if (Number.isFinite(dt)) retryAfterSec = Math.max(0, Math.ceil((dt - nowMs) / 1000));
+      }
+    }
+    let resetEpochSec = rstRaw !== '' && Number.isFinite(Number(rstRaw)) && Number(rstRaw) > 0 ? Math.floor(Number(rstRaw)) : null;
+    if (resetEpochSec === null && retryAfterSec !== null) {
+      resetEpochSec = Math.ceil(nowMs / 1000) + retryAfterSec;
+    }
+    return {
+      limit,
+      remaining,
+      resetEpochSec,
+      resetAtIso: resetEpochSec ? new Date(resetEpochSec * 1000).toISOString() : null,
+      retryAfterSec
+    };
+  }
+
+  /**
+   * 从前后端统一响应体推断三态错误分类：rate_limited / auth_expired / network_offline / null。
+   */
+  function inferErrorCategoryFromResponse(res) {
+    if (!res || typeof res !== 'object') return 'network_offline';
+    if (res.errorCategory === 'rate_limited' || res.errorCategory === 'auth_expired' || res.errorCategory === 'network_offline') {
+      return res.errorCategory;
+    }
+    if (res.authExpired === true) return 'auth_expired';
+    if (res.ok) return null;
+    const status = Number(res.status || 0);
+    const rl = res.rateLimit || null;
+    const msg = `${res.reason || ''} ${res.message || ''}`.toLowerCase();
+    if (status === 401 || /auth_failed|bad credentials|token revoked|token expired/i.test(msg)) {
+      return 'auth_expired';
+    }
+    if (
+      status === 429
+      || (status === 403 && (
+        rl?.remaining === 0
+        || (rl?.retryAfterSec !== null && rl?.retryAfterSec !== undefined)
+        || /rate[\s_-]*limit|abuse/i.test(msg)
+      ))
+      || /rate_limited/i.test(String(res.reason || ''))
+    ) {
+      return 'rate_limited';
+    }
+    if (status === 0 || (status >= 500 && status <= 599) || /network|timeout|econn|enotfound|proxy|offline/i.test(msg)) {
+      return 'network_offline';
+    }
+    return 'network_offline';
+  }
+
+  /**
+   * 计算后台自动重连退避时长（正常 30s；错误走 15s->30s->60s->120s->300s 指数退避 + ±10% 抖动；限流优先等待 resetEpochSec）。
+   */
+  function computeAutoSyncBackoffDelayMs({
+    errorCategory = null,
+    rateLimit = null,
+    retryAttempt = 0,
+    nowMs = Date.now(),
+    randomFn = Math.random
+  } = {}) {
+    const rand = typeof randomFn === 'function' ? Number(randomFn()) : Math.random();
+    const safeRand = Number.isFinite(rand) ? Math.max(0, Math.min(1, rand)) : 0.5;
+    const jitterFactor = 0.9 + safeRand * 0.2;
+
+    if (!errorCategory && (!retryAttempt || retryAttempt <= 0)) {
+      return AUTO_SYNC_INTERVAL_MS;
+    }
+    if (errorCategory === 'rate_limited') {
+      const resetSec = Number(rateLimit?.resetEpochSec);
+      if (Number.isFinite(resetSec) && resetSec > 0) {
+        const waitMs = (resetSec * 1000) - nowMs + 1500;
+        if (waitMs > 0) {
+          return Math.min(60 * 60 * 1000, Math.max(5000, Math.round(waitMs)));
+        }
+      }
+      const retrySec = Number(rateLimit?.retryAfterSec);
+      if (Number.isFinite(retrySec) && retrySec > 0) {
+        return Math.min(60 * 60 * 1000, Math.max(5000, Math.round(retrySec * 1000 + 1000)));
+      }
+    }
+    const idx = Math.max(0, Math.min(AUTO_SYNC_BACKOFF_STEPS_MS.length - 1, Math.max(1, Number(retryAttempt) || 1) - 1));
+    const baseMs = AUTO_SYNC_BACKOFF_STEPS_MS[idx];
+    return Math.round(baseMs * jitterFactor);
   }
 
   function resolveExtraLocaleKey(rawLang) {
@@ -2293,7 +2506,69 @@
     .ag-cl-sync-dot { width: 6.5px; height: 6.5px; border-radius: 50%; flex-shrink: 0; display: inline-block; background: var(--cl-fg-muted); }
     .ag-cl-sync-pill.is-online .ag-cl-sync-dot { background: var(--cl-emerald); }
     .ag-cl-sync-pill.is-offline .ag-cl-sync-dot { background: var(--cl-amber); }
+    .ag-cl-sync-pill.is-rate-limited { border-color: color-mix(in srgb, var(--cl-amber) 45%, var(--cl-border)); color: var(--cl-fg); }
+    .ag-cl-sync-pill.is-rate-limited .ag-cl-sync-dot { background: var(--cl-amber); }
+    .ag-cl-sync-pill.is-auth-expired { border-color: color-mix(in srgb, var(--cl-rose) 45%, var(--cl-border)); color: var(--cl-fg); }
+    .ag-cl-sync-pill.is-auth-expired .ag-cl-sync-dot { background: var(--cl-rose); }
     .ag-cl-sync-pill.is-syncing .ag-cl-sync-spinner { animation: ag-cl-spin 0.9s linear infinite; }
+
+    /* 三态韧性柔和横条（限流倒计时 / 断网缓存兜底 / 凭证过期降级只读） */
+    .ag-cl-resilience-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      background: var(--cl-bg-elev);
+      border-bottom: 1px solid var(--cl-divider);
+      color: var(--cl-fg-2);
+      font-size: 11.5px;
+      line-height: 1.45;
+      flex-shrink: 0;
+    }
+    .ag-cl-resilience-bar[hidden] { display: none !important; }
+    .ag-cl-resilience-bar.is-rate-limited {
+      background: color-mix(in srgb, var(--cl-amber) 11%, var(--cl-bg-elev));
+      border-bottom-color: color-mix(in srgb, var(--cl-amber) 30%, var(--cl-divider));
+    }
+    .ag-cl-resilience-bar.is-auth-expired {
+      background: color-mix(in srgb, var(--cl-rose) 10%, var(--cl-bg-elev));
+      border-bottom-color: color-mix(in srgb, var(--cl-rose) 28%, var(--cl-divider));
+    }
+    .ag-cl-resilience-bar.is-network-offline {
+      background: color-mix(in srgb, var(--cl-blue) 9%, var(--cl-bg-elev));
+      border-bottom-color: color-mix(in srgb, var(--cl-blue) 26%, var(--cl-divider));
+    }
+    .ag-cl-resilience-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+    }
+    .ag-cl-resilience-msg {
+      min-width: 0;
+      color: var(--cl-fg);
+      font-weight: 500;
+    }
+    .ag-cl-resilience-cache-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--cl-border);
+      background: var(--cl-bg-card);
+      color: var(--cl-fg-muted);
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    .ag-cl-resilience-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
 
     /* 顶部社区定位导语横幅 */
     .ag-cl-banner {
@@ -5023,6 +5298,13 @@
       indexEtag: typeof cachedIndex?.indexEtag === 'string' ? cachedIndex.indexEtag : '',
       syncStatus: hydratedThreads.length ? 'synced' : 'idle', // idle | loading | synced | error
       syncError: '',
+      errorCategory: null, // rate_limited | auth_expired | network_offline | null
+      rateLimit: null,
+      cachedFallback: false,
+      cachedAtMs: Number.isFinite(Number(cachedIndex?.syncedAt)) ? Number(cachedIndex.syncedAt) : 0,
+      authExpiredDegraded: false,
+      retryAttempt: 0,
+      nextRetryAtMs: 0,
       filterTab: 'all', // all | issues | prs | open | closed
       floatingFilter: 'all', // all | issues | prs
       searchQuery: '',
@@ -5328,7 +5610,9 @@
     let indexSyncSeq = 0;
     let threadLoadSeq = 0;
     let autoSyncTimer = null;
+    let rateLimitCountdownTimer = null;
     let authPollTimer = null;
+    let frontendCanonicalRepoPrefix = '';
 
     function pruneExpiredRecentlyCreated(nowMs = Date.now()) {
       for (const [num, entry] of Array.from(recentlyCreatedThreads.entries())) {
@@ -5425,9 +5709,24 @@
       return null;
     }
 
+    function getFrontendRepoApiBase() {
+      if (frontendCanonicalRepoPrefix) return `${apiBaseUrl}${frontendCanonicalRepoPrefix}`;
+      return `${apiBaseUrl}/repos/${REPO_FULL_NAME}`;
+    }
+
     async function fetchJsonDirect(url, etagValue = '', force = false) {
       const fetchFn = getFetchImpl();
-      if (!fetchFn) return { ok: false, status: 0, etag: '', linkHeader: '', data: null };
+      if (!fetchFn) {
+        return {
+          ok: false,
+          status: 0,
+          etag: '',
+          linkHeader: '',
+          rateLimit: parseFrontendRateLimitHeaders({}),
+          errorCategory: 'network_offline',
+          data: null
+        };
+      }
       const headers = { Accept: 'application/vnd.github+json' };
       if (!force && etagValue) headers['If-None-Match'] = etagValue;
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -5436,25 +5735,57 @@
         const resp = await fetchFn(url, {
           method: 'GET',
           headers,
+          redirect: 'follow',
           signal: controller ? controller.signal : undefined
         });
         const nextEtag = resp?.headers?.get?.('etag') || '';
         const linkHeader = resp?.headers?.get?.('link') || '';
-        if (resp?.status === 304) return { ok: true, status: 304, etag: nextEtag || etagValue, linkHeader, data: null };
-        if (!resp?.ok) return { ok: false, status: resp?.status || 0, etag: nextEtag, linkHeader, data: null };
-        const data = await resp.json();
-        return { ok: true, status: resp.status || 200, etag: nextEtag, linkHeader, data };
+        const rateLimit = parseFrontendRateLimitHeaders(resp?.headers);
+        if (typeof resp?.url === 'string' && resp.url) {
+          try {
+            const resolvedUrl = new URL(resp.url);
+            const repoIdMatch = /^(\/repositories\/\d+)(?:\/|$)/i.exec(resolvedUrl.pathname);
+            if (repoIdMatch) frontendCanonicalRepoPrefix = repoIdMatch[1];
+          } catch { }
+        }
+        if (resp?.status === 304) {
+          return { ok: true, status: 304, etag: nextEtag || etagValue, linkHeader, rateLimit, errorCategory: null, data: null };
+        }
+        let data = null;
+        try {
+          if (typeof resp?.json === 'function') data = await resp.json();
+        } catch { data = null; }
+        if (!resp?.ok) {
+          const status = resp?.status || 0;
+          const errorCategory = inferErrorCategoryFromResponse({
+            ok: false,
+            status,
+            rateLimit,
+            message: typeof data?.message === 'string' ? data.message : ''
+          });
+          return { ok: false, status, etag: nextEtag, linkHeader, rateLimit, errorCategory, data };
+        }
+        return { ok: true, status: resp.status || 200, etag: nextEtag, linkHeader, rateLimit, errorCategory: null, data };
       } catch {
-        return { ok: false, status: 0, etag: '', linkHeader: '', data: null };
+        return {
+          ok: false,
+          status: 0,
+          etag: '',
+          linkHeader: '',
+          rateLimit: parseFrontendRateLimitHeaders({}),
+          errorCategory: 'network_offline',
+          data: null
+        };
       } finally {
         if (timer) clearTimeout(timer);
       }
     }
 
     async function fetchHubIndexViaFrontendFallback(force) {
-      const issuesBase = `${apiBaseUrl}/repos/${REPO_FULL_NAME}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const pullsBase = `${apiBaseUrl}/repos/${REPO_FULL_NAME}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const recentUrl = `${apiBaseUrl}/repos/${REPO_FULL_NAME}/issues/comments?sort=created&direction=desc&per_page=35`;
+      const repoBase = getFrontendRepoApiBase();
+      const issuesBase = `${repoBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      const pullsBase = `${repoBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      const recentUrl = `${repoBase}/issues/comments?sort=created&direction=desc&per_page=35`;
 
       const [issuesP1, pullsP1, recentRes] = await Promise.all([
         fetchJsonDirect(`${issuesBase}&page=1`, storeState.indexEtag, force),
@@ -5468,6 +5799,8 @@
           mode: 'index',
           status: 304,
           notModified: true,
+          rateLimit: issuesP1.rateLimit,
+          errorCategory: null,
           syncedAt: Date.now(),
           indexEtag: issuesP1.etag || storeState.indexEtag,
           threads: storeState.threads,
@@ -5478,7 +5811,14 @@
       }
 
       if (!issuesP1.ok || !Array.isArray(issuesP1.data)) {
-        return { ok: false, status: issuesP1.status || 0, reason: 'fetch_index_failed', message: ex('toastSyncFail') };
+        return {
+          ok: false,
+          status: issuesP1.status || 0,
+          reason: issuesP1.errorCategory === 'rate_limited' ? 'rate_limited_or_forbidden' : 'fetch_index_failed',
+          errorCategory: issuesP1.errorCategory || 'network_offline',
+          rateLimit: issuesP1.rateLimit || parseFrontendRateLimitHeaders({}),
+          message: typeof issuesP1.data?.message === 'string' && issuesP1.data.message ? issuesP1.data.message : ex('toastSyncFail')
+        };
       }
 
       // 并行分页拉齐全量 Issues & PRs（按 Link 头或满页自动分页至多 MAX_INDEX_PAGES 页）
@@ -5544,7 +5884,7 @@
       }
 
       if (!threadsMap.has(ISSUE_NUMBER)) {
-        const pinRes = await fetchJsonDirect(`${apiBaseUrl}/repos/${REPO_FULL_NAME}/issues/${ISSUE_NUMBER}`, '', true);
+        const pinRes = await fetchJsonDirect(`${getFrontendRepoApiBase()}/issues/${ISSUE_NUMBER}`, '', true);
         if (pinRes.ok && pinRes.data && typeof pinRes.data === 'object') {
           const pinned = normalizeThreadItem({ ...pinRes.data, isPinned: true });
           if (pinned) threadsMap.set(pinned.number, pinned);
@@ -5569,6 +5909,8 @@
         syncedAt: Date.now(),
         fromCache: false,
         indexEtag: issuesP1.etag || '',
+        rateLimit: issuesP1.rateLimit,
+        errorCategory: null,
         openIssuesCount,
         openPrsCount,
         threads,
@@ -5579,7 +5921,8 @@
     async function fetchThreadViaFrontendFallback(number, force) {
       const num = Number(number);
       const cached = threadDetailsMap.get(num) || null;
-      const issueRes = await fetchJsonDirect(`${apiBaseUrl}/repos/${REPO_FULL_NAME}/issues/${num}`, cached?.etag || '', force);
+      const repoBase = getFrontendRepoApiBase();
+      const issueRes = await fetchJsonDirect(`${repoBase}/issues/${num}`, cached?.etag || '', force);
       if (!force && issueRes.status === 304 && cached && cached.thread) {
         return {
           ok: true,
@@ -5587,6 +5930,8 @@
           number: num,
           status: 304,
           notModified: true,
+          rateLimit: issueRes.rateLimit,
+          errorCategory: null,
           syncedAt: Date.now(),
           totalComments: cached.totalComments,
           thread: cached.thread,
@@ -5594,12 +5939,19 @@
         };
       }
       if (!issueRes.ok || !issueRes.data || typeof issueRes.data !== 'object') {
-        return { ok: false, status: issueRes.status || 0, reason: 'fetch_thread_failed', message: ex('toastSyncFail') };
+        return {
+          ok: false,
+          status: issueRes.status || 0,
+          reason: issueRes.errorCategory === 'rate_limited' ? 'rate_limited_or_forbidden' : 'fetch_thread_failed',
+          errorCategory: issueRes.errorCategory || 'network_offline',
+          rateLimit: issueRes.rateLimit || parseFrontendRateLimitHeaders({}),
+          message: typeof issueRes.data?.message === 'string' && issueRes.data.message ? issueRes.data.message : ex('toastSyncFail')
+        };
       }
 
       let prExtra = null;
       if (issueRes.data.pull_request) {
-        const prRes = await fetchJsonDirect(`${apiBaseUrl}/repos/${REPO_FULL_NAME}/pulls/${num}`, '', true);
+        const prRes = await fetchJsonDirect(`${getFrontendRepoApiBase()}/pulls/${num}`, '', true);
         if (prRes.ok && prRes.data && typeof prRes.data === 'object') prExtra = prRes.data;
       }
 
@@ -5624,7 +5976,7 @@
           const batch = pageNums.slice(i, i + 4);
           const batchRes = await Promise.all(
             batch.map((p) => fetchJsonDirect(
-              `${apiBaseUrl}/repos/${REPO_FULL_NAME}/issues/${num}/comments?per_page=${THREAD_PER_PAGE}&page=${p}`,
+              `${getFrontendRepoApiBase()}/issues/${num}/comments?per_page=${THREAD_PER_PAGE}&page=${p}`,
               '',
               true
             ))
@@ -5705,11 +6057,23 @@
           if (res && res.ok) {
             const nowMs = Number.isFinite(Number(res.syncedAt)) ? Number(res.syncedAt) : Date.now();
             if (typeof res.indexEtag === 'string' && res.indexEtag) storeState.indexEtag = res.indexEtag;
+            else if (typeof res.etag === 'string' && res.etag) storeState.indexEtag = res.etag;
+            if (res.rateLimit && typeof res.rateLimit === 'object') storeState.rateLimit = res.rateLimit;
+
+            const isAuthDegraded = Boolean(res.authExpired === true || res.errorCategory === 'auth_expired');
+            storeState.authExpiredDegraded = isAuthDegraded;
+            storeState.errorCategory = isAuthDegraded ? 'auth_expired' : null;
+            storeState.cachedFallback = false;
+            storeState.retryAttempt = 0;
+            storeState.nextRetryAtMs = 0;
 
             if (res.notModified === true || res.status === 304) {
               storeState.syncedAt = nowMs;
+              storeState.cachedAtMs = nowMs;
               storeState.syncStatus = 'synced';
               persistIndexCache();
+              ensureRateLimitCountdownLoop();
+              ensureAutoSyncLoop(true);
               rerenderActiveSurfaces();
               return { ok: true, status: 304, threadsCount: storeState.threads.length, message: ex('toastSync304') };
             }
@@ -5778,6 +6142,7 @@
               ? Math.max(0, Number(res.openPrsCount))
               : computedOpenPrs;
             storeState.syncedAt = nowMs;
+            storeState.cachedAtMs = nowMs;
             storeState.syncStatus = 'synced';
             storeState.syncError = '';
 
@@ -5792,6 +6157,8 @@
             }
 
             persistIndexCache();
+            ensureRateLimitCountdownLoop();
+            ensureAutoSyncLoop(true);
             rerenderActiveSurfaces();
 
             // 如果当前选中帖子尚无详情缓存或显式强刷，顺带同步该帖主楼与楼层
@@ -5807,6 +6174,7 @@
               threadsCount: threads.length,
               openIssuesCount: storeState.openIssuesCount,
               openPrsCount: storeState.openPrsCount,
+              errorCategory: storeState.errorCategory,
               message: ex('toastSyncDone', {
                 threads: threads.length,
                 openIssues: storeState.openIssuesCount,
@@ -5815,16 +6183,85 @@
             };
           }
 
-          storeState.syncStatus = storeState.threads.length ? 'synced' : 'error';
+          // === 同步失败（限流 / 断网 / 凭证失效）：优先水合后端持久化磁盘缓存或保留现有本地缓存，绝不清零 ===
+          const errCat = inferErrorCategoryFromResponse(res);
+          const nextRl = (res && res.rateLimit && typeof res.rateLimit === 'object') ? res.rateLimit : storeState.rateLimit;
+          storeState.errorCategory = errCat;
+          storeState.rateLimit = nextRl;
+          if (res?.authExpired === true || errCat === 'auth_expired') {
+            storeState.authExpiredDegraded = true;
+          }
+
+          if (res && res.cachedFallback === true && Array.isArray(res.threads) && res.threads.length > 0 && storeState.threads.length === 0) {
+            const fallbackThreads = sortThreadsList(res.threads.map((t) => normalizeThreadItem(t)).filter(Boolean));
+            const fallbackRecentRaw = Array.isArray(res.recentComments) ? res.recentComments : (Array.isArray(res.comments) ? res.comments : []);
+            const fallbackRecent = fallbackRecentRaw.map((c) => normalizeRealComment(c)).filter(Boolean)
+              .sort((a, b) => (b.createdMs - a.createdMs) || (b.commentId - a.commentId))
+              .slice(0, 30);
+            if (fallbackThreads.length > 0) {
+              storeState.threads = fallbackThreads;
+              storeState.recentComments = fallbackRecent;
+              storeState.openIssuesCount = Number.isFinite(Number(res.openIssuesCount))
+                ? Math.max(0, Number(res.openIssuesCount))
+                : fallbackThreads.filter((t) => t.kind === 'issue' && t.rawState === 'open').length;
+              storeState.openPrsCount = Number.isFinite(Number(res.openPrsCount))
+                ? Math.max(0, Number(res.openPrsCount))
+                : fallbackThreads.filter((t) => t.kind === 'pr' && t.rawState === 'open').length;
+              const fallbackTs = Number(res.cachedAtMs || res.syncedAt) || Date.now();
+              storeState.syncedAt = fallbackTs;
+              storeState.cachedAtMs = fallbackTs;
+              const pinned = fallbackThreads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
+              if (!fallbackThreads.some((t) => t.number === storeState.activeThreadNumber)) {
+                storeState.activeThreadNumber = pinned ? pinned.number : fallbackThreads[0].number;
+              }
+              persistIndexCache();
+            }
+          }
+
+          const hasCachedThreads = storeState.threads.length > 0;
+          storeState.cachedFallback = hasCachedThreads;
+          if (hasCachedThreads) {
+            storeState.cachedAtMs = Number(res?.cachedAtMs) || storeState.cachedAtMs || storeState.syncedAt || Date.now();
+          }
+          storeState.syncStatus = hasCachedThreads ? 'synced' : 'error';
           storeState.syncError = String(res?.message || res?.reason || ex('toastSyncFail'));
+          storeState.retryAttempt = Math.min(10, (Number(storeState.retryAttempt) || 0) + 1);
+          ensureRateLimitCountdownLoop();
+          ensureAutoSyncLoop(true);
           rerenderActiveSurfaces();
-          return { ok: false, status: Number(res?.status) || 0, reason: res?.reason || 'sync_failed', message: storeState.syncError };
+          return {
+            ok: false,
+            status: Number(res?.status) || 0,
+            reason: res?.reason || 'sync_failed',
+            errorCategory: errCat,
+            rateLimit: nextRl,
+            cachedFallback: hasCachedThreads,
+            cachedAtMs: storeState.cachedAtMs,
+            message: storeState.syncError
+          };
         } catch (err) {
           if (disposed || mySeq !== indexSyncSeq) return { ok: false, stale: true, message: '' };
-          storeState.syncStatus = storeState.threads.length ? 'synced' : 'error';
+          const hasCachedThreads = storeState.threads.length > 0;
+          storeState.errorCategory = 'network_offline';
+          storeState.cachedFallback = hasCachedThreads;
+          if (hasCachedThreads) {
+            storeState.cachedAtMs = storeState.cachedAtMs || storeState.syncedAt || Date.now();
+          }
+          storeState.syncStatus = hasCachedThreads ? 'synced' : 'error';
           storeState.syncError = String(err?.message || ex('toastSyncFail'));
+          storeState.retryAttempt = Math.min(10, (Number(storeState.retryAttempt) || 0) + 1);
+          ensureRateLimitCountdownLoop();
+          ensureAutoSyncLoop(true);
           rerenderActiveSurfaces();
-          return { ok: false, status: 0, reason: 'sync_exception', message: storeState.syncError };
+          return {
+            ok: false,
+            status: 0,
+            reason: 'sync_exception',
+            errorCategory: 'network_offline',
+            cachedFallback: hasCachedThreads,
+            cachedAtMs: storeState.cachedAtMs,
+            message: storeState.syncError
+          };
         }
       })();
 
@@ -5902,12 +6339,43 @@
           return { ok: true, number: num, thread: normThread, comments: normComments, totalComments };
         }
 
+        if (res && res.cachedFallback === true && res.thread && !existing) {
+          const normFallbackThread = normalizeThreadItem(res.thread);
+          const normFallbackComments = Array.isArray(res.comments)
+            ? res.comments.map((c, idx) => normalizeRealComment(c, idx + 1, num)).filter(Boolean)
+            : [];
+          if (normFallbackThread) {
+            threadDetailsMap.set(num, {
+              thread: normFallbackThread,
+              comments: normFallbackComments,
+              totalComments: Math.max(normFallbackComments.length, Number(res.totalComments ?? normFallbackThread.commentsCount ?? 0) || 0),
+              syncedAt: Number(res.cachedAtMs || res.syncedAt) || Date.now(),
+              etag: ''
+            });
+          }
+        }
+        const errCat = inferErrorCategoryFromResponse(res);
+        if (errCat && !storeState.errorCategory) {
+          storeState.errorCategory = errCat;
+        }
+        if (res?.rateLimit && typeof res.rateLimit === 'object') {
+          storeState.rateLimit = res.rateLimit;
+        }
         if (num === storeState.activeThreadNumber && mySeq === threadLoadSeq) {
-          storeState.activeThreadStatus = existing ? 'synced' : 'error';
+          const hasAfterFallback = Boolean(existing || threadDetailsMap.get(num));
+          storeState.activeThreadStatus = hasAfterFallback ? 'synced' : 'error';
           storeState.activeThreadError = String(res?.message || res?.reason || ex('toastSyncFail'));
+          ensureRateLimitCountdownLoop();
           rerenderActiveSurfaces();
         }
-        return { ok: false, number: num, reason: res?.reason || 'load_thread_failed', message: res?.message || ex('toastSyncFail') };
+        return {
+          ok: false,
+          number: num,
+          reason: res?.reason || 'load_thread_failed',
+          errorCategory: errCat,
+          rateLimit: res?.rateLimit || null,
+          message: res?.message || ex('toastSyncFail')
+        };
       } catch (err) {
         if (num === storeState.activeThreadNumber && mySeq === threadLoadSeq) {
           storeState.activeThreadStatus = existing ? 'synced' : 'error';
@@ -5931,22 +6399,93 @@
       void loadThread(num, { force: opts.force === true });
     }
 
-    function ensureAutoSyncLoop() {
+    function getRateLimitRemainingSec(nowMs = Date.now()) {
+      const resetSec = Number(storeState.rateLimit?.resetEpochSec);
+      if (Number.isFinite(resetSec) && resetSec > 0) {
+        return Math.max(0, Math.ceil((resetSec * 1000 - nowMs) / 1000));
+      }
+      if (storeState.nextRetryAtMs > nowMs) {
+        return Math.max(0, Math.ceil((storeState.nextRetryAtMs - nowMs) / 1000));
+      }
+      const retrySec = Number(storeState.rateLimit?.retryAfterSec);
+      if (Number.isFinite(retrySec) && retrySec > 0) {
+        return Math.ceil(retrySec);
+      }
+      return 0;
+    }
+
+    function stopRateLimitCountdownLoop() {
+      if (rateLimitCountdownTimer) {
+        clearInterval(rateLimitCountdownTimer);
+        rateLimitCountdownTimer = null;
+      }
+    }
+
+    function ensureRateLimitCountdownLoop() {
+      const active = (viewState.fullPageOpen || viewState.floatingOpen) && !disposed;
+      const needCountdown = active && storeState.errorCategory === 'rate_limited';
+      if (!needCountdown) {
+        stopRateLimitCountdownLoop();
+        return;
+      }
+      if (rateLimitCountdownTimer) return;
+      rateLimitCountdownTimer = setInterval(() => {
+        if (disposed || (!viewState.fullPageOpen && !viewState.floatingOpen) || storeState.errorCategory !== 'rate_limited') {
+          stopRateLimitCountdownLoop();
+          return;
+        }
+        const remSec = getRateLimitRemainingSec(Date.now());
+        updateSyncIndicatorOnly();
+        if (remSec <= 0) {
+          stopRateLimitCountdownLoop();
+          if (doc?.visibilityState !== 'hidden') {
+            void syncHubIndex({ force: true, silent: true });
+          }
+        }
+      }, 1000);
+      if (rateLimitCountdownTimer && typeof rateLimitCountdownTimer.unref === 'function') {
+        rateLimitCountdownTimer.unref();
+      }
+    }
+
+    function ensureAutoSyncLoop(reschedule = false) {
       const active = viewState.fullPageOpen || viewState.floatingOpen;
       if (!active || disposed) {
         if (autoSyncTimer) {
-          clearInterval(autoSyncTimer);
+          clearTimeout(autoSyncTimer);
           autoSyncTimer = null;
         }
+        stopRateLimitCountdownLoop();
         return;
       }
-      if (autoSyncTimer) return;
-      autoSyncTimer = setInterval(() => {
+      if (autoSyncTimer && !reschedule) return;
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+      const nowMs = Date.now();
+      const delayMs = computeAutoSyncBackoffDelayMs({
+        errorCategory: storeState.errorCategory === 'auth_expired' && !storeState.cachedFallback ? null : storeState.errorCategory,
+        rateLimit: storeState.rateLimit,
+        retryAttempt: storeState.retryAttempt,
+        nowMs,
+        randomFn: deps.random
+      });
+      storeState.nextRetryAtMs = nowMs + delayMs;
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
         if (disposed) return;
         if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
-        if (doc?.visibilityState === 'hidden') return;
+        if (doc?.visibilityState === 'hidden') {
+          ensureAutoSyncLoop(true);
+          return;
+        }
         void syncHubIndex({ force: false, silent: true });
-      }, AUTO_SYNC_INTERVAL_MS);
+      }, delayMs);
+      if (autoSyncTimer && typeof autoSyncTimer.unref === 'function') {
+        autoSyncTimer.unref();
+      }
+      ensureRateLimitCountdownLoop();
     }
 
     // === 双向写操作通道（任意 Issue/PR 回帖 + Reactions + 新建 Issue + 新建 PR + 免密 GitHub OAuth） ===
@@ -6580,7 +7119,17 @@
         storeState.authReady = true;
         storeState.authLogin = res.login || storeState.authLogin;
         storeState.showAuthPrompt = false;
+        const wasDegraded = storeState.errorCategory === 'rate_limited' || storeState.errorCategory === 'auth_expired';
+        if (wasDegraded) {
+          storeState.errorCategory = null;
+          storeState.authExpiredDegraded = false;
+          storeState.retryAttempt = 0;
+          stopRateLimitCountdownLoop();
+        }
         rerenderActiveSurfaces();
+        if (wasDegraded) {
+          void syncHubIndex({ force: true, silent: true });
+        }
         if (storeState.pendingAction) {
           showToastOn(surfaceEl, ex('authSuccessAutoSubmit', { login: storeState.authLogin || 'GitHub' }));
           await replayPendingActionAfterAuth(surfaceEl);
@@ -6614,7 +7163,17 @@
             storeState.authReady = true;
             storeState.authLogin = pollRes.login || storeState.authLogin;
             storeState.showAuthPrompt = false;
+            const wasDegraded = storeState.errorCategory === 'rate_limited' || storeState.errorCategory === 'auth_expired';
+            if (wasDegraded) {
+              storeState.errorCategory = null;
+              storeState.authExpiredDegraded = false;
+              storeState.retryAttempt = 0;
+              stopRateLimitCountdownLoop();
+            }
             rerenderActiveSurfaces();
+            if (wasDegraded) {
+              void syncHubIndex({ force: true, silent: true });
+            }
             if (storeState.pendingAction) {
               showToastOn(surfaceEl, ex('authSuccessAutoSubmit', { login: storeState.authLogin || 'GitHub' }));
               await replayPendingActionAfterAuth(surfaceEl);
@@ -6815,14 +7374,75 @@
       activeToastTimers.push(tid);
     }
 
+    function buildResilienceMessageText() {
+      const cat = storeState.errorCategory;
+      if (cat === 'rate_limited') {
+        const countdown = formatCountdownMmSs(getRateLimitRemainingSec(Date.now()));
+        return ex('bannerRateLimited', { countdown });
+      }
+      if (cat === 'auth_expired') {
+        return ex('bannerAuthExpired');
+      }
+      if (cat === 'network_offline') {
+        return storeState.cachedFallback && storeState.threads.length > 0
+          ? ex('bannerNetworkOfflineCached')
+          : ex('bannerNetworkOfflineEmpty');
+      }
+      return '';
+    }
+
     function populateSyncPill(pill) {
       pill.replaceChildren();
-      pill.classList.remove('is-online', 'is-syncing', 'is-offline');
+      pill.classList.remove('is-online', 'is-syncing', 'is-offline', 'is-rate-limited', 'is-auth-expired');
+      const cat = storeState.errorCategory;
+      const cacheClock = formatCachedAtClock(storeState.cachedAtMs || storeState.syncedAt);
+      const hasCached = Boolean(storeState.cachedFallback && storeState.threads.length > 0 && cacheClock);
+
       if (storeState.syncStatus === 'loading') {
         pill.classList.add('is-syncing');
         pill.appendChild(createSvg(doc, 'refresh', 11, 'ag-cl-sync-spinner'));
         const sp = doc.createElement('span');
         sp.textContent = ex('statusSyncing');
+        pill.appendChild(sp);
+        return;
+      }
+      if (cat === 'rate_limited') {
+        pill.classList.add('is-rate-limited');
+        const dot = doc.createElement('span');
+        dot.className = 'ag-cl-sync-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        pill.appendChild(dot);
+        const sp = doc.createElement('span');
+        const countdown = formatCountdownMmSs(getRateLimitRemainingSec(Date.now()));
+        sp.textContent = hasCached
+          ? ex('pillRateLimitedCached', { time: cacheClock, countdown })
+          : ex('pillRateLimited', { countdown });
+        pill.appendChild(sp);
+        return;
+      }
+      if (cat === 'auth_expired') {
+        pill.classList.add('is-auth-expired');
+        const dot = doc.createElement('span');
+        dot.className = 'ag-cl-sync-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        pill.appendChild(dot);
+        const sp = doc.createElement('span');
+        sp.textContent = hasCached
+          ? ex('pillAuthExpiredCached', { time: cacheClock })
+          : ex('pillAuthExpired');
+        pill.appendChild(sp);
+        return;
+      }
+      if (cat === 'network_offline') {
+        pill.classList.add('is-offline');
+        const dot = doc.createElement('span');
+        dot.className = 'ag-cl-sync-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        pill.appendChild(dot);
+        const sp = doc.createElement('span');
+        sp.textContent = hasCached
+          ? ex('pillNetworkOfflineCached', { time: cacheClock })
+          : ex('pillNetworkOffline');
         pill.appendChild(sp);
         return;
       }
@@ -6850,10 +7470,51 @@
       pill.appendChild(sp);
     }
 
+    function syncResilienceBar() {
+      if (!pageShell?.resilience) return;
+      const r = pageShell.resilience;
+      const cat = storeState.errorCategory;
+      const show = Boolean(cat && (cat === 'rate_limited' || cat === 'auth_expired' || cat === 'network_offline'));
+      r.bar.hidden = !show;
+      r.bar.classList.remove('is-rate-limited', 'is-auth-expired', 'is-network-offline');
+      if (!show) {
+        r.bar.removeAttribute('data-error-category');
+        return;
+      }
+      r.bar.setAttribute('data-error-category', cat);
+      if (cat === 'rate_limited') r.bar.classList.add('is-rate-limited');
+      else if (cat === 'auth_expired') r.bar.classList.add('is-auth-expired');
+      else r.bar.classList.add('is-network-offline');
+
+      r.msgTxt.textContent = buildResilienceMessageText();
+
+      const cacheClock = formatCachedAtClock(storeState.cachedAtMs || storeState.syncedAt);
+      const showCachePill = Boolean(storeState.cachedFallback && storeState.threads.length > 0 && cacheClock);
+      r.cachePill.hidden = !showCachePill;
+      if (showCachePill) {
+        r.cachePill.textContent = ex('cachedAtBadge', { time: cacheClock });
+      }
+
+      const showConnectBtn = cat === 'auth_expired' || (cat === 'rate_limited' && storeState.authReady !== true);
+      r.connectBtn.hidden = !showConnectBtn;
+      if (showConnectBtn) {
+        r.connectTxt.textContent = cat === 'auth_expired' ? ex('btnReconnectGithub') : ex('btnConnectGithubHighQuota');
+      }
+      r.retryTxt.textContent = ex('btnRetry');
+    }
+
     function updateSyncIndicatorOnly() {
       if (!pageEl) return;
       const pill = pageEl.querySelector?.('[data-action="open-repo-issues-status"]');
       if (pill) populateSyncPill(pill);
+      syncResilienceBar();
+      const countdownNodes = pageEl.querySelectorAll?.('[data-ag-rate-limit-countdown="true"]') || [];
+      if (countdownNodes.length > 0 && storeState.errorCategory === 'rate_limited') {
+        const msg = buildResilienceMessageText();
+        for (const node of countdownNodes) {
+          node.textContent = msg;
+        }
+      }
     }
 
     function syncSidebarBtnGeometryAndTheme(btn, refBtn, isLight) {
@@ -8179,18 +8840,23 @@
       }
 
       if (!storeState.threads.length && storeState.syncStatus === 'error') {
+        const cat = storeState.errorCategory || 'network_offline';
         stateBox.setAttribute('data-state', 'error');
+        stateBox.setAttribute('data-error-category', cat);
         const tt = doc.createElement('div');
         tt.className = 'ag-cl-state-title';
         tt.appendChild(createSvg(doc, 'alert', 13));
         const tSp = doc.createElement('span');
-        tSp.textContent = ex('errorIndexTitle');
+        tSp.textContent = cat === 'rate_limited'
+          ? ex('rightOfflineRateLimitedTitle')
+          : (cat === 'auth_expired' ? ex('rightOfflineAuthTitle') : ex('rightOfflineNetworkTitle'));
         tt.appendChild(tSp);
         stateBox.appendChild(tt);
 
         const sub = doc.createElement('div');
         sub.className = 'ag-cl-state-sub';
-        sub.textContent = ex('errorIndexSub');
+        if (cat === 'rate_limited') sub.setAttribute('data-ag-rate-limit-countdown', 'true');
+        sub.textContent = buildResilienceMessageText() || ex('errorIndexSub');
         stateBox.appendChild(sub);
 
         const ops = doc.createElement('div');
@@ -8205,6 +8871,16 @@
         retry.appendChild(rSp);
         retry.addEventListener('click', () => { void syncHubIndex({ force: true }); });
         ops.appendChild(retry);
+
+        if (cat === 'rate_limited' || cat === 'auth_expired') {
+          const authBtn = doc.createElement('button');
+          authBtn.type = 'button';
+          authBtn.className = 'ag-cl-btn is-sm';
+          authBtn.setAttribute('data-action', 'connect-github-from-offline');
+          authBtn.textContent = cat === 'auth_expired' ? ex('btnReconnectGithub') : ex('btnConnectGithubHighQuota');
+          authBtn.addEventListener('click', () => { void triggerPasswordlessAuth(pageEl); });
+          ops.appendChild(authBtn);
+        }
 
         const openRepo = doc.createElement('button');
         openRepo.type = 'button';
@@ -9034,10 +9710,7 @@
         input.className = 'ag-cl-input';
         input.maxLength = MAX_BODY_LEN;
         input.setAttribute('data-composer-thread', String(targetNum));
-        input.placeholder = ex('composerPlaceholderThread', {
-          number: targetNum,
-          title: (activeThread?.title || `#${targetNum}`).slice(0, 28)
-        });
+        input.placeholder = formatComposerPlaceholder(targetNum, activeThread?.title, ex, 28);
         input.value = String(storeState.draftByThread[targetNum] || '');
         input.setAttribute('aria-label', tx('communityLounge.composerInputAria'));
         input.addEventListener('input', () => {
@@ -9167,10 +9840,7 @@
       textarea.rows = 3;
       textarea.maxLength = MAX_BODY_LEN;
       textarea.setAttribute('data-composer-thread', String(targetNum));
-      textarea.placeholder = ex('composerPlaceholderThread', {
-        number: targetNum,
-        title: (activeThread?.title || `#${targetNum}`).slice(0, 32)
-      });
+      textarea.placeholder = formatComposerPlaceholder(targetNum, activeThread?.title, ex, 32);
       textarea.value = String(storeState.draftByThread[targetNum] || '');
       textarea.setAttribute('aria-label', tx('communityLounge.composerInputAria'));
 
@@ -9605,10 +10275,7 @@
       const syncThreadMeta = (threadObj, num) => {
         const prevNum = Number(textarea.getAttribute('data-composer-thread')) || 0;
         textarea.setAttribute('data-composer-thread', String(num));
-        textarea.placeholder = ex('composerPlaceholderThread', {
-          number: num,
-          title: (threadObj?.title || `#${num}`).slice(0, 32)
-        });
+        textarea.placeholder = formatComposerPlaceholder(num, threadObj?.title, ex, 32);
         const desiredDraft = String(storeState.draftByThread[num] || '');
         if (prevNum !== num || (doc.activeElement !== textarea && textarea.value !== desiredDraft)) {
           textarea.value = desiredDraft;
@@ -9954,6 +10621,45 @@
       headActions.appendChild(makePureXIconButton());
       head.appendChild(headLeft);
       head.appendChild(headActions);
+
+      // 1.5 三态韧性柔和提示横条（限流实时倒计时 / 断网缓存兜底 / 凭证过期降级只读）
+      const resilienceBar = doc.createElement('div');
+      resilienceBar.className = 'ag-cl-resilience-bar';
+      resilienceBar.setAttribute('data-testid', 'ag-cl-resilience-bar');
+      resilienceBar.setAttribute('role', 'status');
+      resilienceBar.hidden = true;
+      const resilienceMain = doc.createElement('div');
+      resilienceMain.className = 'ag-cl-resilience-main';
+      resilienceMain.appendChild(createSvg(doc, 'alert', 13, 'ag-cl-banner-icon'));
+      const resilienceMsgTxt = doc.createElement('span');
+      resilienceMsgTxt.className = 'ag-cl-resilience-msg';
+      resilienceMain.appendChild(resilienceMsgTxt);
+      const resilienceCachePill = doc.createElement('span');
+      resilienceCachePill.className = 'ag-cl-resilience-cache-pill';
+      resilienceCachePill.setAttribute('data-testid', 'ag-cl-resilience-cache-pill');
+      resilienceCachePill.hidden = true;
+      resilienceMain.appendChild(resilienceCachePill);
+      const resilienceActions = doc.createElement('div');
+      resilienceActions.className = 'ag-cl-resilience-actions';
+      const resilienceConnectBtn = doc.createElement('button');
+      resilienceConnectBtn.type = 'button';
+      resilienceConnectBtn.className = 'ag-cl-btn is-sm is-primary';
+      resilienceConnectBtn.setAttribute('data-action', 'resilience-connect-github');
+      const resilienceConnectTxt = doc.createElement('span');
+      resilienceConnectBtn.appendChild(resilienceConnectTxt);
+      resilienceConnectBtn.addEventListener('click', () => { void triggerPasswordlessAuth(pg); });
+      const resilienceRetryBtn = doc.createElement('button');
+      resilienceRetryBtn.type = 'button';
+      resilienceRetryBtn.className = 'ag-cl-btn is-sm';
+      resilienceRetryBtn.setAttribute('data-action', 'resilience-retry-sync');
+      resilienceRetryBtn.appendChild(createSvg(doc, 'refresh', 11));
+      const resilienceRetryTxt = doc.createElement('span');
+      resilienceRetryBtn.appendChild(resilienceRetryTxt);
+      resilienceRetryBtn.addEventListener('click', () => { void syncHubIndex({ force: true }); });
+      resilienceActions.appendChild(resilienceConnectBtn);
+      resilienceActions.appendChild(resilienceRetryBtn);
+      resilienceBar.appendChild(resilienceMain);
+      resilienceBar.appendChild(resilienceActions);
 
       // 2. 顶部社区定位导语横幅（可临时收起与问号展开）
       const banner = doc.createElement('div');
@@ -10437,13 +11143,22 @@
       toast.setAttribute('role', 'status');
       toast.setAttribute('aria-live', 'polite');
 
-      pg.replaceChildren(head, banner, chBar, tickerWrap, hubGrid, lbRoot, toast);
+      pg.replaceChildren(head, resilienceBar, banner, chBar, tickerWrap, hubGrid, lbRoot, toast);
 
       pageShell = {
         pg,
         titleTxt,
         helpBtn,
         syncPill,
+        resilience: {
+          bar: resilienceBar,
+          msgTxt: resilienceMsgTxt,
+          cachePill: resilienceCachePill,
+          connectBtn: resilienceConnectBtn,
+          connectTxt: resilienceConnectTxt,
+          retryBtn: resilienceRetryBtn,
+          retryTxt: resilienceRetryTxt
+        },
         newIssueBtn,
         niTxt,
         newPrBtn,
@@ -10489,6 +11204,7 @@
         syncDetailScrollBottomPill,
         detailResizeObserver,
         opCardHost,
+        streamHead,
         streamTitleTxt,
         sortSeg,
         commentsListHost,
@@ -10583,11 +11299,118 @@
       tk.lanesHost.appendChild(makeLane(safeLane2, Math.max(38, safeLane2.length * 7.4), true));
     }
 
+    function buildRightOfflineGuideCard(surfaceEl) {
+      const cat = storeState.errorCategory || 'network_offline';
+      const isLoading = storeState.syncStatus === 'loading';
+      const box = doc.createElement('div');
+      box.className = 'ag-cl-state-card';
+      box.setAttribute('data-testid', 'ag-cl-right-offline-guide');
+      box.setAttribute('data-state', isLoading ? 'loading' : 'error');
+      if (!isLoading) box.setAttribute('data-error-category', cat);
+
+      const topRow = doc.createElement('div');
+      topRow.style.display = 'flex';
+      topRow.style.alignItems = 'center';
+      topRow.style.justifyContent = 'space-between';
+      topRow.style.gap = '8px';
+      topRow.appendChild(buildExpandLeftPaneBtn());
+      box.appendChild(topRow);
+
+      const tt = doc.createElement('div');
+      tt.className = 'ag-cl-state-title';
+      tt.appendChild(createSvg(doc, isLoading ? 'refresh' : 'alert', 14, isLoading ? 'ag-cl-sync-spinner' : ''));
+      const tSp = doc.createElement('span');
+      tSp.textContent = isLoading
+        ? ex('rightLoadingTitle')
+        : (cat === 'rate_limited'
+          ? ex('rightOfflineRateLimitedTitle')
+          : (cat === 'auth_expired' ? ex('rightOfflineAuthTitle') : ex('rightOfflineNetworkTitle')));
+      tt.appendChild(tSp);
+      box.appendChild(tt);
+
+      const sub = doc.createElement('div');
+      sub.className = 'ag-cl-state-sub';
+      if (!isLoading && cat === 'rate_limited') sub.setAttribute('data-ag-rate-limit-countdown', 'true');
+      sub.textContent = isLoading ? ex('rightLoadingSub') : (buildResilienceMessageText() || ex('errorIndexSub'));
+      box.appendChild(sub);
+
+      if (isLoading) {
+        const sk = doc.createElement('div');
+        sk.className = 'ag-cl-skel-lines';
+        ['84%', '66%', '52%'].forEach((w) => {
+          const b = doc.createElement('div');
+          b.className = 'ag-cl-skel-bar';
+          b.style.width = w;
+          sk.appendChild(b);
+        });
+        box.appendChild(sk);
+        return box;
+      }
+
+      const ops = doc.createElement('div');
+      ops.className = 'ag-cl-state-ops';
+
+      const retryBtn = doc.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'ag-cl-btn is-sm is-primary';
+      retryBtn.setAttribute('data-action', 'right-offline-retry');
+      retryBtn.appendChild(createSvg(doc, 'refresh', 11));
+      const rSp = doc.createElement('span');
+      rSp.textContent = ex('btnRetry');
+      retryBtn.appendChild(rSp);
+      retryBtn.addEventListener('click', () => { void syncHubIndex({ force: true }); });
+      ops.appendChild(retryBtn);
+
+      if (cat === 'rate_limited' || cat === 'auth_expired') {
+        const authBtn = doc.createElement('button');
+        authBtn.type = 'button';
+        authBtn.className = 'ag-cl-btn is-sm';
+        authBtn.setAttribute('data-action', 'right-offline-connect');
+        authBtn.textContent = cat === 'auth_expired' ? ex('btnReconnectGithub') : ex('btnConnectGithubHighQuota');
+        authBtn.addEventListener('click', () => { void triggerPasswordlessAuth(surfaceEl); });
+        ops.appendChild(authBtn);
+      }
+
+      const openRepoBtn = doc.createElement('button');
+      openRepoBtn.type = 'button';
+      openRepoBtn.className = 'ag-cl-btn is-sm';
+      openRepoBtn.appendChild(createSvg(doc, 'external', 11));
+      const oSp = doc.createElement('span');
+      oSp.textContent = ex('btnOpenRepoIssues');
+      openRepoBtn.appendChild(oSp);
+      openRepoBtn.addEventListener('click', () => openExternalSafe(REPO_ISSUES_URL));
+      ops.appendChild(openRepoBtn);
+
+      box.appendChild(ops);
+      return box;
+    }
+
     function syncPersistentDetailPane(opts = {}) {
       if (!pageShell) return;
       const shell = pageShell;
       const activeThread = getActiveThreadSummary();
       const comments = getActiveThreadComments();
+
+      // 彻底消灭幽灵空帖 #161：当既无在线数据也无任何历史缓存时，右栏展示统一离线/加载引导卡，绝不伪造绿色 Issue #161 Open
+      if (!activeThread && storeState.threads.length === 0) {
+        const offlineFp = `empty|${lang}|${storeState.syncStatus}|${storeState.errorCategory || ''}|${storeState.rateLimit?.resetEpochSec || 0}`;
+        if (opts.forceOp || shell.lastOpFp !== offlineFp) {
+          shell.lastOpFp = offlineFp;
+          shell.opCardHost.replaceChildren(buildRightOfflineGuideCard(shell.pg));
+        }
+        shell.lastCommentsFp = 'empty';
+        shell.commentsListHost.replaceChildren();
+        if (shell.streamHead) shell.streamHead.hidden = true;
+        if (shell.composer) shell.composer.hidden = true;
+        shell.authBarHost.replaceChildren();
+        shell.lastAuthFp = 'empty';
+        shell.syncDetailScrollBottomPill?.();
+        return;
+      }
+
+      if (shell.streamHead) shell.streamHead.hidden = false;
+      if (shell.composer) shell.composer.hidden = false;
+
       const targetNum = activeThread?.number || storeState.activeThreadNumber || ISSUE_NUMBER;
       const totalComments = Math.max(
         comments.length,
@@ -10734,6 +11557,7 @@
       shell.titleTxt.textContent = ex('hubTitle');
       shell.syncPill.setAttribute('title', ex('statusTooltip'));
       populateSyncPill(shell.syncPill);
+      syncResilienceBar();
       shell.newIssueBtn.className = storeState.rightMode === 'new-issue' ? 'ag-cl-btn is-primary is-active-tab' : 'ag-cl-btn is-primary';
       shell.niTxt.textContent = ex('btnNewTopic').replace(/^\+\s*/, '');
       shell.newPrBtn.className = storeState.rightMode === 'new-pr' ? 'ag-cl-btn is-active-tab' : 'ag-cl-btn';
@@ -11185,35 +12009,40 @@
 
         body.appendChild(buildDualLaneTicker(true));
 
-        // 悬浮卡当前选中帖子精简主楼条
-        const miniOp = doc.createElement('div');
-        miniOp.className = 'ag-cl-fc-op-mini';
-        const miniLeft = doc.createElement('span');
-        miniLeft.className = 'ag-cl-fc-op-mini-left';
-        const im = resolveThreadIconMeta(activeThread || { kind: 'issue', state: 'open' });
-        miniLeft.appendChild(createSvg(doc, im.icon, 12, `ag-cl-tone-${im.tone}`));
-        const miniTitle = doc.createElement('span');
-        miniTitle.className = 'ag-cl-fc-op-mini-title';
-        miniTitle.textContent = activeThread ? `#${activeThread.number} ${activeThread.title}` : `#${storeState.activeThreadNumber}`;
-        miniLeft.appendChild(miniTitle);
-        miniOp.appendChild(miniLeft);
+        // 悬浮卡当前选中帖子精简主楼条（冷启动完全无数据且离线时绝不伪造绿色 #161）
+        const isColdOffline = !activeThread && storeState.threads.length === 0 && storeState.syncStatus === 'error';
+        if (!isColdOffline) {
+          const miniOp = doc.createElement('div');
+          miniOp.className = 'ag-cl-fc-op-mini';
+          const miniLeft = doc.createElement('span');
+          miniLeft.className = 'ag-cl-fc-op-mini-left';
+          const im = resolveThreadIconMeta(activeThread || { kind: 'issue', state: 'open' });
+          miniLeft.appendChild(createSvg(doc, im.icon, 12, `ag-cl-tone-${im.tone}`));
+          const miniTitle = doc.createElement('span');
+          miniTitle.className = 'ag-cl-fc-op-mini-title';
+          miniTitle.textContent = activeThread ? `#${activeThread.number} ${activeThread.title}` : `#${storeState.activeThreadNumber}`;
+          miniLeft.appendChild(miniTitle);
+          miniOp.appendChild(miniLeft);
 
-        const miniOpen = doc.createElement('button');
-        miniOpen.type = 'button';
-        miniOpen.className = 'ag-cl-btn is-ghost';
-        miniOpen.appendChild(createSvg(doc, 'external', 10));
-        miniOpen.addEventListener('click', () => {
-          openExternalSafe(activeThread?.htmlUrl || `${REPO_ISSUES_URL}/${storeState.activeThreadNumber}`);
-        });
-        miniOp.appendChild(miniOpen);
-        body.appendChild(miniOp);
+          const miniOpen = doc.createElement('button');
+          miniOpen.type = 'button';
+          miniOpen.className = 'ag-cl-btn is-ghost';
+          miniOpen.appendChild(createSvg(doc, 'external', 10));
+          miniOpen.addEventListener('click', () => {
+            openExternalSafe(activeThread?.htmlUrl || `${REPO_ISSUES_URL}/${storeState.activeThreadNumber}`);
+          });
+          miniOp.appendChild(miniOpen);
+          body.appendChild(miniOp);
+        }
 
         const streamWrap = doc.createElement('div');
         streamWrap.className = 'ag-cl-detail-scroll-wrap';
 
         const stream = doc.createElement('div');
         stream.className = 'ag-cl-stream';
-        if (comments.length > 0) {
+        if (isColdOffline) {
+          stream.appendChild(buildRightOfflineGuideCard(fc));
+        } else if (comments.length > 0) {
           comments.slice(-20).forEach((c) => stream.appendChild(buildCommentRow(fc, c, true)));
         } else {
           const empty = doc.createElement('div');
@@ -11255,7 +12084,9 @@
 
         const authBar = buildAuthBannerIfNeeded(fc, 'comment');
         if (authBar) body.appendChild(authBar);
-        body.appendChild(buildThreadComposer(fc, activeThread, true));
+        if (!isColdOffline) {
+          body.appendChild(buildThreadComposer(fc, activeThread, true));
+        }
 
         const toast = doc.createElement('div');
         toast.className = 'ag-cl-toast';
@@ -11567,8 +12398,12 @@
       if (disposed) return;
       if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
       if (doc?.visibilityState === 'hidden') return;
-      if (Date.now() - storeState.syncedAt < FOCUS_SYNC_COOLDOWN_MS) return;
-      void syncHubIndex({ force: true, silent: true });
+      const nowMs = Date.now();
+      // 处于限流锁定期或退避窗口内绝不狂刷，尊重配额重置与指数退避节律
+      if (storeState.errorCategory === 'rate_limited' && getRateLimitRemainingSec(nowMs) > 0) return;
+      if (storeState.nextRetryAtMs > nowMs && storeState.retryAttempt > 0) return;
+      if (nowMs - storeState.syncedAt < FOCUS_SYNC_COOLDOWN_MS) return;
+      void syncHubIndex({ force: false, silent: true });
     };
 
     let listenersBound = false;
@@ -11890,9 +12725,10 @@
       disposeSegs();
       disposePersistentSegs();
       if (autoSyncTimer) {
-        clearInterval(autoSyncTimer);
+        clearTimeout(autoSyncTimer);
         autoSyncTimer = null;
       }
+      stopRateLimitCountdownLoop();
       if (authPollTimer) {
         clearTimeout(authPollTimer);
         authPollTimer = null;
@@ -11994,6 +12830,13 @@
         leftPaneCollapsed: storeState.leftPaneCollapsed,
         lightboxOpen: storeState.lightboxOpen,
         syncStatus: storeState.syncStatus,
+        errorCategory: storeState.errorCategory,
+        rateLimit: storeState.rateLimit,
+        cachedFallback: storeState.cachedFallback,
+        cachedAtMs: storeState.cachedAtMs,
+        authExpiredDegraded: storeState.authExpiredDegraded,
+        retryAttempt: storeState.retryAttempt,
+        nextRetryAtMs: storeState.nextRetryAtMs,
         authReady: storeState.authReady,
         authLogin: storeState.authLogin,
         syncMountCount: syncMountExecCount,
@@ -12023,7 +12866,14 @@
     ISSUE_CATEGORIES,
     REACTION_DEFS,
     TICKER_SPEED_OPTIONS,
+    AUTO_SYNC_BACKOFF_STEPS_MS,
     SAFE_URL_RE,
+    formatCountdownMmSs,
+    formatCachedAtClock,
+    formatComposerPlaceholder,
+    parseFrontendRateLimitHeaders,
+    inferErrorCategoryFromResponse,
+    computeAutoSyncBackoffDelayMs,
     sanitizePlainText,
     sanitizeThreadBody,
     sanitizeMarkdownSource,
