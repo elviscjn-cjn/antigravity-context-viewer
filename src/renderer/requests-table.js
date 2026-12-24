@@ -14,6 +14,9 @@
   const MAX_RECORDS = 300;
   const PAGE_STEP = 100;
   const TOAST_TTL_MS = 3000;
+  const LARGE_LIST_ROW_THRESHOLD = 150;
+  const VIRTUAL_ROW_HEIGHT = 42;
+  const VIRTUAL_OVERSCAN = 10;
 
   const HIDDEN_COL_ORDER = Object.freeze(['account', 'session', 'output', 'cost']);
   const EXTENDED_SORT_OPTIONS = Object.freeze([
@@ -800,6 +803,16 @@
       cursor: pointer;
       transition: background-color 110ms ease;
     }
+    .rt-table[data-rt-large="true"] .rt-row {
+      content-visibility: auto;
+      contain-intrinsic-size: 42px;
+    }
+    .rt-vspacer td {
+      padding: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+      pointer-events: none;
+    }
     .rt-row td {
       height: 42px;
       padding: 5px 8px;
@@ -1095,6 +1108,7 @@
       lang: options.lang || 'zh-CN',
       theme: options.theme || 'dark',
       maxRows: Math.min(MAX_RECORDS, Math.max(1, Number(options.maxRows) || MAX_RECORDS)),
+      virtualize: options.virtualize === true,
       disposed: false
     };
 
@@ -1107,13 +1121,22 @@
     let latestPricingSig = '';
     let latestRowCount = 0;
     let latestRenderSig = '';
+    let latestVirtualRangeKey = '';
     let filterSortCache = { sig: '', result: null };
+    // 按 rowKey 缓存已创建的 <tr> 节点与单行视觉签名，排序/筛选/单条流式更新时直接复用既有 DOM
+    const rowNodeCache = new Map();
     const perfStats = {
       sortCount: 0,
       sortCacheHits: 0,
       domRebuildCount: 0,
       renderSkipCount: 0,
-      incrementalPrependCount: 0
+      incrementalPrependCount: 0,
+      rowReuseCount: 0,
+      rowCreateCount: 0,
+      inPlacePatchCount: 0,
+      largeListOptimized: false,
+      virtualWindowActive: false,
+      virtualWindowRange: [0, 0]
     };
 
     // 独立 Shadow Root（不克隆任何既有 DOM）
@@ -1365,9 +1388,16 @@
         if (hidden.includes(colKey)) rootEl.setAttribute(`data-hide-${colKey}`, '1');
         else rootEl.removeAttribute(`data-hide-${colKey}`);
       }
-      if (prevKey !== nextKey && state.expandedCallId) {
-        const detailTd = tbodyEl.querySelector('tr.rt-detail-row td');
-        if (detailTd) detailTd.setAttribute('colspan', String(COLUMNS.length - hidden.length));
+      if (prevKey !== nextKey) {
+        const nextColSpan = String(Math.max(1, COLUMNS.length - hidden.length));
+        if (state.expandedCallId) {
+          const detailTd = tbodyEl.querySelector('tr.rt-detail-row td');
+          if (detailTd) detailTd.setAttribute('colspan', nextColSpan);
+        }
+        const spacerTds = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-vspacer td')) : [];
+        for (const sTd of spacerTds) {
+          sTd.setAttribute('colspan', nextColSpan);
+        }
       }
       return hidden;
     }
@@ -1991,6 +2021,100 @@
       }
     }
 
+    /**
+     * 计算单行展示级内容签名：用于行节点 DOM 复用与局部单行 Patch
+     */
+    function computeRowRenderSignature(rec, costDetail, pricingMeta, todayYmd) {
+      const ts = rtResolveTimestampMs(rec);
+      const isProv = Boolean(rec?.dateIsProvisional === true || rec?.dateSource === 'provisional');
+      const statusInfo = resolveRecordStatus(rec, state.lang);
+      const acctInfo = getAccountInfo(rec);
+      return [
+        state.lang,
+        todayYmd,
+        Number.isFinite(ts) ? ts : 0,
+        isProv ? 1 : 0,
+        rec?.source || '',
+        rec?.cascadeId || '',
+        getSessionTitle(rec),
+        rec?.modelKey || rec?.modelExactId || rec?.model || '',
+        rec?.effort || '',
+        rec?.requestedModel || '',
+        acctInfo.masked,
+        costDetail.inp,
+        costDetail.cacheWrite,
+        costDetail.cacheRead,
+        costDetail.outp,
+        costDetail.isPriced ? (costDetail.costUSD == null ? '' : Number(costDetail.costUSD).toFixed(6)) : 'u',
+        rec?.durationSec ?? '',
+        rec?.ttftSec ?? '',
+        rec?.streamingSec ?? '',
+        rec?.cacheReadPct ?? '',
+        statusInfo.cls,
+        rec?.error || '',
+        pricingMeta?.sig || ''
+      ].join('|');
+    }
+
+    /**
+     * 获取或复用指定 rowKey 的数据行 <tr>，签名一致时零节点创建直接复用
+     */
+    function acquireDataRow(rec, idx, costDetail, pricingMeta, nowDate, todayYmd) {
+      const rowKey = getRecordKey(rec, idx);
+      const rowSig = computeRowRenderSignature(rec, costDetail, pricingMeta, todayYmd);
+      const isExpanded = state.expandedCallId === rowKey;
+      const cached = rowNodeCache.get(rowKey);
+      if (cached && cached.sig === rowSig && cached.tr) {
+        const tr = cached.tr;
+        tr.classList?.toggle?.('is-expanded', isExpanded);
+        tr.setAttribute?.('aria-expanded', isExpanded ? 'true' : 'false');
+        perfStats.rowReuseCount += 1;
+        let detailTr = null;
+        if (isExpanded) {
+          const timeInfo = formatTableTime(rec, nowDate, state.lang);
+          const acctInfo = getAccountInfo(rec);
+          const speedPair = resolveSpeedPair(rec, { ...options, lang: state.lang });
+          detailTr = buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta);
+        }
+        return { tr, detailTr, rowKey, reused: true, sig: rowSig };
+      }
+      const built = buildDataRow(rec, idx, costDetail, pricingMeta, nowDate);
+      rowNodeCache.set(rowKey, { tr: built.tr, sig: rowSig });
+      perfStats.rowCreateCount += 1;
+      return { ...built, reused: false, sig: rowSig };
+    }
+
+    function pruneRowNodeCache(activeKeysSet) {
+      const limit = Math.max(state.maxRows + 64, 364);
+      if (rowNodeCache.size <= limit) return;
+      for (const k of rowNodeCache.keys()) {
+        if (!activeKeysSet.has(k)) {
+          rowNodeCache.delete(k);
+          if (rowNodeCache.size <= limit) break;
+        }
+      }
+    }
+
+    function buildVirtualSpacerRow(heightPx, cls) {
+      const tr = doc.createElement('tr');
+      tr.className = `rt-vspacer ${cls}`;
+      tr.setAttribute('aria-hidden', 'true');
+      const td = doc.createElement('td');
+      td.setAttribute('colspan', String(Math.max(1, COLUMNS.length - state.hiddenCols.length)));
+      td.style.height = `${Math.max(0, Math.round(heightPx))}px`;
+      tr.appendChild(td);
+      return tr;
+    }
+
+    function computeVirtualRange(totalCount) {
+      const viewportH = Math.max(240, Number(scrollWrap.clientHeight || 580));
+      const top = Math.max(0, Number(scrollWrap.scrollTop || 0));
+      const start = Math.max(0, Math.floor(top / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN);
+      const visibleCnt = Math.ceil(viewportH / VIRTUAL_ROW_HEIGHT) + VIRTUAL_OVERSCAN * 2;
+      const end = Math.min(totalCount, start + Math.max(visibleCnt, 24));
+      return { start, end };
+    }
+
     function render(opts = {}) {
       if (state.disposed) return;
       const savedScrollTop = opts.preserveScroll !== false ? scrollWrap.scrollTop : 0;
@@ -2003,8 +2127,8 @@
       const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
       const renderSig = `${filterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
 
-      // 零闪烁全模式短路：轮询快照、过滤/排序条件、展开态与分页未变化时直接跳过重排与 DOM 重建
-      if (!opts.force && latestRenderSig && renderSig === latestRenderSig) {
+      // 零闪烁全模式短路：轮询快照、过滤/排序条件、展开态与分页未变化且非虚拟窗滚动切窗时直接跳过重排与 DOM 重建
+      if (!opts.force && !opts.virtualWindowRefresh && latestRenderSig && renderSig === latestRenderSig) {
         perfStats.renderSkipCount += 1;
         return;
       }
@@ -2023,6 +2147,12 @@
       const visible = rows.slice(0, shownCount);
       const visibleKeys = visible.map((r, i) => getRecordKey(r, i));
 
+      // 超过 150 条自动激活大列表可视区 CSS content-visibility 跳过离屏重排
+      const isLargeList = visible.length > LARGE_LIST_ROW_THRESHOLD;
+      perfStats.largeListOptimized = isLargeList;
+      if (isLargeList) tableEl.setAttribute('data-rt-large', 'true');
+      else tableEl.removeAttribute('data-rt-large');
+
       updateFooter(shownCount, rows.length, pricingMeta);
 
       if (!visible.length) {
@@ -2032,10 +2162,56 @@
         latestRenderedMetaSig = metaSig;
         latestPricingSig = pricingMeta.sig;
         latestRenderSig = renderSig;
+        latestVirtualRangeKey = '';
+        perfStats.virtualWindowActive = false;
+        perfStats.virtualWindowRange = [0, 0];
         perfStats.domRebuildCount += 1;
         return;
       }
       emptyEl.style.display = 'none';
+
+      const nowDate = new Date();
+      const todayYmd = getLocalYmd(nowDate);
+      const useVirtualWindow = Boolean(state.virtualize && isLargeList);
+      perfStats.virtualWindowActive = useVirtualWindow;
+
+      // 显式虚拟滚动模式（>150 条）：仅渲染可视区窗口切片 + 上下占位行，并复用行节点池
+      if (useVirtualWindow) {
+        const { start, end } = computeVirtualRange(visible.length);
+        const rangeKey = `${start}:${end}:${visible.length}`;
+        if (!opts.force && opts.virtualWindowRefresh && rangeKey === latestVirtualRangeKey && renderSig === latestRenderSig) {
+          perfStats.renderSkipCount += 1;
+          return;
+        }
+        const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
+        const targetParent = frag || tbodyEl;
+        if (!frag) tbodyEl.replaceChildren();
+        if (start > 0) targetParent.appendChild(buildVirtualSpacerRow(start * VIRTUAL_ROW_HEIGHT, 'is-top'));
+        for (let i = start; i < end; i++) {
+          const rec = visible[i];
+          const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
+          const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
+          targetParent.appendChild(built.tr);
+          if (built.detailTr) targetParent.appendChild(built.detailTr);
+        }
+        const tailRemaining = visible.length - end;
+        if (tailRemaining > 0) targetParent.appendChild(buildVirtualSpacerRow(tailRemaining * VIRTUAL_ROW_HEIGHT, 'is-bottom'));
+        if (frag) tbodyEl.replaceChildren(frag);
+        latestVisibleKeys = visibleKeys;
+        latestRenderedMetaSig = metaSig;
+        latestPricingSig = pricingMeta.sig;
+        latestRenderSig = renderSig;
+        latestVirtualRangeKey = rangeKey;
+        perfStats.virtualWindowRange = [start, end];
+        perfStats.domRebuildCount += 1;
+        pruneRowNodeCache(new Set(visibleKeys));
+        scrollWrap.scrollTop = savedScrollTop;
+        state.scrollTop = savedScrollTop;
+        return;
+      }
+
+      perfStats.virtualWindowRange = [0, visible.length];
+      latestVirtualRangeKey = '';
 
       // 分页尾部增量追加快速路径：仅 loadedCount 增长且前缀完全一致时直接追加新行，不销毁重建前面已渲染行
       const canAppendPageOnly = metaSig === latestRenderedMetaSig
@@ -2044,22 +2220,67 @@
         && visibleKeys.length > latestVisibleKeys.length
         && latestVisibleKeys.every((k, i) => visibleKeys[i] === k);
       if (canAppendPageOnly) {
-        const nowDate = new Date();
         const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
         const targetParent = frag || tbodyEl;
         for (let i = latestVisibleKeys.length; i < visible.length; i++) {
           const rec = visible[i];
           const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
-          const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+          const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
           targetParent.appendChild(built.tr);
           if (built.detailTr) targetParent.appendChild(built.detailTr);
         }
         if (frag) tbodyEl.appendChild(frag);
         latestVisibleKeys = visibleKeys;
         latestRenderSig = renderSig;
+        pruneRowNodeCache(new Set(visibleKeys));
         scrollWrap.scrollTop = savedScrollTop;
         state.scrollTop = savedScrollTop;
         return;
+      }
+
+      // 同键序列局部单行 Patch 快速路径：key 顺序未变仅少数行数据刷新（如 streaming 更新）时，原地替换变动行而不重建整表
+      const sameKeySequence = metaSig === latestRenderedMetaSig
+        && latestVisibleKeys.length === visibleKeys.length
+        && latestVisibleKeys.length > 0
+        && latestVisibleKeys.every((k, i) => visibleKeys[i] === k);
+      if (sameKeySequence) {
+        const existingRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row')) : [];
+        if (existingRows.length === visible.length) {
+          let patchedAny = false;
+          for (let i = 0; i < visible.length; i++) {
+            const rec = visible[i];
+            const rowKey = visibleKeys[i];
+            const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
+            const nextSig = computeRowRenderSignature(rec, costDetail, pricingMeta, todayYmd);
+            const cached = rowNodeCache.get(rowKey);
+            if (cached && cached.sig === nextSig && existingRows[i] === cached.tr) {
+              perfStats.rowReuseCount += 1;
+              continue;
+            }
+            const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+            rowNodeCache.set(rowKey, { tr: built.tr, sig: nextSig });
+            perfStats.rowCreateCount += 1;
+            const oldTr = existingRows[i];
+            if (oldTr && oldTr.parentNode === tbodyEl) {
+              tbodyEl.insertBefore(built.tr, oldTr);
+              oldTr.remove();
+              if (built.detailTr) {
+                const oldDetail = tbodyEl.querySelector?.(`tr.rt-detail-row[data-rt-detail-for="${rowKey}"]`);
+                if (oldDetail) oldDetail.remove();
+                if (built.tr.nextSibling) tbodyEl.insertBefore(built.detailTr, built.tr.nextSibling);
+                else tbodyEl.appendChild(built.detailTr);
+              }
+            }
+            patchedAny = true;
+          }
+          if (patchedAny) perfStats.inPlacePatchCount += 1;
+          else perfStats.renderSkipCount += 1;
+          latestPricingSig = pricingMeta.sig;
+          latestRenderSig = renderSig;
+          scrollWrap.scrollTop = savedScrollTop;
+          state.scrollTop = savedScrollTop;
+          return;
+        }
       }
 
       const canPrependOnly = !opts.force
@@ -2083,12 +2304,11 @@
             .slice(0, Math.min(latestVisibleKeys.length, visibleKeys.length - shiftIdx))
             .every((k, i) => visibleKeys[shiftIdx + i] === k);
           if (tailMatch) {
-            const nowDate = new Date();
             const firstExisting = tbodyEl.firstChild;
             for (let i = 0; i < shiftIdx; i++) {
               const rec = visible[i];
               const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
-              const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+              const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
               tbodyEl.insertBefore(built.tr, firstExisting);
               if (built.detailTr) tbodyEl.insertBefore(built.detailTr, firstExisting);
             }
@@ -2101,13 +2321,13 @@
             latestVisibleKeys = visibleKeys;
             latestRenderSig = renderSig;
             perfStats.incrementalPrependCount += 1;
+            pruneRowNodeCache(new Set(visibleKeys));
             scrollWrap.scrollTop = savedScrollTop;
             return;
           }
         }
       }
 
-      const nowDate = new Date();
       const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
       const targetParent = frag || tbodyEl;
       if (!frag) tbodyEl.replaceChildren();
@@ -2115,7 +2335,7 @@
       for (let i = 0; i < visible.length; i++) {
         const rec = visible[i];
         const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
-        const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+        const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
         targetParent.appendChild(built.tr);
         if (built.detailTr) targetParent.appendChild(built.detailTr);
       }
@@ -2129,11 +2349,12 @@
       latestPricingSig = pricingMeta.sig;
       latestRenderSig = renderSig;
       perfStats.domRebuildCount += 1;
+      pruneRowNodeCache(new Set(visibleKeys));
       scrollWrap.scrollTop = savedScrollTop;
       state.scrollTop = savedScrollTop;
     }
 
-    // 滚动监听：保留滚动位置，触底自动加载下一批 100 条（上限 300）
+    // 滚动监听：保留滚动位置，虚拟窗模式下同步切窗，触底自动加载下一批 100 条（上限 300）
     function onTableScroll() {
       if (state.disposed) return;
       state.scrollTop = scrollWrap.scrollTop || 0;
@@ -2141,6 +2362,10 @@
       if (nearBottom && state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
         state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
         render({ force: true, preserveScroll: true, reuseSortCache: true });
+        return;
+      }
+      if (state.virtualize && perfStats.virtualWindowActive) {
+        render({ virtualWindowRefresh: true, preserveScroll: true, reuseSortCache: true });
       }
     }
     scrollWrap.addEventListener('scroll', onTableScroll);
@@ -2309,6 +2534,14 @@
       setWidth(w) {
         return applyResponsiveWidth(w);
       },
+      setVirtualize(enabled) {
+        if (state.disposed) return;
+        const nextVal = Boolean(enabled);
+        if (state.virtualize === nextVal) return;
+        state.virtualize = nextVal;
+        latestVirtualRangeKey = '';
+        render({ force: true, preserveScroll: true, reuseSortCache: true });
+      },
       setStatusFilter(fk) {
         if (['all', 'success', 'error'].includes(fk)) {
           if (state.statusFilter === fk && latestRenderSig) return;
@@ -2356,6 +2589,7 @@
         try { doc.removeEventListener?.('keydown', onKeyDown, true); } catch { }
         try { scrollWrap.removeEventListener?.('scroll', onTableScroll); } catch { }
         try { sortCtrl?.destroy?.(); } catch { }
+        try { rowNodeCache.clear(); } catch { }
         try { hostEl.remove?.(); } catch { }
       }
     };
@@ -2365,6 +2599,9 @@
     MAX_RECORDS,
     PAGE_STEP,
     TOAST_TTL_MS,
+    LARGE_LIST_ROW_THRESHOLD,
+    VIRTUAL_ROW_HEIGHT,
+    VIRTUAL_OVERSCAN,
     HIDDEN_COL_ORDER,
     EXTENDED_SORT_OPTIONS,
     REQUESTS_TABLE_CSS,

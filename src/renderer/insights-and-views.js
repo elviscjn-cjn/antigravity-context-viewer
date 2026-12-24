@@ -22,7 +22,9 @@
   const COMMUNITY_FULLPAGE_ID = 'ag-community-lounge-page';
   const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 20;
-  const SESSION_VIEW_KEYS = Object.freeze(['chat', 'trace', 'context', 'squad']);
+  const SESSION_VIEW_KEYS = Object.freeze(['chat', 'context', 'trace', 'squad']);
+  // 会话顶栏 6 标签紧邻标准顺序：对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 🐝
+  const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
   // 顶栏刷新键前置圆形刷新箭头（点击时整圈旋转）
@@ -1012,7 +1014,7 @@
       max-width: 1360px;
       min-width: 0;
       margin: 0 auto;
-      padding: calc(18px + var(--ag-si-float-inset-top, 0px)) 24px 48px;
+      padding: calc(28px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 24px 48px;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -1390,7 +1392,7 @@
         flex: 0 0 44px;
       }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell {
-        padding: calc(14px + var(--ag-si-float-inset-top, 0px)) 14px 36px;
+        padding: calc(24px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 14px 36px;
       }
     }
     @container ag-ci-page (max-width: 520px) {
@@ -1709,7 +1711,7 @@
       max-width: 960px;
       min-width: 0;
       margin: 0 auto;
-      padding: calc(18px + var(--ag-si-float-inset-top, 0px)) 22px 48px;
+      padding: calc(28px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 22px 48px;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
@@ -2005,7 +2007,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       #${PROFILE_HOME_PAGE_ID} .ag-ph-shell {
-        padding: calc(14px + var(--ag-si-float-inset-top, 0px)) 14px 40px;
+        padding: calc(24px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 14px 40px;
       }
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-period-card {
@@ -2107,6 +2109,8 @@
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
+      padding-top: 4px;
+      padding-right: 4px;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-btn {
       height: 30px;
@@ -2779,7 +2783,7 @@
       width: 100%;
       max-width: 1540px;
       margin: 0 auto;
-      padding: calc(18px + var(--ag-si-float-inset-top, 0px)) 24px 48px;
+      padding: calc(28px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 24px 48px;
       gap: 12px;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-header {
@@ -2827,6 +2831,8 @@
       gap: 6px;
       flex-wrap: wrap;
       flex: 1 1 auto;
+      padding-top: 4px;
+      padding-right: 4px;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-head-buttons {
       display: inline-flex;
@@ -3603,7 +3609,7 @@
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-head-actions { justify-content: flex-start; }
     }
     @media (max-width: 700px) {
-      #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell { padding: calc(14px + var(--ag-si-float-inset-top, 0px)) 14px 36px; }
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-shell { padding: calc(24px + max(var(--ag-si-float-inset-top, 0px), var(--ag-si-win-controls-inset-top, 0px))) 14px 36px; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-title { font-size: 20px; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-grid-2x3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-4 { grid-template-columns: minmax(0, 1fr); }
@@ -6194,6 +6200,26 @@
       }
     }
 
+    // 4. 检测右上角悬浮系统窗口控制区（最小化/最大化/×）是否侵入独立页顶部，防止右上角操作按钮与 × 上下贴死
+    let windowControlsInsetTop = 0;
+    if (doc && typeof doc.querySelectorAll === 'function') {
+      try {
+        const winCtrlNodes = Array.from(doc.querySelectorAll(
+          '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], [data-testid*="window-control"], [class*="window-controls"], button[aria-label="Close"], button[aria-label="关闭"]'
+        ) || []);
+        for (const wc of winCtrlNodes) {
+          if (!wc || wc.hidden || wc.style?.display === 'none') continue;
+          if (wc.closest?.(`#${INSIGHTS_FULLPAGE_ID}, #${PROFILE_HOME_PAGE_ID}, #${COMMUNITY_FULLPAGE_ID}`)) continue;
+          const r = safeRect(wc);
+          if (!r || r.width <= 0 || r.height <= 0 || r.height > 72) continue;
+          if (vw > 0 && r.right < vw - 220) continue;
+          if (r.top <= top + 12 && r.bottom > top) {
+            windowControlsInsetTop = Math.max(windowControlsInsetTop, Math.min(64, Math.round(r.bottom - top)));
+          }
+        }
+      } catch { }
+    }
+
     return {
       left,
       top,
@@ -6207,6 +6233,7 @@
       hasNativeSidebarToggle,
       floatInsetTop,
       floatInsetLeft,
+      windowControlsInsetTop,
       hostEl: contentHost,
       source
     };
@@ -6668,6 +6695,7 @@
     let sessionSortBy = 'recent';
     let sessionPage = 1;
     let pendingSearchFocus = false;
+    let topbarTabOrderGuard = doc ? installSessionTopbarTabOrderObserver(doc, win) : null;
     let pendingSearchCaret = 0;
     let pageScrollMemory = 0;
     let pendingFullPageResetScroll = false;
@@ -7566,6 +7594,7 @@
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
             pg.style.setProperty('--ag-si-top', `${rect.top}px`);
             pg.style.setProperty('--ag-si-float-inset-top', `${rect.floatInsetTop || 0}px`);
+            pg.style.setProperty('--ag-si-win-controls-inset-top', `${rect.windowControlsInsetTop || 0}px`);
           } else {
             pg.style.setProperty('position', 'fixed', 'important');
             pg.style.setProperty('inset', 'auto', 'important');
@@ -7580,6 +7609,7 @@
             pg.style.setProperty('--ag-si-left', `${rect.left}px`);
             pg.style.setProperty('--ag-si-top', `${rect.top}px`);
             pg.style.setProperty('--ag-si-float-inset-top', '0px');
+            pg.style.setProperty('--ag-si-win-controls-inset-top', `${rect.windowControlsInsetTop || 0}px`);
           }
           let pageBg = isLight ? '#ffffff' : '#151518';
           const normColorFn = typeof normalizeHex === 'function' ? normalizeHex : null;
@@ -13827,6 +13857,8 @@
       closeArchiveMenu({ skipPendingRerender: true });
       hoverTipEl = null;
       hoverTipTarget = null;
+      try { topbarTabOrderGuard?.disconnect?.(); } catch { }
+      topbarTabOrderGuard = null;
       sidebarBtnEl = null;
       sidebarRowEl = null;
       pageEl = null;
@@ -13900,7 +13932,173 @@
   }
 
   /**
-   * 3. 会话四视角（对话 · 轨迹 · 上下文 · 编队）独立控制器，按 paneId/sessionId 隔离并保留草稿与滚动
+   * 3a. 会话顶栏 6 标签紧邻排序同步器（无抽搐原地重排）：
+   *    确保顶部标签栏严格按「对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 🐝」紧邻排列，
+   *    不销毁任何既有按钮节点，100% 保留 click 事件监听、aria-selected 高亮态与磁吸滑块坐标，
+   *    并同步捕获左右方向键使其按排好后的紧邻顺序切换。
+   */
+  function syncSessionTopbarTabOrder(rootOrDoc, order = SESSION_TOPBAR_TAB_ORDER) {
+    const targetOrder = Array.isArray(order) && order.length ? order : SESSION_TOPBAR_TAB_ORDER;
+    if (!rootOrDoc) return { found: false, reordered: false, order: [] };
+    let tablists = [];
+    try {
+      if (rootOrDoc.classList?.contains?.('om-st-tablist')) {
+        tablists = [rootOrDoc];
+      } else if (typeof rootOrDoc.querySelectorAll === 'function') {
+        tablists = Array.from(rootOrDoc.querySelectorAll('.om-st-tablist') || []);
+      }
+    } catch {
+      tablists = [];
+    }
+    if (!tablists.length) return { found: false, reordered: false, order: [] };
+
+    let anyReordered = false;
+    let lastOrder = [];
+    const getOwnedTabButtons = (tl) => {
+      const kids = Array.from(tl.children || []);
+      return kids.filter((el) => (
+        el
+        && el.classList?.contains?.('om-st-tab')
+        && (el.getAttribute?.('data-om-tab') || el.getAttribute?.('data-om-view'))
+      ));
+    };
+
+    for (const tablist of tablists) {
+      const buttons = getOwnedTabButtons(tablist);
+      if (buttons.length < 2) continue;
+
+      const keyOf = (btn) => String(btn.getAttribute?.('data-om-tab') || btn.getAttribute?.('data-om-view') || '').trim();
+      const currentKeys = buttons.map(keyOf);
+      const rankOf = (key, origIdx) => {
+        const idx = targetOrder.indexOf(key);
+        return idx >= 0 ? idx : targetOrder.length + origIdx;
+      };
+      const desiredButtons = buttons
+        .map((btn, idx) => ({ btn, key: keyOf(btn), rank: rankOf(keyOf(btn), idx) }))
+        .sort((a, b) => a.rank - b.rank)
+        .map((item) => item.btn);
+      const desiredKeys = desiredButtons.map(keyOf);
+      lastOrder = desiredKeys;
+
+      const alreadyOrdered = currentKeys.length === desiredKeys.length
+        && currentKeys.every((k, idx) => k === desiredKeys[idx]);
+
+      if (!alreadyOrdered) {
+        // 原地最小移动重排：不销毁任何按钮节点，100% 保留原有事件监听与选中状态
+        for (let i = 0; i < desiredButtons.length; i += 1) {
+          const wantBtn = desiredButtons[i];
+          const curOwned = getOwnedTabButtons(tablist);
+          if (curOwned[i] === wantBtn) continue;
+          const refNode = curOwned[i] || null;
+          if (refNode && typeof tablist.insertBefore === 'function') {
+            tablist.insertBefore(wantBtn, refNode);
+          } else if (typeof tablist.appendChild === 'function') {
+            tablist.appendChild(wantBtn);
+          }
+        }
+        anyReordered = true;
+        if (tablist.getAttribute?.('data-om-overflow') !== 'true' && tablist.scrollLeft) {
+          tablist.scrollLeft = 0;
+        }
+        try {
+          const gliderFn = typeof globalThis !== 'undefined' && typeof globalThis.attachMagneticSegmentedGlider === 'function'
+            ? globalThis.attachMagneticSegmentedGlider
+            : null;
+          if (gliderFn) {
+            const glider = gliderFn(tablist, '.om-st-tab[data-om-tab], .om-st-tab[data-om-view]', { immediate: true });
+            glider?.sync?.({ immediate: true });
+          }
+        } catch { }
+      }
+
+      // 幂等绑定捕获阶段左右方向键导航，确保键盘切换严格遵循紧邻重排后的真实 DOM 顺序
+      if (tablist.getAttribute?.('data-ag-topbar-order-nav') !== 'true' && typeof tablist.addEventListener === 'function') {
+        tablist.setAttribute?.('data-ag-topbar-order-nav', 'true');
+        tablist.addEventListener('keydown', (ev) => {
+          if (!ev || (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft')) return;
+          const orderedBtns = getOwnedTabButtons(tablist);
+          if (orderedBtns.length < 2) return;
+          const origin = ev.target?.closest?.('.om-st-tab[data-om-tab], .om-st-tab[data-om-view]') || null;
+          if (ev.target && ev.target !== tablist && (!origin || origin.parentElement !== tablist)) return;
+          ev.preventDefault?.();
+          ev.stopImmediatePropagation?.();
+          const activeBtn = origin || orderedBtns.find((b) => b.getAttribute?.('aria-selected') === 'true') || orderedBtns[0];
+          const curIdx = Math.max(0, orderedBtns.indexOf(activeBtn));
+          const step = ev.key === 'ArrowRight' ? 1 : -1;
+          const nextBtn = orderedBtns[(curIdx + step + orderedBtns.length) % orderedBtns.length];
+          if (!nextBtn) return;
+          const nextKey = keyOf(nextBtn);
+          if (nextKey !== 'studio') nextBtn.click?.();
+          nextBtn.focus?.({ preventScroll: true });
+        }, true);
+      }
+    }
+
+    return { found: true, reordered: anyReordered, order: lastOrder };
+  }
+
+  /**
+   * 安装轻量 MutationObserver，监听顶栏标签条创建或重建时首帧自动同步紧邻顺序
+   */
+  function installSessionTopbarTabOrderObserver(doc, win) {
+    if (!doc) return { sync: () => ({ found: false, reordered: false, order: [] }), disconnect: () => {} };
+    let isReordering = false;
+    const syncNow = () => {
+      if (isReordering) return { found: false, reordered: false, order: [] };
+      isReordering = true;
+      try {
+        return syncSessionTopbarTabOrder(doc);
+      } finally {
+        isReordering = false;
+      }
+    };
+    syncNow();
+    const MO = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+    let observer = null;
+    if (typeof MO === 'function' && (doc.body || doc.documentElement)) {
+      let scheduled = false;
+      const runSync = () => {
+        scheduled = false;
+        syncNow();
+      };
+      observer = new MO((mutations) => {
+        if (scheduled || isReordering) return;
+        for (const m of mutations || []) {
+          if (!m || m.type !== 'childList' || !m.addedNodes?.length) continue;
+          for (const node of Array.from(m.addedNodes)) {
+            if (!node || node.nodeType !== 1) continue;
+            if (
+              node.id === 'ag-om-session-tabs'
+              || node.id === 'ag-om-session-tabs-root'
+              || node.classList?.contains?.('om-st-tablist')
+              || node.classList?.contains?.('om-st-tab')
+              || node.querySelector?.('.om-st-tablist')
+            ) {
+              scheduled = true;
+              if (typeof queueMicrotask === 'function') queueMicrotask(runSync);
+              else runSync();
+              return;
+            }
+          }
+        }
+      });
+      try {
+        observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+      } catch {
+        observer = null;
+      }
+    }
+    return {
+      sync: syncNow,
+      disconnect: () => {
+        try { observer?.disconnect?.(); } catch { }
+        observer = null;
+      }
+    };
+  }
+
+  /**
+   * 3. 会话四视角（对话 · 上下文 · 时间线 · 编队）独立控制器，按 paneId/sessionId 隔离并保留草稿与滚动
    */
   function createSessionFourViewsController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
@@ -14440,12 +14638,15 @@
     STANDALONE_TITLEBAR_MASK_ID,
     FULLPAGE_Z_INDEX,
     SESSION_VIEW_KEYS,
+    SESSION_TOPBAR_TAB_ORDER,
     HEATMAP_METRIC_KEYS,
     PROFILE_HEATMAP_MODES,
     INSIGHTS_I18N,
     INSIGHTS_VIEWS_CSS,
     SIDEBAR_INSIGHTS_HOST_CSS,
     getInsightsCopy,
+    syncSessionTopbarTabOrder,
+    installSessionTopbarTabOrderObserver,
     findPrimaryLeftSidebarToggle: findPrimaryLeftSidebarToggleInHost,
     findSidebarInsightsAnchor,
     computeMainContentRect,
@@ -14471,4 +14672,12 @@
   if (rootScope && typeof rootScope === 'object') {
     rootScope.AGInsightsAndViews = exported;
   }
+  // 浏览器真实运行时自动安装一次顶栏标签紧邻排序观察器（测试态由单测显式调用，避免隐式全局副作用）
+  try {
+    const isTestEnv = typeof process !== 'undefined' && (process.env?.AG_METER_TEST_MODE === '1' || process.env?.NODE_TEST_CONTEXT);
+    if (!isTestEnv && typeof document !== 'undefined' && !document.__agSessionTopbarOrderInstalled) {
+      document.__agSessionTopbarOrderInstalled = true;
+      installSessionTopbarTabOrderObserver(document, typeof window !== 'undefined' ? window : null);
+    }
+  } catch { }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
