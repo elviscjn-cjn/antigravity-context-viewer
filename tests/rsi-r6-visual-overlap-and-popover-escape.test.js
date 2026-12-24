@@ -366,3 +366,126 @@ test('RSI R6-5: main.js 静态契约确保精简模式下清理 [data-testid="au
   assert.ok(mainSrc.includes('child.style.flexBasis = \'0px\''), '应将关闭态右侧辅助子分栏残留的 flexBasis 归零以释放主对话区 100% 宽度');
 });
 
+test('RSI R6-6: 导航胶囊正常对话可见且不误杀非模态面板，在账号额度/设置/全屏独立页/模态弹窗下通过 CSS+JS 双重隐藏', () => {
+  const css = cmdkMod.buildCommandPaletteAndNavCss();
+  assert.match(
+    css,
+    /#ag-cmdk-nav-root \.ag-nav-capsule\s*\{[\s\S]*?z-index:\s*900\s*;/,
+    '导航胶囊 z-index 应为 900（高于对话分栏 20~45，远低于账号上拉菜单与顶层弹窗）'
+  );
+  assert.doesNotMatch(
+    css,
+    /#ag-cmdk-nav-root \.ag-nav-capsule\s*\{[\s\S]*?z-index:\s*2147481500/,
+    '导航胶囊不得使用 2147481500 盖住顶层弹窗与账号菜单'
+  );
+  assert.ok(
+    css.includes('html[data-om-fullpage-active="true"] #ag-cmdk-nav-root .ag-nav-capsule')
+      && css.includes('body:has(.settings-modal-container:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule')
+      && css.includes('body:has(#ag-cm-host-accounts-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule'),
+    '必须提供纯 CSS 零延迟隐藏规则覆盖全屏独立页、原生设置弹窗与账号额度页'
+  );
+
+  const { doc } = createLightDomStub();
+  const ctrl = cmdkMod.createCommandPaletteAndNavController({ document: doc, lang: 'zh-CN', observeChatDom: false });
+  ctrl.start();
+  const cap = doc.querySelector('[data-ag-nav-capsule]');
+  assert.ok(cap);
+
+  // 1) 未匹配到 conversation-view 时保持原版兼容回退显示（避免不同布局/版本下正常对话误隐藏）
+  const geoFallback = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoFallback.visible, true);
+  assert.equal(cap.hidden, false);
+
+  // 2) 挂载可见 conversation-view 后按对话区右缘定位
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView._rect = { left: 256, top: 40, right: 1357, bottom: 900, width: 1101, height: 860 };
+  doc.body.appendChild(convView);
+
+  const geoChat = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoChat.visible, true);
+  assert.equal(cap.hidden, false);
+
+  // 3) 非模态 role="dialog" (aria-modal="false") 不得误杀正常对话中的导航胶囊
+  const nonModalCard = doc.createElement('aside');
+  nonModalCard.setAttribute('role', 'dialog');
+  nonModalCard.setAttribute('aria-modal', 'false');
+  nonModalCard._rect = { left: 20, top: 20, right: 320, bottom: 260, width: 300, height: 240 };
+  doc.body.appendChild(nonModalCard);
+  const geoNonModal = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoNonModal.visible, true, '非模态 role="dialog" 不应导致导航胶囊消失');
+  assert.equal(cap.hidden, false);
+  nonModalCard.remove();
+
+  // 4) 依次模拟账号与额度页、宿主设置页、原生设置侧栏、设置弹窗、大模态框覆盖
+  const overlayFactories = [
+    () => {
+      const el = doc.createElement('div');
+      el.id = 'ag-cm-host-accounts-page';
+      el._rect = { left: 256, top: 0, right: 1365, bottom: 912, width: 1109, height: 912 };
+      return el;
+    },
+    () => {
+      const el = doc.createElement('div');
+      el.id = 'ag-cm-host-settings-page';
+      el._rect = { left: 256, top: 0, right: 1365, bottom: 912, width: 1109, height: 912 };
+      return el;
+    },
+    () => {
+      const el = doc.createElement('div');
+      el.setAttribute('data-testid', 'settings-sidebar');
+      el._rect = { left: 0, top: 40, right: 240, bottom: 900, width: 240, height: 860 };
+      return el;
+    },
+    () => {
+      const el = doc.createElement('div');
+      el.className = 'settings-modal-container';
+      el._rect = { left: 120, top: 60, right: 1245, bottom: 860, width: 1125, height: 800 };
+      return el;
+    },
+    () => {
+      const el = doc.createElement('div');
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el._rect = { left: 300, top: 180, right: 1060, bottom: 720, width: 760, height: 540 };
+      return el;
+    }
+  ];
+
+  for (const makeOverlay of overlayFactories) {
+    const overlay = makeOverlay();
+    doc.body.appendChild(overlay);
+    const geoHidden = ctrl.syncNavCapsuleGeometry();
+    assert.equal(geoHidden.visible, false, '打开账号/设置/模态弹窗时应隐藏右侧导航胶囊');
+    assert.equal(geoHidden.reason, 'standalone');
+    assert.equal(cap.hidden, true);
+
+    overlay.remove();
+    const geoRestored = ctrl.syncNavCapsuleGeometry();
+    assert.equal(geoRestored.visible, true, '关闭覆盖页返回对话后应恢复显示导航胶囊');
+    assert.equal(cap.hidden, false);
+  }
+
+  // 5) html[data-om-fullpage-active="true"] 全屏独立页态触发隐藏，关闭后恢复
+  doc.documentElement.setAttribute('data-om-fullpage-active', 'true');
+  assert.equal(ctrl.syncNavCapsuleGeometry().visible, false);
+  assert.equal(cap.hidden, true);
+  doc.documentElement.setAttribute('data-om-fullpage-active', 'false');
+  assert.equal(ctrl.syncNavCapsuleGeometry().visible, true);
+  assert.equal(cap.hidden, false);
+
+  // 6) #ag-cmdk-nav-root 自身内部的 [aria-modal="true"] 不应误触发隐藏判定
+  const navRoot = doc.getElementById('ag-cmdk-nav-root');
+  assert.ok(navRoot);
+  const selfDialog = doc.createElement('div');
+  selfDialog.setAttribute('role', 'dialog');
+  selfDialog.setAttribute('aria-modal', 'true');
+  selfDialog._rect = { left: 300, top: 100, right: 900, bottom: 600, width: 600, height: 500 };
+  navRoot.appendChild(selfDialog);
+  const geoSelf = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoSelf.visible, true, '导航根自身内部 dialog 不应触发外部覆盖隐藏');
+  assert.equal(cap.hidden, false);
+
+  ctrl.dispose();
+});
+
