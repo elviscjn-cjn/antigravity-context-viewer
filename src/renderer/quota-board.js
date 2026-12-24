@@ -16,6 +16,9 @@
     '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
     '  will-change: transform, opacity;',
     '}',
+    '.quota-row .row-top {',
+    '  min-width: 0;',
+    '}',
     '.quota-row.is-pool-switching {',
     '  opacity: 0.72;',
     '  transform: translate3d(0, 3px, 0);',
@@ -493,12 +496,52 @@
     return true;
   }
 
-  function qbIsDocumentHidden(boardNode) {
-    const ownerDoc = boardNode?.ownerDocument || null;
-    if (ownerDoc && typeof ownerDoc.visibilityState === 'string') {
-      return ownerDoc.visibilityState === 'hidden';
+  const QB_HIDDEN_ANCESTOR_SELECTOR = '[hidden], [aria-hidden="true"], [data-collapsed="true"]';
+
+  function qbHasHiddenAttrOrInlineStyle(node) {
+    if (!node || typeof node !== 'object') return false;
+    if (node.hidden === true) return true;
+    if (node.style && (node.style.display === 'none' || node.style.visibility === 'hidden')) return true;
+    if (typeof node.getAttribute === 'function') {
+      if (node.getAttribute('aria-hidden') === 'true' || node.getAttribute('data-collapsed') === 'true') {
+        return true;
+      }
     }
-    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    return false;
+  }
+
+  function qbIsDocumentHidden(boardNode) {
+    const ownerDoc = boardNode?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden')) {
+      return true;
+    }
+    if (!boardNode || typeof boardNode !== 'object') return false;
+    if (boardNode.isConnected === false) return true;
+    if (qbHasHiddenAttrOrInlineStyle(boardNode)) return true;
+    if (typeof boardNode.closest === 'function') {
+      try {
+        if (boardNode.closest(QB_HIDDEN_ANCESTOR_SELECTOR)) return true;
+      } catch { }
+    }
+    let cur = boardNode.parentElement || boardNode.parentNode || null;
+    while (cur && cur !== ownerDoc) {
+      if (qbHasHiddenAttrOrInlineStyle(cur)) return true;
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (ownerWin && typeof ownerWin.getComputedStyle === 'function') {
+      try {
+        const cs = ownerWin.getComputedStyle(boardNode);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+      } catch { }
+    }
+    if (typeof boardNode.getBoundingClientRect === 'function') {
+      try {
+        const rect = boardNode.getBoundingClientRect();
+        if (rect && rect.width === 0 && rect.height === 0) return true;
+      } catch { }
+    }
+    return false;
   }
 
   function qbCreateEl(tag, className, text) {
@@ -1546,7 +1589,8 @@
       refreshCycleGeneration: 0,
       preRefreshItems: null,
       drainDonePromise: null,
-      scanWaiter: null
+      scanWaiter: null,
+      activeScanControl: null
     };
 
     function resolveCurrentLangTag(explicitLang = null) {
@@ -1688,6 +1732,27 @@
       ctrlState.activeTimers.forEach((id) => clearTimeout(id));
       ctrlState.activeTimers.clear();
       ctrlState.scanWaiter = null;
+      ctrlState.activeScanControl = null;
+    }
+
+    function pauseActiveScanForHidden() {
+      if (ctrlState.activeScanControl && !ctrlState.activeScanControl.isStopped()) {
+        return ctrlState.activeScanControl.pause();
+      }
+      return false;
+    }
+
+    function resumeActiveScanIfVisible() {
+      if (
+        ctrlState.refreshCycleActive &&
+        ctrlState.activeScanControl &&
+        ctrlState.activeScanControl.isPaused() &&
+        !ctrlState.activeScanControl.isStopped() &&
+        !qbIsDocumentHidden(boardEl)
+      ) {
+        return ctrlState.activeScanControl.resume();
+      }
+      return false;
     }
 
     function setDialsFetching(active) {
@@ -2125,6 +2190,7 @@
       const main = qbCreateEl('div', 'row-main');
 
       const top = qbCreateEl('div', 'row-top');
+      if (top.style) top.style.minWidth = '0';
       const titleWrap = qbCreateEl('div', 'row-title-wrap');
       const miniRing = buildMiniRingSvg();
       const titleEl = qbCreateEl('h2', 'row-title', item.title);
@@ -2156,15 +2222,8 @@
         }
         pickPoolColor(item.paletteId, colorDot, () => { try { syncStatic(); } catch { } });
       };
-      let pickedByPointer = false;
-      colorDot.addEventListener('pointerdown', (ev) => {
-        ev.stopPropagation();
-        pickedByPointer = true;
-        openPick();
-      });
       colorDot.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (pickedByPointer) { pickedByPointer = false; return; }
         openPick();
       });
       colorDot.addEventListener('dblclick', (ev) => {
@@ -2472,7 +2531,6 @@
     function startPendingNetworkScan(runId) {
       ctrlState.phase = 'scan';
       boardEl?.setAttribute?.('data-board-phase', 'scan');
-      setDialsFetching(true);
       recordEvent('scan_start');
 
       const sweepCycle = 740 * Math.min(QB_PROD_SPEED_SCALE, 1.8);
@@ -2484,9 +2542,80 @@
       }
 
       let stopped = false;
+      let paused = false;
+      let scanFrameId = null;
+      let scanUsesRaf = false;
+
+      function clearScanFrame() {
+        if (scanFrameId === null) return;
+        const id = scanFrameId;
+        scanFrameId = null;
+        if (scanUsesRaf) {
+          ctrlState.activeRafs.delete(id);
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+        } else {
+          ctrlState.activeTimers.delete(id);
+          clearTimeout(id);
+        }
+      }
+
+      function pauseForHidden() {
+        if (stopped || paused) return false;
+        paused = true;
+        clearScanFrame();
+        setDialsFetching(false);
+        for (const row of ctrlState.rows) clearRowScan(row);
+        ctrlState.skippedByHiddenCount += 1;
+        recordEvent('scan_pause_hidden');
+        return true;
+      }
+
+      function scheduleNextScanFrame() {
+        if (stopped || paused || ctrlState.runId !== runId) return;
+        if (qbIsDocumentHidden(boardEl)) {
+          pauseForHidden();
+          return;
+        }
+        clearScanFrame();
+        if (typeof requestAnimationFrame === 'function') {
+          scanUsesRaf = true;
+          const id = requestAnimationFrame((now) => {
+            if (scanFrameId === id) scanFrameId = null;
+            ctrlState.activeRafs.delete(id);
+            tick(Number.isFinite(now) ? now : nowPerf());
+          });
+          scanFrameId = id;
+          ctrlState.activeRafs.add(id);
+        } else {
+          scanUsesRaf = false;
+          const id = setTimeout(() => {
+            if (scanFrameId === id) scanFrameId = null;
+            ctrlState.activeTimers.delete(id);
+            tick(nowPerf());
+          }, 16);
+          scanFrameId = id;
+          ctrlState.activeTimers.add(id);
+        }
+      }
+
+      function resumeFromHidden() {
+        if (stopped || !paused || ctrlState.runId !== runId) return false;
+        if (qbIsDocumentHidden(boardEl)) return false;
+        paused = false;
+        setDialsFetching(true);
+        recordEvent('scan_resume_visible');
+        scheduleNextScanFrame();
+        return true;
+      }
+
       function tick(now) {
         if (stopped || ctrlState.runId !== runId) {
+          clearScanFrame();
           setDialsFetching(false);
+          return;
+        }
+        if (qbIsDocumentHidden(boardEl)) {
+          pauseForHidden();
           return;
         }
         const elapsed = Math.max(0, now - startTime);
@@ -2502,13 +2631,33 @@
             else if (i === headIdx - 1 || i === headIdx + 1) cellEl.classList?.add?.('scan-mid');
           }
         }
-        scheduleRaf(tick);
+        scheduleNextScanFrame();
       }
 
-      scheduleRaf(tick);
+      const scanControl = {
+        runId,
+        pause: pauseForHidden,
+        resume: resumeFromHidden,
+        isPaused: () => paused,
+        isStopped: () => stopped
+      };
+      ctrlState.activeScanControl = scanControl;
+
+      if (qbIsDocumentHidden(boardEl)) {
+        pauseForHidden();
+      } else {
+        setDialsFetching(true);
+        scheduleNextScanFrame();
+      }
+
       return () => {
         if (stopped) return;
         stopped = true;
+        paused = false;
+        clearScanFrame();
+        if (ctrlState.activeScanControl === scanControl) {
+          ctrlState.activeScanControl = null;
+        }
         setDialsFetching(false);
         for (const row of ctrlState.rows) {
           clearRowScan(row);
@@ -2709,11 +2858,15 @@
     }
 
     function tickLiveCountdowns(nowMs = Date.now()) {
-      if (!ctrlState.rows.length) return false;
-      if (ctrlState.hasRenderedOnce && qbIsDocumentHidden(boardEl)) {
-        ctrlState.skippedByHiddenCount += 1;
+      if (qbIsDocumentHidden(boardEl)) {
+        pauseActiveScanForHidden();
+        if (ctrlState.hasRenderedOnce) {
+          ctrlState.skippedByHiddenCount += 1;
+        }
         return false;
       }
+      resumeActiveScanIfVisible();
+      if (!ctrlState.rows.length) return false;
       for (const row of ctrlState.rows) {
         const c = row.committed;
         if (!c) continue;
@@ -2979,7 +3132,14 @@
 
     const ownerDocForVis = boardEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
     function handleVisibilityChange() {
-      if (qbIsDocumentHidden(boardEl)) return;
+      if (qbIsDocumentHidden(boardEl)) {
+        pauseActiveScanForHidden();
+        return;
+      }
+      if (ctrlState.refreshCycleActive) {
+        resumeActiveScanIfVisible();
+        return;
+      }
       if (ctrlState.pendingHiddenItems) {
         const itemsToFlush = ctrlState.pendingHiddenItems;
         const optsToFlush = ctrlState.pendingHiddenOpts || {};
@@ -2996,11 +3156,25 @@
       ownerDocForVis.addEventListener('visibilitychange', handleVisibilityChange);
     }
 
+    const ownerWinForObs = ownerDocForVis?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const BoardRO = ownerWinForObs?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+    let boardResizeObs = null;
+    if (boardEl && typeof BoardRO === 'function') {
+      try {
+        boardResizeObs = new BoardRO(() => handleVisibilityChange());
+        boardResizeObs.observe(boardEl);
+      } catch {
+        boardResizeObs = null;
+      }
+    }
+
     function destroy() {
       ctrlState.runId += 1;
       if (ownerDocForVis && typeof ownerDocForVis.removeEventListener === 'function') {
         ownerDocForVis.removeEventListener('visibilitychange', handleVisibilityChange);
       }
+      try { boardResizeObs?.disconnect?.(); } catch { }
+      boardResizeObs = null;
       cancelAllAnimations();
       setDialsFetching(false);
       ctrlState.refreshCycleActive = false;
@@ -3024,6 +3198,7 @@
         refreshCycleActive: ctrlState.refreshCycleActive,
         activeRafCount: ctrlState.activeRafs.size,
         activeTimerCount: ctrlState.activeTimers.size,
+        scanPausedByHidden: Boolean(ctrlState.activeScanControl?.isPaused?.()),
         hasRenderedOnce: ctrlState.hasRenderedOnce,
         lastBoardSig: ctrlState.lastBoardSig,
         renderCount: ctrlState.renderCount,
