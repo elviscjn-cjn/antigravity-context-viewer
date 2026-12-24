@@ -24,6 +24,8 @@
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
   const PLUGIN_OWNED_ATTR = 'data-ag-ws-owned';
   const DEFAULT_UNDO_QUICK_SECONDS = 15;
+  const MAX_ROW_CLICK_HANDLERS = 1500;
+  const MUTATION_SYNC_DEBOUNCE_MS = 100;
 
   const SESSION_BATCH_I18N = Object.freeze({
     'zh-CN': Object.freeze({
@@ -1002,6 +1004,8 @@
     let historyOpen = false;
     let undoCountdownTimer = null;
     let observer = null;
+    let mutationSyncTimer = null;
+    let mutationSyncRaf = null;
 
     // 核心受控 DOM 节点引用
     let headerBarEl = null;
@@ -2119,6 +2123,22 @@
       }
     }
 
+    function pruneDisconnectedRowHandlers() {
+      for (const [row, handler] of Array.from(rowClickHandlers.entries())) {
+        if (!row || row.isConnected === false) {
+          try { row?.removeEventListener?.('click', handler, true); } catch { }
+          rowClickHandlers.delete(row);
+        }
+      }
+      while (rowClickHandlers.size > MAX_ROW_CLICK_HANDLERS) {
+        const oldest = rowClickHandlers.entries().next().value;
+        if (!oldest) break;
+        const [oldRow, oldHandler] = oldest;
+        try { oldRow?.removeEventListener?.('click', oldHandler, true); } catch { }
+        rowClickHandlers.delete(oldRow);
+      }
+    }
+
     let isSyncingBatchDom = false;
     function syncUI() {
       if (disposed || !doc) return;
@@ -2126,6 +2146,7 @@
       isSyncingBatchDom = true;
       try {
       ensureStyles();
+      pruneDisconnectedRowHandlers();
       const rootContainer = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc.body;
       if (rootContainer && typeof rootContainer.setAttribute === 'function') {
         if (selectionMode) rootContainer.setAttribute('data-ag-batch-mode', 'true');
@@ -2289,6 +2310,43 @@
         doc.addEventListener('keydown', batchKeydownHandler, true);
       }
 
+      const cancelPendingBatchMutationSync = () => {
+        if (mutationSyncTimer !== null) {
+          clearTimeout(mutationSyncTimer);
+          mutationSyncTimer = null;
+        }
+        if (mutationSyncRaf !== null) {
+          try {
+            if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
+            else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
+          } catch { }
+          mutationSyncRaf = null;
+        }
+      };
+
+      const scheduleBatchMutationSync = () => {
+        if (disposed || !started) return;
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+        if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
+        mutationSyncTimer = setTimeout(() => {
+          mutationSyncTimer = null;
+          if (disposed || !started) return;
+          if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+          const raf = (win && typeof win.requestAnimationFrame === 'function')
+            ? win.requestAnimationFrame.bind(win)
+            : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (raf) {
+            mutationSyncRaf = raf(() => {
+              mutationSyncRaf = null;
+              if (!disposed && started) syncUI();
+            });
+          } else {
+            syncUI();
+          }
+        }, MUTATION_SYNC_DEBOUNCE_MS);
+        mutationSyncTimer?.unref?.();
+      };
+
       const isBatchPluginOwnedNode = (n) => {
         if (!n) return true;
         if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
@@ -2301,24 +2359,61 @@
         }
         return false;
       };
+      const isChatMessageAreaNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-view' || tid === 'chat-messages' || tid === 'conversation-messages' || tid === 'agent-response' || tid === 'user-message' || tid === 'cascade-system-message-toolbar') {
+          return true;
+        }
+        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-view"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-response"], [data-testid="user-message"]')) {
+          return true;
+        }
+        return false;
+      };
+      const isSidebarRelatedNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar' || tid === 'conversation-list-header' || tid === 'sidebar-conversations-header') {
+          return true;
+        }
+        if (n.tagName === 'ASIDE') return true;
+        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="left-sidebar"], aside')) {
+          return true;
+        }
+        return false;
+      };
       const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MutationObs && doc?.body && !observer) {
         observer = new MutationObs((mutations) => {
           if (disposed || !started || isSyncingBatchDom) return;
+          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
           let shouldSync = false;
-          for (const m of mutations) {
-            if (isBatchPluginOwnedNode(m.target)) {
-              continue;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i];
+            const t = m?.target;
+            if (!t || isBatchPluginOwnedNode(t)) continue;
+            // O(1) 忽略聊天内容区 DOM 变更，避免切换 1,758 步会话时微任务同步扫侧栏并触发 getBoundingClientRect 回流
+            if (isChatMessageAreaNode(t)) continue;
+            if (isSidebarRelatedNode(t)) {
+              shouldSync = true;
+              break;
             }
-            const added = m.addedNodes ? Array.from(m.addedNodes) : [];
-            const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
-            const hasHostChange = added.some((n) => !isBatchPluginOwnedNode(n)) || removed.some((n) => !isBatchPluginOwnedNode(n));
-            if (hasHostChange) {
+            const added = m?.addedNodes || [];
+            for (let j = 0; j < added.length; j += 1) {
+              const an = added[j];
+              if (!an || isBatchPluginOwnedNode(an) || isChatMessageAreaNode(an)) continue;
+              if (isSidebarRelatedNode(an)) {
+                shouldSync = true;
+                break;
+              }
+            }
+            if (shouldSync) break;
+            if (!headerBarEl || headerBarEl.isConnected === false) {
               shouldSync = true;
               break;
             }
           }
-          if (shouldSync) syncUI();
+          if (shouldSync) scheduleBatchMutationSync();
         });
         try {
           observer.observe(doc.body, { childList: true, subtree: true });
@@ -2361,6 +2456,18 @@
       selectedIds.clear();
       clearUndoCountdownTimer();
       closeConfirmDialog();
+
+      if (mutationSyncTimer !== null) {
+        clearTimeout(mutationSyncTimer);
+        mutationSyncTimer = null;
+      }
+      if (mutationSyncRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
+        } catch { }
+        mutationSyncRaf = null;
+      }
 
       if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
@@ -2408,6 +2515,15 @@
       toggleSelectionMode,
       isSelectionMode: () => selectionMode,
       getSelectedIds: () => Array.from(selectedIds),
+      getStats: () => ({
+        started,
+        disposed,
+        observerActive: Boolean(observer),
+        rowHandlerCount: rowClickHandlers.size,
+        selectedCount: selectedIds.size,
+        selectionMode,
+        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
+      }),
       selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
       selectAllVisible,
       clearSelection,

@@ -105,6 +105,8 @@
   const MAX_THUMB_HD_BYTES = 48 * 1024 * 1024;
   const MAX_THUMB_KEY_LEN = 512 * 1024;
   const FIBER_WALK_MAX_DEPTH = 28;
+  const MUTATION_SLICE_BUDGET_MS = 6;
+  const MAX_PENDING_MUTATION_NODES = 1200;
 
   function readThumbCache(cache, key) {
     if (!cache || !key) return '';
@@ -3968,48 +3970,220 @@
 
     let pendingMutationRecords = [];
     let mutationScanRaf = null;
+    let mutationScanTimer = null;
+    let routeEpoch = 0;
+    let lastKnownHref = '';
+    let pendingRemovalCleanup = false;
+    const pendingAddedNodes = new Set();
+    const pendingAttrRecords = [];
+    const pendingBlockSet = new Set();
+    const pendingPanelSet = new Set();
 
-    function nodeMayContainMediaOrPreview(node) {
-      if (!node || node.nodeType !== 1 || isPluginOwnPanelNode(node)) return false;
-      const tag = node.tagName;
-      if (tag === 'IMG' || tag === 'VIDEO') return true;
-      if (tag === 'A' && typeof node.getAttribute === 'function' && /^file:/i.test(String(node.getAttribute('href') || ''))) {
+    function nowPerfMs() {
+      return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+
+    function readCurrentHref() {
+      try {
+        return typeof window !== 'undefined' ? String(window.location?.href || '') : '';
+      } catch {
+        return '';
+      }
+    }
+
+    lastKnownHref = readCurrentHref();
+
+    function cancelPendingMutationSlice() {
+      if (mutationScanRaf != null) {
+        if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(mutationScanRaf); } catch { } }
+        mutationScanRaf = null;
+      }
+      if (mutationScanTimer != null) {
+        clearTimeout(mutationScanTimer);
+        mutationScanTimer = null;
+      }
+    }
+
+    function pruneDisconnectedMediaRefs() {
+      for (const [block, value] of Array.from(galleries.entries())) {
+        if (!block || !block.isConnected || !value?.host?.isConnected) {
+          try { value?.dispose?.(); } catch { }
+          galleries.delete(block);
+        }
+      }
+      for (const [panel, target] of Array.from(toolbars.entries())) {
+        if (!panel || !panel.isConnected || !target || !target.isConnected) {
+          try { target?.remove?.(); } catch { }
+          toolbars.delete(panel);
+        }
+      }
+      for (const target of Array.from(pending.keys())) {
+        if (!target || !target.isConnected) pending.delete(target);
+      }
+      for (const target of Array.from(posterPending.keys())) {
+        if (!target || !target.isConnected) posterPending.delete(target);
+      }
+      pruneDisconnectedScrollRootObservers();
+    }
+
+    /**
+     * 路由切换时立即丢弃旧会话未处理队列并清理已断连的画廊、预览条与滚动根观察器。
+     */
+    function notifyRouteChange() {
+      routeEpoch += 1;
+      lastKnownHref = readCurrentHref();
+      cancelPendingMutationSlice();
+      pendingMutationRecords = [];
+      pendingRemovalCleanup = false;
+      pendingAddedNodes.clear();
+      pendingAttrRecords.length = 0;
+      pendingBlockSet.clear();
+      pendingPanelSet.clear();
+      pruneDisconnectedMediaRefs();
+    }
+
+    function checkRouteChangedAndDiscard() {
+      const curHref = readCurrentHref();
+      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
+        notifyRouteChange();
         return true;
       }
-      if (typeof node.hasAttribute === 'function' && (
-        node.hasAttribute('data-uri')
-        || node.hasAttribute('data-file-path')
-        || node.hasAttribute('data-local-path')
-        || node.hasAttribute('data-attachment-id')
-        || node.hasAttribute('data-file-preview')
-        || node.hasAttribute('data-file-preview-header')
-      )) {
-        return true;
-      }
-      if (typeof node.matches === 'function' && (node.matches(PREVIEW) || node.matches(ATTACHMENT_CARD))) {
-        return true;
-      }
-      if (node.childElementCount > 0 && typeof node.querySelector === 'function') {
-        return Boolean(node.querySelector(MEDIA_OR_PREVIEW_QUICK_SELECTOR));
-      }
+      if (curHref) lastKnownHref = curHref;
       return false;
     }
 
+    function scheduleMutationSlice() {
+      if (mutationScanRaf != null || mutationScanTimer != null) return;
+      if (typeof requestAnimationFrame === 'function') {
+        mutationScanRaf = requestAnimationFrame(flushPendingMutations);
+      } else {
+        mutationScanTimer = setTimeout(flushPendingMutations, 0);
+        mutationScanTimer?.unref?.();
+      }
+    }
+
+    function hasPendingMutationWork() {
+      return pendingRemovalCleanup
+        || pendingAddedNodes.size > 0
+        || pendingAttrRecords.length > 0
+        || pendingBlockSet.size > 0
+        || pendingPanelSet.size > 0
+        || pendingMutationRecords.length > 0;
+    }
+
+    function collectMediaTargetsFromAddedNode(node) {
+      if (!node || node.nodeType !== 1 || node.isConnected === false || isPluginOwnPanelNode(node)) return;
+      if (node.closest?.(IGNORE)) return;
+      // 在时间切片内仅对位于用户输入区/附件区的节点索引高清缩略图，跳过普通聊天文本节点
+      if (node.tagName === 'IMG') {
+        indexAttachmentThumbImg(node);
+      } else if (node.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER)) {
+        indexAttachmentThumbsInSubtree(node);
+      } else if (node.childElementCount > 0 && typeof node.querySelector === 'function') {
+        if (node.querySelector(USER + ',' + ATTACHMENT_CARD)) {
+          indexAttachmentThumbsInSubtree(node);
+        }
+      }
+      if (!canReadFiles()) return;
+      const panel = previewOwner(node);
+      if (panel) pendingPanelSet.add(panel);
+      if (mode !== 'off' && typeof node.matches === 'function' && node.matches(INLINE)) {
+        pendingBlockSet.add(node.closest('p,li') || node);
+      }
+      if (node.childElementCount > 0 && typeof node.querySelectorAll === 'function') {
+        const sel = mode === 'off' ? PREVIEW : (PREVIEW + ',' + INLINE);
+        const matched = node.querySelectorAll(sel);
+        for (let i = 0; i < matched.length; i++) {
+          const child = matched[i];
+          if (child.matches(PREVIEW)) pendingPanelSet.add(previewOwner(child));
+          else pendingBlockSet.add(child.closest('p,li') || child);
+        }
+      }
+    }
+
+    /**
+     * 每帧 <= 6ms 时间切片增量消费 Mutation 队列，彻底消除切换 1,758 步长会话时的微任务同步扫描风暴。
+     */
     function flushPendingMutations() {
       mutationScanRaf = null;
-      if (!pendingMutationRecords.length) return;
+      mutationScanTimer = null;
+      if (!observer) return;
       if (typeof document !== 'undefined' && document.hidden) {
         pendingMutationRecords = [];
+        pendingAddedNodes.clear();
+        pendingAttrRecords.length = 0;
+        pendingBlockSet.clear();
+        pendingPanelSet.clear();
+        pendingRemovalCleanup = false;
         deferredHiddenScan = true;
         return;
       }
-      const batch = pendingMutationRecords;
-      pendingMutationRecords = [];
-      scan(batch);
+      if (checkRouteChangedAndDiscard()) return;
+
+      const sliceStart = nowPerfMs();
+      const epochAtStart = routeEpoch;
+
+      if (!canReadFiles() && (galleries.size || toolbars.size)) {
+        clear();
+      }
+
+      if (pendingRemovalCleanup) {
+        pendingRemovalCleanup = false;
+        pruneDisconnectedMediaRefs();
+      }
+
+      while (pendingAttrRecords.length > 0 && (nowPerfMs() - sliceStart) < MUTATION_SLICE_BUDGET_MS) {
+        const rec = pendingAttrRecords.shift();
+        const node = rec?.target;
+        if (!node || node.nodeType !== 1 || node.isConnected === false || isPluginOwnPanelNode(node) || node.closest?.(IGNORE)) continue;
+        if (rec.attributeName === 'src' && node.tagName === 'IMG') {
+          indexAttachmentThumbImg(node);
+        }
+        if (!canReadFiles()) continue;
+        const panel = previewOwner(node);
+        if (panel) pendingPanelSet.add(panel);
+        if (rec.attributeName !== 'title' && mode !== 'off' && (rec.attributeName !== 'src' || (node.tagName === 'IMG' && node.closest(ASSISTANT)))) {
+          pendingBlockSet.add(node.closest('p,li') || node);
+        }
+      }
+
+      if (pendingAddedNodes.size > 0 && (nowPerfMs() - sliceStart) < MUTATION_SLICE_BUDGET_MS) {
+        for (const added of pendingAddedNodes) {
+          pendingAddedNodes.delete(added);
+          collectMediaTargetsFromAddedNode(added);
+          if ((nowPerfMs() - sliceStart) >= MUTATION_SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+
+      if (pendingBlockSet.size > 0 && (nowPerfMs() - sliceStart) < MUTATION_SLICE_BUDGET_MS) {
+        for (const block of pendingBlockSet) {
+          pendingBlockSet.delete(block);
+          syncBlock(block);
+          if ((nowPerfMs() - sliceStart) >= MUTATION_SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (pendingPanelSet.size > 0 && (nowPerfMs() - sliceStart) < MUTATION_SLICE_BUDGET_MS) {
+        for (const panel of pendingPanelSet) {
+          pendingPanelSet.delete(panel);
+          syncPreview(panel);
+          if ((nowPerfMs() - sliceStart) >= MUTATION_SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+      if (hasPendingMutationWork()) {
+        scheduleMutationSlice();
+      }
     }
 
     function start() {
       if (observer || !document.body || typeof MutationObserver !== 'function' || !document.body.querySelectorAll) return;
+      lastKnownHref = readCurrentHref();
       ensureMermaidCenterStyle();
       if (typeof IntersectionObserver === 'function') {
         visible = createVisibilityObserver(null);
@@ -4028,65 +4202,51 @@
           deferredHiddenScan = true;
           return;
         }
-        const relevant = [];
-        let hasRemoval = false;
+        if (checkRouteChangedAndDiscard()) return;
+        let queuedAny = false;
         for (let i = 0; i < records.length; i++) {
           const rec = records[i];
           const target = rec && rec.target;
           if (!target || target.nodeType !== 1 || isPluginOwnPanelNode(target)) continue;
           if (rec.type === 'attributes') {
-            if (rec.attributeName === 'title' && !previewOwner(target)) continue;
             if (rec.attributeName === 'src' && target.tagName !== 'IMG' && target.tagName !== 'VIDEO') continue;
-            if (rec.attributeName === 'src' && target.tagName === 'IMG') indexAttachmentThumbImg(target);
-            relevant.push(rec);
+            if (pendingAttrRecords.length < MAX_PENDING_MUTATION_NODES) {
+              pendingAttrRecords.push({ target, attributeName: rec.attributeName });
+              queuedAny = true;
+            }
             continue;
           }
-          let keep = false;
           if (rec.addedNodes && rec.addedNodes.length) {
             for (let j = 0; j < rec.addedNodes.length; j++) {
               const added = rec.addedNodes[j];
-              if (added && added.nodeType === 1 && !isPluginOwnPanelNode(added)) {
-                // Synchronously capture every newly mounted composer/message attachment thumbnail -> HD mapping
-                // before user can press Enter, preventing Antigravity 2.43+ j5b clearing inlineData from degrading to thumbnail.
-                if (added.tagName === 'IMG'
-                  ? Boolean(added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER))
-                  : (Boolean(added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD + ',' + USER)) || Boolean(added.querySelector?.('img')))) {
-                  indexAttachmentThumbsInSubtree(added);
-                }
+              if (!added || added.nodeType !== 1 || isPluginOwnPanelNode(added)) continue;
+              // 仅对直接插入的独立 <img> 极速索引，避免在微任务回调中对大容器执行 querySelector/querySelectorAll
+              if (added.tagName === 'IMG' && added.closest?.(COMPOSER + ',' + ATTACHMENT_CARD)) {
+                indexAttachmentThumbImg(added);
               }
-              if (!keep && nodeMayContainMediaOrPreview(added)) {
-                keep = true;
+              if (pendingAddedNodes.size >= MAX_PENDING_MUTATION_NODES) {
+                const oldest = pendingAddedNodes.values().next().value;
+                if (oldest !== undefined) pendingAddedNodes.delete(oldest);
               }
+              pendingAddedNodes.add(added);
+              queuedAny = true;
             }
           }
           if (rec.removedNodes && rec.removedNodes.length) {
-            if (galleries.size > 0 || toolbars.size > 0 || Boolean(previewOwner(target))) {
+            if (galleries.size > 0 || toolbars.size > 0) {
               for (let j = 0; j < rec.removedNodes.length; j++) {
                 const rem = rec.removedNodes[j];
                 if (rem && rem.nodeType === 1 && !isPluginOwnPanelNode(rem)) {
-                  keep = true;
-                  hasRemoval = true;
+                  pendingRemovalCleanup = true;
+                  queuedAny = true;
                   break;
                 }
               }
             }
           }
-          if (keep) relevant.push(rec);
         }
-        if (!relevant.length) return;
-        if (!hasRemoval && typeof requestAnimationFrame === 'function') {
-          for (let i = 0; i < relevant.length; i++) pendingMutationRecords.push(relevant[i]);
-          if (mutationScanRaf == null) {
-            mutationScanRaf = requestAnimationFrame(flushPendingMutations);
-          }
-        } else {
-          if (mutationScanRaf != null) {
-            if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(mutationScanRaf); } catch { } }
-            mutationScanRaf = null;
-          }
-          const batch = pendingMutationRecords.length ? pendingMutationRecords.concat(relevant) : relevant;
-          pendingMutationRecords = [];
-          scan(batch);
+        if (queuedAny) {
+          scheduleMutationSlice();
         }
       });
       observer.observe(document.body, {
@@ -4112,6 +4272,7 @@
     }
 
     function dispose() {
+      routeEpoch += 1;
       document.removeEventListener('click', handleClick, true);
       document.removeEventListener('change', handleInputChange, true);
       document.removeEventListener('paste', handlePaste, true);
@@ -4130,12 +4291,13 @@
       videoPosterCache.clear();
       pending.clear();
       posterPending.clear();
-      if (mutationScanRaf != null) {
-        if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(mutationScanRaf); } catch { } }
-        try { clearTimeout(mutationScanRaf); } catch { }
-        mutationScanRaf = null;
-      }
+      cancelPendingMutationSlice();
       pendingMutationRecords = [];
+      pendingRemovalCleanup = false;
+      pendingAddedNodes.clear();
+      pendingAttrRecords.length = 0;
+      pendingBlockSet.clear();
+      pendingPanelSet.clear();
       invalidateFrameMeasureCache();
       if (styleCheckRaf != null) {
         if (typeof cancelAnimationFrame === 'function') { try { cancelAnimationFrame(styleCheckRaf); } catch { } }
@@ -4229,7 +4391,26 @@
       for (const { host } of galleries.values()) syncGalleryTheme(host, theme);
     }
 
-    return { start, dispose, setConfig, canPreview, previewFile, openLocalPath, setTheme };
+    return {
+      start,
+      mount: start,
+      dispose,
+      notifyRouteChange,
+      setConfig,
+      canPreview,
+      previewFile,
+      openLocalPath,
+      setTheme,
+      getStats: () => ({
+        observerActive: Boolean(observer),
+        galleriesSize: galleries.size,
+        toolbarsSize: toolbars.size,
+        thumbCacheSize: thumbCache.size,
+        videoPosterCacheSize: videoPosterCache.size,
+        pendingAddedCount: pendingAddedNodes.size,
+        routeEpoch
+      })
+    };
   }
 
   rootScope.AGMediaLightbox = {

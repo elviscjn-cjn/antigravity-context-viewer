@@ -29,6 +29,8 @@
   const BRANCH_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="6.5" r="1.75"/><path d="M4.5 5.25v5.5"/><path d="M11.5 8.25c0 2.1-1.6 3-7 3"/></svg>';
   const CASCADE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
   const HOST_PROVIDER_CACHE_TTL_MS = 5000;
+  const SLICE_BUDGET_MS = 6;
+  const MAX_PENDING_DIRTY_NODES = 1200;
   const hostServiceCache = new WeakMap();
   const hostRouterCache = new WeakMap();
 
@@ -392,9 +394,58 @@
     let syncRafHandle = null;
     let pendingFullSync = false;
     let pendingWhileHidden = false;
+    let routeEpoch = 0;
+    let lastKnownHref = '';
     const pendingDirtyNodes = new Set();
+    const pendingToolbarQueue = [];
+    const pendingToolbarSet = new Set();
     let domObserver = null;
+    let listenersBound = false;
     const disposers = [];
+
+    function nowPerfMs() {
+      return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+
+    function readCurrentHref() {
+      try {
+        return String(win?.location?.href || '');
+      } catch {
+        return '';
+      }
+    }
+
+    lastKnownHref = readCurrentHref();
+
+    function enqueueToolbarForSlice(tb) {
+      if (!tb || tb.isConnected === false || pendingToolbarSet.has(tb)) return;
+      pendingToolbarSet.add(tb);
+      pendingToolbarQueue.push(tb);
+    }
+
+    function notifyRouteChange() {
+      routeEpoch += 1;
+      lastKnownHref = readCurrentHref();
+      pendingFullSync = false;
+      pendingDirtyNodes.clear();
+      pendingToolbarQueue.length = 0;
+      pendingToolbarSet.clear();
+      cancelFrame(syncRafHandle);
+      syncRafHandle = null;
+      closeMenu({ restoreFocus: false });
+    }
+
+    function checkRouteChangedAndDiscard() {
+      const curHref = readCurrentHref();
+      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
+        notifyRouteChange();
+        return true;
+      }
+      if (curHref) lastKnownHref = curHref;
+      return false;
+    }
 
     function isDocHidden() {
       if (!doc) return false;
@@ -897,30 +948,74 @@
         pendingFullSync = false;
         pendingWhileHidden = false;
         pendingDirtyNodes.clear();
+        pendingToolbarQueue.length = 0;
+        pendingToolbarSet.clear();
         return;
       }
       if (isDocHidden()) {
-        if (pendingFullSync || pendingDirtyNodes.size > 0) {
+        if (pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
           pendingWhileHidden = true;
         }
         return;
       }
+      if (checkRouteChangedAndDiscard()) return;
+
       pendingWhileHidden = false;
+      const sliceStart = nowPerfMs();
+      const epochAtStart = routeEpoch;
+
       if (pendingFullSync) {
         pendingFullSync = false;
         pendingDirtyNodes.clear();
-        syncToolbars();
-        return;
+        const allTbs = typeof doc?.querySelectorAll === 'function'
+          ? Array.from(doc.querySelectorAll(TOOLBAR_SEL) || [])
+          : [];
+        for (let i = 0; i < allTbs.length; i += 1) {
+          enqueueToolbarForSlice(allTbs[i]);
+        }
       }
-      if (pendingDirtyNodes.size === 0) return;
-      const targets = new Set();
-      for (const node of pendingDirtyNodes) {
-        collectToolbarsInSubtree(node, targets);
+
+      if (pendingDirtyNodes.size > 0 && (nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+        const extracted = new Set();
+        for (const node of pendingDirtyNodes) {
+          pendingDirtyNodes.delete(node);
+          if (node && node.isConnected !== false) {
+            collectToolbarsInSubtree(node, extracted);
+          }
+          if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        }
+        for (const tb of extracted) {
+          enqueueToolbarForSlice(tb);
+        }
       }
-      pendingDirtyNodes.clear();
-      if (targets.size > 0) {
-        syncToolbarCandidates(Array.from(targets));
-      } else if (activeMenuAnchor && activeMenuAnchor.isConnected === false) {
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+
+      let processedAny = false;
+      while (pendingToolbarQueue.length > 0) {
+        const tb = pendingToolbarQueue.shift();
+        pendingToolbarSet.delete(tb);
+        if (tb && tb.isConnected !== false && tb.__agTurnSideQuestion !== true) {
+          if (tb.getAttribute?.('data-side-question') === 'true' || tb.closest?.(SIDE_QUESTION_SEL)) {
+            tb.__agTurnSideQuestion = true;
+          } else {
+            ensureButtonOnToolbar(tb);
+            processedAny = true;
+          }
+        }
+        if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+      }
+
+      if (activeMenuAnchor && activeMenuAnchor.isConnected === false) {
+        closeMenu({ restoreFocus: false });
+      }
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+      if (pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
+        if (!syncRafHandle) {
+          syncRafHandle = scheduleFrame(flushScheduledSync);
+        }
+      } else if (!processedAny && activeMenuAnchor && activeMenuAnchor.isConnected === false) {
         closeMenu({ restoreFocus: false });
       }
     }
@@ -934,7 +1029,11 @@
         for (let i = 0; i < list.length; i++) {
           const n = list[i];
           if (n && n.nodeType === 1 && n.getAttribute?.('data-ag-ws-owned') !== 'true') {
-            pendingDirtyNodes.add(n);
+            if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
+              pendingDirtyNodes.add(n);
+            } else {
+              pendingFullSync = true;
+            }
           }
         }
         if (pendingDirtyNodes.size === 0 && !pendingFullSync) return;
@@ -948,14 +1047,17 @@
     }
 
     function observe(rootContainer) {
+      if (disposed) return null;
       if (domObserver) {
         try { domObserver.disconnect(); } catch { }
         domObserver = null;
       }
       const targetRoot = rootContainer || doc?.body || doc?.documentElement;
       if (!targetRoot || typeof win?.MutationObserver !== 'function') return null;
+      lastKnownHref = readCurrentHref();
       domObserver = new win.MutationObserver((records) => {
         if (disposed || !Array.isArray(records) || records.length === 0) return;
+        if (checkRouteChangedAndDiscard()) return;
         let dirtyCount = 0;
         for (let i = 0; i < records.length; i++) {
           const rec = records[i];
@@ -963,17 +1065,23 @@
           const added = rec.addedNodes || [];
           for (let j = 0; j < added.length; j++) {
             const an = added[j];
-            // 忽略流式输出纯文本节点与本插件自身注入节点
+            // 忽略流式输出纯文本节点与本插件自身注入节点，仅 O(1) 入队不做重查询
             if (!an || an.nodeType !== 1) continue;
             if (an.getAttribute?.('data-ag-ws-owned') === 'true') continue;
             if (getToolbarReadyState(an) === 'mounted' && an.__agTurnMoreBtn?.isConnected !== false) continue;
-            pendingDirtyNodes.add(an);
+            if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
+              pendingDirtyNodes.add(an);
+            } else {
+              pendingFullSync = true;
+            }
             dirtyCount += 1;
           }
           if (rec.target && rec.target.nodeType === 1 && rec.removedNodes?.length) {
-            const parentTb = rec.target.matches?.(TOOLBAR_SEL) ? rec.target : rec.target.closest?.(TOOLBAR_SEL);
-            if (parentTb) {
-              pendingDirtyNodes.add(parentTb);
+            if (rec.target.getAttribute?.('data-testid') === 'cascade-system-message-toolbar') {
+              if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) pendingDirtyNodes.add(rec.target);
+              dirtyCount += 1;
+            } else if (rec.target.parentElement?.getAttribute?.('data-testid') === 'cascade-system-message-toolbar') {
+              if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) pendingDirtyNodes.add(rec.target.parentElement);
               dirtyCount += 1;
             }
           }
@@ -996,7 +1104,9 @@
       return domObserver;
     }
 
-    if (doc && typeof doc.addEventListener === 'function') {
+    function bindGlobalListeners() {
+      if (listenersBound || !doc || typeof doc.addEventListener !== 'function') return;
+      listenersBound = true;
       const onClick = (ev) => {
         if (disposed) return;
         const moreBtn = ev.target?.closest?.(`[${MORE_BTN_ATTR}="true"]`);
@@ -1042,13 +1152,13 @@
           if (syncRafHandle) {
             cancelFrame(syncRafHandle);
             syncRafHandle = null;
-            if (pendingFullSync || pendingDirtyNodes.size > 0) {
+            if (pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
               pendingWhileHidden = true;
             }
           }
           return;
         }
-        if (pendingWhileHidden || pendingFullSync || pendingDirtyNodes.size > 0) {
+        if (pendingWhileHidden || pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
           pendingWhileHidden = false;
           if (!syncRafHandle) {
             syncRafHandle = scheduleFrame(flushScheduledSync);
@@ -1061,6 +1171,7 @@
       doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
       doc.addEventListener('visibilitychange', onVisibilityChange);
       disposers.push(() => {
+        listenersBound = false;
         doc.removeEventListener?.('click', onClick, true);
         doc.removeEventListener?.('keydown', onKeyDown, true);
         win?.removeEventListener?.('resize', onScrollOrResize);
@@ -1069,13 +1180,18 @@
       });
     }
 
+    bindGlobalListeners();
+
     function dispose() {
       disposed = true;
+      routeEpoch += 1;
       cancelFrame(syncRafHandle);
       syncRafHandle = null;
       pendingFullSync = false;
       pendingWhileHidden = false;
       pendingDirtyNodes.clear();
+      pendingToolbarQueue.length = 0;
+      pendingToolbarSet.clear();
       try { domObserver?.disconnect?.(); } catch { }
       domObserver = null;
       closeMenu({ restoreFocus: false });
@@ -1084,6 +1200,7 @@
         try { fn(); } catch { }
       }
       disposers.length = 0;
+      listenersBound = false;
       try { menuEl?.remove?.(); } catch { }
       try { toastEl?.remove?.(); } catch { }
       try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
@@ -1095,6 +1212,9 @@
       syncToolbars,
       scheduleSyncToolbars,
       observe,
+      mount: observe,
+      start: observe,
+      notifyRouteChange,
       openMenuForButton,
       closeMenu,
       executeBranchForToolbar,
@@ -1103,6 +1223,11 @@
         inFlight,
         menuOpen: Boolean(menuEl && !menuEl.hidden),
         lastForkResult,
+        observerActive: Boolean(domObserver),
+        listenersBound,
+        pendingDirtyCount: pendingDirtyNodes.size,
+        pendingToolbarCount: pendingToolbarQueue.length,
+        routeEpoch,
         pendingNavRecord: pendingNavRecord ? { newCascadeId: pendingNavRecord.newCascadeId, sourceCascadeId: pendingNavRecord.sourceCascadeId } : null
       }),
       dispose
