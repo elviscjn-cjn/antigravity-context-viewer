@@ -825,6 +825,130 @@ function omCollabStatusDotClass(status) {
   return 'om-collab-status-dot';
 }
 
+function omCollabIsActiveStatus(status) {
+  const s = String(status || '').trim().toLowerCase();
+  return s === 'running' || s === 'in_progress' || s === 'working' || s === 'active';
+}
+
+function omCollabAllocateUniqueNodeId(primaryRaw, alternateRaw, fallbackId, usedIds) {
+  const primary = String(primaryRaw || '').trim();
+  const alternate = String(alternateRaw || '').trim();
+  const fallback = String(fallbackId || 'sub').trim() || 'sub';
+  const base = primary || alternate || fallback;
+  if (!usedIds.has(base)) {
+    usedIds.add(base);
+    return base;
+  }
+  if (alternate && alternate !== base && !usedIds.has(alternate)) {
+    usedIds.add(alternate);
+    return alternate;
+  }
+  let seq = 2;
+  let candidate = `${base}#${seq}`;
+  while (usedIds.has(candidate)) {
+    seq += 1;
+    candidate = `${base}#${seq}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
+function omCollabCountActiveAgents(mainAgent, subNodes, delegatedTasks) {
+  const activeKeys = new Set();
+  const idToCanonicalKey = new Map();
+  const activeSubRoles = new Set();
+
+  if (mainAgent && omCollabIsActiveStatus(mainAgent.status)) {
+    activeKeys.add('main');
+  }
+
+  const listSubs = Array.isArray(subNodes) ? subNodes : [];
+  for (let i = 0; i < listSubs.length; i += 1) {
+    const n = listSubs[i];
+    if (!n || typeof n !== 'object') continue;
+    const canonicalKey = String(n.childCid || n.id || `sub-${i}`).trim() || `sub-${i}`;
+    if (n.id) idToCanonicalKey.set(String(n.id), canonicalKey);
+    if (n.childCid) idToCanonicalKey.set(String(n.childCid), canonicalKey);
+    if (omCollabIsActiveStatus(n.status)) {
+      activeKeys.add(canonicalKey);
+      const roleKey = String(n.role || '').trim();
+      if (roleKey) activeSubRoles.add(roleKey);
+    }
+  }
+
+  const listTasks = Array.isArray(delegatedTasks) ? delegatedTasks : [];
+  for (let i = 0; i < listTasks.length; i += 1) {
+    const tk = listTasks[i];
+    if (!tk || typeof tk !== 'object' || !omCollabIsActiveStatus(tk.status)) continue;
+    const explicitId = String(tk.childCid || tk.agentId || '').trim();
+    if (explicitId) {
+      if (explicitId === 'main') {
+        activeKeys.add('main');
+      } else {
+        activeKeys.add(idToCanonicalKey.get(explicitId) || explicitId);
+      }
+      continue;
+    }
+    const roleKey = String(tk.role || '').trim();
+    if (roleKey === 'main') {
+      activeKeys.add('main');
+    } else if (roleKey) {
+      if (!activeSubRoles.has(roleKey)) {
+        activeKeys.add(`role:${roleKey}`);
+      }
+    } else {
+      activeKeys.add(`task:${String(tk.id || i)}`);
+    }
+  }
+
+  return activeKeys.size;
+}
+
+function omCollabDigestText(input) {
+  const str = String(input || '');
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (ch + ((i + 1) & 0xff));
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+function omCollabMatchesSelectedAgent(record, selectedAgentId, selectedAgent, mode) {
+  if (!selectedAgentId) return true;
+  const selId = selectedAgent ? selectedAgent.id : selectedAgentId;
+  const selChildCid = selectedAgent && selectedAgent.childCid ? selectedAgent.childCid : '';
+  const selRole = selectedAgent && selectedAgent.role ? selectedAgent.role : '';
+  const matchesId = (val) => {
+    const clean = String(val || '').trim();
+    if (!clean) return false;
+    return clean === selId || (Boolean(selChildCid) && clean === selChildCid);
+  };
+  if (mode === 'receipt') {
+    const hasExplicit = Boolean(record?.fromAgentId || record?.toAgentId || record?.childCid || record?.agentId);
+    if (hasExplicit) {
+      return matchesId(record.fromAgentId)
+        || matchesId(record.toAgentId)
+        || matchesId(record.childCid)
+        || matchesId(record.agentId)
+        || matchesId(record.fromAgent)
+        || matchesId(record.toAgent);
+    }
+    return matchesId(record?.fromAgent)
+      || matchesId(record?.toAgent)
+      || (Boolean(selRole) && (record?.fromAgent === selRole || record?.toAgent === selRole));
+  }
+  const explicitId = String(record?.childCid || record?.agentId || '').trim();
+  if (explicitId) {
+    return matchesId(explicitId);
+  }
+  return matchesId(record?.role) || (Boolean(selRole) && record?.role === selRole);
+}
+
 function omCollabNormalizeData(data, copy) {
   const src = data && typeof data === 'object' ? data : {};
   const tl = src.timeline || src.tl || src;
@@ -844,6 +968,7 @@ function omCollabNormalizeData(data, copy) {
   const mainRaw = hub?.mainAgent || null;
   const mainNode = {
     id: 'main',
+    childCid: '',
     role: 'main',
     title: String(src.sessionTitle || tl?.sessionTitle || mainRaw?.title || copy.mainAgentFallback),
     modelLabel: String(mainRaw?.modelLabel || latest?.modelLabel || 'Main'),
@@ -862,35 +987,47 @@ function omCollabNormalizeData(data, copy) {
     isMain: true
   };
 
-  const subNodes = subagents.map((s, idx) => ({
-    id: String(s.childCid || s.role || `sub-${idx}`),
-    role: String(s.role || s.type || `subagent-${idx + 1}`),
-    title: String(s.title || s.role || s.type || `subagent-${idx + 1}`),
-    type: String(s.type || s.subagentType || ''),
-    modelLabel: String(s.modelLabel || s.type || 'Subagent'),
-    models: Array.isArray(s.models) ? s.models.filter(Boolean).map(String).slice(0, 8) : [],
-    modelBreakdown: Array.isArray(s.modelBreakdown) ? s.modelBreakdown.filter(Boolean).slice(0, 8) : [],
-    avgTps: omCollabFiniteNonNegOrNull(s.avgStreamTps != null ? s.avgStreamTps : s.avgOverallTps),
-    compositionRatios: s.compositionRatios && typeof s.compositionRatios === 'object' ? s.compositionRatios : null,
-    parentStepIndex: omCollabFiniteNonNegOrNull(s.parentStepIndex),
-    confidence: String(s.confidence || s.attributionConfidence || ''),
-    status: String(s.status || 'completed'),
-    totalTokens: omCollabNonNeg(s.totalTokens, 0),
-    inputTokens: omCollabNonNeg(s.inputTokens, 0),
-    cacheReadTokens: omCollabNonNeg(s.cacheReadTokens, 0),
-    outputTokens: omCollabNonNeg(s.outputTokens, 0),
-    turnCount: Math.round(omCollabNonNeg(s.turnCount, 0)),
-    stepCount: Math.round(omCollabNonNeg(s.callCount || s.stepCount, 0)),
-    durationSec: omCollabFiniteNonNegOrNull(s.durationSec),
-    ctxPct: (() => {
-      const p = omCollabFiniteNonNegOrNull(s.contextPct);
-      return p == null ? null : Math.min(100, p);
-    })(),
-    isMain: false
-  }));
+  const usedNodeIds = new Set(['main']);
+  const subNodes = subagents.map((s, idx) => {
+    const childCid = String(s.childCid || '').trim();
+    const role = String(s.role || s.type || `subagent-${idx + 1}`);
+    const uniqueId = omCollabAllocateUniqueNodeId(
+      childCid || role,
+      s.id || s.agentId,
+      `sub-${idx}`,
+      usedNodeIds
+    );
+    return {
+      id: uniqueId,
+      childCid,
+      role,
+      title: String(s.title || s.role || s.type || `subagent-${idx + 1}`),
+      type: String(s.type || s.subagentType || ''),
+      modelLabel: String(s.modelLabel || s.type || 'Subagent'),
+      models: Array.isArray(s.models) ? s.models.filter(Boolean).map(String).slice(0, 8) : [],
+      modelBreakdown: Array.isArray(s.modelBreakdown) ? s.modelBreakdown.filter(Boolean).slice(0, 8) : [],
+      avgTps: omCollabFiniteNonNegOrNull(s.avgStreamTps != null ? s.avgStreamTps : s.avgOverallTps),
+      compositionRatios: s.compositionRatios && typeof s.compositionRatios === 'object' ? s.compositionRatios : null,
+      parentStepIndex: omCollabFiniteNonNegOrNull(s.parentStepIndex),
+      confidence: String(s.confidence || s.attributionConfidence || ''),
+      status: String(s.status || 'completed'),
+      totalTokens: omCollabNonNeg(s.totalTokens, 0),
+      inputTokens: omCollabNonNeg(s.inputTokens, 0),
+      cacheReadTokens: omCollabNonNeg(s.cacheReadTokens, 0),
+      outputTokens: omCollabNonNeg(s.outputTokens, 0),
+      turnCount: Math.round(omCollabNonNeg(s.turnCount, 0)),
+      stepCount: Math.round(omCollabNonNeg(s.callCount || s.stepCount, 0)),
+      durationSec: omCollabFiniteNonNegOrNull(s.durationSec),
+      ctxPct: (() => {
+        const p = omCollabFiniteNonNegOrNull(s.contextPct);
+        return p == null ? null : Math.min(100, p);
+      })(),
+      isMain: false
+    };
+  });
 
   const nodes = [mainNode, ...subNodes];
-  const runningCount = nodes.filter(n => n.status === 'running' || n.status === 'in_progress').length;
+  const runningCount = omCollabCountActiveAgents(mainNode, subNodes, delegatedTasks);
 
   return {
     nodes,
@@ -983,12 +1120,12 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const cross = Array.isArray(snap?.crossEvents) ? snap.crossEvents : [];
     const tasks = Array.isArray(snap?.delegatedTasks) ? snap.delegatedTasks : [];
     const receipts = Array.isArray(snap?.receipts) ? snap.receipts : [];
-    const nodeSig = nodes.map((n) => `${n.id}:${n.status}:${n.totalTokens}:${n.stepCount}:${n.durationSec ?? ''}`).join(',');
-    const taskSig = tasks.map((tk) => `${tk.role || ''}:${tk.status || ''}`).join(',');
-    const lastCross = cross.length ? cross[cross.length - 1] : null;
-    const lastRc = receipts.length ? receipts[receipts.length - 1] : null;
+    const nodeSig = nodes.map((n) => `${n.id}\x1f${n.role}\x1f${n.title}\x1f${n.status}\x1f${n.totalTokens}\x1f${n.inputTokens}\x1f${n.cacheReadTokens}\x1f${n.outputTokens}\x1f${n.turnCount}\x1f${n.stepCount}\x1f${n.durationSec ?? ''}\x1f${n.ctxPct ?? ''}\x1f${n.modelLabel}\x1f${n.modelBreakdown?.length || 0}`).join('\x1e');
+    const crossSig = cross.map((ev) => `${ev.stepIndex ?? ''}\x1f${ev.kind || ''}\x1f${ev.role || ''}\x1f${ev.agentId || ''}\x1f${ev.childCid || ''}\x1f${ev.status || ''}\x1f${ev.totalTokens ?? ''}\x1f${ev.durationSec ?? ''}\x1f${ev.summary || ''}\x1f${ev.detail || ''}`).join('\x1e');
+    const taskSig = tasks.map((tk) => `${tk.id || ''}\x1f${tk.childCid || ''}\x1f${tk.agentId || ''}\x1f${tk.role || ''}\x1f${tk.type || ''}\x1f${tk.status || ''}\x1f${tk.title || ''}\x1f${tk.summary || ''}`).join('\x1e');
+    const receiptSig = receipts.map((rc) => `${rc.id || ''}\x1f${rc.stepIndex ?? ''}\x1f${rc.kind || ''}\x1f${rc.status || ''}\x1f${rc.fromAgent || ''}\x1f${rc.toAgent || ''}\x1f${rc.fromAgentId || ''}\x1f${rc.toAgentId || ''}\x1f${rc.summary || ''}\x1f${rc.detail || ''}`).join('\x1e');
     const theme = st.opts?.theme || 'dark';
-    return `${lang}|${theme}|${nodes.length}|${snap?.runningCount || 0}|${nodeSig}|${cross.length}:${lastCross?.stepIndex ?? ''}:${lastCross?.status || ''}|${tasks.length}:${taskSig}|${receipts.length}:${lastRc?.id || ''}`;
+    return `${lang}|${theme}|${nodes.length}|${snap?.runningCount || 0}|${omCollabDigestText(nodeSig)}|${cross.length}:${omCollabDigestText(crossSig)}|${tasks.length}:${omCollabDigestText(taskSig)}|${receipts.length}:${omCollabDigestText(receiptSig)}`;
   }
 
   const scrollRoot = doc.createElement('div');
@@ -1268,7 +1405,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       const kids = doc.createElement('div');
       kids.className = 'om-collab-graph-kids';
       for (const sub of snap.subagents) {
-        const isSel = st.selectedAgentId === sub.role || st.selectedAgentId === sub.id;
+        const isSel = st.selectedAgentId === sub.id;
         const chip = doc.createElement('button');
         chip.type = 'button';
         chip.className = `om-collab-graph-chip${isSel ? ' is-selected' : ''}`;
@@ -1283,7 +1420,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         chip.appendChild(name);
         chip.appendChild(tok);
         chip.addEventListener('click', () => {
-          st.selectedAgentId = isSel ? null : sub.role;
+          st.selectedAgentId = isSel ? null : sub.id;
           renderAll();
         });
         kids.appendChild(chip);
@@ -1299,7 +1436,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     nodesGrid.className = 'om-collab-nodes-grid';
 
     for (const ag of snap.nodes) {
-      const isSel = st.selectedAgentId === ag.id || st.selectedAgentId === ag.role;
+      const isSel = st.selectedAgentId === ag.id;
       const card = doc.createElement('div');
       card.className = `om-collab-node${isSel ? ' is-selected' : ''}`;
       card.setAttribute('data-om-collab-node', ag.id);
@@ -1363,13 +1500,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       card.appendChild(bar);
       card.appendChild(foot);
       card.addEventListener('click', () => {
-        st.selectedAgentId = isSel ? null : ag.role;
+        st.selectedAgentId = isSel ? null : ag.id;
         renderAll(null, { kind: 'node', key: ag.id });
       });
       card.addEventListener('keydown', (ev) => {
         if (ev?.key === 'Enter' || ev?.key === ' ') {
           ev.preventDefault?.();
-          st.selectedAgentId = isSel ? null : ag.role;
+          st.selectedAgentId = isSel ? null : ag.id;
           renderAll(null, { kind: 'node', key: ag.id });
         }
       });
@@ -1387,7 +1524,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     netCard.appendChild(canvas);
 
     const selectedAgent = st.selectedAgentId
-      ? snap.nodes.find(n => n.role === st.selectedAgentId || n.id === st.selectedAgentId)
+      ? snap.nodes.find(n => n.id === st.selectedAgentId) || null
       : null;
     if (selectedAgent) {
       const insp = doc.createElement('section');
@@ -1544,7 +1681,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
     const cq = st.crossQuery.trim().toLowerCase();
     let visCross = snap.crossEvents.filter(ev => {
-      if (st.selectedAgentId && ev.role !== st.selectedAgentId && ev.agentId !== st.selectedAgentId) return false;
+      if (!omCollabMatchesSelectedAgent(ev, st.selectedAgentId, selectedAgent, 'cross')) return false;
       if (!cq) return true;
       return `${ev.role || ''} ${ev.detail || ''}`.toLowerCase().includes(cq);
     });
@@ -1619,7 +1756,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     tasksCard.appendChild(tFilterSeg);
 
     const visTasks = snap.delegatedTasks.filter(tk => {
-      if (st.selectedAgentId && tk.role !== st.selectedAgentId) return false;
+      if (!omCollabMatchesSelectedAgent(tk, st.selectedAgentId, selectedAgent, 'task')) return false;
       if (st.taskFilter !== 'all' && classifyTaskStatus(tk) !== st.taskFilter) return false;
       return true;
     });
@@ -1691,13 +1828,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       const ang = -Math.PI / 2 + (i / Math.max(1, relSubs.length)) * Math.PI * 2;
       const pt = { x: relCx + Math.cos(ang) * 228, y: relCy + Math.sin(ang) * 120 };
       relPos.set(n.id, pt);
-      if (n.role) relPos.set(n.role, pt);
-      if (n.title) relPos.set(n.title, pt);
+      if (n.role && !relPos.has(n.role)) relPos.set(n.role, pt);
+      if (n.title && !relPos.has(n.title)) relPos.set(n.title, pt);
     });
     const relEdges = new Map();
     for (const ev of snap.crossEvents) {
-      const fromKey = String(ev.from || ev.fromAgent || ev.role || 'main');
-      const toKey = String(ev.to || ev.toAgent || (fromKey === 'main' ? (relSubs[0]?.id || 'main') : 'main'));
+      const fromKey = String(ev.childCid || ev.agentId || ev.from || ev.fromAgent || ev.role || 'main');
+      const toKey = String(ev.toAgentId || ev.to || ev.toAgent || (fromKey === 'main' ? (relSubs[0]?.id || 'main') : 'main'));
       if (fromKey === toKey) continue;
       const a = relPos.get(fromKey) || relPos.get(relTitle(fromKey));
       const b = relPos.get(toKey) || relPos.get(relTitle(toKey));
@@ -1844,7 +1981,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
     const eq = st.eventQuery.trim().toLowerCase();
     const visReceipts = snap.receipts.filter(rc => {
-      if (st.selectedAgentId && rc.fromAgent !== st.selectedAgentId && rc.toAgent !== st.selectedAgentId) return false;
+      if (!omCollabMatchesSelectedAgent(rc, st.selectedAgentId, selectedAgent, 'receipt')) return false;
       if (st.eventFilter !== 'all' && classifyEventKind(rc) !== st.eventFilter) return false;
       if (!eq) return true;
       return `${rc.fromAgent || ''} ${rc.toAgent || ''} ${rc.summary || ''} ${rc.detail || ''}`.toLowerCase().includes(eq);
@@ -2052,10 +2189,52 @@ function renderAgentCollabHubWidget(tl) {
   const receipts = Array.isArray(hub?.interactionReceipts) ? hub.interactionReceipts : [];
   const mainAgent = hub?.mainAgent || null;
 
+  const agentNodes = [];
+  const usedWidgetNodeIds = new Set(['main']);
+  if (mainAgent) {
+    agentNodes.push({
+      id: 'main',
+      childCid: '',
+      role: 'main',
+      modelLabel: mainAgent.modelLabel || 'Main',
+      status: mainAgent.status || 'completed',
+      callCount: Number(mainAgent.callCount || 0),
+      totalTokens: Number(mainAgent.totalTokens || 0),
+      inputTokens: Number(mainAgent.inputTokens || 0),
+      cacheReadTokens: Number(mainAgent.cacheReadTokens || 0),
+      outputTokens: Number(mainAgent.outputTokens || 0),
+      durationSec: mainAgent.durationSec ?? null
+    });
+  }
+  const widgetSubNodes = [];
+  subagents.forEach((s, idx) => {
+    const childCid = String(s.childCid || '').trim();
+    const role = String(s.role || s.type || `subagent-${idx + 1}`);
+    const uniqueId = omCollabAllocateUniqueNodeId(
+      childCid || role,
+      s.id || s.agentId,
+      `sub-${idx}`,
+      usedWidgetNodeIds
+    );
+    const node = {
+      id: uniqueId,
+      childCid,
+      role,
+      modelLabel: s.modelLabel || s.type || 'Subagent',
+      status: s.status || 'completed',
+      callCount: Number(s.callCount || 0),
+      totalTokens: Number(s.totalTokens || 0),
+      inputTokens: Number(s.inputTokens || 0),
+      cacheReadTokens: Number(s.cacheReadTokens || 0),
+      outputTokens: Number(s.outputTokens || 0),
+      durationSec: s.durationSec ?? null
+    };
+    agentNodes.push(node);
+    widgetSubNodes.push(node);
+  });
+
   const totalAgents = mainAgent ? (1 + subagents.length) : subagents.length;
-  const activeAgents = (mainAgent && mainAgent.status === 'running' ? 1 : 0)
-    + subagents.filter(s => s?.status === 'running' || s?.status === 'in_progress').length
-    + delegatedTasks.filter(d => d?.status === 'in_progress').length;
+  const activeAgents = omCollabCountActiveAgents(mainAgent, widgetSubNodes, delegatedTasks);
 
   if (countPill) {
     countPill.textContent = `${totalAgents}`;
@@ -2101,40 +2280,10 @@ function renderAgentCollabHubWidget(tl) {
   if (emptyBox) emptyBox.hidden = true;
   workspaceBox.hidden = false;
 
-  const agentNodes = [];
-  if (mainAgent) {
-    agentNodes.push({
-      id: 'main',
-      role: 'main',
-      modelLabel: mainAgent.modelLabel || 'Main',
-      status: mainAgent.status || 'completed',
-      callCount: Number(mainAgent.callCount || 0),
-      totalTokens: Number(mainAgent.totalTokens || 0),
-      inputTokens: Number(mainAgent.inputTokens || 0),
-      cacheReadTokens: Number(mainAgent.cacheReadTokens || 0),
-      outputTokens: Number(mainAgent.outputTokens || 0),
-      durationSec: mainAgent.durationSec ?? null
-    });
-  }
-  subagents.forEach((s, idx) => {
-    agentNodes.push({
-      id: s.childCid || s.role || `sub-${idx}`,
-      role: s.role || s.type || `subagent-${idx + 1}`,
-      modelLabel: s.modelLabel || s.type || 'Subagent',
-      status: s.status || 'completed',
-      callCount: Number(s.callCount || 0),
-      totalTokens: Number(s.totalTokens || 0),
-      inputTokens: Number(s.inputTokens || 0),
-      cacheReadTokens: Number(s.cacheReadTokens || 0),
-      outputTokens: Number(s.outputTokens || 0),
-      durationSec: s.durationSec ?? null
-    });
-  });
-
   if (topoList) {
     topoList.replaceChildren();
     for (const ag of agentNodes) {
-      const isSel = state.collabSelectedAgent === ag.id || state.collabSelectedAgent === ag.role;
+      const isSel = state.collabSelectedAgent === ag.id;
       const card = document.createElement('div');
       card.className = `ctx-collab-node-card${isSel ? ' is-selected' : ''}`;
       card.setAttribute('data-collab-agent', ag.id);
@@ -2169,13 +2318,16 @@ function renderAgentCollabHubWidget(tl) {
       card.appendChild(meta);
 
       card.addEventListener('click', () => {
-        state.collabSelectedAgent = isSel ? null : ag.role;
+        state.collabSelectedAgent = isSel ? null : ag.id;
         renderAgentCollabHubWidget(tl);
       });
       card.addEventListener('mouseenter', () => {
         if (!swimlaneBox) return;
         for (const elNode of Array.from(swimlaneBox.querySelectorAll?.('[data-swim-agent]') || [])) {
-          const match = elNode.getAttribute('data-swim-agent') === ag.role || elNode.getAttribute('data-swim-agent') === ag.id;
+          const swimId = elNode.getAttribute('data-swim-agent-id') || '';
+          const match = swimId
+            ? (swimId === ag.id || (Boolean(ag.childCid) && swimId === ag.childCid))
+            : (elNode.getAttribute('data-swim-agent') === ag.id || elNode.getAttribute('data-swim-agent') === ag.role);
           elNode.classList?.toggle?.('is-linked', match);
         }
       });
@@ -2190,10 +2342,13 @@ function renderAgentCollabHubWidget(tl) {
   }
 
   const activeFilter = state.collabSelectedAgent || null;
+  const activeSelectedNode = activeFilter
+    ? agentNodes.find((n) => n.id === activeFilter) || null
+    : null;
 
   if (swimlaneBox) {
     swimlaneBox.replaceChildren();
-    const laneEvents = collabEvents.filter(ev => !activeFilter || ev.role === activeFilter || ev.agentId === activeFilter);
+    const laneEvents = collabEvents.filter(ev => omCollabMatchesSelectedAgent(ev, activeFilter, activeSelectedNode, 'cross'));
     if (!laneEvents.length) {
       const m = document.createElement('div');
       m.className = 'timeline-turn-meta';
@@ -2204,6 +2359,9 @@ function renderAgentCollabHubWidget(tl) {
         const row = document.createElement('div');
         row.className = 'ctx-radar-row';
         row.setAttribute('data-swim-agent', ev.role || ev.agentId || '');
+        if (ev.childCid || ev.agentId) {
+          row.setAttribute('data-swim-agent-id', String(ev.childCid || ev.agentId));
+        }
         const top = document.createElement('div');
         top.className = 'ctx-radar-top';
         const lSp = document.createElement('span');
@@ -2230,7 +2388,7 @@ function renderAgentCollabHubWidget(tl) {
 
   if (tasksBox) {
     tasksBox.replaceChildren();
-    const visibleTasks = delegatedTasks.filter(d => !activeFilter || d.role === activeFilter);
+    const visibleTasks = delegatedTasks.filter(d => omCollabMatchesSelectedAgent(d, activeFilter, activeSelectedNode, 'task'));
     if (!visibleTasks.length) {
       const m = document.createElement('div');
       m.className = 'timeline-turn-meta';
@@ -2265,7 +2423,7 @@ function renderAgentCollabHubWidget(tl) {
     receiptStream.replaceChildren();
     receiptDetail.replaceChildren();
     const visibleReceipts = receipts.filter(r =>
-      !activeFilter || r.fromAgent === activeFilter || r.toAgent === activeFilter
+      omCollabMatchesSelectedAgent(r, activeFilter, activeSelectedNode, 'receipt')
     );
     if (!visibleReceipts.length) {
       const emptyR = document.createElement('div');
