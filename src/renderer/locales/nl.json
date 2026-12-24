@@ -978,6 +978,8 @@
   "media.unmute": "Geluid aan",
   "media.lightbox.title": "Afbeelding- en videolightbox inschakelen",
   "media.lightbox.desc": "Open medialinks, chatbijlagen en afbeeldingen of video's uit de bestandenboom in de lightbox; uitschakelen geeft volledig door aan de standaardweergave, los van inline weergave hierboven.",
+  "settings.questionNavCapsule.title": "Zwevende vragennavigatiebalk weergeven",
+  "settings.questionNavCapsule.desc": "Toont vorige vraag, volgende vraag en bladwijzers rechts van de chat. Sneltoetsen blijven beschikbaar wanneer deze is verborgen.",
   "settings.codeCollapse.title": "Lange codeblokken automatisch samenvouwen",
   "settings.codeCollapse.desc": "Vouwt lange codeblokken in de chat automatisch samen met knoppen onderaan voor uitvouwen en kopiëren; uitschakelen herstelt direct",
   "settings.codeCollapse.thresholdTitle": "Regeldrempel voor samenvouwen",

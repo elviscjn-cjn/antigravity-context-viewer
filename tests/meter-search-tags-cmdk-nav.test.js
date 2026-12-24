@@ -1957,3 +1957,81 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   emptyController.dispose();
   void t;
 });
+
+test('提问导航悬浮条关闭时仍保留 Ctrl+K 命令面板、书签读写与设置持久化往返', (t) => {
+  const { getPluginSettings, savePluginSettings } = require('../lib/meter-collector');
+  const tmpAgDir = makeTmpDir(t, 'acv-qnav-settings-');
+  const collectorOpts = { agDir: tmpAgDir };
+
+  // 1) collector 持久化：缺省为 true，顶层 false、无关项更新、嵌套 true/false 均准确保持
+  assert.equal(getPluginSettings(collectorOpts).questionNavCapsuleEnabled, true, '缺省旧配置应保持默认开启');
+  savePluginSettings({ questionNavCapsuleEnabled: false }, collectorOpts);
+  assert.equal(getPluginSettings(collectorOpts).questionNavCapsuleEnabled, false, '顶层设为 false 后应持久化为 false');
+  savePluginSettings({ inlineMediaMode: 'expanded' }, collectorOpts);
+  assert.equal(getPluginSettings(collectorOpts).questionNavCapsuleEnabled, false, '更新其他偏好后不得把 false 覆盖回 true');
+  assert.equal(getPluginSettings(collectorOpts).inlineMediaMode, 'expanded');
+  savePluginSettings({ uiPreferences: { questionNavCapsuleEnabled: true } }, collectorOpts);
+  assert.equal(getPluginSettings(collectorOpts).questionNavCapsuleEnabled, true, '嵌套 uiPreferences=true 应生效');
+  savePluginSettings({ uiPreferences: { questionNavCapsuleEnabled: false } }, collectorOpts);
+  assert.equal(getPluginSettings(collectorOpts).questionNavCapsuleEnabled, false, '嵌套 uiPreferences=false 应生效');
+
+  // 2) 控制器关闭悬浮条时：DOM 隐藏，但 Ctrl+K 命令面板、书签与提问跳转不受影响
+  const storage = createMemoryStorage();
+  const { doc } = createFakeDom();
+  const jumped = [];
+  const calls = [];
+  const messages = [
+    { role: 'user', stepIndex: 0, turnIndex: 1, text: '第一个问题' },
+    { role: 'assistant', stepIndex: 1, turnIndex: 1, text: '第一条回复' },
+    { role: 'user', stepIndex: 2, turnIndex: 2, text: '第二个问题' }
+  ];
+  const makeCtrl = () => rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    lang: 'zh-CN',
+    storage,
+    env: { AG_METER_TEST_MODE: '1' },
+    now: () => 1700000000000,
+    isNavCapsuleEnabled: () => false,
+    getCurrentSession: () => ({ cascadeId: 'sess-qnav-off', title: '关闭悬浮条会话' }),
+    getCurrentStepIndex: () => 2,
+    getCurrentSessionMessages: () => messages,
+    onJumpToMessage: (payload) => { jumped.push(payload); },
+    setTimeout: (fn) => fn(),
+    clearTimeout: () => { },
+    actionHandlers: {
+      toggleMode: () => { calls.push('toggleMode'); return 'ok'; }
+    }
+  });
+
+  const controller = makeCtrl();
+  controller.start();
+  const cap = doc.querySelector('[data-ag-nav-capsule]');
+  assert.ok(cap);
+  assert.equal(cap.hidden, true, '关闭时悬浮条必须隐藏');
+  assert.equal(cap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+
+  // Ctrl+K 快捷键仍可正常打开命令面板并执行命令
+  const openEvt = doc.dispatchKeyDown(makeKeyEvent({ key: 'k', code: 'KeyK', ctrlKey: true }));
+  assert.equal(openEvt.defaultPrevented, true);
+  assert.equal(controller.getPaletteState().open, true);
+  controller.setPaletteInput('>mode');
+  controller.selectPaletteItem(0);
+  assert.deepEqual(calls, ['toggleMode']);
+
+  // 书签与上一提问跳转功能及持久化数据完好无损
+  const bm = controller.toggleBookmarkAt({ stepIndex: 0, role: 'user', preview: '保留的书签' });
+  assert.equal(bm.bookmarked, true);
+  controller.openBookmarksPanel();
+  assert.equal(controller.getPaletteState().bookmarksPanelOpen, true);
+  assert.ok(controller.getMarkup().bookmarks.includes('保留的书签'));
+  const prevRes = controller.jumpToQuestion('prev');
+  assert.equal(prevRes.ok, true);
+  assert.equal(jumped[0].stepIndex, 0);
+
+  controller.dispose();
+  const controller2 = makeCtrl();
+  controller2.start();
+  assert.equal(controller2.getBookmarks('sess-qnav-off').length, 1, '重挂载后书签数据必须完整保留');
+  assert.equal(doc.querySelector('[data-ag-nav-capsule]').hidden, true);
+  controller2.dispose();
+});

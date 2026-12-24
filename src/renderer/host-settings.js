@@ -5615,6 +5615,7 @@ function createHostSettingsController(deps = {}) {
       capabilities: {
         toolsAvailable: Boolean(acSnap.toolsAvailable),
         inlineMediaAvailable: rootSnap.inlineMediaAvailable !== false,
+        questionNavCapsuleAvailable: rootSnap.questionNavCapsuleAvailable !== false,
         profileHomeEnabled: typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true
       }
     });

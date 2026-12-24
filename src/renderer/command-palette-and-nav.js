@@ -2132,6 +2132,11 @@
     const searchBackend = typeof options.searchBackend === 'function' ? options.searchBackend : null;
     const tagsBackend = typeof options.tagsBackend === 'function' ? options.tagsBackend : null;
     const getDisplayMode = typeof options.getDisplayMode === 'function' ? options.getDisplayMode : null;
+    const isNavCapsuleEnabledFn = typeof options.isNavCapsuleEnabled === 'function' ? options.isNavCapsuleEnabled : null;
+    function isNavCapsuleEnabledNow() {
+      if (!isNavCapsuleEnabledFn) return true;
+      return safeInvoke(isNavCapsuleEnabledFn, true) !== false;
+    }
     const baseHandlers = { ...(options.handlers || {}), ...(options.actionHandlers || {}) };
     const handlerAliases = {
       toggleMode: options.onToggleDisplayMode,
@@ -3540,6 +3545,12 @@
       const cap = dom.navCapsule;
       if (!cap || !doc) return { visible: false, rightPx: 12, reason: 'unmounted' };
 
+      if (!isNavCapsuleEnabledNow()) {
+        cap.hidden = true;
+        cap.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+        return { visible: false, rightPx: 12, reason: 'disabled' };
+      }
+
       if (isStandalonePageVisibleNow()) {
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'standalone');
@@ -3658,6 +3669,10 @@
       overlay.appendChild(panel);
 
       const navCapsule = makeEl('div', 'ag-nav-capsule', { 'data-ag-nav-capsule': '1' });
+      if (!isNavCapsuleEnabledNow()) {
+        navCapsule.hidden = true;
+        navCapsule.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+      }
       const navDefs = [
         { action: 'prev', icon: ICONS.arrowUp, label: copy.prevQuestion },
         { action: 'next', icon: ICONS.arrowDown, label: copy.nextQuestion },

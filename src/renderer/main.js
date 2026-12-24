@@ -566,6 +566,20 @@
       return saved !== 'false';
     } catch { return true; }
   })();
+  let cmdPaletteNavUiCtrl = null;
+  let questionNavCapsuleEnabled = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      if (typeof boot?.questionNavCapsuleEnabled === 'boolean') return boot.questionNavCapsuleEnabled;
+      if (typeof boot?.uiPreferences?.questionNavCapsuleEnabled === 'boolean') return boot.uiPreferences.questionNavCapsuleEnabled;
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_question_nav_capsule_enabled') : null;
+      return saved !== 'false';
+    } catch { return true; }
+  })();
+  function applyQuestionNavCapsuleEnabled(value) {
+    questionNavCapsuleEnabled = Boolean(value);
+    try { cmdPaletteNavUiCtrl?.syncNavCapsuleGeometry?.(); } catch { }
+  }
   let fileLinkContextMenuEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_file_link_context_menu_enabled') : null;
@@ -46102,6 +46116,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_lightbox_enabled', fileLightboxEnabled ? 'true' : 'false'); } catch { }
           mediaLightboxCtrl?.setConfig({ lightboxEnabled: fileLightboxEnabled });
         }
+        const savedQuestionNavCapsule = settingsRes.questionNavCapsuleEnabled ?? settingsRes.uiPreferences?.questionNavCapsuleEnabled;
+        if (!prefToggleTracker.get('questionNavCapsuleEnabled')?.inFlight && typeof savedQuestionNavCapsule === 'boolean') {
+          applyQuestionNavCapsuleEnabled(savedQuestionNavCapsule);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_question_nav_capsule_enabled', questionNavCapsuleEnabled ? 'true' : 'false'); } catch { }
+        }
         const savedFileLinkMenu = settingsRes.fileLinkContextMenuEnabled ?? settingsRes.uiPreferences?.fileLinkContextMenuEnabled;
         if (savedFileLinkMenu !== undefined) {
           fileLinkContextMenuEnabled = savedFileLinkMenu === true;
@@ -52016,6 +52035,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return {
           lang: currentPanelLanguage || 'zh-CN',
           inlineMediaAvailable: Boolean(mediaLightboxCtrl && hasMediaReader()),
+          questionNavCapsuleAvailable: !isEmbeddedIde,
           strictUpdateState: strict,
           rendererVersion: METER_RENDERER_VERSION,
           rendererDisplayVersion: formatDisplayVersion(METER_RENDERER_VERSION),
@@ -52474,6 +52494,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             savingInlineMediaMode,
             fileLightboxEnabled: Boolean(fileLightboxEnabled),
             inlineMediaAvailable: Boolean(mediaLightboxCtrl && hasMediaReader()),
+            questionNavCapsuleEnabled: Boolean(questionNavCapsuleEnabled),
+            questionNavCapsuleAvailable: !isEmbeddedIde,
             codeCollapseEnabled: codeCollapsePrefs.enabled === true,
             codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
@@ -52604,6 +52626,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               workspaceFileTreeSingleClickNewTab: buildSwFb('workspaceFileTreeSingleClickNewTab', workspaceFileTreeSingleClickNewTab),
               composerDraftPersistenceEnabled: buildSwFb('composerDraftPersistenceEnabled', composerDraftPersistenceEnabled),
               fileLightboxEnabled: buildSwFb('fileLightboxEnabled', fileLightboxEnabled),
+              questionNavCapsuleEnabled: buildSwFb('questionNavCapsuleEnabled', questionNavCapsuleEnabled),
               codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               turnBranchEnabled: buildSwFb('turnBranchEnabled', turnBranchEnabled),
@@ -53311,6 +53334,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               fileLightboxEnabled = Boolean(val);
               mediaLightboxCtrl?.setConfig({ lightboxEnabled: fileLightboxEnabled });
             },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'questionNavCapsuleEnabled') {
+          const prev = questionNavCapsuleEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'questionNavCapsuleEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_question_nav_capsule_enabled',
+            onApplyState: applyQuestionNavCapsuleEnabled,
             onUiSync: () => { syncHostSettingsUi(); }
           });
           return;
@@ -80463,7 +80500,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     // 注册 3.995：RSI 超级实用主义生产力三件套（会话批量操作与跨项目迁移 + 本地磁盘占用与存储清理中心 + 超精准全文/#tag检索与 Ctrl+K 命令面板导航）
     let sessionBatchUiCtrl = null;
     let sessionStorageUiCtrl = null;
-    let cmdPaletteNavUiCtrl = null;
     const RSI_IPC_METHOD_BY_ROUTE = Object.freeze({
       '/session-batch-action': 'sessionBatchAction',
       '/session-storage-stats': 'getSessionStorageStats',
@@ -80553,6 +80589,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             window: typeof window !== 'undefined' ? window : null,
             getTheme: getThemeFn,
             getLang: getLangFn,
+            isNavCapsuleEnabled: () => questionNavCapsuleEnabled,
             getCurrentSessionId: () => state.route || '',
             getCurrentStepIndex: () => lastNavTurnIdx,
             getCurrentSessionMessages: () => {

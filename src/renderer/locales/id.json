@@ -978,6 +978,8 @@
   "media.unmute": "Aktifkan suara",
   "media.lightbox.title": "Aktifkan lightbox gambar dan video",
   "media.lightbox.desc": "Buka tautan media, lampiran obrolan, dan gambar atau video pohon berkas di lightbox; matikan untuk meneruskan sepenuhnya ke pratinjau bawaan, terpisah dari pengaturan pratinjau sebaris di atas.",
+  "settings.questionNavCapsule.title": "Tampilkan bilah navigasi pertanyaan mengambang",
+  "settings.questionNavCapsule.desc": "Menampilkan pertanyaan sebelumnya, pertanyaan berikutnya, dan marka buku di sisi kanan obrolan. Pintasan keyboard tetap berfungsi saat disembunyikan.",
   "settings.codeCollapse.title": "Ciutkan blok kode panjang otomatis",
   "settings.codeCollapse.desc": "Otomatis menciutkan blok kode panjang di obrolan dengan tombol bentangkan dan salin di bawah; menonaktifkan langsung memulihkan",
   "settings.codeCollapse.thresholdTitle": "Batas baris penciutan kode",

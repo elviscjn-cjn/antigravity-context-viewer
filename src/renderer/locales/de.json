@@ -978,6 +978,8 @@
   "media.unmute": "Ton einschalten",
   "media.lightbox.title": "Bild- und Video-Lightbox aktivieren",
   "media.lightbox.desc": "Öffnet Medienlinks, Chat-Anhänge und Bilder oder Videos aus dem Dateibaum in der Lightbox; deaktiviert wird vollständig an die native Vorschau durchgereicht, unabhängig vom Inline-Rendering oben.",
+  "settings.questionNavCapsule.title": "Schwebende Fragen-Navigationsleiste anzeigen",
+  "settings.questionNavCapsule.desc": "Zeigt vorherige Frage, nächste Frage und Lesezeichen rechts neben dem Chat an. Tastenkürzel bleiben auch ausgeblendet verfügbar.",
   "settings.codeCollapse.title": "Lange Codeblöcke automatisch einklappen",
   "settings.codeCollapse.desc": "Lange Codeblöcke im Chat automatisch mit unteren Buttons zum Erweitern und Kopieren einklappen; beim Deaktivieren sofort wiederhergestellt",
   "settings.codeCollapse.thresholdTitle": "Zeilenschwelle zum Einklappen",

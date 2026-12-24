@@ -978,6 +978,8 @@
   "media.unmute": "Ativar som",
   "media.lightbox.title": "Ativar lightbox de imagens e vídeos",
   "media.lightbox.desc": "Abre links de mídia, anexos do chat e imagens ou vídeos da árvore de arquivos no lightbox; desativar libera a visualização nativa, independente da renderização em linha acima.",
+  "settings.questionNavCapsule.title": "Mostrar barra flutuante de navegação de perguntas",
+  "settings.questionNavCapsule.desc": "Exibe pergunta anterior, próxima pergunta e favoritos à direita do chat. Os atalhos de teclado continuam disponíveis quando oculta.",
   "settings.codeCollapse.title": "Recolher blocos de código longos automaticamente",
   "settings.codeCollapse.desc": "Recolhe blocos longos no chat com botões inferiores de expandir e copiar; desativar restaura imediatamente",
   "settings.codeCollapse.thresholdTitle": "Limite de linhas para recolher",

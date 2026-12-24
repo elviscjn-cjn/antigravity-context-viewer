@@ -240,6 +240,82 @@ test('RSI R6-2: 提问书签浮条 syncNavCapsuleGeometry 跟随对话视口右�
   ctrl.dispose();
 });
 
+test('RSI R6-2b: 提问书签浮条支持 isNavCapsuleEnabled 开关，关闭时挂载即隐藏、重算不反弹，重开后恢复避让与独立页隐藏', () => {
+  const { doc } = createLightDomStub();
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView._rect = { left: 256, top: 40, right: 1065, bottom: 900, width: 809, height: 860 };
+  doc.body.appendChild(convView);
+
+  // 1) 未传 isNavCapsuleEnabled 时保持默认显示，向后兼容
+  const defaultCtrl = cmdkMod.createCommandPaletteAndNavController({ document: doc, lang: 'zh-CN', observeChatDom: false });
+  defaultCtrl.start();
+  const defaultCap = doc.querySelector('[data-ag-nav-capsule]');
+  assert.ok(defaultCap);
+  assert.equal(defaultCap.hidden, false);
+  assert.equal(defaultCap.getAttribute('data-ag-nav-hidden-reason'), null);
+  defaultCtrl.dispose();
+
+  // 2) 初始关闭时首帧挂载即隐藏，多次几何重算保持隐藏
+  let navEnabled = false;
+  const ctrl = cmdkMod.createCommandPaletteAndNavController({
+    document: doc,
+    lang: 'zh-CN',
+    observeChatDom: false,
+    isNavCapsuleEnabled: () => navEnabled
+  });
+  ctrl.start();
+  const cap = doc.querySelector('[data-ag-nav-capsule]');
+  assert.ok(cap);
+  assert.equal(cap.hidden, true, '关闭状态下挂载后浮条必须立即隐藏');
+  assert.equal(cap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+
+  const geoHidden = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoHidden.visible, false);
+  assert.equal(geoHidden.reason, 'disabled');
+  assert.equal(cap.hidden, true);
+
+  // 模拟窗口点击/视图变化后仍保持隐藏
+  doc.dispatchEvent?.({ type: 'click', target: convView });
+  const geoStillHidden = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoStillHidden.visible, false);
+  assert.equal(geoStillHidden.reason, 'disabled');
+  assert.equal(cap.hidden, true);
+
+  // 3) 重新开启后立即恢复显示并遵循右栏避让与独立全页自动隐藏
+  navEnabled = true;
+  const geoReopened = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoReopened.visible, true);
+  assert.equal(geoReopened.rightPx, 312);
+  assert.equal(cap.hidden, false);
+  assert.equal(cap.getAttribute('data-ag-nav-hidden-reason'), null);
+
+  const clPage = doc.createElement('div');
+  clPage.id = 'ag-community-lounge-page';
+  clPage._rect = { left: 256, top: 0, right: 1365, bottom: 912, width: 1109, height: 912 };
+  doc.body.appendChild(clPage);
+  const geoStandalone = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoStandalone.visible, false);
+  assert.equal(geoStandalone.reason, 'standalone');
+  assert.equal(cap.hidden, true);
+  clPage.remove();
+
+  // 4) 再次关闭后隐藏，销毁重挂载依然保持隐藏
+  navEnabled = false;
+  const geoOffAgain = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoOffAgain.visible, false);
+  assert.equal(geoOffAgain.reason, 'disabled');
+  assert.equal(cap.hidden, true);
+
+  ctrl.dispose();
+  ctrl.start();
+  const remountedCap = doc.querySelector('[data-ag-nav-capsule]');
+  assert.ok(remountedCap);
+  assert.equal(remountedCap.hidden, true);
+  assert.equal(remountedCap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+  ctrl.dispose();
+});
+
 test('RSI R6-3: 顶栏磁盘胶囊优先锚定 pane-titlebar-toolbar 避开窗口控制键，且四分类明细卡挂于 body 逃逸顶栏裁剪并支持一键复制摘要', () => {
   const { doc, win } = createLightDomStub();
   const header = doc.createElement('div');

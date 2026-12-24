@@ -577,7 +577,10 @@ function loadHostSettingsController(env, opts = {}) {
   const sideEffects = [];
   const ctrl = sandbox.__create({
     t,
-    getSnapshot: () => ({ lang: langRef.lang }),
+    getSnapshot: () => ({
+      lang: langRef.lang,
+      ...(opts.questionNavCapsuleAvailable !== undefined ? { questionNavCapsuleAvailable: opts.questionNavCapsuleAvailable } : {})
+    }),
     getNativeSettingsSnapshot: () => ({
       settings: opts.settingsState || {
         themeMode: 'auto',
@@ -1028,4 +1031,28 @@ test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡�
   assert.equal(fxOff.some((e) => e.type === 'settingChange'), false, '关闭个人主页时严禁静默修改 profileHomeEnabled 开关');
   assert.equal(fxOff.some((e) => e.type === 'openProfileBilling'), false, '关闭个人主页时不得打开个人主页');
   assert.equal(fxOff.some((e) => e.type === 'nativeAction' && e.act === 'showToast'), true, '应给出开启个人主页的明确提示');
+});
+
+test('10. 提问导航悬浮条开关支持中英文搜索直达会话设置，且嵌入 IDE 不可用时自动隐藏索引项', () => {
+  const env = createFakeHostEnv();
+  const { ctrl } = loadHostSettingsController(env, { questionNavCapsuleAvailable: true });
+  ctrl.start({ watchDom: false });
+
+  for (const kw of ['提问导航', '悬浮条', '书签', 'question navigation', 'bookmarks']) {
+    const hits = ctrl.searchSettingsForTest(kw);
+    const hit = hits.find((e) => e.id === 'cvSession.questionNavCapsuleEnabled');
+    assert.ok(hit, `搜索「${kw}」应命中 cvSession.questionNavCapsuleEnabled`);
+    assert.equal(hit.subpage, 'session');
+    assert.equal(hit.targetId, 'ag-ns-row-question-nav-capsule-enabled');
+  }
+
+  const envEmbedded = createFakeHostEnv();
+  const { ctrl: ctrlEmbedded } = loadHostSettingsController(envEmbedded, { questionNavCapsuleAvailable: false });
+  ctrlEmbedded.start({ watchDom: false });
+  const embeddedHits = ctrlEmbedded.searchSettingsForTest('提问导航');
+  assert.equal(
+    embeddedHits.some((e) => e.id === 'cvSession.questionNavCapsuleEnabled'),
+    false,
+    '嵌入 IDE 不挂载悬浮条时，搜索索引不应暴露无效开关'
+  );
 });

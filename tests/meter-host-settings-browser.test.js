@@ -910,6 +910,101 @@ test('设置快捷入口跳转宿主设置页高亮目标区块且与搜索高�
     assert.equal(fallbackCheck.mode, 'fallback');
     assert.equal(fallbackCheck.targetActive, true);
     assert.equal(fallbackCheck.panelActive, false);
+
+    await t.test('question navigation capsule switch toggles visibility immediately, persists, and keeps Ctrl+K alive', async () => {
+      const result = await cdp.evaluate(`(async () => {
+        // 确保存在可见对话视图以便验证悬浮条显隐与重算
+        let conv = document.querySelector('[data-testid="conversation-view"]');
+        if (!conv) {
+          conv = document.createElement('div');
+          conv.setAttribute('data-testid', 'conversation-view');
+          conv.style.cssText = 'position:fixed;left:240px;top:40px;width:900px;height:680px;pointer-events:none;';
+          document.body.appendChild(conv);
+        }
+        window.__agRsiProductivityCtrls?.cmd?.syncNavCapsuleGeometry?.();
+        document.getElementById('ag-cm-host-settings-nav')?.click();
+        await new Promise((r) => setTimeout(r, 150));
+
+        const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+        const sidebarTab = sr?.getElementById('ag-ns-flat-tab-sidebar');
+        sidebarTab?.click();
+        await new Promise((r) => setTimeout(r, 100));
+
+        const row = sr?.getElementById('ag-ns-row-question-nav-capsule-enabled');
+        const sw = sr?.getElementById('ag-ns-sw-questionNavCapsuleEnabled');
+        const cap = document.querySelector('[data-ag-nav-capsule]');
+        const initialChecked = sw?.getAttribute('aria-checked');
+        const initialCapHidden = cap ? cap.hidden : null;
+
+        // 关闭开关
+        sw?.click();
+        await new Promise((r) => setTimeout(r, 150));
+        const offChecked = sw?.getAttribute('aria-checked');
+        const offCapHidden = cap ? cap.hidden : null;
+        const offReason = cap?.getAttribute('data-ag-nav-hidden-reason');
+        const offLs = localStorage.getItem('ag_question_nav_capsule_enabled');
+
+        // 触发几何重算与窗口 resize 后必须保持隐藏
+        window.dispatchEvent(new Event('resize'));
+        window.__agRsiProductivityCtrls?.cmd?.syncNavCapsuleGeometry?.();
+        await new Promise((r) => setTimeout(r, 80));
+        const offAfterResizeHidden = cap ? cap.hidden : null;
+
+        // 关闭状态下 Ctrl+K 命令面板依然可用
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 60));
+        const paletteOpenWhileOff = Boolean(window.__agRsiProductivityCtrls?.cmd?.getPaletteState?.()?.open);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 40));
+
+        // 重新打开开关
+        sw?.click();
+        await new Promise((r) => setTimeout(r, 150));
+        const onChecked = sw?.getAttribute('aria-checked');
+        const onCapHidden = cap ? cap.hidden : null;
+        const onReason = cap?.getAttribute('data-ag-nav-hidden-reason');
+        const onLs = localStorage.getItem('ag_question_nav_capsule_enabled');
+
+        const savedValues = (window.__testSavedPayloads || [])
+          .filter((p) => p && Object.prototype.hasOwnProperty.call(p, 'questionNavCapsuleEnabled'))
+          .map((p) => p.questionNavCapsuleEnabled);
+
+        return {
+          hasRow: Boolean(row && !row.hidden),
+          hasSwitch: Boolean(sw),
+          hasCap: Boolean(cap),
+          initialChecked,
+          initialCapHidden,
+          offChecked,
+          offCapHidden,
+          offReason,
+          offLs,
+          offAfterResizeHidden,
+          paletteOpenWhileOff,
+          onChecked,
+          onCapHidden,
+          onReason,
+          onLs,
+          savedValues
+        };
+      })()`);
+      assert.equal(result.hasRow, true);
+      assert.equal(result.hasSwitch, true);
+      assert.equal(result.hasCap, true);
+      assert.equal(result.initialChecked, 'true');
+      assert.equal(result.initialCapHidden, false);
+      assert.equal(result.offChecked, 'false');
+      assert.equal(result.offCapHidden, true);
+      assert.equal(result.offReason, 'disabled');
+      assert.equal(result.offLs, 'false');
+      assert.equal(result.offAfterResizeHidden, true);
+      assert.equal(result.paletteOpenWhileOff, true);
+      assert.equal(result.onChecked, 'true');
+      assert.equal(result.onCapHidden, false);
+      assert.equal(result.onReason, null);
+      assert.equal(result.onLs, 'true');
+      assert.deepEqual(result.savedValues, [false, true]);
+    });
   } finally {
     if (cdp) cdp.close();
     try { chromeProc.kill(); } catch { /* 进程已退出时无需处理 */ }

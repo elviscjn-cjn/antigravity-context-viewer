@@ -978,6 +978,8 @@
   "media.unmute": "Włącz dźwięk",
   "media.lightbox.title": "Włącz lightbox obrazów i wideo",
   "media.lightbox.desc": "Otwieraj linki multimedialne, załączniki czatu oraz obrazy i wideo z drzewa plików w lightboxie; wyłączenie przekazuje obsługę do natywnego podglądu niezależnie od ustawienia podglądu w czacie.",
+  "settings.questionNavCapsule.title": "Pokaż pływający pasek nawigacji po pytaniach",
+  "settings.questionNavCapsule.desc": "Wyświetla poprzednie pytanie, następne pytanie i zakładki po prawej stronie czatu. Skróty klawiszowe działają nadal po jego ukryciu.",
   "settings.codeCollapse.title": "Automatycznie zwijaj długie bloki kodu",
   "settings.codeCollapse.desc": "Automatycznie zwija długie bloki kodu na czacie z dolnymi przyciskami rozwijania i kopiowania; wyłączenie natychmiast przywraca widok",
   "settings.codeCollapse.thresholdTitle": "Próg wierszy zwijania kodu",

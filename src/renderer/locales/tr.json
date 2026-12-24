@@ -978,6 +978,8 @@
   "media.unmute": "Sesi aç",
   "media.lightbox.title": "Görsel ve video ışık kutusunu etkinleştir",
   "media.lightbox.desc": "Medya bağlantılarını, sohbet eklerini ve dosya ağacındaki görsel veya videoları ışık kutusunda açar; kapatıldığında yukarıdaki satır içi ayardan bağımsız olarak yerleşik önizlemeye bırakır.",
+  "settings.questionNavCapsule.title": "Yüzen soru gezinme çubuğunu göster",
+  "settings.questionNavCapsule.desc": "Sohbetin sağ tarafında önceki soru, sonraki soru ve yer imlerini gösterir. Gizlendiğinde klavye kısayolları çalışmaya devam eder.",
   "settings.codeCollapse.title": "Uzun kod bloklarını otomatik daralt",
   "settings.codeCollapse.desc": "Sohbetteki uzun kod bloklarını altta genişlet ve kopyala düğmeleriyle otomatik daraltır; kapatıldığında anında eski haline döner",
   "settings.codeCollapse.thresholdTitle": "Kod daraltma satır eşiği",

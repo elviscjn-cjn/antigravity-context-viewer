@@ -978,6 +978,8 @@
   "media.unmute": "Rétablir le son",
   "media.lightbox.title": "Activer la lightbox d'images et vidéos",
   "media.lightbox.desc": "Ouvre les liens multimédias, pièces jointes et images ou vidéos de l'arborescence dans la lightbox ; la désactiver laisse passer l'aperçu natif, indépendamment du rendu en ligne ci-dessus.",
+  "settings.questionNavCapsule.title": "Afficher la barre flottante de navigation des questions",
+  "settings.questionNavCapsule.desc": "Affiche question précédente, question suivante et signets à droite du chat. Les raccourcis clavier restent disponibles lorsqu’elle est masquée.",
   "settings.codeCollapse.title": "Replier automatiquement les longs blocs de code",
   "settings.codeCollapse.desc": "Replie les longs blocs de code du chat avec des boutons déplier et copier en bas ; la désactivation restaure immédiatement",
   "settings.codeCollapse.thresholdTitle": "Seuil de lignes pour le repli",

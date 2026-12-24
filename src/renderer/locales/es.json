@@ -978,6 +978,8 @@
   "media.unmute": "Activar sonido",
   "media.lightbox.title": "Activar visor lightbox de imágenes y vídeos",
   "media.lightbox.desc": "Abre enlaces multimedia, adjuntos del chat e imágenes o vídeos del árbol de archivos en el lightbox; desactivarlo permite usar la vista previa nativa de forma independiente al renderizado en línea.",
+  "settings.questionNavCapsule.title": "Mostrar barra flotante de navegación de preguntas",
+  "settings.questionNavCapsule.desc": "Muestra pregunta anterior, siguiente pregunta y marcadores a la derecha del chat. Los atajos de teclado siguen disponibles al ocultarla.",
   "settings.codeCollapse.title": "Contraer bloques de código largos automáticamente",
   "settings.codeCollapse.desc": "Contrae bloques largos en el chat con botones inferiores de expandir y copiar; al desactivar se restaura al instante",
   "settings.codeCollapse.thresholdTitle": "Umbral de líneas para contraer",

@@ -4924,6 +4924,18 @@ svg[hidden] {
           </div>
         </div>
       </div>
+      <div id="ag-ns-row-question-nav-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="questionNavCapsuleEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-questionNavCapsuleEnabled" class="ag-ns-row-title" data-i18n="settings.questionNavCapsule.title">显示提问导航悬浮条</div>
+          <div id="ag-ns-desc-questionNavCapsuleEnabled" class="ag-ns-row-desc" data-i18n="settings.questionNavCapsule.desc">在聊天区右侧显示上一提问、下一提问和书签。关闭后仍可使用快捷键。</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-questionNavCapsuleEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="questionNavCapsuleEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-questionNavCapsuleEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="questionNavCapsuleEnabled" aria-labelledby="ag-ns-title-questionNavCapsuleEnabled" aria-describedby="ag-ns-desc-questionNavCapsuleEnabled"></button>
+          </div>
+        </div>
+      </div>
       <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-codeCollapseEnabled" class="ag-ns-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</div>
@@ -11223,6 +11235,10 @@ svg[hidden] {
     if (fileLightboxRow) {
       fileLightboxRow.hidden = settings.inlineMediaAvailable === false;
     }
+    var questionNavCapsuleRow = byId(root, 'ag-ns-row-question-nav-capsule-enabled');
+    if (questionNavCapsuleRow) {
+      questionNavCapsuleRow.hidden = settings.questionNavCapsuleAvailable === false;
+    }
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
@@ -17187,6 +17203,7 @@ svg[hidden] {
       caps.toolsAvailable === true ? 1 : 0,
       caps.profileHomeEnabled !== false ? 1 : 0,
       caps.inlineMediaAvailable !== false ? 1 : 0,
+      caps.questionNavCapsuleAvailable !== false ? 1 : 0,
       tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
       dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
       hasCustomTranslator ? 1 : 0
@@ -17624,6 +17641,16 @@ svg[hidden] {
         subpage: 'session',
         targetId: 'ag-ns-row-file-lightbox-enabled',
         keywords: ['lightbox', 'image', 'video', 'native preview', '灯箱', '图片', '视频', '原生预览']
+      });
+    }
+    if (caps.questionNavCapsuleAvailable !== false) {
+      add({
+        id: 'cvSession.questionNavCapsuleEnabled',
+        label: tx('settings.questionNavCapsule.title', 'Show floating question navigation bar'),
+        description: tx('settings.questionNavCapsule.desc', ''),
+        subpage: 'session',
+        targetId: 'ag-ns-row-question-nav-capsule-enabled',
+        keywords: ['question navigation', 'prev question', 'next question', 'bookmarks', 'floating bar', 'capsule', '提问导航', '上一提问', '下一提问', '书签', '悬浮条', '导航']
       });
     }
     add({
