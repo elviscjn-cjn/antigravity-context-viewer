@@ -26,6 +26,12 @@
   const MB_BYTES = 1024 * 1024;
   const GB_BYTES = 1024 * 1024 * 1024;
   const LARGE_SESSION_WARN_BYTES = 50 * MB_BYTES;
+  const HEAVY_MEDIA_RATIO_THRESHOLD = 0.60;
+  const HEAVY_MEDIA_MIN_BYTES = 10 * MB_BYTES;
+  const MODERATE_TOTAL_BYTES = 150 * MB_BYTES;
+  const BLOATED_TOTAL_BYTES = 500 * MB_BYTES;
+  const MODERATE_RECLAIM_BYTES = 15 * MB_BYTES;
+  const BLOATED_RECLAIM_BYTES = 80 * MB_BYTES;
 
   const VALID_SORT_KEYS = new Set(['total', 'media', 'reclaimable']);
 
@@ -37,7 +43,10 @@
     search: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
     undo: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
     close: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
-    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>'
   });
 
   function formatTemplate(str, vars) {
@@ -107,7 +116,28 @@
       restoringBusy: __AG_TR__('正在校验哈希并原位还原备份文件...', 'Verifying SHA-256 and restoring backup files...'),
       restoreDoneMsg: __AG_TR__('已从备份保险箱原位还原 {size}（{files} 个文件）', 'Restored {size} ({files} files) from backup vault'),
       restoreErrorMsg: __AG_TR__('还原未完成：{reason}', 'Restore did not finish: {reason}'),
-      largeWarnTip: __AG_TR__('该会话磁盘占用超过 50 MB（{size}）', 'Session storage exceeds 50 MB ({size})')
+      largeWarnTip: __AG_TR__('该会话磁盘占用超过 50 MB（{size}）', 'Session storage exceeds 50 MB ({size})'),
+      healthBarLabel: __AG_TR__('空间健康快诊', 'Storage Health Quick-Advisor'),
+      healthGradeHealthy: __AG_TR__('清爽健康', 'Healthy'),
+      healthGradeModerate: __AG_TR__('轻度膨胀', 'Moderate'),
+      healthGradeBloated: __AG_TR__('空间膨胀', 'Bloated'),
+      healthDiagMetrics: __AG_TR__('巨型 {huge} 个 · 重度附件 {media} 个 · 可回收 {reclaim}', '{huge} huge · {media} media-heavy · {reclaim} reclaimable'),
+      healthTopPrefix: __AG_TR__('前排大户: {items}', 'Top sessions: {items}'),
+      filterHugeChip: __AG_TR__('仅看巨型会话 (>50MB)', 'Huge Only (>50MB)'),
+      filterHugeChipWithCount: __AG_TR__('仅看巨型会话 (>50MB) · {count}', 'Huge Only (>50MB) · {count}'),
+      copyHealthBtn: __AG_TR__('复制体检摘要', 'Copy Health Summary'),
+      copiedHealthBtn: __AG_TR__('已复制体检摘要', 'Copied Summary'),
+      copiedHealthFeedback: __AG_TR__('已复制 Markdown 空间体检摘要（{count} 个会话，总占用 {size}）', 'Copied Markdown storage health summary ({count} sessions, {size} total)'),
+      heavyMediaTag: __AG_TR__('重度附件 {pct}%', 'Heavy Media {pct}%'),
+      emptyHugeSessions: __AG_TR__('当前没有超过 50 MB 的巨型会话', 'No huge sessions over 50 MB found'),
+      mdTitle: __AG_TR__('# 会话存储与空间膨胀体检摘要', '# Session Storage & Bloat Health Summary'),
+      mdGradeLine: __AG_TR__('- 健康分级: {grade} ({score}/100)', '- Health Grade: {grade} ({score}/100)'),
+      mdTotalLine: __AG_TR__('- 本地会话总占用: {size}（{count} 个会话，{files} 个文件）', '- Total Disk Usage: {size} ({count} sessions, {files} files)'),
+      mdReclaimLine: __AG_TR__('- 可无损回收临时日志: {size}（{sessions} 个会话）', '- Safely Reclaimable Temp Space: {size} ({sessions} sessions)'),
+      mdHugeLine: __AG_TR__('- 巨型会话 (>50MB): {count} 个（合计 {size}）', '- Huge Sessions (>50MB): {count} ({size} total)'),
+      mdHeavyMediaLine: __AG_TR__('- 重度附件会话 (>=60% & >=10MB): {count} 个（附件合计 {size}）', '- Media-Heavy Sessions (>=60% & >=10MB): {count} ({size} media)'),
+      mdTopHeading: __AG_TR__('## Top 3 空间占用会话', '## Top 3 Largest Sessions'),
+      mdTopItem: __AG_TR__('- #{rank} {title}: {total}（附件 {media}，可回收 {reclaim}）', '- #{rank} {title}: {total} (Media {media}, Reclaimable {reclaim})')
     };
   }
 
@@ -175,17 +205,25 @@
     };
   }
 
-  function sortCleanupSessions(sessions, sortBy = 'total', query = '') {
+  function sortCleanupSessions(sessions, sortBy = 'total', query = '', filterOptions = {}) {
     const key = VALID_SORT_KEYS.has(sortBy) ? sortBy : 'total';
     const q = String(query || '').trim().toLowerCase();
-    const list = Array.isArray(sessions) ? sessions.slice() : [];
-    const filtered = q
-      ? list.filter((s) => {
-          const cid = String(s?.conversationId || '').toLowerCase();
-          const title = String(s?.title || '').toLowerCase();
-          return cid.includes(q) || title.includes(q);
-        })
-      : list;
+    const onlyHuge = Boolean(filterOptions && filterOptions.onlyHuge === true);
+    const hugeThreshold = Number.isFinite(Number(filterOptions?.hugeThresholdBytes)) && Number(filterOptions.hugeThresholdBytes) > 0
+      ? Number(filterOptions.hugeThresholdBytes)
+      : LARGE_SESSION_WARN_BYTES;
+
+    let filtered = Array.isArray(sessions) ? sessions.slice() : [];
+    if (onlyHuge) {
+      filtered = filtered.filter((s) => (Number(s?.totalBytes) || 0) >= hugeThreshold);
+    }
+    if (q) {
+      filtered = filtered.filter((s) => {
+        const cid = String(s?.conversationId || '').toLowerCase();
+        const title = String(s?.title || '').toLowerCase();
+        return cid.includes(q) || title.includes(q);
+      });
+    }
 
     filtered.sort((a, b) => {
       if (key === 'media') {
@@ -201,6 +239,133 @@
     });
 
     return filtered;
+  }
+
+  function isHeavyMediaSession(sess) {
+    const total = Math.max(0, Number(sess?.totalBytes) || 0);
+    const media = Math.max(0, Number(sess?.mediaBytes) || 0);
+    if (total <= 0 || media < HEAVY_MEDIA_MIN_BYTES) return false;
+    return (media / total) >= HEAVY_MEDIA_RATIO_THRESHOLD;
+  }
+
+  /**
+   * 前端同步空间健康快诊计算器（与后端 buildStorageHealthReport 口径一致，纯内存零阻塞）。
+   */
+  function buildFrontendHealthReport(snapshot = {}, options = {}) {
+    const copy = options.copy || buildStorageUiCopy(options.lang || 'zh-CN', options.tr);
+    const sessions = Array.isArray(snapshot?.sessions) ? snapshot.sessions : [];
+    const hugeThreshold = Number.isFinite(Number(options.hugeSessionThresholdBytes)) && Number(options.hugeSessionThresholdBytes) > 0
+      ? Number(options.hugeSessionThresholdBytes)
+      : LARGE_SESSION_WARN_BYTES;
+
+    let sumTotal = 0;
+    let sumReclaim = 0;
+    let sumFiles = 0;
+    for (const s of sessions) {
+      sumTotal += Math.max(0, Number(s?.totalBytes) || 0);
+      sumReclaim += Math.max(0, Number(s?.reclaimableBytes) || 0);
+      sumFiles += Math.max(0, Number(s?.fileCount) || 0);
+    }
+    const incomingTotals = snapshot?.totals && typeof snapshot.totals === 'object' ? snapshot.totals : null;
+    const totalBytes = incomingTotals && Number.isFinite(Number(incomingTotals.totalBytes))
+      ? Math.max(0, Number(incomingTotals.totalBytes))
+      : sumTotal;
+    const reclaimableBytes = incomingTotals && Number.isFinite(Number(incomingTotals.reclaimableBytes))
+      ? Math.max(0, Number(incomingTotals.reclaimableBytes))
+      : sumReclaim;
+    const fileCount = incomingTotals && Number.isFinite(Number(incomingTotals.fileCount))
+      ? Math.max(0, Number(incomingTotals.fileCount))
+      : sumFiles;
+
+    const byTotal = sessions
+      .slice()
+      .sort((a, b) => ((Number(b?.totalBytes) || 0) - (Number(a?.totalBytes) || 0)) || String(a?.conversationId || '').localeCompare(String(b?.conversationId || '')));
+
+    const topSessions = byTotal.filter((s) => (Number(s?.totalBytes) || 0) > 0).slice(0, 3);
+    const hugeSessions = byTotal.filter((s) => (Number(s?.totalBytes) || 0) >= hugeThreshold);
+    const topHugeSessions = hugeSessions.slice(0, 3);
+    const hugeSessionsTotalBytes = hugeSessions.reduce((acc, s) => acc + (Number(s?.totalBytes) || 0), 0);
+
+    const heavyMediaSessions = sessions
+      .filter((s) => isHeavyMediaSession(s))
+      .sort((a, b) => ((Number(b?.mediaBytes) || 0) - (Number(a?.mediaBytes) || 0)));
+    const heavyMediaTotalBytes = heavyMediaSessions.reduce((acc, s) => acc + (Number(s?.mediaBytes) || 0), 0);
+    const reclaimableSessions = sessions.filter((s) => (Number(s?.reclaimableBytes) || 0) > 0);
+
+    const maxSingle = Number(byTotal[0]?.totalBytes) || 0;
+    let grade = 'healthy';
+    if (
+      totalBytes >= BLOATED_TOTAL_BYTES
+      || reclaimableBytes >= BLOATED_RECLAIM_BYTES
+      || hugeSessions.length >= 3
+      || maxSingle >= hugeThreshold * 4
+      || (hugeSessions.length >= 1 && reclaimableBytes >= MODERATE_RECLAIM_BYTES && totalBytes >= MODERATE_TOTAL_BYTES)
+    ) {
+      grade = 'bloated';
+    } else if (
+      totalBytes >= MODERATE_TOTAL_BYTES
+      || reclaimableBytes >= MODERATE_RECLAIM_BYTES
+      || hugeSessions.length >= 1
+      || heavyMediaSessions.length >= 1
+    ) {
+      grade = 'moderate';
+    }
+
+    let penalty = 0;
+    if (totalBytes > 0) penalty += Math.min(30, Math.round((totalBytes / BLOATED_TOTAL_BYTES) * 28));
+    if (reclaimableBytes > 0) penalty += Math.min(28, Math.round((reclaimableBytes / BLOATED_RECLAIM_BYTES) * 26));
+    penalty += Math.min(24, hugeSessions.length * 8);
+    penalty += Math.min(18, heavyMediaSessions.length * 6);
+    let score = Math.max(10, Math.min(100, 100 - penalty));
+    if (grade === 'healthy' && score < 82) score = 85;
+    if (grade === 'moderate' && (score >= 85 || score < 50)) score = Math.max(55, Math.min(82, score));
+    if (grade === 'bloated' && score >= 55) score = Math.min(52, score);
+
+    const gradeLabel = grade === 'bloated'
+      ? copy.healthGradeBloated
+      : (grade === 'moderate' ? copy.healthGradeModerate : copy.healthGradeHealthy);
+
+    const mdLines = [
+      copy.mdTitle,
+      '',
+      formatTemplate(copy.mdGradeLine, { grade: `${gradeLabel} (${grade})`, score }),
+      formatTemplate(copy.mdTotalLine, { size: formatFullBytes(totalBytes), count: sessions.length, files: fileCount }),
+      formatTemplate(copy.mdReclaimLine, { size: formatFullBytes(reclaimableBytes), sessions: reclaimableSessions.length }),
+      formatTemplate(copy.mdHugeLine, { count: hugeSessions.length, size: formatFullBytes(hugeSessionsTotalBytes) }),
+      formatTemplate(copy.mdHeavyMediaLine, { count: heavyMediaSessions.length, size: formatFullBytes(heavyMediaTotalBytes) })
+    ];
+    if (topSessions.length > 0) {
+      mdLines.push('');
+      mdLines.push(copy.mdTopHeading);
+      topSessions.forEach((s, idx) => {
+        const title = String(s.title || s.conversationId || '');
+        mdLines.push(formatTemplate(copy.mdTopItem, {
+          rank: idx + 1,
+          title,
+          total: formatFullBytes(s.totalBytes),
+          media: formatFullBytes(s.mediaBytes),
+          reclaim: formatFullBytes(s.reclaimableBytes)
+        }));
+      });
+    }
+
+    return {
+      grade,
+      gradeLabel,
+      score,
+      totalBytes,
+      reclaimableBytes,
+      reclaimableSessionCount: reclaimableSessions.length,
+      hugeSessions,
+      topHugeSessions,
+      hugeSessionCount: hugeSessions.length,
+      hugeSessionsTotalBytes,
+      heavyMediaSessions,
+      heavyMediaSessionCount: heavyMediaSessions.length,
+      heavyMediaTotalBytes,
+      topSessions,
+      markdownSummary: mdLines.join('\n')
+    };
   }
 
   /**
@@ -677,14 +842,142 @@
         color: var(--ag-scc-muted);
         min-width: 190px;
       }
+      .ag-scc-search-box:focus-within {
+        outline: none;
+        box-shadow: none;
+        border-color: var(--ag-scc-border);
+      }
       .ag-scc-search-input {
         border: 0;
         outline: none;
+        box-shadow: none;
         background: transparent;
         color: var(--ag-scc-fg);
         font-family: inherit;
         font-size: 11.5px;
         width: 100%;
+      }
+      .ag-scc-search-input:focus,
+      .ag-scc-search-input:focus-visible {
+        border: 0;
+        outline: none;
+        box-shadow: none;
+      }
+      .ag-scc-health-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        padding: 9px 18px;
+        border-bottom: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-bg);
+      }
+      .ag-scc-health-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        flex: 1 1 280px;
+      }
+      .ag-scc-health-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ag-scc-fg);
+        white-space: nowrap;
+      }
+      .ag-scc-health-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 1.5px 7px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--ag-scc-ok-fg);
+        background: var(--ag-scc-ok-bg);
+      }
+      .ag-scc-health-badge[data-grade="moderate"] {
+        color: var(--ag-scc-amber-fg);
+        background: var(--ag-scc-amber-bg);
+      }
+      .ag-scc-health-badge[data-grade="bloated"] {
+        color: #f87171;
+        background: rgba(239, 68, 68, 0.14);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-health-badge[data-grade="bloated"] {
+        color: #b91c1c;
+        background: rgba(220, 38, 38, 0.11);
+      }
+      .ag-scc-health-meta {
+        font-size: 11px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .ag-scc-health-actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .ag-scc-chip-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 25px;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+        color: var(--ag-scc-muted);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 450;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        cursor: pointer;
+        outline: none;
+        transform: translate3d(0, 0, 0);
+        transition: transform 120ms ease, opacity 120ms ease;
+      }
+      .ag-scc-chip-btn:hover {
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-chip-btn:active {
+        transform: translate3d(0, 0, 0) scale(0.98);
+      }
+      .ag-scc-chip-btn[data-active="true"] {
+        color: var(--ag-scc-amber-fg);
+        background: var(--ag-scc-amber-bg);
+        border-color: rgba(245, 158, 11, 0.34);
+      }
+      .ag-scc-chip-btn[data-copied="true"] {
+        color: var(--ag-scc-ok-fg);
+        background: var(--ag-scc-ok-bg);
+      }
+      .ag-scc-heavy-media-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 450;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-cat-media);
+        background: rgba(14, 165, 233, 0.13);
+        margin-inline-start: 6px;
       }
       .ag-scc-select-btn {
         appearance: none;
@@ -955,12 +1248,16 @@
     const modalState = {
       sortBy: 'reclaimable',
       searchQuery: '',
+      onlyHugeSessions: false,
+      copiedRecently: false,
+      lastCopiedHealthMarkdown: '',
       selectedIds: new Set(),
       busy: false,
       lastTxId: '',
       feedbackText: '',
       feedbackTone: 'ok'
     };
+    let copiedResetTimer = null;
 
     function resolveThemeNow() {
       if (typeof options.getTheme === 'function') {
@@ -1522,6 +1819,112 @@
       overview.appendChild(legend);
       drawer.appendChild(overview);
 
+      // Health Quick-Advisor Strip (空间健康快诊横条 + 仅看巨型会话过滤芯片 + 复制体检摘要)
+      const healthReport = buildFrontendHealthReport(storageSnapshot, { copy });
+      const healthBar = doc.createElement('div');
+      healthBar.id = 'ag-scc-health-advisor-bar';
+      healthBar.className = 'ag-scc-health-bar';
+      healthBar.setAttribute('data-health-grade', healthReport.grade);
+
+      const healthLeft = doc.createElement('div');
+      healthLeft.className = 'ag-scc-health-left';
+
+      const healthTitle = doc.createElement('span');
+      healthTitle.className = 'ag-scc-health-title';
+      healthTitle.innerHTML = `${SVG_ICONS.pulse}<span></span>`;
+      healthTitle.querySelector('span').textContent = copy.healthBarLabel;
+
+      const gradeBadge = doc.createElement('span');
+      gradeBadge.id = 'ag-scc-health-grade-badge';
+      gradeBadge.className = 'ag-scc-health-badge';
+      gradeBadge.setAttribute('data-grade', healthReport.grade);
+      gradeBadge.textContent = healthReport.gradeLabel;
+
+      const healthMeta = doc.createElement('span');
+      healthMeta.id = 'ag-scc-health-summary-text';
+      healthMeta.className = 'ag-scc-health-meta';
+      const diagBase = formatTemplate(copy.healthDiagMetrics, {
+        huge: healthReport.hugeSessionCount,
+        media: healthReport.heavyMediaSessionCount,
+        reclaim: formatFullBytes(healthReport.reclaimableBytes)
+      });
+      if (healthReport.topHugeSessions.length > 0) {
+        const topSummary = healthReport.topHugeSessions
+          .slice(0, 2)
+          .map((s) => `${s.title || knownTitlesById.get(s.conversationId) || s.conversationId} (${formatCompactBytes(s.totalBytes)})`)
+          .join(' / ');
+        healthMeta.textContent = `${diagBase} · ${formatTemplate(copy.healthTopPrefix, { items: topSummary })}`;
+      } else {
+        healthMeta.textContent = diagBase;
+      }
+
+      healthLeft.appendChild(healthTitle);
+      healthLeft.appendChild(gradeBadge);
+      healthLeft.appendChild(healthMeta);
+      healthBar.appendChild(healthLeft);
+
+      const healthActions = doc.createElement('div');
+      healthActions.className = 'ag-scc-health-actions';
+
+      const hugeChipBtn = doc.createElement('button');
+      hugeChipBtn.type = 'button';
+      hugeChipBtn.id = 'ag-scc-filter-huge-chip';
+      hugeChipBtn.className = 'ag-scc-chip-btn';
+      hugeChipBtn.setAttribute('data-active', modalState.onlyHugeSessions ? 'true' : 'false');
+      hugeChipBtn.setAttribute('aria-pressed', modalState.onlyHugeSessions ? 'true' : 'false');
+      hugeChipBtn.innerHTML = `${SVG_ICONS.filter}<span></span>`;
+      hugeChipBtn.querySelector('span').textContent = healthReport.hugeSessionCount > 0
+        ? formatTemplate(copy.filterHugeChipWithCount, { count: healthReport.hugeSessionCount })
+        : copy.filterHugeChip;
+      hugeChipBtn.addEventListener('click', () => {
+        modalState.onlyHugeSessions = !modalState.onlyHugeSessions;
+        if (modalState.onlyHugeSessions && modalState.sortBy !== 'total') {
+          modalState.sortBy = 'total';
+        }
+        renderCleanupModalContents();
+      });
+      healthActions.appendChild(hugeChipBtn);
+
+      const copyHealthBtn = doc.createElement('button');
+      copyHealthBtn.type = 'button';
+      copyHealthBtn.id = 'ag-scc-copy-health-btn';
+      copyHealthBtn.className = 'ag-scc-chip-btn';
+      if (modalState.copiedRecently) copyHealthBtn.setAttribute('data-copied', 'true');
+      copyHealthBtn.innerHTML = `${modalState.copiedRecently ? SVG_ICONS.check : SVG_ICONS.copy}<span></span>`;
+      copyHealthBtn.querySelector('span').textContent = modalState.copiedRecently ? copy.copiedHealthBtn : copy.copyHealthBtn;
+      copyHealthBtn.addEventListener('click', () => {
+        const freshReport = buildFrontendHealthReport(storageSnapshot, { copy });
+        const mdText = freshReport.markdownSummary;
+        modalState.lastCopiedHealthMarkdown = mdText;
+        modalState.copiedRecently = true;
+        modalState.feedbackText = formatTemplate(copy.copiedHealthFeedback, {
+          count: storageSnapshot.sessions.length,
+          size: formatFullBytes(freshReport.totalBytes)
+        });
+        try {
+          if (typeof options.onCopyHealthReport === 'function') {
+            options.onCopyHealthReport(mdText, freshReport);
+          }
+        } catch { }
+        try {
+          win?.navigator?.clipboard?.writeText?.(mdText)?.catch?.(() => {});
+        } catch { }
+        if (copiedResetTimer) clearTimeout(copiedResetTimer);
+        copiedResetTimer = setTimeout(() => {
+          copiedResetTimer = null;
+          modalState.copiedRecently = false;
+          if (modalRoot && modalRoot.isConnected !== false) {
+            renderCleanupModalContents();
+          }
+        }, 1800);
+        copiedResetTimer?.unref?.();
+        renderCleanupModalContents();
+      });
+      healthActions.appendChild(copyHealthBtn);
+
+      healthBar.appendChild(healthActions);
+      drawer.appendChild(healthBar);
+
       // Toolbar: Sort tabs + Search input + Select all toggle
       const toolbar = doc.createElement('div');
       toolbar.className = 'ag-scc-toolbar';
@@ -1657,13 +2060,16 @@
       const sorted = sortCleanupSessions(
         storageSnapshot.sessions,
         modalState.sortBy,
-        modalState.searchQuery
+        modalState.searchQuery,
+        { onlyHuge: modalState.onlyHugeSessions, hugeThresholdBytes: LARGE_SESSION_WARN_BYTES }
       );
 
       if (sorted.length === 0) {
         const emptyEl = doc.createElement('div');
         emptyEl.className = 'ag-scc-empty';
-        emptyEl.textContent = copy.emptySessions;
+        emptyEl.textContent = modalState.onlyHugeSessions && !modalState.searchQuery
+          ? copy.emptyHugeSessions
+          : copy.emptySessions;
         listContainer.appendChild(emptyEl);
       } else {
         for (const sess of sorted) {
@@ -1715,9 +2121,19 @@
 
           const meta = doc.createElement('div');
           meta.className = 'ag-scc-row-meta';
+          const leftMetaWrap = doc.createElement('span');
           const mediaSpan = doc.createElement('span');
           mediaSpan.textContent = `${copy.catTranscript}: ${formatFullBytes(sess.transcriptBytes)} · ${formatTemplate(copy.rowMediaMeta, { size: formatFullBytes(sess.mediaBytes) })}`;
-          meta.appendChild(mediaSpan);
+          leftMetaWrap.appendChild(mediaSpan);
+          if (isHeavyMediaSession(sess)) {
+            const mediaPct = Math.round(((Number(sess.mediaBytes) || 0) / Math.max(1, totalBytes)) * 100);
+            const heavyPill = doc.createElement('span');
+            heavyPill.className = 'ag-scc-heavy-media-pill';
+            heavyPill.setAttribute('data-ag-heavy-media', 'true');
+            heavyPill.textContent = formatTemplate(copy.heavyMediaTag, { pct: mediaPct });
+            leftMetaWrap.appendChild(heavyPill);
+          }
+          meta.appendChild(leftMetaWrap);
 
           if (reclaimBytes > 0) {
             const recPill = doc.createElement('span');
@@ -1987,6 +2403,10 @@
     function dispose() {
       disposed = true;
       started = false;
+      if (copiedResetTimer) {
+        clearTimeout(copiedResetTimer);
+        copiedResetTimer = null;
+      }
       closeCleanupCenter();
       removeTopbarPill();
       removeAllSidebarBadges();
@@ -2015,18 +2435,28 @@
       openCleanupCenter,
       closeCleanupCenter,
       isCleanupCenterOpen: () => Boolean(modalRoot && modalRoot.isConnected !== false),
-      getSnapshot: () => storageSnapshot
+      getSnapshot: () => storageSnapshot,
+      getHealthReport: () => buildFrontendHealthReport(storageSnapshot, { copy: getCopy() }),
+      getLastCopiedHealthMarkdown: () => modalState.lastCopiedHealthMarkdown,
+      setOnlyHugeFilter: (flag) => {
+        modalState.onlyHugeSessions = Boolean(flag);
+        if (modalRoot && modalRoot.isConnected !== false) renderCleanupModalContents();
+      }
     };
   }
 
   const exportedApi = {
     STYLE_ID,
     LARGE_SESSION_WARN_BYTES,
+    HEAVY_MEDIA_RATIO_THRESHOLD,
+    HEAVY_MEDIA_MIN_BYTES,
     SVG_ICONS,
     formatCompactBytes,
     formatFullBytes,
     computeCategoryPercentages,
     sortCleanupSessions,
+    isHeavyMediaSession,
+    buildStorageHealthReport: buildFrontendHealthReport,
     buildSessionStorageCss,
     createSessionStorageUiController
   };
