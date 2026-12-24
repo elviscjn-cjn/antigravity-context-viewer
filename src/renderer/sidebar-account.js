@@ -173,6 +173,7 @@ function createSidebarAccountController(deps = {}) {
   let origHiddenByUs = false;
   let observer = null;
   let observerRaf = null;
+  let cachedConvView = null;
   let resizeObserver = null;
   let resizeRaf = null;
   let observedParentEl = null;
@@ -5610,11 +5611,64 @@ ${sharedTierBadgeCss}
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
       if (target) {
+        // 聊天消息流高频容器 testid 集合：用于零 CSS 选择器解析的 O(1) 节点判定
+        const CHAT_VIEW_TESTIDS = new Set([
+          'conversation-view',
+          'message-list',
+          'agent-response',
+          'user-message',
+          'user-input-step',
+          'cascade-message',
+          'assistant-message',
+          'autoscroll-viewport'
+        ]);
+        const refreshCachedConvView = () => {
+          if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
+          cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
+          return cachedConvView;
+        };
+        const isInConversationViewFast = (node) => {
+          if (!node) return false;
+          const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+          if (!el || el.nodeType !== 1) return false;
+          if (cachedConvView && cachedConvView.isConnected) {
+            if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+          }
+          // 轻量祖先链核对（兼容多屏或刚替换的新 conversation-view，避免调用昂贵 closest）
+          let cur = el;
+          for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+            const tid = cur.getAttribute?.('data-testid');
+            if (tid === 'conversation-view') {
+              cachedConvView = cur;
+              return true;
+            }
+            if (tid === 'left-sidebar' || tid === 'settings-button' || cur === document.body) return false;
+            cur = cur.parentElement;
+          }
+          return false;
+        };
+        const isChatContainerNodeFast = (n) => {
+          if (!n || n.nodeType !== 1) return false;
+          const tid = n.getAttribute?.('data-testid');
+          if (tid && CHAT_VIEW_TESTIDS.has(tid)) {
+            if (tid === 'conversation-view' && n.isConnected !== false) cachedConvView = n;
+            return true;
+          }
+          return false;
+        };
+        const isPluginOwnedFast = (node) => {
+          if (!node) return false;
+          if (node === hostEl || node === popoverHostEl || node === quotaPortalHostEl) return true;
+          if (hostEl?.contains?.(node) || popoverHostEl?.contains?.(node) || quotaPortalHostEl?.contains?.(node)) return true;
+          return isPluginOwned(node);
+        };
         const nodeCouldContainSettingsBtn = (n) => {
-          if (!n || n.nodeType !== 1 || isPluginOwned(n)) return false;
+          if (!n || n.nodeType !== 1 || isPluginOwnedFast(n)) return false;
+          if (isChatContainerNodeFast(n) || isInConversationViewFast(n)) return false;
           if (n.getAttribute?.('data-testid') === 'settings-button') return true;
           if (!n.childElementCount) return false;
-          if (n.closest?.('[data-testid="conversation-view"]')) return false;
+          // 若容器仅包裹单个 conversation-view，直接跳过避免深层扫数千聊天消息节点
+          if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) return false;
           return Boolean(typeof n.querySelector === 'function' && n.querySelector('[data-testid="settings-button"]'));
         };
         const queueObserverSync = (forceScan) => {
@@ -5637,8 +5691,19 @@ ${sharedTierBadgeCss}
         };
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          if (!mutations || mutations.length === 0) return;
+          refreshCachedConvView();
           if (isDocHidden()) {
-            pendingVisibilitySync = true;
+            // 页面隐藏时同样忽略纯聊天消息区风暴，避免无谓标记 pendingVisibilitySync
+            let hasNonChat = false;
+            for (let i = 0; i < mutations.length; i += 1) {
+              const tgt = mutations[i]?.target;
+              if (tgt && !isInConversationViewFast(tgt)) {
+                hasNonChat = true;
+                break;
+              }
+            }
+            if (hasNonChat) pendingVisibilitySync = true;
             return;
           }
           const healthyNow = isMountAnchorHealthy();
@@ -5646,17 +5711,20 @@ ${sharedTierBadgeCss}
           const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
           let shouldSchedule = false;
           let needForceScan = !healthyNow;
-          for (const m of mutations || []) {
+          for (let k = 0; k < mutations.length; k += 1) {
+            const m = mutations[k];
             const tgt = m?.target;
-            if (activeEditable && tgt && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
-            if (isPluginOwned(tgt)) continue;
+            if (!tgt) continue;
+            // O(1) 聊天消息子树短路免疫：左栏账号卡片永不位于 conversation-view 内，无论挂载状态如何一律跳过
+            if (isInConversationViewFast(tgt)) continue;
+            if (activeEditable && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
+            if (isPluginOwnedFast(tgt)) continue;
+            // 若发生在 conversation-view 外层父容器（如切换替换整个 conversation-view 节点），检查增删是否全为聊天容器
+            const added = m?.addedNodes;
+            const removed = m?.removedNodes;
             if (healthyNow) {
-              const elNode = tgt && tgt.nodeType === 1 ? tgt : tgt?.parentElement;
-              if (elNode?.closest?.('[data-testid="conversation-view"]')) continue;
-              // 挂载存活快速短路：锚点已连接且隐藏有效时，仅当新增节点含原生设置按钮才重新扫描
-              const added = m?.addedNodes;
               if (added && added.length > 0) {
-                for (let i = 0; i < added.length; i++) {
+                for (let i = 0; i < added.length; i += 1) {
                   if (nodeCouldContainSettingsBtn(added[i])) {
                     shouldSchedule = true;
                     needForceScan = true;
@@ -5667,6 +5735,22 @@ ${sharedTierBadgeCss}
               if (shouldSchedule) break;
               continue;
             }
+            // 未挂载健康时：若本条记录仅增删聊天视图/消息流容器，同样跳过，避免会话切换触发全文档扫描
+            let onlyChatContainers = false;
+            const addedLen = added ? added.length : 0;
+            const removedLen = removed ? removed.length : 0;
+            if (addedLen > 0 || removedLen > 0) {
+              onlyChatContainers = true;
+              for (let i = 0; i < addedLen; i += 1) {
+                if (!isChatContainerNodeFast(added[i])) { onlyChatContainers = false; break; }
+              }
+              if (onlyChatContainers) {
+                for (let i = 0; i < removedLen; i += 1) {
+                  if (!isChatContainerNodeFast(removed[i])) { onlyChatContainers = false; break; }
+                }
+              }
+            }
+            if (onlyChatContainers) continue;
             shouldSchedule = true;
             break;
           }
@@ -5714,6 +5798,7 @@ ${sharedTierBadgeCss}
     pendingCompactSync = false;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
+    cachedConvView = null;
     try { resizeObserver?.disconnect?.(); } catch { }
     resizeObserver = null;
     observedParentEl = null;

@@ -1431,6 +1431,18 @@
       observe(observer, editor) {
         const composer = voiceComposer(editor);
         if (composer && composer !== editor) {
+          // 防御大容器退化：绝不把包含整个 conversation-view / message-list 的巨型祖先交给 subtree 观察
+          const compTid = composer.getAttribute?.('data-testid');
+          const ownerDoc = composer.ownerDocument;
+          if (
+            composer === ownerDoc?.body
+            || composer === ownerDoc?.documentElement
+            || compTid === 'conversation-view'
+            || compTid === 'message-list'
+            || composer.querySelector?.('[data-testid="conversation-view"], [data-testid="message-list"]')
+          ) {
+            return;
+          }
           observer.observe(composer, {
             subtree: true, childList: true, attributes: true,
             attributeFilter: ['aria-pressed', 'data-state', ...VOICE_ATTRS]
@@ -1545,6 +1557,7 @@
     let pendingBeforeInputTimer = null;
     let editorObserver = null;
     let observedEditorEl = null;
+    let cachedConvView = null;
     const voiceGuard = createVoiceGuard();
     const keyboardEdits = new WeakMap();
     const lastTurnHintByRoute = new Map();
@@ -1753,6 +1766,46 @@
       observedEditorEl = null;
     }
 
+    const PREDICTOR_CHAT_FLOW_TESTIDS = new Set([
+      'conversation-view',
+      'message-list',
+      'agent-response',
+      'user-message',
+      'user-input-step',
+      'cascade-message',
+      'assistant-message',
+      'autoscroll-viewport'
+    ]);
+
+    function isChatMessageSubtreeOutsideComposerFast(target, composerRoot, editorEl) {
+      if (!target) return false;
+      const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
+      if (!el || el.nodeType !== 1) return false;
+      if (el === editorEl || editorEl?.contains?.(el)) return false;
+      if (composerRoot && (el === composerRoot || composerRoot.contains?.(el))) return false;
+      const directTid = el.getAttribute?.('data-testid');
+      if (directTid && PREDICTOR_CHAT_FLOW_TESTIDS.has(directTid)) {
+        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+        return true;
+      }
+      if (cachedConvView && cachedConvView.isConnected && (el === cachedConvView || cachedConvView.contains?.(el))) {
+        return true;
+      }
+      let cur = el.parentElement;
+      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+        if (cur === doc?.body || cur === doc?.documentElement) return false;
+        if (composerRoot && cur === composerRoot) return false;
+        const tid = cur.getAttribute?.('data-testid');
+        if (tid === 'conversation-view') {
+          cachedConvView = cur;
+          return true;
+        }
+        if (tid && PREDICTOR_CHAT_FLOW_TESTIDS.has(tid)) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
     function ensureEditorObserver(ed) {
       if (!ed || !enabled || disposed) {
         detachEditorObserver();
@@ -1764,13 +1817,59 @@
       lastObservedDrafts.set(ed, readEditorText(ed));
       const Observer = win?.MutationObserver || globalThis.MutationObserver;
       if (!Observer) return;
+      const composerRoot = voiceComposer(ed) || null;
       editorObserver = new Observer(records => {
         if (disposed || !enabled || observedEditorEl !== ed) return;
-        const changedDraft = records.some(r => r.type !== 'attributes' && (r.target === ed || ed.contains?.(r.target)));
-        const changedControl = records.some(r => r.type === 'attributes'
-          ? r.target.matches?.(VOICE_BUTTON)
-          : r.type === 'childList' && Array.from(r.addedNodes || []).some(node =>
-            node.matches?.(VOICE_BUTTON) || node.querySelector?.(VOICE_BUTTON)));
+        if (ed.isConnected === false) {
+          detachEditorObserver();
+          return;
+        }
+        if (!records || records.length === 0) return;
+        if (!cachedConvView || !cachedConvView.isConnected) {
+          cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+        }
+        let changedDraft = false;
+        let changedControl = false;
+        let inspectedAdded = 0;
+        for (let i = 0; i < records.length; i += 1) {
+          const r = records[i];
+          const tgt = r?.target;
+          if (!tgt) continue;
+          // 编辑器正文内部变动：仅标记草稿变更，绝不对编辑区正文节点做按钮子树扫描
+          if (tgt === ed || ed.contains?.(tgt)) {
+            if (r.type !== 'attributes') changedDraft = true;
+            continue;
+          }
+          // 聊天消息流或非当前 composer 区域 O(1) 短路免疫
+          if (isChatMessageSubtreeOutsideComposerFast(tgt, composerRoot, ed)) continue;
+          if (composerRoot && !(tgt === composerRoot || composerRoot.contains?.(tgt))) continue;
+
+          if (!changedControl) {
+            if (r.type === 'attributes') {
+              if (tgt.nodeType === 1 && (tgt.tagName === 'BUTTON' || tgt.getAttribute?.('role') === 'button')) {
+                changedControl = true;
+              }
+            } else if (r.type === 'childList') {
+              const added = r.addedNodes;
+              const addedLen = added ? added.length : 0;
+              for (let j = 0; j < addedLen && inspectedAdded < 24; j += 1) {
+                const node = added[j];
+                if (!node || node.nodeType !== 1) continue;
+                const nTid = node.getAttribute?.('data-testid');
+                if (nTid && PREDICTOR_CHAT_FLOW_TESTIDS.has(nTid)) continue;
+                inspectedAdded += 1;
+                if (
+                  node.tagName === 'BUTTON'
+                  || node.getAttribute?.('role') === 'button'
+                  || (node.childElementCount > 0 && node.querySelector?.(VOICE_BUTTON))
+                ) {
+                  changedControl = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
         if (changedControl && isVoiceDictationActive(ed)) {
           pauseForVoice();
           return;
@@ -2562,6 +2661,7 @@
       started = false;
       disposed = true;
       activeEditorEl = null;
+      cachedConvView = null;
     }
 
     function setEnabled(nextEnabled) {
@@ -2634,6 +2734,9 @@
 
     function notifyRouteChanged() {
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'route_changed' });
+      if (observedEditorEl && observedEditorEl.isConnected === false) {
+        detachEditorObserver();
+      }
     }
 
     return {

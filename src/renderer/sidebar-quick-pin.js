@@ -401,6 +401,7 @@
     let started = false;
     let disposed = false;
     let observer = null;
+    let cachedConvView = null;
     let scanTimer = null;
     let toggleSyncTimer = null;
     let syncRafId = null;
@@ -741,6 +742,80 @@
       }
     }
 
+    const CHAT_CONTAINER_TESTIDS = new Set([
+      'conversation-view',
+      'message-list',
+      'agent-response',
+      'user-message',
+      'user-input-step',
+      'cascade-message',
+      'assistant-message',
+      'autoscroll-viewport'
+    ]);
+    const IGNORED_NON_SIDEBAR_TESTIDS = new Set([
+      'conversation-view',
+      'pdf-text-layer',
+      'pdf-viewport',
+      'page-container'
+    ]);
+
+    function refreshCachedConvView() {
+      if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
+      cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+      return cachedConvView;
+    }
+
+    /**
+     * O(1) 判定目标节点是否位于聊天消息视图、插件自身或 PDF 文本层内，
+     * 完全避免在高频 MutationObserver 回调中调用多选择器 closest()。
+     */
+    function isIgnoredNonSidebarTargetFast(node) {
+      if (!node) return false;
+      const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+      if (!el || el.nodeType !== 1) return false;
+      if (cachedConvView && cachedConvView.isConnected) {
+        if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+      }
+      let cur = el;
+      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+        if (cur === doc?.body || cur === doc?.documentElement) return false;
+        if (cur.id === 'ag-context-meter') return true;
+        if (cur.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+        const tid = cur.getAttribute?.('data-testid');
+        if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar') return false;
+        if (tid && IGNORED_NON_SIDEBAR_TESTIDS.has(tid)) {
+          if (tid === 'conversation-view') cachedConvView = cur;
+          return true;
+        }
+        const cl = cur.classList;
+        if (cl && (cl.contains?.('textLayer') || cl.contains?.('pdf-viewport') || cl.contains?.('annotationLayer') || cl.contains?.('page-container'))) {
+          return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    function isChatContainerNodeFast(node) {
+      if (!node || node.nodeType !== 1) return false;
+      const tid = node.getAttribute?.('data-testid');
+      if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
+        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+        return true;
+      }
+      return false;
+    }
+
+    function findSidebarRowAncestorFast(node) {
+      let cur = node && node.nodeType === 1 ? node : (node?.parentElement || null);
+      for (let step = 0; step < 12 && cur && cur.nodeType === 1; step += 1) {
+        if (cur.getAttribute?.('data-testid') === 'conversation-row-sidebar') return cur;
+        if (cur.getAttribute?.('data-testid') === 'conversation-list-sidebar' || cur === doc?.body) return null;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
     function isSelfOwnedMutationNode(node) {
       if (!node || typeof node.getAttribute !== 'function') return false;
       return node.getAttribute(QUICK_PIN_ATTR) === 'true'
@@ -751,40 +826,62 @@
     function collectMutationRows(m) {
       if (!m || m.type !== 'childList') return false;
       const target = m.target;
-      if (target && typeof target.closest === 'function') {
-        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')) {
-          return false;
-        }
-      }
-      const added = Array.from(m.addedNodes || []);
-      const removed = Array.from(m.removedNodes || []);
-      const onlySelf = added.every(isSelfOwnedMutationNode) && removed.every(isSelfOwnedMutationNode);
-      if (onlySelf) return false;
+      // 聊天消息子树与非侧栏隔离区 O(1) 直接短路，绝不拷贝 NodeList 或扫描子树
+      if (isIgnoredNonSidebarTargetFast(target)) return false;
 
+      const added = m.addedNodes;
+      const removed = m.removedNodes;
+      const addedLen = added ? added.length : 0;
+      const removedLen = removed ? removed.length : 0;
+
+      let onlySelfOrChat = true;
       let touched = false;
-      for (const n of added) {
-        if (!n || n.nodeType !== 1 || isSelfOwnedMutationNode(n)) continue;
+      for (let i = 0; i < addedLen; i += 1) {
+        const n = added[i];
+        if (!n) continue;
+        if (isSelfOwnedMutationNode(n)) continue;
+        if (n.nodeType !== 1) {
+          onlySelfOrChat = false;
+          continue;
+        }
+        if (isChatContainerNodeFast(n)) continue;
+        onlySelfOrChat = false;
         if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
           pendingRows.add(n);
           touched = true;
-        } else if (typeof n.querySelectorAll === 'function') {
+        } else if (n.childElementCount > 0 && typeof n.querySelectorAll === 'function') {
+          if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
           const nestedRows = n.querySelectorAll(ROW_SELECTOR);
           if (nestedRows && nestedRows.length > 0) {
-            for (const r of nestedRows) pendingRows.add(r);
+            for (let rIdx = 0; rIdx < nestedRows.length; rIdx += 1) pendingRows.add(nestedRows[rIdx]);
             touched = true;
           }
         }
       }
-      for (const n of removed) {
-        if (!n || n.nodeType !== 1 || isSelfOwnedMutationNode(n)) continue;
-        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+      for (let i = 0; i < removedLen; i += 1) {
+        const n = removed[i];
+        if (!n) continue;
+        if (isSelfOwnedMutationNode(n)) continue;
+        if (n.nodeType !== 1) {
+          onlySelfOrChat = false;
+          continue;
+        }
+        if (isChatContainerNodeFast(n)) continue;
+        onlySelfOrChat = false;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
           needsFullSync = true;
           touched = true;
+        } else if (n.childElementCount > 0 && typeof n.querySelector === 'function') {
+          if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
+          if (n.querySelector(ROW_SELECTOR)) {
+            needsFullSync = true;
+            touched = true;
+          }
         }
       }
-      const targetRow = target?.getAttribute?.('data-testid') === 'conversation-row-sidebar'
-        ? target
-        : (typeof target?.closest === 'function' ? target.closest(ROW_SELECTOR) : null);
+      if (onlySelfOrChat) return false;
+
+      const targetRow = findSidebarRowAncestorFast(target);
       if (targetRow) {
         // 行内部 DOM 子树被宿主改写时，清除签名以便批处理重新校准
         clearNodeData(targetRow, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
@@ -830,16 +927,27 @@
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
         observer = new MO((mutations) => {
-          if (disposed) return;
+          if (disposed || !mutations || mutations.length === 0) return;
+          refreshCachedConvView();
           if (isPageHidden()) {
-            if (mutations && mutations.length > 0) {
+            // 页面隐藏时仅当存在非聊天视图变动才标记挂起，防止后台长会话切换引发无效重建
+            let hasNonChat = false;
+            for (let i = 0; i < mutations.length; i += 1) {
+              const m = mutations[i];
+              if (m && !isIgnoredNonSidebarTargetFast(m.target)) {
+                hasNonChat = true;
+                break;
+              }
+            }
+            if (hasNonChat) {
               pendingHiddenSync = true;
               perfStats.hiddenSuspendCount += 1;
             }
             return;
           }
           let needsSchedule = false;
-          for (const m of mutations) {
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i];
             if (m.type === 'attributes' && m.attributeName === 'data-pinned') {
               const row = m.target;
               if (row && row.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
@@ -892,6 +1000,7 @@
       try { win?.removeEventListener?.('mousedown', onPointerActivityForShortcutHeal); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
+      cachedConvView = null;
       if (doc && typeof doc.querySelectorAll === 'function') {
         const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
         for (const b of btns) {

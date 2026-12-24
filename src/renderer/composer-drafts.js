@@ -197,7 +197,15 @@
 
   function createFallbackVoiceGuard() {
     const sessions = new WeakSet();
-    const resolveComposer = (node) => node?.closest?.('.surface-composer, [data-testid="agent-input-box"], form') || node || null;
+    const resolveComposer = (node) => {
+      const direct = node?.closest?.('.surface-composer, [data-testid="agent-input-box"]');
+      if (direct) return direct;
+      const form = node?.closest?.('form');
+      if (form && !form.querySelector?.('[data-testid="conversation-view"], [data-testid="message-list"]')) {
+        return form;
+      }
+      return node || null;
+    };
     const isVoiceBtn = (btn) => Boolean(btn && VOICE_ATTRS.some((attr) => VOICE_LABEL_RE.test(btn.getAttribute?.(attr) || '')));
     return {
       press(target) {
@@ -1430,7 +1438,10 @@
     let inFlightNewChatSend = null;
     const inFlightSendTimers = new Set();
     let inFlightSendObserver = null;
+    let inFlightSendCheckRaf = null;
+    let inFlightSendCheckTimer = null;
     const scopeAlignmentTimers = new Set();
+    let cachedConvView = null;
     let projectSelectorObserver = null;
     let projectSelectorObservedRoot = null;
     const firstTurnReconciles = new Map();
@@ -1575,13 +1586,79 @@
       }
     }
 
+    // 聊天消息流高频容器 testid：用于 O(1) 短路隔离，避免 2,000+ 历史消息节点挂载时触发深层子树扫描
+    const CHAT_FLOW_TESTIDS = new Set([
+      'conversation-view',
+      'message-list',
+      'agent-response',
+      'user-message',
+      'user-input-step',
+      'cascade-message',
+      'assistant-message',
+      'autoscroll-viewport'
+    ]);
+
+    function refreshCachedConvView() {
+      if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
+      cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+      return cachedConvView;
+    }
+
+    function isChatMessageNodeFast(node) {
+      if (!node || node.nodeType !== 1) return false;
+      const tid = node.getAttribute?.('data-testid');
+      if (tid && CHAT_FLOW_TESTIDS.has(tid)) {
+        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * O(1) 判定突变目标是否属于与当前输入框锚点无关的聊天消息流子树。
+     * 若目标就是 anchorEl、位于 anchorEl 内部或包裹 anchorEl，则返回 false 放行正常检查。
+     */
+    function isInChatMessagesOutsideAnchorFast(target, anchorEl) {
+      if (!target) return false;
+      const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
+      if (!el || el.nodeType !== 1) return false;
+      if (anchorEl && (el === anchorEl || anchorEl.contains?.(el) || el.contains?.(anchorEl))) {
+        return false;
+      }
+      const directTid = el.getAttribute?.('data-testid');
+      if (directTid && CHAT_FLOW_TESTIDS.has(directTid)) {
+        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+        return true;
+      }
+      if (cachedConvView && cachedConvView.isConnected) {
+        if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+      }
+      let cur = el.parentElement;
+      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+        if (cur === doc?.body || cur === doc?.documentElement) return false;
+        if (anchorEl && (cur === anchorEl || cur.contains?.(anchorEl))) return false;
+        const tid = cur.getAttribute?.('data-testid');
+        if (tid === 'conversation-view') {
+          cachedConvView = cur;
+          return true;
+        }
+        if (tid && CHAT_FLOW_TESTIDS.has(tid)) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
     function isPotentialOverlayNode(node) {
       if (!node || node.nodeType !== 1) return false;
       if (node === bannerHost || node === activeBannerWrap) return false;
+      if (isChatMessageNodeFast(node)) return false;
       try {
         if (typeof node.matches === 'function' && node.matches(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
         if (typeof node.closest === 'function' && node.closest(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
-        if (node.childElementCount > 0 && typeof node.querySelector === 'function' && node.querySelector(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+        if (node.childElementCount > 0) {
+          if (node.childElementCount === 1 && isChatMessageNodeFast(node.firstElementChild)) return false;
+          if (typeof node.querySelector === 'function' && node.querySelector(COMPOSER_OVERLAP_BAR_SELECTOR)) return true;
+        }
       } catch { }
       return false;
     }
@@ -1595,19 +1672,58 @@
         try {
           bannerLayoutObserver = new Observer((records) => {
             if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
-            for (const rec of (records || [])) {
+            if (!records || records.length === 0) return;
+            refreshCachedConvView();
+            let overlayChecks = 0;
+            for (let i = 0; i < records.length; i += 1) {
+              const rec = records[i];
               if (!rec) continue;
-              if (rec.target === bannerHost || rec.target?.closest?.('#ag-composer-drafts-host')) continue;
+              const tgt = rec.target;
+              if (!tgt) continue;
+              if (tgt === bannerHost || bannerHost?.contains?.(tgt)) continue;
+              // 聊天消息流内部节点（非输入框锚点）O(1) 直接短路
+              if (isInChatMessagesOutsideAnchorFast(tgt, anchor)) continue;
               if (rec.type === 'attributes') {
-                if (rec.target === anchor || isPotentialOverlayNode(rec.target)) {
+                if (tgt === anchor || isPotentialOverlayNode(tgt)) {
                   scheduleBannerReposition();
                   return;
                 }
               } else if (rec.type === 'childList') {
-                const touched = [...Array.from(rec.addedNodes || []), ...Array.from(rec.removedNodes || [])];
-                if (touched.some((n) => n === anchor || isPotentialOverlayNode(n))) {
-                  scheduleBannerReposition();
-                  return;
+                const added = rec.addedNodes;
+                const removed = rec.removedNodes;
+                const addedLen = added ? added.length : 0;
+                const removedLen = removed ? removed.length : 0;
+                for (let j = 0; j < addedLen; j += 1) {
+                  const n = added[j];
+                  if (!n || n.nodeType !== 1) continue;
+                  if (n === anchor || n.contains?.(anchor)) {
+                    scheduleBannerReposition();
+                    return;
+                  }
+                  if (isChatMessageNodeFast(n)) continue;
+                  if (overlayChecks < 32) {
+                    overlayChecks += 1;
+                    if (isPotentialOverlayNode(n)) {
+                      scheduleBannerReposition();
+                      return;
+                    }
+                  }
+                }
+                for (let j = 0; j < removedLen; j += 1) {
+                  const n = removed[j];
+                  if (!n || n.nodeType !== 1) continue;
+                  if (n === anchor || n.contains?.(anchor)) {
+                    scheduleBannerReposition();
+                    return;
+                  }
+                  if (isChatMessageNodeFast(n)) continue;
+                  if (overlayChecks < 32) {
+                    overlayChecks += 1;
+                    if (isPotentialOverlayNode(n)) {
+                      scheduleBannerReposition();
+                      return;
+                    }
+                  }
                 }
               }
             }
@@ -1645,9 +1761,26 @@
       if (!editorEl) return;
       const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (!Observer) return;
+      const composerRoot = composerFor(editorEl) || editorEl;
       try {
-        bannerVoiceObserver = new Observer(() => {
+        bannerVoiceObserver = new Observer((records) => {
           if (disposed || !started || !bannerHost || isProgrammaticSubmitNow()) return;
+          if (editorEl.isConnected === false) {
+            detachBannerVoiceObserver();
+            return;
+          }
+          if (Array.isArray(records) && records.length > 0) {
+            refreshCachedConvView();
+            let relevant = false;
+            for (let i = 0; i < records.length; i += 1) {
+              const tgt = records[i]?.target;
+              if (!tgt || tgt === bannerHost || bannerHost?.contains?.(tgt)) continue;
+              if (isInChatMessagesOutsideAnchorFast(tgt, composerRoot)) continue;
+              relevant = true;
+              break;
+            }
+            if (!relevant) return;
+          }
           const current = readEditorText(editorEl);
           if (isProgrammaticResidue(current)) return;
           if (getVoiceGuard().active(editorEl) || current.trim() !== '') {
@@ -1702,9 +1835,22 @@
       try {
         activeDraftObservedEditor = editorEl;
         activeDraftObservedScope = scopeKey;
-        activeDraftObserver = new Observer(() => {
+        const observedRoot = composerFor(editorEl) || editorEl;
+        activeDraftObserver = new Observer((records) => {
           if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
+          if (Array.isArray(records) && records.length > 0) {
+            refreshCachedConvView();
+            let relevant = false;
+            for (let i = 0; i < records.length; i += 1) {
+              const tgt = records[i]?.target;
+              if (!tgt || tgt === bannerHost || bannerHost?.contains?.(tgt)) continue;
+              if (isInChatMessagesOutsideAnchorFast(tgt, observedRoot)) continue;
+              relevant = true;
+              break;
+            }
+            if (!relevant) return;
+          }
           const liveScope = resolveCurrentScopeKey(editorEl);
           if (!liveScope || liveScope !== scopeKey || activeScopeKey !== scopeKey) {
             if (pendingSend && pendingSend.scopeKey === scopeKey && scopeKey.startsWith('draft:new:')) {
@@ -1718,7 +1864,6 @@
             handleEmptyEditor(editorEl);
           }
         });
-        const observedRoot = composerFor(editorEl) || editorEl;
         activeDraftObserver.observe(observedRoot, { characterData: true, childList: true, subtree: true });
       } catch {
         detachActiveDraftObserver();
@@ -1913,22 +2058,43 @@
         projectSelectorObservedRoot = observeRoot;
         let queued = false;
         projectSelectorObserver = new Observer((records) => {
-          if (!enabled || disposed || !started || doc?.hidden === true) return;
+          if (!enabled || disposed || !started || doc?.hidden === true || !records || records.length === 0) return;
+          refreshCachedConvView();
           let relevant = false;
-          for (const rec of (records || [])) {
+          for (let i = 0; i < records.length; i += 1) {
+            const rec = records[i];
             if (!rec) continue;
+            const t = rec.target;
+            if (!t) continue;
+            if (isInChatMessagesOutsideAnchorFast(t, trigger)) continue;
             if (rec.type === 'attributes') {
-              const t = rec.target;
-              if (t?.getAttribute?.('data-testid') === 'project-selector-trigger' || t === trigger) {
+              if (t.getAttribute?.('data-testid') === 'project-selector-trigger' || t === trigger) {
                 relevant = true;
                 break;
               }
             } else if (rec.type === 'childList') {
-              const nodes = [...Array.from(rec.addedNodes || []), ...Array.from(rec.removedNodes || [])];
-              if (nodes.some((n) => n?.getAttribute?.('data-testid') === 'project-selector-trigger' || n?.querySelector?.('[data-testid="project-selector-trigger"]'))) {
-                relevant = true;
-                break;
+              const added = rec.addedNodes;
+              const removed = rec.removedNodes;
+              const addedLen = added ? added.length : 0;
+              const removedLen = removed ? removed.length : 0;
+              for (let j = 0; j < addedLen; j += 1) {
+                const n = added[j];
+                if (!n || n.nodeType !== 1 || isChatMessageNodeFast(n)) continue;
+                if (n.getAttribute?.('data-testid') === 'project-selector-trigger' || (n.childElementCount > 0 && n.querySelector?.('[data-testid="project-selector-trigger"]'))) {
+                  relevant = true;
+                  break;
+                }
               }
+              if (relevant) break;
+              for (let j = 0; j < removedLen; j += 1) {
+                const n = removed[j];
+                if (!n || n.nodeType !== 1 || isChatMessageNodeFast(n)) continue;
+                if (n.getAttribute?.('data-testid') === 'project-selector-trigger' || (n.childElementCount > 0 && n.querySelector?.('[data-testid="project-selector-trigger"]'))) {
+                  relevant = true;
+                  break;
+                }
+              }
+              if (relevant) break;
             }
           }
           if (!relevant || queued) return;
@@ -2000,6 +2166,14 @@
     function cancelInFlightNewChatSend() {
       for (const t of inFlightSendTimers) clearTimeout(t);
       inFlightSendTimers.clear();
+      if (inFlightSendCheckRaf !== null) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)?.(inFlightSendCheckRaf); } catch { }
+        inFlightSendCheckRaf = null;
+      }
+      if (inFlightSendCheckTimer !== null) {
+        clearTimeout(inFlightSendCheckTimer);
+        inFlightSendCheckTimer = null;
+      }
       if (inFlightSendObserver) {
         try { inFlightSendObserver.disconnect(); } catch { }
         inFlightSendObserver = null;
@@ -2008,7 +2182,7 @@
     }
 
     function readFirstDomUserMessageText(targetUuid) {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return '';
+      if (!doc || typeof doc.querySelector !== 'function') return '';
       let root = null;
       if (targetUuid) {
         try {
@@ -2016,15 +2190,28 @@
         } catch { root = null; }
       }
       if (!root) {
-        try { root = doc.querySelector?.('[data-testid="conversation-view"]') || doc; } catch { root = doc; }
+        try { root = refreshCachedConvView() || doc; } catch { root = doc; }
       }
       try {
-        const nodes = Array.from(root.querySelectorAll?.(USER_MSG_BUBBLE_SELECTOR) || []);
-        for (const node of nodes) {
-          if (!node || node.isConnected === false) continue;
-          if (node.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], .surface-composer, [data-testid="agent-input-box"]')) continue;
-          const txt = String(node.innerText ?? node.textContent ?? '').trim();
-          if (txt) return txt;
+        // O(1) 首条用户消息快速路径：仅需首条消息，避免对 2,000+ 历史气泡执行全量 querySelectorAll 与文本遍历
+        const first = root.querySelector?.(USER_MSG_BUBBLE_SELECTOR);
+        if (first && first.isConnected !== false) {
+          if (!first.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], .surface-composer, [data-testid="agent-input-box"]')) {
+            const txt = String(first.innerText ?? first.textContent ?? '').trim();
+            if (txt) return txt;
+          }
+          // 仅当首条命中被排除容器（如插件浮层/输入框）时，有界检查前 16 条候选
+          if (typeof root.querySelectorAll === 'function') {
+            const nodes = root.querySelectorAll(USER_MSG_BUBBLE_SELECTOR) || [];
+            const limit = Math.min(nodes.length, 16);
+            for (let i = 0; i < limit; i += 1) {
+              const node = nodes[i];
+              if (!node || node.isConnected === false) continue;
+              if (node.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], .surface-composer, [data-testid="agent-input-box"]')) continue;
+              const txt = String(node.innerText ?? node.textContent ?? '').trim();
+              if (txt) return txt;
+            }
+          }
         }
       } catch { }
       return '';
@@ -2138,10 +2325,27 @@
       if (checkInFlightNewChatSend(info.newEditor)) return;
       const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (Observer) {
+        const scheduleInFlightCheck = () => {
+          if (inFlightSendCheckRaf !== null || inFlightSendCheckTimer !== null) return;
+          const runCheck = () => {
+            inFlightSendCheckRaf = null;
+            inFlightSendCheckTimer = null;
+            if (!enabled || disposed || !started || !inFlightNewChatSend) return;
+            checkInFlightNewChatSend();
+          };
+          const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+          if (typeof rafFn === 'function') {
+            inFlightSendCheckRaf = rafFn(runCheck);
+          } else {
+            inFlightSendCheckTimer = setTimeout(runCheck, 0);
+            inFlightSendCheckTimer.unref?.();
+          }
+        };
         try {
           inFlightSendObserver = new Observer(() => {
             if (!enabled || disposed || !started || !inFlightNewChatSend) return;
-            checkInFlightNewChatSend();
+            // 通过单帧 rAF/微任务合并避免在 MutationObserver 同步微任务内反复触发 getComputedStyle/getClientRects 回流
+            scheduleInFlightCheck();
           });
           const targets = new Set();
           if (info.outgoingEditor && !isDisconnectedNode(info.outgoingEditor)) {
@@ -2179,6 +2383,14 @@
       if (!entry) return;
       for (const t of entry.timers) clearTimeout(t);
       entry.timers.clear();
+      if (entry.reconcileRaf !== null && entry.reconcileRaf !== undefined) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)?.(entry.reconcileRaf); } catch { }
+        entry.reconcileRaf = null;
+      }
+      if (entry.reconcileTimer !== null && entry.reconcileTimer !== undefined) {
+        clearTimeout(entry.reconcileTimer);
+        entry.reconcileTimer = null;
+      }
       if (entry.observer) {
         try { entry.observer.disconnect(); } catch { }
         entry.observer = null;
@@ -2272,9 +2484,26 @@
         try {
           const convRoot = doc.querySelector?.(`[data-cascade-id="${safeTarget}"], [data-testid="conversation-view"]`);
           if (convRoot && convRoot.isConnected !== false) {
+            const scheduleEntryReconcile = () => {
+              if (entry.reconcileRaf != null || entry.reconcileTimer != null) return;
+              const runEval = () => {
+                entry.reconcileRaf = null;
+                entry.reconcileTimer = null;
+                if (!enabled || disposed || !started) return;
+                evaluateFirstTurnReconcile(entry);
+              };
+              const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+              if (typeof rafFn === 'function') {
+                entry.reconcileRaf = rafFn(runEval);
+              } else {
+                entry.reconcileTimer = setTimeout(runEval, 0);
+                entry.reconcileTimer.unref?.();
+              }
+            };
             entry.observer = new Observer(() => {
               if (!enabled || disposed || !started) return;
-              evaluateFirstTurnReconcile(entry);
+              // 单帧合并校对，防止长会话首次挂载风暴期间同步反复读取 DOM
+              scheduleEntryReconcile();
             });
             entry.observer.observe(convRoot, { childList: true, subtree: true, characterData: true });
           }
@@ -4897,6 +5126,7 @@
       syncListeners();
       resetFileCapture();
       voiceGuard = null;
+      cachedConvView = null;
       hideRecoveryBanner();
     }
 
