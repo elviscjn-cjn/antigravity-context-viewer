@@ -79,6 +79,17 @@ const HEAT_PRESETS = {
 
 let customColorsUserEditSeq = 0;
 let customColorsPersistTimer = null;
+let draggingSv = false;
+let draggingHue = false;
+let pickerDragRafId = null;
+let pickerPendingPointer = null;
+let pickerDragRect = null;
+let pickerStorageCommitTimer = null;
+let pickerCloseTimer = null;
+let pickerDragDirtySlot = null;
+let pickerPointerMoveHandler = null;
+let pickerPointerUpHandler = null;
+let pickerDisposerRegistered = false;
 
 function syncColorsToLocalStorageCache() {
   try {
@@ -93,6 +104,8 @@ function syncColorsToLocalStorageCache() {
       }
       if (Object.keys(poolOverrides).length > 0) {
         localStorage.setItem('ag-quota-pool-colors', JSON.stringify(poolOverrides));
+      } else {
+        localStorage.removeItem('ag-quota-pool-colors');
       }
     }
   } catch { }
@@ -2219,27 +2232,36 @@ const POOL_DEFAULT_HEX = {
   'shared-5h': '#C46C4A'
 };
 
-function setCustomColor(key, value) {
+function setCustomColor(key, value, opts = {}) {
   if (!Object.prototype.hasOwnProperty.call(COLOR_SLOTS, key)) return;
   const raw = value ? String(value).trim() : '';
   const norm = raw ? (normalizeHex(raw) || raw) : '';
+  const deferStorage = Boolean(opts && opts.deferStorage === true);
   customColors[key] = norm;
   if (key === 'heatLow' && norm) customColors.heatLvl0 = '';
   if (key === 'heatHigh' && norm) customColors.heatLvl4 = '';
   const poolPaletteId = POOL_SLOT_TO_PALETTE[key];
-  saveCustomColors();
+  if (!deferStorage) {
+    saveCustomColors();
+  }
   if (!poolPaletteId) {
     applyCustomColors();
   }
   if (poolPaletteId) {
     try {
-      const storageKey = 'ag-quota-pool-colors';
-      const raw = localStorage.getItem(storageKey);
-      const overrides = raw ? (JSON.parse(raw) || {}) : {};
       const hex = normalizeHex(customColors[key]);
-      if (hex) overrides[poolPaletteId] = hex.toUpperCase();
-      else delete overrides[poolPaletteId];
-      localStorage.setItem(storageKey, JSON.stringify(overrides));
+      if (!deferStorage) {
+        const storageKey = 'ag-quota-pool-colors';
+        const rawStored = localStorage.getItem(storageKey);
+        const overrides = rawStored ? (JSON.parse(rawStored) || {}) : {};
+        if (hex) overrides[poolPaletteId] = hex.toUpperCase();
+        else delete overrides[poolPaletteId];
+        if (Object.keys(overrides).length > 0) {
+          localStorage.setItem(storageKey, JSON.stringify(overrides));
+        } else {
+          localStorage.removeItem(storageKey);
+        }
+      }
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new CustomEvent('ag-quota-pool-color-change', { detail: { paletteId: poolPaletteId, hex: hex || '' } }));
       }
@@ -5059,11 +5081,31 @@ try {
   try { window.addEventListener?.('ag-host-theme-config-updated', onHostThemeConfigUpdated); } catch { }
   try { document.addEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
   if (typeof activeDisposers?.add === 'function') {
+    pickerDisposerRegistered = true;
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
       if (deferredThemeHeavyWorkTimer) { clearTimeout(deferredThemeHeavyWorkTimer); deferredThemeHeavyWorkTimer = null; }
       if (hostThemeWriteWatchdogTimer != null) { clearTimeout(hostThemeWriteWatchdogTimer); hostThemeWriteWatchdogTimer = null; }
       if (hostThemeWriteBurstTimer != null) { clearTimeout(hostThemeWriteBurstTimer); hostThemeWriteBurstTimer = null; }
+      if (overlaySyncDebounceTimer) { clearTimeout(overlaySyncDebounceTimer); overlaySyncDebounceTimer = null; }
+      if (customColorsPersistTimer) { clearTimeout(customColorsPersistTimer); customColorsPersistTimer = null; }
+      if (pickerStorageCommitTimer) { clearTimeout(pickerStorageCommitTimer); pickerStorageCommitTimer = null; }
+      if (pickerCloseTimer) { clearTimeout(pickerCloseTimer); pickerCloseTimer = null; }
+      if (pickerDragRafId != null && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(pickerDragRafId); } catch { }
+        pickerDragRafId = null;
+      }
+      draggingSv = false;
+      draggingHue = false;
+      pickerPendingPointer = null;
+      pickerDragRect = null;
+      pickerDragDirtySlot = null;
+      if (pickerPointerMoveHandler) {
+        try { window.removeEventListener?.('mousemove', pickerPointerMoveHandler); } catch { }
+      }
+      if (pickerPointerUpHandler) {
+        try { window.removeEventListener?.('mouseup', pickerPointerUpHandler); } catch { }
+      }
       pendingHostThemeFlip = null;
       cancelDeferredThemeSubQueues();
       clearInstantThemeSwitchFrame();
@@ -5206,6 +5248,12 @@ function openColorPicker(slotKey, anchorEl = null, labelText = '') {
     if (pop.style) pop.style.zIndex = '2147483647';
   } catch { }
 
+  if (pickerCloseTimer) {
+    clearTimeout(pickerCloseTimer);
+    pickerCloseTimer = null;
+  }
+  resetColorPickerDragState(false);
+
   const op = ++pickerOpVersion;
   activePickerSlot = slotKey;
   activePickerAnchor = anchorEl;
@@ -5241,6 +5289,11 @@ function openColorPicker(slotKey, anchorEl = null, labelText = '') {
 }
 
 function closeColorPicker(immediate = false) {
+  resetColorPickerDragState(true);
+  if (pickerCloseTimer) {
+    clearTimeout(pickerCloseTimer);
+    pickerCloseTimer = null;
+  }
   const pop = el('color-picker-popover');
   const isMock = !pop?.classList || typeof pop.classList.add !== 'function' || typeof pop.animate !== 'function';
   const isClosing = pop?.classList ? pop.classList.contains('is-closing') : pop?.getAttribute('data-closing') === 'true';
@@ -5263,7 +5316,8 @@ function closeColorPicker(immediate = false) {
 
   pop.setAttribute?.('data-closing', 'true');
   pop.classList?.add?.('is-closing');
-  setTimeout(() => {
+  pickerCloseTimer = setTimeout(() => {
+    pickerCloseTimer = null;
     if (pickerOpVersion === op) {
       pop.setAttribute?.('data-closing', 'false');
       pop.classList?.remove?.('is-opening', 'is-closing');
@@ -5419,49 +5473,145 @@ el('cp-copy-hsl')?.addEventListener('click', () => copyPickerText('cp-input-hsl'
 
 const svAreaEl = el('cp-sv-area');
 const hueWrapEl = el('cp-hue-wrap');
-let draggingSv = false;
-let draggingHue = false;
 
-function updateSvFromPointer(e) {
-  if (!svAreaEl?.getBoundingClientRect) return;
-  const r = svAreaEl.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  const s = clampNum(((e.clientX - r.left) / r.width) * 100, 0, 100);
-  const v = clampNum(100 - ((e.clientY - r.top) / r.height) * 100, 0, 100);
+function commitPendingPickerDragStorage() {
+  if (pickerStorageCommitTimer) {
+    clearTimeout(pickerStorageCommitTimer);
+    pickerStorageCommitTimer = null;
+  }
+  if (!pickerDragDirtySlot) return;
+  pickerDragDirtySlot = null;
+  saveCustomColors();
+}
+
+function schedulePickerStorageCommit() {
+  if (pickerStorageCommitTimer) clearTimeout(pickerStorageCommitTimer);
+  pickerStorageCommitTimer = setTimeout(() => {
+    pickerStorageCommitTimer = null;
+    commitPendingPickerDragStorage();
+  }, 120);
+}
+
+function applySvSample(clientX, clientY, rectOverride = null) {
+  const r = rectOverride || svAreaEl?.getBoundingClientRect?.();
+  if (!r || !r.width || !r.height) return;
+  const s = clampNum(((clientX - r.left) / r.width) * 100, 0, 100);
+  const v = clampNum(100 - ((clientY - r.top) / r.height) * 100, 0, 100);
   cpHsv.s = Math.round(s);
   cpHsv.v = Math.round(v);
   const hex = syncPickerUiFromHsv();
-  if (activePickerSlot) setCustomColor(activePickerSlot, hex);
+  if (activePickerSlot) {
+    pickerDragDirtySlot = activePickerSlot;
+    setCustomColor(activePickerSlot, hex, { deferStorage: true });
+    schedulePickerStorageCommit();
+  }
+}
+
+function applyHueSample(clientX, rectOverride = null) {
+  const r = rectOverride || hueWrapEl?.getBoundingClientRect?.();
+  if (!r || !r.width) return;
+  const h = clampNum(((clientX - r.left) / r.width) * 360, 0, 360);
+  cpHsv.h = Math.round(h);
+  const hex = syncPickerUiFromHsv();
+  if (activePickerSlot) {
+    pickerDragDirtySlot = activePickerSlot;
+    setCustomColor(activePickerSlot, hex, { deferStorage: true });
+    schedulePickerStorageCommit();
+  }
+}
+
+function flushPickerDragFrame() {
+  pickerDragRafId = null;
+  const pending = pickerPendingPointer;
+  pickerPendingPointer = null;
+  if (!pending || (!draggingSv && !draggingHue)) return;
+  if (pending.mode === 'sv') applySvSample(pending.clientX, pending.clientY, pickerDragRect);
+  else if (pending.mode === 'hue') applyHueSample(pending.clientX, pickerDragRect);
+}
+
+function resetColorPickerDragState(commitPending = false) {
+  if (pickerDragRafId != null && typeof cancelAnimationFrame === 'function') {
+    try { cancelAnimationFrame(pickerDragRafId); } catch { }
+    pickerDragRafId = null;
+  }
+  if (commitPending && pickerPendingPointer && (draggingSv || draggingHue)) {
+    const pending = pickerPendingPointer;
+    pickerPendingPointer = null;
+    if (pending.mode === 'sv') applySvSample(pending.clientX, pending.clientY, pickerDragRect);
+    else if (pending.mode === 'hue') applyHueSample(pending.clientX, pickerDragRect);
+  } else {
+    pickerPendingPointer = null;
+  }
+  draggingSv = false;
+  draggingHue = false;
+  pickerDragRect = null;
+  if (commitPending) {
+    commitPendingPickerDragStorage();
+  } else {
+    if (pickerStorageCommitTimer) {
+      clearTimeout(pickerStorageCommitTimer);
+      pickerStorageCommitTimer = null;
+    }
+    pickerDragDirtySlot = null;
+  }
+}
+
+function updateSvFromPointer(e) {
+  if (!e) return;
+  applySvSample(e.clientX, e.clientY, pickerDragRect);
 }
 
 function updateHueFromPointer(e) {
-  if (!hueWrapEl?.getBoundingClientRect) return;
-  const r = hueWrapEl.getBoundingClientRect();
-  if (!r.width) return;
-  const h = clampNum(((e.clientX - r.left) / r.width) * 360, 0, 360);
-  cpHsv.h = Math.round(h);
-  const hex = syncPickerUiFromHsv();
-  if (activePickerSlot) setCustomColor(activePickerSlot, hex);
+  if (!e) return;
+  applyHueSample(e.clientX, pickerDragRect);
 }
 
 svAreaEl?.addEventListener('mousedown', e => {
   draggingSv = true;
+  draggingHue = false;
+  pickerDragRect = svAreaEl?.getBoundingClientRect?.() || null;
   updateSvFromPointer(e);
 });
 hueWrapEl?.addEventListener('mousedown', e => {
   draggingHue = true;
+  draggingSv = false;
+  pickerDragRect = hueWrapEl?.getBoundingClientRect?.() || null;
   updateHueFromPointer(e);
 });
 const onPointerMove = e => {
-  if (draggingSv) updateSvFromPointer(e);
-  else if (draggingHue) updateHueFromPointer(e);
+  if (!draggingSv && !draggingHue) return;
+  pickerPendingPointer = {
+    mode: draggingSv ? 'sv' : 'hue',
+    clientX: e?.clientX,
+    clientY: e?.clientY
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    if (pickerDragRafId == null) {
+      pickerDragRafId = requestAnimationFrame(flushPickerDragFrame);
+    }
+  } else {
+    flushPickerDragFrame();
+  }
 };
 const onPointerUp = () => {
-  draggingSv = false;
-  draggingHue = false;
+  if (!draggingSv && !draggingHue && !pickerDragDirtySlot) return;
+  resetColorPickerDragState(true);
 };
+pickerPointerMoveHandler = onPointerMove;
+pickerPointerUpHandler = onPointerUp;
 try {
   window.addEventListener?.('mousemove', onPointerMove);
   window.addEventListener?.('mouseup', onPointerUp);
 } catch { }
+if (!pickerDisposerRegistered && typeof activeDisposers?.add === 'function') {
+  pickerDisposerRegistered = true;
+  activeDisposers.add(() => {
+    if (overlaySyncDebounceTimer) { clearTimeout(overlaySyncDebounceTimer); overlaySyncDebounceTimer = null; }
+    if (customColorsPersistTimer) { clearTimeout(customColorsPersistTimer); customColorsPersistTimer = null; }
+    if (pickerCloseTimer) { clearTimeout(pickerCloseTimer); pickerCloseTimer = null; }
+    resetColorPickerDragState(false);
+    try { window.removeEventListener?.('mousemove', onPointerMove); } catch { }
+    try { window.removeEventListener?.('mouseup', onPointerUp); } catch { }
+  });
+}
 
