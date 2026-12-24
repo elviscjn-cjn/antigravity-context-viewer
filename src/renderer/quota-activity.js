@@ -1897,6 +1897,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const targets = [];
     let activeIdx = trend ? last : 0;
     let keyboardFocusIdx = null;
+    let pinnedIdx = null;
 
     const winRef = typeof window !== 'undefined' ? window : null;
     let cachedStageRect = null;
@@ -1957,11 +1958,15 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const syncPinVisual = () => {
-      tooltip.setAttribute('data-pinned', 'false');
-      cross.classList.remove('is-pinned');
-      tooltip.classList.remove('is-pinned');
+      const isPinned = pinnedIdx !== null && activeIdx === pinnedIdx && tooltip.classList.contains('is-visible');
+      tooltip.setAttribute('data-pinned', isPinned ? 'true' : 'false');
+      cross.classList.toggle('is-pinned', isPinned);
+      tooltip.classList.toggle('is-pinned', isPinned);
       const badge = tooltip.querySelector?.('[data-qa-pinned-badge="true"]');
-      if (badge) badge.hidden = true;
+      if (badge) badge.hidden = !isPinned;
+      for (let idx = 0; idx < targets.length; idx++) {
+        targets[idx].setAttribute('aria-pressed', pinnedIdx === idx ? 'true' : 'false');
+      }
     };
 
     const positionTooltip = (i, rowCount, posOpts = {}) => {
@@ -2138,6 +2143,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const start = trend ? last : 0;
+    const togglePin = (i, opts = {}) => {
+      if (pinnedIdx === i) {
+        pinnedIdx = null;
+        if (opts.viaKeyboard) keyboardFocusIdx = null;
+        hideInspect();
+        return;
+      }
+      pinnedIdx = i;
+      if (opts.viaKeyboard) {
+        keyboardFocusIdx = i;
+        cross.setAttribute('data-kb-focus', 'true');
+        cross.setAttribute('stroke-width', '1.8');
+      }
+      inspect(i);
+    };
     labels.forEach((label, i) => {
       const half = Math.min(step / 2, 18);
       const target = svgNode(svg, 'rect', {
@@ -2148,8 +2168,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         width: i === 0 || i === last ? half + step / 2 : step,
         fill: 'transparent',
         stroke: 'none',
+        role: 'button',
         tabindex: i === start ? 0 : -1,
         'aria-label': label,
+        'aria-pressed': 'false',
         'data-qa-inspect': i
       });
       targets.push(target);
@@ -2157,36 +2179,39 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         ev?.preventDefault?.();
       });
       target.addEventListener('mouseenter', () => {
+        if (pinnedIdx !== null) return;
         inspect(i);
       });
       target.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
-        inspect(i);
+        togglePin(i);
       });
       target.addEventListener('focus', () => {
         keyboardFocusIdx = i;
         cross.setAttribute('data-kb-focus', 'true');
         cross.setAttribute('stroke-width', '1.8');
-        inspect(i);
+        if (pinnedIdx === null) inspect(i);
       });
       target.addEventListener('blur', (ev) => {
         if (ev?.relatedTarget && targets.includes(ev.relatedTarget)) return;
         keyboardFocusIdx = null;
+        if (pinnedIdx !== null) {
+          inspect(pinnedIdx);
+          return;
+        }
         hideInspect();
       });
       target.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
           event.preventDefault();
+          pinnedIdx = null;
           keyboardFocusIdx = null;
           hideInspect();
           return;
         }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          keyboardFocusIdx = i;
-          cross.setAttribute('data-kb-focus', 'true');
-          cross.setAttribute('stroke-width', '1.8');
-          inspect(i);
+          togglePin(i, { viaKeyboard: true });
           return;
         }
         const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }[event.key];
@@ -2288,6 +2313,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStagePointerMove = (ev) => {
+      if (pinnedIdx !== null) return;
       const stageRect = readStageRect();
       if (!stageRect || !(stageRect.width > 0)) return;
       const clientX = Number(ev?.clientX);
@@ -2298,6 +2324,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStageLeave = () => {
+      if (pinnedIdx !== null) {
+        inspect(pinnedIdx);
+        return;
+      }
       const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
       if (keyboardFocusIdx !== null && targets.includes(activeEl)) {
         inspect(keyboardFocusIdx);
@@ -2306,10 +2336,31 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       hideInspect();
     };
 
+    const onChartGlobalKeyDown = (ev) => {
+      if (ev?.key !== 'Escape' || pinnedIdx === null) return;
+      pinnedIdx = null;
+      keyboardFocusIdx = null;
+      hideInspect();
+    };
+
+    const onChartOutsidePointerDown = (ev) => {
+      if (pinnedIdx === null) return;
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+      if (Array.isArray(path) && path.includes(chartStage)) return;
+      if (isNodeInside(chartStage, ev?.target)) return;
+      pinnedIdx = null;
+      keyboardFocusIdx = null;
+      hideInspect();
+    };
+
     chartStage.addEventListener('pointerenter', onStagePointerEnter);
     chartStage.addEventListener('pointermove', onStagePointerMove);
     chartStage.addEventListener('mouseleave', onStageLeave);
     svg.addEventListener('mouseleave', onStageLeave);
+    for (const dt of scrollTargets) {
+      dt.addEventListener('keydown', onChartGlobalKeyDown, true);
+      dt.addEventListener('pointerdown', onChartOutsidePointerDown, true);
+    }
 
     if (typeof ResizeObserver === 'function') {
       try {
@@ -2346,6 +2397,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       try { chartStage.removeEventListener('pointermove', onStagePointerMove); } catch { }
       try { chartStage.removeEventListener('mouseleave', onStageLeave); } catch { }
       try { svg.removeEventListener('mouseleave', onStageLeave); } catch { }
+      for (const dt of scrollTargets) {
+        try { dt.removeEventListener('keydown', onChartGlobalKeyDown, true); } catch { }
+        try { dt.removeEventListener('pointerdown', onChartOutsidePointerDown, true); } catch { }
+      }
       detachChartViewportListeners();
       if (doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', onChartVisibilityChange); } catch { }

@@ -9132,11 +9132,12 @@
         sb.setAttribute('aria-pressed', 'false');
         sb.textContent = sLabel;
         sb.addEventListener('click', () => {
+          const nextSk = (sk !== 'all' && sourceFilter === sk) ? 'all' : sk;
           for (const k of ['all', 'desktop', 'cli']) {
-            srcBtns[k]?.setAttribute?.('aria-pressed', k === sk ? 'true' : 'false');
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === nextSk ? 'true' : 'false');
           }
           fullPageShellState?.srcSegGlider?.sync?.();
-          sourceFilter = sk;
+          sourceFilter = nextSk;
           sessionPage = 1;
           pageScrollMemory = pageEl?.scrollTop || 0;
           renderFullPage();
@@ -11795,12 +11796,13 @@
         sb.setAttribute('aria-pressed', profileSourceFilter === srcK ? 'true' : 'false');
         sb.textContent = srcLbl;
         sb.addEventListener('click', () => {
-          if (profileSourceFilter === srcK) return;
+          const nextSrc = (srcK !== 'all' && profileSourceFilter === srcK) ? 'all' : srcK;
+          if (profileSourceFilter === nextSrc) return;
           for (const k of ['all', 'desktop', 'cli']) {
-            srcBtns[k]?.setAttribute?.('aria-pressed', k === srcK ? 'true' : 'false');
+            srcBtns[k]?.setAttribute?.('aria-pressed', k === nextSrc ? 'true' : 'false');
           }
           srcSegGlider?.sync?.();
-          profileSourceFilter = srcK;
+          profileSourceFilter = nextSrc;
           renderProfileHome();
         });
         srcSeg.appendChild(sb);
@@ -11959,11 +11961,10 @@
             pill.type = 'button';
             pill.className = 'ag-ph-plan-pill';
             pill.setAttribute('data-om-ph-hero-tier-badge', 'true');
+            pill.setAttribute('aria-pressed', profileSubtab === 'plan' ? 'true' : 'false');
             pill.addEventListener('click', () => {
-              if (profileSubtab !== 'plan') {
-                profileSubtab = 'plan';
-                renderProfileHome();
-              }
+              profileSubtab = profileSubtab === 'plan' ? 'tokens' : 'plan';
+              renderProfileHome();
             });
             shellState.handleEl.appendChild(pill);
             shellState.heroTierPill = pill;
@@ -11973,6 +11974,9 @@
         } else if (shellState.heroTierPill) {
           shellState.heroTierPill.hidden = true;
         }
+      }
+      if (shellState.heroTierPill) {
+        shellState.heroTierPill.setAttribute('aria-pressed', profileSubtab === 'plan' ? 'true' : 'false');
       }
 
       const coreStats = [
@@ -13269,8 +13273,12 @@
       ev?.stopPropagation?.();
       ev?.preventDefault?.();
       const cur = pageCtrl.getState();
-      if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
-      else openContextDetails();
+      if (cur.active || profileActive) {
+        if (cur.active) pageCtrl.closePage({ viaNativeNav: false });
+        if (profileActive) closeProfileHome({ viaNativeNav: false });
+      } else {
+        openContextDetails();
+      }
     };
 
     function bindSidebarInsightsBtnOwnership(btn) {
@@ -14231,8 +14239,20 @@
         btn.setAttribute('data-view-key', viewKey);
         btn.textContent = copy.views[viewKey];
         btn.addEventListener('click', () => {
-          syncTabs(viewKey);
-          switchView(pid, viewKey);
+          const curView = getView(pid);
+          let targetView = viewKey;
+          if (viewKey !== 'chat' && curView === viewKey) {
+            let toggleDismissEnabled = true;
+            try {
+              const ls = deps.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+              if (ls && typeof ls.getItem === 'function') {
+                toggleDismissEnabled = ls.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+              }
+            } catch { }
+            if (toggleDismissEnabled) targetView = 'chat';
+          }
+          syncTabs(targetView);
+          switchView(pid, targetView);
         });
         bar.appendChild(btn);
       }
@@ -14606,8 +14626,22 @@
     const detailHost = doc.createElement('div');
     detailHost.className = 'ag-ci-sess-req-detail';
     detailHost.setAttribute('data-om-ci-session-req-detail', 'true');
+    let selectedCallKey = null;
+
+    const getCallKey = (call, idx) => `${call?.stepIndex ?? ''}:${call?.requestId ?? call?.id ?? idx}`;
+
+    const collapseDetail = () => {
+      selectedCallKey = null;
+      for (const item of list.children) {
+        if (item && item.setAttribute) item.setAttribute('aria-pressed', 'false');
+      }
+      if (typeof detailHost.replaceChildren === 'function') detailHost.replaceChildren();
+      else detailHost.textContent = '';
+      detailHost.hidden = true;
+    };
 
     const renderDetail = (call) => {
+      detailHost.hidden = false;
       if (typeof detailHost.replaceChildren === 'function') detailHost.replaceChildren();
       else detailHost.textContent = '';
       const idx = Number(call?.stepIndex);
@@ -14667,7 +14701,9 @@
       }
     };
 
-    for (const call of recent) {
+    for (let callIdx = 0; callIdx < recent.length; callIdx++) {
+      const call = recent[callIdx];
+      const callKey = getCallKey(call, callIdx);
       const row = doc.createElement('button');
       row.type = 'button';
       row.className = 'ag-ci-sess-req-item';
@@ -14680,6 +14716,11 @@
       row.appendChild(left);
       row.appendChild(right);
       row.addEventListener('click', () => {
+        if (selectedCallKey === callKey) {
+          collapseDetail();
+          return;
+        }
+        selectedCallKey = callKey;
         for (const item of list.children) {
           if (item && item.setAttribute) item.setAttribute('aria-pressed', item === row ? 'true' : 'false');
         }
@@ -14694,7 +14735,9 @@
       const seg = byStep.get(Number(c.stepIndex));
       return seg && Array.isArray(seg.groups) && seg.groups.length > 0;
     }) || recent[0];
-    const initialRow = list.children[recent.indexOf(initial)];
+    const initialIdx = recent.indexOf(initial);
+    const initialRow = list.children[initialIdx];
+    selectedCallKey = getCallKey(initial, initialIdx);
     if (initialRow && initialRow.setAttribute) initialRow.setAttribute('aria-pressed', 'true');
     renderDetail(initial);
     return box;
