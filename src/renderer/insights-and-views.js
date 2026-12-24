@@ -23,7 +23,7 @@
   const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
   const FULLPAGE_Z_INDEX = 20;
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'context', 'trace', 'squad']);
-  // 会话顶栏 6 标签紧邻标准顺序：对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 🐝
+  // 会话顶栏 6 标签紧邻标准顺序：对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 编队
   const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
@@ -792,7 +792,52 @@
     return INSIGHTS_I18N[norm] || INSIGHTS_I18N['zh-CN'];
   }
 
+  const SESSION_TOPBAR_OVERFLOW_STYLE_ID = 'ag-session-topbar-overflow-guard-style';
+  const SESSION_TOPBAR_OVERFLOW_CSS = `
+    [data-om-session-tabs="true"][data-theme="light"]:not([data-panel-tone="dark"]),
+    [data-om-session-tabs="true"][data-panel-tone="light"],
+    html.light [data-om-session-tabs="true"]:not([data-panel-tone="dark"]),
+    html[data-theme="light"] [data-om-session-tabs="true"]:not([data-panel-tone="dark"]) {
+      --om-st-bg: rgba(244, 244, 247, 0.98) !important;
+    }
+    .om-st-tablist {
+      background: var(--om-st-bg) !important;
+    }
+    .om-st-tablist:not([data-om-overflow="true"]),
+    .om-st-tablist[data-om-overflow="false"] {
+      overflow-x: hidden !important;
+    }
+    .om-st-tablist[data-om-overflow="true"] {
+      overflow-x: auto !important;
+    }
+    .om-st-tablist > .ag-seg-hover-pill[data-hover-active="false"] {
+      width: 0px !important;
+      transition: opacity 135ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+  `;
+
+  function ensureSessionTopbarPillbarOverflowStyle(doc) {
+    if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.head.appendChild !== 'function') {
+      return null;
+    }
+    try {
+      const existing = typeof doc.getElementById === 'function'
+        ? doc.getElementById(SESSION_TOPBAR_OVERFLOW_STYLE_ID)
+        : doc.querySelector?.(`#${SESSION_TOPBAR_OVERFLOW_STYLE_ID}`);
+      if (existing) return existing;
+      const styleEl = doc.createElement('style');
+      styleEl.id = SESSION_TOPBAR_OVERFLOW_STYLE_ID;
+      styleEl.setAttribute?.('data-ag-ws-owned', 'true');
+      styleEl.textContent = SESSION_TOPBAR_OVERFLOW_CSS;
+      doc.head.appendChild(styleEl);
+      return styleEl;
+    } catch {
+      return null;
+    }
+  }
+
   const SIDEBAR_INSIGHTS_HOST_CSS = `
+    ${SESSION_TOPBAR_OVERFLOW_CSS}
     #${SIDEBAR_INSIGHTS_BTN_ID} {
       display: flex !important;
       align-items: center !important;
@@ -13401,7 +13446,7 @@
       };
       try {
         if (typeof doc?.querySelectorAll === 'function') {
-          for (const n of Array.from(doc.querySelectorAll(`#${SIDEBAR_INSIGHTS_BTN_ID}, [data-ag-sidebar-insights="true"]`) || [])) {
+          for (const n of Array.from(doc.querySelectorAll(`#${SIDEBAR_INSIGHTS_BTN_ID}, [id="${SIDEBAR_INSIGHTS_BTN_ID}"], [data-ag-sidebar-insights="true"]`) || [])) {
             pushUnique(n);
           }
         }
@@ -13413,24 +13458,24 @@
       return nodes;
     }
 
-    function retireLegacySidebarInsightsNode(btn, row) {
-      const hiddenCss = 'display:none!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important;position:absolute!important;';
-      try {
-        btn.removeAttribute?.('id');
-        btn.removeAttribute?.('data-ag-sidebar-insights');
-        btn.setAttribute?.('data-ag-si-retired', '1');
-        btn.setAttribute?.('aria-hidden', 'true');
-        btn.hidden = true;
-        if (btn.style) btn.style.cssText = hiddenCss;
-      } catch { }
-      if (row) {
+    function removeDuplicateSidebarInsightsNode(btn, row) {
+      if (btn) {
+        try { btn.id = ''; } catch { }
+        try { btn.removeAttribute?.('id'); } catch { }
+        try { btn.removeAttribute?.('data-ag-sidebar-insights'); } catch { }
         try {
-          row.removeAttribute?.('data-ag-sidebar-insights-row');
-          row.setAttribute?.('data-ag-si-retired-row', '1');
-          row.setAttribute?.('aria-hidden', 'true');
-          row.hidden = true;
-          if (row.style) row.style.cssText = hiddenCss;
+          if (typeof btn.remove === 'function') btn.remove();
+          else if (btn.parentElement && typeof btn.parentElement.removeChild === 'function') btn.parentElement.removeChild(btn);
         } catch { }
+      }
+      if (row) {
+        try { row.removeAttribute?.('data-ag-sidebar-insights-row'); } catch { }
+        if (!row.children || row.children.length === 0) {
+          try {
+            if (typeof row.remove === 'function') row.remove();
+            else if (row.parentElement && typeof row.parentElement.removeChild === 'function') row.parentElement.removeChild(row);
+          } catch { }
+        }
       }
     }
 
@@ -13440,14 +13485,7 @@
         if (n === keepBtn) continue;
         const parent = n.parentElement;
         const rowWrap = parent && parent !== keepRow && parent.getAttribute?.('data-ag-sidebar-insights-row') === 'true' ? parent : null;
-        if (n.getAttribute?.('data-ag-si-managed') !== 'v119' && n.isConnected !== false) {
-          retireLegacySidebarInsightsNode(n, rowWrap);
-          continue;
-        }
-        try { n.remove?.(); } catch { }
-        if (rowWrap && (!rowWrap.children || rowWrap.children.length === 0)) {
-          try { rowWrap.remove?.(); } catch { }
-        }
+        removeDuplicateSidebarInsightsNode(n, rowWrap);
       }
       try {
         if (typeof doc?.querySelectorAll === 'function') {
@@ -13931,13 +13969,19 @@
 
   /**
    * 3a. 会话顶栏 6 标签紧邻排序同步器（无抽搐原地重排）：
-   *    确保顶部标签栏严格按「对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 🐝」紧邻排列，
+   *    确保顶部标签栏严格按「对话 | 上下文解剖 | 请求流谱 | 时间线 | ⊞ 完整工作台 | 编队」紧邻排列，
    *    不销毁任何既有按钮节点，100% 保留 click 事件监听、aria-selected 高亮态与磁吸滑块坐标，
    *    并同步捕获左右方向键使其按排好后的紧邻顺序切换。
    */
   function syncSessionTopbarTabOrder(rootOrDoc, order = SESSION_TOPBAR_TAB_ORDER) {
     const targetOrder = Array.isArray(order) && order.length ? order : SESSION_TOPBAR_TAB_ORDER;
     if (!rootOrDoc) return { found: false, reordered: false, order: [] };
+    const ownerDoc = rootOrDoc.nodeType === 9
+      ? rootOrDoc
+      : (rootOrDoc.ownerDocument || (rootOrDoc.head ? rootOrDoc : null));
+    if (ownerDoc?.head) {
+      ensureSessionTopbarPillbarOverflowStyle(ownerDoc);
+    }
     let tablists = [];
     try {
       if (rootOrDoc.classList?.contains?.('om-st-tablist')) {
@@ -14040,6 +14084,7 @@
    */
   function installSessionTopbarTabOrderObserver(doc, win) {
     if (!doc) return { sync: () => ({ found: false, reordered: false, order: [] }), disconnect: () => {} };
+    ensureSessionTopbarPillbarOverflowStyle(doc);
     let isReordering = false;
     const syncNow = () => {
       if (isReordering) return { found: false, reordered: false, order: [] };
