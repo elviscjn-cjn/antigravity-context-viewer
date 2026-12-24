@@ -698,7 +698,7 @@ test('R5-05.3: showShadowDialog provides focus rings, traps Tab/Shift+Tab inside
   const styleEl = modalHost.shadowRoot.querySelector('style');
   assert.ok(styleEl.textContent.includes('button:focus-visible'));
   assert.ok(styleEl.textContent.includes('button.danger:focus-visible'));
-  assert.ok(styleEl.textContent.includes('input:focus-visible { outline: 2px solid'));
+  assert.ok(styleEl.textContent.includes('input:focus, input:focus-visible { outline: none;'));
 
   const sr = modalHost.shadowRoot;
   const inp = sr.querySelector('[data-testid="ag-cm-dialog-input"]');

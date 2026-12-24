@@ -81,3 +81,9 @@ if (fs.existsSync(nativeBinJsPath) && fs.existsSync(versionRsPath)) {
   }
 }
 console.log('Release manifest includes all ' + required.length + ' installer dependencies (verified across release, live, native-plugin and restore manifests).');
+const rootPkgVer = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const pluginJsonVer = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')).version;
+const vscodePkgVer = JSON.parse(fs.readFileSync(path.join(root, 'ide', 'vscode', 'package.json'), 'utf8')).version;
+if (rootPkgVer !== pluginJsonVer || rootPkgVer !== vscodePkgVer) {
+  throw new Error(`Manifest version mismatch: package.json=${rootPkgVer}, plugin.json=${pluginJsonVer}, ide/vscode/package.json=${vscodePkgVer}`);
+}

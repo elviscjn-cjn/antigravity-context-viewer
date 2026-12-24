@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.29 (2026-12-24)</b> · 为插件内部检查更新与下载安装包新增代理网络支持 (#530), 在版本更新卡片内提供「自动 (系统 / 插件代理, 失败回退直连) / 自定义 HTTP 或 SOCKS5 代理 / 仅直连」直达切换并打通全链路回退下载通道, 同时继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.30 (2026-12-24)</b> · 修复侧栏 3D 国旗滚轮失焦拖拽粘连与按钮违规嵌套并实现三步 Tab 直达、消除快捷置顶双定时器反转及全局 <code>pointermove</code> 同步回流并补齐状态胶囊全键盘导航、保护项目记忆编辑期草稿不被后台刷新清空、补齐 SOCKS5 代理 IPv6 二进制编码与 Webhook 发送成功后才扣减冷却、修复 Windows <code>:L42</code> 行号文件定位误判与无 BOM 原生插件回滚并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.29 (2026-12-24)</b> · Adds proxy-network support for in-app update checks and package downloads (#530), supporting automatic system/plugin proxy detection with direct-connection fallback as well as custom <code>http://</code> and <code>socks5://</code> proxy endpoints directly inside the version update settings card, alongside continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.30 (2026-12-24)</b> · Hardens the 21-flag 3D language wheel against pointer-loss drag locks with 3-stop Tab focus &amp; unnested account controls, eliminates double-timer quick-pin inversions &amp; global <code>pointermove</code> style reflows while adding full keyboard navigation to status pills, preserves active Project Memory draft edits across background refreshes, adds SOCKS5 IPv6 <code>ATYP=0x04</code> binary encoding &amp; post-delivery Webhook cooldown commits, fixes Windows <code>:L42</code> file-reveal colon parsing &amp; BOM-free native plugin rollback, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

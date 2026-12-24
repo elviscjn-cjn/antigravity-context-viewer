@@ -2604,7 +2604,7 @@
           background: var(--ag-panel-row-bg, rgba(128,128,128,0.12)); color: inherit;
           border: 1px solid var(--ag-host-control-border, rgba(128,128,128,0.35)); }
         input[aria-invalid="true"] { border-color: #ef4444; }
-        input:focus-visible { outline: 2px solid var(--ag-host-accent, var(--primary, #60a5fa)); outline-offset: 1px; border-color: var(--ag-host-accent-border, var(--ag-host-fg, rgba(255, 255, 255, 0.56))); }
+        input:focus, input:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-control-border, rgba(128,128,128,0.48)); }
         .err-msg { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: #f87171; overflow-wrap: anywhere; }
         :host([data-panel-tone="light"]) .err-msg, :host([data-theme="light"]:not([data-panel-tone="dark"])) .err-msg { color: #dc2626; }
         .err-msg[hidden] { display: none; }
