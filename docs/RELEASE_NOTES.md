@@ -1,48 +1,58 @@
-# v1.1.33
+# v1.1.34
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.33_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.33_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.33_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.33.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.34_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.34_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.34_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.34.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **本地媒体预览与工作区文件安全边界加固、MCP 帧同步与解锁 Worker 隔离**. 修复本地媒体预览祖先目录重解析点校验早退问题以严格执行受信任白名单并支持同视频流 Ticket 复用防断流, 为工作区跨目录只读访问补齐私钥与敏感凭据路径拦截及空闲 HTML 预览端口自动回收; 升级 MCP Stdio 超长头与超大帧丢弃保护、独立远控子进程异步启动判错与 Windows 进程树清理, 并将上下文解锁 Worker 消息执行串行化防止并发环境变量互踩.
-- **任务额度分段归因、切号快照隔离、预测 429 冷却与思考步骤流式重译**. 为跨账号任务按各自分段独立计算并发重叠任务并校验结算快照权威来源与时间单调性, 切号首轮拉取异常时校验目标账号标识防止回填旧号额度快照并维持缓存输入总额守恒; 确保下一句预测在默认安全模式下无条件生效 HTTP 429 冷却保护, 防止步骤翻译掩码脱锚时跨文件污染磁盘缓存, 并支持流式思考文本节点尾部追加英文后缀时还原完整句子重译.
-- **原生设置全局监听自动回收、导航对齐免回流缓存与存储清理弹窗保焦点刷新**. 为原生设置页液态玻璃分段标签增加脱离文档自动销毁全局捕获监听机制, 补齐增强下拉框无障碍关联与统一关闭逻辑并在导航字体对齐命中缓存时跳过 `getBoundingClientRect` 同步回流; 追问粒子在父面板隐藏时立即休眠并纳管代次定时器, 存储清理中心后台统计返回时保留搜索输入框焦点与组词文本并为清理与批量确认弹窗补齐 `Tab` 循环焦点环, 继续优化整体流畅性与稳定性.
+- **应用内更新网页回退通道兼容新旧官方仓库别名 (#535)**. 在 `parseExpandedAssetsHtml`、`parseLatestReleaseHtml` 与 `parseReleasesAtom` 中统一采用 `OFFICIAL_REPO_ALIASES` 校验下载与标签路径, 修复当 GitHub REST API 限流回退至网页通道且旧仓库路径 301 重定向至 `elvisc06/antigravity-context-viewer` 时资产列表被误过滤为空的问题, 同时严格拒绝非受信任仓库与跨标签链接.
+- **CLI 伴侣进程 ACP/MCP 非交互管道零轮询省内存透传与 Antigravity 2.43.1 兼容验证**. 为 `meter-cli-companion` 新增非交互机器协议识别机制, 在 `acp`、`mcp`、`--version` 及无 TTY 管道调用下自动进入零轮询纯透传模式并停止无控制台 `cmd.exe /c title` 派生, 消除多并发 ACP 会话后台重复全盘扫描导致的内存膨胀; 同步完成针对最新 Antigravity `2.43.1` 客户端包的挂载与还原全链路兼容性核验, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
+- 感谢社区贡献者 NekomiyaRinko 提交 PR #535.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1133-en">
+<details id="v1134-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.33_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.33_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.33_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.33.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.34_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.34_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.34_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.34.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Media Preview Junction Whitelist Enforcement, Workspace Credential Guards & MCP/Worker Isolation**. Enforced strict `trustedRoots` verification on ancestor junctions and reused active video stream tickets in `meter-media-preview`, added sensitive credential/private-key path blocks and idle HTML preview server reclamation in `meter-workspace-fs`, hardened MCP stdio oversized-frame synchronization plus async child-process spawn verification and Windows process-tree cleanup, and serialized context-unlock Worker tasks to prevent concurrent `process.env` interference.
-- **Per-Segment Task Quota Concurrency, Account-Scoped Fallbacks, Unconditional 429 Cooldowns & Streaming Translation**. Computed per-segment concurrent task overlaps across account switches while requiring authoritative monotonic snapshots before settling estimates, prevented cross-account quota fallback bleed on fresh account switches, enforced CloudCode HTTP 429 cooldowns unconditionally in next-prompt prediction, blocked cross-file cache poisoning on dropped translation placeholders, and re-translated streaming work-step nodes cleanly when hosts append trailing English tokens.
-- **Auto-Disposing Settings Listeners, Reflow-Free Nav Alignment Cache & Focus-Preserving Storage Modals**. Auto-destroyed detached `window` capture listeners on rebuilt settings pill tabs while bridging accessible combobox labels, skipped `getBoundingClientRect` layout reflows on nav typography cache hits, suspended next-prompt particle loops when ancestor surfaces hide, preserved `#ag-scc-search-input` focus/selection across background storage refreshes, and added `Tab` focus traps across Storage Cleanup and Batch confirmation modals with continued performance and stability optimizations.
+- **Web Fallback Release Parsers Aligned with `OFFICIAL_REPO_ALIASES` (#535)**. Updated `parseExpandedAssetsHtml`, `parseLatestReleaseHtml`, and `parseReleasesAtom` to validate against `OFFICIAL_REPO_ALIASES`, ensuring in-app web-channel fallback updates resolve all 10 release assets cleanly across 301 redirects to `elvisc06/antigravity-context-viewer` while rejecting untrusted repositories.
+- **Zero-Poll Headless CLI Companion Passthrough & Antigravity 2.43.1 Verification**. Switched `meter-cli-companion` into zero-poll passive passthrough for `acp`, `mcp`, and non-TTY pipe invocations without spawning headless `cmd.exe /c title` processes, eliminating multi-session memory bloat alongside full compatibility verification on Antigravity `2.43.1` and continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to community contributor NekomiyaRinko for PR #535.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.34 - 2026-12-24
+
+### 简体中文
+- 统一应用内更新网页回退解析器 (`parseExpandedAssetsHtml` / `parseLatestReleaseHtml` / `parseReleasesAtom`) 对 `OFFICIAL_REPO_ALIASES` 新旧官方仓库路径的校验 (#535).
+- 为 `meter-cli-companion` 新增 `acp`/`mcp` 与无 TTY 管道零轮询透传模式并移除无控制台 `cmd.exe` 标题派生, 彻底消除多并发 ACP 会话内存膨胀, 并完成 Antigravity `2.43.1` 客户端兼容性验证与继续优化.
+
+### English
+- Aligned `parseExpandedAssetsHtml`, `parseLatestReleaseHtml`, and `parseReleasesAtom` with `OFFICIAL_REPO_ALIASES` for reliable web-fallback updates across repository redirects (#535).
+- Enabled zero-poll passive passthrough for `acp`/`mcp` and headless non-TTY `meter-cli-companion` invocations, verified Antigravity `2.43.1` compatibility, and delivered continued performance and stability optimizations.
 
 ## v1.1.33 - 2026-12-24
 

@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.33 (2026-12-24)</b> · Hardens ancestor junction whitelist checks &amp; video stream ticket reuse in local media preview alongside sensitive credential blocks in workspace reads, enforces unconditional CloudCode 429 cooldowns &amp; streaming suffix re-translation without cross-file token poisoning, aligns multi-account segment concurrency &amp; account-scoped quota fallbacks, auto-disposes detached settings pill listeners &amp; preserves search focus in Storage Cleanup, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.34 (2026-12-24)</b> · Matches OFFICIAL_REPO_ALIASES across all web fallback release parsers (#535), eliminates background session-scan &amp; title-spawn overhead in headless ACP/MCP CLI companion invocations, verifies full Antigravity 2.43.1 client compatibility, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
