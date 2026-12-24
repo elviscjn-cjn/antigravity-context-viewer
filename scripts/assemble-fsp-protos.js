@@ -531,8 +531,28 @@ function buildHostBridgeCss() {
   display: none !important;
 }
 #fsp-drawer.fsp-on.fsp-dock {
-  position: relative;
+  position: sticky;
+  top: var(--fsp-dock-top, 76px);
+  align-self: flex-start;
   width: 416px;
+  max-height: var(--fsp-dock-max-h, calc(100vh - var(--fsp-dock-top, 76px) - 20px));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 12;
+  animation: none;
+}
+#fsp-drawer.fsp-on.fsp-dock.fsp-dock-fallback {
+  position: relative;
+  top: 0;
+  transition: none !important;
+  animation: none !important;
+  will-change: transform;
+}
+#fsp-drawer .fsp-db {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
 }
 /* 辅助栏常规主题融合宿主主会话底色、动态背景开启时通透毛玻璃 */
 :host([data-dock="aux"]) #fsp-root,
