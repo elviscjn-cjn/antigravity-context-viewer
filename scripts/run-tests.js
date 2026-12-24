@@ -251,7 +251,11 @@ const TEST_FILES = [
   'tests/meter-search-tags-cmdk-nav.test.js',
   'tests/rsi-ultra-perf-and-mode-switch.test.js',
   'tests/rsi-r6-visual-overlap-and-popover-escape.test.js',
-  'tests/meter-issue510-manual-overlay-marker-reconcile.test.js'
+  'tests/meter-issue510-manual-overlay-marker-reconcile.test.js',
+  'tests/meter-compact-file-sidebar-and-overlap.test.js',
+  'tests/meter-nav-capsule-visibility-and-perf.test.js',
+  'tests/meter-issue515-zero-idle-gpu-animations.test.js',
+  'tests/meter-issue516-long-session-switch-and-gate.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

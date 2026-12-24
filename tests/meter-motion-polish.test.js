@@ -108,7 +108,7 @@ test('主题开关：滑块位移走 WAAPI transform（合成线程），调色�
   // 宿主容器 / 阴影层背景全透明（胶囊外围不得出现矩形底色）
   assert.ok(mod.includes('background: transparent; border: none; contain: none; }'), '宿主容器背景必须透明');
   assert.ok(mod.includes('touch-action: none; background: transparent; }'), '.wrap 背景必须透明');
-  assert.ok(mod.includes('will-change: transform; pointer-events: none; background: transparent; }'), '.anchor 背景必须透明');
+  assert.ok(mod.includes('pointer-events: none; background: transparent;'), '.anchor 背景必须透明');
   // 减少动态效果降级保留
   assert.match(mod, /if \(reducedMotion\(\)\) \{\s*stopThumbAnimation\(STOPS\[mode\]\);/);
 });
@@ -228,27 +228,28 @@ test('主题开关：parseColor 拒绝透明色 rgba(0, 0, 0, 0)，buildStops �
   assert.ok(lum(darkAuto.thumb) < 0.2, `深色跟随系统滑块必须为深色，实际=${darkAuto.thumb.join(',')}`);
 });
 
-test('日常主界面循环动效完整恢复：主题流光、沙漏翻转、速度表待机微摆、缩小后就绪灯轻呼吸与状态胶囊循环微动效均常驻且隐藏暂停', () => {
+test('日常主界面按需动效与零空闲 GPU 空转契约 (#515)：静止空闲态 0 无限动画，交互/活跃态灵敏响应且隐藏暂停', () => {
   const triSrc = readUtf8('src/renderer/theme-tri-switch.js');
-  assert.match(triSrc, /\.bloom::before,\s*\.halo::before,\s*\.crisp::before,\s*\.reflect::before\s*\{[\s\S]{0,120}animation:\s*agTriGlowSpin\s+3\.6s\s+linear\s+infinite/, '三态主题开关当前选中项流光应常态播放，而非仅悬停');
-  assert.match(triSrc, /:host\(\[data-page-hidden="true"\]\)\s*\.bloom::before[\s\S]{0,400}animation-play-state:\s*paused\s*!important/, '三态主题开关在页面隐藏时应暂停动画');
+  assert.match(triSrc, /\.bloom::before,\s*\.halo::before,\s*\.crisp::before,\s*\.reflect::before\s*\{[\s\S]{0,80}animation:\s*none/, '三态主题开关静止空闲态必须禁用常驻无限流光旋转');
+  assert.match(triSrc, /\.wrap\.is-switching\s+\.reflect::before[\s\S]{0,900}animation:\s*agTriGlowSpin\s+3\.6s\s+linear\s+infinite/, '三态主题开关在悬停/聚焦/切换过渡期激活流光旋转');
+  assert.match(triSrc, /:host\(\[data-page-hidden="true"\]\)\s*\.bloom::before[\s\S]{0,800}animation-play-state:\s*paused\s*!important/, '三态主题开关在页面隐藏时应暂停动画');
 
   const mtbSrc = readUtf8('src/renderer/morph-indicator-toolbar.js');
-  assert.match(mtbSrc, /@keyframes\s+ag-v2-mtb-hg-flip/, '五槽位胶囊沙漏应具备持续翻转关键帧');
-  assert.match(mtbSrc, /@keyframes\s+ag-v2-mtb-needle-idle/, '五槽位胶囊速度表应具备待机微摆关键帧');
+  assert.match(mtbSrc, /@keyframes\s+ag-v2-mtb-hg-flip/, '五槽位胶囊沙漏应保留翻转关键帧供等待态与悬停激活');
+  assert.match(mtbSrc, /@keyframes\s+ag-v2-mtb-needle-idle/, '五槽位胶囊速度表应保留微摆关键帧供悬停激活');
   assert.match(mtbSrc, /ag-v2-mtb-needle-idle-sway/, '速度表指针应采用外层真实角度 + 内层微摆分离结构');
   assert.match(mtbSrc, /\.ag-v2-mtb-root\[data-page-hidden="true"\]\s*\*/, '五槽位胶囊在页面隐藏时应暂停动画');
 
   const mainSrc = readUtf8('src/renderer/main.js');
-  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\s*\{[\s\S]{0,160}width:\s*5px\s*!important;[\s\S]{0,60}height:\s*5px\s*!important;/, '就绪指示灯实心点应从 7px 收小一档到 5px');
-  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{[\s\S]{0,220}box-shadow:\s*0\s+0\s+0\s+1\.5px\s+rgba\(52,\s*211,\s*153,\s*0\.24\)\s*!important;[\s\S]{0,160}animation:\s*agCsbBreath\s+2\.6s\s+ease-in-out\s+infinite\s*!important;/, '就绪指示灯应恢复轻呼吸并收小外圈光晕');
-  assert.match(mainSrc, /html\[data-ag-idle-sleep="true"\]\s+#composer-status-bar\s+\.csb-status-dot\.is-idle[\s\S]{0,220}animation:\s*none\s*!important;[\s\S]{0,80}opacity:\s*1\s*!important;/, '30 秒无操作休眠时应停止空闲圆点呼吸并停在满亮状态');
-  assert.match(mainSrc, /#composer-status-bar\[data-page-hidden="true"\]\s+\.csb-status-dot[\s\S]{0,160}animation-play-state:\s*paused\s*!important;/, '页面隐藏时应暂停就绪灯呼吸');
+  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\s*\{[\s\S]{0,160}width:\s*5px\s*!important;[\s\S]{0,60}height:\s*5px\s*!important;/, '就绪指示灯实心点应保持 5px');
+  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{[\s\S]{0,220}box-shadow:\s*0\s+0\s+0\s+1\.5px\s+rgba\(52,\s*211,\s*153,\s*0\.24\)\s*!important;[\s\S]{0,120}animation:\s*none\s*!important;/, '空闲就绪指示灯常态静止零重绘');
+  assert.match(mainSrc, /#composer-status-bar:hover\s+\.csb-status-dot\.is-idle\s*\{[\s\S]{0,160}animation:\s*agCsbBreath\s+2\.6s\s+ease-in-out\s+infinite\s*!important;/, '悬停底栏时激活就绪灯轻呼吸反馈');
+  assert.match(mainSrc, /#composer-status-bar\[data-page-hidden="true"\]\s+\.csb-status-dot[\s\S]{0,160}animation-play-state:\s*paused\s*!important;/, '页面隐藏时应暂停指示灯动画');
 
   const spSrc = readUtf8('src/renderer/status-pill.js');
-  assert.match(spSrc, /const\s+animStr\s*=\s*motionAllowed\s*\?\s*'true'\s*:\s*'false'/, '状态胶囊 animate:false 不得关闭日常循环微动效 data-animated');
+  assert.match(spSrc, /const\s+animStr\s*=\s*motionAllowed\s*\?\s*'true'\s*:\s*'false'/, '状态胶囊受系统减少动态效果偏好控制');
   assert.match(spSrc, /\.ag-status-pill-host\[data-page-hidden="true"\]\s*\*/, '状态胶囊在页面隐藏时应暂停动画');
 
   const stylesCss = readUtf8('src/renderer/styles.css');
-  assert.match(stylesCss, /:host\(\[data-page-hidden="true"\]\)\s*\*/, '主宿主样式应仅在页面隐藏或市场页覆盖时暂停动画，前台失焦不僵死');
+  assert.match(stylesCss, /:host\(\[data-page-hidden="true"\]\)\s*\*/, '主宿主样式应在页面隐藏时暂停动画');
 });

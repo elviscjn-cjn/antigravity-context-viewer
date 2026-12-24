@@ -1,3 +1,65 @@
+# v1.1.21
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.21_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.21_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.21_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.21.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **空闲态 GPU / 渲染进程零无限动画空转与 Windows 裸盘符文件 URI 规范化 (#515)**. 移除三态主题开关 4 层光晕旋转 (`agTriGlowSpin`)、支持者纪念徽章常态扫光 (`agFounderBadgeSheen`)、顶栏五槽位隐藏沙漏与待机表针微摆、底栏空闲圆点及多模块静止态的常驻 `infinite` CSS 动画与常驻 `will-change`, 仅在悬停、聚焦、切换过渡或真实流式生成时按需激活并在隐藏态立即停帧, 使静止空闲态活跃动画数与 `requestAnimationFrame` 空转数双双归零, 显著压低高刷屏下的 `gpu-process` 与 `renderer` CPU 占用. 同时新增幂等 `normalizePathToFileUri()` 并在宿主请求拦截器的 4 条传输通道中对 `StatUri`、`ReadDir` 等 10 个 `LanguageServerService` 文件系统 RPC 自动将裸 Windows 盘符路径 (`C:/...`) 规范化为标准 `file:///C:/...` URI, 消除 `unknown uri scheme` 侧栏文件打开报错.
+- **90 分钟长运行千步会话切换零卡顿重构与插件停用态硬样式门禁 (#516, #515)**. 在 `lib/meter-main.js` 中为存活 `webContents` 的 `did-navigate-in-page` 页内路由跳转引入 60 秒零探针冷却与 1.2 秒空闲窗口只读轻量探活, 避免在 React 挂载千步会话关键帧争抢主线程. 同时将 `command-palette-and-nav`、`work-steps-translator`、`media-lightbox`、`code-block-collapse`、`turn-branch`、`session-storage-ui` 与 `session-batch-manager` 全面改造为 O(1) 新增节点入队、每帧 6ms 时间切片消费、切路由即刻丢弃旧队列及离树节点自动剪枝与有界 LRU 缓存 (实测 2,000 步巨型会话突发挂载回调仅 `4.79ms`). 在 `plugin-gate.js` 与 `main.js` 补齐 `data-ag-plugin-disabled="true"` 全局硬样式门禁与停用态守卫, 确保在宿主 Plugins 中停用插件后进入对话不再冒出任何顶栏控件.
+- **精简模式文件预览保活、顶栏碰撞避让与守护重启自定义模型保留 (#512)**. 扩展 `hasRealActiveNativeAuxContent()` 精准识别原生文件标签、代码/Diff 预览与 `SKILL.md` 正文, 确保精简模式下点击聊天文件或切换左栏时右侧文件预览正常展开不塌缩为 `0px`, 且关闭右栏后仍自动释放残留 `flex-basis` 空白壳. 解耦 `customWindowControls` 下的顶栏右上角碰撞避让, 并在守护进程 `relaunchTargetHostAfterRecovery()` 中按大小写无关剔除 `AG_METER_STATE_DIR`, 防止自动重启客户端后自定义模型配置丢失.
+- **提问导航悬浮条显示开关、贴边收起、一键隐藏与设置弹窗自动避让 (#513, #514, #517, #518)**. 在设置页「侧栏与对话」与 `Ctrl+K` 命令面板中新增「显示提问导航悬浮条」双向同步开关 (对齐全部 21 种语言), 在悬浮胶囊上直接内置「贴边收起/展开」小把手 (窄屏 `<520px` 自动避让) 与 `×` 一键隐藏按钮, 并将胶囊层级降至 `z-index: 900` 配合 CSS+JS 双重检测, 在打开设置页、账号与额度弹窗、全屏独立页或外部模态对话框时零延迟自动隐藏.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 感谢提交高质量 PR 的 buyaoqifiyiyi (#512, #513) 与 Jzhiyshen (#518), 以及提供详尽日志、采样栈与体验反馈的 Tumbler47 (#514, #516)、zhoujinha (#515) 与 oppenyes (#517).
+
+</details>
+
+<details id="v1121-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.21_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.21_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.21_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.21.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero Idle GPU/Renderer Infinite Animations & Windows Bare-Drive File URI Normalization (#515)**. Removed perpetual idle `infinite` CSS animations and standing `will-change` layers across the tri-state theme switch (`4x agTriGlowSpin`), supporter badge sheen (`agFounderBadgeSheen`), hidden toolbar hourglass/gauge idle sway, idle composer dot, and background panels—activating motion strictly on hover, focus, transition, or active streaming so idle `getAnimations()` and `rAF` drop to `0` and cut high-refresh `gpu-process` / `renderer` CPU drain. Added idempotent `normalizePathToFileUri()` normalization across all 4 host transport channels for 10 `LanguageServerService` filesystem RPCs (`StatUri`, `ReadDir`, etc.) to convert bare Windows drive paths (`C:/...`) into RFC 8089 `file:///C:/...` URIs and eliminate `unknown uri scheme` errors when opening sidebar or skill files.
+- **90-Minute Long-Session Switch De-Stalling & Disabled-Plugin CSS Kill-Switch (#516, #515)**. Added a 60s zero-probe SPA `did-navigate-in-page` cooldown and deferred 1.2s lightweight idle liveness check in `lib/meter-main.js`, and refactored `command-palette-and-nav`, `work-steps-translator`, `media-lightbox`, `code-block-collapse`, `turn-branch`, `session-storage-ui`, and `session-batch-manager` to O(1) incremental `addedNodes` queuing with a `<= 6ms` per-frame slice budget, instant queue cancellation on route switch, detached-node pruning, and bounded LRU caches (`4.79ms` mutation callback on a 2,000-step burst). Reinforced `plugin-gate.js` and `main.js` with a `data-ag-plugin-disabled="true"` CSS kill-switch and suspension guards so zero topbar widgets reappear while the plugin is disabled.
+- **Compact Mode File Preview Preservation, Titlebar Collision Padding & Recovery Relaunch Custom Models (#512)**. Expanded `hasRealActiveNativeAuxContent()` to preserve native file tabs, code/diff editors, and `SKILL.md` previews in Compact mode without collapsing to `0px` while still releasing empty `flex-basis` void shells on close, decoupled titlebar collision padding under `customWindowControls`, and stripped daemon `AG_METER_STATE_DIR` case-insensitively during `relaunchTargetHostAfterRecovery()` so custom model configurations stay intact.
+- **Question Navigation Capsule Toggle, Edge Collapse, Inline Close & Zero-Latency Modal Auto-Hide (#513, #514, #517, #518)**. Added a synchronized `Show Question Navigation Capsule` toggle in Settings -> Sidebar & Chat and the `Ctrl+K` command palette across all 21 languages, added inline edge-collapse (with automatic `<520px` narrow-pane compact docking) and `×` quick-hide buttons directly on `.ag-nav-capsule`, and lowered capsule `z-index` to `900` with zero-latency CSS+JS auto-hiding whenever Settings, Accounts & Quota, full-page views, or external `[aria-modal="true"]` dialogs open.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, PR authors buyaoqifiyiyi (#512, #513) and Jzhiyshen (#518), and issue reporters Tumbler47 (#514, #516), zhoujinha (#515), and oppenyes (#517).
+
+</details>
+
+## v1.1.21 - 2026-12-24
+
+### 简体中文
+- 清除三态主题开关、支持者徽章、五槽位胶囊、状态丸等模块在空闲静止态下的常驻 `infinite` CSS 动画与 `will-change`, 使静止态活跃动画数与 `rAF` 归零以消除高刷屏 `gpu-process` / `renderer` 高 CPU 占用, 并在 4 条宿主请求通道中将 `StatUri`、`ReadDir` 等文件系统 RPC 的裸 Windows 盘符路径自动规范化为 `file:///C:/...` URI (#515).
+- 为 `meter-main.js` 的 `did-navigate-in-page` 增加 60 秒页内切换零探针冷却, 将 7 个会话内容观察器重构为 O(1) 入队 + 6ms 分帧时间切片 + 有界缓存以消除 90 分钟长运行后切千步会话卡死 8–13 秒的问题, 并在 `plugin-gate.js` 与 `main.js` 补齐插件 Disabled 态全局硬样式门禁 (#516).
+- 合入并强化精简模式原生文件预览防 `0px` 塌缩、顶栏右上角避让与守护重启剔除 `AG_METER_STATE_DIR` 保留自定义模型修复 (#512).
+- 合入并扩展提问导航悬浮条显示开关 (21 语对齐)、胶囊贴边收起与 `×` 一键隐藏微按钮及 `z-index: 900` 设置页/账号弹窗零延迟自动避让隐藏 (#513, #514, #517, #518).
+
+### English
+- Eliminated standing idle `infinite` CSS animations and `will-change` layers across the tri-state theme switch, supporter badge, five-slot toolbar, and status widgets (`0` idle animations / `0` idle `rAF`), and normalized bare Windows drive paths into RFC 8089 `file:///C:/...` URIs across 10 `LanguageServerService` filesystem RPCs (#515).
+- Added a 60s SPA `did-navigate-in-page` zero-probe cooldown, refactored 7 session DOM observers into O(1) incremental `<= 6ms` time-sliced queues with bounded LRU caches to eliminate 8–13s stalls after 90m runtime on 1,758-step chats, and enforced a Disabled-state CSS kill-switch in `plugin-gate.js` and `main.js` (#516).
+- Preserved Compact-mode native file previews without `0px` collapse, decoupled `customWindowControls` titlebar collision padding, and stripped daemon `AG_METER_STATE_DIR` on recovery relaunches so custom models persist (#512).
+- Added the 21-language Question Navigation Capsule visibility switch, inline edge-collapse & `×` quick-hide controls, and `z-index: 900` zero-latency auto-hiding over Settings, Accounts & Quota, full-page views, and external modals (#513, #514, #517, #518).
+
 # v1.1.20
 
 <details open>
@@ -210,7 +272,69 @@
 
 </details>
 
-## v1.1.20
+## v1.1.21
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.21_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.21_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.21_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.21.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **空闲态 GPU / 渲染进程零无限动画空转与 Windows 裸盘符文件 URI 规范化 (#515)**. 移除三态主题开关 4 层光晕旋转 (`agTriGlowSpin`)、支持者纪念徽章常态扫光 (`agFounderBadgeSheen`)、顶栏五槽位隐藏沙漏与待机表针微摆、底栏空闲圆点及多模块静止态的常驻 `infinite` CSS 动画与常驻 `will-change`, 仅在悬停、聚焦、切换过渡或真实流式生成时按需激活并在隐藏态立即停帧, 使静止空闲态活跃动画数与 `requestAnimationFrame` 空转数双双归零, 显著压低高刷屏下的 `gpu-process` 与 `renderer` CPU 占用. 同时新增幂等 `normalizePathToFileUri()` 并在宿主请求拦截器的 4 条传输通道中对 `StatUri`、`ReadDir` 等 10 个 `LanguageServerService` 文件系统 RPC 自动将裸 Windows 盘符路径 (`C:/...`) 规范化为标准 `file:///C:/...` URI, 消除 `unknown uri scheme` 侧栏文件打开报错.
+- **90 分钟长运行千步会话切换零卡顿重构与插件停用态硬样式门禁 (#516, #515)**. 在 `lib/meter-main.js` 中为存活 `webContents` 的 `did-navigate-in-page` 页内路由跳转引入 60 秒零探针冷却与 1.2 秒空闲窗口只读轻量探活, 避免在 React 挂载千步会话关键帧争抢主线程. 同时将 `command-palette-and-nav`、`work-steps-translator`、`media-lightbox`、`code-block-collapse`、`turn-branch`、`session-storage-ui` 与 `session-batch-manager` 全面改造为 O(1) 新增节点入队、每帧 6ms 时间切片消费、切路由即刻丢弃旧队列及离树节点自动剪枝与有界 LRU 缓存 (实测 2,000 步巨型会话突发挂载回调仅 `4.79ms`). 在 `plugin-gate.js` 与 `main.js` 补齐 `data-ag-plugin-disabled="true"` 全局硬样式门禁与停用态守卫, 确保在宿主 Plugins 中停用插件后进入对话不再冒出任何顶栏控件.
+- **精简模式文件预览保活、顶栏碰撞避让与守护重启自定义模型保留 (#512)**. 扩展 `hasRealActiveNativeAuxContent()` 精准识别原生文件标签、代码/Diff 预览与 `SKILL.md` 正文, 确保精简模式下点击聊天文件或切换左栏时右侧文件预览正常展开不塌缩为 `0px`, 且关闭右栏后仍自动释放残留 `flex-basis` 空白壳. 解耦 `customWindowControls` 下的顶栏右上角碰撞避让, 并在守护进程 `relaunchTargetHostAfterRecovery()` 中按大小写无关剔除 `AG_METER_STATE_DIR`, 防止自动重启客户端后自定义模型配置丢失.
+- **提问导航悬浮条显示开关、贴边收起、一键隐藏与设置弹窗自动避让 (#513, #514, #517, #518)**. 在设置页「侧栏与对话」与 `Ctrl+K` 命令面板中新增「显示提问导航悬浮条」双向同步开关 (对齐全部 21 种语言), 在悬浮胶囊上直接内置「贴边收起/展开」小把手 (窄屏 `<520px` 自动避让) 与 `×` 一键隐藏按钮, 并将胶囊层级降至 `z-index: 900` 配合 CSS+JS 双重检测, 在打开设置页、账号与额度弹窗、全屏独立页或外部模态对话框时零延迟自动隐藏.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 感谢提交高质量 PR 的 buyaoqifiyiyi (#512, #513) 与 Jzhiyshen (#518), 以及提供详尽日志、采样栈与体验反馈的 Tumbler47 (#514, #516)、zhoujinha (#515) 与 oppenyes (#517).
+
+</details>
+
+<details id="v1121-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.21_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.21_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.21_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.21.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero Idle GPU/Renderer Infinite Animations & Windows Bare-Drive File URI Normalization (#515)**. Removed perpetual idle `infinite` CSS animations and standing `will-change` layers across the tri-state theme switch (`4x agTriGlowSpin`), supporter badge sheen (`agFounderBadgeSheen`), hidden toolbar hourglass/gauge idle sway, idle composer dot, and background panels—activating motion strictly on hover, focus, transition, or active streaming so idle `getAnimations()` and `rAF` drop to `0` and cut high-refresh `gpu-process` / `renderer` CPU drain. Added idempotent `normalizePathToFileUri()` normalization across all 4 host transport channels for 10 `LanguageServerService` filesystem RPCs (`StatUri`, `ReadDir`, etc.) to convert bare Windows drive paths (`C:/...`) into RFC 8089 `file:///C:/...` URIs and eliminate `unknown uri scheme` errors when opening sidebar or skill files.
+- **90-Minute Long-Session Switch De-Stalling & Disabled-Plugin CSS Kill-Switch (#516, #515)**. Added a 60s zero-probe SPA `did-navigate-in-page` cooldown and deferred 1.2s lightweight idle liveness check in `lib/meter-main.js`, and refactored `command-palette-and-nav`, `work-steps-translator`, `media-lightbox`, `code-block-collapse`, `turn-branch`, `session-storage-ui`, and `session-batch-manager` to O(1) incremental `addedNodes` queuing with a `<= 6ms` per-frame slice budget, instant queue cancellation on route switch, detached-node pruning, and bounded LRU caches (`4.79ms` mutation callback on a 2,000-step burst). Reinforced `plugin-gate.js` and `main.js` with a `data-ag-plugin-disabled="true"` CSS kill-switch and suspension guards so zero topbar widgets reappear while the plugin is disabled.
+- **Compact Mode File Preview Preservation, Titlebar Collision Padding & Recovery Relaunch Custom Models (#512)**. Expanded `hasRealActiveNativeAuxContent()` to preserve native file tabs, code/diff editors, and `SKILL.md` previews in Compact mode without collapsing to `0px` while still releasing empty `flex-basis` void shells on close, decoupled titlebar collision padding under `customWindowControls`, and stripped daemon `AG_METER_STATE_DIR` case-insensitively during `relaunchTargetHostAfterRecovery()` so custom model configurations stay intact.
+- **Question Navigation Capsule Toggle, Edge Collapse, Inline Close & Zero-Latency Modal Auto-Hide (#513, #514, #517, #518)**. Added a synchronized `Show Question Navigation Capsule` toggle in Settings -> Sidebar & Chat and the `Ctrl+K` command palette across all 21 languages, added inline edge-collapse (with automatic `<520px` narrow-pane compact docking) and `×` quick-hide buttons directly on `.ag-nav-capsule`, and lowered capsule `z-index` to `900` with zero-latency CSS+JS auto-hiding whenever Settings, Accounts & Quota, full-page views, or external `[aria-modal="true"]` dialogs open.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, PR authors buyaoqifiyiyi (#512, #513) and Jzhiyshen (#518), and issue reporters Tumbler47 (#514, #516), zhoujinha (#515), and oppenyes (#517).
+
+</details>
+
+## v1.1.21 - 2026-12-24
+
+### 简体中文
+- 清除三态主题开关、支持者徽章、五槽位胶囊、状态丸等模块在空闲静止态下的常驻 `infinite` CSS 动画与 `will-change`, 使静止态活跃动画数与 `rAF` 归零以消除高刷屏 `gpu-process` / `renderer` 高 CPU 占用, 并在 4 条宿主请求通道中将 `StatUri`、`ReadDir` 等文件系统 RPC 的裸 Windows 盘符路径自动规范化为 `file:///C:/...` URI (#515).
+- 为 `meter-main.js` 的 `did-navigate-in-page` 增加 60 秒页内切换零探针冷却, 将 7 个会话内容观察器重构为 O(1) 入队 + 6ms 分帧时间切片 + 有界缓存以消除 90 分钟长运行后切千步会话卡死 8–13 秒的问题, 并在 `plugin-gate.js` 与 `main.js` 补齐插件 Disabled 态全局硬样式门禁 (#516).
+- 合入并强化精简模式原生文件预览防 `0px` 塌缩、顶栏右上角避让与守护重启剔除 `AG_METER_STATE_DIR` 保留自定义模型修复 (#512).
+- 合入并扩展提问导航悬浮条显示开关 (21 语对齐)、胶囊贴边收起与 `×` 一键隐藏微按钮及 `z-index: 900` 设置页/账号弹窗零延迟自动避让隐藏 (#513, #514, #517, #518).
+
+### English
+- Eliminated standing idle `infinite` CSS animations and `will-change` layers across the tri-state theme switch, supporter badge, five-slot toolbar, and status widgets (`0` idle animations / `0` idle `rAF`), and normalized bare Windows drive paths into RFC 8089 `file:///C:/...` URIs across 10 `LanguageServerService` filesystem RPCs (#515).
+- Added a 60s SPA `did-navigate-in-page` zero-probe cooldown, refactored 7 session DOM observers into O(1) incremental `<= 6ms` time-sliced queues with bounded LRU caches to eliminate 8–13s stalls after 90m runtime on 1,758-step chats, and enforced a Disabled-state CSS kill-switch in `plugin-gate.js` and `main.js` (#516).
+- Preserved Compact-mode native file previews without `0px` collapse, decoupled `customWindowControls` titlebar collision padding, and stripped daemon `AG_METER_STATE_DIR` on recovery relaunches so custom models persist (#512).
+- Added the 21-language Question Navigation Capsule visibility switch, inline edge-collapse & `×` quick-hide controls, and `z-index: 900` zero-latency auto-hiding over Settings, Accounts & Quota, full-page views, and external modals (#513, #514, #517, #518).
+
+# v1.1.20
 
 <details open>
 <summary><b>简体中文</b></summary>

@@ -1530,6 +1530,7 @@
     notifySessionStatusChanged(sid, null);
     return true;
   }
+  let pluginToggleGate = null;
   let showComposerQuotaSummary = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_show_composer_quota') : null;
@@ -15646,7 +15647,10 @@
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
           box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
-          will-change: opacity !important;
+          will-change: auto !important;
+          animation: none !important;
+        }
+        #composer-status-bar:hover .csb-status-dot.is-idle {
           animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
         #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
@@ -19096,7 +19100,7 @@
 
   function flushHostDomMutationCheck() {
     domMutationThrottleTimer = null;
-    if (state.disposed) return;
+    if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
     cachedNativeAuxSidebarAt = 0;
     lastHostDomFlushAt = Date.now();
     const urgentCompaction = compactionSignalUrgentPending;
@@ -19287,7 +19291,7 @@
   }
 
   function scheduleHostDomMutationFlush({ urgent = false, syncSidebarAccount = false } = {}) {
-    if (state.disposed || wsActiveDragging) return;
+    if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.() || wsActiveDragging) return;
     if (!urgent && isWindowMinimizedOrHidden()) {
       markHiddenVisualSyncPending('hostDomFlush');
       return;
@@ -19364,7 +19368,7 @@
     }
     if (typeof MutationObserver !== 'undefined' && document.body) {
       hostTargetedAttrObserver = new MutationObserver((mutations) => {
-        if (state.disposed || wsActiveDragging) return;
+        if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.() || wsActiveDragging) return;
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         if (!Array.isArray(mutations) || mutations.length === 0) return;
         if (isWindowMinimizedOrHidden()) {
@@ -28714,8 +28718,9 @@
   }
 
   function renderTurnFooterStats() {
+    if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
     try {
-      try { turnBranchCtrl?.syncToolbars?.(); } catch { }
+      try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
       if (typeof document?.querySelectorAll !== 'function') return;
       const existing = document.querySelectorAll('.ag-cm-turn-footer');
       const existingDetails = document.querySelectorAll('.ag-cm-compact-footer-detail');
@@ -46640,6 +46645,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try { hideContextTooltip(); } catch { }
           }
         }
+        const savedQuestionNavCapsule = settingsRes.questionNavCapsuleEnabled ?? settingsRes.uiPreferences?.questionNavCapsuleEnabled;
+        if (typeof savedQuestionNavCapsule === 'boolean') {
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_question_nav_capsule_enabled', savedQuestionNavCapsule ? 'true' : 'false'); } catch { }
+          try { window.dispatchEvent(new CustomEvent('ag:question-nav-capsule-toggle', { detail: { enabled: savedQuestionNavCapsule, source: 'main-restore' } })); } catch { }
+        }
         cleanupLegacyModelPickerArtifacts();
         const savedNextPrompt = settingsRes.nextPromptEnabled ?? settingsRes.uiPreferences?.nextPromptEnabled;
         if (savedNextPrompt !== undefined) {
@@ -52916,6 +52926,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             radialBottombar: Boolean(radialBottombarEnabled),
             showComposerBar: Boolean(showComposerQuotaSummary),
             hoverCardsEnabled: Boolean(hoverCardsEnabled),
+            questionNavCapsuleEnabled: (() => { try { return typeof localStorage === 'undefined' || localStorage.getItem('ag_question_nav_capsule_enabled') !== 'false'; } catch { return true; } })(),
+            questionNavCapsuleAvailable: !isEmbeddedIde,
             showTurnFooter: Boolean(showTurnFooterStats),
             speedDisplayMode: speedDisplayMode === 'e2e' ? 'e2e' : 'stream',
             scheduledQuotaSnapshotEnabled, quotaSnapshotGranularity,
@@ -53859,6 +53871,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (key === 'showComposerBar') { onShowComposerQuotaToggle({ target: { checked: Boolean(value) } }); return; }
         if (key === 'hoverCardsEnabled') { onHoverCardsToggle({ target: { checked: Boolean(value) } }); return; }
+        if (key === 'questionNavCapsuleEnabled') {
+          const nextNav = Boolean(value);
+          const prevNav = (() => { try { return typeof localStorage === 'undefined' || localStorage.getItem('ag_question_nav_capsule_enabled') !== 'false'; } catch { return true; } })();
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'questionNavCapsuleEnabled',
+            next: nextNav,
+            prev: prevNav,
+            checkboxEl: null,
+            statusId: '',
+            onApplyState: (val) => {
+              try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_question_nav_capsule_enabled', val ? 'true' : 'false'); } catch { }
+              try { window.dispatchEvent(new CustomEvent('ag:question-nav-capsule-toggle', { detail: { enabled: val, source: 'host-settings' } })); } catch { }
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
         if (key === 'showTurnFooter') { onShowTurnFooterToggle({ target: { checked: Boolean(value) } }); return; }
         if (key === 'nextPromptEnabled') {
           const nextVal = Boolean(value);
@@ -56822,6 +56851,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncOverviewModeToggle() {
     if (state.disposed) return { mounted: false };
+    if (state.pluginSuspended || pluginToggleGate?.isSuspended?.()) {
+      try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+      try { modeToggleGuideCtrl?.unmount?.(); } catch { }
+      return { mounted: false };
+    }
     const cpApi = globalThis.__AGCompactRightPane;
     if (!cpApi || typeof cpApi.createOverviewModeToggleController !== 'function') return { mounted: false };
     if (!overviewModeToggleCtrl) {
@@ -58884,7 +58918,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncAuxQuickSwitchAndMorphToolbar() {
-    if (wsActiveDragging || inSyncAuxQuickSwitchAndMorphToolbar) return;
+    if (state.disposed || wsActiveDragging || inSyncAuxQuickSwitchAndMorphToolbar) return;
+    if (state.pluginSuspended || pluginToggleGate?.isSuspended?.()) {
+      try { unmountMainCapsule(); } catch { }
+      try { unmountClassicTopbarStrip(); } catch { }
+      try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+      return;
+    }
     inSyncAuxQuickSwitchAndMorphToolbar = true;
     try {
     try { syncOverviewModeToggle(); } catch { }
@@ -60209,18 +60249,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           width: 14px;
           height: 14px;
           transform-origin: center;
-          animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-          will-change: transform;
+          animation: none;
+          will-change: auto;
         }
         .ag-hourglass-sand-top {
           transform-origin: 7px 6.5px;
-          animation: ag-hg-top-drain 1.8s linear infinite;
+          animation: none;
         }
         .ag-hourglass-sand-bot {
           transform-origin: 7px 11.5px;
-          animation: ag-hg-bot-fill 1.8s linear infinite;
+          animation: none;
         }
         .ag-hourglass-stream {
+          animation: none;
+        }
+        #badge-speed[data-speed-phase="waiting"] .speed-wait-svg:not([hidden]) .ag-hourglass-svg {
+          animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          will-change: transform;
+        }
+        #badge-speed[data-speed-phase="waiting"] .speed-wait-svg:not([hidden]) .ag-hourglass-sand-top {
+          animation: ag-hg-top-drain 1.8s linear infinite;
+        }
+        #badge-speed[data-speed-phase="waiting"] .speed-wait-svg:not([hidden]) .ag-hourglass-sand-bot {
+          animation: ag-hg-bot-fill 1.8s linear infinite;
+        }
+        #badge-speed[data-speed-phase="waiting"] .speed-wait-svg:not([hidden]) .ag-hourglass-stream {
           animation: ag-hg-stream 1.8s linear infinite;
         }
         @keyframes ag-hourglass-flip {
@@ -64851,7 +64904,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncSessionStatusPill(opts = {}) {
-    if (!isModeFeatureEnabled('sessionStatusPill') || typeof AGStatusPill === 'undefined') {
+    if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.() || !isModeFeatureEnabled('sessionStatusPill') || typeof AGStatusPill === 'undefined') {
       unmountSessionStatusPill();
       return false;
     }
@@ -77988,7 +78041,32 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill({ skipAutoStatus: true }); } catch { }
       try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
+      try { turnBranchCtrl?.notifyRouteChange?.(); } catch { }
+      try { workStepsTranslatorCtrl?.notifyRouteChange?.(); } catch { }
+      try { mediaLightboxCtrl?.notifyRouteChange?.(); } catch { }
+      try { window.__agRsiProductivityCtrls?.storage?.setActiveConversationId?.(String(id || '')); } catch { }
       try { composerDraftsCtrl?.syncScope?.(); } catch { }
+      if (sessionAutoStatusRuntime.size > 300) {
+        while (sessionAutoStatusRuntime.size > 200) {
+          const oldestSid = sessionAutoStatusRuntime.keys().next().value;
+          if (oldestSid === undefined) break;
+          sessionAutoStatusRuntime.delete(oldestSid);
+        }
+      }
+      if (turnFooterScopeState.size > 400) {
+        while (turnFooterScopeState.size > 250) {
+          const oldestTk = turnFooterScopeState.keys().next().value;
+          if (oldestTk === undefined) break;
+          turnFooterScopeState.delete(oldestTk);
+        }
+      }
+      if (compactFooterExpandedState.size > 400) {
+        while (compactFooterExpandedState.size > 250) {
+          const oldestCk = compactFooterExpandedState.keys().next().value;
+          if (oldestCk === undefined) break;
+          compactFooterExpandedState.delete(oldestCk);
+        }
+      }
       try {
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
@@ -78024,7 +78102,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
         try { ensureTopbarUsageStripMounted(); } catch { }
         try { reconcileAutoSessionStatuses(); } catch { }
-        try { turnBranchCtrl?.syncToolbars?.(); } catch { }
+        try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
         try { auxFileTabsCtrl?.syncConversationScope?.(id || resolveActiveConversationIdForStatusPill?.() || '__draft__'); } catch { }
         try { composerDraftsCtrl?.syncScope?.(); } catch { }
         if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
@@ -78091,11 +78169,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   // 监听 SPA 路由跳转，切会话微任务内立即清旧状态并发起新会话采集，消除轮询间隙旧数据残留
   let routeHookScheduled = false;
   const scheduleImmediateRouteTick = () => {
-    if (routeHookScheduled || state.disposed) return;
+    if (routeHookScheduled || state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
     routeHookScheduled = true;
     Promise.resolve().then(() => {
       routeHookScheduled = false;
-      if (state.disposed) return;
+      if (state.disposed || state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return;
       marketplaceRecheckForced = true;
       invalidateHostLayoutSignature();
       enforceMarketplaceAvoidance();
@@ -78327,8 +78405,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setTimeout(restoreScrolls, 40);
     setTimeout(restoreScrolls, 140);
   }
-
-  let pluginToggleGate = null;
 
 
   let projectMemoryCtrl = null;
@@ -80710,7 +80786,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   if (typeof globalThis.AGPluginToggleGate?.createPluginToggleGate === 'function') {
     pluginToggleGate = globalThis.AGPluginToggleGate.createPluginToggleGate({
       initialEnabled: true,
-      pollIntervalMs: 2000
+      pollIntervalMs: 2000,
+      document: typeof document !== 'undefined' ? document : null,
+      observeTarget: typeof document !== 'undefined' ? (document.body || document.documentElement) : null
     });
     globalThis.__AGContextMeterPluginGate = pluginToggleGate;
 
@@ -80783,8 +80861,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         sidebarQuickPinCtrl = null;
         try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
         codeBlockCollapseCtrl = null;
+        try { turnBranchCtrl?.dispose?.(); } catch { }
+        turnBranchCtrl = null;
         try { if (typeof unmountSessionStatusPill === 'function') unmountSessionStatusPill(); } catch { }
         try { if (typeof unmountMainCapsule === 'function') unmountMainCapsule(); } catch { }
+        try { if (typeof unmountClassicTopbarStrip === 'function') unmountClassicTopbarStrip(); } catch { }
         try { if (typeof unmountSessionFourViews === 'function') unmountSessionFourViews(); } catch { }
         try { menuBarThemeSwitch?.host?.remove?.(); } catch { }
       },
@@ -80800,6 +80881,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { mountSidebarStatusCtrl(); } catch { }
         try { mountContextMenuHubCtrl(); } catch { }
         try { mountCodeBlockCollapseCtrl(); } catch { }
+        try { syncTurnBranchLifecycle(); } catch { }
         try { syncSessionStatusPill(); } catch { }
         try { ensureMenuBarThemeSwitch(); } catch { }
       }
@@ -81108,7 +81190,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
     pluginToggleGate.register('rsi-productivity-suite', {
       order: 39.95,
-      initiallyMounted: !isEmbeddedIde && !state.pluginSuspended,
+      initialMounted: !isEmbeddedIde && !state.pluginSuspended,
       dispose: disposeRsiProductivitySuite,
       mount: mountRsiProductivitySuite
     });

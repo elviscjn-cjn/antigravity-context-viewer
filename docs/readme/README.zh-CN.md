@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.20 (2026-12-24)</b> · 在官方 <code>_plugin.zip</code> 与 <code>_native-plugin.zip</code> 中源头内置权威 <code>.context-meter-native-plugin.json</code> 文件摘要清单, 并对手动解压覆盖升级后的遗留旧版标记文件自动原位自愈对齐, 消除手动覆盖更新后反复提示本地文件不完整与发现同版本更新问题 (解决 #510) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.21 (2026-12-24)</b> · 清除空闲态 GPU 与渲染进程常驻无限动画并规范化 Windows 裸盘符 <code>file:///</code> 文件协议 (#515), 将长会话 DOM 扫描重构为 6ms 分帧增量队列与有界缓存以消除 90 分钟长运行切会话卡顿并补齐插件停用态顶栏硬样式门禁 (#516), 修复精简模式文件预览塌缩与更新重启后自定义模型读偏 (#512), 新增提问导航悬浮条显示开关、贴边折叠、快捷关闭与设置弹窗自动避让隐藏 (#513, #514, #517, #518) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

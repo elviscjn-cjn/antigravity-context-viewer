@@ -1088,18 +1088,35 @@
       width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       height: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       transform-origin: center center;
-      animation: ag-v2-mtb-hg-flip 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      will-change: transform;
+      animation: none;
+      will-change: auto;
     }
     .ag-v2-mtb-hg-sand-top {
       transform-origin: 12px 10.85px;
-      animation: ag-v2-mtb-hg-top-drain 3.2s linear infinite;
+      animation: none;
     }
     .ag-v2-mtb-hg-sand-bot {
       transform-origin: 12px 18.25px;
-      animation: ag-v2-mtb-hg-bot-fill 3.2s linear infinite;
+      animation: none;
     }
     .ag-v2-mtb-hg-stream {
+      animation: none;
+    }
+    .ag-v2-mtb-root[data-status-slot="ttft"] .ag-v2-mtb-svg--hg,
+    #ag-v2-mtb-tool-ttft:hover .ag-v2-mtb-svg--hg {
+      animation: ag-v2-mtb-hg-flip 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      will-change: transform;
+    }
+    .ag-v2-mtb-root[data-status-slot="ttft"] .ag-v2-mtb-hg-sand-top,
+    #ag-v2-mtb-tool-ttft:hover .ag-v2-mtb-hg-sand-top {
+      animation: ag-v2-mtb-hg-top-drain 3.2s linear infinite;
+    }
+    .ag-v2-mtb-root[data-status-slot="ttft"] .ag-v2-mtb-hg-sand-bot,
+    #ag-v2-mtb-tool-ttft:hover .ag-v2-mtb-hg-sand-bot {
+      animation: ag-v2-mtb-hg-bot-fill 3.2s linear infinite;
+    }
+    .ag-v2-mtb-root[data-status-slot="ttft"] .ag-v2-mtb-hg-stream,
+    #ag-v2-mtb-tool-ttft:hover .ag-v2-mtb-hg-stream {
       animation: ag-v2-mtb-hg-stream 3.2s linear infinite;
     }
     @keyframes ag-v2-mtb-hg-flip {
@@ -1125,11 +1142,16 @@
     }
     .ag-v2-mtb-needle-idle-sway {
       transform-origin: 12px 15.2px;
+      animation: none;
+      will-change: auto;
+    }
+    #ag-v2-mtb-tool-tok-speed:hover .ag-v2-mtb-needle-idle-sway {
       animation: ag-v2-mtb-needle-idle 3.4s ease-in-out infinite;
       will-change: transform;
     }
     .ag-v2-mtb-root[data-speed-phase="streaming"] .ag-v2-mtb-needle-idle-sway {
       animation: ag-v2-mtb-needle-live 1.6s ease-in-out infinite;
+      will-change: transform;
     }
     @keyframes ag-v2-mtb-needle-idle {
       0%, 100% { transform: rotate(0deg); }
@@ -1143,6 +1165,10 @@
     }
     .ag-v2-mtb-needle-core {
       transition: fill 160ms ease;
+      animation: none;
+    }
+    .ag-v2-mtb-root[data-speed-phase="streaming"] .ag-v2-mtb-needle-core,
+    #ag-v2-mtb-tool-tok-speed:hover .ag-v2-mtb-needle-core {
       animation: ag-v2-mtb-needle-core-breath 3.4s ease-in-out infinite;
     }
     @keyframes ag-v2-mtb-needle-core-breath {

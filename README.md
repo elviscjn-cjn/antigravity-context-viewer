@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.20 (2026-12-24)</b> · Pre-bakes authoritative <code>.context-meter-native-plugin.json</code> SHA-256 digests inside <code>_plugin.zip</code> / <code>_native-plugin.zip</code> and auto-reconciles stale markers after clean manual overlay upgrades so in-app update checks never loop on same-version repair prompts (resolves #510), alongside RSI Round 6 zero-void layout polish · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.21 (2026-12-24)</b> · Eliminates idle GPU/Renderer infinite CSS animations &amp; Windows bare-drive <code>unknown uri scheme</code> file errors (#515), removes 90-minute 1,758-step session-switch stalls via 6ms time-sliced incremental DOM queues &amp; adds a Disabled-state CSS kill-switch (#516), preserves Compact file previews &amp; daemon relaunch custom models (#512), and adds the Question Navigation Capsule visibility switch, edge-collapse tab, inline close button &amp; zero-latency modal/settings auto-hide (#513, #514, #517, #518) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
