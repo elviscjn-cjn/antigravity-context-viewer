@@ -168,6 +168,54 @@ function createHostSettingsController(deps = {}) {
   const boundNavContainers = typeof WeakSet === 'function' ? new WeakSet() : null;
   const boundSearchInputs = typeof WeakSet === 'function' ? new WeakSet() : null;
   const boundSearchResultsLists = typeof WeakSet === 'function' ? new WeakSet() : null;
+  let questionNavSyncHandler = null;
+  let questionNavStorageHandler = null;
+
+  function readQuestionNavCapsulePref() {
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      const saved = store && typeof store.getItem === 'function' ? store.getItem('ag_question_nav_capsule_enabled') : null;
+      return saved !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
+  function persistQuestionNavCapsulePref(nextVal, persistOpts = {}) {
+    const enabled = Boolean(nextVal);
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem('ag_question_nav_capsule_enabled', enabled ? 'true' : 'false');
+      }
+    } catch { }
+    if (persistOpts.emitEvent !== false) {
+      try {
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+          const CEvt = typeof window.CustomEvent === 'function' ? window.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+          const ev = CEvt
+            ? new CEvt('ag:question-nav-capsule-toggle', { detail: { enabled, source: 'host-settings' } })
+            : { type: 'ag:question-nav-capsule-toggle', detail: { enabled, source: 'host-settings' } };
+          window.dispatchEvent(ev);
+        }
+      } catch { }
+    }
+    // 异步持久化到宿主设置后端（兼容未修改 main.js 的独立双向同步链路）
+    try {
+      const payload = { questionNavCapsuleEnabled: enabled, uiPreferences: { questionNavCapsuleEnabled: enabled } };
+      if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function') {
+        Promise.resolve(window.contextMeterAPI.saveSettings(payload)).catch(() => { });
+      } else if (typeof window !== 'undefined' && window.__AGContextMeterLive?.port && window.__AGContextMeterLive?.token && typeof fetch === 'function') {
+        fetch(`http://127.0.0.1:${window.__AGContextMeterLive.port}/save-settings`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-AG-Context-Token': String(window.__AGContextMeterLive.token)
+          },
+          body: JSON.stringify(payload)
+        }).catch(() => { });
+      }
+    } catch { }
+  }
 
   function getBrandLabel() {
     const navTxt = t('hostSettings.navLabel');
@@ -5302,6 +5350,9 @@ function createHostSettingsController(deps = {}) {
           backToSettingsHub();
         },
         onChange: (key, value, meta) => {
+          if (key === 'questionNavCapsuleEnabled') {
+            persistQuestionNavCapsulePref(Boolean(value), { emitEvent: !meta?.sourceEl });
+          }
           if (typeof onNativeSettingChange === 'function') {
             onNativeSettingChange(key, value, meta);
           }
@@ -5452,7 +5503,12 @@ function createHostSettingsController(deps = {}) {
     if (typeof getNativeSettingsSnapshot === 'function' && typeof renderContextSettingsUI === 'function') {
       const nativeData = getNativeSettingsSnapshot();
       if (nativeData) {
-        renderContextSettingsUI(getActiveUiRoot(), nativeData);
+        const mergedSettings = nativeData.settings && typeof nativeData.settings === 'object'
+          ? (nativeData.settings.questionNavCapsuleEnabled === undefined
+            ? { ...nativeData.settings, questionNavCapsuleEnabled: readQuestionNavCapsulePref() }
+            : nativeData.settings)
+          : { questionNavCapsuleEnabled: readQuestionNavCapsulePref() };
+        renderContextSettingsUI(getActiveUiRoot(), { ...nativeData, settings: mergedSettings });
       }
     }
 
@@ -5615,6 +5671,7 @@ function createHostSettingsController(deps = {}) {
       capabilities: {
         toolsAvailable: Boolean(acSnap.toolsAvailable),
         inlineMediaAvailable: rootSnap.inlineMediaAvailable !== false,
+        questionNavCapsuleAvailable: rootSnap.questionNavCapsuleAvailable !== false,
         profileHomeEnabled: typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true
       }
     });
@@ -7313,11 +7370,34 @@ function createHostSettingsController(deps = {}) {
       } catch { }
     }
     // B：左上角三态开关遮罩穿透仅在设置弹窗实际打开时按需挂载（见 syncModalMount），保持常规空闲窗口零多余监听
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !questionNavSyncHandler) {
+      questionNavSyncHandler = (ev) => {
+        if (disposed) return;
+        if (ev?.detail?.source === 'host-settings') return;
+        if (hostSelected && activeCustomPage === 'settings') renderPage({ activeOnly: true });
+      };
+      questionNavStorageHandler = (ev) => {
+        if (disposed || !ev || ev.key !== 'ag_question_nav_capsule_enabled') return;
+        if (hostSelected && activeCustomPage === 'settings') renderPage({ activeOnly: true });
+      };
+      window.addEventListener('ag:question-nav-capsule-toggle', questionNavSyncHandler);
+      window.addEventListener('storage', questionNavStorageHandler);
+    }
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      if (questionNavSyncHandler) {
+        try { window.removeEventListener('ag:question-nav-capsule-toggle', questionNavSyncHandler); } catch { }
+        questionNavSyncHandler = null;
+      }
+      if (questionNavStorageHandler) {
+        try { window.removeEventListener('storage', questionNavStorageHandler); } catch { }
+        questionNavStorageHandler = null;
+      }
+    }
     unbindTriSwitchPassThrough();
     try { themeAttrObserver?.disconnect?.(); } catch { }
     themeAttrObserver = null;

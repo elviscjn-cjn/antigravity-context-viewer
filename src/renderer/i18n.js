@@ -1383,6 +1383,8 @@ const PANEL_I18N = {
   'media.unmute': { 'zh-CN': "取消静音", 'zh-TW': "取消靜音", en: "Unmute" },
   'media.lightbox.title': { 'zh-CN': "启用图片与视频灯箱预览", 'zh-TW': "啟用圖片與影片燈箱預覽", en: "Enable image & video lightbox" },
   'media.lightbox.desc': { 'zh-CN': "点击媒体链接、聊天附件或双击文件树图片视频时使用增强灯箱查看；关闭后完全放行宿主原生预览，独立于上方内联渲染设置。", 'zh-TW': "點擊媒體連結、聊天附件或雙擊檔案樹圖片影片時使用增強燈箱檢視；關閉後完全放行宿主原生預覽，獨立於上方行內渲染設定。", en: "Open media links, chat attachments and double-clicked file-tree images or videos in the lightbox; turn off to pass through to native preview, independent from inline chat rendering above." },
+  'settings.questionNavCapsule.title': { 'zh-CN': '显示提问导航悬浮条', 'zh-TW': '顯示提問導覽懸浮列', en: 'Show floating question navigation bar' },
+  'settings.questionNavCapsule.desc': { 'zh-CN': '在聊天区右侧显示上一提问、下一提问和书签。关闭后仍可使用快捷键。', 'zh-TW': '在聊天區右側顯示上一提問、下一提問與書籤。關閉後仍可使用快捷鍵。', en: 'Show previous question, next question, and bookmarks on the right side of the chat. Keyboard shortcuts remain available when hidden.' },
   'settings.codeCollapse.title': { 'zh-CN': '长代码块自动折叠', 'zh-TW': '長程式碼區塊自動摺疊', en: 'Auto-collapse long code blocks' },
   'settings.codeCollapse.desc': { 'zh-CN': '聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样', 'zh-TW': '聊天中超過設定行數的程式碼區塊自動摺疊預覽，底部提供展開與複製按鈕，關閉後立即恢復原樣', en: 'Automatically collapse long chat code blocks with bottom expand and copy actions; disabling restores immediately' },
   'settings.codeCollapse.thresholdTitle': { 'zh-CN': '代码块自动折叠行数', 'zh-TW': '程式碼區塊自動摺疊行數', en: 'Code block collapse threshold' },

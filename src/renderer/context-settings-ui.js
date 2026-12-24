@@ -4924,6 +4924,18 @@ svg[hidden] {
           </div>
         </div>
       </div>
+      <div id="ag-ns-row-question-nav-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="questionNavCapsuleEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-questionNavCapsuleEnabled" class="ag-ns-row-title" data-i18n="settings.questionNavCapsule.title">显示提问导航悬浮条</div>
+          <div id="ag-ns-desc-questionNavCapsuleEnabled" class="ag-ns-row-desc" data-i18n="settings.questionNavCapsule.desc">在聊天区右侧显示上一提问、下一提问和书签。关闭后仍可使用快捷键。</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-questionNavCapsuleEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="questionNavCapsuleEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-questionNavCapsuleEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="questionNavCapsuleEnabled" aria-labelledby="ag-ns-title-questionNavCapsuleEnabled" aria-describedby="ag-ns-desc-questionNavCapsuleEnabled"></button>
+          </div>
+        </div>
+      </div>
       <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-codeCollapseEnabled" class="ag-ns-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</div>
@@ -9421,6 +9433,24 @@ svg[hidden] {
           }
           var prevVal = !nextVal;
           var mySwSeq = applyNsSwitchOptimistic(sw, key, nextVal, 1200);
+          if (key === 'questionNavCapsuleEnabled') {
+            var qnWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+            try {
+              var qnStore = (qnWin && qnWin.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+              if (qnStore && typeof qnStore.setItem === 'function') {
+                qnStore.setItem('ag_question_nav_capsule_enabled', nextVal ? 'true' : 'false');
+              }
+            } catch { }
+            try {
+              if (qnWin && typeof qnWin.dispatchEvent === 'function') {
+                var CEvt = typeof qnWin.CustomEvent === 'function' ? qnWin.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+                var ev = CEvt
+                  ? new CEvt('ag:question-nav-capsule-toggle', { detail: { enabled: nextVal, source: 'settings-ui' } })
+                  : { type: 'ag:question-nav-capsule-toggle', detail: { enabled: nextVal, source: 'settings-ui' } };
+                qnWin.dispatchEvent(ev);
+              }
+            } catch { }
+          }
           if (typeof cbs.onChange === 'function') {
             var swRet;
             try {
@@ -9436,6 +9466,44 @@ svg[hidden] {
         });
       })(switches[j]);
     }
+
+    // 监听悬浮条关闭按钮或命令面板触发的实时同步事件，双向刷新设置页开关状态
+    (function bindQuestionNavExternalSync() {
+      var qnWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (!qnWin || typeof qnWin.addEventListener !== 'function' || container._agNsQuestionNavSyncBound) return;
+      container._agNsQuestionNavSyncBound = true;
+      var syncQuestionNavSwitchDom = function (nextEnabled) {
+        var swBtn = byId(root, 'ag-ns-sw-questionNavCapsuleEnabled');
+        if (!swBtn) return;
+        var isOnVal = Boolean(nextEnabled);
+        swBtn.classList?.toggle?.('is-on', isOnVal);
+        swBtn.setAttribute?.('aria-checked', isOnVal ? 'true' : 'false');
+        if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+          container._agNsLastSettings.questionNavCapsuleEnabled = isOnVal;
+        }
+        if (nsSwitchOptimistic) nsSwitchOptimistic.delete('questionNavCapsuleEnabled');
+      };
+      var onCustomToggle = function (ev) {
+        if (container.isConnected === false) {
+          try { qnWin.removeEventListener('ag:question-nav-capsule-toggle', onCustomToggle); } catch { }
+          return;
+        }
+        var detail = ev && ev.detail;
+        if (!detail || typeof detail.enabled !== 'boolean') return;
+        if (detail.source === 'settings-ui') return;
+        syncQuestionNavSwitchDom(detail.enabled);
+      };
+      var onStorageSync = function (ev) {
+        if (container.isConnected === false) {
+          try { qnWin.removeEventListener('storage', onStorageSync); } catch { }
+          return;
+        }
+        if (!ev || ev.key !== 'ag_question_nav_capsule_enabled') return;
+        syncQuestionNavSwitchDom(ev.newValue !== 'false');
+      };
+      qnWin.addEventListener('ag:question-nav-capsule-toggle', onCustomToggle);
+      qnWin.addEventListener('storage', onStorageSync);
+    })();
 
     var nsDirectQueryModal = byId(root, 'ag-ns-direct-query-confirm');
     var closeNsDirectQueryConfirm = function () {
@@ -10252,6 +10320,16 @@ svg[hidden] {
       var swKey = sw.getAttribute('data-ag-ns-switch');
       var fb = swFbMap[swKey] || null;
       var isOn = Boolean(settings[swKey]);
+      if (swKey === 'questionNavCapsuleEnabled' && settings[swKey] === undefined) {
+        try {
+          var qnWinRead = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+          var qnStoreRead = (qnWinRead && qnWinRead.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+          var qnSaved = qnStoreRead && typeof qnStoreRead.getItem === 'function' ? qnStoreRead.getItem('ag_question_nav_capsule_enabled') : null;
+          isOn = qnSaved !== 'false';
+        } catch {
+          isOn = true;
+        }
+      }
       if (swKey === 'quotaAutoStartFive' && quotaWeeklyOff) isOn = false;
       if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
         isOn = false;
@@ -11222,6 +11300,10 @@ svg[hidden] {
     var fileLightboxRow = byId(root, 'ag-ns-row-file-lightbox-enabled');
     if (fileLightboxRow) {
       fileLightboxRow.hidden = settings.inlineMediaAvailable === false;
+    }
+    var questionNavCapsuleRow = byId(root, 'ag-ns-row-question-nav-capsule-enabled');
+    if (questionNavCapsuleRow) {
+      questionNavCapsuleRow.hidden = settings.questionNavCapsuleAvailable === false;
     }
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
@@ -17187,6 +17269,7 @@ svg[hidden] {
       caps.toolsAvailable === true ? 1 : 0,
       caps.profileHomeEnabled !== false ? 1 : 0,
       caps.inlineMediaAvailable !== false ? 1 : 0,
+      caps.questionNavCapsuleAvailable !== false ? 1 : 0,
       tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
       dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
       hasCustomTranslator ? 1 : 0
@@ -17624,6 +17707,16 @@ svg[hidden] {
         subpage: 'session',
         targetId: 'ag-ns-row-file-lightbox-enabled',
         keywords: ['lightbox', 'image', 'video', 'native preview', '灯箱', '图片', '视频', '原生预览']
+      });
+    }
+    if (caps.questionNavCapsuleAvailable !== false) {
+      add({
+        id: 'cvSession.questionNavCapsuleEnabled',
+        label: tx('settings.questionNavCapsule.title', 'Show floating question navigation bar'),
+        description: tx('settings.questionNavCapsule.desc', ''),
+        subpage: 'session',
+        targetId: 'ag-ns-row-question-nav-capsule-enabled',
+        keywords: ['question navigation', 'prev question', 'next question', 'bookmarks', 'floating bar', 'capsule', 'hide', 'collapse', '提问导航', '上一提问', '下一提问', '书签', '悬浮条', '浮窗', '导航', '隐藏', '收起', '关闭']
       });
     }
     add({
