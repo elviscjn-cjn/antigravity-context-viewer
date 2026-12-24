@@ -957,6 +957,22 @@
   outline: 2px solid var(--fsp-ui-accent, #338CED);
   outline-offset: 1px;
 }
+/* 独立预设栏窄宽自动折行与紧凑间距保护，防止 340px 侧栏与 472px 浮层右侧操作按钮越界 */
+#fsp-pbar:not(.is-merged-into-panel-hdr):not(.is-merged-into-aux-bar),
+.fsp-pbar:not(.is-merged-into-panel-hdr):not(.is-merged-into-aux-bar) {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+:is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) :is(#fsp-pbar, .fsp-pbar):not(.is-merged-into-panel-hdr):not(.is-merged-into-aux-bar) .fsp-pbtn {
+  padding-inline: 6px;
+  gap: 3px;
+}
+:is(#fsp-root, .fsp-root):is([data-fsp-w="sm"], [data-fsp-w="xs"]) :is(#fsp-pbar, .fsp-pbar):not(.is-merged-into-panel-hdr):not(.is-merged-into-aux-bar) :is(.fsp-cbtn, .fsp-gbtn:not(.fsp-gbtn-icon)) {
+  padding-inline: 6px;
+  max-width: 100%;
+}
 /* 超长文件路径与终端命令弹性省略，避免窄卡横向溢出 */
 #fsp-root .fsp-card .path,
 #fsp-root .fsp-card .fp,
