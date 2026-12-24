@@ -239,7 +239,9 @@ const TEST_FILES = [
   'tests/meter-star-climb-live-svg.test.js',
   'tests/meter-theme-tri-switch-compact-bounds.test.js',
   'tests/meter-community-collapse-scrollbottom-and-auxhide.test.js',
-  'tests/meter-community-composer-bare-dot-grip.test.js'
+  'tests/meter-community-composer-bare-dot-grip.test.js',
+  'tests/rsi-github-301-etag-cache.test.js',
+  'tests/meter-issue509-repo-rename-and-update.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

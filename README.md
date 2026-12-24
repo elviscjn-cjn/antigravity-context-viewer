@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.16 (2026-12-24)</b> · Adds a bare 2×5 dot-matrix top resize grip above the Community Hub thread composer with 500Hz pointer height dragging, double-click reset, localStorage persistence, and a diagonal toolbar expand/restore toggle across all 21 locales · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.17 (2026-12-24)</b> · Fixes in-app update asset verification and GitHub 301 redirect resilience after repository owner rename to <code>elvisc06/antigravity-context-viewer</code> (dual-owner URL whitelists, 4-hop 301/302/307/308 redirect following, ETag 304 caching, rate-limit countdown, and persistent offline cache fallback; resolves #509) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

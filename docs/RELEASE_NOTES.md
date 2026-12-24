@@ -1,46 +1,56 @@
-# v1.1.16
+# v1.1.17
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.16_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.16_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.16_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.16.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.17_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.17_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.17_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.17.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **社区讨论回帖输入框顶部新增 2×5 极简裸点阵高度自由拉伸把手**. 在 `src/renderer/community-lounge.js` 的 `.ag-cl-composer.is-rich` 最顶部 (`编辑 | 预览` 工具栏正上方) 新增全宽无外框拉伸热区 `.ag-cl-composer-resize-grip` (`data-testid="ag-cl-composer-resize-grip"`, `role="separator"`, `aria-orientation="horizontal"`, `cursor: ns-resize`), 中央绘制 `28×10` 纯线条 2 排 × 5 列裸圆点阵列 SVG (`10` 枚 `r=1.25` 实心圆点, 无底色无胶囊外框). 完整配置常态 (`opacity: 0.52`)、悬浮提亮 (`opacity: 0.95`, `scale(1.08)` 并提亮顶部边框) 与按压拖拽 (`opacity: 1`, `scale(0.93)`) 三态反馈, 同时移除 `textarea.ag-cl-md-editor` 原生右下角缩放斜纹 (`resize: none !important`).
-- **丝滑 500Hz 指针拖拽拉高、双击还原默认高度与工具栏一键对角展开收起**. 拖拽期间通过 `pointerdown` / `pointermove` / `pointerup` 结合 `requestAnimationFrame` 合帧将高度同步写入 `textarea` 与预览区 (`previewBox`), 实现编辑与预览切换零跳变, 动态夹紧在 `[60px, maxH]` 并持久化至 `localStorage` (`ag_cl_composer_height_v1`), 双击把手一键还原默认 `78px` 并清除自定义高度记录. 同步在编辑器工具栏最右端新增纯线条对角展开/收起按钮 (`data-testid="ag-cl-composer-expand-toggle"`, `:active` `scale(0.90)`), 支持 `78px` 与 `240px` 一键切换, 补齐 21 语种提示文案并新增 `tests/meter-community-composer-bare-dot-grip.test.js` 回归测试.
+- **修复仓库更名 `elvisc06/antigravity-context-viewer` 后在线更新资产校验拦截与外链白名单问题 (#509)**. 在 `lib/meter-collector.js` 的 `isOfficialAssetDownloadUrl`、`lib/meter-core.js` 的 `isValidExternalUrl` 与 `src/renderer/quick-issue-pr-portal.js` 的 `isSafeHttpsUrl` 中同时兼容新官方路径 `elvisc06/antigravity-context-viewer` 与历史路径 `elviscjn-cjn/antigravity-context-viewer`, 并继续严格拦截非官方仓库与路径穿越. 注意 `v1.1.16` 及更早版本内置旧版单路径校验会拦截新仓库下载地址, 旧版用户请手动下载本版资产包或重新执行一次安装命令完成升级, 升至 `v1.1.17` 后即可恢复应用内一键自动更新.
+- **社区讨论与支持者铭牌支持 HTTP 301/302/307/308 安全重定向跟随、ETag 304 与离线缓存兜底 (#509)**. 在 `lib/meter-community-submit.js` 与 `lib/meter-star-badge.js` 中新增最多 4 跳的受信任 GitHub 域名重定向自动跟随与 `/repositories/1079825753` 规范前缀内存记忆, 同步兼容 `elvisc06` 仓库作者标识与 Star 列表校验. 同时引入 `ETag / If-None-Match` 零配额条件请求、限流重置倒计时提示、401 失效凭证自动降级匿名只读、指数退避重连及本地持久化缓存兜底 (`缓存于 xx:xx`), 断网或限流时完整保留上次同步数据不再清零.
 
 ### 致谢
 
-- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者, 以及反馈并协助定位 #509 的 jasonslg 与 1254qwer.
 
 </details>
 
-<details id="v1116-en">
+<details id="v1117-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.16_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.16_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.16_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.16.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.17_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.17_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.17_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.17.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Minimalist Bare 2×5 Dot-Matrix Top Resize Grip for Community Hub Thread Composer**. Inserted a full-width frameless resize zone `.ag-cl-composer-resize-grip` (`data-testid="ag-cl-composer-resize-grip"`, `role="separator"`, `aria-orientation="horizontal"`, `cursor: ns-resize`) directly above the Write/Preview toolbar inside `.ag-cl-composer.is-rich` (`src/renderer/community-lounge.js`), centered with a clean `28×10` SVG matrix of 10 bare dots (2 rows × 5 columns, `r="1.25"`, zero pill chrome). Added tri-state visual feedback (idle `opacity: 0.52`, hover `opacity: 0.95` + `scale(1.08)` with top border accent, active/dragging `opacity: 1` + `scale(0.93)`) and disabled the native textarea resize corner (`resize: none !important`).
-- **Smooth 500Hz Pointer Height Dragging, Double-Click Reset, and Diagonal Toolbar Expand Toggle**. Bound `pointerdown`/`pointermove`/`pointerup` with `requestAnimationFrame` coalescing to resize both the Markdown textarea and preview pane in lockstep (`[60px, maxH]`) with `localStorage` persistence (`ag_cl_composer_height_v1`), double-click reset to the default `78px` (clearing stored height), and a pure line-art diagonal expand/restore button at the far right of the editor toolbar (`data-testid="ag-cl-composer-expand-toggle"`, `:active` `scale(0.90)`) toggling between `78px` and `240px`. Added full 21-locale labels and `tests/meter-community-composer-bare-dot-grip.test.js`.
+- **Dual-Owner Official Asset Download Verification and External URL Whitelists After Repository Owner Rename (#509)**. Updated `isOfficialAssetDownloadUrl` in `lib/meter-collector.js`, `isValidExternalUrl` in `lib/meter-core.js`, and `isSafeHttpsUrl` in `src/renderer/quick-issue-pr-portal.js` to accept both `elvisc06/antigravity-context-viewer` and legacy `elviscjn-cjn/antigravity-context-viewer` while preserving strict third-party and path-traversal rejection. Users on `v1.1.16` or earlier whose local updater still enforces the legacy single-owner check should manually download `v1.1.17` or re-run the install script once; subsequent in-app updates work seamlessly.
+- **4-Hop HTTP 301/302/307/308 Redirect Following, ETag 304 Conditional Caching, and Persistent Offline Fallback for Community Hub & Star Badge (#509)**. Added trusted GitHub redirect following with `/repositories/1079825753` canonical prefix caching in `lib/meter-community-submit.js` and `lib/meter-star-badge.js`, dual-owner recognition for `elvisc06`, `ETag / If-None-Match` 304 zero-quota hits, tri-state diagnostics (`rate_limited` countdown, `auth_expired` automatic anonymous downgrade, `network_offline`), exponential backoff, and persistent cached thread display instead of zeroing out counts.
 
 ### Credits
 
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei, antigravity-cn-community contributors, jasonslg, and 1254qwer.
 
 </details>
+
+## v1.1.17 - 2026-12-24
+
+### 简体中文
+- 修复仓库更名为 `elvisc06/antigravity-context-viewer` 后在线更新器 `isOfficialAssetDownloadUrl` 拒绝安装及外链白名单拦截问题 (#509), 同时兼容新旧双仓库路径并保持第三方地址与路径穿越严格拦截 (`v1.1.16` 及更早版本用户手动覆盖升级一次即可恢复应用内自动更新).
+- 为 `lib/meter-community-submit.js` 与 `lib/meter-star-badge.js` 补齐 4 跳 `301/302/307/308` 受信任 GitHub 重定向跟随、`/repositories/1079825753` 规范前缀记忆、`elvisc06` 作者与 Star 列表双名校验、`ETag / HTTP 304` 条件缓存、限流倒计时与持久化离线缓存兜底, 新增 `tests/meter-issue509-repo-rename-and-update.test.js` 与 `tests/rsi-github-301-etag-cache.test.js`.
+
+### English
+- Fixed in-app update asset URL verification (`isOfficialAssetDownloadUrl`) and external URL whitelists after the repository owner rename to `elvisc06/antigravity-context-viewer` (#509), supporting both current and legacy official repo paths (`v1.1.16` and earlier installs require a one-time manual update or script re-run).
+- Added 4-hop `301/302/307/308` GitHub redirect following, `/repositories/1079825753` canonical prefix caching, `elvisc06` owner/star recognition, `ETag / HTTP 304` conditional requests, rate-limit countdowns, and persistent offline cache fallback in Community Hub and Star Badge, with regression suites `tests/meter-issue509-repo-rename-and-update.test.js` and `tests/rsi-github-301-etag-cache.test.js`.
 
 ## v1.1.16 - 2026-12-24
 
