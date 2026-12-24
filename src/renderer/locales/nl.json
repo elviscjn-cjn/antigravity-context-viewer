@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Regeldrempel voor samenvouwen",
   "settings.codeCollapse.thresholdDesc": "Vouw codeblokken samen die dit aantal regels overschrijden (standaard 12, bereik 3 tot 200)",
   "settings.codeCollapse.thresholdUnit": "regels",
+  "settings.codeBlockActions.title": "Snelle acties voor codeblokken",
+  "settings.codeBlockActions.desc": "Integreert compacte pictogrammen voor opslaan als bestand en openen in de standaardeditor in de kop van chat-codeblokken; uitschakelen verbergt ze direct",
   "settings.statusPill.label": "Sessiestatuspil",
   "settings.statusPill.desc": "Toon een interactieve status- en archiefpil naast de sessietitel op gesprekspagina's.",
   "settings.statusPill.langLabel": "Taal van de statuspil",

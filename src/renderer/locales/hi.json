@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "कोड समेटने की पंक्ति सीमा",
   "settings.codeCollapse.thresholdDesc": "इस संख्या से अधिक पंक्तियों वाले कोड ब्लॉक स्वतः समेटें (डिफ़ॉल्ट 12, सीमा 3 से 200)",
   "settings.codeCollapse.thresholdUnit": "पंक्तियाँ",
+  "settings.codeBlockActions.title": "कोड ब्लॉक त्वरित क्रिया बटन",
+  "settings.codeBlockActions.desc": "चैट कोड ब्लॉक हेडर में फ़ाइल के रूप में सहेजें और डिफ़ॉल्ट संपादक में खोलें आइकन जोड़ता है; बंद करने पर ये तुरंत छिप जाते हैं",
   "settings.statusPill.label": "सत्र स्थिति गोली",
   "settings.statusPill.desc": "वार्तालाप पृष्ठों पर सत्र शीर्षक के आगे एक इंटरैक्टिव स्थिति और संग्रह गोली दिखाएँ।",
   "settings.statusPill.langLabel": "स्थिति गोली भाषा",

@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Próg wierszy zwijania kodu",
   "settings.codeCollapse.thresholdDesc": "Zwijaj bloki kodu przekraczające tę liczbę wierszy (domyślnie 12, zakres 3–200)",
   "settings.codeCollapse.thresholdUnit": "wierszy",
+  "settings.codeBlockActions.title": "Szybkie akcje bloków kodu",
+  "settings.codeBlockActions.desc": "Integruje kompaktowe ikony zapisu do pliku i otwierania w domyślnym edytorze w nagłówku bloków kodu czatu; wyłączenie natychmiast je ukrywa",
   "settings.statusPill.label": "Pigułka stanu sesji",
   "settings.statusPill.desc": "Wyświetlaj interaktywną pigułkę stanu i archiwum obok tytułu sesji na stronach konwersacji.",
   "settings.statusPill.langLabel": "Język pigułki statusu",

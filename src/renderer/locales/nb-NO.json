@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Terskel for sammenfolding av kodeblokker",
   "settings.codeCollapse.thresholdDesc": "Fold sammen kodeblokker i samtaler som overstiger dette linjeantallet (standard 12, område 3 til 200)",
   "settings.codeCollapse.thresholdUnit": "linjer",
+  "settings.codeBlockActions.title": "Hurtighandlinger for kodeblokker",
+  "settings.codeBlockActions.desc": "Integrerer kompakte ikoner for å lagre som fil og åpne i standardredigereren i toppteksten til kodeblokker i chatten; deaktivering skjuler dem umiddelbart",
   "settings.statusPill.label": "Statusbrikke for økt",
   "settings.statusPill.desc": "Vis en interaktiv status- og arkivbrikke ved siden av økttittelen på samtalesider.",
   "settings.statusPill.langLabel": "Språk for statusbrikke",

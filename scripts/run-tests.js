@@ -251,6 +251,7 @@ const TEST_FILES = [
   'tests/meter-session-storage-stats.test.js',
   'tests/rsi-session-health-advisor.test.js',
   'tests/meter-search-tags-cmdk-nav.test.js',
+  'tests/meter-code-block-quick-actions-fix.test.js',
   'tests/rsi-ultra-perf-and-mode-switch.test.js',
   'tests/rsi-r6-visual-overlap-and-popover-escape.test.js',
   'tests/meter-issue510-manual-overlay-marker-reconcile.test.js',

@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "코드 블록 자동 접기 줄 수",
   "settings.codeCollapse.thresholdDesc": "이 줄 수를 초과하는 코드 블록을 자동으로 접습니다(기본 12줄, 범위 3~200줄)",
   "settings.codeCollapse.thresholdUnit": "줄",
+  "settings.codeBlockActions.title": "코드 블록 빠른 작업 버튼",
+  "settings.codeBlockActions.desc": "채팅 코드 블록 헤더에 파일로 저장 및 기본 편집기로 열기 아이콘을 통합합니다. 끄면 즉시 숨겨집니다",
   "settings.statusPill.label": "세션 상태 알약 배지",
   "settings.statusPill.desc": "대화 페이지의 세션 제목 옆에 대화형 상태 및 보관 배지를 표시합니다.",
   "settings.statusPill.langLabel": "상태 배지 언어",

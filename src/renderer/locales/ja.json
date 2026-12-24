@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "自動折りたたみの行数しきい値",
   "settings.codeCollapse.thresholdDesc": "この行数を超えるコードブロックを自動で折りたたみます（既定 12 行、範囲 3〜200 行）",
   "settings.codeCollapse.thresholdUnit": "行",
+  "settings.codeBlockActions.title": "コードブロックのクイック操作ボタン",
+  "settings.codeBlockActions.desc": "チャットのコードブロックヘッダーにファイル保存と既定のエディタで開くアイコンを統合します。オフにすると即座に非表示になります",
   "settings.statusPill.label": "セッションステータスピル",
   "settings.statusPill.desc": "会話ページのセッションタイトル横に、操作可能なステータス・アーカイブピルを表示します。",
   "settings.statusPill.langLabel": "ステータスピル言語",

@@ -1364,6 +1364,8 @@ const PANEL_I18N = {
   'settings.codeCollapse.thresholdTitle': { 'zh-CN': '代码块自动折叠行数', 'zh-TW': '程式碼區塊自動摺疊行數', en: 'Code block collapse threshold' },
   'settings.codeCollapse.thresholdDesc': { 'zh-CN': '超过此行数时自动折叠代码块，默认 12 行（范围 3 至 200 行）', 'zh-TW': '超過此行數時自動摺疊程式碼區塊，預設 12 行（範圍 3 至 200 行）', en: 'Collapse chat code blocks exceeding this line count (default 12, range 3 to 200)' },
   'settings.codeCollapse.thresholdUnit': { 'zh-CN': '行', 'zh-TW': '行', en: 'lines' },
+  'settings.codeBlockActions.title': { 'zh-CN': '代码块快捷操作按钮', 'zh-TW': '程式碼區塊快捷操作按鈕', en: 'Code block quick actions' },
+  'settings.codeBlockActions.desc': { 'zh-CN': '在聊天代码块头部集成另存为与用默认编辑器打开图标，关闭后立即隐藏', 'zh-TW': '在聊天程式碼區塊標頭整合另存為與用預設編輯器開啟圖示，關閉後立即隱藏', en: 'Integrate compact save-as and open-in-editor icons into chat code block headers; disabling hides them immediately' },
   'settings.statusPill.label': { 'zh-CN': '会话状态胶囊', 'zh-TW': '工作階段狀態膠囊', en: 'Session status pill' },
   'settings.statusPill.desc': { 'zh-CN': '在会话标题右侧显示可切换状态与归档的状态胶囊，仅限会话页展示.', 'zh-TW': '在工作階段標題右側顯示可切換狀態與封存的狀態膠囊，僅限工作階段頁面顯示.', en: 'Show an interactive status & archive pill next to the session title on conversation pages.' },
   'settings.statusPill.langLabel': { 'zh-CN': '状态胶囊语言', 'zh-TW': '狀態膠囊語言', en: 'Status pill language' },

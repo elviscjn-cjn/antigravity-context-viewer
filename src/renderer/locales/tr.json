@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Kod daraltma satır eşiği",
   "settings.codeCollapse.thresholdDesc": "Bu satır sayısını aşan sohbet kod bloklarını otomatik daralt (varsayılan 12, aralık 3-200)",
   "settings.codeCollapse.thresholdUnit": "satır",
+  "settings.codeBlockActions.title": "Kod bloğu hızlı eylem düğmeleri",
+  "settings.codeBlockActions.desc": "Sohbet kod bloğu başlığına dosya olarak kaydet ve varsayılan düzenleyicide aç simgelerini entegre eder; kapatıldığında hemen gizlenir",
   "settings.statusPill.label": "Oturum durumu hapı",
   "settings.statusPill.desc": "Konuşma sayfalarında oturum başlığının yanında etkileşimli bir durum ve arşiv kutusu gösterin.",
   "settings.statusPill.langLabel": "Durum hapı dili",

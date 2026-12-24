@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Seuil de lignes pour le repli",
   "settings.codeCollapse.thresholdDesc": "Replie les blocs de code dépassant ce nombre de lignes (par défaut 12, plage de 3 à 200)",
   "settings.codeCollapse.thresholdUnit": "lignes",
+  "settings.codeBlockActions.title": "Actions rapides des blocs de code",
+  "settings.codeBlockActions.desc": "Intègre des icônes compactes pour enregistrer sous et ouvrir dans l'éditeur par défaut dans l'en-tête des blocs de code ; la désactivation les masque immédiatement",
   "settings.statusPill.label": "Pastille d'état de session",
   "settings.statusPill.desc": "Afficher une pastille interactive d'état et d'archive à côté du titre de session sur les pages de conversation.",
   "settings.statusPill.langLabel": "Langue de la pastille d'état",

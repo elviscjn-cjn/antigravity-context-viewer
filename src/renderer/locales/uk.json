@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "Поріг рядків для згортання",
   "settings.codeCollapse.thresholdDesc": "Згортати блоки коду, що перевищують цю кількість рядків (типово 12, діапазон 3–200)",
   "settings.codeCollapse.thresholdUnit": "рядків",
+  "settings.codeBlockActions.title": "Швидкі дії для блоків коду",
+  "settings.codeBlockActions.desc": "Вбудовує компактні значки збереження у файл і відкриття в типовому редакторі в заголовок блоку коду; після вимкнення вони одразу приховуються",
   "settings.statusPill.label": "Індикатор стану сеансу",
   "settings.statusPill.desc": "Показувати інтерактивний індикатор статусу та архіву поруч із назвою сеансу на сторінках розмов.",
   "settings.statusPill.langLabel": "Мова індикатора статусу",

@@ -985,6 +985,8 @@
   "settings.codeCollapse.thresholdTitle": "จำนวนบรรทัดที่เริ่มยุบโค้ด",
   "settings.codeCollapse.thresholdDesc": "ยุบบล็อกโค้ดในแชตที่มีจำนวนบรรทัดเกินค่านี้ (ค่าเริ่มต้น 12 ช่วง 3 ถึง 200)",
   "settings.codeCollapse.thresholdUnit": "บรรทัด",
+  "settings.codeBlockActions.title": "ปุ่มการทำงานด่วนของบล็อกโค้ด",
+  "settings.codeBlockActions.desc": "รวมไอคอนขนาดกะทัดรัดสำหรับบันทึกเป็นไฟล์และเปิดด้วยตัวแก้ไขเริ่มต้นไว้บนหัวบล็อกโค้ดในแชท เมื่อปิดจะซ่อนทันที",
   "settings.statusPill.label": "ยาสถานะเซสชั่น",
   "settings.statusPill.desc": "แสดงสถานะแบบโต้ตอบและเม็ดยาเก็บถาวรถัดจากชื่อเซสชันบนหน้าการสนทนา",
   "settings.statusPill.langLabel": "ภาษายาสถานะ",

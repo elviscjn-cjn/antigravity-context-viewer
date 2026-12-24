@@ -32,6 +32,8 @@
   const EXCLUDED_CONTAINER_SELECTOR = [
     `[${CODE_COLLAPSE_IGNORE_ATTR}="true"]`,
     `[${CODE_COLLAPSE_BAR_ATTR}="true"]`,
+    '[data-ag-cb-bar="true"]',
+    '[data-ag-command-palette-ignore="true"]',
     '[data-ag-meter-ui="true"]',
     '[data-ag-plugin-i18n="true"]',
     '[data-ag-plugin-i18n]',
@@ -42,6 +44,7 @@
     '[class*="ag-cbc-"]',
     '#ag-context-meter',
     '#ag-meter-root',
+    '#ag-cmdk-nav-root',
     '#ag-context-meter-panel',
     '#ag-community-lounge-page',
     '#ag-compact-right-pane-root',
@@ -75,6 +78,7 @@
   const FAST_PLUGIN_OWN_ROOT_IDS = new Set([
     'ag-context-meter',
     'ag-meter-root',
+    'ag-cmdk-nav-root',
     'ag-context-meter-panel',
     'ag-community-lounge-page',
     'ag-compact-right-pane-root',
@@ -1017,13 +1021,44 @@
       return formatTemplate(dict[shortKey] || CODE_COLLAPSE_I18N.en[shortKey] || shortKey, vars);
     }
 
+    function isWhitespaceText(node) {
+      if (!node || node.nodeType !== 3) return false;
+      const raw = node.nodeValue != null ? node.nodeValue : (node.textContent || '');
+      return !String(raw).trim();
+    }
+
+    function findImmediateExternalCbBar(preEl) {
+      let cur = preEl ? preEl.nextSibling : null;
+      let guard = 0;
+      while (cur && isWhitespaceText(cur) && guard < 16) {
+        cur = cur.nextSibling;
+        guard += 1;
+      }
+      if (isElementLike(cur) && typeof cur.getAttribute === 'function' && cur.getAttribute('data-ag-cb-bar') === 'true') {
+        return cur;
+      }
+      return null;
+    }
+
     function findExistingBar(preEl) {
       const mapped = barMap.get(preEl);
       if (mapped && mapped.parentNode) return mapped;
-      const next = preEl.nextElementSibling;
-      if (next && typeof next.getAttribute === 'function' && next.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true') {
-        barMap.set(preEl, next);
-        return next;
+      let cur = preEl ? preEl.nextSibling : null;
+      let guard = 0;
+      while (cur && isWhitespaceText(cur) && guard < 16) {
+        cur = cur.nextSibling;
+        guard += 1;
+      }
+      if (isElementLike(cur) && typeof cur.getAttribute === 'function' && cur.getAttribute('data-ag-cb-bar') === 'true') {
+        cur = cur.nextSibling;
+        while (cur && isWhitespaceText(cur) && guard < 16) {
+          cur = cur.nextSibling;
+          guard += 1;
+        }
+      }
+      if (isElementLike(cur) && typeof cur.getAttribute === 'function' && cur.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true') {
+        barMap.set(preEl, cur);
+        return cur;
       }
       return null;
     }
@@ -1060,6 +1095,22 @@
       isMutatingOwnDom = true;
       try {
         if (bar && bar.parentNode) {
+          const absorbedCbBar = typeof bar.querySelector === 'function'
+            ? bar.querySelector('[data-ag-cb-bar="true"]')
+            : null;
+          if (absorbedCbBar && preEl && preEl.parentNode && typeof preEl.parentNode.insertBefore === 'function') {
+            absorbedCbBar.className = 'ag-cb-bar';
+            if (typeof absorbedCbBar.setAttribute === 'function') {
+              absorbedCbBar.setAttribute('data-ag-cb-placement', 'fallback-bar');
+            }
+            if (bar.parentNode === preEl.parentNode) {
+              preEl.parentNode.insertBefore(absorbedCbBar, bar);
+            } else if (preEl.nextSibling) {
+              preEl.parentNode.insertBefore(absorbedCbBar, preEl.nextSibling);
+            } else {
+              preEl.parentNode.appendChild(absorbedCbBar);
+            }
+          }
           bar.parentNode.removeChild(bar);
         }
         barMap.delete(preEl);
@@ -1161,12 +1212,43 @@
           bar.appendChild(meta);
           bar.appendChild(actions);
 
+          const existingExternalCbBar = findImmediateExternalCbBar(preEl);
+          if (existingExternalCbBar && existingExternalCbBar.parentNode === preEl.parentNode) {
+            existingExternalCbBar.className = 'ag-cb-bar is-inline';
+            if (typeof existingExternalCbBar.setAttribute === 'function') {
+              existingExternalCbBar.setAttribute('data-ag-cb-placement', 'collapse-bar');
+            }
+            if (typeof actions.insertBefore === 'function' && toggleBtn.parentNode === actions) {
+              actions.insertBefore(existingExternalCbBar, toggleBtn);
+            } else {
+              actions.appendChild(existingExternalCbBar);
+            }
+          }
+
           if (preEl.nextSibling) {
             preEl.parentNode.insertBefore(bar, preEl.nextSibling);
           } else {
             preEl.parentNode.appendChild(bar);
           }
           barMap.set(preEl, bar);
+        } else {
+          const strayExternalCbBar = findImmediateExternalCbBar(preEl);
+          if (strayExternalCbBar && strayExternalCbBar !== bar && strayExternalCbBar.parentNode === preEl.parentNode) {
+            const actionsEl = typeof bar.querySelector === 'function' ? bar.querySelector('.ag-cc-actions') : null;
+            const alreadyInBar = typeof bar.querySelector === 'function' && bar.querySelector('[data-ag-cb-bar="true"]');
+            if (!alreadyInBar && actionsEl) {
+              strayExternalCbBar.className = 'ag-cb-bar is-inline';
+              if (typeof strayExternalCbBar.setAttribute === 'function') {
+                strayExternalCbBar.setAttribute('data-ag-cb-placement', 'collapse-bar');
+              }
+              const firstAct = actionsEl.firstChild || (actionsEl.children && actionsEl.children[0]) || null;
+              if (firstAct && typeof actionsEl.insertBefore === 'function') {
+                actionsEl.insertBefore(strayExternalCbBar, firstAct);
+              } else {
+                actionsEl.appendChild(strayExternalCbBar);
+              }
+            }
+          }
         }
 
         const userState = preRead ? preRead.userState : preEl.getAttribute(CODE_COLLAPSE_USER_ATTR);
