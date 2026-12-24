@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { existsSync, fstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, fstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +54,7 @@ const SNAPSHOT_TTL_FAST_MS = 15000;
 const SNAPSHOT_TTL_MEDIUM_MS = 30000;
 const SNAPSHOT_TTL_SLOW_MS = 60000;
 const READ_SINGLE_FLIGHT_WINDOW_MS = 350;
+const READ_CACHE_DEFAULT_MAX_ENTRIES = 256;
 const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
@@ -83,7 +84,9 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/host-theme',
   '/host-install-path',
   '/session-storage-stats',
-  '/session-search-query'
+  '/session-search-query',
+  '/config-backup-snapshots',
+  '/config-sync-status'
 ]);
 export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
@@ -376,19 +379,34 @@ export function createHostLivenessWatcher({
   };
 }
 
-function writeSidecarLease(extra = {}, stateDirOverride = null) {
+export function writeSidecarLease(extra = {}, stateDirOverride = null, fsOps = null) {
+  const mkdirFn = fsOps?.mkdirSync || mkdirSync;
+  const writeFn = fsOps?.writeFileSync || writeFileSync;
+  const renameFn = fsOps?.renameSync || renameSync;
+  const unlinkFn = fsOps?.unlinkSync || unlinkSync;
+  let tmpPath = '';
   try {
     const p = resolveSidecarLeasePath(stateDirOverride);
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, JSON.stringify({
+    const dir = dirname(p);
+    mkdirFn(dir, { recursive: true });
+    tmpPath = join(dir, `${LEASE_FILENAME}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+    const payload = JSON.stringify({
       pid: process.pid,
       role: 'sidecar',
       version: PROJECT_VERSION,
       pluginRoot: PLUGIN_ROOT,
       updatedAtMs: Date.now(),
       ...extra
-    }, null, 2), 'utf8');
-  } catch { }
+    }, null, 2);
+    writeFn(tmpPath, payload, 'utf8');
+    renameFn(tmpPath, p);
+    return true;
+  } catch {
+    if (tmpPath) {
+      try { unlinkFn(tmpPath); } catch { }
+    }
+    return false;
+  }
 }
 
 export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId = '' } = {}) {
@@ -419,8 +437,13 @@ function stableSerializeReadKey(value) {
 
 export function createSingleFlightReadCache({
   defaultWindowMs = READ_SINGLE_FLIGHT_WINDOW_MS,
+  maxEntries = READ_CACHE_DEFAULT_MAX_ENTRIES,
   now = () => Date.now()
 } = {}) {
+  const parsedMaxEntries = Number(maxEntries);
+  const safeMaxEntries = Number.isFinite(parsedMaxEntries)
+    ? Math.max(0, Math.floor(parsedMaxEntries))
+    : READ_CACHE_DEFAULT_MAX_ENTRIES;
   const cache = new Map();
   const inFlight = new Map();
   let epoch = 0;
@@ -428,7 +451,20 @@ export function createSingleFlightReadCache({
     executions: 0,
     cacheHits: 0,
     coalescedHits: 0,
-    invalidations: 0
+    invalidations: 0,
+    evictions: 0
+  };
+
+  const setWithLruEviction = (key, entry) => {
+    if (safeMaxEntries <= 0) return;
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, entry);
+    while (cache.size > safeMaxEntries) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+      stats.evictions += 1;
+    }
   };
 
   const run = async (key, loader, {
@@ -443,6 +479,8 @@ export function createSingleFlightReadCache({
     if (!bypassCache && safeTtlMs > 0) {
       const hit = cache.get(key);
       if (hit && (currentNow - hit.at) < safeTtlMs) {
+        cache.delete(key);
+        cache.set(key, hit);
         stats.cacheHits += 1;
         return hit.value;
       }
@@ -470,7 +508,7 @@ export function createSingleFlightReadCache({
         if (inFlight.get(key) === promise) inFlight.delete(key);
         const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
         if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
-          cache.set(key, { at: Number(now()), value });
+          setWithLruEviction(key, { at: Number(now()), value });
         }
         return value;
       }, (err) => {
@@ -497,6 +535,7 @@ export function createSingleFlightReadCache({
     getStats: () => ({
       ...stats,
       epoch,
+      maxEntries: safeMaxEntries,
       cacheSize: cache.size,
       inFlightSize: inFlight.size
     })
@@ -793,8 +832,13 @@ export async function bootNativeSidecarRuntime(options = {}) {
     process.env.AG_METER_TEST_MODE === '1' ||
     process.env.NODE_ENV === 'test'
   );
+  const effectiveStateDir = options.stateDir ? resolve(String(options.stateDir)) : getStateDir();
   const savedSettings = (() => {
-    try { return getPluginSettings() || {}; } catch { return {}; }
+    try {
+      return getPluginSettings(options.stateDir ? { stateDir: effectiveStateDir } : undefined) || {};
+    } catch {
+      return {};
+    }
   })();
 
   const runtimeState = {
@@ -813,7 +857,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const verifiedPageMap = new Map();
   const panelFallbackState = { firstMissingPanelAt: null };
-  const effectiveStateDir = options.stateDir ? resolve(String(options.stateDir)) : getStateDir();
   const inspectLiveCdpStateFn = typeof options._inspectLiveCdpState === 'function'
     ? options._inspectLiveCdpState
     : inspectLiveCdpState;
@@ -826,6 +869,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const probeRuntimeI18nFn = typeof options._probeRuntimeI18n === 'function'
     ? options._probeRuntimeI18n
     : probeRuntimeI18nTargets;
+  const tryHotDisposeFn = typeof options._tryHotDispose === 'function'
+    ? options._tryHotDispose
+    : tryHotDispose;
+  const startEmbeddedLiveHostFn = typeof options._startEmbeddedLiveHost === 'function'
+    ? options._startEmbeddedLiveHost
+    : startEmbeddedLiveHost;
+  const inspectLauncherFn = typeof options.inspectLauncherStatusFn === 'function'
+    ? options.inspectLauncherStatusFn
+    : inspectLauncherStatus;
   const i18nReverifyIntervalMs = Number.isFinite(Number(options.i18nReverifyIntervalMs))
     ? Math.max(0, Number(options.i18nReverifyIntervalMs))
     : POLL_IDLE_INTERVAL_MS;
@@ -847,12 +899,58 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   }
   const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy({ customModels });
+  const readSingleFlightWindowMs = Math.max(
+    0,
+    options.readSingleFlightWindowMs !== undefined
+      ? Number(options.readSingleFlightWindowMs)
+      : READ_SINGLE_FLIGHT_WINDOW_MS
+  );
+  const readCache = createSingleFlightReadCache({
+    defaultWindowMs: readSingleFlightWindowMs,
+    ...(options.readCacheMaxEntries !== undefined ? { maxEntries: options.readCacheMaxEntries } : {})
+  });
+  const clearSnapshotSubCache = () => { readCache.invalidate(); };
+  const getCachedSnapshotPart = (key, ttlMs, force, loader) => readCache.run(
+    `part:${key}`,
+    loader,
+    {
+      ttlMs,
+      bypassCache: force,
+      coalesceInFlight: !force
+    }
+  );
+  const runReadOnlyRouteWithCache = async (route, payload) => {
+    const body = payload && typeof payload === 'object' ? payload : {};
+    const isForceRead = Boolean(body.force === true || body.manual === true || body.fullReload === true);
+    if (isForceRead) {
+      return await embeddedHost.invokeLocal(route, body);
+    }
+    const cacheKey = `read:${route}:${stableSerializeReadKey(body)}`;
+    return await readCache.run(
+      cacheKey,
+      () => embeddedHost.invokeLocal(route, body),
+      {
+        ttlMs: readSingleFlightWindowMs,
+        bypassCache: false,
+        coalesceInFlight: true,
+        shouldCache: (val) => Boolean(val && val.ok !== false)
+      }
+    );
+  };
+
   let embeddedHost = null;
+  let webServer = null;
+  let sidecarApp = null;
+  let boundWebPort = null;
+  const standaloneToken = String(options.standaloneToken || process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || crypto.randomBytes(24).toString('hex'));
   let pollTimer = null;
   let leaseTimer = null;
   let hostLivenessWatcher = null;
   let bootRestoreTask = null;
   let pollBusy = false;
+  let rescheduleDualPollAfterBusy = false;
+  let mountModeEpoch = 0;
+  let lastResolvedConvProbeAt = 0;
   let shuttingDown = false;
   let shutdownPromise = null;
   let lastChineseSig = '';
@@ -862,6 +960,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
   let i18nFailureCount = 0;
   let i18nNextRetryAt = 0;
   let lastFailedChineseSig = '';
+
+  const isBootCancelled = () => Boolean(
+    shuttingDown ||
+    options.abortSignal?.aborted === true ||
+    (typeof options.isBootCancelled === 'function' && options.isBootCancelled())
+  );
 
   const resetChineseSyncState = () => {
     lastChineseSig = '';
@@ -875,6 +979,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const getNativeBridgeState = () => ({
     ...runtimeState,
+    mountModeEpoch,
     version: PROJECT_VERSION,
     pluginRoot: PLUGIN_ROOT,
     embeddedPort: embeddedHost?.port || null,
@@ -910,20 +1015,62 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const disposeInjectedMainWindows = async () => {
     verifiedPageMap.clear();
     resetChineseSyncState();
+    runtimeState.cdpConnected = false;
     runtimeState.injectedWindowCount = 0;
-    try {
-      await tryHotDispose({ appDataDir: options.appDataDir });
-    } catch { }
+    runtimeState.totalWindowCount = 0;
+    try { embeddedHost?.cdpBridgeMgr?.closeAll?.(); } catch { }
+    if (!isTestMode || typeof options._tryHotDispose === 'function') {
+      try {
+        await tryHotDisposeFn({ appDataDir: options.appDataDir });
+      } catch { }
+    }
+  };
+
+  const isDualCycleStale = (cycleEpoch) => (
+    shuttingDown ||
+    mountModeEpoch !== cycleEpoch ||
+    runtimeState.mountMode !== 'dual'
+  );
+
+  const cleanupStaleDualCycle = () => {
+    if (runtimeState.mountMode !== 'dual' || shuttingDown) {
+      verifiedPageMap.clear();
+      resetChineseSyncState();
+      runtimeState.cdpConnected = false;
+      runtimeState.injectedWindowCount = 0;
+      runtimeState.totalWindowCount = 0;
+      try { embeddedHost?.cdpBridgeMgr?.closeAll?.(); } catch { }
+    }
   };
 
   const setNativeMountMode = async (nextMode) => {
+    const prevMode = runtimeState.mountMode;
     const norm = String(nextMode || '').trim().toLowerCase() === 'sidecar-only' ? 'sidecar-only' : 'dual';
+    if (norm === 'sidecar-only' || norm !== prevMode) {
+      mountModeEpoch += 1;
+    }
+    const targetEpoch = mountModeEpoch;
     runtimeState.mountMode = norm;
-    try { savePluginSettings({ nativeMountMode: norm }); } catch { }
+    if (norm === 'sidecar-only') {
+      verifiedPageMap.clear();
+      resetChineseSyncState();
+      runtimeState.cdpConnected = false;
+      runtimeState.injectedWindowCount = 0;
+      runtimeState.totalWindowCount = 0;
+      runtimeState.lastInjectError = null;
+      try { embeddedHost?.cdpBridgeMgr?.closeAll?.(); } catch { }
+    }
+    try {
+      savePluginSettings({ nativeMountMode: norm }, options.stateDir ? { stateDir: effectiveStateDir } : undefined);
+    } catch { }
     const launcherRes = await syncLauncherConfig({ cdpEnabled: norm === 'dual' });
-    if (!isTestMode) {
-      if (norm === 'sidecar-only') {
+    if (norm === 'sidecar-only') {
+      if (mountModeEpoch === targetEpoch && runtimeState.mountMode === 'sidecar-only') {
         await disposeInjectedMainWindows();
+      }
+    } else if (!isTestMode && mountModeEpoch === targetEpoch && runtimeState.mountMode === 'dual') {
+      if (pollBusy) {
+        rescheduleDualPollAfterBusy = true;
       } else {
         void runDualModePollCycle();
       }
@@ -932,6 +1079,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       ok: true,
       mode: norm,
       mountMode: norm,
+      mountModeEpoch,
       launcher: launcherRes,
       nativeBridgeState: getNativeBridgeState()
     };
@@ -948,61 +1096,144 @@ export async function bootNativeSidecarRuntime(options = {}) {
     });
   };
 
-  try {
-    const healRes = await reconcileConflictingExternalHostGuard({
-      testMode: isTestMode,
-      reconcileHostGuardInTest: options.reconcileHostGuardInTest === true,
-      ...(options.stateDir ? { stateDir: options.stateDir } : {}),
-      ...(options.platform ? { platform: options.platform } : {}),
-      ...(options.homeDir ? { homeDir: options.homeDir } : {}),
-      ...(typeof options.autostartExec === 'function' ? { autostartExec: options.autostartExec } : {}),
-      ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
-    });
-    if (healRes && healRes.healed) {
-      runtimeState.healedExternalHostGuard = true;
-    }
-  } catch { }
-
-  embeddedHost = options.embeddedHost || await startEmbeddedLiveHost({
-    cdpPort: options.cdpPort || null,
-    getNativeBridgeState,
-    onSetNativeMountMode: setNativeMountMode,
-    onConfigureLauncher: syncLauncherConfig,
-    onRelaunchHost: triggerRelaunchHost,
-    ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
-    ...(typeof options._spawnExternal === 'function' ? { _spawnExternal: options._spawnExternal } : {}),
-    ...(options.stateDir ? { _configSyncStateDir: options.stateDir } : {}),
-    ...(typeof options._configSyncTransport === 'function' ? { _configSyncTransport: options._configSyncTransport } : {}),
-    cloudCodeProxy
-  });
-
-  if ((!isTestMode || options.enableBootRestoreForTest === true) && (modelsEnabled || savedSettings?.cloudCodeContextProxyEnabled === true)) {
-    if (typeof cloudCodeProxy.startBootRestore === 'function') {
-      const savedOverrides = savedSettings.cloudCodeContextOverrides;
-      const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
-      bootRestoreTask = cloudCodeProxy.startBootRestore({
-        overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
-        autoRebind: savedSettings?.cloudCodeContextAutoRebind === true,
-        syncLs: true,
-        rpcOptions: { connectOptions: { useSidecarEnv: true }, yieldToHostFixedProxy: true },
-        ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
-        isCancelled: () => {
-          if (shuttingDown) return true;
+  async function shutdown({ disposeWindows = true } = {}) {
+    if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
+    mountModeEpoch += 1;
+    shutdownPromise = (async () => {
+      if (hostLivenessWatcher) {
+        try { hostLivenessWatcher.stop(); } catch { }
+        hostLivenessWatcher = null;
+      }
+      if (bootRestoreTask) {
+        try { bootRestoreTask.cancel(); } catch { }
+        bootRestoreTask = null;
+      }
+      try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+      clearSnapshotSubCache();
+      verifiedPageMap.clear();
+      resetChineseSyncState();
+      try { embeddedHost?.cdpBridgeMgr?.closeAll?.(); } catch { }
+      removeOwnSidecarLease(resolveSidecarLeasePath(effectiveStateDir), { pid: process.pid, instanceId });
+      try { await cloudCodeProxy.stop({ restoreUpstream: true, rpcOptions: { connectOptions: { useSidecarEnv: true } } }); } catch { }
+      if (disposeWindows && (!isTestMode || typeof options._tryHotDispose === 'function')) {
+        await disposeInjectedMainWindows();
+      }
+      try { await embeddedHost?.stop?.(); } catch { }
+      if (sidecarApp) {
+        try { await sidecarApp.close(); } catch { }
+      }
+      if (webServer) {
+        await new Promise((resolveClose) => {
           try {
-            const latest = getPluginSettings();
-            return !modelsEnabled && latest?.cloudCodeContextProxyEnabled !== true;
+            webServer.close(() => resolveClose());
+            if (typeof webServer.closeAllConnections === 'function') webServer.closeAllConnections();
           } catch {
-            return false;
+            resolveClose();
           }
-        }
-      });
-    }
+        });
+      }
+    })();
+    return shutdownPromise;
   }
 
-  if (!isTestMode && options.skipAutoLauncherSync !== true) {
+  const abortBootAndCleanup = async () => {
+    const disposeOnCancel = typeof options.getDisposeWindowsOnCancel === 'function'
+      ? Boolean(options.getDisposeWindowsOnCancel())
+      : false;
+    await shutdown({ disposeWindows: disposeOnCancel });
+    return {
+      aborted: true,
+      webPort: boundWebPort,
+      embeddedPort: embeddedHost?.port || null,
+      standaloneToken,
+      bootRestorePromise: Promise.resolve(null),
+      getNativeBridgeState,
+      getReadCacheStats: () => readCache.getStats(),
+      invalidateReadCache: clearSnapshotSubCache,
+      setNativeMountMode,
+      dispatchPanelApi,
+      runDualModePollCycle,
+      shutdown
+    };
+  };
+
+  if (typeof options.onShutdownReady === 'function') {
+    options.onShutdownReady(shutdown);
+  }
+
+  try {
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
     try {
-      await syncLauncherConfig({ cdpEnabled: runtimeState.mountMode === 'dual' });
+      const healRes = await reconcileConflictingExternalHostGuard({
+        testMode: isTestMode,
+        reconcileHostGuardInTest: options.reconcileHostGuardInTest === true,
+        ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+        ...(options.platform ? { platform: options.platform } : {}),
+        ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+        ...(typeof options.autostartExec === 'function' ? { autostartExec: options.autostartExec } : {}),
+        ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+      });
+      if (healRes && healRes.healed) {
+        runtimeState.healedExternalHostGuard = true;
+      }
     } catch { }
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
+    embeddedHost = options.embeddedHost || await startEmbeddedLiveHostFn({
+      cdpPort: options.cdpPort || null,
+      getNativeBridgeState,
+      onSetNativeMountMode: setNativeMountMode,
+      onConfigureLauncher: syncLauncherConfig,
+      onRelaunchHost: triggerRelaunchHost,
+      ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
+      ...(typeof options._spawnExternal === 'function' ? { _spawnExternal: options._spawnExternal } : {}),
+      ...(options.stateDir ? { _configSyncStateDir: options.stateDir } : {}),
+      ...(typeof options._configSyncTransport === 'function' ? { _configSyncTransport: options._configSyncTransport } : {}),
+      cloudCodeProxy
+    });
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
+    if ((!isTestMode || options.enableBootRestoreForTest === true) && (modelsEnabled || savedSettings?.cloudCodeContextProxyEnabled === true)) {
+      if (typeof cloudCodeProxy.startBootRestore === 'function') {
+        const savedOverrides = savedSettings.cloudCodeContextOverrides;
+        const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
+        bootRestoreTask = cloudCodeProxy.startBootRestore({
+          overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
+          autoRebind: savedSettings?.cloudCodeContextAutoRebind === true,
+          syncLs: true,
+          rpcOptions: { connectOptions: { useSidecarEnv: true }, yieldToHostFixedProxy: true },
+          ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
+          isCancelled: () => {
+            if (isBootCancelled()) return true;
+            try {
+              const latest = getPluginSettings(options.stateDir ? { stateDir: effectiveStateDir } : undefined);
+              return !modelsEnabled && latest?.cloudCodeContextProxyEnabled !== true;
+            } catch {
+              return false;
+            }
+          }
+        });
+      }
+    }
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
+    if (!isTestMode && options.skipAutoLauncherSync !== true) {
+      try {
+        await syncLauncherConfig({ cdpEnabled: runtimeState.mountMode === 'dual' });
+      } catch { }
+    }
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+  } catch (bootErr) {
+    await shutdown({ disposeWindows: false });
+    throw bootErr;
   }
 
   const shouldKeepCloudCodeProxyBound = () => {
@@ -1024,17 +1255,21 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   async function runDualModePollCycle() {
     if (shuttingDown || pollBusy) return;
+    const cycleEpoch = mountModeEpoch;
     runtimeState.lastPollAt = Date.now();
     pollBusy = true;
     try {
-      if (runtimeState.mountMode !== 'dual') {
-        runtimeState.cdpConnected = false;
-        runtimeState.injectedWindowCount = 0;
+      if (isDualCycleStale(cycleEpoch)) {
+        cleanupStaleDualCycle();
         return;
       }
       const cdpSnap = await inspectLiveCdpStateFn(
         options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
       );
+      if (isDualCycleStale(cycleEpoch)) {
+        cleanupStaleDualCycle();
+        return;
+      }
       runtimeState.cdpPort = cdpSnap.port || null;
       const allPages = Array.isArray(cdpSnap.pages) ? cdpSnap.pages : [];
       const pages = filterOwnedCdpPages(allPages, {
@@ -1068,6 +1303,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
         try {
           await embeddedHost.cdpBridgeMgr.syncPages(pages);
         } catch { }
+        if (isDualCycleStale(cycleEpoch)) {
+          cleanupStaleDualCycle();
+          return;
+        }
 
         const liveInfo = embeddedHost.getLiveInfo({
           mountMode: runtimeState.mountMode,
@@ -1083,6 +1322,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
           panelFallbackState,
           verifiedPageMap
         });
+        if (isDualCycleStale(cycleEpoch)) {
+          cleanupStaleDualCycle();
+          return;
+        }
         const report = reinjectOut?.report || null;
         const activeCount = verifiedPageMap.size > 0
           ? verifiedPageMap.size
@@ -1177,6 +1420,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
                   stateDir: effectiveStateDir,
                   ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
                 });
+                if (isDualCycleStale(cycleEpoch)) {
+                  cleanupStaleDualCycle();
+                  return;
+                }
                 const probeTargets = Array.isArray(probeRes?.targets) ? probeRes.targets : [];
                 const expectedIds = new Set([
                   ...pages.map(p => p?.id).filter(Boolean).map(String),
@@ -1220,6 +1467,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
                   chineseConfig: chCfg,
                   ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
                 });
+                if (isDualCycleStale(cycleEpoch)) {
+                  cleanupStaleDualCycle();
+                  return;
+                }
                 if (i18nRes && i18nRes.reloadRequired) {
                   reloadRequiredChineseSig = sig;
                   lastChineseSig = '';
@@ -1282,15 +1533,21 @@ export async function bootNativeSidecarRuntime(options = {}) {
         runtimeState.injectedWindowCount = 0;
       }
     } catch (err) {
-      runtimeState.cdpConnected = false;
-      runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
+      if (isDualCycleStale(cycleEpoch)) {
+        cleanupStaleDualCycle();
+      } else {
+        runtimeState.cdpConnected = false;
+        runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
+      }
     } finally {
       ensureCloudCodeProxyBoundIfActive();
       pollBusy = false;
+      if (rescheduleDualPollAfterBusy && !shuttingDown && runtimeState.mountMode === 'dual') {
+        rescheduleDualPollAfterBusy = false;
+        void runDualModePollCycle();
+      }
     }
   }
-
-  let lastResolvedConvProbeAt = 0;
 
   async function resolveActiveConversationId(explicitId = '') {
     const clean = (v) => {
@@ -1326,27 +1583,6 @@ export async function bootNativeSidecarRuntime(options = {}) {
       return '';
     }
   }
-
-  const inspectLauncherFn = typeof options.inspectLauncherStatusFn === 'function'
-    ? options.inspectLauncherStatusFn
-    : inspectLauncherStatus;
-  const readSingleFlightWindowMs = Math.max(
-    0,
-    options.readSingleFlightWindowMs !== undefined
-      ? Number(options.readSingleFlightWindowMs)
-      : READ_SINGLE_FLIGHT_WINDOW_MS
-  );
-  const readCache = createSingleFlightReadCache({ defaultWindowMs: readSingleFlightWindowMs });
-  const clearSnapshotSubCache = () => { readCache.invalidate(); };
-  const getCachedSnapshotPart = (key, ttlMs, force, loader) => readCache.run(
-    `part:${key}`,
-    loader,
-    {
-      ttlMs,
-      bypassCache: force,
-      coalesceInFlight: !force
-    }
-  );
 
   async function buildSidecarSnapshot(reqData = {}) {
     const manualQuota = reqData?.manualQuota === true;
@@ -1516,22 +1752,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       });
     }
     if (pathname === '/api/star-badge-status' || pathname === '/star-badge-status') {
-      const body = payload && typeof payload === 'object' ? payload : {};
-      const isForce = Boolean(body.force === true);
-      if (!isForce) {
-        const key = `star-badge-status:${stableSerializeReadKey(body)}`;
-        return await readCache.run(
-          key,
-          () => embeddedHost.invokeLocal('/star-badge-status', body),
-          {
-            ttlMs: readSingleFlightWindowMs,
-            bypassCache: false,
-            coalesceInFlight: true,
-            shouldCache: (val) => Boolean(val && val.ok !== false)
-          }
-        );
-      }
-      return await embeddedHost.invokeLocal('/star-badge-status', body);
+      return await runReadOnlyRouteWithCache('/star-badge-status', payload);
     }
     if (pathname === '/api/star-badge-verify' || pathname === '/star-badge-verify') {
       clearSnapshotSubCache();
@@ -1542,28 +1763,58 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
     }
     if (pathname === '/api/community-submit-status' || pathname === '/community-submit-status') {
-      return await embeddedHost.invokeLocal('/community-submit-status', payload || {});
+      return await runReadOnlyRouteWithCache('/community-submit-status', payload);
     }
     if (pathname === '/api/community-submit-issue' || pathname === '/community-submit-issue') {
-      return await embeddedHost.invokeLocal('/community-submit-issue', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-submit-issue', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-submit-pr' || pathname === '/community-submit-pr') {
-      return await embeddedHost.invokeLocal('/community-submit-pr', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-submit-pr', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-auth-start' || pathname === '/community-auth-start') {
-      return await embeddedHost.invokeLocal('/community-auth-start', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-auth-start', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-auth-poll' || pathname === '/community-auth-poll') {
-      return await embeddedHost.invokeLocal('/community-auth-poll', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-auth-poll', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-auth-cancel' || pathname === '/community-auth-cancel') {
-      return await embeddedHost.invokeLocal('/community-auth-cancel', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-auth-cancel', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-auth-disconnect' || pathname === '/community-auth-disconnect') {
-      return await embeddedHost.invokeLocal('/community-auth-disconnect', payload || {});
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-auth-disconnect', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
     }
     if (pathname === '/api/community-lounge-feed' || pathname === '/community-lounge-feed') {
-      return await embeddedHost.invokeLocal('/community-lounge-feed', payload || {});
+      return await runReadOnlyRouteWithCache('/community-lounge-feed', payload);
     }
     if (pathname === '/api/community-lounge-comment' || pathname === '/community-lounge-comment') {
       clearSnapshotSubCache();
@@ -1588,7 +1839,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
     }
     if (pathname === '/api/config-backup-snapshots' || pathname === '/config-backup-snapshots') {
-      return await embeddedHost.invokeLocal('/config-backup-snapshots', payload || {});
+      return await runReadOnlyRouteWithCache('/config-backup-snapshots', payload);
     }
     if (pathname === '/api/config-backup-restore-snapshot' || pathname === '/config-backup-restore-snapshot') {
       clearSnapshotSubCache();
@@ -1599,7 +1850,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
     }
     if (pathname === '/api/config-sync-status' || pathname === '/config-sync-status') {
-      return await embeddedHost.invokeLocal('/config-sync-status', payload || {});
+      return await runReadOnlyRouteWithCache('/config-sync-status', payload);
     }
     if (pathname === '/api/config-sync-save' || pathname === '/config-sync-save') {
       clearSnapshotSubCache();
@@ -1672,17 +1923,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       const isReadOnlyRoute = SIDECAR_READ_ONLY_INVOKE_ROUTES.has(route);
       const isForceRead = Boolean(body?.force === true || body?.manual === true || body?.fullReload === true);
       if (isReadOnlyRoute && !isForceRead) {
-        const invokeKey = `invoke:${route}:${stableSerializeReadKey(body)}`;
-        return await readCache.run(
-          invokeKey,
-          () => embeddedHost.invokeLocal(route, body),
-          {
-            ttlMs: readSingleFlightWindowMs,
-            bypassCache: false,
-            coalesceInFlight: true,
-            shouldCache: (val) => Boolean(val && val.ok !== false)
-          }
-        );
+        return await runReadOnlyRouteWithCache(route, body);
       }
       if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment/i.test(route)) {
         clearSnapshotSubCache();
@@ -1735,12 +1976,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
     process.env.ANTIGRAVITY_CSRF_TOKEN
   );
 
-  let webServer = null;
-  let sidecarApp = null;
-  let boundWebPort = null;
-  const standaloneToken = String(options.standaloneToken || process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || crypto.randomBytes(24).toString('hex'));
+  try {
+    if (isBootCancelled()) return await abortBootAndCleanup();
 
-  if (hasSidecarHostEnv && options.forceStandalone !== true) {
+    if (hasSidecarHostEnv && options.forceStandalone !== true) {
     const { SidecarApp, Response } = await import('sidecar_sdk');
     sidecarApp = new SidecarApp();
     const noStore = { 'Cache-Control': 'no-store, no-cache, must-revalidate' };
@@ -1940,151 +2179,247 @@ export async function bootNativeSidecarRuntime(options = {}) {
     });
   }
 
-  if (!isTestMode) {
-    try { cleanupStaleAccountTempFiles(getStateDir()); } catch { }
-    try {
-      const stateDir = getStateDir();
-      const launcherDir = join(stateDir, 'launchers');
-      let needsLauncherUpgrade = false;
-      if (process.platform === 'win32') {
-        const winCfgPath = join(launcherDir, 'launch-config.json');
-        if (existsSync(winCfgPath)) {
-          const parsed = JSON.parse(readFileSync(winCfgPath, 'utf8'));
-          if (Number(parsed?.version || 0) < 3) needsLauncherUpgrade = true;
-        }
-      } else if (process.platform === 'darwin') {
-        const macCfgPath = join(launcherDir, 'mac-launch-config.json');
-        if (existsSync(macCfgPath)) {
-          const parsed = JSON.parse(readFileSync(macCfgPath, 'utf8'));
-          if (Number(parsed?.version || 0) < 2) needsLauncherUpgrade = true;
-        }
-      } else {
-        const linuxWrapper = join(launcherDir, 'wrapper.sh');
-        if (existsSync(linuxWrapper) && !readFileSync(linuxWrapper, 'utf8').includes('launch-proxy-probe')) {
-          needsLauncherUpgrade = true;
-        }
-      }
-      if (needsLauncherUpgrade) {
-        const proxySpec = resolveEffectiveProxyLaunchSpec({ stateDir });
-        configureDesktopLaunchEntries({
-          platform: process.platform,
-          stateDir,
-          cdpMode: 'preserve',
-          proxySpec,
-          probeScriptPath: join(PLUGIN_ROOT, 'launch-proxy-probe.js')
-        });
-      }
-    } catch { }
+    if (isBootCancelled()) return await abortBootAndCleanup();
 
-    writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port });
-    leaseTimer = setInterval(() => {
-      if (!shuttingDown) writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port });
-    }, LEASE_HEARTBEAT_MS);
-    leaseTimer.unref?.();
+    const shouldWriteLease = !isTestMode || (options.enableLeaseForTest === true && Boolean(options.stateDir));
 
-    const scheduleNextDualPoll = () => {
-      if (shuttingDown) return;
-      if (pollTimer) {
-        clearTimeout(pollTimer);
-        pollTimer = null;
-      }
-      const isStableMounted = runtimeState.mountMode === 'sidecar-only'
-        || (
-          runtimeState.cdpConnected
-          && runtimeState.totalWindowCount > 0
-          && runtimeState.injectedWindowCount >= runtimeState.totalWindowCount
-          && !runtimeState.lastInjectError
-        );
-      const nextDelayMs = isStableMounted ? POLL_IDLE_INTERVAL_MS : POLL_INTERVAL_MS;
-      pollTimer = setTimeout(async () => {
-        pollTimer = null;
-        await runDualModePollCycle();
-        scheduleNextDualPoll();
-      }, nextDelayMs);
-      pollTimer.unref?.();
-    };
-    void runDualModePollCycle().finally(scheduleNextDualPoll);
-  }
-
-  if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(ownedLsAddress)) {
-    hostLivenessWatcher = createHostLivenessWatcher({
-      lsAddress: ownedLsAddress,
-      ...(options.hostLivenessIntervalMs ? { intervalMs: options.hostLivenessIntervalMs } : {}),
-      ...(options.hostLivenessMaxMisses ? { maxMisses: options.hostLivenessMaxMisses } : {}),
-      ...(options.hostLivenessProbeTimeoutMs ? { probeTimeoutMs: options.hostLivenessProbeTimeoutMs } : {}),
-      ...(typeof options.hostLivenessProbe === 'function' ? { probe: options.hostLivenessProbe } : {}),
-      autoStart: true,
-      onHostGone: async (info) => {
-        if (options.delegateShutdownToOnHostGone === true && typeof options.onHostGone === 'function') {
-          try {
-            await options.onHostGone({
-              ...info,
-              shutdown: () => shutdown({ disposeWindows: false })
-            });
-          } catch { }
-          return;
-        }
-        await shutdown({ disposeWindows: false });
-        if (typeof options.onHostGone === 'function') {
-          try { await options.onHostGone(info); } catch { }
-        }
-      }
-    });
-  }
-
-  async function shutdown({ disposeWindows = true } = {}) {
-    if (shutdownPromise) return shutdownPromise;
-    shuttingDown = true;
-    shutdownPromise = (async () => {
-      if (hostLivenessWatcher) {
-        try { hostLivenessWatcher.stop(); } catch { }
-        hostLivenessWatcher = null;
-      }
-      if (bootRestoreTask) {
-        try { bootRestoreTask.cancel(); } catch { }
-        bootRestoreTask = null;
-      }
-      try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
-      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
-      if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
-      clearSnapshotSubCache();
-      verifiedPageMap.clear();
-      resetChineseSyncState();
-      removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
-      try { await cloudCodeProxy.stop({ restoreUpstream: true, rpcOptions: { connectOptions: { useSidecarEnv: true } } }); } catch { }
-      if (disposeWindows && !isTestMode) {
-        await disposeInjectedMainWindows();
-      }
-      try { await embeddedHost?.stop?.(); } catch { }
-      if (sidecarApp) {
-        try { await sidecarApp.close(); } catch { }
-      }
-      if (webServer) {
-        await new Promise((resolveClose) => {
-          try {
-            webServer.close(() => resolveClose());
-            if (typeof webServer.closeAllConnections === 'function') webServer.closeAllConnections();
-          } catch {
-            resolveClose();
+    if (!isTestMode) {
+      try { cleanupStaleAccountTempFiles(effectiveStateDir); } catch { }
+      try {
+        const launcherDir = join(effectiveStateDir, 'launchers');
+        let needsLauncherUpgrade = false;
+        if (process.platform === 'win32') {
+          const winCfgPath = join(launcherDir, 'launch-config.json');
+          if (existsSync(winCfgPath)) {
+            const parsed = JSON.parse(readFileSync(winCfgPath, 'utf8'));
+            if (Number(parsed?.version || 0) < 3) needsLauncherUpgrade = true;
           }
+        } else if (process.platform === 'darwin') {
+          const macCfgPath = join(launcherDir, 'mac-launch-config.json');
+          if (existsSync(macCfgPath)) {
+            const parsed = JSON.parse(readFileSync(macCfgPath, 'utf8'));
+            if (Number(parsed?.version || 0) < 2) needsLauncherUpgrade = true;
+          }
+        } else {
+          const linuxWrapper = join(launcherDir, 'wrapper.sh');
+          if (existsSync(linuxWrapper) && !readFileSync(linuxWrapper, 'utf8').includes('launch-proxy-probe')) {
+            needsLauncherUpgrade = true;
+          }
+        }
+        if (needsLauncherUpgrade) {
+          const proxySpec = resolveEffectiveProxyLaunchSpec({ stateDir: effectiveStateDir });
+          configureDesktopLaunchEntries({
+            platform: process.platform,
+            stateDir: effectiveStateDir,
+            cdpMode: 'preserve',
+            proxySpec,
+            probeScriptPath: join(PLUGIN_ROOT, 'launch-proxy-probe.js')
+          });
+        }
+      } catch { }
+    }
+
+    if (shouldWriteLease) {
+      if (isBootCancelled()) return await abortBootAndCleanup();
+      writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port }, effectiveStateDir);
+      if (typeof options._afterLeaseWritten === 'function') {
+        await options._afterLeaseWritten({
+          leasePath: resolveSidecarLeasePath(effectiveStateDir),
+          instanceId,
+          webPort: boundWebPort,
+          embeddedPort: embeddedHost.port
         });
       }
-    })();
-    return shutdownPromise;
+      if (isBootCancelled()) return await abortBootAndCleanup();
+    }
+
+    if (!isTestMode) {
+      leaseTimer = setInterval(() => {
+        if (!shuttingDown && !isBootCancelled()) {
+          writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port }, effectiveStateDir);
+        }
+      }, LEASE_HEARTBEAT_MS);
+      leaseTimer.unref?.();
+
+      const scheduleNextDualPoll = () => {
+        if (shuttingDown || isBootCancelled()) return;
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        const isStableMounted = runtimeState.mountMode === 'sidecar-only'
+          || (
+            runtimeState.cdpConnected
+            && runtimeState.totalWindowCount > 0
+            && runtimeState.injectedWindowCount >= runtimeState.totalWindowCount
+            && !runtimeState.lastInjectError
+          );
+        const nextDelayMs = isStableMounted ? POLL_IDLE_INTERVAL_MS : POLL_INTERVAL_MS;
+        pollTimer = setTimeout(async () => {
+          pollTimer = null;
+          await runDualModePollCycle();
+          scheduleNextDualPoll();
+        }, nextDelayMs);
+        pollTimer.unref?.();
+      };
+      void runDualModePollCycle().finally(scheduleNextDualPoll);
+    }
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
+    if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(ownedLsAddress)) {
+      hostLivenessWatcher = createHostLivenessWatcher({
+        lsAddress: ownedLsAddress,
+        ...(options.hostLivenessIntervalMs ? { intervalMs: options.hostLivenessIntervalMs } : {}),
+        ...(options.hostLivenessMaxMisses ? { maxMisses: options.hostLivenessMaxMisses } : {}),
+        ...(options.hostLivenessProbeTimeoutMs ? { probeTimeoutMs: options.hostLivenessProbeTimeoutMs } : {}),
+        ...(typeof options.hostLivenessProbe === 'function' ? { probe: options.hostLivenessProbe } : {}),
+        autoStart: true,
+        onHostGone: async (info) => {
+          if (options.delegateShutdownToOnHostGone === true && typeof options.onHostGone === 'function') {
+            try {
+              await options.onHostGone({
+                ...info,
+                shutdown: () => shutdown({ disposeWindows: false })
+              });
+            } catch { }
+            return;
+          }
+          await shutdown({ disposeWindows: false });
+          if (typeof options.onHostGone === 'function') {
+            try { await options.onHostGone(info); } catch { }
+          }
+        }
+      });
+    }
+
+    if (isBootCancelled()) return await abortBootAndCleanup();
+
+    return {
+      webPort: boundWebPort,
+      embeddedPort: embeddedHost.port,
+      standaloneToken,
+      bootRestorePromise: bootRestoreTask ? bootRestoreTask.promise : Promise.resolve(null),
+      getNativeBridgeState,
+      getReadCacheStats: () => readCache.getStats(),
+      invalidateReadCache: clearSnapshotSubCache,
+      setNativeMountMode,
+      dispatchPanelApi,
+      runDualModePollCycle,
+      shutdown
+    };
+  } catch (bootErr) {
+    await shutdown({ disposeWindows: false });
+    throw bootErr;
   }
+}
+
+export function startDirectSidecarProcess({
+  proc = process,
+  stdin = process.stdin,
+  watchStdin = null,
+  forceExitMs = 2500,
+  exit = (code) => process.exit(code),
+  bootFn = bootNativeSidecarRuntime,
+  bootOptions = {},
+  onBootError = (err) => {
+    console.error('Context Viewer Sidecar 启动失败:', err?.message || err);
+    if (proc) proc.exitCode = 1;
+  }
+} = {}) {
+  let runtime = null;
+  let fallbackShutdown = null;
+  let lifecycleBinding = null;
+  let bootCancelled = false;
+  let bootSettled = false;
+  let bootPromise = null;
+  let pendingDisposeWindows = false;
+  const safeForceExitMs = Math.max(20, Number(forceExitMs) || 2500);
+
+  const exitCtrl = createGracefulExitController({
+    forceExitMs: safeForceExitMs,
+    exit,
+    onShutdown: async ({ disposeWindows }) => {
+      bootCancelled = true;
+      pendingDisposeWindows = Boolean(disposeWindows);
+      try { lifecycleBinding?.dispose?.(); } catch { }
+      if (!bootSettled && bootPromise) {
+        const settleWaitMs = Math.max(50, Math.floor(safeForceExitMs * 0.6));
+        let waitTimer = null;
+        try {
+          const settledRt = await Promise.race([
+            bootPromise,
+            new Promise((resolveWait) => {
+              waitTimer = setTimeout(() => resolveWait(null), settleWaitMs);
+              waitTimer.unref?.();
+            })
+          ]);
+          if (settledRt && !runtime) runtime = settledRt;
+        } catch {
+        } finally {
+          if (waitTimer) clearTimeout(waitTimer);
+        }
+      }
+      const fn = runtime?.shutdown || fallbackShutdown;
+      if (typeof fn === 'function') {
+        await fn({ disposeWindows: Boolean(disposeWindows) });
+      }
+    }
+  });
+
+  lifecycleBinding = bindSidecarLifecycleSignals({
+    proc,
+    stdin,
+    watchStdin,
+    onSignalExit: () => {
+      bootCancelled = true;
+      pendingDisposeWindows = true;
+      void exitCtrl.triggerExit(true);
+    },
+    onParentStdinClosed: () => {
+      bootCancelled = true;
+      pendingDisposeWindows = false;
+      void exitCtrl.triggerExit(false);
+    }
+  });
+
+  bootPromise = Promise.resolve()
+    .then(() => bootFn({
+      ...bootOptions,
+      isBootCancelled: () => Boolean(bootCancelled || exitCtrl.isExiting() || bootOptions?.isBootCancelled?.()),
+      getDisposeWindowsOnCancel: () => pendingDisposeWindows,
+      onShutdownReady: (fn) => {
+        if (typeof fn === 'function') fallbackShutdown = fn;
+        if (typeof bootOptions?.onShutdownReady === 'function') bootOptions.onShutdownReady(fn);
+      },
+      delegateShutdownToOnHostGone: true,
+      onHostGone: (info) => {
+        if (typeof info?.shutdown === 'function') fallbackShutdown = info.shutdown;
+        if (typeof bootOptions?.onHostGone === 'function') bootOptions.onHostGone(info);
+        bootCancelled = true;
+        pendingDisposeWindows = false;
+        void exitCtrl.triggerExit(false);
+      }
+    }))
+    .then((rt) => {
+      runtime = rt;
+      bootSettled = true;
+      return rt;
+    }, (err) => {
+      bootSettled = true;
+      if (!bootCancelled && !exitCtrl.isExiting()) {
+        try { lifecycleBinding?.dispose?.(); } catch { }
+        onBootError(err);
+      }
+      return null;
+    });
 
   return {
-    webPort: boundWebPort,
-    embeddedPort: embeddedHost.port,
-    standaloneToken,
-    bootRestorePromise: bootRestoreTask ? bootRestoreTask.promise : Promise.resolve(null),
-    getNativeBridgeState,
-    getReadCacheStats: () => readCache.getStats(),
-    invalidateReadCache: clearSnapshotSubCache,
-    setNativeMountMode,
-    dispatchPanelApi,
-    runDualModePollCycle,
-    shutdown
+    bootPromise,
+    exitCtrl,
+    lifecycleBinding,
+    isBootCancelled: () => bootCancelled,
+    getRuntime: () => runtime
   };
 }
 
@@ -2098,40 +2433,5 @@ const isDirectExecution = (() => {
 })();
 
 if (isDirectExecution) {
-  let runtime = null;
-  let fallbackShutdown = null;
-  let lifecycleBinding = null;
-  const exitCtrl = createGracefulExitController({
-    forceExitMs: 2500,
-    onShutdown: async ({ disposeWindows }) => {
-      try { lifecycleBinding?.dispose?.(); } catch { }
-      const fn = runtime?.shutdown || fallbackShutdown;
-      if (typeof fn === 'function') {
-        await fn({ disposeWindows });
-      }
-    }
-  });
-  lifecycleBinding = bindSidecarLifecycleSignals({
-    proc: process,
-    stdin: process.stdin,
-    onSignalExit: () => { void exitCtrl.triggerExit(true); },
-    onParentStdinClosed: () => { void exitCtrl.triggerExit(false); }
-  });
-
-  bootNativeSidecarRuntime({
-    delegateShutdownToOnHostGone: true,
-    onHostGone: ({ shutdown: runShutdown }) => {
-      fallbackShutdown = runShutdown;
-      void exitCtrl.triggerExit(false);
-    }
-  }).then((rt) => {
-    runtime = rt;
-    if (exitCtrl.isExiting()) {
-      void rt.shutdown({ disposeWindows: Boolean(exitCtrl.getState().lastDisposeWindows) });
-    }
-  }).catch((err) => {
-    try { lifecycleBinding?.dispose?.(); } catch { }
-    console.error('Context Viewer Sidecar 启动失败:', err?.message || err);
-    process.exitCode = 1;
-  });
+  startDirectSidecarProcess();
 }
