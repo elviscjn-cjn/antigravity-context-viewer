@@ -57,6 +57,23 @@ function isAllowedExternalUrl(rawUrl) {
   return false;
 }
 
+function writeFileAtomicUtf8(targetPath, content) {
+  const resolvedPath = path.resolve(targetPath);
+  const dir = path.dirname(resolvedPath);
+  const base = path.basename(resolvedPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = path.join(dir, `.${base}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf8');
+    fs.renameSync(tmpPath, resolvedPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch { }
+    throw err;
+  }
+}
+
 function formatAccountQuotaDetail(acc) {
   const names = {
     shared_gemini_main: 'Gemini',
@@ -224,6 +241,7 @@ function createExtensionController(vscodeApi, options = {}) {
   let sidebarDisposables = [];
   let editorPanelDisposables = [];
   const registeredDisposables = new Set();
+  const readyWebviews = new WeakSet();
   let sidebarPendingSessionsDirty = false;
   let sidebarPendingPanel = null;
   let sidebarPendingRefresh = false;
@@ -237,8 +255,29 @@ function createExtensionController(vscodeApi, options = {}) {
   let currentPollingIntervalMs = 0;
   let refreshTimer = null;
   let refreshInFlight = null;
+  let refreshMutationEpoch = 0;
+  let inFlightRefreshEpoch = -1;
+  let pendingRefreshRequested = false;
   let pendingRefreshForce = false;
+  let pendingRefreshWaiter = null;
+  let resolvePendingRefreshWaiter = null;
   let disposed = false;
+
+  function ensurePendingRefreshWaiter() {
+    if (!pendingRefreshWaiter) {
+      pendingRefreshWaiter = new Promise(resolve => {
+        resolvePendingRefreshWaiter = resolve;
+      });
+    }
+    return pendingRefreshWaiter;
+  }
+
+  function bumpRefreshMutationEpoch() {
+    refreshMutationEpoch += 1;
+    if (refreshInFlight) {
+      pendingRefreshRequested = true;
+    }
+  }
 
   const hiddenRefreshMultiplier = Number.isFinite(Number(options.hiddenRefreshMultiplier))
     ? Math.max(1, Number(options.hiddenRefreshMultiplier))
@@ -423,6 +462,7 @@ function createExtensionController(vscodeApi, options = {}) {
   }
 
   function renderWebviewContent(webview, viewMode = 'sidebar') {
+    readyWebviews.delete(webview);
     const nonce = crypto.randomBytes(16).toString('hex');
     const fileUri = filePath => webview.asWebviewUri(vscodeApi.Uri.file(filePath)).toString();
     const coreUri = fileUri(path.join(runtimeDir, 'meter-core.js'));
@@ -470,8 +510,23 @@ function createExtensionController(vscodeApi, options = {}) {
   }
 
   function wireWebviewMessages(webview, disposablesTarget = []) {
+    let panelDisposed = false;
+    disposablesTarget.push({
+      dispose() {
+        panelDisposed = true;
+      }
+    });
+    const isWebviewAlive = () => !disposed && !panelDisposed;
+    const safePostMessage = async payload => {
+      if (!isWebviewAlive()) return false;
+      try {
+        return await webview.postMessage(payload);
+      } catch {
+        return false;
+      }
+    };
     const disp = webview.onDidReceiveMessage(async msg => {
-      if (!msg || typeof msg !== 'object') return;
+      if (!isWebviewAlive() || !msg || typeof msg !== 'object') return;
       if (msg.type === 'bridge-invoke' && msg.reqId) {
         try {
           const body = msg.body && typeof msg.body === 'object' ? { ...msg.body } : {};
@@ -479,9 +534,11 @@ function createExtensionController(vscodeApi, options = {}) {
             body.workspacePath = getWorkspacePath(vscodeApi);
           }
           const result = await bridge.dispatch(msg.route, body);
-          await webview.postMessage({ type: 'bridge-result', reqId: msg.reqId, result });
+          if (!isWebviewAlive()) return;
+          await safePostMessage({ type: 'bridge-result', reqId: msg.reqId, result });
         } catch (err) {
-          await webview.postMessage({
+          if (!isWebviewAlive()) return;
+          await safePostMessage({
             type: 'bridge-result',
             reqId: msg.reqId,
             error: err?.message || String(err || 'Bridge invocation failed')
@@ -491,7 +548,8 @@ function createExtensionController(vscodeApi, options = {}) {
       }
       if (msg.type === 'load-panel-locale' && msg.reqId) {
         const bundle = loadCachedPanelLocaleBundle(msg.lang);
-        await webview.postMessage({
+        if (!isWebviewAlive()) return;
+        await safePostMessage({
           type: 'bridge-result',
           reqId: msg.reqId,
           result: { ok: Boolean(bundle), lang: msg.lang, bundle: bundle || null }
@@ -499,13 +557,12 @@ function createExtensionController(vscodeApi, options = {}) {
         return;
       }
       if (msg.type === 'webview-ready') {
-        try { webview.postMessage(buildSessionsMessage()); } catch { }
-        try {
-          webview.postMessage({
-            type: 'show-panel',
-            panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
-          });
-        } catch { }
+        readyWebviews.add(webview);
+        await safePostMessage(buildSessionsMessage());
+        await safePostMessage({
+          type: 'show-panel',
+          panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
+        });
         if (!lastSessionsPayload.connected) {
           void refreshAll({ force: false });
         }
@@ -527,6 +584,7 @@ function createExtensionController(vscodeApi, options = {}) {
       }
       if (msg.type === 'select-session') {
         pinnedSessionId = typeof msg.sessionId === 'string' && msg.sessionId.trim() ? msg.sessionId.trim() : null;
+        bumpRefreshMutationEpoch();
         persistWorkspaceState();
         postSessionsToWebviews();
         void refreshAll({ force: true });
@@ -554,9 +612,21 @@ function createExtensionController(vscodeApi, options = {}) {
   async function refreshAll({ force = false } = {}) {
     if (disposed) return null;
     if (refreshInFlight) {
-      if (force) pendingRefreshForce = true;
+      if (force) {
+        pendingRefreshForce = true;
+        pendingRefreshRequested = true;
+      } else if (refreshMutationEpoch !== inFlightRefreshEpoch) {
+        pendingRefreshRequested = true;
+      }
+      if (pendingRefreshRequested) {
+        return ensurePendingRefreshWaiter();
+      }
       return refreshInFlight;
     }
+
+    const runEpoch = refreshMutationEpoch;
+    const targetPinnedSessionId = pinnedSessionId;
+    inFlightRefreshEpoch = runEpoch;
 
     const runRefresh = async () => {
       const cfg = readConfiguration(vscodeApi);
@@ -566,8 +636,9 @@ function createExtensionController(vscodeApi, options = {}) {
         const sessionsRes = await bridge.dispatch('/ide-sessions', {
           workspacePath: wsPath,
           strictWorkspaceIsolation: true,
-          sessionId: pinnedSessionId || undefined
+          sessionId: targetPinnedSessionId || undefined
         });
+        if (disposed || runEpoch !== refreshMutationEpoch) return null;
         if (sessionsRes && Array.isArray(sessionsRes.sessions)) {
           lastSessionsPayload = {
             connected: Boolean(sessionsRes.connected),
@@ -580,15 +651,17 @@ function createExtensionController(vscodeApi, options = {}) {
         }
       } catch (err) {
         logDiag(`refreshAll /ide-sessions failed: ${err?.message || err}`);
+        if (disposed || runEpoch !== refreshMutationEpoch) return null;
       }
 
       try {
         const summary = await bridge.dispatch('/ide-status-summary', {
           workspacePath: wsPath,
           strictWorkspaceIsolation: true,
-          sessionId: pinnedSessionId || undefined,
+          sessionId: targetPinnedSessionId || undefined,
           force
         });
+        if (disposed || runEpoch !== refreshMutationEpoch) return null;
         if (cfg.showStatusBar) {
           const sb = formatStatusBarState(summary, { ...cfg, lang: curLang });
           commitStatusBar(sb, true);
@@ -598,6 +671,7 @@ function createExtensionController(vscodeApi, options = {}) {
         return summary;
       } catch (err) {
         logDiag(`refreshAll /ide-status-summary failed: ${err?.message || err}`);
+        if (disposed || runEpoch !== refreshMutationEpoch) return null;
         if (cfg.showStatusBar) {
           const sb = formatStatusBarState({ connected: false }, { ...cfg, lang: curLang });
           commitStatusBar(sb, true);
@@ -608,14 +682,29 @@ function createExtensionController(vscodeApi, options = {}) {
       }
     };
 
-    refreshInFlight = runRefresh().finally(() => {
-      refreshInFlight = null;
-      if (pendingRefreshForce && !disposed) {
+    const currentRun = runRefresh().finally(() => {
+      if (refreshInFlight === currentRun) {
+        refreshInFlight = null;
+        inFlightRefreshEpoch = -1;
+      }
+      const shouldFollowUp = !disposed && (pendingRefreshRequested || pendingRefreshForce || runEpoch !== refreshMutationEpoch);
+      const resolveWaiter = resolvePendingRefreshWaiter;
+      pendingRefreshWaiter = null;
+      resolvePendingRefreshWaiter = null;
+      if (shouldFollowUp) {
+        const nextForce = pendingRefreshForce;
+        pendingRefreshRequested = false;
         pendingRefreshForce = false;
-        void refreshAll({ force: true });
+        const nextRun = refreshAll({ force: nextForce });
+        if (resolveWaiter) resolveWaiter(nextRun);
+      } else {
+        pendingRefreshRequested = false;
+        pendingRefreshForce = false;
+        if (resolveWaiter) resolveWaiter(null);
       }
     });
-    return refreshInFlight;
+    refreshInFlight = currentRun;
+    return currentRun;
   }
 
   function openDashboardPanel(targetPanel = null) {
@@ -660,6 +749,7 @@ function createExtensionController(vscodeApi, options = {}) {
     }
     const panelRef = editorPanel;
     const disposeDisp = editorPanel.onDidDispose(() => {
+      readyWebviews.delete(panelRef.webview);
       disposeList(panelDisposables);
       if (editorPanelDisposables === panelDisposables) editorPanelDisposables = [];
       if (editorPanel === panelRef) {
@@ -674,12 +764,14 @@ function createExtensionController(vscodeApi, options = {}) {
     syncPollingCadence();
     if (panelName) {
       scheduleTimeout(() => {
-        if (disposed || editorPanel !== panelRef) return;
+        if (disposed || editorPanel !== panelRef || readyWebviews.has(panelRef.webview)) return;
+        const latestPanelName = lastPanel || readConfiguration(vscodeApi).defaultPanel;
+        if (!latestPanelName) return;
         if (editorPanel.visible === false) {
-          editorPanelPendingPanel = panelName;
+          editorPanelPendingPanel = latestPanelName;
           return;
         }
-        try { editorPanel?.webview?.postMessage({ type: 'show-panel', panel: panelName }); } catch { }
+        try { editorPanel?.webview?.postMessage({ type: 'show-panel', panel: latestPanelName }); } catch { }
       }, 300);
     }
     return editorPanel;
@@ -726,6 +818,7 @@ function createExtensionController(vscodeApi, options = {}) {
     });
     if (picked?.isAutoTrack) {
       pinnedSessionId = null;
+      bumpRefreshMutationEpoch();
       persistWorkspaceState();
       postSessionsToWebviews();
       await refreshAll({ force: true });
@@ -733,6 +826,7 @@ function createExtensionController(vscodeApi, options = {}) {
     }
     if (picked?.sessionId) {
       pinnedSessionId = picked.sessionId;
+      bumpRefreshMutationEpoch();
       persistWorkspaceState();
       postSessionsToWebviews();
       await refreshAll({ force: true });
@@ -854,7 +948,12 @@ function createExtensionController(vscodeApi, options = {}) {
       if (!saveUri?.fsPath) {
         return { ok: false, cancelled: true };
       }
-      fs.writeFileSync(saveUri.fsPath, res.content, 'utf8');
+      try {
+        writeFileAtomicUtf8(saveUri.fsPath, res.content);
+      } catch (err) {
+        vscodeApi.window?.showErrorMessage?.(t(curLang, 'export.failed', { err: err?.message || String(err || '') }));
+        return { ok: false, format: 'html', error: err?.message || String(err || '') };
+      }
       vscodeApi.window?.showInformationMessage?.(t(curLang, 'export.saved', { path: saveUri.fsPath }));
       return { ok: true, format: 'html', savedPath: saveUri.fsPath };
     }
@@ -944,6 +1043,7 @@ function createExtensionController(vscodeApi, options = {}) {
           if (visDisp) viewDisposables.push(visDisp);
         }
         const disposeDisp = webviewView.onDidDispose?.(() => {
+          readyWebviews.delete(webviewView.webview);
           disposeList(viewDisposables);
           if (sidebarDisposables === viewDisposables) sidebarDisposables = [];
           if (sidebarView === webviewView) {
@@ -957,7 +1057,7 @@ function createExtensionController(vscodeApi, options = {}) {
         if (disposeDisp) viewDisposables.push(disposeDisp);
         syncPollingCadence();
         scheduleTimeout(() => {
-          if (disposed || sidebarView !== webviewView) return;
+          if (disposed || sidebarView !== webviewView || readyWebviews.has(webviewView.webview)) return;
           const targetPanel = lastPanel || readConfiguration(vscodeApi).defaultPanel;
           if (webviewView.visible === false) {
             sidebarPendingPanel = targetPanel;
@@ -999,6 +1099,7 @@ function createExtensionController(vscodeApi, options = {}) {
     if (vscodeApi.workspace?.onDidChangeConfiguration) {
       trackDisposable(vscodeApi.workspace.onDidChangeConfiguration(ev => {
         if (ev?.affectsConfiguration?.('antigravityContextViewer')) {
+          bumpRefreshMutationEpoch();
           resetPollingTimer();
           void refreshAll({ force: false });
         }
@@ -1011,6 +1112,15 @@ function createExtensionController(vscodeApi, options = {}) {
 
   function dispose() {
     disposed = true;
+    refreshMutationEpoch += 1;
+    pendingRefreshRequested = false;
+    pendingRefreshForce = false;
+    if (resolvePendingRefreshWaiter) {
+      const resolveWaiter = resolvePendingRefreshWaiter;
+      pendingRefreshWaiter = null;
+      resolvePendingRefreshWaiter = null;
+      resolveWaiter(null);
+    }
     if (refreshTimer) {
       timers.clearInterval(refreshTimer);
       refreshTimer = null;
