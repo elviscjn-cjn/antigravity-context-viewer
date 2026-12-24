@@ -3223,16 +3223,14 @@
     });
   }
 
+  // 缓存宿主排版变量（5s TTL），避免高频轮询反复调用 getComputedStyle(document.body) 触发同步样式重算
+  const HOST_TYPOGRAPHY_TTL_MS = 5000;
   let lastSyncedHostTypographySig = '';
+  let lastSyncedHostFont = '';
+  let lastHostTypographyProbeAt = 0;
   const syncHostTypographyCssVars = (extraTargets = []) => {
     try {
       if (typeof document === 'undefined' || !document.body || typeof window?.getComputedStyle !== 'function') return;
-      const bodyCs = window.getComputedStyle(document.body);
-      const hostFont = String(bodyCs?.fontFamily || '').trim();
-      const parsedWeight = parseFloat(bodyCs?.fontWeight);
-      const hostWeight = (Number.isFinite(parsedWeight) && parsedWeight >= 300 && parsedWeight <= 450)
-        ? String(parsedWeight)
-        : '350';
       const compactRootEl = (
         compactRightPaneCtrl?.getHostElement?.()
         || document.getElementById?.(globalThis.__AGCompactRightPane?.COMPACT_ROOT_ID || 'ag-compact-right-pane-root')
@@ -3245,6 +3243,22 @@
         compactRootEl,
         ...extraList
       ].filter(Boolean)));
+      const now = Date.now();
+      const cacheFresh = Boolean(lastSyncedHostFont) && (now - lastHostTypographyProbeAt) < HOST_TYPOGRAPHY_TTL_MS;
+      if (cacheFresh && !extraList.length) {
+        const allSynced = nodes.every((node) => (
+          !node?.style || String(node.style.getPropertyValue?.('--ag-host-font-family') || '').trim() === lastSyncedHostFont
+        ));
+        if (allSynced) return;
+      }
+      const bodyCs = window.getComputedStyle(document.body);
+      const hostFont = String(bodyCs?.fontFamily || '').trim();
+      const parsedWeight = parseFloat(bodyCs?.fontWeight);
+      const hostWeight = (Number.isFinite(parsedWeight) && parsedWeight >= 300 && parsedWeight <= 450)
+        ? String(parsedWeight)
+        : '350';
+      lastHostTypographyProbeAt = now;
+      lastSyncedHostFont = hostFont;
       const sig = `${hostFont}|${hostWeight}`;
       const missingOnTarget = Boolean(hostFont) && nodes.some((node) => (
         node?.style && String(node.style.getPropertyValue?.('--ag-host-font-family') || '').trim() !== hostFont

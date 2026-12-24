@@ -1821,17 +1821,7 @@
 }
 #ag-cmdk-nav-root .ag-nav-capsule[hidden],
 html[data-om-fullpage-active="true"] #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(.settings-modal-container:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has([data-testid="settings-sidebar"]:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-settings-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-accounts-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-models-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-compact-progress-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-composer-glow-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-cm-host-usage-billing-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-community-lounge-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-context-insights-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule,
-body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule {
+html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-nav-capsule {
   display: none !important;
 }
 #ag-cmdk-nav-root .ag-nav-capsule:hover {
@@ -4054,21 +4044,39 @@ body:has(#ag-profile-home-page:not([hidden])) #ag-cmdk-nav-root .ag-nav-capsule 
       return { collapsed: effectiveCollapsed, appliedRightPx };
     }
 
+    /**
+     * 通过 html 根节点属性同步导航胶囊的遮挡隐藏状态，避免使用 body:has(...) 触发整页样式失效。
+     */
+    function syncRootNavObscuredAttr(obscured) {
+      const htmlEl = doc?.documentElement;
+      if (!htmlEl) return;
+      if (obscured) {
+        if (htmlEl.getAttribute?.('data-ag-nav-obscured') !== 'true') {
+          htmlEl.setAttribute?.('data-ag-nav-obscured', 'true');
+        }
+      } else if (htmlEl.getAttribute?.('data-ag-nav-obscured') === 'true') {
+        htmlEl.removeAttribute?.('data-ag-nav-obscured');
+      }
+    }
+
     function syncNavCapsuleGeometry() {
       const cap = dom.navCapsule;
       if (!cap || !doc) return { visible: false, rightPx: 12, reason: 'unmounted', collapsed: false, autoCollapsed: false };
 
       if (!isNavCapsuleEnabledNow()) {
+        syncRootNavObscuredAttr(false);
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'disabled');
         return { visible: false, rightPx: 12, reason: 'disabled' };
       }
 
       if (isStandalonePageVisibleNow()) {
+        syncRootNavObscuredAttr(true);
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'standalone');
         return { visible: false, rightPx: 12, reason: 'standalone', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed };
       }
+      syncRootNavObscuredAttr(false);
 
       const allConvViews = typeof doc.querySelectorAll === 'function'
         ? Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'))
