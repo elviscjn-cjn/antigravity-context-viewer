@@ -19,7 +19,7 @@ const resolvePluginModule = (filename) => {
 
 const { getStateDir, isIsolatedTestPath } = require(resolvePluginModule('asar-engine.js'));
 const { PROJECT_VERSION, loadModulesConfig } = require(resolvePluginModule('modules-config.js'));
-const { getHostGuardOverview, disableHostGuard } = require(resolvePluginModule('host-guard.js'));
+const { getHostGuardOverview, enableHostGuard, disableHostGuard, readActiveDesktopAsarInstallation } = require(resolvePluginModule('host-guard.js'));
 const { getPluginSettings, savePluginSettings } = require(resolvePluginModule('meter-collector.js'));
 const {
   startEmbeddedLiveHost,
@@ -59,6 +59,7 @@ const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
 const STANDALONE_MAX_BODY_BYTES = 1024 * 1024;
+const STANDALONE_IMAGE_UPLOAD_MAX_BODY_BYTES = 14 * 1024 * 1024;
 const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/scan',
   '/turn-state',
@@ -108,6 +109,7 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/community-auth-disconnect',
   '/community-lounge-feed',
   '/community-lounge-comment',
+  '/community-upload-image',
   '/open-external',
   '/session-batch-action',
   '/session-storage-stats',
@@ -674,14 +676,7 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
   }
 
   const platform = options.platform || process.platform;
-  const overview = getHostGuardOverview({
-    stateDir,
-    platform,
-    isNativePlugin: true,
-    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
-    ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
-    ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
-  });
+  const activeAsar = readActiveDesktopAsarInstallation(stateDir, platform);
   const cfg = loadModulesConfig({ stateDir, platform });
   const guardCfg = cfg?.modules?.hostGuard || null;
   const readLiveSessionConflict = () => {
@@ -751,6 +746,89 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
     }
   });
 
+  const cleanupExternalLiveSession = async (stoppedSet) => {
+    let liveSessionCleaned = false;
+    let externalLiveHostStopped = false;
+    try {
+      const latestLiveSession = readLiveSessionConflict();
+      if (latestLiveSession) {
+        let stoppedByShutdown = false;
+        if (latestLiveSession.alive && !stoppedSet.has(latestLiveSession.pid) && latestLiveSession.parsed) {
+          stoppedByShutdown = await requestExternalLiveHostShutdown(latestLiveSession.parsed);
+          if (stoppedByShutdown) {
+            externalLiveHostStopped = true;
+            stoppedSet.add(latestLiveSession.pid);
+          }
+        }
+        if (!latestLiveSession.alive || stoppedSet.has(latestLiveSession.pid) || stoppedByShutdown) {
+          try {
+            unlinkSync(latestLiveSession.liveSessionFile);
+            liveSessionCleaned = true;
+          } catch { }
+        }
+      }
+    } catch { }
+    return { liveSessionCleaned, externalLiveHostStopped };
+  };
+
+  if (activeAsar.active === true) {
+    const liveCleanup = await cleanupExternalLiveSession(new Set());
+    const asarOverview = getHostGuardOverview({
+      stateDir,
+      platform,
+      asarPath: activeAsar.asarPath,
+      isNativePlugin: false,
+      ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+      ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+      ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+    });
+    const shouldAutoArm = (!isTestMode || options.autoArmAsarHostGuardInTest === true)
+      && guardCfg?.disabledBy !== 'user';
+    const needsArm = Boolean(
+      !asarOverview?.daemonRunning
+      || !asarOverview?.autostartRegistered
+      || (platform === 'win32' && !asarOverview?.silentLauncherExists)
+      || guardCfg?.enabled !== true
+    );
+    let enableResult = null;
+    let armedHostGuard = false;
+    if (shouldAutoArm && needsArm) {
+      enableResult = await enableHostGuard({
+        stateDir,
+        platform,
+        asarPath: activeAsar.asarPath,
+        isNativePlugin: false,
+        reason: 'native_sidecar_coexist_asar_guard',
+        ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+        ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+        ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {}),
+        ...(typeof options._spawnDaemon === 'function' ? { _spawnDaemon: options._spawnDaemon } : {}),
+        ...(options.nodePath ? { nodePath: options.nodePath } : {}),
+        ...(options.sourceDir ? { sourceDir: options.sourceDir } : {})
+      });
+      armedHostGuard = Boolean(enableResult?.ok);
+    }
+    return {
+      ok: Boolean(!enableResult || enableResult.ok !== false),
+      healed: Boolean(armedHostGuard || liveCleanup.liveSessionCleaned || liveCleanup.externalLiveHostStopped),
+      reason: 'native_sidecar_coexist_asar_guard',
+      activeAsar,
+      armedHostGuard,
+      enableResult,
+      liveSessionCleaned: liveCleanup.liveSessionCleaned,
+      externalLiveHostStopped: liveCleanup.externalLiveHostStopped,
+      overview: enableResult?.overview || asarOverview
+    };
+  }
+
+  const overview = getHostGuardOverview({
+    stateDir,
+    platform,
+    isNativePlugin: true,
+    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+    ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+    ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+  });
   const liveSessionInfo = readLiveSessionConflict();
   const hasConflict = Boolean(
     overview?.daemonRunning ||
@@ -787,35 +865,15 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
   const stoppedSet = new Set(Array.isArray(disableRes?.stoppedPids) ? disableRes.stoppedPids.map(Number) : []);
   if (disableRes?.watchStop?.pid) stoppedSet.add(Number(disableRes.watchStop.pid));
 
-  let liveSessionCleaned = false;
-  let externalLiveHostStopped = false;
-  try {
-    const latestLiveSession = readLiveSessionConflict();
-    if (latestLiveSession) {
-      let stoppedByShutdown = false;
-      if (latestLiveSession.alive && !stoppedSet.has(latestLiveSession.pid) && latestLiveSession.parsed) {
-        stoppedByShutdown = await requestExternalLiveHostShutdown(latestLiveSession.parsed);
-        if (stoppedByShutdown) {
-          externalLiveHostStopped = true;
-          stoppedSet.add(latestLiveSession.pid);
-        }
-      }
-      if (!latestLiveSession.alive || stoppedSet.has(latestLiveSession.pid) || stoppedByShutdown) {
-        try {
-          unlinkSync(latestLiveSession.liveSessionFile);
-          liveSessionCleaned = true;
-        } catch { }
-      }
-    }
-  } catch { }
+  const liveCleanup = await cleanupExternalLiveSession(stoppedSet);
 
   return {
     ok: Boolean(disableRes?.ok !== false),
-    healed: Boolean(hasHostGuardConflict || liveSessionCleaned || externalLiveHostStopped),
+    healed: Boolean(hasHostGuardConflict || liveCleanup.liveSessionCleaned || liveCleanup.externalLiveHostStopped),
     reason: 'native_sidecar_takeover',
     disableResult: disableRes,
-    liveSessionCleaned,
-    externalLiveHostStopped,
+    liveSessionCleaned: liveCleanup.liveSessionCleaned,
+    externalLiveHostStopped: liveCleanup.externalLiveHostStopped,
     overview: disableRes?.overview || getHostGuardOverview({
       stateDir,
       platform,
@@ -1171,11 +1229,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
       const healRes = await reconcileConflictingExternalHostGuard({
         testMode: isTestMode,
         reconcileHostGuardInTest: options.reconcileHostGuardInTest === true,
+        autoArmAsarHostGuardInTest: options.autoArmAsarHostGuardInTest === true,
         ...(options.stateDir ? { stateDir: options.stateDir } : {}),
         ...(options.platform ? { platform: options.platform } : {}),
         ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+        ...(options.nodePath ? { nodePath: options.nodePath } : {}),
+        ...(options.sourceDir ? { sourceDir: options.sourceDir } : {}),
         ...(typeof options.autostartExec === 'function' ? { autostartExec: options.autostartExec } : {}),
-        ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+        ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {}),
+        ...(typeof options._spawnDaemon === 'function' ? { _spawnDaemon: options._spawnDaemon } : {})
       });
       if (healRes && healRes.healed) {
         runtimeState.healedExternalHostGuard = true;
@@ -1824,6 +1886,14 @@ export async function bootNativeSidecarRuntime(options = {}) {
         clearSnapshotSubCache();
       }
     }
+    if (pathname === '/api/community-upload-image' || pathname === '/community-upload-image') {
+      clearSnapshotSubCache();
+      try {
+        return await embeddedHost.invokeLocal('/community-upload-image', payload || {});
+      } finally {
+        clearSnapshotSubCache();
+      }
+    }
     if (pathname === '/api/config-backup-export' || pathname === '/config-backup-export') {
       return await embeddedHost.invokeLocal('/config-backup-export', payload || {});
     }
@@ -1925,7 +1995,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       if (isReadOnlyRoute && !isForceRead) {
         return await runReadOnlyRouteWithCache(route, body);
       }
-      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment/i.test(route)) {
+      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment|community-upload-image/i.test(route)) {
         clearSnapshotSubCache();
       } else if (!isReadOnlyRoute) {
         clearSnapshotSubCache();
@@ -1933,7 +2003,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       try {
         return await embeddedHost.invokeLocal(route, body);
       } finally {
-        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment/i.test(route)) {
+        if (!isReadOnlyRoute || /save|toggle|action|configure|restore|mount-mode|apply|disable|sync|community-submit|community-auth|community-lounge-comment|community-upload-image/i.test(route)) {
           clearSnapshotSubCache();
         }
       }
@@ -2009,6 +2079,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr',
       '/community-submit-status', '/community-submit-issue', '/community-submit-pr',
       '/api/community-lounge-feed', '/api/community-lounge-comment', '/community-lounge-feed', '/community-lounge-comment',
+      '/api/community-upload-image', '/community-upload-image',
       '/api/config-backup-export', '/config-backup-export',
       '/api/config-backup-preview', '/config-backup-preview',
       '/api/config-backup-import', '/config-backup-import',
@@ -2093,6 +2164,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         || parsed.pathname === '/community-submit-pr'
         || parsed.pathname === '/community-lounge-feed'
         || parsed.pathname === '/community-lounge-comment'
+        || parsed.pathname === '/community-upload-image'
         || parsed.pathname === '/config-backup-export'
         || parsed.pathname === '/config-backup-preview'
         || parsed.pathname === '/config-backup-import'
@@ -2137,15 +2209,23 @@ export async function bootNativeSidecarRuntime(options = {}) {
         const chunks = [];
         let bodyBytes = 0;
         let oversized = false;
+        const isDirectUploadRoute = parsed.pathname === '/api/community-upload-image'
+          || parsed.pathname === '/community-upload-image';
+        const allowLargerReadBuffer = isDirectUploadRoute || parsed.pathname === '/api/invoke';
+        const routeReadMaxBytes = allowLargerReadBuffer
+          ? STANDALONE_IMAGE_UPLOAD_MAX_BODY_BYTES
+          : STANDALONE_MAX_BODY_BYTES;
         req.on('data', (c) => {
+          if (oversized) return;
           bodyBytes += c.length;
-          if (bodyBytes > STANDALONE_MAX_BODY_BYTES) {
+          if (bodyBytes > routeReadMaxBytes) {
             oversized = true;
-            req.destroy();
+            chunks.length = 0;
             if (!res.headersSent) {
-              res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Connection': 'close' });
               res.end(JSON.stringify({ ok: false, error: 'Payload too large' }));
             }
+            try { req.resume(); } catch { }
             return;
           }
           chunks.push(c);
@@ -2156,6 +2236,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
             let payload = {};
             const rawBody = Buffer.concat(chunks).toString('utf8').trim();
             if (rawBody) Object.assign(payload, JSON.parse(rawBody));
+            if (
+              !isDirectUploadRoute
+              && bodyBytes > STANDALONE_MAX_BODY_BYTES
+              && String(payload?.route || '').trim() !== '/community-upload-image'
+            ) {
+              res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Payload too large' }));
+              return;
+            }
             const out = await dispatchPanelApi(parsed.pathname, payload);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(out));

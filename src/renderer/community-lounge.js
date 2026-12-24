@@ -27,6 +27,9 @@
   const SAFE_PR_BASE_RE = /^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/;
   const SENSITIVE_RE = /(?:[A-Za-z]:\\Users\\|\/(?:Users|home)\/[^\s/]+\/|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{12,})/i;
   const MAX_BODY_LEN = 4000;
+  const MAX_UPLOAD_IMAGE_BYTES = 8 * 1024 * 1024;
+  const UPLOAD_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp';
+  const UPLOAD_IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp)$/i;
   const MAX_ISSUE_TITLE_LEN = 200;
   const MAX_ISSUE_BODY_LEN = 15000;
   const AUTO_SYNC_INTERVAL_MS = 30 * 1000;
@@ -234,7 +237,7 @@
       toastSyncFail: 'Unable to sync from GitHub right now.',
       toastPostedReal: 'Published reply to #{number}',
       toastViewFloor: 'View on GitHub',
-      toastBodyTooLong: 'Reply must be 800 characters or fewer.',
+      toastBodyTooLong: 'Reply must be 4000 characters or fewer.',
       toastPostFailed: 'Failed to publish reply: {msg}',
       toastDraftCopied: 'Draft copied. Opening GitHub thread...',
       toastIssueInvalidTitle: 'Topic title must be between 3 and 200 characters.',
@@ -291,6 +294,17 @@
       insertImgInvalid: 'Please enter a valid https:// image or GIF URL.',
       pasteImgHint: 'Clipboard image detected. Open GitHub thread to paste-upload, or insert an image URL.',
       pasteImgOpenGh: 'Upload on GitHub',
+      uploadPickLocalBtn: 'Choose Local Image',
+      uploadPickLocalShort: 'Upload Image',
+      uploadUploadingToast: 'Uploading image ({name})...',
+      uploadSuccessToast: 'Image uploaded and inserted.',
+      uploadAuthNeeded: 'Connect GitHub to upload images directly, or insert an HTTPS image URL.',
+      uploadTooLarge: 'Image exceeds the 8 MB size limit.',
+      uploadUnsupportedFormat: 'Only PNG, JPEG, GIF, and WebP images are supported.',
+      uploadRepoPrivate: 'Your acv-community-assets repo is private. Set it public to display images.',
+      uploadFailed: 'Image upload failed: {msg}',
+      uploadDropHint: 'Drop image to upload',
+      uploadOpenUrlFallback: 'Insert HTTPS URL',
       btnQuoteReply: 'Quote',
       btnCopyCode: 'Copy',
       btnCopiedCode: 'Copied',
@@ -429,7 +443,7 @@
       toastSyncFail: '\u6682\u65e0\u6cd5\u8fde\u63a5 GitHub \u540c\u6b65\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5\u3002',
       toastPostedReal: '\u5df2\u771f\u5b9e\u56de\u5e16\u81f3 #{number}',
       toastViewFloor: '\u67e5\u770b\u539f\u697c\u5c42',
-      toastBodyTooLong: '\u56de\u5e16\u957f\u5ea6\u4e0d\u80fd\u8d85\u8fc7 800 \u5b57\u3002',
+      toastBodyTooLong: '\u56de\u5e16\u957f\u5ea6\u4e0d\u80fd\u8d85\u8fc7 4000 \u5b57\u3002',
       toastPostFailed: '\u56de\u5e16\u5931\u8d25\uff1a{msg}',
       toastDraftCopied: '\u5df2\u590d\u5236\u8349\u7a3f\uff0c\u6b63\u5728\u6253\u5f00 GitHub \u539f\u5e16...',
       toastIssueInvalidTitle: '\u8bdd\u9898\u6807\u9898\u9700\u4e3a 3 \u5230 200 \u4e2a\u5b57\u7b26\u3002',
@@ -486,6 +500,17 @@
       insertImgInvalid: '\u8bf7\u8f93\u5165\u6709\u6548\u7684 https:// \u56fe\u7247\u6216 GIF \u94fe\u63a5.',
       pasteImgHint: '\u68c0\u6d4b\u5230\u526a\u8d34\u677f\u56fe\u7247, \u53ef\u6253\u5f00 GitHub \u539f\u5e16\u76f4\u63a5\u7c98\u8d34\u4e0a\u4f20, \u6216\u63d2\u5165\u56fe\u7247\u94fe\u63a5.',
       pasteImgOpenGh: '\u53bb GitHub \u7c98\u8d34\u4e0a\u4f20',
+      uploadPickLocalBtn: '\u9009\u62e9\u672c\u5730\u56fe\u7247\u4e0a\u4f20',
+      uploadPickLocalShort: '\u4e0a\u4f20\u56fe\u7247',
+      uploadUploadingToast: '\u6b63\u5728\u4e0a\u4f20\u56fe\u7247 ({name})...',
+      uploadSuccessToast: '\u56fe\u7247\u4e0a\u4f20\u6210\u529f\uff0c\u5df2\u63d2\u5165\u6b63\u6587',
+      uploadAuthNeeded: '\u514d\u5bc6\u8fde\u63a5 GitHub \u540e\u5373\u53ef\u76f4\u63a5\u7c98\u8d34/\u62d6\u653e\u4e0a\u4f20\u56fe\u7247\uff0c\u4e5f\u53ef\u6539\u7528 HTTPS \u5916\u94fe',
+      uploadTooLarge: '\u56fe\u7247\u4f53\u79ef\u8d85\u8fc7 8 MB \u9650\u5236',
+      uploadUnsupportedFormat: '\u4ec5\u652f\u6301 PNG\u3001JPEG\u3001GIF \u4e0e WebP \u683c\u5f0f\u56fe\u7247',
+      uploadRepoPrivate: '\u4f60\u7684 acv-community-assets \u4ed3\u5e93\u4e3a\u79c1\u6709\uff0c\u8bf7\u8bbe\u4e3a\u516c\u5f00\u4ee5\u5c55\u793a\u793e\u533a\u56fe\u7247',
+      uploadFailed: '\u56fe\u7247\u4e0a\u4f20\u5931\u8d25\uff1a{msg}',
+      uploadDropHint: '\u677e\u5f00\u9f20\u6807\u5373\u53ef\u4e0a\u4f20\u56fe\u7247',
+      uploadOpenUrlFallback: '\u6539\u7528\u5916\u94fe\u63d2\u5165',
       btnQuoteReply: '\u5f15\u7528\u56de\u590d',
       btnCopyCode: '\u590d\u5236\u4ee3\u7801',
       btnCopiedCode: '\u5df2\u590d\u5236',
@@ -624,7 +649,7 @@
       toastSyncFail: '\u66ab\u7121\u6cd5\u9023\u63a5 GitHub \u540c\u6b65\uff0c\u8acb\u7a0d\u5f8c\u91cd\u8a66\u3002',
       toastPostedReal: '\u5df2\u771f\u5be6\u56de\u5e16\u81f3 #{number}',
       toastViewFloor: '\u67e5\u770b\u539f\u6a13\u5c64',
-      toastBodyTooLong: '\u56de\u5e16\u9577\u5ea6\u4e0d\u80fd\u8d85\u904e 800 \u5b57\u3002',
+      toastBodyTooLong: '\u56de\u5e16\u9577\u5ea6\u4e0d\u80fd\u8d85\u904e 4000 \u5b57\u3002',
       toastPostFailed: '\u56de\u5e16\u5931\u6557\uff1a{msg}',
       toastDraftCopied: '\u5df2\u8907\u88fd\u8349\u7a3f\uff0c\u6b63\u5728\u958b\u555f GitHub \u539f\u5e16...',
       toastIssueInvalidTitle: '\u8a71\u984c\u6a19\u984c\u9700\u70ba 3 \u5230 200 \u500b\u5b57\u5143\u3002',
@@ -681,6 +706,17 @@
       insertImgInvalid: '\u8acb\u8f38\u5165\u6709\u6548\u7684 https:// \u5716\u7247\u6216 GIF \u9023\u7d50.',
       pasteImgHint: '\u5075\u6e2c\u5230\u526a\u8cbc\u7c3f\u5716\u7247, \u53ef\u958b\u555f GitHub \u539f\u5e16\u76f4\u63a5\u8cbc\u4e0a\u4e0a\u50b3, \u6216\u63d2\u5165\u5716\u7247\u9023\u7d50.',
       pasteImgOpenGh: '\u53bb GitHub \u8cbc\u4e0a\u4e0a\u50b3',
+      uploadPickLocalBtn: '\u9078\u64c7\u672c\u6a5f\u5716\u7247\u4e0a\u50b3',
+      uploadPickLocalShort: '\u4e0a\u50b3\u5716\u7247',
+      uploadUploadingToast: '\u6b63\u5728\u4e0a\u50b3\u5716\u7247 ({name})...',
+      uploadSuccessToast: '\u5716\u7247\u4e0a\u50b3\u6210\u529f\uff0c\u5df2\u63d2\u5165\u6b63\u6587',
+      uploadAuthNeeded: '\u514d\u5bc6\u9023\u63a5 GitHub \u5f8c\u5373\u53ef\u76f4\u63a5\u8cbc\u4e0a/\u62d6\u653e\u4e0a\u50b3\u5716\u7247\uff0c\u4e5f\u53ef\u6539\u7528 HTTPS \u5916\u9023',
+      uploadTooLarge: '\u5716\u7247\u9ad4\u7a4d\u8d85\u904e 8 MB \u9650\u5236',
+      uploadUnsupportedFormat: '\u50c5\u652f\u63f4 PNG\u3001JPEG\u3001GIF \u8207 WebP \u683c\u5f0f\u5716\u7247',
+      uploadRepoPrivate: '\u4f60\u7684 acv-community-assets \u5009\u5eab\u70ba\u79c1\u6709\uff0c\u8acb\u8a2d\u70ba\u516c\u958b\u4ee5\u5c55\u793a\u793e\u7fa4\u5716\u7247',
+      uploadFailed: '\u5716\u7247\u4e0a\u50b3\u5931\u6557\uff1a{msg}',
+      uploadDropHint: '\u653e\u958b\u6ed1\u9f20\u5373\u53ef\u4e0a\u50b3\u5716\u7247',
+      uploadOpenUrlFallback: '\u6539\u7528\u5916\u9023\u63d2\u5165',
       btnQuoteReply: '\u5f15\u7528\u56de\u8986',
       btnCopyCode: '\u8907\u88fd\u7a0b\u5f0f\u78bc',
       btnCopiedCode: '\u5df2\u8907\u88fd',
@@ -4721,6 +4757,30 @@
       flex-wrap: wrap;
     }
     .ag-cl-paste-hint[hidden] { display: none !important; }
+    .ag-cl-upload-file-input { display: none !important; }
+    .ag-cl-composer.is-dragover,
+    .ag-cl-field.is-dragover {
+      border-color: var(--cl-border-strong);
+      background: var(--cl-hover);
+    }
+    .ag-cl-field-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ag-cl-drawer-media-ops {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .ag-cl-upload-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--cl-divider);
+      flex: 0 0 auto;
+    }
     .ag-cl-md-editor {
       width: 100%;
       flex: 0 0 auto;
@@ -6706,6 +6766,30 @@
 
     async function invokeCommentBackend(number, body) {
       return await invokeCommentChannelPayload({ number, body });
+    }
+
+    async function invokeUploadImageBackend(payload) {
+      if (typeof deps.uploadCommunityImage === 'function') {
+        return await deps.uploadCommunityImage(payload);
+      }
+      const ht = getHostTransportObj();
+      if (ht) {
+        try {
+          const res = await ht.invoke('/community-upload-image', payload, { timeoutMs: 35000 });
+          if (res && typeof res === 'object' && res.code !== 'UNSUPPORTED_IN_IDE_HOST') return res;
+        } catch (err) {
+          return { ok: false, errorCode: 'transport_error', error: err?.message || 'transport_failed' };
+        }
+      }
+      if (typeof win?.contextMeterAPI?.uploadCommunityImage === 'function') {
+        try {
+          const res = await win.contextMeterAPI.uploadCommunityImage(payload);
+          if (res && typeof res === 'object') return res;
+        } catch (err) {
+          return { ok: false, errorCode: 'ipc_error', error: err?.message || 'ipc_failed' };
+        }
+      }
+      return { ok: false, errorCode: 'auth_required', requiresAuth: true, error: ex('uploadAuthNeeded') };
     }
 
     async function sendReaction({ targetType = 'comment', number, commentId = 0, content = '+1' }, surfaceEl = null) {
@@ -9638,9 +9722,13 @@
 
       const bodyField = doc.createElement('div');
       bodyField.className = 'ag-cl-field';
+      const bodyHead = doc.createElement('div');
+      bodyHead.className = 'ag-cl-field-head-row';
       const bodyLbl = doc.createElement('label');
       bodyLbl.className = 'ag-cl-field-label';
       bodyLbl.textContent = ex('fieldIssueBodyOptional');
+      const bodyMediaOps = doc.createElement('div');
+      bodyMediaOps.className = 'ag-cl-drawer-media-ops';
       const bodyArea = doc.createElement('textarea');
       bodyArea.className = 'ag-cl-textarea';
       bodyArea.maxLength = MAX_ISSUE_BODY_LEN;
@@ -9650,7 +9738,20 @@
       bodyArea.addEventListener('input', () => {
         storeState.issueForm.body = bodyArea.value;
       });
-      bodyField.appendChild(bodyLbl);
+      const issueMediaBundle = createDrawerImageUploadControls({
+        inputEl: bodyArea,
+        dropTargetEl: bodyField,
+        surfaceEl,
+        onSyncDraft: (nextVal) => { storeState.issueForm.body = nextVal; }
+      });
+      bodyMediaOps.appendChild(issueMediaBundle.pickBtn);
+      bodyMediaOps.appendChild(issueMediaBundle.urlToggleBtn);
+      bodyHead.appendChild(bodyLbl);
+      bodyHead.appendChild(bodyMediaOps);
+      bodyField.appendChild(bodyHead);
+      bodyField.appendChild(issueMediaBundle.fileInput);
+      bodyField.appendChild(issueMediaBundle.urlPop);
+      bodyField.appendChild(issueMediaBundle.feedbackBar);
       bodyField.appendChild(bodyArea);
       form.appendChild(bodyField);
 
@@ -9833,9 +9934,13 @@
 
       const bodyField = doc.createElement('div');
       bodyField.className = 'ag-cl-field';
+      const bodyHead = doc.createElement('div');
+      bodyHead.className = 'ag-cl-field-head-row';
       const bodyLbl = doc.createElement('label');
       bodyLbl.className = 'ag-cl-field-label';
       bodyLbl.textContent = ex('fieldPrBody');
+      const bodyMediaOps = doc.createElement('div');
+      bodyMediaOps.className = 'ag-cl-drawer-media-ops';
       const bodyArea = doc.createElement('textarea');
       bodyArea.className = 'ag-cl-textarea';
       bodyArea.maxLength = MAX_ISSUE_BODY_LEN;
@@ -9843,7 +9948,20 @@
       bodyArea.placeholder = ex('fieldPrBodyPh');
       bodyArea.value = storeState.prForm.body;
       bodyArea.addEventListener('input', () => { storeState.prForm.body = bodyArea.value; });
-      bodyField.appendChild(bodyLbl);
+      const prMediaBundle = createDrawerImageUploadControls({
+        inputEl: bodyArea,
+        dropTargetEl: bodyField,
+        surfaceEl,
+        onSyncDraft: (nextVal) => { storeState.prForm.body = nextVal; }
+      });
+      bodyMediaOps.appendChild(prMediaBundle.pickBtn);
+      bodyMediaOps.appendChild(prMediaBundle.urlToggleBtn);
+      bodyHead.appendChild(bodyLbl);
+      bodyHead.appendChild(bodyMediaOps);
+      bodyField.appendChild(bodyHead);
+      bodyField.appendChild(prMediaBundle.fileInput);
+      bodyField.appendChild(prMediaBundle.urlPop);
+      bodyField.appendChild(prMediaBundle.feedbackBar);
       bodyField.appendChild(bodyArea);
       form.appendChild(bodyField);
 
@@ -10062,6 +10180,435 @@
       return row;
     }
 
+    let uploadPlaceholderSeq = 0;
+
+    function isLikelyImageFile(file) {
+      if (!file || typeof file !== 'object') return false;
+      const mime = String(file.type || '').trim().toLowerCase();
+      if (mime.startsWith('image/')) return true;
+      const name = String(file.name || '').trim();
+      return UPLOAD_IMAGE_EXT_RE.test(name);
+    }
+
+    function extractImageFilesFromTransfer(transferObj) {
+      if (!transferObj) return [];
+      const collected = [];
+      const items = Array.from(transferObj.items || []);
+      for (const item of items) {
+        if (!item) continue;
+        const mime = String(item.type || '').trim().toLowerCase();
+        const isFileKind = !item.kind || item.kind === 'file';
+        if (isFileKind && (mime.startsWith('image/') || typeof item.getAsFile === 'function')) {
+          const file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+          if (file && isLikelyImageFile(file)) collected.push(file);
+        }
+      }
+      if (collected.length > 0) return collected;
+      const files = Array.from(transferObj.files || []);
+      for (const f of files) {
+        if (f && isLikelyImageFile(f)) collected.push(f);
+      }
+      return collected;
+    }
+
+    function bytesToBase64(uint8) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < uint8.length; i += chunkSize) {
+        const slice = uint8.subarray(i, i + chunkSize);
+        binary += String.fromCharCode.apply(null, slice);
+      }
+      if (typeof win?.btoa === 'function') return win.btoa(binary);
+      if (typeof btoa === 'function') return btoa(binary);
+      if (typeof Buffer !== 'undefined') return Buffer.from(uint8).toString('base64');
+      return '';
+    }
+
+    async function readImageFileAsUploadPayload(file) {
+      const safeName = String(file?.name || '').replace(/[\\/]+/g, '/').split('/').pop() || '';
+      if (typeof file?.dataUrl === 'string' && file.dataUrl.trim()) {
+        return { dataUrl: file.dataUrl.trim(), fileName: safeName };
+      }
+      if (typeof file?.dataBase64 === 'string' && file.dataBase64.trim()) {
+        return { dataBase64: file.dataBase64.trim(), fileName: safeName };
+      }
+      const FileReaderCtor = win?.FileReader || (typeof FileReader !== 'undefined' ? FileReader : null);
+      if (FileReaderCtor && typeof Blob !== 'undefined' && file instanceof Blob) {
+        const dataUrl = await new Promise((resolveRead, rejectRead) => {
+          const reader = new FileReaderCtor();
+          reader.onload = () => resolveRead(String(reader.result || ''));
+          reader.onerror = () => rejectRead(new Error('file_read_failed'));
+          reader.readAsDataURL(file);
+        });
+        return { dataUrl, fileName: safeName };
+      }
+      if (FileReaderCtor && typeof file === 'object') {
+        try {
+          const dataUrl = await new Promise((resolveRead, rejectRead) => {
+            const reader = new FileReaderCtor();
+            reader.onload = () => resolveRead(String(reader.result || ''));
+            reader.onerror = () => rejectRead(new Error('file_read_failed'));
+            reader.readAsDataURL(file);
+          });
+          if (dataUrl) return { dataUrl, fileName: safeName };
+        } catch { }
+      }
+      if (typeof file?.arrayBuffer === 'function') {
+        const ab = await file.arrayBuffer();
+        const bytes = new Uint8Array(ab);
+        return { dataBase64: bytesToBase64(bytes), fileName: safeName };
+      }
+      throw new Error('file_read_unsupported');
+    }
+
+    function buildUniqueUploadPlaceholder(currentText, rawFileName) {
+      uploadPlaceholderSeq += 1;
+      const base = String(rawFileName || '')
+        .replace(/[\\/]+/g, '/')
+        .split('/')
+        .pop()
+        .replace(/[\r\n\t\0\[\]()<>`]/g, '')
+        .trim();
+      const label = base || `image-${uploadPlaceholderSeq}.png`;
+      let token = `![Uploading ${label}...]()`;
+      if (String(currentText || '').includes(token)) {
+        token = `![Uploading image-${uploadPlaceholderSeq}-${label}...]()`;
+      }
+      return { token, label };
+    }
+
+    function insertTextAtInputCursor(inputEl, snippet, onSyncDraft) {
+      if (!inputEl) return;
+      const cur = String(inputEl.value || '');
+      const start = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : cur.length;
+      const end = typeof inputEl.selectionEnd === 'number' ? inputEl.selectionEnd : start;
+      const nextVal = cur.slice(0, start) + snippet + cur.slice(end);
+      inputEl.value = nextVal;
+      if (typeof onSyncDraft === 'function') onSyncDraft(nextVal);
+      try {
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch { }
+      try {
+        const caret = start + snippet.length;
+        if (typeof inputEl.setSelectionRange === 'function') inputEl.setSelectionRange(caret, caret);
+      } catch { }
+    }
+
+    function replaceInputTokenPrecisely(inputEl, token, replacement, onSyncDraft) {
+      if (!inputEl || !token) return false;
+      const cur = String(inputEl.value || '');
+      const idx = cur.indexOf(token);
+      if (idx < 0) return false;
+      const nextVal = cur.slice(0, idx) + replacement + cur.slice(idx + token.length);
+      inputEl.value = nextVal;
+      if (typeof onSyncDraft === 'function') onSyncDraft(nextVal);
+      try {
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch { }
+      return true;
+    }
+
+    function formatUploadErrorText(res) {
+      const code = String(res?.errorCode || res?.reason || '').trim();
+      if (res?.requiresAuth === true || code === 'auth_required') return ex('uploadAuthNeeded');
+      if (code === 'image_too_large') return ex('uploadTooLarge');
+      if (code === 'unsupported_image_format') return ex('uploadUnsupportedFormat');
+      if (code === 'assets_repo_private') return ex('uploadRepoPrivate');
+      return ex('uploadFailed', { msg: String(res?.error || res?.message || 'upload_error') });
+    }
+
+    function createUploadFeedbackController(surfaceEl, onOpenUrlFallback) {
+      const bar = doc.createElement('div');
+      bar.className = 'ag-cl-paste-hint';
+      bar.setAttribute('data-ag-upload-feedback', 'true');
+      bar.hidden = true;
+
+      const msgEl = doc.createElement('span');
+      msgEl.setAttribute('data-ag-upload-feedback-text', 'true');
+      const opsEl = doc.createElement('span');
+      opsEl.className = 'ag-cl-editor-bottom-right';
+
+      const connectBtn = doc.createElement('button');
+      connectBtn.type = 'button';
+      connectBtn.className = 'ag-cl-btn is-sm is-primary';
+      connectBtn.setAttribute('data-action', 'upload-connect-github');
+      connectBtn.appendChild(createSvg(doc, 'key', 10));
+      const cSp = doc.createElement('span');
+      cSp.textContent = ex('authBtnConnect');
+      connectBtn.appendChild(cSp);
+      connectBtn.hidden = true;
+      connectBtn.addEventListener('click', () => {
+        void triggerPasswordlessAuth(surfaceEl);
+      });
+
+      const urlFallbackBtn = doc.createElement('button');
+      urlFallbackBtn.type = 'button';
+      urlFallbackBtn.className = 'ag-cl-btn is-ghost';
+      urlFallbackBtn.setAttribute('data-action', 'upload-open-url-fallback');
+      urlFallbackBtn.appendChild(createSvg(doc, 'image', 10));
+      const uSp = doc.createElement('span');
+      uSp.textContent = ex('uploadOpenUrlFallback');
+      urlFallbackBtn.appendChild(uSp);
+      urlFallbackBtn.addEventListener('click', () => {
+        if (typeof onOpenUrlFallback === 'function') onOpenUrlFallback();
+      });
+
+      const dismissBtn = doc.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'ag-cl-btn is-ghost';
+      dismissBtn.setAttribute('data-action', 'dismiss-upload-feedback');
+      dismissBtn.appendChild(createSvg(doc, 'close', 10));
+      dismissBtn.addEventListener('click', () => {
+        bar.hidden = true;
+      });
+
+      opsEl.appendChild(connectBtn);
+      opsEl.appendChild(urlFallbackBtn);
+      opsEl.appendChild(dismissBtn);
+      bar.appendChild(msgEl);
+      bar.appendChild(opsEl);
+
+      return {
+        el: bar,
+        show: (message, { requiresAuth = false } = {}) => {
+          msgEl.textContent = String(message || '');
+          connectBtn.hidden = !requiresAuth;
+          bar.hidden = false;
+        },
+        hide: () => {
+          bar.hidden = true;
+        }
+      };
+    }
+
+    function bindImageUploadHandlers({
+      inputEl,
+      dropTargetEl,
+      surfaceEl,
+      onSyncDraft,
+      onPreviewRefresh,
+      feedbackCtrl
+    }) {
+      const fileInput = doc.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = UPLOAD_IMAGE_ACCEPT;
+      fileInput.multiple = true;
+      fileInput.className = 'ag-cl-upload-file-input';
+      fileInput.setAttribute('data-ag-image-file-input', 'true');
+
+      const uploadSingleImageFile = async (file) => {
+        if (!file) return { ok: false, errorCode: 'unsupported_image_format' };
+        if (Number.isFinite(Number(file.size)) && Number(file.size) > MAX_UPLOAD_IMAGE_BYTES) {
+          const msg = ex('uploadTooLarge');
+          feedbackCtrl?.show(msg, { requiresAuth: false });
+          if (surfaceEl) showToastOn(surfaceEl, msg);
+          return { ok: false, errorCode: 'image_too_large' };
+        }
+        const { token, label } = buildUniqueUploadPlaceholder(inputEl.value, file.name);
+        insertTextAtInputCursor(inputEl, token, onSyncDraft);
+        if (typeof onPreviewRefresh === 'function') onPreviewRefresh();
+        if (surfaceEl) showToastOn(surfaceEl, ex('uploadUploadingToast', { name: label }));
+
+        let uploadPayload;
+        try {
+          uploadPayload = await readImageFileAsUploadPayload(file);
+        } catch (readErr) {
+          replaceInputTokenPrecisely(inputEl, token, '', onSyncDraft);
+          if (typeof onPreviewRefresh === 'function') onPreviewRefresh();
+          const msg = ex('uploadFailed', { msg: readErr?.message || 'read_failed' });
+          feedbackCtrl?.show(msg, { requiresAuth: false });
+          if (surfaceEl) showToastOn(surfaceEl, msg);
+          return { ok: false, errorCode: 'file_read_failed' };
+        }
+
+        const res = await invokeUploadImageBackend({
+          ...uploadPayload,
+          fileName: uploadPayload.fileName || label,
+          altText: label
+        });
+
+        if (res && res.ok && typeof res.markdown === 'string' && res.markdown.trim()) {
+          const replaced = replaceInputTokenPrecisely(inputEl, token, res.markdown.trim(), onSyncDraft);
+          if (!replaced) {
+            insertTextAtInputCursor(inputEl, res.markdown.trim(), onSyncDraft);
+          }
+          feedbackCtrl?.hide();
+          if (typeof onPreviewRefresh === 'function') onPreviewRefresh();
+          if (surfaceEl) showToastOn(surfaceEl, ex('uploadSuccessToast'));
+          return res;
+        }
+
+        replaceInputTokenPrecisely(inputEl, token, '', onSyncDraft);
+        if (typeof onPreviewRefresh === 'function') onPreviewRefresh();
+        const requiresAuth = Boolean(res?.requiresAuth === true || res?.errorCode === 'auth_required');
+        const msg = formatUploadErrorText(res);
+        feedbackCtrl?.show(msg, { requiresAuth });
+        if (surfaceEl) showToastOn(surfaceEl, msg);
+        return res || { ok: false, errorCode: 'upload_failed' };
+      };
+
+      const uploadFiles = async (files) => {
+        const list = Array.from(files || []).filter(Boolean);
+        if (!list.length) return [];
+        const results = [];
+        for (const f of list) {
+          results.push(await uploadSingleImageFile(f));
+        }
+        return results;
+      };
+
+      fileInput.addEventListener('change', () => {
+        const picked = Array.from(fileInput.files || []);
+        fileInput.value = '';
+        if (picked.length > 0) {
+          void uploadFiles(picked);
+        }
+      });
+
+      inputEl.addEventListener('paste', (ev) => {
+        const imgFiles = extractImageFilesFromTransfer(ev?.clipboardData);
+        if (imgFiles.length > 0) {
+          if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+          void uploadFiles(imgFiles);
+        }
+      });
+
+      const zone = dropTargetEl || inputEl;
+      let dragDepth = 0;
+      const hasFilePayload = (dt) => {
+        if (!dt) return false;
+        const types = Array.from(dt.types || []);
+        if (types.includes('Files')) return true;
+        return extractImageFilesFromTransfer(dt).length > 0;
+      };
+      zone.addEventListener('dragenter', (ev) => {
+        if (!hasFilePayload(ev?.dataTransfer)) return;
+        dragDepth += 1;
+        zone.classList.add('is-dragover');
+      });
+      zone.addEventListener('dragover', (ev) => {
+        if (!hasFilePayload(ev?.dataTransfer)) return;
+        if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+        if (ev?.dataTransfer) {
+          try { ev.dataTransfer.dropEffect = 'copy'; } catch { }
+        }
+        zone.classList.add('is-dragover');
+      });
+      zone.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) zone.classList.remove('is-dragover');
+      });
+      zone.addEventListener('drop', (ev) => {
+        dragDepth = 0;
+        zone.classList.remove('is-dragover');
+        const imgFiles = extractImageFilesFromTransfer(ev?.dataTransfer);
+        if (imgFiles.length > 0) {
+          if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+          void uploadFiles(imgFiles);
+        }
+      });
+
+      return {
+        fileInput,
+        uploadFiles,
+        triggerFilePick: () => {
+          try { fileInput.click(); } catch { }
+        }
+      };
+    }
+
+    function createDrawerImageUploadControls({ inputEl, dropTargetEl, surfaceEl, onSyncDraft }) {
+      const urlPop = doc.createElement('div');
+      urlPop.className = 'ag-cl-insert-media-pop';
+      urlPop.hidden = true;
+
+      const urlInput = doc.createElement('input');
+      urlInput.type = 'text';
+      urlInput.className = 'ag-cl-media-input';
+      urlInput.placeholder = ex('insertImgUrlPh');
+      const altInput = doc.createElement('input');
+      altInput.type = 'text';
+      altInput.className = 'ag-cl-media-input';
+      altInput.style.flex = '0 1 140px';
+      altInput.placeholder = ex('insertImgAltPh');
+      const applyBtn = doc.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'ag-cl-btn is-sm is-primary';
+      applyBtn.textContent = ex('insertImgApply');
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ag-cl-btn is-ghost';
+      closeBtn.appendChild(createSvg(doc, 'close', 10));
+
+      const applyUrl = () => {
+        const u = String(urlInput.value || '').trim();
+        if (!isSafeMediaUrl(u)) {
+          if (surfaceEl) showToastOn(surfaceEl, ex('insertImgInvalid'));
+          return;
+        }
+        const alt = String(altInput.value || '').replace(/[\[\]\r\n]/g, '').trim();
+        insertTextAtInputCursor(inputEl, `![${alt}](${u})`, onSyncDraft);
+        urlInput.value = '';
+        altInput.value = '';
+        urlPop.hidden = true;
+      };
+      applyBtn.addEventListener('click', applyUrl);
+      urlInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.isComposing) {
+          ev.preventDefault();
+          applyUrl();
+        }
+      });
+      closeBtn.addEventListener('click', () => { urlPop.hidden = true; });
+      urlPop.appendChild(urlInput);
+      urlPop.appendChild(altInput);
+      urlPop.appendChild(applyBtn);
+      urlPop.appendChild(closeBtn);
+
+      const feedbackCtrl = createUploadFeedbackController(surfaceEl, () => {
+        urlPop.hidden = false;
+        try { urlInput.focus(); } catch { }
+      });
+
+      const uploader = bindImageUploadHandlers({
+        inputEl,
+        dropTargetEl,
+        surfaceEl,
+        onSyncDraft,
+        feedbackCtrl
+      });
+
+      const pickBtn = doc.createElement('button');
+      pickBtn.type = 'button';
+      pickBtn.className = 'ag-cl-btn is-ghost';
+      pickBtn.setAttribute('data-action', 'pick-local-image');
+      pickBtn.appendChild(createSvg(doc, 'image', 11));
+      const pickTxt = doc.createElement('span');
+      pickTxt.textContent = ex('uploadPickLocalBtn');
+      pickBtn.appendChild(pickTxt);
+      pickBtn.addEventListener('click', () => uploader.triggerFilePick());
+
+      const urlToggleBtn = doc.createElement('button');
+      urlToggleBtn.type = 'button';
+      urlToggleBtn.className = 'ag-cl-btn is-ghost';
+      urlToggleBtn.setAttribute('data-action', 'toggle-drawer-media-url');
+      urlToggleBtn.textContent = ex('uploadOpenUrlFallback');
+      urlToggleBtn.addEventListener('click', () => {
+        urlPop.hidden = !urlPop.hidden;
+        if (!urlPop.hidden) {
+          try { urlInput.focus(); } catch { }
+        }
+      });
+
+      return {
+        pickBtn,
+        urlToggleBtn,
+        fileInput: uploader.fileInput,
+        urlPop,
+        feedbackBar: feedbackCtrl.el
+      };
+    }
+
     function applyMarkdownToolbarWrap(textarea, before, after = '', placeholder = '') {
       if (!textarea) return;
       const start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
@@ -10129,7 +10676,23 @@
           options,
           onPick: (pickedNum) => selectThread(Number(pickedNum))
         }));
+        const compactUploader = bindImageUploadHandlers({
+          inputEl: input,
+          dropTargetEl: form,
+          surfaceEl,
+          onSyncDraft: (nextVal) => { storeState.draftByThread[targetNum] = nextVal; }
+        });
+        const compactPickBtn = doc.createElement('button');
+        compactPickBtn.type = 'button';
+        compactPickBtn.className = 'ag-cl-tb-btn';
+        compactPickBtn.setAttribute('data-action', 'pick-local-image-compact');
+        compactPickBtn.setAttribute('title', ex('uploadPickLocalBtn'));
+        compactPickBtn.setAttribute('aria-label', ex('uploadPickLocalBtn'));
+        compactPickBtn.appendChild(createSvg(doc, 'image', 12));
+        compactPickBtn.addEventListener('click', () => compactUploader.triggerFilePick());
+        form.appendChild(compactUploader.fileInput);
         form.appendChild(input);
+        form.appendChild(compactPickBtn);
 
         const sendBtn = doc.createElement('button');
         sendBtn.type = 'submit';
@@ -10395,6 +10958,18 @@
       insertMediaPop.setAttribute('data-ag-insert-media-pop', 'true');
       insertMediaPop.hidden = !storeState.insertMediaOpen;
 
+      const localUploadPickBtn = doc.createElement('button');
+      localUploadPickBtn.type = 'button';
+      localUploadPickBtn.className = 'ag-cl-btn is-sm';
+      localUploadPickBtn.setAttribute('data-action', 'pick-local-image');
+      localUploadPickBtn.appendChild(createSvg(doc, 'image', 11));
+      const localUploadPickTxt = doc.createElement('span');
+      localUploadPickTxt.textContent = ex('uploadPickLocalBtn');
+      localUploadPickBtn.appendChild(localUploadPickTxt);
+
+      const uploadDivider = doc.createElement('span');
+      uploadDivider.className = 'ag-cl-upload-divider';
+
       const mediaUrlInput = doc.createElement('input');
       mediaUrlInput.type = 'text';
       mediaUrlInput.className = 'ag-cl-media-input';
@@ -10444,42 +11019,19 @@
         storeState.insertMediaOpen = false;
         insertMediaPop.hidden = true;
       });
+      insertMediaPop.appendChild(localUploadPickBtn);
+      insertMediaPop.appendChild(uploadDivider);
       insertMediaPop.appendChild(mediaUrlInput);
       insertMediaPop.appendChild(mediaAltInput);
       insertMediaPop.appendChild(mediaApplyBtn);
       insertMediaPop.appendChild(mediaCloseBtn);
 
-      const pasteHint = doc.createElement('div');
-      pasteHint.className = 'ag-cl-paste-hint';
-      pasteHint.hidden = !storeState.pasteImageHintVisible;
-      const pasteTxt = doc.createElement('span');
-      pasteTxt.textContent = ex('pasteImgHint');
-      const pasteOps = doc.createElement('span');
-      pasteOps.className = 'ag-cl-editor-bottom-right';
-      const openGhUploadBtn = doc.createElement('button');
-      openGhUploadBtn.type = 'button';
-      openGhUploadBtn.className = 'ag-cl-btn is-ghost';
-      openGhUploadBtn.appendChild(createSvg(doc, 'external', 10));
-      const upSp = doc.createElement('span');
-      upSp.textContent = ex('pasteImgOpenGh');
-      openGhUploadBtn.appendChild(upSp);
-      openGhUploadBtn.addEventListener('click', () => {
-        const curNum = storeState.activeThreadNumber || ISSUE_NUMBER;
-        const curT = getActiveThreadSummary();
-        openExternalSafe(curT?.htmlUrl || `${REPO_ISSUES_URL}/${curNum}`);
+      const uploadFeedbackCtrl = createUploadFeedbackController(surfaceEl, () => {
+        storeState.insertMediaOpen = true;
+        insertMediaPop.hidden = false;
+        try { mediaUrlInput.focus(); } catch { }
       });
-      const pasteDismissBtn = doc.createElement('button');
-      pasteDismissBtn.type = 'button';
-      pasteDismissBtn.className = 'ag-cl-btn is-ghost';
-      pasteDismissBtn.appendChild(createSvg(doc, 'close', 10));
-      pasteDismissBtn.addEventListener('click', () => {
-        storeState.pasteImageHintVisible = false;
-        pasteHint.hidden = true;
-      });
-      pasteOps.appendChild(openGhUploadBtn);
-      pasteOps.appendChild(pasteDismissBtn);
-      pasteHint.appendChild(pasteTxt);
-      pasteHint.appendChild(pasteOps);
+      const pasteHint = uploadFeedbackCtrl.el;
 
       const syncPreviewContent = () => {
         previewBox.replaceChildren();
@@ -10499,6 +11051,24 @@
           onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
         }));
       };
+
+      const richUploader = bindImageUploadHandlers({
+        inputEl: textarea,
+        dropTargetEl: form,
+        surfaceEl,
+        onSyncDraft: (nextVal) => {
+          const curNum = Number(textarea.getAttribute('data-composer-thread')) || storeState.activeThreadNumber || ISSUE_NUMBER;
+          storeState.draftByThread[curNum] = nextVal;
+        },
+        onPreviewRefresh: () => {
+          if (storeState.composerMode === 'preview') syncPreviewContent();
+        },
+        feedbackCtrl: uploadFeedbackCtrl
+      });
+      localUploadPickBtn.addEventListener('click', () => {
+        richUploader.triggerFilePick();
+      });
+      insertMediaPop.appendChild(richUploader.fileInput);
 
       const switchEditorMode = (mode) => {
         storeState.composerMode = mode === 'preview' ? 'preview' : 'write';
@@ -10558,15 +11128,6 @@
         if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
           ev.preventDefault();
           form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        }
-      });
-      textarea.addEventListener('paste', (ev) => {
-        const items = Array.from(ev?.clipboardData?.items || []);
-        if (items.some((it) => String(it?.type || '').startsWith('image/'))) {
-          storeState.pasteImageHintVisible = true;
-          pasteHint.hidden = false;
-          storeState.insertMediaOpen = true;
-          insertMediaPop.hidden = false;
         }
       });
 
@@ -10679,7 +11240,6 @@
           previewBox.hidden = true;
         }
         insertMediaPop.hidden = !storeState.insertMediaOpen;
-        pasteHint.hidden = !storeState.pasteImageHintVisible;
       };
 
       syncThreadMeta(activeThread, targetNum);
