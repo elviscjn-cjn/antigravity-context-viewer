@@ -723,13 +723,41 @@
     return [];
   })();
 
+  // Legacy records without source: only treat stale in_progress as auto residue, preserving legacy manual in_review/paused/completed
   const AUTO_DERIVED_SESSION_STATUSES = new Set(['in_progress']);
+  const SESSION_STATUS_VALID_AUTO_REASONS = new Set([
+    'running',
+    'awaiting_user_action',
+    'bg_completed_unread',
+    'completed',
+    'error_blocked',
+    'user_canceled',
+    'paused_resume'
+  ]);
+  // Manual milestone statuses that auto-detection never overrides even when a new turn starts
+  const MANUAL_HARD_LOCK_STATUSES = new Set(['shipped']);
+  const AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS = 3000;
+  const AUTO_REVIEW_READ_SETTLE_MS = 1500;
   const UUID_STATUS_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function normalizeAutoStatusReason(rawReason, source) {
+    if (source !== 'auto' || typeof rawReason !== 'string') return '';
+    const clean = rawReason.trim().toLowerCase();
+    return SESSION_STATUS_VALID_AUTO_REASONS.has(clean) ? clean : '';
+  }
 
   function normalizeSessionStatusId(rawId) {
     const sid = String(rawId || '').trim();
     if (!sid || sid.length > 160) return '';
     return UUID_STATUS_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
+
+  function isLegacyAutoInProgressRecord(rec) {
+    if (!rec) return false;
+    if (typeof rec === 'string') return AUTO_DERIVED_SESSION_STATUSES.has(rec);
+    if (typeof rec !== 'object') return false;
+    if (rec.source === 'manual' || rec.source === 'auto') return false;
+    return AUTO_DERIVED_SESSION_STATUSES.has(String(rec.status || '').trim());
   }
 
   function isAutoManagedSessionStatusRecord(rec) {
@@ -752,7 +780,10 @@
       const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
       const rawSource = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
       const source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : '';
-      const nextRec = source ? { status: rawStatus, updatedAt, source } : { status: rawStatus, updatedAt };
+      const reason = normalizeAutoStatusReason(typeof v === 'object' ? v.reason : '', source);
+      const nextRec = source
+        ? (reason ? { status: rawStatus, updatedAt, source, reason } : { status: rawStatus, updatedAt, source })
+        : { status: rawStatus, updatedAt };
       const prev = deduped.get(sid);
       if (
         !prev
@@ -842,10 +873,11 @@
     const source = (rec && typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual'))
       ? rec.source
       : '';
+    const reason = normalizeAutoStatusReason(rec && typeof rec === 'object' ? rec.reason : '', source);
     const updatedAt = (rec && typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt)))
       ? Number(rec.updatedAt)
       : 0;
-    return { status: normStatus, source, updatedAt };
+    return { status: normStatus, source, reason, updatedAt };
   }
   function readExplicitSessionStatusForId(sessionId) {
     const entry = readExplicitSessionStatusEntryForId(sessionId);
@@ -871,6 +903,90 @@
     return false;
   })();
   const sessionAutoStatusRuntime = new Map();
+
+  function createAutoStatusRuntime() {
+    return {
+      wasRunning: false,
+      runEpoch: 0,
+      cancelObservedInEpoch: 0,
+      lastRunEndedAtMs: 0,
+      lastEndedEpoch: 0,
+      manualLock: false,
+      manualLockEpoch: -1,
+      manualClearedWhileIdle: false,
+      unreadReviewVisibleSinceMs: 0,
+      unreadReviewInteracted: false,
+      lastAutoStatus: null,
+      lastAutoReason: ''
+    };
+  }
+
+  function getOrCreateAutoStatusRuntime(rawSid) {
+    const sid = normalizeSessionStatusId(rawSid);
+    if (!sid) return null;
+    let rt = sessionAutoStatusRuntime.get(sid);
+    if (!rt) {
+      rt = createAutoStatusRuntime();
+      sessionAutoStatusRuntime.set(sid, rt);
+    }
+    return rt;
+  }
+
+  function markSessionStatusManualOverride(rawSid) {
+    const sid = normalizeSessionStatusId(rawSid);
+    if (!sid) return;
+    const rt = getOrCreateAutoStatusRuntime(sid);
+    if (!rt) return;
+    const truth = typeof evaluateSessionRunningTruth === 'function' ? evaluateSessionRunningTruth(sid) : null;
+    const activeNow = Boolean(truth?.running || truth?.waitingForUser || truth?.canceling || rt.wasRunning);
+    if (activeNow) {
+      rt.wasRunning = true;
+      if (rt.runEpoch <= 0) rt.runEpoch = 1;
+    }
+    rt.manualLock = true;
+    rt.manualLockEpoch = rt.runEpoch;
+    rt.manualClearedWhileIdle = false;
+    rt.unreadReviewVisibleSinceMs = 0;
+    rt.unreadReviewInteracted = false;
+    rt.lastAutoStatus = null;
+    rt.lastAutoReason = '';
+  }
+
+  function markSessionStatusManualClear(rawSid) {
+    const sid = normalizeSessionStatusId(rawSid);
+    if (!sid) return;
+    const rt = getOrCreateAutoStatusRuntime(sid);
+    if (!rt) return;
+    const truth = typeof evaluateSessionRunningTruth === 'function' ? evaluateSessionRunningTruth(sid) : null;
+    const activeNow = Boolean(truth?.running || truth?.waitingForUser || truth?.canceling || rt.wasRunning);
+    if (activeNow) {
+      rt.wasRunning = true;
+      if (rt.runEpoch <= 0) rt.runEpoch = 1;
+      rt.manualLock = true;
+      rt.manualLockEpoch = rt.runEpoch;
+      rt.manualClearedWhileIdle = false;
+    } else {
+      rt.wasRunning = false;
+      rt.manualLock = true;
+      rt.manualLockEpoch = rt.runEpoch;
+      rt.manualClearedWhileIdle = true;
+    }
+    rt.unreadReviewVisibleSinceMs = 0;
+    rt.unreadReviewInteracted = false;
+    rt.lastAutoStatus = null;
+    rt.lastAutoReason = '';
+  }
+
+  function noteSessionCancelObserved(rawSid) {
+    const sid = normalizeSessionStatusId(rawSid || state.route || '');
+    if (!sid || sid === 'default') return false;
+    const rt = getOrCreateAutoStatusRuntime(sid);
+    if (!rt) return false;
+    if (rt.runEpoch <= 0) rt.runEpoch = 1;
+    rt.wasRunning = true;
+    rt.cancelObservedInEpoch = rt.runEpoch;
+    return true;
+  }
   function setAutoSessionStatusEnabled(enabled, opts = {}) {
     autoSessionStatusEnabled = Boolean(enabled);
     if (opts.fromSettingsLoad !== true) autoSessionStatusUserMutated = true;
@@ -1207,6 +1323,50 @@
     };
   }
 
+  function isVisibleActionButtonForAutoStatus(btn) {
+    if (!btn || btn.disabled === true || btn.hidden === true) return false;
+    if (btn.getAttribute?.('aria-hidden') === 'true' || btn.getAttribute?.('aria-disabled') === 'true') return false;
+    if (btn.closest?.('#ag-context-meter, #ag-session-status-pill-host, [data-ag-ws-owned="true"], [role="navigation"], header, .surface-composer')) return false;
+    const disp = String(btn.style?.display || '').trim().toLowerCase();
+    const vis = String(btn.style?.visibility || '').trim().toLowerCase();
+    if (disp === 'none' || vis === 'hidden') return false;
+    return true;
+  }
+
+  // Detect actionable user-confirmation controls (permission approval, plan Proceed, ask_question) -> in_review
+  function detectHostSessionNeedsReviewDom(targetSid = '') {
+    try {
+      const sid = String(targetSid || '').trim();
+      const domScope = resolveActiveConversationDomScope(sid);
+      const scope = domScope?.stageEl || null;
+      if (!scope || scope === document || scope === document.body || scope === document.documentElement) return false;
+      if (sid && !domScope.aligned) return false;
+      if (typeof scope.querySelectorAll !== 'function') return false;
+      const buttons = scope.querySelectorAll('button, [role="button"]');
+      for (const b of buttons) {
+        if (!isVisibleActionButtonForAutoStatus(b)) continue;
+        const txt = String(b.textContent || '').trim();
+        const tid = String(b.getAttribute?.('data-testid') || '').toLowerCase();
+        if (
+          tid.includes('approve-step')
+          || tid.includes('permission-allow')
+          || tid.includes('allow-once')
+          || tid.includes('ask-question')
+          || tid.includes('plan-proceed')
+          || tid.includes('artifact-proceed')
+          || tid.includes('user-interaction-submit')
+        ) {
+          return true;
+        }
+        if (/^(?:Approve|Allow|Allow once|Allow always|Proceed|Accept|Submit answer|允许|允许本次|始终允许|批准|继续执行|确认并继续|提交回答)$/i.test(txt)) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  // Detect pure continuation/resume pause controls (excluding permission approval) -> paused
   function detectHostSessionPausedDom(targetSid = '') {
     try {
       const sid = String(targetSid || '').trim();
@@ -1217,11 +1377,11 @@
       if (typeof scope.querySelectorAll !== 'function') return false;
       const buttons = scope.querySelectorAll('button, [role="button"]');
       for (const b of buttons) {
-        if (!b || b.closest?.('#ag-context-meter, #ag-session-status-pill-host, [role="navigation"], header')) continue;
+        if (!isVisibleActionButtonForAutoStatus(b)) continue;
         const txt = String(b.textContent || '').trim();
         const tid = String(b.getAttribute?.('data-testid') || '').toLowerCase();
-        if (tid.includes('resume') || tid.includes('approve-step') || tid.includes('permission-allow')) return true;
-        if (/^(?:Resume|Continue generation|继续生成|恢复生成|允许本次|Allow once|Approve)$/i.test(txt)) return true;
+        if (tid.includes('resume') || tid.includes('continue-generation')) return true;
+        if (/^(?:Resume|Continue|Continue generation|继续生成|恢复生成)$/i.test(txt)) return true;
       }
     } catch { }
     return false;
@@ -1366,6 +1526,8 @@
     const empty = {
       hasHostStore: false,
       runningIds: new Set(),
+      cancelingIds: new Set(),
+      waitingIds: new Set(),
       archivedIds: new Set(),
       knownIds: new Set()
     };
@@ -1384,6 +1546,8 @@
         return cachedHostLiveTrajectoryState.value;
       }
       const runningIds = new Set();
+      const cancelingIds = new Set();
+      const waitingIds = new Set();
       const archivedIds = new Set();
       const knownIds = new Set();
       const summaries = summariesRef || {};
@@ -1396,7 +1560,30 @@
           continue;
         }
         const stVal = info?.status;
-        if (stVal === 2 || stVal === 4 || stVal === 'RUNNING' || stVal === 'BUSY') {
+        const stStr = typeof stVal === 'string' ? stVal.trim().toUpperCase() : '';
+        const waitingArr = Array.isArray(info?.waitingSteps)
+          ? info.waitingSteps
+          : (Array.isArray(info?.waiting_steps) ? info.waiting_steps : null);
+        if (
+          (waitingArr && waitingArr.length > 0)
+          || stStr === 'WAITING'
+          || stStr === 'WAITING_FOR_USER'
+          || stStr === 'CORTEX_STEP_STATUS_WAITING'
+        ) {
+          waitingIds.add(sid);
+        }
+        if (stVal === 3 || stStr === 'CANCELING' || stStr === 'CASCADE_RUN_STATUS_CANCELING') {
+          cancelingIds.add(sid);
+        } else if (
+          stVal === 2
+          || stVal === 4
+          || stStr === 'RUNNING'
+          || stStr === 'BUSY'
+          || stStr === 'CASCADE_RUN_STATUS_RUNNING'
+          || stStr === 'CASCADE_RUN_STATUS_BUSY'
+          || info?.hasActiveChildren === true
+          || info?.has_active_children === true
+        ) {
           runningIds.add(sid);
         }
       }
@@ -1405,11 +1592,11 @@
           const sid = normalizeSessionStatusId(rawId);
           if (sid && !archivedIds.has(sid)) {
             knownIds.add(sid);
-            runningIds.add(sid);
+            if (!cancelingIds.has(sid)) runningIds.add(sid);
           }
         }
       }
-      const value = { hasHostStore: true, runningIds, archivedIds, knownIds };
+      const value = { hasHostStore: true, runningIds, cancelingIds, waitingIds, archivedIds, knownIds };
       cachedHostLiveTrajectoryState = { summariesRef, activeIdxRef, value };
       return value;
     } catch {
@@ -1417,27 +1604,145 @@
     }
   }
 
+  function isWindowFocusedAndVisibleForAutoStatus() {
+    try {
+      if (typeof document !== 'undefined') {
+        if (document.hidden === true || document.visibilityState === 'hidden') return false;
+        if (typeof document.hasFocus === 'function' && document.hasFocus() === false) return false;
+      }
+      if (typeof window !== 'undefined' && (Number(window.screenX) <= -10000 || Number(window.screenY) <= -10000)) {
+        return false;
+      }
+    } catch { }
+    return true;
+  }
+
+  function inspectCurrentSessionTerminalOutcome(sid, explicitSignal = null, rt = null) {
+    const activeRoute = normalizeSessionStatusId(state.route || '');
+    const isActiveRoute = Boolean(activeRoute && sid === activeRoute);
+
+    if (explicitSignal && typeof explicitSignal === 'object') {
+      if (explicitSignal.aborted === true || explicitSignal.canceled === true || explicitSignal.phase === 'canceled') {
+        return 'canceled';
+      }
+      if (explicitSignal.paused === true || explicitSignal.halted === true || explicitSignal.interrupted === true) {
+        return 'paused';
+      }
+      if (explicitSignal.failed === true || explicitSignal.phase === 'failed') {
+        return 'blocked';
+      }
+    }
+
+    if (rt && rt.cancelObservedInEpoch > 0 && rt.cancelObservedInEpoch === rt.runEpoch) {
+      return 'canceled';
+    }
+
+    if (!isActiveRoute) return 'normal';
+
+    const scanSession = state.scan?.session || null;
+    const latest = state.latest || null;
+    const latestRec = typeof resolveLatestSessionCallRecord === 'function' ? resolveLatestSessionCallRecord() : null;
+
+    const latestCanceled = Boolean(
+      latest?.status === 'canceled'
+      || latest?.errorClassification?.kind === 'canceled'
+      || latestRec?.outcomeStatus === 'canceled'
+      || latestRec?.status === 'canceled'
+    );
+    if (latestCanceled) return 'canceled';
+
+    if (scanSession?.currentError) {
+      const errText = String(scanSession.currentError?.message || scanSession.currentError?.error || scanSession.currentError || '');
+      const classified = (typeof classifyRequestError === 'function' && errText)
+        ? classifyRequestError(errText)
+        : null;
+      if (classified?.kind === 'canceled' || /\b(?:context|user)\s+cancel(?:l)?ed\b|request was aborted|AbortError/i.test(errText)) {
+        return 'canceled';
+      }
+      return 'blocked';
+    }
+
+    const latestBlocked = Boolean(
+      latest && (
+        latest.exceeded
+        || latest.network
+        || latest.error
+        || ['failed', 'quota_exhausted', 'rate_limited', 'auth_error', 'service_unavailable'].includes(String(latest.status || ''))
+      )
+    );
+    if (latestBlocked) return 'blocked';
+
+    const latestCallBlocked = Boolean(
+      latestRec && (
+        latestRec.error
+        || ['failed', 'error', 'exceeded', 'quota_exhausted', 'rate_limited', 'auth_error', 'service_unavailable', 'network'].includes(String(latestRec.outcomeStatus || latestRec.status || ''))
+      )
+    );
+    if (latestCallBlocked) return 'blocked';
+
+    return 'normal';
+  }
+
+  /**
+   * Unified authoritative truth evaluator for session auto-status FSM.
+   * Sources: 1) Host Redux trajectorySummaries (RUNNING/BUSY/CANCELING/waitingSteps/archived);
+   *          2) Aligned foreground DOM (thinking/stop, permission/approval review, resume/continue pause);
+   *          3) Authoritative backend scan/latest error & cancel classification.
+   * Never consumes derived speed estimator signals (liveSpeed/warming/orbMode) that can false-positive on short replies.
+   */
   function evaluateSessionRunningTruth(rawSid, opts = {}) {
     const sid = normalizeSessionStatusId(rawSid);
-    if (!sid || sid === 'default') return { decided: false, running: false, archived: false };
-
-    const explicitSignal = opts.explicitSignal || null;
-    if (explicitSignal && typeof explicitSignal === 'object') {
-      if (explicitSignal.routeTransition) {
-        return { decided: false, running: false, archived: false };
-      }
-      const running = Boolean(
-        explicitSignal.isGenerating
-        || explicitSignal.isThinking
-        || explicitSignal.phase === 'waiting'
-        || explicitSignal.phase === 'streaming'
-      );
-      return { decided: true, running, archived: false };
-    }
+    const undecided = {
+      decided: false,
+      running: false,
+      archived: false,
+      canceling: false,
+      waitingForUser: false,
+      pausedResume: false,
+      terminalKind: 'normal',
+      foregroundVisible: false,
+      domAligned: false,
+      hasHostStore: false
+    };
+    if (!sid || sid === 'default') return undecided;
 
     const now = Number(opts.nowMs) || Date.now();
     const activeRoute = normalizeSessionStatusId(state.route || '');
     const isActiveRoute = Boolean(activeRoute && sid === activeRoute);
+    const rt = sessionAutoStatusRuntime.get(sid) || null;
+    const explicitSignal = opts.explicitSignal || null;
+
+    if (explicitSignal && typeof explicitSignal === 'object') {
+      if (explicitSignal.routeTransition) return undecided;
+      const waitingForUser = Boolean(explicitSignal.waitingForUser || explicitSignal.needsReview);
+      const pausedResume = Boolean(explicitSignal.paused || explicitSignal.halted || explicitSignal.interrupted);
+      const canceling = Boolean(explicitSignal.canceling);
+      const running = Boolean(
+        !waitingForUser
+        && (
+          explicitSignal.isGenerating
+          || explicitSignal.isThinking
+          || explicitSignal.phase === 'waiting'
+          || explicitSignal.phase === 'streaming'
+        )
+      );
+      const isBg = explicitSignal.isBackground === true || !isActiveRoute;
+      const foregroundVisible = Boolean(!isBg && isWindowFocusedAndVisibleForAutoStatus());
+      const terminalKind = inspectCurrentSessionTerminalOutcome(sid, explicitSignal, rt);
+      return {
+        decided: true,
+        running,
+        archived: false,
+        canceling,
+        waitingForUser,
+        pausedResume,
+        terminalKind,
+        foregroundVisible,
+        domAligned: !isBg,
+        hasHostStore: false
+      };
+    }
+
     const hostLive = opts.hostLive || readHostLiveTrajectoryState();
     const inRouteSettle = Boolean(lastRouteSwitchAtMs > 0 && (now - lastRouteSwitchAtMs) < ROUTE_SWITCH_DOM_SETTLE_MS);
     const settleTarget = normalizeSessionStatusId(lastRouteSwitchTargetId || '');
@@ -1445,40 +1750,122 @@
 
     const domScope = isActiveRoute ? resolveActiveConversationDomScope(sid) : null;
     if (isActiveRoute && domScope && !domScope.aligned && (domScope.inSettleWindow || domScope.domMismatch || domScope.onHomePage)) {
-      return { decided: false, running: false, archived: false };
+      return { ...undecided, hasHostStore: hostLive.hasHostStore };
     }
     if (isTransitionProtected && !hostLive.hasHostStore && !domScope?.aligned) {
-      return { decided: false, running: false, archived: false };
+      return undecided;
     }
 
+    const domAligned = Boolean(isActiveRoute && domScope?.aligned);
+    const foregroundVisible = Boolean(domAligned && isWindowFocusedAndVisibleForAutoStatus());
     const domRunningNow = Boolean(
-      isActiveRoute
-      && domScope?.aligned
+      domAligned
       && (
         (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
         || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
       )
     );
+    const domNeedsReviewNow = Boolean(domAligned && detectHostSessionNeedsReviewDom(sid));
+    const domPausedResumeNow = Boolean(domAligned && !domNeedsReviewNow && detectHostSessionPausedDom(sid));
+    const terminalKind = inspectCurrentSessionTerminalOutcome(sid, null, rt);
 
+    // 1. Host Redux store authoritative live state (covers both foreground and background conversations)
     if (hostLive.hasHostStore) {
       if (hostLive.archivedIds.has(sid)) {
-        return { decided: true, running: false, archived: true };
+        return {
+          decided: true,
+          running: false,
+          archived: true,
+          canceling: false,
+          waitingForUser: false,
+          pausedResume: false,
+          terminalKind: 'normal',
+          foregroundVisible,
+          domAligned,
+          hasHostStore: true
+        };
       }
-      if (hostLive.runningIds.has(sid)) {
-        return { decided: true, running: true, archived: false };
+      const reduxWaiting = hostLive.waitingIds.has(sid);
+      const reduxCanceling = hostLive.cancelingIds.has(sid);
+      const reduxRunning = hostLive.runningIds.has(sid);
+      if (reduxWaiting || domNeedsReviewNow) {
+        return {
+          decided: true,
+          running: Boolean(reduxRunning || domRunningNow),
+          archived: false,
+          canceling: reduxCanceling,
+          waitingForUser: true,
+          pausedResume: false,
+          terminalKind,
+          foregroundVisible,
+          domAligned,
+          hasHostStore: true
+        };
+      }
+      if (reduxCanceling) {
+        return {
+          decided: true,
+          running: true,
+          archived: false,
+          canceling: true,
+          waitingForUser: false,
+          pausedResume: false,
+          terminalKind: 'canceled',
+          foregroundVisible,
+          domAligned,
+          hasHostStore: true
+        };
+      }
+      if (reduxRunning) {
+        return {
+          decided: true,
+          running: true,
+          archived: false,
+          canceling: false,
+          waitingForUser: false,
+          pausedResume: false,
+          terminalKind,
+          foregroundVisible,
+          domAligned,
+          hasHostStore: true
+        };
       }
       if (hostLive.knownIds.has(sid)) {
-        return { decided: true, running: domRunningNow, archived: false };
+        return {
+          decided: true,
+          running: domRunningNow,
+          archived: false,
+          canceling: false,
+          waitingForUser: domNeedsReviewNow,
+          pausedResume: !domRunningNow && domPausedResumeNow,
+          terminalKind,
+          foregroundVisible,
+          domAligned,
+          hasHostStore: true
+        };
       }
     }
 
+    // 2. Without host store: aligned foreground session relies on real DOM controls and backend terminal signals
     if (isActiveRoute) {
-      if (domScope?.aligned) {
-        return { decided: true, running: domRunningNow, archived: false };
+      if (domAligned) {
+        return {
+          decided: true,
+          running: domRunningNow,
+          archived: false,
+          canceling: false,
+          waitingForUser: domNeedsReviewNow,
+          pausedResume: !domRunningNow && !domNeedsReviewNow && domPausedResumeNow,
+          terminalKind,
+          foregroundVisible,
+          domAligned: true,
+          hasHostStore: false
+        };
       }
-      return { decided: false, running: false, archived: false };
+      return undecided;
     }
 
+    // 3. Background fallback without host store: check active non-stale pending dispatches
     if (typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
       for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
         if (normalizeSessionStatusId(rawRoute) !== sid) continue;
@@ -1486,33 +1873,297 @@
         if (stale) {
           dynamicBgPendingByRoute.delete(rawRoute);
         } else if (entry && (entry.stage === 'dispatched' || entry.stage === 'thinking_or_streaming')) {
-          return { decided: true, running: true, archived: false };
+          return {
+            decided: true,
+            running: true,
+            archived: false,
+            canceling: false,
+            waitingForUser: false,
+            pausedResume: false,
+            terminalKind: 'normal',
+            foregroundVisible: false,
+            domAligned: false,
+            hasHostStore: false
+          };
         }
       }
     }
     if (state.livePendingRequest && state.livePendingRequest.stage !== 'queued') {
       if (normalizeSessionStatusId(state.livePendingRequest.cascadeId || '') === sid) {
-        return { decided: true, running: true, archived: false };
+        return {
+          decided: true,
+          running: true,
+          archived: false,
+          canceling: false,
+          waitingForUser: false,
+          pausedResume: false,
+          terminalKind: 'normal',
+          foregroundVisible: false,
+          domAligned: false,
+          hasHostStore: false
+        };
       }
     }
 
     const rec = opts.record || null;
     const ageMs = rec ? (now - Number(rec.updatedAt || 0)) : 0;
     if (opts.force || (rec && rec.status !== 'in_progress') || ageMs >= 2500) {
-      return { decided: true, running: false, archived: false };
+      return {
+        decided: true,
+        running: false,
+        archived: false,
+        canceling: false,
+        waitingForUser: false,
+        pausedResume: false,
+        terminalKind,
+        foregroundVisible: false,
+        domAligned: false,
+        hasHostStore: false
+      };
     }
-    return { decided: false, running: false, archived: false };
+    return undecided;
+  }
+
+  /**
+   * Pure deterministic FSM transition solver (Guards G0-G12).
+   * Shared by both foreground sync and periodic background reconciliation to guarantee zero ping-pong divergence.
+   * Returns { action: 'noop' | 'set' | 'clear', status, reason }.
+   */
+  function resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now) {
+    if (!autoSessionStatusEnabled) {
+      return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
+    }
+    if (!verdict || !verdict.decided) {
+      return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
+    }
+    if (verdict.archived) {
+      rt.wasRunning = false;
+      rt.unreadReviewVisibleSinceMs = 0;
+      return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
+    }
+
+    const isLegacyAutoInProg = Boolean(existing && isLegacyAutoInProgressRecord(existing));
+    const isAutoEntry = Boolean(existing && existing.source === 'auto');
+    const isManualEntry = Boolean(existing && !isAutoEntry && !isLegacyAutoInProg);
+
+    // G3: Hard-locked manual milestone statuses (e.g. shipped) are never overwritten by auto-detection
+    if (isManualEntry && MANUAL_HARD_LOCK_STATUSES.has(existing.status)) {
+      return { action: 'noop', status: existing.status, reason: '' };
+    }
+
+    // Track explicit cancel observation while canceling or canceled
+    if (verdict.canceling) {
+      if (rt.runEpoch <= 0) rt.runEpoch = 1;
+      rt.wasRunning = true;
+      rt.cancelObservedInEpoch = rt.runEpoch;
+    }
+
+    const isActivelyRunning = Boolean(verdict.running && !verdict.waitingForUser);
+    const isRunningOrWaiting = Boolean(verdict.running || verdict.waitingForUser || verdict.canceling);
+    const alreadyMarkedRunning = Boolean((isAutoEntry || isLegacyAutoInProg) && existing.status === 'in_progress');
+    const isNewRunEdge = Boolean(isActivelyRunning && !rt.wasRunning && !alreadyMarkedRunning);
+
+    if (isNewRunEdge) {
+      rt.runEpoch += 1;
+      rt.wasRunning = true;
+      rt.cancelObservedInEpoch = 0;
+      rt.manualLock = false;
+      rt.manualClearedWhileIdle = false;
+      rt.unreadReviewVisibleSinceMs = 0;
+      rt.unreadReviewInteracted = false;
+    }
+
+    // G4: Preserve manual annotations while idle or during the same locked run; only a fresh IDLE->RUNNING edge unlocks non-shipped manual statuses
+    if (isManualEntry) {
+      if (!isNewRunEdge) {
+        if (!isRunningOrWaiting) rt.wasRunning = false;
+        return { action: 'noop', status: existing.status, reason: '' };
+      }
+    }
+    if (!existing && rt.manualClearedWhileIdle && !isNewRunEdge) {
+      return { action: 'noop', status: null, reason: '' };
+    }
+    if (rt.manualLock && rt.manualLockEpoch > 0 && rt.manualLockEpoch === rt.runEpoch) {
+      if (!isRunningOrWaiting) {
+        rt.wasRunning = false;
+        rt.manualLock = false;
+      }
+      return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
+    }
+
+    // G7: Highest priority actionable signal — agent is waiting for user approval/input (even if Redux status is still RUNNING)
+    if (verdict.waitingForUser) {
+      if (verdict.running) {
+        rt.wasRunning = true;
+        if (rt.runEpoch <= 0) rt.runEpoch = 1;
+      }
+      rt.unreadReviewVisibleSinceMs = 0;
+      rt.unreadReviewInteracted = false;
+      rt.lastAutoStatus = 'in_review';
+      rt.lastAutoReason = 'awaiting_user_action';
+      if (isAutoEntry && existing.status === 'in_review' && existing.reason === 'awaiting_user_action') {
+        return { action: 'noop', status: 'in_review', reason: 'awaiting_user_action' };
+      }
+      return { action: 'set', status: 'in_review', reason: 'awaiting_user_action' };
+    }
+
+    // G5: Running or canceling -> in_progress
+    if (verdict.running || verdict.canceling) {
+      if (!rt.wasRunning) {
+        rt.wasRunning = true;
+        if (rt.runEpoch <= 0) rt.runEpoch = 1;
+      }
+      rt.unreadReviewVisibleSinceMs = 0;
+      rt.unreadReviewInteracted = false;
+      rt.lastAutoStatus = 'in_progress';
+      rt.lastAutoReason = 'running';
+      if (isAutoEntry && existing.status === 'in_progress' && existing.reason === 'running') {
+        return { action: 'noop', status: 'in_progress', reason: 'running' };
+      }
+      return { action: 'set', status: 'in_progress', reason: 'running' };
+    }
+
+    // Below here: session is NOT running, NOT waiting for user approval, and NOT canceling.
+    // G12: Clean up legacy un-sourced stale in_progress residue from pre-source versions
+    if (isLegacyAutoInProg && !rt.wasRunning) {
+      rt.lastAutoStatus = null;
+      rt.lastAutoReason = '';
+      return { action: 'clear', status: null, reason: '' };
+    }
+
+    const endedFromRunning = Boolean(rt.wasRunning || (isAutoEntry && existing.status === 'in_progress'));
+
+    // G8: RUNNING -> IDLE transition: settle into concrete terminal status instead of clearing to none
+    if (endedFromRunning) {
+      rt.wasRunning = false;
+      rt.lastRunEndedAtMs = now;
+      rt.lastEndedEpoch = rt.runEpoch;
+      rt.unreadReviewVisibleSinceMs = 0;
+      rt.unreadReviewInteracted = false;
+
+      let nextStatus = 'completed';
+      let nextReason = 'completed';
+      if (verdict.terminalKind === 'canceled') {
+        nextStatus = 'canceled';
+        nextReason = 'user_canceled';
+      } else if (verdict.pausedResume || verdict.terminalKind === 'paused') {
+        nextStatus = 'paused';
+        nextReason = 'paused_resume';
+      } else if (verdict.terminalKind === 'blocked') {
+        nextStatus = 'blocked';
+        nextReason = 'error_blocked';
+      } else if (!verdict.foregroundVisible) {
+        nextStatus = 'in_review';
+        nextReason = 'bg_completed_unread';
+      } else {
+        nextStatus = 'completed';
+        nextReason = 'completed';
+      }
+
+      // Consume the epoch cancel marker once settled so it never leaks into later transitions
+      if (rt.cancelObservedInEpoch === rt.runEpoch) {
+        rt.cancelObservedInEpoch = 0;
+      }
+
+      rt.lastAutoStatus = nextStatus;
+      rt.lastAutoReason = nextReason;
+      if (isAutoEntry && existing.status === nextStatus && existing.reason === nextReason) {
+        return { action: 'noop', status: nextStatus, reason: nextReason };
+      }
+      return { action: 'set', status: nextStatus, reason: nextReason };
+    }
+
+    // G9 & G10: Idle auto-managed records — post-run late error/cancel revision + background-unread review settlement
+    if (isAutoEntry) {
+      const withinPostRunWindow = Boolean(rt.lastRunEndedAtMs > 0 && (now - rt.lastRunEndedAtMs) <= AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS);
+      const isBgUnread = existing.status === 'in_review' && existing.reason === 'bg_completed_unread';
+      const isAwaitingAction = existing.status === 'in_review' && existing.reason === 'awaiting_user_action';
+      const isPausedResume = existing.status === 'paused' && existing.reason === 'paused_resume';
+
+      // G9a: Late authoritative error/cancel/pause arrives shortly after IDLE or when opening a background-unread session
+      if ((existing.status === 'completed' && withinPostRunWindow) || isBgUnread) {
+        if (verdict.terminalKind === 'canceled') {
+          rt.lastAutoStatus = 'canceled';
+          rt.lastAutoReason = 'user_canceled';
+          return { action: 'set', status: 'canceled', reason: 'user_canceled' };
+        }
+        if (verdict.pausedResume || verdict.terminalKind === 'paused') {
+          rt.lastAutoStatus = 'paused';
+          rt.lastAutoReason = 'paused_resume';
+          return { action: 'set', status: 'paused', reason: 'paused_resume' };
+        }
+        if (verdict.terminalKind === 'blocked') {
+          rt.lastAutoStatus = 'blocked';
+          rt.lastAutoReason = 'error_blocked';
+          return { action: 'set', status: 'blocked', reason: 'error_blocked' };
+        }
+      }
+
+      // G9b: Previously awaiting approval or paused_resume, but aligned foreground DOM confirms the blocker control is gone
+      if ((isAwaitingAction || isPausedResume) && verdict.domAligned && !verdict.waitingForUser && !verdict.pausedResume) {
+        if (verdict.terminalKind === 'canceled') {
+          rt.lastAutoStatus = 'canceled';
+          rt.lastAutoReason = 'user_canceled';
+          return { action: 'set', status: 'canceled', reason: 'user_canceled' };
+        }
+        if (verdict.terminalKind === 'blocked') {
+          rt.lastAutoStatus = 'blocked';
+          rt.lastAutoReason = 'error_blocked';
+          return { action: 'set', status: 'blocked', reason: 'error_blocked' };
+        }
+        rt.lastAutoStatus = 'completed';
+        rt.lastAutoReason = 'completed';
+        return { action: 'set', status: 'completed', reason: 'completed' };
+      }
+
+      // G10: Background-completed unread review settles to completed once the user actively views the aligned foreground session
+      if (isBgUnread) {
+        if (verdict.foregroundVisible) {
+          if (rt.unreadReviewVisibleSinceMs <= 0) {
+            rt.unreadReviewVisibleSinceMs = now;
+          }
+          if (rt.unreadReviewInteracted || (now - rt.unreadReviewVisibleSinceMs) >= AUTO_REVIEW_READ_SETTLE_MS) {
+            rt.unreadReviewVisibleSinceMs = 0;
+            rt.unreadReviewInteracted = false;
+            rt.lastAutoStatus = 'completed';
+            rt.lastAutoReason = 'completed';
+            return { action: 'set', status: 'completed', reason: 'completed' };
+          }
+        } else {
+          rt.unreadReviewVisibleSinceMs = 0;
+        }
+      }
+
+      // Preserve existing auto terminal status (completed / blocked / canceled / paused / in_review)
+      return { action: 'noop', status: existing.status, reason: existing.reason || '' };
+    }
+
+    // G11: Untracked idle cold session — only annotate if there is concrete unresolved foreground evidence
+    if (!existing) {
+      if (verdict.pausedResume) {
+        rt.lastAutoStatus = 'paused';
+        rt.lastAutoReason = 'paused_resume';
+        return { action: 'set', status: 'paused', reason: 'paused_resume' };
+      }
+      if (verdict.domAligned && verdict.terminalKind === 'blocked') {
+        rt.lastAutoStatus = 'blocked';
+        rt.lastAutoReason = 'error_blocked';
+        return { action: 'set', status: 'blocked', reason: 'error_blocked' };
+      }
+    }
+
+    return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
   }
 
   let lastAutoStatusReconcileAtMs = 0;
 
   function reconcileAutoSessionStatuses(opts = {}) {
     if (!autoSessionStatusEnabled && opts.allowWhenAutoDisabled !== true) {
-      return { changed: false, removedIds: [], addedIds: [] };
+      return { changed: false, removedIds: [], addedIds: [], updatedIds: [] };
     }
     const now = Date.now();
     if (!opts.force && now - lastAutoStatusReconcileAtMs < 1000) {
-      return { changed: false, removedIds: [], addedIds: [] };
+      return { changed: false, removedIds: [], addedIds: [], updatedIds: [] };
     }
     lastAutoStatusReconcileAtMs = now;
 
@@ -1520,6 +2171,7 @@
     const hostLive = readHostLiveTrajectoryState();
     const activeRoute = normalizeSessionStatusId(state.route || '');
 
+    // Keep a 4s grace window for newly dispatched messages before Redux flips to RUNNING
     if (hostLive.hasHostStore && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
       for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
         const normRoute = normalizeSessionStatusId(rawRoute);
@@ -1534,60 +2186,71 @@
     const nextMap = { ...map };
     const removedIds = [];
     const addedIds = [];
+    const updatedIds = [];
     let changed = false;
 
-    for (const [rawKey, rec] of Object.entries(map)) {
+    const candidateIds = new Set();
+    for (const rawKey of Object.keys(map)) {
       const sid = normalizeSessionStatusId(rawKey);
       if (!sid) {
         delete nextMap[rawKey];
         changed = true;
         continue;
       }
-      if (!isAutoManagedSessionStatusRecord(rec)) continue;
+      candidateIds.add(sid);
+    }
+    if (autoSessionStatusEnabled && hostLive.hasHostStore) {
+      for (const sid of hostLive.runningIds) candidateIds.add(sid);
+      for (const sid of hostLive.cancelingIds) candidateIds.add(sid);
+      for (const sid of hostLive.waitingIds) candidateIds.add(sid);
+    }
+    for (const sid of sessionAutoStatusRuntime.keys()) {
+      const rt = sessionAutoStatusRuntime.get(sid);
+      if (rt?.wasRunning) candidateIds.add(sid);
+    }
 
-      const verdict = evaluateSessionRunningTruth(sid, { hostLive, nowMs: now, force: Boolean(opts.force), record: rec });
-      if (!verdict.decided) continue;
+    for (const sid of candidateIds) {
+      const rawExisting = nextMap[sid] || null;
+      const existing = rawExisting
+        ? {
+          status: typeof rawExisting === 'string' ? rawExisting : String(rawExisting.status || '').trim(),
+          source: (typeof rawExisting === 'object' && (rawExisting.source === 'auto' || rawExisting.source === 'manual')) ? rawExisting.source : '',
+          reason: normalizeAutoStatusReason(typeof rawExisting === 'object' ? rawExisting.reason : '', typeof rawExisting === 'object' ? rawExisting.source : ''),
+          updatedAt: (typeof rawExisting === 'object' && Number.isFinite(Number(rawExisting.updatedAt))) ? Number(rawExisting.updatedAt) : 0
+        }
+        : null;
 
-      if (!verdict.running) {
-        delete nextMap[rawKey];
-        if (sid !== rawKey) delete nextMap[sid];
-        const rt = sessionAutoStatusRuntime.get(sid);
-        if (rt) {
-          rt.wasRunning = false;
-          rt.lastAutoStatus = null;
+      const rt = getOrCreateAutoStatusRuntime(sid);
+      const verdict = evaluateSessionRunningTruth(sid, { hostLive, nowMs: now, force: Boolean(opts.force), record: existing });
+      const transition = resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now);
+
+      if (transition.action === 'clear') {
+        for (const k of Object.keys(nextMap)) {
+          if (normalizeSessionStatusId(k) === sid) delete nextMap[k];
         }
         removedIds.push(sid);
         changed = true;
-      } else if (rawKey !== sid || rec.status !== 'in_progress' || rec.source !== 'auto') {
-        delete nextMap[rawKey];
-        nextMap[sid] = { status: 'in_progress', updatedAt: Number(rec?.updatedAt || now) || now, source: 'auto' };
-        changed = true;
-      }
-    }
-
-    if (autoSessionStatusEnabled && hostLive.hasHostStore) {
-      for (const runSid of hostLive.runningIds) {
-        if (!runSid || hostLive.archivedIds.has(runSid)) continue;
-        const existing = nextMap[runSid];
-        if (existing && !isAutoManagedSessionStatusRecord(existing)) continue;
-        const rt = sessionAutoStatusRuntime.get(runSid);
-        if (rt?.manualLock) continue;
-        if (!existing || existing.status !== 'in_progress' || existing.source !== 'auto') {
-          nextMap[runSid] = { status: 'in_progress', updatedAt: now, source: 'auto' };
-          const nextRt = rt || { wasRunning: false, manualLock: false, lastAutoStatus: null };
-          nextRt.wasRunning = true;
-          nextRt.lastAutoStatus = 'in_progress';
-          sessionAutoStatusRuntime.set(runSid, nextRt);
-          addedIds.push(runSid);
-          changed = true;
+      } else if (transition.action === 'set' && transition.status) {
+        for (const k of Object.keys(nextMap)) {
+          if (normalizeSessionStatusId(k) === sid) delete nextMap[k];
         }
+        nextMap[sid] = transition.reason
+          ? { status: transition.status, updatedAt: now, source: 'auto', reason: transition.reason }
+          : { status: transition.status, updatedAt: now, source: 'auto' };
+        if (!existing) addedIds.push(sid);
+        else updatedIds.push(sid);
+        changed = true;
       }
     }
 
     if (changed) {
       writeSessionStatusMap(nextMap, { autoWrite: true });
       notifySessionStatusChanged('', null);
-      if (activeRoute && (removedIds.includes(activeRoute) || addedIds.includes(activeRoute)) && canSyncStatusPillForSession(activeRoute)) {
+      const activeTouched = Boolean(
+        activeRoute
+        && (removedIds.includes(activeRoute) || addedIds.includes(activeRoute) || updatedIds.includes(activeRoute))
+      );
+      if (activeTouched && canSyncStatusPillForSession(activeRoute)) {
         lastStatusPillSyncSig = '';
         const activeNext = nextMap[activeRoute]?.status || 'none';
         try {
@@ -1600,7 +2263,7 @@
         } catch { }
       }
     }
-    return { changed, removedIds, addedIds };
+    return { changed, removedIds, addedIds, updatedIds };
   }
 
   function syncAutoSessionStatusForCurrentRoute(explicitSid = '', explicitSignal = null) {
@@ -1609,50 +2272,96 @@
     if (!sid || sid === 'default') return null;
 
     const existingEntry = readExplicitSessionStatusEntryForId(sid);
-    if (existingEntry && !isAutoManagedSessionStatusRecord(existingEntry)) {
-      return existingEntry.status;
-    }
+    const rt = getOrCreateAutoStatusRuntime(sid);
+    const now = Date.now();
+    const verdict = evaluateSessionRunningTruth(sid, { explicitSignal, nowMs: now, record: existingEntry });
+    const transition = resolveAutoSessionStatusTransition(sid, existingEntry, verdict, rt, now);
 
-    const verdict = evaluateSessionRunningTruth(sid, { explicitSignal, record: existingEntry });
-    if (!verdict.decided) {
-      return existingEntry ? existingEntry.status : null;
-    }
-
-    let rt = sessionAutoStatusRuntime.get(sid);
-    if (!rt) {
-      rt = { wasRunning: false, manualLock: false, lastAutoStatus: null };
-      sessionAutoStatusRuntime.set(sid, rt);
-    }
-
-    if (verdict.running) {
-      if (!rt.wasRunning) {
-        rt.manualLock = false;
+    if (transition.action === 'set' && transition.status) {
+      writeSessionStatusForId(sid, transition.status, { source: 'auto', reason: transition.reason });
+      if (canSyncStatusPillForSession(sid)) {
+        lastStatusPillSyncSig = '';
+        try {
+          sessionStatusPillCtrl?.sync?.({
+            sessionId: sid,
+            status: transition.status,
+            autoEnabled: autoSessionStatusEnabled,
+            animate: true
+          });
+        } catch { }
       }
-      rt.wasRunning = true;
-      if (!rt.manualLock) {
-        if (!existingEntry || existingEntry.status !== 'in_progress' || existingEntry.source !== 'auto') {
-          writeSessionStatusForId(sid, 'in_progress', { source: 'auto' });
-          rt.lastAutoStatus = 'in_progress';
-          if (canSyncStatusPillForSession(sid)) {
-            lastStatusPillSyncSig = '';
-            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'in_progress', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
-          }
-        }
-      }
-      return 'in_progress';
+      return transition.status;
     }
 
-    rt.wasRunning = false;
-    rt.lastAutoStatus = null;
-    if (existingEntry && isAutoManagedSessionStatusRecord(existingEntry)) {
+    if (transition.action === 'clear') {
       clearSessionStatusForId(sid, { autoWrite: true });
       if (canSyncStatusPillForSession(sid)) {
         lastStatusPillSyncSig = '';
-        try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'none', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+        try {
+          sessionStatusPillCtrl?.sync?.({
+            sessionId: sid,
+            status: 'none',
+            autoEnabled: autoSessionStatusEnabled,
+            animate: true
+          });
+        } catch { }
       }
+      return null;
     }
-    return null;
+
+    return existingEntry ? existingEntry.status : null;
   }
+
+  // Listen for foreground reading interaction (to settle bg_completed_unread -> completed) and host stop-button cancel clicks
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const onAutoStatusReadInteraction = (ev) => {
+      if (state.disposed || !autoSessionStatusEnabled) return;
+      const activeSid = normalizeSessionStatusId(state.route || '');
+      if (!activeSid || activeSid === 'default') return;
+      const target = ev?.target;
+      if (!target || target.closest?.('#ag-context-meter, #ag-session-status-pill-host, [data-ag-ws-owned="true"]')) return;
+      if (!target.closest?.('[data-testid="conversation-view"], .surface-composer')) return;
+      const existing = readExplicitSessionStatusEntryForId(activeSid);
+      if (!existing || existing.source !== 'auto' || existing.status !== 'in_review' || existing.reason !== 'bg_completed_unread') return;
+      const domScope = resolveActiveConversationDomScope(activeSid);
+      if (!domScope.aligned) return;
+      const rt = getOrCreateAutoStatusRuntime(activeSid);
+      if (!rt || rt.unreadReviewInteracted) return;
+      rt.unreadReviewInteracted = true;
+      try { syncAutoSessionStatusForCurrentRoute(activeSid); } catch { }
+    };
+    const onAutoStatusStopClick = (ev) => {
+      if (state.disposed) return;
+      const btn = ev?.target?.closest?.('button, [role="button"]');
+      if (!btn || btn.closest?.('#ag-context-meter, #ag-session-status-pill-host, [data-ag-ws-owned="true"]')) return;
+      const tid = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
+      const aria = String(btn.getAttribute?.('aria-label') || '');
+      const isStopTrigger = Boolean(
+        tid === 'input-cancel-button'
+        || tid === 'stop-button'
+        || tid === 'composer-stop-button'
+        || tid.includes('cancel-generation')
+        || /^(?:stop|cancel|停止)/i.test(aria.trim())
+        || /stop generating|stop response|停止生成|停止回复/i.test(aria)
+      );
+      if (!isStopTrigger) return;
+      const activeSid = normalizeSessionStatusId(resolveActiveConversationIdForStatusPill?.() || state.route || '');
+      if (activeSid) noteSessionCancelObserved(activeSid);
+    };
+    document.addEventListener('pointerdown', onAutoStatusReadInteraction, true);
+    document.addEventListener('wheel', onAutoStatusReadInteraction, { capture: true, passive: true });
+    document.addEventListener('focusin', onAutoStatusReadInteraction, true);
+    document.addEventListener('click', onAutoStatusStopClick, true);
+    activeDisposers.add(() => {
+      try {
+        document.removeEventListener('pointerdown', onAutoStatusReadInteraction, true);
+        document.removeEventListener('wheel', onAutoStatusReadInteraction, true);
+        document.removeEventListener('focusin', onAutoStatusReadInteraction, true);
+        document.removeEventListener('click', onAutoStatusStopClick, true);
+      } catch { }
+    });
+  }
+
   function notifySessionStatusChanged(sessionId, status) {
     try {
       if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
@@ -1672,13 +2381,17 @@
       ? AGStatusPill.normalizeStatus(status)
       : String(status || 'draft');
     const source = opts.source === 'auto' ? 'auto' : 'manual';
+    const reason = normalizeAutoStatusReason(opts.reason, source);
     const map = readSessionStatusMap();
+    // Single status per conversation: purge any case-variant keys before writing
     for (const key of Object.keys(map)) {
       if (normalizeSessionStatusId(key) === sid) {
         delete map[key];
       }
     }
-    map[sid] = { status: clean, updatedAt: Date.now(), source };
+    map[sid] = reason
+      ? { status: clean, updatedAt: Date.now(), source, reason }
+      : { status: clean, updatedAt: Date.now(), source };
     writeSessionStatusMap(map, { autoWrite: source === 'auto' });
     notifySessionStatusChanged(sid, clean);
     return clean;
@@ -33383,6 +34096,9 @@
     };
 
     const processOutgoingBody = (rawBody, channel, urlOrProc, contentType = '') => {
+      if (urlOrProc && /CancelCascade|AbortCascade/i.test(String(urlOrProc))) {
+        noteSessionCancelObserved(state.route);
+      }
       if (urlOrProc && /CancelCascade|DeleteQueued|RemoveQueued|AbortCascade/i.test(String(urlOrProc))) {
         cancelOrEditQueuedPendingRequest('rpc_cancel');
       }
@@ -33518,6 +34234,9 @@
           const urlStr = typeof resource === 'string'
             ? resource
             : (resource && resource.url ? resource.url : String(resource || ''));
+          if (urlStr && /CancelCascade|AbortCascade/i.test(urlStr)) {
+            noteSessionCancelObserved(state.route);
+          }
           if (urlStr && /CancelCascade|DeleteQueued|RemoveQueued|AbortCascade/i.test(urlStr)) {
             cancelOrEditQueuedPendingRequest('rpc_cancel');
           }
@@ -48903,9 +49622,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const targetId = normalizeSessionStatusId(sid);
         writeSessionStatusForId(targetId, nextStatus, { source: 'manual' });
         if (targetId) {
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
-          rt.manualLock = true;
-          sessionAutoStatusRuntime.set(targetId, rt);
+          markSessionStatusManualOverride(targetId);
         }
         if (targetId && sameRouteId(targetId, resolveActiveConversationIdForStatusPill?.() || '')) {
           lastStatusPillSyncSig = '';
@@ -48916,12 +49633,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const targetId = normalizeSessionStatusId(sid);
         clearSessionStatusForId(targetId);
         if (targetId) {
-          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
-          if (runningNow) rt.wasRunning = true;
-          rt.manualLock = true;
-          rt.lastAutoStatus = null;
-          sessionAutoStatusRuntime.set(targetId, rt);
+          markSessionStatusManualClear(targetId);
         }
         if (targetId && sameRouteId(targetId, resolveActiveConversationIdForStatusPill?.() || '')) {
           lastStatusPillSyncSig = '';
@@ -64650,9 +65362,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const statusSource = source === 'auto' ? 'auto' : 'manual';
           writeSessionStatusForId(targetId, nextStatus, { source: statusSource });
           if (statusSource === 'manual') {
-            const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
-            rt.manualLock = true;
-            sessionAutoStatusRuntime.set(targetId, rt);
+            markSessionStatusManualOverride(targetId);
           }
           lastStatusPillSyncSig = '';
         },
@@ -64660,12 +65370,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const targetId = normalizeSessionStatusId(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '');
           if (!targetId) return;
           clearSessionStatusForId(targetId);
-          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
-          if (runningNow) rt.wasRunning = true;
-          rt.manualLock = true;
-          rt.lastAutoStatus = null;
-          sessionAutoStatusRuntime.set(targetId, rt);
+          markSessionStatusManualClear(targetId);
           lastStatusPillSyncSig = '';
         },
         onAutoToggle: (enabled) => {
@@ -78003,13 +78708,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (id) checkHostDomCompactionSignals();
         try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
         try { ensureTopbarUsageStripMounted(); } catch { }
-        try { reconcileAutoSessionStatuses(); } catch { }
         try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
         try { auxFileTabsCtrl?.syncConversationScope?.(id || resolveActiveConversationIdForStatusPill?.() || '__draft__'); } catch { }
         try { composerDraftsCtrl?.syncScope?.(); } catch { }
         if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
           syncBackgroundSplitPaneSessions(nextLayout);
         }
+      }
+      // Run O(1)-cached auto-status reconciliation on its own 1s cadence (not throttled to 2.5s idle DOM sweep)
+      if (autoSessionStatusEnabled && id === prevRoute) {
+        try { reconcileAutoSessionStatuses(); } catch { }
       }
     }
     if (id && !state.requestBusy && Date.now() >= state.requestNext) void requestPoll(state.generation, id);
@@ -80024,7 +80732,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setSessionStatusForTest: (status, sid, opts = {}) => {
       const targetSid = normalizeSessionStatusId(sid || resolveActiveConversationIdForStatusPill() || '');
       const saved = writeSessionStatusForId(targetSid, status, opts);
-      syncSessionStatusPill();
+      if (opts?.source !== 'auto' && targetSid) {
+        markSessionStatusManualOverride(targetSid);
+      }
+      syncSessionStatusPill({ skipAutoStatus: opts?.source !== 'auto' });
       return { sessionId: targetSid, status: saved, pillState: sessionStatusPillCtrl?.getState?.() || null };
     },
     reconcileAutoSessionStatusesForTest: (opts = { force: true }) => reconcileAutoSessionStatuses(opts),
@@ -80035,15 +80746,21 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getContextMenuHub: () => contextMenuHubCtrl,
     openSessionExportModal: (info) => sessionExportCtrl?.openExportModal?.(info || {}),
     clearSessionStatusForTest: (sid) => {
-      const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
+      const targetSid = normalizeSessionStatusId(sid || resolveActiveConversationIdForStatusPill() || '');
       clearSessionStatusForId(targetSid);
-      syncSessionStatusPill({ force: true });
+      if (targetSid) markSessionStatusManualClear(targetSid);
+      syncSessionStatusPill({ force: true, skipAutoStatus: true });
       return { sessionId: targetSid, status: readExplicitSessionStatusForId(targetSid), pillState: sessionStatusPillCtrl?.getState?.() || null };
+    },
+    noteSessionCancelForTest: (sid) => noteSessionCancelObserved(sid),
+    getSessionAutoStatusRuntimeForTest: (sid) => {
+      const rt = sessionAutoStatusRuntime.get(normalizeSessionStatusId(sid || state.route || ''));
+      return rt ? { ...rt } : null;
     },
     syncAutoSessionStatusForTest: (sid, sig) => {
       const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
       const res = syncAutoSessionStatusForCurrentRoute(targetSid, sig);
-      return { sessionId: targetSid, status: res, stored: readExplicitSessionStatusForId(targetSid) };
+      return { sessionId: targetSid, status: res, stored: readExplicitSessionStatusForId(targetSid), entry: readExplicitSessionStatusEntryForId(targetSid) };
     },
     setAutoSessionStatusEnabledForTest: (enabled) => setAutoSessionStatusEnabled(enabled),
     getNextPromptStateForTest: () => ({
