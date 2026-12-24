@@ -660,8 +660,8 @@
       const parsed = Date.parse(rec.created_at);
       if (Number.isFinite(parsed) && parsed > 0) ts = parsed;
     }
-    let dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(rec?.date || '')) ? String(rec.date) : '';
-    if (!dateStr && ts) dateStr = formatLocalYmd(new Date(ts));
+    const fallbackDate = /^\d{4}-\d{2}-\d{2}$/.test(String(rec?.date || '')) ? String(rec.date) : '';
+    const dateStr = ts ? formatLocalYmd(new Date(ts)) : fallbackDate;
     let hour = null;
     if (ts) {
       const h = new Date(ts).getHours();
@@ -3849,10 +3849,17 @@
     let activePopoverCleanup = null;
     let activeSelectItemsMap = new WeakMap();
     const activeStripCleanups = new Map();
+    const rectInvalidators = new Set();
+    const tooltipSizeCache = new Map();
     let readoutCleanups = [];
     let wfRafId = null;
     let wfWatchdogId = null;
     let agentRafId = null;
+    let hoverRafId = null;
+    let pendingHoverFrameFn = null;
+    let lastTooltipHtml = '';
+    let lastTooltipTransform = '';
+    let tooltipOpen = false;
     let kdeHoverCleanup = null;
     let invalidateKdeRectFn = null;
     let activeRaceButton = null;
@@ -3864,6 +3871,7 @@
     let visibilityCacheValue = null;
     let visibilityCacheAt = -Infinity;
     let visibilityBound = false;
+    let scrollDocBound = false;
     let toastTimer = null;
     let resizeObs = null;
     let activeGlobalListeners = 0;
@@ -4002,10 +4010,61 @@
     }
 
     function clearReadoutCleanups() {
+      cancelHoverRaf();
       while (readoutCleanups.length) {
         const fn = readoutCleanups.pop();
         try { fn(); } catch { }
       }
+    }
+
+    function invalidateCachedRects() {
+      for (const fn of rectInvalidators) {
+        try { fn(); } catch { }
+      }
+      if (typeof invalidateKdeRectFn === 'function') {
+        try { invalidateKdeRectFn(); } catch { }
+      }
+    }
+
+    function invalidateTooltipCache() {
+      tooltipSizeCache.clear();
+    }
+
+    function cancelHoverRaf() {
+      pendingHoverFrameFn = null;
+      if (hoverRafId !== null) {
+        try { win?.cancelAnimationFrame?.(hoverRafId); } catch { }
+        hoverRafId = null;
+      }
+    }
+
+    function scheduleHoverFrame(fn) {
+      if (disposed || typeof fn !== 'function') return;
+      if (typeof win?.requestAnimationFrame !== 'function') {
+        fn();
+        return;
+      }
+      if (hoverRafId !== null) {
+        pendingHoverFrameFn = fn;
+        return;
+      }
+      fn();
+      const onHoverFrame = () => {
+        hoverRafId = null;
+        if (disposed) {
+          pendingHoverFrameFn = null;
+          return;
+        }
+        const run = pendingHoverFrameFn;
+        pendingHoverFrameFn = null;
+        if (typeof run === 'function') {
+          run();
+          if (!disposed && hoverRafId === null) {
+            hoverRafId = win.requestAnimationFrame(onHoverFrame);
+          }
+        }
+      };
+      hoverRafId = win.requestAnimationFrame(onHoverFrame);
     }
 
     function closeActivePopover(opts = {}) {
@@ -4160,6 +4219,7 @@
 
     function clearKdeHover() {
       invalidateKdeRectFn = null;
+      cancelHoverRaf();
       if (typeof kdeHoverCleanup === 'function') {
         try { kdeHoverCleanup(); } catch { }
         kdeHoverCleanup = null;
@@ -4167,6 +4227,7 @@
     }
 
     function clearViewResources() {
+      cancelHoverRaf();
       hideTooltip();
       clearCrossDrag();
       clearRangeDrags();
@@ -4189,7 +4250,10 @@
       let startX = 0;
       let startScrollLeft = 0;
       let suppressClick = false;
+      let suppressClickTimer = null;
       let winBound = false;
+      let capturedPointerId = null;
+      let lastProcessedMoveEvent = null;
 
       const unbindWin = () => {
         if (!winBound) return;
@@ -4197,11 +4261,50 @@
         win?.removeEventListener?.('pointermove', onPointerMove);
         win?.removeEventListener?.('pointerup', onPointerUp);
         win?.removeEventListener?.('pointercancel', onPointerUp);
-        activeGlobalListeners = Math.max(0, activeGlobalListeners - 3);
+        win?.removeEventListener?.('blur', onPointerUp);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
+      };
+      const releaseCapture = () => {
+        if (capturedPointerId === null) return;
+        const pid = capturedPointerId;
+        capturedPointerId = null;
+        if (typeof stripEl.releasePointerCapture === 'function') {
+          try {
+            if (typeof stripEl.hasPointerCapture !== 'function' || stripEl.hasPointerCapture(pid)) {
+              stripEl.releasePointerCapture(pid);
+            }
+          } catch { }
+        }
+      };
+      const onPointerUp = () => {
+        unbindWin();
+        releaseCapture();
+        if (!dragging) return;
+        dragging = false;
+        lastProcessedMoveEvent = null;
+        stripEl.classList.remove('is-panning');
+        if (moved) {
+          suppressClick = true;
+          try { clearTimeout(suppressClickTimer); } catch { }
+          suppressClickTimer = setTimeout(() => {
+            suppressClick = false;
+            suppressClickTimer = null;
+          }, 120);
+        }
+      };
+      const onLostPointerCapture = () => {
+        capturedPointerId = null;
+        onPointerUp();
       };
       const onPointerMove = (e) => {
         if (!dragging) return;
-        const dx = Number(e.clientX || 0) - startX;
+        if (e && e === lastProcessedMoveEvent) return;
+        lastProcessedMoveEvent = e || null;
+        if (e && e.buttons === 0) {
+          onPointerUp();
+          return;
+        }
+        const dx = Number(e?.clientX || 0) - startX;
         if (!moved && Math.abs(dx) > 4) {
           moved = true;
           stripEl.classList.add('is-panning');
@@ -4210,29 +4313,29 @@
           stripEl.scrollLeft = Math.max(0, startScrollLeft - dx);
         }
       };
-      const onPointerUp = () => {
-        unbindWin();
-        if (!dragging) return;
-        dragging = false;
-        stripEl.classList.remove('is-panning');
-        if (moved) {
-          suppressClick = true;
-          setTimeout(() => { suppressClick = false; }, 120);
-        }
-      };
       const onPointerDown = (e) => {
         if (e.pointerType === 'touch') return;
         if (e.button !== undefined && e.button !== 0) return;
         dragging = true;
         moved = false;
+        lastProcessedMoveEvent = null;
         startX = Number(e.clientX || 0);
         startScrollLeft = Number(stripEl.scrollLeft || 0);
+        if (e.pointerId != null && typeof stripEl.setPointerCapture === 'function') {
+          try {
+            stripEl.setPointerCapture(e.pointerId);
+            capturedPointerId = e.pointerId;
+          } catch {
+            capturedPointerId = null;
+          }
+        }
         if (!winBound) {
           winBound = true;
           win?.addEventListener?.('pointermove', onPointerMove);
           win?.addEventListener?.('pointerup', onPointerUp);
           win?.addEventListener?.('pointercancel', onPointerUp);
-          activeGlobalListeners += 3;
+          win?.addEventListener?.('blur', onPointerUp);
+          activeGlobalListeners += 4;
         }
       };
       const onClickCapture = (e) => {
@@ -4261,12 +4364,23 @@
       };
 
       stripEl.addEventListener('pointerdown', onPointerDown);
+      stripEl.addEventListener('pointermove', onPointerMove);
+      stripEl.addEventListener('lostpointercapture', onLostPointerCapture);
       stripEl.addEventListener('click', onClickCapture, true);
       stripEl.addEventListener('wheel', onWheel, { passive: false });
 
       activeStripCleanups.set(stripEl, () => {
         unbindWin();
+        releaseCapture();
+        dragging = false;
+        moved = false;
+        lastProcessedMoveEvent = null;
+        try { clearTimeout(suppressClickTimer); } catch { }
+        suppressClickTimer = null;
+        stripEl.classList?.remove?.('is-panning');
         stripEl.removeEventListener('pointerdown', onPointerDown);
+        stripEl.removeEventListener('pointermove', onPointerMove);
+        stripEl.removeEventListener('lostpointercapture', onLostPointerCapture);
         stripEl.removeEventListener('click', onClickCapture, true);
         stripEl.removeEventListener('wheel', onWheel);
       });
@@ -4281,30 +4395,59 @@
       const actualStr = barEl.getAttribute('data-actual-text') || '';
       const sampleStr = barEl.getAttribute('data-sample-text') || '';
       const metricName = barEl.getAttribute('data-metric-name') || '';
+      const dec = unit === 's' ? 2 : 1;
+      const tipPrefix = `<div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div><div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>@ `;
+      const tipUnitEsc = escHtml(unit);
       let inspecting = false;
+      let cachedRect = null;
+      let pendingMove = null;
+      let lastCursorX = '';
+
+      const invalidateRect = () => { cachedRect = null; };
+      rectInvalidators.add(invalidateRect);
+
+      const measureRect = () => (barEl.getBoundingClientRect ? barEl.getBoundingClientRect() : { left: 0, top: 0, width: 200, height: 16 });
+      const getRect = () => {
+        if (!cachedRect) cachedRect = measureRect();
+        return cachedRect;
+      };
 
       const updateAt = (clientX, clientY) => {
-        const rect = barEl.getBoundingClientRect ? barEl.getBoundingClientRect() : { left: 0, top: 0, width: 200, height: 16 };
+        const rect = getRect();
         const w = rect.width > 0 ? rect.width : 200;
         const ratio = Math.max(0, Math.min(1, (Number(clientX || 0) - rect.left) / w));
         const scaleVal = ratio * maxScale;
-        if (cursorEl) cursorEl.style.transform = `translate3d(${(ratio * w).toFixed(1)}px, 0, 0)`;
+        if (cursorEl) {
+          const nextCursorX = (ratio * w).toFixed(1);
+          if (nextCursorX !== lastCursorX) {
+            lastCursorX = nextCursorX;
+            cursorEl.style.transform = `translate3d(${nextCursorX}px, 0, 0)`;
+          }
+        }
         barEl.classList.add('is-inspecting');
-        const dec = unit === 's' ? 2 : 1;
-        const tipHtml = `
-          <div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div>
-          <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">
-            ${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>
-            @ ${scaleVal.toFixed(dec)} ${escHtml(unit)} · ${Math.round(ratio * 100)}%
-          </div>`;
+        const tipHtml = `${tipPrefix}${scaleVal.toFixed(dec)} ${tipUnitEsc} · ${Math.round(ratio * 100)}%</div>`;
         showTooltip({ clientX: clientX ?? (rect.left + w / 2), clientY: clientY ?? rect.top }, tipHtml);
       };
 
+      const flushPendingMove = () => {
+        const pt = pendingMove;
+        pendingMove = null;
+        if (!pt || disposed) return;
+        updateAt(pt.clientX, pt.clientY);
+      };
+
+      const onPointerEnter = () => {
+        cachedRect = measureRect();
+      };
       const onEnterMove = (e) => {
-        updateAt(e.clientX, e.clientY);
+        pendingMove = { clientX: Number(e?.clientX || 0), clientY: Number(e?.clientY || 0) };
+        scheduleHoverFrame(flushPendingMove);
       };
       const onPointerDown = (e) => {
         inspecting = true;
+        pendingMove = null;
+        cancelHoverRaf();
+        if (!cachedRect) cachedRect = measureRect();
         updateAt(e.clientX, e.clientY);
       };
       const onPointerUp = () => {
@@ -4312,22 +4455,31 @@
         inspecting = false;
       };
       const onLeave = () => {
+        pendingMove = null;
         if (!inspecting) {
+          cachedRect = null;
+          lastCursorX = '';
+          cancelHoverRaf();
           barEl.classList.remove('is-inspecting');
           hideTooltip();
         }
       };
       const onFocus = () => {
-        const rect = barEl.getBoundingClientRect ? barEl.getBoundingClientRect() : { left: 80, top: 80, width: 200 };
+        cachedRect = measureRect();
         const fillPct = Number(barEl.getAttribute('data-fill-pct') || 50) / 100;
-        updateAt(rect.left + (rect.width || 200) * fillPct, rect.top);
+        updateAt(cachedRect.left + (cachedRect.width || 200) * fillPct, cachedRect.top);
       };
       const onBlur = () => {
         inspecting = false;
+        pendingMove = null;
+        cachedRect = null;
+        lastCursorX = '';
+        cancelHoverRaf();
         barEl.classList.remove('is-inspecting');
         hideTooltip();
       };
 
+      barEl.addEventListener('pointerenter', onPointerEnter);
       barEl.addEventListener('pointermove', onEnterMove);
       barEl.addEventListener('pointerdown', onPointerDown);
       barEl.addEventListener('pointerup', onPointerUp);
@@ -4335,6 +4487,10 @@
       barEl.addEventListener('focus', onFocus);
       barEl.addEventListener('blur', onBlur);
       readoutCleanups.push(() => {
+        rectInvalidators.delete(invalidateRect);
+        cachedRect = null;
+        pendingMove = null;
+        barEl.removeEventListener('pointerenter', onPointerEnter);
         barEl.removeEventListener('pointermove', onEnterMove);
         barEl.removeEventListener('pointerdown', onPointerDown);
         barEl.removeEventListener('pointerup', onPointerUp);
@@ -4743,24 +4899,55 @@
       };
     }
 
+    function buildTooltipSizeKey(html) {
+      return String(html || '').replace(/\d+(?:\.\d+)?/g, (m) => m.replace(/\d/g, '0'));
+    }
+
     function showTooltip(ev, html) {
       if (!tooltipEl || disposed) return;
-      tooltipEl.innerHTML = html;
-      tooltipEl.classList.add('is-open');
+      const nextHtml = String(html ?? '');
+      if (nextHtml !== lastTooltipHtml) {
+        tooltipEl.innerHTML = nextHtml;
+        lastTooltipHtml = nextHtml;
+      }
+      if (!tooltipOpen) {
+        tooltipEl.classList.add('is-open');
+        tooltipOpen = true;
+      }
       const pad = 12;
       const vw = Number(win?.innerWidth || 1280);
       const vh = Number(win?.innerHeight || 800);
-      const w = Number(tooltipEl.offsetWidth || 220);
-      const h = Number(tooltipEl.offsetHeight || 68);
+      const sig = buildTooltipSizeKey(nextHtml);
+      let dims = tooltipSizeCache.get(sig);
+      if (!dims) {
+        const w = Number(tooltipEl.offsetWidth || 220);
+        const h = Number(tooltipEl.offsetHeight || 68);
+        dims = { w, h };
+        if (tooltipSizeCache.size >= 256) {
+          const oldestKey = tooltipSizeCache.keys().next().value;
+          if (oldestKey !== undefined) tooltipSizeCache.delete(oldestKey);
+        }
+        tooltipSizeCache.set(sig, dims);
+      }
+      const { w, h } = dims;
       let x = Number(ev?.clientX || 0) + pad;
       let y = Number(ev?.clientY || 0) + pad;
       if (x + w > vw - 10) x = Number(ev?.clientX || 0) - w - pad;
       if (y + h > vh - 10) y = Number(ev?.clientY || 0) - h - pad;
-      tooltipEl.style.transform = `translate3d(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px, 0)`;
+      const nextTransform = `translate3d(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px, 0)`;
+      if (nextTransform !== lastTooltipTransform) {
+        tooltipEl.style.transform = nextTransform;
+        lastTooltipTransform = nextTransform;
+      }
     }
 
     function hideTooltip() {
-      if (tooltipEl) tooltipEl.classList.remove('is-open');
+      if (tooltipEl && tooltipOpen) {
+        tooltipEl.classList.remove('is-open');
+        tooltipOpen = false;
+      } else if (tooltipEl) {
+        tooltipEl.classList.remove('is-open');
+      }
     }
 
     function showToast(msg) {
@@ -5745,9 +5932,28 @@
       const MIN_PARTIAL_RACE_MS = 2400;
 
       const racers = rows.map(r => {
-        const both = r.samples.filter(s => s.streamingTps > 0 && s.ttftSec != null);
-        return { ...r, tps: median(both.map(s => s.streamingTps)), ttft: median(both.map(pickTtft)) };
-      }).filter(r => r.tps);
+        const primary = [];
+        const fallbackE2e = [];
+        for (const s of r.samples) {
+          const ttftVal = pickTtft(s);
+          if (ttftVal == null) continue;
+          const rate = pickRate(s, state.rateMode);
+          if (rate != null && rate > 0) {
+            primary.push({ rate, ttft: ttftVal });
+          } else if (state.rateMode !== 'e2e') {
+            const e2eRate = pickRate(s, 'e2e');
+            if (e2eRate != null && e2eRate > 0) {
+              fallbackE2e.push({ rate: e2eRate, ttft: ttftVal });
+            }
+          }
+        }
+        const active = primary.length ? primary : fallbackE2e;
+        return {
+          ...r,
+          tps: median(active.map(item => item.rate)),
+          ttft: median(active.map(item => item.ttft))
+        };
+      }).filter(r => r.tps > 0 && r.ttft != null);
       if (!racers.length) { wsEl.innerHTML = empty(); return; }
 
       const crosses = solveCrossovers(racers, MIN_TOK, MAX_TOK);
@@ -6010,10 +6216,10 @@
               return;
             }
             const cur = nowMs();
-            if (cur - lastStepTs >= 36) {
+            if (cur - lastStepTs >= 80) {
               advanceTo(cur);
             }
-          }, 24);
+          }, 40);
         }
       };
     }
@@ -6167,6 +6373,10 @@
     }
 
     function renderArena(rows) {
+      if (!Array.isArray(rows) || !rows.length) {
+        wsEl.innerHTML = empty();
+        return;
+      }
       const copy = getCopy();
       const rules = { tps: copy.arenaRuleStream, ttft: copy.arenaRuleTtft, short200: '200 tok', long1500: '1500 tok', cost: copy.arenaRuleUnitCost };
       const multiModeLabel = t('msc.arena.modeMulti', __AG_TR__(state.lang, '多模型同场', '多模型同場', 'Multi-model'));
@@ -6177,7 +6387,16 @@
 
       rows.forEach(q => { q.vals = duelValues(q.m, rule); });
       const pool = rows.filter(q => q.vals.length);
-      const anchor = pool.find(q => q.m.id === state.baselineId) || pool[0] || rows[0];
+      if (pool.length < 2) {
+        const emptyControls = `<div class="ag-spd-toolbar-left">${segment(modes, 'dumbMode')}${segment(rules, 'matrixRule')}</div>`;
+        wsEl.innerHTML = `<div class="ag-spd-stack" data-spd-view="dumbbell">${emptyControls}<div data-msc-arena-body="true" class="ag-spd-stack">${empty()}</div></div>`;
+        return;
+      }
+      const anchor = pool.find(q => q.m.id === state.baselineId) || pool[0];
+      if (!anchor || !anchor.m) {
+        wsEl.innerHTML = empty();
+        return;
+      }
       const field = state.dumbMode === 'field';
       const pick = renderStandardSelectTriggerHtml({ act: 'anchor', label: formatModelFullLabel(anchor.m, copy), value: anchor.m.id, extraAttr: 'data-spd-dumb-base="true"' });
       const controls = `<div class="ag-spd-toolbar-left">${segment(modes, 'dumbMode')}<div style="max-width:100%">${pick}</div>${segment(rules, 'matrixRule')}</div>`;
@@ -6201,7 +6420,7 @@
       });
 
       const bodyEl = $('[data-msc-arena-body]');
-      if (pool.length < 2 || (field && !anchor.vals.length)) {
+      if (field && !anchor.vals.length) {
         bodyEl.innerHTML = empty();
         return;
       }
@@ -6464,16 +6683,24 @@
           }));
           const svgW = svgEl.viewBox?.baseVal?.width || (rightX + 32);
           let cachedSvgRect = null;
+          let pendingKdeEvent = null;
+          const measureSvgRect = () => (svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: rightX + 32 });
           const invalidateSvgRect = () => { cachedSvgRect = null; };
           invalidateKdeRectFn = invalidateSvgRect;
+          rectInvalidators.add(invalidateSvgRect);
 
-          const onKdeMove = ev => {
-            if (!cachedSvgRect) {
-              cachedSvgRect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: rightX + 32 };
-            }
+          const onKdeEnter = () => {
+            cachedSvgRect = measureSvgRect();
+          };
+
+          const flushKdeMove = () => {
+            const ev = pendingKdeEvent;
+            pendingKdeEvent = null;
+            if (!ev || disposed) return;
+            if (!cachedSvgRect) cachedSvgRect = measureSvgRect();
             const rect = cachedSvgRect;
             const scaleX = rect.width > 0 ? svgW / rect.width : 1;
-            const localX = (Number(ev.clientX || 0) - rect.left) * scaleX;
+            const localX = (ev.clientX - rect.left) * scaleX;
             const frac = clamp((localX - l) / Math.max(1, rightX - l));
             const pxX = x(frac);
             const valAtX = frac * max;
@@ -6508,18 +6735,30 @@
             showTooltip(ev, `<div style="font-weight:500;margin-bottom:2px;">@ ${formatCompact(valAtX)} ${escHtml(unit)}</div>${rowsTip}`);
           };
 
+          const onKdeMove = (ev) => {
+            pendingKdeEvent = { clientX: Number(ev?.clientX || 0), clientY: Number(ev?.clientY || 0) };
+            scheduleHoverFrame(flushKdeMove);
+          };
+
           const onKdeLeave = () => {
+            pendingKdeEvent = null;
+            cancelHoverRaf();
             cachedSvgRect = null;
             if (crossLine) crossLine.classList.remove('is-visible');
             for (const d of crossDots) d?.classList?.remove('is-visible');
             hideTooltip();
           };
 
+          svgEl.addEventListener('pointerenter', onKdeEnter);
           svgEl.addEventListener('pointermove', onKdeMove);
           svgEl.addEventListener('pointerleave', onKdeLeave);
           kdeHoverCleanup = () => {
             if (invalidateKdeRectFn === invalidateSvgRect) invalidateKdeRectFn = null;
+            rectInvalidators.delete(invalidateSvgRect);
+            pendingKdeEvent = null;
             cachedSvgRect = null;
+            cancelHoverRaf();
+            svgEl.removeEventListener('pointerenter', onKdeEnter);
             svgEl.removeEventListener('pointermove', onKdeMove);
             svgEl.removeEventListener('pointerleave', onKdeLeave);
           };
@@ -6795,12 +7034,15 @@
       }
     }
     let lastWidth=0;
+    function onScrollInvalidate() {
+      if (disposed) return;
+      invalidateCachedRects();
+    }
     function onWindowResize() {
       if (disposed) return;
       invalidateVisibilityCache();
-      if (typeof invalidateKdeRectFn === 'function') {
-        try { invalidateKdeRectFn(); } catch { }
-      }
+      invalidateCachedRects();
+      invalidateTooltipCache();
       if (isViewportOrPanelHidden()) {
         pauseWaterfallRaceForHidden();
         return;
@@ -6825,6 +7067,9 @@
     if (doc && typeof doc.addEventListener === 'function') {
       doc.addEventListener('visibilitychange', onVisibilityChange);
       visibilityBound = true;
+      activeGlobalListeners += 1;
+      doc.addEventListener('scroll', onScrollInvalidate, true);
+      scrollDocBound = true;
       activeGlobalListeners += 1;
     }
 
@@ -6859,6 +7104,7 @@
 
       const dateChanged = prev.effectiveStartDate !== state.meta.effectiveStartDate || prev.effectiveEndDate !== state.meta.effectiveEndDate;
       const majorChange = Boolean(nextOptions.force || oldLang !== state.lang || oldTheme !== state.theme || oldLayout !== state.layoutMode || dateChanged);
+      if (oldLang !== state.lang || oldTheme !== state.theme) invalidateTooltipCache();
       if (nextOptions.force || dateChanged) visualRange = null;
       if (!majorChange && (state.wfRaceRunning || rangeDragging || crossDragging)) {
         return;
@@ -6869,6 +7115,12 @@
       if (disposed) return;
       disposed = true;
       invalidateVisibilityCache();
+      invalidateCachedRects();
+      invalidateTooltipCache();
+      rectInvalidators.clear();
+      lastTooltipHtml = '';
+      lastTooltipTransform = '';
+      tooltipOpen = false;
       closeActivePopover();
       clearViewResources();
       clearDateDrag();
@@ -6885,6 +7137,11 @@
       if (visibilityBound && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
         visibilityBound = false;
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 1);
+      }
+      if (scrollDocBound && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('scroll', onScrollInvalidate, true); } catch { }
+        scrollDocBound = false;
         activeGlobalListeners = Math.max(0, activeGlobalListeners - 1);
       }
       try { resizeObs?.disconnect?.(); } catch { }
