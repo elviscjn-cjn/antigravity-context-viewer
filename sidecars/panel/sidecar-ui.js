@@ -38,6 +38,9 @@
 
   const DEFAULT_CC_OVERRIDE_SPEC = 'dynamic';
   let latestSnapshot = null;
+  let snapshotReqSeq = 0;
+  let appliedSnapshotSeq = 0;
+  let mutationEpoch = 0;
   let toastTimer = null;
   let activeI18n = {};
   let activeLang = 'zh-CN';
@@ -243,6 +246,7 @@
     let activeProviderTab = '';
     let saveFlashTimer = null;
     const refreshHooks = [];
+    const closeChoicesHooks = [];
 
     function node(parent, tag, text = '', cls = '') {
       const el = document.createElement(tag);
@@ -569,16 +573,44 @@
       }
 
       let detection = 0;
-      function closeChoices() {
+      let choicesTriggerBtn = null;
+      let choicesDocKeyHandler = null;
+      let choicesLocalKeyHandler = null;
+      function closeChoices(opts = null) {
+        const restoreFocus = Boolean(opts && opts.restoreFocus === true);
+        const triggerBtn = choicesTriggerBtn;
         detection++;
+        if (choicesLocalKeyHandler) {
+          choicesList.removeEventListener('keydown', choicesLocalKeyHandler);
+          choicesLocalKeyHandler = null;
+        }
+        if (choicesDocKeyHandler) {
+          document.removeEventListener('keydown', choicesDocKeyHandler);
+          choicesDocKeyHandler = null;
+        }
+        choicesTriggerBtn = null;
         choicesList.remove();
         choicesList.replaceChildren();
         hint.textContent = '';
+        if (restoreFocus && triggerBtn && triggerBtn.isConnected && typeof triggerBtn.focus === 'function') {
+          triggerBtn.focus();
+        }
       }
+      closeChoicesHooks.push(() => closeChoices());
       card.addEventListener('toggle', () => { if (!card.open) closeChoices(); });
 
-      function showChoices(entries) {
+      function showChoices(entries, triggerBtn = null) {
+        if (choicesLocalKeyHandler) {
+          choicesList.removeEventListener('keydown', choicesLocalKeyHandler);
+          choicesLocalKeyHandler = null;
+        }
+        if (choicesDocKeyHandler) {
+          document.removeEventListener('keydown', choicesDocKeyHandler);
+          choicesDocKeyHandler = null;
+        }
+        choicesTriggerBtn = triggerBtn || choicesTriggerBtn || autoDetectBtn || null;
         choicesList.replaceChildren();
+        choicesList.tabIndex = -1;
         const toolbar = node(choicesList, 'div', '', 'cv-actions');
         const results = node(choicesList, 'div', '', 'cv-results');
         const count = node(choicesList, 'div', '', 'ag-sc-row-desc');
@@ -618,14 +650,32 @@
           for (const { box } of items) box.checked = false;
           update();
         }, { fallback: 'Deselect All', cls: 'ag-sc-btn ag-sc-btn-ghost' });
-        action(toolbar, 'sidecar.cm.done', closeChoices, { fallback: 'Done', cls: 'ag-sc-btn ag-sc-btn-primary' });
+        action(toolbar, 'sidecar.cm.done', () => closeChoices({ restoreFocus: true }), { fallback: 'Done', cls: 'ag-sc-btn ag-sc-btn-primary' });
         results.onchange = update;
         update();
         card.insertBefore(choicesList, models);
         update();
+        const handleEscape = (ev) => {
+          if (!ev || ev.key !== 'Escape') return;
+          if (!choicesList.isConnected) {
+            closeChoices();
+            return;
+          }
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeChoices({ restoreFocus: true });
+        };
+        choicesLocalKeyHandler = handleEscape;
+        choicesDocKeyHandler = handleEscape;
+        choicesList.addEventListener('keydown', choicesLocalKeyHandler);
+        document.addEventListener('keydown', choicesDocKeyHandler);
+        const firstInteractive = choicesList.querySelector('input[type="checkbox"], button') || choicesList;
+        if (firstInteractive && typeof firstInteractive.focus === 'function') {
+          firstInteractive.focus();
+        }
       }
 
-      action(actions, 'sidecar.cm.autoDetect', async (e) => {
+      const autoDetectBtn = action(actions, 'sidecar.cm.autoDetect', async (e) => {
         const btn = e.currentTarget;
         btn.disabled = true;
         closeChoices();
@@ -639,7 +689,7 @@
           if (JSON.stringify(provider) !== JSON.stringify({ ...read(fields), preset: preset?.preset })) {
             throw Error(st('sidecar.cm.configChangedRedetect', null, 'Settings changed, please detect again'));
           }
-          showChoices(result.entries);
+          showChoices(result.entries, btn);
           hint.textContent = st('sidecar.cm.detectHint', null, 'Check to add, uncheck to remove. Click Save to apply.');
         } catch (err) {
           if (request === detection) hint.textContent = err.message || st('sidecar.cm.detectFailed', null, 'Detection failed');
@@ -953,6 +1003,10 @@
         controls.disabled = false;
         return;
       }
+      for (const fn of closeChoicesHooks) {
+        try { fn(); } catch { }
+      }
+      closeChoicesHooks.length = 0;
       lastModelsConfigSig = nextCfgSig;
       removed.clear();
       refreshHooks.length = 0;
@@ -1073,6 +1127,7 @@
         }
 
         controls.disabled = true;
+        mutationEpoch += 1;
         const result = await apiPost('/api/custom-models', {
           save: {
             removed: [...removed.values()].map((x) => x.record).filter(Boolean),
@@ -1544,9 +1599,10 @@
         btn.type = 'button';
         btn.textContent = acc.actionLabel;
         bindActionButton(btn, async () => {
+          mutationEpoch += 1;
           const out = await apiPost('/api/invoke', { route: '/accounts-action', body: { action: 'switch', email } });
           showToast(out?.ok ? st('sidecar.switchingTo', { email: maskEmail(email) }, maskEmail(email)) : st('sidecar.opFailed', { err: out?.error || '' }));
-          await refreshSnapshot(true);
+          await refreshSnapshot({ bypassCache: true, manualQuota: false });
         });
         item.appendChild(btn);
         tailEl = btn;
@@ -1612,6 +1668,7 @@
         migText,
         mig.restoreScheduled ? '' : st('sidecar.restoreAsar'),
         mig.restoreScheduled ? null : async () => {
+          mutationEpoch += 1;
           const res = await apiPost('/api/invoke', { route: '/native-migration-restore-asar', body: {} });
           if (res?.restored) {
             showToast(st('sidecar.restoreAsarSuccess'));
@@ -1631,7 +1688,7 @@
           } else {
             showToast(st('sidecar.opFailed', { err: res?.error || '' }));
           }
-          await refreshSnapshot(true);
+          await refreshSnapshot({ bypassCache: true, manualQuota: false });
         }
       );
     } else {
@@ -1744,19 +1801,42 @@
     return true;
   }
 
-  async function refreshSnapshot(force = false) {
+  async function refreshSnapshot(opts = false) {
+    const normalized = (opts && typeof opts === 'object')
+      ? {
+          bypassCache: Boolean(opts.bypassCache || opts.force || opts.manualQuota),
+          manualQuota: opts.manualQuota === true
+        }
+      : {
+          bypassCache: opts === true,
+          manualQuota: opts === true
+        };
+    const reqSeq = ++snapshotReqSeq;
+    const reqEpoch = mutationEpoch;
     try {
       const snap = await apiPost('/api/snapshot', {
         conversationId: getConversationId(),
-        force
+        force: normalized.bypassCache,
+        bypassCache: normalized.bypassCache,
+        manualQuota: normalized.manualQuota
       });
-      if (!snap || snap.ok === false) {
-        if (force) showToast(st('sidecar.opFailed', { err: snap?.error || '' }));
-        return;
+      if (reqEpoch !== mutationEpoch || reqSeq < appliedSnapshotSeq) {
+        return false;
       }
-      applySnapshot(snap);
+      if (!snap || snap.ok === false) {
+        if (normalized.bypassCache || normalized.manualQuota) {
+          showToast(st('sidecar.opFailed', { err: snap?.error || '' }));
+        }
+        return false;
+      }
+      appliedSnapshotSeq = reqSeq;
+      return applySnapshot(snap);
     } catch (err) {
+      if (reqEpoch !== mutationEpoch || reqSeq < appliedSnapshotSeq) {
+        return false;
+      }
       showToast(st('sidecar.opFailed', { err: err?.message || err }));
+      return false;
     }
   }
 
@@ -1773,7 +1853,7 @@
       }
     }
     try {
-      await refreshSnapshot(true);
+      await refreshSnapshot({ bypassCache: true, manualQuota: true });
     } finally {
       if (els.refreshBtn) {
         els.refreshBtn.removeAttribute('aria-busy');
@@ -1787,14 +1867,16 @@
   });
 
   bindActionButton(els.toggleDualBtn, async () => {
+    mutationEpoch += 1;
     const curMode = latestSnapshot?.nativeBridgeState?.mountMode === 'sidecar-only' ? 'sidecar-only' : 'dual';
     const nextMode = curMode === 'dual' ? 'sidecar-only' : 'dual';
     const res = await apiPost('/api/mount-mode', { mode: nextMode });
     showToast(res?.ok ? (nextMode === 'dual' ? st('sidecar.enableHostUi') : st('sidecar.switchSidebarOnly')) : st('sidecar.opFailed', { err: res?.error || '' }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.toggleProxyBtn, async () => {
+    mutationEpoch += 1;
     const cur = Boolean(latestSnapshot?.modules?.data?.modules?.proxy?.enabled);
     const proxyUrl = els.proxyUrlInput.value.trim() || latestSnapshot?.modules?.data?.modules?.proxy?.proxyUrl || 'http://127.0.0.1:7897';
     const res = await apiPost('/api/invoke', {
@@ -1802,10 +1884,11 @@
       body: { name: 'proxy', enable: !cur, opts: { proxyUrl } }
     });
     showToast(res?.ok ? (cur ? st('sidecar.off') : st('sidecar.on')) : st('sidecar.opFailed', { err: res?.error || '' }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.saveProxyBtn, async () => {
+    mutationEpoch += 1;
     const cur = Boolean(latestSnapshot?.modules?.data?.modules?.proxy?.enabled);
     const proxyUrl = els.proxyUrlInput.value.trim();
     const res = await apiPost('/api/invoke', {
@@ -1813,7 +1896,7 @@
       body: { name: 'proxy', enable: cur, opts: { proxyUrl } }
     });
     showToast(res?.ok ? st('sidecar.saveProxy') : st('sidecar.opFailed', { err: res?.error || '' }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   function formatCcSaveError(res) {
@@ -1863,22 +1946,24 @@
       showToast(st('sidecar.limitRangeErr'));
       return;
     }
+    mutationEpoch += 1;
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { enabled: !cur, overrides: buildMergedCcOverrides(spec ?? DEFAULT_CC_OVERRIDE_SPEC) }
     });
     showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.toggleCcRebindBtn, async () => {
+    mutationEpoch += 1;
     const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedAutoRebind ?? latestSnapshot?.cloudCodeContext?.autoRebind);
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { autoRebind: !cur }
     });
     showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.saveCcBtn, async () => {
@@ -1888,6 +1973,7 @@
       showToast(st('sidecar.limitRangeErr'));
       return;
     }
+    mutationEpoch += 1;
     els.ccLimitInput.value = String(spec);
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
@@ -1895,13 +1981,14 @@
     });
     const appliedLabel = res?.savedOverrides?.['*'] ?? spec;
     showToast(res?.ok ? st('sidecar.limitApplied', { val: appliedLabel }) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.syncShortcutBtn, async () => {
+    mutationEpoch += 1;
     const res = await apiPost('/api/configure-launcher', { cdpEnabled: true });
     showToast(res?.ok ? st('sidecar.shortcutSynced', { n: res.updated?.length || 0 }) : st('sidecar.opFailed', { err: res?.error || '' }));
-    await refreshSnapshot(true);
+    await refreshSnapshot({ bypassCache: true, manualQuota: false });
   });
 
   bindActionButton(els.relaunchBtn, async () => {
@@ -1931,7 +2018,7 @@
         stopSnapshotPolling();
         return;
       }
-      void refreshSnapshot(false);
+      void refreshSnapshot({ bypassCache: false, manualQuota: false });
     }, SIDECAR_POLL_INTERVAL_MS);
   }
 
@@ -1944,7 +2031,7 @@
     }
     if (!lastViewportVisible) {
       lastViewportVisible = true;
-      void refreshSnapshot(false);
+      void refreshSnapshot({ bypassCache: false, manualQuota: false });
     }
     startSnapshotPolling();
   }
@@ -1956,7 +2043,11 @@
   }, { passive: true });
   if (typeof ResizeObserver === 'function' && document.documentElement) {
     try {
-      const ro = new ResizeObserver(syncSnapshotPollingVisibility);
+      const ro = new ResizeObserver(() => {
+        const nextVisible = isPanelViewportVisible();
+        if (nextVisible === lastViewportVisible) return;
+        syncSnapshotPollingVisibility();
+      });
       ro.observe(document.documentElement);
     } catch { }
   }
@@ -1965,7 +2056,14 @@
     window.__AG_SIDECAR_UI_TEST__ = {
       applySnapshot,
       refreshSnapshot,
-      getRenderStats: () => ({ ...renderStats })
+      syncSnapshotPollingVisibility,
+      getRenderStats: () => ({ ...renderStats }),
+      getSyncState: () => ({
+        snapshotReqSeq,
+        appliedSnapshotSeq,
+        mutationEpoch,
+        lastViewportVisible
+      })
     };
   }
 

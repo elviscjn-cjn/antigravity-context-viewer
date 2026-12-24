@@ -1348,40 +1348,42 @@ export async function bootNativeSidecarRuntime(options = {}) {
   );
 
   async function buildSidecarSnapshot(reqData = {}) {
-    const force = reqData?.force === true;
+    const manualQuota = reqData?.manualQuota === true;
+    const bypassCache = Boolean(reqData?.bypassCache || reqData?.force || manualQuota);
+    const force = manualQuota;
     const convId = await resolveActiveConversationId(reqData?.conversationId);
     const assembleSnapshot = async () => {
       const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes, launcherRes] = await Promise.all([
         convId
-          ? getCachedSnapshotPart(`scan:${convId}`, SNAPSHOT_TTL_FAST_MS, force, () =>
-              embeddedHost.invokeLocal('/scan', { id: convId, force }).catch(e => ({ ok: false, error: e.message }))
+          ? getCachedSnapshotPart(`scan:${convId}`, SNAPSHOT_TTL_FAST_MS, bypassCache, () =>
+              embeddedHost.invokeLocal('/scan', { id: convId, force: bypassCache }).catch(e => ({ ok: false, error: e.message }))
             )
           : Promise.resolve({ ok: false, waitingForConversation: true }),
-        getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/quota', {
             force,
             ...(force ? { manual: true, source: 'sidecar_manual_refresh' } : { source: 'sidecar_snapshot' })
           }).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('settings', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        getCachedSnapshotPart('settings', SNAPSHOT_TTL_MEDIUM_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('modules', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        getCachedSnapshotPart('modules', SNAPSHOT_TTL_SLOW_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('cloudcode', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        getCachedSnapshotPart('cloudcode', SNAPSHOT_TTL_MEDIUM_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('migration', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        getCachedSnapshotPart('migration', SNAPSHOT_TTL_SLOW_MS, bypassCache, () =>
           embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
         ),
-        getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, force, () => inspectLauncherFn())
+        getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, bypassCache, () => inspectLauncherFn())
       ]);
       const quotaData = quotaRes?.data || quotaRes || null;
-      if (force && quotaData && quotaData.ok !== false && quotaData.snapshot && typeof embeddedHost?.broadcastQuotaSnapshot === 'function') {
+      if (manualQuota && quotaData && quotaData.ok !== false && quotaData.snapshot && typeof embeddedHost?.broadcastQuotaSnapshot === 'function') {
         void embeddedHost.broadcastQuotaSnapshot(quotaData).catch(() => { });
       }
       const settingsData = settingsRes?.data || settingsRes || null;
@@ -1407,7 +1409,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     };
 
     ensureCloudCodeProxyBoundIfActive();
-    if (force) {
+    if (bypassCache) {
       return await assembleSnapshot();
     }
     return await readCache.run(`snapshot:${convId || ''}`, assembleSnapshot, {
