@@ -39,15 +39,52 @@
     } catch { }
   }
 
-  function readCompactScrollBoxWidth(scrollBox, fallback) {
+  var _compactScrollBoxRo = null;
+  var _compactObservedScrollBoxes = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function ensureCompactScrollBoxResizeObserver(scrollBox) {
+    if (!scrollBox || typeof ResizeObserver !== 'function') return;
+    if (_compactObservedScrollBoxes && _compactObservedScrollBoxes.has(scrollBox)) return;
+    try {
+      if (!_compactScrollBoxRo) {
+        _compactScrollBoxRo = new ResizeObserver((entries) => {
+          for (const entry of entries || []) {
+            const target = entry && entry.target;
+            if (!target) continue;
+            const nextW = entry.contentRect && Number.isFinite(entry.contentRect.width)
+              ? Number(entry.contentRect.width)
+              : 0;
+            if (nextW > 0) {
+              _compactGeomCache.scrollBoxW.set(target, nextW);
+            } else {
+              _compactGeomCache.scrollBoxW.delete(target);
+            }
+          }
+          _compactGeomCache.colsGeom = new WeakMap();
+          _compactGeomCache.nodeRects = new WeakMap();
+        });
+      }
+      _compactScrollBoxRo.observe(scrollBox);
+      if (_compactObservedScrollBoxes) _compactObservedScrollBoxes.add(scrollBox);
+    } catch { }
+  }
+
+  function readCompactScrollBoxWidth(scrollBox, fallback, forceMeasure = false) {
     ensureCompactHeatGeomListeners();
     if (!scrollBox) return fallback;
-    const cached = _compactGeomCache.scrollBoxW.get(scrollBox);
-    if (Number.isFinite(cached) && cached > 0) return cached;
+    if (forceMeasure) {
+      _compactGeomCache.scrollBoxW.delete(scrollBox);
+    } else {
+      const cached = _compactGeomCache.scrollBoxW.get(scrollBox);
+      if (Number.isFinite(cached) && cached > 0) return cached;
+    }
+    ensureCompactScrollBoxResizeObserver(scrollBox);
     const rect = typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
-    const w = (rect && Number.isFinite(rect.width) && rect.width > 0) ? rect.width : fallback;
-    _compactGeomCache.scrollBoxW.set(scrollBox, w);
-    return w;
+    if (rect && Number.isFinite(rect.width) && rect.width > 0) {
+      _compactGeomCache.scrollBoxW.set(scrollBox, rect.width);
+      return rect.width;
+    }
+    return fallback;
   }
 
   function readCompactNodeRect(node, fallbackRect) {
@@ -511,13 +548,20 @@
   }
 
   function renderHeatmapWeekly() {
+    const forceRebuild = arguments[0] === true;
     const box = el('h-weekly-box');
     if (!box) return;
-    box.replaceChildren();
 
     const scale = getEffectiveHeatmapScale();
     const [cEmpty] = scale;
     const win = computeTimelineWindow();
+    const sig = buildHeatRenderSig('weekly', win, String(win.totalDays || 364), scale);
+    if (!forceRebuild && box.children.length > 0 && box.getAttribute('data-sig') === sig) {
+      updateSummaryBar('weekly', box._cachedSummaryDates || []);
+      return;
+    }
+    box.replaceChildren();
+    box.setAttribute('data-sig', sig);
     const todayTs = win.today.getTime();
     const totalWeeks = 52;
     const weeksData = [];
@@ -619,13 +663,14 @@
 
     const allWinDates = [];
     for (let i = 0; i < win.totalDays; i++) allWinDates.push(formatLocalYmd(addDays(win.winStart, i)));
+    box._cachedSummaryDates = allWinDates;
     updateSummaryBar('weekly', allWinDates);
   }
 
   function renderHeatmapCum() {
+    const forceRebuild = arguments[0] === true;
     const box = el('h-cum-box');
     if (!box) return;
-    box.replaceChildren();
 
     const core = globalThis.__AGContextMeterCore || {};
     const win = computeTimelineWindow();
@@ -635,11 +680,26 @@
     const startKey = formatLocalYmd(win.winStart);
     const endKey = formatLocalYmd(activeEnd);
 
+    const rawR = `${formatDotYmd(win.winStart)} – ${formatDotYmd(activeEnd)}`;
+    const formattedRange = typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(rawR, currentPanelLanguage) : rawR;
     const rangeEl = el('h-win-range');
     if (rangeEl) {
-      const rawR = `${formatDotYmd(win.winStart)} – ${formatDotYmd(activeEnd)}`;
-      rangeEl.textContent = typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(rawR, currentPanelLanguage) : rawR;
+      rangeEl.textContent = formattedRange;
     }
+
+    const scrollBox = el('h-scroll-box') || box.parentElement;
+    const rawW = readCompactScrollBoxWidth(scrollBox, 670, forceRebuild);
+    const W = rawW > 120 ? rawW : 670;
+    const isNarrow = W < 460;
+
+    const widthSig = `${Math.round(W)}:${isNarrow ? 1 : 0}`;
+    const sig = buildHeatRenderSig('cum', win, widthSig);
+    if (!forceRebuild && box.children.length > 0 && box.getAttribute('data-sig') === sig) {
+      updateSummaryBar('cum', box._cachedRangeDates || []);
+      return;
+    }
+    box.replaceChildren();
+    box.setAttribute('data-sig', sig);
 
     const summary = typeof core.computeCumulativeStripSummary === 'function'
       ? core.computeCumulativeStripSummary(map, startKey, endKey)
@@ -654,23 +714,19 @@
     if (cumLockedKey && !summary.segments.some(s => s.key === cumLockedKey)) {
       cumLockedKey = null;
       cumExpandedWeekKey = null;
+      box.setAttribute('data-sig', buildHeatRenderSig('cum', win, widthSig));
     }
     if (cumHoveredKey && !summary.segments.some(s => s.key === cumHoveredKey)) {
       cumHoveredKey = null;
     }
 
     const rangeDates = summary.dailyEntries.map(d => d.date);
+    box._cachedRangeDates = rangeDates;
     const costAgg = calculateIntervalCost(map, rangeDates, activeCostModel, {
       mode: activeCostMode,
       todayStr: todayKey
     });
     const costText = formatUsdMetricDisplay(costAgg.totalCostUSD);
-
-    const scrollBox = el('h-scroll-box') || box.parentElement;
-    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
-    const rawW = readCompactScrollBoxWidth(scrollBox, 670);
-    const W = rawW > 120 ? rawW : 670;
-    const isNarrow = W < 460;
 
     const rootEl = document.createElement('div');
     rootEl.className = `cum-root${isNarrow ? ' is-narrow' : ''}`;
@@ -1211,8 +1267,7 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
-    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
-    const rawW = readCompactScrollBoxWidth(scrollBox, 0);
+    const rawW = readCompactScrollBoxWidth(scrollBox, 0, Boolean(forceRebuild));
     const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 95;
 
@@ -1353,8 +1408,7 @@
     if (!box) return;
 
     const scrollBox = el('h-scroll-box') || box.parentElement;
-    if (scrollBox) _compactGeomCache.scrollBoxW.delete(scrollBox);
-    const rawW = readCompactScrollBoxWidth(scrollBox, 0);
+    const rawW = readCompactScrollBoxWidth(scrollBox, 0, Boolean(forceRebuild));
     const W = rawW > 200 ? Math.floor(rawW - 16) : 670;
     const H = 98;
 
