@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,30 +71,103 @@ function extractRemoteFlagsFromSettingsObj(raw) {
   };
 }
 
-export function readRemoteControlSettingsFlags(env = process.env, options = {}) {
+function normalizeCustomPlanTarget(rawPath) {
+  const cleaned = typeof rawPath === 'string' ? rawPath.trim() : '';
+  if (!cleaned) return '';
+  return cleaned.toLowerCase().endsWith('.json') ? cleaned : join(cleaned, 'custom_plan_v1.json');
+}
+
+function resolveRemoteSettingsHomeDir(env = process.env, options = {}) {
+  const optHome = typeof options?.homeDir === 'string' ? options.homeDir.trim() : '';
+  if (optHome) return optHome;
+  const envHome = (typeof env?.USERPROFILE === 'string' && env.USERPROFILE.trim())
+    || (typeof env?.HOME === 'string' && env.HOME.trim())
+    || '';
+  if (!isRunningInTestMode(env)) {
+    if (envHome) return envHome;
+    try {
+      return homedir();
+    } catch {
+      return '';
+    }
+  }
+  if (!envHome) return '';
+  if (options?.allowHomeInTest === true) return envHome;
+  if (env !== process.env) {
+    try {
+      if (resolve(envHome).toLowerCase() !== resolve(homedir()).toLowerCase()) {
+        return envHome;
+      }
+    } catch {
+      return envHome;
+    }
+  }
+  return '';
+}
+
+export function resolveRemoteSettingsCandidatePaths(env = process.env, options = {}) {
+  const candidates = [];
+  const seen = new Set();
+  const pushCandidate = (filePath, source) => {
+    const cleaned = typeof filePath === 'string' ? filePath.trim() : '';
+    if (!cleaned) return;
+    const normKey = resolve(cleaned).toLowerCase();
+    if (seen.has(normKey)) return;
+    seen.add(normKey);
+    candidates.push({ filePath: cleaned, source });
+  };
+
+  const optAgDir = typeof options?.agDir === 'string' ? options.agDir.trim() : '';
+  const envAgDir = typeof env?.AG_DIR === 'string' ? env.AG_DIR.trim() : '';
+  if (optAgDir) {
+    pushCandidate(normalizeCustomPlanTarget(optAgDir), 'custom_plan_v1.json');
+  } else if (envAgDir) {
+    pushCandidate(normalizeCustomPlanTarget(envAgDir), 'custom_plan_v1.json');
+  } else {
+    const resolvedHome = resolveRemoteSettingsHomeDir(env, options);
+    if (resolvedHome) {
+      pushCandidate(join(resolvedHome, '.gemini', 'antigravity', 'custom_plan_v1.json'), 'custom_plan_v1.json');
+    }
+  }
+
   const stateDir = resolveRemoteSettingsStateDir(env, options);
-  if (!stateDir) {
+  if (stateDir) {
+    pushCandidate(join(stateDir, 'custom_plan_v1.json'), 'custom_plan_v1.json');
+    pushCandidate(join(stateDir, 'settings.json'), 'settings.json');
+  }
+  return candidates;
+}
+
+export function readRemoteControlSettingsFlags(env = process.env, options = {}) {
+  const candidates = resolveRemoteSettingsCandidatePaths(env, options);
+  if (candidates.length === 0) {
     return { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false, source: 'none' };
   }
-  const customPlanPath = join(stateDir, 'custom_plan_v1.json');
-  const legacySettingsPath = join(stateDir, 'settings.json');
-  const settingsPath = existsSync(customPlanPath) ? customPlanPath : legacySettingsPath;
-  const sourceLabel = settingsPath === customPlanPath ? 'custom_plan_v1.json' : 'settings.json';
+  const cacheKey = candidates.map((item) => item.filePath).join('|');
   const nowFn = typeof options?.now === 'function' ? options.now : Date.now;
   const nowMs = Number(nowFn());
   const ttlMs = options?.settingsCacheTtlMs !== undefined
     ? Math.max(0, Number(options.settingsCacheTtlMs) || 0)
     : REMOTE_SETTINGS_CACHE_TTL_MS;
-  const cached = remoteControlSettingsCache.get(stateDir);
+  const cached = remoteControlSettingsCache.get(cacheKey);
 
-  let st = null;
-  try {
-    st = statSync(settingsPath);
-  } catch {
-    st = null;
+  let selected = null;
+  let selectedStat = null;
+  for (const candidate of candidates) {
+    let st = null;
+    try {
+      st = statSync(candidate.filePath);
+    } catch {
+      st = null;
+    }
+    if (st && st.isFile()) {
+      selected = candidate;
+      selectedStat = st;
+      break;
+    }
   }
 
-  if (!st || !st.isFile()) {
+  if (!selected || !selectedStat) {
     if (cached && cached.exists === false && ttlMs > 0 && (nowMs - cached.checkedAtMs) < ttlMs) {
       return cached.value;
     }
@@ -102,8 +176,8 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
       const oldestKey = remoteControlSettingsCache.keys().next().value;
       if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
     }
-    remoteControlSettingsCache.set(stateDir, {
-      filePath: settingsPath,
+    remoteControlSettingsCache.set(cacheKey, {
+      filePath: candidates[0].filePath,
       exists: false,
       mtimeMs: -1,
       size: -1,
@@ -116,9 +190,9 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
   if (
     cached
     && cached.exists === true
-    && cached.filePath === settingsPath
-    && cached.mtimeMs === st.mtimeMs
-    && cached.size === st.size
+    && cached.filePath === selected.filePath
+    && cached.mtimeMs === selectedStat.mtimeMs
+    && cached.size === selectedStat.size
     && ttlMs > 0
     && (nowMs - cached.checkedAtMs) < ttlMs
   ) {
@@ -127,7 +201,7 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
 
   let parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
   try {
-    const text = readFileSync(settingsPath, 'utf8').replace(/^\uFEFF/, '').trim();
+    const text = readFileSync(selected.filePath, 'utf8').replace(/^\uFEFF/, '').trim();
     if (text) {
       parsedFlags = extractRemoteFlagsFromSettingsObj(JSON.parse(text));
     }
@@ -135,16 +209,16 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
     parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
   }
 
-  const nextVal = { ...parsedFlags, source: sourceLabel };
+  const nextVal = { ...parsedFlags, source: selected.source };
   if (remoteControlSettingsCache.size >= MAX_REMOTE_SETTINGS_CACHE_ENTRIES) {
     const oldestKey = remoteControlSettingsCache.keys().next().value;
     if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
   }
-  remoteControlSettingsCache.set(stateDir, {
-    filePath: settingsPath,
+  remoteControlSettingsCache.set(cacheKey, {
+    filePath: selected.filePath,
     exists: true,
-    mtimeMs: st.mtimeMs,
-    size: st.size,
+    mtimeMs: selectedStat.mtimeMs,
+    size: selectedStat.size,
     checkedAtMs: nowMs,
     value: nextVal
   });
@@ -171,6 +245,7 @@ export function isRemoteSwitchAllowed(env = process.env, argv = process.argv, op
 
 const LEASE_TTL_MS = 12_000;
 const MCP_READ_SINGLE_FLIGHT_WINDOW_MS = 400;
+const MCP_READ_CACHE_DEFAULT_MAX_ENTRIES = 64;
 const MCP_READ_ONLY_TOOLS = new Set(['get_accounts_quota', 'get_remote_switch_status']);
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2025-11-25',
@@ -195,8 +270,13 @@ function isTruthyRefreshFlag(raw) {
 
 export function createMcpReadSingleFlightCache({
   windowMs = MCP_READ_SINGLE_FLIGHT_WINDOW_MS,
+  maxEntries = MCP_READ_CACHE_DEFAULT_MAX_ENTRIES,
   now = () => Date.now()
 } = {}) {
+  const parsedMaxEntries = Number(maxEntries);
+  const safeMaxEntries = Number.isFinite(parsedMaxEntries)
+    ? Math.max(0, Math.floor(parsedMaxEntries))
+    : MCP_READ_CACHE_DEFAULT_MAX_ENTRIES;
   const cache = new Map();
   const inFlight = new Map();
   let epoch = 0;
@@ -204,7 +284,20 @@ export function createMcpReadSingleFlightCache({
     executions: 0,
     cacheHits: 0,
     coalescedHits: 0,
-    invalidations: 0
+    invalidations: 0,
+    evictions: 0
+  };
+
+  const setWithLruEviction = (key, entry) => {
+    if (safeMaxEntries <= 0) return;
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, entry);
+    while (cache.size > safeMaxEntries) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+      stats.evictions += 1;
+    }
   };
 
   const run = async (key, loader, {
@@ -219,6 +312,8 @@ export function createMcpReadSingleFlightCache({
     if (!bypassCache && safeTtlMs > 0) {
       const hit = cache.get(key);
       if (hit && (currentNow - hit.at) < safeTtlMs) {
+        cache.delete(key);
+        cache.set(key, hit);
         stats.cacheHits += 1;
         return hit.value;
       }
@@ -246,7 +341,7 @@ export function createMcpReadSingleFlightCache({
         if (inFlight.get(key) === promise) inFlight.delete(key);
         const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
         if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
-          cache.set(key, { at: Number(now()), value });
+          setWithLruEviction(key, { at: Number(now()), value });
         }
         return value;
       }, (err) => {
@@ -273,6 +368,7 @@ export function createMcpReadSingleFlightCache({
     getStats: () => ({
       ...stats,
       epoch,
+      maxEntries: safeMaxEntries,
       cacheSize: cache.size,
       inFlightSize: inFlight.size
     })
@@ -520,7 +616,8 @@ export function createMcpEntryTransport(options = {}) {
   const transportReadCache = options.readCache || createMcpReadSingleFlightCache({
     windowMs: options.singleFlightWindowMs !== undefined
       ? Math.max(0, Number(options.singleFlightWindowMs) || 0)
-      : MCP_READ_SINGLE_FLIGHT_WINDOW_MS
+      : MCP_READ_SINGLE_FLIGHT_WINDOW_MS,
+    ...(options.readCacheMaxEntries !== undefined ? { maxEntries: options.readCacheMaxEntries } : {})
   });
   let lastDynamicRemoteEnabled = null;
   const resolveCurrentRemoteEnabled = () => {
@@ -541,6 +638,7 @@ export function createMcpEntryTransport(options = {}) {
   const maxFrameBytes = Math.max(4096, Number(options.maxFrameBytes) || 1024 * 1024);
   const maxBufferBytes = maxFrameBytes + 4096;
   let buffer = Buffer.alloc(0);
+  let discardRemainingBytes = 0;
   let detectedFraming = 'ndjson';
   let closed = false;
   const pendingTasks = new Set();
@@ -626,6 +724,16 @@ export function createMcpEntryTransport(options = {}) {
   };
   const drainBuffer = () => {
     while (!closed && buffer.length > 0) {
+      if (discardRemainingBytes > 0) {
+        if (buffer.length <= discardRemainingBytes) {
+          discardRemainingBytes -= buffer.length;
+          buffer = Buffer.alloc(0);
+          break;
+        }
+        buffer = buffer.subarray(discardRemainingBytes);
+        discardRemainingBytes = 0;
+        continue;
+      }
       if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
         buffer = buffer.subarray(3);
       }
@@ -655,6 +763,10 @@ export function createMcpEntryTransport(options = {}) {
             break;
           }
           const val = Number(strictMatch[1]);
+          if (!Number.isSafeInteger(val) || val < 0) {
+            headerInvalid = true;
+            break;
+          }
           if (parsedLen !== null && parsedLen !== val) {
             headerInvalid = true;
             break;
@@ -662,10 +774,23 @@ export function createMcpEntryTransport(options = {}) {
           parsedLen = val;
         }
         const bodyLen = (!headerInvalid && parsedLen !== null) ? parsedLen : -1;
-        if (!Number.isFinite(bodyLen) || bodyLen < 0 || bodyLen > maxFrameBytes) {
+        if (!Number.isSafeInteger(bodyLen) || bodyLen < 0) {
           buffer = Buffer.alloc(0);
           writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Content-Length header' } }, 'content-length');
           break;
+        }
+        if (bodyLen > maxFrameBytes) {
+          const bodyStart = sep.idx + sep.len;
+          const availableBodyBytes = Math.max(0, buffer.length - bodyStart);
+          if (availableBodyBytes >= bodyLen) {
+            buffer = buffer.subarray(bodyStart + bodyLen);
+          } else {
+            discardRemainingBytes = bodyLen - availableBodyBytes;
+            buffer = Buffer.alloc(0);
+          }
+          detectedFraming = 'content-length';
+          writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, 'content-length');
+          continue;
         }
         const totalLen = sep.idx + sep.len + bodyLen;
         if (buffer.length < totalLen) break;
@@ -697,12 +822,26 @@ export function createMcpEntryTransport(options = {}) {
   };
   const onData = (chunk) => {
     if (closed) return;
-    const bufChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+    let bufChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+    if (discardRemainingBytes > 0) {
+      if (bufChunk.length <= discardRemainingBytes) {
+        discardRemainingBytes -= bufChunk.length;
+        return;
+      }
+      bufChunk = bufChunk.subarray(discardRemainingBytes);
+      discardRemainingBytes = 0;
+    }
     buffer = buffer.length ? Buffer.concat([buffer, bufChunk]) : bufChunk;
     drainBuffer();
   };
   const onEnd = () => {
-    if (closed || buffer.length === 0) return;
+    if (closed) return;
+    if (discardRemainingBytes > 0) {
+      discardRemainingBytes = 0;
+      buffer = Buffer.alloc(0);
+      return;
+    }
+    if (buffer.length === 0) return;
     if (buffer.length > maxFrameBytes) {
       buffer = Buffer.alloc(0);
       writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, detectedFraming);
@@ -716,6 +855,7 @@ export function createMcpEntryTransport(options = {}) {
   };
   const onError = () => {
     closed = true;
+    discardRemainingBytes = 0;
     buffer = Buffer.alloc(0);
   };
   input.on('data', onData);
@@ -732,6 +872,7 @@ export function createMcpEntryTransport(options = {}) {
     invalidateReadCache: () => transportReadCache.invalidate(),
     destroy() {
       closed = true;
+      discardRemainingBytes = 0;
       buffer = Buffer.alloc(0);
       transportReadCache.invalidate();
       try { input.off?.('data', onData); } catch { }
