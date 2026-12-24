@@ -1,0 +1,2043 @@
+/**
+ * Antigravity 会话本地磁盘占用展示与存储清理中心前端模块 (src/renderer/session-storage-ui.js)
+ *
+ * 职责：
+ * 1. 左侧会话列表轻量微标：在 [data-testid="conversation-row-sidebar"] 内以 10px 低对比度等宽数字展示会话占用，
+ *    超过 50MB 显示柔和琥珀色提醒，不挤压标题，悬停或聚焦会话行时平滑退让给行内操作按钮。
+ * 2. 顶部会话标题栏磁盘占用胶囊与悬浮四分类明细卡：展示线性硬盘 SVG + 精确占用，
+ *    悬停/聚焦时以 GPU transform + opacity 弹出四分类占比条与明细数值，并提供「存储清理中心」入口。
+ * 3. 存储清理中心模态抽屉：展示本地全部会话总占用、四分类分段占比条、可安全回收临时空间大盘，
+ *    以及支持按总占用/附件/可回收倒序、搜索过滤、多选勾选与自动备份可撤销还原的会话排行榜。
+ * 4. 全程单色线性 SVG（无彩色 Emoji），深浅双主题原生配色自适应，dispose() 完整清理所有注入节点与监听。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const STYLE_ID = 'ag-session-storage-ui-styles';
+  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const SIDEBAR_BADGE_ATTR = 'data-ag-session-storage-badge';
+  const SIDEBAR_ROW_MOUNT_ATTR = 'data-ag-has-storage-badge';
+  const TOPBAR_WRAP_ID = 'ag-topbar-storage-wrap';
+  const TOPBAR_PILL_ID = 'ag-topbar-storage-pill';
+  const TOPBAR_POPOVER_ID = 'ag-topbar-storage-popover';
+  const CLEANUP_MODAL_ID = 'ag-storage-cleanup-modal';
+
+  const KB_BYTES = 1024;
+  const MB_BYTES = 1024 * 1024;
+  const GB_BYTES = 1024 * 1024 * 1024;
+  const LARGE_SESSION_WARN_BYTES = 50 * MB_BYTES;
+
+  const VALID_SORT_KEYS = new Set(['total', 'media', 'reclaimable']);
+
+  // 单色线性 SVG 图标库（无任何彩色 Emoji）
+  const SVG_ICONS = Object.freeze({
+    drive: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    cleanup: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+    search: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+  });
+
+  function formatTemplate(str, vars) {
+    if (!vars || typeof vars !== 'object') return String(str || '');
+    return String(str || '').replace(/\{(\w+)\}/g, (_, key) => (
+      vars[key] !== undefined && vars[key] !== null ? String(vars[key]) : `{${key}}`
+    ));
+  }
+
+  function resolvePhrase(zhText, enText, localeHint, externalTr) {
+    if (typeof externalTr === 'function') {
+      try {
+        const hit = externalTr(zhText);
+        if (typeof hit === 'string' && hit && hit !== zhText) return hit;
+      } catch { }
+    }
+    if (rootScope && typeof rootScope.__AG_TR__ === 'function') {
+      try {
+        const hit = rootScope.__AG_TR__(zhText);
+        if (typeof hit === 'string' && hit) return hit;
+      } catch { }
+    }
+    const normTag = String(localeHint || 'zh-CN').trim().toLowerCase();
+    return normTag.startsWith('zh') ? zhText : enText;
+  }
+
+  function buildStorageUiCopy(localeHint, externalTr) {
+    const __AG_TR__ = (zh, en) => resolvePhrase(zh, en, localeHint, externalTr);
+    return {
+      pillAria: __AG_TR__('当前会话本地磁盘占用 {size}', 'Current session local storage {size}'),
+      popoverTitle: __AG_TR__('当前会话磁盘占用明细', 'Session Disk Usage Breakdown'),
+      filesCount: __AG_TR__('{count} 个文件', '{count} files'),
+      catTranscript: __AG_TR__('对话记录', 'Transcripts'),
+      catMedia: __AG_TR__('附件图片视频', 'Media & Attachments'),
+      catTemp: __AG_TR__('系统临时日志', 'System Temp Logs'),
+      catArtifact: __AG_TR__('产物与其他', 'Artifacts & Others'),
+      protectedTag: __AG_TR__('受保护', 'Protected'),
+      reclaimableTag: __AG_TR__('可回收 {size}', 'Reclaimable {size}'),
+      openCenterBtn: __AG_TR__('打开存储清理中心', 'Open Storage Cleanup Center'),
+      modalTitle: __AG_TR__('存储清理中心', 'Storage Cleanup Center'),
+      modalSubtitle: __AG_TR__('按四分类统计全部本地会话磁盘空间，仅回收过期临时日志与草稿，保留全部核心对话记录与产物', 'Inspect local disk usage across all sessions and safely reclaim expired temp logs & scratch files while keeping all transcripts and artifacts'),
+      closeAria: __AG_TR__('关闭存储清理中心', 'Close Storage Cleanup Center'),
+      overviewTotalLabel: __AG_TR__('本地全部会话总占用', 'Total Session Storage'),
+      overviewSessionCount: __AG_TR__('共 {count} 个会话 · {files} 个文件', '{count} sessions · {files} files'),
+      overviewReclaimLabel: __AG_TR__('可安全无损回收的临时空间', 'Safely Reclaimable Temp Space'),
+      overviewReclaimHint: __AG_TR__('过期截断命令输出与 scratch 草稿', 'Expired command spill logs & scratch files'),
+      overviewProtectedLabel: __AG_TR__('核心对话与产物保护空间', 'Protected Core & Artifacts'),
+      overviewProtectedHint: __AG_TR__('对话账本、媒体附件与产物文档均受保护', 'Transcripts, media attachments, and artifacts stay untouched'),
+      rankHeading: __AG_TR__('会话存储排行榜', 'Session Storage Leaderboard'),
+      sortByTotal: __AG_TR__('按总占用', 'Total Size'),
+      sortByMedia: __AG_TR__('按附件大小', 'Media Size'),
+      sortByReclaimable: __AG_TR__('按可回收大小', 'Reclaimable'),
+      searchPlaceholder: __AG_TR__('搜索会话标题或 ID...', 'Filter by session title or ID...'),
+      selectAllReclaimable: __AG_TR__('全选可回收会话', 'Select all reclaimable'),
+      deselectAll: __AG_TR__('取消全选', 'Clear selection'),
+      rowMediaMeta: __AG_TR__('附件 {size}', 'Media {size}'),
+      rowReclaimMeta: __AG_TR__('可回收 {size}', 'Reclaimable {size}'),
+      rowCleanMeta: __AG_TR__('无临时缓存可清理', 'No temp cache to clean'),
+      emptySessions: __AG_TR__('暂无匹配的本地会话存储记录', 'No matching local session storage records'),
+      selectedSummary: __AG_TR__('已勾选 {count} 个会话 · 预计可安全释放 {size}', '{count} selected · Estimated {size} reclaimable'),
+      reclaimActionBtn: __AG_TR__('安全回收选中会话的临时缓存（保留全部对话与产物，自动备份可撤销）', 'Safely Reclaim Temp Cache of Selected Sessions (Keeps Transcripts & Artifacts, Undoable Backup)'),
+      reclaimingBusy: __AG_TR__('正在备份至回收保险箱并释放临时缓存...', 'Backing up to vault and reclaiming temp cache...'),
+      reclaimDoneMsg: __AG_TR__('已安全释放 {size}（{files} 个临时文件），核心对话与产物完整保留', 'Safely reclaimed {size} ({files} temp files); all transcripts and artifacts preserved'),
+      reclaimZeroMsg: __AG_TR__('所选会话当前没有符合过期条件的临时缓存文件', 'No expired temp cache files matched in selected sessions'),
+      reclaimErrorMsg: __AG_TR__('清理未完成：{reason}', 'Cleanup did not finish: {reason}'),
+      undoRestoreBtn: __AG_TR__('撤销并还原备份', 'Undo & Restore Backup'),
+      restoringBusy: __AG_TR__('正在校验哈希并原位还原备份文件...', 'Verifying SHA-256 and restoring backup files...'),
+      restoreDoneMsg: __AG_TR__('已从备份保险箱原位还原 {size}（{files} 个文件）', 'Restored {size} ({files} files) from backup vault'),
+      restoreErrorMsg: __AG_TR__('还原未完成：{reason}', 'Restore did not finish: {reason}'),
+      largeWarnTip: __AG_TR__('该会话磁盘占用超过 50 MB（{size}）', 'Session storage exceeds 50 MB ({size})')
+    };
+  }
+
+  function trimTrailingZero(numStr) {
+    return String(numStr).replace(/\.0$/, '');
+  }
+
+  /**
+   * 紧凑字节格式化：
+   * - 默认微标模式（options.fullUnit = false）：输出如 0B / 512B / 4.2K / 420K / 3.8M / 128M / 1.4G
+   * - 完整模式（options.fullUnit = true）：输出如 0 B / 512 B / 420 KB / 12.4 MB / 128.5 MB / 1.42 GB
+   */
+  function formatCompactBytes(bytes, options = {}) {
+    const fullUnit = Boolean(options && options.fullUnit === true);
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) {
+      return fullUnit ? '0 B' : '0B';
+    }
+    if (n < KB_BYTES) {
+      const b = Math.round(n);
+      return fullUnit ? `${b} B` : `${b}B`;
+    }
+    if (n < MB_BYTES) {
+      const kb = n / KB_BYTES;
+      if (fullUnit) {
+        const val = kb < 100 ? trimTrailingZero(kb.toFixed(1)) : String(Math.round(kb));
+        return `${val} KB`;
+      }
+      const val = kb < 10 ? trimTrailingZero(kb.toFixed(1)) : String(Math.round(kb));
+      return `${val}K`;
+    }
+    if (n < GB_BYTES) {
+      const mb = n / MB_BYTES;
+      if (fullUnit) {
+        return `${mb.toFixed(1)} MB`;
+      }
+      const val = mb < 100 ? trimTrailingZero(mb.toFixed(1)) : String(Math.round(mb));
+      return `${val}M`;
+    }
+    const gb = n / GB_BYTES;
+    if (fullUnit) {
+      return `${gb.toFixed(2)} GB`;
+    }
+    return `${trimTrailingZero(gb.toFixed(1))}G`;
+  }
+
+  function formatFullBytes(bytes) {
+    return formatCompactBytes(bytes, { fullUnit: true });
+  }
+
+  function computeCategoryPercentages(stats = {}) {
+    const transcript = Math.max(0, Number(stats.transcriptBytes) || 0);
+    const media = Math.max(0, Number(stats.mediaBytes) || 0);
+    const temp = Math.max(0, Number(stats.tempSystemBytes) || 0);
+    const artifact = Math.max(0, Number(stats.artifactOtherBytes) || 0);
+    const sum = transcript + media + temp + artifact;
+    if (sum <= 0) {
+      return { transcriptPct: 0, mediaPct: 0, tempPct: 0, artifactPct: 0 };
+    }
+    return {
+      transcriptPct: Number(((transcript / sum) * 100).toFixed(1)),
+      mediaPct: Number(((media / sum) * 100).toFixed(1)),
+      tempPct: Number(((temp / sum) * 100).toFixed(1)),
+      artifactPct: Number(((artifact / sum) * 100).toFixed(1))
+    };
+  }
+
+  function sortCleanupSessions(sessions, sortBy = 'total', query = '') {
+    const key = VALID_SORT_KEYS.has(sortBy) ? sortBy : 'total';
+    const q = String(query || '').trim().toLowerCase();
+    const list = Array.isArray(sessions) ? sessions.slice() : [];
+    const filtered = q
+      ? list.filter((s) => {
+          const cid = String(s?.conversationId || '').toLowerCase();
+          const title = String(s?.title || '').toLowerCase();
+          return cid.includes(q) || title.includes(q);
+        })
+      : list;
+
+    filtered.sort((a, b) => {
+      if (key === 'media') {
+        const diff = (Number(b.mediaBytes) || 0) - (Number(a.mediaBytes) || 0);
+        if (diff !== 0) return diff;
+      } else if (key === 'reclaimable') {
+        const diff = (Number(b.reclaimableBytes) || 0) - (Number(a.reclaimableBytes) || 0);
+        if (diff !== 0) return diff;
+      }
+      const totalDiff = (Number(b.totalBytes) || 0) - (Number(a.totalBytes) || 0);
+      if (totalDiff !== 0) return totalDiff;
+      return String(a.conversationId || '').localeCompare(String(b.conversationId || ''));
+    });
+
+    return filtered;
+  }
+
+  /**
+   * 构建深浅双主题自适应样式表（零彩色 Emoji，悬浮动效纯 GPU transform + opacity）。
+   */
+  function buildSessionStorageCss() {
+    return `
+      /* === 1. 左侧会话列表极简轻量存储微标 === */
+      ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"] {
+        --ag-sb-storage-fg: rgba(161, 161, 170, 0.72);
+        --ag-sb-storage-warn-fg: #fbbf24;
+        --ag-sb-storage-warn-bg: rgba(245, 158, 11, 0.13);
+        --ag-sb-storage-warn-border: rgba(245, 158, 11, 0.26);
+      }
+      html.light ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"],
+      html[data-theme="light"] ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"],
+      ${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}="true"][data-theme="light"] {
+        --ag-sb-storage-fg: rgba(100, 116, 139, 0.78);
+        --ag-sb-storage-warn-fg: #b45309;
+        --ag-sb-storage-warn-bg: rgba(217, 119, 6, 0.10);
+        --ag-sb-storage-warn-border: rgba(217, 119, 6, 0.24);
+      }
+      span[${SIDEBAR_BADGE_ATTR}="true"] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-shrink: 0;
+        margin-inline-start: 6px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 400;
+        line-height: 1.35;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-sb-storage-fg);
+        background: transparent;
+        white-space: nowrap;
+        pointer-events: none;
+        user-select: none;
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        will-change: transform, opacity;
+        transition:
+          opacity 130ms ease,
+          transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      span[${SIDEBAR_BADGE_ATTR}="true"][data-storage-warn="amber"] {
+        color: var(--ag-sb-storage-warn-fg);
+        background: var(--ag-sb-storage-warn-bg);
+        border-color: var(--ag-sb-storage-warn-border);
+      }
+      /* 悬停或键盘聚焦会话行时平滑退让给行内归档/置顶/菜单按钮，不挤压长标题 */
+      ${SIDEBAR_ROW_SELECTOR}:hover span[${SIDEBAR_BADGE_ATTR}="true"],
+      ${SIDEBAR_ROW_SELECTOR}:focus-within span[${SIDEBAR_BADGE_ATTR}="true"] {
+        opacity: 0;
+        transform: translate3d(6px, 0, 0);
+        width: 0;
+        padding-inline: 0;
+        margin-inline: 0;
+        border-width: 0;
+        overflow: hidden;
+      }
+
+      /* === 2. 顶栏完整磁盘占用胶囊 + 悬浮四分类明细卡 === */
+      #${TOPBAR_WRAP_ID} {
+        --ag-st-bg: rgba(24, 25, 30, 0.96);
+        --ag-st-pill-bg: rgba(255, 255, 255, 0.045);
+        --ag-st-pill-hover: rgba(255, 255, 255, 0.09);
+        --ag-st-border: rgba(255, 255, 255, 0.11);
+        --ag-st-fg: #f4f4f6;
+        --ag-st-muted: #a1a1aa;
+        --ag-st-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+        --ag-st-accent: var(--ag-host-accent, #3b82f6);
+        --ag-st-cat-transcript: #6366f1;
+        --ag-st-cat-media: #0ea5e9;
+        --ag-st-cat-temp: #f59e0b;
+        --ag-st-cat-artifact: #10b981;
+        --ag-st-warn-fg: #fbbf24;
+        --ag-st-warn-bg: rgba(245, 158, 11, 0.13);
+        --ag-st-warn-border: rgba(245, 158, 11, 0.30);
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+        margin: 0 4px;
+        -webkit-app-region: no-drag !important;
+      }
+      #${TOPBAR_WRAP_ID}[data-theme="light"] {
+        --ag-st-bg: rgba(255, 255, 255, 0.98);
+        --ag-st-pill-bg: rgba(15, 23, 42, 0.04);
+        --ag-st-pill-hover: rgba(15, 23, 42, 0.08);
+        --ag-st-border: rgba(15, 23, 42, 0.11);
+        --ag-st-fg: #18181b;
+        --ag-st-muted: #64748b;
+        --ag-st-shadow: 0 16px 38px rgba(15, 23, 42, 0.15);
+        --ag-st-warn-fg: #b45309;
+        --ag-st-warn-bg: rgba(217, 119, 6, 0.10);
+        --ag-st-warn-border: rgba(217, 119, 6, 0.26);
+      }
+      #${TOPBAR_PILL_ID} {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1px solid var(--ag-st-border);
+        background: var(--ag-st-pill-bg);
+        color: var(--ag-st-muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 450;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        outline: none;
+        transition:
+          background-color 140ms ease,
+          color 140ms ease,
+          border-color 140ms ease,
+          transform 120ms ease;
+      }
+      #${TOPBAR_PILL_ID}:hover,
+      #${TOPBAR_PILL_ID}:focus-visible {
+        background: var(--ag-st-pill-hover);
+        color: var(--ag-st-fg);
+      }
+      #${TOPBAR_PILL_ID}[data-storage-warn="amber"] {
+        color: var(--ag-st-warn-fg);
+        background: var(--ag-st-warn-bg);
+        border-color: var(--ag-st-warn-border);
+      }
+      #${TOPBAR_POPOVER_ID} {
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        z-index: 2147483630;
+        width: 296px;
+        padding: 12px 13px;
+        border-radius: 12px;
+        border: 1px solid var(--ag-st-border);
+        background: var(--ag-st-bg);
+        color: var(--ag-st-fg);
+        box-shadow: var(--ag-st-shadow);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        opacity: 0;
+        pointer-events: none;
+        transform: translate3d(0, -6px, 0) scale(0.98);
+        transform-origin: top right;
+        will-change: transform, opacity;
+        transition:
+          opacity 140ms ease,
+          transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1);
+      }
+      #${TOPBAR_WRAP_ID}:hover #${TOPBAR_POPOVER_ID},
+      #${TOPBAR_WRAP_ID}:focus-within #${TOPBAR_POPOVER_ID},
+      #${TOPBAR_POPOVER_ID}[data-open="true"] {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      .ag-st-pop-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 9px;
+      }
+      .ag-st-pop-title {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ag-st-fg);
+      }
+      .ag-st-pop-total {
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-st-fg);
+      }
+      .ag-st-seg-bar {
+        display: flex;
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(128, 128, 128, 0.16);
+        gap: 1.5px;
+        margin-bottom: 10px;
+      }
+      .ag-st-seg-part {
+        height: 100%;
+        min-width: 3px;
+        transition: width 180ms ease;
+      }
+      .ag-st-seg-part[data-cat="transcript"] { background: var(--ag-st-cat-transcript); }
+      .ag-st-seg-part[data-cat="media"] { background: var(--ag-st-cat-media); }
+      .ag-st-seg-part[data-cat="temp"] { background: var(--ag-st-cat-temp); }
+      .ag-st-seg-part[data-cat="artifact"] { background: var(--ag-st-cat-artifact); }
+      .ag-st-cat-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 11px;
+      }
+      .ag-st-cat-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 11.5px;
+        line-height: 1.35;
+      }
+      .ag-st-cat-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        color: var(--ag-st-muted);
+      }
+      .ag-st-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+      .ag-st-dot[data-cat="transcript"] { background: var(--ag-st-cat-transcript); }
+      .ag-st-dot[data-cat="media"] { background: var(--ag-st-cat-media); }
+      .ag-st-dot[data-cat="temp"] { background: var(--ag-st-cat-temp); }
+      .ag-st-dot[data-cat="artifact"] { background: var(--ag-st-cat-artifact); }
+      .ag-st-mini-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 10px;
+        background: rgba(128, 128, 128, 0.14);
+        color: var(--ag-st-muted);
+      }
+      .ag-st-mini-tag[data-tone="amber"] {
+        color: var(--ag-st-warn-fg);
+        background: var(--ag-st-warn-bg);
+      }
+      .ag-st-cat-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-st-fg);
+        flex-shrink: 0;
+      }
+      .ag-st-open-center-btn {
+        appearance: none;
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--ag-st-border);
+        background: var(--ag-st-pill-bg);
+        color: var(--ag-st-fg);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .ag-st-open-center-btn:hover,
+      .ag-st-open-center-btn:focus-visible {
+        background: var(--ag-st-pill-hover);
+      }
+
+      /* === 3. 存储清理中心模态抽屉 (Storage Cleanup Center) === */
+      #${CLEANUP_MODAL_ID} {
+        --ag-scc-bg: #18191e;
+        --ag-scc-surface: #202229;
+        --ag-scc-surface-hover: #272a33;
+        --ag-scc-border: rgba(255, 255, 255, 0.10);
+        --ag-scc-fg: #f4f4f6;
+        --ag-scc-muted: #a1a1aa;
+        --ag-scc-accent: var(--ag-host-accent, #3b82f6);
+        --ag-scc-accent-fg: #ffffff;
+        --ag-scc-amber-fg: #fbbf24;
+        --ag-scc-amber-bg: rgba(245, 158, 11, 0.13);
+        --ag-scc-ok-fg: #34d399;
+        --ag-scc-ok-bg: rgba(16, 185, 129, 0.13);
+        --ag-scc-cat-transcript: #6366f1;
+        --ag-scc-cat-media: #0ea5e9;
+        --ag-scc-cat-temp: #f59e0b;
+        --ag-scc-cat-artifact: #10b981;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483645;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(0, 0, 0, 0.52);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        -webkit-app-region: no-drag;
+        font-family: var(--ag-host-font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] {
+        --ag-scc-bg: #ffffff;
+        --ag-scc-surface: #f8fafc;
+        --ag-scc-surface-hover: #f1f5f9;
+        --ag-scc-border: rgba(15, 23, 42, 0.11);
+        --ag-scc-fg: #18181b;
+        --ag-scc-muted: #64748b;
+        --ag-scc-amber-fg: #b45309;
+        --ag-scc-amber-bg: rgba(217, 119, 6, 0.10);
+        --ag-scc-ok-fg: #047857;
+        --ag-scc-ok-bg: rgba(16, 185, 129, 0.10);
+      }
+      #${CLEANUP_MODAL_ID} * {
+        box-sizing: border-box;
+      }
+      .ag-scc-drawer {
+        width: min(680px, 100%);
+        max-height: min(86vh, 760px);
+        display: flex;
+        flex-direction: column;
+        border-radius: 16px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-bg);
+        color: var(--ag-scc-fg);
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+        transform: translate3d(0, 0, 0);
+      }
+      .ag-scc-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 18px 13px;
+        border-bottom: 1px solid var(--ag-scc-border);
+      }
+      .ag-scc-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 500;
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-subtitle {
+        margin-top: 4px;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ag-scc-muted);
+      }
+      .ag-scc-close-btn {
+        appearance: none;
+        width: 28px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 7px;
+        border: 0;
+        background: transparent;
+        color: var(--ag-scc-muted);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .ag-scc-close-btn:hover {
+        background: var(--ag-scc-surface-hover);
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-overview {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+      }
+      .ag-scc-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .ag-scc-kpi-card {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-bg);
+      }
+      .ag-scc-kpi-label {
+        font-size: 11px;
+        color: var(--ag-scc-muted);
+        margin-bottom: 4px;
+      }
+      .ag-scc-kpi-val {
+        font-size: 17px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-kpi-val[data-tone="amber"] {
+        color: var(--ag-scc-amber-fg);
+      }
+      .ag-scc-kpi-sub {
+        margin-top: 3px;
+        font-size: 10.5px;
+        color: var(--ag-scc-muted);
+      }
+      .ag-scc-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--ag-scc-muted);
+      }
+      .ag-scc-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .ag-scc-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 18px;
+        border-bottom: 1px solid var(--ag-scc-border);
+      }
+      .ag-scc-sort-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px;
+        border-radius: 8px;
+        background: var(--ag-scc-surface);
+        border: 1px solid var(--ag-scc-border);
+      }
+      .ag-scc-sort-btn {
+        appearance: none;
+        padding: 4px 9px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--ag-scc-muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 450;
+        cursor: pointer;
+      }
+      .ag-scc-sort-btn[data-active="true"] {
+        background: var(--ag-scc-bg);
+        color: var(--ag-scc-fg);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+      }
+      .ag-scc-search-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 8px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+        color: var(--ag-scc-muted);
+        min-width: 190px;
+      }
+      .ag-scc-search-input {
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--ag-scc-fg);
+        font-family: inherit;
+        font-size: 11.5px;
+        width: 100%;
+      }
+      .ag-scc-select-btn {
+        appearance: none;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+        color: var(--ag-scc-fg);
+        font-family: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .ag-scc-list {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 8px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-height: 160px;
+      }
+      .ag-scc-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+        transition: background-color 120ms ease;
+      }
+      .ag-scc-row:hover {
+        background: var(--ag-scc-surface-hover);
+      }
+      .ag-scc-row-main {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .ag-scc-row-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 5px;
+      }
+      .ag-scc-row-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ag-scc-fg);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-scc-row-size {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-fg);
+        flex-shrink: 0;
+      }
+      .ag-scc-row-size[data-storage-warn="amber"] {
+        color: var(--ag-scc-amber-fg);
+      }
+      .ag-scc-row-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 5px;
+        font-size: 11px;
+        color: var(--ag-scc-muted);
+      }
+      .ag-scc-reclaim-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-amber-fg);
+        background: var(--ag-scc-amber-bg);
+      }
+      .ag-scc-empty {
+        padding: 28px 12px;
+        text-align: center;
+        font-size: 12px;
+        color: var(--ag-scc-muted);
+      }
+      .ag-scc-feedback {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 18px;
+        font-size: 11.5px;
+        border-top: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-ok-bg);
+        color: var(--ag-scc-ok-fg);
+      }
+      .ag-scc-feedback[hidden] {
+        display: none !important;
+      }
+      .ag-scc-undo-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 9px;
+        border-radius: 6px;
+        border: 1px solid currentColor;
+        background: transparent;
+        color: inherit;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .ag-scc-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 18px 15px;
+        border-top: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-bg);
+      }
+      .ag-scc-selected-info {
+        font-size: 11.5px;
+        color: var(--ag-scc-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .ag-scc-primary-btn {
+        appearance: none;
+        width: 100%;
+        min-height: 36px;
+        padding: 7px 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border-radius: 9px;
+        border: 0;
+        background: var(--ag-scc-accent);
+        color: var(--ag-scc-accent-fg);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: opacity 120ms ease;
+      }
+      .ag-scc-primary-btn:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        span[${SIDEBAR_BADGE_ATTR}="true"],
+        #${TOPBAR_PILL_ID},
+        #${TOPBAR_POPOVER_ID},
+        .ag-st-seg-part {
+          transition: none !important;
+        }
+      }
+    `;
+  }
+
+  function extractRowConversationId(row) {
+    if (!row || typeof row.getAttribute !== 'function') return '';
+    const directAttrs = ['data-cascade-id', 'data-conversation-id', 'data-session-id', 'data-id'];
+    for (const attr of directAttrs) {
+      const val = String(row.getAttribute(attr) || '').trim();
+      if (val) return val;
+    }
+    if (typeof row.querySelector === 'function') {
+      const childWithId = row.querySelector('[data-cascade-id], [data-conversation-id], [data-session-id]');
+      if (childWithId) {
+        for (const attr of directAttrs) {
+          const val = String(childWithId.getAttribute?.(attr) || '').trim();
+          if (val) return val;
+        }
+      }
+    }
+    return '';
+  }
+
+  function extractRowTitle(row, fallbackId = '') {
+    if (!row) return fallbackId;
+    if (typeof row.querySelector === 'function') {
+      const titleEl = row.querySelector('span.truncate, [data-testid="conversation-title"], .conv-title');
+      const txt = String(titleEl?.textContent || '').trim();
+      if (txt) return txt;
+    }
+    const aria = String(row.getAttribute?.('aria-label') || '').trim();
+    if (aria) return aria;
+    return fallbackId;
+  }
+
+  function renderSegmentedBarParts(doc, container, stats) {
+    if (!doc || !container) return;
+    while (container.firstChild) {
+      container.removeChild(container.firstChild);
+    }
+    const pcts = computeCategoryPercentages(stats);
+    const items = [
+      ['transcript', pcts.transcriptPct, Number(stats?.transcriptBytes) || 0],
+      ['media', pcts.mediaPct, Number(stats?.mediaBytes) || 0],
+      ['temp', pcts.tempPct, Number(stats?.tempSystemBytes) || 0],
+      ['artifact', pcts.artifactPct, Number(stats?.artifactOtherBytes) || 0]
+    ];
+    for (const [cat, pct, rawBytes] of items) {
+      if (rawBytes <= 0) continue;
+      const seg = doc.createElement('span');
+      seg.className = 'ag-st-seg-part';
+      seg.setAttribute('data-cat', cat);
+      seg.style.width = `${Math.max(2, pct)}%`;
+      container.appendChild(seg);
+    }
+  }
+
+  /**
+   * 创建会话存储展示与存储清理中心控制器。
+   */
+  function createSessionStorageUiController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+
+    let currentLang = options.lang || 'zh-CN';
+    let currentTheme = options.theme === 'light' ? 'light' : 'dark';
+    let activeConversationId = String(options.activeConversationId || '').trim();
+    let started = false;
+    let disposed = false;
+
+    // 归一化快照数据：{ totals, sessions, sessionById }
+    let storageSnapshot = {
+      totals: {
+        totalBytes: 0,
+        transcriptBytes: 0,
+        mediaBytes: 0,
+        tempSystemBytes: 0,
+        artifactOtherBytes: 0,
+        reclaimableBytes: 0,
+        reclaimableFileCount: 0,
+        fileCount: 0,
+        sessionCount: 0
+      },
+      sessions: [],
+      sessionById: {}
+    };
+
+    // Map<conversationId, title> 从 DOM 或传入标题表中补齐可读标题
+    const knownTitlesById = new Map();
+    if (options.titlesById && typeof options.titlesById === 'object') {
+      for (const [k, v] of Object.entries(options.titlesById)) {
+        if (k && v) knownTitlesById.set(String(k), String(v));
+      }
+    }
+
+    let topbarWrap = null;
+    let topbarPill = null;
+    let topbarPopover = null;
+    let modalRoot = null;
+    let keydownHandler = null;
+    let docClickHandler = null;
+    let observer = null;
+
+    // 模态抽屉状态
+    const modalState = {
+      sortBy: 'reclaimable',
+      searchQuery: '',
+      selectedIds: new Set(),
+      busy: false,
+      lastTxId: '',
+      feedbackText: '',
+      feedbackTone: 'ok'
+    };
+
+    function resolveThemeNow() {
+      if (typeof options.getTheme === 'function') {
+        try { return options.getTheme() === 'light' ? 'light' : 'dark'; } catch { }
+      }
+      if (doc?.documentElement?.classList?.contains?.('light') || doc?.documentElement?.getAttribute?.('data-theme') === 'light') {
+        return 'light';
+      }
+      return currentTheme;
+    }
+
+    function resolveLangNow() {
+      if (typeof options.getLang === 'function') {
+        try { return options.getLang() || currentLang; } catch { }
+      }
+      return currentLang;
+    }
+
+    function resolveActiveConversationIdNow() {
+      if (typeof options.getActiveConversationId === 'function') {
+        try {
+          const id = String(options.getActiveConversationId() || '').trim();
+          if (id) return id;
+        } catch { }
+      }
+      if (activeConversationId) return activeConversationId;
+      // 尝试从左栏当前激活会话行推断
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        const rows = Array.from(doc.querySelectorAll(SIDEBAR_ROW_SELECTOR));
+        const activeRow = rows.find((r) => (
+          r.getAttribute?.('aria-selected') === 'true'
+          || r.getAttribute?.('aria-current') === 'page'
+          || r.getAttribute?.('data-active') === 'true'
+        ));
+        if (activeRow) {
+          const cid = extractRowConversationId(activeRow);
+          if (cid) return cid;
+        }
+      }
+      return storageSnapshot.sessions[0]?.conversationId || '';
+    }
+
+    function getCopy() {
+      return buildStorageUiCopy(resolveLangNow(), options.tr || options.translatePhrase);
+    }
+
+    function ensureStyles() {
+      if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
+      if (doc.getElementById?.(STYLE_ID)) return;
+      const st = doc.createElement('style');
+      st.id = STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = buildSessionStorageCss();
+      doc.head.appendChild(st);
+    }
+
+    function removeStyles() {
+      try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
+    }
+
+    function normalizeIncomingSnapshot(raw) {
+      if (!raw || typeof raw !== 'object') return;
+      const sessions = Array.isArray(raw.sessions) ? raw.sessions.map((s) => ({ ...s })) : [];
+      const sessionById = {};
+      const computedTotals = {
+        totalBytes: 0,
+        transcriptBytes: 0,
+        mediaBytes: 0,
+        tempSystemBytes: 0,
+        artifactOtherBytes: 0,
+        reclaimableBytes: 0,
+        reclaimableFileCount: 0,
+        fileCount: 0,
+        sessionCount: 0
+      };
+
+      for (const s of sessions) {
+        if (!s || !s.conversationId) continue;
+        const cid = String(s.conversationId).trim();
+        if (s.title) knownTitlesById.set(cid, String(s.title));
+        else if (knownTitlesById.has(cid)) s.title = knownTitlesById.get(cid);
+        sessionById[cid] = s;
+        computedTotals.totalBytes += Number(s.totalBytes) || 0;
+        computedTotals.transcriptBytes += Number(s.transcriptBytes) || 0;
+        computedTotals.mediaBytes += Number(s.mediaBytes) || 0;
+        computedTotals.tempSystemBytes += Number(s.tempSystemBytes) || 0;
+        computedTotals.artifactOtherBytes += Number(s.artifactOtherBytes) || 0;
+        computedTotals.reclaimableBytes += Number(s.reclaimableBytes) || 0;
+        computedTotals.reclaimableFileCount += Number(s.reclaimableFileCount) || 0;
+        computedTotals.fileCount += Number(s.fileCount) || 0;
+      }
+
+      if (raw.sessionById && typeof raw.sessionById === 'object') {
+        for (const [cid, s] of Object.entries(raw.sessionById)) {
+          if (!sessionById[cid] && s && typeof s === 'object') {
+            const copyItem = { ...s, conversationId: cid };
+            if (copyItem.title) knownTitlesById.set(cid, String(copyItem.title));
+            else if (knownTitlesById.has(cid)) copyItem.title = knownTitlesById.get(cid);
+            sessionById[cid] = copyItem;
+            sessions.push(copyItem);
+            computedTotals.totalBytes += Number(copyItem.totalBytes) || 0;
+            computedTotals.transcriptBytes += Number(copyItem.transcriptBytes) || 0;
+            computedTotals.mediaBytes += Number(copyItem.mediaBytes) || 0;
+            computedTotals.tempSystemBytes += Number(copyItem.tempSystemBytes) || 0;
+            computedTotals.artifactOtherBytes += Number(copyItem.artifactOtherBytes) || 0;
+            computedTotals.reclaimableBytes += Number(copyItem.reclaimableBytes) || 0;
+            computedTotals.reclaimableFileCount += Number(copyItem.reclaimableFileCount) || 0;
+            computedTotals.fileCount += Number(copyItem.fileCount) || 0;
+          }
+        }
+      }
+
+      computedTotals.sessionCount = sessions.length;
+      const incomingTotals = raw.totals && typeof raw.totals === 'object' ? raw.totals : null;
+      storageSnapshot = {
+        totals: incomingTotals
+          ? { ...computedTotals, ...incomingTotals, sessionCount: incomingTotals.sessionCount ?? sessions.length }
+          : computedTotals,
+        sessions,
+        sessionById
+      };
+    }
+
+    /**
+     * 1. 同步左侧会话列表微标
+     */
+    function syncSidebarBadges() {
+      if (!doc || typeof doc.querySelectorAll !== 'function' || disposed) return 0;
+      const rows = Array.from(doc.querySelectorAll(SIDEBAR_ROW_SELECTOR));
+      const copy = getCopy();
+      const theme = resolveThemeNow();
+      let mountedCount = 0;
+
+      for (const row of rows) {
+        const cid = extractRowConversationId(row);
+        if (!cid) continue;
+        const rowTitle = extractRowTitle(row, '');
+        if (rowTitle) {
+          knownTitlesById.set(cid, rowTitle);
+          if (storageSnapshot.sessionById[cid] && !storageSnapshot.sessionById[cid].title) {
+            storageSnapshot.sessionById[cid].title = rowTitle;
+          }
+        }
+
+        const sessStats = storageSnapshot.sessionById[cid];
+        let badge = typeof row.querySelector === 'function'
+          ? row.querySelector(`span[${SIDEBAR_BADGE_ATTR}="true"]`)
+          : null;
+
+        if (!sessStats) {
+          if (badge) {
+            try { badge.remove(); } catch { }
+          }
+          try { row.removeAttribute?.(SIDEBAR_ROW_MOUNT_ATTR); } catch { }
+          continue;
+        }
+
+        const totalBytes = Math.max(0, Number(sessStats.totalBytes) || 0);
+        const compactLabel = formatCompactBytes(totalBytes);
+        const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
+
+        if (!badge) {
+          badge = doc.createElement('span');
+          badge.className = 'ag-sb-storage-badge';
+          badge.setAttribute(SIDEBAR_BADGE_ATTR, 'true');
+          const actionsEl = typeof row.querySelector === 'function'
+            ? row.querySelector('.agy-row-actions')
+            : null;
+          if (actionsEl && actionsEl.parentElement === row) {
+            row.insertBefore(badge, actionsEl);
+          } else {
+            row.appendChild(badge);
+          }
+        }
+
+        row.setAttribute(SIDEBAR_ROW_MOUNT_ATTR, 'true');
+        row.setAttribute('data-theme', theme);
+        badge.setAttribute('data-session-id', cid);
+        if (badge.textContent !== compactLabel) {
+          badge.textContent = compactLabel;
+        }
+        if (isLarge) {
+          badge.setAttribute('data-storage-warn', 'amber');
+          badge.setAttribute('title', formatTemplate(copy.largeWarnTip, { size: formatFullBytes(totalBytes) }));
+        } else {
+          badge.removeAttribute('data-storage-warn');
+          badge.setAttribute('title', formatFullBytes(totalBytes));
+        }
+        mountedCount += 1;
+      }
+
+      return mountedCount;
+    }
+
+    function removeAllSidebarBadges() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      for (const badge of Array.from(doc.querySelectorAll(`span[${SIDEBAR_BADGE_ATTR}="true"]`))) {
+        try { badge.remove(); } catch { }
+      }
+      for (const row of Array.from(doc.querySelectorAll(`${SIDEBAR_ROW_SELECTOR}[${SIDEBAR_ROW_MOUNT_ATTR}]`))) {
+        try { row.removeAttribute(SIDEBAR_ROW_MOUNT_ATTR); } catch { }
+      }
+    }
+
+    /**
+     * 2. 同步顶栏完整磁盘占用胶囊 + 悬浮四分类明细卡
+     */
+    function findTopbarHeaderHost() {
+      if (!doc) return null;
+      if (typeof options.getHeaderElement === 'function') {
+        try {
+          const custom = options.getHeaderElement();
+          if (custom && custom.isConnected !== false) return custom;
+        } catch { }
+      }
+      return doc.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || null;
+    }
+
+    function buildPopoverContent(popoverEl, sessStats, copy) {
+      while (popoverEl.firstChild) {
+        popoverEl.removeChild(popoverEl.firstChild);
+      }
+
+      const head = doc.createElement('div');
+      head.className = 'ag-st-pop-head';
+      const titleEl = doc.createElement('span');
+      titleEl.className = 'ag-st-pop-title';
+      titleEl.textContent = copy.popoverTitle;
+      const totalEl = doc.createElement('span');
+      totalEl.className = 'ag-st-pop-total';
+      totalEl.textContent = `${formatFullBytes(sessStats.totalBytes)} · ${formatTemplate(copy.filesCount, { count: Number(sessStats.fileCount) || 0 })}`;
+      head.appendChild(titleEl);
+      head.appendChild(totalEl);
+      popoverEl.appendChild(head);
+
+      const segBar = doc.createElement('div');
+      segBar.className = 'ag-st-seg-bar';
+      segBar.setAttribute('data-testid', 'ag-topbar-storage-seg-bar');
+      renderSegmentedBarParts(doc, segBar, sessStats);
+      popoverEl.appendChild(segBar);
+
+      const list = doc.createElement('div');
+      list.className = 'ag-st-cat-list';
+      const pcts = computeCategoryPercentages(sessStats);
+      const rowsSpec = [
+        {
+          cat: 'transcript',
+          label: copy.catTranscript,
+          bytes: Number(sessStats.transcriptBytes) || 0,
+          pct: pcts.transcriptPct,
+          tagHtml: `${SVG_ICONS.lock}<span>${copy.protectedTag}</span>`,
+          tagTone: 'neutral'
+        },
+        {
+          cat: 'media',
+          label: copy.catMedia,
+          bytes: Number(sessStats.mediaBytes) || 0,
+          pct: pcts.mediaPct,
+          tagHtml: '',
+          tagTone: ''
+        },
+        {
+          cat: 'temp',
+          label: copy.catTemp,
+          bytes: Number(sessStats.tempSystemBytes) || 0,
+          pct: pcts.tempPct,
+          tagHtml: (Number(sessStats.reclaimableBytes) || 0) > 0
+            ? `<span>${formatTemplate(copy.reclaimableTag, { size: formatFullBytes(sessStats.reclaimableBytes) })}</span>`
+            : '',
+          tagTone: 'amber'
+        },
+        {
+          cat: 'artifact',
+          label: copy.catArtifact,
+          bytes: Number(sessStats.artifactOtherBytes) || 0,
+          pct: pcts.artifactPct,
+          tagHtml: '',
+          tagTone: ''
+        }
+      ];
+
+      for (const spec of rowsSpec) {
+        const row = doc.createElement('div');
+        row.className = 'ag-st-cat-row';
+        row.setAttribute('data-storage-cat', spec.cat);
+
+        const left = doc.createElement('span');
+        left.className = 'ag-st-cat-left';
+        const dot = doc.createElement('span');
+        dot.className = 'ag-st-dot';
+        dot.setAttribute('data-cat', spec.cat);
+        const nameSpan = doc.createElement('span');
+        nameSpan.textContent = spec.label;
+        left.appendChild(dot);
+        left.appendChild(nameSpan);
+
+        if (spec.tagHtml) {
+          const miniTag = doc.createElement('span');
+          miniTag.className = 'ag-st-mini-tag';
+          if (spec.tagTone) miniTag.setAttribute('data-tone', spec.tagTone);
+          miniTag.innerHTML = spec.tagHtml;
+          left.appendChild(miniTag);
+        }
+
+        const val = doc.createElement('span');
+        val.className = 'ag-st-cat-val';
+        val.textContent = `${formatFullBytes(spec.bytes)} (${spec.pct}%)`;
+
+        row.appendChild(left);
+        row.appendChild(val);
+        list.appendChild(row);
+      }
+      popoverEl.appendChild(list);
+
+      const openBtn = doc.createElement('button');
+      openBtn.type = 'button';
+      openBtn.id = 'ag-topbar-open-cleanup-btn';
+      openBtn.className = 'ag-st-open-center-btn';
+      openBtn.innerHTML = `${SVG_ICONS.cleanup}<span></span>`;
+      const btnLabel = openBtn.querySelector('span');
+      if (btnLabel) btnLabel.textContent = copy.openCenterBtn;
+      openBtn.addEventListener('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        topbarPopover?.removeAttribute?.('data-open');
+        openCleanupCenter();
+      });
+      popoverEl.appendChild(openBtn);
+    }
+
+    function syncTopbarPill() {
+      if (!doc || disposed) return null;
+      const header = findTopbarHeaderHost();
+      const cid = resolveActiveConversationIdNow();
+      const sessStats = cid ? storageSnapshot.sessionById[cid] : null;
+
+      if (!header || !sessStats) {
+        removeTopbarPill();
+        return null;
+      }
+
+      const copy = getCopy();
+      const theme = resolveThemeNow();
+      const totalBytes = Math.max(0, Number(sessStats.totalBytes) || 0);
+      const sizeText = formatFullBytes(totalBytes);
+      const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
+
+      if (!topbarWrap || topbarWrap.isConnected === false) {
+        topbarWrap = doc.createElement('div');
+        topbarWrap.id = TOPBAR_WRAP_ID;
+        topbarWrap.setAttribute('data-ag-ws-owned', 'true');
+
+        topbarPill = doc.createElement('button');
+        topbarPill.type = 'button';
+        topbarPill.id = TOPBAR_PILL_ID;
+        topbarPill.innerHTML = `${SVG_ICONS.drive}<span class="ag-topbar-storage-text"></span>`;
+
+        topbarPopover = doc.createElement('div');
+        topbarPopover.id = TOPBAR_POPOVER_ID;
+        topbarPopover.setAttribute('role', 'region');
+
+        topbarPill.addEventListener('click', (ev) => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          const isOpen = topbarPopover.getAttribute('data-open') === 'true';
+          if (isOpen) topbarPopover.removeAttribute('data-open');
+          else topbarPopover.setAttribute('data-open', 'true');
+        });
+
+        topbarWrap.addEventListener('mouseenter', () => {
+          topbarPopover?.setAttribute?.('data-open', 'true');
+        });
+        topbarWrap.addEventListener('mouseleave', () => {
+          topbarPopover?.removeAttribute?.('data-open');
+        });
+
+        topbarWrap.appendChild(topbarPill);
+        topbarWrap.appendChild(topbarPopover);
+      }
+
+      // 挂载至顶栏标题节点旁或工具栏左侧
+      if (topbarWrap.parentElement !== header && !header.contains?.(topbarWrap)) {
+        const titleEl = header.querySelector?.('[data-testid*="title" i], .conv-title, h1, h2');
+        const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
+        if (titleEl && titleEl.parentElement) {
+          titleEl.parentElement.insertBefore(topbarWrap, titleEl.nextElementSibling || null);
+        } else if (moreBtn && moreBtn.parentElement) {
+          moreBtn.parentElement.insertBefore(topbarWrap, moreBtn);
+        } else {
+          header.appendChild(topbarWrap);
+        }
+      }
+
+      topbarWrap.setAttribute('data-theme', theme);
+      topbarWrap.setAttribute('data-session-id', cid);
+      topbarPill.setAttribute('aria-label', formatTemplate(copy.pillAria, { size: sizeText }));
+      if (isLarge) {
+        topbarPill.setAttribute('data-storage-warn', 'amber');
+      } else {
+        topbarPill.removeAttribute('data-storage-warn');
+      }
+      const textSpan = topbarPill.querySelector('.ag-topbar-storage-text');
+      if (textSpan) textSpan.textContent = sizeText;
+
+      buildPopoverContent(topbarPopover, sessStats, copy);
+      return topbarWrap;
+    }
+
+    function removeTopbarPill() {
+      if (topbarWrap) {
+        try { topbarWrap.remove(); } catch { }
+      }
+      topbarWrap = null;
+      topbarPill = null;
+      topbarPopover = null;
+      try { doc?.getElementById?.(TOPBAR_WRAP_ID)?.remove?.(); } catch { }
+    }
+
+    /**
+     * 3. 存储清理中心（Storage Cleanup Center 模态抽屉）
+     */
+    function computeSelectedReclaimSummary() {
+      let selectedCount = 0;
+      let estimatedBytes = 0;
+      for (const cid of modalState.selectedIds) {
+        const item = storageSnapshot.sessionById[cid];
+        if (!item) continue;
+        selectedCount += 1;
+        estimatedBytes += Math.max(0, Number(item.reclaimableBytes) || 0);
+      }
+      return { selectedCount, estimatedBytes };
+    }
+
+    function renderCleanupModalContents() {
+      if (!modalRoot || !doc) return;
+      const copy = getCopy();
+      const theme = resolveThemeNow();
+      modalRoot.setAttribute('data-theme', theme);
+
+      while (modalRoot.firstChild) {
+        modalRoot.removeChild(modalRoot.firstChild);
+      }
+
+      const drawer = doc.createElement('div');
+      drawer.className = 'ag-scc-drawer';
+      drawer.setAttribute('role', 'dialog');
+      drawer.setAttribute('aria-modal', 'true');
+      drawer.addEventListener('click', (ev) => ev?.stopPropagation?.());
+
+      // Header
+      const header = doc.createElement('div');
+      header.className = 'ag-scc-header';
+      const titleBox = doc.createElement('div');
+      const titleRow = doc.createElement('div');
+      titleRow.className = 'ag-scc-title-row';
+      titleRow.innerHTML = `${SVG_ICONS.drive}<span></span>`;
+      titleRow.querySelector('span').textContent = copy.modalTitle;
+      const subRow = doc.createElement('div');
+      subRow.className = 'ag-scc-subtitle';
+      subRow.textContent = copy.modalSubtitle;
+      titleBox.appendChild(titleRow);
+      titleBox.appendChild(subRow);
+
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.id = 'ag-scc-close-btn';
+      closeBtn.className = 'ag-scc-close-btn';
+      closeBtn.setAttribute('aria-label', copy.closeAria);
+      closeBtn.innerHTML = SVG_ICONS.close;
+      closeBtn.addEventListener('click', () => {
+        if (!modalState.busy) closeCleanupCenter();
+      });
+      header.appendChild(titleBox);
+      header.appendChild(closeBtn);
+      drawer.appendChild(header);
+
+      // Overview Dashboard
+      const totals = storageSnapshot.totals;
+      const protectedAndArtifactBytes = (Number(totals.transcriptBytes) || 0)
+        + (Number(totals.mediaBytes) || 0)
+        + (Number(totals.artifactOtherBytes) || 0);
+
+      const overview = doc.createElement('div');
+      overview.className = 'ag-scc-overview';
+      const kpiGrid = doc.createElement('div');
+      kpiGrid.className = 'ag-scc-kpi-grid';
+
+      const makeKpi = (id, label, valText, subText, tone = '') => {
+        const card = doc.createElement('div');
+        card.className = 'ag-scc-kpi-card';
+        const lb = doc.createElement('div');
+        lb.className = 'ag-scc-kpi-label';
+        lb.textContent = label;
+        const vl = doc.createElement('div');
+        vl.id = id;
+        vl.className = 'ag-scc-kpi-val';
+        if (tone) vl.setAttribute('data-tone', tone);
+        vl.textContent = valText;
+        const sb = doc.createElement('div');
+        sb.className = 'ag-scc-kpi-sub';
+        sb.textContent = subText;
+        card.appendChild(lb);
+        card.appendChild(vl);
+        card.appendChild(sb);
+        return card;
+      };
+
+      kpiGrid.appendChild(makeKpi(
+        'ag-scc-total-bytes',
+        copy.overviewTotalLabel,
+        formatFullBytes(totals.totalBytes),
+        formatTemplate(copy.overviewSessionCount, {
+          count: Number(totals.sessionCount) || storageSnapshot.sessions.length,
+          files: Number(totals.fileCount) || 0
+        })
+      ));
+      kpiGrid.appendChild(makeKpi(
+        'ag-scc-reclaimable-bytes',
+        copy.overviewReclaimLabel,
+        formatFullBytes(totals.reclaimableBytes),
+        copy.overviewReclaimHint,
+        'amber'
+      ));
+      kpiGrid.appendChild(makeKpi(
+        'ag-scc-protected-bytes',
+        copy.overviewProtectedLabel,
+        formatFullBytes(protectedAndArtifactBytes),
+        copy.overviewProtectedHint
+      ));
+      overview.appendChild(kpiGrid);
+
+      const globalSegBar = doc.createElement('div');
+      globalSegBar.id = 'ag-scc-global-seg-bar';
+      globalSegBar.className = 'ag-st-seg-bar';
+      renderSegmentedBarParts(doc, globalSegBar, totals);
+      overview.appendChild(globalSegBar);
+
+      const legend = doc.createElement('div');
+      legend.className = 'ag-scc-legend';
+      const globalPcts = computeCategoryPercentages(totals);
+      const legendItems = [
+        ['transcript', copy.catTranscript, totals.transcriptBytes, globalPcts.transcriptPct],
+        ['media', copy.catMedia, totals.mediaBytes, globalPcts.mediaPct],
+        ['temp', copy.catTemp, totals.tempSystemBytes, globalPcts.tempPct],
+        ['artifact', copy.catArtifact, totals.artifactOtherBytes, globalPcts.artifactPct]
+      ];
+      for (const [cat, lb, bytes, pct] of legendItems) {
+        const item = doc.createElement('span');
+        item.className = 'ag-scc-legend-item';
+        const dot = doc.createElement('span');
+        dot.className = 'ag-st-dot';
+        dot.setAttribute('data-cat', cat);
+        const text = doc.createElement('span');
+        text.textContent = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
+        item.appendChild(dot);
+        item.appendChild(text);
+        legend.appendChild(item);
+      }
+      overview.appendChild(legend);
+      drawer.appendChild(overview);
+
+      // Toolbar: Sort tabs + Search input + Select all toggle
+      const toolbar = doc.createElement('div');
+      toolbar.className = 'ag-scc-toolbar';
+
+      const sortGroup = doc.createElement('div');
+      sortGroup.className = 'ag-scc-sort-group';
+      for (const [sortKey, label] of [
+        ['total', copy.sortByTotal],
+        ['media', copy.sortByMedia],
+        ['reclaimable', copy.sortByReclaimable]
+      ]) {
+        const sBtn = doc.createElement('button');
+        sBtn.type = 'button';
+        sBtn.className = 'ag-scc-sort-btn';
+        sBtn.setAttribute('data-ag-scc-sort', sortKey);
+        sBtn.setAttribute('data-active', modalState.sortBy === sortKey ? 'true' : 'false');
+        sBtn.textContent = label;
+        sBtn.addEventListener('click', () => {
+          modalState.sortBy = sortKey;
+          renderCleanupModalContents();
+        });
+        sortGroup.appendChild(sBtn);
+      }
+      toolbar.appendChild(sortGroup);
+
+      const rightControls = doc.createElement('div');
+      rightControls.style.display = 'inline-flex';
+      rightControls.style.alignItems = 'center';
+      rightControls.style.gap = '6px';
+
+      const searchBox = doc.createElement('div');
+      searchBox.className = 'ag-scc-search-box';
+      searchBox.innerHTML = SVG_ICONS.search;
+      const searchInput = doc.createElement('input');
+      searchInput.type = 'search';
+      searchInput.id = 'ag-scc-search-input';
+      searchInput.className = 'ag-scc-search-input';
+      searchInput.placeholder = copy.searchPlaceholder;
+      searchInput.value = modalState.searchQuery;
+      searchInput.addEventListener('input', () => {
+        modalState.searchQuery = String(searchInput.value || '');
+        renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn);
+      });
+      searchBox.appendChild(searchInput);
+      rightControls.appendChild(searchBox);
+
+      const reclaimableIds = storageSnapshot.sessions
+        .filter((s) => (Number(s.reclaimableBytes) || 0) > 0)
+        .map((s) => s.conversationId);
+      const allReclaimableSelected = reclaimableIds.length > 0
+        && reclaimableIds.every((id) => modalState.selectedIds.has(id));
+
+      const selectAllBtn = doc.createElement('button');
+      selectAllBtn.type = 'button';
+      selectAllBtn.id = 'ag-scc-select-all-btn';
+      selectAllBtn.className = 'ag-scc-select-btn';
+      selectAllBtn.textContent = allReclaimableSelected ? copy.deselectAll : copy.selectAllReclaimable;
+      selectAllBtn.addEventListener('click', () => {
+        if (allReclaimableSelected) {
+          modalState.selectedIds.clear();
+        } else {
+          for (const id of reclaimableIds) modalState.selectedIds.add(id);
+        }
+        renderCleanupModalContents();
+      });
+      rightControls.appendChild(selectAllBtn);
+
+      toolbar.appendChild(rightControls);
+      drawer.appendChild(toolbar);
+
+      // Session Leaderboard List
+      const listContainer = doc.createElement('div');
+      listContainer.id = 'ag-scc-session-list';
+      listContainer.className = 'ag-scc-list';
+      drawer.appendChild(listContainer);
+
+      // Feedback & Undo Restore Banner
+      const feedbackBar = doc.createElement('div');
+      feedbackBar.id = 'ag-scc-feedback-bar';
+      feedbackBar.className = 'ag-scc-feedback';
+      feedbackBar.hidden = !modalState.feedbackText;
+      const fbMsg = doc.createElement('span');
+      fbMsg.id = 'ag-scc-feedback-msg';
+      fbMsg.textContent = modalState.feedbackText;
+      feedbackBar.appendChild(fbMsg);
+
+      if (modalState.lastTxId) {
+        const undoBtn = doc.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.id = 'ag-scc-undo-restore-btn';
+        undoBtn.className = 'ag-scc-undo-btn';
+        undoBtn.disabled = modalState.busy;
+        undoBtn.innerHTML = `${SVG_ICONS.undo}<span></span>`;
+        undoBtn.querySelector('span').textContent = copy.undoRestoreBtn;
+        undoBtn.addEventListener('click', () => {
+          handleRestoreTransaction(modalState.lastTxId);
+        });
+        feedbackBar.appendChild(undoBtn);
+      }
+      drawer.appendChild(feedbackBar);
+
+      // Footer Action Bar
+      const footer = doc.createElement('div');
+      footer.className = 'ag-scc-footer';
+      const selectedInfoEl = doc.createElement('div');
+      selectedInfoEl.id = 'ag-scc-selected-info';
+      selectedInfoEl.className = 'ag-scc-selected-info';
+
+      const reclaimBtn = doc.createElement('button');
+      reclaimBtn.type = 'button';
+      reclaimBtn.id = 'ag-scc-reclaim-btn';
+      reclaimBtn.className = 'ag-scc-primary-btn';
+      reclaimBtn.innerHTML = `${SVG_ICONS.cleanup}<span></span>`;
+      reclaimBtn.addEventListener('click', () => {
+        handleExecuteReclaim();
+      });
+
+      footer.appendChild(selectedInfoEl);
+      footer.appendChild(reclaimBtn);
+      drawer.appendChild(footer);
+
+      renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn);
+      modalRoot.appendChild(drawer);
+    }
+
+    function renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn) {
+      if (!listContainer || !doc) return;
+      const copy = getCopy();
+      while (listContainer.firstChild) {
+        listContainer.removeChild(listContainer.firstChild);
+      }
+
+      const sorted = sortCleanupSessions(
+        storageSnapshot.sessions,
+        modalState.sortBy,
+        modalState.searchQuery
+      );
+
+      if (sorted.length === 0) {
+        const emptyEl = doc.createElement('div');
+        emptyEl.className = 'ag-scc-empty';
+        emptyEl.textContent = copy.emptySessions;
+        listContainer.appendChild(emptyEl);
+      } else {
+        for (const sess of sorted) {
+          const cid = sess.conversationId;
+          const reclaimBytes = Math.max(0, Number(sess.reclaimableBytes) || 0);
+          const totalBytes = Math.max(0, Number(sess.totalBytes) || 0);
+          const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
+          const displayTitle = sess.title || knownTitlesById.get(cid) || cid;
+
+          const row = doc.createElement('label');
+          row.className = 'ag-scc-row';
+          row.setAttribute('data-session-row-id', cid);
+
+          const checkbox = doc.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.className = 'ag-scc-row-checkbox';
+          checkbox.setAttribute('data-session-id', cid);
+          checkbox.checked = modalState.selectedIds.has(cid);
+          checkbox.disabled = modalState.busy || reclaimBytes <= 0;
+          checkbox.addEventListener('change', () => {
+            if (checkbox.checked) modalState.selectedIds.add(cid);
+            else modalState.selectedIds.delete(cid);
+            updateFooterControls(selectedInfoEl, reclaimBtn);
+          });
+          row.appendChild(checkbox);
+
+          const main = doc.createElement('div');
+          main.className = 'ag-scc-row-main';
+
+          const top = doc.createElement('div');
+          top.className = 'ag-scc-row-top';
+          const titleSpan = doc.createElement('span');
+          titleSpan.className = 'ag-scc-row-title';
+          titleSpan.textContent = displayTitle;
+          const sizeSpan = doc.createElement('span');
+          sizeSpan.className = 'ag-scc-row-size';
+          if (isLarge) sizeSpan.setAttribute('data-storage-warn', 'amber');
+          sizeSpan.textContent = formatFullBytes(totalBytes);
+          top.appendChild(titleSpan);
+          top.appendChild(sizeSpan);
+          main.appendChild(top);
+
+          const miniBar = doc.createElement('div');
+          miniBar.className = 'ag-st-seg-bar';
+          miniBar.style.height = '5px';
+          miniBar.style.marginBottom = '4px';
+          renderSegmentedBarParts(doc, miniBar, sess);
+          main.appendChild(miniBar);
+
+          const meta = doc.createElement('div');
+          meta.className = 'ag-scc-row-meta';
+          const mediaSpan = doc.createElement('span');
+          mediaSpan.textContent = `${copy.catTranscript}: ${formatFullBytes(sess.transcriptBytes)} · ${formatTemplate(copy.rowMediaMeta, { size: formatFullBytes(sess.mediaBytes) })}`;
+          meta.appendChild(mediaSpan);
+
+          if (reclaimBytes > 0) {
+            const recPill = doc.createElement('span');
+            recPill.className = 'ag-scc-reclaim-pill';
+            recPill.textContent = formatTemplate(copy.rowReclaimMeta, { size: formatFullBytes(reclaimBytes) });
+            meta.appendChild(recPill);
+          } else {
+            const cleanSpan = doc.createElement('span');
+            cleanSpan.textContent = copy.rowCleanMeta;
+            meta.appendChild(cleanSpan);
+          }
+          main.appendChild(meta);
+
+          row.appendChild(main);
+          listContainer.appendChild(row);
+        }
+      }
+
+      updateFooterControls(selectedInfoEl, reclaimBtn);
+    }
+
+    function updateFooterControls(selectedInfoEl, reclaimBtn) {
+      const copy = getCopy();
+      const { selectedCount, estimatedBytes } = computeSelectedReclaimSummary();
+      if (selectedInfoEl) {
+        selectedInfoEl.textContent = formatTemplate(copy.selectedSummary, {
+          count: selectedCount,
+          size: formatFullBytes(estimatedBytes)
+        });
+      }
+      if (reclaimBtn) {
+        reclaimBtn.disabled = modalState.busy || selectedCount === 0 || estimatedBytes <= 0;
+        const labelEl = reclaimBtn.querySelector('span');
+        if (labelEl) {
+          labelEl.textContent = modalState.busy ? copy.reclaimingBusy : copy.reclaimActionBtn;
+        }
+      }
+    }
+
+    async function refreshStatsFromProvider() {
+      if (typeof options.fetchStorageStats !== 'function') return null;
+      const fresh = await Promise.resolve(options.fetchStorageStats());
+      if (fresh && typeof fresh === 'object') {
+        updateStorageSnapshot(fresh);
+      }
+      return fresh;
+    }
+
+    async function handleExecuteReclaim() {
+      if (modalState.busy || typeof options.onReclaimStorage !== 'function') return;
+      const ids = Array.from(modalState.selectedIds);
+      if (ids.length === 0) return;
+
+      const copy = getCopy();
+      modalState.busy = true;
+      renderCleanupModalContents();
+
+      try {
+        const res = await Promise.resolve(options.onReclaimStorage({
+          confirmed: true,
+          conversationIds: ids
+        }));
+        modalState.busy = false;
+        if (res && res.ok) {
+          const reclaimedBytes = Number(res.reclaimedBytes) || 0;
+          const deletedFiles = Number(res.deletedFileCount) || 0;
+          modalState.lastTxId = String(res.txId || '');
+          modalState.selectedIds.clear();
+          modalState.feedbackText = reclaimedBytes > 0
+            ? formatTemplate(copy.reclaimDoneMsg, {
+                size: formatFullBytes(reclaimedBytes),
+                files: deletedFiles
+              })
+            : copy.reclaimZeroMsg;
+          await refreshStatsFromProvider();
+        } else {
+          modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+            reason: String(res?.error || res?.errorCode || 'unknown')
+          });
+        }
+      } catch (err) {
+        modalState.busy = false;
+        modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+          reason: String(err?.message || err)
+        });
+      }
+
+      if (modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
+    }
+
+    async function handleRestoreTransaction(txId) {
+      if (!txId || modalState.busy || typeof options.onRestoreStorage !== 'function') return;
+      const copy = getCopy();
+      modalState.busy = true;
+      modalState.feedbackText = copy.restoringBusy;
+      renderCleanupModalContents();
+
+      try {
+        const res = await Promise.resolve(options.onRestoreStorage(txId));
+        modalState.busy = false;
+        if (res && res.ok) {
+          modalState.lastTxId = '';
+          modalState.feedbackText = formatTemplate(copy.restoreDoneMsg, {
+            size: formatFullBytes(res.restoredBytes || 0),
+            files: Number(res.restoredFileCount) || 0
+          });
+          await refreshStatsFromProvider();
+        } else {
+          modalState.feedbackText = formatTemplate(copy.restoreErrorMsg, {
+            reason: String(res?.error || res?.errorCode || 'unknown')
+          });
+        }
+      } catch (err) {
+        modalState.busy = false;
+        modalState.feedbackText = formatTemplate(copy.restoreErrorMsg, {
+          reason: String(err?.message || err)
+        });
+      }
+
+      if (modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
+    }
+
+    function openCleanupCenter(openOpts = {}) {
+      if (!doc || !doc.body || disposed) return null;
+      ensureStyles();
+
+      if (openOpts && VALID_SORT_KEYS.has(openOpts.sortBy)) {
+        modalState.sortBy = openOpts.sortBy;
+      }
+      // 默认自动预勾选所有存在可安全回收空间的会话，方便一键瘦身
+      if (modalState.selectedIds.size === 0 && openOpts?.autoSelectReclaimable !== false) {
+        for (const sess of storageSnapshot.sessions) {
+          if ((Number(sess.reclaimableBytes) || 0) > 0) {
+            modalState.selectedIds.add(sess.conversationId);
+          }
+        }
+      }
+
+      if (!modalRoot || modalRoot.isConnected === false) {
+        modalRoot = doc.createElement('div');
+        modalRoot.id = CLEANUP_MODAL_ID;
+        modalRoot.setAttribute('data-ag-ws-owned', 'true');
+        modalRoot.addEventListener('click', () => {
+          if (!modalState.busy) closeCleanupCenter();
+        });
+        doc.body.appendChild(modalRoot);
+      }
+
+      if (!keydownHandler && typeof doc.addEventListener === 'function') {
+        keydownHandler = (ev) => {
+          if (ev && ev.key === 'Escape' && !modalState.busy) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeCleanupCenter();
+          }
+        };
+        doc.addEventListener('keydown', keydownHandler, true);
+      }
+
+      renderCleanupModalContents();
+
+      if (openOpts?.refreshOnOpen !== false && typeof options.fetchStorageStats === 'function') {
+        refreshStatsFromProvider().catch(() => {});
+      }
+      return modalRoot;
+    }
+
+    function closeCleanupCenter() {
+      if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
+      }
+      keydownHandler = null;
+      if (modalRoot) {
+        try { modalRoot.remove(); } catch { }
+      }
+      modalRoot = null;
+      try { doc?.getElementById?.(CLEANUP_MODAL_ID)?.remove?.(); } catch { }
+    }
+
+    function syncAllUi() {
+      if (!started || disposed) return;
+      ensureStyles();
+      syncSidebarBadges();
+      syncTopbarPill();
+      if (modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
+    }
+
+    function updateStorageSnapshot(nextSnapshot) {
+      normalizeIncomingSnapshot(nextSnapshot);
+      syncAllUi();
+    }
+
+    function setActiveConversationId(nextId) {
+      activeConversationId = String(nextId || '').trim();
+      syncTopbarPill();
+    }
+
+    function setTheme(nextTheme) {
+      if (nextTheme === 'light' || nextTheme === 'dark') {
+        currentTheme = nextTheme;
+        syncAllUi();
+      }
+    }
+
+    function setLang(nextLang) {
+      if (nextLang) {
+        currentLang = String(nextLang);
+        syncAllUi();
+      }
+    }
+
+    function start() {
+      if (disposed) return;
+      if (options.initialSnapshot) {
+        normalizeIncomingSnapshot(options.initialSnapshot);
+      }
+      started = true;
+      ensureStyles();
+
+      if (!docClickHandler && doc && typeof doc.addEventListener === 'function') {
+        docClickHandler = (ev) => {
+          if (!topbarPopover || !topbarWrap) return;
+          if (topbarPopover.getAttribute('data-open') === 'true') {
+            const target = ev?.target;
+            if (target && typeof topbarWrap.contains === 'function' && !topbarWrap.contains(target)) {
+              topbarPopover.removeAttribute('data-open');
+            }
+          }
+        };
+        doc.addEventListener('click', docClickHandler, true);
+      }
+
+      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!observer && MutationObs && doc?.body && options.observeMutations !== false) {
+        observer = new MutationObs((mutations) => {
+          if (!started || disposed) return;
+          let shouldSync = false;
+          for (const m of mutations) {
+            const t = m?.target;
+            if (t && t.getAttribute?.('data-ag-ws-owned') === 'true') continue;
+            if (t && t.getAttribute?.(SIDEBAR_BADGE_ATTR) === 'true') continue;
+            shouldSync = true;
+            break;
+          }
+          if (shouldSync) {
+            syncSidebarBadges();
+            syncTopbarPill();
+          }
+        });
+        try {
+          observer.observe(doc.body, { childList: true, subtree: true });
+        } catch { }
+      }
+
+      syncAllUi();
+      if (typeof options.fetchStorageStats === 'function') {
+        refreshStatsFromProvider().catch(() => {});
+      }
+    }
+
+    function dispose() {
+      disposed = true;
+      started = false;
+      closeCleanupCenter();
+      removeTopbarPill();
+      removeAllSidebarBadges();
+      removeStyles();
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+      if (docClickHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('click', docClickHandler, true); } catch { }
+      }
+      docClickHandler = null;
+    }
+
+    return {
+      start,
+      dispose,
+      syncAllUi,
+      syncSidebarBadges,
+      syncTopbarPill,
+      updateStorageSnapshot,
+      refreshStatsFromProvider,
+      setActiveConversationId,
+      setTheme,
+      setLang,
+      openCleanupCenter,
+      closeCleanupCenter,
+      isCleanupCenterOpen: () => Boolean(modalRoot && modalRoot.isConnected !== false),
+      getSnapshot: () => storageSnapshot
+    };
+  }
+
+  const exportedApi = {
+    STYLE_ID,
+    LARGE_SESSION_WARN_BYTES,
+    SVG_ICONS,
+    formatCompactBytes,
+    formatFullBytes,
+    computeCategoryPercentages,
+    sortCleanupSessions,
+    buildSessionStorageCss,
+    createSessionStorageUiController
+  };
+
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.__AGSessionStorageUi = exportedApi;
+  }
+  if (typeof globalThis !== 'undefined' && globalThis && typeof globalThis === 'object') {
+    globalThis.__AGSessionStorageUi = exportedApi;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exportedApi;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
