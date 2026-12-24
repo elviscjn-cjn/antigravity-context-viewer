@@ -7152,6 +7152,12 @@
     let remountWatchTimer = null;
     let remountWatchDeferred = false;
     let pendingHiddenSync = false;
+    let pendingData = null;
+    let explicitHidden = opts.initiallyHidden === true;
+    let lastSessionEquivSig = '';
+    let hiddenSkipCount = 0;
+    let equivSkipCount = 0;
+    let domRebuildCount = 0;
     let autoOpenOverviewEnabled = opts.autoOpenOverview === true;
     const manuallyClosedSessions = new Set();
     let autoOpenAttemptedSessionKey = null;
@@ -7355,11 +7361,17 @@
         pendingHiddenSync = false;
         return;
       }
-      if (isDocHidden(doc)) {
+      if (explicitHidden || isDocHidden(doc)) {
         pendingHiddenSync = true;
         return;
       }
       pendingHiddenSync = false;
+      if (pendingData) {
+        const nextPending = pendingData;
+        pendingData = null;
+        render(nextPending.ctxModel, nextPending.qModel, nextPending.renderOpts);
+        return;
+      }
       if (!rootEl || !rootEl.isConnected) {
         tryInstantRemount();
         return;
@@ -7418,7 +7430,13 @@
         return;
       }
       if (rootEl) setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
-      if (remountWatchDeferred || !rootEl || !rootEl.isConnected) {
+      if (pendingData && !explicitHidden) {
+        const nextPending = pendingData;
+        pendingData = null;
+        pendingHiddenSync = false;
+        remountWatchDeferred = false;
+        render(nextPending.ctxModel, nextPending.qModel, nextPending.renderOpts);
+      } else if (remountWatchDeferred || !rootEl || !rootEl.isConnected) {
         remountWatchDeferred = false;
         pendingHiddenSync = false;
         tryInstantRemount();
@@ -8186,6 +8204,30 @@
       ].join('||');
     }
 
+    function isElementMarkedHidden(el) {
+      let cur = el;
+      let depth = 0;
+      while (cur && depth < 10) {
+        if (cur.hidden === true) return true;
+        if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return true;
+        if (typeof cur.getAttribute === 'function') {
+          if (cur.getAttribute('aria-hidden') === 'true' || cur.getAttribute('data-ag-pane-hidden') === 'true') return true;
+          if (cur.getAttribute('data-display-mode') === 'full') return true;
+        }
+        cur = cur.parentElement || null;
+        depth += 1;
+      }
+      return false;
+    }
+
+    function buildSessionEquivSig(ctxModel, qModel) {
+      const cid = String(ctxModel?.cascadeId || ctxModel?.sessionId || '').trim();
+      const latestStep = ctxModel?.latestStep ?? ctxModel?.stepCount ?? '';
+      const totalTokens = ctxModel?.totalTokens ?? ctxModel?.usedTokens ?? '';
+      const updatedAt = ctxModel?.updatedAt ?? qModel?.updatedAt ?? '';
+      return `${cid}|${latestStep}|${totalTokens}|${ctxModel?.limitTokens ?? ''}|${updatedAt}|${ctxModel?.lang || qModel?.lang || ''}|${ctxModel?.theme || ''}`;
+    }
+
     function buildRenderSig(ctxModel, qModel, paneWidth = 0) {
       return `${buildTopRenderSig(ctxModel)}###${buildBottomRenderSig(ctxModel, qModel, paneWidth)}`;
     }
@@ -8330,17 +8372,62 @@
         }
       }
       lastQuotaModel = qModel;
+      const pageHiddenNow = isDocHidden(doc);
+
+      // 隐藏态/不可见态短路：仅缓存最新 pendingData 与脏标记，跳过所有隐藏 DOM 构建与布局读取
+      if (!renderOpts.forceWhenHidden && (explicitHidden || pageHiddenNow)) {
+        pendingData = {
+          ctxModel,
+          qModel,
+          renderOpts: { ...renderOpts, force: false }
+        };
+        pendingHiddenSync = true;
+        hiddenSkipCount += 1;
+        if (rootEl) setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
+        clearCooldownTickTimer();
+        clearCacheWarmthTickTimer();
+        clearKernelXrayTickTimer();
+        return {
+          mounted: Boolean(rootEl && rootEl.isConnected),
+          rendered: false,
+          deferred: true,
+          reason: explicitHidden ? 'pane_hidden' : 'doc_hidden'
+        };
+      }
 
       const mountRes = ensureRootMounted({ skipAutoOpenOverview: Boolean(renderOpts.skipAutoOpenOverview) });
       if (!mountRes.mounted || !rootEl) {
-        return { mounted: false, rendered: false, reason: mountRes.reason };
+        pendingData = {
+          ctxModel,
+          qModel,
+          renderOpts: { ...renderOpts, force: false }
+        };
+        pendingHiddenSync = true;
+        hiddenSkipCount += 1;
+        return { mounted: false, rendered: false, deferred: true, reason: mountRes.reason };
+      }
+
+      if (
+        !renderOpts.forceWhenHidden
+        && (isElementMarkedHidden(rootEl) || isElementMarkedHidden(mountedOverviewEl) || isElementMarkedHidden(mountedScrollEl))
+      ) {
+        pendingData = {
+          ctxModel,
+          qModel,
+          renderOpts: { ...renderOpts, force: false }
+        };
+        pendingHiddenSync = true;
+        hiddenSkipCount += 1;
+        clearCooldownTickTimer();
+        clearCacheWarmthTickTimer();
+        clearKernelXrayTickTimer();
+        return { mounted: true, rendered: false, deferred: true, reason: 'container_hidden' };
       }
 
       const lang = resolveLang(ctxModel?.lang || qModel?.lang || 'zh-CN');
       const copy = getCopy(lang);
       const theme = ctxModel?.theme === 'light' ? 'light' : 'dark';
       const pal = COMPACT_PALETTE[theme];
-      const pageHiddenNow = isDocHidden(doc);
 
       const activeViewer = fileViewerCtrl.getState();
       if (activeViewer && !renderOpts.force && rootEl.childElementCount > 0) {
@@ -8353,12 +8440,16 @@
         }
       }
 
-      // 零变更快速短路（在未触发任何 getBoundingClientRect 前，先基于已知签名判定是否可完全跳过 DOM 写入）
+      // 零变更快速短路（在未触发任何 getBoundingClientRect 前，结合会话等价签名与渲染签名判定跳过全部 DOM 写入）
       const preTopSig = buildTopRenderSig(ctxModel);
       const preBottomSig = buildBottomRenderSig(ctxModel, qModel, lastMeasuredPaneWidth);
       const preSig = `${preTopSig}###${preBottomSig}`;
+      const preEquivSig = buildSessionEquivSig(ctxModel, qModel);
       const preContentSig = buildContentSig(ctxModel, qModel, lastMeasuredPaneWidth);
-      if (!renderOpts.force && preSig === lastRenderSig && rootEl.childElementCount > 0) {
+      if (!renderOpts.force && preSig === lastRenderSig && preEquivSig === lastSessionEquivSig && rootEl.childElementCount > 0) {
+        equivSkipCount += 1;
+        pendingData = null;
+        pendingHiddenSync = false;
         setAttrIfChanged(rootEl, 'data-theme', theme);
         try { setAttrIfChanged(mountedScrollEl, 'data-ag-theme', theme); } catch { }
         setAttrIfChanged(rootEl, 'data-session-id', ctxModel?.sessionId || '');
@@ -8369,7 +8460,7 @@
         }
         syncCooldownTickTimer(qModel);
         syncCacheWarmthTickTimer(ctxModel);
-        return { mounted: true, rendered: false, skipped: true };
+        return { mounted: true, rendered: false, skipped: true, reason: 'equiv_signature' };
       }
       // 纯主题极性翻转（数据与结构未变）：原地更新 data-theme 与调色板颜色，0 次 DOM 重建
       if (!renderOpts.force && !activeViewer && preContentSig === lastContentSig && rootEl.childElementCount > 0) {
@@ -8460,8 +8551,12 @@
       lastTopSig = topSig;
       lastBottomSig = bottomSig;
       lastRenderSig = sig;
+      lastSessionEquivSig = preEquivSig;
       lastContentSig = contentSig;
       lastAppliedTheme = theme;
+      pendingData = null;
+      pendingHiddenSync = false;
+      domRebuildCount += 1;
 
       const mk = (tag, cls, txt) => {
         const el = doc.createElement(tag);
@@ -8731,6 +8826,8 @@
         return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
       }
 
+      // 上下文区块折叠时仅保留空壳（hidden=true），跳过全部进度条、明细行与清单子 DOM 构建
+      if (!contextCollapsed) {
       // 2. 已使用 xx.x% + 已用 / 上限
       const bs = ctxModel.ballastSummary;
       const usageToneCls = fc.isNearWindowHardCap ? ' is-bad' : (fc.isNearCompaction ? ' is-warn' : '');
@@ -9341,6 +9438,7 @@
         }
         ctxBody.appendChild(invWrap);
       }
+      } // end if (!contextCollapsed)
 
       // 8.5 底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
       // 放在下半段容器顶部，使原生融合的「子智能体 / 已使用技能」自然夹在折叠清单与上下文底行之间
@@ -9352,7 +9450,7 @@
       ctxBottomBody.setAttribute('data-testid', 'ag-compact-context-body-controls');
       ctxBottomBody.hidden = contextCollapsed;
 
-      if (ctl) {
+      if (!contextCollapsed && ctl) {
         const ctlWrap = mk('div', 'ag-cp-ctl-wrap');
 
         const cl = ctl.contextLength || null;
@@ -9593,6 +9691,8 @@
       const qList = mk('div', 'ag-cp-q-list');
       qList.setAttribute('data-pool-theme', qModel?.poolTheme || 'gemini');
       qList.hidden = quotaCollapsed;
+      // 额度区块折叠时跳过所有 5H/7D 窗口与预测子 DOM 构建，展开时再单帧渲染
+      if (!quotaCollapsed) {
       if (!qModel || qModel.isUnauth) {
         qList.appendChild(mk('div', 'ag-cp-q-empty is-bad', copy.quotaUnauth));
       } else if (!qModel.windows || qModel.windows.length === 0) {
@@ -9722,6 +9822,7 @@
           qList.appendChild(row);
         }
       }
+      } // end if (!quotaCollapsed)
       partBottom.appendChild(qList);
 
       // 10. 底部状态行：更新时间/自动查询状态 · 刷新 | 完整模式 ›
@@ -9866,6 +9967,7 @@
     function unmount() {
       activeDesired = false;
       pendingHiddenSync = false;
+      pendingData = null;
       clearRemountTimers();
       disconnectObserver();
       clearTrackedListeners();
@@ -9873,6 +9975,7 @@
       highlightedKey = null;
       pinnedKey = null;
       lastRenderSig = '';
+      lastSessionEquivSig = '';
       lastContentSig = '';
       lastAppliedTheme = '';
       lastTopSig = '';
@@ -9904,6 +10007,40 @@
       rootEl = null;
     }
 
+    function resumeVisible(resumeOpts = {}) {
+      if (disposed || explicitHidden || isDocHidden(doc)) {
+        return { resumed: false, rendered: false };
+      }
+      if (pendingData) {
+        const nextPending = pendingData;
+        pendingData = null;
+        pendingHiddenSync = false;
+        const res = render(nextPending.ctxModel, nextPending.qModel, {
+          ...(nextPending.renderOpts || {}),
+          ...(resumeOpts || {})
+        });
+        return { resumed: true, ...res };
+      }
+      if (pendingHiddenSync) {
+        flushPendingHiddenSync();
+        return { resumed: true, rendered: false };
+      }
+      return { resumed: false, rendered: false };
+    }
+
+    function setVisible(visible, resumeOpts = {}) {
+      const nextHidden = !visible;
+      explicitHidden = nextHidden;
+      if (nextHidden) {
+        clearCooldownTickTimer();
+        clearCacheWarmthTickTimer();
+        clearKernelXrayTickTimer();
+        return { visible: false, rendered: false };
+      }
+      const res = resumeVisible(resumeOpts);
+      return { visible: true, ...res };
+    }
+
     function getState() {
       return {
         mounted: Boolean(rootEl && rootEl.isConnected),
@@ -9916,12 +10053,20 @@
         themeInPlaceCount,
         lastAppliedTheme,
         lastContextModel,
-        lastQuotaModel
+        lastQuotaModel,
+        hasPendingData: Boolean(pendingData),
+        pendingHiddenSync,
+        isHidden: Boolean(explicitHidden || isDocHidden(doc)),
+        hiddenSkipCount,
+        equivSkipCount,
+        domRebuildCount
       };
     }
 
     return {
       render,
+      setVisible,
+      resumeVisible,
       setTheme: applyThemeInPlace,
       setSyncing,
       ensureRootMounted,

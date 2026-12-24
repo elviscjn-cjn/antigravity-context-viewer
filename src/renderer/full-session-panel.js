@@ -2132,6 +2132,12 @@
       mdrag: null,
       custDrag: null,
       pendingUpdateInput: null,
+      pendingData: null,
+      pendingDataDirty: false,
+      explicitHidden: Boolean(deps.initiallyHidden),
+      hiddenSkipCount: 0,
+      equivSkipCount: 0,
+      domRenderCount: 0,
       series: {},
       ipcLatencySamples: [],
       liveTelemetrySamples: [],
@@ -15122,6 +15128,28 @@
       stepLiveMotionFrame();
     }
 
+    function isFspHiddenForDataUpdate() {
+      if (st.disposed || st.explicitHidden) return true;
+      if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) return true;
+      const hostEl = getHostEl();
+      if (hostEl && (
+        hostEl.hidden === true
+        || hostEl.style?.display === 'none'
+        || hostEl.style?.visibility === 'hidden'
+        || hostEl.style?.opacity === '0'
+        || hostEl.getAttribute?.('data-display-mode') === 'compact'
+      )) return true;
+      const panelEl = getPanelEl();
+      if (panelEl && (panelEl.hidden === true || panelEl.style?.display === 'none' || panelEl.style?.visibility === 'hidden')) return true;
+      const shadowPanel = qs('#panel');
+      if (shadowPanel && (shadowPanel.hidden === true || shadowPanel.style?.display === 'none' || shadowPanel.style?.visibility === 'hidden')) return true;
+      const paneEl = qs('#pane-ctx-session');
+      if (paneEl && (paneEl.hidden === true || paneEl.style?.display === 'none' || paneEl.style?.visibility === 'hidden')) return true;
+      const rootEl = qs('#fsp-root');
+      if (!rootEl || rootEl.isConnected === false || rootEl.hidden === true || rootEl.style?.display === 'none' || rootEl.style?.visibility === 'hidden') return true;
+      return false;
+    }
+
     function isFspHostVisibleForThemeRefresh() {
       if (st.disposed || !st.mounted) return false;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
@@ -15145,6 +15173,9 @@
         && panelEl && !panelEl.hidden && panelEl.style?.display !== 'none'
         && (!paneEl || (!paneEl.hidden && paneEl.style?.display !== 'none'))
       );
+      if (isPanelVisible && st.pendingDataDirty && st.pendingData && !isFspHiddenForDataUpdate()) {
+        resumeVisible();
+      }
       if (st.needsThemeI18nRefreshOnVisible && isFspHostVisibleForThemeRefresh()) {
         st.needsThemeI18nRefreshOnVisible = false;
         st.needsRedrawOnVisible = false;
@@ -15555,8 +15586,25 @@
         }
       }
 
+      const routeCascadeId = String(
+        input.cascadeId
+        || input.conversationId
+        || input.sessionId
+        || input.route
+        || tl?.cascadeId
+        || scan?.cascadeId
+        || scan?.conversation
+        || ''
+      ).trim();
+      const latestStepVal = input.latestStep ?? tl?.latestStep ?? scan?.latestStep ?? scan?.session?.steps ?? '';
+      const totalTokensVal = input.totalTokens ?? tl?.totalTokens ?? '';
+      const updatedAtVal = input.updatedAt ?? tl?.updatedAt ?? '';
+
       return [
-        input.route || tl?.cascadeId || '',
+        routeCascadeId,
+        latestStepVal,
+        totalTokensVal,
+        updatedAtVal,
         input.sessionTitle || tl?.sessionTitle || scan?.session?.title || '',
         input.contextUsed ?? '',
         input.contextBudget ?? '',
@@ -15591,17 +15639,28 @@
         st.pendingUpdateInput = input;
         return st.ledger;
       }
+      // 隐藏态/未展开态仅缓存最新数据与脏标记，跳过 ledger 聚合与全部 DOM 构建/布局读取
+      if (!(opts && opts.forceRenderWhenHidden === true) && isFspHiddenForDataUpdate()) {
+        st.pendingData = { input, opts };
+        st.pendingDataDirty = true;
+        st.hiddenSkipCount += 1;
+        return st.ledger;
+      }
       const core = getCore();
       if (!core || typeof core.buildFullSessionLedger !== 'function') return null;
       const fastPollSig = computeFastPollInputSig(input);
       if (
-        st.mounted
+        !(opts && opts.force === true)
+        && st.mounted
         && st.ledger
         && !st.ledger.isLiveStreaming
         && !(st.ledger.runningCount > 0)
         && fastPollSig
         && fastPollSig === st.lastFastPollSig
       ) {
+        st.equivSkipCount += 1;
+        st.pendingData = null;
+        st.pendingDataDirty = false;
         const measuredMs = Number(input.ipcLatencyMs ?? input.latencyMs);
         const latencyMs = Number.isFinite(measuredMs) && measuredMs > 0 ? Number(measuredMs.toFixed(1)) : 0.4;
         const renderMs = Number(Math.max(0.5, st.lastCanvasDrawDurationMs || 1.2).toFixed(1));
@@ -15609,7 +15668,10 @@
         st.ipcLatencySamples.push({ tsMs: Date.now(), latencyMs, renderMs, seq: st.refreshSeq });
         if (st.ipcLatencySamples.length > 120) st.ipcLatencySamples.splice(0, st.ipcLatencySamples.length - 120);
         updateStopwatchInPlace();
-        scheduleDraw();
+        if (st.needsRedrawOnVisible) {
+          st.needsRedrawOnVisible = false;
+          scheduleDraw();
+        }
         syncMotionLifecycle();
         return st.ledger;
       }
@@ -15733,7 +15795,12 @@
         renderFilterBar();
         renderDrawer();
         layout(false, false, opts && opts.deferOffscreen ? { deferOffscreen: true } : null);
+        st.domRenderCount += 1;
+        st.pendingData = null;
+        st.pendingDataDirty = false;
       } else {
+        st.pendingData = null;
+        st.pendingDataDirty = false;
         if (st.drawerOpen) renderDrawer();
         updateStopwatchInPlace();
         scheduleDraw();
@@ -16407,11 +16474,21 @@
       clearHostDockedRightOccupancy(typeof document !== 'undefined' ? document : null, getHostEl());
       st.mounted = false;
       st.hasPendingDeferredMounts = false;
+      st.pendingData = null;
+      st.pendingDataDirty = false;
     }
 
     function resumeVisible(opts = {}) {
-      if (!st.mounted || st.disposed || !isFspRootVisibleNow()) return false;
+      if (st.disposed || isFspHiddenForDataUpdate()) return false;
       let didWork = false;
+      if (st.pendingDataDirty && st.pendingData) {
+        const pending = st.pendingData;
+        st.pendingData = null;
+        st.pendingDataDirty = false;
+        updateData(pending.input, { ...(pending.opts || {}), ...(opts || {}) });
+        didWork = true;
+      }
+      if (!st.mounted || !isFspRootVisibleNow()) return didWork;
       const root = qs('#fsp-root');
       const grid = qs('#fsp-grid');
       const panelEl = getPanelEl();
@@ -16438,6 +16515,15 @@
       return didWork;
     }
 
+    function setVisible(visible, opts = {}) {
+      st.explicitHidden = !visible;
+      if (!visible) {
+        stopLiveMotionLoop();
+        return false;
+      }
+      return resumeVisible(opts);
+    }
+
     return {
       mount,
       updateData,
@@ -16446,6 +16532,7 @@
       refreshI18nAndTheme,
       refreshThemeOnly,
       resumeVisible,
+      setVisible,
       isThemeDirty: () => Boolean(st.dirtyThemePending),
       captureVisibleCardIds,
       ensureCardMounted: (id) => hydrateLazyCard(id),
@@ -16492,6 +16579,12 @@
         ledgerBuildCount: st.ledgerBuildCount || 0,
         layoutSeq: st.layoutSeq || 0,
         roTriggeredLayoutCount: st.roTriggeredLayoutCount || 0,
+        pendingDataDirty: Boolean(st.pendingDataDirty),
+        hasPendingData: Boolean(st.pendingData),
+        explicitHidden: Boolean(st.explicitHidden),
+        hiddenSkipCount: st.hiddenSkipCount || 0,
+        equivSkipCount: st.equivSkipCount || 0,
+        domRenderCount: st.domRenderCount || 0,
         curGrid24Band: st.curGrid24Band || null,
         lastOvTwoRow: st.lastOvTwoRow,
         pulse: st.pulse,
