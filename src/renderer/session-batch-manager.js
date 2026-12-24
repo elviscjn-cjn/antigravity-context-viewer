@@ -18,6 +18,7 @@
   const DEFAULT_UNDO_QUICK_SECONDS = 15;
   const MAX_ROW_CLICK_HANDLERS = 1500;
   const MUTATION_SYNC_DEBOUNCE_MS = 100;
+  const DOCK_RESIZE_DEBOUNCE_MS = 100;
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft',
     'todo',
@@ -293,6 +294,12 @@
       sweepLabel: __AG_TR__('扫过即选', '掃過即選', 'Sweep'),
       sweepTitle: __AG_TR__('按住 Ctrl 扫过会话即可多选', '按住 Ctrl 掃過工作階段即可多選', 'Hold Ctrl and sweep across rows to multi-select')
     };
+  }
+
+  function resolveHandoffClipboardFailedMessage(lang, count) {
+    const __AG_TR__ = (zhCn, zhTw, en) => resolveSweepHintPhrase(zhCn, zhTw, en, lang);
+    const tpl = __AG_TR__('已生成 {count} 个会话的交接简报，但未写入剪贴板，请手动复制', '已產生 {count} 個工作階段的交接簡報，但未寫入剪貼簿，請手動複製', 'Generated handoff brief for {count} conversations, but clipboard write failed. Please copy manually');
+    return formatCopy(tpl, { count });
   }
 
   function formatCopy(template, vars = {}) {
@@ -1467,6 +1474,9 @@
     let recentRenderedHandler = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
+    let dockPositionRaf = null;
+    let dockResizeTimer = null;
+    let dockResizeHandler = null;
     let batchActionBusy = false;
     let confirmSubmitting = false;
     let undoInFlight = false;
@@ -2121,8 +2131,11 @@
       const shouldShowDock = selectionMode && selectedIds.size >= 1;
       dockEl.setAttribute('data-open', shouldShowDock ? 'true' : 'false');
       if (shouldShowDock) {
-        syncDockSafePosition();
+        ensureDockResizeListener();
+        scheduleDockSafePositionSync();
       } else {
+        cancelPendingDockPositionSync();
+        detachDockResizeListener();
         activeSubpanel = '';
       }
 
@@ -2839,10 +2852,17 @@
           }
           if (disposed) return null;
           activeSubpanel = '';
-          const msg = formatCopy(copy.feedbackHandoffOk, { count: res.sessionCount || ids.length });
-          notifyFeedback(msg, 'ok', { ...res, clipboardOk });
+          const sessionCount = res.sessionCount || ids.length;
+          if (clipboardOk) {
+            const msg = formatCopy(copy.feedbackHandoffOk, { count: sessionCount });
+            notifyFeedback(msg, 'ok', { ...res, clipboardOk: true });
+            syncUI();
+            return { ...res, clipboardOk: true };
+          }
+          const warnMsg = resolveHandoffClipboardFailedMessage(getActiveLang(), sessionCount);
+          notifyFeedback(warnMsg, 'warn', { ...res, clipboardOk: false, manualCopyRequired: true });
           syncUI();
-          return { ...res, clipboardOk };
+          return { ...res, clipboardOk: false, manualCopyRequired: true };
         }
         notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Handoff brief failed' }), 'err', res);
         return res;
@@ -3274,7 +3294,8 @@
     function isSweepRowElement(el) {
       if (!el || typeof el.getAttribute !== 'function') return false;
       return el.getAttribute('data-testid') === 'conversation-row-sidebar'
-        || el.getAttribute('data-ag-sb-result-row') === 'true';
+        || el.getAttribute('data-ag-sb-result-row') === 'true'
+        || el.getAttribute('data-ag-recent-row') === 'true';
     }
 
     function findSweepRowFromNode(node) {
@@ -3313,7 +3334,8 @@
       const targets = [
         doc?.body,
         doc?.querySelector?.(SIDEBAR_LIST_SELECTOR),
-        doc?.querySelector?.(FILTER_RESULTS_SELECTOR)
+        doc?.querySelector?.(FILTER_RESULTS_SELECTOR),
+        doc?.querySelector?.(RECENT_SECTION_SELECTOR)
       ];
       for (const el of targets) {
         if (!el) continue;
@@ -3472,6 +3494,8 @@
 
     function detachActiveWatchers() {
       cancelPendingBatchMutationSync();
+      cancelPendingDockPositionSync();
+      detachDockResizeListener();
       resetAllSweepState();
       if (doc && typeof doc.removeEventListener === 'function') {
         if (batchKeydownHandler) {
@@ -4022,6 +4046,67 @@
       return Array.from(selectedIds);
     }
 
+    function cancelPendingDockPositionSync() {
+      if (dockPositionRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(dockPositionRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dockPositionRaf);
+        } catch { }
+        dockPositionRaf = null;
+      }
+      if (dockResizeTimer !== null) {
+        try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+        dockResizeTimer = null;
+      }
+    }
+
+    function scheduleDockSafePositionSync() {
+      if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+      if (dockPositionRaf !== null) return;
+      const raf = (win && typeof win.requestAnimationFrame === 'function')
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (raf) {
+        dockPositionRaf = raf(() => {
+          dockPositionRaf = null;
+          if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+          syncDockSafePosition();
+        });
+        return;
+      }
+      syncDockSafePosition();
+    }
+
+    function detachDockResizeListener() {
+      if (dockResizeTimer !== null) {
+        try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+        dockResizeTimer = null;
+      }
+      if (dockResizeHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('resize', dockResizeHandler); } catch { }
+      }
+      dockResizeHandler = null;
+    }
+
+    function ensureDockResizeListener() {
+      if (disposed || dockResizeHandler || !win || typeof win.addEventListener !== 'function') return;
+      dockResizeHandler = () => {
+        if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+        if (dockResizeTimer !== null) {
+          try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+          dockResizeTimer = null;
+        }
+        const setT = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+        dockResizeTimer = setT(() => {
+          dockResizeTimer = null;
+          if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+          scheduleDockSafePositionSync();
+        }, DOCK_RESIZE_DEBOUNCE_MS);
+        dockResizeTimer?.unref?.();
+      };
+      win.addEventListener('resize', dockResizeHandler);
+    }
+
     let batchKeydownHandler = null;
     function syncDockSafePosition() {
       if (disposed || !dockEl || !doc || typeof doc.querySelector !== 'function') return null;
@@ -4205,7 +4290,9 @@
         selectionMode,
         sweepActive: sweepState.active,
         sweepMode: sweepState.mode,
-        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
+        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null),
+        hasPendingDockPosition: Boolean(dockPositionRaf !== null),
+        dockResizeListening: Boolean(dockResizeHandler)
       }),
       selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
       selectAllVisible,
