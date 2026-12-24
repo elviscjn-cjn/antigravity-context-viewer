@@ -5,7 +5,12 @@ const http = require('node:http');
 const path = require('node:path');
 
 const rootDir = path.resolve(__dirname, '..');
-const { isOfficialAssetDownloadUrl } = require(path.join(rootDir, 'lib', 'meter-collector.js'));
+const {
+  isOfficialAssetDownloadUrl,
+  parseExpandedAssetsHtml,
+  parseLatestReleaseHtml,
+  parseReleasesAtom
+} = require(path.join(rootDir, 'lib', 'meter-collector.js'));
 const core = require(path.join(rootDir, 'lib', 'meter-core.js'));
 const portalMod = require(path.join(rootDir, 'src', 'renderer', 'quick-issue-pr-portal.js'));
 const communityMod = require(path.join(rootDir, 'lib', 'meter-community-submit.js'));
@@ -185,4 +190,55 @@ test('Issue #509: community feed and star badge follow HTTP 301 redirects to /re
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test('Issue #509: web fallback parsers accept both elvisc06 and legacy elviscjn-cjn release URLs while rejecting untrusted repos', () => {
+  const expandedHtml = [
+    '<a href="/elvisc06/antigravity-context-viewer/releases/download/v1.1.32/checksums.txt">checksums.txt</a>',
+    '<a href="/elvisc06/antigravity-context-viewer/releases/download/v1.1.32/antigravity-context-viewer_1.1.32_windows_amd64.zip">win</a>',
+    '<a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.1.32/antigravity-context-viewer_1.1.32_native-plugin.zip">legacy</a>',
+    '<a href="/evil-actor/antigravity-context-viewer/releases/download/v1.1.32/checksums.txt">evil</a>',
+    '<a href="/elvisc06/antigravity-context-viewer/releases/download/v1.1.31/checksums.txt">wrong-tag</a>'
+  ].join('\n');
+  const assets = parseExpandedAssetsHtml(expandedHtml, 'v1.1.32');
+  assert.equal(assets.length, 3);
+  assert.deepEqual(
+    assets.map(a => a.name),
+    [
+      'checksums.txt',
+      'antigravity-context-viewer_1.1.32_windows_amd64.zip',
+      'antigravity-context-viewer_1.1.32_native-plugin.zip'
+    ]
+  );
+
+  const latestByFinalUrl = parseLatestReleaseHtml('', 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v1.1.32');
+  assert.equal(latestByFinalUrl[0].tag_name, 'v1.1.32');
+
+  const latestByHtml = parseLatestReleaseHtml(
+    '<a href="/elvisc06/antigravity-context-viewer/releases/tag/v1.1.32">v1.1.32</a>',
+    ''
+  );
+  assert.equal(latestByHtml[0].tag_name, 'v1.1.32');
+
+  assert.throws(
+    () => parseLatestReleaseHtml(
+      '<a href="/evil-actor/antigravity-context-viewer/releases/tag/v1.1.32">evil</a>',
+      'https://github.com/evil-actor/antigravity-context-viewer/releases/tag/v1.1.32'
+    ),
+    /releases\/latest/
+  );
+
+  const atomXml = [
+    '<feed xmlns="http://www.w3.org/2005/Atom">',
+    '  <entry>',
+    '    <id>tag:github.com,2008:Repository/1079825753/release-tag-fallback</id>',
+    '    <link rel="alternate" type="text/html" href="https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v1.1.32"/>',
+    '    <title>Release Notes</title>',
+    '    <updated>2026-12-24T12:00:00Z</updated>',
+    '  </entry>',
+    '</feed>'
+  ].join('\n');
+  const atomReleases = parseReleasesAtom(atomXml);
+  assert.equal(atomReleases.length, 1);
+  assert.equal(atomReleases[0].tag_name, 'v1.1.32');
 });
