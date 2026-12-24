@@ -7,7 +7,7 @@
   const PROFILE_HOME_PAGE_ID = 'ag-profile-home-page';
   const COMMUNITY_FULLPAGE_ID = 'ag-community-lounge-page';
   const STANDALONE_TITLEBAR_MASK_ID = 'ag-standalone-titlebar-mask';
-  const FULLPAGE_Z_INDEX = 20;
+  const FULLPAGE_Z_INDEX = 45;
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'context', 'trace', 'squad']);
   const SESSION_TOPBAR_TAB_ORDER = Object.freeze(['chat', 'context', 'stream', 'trace', 'studio', 'collab']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
@@ -3413,7 +3413,10 @@
     html[data-om-fullpage-active="true"] #ag-om-session-tabs-root,
     html[data-om-fullpage-active="true"] [data-om-session-views-stage],
     html[data-om-fullpage-active="true"] #ag-overview-mode-toggle-btn,
-    html[data-om-fullpage-active="true"] #ag-compact-right-pane-root {
+    html[data-om-fullpage-active="true"] #ag-compact-right-pane-root,
+    html[data-om-fullpage-active="true"] [data-testid="aux-pane-floating-composer-host"],
+    html[data-om-fullpage-active="true"] .agy-floating-composer-host,
+    html[data-om-fullpage-active="true"] [data-testid="aux-pane-floating-composer"] {
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
@@ -3437,7 +3440,7 @@
     #${STANDALONE_TITLEBAR_MASK_ID} {
       position: fixed !important;
       top: 0 !important;
-      z-index: 41 !important;
+      z-index: ${FULLPAGE_Z_INDEX + 1} !important;
       box-sizing: border-box !important;
       margin: 0 !important;
       padding: 0 !important;
