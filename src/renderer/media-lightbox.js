@@ -1458,6 +1458,60 @@
     }
   `;
 
+  function computeClampedPan(panX, panY, mediaW, mediaH, stageW, stageH, curScale, curAngle = 0) {
+    if (!Number.isFinite(curScale) || curScale <= 1) return { x: 0, y: 0 };
+    const rotated = Math.abs(curAngle % 180) === 90;
+    const effW = rotated ? mediaH : mediaW;
+    const effH = rotated ? mediaW : mediaH;
+    if (!Number.isFinite(effW) || effW <= 0 || !Number.isFinite(effH) || effH <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const sw = Number.isFinite(stageW) && stageW > 0 ? stageW : effW;
+    const sh = Number.isFinite(stageH) && stageH > 0 ? stageH : effH;
+    const maxPanX = Math.max(0, (effW * curScale - sw) / 2);
+    const maxPanY = Math.max(0, (effH * curScale - sh) / 2);
+    const nextX = Math.max(-maxPanX, Math.min(maxPanX, Number.isFinite(panX) ? panX : 0));
+    const nextY = Math.max(-maxPanY, Math.min(maxPanY, Number.isFinite(panY) ? panY : 0));
+    return { x: nextX, y: nextY };
+  }
+
+  function computeCursorAnchoredZoom(params) {
+    const prevScale = Number(params?.scale);
+    const targetScale = Math.max(0.25, Math.min(8, Number(params?.nextScale)));
+    const curX = Number(params?.x) || 0;
+    const curY = Number(params?.y) || 0;
+    if (!Number.isFinite(prevScale) || prevScale <= 0 || !Number.isFinite(targetScale) || targetScale === prevScale) {
+      return { scale: Number.isFinite(targetScale) ? targetScale : 1, x: curX, y: curY };
+    }
+    const rect = params?.stageRect;
+    const cx = params?.clientX;
+    const cy = params?.clientY;
+    if (!rect || !(rect.width > 0) || !(rect.height > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) {
+      return { scale: targetScale, x: curX, y: curY };
+    }
+    const ratio = targetScale / prevScale;
+    const ox = cx - (rect.left + rect.width / 2);
+    const oy = cy - (rect.top + rect.height / 2);
+    return {
+      scale: targetScale,
+      x: ox - ratio * (ox - curX),
+      y: oy - ratio * (oy - curY)
+    };
+  }
+
+  function computeWheelZoomFactor(deltaY, ctrlKey, deltaMode = 0) {
+    const raw = Number(deltaY);
+    if (!Number.isFinite(raw) || raw === 0) return 1;
+    let dy = raw;
+    if (deltaMode === 1) dy *= 16;
+    else if (deltaMode === 2) dy *= 240;
+    if (ctrlKey) {
+      const clamped = Math.max(-120, Math.min(120, dy));
+      return Math.exp(-clamped * 0.01);
+    }
+    return dy < 0 ? 1.12 : (1 / 1.12);
+  }
+
   function createDialog(options, entries, first, opener, siblings, lang, thumbCache, onClose) {
     const { t, readMedia, revealFile, openFile } = options;
     const host = element('div');
@@ -1798,28 +1852,49 @@
         x = y = 0;
         return;
       }
-      const rotated = Math.abs(angle % 180) === 90;
-      const w = rotated ? media.clientHeight : media.clientWidth;
-      const h = rotated ? media.clientWidth : media.clientHeight;
-      const dx = (w * scale) / 2;
-      const dy = (h * scale) / 2;
-      if (dx > 0) x = Math.max(-dx, Math.min(dx, x));
-      if (dy > 0) y = Math.max(-dy, Math.min(dy, y));
+      const mediaRect = typeof media.getBoundingClientRect === 'function' ? media.getBoundingClientRect() : null;
+      const stageRect = typeof stage.getBoundingClientRect === 'function' ? stage.getBoundingClientRect() : null;
+      const mediaW = media.clientWidth || media.offsetWidth || (mediaRect && scale > 0 ? mediaRect.width / scale : 0);
+      const mediaH = media.clientHeight || media.offsetHeight || (mediaRect && scale > 0 ? mediaRect.height / scale : 0);
+      const stageW = stage.clientWidth || stageRect?.width || 0;
+      const stageH = stage.clientHeight || stageRect?.height || 0;
+      const clamped = computeClampedPan(x, y, mediaW, mediaH, stageW, stageH, scale, angle);
+      x = clamped.x;
+      y = clamped.y;
     }
 
-    function transform(factor = 1) {
-      scale = Math.max(0.25, Math.min(8, scale * factor));
+    function transform(factor = 1, anchor = null) {
+      const prevScale = scale;
+      const nextScale = Math.max(0.25, Math.min(8, prevScale * factor));
+      if (anchor && Number.isFinite(anchor.clientX) && Number.isFinite(anchor.clientY) && media) {
+        const stageRect = typeof stage.getBoundingClientRect === 'function' ? stage.getBoundingClientRect() : null;
+        const anchored = computeCursorAnchoredZoom({
+          scale: prevScale,
+          nextScale,
+          x,
+          y,
+          clientX: anchor.clientX,
+          clientY: anchor.clientY,
+          stageRect
+        });
+        scale = anchored.scale;
+        x = anchored.x;
+        y = anchored.y;
+      } else {
+        scale = nextScale;
+      }
       clampPan();
       zoom.textContent = Math.round(scale * 100) + '%';
       if (!media) return;
       media.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + angle + 'deg) scale(' + scale + ')';
-      media.style.cursor = scale > 1 ? 'grab' : '';
+      media.style.cursor = drag ? 'grabbing' : (scale > 1 ? 'grab' : '');
     }
 
     function reset() {
       scale = 1;
       angle = x = y = 0;
       drag = null;
+      stage.style.cursor = '';
       transform();
     }
 
@@ -2148,15 +2223,18 @@
     });
     stage.addEventListener('wheel', event => {
       wakeChrome(true);
-      if (!media || event.ctrlKey || !event.deltaY) return;
+      if (!media || !event.deltaY) return;
       event.preventDefault();
-      transform(event.deltaY < 0 ? 1.12 : 1 / 1.12);
+      const factor = computeWheelZoomFactor(event.deltaY, Boolean(event.ctrlKey), event.deltaMode);
+      transform(factor, { clientX: event.clientX, clientY: event.clientY });
     }, { passive: false });
     stage.onpointerdown = event => {
       wakeChrome(true);
       if (scale <= 1 || event.button !== 0 || event.target !== media) return;
       suppressNextVideoClick = false;
       drag = { x: event.clientX - x, y: event.clientY - y, startX: event.clientX, startY: event.clientY };
+      stage.style.cursor = 'grabbing';
+      if (media) media.style.cursor = 'grabbing';
       try { stage.setPointerCapture(event.pointerId); } catch { }
     };
     stage.onpointermove = event => {
@@ -2168,7 +2246,13 @@
       y = event.clientY - drag.y;
       transform();
     };
-    stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = () => { drag = null; };
+    const endDrag = () => {
+      if (!drag) return;
+      drag = null;
+      stage.style.cursor = '';
+      if (media) media.style.cursor = scale > 1 ? 'grab' : '';
+    };
+    stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = endDrag;
 
     dialog.showModal();
     stage.focus({ preventScroll: true });
@@ -4326,6 +4410,9 @@
     assignMasonryColumns,
     partitionBalanced,
     normalizeConversationWidthPreset,
-    resolveHostConversationWidthSpec
+    resolveHostConversationWidthSpec,
+    computeClampedPan,
+    computeCursorAnchoredZoom,
+    computeWheelZoomFactor
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

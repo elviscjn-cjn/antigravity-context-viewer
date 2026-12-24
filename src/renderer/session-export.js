@@ -361,6 +361,15 @@
     return SESSION_EXPORT_I18N[norm] || SESSION_EXPORT_I18N.en;
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function formatStr(tpl, vars) {
     let out = String(tpl || '');
     if (vars && typeof vars === 'object') {
@@ -897,10 +906,15 @@
     return { ok: false, error: 'Save API unavailable' };
   }
 
-  async function printHtmlViaHiddenIframe(win, doc, htmlText) {
+  const PRINT_IFRAME_CLEANUP_TIMEOUT_MS = 60000;
+
+  async function printHtmlViaHiddenIframe(win, doc, htmlText, opts = {}) {
     if (!doc || typeof doc.createElement !== 'function') {
       return { ok: false, error: 'DOM print unavailable' };
     }
+    const cleanupTimeoutMs = Number.isFinite(Number(opts?.afterPrintTimeoutMs)) && Number(opts.afterPrintTimeoutMs) > 0
+      ? Number(opts.afterPrintTimeoutMs)
+      : PRINT_IFRAME_CLEANUP_TIMEOUT_MS;
     return await new Promise((resolve) => {
       try {
         const frame = doc.createElement('iframe');
@@ -908,19 +922,58 @@
         frame.setAttribute('aria-hidden', 'true');
         frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:960px;height:1200px;border:0;opacity:0;pointer-events:none;';
         let settled = false;
+        let cleaned = false;
+        let cleanupTimer = null;
+        let loadFallbackTimer = null;
+        let boundFrameWin = null;
+        const onAfterPrint = () => {
+          cleanupFrame();
+        };
+        const cleanupFrame = () => {
+          if (cleaned) return;
+          cleaned = true;
+          if (cleanupTimer !== null) {
+            clearTimeout(cleanupTimer);
+            cleanupTimer = null;
+          }
+          try { boundFrameWin?.removeEventListener?.('afterprint', onAfterPrint); } catch { }
+          try { win?.removeEventListener?.('afterprint', onAfterPrint); } catch { }
+          boundFrameWin = null;
+          try { frame.remove(); } catch { }
+        };
+        const scheduleDeferredCleanup = () => {
+          if (cleaned || cleanupTimer !== null) return;
+          cleanupTimer = setTimeout(() => {
+            cleanupTimer = null;
+            cleanupFrame();
+          }, cleanupTimeoutMs);
+          cleanupTimer?.unref?.();
+        };
         const finish = (result) => {
           if (settled) return;
           settled = true;
-          setTimeout(() => { try { frame.remove(); } catch { } }, 1500);
+          if (loadFallbackTimer !== null) {
+            clearTimeout(loadFallbackTimer);
+            loadFallbackTimer = null;
+          }
+          if (!result.ok) {
+            cleanupFrame();
+          } else {
+            scheduleDeferredCleanup();
+          }
           resolve(result);
         };
         const runPrint = () => {
+          if (settled) return;
           try {
             const fw = frame.contentWindow;
             if (!fw || typeof fw.print !== 'function') {
               finish({ ok: false, error: 'Print API unavailable' });
               return;
             }
+            boundFrameWin = fw;
+            try { fw.addEventListener?.('afterprint', onAfterPrint, { once: true }); } catch { }
+            try { win?.addEventListener?.('afterprint', onAfterPrint, { once: true }); } catch { }
             fw.focus?.();
             fw.print();
             finish({ ok: true, method: 'print-iframe' });
@@ -940,9 +993,11 @@
         } else {
           finish({ ok: false, error: 'Print frame unsupported' });
         }
-        setTimeout(() => {
+        loadFallbackTimer = setTimeout(() => {
+          loadFallbackTimer = null;
           if (!settled) runPrint();
         }, 650);
+        loadFallbackTimer?.unref?.();
       } catch (err) {
         resolve({ ok: false, error: err?.message || 'Print failed' });
       }
@@ -988,6 +1043,8 @@
     let shareButtonShowLabel = Boolean(options.shareButtonShowLabel === true);
     let started = false;
     let modalHost = null;
+    let modalGeneration = 0;
+    let modalReturnFocusEl = null;
     let keydownHandler = null;
     let topbarShareBtn = null;
     let lastShareSyncSig = '';
@@ -1341,7 +1398,7 @@
           btn.addEventListener('click', (ev) => {
             ev.preventDefault?.();
             ev.stopPropagation?.();
-            openExportModal({});
+            openExportModal({ triggerElement: btn });
           });
           topbarShareBtn = btn;
         }
@@ -1402,6 +1459,7 @@
         const isLast = btn.getAttribute?.('data-ag-turn-is-last') === 'true';
         const turnOrder = Number(btn.getAttribute?.('data-ag-turn-order') || 0);
         openExportModal({
+          triggerElement: btn,
           ...(sid ? { sessionId: sid } : {}),
           ...(!isLast && Number.isFinite(turnOrder) && turnOrder > 0 ? { initialMaxTurn: turnOrder } : {})
         });
@@ -1409,7 +1467,26 @@
       doc.addEventListener('click', turnClickHandler, true);
     }
 
-    function closeModal() {
+    function getModalFocusableElements(container) {
+      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+      const nodes = Array.from(container.querySelectorAll(selector) || []);
+      return nodes.filter((el) => {
+        if (!el || el.disabled === true || el.hidden === true) return false;
+        if (el.getAttribute?.('aria-hidden') === 'true') return false;
+        if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+        if (win && typeof win.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(el);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+          } catch { }
+        }
+        return true;
+      });
+    }
+
+    function closeModal(closeOpts = {}) {
+      modalGeneration += 1;
       if (keydownHandler && doc) {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
         keydownHandler = null;
@@ -1418,12 +1495,29 @@
         try { modalHost.remove(); } catch { }
         modalHost = null;
       }
+      if (closeOpts?.restoreFocus !== false) {
+        const target = modalReturnFocusEl;
+        modalReturnFocusEl = null;
+        if (target && target.isConnected !== false && typeof target.focus === 'function') {
+          try { target.focus({ preventScroll: true }); } catch { try { target.focus(); } catch { } }
+        }
+      }
     }
 
     function openExportModal(params = {}) {
       if (!doc) return { ok: false, error: 'DOM unavailable' };
       if (!started) start();
-      closeModal();
+      const explicitTrigger = params?.triggerElement || null;
+      const activeBeforeOpen = doc.activeElement && doc.activeElement !== doc.body && doc.activeElement !== doc.documentElement && doc.activeElement !== modalHost
+        ? doc.activeElement
+        : null;
+      if (explicitTrigger) {
+        modalReturnFocusEl = explicitTrigger;
+      } else if (!modalHost) {
+        modalReturnFocusEl = activeBeforeOpen;
+      }
+      closeModal({ restoreFocus: false });
+      const currentGen = ++modalGeneration;
 
       const lang = resolveLangNow();
       const theme = resolveThemeNow();
@@ -1475,6 +1569,7 @@
       card.setAttribute('data-theme', theme);
       card.setAttribute('role', 'dialog');
       card.setAttribute('aria-modal', 'true');
+      card.setAttribute('tabindex', '-1');
       card.setAttribute('data-testid', 'ag-export-modal');
 
       card.innerHTML = `
@@ -1482,28 +1577,28 @@
           <div class="ag-se-hdr-left">
             <span class="ag-se-hdr-ico">${SHARE_ICON_SVG}</span>
             <div class="ag-se-hdr-text">
-              <div class="ag-se-title">${copy.modalTitle}</div>
-              <div class="ag-se-subtitle">${copy.modalSubtitle}</div>
+              <div class="ag-se-title">${escapeHtml(copy.modalTitle)}</div>
+              <div class="ag-se-subtitle">${escapeHtml(copy.modalSubtitle)}</div>
             </div>
           </div>
-          <button type="button" class="ag-se-close" id="ag-se-close" aria-label="${copy.closeAria}">✕</button>
+          <button type="button" class="ag-se-close" id="ag-se-close" aria-label="${escapeHtml(copy.closeAria)}">✕</button>
         </div>
         <div class="ag-se-body">
           <div class="ag-se-session-box">
             <div class="ag-se-session-name" id="ag-se-sname"></div>
-            <div class="ag-se-session-meta" id="ag-se-smeta">${copy.loadingMeta}</div>
+            <div class="ag-se-session-meta" id="ag-se-smeta">${escapeHtml(copy.loadingMeta)}</div>
           </div>
           <div>
-            <div class="ag-se-field-label">${copy.formatLabel}</div>
-            <div class="ag-se-format-list" role="radiogroup" aria-label="${copy.formatLabel}">
+            <div class="ag-se-field-label">${escapeHtml(copy.formatLabel)}</div>
+            <div class="ag-se-format-list" role="radiogroup" aria-label="${escapeHtml(copy.formatLabel)}">
               <button type="button" class="ag-se-fmt-card" id="ag-se-fmt-pdf" data-fmt="pdf" role="radio" aria-checked="false">
                 <span class="ag-se-fmt-ico">${PDF_ICON_SVG}</span>
                 <span class="ag-se-fmt-main">
                   <span class="ag-se-fmt-head">
-                    <span class="ag-se-fmt-name">${copy.formatPdf}</span>
-                    <span class="ag-se-fmt-badge">${copy.formatPdfBadge}</span>
+                    <span class="ag-se-fmt-name">${escapeHtml(copy.formatPdf)}</span>
+                    <span class="ag-se-fmt-badge">${escapeHtml(copy.formatPdfBadge)}</span>
                   </span>
-                  <div class="ag-se-fmt-desc">${copy.formatPdfDesc}</div>
+                  <div class="ag-se-fmt-desc">${escapeHtml(copy.formatPdfDesc)}</div>
                 </span>
                 <span class="ag-se-fmt-radio" aria-hidden="true"></span>
               </button>
@@ -1511,10 +1606,10 @@
                 <span class="ag-se-fmt-ico">${MD_ICON_SVG}</span>
                 <span class="ag-se-fmt-main">
                   <span class="ag-se-fmt-head">
-                    <span class="ag-se-fmt-name">${copy.formatMd}</span>
-                    <span class="ag-se-fmt-badge">${copy.formatMdBadge}</span>
+                    <span class="ag-se-fmt-name">${escapeHtml(copy.formatMd)}</span>
+                    <span class="ag-se-fmt-badge">${escapeHtml(copy.formatMdBadge)}</span>
                   </span>
-                  <div class="ag-se-fmt-desc">${copy.formatMdDesc}</div>
+                  <div class="ag-se-fmt-desc">${escapeHtml(copy.formatMdDesc)}</div>
                 </span>
                 <span class="ag-se-fmt-radio" aria-hidden="true"></span>
               </button>
@@ -1522,47 +1617,47 @@
                 <span class="ag-se-fmt-ico">${HTML_ICON_SVG}</span>
                 <span class="ag-se-fmt-main">
                   <span class="ag-se-fmt-head">
-                    <span class="ag-se-fmt-name">${copy.formatHtml}</span>
-                    <span class="ag-se-fmt-badge">${copy.formatHtmlBadge}</span>
+                    <span class="ag-se-fmt-name">${escapeHtml(copy.formatHtml)}</span>
+                    <span class="ag-se-fmt-badge">${escapeHtml(copy.formatHtmlBadge)}</span>
                   </span>
-                  <div class="ag-se-fmt-desc">${copy.formatHtmlDesc}</div>
+                  <div class="ag-se-fmt-desc">${escapeHtml(copy.formatHtmlDesc)}</div>
                 </span>
                 <span class="ag-se-fmt-radio" aria-hidden="true"></span>
               </button>
             </div>
           </div>
           <div>
-            <div class="ag-se-field-label">${copy.rangeLabel}</div>
+            <div class="ag-se-field-label">${escapeHtml(copy.rangeLabel)}</div>
             <div class="ag-se-range-row">
-              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="all"${hasInitialCutoff ? '' : ' checked'}> ${copy.rangeAll}</label>
-              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="until"${hasInitialCutoff ? ' checked' : ''}> ${copy.rangeUntil}</label>
-              <input type="number" class="ag-se-num" id="ag-se-max-turn" min="1" value="${state.maxTurn}"${hasInitialCutoff ? '' : ' disabled'}>
-              <span style="font-size:12px;opacity:.75">${copy.turnUnit}</span>
+              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="all"${hasInitialCutoff ? '' : ' checked'}> ${escapeHtml(copy.rangeAll)}</label>
+              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="until"${hasInitialCutoff ? ' checked' : ''}> ${escapeHtml(copy.rangeUntil)}</label>
+              <input type="number" class="ag-se-num" id="ag-se-max-turn" min="1" value="${escapeHtml(state.maxTurn)}"${hasInitialCutoff ? '' : ' disabled'}>
+              <span style="font-size:12px;opacity:.75">${escapeHtml(copy.turnUnit)}</span>
             </div>
           </div>
           <div>
-            <div class="ag-se-field-label">${copy.contentLabel}</div>
+            <div class="ag-se-field-label">${escapeHtml(copy.contentLabel)}</div>
             <div class="ag-se-checks">
-              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-user" checked> ${copy.optUser}</label>
-              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-asst" checked> ${copy.optAssistant}</label>
-              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-think"> ${copy.optThinking}</label>
-              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-tools"> ${copy.optTools}</label>
+              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-user" checked> ${escapeHtml(copy.optUser)}</label>
+              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-asst" checked> ${escapeHtml(copy.optAssistant)}</label>
+              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-think"> ${escapeHtml(copy.optThinking)}</label>
+              <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-tools"> ${escapeHtml(copy.optTools)}</label>
             </div>
           </div>
           <div class="ag-se-layout-box" id="ag-se-layout-box">
-            <div class="ag-se-field-label" style="margin-bottom:0">${copy.layoutSectionLabel}</div>
+            <div class="ag-se-field-label" style="margin-bottom:0">${escapeHtml(copy.layoutSectionLabel)}</div>
             <div class="ag-se-role-grid">
               <label class="ag-se-mini-field">
-                <span class="ag-se-mini-label">${copy.userRoleLabel}</span>
-                <input type="text" class="ag-se-text-input" id="ag-se-user-label" maxlength="32" placeholder="${copy.userRolePlaceholder}">
+                <span class="ag-se-mini-label">${escapeHtml(copy.userRoleLabel)}</span>
+                <input type="text" class="ag-se-text-input" id="ag-se-user-label" maxlength="32" placeholder="${escapeHtml(copy.userRolePlaceholder)}">
               </label>
               <label class="ag-se-mini-field">
-                <span class="ag-se-mini-label">${copy.assistantRoleLabel}</span>
-                <input type="text" class="ag-se-text-input" id="ag-se-asst-label" maxlength="32" placeholder="${copy.assistantRolePlaceholder}">
+                <span class="ag-se-mini-label">${escapeHtml(copy.assistantRoleLabel)}</span>
+                <input type="text" class="ag-se-text-input" id="ag-se-asst-label" maxlength="32" placeholder="${escapeHtml(copy.assistantRolePlaceholder)}">
               </label>
             </div>
             <div class="ag-se-mini-field">
-              <span class="ag-se-mini-label">${copy.fontSizeLabel}</span>
+              <span class="ag-se-mini-label">${escapeHtml(copy.fontSizeLabel)}</span>
               <div class="ag-se-slider-row">
                 <input type="range" id="ag-se-font-size" min="9" max="14" step="0.5" value="11">
                 <span class="ag-se-slider-val" id="ag-se-font-size-val">11pt</span>
@@ -1571,28 +1666,28 @@
           </div>
           <label class="ag-se-brand-row">
             <div class="ag-se-brand-text">
-              <div class="ag-se-brand-title">${copy.brandingTitle}</div>
-              <div class="ag-se-brand-desc">${copy.brandingDesc}</div>
+              <div class="ag-se-brand-title">${escapeHtml(copy.brandingTitle)}</div>
+              <div class="ag-se-brand-desc">${escapeHtml(copy.brandingDesc)}</div>
             </div>
             <span class="ag-se-switch">
               <input type="checkbox" id="ag-se-chk-branding" checked>
               <span class="ag-se-switch-track"></span>
             </span>
           </label>
-          <div class="ag-se-hint">${copy.attachmentsHint}</div>
+          <div class="ag-se-hint">${escapeHtml(copy.attachmentsHint)}</div>
           <div class="ag-se-status-wrap" id="ag-se-status-wrap" hidden>
             <span id="ag-se-status"></span>
             <div class="ag-se-status-actions">
-              <button type="button" class="ag-se-reveal-btn ag-se-open-btn" id="ag-se-open" hidden>${OPEN_FILE_ICON_SVG}<span>${copy.openFileBtn}</span></button>
-              <button type="button" class="ag-se-reveal-btn" id="ag-se-reveal" hidden>${FOLDER_ICON_SVG}<span>${copy.revealFileBtn}</span></button>
+              <button type="button" class="ag-se-reveal-btn ag-se-open-btn" id="ag-se-open" hidden>${OPEN_FILE_ICON_SVG}<span>${escapeHtml(copy.openFileBtn)}</span></button>
+              <button type="button" class="ag-se-reveal-btn" id="ag-se-reveal" hidden>${FOLDER_ICON_SVG}<span>${escapeHtml(copy.revealFileBtn)}</span></button>
             </div>
           </div>
         </div>
         <div class="ag-se-ftr">
-          <button type="button" class="ag-se-btn is-ghost" id="ag-se-copy-md" data-testid="ag-export-copy-md">${COPY_ICON_SVG}<span>${copy.copyMdBtn}</span></button>
+          <button type="button" class="ag-se-btn is-ghost" id="ag-se-copy-md" data-testid="ag-export-copy-md">${COPY_ICON_SVG}<span>${escapeHtml(copy.copyMdBtn)}</span></button>
           <div class="ag-se-ftr-right">
-            <button type="button" class="ag-se-btn" id="ag-se-cancel">${copy.cancelBtn}</button>
-            <button type="button" class="ag-se-btn is-primary" id="ag-se-submit" data-testid="ag-export-submit">${copy.exportPdfBtn}</button>
+            <button type="button" class="ag-se-btn" id="ag-se-cancel">${escapeHtml(copy.cancelBtn)}</button>
+            <button type="button" class="ag-se-btn is-primary" id="ag-se-submit" data-testid="ag-export-submit">${escapeHtml(copy.exportPdfBtn)}</button>
           </div>
         </div>
       `;
@@ -1742,14 +1837,43 @@
         }
       });
 
+      const currentHost = modalHost;
       closeBtn.addEventListener('click', () => { if (!state.busy) closeModal(); });
       cancelBtn.addEventListener('click', () => { if (!state.busy) closeModal(); });
 
+      const initialFocusTarget = getModalFocusableElements(card)[0] || card;
+      try { initialFocusTarget?.focus?.({ preventScroll: true }); } catch { try { initialFocusTarget?.focus?.(); } catch { } }
+
       keydownHandler = (ev) => {
+        if (currentGen !== modalGeneration || modalHost !== currentHost) return;
         if (ev.key === 'Escape' && !state.busy) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
           closeModal();
+          return;
+        }
+        if (ev.key === 'Tab') {
+          const focusables = getModalFocusableElements(card);
+          if (!focusables.length) {
+            ev.preventDefault?.();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const activeInShadow = (sr && sr !== currentHost && sr.activeElement) ? sr.activeElement : null;
+          const activeEl = activeInShadow || doc.activeElement;
+          const currentIdx = focusables.indexOf(activeEl);
+          if (ev.shiftKey) {
+            if (currentIdx <= 0) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try { last.focus?.({ preventScroll: true }); } catch { try { last.focus?.(); } catch { } }
+            }
+          } else if (currentIdx === -1 || currentIdx >= focusables.length - 1) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            try { first.focus?.({ preventScroll: true }); } catch { try { first.focus?.(); } catch { } }
+          }
         }
       };
       doc.addEventListener('keydown', keydownHandler, true);
@@ -1773,7 +1897,7 @@
 
       if (sessionId && typeof options.fetchExportMeta === 'function') {
         Promise.resolve(options.fetchExportMeta(sessionId)).then((meta) => {
-          if (!modalHost || !modalHost.isConnected) return;
+          if (currentGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
           if (meta && meta.ok) {
             state.totalTurns = Number(meta.totalTurns || 0);
             if (!sessionTitle && meta.title) sNameEl.textContent = meta.title;
@@ -1793,6 +1917,7 @@
             sMetaEl.textContent = meta?.error || sessionId;
           }
         }).catch(() => {
+          if (currentGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
           if (sMetaEl) sMetaEl.textContent = sessionId;
         });
       } else if (sessionId) {
@@ -2000,6 +2125,9 @@
   const exported = {
     SESSION_EXPORT_I18N,
     VALID_SHARE_POSITIONS: Array.from(VALID_SHARE_POSITIONS),
+    PRINT_IFRAME_CLEANUP_TIMEOUT_MS,
+    escapeHtml,
+    printHtmlViaHiddenIframe,
     normalizeShareButtonPosition,
     getExportCopy,
     resolveHostAccentPalette,

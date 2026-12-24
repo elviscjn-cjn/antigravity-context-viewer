@@ -1039,19 +1039,23 @@
       const k = normalizeStrictScopeKey(rawKey);
       if (!k || !v || typeof v !== 'object') continue;
       const text = typeof v.text === 'string' ? v.text : '';
+      const validFiles = Array.isArray(v.files)
+        ? v.files.filter((f) => f && typeof f === 'object' && (typeof f.id === 'string' || typeof f.name === 'string')).map((f) => ({ ...f }))
+        : [];
       if (typeof v.updatedAt !== 'number' && typeof v.updatedAt !== 'string') continue;
       if (typeof v.updatedAt === 'string' && !v.updatedAt.trim()) continue;
       const rawUpdatedAt = Number(v.updatedAt);
-      if (!text.trim() || !Number.isFinite(rawUpdatedAt) || rawUpdatedAt <= 0 || rawUpdatedAt < cutoff || rawUpdatedAt > maxTs) continue;
+      if ((!text.trim() && validFiles.length === 0) || !Number.isFinite(rawUpdatedAt) || rawUpdatedAt <= 0 || rawUpdatedAt < cutoff || rawUpdatedAt > maxTs) continue;
       const updatedAt = Math.round(rawUpdatedAt);
       const clamped = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
-      if (!clamped.text.trim()) continue;
+      if (!clamped.text.trim() && validFiles.length === 0) continue;
       const prev = deduped.get(k);
       if (!prev || updatedAt >= prev.updatedAt) {
         deduped.set(k, {
           text: clamped.text,
           updatedAt,
           charCount: clamped.text.length,
+          ...(validFiles.length ? { files: validFiles } : {}),
           truncated: clamped.truncated || Boolean(v.truncated)
         });
       }
@@ -1876,20 +1880,73 @@
       return rawState;
     }
 
+    function extractFocusedScopeFromSearch(searchSource) {
+      if (searchSource == null) return '';
+      if (typeof searchSource === 'string') {
+        const str = searchSource.trim();
+        if (!str) return '';
+        try {
+          const params = new URLSearchParams(str.startsWith('?') ? str.slice(1) : str);
+          return unwrapSearchParamString(params.get('focused'));
+        } catch {
+          return '';
+        }
+      }
+      if (typeof searchSource === 'object') {
+        return unwrapSearchParamString(searchSource.focused);
+      }
+      return '';
+    }
+
+    function readEditorPaneCascadeId(editorEl) {
+      if (!editorEl) return '';
+      try {
+        const ancestorOwner = editorEl.parentElement?.closest?.('[data-cascade-id]');
+        const ancestorId = String(ancestorOwner?.getAttribute?.('data-cascade-id') || '').trim();
+        if (ancestorId) return ancestorId;
+        const pane = editorEl.closest?.('[data-pane-id]');
+        if (pane) {
+          const paneId = String(
+            pane.getAttribute?.('data-cascade-id')
+            || pane.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id')
+            || ''
+          ).trim();
+          if (paneId) return paneId;
+        }
+      } catch { }
+      return '';
+    }
+
     function resolveScopeState(editorEl = findMainComposerEditor(doc)) {
       let rawScope = '';
       if (typeof options.getScopeKey === 'function') {
         try { rawScope = String(options.getScopeKey(editorEl) || '').trim(); } catch { }
       } else {
         try {
-          const routerLoc = getLiveRouterLocation(win);
-          const pathname = String(
-            (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
-              ? routerLoc.pathname
-              : (win?.location?.pathname || '')
-          );
-          const m = pathname.match(/\/c\/([^/?#+]+)/i);
-          if (m) rawScope = decodeURIComponent(m[1]);
+          const paneCascadeId = readEditorPaneCascadeId(editorEl);
+          if (paneCascadeId) {
+            rawScope = paneCascadeId;
+          } else {
+            const routerLoc = getLiveRouterLocation(win);
+            const searchStr = routerLoc
+              ? getLiveRouterSearchString(routerLoc, String(win?.location?.search || ''))
+              : String(win?.location?.search || '');
+            const focusedRaw = extractFocusedScopeFromSearch(routerLoc?.search)
+              || extractFocusedScopeFromSearch(searchStr);
+            if (focusedRaw === '_new') {
+              rawScope = '';
+            } else if (focusedRaw) {
+              rawScope = focusedRaw;
+            } else {
+              const pathname = String(
+                (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+                  ? routerLoc.pathname
+                  : (win?.location?.pathname || '')
+              );
+              const m = pathname.match(/\/c\/([^/?#+]+)/i);
+              if (m) rawScope = decodeURIComponent(m[1]);
+            }
+          }
         } catch { }
       }
       const strictScope = normalizeStrictScopeKey(rawScope);
@@ -2540,6 +2597,35 @@
       }
     }
 
+    function hasBoundAttachmentsForScope(scopeKey, editorEl) {
+      if (!policy?.includeAttachments) return false;
+      if (hasNativeFiles(editorEl)) return true;
+      const key = normalizeStrictScopeKey(scopeKey);
+      if (!key) return false;
+      const known = knownScopeFiles.get(key);
+      if (Array.isArray(known) && known.length > 0) return true;
+      const existing = getOwnCacheEntry(readLocalCache(), key);
+      return Boolean(Array.isArray(existing?.files) && existing.files.length > 0);
+    }
+
+    function syncCachedScopeFiles(scopeKey, files) {
+      const key = normalizeStrictScopeKey(scopeKey);
+      if (!key) return;
+      const cache = readLocalCache();
+      const existing = getOwnCacheEntry(cache, key);
+      if (!existing) return;
+      const nextFiles = Array.isArray(files) && files.length > 0 ? files.map((f) => ({ ...f })) : null;
+      if (!nextFiles && !String(existing.text || '').trim()) {
+        delete cache[key];
+      } else {
+        const nextEntry = { ...existing };
+        if (nextFiles) nextEntry.files = nextFiles;
+        else delete nextEntry.files;
+        cache[key] = nextEntry;
+      }
+      writeLocalCache(cache);
+    }
+
     function commitDraftNow(scopeKey, rawText, opts = {}) {
       const key = normalizeStrictScopeKey(scopeKey);
       if (!key || !enabled) return;
@@ -2552,12 +2638,21 @@
       const updatedAt = Math.round(nowFn());
       const cache = readLocalCache();
       const existing = getOwnCacheEntry(cache, key);
-      if (existing?.text === clamped.text && !existing.retry && updatedAt - existing.updatedAt < policy.maxAgeDays * 86400000) return;
+      const inheritedFiles = opts.keepAttachments
+        ? (Array.isArray(existing?.files) && existing.files.length > 0
+          ? existing.files
+          : (Array.isArray(knownScopeFiles.get(key)) && knownScopeFiles.get(key).length > 0
+            ? knownScopeFiles.get(key)
+            : null))
+        : null;
+      const sameFilesPresence = Boolean(existing?.files?.length) === Boolean(inheritedFiles?.length);
+      if (existing?.text === clamped.text && sameFilesPresence && !existing.retry && updatedAt - existing.updatedAt < policy.maxAgeDays * 86400000) return;
       lastSaveAt = updatedAt;
       cache[key] = {
         text: clamped.text,
         updatedAt,
         charCount: clamped.text.length,
+        ...(inheritedFiles?.length ? { files: inheritedFiles.map((f) => ({ ...f })) } : {}),
         truncated: clamped.truncated
       };
       writeLocalCache(cache);
@@ -3619,8 +3714,10 @@
           const remaining = Array.isArray(res.files) ? res.files : [];
           if (remaining.length) {
             knownScopeFiles.set(scopeKey, remaining);
+            syncCachedScopeFiles(scopeKey, remaining);
           } else {
             knownScopeFiles.delete(scopeKey);
+            syncCachedScopeFiles(scopeKey, []);
             if (editor && editor.isConnected !== false && resolveCurrentScopeKey(editor) === scopeKey && !readEditorText(editor).trim()) {
               const cache = readLocalCache();
               if (Object.prototype.hasOwnProperty.call(cache, scopeKey)) {
@@ -3864,6 +3961,7 @@
         if (res?.ok && Array.isArray(res.files)) {
           if (res.files.length) knownScopeFiles.set(key, res.files);
           else knownScopeFiles.delete(key);
+          syncCachedScopeFiles(key, res.files);
         }
         return res;
       });
@@ -4256,7 +4354,7 @@
       if (!pendingSend) unmarkSubmittedFingerprint(text);
       hideRecoveryBanner();
       attachActiveDraftObserver(activeScopeKey, editorEl);
-      scheduleDraftSave(activeScopeKey, text);
+      scheduleDraftSave(activeScopeKey, text, hasBoundAttachmentsForScope(activeScopeKey, editorEl));
     }
 
     function handleEmptyEditor(editorEl) {
@@ -4308,12 +4406,20 @@
       const scope = scopeState.scopeKey;
       if (!scope) return;
       const before = readEditorText(editorEl);
-      editorSampleTimer = setTimeout(() => {
+      const sampleVisitSeq = scopeVisitSeq;
+      const timer = setTimeout(() => {
+        if (editorSampleTimer !== timer) return;
         editorSampleTimer = null;
-        if (!enabled || !started || disposed || isRestoring || isComposing || scopePending || editorEl.isConnected === false
-          || resolveCurrentScopeKey(editorEl) !== scope || readEditorText(editorEl) === before) return;
+        if (!enabled || !started || disposed || isRestoring || isComposing || scopePending
+          || sampleVisitSeq !== scopeVisitSeq
+          || editorEl.isConnected === false
+          || (activeEditor && activeEditor !== editorEl)
+          || (activeScopeKey && activeScopeKey !== scope)
+          || resolveCurrentScopeKey(editorEl) !== scope
+          || readEditorText(editorEl) === before) return;
         onInput({ target: editorEl });
       }, 0);
+      editorSampleTimer = timer;
     }
 
     function onInput(ev) {
@@ -4342,7 +4448,7 @@
       if (!pendingSend) unmarkSubmittedFingerprint(text);
       hideRecoveryBanner();
       attachActiveDraftObserver(activeScopeKey, editorEl);
-      scheduleDraftSave(activeScopeKey, text);
+      scheduleDraftSave(activeScopeKey, text, hasBoundAttachmentsForScope(activeScopeKey, editorEl));
     }
 
     function onFocusIn(ev) {
@@ -4522,6 +4628,8 @@
             cancelPendingSend();
           }
           recentUuidReturnToHome = null;
+          isComposing = false;
+          cancelEditorSample();
           scopeVisitSeq += 1;
           clearChipBindTimers();
           clearPendingChipWaits();
@@ -4548,6 +4656,8 @@
       const nextScope = scopeState.scopeKey;
       const nextMsgCount = readCurrentMessageCount(nextScope);
       if (nextScope !== activeScopeKey || ed !== activeEditor) {
+        isComposing = false;
+        cancelEditorSample();
         const prevScope = activeScopeKey;
         const prevEditor = activeEditor;
         const pendingNewChatSendActive = Boolean(
@@ -4722,13 +4832,13 @@
           lastSaveAt = null;
           unmarkSubmittedFingerprint(rolledBackDraftText);
           attachActiveDraftObserver(activeScopeKey, ed);
-          scheduleDraftSave(activeScopeKey, rolledBackDraftText);
+          scheduleDraftSave(activeScopeKey, rolledBackDraftText, hasBoundAttachmentsForScope(activeScopeKey, ed));
         } else if (wasScopePending && ed && readEditorText(ed).trim() !== '' && !isProgrammaticResidue(readEditorText(ed))) {
           const settledText = readEditorText(ed);
           lastSaveAt = null;
           unmarkSubmittedFingerprint(settledText);
           attachActiveDraftObserver(activeScopeKey, ed);
-          scheduleDraftSave(activeScopeKey, settledText);
+          scheduleDraftSave(activeScopeKey, settledText, hasBoundAttachmentsForScope(activeScopeKey, ed));
         } else if (enabled && !clearAllInFlight && opts.checkRecovery !== false && ed) {
           void checkRecoveryForScope(activeScopeKey, ed);
         }
@@ -4750,7 +4860,7 @@
         lastSaveAt = null;
         unmarkSubmittedFingerprint(settledText);
         attachActiveDraftObserver(activeScopeKey, ed);
-        scheduleDraftSave(activeScopeKey, settledText);
+        scheduleDraftSave(activeScopeKey, settledText, hasBoundAttachmentsForScope(activeScopeKey, ed));
       } else if (
         recentUuidReturnToHome
         && recentUuidReturnToHome.scopeKey === activeScopeKey
@@ -4768,7 +4878,7 @@
             unmarkSubmittedFingerprint(lateRestoredText);
             hideRecoveryBanner();
             attachActiveDraftObserver(activeScopeKey, ed);
-            scheduleDraftSave(activeScopeKey, lateRestoredText);
+            scheduleDraftSave(activeScopeKey, lateRestoredText, hasBoundAttachmentsForScope(activeScopeKey, ed));
           }
         }
       }
