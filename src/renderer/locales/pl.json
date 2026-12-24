@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Przyciąganie granic osi czasu sesji i połączenia kaskadowe",
   "settings.timelineMagneticSnap.desc": "Automatycznie przyciąga zaznaczenie zakresu do granic kroków i tur na osi czasu sesji oraz rysuje połączenia kaskadowe po prawej stronie dolnego drzewa przyczynowego",
   "settings.secondClickToggleDismiss.title": "Drugie kliknięcie odznacza i zamyka szczegóły",
-  "settings.secondClickToggleDismiss.desc": "Ponowne kliknięcie zaznaczonego widoku górnego, tury, węzła wykresu lub elementu listy odznacza go i zamyka prawy panel szczegółów"
+  "settings.secondClickToggleDismiss.desc": "Ponowne kliknięcie zaznaczonego widoku górnego, tury, węzła wykresu lub elementu listy odznacza go i zamyka prawy panel szczegółów",
+  "ns.geminiReset.title": "Pokaż komunikat o globalnym resecie limitów Gemini",
+  "ns.geminiReset.desc": "Po włączeniu wyświetla na stronie Konta i limity czas, zakres oraz link do oryginalnego wpisu o ostatnim nadzwyczajnym globalnym resecie limitów Google (dane z Gemini Resets, domyślnie wyłączone)",
+  "ns.geminiReset.cardTitle": "Ostatni globalny reset limitów",
+  "ns.geminiReset.scopeAll": "Wszyscy użytkownicy",
+  "ns.geminiReset.daysAgo": "{days} dni temu",
+  "ns.geminiReset.today": "Dzisiaj",
+  "ns.geminiReset.loading": "Wczytywanie najnowszego komunikatu o resecie...",
+  "ns.geminiReset.empty": "Brak zapisanych globalnych resetów limitów",
+  "ns.geminiReset.error": "Nie można teraz wczytać komunikatu. Spróbuj ponownie później.",
+  "ns.geminiReset.viewPost": "Zobacz oryginalny wpis",
+  "ns.geminiReset.refresh": "Odśwież",
+  "ns.geminiReset.sourcePrefix": "Źródło",
+  "cfgSync.previewPassphraseRequired": "Ta kopia zapasowa jest zaszyfrowana. Wpisz hasło powyżej i kliknij „Odszyfruj i wyświetl podgląd ponownie”, aby zweryfikować przed importem.",
+  "cfgSync.section.modulesConfig": "Przełączniki modułów i proxy",
+  "cfgSync.section.userMetadata": "Tagi sesji i metadane użytkownika"
 }

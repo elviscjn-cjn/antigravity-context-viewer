@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Hút ranh giới Dòng thời gian phiên & đường nối thác nước",
   "settings.timelineMagneticSnap.desc": "Tự động hút vùng chọn theo ranh giới bước và lượt trong Dòng thời gian phiên, đồng thời hiển thị đường nối thác nước bên phải cây gọi nhân quả phía dưới",
   "settings.secondClickToggleDismiss.title": "Nhấp lần hai để bỏ chọn & đóng chi tiết",
-  "settings.secondClickToggleDismiss.desc": "Nhấp lại vào chế độ xem thanh trên, lượt, nút biểu đồ hoặc mục danh sách đang chọn để bỏ chọn và đóng bảng chi tiết bên phải"
+  "settings.secondClickToggleDismiss.desc": "Nhấp lại vào chế độ xem thanh trên, lượt, nút biểu đồ hoặc mục danh sách đang chọn để bỏ chọn và đóng bảng chi tiết bên phải",
+  "ns.geminiReset.title": "Hiển thị thông báo đặt lại hạn mức Gemini toàn bộ người dùng",
+  "ns.geminiReset.desc": "Khi bật, hiển thị thời gian, phạm vi và liên kết bài đăng gốc của đợt đặt lại hạn mức đột xuất gần nhất từ Google trên trang Tài khoản & Hạn mức (dữ liệu từ Gemini Resets, mặc định tắt)",
+  "ns.geminiReset.cardTitle": "Đợt đặt lại hạn mức toàn bộ gần nhất",
+  "ns.geminiReset.scopeAll": "Tất cả người dùng",
+  "ns.geminiReset.daysAgo": "{days} ngày trước",
+  "ns.geminiReset.today": "Hôm nay",
+  "ns.geminiReset.loading": "Đang tải thông báo đặt lại mới nhất...",
+  "ns.geminiReset.empty": "Chưa có bản ghi đặt lại hạn mức toàn bộ nào",
+  "ns.geminiReset.error": "Hiện không thể tải thông báo. Vui lòng thử lại sau.",
+  "ns.geminiReset.viewPost": "Xem bài gốc",
+  "ns.geminiReset.refresh": "Làm mới",
+  "ns.geminiReset.sourcePrefix": "Nguồn",
+  "cfgSync.previewPassphraseRequired": "Bản sao lưu này đã được mã hóa. Hãy nhập mật khẩu ở trên và nhấn \"Giải mã & xem trước lại\" để xác minh trước khi nhập.",
+  "cfgSync.section.modulesConfig": "Công tắc mô-đun & cấu hình proxy",
+  "cfgSync.section.userMetadata": "Thẻ phiên & siêu dữ liệu người dùng"
 }

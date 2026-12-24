@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Aggancio ai bordi della Timeline sessione e collegamenti a cascata",
   "settings.timelineMagneticSnap.desc": "Aggancia automaticamente la selezione ai bordi di passaggi e turni nella Timeline sessione e mostra i collegamenti a cascata a destra dell’albero causale inferiore",
   "settings.secondClickToggleDismiss.title": "Secondo clic per deselezionare e chiudere i dettagli",
-  "settings.secondClickToggleDismiss.desc": "Fai clic di nuovo su una vista superiore, un turno, un nodo del grafico o un elemento già selezionato per deselezionarlo e chiudere il pannello dettagli destro"
+  "settings.secondClickToggleDismiss.desc": "Fai clic di nuovo su una vista superiore, un turno, un nodo del grafico o un elemento già selezionato per deselezionarlo e chiudere il pannello dettagli destro",
+  "ns.geminiReset.title": "Mostra annuncio di ripristino globale quota Gemini",
+  "ns.geminiReset.desc": "Se attivo, mostra nella pagina Account e Quote l’orario, l’ambito e il link al post originale dell’ultimo ripristino globale straordinario della quota Google (dati da Gemini Resets, disattivo per impostazione predefinita)",
+  "ns.geminiReset.cardTitle": "Ultimo ripristino globale della quota",
+  "ns.geminiReset.scopeAll": "Tutti gli utenti",
+  "ns.geminiReset.daysAgo": "{days} giorni fa",
+  "ns.geminiReset.today": "Oggi",
+  "ns.geminiReset.loading": "Caricamento dell’ultimo annuncio di ripristino...",
+  "ns.geminiReset.empty": "Nessun record di ripristino globale della quota al momento",
+  "ns.geminiReset.error": "Impossibile caricare l’annuncio al momento. Riprova più tardi.",
+  "ns.geminiReset.viewPost": "Vedi post originale",
+  "ns.geminiReset.refresh": "Aggiorna",
+  "ns.geminiReset.sourcePrefix": "Fonte",
+  "cfgSync.previewPassphraseRequired": "Questo backup è crittografato. Inserisci la passphrase sopra e fai clic su «Decrittografa e visualizza di nuovo» per verificare prima di importare.",
+  "cfgSync.section.modulesConfig": "Interruttori moduli e proxy",
+  "cfgSync.section.userMetadata": "Tag di sessione e metadati utente"
 }

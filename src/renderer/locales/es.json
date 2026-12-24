@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Ajuste de límites en Línea de tiempo y enlaces de cascada",
   "settings.timelineMagneticSnap.desc": "Ajusta automáticamente la selección a los límites de pasos y turnos en la Línea de tiempo y dibuja conectores de cascada a la derecha del árbol causal inferior",
   "settings.secondClickToggleDismiss.title": "Segundo clic para deseleccionar y cerrar detalles",
-  "settings.secondClickToggleDismiss.desc": "Vuelve a hacer clic en la vista superior, turno, nodo de gráfico o elemento seleccionado para deseleccionarlo y cerrar el panel derecho de detalles"
+  "settings.secondClickToggleDismiss.desc": "Vuelve a hacer clic en la vista superior, turno, nodo de gráfico o elemento seleccionado para deseleccionarlo y cerrar el panel derecho de detalles",
+  "ns.geminiReset.title": "Mostrar anuncio de restablecimiento global de cuota de Gemini",
+  "ns.geminiReset.desc": "Cuando está activado, muestra en la página de Cuentas y Cuotas la hora, el alcance y el enlace a la publicación original del último restablecimiento global no programado de cuota de Google (datos de Gemini Resets, desactivado por defecto)",
+  "ns.geminiReset.cardTitle": "Último restablecimiento global de cuota",
+  "ns.geminiReset.scopeAll": "Todos los usuarios",
+  "ns.geminiReset.daysAgo": "hace {days} días",
+  "ns.geminiReset.today": "Hoy",
+  "ns.geminiReset.loading": "Cargando el último anuncio de restablecimiento...",
+  "ns.geminiReset.empty": "Aún no hay registros de restablecimiento global de cuota",
+  "ns.geminiReset.error": "No se puede cargar el anuncio en este momento. Inténtalo más tarde.",
+  "ns.geminiReset.viewPost": "Ver publicación original",
+  "ns.geminiReset.refresh": "Actualizar",
+  "ns.geminiReset.sourcePrefix": "Fuente",
+  "cfgSync.previewPassphraseRequired": "Esta copia de seguridad está cifrada. Introduce la contraseña arriba y pulsa «Descifrar y previsualizar de nuevo» para verificar antes de importar.",
+  "cfgSync.section.modulesConfig": "Interruptores de módulos y proxy",
+  "cfgSync.section.userMetadata": "Etiquetas de sesión y metadatos de usuario"
 }

@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "セッションタイムライン境界スナップと因果ウォーターフォール線",
   "settings.timelineMagneticSnap.desc": "セッションタイムラインの範囲選択時にステップとターンの境界へ自動吸着し、下部因果コールツリー右側にウォーターフォール接続線を描画します",
   "settings.secondClickToggleDismiss.title": "再クリックで選択解除と詳細パネルを閉じる",
-  "settings.secondClickToggleDismiss.desc": "選択中の上部ビュー、ターン、チャートノード、または一覧項目をもう一度クリックすると選択を解除して右側の詳細パネルを閉じます"
+  "settings.secondClickToggleDismiss.desc": "選択中の上部ビュー、ターン、チャートノード、または一覧項目をもう一度クリックすると選択を解除して右側の詳細パネルを閉じます",
+  "ns.geminiReset.title": "Gemini 全員クォータリセットのお知らせを表示",
+  "ns.geminiReset.desc": "有効にすると、アカウントとクォータ画面に Google の直近の不定期全員クォータリセットの告知日時・対象範囲・元投稿リンクを表示します（データ提供: Gemini Resets、初期設定オフ）",
+  "ns.geminiReset.cardTitle": "直近の全員クォータリセット",
+  "ns.geminiReset.scopeAll": "全ユーザー",
+  "ns.geminiReset.daysAgo": "{days}日前",
+  "ns.geminiReset.today": "今日",
+  "ns.geminiReset.loading": "最新のリセットお知らせを取得中...",
+  "ns.geminiReset.empty": "全員クォータリセットの記録はまだありません",
+  "ns.geminiReset.error": "現在お知らせを取得できません。しばらくしてから再試行してください。",
+  "ns.geminiReset.viewPost": "元の投稿を見る",
+  "ns.geminiReset.refresh": "更新",
+  "ns.geminiReset.sourcePrefix": "データ提供",
+  "cfgSync.previewPassphraseRequired": "このバックアップは暗号化されています。インポート前に上でパスフレーズを入力し、「再復号してプレビュー」で検証してください。",
+  "cfgSync.section.modulesConfig": "モジュール切替・プロキシ設定",
+  "cfgSync.section.userMetadata": "セッションタグ・ユーザーメタデータ"
 }

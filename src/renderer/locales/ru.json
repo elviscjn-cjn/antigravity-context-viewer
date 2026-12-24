@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Привязка границ хронологии сессии и каскадные связи",
   "settings.timelineMagneticSnap.desc": "Автоматически привязывает выделение диапазона к границам шагов и ходов на хронологии сессии и рисует каскадные линии справа от нижнего дерева вызовов",
   "settings.secondClickToggleDismiss.title": "Повторный клик снимает выбор и закрывает детали",
-  "settings.secondClickToggleDismiss.desc": "Повторное нажатие на выбранную верхнюю вкладку, ход, узел графика или элемент списка снимает выделение и закрывает правую панель подробностей"
+  "settings.secondClickToggleDismiss.desc": "Повторное нажатие на выбранную верхнюю вкладку, ход, узел графика или элемент списка снимает выделение и закрывает правую панель подробностей",
+  "ns.geminiReset.title": "Показывать объявление о глобальном сбросе квот Gemini",
+  "ns.geminiReset.desc": "При включении показывает на странице «Аккаунты и квоты» время, охват и ссылку на оригинальный пост о последнем внеплановом глобальном сбросе квот Google (данные Gemini Resets, по умолчанию выключено)",
+  "ns.geminiReset.cardTitle": "Последний глобальный сброс квот",
+  "ns.geminiReset.scopeAll": "Все пользователи",
+  "ns.geminiReset.daysAgo": "{days} дн. назад",
+  "ns.geminiReset.today": "Сегодня",
+  "ns.geminiReset.loading": "Загрузка последнего объявления о сбросе...",
+  "ns.geminiReset.empty": "Записей о глобальном сбросе квот пока нет",
+  "ns.geminiReset.error": "Не удалось загрузить объявление. Попробуйте позже.",
+  "ns.geminiReset.viewPost": "Открыть оригинал",
+  "ns.geminiReset.refresh": "Обновить",
+  "ns.geminiReset.sourcePrefix": "Источник",
+  "cfgSync.previewPassphraseRequired": "Эта резервная копия зашифрована. Введите пароль выше и нажмите «Расшифровать и проверить снова» перед импортом.",
+  "cfgSync.section.modulesConfig": "Переключатели модулей и прокси",
+  "cfgSync.section.userMetadata": "Теги сессий и метаданные пользователя"
 }

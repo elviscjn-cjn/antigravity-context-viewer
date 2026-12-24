@@ -28,6 +28,8 @@
   const SECTION_I18N_MAP = Object.freeze({
     settings: 'cfgSync.section.settings',
     uiPreferences: 'cfgSync.section.settings',
+    modulesConfig: 'cfgSync.section.modulesConfig',
+    userMetadata: 'cfgSync.section.userMetadata',
     externalModels: 'cfgSync.section.externalModels',
     customModels: 'cfgSync.section.externalModels',
     themes: 'cfgSync.section.customThemes',
@@ -133,6 +135,30 @@
 
   function normalizeSectionsSummary(rawSummary) {
     const items = [];
+    const resolveObjectCount = (obj) => {
+      if (obj.count !== undefined && obj.count !== null && obj.count !== '' && typeof obj.count !== 'boolean') {
+        const direct = Number(obj.count);
+        if (Number.isFinite(direct)) return { hasCount: true, count: Math.max(0, direct) };
+      }
+      if (Array.isArray(obj.keys)) {
+        return { hasCount: true, count: obj.keys.length };
+      }
+      let hasCounterField = false;
+      let total = 0;
+      for (const [ck, cv] of Object.entries(obj)) {
+        if (!/Count$/.test(ck)) continue;
+        if (typeof cv === 'boolean' || cv === null || cv === undefined || cv === '') continue;
+        const num = Number(cv);
+        if (Number.isFinite(num)) {
+          hasCounterField = true;
+          if (num > 0) total += num;
+        }
+      }
+      if (hasCounterField) {
+        return { hasCount: true, count: total };
+      }
+      return { hasCount: false, count: null };
+    };
     if (Array.isArray(rawSummary)) {
       for (const item of rawSummary) {
         if (!item) continue;
@@ -141,11 +167,13 @@
         } else if (typeof item === 'object') {
           const key = String(item.key || item.section || item.name || '').trim();
           if (!key) continue;
-          const cnt = Number.isFinite(Number(item.count)) ? Number(item.count) : null;
+          if (item.present === false || item.included === false) continue;
+          const cntInfo = resolveObjectCount(item);
+          if (cntInfo.hasCount && cntInfo.count <= 0 && item.present !== true) continue;
           items.push({
             key,
-            count: cnt,
-            included: item.included !== false
+            count: cntInfo.hasCount && cntInfo.count > 0 ? cntInfo.count : null,
+            included: true
           });
         }
       }
@@ -153,18 +181,19 @@
     }
     if (rawSummary && typeof rawSummary === 'object') {
       for (const [k, v] of Object.entries(rawSummary)) {
-        if (v === false || v === null || v === undefined) continue;
+        if (v === false || v === null || v === undefined || typeof v === 'boolean') continue;
         if (typeof v === 'number') {
-          items.push({ key: k, count: v, included: v > 0 });
-        } else if (typeof v === 'boolean') {
-          items.push({ key: k, count: null, included: v });
+          if (!Number.isFinite(v) || v <= 0) continue;
+          items.push({ key: k, count: v, included: true });
         } else if (typeof v === 'object') {
-          const cnt = Number.isFinite(Number(v.count))
-            ? Number(v.count)
-            : (Array.isArray(v.keys) ? v.keys.length : null);
-          items.push({ key: k, count: cnt, included: v.included !== false });
-        } else {
-          items.push({ key: k, count: null, included: true });
+          if (v.present === false || v.included === false) continue;
+          const cntInfo = resolveObjectCount(v);
+          if (cntInfo.hasCount && cntInfo.count <= 0 && v.present !== true) continue;
+          items.push({
+            key: k,
+            count: cntInfo.hasCount && cntInfo.count > 0 ? cntInfo.count : null,
+            included: true
+          });
         }
       }
     }
@@ -185,6 +214,15 @@
       if (win && typeof win.__ANTIGRAVITY_SIDECAR_TOKEN__ === 'string' && win.__ANTIGRAVITY_SIDECAR_TOKEN__) {
         return win.__ANTIGRAVITY_SIDECAR_TOKEN__;
       }
+      if (win && win.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof win.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && win.__ANTIGRAVITY_SIDECAR_CONFIG__.token) {
+        return win.__ANTIGRAVITY_SIDECAR_CONFIG__.token;
+      }
+      if (g && g.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof g.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && g.__ANTIGRAVITY_SIDECAR_CONFIG__.token) {
+        return g.__ANTIGRAVITY_SIDECAR_CONFIG__.token;
+      }
+      if (typeof globalThis !== 'undefined' && globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__.token) {
+        return globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__.token;
+      }
       try {
         const search = (win && typeof win.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string')
           ? win.__ANTIGRAVITY_SIDECAR_SEARCH__
@@ -203,6 +241,9 @@
       if (options.sidecarMode === false) return false;
       if (win && win.sidecar && typeof win.sidecar.fetch === 'function') return true;
       if (win && typeof win.__ANTIGRAVITY_SIDECAR_TOKEN__ === 'string' && win.__ANTIGRAVITY_SIDECAR_TOKEN__) return true;
+      if (win && win.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof win.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && win.__ANTIGRAVITY_SIDECAR_CONFIG__.token) return true;
+      if (g && g.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof g.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && g.__ANTIGRAVITY_SIDECAR_CONFIG__.token) return true;
+      if (typeof globalThis !== 'undefined' && globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__ && typeof globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__.token === 'string' && globalThis.__ANTIGRAVITY_SIDECAR_CONFIG__.token) return true;
       return false;
     };
 
@@ -1285,15 +1326,15 @@
           data-i18n-aria="cfgSync.providerAria"
           aria-label="${tx('cfgSync.providerAria')}"
         >
-          <button type="button" id="ag-cbs-tab-folder" class="ag-cbs-seg-btn is-active" role="tab" aria-selected="true" data-cbs-provider="folder">
+          <button type="button" id="ag-cbs-tab-folder" class="ag-cbs-seg-btn is-active" role="tab" aria-selected="true" tabindex="0" data-cbs-provider="folder">
             ${SVG_ICONS.folder}
             <span data-i18n="cfgSync.providerFolder">${tx('cfgSync.providerFolder')}</span>
           </button>
-          <button type="button" id="ag-cbs-tab-gist" class="ag-cbs-seg-btn" role="tab" aria-selected="false" data-cbs-provider="gist">
+          <button type="button" id="ag-cbs-tab-gist" class="ag-cbs-seg-btn" role="tab" aria-selected="false" tabindex="-1" data-cbs-provider="gist">
             ${SVG_ICONS.gist}
             <span data-i18n="cfgSync.providerGist">${tx('cfgSync.providerGist')}</span>
           </button>
-          <button type="button" id="ag-cbs-tab-webdav" class="ag-cbs-seg-btn" role="tab" aria-selected="false" data-cbs-provider="webdav">
+          <button type="button" id="ag-cbs-tab-webdav" class="ag-cbs-seg-btn" role="tab" aria-selected="false" tabindex="-1" data-cbs-provider="webdav">
             ${SVG_ICONS.server}
             <span data-i18n="cfgSync.providerWebdav">${tx('cfgSync.providerWebdav')}</span>
           </button>
@@ -1560,6 +1601,10 @@
         remoteControlMcpEnabled: null,
         remoteControlAllowSwitch: null
       },
+      remoteMcpInFlight: {
+        remoteControlMcpEnabled: false,
+        remoteControlAllowSwitch: false
+      },
       lastFeedback: {
         backup: null,
         sync: null,
@@ -1636,6 +1681,21 @@
       swEl.setAttribute?.('aria-checked', isOn ? 'true' : 'false');
     };
 
+    const isImportPassphraseLocked = (prev) => {
+      if (!prev || typeof prev !== 'object') return false;
+      const unlocked = Boolean(prev.passphraseUnlocked || prev.unlocked);
+      return Boolean(prev.requiresPassphrase && !unlocked);
+    };
+
+    const syncConfirmImportBtnState = () => {
+      const confirmBtn = byId(root, 'ag-cbs-btn-confirm-import');
+      if (!confirmBtn) return;
+      const locked = isImportPassphraseLocked(state.pendingImportPreview);
+      const disabled = Boolean(state.busy || locked);
+      confirmBtn.disabled = disabled;
+      confirmBtn.setAttribute?.('aria-disabled', disabled ? 'true' : 'false');
+    };
+
     const setBusy = (nextBusy) => {
       state.busy = Boolean(nextBusy);
       const ids = [
@@ -1656,6 +1716,7 @@
         btn.disabled = state.busy;
         btn.setAttribute?.('aria-busy', state.busy ? 'true' : 'false');
       }
+      syncConfirmImportBtnState();
       const restoreBtns = section.querySelectorAll ? section.querySelectorAll('[data-snapshot-restore]') : [];
       for (const rb of restoreBtns) {
         rb.disabled = state.busy;
@@ -1670,6 +1731,8 @@
         const active = tab.getAttribute?.('data-cbs-provider') === next;
         tab.classList?.toggle?.('is-active', active);
         tab.setAttribute?.('aria-selected', active ? 'true' : 'false');
+        tab.tabIndex = active ? 0 : -1;
+        tab.setAttribute?.('tabindex', active ? '0' : '-1');
       }
       const panes = section.querySelectorAll ? section.querySelectorAll('[data-cbs-pane]') : [];
       for (const pane of panes) {
@@ -1754,7 +1817,7 @@
         nodes.push(encPill);
 
         const credPill = doc.createElement('span');
-        const hasCred = Boolean(meta.includeCredentials || meta.hasCredentials);
+        const hasCred = Boolean(meta.includesCredentials || meta.includeCredentials || meta.hasCredentials);
         credPill.className = 'ag-cbs-pill ' + (hasCred ? 'is-warn' : '');
         credPill.textContent = msg(hasCred ? 'cfgSync.previewCredsIncluded' : 'cfgSync.previewCredsExcluded');
         nodes.push(credPill);
@@ -1784,6 +1847,8 @@
           chips.forEach((c) => secEl.appendChild(c));
         }
       }
+
+      syncConfirmImportBtnState();
     };
 
     const renderSnapshotToggleLabel = () => {
@@ -1962,29 +2027,32 @@
       if (!res || typeof res !== 'object') return;
       const cfg = res.config && typeof res.config === 'object' ? res.config : null;
       if (cfg) {
-        state.provider = normalizeProvider(cfg.provider);
-        state.autoSync = Boolean(cfg.autoSync);
-        state.includeCredentials = Boolean(cfg.includeCredentials);
         state.hasEncryptionPassphrase = Boolean(cfg.hasEncryptionPassphrase);
         state.hasGistToken = Boolean(cfg.hasGistToken);
         state.maskedGistToken = String(cfg.maskedGistToken || '');
         state.canReuseCommunityGithubToken = Boolean(cfg.canReuseCommunityGithubToken);
         state.hasWebdavPassword = Boolean(cfg.hasWebdavPassword);
 
-        applyProviderTabs(state.provider);
-        setSwitchDom(byId(root, 'ag-cbs-sw-auto-sync'), state.autoSync);
-        const chk = byId(root, 'ag-cbs-chk-include-creds');
-        if (chk) chk.checked = state.includeCredentials;
+        if (state.syncDirty !== true) {
+          state.provider = normalizeProvider(cfg.provider);
+          state.autoSync = Boolean(cfg.autoSync);
+          state.includeCredentials = Boolean(cfg.includeCredentials);
 
-        const folderInp = byId(root, 'ag-cbs-inp-folder-path');
-        if (folderInp && typeof cfg.folderPath === 'string') folderInp.value = cfg.folderPath;
-        const gistIdInp = byId(root, 'ag-cbs-inp-gist-id');
-        if (gistIdInp && typeof cfg.gistId === 'string') gistIdInp.value = cfg.gistId;
-        const webdavUrlInp = byId(root, 'ag-cbs-inp-webdav-url');
-        if (webdavUrlInp && typeof cfg.webdavUrl === 'string') webdavUrlInp.value = cfg.webdavUrl;
-        const webdavUserInp = byId(root, 'ag-cbs-inp-webdav-user');
-        if (webdavUserInp && typeof cfg.webdavUsername === 'string') webdavUserInp.value = cfg.webdavUsername;
-        state.syncDirty = false;
+          applyProviderTabs(state.provider);
+          setSwitchDom(byId(root, 'ag-cbs-sw-auto-sync'), state.autoSync);
+          const chk = byId(root, 'ag-cbs-chk-include-creds');
+          if (chk) chk.checked = state.includeCredentials;
+
+          const folderInp = byId(root, 'ag-cbs-inp-folder-path');
+          if (folderInp && typeof cfg.folderPath === 'string') folderInp.value = cfg.folderPath;
+          const gistIdInp = byId(root, 'ag-cbs-inp-gist-id');
+          if (gistIdInp && typeof cfg.gistId === 'string') gistIdInp.value = cfg.gistId;
+          const webdavUrlInp = byId(root, 'ag-cbs-inp-webdav-url');
+          if (webdavUrlInp && typeof cfg.webdavUrl === 'string') webdavUrlInp.value = cfg.webdavUrl;
+          const webdavUserInp = byId(root, 'ag-cbs-inp-webdav-user');
+          if (webdavUserInp && typeof cfg.webdavUsername === 'string') webdavUserInp.value = cfg.webdavUsername;
+          state.syncDirty = false;
+        }
       }
       if (res.state && typeof res.state === 'object') {
         state.syncState = {
@@ -2099,7 +2167,11 @@
         state.pendingImportBundle = bundleObj;
         state.pendingImportPreview = res;
         renderImportPreview();
-        setFeedback('ag-cbs-backup-feedback', 'backup', 'idle', null);
+        if (isImportPassphraseLocked(res)) {
+          setFeedback('ag-cbs-backup-feedback', 'backup', 'error', { key: 'cfgSync.previewPassphraseRequired' });
+        } else {
+          setFeedback('ag-cbs-backup-feedback', 'backup', 'idle', null);
+        }
         return res;
       } catch (err) {
         setFeedback('ag-cbs-backup-feedback', 'backup', 'error', resolveErrorMessage(err));
@@ -2111,10 +2183,15 @@
 
     async function handleImportFileSelected(file) {
       if (!file || disposed) return null;
+      const resetImportInput = () => {
+        const fileInp = byId(root, 'ag-cbs-import-file');
+        if (fileInp) fileInp.value = '';
+      };
       let rawText = '';
       try {
         rawText = await readFileAsText(file, callbacks);
       } catch (err) {
+        resetImportInput();
         setFeedback('ag-cbs-backup-feedback', 'backup', 'error', resolveErrorMessage(err));
         return null;
       }
@@ -2122,6 +2199,7 @@
       try {
         parsed = JSON.parse(String(rawText || ''));
       } catch {
+        resetImportInput();
         state.pendingImportBundle = null;
         state.pendingImportPreview = null;
         renderImportPreview();
@@ -2133,6 +2211,11 @@
 
     async function handleConfirmImport() {
       if (state.busy || disposed || !state.pendingImportBundle) return null;
+      if (isImportPassphraseLocked(state.pendingImportPreview)) {
+        syncConfirmImportBtnState();
+        setFeedback('ag-cbs-backup-feedback', 'backup', 'error', { key: 'cfgSync.previewPassphraseRequired' });
+        return { ok: false, code: 'PASSPHRASE_REQUIRED' };
+      }
       setBusy(true);
       setFeedback('ag-cbs-backup-feedback', 'backup', 'busy', { key: 'cfgSync.importing' });
       try {
@@ -2287,12 +2370,15 @@
 
     async function handleToggleRemoteMcp(fieldKey) {
       if (disposed) return null;
+      if (state.remoteMcpInFlight[fieldKey]) return null;
+      state.remoteMcpInFlight[fieldKey] = true;
       const isReadField = fieldKey === 'remoteControlMcpEnabled';
       const swEl = byId(root, isReadField ? 'ag-cbs-sw-remoteControlMcpEnabled' : 'ag-cbs-sw-remoteControlAllowSwitch');
       const prevVal = Boolean(state[fieldKey]);
       const nextVal = !prevVal;
       state[fieldKey] = nextVal;
       setSwitchDom(swEl, nextVal);
+      swEl?.setAttribute?.('aria-busy', 'true');
 
       if (typeof callbacks.onSettingChange === 'function') {
         try { callbacks.onSettingChange(fieldKey, nextVal, { sourceEl: swEl }); } catch { }
@@ -2325,6 +2411,9 @@
           params: { reason: err?.message || String(err) }
         });
         return { ok: false, error: err?.message || String(err) };
+      } finally {
+        state.remoteMcpInFlight[fieldKey] = false;
+        swEl?.removeAttribute?.('aria-busy');
       }
     }
 
@@ -2374,13 +2463,39 @@
       setFeedback('ag-cbs-backup-feedback', 'backup', 'idle', null);
     });
 
-    const providerTabs = section.querySelectorAll ? section.querySelectorAll('[data-cbs-provider]') : [];
+    const providerTabs = section.querySelectorAll ? Array.from(section.querySelectorAll('[data-cbs-provider]')) : [];
     for (const tab of providerTabs) {
       tab.addEventListener('click', () => {
         const nextProvider = tab.getAttribute?.('data-cbs-provider');
         if (!nextProvider) return;
         applyProviderTabs(nextProvider);
         state.syncDirty = true;
+      });
+    }
+    const providerTabsWrap = byId(root, 'ag-cbs-provider-tabs');
+    if (providerTabsWrap && providerTabs.length > 0) {
+      providerTabsWrap.addEventListener('keydown', (ev) => {
+        if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        const key = String(ev.key || '');
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        let curIdx = providerTabs.indexOf(ev.target);
+        if (curIdx < 0) {
+          curIdx = providerTabs.findIndex((t) => t.getAttribute?.('data-cbs-provider') === state.provider);
+        }
+        if (curIdx < 0) curIdx = 0;
+        let nextIdx = curIdx;
+        if (key === 'Home') nextIdx = 0;
+        else if (key === 'End') nextIdx = providerTabs.length - 1;
+        else nextIdx = (curIdx + (key === 'ArrowRight' ? 1 : -1) + providerTabs.length) % providerTabs.length;
+        const nextTab = providerTabs[nextIdx];
+        if (!nextTab) return;
+        ev.preventDefault?.();
+        const nextProvider = nextTab.getAttribute?.('data-cbs-provider');
+        if (nextProvider) {
+          applyProviderTabs(nextProvider);
+          state.syncDirty = true;
+        }
+        nextTab.focus?.({ preventScroll: true });
       });
     }
     const syncFieldIds = [

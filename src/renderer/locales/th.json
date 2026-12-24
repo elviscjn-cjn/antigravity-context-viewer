@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "ดึงดูดขอบเขตไทม์ไลน์เซสชันและเส้นเชื่อมวอเตอร์ฟอลล์",
   "settings.timelineMagneticSnap.desc": "ดึงดูดช่วงที่เลือกให้ตรงกับขอบเขตขั้นตอนและรอบในไทม์ไลน์เซสชันโดยอัตโนมัติ พร้อมแสดงเส้นเชื่อมวอเตอร์ฟอลล์ด้านขวาของต้นไม้การเรียกด้านล่าง",
   "settings.secondClickToggleDismiss.title": "คลิกซ้ำที่เดิมเพื่อยกเลิกการเลือกและปิดรายละเอียด",
-  "settings.secondClickToggleDismiss.desc": "คลิกซ้ำที่มุมมองด้านบน รอบ จุดกราฟ หรือรายการที่เลือกอยู่เพื่อยกเลิกการเลือกและปิดแผงรายละเอียดด้านขวา"
+  "settings.secondClickToggleDismiss.desc": "คลิกซ้ำที่มุมมองด้านบน รอบ จุดกราฟ หรือรายการที่เลือกอยู่เพื่อยกเลิกการเลือกและปิดแผงรายละเอียดด้านขวา",
+  "ns.geminiReset.title": "แสดงประกาศรีเซ็ตโควตา Gemini สำหรับผู้ใช้ทั้งหมด",
+  "ns.geminiReset.desc": "เมื่อเปิดใช้งาน จะแสดงเวลา ขอบเขต และลิงก์โพสต์ต้นฉบับของการรีเซ็ตโควตารวมนอกรอบล่าสุดจาก Google ในหน้าบัญชีและโควตา (ข้อมูลจาก Gemini Resets ปิดไว้เป็นค่าเริ่มต้น)",
+  "ns.geminiReset.cardTitle": "การรีเซ็ตโควตาทั้งหมดครั้งล่าสุด",
+  "ns.geminiReset.scopeAll": "ผู้ใช้ทั้งหมด",
+  "ns.geminiReset.daysAgo": "{days} วันที่แล้ว",
+  "ns.geminiReset.today": "วันนี้",
+  "ns.geminiReset.loading": "กำลังโหลดประกาศรีเซ็ตล่าสุด...",
+  "ns.geminiReset.empty": "ยังไม่มีบันทึกการรีเซ็ตโควตาทั้งหมด",
+  "ns.geminiReset.error": "ไม่สามารถโหลดประกาศได้ในขณะนี้ โปรดลองอีกครั้งภายหลัง",
+  "ns.geminiReset.viewPost": "ดูโพสต์ต้นฉบับ",
+  "ns.geminiReset.refresh": "รีเฟรช",
+  "ns.geminiReset.sourcePrefix": "แหล่งข้อมูล",
+  "cfgSync.previewPassphraseRequired": "ไฟล์สำรองนี้ถูกเข้ารหัส โปรดกรอกรหัสผ่านด้านบนแล้วคลิก \"ถอดรหัสและแสดงตัวอย่างอีกครั้ง\" เพื่อตรวจสอบก่อนนำเข้า",
+  "cfgSync.section.modulesConfig": "สวิตช์โมดูลและการตั้งค่าพร็อกซี",
+  "cfgSync.section.userMetadata": "แท็กเซสชันและเมตาดาตาผู้ใช้"
 }

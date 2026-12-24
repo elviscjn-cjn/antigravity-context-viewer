@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Grenzen-Einrasten der Sitzungs-Zeitachse & Wasserfall-Links",
   "settings.timelineMagneticSnap.desc": "Rastet Bereichsauswahlen in der Sitzungs-Zeitachse automatisch an Schritt- und Runden-Grenzen ein und zeigt Wasserfall-Verbindungen rechts im unteren Kausalbaum",
   "settings.secondClickToggleDismiss.title": "Zweiter Klick hebt Auswahl auf & schließt Details",
-  "settings.secondClickToggleDismiss.desc": "Erneutes Klicken auf eine bereits ausgewählte Ansicht, Runde, Diagrammknoten oder Listenzeile hebt die Auswahl auf und schließt das rechte Detailpanel"
+  "settings.secondClickToggleDismiss.desc": "Erneutes Klicken auf eine bereits ausgewählte Ansicht, Runde, Diagrammknoten oder Listenzeile hebt die Auswahl auf und schließt das rechte Detailpanel",
+  "ns.geminiReset.title": "Ankündigung für globales Gemini-Kontingent-Reset anzeigen",
+  "ns.geminiReset.desc": "Zeigt bei Aktivierung auf der Konten-&-Kontingent-Seite Zeitstempel, Geltungsbereich und Originalbeitrag des letzten außerplanmäßigen globalen Google-Kontingent-Resets an (Daten von Gemini Resets, standardmäßig deaktiviert)",
+  "ns.geminiReset.cardTitle": "Letztes globales Kontingent-Reset",
+  "ns.geminiReset.scopeAll": "Alle Nutzer",
+  "ns.geminiReset.daysAgo": "vor {days} Tagen",
+  "ns.geminiReset.today": "Heute",
+  "ns.geminiReset.loading": "Neueste Reset-Ankündigung wird geladen...",
+  "ns.geminiReset.empty": "Noch kein Eintrag für ein globales Kontingent-Reset",
+  "ns.geminiReset.error": "Ankündigung konnte derzeit nicht geladen werden. Bitte später erneut versuchen.",
+  "ns.geminiReset.viewPost": "Originalbeitrag ansehen",
+  "ns.geminiReset.refresh": "Aktualisieren",
+  "ns.geminiReset.sourcePrefix": "Quelle",
+  "cfgSync.previewPassphraseRequired": "Dieses Backup ist verschlüsselt. Geben Sie oben das Passwort ein und klicken Sie auf „Erneut entschlüsseln & prüfen“, bevor Sie importieren.",
+  "cfgSync.section.modulesConfig": "Modulschalter & Proxy-Konfiguration",
+  "cfgSync.section.userMetadata": "Sitzungs-Tags & Benutzer-Metadaten"
 }

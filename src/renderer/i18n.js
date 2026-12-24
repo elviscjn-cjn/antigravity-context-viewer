@@ -2991,6 +2991,66 @@ const PANEL_I18N = {
     'zh-TW': '已關閉直接請求 Google 介面，並同步關閉下一句預測',
     en: 'Direct Google API access disabled; next-prompt prediction also turned off'
   },
+  'ns.geminiReset.title': {
+    'zh-CN': '显示 Gemini 全员额度重置公告',
+    'zh-TW': '顯示 Gemini 全員額度重設公告',
+    en: 'Show Gemini global quota reset announcement'
+  },
+  'ns.geminiReset.desc': {
+    'zh-CN': '开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）',
+    'zh-TW': '開啟後在帳號與額度頁顯示 Google 最近一次不定期全員重設額度的公告時間、適用範圍與原貼文連結（資料來自 Gemini Resets，預設關閉）',
+    en: 'When enabled, shows the timestamp, scope, and original post link for Google\'s latest ad-hoc global quota reset on the Accounts & Quota page (data from Gemini Resets, off by default)'
+  },
+  'ns.geminiReset.cardTitle': {
+    'zh-CN': '最近一次全员额度重置',
+    'zh-TW': '最近一次全員額度重設',
+    en: 'Latest global quota reset'
+  },
+  'ns.geminiReset.scopeAll': {
+    'zh-CN': '全员',
+    'zh-TW': '全員',
+    en: 'All users'
+  },
+  'ns.geminiReset.daysAgo': {
+    'zh-CN': '{days} 天前',
+    'zh-TW': '{days} 天前',
+    en: '{days} days ago'
+  },
+  'ns.geminiReset.today': {
+    'zh-CN': '今天',
+    'zh-TW': '今天',
+    en: 'Today'
+  },
+  'ns.geminiReset.loading': {
+    'zh-CN': '正在获取最新重置公告...',
+    'zh-TW': '正在取得最新重設公告...',
+    en: 'Loading latest reset announcement...'
+  },
+  'ns.geminiReset.empty': {
+    'zh-CN': '暂无全员额度重置记录',
+    'zh-TW': '暫無全員額度重設記錄',
+    en: 'No global quota reset record yet'
+  },
+  'ns.geminiReset.error': {
+    'zh-CN': '暂时无法获取公告，请稍后重试',
+    'zh-TW': '暫時無法取得公告，請稍後重試',
+    en: 'Unable to load announcement right now. Please try again later.'
+  },
+  'ns.geminiReset.viewPost': {
+    'zh-CN': '查看原帖',
+    'zh-TW': '查看原貼文',
+    en: 'View post'
+  },
+  'ns.geminiReset.refresh': {
+    'zh-CN': '刷新',
+    'zh-TW': '重新整理',
+    en: 'Refresh'
+  },
+  'ns.geminiReset.sourcePrefix': {
+    'zh-CN': '数据来源',
+    'zh-TW': '資料來源',
+    en: 'Source'
+  },
   'accounts.backupLastRecordTag': { 'zh-CN': '{age} · 切换到该账号后更新', 'zh-TW': '{age} · 切換至該帳號後更新', en: '{age} · Updates when switched' },
   'accounts.backupAssumedReset': { 'zh-CN': '≈ 已重置', 'zh-TW': '≈ 已重設', en: '≈ Reset' },
   'accounts.backupRefreshNeedDirect': {
@@ -6837,6 +6897,7 @@ const PANEL_I18N = {
   "cfgSync.previewCredsExcluded": { 'zh-CN': "不含凭据", 'zh-TW': "不含憑證", en: "No credentials" },
   "cfgSync.previewItemCount": { 'zh-CN': "{count} 项", 'zh-TW': "{count} 項", en: "{count} items" },
   "cfgSync.previewReparseBtn": { 'zh-CN': "重新解密预览", 'zh-TW': "重新解密預覽", en: "Decrypt & Preview Again" },
+  "cfgSync.previewPassphraseRequired": { 'zh-CN': "此备份已加密，请先在上方输入解密密码并点击「重新解密预览」完成验证后再导入", 'zh-TW': "此備份已加密，請先在上方輸入解密密碼並點擊「重新解密預覽」完成驗證後再匯入", en: "This backup is encrypted. Enter the passphrase above and click Decrypt & Preview Again to verify before importing." },
   "cfgSync.btnConfirmImport": { 'zh-CN': "确认导入并应用", 'zh-TW': "確認匯入並套用", en: "Confirm Import & Apply" },
   "cfgSync.btnCancelImport": { 'zh-CN': "取消", 'zh-TW': "取消", en: "Cancel" },
   "cfgSync.previewing": { 'zh-CN': "正在校验并解析备份文件...", 'zh-TW': "正在校驗並解析備份檔案...", en: "Validating and parsing backup file..." },
@@ -6897,6 +6958,8 @@ const PANEL_I18N = {
   "cfgSync.snapReasonManual": { 'zh-CN': "手动快照", 'zh-TW': "手動快照", en: "Manual snapshot" },
   "cfgSync.snapReasonRestore": { 'zh-CN': "恢复前自动快照", 'zh-TW': "還原前自動快照", en: "Pre-restore snapshot" },
   "cfgSync.section.settings": { 'zh-CN': "通用设置与偏好", 'zh-TW': "一般設定與偏好", en: "General Settings & Preferences" },
+  "cfgSync.section.modulesConfig": { 'zh-CN': "模块开关与代理配置", 'zh-TW': "模組開關與代理設定", en: "Module Toggles & Proxy" },
+  "cfgSync.section.userMetadata": { 'zh-CN': "会话标签与用户元数据", 'zh-TW': "工作階段標籤與使用者中繼資料", en: "Session Tags & User Metadata" },
   "cfgSync.section.externalModels": { 'zh-CN': "外部模型与提供方", 'zh-TW': "外部模型與提供方", en: "External Models & Providers" },
   "cfgSync.section.customThemes": { 'zh-CN': "主题与配色方案", 'zh-TW': "主題與配色方案", en: "Themes & Color Palettes" },
   "cfgSync.section.accounts": { 'zh-CN': "账号配置与凭据", 'zh-TW': "帳號設定與憑證", en: "Account Config & Credentials" },

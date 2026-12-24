@@ -8092,5 +8092,20 @@
   "settings.timelineMagneticSnap.title": "Grensuitlijning van sessietijdlijn en watervalverbindingen",
   "settings.timelineMagneticSnap.desc": "Klik bereikselecties automatisch vast op stap- en beurtgrenzen in de sessietijdlijn en toon watervalverbindingen rechts van de onderste causale aanroepboom",
   "settings.secondClickToggleDismiss.title": "Tweede klik heft selectie op en sluit details",
-  "settings.secondClickToggleDismiss.desc": "Klik opnieuw op een al geselecteerde bovenste weergave, beurt, grafiekknoop of lijstitem om te deselecteren en het rechter detailpaneel te sluiten"
+  "settings.secondClickToggleDismiss.desc": "Klik opnieuw op een al geselecteerde bovenste weergave, beurt, grafiekknoop of lijstitem om te deselecteren en het rechter detailpaneel te sluiten",
+  "ns.geminiReset.title": "Aankondiging voor globale Gemini-quotumreset tonen",
+  "ns.geminiReset.desc": "Toont indien ingeschakeld op de pagina Accounts en quotum het tijdstip, bereik en de link naar het oorspronkelijke bericht van Googles laatste tussentijdse globale quotumreset (gegevens van Gemini Resets, standaard uit)",
+  "ns.geminiReset.cardTitle": "Laatste globale quotumreset",
+  "ns.geminiReset.scopeAll": "Alle gebruikers",
+  "ns.geminiReset.daysAgo": "{days} dagen geleden",
+  "ns.geminiReset.today": "Vandaag",
+  "ns.geminiReset.loading": "Laatste resetaankondiging laden...",
+  "ns.geminiReset.empty": "Nog geen globale quotumreset geregistreerd",
+  "ns.geminiReset.error": "Kan de aankondiging nu niet laden. Probeer het later opnieuw.",
+  "ns.geminiReset.viewPost": "Origineel bericht bekijken",
+  "ns.geminiReset.refresh": "Vernieuwen",
+  "ns.geminiReset.sourcePrefix": "Bron",
+  "cfgSync.previewPassphraseRequired": "Deze back-up is versleuteld. Vul hierboven het wachtwoord in en klik op \"Opnieuw ontsleutelen en bekijken\" voordat je importeert.",
+  "cfgSync.section.modulesConfig": "Moduleschakelaars en proxy-instellingen",
+  "cfgSync.section.userMetadata": "Sessietags en gebruikersmetadata"
 }
