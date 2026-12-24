@@ -2284,6 +2284,7 @@
       instState.dirtyStaticFrame = true;
       instState.geometryDirty = true;
       rebindEditorObserver();
+      rebindLayoutResizeObservers();
       syncGeometry(false);
       syncThemeAttr();
       if (engine === 'css-fallback') syncFallbackStyles();
@@ -2390,8 +2391,48 @@
       } catch { }
     }
 
+    function disconnectLayoutResizeObserver() {
+      try { resizeObserver?.disconnect?.(); } catch { }
+      observedLayoutNodes.clear();
+      resizeObserver = null;
+    }
+
+    function ensureLayoutResizeObserver() {
+      if (disposed || resizeObserver) return resizeObserver;
+      const ResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof ResizeObserverCtor !== 'function') return null;
+      resizeObserver = new ResizeObserverCtor(() => {
+        if (disposed) return;
+        if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+          instState.geometryDirty = true;
+          return;
+        }
+        if (resizeSyncRafId !== null) {
+          resizeSyncPending = true;
+          return;
+        }
+        runCoalescedResizeSync();
+        const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (rafFn) {
+          resizeSyncRafId = rafFn(() => {
+            resizeSyncRafId = null;
+            if (!resizeSyncPending) return;
+            resizeSyncPending = false;
+            runCoalescedResizeSync();
+          });
+        }
+      });
+      return resizeObserver;
+    }
+
     function rebindLayoutResizeObservers() {
-      if (!resizeObserver || disposed) return;
+      if (disposed) return;
+      if (!getConfig().enabled) {
+        disconnectLayoutResizeObserver();
+        return;
+      }
+      if (!ensureLayoutResizeObserver()) return;
       observeLayoutNode(shell);
 
       let prevAnc = shell;
@@ -2437,32 +2478,7 @@
       }
     }
 
-    const ResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
-    if (typeof ResizeObserverCtor === 'function') {
-      resizeObserver = new ResizeObserverCtor(() => {
-        if (disposed) return;
-        if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
-        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
-          instState.geometryDirty = true;
-          return;
-        }
-        if (resizeSyncRafId !== null) {
-          resizeSyncPending = true;
-          return;
-        }
-        runCoalescedResizeSync();
-        const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
-        if (rafFn) {
-          resizeSyncRafId = rafFn(() => {
-            resizeSyncRafId = null;
-            if (!resizeSyncPending) return;
-            resizeSyncPending = false;
-            runCoalescedResizeSync();
-          });
-        }
-      });
-      rebindLayoutResizeObservers();
-    }
+    rebindLayoutResizeObservers();
 
     rebindEditorObserver();
     syncGeometry(true);
@@ -2552,6 +2568,7 @@
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
+    let globalListenersAttached = false;
     const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS;
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
     const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
@@ -2646,7 +2663,7 @@
     };
     const scheduleIdleSleepTimer = (delayMs = COMPOSER_GLOW_DEEP_SLEEP_MS) => {
       clearIdleSleepTimer();
-      if (disposed || isDocumentHidden()) return;
+      if (disposed || !config.enabled || isDocumentHidden()) return;
       const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
       if (typeof setTimeoutFn !== 'function') return;
       const scheduledAt = getNowMs();
@@ -2681,7 +2698,9 @@
       lastActiveMs = ts;
       idleSleeping = false;
       syncIdleSleepAttr(false);
-      scheduleIdleSleepTimer(COMPOSER_GLOW_DEEP_SLEEP_MS);
+      if (config.enabled) {
+        scheduleIdleSleepTimer(COMPOSER_GLOW_DEEP_SLEEP_MS);
+      }
     };
     const hasNativeSetTimeout = (() => {
       try {
@@ -2708,7 +2727,11 @@
     function isDocumentHidden() {
       try {
         if (doc?.hidden === true || doc?.visibilityState === 'hidden') return true;
-        if (win && (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000)) return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+        }
         return false;
       } catch {
         return false;
@@ -2973,13 +2996,15 @@
     }
 
     function onUserActivityWake(e) {
+      if (!config.enabled) return;
       if (disposed || isDocumentHidden()) return;
+      const evType = String(e?.type || '');
+      if (evType === 'keydown' && e?.repeat) return;
       touchUserInteraction();
-      if (!config.enabled || isHostOverlayBlocking()) return;
+      if (isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
-      const evType = String(e?.type || '');
       if (evType === 'pointerdown' || evType === 'click') {
         const target = e?.target;
         if (!target?.getAttribute?.('data-ag-composer-glow') && !isTargetInsideAnyComposerShell(target)) {
@@ -2991,12 +3016,13 @@
     }
 
     function onPointerActivityWake() {
+      if (!config.enabled) return;
       if (disposed || isDocumentHidden()) return;
       const now = getNowMs();
       if (!idleSleeping && (now - lastPointerWakeMs) < 500) return;
       lastPointerWakeMs = now;
       touchUserInteraction(now);
-      if (!config.enabled || isHostOverlayBlocking()) return;
+      if (isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -3114,10 +3140,64 @@
 
     function onReducedMotionChange(ev) {
       reducedMotionActive = Boolean(ev?.matches);
+      if (disposed || !config.enabled) return;
       for (const inst of instances.values()) {
         inst.markDirtyAndSync();
       }
       wake('reduced_motion_change');
+    }
+
+    function onWinBlurHiddenCheck() {
+      onVisibilityChange();
+      clearBlurCheckTimer();
+      if (disposed || !config.enabled || isDocumentHidden()) return;
+      const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+      if (typeof setTimeoutFn === 'function') {
+        blurCheckTimerId = setTimeoutFn(() => {
+          blurCheckTimerId = null;
+          onVisibilityChange();
+        }, 80);
+      }
+    }
+
+    function attachGlobalListeners() {
+      if (disposed || !started || globalListenersAttached || !doc || !win) return;
+      globalListenersAttached = true;
+      win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
+      win.addEventListener?.('resize', onVisibilityChange, { passive: true });
+      win.addEventListener?.('focus', onVisibilityChange);
+      win.addEventListener?.('blur', onWinBlurHiddenCheck);
+      win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
+      doc.addEventListener?.('visibilitychange', onVisibilityChange);
+      doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
+      doc.addEventListener?.('click', onUserActivityWake, true);
+      doc.addEventListener?.('keydown', onUserActivityWake, true);
+      doc.addEventListener?.('pointerdown', onUserActivityWake, true);
+      doc.addEventListener?.('focusin', onUserActivityWake, true);
+      doc.addEventListener?.('pointermove', onPointerActivityWake, { passive: true });
+      doc.addEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
+      doc.addEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
+    }
+
+    function detachGlobalListeners() {
+      if (!globalListenersAttached) return;
+      globalListenersAttached = false;
+      try {
+        win?.removeEventListener?.('resize', onWindowResizeOrScroll);
+        win?.removeEventListener?.('resize', onVisibilityChange);
+        win?.removeEventListener?.('focus', onVisibilityChange);
+        win?.removeEventListener?.('blur', onWinBlurHiddenCheck);
+        win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
+        doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+        doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
+        doc?.removeEventListener?.('click', onUserActivityWake, true);
+        doc?.removeEventListener?.('keydown', onUserActivityWake, true);
+        doc?.removeEventListener?.('pointerdown', onUserActivityWake, true);
+        doc?.removeEventListener?.('focusin', onUserActivityWake, true);
+        doc?.removeEventListener?.('pointermove', onPointerActivityWake);
+        doc?.removeEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
+        doc?.removeEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
+      } catch { }
     }
 
     function disconnectRuntimeObservers() {
@@ -3131,12 +3211,26 @@
 
     function setConfig(nextRaw) {
       config = normalizeComposerGlowConfig(nextRaw);
-      if (!config.enabled || isHostOverlayBlocking()) {
+      if (!config.enabled) {
         clearIdleSleepTimer();
         clearBlurCheckTimer();
         cancelLoop();
-        if (!config.enabled) {
-          disconnectRuntimeObservers();
+        detachGlobalListeners();
+        disconnectRuntimeObservers();
+        for (const inst of instances.values()) {
+          inst.forceStopAndHide();
+          inst.rebindEditorObserver();
+          inst.rebindLayoutResizeObservers?.();
+        }
+      } else if (isHostOverlayBlocking()) {
+        clearIdleSleepTimer();
+        clearBlurCheckTimer();
+        cancelLoop();
+        if (started) {
+          attachGlobalListeners();
+          if (typeof attachRuntimeObservers === 'function') {
+            attachRuntimeObservers();
+          }
         }
         for (const inst of instances.values()) {
           inst.forceStopAndHide();
@@ -3144,8 +3238,11 @@
         }
       } else {
         ensureGlobalGlowStyles(doc);
-        if (typeof attachRuntimeObservers === 'function') {
-          attachRuntimeObservers();
+        if (started) {
+          attachGlobalListeners();
+          if (typeof attachRuntimeObservers === 'function') {
+            attachRuntimeObservers();
+          }
         }
         if (instances.size === 0) {
           syncTargets();
@@ -3211,34 +3308,6 @@
           }
         } catch { }
       }
-
-      const onWinBlurHiddenCheck = () => {
-        onVisibilityChange();
-        clearBlurCheckTimer();
-        if (disposed || !config.enabled || isDocumentHidden()) return;
-        const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
-        if (typeof setTimeoutFn === 'function') {
-          blurCheckTimerId = setTimeoutFn(() => {
-            blurCheckTimerId = null;
-            onVisibilityChange();
-          }, 80);
-        }
-      };
-      win.__agCgBlurCheck = onWinBlurHiddenCheck;
-      win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
-      win.addEventListener?.('resize', onVisibilityChange, { passive: true });
-      win.addEventListener?.('focus', onVisibilityChange);
-      win.addEventListener?.('blur', onWinBlurHiddenCheck);
-      win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
-      doc.addEventListener?.('visibilitychange', onVisibilityChange);
-      doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
-      doc.addEventListener?.('click', onUserActivityWake, true);
-      doc.addEventListener?.('keydown', onUserActivityWake, true);
-      doc.addEventListener?.('pointerdown', onUserActivityWake, true);
-      doc.addEventListener?.('focusin', onUserActivityWake, true);
-      doc.addEventListener?.('pointermove', onPointerActivityWake, { passive: true });
-      doc.addEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
-      doc.addEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
 
       const CG_PLUGIN_OWN_ROOT_IDS = new Set([
         'ag-context-meter',
@@ -3383,13 +3452,16 @@
       };
 
       if (config.enabled) {
+        attachGlobalListeners();
         attachRuntimeObservers();
-      }
-
-      if (isDocumentHidden()) {
-        enterIdleSleep();
+        if (isDocumentHidden()) {
+          enterIdleSleep();
+        } else {
+          touchUserInteraction();
+        }
       } else {
-        touchUserInteraction();
+        clearIdleSleepTimer();
+        clearBlurCheckTimer();
       }
 
       syncTargets();
@@ -3418,22 +3490,7 @@
       docObserver = null;
       rootResizeObserver = null;
 
-      try {
-        win?.removeEventListener?.('resize', onWindowResizeOrScroll);
-        win?.removeEventListener?.('resize', onVisibilityChange);
-        win?.removeEventListener?.('focus', onVisibilityChange);
-        if (win?.__agCgBlurCheck) win.removeEventListener?.('blur', win.__agCgBlurCheck);
-        win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
-        doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
-        doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
-        doc?.removeEventListener?.('click', onUserActivityWake, true);
-        doc?.removeEventListener?.('keydown', onUserActivityWake, true);
-        doc?.removeEventListener?.('pointerdown', onUserActivityWake, true);
-        doc?.removeEventListener?.('focusin', onUserActivityWake, true);
-        doc?.removeEventListener?.('pointermove', onPointerActivityWake);
-        doc?.removeEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
-        doc?.removeEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
-      } catch { }
+      detachGlobalListeners();
 
       if (reducedMotionMql) {
         try {
@@ -3461,6 +3518,7 @@
         rootResizeRafActive: rootResizeRafId !== null,
         idleTimerActive: idleSleepTimerId !== null,
         blurTimerActive: blurCheckTimerId !== null,
+        globalListenersAttached: Boolean(globalListenersAttached),
         idleSleeping: Boolean(idleSleeping),
         thinkingActive: Boolean(thinkingActive),
         standalonePageActive: isStandalonePageBlocking(),
