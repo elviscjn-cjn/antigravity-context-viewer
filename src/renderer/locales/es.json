@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "No se encontró el entorno de ejecución independiente de Node requerido por la protección persistente"
   },
   "cmdPalette.cmd_storage_health": "Ejecutar diagnóstico de uso de almacenamiento",
-  "cmdPalette.cmd_handoff_current": "Copiar resumen de relevo de la sesión actual"
+  "cmdPalette.cmd_handoff_current": "Copiar resumen de relevo de la sesión actual",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Mostrar anillo de cuota en barra clásica",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Muestra el anillo de cuota restante y la ventana de tiempo en la barra clásica; desactívalo para ocultarlo",
+  "settingsExtra.classicTopbarShowContextTitle": "Mostrar anillo de contexto en barra clásica",
+  "settingsExtra.classicTopbarShowContextDesc": "Muestra el anillo de uso de contexto y el porcentaje de la sesión actual en la barra clásica; desactívalo para ocultarlo",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Mostrar velocidad en barra clásica",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Muestra la velocidad de salida y el indicador de espera en la barra clásica; desactívalo para ocultarlo",
+  "settingsExtra.classicTopbarShowTokensTitle": "Mostrar tokens totales en barra clásica",
+  "settingsExtra.classicTopbarShowTokensDesc": "Muestra el resumen acumulado de tokens en la barra clásica; desactívalo para ocultarlo",
+  "settingsExtra.classicTopbarShowCliTitle": "Mostrar botón CLI en barra clásica",
+  "settingsExtra.classicTopbarShowCliDesc": "Muestra el botón de inicio rápido del terminal CLI en la barra clásica; desactívalo para ocultarlo",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Mostrar cambio compacto/completo en la barra superior",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Muestra el botón para alternar modo compacto o completo arriba a la derecha; aún puedes cambiar desde Ajustes o la paleta de comandos",
+  "settingsExtra.topbarStorageBadgeTitle": "Mostrar uso de almacenamiento en la barra superior",
+  "settingsExtra.topbarStorageBadgeDesc": "Muestra la cápsula de espacio en disco de la sesión actual y su desglose en la barra de título; desactívalo para ocultarlo",
+  "settingsExtra.sidebarCommunityEntryTitle": "Mostrar Comunidad en la barra lateral",
+  "settingsExtra.sidebarCommunityEntryDesc": "Muestra el acceso a Comunidad en la navegación izquierda; al ocultarlo se mantiene el acceso desde la paleta de comandos",
+  "settingsExtra.sidebarBatchManageTitle": "Mostrar Gestión por lotes en la barra lateral",
+  "settingsExtra.sidebarBatchManageDesc": "Muestra el botón de selección múltiple sobre la lista de sesiones; al desactivarlo sale de la selección y lo oculta",
+  "settingsExtra.sidebarStorageBadgeTitle": "Mostrar tamaño de sesión en la barra lateral",
+  "settingsExtra.sidebarStorageBadgeDesc": "Muestra el tamaño local junto a cada sesión; si ambos interruptores de almacenamiento están desactivados, se omite el escaneo inicial",
+  "settingsExtra.questionNavCapsuleTitle": "Mostrar barra flotante de preguntas y marcadores",
+  "settingsExtra.questionNavCapsuleDesc": "Muestra la cápsula flotante de pregunta anterior/siguiente y marcadores a la derecha del chat; mantiene la paleta de comandos y los atajos"
 }

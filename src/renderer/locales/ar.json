@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة"
   },
   "cmdPalette.cmd_storage_health": "تشغيل فحص صحة مساحة الجلسات",
-  "cmdPalette.cmd_handoff_current": "نسخ ملخص تسليم الجلسة الحالية"
+  "cmdPalette.cmd_handoff_current": "نسخ ملخص تسليم الجلسة الحالية",
+  "settingsExtra.classicTopbarShowQuotaTitle": "إظهار حلقة الحصة في الشريط الكلاسيكي",
+  "settingsExtra.classicTopbarShowQuotaDesc": "عرض حلقة الحصة المتبقية ونافذة الوقت في الشريط الكلاسيكي، أو إخفاؤها عند الإيقاف",
+  "settingsExtra.classicTopbarShowContextTitle": "إظهار حلقة السياق في الشريط الكلاسيكي",
+  "settingsExtra.classicTopbarShowContextDesc": "عرض حلقة استخدام السياق والنسبة المئوية للجلسة الحالية في الشريط الكلاسيكي، أو إخفاؤها عند الإيقاف",
+  "settingsExtra.classicTopbarShowSpeedTitle": "إظهار سرعة التوليد في الشريط الكلاسيكي",
+  "settingsExtra.classicTopbarShowSpeedDesc": "عرض سرعة الإخراج ومؤشر الانتظار في الشريط الكلاسيكي، أو إخفاؤهما عند الإيقاف",
+  "settingsExtra.classicTopbarShowTokensTitle": "إظهار إجمالي الرموز في الشريط الكلاسيكي",
+  "settingsExtra.classicTopbarShowTokensDesc": "عرض مدخل إجمالي استهلاك الرموز التراكمي في الشريط الكلاسيكي، أو إخفاؤه عند الإيقاف",
+  "settingsExtra.classicTopbarShowCliTitle": "إظهار زر الطرفية في الشريط الكلاسيكي",
+  "settingsExtra.classicTopbarShowCliDesc": "عرض زر التشغيل السريع للطرفية في الشريط الكلاسيكي، أو إخفاؤه عند الإيقاف",
+  "settingsExtra.topbarOverviewModeToggleTitle": "إظهار زر تبديل الوضع المضغوط والكامل في الشريط العلوي",
+  "settingsExtra.topbarOverviewModeToggleDesc": "عرض زر التبديل بين الوضع المضغوط والكامل في أعلى اليمين؛ يبقى التبديل متاحًا من الإعدادات ولوحة الأوامر",
+  "settingsExtra.topbarStorageBadgeTitle": "إظهار شارة مساحة الجلسة في الشريط العلوي",
+  "settingsExtra.topbarStorageBadgeDesc": "عرض كبسولة استهلاك القرص المحلي وبطاقة التفاصيل للجلسة الحالية في شريط العنوان، أو إخفاؤها عند الإيقاف",
+  "settingsExtra.sidebarCommunityEntryTitle": "إظهار مدخل المجتمع في الشريط الجانبي",
+  "settingsExtra.sidebarCommunityEntryDesc": "عرض مدخل نقاشات المجتمع في الشريط الجانبي الأيسر مع إبقاء الوصول متاحًا عبر لوحة الأوامر عند الإيقاف",
+  "settingsExtra.sidebarBatchManageTitle": "إظهار زر الإدارة المجمعة في الشريط الجانبي",
+  "settingsExtra.sidebarBatchManageDesc": "عرض زر الإدارة المجمعة أعلى قائمة الجلسات الجانبية؛ يؤدي الإيقاف إلى إنهاء التحديد المتعدد وإخفاء الزر",
+  "settingsExtra.sidebarStorageBadgeTitle": "إظهار حجم تخزين الجلسات في الشريط الجانبي",
+  "settingsExtra.sidebarStorageBadgeDesc": "عرض حجم التخزين المحلي بجانب كل جلسة؛ عند إيقاف خياري التخزين معًا يتم تخطي الفحص عند بدء التشغيل",
+  "settingsExtra.questionNavCapsuleTitle": "إظهار شريط التنقل بين الأسئلة والإشارات المرجعية",
+  "settingsExtra.questionNavCapsuleDesc": "عرض الكبسولة العائمة للسؤال السابق والتالي والإشارات المرجعية يمين المحادثة مع إبقاء لوحة الأوامر والاختصارات"
 }

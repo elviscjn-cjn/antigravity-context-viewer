@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
   },
   "cmdPalette.cmd_storage_health": "セッション容量膨張ヘルス診断を実行",
-  "cmdPalette.cmd_handoff_current": "現在のセッション引き継ぎブリーフをコピー"
+  "cmdPalette.cmd_handoff_current": "現在のセッション引き継ぎブリーフをコピー",
+  "settingsExtra.classicTopbarShowQuotaTitle": "クラシックバーにクォータリングを表示",
+  "settingsExtra.classicTopbarShowQuotaDesc": "クラシック数値バーに残余クォータリングと期間ラベルを表示します。オフにすると非表示になります",
+  "settingsExtra.classicTopbarShowContextTitle": "クラシックバーにコンテキストリングを表示",
+  "settingsExtra.classicTopbarShowContextDesc": "クラシック数値バーに現在セッションのコンテキスト使用率リングを表示します。オフにすると非表示になります",
+  "settingsExtra.classicTopbarShowSpeedTitle": "クラシックバーに生成速度を表示",
+  "settingsExtra.classicTopbarShowSpeedDesc": "クラシック数値バーに出力速度と待機アイコンを表示します。オフにすると非表示になります",
+  "settingsExtra.classicTopbarShowTokensTitle": "クラシックバーに累計トークンを表示",
+  "settingsExtra.classicTopbarShowTokensDesc": "クラシック数値バーに累計トークン使用量の入口を表示します。オフにすると非表示になります",
+  "settingsExtra.classicTopbarShowCliTitle": "クラシックバーに端末起動ボタンを表示",
+  "settingsExtra.classicTopbarShowCliDesc": "クラシック数値バーに端末をすぐ開くボタンを表示します。オフにすると非表示になります",
+  "settingsExtra.topbarOverviewModeToggleTitle": "タイトルバーにコンパクト/フル切替を表示",
+  "settingsExtra.topbarOverviewModeToggleDesc": "右上のタイトルバーにコンパクトとフル表示の切替ボタンを表示します。オフでも設定やコマンドパレットから切替可能です",
+  "settingsExtra.topbarStorageBadgeTitle": "タイトルバーにセッション容量バッジを表示",
+  "settingsExtra.topbarStorageBadgeDesc": "タイトルバーに現在セッションのローカル容量バッジと内訳カードを表示します。オフにすると非表示になります",
+  "settingsExtra.sidebarCommunityEntryTitle": "サイドバーにコミュニティ入口を表示",
+  "settingsExtra.sidebarCommunityEntryDesc": "左ナビゲーションにコミュニティ入口を表示します。オフ時もコマンドパレットから開けます",
+  "settingsExtra.sidebarBatchManageTitle": "サイドバーに一括管理ボタンを表示",
+  "settingsExtra.sidebarBatchManageDesc": "サイドバーの会話一覧上部に一括管理ボタンを表示します。オフにすると複数選択を終了して非表示にします",
+  "settingsExtra.sidebarStorageBadgeTitle": "サイドバーにセッション容量を表示",
+  "settingsExtra.sidebarStorageBadgeDesc": "左サイドバー各会話行の右にローカル容量を表示します。両方の容量表示をオフにすると起動時の走査を省きます",
+  "settingsExtra.questionNavCapsuleTitle": "質問ナビゲーションとブックマーク浮動バーを表示",
+  "settingsExtra.questionNavCapsuleDesc": "チャット右側に前後の質問移動とブックマーク浮動バーを表示します。オフ時もコマンドパレットとショートカットは使えます"
 }

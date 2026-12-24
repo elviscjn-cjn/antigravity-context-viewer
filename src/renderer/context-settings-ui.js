@@ -400,7 +400,29 @@ const {
       sidebarQuickPinTitle: '侧栏会话快捷置顶小图钉',
       sidebarQuickPinDesc: '在左侧栏会话行旁显示快捷置顶小图钉按钮，关闭后完全保留宿主原生会话行',
       sidebarAccountWidgetTitle: '侧栏底部账号与额度快捷卡',
-      sidebarAccountWidgetDesc: '在左侧栏底部展示账号额度与快速切号卡片，关闭后完全保留宿主原生底部账号条'
+      sidebarAccountWidgetDesc: '在左侧栏底部展示账号额度与快速切号卡片，关闭后完全保留宿主原生底部账号条',
+      classicTopbarShowQuotaTitle: '经典顶栏显示额度环',
+      classicTopbarShowQuotaDesc: '在经典数字条中显示账号剩余额度圆环与时间窗口，关闭后隐藏该项',
+      classicTopbarShowContextTitle: '经典顶栏显示上下文环',
+      classicTopbarShowContextDesc: '在经典数字条中显示当前会话上下文占用圆环与百分比，关闭后隐藏该项',
+      classicTopbarShowSpeedTitle: '经典顶栏显示生成速率',
+      classicTopbarShowSpeedDesc: '在经典数字条中显示当前会话输出速度与等待沙漏图标，关闭后隐藏该项',
+      classicTopbarShowTokensTitle: '经典顶栏显示累计 Token',
+      classicTopbarShowTokensDesc: '在经典数字条中显示累计 Token 用量汇总入口，关闭后隐藏该项',
+      classicTopbarShowCliTitle: '经典顶栏显示 CLI 入口',
+      classicTopbarShowCliDesc: '在经典数字条中显示快速启动 CLI 终端的按钮，关闭后隐藏该项',
+      topbarOverviewModeToggleTitle: '顶栏显示精简/完整模式切换图标',
+      topbarOverviewModeToggleDesc: '在标题栏右上角显示精简模式与完整模式的切换按钮，关闭后仍可在设置或命令面板切换',
+      topbarStorageBadgeTitle: '顶栏显示会话存储占用',
+      topbarStorageBadgeDesc: '在会话标题栏显示当前会话本地磁盘占用胶囊与明细浮卡，关闭后隐藏该入口',
+      sidebarCommunityEntryTitle: '侧栏显示社区讨论入口',
+      sidebarCommunityEntryDesc: '在左侧主导航栏显示社区讨论入口，关闭后隐藏侧栏按钮但保留命令面板访问',
+      sidebarBatchManageTitle: '侧栏显示批量管理按钮',
+      sidebarBatchManageDesc: '在左侧会话列表上方显示多选批量管理按钮，关闭后退出多选并隐藏该入口',
+      sidebarStorageBadgeTitle: '侧栏显示会话存储体积',
+      sidebarStorageBadgeDesc: '在左侧每条会话行右侧显示本地磁盘占用大小，与顶栏存储开关同关时跳过启动扫盘',
+      questionNavCapsuleTitle: '显示提问导航与书签悬浮条',
+      questionNavCapsuleDesc: '在聊天区右侧显示上一提问、下一提问与书签悬浮胶囊，关闭后保留命令面板与快捷键'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -571,7 +593,29 @@ const {
       sidebarQuickPinTitle: '側欄工作階段快捷置頂圖釘',
       sidebarQuickPinDesc: '在左側欄工作階段列旁顯示快捷置頂小圖釘按鈕，關閉後完全保留宿主原生列',
       sidebarAccountWidgetTitle: '側欄底部帳號與額度快捷卡',
-      sidebarAccountWidgetDesc: '在左側欄底部顯示帳號額度與快速切換卡片，關閉後完全保留宿主原生底部帳號條'
+      sidebarAccountWidgetDesc: '在左側欄底部顯示帳號額度與快速切換卡片，關閉後完全保留宿主原生底部帳號條',
+      classicTopbarShowQuotaTitle: '經典頂欄顯示額度環',
+      classicTopbarShowQuotaDesc: '在經典數字列中顯示帳號剩餘額度圓環與時間視窗，關閉後隱藏該項',
+      classicTopbarShowContextTitle: '經典頂欄顯示上下文環',
+      classicTopbarShowContextDesc: '在經典數字列中顯示目前工作階段上下文佔用圓環與百分比，關閉後隱藏該項',
+      classicTopbarShowSpeedTitle: '經典頂欄顯示生成速率',
+      classicTopbarShowSpeedDesc: '在經典數字列中顯示目前工作階段輸出速度與等待沙漏圖示，關閉後隱藏該項',
+      classicTopbarShowTokensTitle: '經典頂欄顯示累計 Token',
+      classicTopbarShowTokensDesc: '在經典數字列中顯示累計 Token 用量彙總入口，關閉後隱藏該項',
+      classicTopbarShowCliTitle: '經典頂欄顯示 CLI 入口',
+      classicTopbarShowCliDesc: '在經典數字列中顯示快速啟動 CLI 終端的按鈕，關閉後隱藏該項',
+      topbarOverviewModeToggleTitle: '頂欄顯示精簡/完整模式切換圖示',
+      topbarOverviewModeToggleDesc: '在標題列右上角顯示精簡模式與完整模式的切換按鈕，關閉後仍可在設定或命令面板切換',
+      topbarStorageBadgeTitle: '頂欄顯示工作階段儲存空間',
+      topbarStorageBadgeDesc: '在工作階段標題列顯示目前工作階段本機磁碟佔用膠囊與明細浮卡，關閉後隱藏該入口',
+      sidebarCommunityEntryTitle: '側欄顯示社群討論入口',
+      sidebarCommunityEntryDesc: '在左側主導覽列顯示社群討論入口，關閉後隱藏側欄按鈕但保留命令面板存取',
+      sidebarBatchManageTitle: '側欄顯示批次管理按鈕',
+      sidebarBatchManageDesc: '在左側工作階段列表上方顯示多選批次管理按鈕，關閉後退出多選並隱藏該入口',
+      sidebarStorageBadgeTitle: '側欄顯示工作階段儲存大小',
+      sidebarStorageBadgeDesc: '在左側每列工作階段右側顯示本機磁碟佔用大小，與頂欄儲存開關同關時跳過啟動掃描',
+      questionNavCapsuleTitle: '顯示提問導覽與書籤懸浮條',
+      questionNavCapsuleDesc: '在聊天區右側顯示上一提問、下一提問與書籤懸浮膠囊，關閉後保留命令面板與快捷鍵'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -742,7 +786,29 @@ const {
       sidebarQuickPinTitle: 'Sidebar quick pin button',
       sidebarQuickPinDesc: 'Show a quick pin button beside each sidebar conversation row; turn off to keep native sidebar rows untouched',
       sidebarAccountWidgetTitle: 'Sidebar bottom account & quota card',
-      sidebarAccountWidgetDesc: 'Show the compact account quota and quick-switch card at the sidebar bottom; turn off to keep the native footer'
+      sidebarAccountWidgetDesc: 'Show the compact account quota and quick-switch card at the sidebar bottom; turn off to keep the native footer',
+      classicTopbarShowQuotaTitle: 'Show quota ring in Classic Bar',
+      classicTopbarShowQuotaDesc: 'Show the account remaining quota ring and window tag in Classic Bar; turn off to hide it',
+      classicTopbarShowContextTitle: 'Show context ring in Classic Bar',
+      classicTopbarShowContextDesc: 'Show the current session context usage ring and percentage in Classic Bar; turn off to hide it',
+      classicTopbarShowSpeedTitle: 'Show generation speed in Classic Bar',
+      classicTopbarShowSpeedDesc: 'Show output speed and waiting indicator in Classic Bar; turn off to hide it',
+      classicTopbarShowTokensTitle: 'Show total tokens in Classic Bar',
+      classicTopbarShowTokensDesc: 'Show the cumulative token usage entry in Classic Bar; turn off to hide it',
+      classicTopbarShowCliTitle: 'Show CLI launcher in Classic Bar',
+      classicTopbarShowCliDesc: 'Show the quick CLI terminal launcher button in Classic Bar; turn off to hide it',
+      topbarOverviewModeToggleTitle: 'Show compact/full mode toggle in title bar',
+      topbarOverviewModeToggleDesc: 'Show the Compact/Full mode toggle button in the top-right title bar; you can still switch in Settings or the Command Palette',
+      topbarStorageBadgeTitle: 'Show session storage badge in title bar',
+      topbarStorageBadgeDesc: 'Show the current session local disk usage pill and breakdown popover in the title bar; turn off to hide it',
+      sidebarCommunityEntryTitle: 'Show Community entry in sidebar',
+      sidebarCommunityEntryDesc: 'Show the Community entry in the left navigation rail; turn off to hide it while keeping Command Palette access',
+      sidebarBatchManageTitle: 'Show Batch Manage button in sidebar',
+      sidebarBatchManageDesc: 'Show the multi-select Batch Manage button above the sidebar session list; turn off to exit selection and hide it',
+      sidebarStorageBadgeTitle: 'Show session storage size in sidebar',
+      sidebarStorageBadgeDesc: 'Show local disk size beside each sidebar session row; when both storage toggles are off, startup scanning is skipped',
+      questionNavCapsuleTitle: 'Show question navigation & bookmarks bar',
+      questionNavCapsuleDesc: 'Show the floating Previous/Next Question and Bookmarks capsule on the right side of chat; keeps the Command Palette and shortcuts'
     })
   });
 
@@ -4683,6 +4749,97 @@ svg[hidden] {
           </div>
         </div>
       </div>
+
+      <div id="ag-ns-row-classic-topbar-show-quota" class="ag-ns-row is-switch-row" data-switch-row="classicTopbarShowQuota">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-classicTopbarShowQuota" class="ag-ns-row-title">经典顶栏显示额度环</div>
+          <div id="ag-ns-desc-classicTopbarShowQuota" class="ag-ns-row-desc">在经典数字条中显示账号剩余额度圆环与时间窗口，关闭后隐藏该项</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-classicTopbarShowQuota" class="ag-ns-switch-state" data-ag-ns-sw-status="classicTopbarShowQuota" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-classicTopbarShowQuota" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="classicTopbarShowQuota" aria-labelledby="ag-ns-title-classicTopbarShowQuota" aria-describedby="ag-ns-desc-classicTopbarShowQuota"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-classic-topbar-show-context" class="ag-ns-row is-switch-row" data-switch-row="classicTopbarShowContext">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-classicTopbarShowContext" class="ag-ns-row-title">经典顶栏显示上下文环</div>
+          <div id="ag-ns-desc-classicTopbarShowContext" class="ag-ns-row-desc">在经典数字条中显示当前会话上下文占用圆环与百分比，关闭后隐藏该项</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-classicTopbarShowContext" class="ag-ns-switch-state" data-ag-ns-sw-status="classicTopbarShowContext" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-classicTopbarShowContext" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="classicTopbarShowContext" aria-labelledby="ag-ns-title-classicTopbarShowContext" aria-describedby="ag-ns-desc-classicTopbarShowContext"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-classic-topbar-show-speed" class="ag-ns-row is-switch-row" data-switch-row="classicTopbarShowSpeed">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-classicTopbarShowSpeed" class="ag-ns-row-title">经典顶栏显示生成速率</div>
+          <div id="ag-ns-desc-classicTopbarShowSpeed" class="ag-ns-row-desc">在经典数字条中显示当前会话输出速度与等待沙漏图标，关闭后隐藏该项</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-classicTopbarShowSpeed" class="ag-ns-switch-state" data-ag-ns-sw-status="classicTopbarShowSpeed" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-classicTopbarShowSpeed" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="classicTopbarShowSpeed" aria-labelledby="ag-ns-title-classicTopbarShowSpeed" aria-describedby="ag-ns-desc-classicTopbarShowSpeed"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-classic-topbar-show-tokens" class="ag-ns-row is-switch-row" data-switch-row="classicTopbarShowTokens">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-classicTopbarShowTokens" class="ag-ns-row-title">经典顶栏显示累计 Token</div>
+          <div id="ag-ns-desc-classicTopbarShowTokens" class="ag-ns-row-desc">在经典数字条中显示累计 Token 用量汇总入口，关闭后隐藏该项</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-classicTopbarShowTokens" class="ag-ns-switch-state" data-ag-ns-sw-status="classicTopbarShowTokens" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-classicTopbarShowTokens" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="classicTopbarShowTokens" aria-labelledby="ag-ns-title-classicTopbarShowTokens" aria-describedby="ag-ns-desc-classicTopbarShowTokens"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-classic-topbar-show-cli" class="ag-ns-row is-switch-row" data-switch-row="classicTopbarShowCli">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-classicTopbarShowCli" class="ag-ns-row-title">经典顶栏显示 CLI 入口</div>
+          <div id="ag-ns-desc-classicTopbarShowCli" class="ag-ns-row-desc">在经典数字条中显示快速启动 CLI 终端的按钮，关闭后隐藏该项</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-classicTopbarShowCli" class="ag-ns-switch-state" data-ag-ns-sw-status="classicTopbarShowCli" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-classicTopbarShowCli" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="classicTopbarShowCli" aria-labelledby="ag-ns-title-classicTopbarShowCli" aria-describedby="ag-ns-desc-classicTopbarShowCli"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-topbar-overview-mode-toggle-enabled" class="ag-ns-row is-switch-row" data-switch-row="topbarOverviewModeToggleEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-topbarOverviewModeToggleEnabled" class="ag-ns-row-title">顶栏显示精简/完整模式切换图标</div>
+          <div id="ag-ns-desc-topbarOverviewModeToggleEnabled" class="ag-ns-row-desc">在标题栏右上角显示精简模式与完整模式的切换按钮，关闭后仍可在设置或命令面板切换</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-topbarOverviewModeToggleEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="topbarOverviewModeToggleEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-topbarOverviewModeToggleEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="topbarOverviewModeToggleEnabled" aria-labelledby="ag-ns-title-topbarOverviewModeToggleEnabled" aria-describedby="ag-ns-desc-topbarOverviewModeToggleEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-topbar-storage-badge-enabled" class="ag-ns-row is-switch-row" data-switch-row="topbarStorageBadgeEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-topbarStorageBadgeEnabled" class="ag-ns-row-title">顶栏显示会话存储占用</div>
+          <div id="ag-ns-desc-topbarStorageBadgeEnabled" class="ag-ns-row-desc">在会话标题栏显示当前会话本地磁盘占用胶囊与明细浮卡，关闭后隐藏该入口</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-topbarStorageBadgeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="topbarStorageBadgeEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-topbarStorageBadgeEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="topbarStorageBadgeEnabled" aria-labelledby="ag-ns-title-topbarStorageBadgeEnabled" aria-describedby="ag-ns-desc-topbarStorageBadgeEnabled"></button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -4989,6 +5146,58 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sidebarAccountWidgetEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarAccountWidgetEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-sidebarAccountWidgetEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarAccountWidgetEnabled" aria-labelledby="ag-ns-title-sidebarAccountWidgetEnabled" aria-describedby="ag-ns-desc-sidebarAccountWidgetEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-community-entry-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarCommunityEntryEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarCommunityEntryEnabled" class="ag-ns-row-title">侧栏显示社区讨论入口</div>
+          <div id="ag-ns-desc-sidebarCommunityEntryEnabled" class="ag-ns-row-desc">在左侧主导航栏显示社区讨论入口，关闭后隐藏侧栏按钮但保留命令面板访问</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarCommunityEntryEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarCommunityEntryEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarCommunityEntryEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarCommunityEntryEnabled" aria-labelledby="ag-ns-title-sidebarCommunityEntryEnabled" aria-describedby="ag-ns-desc-sidebarCommunityEntryEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-batch-manage-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarBatchManageEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarBatchManageEnabled" class="ag-ns-row-title">侧栏显示批量管理按钮</div>
+          <div id="ag-ns-desc-sidebarBatchManageEnabled" class="ag-ns-row-desc">在左侧会话列表上方显示多选批量管理按钮，关闭后退出多选并隐藏该入口</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarBatchManageEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarBatchManageEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarBatchManageEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarBatchManageEnabled" aria-labelledby="ag-ns-title-sidebarBatchManageEnabled" aria-describedby="ag-ns-desc-sidebarBatchManageEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-storage-badge-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarStorageBadgeEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStorageBadgeEnabled" class="ag-ns-row-title">侧栏显示会话存储体积</div>
+          <div id="ag-ns-desc-sidebarStorageBadgeEnabled" class="ag-ns-row-desc">在左侧每条会话行右侧显示本地磁盘占用大小，与顶栏存储开关同关时跳过启动扫盘</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStorageBadgeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStorageBadgeEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStorageBadgeEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStorageBadgeEnabled" aria-labelledby="ag-ns-title-sidebarStorageBadgeEnabled" aria-describedby="ag-ns-desc-sidebarStorageBadgeEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-question-nav-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="questionNavCapsuleEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-questionNavCapsuleEnabled" class="ag-ns-row-title">显示提问导航与书签悬浮条</div>
+          <div id="ag-ns-desc-questionNavCapsuleEnabled" class="ag-ns-row-desc">在聊天区右侧显示上一提问、下一提问与书签悬浮胶囊，关闭后保留命令面板与快捷键</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-questionNavCapsuleEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="questionNavCapsuleEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-questionNavCapsuleEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="questionNavCapsuleEnabled" aria-labelledby="ag-ns-title-questionNavCapsuleEnabled" aria-describedby="ag-ns-desc-questionNavCapsuleEnabled"></button>
           </div>
         </div>
       </div>
@@ -10864,6 +11073,28 @@ svg[hidden] {
     setTextById('ag-ns-desc-sidebarQuickPinEnabled', extraCopy.sidebarQuickPinDesc);
     setTextById('ag-ns-title-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetTitle);
     setTextById('ag-ns-desc-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetDesc);
+    setTextById('ag-ns-title-classicTopbarShowQuota', extraCopy.classicTopbarShowQuotaTitle);
+    setTextById('ag-ns-desc-classicTopbarShowQuota', extraCopy.classicTopbarShowQuotaDesc);
+    setTextById('ag-ns-title-classicTopbarShowContext', extraCopy.classicTopbarShowContextTitle);
+    setTextById('ag-ns-desc-classicTopbarShowContext', extraCopy.classicTopbarShowContextDesc);
+    setTextById('ag-ns-title-classicTopbarShowSpeed', extraCopy.classicTopbarShowSpeedTitle);
+    setTextById('ag-ns-desc-classicTopbarShowSpeed', extraCopy.classicTopbarShowSpeedDesc);
+    setTextById('ag-ns-title-classicTopbarShowTokens', extraCopy.classicTopbarShowTokensTitle);
+    setTextById('ag-ns-desc-classicTopbarShowTokens', extraCopy.classicTopbarShowTokensDesc);
+    setTextById('ag-ns-title-classicTopbarShowCli', extraCopy.classicTopbarShowCliTitle);
+    setTextById('ag-ns-desc-classicTopbarShowCli', extraCopy.classicTopbarShowCliDesc);
+    setTextById('ag-ns-title-topbarOverviewModeToggleEnabled', extraCopy.topbarOverviewModeToggleTitle);
+    setTextById('ag-ns-desc-topbarOverviewModeToggleEnabled', extraCopy.topbarOverviewModeToggleDesc);
+    setTextById('ag-ns-title-topbarStorageBadgeEnabled', extraCopy.topbarStorageBadgeTitle);
+    setTextById('ag-ns-desc-topbarStorageBadgeEnabled', extraCopy.topbarStorageBadgeDesc);
+    setTextById('ag-ns-title-sidebarCommunityEntryEnabled', extraCopy.sidebarCommunityEntryTitle);
+    setTextById('ag-ns-desc-sidebarCommunityEntryEnabled', extraCopy.sidebarCommunityEntryDesc);
+    setTextById('ag-ns-title-sidebarBatchManageEnabled', extraCopy.sidebarBatchManageTitle);
+    setTextById('ag-ns-desc-sidebarBatchManageEnabled', extraCopy.sidebarBatchManageDesc);
+    setTextById('ag-ns-title-sidebarStorageBadgeEnabled', extraCopy.sidebarStorageBadgeTitle);
+    setTextById('ag-ns-desc-sidebarStorageBadgeEnabled', extraCopy.sidebarStorageBadgeDesc);
+    setTextById('ag-ns-title-questionNavCapsuleEnabled', extraCopy.questionNavCapsuleTitle);
+    setTextById('ag-ns-desc-questionNavCapsuleEnabled', extraCopy.questionNavCapsuleDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     var shortcutResetEl = byId(root, 'ag-ns-btn-reset-auxLayoutShortcut');
     if (shortcutInpEl) {
@@ -11222,6 +11453,24 @@ svg[hidden] {
     var fileLightboxRow = byId(root, 'ag-ns-row-file-lightbox-enabled');
     if (fileLightboxRow) {
       fileLightboxRow.hidden = settings.inlineMediaAvailable === false;
+    }
+    var hideDesktopUiToggles = settings.desktopUiTogglesAvailable === false;
+    var desktopToggleRowIds = [
+      'ag-ns-row-classic-topbar-show-quota',
+      'ag-ns-row-classic-topbar-show-context',
+      'ag-ns-row-classic-topbar-show-speed',
+      'ag-ns-row-classic-topbar-show-tokens',
+      'ag-ns-row-classic-topbar-show-cli',
+      'ag-ns-row-topbar-overview-mode-toggle-enabled',
+      'ag-ns-row-topbar-storage-badge-enabled',
+      'ag-ns-row-sidebar-community-entry-enabled',
+      'ag-ns-row-sidebar-batch-manage-enabled',
+      'ag-ns-row-sidebar-storage-badge-enabled',
+      'ag-ns-row-question-nav-capsule-enabled'
+    ];
+    for (var dti = 0; dti < desktopToggleRowIds.length; dti++) {
+      var dtiRow = byId(root, desktopToggleRowIds[dti]);
+      if (dtiRow) dtiRow.hidden = hideDesktopUiToggles;
     }
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
@@ -17187,6 +17436,7 @@ svg[hidden] {
       caps.toolsAvailable === true ? 1 : 0,
       caps.profileHomeEnabled !== false ? 1 : 0,
       caps.inlineMediaAvailable !== false ? 1 : 0,
+      caps.desktopUiTogglesAvailable !== false ? 1 : 0,
       tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function' ? 1 : 0,
       dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function' ? 1 : 0,
       hasCustomTranslator ? 1 : 0
@@ -17478,6 +17728,64 @@ svg[hidden] {
       targetId: 'ag-ns-row-radial-topbar',
       keywords: ['radial', 'topbar', '扇形', '圆环', '径向']
     });
+    if (caps.desktopUiTogglesAvailable !== false) {
+      add({
+        id: 'topbar.classicTopbarShowQuota',
+        label: extra.classicTopbarShowQuotaTitle,
+        description: extra.classicTopbarShowQuotaDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-classic-topbar-show-quota',
+        keywords: ['classic', 'topbar', 'quota', 'ring', '经典顶栏', '额度环', '隐藏']
+      });
+      add({
+        id: 'topbar.classicTopbarShowContext',
+        label: extra.classicTopbarShowContextTitle,
+        description: extra.classicTopbarShowContextDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-classic-topbar-show-context',
+        keywords: ['classic', 'topbar', 'context', 'ring', '经典顶栏', '上下文环', '隐藏']
+      });
+      add({
+        id: 'topbar.classicTopbarShowSpeed',
+        label: extra.classicTopbarShowSpeedTitle,
+        description: extra.classicTopbarShowSpeedDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-classic-topbar-show-speed',
+        keywords: ['classic', 'topbar', 'speed', 'tok/s', '经典顶栏', '生成速率', '输出速度', '隐藏']
+      });
+      add({
+        id: 'topbar.classicTopbarShowTokens',
+        label: extra.classicTopbarShowTokensTitle,
+        description: extra.classicTopbarShowTokensDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-classic-topbar-show-tokens',
+        keywords: ['classic', 'topbar', 'tokens', 'total', '经典顶栏', '累计 Token', '总量', '隐藏']
+      });
+      add({
+        id: 'topbar.classicTopbarShowCli',
+        label: extra.classicTopbarShowCliTitle,
+        description: extra.classicTopbarShowCliDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-classic-topbar-show-cli',
+        keywords: ['classic', 'topbar', 'cli', 'terminal', '经典顶栏', 'CLI 入口', '终端', '隐藏']
+      });
+      add({
+        id: 'topbar.topbarOverviewModeToggleEnabled',
+        label: extra.topbarOverviewModeToggleTitle,
+        description: extra.topbarOverviewModeToggleDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-topbar-overview-mode-toggle-enabled',
+        keywords: ['topbar', 'overview', 'compact', 'full', 'mode toggle', '顶栏', '精简模式', '完整模式', '切换图标', '隐藏']
+      });
+      add({
+        id: 'topbar.topbarStorageBadgeEnabled',
+        label: extra.topbarStorageBadgeTitle,
+        description: extra.topbarStorageBadgeDesc,
+        subpage: 'topbar',
+        targetId: 'ag-ns-row-topbar-storage-badge-enabled',
+        keywords: ['topbar', 'storage', 'disk', 'size', 'MB', '顶栏', '存储占用', '磁盘占用', '隐藏']
+      });
+    }
     add({
       id: 'topbar.radialOrb',
       label: tx('settings.radial.orb.title', '悬浮圆环'),
@@ -17698,6 +18006,40 @@ svg[hidden] {
       targetId: 'ag-ns-row-sidebar-account-widget-enabled',
       keywords: ['sidebar', 'account', 'quota', 'switch', '侧栏账号', '底部账号卡', '快速切号']
     });
+    if (caps.desktopUiTogglesAvailable !== false) {
+      add({
+        id: 'cvSession.sidebarCommunityEntryEnabled',
+        label: extra.sidebarCommunityEntryTitle,
+        description: extra.sidebarCommunityEntryDesc,
+        subpage: 'session',
+        targetId: 'ag-ns-row-sidebar-community-entry-enabled',
+        keywords: ['sidebar', 'community', 'lounge', 'issues', '社区讨论', '侧栏', '隐藏']
+      });
+      add({
+        id: 'cvSession.sidebarBatchManageEnabled',
+        label: extra.sidebarBatchManageTitle,
+        description: extra.sidebarBatchManageDesc,
+        subpage: 'session',
+        targetId: 'ag-ns-row-sidebar-batch-manage-enabled',
+        keywords: ['sidebar', 'batch', 'manage', 'multi-select', '批量管理', '侧栏', '多选', '隐藏']
+      });
+      add({
+        id: 'cvSession.sidebarStorageBadgeEnabled',
+        label: extra.sidebarStorageBadgeTitle,
+        description: extra.sidebarStorageBadgeDesc,
+        subpage: 'session',
+        targetId: 'ag-ns-row-sidebar-storage-badge-enabled',
+        keywords: ['sidebar', 'storage', 'disk', 'size', '会话体积', '存储体积', '磁盘占用', '侧栏', '隐藏']
+      });
+      add({
+        id: 'cvSession.questionNavCapsuleEnabled',
+        label: extra.questionNavCapsuleTitle,
+        description: extra.questionNavCapsuleDesc,
+        subpage: 'session',
+        targetId: 'ag-ns-row-question-nav-capsule-enabled',
+        keywords: ['question nav', 'previous question', 'next question', 'bookmarks', 'capsule', '提问导航', '上一提问', '下一提问', '书签', '悬浮条', '隐藏']
+      });
+    }
     add({
       id: 'cvSession.rightPaneNativePopoverEntry',
       label: extra.rightPaneNativePopoverTitle,

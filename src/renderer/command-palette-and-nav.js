@@ -2163,6 +2163,13 @@
     const throttleMs = Number.isFinite(Number(options.throttleMs)) ? Math.max(0, Number(options.throttleMs)) : 16;
     const setTimer = typeof options.setTimeout === 'function' ? options.setTimeout : (typeof setTimeout === 'function' ? setTimeout : null);
     const clearTimer = typeof options.clearTimeout === 'function' ? options.clearTimeout : (typeof clearTimeout === 'function' ? clearTimeout : null);
+    let navCapsuleEnabled = options.showNavCapsule !== false;
+    const isNavCapsuleAllowed = () => {
+      if (typeof options.isNavCapsuleEnabled === 'function') {
+        try { return options.isNavCapsuleEnabled() !== false; } catch { }
+      }
+      return navCapsuleEnabled !== false;
+    };
 
     const state = {
       open: false,
@@ -3540,6 +3547,12 @@
       const cap = dom.navCapsule;
       if (!cap || !doc) return { visible: false, rightPx: 12, reason: 'unmounted' };
 
+      if (!isNavCapsuleAllowed()) {
+        cap.hidden = true;
+        cap.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+        return { visible: false, rightPx: 12, reason: 'disabled' };
+      }
+
       if (isStandalonePageVisibleNow()) {
         cap.hidden = true;
         cap.setAttribute('data-ag-nav-hidden-reason', 'standalone');
@@ -3658,6 +3671,10 @@
       overlay.appendChild(panel);
 
       const navCapsule = makeEl('div', 'ag-nav-capsule', { 'data-ag-nav-capsule': '1' });
+      if (!isNavCapsuleAllowed()) {
+        navCapsule.hidden = true;
+        navCapsule.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+      }
       const navDefs = [
         { action: 'prev', icon: ICONS.arrowUp, label: copy.prevQuestion },
         { action: 'next', icon: ICONS.arrowDown, label: copy.nextQuestion },
@@ -3843,6 +3860,72 @@
       setProjectFilter(target.value);
     }
 
+    function detachNavCapsuleWatchers() {
+      if (dom.navGeoRaf != null) {
+        try {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dom.navGeoRaf);
+          else clearTimeout(dom.navGeoRaf);
+        } catch { }
+        dom.navGeoRaf = null;
+      }
+      if (dom.navResizeObserver) {
+        try { dom.navResizeObserver.disconnect(); } catch { }
+        dom.navResizeObserver = null;
+      }
+      if (dom.navWinResizeHandler) {
+        const winObj = (doc && doc.defaultView) || (typeof rootScope !== 'undefined' ? rootScope : null);
+        try { winObj?.removeEventListener?.('resize', dom.navWinResizeHandler); } catch { }
+        dom.navWinResizeHandler = null;
+      }
+      if (dom.navDocClickHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('click', dom.navDocClickHandler, true); } catch { }
+        dom.navDocClickHandler = null;
+      }
+    }
+
+    function ensureNavCapsuleWatchers() {
+      if (!doc || !dom.root || !isNavCapsuleAllowed()) return;
+      try {
+        const winObj = doc.defaultView || (typeof rootScope !== 'undefined' ? rootScope : null);
+        const scheduleNavGeo = () => {
+          if (!isNavCapsuleAllowed()) return;
+          if (dom.navGeoRaf != null) return;
+          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+          dom.navGeoRaf = sched(() => {
+            dom.navGeoRaf = null;
+            try { syncNavCapsuleGeometry(); } catch { }
+          });
+        };
+        const ResizeObs = winObj?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+        if (ResizeObs && doc.body && !dom.navResizeObserver) {
+          dom.navResizeObserver = new ResizeObs(() => scheduleNavGeo());
+          try { dom.navResizeObserver.observe(doc.body); } catch { }
+          const convEl = typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="conversation-view"]') : null;
+          if (convEl) { try { dom.navResizeObserver.observe(convEl); } catch { } }
+        }
+        if (winObj && typeof winObj.addEventListener === 'function' && !dom.navWinResizeHandler) {
+          dom.navWinResizeHandler = () => scheduleNavGeo();
+          winObj.addEventListener('resize', dom.navWinResizeHandler);
+        }
+        if (typeof doc.addEventListener === 'function' && !dom.navDocClickHandler) {
+          dom.navDocClickHandler = () => scheduleNavGeo();
+          doc.addEventListener('click', dom.navDocClickHandler, true);
+        }
+      } catch { }
+    }
+
+    function setNavCapsuleVisible(enabled) {
+      navCapsuleEnabled = enabled !== false;
+      if (isNavCapsuleAllowed()) {
+        ensureNavCapsuleWatchers();
+        try { enhanceMessageStars(); } catch { }
+      } else {
+        detachNavCapsuleWatchers();
+        try { clearMessageStars(); } catch { }
+      }
+      return syncNavCapsuleGeometry();
+    }
+
     function start() {
       if (!doc || typeof doc.createElement !== 'function') return api;
       if (dom.root && dom.root.parentNode) return api;
@@ -3867,41 +3950,26 @@
       }
       renderAll();
       syncNavCapsuleGeometry();
-      try {
-        const winObj = doc.defaultView || (typeof rootScope !== 'undefined' ? rootScope : null);
-        const scheduleNavGeo = () => {
-          if (dom.navGeoRaf != null) return;
-          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-          dom.navGeoRaf = sched(() => {
-            dom.navGeoRaf = null;
-            try { syncNavCapsuleGeometry(); } catch { }
-          });
-        };
-        const ResizeObs = winObj?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
-        if (ResizeObs && doc.body && !dom.navResizeObserver) {
-          dom.navResizeObserver = new ResizeObs(() => scheduleNavGeo());
-          try { dom.navResizeObserver.observe(doc.body); } catch { }
-          const convEl = typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="conversation-view"]') : null;
-          if (convEl) { try { dom.navResizeObserver.observe(convEl); } catch { } }
-        }
-        if (winObj && typeof winObj.addEventListener === 'function' && !dom.navWinResizeHandler) {
-          dom.navWinResizeHandler = () => scheduleNavGeo();
-          winObj.addEventListener('resize', dom.navWinResizeHandler);
-        }
-        if (typeof doc.addEventListener === 'function' && !dom.navDocClickHandler) {
-          dom.navDocClickHandler = () => scheduleNavGeo();
-          doc.addEventListener('click', dom.navDocClickHandler, true);
-        }
-      } catch { }
+      if (isNavCapsuleAllowed()) {
+        ensureNavCapsuleWatchers();
+      }
       try {
         enhanceCodeBlocks();
-        enhanceMessageStars();
+        if (isNavCapsuleAllowed()) {
+          enhanceMessageStars();
+        } else {
+          clearMessageStars();
+        }
         const MutationObs = (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
         if (MutationObs && doc.body && options.observeChatDom !== false && !dom.chatObserver) {
           dom.enhanceRaf = null;
-          const CHAT_ENHANCE_SEL = 'pre, [data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]';
+          const CHAT_CODE_ENHANCE_SEL = 'pre';
+          const CHAT_STAR_ENHANCE_SEL = '[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]';
+          const CHAT_ALL_ENHANCE_SEL = `${CHAT_CODE_ENHANCE_SEL}, ${CHAT_STAR_ENHANCE_SEL}`;
           dom.chatObserver = new MutationObs((mutations) => {
             if (dom.enhanceRaf != null) return;
+            const starsAllowed = isNavCapsuleAllowed();
+            const activeSel = starsAllowed ? CHAT_ALL_ENHANCE_SEL : CHAT_CODE_ENHANCE_SEL;
             let relevant = false;
             for (const m of mutations) {
               const added = m?.addedNodes;
@@ -3915,8 +3983,8 @@
                 const tag = String(n.tagName || '').toUpperCase();
                 if (
                   tag === 'PRE'
-                  || (typeof n.matches === 'function' && n.matches(CHAT_ENHANCE_SEL))
-                  || (typeof n.querySelector === 'function' && n.querySelector(CHAT_ENHANCE_SEL))
+                  || (typeof n.matches === 'function' && n.matches(activeSel))
+                  || (typeof n.querySelector === 'function' && n.querySelector(activeSel))
                 ) {
                   relevant = true;
                   break;
@@ -3929,7 +3997,9 @@
             dom.enhanceRaf = sched(() => {
               dom.enhanceRaf = null;
               try { enhanceCodeBlocks(); } catch { }
-              try { enhanceMessageStars(); } catch { }
+              if (isNavCapsuleAllowed()) {
+                try { enhanceMessageStars(); } catch { }
+              }
             });
           });
           dom.chatObserver.observe(doc.body, { childList: true, subtree: true });
@@ -3946,26 +4016,8 @@
         } catch { }
         dom.enhanceRaf = null;
       }
-      if (dom.navGeoRaf != null) {
-        try {
-          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dom.navGeoRaf);
-          else clearTimeout(dom.navGeoRaf);
-        } catch { }
-        dom.navGeoRaf = null;
-      }
-      if (dom.navResizeObserver) {
-        try { dom.navResizeObserver.disconnect(); } catch { }
-        dom.navResizeObserver = null;
-      }
-      if (dom.navWinResizeHandler) {
-        const winObj = (doc && doc.defaultView) || (typeof rootScope !== 'undefined' ? rootScope : null);
-        try { winObj?.removeEventListener?.('resize', dom.navWinResizeHandler); } catch { }
-        dom.navWinResizeHandler = null;
-      }
-      if (dom.navDocClickHandler && doc && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('click', dom.navDocClickHandler, true); } catch { }
-        dom.navDocClickHandler = null;
-      }
+      detachNavCapsuleWatchers();
+      try { clearMessageStars(); } catch { }
       if (dom.chatObserver) {
         try { dom.chatObserver.disconnect(); } catch { }
         dom.chatObserver = null;
@@ -4013,6 +4065,9 @@
       start,
       mount: start,
       dispose,
+      setNavCapsuleVisible,
+      isNavCapsuleVisible: () => isNavCapsuleAllowed(),
+      syncNavCapsuleGeometry,
       handleKeyDown,
       openPalette,
       closePalette,
@@ -4071,6 +4126,7 @@
       }),
       enhanceCodeBlocks,
       enhanceMessageStars,
+      clearMessageStars,
       saveCodeBlock,
       openCodeBlockWithEditor,
       openCodeBlockInEditor,
@@ -4090,7 +4146,28 @@
       bookmarkStore
     };
 
+    function clearMessageStars(scope) {
+      const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
+      if (!target || typeof target.querySelectorAll !== 'function') return 0;
+      let removed = 0;
+      const stars = Array.from(target.querySelectorAll('.ag-msg-star'));
+      for (const star of stars) {
+        if (star && star.parentNode && typeof star.parentNode.removeChild === 'function') {
+          star.parentNode.removeChild(star);
+          removed += 1;
+        }
+      }
+      const marked = Array.from(target.querySelectorAll(`[${STAR_ATTACHED_ATTR}]`));
+      for (const node of marked) {
+        if (node && typeof node.removeAttribute === 'function') {
+          node.removeAttribute(STAR_ATTACHED_ATTR);
+        }
+      }
+      return removed;
+    }
+
     function enhanceMessageStars(scope) {
+      if (!isNavCapsuleAllowed()) return 0;
       const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
       if (!target || typeof target.querySelectorAll !== 'function') return 0;
       const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"]');

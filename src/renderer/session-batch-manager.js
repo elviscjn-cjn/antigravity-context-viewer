@@ -991,6 +991,7 @@
 
     const invokeAction = createDefaultBatchTransport(options);
     const selectedIds = new Set();
+    let entryVisible = options.entryVisible !== false;
     let selectionMode = false;
     let started = false;
     let disposed = false;
@@ -2120,12 +2121,127 @@
     }
 
     let isSyncingBatchDom = false;
+    function unbindRowListenersAndCheckboxes() {
+      for (const [row, handler] of rowClickHandlers.entries()) {
+        try { row.removeEventListener?.('click', handler, true); } catch { }
+        try { row.removeAttribute?.(ROW_BOUND_ATTR); } catch { }
+        try { row.removeAttribute?.('data-ag-batch-selected'); } catch { }
+        try { row.querySelector?.(`[${CHECKBOX_ATTR}="true"]`)?.remove?.(); } catch { }
+        try { boundRows.delete(row); } catch { }
+      }
+      rowClickHandlers.clear();
+      const rootContainer = doc?.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc?.body;
+      if (rootContainer && typeof rootContainer.removeAttribute === 'function') {
+        try { rootContainer.removeAttribute('data-ag-batch-mode'); } catch { }
+      }
+    }
+
+    function removeHeaderBarOnly() {
+      try { headerBarEl?.remove?.(); } catch { }
+      headerBarEl = null;
+      toggleBtnEl = null;
+      selectToolsEl = null;
+      selectAllBtnEl = null;
+      invertBtnEl = null;
+      countPillEl = null;
+      exitBtnEl = null;
+    }
+
+    function detachActiveWatchers() {
+      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
+      }
+      batchKeydownHandler = null;
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+    }
+
+    function ensureActiveWatchers() {
+      if (disposed || !started || !doc) return;
+      if (!batchKeydownHandler && typeof doc.addEventListener === 'function') {
+        batchKeydownHandler = (ev) => {
+          if (!selectionMode || !ev) return;
+          const tgt = ev.target;
+          const tag = String(tgt?.tagName || '').toUpperCase();
+          const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(tgt?.isContentEditable);
+          if (ev.key === 'Escape') {
+            if (activeConfirmSpec) return;
+            if (activeSubpanel) {
+              activeSubpanel = '';
+              syncUI();
+              ev.preventDefault?.();
+              return;
+            }
+            if (!isEditable) {
+              exitSelectionMode();
+              ev.preventDefault?.();
+            }
+            return;
+          }
+          if (!isEditable && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key || '').toLowerCase() === 'a') {
+            selectAllVisible();
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+          }
+        };
+        doc.addEventListener('keydown', batchKeydownHandler, true);
+      }
+
+      const isBatchPluginOwnedNode = (n) => {
+        if (!n) return true;
+        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
+        if (n.id === STYLE_ID) return true;
+        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
+        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
+        if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
+        if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
+          return true;
+        }
+        return false;
+      };
+      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (MutationObs && doc?.body && !observer) {
+        observer = new MutationObs((mutations) => {
+          if (disposed || !started || isSyncingBatchDom) return;
+          let shouldSync = false;
+          for (const m of mutations) {
+            if (isBatchPluginOwnedNode(m.target)) {
+              continue;
+            }
+            const added = m.addedNodes ? Array.from(m.addedNodes) : [];
+            const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
+            const hasHostChange = added.some((n) => !isBatchPluginOwnedNode(n)) || removed.some((n) => !isBatchPluginOwnedNode(n));
+            if (hasHostChange) {
+              shouldSync = true;
+              break;
+            }
+          }
+          if (shouldSync) syncUI();
+        });
+        try {
+          observer.observe(doc.body, { childList: true, subtree: true });
+        } catch { }
+      }
+    }
+
     function syncUI() {
       if (disposed || !doc) return;
       const prevSyncing = isSyncingBatchDom;
       isSyncingBatchDom = true;
       try {
+      const shouldRenderSidebarUi = entryVisible || selectionMode;
+      if (!shouldRenderSidebarUi) {
+        unbindRowListenersAndCheckboxes();
+        removeHeaderBarOnly();
+        ensureActionDock();
+        if (undoBannerEl) syncUndoBannerUI();
+        detachActiveWatchers();
+        return;
+      }
       ensureStyles();
+      ensureActiveWatchers();
       const rootContainer = doc.querySelector?.(SIDEBAR_LIST_SELECTOR) || doc.body;
       if (rootContainer && typeof rootContainer.setAttribute === 'function') {
         if (selectionMode) rootContainer.setAttribute('data-ag-batch-mode', 'true');
@@ -2145,6 +2261,8 @@
     }
 
     function enterSelectionMode() {
+      if (disposed) disposed = false;
+      if (!started) started = true;
       selectionMode = true;
       syncUI();
     }
@@ -2259,72 +2377,27 @@
       }
       started = true;
       syncUI();
+      return api;
+    }
 
-      if (!batchKeydownHandler && doc && typeof doc.addEventListener === 'function') {
-        batchKeydownHandler = (ev) => {
-          if (!selectionMode || !ev) return;
-          const tgt = ev.target;
-          const tag = String(tgt?.tagName || '').toUpperCase();
-          const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(tgt?.isContentEditable);
-          if (ev.key === 'Escape') {
-            if (activeConfirmSpec) return;
-            if (activeSubpanel) {
-              activeSubpanel = '';
-              syncUI();
-              ev.preventDefault?.();
-              return;
-            }
-            if (!isEditable) {
-              exitSelectionMode();
-              ev.preventDefault?.();
-            }
-            return;
-          }
-          if (!isEditable && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key || '').toLowerCase() === 'a') {
-            selectAllVisible();
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-          }
-        };
-        doc.addEventListener('keydown', batchKeydownHandler, true);
-      }
-
-      const isBatchPluginOwnedNode = (n) => {
-        if (!n) return true;
-        if (n.nodeType !== 1 && typeof n.getAttribute !== 'function') return true;
-        if (n.id === STYLE_ID) return true;
-        if (n.getAttribute?.(PLUGIN_OWNED_ATTR) === 'true') return true;
-        if (n.getAttribute?.(CHECKBOX_ATTR) !== null) return true;
-        if (n.getAttribute?.('data-ag-session-storage-badge') === 'true') return true;
-        if (typeof n.closest === 'function' && n.closest('[data-ag-ws-owned="true"], [data-ag-batch-checkbox], [data-ag-session-storage-badge="true"], #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-cmdk-nav-root, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page')) {
-          return true;
+    function setEntryVisible(visible) {
+      const next = visible !== false;
+      entryVisible = next;
+      if (disposed || !doc) return next;
+      if (!next) {
+        if (selectionMode) {
+          exitSelectionMode();
+        } else {
+          syncUI();
         }
         return false;
-      };
-      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      if (MutationObs && doc?.body && !observer) {
-        observer = new MutationObs((mutations) => {
-          if (disposed || !started || isSyncingBatchDom) return;
-          let shouldSync = false;
-          for (const m of mutations) {
-            if (isBatchPluginOwnedNode(m.target)) {
-              continue;
-            }
-            const added = m.addedNodes ? Array.from(m.addedNodes) : [];
-            const removed = m.removedNodes ? Array.from(m.removedNodes) : [];
-            const hasHostChange = added.some((n) => !isBatchPluginOwnedNode(n)) || removed.some((n) => !isBatchPluginOwnedNode(n));
-            if (hasHostChange) {
-              shouldSync = true;
-              break;
-            }
-          }
-          if (shouldSync) syncUI();
-        });
-        try {
-          observer.observe(doc.body, { childList: true, subtree: true });
-        } catch { }
       }
-      return api;
+      if (!started) {
+        start();
+      } else {
+        syncUI();
+      }
+      return true;
     }
 
     // mount() 与 start() 完整等价并支持传入自定义宿主挂载容器
@@ -2362,31 +2435,14 @@
       clearUndoCountdownTimer();
       closeConfirmDialog();
 
-      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
-        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
-      }
-      batchKeydownHandler = null;
-
-      if (observer) {
-        try { observer.disconnect(); } catch { }
-        observer = null;
-      }
-
-      for (const [row, handler] of rowClickHandlers.entries()) {
-        try { row.removeEventListener?.('click', handler, true); } catch { }
-        try { row.removeAttribute?.(ROW_BOUND_ATTR); } catch { }
-        try { row.removeAttribute?.('data-ag-batch-selected'); } catch { }
-        try { row.querySelector?.(`[${CHECKBOX_ATTR}="true"]`)?.remove?.(); } catch { }
-      }
-      rowClickHandlers.clear();
-
-      try { headerBarEl?.remove?.(); } catch { }
+      detachActiveWatchers();
+      unbindRowListenersAndCheckboxes();
+      removeHeaderBarOnly();
       try { dockEl?.remove?.(); } catch { }
       try { modalBackdropEl?.remove?.(); } catch { }
       try { undoBannerEl?.remove?.(); } catch { }
       try { doc?.getElementById?.(STYLE_ID)?.remove?.(); } catch { }
 
-      headerBarEl = null;
       dockEl = null;
       modalBackdropEl = null;
       undoBannerEl = null;
@@ -2403,6 +2459,8 @@
       syncDockSafePosition,
       setTheme,
       setLang,
+      setEntryVisible,
+      isEntryVisible: () => entryVisible,
       enterSelectionMode,
       exitSelectionMode,
       toggleSelectionMode,

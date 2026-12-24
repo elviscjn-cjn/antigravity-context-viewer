@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено"
   },
   "cmdPalette.cmd_storage_health": "Запустити діагностику обсягу сховища сесій",
-  "cmdPalette.cmd_handoff_current": "Скопіювати зведення передачі поточної сесії"
+  "cmdPalette.cmd_handoff_current": "Скопіювати зведення передачі поточної сесії",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Кільце квоти на класичній панелі",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Показувати кільце залишку квоти й період на класичній панелі; вимкніть, щоб приховати",
+  "settingsExtra.classicTopbarShowContextTitle": "Кільце контексту на класичній панелі",
+  "settingsExtra.classicTopbarShowContextDesc": "Показувати кільце використання контексту й відсоток сесії на класичній панелі; вимкніть, щоб приховати",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Швидкість генерації на класичній панелі",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Показувати швидкість виводу й індикатор очікування на класичній панелі; вимкніть, щоб приховати",
+  "settingsExtra.classicTopbarShowTokensTitle": "Загальні токени на класичній панелі",
+  "settingsExtra.classicTopbarShowTokensDesc": "Показувати сумарне використання токенів на класичній панелі; вимкніть, щоб приховати",
+  "settingsExtra.classicTopbarShowCliTitle": "Кнопка термінала на класичній панелі",
+  "settingsExtra.classicTopbarShowCliDesc": "Показувати кнопку швидкого запуску термінала на класичній панелі; вимкніть, щоб приховати",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Перемикач компактного і повного режиму",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Показувати кнопку зміни режиму в заголовку праворуч; перемикання доступне в налаштуваннях і палітрі команд",
+  "settingsExtra.topbarStorageBadgeTitle": "Значок обсягу сесії в заголовку",
+  "settingsExtra.topbarStorageBadgeDesc": "Показувати локальний розмір поточної сесії та картку деталей у заголовку; вимкніть, щоб приховати",
+  "settingsExtra.sidebarCommunityEntryTitle": "Пункт «Спільнота» на бічній панелі",
+  "settingsExtra.sidebarCommunityEntryDesc": "Показувати вхід до спільноти в лівій навігації; після приховування доступ через палітру команд зберігається",
+  "settingsExtra.sidebarBatchManageTitle": "Кнопка пакетного керування на бічній панелі",
+  "settingsExtra.sidebarBatchManageDesc": "Показувати кнопку множинного вибору над списком сесій; вимкнення завершує вибір і приховує кнопку",
+  "settingsExtra.sidebarStorageBadgeTitle": "Розмір сесій на бічній панелі",
+  "settingsExtra.sidebarStorageBadgeDesc": "Показувати розмір на диску біля кожної сесії; коли обидва перемикачі пам’яті вимкнені, сканування при старті пропускається",
+  "settingsExtra.questionNavCapsuleTitle": "Плаваюча панель навігації по запитаннях і закладках",
+  "settingsExtra.questionNavCapsuleDesc": "Показувати плаваючу капсулу попереднього/наступного запитання й закладок праворуч від чату; палітра команд і клавіші зберігаються"
 }

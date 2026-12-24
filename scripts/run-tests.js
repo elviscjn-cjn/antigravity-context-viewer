@@ -251,7 +251,8 @@ const TEST_FILES = [
   'tests/meter-search-tags-cmdk-nav.test.js',
   'tests/rsi-ultra-perf-and-mode-switch.test.js',
   'tests/rsi-r6-visual-overlap-and-popover-escape.test.js',
-  'tests/meter-issue510-manual-overlay-marker-reconcile.test.js'
+  'tests/meter-issue510-manual-overlay-marker-reconcile.test.js',
+  'tests/meter-ui-element-visibility-toggles.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Environnement d’exécution Node autonome requis par la protection persistante introuvable"
   },
   "cmdPalette.cmd_storage_health": "Lancer le diagnostic de santé du stockage",
-  "cmdPalette.cmd_handoff_current": "Copier le brief de passation de la session actuelle"
+  "cmdPalette.cmd_handoff_current": "Copier le brief de passation de la session actuelle",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Afficher l’anneau de quota dans la barre classique",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Affiche l’anneau de quota restant et la fenêtre temporelle dans la barre classique ; désactivez pour masquer",
+  "settingsExtra.classicTopbarShowContextTitle": "Afficher l’anneau de contexte dans la barre classique",
+  "settingsExtra.classicTopbarShowContextDesc": "Affiche l’anneau d’utilisation du contexte et le pourcentage de la session dans la barre classique ; désactivez pour masquer",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Afficher la vitesse dans la barre classique",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Affiche la vitesse de génération et l’indicateur d’attente dans la barre classique ; désactivez pour masquer",
+  "settingsExtra.classicTopbarShowTokensTitle": "Afficher le total des jetons dans la barre classique",
+  "settingsExtra.classicTopbarShowTokensDesc": "Affiche le cumul de jetons dans la barre classique ; désactivez pour masquer",
+  "settingsExtra.classicTopbarShowCliTitle": "Afficher le lanceur CLI dans la barre classique",
+  "settingsExtra.classicTopbarShowCliDesc": "Affiche le bouton d’ouverture rapide du terminal CLI dans la barre classique ; désactivez pour masquer",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Afficher le basculeur compact/complet dans la barre de titre",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Affiche le bouton Compact/Complet en haut à droite ; le changement reste possible via Paramètres ou la palette de commandes",
+  "settingsExtra.topbarStorageBadgeTitle": "Afficher le badge de stockage dans la barre de titre",
+  "settingsExtra.topbarStorageBadgeDesc": "Affiche l’occupation disque locale de la session et son détail dans la barre de titre ; désactivez pour masquer",
+  "settingsExtra.sidebarCommunityEntryTitle": "Afficher Communauté dans la barre latérale",
+  "settingsExtra.sidebarCommunityEntryDesc": "Affiche l’entrée Communauté dans la navigation gauche ; une fois masquée, l’accès via la palette de commandes reste actif",
+  "settingsExtra.sidebarBatchManageTitle": "Afficher Gestion groupée dans la barre latérale",
+  "settingsExtra.sidebarBatchManageDesc": "Affiche le bouton de sélection multiple au-dessus des sessions ; la désactivation quitte la sélection et masque le bouton",
+  "settingsExtra.sidebarStorageBadgeTitle": "Afficher la taille des sessions dans la barre latérale",
+  "settingsExtra.sidebarStorageBadgeDesc": "Affiche la taille disque à côté de chaque session ; si les deux options de stockage sont désactivées, l’analyse au démarrage est ignorée",
+  "settingsExtra.questionNavCapsuleTitle": "Afficher la barre flottante de questions et signets",
+  "settingsExtra.questionNavCapsuleDesc": "Affiche la capsule flottante Question précédente/suivante et Signets à droite du chat ; conserve la palette de commandes et les raccourcis"
 }

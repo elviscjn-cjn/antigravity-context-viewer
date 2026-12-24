@@ -7882,5 +7882,27 @@
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node autonomo richiesto dalla protezione persistente non trovato"
   },
   "cmdPalette.cmd_storage_health": "Esegui diagnosi dello spazio delle sessioni",
-  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale"
+  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale",
+  "settingsExtra.classicTopbarShowQuotaTitle": "Mostra anello quota nella barra classica",
+  "settingsExtra.classicTopbarShowQuotaDesc": "Mostra l’anello della quota residua e la finestra temporale nella barra classica; disattiva per nascondere",
+  "settingsExtra.classicTopbarShowContextTitle": "Mostra anello contesto nella barra classica",
+  "settingsExtra.classicTopbarShowContextDesc": "Mostra l’anello di uso del contesto e la percentuale della sessione nella barra classica; disattiva per nascondere",
+  "settingsExtra.classicTopbarShowSpeedTitle": "Mostra velocità nella barra classica",
+  "settingsExtra.classicTopbarShowSpeedDesc": "Mostra la velocità di generazione e l’indicatore di attesa nella barra classica; disattiva per nascondere",
+  "settingsExtra.classicTopbarShowTokensTitle": "Mostra token totali nella barra classica",
+  "settingsExtra.classicTopbarShowTokensDesc": "Mostra il riepilogo cumulativo dei token nella barra classica; disattiva per nascondere",
+  "settingsExtra.classicTopbarShowCliTitle": "Mostra avvio CLI nella barra classica",
+  "settingsExtra.classicTopbarShowCliDesc": "Mostra il pulsante di avvio rapido del terminale CLI nella barra classica; disattiva per nascondere",
+  "settingsExtra.topbarOverviewModeToggleTitle": "Mostra cambio modalità compatta/completa nella barra superiore",
+  "settingsExtra.topbarOverviewModeToggleDesc": "Mostra il pulsante Compatta/Completa in alto a destra; puoi comunque cambiare da Impostazioni o Palette comandi",
+  "settingsExtra.topbarStorageBadgeTitle": "Mostra badge spazio sessione nella barra superiore",
+  "settingsExtra.topbarStorageBadgeDesc": "Mostra lo spazio su disco locale della sessione corrente e il dettaglio nella barra del titolo; disattiva per nascondere",
+  "settingsExtra.sidebarCommunityEntryTitle": "Mostra Community nella barra laterale",
+  "settingsExtra.sidebarCommunityEntryDesc": "Mostra la voce Community nella navigazione sinistra; se nascosta resta accessibile dalla Palette comandi",
+  "settingsExtra.sidebarBatchManageTitle": "Mostra Gestione multipla nella barra laterale",
+  "settingsExtra.sidebarBatchManageDesc": "Mostra il pulsante di selezione multipla sopra l’elenco sessioni; disattivandolo si esce dalla selezione e si nasconde",
+  "settingsExtra.sidebarStorageBadgeTitle": "Mostra dimensione sessione nella barra laterale",
+  "settingsExtra.sidebarStorageBadgeDesc": "Mostra la dimensione locale accanto a ogni sessione; con entrambe le opzioni spazio spente, la scansione all’avvio viene saltata",
+  "settingsExtra.questionNavCapsuleTitle": "Mostra barra flottante domande e segnalibri",
+  "settingsExtra.questionNavCapsuleDesc": "Mostra la capsula flottante Domanda precedente/successiva e Segnalibri a destra della chat; mantiene Palette comandi e scorciatoie"
 }
