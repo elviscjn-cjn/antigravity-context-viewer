@@ -2578,6 +2578,66 @@
     return true;
   }
 
+  function createImeCompositionGuard(graceMs = 50) {
+    let composing = false;
+    let lastCompositionEndAt = 0;
+    let postCompositionPending = false;
+    let suppressedEvent = null;
+
+    function onCompositionStart() {
+      composing = true;
+      postCompositionPending = false;
+      suppressedEvent = null;
+    }
+
+    function onCompositionEnd() {
+      composing = false;
+      lastCompositionEndAt = Date.now();
+      postCompositionPending = true;
+    }
+
+    function reset() {
+      composing = false;
+      lastCompositionEndAt = 0;
+      postCompositionPending = false;
+      suppressedEvent = null;
+    }
+
+    function isPostCompositionKeySuppressed(e) {
+      if (!e) return false;
+      if (e === suppressedEvent) return true;
+      if (composing) return true;
+      if (!postCompositionPending) return false;
+      if ((Date.now() - lastCompositionEndAt) > graceMs) {
+        postCompositionPending = false;
+        return false;
+      }
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        postCompositionPending = false;
+        suppressedEvent = e;
+        return true;
+      }
+      postCompositionPending = false;
+      return false;
+    }
+
+    function bindInput(inputEl) {
+      if (!inputEl || typeof inputEl.addEventListener !== 'function') return () => { };
+      inputEl.addEventListener('compositionstart', onCompositionStart);
+      inputEl.addEventListener('compositionend', onCompositionEnd);
+      return () => {
+        try { inputEl.removeEventListener?.('compositionstart', onCompositionStart); } catch { }
+        try { inputEl.removeEventListener?.('compositionend', onCompositionEnd); } catch { }
+      };
+    }
+
+    return {
+      reset,
+      isPostCompositionKeySuppressed,
+      bindInput
+    };
+  }
+
   class PlanBlurWheel {
     constructor(mount, opts) {
       this.mount = mount;
@@ -2624,6 +2684,8 @@
       this._vpRect = null;
       this._nodeStates = [];
       this._perf = { rectReads: 0, frameRenders: 0, tickCount: 0 };
+      this._imeGuard = createImeCompositionGuard();
+      this._unbindImeInput = null;
 
       this.build();
       this.refresh(opts.initialCode || 'US');
@@ -2896,8 +2958,19 @@
       this.renderFrame();
     }
 
+    isImeKeySuppressed(e) {
+      if (!e) return false;
+      if (e.isComposing || e.keyCode === 229) return true;
+      return Boolean(this._imeGuard?.isPostCompositionKeySuppressed(e));
+    }
+
     handleKeydown(e) {
       if (!e) return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (this._imeGuard?.isPostCompositionKeySuppressed(e)) {
+        e.stopPropagation?.();
+        return;
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault?.();
         this.stepBy(1);
@@ -2915,6 +2988,7 @@
         this.confirm();
       } else if (e.key === 'Escape') {
         e.preventDefault?.();
+        e.stopPropagation?.();
         this.onClose({ reason: 'escape' });
       }
     }
@@ -3046,6 +3120,8 @@
     bind() {
       if (this.cardEl) {
         this.cardEl.addEventListener('keydown', (e) => {
+          if (!e || e.isComposing || e.keyCode === 229) return;
+          if (this._imeGuard?.isPostCompositionKeySuppressed(e)) return;
           if (e.key === 'Tab') {
             trapWheelDialogTabFocus(this.cardEl, e, this.doc);
             return;
@@ -3058,12 +3134,18 @@
         });
       }
       if (this.qEl) {
+        this._unbindImeInput = this._imeGuard.bindInput(this.qEl);
         this.qEl.addEventListener('click', (e) => e?.stopPropagation?.());
         this.qEl.addEventListener('input', (e) => {
           this.query = e.target?.value || '';
           this.refresh();
         });
         this.qEl.addEventListener('keydown', (e) => {
+          if (!e || e.isComposing || e.keyCode === 229) return;
+          if (this._imeGuard?.isPostCompositionKeySuppressed(e)) {
+            e.stopPropagation?.();
+            return;
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape') {
             this.handleKeydown(e);
           }
@@ -3321,6 +3403,9 @@
       this.dragging = false;
       this._vpRect = null;
       this.detachWindowDragListeners();
+      try { this._unbindImeInput?.(); } catch { }
+      this._unbindImeInput = null;
+      this._imeGuard?.reset?.();
       try { this._disposeChipsWheel?.(); } catch { }
       this._disposeChipsWheel = null;
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
@@ -3348,6 +3433,8 @@
         : ((k) => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function'
           ? globalThis.__AG_T_FOR_LANG__(this.lang, k)
           : k));
+      this._imeGuard = createImeCompositionGuard();
+      this._unbindImeInput = null;
       this.title = opts.title || this.t('sidebarAccount.chooseLanguage') || 'Choose your language';
       this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 42, blur: Number(opts.blur) || 1.45, damp: 0.91 });
       this.onSelect = opts.onSelect || (() => { });
@@ -3626,8 +3713,19 @@
       this.jumpToIndex(next);
     }
 
+    isImeKeySuppressed(e) {
+      if (!e) return false;
+      if (e.isComposing || e.keyCode === 229) return true;
+      return Boolean(this._imeGuard?.isPostCompositionKeySuppressed(e));
+    }
+
     handleKeydown(e) {
       if (!e) return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (this._imeGuard?.isPostCompositionKeySuppressed(e)) {
+        e.stopPropagation?.();
+        return;
+      }
       if (e.key === 'ArrowDown') { e.preventDefault?.(); this.stepBy(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault?.(); this.stepBy(-1); }
       else if (e.key === 'Home') { e.preventDefault?.(); if (this.items.length) this.jumpToIndex(0); }
@@ -3876,6 +3974,8 @@
     bind() {
       if (this.cardEl) {
         this.cardEl.addEventListener('keydown', (e) => {
+          if (!e || e.isComposing || e.keyCode === 229) return;
+          if (this._imeGuard?.isPostCompositionKeySuppressed(e)) return;
           if (e.key === 'Tab') {
             trapWheelDialogTabFocus(this.cardEl, e, this.doc);
             return;
@@ -3884,9 +3984,15 @@
         });
       }
       if (this.qEl) {
+        this._unbindImeInput = this._imeGuard.bindInput(this.qEl);
         this.qEl.addEventListener('click', (e) => e?.stopPropagation?.());
         this.qEl.addEventListener('input', (e) => { this.query = e.target?.value || ''; this.refresh(); });
         this.qEl.addEventListener('keydown', (e) => {
+          if (!e || e.isComposing || e.keyCode === 229) return;
+          if (this._imeGuard?.isPostCompositionKeySuppressed(e)) {
+            e.stopPropagation?.();
+            return;
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape') this.handleKeydown(e);
         });
       }
@@ -3969,6 +4075,9 @@
       this.dragging = false;
       this._vpRect = null;
       this.detachWindowDragListeners();
+      try { this._unbindImeInput?.(); } catch { }
+      this._unbindImeInput = null;
+      this._imeGuard?.reset?.();
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) { try { cafFn(this.raf); } catch { } }
       if (this._renderRaf && cafFn) { try { cafFn(this._renderRaf); } catch { } }
@@ -4200,6 +4309,7 @@
       if (!isInside(ev)) close({ restoreFocus: false });
     };
     const onDocKeydown = (ev) => {
+      if (!ev || ev.isComposing || ev.keyCode === 229 || wheelInst?.isImeKeySuppressed?.(ev)) return;
       if (!closed && ev.key === 'Escape') {
         try { ev.preventDefault?.(); } catch { }
         try { ev.stopPropagation?.(); } catch { }
@@ -4797,7 +4907,14 @@
       };
 
       inp.addEventListener('blur', commit);
+      const inlineImeGuard = createImeCompositionGuard();
+      inlineImeGuard.bindInput(inp);
       inp.addEventListener('keydown', (e) => {
+        if (!e || e.isComposing || e.keyCode === 229) return;
+        if (inlineImeGuard.isPostCompositionKeySuppressed(e)) {
+          e.stopPropagation?.();
+          return;
+        }
         if (e.key === 'Enter') {
           e.preventDefault?.();
           commit();
@@ -5383,6 +5500,7 @@
           if (!isPathInsideWheel(e)) closeWheel({ restoreFocus: false });
         };
         docKeydownHandler = (e) => {
+          if (!e || e.isComposing || e.keyCode === 229 || activeWheel?.isImeKeySuppressed?.(e)) return;
           if (e.key === 'Escape' && activeWheel) {
             closeWheel({ restoreFocus: true });
           }
