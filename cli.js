@@ -58,6 +58,147 @@ const {
 
 const asar = loadAsarEngine();
 
+function attachDetachedSpawnSafely(child, onError = null) {
+  if (!child || typeof child !== 'object') return child;
+  if (typeof child.on === 'function') {
+    child.on('error', (err) => {
+      if (typeof onError === 'function') {
+        try { onError(err); } catch {}
+      }
+    });
+  }
+  if (typeof child.unref === 'function') {
+    try { child.unref(); } catch {}
+  }
+  return child;
+}
+
+function isLiveRuntimeI18nActive(snap) {
+  if (!snap || typeof snap !== 'object') return false;
+  return Boolean(snap.runtimeI18nActive ?? snap.i18nActive);
+}
+
+const STATUSLINE_STDIN_MAX_BYTES = 64 * 1024;
+
+function isCompleteJsonObjectText(text) {
+  if (typeof text !== 'string' || !text) return false;
+  let started = false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!started) {
+      if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\ufeff') continue;
+      if (ch !== '{') return false;
+      started = true;
+      depth = 1;
+      continue;
+    }
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return true;
+    }
+  }
+  return false;
+}
+
+function readStatuslineStdinJson(stdinStream = process.stdin, options = {}) {
+  const maxBytes = Number.isInteger(options.maxBytes) && options.maxBytes > 0
+    ? options.maxBytes
+    : STATUSLINE_STDIN_MAX_BYTES;
+  const timeoutMs = Number.isInteger(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : 120;
+  if (!stdinStream || stdinStream.isTTY) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const chunks = [];
+    let totalBytes = 0;
+    let settled = false;
+    let exceeded = false;
+
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (typeof stdinStream.removeListener === 'function') {
+        stdinStream.removeListener('data', onData);
+        stdinStream.removeListener('end', onEnd);
+        stdinStream.removeListener('error', onError);
+      }
+      try {
+        if (typeof stdinStream.pause === 'function') stdinStream.pause();
+      } catch {}
+      resolve(value);
+    };
+
+    const tryParseCurrent = () => {
+      if (exceeded || totalBytes === 0) return null;
+      const raw = Buffer.concat(chunks, totalBytes).toString('utf8').trim();
+      if (!raw || !raw.startsWith('{')) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const onData = (chunk) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+      if (totalBytes + buf.length > maxBytes) {
+        exceeded = true;
+        finish(null);
+        return;
+      }
+      chunks.push(buf);
+      totalBytes += buf.length;
+      const decoded = Buffer.concat(chunks, totalBytes).toString('utf8');
+      if (isCompleteJsonObjectText(decoded)) {
+        const parsed = tryParseCurrent();
+        if (parsed) {
+          finish(parsed);
+        }
+      }
+    };
+
+    const onEnd = () => {
+      finish(tryParseCurrent());
+    };
+
+    const onError = () => {
+      finish(null);
+    };
+
+    const timer = setTimeout(() => {
+      finish(tryParseCurrent());
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+
+    stdinStream.on('data', onData);
+    stdinStream.on('end', onEnd);
+    stdinStream.on('error', onError);
+    if (typeof stdinStream.resume === 'function') stdinStream.resume();
+  });
+}
+
 function isPidAliveForUser(pid) {
   const n = Number(pid);
   if (!Number.isInteger(n) || n <= 0) return false;
@@ -788,14 +929,15 @@ function relaunchTargetHostAfterRecovery(execPath, options = {}) {
     return options._relaunchHost(execPath, cleanEnv);
   }
   try {
-    const child = spawn(execPath, [], {
+    const spawnFn = typeof options._spawn === 'function' ? options._spawn : spawn;
+    const child = spawnFn(execPath, [], {
       cwd: path.dirname(execPath),
       detached: true,
       stdio: 'ignore',
       windowsHide: false,
       env: cleanEnv
     });
-    child.unref();
+    attachDetachedSpawnSafely(child, options.onSpawnError);
     return { ok: Boolean(child && child.pid), pid: child?.pid || null };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };
@@ -989,15 +1131,16 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
   const proxyArgs = proxyLaunch.enabled && Array.isArray(proxyLaunch.spec?.args) ? proxyLaunch.spec.args : [];
   const cdpArg = `--remote-debugging-port=${port}`;
   const launchArgs = [cdpArg, ...proxyArgs];
+  const spawnFn = typeof options._spawn === 'function' ? options._spawn : spawn;
   if (target.platform === 'darwin') {
     if (target.execPath && fs.existsSync(target.execPath) && options.preferOpenCommand !== true) {
-      const child = spawn(target.execPath, launchArgs, {
+      const child = spawnFn(target.execPath, launchArgs, {
         detached: true,
         stdio: 'ignore',
         env: launchEnv
       });
-      child.unref();
-      return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child.pid || null };
+      attachDetachedSpawnSafely(child, options.onSpawnError);
+      return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child?.pid || null };
     }
     if (target.appBundlePath) {
       execFileSync('open', ['-n', '-a', target.appBundlePath, '--args', ...launchArgs], {
@@ -1008,14 +1151,14 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
       return { launchMethod: 'open_bundle', appBundlePath: target.appBundlePath, args: launchArgs, pid: null };
     }
   }
-  const child = spawn(target.execPath, launchArgs, {
+  const child = spawnFn(target.execPath, launchArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
     env: launchEnv
   });
-  child.unref();
-  return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child.pid || null };
+  attachDetachedSpawnSafely(child, options.onSpawnError);
+  return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child?.pid || null };
 }
 
 async function activateAntigravityHostWindow(target, options = {}) {
@@ -1874,7 +2017,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
         windowsHide: true,
         env: childEnv
       });
-      spawnedChild?.unref?.();
+      attachDetachedSpawnSafely(spawnedChild, options.onSpawnError);
       spawnedPid = spawnedChild?.pid || null;
     }
 
@@ -2973,7 +3116,7 @@ async function runWatchDaemon(options = {}) {
               windowsHide: true,
               env: { ...process.env, AG_METER_STATE_DIR: stateDir }
             });
-            child?.unref?.();
+            attachDetachedSpawnSafely(child, options.onSpawnError);
             selfReloaded = true;
             exitReason = 'host_bundle_reloaded';
             break;
@@ -4290,7 +4433,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
         windowsHide: true,
         env: { ...process.env, AG_METER_STATE_DIR: stateDir }
       });
-      child?.unref?.();
+      attachDetachedSpawnSafely(child, options.onSpawnError);
       watcherStarted = true;
       watchPid = child?.pid || readWatchPid(stateDir);
       watcherRunning = Boolean(watchPid);
@@ -4319,7 +4462,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
       }
     } else {
       let mounted = Boolean(initialLive.active);
-      let i18nActive = Boolean(initialLive.i18nActive);
+      let i18nActive = isLiveRuntimeI18nActive(initialLive);
       const { loadModulesConfig } = require(resolveLibModule('modules-config'));
       const modCfg = loadModulesConfig(stateDir);
       const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
@@ -4329,7 +4472,8 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
           mounted = Boolean(rep?.ok);
           if (mounted) {
             const snapAfter = await queryFn({ ...cdpOptions, port: effectiveCdpPort, stateDir }).catch(() => null);
-            if (snapAfter) i18nActive = Boolean(snapAfter.i18nActive);
+            if (snapAfter) i18nActive = isLiveRuntimeI18nActive(snapAfter);
+            else if (rep?.runtimeI18n?.ok) i18nActive = true;
           }
         } catch { }
       }
@@ -4423,7 +4567,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
   }
 
   let mounted = Boolean(ready.active);
-  let i18nActive = Boolean(ready.i18nActive);
+  let i18nActive = isLiveRuntimeI18nActive(ready);
   const { loadModulesConfig } = require(resolveLibModule('modules-config'));
   const modCfg = loadModulesConfig(stateDir);
   const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
@@ -4433,7 +4577,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
     const snap = await queryFn({ ...cdpOptions, port, stateDir });
     if (snap && snap.running && snap.pageFound && snap.active) {
       mounted = true;
-      i18nActive = Boolean(snap.i18nActive);
+      i18nActive = isLiveRuntimeI18nActive(snap);
       if (!desiredChineseEnabled || i18nActive) {
         break;
       }
@@ -4445,7 +4589,8 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
       mounted = Boolean(rep?.ok);
       if (mounted) {
         const snapAfter = await queryFn({ ...cdpOptions, port, stateDir }).catch(() => null);
-        if (snapAfter) i18nActive = Boolean(snapAfter.i18nActive);
+        if (snapAfter) i18nActive = isLiveRuntimeI18nActive(snapAfter);
+        else if (rep?.runtimeI18n?.ok) i18nActive = true;
       }
     } catch { }
   }
@@ -4467,13 +4612,18 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
   };
 }
 
-async function runLiveCommand(cdpOptions = {}, customPath = null) {
+async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) {
   if (typeof cdpOptions === 'string' || (cdpOptions === null && typeof customPath === 'object' && customPath !== null)) {
     const tmp = cdpOptions;
     cdpOptions = customPath || {};
     customPath = typeof tmp === 'string' ? tmp : null;
   }
-  const queryFn = typeof cdpOptions._queryLiveWindow === 'function' ? cdpOptions._queryLiveWindow : queryLiveWindow;
+  const extraOpts = options && typeof options === 'object' ? options : {};
+  const effectiveStateDir = extraOpts.stateDir || cdpOptions.stateDir;
+  const effectiveSource = extraOpts.source || cdpOptions.source || 'cli-live';
+  const queryFn = typeof cdpOptions._queryLiveWindow === 'function'
+    ? cdpOptions._queryLiveWindow
+    : (typeof extraOpts._queryLiveWindow === 'function' ? extraOpts._queryLiveWindow : queryLiveWindow);
   const liveBefore = await queryFn(cdpOptions);
   if (liveBefore.running && liveBefore.cdpEnabled === false && !liveBefore.pageFound) {
     const guidance = buildManualCdpRestartGuidance(customPath, cdpOptions);
@@ -4482,28 +4632,24 @@ async function runLiveCommand(cdpOptions = {}, customPath = null) {
     err.guidance = guidance;
     throw err;
   }
-  const bridgePrep = typeof cdpOptions._ensureBridge === 'function'
-    ? await cdpOptions._ensureBridge(liveBefore, cdpOptions)
-    : await ensureLiveBridgeIfNeeded(liveBefore, cdpOptions);
+  const ensureBridgeFn = typeof cdpOptions._ensureBridge === 'function'
+    ? cdpOptions._ensureBridge
+    : (typeof extraOpts._ensureBridge === 'function' ? extraOpts._ensureBridge : ensureLiveBridgeIfNeeded);
+  const bridgePrep = await ensureBridgeFn(liveBefore, cdpOptions);
+  const hotInjectOverride = typeof cdpOptions._hotInject === 'function'
+    ? cdpOptions._hotInject
+    : (typeof extraOpts._hotInject === 'function' ? extraOpts._hotInject : null);
   let report;
   try {
-    report = typeof cdpOptions._hotInject === 'function'
-      ? await cdpOptions._hotInject({
-          ...cdpOptions,
-          source: 'cli-live',
-          liveInfo: bridgePrep.liveInfo || null,
-          liveVerified: Boolean(bridgePrep.ready && bridgePrep.liveInfo),
-          preferLiveHost: Boolean(bridgePrep.ready && bridgePrep.backendSource === 'live-host'),
-          clearStaleLiveBridge: Boolean(bridgePrep.clearStaleLiveBridge)
-        })
-      : await tryHotInjectDetailed({
-          ...cdpOptions,
-          source: 'cli-live',
-          liveInfo: bridgePrep.liveInfo || null,
-          liveVerified: Boolean(bridgePrep.ready && bridgePrep.liveInfo),
-          preferLiveHost: Boolean(bridgePrep.ready && bridgePrep.backendSource === 'live-host'),
-          clearStaleLiveBridge: Boolean(bridgePrep.clearStaleLiveBridge)
-        });
+    const injectFn = hotInjectOverride || tryHotInjectDetailed;
+    report = await injectFn({
+      ...cdpOptions,
+      source: effectiveSource,
+      liveInfo: bridgePrep.liveInfo || null,
+      liveVerified: Boolean(bridgePrep.ready && bridgePrep.liveInfo),
+      preferLiveHost: Boolean(bridgePrep.ready && bridgePrep.backendSource === 'live-host'),
+      clearStaleLiveBridge: Boolean(bridgePrep.clearStaleLiveBridge)
+    });
   } catch (liveErr) {
     await rollbackPreparedLiveBridge(bridgePrep);
     throw liveErr;
@@ -4522,21 +4668,49 @@ async function runLiveCommand(cdpOptions = {}, customPath = null) {
   if (bridgePrep.previousLiveInfo) {
     await shutdownLiveHostGracefully(bridgePrep.previousLiveInfo);
   }
-  return report;
+  let runtimeI18nReport = null;
+  const injectRuntimeI18nOverride = typeof extraOpts._injectRuntimeI18n === 'function'
+    ? extraOpts._injectRuntimeI18n
+    : (typeof cdpOptions._injectRuntimeI18n === 'function' ? cdpOptions._injectRuntimeI18n : null);
+  const canRunRuntimeI18n = Boolean(injectRuntimeI18nOverride) || !hotInjectOverride;
+  if (canRunRuntimeI18n) {
+    const chineseOpt = typeof extraOpts.chinese === 'boolean' ? extraOpts.chinese : cdpOptions.chinese;
+    const i18nCfg = resolveRuntimeChineseConfig({
+      stateDir: effectiveStateDir,
+      ...(typeof chineseOpt === 'boolean' ? { enabled: chineseOpt } : {})
+    });
+    if (i18nCfg.shouldInject) {
+      const injectFn = injectRuntimeI18nOverride || injectRuntimeI18nIntoTargets;
+      const effectivePort = cdpOptions.port || liveBefore?.cdpPort || liveBefore?.port || undefined;
+      try {
+        runtimeI18nReport = await injectFn({
+          ...cdpOptions,
+          ...(effectivePort ? { port: effectivePort } : {}),
+          ...(effectiveStateDir ? { stateDir: effectiveStateDir } : {}),
+          ...(extraOpts.rootDir ? { rootDir: extraOpts.rootDir } : {}),
+          ...(extraOpts.bundleDir ? { rootDir: path.resolve(extraOpts.bundleDir) } : {}),
+          chineseConfig: i18nCfg
+        });
+      } catch (i18nErr) {
+        runtimeI18nReport = { ok: false, error: i18nErr?.message || String(i18nErr) };
+      }
+    }
+  }
+  return runtimeI18nReport ? { ...report, runtimeI18n: runtimeI18nReport } : report;
 }
 
 const CLI_VALUE_FLAGS = new Set([
   '--path', '--backup', '--port', '--proxy-url', '--bypass', '--out', '--name',
   '--mode', '--limit', '--tier', '--title', '--context', '--brand', '--lang',
   '--account', '-a', '--model', '--session', '--cwd', '--interval', '--cli-path',
-  '--ag-dir', '--cli-dir', '--state-dir', '--plugin-dir'
+  '--ag-dir', '--cli-dir', '--state-dir', '--plugin-dir', '--target-pid', '--proxy-script'
 ]);
 
 const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
   '--export', '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
-  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive', '--force',
+  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive',
   '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
   '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher', '--pure-meter-only'
 ]);
@@ -4630,6 +4804,12 @@ function printUsage() {
 function parseCliArgs(args = []) {
   let cmd = null;
   let positionalExtraCount = 0;
+  const flagValues = Object.create(null);
+  const booleanFlags = Object.create(null);
+  const flagOccurrences = Object.create(null);
+  const flagEntries = [];
+  const positionals = [];
+  const normalizedArgs = [];
 
   for (let i = 0; i < args.length; i++) {
     const a = String(args[i] ?? '');
@@ -4637,14 +4817,40 @@ function parseCliArgs(args = []) {
       return { cmd: 'help', showHelp: true, exitCode: 1, reason: 'help', unknownArg: null };
     }
     if (a.startsWith('-')) {
+      const eqIdx = a.indexOf('=');
+      if (eqIdx > 0) {
+        const flagName = a.slice(0, eqIdx);
+        const eqValue = a.slice(eqIdx + 1);
+        if (CLI_VALUE_FLAGS.has(flagName)) {
+          if (!eqValue || eqValue.startsWith('-')) {
+            return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_flag_value', unknownArg: flagName };
+          }
+          flagValues[flagName] = eqValue;
+          flagOccurrences[flagName] = (flagOccurrences[flagName] || 0) + 1;
+          flagEntries.push([flagName, eqValue]);
+          normalizedArgs.push(flagName, eqValue);
+          continue;
+        }
+        return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unknown_flag', unknownArg: a };
+      }
       if (CLI_VALUE_FLAGS.has(a)) {
         if (i + 1 >= args.length) {
           return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_value', unknownArg: a };
         }
+        const nextVal = String(args[i + 1] ?? '');
+        if (!nextVal || nextVal.startsWith('-')) {
+          return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_flag_value', unknownArg: a };
+        }
+        flagValues[a] = nextVal;
+        flagOccurrences[a] = (flagOccurrences[a] || 0) + 1;
+        flagEntries.push([a, nextVal]);
+        normalizedArgs.push(a, nextVal);
         i++;
         continue;
       }
       if (CLI_BOOLEAN_FLAGS.has(a)) {
+        booleanFlags[a] = true;
+        normalizedArgs.push(a);
         continue;
       }
       return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unknown_flag', unknownArg: a };
@@ -4655,16 +4861,52 @@ function parseCliArgs(args = []) {
         return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unknown_command', unknownArg: a };
       }
       cmd = lower;
+      normalizedArgs.push(lower);
       continue;
     }
     if (CLI_POS_ARG_COMMANDS.has(cmd) && positionalExtraCount === 0) {
       positionalExtraCount++;
+      positionals.push(a);
+      normalizedArgs.push(a);
       continue;
     }
     return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unexpected_arg', unknownArg: a };
   }
 
-  return { cmd: cmd || 'install', showHelp: false, exitCode: 0, reason: null, unknownArg: null };
+  return {
+    cmd: cmd || 'install',
+    showHelp: false,
+    exitCode: 0,
+    reason: null,
+    unknownArg: null,
+    flagValues,
+    booleanFlags,
+    flagOccurrences,
+    flagEntries,
+    positionals,
+    normalizedArgs
+  };
+}
+
+function getParsedFlagValue(parsedArgs, ...flagNames) {
+  if (!parsedArgs || typeof parsedArgs !== 'object') return undefined;
+  const entries = Array.isArray(parsedArgs.flagEntries) ? parsedArgs.flagEntries : null;
+  if (entries) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (flagNames.includes(entries[i][0])) {
+        return entries[i][1];
+      }
+    }
+  }
+  const vals = parsedArgs.flagValues;
+  if (vals) {
+    for (let i = flagNames.length - 1; i >= 0; i--) {
+      if (Object.prototype.hasOwnProperty.call(vals, flagNames[i])) {
+        return vals[flagNames[i]];
+      }
+    }
+  }
+  return undefined;
 }
 
 function formatCliInstallTerminalHint(platform = process.platform) {
@@ -4681,7 +4923,9 @@ async function main() {
   const args = process.argv.slice(2);
   const parsedArgs = parseCliArgs(args);
   if (parsedArgs.showHelp) {
-    if (parsedArgs.unknownArg) {
+    if (parsedArgs.reason === 'missing_flag_value' || parsedArgs.reason === 'missing_value') {
+      console.error(`缺少参数值 (${parsedArgs.reason}): ${parsedArgs.unknownArg}`);
+    } else if (parsedArgs.unknownArg) {
       console.error(`未知或无效参数: ${parsedArgs.unknownArg}`);
     }
     printUsage();
@@ -4689,6 +4933,8 @@ async function main() {
     return;
   }
   const cmd = parsedArgs.cmd;
+  const getFlag = (...names) => getParsedFlagValue(parsedArgs, ...names);
+  const hasFlag = (name) => Boolean(parsedArgs.booleanFlags && parsedArgs.booleanFlags[name]);
   if (cmd === 'live' || cmd === 'watch') {
     const staged = getStagedLiveRuntime();
     if (staged && compareVersions(staged.version, PROJECT_VERSION) > 0) {
@@ -4701,32 +4947,29 @@ async function main() {
       return;
     }
   }
-  const pathIdx = args.indexOf('--path');
-  const customPath = pathIdx >= 0 ? args[pathIdx + 1] : null;
-  const backupIdx = args.indexOf('--backup');
-  const customBackup = backupIdx >= 0 ? args[backupIdx + 1] : null;
-  const portIdx = args.indexOf('--port');
-  const explicitPort = portIdx >= 0 ? parseExplicitPort(args[portIdx + 1]) : null;
-  if (portIdx >= 0 && !explicitPort) {
-    throw new Error(`无效的 --port 参数: ${args[portIdx + 1]}`);
+  const customPath = getFlag('--path') ?? null;
+  const customBackup = getFlag('--backup') ?? null;
+  const rawPortFlag = getFlag('--port');
+  const explicitPort = rawPortFlag !== undefined ? parseExplicitPort(rawPortFlag) : null;
+  if (rawPortFlag !== undefined && !explicitPort) {
+    throw new Error(`无效的 --port 参数: ${rawPortFlag}`);
   }
-  const stateDirIdx = args.indexOf('--state-dir');
-  const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+  const customStateDir = getFlag('--state-dir') ?? null;
   const resolvedStateDir = customStateDir ? path.resolve(customStateDir) : null;
   if (resolvedStateDir && !process.env.AG_METER_STATE_DIR) {
     process.env.AG_METER_STATE_DIR = resolvedStateDir;
   }
   if (cmd === 'quota-snapshot') {
-    const isAccount = arg => arg === '--account' || arg === '-a';
-    const i = args.findIndex(isAccount);
-    if (i >= 0 && (!args[i + 1]?.trim() || args[i + 1].startsWith('-') || args.slice(i + 1).some(isAccount))) {
+    const accountOccurrences = (parsedArgs.flagOccurrences?.['--account'] || 0) + (parsedArgs.flagOccurrences?.['-a'] || 0);
+    const accountArg = getFlag('--account', '-a');
+    if (accountOccurrences > 1 || (accountOccurrences === 1 && !String(accountArg || '').trim())) {
       console.log(JSON.stringify({ ok: false, reason: 'invalid_account' }));
       process.exitCode = 1;
       return;
     }
     const result = await require(resolveLibModule('meter-collector')).runQuotaSnapshot({
-      account: i >= 0 ? args[i + 1] : undefined,
-      exportOnly: args.includes('--export'), dryRun: args.includes('--dry-run'),
+      account: accountOccurrences === 1 ? accountArg : undefined,
+      exportOnly: hasFlag('--export'), dryRun: hasFlag('--dry-run'),
       ...(resolvedStateDir ? { stateDir: resolvedStateDir } : {})
     });
     console.log(JSON.stringify(result));
@@ -4959,38 +5202,34 @@ async function main() {
       process.exitCode = 1;
     }
   } else if (cmd === 'update') {
-    const stateDirIdx = args.indexOf('--state-dir');
-    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
     await cmdUpdate(customPath, cdpOptions, {
-      checkOnly: args.includes('--check') || args.includes('--check-only'),
-      beta: args.includes('--beta'),
-      wantLive: args.includes('--live'),
-      wantWatch: args.includes('--watch'),
-      wantInstall: args.includes('--install'),
+      checkOnly: hasFlag('--check') || hasFlag('--check-only'),
+      beta: hasFlag('--beta'),
+      wantLive: hasFlag('--live'),
+      wantWatch: hasFlag('--watch'),
+      wantInstall: hasFlag('--install'),
       relaunch: isRelaunch,
       noLaunch: isNoLaunch,
       forceMacAsar: isForceMacAsar,
-      json: args.includes('--json'),
-      silent: args.includes('--silent'),
+      json: hasFlag('--json'),
+      silent: hasFlag('--silent'),
       stateDir: customStateDir || undefined
     });
   } else if (cmd === 'live') {
-    const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
+    const chineseOpt = hasFlag('--chinese') ? true : (hasFlag('--no-chinese') ? false : undefined);
     await cmdLive(customPath, cdpOptions, {
       relaunch: isRelaunch,
       autoRecover: false,
       liveOnly: true,
       autoLaunch: !isNoLaunch,
-      quietNoWindow: args.includes('--quiet-no-window'),
+      quietNoWindow: hasFlag('--quiet-no-window'),
       ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
     });
   } else if (cmd === 'watch') {
-    const isPersistent = args.includes('--persistent');
-    const isLiveOnly = args.includes('--live-only');
-    const isSilent = args.includes('--silent');
-    const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
-    const stateDirIdx = args.indexOf('--state-dir');
-    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    const isPersistent = hasFlag('--persistent');
+    const isLiveOnly = hasFlag('--live-only');
+    const isSilent = hasFlag('--silent');
+    const chineseOpt = hasFlag('--chinese') ? true : (hasFlag('--no-chinese') ? false : undefined);
     if (!isSilent) {
       console.log(
         isPersistent
@@ -5021,12 +5260,10 @@ async function main() {
     }
   } else if (cmd === 'guard-status' || cmd === 'guard:enable' || cmd === 'guard:disable') {
     const { getHostGuardOverview, enableHostGuard, disableHostGuard } = require(resolveLibModule('host-guard'));
-    const stateDirIdx = args.indexOf('--state-dir');
-    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
-    const wantJson = args.includes('--json');
-    const isLiveOnly = args.includes('--live-only');
-    const noDaemon = args.includes('--no-daemon');
-    const noAutostart = args.includes('--no-autostart');
+    const wantJson = hasFlag('--json');
+    const isLiveOnly = hasFlag('--live-only');
+    const noDaemon = hasFlag('--no-daemon');
+    const noAutostart = hasFlag('--no-autostart');
     if (cmd === 'guard:enable') {
       const res = await enableHostGuard({
         asarPath: customPath,
@@ -5143,16 +5380,11 @@ async function main() {
       installMacDockLauncher,
       removeMacDockLauncher
     } = require(resolveLibModule('autostart'));
-    const getFlagVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
-    };
-    const wantJson = args.includes('--json');
     const launcherOpts = {
       port: cdpOptions.port,
       asarPath: customPath || undefined,
-      outDir: getFlagVal('--out'),
-      name: getFlagVal('--name'),
+      outDir: getFlag('--out'),
+      name: getFlag('--name'),
       version: PROJECT_VERSION
     };
     if (cmd === 'launcher:install') {
@@ -5160,9 +5392,10 @@ async function main() {
       const res = installMacDockLauncher({
         ...launcherOpts,
         sourceAppPath: hostTarget?.appBundlePath || '/Applications/Antigravity.app',
-        addToDock: args.includes('--add-to-dock'),
-        noRelaunch: args.includes('--no-relaunch')
+        addToDock: hasFlag('--add-to-dock'),
+        noRelaunch: hasFlag('--no-relaunch')
       });
+      const wantJson = hasFlag('--json');
       if (wantJson) {
         console.log(JSON.stringify(res, null, 2));
       } else if (!res.ok) {
@@ -5178,6 +5411,7 @@ async function main() {
       }
       if (!res.ok) process.exitCode = 1;
     } else if (cmd === 'launcher:status') {
+      const wantJson = hasFlag('--json');
       const res = getMacDockLauncherStatus(launcherOpts);
       if (wantJson) {
         console.log(JSON.stringify(res, null, 2));
@@ -5189,9 +5423,10 @@ async function main() {
         console.log(`   - 已固定到 Dock: ${res.inDock ? '是' : '否'}`);
       }
     } else if (cmd === 'launcher:remove') {
+      const wantJson = hasFlag('--json');
       const res = removeMacDockLauncher({
         ...launcherOpts,
-        removeFromDock: !args.includes('--keep-dock')
+        removeFromDock: !hasFlag('--keep-dock')
       });
       if (wantJson) {
         console.log(JSON.stringify(res, null, 2));
@@ -5205,10 +5440,11 @@ async function main() {
       }
       if (!res.ok) process.exitCode = 1;
     } else if (cmd === 'launcher:run') {
+      const wantJson = hasFlag('--json');
       const res = await runMacDockLauncher(customPath, cdpOptions, {
-        relaunch: !args.includes('--no-relaunch'),
-        forceRelaunch: args.includes('--force-relaunch') || args.includes('--relaunch'),
-        noTun: args.includes('--no-tun')
+        relaunch: !hasFlag('--no-relaunch'),
+        forceRelaunch: hasFlag('--force-relaunch') || hasFlag('--relaunch'),
+        noTun: hasFlag('--no-tun')
       });
       if (wantJson) {
         console.log(JSON.stringify(res, null, 2));
@@ -5220,9 +5456,7 @@ async function main() {
       if (!res.ok) process.exitCode = 1;
     }
   } else if (cmd === 'restore' || cmd === 'uninstall') {
-    const restoreAll = args.includes('--all');
-    const stateDirIdx = args.indexOf('--state-dir');
-    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    const restoreAll = hasFlag('--all');
     const res = await restore({ path: customPath, force: isForce, allowIntegrityOverride: isForceMacAsar, ...(customStateDir ? { stateDir: customStateDir } : {}), ...cdpOptions });
     const effectiveStateDir = customStateDir || getStateDir();
     let shouldDisableGlobalGuard = !customPath;
@@ -5334,11 +5568,9 @@ async function main() {
       }
     }
   } else if (cmd === 'unlock') {
-    const modeIdx = args.indexOf('--mode');
-    const modeVal = modeIdx >= 0 ? args[modeIdx + 1] : undefined;
-    const limitIdx = args.indexOf('--limit');
-    const limitVal = limitIdx >= 0 ? args[limitIdx + 1] : undefined;
-    const noCliSync = args.includes('--no-cli-sync') || args.includes('--no-sync');
+    const modeVal = getFlag('--mode');
+    const limitVal = getFlag('--limit');
+    const noCliSync = hasFlag('--no-cli-sync') || hasFlag('--no-sync');
     const targetBin = resolveUnlockCliOrCustomTarget();
     console.log(`正在执行 ${isCliTarget && !customPath ? 'Antigravity CLI (agy)' : 'Antigravity 后端'}上下文长度调整...`);
     console.log(`${AUTHOR_INFO.credit} (${AUTHOR_INFO.url})`);
@@ -5367,10 +5599,6 @@ async function main() {
     console.log(JSON.stringify(st, null, 2));
   } else if (cmd === 'enhance') {
     const { applyEnhancePatch } = require(resolveLibModule('meter-enhance'));
-    const getFlag = (flag) => {
-      const i = args.indexOf(flag);
-      return i >= 0 ? args[i + 1] : undefined;
-    };
     const tierVal = getFlag('--tier');
     const titleVal = getFlag('--title');
     const ctxVal = getFlag('--context');
@@ -5450,8 +5678,7 @@ async function main() {
     }
   } else if (cmd === 'autoguard:enable') {
     const { applyAutoGuard } = require(resolveLibModule('meter-autoguard'));
-    const modeIdx = args.indexOf('--mode');
-    const modeVal = modeIdx >= 0 ? args[modeIdx + 1] : undefined;
+    const modeVal = getFlag('--mode');
     const res = applyAutoGuard(modeVal ? { mode: modeVal } : {});
     if (!res.ok) throw new Error(res.error);
     console.log(`已开启 Auto 智能审批护栏 (模式: ${res.status?.mode || 'smart'})。`);
@@ -5573,8 +5800,7 @@ async function main() {
     const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require(resolveLibModule('launcher-config'));
     const cfg = loadModulesConfig();
     const enable = cmd === 'proxy:enable';
-    const proxyUrlFlagIdx = args.indexOf('--proxy-url');
-    const rawFlagUrl = proxyUrlFlagIdx >= 0 ? String(args[proxyUrlFlagIdx + 1] || '').trim() : '';
+    const rawFlagUrl = String(getFlag('--proxy-url') || '').trim();
     let resolvedProxyUrl = null;
     if (enable) {
       const { parseAndValidateProxyUrl } = require(resolveLibModule('meter-proxy'));
@@ -5636,7 +5862,7 @@ async function main() {
       console.log('   - 请完全退出 Antigravity（含托盘图标）后重新打开，即可恢复直连登录。');
     }
   } else if (cmd === 'proxy:set') {
-    const rawUrl = args[1] && !args[1].startsWith('-') ? args[1] : args[2];
+    const rawUrl = parsedArgs.positionals?.[0] || null;
     if (!rawUrl) throw new Error('请提供有效的代理地址，例如: node cli.js proxy:set http://127.0.0.1:7890');
     const { parseAndValidateProxyUrl } = require(resolveLibModule('meter-proxy'));
     const check = parseAndValidateProxyUrl(rawUrl);
@@ -5682,7 +5908,7 @@ async function main() {
   } else if (cmd === 'proxy:test') {
     const { loadModulesConfig, testProxyHealth } = require(resolveLibModule('modules-config'));
     const cfg = loadModulesConfig();
-    const urlToTest = args[1] && !args[1].startsWith('-') ? args[1] : cfg.modules.proxy.proxyUrl;
+    const urlToTest = parsedArgs.positionals?.[0] || cfg.modules.proxy.proxyUrl;
     const safeUrlToTest = redactProxyUrl(urlToTest) || '(未配置)';
     console.log(`正在分层检测代理地址连通性: ${safeUrlToTest}...`);
     const r = await testProxyHealth(urlToTest);
@@ -5710,20 +5936,10 @@ async function main() {
       redactProxyUrl
     } = require(resolveLibModule('meter-proxy'));
     const { loadModulesConfig } = require(resolveLibModule('modules-config'));
-    const getFlagVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
-    };
-    let posUrl = null;
-    for (let i = 1; i < args.length; i++) {
-      if (CLI_VALUE_FLAGS.has(args[i])) { i++; continue; }
-      if (args[i].startsWith('-')) continue;
-      posUrl = args[i];
-      break;
-    }
+    const posUrl = parsedArgs.positionals?.[0] || null;
     const cfg = loadModulesConfig();
-    const proxyUrl = getFlagVal('--proxy-url') || posUrl || cfg?.modules?.proxy?.proxyUrl || '';
-    const bypassFlag = getFlagVal('--bypass');
+    const proxyUrl = getFlag('--proxy-url') || posUrl || cfg?.modules?.proxy?.proxyUrl || '';
+    const bypassFlag = getFlag('--bypass');
     const noProxy = bypassFlag !== undefined ? bypassFlag : cfg?.modules?.proxy?.bypassList;
 
     if (cmd === 'proxy:launch') {
@@ -5740,7 +5956,7 @@ async function main() {
         env: spec.env,
         windowsHide: false
       });
-      child.unref();
+      attachDetachedSpawnSafely(child);
       console.log(`已免改盘启动 Antigravity (PID: ${child.pid || 'unknown'})`);
       console.log(`   - 可执行文件: ${exePath}`);
       console.log(`   - 本地代理: ${redactProxyUrl(spec.proxyUrl)}`);
@@ -5750,9 +5966,9 @@ async function main() {
         asarPath: customPath,
         proxyUrl,
         noProxy,
-        outDir: getFlagVal('--out'),
-        shortcutName: getFlagVal('--name'),
-        createShortcut: !args.includes('--no-shortcut'),
+        outDir: getFlag('--out'),
+        shortcutName: getFlag('--name'),
+        createShortcut: !hasFlag('--no-shortcut'),
         recoverCliPath: path.join(__dirname, 'cli.js')
       });
       console.log('已生成独立免 TUN 启动器（不修改 app.asar，跨客户端升级有效）：');
@@ -5763,22 +5979,18 @@ async function main() {
     }
   } else if (cmd === 'usage') {
     const { queryCliUsage, formatCliUsageText } = require(resolveLibModule('meter-cli-monitor'));
-    const getVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : null;
-    };
     let period = 'all';
-    if (args.includes('--today')) period = 'today';
-    else if (args.includes('--week')) period = 'week';
-    else if (args.includes('--month')) period = 'month';
-    const wantJson = args.includes('--json');
+    if (hasFlag('--today')) period = 'today';
+    else if (hasFlag('--week')) period = 'week';
+    else if (hasFlag('--month')) period = 'month';
+    const wantJson = hasFlag('--json');
     const res = await queryCliUsage({
       period,
-      account: getVal('--account'),
-      model: getVal('--model'),
-      agDir: getVal('--ag-dir') || undefined,
-      agCliDir: getVal('--cli-dir') || undefined,
-      stateDir: getVal('--state-dir') || undefined,
+      account: getFlag('--account', '-a') ?? null,
+      model: getFlag('--model') ?? null,
+      agDir: getFlag('--ag-dir') || undefined,
+      agCliDir: getFlag('--cli-dir') || undefined,
+      stateDir: getFlag('--state-dir') || undefined,
       readOnly: true
     });
     if (wantJson) {
@@ -5789,35 +6001,27 @@ async function main() {
     if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'monitor') {
     const { runCliMonitor } = require(resolveLibModule('meter-cli-monitor'));
-    const getVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : null;
-    };
-    const intervalVal = getVal('--interval');
+    const intervalVal = getFlag('--interval');
     await runCliMonitor({
-      sessionFilter: getVal('--session'),
-      cwdFilter: getVal('--cwd'),
-      compact: args.includes('--compact'),
-      once: args.includes('--once'),
-      json: args.includes('--json'),
+      sessionFilter: getFlag('--session') ?? null,
+      cwdFilter: getFlag('--cwd') ?? null,
+      compact: hasFlag('--compact'),
+      once: hasFlag('--once'),
+      json: hasFlag('--json'),
       intervalMs: intervalVal ? Number(intervalVal) : 2000,
-      agDir: getVal('--ag-dir') || undefined,
-      agCliDir: getVal('--cli-dir') || undefined,
-      stateDir: getVal('--state-dir') || undefined,
+      agDir: getFlag('--ag-dir') || undefined,
+      agCliDir: getFlag('--cli-dir') || undefined,
+      stateDir: getFlag('--state-dir') || undefined,
       readOnly: true
     });
   } else if (cmd === 'launch-cli') {
     const { resolveCliExecutable, launchCliSession, maskLaunchCliResultForDisplay } = require(resolveLibModule('meter-cli-launcher'));
-    const getVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : null;
-    };
-    const cliPathArg = getVal('--cli-path');
-    const cwdArg = getVal('--cwd');
-    const modelArg = getVal('--model');
-    const accountArg = getVal('--account') || getVal('-a');
-    const dryRun = args.includes('--dry-run');
-    const wantJson = args.includes('--json');
+    const cliPathArg = getFlag('--cli-path') ?? null;
+    const cwdArg = getFlag('--cwd') ?? null;
+    const modelArg = getFlag('--model') ?? null;
+    const accountArg = getFlag('--account', '-a') ?? null;
+    const dryRun = hasFlag('--dry-run');
+    const wantJson = hasFlag('--json');
     const detectRes = resolveCliExecutable(cliPathArg);
     if (!detectRes.ok) {
       if (wantJson) console.log(JSON.stringify(detectRes, null, 2));
@@ -5830,7 +6034,7 @@ async function main() {
       cwd: cwdArg || process.cwd(),
       model: modelArg || undefined,
       account: accountArg || undefined,
-      stateDir: getVal('--state-dir') || undefined,
+      stateDir: getFlag('--state-dir') || undefined,
       dryRun
     });
     const launchRes = maskLaunchCliResultForDisplay(rawLaunchRes);
@@ -5848,16 +6052,12 @@ async function main() {
     if (!launchRes.ok) process.exitCode = 1;
   } else if (cmd === 'context-set') {
     const { saveCliModelContextPreference, parseCliWindowString } = require(resolveLibModule('meter-cli-monitor'));
-    const getVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : null;
-    };
-    const modelArg = getVal('--model');
-    const modeArg = getVal('--mode') || 'fixed';
-    const limitArg = getVal('--limit');
-    const clearFlag = args.includes('--clear');
-    const syncCli = args.includes('--sync-cli-settings');
-    const wantJson = args.includes('--json');
+    const modelArg = getFlag('--model') ?? null;
+    const modeArg = getFlag('--mode') || 'fixed';
+    const limitArg = getFlag('--limit') ?? null;
+    const clearFlag = hasFlag('--clear');
+    const syncCli = hasFlag('--sync-cli-settings');
+    const wantJson = hasFlag('--json');
     const parsedLimit = limitArg != null ? parseCliWindowString(limitArg) : null;
     const res = saveCliModelContextPreference({
       model: modelArg,
@@ -5865,8 +6065,8 @@ async function main() {
       limitTokens: parsedLimit,
       clear: clearFlag,
       syncCliSettings: syncCli,
-      stateDir: getVal('--state-dir') || undefined,
-      agCliDir: getVal('--cli-dir') || undefined
+      stateDir: getFlag('--state-dir') || undefined,
+      agCliDir: getFlag('--cli-dir') || undefined
     });
     if (wantJson) {
       console.log(JSON.stringify(res, null, 2));
@@ -5880,14 +6080,10 @@ async function main() {
   } else if (cmd === 'context-status') {
     const { resolveCliModelContextBudget } = require(resolveLibModule('meter-cli-monitor'));
     const { getPluginSettings } = require(resolveLibModule('meter-collector'));
-    const getVal = (flag) => {
-      const idx = args.indexOf(flag);
-      return idx >= 0 ? args[idx + 1] : null;
-    };
-    const modelArg = getVal('--model');
-    const stateDirArg = getVal('--state-dir') || undefined;
-    const cliDirArg = getVal('--cli-dir') || undefined;
-    const wantJson = args.includes('--json');
+    const modelArg = getFlag('--model') ?? null;
+    const stateDirArg = getFlag('--state-dir') || undefined;
+    const cliDirArg = getFlag('--cli-dir') || undefined;
+    const wantJson = hasFlag('--json');
     const cliBin = detectCliBinary(null);
     const cliGate = cliBin ? await analyzeBinaryAsync(cliBin) : null;
     const settingsSnap = getPluginSettings({ stateDir: stateDirArg });
@@ -5917,9 +6113,9 @@ async function main() {
     }
   } else if (cmd === 'ui' || cmd === 'dashboard') {
     const { startCliUiServer } = require(resolveLibModule('meter-cli-ui'));
-    const portArg = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) : undefined;
-    const noOpen = args.includes('--no-open');
-    const stateDirArg = args.includes('--state-dir') ? args[args.indexOf('--state-dir') + 1] : undefined;
+    const portArg = explicitPort ?? undefined;
+    const noOpen = hasFlag('--no-open');
+    const stateDirArg = getFlag('--state-dir') || undefined;
     const srv = await startCliUiServer({
       port: portArg,
       noOpen,
@@ -5935,11 +6131,12 @@ async function main() {
   } else if (cmd === 'statusline') {
     const { scanCliSessions, formatCliStatusLine, resolveCliModelContextBudget } = require(resolveLibModule('meter-cli-monitor'));
     const { getProcessSessionBinding, recordProcessSessionBinding } = require(resolveLibModule('meter-cli-companion'));
-    const stateDirArg = args.includes('--state-dir') ? args[args.indexOf('--state-dir') + 1] : undefined;
-    const agDirArg = args.includes('--ag-dir') ? args[args.indexOf('--ag-dir') + 1] : undefined;
-    const cliDirArg = args.includes('--cli-dir') ? args[args.indexOf('--cli-dir') + 1] : undefined;
-    const sessionArg = args.includes('--session') ? args[args.indexOf('--session') + 1] : undefined;
-    const pidArg = args.includes('--target-pid') ? Number(args[args.indexOf('--target-pid') + 1]) : process.ppid;
+    const stateDirArg = getFlag('--state-dir') || undefined;
+    const agDirArg = getFlag('--ag-dir') || undefined;
+    const cliDirArg = getFlag('--cli-dir') || undefined;
+    const sessionArg = getFlag('--session') || undefined;
+    const rawTargetPid = getFlag('--target-pid');
+    const pidArg = rawTargetPid !== undefined ? Number(rawTargetPid) : process.ppid;
     const companionPidEnv = Number(process.env.AG_METER_COMPANION_PID || 0);
 
     let stdinSessionId = null;
@@ -5947,32 +6144,11 @@ async function main() {
     let stdinCwd = null;
     if (!process.stdin.isTTY) {
       try {
-        const stdinBuf = await new Promise((resolve) => {
-          let chunks = '';
-          const timer = setTimeout(() => {
-            try { process.stdin.pause(); } catch {}
-            resolve(chunks);
-          }, 80);
-          process.stdin.setEncoding('utf8');
-          process.stdin.on('data', chunk => {
-            chunks += chunk;
-            if (chunks.includes('}') || chunks.length > 4096) {
-              clearTimeout(timer);
-              resolve(chunks);
-            }
-          });
-          process.stdin.on('end', () => {
-            clearTimeout(timer);
-            resolve(chunks);
-          });
-          process.stdin.on('error', () => {
-            clearTimeout(timer);
-            resolve('');
-          });
-          process.stdin.resume();
+        const parsed = await readStatuslineStdinJson(process.stdin, {
+          maxBytes: STATUSLINE_STDIN_MAX_BYTES,
+          timeoutMs: 120
         });
-        if (stdinBuf && stdinBuf.trim().startsWith('{')) {
-          const parsed = JSON.parse(stdinBuf.trim());
+        if (parsed && typeof parsed === 'object') {
           stdinSessionId = parsed.session_id || parsed.sessionId || parsed.conversation_id || null;
           stdinCwd = parsed.cwd || parsed.workspace?.current_dir || parsed.workspace?.project_dir || null;
           if (typeof parsed.model === 'string') {
@@ -6035,7 +6211,7 @@ async function main() {
     process.stdout.write(line + '\n');
   } else if (cmd === 'install-cli' || (cmd === 'install' && isCliTarget)) {
     const { installCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
-    const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
+    const proxyArg = getFlag('--proxy-script');
     const res = installCliAdapter({ proxyScript: proxyArg });
     if (!res.ok) {
       throw new Error(res.error || 'CLI 终端常驻适配安装失败');
@@ -6046,7 +6222,7 @@ async function main() {
     console.log(`   - 终端生效: ${formatCliInstallTerminalHint(process.platform)}`);
   } else if (cmd === 'restore-cli' || (cmd === 'restore' && isCliTarget)) {
     const { restoreCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
-    const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
+    const proxyArg = getFlag('--proxy-script');
     const res = restoreCliAdapter({ proxyScript: proxyArg });
     if (!res.ok) {
       throw new Error(res.error || 'CLI 终端常驻适配还原失败');
@@ -6070,20 +6246,11 @@ async function main() {
     }
   } else if (cmd === 'install-plugin' || cmd === 'migrate-to-plugin') {
     const { installNativePlugin } = require(resolveLibModule('native-plugin-installer'));
-    const parseFlagValue = (flag) => {
-      const idx = args.indexOf(flag);
-      if (idx < 0) return undefined;
-      const val = String(args[idx + 1] || '').trim();
-      if (!val || val.startsWith('--')) {
-        throw new Error(`${flag} 参数缺少有效的目录路径`);
-      }
-      return val;
-    };
-    const pluginDirArg = parseFlagValue('--plugin-dir');
-    const stateDirArg = parseFlagValue('--state-dir');
-    const mountMode = args.includes('--sidecar-only') ? 'sidecar-only' : 'dual';
-    const restoreLegacyAsar = cmd === 'migrate-to-plugin' || args.includes('--restore-asar');
-    const configureLauncher = !args.includes('--no-launcher');
+    const pluginDirArg = getFlag('--plugin-dir');
+    const stateDirArg = getFlag('--state-dir');
+    const mountMode = hasFlag('--sidecar-only') ? 'sidecar-only' : 'dual';
+    const restoreLegacyAsar = cmd === 'migrate-to-plugin' || hasFlag('--restore-asar');
+    const configureLauncher = !hasFlag('--no-launcher');
     const res = await installNativePlugin({
       sourceDir: __dirname,
       pluginDir: pluginDirArg,
@@ -6112,23 +6279,14 @@ async function main() {
     console.log(`   - 下一步: 打开 Antigravity 左侧 Customizations / Plugins -> Installed 启用 AGY-Context，并从桌面快捷方式或侧栏「重启客户端」启动生效.`);
   } else if (cmd === 'uninstall-plugin') {
     const { uninstallNativePlugin } = require(resolveLibModule('native-plugin-installer'));
-    const parseUninstallFlag = (flag) => {
-      const idx = args.indexOf(flag);
-      if (idx < 0) return undefined;
-      const val = String(args[idx + 1] || '').trim();
-      if (!val || val.startsWith('--')) {
-        throw new Error(`${flag} 参数缺少有效的目录路径`);
-      }
-      return val;
-    };
-    const pluginDirArg = parseUninstallFlag('--plugin-dir');
-    const stateDirArg = parseUninstallFlag('--state-dir');
+    const pluginDirArg = getFlag('--plugin-dir');
+    const stateDirArg = getFlag('--state-dir');
     const res = await uninstallNativePlugin({
       sourceDir: __dirname,
       pluginDir: pluginDirArg,
       ...(stateDirArg ? { stateDir: stateDirArg } : {}),
-      cleanLauncher: !args.includes('--keep-launcher'),
-      force: args.includes('--force')
+      cleanLauncher: !hasFlag('--keep-launcher'),
+      force: hasFlag('--force')
     });
     console.log(`AGY-Context 插件卸载完成:`);
     console.log(`   - 目标目录: ${res.pluginDir}`);
@@ -6137,17 +6295,8 @@ async function main() {
   } else if (cmd === 'plugin-status') {
     const { inspectNativeMigrationStatus } = require(resolveLibModule('native-plugin-installer'));
     const { inspectLauncherStatus } = require(resolveLibModule('launcher-config'));
-    const parseStatusFlag = (flag) => {
-      const idx = args.indexOf(flag);
-      if (idx < 0) return undefined;
-      const val = String(args[idx + 1] || '').trim();
-      if (!val || val.startsWith('--')) {
-        throw new Error(`${flag} 参数缺少有效的目录路径`);
-      }
-      return val;
-    };
-    const pluginDirArg = parseStatusFlag('--plugin-dir');
-    const stateDirArg = parseStatusFlag('--state-dir');
+    const pluginDirArg = getFlag('--plugin-dir');
+    const stateDirArg = getFlag('--state-dir');
     const st = inspectNativeMigrationStatus({
       pluginDir: pluginDirArg,
       ...(stateDirArg ? { stateDir: stateDirArg } : {})
@@ -6169,7 +6318,14 @@ async function main() {
 }
 
 module.exports = {
+  CLI_VALUE_FLAGS,
+  STATUSLINE_STDIN_MAX_BYTES,
+  attachDetachedSpawnSafely,
+  isLiveRuntimeI18nActive,
+  isCompleteJsonObjectText,
+  readStatuslineStdinJson,
   parseCliArgs,
+  getParsedFlagValue,
   cmdStatus,
   cmdCheck,
   queryLiveWindow,

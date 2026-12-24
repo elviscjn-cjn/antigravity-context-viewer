@@ -4,15 +4,15 @@ pub mod pdf;
 pub mod text;
 
 use serde_json::{json, Map, Value};
-use std::fs;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
 use crate::attach::counter::Counter;
-use crate::attach::image::{calc_image_tokens, parse_image_dimensions};
-use crate::attach::pdf::{count_pdf_pages, PdfPageResult};
+use crate::attach::image::{calc_image_tokens, parse_image_dimensions_file};
+use crate::attach::pdf::{count_pdf_pages_file, PdfPageResult};
 use crate::attach::text::decode_text_bytes;
 use crate::emit::to_py_json_ascii;
+use crate::fsguard::open_rb_nofollow;
 use crate::py::json::parse_json_py;
 use crate::py::strs::{py_prefix_chars, py_splitext};
 
@@ -66,7 +66,8 @@ pub fn scan_item(item: &Value) -> Value {
 
     let path = Path::new(path_str);
     let scan_res: Result<(), String> = (|| {
-        let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+        let mut file = open_rb_nofollow(path).map_err(|e| e.to_string())?;
+        let meta = file.metadata().map_err(|e| e.to_string())?;
         let size = meta.len();
         file_bytes_opt = Some(size);
         res.insert("fileBytes".to_string(), json!(size));
@@ -75,7 +76,7 @@ pub fn scan_item(item: &Value) -> Value {
         }
 
         if IMAGE_EXTS.contains(&ext.as_str()) {
-            if let Some((w, h)) = parse_image_dimensions(path) {
+            if let Some((w, h)) = parse_image_dimensions_file(&mut file) {
                 let (low, high) = calc_image_tokens(w, h);
                 res.insert("width".to_string(), json!(w));
                 res.insert("height".to_string(), json!(h));
@@ -93,12 +94,19 @@ pub fn scan_item(item: &Value) -> Value {
             is_image_with_low = true;
             Ok(())
         } else if TEXT_EXTS.contains(&ext.as_str()) {
-            let raw = fs::read(path).map_err(|e| e.to_string())?;
+            let mut raw = Vec::new();
+            (&mut file)
+                .take(MAX_BYTES.saturating_add(1))
+                .read_to_end(&mut raw)
+                .map_err(|e| e.to_string())?;
+            if (raw.len() as u64) > MAX_BYTES {
+                return Err("附件超过 256 MiB，本地扫描未完成".to_string());
+            }
             let text = decode_text_bytes(&raw);
             counter.add(&text).map_err(|e| e.to_string())?;
             Ok(())
         } else if ext == ".pdf" {
-            match count_pdf_pages(path) {
+            match count_pdf_pages_file(&mut file, MAX_BYTES) {
                 PdfPageResult::Pages(pages) => {
                     res.insert("pages".to_string(), json!(pages));
                     res.insert("chars".to_string(), json!(0));

@@ -10,6 +10,76 @@ use crate::fsguard::{file_identity, open_rb_nofollow};
 use crate::hook::Abort;
 use crate::py::json::{parse_json_py, py_truthy, strict_int};
 
+pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+pub const DEADLINE_CHECK_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoundedLineRead {
+    Eof,
+    Incomplete { bytes_read: u64 },
+    Line { bytes_read: u64, truncated: bool },
+    TimedOut { bytes_read: u64 },
+}
+
+pub fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    out: &mut Vec<u8>,
+    max_line_bytes: usize,
+    deadline: Instant,
+) -> Result<BoundedLineRead, Abort> {
+    out.clear();
+    let mut bytes_read: u64 = 0;
+    let mut since_check: usize = 0;
+    let mut truncated = false;
+    let mut found_nl = false;
+
+    loop {
+        if since_check >= DEADLINE_CHECK_BYTES {
+            since_check = 0;
+            if Instant::now() > deadline {
+                return Ok(BoundedLineRead::TimedOut { bytes_read });
+            }
+        }
+        let avail = reader.fill_buf().map_err(|_| Abort)?;
+        if avail.is_empty() {
+            break;
+        }
+        let take = match avail.iter().position(|&b| b == b'\n') {
+            Some(pos) => {
+                found_nl = true;
+                pos + 1
+            }
+            None => avail.len(),
+        };
+        if !truncated {
+            if out.len().saturating_add(take) <= max_line_bytes {
+                out.extend_from_slice(&avail[..take]);
+            } else {
+                truncated = true;
+                out.clear();
+                if out.capacity() > DEADLINE_CHECK_BYTES {
+                    out.shrink_to(DEADLINE_CHECK_BYTES);
+                }
+            }
+        }
+        reader.consume(take);
+        bytes_read = bytes_read.saturating_add(take as u64);
+        since_check = since_check.saturating_add(take);
+        if found_nl {
+            return Ok(BoundedLineRead::Line {
+                bytes_read,
+                truncated,
+            });
+        }
+    }
+
+    if bytes_read == 0 {
+        Ok(BoundedLineRead::Eof)
+    } else {
+        Ok(BoundedLineRead::Incomplete { bytes_read })
+    }
+}
+
 fn blake2s_hex(data: &[u8], digest_size: usize) -> String {
     let mut hasher = Blake2sVar::new(digest_size).expect("valid blake2s digest_size");
     hasher.update(data);
@@ -263,7 +333,7 @@ pub fn scan_transcript(
     let mut line = Vec::new();
 
     loop {
-        if (lines & 63) == 0 || bytes_chk >= 262_144 {
+        if (lines & 63) == 0 || bytes_chk >= DEADLINE_CHECK_BYTES {
             bytes_chk = 0;
             if Instant::now() > deadline {
                 let mut f_back = reader.into_inner();
@@ -285,14 +355,40 @@ pub fn scan_transcript(
                 });
             }
         }
-        line.clear();
-        let n = reader.read_until(b'\n', &mut line).map_err(|_| Abort)?;
-        if n == 0 || line.last() != Some(&b'\n') {
-            break;
+        match read_bounded_line(&mut reader, &mut line, MAX_LINE_BYTES, deadline)? {
+            BoundedLineRead::Eof | BoundedLineRead::Incomplete { .. } => break,
+            BoundedLineRead::TimedOut { .. } => {
+                let mut f_back = reader.into_inner();
+                let dig = if start > 0 && off == start {
+                    c_dig_str.clone().unwrap_or_default()
+                } else {
+                    anchor_digest(&mut f_back, off)
+                };
+                return Ok(ScanResult {
+                    timed_out: true,
+                    latest_cp,
+                    latest_uid,
+                    max_step,
+                    offset: off,
+                    ino: st.ino,
+                    dev: st.dev,
+                    mtime_ns: st.mtime_ns,
+                    digest: dig,
+                });
+            }
+            BoundedLineRead::Line {
+                bytes_read,
+                truncated,
+            } => {
+                lines += 1;
+                off = off.saturating_add(bytes_read);
+                bytes_chk = bytes_chk
+                    .saturating_add(bytes_read.min(DEADLINE_CHECK_BYTES as u64) as usize);
+                if truncated {
+                    continue;
+                }
+            }
         }
-        lines += 1;
-        off += n as u64;
-        bytes_chk += n;
 
         if let Some(si_hint) = find_step_index_hint(&line) {
             if si_hint > max_step {

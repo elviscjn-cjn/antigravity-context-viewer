@@ -313,19 +313,24 @@ pub fn parse_ts(val: Option<&Value>) -> Option<f64> {
     }
 }
 
-fn read_tail_records(t_path: &Path) -> Result<Vec<Map<String, Value>>, Abort> {
+pub(crate) fn read_tail_records_with_window(
+    t_path: &Path,
+    tail_bytes: u64,
+) -> Result<Vec<Map<String, Value>>, Abort> {
     let mut f = open_rb_nofollow(t_path).map_err(|_| Abort)?;
     let id = file_identity(&f).map_err(|_| Abort)?;
     let size = id.size;
-    if size == 0 {
+    if size == 0 || tail_bytes == 0 {
         return Ok(Vec::new());
     }
-    let truncated = size > TAIL_BYTES;
-    if truncated {
-        f.seek(SeekFrom::Start(size - TAIL_BYTES))
+    let truncated = size > tail_bytes;
+    let to_read = if truncated {
+        f.seek(SeekFrom::Start(size - tail_bytes - 1))
             .map_err(|_| Abort)?;
-    }
-    let to_read = if truncated { TAIL_BYTES } else { size } as usize;
+        (tail_bytes + 1) as usize
+    } else {
+        size as usize
+    };
     let mut raw = vec![0u8; to_read];
     let mut got = 0usize;
     while got < to_read {
@@ -338,10 +343,17 @@ fn read_tail_records(t_path: &Path) -> Result<Vec<Map<String, Value>>, Abort> {
     raw.truncate(got);
 
     let slice = if truncated {
-        let Some(nl) = raw.iter().position(|&b| b == b'\n') else {
+        if raw.is_empty() {
             return Ok(Vec::new());
-        };
-        &raw[nl + 1..]
+        }
+        if raw[0] == b'\n' {
+            &raw[1..]
+        } else {
+            let Some(rel_nl) = raw[1..].iter().position(|&b| b == b'\n') else {
+                return Ok(Vec::new());
+            };
+            &raw[1 + rel_nl + 1..]
+        }
     } else {
         &raw[..]
     };
@@ -357,6 +369,10 @@ fn read_tail_records(t_path: &Path) -> Result<Vec<Map<String, Value>>, Abort> {
         }
     }
     Ok(records)
+}
+
+fn read_tail_records(t_path: &Path) -> Result<Vec<Map<String, Value>>, Abort> {
+    read_tail_records_with_window(t_path, TAIL_BYTES)
 }
 
 fn load_state(path: &Path) -> Map<String, Value> {
