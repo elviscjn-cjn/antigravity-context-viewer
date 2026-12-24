@@ -304,6 +304,9 @@ test('local-api exports parseExplicitPort and cli.js status / runtime-check.js -
       const path = require('node:path');
       const localApiPath = path.resolve(${JSON.stringify(path.join(__dirname, '..', 'lib', 'local-api.js'))});
       const api = require(localApiPath);
+      // Port parsing does not need the optional attachment scanner. On Windows
+      // the Python app alias may provision a runtime inside the test profile.
+      require(path.join(path.dirname(localApiPath), 'meter-collector.js')).resolvePython = () => null;
       const logPath = ${JSON.stringify(logFile)};
       api.discoverAntigravityCdp = async (opts = {}) => {
         const list = fs.existsSync(logPath) ? JSON.parse(fs.readFileSync(logPath, 'utf8')) : [];
@@ -324,7 +327,7 @@ test('local-api exports parseExplicitPort and cli.js status / runtime-check.js -
     const statusRun = spawnSync(
       process.execPath,
       ['-r', hookFile, path.join(__dirname, '..', 'cli.js'), 'status', '--port', '58321', '--path', fakeAsar],
-      { cwd: path.resolve(__dirname, '..'), env: isolatedEnv, encoding: 'utf8', windowsHide: true }
+      { cwd: path.resolve(__dirname, '..'), env: isolatedEnv, encoding: 'utf8', windowsHide: true, timeout: 15000 }
     );
     assert.equal(statusRun.status, 0, `cli.js status stderr: ${statusRun.stderr}`);
     assert.doesNotMatch(statusRun.stderr + statusRun.stdout, /parseExplicitPort is not a function/);
@@ -334,7 +337,7 @@ test('local-api exports parseExplicitPort and cli.js status / runtime-check.js -
     const rcRun = spawnSync(
       process.execPath,
       ['-r', hookFile, path.join(__dirname, '..', 'lib', 'runtime-check.js'), '--port', '58321'],
-      { cwd: path.resolve(__dirname, '..'), env: isolatedEnv, encoding: 'utf8', windowsHide: true }
+      { cwd: path.resolve(__dirname, '..'), env: isolatedEnv, encoding: 'utf8', windowsHide: true, timeout: 15000 }
     );
     assert.doesNotMatch(rcRun.stderr + rcRun.stdout, /parseExplicitPort is not a function/);
     assert.match(rcRun.stderr, /Expected exactly one Antigravity page/);
@@ -344,7 +347,7 @@ test('local-api exports parseExplicitPort and cli.js status / runtime-check.js -
     assert.deepEqual(recorded[0], { port: 58321, strictPort: true });
     assert.deepEqual(recorded[recorded.length - 1], { port: 58321 });
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

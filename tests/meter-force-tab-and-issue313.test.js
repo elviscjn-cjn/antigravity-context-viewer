@@ -88,7 +88,16 @@ class CdpClient {
     const id = ++this.seq;
     const p = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.ws.send(JSON.stringify({ id, method, params }));
-    return p;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('CDP timeout: ' + method)), method === 'Browser.close' ? 1500 : 15000);
+    });
+    try {
+      return await Promise.race([p, timeout]);
+    } finally {
+      clearTimeout(timer);
+      this.pending.delete(id);
+    }
   }
   async evaluate(expression) {
     const res = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -715,7 +724,7 @@ function buildTestPageHtml() {
 </html>`;
 }
 
-test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项输入框与浅色顶层弹窗全面修复', async () => {
+test('真浏览器 E2E：编辑器 Tab 填入与外部按钮焦点保护 + Issue #313 三项输入框与浅色顶层弹窗全面修复', async () => {
   const browserExe = findBrowserExecutable();
   assert.ok(browserExe, '需要本机 Chrome/Edge 以运行真浏览器 E2E 测试');
 
@@ -837,6 +846,22 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       })();
     `);
 
+    // A toolbar control owns its Tab key even with a pending suggestion.
+    await cdp.pressTabRealKey();
+    const outside = await cdp.evaluate(`(() => {
+      const ed = document.getElementById('main-lexical-editor');
+      const result = {
+        prevented: window.__tabEventsObserved.at(-1)?.defaultPrevented,
+        reached: window.__docTabReachedCount,
+        draft: ed.textContent.trim()
+      };
+      ed.focus();
+      window.__tabEventsObserved = [];
+      window.__docTabReachedCount = 0;
+      return result;
+    })()`);
+    assert.deepEqual(outside, { prevented: false, reached: 1, draft: '' });
+
     const compClipBefore = await cdp.evaluate(`
       (() => {
         const wrap = document.getElementById('composer-outer-wrap');
@@ -865,7 +890,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       })();
     `);
 
-    assert.equal(tabAfterA1.defaultPrevented, true, '存在隐藏 listbox 选中项且焦点在外部按钮时，Tab 必须 100% 拦截');
+    assert.equal(tabAfterA1.defaultPrevented, true, '隐藏的 listbox 不得阻止编辑器采纳补全');
     assert.equal(tabAfterA1.docTabReachedCount, 0, 'window 捕获阶段 stopImmediatePropagation 必须阻断后续 document 监听器');
     assert.equal(tabAfterA1.activeIsEditor, true, '按 Tab 后焦点必须落入主编辑器而非跳转工具栏按钮');
     assert.equal(tabAfterA1.editorText, targetSuggestion, '按 Tab 后必须 0ms 同步将预测文本完整写入草稿');
@@ -900,7 +925,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
 
           ctx.fillStyle = '#b45309';
           ctx.font = '600 22px "Microsoft YaHei UI", "PingFang SC", sans-serif';
-          ctx.fillText('BEFORE：焦点停在外部按钮（◌）且页面存在隐藏 aria-selected="true" listbox，按 Tab 前显示建议', padX, padTop + 26);
+          ctx.fillText('BEFORE：焦点位于编辑器，页面存在隐藏的列表选项，按 Tab 前显示建议', padX, padTop + 26);
           ctx.drawImage(imgBefore, padX, padTop + labelH);
 
           const y2 = padTop + labelH + imgBefore.height + gapY;
@@ -976,7 +1001,7 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
         await tp.requestImmediateForTest(ed, 'inline', 'test');
         const sugBefore = tp.getActiveSuggestion(ed);
 
-        // 点击外面按钮失焦，且模拟 execCommand 返回 false -> 走 ClipboardEvent('paste')
+        // 先验证按钮不会被补全劫持，再验证编辑器的 paste 回退。
         const origExec = document.execCommand.bind(document);
         let pastedInline = '';
         const onPaste = (ev) => {
@@ -992,9 +1017,18 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
         document.getElementById('btn-model').focus();
         const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
         document.getElementById('btn-model').dispatchEvent(ev);
+        const outsideDraft = ed.textContent.trim();
+        ed.focus();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        await tp.requestImmediateForTest(ed, 'inline', 'test');
+        const editorTab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        ed.dispatchEvent(editorTab);
         const inlineResult = {
           sugBefore,
-          prevented: ev.defaultPrevented,
+          outsideDraft,
+          outsidePrevented: ev.defaultPrevented,
+          prevented: editorTab.defaultPrevented,
           pastedInline,
           finalDraft: (ed.textContent || '').trim()
         };
@@ -1019,7 +1053,9 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
       })();
     `);
     assert.equal(tpForceRes.inlineResult.sugBefore, '打包脚本和单测');
-    assert.equal(tpForceRes.inlineResult.prevented, true, 'typing-predictor 行内续写失焦按 Tab 也必须强制拦截填入');
+    assert.equal(tpForceRes.inlineResult.outsidePrevented, false);
+    assert.equal(tpForceRes.inlineResult.outsideDraft, '帮我检查一下');
+    assert.equal(tpForceRes.inlineResult.prevented, true, '编辑器内按 Tab 应采纳行内续写');
     assert.equal(tpForceRes.inlineResult.pastedInline, '打包脚本和单测', 'typing-predictor 失焦 execCommand 失效必须走 paste 通道');
     assert.equal(tpForceRes.inlineResult.finalDraft, '帮我检查一下打包脚本和单测');
     assert.equal(tpForceRes.yieldReason, 'native_completion_open', '光标前紧邻 @ 且存在真实可见 typeahead-item 时应正确让位');
@@ -1320,7 +1356,10 @@ test('真浏览器 E2E：强制 window 捕获级 Tab 填入 + Issue #313 三项�
     assert.deepEqual(cdp.exceptions, [], `测试全程不得出现未捕获页面异常，实测: ${cdp.exceptions.join('; ')}`);
   } finally {
     if (browser) await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     await removeDirWithRetry(tmpDir);
   }
 });

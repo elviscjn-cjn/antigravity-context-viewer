@@ -168,25 +168,31 @@ test('fix193b-renderer-2: composer-glow 连续渲染多帧不得对未变化的 
   assert.equal(typeof composerGlowMod.createComposerGlowController, 'function');
 });
 
-test('fix193b-renderer-3: main.js 状态栏空闲圆点恢复轻呼吸并在 30 秒共用休眠与页面隐藏时彻底停在满亮无动画态', () => {
+test('fix193b-renderer-3: main.js 空闲圆点仅悬停时轻呼吸，休眠与页面隐藏时保持满亮静止', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const m = mainSrc.match(/#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{([^}]*)\}/);
   assert.ok(m, '应存在 .csb-status-dot.is-idle 样式定义');
+  assert.match(m[1], /animation\s*:\s*none\s*!important/, '空闲时不运行持续动画');
+  assert.match(m[1], /will-change\s*:\s*auto\s*!important/);
+  const hover = mainSrc.match(/#composer-status-bar:hover\s+\.csb-status-dot\.is-idle\s*\{([^}]*)\}/);
+  assert.ok(hover, '悬停时应提供状态反馈');
   assert.match(
-    m[1],
+    hover[1],
     /animation\s*:\s*agCsbBreath\s+2\.6s\s+ease-in-out\s+infinite\s*!important/i,
-    '.csb-status-dot.is-idle 应恢复 2.6s 呼吸动画'
+    '状态栏悬停时应启用 2.6s 呼吸动画'
   );
   assert.match(
     mainSrc,
     /@keyframes\s+agCsbBreath\s*\{\s*0%,\s*100%\s*\{\s*opacity:\s*1;\s*\}\s*50%\s*\{\s*opacity:\s*0\.45;\s*\}\s*\}/,
     'agCsbBreath 仅应改动 opacity，不触发布局重排'
   );
-  assert.match(
-    mainSrc,
-    /html\[data-ag-idle-sleep="true"\]\s+#composer-status-bar\s+\.csb-status-dot\.is-idle[\s\S]{0,220}animation:\s*none\s*!important;[\s\S]{0,80}opacity:\s*1\s*!important;[\s\S]{0,80}will-change:\s*auto\s*!important;/,
-    '共用 30 秒休眠触发时应彻底清除空闲圆点 CSS 动画并定格在满亮 opacity: 1'
-  );
+  const sleepRule = mainSrc.match(/html\[data-ag-idle-sleep="true"\]\s+#composer-status-bar\s+\.csb-status-dot\.is-idle([^{]*)\{([^}]*)\}/);
+  assert.ok(sleepRule && sleepRule.index > hover.index, '休眠样式必须覆盖悬停样式');
+  assert.match(sleepRule[1], /html\[data-ag-page-hidden="true"\]\s+#composer-status-bar\s+\.csb-status-dot\.is-idle/);
+  assert.match(sleepRule[1], /#composer-status-bar\[data-page-hidden="true"\]\s+\.csb-status-dot\.is-idle/);
+  assert.match(sleepRule[2], /animation:\s*none\s*!important;/);
+  assert.match(sleepRule[2], /opacity:\s*1\s*!important;/);
+  assert.match(sleepRule[2], /will-change:\s*auto\s*!important;/);
 });
 
 test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏空闲圆点共用同一套 30s 休眠、交互即时恢复与窗口隐藏暂停', () => {
