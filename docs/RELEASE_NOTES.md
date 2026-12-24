@@ -1,20 +1,20 @@
-# v1.1.32
+# v1.1.33
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.32_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.32_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.32_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.32.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.33_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.33_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.33_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.33.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **同源 SPA 切换对话零重复 CDP 探测、Sidecar 并发收敛与守护锁加固**. 将 `live-host` 页面直连缓存签名升级为同源 `origin` 加远程标题标志, 使同源窗口切换历史会话时不再重复建立临时 CDP 连接执行探针; 为 Sidecar 补齐启动半途退场信号安全收敛、切纯 Sidecar 模式 `mountModeEpoch` 纪元防二次重注入及单飞只读缓存 LRU 容量上限; 升级 `host-guard` 为排他守护锁并识别 `inno_updater.exe` 官方静默升级进程, 同时为全局文件锁增加 0 字节残锁与超龄 PID 复用锁自愈回收及 WSL2 导出片段严格单引号转义.
-- **社区讨论按帖并发隔离、双轨弹幕对称注入与隐藏看板零空转**. 将社区讨论帖子加载序号与乐观写纪元按帖子编号独立隔离, 防止后台静默同步中断前台帖子加载或旧响应覆盖刚发送成功的回帖, 实时弹幕成对维护原区与克隆区 `50%:50%` 对称节点并禁用克隆气泡内隐形按钮焦点; 配额活动看板在隐藏态挂起全局捕获滚动监听并推迟重绘, 插件总门控增加操作纪元守卫防止慢轮询覆盖手动停用操作.
-- **悬浮球多联 4K 副屏与贴边比例缩放、变形顶栏无障碍与分屏滞回防抖**. 将窗口最小化负坐标阈值统一校准至 `<= -30000` 以完整兼容主屏左侧多联 4K 副屏, 悬浮球新增贴边方向与纵向比例记忆以及动画半途重按瞬时落点采样; 变形顶栏收起态隐藏非激活透明子按钮焦点并补齐工具栏方向键循环导航; 右栏会话跳楼增加会话代次校验, 快捷切换分屏引入 `24px` 宽度滞回死区消除临界拖拽闪烁, 继续优化整体流畅性与稳定性.
+- **本地媒体预览与工作区文件安全边界加固、MCP 帧同步与解锁 Worker 隔离**. 修复本地媒体预览祖先目录重解析点校验早退问题以严格执行受信任白名单并支持同视频流 Ticket 复用防断流, 为工作区跨目录只读访问补齐私钥与敏感凭据路径拦截及空闲 HTML 预览端口自动回收; 升级 MCP Stdio 超长头与超大帧丢弃保护、独立远控子进程异步启动判错与 Windows 进程树清理, 并将上下文解锁 Worker 消息执行串行化防止并发环境变量互踩.
+- **任务额度分段归因、切号快照隔离、预测 429 冷却与思考步骤流式重译**. 为跨账号任务按各自分段独立计算并发重叠任务并校验结算快照权威来源与时间单调性, 切号首轮拉取异常时校验目标账号标识防止回填旧号额度快照并维持缓存输入总额守恒; 确保下一句预测在默认安全模式下无条件生效 HTTP 429 冷却保护, 防止步骤翻译掩码脱锚时跨文件污染磁盘缓存, 并支持流式思考文本节点尾部追加英文后缀时还原完整句子重译.
+- **原生设置全局监听自动回收、导航对齐免回流缓存与存储清理弹窗保焦点刷新**. 为原生设置页液态玻璃分段标签增加脱离文档自动销毁全局捕获监听机制, 补齐增强下拉框无障碍关联与统一关闭逻辑并在导航字体对齐命中缓存时跳过 `getBoundingClientRect` 同步回流; 追问粒子在父面板隐藏时立即休眠并纳管代次定时器, 存储清理中心后台统计返回时保留搜索输入框焦点与组词文本并为清理与批量确认弹窗补齐 `Tab` 循环焦点环, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1132-en">
+<details id="v1133-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.32_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.32_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.32_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.32.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.33_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.33_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.33_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.33.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Zero Same-Origin CDP Re-Probing on SPA Switches, Sidecar Lifecycle Guards & Exclusive File Locks**. Keyed `live-host` loopback probe caches by origin and remote-SSH title state so SPA conversation switches trigger zero redundant CDP probes; hardened Sidecar mid-boot signal cleanup, `mountModeEpoch` guards against stale re-injection, and bounded LRU single-flight read caches; added exclusive `wx` daemon locks and `inno_updater.exe` installer detection in `host-guard`, zero-byte and TTL stale-lock recovery in `modules-config`, and strict POSIX single-quote escaping plus Linux path normalization in WSL2 bridge utilities.
-- **Per-Thread Community Isolation, Symmetric Dual-Track Danmaku & Hidden-Surface Idle Guards**. Isolated Community Hub load sequences and mutation epochs per thread number so background syncs never stall active threads or overwrite freshly posted replies, paired live danmaku insertions symmetrically across primary and `tabIndex=-1` clone tracks, suspended global scroll listeners and deferred SVG redraws while Quota Activity is hidden, and gated `plugin-gate` polls by transition epoch.
-- **Multi-Monitor 4K Negative-Coordinate Support, Edge-Proportional Orb Scaling & 24px Split Hysteresis**. Tightened minimized-window coordinate thresholds to `<= -30000` for left-positioned multi-4K displays, preserved floating-orb `snapEdge` and `yRatio` across window resizes with mid-glide pointer-down sampling, removed hidden submenu buttons from `Tab` focus order while adding arrow-key toolbar navigation, and added session-gated jump sequences plus `24px` split-width hysteresis with continued performance and stability optimizations.
+- **Media Preview Junction Whitelist Enforcement, Workspace Credential Guards & MCP/Worker Isolation**. Enforced strict `trustedRoots` verification on ancestor junctions and reused active video stream tickets in `meter-media-preview`, added sensitive credential/private-key path blocks and idle HTML preview server reclamation in `meter-workspace-fs`, hardened MCP stdio oversized-frame synchronization plus async child-process spawn verification and Windows process-tree cleanup, and serialized context-unlock Worker tasks to prevent concurrent `process.env` interference.
+- **Per-Segment Task Quota Concurrency, Account-Scoped Fallbacks, Unconditional 429 Cooldowns & Streaming Translation**. Computed per-segment concurrent task overlaps across account switches while requiring authoritative monotonic snapshots before settling estimates, prevented cross-account quota fallback bleed on fresh account switches, enforced CloudCode HTTP 429 cooldowns unconditionally in next-prompt prediction, blocked cross-file cache poisoning on dropped translation placeholders, and re-translated streaming work-step nodes cleanly when hosts append trailing English tokens.
+- **Auto-Disposing Settings Listeners, Reflow-Free Nav Alignment Cache & Focus-Preserving Storage Modals**. Auto-destroyed detached `window` capture listeners on rebuilt settings pill tabs while bridging accessible combobox labels, skipped `getBoundingClientRect` layout reflows on nav typography cache hits, suspended next-prompt particle loops when ancestor surfaces hide, preserved `#ag-scc-search-input` focus/selection across background storage refreshes, and added `Tab` focus traps across Storage Cleanup and Batch confirmation modals with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.33 - 2026-12-24
+
+### 简体中文
+- 加固本地媒体预览祖先重解析点白名单校验与同视频流端口复用、工作区跨目录敏感私钥路径黑名单与空闲预览端口回收、MCP 大帧同步与异步启动判错及解锁 Worker 串行隔离.
+- 补齐跨账号任务分段独立并发重叠计算与结算快照单调校验、切号额度兜底防跨号回填、下一句预测 429 冷却无条件生效、步骤翻译脱锚防跨文件串词缓存及流式思考尾部追加完整重译.
+- 实现原生设置液态玻璃标签脱离 DOM 自动销毁全局监听、导航对齐命中缓存跳过同步回流、追问粒子隐藏休眠及存储清理中心搜索框保焦点局部刷新与双弹窗循环焦点环, 继续优化整体流畅性与稳定性.
+
+### English
+- Enforced strict ancestor junction whitelists and video ticket reuse in media preview, sensitive credential path blocks and idle server cleanup in workspace FS, MCP stdio large-frame guards, and serialized unlock Worker tasks.
+- Added per-segment task concurrency across account switches, account-scoped quota fallbacks, unconditional CloudCode 429 cooldowns, cross-file cache-poisoning guards in step translation, and full re-translation on streaming suffix appends.
+- Auto-disposed detached settings pill listeners, skipped `getBoundingClientRect` reflows on nav-align cache hits, suspended hidden particle loops, and preserved search input focus with `Tab` focus traps across Storage Cleanup and Batch modals alongside continued performance and stability optimizations.
 
 ## v1.1.32 - 2026-12-24
 

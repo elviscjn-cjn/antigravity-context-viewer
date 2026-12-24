@@ -1161,7 +1161,7 @@ test('W11-H 9: host-settings-nav-align 主题切换、参考节点几何尺寸�
   nowMs += 200;
   rect = { width: 248, height: 34, left: 12, top: 100 };
   currentPaddingLeft = '14px';
-  const rGeom = AGHostSettingsNavAlign.alignHostSettingsNavTypography(nativeBrowser, [pluginBtn], mockWin);
+  const rGeom = AGHostSettingsNavAlign.alignHostSettingsNavTypography(nativeBrowser, [pluginBtn], mockWin, { refGeometry: rect });
   assert.equal(rGeom.fromCache, false, '参考兄弟节点几何变化必须立即失效重采');
   assert.equal(pluginBtn.style.paddingLeft, '14px');
   assert.ok(csCalls > callsAfterTheme);

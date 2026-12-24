@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.32 (2026-12-24)</b> · 实现同源 SPA 切换历史对话零重复 CDP 建连探测并加固 WSL2 单引号防注入与 Linux 路径转换、升级守护进程排他锁与官方更新器识别及 0 字节/超龄文件锁自愈、加固 Sidecar 启动期信号收敛与单飞 LRU 缓存、实现社区讨论按帖隔离加载与写纪元保护及实时弹幕 50%:50% 对称注入、补齐悬浮球多联 4K 负坐标与贴边比例缩放和右栏分屏 24px 滞回防抖并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.33 (2026-12-24)</b> · 加固本地媒体预览祖先符号链接受控白名单校验与视频端口复用及工作区跨区敏感凭据拦截、确保下一句预测 429 冷却无条件生效并修复步骤流式尾部追加重译与防跨文件串词缓存、补齐跨账号任务分段并发重叠计算与切号快照账号隔离、实现原生设置分段控件脱离自动解绑全局监听与存储清理搜索框保焦点刷新并继续优化整体流畅性与稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
