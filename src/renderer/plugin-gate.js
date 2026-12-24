@@ -13,6 +13,90 @@
 (function initPluginToggleGateModule(globalScope) {
   'use strict';
 
+  var DISABLED_ATTR = 'data-ag-plugin-disabled';
+  var DISABLED_STYLE_ID = 'ag-plugin-disabled-kill-switch';
+
+  // 全局硬样式铁闸选择器列表：覆盖所有插件注入的顶栏控件、状态栏、右侧概览注入块、悬浮胶囊与模式切换按钮
+  var DISABLED_KILL_SWITCH_SELECTORS = [
+    '#ag-context-meter',
+    '#context-meter-root',
+    '#ag-meter-root',
+    '#ag-ctx-meter-host',
+    '#ag-context-meter-panel',
+    '#ag-context-meter-radial-host',
+    '#ag-context-meter-csb-float-host',
+    '#ag-context-meter-modal-host',
+    '#ag-om-main-capsule-host',
+    '[data-om-main-capsule-host]',
+    '[data-ag-mtb-toolbar]',
+    '#ag-classic-topbar-strip-host',
+    '[data-ag-classic-topbar-strip]',
+    '#ag-topbar-ws-controls',
+    '[data-ag-ws-topbar-controls]',
+    '#ag-topbar-storage-wrap',
+    '#ag-topbar-storage-popover',
+    '#ag-storage-cleanup-modal',
+    '[data-ag-session-storage-badge="true"]',
+    '#ag-session-status-pill-host',
+    '#ag-status-pill-menu-host',
+    '[data-ag-status-pill]',
+    '[data-ag-status-pill-menu]',
+    '#ag-overview-mode-toggle-btn',
+    '[data-ag-overview-mode-toggle]',
+    '[data-ag-mode-toggle-guide]',
+    '[data-ag-dual-mode-showcase]',
+    '#ag-compact-right-pane-root',
+    '#ag-compact-topbar-host',
+    '[data-ag-compact-right-pane]',
+    '[data-ag-compact-topbar]',
+    '#ag-composer-status-bar',
+    '.ag-csb-pane-clone',
+    '#ag-theme-tri-switch-host',
+    '[data-ag-theme-tri-switch]',
+    '#ag-sidebar-account-host',
+    '#ag-sidebar-account-popover-host',
+    '#ag-sidebar-quota-portal-host',
+    '#ag-sidebar-insights-btn',
+    '#ag-sidebar-community-btn',
+    '[data-ag-sidebar-insights]',
+    '[data-ag-sidebar-community]',
+    '[data-ag-sidebar-status]',
+    '[data-ag-quick-pin]',
+    '#ag-community-lounge-page',
+    '#ag-community-floating-card',
+    '#ag-context-insights-page',
+    '#ag-profile-home-page',
+    '#ag-om-session-tabs-host',
+    '[data-om-session-tabs-root]',
+    '[data-om-session-views-root]',
+    '#ag-cmdk-nav-root',
+    '.ag-sbm-header-bar',
+    '.ag-sbm-dock',
+    '.ag-sbm-undo-banner',
+    '[data-ag-batch-checkbox]',
+    '[data-ag-code-collapse-bar="true"]',
+    '[data-ag-turn-more-btn="true"]',
+    '#ag-turn-branch-menu',
+    '#ag-turn-branch-toast',
+    '.ag-cm-turn-footer',
+    '.ag-cm-compact-footer-detail',
+    '.ag-cm-turn-compact-divider',
+    '[data-ag-turn-ctx-btn]',
+    '[data-ag-media-gallery]',
+    '[data-ag-media-lightbox]',
+    '[data-ag-composer-glow]',
+    '[data-ag-typing-fx]',
+    '#ag-dynamic-bg-canvas',
+    '[data-ag-dynamic-bg]',
+    '#ag-wco-spacer',
+    '[data-ag-ws-owned="true"]:not(style)',
+    '[data-ag-meter-ui="true"]:not(style)'
+  ];
+
+  var DISABLED_KILL_SWITCH_CSS = DISABLED_KILL_SWITCH_SELECTORS.map(function (sel) {
+    return 'html[' + DISABLED_ATTR + '="true"] ' + sel + ', :root[' + DISABLED_ATTR + '="true"] ' + sel;
+  }).join(',\n') + ' {\n  display: none !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n';
+
   function createPluginToggleGate(options) {
     var opts = (options && typeof options === 'object') ? options : {};
     var registry = new Map(); // id -> { id, order, seq, mount, dispose, mounted }
@@ -100,9 +184,92 @@
     var lastReason = 'init';
     var transitionCount = 0;
     var skippedHiddenPolls = 0;
+    var killSwitchActive = false;
 
     function getActiveDocument() {
       return docRef || (typeof document !== 'undefined' ? document : null);
+    }
+
+    /**
+     * 全局硬样式铁闸（CSS Kill-Switch）：
+     * - 当门禁处于 disabled/suspended 态时，在 document.documentElement 设置 data-ag-plugin-disabled="true"
+     *   并注入高优先级隐藏样式表，彻底拦截一切切会话/宿主重绘引起的顶栏与浮层控件泄漏；
+     * - 当门禁恢复 enabled=true 或销毁时，立即移除属性与样式表无缝恢复。
+     */
+    function syncDisabledKillSwitch() {
+      var activeDoc = getActiveDocument();
+      var htmlEl = activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
+      var shouldLock = Boolean(!destroyed && (suspended || !enabled));
+
+      if (shouldLock) {
+        if (htmlEl && typeof htmlEl.setAttribute === 'function') {
+          setAttributeIfChanged(htmlEl, DISABLED_ATTR, 'true');
+        }
+        if (activeDoc && typeof activeDoc.createElement === 'function') {
+          var existingStyle = typeof activeDoc.getElementById === 'function'
+            ? activeDoc.getElementById(DISABLED_STYLE_ID)
+            : null;
+          if (!existingStyle) {
+            try {
+              var st = activeDoc.createElement('style');
+              st.id = DISABLED_STYLE_ID;
+              if (typeof st.setAttribute === 'function') {
+                st.setAttribute('data-ag-plugin-kill-switch', 'true');
+              }
+              st.textContent = DISABLED_KILL_SWITCH_CSS;
+              var styleHost = activeDoc.head || htmlEl || activeDoc.body;
+              if (styleHost && typeof styleHost.appendChild === 'function') {
+                styleHost.appendChild(st);
+              }
+            } catch { }
+          } else if (existingStyle.textContent !== DISABLED_KILL_SWITCH_CSS) {
+            try { existingStyle.textContent = DISABLED_KILL_SWITCH_CSS; } catch { }
+          }
+        }
+        killSwitchActive = true;
+        return true;
+      }
+
+      if (htmlEl && typeof htmlEl.removeAttribute === 'function') {
+        var curDisabled = typeof htmlEl.getAttribute === 'function' ? htmlEl.getAttribute(DISABLED_ATTR) : null;
+        if (curDisabled !== null) {
+          try { htmlEl.removeAttribute(DISABLED_ATTR); } catch { }
+        }
+      }
+      if (activeDoc && typeof activeDoc.getElementById === 'function') {
+        try {
+          var oldStyle = activeDoc.getElementById(DISABLED_STYLE_ID);
+          if (oldStyle) {
+            if (typeof oldStyle.remove === 'function') oldStyle.remove();
+            else if (oldStyle.parentNode && typeof oldStyle.parentNode.removeChild === 'function') {
+              oldStyle.parentNode.removeChild(oldStyle);
+            }
+          }
+        } catch { }
+      }
+      killSwitchActive = false;
+      return false;
+    }
+
+    /**
+     * 停用态强护栏：在 DOM 路由变动或模块尝试重挂载时，重新校验样式铁闸并对未授权处于 mounted 态的模块补发 dispose。
+     */
+    function enforceDisabledGuard(reason) {
+      if (destroyed || !suspended) return { active: false, disposedModules: [] };
+      syncDisabledKillSwitch();
+      var disposedNow = [];
+      var entries = getOrderedEntries().reverse();
+      for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i];
+        if (entry.mounted === true && typeof entry.dispose === 'function') {
+          try {
+            entry.dispose(String(reason || 'plugin_disabled_guard'));
+            disposedNow.push(entry.id);
+          } catch { }
+          entry.mounted = false;
+        }
+      }
+      return { active: true, disposedModules: disposedNow };
     }
 
     function addPassiveEvent(target, type, fn) {
@@ -251,7 +418,14 @@
         if (setAttributeIfChanged(target, 'data-ag-plugin-enabled', enabled ? 'true' : 'false')) writes += 1;
         if (setAttributeIfChanged(target, 'data-ag-plugin-suspended', suspended ? 'true' : 'false')) writes += 1;
         if (setAttributeIfChanged(target, 'data-ag-plugin-gate-sig', signature)) writes += 1;
+        // 仅在停用态写入 data-ag-plugin-disabled="true"，激活态保持精确 3 属性写入（仅在曾存在该属性时清理）
+        if (suspended || !enabled) {
+          if (setAttributeIfChanged(target, DISABLED_ATTR, 'true')) writes += 1;
+        } else if (typeof target.getAttribute === 'function' && target.getAttribute(DISABLED_ATTR) !== null && typeof target.removeAttribute === 'function') {
+          try { target.removeAttribute(DISABLED_ATTR); } catch { }
+        }
       }
+      syncDisabledKillSwitch();
       if (onSyncDomFn) {
         try {
           onSyncDomFn({
@@ -298,6 +472,9 @@
 
       if (pendingHiddenSync) {
         syncDomState();
+      }
+      if (suspended) {
+        enforceDisabledGuard('plugin_disabled_resume_flush');
       }
 
       if (pollingActive && activeFetchState) {
@@ -452,6 +629,12 @@
         : { childList: true, subtree: true };
       domObserver = new MutationObserverCtor(function (records) {
         if (destroyed) return;
+        if (suspended) {
+          // 停用态下任何 DOM 路由变动都即时守护硬样式铁闸并阻断未授权重挂载
+          if (!isPageHiddenFn()) {
+            enforceDisabledGuard('plugin_disabled_dom_mutation');
+          }
+        }
         if (isAllPluginHighFreqRecords(records)) return;
         if (isPageHiddenFn()) {
           pendingHiddenSync = true;
@@ -536,6 +719,7 @@
     function suspendAll(reason) {
       if (destroyed) return { ok: false, reason: 'destroyed' };
       if (suspended) {
+        syncDisabledKillSwitch();
         return { ok: true, changed: false, suspended: true, enabled: false, disposedModules: [] };
       }
       enabled = false;
@@ -544,6 +728,7 @@
       lastTransitionAt = Date.now();
       transitionCount += 1;
 
+      syncDisabledKillSwitch();
       var disposedModules = [];
       var entries = getOrderedEntries().reverse();
       for (var i = 0; i < entries.length; i++) {
@@ -566,6 +751,7 @@
     function resumeAll(reason) {
       if (destroyed) return { ok: false, reason: 'destroyed' };
       if (!suspended) {
+        syncDisabledKillSwitch();
         return { ok: true, changed: false, suspended: false, enabled: true, mountedModules: [] };
       }
       enabled = true;
@@ -574,6 +760,7 @@
       lastTransitionAt = Date.now();
       transitionCount += 1;
 
+      syncDisabledKillSwitch();
       var mountedModules = [];
       var entries = getOrderedEntries();
       for (var i = 0; i < entries.length; i++) {
@@ -722,6 +909,11 @@
       lastSyncedTarget = null;
       lastSyncSignature = '';
       registry.clear();
+      syncDisabledKillSwitch();
+    }
+
+    if (suspended) {
+      syncDisabledKillSwitch();
     }
 
     if (opts.observeTarget) {
@@ -736,6 +928,7 @@
       suspendAll: suspendAll,
       resumeAll: resumeAll,
       setEnabled: setEnabled,
+      enforceDisabledGuard: enforceDisabledGuard,
       startPolling: startPolling,
       stopPolling: stopPolling,
       pollOnce: pollOnce,
@@ -757,6 +950,7 @@
           enabled: enabled,
           suspended: suspended,
           destroyed: destroyed,
+          killSwitchActive: killSwitchActive,
           polling: Boolean(pollingActive && (pollTimer !== null || pollingSuspendedForHidden)),
           pollTimerActive: pollTimer !== null,
           pollingSuspendedForHidden: pollingSuspendedForHidden,
@@ -783,7 +977,12 @@
     };
   }
 
-  var api = { createPluginToggleGate: createPluginToggleGate };
+  var api = {
+    createPluginToggleGate: createPluginToggleGate,
+    DISABLED_ATTR: DISABLED_ATTR,
+    DISABLED_STYLE_ID: DISABLED_STYLE_ID,
+    DISABLED_KILL_SWITCH_CSS: DISABLED_KILL_SWITCH_CSS
+  };
   if (globalScope && typeof globalScope === 'object') {
     globalScope.AGPluginToggleGate = api;
   }

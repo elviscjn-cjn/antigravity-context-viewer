@@ -28,6 +28,10 @@
   const SCAN_DEBOUNCE_MS = 180;
   const STREAM_THROTTLE_MS = 550;
   const TYPING_BURST_DEFER_MS = 450;
+  const SLICE_BUDGET_MS = 6;
+  const MAX_BAR_MAP_ENTRIES = 600;
+  const MAX_PENDING_ADDED_NODES = 1200;
+  const MAX_PRES_PER_SLICE_BATCH = 24;
 
   const CHAT_CONTAINER_SELECTORS = [
     '[data-testid="conversation-view"]',
@@ -885,17 +889,41 @@
     let observingChatRoot = false;
     let scanTimer = null;
     let scanRafId = null;
+    let sliceTimerId = null;
+    let sliceRafId = null;
     let routeRecheckTimers = [];
     let started = false;
     let pendingWhileHidden = false;
     let isMutatingOwnDom = false;
     let lastScanFinishedAt = 0;
     let visibilityListener = null;
+    let routeEpoch = 0;
+    let lastKnownHref = '';
 
     const barMap = new Map();
     const preFingerprintMap = new WeakMap();
     const dirtyPres = new Set();
+    const pendingAddedNodes = new Set();
+    const pendingCharTargets = new Set();
+    const pendingPreQueue = [];
+    const pendingPreQueuedSet = new Set();
     let needsFullScan = false;
+
+    function nowPerfMs() {
+      return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+
+    function readCurrentHref() {
+      try {
+        return String(win?.location?.href || '');
+      } catch {
+        return '';
+      }
+    }
+
+    lastKnownHref = readCurrentHref();
 
     function getRafFn() {
       if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame.bind(win);
@@ -910,13 +938,62 @@
     }
 
     function cancelPendingScanRaf() {
-      if (scanRafId === null) return;
-      const cancelFn = getCancelRafFn();
-      const id = scanRafId;
-      scanRafId = null;
-      if (cancelFn) {
-        try { cancelFn(id); } catch { }
+      if (scanRafId !== null) {
+        const cancelFn = getCancelRafFn();
+        const id = scanRafId;
+        scanRafId = null;
+        if (cancelFn) {
+          try { cancelFn(id); } catch { }
+        }
       }
+      if (sliceRafId !== null) {
+        const cancelFn = getCancelRafFn();
+        const id = sliceRafId;
+        sliceRafId = null;
+        if (cancelFn) {
+          try { cancelFn(id); } catch { }
+        }
+      }
+      if (sliceTimerId !== null) {
+        clearTimeout(sliceTimerId);
+        sliceTimerId = null;
+      }
+    }
+
+    function enqueuePreForSlice(preEl) {
+      if (!preEl || !isPreTag(preEl) || pendingPreQueuedSet.has(preEl)) return;
+      pendingPreQueuedSet.add(preEl);
+      pendingPreQueue.push(preEl);
+    }
+
+    /**
+     * 路由变化时立即递增代次并丢弃旧会话未处理的突变队列与切片帧，杜绝为已切走会话耗费 CPU。
+     */
+    function discardQueuesForRouteChange(nextHref) {
+      routeEpoch += 1;
+      if (typeof nextHref === 'string') lastKnownHref = nextHref;
+      pendingAddedNodes.clear();
+      pendingCharTargets.clear();
+      dirtyPres.clear();
+      pendingPreQueue.length = 0;
+      pendingPreQueuedSet.clear();
+      needsFullScan = false;
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      cancelPendingScanRaf();
+      pruneDetachedBars();
+    }
+
+    function checkRouteChangedAndDiscard() {
+      const curHref = readCurrentHref();
+      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
+        discardQueuesForRouteChange(curHref);
+        return true;
+      }
+      if (curHref) lastKnownHref = curHref;
+      return false;
     }
 
     function isPageHidden() {
@@ -1157,11 +1234,21 @@
       isMutatingOwnDom = true;
       try {
         for (const [preEl, barEl] of Array.from(barMap.entries())) {
-          if (!preEl || !preEl.parentNode) {
+          if (!preEl || !preEl.parentNode || preEl.isConnected === false) {
             if (barEl && barEl.parentNode) {
               try { barEl.parentNode.removeChild(barEl); } catch { }
             }
             barMap.delete(preEl);
+          }
+        }
+        // 硬容量上限保护：防止长运行 90 分钟在超大历史会话中无限积累强引用 barMap 条目
+        while (barMap.size > MAX_BAR_MAP_ENTRIES) {
+          const oldestEntry = barMap.entries().next().value;
+          if (!oldestEntry) break;
+          const [oldPre, oldBar] = oldestEntry;
+          barMap.delete(oldPre);
+          if (oldBar && oldBar.parentNode) {
+            try { oldBar.parentNode.removeChild(oldBar); } catch { }
           }
         }
       } finally {
@@ -1223,18 +1310,154 @@
       return enhancedCount;
     }
 
+    function scheduleNextSliceFrame() {
+      if (!started || !prefs.enabled) return;
+      if (isPageHidden()) {
+        pendingWhileHidden = true;
+        return;
+      }
+      if (sliceRafId !== null || sliceTimerId !== null) return;
+      const rafFn = getRafFn();
+      if (rafFn) {
+        sliceRafId = rafFn(() => {
+          sliceRafId = null;
+          processQueuedTimeSlice();
+        });
+        return;
+      }
+      sliceTimerId = setTimeout(() => {
+        sliceTimerId = null;
+        processQueuedTimeSlice();
+      }, 0);
+      sliceTimerId?.unref?.();
+    }
+
+    function hasPendingSliceWork() {
+      return needsFullScan
+        || dirtyPres.size > 0
+        || pendingCharTargets.size > 0
+        || pendingAddedNodes.size > 0
+        || pendingPreQueue.length > 0;
+    }
+
+    /**
+     * 每帧 <= 6ms 时间切片增量处理器：
+     * 1. 路由变动立即丢弃旧队列；
+     * 2. 先在预算内从增量新增/文本变动节点中筛选候选 <pre> 入队；
+     * 3. 按批读写分离处理 <pre>，预算耗尽立即让出主线程到下一帧。
+     */
+    function processQueuedTimeSlice() {
+      if (!started || !prefs.enabled) return;
+      if (isPageHidden()) {
+        pendingWhileHidden = true;
+        return;
+      }
+      if (checkRouteChangedAndDiscard()) return;
+
+      const sliceStart = nowPerfMs();
+      const epochAtStart = routeEpoch;
+
+      if (needsFullScan) {
+        needsFullScan = false;
+        pendingAddedNodes.clear();
+        pendingCharTargets.clear();
+        dirtyPres.clear();
+        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
+        const allPres = typeof scanRoot?.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+        for (let i = 0; i < allPres.length; i += 1) {
+          enqueuePreForSlice(allPres[i]);
+        }
+      }
+
+      if (dirtyPres.size > 0) {
+        for (const preEl of dirtyPres) {
+          dirtyPres.delete(preEl);
+          enqueuePreForSlice(preEl);
+          if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (pendingCharTargets.size > 0 && (nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+        for (const targetNode of pendingCharTargets) {
+          pendingCharTargets.delete(targetNode);
+          if (targetNode && targetNode.isConnected !== false && !isExcludedNode(targetNode)) {
+            let cur = isElementLike(targetNode) ? targetNode : targetNode.parentNode;
+            let guard = 0;
+            while (cur && guard < 64) {
+              if (isElementLike(cur) && isPreTag(cur) && !isExcludedNode(cur)) {
+                enqueuePreForSlice(cur);
+              }
+              cur = cur.parentNode;
+              guard += 1;
+            }
+          }
+          if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (pendingAddedNodes.size > 0 && (nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+        for (const addedNode of pendingAddedNodes) {
+          pendingAddedNodes.delete(addedNode);
+          if (addedNode && addedNode.isConnected !== false && isElementLike(addedNode) && !isFastPluginOwnNode(addedNode) && !isExcludedNode(addedNode)) {
+            if (isPreTag(addedNode)) {
+              enqueuePreForSlice(addedNode);
+            } else {
+              let anc = addedNode.parentNode;
+              let guard = 0;
+              while (anc && guard < 64) {
+                if (isElementLike(anc) && isPreTag(anc) && !isExcludedNode(anc)) {
+                  enqueuePreForSlice(anc);
+                }
+                anc = anc.parentNode;
+                guard += 1;
+              }
+              const hasChildren = (typeof addedNode.childElementCount === 'number'
+                ? addedNode.childElementCount > 0
+                : (addedNode.children && addedNode.children.length > 0));
+              if (hasChildren && typeof addedNode.querySelectorAll === 'function') {
+                const nested = addedNode.querySelectorAll('pre');
+                for (let k = 0; k < nested.length; k += 1) {
+                  if (!isExcludedNode(nested[k])) enqueuePreForSlice(nested[k]);
+                }
+              }
+            }
+          }
+          if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        }
+      }
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+
+      if (pendingPreQueue.length > 0 && (nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+        const batchPres = [];
+        while (pendingPreQueue.length > 0 && batchPres.length < MAX_PRES_PER_SLICE_BATCH) {
+          const nextPre = pendingPreQueue.shift();
+          pendingPreQueuedSet.delete(nextPre);
+          if (nextPre && nextPre.parentNode && nextPre.isConnected !== false) {
+            batchPres.push(nextPre);
+          }
+          if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        }
+        if (batchPres.length > 0) {
+          try {
+            scanOnce({ onlyPres: batchPres });
+          } catch { }
+        }
+      }
+
+      if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
+      if (hasPendingSliceWork()) {
+        scheduleNextSliceFrame();
+      }
+    }
+
     function executeQueuedScanBatch() {
       if (!started || !prefs.enabled) return;
       if (isPageHidden()) {
         pendingWhileHidden = true;
         return;
       }
-      const presBatch = needsFullScan ? null : Array.from(dirtyPres);
-      dirtyPres.clear();
-      needsFullScan = false;
-      try {
-        scanOnce(presBatch && presBatch.length > 0 ? { onlyPres: presBatch } : {});
-      } catch { }
+      processQueuedTimeSlice();
     }
 
     function flushScheduledScan() {
@@ -1244,11 +1467,13 @@
         pendingWhileHidden = true;
         return;
       }
+      if (checkRouteChangedAndDiscard()) return;
       const lastTypingAt = Number((typeof globalThis !== 'undefined' && globalThis.__AG_METER_LAST_TYPING_AT__) || 0);
-      const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const nowPerf = nowPerfMs();
       if (lastTypingAt > 0 && nowPerf >= lastTypingAt && (nowPerf - lastTypingAt) < TYPING_BURST_DEFER_MS) {
         const waitMs = Math.max(80, TYPING_BURST_DEFER_MS - (nowPerf - lastTypingAt) + 40);
         scanTimer = setTimeout(flushScheduledScan, waitMs);
+        scanTimer?.unref?.();
         return;
       }
       const rafFn = getRafFn();
@@ -1260,7 +1485,7 @@
         });
         return;
       }
-      // 无 requestAnimationFrame 的纯 Node mock 测试环境同步回退
+      // 无 requestAnimationFrame 的纯 Node mock 测试环境走时间切片安全推进
       executeQueuedScanBatch();
     }
 
@@ -1284,38 +1509,7 @@
         clearTimeout(scanTimer);
       }
       scanTimer = setTimeout(flushScheduledScan, delayMs);
-    }
-
-    function collectAncestorPres(node) {
-      let found = false;
-      let cur = isElementLike(node) ? node : (node && node.parentNode);
-      let guard = 0;
-      while (cur && guard < 64) {
-        if (isElementLike(cur) && isPreTag(cur) && !isExcludedNode(cur)) {
-          dirtyPres.add(cur);
-          found = true;
-        }
-        cur = cur.parentNode;
-        guard += 1;
-      }
-      return found;
-    }
-
-    function collectPreFromNode(node) {
-      if (!isElementLike(node)) return false;
-      if (isFastPluginOwnNode(node) || isExcludedNode(node)) return false;
-      let found = collectAncestorPres(node);
-      const hasChildren = (typeof node.childElementCount === 'number' ? node.childElementCount > 0 : (node.children && node.children.length > 0));
-      if (hasChildren && typeof node.querySelectorAll === 'function') {
-        const nested = node.querySelectorAll('pre');
-        for (let i = 0; i < nested.length; i += 1) {
-          if (!isExcludedNode(nested[i])) {
-            dirtyPres.add(nested[i]);
-            found = true;
-          }
-        }
-      }
-      return found;
+      scanTimer?.unref?.();
     }
 
     function bindObserverToBestRoot() {
@@ -1343,6 +1537,11 @@
 
       observer = new MutationObserverCtor((mutations) => {
         if (!started || !prefs.enabled || isMutatingOwnDom) return;
+        if (checkRouteChangedAndDiscard()) {
+          needsFullScan = true;
+          scheduleScan(false);
+          return;
+        }
         if (!observingChatRoot) {
           const appearedChat = resolveChatObserveRoot(doc);
           if (appearedChat) {
@@ -1358,48 +1557,65 @@
         for (let i = 0; i < mutations.length; i += 1) {
           const m = mutations[i];
           const target = m && m.target;
-          if (!target || isFastPluginOwnNode(target) || isExcludedNode(target)) continue;
+          // 回调微任务内严禁执行重型 closest(EXCLUDED_CONTAINER_SELECTOR) 或 querySelectorAll，仅做 O(1) 插件自有过滤并入队
+          if (!target || isFastPluginOwnNode(target)) continue;
 
           if (m.type === 'characterData') {
-            if (collectAncestorPres(target)) {
-              relevant = true;
-              hasStreamCharEdit = true;
+            if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
+              pendingCharTargets.add(target);
+            } else {
+              needsFullScan = true;
             }
+            relevant = true;
+            hasStreamCharEdit = true;
             continue;
           }
 
           if (m.type === 'childList') {
             const added = m.addedNodes || [];
             const removed = m.removedNodes || [];
-            // 若本次增删全部是本模块折叠条或插件自有节点，O(1) 直接跳过杜绝自激回调
-            let hasNonOwnChange = false;
+            let hasNonOwnAdded = false;
             for (let j = 0; j < added.length; j += 1) {
-              if (!isFastPluginOwnNode(added[j])) {
-                hasNonOwnChange = true;
-                break;
+              const an = added[j];
+              if (!an || isFastPluginOwnNode(an)) continue;
+              hasNonOwnAdded = true;
+              if (isElementLike(an)) {
+                if (isPreTag(an)) {
+                  enqueuePreForSlice(an);
+                  // 同步入队 target 以便时间切片检查是否存在外层嵌套祖先 <pre> 需要自动 detach（Issue #493）
+                  if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
+                    pendingCharTargets.add(target);
+                  }
+                } else if (pendingAddedNodes.size < MAX_PENDING_ADDED_NODES) {
+                  pendingAddedNodes.add(an);
+                } else {
+                  needsFullScan = true;
+                }
+              } else if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
+                pendingCharTargets.add(target);
+                hasStreamCharEdit = true;
               }
             }
-            if (!hasNonOwnChange && added.length > 0) continue;
-            if (!hasNonOwnChange && removed.length > 0) {
-              let allRemovedOwn = true;
+            if (hasNonOwnAdded) {
+              relevant = true;
+              continue;
+            }
+            if (removed.length > 0) {
+              let hasNonOwnRemoved = false;
               for (let j = 0; j < removed.length; j += 1) {
                 if (!isFastPluginOwnNode(removed[j])) {
-                  allRemovedOwn = false;
+                  hasNonOwnRemoved = true;
                   break;
                 }
               }
-              if (allRemovedOwn) continue;
+              if (hasNonOwnRemoved) {
+                if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
+                  pendingCharTargets.add(target);
+                }
+                relevant = true;
+                hasStreamCharEdit = true;
+              }
             }
-
-            let hitPre = false;
-            for (let j = 0; j < added.length; j += 1) {
-              if (collectPreFromNode(added[j])) hitPre = true;
-            }
-            if (collectAncestorPres(target)) {
-              hitPre = true;
-              if (added.length === 0) hasStreamCharEdit = true;
-            }
-            if (hitPre) relevant = true;
           }
         }
 
@@ -1414,9 +1630,17 @@
     function start() {
       if (started || !doc) return;
       started = true;
+      lastKnownHref = readCurrentHref();
       if (prefs.enabled && !isPageHidden()) {
         ensureStyles(doc, prefs.previewLines);
-        scanOnce({ force: true });
+        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
+        const initialPres = typeof scanRoot?.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+        if (initialPres.length <= MAX_PRES_PER_SLICE_BATCH) {
+          scanOnce({ onlyPres: Array.from(initialPres), force: true });
+        } else {
+          for (let i = 0; i < initialPres.length; i += 1) enqueuePreForSlice(initialPres[i]);
+          processQueuedTimeSlice();
+        }
       } else if (prefs.enabled && isPageHidden()) {
         pendingWhileHidden = true;
       }
@@ -1432,7 +1656,7 @@
             cancelPendingScanRaf();
             return;
           }
-          if (pendingWhileHidden || dirtyPres.size > 0 || needsFullScan) {
+          if (pendingWhileHidden || hasPendingSliceWork()) {
             pendingWhileHidden = false;
             needsFullScan = true;
             scheduleScan(false);
@@ -1452,30 +1676,29 @@
     function notifyRouteChange() {
       if (!started) return;
       clearRouteRecheckTimers();
+      discardQueuesForRouteChange(readCurrentHref());
+      const epochNow = routeEpoch;
       bindObserverToBestRoot();
       if (!prefs.enabled) return;
       needsFullScan = true;
       scheduleScan(false);
-      // React SPA 切换会话后新消息容器可能异步挂载，做两次一次性轻量重绑确认（非轮询）
-      for (const delayMs of [260, 950]) {
-        const timerId = setTimeout(() => {
-          routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
-          if (!started || !prefs.enabled) return;
-          if (isPageHidden()) {
-            pendingWhileHidden = true;
-            return;
-          }
-          const prevTarget = observedTarget;
-          bindObserverToBestRoot();
-          if (observedTarget !== prevTarget || !isNodeInDocument(prevTarget, doc)) {
-            needsFullScan = true;
-            scheduleScan(false);
-          } else {
-            scanOnce({});
-          }
-        }, delayMs);
-        routeRecheckTimers.push(timerId);
-      }
+      // React SPA 切换会话后新消息容器可能异步挂载，仅做一次轻量重绑核验并复用时间切片扫描
+      const timerId = setTimeout(() => {
+        routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
+        if (!started || !prefs.enabled || routeEpoch !== epochNow) return;
+        if (isPageHidden()) {
+          pendingWhileHidden = true;
+          return;
+        }
+        const prevTarget = observedTarget;
+        bindObserverToBestRoot();
+        if (observedTarget !== prevTarget || !isNodeInDocument(prevTarget, doc)) {
+          needsFullScan = true;
+          scheduleScan(false);
+        }
+      }, 420);
+      timerId?.unref?.();
+      routeRecheckTimers.push(timerId);
     }
 
     function setLang(nextLang) {
@@ -1498,6 +1721,10 @@
         }
         cancelPendingScanRaf();
         dirtyPres.clear();
+        pendingAddedNodes.clear();
+        pendingCharTargets.clear();
+        pendingPreQueue.length = 0;
+        pendingPreQueuedSet.clear();
         needsFullScan = false;
         for (const preEl of Array.from(barMap.keys())) {
           detachBar(preEl);
@@ -1512,7 +1739,12 @@
     function dispose() {
       started = false;
       pendingWhileHidden = false;
+      routeEpoch += 1;
       dirtyPres.clear();
+      pendingAddedNodes.clear();
+      pendingCharTargets.clear();
+      pendingPreQueue.length = 0;
+      pendingPreQueuedSet.clear();
       needsFullScan = false;
       if (scanTimer) {
         clearTimeout(scanTimer);
@@ -1542,12 +1774,21 @@
 
     return {
       start,
+      mount: start,
       scanOnce,
       notifyRouteChange,
       setLang,
       getLang: () => currentLang,
       setPrefs,
       getPrefs: () => ({ ...prefs }),
+      getStats: () => ({
+        started,
+        observerActive: Boolean(observer),
+        barMapSize: barMap.size,
+        pendingAddedCount: pendingAddedNodes.size,
+        pendingPreQueueLength: pendingPreQueue.length,
+        routeEpoch
+      }),
       dispose
     };
   }

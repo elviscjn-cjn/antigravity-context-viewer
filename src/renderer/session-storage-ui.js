@@ -32,6 +32,9 @@
   const BLOATED_TOTAL_BYTES = 500 * MB_BYTES;
   const MODERATE_RECLAIM_BYTES = 15 * MB_BYTES;
   const BLOATED_RECLAIM_BYTES = 80 * MB_BYTES;
+  const MAX_KNOWN_TITLES = 1000;
+  const MUTATION_SYNC_DEBOUNCE_MS = 120;
+  const PASSIVE_REFRESH_COOLDOWN_MS = 30000;
 
   const VALID_SORT_KEYS = new Set(['total', 'media', 'reclaimable']);
 
@@ -1277,11 +1280,23 @@
       sessionById: {}
     };
 
-    // Map<conversationId, title> 从 DOM 或传入标题表中补齐可读标题
+    // Map<conversationId, title> 从 DOM 或传入标题表中补齐可读标题（带 LRU 硬容量上限防 90 分钟无限增长）
     const knownTitlesById = new Map();
+    function rememberKnownTitle(cid, title) {
+      const k = String(cid || '').trim();
+      const v = String(title || '').trim();
+      if (!k || !v) return;
+      if (knownTitlesById.has(k)) knownTitlesById.delete(k);
+      knownTitlesById.set(k, v);
+      while (knownTitlesById.size > MAX_KNOWN_TITLES) {
+        const oldest = knownTitlesById.keys().next().value;
+        if (oldest === undefined) break;
+        knownTitlesById.delete(oldest);
+      }
+    }
     if (options.titlesById && typeof options.titlesById === 'object') {
       for (const [k, v] of Object.entries(options.titlesById)) {
-        if (k && v) knownTitlesById.set(String(k), String(v));
+        if (k && v) rememberKnownTitle(k, v);
       }
     }
 
@@ -1292,6 +1307,12 @@
     let keydownHandler = null;
     let docClickHandler = null;
     let observer = null;
+    let mutationSyncTimer = null;
+    let mutationSyncRaf = null;
+    let pendingSidebarSync = false;
+    let pendingTopbarSync = false;
+    let refreshInFlightPromise = null;
+    let lastRefreshAtMs = 0;
 
     // 模态抽屉状态
     const modalState = {
@@ -1386,7 +1407,7 @@
       for (const s of sessions) {
         if (!s || !s.conversationId) continue;
         const cid = String(s.conversationId).trim();
-        if (s.title) knownTitlesById.set(cid, String(s.title));
+        if (s.title) rememberKnownTitle(cid, s.title);
         else if (knownTitlesById.has(cid)) s.title = knownTitlesById.get(cid);
         sessionById[cid] = s;
         computedTotals.totalBytes += Number(s.totalBytes) || 0;
@@ -1403,7 +1424,7 @@
         for (const [cid, s] of Object.entries(raw.sessionById)) {
           if (!sessionById[cid] && s && typeof s === 'object') {
             const copyItem = { ...s, conversationId: cid };
-            if (copyItem.title) knownTitlesById.set(cid, String(copyItem.title));
+            if (copyItem.title) rememberKnownTitle(cid, copyItem.title);
             else if (knownTitlesById.has(cid)) copyItem.title = knownTitlesById.get(cid);
             sessionById[cid] = copyItem;
             sessions.push(copyItem);
@@ -1453,7 +1474,7 @@
         }
         if (!cid) continue;
         if (rowTitle) {
-          knownTitlesById.set(cid, rowTitle);
+          rememberKnownTitle(cid, rowTitle);
           if (storageSnapshot.sessionById[cid] && !storageSnapshot.sessionById[cid].title) {
             storageSnapshot.sessionById[cid].title = rowTitle;
           }
@@ -2370,13 +2391,30 @@
       }
     }
 
-    async function refreshStatsFromProvider() {
+    async function refreshStatsFromProvider(refreshOpts = {}) {
       if (typeof options.fetchStorageStats !== 'function') return null;
-      const fresh = await Promise.resolve(options.fetchStorageStats());
-      if (fresh && typeof fresh === 'object') {
-        updateStorageSnapshot(fresh);
+      if (refreshInFlightPromise) return refreshInFlightPromise;
+      const nowMs = Date.now();
+      if (
+        refreshOpts && refreshOpts.passive === true && refreshOpts.force !== true
+        && lastRefreshAtMs > 0
+        && (nowMs - lastRefreshAtMs) < PASSIVE_REFRESH_COOLDOWN_MS
+      ) {
+        return storageSnapshot;
       }
-      return fresh;
+      refreshInFlightPromise = (async () => {
+        try {
+          const fresh = await Promise.resolve(options.fetchStorageStats());
+          lastRefreshAtMs = Date.now();
+          if (fresh && typeof fresh === 'object') {
+            updateStorageSnapshot(fresh);
+          }
+          return fresh;
+        } finally {
+          refreshInFlightPromise = null;
+        }
+      })();
+      return refreshInFlightPromise;
     }
 
     async function handleExecuteReclaim() {
@@ -2548,10 +2586,71 @@
       }
     }
 
+    function cancelPendingMutationSync() {
+      if (mutationSyncTimer !== null) {
+        clearTimeout(mutationSyncTimer);
+        mutationSyncTimer = null;
+      }
+      if (mutationSyncRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(mutationSyncRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(mutationSyncRaf);
+        } catch { }
+        mutationSyncRaf = null;
+      }
+      pendingSidebarSync = false;
+      pendingTopbarSync = false;
+    }
+
+    function flushScheduledMutationSync() {
+      mutationSyncTimer = null;
+      mutationSyncRaf = null;
+      if (!started || disposed) {
+        pendingSidebarSync = false;
+        pendingTopbarSync = false;
+        return;
+      }
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) {
+        return;
+      }
+      const doSidebar = pendingSidebarSync;
+      const doTopbar = pendingTopbarSync;
+      pendingSidebarSync = false;
+      pendingTopbarSync = false;
+      if (doSidebar) syncSidebarBadges();
+      if (doTopbar) syncTopbarPill();
+    }
+
+    function scheduleMutationSync({ sidebar = false, topbar = false } = {}) {
+      if (!started || disposed) return;
+      if (sidebar) pendingSidebarSync = true;
+      if (topbar) pendingTopbarSync = true;
+      if (!pendingSidebarSync && !pendingTopbarSync) return;
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+      if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
+      mutationSyncTimer = setTimeout(() => {
+        mutationSyncTimer = null;
+        if (!started || disposed) return;
+        const raf = (win && typeof win.requestAnimationFrame === 'function')
+          ? win.requestAnimationFrame.bind(win)
+          : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (raf) {
+          mutationSyncRaf = raf(flushScheduledMutationSync);
+        } else {
+          flushScheduledMutationSync();
+        }
+      }, MUTATION_SYNC_DEBOUNCE_MS);
+      mutationSyncTimer?.unref?.();
+    }
+
     function start() {
       if (disposed) return;
-      if (options.initialSnapshot) {
+      if (options.initialSnapshot && storageSnapshot.sessions.length === 0) {
         normalizeIncomingSnapshot(options.initialSnapshot);
+      }
+      if (started) {
+        syncAllUi();
+        return;
       }
       started = true;
       ensureStyles();
@@ -2583,24 +2682,69 @@
         }
         return false;
       };
+      const isChatMessageAreaMutationTarget = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-view' || tid === 'chat-messages' || tid === 'conversation-messages' || tid === 'agent-response' || tid === 'user-message' || tid === 'cascade-system-message-toolbar') {
+          return true;
+        }
+        if (typeof n.closest === 'function') {
+          if (n.closest('[data-testid="conversation-header"], [data-testid="pane-titlebar-toolbar"], [data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [class*="@container/titlebar"]')) {
+            return false;
+          }
+          if (n.closest('[data-testid="conversation-view"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-response"], [data-testid="user-message"]')) {
+            return true;
+          }
+        }
+        return false;
+      };
+      const isSidebarOrHeaderNode = (n) => {
+        if (!n || n.nodeType !== 1) return false;
+        const tid = typeof n.getAttribute === 'function' ? String(n.getAttribute('data-testid') || '') : '';
+        if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar') return 'sidebar';
+        if (tid === 'conversation-header' || tid === 'pane-titlebar-toolbar' || tid === 'breadcrumb-segment') return 'topbar';
+        const cls = typeof n.className === 'string' ? n.className : '';
+        if (cls.includes('@container/titlebar') || cls.includes('conv-header')) return 'topbar';
+        if (typeof n.closest === 'function') {
+          if (n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="left-sidebar"]')) return 'sidebar';
+          if (n.closest('[class*="@container/titlebar"], [data-testid="conversation-header"], [data-testid="pane-titlebar-toolbar"], .conv-header')) return 'topbar';
+        }
+        return '';
+      };
       const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (!observer && MutationObs && doc?.body && options.observeMutations !== false) {
         observer = new MutationObs((mutations) => {
           if (!started || disposed || isSyncingStorageDom) return;
-          let shouldSync = false;
-          for (const m of mutations) {
+          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
+          let needSidebar = false;
+          let needTopbar = false;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i];
             const t = m?.target;
-            if (isPluginOwnedMutationNode(t)) continue;
-            const added = m?.addedNodes ? Array.from(m.addedNodes) : [];
-            const removed = m?.removedNodes ? Array.from(m.removedNodes) : [];
-            const hasHostChildChange = added.some((n) => !isPluginOwnedMutationNode(n)) || removed.some((n) => !isPluginOwnedMutationNode(n));
-            if (!hasHostChildChange) continue;
-            shouldSync = true;
-            break;
+            if (!t || isPluginOwnedMutationNode(t)) continue;
+            // O(1) 跳过聊天消息区内部增删（如切换 1,758 步长会话），彻底零阻塞
+            if (isChatMessageAreaMutationTarget(t)) continue;
+            const zone = isSidebarOrHeaderNode(t);
+            if (zone === 'sidebar') {
+              needSidebar = true;
+            } else if (zone === 'topbar') {
+              needTopbar = true;
+            } else {
+              // 仅在顶层容器直接插入/移除侧栏或顶栏节点时标记同步
+              const added = m?.addedNodes || [];
+              for (let j = 0; j < added.length; j += 1) {
+                const an = added[j];
+                if (!an || isPluginOwnedMutationNode(an) || isChatMessageAreaMutationTarget(an)) continue;
+                const az = isSidebarOrHeaderNode(an);
+                if (az === 'sidebar') needSidebar = true;
+                else if (az === 'topbar') needTopbar = true;
+              }
+              if (!topbarWrap || topbarWrap.isConnected === false) needTopbar = true;
+            }
+            if (needSidebar && needTopbar) break;
           }
-          if (shouldSync) {
-            syncSidebarBadges();
-            syncTopbarPill();
+          if (needSidebar || needTopbar) {
+            scheduleMutationSync({ sidebar: needSidebar, topbar: needTopbar });
           }
         });
         try {
@@ -2617,6 +2761,7 @@
     function dispose() {
       disposed = true;
       started = false;
+      cancelPendingMutationSync();
       if (copiedResetTimer) {
         clearTimeout(copiedResetTimer);
         copiedResetTimer = null;
@@ -2633,10 +2778,12 @@
         try { doc.removeEventListener('click', docClickHandler, true); } catch { }
       }
       docClickHandler = null;
+      knownTitlesById.clear();
     }
 
     return {
       start,
+      mount: start,
       dispose,
       syncAllUi,
       syncSidebarBadges,
@@ -2656,6 +2803,13 @@
       getHealthReport: () => buildFrontendHealthReport(storageSnapshot, { copy: getCopy() }),
       getLastCopiedHealthMarkdown: () => modalState.lastCopiedHealthMarkdown,
       getLastCopiedSessionMarkdown: () => modalState.lastCopiedSessionMarkdown || '',
+      getStats: () => ({
+        started,
+        disposed,
+        observerActive: Boolean(observer),
+        knownTitlesCount: knownTitlesById.size,
+        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
+      }),
       setOnlyHugeFilter: (flag) => {
         modalState.onlyHugeSessions = Boolean(flag);
         if (modalRoot && modalRoot.isConnected !== false) renderCleanupModalContents();

@@ -12,6 +12,10 @@
   const MICRO_BATCH_DELAY_MS = 80;
   const STREAM_DEBOUNCE_MS = 240;
   const MAX_BATCH_SIZE = 24;
+  const SLICE_BUDGET_MS = 6;
+  const MAX_TRACKED_NODES = 2000;
+  const MAX_MARKED_ELEMENTS = 1500;
+  const MAX_PENDING_SCAN_ROOTS = 1000;
 
   const ACTION_PREFIX_MAP = {
     running: '正在运行',
@@ -488,7 +492,11 @@
     let observer = null;
     let scanScheduled = false;
     let scanTimer = null;
+    let sliceRafHandle = null;
     let batchTimer = null;
+    let lastKnownHref = '';
+    let activeWalker = null;
+    let activeWalkStack = null;
 
     // 原文快照与防循环状态
     const origTextByNode = new WeakMap();
@@ -500,9 +508,119 @@
     const markedElements = new Set();
     const streamDebounceTimers = new Map();
     const pendingScanRoots = new Set();
-    let scanFullFallback = false;
     let fastSkipHits = 0;
     let regexEvalCount = 0;
+
+    function nowPerfMs() {
+      return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+
+    function readCurrentHref() {
+      try {
+        return String(win?.location?.href || '');
+      } catch {
+        return '';
+      }
+    }
+
+    lastKnownHref = readCurrentHref();
+
+    function scheduleSliceCallback(fn) {
+      if (win && typeof win.requestAnimationFrame === 'function') {
+        return { kind: 'raf', id: win.requestAnimationFrame(fn) };
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        return { kind: 'raf', id: requestAnimationFrame(fn) };
+      }
+      const tid = setTimeout(fn, 0);
+      tid?.unref?.();
+      return { kind: 'timer', id: tid };
+    }
+
+    function cancelSliceCallback() {
+      if (!sliceRafHandle) return;
+      const h = sliceRafHandle;
+      sliceRafHandle = null;
+      try {
+        if (h.kind === 'raf') {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(h.id);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(h.id);
+        } else {
+          clearTimeout(h.id);
+        }
+      } catch { }
+    }
+
+    /**
+     * 定期剪枝已离树（isConnected === false）的僵尸节点并施加硬容量上限，彻底根治 90 分钟强引用内存膨胀。
+     */
+    function pruneDisconnectedTrackedRefs(forceTrim = false) {
+      for (const node of trackedNodes) {
+        if (!node || node.isConnected === false) {
+          trackedNodes.delete(node);
+        }
+      }
+      for (const el of markedElements) {
+        if (!el || el.isConnected === false) {
+          markedElements.delete(el);
+        }
+      }
+      for (const [node, tmr] of streamDebounceTimers.entries()) {
+        if (!node || node.isConnected === false) {
+          clearTimeout(tmr);
+          streamDebounceTimers.delete(node);
+        }
+      }
+      if (forceTrim || trackedNodes.size > MAX_TRACKED_NODES) {
+        while (trackedNodes.size > MAX_TRACKED_NODES) {
+          const oldest = trackedNodes.values().next().value;
+          if (!oldest) break;
+          trackedNodes.delete(oldest);
+        }
+      }
+      if (forceTrim || markedElements.size > MAX_MARKED_ELEMENTS) {
+        while (markedElements.size > MAX_MARKED_ELEMENTS) {
+          const oldest = markedElements.values().next().value;
+          if (!oldest) break;
+          markedElements.delete(oldest);
+        }
+      }
+    }
+
+    /**
+     * 路由切换时立即递增代次、丢弃未完成的旧会话扫描队列与微批任务并释放离树节点引用。
+     */
+    function notifyRouteChange() {
+      sessionEpoch++;
+      lastKnownHref = readCurrentHref();
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      scanScheduled = false;
+      cancelSliceCallback();
+      activeWalker = null;
+      activeWalkStack = null;
+      pendingScanRoots.clear();
+      pendingJobsByText.clear();
+      if (batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+      pruneDisconnectedTrackedRefs(true);
+    }
+
+    function checkRouteChangedAndDiscard() {
+      const curHref = readCurrentHref();
+      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
+        notifyRouteChange();
+        return true;
+      }
+      if (curHref) lastKnownHref = curHref;
+      return false;
+    }
 
     // 前端翻译结果缓存（最多 1000 条）
     const translationCache = new Map();
@@ -567,6 +685,9 @@
       lastAppliedByNode.set(node, newValue);
       recordProcessedNode(node, orig, newValue);
       trackedNodes.add(node);
+      if (trackedNodes.size > MAX_TRACKED_NODES + 200) {
+        pruneDisconnectedTrackedRefs(true);
+      }
       isApplyingTranslation = true;
       try {
         markParentOwned(node.parentElement);
@@ -586,6 +707,9 @@
         el.setAttribute('data-ag-ws-i18n', '1');
       }
       markedElements.add(el);
+      if (markedElements.size > MAX_MARKED_ELEMENTS + 150) {
+        pruneDisconnectedTrackedRefs(true);
+      }
     }
 
     function isActivelyEnabled() {
@@ -1009,45 +1133,139 @@
       }
     }
 
+    function enqueueRootForScan(rootNode) {
+      if (!rootNode) return;
+      if (rootNode.nodeType === 1) {
+        const tag = rootNode.tagName ? String(rootNode.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag)) return;
+      }
+      if (pendingScanRoots.size >= MAX_PENDING_SCAN_ROOTS) {
+        // 队列达上限时淘汰最旧项而非退回全文档同步扫描，始终保持 O(1) 内存与 6ms 时间切片
+        const oldest = pendingScanRoots.values().next().value;
+        if (oldest !== undefined) pendingScanRoots.delete(oldest);
+      }
+      pendingScanRoots.add(rootNode);
+    }
+
+    /**
+     * 每帧 <= 6ms 时间切片增量扫描引擎：
+     * 逐节点推进 TreeWalker / 栈遍历，超预算立即暂停并续排下一帧；路由变动瞬间放弃旧会话残余队列。
+     */
+    function drainScanSlice() {
+      sliceRafHandle = null;
+      if (!isActivelyEnabled() || !doc) {
+        pendingScanRoots.clear();
+        activeWalker = null;
+        activeWalkStack = null;
+        return;
+      }
+      if (checkRouteChangedAndDiscard()) return;
+
+      const sliceStart = nowPerfMs();
+      const epochAtStart = sessionEpoch;
+
+      while ((nowPerfMs() - sliceStart) < SLICE_BUDGET_MS) {
+        if (activeWalker) {
+          let steps = 0;
+          let cur = activeWalker.nextNode();
+          while (cur) {
+            processTextNode(cur);
+            steps++;
+            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) {
+              break;
+            }
+            cur = activeWalker.nextNode();
+          }
+          if (!cur) {
+            activeWalker = null;
+          } else {
+            break;
+          }
+          continue;
+        }
+
+        if (activeWalkStack && activeWalkStack.length > 0) {
+          let steps = 0;
+          while (activeWalkStack.length > 0) {
+            const n = activeWalkStack.pop();
+            if (!n || n.isConnected === false) continue;
+            if (n.nodeType === 3) {
+              processTextNode(n);
+            } else if (n.nodeType === 1 || n.nodeType === 11) {
+              if (n.nodeType === 1 && (isPluginOwnedSubtree(n) || isForbiddenElement(n))) continue;
+              const children = n.childNodes || n.children || [];
+              for (let i = children.length - 1; i >= 0; i--) {
+                activeWalkStack.push(children[i]);
+              }
+            }
+            steps++;
+            if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) {
+              break;
+            }
+          }
+          if (activeWalkStack.length === 0) {
+            activeWalkStack = null;
+          } else {
+            break;
+          }
+          continue;
+        }
+
+        const nextRoot = pendingScanRoots.values().next().value;
+        if (!nextRoot) break;
+        pendingScanRoots.delete(nextRoot);
+        if (nextRoot.isConnected === false) continue;
+        if (nextRoot.nodeType === 3) {
+          processTextNode(nextRoot);
+          continue;
+        }
+        if (nextRoot.nodeType !== 1 && nextRoot.nodeType !== 11) continue;
+        if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isForbiddenElement(nextRoot))) continue;
+
+        if (typeof doc.createTreeWalker === 'function') {
+          activeWalker = doc.createTreeWalker(nextRoot, 4 /* NodeFilter.SHOW_TEXT */);
+        } else {
+          activeWalkStack = [nextRoot];
+        }
+      }
+
+      if (routeEpochChangedOrInactive(epochAtStart)) return;
+      if (activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0) {
+        if (!sliceRafHandle) {
+          sliceRafHandle = scheduleSliceCallback(drainScanSlice);
+        }
+      } else if (trackedNodes.size > MAX_TRACKED_NODES || markedElements.size > MAX_MARKED_ELEMENTS) {
+        pruneDisconnectedTrackedRefs(true);
+      }
+    }
+
+    function routeEpochChangedOrInactive(epochAtStart) {
+      if (!isActivelyEnabled() || sessionEpoch !== epochAtStart) return true;
+      return checkRouteChangedAndDiscard();
+    }
+
     function scheduleScan(dirtyRoot = null) {
       if (!isActivelyEnabled()) return;
-      if (dirtyRoot && !scanFullFallback) {
-        const body = doc?.body || doc?.documentElement;
-        if (dirtyRoot === body || pendingScanRoots.size >= 64) {
-          scanFullFallback = true;
-          pendingScanRoots.clear();
-        } else {
-          pendingScanRoots.add(dirtyRoot);
-        }
+      if (dirtyRoot) {
+        enqueueRootForScan(dirtyRoot);
       } else {
-        scanFullFallback = true;
-        pendingScanRoots.clear();
+        const bodyRoot = doc?.body || doc?.documentElement;
+        if (bodyRoot) enqueueRootForScan(bodyRoot);
       }
-      if (scanScheduled) return;
+      if (scanScheduled || sliceRafHandle) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
         scanScheduled = false;
         scanTimer = null;
         if (!isActivelyEnabled()) {
           pendingScanRoots.clear();
-          scanFullFallback = false;
+          activeWalker = null;
+          activeWalkStack = null;
           return;
         }
-        if (scanFullFallback || pendingScanRoots.size === 0) {
-          scanFullFallback = false;
-          pendingScanRoots.clear();
-          scanRoot(doc?.body || doc?.documentElement);
-          return;
-        }
-        const roots = Array.from(pendingScanRoots);
-        pendingScanRoots.clear();
-        for (let i = 0; i < roots.length; i++) {
-          const r = roots[i];
-          if (r && r.isConnected !== false) {
-            scanRoot(r);
-          }
-        }
+        drainScanSlice();
       }, 40);
+      scanTimer?.unref?.();
     }
 
     function handleCharacterDataMutation(textNode) {
@@ -1088,8 +1306,10 @@
         scanTimer = null;
       }
       scanScheduled = false;
+      cancelSliceCallback();
+      activeWalker = null;
+      activeWalkStack = null;
       pendingScanRoots.clear();
-      scanFullFallback = false;
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -1132,13 +1352,15 @@
       if (observer || !doc || typeof MutationObserver === 'undefined') return;
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
+      lastKnownHref = readCurrentHref();
       observer = new MutationObserver((mutations) => {
         if (isApplyingTranslation || !isActivelyEnabled()) return;
+        if (checkRouteChangedAndDiscard()) return;
         let hasChildAdditions = false;
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
           const mutTarget = mut && mut.target;
-          // 第一行极速排除插件自有 UI 子树变更，切断语言切换与面板渲染的连锁唤醒
+          // 第一行极速 O(1) 排除插件自有 UI 子树变更，严禁在回调内调用重型 closest(FORBIDDEN_SELECTORS)
           if (!mutTarget || isPluginOwnedSubtree(mutTarget)) continue;
           if (mut.type === 'characterData') {
             handleCharacterDataMutation(mutTarget);
@@ -1146,14 +1368,23 @@
             for (let j = 0; j < mut.addedNodes.length; j++) {
               const added = mut.addedNodes[j];
               if (!added || isPluginOwnedSubtree(added)) continue;
-              if (added.nodeType === 1 && isForbiddenElement(added)) continue;
-              scheduleScan(added);
+              if (added.nodeType === 1) {
+                const tag = added.tagName ? String(added.tagName).toUpperCase() : '';
+                if (FORBIDDEN_TAGS.has(tag)) continue;
+              }
+              enqueueRootForScan(added);
               hasChildAdditions = true;
             }
           }
         }
-        if (hasChildAdditions && !scanScheduled) {
-          scheduleScan();
+        if (hasChildAdditions && !scanScheduled && !sliceRafHandle) {
+          scanScheduled = true;
+          scanTimer = setTimeout(() => {
+            scanScheduled = false;
+            scanTimer = null;
+            drainScanSlice();
+          }, 40);
+          scanTimer?.unref?.();
         }
       });
       observer.observe(observeTarget, {
@@ -1171,10 +1402,19 @@
 
     function start() {
       if (disposed) return;
+      if (started) {
+        if (isActivelyEnabled()) ensureObserver();
+        return;
+      }
       started = true;
+      lastKnownHref = readCurrentHref();
       if (isActivelyEnabled()) {
         ensureObserver();
-        scanRoot(doc?.body || doc?.documentElement);
+        const rootEl = doc?.body || doc?.documentElement;
+        if (rootEl) {
+          enqueueRootForScan(rootEl);
+          drainScanSlice();
+        }
       }
     }
 
@@ -1183,7 +1423,11 @@
       if (next === enabled) {
         if (next && started && isActivelyEnabled()) {
           ensureObserver();
-          scanRoot(doc?.body || doc?.documentElement);
+          const rootEl = doc?.body || doc?.documentElement;
+          if (rootEl) {
+            enqueueRootForScan(rootEl);
+            drainScanSlice();
+          }
         }
         return enabled;
       }
@@ -1194,7 +1438,11 @@
       } else if (started && isActivelyEnabled()) {
         sessionEpoch++;
         ensureObserver();
-        scanRoot(doc?.body || doc?.documentElement);
+        const rootEl = doc?.body || doc?.documentElement;
+        if (rootEl) {
+          enqueueRootForScan(rootEl);
+          drainScanSlice();
+        }
       }
       return enabled;
     }
@@ -1218,9 +1466,13 @@
       return {
         enabled,
         active: isActivelyEnabled(),
+        observerActive: Boolean(observer),
         trackedNodeCount: trackedNodes.size,
+        markedElementCount: markedElements.size,
+        pendingScanRootCount: pendingScanRoots.size,
         cacheSize: translationCache.size,
         pendingCount: pendingJobsByText.size,
+        sessionEpoch,
         fastSkipHits,
         regexEvalCount
       };
@@ -1228,8 +1480,10 @@
 
     return {
       start,
+      mount: start,
       setEnabled,
       scanNow,
+      notifyRouteChange,
       dispose,
       restoreAllOriginalText,
       getStats
