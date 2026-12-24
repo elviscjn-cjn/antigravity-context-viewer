@@ -990,8 +990,8 @@
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="dark"],
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="dark"] {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #151518));
-      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #1f1f24));
-      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #25252b));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, #1f1f24)));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-surface, #25252b)));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31));
       --ag-ci-inset: var(--ag-panel-inset, var(--ag-host-surface-inset, #18181c));
       --ag-ci-hover: var(--ag-panel-row-bg, var(--ag-panel-surface, var(--ag-host-surface, #2b2b32)));
@@ -1018,8 +1018,8 @@
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
-      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #ffffff));
-      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #f4f5f7));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, #ffffff)));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-surface, #f4f5f7)));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff));
       --ag-ci-inset: var(--ag-panel-inset, var(--ag-host-surface-inset, #f1f2f5));
       --ag-ci-hover: var(--ag-panel-row-bg, var(--ag-panel-surface, var(--ag-host-surface, #eceef2)));
@@ -2788,8 +2788,8 @@
     /* Overview layout layer. Keep selectors scoped to the detailed page. */
     #${INSIGHTS_FULLPAGE_ID} {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, #151518))));
-      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #1a1a1d));
-      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #202024));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, #1a1a1d)));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-surface, #202024)));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #2a2a31));
       --ag-ci-inset: var(--ag-panel-inset, var(--ag-host-surface-inset, #18181c));
       --ag-ci-hover: var(--ag-panel-row-bg, var(--ag-panel-surface, var(--ag-host-surface, #28282e)));
@@ -2804,8 +2804,8 @@
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, #ffffff))));
-      --ag-ci-surface: var(--ag-panel-card, var(--ag-host-card, #ffffff));
-      --ag-ci-surface-2: var(--ag-panel-surface, var(--ag-host-surface, #f4f5f7));
+      --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, #ffffff)));
+      --ag-ci-surface-2: var(--ag-host-surface, var(--ag-host-card, var(--ag-panel-surface, #f4f5f7)));
       --ag-ci-elevated: var(--ag-panel-elevated, var(--ag-host-surface-elevated, #ffffff));
       --ag-ci-inset: var(--ag-panel-inset, var(--ag-host-surface-inset, #f1f2f5));
       --ag-ci-hover: var(--ag-panel-row-bg, var(--ag-panel-surface, var(--ag-host-surface, #eceef2)));
