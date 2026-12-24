@@ -89,6 +89,9 @@
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
   ]);
+  const VALID_AUTO_STATUS_REASONS = new Set([
+    'running', 'awaiting_user_action', 'bg_completed_unread', 'completed', 'error_blocked', 'user_canceled', 'paused_resume'
+  ]);
   const STATUS_TONE_TIER_MAP = Object.freeze({
     blocked: 'danger',
     in_review: 'warning',
@@ -217,7 +220,11 @@
         const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
         const rawSrc = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
         const source = (rawSrc === 'auto' || rawSrc === 'manual') ? rawSrc : '';
-        const rec = source ? { status: st, updatedAt, source } : { status: st, updatedAt };
+        const rawReason = (source === 'auto' && typeof v === 'object' && typeof v.reason === 'string') ? v.reason.trim().toLowerCase() : '';
+        const reason = VALID_AUTO_STATUS_REASONS.has(rawReason) ? rawReason : '';
+        const rec = source
+          ? (reason ? { status: st, updatedAt, source, reason } : { status: st, updatedAt, source })
+          : { status: st, updatedAt };
         const prev = deduped.get(normKey);
         const prevTs = prev ? Number(prev.updatedAt || 0) : -1;
         if (
@@ -259,7 +266,9 @@
     if (!getStatusOrder().includes(raw)) return null;
     const updatedAt = (typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt))) ? Number(rec.updatedAt) : 0;
     const source = (typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual')) ? rec.source : '';
-    return { status: raw, updatedAt, source };
+    const rawReason = (source === 'auto' && typeof rec === 'object' && typeof rec.reason === 'string') ? rec.reason.trim().toLowerCase() : '';
+    const reason = VALID_AUTO_STATUS_REASONS.has(rawReason) ? rawReason : '';
+    return reason ? { status: raw, updatedAt, source, reason } : { status: raw, updatedAt, source };
   }
 
   function getExplicitStatusFromMap(statusMap, sessionId) {
