@@ -148,7 +148,10 @@ function createUsageBillingCenter(deps) {
     for (const pool of snapshot?.pools || []) {
       if (pool.noPermission) continue;
       const key = pool.poolKey;
-      const label = key === 'shared_gemini_main' ? 'Gemini' : key === 'shared_3p_pool' ? 'Claude / GPT' : pool.poolLabel || pool.label || key;
+      const label = key === 'shared_gemini_main' ? 'Gemini'
+        : key === 'shared_3p_pool' ? 'Claude / GPT'
+        : key === 'shared_gemini_helium' ? 'Gemini Helium'
+        : pool.poolLabel || pool.label || (key === 'shared_gemini_carbon' ? 'Gemini Carbon' : key === 'shared_gemini_argon' ? 'Gemini Argon' : key);
       if (pool.isEnterpriseShared) {
         result.push({ key, label, shared: true, estimate: pool.tokenEstimate || pool.primaryBucket?.tokenEstimate });
         continue;
@@ -303,10 +306,11 @@ function createUsageBillingCenter(deps) {
       const safeCache = sanitizeNonNeg(cache);
       const safeInput = sanitizeNonNeg(input);
       const safeOutput = sanitizeNonNeg(output);
+      const safeCacheWrite = sanitizeNonNeg(cacheWrite);
       const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
-      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: sanitizeNonNeg(cacheWrite), pool: labels[pool],
+      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: safeCacheWrite, pool: labels[pool],
         effort: effort?.startsWith('extra') ? 'xhigh' : effort === 'low' ? 'light' : effort || 'standard',
-        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput, requests: 1,
+        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput + safeCacheWrite, requests: 1,
         tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
     }
     const last = new Map();
@@ -335,7 +339,7 @@ function createUsageBillingCenter(deps) {
   }
 
   function parts(r, metric) {
-    if (metric === 'tokens') return [r.cache, r.input, r.output];
+    if (metric === 'tokens') return [r.cache, r.input + sanitizeNonNeg(r.cacheWrite), r.output];
     if (metric === 'requests') {
       const values = parts(r, 'tokens');
       const dominant = values.indexOf(Math.max(...values));
@@ -448,6 +452,7 @@ function createUsageBillingCenter(deps) {
     .ub .seg > .ag-seg-hover-pill {position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--hover);opacity:0;pointer-events:none;transform:translate3d(0,0,0);will-change:transform,opacity;transition:transform 135ms cubic-bezier(0.22,1,0.36,1),opacity 135ms cubic-bezier(0.22,1,0.36,1)}
     .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
       box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 185ms cubic-bezier(0.22,1,0.36,1),width 185ms cubic-bezier(0.22,1,0.36,1)}
+    .ub .ub-seg-thumb.ub-seg-no-anim {transition:none}
     /* 自定义圆角下拉（替代原生 select） */
     .ub .dd {position:relative;display:inline-block}
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
@@ -2045,7 +2050,7 @@ function createUsageBillingCenter(deps) {
         hover: (i, meta = {}) => {
           setHovering(i >= 0);
           const viaKeyboard = Boolean(meta.viaKeyboard);
-          if (meta.immediate) {
+          if (meta.immediate || (lastAppliedHover < 0 && i >= 0) || (lastAppliedHover >= 0 && i < 0)) {
             rafCancel(hoverTextRaf);
             hoverTextRaf = 0;
             pendingHover = null;
@@ -2300,21 +2305,29 @@ function createUsageBillingCenter(deps) {
         charts: [mountUsage, tools.mountFn, msgs.mountFn] };
     }
 
+    let thumbRaf = 0;
     function placeThumbs(prev) {
+      rafCancel(thumbRaf);
+      thumbRaf = 0;
       const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
       const isReduced = reduced();
+      const segEls = [...root.querySelectorAll('.seg')];
       const entries = [];
-      root.querySelectorAll('.seg').forEach(segEl => {
-        if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
+      for (const segEl of segEls) {
         const thumb = segEl.querySelector('.ub-seg-thumb');
+        if (!thumb) continue;
         const on = segEl.querySelector('button[aria-pressed=true]');
-        if (!thumb) return;
         const w = on ? on.offsetWidth : 0;
         const x = on ? on.offsetLeft : 0;
         entries.push({ segEl, thumb, on, x, w, old: prev?.get(segEl.dataset.seg) || null });
-      });
+      }
+      if (attachUbGlider) {
+        for (const segEl of segEls) {
+          attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
+        }
+      }
       const toAnimate = [];
       for (const item of entries) {
         const { thumb, on, x, w, old } = item;
@@ -2322,31 +2335,38 @@ function createUsageBillingCenter(deps) {
           thumb.style.opacity = on ? '' : '0';
           continue;
         }
+        thumb.style.opacity = '';
         if (!old || isReduced || (old.x === x && old.w === w)) {
-          thumb.style.transition = 'none';
+          thumb.classList.add('ub-seg-no-anim');
           thumb.style.transform = `translate3d(${x}px,0,0)`;
           thumb.style.width = w + 'px';
           thumb.dataset.x = x;
           thumb.dataset.w = w;
           toAnimate.push({ thumb, x, w, snapOnly: true });
         } else {
-          thumb.style.transition = 'none';
+          thumb.classList.add('ub-seg-no-anim');
           thumb.style.transform = `translate3d(${old.x}px,0,0)`;
           thumb.style.width = old.w + 'px';
+          thumb.dataset.x = x;
+          thumb.dataset.w = w;
           toAnimate.push({ thumb, x, w, snapOnly: false });
         }
       }
       if (toAnimate.length > 0) {
-        toAnimate[0].thumb.getBoundingClientRect();
-        for (const item of toAnimate) {
-          item.thumb.style.transition = '';
-          if (!item.snapOnly) {
-            item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
-            item.thumb.style.width = item.w + 'px';
-            item.thumb.dataset.x = item.x;
-            item.thumb.dataset.w = item.w;
+        thumbRaf = rafSchedule(() => {
+          thumbRaf = 0;
+          if (disposed) return;
+          for (const item of toAnimate) {
+            if (item.thumb.isConnected === false) continue;
+            item.thumb.classList.remove('ub-seg-no-anim');
+            if (!item.snapOnly) {
+              item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
+              item.thumb.style.width = item.w + 'px';
+              item.thumb.dataset.x = item.x;
+              item.thumb.dataset.w = item.w;
+            }
           }
-        }
+        });
       }
     }
 
@@ -2909,6 +2929,8 @@ function createUsageBillingCenter(deps) {
     doc.addEventListener?.('visibilitychange', onVisibilityChange);
     function destroy() {
       disposed = true;
+      rafCancel(thumbRaf);
+      thumbRaf = 0;
       rafCancel(resizeRaf);
       resizeRaf = 0;
       rafCancel(themePaintRaf);
@@ -2970,7 +2992,7 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
+  return { mount, windows, remember, ledger, parts, series, geometry, summarize, observe, spin,
     buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),
