@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node autonomo richiesto dalla protezione persistente non trovato"
   },
   "cmdPalette.cmd_storage_health": "Esegui diagnosi dello spazio delle sessioni",
-  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale"
+  "cmdPalette.cmd_handoff_current": "Copia riepilogo di passaggio della sessione attuale",
+  "cmdPalette.hideNavCapsule": "Nascondi barra di navigazione (ripristina con Ctrl+K)",
+  "cmdPalette.cmd_nav_capsule_toggle": "Mostra o nascondi la barra di navigazione delle domande",
+  "cmdPalette.navCapsuleHiddenToast": "Barra di navigazione nascosta. Premi Ctrl+K per mostrarla di nuovo."
 }

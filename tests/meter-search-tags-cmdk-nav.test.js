@@ -1957,3 +1957,342 @@ test('当前会话代码块与表格提取抽屉：Ctrl+K 命令打开、一键�
   emptyController.dispose();
   void t;
 });
+
+// ===========================================================================
+// 11. 导航胶囊关闭按钮、持久化隐藏、Ctrl+K 恢复、外部开关与后台静默
+// ===========================================================================
+
+test('导航胶囊关闭按钮：样式 DOM 渲染、点击关闭持久化、防重复写盘、不反弹、Ctrl+K 恢复与快捷键保活', () => {
+  const css = rendererMod.buildCommandPaletteAndNavCss();
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\s*\{[\s\S]*?display:\s*flex;/, '导航胶囊应恢复 display: flex');
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-capsule\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-divider\s*\{[\s\S]*?height:\s*1px;/);
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-btn-close\s*\{[\s\S]*?color:\s*var\(--ag-cp-muted\);/);
+  assert.match(css, /#ag-cmdk-nav-root \.ag-nav-btn-close:focus-visible\s*\{[\s\S]*?outline:\s*1px solid var\(--ag-cp-accent\);/);
+
+  const baseStorage = createMemoryStorage();
+  const setItemCalls = [];
+  const trackedStorage = {
+    getItem: (k) => baseStorage.getItem(k),
+    setItem: (k, v) => {
+      setItemCalls.push({ key: k, value: v });
+      baseStorage.setItem(k, v);
+    },
+    removeItem: (k) => baseStorage.removeItem(k)
+  };
+
+  const { doc } = createFakeDom();
+  const winListeners = new Map();
+  doc.defaultView = {
+    innerWidth: 1400,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = winListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+  };
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView.getBoundingClientRect = () => ({ left: 260, top: 40, right: 1100, bottom: 900, width: 840, height: 860 });
+  doc.body.appendChild(convView);
+
+  const notifications = [];
+  const visibilityChanges = [];
+  const jumped = [];
+  let currentStep = 4;
+  const messages = [
+    { stepIndex: 0, turnIndex: 1, role: 'user', text: '第一问' },
+    { stepIndex: 4, turnIndex: 2, role: 'user', text: '第二问' },
+    { stepIndex: 8, turnIndex: 3, role: 'user', text: '第三问' }
+  ];
+
+  const createCtrl = (extraOpts = {}) => rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    lang: 'zh-CN',
+    storage: trackedStorage,
+    env: { AG_METER_TEST_MODE: '1' },
+    observeChatDom: false,
+    getCurrentSession: () => ({ cascadeId: 'sess-nav-close', title: '导航测试' }),
+    getCurrentStepIndex: () => currentStep,
+    getCurrentSessionMessages: () => messages,
+    onJumpToMessage: (payload) => { jumped.push(payload); },
+    onNotify: (msg, opts) => { notifications.push({ msg, opts }); },
+    onNavCapsuleVisibilityChange: (payload) => { visibilityChanges.push(payload); },
+    ...extraOpts
+  });
+
+  const ctrl = createCtrl();
+  ctrl.start();
+
+  const capsule = doc.querySelector('[data-ag-nav-capsule="1"]');
+  assert.ok(capsule, '应渲染右侧导航胶囊');
+  assert.equal(capsule.hidden, false, '默认状态应显示导航胶囊');
+  assert.equal(capsule.style.right, '312px', '初始应按对话视口右边界定位');
+  assert.equal(ctrl.isNavCapsuleHidden(), false);
+  assert.equal(ctrl.isNavCapsuleVisible(), true);
+
+  const divider = capsule.querySelector('.ag-nav-divider');
+  assert.ok(divider, '应渲染原风格分隔线');
+  assert.equal(divider.getAttribute('aria-hidden'), 'true');
+
+  const closeBtn = capsule.querySelector('[data-ag-nav-action="close"]');
+  assert.ok(closeBtn, '应渲染关闭按钮');
+  assert.equal(closeBtn.getAttribute('data-ag-nav-close'), '1');
+  assert.equal(closeBtn.getAttribute('type'), 'button');
+  assert.equal(closeBtn.className, 'ag-nav-btn ag-nav-btn-close');
+  assert.equal(closeBtn.getAttribute('title'), '隐藏右侧导航浮条（可按 Ctrl+K 恢复）');
+  assert.equal(closeBtn.getAttribute('aria-label'), '隐藏右侧导航浮条（可按 Ctrl+K 恢复）');
+  assert.ok(closeBtn.innerHTML.includes(rendererMod.ICONS.close), '关闭按钮应复用 16x16 SVG close 图标');
+  assert.ok(closeBtn.innerHTML.includes('<span>关闭</span>'));
+
+  // 初始未变更状态再设为显示时跳过 storage.setItem
+  const noopBefore = setItemCalls.length;
+  ctrl.setNavCapsuleHidden(false, { persist: true });
+  assert.equal(setItemCalls.length, noopBefore, '状态未变更应跳过重复写入 storage');
+
+  // 点击关闭按钮：立即隐藏 + 持久化 + 通知 + 可见性回调
+  closeBtn.click();
+  assert.equal(capsule.hidden, true);
+  assert.equal(capsule.getAttribute('data-ag-nav-hidden-reason'), 'user-closed');
+  assert.equal(ctrl.isNavCapsuleHidden(), true);
+  assert.equal(ctrl.isNavCapsuleVisible(), false);
+  assert.equal(trackedStorage.getItem(rendererMod.NAV_CAPSULE_HIDDEN_STORAGE_KEY), '1');
+  assert.equal(setItemCalls.filter((c) => c.key === rendererMod.NAV_CAPSULE_HIDDEN_STORAGE_KEY).length, 1);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].msg, '已隐藏右侧提问导航浮条，按 Ctrl+K 搜索“导航”可随时恢复');
+  assert.deepEqual(notifications[0].opts, { tone: 'info', reason: 'nav-capsule-hidden' });
+  assert.deepEqual(visibilityChanges[0], {
+    visible: false,
+    hidden: true,
+    userHidden: true,
+    reason: 'user-closed'
+  });
+
+  // 重复关闭：不重复写盘、不重复弹 toast、不重复触发可见性变更
+  const writesAfterClose = setItemCalls.length;
+  ctrl.setNavCapsuleHidden(true, { persist: true, notify: true });
+  assert.equal(setItemCalls.length, writesAfterClose, '已是隐藏状态再次关闭应跳过 storage.setItem');
+  assert.equal(notifications.length, 1, '已隐藏态不应重复提示');
+  assert.equal(visibilityChanges.length, 1);
+
+  // 隐藏后再次触发 syncNavCapsuleGeometry 不反弹
+  const geoHidden = ctrl.syncNavCapsuleGeometry();
+  assert.deepEqual(geoHidden, { visible: false, rightPx: 12, reason: 'user-closed' });
+  assert.equal(capsule.hidden, true);
+
+  // 隐藏胶囊后，Alt+[ / Alt+] / Alt+B 快捷键仍保持可用
+  assert.equal(ctrl.handleKeyDown(makeKeyEvent({ key: '[', code: 'BracketLeft', altKey: true })), true);
+  assert.equal(jumped[jumped.length - 1].stepIndex, 0);
+  assert.equal(ctrl.handleKeyDown(makeKeyEvent({ key: ']', code: 'BracketRight', altKey: true })), true);
+  assert.equal(jumped[jumped.length - 1].stepIndex, 8);
+  assert.equal(ctrl.handleKeyDown(makeKeyEvent({ key: 'b', code: 'KeyB', altKey: true })), true);
+  assert.equal(ctrl.getBookmarks('sess-nav-close').length, 1);
+
+  // 重建控制器实例：持久化态首帧即隐藏不反弹
+  ctrl.dispose();
+  const ctrlReloaded = createCtrl();
+  ctrlReloaded.start();
+  const reloadedCap = doc.querySelector('[data-ag-nav-capsule="1"]');
+  assert.ok(reloadedCap);
+  assert.equal(reloadedCap.hidden, true);
+  assert.equal(reloadedCap.getAttribute('data-ag-nav-hidden-reason'), 'user-closed');
+  assert.equal(ctrlReloaded.isNavCapsuleHidden(), true);
+  assert.equal(ctrlReloaded.isNavCapsuleVisible(), false);
+  assert.deepEqual(ctrlReloaded.syncNavCapsuleGeometry(), { visible: false, rightPx: 12, reason: 'user-closed' });
+
+  // Ctrl+K 搜索并执行 nav.toggleCapsule 一键恢复并重算几何位置，自动关闭面板且不弹关闭提示
+  const matched = rendererMod.filterCommands('导航', { lang: 'zh-CN' });
+  assert.ok(matched.some((c) => c.id === 'nav.toggleCapsule'));
+  ctrlReloaded.openPalette();
+  ctrlReloaded.setPaletteInput('>导航');
+  const toggleCmd = ctrlReloaded.getPaletteState().commandItems.find((c) => c.id === 'nav.toggleCapsule');
+  assert.ok(toggleCmd, '命令面板应能搜索到 nav.toggleCapsule');
+  const execToggle = ctrlReloaded.executeCommand('nav.toggleCapsule');
+  assert.equal(execToggle.ok, true);
+  assert.equal(execToggle.result.visible, true);
+  assert.equal(ctrlReloaded.getPaletteState().open, false, '执行后应自动关闭命令面板');
+  assert.equal(reloadedCap.hidden, false);
+  assert.equal(reloadedCap.getAttribute('data-ag-nav-hidden-reason'), null);
+  assert.equal(reloadedCap.style.right, '312px', '恢复后应重新计算并应用 right 偏移');
+  assert.equal(trackedStorage.getItem(rendererMod.NAV_CAPSULE_HIDDEN_STORAGE_KEY), '0');
+  assert.equal(notifications.length, 1, '通过 Ctrl+K 恢复不应触发关闭提示');
+
+  ctrlReloaded.dispose();
+});
+
+test('导航胶囊兼容外部开关、语言动态切换与 doc.hidden 后台静默保护', () => {
+  const { doc } = createFakeDom();
+  const rafQueue = [];
+  const winListeners = new Map();
+  doc.hidden = false;
+  doc.defaultView = {
+    innerWidth: 1280,
+    requestAnimationFrame(fn) {
+      rafQueue.push(fn);
+      return rafQueue.length;
+    },
+    cancelAnimationFrame() { },
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = winListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+  };
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView.getBoundingClientRect = () => ({ left: 240, top: 40, right: 1000, bottom: 860, width: 760, height: 820 });
+  doc.body.appendChild(convView);
+
+  let enabled = false;
+  let currentLang = 'en';
+  const ctrl = rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    storage: createMemoryStorage(),
+    env: { AG_METER_TEST_MODE: '1' },
+    observeChatDom: false,
+    getLang: () => currentLang,
+    isNavCapsuleEnabled: () => enabled
+  });
+  ctrl.start();
+
+  const cap = doc.querySelector('[data-ag-nav-capsule="1"]');
+  assert.ok(cap);
+  assert.equal(cap.hidden, true, '外部开关为 false 时首帧应保持隐藏');
+  assert.equal(cap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+  assert.equal(ctrl.isNavCapsuleVisible(), false);
+  assert.equal(ctrl.isNavCapsuleHidden(), true);
+  assert.deepEqual(ctrl.syncNavCapsuleGeometry(), { visible: false, rightPx: 12, reason: 'disabled' });
+
+  // 外部开关为 false 时调用 setNavCapsuleVisible(true) / toggleNavCapsule() 不得越权显示
+  const blockedShow = ctrl.setNavCapsuleVisible(true, { persist: false });
+  assert.equal(blockedShow.visible, false);
+  assert.equal(blockedShow.reason, 'disabled');
+  assert.equal(cap.hidden, true);
+  assert.equal(cap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+  const blockedToggle1 = ctrl.toggleNavCapsule({ persist: false });
+  assert.equal(blockedToggle1.visible, false);
+  assert.equal(blockedToggle1.reason, 'disabled');
+  assert.equal(cap.hidden, true);
+  // 还原用户隐藏态为 false，验证外部开关恢复后自动恢复显示
+  ctrl.setNavCapsuleHidden(false, { persist: false });
+
+  // 外部开关恢复为 true 且用户未关闭时自动可显示
+  enabled = true;
+  const geoEnabled = ctrl.syncNavCapsuleGeometry();
+  assert.equal(geoEnabled.visible, true);
+  assert.equal(cap.hidden, false);
+  assert.equal(ctrl.isNavCapsuleVisible(), true);
+  assert.equal(ctrl.isNavCapsuleHidden(), false);
+
+  // opts === null 安全防御：不抛 TypeError 且状态正确切换
+  const nullHide = ctrl.setNavCapsuleHidden(true, null);
+  assert.equal(nullHide.ok, true);
+  assert.equal(nullHide.visible, false);
+  assert.equal(cap.hidden, true);
+  const nullShow = ctrl.setNavCapsuleVisible(true, null);
+  assert.equal(nullShow.ok, true);
+  assert.equal(nullShow.visible, true);
+  assert.equal(cap.hidden, false);
+  const nullToggleOff = ctrl.toggleNavCapsule(null);
+  assert.equal(nullToggleOff.ok, true);
+  assert.equal(nullToggleOff.visible, false);
+  const nullToggleOn = ctrl.toggleNavCapsule(null);
+  assert.equal(nullToggleOn.ok, true);
+  assert.equal(nullToggleOn.visible, true);
+
+  // setNavCapsuleVisible 切换可见与隐藏
+  const hideRes = ctrl.setNavCapsuleVisible(false, { persist: true });
+  assert.equal(hideRes.visible, false);
+  assert.equal(cap.hidden, true);
+  const showRes = ctrl.setNavCapsuleVisible(true, { persist: true });
+  assert.equal(showRes.visible, true);
+  assert.equal(cap.hidden, false);
+
+  // 调用 ctrl.refreshLang() 直接即时更新浮条全部 4 个按钮文案
+  const prevBtn = cap.querySelector('[data-ag-nav-action="prev"]');
+  const nextBtn = cap.querySelector('[data-ag-nav-action="next"]');
+  const bookmarksBtn = cap.querySelector('[data-ag-nav-action="bookmarks"]');
+  const closeBtn = cap.querySelector('[data-ag-nav-action="close"]');
+  assert.equal(prevBtn.getAttribute('title'), 'Previous question');
+  assert.equal(nextBtn.getAttribute('title'), 'Next question');
+  assert.equal(bookmarksBtn.getAttribute('title'), 'Bookmarks');
+  assert.equal(closeBtn.getAttribute('title'), 'Hide navigation bar (restore via Ctrl+K)');
+  assert.ok(closeBtn.innerHTML.includes('<span>Close</span>'));
+
+  currentLang = 'zh-CN';
+  assert.equal(typeof ctrl.refreshLang, 'function');
+  ctrl.refreshLang();
+  assert.equal(prevBtn.getAttribute('title'), '上一提问');
+  assert.equal(prevBtn.getAttribute('aria-label'), '上一提问');
+  assert.ok(prevBtn.innerHTML.includes('<span>上一提问</span>'));
+  assert.equal(nextBtn.getAttribute('title'), '下一提问');
+  assert.equal(nextBtn.getAttribute('aria-label'), '下一提问');
+  assert.ok(nextBtn.innerHTML.includes('<span>下一提问</span>'));
+  assert.equal(bookmarksBtn.getAttribute('title'), '书签');
+  assert.equal(bookmarksBtn.getAttribute('aria-label'), '书签');
+  assert.ok(bookmarksBtn.innerHTML.includes('<span>书签</span>'));
+  assert.equal(closeBtn.getAttribute('title'), '隐藏右侧导航浮条（可按 Ctrl+K 恢复）');
+  assert.equal(closeBtn.getAttribute('aria-label'), '隐藏右侧导航浮条（可按 Ctrl+K 恢复）');
+  assert.ok(closeBtn.innerHTML.includes('<span>关闭</span>'));
+
+  // doc.hidden === true 时跳过 requestAnimationFrame 几何重算
+  rafQueue.length = 0;
+  doc.hidden = true;
+  for (const fn of (winListeners.get('resize') || []).slice()) fn();
+  assert.equal(rafQueue.length, 0, '页面处于后台 doc.hidden=true 时应跳过 rAF 几何重算');
+
+  doc.hidden = false;
+  for (const fn of (winListeners.get('resize') || []).slice()) fn();
+  assert.equal(rafQueue.length, 1, '页面回到前台后应正常调度 rAF 几何重算');
+
+  // storage.getItem / setItem 抛错容错：初始化与关闭/恢复不崩且 UI 正常切换
+  ctrl.dispose();
+  const throwingStorage = {
+    getItem() { throw new Error('storage read blocked'); },
+    setItem() { throw new Error('storage write quota exceeded'); },
+    removeItem() { throw new Error('storage remove blocked'); }
+  };
+  const resilientCtrl = rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    lang: 'zh-CN',
+    storage: throwingStorage,
+    env: { AG_METER_TEST_MODE: '1' },
+    observeChatDom: false
+  });
+  resilientCtrl.start();
+  const resilientCap = doc.querySelector('[data-ag-nav-capsule="1"]');
+  assert.ok(resilientCap);
+  assert.equal(resilientCap.hidden, false, 'storage.getItem 抛错时应安全回退为默认显示');
+  const resilientHide = resilientCtrl.setNavCapsuleHidden(true, { persist: true });
+  assert.equal(resilientHide.ok, true);
+  assert.equal(resilientHide.persisted, false);
+  assert.equal(resilientCap.hidden, true);
+  const resilientShow = resilientCtrl.setNavCapsuleVisible(true, { persist: true });
+  assert.equal(resilientShow.ok, true);
+  assert.equal(resilientCap.hidden, false);
+  resilientCtrl.dispose();
+
+  // 静态选项 showNavCapsule: false 同样生效
+  const disabledCtrl = rendererMod.createCommandPaletteAndNavController({
+    document: doc,
+    storage: createMemoryStorage(),
+    env: { AG_METER_TEST_MODE: '1' },
+    observeChatDom: false,
+    showNavCapsule: false
+  });
+  disabledCtrl.start();
+  const disabledCap = doc.querySelector('[data-ag-nav-capsule="1"]');
+  assert.equal(disabledCap.hidden, true);
+  assert.equal(disabledCap.getAttribute('data-ag-nav-hidden-reason'), 'disabled');
+  disabledCtrl.dispose();
+});

@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú"
   },
   "cmdPalette.cmd_storage_health": "Chạy kiểm tra sức khỏe dung lượng phiên",
-  "cmdPalette.cmd_handoff_current": "Sao chép bản bàn giao phiên hiện tại"
+  "cmdPalette.cmd_handoff_current": "Sao chép bản bàn giao phiên hiện tại",
+  "cmdPalette.hideNavCapsule": "Ẩn thanh điều hướng (khôi phục bằng Ctrl+K)",
+  "cmdPalette.cmd_nav_capsule_toggle": "Hiện hoặc ẩn thanh điều hướng câu hỏi",
+  "cmdPalette.navCapsuleHiddenToast": "Đã ẩn thanh điều hướng. Nhấn Ctrl+K để hiển thị lại."
 }

@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
   },
   "cmdPalette.cmd_storage_health": "Oturum depolama sağlığı kontrolünü çalıştır",
-  "cmdPalette.cmd_handoff_current": "Mevcut oturum devir özetini kopyala"
+  "cmdPalette.cmd_handoff_current": "Mevcut oturum devir özetini kopyala",
+  "cmdPalette.hideNavCapsule": "Gezinme çubuğunu gizle (Ctrl+K ile geri getir)",
+  "cmdPalette.cmd_nav_capsule_toggle": "Soru gezinme çubuğunu göster veya gizle",
+  "cmdPalette.navCapsuleHiddenToast": "Gezinme çubuğu gizlendi. Tekrar göstermek için Ctrl+K tuşlarına basın."
 }

@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "ไม่พบรันไทม์ Node แบบสแตนด์อโลนที่จำเป็นสำหรับการป้องกันถาวร"
   },
   "cmdPalette.cmd_storage_health": "รันการตรวจสุขภาพพื้นที่จัดเก็บเซสชัน",
-  "cmdPalette.cmd_handoff_current": "คัดลอกสรุปส่งต่องานของเซสชันปัจจุบัน"
+  "cmdPalette.cmd_handoff_current": "คัดลอกสรุปส่งต่องานของเซสชันปัจจุบัน",
+  "cmdPalette.hideNavCapsule": "ซ่อนแถบนำทาง (เรียกคืนผ่าน Ctrl+K)",
+  "cmdPalette.cmd_nav_capsule_toggle": "แสดงหรือซ่อนแถบนำทางคำถาม",
+  "cmdPalette.navCapsuleHiddenToast": "ซ่อนแถบนำทางแล้ว กด Ctrl+K เพื่อแสดงอีกครั้ง"
 }

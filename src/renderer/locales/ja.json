@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
   },
   "cmdPalette.cmd_storage_health": "セッション容量膨張ヘルス診断を実行",
-  "cmdPalette.cmd_handoff_current": "現在のセッション引き継ぎブリーフをコピー"
+  "cmdPalette.cmd_handoff_current": "現在のセッション引き継ぎブリーフをコピー",
+  "cmdPalette.hideNavCapsule": "ナビゲーションバーを非表示（Ctrl+K で再表示）",
+  "cmdPalette.cmd_nav_capsule_toggle": "質問ナビゲーションバーの表示/非表示を切り替え",
+  "cmdPalette.navCapsuleHiddenToast": "ナビゲーションバーを非表示にしました。Ctrl+K でいつでも再表示できます。"
 }

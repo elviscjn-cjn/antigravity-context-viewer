@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "Автономная среда выполнения Node, необходимая для постоянной защиты, не найдена"
   },
   "cmdPalette.cmd_storage_health": "Запустить диагностику объёма хранилища сессий",
-  "cmdPalette.cmd_handoff_current": "Скопировать сводку передачи текущей сессии"
+  "cmdPalette.cmd_handoff_current": "Скопировать сводку передачи текущей сессии",
+  "cmdPalette.hideNavCapsule": "Скрыть панель навигации (вернуть через Ctrl+K)",
+  "cmdPalette.cmd_nav_capsule_toggle": "Показать или скрыть панель навигации по вопросам",
+  "cmdPalette.navCapsuleHiddenToast": "Панель навигации скрыта. Нажмите Ctrl+K, чтобы показать её снова."
 }

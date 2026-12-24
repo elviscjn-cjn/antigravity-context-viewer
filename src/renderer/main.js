@@ -39839,6 +39839,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     // 侧栏直接交互壳层：当帧零回流立即可见反馈
     try { sidebarAccountCtrl?.render?.(true); } catch { }
+    try { window.__agRsiProductivityCtrls?.cmd?.refreshLang?.(); } catch { }
     if (isSyncSandbox) {
       try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
       try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
@@ -40240,6 +40241,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { if (typeof renderAllStarBadgeViews === 'function') renderAllStarBadgeViews(); } catch { }
     try { if (typeof renderAllQuickPortalViews === 'function') renderAllQuickPortalViews(); } catch { }
+    try { window.__agRsiProductivityCtrls?.cmd?.refreshLang?.(); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -80621,7 +80623,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
             searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
             tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
-            openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload)
+            openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload),
+            onNotify: (msg, opts = {}) => {
+              if (!msg || typeof showTransientActionToast !== 'function') return;
+              try {
+                showTransientActionToast(String(msg), {
+                  tone: opts?.tone || 'info',
+                  durationMs: opts?.durationMs || TRANSIENT_TOAST_TOTAL_MS
+                });
+              } catch { }
+            }
           });
           if (typeof cmdPaletteNavUiCtrl?.mount === 'function') cmdPaletteNavUiCtrl.mount();
           else if (typeof cmdPaletteNavUiCtrl?.start === 'function') cmdPaletteNavUiCtrl.start();

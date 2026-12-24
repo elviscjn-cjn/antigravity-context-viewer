@@ -7882,5 +7882,8 @@
     "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
   },
   "cmdPalette.cmd_storage_health": "सत्र स्टोरेज स्वास्थ्य जाँच चलाएँ",
-  "cmdPalette.cmd_handoff_current": "वर्तमान सत्र हैंडऑफ़ सारांश कॉपी करें"
+  "cmdPalette.cmd_handoff_current": "वर्तमान सत्र हैंडऑफ़ सारांश कॉपी करें",
+  "cmdPalette.hideNavCapsule": "नेविगेशन बार छिपाएँ (Ctrl+K से पुनः दिखाएँ)",
+  "cmdPalette.cmd_nav_capsule_toggle": "प्रश्न नेविगेशन बार दिखाएँ या छिपाएँ",
+  "cmdPalette.navCapsuleHiddenToast": "नेविगेशन बार छिपा दिया गया है। फिर से दिखाने के लिए Ctrl+K दबाएँ।"
 }

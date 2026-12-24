@@ -18,6 +18,7 @@
   const STYLE_ID = 'ag-command-palette-and-nav-styles';
   const SHORTCUTS_STORAGE_KEY = 'ag.commandPalette.shortcuts.v1';
   const BOOKMARKS_STORAGE_KEY = 'ag.sessionBookmarks.v1';
+  const NAV_CAPSULE_HIDDEN_STORAGE_KEY = 'ag.navCapsule.hidden.v1';
   const ENHANCED_PRE_ATTR = 'data-ag-cb-enhanced';
   const COLLAPSE_BAR_ATTR = 'data-ag-cc-bar';
   const STAR_ATTACHED_ATTR = 'data-ag-star-attached';
@@ -50,6 +51,8 @@
       prevQuestion: '上一提问',
       nextQuestion: '下一提问',
       bookmarks: '书签',
+      hideNavCapsule: '隐藏右侧导航浮条（可按 Ctrl+K 恢复）',
+      navCapsuleHiddenToast: '已隐藏右侧提问导航浮条，按 Ctrl+K 搜索“导航”可随时恢复',
       shortcutsTitle: '快捷键自定义',
       recordingHint: '请按下新的按键组合…',
       reset: '恢复默认',
@@ -98,6 +101,7 @@
       cmd_context_summary: '打开上下文汇总',
       cmd_nav_prev: '跳到上一条用户提问',
       cmd_nav_next: '跳到下一条用户提问',
+      cmd_nav_capsule_toggle: '显示或隐藏右侧提问导航浮条',
       cmd_bookmarks_toggle: '收藏或取消收藏当前楼层',
       cmd_bookmarks_list: '打开书签列表',
       cmd_shortcuts_customize: '打开快捷键自定义面板',
@@ -134,6 +138,8 @@
       prevQuestion: '上一提問',
       nextQuestion: '下一提問',
       bookmarks: '書籤',
+      hideNavCapsule: '隱藏右側導覽浮條（可按 Ctrl+K 恢復）',
+      navCapsuleHiddenToast: '已隱藏右側提問導覽浮條，按 Ctrl+K 搜尋「導覽」可隨時恢復',
       shortcutsTitle: '快捷鍵自訂',
       recordingHint: '請按下新的按鍵組合…',
       reset: '恢復預設',
@@ -182,6 +188,7 @@
       cmd_context_summary: '開啟上下文彙總',
       cmd_nav_prev: '跳到上一則使用者提問',
       cmd_nav_next: '跳到下一則使用者提問',
+      cmd_nav_capsule_toggle: '顯示或隱藏右側提問導覽浮條',
       cmd_bookmarks_toggle: '收藏或取消收藏目前樓層',
       cmd_bookmarks_list: '開啟書籤列表',
       cmd_shortcuts_customize: '開啟快捷鍵自訂面板',
@@ -218,6 +225,8 @@
       prevQuestion: 'Previous question',
       nextQuestion: 'Next question',
       bookmarks: 'Bookmarks',
+      hideNavCapsule: 'Hide navigation bar (restore via Ctrl+K)',
+      navCapsuleHiddenToast: 'Navigation bar hidden. Press Ctrl+K to show it again.',
       shortcutsTitle: 'Shortcut customization',
       recordingHint: 'Press a new key combination…',
       reset: 'Reset',
@@ -266,6 +275,7 @@
       cmd_context_summary: 'Open context summary',
       cmd_nav_prev: 'Jump to previous user question',
       cmd_nav_next: 'Jump to next user question',
+      cmd_nav_capsule_toggle: 'Show or hide question navigation bar',
       cmd_bookmarks_toggle: 'Bookmark or unbookmark current floor',
       cmd_bookmarks_list: 'Open bookmark list',
       cmd_shortcuts_customize: 'Open shortcut customization panel',
@@ -323,7 +333,8 @@
     { id: 'nav.nextQuestion', internal: 'nav.nextQuestion', group: 'nav', labelKey: 'cmd_nav_next', en: 'Jump to next user question', keywords: ['next', 'question', '下一', '提问', '跳转'] },
     { id: 'bookmarks.toggle', internal: 'bookmark.toggle', group: 'bookmarks', labelKey: 'cmd_bookmarks_toggle', en: 'Bookmark or unbookmark current floor', keywords: ['bookmark', 'star', '书签', '收藏', '楼层'] },
     { id: 'bookmarks.list', internal: 'bookmarks.list', group: 'bookmarks', labelKey: 'cmd_bookmarks_list', en: 'Open bookmark list', keywords: ['bookmark', 'list', '书签', '列表'] },
-    { id: 'shortcuts.customize', internal: 'shortcuts.customize', group: 'shortcuts', labelKey: 'cmd_shortcuts_customize', en: 'Open shortcut customization panel', keywords: ['shortcut', 'keyboard', 'hotkey', '快捷键', '自定义'] }
+    { id: 'shortcuts.customize', internal: 'shortcuts.customize', group: 'shortcuts', labelKey: 'cmd_shortcuts_customize', en: 'Open shortcut customization panel', keywords: ['shortcut', 'keyboard', 'hotkey', '快捷键', '自定义'] },
+    { id: 'nav.toggleCapsule', internal: 'nav.toggleCapsule', group: 'nav', labelKey: 'cmd_nav_capsule_toggle', en: 'Show or hide question navigation bar', keywords: ['nav', 'capsule', 'floating', 'bar', 'hide', 'show', 'question', '导航', '浮条', '悬浮', '胶囊', '显示', '隐藏', '关闭'] }
   ];
 
   const DEFAULT_SHORTCUTS = [
@@ -1809,6 +1820,25 @@
 #ag-cmdk-nav-root .ag-nav-btn:hover {
   background: var(--ag-cp-hover);
 }
+#ag-cmdk-nav-root .ag-nav-divider {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--ag-cp-border);
+  opacity: 0.9;
+}
+#ag-cmdk-nav-root .ag-nav-btn-close {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-cp-muted);
+}
+#ag-cmdk-nav-root .ag-nav-btn-close:hover {
+  background: var(--ag-cp-hover);
+  color: var(--ag-cp-text);
+}
+#ag-cmdk-nav-root .ag-nav-btn-close:focus-visible {
+  outline: 1px solid var(--ag-cp-accent);
+  outline-offset: -1px;
+}
 #ag-cmdk-nav-root .ag-cp-drawer {
   position: fixed;
   right: 16px;
@@ -2163,6 +2193,56 @@
     const throttleMs = Number.isFinite(Number(options.throttleMs)) ? Math.max(0, Number(options.throttleMs)) : 16;
     const setTimer = typeof options.setTimeout === 'function' ? options.setTimeout : (typeof setTimeout === 'function' ? setTimeout : null);
     const clearTimer = typeof options.clearTimeout === 'function' ? options.clearTimeout : (typeof clearTimeout === 'function' ? clearTimeout : null);
+    const navCapsuleStorageKey = options.navCapsuleStorageKey || NAV_CAPSULE_HIDDEN_STORAGE_KEY;
+
+    function readPersistedNavCapsuleHidden() {
+      try {
+        const raw = storage.getItem(navCapsuleStorageKey);
+        if (raw == null) return false;
+        const norm = String(raw).trim().toLowerCase();
+        return norm === '1' || norm === 'true';
+      } catch {
+        return false;
+      }
+    }
+
+    const initialNavCapsuleHidden = readPersistedNavCapsuleHidden();
+    let lastPersistedNavCapsuleHidden = initialNavCapsuleHidden;
+
+    function persistNavCapsuleHidden(hidden) {
+      const targetBool = Boolean(hidden);
+      const targetStr = targetBool ? '1' : '0';
+      let currentBool = lastPersistedNavCapsuleHidden;
+      try {
+        const raw = storage.getItem(navCapsuleStorageKey);
+        if (raw != null) {
+          const norm = String(raw).trim().toLowerCase();
+          currentBool = norm === '1' || norm === 'true';
+        } else {
+          currentBool = false;
+        }
+      } catch { }
+      if (currentBool === targetBool && lastPersistedNavCapsuleHidden === targetBool) {
+        return false;
+      }
+      try {
+        storage.setItem(navCapsuleStorageKey, targetStr);
+        lastPersistedNavCapsuleHidden = targetBool;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function isNavCapsuleExternallyEnabled() {
+      if (options.showNavCapsule === false) return false;
+      if (typeof options.isNavCapsuleEnabled === 'function') {
+        try {
+          if (options.isNavCapsuleEnabled() === false) return false;
+        } catch { }
+      }
+      return true;
+    }
 
     const state = {
       open: false,
@@ -2183,7 +2263,8 @@
       artifactsPanelOpen: false,
       artifacts: { codeBlocks: [], tables: [], totalCodeBlocks: 0, totalTables: 0, total: 0 },
       lastCopied: null,
-      lastShortcutError: null
+      lastShortcutError: null,
+      navCapsuleHidden: initialNavCapsuleHidden
     };
 
     let pendingSearch = false;
@@ -2234,6 +2315,32 @@
     });
     dom.enhancer = codeEnhancer;
 
+    function syncNavCapsuleLabels() {
+      const cap = dom.navCapsule;
+      if (!cap || typeof cap.querySelector !== 'function') return;
+      const defs = [
+        { action: 'prev', icon: ICONS.arrowUp, title: copy.prevQuestion, text: copy.prevQuestion },
+        { action: 'next', icon: ICONS.arrowDown, title: copy.nextQuestion, text: copy.nextQuestion },
+        { action: 'bookmarks', icon: ICONS.bookmark, title: copy.bookmarks, text: copy.bookmarks },
+        { action: 'close', icon: ICONS.close, title: copy.hideNavCapsule, text: copy.close }
+      ];
+      for (const item of defs) {
+        const btn = cap.querySelector(`[data-ag-nav-action="${item.action}"]`);
+        if (!btn) continue;
+        if (typeof btn.getAttribute === 'function' && typeof btn.setAttribute === 'function') {
+          if (btn.getAttribute('title') !== item.title) btn.setAttribute('title', item.title);
+          if (btn.getAttribute('aria-label') !== item.title) btn.setAttribute('aria-label', item.title);
+        }
+        const span = typeof btn.querySelector === 'function' ? btn.querySelector('span') : null;
+        if (span) {
+          if (span.textContent !== item.text) span.textContent = item.text;
+        } else {
+          const nextHtml = `${item.icon}<span>${escapeHtml(item.text)}</span>`;
+          if (btn.innerHTML !== nextHtml) btn.innerHTML = nextHtml;
+        }
+      }
+    }
+
     function refreshLang() {
       if (typeof options.getLang !== 'function') return;
       const nextLang = normalizeLang(safeInvoke(options.getLang, lang));
@@ -2241,7 +2348,64 @@
         lang = nextLang;
         copy = getCopy(lang);
         codeEnhancer.setCopy(copy, lang);
+        syncNavCapsuleLabels();
       }
+    }
+
+    function isNavCapsuleHidden() {
+      return Boolean(state.navCapsuleHidden || !isNavCapsuleExternallyEnabled());
+    }
+
+    function isNavCapsuleVisible() {
+      if (!isNavCapsuleExternallyEnabled() || state.navCapsuleHidden) return false;
+      if (dom.navCapsule) return !dom.navCapsule.hidden;
+      return true;
+    }
+
+    function setNavCapsuleHidden(hidden, opts = {}) {
+      const safeOpts = opts && typeof opts === 'object' ? opts : {};
+      refreshLang();
+      const nextUserHidden = Boolean(hidden);
+      const prevUserHidden = Boolean(state.navCapsuleHidden);
+      const wasVisible = isNavCapsuleVisible();
+      state.navCapsuleHidden = nextUserHidden;
+      const shouldPersist = safeOpts.persist !== false;
+      const persisted = shouldPersist ? persistNavCapsuleHidden(nextUserHidden) : false;
+      const geo = dom.navCapsule ? syncNavCapsuleGeometry() : null;
+      const enabled = isNavCapsuleExternallyEnabled();
+      const visible = geo ? Boolean(geo.visible) : Boolean(enabled && !nextUserHidden);
+      const reason = !enabled
+        ? 'disabled'
+        : (nextUserHidden ? (safeOpts.reason || 'user-closed') : (geo ? geo.reason : 'visible'));
+      if (dom.navCapsule && nextUserHidden && enabled && safeOpts.reason && safeOpts.reason !== 'user-closed') {
+        dom.navCapsule.setAttribute('data-ag-nav-hidden-reason', String(safeOpts.reason));
+      }
+      if ((visible !== wasVisible || nextUserHidden !== prevUserHidden) && typeof options.onNavCapsuleVisibilityChange === 'function') {
+        try {
+          options.onNavCapsuleVisibilityChange({
+            visible,
+            hidden: !visible,
+            userHidden: nextUserHidden,
+            reason
+          });
+        } catch { }
+      }
+      if (safeOpts.notify === true && wasVisible && nextUserHidden && !visible && typeof options.onNotify === 'function') {
+        try {
+          options.onNotify(copy.navCapsuleHiddenToast, { tone: 'info', reason: 'nav-capsule-hidden' });
+        } catch { }
+      }
+      return { ok: true, visible, hidden: !visible, userHidden: nextUserHidden, persisted, reason };
+    }
+
+    function setNavCapsuleVisible(visible, opts = {}) {
+      const safeOpts = opts && typeof opts === 'object' ? opts : {};
+      return setNavCapsuleHidden(!visible, safeOpts);
+    }
+
+    function toggleNavCapsule(opts = {}) {
+      const safeOpts = opts && typeof opts === 'object' ? opts : {};
+      return setNavCapsuleHidden(!state.navCapsuleHidden, safeOpts);
     }
 
     function resolveTheme() {
@@ -2683,6 +2847,13 @@
         let result;
         if (cmd.internal === 'nav.prevQuestion') result = jumpToQuestion('prev');
         else if (cmd.internal === 'nav.nextQuestion') result = jumpToQuestion('next');
+        else if (cmd.internal === 'nav.toggleCapsule') {
+          result = toggleNavCapsule({ persist: true, notify: false });
+          if (state.open && !execOptions.keepPaletteOpen) {
+            state.open = false;
+            renderAll();
+          }
+        }
         else if (cmd.internal === 'bookmark.toggle') result = toggleBookmarkAt({});
         else if (cmd.internal === 'bookmarks.list') result = openBookmarksPanel();
         else if (cmd.internal === 'shortcuts.customize') result = openShortcutPanel();
@@ -3493,6 +3664,7 @@
 
     function renderAll() {
       if (!dom.root) return;
+      refreshLang();
       applyRootTheme();
       if (dom.overlay) {
         dom.overlay.hidden = !state.open;
@@ -3539,6 +3711,17 @@
     function syncNavCapsuleGeometry() {
       const cap = dom.navCapsule;
       if (!cap || !doc) return { visible: false, rightPx: 12, reason: 'unmounted' };
+
+      if (!isNavCapsuleExternallyEnabled()) {
+        cap.hidden = true;
+        cap.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+        return { visible: false, rightPx: 12, reason: 'disabled' };
+      }
+      if (state.navCapsuleHidden) {
+        cap.hidden = true;
+        cap.setAttribute('data-ag-nav-hidden-reason', 'user-closed');
+        return { visible: false, rightPx: 12, reason: 'user-closed' };
+      }
 
       if (isStandalonePageVisibleNow()) {
         cap.hidden = true;
@@ -3668,6 +3851,24 @@
         btn.innerHTML = `${def.icon}<span>${escapeHtml(def.label)}</span>`;
         navCapsule.appendChild(btn);
       }
+      const navDivider = makeEl('div', 'ag-nav-divider', { 'aria-hidden': 'true' });
+      navCapsule.appendChild(navDivider);
+      const navCloseBtn = makeEl('button', 'ag-nav-btn ag-nav-btn-close', {
+        'data-ag-nav-action': 'close',
+        'data-ag-nav-close': '1',
+        type: 'button',
+        title: copy.hideNavCapsule,
+        'aria-label': copy.hideNavCapsule
+      });
+      navCloseBtn.innerHTML = `${ICONS.close}<span>${escapeHtml(copy.close)}</span>`;
+      navCapsule.appendChild(navCloseBtn);
+      if (!isNavCapsuleExternallyEnabled()) {
+        navCapsule.hidden = true;
+        navCapsule.setAttribute('data-ag-nav-hidden-reason', 'disabled');
+      } else if (state.navCapsuleHidden) {
+        navCapsule.hidden = true;
+        navCapsule.setAttribute('data-ag-nav-hidden-reason', 'user-closed');
+      }
 
       const bookmarksPanel = makeEl('div', 'ag-cp-drawer', { 'data-ag-bookmarks-panel': '1' });
       bookmarksPanel.hidden = true;
@@ -3772,6 +3973,7 @@
         if (value === 'prev') jumpToQuestion('prev');
         else if (value === 'next') jumpToQuestion('next');
         else if (value === 'bookmarks') openBookmarksPanel();
+        else if (value === 'close') setNavCapsuleHidden(true, { persist: true, notify: true, reason: 'user-closed' });
         return;
       }
       if (attr === 'data-ag-bookmark-jump') {
@@ -3870,10 +4072,16 @@
       try {
         const winObj = doc.defaultView || (typeof rootScope !== 'undefined' ? rootScope : null);
         const scheduleNavGeo = () => {
+          if (doc && doc.hidden === true) return;
           if (dom.navGeoRaf != null) return;
-          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+          const sched = typeof winObj?.requestAnimationFrame === 'function'
+            ? winObj.requestAnimationFrame.bind(winObj)
+            : (typeof requestAnimationFrame === 'function'
+              ? requestAnimationFrame
+              : (fn) => (setTimer ? setTimer(fn, 16) : setTimeout(fn, 16)));
           dom.navGeoRaf = sched(() => {
             dom.navGeoRaf = null;
+            if (doc && doc.hidden === true) return;
             try { syncNavCapsuleGeometry(); } catch { }
           });
         };
@@ -3948,7 +4156,10 @@
       }
       if (dom.navGeoRaf != null) {
         try {
-          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dom.navGeoRaf);
+          const winObj = (doc && doc.defaultView) || (typeof rootScope !== 'undefined' ? rootScope : null);
+          if (typeof winObj?.cancelAnimationFrame === 'function') winObj.cancelAnimationFrame(dom.navGeoRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dom.navGeoRaf);
+          else if (clearTimer) clearTimer(dom.navGeoRaf);
           else clearTimeout(dom.navGeoRaf);
         } catch { }
         dom.navGeoRaf = null;
@@ -4075,7 +4286,14 @@
       openCodeBlockWithEditor,
       openCodeBlockInEditor,
       renderAll,
+      refreshLang,
+      syncNavCapsuleLabels,
       syncNavCapsuleGeometry,
+      isNavCapsuleHidden,
+      isNavCapsuleVisible,
+      setNavCapsuleHidden,
+      setNavCapsuleVisible,
+      toggleNavCapsule,
       getMarkup: () => ({
         filters: renderPaletteFiltersMarkup(),
         list: renderPaletteListMarkup(),
@@ -4144,6 +4362,7 @@
     STYLE_ID,
     SHORTCUTS_STORAGE_KEY,
     BOOKMARKS_STORAGE_KEY,
+    NAV_CAPSULE_HIDDEN_STORAGE_KEY,
     ENHANCED_PRE_ATTR,
     COPY,
     ICONS,
