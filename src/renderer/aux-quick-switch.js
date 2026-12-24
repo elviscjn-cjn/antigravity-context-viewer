@@ -467,6 +467,16 @@
       background: var(--muted, rgba(255, 255, 255, 0.06)) !important;
       color: var(--foreground, #ececef) !important;
     }
+    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],
+    html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,
+    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"],
+    .agy-sheet[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],
+    .agy-sheet[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,
+    .agy-sheet[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"] {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
     /* 死保宿主右侧标签栏末尾原生 + 新建标签按钮始终常驻可见且可点击 */
     [data-side-panel-strip] [data-testid="side-panel-new-tab-button"],
     [data-side-panel-strip] [data-testid="aux-panel-plus-dropdown-trigger"] {
@@ -863,6 +873,7 @@
     let active = Boolean(deps.initialActive);
     let currentScopeEl = null;
     let currentStripEl = null;
+    let lastMarkedSheetEl = null;
     let currentBodyEl = null;
     let tabStageEl = null;
     let tabWrapEl = null;
@@ -1125,8 +1136,40 @@
       }
     }
 
+    function resolveAuxSheetElement() {
+      const fromScope = currentScopeEl?.closest?.('.agy-sheet') || null;
+      if (fromScope) return fromScope;
+      const fromStrip = currentStripEl?.closest?.('.agy-sheet') || null;
+      if (fromStrip) return fromStrip;
+      if (doc && typeof doc.querySelector === 'function') {
+        return doc.querySelector('.agy-sheet') || null;
+      }
+      return null;
+    }
+
+    function syncAuxTabActiveHostAttrs(isTabActive) {
+      const htmlEl = doc?.documentElement || null;
+      const sheetEl = resolveAuxSheetElement();
+      if (isTabActive) {
+        if (htmlEl) setAttrIfChanged(htmlEl, 'data-ag-cm-aux-tab-active', 'true');
+        if (lastMarkedSheetEl && lastMarkedSheetEl !== sheetEl) {
+          removeAttrIfPresent(lastMarkedSheetEl, 'data-ag-cm-aux-tab-active');
+        }
+        if (sheetEl) setAttrIfChanged(sheetEl, 'data-ag-cm-aux-tab-active', 'true');
+        lastMarkedSheetEl = sheetEl;
+      } else {
+        if (htmlEl) removeAttrIfPresent(htmlEl, 'data-ag-cm-aux-tab-active');
+        if (sheetEl) removeAttrIfPresent(sheetEl, 'data-ag-cm-aux-tab-active');
+        if (lastMarkedSheetEl && lastMarkedSheetEl !== sheetEl) {
+          removeAttrIfPresent(lastMarkedSheetEl, 'data-ag-cm-aux-tab-active');
+        }
+        lastMarkedSheetEl = null;
+      }
+    }
+
     function updateTabVisuals() {
       const isTabActive = Boolean(active && tabOpen);
+      syncAuxTabActiveHostAttrs(isTabActive);
       const nextSig = `${tabOpen ? 1 : 0}|${isTabActive ? 1 : 0}|${lang}|${currentStripEl ? 1 : 0}`;
       if (tabWrapEl && tabWrapEl.isConnected !== false && nextSig === lastVisualSig) {
         return;
@@ -1524,6 +1567,11 @@
         const stripAttrHealthy = isTabActive
           ? info.stripEl.getAttribute?.('data-ag-cm-tab-active') === 'true'
           : info.stripEl.getAttribute?.('data-ag-cm-tab-active') === null;
+        const rootAuxAttrHealthy = !doc?.documentElement || (
+          isTabActive
+            ? doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === 'true'
+            : doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === null
+        );
         const launcherCardHealthy = !info.newTabViewEl || Boolean(info.newTabViewEl.querySelector?.('[data-testid="new-tab-card-context-meter"]'));
         const anchorClassicMenu = typeof doc.querySelector === 'function'
           ? doc.querySelector('[data-testid="side-panel-plus-open-file"], [data-testid="side-panel-plus-new-preview"]')
@@ -1550,6 +1598,7 @@
           && plusHealthy
           && hostHealthy
           && stripAttrHealthy
+          && rootAuxAttrHealthy
           && launcherCardHealthy
           && classicMenuHealthy
           && nextSyncDomSig === lastSyncDomSig
@@ -1654,6 +1703,7 @@
       disconnectStripObservers();
       detachVisibilityListener();
       detachStripListeners();
+      syncAuxTabActiveHostAttrs(false);
       restoreOccludedHostNodes();
       const hostNode = deps.getPluginHost?.() || null;
       if (hostNode && opts.preserveHostHidden !== true) {

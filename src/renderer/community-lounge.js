@@ -2070,10 +2070,16 @@
     html[data-om-fullpage-active="true"] [data-testid="toggle-overview-panel"],
     html[data-om-fullpage-active="true"] [data-testid="open-editor-empty"],
     html[data-om-fullpage-active="true"] [data-testid="titlebar-more-actions"],
+    html[data-om-fullpage-active="true"] [data-testid="aux-pane-floating-composer-host"],
+    html[data-om-fullpage-active="true"] .agy-floating-composer-host,
+    html[data-om-fullpage-active="true"] [data-testid="aux-pane-floating-composer"],
     html[data-ag-community-fullpage="true"] [data-testid="toggle-aux-sidebar"],
     html[data-ag-community-fullpage="true"] [data-testid="toggle-overview-panel"],
     html[data-ag-community-fullpage="true"] [data-testid="open-editor-empty"],
-    html[data-ag-community-fullpage="true"] [data-testid="titlebar-more-actions"] {
+    html[data-ag-community-fullpage="true"] [data-testid="titlebar-more-actions"],
+    html[data-ag-community-fullpage="true"] [data-testid="aux-pane-floating-composer-host"],
+    html[data-ag-community-fullpage="true"] .agy-floating-composer-host,
+    html[data-ag-community-fullpage="true"] [data-testid="aux-pane-floating-composer"] {
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
