@@ -22576,7 +22576,8 @@
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
     .fsp-drawer { flex: none; display: none; flex-direction: column; background: var(--fsp-card-fs-bg); border-inline-start: 1px solid var(--fsp-b); }
-    .fsp-drawer.fsp-on.fsp-dock { display: flex; position: sticky; top: 64px; width: 416px; max-height: calc(100vh - 110px); z-index: 8; animation: fspDrawerIn 180ms cubic-bezier(0.32, 0.72, 0, 1); }
+    .fsp-drawer.fsp-on.fsp-dock { display: flex; flex-direction: column; position: sticky; top: var(--fsp-dock-top, 76px); align-self: flex-start; width: 416px; max-height: var(--fsp-dock-max-h, calc(100vh - var(--fsp-dock-top, 76px) - 20px)); overflow: hidden; z-index: 12; }
+    .fsp-drawer.fsp-on.fsp-dock.fsp-dock-fallback { position: relative; top: 0; transition: none !important; animation: none !important; will-change: transform; }
     .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(400px, calc(100% - 12px)); height: 100%; z-index: 26; border-inline-start: 1px solid color-mix(in srgb, var(--fsp-b) 62%, var(--fsp-ln)); box-shadow: -16px 0 40px rgba(0, 0, 0, 0.48), -1px 0 0 rgba(255, 255, 255, 0.08); animation: fspDrawerFloatIn 220ms cubic-bezier(0.32, 0.72, 0, 1); }
     .fsp-drawer.fsp-on.fsp-sheet { display: flex; position: absolute; left: 10px; right: 10px; inset-inline-start: 10px; inset-inline-end: 10px; width: auto !important; z-index: 26; border: 1px solid color-mix(in srgb, var(--fsp-b) 56%, var(--fsp-ln)); border-radius: 10px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08); animation: fspDrawerSheetIn 200ms cubic-bezier(0.32, 0.72, 0, 1); }
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .fsp-drawer.fsp-on.fsp-float,
@@ -22602,7 +22603,7 @@
     .fsp-dcrumb { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .fsp-dc { padding: 1px 6px; border-radius: 4px; background: rgba(128, 128, 128, 0.12); color: var(--fsp-fg-sub); cursor: pointer; font-size: 11px; }
     .fsp-dc.fsp-cur { background: rgba(91, 147, 248, 0.24); color: var(--fsp-fg-strong); border: 1px solid var(--fsp-b); font-weight: 450; }
-    .fsp-db { flex: 1; overflow: auto; padding: 10px 12px 16px; }
+    .fsp-db { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 10px 12px 16px; }
     .fsp-db h4 { font-weight: 450; font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-m); margin: 10px 0 4px; }
     .fsp-dt { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; white-space: nowrap; }
     .fsp-dt b { font-size: 14px; font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; }
@@ -30042,8 +30043,28 @@ body.agp-b-dragging * {
   display: none !important;
 }
 #fsp-drawer.fsp-on.fsp-dock {
-  position: relative;
+  position: sticky;
+  top: var(--fsp-dock-top, 76px);
+  align-self: flex-start;
   width: 416px;
+  max-height: var(--fsp-dock-max-h, calc(100vh - var(--fsp-dock-top, 76px) - 20px));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: 12;
+  animation: none;
+}
+#fsp-drawer.fsp-on.fsp-dock.fsp-dock-fallback {
+  position: relative;
+  top: 0;
+  transition: none !important;
+  animation: none !important;
+  will-change: transform;
+}
+#fsp-drawer .fsp-db {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
 }
 :host([data-dock="aux"]) #fsp-root,
 :host([data-dock="aux"]) .fsp-root {

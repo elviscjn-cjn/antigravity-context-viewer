@@ -877,9 +877,12 @@
 #fsp-root .fsp-qpop.fsp-on {
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-#fsp-root .fsp-drawer.fsp-on,
+#fsp-root .fsp-drawer.fsp-on:not(.fsp-dock),
 #fsp-root .fsp-drawer-backdrop {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#fsp-root .fsp-drawer.fsp-on.fsp-dock:not(.fsp-dock-fallback) {
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #fsp-root .fsp-pbtn:active:not(:disabled):not([aria-disabled="true"]),
 #fsp-root .fsp-cbtn:active:not(:disabled):not([aria-disabled="true"]),
@@ -2094,6 +2097,14 @@
       extras: [],
       isolate: false,
       drawerOpen: false,
+      drawerScrollCleanup: null,
+      drawerScrollTargets: null,
+      drawerSyncRafId: 0,
+      drawerFallbackOffsetY: 0,
+      protoPointerCanvas: null,
+      protoPointerAt: 0,
+      lastProtoBrushAt: 0,
+      lastProtoBrushVal: '',
       selReqNum: null,
       fv: 0,
       sv: 0,
@@ -5719,8 +5730,13 @@
         onFilterChange: (payload) => handleProtoFilterCallback(id, payload),
         onOpenDrawer: (node, range) => {
           if (node) {
+            const nowTs = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+            st.brush.skipAt = nowTs;
             if (node === 'trange:selection' && range && range.from != null && range.to != null) {
-              applyAction(`trange:${Number(range.from).toFixed(1)},${Number(range.to).toFixed(1)}`, { openDrawer: true });
+              const rangeVal = `${Number(range.from).toFixed(1)},${Number(range.to).toFixed(1)}`;
+              st.lastProtoBrushAt = nowTs;
+              st.lastProtoBrushVal = rangeVal;
+              applyAction(`trange:${rangeVal}`, { openDrawer: true });
             } else {
               applyAction(String(node), { openDrawer: true });
             }
@@ -11757,10 +11773,243 @@
       return bd;
     }
 
+    function collectDrawerScrollAncestors(startEl) {
+      const list = [];
+      const seen = new Set();
+      let cur = startEl && startEl.parentNode ? startEl.parentNode : null;
+      if (cur && cur.nodeType === 11 && cur.host) cur = cur.host;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && depth < 24) {
+        if (!seen.has(cur)) {
+          seen.add(cur);
+          list.push(cur);
+        }
+        let next = cur.parentNode;
+        if (next && next.nodeType === 11 && next.host) next = next.host;
+        cur = next;
+        depth += 1;
+      }
+      return list;
+    }
+
+    function readComputedStyleSafe(el) {
+      if (!el || el.nodeType !== 1) return null;
+      try {
+        const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (view && typeof view.getComputedStyle === 'function') return view.getComputedStyle(el);
+        if (typeof getComputedStyle === 'function') return getComputedStyle(el);
+      } catch { }
+      return null;
+    }
+
+    function isScrollableOverflowValue(val) {
+      return /(auto|scroll|overlay)/.test(String(val || '').toLowerCase());
+    }
+
+    function isStickyBreakingStyle(cs) {
+      if (!cs) return false;
+      const ox = String(cs.overflowX || cs.overflow || '').toLowerCase();
+      const oy = String(cs.overflowY || cs.overflow || '').toLowerCase();
+      if (/(hidden|auto|scroll|overlay)/.test(oy)) return true;
+      if (/(hidden|auto|scroll|overlay)/.test(ox)) return true;
+      const ct = String(cs.contain || '').toLowerCase();
+      if (/(paint|strict|content)/.test(ct)) return true;
+      return false;
+    }
+
+    function resolveDrawerScrollContext(stageEl, panelEl) {
+      const ancestors = collectDrawerScrollAncestors(stageEl || qs('#fsp-root'));
+      const docEl = typeof document !== 'undefined' ? (document.scrollingElement || document.documentElement || document.body) : null;
+      const winObj = typeof window !== 'undefined' ? window : null;
+      const scrollCandidates = [];
+      let activeScrollHost = null;
+      let firstScrollableEl = null;
+
+      for (let i = 0; i < ancestors.length; i++) {
+        const el = ancestors[i];
+        const cs = readComputedStyleSafe(el);
+        const oy = cs ? (cs.overflowY || cs.overflow || '') : (el.style?.overflowY || el.style?.overflow || '');
+        const sh = Number(el.scrollHeight || 0);
+        const ch = Number(el.clientHeight || 0);
+        const stTop = Number(el.scrollTop || 0);
+        const scrollable = isScrollableOverflowValue(oy) || (sh > ch + 2 && ch > 0);
+        if (scrollable || stTop > 0 || el === panelEl) {
+          scrollCandidates.push(el);
+        }
+        if (!activeScrollHost && stTop > 0) {
+          activeScrollHost = el;
+        }
+        if (!firstScrollableEl && scrollable && sh > ch + 2 && ch > 0) {
+          firstScrollableEl = el;
+        }
+      }
+
+      const winScrollY = Number(winObj?.scrollY ?? winObj?.pageYOffset ?? docEl?.scrollTop ?? 0);
+      if (!activeScrollHost) {
+        if (winScrollY > 0) {
+          activeScrollHost = winObj || docEl;
+        } else if (firstScrollableEl) {
+          activeScrollHost = firstScrollableEl;
+        } else if (panelEl && Number(panelEl.scrollHeight || 0) > Number(panelEl.clientHeight || 0) + 2) {
+          activeScrollHost = panelEl;
+        } else {
+          activeScrollHost = panelEl || winObj || docEl;
+        }
+      }
+
+      if (panelEl && !scrollCandidates.includes(panelEl)) {
+        scrollCandidates.push(panelEl);
+      }
+
+      return { ancestors, scrollCandidates, activeScrollHost, winObj, docEl };
+    }
+
+    function computeDrawerViewportBounds(stageEl, panelEl, scrollCtx) {
+      const winObj = scrollCtx.winObj;
+      const vw = Number(winObj?.innerWidth || 0) || 1280;
+      const vh = Number(winObj?.innerHeight || 0) || 800;
+      let visTop = 0;
+      let visBottom = vh;
+
+      const intersectVertical = (rect) => {
+        if (!rect || !(rect.height > 40)) return;
+        const nt = Math.max(visTop, rect.top);
+        const nb = Math.min(visBottom, rect.bottom);
+        if (nb - nt >= 140) {
+          visTop = nt;
+          visBottom = nb;
+        }
+      };
+
+      for (let i = 0; i < scrollCtx.ancestors.length; i++) {
+        const el = scrollCtx.ancestors[i];
+        if (typeof document !== 'undefined' && (el === document.body || el === document.documentElement)) break;
+        const cs = readComputedStyleSafe(el);
+        const oy = cs ? (cs.overflowY || cs.overflow || '') : (el.style?.overflowY || el.style?.overflow || '');
+        const isClipping = /(hidden|clip|auto|scroll|overlay)/.test(String(oy).toLowerCase());
+        const isScrollHost = el === scrollCtx.activeScrollHost || el === panelEl;
+        if (isClipping || isScrollHost) {
+          const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+          if (r && r.height > 40 && r.height <= vh + 24) {
+            intersectVertical(r);
+          }
+        }
+      }
+
+      if (visBottom - visTop < 160) {
+        visTop = 0;
+        visBottom = vh;
+      }
+
+      const topChromeEl = qs('#fsp-topchrome');
+      const topChromeRect = topChromeEl && typeof topChromeEl.getBoundingClientRect === 'function'
+        ? topChromeEl.getBoundingClientRect()
+        : null;
+      let desiredTop = Math.round(visTop + 8);
+      if (
+        topChromeRect
+        && topChromeRect.height > 0
+        && topChromeRect.bottom > visTop + 2
+        && topChromeRect.top < visBottom - 160
+      ) {
+        desiredTop = Math.max(desiredTop, Math.round(topChromeRect.bottom + 8));
+      }
+      desiredTop = Math.min(desiredTop, Math.max(Math.round(visTop + 8), Math.round(visBottom - 220)));
+      const availH = Math.max(220, Math.round(visBottom - desiredTop - 16));
+      return { vw, vh, visTop, visBottom, desiredTop, availH };
+    }
+
+    function scheduleDrawerGeometrySync() {
+      if (st.disposed || !st.drawerOpen) return;
+      if (typeof requestAnimationFrame === 'function') {
+        if (st.drawerSyncRafId) return;
+        st.drawerSyncRafId = requestAnimationFrame(() => {
+          st.drawerSyncRafId = 0;
+          if (!st.disposed && st.drawerOpen) syncDrawerGeometry();
+        });
+      } else {
+        syncDrawerGeometry();
+      }
+    }
+
+    function detachDrawerScrollSync() {
+      if (st.drawerSyncRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(st.drawerSyncRafId); } catch { }
+        st.drawerSyncRafId = 0;
+      }
+      if (typeof st.drawerScrollCleanup === 'function') {
+        try { st.drawerScrollCleanup(); } catch { }
+      }
+      st.drawerScrollCleanup = null;
+      st.drawerScrollTargets = null;
+    }
+
+    function syncDrawerScrollBinding(active, scrollCtx = null) {
+      if (!active || st.disposed) {
+        detachDrawerScrollSync();
+        return;
+      }
+      const ctx = scrollCtx || resolveDrawerScrollContext(qs('#fsp-stage'), getPanelEl());
+      const targets = [];
+      for (let i = 0; i < ctx.scrollCandidates.length; i++) {
+        const el = ctx.scrollCandidates[i];
+        if (el && typeof el.addEventListener === 'function' && !targets.includes(el)) {
+          targets.push(el);
+        }
+      }
+      if (ctx.winObj && typeof ctx.winObj.addEventListener === 'function' && !targets.includes(ctx.winObj)) {
+        targets.push(ctx.winObj);
+      }
+      const prev = st.drawerScrollTargets;
+      if (
+        st.drawerScrollCleanup
+        && Array.isArray(prev)
+        && prev.length === targets.length
+        && prev.every((t, idx) => t === targets[idx])
+      ) {
+        return;
+      }
+      detachDrawerScrollSync();
+      const onScrollOrResize = () => {
+        hideFloatTip();
+        scheduleDrawerGeometrySync();
+      };
+      const cleanups = [];
+      for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        try {
+          target.addEventListener('scroll', onScrollOrResize, { passive: true });
+          cleanups.push(() => {
+            try { target.removeEventListener('scroll', onScrollOrResize, { passive: true }); } catch { }
+          });
+        } catch { }
+      }
+      if (ctx.winObj && typeof ctx.winObj.addEventListener === 'function') {
+        try {
+          ctx.winObj.addEventListener('resize', onScrollOrResize, { passive: true });
+          cleanups.push(() => {
+            try { ctx.winObj.removeEventListener('resize', onScrollOrResize, { passive: true }); } catch { }
+          });
+        } catch { }
+      }
+      st.drawerScrollTargets = targets;
+      st.drawerScrollCleanup = () => {
+        for (let i = 0; i < cleanups.length; i++) cleanups[i]();
+      };
+    }
+
     function syncDrawerGeometry(knownHostW = null) {
       const dr = qs('#fsp-drawer');
       const bd = ensureDrawerBackdropEl();
       if (!dr || !st.drawerOpen || !dr.classList.contains('fsp-on')) {
+        syncDrawerScrollBinding(false);
+        if (dr) {
+          toggleCls(dr, 'fsp-dock-fallback', false);
+          if (dr.style.transform) dr.style.transform = '';
+          dr.style.removeProperty?.('--fsp-dock-top');
+          dr.style.removeProperty?.('--fsp-dock-max-h');
+        }
+        st.drawerFallbackOffsetY = 0;
         if (bd) {
           toggleCls(bd, 'fsp-on', false);
           bd.setAttribute?.('aria-hidden', 'true');
@@ -11772,6 +12021,10 @@
       const panelEl = getPanelEl();
       const rootEl = qs('#fsp-root');
       const stageEl = qs('#fsp-stage');
+      const scrollCtx = resolveDrawerScrollContext(stageEl, panelEl);
+      syncDrawerScrollBinding(true, scrollCtx);
+      const vp = computeDrawerViewportBounds(stageEl, panelEl, scrollCtx);
+
       const hintW = Number(knownHostW);
       const hostW = (Number.isFinite(hintW) && hintW > 0)
         ? hintW
@@ -11782,16 +12035,18 @@
       toggleCls(dr, 'fsp-float', !canDock && !isSheet);
       toggleCls(dr, 'fsp-sheet', isSheet);
       if (!canDock) {
+        toggleCls(dr, 'fsp-dock-fallback', false);
+        if (dr.style.transform) dr.style.transform = '';
+        dr.style.removeProperty?.('--fsp-dock-top');
+        dr.style.removeProperty?.('--fsp-dock-max-h');
+        st.drawerFallbackOffsetY = 0;
         const refRect = stageEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
-        const panelRect = panelEl?.getBoundingClientRect?.() || refRect;
         const measuredRootW = (Number.isFinite(hintW) && hintW > 0)
           ? Math.min(hintW, rootEl?.clientWidth || hintW)
           : (rootEl?.clientWidth || refRect.width || hostW);
         const rootW = Math.max(240, Math.round(measuredRootW));
-        const localTop = Math.max(0, Math.round(panelRect.top - refRect.top));
-        const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
-        const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
-        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, refRect.top) - 4));
+        const localTop = Math.max(0, Math.round(vp.desiredTop - refRect.top));
+        const drH = Math.max(220, Math.round(vp.visBottom - vp.desiredTop - 8));
         const bdTopStr = `${localTop}px`;
         const bdHStr = `${drH}px`;
         if (isSheet) {
@@ -11829,6 +12084,75 @@
           bd.style.top = '';
           bd.style.height = '';
         }
+
+        const activeHost = scrollCtx.activeScrollHost;
+        const hostRect = (activeHost && activeHost.nodeType === 1 && typeof activeHost.getBoundingClientRect === 'function')
+          ? activeHost.getBoundingClientRect()
+          : null;
+        const hostTopEdge = hostRect ? Math.max(0, hostRect.top) : 0;
+        const stickyTopPx = Math.max(8, Math.round(vp.desiredTop - hostTopEdge));
+        const dockTopVal = `${stickyTopPx}px`;
+        const dockMaxHVal = `${vp.availH}px`;
+        if (dr.style.getPropertyValue?.('--fsp-dock-top') !== dockTopVal) {
+          dr.style.setProperty?.('--fsp-dock-top', dockTopVal);
+        }
+        if (dr.style.getPropertyValue?.('--fsp-dock-max-h') !== dockMaxHVal) {
+          dr.style.setProperty?.('--fsp-dock-max-h', dockMaxHVal);
+        }
+
+        let hasStickyBreaker = false;
+        const stageAncestors = collectDrawerScrollAncestors(dr);
+        for (let i = 0; i < stageAncestors.length; i++) {
+          const anc = stageAncestors[i];
+          if (anc === activeHost) break;
+          if (typeof document !== 'undefined' && (anc === document.body || anc === document.documentElement)) break;
+          const cs = readComputedStyleSafe(anc);
+          if (isStickyBreakingStyle(cs)) {
+            hasStickyBreaker = true;
+            break;
+          }
+        }
+
+        const stageRect = stageEl && typeof stageEl.getBoundingClientRect === 'function'
+          ? stageEl.getBoundingClientRect()
+          : null;
+        const stageScrolledPast = Boolean(stageRect && stageRect.top < vp.desiredTop - 4);
+        let stickyMissed = false;
+        const alreadyFallback = dr.classList.contains('fsp-dock-fallback');
+        if (stageScrolledPast && !alreadyFallback && typeof dr.getBoundingClientRect === 'function') {
+          const drRect = dr.getBoundingClientRect();
+          const hasRect = Boolean(drRect && (drRect.height > 0 || drRect.width > 0 || drRect.top !== 0));
+          if (hasRect) {
+            const nearStageBottom = stageRect && stageRect.bottom > 0 && (stageRect.bottom - drRect.bottom <= 8);
+            if (drRect.top < vp.desiredTop - 6 && !nearStageBottom) {
+              stickyMissed = true;
+            }
+          }
+        }
+
+        if (stageScrolledPast && (hasStickyBreaker || stickyMissed || alreadyFallback)) {
+          const gridEl = qs('#fsp-grid');
+          const gridH = Math.max(
+            Number.parseFloat(gridEl?.style?.height) || 0,
+            Number(gridEl?.offsetHeight || 0),
+            Number(stageEl?.scrollHeight || 0),
+            Math.round(stageRect?.height || 0)
+          );
+          const measuredDrH = Math.round(dr.offsetHeight || dr.getBoundingClientRect?.().height || 0);
+          const drH = Math.min(vp.availH, Math.max(120, measuredDrH || vp.availH));
+          const stageH = Math.max(gridH, drH);
+          const rawOffsetY = Math.round(vp.desiredTop - stageRect.top);
+          const maxOffsetY = Math.max(0, stageH - drH);
+          const offsetY = clampNum(rawOffsetY, 0, maxOffsetY);
+          toggleCls(dr, 'fsp-dock-fallback', true);
+          const tf = `translate3d(0, ${offsetY}px, 0)`;
+          if (dr.style.transform !== tf) dr.style.transform = tf;
+          st.drawerFallbackOffsetY = offsetY;
+        } else {
+          toggleCls(dr, 'fsp-dock-fallback', false);
+          if (dr.style.transform) dr.style.transform = '';
+          st.drawerFallbackOffsetY = 0;
+        }
       }
       return canDock;
     }
@@ -11850,7 +12174,9 @@
       toggleCls(dr, 'fsp-on', on);
       dr.setAttribute?.('aria-hidden', on ? 'false' : 'true');
       if (!on) {
+        syncDrawerScrollBinding(false);
         toggleCls(dr, 'fsp-dock', false);
+        toggleCls(dr, 'fsp-dock-fallback', false);
         toggleCls(dr, 'fsp-float', false);
         toggleCls(dr, 'fsp-sheet', false);
         dr.style.left = '';
@@ -11858,6 +12184,10 @@
         dr.style.top = '';
         dr.style.height = '';
         dr.style.width = '';
+        dr.style.transform = '';
+        dr.style.removeProperty?.('--fsp-dock-top');
+        dr.style.removeProperty?.('--fsp-dock-max-h');
+        st.drawerFallbackOffsetY = 0;
         const bd = qs('#fsp-drawer-backdrop');
         if (bd) {
           toggleCls(bd, 'fsp-on', false);
@@ -12007,8 +12337,8 @@
       st.selReqNum = reqNode ? Number(reqNode.v) : (stepNode ? (stepById(stepNode.v)?.reqNum ?? null) : null);
       if (!getScopeVal('cat') && !getScopeVal('mrange')) st.selectedMemCell = null;
       if (!getScopeVal('file') && !getScopeVal('fset')) st.selectedFmatCells = null;
-      renderDrawer();
       renderFilterBar();
+      renderDrawer();
       layout(false);
     }
 
@@ -12112,8 +12442,12 @@
       }
       if (FSP_WIN_KINDS.has(k) && !fromDrawer) {
         if (st.winScope && st.winScope.k === k && st.winScope.v === v) {
-          st.winScope = null;
-          if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; }
+          if (openDrawer === true) {
+            st.drawerOpen = true;
+          } else {
+            st.winScope = null;
+            if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; }
+          }
         } else {
           st.winScope = { k, v };
           if (openDrawer === true || k === 'mrange' || k === 'fset') st.drawerOpen = true;
@@ -12409,6 +12743,16 @@
       const panelScrollSnap = (!isLightResize && !st.fsId && panelEl)
         ? captureFspScrollBoxes(panelEl, { includeChildren: false })
         : null;
+      const activeScrollElForLayout = (!isLightResize && !st.fsId)
+        ? (() => {
+            const ctx = resolveDrawerScrollContext(stage, panelEl);
+            const h = ctx.activeScrollHost;
+            return (h && h.nodeType === 1 && h !== panelEl) ? h : null;
+          })()
+        : null;
+      const outerScrollSnap = activeScrollElForLayout
+        ? captureFspScrollBoxes(activeScrollElForLayout, { includeChildren: false })
+        : null;
       if (!isLightResize && st.curTier && nextTierPreview !== st.curTier && panelEl && panelEl.scrollTop > 0) {
         const pt = panelEl.getBoundingClientRect?.().top || 0;
         for (const id of Object.keys(st.cardEls)) {
@@ -12701,7 +13045,13 @@
         } else if (panelScrollSnap && panelEl && !st.fsId) {
           restoreFspScrollBoxes(panelEl, panelScrollSnap);
         }
+        if (outerScrollSnap && activeScrollElForLayout && !st.fsId) {
+          restoreFspScrollBoxes(activeScrollElForLayout, outerScrollSnap);
+        }
         renderFilterBar();
+        if (st.drawerOpen) {
+          syncDrawerGeometry();
+        }
         const pb = qs('#fsp-pbar');
         const auxBar = pb?.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
         if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function' && (forceContent || widthChanged)) {
@@ -13113,8 +13463,8 @@
           if (st.drawerOpen) {
             st.drawerOpen = false;
             renderDrawer();
-            layout(false);
             renderFilterBar();
+            layout(false);
           }
           return;
         }
@@ -13329,7 +13679,7 @@
           if (a === 'root') { st.winScope = null; st.chain = []; st.extras = []; st.ctxDrillPath = []; st.dimFocus = {}; st.viewRev += 1; st.isolate = false; st.drawerOpen = false; notifyChanged(); }
           else if (a === 'spot') toggleSpotlight();
           else if (a === 'winrm') { st.winScope = null; if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; } notifyChanged(); }
-          else if (a === 'winopen') { st.drawerOpen = true; renderDrawer(); layout(false); renderFilterBar(); }
+          else if (a === 'winopen') { st.drawerOpen = true; renderFilterBar(); renderDrawer(); layout(false); }
           else if (a === 'winonly') { st.chain = []; st.isolate = false; notifyChanged(); }
           else if (a === 'clrsort') { st.sorts = {}; st.sv += 1; notifyChanged(); }
           else if (a === 'chto') { st.chain = st.chain.slice(0, Number(b) + 1); notifyChanged(); }
@@ -13341,7 +13691,7 @@
             else { st.chain = []; st.winScope = null; st.drawerOpen = false; st.isolate = false; }
             notifyChanged();
           } else if (a === 'iso') { st.isolate = !st.isolate; notifyChanged(); }
-          else if (a === 'dr' || a === 'close') { st.drawerOpen = a === 'dr' ? !st.drawerOpen : false; renderDrawer(); layout(false); renderFilterBar(); }
+          else if (a === 'dr' || a === 'close') { st.drawerOpen = a === 'dr' ? !st.drawerOpen : false; renderFilterBar(); renderDrawer(); layout(false); }
           return;
         }
 
@@ -14290,6 +14640,15 @@
         }
       };
 
+      addL(grid, 'pointerdown', (e) => {
+        if (e.button) return;
+        const cv = e.target?.closest?.('canvas[data-fsp-v]');
+        if (cv && typeof cv.onpointerdown === 'function' && cv.closest?.('[data-fsp-proto="1"]:not(.fsp-sum)')) {
+          st.protoPointerCanvas = cv;
+          st.protoPointerAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+        }
+      }, true);
+
       addL(grid, 'mousedown', (e) => {
         if (e.button || e.target.closest?.('[data-fsp-rz]') || e.target.closest?.('[data-fsp-drag]')) return;
         let cv = e.target.closest?.('canvas[data-fsp-v]');
@@ -14301,6 +14660,10 @@
           }
         }
         if (!cv || !cv._brush) return;
+        const nowDown = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+        if (st.protoPointerCanvas === cv && (nowDown - st.protoPointerAt) < 250) {
+          return;
+        }
         const b = cv.getBoundingClientRect();
         const localX = clampNum(e.clientX - b.left, 0, b.width);
         const localY = clampNum(e.clientY - b.top, 0, b.height);
@@ -14633,7 +14996,7 @@
         }
         if (st.drawerOpen && st.chain.length > 1) { st.chain.pop(); notifyChanged(); return markConsumed(); }
         if (st.drawerOpen && st.chain.length === 1 && st.winScope) { st.chain = []; notifyChanged(); return markConsumed(); }
-        if (st.drawerOpen) { st.drawerOpen = false; renderDrawer(); layout(false); renderFilterBar(); return markConsumed(); }
+        if (st.drawerOpen) { st.drawerOpen = false; renderFilterBar(); renderDrawer(); layout(false); return markConsumed(); }
         if (st.fsId) { setFullscreen(null); return markConsumed(); }
         if (st.extras.length) { st.extras.pop(); notifyChanged(); return markConsumed(); }
         if (st.chain.length) { st.chain.pop(); notifyChanged(); return markConsumed(); }
@@ -14765,14 +15128,14 @@
       if (panelScrollEl) {
         addL(panelScrollEl, 'scroll', () => {
           hideFloatTip();
-          if (st.drawerOpen) syncDrawerGeometry();
+          if (st.drawerOpen) scheduleDrawerGeometrySync();
           scheduleDraw();
         }, { passive: true });
       }
       if (typeof window !== 'undefined') {
         addL(window, 'scroll', () => {
           hideFloatTip();
-          if (st.drawerOpen) syncDrawerGeometry();
+          if (st.drawerOpen) scheduleDrawerGeometrySync();
           scheduleDraw();
         }, { passive: true });
         addL(window, 'pointermove', onWinPointerMove);
@@ -16275,6 +16638,7 @@
     function dispose() {
       st.disposed = true;
       st.isLiveResizing = false;
+      detachDrawerScrollSync();
       try { st.cancelActivePointerGestures?.(); } catch { }
       stopLiveMotionLoop();
       if (st.resizeAnimClearTimer) {
@@ -16424,6 +16788,7 @@
       setCardSpanSmart,
       renderSearchPop,
       openInjectedItemPreview,
+      syncDrawerGeometry,
       consumeEscape: (ev) => (typeof st.consumeEscape === 'function' ? st.consumeEscape(ev) : false),
       startLiveMotionLoop,
       stopLiveMotionLoop,
@@ -16437,6 +16802,8 @@
         fsId: st.fsId,
         spotlight: st.spotlight,
         drawerOpen: st.drawerOpen,
+        drawerSyncBound: Boolean(st.drawerScrollCleanup),
+        drawerFallbackOffsetY: st.drawerFallbackOffsetY || 0,
         custOpen: st.custOpen,
         winScope: st.winScope,
         chain: [...st.chain],
