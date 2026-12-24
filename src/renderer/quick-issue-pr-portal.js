@@ -2117,10 +2117,86 @@
     let lastStaticLabelsT = undefined;
     let lastChannelUiSig = '';
     let lastDirectChannelReady = null;
+    let authMutationEpoch = 0;
+    let statusReqSeq = 0;
+    let previousFocusEl = null;
+    const handledKeyEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
 
     const resolveMountRoot = () => {
       if (opts.mountRoot && typeof opts.mountRoot.appendChild === 'function') return opts.mountRoot;
       return doc?.body || null;
+    };
+
+    const getDeepActiveElement = (rootDoc) => {
+      let cur = rootDoc?.activeElement || null;
+      let guard = 0;
+      while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && guard < 10) {
+        cur = cur.shadowRoot.activeElement;
+        guard += 1;
+      }
+      return cur;
+    };
+
+    const isNodeInside = (ancestor, node) => {
+      if (!ancestor || !node) return false;
+      if (typeof ancestor.contains === 'function') {
+        try { return Boolean(ancestor.contains(node)); } catch { }
+      }
+      let cur = node;
+      while (cur) {
+        if (cur === ancestor) return true;
+        cur = cur.parentElement || cur.parentNode || null;
+      }
+      return false;
+    };
+
+    const isNodeHidden = (node) => {
+      if (!node) return true;
+      if (node.hidden === true) return true;
+      if (typeof node.getAttribute === 'function') {
+        if (node.getAttribute('hidden') !== null) return true;
+        if (node.getAttribute('aria-hidden') === 'true') return true;
+      }
+      const st = node.style;
+      if (st && (st.display === 'none' || st.visibility === 'hidden')) return true;
+      return false;
+    };
+
+    const isFocusableNode = (node) => {
+      if (!node || node.nodeType !== 1) return false;
+      if (node.disabled === true || node.getAttribute?.('disabled') !== null) return false;
+      const tabAttr = node.getAttribute?.('tabindex');
+      if (tabAttr !== null && tabAttr !== undefined && Number(tabAttr) < 0) return false;
+      if (typeof node.tabIndex === 'number' && node.tabIndex < 0) return false;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'INPUT' && String(node.type || '').toLowerCase() === 'hidden') return false;
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'A' && node.getAttribute?.('href') !== null) return true;
+      if (tabAttr !== null && tabAttr !== undefined && Number.isFinite(Number(tabAttr)) && Number(tabAttr) >= 0) return true;
+      return false;
+    };
+
+    const collectFocusableElements = (rootEl) => {
+      const list = [];
+      if (!rootEl) return list;
+      const walk = (node) => {
+        if (!node || isNodeHidden(node)) return;
+        if (node !== rootEl && isFocusableNode(node)) {
+          list.push(node);
+        }
+        const children = node.children || [];
+        for (let i = 0; i < children.length; i += 1) {
+          walk(children[i]);
+        }
+      };
+      walk(rootEl);
+      return list;
+    };
+
+    const bumpAuthMutationEpoch = () => {
+      authMutationEpoch += 1;
+      state.checkingStatus = false;
+      return authMutationEpoch;
     };
 
     const hasInlineDirectChannel = () => {
@@ -2154,11 +2230,36 @@
 
     const onKeyDown = (ev) => {
       if (!state.open || disposed) return;
+      if (ev && handledKeyEvents) {
+        if (handledKeyEvents.has(ev)) return;
+        handledKeyEvents.add(ev);
+      }
       const k = ev?.key || ev?.code || '';
       if (k === 'Escape' || k === 'Esc') {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
         close();
+        return;
+      }
+      if (k === 'Tab') {
+        const focusables = collectFocusableElements(refs?.card || backdropEl);
+        if (!focusables.length) {
+          ev?.preventDefault?.();
+          return;
+        }
+        const activeEl = getDeepActiveElement(doc);
+        const firstEl = focusables[0];
+        const lastEl = focusables[focusables.length - 1];
+        const idx = focusables.indexOf(activeEl);
+        if (ev?.shiftKey) {
+          if (idx <= 0) {
+            ev?.preventDefault?.();
+            lastEl.focus?.();
+          }
+        } else if (idx === -1 || idx === focusables.length - 1) {
+          ev?.preventDefault?.();
+          firstEl.focus?.();
+        }
       }
     };
 
@@ -2457,10 +2558,12 @@
       if (disposed || !state.browserAuth.active || !state.browserAuth.sessionId) return null;
       if (typeof opts.pollBrowserAuth !== 'function') return null;
       const sessionId = state.browserAuth.sessionId;
+      const pollEpoch = authMutationEpoch;
       try {
         const res = await Promise.resolve(opts.pollBrowserAuth({ sessionId }));
-        if (disposed || state.browserAuth.sessionId !== sessionId) return res;
+        if (disposed || state.browserAuth.sessionId !== sessionId || authMutationEpoch !== pollEpoch) return res;
         if (res && res.status === 'authorized') {
+          bumpAuthMutationEpoch();
           const login = typeof res.login === 'string' ? res.login.trim() : '';
           const isGh = res.engine === 'gh-web' || res.ghAuthenticated === true;
           resetBrowserAuthState();
@@ -2532,14 +2635,19 @@
       }
       clearAlerts();
       stopAuthPolling();
+      const startEpoch = bumpAuthMutationEpoch();
       state.browserAuth.starting = true;
       syncDynamicLabels();
       try {
         const res = await Promise.resolve(opts.startBrowserAuth({ force: false }));
-        if (disposed) return res;
+        if (disposed || authMutationEpoch !== startEpoch) {
+          state.browserAuth.starting = false;
+          return res;
+        }
         state.browserAuth.starting = false;
 
         if (res && res.ok && res.status === 'authorized') {
+          bumpAuthMutationEpoch();
           const login = typeof res.login === 'string' ? res.login.trim() : '';
           if (res.engine === 'gh-cli' || res.engine === 'gh-web') {
             state.capability.ghAuthenticated = true;
@@ -2569,11 +2677,13 @@
             ? Number(res.intervalSec)
             : 5;
           const copied = await copyTextSafe(state.browserAuth.userCode, { ...opts, document: doc });
+          if (disposed || authMutationEpoch !== startEpoch) return res;
           state.browserAuth.codeCopied = Boolean(copied);
           syncDynamicLabels();
           if (res.openedInBrowser !== true) {
             await openExternalUrlSafe(verifyUri, opts);
           }
+          if (disposed || authMutationEpoch !== startEpoch) return res;
           scheduleNextAuthPoll(state.browserAuth.intervalSec * 1000);
           return res;
         }
@@ -2584,6 +2694,10 @@
         showAlert(`${tr(currentT, 'quickPortal.modal.browserAuthFailed')}${detail}`, 'error');
         return res || { ok: false, fallbackManual: true };
       } catch (err) {
+        if (disposed || authMutationEpoch !== startEpoch) {
+          state.browserAuth.starting = false;
+          return { ok: false, fallbackManual: true };
+        }
         resetBrowserAuthState();
         syncDynamicLabels();
         showAlert(`${tr(currentT, 'quickPortal.modal.browserAuthFailed')}${err?.message ? ` (${err.message})` : ''}`, 'error');
@@ -2593,6 +2707,8 @@
 
     const cancelBrowserAuthFlow = async () => {
       const sid = state.browserAuth.sessionId;
+      const hadAuthFlow = Boolean(sid || state.browserAuth.active || state.browserAuth.starting);
+      if (hadAuthFlow) bumpAuthMutationEpoch();
       resetBrowserAuthState();
       syncDynamicLabels();
       if (sid && typeof opts.cancelBrowserAuth === 'function') {
@@ -2602,12 +2718,14 @@
     };
 
     const disconnectGithubAuth = async () => {
+      bumpAuthMutationEpoch();
       await cancelBrowserAuthFlow();
       if (typeof opts.disconnectAuth === 'function') {
         try { await Promise.resolve(opts.disconnectAuth({ clearPat: true })); } catch { }
       } else if (typeof opts.clearSavedToken === 'function') {
         try { await Promise.resolve(opts.clearSavedToken()); } catch { }
       }
+      bumpAuthMutationEpoch();
       state.capability.oauthAuthenticated = false;
       state.capability.oauthLogin = '';
       state.capability.hasSavedToken = false;
@@ -2659,6 +2777,7 @@
         state.submitting = false;
         if (res && res.ok) {
           if (saveToken) {
+            bumpAuthMutationEpoch();
             state.capability.hasSavedToken = true;
             refs.tokenInput.value = '';
           }
@@ -2726,6 +2845,7 @@
         state.submitting = false;
         if (res && res.ok) {
           if (saveToken) {
+            bumpAuthMutationEpoch();
             state.capability.hasSavedToken = true;
             refs.tokenInput.value = '';
           }
@@ -2757,11 +2877,13 @@
       backdropEl.setAttribute('data-testid', 'acv-quick-submit-modal');
       backdropEl.setAttribute('role', 'dialog');
       backdropEl.setAttribute('aria-modal', 'true');
+      backdropEl.setAttribute('aria-labelledby', 'acv-submit-modal-title');
       backdropEl.hidden = true;
 
       backdropEl.addEventListener('click', (e) => {
         if (e && e.target === backdropEl) close();
       });
+      backdropEl.addEventListener('keydown', onKeyDown);
 
       const card = doc.createElement('div');
       card.className = 'acv-qsm-card';
@@ -2773,6 +2895,7 @@
       const titleRow = doc.createElement('div');
       titleRow.className = 'acv-qsm-title-row';
       const titleEl = doc.createElement('h3');
+      titleEl.id = 'acv-submit-modal-title';
       titleEl.className = 'acv-qsm-title';
       titleEl.setAttribute('data-testid', 'acv-submit-modal-title');
       titleRow.appendChild(titleEl);
@@ -2979,10 +3102,16 @@
       tokenClearBtn.setAttribute('data-testid', 'acv-submit-token-clear');
       tokenClearBtn.hidden = true;
       tokenClearBtn.addEventListener('click', async () => {
+        bumpAuthMutationEpoch();
         if (typeof opts.clearSavedToken === 'function') {
           try { await Promise.resolve(opts.clearSavedToken()); } catch { }
         }
+        bumpAuthMutationEpoch();
         state.capability.hasSavedToken = false;
+        if (!state.capability.ghAuthenticated && !state.capability.oauthAuthenticated) {
+          state.capability.authSource = '';
+          state.capability.connectedLogin = '';
+        }
         tokenInput.value = '';
         showAlert(tr(currentT, 'quickPortal.modal.tokenCleared'), 'info');
         syncDynamicLabels();
@@ -3372,10 +3501,15 @@
         syncChannelStatusAndSubmitState();
         return { ...state.capability };
       }
+      const reqSeq = ++statusReqSeq;
+      const reqEpoch = authMutationEpoch;
       state.checkingStatus = true;
       syncChannelStatusAndSubmitState();
       try {
         const res = await Promise.resolve(opts.getStatus({ force: Boolean(force) }));
+        if (disposed || reqSeq !== statusReqSeq || reqEpoch !== authMutationEpoch) {
+          return { ...state.capability };
+        }
         if (res && typeof res === 'object') {
           const ghLogin = typeof res.ghLogin === 'string' ? res.ghLogin.trim() : '';
           const oauthLogin = typeof res.oauthLogin === 'string' ? res.oauthLogin.trim() : '';
@@ -3398,8 +3532,10 @@
         }
       } catch {
       } finally {
-        state.checkingStatus = false;
-        syncChannelStatusAndSubmitState();
+        if (!disposed && reqSeq === statusReqSeq && reqEpoch === authMutationEpoch) {
+          state.checkingStatus = false;
+          syncChannelStatusAndSubmitState();
+        }
       }
       return { ...state.capability };
     }
@@ -3423,6 +3559,14 @@
       if (disposed) return false;
       const modal = ensureDom();
       if (!modal || !refs) return false;
+      if (!state.open) {
+        const explicitTrigger = prefill && prefill.triggerElement && typeof prefill.triggerElement.focus === 'function'
+          ? prefill.triggerElement
+          : null;
+        const activeBefore = getDeepActiveElement(doc);
+        const candidate = explicitTrigger || activeBefore;
+        previousFocusEl = (candidate && !isNodeInside(modal, candidate)) ? candidate : null;
+      }
       state.open = true;
       state.activeTab = tab === 'pr' ? 'pr' : 'issue';
 
@@ -3470,6 +3614,11 @@
       } else {
         stopAuthPolling();
       }
+      const restoreTarget = previousFocusEl;
+      previousFocusEl = null;
+      if (restoreTarget && typeof restoreTarget.focus === 'function' && restoreTarget.isConnected !== false) {
+        try { restoreTarget.focus({ preventScroll: true }); } catch { try { restoreTarget.focus(); } catch { } }
+      }
       try { opts.onOpenChange?.(false, state.activeTab); } catch { }
       return true;
     }
@@ -3513,6 +3662,7 @@
       try { backdropEl?.remove?.(); } catch { }
       backdropEl = null;
       refs = null;
+      previousFocusEl = null;
       state.open = false;
     }
 
@@ -3581,7 +3731,7 @@
       if (typeof opts.onOpenIssue === 'function') {
         try { opts.onOpenIssue(targetUrl); } catch { }
       } else if (opts.composerController && typeof opts.composerController.open === 'function') {
-        try { opts.composerController.open('issue'); } catch { }
+        try { opts.composerController.open('issue', { triggerElement: issueBtn }); } catch { }
       } else {
         void openExternalUrlSafe(targetUrl, opts);
       }
@@ -3610,7 +3760,7 @@
       if (typeof opts.onOpenPr === 'function') {
         try { opts.onOpenPr(targetUrl); } catch { }
       } else if (opts.composerController && typeof opts.composerController.open === 'function') {
-        try { opts.composerController.open('pr'); } catch { }
+        try { opts.composerController.open('pr', { triggerElement: prBtn }); } catch { }
       } else {
         void openExternalUrlSafe(targetUrl, opts);
       }
@@ -3816,7 +3966,7 @@
       if (typeof callbacks.onOpenIssue === 'function') {
         try { callbacks.onOpenIssue(url); } catch { }
       } else if (callbacks.composerController && typeof callbacks.composerController.open === 'function') {
-        try { callbacks.composerController.open('issue'); } catch { }
+        try { callbacks.composerController.open('issue', { triggerElement: issueBtn }); } catch { }
       } else {
         void openExternalUrlSafe(url, callbacks);
       }
@@ -3827,7 +3977,7 @@
       if (typeof callbacks.onOpenPr === 'function') {
         try { callbacks.onOpenPr(url); } catch { }
       } else if (callbacks.composerController && typeof callbacks.composerController.open === 'function') {
-        try { callbacks.composerController.open('pr'); } catch { }
+        try { callbacks.composerController.open('pr', { triggerElement: prBtn }); } catch { }
       } else {
         void openExternalUrlSafe(url, callbacks);
       }

@@ -178,6 +178,18 @@
     return svg;
   }
 
+  function sanitizeGithubUsernameInput(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    const ghUrlMatch = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)/i);
+    if (ghUrlMatch) {
+      s = ghUrlMatch[1];
+    } else if (/^(?:https?:\/\/)?(?:www\.)?github\.com\/?$/i.test(s)) {
+      return '';
+    }
+    return s.replace(/^@+/, '').trim();
+  }
+
   function isValidGithubUsername(raw) {
     if (typeof raw !== 'string') return false;
     const s = raw.trim();
@@ -1826,7 +1838,7 @@
             <span id="ag-star-progress-stars"></span>
             <span id="ag-star-progress-rem"></span>
           </div>
-          <div class="ag-star-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ag-star-progress-track">
+          <div class="ag-star-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="starBadge.card.title" aria-label="Please Drop a Star · 5K Cyber Nameplate" id="ag-star-progress-track">
             <div id="ag-star-progress-fill" class="ag-star-progress-fill" style="width:0%"></div>
           </div>
           <div id="ag-star-progress-dist" class="ag-ns-row-desc" style="margin-top:4px"></div>
@@ -1908,7 +1920,10 @@
     const usernameInput = byId(root, 'ag-star-username-input');
 
     const triggerVerify = () => {
-      const uname = String(usernameInput?.value || '').trim();
+      const uname = sanitizeGithubUsernameInput(usernameInput?.value);
+      if (usernameInput && uname && usernameInput.value !== uname) {
+        usernameInput.value = uname;
+      }
       if (typeof callbacks.onVerify === 'function') {
         callbacks.onVerify({ username: uname });
       }
@@ -2014,7 +2029,13 @@
       if (vm.showProgress) {
         if (progStars) progStars.textContent = vm.starsLabel;
         if (progRem) progRem.textContent = vm.remainingText;
-        if (progTrack) progTrack.setAttribute('aria-valuenow', String(Math.round(vm.progressPct)));
+        if (progTrack) {
+          progTrack.setAttribute('role', 'progressbar');
+          progTrack.setAttribute('aria-valuemin', '0');
+          progTrack.setAttribute('aria-valuemax', '100');
+          progTrack.setAttribute('aria-valuenow', String(Math.round(vm.progressPct)));
+          progTrack.setAttribute('aria-label', vm.starsLabel || tr(tFn, 'starBadge.card.title'));
+        }
         if (progFill && progFill.style) progFill.style.width = `${vm.progressPct}%`;
         if (progDist) progDist.textContent = vm.distanceText;
       }
@@ -2029,8 +2050,11 @@
       }
 
       const usernameInput = byId(root, 'ag-star-username-input');
-      if (usernameInput && root.activeElement !== usernameInput && badge.username && !usernameInput.value) {
-        usernameInput.value = badge.username;
+      if (usernameInput) {
+        usernameInput.setAttribute('aria-label', tr(tFn, 'starBadge.card.usernameLabel'));
+        if (root.activeElement !== usernameInput && badge.username && !usernameInput.value) {
+          usernameInput.value = badge.username;
+        }
       }
       const verifyBtn = byId(root, 'ag-star-btn-verify');
       if (verifyBtn) {
@@ -2159,6 +2183,39 @@
 
     let pillEl = null;
     let inlineBarEl = null;
+    let expandTriggerBtn = null;
+    let lastTriggerBtn = null;
+
+    function syncTriggerAriaExpanded() {
+      if (expandTriggerBtn && typeof expandTriggerBtn.setAttribute === 'function') {
+        expandTriggerBtn.setAttribute('aria-expanded', inlineOpen ? 'true' : 'false');
+        expandTriggerBtn.setAttribute('aria-controls', 'ag-star-inline-bar');
+      }
+    }
+
+    function closeInlineBar(closeOpts = {}) {
+      if (!inlineOpen) return;
+      inlineOpen = false;
+      renderInlineBar();
+      if (closeOpts.restoreFocus) {
+        const target = (lastTriggerBtn && lastTriggerBtn.isConnected !== false)
+          ? lastTriggerBtn
+          : expandTriggerBtn;
+        if (target && typeof target.focus === 'function' && target.isConnected !== false) {
+          try { target.focus({ preventScroll: true }); } catch { try { target.focus(); } catch { } }
+        }
+      }
+    }
+
+    function onInlineKeyDown(e) {
+      if (!inlineOpen || disposed) return;
+      const k = e?.key || e?.code || '';
+      if (k === 'Escape' || k === 'Esc') {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        closeInlineBar({ restoreFocus: true });
+      }
+    }
 
     function ensureDom() {
       if (!doc || !shadow) return false;
@@ -2184,7 +2241,9 @@
         inlineBarEl.id = 'ag-star-inline-bar';
         inlineBarEl.className = 'ag-star-inline-bar';
         inlineBarEl.setAttribute('data-testid', 'ag-star-inline-bar');
+        inlineBarEl.setAttribute('role', 'region');
         inlineBarEl.hidden = true;
+        inlineBarEl.addEventListener('keydown', onInlineKeyDown);
         const headerBar = panelEl.querySelector?.('.panel-header-bar');
         if (headerBar && headerBar.nextSibling) {
           panelEl.insertBefore(inlineBarEl, headerBar.nextSibling);
@@ -2248,10 +2307,17 @@
           : (densityNow === 'compact' ? compactLabel : vm.badgeLabel);
         badgeBtn.appendChild(textSpan);
         badgeBtn.title = vm.unlockedText;
+        expandTriggerBtn = badgeBtn;
+        syncTriggerAriaExpanded();
         badgeBtn.addEventListener('click', (e) => {
           e.stopPropagation?.();
-          inlineOpen = !inlineOpen;
-          renderInlineBar();
+          lastTriggerBtn = badgeBtn;
+          if (inlineOpen) {
+            closeInlineBar({ restoreFocus: false });
+          } else {
+            inlineOpen = true;
+            renderInlineBar();
+          }
         });
         pillEl.appendChild(badgeBtn);
         return;
@@ -2319,16 +2385,24 @@
       claimBtn.setAttribute('data-testid', 'ag-star-corner-claim-btn');
       claimBtn.textContent = vm.claimBtnText;
       claimBtn.title = vm.oneClickStarAvailable ? vm.oneClickBtnText : (vm.distanceText || tr(tFn, 'starBadge.card.title'));
+      expandTriggerBtn = claimBtn;
+      syncTriggerAriaExpanded();
       claimBtn.addEventListener('click', (e) => {
         e.stopPropagation?.();
-        inlineOpen = !inlineOpen;
-        renderInlineBar();
+        lastTriggerBtn = claimBtn;
+        if (inlineOpen) {
+          closeInlineBar({ restoreFocus: false });
+        } else {
+          inlineOpen = true;
+          renderInlineBar();
+        }
       });
       pillEl.appendChild(claimBtn);
     }
 
     function renderInlineBar() {
       if (!inlineBarEl || !doc) return;
+      syncTriggerAriaExpanded();
       inlineBarEl.hidden = !inlineOpen;
       if (!inlineOpen) return;
 
@@ -2339,6 +2413,7 @@
         oneClickStarAvailable,
         detectedGithubUser
       });
+      inlineBarEl.setAttribute('aria-label', vm.mode === 'claimed' ? vm.badgeLabel : tr(tFn, 'starBadge.card.title'));
       const prevInput = inlineBarEl.querySelector?.('input.ag-star-input');
       const preservedValue = prevInput ? String(prevInput.value || '') : (currentBadge.username || '');
 
@@ -2358,8 +2433,7 @@
       closeBtn.className = 'ag-star-inline-close';
       closeBtn.textContent = tr(tFn, 'starBadge.inline.close');
       closeBtn.addEventListener('click', () => {
-        inlineOpen = false;
-        renderInlineBar();
+        closeInlineBar({ restoreFocus: true });
       });
       head.appendChild(title);
       head.appendChild(closeBtn);
@@ -2416,6 +2490,11 @@
 
           const track = doc.createElement('div');
           track.className = 'ag-star-progress-track';
+          track.setAttribute('role', 'progressbar');
+          track.setAttribute('aria-valuemin', '0');
+          track.setAttribute('aria-valuemax', '100');
+          track.setAttribute('aria-valuenow', String(Math.round(vm.progressPct)));
+          track.setAttribute('aria-label', vm.starsLabel || tr(tFn, 'starBadge.card.title'));
           const fill = doc.createElement('div');
           fill.className = 'ag-star-progress-fill';
           fill.style.width = `${vm.progressPct}%`;
@@ -2447,6 +2526,9 @@
         input.type = 'text';
         input.className = 'ag-star-input';
         input.setAttribute('data-testid', 'ag-star-inline-username');
+        input.setAttribute('aria-label', tr(tFn, 'starBadge.card.usernameLabel'));
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
         input.value = preservedValue;
         input.placeholder = tr(tFn, 'starBadge.card.usernamePlaceholder');
 
@@ -2468,11 +2550,21 @@
         verifyBtn.textContent = busy
           ? tr(tFn, 'starBadge.card.verifying')
           : tr(tFn, 'starBadge.card.verifyClaim');
-        verifyBtn.addEventListener('click', () => opts.onVerify?.({ username: String(input.value || '').trim() }));
+        const submitInlineVerify = () => {
+          const uname = sanitizeGithubUsernameInput(input.value);
+          if (uname && input.value !== uname) input.value = uname;
+          opts.onVerify?.({ username: uname });
+        };
+        verifyBtn.addEventListener('click', submitInlineVerify);
         input.addEventListener('keydown', (e) => {
-          if (e && e.key === 'Enter') {
+          if (!e) return;
+          if (e.key === 'Enter') {
             e.preventDefault?.();
-            opts.onVerify?.({ username: String(input.value || '').trim() });
+            submitInlineVerify();
+          } else if (e.key === 'Escape' || e.code === 'Escape' || e.key === 'Esc') {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            closeInlineBar({ restoreFocus: true });
           }
         });
 
@@ -2514,11 +2606,17 @@
       try { inlineBarEl?.remove?.(); } catch { }
       pillEl = null;
       inlineBarEl = null;
+      expandTriggerBtn = null;
+      lastTriggerBtn = null;
     }
 
     return {
       render,
-      setInlineOpen: (open) => { inlineOpen = Boolean(open); render(); },
+      setInlineOpen: (open) => {
+        inlineOpen = Boolean(open);
+        if (inlineOpen && expandTriggerBtn) lastTriggerBtn = expandTriggerBtn;
+        render();
+      },
       getState: () => ({
         badge: currentBadge,
         inlineOpen,
@@ -2619,6 +2717,7 @@
     formatBadgeNumber,
     buildGithubOctocatSvgHtml,
     createGithubOctocatSvgEl,
+    sanitizeGithubUsernameInput,
     isValidGithubUsername,
     normalizeStarBadgeState,
     isFounderGoldThemeActive,
