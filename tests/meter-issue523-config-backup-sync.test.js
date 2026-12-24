@@ -610,12 +610,13 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     assert.equal(calls[0].method, 'POST');
     assert.equal(calls[0].auth, 'Bearer gho_reusedCommunityOAuthToken123456');
 
-    // 2. 二次 push：已有 gistId，改为 PATCH 更新
+    // 2. 二次 push：已有 gistId，先 GET 检查远端版本未更新，再 PATCH 更新
     const push2 = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, transport: mockTransport });
     assert.equal(push2.ok, true);
     assert.equal(push2.detail.created, false);
-    assert.equal(calls[1].method, 'PATCH');
-    assert.equal(calls[1].url, 'https://api.github.com/gists/a1b2c3d4e5f6a1b2c3d4');
+    const patchCalls = calls.filter((c) => c.method === 'PATCH');
+    assert.equal(patchCalls.length, 1);
+    assert.equal(patchCalls[0].url, 'https://api.github.com/gists/a1b2c3d4e5f6a1b2c3d4');
 
     // 3. 保存专用 gistToken 后，脱敏显示 ghp_*** 且二次保存不改密码保留原密钥
     const savedDedicated = configSync.saveSyncSettings({
@@ -636,7 +637,7 @@ test('Issue #523: GitHub 私有 Gist 通道（Mock HTTPS Transport、社区 Toke
     const testGist = await configSync.runConfigSync({ action: 'test' }, { stateDir: devA, transport: mockTransport });
     assert.equal(testGist.ok, true);
     assert.equal(testGist.detail.tokenSource, 'dedicated');
-    assert.equal(calls[2].auth, 'Bearer ghp_dedicatedSyncTokenSecret888888');
+    assert.equal(calls[calls.length - 1].auth, 'Bearer ghp_dedicatedSyncTokenSecret888888');
 
     // 4. 设备 B 配置同一 gistId 拉取，自动创建滚动快照并还原非敏感配置
     configSync.saveSyncSettings({
@@ -1015,5 +1016,175 @@ test('Issue #523: live-host.js 与 sidecars/panel/main.mjs 路由白名单及全
     rmDirSafe(liveStateDir);
     rmDirSafe(syncFolder);
     rmDirSafe(sidecarStateDir);
+  }
+});
+
+test('Issue #523: 异步非阻塞 PBKDF2 导出/解密/导入闭环与 768KB 包体上限护栏', async () => {
+  const srcDir = makeTmpDir('ag-523-async-src-');
+  const dstDir = makeTmpDir('ag-523-async-dst-');
+  const passphrase = 'AsyncPbkdf2#StrongPass2026';
+  try {
+    seedFullStateDir(srcDir);
+    assert.equal(configSync.MAX_BUNDLE_BYTES, 768 * 1024);
+
+    const exported = await configSync.exportConfigBundleAsync({
+      stateDir: srcDir,
+      includeCredentials: true,
+      passphrase
+    });
+    assert.equal(exported.ok, true);
+    assert.equal(exported.bundle.encrypted, true);
+    assert.equal(exported.bundle.iterations, 210000);
+
+    const decOk = await configSync.decryptConfigBundleAsync(exported.bundle, passphrase);
+    assert.equal(decOk.ok, true);
+    assert.equal(decOk.bundle.data.credentials.accounts.accounts[0].refreshToken, '1//0g_oauth_refresh_secret_777777');
+
+    const decBad = await configSync.decryptConfigBundleAsync(exported.bundle, 'wrong-async-pass');
+    assert.equal(decBad.ok, false);
+    assert.equal(decBad.code, 'ERR_BAD_PASSPHRASE');
+
+    const syncDecFromAsync = configSync.decryptConfigBundle(exported.bundle, passphrase);
+    assert.equal(syncDecFromAsync.ok, true);
+
+    const imported = await configSync.importConfigBundleAsync(exported.bundle, {
+      stateDir: dstDir,
+      passphrase,
+      includeCredentials: true
+    });
+    assert.equal(imported.ok, true);
+    assert.ok(imported.snapshotId);
+    assert.equal(readJson(path.join(dstDir, 'context-viewer-models.json')).providers[0].apiKey, 'sk-deepseek-prod-secret-xyz987654321');
+
+    const oversizedPayload = {
+      schema: 'ag-config-backup/v1',
+      exportedAt: '2026-12-24T10:00:00.000Z',
+      appVersion: '1.1.25',
+      platform: process.platform,
+      includesCredentials: false,
+      encrypted: false,
+      sections: ['settings'],
+      data: {
+        settings: {
+          uiPreferences: {
+            pad: 'A'.repeat(770 * 1024)
+          }
+        }
+      }
+    };
+    const oversizedStrRes = await configSync.importConfigBundleAsync(JSON.stringify(oversizedPayload), { stateDir: dstDir });
+    assert.equal(oversizedStrRes.ok, false);
+    assert.equal(oversizedStrRes.code, 'ERR_INVALID_BUNDLE');
+
+    const oversizedObjRes = configSync.importConfigBundle(oversizedPayload, { stateDir: dstDir });
+    assert.equal(oversizedObjRes.ok, false);
+    assert.equal(oversizedObjRes.code, 'ERR_INVALID_BUNDLE');
+  } finally {
+    rmDirSafe(srcDir);
+    rmDirSafe(dstDir);
+  }
+});
+
+test('Issue #523: Folder 与 Gist 远端较新版本防误覆盖保护 (ERR_REMOTE_NEWER 与 force: true 覆盖)', async () => {
+  const devA = makeTmpDir('ag-523-conflict-a-');
+  const devB = makeTmpDir('ag-523-conflict-b-');
+  const cloudFolder = makeTmpDir('ag-523-conflict-cloud-');
+  try {
+    seedFullStateDir(devA);
+    seedFullStateDir(devB);
+
+    configSync.saveSyncSettings({
+      provider: 'folder',
+      enabled: true,
+      includeCredentials: false,
+      folderPath: cloudFolder
+    }, { stateDir: devA });
+    configSync.saveSyncSettings({
+      provider: 'folder',
+      enabled: true,
+      includeCredentials: false,
+      folderPath: cloudFolder
+    }, { stateDir: devB });
+
+    const t1 = Date.parse('2026-12-24T08:00:00.000Z');
+    const t2 = Date.parse('2026-12-24T09:00:00.000Z');
+    const t3 = Date.parse('2026-12-24T10:00:00.000Z');
+
+    const pushA1 = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, nowMs: t1 });
+    assert.equal(pushA1.ok, true);
+
+    const bSettings = readJson(path.join(devB, 'custom_plan_v1.json'));
+    bSettings.uiPreferences.themeMode = 'light';
+    writeJson(path.join(devB, 'custom_plan_v1.json'), bSettings);
+
+    const pushB = await configSync.runConfigSync({ action: 'push' }, { stateDir: devB, nowMs: t2 });
+    assert.equal(pushB.ok, true);
+
+    const blockedPushA = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, nowMs: t3 });
+    assert.equal(blockedPushA.ok, false);
+    assert.equal(blockedPushA.code, 'ERR_REMOTE_NEWER');
+    assert.equal(blockedPushA.remoteExportedAt, new Date(t2).toISOString());
+
+    const syncFile = path.join(cloudFolder, configSync.SYNC_BACKUP_FILENAME);
+    assert.equal(readJson(syncFile).data.settings.uiPreferences.themeMode, 'light');
+
+    const forcedPushA = await configSync.runConfigSync({ action: 'push', force: true }, { stateDir: devA, nowMs: t3 });
+    assert.equal(forcedPushA.ok, true);
+    assert.equal(readJson(syncFile).data.settings.uiPreferences.themeMode, 'dark');
+
+    const gistStore = new Map();
+    const gistId = 'f0e1d2c3b4a5f0e1d2c3';
+    const mockTransport = async (req) => {
+      if (req.method === 'POST' && req.url === 'https://api.github.com/gists') {
+        const body = JSON.parse(req.body);
+        gistStore.set(gistId, {
+          id: gistId,
+          public: false,
+          updated_at: '2026-12-24T08:00:00.000Z',
+          files: body.files
+        });
+        return { status: 201, headers: {}, body: JSON.stringify(gistStore.get(gistId)) };
+      }
+      if (req.method === 'GET' && req.url === `https://api.github.com/gists/${gistId}`) {
+        return { status: 200, headers: {}, body: JSON.stringify(gistStore.get(gistId)) };
+      }
+      if (req.method === 'PATCH' && req.url === `https://api.github.com/gists/${gistId}`) {
+        const body = JSON.parse(req.body);
+        const cur = gistStore.get(gistId);
+        cur.files = { ...cur.files, ...body.files };
+        return { status: 200, headers: {}, body: JSON.stringify(cur) };
+      }
+      return { status: 404, headers: {}, body: '{}' };
+    };
+
+    configSync.saveSyncSettings({
+      provider: 'gist',
+      enabled: true,
+      gistId: '',
+      gistToken: 'ghp_conflictDeviceAToken123456'
+    }, { stateDir: devA });
+    const gistPushA1 = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, transport: mockTransport, nowMs: t1 });
+    assert.equal(gistPushA1.ok, true);
+
+    configSync.saveSyncSettings({
+      provider: 'gist',
+      enabled: true,
+      gistId,
+      gistToken: 'ghp_conflictDeviceBToken123456'
+    }, { stateDir: devB });
+    const gistPushB = await configSync.runConfigSync({ action: 'push' }, { stateDir: devB, transport: mockTransport, nowMs: t2 });
+    assert.equal(gistPushB.ok, true);
+
+    const gistConflictA = await configSync.runConfigSync({ action: 'push' }, { stateDir: devA, transport: mockTransport, nowMs: t3 });
+    assert.equal(gistConflictA.ok, false);
+    assert.equal(gistConflictA.code, 'ERR_REMOTE_NEWER');
+    assert.equal(gistConflictA.remoteExportedAt, new Date(t2).toISOString());
+
+    const gistForcedA = await configSync.runConfigSync({ action: 'push', force: true }, { stateDir: devA, transport: mockTransport, nowMs: t3 });
+    assert.equal(gistForcedA.ok, true);
+  } finally {
+    rmDirSafe(devA);
+    rmDirSafe(devB);
+    rmDirSafe(cloudFolder);
   }
 });
