@@ -1789,6 +1789,48 @@
         strip.__agHStripWheelDispose = () => { try { strip.removeEventListener('wheel', onStripWheel); } catch { } };
       }
 
+      const onStripKeyDown = (ev) => {
+        if (!ev) return;
+        const key = ev.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        const chips = Array.from(strip.children || []).filter(
+          (el) => el && el.tagName === 'BUTTON' && !el.disabled && !el.hidden
+        );
+        if (chips.length === 0) return;
+        const targetEl = ev.target && typeof ev.target.closest === 'function'
+          ? ev.target.closest('button')
+          : ev.target;
+        let idx = chips.indexOf(targetEl);
+        if (idx < 0 && doc?.activeElement) {
+          idx = chips.indexOf(doc.activeElement);
+        }
+        let nextIdx = 0;
+        if (key === 'Home') {
+          nextIdx = 0;
+        } else if (key === 'End') {
+          nextIdx = chips.length - 1;
+        } else if (key === 'ArrowRight') {
+          nextIdx = idx < 0 ? 0 : (idx + 1) % chips.length;
+        } else {
+          nextIdx = idx < 0 ? chips.length - 1 : (idx - 1 + chips.length) % chips.length;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const nextChip = chips[nextIdx];
+        if (nextChip) {
+          try { nextChip.focus?.(); } catch { }
+          try { nextChip.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch { }
+        }
+      };
+      strip.addEventListener('keydown', onStripKeyDown);
+      const prevWheelDispose = strip.__agHStripWheelDispose;
+      strip.__agHStripWheelDispose = () => {
+        try { strip.removeEventListener('keydown', onStripKeyDown); } catch { }
+        if (typeof prevWheelDispose === 'function') {
+          try { prevWheelDispose(); } catch { }
+        }
+      };
+
       const isAttentionActive = NEEDS_ATTENTION_STATUSES.every((s) => activeStatuses.has(s));
 
       if (needsAttention > 0 || isAttentionActive) {
@@ -2198,7 +2240,10 @@
     }
 
     function onWindowFocus() {
-      if (!disposed && started) syncAll();
+      if (!disposed && started) {
+        syncAll();
+        healStuckShortcutBadgesIfNeeded(true);
+      }
     }
 
     function onDocArchiveActionClick(ev) {
@@ -2416,8 +2461,18 @@
 
     let lastShortcutHealAt = 0;
 
+    function isModifierKeyReleaseEvent(ev) {
+      if (!ev) return false;
+      const key = String(ev.key || '');
+      if (key === 'Control' || key === 'Meta' || key === 'Alt' || key === 'Shift') return true;
+      const code = String(ev.code || '');
+      return /^(?:Control|Meta|Alt|Shift)(?:Left|Right)?$/.test(code);
+    }
+
     function healStuckShortcutBadgesIfNeeded(force = false) {
       if (disposed || !started || !doc || !win) return false;
+      const g = typeof globalThis !== 'undefined' ? globalThis : null;
+      if (g && g.__AG_SHORTCUT_HEAL_IN_FLIGHT__) return false;
       const now = Date.now();
       if (!force && (now - lastShortcutHealAt) < 220) return false;
       try {
@@ -2440,7 +2495,12 @@
         const ev = typeof KeyEventCtor === 'function'
           ? new KeyEventCtor('keyup', { key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true })
           : { type: 'keyup', key: 'Control', code: 'ControlLeft', bubbles: true, cancelable: true };
-        win.dispatchEvent(ev);
+        if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = true;
+        try {
+          win.dispatchEvent(ev);
+        } finally {
+          if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = false;
+        }
         lastShortcutHealAt = now;
         return true;
       } catch {
@@ -2452,8 +2512,9 @@
       healStuckShortcutBadgesIfNeeded(true);
     }
 
-    function onPointerShortcutGuard(ev) {
+    function onModifierKeyUpShortcutGuard(ev) {
       if (!ev || ev.ctrlKey || ev.metaKey) return;
+      if (!isModifierKeyReleaseEvent(ev)) return;
       healStuckShortcutBadgesIfNeeded(false);
     }
 
@@ -2467,8 +2528,7 @@
       try { doc.addEventListener?.('click', onDocArchiveActionClick, true); } catch { }
       try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
-      try { win?.addEventListener?.('pointermove', onPointerShortcutGuard, { passive: true }); } catch { }
-      try { win?.addEventListener?.('mousedown', onPointerShortcutGuard, { passive: true }); } catch { }
+      try { win?.addEventListener?.('keyup', onModifierKeyUpShortcutGuard); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       if (isPageHiddenNow()) {
@@ -2611,8 +2671,7 @@
       try { doc?.removeEventListener?.('click', onDocArchiveActionClick, true); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.removeEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
-      try { win?.removeEventListener?.('pointermove', onPointerShortcutGuard); } catch { }
-      try { win?.removeEventListener?.('mousedown', onPointerShortcutGuard); } catch { }
+      try { win?.removeEventListener?.('keyup', onModifierKeyUpShortcutGuard); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       removeAllInjectedNodes();
