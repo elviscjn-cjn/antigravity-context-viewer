@@ -676,7 +676,7 @@ test('Issue #22: requestGithubUrl 相对重定向跟随、Authorization 不泄�
       req.end = () => {
         const res = new EventEmitter();
         res.resume = () => { };
-        if (opts.hostname === 'github.com' && opts.path === '/elviscjn-cjn/antigravity-context-viewer/releases/latest') {
+        if (opts.hostname === 'github.com' && opts.path === new URL(OFFICIAL_RELEASES_LATEST).pathname) {
           res.statusCode = 302;
           res.headers = { location: '/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.6' };
           process.nextTick(() => cb(res));
@@ -702,6 +702,7 @@ test('Issue #22: requestGithubUrl 相对重定向跟随、Authorization 不泄�
           });
           return;
         }
+        process.nextTick(() => req.emit('error', new Error(`Unexpected request: ${opts.hostname}${opts.path}`)));
       };
       return req;
     };
@@ -797,7 +798,7 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
 
     const releaseYml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
     assert.match(releaseYml, /is_prerelease/);
-    assert.match(releaseYml, /prerelease:\s*\$\{\{\s*steps\.meta\.outputs\.is_prerelease\s*\}\}/);
+    assert.match(releaseYml, /prerelease:\s*\$\{\{\s*needs\.package-release\.outputs\.is_prerelease\s*\}\}/);
     assert.match(releaseYml, /p\.displayVersion/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

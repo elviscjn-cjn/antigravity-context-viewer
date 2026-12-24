@@ -1,8 +1,6 @@
 name: Sync Live Star Climb SVG
 
 on:
-  watch:
-    types: [started]
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
@@ -10,23 +8,23 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: sync-star-climb-svg
   cancel-in-progress: true
 
 jobs:
-  sync-star-climb-svg:
-    name: Generate & Publish Live Star Climb SVGs
+  generate-star-climb-svg:
+    name: Generate Live Star Climb SVGs
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -35,6 +33,30 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node scripts/generate-star-climb-svg.mjs --out-dir /tmp/live-star-assets
+
+      - name: Upload Generated Star Climb Assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: live-star-assets
+          if-no-files-found: error
+          path: |
+            /tmp/live-star-assets/star-climb-5000-dark.svg
+            /tmp/live-star-assets/star-climb-5000-light.svg
+            /tmp/live-star-assets/star-meta.json
+
+  publish-live-assets:
+    name: Publish Live Star Climb SVGs to live-assets
+    needs: [generate-star-climb-svg]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Generated Star Climb Assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: live-star-assets
+          path: /tmp/live-star-assets
 
       - name: Publish Single-Commit Orphan Branch live-assets
         env:

@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   build-native:
     name: Build acv-native (${{ matrix.key }})
@@ -25,13 +28,13 @@ jobs:
             can_run: true
             toolchain: stable
           - key: darwin-x64
-            runner: macos-14
+            runner: macos-15
             target: x86_64-apple-darwin
             exe: acv-native
             can_run: false
             toolchain: stable
           - key: darwin-arm64
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
             exe: acv-native
             can_run: true
@@ -51,10 +54,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -63,7 +66,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ matrix.toolchain }}
           targets: ${{ matrix.target }}
@@ -77,11 +80,14 @@ jobs:
       - name: Build native binary
         env:
           ACV_NATIVE_TARGET_DIR: ${{ runner.temp }}/acv-native-target
-        run: node scripts/build-native.js --key ${{ matrix.key }} --target ${{ matrix.target }}
+        run: node scripts/build-native.js --key ${{ matrix.key }} --target ${{ matrix.target }} --skip-sha256
 
       - name: Ad-hoc sign macOS binary
         if: startsWith(matrix.key, 'darwin-')
         run: codesign -s - --force dist/native/${{ matrix.key }}/${{ matrix.exe }}
+
+      - name: Write final SHA-256 manifest
+        run: node scripts/build-native.js --write-sha256 dist/native/${{ matrix.key }}/${{ matrix.exe }}
 
       - name: Verify version output and size limit
         if: matrix.can_run == true
@@ -99,9 +105,10 @@ jobs:
           '
 
       - name: Upload native artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acv-native-${{ matrix.key }}
+          if-no-files-found: error
           path: |
             dist/native/${{ matrix.key }}/${{ matrix.exe }}
             dist/native/${{ matrix.key }}/${{ matrix.exe }}.sha256

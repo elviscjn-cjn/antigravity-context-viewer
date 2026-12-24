@@ -112,6 +112,23 @@ function sha256File(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
+function writeSha256Manifest(binPath) {
+  const resolved = path.resolve(binPath);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`未找到待校验产物: ${resolved}`);
+  }
+  const sha256 = sha256File(resolved);
+  const exeName = path.basename(resolved);
+  const shaPath = `${resolved}.sha256`;
+  fs.writeFileSync(shaPath, `${sha256}  ${exeName}\n`, 'utf8');
+  return {
+    binPath: resolved,
+    shaPath,
+    sha256,
+    size: fs.statSync(resolved).size
+  };
+}
+
 function checkWindowsImports(binPath) {
   const objdump = resolveObjdumpBin();
   const res = spawnSync(objdump, ['-p', binPath], {
@@ -274,7 +291,11 @@ function buildNative(opts = {}) {
     if (!entry.isWin) {
       try { fs.chmodSync(destBin, 0o755); } catch {}
     }
-    fs.writeFileSync(destSha, `${sha256}  ${entry.exe}\n`, 'utf8');
+    if (opts.skipSha256 === true) {
+      try { fs.rmSync(destSha, { force: true }); } catch {}
+    } else {
+      fs.writeFileSync(destSha, `${sha256}  ${entry.exe}\n`, 'utf8');
+    }
     outputs.push(destBin);
     return destBin;
   };
@@ -315,6 +336,8 @@ function parseCliArgs(argv) {
     else if (a === '--unlocked') opts.locked = false;
     else if (a === '--quiet') opts.quiet = true;
     else if (a === '--skip-import-check') opts.skipImportCheck = true;
+    else if (a === '--skip-sha256') opts.skipSha256 = true;
+    else if (a === '--write-sha256' && argv[i + 1]) opts.writeSha256 = argv[++i];
   }
   return opts;
 }
@@ -322,6 +345,11 @@ function parseCliArgs(argv) {
 if (require.main === module) {
   try {
     const opts = parseCliArgs(process.argv.slice(2));
+    if (opts.writeSha256) {
+      const manifest = writeSha256Manifest(opts.writeSha256);
+      console.log(JSON.stringify(manifest, null, 2));
+      process.exit(0);
+    }
     const r = buildNative(opts);
     console.log(JSON.stringify({
       key: r.key,
@@ -344,6 +372,8 @@ module.exports = {
   ALLOWED_WIN_DLLS,
   resolveCargoTargetDir,
   resolveCargoBin,
+  sha256File,
+  writeSha256Manifest,
   checkWindowsImports,
   checkNoLocalPathsInBinary,
   buildNative

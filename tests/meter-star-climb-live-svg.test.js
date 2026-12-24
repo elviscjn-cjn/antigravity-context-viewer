@@ -145,18 +145,19 @@ test('star-climb-live-svg: 仓库双色 SVG 资产已移除 3,200+ 静态旧值'
   }
 });
 
-test('star-climb-live-svg: GitHub Actions 工作流结构完整含 watch/schedule/live-assets', () => {
+test('star-climb-live-svg: GitHub Actions 工作流结构完整含 schedule/live-assets 且已移除 watch 触发器', () => {
   assert.ok(fs.existsSync(WORKFLOW_PATH), 'Workflow file .github/workflows/sync-star-climb-svg.yml should exist');
   const yml = fs.readFileSync(WORKFLOW_PATH, 'utf8');
 
-  assert.match(yml, /^\s*watch:\s*$/m, 'Workflow should trigger on watch event');
-  assert.match(yml, /types:\s*\[\s*started\s*\]/, 'Watch trigger should listen for started type');
+  assert.doesNotMatch(yml, /^\s*watch:\s*$/m, 'Workflow should not trigger on public watch events');
+  assert.doesNotMatch(yml, /types:\s*\[\s*started\s*\]/, 'Workflow should not listen for watch started type');
   assert.match(yml, /^\s*schedule:\s*$/m, 'Workflow should include schedule trigger');
   assert.match(yml, /cron:\s*['"]\*\/30 \* \* \* \*['"]/, 'Schedule should run every 30 minutes');
   assert.match(yml, /^\s*workflow_dispatch:\s*$/m, 'Workflow should support manual workflow_dispatch');
   assert.match(yml, /^\s*push:\s*$/m, 'Workflow should trigger on main push');
   assert.match(yml, /branches:\s*\[\s*main\s*\]/, 'Push trigger should target main branch');
-  assert.match(yml, /contents:\s*write/, 'Workflow should declare contents: write permission');
+  assert.match(yml, /^permissions:\r?\n\s+contents:\s*read\b/m, 'Workflow root should declare contents: read permission');
+  assert.match(yml, /contents:\s*write/, 'Publish job should declare contents: write permission');
   assert.match(yml, /group:\s*sync-star-climb-svg/, 'Workflow should define concurrency group');
   assert.match(yml, /cancel-in-progress:\s*true/, 'Workflow should cancel in-progress duplicate runs');
   assert.match(yml, /node-version:\s*["']?22["']?/, 'Workflow should set up Node 22');

@@ -3,9 +3,15 @@ name: Release
 on:
   # 仅允许手动触发，避免推送正式版本标签时自动创建/覆写 GitHub Release
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Package and verify release assets without attesting or publishing a GitHub Release"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows-helper:
@@ -14,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -28,7 +34,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Compiled Helper Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-window-helper-win
           path: |
@@ -38,19 +44,22 @@ jobs:
   build-native:
     uses: ./.github/workflows/build-native.yml
 
-  build-and-release:
-    name: Build & Publish Release Assets
+  package-release:
+    name: Package & Verify Release Assets
     needs: [build-windows-helper, build-native]
     runs-on: ubuntu-latest
+    outputs:
+      release_title: ${{ steps.meta.outputs.release_title }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Download CI-Built Windows Helper
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-window-helper-win
           path: scripts
@@ -60,7 +69,7 @@ jobs:
           sha256sum -c scripts/cli-window-helper.exe.sha256
 
       - name: Download CI-Built Native Engine Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: acv-native-*
           path: dist/native
@@ -68,9 +77,13 @@ jobs:
 
       - name: Normalize and Verify Native Engine Artifacts
         run: |
-          for d in dist/native/acv-native-*; do
-            [ -d "$d" ] || continue
-            key="${d##*acv-native-}"
+          set -euo pipefail
+          for key in win32-x64 win32-arm64 darwin-x64 darwin-arm64 linux-x64 linux-arm64; do
+            d="dist/native/acv-native-$key"
+            if [ ! -d "$d" ]; then
+              echo "Missing downloaded native artifact directory: $d" >&2
+              exit 1
+            fi
             mkdir -p "dist/native/$key"
             mv "$d"/* "dist/native/$key/"
             rmdir "$d"
@@ -78,7 +91,7 @@ jobs:
           done
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -86,6 +99,10 @@ jobs:
         run: |
           node scripts/package-release.js
           rm -f scripts/cli-window-helper.exe.sha256
+
+      - name: Verify Packaged Release Checksums
+        run: |
+          (cd dist/release && sha256sum -c checksums.txt)
 
       - name: Resolve Release Metadata
         id: meta
@@ -97,21 +114,68 @@ jobs:
           echo "release_title=$TITLE" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload Staged Release Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ steps.meta.outputs.release_title }}
+          name: release-assets
+          if-no-files-found: error
+          path: |
+            dist/release/*.zip
+            dist/release/*.vsix
+            dist/release/checksums.txt
+
+  publish-release:
+    name: Attest & Publish GitHub Release
+    needs: [package-release]
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download Staged Release Artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-assets
+          path: dist/release
+
+      - name: Re-Verify Staged Release Checksums
+        run: |
+          (cd dist/release && sha256sum -c checksums.txt)
+
+      - name: Attest Release Artifacts Build Provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/release/*.zip
+            dist/release/*.vsix
+            dist/release/checksums.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          name: ${{ needs.package-release.outputs.release_title }}
           body_path: docs/RELEASE_NOTES.md
           files: |
             dist/release/*.zip
+            dist/release/*.vsix
             dist/release/checksums.txt
           draft: false
-          prerelease: ${{ steps.meta.outputs.is_prerelease }}
+          prerelease: ${{ needs.package-release.outputs.is_prerelease }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Force Update Release Notes Body
-        run: |
-          gh release edit "${{ github.ref_name }}" --title "${{ steps.meta.outputs.release_title }}" --notes-file docs/RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TITLE: ${{ needs.package-release.outputs.release_title }}
+        run: |
+          gh release edit "$REF_NAME" --title "$RELEASE_TITLE" --notes-file docs/RELEASE_NOTES.md
