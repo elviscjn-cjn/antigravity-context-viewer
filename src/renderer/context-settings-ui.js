@@ -206,6 +206,7 @@ const {
   }
   // @ag-ide-exclude-end:config-backup-sync
 
+  var validateGeminiResetHttpsUrl, resolveGeminiResetSourceUrl, fetchGeminiResetStatus, syncGeminiResetAnnouncementCards, resetGeminiResetAnnouncementStateForTest;
   // @ag-ide-exclude-start:gemini-reset-announcement
   const GEMINI_RESET_API_URL = 'https://gemini-resets.com/api/v1/status?ref=gh-agy-context-viewer';
   const GEMINI_RESET_SOURCE_ZH_URL = 'https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer';
@@ -339,17 +340,27 @@ const {
   function normalizeGeminiResetPayload(raw) {
     if (!raw || typeof raw !== 'object') return null;
     var rootObj = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
-    var latest = rootObj.latest_reset || rootObj.latestReset || raw.latest_reset || raw.latestReset || null;
+    var candLatest = rootObj.latest_reset || rootObj.latestReset || raw.latest_reset || raw.latestReset || null;
+    var candUnann = rootObj.unannounced_reset || rootObj.unannouncedReset || raw.unannounced_reset || raw.unannouncedReset || null;
+    var latest = (function () {
+      if (candLatest && typeof candLatest === 'object' && candUnann && typeof candUnann === 'object') {
+        var t1 = Date.parse(String(candLatest.announced_at || candLatest.announcedAt || candLatest.reset_at || ''));
+        var t2 = Date.parse(String(candUnann.announced_at || candUnann.announcedAt || candUnann.detected_at || candUnann.reset_at || ''));
+        if (Number.isFinite(t2) && (!Number.isFinite(t1) || t2 > t1)) return candUnann;
+      }
+      return (candLatest && typeof candLatest === 'object') ? candLatest : ((candUnann && typeof candUnann === 'object') ? candUnann : null);
+    })();
     if (!latest || typeof latest !== 'object') return null;
-    var announcedAt = String(latest.announced_at || latest.announcedAt || '').trim();
+    var announcedAt = String(latest.announced_at || latest.announcedAt || latest.detected_at || latest.detectedAt || latest.reset_at || latest.resetAt || '').trim();
     var scope = String(latest.scope || '').trim();
     var text = String(latest.text || latest.summary || latest.message || '').trim();
-    var sourceUrl = validateGeminiResetHttpsUrl(latest.source_url || latest.sourceUrl || latest.post_url || latest.postUrl || latest.url || '');
+    var nestedSrcUrl = (latest.source && typeof latest.source === 'object') ? (latest.source.url || '') : '';
+    var sourceUrl = validateGeminiResetHttpsUrl(latest.source_url || latest.sourceUrl || nestedSrcUrl || latest.post_url || latest.postUrl || latest.url || '');
     var rawDays = latest.days_since_last !== undefined ? latest.days_since_last
       : (latest.daysSinceLast !== undefined ? latest.daysSinceLast
         : (rootObj.days_since_last !== undefined ? rootObj.days_since_last
           : (rootObj.daysSinceLast !== undefined ? rootObj.daysSinceLast
-            : (raw.days_since_last !== undefined ? raw.days_since_last : raw.daysSinceLast))));
+            : (rootObj.stats && rootObj.stats.days_since_last !== undefined ? rootObj.stats.days_since_last : (rootObj.stats && rootObj.stats.daysSinceLast !== undefined ? rootObj.stats.daysSinceLast : (raw.stats && raw.stats.daysSinceLast !== undefined ? raw.stats.daysSinceLast : (raw.days_since_last !== undefined ? raw.days_since_last : raw.daysSinceLast)))))));
     var parsedDays = (rawDays !== null && rawDays !== undefined && rawDays !== '' && typeof rawDays !== 'boolean') ? Number(rawDays) : NaN;
     var daysSinceLast = (Number.isFinite(parsedDays) && parsedDays >= 0) ? Math.floor(parsedDays) : null;
     if (!announcedAt && !text && !scope && !sourceUrl) return null;

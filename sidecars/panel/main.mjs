@@ -269,6 +269,9 @@ export function sanitizeGeminiResetAnnouncementPayload(rawPayload, meta = {}) {
     title,
     summary,
     ...(url ? { url } : {}),
+    ...(data.latestReset && typeof data.latestReset === 'object' ? { latestReset: data.latestReset, latest_reset: data.latestReset } : {}),
+    ...(data.stats && typeof data.stats === 'object' ? { stats: data.stats } : {}),
+    ...(data.attribution && typeof data.attribution === 'object' ? { attribution: data.attribution } : {}),
     announcements
   };
 }
@@ -1910,9 +1913,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const resolveGeminiResetStatus = async (payload = {}) => {
     const body = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
     const isForceRead = Boolean(body.force === true || body.manual === true || body.fullReload === true);
-    const delegateFn = typeof options.fetchGeminiResetAnnouncementStatus === 'function'
+    const hasCustomSidecarFetch = typeof options.geminiResetFetchImpl === 'function';
+    const hasExplicitDelegate = typeof options.fetchGeminiResetAnnouncementStatus === 'function';
+    const delegateFn = hasExplicitDelegate
       ? options.fetchGeminiResetAnnouncementStatus
-      : (typeof liveHostMod.fetchGeminiResetAnnouncementStatus === 'function'
+      : (!hasCustomSidecarFetch && typeof liveHostMod.fetchGeminiResetAnnouncementStatus === 'function'
         ? liveHostMod.fetchGeminiResetAnnouncementStatus
         : null);
     const loadStatus = async () => {
@@ -1921,16 +1926,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
           ...body,
           force: isForceRead
         });
+        if (!hasExplicitDelegate && delegated && delegated.errorCode === 'TEST_MODE_OFFLINE') {
+          return await fetchGeminiResetStatusFallback({
+            force: isForceRead,
+            testMode: isTestMode
+          });
+        }
         return sanitizeGeminiResetAnnouncementPayload(delegated, {
           source: delegated?.source || 'live_host_delegate',
-          cached: Boolean(delegated?.cached),
+          cached: Boolean(delegated?.cached ?? delegated?.fromCache),
           fetchedAt: delegated?.fetchedAt || Date.now()
         });
       }
       return await fetchGeminiResetStatusFallback({
         force: isForceRead,
         testMode: isTestMode,
-        ...(typeof options.geminiResetFetchImpl === 'function' ? { fetchImpl: options.geminiResetFetchImpl } : {})
+        ...(hasCustomSidecarFetch ? { fetchImpl: options.geminiResetFetchImpl } : {})
       });
     };
     if (isForceRead) {

@@ -1,50 +1,66 @@
-# v1.1.39
+# v1.1.40
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.39_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.39_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.39_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.39.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.40_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.40_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.40_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.40.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **优化会话时间线、完整面板及 Swarm**. 全面升级完整模式左上角悬浮四界面之一的「时间线」视图, 支持按轮次展开展示各 Turn 耗时与一键跳转、2D 自由矩形边界吸附框选与平滑过渡放大至毫秒级细节、异常突变与文件读写指标分析, 并在底部因果调用树右侧补齐逐行对齐的瀑布流耗时条、因果连接线与悬停详情浮窗及右侧贴靠视口的详情抽屉; 同时将界面内「完整工作台」在 21 种语言下统一更名为「完整面板」.
-- **全项目统一「二次点击原处取消选中与关闭详情」交互规范**. 统一会话顶栏四界面切换、会话时间线、完整面板 12 张卡片、Swarm 协作、社区讨论、上下文检查器、请求明细表、上下文汇总、账单中心、模型测速擂台与存储清理中心的点击切换逻辑, 再次点击当前已选中的轮次、节点、筛选胶囊或触发打开右侧详情抽屉的入口时直接取消选中并收起详情面板, 同步补齐键盘焦点与无障碍状态, 并在设置页为新增配置项标出动态 `New` 提示与引入版本号.
-- **流式期运行徽章缓存与请求表热键隔离优化**. 为对话流式输出期间的运行状态徽章接入节点缓存原地更新以减少全页面节点扫描, 限定请求明细表仅在可见或聚焦态下响应 `Escape` 折叠详情, 并统一请求排序器的缓存命中率字段口径与秒级时间戳归一化.
-- **内核调优 Worker 隔离、CLI 2.43.1 Helium 预算对齐与启动器及 AutoGuard 安全加固**. 为内核调优 Worker 引入串行队列与原子备份替换, 在 CLI 监视器与上下文预算引擎中补齐 Antigravity 2.43.1 `Gemini Helium` 模型占位符预算与缓存写入计入逻辑, 加固启动器失效工作目录回退、直连代理参数清理及 AutoGuard 物理路径符号链接边界校验, 继续优化整体流畅性与稳定性.
+- **「账号与额度」可选展示 Gemini 全员额度重置公告 (#551)**. 在账号与额度页及插件设置子页新增默认关闭的「显示 Gemini 全员额度重置公告」开关（附动态 `New` 与 `v1.1.40` 引入版本标识, 支持 21 种语言）; 关闭状态下零网络请求, 开启后通过只读代理感知缓存接口按需展示最近一次不定期全员重置的公告时间、适用范围与原帖直达链接（数据来自 Gemini Resets）.
+- **配置备份异步加解密、快照防丢锁与本地机密及代理隧道加固**. 将宿主桥接的加密备份导出、预览与导入全部切换为非阻塞异步 PBKDF2 路径并补齐冲突强推参数透传; 在源文件被占用或损坏时立即拒绝写入空快照, 云同步完成时按文件锁原子合并并发设置修改, 无凭据包导入与拉取时完整保留本地代理认证、Webhook 签名密钥与支持者印章, 并支持公网云同步经本地代理隧道转发, 同时修复导入预览敏感凭据警告徽章与未解锁密码门禁.
+- **Antigravity 2.43.1 双栏分屏焦点对齐与 MCP / Sidecar 双模加固**. 修复 MCP 远控开关读取主配置目录的路径对齐与超限帧尾部字节丢弃防失步; 为原生 Sidecar 补齐社区登录与重置公告路由, 并在 Sidecar、全局命令面板、会话悬浮导航与媒体预览灯箱中全面兼容 Antigravity 2.43.1 双栏分屏路由 `/c/<left>+<right>?focused=<right>` 的焦点会话解析与左右栏上传原图还原, 同时修复视频倍速菜单上下方向键焦点防穿透与外置模型全选时自定义子代理下拉即时同步.
+- **高刷输入节流、批量管理栏挂载边界与 IDE 精简包裕度优化**. 消除按住修饰键连发与普通正文点击触发的悬浮导航重复几何重排, 补齐命令面板中日韩输入法选词期间的按键防误触守卫, 排除左侧批量管理栏对右侧原生辅助 `aside` 面板的回退误挂载, 并进一步收缩 IDE 精简渲染包体积, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
+- 感谢 @legitimate-apps 在 Issue #551 提出可选额度重置公告建议并提供 [Gemini Resets](https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer) 数据支持.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1139-en">
+<details id="v1140-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.39_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.39_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.39_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.39.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.40_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.40_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.40_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.40.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Improved Session Timeline, Full Panel & Swarm**. Upgraded the session Timeline view (one of the four top-left floating session views in Full Mode) with expanded per-turn duration clips and quick jump pills, 2D free-rectangle magnetic snap selection with smooth zoom transitions down to millisecond detail, anomaly and file read/write analytics, row-aligned causal call-tree waterfall bars with causal connector lines and hover tooltips, and a viewport-right detail drawer, while renaming Full Studio to **Full Panel** across all 21 supported locales.
-- **Unified Second-Click Toggle Deselection & Detail Dismissal**. Standardized click-to-toggle interaction across the top session view switcher, Timeline, all 12 Full Panel cards, Swarm collaboration, Community discussions, Context Inspector, Requests Table, Context Overview, Usage Billing Center, Model Speed Arena, and Storage Cleanup Center so clicking an active item or drawer trigger a second time deselects it and closes its detail panel in place, alongside dynamic `New` and introduced-version tags on newly added settings.
-- **Streaming Running-Badge Caching & Scoped Escape Handling**. Cached live chat running-badge DOM targets for `O(1)` in-place text updates during active streaming, restricted Requests Table `Escape` handling to visible or focused instances, and aligned request-sorter cache-write fields and second-epoch timestamp normalization.
-- **Enhance Worker Isolation, CLI 2.43.1 Helium Budgets & Launcher/AutoGuard Hardening**. Added serialized enhance-worker queuing and atomic backup replacement, aligned Antigravity 2.43.1 `Gemini Helium` context budgets and cache-write accounting in CLI monitor and budget engine, and hardened missing-directory launcher fallbacks, direct-mode proxy flag cleanup, and `realpath` symlink workspace guards in AutoGuard with continued performance and stability optimizations.
+- **Optional Gemini Global Quota-Reset Announcement in Accounts & Quota (#551)**. Added a strictly opt-in, default-off toggle across all 21 locales (with dynamic `New` and `v1.1.40` version badges) in Accounts & Quota to display Google's latest global quota-reset announcement timestamp, scope, and verified HTTPS source post on demand via a read-only proxy-aware cached endpoint powered by Gemini Resets, making zero network requests while disabled.
+- **Non-Blocking Config Backup Crypto, Snapshot Safety & Proxy-Aware Sync**. Migrated host config backup export, preview, and import routes to asynchronous PBKDF2 workers with conflict `force` passthrough, rejected unreadable/locked snapshot sources instead of persisting null snapshots, preserved concurrent setting edits and local proxy/webhook/supporter secrets during credential-free restores and pulls, routed public HTTPS Gist/WebDAV sync through local proxy tunnels, and fixed sensitive-credential preview badges and passphrase unlock gating.
+- **Antigravity 2.43.1 Split-Pane Session Alignment & MCP/Sidecar Hardening**. Aligned MCP remote-control flag resolution with the primary Antigravity config directory, drained oversized stdio frame tails without protocol desync, registered community-auth and reset-announcement routes on native Sidecar, unified `/c/<left>+<right>?focused=<right>` split-pane session resolution and per-pane original media restoration across Sidecar, Command Palette, floating navigation, and Media Lightbox, trapped `ArrowUp`/`ArrowDown` focus inside open video playback-rate menus, and synced custom subagent model selectors on bulk Select All.
+- **High-Refresh Input Throttling, Batch Bar Mounting Guards & IDE Bundle Headroom**. Eliminated repeated floating-navigation reflow bursts on held modifier keys and plain message clicks, guarded Command Palette `Enter`/`Escape` handling during active CJK IME composition, excluded right-hand native auxiliary `aside` panes from left-sidebar batch bar fallback mounting, and expanded IDE slim bundle headroom with continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @legitimate-apps for suggesting the optional global quota-reset announcement in Issue #551 and providing data from [Gemini Resets](https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.40 - 2026-12-25
+
+### 简体中文
+- 在「账号与额度」新增默认关闭的 Gemini 全员额度重置公告可选开关与展示卡（#551, 支持 21 种语言与动态 `New` / `v1.1.40` 版本标签, 数据来自 Gemini Resets）.
+- 将加密备份导出、预览与导入切换为异步 PBKDF2 非阻塞路径, 加固滚动快照读取校验、并发同步原子合并、无凭据导入本地代理与 Webhook 机密保留及公网同步代理隧道转发.
+- 修复 MCP 远控配置目录读取与超限帧分片丢弃, 补齐原生 Sidecar 社区鉴权路由, 并在 Sidecar、命令面板、悬浮导航与媒体灯箱全面适配 Antigravity 2.43.1 双栏分屏焦点解析与原图还原.
+- 消除修饰键连发触发的悬浮导航重排风暴与输入法选词误触, 排除批量管理栏对右侧原生辅助面板的误挂载并继续优化.
+
+### English
+- Added an opt-in, default-off Gemini global quota-reset announcement toggle and card in Accounts & Quota (#551, across 21 locales with dynamic `New` and `v1.1.40` version tags, data from Gemini Resets).
+- Switched encrypted config backup export, preview, and import to non-blocking async PBKDF2, hardened snapshot readability guards, atomic sync state merging, local proxy/webhook secret preservation, and proxy-tunneled cloud sync.
+- Fixed MCP remote-control config path resolution and oversized stdio frame draining, added native Sidecar community-auth routes, and aligned Antigravity 2.43.1 split-pane session focus and original media resolution across Sidecar, Command Palette, floating nav, and Media Lightbox.
+- Eliminated modifier-repeat floating-nav reflow storms, guarded CJK IME composition keys in Command Palette, excluded right-hand native aux panes from batch bar fallback mounting, and delivered continued optimizations.
 
 ## v1.1.39 - 2026-12-25
 
