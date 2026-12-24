@@ -5722,7 +5722,7 @@
             <div class="ag-spd-bar-track" tabindex="0" data-spd-readout-bar="true" data-scale-max="${maxima[j]}" data-model-label="${name(r.m)}" data-metric-name="${names[j]}" data-actual-text="${value}" data-sample-text="n = ${n}">
             <div class="ag-spd-bar-fill" data-fill="${escHtml(r.m.id)}:${k}" style="--c:${r.m.color};--right:${100-pct}%"></div><div class="ag-spd-bar-cursor"></div></div></div>`;
         });
-        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}"><div>${dot(r.m,'#'+(i+1))}
+        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}" ${series(r.m)}><div>${dot(r.m,'#'+(i+1))}
           ${note(`${copy.heroSpeedN} ${r.st.speedN} · TTFT ${r.st.ttftN} · ${copy.labelPriced} ${r.econ.pricedN}`)}</div>${cells.join('')}</div>`;
       });
       const archiveNote = rows.some(r=>r.count>r.samples.length)
@@ -5757,7 +5757,9 @@
         const lit = node.getAttribute('data-series')===id;
         node.classList.toggle('is-lit',lit);
         node.classList.toggle('is-muted',Boolean(id && !lit));
-        if (node.tagName.toLowerCase()==='button') node.setAttribute('aria-pressed',String(lit && id===pinned));
+        if (node.tagName.toLowerCase()==='button' || node.getAttribute('role')==='button' || node.hasAttribute('data-msc-standing-id')) {
+          node.setAttribute('aria-pressed',String(lit && id===pinned));
+        }
       }
       if (tips.has(id)) showTooltip(e,tips.get(id));
       else hideTooltip();
@@ -6464,13 +6466,11 @@
         const leaderEntry = standings[0];
         const fastestP50 = leaderEntry ? leaderEntry.p50 : null;
 
-        const focusPair = (!field && state.arenaFocusPair && state.arenaFocusPair.length === 2)
+        const focusPair = (state.arenaFocusPair && state.arenaFocusPair.length === 2)
           ? state.arenaFocusPair.map(id => contenders.find(q => q.m.id === id)).filter(Boolean)
           : [];
         const isFocused = focusPair.length === 2;
-        const displayModels = field
-          ? contenders.slice()
-          : (isFocused ? focusPair : contenders);
+        const displayModels = isFocused ? focusPair : contenders;
 
         const contendersLabel = t('msc.arena.contenders', __AG_TR__(state.lang, '参战模型', '參戰模型', 'Contenders'));
         const quickAllLabel = t('msc.arena.quickAll', __AG_TR__(state.lang, '全选', '全選', 'All'));
@@ -6553,7 +6553,7 @@
                 const isBest = Math.abs(item.p50 - bestMetricP50) < 1e-6;
                 ratioHtml = `<span class="ag-msc-ratio-tag ${isBest ? 'is-leader' : ''}">${isBest ? '1.00× ' + escHtml(leaderTagTxt) : fmt(rel, 2, '×')}</span>`;
               }
-              return `<div class="ag-msc-standing-row" data-msc-standing-id="${escHtml(item.q.m.id)}" ${series(item.q.m)}>
+              return `<div class="ag-msc-standing-row" data-msc-standing-id="${escHtml(item.q.m.id)}" ${series(item.q.m)} tabindex="0" role="button" aria-pressed="false">
                 <div class="ag-msc-standing-top">
                   ${dot(item.q.m, '#' + (idx + 1))}
                   <span class="ag-msc-standing-pct">${fmt(pct, 1, '%')}</span>
@@ -6582,7 +6582,7 @@
             const rgb = p >= 0.5 ? '16,185,129' : '244,63,94';
             const pairKey = `${a.m.id}::${b.m.id}`;
             const picked = isFocused && (pairKey === focusKeyA || pairKey === focusKeyB);
-            return `<button type="button" class="ag-spd-btn${picked ? ' is-picked' : ''}" data-spd-act="duel" data-val="${i}:${matrixRows.indexOf(b)}" data-pair-a="${escHtml(a.m.id)}" data-pair-b="${escHtml(b.m.id)}" title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${rgb},${(0.06 + 0.78 * Math.abs(0.5 - p)).toFixed(3)})">${fmt(100 * p, 0, '%')}</button>`;
+            return `<button type="button" class="ag-spd-btn${picked ? ' is-picked' : ''}" data-spd-act="duel" data-val="${i}:${matrixRows.indexOf(b)}" data-pair-a="${escHtml(a.m.id)}" data-pair-b="${escHtml(b.m.id)}" aria-pressed="${picked ? 'true' : 'false'}" title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${rgb},${(0.06 + 0.78 * Math.abs(0.5 - p)).toFixed(3)})">${fmt(100 * p, 0, '%')}</button>`;
           });
           return `<div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cells.length}, minmax(44px,1fr))">${dot(a.m, i + 1)}${cells.join('')}</div>`;
         }).join('');
@@ -6807,15 +6807,11 @@
             const idA = cellEl.getAttribute('data-pair-a');
             const idB = cellEl.getAttribute('data-pair-b');
             if (!idA || !idB) return;
-            state.duelPair = [idA, idB];
-            if (field) {
-              state.arenaFocusPair = null;
-              return;
-            }
             const samePair = state.arenaFocusPair
               && ((state.arenaFocusPair[0] === idA && state.arenaFocusPair[1] === idB)
                 || (state.arenaFocusPair[0] === idB && state.arenaFocusPair[1] === idA));
             state.arenaFocusPair = samePair ? null : [idA, idB];
+            state.duelPair = samePair ? [] : [idA, idB];
             renderArenaBody();
             attachInteractiveBars();
           });
@@ -6825,13 +6821,16 @@
         if (restoreBtn) {
           restoreBtn.addEventListener('click', () => {
             state.arenaFocusPair = null;
+            state.duelPair = [];
             renderArenaBody();
             attachInteractiveBars();
           });
         }
 
         bodyEl.querySelectorAll('[data-msc-standing-id]').forEach(rowEl => {
-          rowEl.addEventListener('click', ev => {
+          rowEl.addEventListener('keydown', ev => {
+            if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.preventDefault?.();
             const id = rowEl.getAttribute('data-msc-standing-id');
             if (!id) return;
             pinned = pinned === id ? null : id;
@@ -7004,11 +7003,13 @@
       }
     }
     function handleSeries(ev) {
-      const node=ev.target.closest?.('[data-series]');
+      const node=ev.target?.closest?.('[data-series]');
       if (!node || !wsEl.contains(node)) return;
       const id=node.getAttribute('data-series');
       if (ev.type==='click') {
-        if (node.tagName.toLowerCase()!=='button') return;
+        const interactive = ev.target?.closest?.('input, textarea, select, a[href], [data-spd-act], [data-range-wrap], [role="slider"]');
+        if (interactive && interactive !== node) return;
+        if (node.matches?.('[data-spd-act]')) return;
         pinned=pinned===id?null:id;
         spotlight(pinned,ev);
       } else if (!pinned && !node.contains(ev.relatedTarget || null)) {

@@ -26,6 +26,12 @@
   const PASSIVE_REFRESH_COOLDOWN_MS = 30000;
 
   const VALID_SORT_KEYS = new Set(['total', 'media', 'reclaimable']);
+  const VALID_CATEGORY_FILTERS = Object.freeze({
+    transcript: 'transcriptBytes',
+    media: 'mediaBytes',
+    temp: 'tempSystemBytes',
+    artifact: 'artifactOtherBytes'
+  });
 
   const SVG_ICONS = Object.freeze({
     drive: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>',
@@ -197,6 +203,7 @@
     const key = VALID_SORT_KEYS.has(sortBy) ? sortBy : 'total';
     const q = String(query || '').trim().toLowerCase();
     const onlyHuge = Boolean(filterOptions && filterOptions.onlyHuge === true);
+    const catField = VALID_CATEGORY_FILTERS[String(filterOptions?.categoryFilter || '')] || '';
     const hugeThreshold = Number.isFinite(Number(filterOptions?.hugeThresholdBytes)) && Number(filterOptions.hugeThresholdBytes) > 0
       ? Number(filterOptions.hugeThresholdBytes)
       : LARGE_SESSION_WARN_BYTES;
@@ -204,6 +211,9 @@
     let filtered = Array.isArray(sessions) ? sessions.slice() : [];
     if (onlyHuge) {
       filtered = filtered.filter((s) => (Number(s?.totalBytes) || 0) >= hugeThreshold);
+    }
+    if (catField) {
+      filtered = filtered.filter((s) => (Number(s?.[catField]) || 0) > 0);
     }
     if (q) {
       filtered = filtered.filter((s) => {
@@ -849,10 +859,35 @@
         color: var(--ag-scc-muted);
       }
       .ag-scc-legend-item {
+        appearance: none;
         display: inline-flex;
         align-items: center;
         gap: 5px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: inherit;
+        font: inherit;
         font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
+      }
+      .ag-scc-legend-item:hover {
+        background: var(--ag-scc-surface-hover);
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-legend-item[aria-pressed="true"] {
+        background: var(--ag-scc-surface-hover);
+        border-color: var(--ag-scc-accent);
+        color: var(--ag-scc-fg);
+      }
+      .ag-scc-legend-item:focus-visible {
+        outline: 2px solid var(--ag-scc-accent);
+        outline-offset: 2px;
+      }
+      .ag-scc-legend-item:active {
+        transform: scale(0.97);
       }
       .ag-scc-toolbar {
         display: flex;
@@ -1368,6 +1403,7 @@
         .ag-st-pop-copy-btn,
         .ag-st-open-center-btn,
         .ag-scc-close-btn,
+        .ag-scc-legend-item,
         .ag-scc-sort-btn,
         .ag-scc-chip-btn,
         .ag-scc-select-btn,
@@ -1381,6 +1417,7 @@
         .ag-st-pop-copy-btn:active,
         .ag-st-open-center-btn:active,
         .ag-scc-close-btn:active,
+        .ag-scc-legend-item:active,
         .ag-scc-sort-btn:active,
         .ag-scc-chip-btn:active,
         .ag-scc-select-btn:active,
@@ -1538,6 +1575,7 @@
       sortBy: 'reclaimable',
       searchQuery: '',
       onlyHugeSessions: false,
+      categoryFilter: '',
       copiedRecently: false,
       lastCopiedHealthMarkdown: '',
       selectedIds: new Set(),
@@ -2571,8 +2609,9 @@
         sBtn.type = 'button';
         sBtn.className = 'ag-scc-sort-btn';
         sBtn.setAttribute('data-ag-scc-sort', sortKey);
+        sBtn.setAttribute('aria-pressed', modalState.sortBy === sortKey ? 'true' : 'false');
         sBtn.addEventListener('click', () => {
-          modalState.sortBy = sortKey;
+          modalState.sortBy = (sortKey !== 'total' && modalState.sortBy === sortKey) ? 'total' : sortKey;
           renderCleanupModalContents();
         });
         sortGroup.appendChild(sBtn);
@@ -2750,8 +2789,13 @@
         ['artifact', copy.catArtifact, totals.artifactOtherBytes, globalPcts.artifactPct]
       ];
       for (const [cat, lb, bytes, pct] of legendItems) {
-        const item = doc.createElement('span');
+        const isPressed = modalState.categoryFilter === cat;
+        const item = doc.createElement('button');
+        item.type = 'button';
         item.className = 'ag-scc-legend-item';
+        item.setAttribute('data-ag-scc-legend-cat', cat);
+        item.setAttribute('data-active', isPressed ? 'true' : 'false');
+        item.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
         const dot = doc.createElement('span');
         dot.className = 'ag-st-dot';
         dot.setAttribute('data-cat', cat);
@@ -2759,6 +2803,10 @@
         text.textContent = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
         item.appendChild(dot);
         item.appendChild(text);
+        item.addEventListener('click', () => {
+          modalState.categoryFilter = modalState.categoryFilter === cat ? '' : cat;
+          renderCleanupModalContents();
+        });
         modalRefs.legend.appendChild(item);
       }
 
@@ -2806,7 +2854,9 @@
         reclaimable: copy.sortByReclaimable
       };
       for (const [sortKey, sBtn] of modalRefs.sortButtons.entries()) {
-        sBtn.setAttribute('data-active', modalState.sortBy === sortKey ? 'true' : 'false');
+        const isActive = modalState.sortBy === sortKey;
+        sBtn.setAttribute('data-active', isActive ? 'true' : 'false');
+        sBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         sBtn.textContent = sortLabels[sortKey];
       }
 
@@ -2864,7 +2914,11 @@
         storageSnapshot.sessions,
         modalState.sortBy,
         modalState.searchQuery,
-        { onlyHuge: modalState.onlyHugeSessions, hugeThresholdBytes: LARGE_SESSION_WARN_BYTES }
+        {
+          onlyHuge: modalState.onlyHugeSessions,
+          categoryFilter: modalState.categoryFilter,
+          hugeThresholdBytes: LARGE_SESSION_WARN_BYTES
+        }
       );
 
       if (sorted.length === 0) {

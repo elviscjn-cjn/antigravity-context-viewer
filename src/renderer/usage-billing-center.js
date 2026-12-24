@@ -782,10 +782,10 @@ function createUsageBillingCenter(deps) {
 
   function drawBalance(c, m, hooks = {}) {
     const ctx = c.getContext('2d');
-    let hover = -1;
+    let hover = -1, selected = -1;
     let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedFont = null, cachedW = 0, cachedH = 0;
     const perf = { paintCount: 0, rectReads: 0 };
-    c.pg = { bars: [], hover: -1, resets: [], hatch: null, perf };
+    c.pg = { bars: [], hover: -1, selected: -1, selBox: null, resets: [], hatch: null, perf };
     const getRect = (force = false) => {
       const tNow = Date.now();
       if (!force && cachedRect && cachedRect.width > 0 && (tNow - cachedRectTs) < 250) return cachedRect;
@@ -816,7 +816,7 @@ function createUsageBillingCenter(deps) {
         const h = b.pct == null ? 0 : Math.max(1, Math.round(plotH * b.pct / 100));
         return { x, w: bw, topY: B - h, botY: B, h, pct: b.pct, start: b.start, end: b.end };
       });
-      Object.assign(c.pg, { bars, hover, resets: [], hatch: null, plotW, top: T, base: B });
+      Object.assign(c.pg, { bars, hover, selected, selBox: null, resets: [], hatch: null, plotW, top: T, base: B });
       if (forceStyle || !cachedInk || !cachedFont) {
         const cs = getComputedStyle(c);
         cachedInk = cs.color;
@@ -851,14 +851,24 @@ function createUsageBillingCenter(deps) {
         ctx.restore();
         c.pg.hatch = { x: x0, w: plotW - x0 };
       }
+      const active = hover >= 0 ? hover : selected;
       ctx.globalAlpha = 1;
       bars.forEach((b, i) => {
         if (!b.h) return;
-        ctx.fillStyle = hover >= 0 && i !== hover ? SKY_DIM : SKY;
+        ctx.fillStyle = active >= 0 && i !== active ? SKY_DIM : SKY;
         const r = Math.min(2 * dpr, b.w / 2, b.h);
         ctx.beginPath();
         ctx.roundRect(b.x, b.topY, b.w, b.h, [r, r, 0, 0]);
         ctx.fill();
+        if (i === selected) {
+          const box = { x: b.x - .5, y: b.topY - .5, w: b.w + 1, h: b.h + 1 };
+          c.pg.selBox = box;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(box.x, box.y, box.w, box.h, [r, r, 0, 0]);
+          ctx.stroke();
+        }
       });
       ctx.setLineDash([3 * dpr, 3 * dpr]);
       ctx.strokeStyle = ink;
@@ -882,8 +892,8 @@ function createUsageBillingCenter(deps) {
         ctx.fillText(tr('resetMark'), Math.min(plotW - 14 * dpr, Math.max(14 * dpr, x)), T - 7 * dpr);
       }
       ctx.setLineDash([]);
-      if (hover >= 0 && bars[hover]) {
-        const b = bars[hover];
+      if (active >= 0 && bars[active]) {
+        const b = bars[active];
         ctx.globalAlpha = .5;
         ctx.fillStyle = ink;
         ctx.fillRect(Math.round(b.x + b.w / 2), T, Math.max(1, Math.round(dpr)), plotH);
@@ -894,16 +904,27 @@ function createUsageBillingCenter(deps) {
       if (paintRaf) return;
       paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
     }
-    function setHover(i, immediate = false) {
-      if (hover === i) return;
+    function notifyActive() {
+      const active = hover >= 0 ? hover : selected;
+      hooks.hover?.(active, active >= 0 ? m.bins[active] : null);
+    }
+    function setHover(i, immediate = false, forceNotify = false) {
+      if (hover === i && !forceNotify) return;
       hover = i;
       c.pg.hover = i;
+      c.pg.selected = selected;
       if (immediate) paint(false);
       else schedulePaint();
-      hooks.hover?.(i, i >= 0 ? m.bins[i] : null);
+      notifyActive();
     }
-    const pick = e => {
-      const rect = getRect(false);
+    function findLastValidBin() {
+      for (let i = m.bins.length - 1; i >= 0; i--) {
+        if (m.bins[i]?.pct != null) return i;
+      }
+      return -1;
+    }
+    const pick = (e, forceRect = false) => {
+      const rect = getRect(forceRect);
       if (!rect || !rect.width) return -1;
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const bars = c.pg.bars;
@@ -912,13 +933,41 @@ function createUsageBillingCenter(deps) {
       return bars[i]?.pct == null ? -1 : i;
     };
     c.onpointerenter = () => { cachedRect = null; };
-    c.onpointermove = e => setHover(pick(e), false);
-    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false); };
+    c.onpointermove = e => setHover(pick(e, false), false);
+    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false, true); };
+    c.onclick = e => {
+      const idx = pick(e, true);
+      if (idx < 0) return;
+      if (selected === idx) {
+        selected = -1;
+        setHover(-1, true, true);
+      } else {
+        selected = idx;
+        setHover(idx, true, true);
+      }
+    };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1, true);
+      if (e.key === 'Escape') {
+        selected = -1;
+        setHover(-1, true, true);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const targetIdx = hover >= 0 ? hover : (selected >= 0 ? selected : findLastValidBin());
+        if (targetIdx < 0 || m.bins[targetIdx]?.pct == null) return;
+        if (selected === targetIdx) {
+          selected = -1;
+          setHover(-1, true, true);
+        } else {
+          selected = targetIdx;
+          setHover(targetIdx, true, true);
+        }
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
-      let i = hover < 0 ? m.bins.length : hover;
+      let i = hover >= 0 ? hover : (selected >= 0 ? selected : m.bins.length);
       do i += e.key === 'ArrowLeft' ? -1 : 1; while (i >= 0 && i < m.bins.length && m.bins[i].pct == null);
       if (i >= 0 && i < m.bins.length) setHover(i, true);
     };
@@ -2489,12 +2538,21 @@ function createUsageBillingCenter(deps) {
         if (!latest || latest.seq === seq) inFlightPrefs.delete(pref);
       }
     });
+    function syncLegendAriaPressed() {
+      if (!seriesData?.keys) return;
+      root.querySelectorAll('[data-action^="legend:"]').forEach(btn => {
+        const idx = Number(String(btn.dataset.action || '').split(':')[1]);
+        const key = seriesData.keys[idx];
+        if (key !== undefined) btn.setAttribute('aria-pressed', String(!s.hidden.has(key)));
+      });
+    }
     function legend(index, isolate) {
       const k = seriesData.keys[index];
       if (isolate) {
         const solo = !s.hidden.has(k) && s.hidden.size === seriesData.keys.length - 1;
         s.hidden = new Set(solo ? [] : seriesData.keys.filter(v => v !== k));
       } else if (!s.hidden.delete(k)) s.hidden.add(k);
+      syncLegendAriaPressed();
       render();
     }
     function toggleDetail(btn, open) {
@@ -2615,8 +2673,15 @@ function createUsageBillingCenter(deps) {
       const k = cut < 0 ? action : action.slice(0, cut), v = cut < 0 ? '' : action.slice(cut + 1);
       if (k === 'legend') {
         clearTimeout(clickTimer);
-        if (e.detail === 0) legend(Number(v), e.shiftKey);
-        else clickTimer = setTimeout(() => legend(Number(v), false), 270);
+        const idx = Number(v);
+        if (e.detail === 0) legend(idx, e.shiftKey);
+        else {
+          const targetKey = seriesData?.keys?.[idx];
+          if (targetKey !== undefined) {
+            el.setAttribute('aria-pressed', String(s.hidden.has(targetKey)));
+          }
+          clickTimer = setTimeout(() => legend(idx, false), 270);
+        }
         return;
       }
       clearTimeout(clickTimer);
