@@ -104,7 +104,7 @@ function createProjectMemory(deps) {
     return tr('projMem.ioFailed');
   };
 
-  let modal = null, modalScopeKey = '', modalScopeTimer = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false;
+  let modal = null, modalScopeKey = '', modalScopeTimer = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, cachedConvView = null;
 
   function memoryDraft(scopeNode = null) {
     const scoped = scopeNode?.closest?.('[data-pane-id]') || null;
@@ -722,56 +722,152 @@ function createProjectMemory(deps) {
     }
     return false;
   };
-  const watched = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"],[data-cascade-id]';
+  const CHAT_CONTAINER_TESTIDS = new Set([
+    'conversation-view',
+    'message-list',
+    'agent-response',
+    'user-message',
+    'user-input-step',
+    'cascade-message',
+    'assistant-message',
+    'autoscroll-viewport'
+  ]);
+  const refreshCachedConvView = () => {
+    if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
+    cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
+    return cachedConvView;
+  };
+  /**
+   * O(1) 判定节点是否位于聊天消息视图内部（同时保护设置弹窗 #agent-permissions）。
+   */
+  const isInConversationViewFast = (node) => {
+    if (!node) return false;
+    const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    if (!el || el.nodeType !== 1) return false;
+    if (el.id === 'agent-permissions') return false;
+    if (cachedConvView && cachedConvView.isConnected) {
+      if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+    }
+    let cur = el;
+    for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      if (cur === document.body || cur === document.documentElement) return false;
+      if (cur.id === 'agent-permissions') return false;
+      const tid = cur.getAttribute?.('data-testid');
+      if (tid === 'conversation-view') {
+        cachedConvView = cur;
+        return true;
+      }
+      if (tid === 'settings-sidebar') return false;
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+  const isChatContainerNodeFast = (node) => {
+    if (!node || node.nodeType !== 1) return false;
+    const tid = node.getAttribute?.('data-testid');
+    if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
+      if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+      return true;
+    }
+    return false;
+  };
+  const watchedSettingsAndSelectors = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"]';
   const observer = new MutationObserver(records => {
-    if (disposed || frame) return;
+    if (disposed || frame || !records || records.length === 0) return;
     const activeEl = document.activeElement;
     const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
     const typing = isTypingActive();
     const watchModalOrRow = Boolean(modal || row?.isConnected);
     if (typing && !watchModalOrRow) return;
 
+    refreshCachedConvView();
     let shouldSchedule = false;
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
       const target = r && r.target;
-      if (!target || isHighFreqPluginNode(target)) continue;
-      if (activeEditable && (target === activeEditable || activeEditable.contains?.(target))) continue;
-      if (r.type === 'childList') {
-        const added = r.addedNodes || [];
-        const removed = r.removedNodes || [];
-        const total = added.length + removed.length;
-        if (total > 0) {
-          let allOwn = true;
-          for (let a = 0; a < added.length; a++) {
-            if (!isHighFreqPluginNode(added[a])) { allOwn = false; break; }
+      if (!target) continue;
+
+      if (r.type === 'attributes') {
+        if (target.nodeType !== 1) continue;
+        if (r.attributeName === 'data-cascade-id') {
+          // 仅在记忆弹窗或设置行存活时，才响应会话根节点 data-cascade-id 变更
+          if (watchModalOrRow && !isHighFreqPluginNode(target)) {
+            shouldSchedule = true;
+            break;
           }
-          if (allOwn) {
-            for (let d = 0; d < removed.length; d++) {
-              if (!isHighFreqPluginNode(removed[d])) { allOwn = false; break; }
+          continue;
+        }
+        if (r.attributeName === 'aria-label') {
+          const tid = target.getAttribute?.('data-testid');
+          if (tid === 'project-selector-trigger' || tid === 'location-selector-trigger') {
+            shouldSchedule = true;
+            break;
+          }
+        }
+        continue;
+      }
+
+      if (r.type === 'childList') {
+        // 聊天消息流内部 childList 风暴 O(1) 直接短路，绝不遍历数千 addedNodes 或调 querySelector
+        if (isInConversationViewFast(target)) continue;
+        if (isHighFreqPluginNode(target)) continue;
+        if (activeEditable && (target === activeEditable || activeEditable.contains?.(target))) continue;
+
+        const added = r.addedNodes;
+        const removed = r.removedNodes;
+        const addedLen = added ? added.length : 0;
+        const removedLen = removed ? removed.length : 0;
+        if (addedLen > 0 || removedLen > 0) {
+          let allOwnOrChat = true;
+          for (let a = 0; a < addedLen; a++) {
+            const n = added[a];
+            if (!isHighFreqPluginNode(n) && !isChatContainerNodeFast(n)) { allOwnOrChat = false; break; }
+          }
+          if (allOwnOrChat) {
+            for (let d = 0; d < removedLen; d++) {
+              const n = removed[d];
+              if (!isHighFreqPluginNode(n) && !isChatContainerNodeFast(n)) { allOwnOrChat = false; break; }
             }
           }
-          if (allOwn) continue;
+          if (allOwnOrChat) {
+            // 若弹窗/设置行存活且外部直接替换了带 data-cascade-id 的 conversation-view，仅需触发一次调度
+            if (watchModalOrRow) {
+              for (let a = 0; a < addedLen; a++) {
+                const n = added[a];
+                if (n && n.nodeType === 1 && n.getAttribute?.('data-testid') === 'conversation-view' && n.hasAttribute?.('data-cascade-id')) {
+                  shouldSchedule = true;
+                  break;
+                }
+              }
+            }
+            if (shouldSchedule) break;
+            continue;
+          }
         }
-      }
-      if (watchModalOrRow) {
-        shouldSchedule = true;
-        break;
-      }
-      if (target.nodeType === 1 && target.closest?.(watched)) {
-        shouldSchedule = true;
-        break;
-      }
-      const addedNodes = r.addedNodes || [];
-      for (let j = 0; j < addedNodes.length; j++) {
-        const n = addedNodes[j];
-        if (!n || n.nodeType !== 1 || isHighFreqPluginNode(n)) continue;
-        if (n.matches?.(watched) || (n.childElementCount > 0 && n.querySelector?.(watched))) {
+
+        if (watchModalOrRow) {
           shouldSchedule = true;
           break;
         }
+        if (target.nodeType === 1 && (target.id === 'agent-permissions' || target.closest?.(watchedSettingsAndSelectors))) {
+          shouldSchedule = true;
+          break;
+        }
+        for (let j = 0; j < addedLen; j++) {
+          const n = added[j];
+          if (!n || n.nodeType !== 1 || isHighFreqPluginNode(n) || isChatContainerNodeFast(n)) continue;
+          if (n.id === 'agent-permissions') {
+            shouldSchedule = true;
+            break;
+          }
+          if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
+          if (n.matches?.(watchedSettingsAndSelectors) || (n.childElementCount > 0 && n.querySelector?.(watchedSettingsAndSelectors))) {
+            shouldSchedule = true;
+            break;
+          }
+        }
+        if (shouldSchedule) break;
       }
-      if (shouldSchedule) break;
     }
     if (shouldSchedule) {
       schedule();
@@ -810,10 +906,15 @@ function createProjectMemory(deps) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
+      frame = 0;
       observer.disconnect();
       document.removeEventListener('ag-conversation-environment', mountEnvironment);
       closeMemory();
       row?.remove();
+      row = null;
+      rowKey = '';
+      cachedConvView = null;
+      refreshModalLang = null;
       style.remove();
     }
   };

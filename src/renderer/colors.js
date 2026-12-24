@@ -4764,6 +4764,7 @@ function cycleTheme() {
 
 let themeObserver = null;
 let headStyleObserver = null;
+let cachedThemeConvView = null;
 let headStyleDebounceTimer = null;
 let syncObservedHeadHostColors = null;
 let accentPollTimer = null;
@@ -4897,10 +4898,47 @@ try {
         if (!state.disposed) syncNativeOverlayTheme();
       }, 60);
     };
+    const isInThemeConversationViewFast = (node) => {
+      if (!node || node === document.documentElement || node === document.body || node === document.head) return false;
+      const elNode = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+      if (!elNode || elNode.nodeType !== 1 || elNode === document.documentElement || elNode === document.body || elNode === document.head) return false;
+      if (cachedThemeConvView && cachedThemeConvView.isConnected) {
+        if (elNode === cachedThemeConvView || cachedThemeConvView.contains?.(elNode)) return true;
+      }
+      let cur = elNode;
+      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+        if (cur === document.body || cur === document.documentElement || cur === document.head) return false;
+        if (cur.getAttribute?.('data-testid') === 'conversation-view') {
+          cachedThemeConvView = cur;
+          return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+    const isAllRecordsInConversationView = (records) => {
+      if (!Array.isArray(records) || records.length === 0) return false;
+      const firstTarget = records[0]?.target;
+      if (firstTarget === document.documentElement || firstTarget === document.body || firstTarget === document.head) {
+        return false;
+      }
+      if (!cachedThemeConvView || !cachedThemeConvView.isConnected) {
+        cachedThemeConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
+      }
+      for (let i = 0; i < records.length; i += 1) {
+        if (!isInThemeConversationViewFast(records[i]?.target)) return false;
+      }
+      return true;
+    };
     themeObserver = new MutationObserver((records) => {
       if (state.disposed) return;
+      // 聊天消息子树 O(1) 免疫：整批突变均位于 conversation-view 内时直接跳过
+      if (isAllRecordsInConversationView(records)) return;
       if (Array.isArray(records) && records.length > 0) {
-        const allPluginOwned = records.every((rec) => isPluginOwnedStyleNode(rec?.target));
+        let allPluginOwned = true;
+        for (let i = 0; i < records.length; i += 1) {
+          if (!isPluginOwnedStyleNode(records[i]?.target)) { allPluginOwned = false; break; }
+        }
         if (allPluginOwned) return;
       }
       flushThemeObserverMutation();
@@ -4932,14 +4970,21 @@ try {
       };
       const isOnlyPluginOwnedHeadMutation = (records) => {
         if (!Array.isArray(records) || records.length === 0) return false;
-        for (const rec of records) {
+        for (let i = 0; i < records.length; i += 1) {
+          const rec = records[i];
           if (!rec) continue;
           if (rec.type === 'childList') {
-            const added = Array.from(rec.addedNodes || []);
-            const removed = Array.from(rec.removedNodes || []);
-            if (added.length === 0 && removed.length === 0) continue;
-            const allOwned = added.every(isPluginOwnedStyleNode) && removed.every(isPluginOwnedStyleNode);
-            if (!allOwned) return false;
+            const added = rec.addedNodes;
+            const removed = rec.removedNodes;
+            const addedLen = added ? added.length : 0;
+            const removedLen = removed ? removed.length : 0;
+            if (addedLen === 0 && removedLen === 0) continue;
+            for (let a = 0; a < addedLen; a += 1) {
+              if (!isPluginOwnedStyleNode(added[a])) return false;
+            }
+            for (let d = 0; d < removedLen; d += 1) {
+              if (!isPluginOwnedStyleNode(removed[d])) return false;
+            }
           } else if (rec.type === 'characterData') {
             if (!isPluginOwnedStyleNode(rec.target)) return false;
           } else if (rec.type === 'attributes') {
@@ -5026,6 +5071,8 @@ try {
       };
       headStyleObserver = new MutationObserver((records) => {
         if (state.disposed) return;
+        // 聊天消息子树 O(1) 免疫：绝不为 conversation-view 内部节点调度主题样式重测
+        if (isAllRecordsInConversationView(records)) return;
         if (isOnlyPluginOwnedHeadMutation(records)) return;
         if (isThemeTransitionActive) {
           pendingObserverCommitAfterTransition = true;
@@ -5156,7 +5203,10 @@ try {
       try { window.removeEventListener?.('ag-host-theme-config-updated', onHostThemeConfigUpdated); } catch { }
       try { document.removeEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
       try { themeObserver?.disconnect?.(); } catch { }
+      themeObserver = null;
       try { headStyleObserver?.disconnect?.(); } catch { }
+      headStyleObserver = null;
+      cachedThemeConvView = null;
       for (const tid of overlaySyncTimers) clearTimeout(tid);
       overlaySyncTimers.length = 0;
       if (overlayMediaCleanup) { overlayMediaCleanup(); overlayMediaCleanup = null; }

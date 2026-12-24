@@ -84,6 +84,7 @@
     return nextPromptVoice ??= globalThis.AGTypingPredictor?.createVoiceGuard?.();
   }
   let nextPromptObserver = null;
+  let cachedNextPromptConvView = null;
   let unbindNextPromptListeners = null;
   let nextPromptState = {
     seq: 0,
@@ -523,12 +524,84 @@
     } catch { }
   }
 
+  const NEXT_PROMPT_CHAT_FLOW_TESTIDS = new Set([
+    'conversation-view',
+    'message-list',
+    'agent-response',
+    'user-message',
+    'user-input-step',
+    'cascade-message',
+    'assistant-message',
+    'autoscroll-viewport'
+  ]);
+
+  function isNextPromptChatTargetOutsideEditorFast(tgt, editor, composer) {
+    if (!tgt) return false;
+    const el = tgt.nodeType === 1 ? tgt : (tgt.parentElement || tgt.parentNode);
+    if (!el || el.nodeType !== 1) return false;
+    if (el === editor || editor?.contains?.(el)) return false;
+    if (composer && (el === composer || composer.contains?.(el))) return false;
+    const directTid = el.getAttribute?.('data-testid');
+    if (directTid && NEXT_PROMPT_CHAT_FLOW_TESTIDS.has(directTid)) {
+      if (directTid === 'conversation-view' && el.isConnected !== false) cachedNextPromptConvView = el;
+      return true;
+    }
+    if (cachedNextPromptConvView && cachedNextPromptConvView.isConnected) {
+      if (el === cachedNextPromptConvView || cachedNextPromptConvView.contains?.(el)) return true;
+    }
+    let cur = el.parentElement;
+    for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      if (cur === document?.body || cur === document?.documentElement) return false;
+      if (composer && cur === composer) return false;
+      const tid = cur.getAttribute?.('data-testid');
+      if (tid === 'conversation-view') {
+        cachedNextPromptConvView = cur;
+        return true;
+      }
+      if (tid && NEXT_PROMPT_CHAT_FLOW_TESTIDS.has(tid)) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
   function watchNextPromptDraft(editor) {
     nextPromptObserver?.disconnect();
     const Observer = globalThis.MutationObserver || globalThis.window?.MutationObserver;
     if (!Observer) return;
-    nextPromptObserver = new Observer(() => {
-      if (nextPromptState.editorEl !== editor || !nextPromptState.suggestion) return;
+    const composer = editor?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || nextPromptState.composerEl || null;
+    nextPromptObserver = new Observer((records) => {
+      if ((typeof state !== 'undefined' && state?.disposed) || nextPromptState.editorEl !== editor || !nextPromptState.suggestion) return;
+      if (editor?.isConnected === false) {
+        dismissNextPromptSuggestion(true);
+        return;
+      }
+      if (Array.isArray(records) && records.length > 0) {
+        if (!cachedNextPromptConvView || !cachedNextPromptConvView.isConnected) {
+          cachedNextPromptConvView = document?.querySelector?.('[data-testid="conversation-view"]') || null;
+        }
+        let relevant = false;
+        for (let i = 0; i < records.length; i += 1) {
+          const rec = records[i];
+          const tgt = rec?.target;
+          if (!tgt) continue;
+          if (tgt === editor || editor.contains?.(tgt)) {
+            relevant = true;
+            break;
+          }
+          // 聊天消息流内部变动 O(1) 跳过，绝不反复读取输入框文本或扫描全部按钮
+          if (isNextPromptChatTargetOutsideEditorFast(tgt, editor, composer)) continue;
+          if (rec.type === 'attributes') {
+            if (tgt.nodeType === 1 && (tgt.tagName === 'BUTTON' || tgt.getAttribute?.('role') === 'button')) {
+              relevant = true;
+              break;
+            }
+          } else if (rec.type === 'childList' && (!composer || tgt === composer || composer.contains?.(tgt))) {
+            relevant = true;
+            break;
+          }
+        }
+        if (!relevant) return;
+      }
       if (readEditorDraftText(editor).trim() !== '' || getNextPromptVoice()?.active(editor)) {
         dismissNextPromptSuggestion(false);
       }
@@ -1269,18 +1342,24 @@
       if (!convRoot || typeof convRoot.querySelectorAll !== 'function') return [];
 
       // 1. 优先按文档顺序查询语义消息节点，兼容 Antigravity 2.41.1 (user-message / agent-response) 与旧版气泡属性
-      const rawSemanticNodes = Array.from(convRoot.querySelectorAll(NEXT_PROMPT_SEMANTIC_TURN_SELECTOR) || []);
-      const filteredSemanticNodes = rawSemanticNodes.filter(n => {
-        if (!n) return false;
-        if (n.closest?.(NEXT_PROMPT_EXCLUDED_CONTAINER_SELECTOR)) return false;
-        if (!isSubagentContainer && n.closest?.('[data-testid="side-question-tab-conversation"]')) return false;
-        return Boolean(resolveTurnMessageRole(n));
-      });
+      //    仅从尾部倒序抽取有界窗口（最多 32 个有效节点），彻底避免在 1,758+ 步超长对话中全量读取所有历史气泡 .textContent
+      const rawSemanticNodes = convRoot.querySelectorAll(NEXT_PROMPT_SEMANTIC_TURN_SELECTOR) || [];
+      const TAIL_NODE_WINDOW = 20;
+      const tailCandidatesRev = [];
+      for (let i = rawSemanticNodes.length - 1; i >= 0 && tailCandidatesRev.length < TAIL_NODE_WINDOW; i -= 1) {
+        const n = rawSemanticNodes[i];
+        if (!n) continue;
+        if (n.closest?.(NEXT_PROMPT_EXCLUDED_CONTAINER_SELECTOR)) continue;
+        if (!isSubagentContainer && n.closest?.('[data-testid="side-question-tab-conversation"]')) continue;
+        if (!resolveTurnMessageRole(n)) continue;
+        tailCandidatesRev.push(n);
+      }
 
-      if (filteredSemanticNodes.length > 0) {
+      if (tailCandidatesRev.length > 0) {
+        const tailCandidates = tailCandidatesRev.reverse();
         // 嵌套父子节点去重：仅保留最外层语义消息节点，避免重复提取
-        const matchedSet = new Set(filteredSemanticNodes);
-        const topLevelNodes = filteredSemanticNodes.filter(n => {
+        const matchedSet = new Set(tailCandidates);
+        const topLevelNodes = tailCandidates.filter(n => {
           let parent = n.parentElement;
           while (parent && parent !== convRoot) {
             if (matchedSet.has(parent)) return false;
@@ -1989,5 +2068,11 @@
     try { nextPromptState.ghostEl?.remove?.(); } catch { }
     nextPromptState.ghostEl = null;
     nextPromptState.ghostTextEl = null;
+    nextPromptState.composerEl = null;
+    nextPromptState.editorEl = null;
+    nextPromptState.anchorHostEl = null;
+    nextPromptState.tabHintEl = null;
+    nextPromptState.accepting = null;
+    cachedNextPromptConvView = null;
     try { document.getElementById(NEXT_PROMPT_STYLE_ID)?.remove?.(); } catch { }
   }

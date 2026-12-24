@@ -1070,6 +1070,7 @@
     let hasRenderedAnyNode = false;
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
+    let cachedConvView = null;
     let observerSuspendedForHidden = false;
     let fallbackScanTimer = null;
     let syncRafId = null;
@@ -2295,50 +2296,158 @@
         });
         return;
       }
-      // 独立运行兜底（例如单测环境未传 quickPinController）：收集增量行 + 单帧 rAF 批处理，避免全量重扫
+      // 独立运行兜底（例如单测环境未传 quickPinController）：聊天子树 O(1) 免疫 + 增量行单帧 rAF 批处理
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc?.body) {
+        const CHAT_CONTAINER_TESTIDS = new Set([
+          'conversation-view',
+          'message-list',
+          'agent-response',
+          'user-message',
+          'user-input-step',
+          'cascade-message',
+          'assistant-message',
+          'autoscroll-viewport'
+        ]);
+        const IGNORED_NON_SIDEBAR_TESTIDS = new Set([
+          'conversation-view',
+          'pdf-text-layer',
+          'pdf-viewport',
+          'page-container'
+        ]);
+        const refreshCachedConvView = () => {
+          if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
+          cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+          return cachedConvView;
+        };
+        const isIgnoredNonSidebarTargetFast = (node) => {
+          if (!node) return false;
+          const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+          if (!el || el.nodeType !== 1) return false;
+          if (cachedConvView && cachedConvView.isConnected) {
+            if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+          }
+          let cur = el;
+          for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+            if (cur === doc?.body || cur === doc?.documentElement) return false;
+            if (cur.id === 'ag-context-meter') return true;
+            if (cur.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+            const tid = cur.getAttribute?.('data-testid');
+            if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar') return false;
+            if (tid && IGNORED_NON_SIDEBAR_TESTIDS.has(tid)) {
+              if (tid === 'conversation-view') cachedConvView = cur;
+              return true;
+            }
+            const cl = cur.classList;
+            if (cl && (cl.contains?.('textLayer') || cl.contains?.('pdf-viewport') || cl.contains?.('annotationLayer') || cl.contains?.('page-container'))) {
+              return true;
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        };
+        const isChatContainerNodeFast = (node) => {
+          if (!node || node.nodeType !== 1) return false;
+          const tid = node.getAttribute?.('data-testid');
+          if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
+            if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+            return true;
+          }
+          return false;
+        };
+        const isSelfOwnedNode = (n) => Boolean(
+          n && typeof n.getAttribute === 'function' && (
+            n.getAttribute(ICON_ATTR)
+            || n.getAttribute(FILTER_ATTR)
+            || n.getAttribute('data-ag-ws-owned') === 'true'
+          )
+        );
+        const findSidebarRowAncestorFast = (node) => {
+          let cur = node && node.nodeType === 1 ? node : (node?.parentElement || null);
+          for (let step = 0; step < 12 && cur && cur.nodeType === 1; step += 1) {
+            if (cur.getAttribute?.('data-testid') === 'conversation-row-sidebar') return cur;
+            if (cur.getAttribute?.('data-testid') === 'conversation-list-sidebar' || cur === doc?.body) return null;
+            cur = cur.parentElement;
+          }
+          return null;
+        };
+
         fallbackObserver = new MO((mutations) => {
-          if (disposed || !started) return;
+          if (disposed || !started || !mutations || mutations.length === 0) return;
+          refreshCachedConvView();
           if (isPageHiddenNow()) {
-            pendingHiddenSync = true;
-            perfStats.hiddenDeferCount += 1;
-            suspendObserverAndTimersForHidden();
+            let hasNonChat = false;
+            for (let i = 0; i < mutations.length; i += 1) {
+              const m = mutations[i];
+              if (m && !isIgnoredNonSidebarTargetFast(m.target)) {
+                hasNonChat = true;
+                break;
+              }
+            }
+            if (hasNonChat) {
+              pendingHiddenSync = true;
+              perfStats.hiddenDeferCount += 1;
+              suspendObserverAndTimersForHidden();
+            }
             return;
           }
           let needsSchedule = false;
-          for (const m of mutations) {
-            if (m.type !== 'childList') continue;
-            if (m.target?.closest?.('[data-ag-ws-owned="true"]')) continue;
-            const added = Array.from(m.addedNodes || []);
-            const removed = Array.from(m.removedNodes || []);
-            const onlySelf = added.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true')
-              && removed.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true');
-            if (onlySelf) continue;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const m = mutations[i];
+            if (!m || m.type !== 'childList') continue;
+            // O(1) 短路免疫：纯聊天消息流与插件节点内部变动一律跳过，绝不遍历数千 addedNodes
+            if (isIgnoredNonSidebarTargetFast(m.target)) continue;
 
-            for (const n of added) {
-              if (!n || n.nodeType !== 1) continue;
+            const added = m.addedNodes;
+            const removed = m.removedNodes;
+            const addedLen = added ? added.length : 0;
+            const removedLen = removed ? removed.length : 0;
+            let onlySelfOrChat = true;
+
+            for (let j = 0; j < addedLen; j += 1) {
+              const n = added[j];
+              if (!n || isSelfOwnedNode(n)) continue;
+              if (n.nodeType !== 1) {
+                onlySelfOrChat = false;
+                continue;
+              }
+              if (isChatContainerNodeFast(n)) continue;
+              onlySelfOrChat = false;
               if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
                 pendingRows.add(n);
                 needsSchedule = true;
-              } else if (typeof n.querySelectorAll === 'function') {
+              } else if (n.childElementCount > 0 && typeof n.querySelectorAll === 'function') {
+                if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
                 const nested = n.querySelectorAll(ROW_SELECTOR);
                 if (nested && nested.length > 0) {
-                  for (const r of nested) pendingRows.add(r);
+                  for (let rIdx = 0; rIdx < nested.length; rIdx += 1) pendingRows.add(nested[rIdx]);
                   needsSchedule = true;
                 }
               }
             }
-            for (const n of removed) {
-              if (!n || n.nodeType !== 1) continue;
-              if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+            for (let j = 0; j < removedLen; j += 1) {
+              const n = removed[j];
+              if (!n || isSelfOwnedNode(n)) continue;
+              if (n.nodeType !== 1) {
+                onlySelfOrChat = false;
+                continue;
+              }
+              if (isChatContainerNodeFast(n)) continue;
+              onlySelfOrChat = false;
+              if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
                 pendingFullSync = true;
                 needsSchedule = true;
+              } else if (n.childElementCount > 0 && typeof n.querySelector === 'function') {
+                if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
+                if (n.querySelector(ROW_SELECTOR)) {
+                  pendingFullSync = true;
+                  needsSchedule = true;
+                }
               }
             }
-            const targetRow = m.target?.getAttribute?.('data-testid') === 'conversation-row-sidebar'
-              ? m.target
-              : (typeof m.target?.closest === 'function' ? m.target.closest(ROW_SELECTOR) : null);
+            if (onlySelfOrChat) continue;
+
+            const targetRow = findSidebarRowAncestorFast(m.target);
             if (targetRow) {
               clearNodeData(targetRow, ROW_SIG_DATA_KEY, ROW_SIG_ATTR);
               rowSidCache.delete(targetRow);
@@ -2550,6 +2659,7 @@
         try { fallbackObserver.disconnect(); } catch { }
         fallbackObserver = null;
       }
+      cachedConvView = null;
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { doc?.removeEventListener?.('click', onDocArchiveActionClick, true); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }

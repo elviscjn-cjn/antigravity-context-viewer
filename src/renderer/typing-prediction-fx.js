@@ -2246,7 +2246,29 @@
       found.push(el);
     };
 
-    if (typeof scopeRoot.querySelectorAll === 'function') {
+    const scopeOwnerDoc = scopeRoot.ownerDocument || editorEl?.ownerDocument || null;
+    const scopeTid = scopeRoot.getAttribute?.('data-testid');
+    const isOversizedScope = Boolean(
+      scopeRoot === scopeOwnerDoc?.body
+      || scopeRoot === scopeOwnerDoc?.documentElement
+      || scopeTid === 'conversation-view'
+      || scopeTid === 'message-list'
+    );
+
+    if (isOversizedScope) {
+      // 退化大容器保护：绝不对 body / conversation-view 执行全量 querySelectorAll('span, div, p')
+      const siblings = scopeRoot.children || [];
+      const limit = Math.min(siblings.length, 32);
+      for (let i = 0; i < limit; i += 1) {
+        const el = siblings[i];
+        if (!el || el === editorEl) continue;
+        const tid = el.getAttribute?.('data-testid');
+        if (tid === 'message-list' || tid === 'agent-response' || tid === 'user-message' || tid === 'cascade-message' || tid === 'conversation-view') continue;
+        if (el.matches?.(NATIVE_PREDICTION_SELECTORS) || NATIVE_PREDICTION_CLASS_RE.test(String(el.className || ''))) {
+          pushCandidate(el);
+        }
+      }
+    } else if (typeof scopeRoot.querySelectorAll === 'function') {
       try {
         const explicit = scopeRoot.querySelectorAll(NATIVE_PREDICTION_SELECTORS);
         for (const node of explicit) pushCandidate(node);
@@ -3162,6 +3184,15 @@
       try {
         const composerRoot = editorEl.closest?.('.surface-composer-card, .surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]') || hostParent;
         if (!composerRoot || typeof composerRoot.querySelector !== 'function') return false;
+        const cTid = composerRoot.getAttribute?.('data-testid');
+        if (
+          composerRoot === doc?.body
+          || composerRoot === doc?.documentElement
+          || cTid === 'conversation-view'
+          || cTid === 'message-list'
+        ) {
+          return false;
+        }
         const activeRecordingNode = composerRoot.querySelector(
           '[data-state="listening"], [data-state="recording"], [data-recording="true"], button[aria-pressed="true"][aria-label*="\u8BED\u97F3"], button[aria-pressed="true"][aria-label*="voice" i], button[aria-pressed="true"][title*="Dictate" i]'
         );
@@ -3990,30 +4021,122 @@
 
     let mutationObserver = null;
     let moPendingTimer = null;
+    let cachedConvView = null;
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
+      const TFX_CHAT_FLOW_TESTIDS = new Set([
+        'conversation-view',
+        'message-list',
+        'agent-response',
+        'user-message',
+        'user-input-step',
+        'cascade-message',
+        'assistant-message',
+        'autoscroll-viewport'
+      ]);
+      const hostParentTid = hostParent.getAttribute?.('data-testid');
+      const hostParentIsLargeContainer = Boolean(
+        hostParent === doc?.body
+        || hostParent === doc?.documentElement
+        || hostParentTid === 'conversation-view'
+      );
+      const isOwnTypingFxNodeFast = (node) => {
+        if (!node) return false;
+        if (node === layerEl || node === canvasEl || node === ghostOverlayEl || node === ghostTextEl || node === ghostTabEl) return true;
+        if (layerEl.contains?.(node)) return true;
+        let cur = node.nodeType === 1 ? node : node.parentElement;
+        for (let step = 0; step < 6 && cur && cur.nodeType === 1; step += 1) {
+          if (cur === hostParent || cur === editorEl) return false;
+          if (cur.getAttribute?.('data-ag-typing-fx')) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      };
+      const isChatMessageNodeFast = (node) => {
+        if (!node || node.nodeType !== 1) return false;
+        const tid = node.getAttribute?.('data-testid');
+        if (tid && TFX_CHAT_FLOW_TESTIDS.has(tid)) {
+          if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+          return true;
+        }
+        return false;
+      };
+      const isChatMessageTargetOutsideEditorFast = (tgt) => {
+        if (!tgt) return false;
+        const el = tgt.nodeType === 1 ? tgt : (tgt.parentElement || tgt.parentNode);
+        if (!el || el.nodeType !== 1) return false;
+        if (el === editorEl || editorEl.contains?.(el) || el === hostParent) return false;
+        const directTid = el.getAttribute?.('data-testid');
+        if (directTid && TFX_CHAT_FLOW_TESTIDS.has(directTid)) {
+          if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+          return true;
+        }
+        let cur = el.parentElement;
+        for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+          if (cur === hostParent || cur === editorEl || cur === doc?.body || cur === doc?.documentElement) return false;
+          const tid = cur.getAttribute?.('data-testid');
+          if (tid && TFX_CHAT_FLOW_TESTIDS.has(tid)) {
+            if (tid === 'conversation-view') cachedConvView = cur;
+            return true;
+          }
+          cur = cur.parentElement;
+        }
+        if (cachedConvView && cachedConvView.isConnected && cachedConvView !== hostParent && cachedConvView.contains?.(el)) {
+          return true;
+        }
+        return false;
+      };
+
       try {
         mutationObserver = new win.MutationObserver((records) => {
-          if (disposed) return;
-          // Text predictions can be enabled independently of the canvas effects.
-          if (dropStaleFollowup()) {
+          if (disposed || !editorEl.isConnected || !records || records.length === 0) return;
+          if (!cachedConvView || !cachedConvView.isConnected) {
+            cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+          }
+          let hasEditorOrVoiceChange = false;
+          let hasSiblingLayoutChange = false;
+          for (let i = 0; i < records.length; i += 1) {
+            const rec = records[i];
+            const tgt = rec?.target;
+            if (!tgt || isOwnTypingFxNodeFast(tgt)) continue;
+            if (tgt === editorEl || editorEl.contains?.(tgt)) {
+              hasEditorOrVoiceChange = true;
+              continue;
+            }
+            // 聊天消息流内部节点 O(1) 短路免疫：不触发 dropStaleFollowup、querySelector 或定时器
+            if (isChatMessageTargetOutsideEditorFast(tgt)) continue;
+            if (hostParentIsLargeContainer && tgt === hostParent && rec.type === 'childList') {
+              const added = rec.addedNodes;
+              const removed = rec.removedNodes;
+              const addedLen = added ? added.length : 0;
+              const removedLen = removed ? removed.length : 0;
+              let onlyChatOrOwn = addedLen > 0 || removedLen > 0;
+              for (let j = 0; j < addedLen; j += 1) {
+                const n = added[j];
+                if (!isOwnTypingFxNodeFast(n) && !isChatMessageNodeFast(n)) { onlyChatOrOwn = false; break; }
+              }
+              if (onlyChatOrOwn) {
+                for (let j = 0; j < removedLen; j += 1) {
+                  const n = removed[j];
+                  if (!isOwnTypingFxNodeFast(n) && !isChatMessageNodeFast(n)) { onlyChatOrOwn = false; break; }
+                }
+              }
+              if (onlyChatOrOwn) continue;
+            }
+            if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
+            hasEditorOrVoiceChange = true;
+            hasSiblingLayoutChange = true;
+            break;
+          }
+          if (!hasEditorOrVoiceChange && !hasSiblingLayoutChange) return;
+          // 文本预测允许独立于 Canvas 光效启用，仅在输入框/周边有效变动时检查过期追问
+          if (hasEditorOrVoiceChange && dropStaleFollowup()) {
             instantHideGhostOverlay();
             refreshPredictionState(true);
           }
-          if (!getConfig().enabled) return;
-          let relevant = false;
-          for (const rec of records) {
-            const tgt = rec.target;
-            if (!tgt || tgt === layerEl || tgt === canvasEl || tgt === ghostOverlayEl || tgt === ghostTextEl || tgt === ghostTabEl) continue;
-            if (tgt.getAttribute?.('data-ag-typing-fx') || tgt.closest?.('[data-ag-typing-fx]')) continue;
-            if (tgt === editorEl || editorEl.contains?.(tgt)) continue;
-            if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
-            relevant = true;
-            break;
-          }
-          if (!relevant || moPendingTimer !== null) return;
+          if (!getConfig().enabled || !hasSiblingLayoutChange || moPendingTimer !== null) return;
           moPendingTimer = setTimeout(() => {
             moPendingTimer = null;
-            if (disposed || !getConfig().enabled) return;
+            if (disposed || !editorEl.isConnected || !getConfig().enabled) return;
             scheduleCaretSync({ refresh: true, accept: true });
           }, 48);
         });
@@ -4154,7 +4277,10 @@
         try { editorEl.removeEventListener?.('scroll', onScrollEvent); } catch { }
         try { doc.removeEventListener?.('selectionchange', onSelectionChange); } catch { }
         try { resizeObserver?.disconnect?.(); } catch { }
+        resizeObserver = null;
         try { mutationObserver?.disconnect?.(); } catch { }
+        mutationObserver = null;
+        cachedConvView = null;
         if (moPendingTimer !== null) {
           clearTimeout(moPendingTimer);
           moPendingTimer = null;
