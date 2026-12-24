@@ -2155,23 +2155,34 @@
     let changed = false;
 
     const candidateIds = new Set();
-    for (const rawKey of Object.keys(map)) {
+    for (const [rawKey, rawVal] of Object.entries(map)) {
       const sid = normalizeSessionStatusId(rawKey);
       if (!sid) {
         delete nextMap[rawKey];
         changed = true;
         continue;
       }
-      candidateIds.add(sid);
+      const st = typeof rawVal === 'string' ? rawVal.trim() : String(rawVal?.status || '').trim();
+      if (rawKey !== sid || st === 'in_progress' || sid === activeRoute) {
+        candidateIds.add(sid);
+      }
     }
     if (autoSessionStatusEnabled && hostLive.hasHostStore) {
       for (const sid of hostLive.runningIds) candidateIds.add(sid);
       for (const sid of hostLive.cancelingIds) candidateIds.add(sid);
       for (const sid of hostLive.waitingIds) candidateIds.add(sid);
     }
-    for (const sid of sessionAutoStatusRuntime.keys()) {
-      const rt = sessionAutoStatusRuntime.get(sid);
-      if (rt?.wasRunning) candidateIds.add(sid);
+    if (state.livePendingRequest?.cascadeId) {
+      const pendingSid = normalizeSessionStatusId(state.livePendingRequest.cascadeId);
+      if (pendingSid && pendingSid !== 'default') candidateIds.add(pendingSid);
+    }
+    for (const [sid, rt] of sessionAutoStatusRuntime.entries()) {
+      if (
+        rt?.wasRunning
+        || (rt?.lastRunEndedAtMs > 0 && (now - rt.lastRunEndedAtMs) <= AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS)
+      ) {
+        candidateIds.add(sid);
+      }
     }
 
     for (const sid of candidateIds) {
@@ -2282,6 +2293,12 @@
       if (state.disposed || !autoSessionStatusEnabled) return;
       const activeSid = normalizeSessionStatusId(state.route || '');
       if (!activeSid || activeSid === 'default') return;
+      if (sessionStatusMapCache && typeof sessionStatusMapCache === 'object') {
+        const fastRec = sessionStatusMapCache[activeSid];
+        if (!fastRec || fastRec.source !== 'auto' || fastRec.status !== 'in_review' || fastRec.reason !== 'bg_completed_unread') {
+          return;
+        }
+      }
       const target = ev?.target;
       if (!target || target.closest?.('#ag-context-meter, #ag-session-status-pill-host, [data-ag-ws-owned="true"]')) return;
       if (!target.closest?.('[data-testid="conversation-view"], .surface-composer')) return;
@@ -2309,7 +2326,11 @@
         || /stop generating|stop response|停止生成|停止回复/i.test(aria)
       );
       if (!isStopTrigger) return;
-      const activeSid = normalizeSessionStatusId(resolveActiveConversationIdForStatusPill?.() || state.route || '');
+      const scopedPane = btn.closest?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+      const scopedSid = scopedPane
+        ? (scopedPane.getAttribute?.('data-cascade-id') || scopedPane.getAttribute?.('data-conversation-id') || scopedPane.getAttribute?.('data-session-id') || '')
+        : '';
+      const activeSid = normalizeSessionStatusId(scopedSid || resolveActiveConversationIdForStatusPill?.() || state.route || '');
       if (activeSid) noteSessionCancelObserved(activeSid);
     };
     document.addEventListener('pointerdown', onAutoStatusReadInteraction, true);
@@ -34058,9 +34079,46 @@
       return sameConv && sameMode;
     };
 
+    const extractCancelCascadeIdFromBody = (rawBody) => {
+      if (!rawBody) return '';
+      try {
+        let text = '';
+        if (typeof rawBody === 'string') {
+          text = rawBody.length > 4096 ? rawBody.slice(0, 4096) : rawBody;
+        } else if (rawBody instanceof Uint8Array || rawBody instanceof ArrayBuffer || ArrayBuffer.isView?.(rawBody)) {
+          const bytes = rawBody instanceof Uint8Array
+            ? rawBody
+            : (rawBody instanceof ArrayBuffer ? new Uint8Array(rawBody) : new Uint8Array(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength));
+          const slice = bytes.byteLength > 4096 ? bytes.subarray(0, 4096) : bytes;
+          if (typeof TextDecoder === 'function') {
+            text = new TextDecoder('utf-8', { fatal: false }).decode(slice);
+          }
+        } else if (typeof rawBody === 'object') {
+          const direct = rawBody.cascadeId || rawBody.cascade_id || rawBody.conversationId || rawBody.sessionId || rawBody.metadata?.cascadeId || '';
+          return normalizeSessionStatusId(direct);
+        }
+        if (!text) return '';
+        const trimmed = text.trim();
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            const cid = parsed?.cascadeId || parsed?.cascade_id || parsed?.conversationId || parsed?.sessionId || parsed?.metadata?.cascadeId || '';
+            const norm = normalizeSessionStatusId(cid);
+            if (norm) return norm;
+          } catch { }
+        }
+        const m = text.match(/"(?:cascadeId|cascade_id|conversationId|sessionId)"\s*:\s*"([^"]+)"/);
+        if (m && m[1]) {
+          const norm = normalizeSessionStatusId(m[1]);
+          if (norm) return norm;
+        }
+      } catch { }
+      return '';
+    };
+
     const processOutgoingBody = (rawBody, channel, urlOrProc, contentType = '') => {
       if (urlOrProc && /CancelCascade|AbortCascade/i.test(String(urlOrProc))) {
-        noteSessionCancelObserved(state.route);
+        noteSessionCancelObserved(extractCancelCascadeIdFromBody(rawBody) || state.route);
       }
       if (urlOrProc && /CancelCascade|DeleteQueued|RemoveQueued|AbortCascade/i.test(String(urlOrProc))) {
         cancelOrEditQueuedPendingRequest('rpc_cancel');
@@ -34198,7 +34256,7 @@
             ? resource
             : (resource && resource.url ? resource.url : String(resource || ''));
           if (urlStr && /CancelCascade|AbortCascade/i.test(urlStr)) {
-            noteSessionCancelObserved(state.route);
+            noteSessionCancelObserved(extractCancelCascadeIdFromBody(init?.body) || state.route);
           }
           if (urlStr && /CancelCascade|DeleteQueued|RemoveQueued|AbortCascade/i.test(urlStr)) {
             cancelOrEditQueuedPendingRequest('rpc_cancel');
@@ -67121,10 +67179,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const latestRec = resolveLatestSessionCallRecord();
     const ts = Number(nowMs) || Date.now();
     req.stage = 'dispatched';
+    req.source = 'rpc';
+    req.fromDom = false;
+    req.confirmedByRpc = true;
+    req.domSubmitConfirmed = true;
     req.dispatchedAtMs = ts;
     req.startedAtMs = ts;
     req.baselineCallId = latestRec?.callId || req.baselineCallId || null;
     req.baselineCount = state.count || req.baselineCount || 0;
+    stopLiveDomPendingGuardTimer();
     if (typeof dynamicBgPendingByRoute !== 'undefined') {
       dynamicBgPendingByRoute.set(cid, {
         cascadeId: cid,
@@ -67307,7 +67370,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (!composer || composer.closest?.('#ag-context-meter')) return;
       const req = state.livePendingRequest;
       const isDomQueued = Boolean(req?.stage === 'queued' && req.queuedFromComposerDom);
-      const isUnconfirmedDomDispatch = Boolean(req?.stage === 'dispatched' && req.fromDom && !req.confirmedByRpc);
+      const isUnconfirmedDomDispatch = Boolean(
+        req?.stage === 'dispatched'
+        && req.fromDom
+        && !req.confirmedByRpc
+        && !hasHostExecutionEvidenceForPending(req.cascadeId)
+      );
       if (isDomQueued || isUnconfirmedDomDispatch) {
         cancelOrEditQueuedPendingRequest('dom_edit');
       }

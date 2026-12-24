@@ -1912,6 +1912,20 @@
           const activeNode = typeof doc.getElementById === 'function' ? doc.getElementById(activeDesc) : null;
           if (!activeNode || isVisiblePopupNode(activeNode)) return true;
         }
+        const controlsId = String(ariaEl?.getAttribute?.('aria-controls') || '').trim();
+        if (controlsId && typeof doc.getElementById === 'function') {
+          const ctrlEl = doc.getElementById(controlsId);
+          if (ctrlEl && isVisiblePopupNode(ctrlEl) && ctrlEl.querySelector?.('[role="option"], [role="menuitem"]')) {
+            return true;
+          }
+        }
+        if (shell && typeof shell.querySelectorAll === 'function') {
+          for (const pop of Array.from(shell.querySelectorAll('[role="listbox"], [role="menu"]') || [])) {
+            if (isVisiblePopupNode(pop) && pop.querySelector?.('[role="option"], [role="menuitem"]')) {
+              return true;
+            }
+          }
+        }
       } catch { }
       return false;
     }

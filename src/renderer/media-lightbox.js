@@ -5527,6 +5527,8 @@
         window.addEventListener('resize', handleWindowResize, { passive: true });
         window.addEventListener('ag-host-theme-palette-change', handleHostThemePaletteChange);
       }
+      const syncPreindexScope = COMPOSER + ',' + QUEUED_MSG
+        + ',[data-testid="input-attachment"],[data-testid="chat-composer-attachment"],.composer-attachment';
       observer = new MutationObserver(records => {
         if (typeof document !== 'undefined' && document.hidden) {
           deferredHiddenScan = true;
@@ -5552,11 +5554,10 @@
               if (!added || added.nodeType !== 1 || isPluginOwnPanelNode(added)) continue;
 
               if (added.tagName === 'IMG') {
-                if (added.closest?.(COMPOSER + ',' + QUEUED_MSG + ',' + ATTACHMENT_CARD + ',' + USER)) {
+                if (added.closest?.(syncPreindexScope)) {
                   indexAttachmentThumbImg(added);
                 }
-              } else if (added.matches?.(COMPOSER + ',' + QUEUED_MSG + ',' + ATTACHMENT_CARD + ',' + USER)
-                || added.closest?.(COMPOSER + ',' + QUEUED_MSG + ',' + ATTACHMENT_CARD)) {
+              } else if (added.matches?.(syncPreindexScope) || added.closest?.(syncPreindexScope)) {
                 indexAttachmentThumbsInSubtree(added);
               }
               if (pendingAddedNodes.size >= MAX_PENDING_MUTATION_NODES) {
@@ -5580,9 +5581,10 @@
                     }
                   }
                   if (galleries.size > 0 && target.closest?.(ASSISTANT)) {
-                    const affectedBlock = resolveGalleryBlock(target);
-                    if (affectedBlock && galleries.has(affectedBlock)) {
-                      pendingBlockSet.add(affectedBlock);
+                    for (const existingBlock of galleries.keys()) {
+                      if (existingBlock === target || existingBlock.contains?.(target)) {
+                        pendingBlockSet.add(existingBlock);
+                      }
                     }
                   }
                   queuedAny = true;
