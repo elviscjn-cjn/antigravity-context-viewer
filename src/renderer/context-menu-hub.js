@@ -1497,10 +1497,35 @@
     };
   }
 
+  function getDeepActiveElement(doc) {
+    let active = doc?.activeElement || null;
+    let hops = 0;
+    while (active && active.shadowRoot && active.shadowRoot.activeElement && hops < 8) {
+      const inner = active.shadowRoot.activeElement;
+      if (!inner || inner === active) break;
+      active = inner;
+      hops += 1;
+    }
+    return active;
+  }
+
+  function getFocusableElements(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    const nodes = Array.from(container.querySelectorAll('button, input, select, textarea, a[href], [tabindex]') || []);
+    return nodes.filter((el) => {
+      if (!el || el.disabled || el.hidden) return false;
+      if (el.getAttribute?.('aria-disabled') === 'true') return false;
+      const ti = el.getAttribute?.('tabindex');
+      if (ti !== null && ti !== undefined && ti !== '' && Number(ti) < 0) return false;
+      return true;
+    });
+  }
+
   function computeSubmenuPlacement(anchorRect, width, height, win, margin = 8) {
     const vw = Math.max(120, Number(win?.innerWidth) || 1280);
     const vh = Math.max(120, Number(win?.innerHeight) || 800);
     const m = Math.max(4, Number(margin) || 8);
+    const gap = 4;
     const safeW = Math.max(1, Math.min(Math.round(Number(width) || 196), vw - m * 2));
     const safeH = Math.max(1, Math.min(Math.round(Number(height) || 280), vh - m * 2));
     const aRight = Number(anchorRect?.right ?? 200);
@@ -1508,12 +1533,51 @@
     const aTop = Number(anchorRect?.top ?? 0);
     const aBottom = Number(anchorRect?.bottom ?? (aTop + 36));
 
-    const flippedX = aRight + safeW + 4 + m > vw;
-    const rawLeft = flippedX ? (aLeft - safeW - 4) : (aRight + 4);
+    const fitsRight = aRight + gap + safeW + m <= vw;
+    const fitsLeft = aLeft - gap - safeW >= m;
+    const narrowFallback = !fitsRight && !fitsLeft;
+
+    let flippedX = false;
+    let rawLeft = aRight + gap;
+    if (narrowFallback) {
+      const spaceLeft = aLeft - m;
+      const spaceRight = vw - m - aRight;
+      flippedX = spaceLeft > spaceRight;
+      rawLeft = flippedX ? (aRight - safeW) : aLeft;
+    } else if (!fitsRight) {
+      flippedX = true;
+      rawLeft = aLeft - safeW - gap;
+    }
     const left = Math.max(m, Math.min(Math.round(rawLeft), Math.max(m, vw - safeW - m)));
 
-    const flippedY = aTop + safeH + m > vh;
-    const rawTop = flippedY ? (aBottom - safeH) : aTop;
+    let flippedY = false;
+    let rawTop = aTop;
+    if (narrowFallback) {
+      const belowTop = aBottom + gap;
+      const aboveTop = aTop - safeH - gap;
+      const fitsBelow = belowTop + safeH + m <= vh;
+      const fitsAbove = aboveTop >= m;
+      if (fitsBelow) {
+        flippedY = false;
+        rawTop = belowTop;
+      } else if (fitsAbove) {
+        flippedY = true;
+        rawTop = aboveTop;
+      } else {
+        const spaceBelow = vh - m - belowTop;
+        const spaceAbove = (aTop - gap) - m;
+        if (spaceBelow >= spaceAbove) {
+          flippedY = false;
+          rawTop = belowTop;
+        } else {
+          flippedY = true;
+          rawTop = aboveTop;
+        }
+      }
+    } else {
+      flippedY = aTop + safeH + m > vh;
+      rawTop = flippedY ? (aBottom - safeH) : aTop;
+    }
     const top = Math.max(m, Math.min(Math.round(rawTop), Math.max(m, vh - safeH - m)));
 
     return {
@@ -1521,6 +1585,7 @@
       top,
       flippedX,
       flippedY,
+      narrowFallback,
       transformOrigin: `${flippedX ? 'right' : 'left'} ${flippedY ? 'bottom' : 'top'}`
     };
   }
@@ -1621,6 +1686,9 @@
     let panelRescueButtonPosition = normalizePanelRescuePosition(options.panelRescueButtonPosition);
     let treeClipboard = null;
     let modalHost = null;
+    let modalReturnFocusEl = null;
+    let modalKeydownHandler = null;
+    let modalFocusTimer = null;
     let rescueDockBtn = null;
     let rescueDockRow = null;
     let rescueDockInFlight = false;
@@ -1643,6 +1711,7 @@
     let previousFocusEl = null;
     let currentMenuKind = '';
     let htmlGuardHost = null;
+    let htmlGuardReturnFocusEl = null;
     let htmlGuardKeyListenerBound = false;
     let htmlProbeSeq = 0;
     let previewObserver = null;
@@ -1809,7 +1878,7 @@
     function onGlobalKeyDown(ev) {
       if (!menuHost || !ev) return;
       const key = ev.key;
-      if (key === 'Escape') {
+      if (key === 'Escape' || key === 'Tab') {
         ev.preventDefault?.();
         ev.stopPropagation?.();
         closeMenu({ restoreFocus: true });
@@ -1918,7 +1987,7 @@
 
     function createHostShadow(kind = '') {
       closeMenu();
-      previousFocusEl = doc?.activeElement || null;
+      previousFocusEl = getDeepActiveElement(doc);
       currentMenuKind = kind;
       menuHost = doc.createElement('div');
       menuHost.id = 'ag-context-menu-hub-host';
@@ -1937,12 +2006,16 @@
 
     function onHtmlGuardKeyDown(ev) {
       if (ev && ev.key === 'Escape' && htmlGuardHost) {
-        closeHtmlGuardBanner();
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeHtmlGuardBanner({ restoreFocus: true });
       }
     }
 
-    function closeHtmlGuardBanner() {
+    function closeHtmlGuardBanner(opts = {}) {
       htmlProbeSeq += 1;
+      const prevFocus = htmlGuardReturnFocusEl;
+      htmlGuardReturnFocusEl = null;
       if (htmlGuardKeyListenerBound) {
         htmlGuardKeyListenerBound = false;
         try { doc?.removeEventListener?.('keydown', onHtmlGuardKeyDown, true); } catch { }
@@ -1950,6 +2023,9 @@
       if (htmlGuardHost) {
         try { htmlGuardHost.remove(); } catch { }
         htmlGuardHost = null;
+      }
+      if (opts && opts.restoreFocus !== false && prevFocus && prevFocus.isConnected !== false) {
+        try { prevFocus.focus?.(); } catch { }
       }
     }
 
@@ -2012,7 +2088,20 @@
     }
 
     function showHtmlGuardBanner({ rawUri, probe, anchorEl }) {
-      closeHtmlGuardBanner();
+      const existingReturn = htmlGuardHost ? htmlGuardReturnFocusEl : null;
+      const activeNow = getDeepActiveElement(doc);
+      const activeOutside = (
+        activeNow
+        && activeNow !== doc?.body
+        && activeNow !== doc?.documentElement
+        && (!htmlGuardHost || !htmlGuardHost.contains?.(activeNow))
+      ) ? activeNow : null;
+      const anchorFocusable = (anchorEl && anchorEl.isConnected !== false && typeof anchorEl.focus === 'function')
+        ? anchorEl
+        : null;
+      const nextReturnFocus = existingReturn || activeOutside || anchorFocusable;
+      closeHtmlGuardBanner({ restoreFocus: false });
+      htmlGuardReturnFocusEl = nextReturnFocus;
       const copy = getMenuCopy(getLangNow());
       const theme = getThemeNow();
       htmlGuardHost = doc.createElement('div');
@@ -2045,6 +2134,7 @@
       const actions = doc.createElement('div');
       actions.className = 'ag-html-guard-actions';
 
+      let primaryActionBtn = null;
       if (typeof options.onOpenInAuxTab === 'function') {
         const safeRenderBtn = doc.createElement('button');
         safeRenderBtn.type = 'button';
@@ -2053,10 +2143,11 @@
         safeRenderBtn.textContent = copy.htmlGuardSafeRender || copy.openInAuxTab;
         safeRenderBtn.addEventListener('click', async (ev) => {
           ev.stopPropagation?.();
-          closeHtmlGuardBanner();
+          closeHtmlGuardBanner({ restoreFocus: true });
           await options.onOpenInAuxTab(rawUri, {});
         });
         actions.appendChild(safeRenderBtn);
+        primaryActionBtn = safeRenderBtn;
       }
 
       const browserBtn = doc.createElement('button');
@@ -2066,9 +2157,10 @@
       browserBtn.textContent = copy.htmlGuardOpenBrowser;
       browserBtn.addEventListener('click', async (ev) => {
         ev.stopPropagation?.();
-        closeHtmlGuardBanner();
+        closeHtmlGuardBanner({ restoreFocus: true });
         await invokeOpenLocalFile(rawUri, 'browser_html');
       });
+      if (!primaryActionBtn) primaryActionBtn = browserBtn;
 
       const previewBtn = doc.createElement('button');
       previewBtn.type = 'button';
@@ -2077,7 +2169,7 @@
       previewBtn.textContent = copy.htmlGuardStillPreview;
       previewBtn.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
-        closeHtmlGuardBanner();
+        closeHtmlGuardBanner({ restoreFocus: true });
         if (anchorEl && typeof anchorEl === 'object') {
           bypassHtmlGuardMap.set(anchorEl, Date.now() + 5000);
           try { anchorEl.click?.(); } catch { }
@@ -2091,7 +2183,7 @@
       dismissBtn.textContent = copy.htmlGuardDismiss;
       dismissBtn.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
-        closeHtmlGuardBanner();
+        closeHtmlGuardBanner({ restoreFocus: true });
       });
 
       actions.appendChild(browserBtn);
@@ -2102,6 +2194,9 @@
       sr.appendChild(bar);
       (doc.body || doc.documentElement)?.appendChild?.(htmlGuardHost);
       syncThemeToNode(htmlGuardHost);
+      if (primaryActionBtn) {
+        try { primaryActionBtn.focus?.(); } catch { }
+      }
       if (!htmlGuardKeyListenerBound) {
         htmlGuardKeyListenerBound = true;
         try { doc.addEventListener?.('keydown', onHtmlGuardKeyDown, true); } catch { }
@@ -2422,10 +2517,23 @@
       }
     }
 
-    function closeModalHost() {
+    function closeModalHost(opts = {}) {
+      const prevFocus = modalReturnFocusEl;
+      modalReturnFocusEl = null;
+      if (modalFocusTimer) {
+        clearTimeout(modalFocusTimer);
+        modalFocusTimer = null;
+      }
+      if (modalKeydownHandler) {
+        try { doc?.removeEventListener?.('keydown', modalKeydownHandler, true); } catch { }
+        modalKeydownHandler = null;
+      }
       if (modalHost) {
         try { modalHost.remove(); } catch { }
         modalHost = null;
+      }
+      if (opts && opts.restoreFocus !== false && prevFocus && prevFocus.isConnected !== false) {
+        try { prevFocus.focus?.(); } catch { }
       }
     }
 
@@ -2451,9 +2559,19 @@
       return osCode && !base.includes(osCode) ? `${base} (${osCode})` : base;
     }
 
-    function showShadowDialog({ title, body = '', defaultValue = null, okLabel, cancelLabel, danger = false, onSubmit }) {
-      closeModalHost();
+    function showShadowDialog({ title, body = '', defaultValue = null, okLabel, cancelLabel, danger = false, onSubmit, returnFocusEl = null }) {
+      const existingReturn = modalHost ? modalReturnFocusEl : null;
+      const activeNow = getDeepActiveElement(doc);
+      const activeOutside = (
+        activeNow
+        && activeNow !== doc?.body
+        && activeNow !== doc?.documentElement
+        && (!modalHost || !modalHost.contains?.(activeNow))
+      ) ? activeNow : null;
+      const nextReturnFocus = returnFocusEl || existingReturn || activeOutside;
+      closeModalHost({ restoreFocus: false });
       if (!doc || !doc.body) return;
+      modalReturnFocusEl = nextReturnFocus;
       const host = doc.createElement('div');
       host.id = 'ag-cm-dialog-host';
       host.setAttribute('data-ag-ws-owned', 'true');
@@ -2486,7 +2604,7 @@
           background: var(--ag-panel-row-bg, rgba(128,128,128,0.12)); color: inherit;
           border: 1px solid var(--ag-host-control-border, rgba(128,128,128,0.35)); }
         input[aria-invalid="true"] { border-color: #ef4444; }
-        input:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-fg, rgba(255, 255, 255, 0.56)); }
+        input:focus-visible { outline: 2px solid var(--ag-host-accent, var(--primary, #60a5fa)); outline-offset: 1px; border-color: var(--ag-host-accent-border, var(--ag-host-fg, rgba(255, 255, 255, 0.56))); }
         .err-msg { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: #f87171; overflow-wrap: anywhere; }
         :host([data-panel-tone="light"]) .err-msg, :host([data-theme="light"]:not([data-panel-tone="dark"])) .err-msg { color: #dc2626; }
         .err-msg[hidden] { display: none; }
@@ -2494,10 +2612,12 @@
         button { padding: 6px 12px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
           background: var(--ag-panel-row-bg, rgba(128,128,128,0.14)); color: inherit;
           border: 1px solid var(--ag-host-control-border, rgba(128,128,128,0.3)); }
+        button:focus-visible { outline: 2px solid var(--ag-host-accent, var(--primary, #60a5fa)); outline-offset: 2px; }
         button:disabled { opacity: 0.55; cursor: not-allowed; }
         button.primary { background: var(--ag-host-accent-soft-bg, rgba(59,130,246,0.2));
           color: var(--ag-host-accent-on-soft, inherit); border-color: var(--ag-host-accent-border, #60a5fa); font-weight: 500; }
         button.danger { background: rgba(239,68,68,0.16); color: #ef4444; border-color: rgba(239,68,68,0.45); font-weight: 500; }
+        button.danger:focus-visible { outline: 2px solid #ef4444; outline-offset: 2px; }
       `;
       sr.appendChild(style);
       const backdrop = doc.createElement('div');
@@ -2572,7 +2692,7 @@
           return;
         }
         if (typeof onSubmit !== 'function') {
-          closeModalHost();
+          closeModalHost({ restoreFocus: true });
           return;
         }
         submitting = true;
@@ -2587,7 +2707,7 @@
             if (inp) { try { inp.focus(); inp.select(); } catch { } }
             return;
           }
-          closeModalHost();
+          closeModalHost({ restoreFocus: true });
         } catch (err) {
           const c = getMenuCopy(getLangNow());
           showInlineError(err?.message || c.treeErrFailed);
@@ -2608,30 +2728,74 @@
           } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
-            closeModalHost();
+            closeModalHost({ restoreFocus: true });
           }
         });
       }
-      cancelBtn.addEventListener('click', closeModalHost);
+      cancelBtn.addEventListener('click', () => closeModalHost({ restoreFocus: true }));
       okBtn.addEventListener('click', () => { void submit(); });
       backdrop.addEventListener('pointerdown', (e) => {
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
         if (e.target === backdrop && !path.includes(card)) {
-          closeModalHost();
+          closeModalHost({ restoreFocus: true });
         }
       });
-      sr.addEventListener('keydown', (e) => {
+      let lastHandledDialogKeyEvent = null;
+      const getDialogFocusables = () => {
+        const queried = getFocusableElements(card);
+        if (queried.length > 0) return queried;
+        return [inp, cancelBtn, okBtn].filter((el) => el && !el.disabled && !el.hidden);
+      };
+      const handleDialogKeyDown = (e) => {
+        if (!e || modalHost !== host || e === lastHandledDialogKeyEvent) return;
+        lastHandledDialogKeyEvent = e;
+        if (e.key === 'Tab') {
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          const focusables = getDialogFocusables();
+          if (!focusables.length) return;
+          let active = (sr.activeElement && focusables.includes(sr.activeElement))
+            ? sr.activeElement
+            : (focusables.includes(e.target) ? e.target : null);
+          if (!active) {
+            const deep = getDeepActiveElement(doc);
+            if (deep && focusables.includes(deep)) active = deep;
+          }
+          const idx = active ? focusables.indexOf(active) : -1;
+          const nextIdx = e.shiftKey
+            ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+            : (idx < 0 || idx >= focusables.length - 1 ? 0 : idx + 1);
+          try { focusables[nextIdx].focus?.(); } catch { }
+          return;
+        }
         if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          closeModalHost();
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          closeModalHost({ restoreFocus: true });
         } else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !inp) {
-          e.preventDefault();
-          e.stopPropagation();
+          const active = sr.activeElement || e.target;
+          if (active === cancelBtn) {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            closeModalHost({ restoreFocus: true });
+            return;
+          }
+          e.preventDefault?.();
+          e.stopPropagation?.();
           void submit();
         }
-      });
-      setTimeout(() => { try { (inp || cancelBtn).focus(); if (inp) inp.select(); } catch { } }, 0);
+      };
+      modalKeydownHandler = handleDialogKeyDown;
+      try { doc.addEventListener?.('keydown', handleDialogKeyDown, true); } catch { }
+      sr.addEventListener('keydown', handleDialogKeyDown);
+      const initialFocusEl = inp || cancelBtn;
+      try { initialFocusEl.focus?.(); if (inp) inp.select?.(); } catch { }
+      modalFocusTimer = setTimeout(() => {
+        modalFocusTimer = null;
+        if (modalHost !== host) return;
+        try { initialFocusEl.focus?.(); if (inp) inp.select?.(); } catch { }
+      }, 0);
+      modalFocusTimer?.unref?.();
     }
 
     async function runWorkspaceFsOp(payload, sidebarEl, copy, opts = {}) {
@@ -2719,7 +2883,14 @@
         menu.appendChild(sep);
       };
 
+      const resolveTreeDialogReturnFocus = () => {
+        if (previousFocusEl && previousFocusEl.isConnected !== false) return previousFocusEl;
+        if (treeHit?.rowEl && treeHit.rowEl.isConnected !== false) return treeHit.rowEl;
+        return null;
+      };
+
       const openNewFileDialog = () => {
+        const returnFocusEl = resolveTreeDialogReturnFocus();
         closeMenu();
         showShadowDialog({
           title: copy.treeNewFile,
@@ -2727,10 +2898,12 @@
           defaultValue: '',
           okLabel: copy.treeOkBtn,
           cancelLabel: copy.treeCancelBtn,
+          returnFocusEl,
           onSubmit: (name) => runWorkspaceFsOp({ action: 'createFile', parentDir, name, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
         });
       };
       const openNewFolderDialog = () => {
+        const returnFocusEl = resolveTreeDialogReturnFocus();
         closeMenu();
         showShadowDialog({
           title: copy.treeNewFolder,
@@ -2738,6 +2911,7 @@
           defaultValue: '',
           okLabel: copy.treeOkBtn,
           cancelLabel: copy.treeCancelBtn,
+          returnFocusEl,
           onSubmit: (name) => runWorkspaceFsOp({ action: 'createFolder', parentDir, name, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
         });
       };
@@ -2778,6 +2952,7 @@
           addItem('ag-cm-tree-paste', copy.treePaste, runPasteAction, { disabled: !treeClipboard?.paths?.length });
           addSep();
           addItem('ag-cm-tree-rename', copy.treeRename, () => {
+            const returnFocusEl = resolveTreeDialogReturnFocus();
             closeMenu();
             showShadowDialog({
               title: copy.treeRename,
@@ -2785,6 +2960,7 @@
               defaultValue: entryName,
               okLabel: copy.treeOkBtn,
               cancelLabel: copy.treeCancelBtn,
+              returnFocusEl,
               onSubmit: (newName) => runWorkspaceFsOp({ action: 'rename', path: resolvedPath, newName, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
             });
           }, { disabled: isProtected });
@@ -2799,6 +2975,7 @@
             emitToast(copy.treeCutClip, 'info');
           }, { disabled: isProtected });
           addItem('ag-cm-tree-trash', copy.treeTrash, () => {
+            const returnFocusEl = resolveTreeDialogReturnFocus();
             closeMenu();
             showShadowDialog({
               title: copy.treeConfirmTrashTitle,
@@ -2807,6 +2984,7 @@
               okLabel: copy.treeConfirmBtn,
               cancelLabel: copy.treeCancelBtn,
               danger: true,
+              returnFocusEl,
               onSubmit: () => runWorkspaceFsOp({ action: 'trash', path: resolvedPath, confirmed: true, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
             });
           }, { danger: true, disabled: isProtected });
@@ -2869,6 +3047,7 @@
         if (typeof options.onWorkspaceFs === 'function') {
           addSep();
           addItem('ag-cm-tree-rename', copy.treeRename, () => {
+            const returnFocusEl = resolveTreeDialogReturnFocus();
             closeMenu();
             showShadowDialog({
               title: copy.treeRename,
@@ -2876,6 +3055,7 @@
               defaultValue: entryName,
               okLabel: copy.treeOkBtn,
               cancelLabel: copy.treeCancelBtn,
+              returnFocusEl,
               onSubmit: (newName) => runWorkspaceFsOp({ action: 'rename', path: resolvedPath, newName, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
             });
           }, { disabled: isProtected });
@@ -2890,6 +3070,7 @@
             emitToast(copy.treeCutClip, 'info');
           }, { disabled: isProtected });
           addItem('ag-cm-tree-trash', copy.treeTrash, () => {
+            const returnFocusEl = resolveTreeDialogReturnFocus();
             closeMenu();
             showShadowDialog({
               title: copy.treeConfirmTrashTitle,
@@ -2898,6 +3079,7 @@
               okLabel: copy.treeConfirmBtn,
               cancelLabel: copy.treeCancelBtn,
               danger: true,
+              returnFocusEl,
               onSubmit: () => runWorkspaceFsOp({ action: 'trash', path: resolvedPath, confirmed: true, workspaceRoot }, treeHit.sidebarEl, copy, { suppressErrorToast: true })
             });
           }, { danger: true, disabled: isProtected });
@@ -3215,6 +3397,7 @@
             okLabel: c.rescueConfirmApply,
             cancelLabel: c.treeCancelBtn,
             danger: true,
+            returnFocusEl: btn,
             onSubmit: async () => {
               if (rescueDockInFlight) return;
               rescueDockInFlight = true;
@@ -3472,18 +3655,47 @@
           closeSubmenu();
         }, 140);
       };
+      let menuPos = { left: 0, top: 0 };
+      const resolveSubmenuAnchorRect = () => {
+        const mRect = menu.getBoundingClientRect
+          ? menu.getBoundingClientRect()
+          : { right: menuPos.left + 200, left: menuPos.left, top: menuPos.top, bottom: menuPos.top + 36 };
+        const tRect = statusTrigger && typeof statusTrigger.getBoundingClientRect === 'function'
+          ? statusTrigger.getBoundingClientRect()
+          : null;
+        const hasValidTriggerRect = Boolean(
+          tRect
+          && Number.isFinite(Number(tRect.top))
+          && (
+            (Number.isFinite(Number(tRect.bottom)) && Number(tRect.bottom) > Number(tRect.top))
+            || Number(tRect.height) > 0
+          )
+        );
+        const anchorLeft = Number.isFinite(Number(mRect?.left)) ? Number(mRect.left) : menuPos.left;
+        const anchorRight = Number.isFinite(Number(mRect?.right)) ? Number(mRect.right) : (menuPos.left + 200);
+        const anchorTop = hasValidTriggerRect
+          ? Number(tRect.top)
+          : (Number.isFinite(Number(mRect?.top)) ? Number(mRect.top) : menuPos.top);
+        const anchorBottom = hasValidTriggerRect
+          ? (Number(tRect.bottom) > Number(tRect.top) ? Number(tRect.bottom) : Number(tRect.top) + Number(tRect.height || 36))
+          : (Number.isFinite(Number(mRect?.bottom)) ? Number(mRect.bottom) : (anchorTop + 36));
+        return {
+          left: anchorLeft,
+          right: anchorRight,
+          top: anchorTop,
+          bottom: anchorBottom
+        };
+      };
       const openSubmenu = (openOpts = {}) => {
         cancelSubmenuClose();
         if (!submenu) {
-          const mRect = menu.getBoundingClientRect
-            ? menu.getBoundingClientRect()
-            : { right: pos.left + 200, left: pos.left, top: pos.top, bottom: pos.top + 36 };
-          submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
+          const anchorRect = resolveSubmenuAnchorRect();
+          submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect });
           submenu.addEventListener('mouseenter', cancelSubmenuClose);
           submenu.addEventListener('mouseleave', scheduleSubmenuClose);
           sr.appendChild(submenu);
           const subDims = measureMenuDimensions(submenu, 196, 340);
-          applyMenuPlacement(submenu, computeSubmenuPlacement(mRect, subDims.width, subDims.height, win, 8));
+          applyMenuPlacement(submenu, computeSubmenuPlacement(anchorRect, subDims.width, subDims.height, win, 8));
         }
         activeSubmenuEl = submenu;
         if (openOpts && openOpts.focusFirst) {
@@ -3557,6 +3769,7 @@
       }
 
       const initPos = computeMenuPlacement(x, y, 210, 128, win, 8);
+      menuPos = initPos;
       applyMenuPlacement(menu, initPos);
       sr.appendChild(menu);
       activeMenuEl = menu;
@@ -3566,6 +3779,7 @@
       activeSubmenuTriggerEl = statusTrigger;
       const dims = measureMenuDimensions(menu, 210, 128);
       const pos = computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
+      menuPos = pos;
       if (pos.left !== initPos.left || pos.top !== initPos.top || pos.transformOrigin !== initPos.transformOrigin) {
         applyMenuPlacement(menu, pos);
       }
@@ -3678,7 +3892,7 @@
                   showHtmlGuardBanner({ rawUri: treeClickHit.rawUri, probe, anchorEl: rowAnchor });
                   return;
                 }
-                closeHtmlGuardBanner();
+                closeHtmlGuardBanner({ restoreFocus: false });
                 if (rowAnchor && rowAnchor.isConnected !== false) {
                   try {
                     const prevSel = treeClickHit.sidebarEl?.querySelectorAll?.('[data-ag-tree-selected="true"]') || [];
@@ -3731,7 +3945,7 @@
           showHtmlGuardBanner({ rawUri: hit.rawUri, probe, anchorEl });
           return;
         }
-        closeHtmlGuardBanner();
+        closeHtmlGuardBanner({ restoreFocus: false });
         if (anchorEl && typeof anchorEl === 'object' && anchorEl.isConnected !== false) {
           bypassHtmlGuardMap.set(anchorEl, Date.now() + 5000);
           try { anchorEl.click?.(); } catch { }
@@ -3780,7 +3994,7 @@
         ev.stopPropagation?.();
         htmlProbeSeq += 1;
         if (typeof options.onOpenInAuxTab === 'function') {
-          closeHtmlGuardBanner();
+          closeHtmlGuardBanner({ restoreFocus: false });
           void options.onOpenInAuxTab(treeHit.rawUri, { workspaceRoot: treeHit.workspaceRoots?.[0] || '' });
           return;
         }
@@ -3854,7 +4068,7 @@
       }
       if (typeof patch.localHtmlGuardEnabled === 'boolean') {
         localHtmlGuardEnabled = patch.localHtmlGuardEnabled;
-        if (!localHtmlGuardEnabled) closeHtmlGuardBanner();
+        if (!localHtmlGuardEnabled) closeHtmlGuardBanner({ restoreFocus: false });
       }
       if (typeof patch.workspaceFileTreeContextMenuEnabled === 'boolean') {
         workspaceFileTreeContextMenuEnabled = patch.workspaceFileTreeContextMenuEnabled;
@@ -3915,8 +4129,8 @@
       }
       started = false;
       closeMenu();
-      closeModalHost();
-      closeHtmlGuardBanner();
+      closeModalHost({ restoreFocus: false });
+      closeHtmlGuardBanner({ restoreFocus: false });
       removePreviewHeaderActions();
       removePanelRescueDock();
     }
@@ -3936,6 +4150,7 @@
       getPanelRescueButtonPosition: () => panelRescueButtonPosition,
       isMenuOpen: () => Boolean(menuHost && menuHost.isConnected),
       getMenuHost: () => menuHost,
+      getModalHost: () => modalHost,
       getHtmlGuardHost: () => htmlGuardHost
     };
   }
