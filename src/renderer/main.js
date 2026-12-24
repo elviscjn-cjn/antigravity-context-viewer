@@ -5685,6 +5685,29 @@
     }
 
     let collapsedEmptyAux = false;
+    // 精确清理 Antigravity v2.43+ [data-testid="aux-pane-split"] 右侧辅助分栏在拖拽后残留的 flex-basis：
+    // 宿主关闭辅助栏时会将右侧子分栏设为 width: 0px，但残留的 flex-basis: 388px 优先级高于 width: 0px 会顶出 388px 右侧空白死区
+    if (displayMode === 'compact' && typeof document?.querySelectorAll === 'function') {
+      try {
+        for (const splitEl of Array.from(document.querySelectorAll('[data-testid="aux-pane-split"]') || [])) {
+          for (const child of Array.from(splitEl.children || [])) {
+            if (!child || child.getAttribute?.('data-split-sash') === 'true' || child.hasAttribute?.('data-split-fill-edge')) continue;
+            if (isChatWorkspacePaneNotAux(child) || isOverviewPanelOrContainsVisibleOverview(child)) continue;
+            const inlineW = String(child.style?.width || '').trim();
+            if (inlineW === '0px' || inlineW === '0' || !hasRealActiveNativeAuxContent(child)) {
+              if (child.style) {
+                if (child.style.flexBasis && child.style.flexBasis !== '0px') child.style.flexBasis = '0px';
+                if (child.style.flex && child.style.flex !== '0 0 0px') child.style.flex = '0 0 0px';
+                if (inlineW !== '0px') child.style.width = '0px';
+                if (child.style.minWidth && child.style.minWidth !== '0px') child.style.minWidth = '0px';
+                if (child.style.maxWidth && child.style.maxWidth !== '0px') child.style.maxWidth = '0px';
+              }
+              collapsedEmptyAux = true;
+            }
+          }
+        }
+      } catch { }
+    }
     const withinOpeningGuard = compactOpeningOverviewGuardUntil > 0 && Date.now() < compactOpeningOverviewGuardUntil;
     const recentlyClickedAuxClose = !bypassCloseCooldown && lastCompactAuxCloseClickAtMs > 0 && (Date.now() - lastCompactAuxCloseClickAtMs) < 450;
     if (collapseEmptyAux && !withinOpeningGuard) {
@@ -57005,6 +57028,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         skipRender: true,
         skipAutoOpenOverview: Boolean(opts.deferCompactOverviewReveal)
       });
+      if (!opts.fromSettingsLoad && !opts.deferCompactOverviewReveal) {
+        try {
+          revealCompactOverviewPaneIfClosed({
+            closedAuxJustNow: Boolean(closedAuxInfo?.clickedCloseAux),
+            residualAuxRoot: closedAuxInfo?.targetRoot || null
+          });
+        } catch { }
+      }
       try {
         renderTurnFooterStats?.();
         if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {

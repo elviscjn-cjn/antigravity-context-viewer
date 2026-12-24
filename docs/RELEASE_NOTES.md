@@ -1,3 +1,61 @@
+# v1.1.19
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.19_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.19_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.19_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.19.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **直接调用 `setDisplayMode('compact')` 零空白壳收口与顶栏存储明细浮层逃逸裁剪**. 将 `revealCompactOverviewPaneIfClosed` 空壳回收与概览唤醒下沉至 `setDisplayMode('compact')` 核心层确保任意入口切回精简模式均零右侧空白死区, 将 `#ag-topbar-storage-wrap` 优先锚定至 `pane-titlebar-toolbar` 起点避开右上角原生窗口控制三键, 并把 `#ag-topbar-storage-popover` 挂载至 `document.body` 脱离 `@container/titlebar` 裁剪 (附 160ms 悬停桥接、一键复制当前会话四分类占用摘要与独立全页自动隐藏).
+- **长会话提问书签浮条自适应右缘避让与全主题高对比代码块胶囊按钮**. 新增 `syncNavCapsuleGeometry` 实时追踪 `[data-testid="conversation-view"]` 右边界, 在展开右侧精简概览面板或完整工作台侧边栏时自动左移贴靠对话区右内侧并在独立全页自动隐藏, 同时将宿主代码块 `.ag-cb-bar` 与 `.ag-cb-btn` 升级为基于 `currentColor` 的深浅双主题高对比圆角胶囊样式.
+- **输入框感知防碰撞单行批量动作坞与多选态快捷键**. 为左栏 `批量管理` 按钮与批量操作项补充 `white-space: nowrap` 防止窄栏折字, 将 `.ag-sbm-dock` 改为在对话主区水平居中并自动悬浮于底部聊天输入框上方 14px 单行排布, 新增多选态非输入焦点下 `Ctrl+A` 一键全选可见会话与 `Escape` 一键退出多选, 并补齐 `tests/rsi-r6-visual-overlap-and-popover-escape.test.js` 回归测试.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+</details>
+
+<details id="v1119-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.19_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.19_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.19_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.19.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero-Void Direct `setDisplayMode('compact')` Recovery, Toolbar-Anchored Disk Pill & Container-Query-Escaped Breakdown Popover**. Unified `revealCompactOverviewPaneIfClosed` inside `setDisplayMode('compact')` so programmatic and shortcut transitions never leave an empty right aux shell, anchored `#ag-topbar-storage-wrap` at the start of `pane-titlebar-toolbar` clear of native window controls, and mounted `#ag-topbar-storage-popover` on `document.body` to escape `@container/titlebar` clipping with 160ms hover bridging, 1-click session storage Markdown summary copy, and standalone-page auto-hide.
+- **Conversation-Pane Right-Edge Tracking for Question/Bookmark Nav Capsule & High-Contrast Code-Block Pills**. Added `syncNavCapsuleGeometry` to track `[data-testid="conversation-view"]` right bounds alongside open Overview or Full Studio sidebars and auto-hide on standalone pages, and upgraded `.ag-cb-bar` / `.ag-cb-btn` to `currentColor`-based dark/light high-contrast pills.
+- **Composer-Aware Collision-Free Single-Row Batch Action Dock & Selection Shortcuts**. Added `white-space: nowrap` to sidebar batch controls, centered `.ag-sbm-dock` horizontally over the conversation pane 14px above the composer in a single non-wrapping row, added `Ctrl+A` select-all and `Escape` exit shortcuts in batch mode, and added `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+
+</details>
+
+## v1.1.19 - 2026-12-24
+
+### 简体中文
+- 将 `revealCompactOverviewPaneIfClosed` 下沉至 `setDisplayMode('compact')` 根治直接编程切回精简模式时的右侧辅助栏空壳残留, 修复顶栏磁盘占用胶囊在 `@container/titlebar` 下的锚定位置并将 `#ag-topbar-storage-popover` 挂于 `document.body` 视口自适应展开 (新增一键复制当前会话占用摘要与独立全页自动隐藏).
+- 新增 `syncNavCapsuleGeometry` 使右侧提问书签浮条实时跟随对话主区右边界左移避让概览与工作台侧边栏并在独立全页自动隐藏, 同时将宿主代码块 `.ag-cb-bar` / `.ag-cb-btn` 升级为全主题高对比胶囊样式.
+- 修复左栏批量管理按钮窄宽断字并将 `.ag-sbm-dock` 改为对话区居中悬浮于输入框上方 14px 单行排布, 新增多选态 `Ctrl+A` 全选与 `Escape` 退出快捷键及 `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
+### English
+- Unified `revealCompactOverviewPaneIfClosed` inside `setDisplayMode('compact')` to eliminate residual right aux shells on direct mode switches, anchored the topbar disk usage pill at the start of `pane-titlebar-toolbar` clear of window controls, and mounted `#ag-topbar-storage-popover` on `document.body` to escape `@container/titlebar` clipping with 1-click summary copy and standalone-page auto-hide.
+- Added `syncNavCapsuleGeometry` so the floating question/bookmark capsule tracks the conversation pane right edge alongside open sidebars and auto-hides on standalone pages, and upgraded `.ag-cb-bar` / `.ag-cb-btn` to `currentColor` high-contrast pills.
+- Added `white-space: nowrap` to sidebar batch buttons, centered `.ag-sbm-dock` in a single non-wrapping row 14px above the chat composer, added `Ctrl+A` / `Escape` batch shortcuts, and added `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
 # v1.1.18
 
 <details open>
@@ -102,7 +160,65 @@
 
 </details>
 
-## v1.1.18
+## v1.1.19
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.1.19_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.19_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.19_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.19.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+
+### 主要更新
+
+- **直接调用 `setDisplayMode('compact')` 零空白壳收口与顶栏存储明细浮层逃逸裁剪**. 将 `revealCompactOverviewPaneIfClosed` 空壳回收与概览唤醒下沉至 `setDisplayMode('compact')` 核心层确保任意入口切回精简模式均零右侧空白死区, 将 `#ag-topbar-storage-wrap` 优先锚定至 `pane-titlebar-toolbar` 起点避开右上角原生窗口控制三键, 并把 `#ag-topbar-storage-popover` 挂载至 `document.body` 脱离 `@container/titlebar` 裁剪 (附 160ms 悬停桥接、一键复制当前会话四分类占用摘要与独立全页自动隐藏).
+- **长会话提问书签浮条自适应右缘避让与全主题高对比代码块胶囊按钮**. 新增 `syncNavCapsuleGeometry` 实时追踪 `[data-testid="conversation-view"]` 右边界, 在展开右侧精简概览面板或完整工作台侧边栏时自动左移贴靠对话区右内侧并在独立全页自动隐藏, 同时将宿主代码块 `.ag-cb-bar` 与 `.ag-cb-btn` 升级为基于 `currentColor` 的深浅双主题高对比圆角胶囊样式.
+- **输入框感知防碰撞单行批量动作坞与多选态快捷键**. 为左栏 `批量管理` 按钮与批量操作项补充 `white-space: nowrap` 防止窄栏折字, 将 `.ag-sbm-dock` 改为在对话主区水平居中并自动悬浮于底部聊天输入框上方 14px 单行排布, 新增多选态非输入焦点下 `Ctrl+A` 一键全选可见会话与 `Escape` 一键退出多选, 并补齐 `tests/rsi-r6-visual-overlap-and-popover-escape.test.js` 回归测试.
+
+### 致谢
+
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+</details>
+
+<details id="v1119-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.1.19_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.19_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.19_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.19.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+
+### Highlights
+
+- **Zero-Void Direct `setDisplayMode('compact')` Recovery, Toolbar-Anchored Disk Pill & Container-Query-Escaped Breakdown Popover**. Unified `revealCompactOverviewPaneIfClosed` inside `setDisplayMode('compact')` so programmatic and shortcut transitions never leave an empty right aux shell, anchored `#ag-topbar-storage-wrap` at the start of `pane-titlebar-toolbar` clear of native window controls, and mounted `#ag-topbar-storage-popover` on `document.body` to escape `@container/titlebar` clipping with 160ms hover bridging, 1-click session storage Markdown summary copy, and standalone-page auto-hide.
+- **Conversation-Pane Right-Edge Tracking for Question/Bookmark Nav Capsule & High-Contrast Code-Block Pills**. Added `syncNavCapsuleGeometry` to track `[data-testid="conversation-view"]` right bounds alongside open Overview or Full Studio sidebars and auto-hide on standalone pages, and upgraded `.ag-cb-bar` / `.ag-cb-btn` to `currentColor`-based dark/light high-contrast pills.
+- **Composer-Aware Collision-Free Single-Row Batch Action Dock & Selection Shortcuts**. Added `white-space: nowrap` to sidebar batch controls, centered `.ag-sbm-dock` horizontally over the conversation pane 14px above the composer in a single non-wrapping row, added `Ctrl+A` select-all and `Escape` exit shortcuts in batch mode, and added `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
+### Credits
+
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+
+</details>
+
+## v1.1.19 - 2026-12-24
+
+### 简体中文
+- 将 `revealCompactOverviewPaneIfClosed` 下沉至 `setDisplayMode('compact')` 根治直接编程切回精简模式时的右侧辅助栏空壳残留, 修复顶栏磁盘占用胶囊在 `@container/titlebar` 下的锚定位置并将 `#ag-topbar-storage-popover` 挂于 `document.body` 视口自适应展开 (新增一键复制当前会话占用摘要与独立全页自动隐藏).
+- 新增 `syncNavCapsuleGeometry` 使右侧提问书签浮条实时跟随对话主区右边界左移避让概览与工作台侧边栏并在独立全页自动隐藏, 同时将宿主代码块 `.ag-cb-bar` / `.ag-cb-btn` 升级为全主题高对比胶囊样式.
+- 修复左栏批量管理按钮窄宽断字并将 `.ag-sbm-dock` 改为对话区居中悬浮于输入框上方 14px 单行排布, 新增多选态 `Ctrl+A` 全选与 `Escape` 退出快捷键及 `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
+### English
+- Unified `revealCompactOverviewPaneIfClosed` inside `setDisplayMode('compact')` to eliminate residual right aux shells on direct mode switches, anchored the topbar disk usage pill at the start of `pane-titlebar-toolbar` clear of window controls, and mounted `#ag-topbar-storage-popover` on `document.body` to escape `@container/titlebar` clipping with 1-click summary copy and standalone-page auto-hide.
+- Added `syncNavCapsuleGeometry` so the floating question/bookmark capsule tracks the conversation pane right edge alongside open sidebars and auto-hides on standalone pages, and upgraded `.ag-cb-bar` / `.ag-cb-btn` to `currentColor` high-contrast pills.
+- Added `white-space: nowrap` to sidebar batch buttons, centered `.ag-sbm-dock` in a single non-wrapping row 14px above the chat composer, added `Ctrl+A` / `Escape` batch shortcuts, and added `tests/rsi-r6-visual-overlap-and-popover-escape.test.js`.
+
+# v1.1.18
 
 <details open>
 <summary><b>简体中文</b></summary>

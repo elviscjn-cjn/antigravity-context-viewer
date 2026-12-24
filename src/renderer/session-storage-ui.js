@@ -137,7 +137,9 @@
       mdHugeLine: __AG_TR__('- 巨型会话 (>50MB): {count} 个（合计 {size}）', '- Huge Sessions (>50MB): {count} ({size} total)'),
       mdHeavyMediaLine: __AG_TR__('- 重度附件会话 (>=60% & >=10MB): {count} 个（附件合计 {size}）', '- Media-Heavy Sessions (>=60% & >=10MB): {count} ({size} media)'),
       mdTopHeading: __AG_TR__('## Top 3 空间占用会话', '## Top 3 Largest Sessions'),
-      mdTopItem: __AG_TR__('- #{rank} {title}: {total}（附件 {media}，可回收 {reclaim}）', '- #{rank} {title}: {total} (Media {media}, Reclaimable {reclaim})')
+      mdTopItem: __AG_TR__('- #{rank} {title}: {total}（附件 {media}，可回收 {reclaim}）', '- #{rank} {title}: {total} (Media {media}, Reclaimable {reclaim})'),
+      copySessionSummaryTip: __AG_TR__('复制当前会话磁盘占用摘要', 'Copy current session storage summary'),
+      copiedSessionSummaryTip: __AG_TR__('已复制当前会话占用摘要', 'Copied session storage summary')
     };
   }
 
@@ -432,15 +434,16 @@
         overflow: hidden;
       }
 
-      /* === 2. 顶栏完整磁盘占用胶囊 + 悬浮四分类明细卡 === */
-      #${TOPBAR_WRAP_ID} {
-        --ag-st-bg: rgba(24, 25, 30, 0.96);
+      /* === 2. 顶栏完整磁盘占用胶囊 + 脱离顶栏裁剪的视口自适应悬浮四分类明细卡 === */
+      #${TOPBAR_WRAP_ID},
+      #${TOPBAR_POPOVER_ID} {
+        --ag-st-bg: rgba(24, 25, 30, 0.97);
         --ag-st-pill-bg: rgba(255, 255, 255, 0.045);
         --ag-st-pill-hover: rgba(255, 255, 255, 0.09);
-        --ag-st-border: rgba(255, 255, 255, 0.11);
+        --ag-st-border: rgba(255, 255, 255, 0.12);
         --ag-st-fg: #f4f4f6;
         --ag-st-muted: #a1a1aa;
-        --ag-st-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+        --ag-st-shadow: 0 18px 44px rgba(0, 0, 0, 0.50);
         --ag-st-accent: var(--ag-host-accent, #3b82f6);
         --ag-st-cat-transcript: #6366f1;
         --ag-st-cat-media: #0ea5e9;
@@ -449,14 +452,9 @@
         --ag-st-warn-fg: #fbbf24;
         --ag-st-warn-bg: rgba(245, 158, 11, 0.13);
         --ag-st-warn-border: rgba(245, 158, 11, 0.30);
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        flex-shrink: 0;
-        margin: 0 4px;
-        -webkit-app-region: no-drag !important;
       }
-      #${TOPBAR_WRAP_ID}[data-theme="light"] {
+      #${TOPBAR_WRAP_ID}[data-theme="light"],
+      #${TOPBAR_POPOVER_ID}[data-theme="light"] {
         --ag-st-bg: rgba(255, 255, 255, 0.98);
         --ag-st-pill-bg: rgba(15, 23, 42, 0.04);
         --ag-st-pill-hover: rgba(15, 23, 42, 0.08);
@@ -467,6 +465,14 @@
         --ag-st-warn-fg: #b45309;
         --ag-st-warn-bg: rgba(217, 119, 6, 0.10);
         --ag-st-warn-border: rgba(217, 119, 6, 0.26);
+      }
+      #${TOPBAR_WRAP_ID} {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+        margin: 0 6px 0 4px;
+        -webkit-app-region: no-drag !important;
       }
       #${TOPBAR_PILL_ID} {
         appearance: none;
@@ -504,11 +510,11 @@
         border-color: var(--ag-st-warn-border);
       }
       #${TOPBAR_POPOVER_ID} {
-        position: absolute;
-        top: calc(100% + 8px);
-        right: 0;
-        z-index: 2147483630;
-        width: 296px;
+        position: fixed;
+        top: 42px;
+        right: 148px;
+        z-index: 2147483636;
+        width: 300px;
         padding: 12px 13px;
         border-radius: 12px;
         border: 1px solid var(--ag-st-border);
@@ -517,21 +523,48 @@
         box-shadow: var(--ag-st-shadow);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
+        font-family: var(--ag-host-font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
         opacity: 0;
         pointer-events: none;
         transform: translate3d(0, -6px, 0) scale(0.98);
         transform-origin: top right;
         will-change: transform, opacity;
+        -webkit-app-region: no-drag !important;
         transition:
           opacity 140ms ease,
           transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1);
       }
-      #${TOPBAR_WRAP_ID}:hover #${TOPBAR_POPOVER_ID},
-      #${TOPBAR_WRAP_ID}:focus-within #${TOPBAR_POPOVER_ID},
       #${TOPBAR_POPOVER_ID}[data-open="true"] {
         opacity: 1;
         pointer-events: auto;
         transform: translate3d(0, 0, 0) scale(1);
+      }
+      .ag-st-pop-head-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .ag-st-pop-copy-btn {
+        appearance: none;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        border: 1px solid var(--ag-st-border);
+        background: transparent;
+        color: var(--ag-st-muted);
+        cursor: pointer;
+        transition: opacity 120ms ease, transform 120ms ease;
+      }
+      .ag-st-pop-copy-btn:hover {
+        color: var(--ag-st-fg);
+        background: var(--ag-st-pill-hover);
+      }
+      .ag-st-pop-copy-btn:active {
+        transform: scale(0.92);
       }
       .ag-st-pop-head {
         display: flex;
@@ -1516,11 +1549,44 @@
       const titleEl = doc.createElement('span');
       titleEl.className = 'ag-st-pop-title';
       titleEl.textContent = copy.popoverTitle;
+      const headRight = doc.createElement('span');
+      headRight.className = 'ag-st-pop-head-right';
       const totalEl = doc.createElement('span');
       totalEl.className = 'ag-st-pop-total';
       totalEl.textContent = `${formatFullBytes(sessStats.totalBytes)} · ${formatTemplate(copy.filesCount, { count: Number(sessStats.fileCount) || 0 })}`;
+      const copyQuickBtn = doc.createElement('button');
+      copyQuickBtn.type = 'button';
+      copyQuickBtn.id = 'ag-topbar-copy-session-storage-btn';
+      copyQuickBtn.className = 'ag-st-pop-copy-btn';
+      copyQuickBtn.setAttribute('title', copy.copySessionSummaryTip);
+      copyQuickBtn.setAttribute('aria-label', copy.copySessionSummaryTip);
+      copyQuickBtn.innerHTML = SVG_ICONS.copy;
+      copyQuickBtn.addEventListener('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        const pctLocal = computeCategoryPercentages(sessStats);
+        const summaryMd = [
+          `**${copy.popoverTitle}** (${formatFullBytes(sessStats.totalBytes)} · ${formatTemplate(copy.filesCount, { count: Number(sessStats.fileCount) || 0 })})`,
+          `- ${copy.catTranscript}: ${formatFullBytes(sessStats.transcriptBytes)} (${pctLocal.transcriptPct}%)`,
+          `- ${copy.catMedia}: ${formatFullBytes(sessStats.mediaBytes)} (${pctLocal.mediaPct}%)`,
+          `- ${copy.catTemp}: ${formatFullBytes(sessStats.tempSystemBytes)} (${pctLocal.tempPct}%)`,
+          `- ${copy.catArtifact}: ${formatFullBytes(sessStats.artifactOtherBytes)} (${pctLocal.artifactPct}%)`
+        ].join('\n');
+        modalState.lastCopiedSessionMarkdown = summaryMd;
+        try {
+          if (typeof options.writeClipboard === 'function') {
+            options.writeClipboard(summaryMd);
+          } else {
+            win?.navigator?.clipboard?.writeText?.(summaryMd);
+          }
+        } catch { }
+        copyQuickBtn.innerHTML = SVG_ICONS.check;
+        copyQuickBtn.setAttribute('title', copy.copiedSessionSummaryTip);
+      });
+      headRight.appendChild(totalEl);
+      headRight.appendChild(copyQuickBtn);
       head.appendChild(titleEl);
-      head.appendChild(totalEl);
+      head.appendChild(headRight);
       popoverEl.appendChild(head);
 
       const segBar = doc.createElement('div');
@@ -1618,11 +1684,69 @@
       popoverEl.appendChild(openBtn);
     }
 
+    let popoverHoverCloseTimer = null;
+    function clearPopoverHoverTimer() {
+      if (popoverHoverCloseTimer) {
+        clearTimeout(popoverHoverCloseTimer);
+        popoverHoverCloseTimer = null;
+      }
+    }
+
+    function positionTopbarPopover() {
+      if (!topbarPill || !topbarPopover || typeof topbarPill.getBoundingClientRect !== 'function') return null;
+      const rect = topbarPill.getBoundingClientRect();
+      if (!rect || (rect.width === 0 && rect.height === 0)) return null;
+      const winW = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 1280) || 1280;
+      const popW = 300;
+      const topPx = Math.max(34, Math.round(rect.bottom + 8));
+      const idealLeft = Math.round(rect.right - popW);
+      const leftPx = Math.max(12, Math.min(Math.max(12, winW - popW - 12), idealLeft));
+      if (topbarPopover.style) {
+        topbarPopover.style.top = `${topPx}px`;
+        topbarPopover.style.left = `${leftPx}px`;
+        topbarPopover.style.right = 'auto';
+      }
+      return { top: topPx, left: leftPx, width: popW };
+    }
+
+    function openTopbarPopover() {
+      if (!topbarPopover) return null;
+      clearPopoverHoverTimer();
+      const coords = positionTopbarPopover();
+      topbarPopover.setAttribute('data-open', 'true');
+      return coords;
+    }
+
+    function closeTopbarPopover() {
+      clearPopoverHoverTimer();
+      topbarPopover?.removeAttribute?.('data-open');
+    }
+
+    function isStandaloneFullpageOpenNow() {
+      if (!doc || typeof doc.getElementById !== 'function') return false;
+      for (const pageId of ['ag-community-lounge-page', 'ag-context-insights-page', 'ag-profile-home-page']) {
+        const el = doc.getElementById(pageId);
+        if (!el || el.hidden === true) continue;
+        if (el.style && el.style.display === 'none') continue;
+        if (typeof el.getBoundingClientRect === 'function') {
+          const r = el.getBoundingClientRect();
+          if (r && r.width > 80 && r.height > 80) return true;
+        } else if (el.style && el.style.display && el.style.display !== 'none') {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function syncTopbarPill() {
       if (!doc || disposed) return null;
       const prevSyncing = isSyncingStorageDom;
       isSyncingStorageDom = true;
       try {
+      if (isStandaloneFullpageOpenNow()) {
+        removeTopbarPill();
+        return null;
+      }
       const header = findTopbarHeaderHost();
       const cid = resolveActiveConversationIdNow();
       let sessStats = cid ? storageSnapshot.sessionById[cid] : null;
@@ -1645,11 +1769,15 @@
       const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
       const effectiveCid = cid || sessStats.conversationId || '';
       const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}`;
-      if (topbarWrap && topbarWrap.isConnected !== false && (topbarWrap.parentElement === header || header.contains?.(topbarWrap)) && topbarWrap._lastPillSig === pillSig) {
+      if (topbarWrap && topbarWrap.isConnected !== false && (topbarWrap.parentElement === header || header.contains?.(topbarWrap)) && topbarPopover && topbarPopover.isConnected !== false && topbarWrap._lastPillSig === pillSig) {
+        if (topbarPopover.getAttribute('data-open') === 'true') positionTopbarPopover();
         return topbarWrap;
       }
 
-      if (!topbarWrap || topbarWrap.isConnected === false) {
+      if (!topbarWrap || topbarWrap.isConnected === false || !topbarPopover || topbarPopover.isConnected === false) {
+        if (topbarWrap) { try { topbarWrap.remove(); } catch { } }
+        if (topbarPopover) { try { topbarPopover.remove(); } catch { } }
+
         topbarWrap = doc.createElement('div');
         topbarWrap.id = TOPBAR_WRAP_ID;
         topbarWrap.setAttribute('data-ag-ws-owned', 'true');
@@ -1669,35 +1797,48 @@
           ev?.preventDefault?.();
           ev?.stopPropagation?.();
           const isOpen = topbarPopover.getAttribute('data-open') === 'true';
-          if (isOpen) topbarPopover.removeAttribute('data-open');
-          else topbarPopover.setAttribute('data-open', 'true');
+          if (isOpen) closeTopbarPopover();
+          else openTopbarPopover();
         });
 
-        topbarWrap.addEventListener('mouseenter', () => {
-          topbarPopover?.setAttribute?.('data-open', 'true');
-        });
-        topbarWrap.addEventListener('mouseleave', () => {
-          topbarPopover?.removeAttribute?.('data-open');
-        });
+        const scheduleHoverClose = () => {
+          clearPopoverHoverTimer();
+          popoverHoverCloseTimer = setTimeout(() => {
+            topbarPopover?.removeAttribute?.('data-open');
+          }, 160);
+        };
+
+        topbarWrap.addEventListener('mouseenter', () => openTopbarPopover());
+        topbarWrap.addEventListener('mouseleave', scheduleHoverClose);
+        topbarPopover.addEventListener('mouseenter', () => clearPopoverHoverTimer());
+        topbarPopover.addEventListener('mouseleave', scheduleHoverClose);
 
         topbarWrap.appendChild(topbarPill);
-        topbarWrap.appendChild(topbarPopover);
+        (doc.body || header).appendChild(topbarPopover);
       }
 
-      // 挂载至顶栏标题节点旁或工具栏左侧
+      // 优先挂载至顶栏操作工具栏最左侧或会话标题旁，严格避开右上角原生窗口控制三键 (custom-window-controls)
       if (topbarWrap.parentElement !== header && !header.contains?.(topbarWrap)) {
-        const titleEl = header.querySelector?.('[data-testid*="title" i], .conv-title, h1, h2');
+        const paneToolbar = header.querySelector?.('[data-testid="pane-titlebar-toolbar"]')
+          || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]');
+        const titleEl = header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid="conversation-title"], .conv-title, h1, h2');
         const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
-        if (titleEl && titleEl.parentElement) {
+        const winControls = header.querySelector?.('[data-testid="custom-window-controls"]');
+        if (paneToolbar && typeof paneToolbar.insertBefore === 'function') {
+          paneToolbar.insertBefore(topbarWrap, paneToolbar.firstChild || null);
+        } else if (titleEl && titleEl.parentElement) {
           titleEl.parentElement.insertBefore(topbarWrap, titleEl.nextElementSibling || null);
         } else if (moreBtn && moreBtn.parentElement) {
           moreBtn.parentElement.insertBefore(topbarWrap, moreBtn);
+        } else if (winControls && winControls.parentElement) {
+          winControls.parentElement.insertBefore(topbarWrap, winControls);
         } else {
           header.appendChild(topbarWrap);
         }
       }
 
       topbarWrap.setAttribute('data-theme', theme);
+      topbarPopover.setAttribute('data-theme', theme);
       topbarWrap.setAttribute('data-session-id', effectiveCid);
       topbarPill.setAttribute('aria-label', formatTemplate(copy.pillAria, { size: sizeText }));
       if (isLarge) {
@@ -1709,6 +1850,7 @@
       if (textSpan && textSpan.textContent !== sizeText) textSpan.textContent = sizeText;
 
       buildPopoverContent(topbarPopover, sessStats, copy);
+      positionTopbarPopover();
       topbarWrap._lastPillSig = pillSig;
       return topbarWrap;
       } finally {
@@ -1717,13 +1859,18 @@
     }
 
     function removeTopbarPill() {
+      clearPopoverHoverTimer();
       if (topbarWrap) {
         try { topbarWrap.remove(); } catch { }
+      }
+      if (topbarPopover) {
+        try { topbarPopover.remove(); } catch { }
       }
       topbarWrap = null;
       topbarPill = null;
       topbarPopover = null;
       try { doc?.getElementById?.(TOPBAR_WRAP_ID)?.remove?.(); } catch { }
+      try { doc?.getElementById?.(TOPBAR_POPOVER_ID)?.remove?.(); } catch { }
     }
 
     /**
@@ -2414,8 +2561,10 @@
           if (!topbarPopover || !topbarWrap) return;
           if (topbarPopover.getAttribute('data-open') === 'true') {
             const target = ev?.target;
-            if (target && typeof topbarWrap.contains === 'function' && !topbarWrap.contains(target)) {
-              topbarPopover.removeAttribute('data-open');
+            const inWrap = target && typeof topbarWrap.contains === 'function' && topbarWrap.contains(target);
+            const inPop = target && typeof topbarPopover.contains === 'function' && topbarPopover.contains(target);
+            if (target && !inWrap && !inPop) {
+              closeTopbarPopover();
             }
           }
         };
@@ -2429,7 +2578,7 @@
         if (n.getAttribute?.('data-ag-ws-owned') === 'true') return true;
         if (n.getAttribute?.(SIDEBAR_BADGE_ATTR) === 'true') return true;
         if (n.getAttribute?.('data-ag-batch-checkbox') !== null) return true;
-        if (typeof n.closest === 'function' && n.closest('#ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-context-meter, #ag-cmdk-nav-root, #ag-community-lounge-page, #ag-context-insights-page, [data-ag-ws-owned="true"], [data-ag-session-storage-badge="true"]')) {
+        if (typeof n.closest === 'function' && n.closest('#ag-topbar-storage-wrap, #ag-topbar-storage-popover, #ag-storage-cleanup-modal, #ag-context-meter, #ag-cmdk-nav-root, #ag-community-lounge-page, #ag-context-insights-page, [data-ag-ws-owned="true"], [data-ag-session-storage-badge="true"]')) {
           return true;
         }
         return false;
@@ -2499,10 +2648,14 @@
       setLang,
       openCleanupCenter,
       closeCleanupCenter,
+      openTopbarPopover,
+      closeTopbarPopover,
+      positionTopbarPopover,
       isCleanupCenterOpen: () => Boolean(modalRoot && modalRoot.isConnected !== false),
       getSnapshot: () => storageSnapshot,
       getHealthReport: () => buildFrontendHealthReport(storageSnapshot, { copy: getCopy() }),
       getLastCopiedHealthMarkdown: () => modalState.lastCopiedHealthMarkdown,
+      getLastCopiedSessionMarkdown: () => modalState.lastCopiedSessionMarkdown || '',
       setOnlyHugeFilter: (flag) => {
         modalState.onlyHugeSessions = Boolean(flag);
         if (modalRoot && modalRoot.isConnected !== false) renderCleanupModalContents();

@@ -325,9 +325,10 @@
     return `
       .ag-sbm-header-bar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        gap: 5px 6px;
         padding: 4px 8px;
         box-sizing: border-box;
         font-size: 12px;
@@ -341,17 +342,19 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
-        height: 24px;
+        gap: 4px;
+        height: 23px;
         padding: 0 7px;
         border-radius: 6px;
         border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
         background: transparent;
         color: var(--muted-foreground, #a1a1aa);
         font-family: inherit;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 500;
         line-height: 1;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
         user-select: none;
         will-change: transform, opacity;
@@ -403,13 +406,15 @@
         align-items: center;
         justify-content: center;
         height: 22px;
-        padding: 0 7px;
+        padding: 0 6px;
         border-radius: 5px;
         border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
         background: rgba(128, 128, 128, 0.08);
         color: inherit;
         font-family: inherit;
         font-size: 11px;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
         will-change: transform, opacity;
         transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
@@ -426,6 +431,8 @@
         font-variant-numeric: tabular-nums;
         color: var(--ag-host-accent, var(--primary, #3274f6));
         font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
         padding: 0 4px;
       }
 
@@ -483,27 +490,27 @@
         background-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 11%, transparent) !important;
       }
 
-      /* 底部 / 左栏下方批量操作动作坞（纯 transform + opacity GPU 动画） */
+      /* 对话主区居中、聊天输入框上方防碰撞单行批量操作动作坞（纯 transform + opacity GPU 动画） */
       .ag-sbm-dock {
         position: fixed;
-        left: 14px;
-        bottom: 16px;
+        left: 50%;
+        bottom: 138px;
         z-index: 2147483640;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 7px;
         min-width: 280px;
-        max-width: min(520px, calc(100vw - 28px));
-        padding: 10px 12px;
+        max-width: min(760px, calc(100vw - 32px));
+        padding: 8px 11px;
         border-radius: 12px;
         border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
-        background: var(--background, rgba(24, 24, 28, 0.96));
+        background: var(--background, rgba(24, 24, 28, 0.97));
         color: var(--foreground, #f4f4f5);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         opacity: 0;
-        transform: translate3d(0, 14px, 0) scale(0.97);
+        transform: translate3d(-50%, 14px, 0) scale(0.97);
         pointer-events: none;
         will-change: transform, opacity;
         transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
@@ -516,29 +523,36 @@
       }
       .ag-sbm-dock[data-open="true"] {
         opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: translate3d(-50%, 0, 0) scale(1);
         pointer-events: auto;
       }
       .ag-sbm-dock-actions {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        gap: 5px;
+      }
+      .ag-sbm-dock-actions::-webkit-scrollbar {
+        display: none;
       }
       .ag-sbm-action-btn {
         appearance: none;
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        height: 28px;
-        padding: 0 9px;
+        gap: 4px;
+        height: 27px;
+        padding: 0 8px;
         border-radius: 7px;
         border: 1px solid var(--border, rgba(128, 128, 128, 0.22));
         background: rgba(128, 128, 128, 0.10);
         color: inherit;
         font-family: inherit;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
         will-change: transform, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
@@ -1409,7 +1423,9 @@
 
       const shouldShowDock = selectionMode && selectedIds.size >= 1;
       dockEl.setAttribute('data-open', shouldShowDock ? 'true' : 'false');
-      if (!shouldShowDock) {
+      if (shouldShowDock) {
+        syncDockSafePosition();
+      } else {
         activeSubpanel = '';
       }
 
@@ -2173,6 +2189,65 @@
       return Array.from(selectedIds);
     }
 
+    let batchKeydownHandler = null;
+    function syncDockSafePosition() {
+      if (!dockEl || !doc || typeof doc.querySelector !== 'function') return null;
+      const winH = Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0;
+      const winW = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0;
+      const convCandidates = typeof doc.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'))
+        : [doc.querySelector('[data-testid="conversation-view"]')].filter(Boolean);
+      const convView = convCandidates.find((el) => {
+        if (!el || el.hidden || typeof el.getBoundingClientRect !== 'function') return false;
+        const r = el.getBoundingClientRect();
+        return Boolean(r && r.width > 240 && r.height > 80);
+      }) || convCandidates[0] || null;
+      let centerX = winW > 0 ? Math.round(winW / 2) : null;
+      let bottomPx = 138;
+
+      if (convView && typeof convView.getBoundingClientRect === 'function') {
+        const cr = convView.getBoundingClientRect();
+        if (cr && cr.width > 240) {
+          let effRight = cr.right;
+          const ovList = typeof doc.querySelectorAll === 'function'
+            ? Array.from(doc.querySelectorAll('[data-testid="overview-panel"], [data-testid="overview-panel-host"]'))
+            : [];
+          for (const ovEl of ovList) {
+            if (!ovEl || ovEl.hidden || typeof ovEl.getBoundingClientRect !== 'function') continue;
+            const ovR = ovEl.getBoundingClientRect();
+            if (ovR && ovR.width > 60 && ovR.height > 60 && ovR.left > cr.left + 160 && ovR.left < effRight) {
+              effRight = ovR.left;
+            }
+          }
+          centerX = Math.round((cr.left + effRight) / 2);
+        }
+      }
+      const rawComposers = typeof doc.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll('textarea, [contenteditable="true"]'))
+        : [];
+      const composerCandidate = doc.querySelector('[data-testid*="composer" i], [class*="composer" i]')
+        || rawComposers.find((el) => {
+          const cls = String(el?.className || '');
+          return !cls.includes('ag-sbm-input') && !cls.includes('ag-cp-input') && !cls.includes('ag-scc-search-input');
+        })
+        || null;
+      if (composerCandidate && typeof composerCandidate.getBoundingClientRect === 'function' && winH > 0) {
+        const box = (typeof composerCandidate.closest === 'function' && composerCandidate.closest('[data-testid*="composer" i], form, [class*="rounded-2xl"], [class*="rounded-xl"]')) || composerCandidate;
+        const br = typeof box.getBoundingClientRect === 'function' ? box.getBoundingClientRect() : composerCandidate.getBoundingClientRect();
+        if (br && br.height > 24 && br.top > winH * 0.42) {
+          bottomPx = Math.max(122, Math.min(Math.round(winH * 0.48), Math.round(winH - br.top + 14)));
+        }
+      }
+      if (dockEl.style) {
+        if (centerX !== null && winW > 0) {
+          const clampedX = Math.max(280, Math.min(winW - 220, centerX));
+          dockEl.style.left = `${clampedX}px`;
+        }
+        dockEl.style.bottom = `${bottomPx}px`;
+      }
+      return { leftPx: centerX, bottomPx };
+    }
+
     function start(customTarget = null) {
       if (disposed) disposed = false;
       if (customTarget && typeof customTarget.appendChild === 'function') {
@@ -2184,6 +2259,35 @@
       }
       started = true;
       syncUI();
+
+      if (!batchKeydownHandler && doc && typeof doc.addEventListener === 'function') {
+        batchKeydownHandler = (ev) => {
+          if (!selectionMode || !ev) return;
+          const tgt = ev.target;
+          const tag = String(tgt?.tagName || '').toUpperCase();
+          const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(tgt?.isContentEditable);
+          if (ev.key === 'Escape') {
+            if (activeConfirmSpec) return;
+            if (activeSubpanel) {
+              activeSubpanel = '';
+              syncUI();
+              ev.preventDefault?.();
+              return;
+            }
+            if (!isEditable) {
+              exitSelectionMode();
+              ev.preventDefault?.();
+            }
+            return;
+          }
+          if (!isEditable && (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key || '').toLowerCase() === 'a') {
+            selectAllVisible();
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+          }
+        };
+        doc.addEventListener('keydown', batchKeydownHandler, true);
+      }
 
       const isBatchPluginOwnedNode = (n) => {
         if (!n) return true;
@@ -2258,6 +2362,11 @@
       clearUndoCountdownTimer();
       closeConfirmDialog();
 
+      if (batchKeydownHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('keydown', batchKeydownHandler, true); } catch { }
+      }
+      batchKeydownHandler = null;
+
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;
@@ -2291,6 +2400,7 @@
       dispose,
       unmount,
       sync: syncUI,
+      syncDockSafePosition,
       setTheme,
       setLang,
       enterSelectionMode,

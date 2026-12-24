@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.18 (2026-12-24)</b> · Sub-frame mode switching &amp; 53% Shadow DOM reduction, zero-void Compact/Full dock transitions with self-healing 340–680px responsive resizer, unified 13-metric specification, session batch operations &amp; cross-project migration with SHA-256 undo vault, live per-session disk usage &amp; Storage Cleanup Center, and <code>Ctrl+K</code> command palette with CJK bigram + <code>#tag</code> search · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.19 (2026-12-24)</b> · Pixel-perfect RSI Round 6 visual layout polish: container-query-escaped 4-category session storage breakdown popover with 1-click summary copy, conversation-pane right-edge tracking for the question/bookmark nav capsule, global host code-block Save As / Open in Editor pill styling, and composer-aware single-row collision-free batch action dock with <code>Ctrl+A</code> / <code>Esc</code> shortcuts · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
