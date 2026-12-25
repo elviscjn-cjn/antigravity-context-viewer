@@ -91,6 +91,9 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
   const i18nScript = buildI18nBundleScript();
   const loungeSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'community-lounge.js'), 'utf8');
   const htmlFile = path.join(tmp, 'test.html');
+  // Keep the full locale bundle out of --dump-dom output.
+  fs.writeFileSync(path.join(tmp, 'fixture-i18n.js'), i18nScript, 'utf8');
+  fs.writeFileSync(path.join(tmp, 'community-lounge.js'), loungeSrc, 'utf8');
 
   fs.writeFileSync(htmlFile, `<!doctype html>
 <html>
@@ -109,12 +112,21 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
     </div>
   </aside>
   <main data-testid="conversation-view"></main>
-  <script>${i18nScript}</script>
-  <script>${loungeSrc}</script>
+  <script src="fixture-i18n.js"></script>
+  <script src="community-lounge.js"></script>
   <script>
     (async () => {
       const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
-      const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // --dump-dom can advance virtual time while the compositor is idle.
+      // Keep the same two-frame wait as the lounge tests, with a bounded fallback.
+      const waitFrame = async () => {
+        for (let i = 0; i < 2; i++) {
+          await new Promise(resolve => {
+            const frame = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+            const timer = setTimeout(() => { cancelAnimationFrame(frame); resolve(); }, 50);
+          });
+        }
+      };
 
       localStorage.removeItem('ag_cl_composer_height_v1');
 
@@ -301,5 +313,5 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
 
   const bodyMatch = dom.match(/<body[^>]*>([\s\S]*?)<\/body>/);
   const body = bodyMatch ? bodyMatch[1].trim() : dom.slice(-400);
-  assert.equal(body, 'PASS', `Chromium E2E 失败: ${body}`);
+  assert.ok(body === 'PASS', `Chromium E2E 失败: ${body.slice(0, 1024)}`);
 });

@@ -354,6 +354,7 @@ test('2. 右侧 aux 顶栏彻底单排合一：580px / 460px / 360px 三档宽�
         flexWrap: barCs.flexWrap,
         barHeight: Number(barRect.height.toFixed(1)),
         barWidth: Number(barRect.width.toFixed(1)),
+        batchInAux: Boolean(side.querySelector('[data-testid="ag-batch-header-bar"]')),
         hasUnifiedActions: Boolean(actions),
         dupHdrDisplay: dupHdrCs ? dupHdrCs.display : 'none',
         dupHdrHeight: dupHdr ? Number(dupHdr.getBoundingClientRect().height.toFixed(1)) : 0,
@@ -368,6 +369,8 @@ test('2. 右侧 aux 顶栏彻底单排合一：580px / 460px / 360px 三档宽�
 
   const expectedDensities = { 580: 'wide', 460: 'compact', 360: 'tight' };
   for (const s of samples) {
+    assert.equal(s.batchInAux, false, '会话批量操作栏不得占用原生右栏');
+    assert.ok(Math.abs(s.barWidth - s.width) <= 1, '顶栏应占满右栏宽度 ' + JSON.stringify(s));
     assert.equal(s.density, expectedDensities[s.width], `[${s.width}px] data-aux-bar-density 应为 ${expectedDensities[s.width]}，实际=${s.density}`);
     assert.equal(s.flexWrap, 'nowrap', `[${s.width}px] #dock-aux-context-bar 必须为 flex-wrap: nowrap`);
     assert.equal(s.headerWrapAttr, null, `[${s.width}px] 不得设置 data-header-wrap 折行属性`);
@@ -657,6 +660,12 @@ test('4. 精简 -> 完整切换：宿主下一帧才插入原生右栏时仅 1 �
     const nativeAux = document.getElementById('native-aux-panel');
     const mountedInsideNativeAux = Boolean(nativeAux && nativeAux.contains(host));
 
+    // The live resize pass deliberately clears offscreen flags. Wait for
+    // the settled layout without extending the mount/overlay observation.
+    const deadline = performance.now() + 3000;
+    while (!sr.querySelector('.fsp-card[data-fsp-offscreen="true"]') && performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
     // 检查次屏卡片是否启用了 content-visibility: auto
     const allCards = Array.from(sr.querySelectorAll('.fsp-card')).map((c) => ({
       id: c.id || c.getAttribute('data-fsp-id') || '',

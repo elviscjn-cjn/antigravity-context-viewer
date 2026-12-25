@@ -395,26 +395,34 @@ test('Issue #350: changing only a secondary host accent refreshes controls witho
 test('Issue #350: chat canvas wins over a theme and clearing both leaves no stale CSS on the host or document', () => {
   const { sb, hostStyle, rootStyle } = loadColorsHelpers();
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
-  const start = source.indexOf('const syncHostChatCanvasBg =');
+  let now = 1000;
+  sb.Date = class extends Date { static now() { return now; } };
+  const start = source.indexOf('let _lastHostChatCanvasBgCache =');
+  assert.notEqual(start, -1);
   const end = source.indexOf('\n  };', start);
-  sb._lastHostChatCanvasBgCache = { sig: '', at: 0, sampled: '' };
   sb.setStylePropIfChanged = (node, key, next) => node.style.setProperty(key, next);
   sb.removeAttrIfPresent = (node, key) => node.removeAttribute(key);
   const sync = vm.runInContext(source.slice(start, end + 5) + '\n syncHostChatCanvasBg', sb);
   sb.applyHostThemeConfigSnapshot(nord);
-  assert.equal(sync(false), '#2e3440');
+  assert.equal(sync(), '#2e3440');
   sb.document.querySelector = query => query === 'main' ? sb.document.body : null;
   sb.document.body.style.setProperty('background-color', '#002b36');
-  assert.equal(sync(false), '#002b36');
+  now += 319;
+  assert.equal(sync(), '#2e3440', 'unchanged theme reuses the cached sample during the 320 ms window');
+  now += 1;
+  assert.equal(sync(), '#002b36');
+  assert.equal(hostStyle.get('--ag-host-chat-bg'), '#002b36');
+  assert.equal(rootStyle.get('--ag-host-chat-bg'), '#002b36');
   sb.document.body.style.removeProperty('background-color');
   sb.applyHostThemeConfigSnapshot({ ok: true, seedsDark: {} });
-  sync(false);
+  sync();
   assert.ok(!hostStyle.get('--ag-host-chat-bg'));
   assert.ok(!rootStyle.get('--ag-host-chat-bg'));
   sb.document.body.style.setProperty('background-color', '#ffffff');
-  assert.equal(sync(false), '', 'a light canvas must not override a forced dark palette');
+  now += 320;
+  assert.equal(sync(), '', 'a light canvas must not override a forced dark palette');
   sb.syncHostThemeSurfaceCssVars(true);
-  assert.equal(sync(true), '#ffffff');
+  assert.equal(sync(), '#ffffff');
 });
 
 test('Issue #350: already-mounted settings clear same-tone manual colors even if the accent stays unchanged', async () => {

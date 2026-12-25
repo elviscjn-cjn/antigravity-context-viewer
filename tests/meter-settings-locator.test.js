@@ -53,7 +53,8 @@ async function runInRealTimeBrowser(browser, fileUrl, dir, evalExpr) {
     let pageWsUrl = null;
     for (let i = 0; i < 40; i++) {
       const targets = await fetch('http://' + hostPort + '/json/list').then(r => r.json());
-      const page = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl);
+      // Chromium can report a complete about:blank before the fixture navigation commits.
+      const page = targets.find(t => t.type === 'page' && t.url === fileUrl && t.webSocketDebuggerUrl);
       if (page) {
         pageWsUrl = page.webSocketDebuggerUrl;
         break;
@@ -80,11 +81,20 @@ async function runInRealTimeBrowser(browser, fileUrl, dir, evalExpr) {
     });
     try {
       await send('Runtime.enable');
+      let loaded = false;
       for (let i = 0; i < 40; i++) {
-        const ready = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
-        if (ready?.result?.value === 'complete') break;
+        const ready = await send('Runtime.evaluate', {
+          expression: 'location.href === ' + JSON.stringify(fileUrl)
+            + " && document.readyState === 'complete' && !!document.querySelector('aside')",
+          returnByValue: true
+        });
+        if (ready?.result?.value === true) {
+          loaded = true;
+          break;
+        }
         await new Promise(r => setTimeout(r, 50));
       }
+      assert.ok(loaded, 'settings locator fixture did not finish loading');
       const res = await send('Runtime.evaluate', {
         expression: evalExpr,
         awaitPromise: true,

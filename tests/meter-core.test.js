@@ -559,9 +559,28 @@ test('recordModelCalls calibrates from partial streaming usage to final usage an
 test('install script exposes recordCalls in preload and includes local-api in bundled additions', () => {
   const fs = require('fs');
   const path = require('path');
-  const installSrc = [fs.readFileSync(path.join(__dirname, '..', 'lib', 'install.js'), 'utf8'), fs.readFileSync(path.join(__dirname, '..', 'lib', 'modular-installer.js'), 'utf8')].join('\n');
-  assert.ok(installSrc.includes('recordCalls: (calls) => electron_1.ipcRenderer.invoke("context-meter:record-calls", calls)'));
-  assert.ok(installSrc.includes("'local-api.js'"));
+  const installSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'install.js'), 'utf8');
+  const { generateMeterPreloadCode } = require('../lib/modular-installer');
+  assert.match(installSrc, /finalPreload\s*\+=\s*generateMeterPreloadCode\(\)/);
+  const additions = installSrc.match(/const additions = \[([\s\S]*?)\];/);
+  assert.ok(additions && additions[1].includes("'local-api.js'"));
+
+  let api;
+  const calls = [{ callId: 'preload-test' }];
+  const result = { ok: true };
+  require('node:vm').runInNewContext(generateMeterPreloadCode(), {
+    electron_1: {
+      contextBridge: { exposeInMainWorld(name, value) {
+        if (name === 'contextMeterAPI') api = value;
+      } },
+      ipcRenderer: { invoke(channel, payload) {
+        assert.equal(channel, 'context-meter:record-calls');
+        assert.equal(payload, calls);
+        return result;
+      } }
+    }
+  });
+  assert.equal(api.recordCalls(calls), result);
 });
 
 test('calculateReferenceModelCost: Gemini 3.8 Flash 2026-11-08 fixture matches $211.64 and enforces cache discount', () => {

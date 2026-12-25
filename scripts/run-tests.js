@@ -429,6 +429,14 @@ function buildTestChildEnv(baseEnv, tempRoot) {
     if (lower === 'temp' || lower === 'tmp' || lower === 'tmpdir') continue;
     nextEnv[k] = v;
   }
+  // CDP and --dump-dom fixtures historically use different browser overrides.
+  // Respect explicit choices while filling missing aliases for the child suite.
+  const browser = nextEnv.AG_CM_TEST_BROWSER || nextEnv.AG_TEST_BROWSER_PATH || nextEnv.CHROME_PATH;
+  if (browser) {
+    nextEnv.AG_CM_TEST_BROWSER ||= browser;
+    nextEnv.AG_TEST_BROWSER_PATH ||= browser;
+    nextEnv.CHROME_PATH ||= browser;
+  }
   nextEnv.TEMP = tempRoot;
   nextEnv.TMP = tempRoot;
   nextEnv.TMPDIR = tempRoot;

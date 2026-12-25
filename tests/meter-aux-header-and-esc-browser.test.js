@@ -1219,6 +1219,7 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
         maxBtnBg
       };
     })()`);
+    assert.ok(Math.abs(tab540.panelW - 540) <= 1, '原生右栏不得被会话列表控件挤占 ' + JSON.stringify(tab540));
     assert.equal(tab540.hasResetBtn, true, '修改预设后必须显示 [重置] 按钮');
     assert.ok(tab540.pbarHeight <= 36 && tab540.sameRow, `540px 单栏带 [重置] 按钮时预设栏必须稳居单行不掉行: ${JSON.stringify(tab540)}`);
     assert.equal(tab540.sheetBg, 'rgb(24, 24, 24)', '辅助栏开启时 .agy-sheet 必须统一为主会话底色 rgb(24, 24, 24)');

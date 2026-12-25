@@ -261,7 +261,16 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
   try {
     await verifyMod.seedRichSessionForStage4(cdp);
     await sleep(300);
-    await verifyMod.openDetailedContextFullpage(cdp);
+    await cdp.evaluate(`(async () => {
+      const api = window.__AGContextMeter;
+      api.setDockPositionForTest('flow', { persist: false });
+      api.showPanel('none');
+      window.__setAuxSidebarOpenForTest(false);
+      const history = await window.contextMeterAPI.getTokenHistory();
+      api.setTokenHistoryForTest(history);
+      return true;
+    })()`);
+    assert.ok((await verifyMod.openDetailedContextFullpage(cdp)).opened);
     await sleep(500);
     if (framesDir) await injectVisualCursor(cdp);
 
@@ -286,7 +295,8 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       // 找一根有可见高度且上方有明显空白的短柱
       const valid = bars.filter((b) => b.tokRect.height >= 4 && (b.tokRect.top - b.colRect.top) >= 20);
       valid.sort((a, b) => a.tokRect.height - b.tokRect.height);
-      const shortBar = valid[0] || bars[0];
+      const shortBar = valid[0];
+      if (!shortBar) throw new Error('No visible short usage bar in seeded history');
       const shortIdx = bars.findIndex((b) => b.date === shortBar.date);
       const neighborBar = bars[shortIdx + 1] || bars[shortIdx - 1];
       return { totalCols: cols.length, shortBar, neighborBar };
@@ -689,23 +699,38 @@ test('会话检视台切换主题、跨步拖选与收起辅助栏后打开独�
       api.setDisplayMode('full');
       api.showPanel('none');
       window.__setAuxSidebarOpenForTest(false);
-      api.switchSessionViewTab('context', { forceRender: true });
+      // The context and stream tabs were retired. Test the shipped
+      // inspector directly, including its timeline and palette changes.
+      const container = document.createElement('section');
+      container.id = 'test-inspector';
+      container.style.cssText = 'position:fixed;inset:32px;z-index:2147483646;overflow:auto';
+      document.body.appendChild(container);
+      window.__testInspector = window.renderContextInspectorInto(container, {
+        usedTokens: 125300,
+        budgetTokens: 1000000,
+        timeline: { turns: [1, 2, 3].map(i => ({
+          turnIndex: i,
+          calls: [{ stepIndex: i, turnIndex: i, inputTokens: 42000 * i, cacheReadTokens: 36000 * i, outputTokens: 600 * i }]
+        })) }
+      });
     })()`);
     for (const theme of ['light', 'dark']) {
-      await cdp.evaluate(`window.__AGContextMeter.setThemeModeAndSyncForTest('${theme}')`);
-      await sleep(450);
       const geo = await cdp.evaluate(`(() => {
-        const view = document.querySelector('[data-om-session-view=context] .om-ctx-scroll');
+        const container = document.getElementById('test-inspector');
+        window.__testInspector.setTheme('${theme}');
+        const view = container.querySelector('.om-ctx-scroll');
         return [view.dataset.theme, view.querySelectorAll('[data-track]').length, view.clientWidth > 0, view.scrollWidth - view.clientWidth];
       })()`);
       assert.deepEqual(geo, [theme, 2, true, 0]);
     }
-    await cdp.evaluate("document.querySelector('[data-om-tab=stream]').click()");
-    await sleep(300);
-    const points = await cdp.evaluate(`Array.from(document.querySelectorAll('[data-om-session-view=stream] .om-pulse'), node => {
-      const r = node.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    })`);
+    const points = await cdp.evaluate(`(() => {
+      const chart = document.querySelector('#test-inspector .om-ctx-timeline-chart');
+      chart.scrollIntoView({ block: 'center', behavior: 'instant' });
+      return Array.from(chart.querySelectorAll('.om-pulse'), node => {
+        const r = node.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+    })()`);
     assert.equal(points.length, 3);
     const mouse = (type, pt) => cdp.send('Input.dispatchMouseEvent', {
       type, ...pt, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1
@@ -714,8 +739,14 @@ test('会话检视台切换主题、跨步拖选与收起辅助栏后打开独�
     await mouse('mouseMoved', points[1]);
     await mouse('mouseMoved', points[2]);
     await mouse('mouseReleased', points[2]);
-    assert.equal(await cdp.evaluate(`document.querySelectorAll('[data-om-session-view=stream] .om-pulse[aria-pressed=true]').length`), 3);
-    await cdp.evaluate("document.querySelector('[data-om-tab=studio]').click()");
+    assert.equal(await cdp.evaluate(`document.querySelectorAll('#test-inspector .om-pulse[aria-pressed=true]').length`), 3);
+    await cdp.evaluate(`(() => {
+      const container = document.getElementById('test-inspector');
+      window.__testInspector.cleanup();
+      delete window.__testInspector;
+      container.remove();
+      document.querySelector('[data-om-tab=studio]').click();
+    })()`);
     await sleep(650);
     const studio = await cdp.evaluate(`(() => {
       const host = document.querySelector('#ag-context-meter');
