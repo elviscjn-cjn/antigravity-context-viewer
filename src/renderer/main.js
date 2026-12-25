@@ -4570,7 +4570,84 @@
   let deferredLatestCallDomDirty = false;
   let lastDockPosFormSig = '';
   let hostLayoutDomDirty = true;
+  const MAX_CACHED_CONV_VIEW_ELS = 4;
+  let cachedConvViewEls = [];
   let cachedConvViewEl = null;
+
+  function pruneDisconnectedConvViewCache() {
+    let writeIdx = 0;
+    for (let i = 0; i < cachedConvViewEls.length; i++) {
+      const node = cachedConvViewEls[i];
+      if (node && node.isConnected) {
+        cachedConvViewEls[writeIdx++] = node;
+      }
+    }
+    if (writeIdx !== cachedConvViewEls.length) {
+      cachedConvViewEls.length = writeIdx;
+    }
+    cachedConvViewEl = cachedConvViewEls[0] || null;
+  }
+
+  function touchCachedConvViewEl(el) {
+    if (!el || !el.isConnected) {
+      pruneDisconnectedConvViewCache();
+      return;
+    }
+    const existingIdx = cachedConvViewEls.indexOf(el);
+    if (existingIdx === 0) {
+      cachedConvViewEl = el;
+      return;
+    }
+    if (existingIdx > 0) {
+      cachedConvViewEls.splice(existingIdx, 1);
+      cachedConvViewEls.unshift(el);
+      cachedConvViewEl = el;
+      return;
+    }
+    pruneDisconnectedConvViewCache();
+    cachedConvViewEls.unshift(el);
+    if (cachedConvViewEls.length > MAX_CACHED_CONV_VIEW_ELS) {
+      cachedConvViewEls.length = MAX_CACHED_CONV_VIEW_ELS;
+    }
+    cachedConvViewEl = cachedConvViewEls[0] || null;
+  }
+
+  function seedConvViewCacheIfEmpty() {
+    pruneDisconnectedConvViewCache();
+    if (cachedConvViewEls.length > 0) return;
+    if (typeof document?.querySelectorAll === 'function') {
+      const nodes = document.querySelectorAll('[data-testid="conversation-view"]');
+      for (let i = 0; i < nodes.length && cachedConvViewEls.length < MAX_CACHED_CONV_VIEW_ELS; i++) {
+        const node = nodes[i];
+        if (node && node.isConnected && !cachedConvViewEls.includes(node)) {
+          cachedConvViewEls.push(node);
+        }
+      }
+    } else if (typeof document?.querySelector === 'function') {
+      const node = document.querySelector('[data-testid="conversation-view"]');
+      if (node && node.isConnected) cachedConvViewEls.push(node);
+    }
+    cachedConvViewEl = cachedConvViewEls[0] || null;
+  }
+
+  function containsInCachedConvViewEls(node) {
+    if (!node) return false;
+    let hasDisconnected = false;
+    for (let i = 0; i < cachedConvViewEls.length; i++) {
+      const candidate = cachedConvViewEls[i];
+      if (!candidate || !candidate.isConnected) {
+        hasDisconnected = true;
+        continue;
+      }
+      if (typeof candidate.contains === 'function' && candidate.contains(node)) {
+        if (hasDisconnected) pruneDisconnectedConvViewCache();
+        touchCachedConvViewEl(candidate);
+        return true;
+      }
+    }
+    if (hasDisconnected) pruneDisconnectedConvViewCache();
+    return false;
+  }
   let lastOrbAvoidCache = { sig: '', at: 0, pos: null };
   let cachedMainCapsuleAnchor = null;
   const normalizedCallRecordBySigCache = new Map();
@@ -4704,13 +4781,15 @@
     const search = String(loc?.search || '');
     const segMatch = pathname.match(/^\/c\/([^/?#]+)(?:\/|$)/i) || search.match(/[?&]cascadeId=([^&#]*)/i);
     const rawTokens = segMatch ? safeDecode(segMatch[1]).split('+').map(s => s.trim()).filter(Boolean) : [];
-    const hasBlankSplitPane = rawTokens.includes('_new');
+    const hasBlankSplitPane = rawTokens.some(tok => tok.toLowerCase() === '_new');
     const panes = [];
     const paneSlots = [];
     const seenPane = new Set();
     for (const tok of rawTokens) {
       const lower = tok.toLowerCase();
-      if (UUID_STRICT_RE.test(tok)) {
+      if (lower === '_new') {
+        paneSlots.push('_new');
+      } else if (UUID_STRICT_RE.test(tok)) {
         paneSlots.push(tok);
         if (!seenPane.has(lower)) {
           seenPane.add(lower);
@@ -4719,7 +4798,7 @@
       }
     }
 
-    if (panes.length === 0 && typeof getHostTransportRouteOverride === 'function') {
+    if (panes.length === 0 && !hasBlankSplitPane && typeof getHostTransportRouteOverride === 'function') {
       const override = getHostTransportRouteOverride();
       if (override && Array.isArray(override.panes)) {
         for (const tok of override.panes) {
@@ -4727,6 +4806,7 @@
           if (UUID_STRICT_RE.test(tok) && !seenPane.has(lower)) {
             seenPane.add(lower);
             panes.push(tok);
+            paneSlots.push(tok);
           }
         }
       }
@@ -4734,14 +4814,18 @@
 
     const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
     const rawFocused = focusMatch ? safeDecode(focusMatch[1]).trim() : null;
-    const focusedIsBlankPane = rawFocused === '_new';
+    const focusedIsBlankPane = Boolean(rawFocused && rawFocused.toLowerCase() === '_new');
     const transportActiveId = (!rawFocused && panes.length > 0 && typeof getHostTransportRouteOverride === 'function')
       ? getHostTransportRouteOverride()?.activeId || null
       : null;
-    const focusedPaneId = (rawFocused && panes.find(id => sameRouteId(id, rawFocused)))
-      || (transportActiveId && panes.find(id => sameRouteId(id, transportActiveId)))
-      || panes[0]
-      || null;
+    const focusedPaneId = focusedIsBlankPane
+      ? null
+      : (
+        (rawFocused && panes.find(id => sameRouteId(id, rawFocused)))
+        || (transportActiveId && panes.find(id => sameRouteId(id, transportActiveId)))
+        || panes[0]
+        || null
+      );
 
     const sideChats = [];
     const pushSideChat = (parsed, title = '', active = false) => {
@@ -4781,7 +4865,7 @@
     ];
     const sideKey = sideChats.map(s => `${s.kind}:${s.id}${s.isActiveTab ? '*' : ''}`).join(',');
     return {
-      panes, paneSlots, focusedPaneId, focusedIsBlankPane, hasBlankSplitPane,
+      panes, sessionIds: panes, paneSlots, focusedPaneId, focusedIsBlankPane, hasBlankSplitPane,
       sideChat, sideChats, activeSideChatId: sideChat?.id || null,
       targets, isMultiSession: targets.length > 1 || paneSlots.length > 1,
       layoutKey: `${paneSlots.join('+')}|${focusedPaneId || ''}|${focusedIsBlankPane ? 'blank' : ''}|${sideKey}`
@@ -4810,7 +4894,8 @@
       }
     }
     let pinned = state.pinnedViewRoute || null;
-    if (pinned && state.lastHostFocusedRoute && layout.focusedPaneId && !sameRouteId(state.lastHostFocusedRoute, layout.focusedPaneId)) {
+    const hostFocusedRoute = layout.focusedIsBlankPane ? '_new' : (layout.focusedPaneId || null);
+    if (pinned && hostFocusedRoute && (state.lastHostFocusedRoute ? !sameRouteId(state.lastHostFocusedRoute, hostFocusedRoute) : layout.focusedIsBlankPane)) {
       pinned = null;
     }
     if (
@@ -4829,11 +4914,11 @@
     if (commit) {
       state.lockedSessionId = locked;
       state.pinnedViewRoute = pinned;
-      state.lastHostFocusedRoute = layout.focusedPaneId || null;
+      state.lastHostFocusedRoute = hostFocusedRoute;
       state.lastActiveSideChatId = layout.activeSideChatId || null;
       state.layout = layout;
     }
-    return locked || pinned || layout.focusedPaneId || layout.sideChat?.id || null;
+    return locked || pinned || layout.focusedPaneId || layout.panes?.[0] || layout.sideChat?.id || null;
   }
 
   const route = () => resolveEffectiveRoute(parseConversationLayout(), true);
@@ -5757,6 +5842,8 @@
     }
     try { resizeObserver?.disconnect?.(); } catch { }
     try { hostDomObserver?.disconnect?.(); } catch { }
+    cachedConvViewEls = [];
+    cachedConvViewEl = null;
     try { hostTargetedAttrObserver?.disconnect?.(); } catch { }
     disconnectBrandObserver();
     detachCrossWorldSupersedeListener();
@@ -17004,7 +17091,7 @@
 
       const rawPanes = orderedComposers.map((composerEl, idx) => {
         const paneEl = resolveExclusivePaneEl(composerEl);
-        const explicitId = String(
+        const rawExplicitId = String(
           paneEl?.getAttribute?.('data-cascade-id')
           || paneEl?.getAttribute?.('data-session-id')
           || paneEl?.getAttribute?.('data-conversation-id')
@@ -17013,7 +17100,14 @@
           || composerEl?.getAttribute?.('data-session-id')
           || ''
         ).trim();
-        const sessionId = explicitId || rawSlots[idx] || (orderedComposers.length === 1 ? (state.route || layout?.focusedPaneId || '') : '') || '';
+        const explicitId = rawExplicitId.toLowerCase() === '_new' ? '' : rawExplicitId;
+        const rawSlot = String(rawSlots[idx] || '').trim();
+        const isBlankSlot = rawSlot.toLowerCase() === '_new';
+        const slotSessionId = isBlankSlot ? '' : rawSlot;
+        const fallbackSingleId = (!isBlankSlot && orderedComposers.length === 1)
+          ? (layout?.focusedIsBlankPane ? '' : (state.route || layout?.focusedPaneId || ''))
+          : '';
+        const sessionId = explicitId || slotSessionId || fallbackSingleId || '';
         const nativePaneId = String(paneEl?.getAttribute?.('data-pane-id') || '').trim();
         const paneKey = nativePaneId ? `pane-id-${nativePaneId}` : `pane-${idx}-${sessionId || 'anon'}`;
         const domFocused = Boolean(
@@ -17032,6 +17126,7 @@
           paneKey,
           paneIndex: idx,
           sessionId,
+          isBlankSlot,
           paneEl,
           composerEl,
           toolbars,
@@ -17041,8 +17136,11 @@
       });
 
       let primaryIdx = rawPanes.findIndex(p => p.domFocused);
+      if (primaryIdx < 0 && layout?.focusedIsBlankPane) {
+        primaryIdx = rawPanes.findIndex(p => p.isBlankSlot || !p.sessionId);
+      }
       if (primaryIdx < 0) {
-        const focusedId = layout?.focusedPaneId || state.route || '';
+        const focusedId = layout?.focusedIsBlankPane ? '' : (layout?.focusedPaneId || state.route || '');
         if (focusedId) primaryIdx = rawPanes.findIndex(p => sameRouteId(p.sessionId, focusedId));
       }
       if (primaryIdx < 0 && lastActiveDomPaneKey) {
@@ -17153,7 +17251,7 @@
     const seenIds = new Set();
     const pushId = (raw) => {
       const clean = String(raw || '').trim();
-      if (!clean) return;
+      if (!clean || clean.toLowerCase() === '_new') return;
       const lower = clean.toLowerCase();
       if (seenIds.has(lower)) return;
       seenIds.add(lower);
@@ -17569,7 +17667,7 @@
             primaryPane.composerEl.after?.(csbBar);
           }
           setAttrIfChanged(csbBar, 'data-ag-csb-pane-key', primaryPane.paneKey);
-          setAttrIfChanged(csbBar, 'data-ag-csb-session-id', primaryPane.sessionId || state.route || '');
+          setAttrIfChanged(csbBar, 'data-ag-csb-session-id', primaryPane.isBlankSlot ? '' : (primaryPane.sessionId || state.route || ''));
           if (csbBar.hidden) csbBar.hidden = false;
           primaryPaneMounted = true;
         }
@@ -20235,17 +20333,17 @@
 
         if (Array.isArray(mutations) && mutations.length > 0) {
           const isIdleConv = !state.compacting && !state.lastDomCompactingActive && !isHostStreamingOrGeneratingActive() && state.lastDomCompactedBannerCount >= 0;
-          if (cachedConvViewEl && !cachedConvViewEl.isConnected) cachedConvViewEl = null;
-          if (!cachedConvViewEl && typeof document?.querySelector === 'function') {
-            cachedConvViewEl = document.querySelector('[data-testid="conversation-view"]');
-          }
+          seedConvViewCacheIfEmpty();
           const isInsideConvFast = (node) => {
             if (!node) return false;
             if (cachedConvViewEl && cachedConvViewEl.isConnected && typeof cachedConvViewEl.contains === 'function' && cachedConvViewEl.contains(node)) {
               return true;
             }
+            if (containsInCachedConvViewEls(node)) {
+              return true;
+            }
             const found = node.closest?.('[data-testid="conversation-view"]');
-            if (found && !cachedConvViewEl) cachedConvViewEl = found;
+            if (found) touchCachedConvViewEl(found);
             return Boolean(found);
           };
           const inspectMutation = (m) => {
@@ -20361,7 +20459,10 @@
           if (m.type === 'childList') {
             const tgt = m.target;
             const tgtEl = tgt && tgt.nodeType === 1 ? tgt : tgt?.parentElement;
-            if (tgtEl && cachedConvViewEl && cachedConvViewEl.isConnected && typeof cachedConvViewEl.contains === 'function' && cachedConvViewEl.contains(tgtEl)) {
+            if (tgtEl && (
+              (cachedConvViewEl && cachedConvViewEl.isConnected && typeof cachedConvViewEl.contains === 'function' && cachedConvViewEl.contains(tgtEl))
+              || containsInCachedConvViewEls(tgtEl)
+            )) {
               return false;
             }
             if (tgt && tgt.nodeType === 1 && (tgt.hasAttribute?.('data-side-panel-open') || tgt.hasAttribute?.('data-aux-pane-open'))) return true;
@@ -81520,6 +81621,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     syncFocusedWorkspacePaneFromTargetForTest: (node) => syncFocusedWorkspacePaneFromTarget(node),
     syncMultiSessionWorkspacePanesForTest: (opts = { force: true }) => syncMultiSessionWorkspacePanes(opts),
     discoverVisibleSessionPanesForTest: () => discoverVisibleSessionPanes(),
+    getConvViewCacheStateForTest: () => ({
+      size: cachedConvViewEls.length,
+      max: MAX_CACHED_CONV_VIEW_ELS,
+      head: cachedConvViewEl,
+      items: cachedConvViewEls.slice()
+    }),
     isChatWorkspacePaneNotAuxForTest: (node) => isChatWorkspacePaneNotAux(node),
     tickForTest: () => tick(),
     setPlanStatusForTest: (planStatus) => {
