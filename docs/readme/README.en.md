@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.45 (2026-12-25)</b> · Adds file-locked <code>hooks.json</code> transactions &amp; external script backups, enforces backend community credential guards &amp; strict-proxy Star tunnel cleanup, preserves host <code>dist/assets</code> on in-place restore &amp; avoids offline WSL drive hangs, includes <code>cacheWrite</code> in Usage Billing token totals, disconnects idle 120Hz Community Lounge body observers, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.46 (2026-12-25)</b> · Accelerates CloudCode Brotli recompression &amp; bounds decompression buffers, enforces <code>0o600</code> atomic CLI session files &amp; <code>--state-dir</code> isolation across subcommands, eliminates main-area 240Hz <code>Ctrl</code> hit-test storms, pairs Antigravity 2.43.1 split-pane storage pills &amp; bookmark stars, guards Session Timeline waterfall canvases on ultra-long sessions, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

@@ -1,21 +1,21 @@
-# v1.1.45
+# v1.1.46
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.45_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.45_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.45_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.45.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.46_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.46_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.46_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.46.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Hook 配置跨流程文件锁、用户外部脚本还原与嵌入式 Python 重定向白名单**. 为 `hooks.json` 并发读写加入同目录文件锁保护, 在关闭防沉默提醒时自动还原备份的用户原有外部脚本并保留非托管 Hook 项; 为嵌入式 Python 下载加入 HTTPS 与官方域名重定向白名单及独占私有临时目录落盘.
-- **社区后端敏感信息护栏、Win32 gh.exe JSON 输入与严格代理隧道回收**. 为后端创建 Issue 与 PR 入口补齐本机路径和密钥正则拦截, 在 Windows 上优先解析 `gh.exe` 并采用临时 JSON `--input` 传参, 为磁盘 ETag 绑定鉴权指纹; 支持者铭牌网络请求全生命周期销毁代理隧道 Socket 并在严格代理模式下禁止回退直连.
-- **原地恢复宿主资源保护、全模块构建指纹与 WSL 免跨盘阻塞**. 原地恢复 `--in-place` 仅清理插件自有目录以完整保留宿主 `dist/assets`, 隔离编程调用时的 `process.argv` 并支持 `--path=` 等号语法; 构建指纹覆盖全部运行时后端模块, 且在 WSL 单用户未首次启动场景下避免同步遍历 `/mnt` 离线挂载盘.
-- **账单中心缓存写入 Token 口径闭合、协同中心输入法保活与社区页 120Hz 减负**. 将 `cacheWrite` 完整计入账单中心总 Token、堆叠拆分与配额单价折算并消除滑块同步二次回流, 为配额活动页补齐 `Gemini Helium` 与 `Claude Opus 4.7` 展示名及阈值框输入法复位; 保护协同中心搜索框在输入法组合期间不被后台刷新销毁, 修复 `>32MB` Swarm 看板流式行数统计与双栏辅助栏 `+` 菜单误卸载, 并在社区侧栏按钮就绪后立即断开全文档 `bodyAnchorObserver`, 继续优化整体流畅性与稳定性.
+- **本地代理 Brotli 轻量重压缩、解压上限保护与自定义模型多轮兼容**. 为代理载荷解压补齐 `maxOutputLength` 阈值保护并将 Brotli 重压缩调优至轻量质量档以降低主线程阻塞, 区分上下文覆盖开关与自定义模型代理状态以避免关闭开关回弹, 兼容远端同端口网关; 修复 OpenAI Responses 协议 `assistant` 轮次内联文本块类型与带网关前缀的 Claude 思考预算匹配.
+- **CLI 特权文件 0o600 原子落盘、--state-dir 全子命令隔离与看板进程校验**. 为 `.live-session.json`、`watch-meta.json` 与 `.cli-ui-server.json` 统一补齐 `0o600` 权限原子写入, 为 `enhance`、`modules` 及 `proxy:*` 子命令透传 `--state-dir` 隔离目录; 为 TLS 代理探活开启默认证书校验与 4KB 缓冲上限, 保留 `EPERM` 存活锁, 并为 CLI 本地看板补齐无 shell 浏览器唤起与 PID 身份复核.
+- **构成条未知分组聚合、120Hz 横向滚轮合帧与多面板闲置监听清理**. 防止多个未知上下文分组在构成条中同键覆盖并支持 21 国语言动态缓存, 为横向标签导航引入单帧 `rAF` 滚轮合并与祖先脱树自动销毁, 支持多套餐页实例独立收起滚轮; 为模型速度对比与上下文洞察全屏页补齐拖拽失焦自愈、隐藏态零滚动重算、按需挂载拖拽监听与流式吐字观察短路.
+- **主区 Ctrl 悬停零命中风暴、Antigravity 2.43.1 双栏存储/书签锚定与时间线超长画布保护**. 为侧栏批量扫选增加侧栏边界预筛以消除主对话区按住 `Ctrl` 时的 `elementFromPoint` 高频调用; 在 Antigravity 2.43.1 左右双栏模式下将顶部存储体积胶囊与书签星标准确锚定至当前聚焦窗格, 并优化会话时间线按需拖拽监听与超长会话瀑布画布高度上限保护, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1145-en">
+<details id="v1146-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.45_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.45_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.45_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.45.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.46_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.46_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.46_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.46.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **File-Locked Hook Transactions, External Script Restoration & HTTPS Python Redirect Whitelists**. Serialized concurrent `hooks.json` read-modify-write flows with file locks, restored backed-up user scripts (`.external.bak`) when disabling Anti-Silence Nudge without touching unmanaged hooks, and enforced HTTPS host whitelists plus `0o700` `mkdtemp` directories for embedded Python downloads.
-- **Backend Community Credential Guards, Win32 gh.exe JSON Input & Strict-Proxy Socket Cleanup**. Enforced sensitive-path and token regex checks across backend Issue/PR creation endpoints, resolved `gh.exe` on Windows with `0o600` temporary `--input` JSON payloads and auth-scoped ETag caches, and guaranteed proxy tunnel socket destruction without direct-connection fallbacks under strict proxy mode.
-- **In-Place Restore Host Asset Protection, Full-Runtime Build Hashes & Non-Blocking WSL Discovery**. Preserved native host `dist/assets` directories during `--in-place` restores while isolating programmatic `restore()` calls from `process.argv` and supporting `--path=` syntax, expanded bundle build hashes across all runtime backend modules, and avoided synchronous `/mnt/*` scans on single-user WSL setups.
-- **Cache-Write Billing Token Closure, IME-Safe Collab Search & Zero-Idle 120Hz Lounge Observers**. Included `cacheWrite` tokens in Usage Billing Center totals, breakdowns, and quota-rate calculations while batching slider thumb geometry reads, mapped `Gemini Helium` and `Claude Opus 4.7` in Quota Activity with per-input IME reset guards, preserved active IME search inputs in Agent Collaboration Hub and streaming line counts for `>32MB` Swarm boards, scoped split-pane `+` menu launchers, and disconnected `bodyAnchorObserver` once the Community Lounge sidebar button is mounted, with continued performance and stability optimizations.
+- **Fast CloudCode Brotli Recompression, Decompression Caps & Multi-Turn Custom Protocol Fixes**. Bounded proxy payload decompression with `maxOutputLength`, tuned Brotli recompression quality to eliminate main-thread stalls, decoupled context-override toggles from custom-model proxy liveness, checked loopback hosts before reporting proxy loops, and fixed OpenAI Responses `assistant` `output_text` parts plus namespaced Claude budget matching.
+- **0o600 Atomic CLI Session Files, Full --state-dir Subcommand Isolation & Verified UI Reuse**. Enforced `0o600` atomic writes for `.live-session.json`, `watch-meta.json`, and `.cli-ui-server.json`, propagated `--state-dir` across `enhance`, `modules`, and `proxy:*` commands, enabled TLS certificate verification and 4KB buffer caps on proxy probes, preserved `EPERM` live locks, and replaced shell `start` browser launches with shell-free handlers and PID-verified server reuse.
+- **Context Breakdown Group Preservation, 120Hz rAF Wheel Coalescing & Zero-Idle Listeners**. Prevented multiple unknown context groups from colliding on a single DOM key while keying category caches by active locale, coalesced 120Hz horizontal wheel scrolling into single `rAF` frames with detached-root self-cleanup, isolated multi-instance plan wheel listeners, and added drag blur self-healing plus on-demand sash listeners across Model Speed Arena and Context Insights.
+- **Sidebar-Bounded Ctrl Sweep Guards, Antigravity 2.43.1 Split-Pane Anchoring & Timeline Canvas Caps**. Short-circuited `Ctrl` sweep hit-testing outside the left sidebar to eliminate main-area `elementFromPoint` churn, anchored topbar storage pills and bookmark stars to the active `data-focused` split pane in Antigravity 2.43.1, and guarded Session Timeline waterfall canvas dimensions on ultra-long sessions with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.46 - 2026-12-25
+
+### 简体中文
+- 为本地代理补齐解压体积上限与轻量级 Brotli 重压缩, 分离上下文覆盖开关状态并修复自定义模型 Responses 多轮文本块类型.
+- 为 CLI 会话与锁文件补齐 `0o600` 原子写盘与全子命令 `--state-dir` 隔离, 加固 TLS 探活校验与本地看板无 shell 唤起及 PID 复核.
+- 修复构成条多未知分组同键覆盖与语言缓存, 合帧 120Hz 横向滚轮滚动, 清理模型测速与洞察全屏页的闲置全局监听.
+- 消除主区 `Ctrl` 悬停命中风暴, 适配 Antigravity 2.43.1 双栏焦点窗格的存储胶囊与书签星标绑定, 保护会话时间线超长瀑布画布并继续优化.
+
+### English
+- Bounded CloudCode decompression buffers with fast Brotli recompression, decoupled context-override toggles, and fixed Responses `output_text` parts plus namespaced Claude budget matching.
+- Enforced `0o600` atomic CLI session files, full `--state-dir` subcommand propagation, TLS probe verification, and shell-free PID-verified CLI UI browser launches.
+- Preserved multiple unknown Context Breakdown groups across 21 locales, coalesced 120Hz horizontal wheel scrolling, and removed idle global listeners in Model Speed Arena and Context Insights.
+- Eliminated main-area `Ctrl` sweep hit-test storms, anchored Antigravity 2.43.1 split-pane storage pills and bookmark stars to focused panes, guarded Session Timeline waterfall canvases on long sessions, and delivered continued optimizations.
 
 ## v1.1.45 - 2026-12-25
 
