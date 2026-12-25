@@ -7139,9 +7139,30 @@
     return wrap;
   }
 
-  function isDocHidden(docRef) {
-    if (!docRef) return false;
-    return docRef.hidden === true || docRef.visibilityState === 'hidden';
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+  function isWindowMinimizedOffscreen(winObj) {
+    if (!winObj) return false;
+    try {
+      const sx = winObj.screenX;
+      if (sx !== undefined && sx !== null && sx !== '') {
+        const n = Number(sx);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+      const sy = winObj.screenY;
+      if (sy !== undefined && sy !== null && sy !== '') {
+        const n = Number(sy);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isDocHidden(docRef, winRef = null) {
+    if (docRef && (docRef.hidden === true || docRef.visibilityState === 'hidden')) return true;
+    const w = winRef || docRef?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (isWindowMinimizedOffscreen(w)) return true;
+    return false;
   }
 
   function setAttrIfChanged(el, name, val) {
@@ -7179,6 +7200,8 @@
 
   function createCompactRightPaneController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isHiddenNow = () => isDocHidden(doc, win);
     let rootEl = null;
     let mountedScrollEl = null;
     let mountedOverviewEl = null;
@@ -7299,13 +7322,13 @@
 
     function syncCooldownTickTimer(qModel) {
       clearCooldownTickTimer();
-      if (disposed || !activeDesired || isDocHidden(doc)) return;
+      if (disposed || !activeDesired || isHiddenNow()) return;
       const remain = Number(qModel?.cooldownRemainSec || 0);
       if (!(remain > 0) || qModel?.refreshing) return;
       const tickMs = Number(opts.cooldownTickIntervalMs) > 0 ? Number(opts.cooldownTickIntervalMs) : 1000;
       cooldownTickTimer = setTimeout(() => {
         cooldownTickTimer = null;
-        if (disposed || !activeDesired || isDocHidden(doc)) return;
+        if (disposed || !activeDesired || isHiddenNow()) return;
         if (typeof opts.onCooldownTick === 'function') {
           try { opts.onCooldownTick(); } catch { }
           return;
@@ -7353,7 +7376,7 @@
       clearKernelXrayTickTimer();
       if (disposed || !activeDesired) return;
       if (!rootEl || !rootEl.isConnected) return;
-      if (isDocHidden(doc)) return;
+      if (isHiddenNow()) return;
       const snap = ctxModel?.kernelXray;
       const kxApi = resolveKernelXrayApi();
       if (!snap || !snap.isRunning || !kxApi) return;
@@ -7362,7 +7385,7 @@
       const startedSnapAt = Number(snap.generatedAtMs || Date.now());
       kernelXrayTickTimer = setTimeout(() => {
         kernelXrayTickTimer = null;
-        if (disposed || !activeDesired || isDocHidden(doc) || !rootEl || !rootEl.isConnected) return;
+        if (disposed || !activeDesired || isHiddenNow() || !rootEl || !rootEl.isConnected) return;
         const timerNode = rootEl.querySelector?.('[data-testid="ag-compact-kernel-xray-timer"]');
         if (timerNode && lastContextModel?.kernelXray?.isRunning) {
           const nextElapsed = Math.max(baseMs, baseMs + Math.max(0, Date.now() - startedSnapAt));
@@ -7405,13 +7428,13 @@
       clearCacheWarmthTickTimer();
       if (disposed || !activeDesired) return;
       if (!rootEl || !rootEl.isConnected || contextCollapsed) return;
-      if (isDocHidden(doc)) return;
+      if (isHiddenNow()) return;
       const cw = ctxModel?.cacheWarmth;
       if (!cw || !cw.active || (cw.state !== 'warm' && cw.state !== 'expiring')) return;
       const tickMs = Number(opts.cacheWarmthTickIntervalMs) > 0 ? Number(opts.cacheWarmthTickIntervalMs) : 1000;
       cacheWarmthTickTimer = setTimeout(() => {
         cacheWarmthTickTimer = null;
-        if (disposed || !activeDesired || isDocHidden(doc)) return;
+        if (disposed || !activeDesired || isHiddenNow()) return;
         const updated = updateCacheWarmthDomInPlace(Date.now());
         if (updated && (updated.state === 'warm' || updated.state === 'expiring')) {
           syncCacheWarmthTickTimer(lastContextModel);
@@ -7426,7 +7449,7 @@
         pendingHiddenSync = false;
         return;
       }
-      if (explicitHidden || isDocHidden(doc)) {
+      if (explicitHidden || isHiddenNow()) {
         pendingHiddenSync = true;
         return;
       }
@@ -7468,7 +7491,7 @@
         stopRemountWatch();
         return;
       }
-      if (isDocHidden(doc)) {
+      if (isHiddenNow()) {
         if (rootEl) setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
@@ -7553,7 +7576,7 @@
 
     function tryInstantRemount() {
       if (disposed || !activeDesired || !lastContextModel) return false;
-      if (isDocHidden(doc)) {
+      if (isHiddenNow()) {
         remountWatchDeferred = true;
         stopRemountWatch();
         return false;
@@ -7588,7 +7611,7 @@
 
     function startRemountWatch() {
       if (disposed || !activeDesired || remountWatchTimer) return;
-      if (isDocHidden(doc)) {
+      if (isHiddenNow()) {
         remountWatchDeferred = true;
         return;
       }
@@ -7598,7 +7621,7 @@
           stopRemountWatch();
           return;
         }
-        if (isDocHidden(doc)) {
+        if (isHiddenNow()) {
           remountWatchDeferred = true;
           stopRemountWatch();
           return;
@@ -7622,7 +7645,7 @@
 
     function scheduleFastRemountBurst() {
       if (disposed || !activeDesired) return;
-      if (isDocHidden(doc)) {
+      if (isHiddenNow()) {
         remountWatchDeferred = true;
         pendingHiddenSync = true;
         return;
@@ -7652,6 +7675,9 @@
       addTrackedListener(doc, 'click', onDocClick, true);
       addTrackedListener(doc, 'keydown', onDocKeyDown, true);
       addTrackedListener(doc, 'visibilitychange', onDocVisibilityChange, false);
+      if (win && typeof win.addEventListener === 'function') {
+        addTrackedListener(win, 'focus', onDocVisibilityChange, false);
+      }
     }
 
     function ensureStyle() {
@@ -7871,11 +7897,11 @@
           const prevW = lastMeasuredPaneWidth;
           lastMeasuredPaneWidth = nextW;
           hasResizeMeasuredWidth = true;
-          if (rootEl && !explicitHidden && !isDocHidden(doc)) {
+          if (rootEl && !explicitHidden && !isHiddenNow()) {
             setAttrIfChanged(rootEl, 'data-wide', nextW >= 420 ? 'true' : 'false');
           }
           if (Math.abs(nextW - prevW) < 1) return;
-          if (!lastContextModel || explicitHidden || isDocHidden(doc)) return;
+          if (!lastContextModel || explicitHidden || isHiddenNow()) return;
           const nextBottomSig = buildBottomRenderSig(lastContextModel, lastQuotaModel, nextW);
           if (nextBottomSig === lastBottomSig) return;
           const rafFn = winRef?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
@@ -7883,7 +7909,7 @@
             if (paneResizeRaf !== null) return;
             paneResizeRaf = rafFn(() => {
               paneResizeRaf = null;
-              if (!disposed && activeDesired && !explicitHidden && !isDocHidden(doc) && lastContextModel) {
+              if (!disposed && activeDesired && !explicitHidden && !isHiddenNow() && lastContextModel) {
                 render(lastContextModel, lastQuotaModel);
               }
             });
@@ -7933,7 +7959,7 @@
         scrollObsRaf = null;
         scrollObsFallbackTimer = null;
         if (disposed || !rootEl || !mountedScrollEl) return;
-        if (isDocHidden(doc)) {
+        if (isHiddenNow()) {
           pendingHiddenSync = true;
           return;
         }
@@ -7965,7 +7991,7 @@
             return;
           }
         }
-        if (isDocHidden(doc)) {
+        if (isHiddenNow()) {
           pendingHiddenSync = true;
           return;
         }
@@ -8048,7 +8074,7 @@
     function maybeAutoOpenOverviewPanel() {
       if (disposed || !activeDesired || !doc) return false;
       if (!autoOpenOverviewEnabled) return false;
-      if (isDocHidden(doc)) return false;
+      if (isHiddenNow()) return false;
       if (findOverviewMountTarget(doc)) return false;
       const sessKey = getAutoOpenSessionKey();
       if (manuallyClosedSessions.has(sessKey)) return false;
@@ -8591,9 +8617,12 @@
         }
       }
       lastQuotaModel = qModel;
-      const pageHiddenNow = isDocHidden(doc);
+      const pageHiddenNow = isHiddenNow();
 
       if (!renderOpts.forceWhenHidden && (explicitHidden || pageHiddenNow)) {
+        if (pageHiddenNow && !explicitHidden) {
+          ensureGlobalListeners();
+        }
         pendingData = {
           ctxModel,
           qModel,
@@ -10224,7 +10253,7 @@
     }
 
     function resumeVisible(resumeOpts = {}) {
-      if (disposed || explicitHidden || isDocHidden(doc)) {
+      if (disposed || explicitHidden || isHiddenNow()) {
         return { resumed: false, rendered: false };
       }
       if (pendingData) {
@@ -10272,7 +10301,7 @@
         lastQuotaModel,
         hasPendingData: Boolean(pendingData),
         pendingHiddenSync,
-        isHidden: Boolean(explicitHidden || isDocHidden(doc)),
+        isHidden: Boolean(explicitHidden || isHiddenNow()),
         hiddenSkipCount,
         equivSkipCount,
         domRebuildCount
@@ -10582,9 +10611,31 @@
     return val;
   }
 
+  function readLiveRouterLocation(win) {
+    if (!win || typeof win !== 'object') return null;
+    try {
+      const routers = [win.__TSR_ROUTER__, win.__TANSTACK_ROUTER__];
+      for (const router of routers) {
+        if (!router || typeof router !== 'object') continue;
+        const st = (router.state && typeof router.state === 'object') ? router.state : null;
+        const loc = st?.pendingBuiltLocation
+          || router.pendingBuiltLocation
+          || st?.pendingLocation
+          || st?.location
+          || st?.resolvedLocation
+          || null;
+        if (loc && typeof loc === 'object') return loc;
+      }
+      if (win.__agRouterLocation && typeof win.__agRouterLocation === 'object') {
+        return win.__agRouterLocation;
+      }
+    } catch { }
+    return null;
+  }
+
   function parseOverviewSplitFocusRoute(doc) {
     const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
-    const routerLoc = win?.__TANSTACK_ROUTER__?.state?.location || win?.__agRouterLocation || null;
+    const routerLoc = readLiveRouterLocation(win);
     const pathname = String(
       (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
         ? routerLoc.pathname
@@ -10595,11 +10646,17 @@
       focusedSlot = normalizeFocusedSlotToken(routerLoc.search.focused);
     }
     if (!focusedSlot) {
+      let hrefSearch = '';
+      if (typeof routerLoc?.href === 'string' && routerLoc.href.includes('?')) {
+        const tail = routerLoc.href.slice(routerLoc.href.indexOf('?'));
+        const hashIdx = tail.indexOf('#');
+        hrefSearch = hashIdx >= 0 ? tail.slice(0, hashIdx) : tail;
+      }
       const searchStr = typeof routerLoc?.searchStr === 'string' && routerLoc.searchStr
         ? routerLoc.searchStr
         : (typeof routerLoc?.search === 'string' && routerLoc.search
           ? routerLoc.search
-          : String(win?.location?.search || ''));
+          : (hrefSearch || String(win?.location?.search || '')));
       if (searchStr) {
         try {
           const sp = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
