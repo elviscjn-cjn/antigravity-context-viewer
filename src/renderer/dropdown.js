@@ -1,3 +1,63 @@
+function createDropdownImeGuard(graceMs = 50) {
+  let composing = false;
+  let lastCompositionEndAt = 0;
+  let postCompositionPending = false;
+  let suppressedEvent = null;
+
+  function onCompositionStart() {
+    composing = true;
+    postCompositionPending = false;
+    suppressedEvent = null;
+  }
+
+  function onCompositionEnd() {
+    composing = false;
+    lastCompositionEndAt = Date.now();
+    postCompositionPending = true;
+  }
+
+  function reset() {
+    composing = false;
+    lastCompositionEndAt = 0;
+    postCompositionPending = false;
+    suppressedEvent = null;
+  }
+
+  function isPostCompositionKeySuppressed(e) {
+    if (!e) return false;
+    if (e === suppressedEvent) return true;
+    if (composing) return true;
+    if (!postCompositionPending) return false;
+    if ((Date.now() - lastCompositionEndAt) > graceMs) {
+      postCompositionPending = false;
+      return false;
+    }
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      postCompositionPending = false;
+      suppressedEvent = e;
+      return true;
+    }
+    postCompositionPending = false;
+    return false;
+  }
+
+  function bindInput(inputEl) {
+    if (!inputEl || typeof inputEl.addEventListener !== 'function') return () => { };
+    inputEl.addEventListener('compositionstart', onCompositionStart);
+    inputEl.addEventListener('compositionend', onCompositionEnd);
+    return () => {
+      try { inputEl.removeEventListener?.('compositionstart', onCompositionStart); } catch { }
+      try { inputEl.removeEventListener?.('compositionend', onCompositionEnd); } catch { }
+    };
+  }
+
+  return {
+    reset,
+    isPostCompositionKeySuppressed,
+    bindInput
+  };
+}
+
 function isEventInsidePlanWheelOrDropdown(e) {
   try {
     if (
@@ -107,6 +167,8 @@ function initDropdownController(cfg) {
   let emptyStateNode = null;
   let lastAppliedSearchKey = null;
   let lastRenderedSeqSig = '';
+  const searchImeGuard = createDropdownImeGuard();
+  let activeSearchImeUnbind = null;
 
   function clearListScrollTimer() {
     if (listScrollTimer) {
@@ -197,6 +259,7 @@ function initDropdownController(cfg) {
     clearListScrollTimer();
     clearInputFocusTimer();
     clearSearchDebounceTimer();
+    searchImeGuard.reset();
     keyboardFocusIndex = -1;
     cachedPlacementGeom = null;
     removeClass(wrap, 'is-open');
@@ -247,6 +310,11 @@ function initDropdownController(cfg) {
   function renderMenu(kw = '', menuOpts = {}) {
     clearListScrollTimer();
     clearSearchDebounceTimer();
+    if (typeof activeSearchImeUnbind === 'function') {
+      activeSearchImeUnbind();
+      activeSearchImeUnbind = null;
+    }
+    searchImeGuard.reset();
     menu.innerHTML = '';
     if (typeof menu.replaceChildren === 'function') menu.replaceChildren();
     keyboardFocusIndex = -1;
@@ -268,6 +336,7 @@ function initDropdownController(cfg) {
       searchWrap.appendChild(searchInput);
       menu.appendChild(searchWrap);
 
+      activeSearchImeUnbind = searchImeGuard.bindInput(searchInput);
       searchInput.addEventListener('click', (e) => e?.stopPropagation?.());
       searchInput.addEventListener('input', (e) => {
         const nextKey = String(e?.target?.value ?? searchInput.value ?? '').trim().toLowerCase();
@@ -554,6 +623,11 @@ function initDropdownController(cfg) {
     renderList(kw, menuOpts);
 
     const keyHandler = (e) => {
+      if (!e || e.isComposing || e.keyCode === 229) return;
+      if (searchImeGuard.isPostCompositionKeySuppressed(e)) {
+        e.stopPropagation?.();
+        return;
+      }
       if (!hasClass(wrap, 'is-open')) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault?.();
@@ -640,6 +714,7 @@ function initDropdownController(cfg) {
   });
 
   trigger.addEventListener('keydown', (e) => {
+    if (!e || e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault?.();
       if (hasClass(wrap, 'is-open') && e.key === 'Enter' && typeof wrap._activeKeyHandler === 'function') {
@@ -850,9 +925,90 @@ function renderDirectRegionMenu(filterText = '') {
 }
 
 let planDetailExpanded = false;
+const savedCustomPlanByEmail = new Map();
 let lastSavedCustomPlan = null;
+let lastSavedCustomPlanEmailKey = '';
 let lastSaveResult = { ok: true, error: '' };
 let saveFeedbackTimer = null;
+
+function normalizeCustomPlanEmailKey(email) {
+  const raw = String(email || '').trim().toLowerCase();
+  return (!raw || raw === 'default') ? 'default' : raw;
+}
+
+function isExplicitCustomPlanEmail(emailKey) {
+  return Boolean(emailKey && emailKey !== 'default');
+}
+
+function getCustomPlanStorageKey(emailKey) {
+  return isExplicitCustomPlanEmail(emailKey)
+    ? ('ag_custom_plan_' + emailKey)
+    : 'ag_custom_plan_default';
+}
+
+function setSavedCustomPlanCache(email, planObj) {
+  const emailKey = normalizeCustomPlanEmailKey(email);
+  if (planObj && typeof planObj === 'object') {
+    const copy = { ...planObj };
+    savedCustomPlanByEmail.set(emailKey, copy);
+    lastSavedCustomPlan = { ...copy };
+    lastSavedCustomPlanEmailKey = emailKey;
+  } else {
+    savedCustomPlanByEmail.delete(emailKey);
+    if (!isExplicitCustomPlanEmail(emailKey) || lastSavedCustomPlanEmailKey === emailKey) {
+      lastSavedCustomPlan = null;
+      lastSavedCustomPlanEmailKey = '';
+    }
+  }
+  return emailKey;
+}
+
+function captureWindowCustomPlanSnapshot() {
+  if (typeof window === 'undefined') {
+    return { hasWindow: false, hadSettingsObj: false, hadCustomPlan: false, prevCustomPlan: undefined };
+  }
+  const cur = window.__AGContextMeterSettings;
+  const hadSettingsObj = Boolean(cur && typeof cur === 'object');
+  const hadCustomPlan = hadSettingsObj && Object.prototype.hasOwnProperty.call(cur, 'customPlan');
+  const prevCustomPlan = hadCustomPlan
+    ? ((cur.customPlan && typeof cur.customPlan === 'object') ? { ...cur.customPlan } : cur.customPlan)
+    : undefined;
+  return { hasWindow: true, hadSettingsObj, hadCustomPlan, prevCustomPlan };
+}
+
+function mergeWindowMeterSettings(patch) {
+  if (typeof window === 'undefined') return null;
+  const prev = (window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object')
+    ? window.__AGContextMeterSettings
+    : {};
+  const next = { ...prev, ...patch };
+  window.__AGContextMeterSettings = next;
+  return next;
+}
+
+function restoreWindowCustomPlanSnapshot(winSnap) {
+  if (!winSnap || !winSnap.hasWindow || typeof window === 'undefined') return;
+  const cur = window.__AGContextMeterSettings;
+  if (!cur || typeof cur !== 'object') {
+    if (winSnap.hadSettingsObj && winSnap.hadCustomPlan) {
+      window.__AGContextMeterSettings = {
+        customPlan: (winSnap.prevCustomPlan && typeof winSnap.prevCustomPlan === 'object')
+          ? { ...winSnap.prevCustomPlan }
+          : winSnap.prevCustomPlan
+      };
+    }
+    return;
+  }
+  const next = { ...cur };
+  if (winSnap.hadCustomPlan) {
+    next.customPlan = (winSnap.prevCustomPlan && typeof winSnap.prevCustomPlan === 'object')
+      ? { ...winSnap.prevCustomPlan }
+      : winSnap.prevCustomPlan;
+  } else {
+    delete next.customPlan;
+  }
+  window.__AGContextMeterSettings = next;
+}
 
 function showPlanSaveFeedback(ok, message) {
   lastSaveResult = { ok: Boolean(ok), error: ok ? '' : (message || t('dropdown.saveFailed')) };
@@ -923,18 +1079,29 @@ function setPlanDetailExpanded(expanded, options = {}) {
 let currentSaveSeq = 0;
 
 function getStoredCustomPlanSnapshot(email = 'default') {
-  if (lastSavedCustomPlan && typeof lastSavedCustomPlan === 'object') {
-    return { ...lastSavedCustomPlan };
+  const emailKey = normalizeCustomPlanEmailKey(email);
+  const explicitEmail = isExplicitCustomPlanEmail(emailKey);
+  const cachedForEmail = savedCustomPlanByEmail.get(emailKey);
+  if (cachedForEmail && typeof cachedForEmail === 'object') {
+    return { ...cachedForEmail };
   }
   try {
-    const key = email && email !== 'default' ? 'ag_custom_plan_' + String(email).toLowerCase() : 'ag_custom_plan_default';
-    const raw = localStorage?.getItem(key) || localStorage?.getItem('ag_custom_plan_default');
+    const key = getCustomPlanStorageKey(emailKey);
+    const raw = localStorage?.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') {
+        savedCustomPlanByEmail.set(emailKey, { ...parsed });
+        return { ...parsed };
+      }
     }
   } catch { }
-  const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+  const rawPs = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+  const psEmailKey = normalizeCustomPlanEmailKey(rawPs.email);
+  const psMatchesEmail = explicitEmail
+    ? (!isExplicitCustomPlanEmail(psEmailKey) || psEmailKey === emailKey)
+    : !isExplicitCustomPlanEmail(psEmailKey);
+  const ps = psMatchesEmail ? rawPs : {};
   const hasExplicitCustomPaid = Boolean(ps.isZeroExtraCost || (ps.actualPricePaid !== null && ps.actualPricePaid !== undefined && ps.actualPricePaid !== ''));
   const pm = (ps.priceMode === 'custom' || ps.priceMode === 'preset')
     ? ps.priceMode
@@ -951,7 +1118,7 @@ function getStoredCustomPlanSnapshot(email = 'default') {
     currencySource: ps.currencySource || 'default',
     currencySymbol: ps.currencySymbol || '$',
     actualPricePaid: ps.actualPricePaid ?? null,
-    customActualPrice: (pm === 'custom' && ps.actualPricePaid !== null) ? ps.actualPricePaid : (lastSavedCustomPlan?.customActualPrice ?? null),
+    customActualPrice: (pm === 'custom' && ps.actualPricePaid !== null) ? ps.actualPricePaid : null,
     priceMode: pm,
     billingCycle: (ps.billingCycle && !ps.billingCycle.includes('未知')) ? ps.billingCycle : '月付',
     acquisitionSource: ps.acquisitionSource || 'normal_paid',
@@ -967,7 +1134,10 @@ async function persistSettingsToHost(payload = {}) {
   const thisSeq = ++currentSaveSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = payload.email || ps.email || 'default';
+  const emailKey = normalizeCustomPlanEmailKey(email);
+  const storageKey = getCustomPlanStorageKey(emailKey);
   const customObj = payload.customPlan || null;
+  const prevWinCustomPlanSnap = captureWindowCustomPlanSnapshot();
 
   const hasIpc = typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function';
   const hasLive = typeof window !== 'undefined' && Boolean(window.__AGContextMeterLive?.port);
@@ -996,6 +1166,9 @@ async function persistSettingsToHost(payload = {}) {
         body: JSON.stringify(savePayload)
       });
       if (!resp.ok) {
+        if (thisSeq >= currentSaveSeq) {
+          restoreWindowCustomPlanSnapshot(prevWinCustomPlanSnap);
+        }
         showPlanSaveFeedback(false, `HTTP ${resp.status}`);
         return { ok: false, error: `HTTP ${resp.status}` };
       }
@@ -1007,39 +1180,38 @@ async function persistSettingsToHost(payload = {}) {
     }
 
     if (!res || res.ok === false) {
+      restoreWindowCustomPlanSnapshot(prevWinCustomPlanSnap);
       const errMsg = translateBackendText(res?.error) || t('dropdown.writeCfgFailed');
       showPlanSaveFeedback(false, errMsg);
       return { ok: false, error: errMsg };
     }
 
     if (payload.clearPlan) {
-      lastSavedCustomPlan = null;
-      if (typeof window !== 'undefined') {
-        window.__AGContextMeterSettings = { ok: true, customPlan: null };
-      }
+      setSavedCustomPlanCache(emailKey, null);
+      mergeWindowMeterSettings({ ok: true, customPlan: null });
       try {
-        if (email && email !== 'default') localStorage?.removeItem('ag_custom_plan_' + String(email).toLowerCase());
-        localStorage?.removeItem('ag_custom_plan_default');
+        localStorage?.removeItem(storageKey);
       } catch { }
     } else {
       const savedPlan = res.customPlan || customObj;
-      lastSavedCustomPlan = { ...savedPlan };
-      if (typeof window !== 'undefined') {
-        window.__AGContextMeterSettings = { ok: true, customPlan: { ...savedPlan } };
+      if (savedPlan && typeof savedPlan === 'object') {
+        setSavedCustomPlanCache(emailKey, savedPlan);
+        mergeWindowMeterSettings({ ok: true, customPlan: { ...savedPlan } });
+        try {
+          const jsonStr = JSON.stringify(savedPlan);
+          localStorage?.setItem(storageKey, jsonStr);
+        } catch { }
+      } else {
+        setSavedCustomPlanCache(emailKey, null);
+        mergeWindowMeterSettings({ ok: true, customPlan: null });
       }
-      try {
-        const jsonStr = JSON.stringify(savedPlan);
-        if (email && email !== 'default') {
-          localStorage?.setItem('ag_custom_plan_' + String(email).toLowerCase(), jsonStr);
-        }
-        localStorage?.setItem('ag_custom_plan_default', jsonStr);
-      } catch { }
     }
 
     showPlanSaveFeedback(true, t('dropdown.autoSaved'));
     return res;
   } catch (err) {
     if (thisSeq >= currentSaveSeq) {
+      restoreWindowCustomPlanSnapshot(prevWinCustomPlanSnap);
       showPlanSaveFeedback(false, err?.message || t('dropdown.persistErr'));
     }
     return { ok: false, error: err?.message || t('dropdown.persistErr') };
@@ -1047,14 +1219,36 @@ async function persistSettingsToHost(payload = {}) {
 }
 
 function capturePlanRollbackSnapshot(email = 'default') {
+  const emailKey = normalizeCustomPlanEmailKey(email);
   const ps = ANTIGRAVITY_TOKEN_DATA?.planStatus ? { ...ANTIGRAVITY_TOKEN_DATA.planStatus } : null;
-  const saved = (lastSavedCustomPlan && typeof lastSavedCustomPlan === 'object') ? { ...lastSavedCustomPlan } : null;
-  return { email, prevPlanStatus: ps, prevSavedCustomPlan: saved };
+  const hadBucketEntry = savedCustomPlanByEmail.has(emailKey);
+  const bucketVal = hadBucketEntry ? savedCustomPlanByEmail.get(emailKey) : null;
+  const prevBucketEntry = (bucketVal && typeof bucketVal === 'object') ? { ...bucketVal } : null;
+  const prevLastSaved = (lastSavedCustomPlan && typeof lastSavedCustomPlan === 'object') ? { ...lastSavedCustomPlan } : null;
+  return {
+    email,
+    emailKey,
+    prevPlanStatus: ps,
+    hadBucketEntry,
+    prevBucketEntry,
+    prevSavedCustomPlan: prevBucketEntry,
+    prevLastSavedCustomPlan: prevLastSaved,
+    prevLastSavedEmailKey: lastSavedCustomPlanEmailKey,
+    prevWindowCustomPlanSnap: captureWindowCustomPlanSnapshot()
+  };
 }
 
 function rollbackOptimisticPlanState(snap, onRollback) {
   if (!snap) return;
-  lastSavedCustomPlan = snap.prevSavedCustomPlan ? { ...snap.prevSavedCustomPlan } : null;
+  const emailKey = snap.emailKey || normalizeCustomPlanEmailKey(snap.email);
+  if (snap.hadBucketEntry && snap.prevBucketEntry && typeof snap.prevBucketEntry === 'object') {
+    savedCustomPlanByEmail.set(emailKey, { ...snap.prevBucketEntry });
+  } else {
+    savedCustomPlanByEmail.delete(emailKey);
+  }
+  lastSavedCustomPlan = snap.prevLastSavedCustomPlan ? { ...snap.prevLastSavedCustomPlan } : null;
+  lastSavedCustomPlanEmailKey = snap.prevLastSavedEmailKey || '';
+  restoreWindowCustomPlanSnapshot(snap.prevWindowCustomPlanSnap);
   if (snap.prevPlanStatus) {
     ANTIGRAVITY_TOKEN_DATA.planStatus = { ...snap.prevPlanStatus };
   }
@@ -1097,7 +1291,7 @@ function persistPlanAsyncWithRollback(payload, rollbackSnap, onRollback = null) 
 
 function applyCustomPlanObjectLocally(customObj, email = 'default', renderOpts = {}) {
   if (customObj && typeof customObj === 'object') {
-    lastSavedCustomPlan = { ...customObj };
+    setSavedCustomPlanCache(email, customObj);
   }
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const rawLive = ANTIGRAVITY_TOKEN_DATA.rawPlanStatus || null;
@@ -1734,20 +1928,56 @@ initDirectCountryDropdown();
 initDirectRegionDropdown();
 initDirectCurrencyDropdown();
 
-if (typeof shadow !== 'undefined' && shadow && shadow.addEventListener) {
-  shadow.addEventListener('click', (e) => {
+let dropdownOutsideClickBound = false;
+let dropdownOutsideClickHandler = null;
+let dropdownOutsideShadowTarget = null;
+let dropdownOutsideDocumentTarget = null;
+
+function handleDropdownOutsideClick(e) {
+  try {
     if (!isEventInsidePlanWheelOrDropdown(e)) {
       closeAllDropdowns();
     }
-  });
+  } catch { }
 }
-if (typeof document !== 'undefined' && document.addEventListener) {
-  document.addEventListener('click', (e) => {
-    if (!isEventInsidePlanWheelOrDropdown(e)) {
-      closeAllDropdowns();
-    }
-  });
+
+function disposeDropdownOutsideClickListeners() {
+  if (dropdownOutsideShadowTarget && dropdownOutsideClickHandler) {
+    try {
+      dropdownOutsideShadowTarget.removeEventListener?.('click', dropdownOutsideClickHandler);
+    } catch { }
+  }
+  if (dropdownOutsideDocumentTarget && dropdownOutsideClickHandler) {
+    try {
+      dropdownOutsideDocumentTarget.removeEventListener?.('click', dropdownOutsideClickHandler);
+    } catch { }
+  }
+  dropdownOutsideShadowTarget = null;
+  dropdownOutsideDocumentTarget = null;
+  dropdownOutsideClickHandler = null;
+  dropdownOutsideClickBound = false;
 }
+
+function bindDropdownOutsideClickListeners() {
+  if (dropdownOutsideClickBound) return disposeDropdownOutsideClickListeners;
+  dropdownOutsideClickBound = true;
+  dropdownOutsideClickHandler = handleDropdownOutsideClick;
+  const docRef = typeof document !== 'undefined' ? document : null;
+  if (typeof shadow !== 'undefined' && shadow && shadow !== docRef && typeof shadow.addEventListener === 'function') {
+    shadow.addEventListener('click', dropdownOutsideClickHandler);
+    dropdownOutsideShadowTarget = shadow;
+  }
+  if (docRef && typeof docRef.addEventListener === 'function') {
+    docRef.addEventListener('click', dropdownOutsideClickHandler);
+    dropdownOutsideDocumentTarget = docRef;
+  }
+  if (typeof activeDisposers !== 'undefined' && activeDisposers && typeof activeDisposers.add === 'function') {
+    activeDisposers.add(disposeDropdownOutsideClickListeners);
+  }
+  return disposeDropdownOutsideClickListeners;
+}
+
+bindDropdownOutsideClickListeners();
 
 el('btn-plan-detail-toggle')?.addEventListener('click', (ev) => {
   ev?.stopPropagation?.();
@@ -1915,16 +2145,6 @@ function syncAllNativeSelectDropdowns() {
 }
 
 syncAllNativeSelectDropdowns();
-
-if (typeof document !== 'undefined' && document.addEventListener) {
-  document.addEventListener('click', (e) => {
-    try {
-      if (!isEventInsidePlanWheelOrDropdown(e)) {
-        closeAllDropdowns();
-      }
-    } catch { }
-  });
-}
 
 function updateRegionCnyPreviewFromForm() {
   const prevEl = el('region-cny-preview');
@@ -2203,6 +2423,7 @@ function initValidEndDatePicker() {
   });
 
   trigger.addEventListener('keydown', (e) => {
+    if (!e || e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (validEndDpState.isOpen) closeValidEndDatePicker();
@@ -2214,6 +2435,7 @@ function initValidEndDatePicker() {
   });
 
   popover.addEventListener('keydown', (e) => {
+    if (!e || e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       closeValidEndDatePicker();

@@ -190,7 +190,7 @@ test('Real Chromium E2E: Host-Synchronized Atomic Commit (0 plugin-ahead tear, 0
         <div class="om-st-tablist" role="tablist">
           <button type="button" class="om-st-tab" aria-selected="false">对话</button>
           <button type="button" class="om-st-tab" aria-selected="false">上下文解剖</button>
-          <button type="button" class="om-st-tab" data-om-tab="studio" aria-selected="true">完整工作台</button>
+          <button type="button" class="om-st-tab" data-om-tab="studio" aria-selected="true">完整面板</button>
         </div>
       </div>
       <div id="host-wrap"></div>

@@ -9,6 +9,9 @@
   const RECENT_ROW_SELECTOR = '[data-ag-recent-row="true"]';
   const SWEEP_ROW_SELECTOR = `${ROW_SELECTOR}, ${FILTER_RESULT_ROW_SELECTOR}, ${RECENT_ROW_SELECTOR}`;
   const SIDEBAR_LIST_SELECTOR = '[data-testid="conversation-list-sidebar"]';
+  const SIDEBAR_SWEEP_ZONE_SELECTOR = '[data-testid="conversation-list-sidebar"], [data-testid="ag-sidebar-status-filter-results"], [data-testid="ag-sidebar-recent-section"], [data-testid="left-sidebar"]';
+  const NON_SIDEBAR_CONTENT_SELECTOR = '[data-testid="conversation-view"], [data-testid="chat-composer"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-input-box"], .monaco-editor, .surface-composer, main, [data-pane-id]';
+  const SIDEBAR_BOUNDS_CACHE_TTL_MS = 500;
   const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
   const PLUGIN_OWNED_ATTR = 'data-ag-ws-owned';
@@ -18,6 +21,7 @@
   const DEFAULT_UNDO_QUICK_SECONDS = 15;
   const MAX_ROW_CLICK_HANDLERS = 1500;
   const MUTATION_SYNC_DEBOUNCE_MS = 100;
+  const DOCK_RESIZE_DEBOUNCE_MS = 100;
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft',
     'todo',
@@ -295,6 +299,12 @@
     };
   }
 
+  function resolveHandoffClipboardFailedMessage(lang, count) {
+    const __AG_TR__ = (zhCn, zhTw, en) => resolveSweepHintPhrase(zhCn, zhTw, en, lang);
+    const tpl = __AG_TR__('已生成 {count} 个会话的交接简报，但未写入剪贴板，请手动复制', '已產生 {count} 個工作階段的交接簡報，但未寫入剪貼簿，請手動複製', 'Generated handoff brief for {count} conversations, but clipboard write failed. Please copy manually');
+    return formatCopy(tpl, { count });
+  }
+
   function formatCopy(template, vars = {}) {
     let out = String(template || '');
     for (const [k, v] of Object.entries(vars)) {
@@ -319,20 +329,31 @@
     return out;
   }
 
+  function normalizeBatchRowSessionId(raw) {
+    const value = String(raw || '').trim();
+    if (!value || value === '_new' || value.startsWith('title:')) return '';
+    return value;
+  }
+
+  function isImeComposingEvent(ev) {
+    return Boolean(ev && (ev.isComposing === true || ev.keyCode === 229 || ev.which === 229));
+  }
+
   function extractRowSessionId(row) {
     if (!row || typeof row.getAttribute !== 'function') return '';
-    const direct = String(
+    const direct = normalizeBatchRowSessionId(
       row.getAttribute('data-cascade-id')
       || row.getAttribute('data-session-id')
       || row.getAttribute('data-conversation-id')
       || ''
-    ).trim();
+    );
     if (direct) return direct;
     if (typeof row.querySelector === 'function') {
       const link = row.querySelector('a[href*="/c/"]');
       const href = String(link?.getAttribute?.('href') || '');
       const m = href.match(/\/c\/([a-zA-Z0-9_-]+)/);
-      if (m) return m[1];
+      const fromHref = normalizeBatchRowSessionId(m ? m[1] : '');
+      if (fromHref) return fromHref;
     }
     try {
       const keys = Object.keys(row);
@@ -342,12 +363,11 @@
         for (let d = 0; d < 12 && cur; d += 1, cur = cur.return) {
           const p = cur.memoizedProps || cur.pendingProps;
           const cand = p?.conversationId || p?.cascadeId || p?.sessionId || p?.conversation?.id || p?.item?.id || (typeof cur.key === 'string' && /^[0-9a-f-]{20,}$/i.test(cur.key) ? cur.key : '');
-          if (typeof cand === 'string' && cand.trim()) return cand.trim();
+          const fromFiber = normalizeBatchRowSessionId(typeof cand === 'string' ? cand : '');
+          if (fromFiber) return fromFiber;
         }
       }
     } catch { }
-    const fallbackTitle = extractRowTitleText(row, '');
-    if (fallbackTitle) return `title:${fallbackTitle}`;
     return '';
   }
 
@@ -490,7 +510,7 @@
         color: var(--foreground, #d4d4d8);
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Segoe UI", monospace;
         font-size: 9.5px;
-        font-weight: 600;
+        font-weight: 500;
         line-height: 1;
         letter-spacing: 0.01em;
         box-sizing: border-box;
@@ -1355,6 +1375,44 @@
     };
   }
 
+  function isRightSideAuxPanelAside(candidate, doc) {
+    if (!candidate || candidate.nodeType !== 1) return true;
+    if (typeof candidate.hasAttribute === 'function' && candidate.hasAttribute('data-side-panel-open')) {
+      return true;
+    }
+    if (typeof candidate.getAttribute === 'function') {
+      if (candidate.getAttribute('data-side-panel-open') != null) return true;
+      if (candidate.getAttribute('data-aux-pane-open') != null) return true;
+      if (candidate.getAttribute('data-side-panel-focus-scope') != null) return true;
+      if (candidate.getAttribute('data-aux-pane-focus-scope') != null) return true;
+      if (candidate.getAttribute('data-side-panel-body') != null) return true;
+    }
+    if (typeof candidate.closest === 'function' && candidate.closest('[data-side-panel-open], [data-aux-pane-open], [data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-side-panel-body]')) {
+      return true;
+    }
+    if (typeof candidate.querySelector === 'function' && candidate.querySelector('[data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-side-panel-body]')) {
+      return true;
+    }
+    if (typeof candidate.getBoundingClientRect === 'function') {
+      const rect = candidate.getBoundingClientRect();
+      const winObj = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+      const viewportWidth = Number(
+        (winObj && winObj.innerWidth)
+        || (doc && doc.documentElement && doc.documentElement.clientWidth)
+        || 0
+      );
+      if (rect && Number.isFinite(rect.left) && viewportWidth > 0) {
+        const centerX = Number.isFinite(rect.width) && rect.width > 0
+          ? (rect.left + (rect.width / 2))
+          : rect.left;
+        if (rect.left >= viewportWidth * 0.5 || centerX >= viewportWidth * 0.5) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function findSidebarBatchHeaderAnchor(doc, customContainer = null) {
     if (customContainer && typeof customContainer.appendChild === 'function') {
       return { mode: 'append', parent: customContainer, beforeNode: null };
@@ -1389,9 +1447,22 @@
       return { mode: 'before', parent: firstRow.parentElement, beforeNode: firstRow };
     }
 
-    const leftSidebar = doc.querySelector('[data-testid="left-sidebar"], aside');
-    if (leftSidebar) {
-      return { mode: 'prepend', parent: leftSidebar, beforeNode: leftSidebar.firstChild || null };
+    const explicitLeftSidebar = doc.querySelector('[data-testid="left-sidebar"]');
+    if (explicitLeftSidebar && !isRightSideAuxPanelAside(explicitLeftSidebar, doc)) {
+      return { mode: 'prepend', parent: explicitLeftSidebar, beforeNode: explicitLeftSidebar.firstChild || null };
+    }
+
+    if (typeof doc.querySelectorAll === 'function') {
+      const asideCandidates = Array.from(doc.querySelectorAll('aside'));
+      for (const candidate of asideCandidates) {
+        if (!candidate || isRightSideAuxPanelAside(candidate, doc)) continue;
+        return { mode: 'prepend', parent: candidate, beforeNode: candidate.firstChild || null };
+      }
+    } else {
+      const fallbackAside = doc.querySelector('aside');
+      if (fallbackAside && !isRightSideAuxPanelAside(fallbackAside, doc)) {
+        return { mode: 'prepend', parent: fallbackAside, beforeNode: fallbackAside.firstChild || null };
+      }
     }
     return null;
   }
@@ -1467,6 +1538,9 @@
     let recentRenderedHandler = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
+    let dockPositionRaf = null;
+    let dockResizeTimer = null;
+    let dockResizeHandler = null;
     let batchActionBusy = false;
     let confirmSubmitting = false;
     let undoInFlight = false;
@@ -1547,6 +1621,11 @@
     let sweepPointerCancelHandler = null;
     let sweepClickSuppressHandler = null;
     let sweepBlurHandler = null;
+    let tagInputComposing = false;
+    let modalTargetInputComposing = false;
+    let cachedSidebarBounds = null;
+    let ctrlHoverSweepRaf = null;
+    let pendingCtrlHoverSweepEvent = null;
 
     function getActiveLang() {
       return typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang;
@@ -2069,6 +2148,32 @@
         tagInputEl.className = 'ag-sbm-input';
         tagInputEl.setAttribute('data-testid', 'ag-batch-tag-input');
         tagInputEl.placeholder = copy.tagInputPlaceholder;
+        tagInputEl.addEventListener('compositionstart', () => {
+          tagInputComposing = true;
+        });
+        tagInputEl.addEventListener('compositionend', () => {
+          tagInputComposing = false;
+        });
+        tagInputEl.addEventListener('blur', () => {
+          tagInputComposing = false;
+        });
+        tagInputEl.addEventListener('keydown', (ev) => {
+          if (!ev || isImeComposingEvent(ev) || tagInputComposing) return;
+          if (ev.key === 'Enter') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            void executeTagUpdateBatch('add');
+            return;
+          }
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            activeSubpanel = '';
+            tagInputComposing = false;
+            syncUI();
+            restoreFocusSafely(tagsBtnEl, toggleBtnEl);
+          }
+        });
 
         const addTagBtn = doc.createElement('button');
         addTagBtn.type = 'button';
@@ -2121,8 +2226,11 @@
       const shouldShowDock = selectionMode && selectedIds.size >= 1;
       dockEl.setAttribute('data-open', shouldShowDock ? 'true' : 'false');
       if (shouldShowDock) {
-        syncDockSafePosition();
+        ensureDockResizeListener();
+        scheduleDockSafePositionSync();
       } else {
+        cancelPendingDockPositionSync();
+        detachDockResizeListener();
         activeSubpanel = '';
       }
 
@@ -2225,6 +2333,23 @@
       modalTargetInputEl.className = 'ag-sbm-input';
       modalTargetInputEl.setAttribute('data-testid', 'ag-batch-migrate-target-input');
       modalTargetInputEl.placeholder = copy.confirmTargetPlaceholder;
+      modalTargetInputEl.addEventListener('compositionstart', () => {
+        modalTargetInputComposing = true;
+      });
+      modalTargetInputEl.addEventListener('compositionend', () => {
+        modalTargetInputComposing = false;
+      });
+      modalTargetInputEl.addEventListener('blur', () => {
+        modalTargetInputComposing = false;
+      });
+      modalTargetInputEl.addEventListener('keydown', (ev) => {
+        if (!ev || isImeComposingEvent(ev) || modalTargetInputComposing) return;
+        if (ev.key === 'Enter' && !confirmSubmitting) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          void submitConfirmedAction();
+        }
+      });
       modalTargetInputEl.addEventListener('change', () => {
         if (activeConfirmSpec && activeConfirmSpec.action === 'migrate') {
           void refreshConfirmPreview(modalTargetInputEl.value);
@@ -2839,10 +2964,17 @@
           }
           if (disposed) return null;
           activeSubpanel = '';
-          const msg = formatCopy(copy.feedbackHandoffOk, { count: res.sessionCount || ids.length });
-          notifyFeedback(msg, 'ok', { ...res, clipboardOk });
+          const sessionCount = res.sessionCount || ids.length;
+          if (clipboardOk) {
+            const msg = formatCopy(copy.feedbackHandoffOk, { count: sessionCount });
+            notifyFeedback(msg, 'ok', { ...res, clipboardOk: true });
+            syncUI();
+            return { ...res, clipboardOk: true };
+          }
+          const warnMsg = resolveHandoffClipboardFailedMessage(getActiveLang(), sessionCount);
+          notifyFeedback(warnMsg, 'warn', { ...res, clipboardOk: false, manualCopyRequired: true });
           syncUI();
-          return { ...res, clipboardOk };
+          return { ...res, clipboardOk: false, manualCopyRequired: true };
         }
         notifyFeedback(formatCopy(copy.feedbackError, { error: res?.error || 'Handoff brief failed' }), 'err', res);
         return res;
@@ -2973,6 +3105,7 @@
       const prevAction = activeConfirmSpec?.action || '';
       confirmPreviewSeq += 1;
       activeConfirmSpec = null;
+      modalTargetInputComposing = false;
       if (modalBackdropEl) {
         modalBackdropEl.setAttribute('data-open', 'false');
         modalBackdropEl.hidden = true;
@@ -3274,7 +3407,8 @@
     function isSweepRowElement(el) {
       if (!el || typeof el.getAttribute !== 'function') return false;
       return el.getAttribute('data-testid') === 'conversation-row-sidebar'
-        || el.getAttribute('data-ag-sb-result-row') === 'true';
+        || el.getAttribute('data-ag-sb-result-row') === 'true'
+        || el.getAttribute('data-ag-recent-row') === 'true';
     }
 
     function findSweepRowFromNode(node) {
@@ -3292,8 +3426,133 @@
       return { row, sessionId };
     }
 
+    function invalidateSidebarBoundsCache() {
+      cachedSidebarBounds = null;
+    }
+
+    function cancelPendingCtrlHoverSweepRaf() {
+      pendingCtrlHoverSweepEvent = null;
+      if (ctrlHoverSweepRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(ctrlHoverSweepRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ctrlHoverSweepRaf);
+        } catch { }
+        ctrlHoverSweepRaf = null;
+      }
+    }
+
+    function isLeftSidebarAsideFast(asideEl) {
+      if (!asideEl || typeof asideEl.getAttribute !== 'function') return false;
+      const id = String(asideEl.id || asideEl.getAttribute('id') || '').toLowerCase();
+      if (id === 'ag-right-pane-root' || id.includes('right-pane')) return false;
+      const tid = String(asideEl.getAttribute('data-testid') || '').toLowerCase();
+      if (tid === 'left-sidebar') return true;
+      if (tid.includes('right') || tid.includes('aux') || tid.includes('overview') || tid.includes('inspector')) {
+        return false;
+      }
+      if (typeof asideEl.querySelector === 'function') {
+        if (asideEl.querySelector(`${SIDEBAR_LIST_SELECTOR}, ${ROW_SELECTOR}, ${FILTER_RESULTS_SELECTOR}, ${RECENT_SECTION_SELECTOR}`)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isNodeInSidebarSweepZone(node) {
+      if (!node) return false;
+      if (isSweepRowElement(node)) return true;
+      if (typeof node.closest === 'function') {
+        if (node.closest(SWEEP_ROW_SELECTOR)) return true;
+        if (node.closest(SIDEBAR_SWEEP_ZONE_SELECTOR)) return true;
+        const nearestAside = node.closest('aside');
+        if (nearestAside && isLeftSidebarAsideFast(nearestAside)) return true;
+      }
+      if (headerBarEl && typeof headerBarEl.contains === 'function' && headerBarEl.contains(node)) {
+        return true;
+      }
+      if (mountTarget && mountTarget !== doc?.body && typeof mountTarget.contains === 'function' && mountTarget.contains(node)) {
+        return true;
+      }
+      return false;
+    }
+
+    function isNodeInNonSidebarContentZone(node) {
+      if (!node || node === doc?.body || node === doc?.documentElement) return false;
+      if (typeof node.closest === 'function' && node.closest(NON_SIDEBAR_CONTENT_SELECTOR)) {
+        return true;
+      }
+      return false;
+    }
+
+    function collectSidebarSweepContainers() {
+      const containers = [];
+      const addUnique = (el) => {
+        if (!el || el === doc?.body || el === doc?.documentElement) return;
+        if (el.isConnected === false || el.hidden === true) return;
+        if (el.style && el.style.display === 'none') return;
+        if (!containers.includes(el)) containers.push(el);
+      };
+      if (doc && typeof doc.querySelector === 'function') {
+        addUnique(doc.querySelector(SIDEBAR_LIST_SELECTOR));
+        addUnique(doc.querySelector(FILTER_RESULTS_SELECTOR));
+        addUnique(doc.querySelector(RECENT_SECTION_SELECTOR));
+        addUnique(doc.querySelector('[data-testid="left-sidebar"]'));
+      }
+      addUnique(mountTarget);
+      if (headerBarEl && headerBarEl.parentElement && headerBarEl.parentElement !== doc?.body) {
+        addUnique(headerBarEl.parentElement);
+      }
+      return containers;
+    }
+
+    function getCachedSidebarBounds(nowMs) {
+      if (cachedSidebarBounds && (nowMs - cachedSidebarBounds.updatedAt) < SIDEBAR_BOUNDS_CACHE_TTL_MS) {
+        return cachedSidebarBounds;
+      }
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      let foundRect = false;
+      for (const el of collectSidebarSweepContainers()) {
+        if (typeof el.getBoundingClientRect !== 'function') continue;
+        let rect = null;
+        try { rect = el.getBoundingClientRect(); } catch { rect = null; }
+        if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.top) || !Number.isFinite(rect.right) || !Number.isFinite(rect.bottom)) {
+          continue;
+        }
+        if ((rect.right - rect.left) <= 0 || (rect.bottom - rect.top) <= 0) continue;
+        if (rect.left < left) left = rect.left;
+        if (rect.top < top) top = rect.top;
+        if (rect.right > right) right = rect.right;
+        if (rect.bottom > bottom) bottom = rect.bottom;
+        foundRect = true;
+      }
+      cachedSidebarBounds = foundRect
+        ? { empty: false, left, top, right, bottom, updatedAt: nowMs }
+        : { empty: true, left: 0, top: 0, right: 0, bottom: 0, updatedAt: nowMs };
+      return cachedSidebarBounds;
+    }
+
+    function isPointInsideBounds(x, y, bounds) {
+      if (!bounds || bounds.empty) return false;
+      return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    }
+
+    function isEventInsideSidebarSweepBounds(ev) {
+      if (!ev) return false;
+      if (isNodeInSidebarSweepZone(ev.target)) return true;
+      if (isNodeInNonSidebarContentZone(ev.target)) return false;
+      if (Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY)) {
+        const bounds = getCachedSidebarBounds(Date.now());
+        return isPointInsideBounds(ev.clientX, ev.clientY, bounds);
+      }
+      return false;
+    }
+
     function findSweepRowAtEvent(ev) {
       if (!ev) return null;
+      if (!isEventInsideSidebarSweepBounds(ev)) return null;
       if (
         doc
         && typeof doc.elementFromPoint === 'function'
@@ -3313,7 +3572,8 @@
       const targets = [
         doc?.body,
         doc?.querySelector?.(SIDEBAR_LIST_SELECTOR),
-        doc?.querySelector?.(FILTER_RESULTS_SELECTOR)
+        doc?.querySelector?.(FILTER_RESULTS_SELECTOR),
+        doc?.querySelector?.(RECENT_SECTION_SELECTOR)
       ];
       for (const el of targets) {
         if (!el) continue;
@@ -3389,6 +3649,8 @@
     }
 
     function resetAllSweepState() {
+      cancelPendingCtrlHoverSweepRaf();
+      invalidateSidebarBoundsCache();
       endSweepSession({ suppressNextClick: false });
       sweepState.ctrlPressed = false;
       sweepState.ctrlComboUsed = false;
@@ -3401,34 +3663,17 @@
       syncCtrlPressedVisual();
     }
 
-    function handleCtrlHoverSweepEvent(ev) {
-      if (!canAcceptSweepInteraction()) return;
-      if (isEditableTarget(doc?.activeElement) || isEditableTarget(ev?.target)) {
-        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
-          endSweepSession({ suppressNextClick: false });
-        }
-        return;
-      }
-      if (sweepState.ctrlComboUsed) return;
-      if (!isPureCtrlModifier(ev)) {
-        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
-          endSweepSession({ suppressNextClick: false });
-        }
-        return;
-      }
-      if (typeof ev.buttons === 'number' && ev.buttons !== 0) return;
-
-      const hasCoords = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY);
-      const hit = findSweepRowAtEvent(ev);
+    function applyCtrlHoverSweepHit(hit, coords) {
+      const hasCoords = Boolean(coords && Number.isFinite(coords.clientX) && Number.isFinite(coords.clientY));
       const prevX = sweepState.ctrlLastX;
       const prevY = sweepState.ctrlLastY;
       const movedDistance = (hasCoords && prevX !== null && prevY !== null)
-        ? Math.hypot(ev.clientX - prevX, ev.clientY - prevY)
+        ? Math.hypot(coords.clientX - prevX, coords.clientY - prevY)
         : 0;
 
       if (hasCoords) {
-        sweepState.ctrlLastX = ev.clientX;
-        sweepState.ctrlLastY = ev.clientY;
+        sweepState.ctrlLastX = coords.clientX;
+        sweepState.ctrlLastY = coords.clientY;
       }
 
       if (!hit) return;
@@ -3458,6 +3703,107 @@
       }
     }
 
+    function flushPendingCtrlHoverSweep() {
+      ctrlHoverSweepRaf = null;
+      const payload = pendingCtrlHoverSweepEvent;
+      pendingCtrlHoverSweepEvent = null;
+      if (!payload || disposed || !started) return;
+      if (!canAcceptSweepInteraction()) return;
+      if (sweepState.ctrlComboUsed) return;
+      if (isEditableTarget(doc?.activeElement) || isEditableTarget(payload.target)) return;
+      if (!isPureCtrlModifier(payload)) return;
+      if (typeof payload.buttons === 'number' && payload.buttons !== 0) return;
+      if (!isEventInsideSidebarSweepBounds(payload)) return;
+
+      let hit = null;
+      if (
+        doc
+        && typeof doc.elementFromPoint === 'function'
+        && Number.isFinite(payload.clientX)
+        && Number.isFinite(payload.clientY)
+      ) {
+        try {
+          const hitEl = doc.elementFromPoint(payload.clientX, payload.clientY);
+          hit = findSweepRowFromNode(hitEl);
+        } catch { }
+      }
+      if (!hit) {
+        hit = findSweepRowFromNode(payload.target);
+      }
+      applyCtrlHoverSweepHit(hit, payload);
+    }
+
+    function scheduleCtrlHoverSweepRaf(ev) {
+      pendingCtrlHoverSweepEvent = {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        target: ev.target,
+        ctrlKey: Boolean(ev.ctrlKey),
+        altKey: Boolean(ev.altKey),
+        shiftKey: Boolean(ev.shiftKey),
+        metaKey: Boolean(ev.metaKey),
+        buttons: ev.buttons
+      };
+      if (ctrlHoverSweepRaf !== null) return;
+      const raf = (win && typeof win.requestAnimationFrame === 'function')
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (raf) {
+        ctrlHoverSweepRaf = raf(flushPendingCtrlHoverSweep);
+        return;
+      }
+      flushPendingCtrlHoverSweep();
+    }
+
+    function handleCtrlHoverSweepEvent(ev) {
+      if (!canAcceptSweepInteraction()) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+      if (isEditableTarget(doc?.activeElement) || isEditableTarget(ev?.target)) {
+        cancelPendingCtrlHoverSweepRaf();
+        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+          endSweepSession({ suppressNextClick: false });
+        }
+        return;
+      }
+      if (sweepState.ctrlComboUsed) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+      if (!isPureCtrlModifier(ev)) {
+        cancelPendingCtrlHoverSweepRaf();
+        if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+          endSweepSession({ suppressNextClick: false });
+        }
+        return;
+      }
+      if (typeof ev.buttons === 'number' && ev.buttons !== 0) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+      if (!isEventInsideSidebarSweepBounds(ev)) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+
+      const directHit = findSweepRowFromNode(ev.target);
+      if (directHit) {
+        cancelPendingCtrlHoverSweepRaf();
+        applyCtrlHoverSweepHit(directHit, ev);
+        return;
+      }
+
+      if (
+        doc
+        && typeof doc.elementFromPoint === 'function'
+        && Number.isFinite(ev.clientX)
+        && Number.isFinite(ev.clientY)
+      ) {
+        scheduleCtrlHoverSweepRaf(ev);
+      }
+    }
+
     function handleDragSweepMoveEvent(ev) {
       if (!sweepState.active) return;
       if (sweepState.mode !== 'ctrl-drag' && sweepState.mode !== 'selection-drag') return;
@@ -3472,6 +3818,8 @@
 
     function detachActiveWatchers() {
       cancelPendingBatchMutationSync();
+      cancelPendingDockPositionSync();
+      detachDockResizeListener();
       resetAllSweepState();
       if (doc && typeof doc.removeEventListener === 'function') {
         if (batchKeydownHandler) {
@@ -3541,7 +3889,13 @@
       if (disposed || !started || !doc) return;
       if (!batchKeydownHandler && typeof doc.addEventListener === 'function') {
         batchKeydownHandler = (ev) => {
-          if (disposed || !ev || ev.isComposing) return;
+          if (disposed || !ev || isImeComposingEvent(ev)) return;
+          if (
+            (tagInputComposing && (ev.target === tagInputEl || doc.activeElement === tagInputEl))
+            || (modalTargetInputComposing && (ev.target === modalTargetInputEl || doc.activeElement === modalTargetInputEl))
+          ) {
+            return;
+          }
           if (ev.key === 'Control') {
             if (!ev.altKey && !ev.shiftKey && !ev.metaKey && !isEditableTarget(doc?.activeElement)) {
               if (!sweepState.ctrlPressed) {
@@ -3555,6 +3909,7 @@
               }
             }
           } else if (ev.ctrlKey) {
+            cancelPendingCtrlHoverSweepRaf();
             sweepState.ctrlComboUsed = true;
             sweepState.ctrlAnchorRow = null;
             sweepState.ctrlAnchorRowId = '';
@@ -3647,6 +4002,7 @@
         sweepKeyupHandler = (ev) => {
           if (disposed || !ev) return;
           if (ev.key === 'Control' || !ev.ctrlKey) {
+            cancelPendingCtrlHoverSweepRaf();
             sweepState.ctrlPressed = false;
             sweepState.ctrlComboUsed = false;
             sweepState.ctrlLastX = null;
@@ -3871,9 +4227,15 @@
         if (tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'left-sidebar' || tid === 'conversation-list-header' || tid === 'sidebar-conversations-header') {
           return true;
         }
-        if (n.tagName === 'ASIDE') return true;
-        if (typeof n.closest === 'function' && n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="ag-sidebar-status-filter-results"], [data-testid="left-sidebar"], aside')) {
-          return true;
+        if (n.tagName === 'ASIDE') return !isRightSideAuxPanelAside(n, doc);
+        if (typeof n.closest === 'function') {
+          if (n.closest('[data-testid="conversation-list-sidebar"], [data-testid="conversation-row-sidebar"], [data-testid="ag-sidebar-status-filter-results"], [data-testid="left-sidebar"]')) {
+            return true;
+          }
+          const nearestAside = n.closest('aside');
+          if (nearestAside && !isRightSideAuxPanelAside(nearestAside, doc)) {
+            return true;
+          }
         }
         return false;
       };
@@ -3972,6 +4334,8 @@
 
     function exitSelectionMode() {
       if (disposed) return;
+      cancelPendingCtrlHoverSweepRaf();
+      tagInputComposing = false;
       endSweepSession({ suppressNextClick: false });
       selectionMode = false;
       selectedIds.clear();
@@ -4020,6 +4384,68 @@
       }
       syncUI();
       return Array.from(selectedIds);
+    }
+
+    function cancelPendingDockPositionSync() {
+      if (dockPositionRaf !== null) {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(dockPositionRaf);
+          else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dockPositionRaf);
+        } catch { }
+        dockPositionRaf = null;
+      }
+      if (dockResizeTimer !== null) {
+        try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+        dockResizeTimer = null;
+      }
+    }
+
+    function scheduleDockSafePositionSync() {
+      if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+      if (dockPositionRaf !== null) return;
+      const raf = (win && typeof win.requestAnimationFrame === 'function')
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (raf) {
+        dockPositionRaf = raf(() => {
+          dockPositionRaf = null;
+          if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+          syncDockSafePosition();
+        });
+        return;
+      }
+      syncDockSafePosition();
+    }
+
+    function detachDockResizeListener() {
+      if (dockResizeTimer !== null) {
+        try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+        dockResizeTimer = null;
+      }
+      if (dockResizeHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('resize', dockResizeHandler); } catch { }
+      }
+      dockResizeHandler = null;
+    }
+
+    function ensureDockResizeListener() {
+      if (disposed || dockResizeHandler || !win || typeof win.addEventListener !== 'function') return;
+      dockResizeHandler = () => {
+        invalidateSidebarBoundsCache();
+        if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+        if (dockResizeTimer !== null) {
+          try { (win?.clearTimeout || clearTimeout)(dockResizeTimer); } catch { }
+          dockResizeTimer = null;
+        }
+        const setT = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+        dockResizeTimer = setT(() => {
+          dockResizeTimer = null;
+          if (disposed || !dockEl || dockEl.getAttribute?.('data-open') !== 'true') return;
+          scheduleDockSafePositionSync();
+        }, DOCK_RESIZE_DEBOUNCE_MS);
+        dockResizeTimer?.unref?.();
+      };
+      win.addEventListener('resize', dockResizeHandler);
     }
 
     let batchKeydownHandler = null;
@@ -4155,6 +4581,10 @@
       batchActionBusy = false;
       confirmSubmitting = false;
       undoInFlight = false;
+      tagInputComposing = false;
+      modalTargetInputComposing = false;
+      cancelPendingCtrlHoverSweepRaf();
+      invalidateSidebarBoundsCache();
       confirmPreviewSeq += 1;
       historyRequestSeq += 1;
       confirmReturnFocusEl = null;
@@ -4205,7 +4635,10 @@
         selectionMode,
         sweepActive: sweepState.active,
         sweepMode: sweepState.mode,
-        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
+        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null),
+        hasPendingDockPosition: Boolean(dockPositionRaf !== null),
+        hasPendingCtrlHoverSweep: Boolean(ctrlHoverSweepRaf !== null),
+        dockResizeListening: Boolean(dockResizeHandler)
       }),
       selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
       selectAllVisible,
@@ -4261,6 +4694,8 @@
     normalizeInlineTagsInput,
     extractRowSessionId,
     isRowVisibleInCurrentFilter,
+    isRightSideAuxPanelAside,
+    findSidebarBatchHeaderAnchor,
     createSessionBatchController,
     start: startDefaultController,
     mount: mountDefaultController,

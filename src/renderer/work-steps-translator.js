@@ -11,49 +11,93 @@
   const MAX_PENDING_SCAN_ROOTS = 1000;
 
   const ACTION_PREFIX_MAP = {
-    running: '正在运行',
-    ran: '已运行',
-    analyzing: '正在分析',
-    analyzed: '已分析',
-    editing: '正在编辑',
-    edited: '已编辑',
-    exploring: '正在探索',
-    explored: '已探索',
-    searching: '正在搜索',
-    searched: '已搜索',
-    reading: '正在读取',
-    read: '已读取',
-    writing: '正在写入',
-    wrote: '已写入',
-    fetching: '正在获取',
-    fetched: '已获取',
-    viewing: '正在查看',
-    viewed: '已查看',
-    checking: '正在检查',
-    checked: '已检查',
-    creating: '正在创建',
-    created: '已创建',
-    updating: '正在更新',
-    updated: '已更新',
-    deleting: '正在删除',
-    deleted: '已删除',
-    opening: '正在打开',
-    opened: '已打开',
-    listing: '正在列出',
-    listed: '已列出',
-    finding: '正在查找',
-    found: '已查找',
-    calling: '正在调用',
-    called: '已调用',
-    invoking: '正在调用',
-    invoked: '已调用',
-    executing: '正在执行',
-    executed: '已执行',
-    starting: '正在启动',
-    started: '已启动'
+    'zh-CN': {
+      running: '正在运行',
+      ran: '已运行',
+      analyzing: '正在分析',
+      analyzed: '已分析',
+      editing: '正在编辑',
+      edited: '已编辑',
+      exploring: '正在探索',
+      explored: '已探索',
+      searching: '正在搜索',
+      searched: '已搜索',
+      reading: '正在读取',
+      read: '已读取',
+      writing: '正在写入',
+      wrote: '已写入',
+      fetching: '正在获取',
+      fetched: '已获取',
+      viewing: '正在查看',
+      viewed: '已查看',
+      checking: '正在检查',
+      checked: '已检查',
+      creating: '正在创建',
+      created: '已创建',
+      updating: '正在更新',
+      updated: '已更新',
+      deleting: '正在删除',
+      deleted: '已删除',
+      opening: '正在打开',
+      opened: '已打开',
+      listing: '正在列出',
+      listed: '已列出',
+      finding: '正在查找',
+      found: '已查找',
+      calling: '正在调用',
+      called: '已调用',
+      invoking: '正在调用',
+      invoked: '已调用',
+      executing: '正在执行',
+      executed: '已执行',
+      starting: '正在启动',
+      started: '已启动'
+    },
+    'zh-TW': {
+      running: '正在執行',
+      ran: '已執行',
+      analyzing: '正在分析',
+      analyzed: '已分析',
+      editing: '正在編輯',
+      edited: '已編輯',
+      exploring: '正在探索',
+      explored: '已探索',
+      searching: '正在搜尋',
+      searched: '已搜尋',
+      reading: '正在讀取',
+      read: '已讀取',
+      writing: '正在寫入',
+      wrote: '已寫入',
+      fetching: '正在擷取',
+      fetched: '已擷取',
+      viewing: '正在檢視',
+      viewed: '已檢視',
+      checking: '正在檢查',
+      checked: '已檢查',
+      creating: '正在建立',
+      created: '已建立',
+      updating: '正在更新',
+      updated: '已更新',
+      deleting: '正在刪除',
+      deleted: '已刪除',
+      opening: '正在開啟',
+      opened: '已開啟',
+      listing: '正在列出',
+      listed: '已列出',
+      finding: '正在尋找',
+      found: '已尋找',
+      calling: '正在呼叫',
+      called: '已呼叫',
+      invoking: '正在呼叫',
+      invoked: '已呼叫',
+      executing: '正在執行',
+      executed: '已執行',
+      starting: '正在啟動',
+      started: '已啟動'
+    }
   };
 
-  const ACTION_VERBS_PATTERN = Object.keys(ACTION_PREFIX_MAP)
+  const ACTION_VERBS_PATTERN = Object.keys(ACTION_PREFIX_MAP['zh-CN'])
     .sort((a, b) => b.length - a.length)
     .join('|');
 
@@ -64,61 +108,126 @@
   const BARE_ACTION_LABEL_RE = new RegExp(`^(${ACTION_VERBS_PATTERN})(\\s*[›>⌄v])?$`, 'i');
 
   const FIXED_SUMMARY_CLAUSE_MAP = {
-    'explored files': '已探索文件',
-    'explored codebase': '已探索代码库',
-    'ran command': '运行命令',
-    'ran commands': '运行命令',
-    'ran background command': '运行后台命令',
-    'running command': '正在运行命令',
-    'edited file': '编辑文件',
-    'edited files': '编辑文件',
-    'searched files': '搜索文件',
-    'searched codebase': '搜索代码库',
-    'read file': '读取文件',
-    'read files': '读取文件',
-    'viewed file': '查看文件',
-    'viewed files': '查看文件',
-    'analyzed file': '分析文件',
-    'analyzed files': '分析文件',
-    'wrote file': '写入文件',
-    'wrote files': '写入文件',
-    'created file': '创建文件',
-    'created files': '创建文件',
-    'updated file': '更新文件',
-    'updated files': '更新文件',
-    'deleted file': '删除文件',
-    'deleted files': '删除文件',
-    'listed files': '列出文件',
-    'checked status': '检查状态'
+    'zh-CN': {
+      'explored files': '已探索文件',
+      'explored codebase': '已探索代码库',
+      'ran command': '运行命令',
+      'ran commands': '运行命令',
+      'ran background command': '运行后台命令',
+      'running command': '正在运行命令',
+      'edited file': '编辑文件',
+      'edited files': '编辑文件',
+      'searched files': '搜索文件',
+      'searched codebase': '搜索代码库',
+      'read file': '读取文件',
+      'read files': '读取文件',
+      'viewed file': '查看文件',
+      'viewed files': '查看文件',
+      'analyzed file': '分析文件',
+      'analyzed files': '分析文件',
+      'wrote file': '写入文件',
+      'wrote files': '写入文件',
+      'created file': '创建文件',
+      'created files': '创建文件',
+      'updated file': '更新文件',
+      'updated files': '更新文件',
+      'deleted file': '删除文件',
+      'deleted files': '删除文件',
+      'listed files': '列出文件',
+      'checked status': '检查状态'
+    },
+    'zh-TW': {
+      'explored files': '已探索檔案',
+      'explored codebase': '已探索程式碼庫',
+      'ran command': '執行命令',
+      'ran commands': '執行命令',
+      'ran background command': '執行背景命令',
+      'running command': '正在執行命令',
+      'edited file': '編輯檔案',
+      'edited files': '編輯檔案',
+      'searched files': '搜尋檔案',
+      'searched codebase': '搜尋程式碼庫',
+      'read file': '讀取檔案',
+      'read files': '讀取檔案',
+      'viewed file': '檢視檔案',
+      'viewed files': '檢視檔案',
+      'analyzed file': '分析檔案',
+      'analyzed files': '分析檔案',
+      'wrote file': '寫入檔案',
+      'wrote files': '寫入檔案',
+      'created file': '建立檔案',
+      'created files': '建立檔案',
+      'updated file': '更新檔案',
+      'updated files': '更新檔案',
+      'deleted file': '刪除檔案',
+      'deleted files': '刪除檔案',
+      'listed files': '列出檔案',
+      'checked status': '檢查狀態'
+    }
   };
 
   const SUBAGENT_TYPE_MAP = {
-    research: '研究代理',
-    self: '同构代理',
-    'image-generator': '图像代理',
-    planner: '规划代理',
-    reviewer: '审查代理',
-    coder: '编码代理',
-    explorer: '探索代理'
+    'zh-CN': {
+      research: '研究代理',
+      self: '同构代理',
+      'image-generator': '图像代理',
+      planner: '规划代理',
+      reviewer: '审查代理',
+      coder: '编码代理',
+      explorer: '探索代理'
+    },
+    'zh-TW': {
+      research: '研究代理',
+      self: '同構代理',
+      'image-generator': '圖像代理',
+      planner: '規劃代理',
+      reviewer: '審查代理',
+      coder: '編碼代理',
+      explorer: '探索代理'
+    }
   };
 
   const WORK_STEPS_ZH_DICT = {
-    lessThanOneMin: '不到 1 分钟',
-    hourUnit: '小时',
-    minuteFullUnit: '分钟',
-    minuteShortUnit: '分',
-    secondUnit: '秒',
-    thinking: '思考中',
-    thought: '已思考',
-    working: '工作中',
-    workedFor: '已工作',
-    fromDir: '来自',
-    toDir: '发往',
-    messageSuffix: '的消息',
-    messageWord: '消息',
-    startedPrefix: '已启动',
-    clauseJoiner: '、'
+    'zh-CN': {
+      lessThanOneMin: '不到 1 分钟',
+      hourUnit: '小时',
+      minuteFullUnit: '分钟',
+      minuteShortUnit: '分',
+      secondUnit: '秒',
+      thinking: '思考中',
+      thought: '已思考',
+      working: '工作中',
+      workedFor: '已工作',
+      fromDir: '来自',
+      toDir: '发往',
+      messageSuffix: '的消息',
+      messageWord: '消息',
+      startedPrefix: '已启动',
+      clauseJoiner: '、'
+    },
+    'zh-TW': {
+      lessThanOneMin: '不到 1 分鐘',
+      hourUnit: '小時',
+      minuteFullUnit: '分鐘',
+      minuteShortUnit: '分',
+      secondUnit: '秒',
+      thinking: '思考中',
+      thought: '已思考',
+      working: '工作中',
+      workedFor: '已工作',
+      fromDir: '來自',
+      toDir: '發往',
+      messageSuffix: '的訊息',
+      messageWord: '訊息',
+      startedPrefix: '已啟動',
+      clauseJoiner: '、'
+    }
   };
+
+  function pickLocaleTable(table, rawLang) {
+    const localeKey = resolveWorkStepsTargetLang(rawLang);
+    return table[localeKey] || table['zh-CN'];
+  }
 
   const THOUGHT_FOR_RE = /^(Thought|Thinking)\s+for\s+(<\s*1\s*m(?:in(?:ute)?s?)?|\d+\s*h(?:(?:ou)?rs?)?(?:\s*\d+\s*m(?:in(?:ute)?s?)?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+\s*m(?:in(?:ute)?s?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)(\s*[›>⌄v])?$/i;
   const THOUGHT_BARE_RE = /^(Thought|Thinking)(\.{3}|…)?(\s*[›>⌄v])?$/i;
@@ -283,27 +392,30 @@
     '[data-ag-work-steps-scope="true"]'
   ].join(', ');
 
-  function formatDurationZh(raw) {
+  function formatDurationZh(raw, targetLang) {
     const s = String(raw || '').trim();
     if (!s) return '';
-    if (/^<\s*1\s*m(?:in(?:ute)?s?)?$/i.test(s)) return WORK_STEPS_ZH_DICT.lessThanOneMin;
+    const dict = pickLocaleTable(WORK_STEPS_ZH_DICT, targetLang);
+    if (/^<\s*1\s*m(?:in(?:ute)?s?)?$/i.test(s)) return dict.lessThanOneMin;
     const hasMin = /\d+\s*m(?:in(?:ute)?s?)?\b/i.test(s);
     const hasSec = /\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(s);
     const hasHour = /\d+\s*h(?:(?:ou)?rs?)?\b/i.test(s);
-    const minUnit = hasSec || hasHour ? WORK_STEPS_ZH_DICT.minuteShortUnit : WORK_STEPS_ZH_DICT.minuteFullUnit;
+    const minUnit = hasSec || hasHour ? dict.minuteShortUnit : dict.minuteFullUnit;
     const out = s
-      .replace(/(\d+)\s*h(?:(?:ou)?rs?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.hourUnit} `)
+      .replace(/(\d+)\s*h(?:(?:ou)?rs?)?\b/gi, `$1 ${dict.hourUnit} `)
       .replace(/(\d+)\s*m(?:in(?:ute)?s?)?\b/gi, `$1 ${minUnit} `)
-      .replace(/(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.secondUnit} `)
+      .replace(/(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b/gi, `$1 ${dict.secondUnit} `)
       .replace(/\s+/g, ' ')
       .trim();
     if (!hasMin && !hasSec && !hasHour) return s;
     return out;
   }
 
-  function translateFixedSummaryPhrases(text) {
+  function translateFixedSummaryPhrases(text, targetLang) {
     const trimmed = String(text || '').trim();
     if (!trimmed) return null;
+    const clauseMap = pickLocaleTable(FIXED_SUMMARY_CLAUSE_MAP, targetLang);
+    const dict = pickLocaleTable(WORK_STEPS_ZH_DICT, targetLang);
     const arrowMatch = trimmed.match(/^(.*?)(\s*[›>⌄v])?$/);
     const body = (arrowMatch ? arrowMatch[1] : trimmed).trim();
     const arrow = arrowMatch && arrowMatch[2] ? arrowMatch[2] : '';
@@ -312,12 +424,12 @@
     const translatedClauses = [];
     for (let i = 0; i < clauses.length; i++) {
       const key = clauses[i].toLowerCase().replace(/\s+/g, ' ').trim();
-      if (!Object.prototype.hasOwnProperty.call(FIXED_SUMMARY_CLAUSE_MAP, key)) {
+      if (!Object.prototype.hasOwnProperty.call(clauseMap, key)) {
         return null;
       }
-      translatedClauses.push(FIXED_SUMMARY_CLAUSE_MAP[key]);
+      translatedClauses.push(clauseMap[key]);
     }
-    return translatedClauses.join(WORK_STEPS_ZH_DICT.clauseJoiner) + arrow;
+    return translatedClauses.join(dict.clauseJoiner) + arrow;
   }
 
   function countEnglishWords(text) {
@@ -350,6 +462,242 @@
     if (!thoughtHost) return false;
     const tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (tag === 'P' || tag === 'LI' || safeClosest(el, 'p, li')) return true;
+    return false;
+  }
+
+  const HARD_FORBIDDEN_CLASS_TOKENS = new Set([
+    'surface-composer',
+    'monaco-editor',
+    'xterm',
+    'hljs'
+  ]);
+
+  const USER_TESTIDS = new Set([
+    'user-message',
+    'user-input-step',
+    'user-message-content'
+  ]);
+
+  const MARKDOWN_TESTIDS = new Set([
+    'assistant-markdown',
+    'response-markdown',
+    'final-response'
+  ]);
+
+  const SESSION_CONTAINER_ATTRS = [
+    'data-cascade-id',
+    'data-conversation-id',
+    'data-session-id',
+    'data-pane-id',
+    'data-chat-id',
+    'data-thread-id'
+  ];
+
+  const ANCESTRY_FLAG_HARD_FORBIDDEN = 1;
+  const ANCESTRY_FLAG_MARKDOWN_BODY = 2;
+  const ANCESTRY_FLAG_THOUGHT_BODY = 4;
+  const ANCESTRY_FLAG_THOUGHT_CONTAINER = 8;
+  const ANCESTRY_FLAG_PARA_OR_LI = 16;
+
+  const HARD_FORBIDDEN_EXIST_ATTRS = new Set([
+    'data-language',
+    'data-code',
+    'data-ag-plugin-i18n',
+    'data-ag-composer-glow',
+    'data-ag-media-gallery',
+    'data-ag-media-lightbox',
+    'data-ag-radial-top-layer',
+    'data-ag-csb-float-top-layer',
+    'data-ag-modal-top-layer'
+  ]);
+
+  const HARD_FORBIDDEN_TRUE_ATTRS = new Set([
+    'contenteditable',
+    'data-ag-meter-ui',
+    'data-ag-ws-owned',
+    'data-ag-code-collapse-bar',
+    'data-ag-work-steps-ignore'
+  ]);
+
+  function readElementClassName(el) {
+    if (typeof el.className === 'string') return el.className;
+    if (typeof el.getAttribute === 'function') {
+      const attrCls = el.getAttribute('class');
+      if (typeof attrCls === 'string') return attrCls;
+    }
+    return '';
+  }
+
+  function readElementId(el) {
+    if (typeof el.id === 'string') return el.id;
+    if (typeof el.getAttribute === 'function') {
+      const attrId = el.getAttribute('id');
+      if (typeof attrId === 'string') return attrId;
+    }
+    return '';
+  }
+
+  function applyTestIdAncestryFlags(testId, flags) {
+    if (!testId) return flags;
+    if (USER_TESTIDS.has(testId)) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    const testIdLower = testId.toLowerCase();
+    if (testIdLower.includes('terminal') || testIdLower.includes('code-block')) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+    if (MARKDOWN_TESTIDS.has(testId)) {
+      flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+    }
+    if (
+      testIdLower.includes('thought-content')
+      || testIdLower.includes('thought-body')
+      || testIdLower.includes('thinking-content')
+      || testIdLower.includes('thinking-body')
+    ) {
+      flags |= ANCESTRY_FLAG_THOUGHT_BODY | ANCESTRY_FLAG_THOUGHT_CONTAINER;
+    } else if (
+      testId === 'worked-for-collapsible'
+      || testIdLower.includes('thought')
+      || testIdLower.includes('thinking')
+    ) {
+      flags |= ANCESTRY_FLAG_THOUGHT_CONTAINER;
+    }
+    return flags;
+  }
+
+  function computeSelfAncestryFlags(el) {
+    let flags = 0;
+    const tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    if (FORBIDDEN_TAGS.has(tag) || el.isContentEditable === true) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+    if (tag === 'P' || tag === 'LI') {
+      flags |= ANCESTRY_FLAG_PARA_OR_LI;
+    }
+
+    const id = readElementId(el);
+    if (
+      id
+      && (
+        PLUGIN_OWNED_ROOT_IDS.has(id)
+        || id.startsWith('ag-cm-host-')
+        || id.startsWith('ag-sidebar-account-')
+        || id.startsWith('ag-sidebar-quota-')
+      )
+    ) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+
+    const cls = readElementClassName(el);
+    if (cls) {
+      const clsLower = cls.toLowerCase();
+      if (
+        cls.includes('terminal-output')
+        || cls.includes('command-output')
+        || cls.includes('tool-output')
+      ) {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      const tokens = cls.split(/\s+/);
+      for (let i = 0; i < tokens.length; i++) {
+        if (HARD_FORBIDDEN_CLASS_TOKENS.has(tokens[i])) {
+          return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+        if (tokens[i] === 'markdown-body') {
+          flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+        }
+      }
+      if (clsLower.includes('markdown-body') || clsLower.includes('markdown-content')) {
+        flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+      }
+      if (
+        clsLower.includes('thought-content')
+        || clsLower.includes('thought-body')
+        || clsLower.includes('thinking-content')
+        || clsLower.includes('thinking-body')
+      ) {
+        flags |= ANCESTRY_FLAG_THOUGHT_BODY | ANCESTRY_FLAG_THOUGHT_CONTAINER;
+      } else if (clsLower.includes('thought') || clsLower.includes('thinking')) {
+        flags |= ANCESTRY_FLAG_THOUGHT_CONTAINER;
+      }
+    }
+
+    const nativeAttrs = el.attributes;
+    if (nativeAttrs && typeof nativeAttrs.length === 'number') {
+      for (let i = 0; i < nativeAttrs.length; i++) {
+        const attr = nativeAttrs[i];
+        if (!attr || !attr.name) continue;
+        const name = attr.name;
+        const val = attr.value;
+        if (HARD_FORBIDDEN_EXIST_ATTRS.has(name)) {
+          return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+        if (HARD_FORBIDDEN_TRUE_ATTRS.has(name)) {
+          if (val === 'true') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+          continue;
+        }
+        if (name === 'data-role') {
+          if (val === 'user') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        } else if (name === 'data-bubble-side') {
+          if (val === 'right') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        } else if (name === 'data-markdown-root') {
+          flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+        } else if (name === 'data-ag-thought-body') {
+          if (val === 'true') flags |= ANCESTRY_FLAG_THOUGHT_BODY;
+        } else if (name === 'data-testid') {
+          flags = applyTestIdAncestryFlags(val, flags);
+          if (flags === ANCESTRY_FLAG_HARD_FORBIDDEN) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+      }
+      return flags;
+    }
+
+    if (typeof el.getAttribute === 'function') {
+      const testId = el.getAttribute('data-testid');
+      if (testId) {
+        flags = applyTestIdAncestryFlags(testId, flags);
+        if (flags === ANCESTRY_FLAG_HARD_FORBIDDEN) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('contenteditable') === 'true') {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('data-role') === 'user' || el.getAttribute('data-bubble-side') === 'right') {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (
+        el.getAttribute('data-language') !== null
+        || el.getAttribute('data-code') !== null
+        || el.getAttribute('data-ag-plugin-i18n') !== null
+        || el.getAttribute('data-ag-meter-ui') === 'true'
+        || el.getAttribute('data-ag-ws-owned') === 'true'
+        || el.getAttribute('data-ag-code-collapse-bar') === 'true'
+        || el.getAttribute('data-ag-composer-glow') !== null
+        || el.getAttribute('data-ag-media-gallery') !== null
+        || el.getAttribute('data-ag-media-lightbox') !== null
+        || el.getAttribute('data-ag-radial-top-layer') !== null
+        || el.getAttribute('data-ag-csb-float-top-layer') !== null
+        || el.getAttribute('data-ag-modal-top-layer') !== null
+        || el.getAttribute('data-ag-work-steps-ignore') === 'true'
+      ) {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('data-markdown-root') !== null) {
+        flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+      }
+      if (el.getAttribute('data-ag-thought-body') === 'true') {
+        flags |= ANCESTRY_FLAG_THOUGHT_BODY;
+      }
+    }
+
+    return flags;
+  }
+
+  function isForbiddenFromAncestryFlags(flags) {
+    if ((flags & ANCESTRY_FLAG_HARD_FORBIDDEN) !== 0) return true;
+    if ((flags & ANCESTRY_FLAG_MARKDOWN_BODY) !== 0) {
+      const insideThoughtBody = (flags & ANCESTRY_FLAG_THOUGHT_BODY) !== 0
+        || (((flags & ANCESTRY_FLAG_THOUGHT_CONTAINER) !== 0) && ((flags & ANCESTRY_FLAG_PARA_OR_LI) !== 0));
+      if (!insideThoughtBody) return true;
+    }
     return false;
   }
 
@@ -429,15 +777,46 @@
     return out;
   }
 
+  const agyI18nStorageCache = new WeakMap();
+
+  function resolveStorageObject(win) {
+    try {
+      return win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    } catch {
+      return null;
+    }
+  }
+
+  function invalidateAgyI18nEnabledCache(win) {
+    const ls = resolveStorageObject(win);
+    if (ls && typeof ls === 'object') {
+      agyI18nStorageCache.delete(ls);
+    }
+  }
+
+  function readAgyI18nEnabledCached(win, bypassCache = false) {
+    const ls = resolveStorageObject(win);
+    if (!ls || typeof ls.getItem !== 'function') return false;
+    if (!bypassCache && typeof ls === 'object' && agyI18nStorageCache.has(ls)) {
+      return agyI18nStorageCache.get(ls) === true;
+    }
+    let val = false;
+    try {
+      val = ls.getItem('agy_i18n_enabled') === 'true';
+    } catch {
+      val = false;
+    }
+    if (typeof ls === 'object') {
+      agyI18nStorageCache.set(ls, val);
+    }
+    return val;
+  }
+
   function isChineseClientOrPanelActive(opts = {}) {
     if (opts.forceActiveForTest === true) return true;
     const win = opts.window || (typeof window !== 'undefined' ? window : null);
     try {
       if (win && win.__AGY_I18N_STATE__ && win.__AGY_I18N_STATE__.enabled === true) return true;
-    } catch { }
-    try {
-      const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
-      if (ls && ls.getItem('agy_i18n_enabled') === 'true') return true;
     } catch { }
     try {
       const clientLang = typeof opts.getClientLanguage === 'function' ? String(opts.getClientLanguage() || '') : '';
@@ -447,7 +826,119 @@
       const panelLang = typeof opts.getPanelLanguage === 'function' ? String(opts.getPanelLanguage() || '') : '';
       if (/^zh/i.test(panelLang)) return true;
     } catch { }
+    if (readAgyI18nEnabledCached(win, opts.bypassStorageCache === true)) return true;
     return false;
+  }
+
+  function normalizeRoutePathname(loc) {
+    if (!loc) return '';
+    let rawHref = '';
+    let rawPath = '';
+    try { rawHref = String(loc.href || '').trim(); } catch { rawHref = ''; }
+    try { rawPath = String(loc.pathname || '').trim(); } catch { rawPath = ''; }
+    let pathname = '';
+    let hashRoute = '';
+    if (rawHref) {
+      try {
+        const u = new URL(rawHref, 'http://localhost');
+        pathname = u.pathname || '/';
+        if (u.hash && u.hash.startsWith('#/')) {
+          const hq = u.hash.indexOf('?');
+          hashRoute = (hq >= 0 ? u.hash.slice(0, hq) : u.hash).replace(/\/+$/, '');
+        }
+      } catch {
+        const noHash = rawHref.split('#')[0];
+        const noQuery = noHash.split('?')[0];
+        pathname = noQuery.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/]*/, '') || '/';
+      }
+    } else if (rawPath) {
+      pathname = rawPath.split('#')[0].split('?')[0] || '/';
+    }
+    if (!pathname) return '';
+    try { pathname = decodeURIComponent(pathname); } catch { }
+    pathname = pathname.replace(/\/+$/, '') || '/';
+    if (hashRoute) {
+      try { hashRoute = decodeURIComponent(hashRoute); } catch { }
+      return `${pathname}${hashRoute}`;
+    }
+    return pathname;
+  }
+
+  function normalizeSessionToken(raw) {
+    let s = String(raw ?? '').trim();
+    if (!s) return '';
+    if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+      s = s.slice(1, -1).trim();
+    }
+    if (!s) return '';
+    const lower = s.toLowerCase();
+    if (lower === 'default') return '';
+    return lower;
+  }
+
+  function extractRouteSessionIds(routePath) {
+    const raw = String(routePath || '').trim();
+    if (!raw) return [];
+    const match = raw.match(/\/c\/([^/?#]+)/i);
+    if (!match || !match[1]) return [];
+    let seg = match[1];
+    try { seg = decodeURIComponent(seg); } catch { }
+    const parts = seg.split('+');
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const tok = normalizeSessionToken(parts[i]);
+      if (tok && !seen.has(tok)) {
+        seen.add(tok);
+        out.push(tok);
+      }
+    }
+    return out;
+  }
+
+  function readFocusedSessionFromLocation(loc) {
+    if (!loc) return '';
+    let searchStr = '';
+    try {
+      if (typeof loc.search === 'string' && loc.search) {
+        searchStr = loc.search;
+      } else if (typeof loc.href === 'string' && loc.href) {
+        const u = new URL(loc.href, 'http://localhost');
+        searchStr = u.search || '';
+        if (!searchStr && u.hash && u.hash.includes('?')) {
+          searchStr = u.hash.slice(u.hash.indexOf('?'));
+        }
+      }
+    } catch {
+      searchStr = '';
+    }
+    if (!searchStr) return '';
+    try {
+      const params = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
+      return normalizeSessionToken(params.get('focused'));
+    } catch {
+      return '';
+    }
+  }
+
+  function readDomNodeSessionId(node) {
+    if (!node) return '';
+    let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    let depth = 0;
+    while (cur && depth < 40) {
+      if (cur.nodeType === 1 && typeof cur.getAttribute === 'function') {
+        for (let i = 0; i < SESSION_CONTAINER_ATTRS.length; i++) {
+          const val = cur.getAttribute(SESSION_CONTAINER_ATTRS[i]);
+          if (val) {
+            const tok = normalizeSessionToken(val);
+            if (tok) return tok;
+          }
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      depth += 1;
+    }
+    return '';
   }
 
   function createWorkStepsTranslatorController(options = {}) {
@@ -475,11 +966,13 @@
     let translationEpoch = 0;
     let observer = null;
     let visibilityListenerAttached = false;
+    let storageListenerAttached = false;
     let scanScheduled = false;
     let scanTimer = null;
     let sliceRafHandle = null;
     let batchTimer = null;
-    let lastKnownHref = '';
+    let lastKnownRoutePath = '';
+    let lastKnownSessionSet = new Set();
     let activeWalker = null;
     let activeWalkStack = null;
 
@@ -516,6 +1009,7 @@
     const processedStateByNode = new WeakMap();
     const streamBaseByNode = new WeakMap();
     let forbiddenByElement = new WeakMap();
+    let ancestryFlagsByElement = new WeakMap();
     const trackedNodes = new Set();
     const markedElements = new Set();
     const streamDebounceTimers = new Map();
@@ -535,14 +1029,52 @@
       return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
     }
 
+    function resetForbiddenCaches() {
+      forbiddenByElement = new WeakMap();
+      ancestryFlagsByElement = new WeakMap();
+    }
+
+    function invalidateElementForbiddenCache(el) {
+      if (!el || el.nodeType !== 1) return;
+      forbiddenByElement.delete(el);
+      ancestryFlagsByElement.delete(el);
+    }
+
     function isElementForbiddenCached(el) {
       if (!el || el.nodeType !== 1) return true;
       const cached = forbiddenByElement.get(el);
       if (cached !== undefined) return cached;
       forbiddenEvalCount++;
-      const forbidden = isForbiddenElement(el);
-      forbiddenByElement.set(el, forbidden);
-      return forbidden;
+
+      if (typeof el.getAttribute !== 'function') {
+        const forbidden = isForbiddenElement(el);
+        forbiddenByElement.set(el, forbidden);
+        return forbidden;
+      }
+
+      const chain = [];
+      let cur = el;
+      let baseFlags = 0;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && depth < 40) {
+        const cachedFlags = ancestryFlagsByElement.get(cur);
+        if (cachedFlags !== undefined) {
+          baseFlags = cachedFlags;
+          break;
+        }
+        chain.push(cur);
+        cur = cur.parentElement;
+        depth += 1;
+      }
+
+      let accFlags = baseFlags;
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const nodeEl = chain[i];
+        accFlags |= computeSelfAncestryFlags(nodeEl);
+        ancestryFlagsByElement.set(nodeEl, accFlags);
+        forbiddenByElement.set(nodeEl, isForbiddenFromAncestryFlags(accFlags));
+      }
+      return forbiddenByElement.get(el) === true;
     }
 
     function mergeOriginalWithAppendedSuffix(origBase, appendedSuffix) {
@@ -589,15 +1121,21 @@
       };
     }
 
-    function readCurrentHref() {
+    function readCurrentRoutePath() {
       try {
-        return String(win?.location?.href || '');
+        return normalizeRoutePathname(win?.location);
       } catch {
         return '';
       }
     }
 
-    lastKnownHref = readCurrentHref();
+    function syncInitialRouteBaseline() {
+      const curPath = readCurrentRoutePath();
+      lastKnownRoutePath = curPath;
+      lastKnownSessionSet = new Set(extractRouteSessionIds(curPath));
+    }
+
+    syncInitialRouteBaseline();
 
     function scheduleSliceCallback(fn) {
       if (win && typeof win.requestAnimationFrame === 'function') {
@@ -658,10 +1196,181 @@
       }
     }
 
-    function notifyRouteChange() {
+    function resolveNodeSessionId(node) {
+      const domSid = readDomNodeSessionId(node);
+      if (domSid) return domSid;
+      const curPath = readCurrentRoutePath();
+      const activeIds = curPath
+        ? extractRouteSessionIds(curPath)
+        : Array.from(lastKnownSessionSet);
+      if (activeIds.length === 1) return activeIds[0];
+      if (activeIds.length >= 2) {
+        const focusedSid = readFocusedSessionFromLocation(win?.location);
+        if (focusedSid && activeIds.includes(focusedSid)) return focusedSid;
+      }
+      return '';
+    }
+
+    function releaseUnfinishedJobsForRetry(jobs) {
+      if (!Array.isArray(jobs)) return;
+      for (let i = 0; i < jobs.length; i++) {
+        const node = jobs[i] && jobs[i].node;
+        if (!node) continue;
+        queuedSnapshotByNode.delete(node);
+        processedStateByNode.delete(node);
+        lastAppliedByNode.delete(node);
+      }
+    }
+
+    function clearInFlightAndPendingTranslations(forceIncrementEpoch = false) {
+      const hadActive = pendingJobsByText.size > 0 || inFlightTexts.size > 0;
+      if (forceIncrementEpoch || hadActive) {
+        translationEpoch++;
+      }
+      for (const entry of pendingJobsByText.values()) {
+        if (entry && Array.isArray(entry.jobs)) {
+          for (let i = 0; i < entry.jobs.length; i++) {
+            if (entry.jobs[i]) entry.jobs[i].cancelled = true;
+          }
+          releaseUnfinishedJobsForRetry(entry.jobs);
+        }
+      }
+      for (const flight of inFlightTexts.values()) {
+        if (flight) {
+          flight.cancelled = true;
+          if (Array.isArray(flight.jobs)) {
+            for (let i = 0; i < flight.jobs.length; i++) {
+              if (flight.jobs[i]) flight.jobs[i].cancelled = true;
+            }
+            releaseUnfinishedJobsForRetry(flight.jobs);
+          }
+        }
+      }
+      pendingJobsByText.clear();
+      inFlightTexts.clear();
+    }
+
+    function shouldCancelJobForVisibleSessions(job, visibleSessions) {
+      if (!job || !job.node || job.node.isConnected === false) return true;
+      const domSid = readDomNodeSessionId(job.node);
+      const effectiveSid = domSid || job.sessionId || '';
+      if (effectiveSid) {
+        return !visibleSessions.has(effectiveSid);
+      }
+      return true;
+    }
+
+    function isNodeOwnedByDepartedSession(node, visibleSessions) {
+      if (!node || node.isConnected === false) return true;
+      const domSid = readDomNodeSessionId(node);
+      if (domSid) return !visibleSessions.has(domSid);
+      return false;
+    }
+
+    function isNodeOutsideActiveRouteSessions(node) {
+      if (!node || lastKnownSessionSet.size === 0) return false;
+      const domSid = readDomNodeSessionId(node);
+      if (!domSid) return false;
+      return !lastKnownSessionSet.has(domSid);
+    }
+
+    function pruneDepartedSessionState(nextRoutePath, nextSessions) {
+      invalidateAgyI18nEnabledCache(win);
+      lastKnownRoutePath = nextRoutePath;
+      lastKnownSessionSet = new Set(nextSessions);
+
+      let cancelledCount = 0;
+      for (const [cacheKey, entry] of pendingJobsByText.entries()) {
+        if (!entry || !Array.isArray(entry.jobs)) {
+          pendingJobsByText.delete(cacheKey);
+          continue;
+        }
+        const surviving = [];
+        const removed = [];
+        for (let i = 0; i < entry.jobs.length; i++) {
+          const job = entry.jobs[i];
+          if (shouldCancelJobForVisibleSessions(job, nextSessions)) {
+            if (job) job.cancelled = true;
+            removed.push(job);
+          } else {
+            surviving.push(job);
+          }
+        }
+        if (removed.length > 0) {
+          cancelledCount += removed.length;
+          releaseUnfinishedJobsForRetry(removed);
+        }
+        if (surviving.length === 0) {
+          pendingJobsByText.delete(cacheKey);
+        } else {
+          entry.jobs = surviving;
+        }
+      }
+
+      for (const [cacheKey, flight] of inFlightTexts.entries()) {
+        if (!flight || !Array.isArray(flight.jobs)) {
+          inFlightTexts.delete(cacheKey);
+          continue;
+        }
+        const surviving = [];
+        const removed = [];
+        for (let i = 0; i < flight.jobs.length; i++) {
+          const job = flight.jobs[i];
+          if (shouldCancelJobForVisibleSessions(job, nextSessions)) {
+            if (job) job.cancelled = true;
+            removed.push(job);
+          } else {
+            surviving.push(job);
+          }
+        }
+        if (removed.length > 0) {
+          cancelledCount += removed.length;
+          releaseUnfinishedJobsForRetry(removed);
+        }
+        if (surviving.length === 0) {
+          flight.cancelled = true;
+          flight.jobs = [];
+          inFlightTexts.delete(cacheKey);
+        } else {
+          flight.jobs = surviving;
+        }
+      }
+
+      if (pendingJobsByText.size === 0 && batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+
+      if (cancelledCount > 0 && inFlightTexts.size === 0 && pendingJobsByText.size === 0) {
+        translationEpoch++;
+      }
+
+      for (const [node, tmr] of streamDebounceTimers.entries()) {
+        if (isNodeOwnedByDepartedSession(node, nextSessions)) {
+          clearTimeout(tmr);
+          streamDebounceTimers.delete(node);
+        }
+      }
+
+      for (const rootNode of pendingScanRoots) {
+        if (isNodeOwnedByDepartedSession(rootNode, nextSessions)) {
+          pendingScanRoots.delete(rootNode);
+        }
+      }
+
+      activeWalker = null;
+      activeWalkStack = null;
+      pruneDisconnectedTrackedRefs(false);
+      return cancelledCount;
+    }
+
+    function resetStateForRouteChange(nextRoutePath) {
       sessionEpoch++;
-      translationEpoch++;
-      lastKnownHref = readCurrentHref();
+      invalidateAgyI18nEnabledCache(win);
+      if (typeof nextRoutePath === 'string') {
+        lastKnownRoutePath = nextRoutePath;
+        lastKnownSessionSet = new Set(extractRouteSessionIds(nextRoutePath));
+      }
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -671,9 +1380,12 @@
       activeWalker = null;
       activeWalkStack = null;
       pendingScanRoots.clear();
-      pendingJobsByText.clear();
-      inFlightTexts.clear();
-      forbiddenByElement = new WeakMap();
+      for (const tmr of streamDebounceTimers.values()) {
+        clearTimeout(tmr);
+      }
+      streamDebounceTimers.clear();
+      clearInFlightAndPendingTranslations(true);
+      resetForbiddenCaches();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -681,14 +1393,61 @@
       pruneDisconnectedTrackedRefs(true);
     }
 
-    function checkRouteChangedAndDiscard() {
-      const curHref = readCurrentHref();
-      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
-        notifyRouteChange();
-        return true;
+    function syncRouteStateOnChange() {
+      const curRoutePath = readCurrentRoutePath();
+      if (!curRoutePath) {
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: 0, cancelledCount: 0 };
       }
-      if (curHref) lastKnownHref = curHref;
-      return false;
+      if (!lastKnownRoutePath) {
+        lastKnownRoutePath = curRoutePath;
+        lastKnownSessionSet = new Set(extractRouteSessionIds(curRoutePath));
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: lastKnownSessionSet.size, cancelledCount: 0 };
+      }
+      if (curRoutePath === lastKnownRoutePath) {
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: lastKnownSessionSet.size, cancelledCount: 0 };
+      }
+
+      const prevSessions = lastKnownSessionSet.size > 0
+        ? lastKnownSessionSet
+        : new Set(extractRouteSessionIds(lastKnownRoutePath));
+      const nextSessions = new Set(extractRouteSessionIds(curRoutePath));
+
+      if (prevSessions.size > 0 && nextSessions.size > 0) {
+        let keptCount = 0;
+        let departedCount = 0;
+        for (const sid of prevSessions) {
+          if (nextSessions.has(sid)) keptCount += 1;
+          else departedCount += 1;
+        }
+        if (keptCount > 0 && departedCount === 0) {
+          invalidateAgyI18nEnabledCache(win);
+          lastKnownRoutePath = curRoutePath;
+          lastKnownSessionSet = nextSessions;
+          pruneDisconnectedTrackedRefs(false);
+          return { changed: true, mode: 'expand', departedCount: 0, keptCount, cancelledCount: 0 };
+        }
+        if (keptCount > 0 && departedCount > 0) {
+          const cancelledCount = pruneDepartedSessionState(curRoutePath, nextSessions);
+          return { changed: true, mode: 'partial', departedCount, keptCount, cancelledCount };
+        }
+      }
+
+      resetStateForRouteChange(curRoutePath);
+      return { changed: true, mode: 'full', departedCount: prevSessions.size, keptCount: 0, cancelledCount: 0 };
+    }
+
+    function notifyRouteChange() {
+      const res = syncRouteStateOnChange();
+      if (!res.changed) {
+        invalidateAgyI18nEnabledCache(win);
+        pruneDisconnectedTrackedRefs(false);
+        return false;
+      }
+      return true;
+    }
+
+    function checkRouteChangedAndDiscard() {
+      return syncRouteStateOnChange().mode === 'full';
     }
 
     const translationCache = new Map();
@@ -796,7 +1555,9 @@
         ...job,
         epoch: Number.isFinite(job?.epoch) ? job.epoch : sessionEpoch,
         translationEpoch: Number.isFinite(job?.translationEpoch) ? job.translationEpoch : translationEpoch,
-        targetLang
+        targetLang,
+        sessionId: job?.sessionId || resolveNodeSessionId(job?.node),
+        cancelled: false
       };
       if (jobWithMeta.node && typeof jobWithMeta.origSnapshot === 'string') {
         queuedSnapshotByNode.set(
@@ -813,7 +1574,7 @@
       if (!translateBatchFn) return;
 
       const existingFlight = inFlightTexts.get(cacheKey);
-      if (existingFlight && existingFlight.translationEpoch === translationEpoch && existingFlight.epoch === sessionEpoch) {
+      if (existingFlight && !existingFlight.cancelled && existingFlight.translationEpoch === translationEpoch && existingFlight.epoch === sessionEpoch) {
         existingFlight.jobs.push(jobWithMeta);
         return;
       }
@@ -831,7 +1592,7 @@
     }
 
     function applyJobWithTranslation(job, zhText) {
-      if (!job || !zhText || !isActivelyEnabled()) return;
+      if (!job || job.cancelled || !zhText || !isActivelyEnabled()) return;
       if (job.epoch !== sessionEpoch || job.translationEpoch !== translationEpoch) return;
       if (job.targetLang && job.targetLang !== getEffectiveTargetLang()) return;
       const node = job.node;
@@ -844,15 +1605,46 @@
       }
     }
 
+    function clearQueuedSnapshotsForJobs(jobs, expectedTargetLang) {
+      if (!Array.isArray(jobs)) return;
+      for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i];
+        const node = job && job.node;
+        if (!node) continue;
+        if (expectedTargetLang) {
+          const curSnap = queuedSnapshotByNode.get(node);
+          const expectedPrefix = `${job.epoch}|${job.translationEpoch}|${expectedTargetLang}|`;
+          if (curSnap && curSnap.startsWith(expectedPrefix)) {
+            queuedSnapshotByNode.delete(node);
+          }
+          const curProc = processedStateByNode.get(node);
+          if (
+            curProc
+            && curProc.targetLang === expectedTargetLang
+            && curProc.epoch === job.epoch
+            && curProc.translationEpoch === job.translationEpoch
+          ) {
+            processedStateByNode.delete(node);
+          }
+        } else {
+          queuedSnapshotByNode.delete(node);
+          processedStateByNode.delete(node);
+        }
+      }
+    }
+
     async function flushMicroBatch() {
       if (!isActivelyEnabled() || !translateBatchFn) {
-        pendingJobsByText.clear();
+        clearInFlightAndPendingTranslations(false);
         return;
       }
       const batchTargetLang = getEffectiveTargetLang();
       const sliceEntries = [];
       for (const [cacheKey, entry] of pendingJobsByText.entries()) {
         if (!entry || entry.targetLang !== batchTargetLang) {
+          if (entry && entry.jobs) {
+            clearQueuedSnapshotsForJobs(entry.jobs, entry.targetLang || null);
+          }
           pendingJobsByText.delete(cacheKey);
           continue;
         }
@@ -865,25 +1657,31 @@
 
       const epochAtSend = sessionEpoch;
       const translationEpochAtSend = translationEpoch;
-      const batchJobs = new Map();
+      const batchFlights = new Map();
       const sliceTexts = [];
       for (const item of sliceEntries) {
         sliceTexts.push(item.text);
-        batchJobs.set(item.cacheKey, item.jobs);
         const existingFlight = inFlightTexts.get(item.cacheKey);
-        const mergedJobs = (
+        let flightRecord;
+        if (
           existingFlight
+          && !existingFlight.cancelled
           && existingFlight.epoch === epochAtSend
           && existingFlight.translationEpoch === translationEpochAtSend
-        )
-          ? existingFlight.jobs.concat(item.jobs)
-          : item.jobs.slice();
-        inFlightTexts.set(item.cacheKey, {
-          epoch: epochAtSend,
-          translationEpoch: translationEpochAtSend,
-          targetLang: batchTargetLang,
-          jobs: mergedJobs
-        });
+        ) {
+          existingFlight.jobs.push(...item.jobs);
+          flightRecord = existingFlight;
+        } else {
+          flightRecord = {
+            epoch: epochAtSend,
+            translationEpoch: translationEpochAtSend,
+            targetLang: batchTargetLang,
+            cancelled: false,
+            jobs: item.jobs.slice()
+          };
+          inFlightTexts.set(item.cacheKey, flightRecord);
+        }
+        batchFlights.set(item.cacheKey, flightRecord);
       }
 
       if (pendingJobsByText.size > 0 && !batchTimer) {
@@ -906,20 +1704,19 @@
           || !isActivelyEnabled()
         );
         for (const item of sliceEntries) {
+          const flightRef = batchFlights.get(item.cacheKey);
           const curFlight = inFlightTexts.get(item.cacheKey);
-          const allWaiting = (
-            curFlight
-            && curFlight.epoch === epochAtSend
-            && curFlight.translationEpoch === translationEpochAtSend
-          )
-            ? curFlight.jobs
-            : (batchJobs.get(item.cacheKey) || []);
-          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+          if (curFlight && curFlight === flightRef) {
             inFlightTexts.delete(item.cacheKey);
           }
-          if (isStale) continue;
+          if (isStale || !flightRef || flightRef.cancelled) continue;
+          const allWaiting = flightRef.jobs.filter((job) => job && !job.cancelled);
+          if (allWaiting.length === 0) continue;
           const zh = typeof map[item.text] === 'string' ? map[item.text].trim() : '';
-          if (!zh) continue;
+          if (!zh) {
+            releaseUnfinishedJobsForRetry(allWaiting);
+            continue;
+          }
           cacheSet(item.text, zh, batchTargetLang);
           for (const job of allWaiting) {
             applyJobWithTranslation(job, zh);
@@ -932,23 +1729,15 @@
           || batchTargetLang !== getEffectiveTargetLang()
         );
         for (const item of sliceEntries) {
+          const flightRef = batchFlights.get(item.cacheKey);
           const curFlight = inFlightTexts.get(item.cacheKey);
-          const failedJobs = (
-            curFlight
-            && curFlight.epoch === epochAtSend
-            && curFlight.translationEpoch === translationEpochAtSend
-          )
-            ? curFlight.jobs
-            : (batchJobs.get(item.cacheKey) || []);
-          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+          if (curFlight && curFlight === flightRef) {
             inFlightTexts.delete(item.cacheKey);
           }
-          if (isStale) continue;
-          for (const job of failedJobs) {
-            if (job?.node) {
-              queuedSnapshotByNode.delete(job.node);
-              processedStateByNode.delete(job.node);
-            }
+          if (isStale || !flightRef || flightRef.cancelled) continue;
+          const failedJobs = flightRef.jobs.filter((job) => job && !job.cancelled);
+          if (failedJobs.length > 0) {
+            releaseUnfinishedJobsForRetry(failedJobs);
           }
         }
       }
@@ -979,6 +1768,7 @@
 
       const parentEl = node.parentElement;
       if (!parentEl || isElementForbiddenCached(parentEl)) return;
+      if (isNodeOutsideActiveRouteSessions(parentEl)) return;
 
       const streamReconstructed = tryReconstructStreamAppendedOriginal(node, curNodeVal);
       if (streamReconstructed) {
@@ -1018,18 +1808,21 @@
 
       const inStepScope = ctx.inStepScope === true || isInStepScope(parentEl);
       const inThoughtBody = ctx.inThoughtBody === true || isInsideThoughtBody(parentEl);
+      const zhDict = pickLocaleTable(WORK_STEPS_ZH_DICT, curTargetLang);
+      const actionMap = pickLocaleTable(ACTION_PREFIX_MAP, curTargetLang);
+      const subagentMap = pickLocaleTable(SUBAGENT_TYPE_MAP, curTargetLang);
 
       let m = trimmed.match(THOUGHT_FOR_RE);
       if (m) {
-        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
-        const dur = formatDurationZh(m[2]);
+        const verb = m[1].toLowerCase() === 'thinking' ? zhDict.thinking : zhDict.thought;
+        const dur = formatDurationZh(m[2], curTargetLang);
         const arrow = m[3] || '';
         applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb} ${dur}${arrow}`));
         return;
       }
       m = trimmed.match(THOUGHT_BARE_RE);
       if (m && (inStepScope || safeClosest(parentEl, 'button, summary, [role="button"], [data-testid*="thought" i], [class*="thought" i]'))) {
-        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
+        const verb = m[1].toLowerCase() === 'thinking' ? zhDict.thinking : zhDict.thought;
         const dots = m[2] || '';
         const arrow = m[3] || '';
         applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb}${dots}${arrow}`));
@@ -1040,18 +1833,18 @@
       if (m && inStepScope) {
         const dots = m[2] || '';
         const arrow = m[3] || '';
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.working}${dots}${arrow}`));
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhDict.working}${dots}${arrow}`));
         return;
       }
       m = trimmed.match(WORKED_FOR_RE);
       if (m) {
-        const dur = formatDurationZh(m[1]);
+        const dur = formatDurationZh(m[1], curTargetLang);
         const arrow = m[2] || '';
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.workedFor} ${dur}${arrow}`));
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhDict.workedFor} ${dur}${arrow}`));
         return;
       }
       if (STANDALONE_DURATION_RE.test(trimmed) && (inStepScope || ctx.allowDuration === true)) {
-        const dur = formatDurationZh(trimmed);
+        const dur = formatDurationZh(trimmed, curTargetLang);
         if (dur && dur !== trimmed) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, dur));
         }
@@ -1060,15 +1853,15 @@
 
       m = trimmed.match(MESSAGE_LINE_RE);
       if (m && (inStepScope || m[3])) {
-        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
+        const dirZh = m[1].toLowerCase() === 'to' ? zhDict.toDir : zhDict.fromDir;
         const roleRaw = m[2].trim();
         const rawType = m[3] ? m[3].trim() : '';
-        const typeZh = rawType ? (SUBAGENT_TYPE_MAP[rawType.toLowerCase()] || rawType) : '';
+        const typeZh = rawType ? (subagentMap[rawType.toLowerCase()] || rawType) : '';
         const typeSuffix = typeZh ? ` (${typeZh})` : '';
         const arrow = m[4] || '';
 
-        const formatMsg = (roleText) => `${dirZh} ${roleText}${typeSuffix} ${WORK_STEPS_ZH_DICT.messageSuffix}${arrow}`;
-        const cachedRole = cacheGet(roleRaw);
+        const formatMsg = (roleText) => `${dirZh} ${roleText}${typeSuffix} ${zhDict.messageSuffix}${arrow}`;
+        const cachedRole = cacheGet(roleRaw, curTargetLang);
         if (cachedRole) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(cachedRole)));
           return;
@@ -1078,6 +1871,7 @@
           enqueueTranslation(roleRaw, {
             node,
             epoch: sessionEpoch,
+            targetLang: curTargetLang,
             origSnapshot: rawOriginal,
             format: formatMsg
           });
@@ -1087,8 +1881,8 @@
 
       m = trimmed.match(MESSAGE_PREFIX_ONLY_RE);
       if (m && inStepScope) {
-        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
-        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${dirZh}${WORK_STEPS_ZH_DICT.messageWord}`));
+        const dirZh = m[1].toLowerCase() === 'to' ? zhDict.toDir : zhDict.fromDir;
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${dirZh}${zhDict.messageWord}`));
         const row = findRowContainer(parentEl);
         const siblings = findFollowingTextNodesInRow(row, node);
         for (const sib of siblings) {
@@ -1096,18 +1890,19 @@
           const sibTrim = sibRaw.trim();
           const typeMatch = sibTrim.match(PAREN_SUBAGENT_TYPE_RE);
           if (typeMatch) {
-            const mapped = SUBAGENT_TYPE_MAP[typeMatch[1].toLowerCase()];
+            const mapped = subagentMap[typeMatch[1].toLowerCase()];
             if (mapped) applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, `(${mapped})`));
             continue;
           }
           if (STANDALONE_DURATION_RE.test(sibTrim)) {
-            applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+            applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim, curTargetLang)));
             continue;
           }
           if (countEnglishWords(sibTrim) >= 1 && !isAlreadyMostlyChinese(sibTrim)) {
             enqueueTranslation(sibTrim, {
               node: sib,
               epoch: sessionEpoch,
+              targetLang: curTargetLang,
               origSnapshot: sibRaw,
               format: (zh) => zh
             });
@@ -1121,8 +1916,8 @@
         const icon = m[1] ? `${m[1]} ` : '';
         const roleRaw = m[2].trim();
         const arrow = m[3] || '';
-        const formatStarted = (roleText) => `${WORK_STEPS_ZH_DICT.startedPrefix} ${icon}${roleText}${arrow}`;
-        const cachedRole = cacheGet(roleRaw);
+        const formatStarted = (roleText) => `${zhDict.startedPrefix} ${icon}${roleText}${arrow}`;
+        const cachedRole = cacheGet(roleRaw, curTargetLang);
         if (cachedRole) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStarted(cachedRole)));
           return;
@@ -1132,6 +1927,7 @@
           enqueueTranslation(roleRaw, {
             node,
             epoch: sessionEpoch,
+            targetLang: curTargetLang,
             origSnapshot: rawOriginal,
             format: formatStarted
           });
@@ -1140,7 +1936,7 @@
       }
 
       if (inStepScope) {
-        const fixedSummary = translateFixedSummaryPhrases(trimmed);
+        const fixedSummary = translateFixedSummaryPhrases(trimmed, curTargetLang);
         if (fixedSummary) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, fixedSummary));
           return;
@@ -1150,7 +1946,7 @@
       m = trimmed.match(BARE_ACTION_LABEL_RE);
       if (m && inStepScope) {
         const verbKey = m[1].toLowerCase();
-        const zhVerb = ACTION_PREFIX_MAP[verbKey];
+        const zhVerb = actionMap[verbKey];
         const arrow = m[2] || '';
         if (zhVerb) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhVerb}${arrow}`));
@@ -1161,10 +1957,10 @@
             const sibTrim = sibRaw.trim();
             if (!sibTrim || /^[›>⌄v☉•·|-]+$/.test(sibTrim)) continue;
             if (STANDALONE_DURATION_RE.test(sibTrim)) {
-              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim, curTargetLang)));
               continue;
             }
-            const fixedSib = translateFixedSummaryPhrases(sibTrim);
+            const fixedSib = translateFixedSummaryPhrases(sibTrim, curTargetLang);
             if (fixedSib) {
               applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, fixedSib));
               continue;
@@ -1176,6 +1972,7 @@
               enqueueTranslation(sibBody, {
                 node: sib,
                 epoch: sessionEpoch,
+                targetLang: curTargetLang,
                 origSnapshot: sibRaw,
                 format: (zh) => `${zh}${sibArrow}`
               });
@@ -1188,12 +1985,12 @@
       m = trimmed.match(SINGLE_ACTION_LINE_RE);
       if (m && inStepScope && !inThoughtBody) {
         const verbKey = m[1].toLowerCase();
-        const zhPrefix = ACTION_PREFIX_MAP[verbKey];
+        const zhPrefix = actionMap[verbKey];
         const descRaw = m[2].trim();
         const arrow = m[3] || '';
         if (zhPrefix && descRaw) {
           const formatStep = (zhDesc) => `${zhPrefix} ${zhDesc}${arrow}`;
-          const cachedDesc = cacheGet(descRaw);
+          const cachedDesc = cacheGet(descRaw, curTargetLang);
           if (cachedDesc) {
             applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(cachedDesc)));
             return;
@@ -1203,6 +2000,7 @@
             enqueueTranslation(descRaw, {
               node,
               epoch: sessionEpoch,
+              targetLang: curTargetLang,
               origSnapshot: rawOriginal,
               format: formatStep
             });
@@ -1212,7 +2010,7 @@
       }
 
       if (inThoughtBody && countEnglishWords(trimmed) >= 3 && !isAlreadyMostlyChinese(trimmed)) {
-        const cachedThought = cacheGet(trimmed);
+        const cachedThought = cacheGet(trimmed, curTargetLang);
         if (cachedThought) {
           applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, cachedThought));
           return;
@@ -1220,26 +2018,37 @@
         enqueueTranslation(trimmed, {
           node,
           epoch: sessionEpoch,
+          targetLang: curTargetLang,
           origSnapshot: rawOriginal,
           format: (zh) => zh
         });
         return;
       }
 
-      recordProcessedNode(node, rawOriginal, curNodeVal);
+      recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
     }
 
-    function enqueueRootForScan(rootNode) {
-      if (!rootNode) return;
-      if (rootNode.nodeType === 1) {
-        const tag = rootNode.tagName ? String(rootNode.tagName).toUpperCase() : '';
-        if (FORBIDDEN_TAGS.has(tag)) return;
-      }
+    function enqueueRootForScanDirect(rootNode) {
       if (pendingScanRoots.size >= MAX_PENDING_SCAN_ROOTS) {
         const oldest = pendingScanRoots.values().next().value;
         if (oldest !== undefined) pendingScanRoots.delete(oldest);
       }
       pendingScanRoots.add(rootNode);
+      return true;
+    }
+
+    function enqueueRootForScan(rootNode) {
+      if (!rootNode) return false;
+      if (rootNode.nodeType === 1) {
+        const tag = rootNode.tagName ? String(rootNode.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag)) return false;
+        if (isElementForbiddenCached(rootNode)) return false;
+      } else if (rootNode.nodeType === 3) {
+        const parentEl = rootNode.parentElement
+          || (rootNode.parentNode && rootNode.parentNode.nodeType === 1 ? rootNode.parentNode : null);
+        if (!parentEl || isElementForbiddenCached(parentEl)) return false;
+      }
+      return enqueueRootForScanDirect(rootNode);
     }
 
     function drainScanSlice() {
@@ -1295,7 +2104,7 @@
             if (n.nodeType === 3) {
               processTextNode(n);
             } else if (n.nodeType === 1 || n.nodeType === 11) {
-              if (n.nodeType === 1 && (isPluginOwnedSubtree(n) || isElementForbiddenCached(n))) continue;
+              if (n.nodeType === 1 && (isElementForbiddenCached(n) || isNodeOutsideActiveRouteSessions(n))) continue;
               const children = n.childNodes || n.children || [];
               for (let i = children.length - 1; i >= 0; i--) {
                 activeWalkStack.push(children[i]);
@@ -1327,7 +2136,7 @@
           continue;
         }
         if (nextRoot.nodeType !== 1 && nextRoot.nodeType !== 11) continue;
-        if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isElementForbiddenCached(nextRoot))) continue;
+        if (nextRoot.nodeType === 1 && (isElementForbiddenCached(nextRoot) || isNodeOutsideActiveRouteSessions(nextRoot))) continue;
 
         if (typeof doc.createTreeWalker === 'function') {
           activeWalker = doc.createTreeWalker(nextRoot, 4 );
@@ -1351,14 +2160,7 @@
       return checkRouteChangedAndDiscard();
     }
 
-    function scheduleScan(dirtyRoot = null) {
-      if (!isActivelyEnabled()) return;
-      if (dirtyRoot) {
-        enqueueRootForScan(dirtyRoot);
-      } else {
-        const bodyRoot = doc?.body || doc?.documentElement;
-        if (bodyRoot) enqueueRootForScan(bodyRoot);
-      }
+    function armScanTimer() {
       if (isDocumentHidden() || scanScheduled || sliceRafHandle) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
@@ -1376,6 +2178,17 @@
       scanTimer?.unref?.();
     }
 
+    function scheduleScan(dirtyRoot = null) {
+      if (!isActivelyEnabled()) return;
+      if (dirtyRoot) {
+        if (!enqueueRootForScan(dirtyRoot)) return;
+      } else {
+        const bodyRoot = doc?.body || doc?.documentElement;
+        if (bodyRoot) enqueueRootForScan(bodyRoot);
+      }
+      armScanTimer();
+    }
+
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
       const curVal = String(textNode.nodeValue ?? '');
@@ -1387,9 +2200,9 @@
         fastSkipHits++;
         return;
       }
-      const parentEl = textNode.parentElement;
-      if (!parentEl) return;
-      if (forbiddenByElement.get(parentEl) === true) return;
+      const parentEl = textNode.parentElement
+        || (textNode.parentNode && textNode.parentNode.nodeType === 1 ? textNode.parentNode : null);
+      if (!parentEl || isElementForbiddenCached(parentEl)) return;
 
       const oldTimer = streamDebounceTimers.get(textNode);
       if (oldTimer) clearTimeout(oldTimer);
@@ -1400,16 +2213,17 @@
           enqueueRootForScan(textNode);
           return;
         }
-        const liveParent = textNode.parentElement;
+        const liveParent = textNode.parentElement
+          || (textNode.parentNode && textNode.parentNode.nodeType === 1 ? textNode.parentNode : null);
         if (!liveParent || isElementForbiddenCached(liveParent)) return;
         processTextNode(textNode);
       }, streamDebounceMs);
+      tmr?.unref?.();
       streamDebounceTimers.set(textNode, tmr);
     }
 
     function restoreAllOriginalText() {
       sessionEpoch++;
-      translationEpoch++;
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -1419,7 +2233,7 @@
       activeWalker = null;
       activeWalkStack = null;
       pendingScanRoots.clear();
-      forbiddenByElement = new WeakMap();
+      resetForbiddenCaches();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -1428,8 +2242,7 @@
         clearTimeout(tmr);
       }
       streamDebounceTimers.clear();
-      pendingJobsByText.clear();
-      inFlightTexts.clear();
+      clearInFlightAndPendingTranslations(true);
 
       isApplyingTranslation = true;
       try {
@@ -1480,6 +2293,25 @@
       }
     }
 
+    function onStorageChange(ev) {
+      if (disposed) return;
+      if (!ev || !ev.key || ev.key === 'agy_i18n_enabled') {
+        invalidateAgyI18nEnabledCache(win);
+      }
+    }
+
+    function attachStorageListener() {
+      if (storageListenerAttached || !win || typeof win.addEventListener !== 'function') return;
+      win.addEventListener('storage', onStorageChange);
+      storageListenerAttached = true;
+    }
+
+    function detachStorageListener() {
+      if (!storageListenerAttached || !win || typeof win.removeEventListener !== 'function') return;
+      win.removeEventListener('storage', onStorageChange);
+      storageListenerAttached = false;
+    }
+
     function attachVisibilityListener() {
       if (visibilityListenerAttached || !doc || typeof doc.addEventListener !== 'function') return;
       doc.addEventListener('visibilitychange', onVisibilityChange);
@@ -1494,13 +2326,14 @@
 
     function ensureObserver() {
       attachVisibilityListener();
+      attachStorageListener();
       if (observer || !doc || typeof MutationObserver === 'undefined') return;
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
-      lastKnownHref = readCurrentHref();
+      syncInitialRouteBaseline();
       observer = new MutationObserver((mutations) => {
         if (isApplyingTranslation || !isActivelyEnabled()) return;
-        if (checkRouteChangedAndDiscard()) return;
+        const routeSync = syncRouteStateOnChange();
         let hasChildAdditions = false;
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
@@ -1509,28 +2342,32 @@
           if (mut.type === 'characterData') {
             handleCharacterDataMutation(mutTarget);
           } else if (mut.type === 'childList' && mut.addedNodes && mut.addedNodes.length > 0) {
+            const mutTargetEl = mutTarget.nodeType === 1 ? mutTarget : null;
+            if (mutTargetEl) isElementForbiddenCached(mutTargetEl);
             for (let j = 0; j < mut.addedNodes.length; j++) {
               const added = mut.addedNodes[j];
-              if (!added || isPluginOwnedSubtree(added)) continue;
+              if (!added) continue;
               if (added.nodeType === 1) {
-                forbiddenByElement.delete(added);
+                invalidateElementForbiddenCache(added);
                 const tag = added.tagName ? String(added.tagName).toUpperCase() : '';
                 if (FORBIDDEN_TAGS.has(tag)) continue;
+                if (isElementForbiddenCached(added)) continue;
+              } else if (added.nodeType === 3) {
+                const textParent = added.parentElement || mutTargetEl;
+                if (!textParent || isElementForbiddenCached(textParent)) continue;
+              } else if (isPluginOwnedSubtree(added)) {
+                continue;
               }
-              enqueueRootForScan(added);
-              hasChildAdditions = true;
+              if (enqueueRootForScanDirect(added)) {
+                hasChildAdditions = true;
+              }
             }
           }
         }
-        if (hasChildAdditions && !isDocumentHidden() && !scanScheduled && !sliceRafHandle) {
-          scanScheduled = true;
-          scanTimer = setTimeout(() => {
-            scanScheduled = false;
-            scanTimer = null;
-            if (isDocumentHidden()) return;
-            drainScanSlice();
-          }, 40);
-          scanTimer?.unref?.();
+        if (routeSync.changed) {
+          scheduleScan();
+        } else if (hasChildAdditions) {
+          armScanTimer();
         }
       });
       observer.observe(observeTarget, {
@@ -1542,6 +2379,7 @@
 
     function disconnectObserver() {
       detachVisibilityListener();
+      detachStorageListener();
       if (!observer) return;
       try { observer.disconnect(); } catch { }
       observer = null;
@@ -1549,12 +2387,13 @@
 
     function start() {
       if (disposed) return;
+      invalidateAgyI18nEnabledCache(win);
       if (started) {
         if (isActivelyEnabled()) ensureObserver();
         return;
       }
       started = true;
-      lastKnownHref = readCurrentHref();
+      syncInitialRouteBaseline();
       if (isActivelyEnabled()) {
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
@@ -1567,6 +2406,7 @@
 
     function setEnabled(nextEnabled) {
       const next = Boolean(nextEnabled);
+      invalidateAgyI18nEnabledCache(win);
       if (next === enabled) {
         if (next && started && isActivelyEnabled()) {
           ensureObserver();
@@ -1585,7 +2425,7 @@
       } else if (started && isActivelyEnabled()) {
         sessionEpoch++;
         translationEpoch++;
-        forbiddenByElement = new WeakMap();
+        resetForbiddenCaches();
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
@@ -1598,6 +2438,7 @@
 
     function notifyLanguageChange(nextLang) {
       if (disposed) return currentTargetLang;
+      invalidateAgyI18nEnabledCache(win);
       const optLang = readOptionTargetLang();
       lastOptionTargetLang = optLang;
       if (nextLang !== undefined && nextLang !== null && String(nextLang).trim() !== '') {
@@ -1658,6 +2499,7 @@
         hasActiveSliceWork: Boolean(activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0),
         cacheSize: translationCache.size,
         pendingCount: pendingJobsByText.size,
+        inFlightCount: inFlightTexts.size,
         sessionEpoch,
         translationEpoch,
         targetLang: getEffectiveTargetLang(),
@@ -1687,11 +2529,16 @@
 
   const exported = {
     ACTION_PREFIX_MAP,
+    FIXED_SUMMARY_CLAUSE_MAP,
     SUBAGENT_TYPE_MAP,
+    WORK_STEPS_ZH_DICT,
     formatDurationZh,
     translateFixedSummaryPhrases,
     isChineseClientOrPanelActive,
+    invalidateAgyI18nEnabledCache,
     resolveWorkStepsTargetLang,
+    normalizeRoutePathname,
+    extractRouteSessionIds,
     createWorkStepsTranslatorController
   };
 

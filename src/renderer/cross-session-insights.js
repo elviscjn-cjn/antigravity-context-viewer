@@ -697,11 +697,13 @@ function renderCrossSessionInsightsSection() {
       for (const tag of tags) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `tl-filter-chip${wsFilter === tag ? ' active' : ''}`;
+        const isActive = wsFilter === tag;
+        btn.className = `tl-filter-chip${isActive ? ' active' : ''}`;
         btn.setAttribute('data-csi-ws', tag);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         btn.textContent = tag === 'all' ? allWsLabel : tag;
         btn.addEventListener('click', () => {
-          state.csiWorkspaceFilter = tag;
+          state.csiWorkspaceFilter = (tag !== 'all' && state.csiWorkspaceFilter === tag) ? 'all' : tag;
           renderCrossSessionInsightsSection();
         });
         wsFiltersEl.appendChild(btn);
@@ -767,6 +769,8 @@ function renderCrossSessionInsightsSection() {
       const card = document.createElement('div');
       card.className = isExpanded ? 'csi-archive-card is-expanded' : 'csi-archive-card';
       card.setAttribute('data-archive-cid', cid);
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('role', 'button');
       card.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
       card.setAttribute('data-csi-expanded', isExpanded ? 'true' : 'false');
 
@@ -826,7 +830,7 @@ function renderCrossSessionInsightsSection() {
       detail.style.cssText = 'font-size:10px;color:var(--ag-text-muted);font-variant-numeric:tabular-nums;margin-top:4px;';
       detail.textContent = `${sa.callCount || 0} ${callsLbl} · ${short(sa.totalTokens || 0)} tok`;
 
-      card.addEventListener?.('click', () => {
+      const toggleArchiveCard = () => {
         if (!cid) return;
         const nextOpen = !state.csiExpandedArchiveIds.has(cid);
         if (nextOpen) state.csiExpandedArchiveIds.add(cid);
@@ -836,6 +840,13 @@ function renderCrossSessionInsightsSection() {
         card.setAttribute('data-csi-expanded', nextOpen ? 'true' : 'false');
         detail.hidden = !nextOpen;
         archiveListEl.__agCsiArchiveSig = buildArchiveListSig();
+      };
+      card.addEventListener?.('click', toggleArchiveCard);
+      card.addEventListener?.('keydown', (ev) => {
+        if (ev?.key === 'Enter' || ev?.key === ' ') {
+          ev.preventDefault?.();
+          toggleArchiveCard();
+        }
       });
 
       card.appendChild(top);

@@ -107,16 +107,23 @@
     const now = Date.now();
     if (cacheableDoc) {
       const cached = hostServiceCache.get(cacheableDoc);
-      if (cached && now >= cached.at && (now - cached.at) < HOST_PROVIDER_CACHE_TTL_MS && typeof cached.value?.forkConversation === 'function') {
+      if (cached && cached.hostEl && cached.hostEl.isConnected === false) {
+        hostServiceCache.delete(cacheableDoc);
+      } else if (
+        cached
+        && now >= cached.at
+        && (now - cached.at) < HOST_PROVIDER_CACHE_TTL_MS
+        && typeof cached.value?.forkConversation === 'function'
+      ) {
         return cached.value;
       }
     }
-    const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
+    const candidates = [sourceEl, getPageFallbackElement(doc)].filter((el) => el && el.isConnected !== false);
     for (const el of candidates) {
       const entry = collectReactProviders(el).find(p => typeof p.value?.forkConversation === 'function');
       if (entry) {
         if (cacheableDoc) {
-          hostServiceCache.set(cacheableDoc, { value: entry.value, at: now });
+          hostServiceCache.set(cacheableDoc, { value: entry.value, at: now, hostEl: el });
         }
         return entry.value;
       }
@@ -129,7 +136,9 @@
     const now = Date.now();
     if (cacheableDoc) {
       const cached = hostRouterCache.get(cacheableDoc);
-      if (
+      if (cached && cached.hostEl && cached.hostEl.isConnected === false) {
+        hostRouterCache.delete(cacheableDoc);
+      } else if (
         cached
         && now >= cached.at
         && (now - cached.at) < HOST_PROVIDER_CACHE_TTL_MS
@@ -139,14 +148,14 @@
         return cached.value;
       }
     }
-    const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
+    const candidates = [sourceEl, getPageFallbackElement(doc)].filter((el) => el && el.isConnected !== false);
     for (const el of candidates) {
       const entry = collectReactProviders(el).find(
         p => typeof p.value?.navigate === 'function' && typeof p.value?.buildRouteTree === 'function'
       );
       if (entry) {
         if (cacheableDoc) {
-          hostRouterCache.set(cacheableDoc, { value: entry.value, at: now });
+          hostRouterCache.set(cacheableDoc, { value: entry.value, at: now, hostEl: el });
         }
         return entry.value;
       }
@@ -387,25 +396,83 @@
     throw err;
   }
 
-  async function navigateToForkedConversation(router, opts = {}) {
+  function extractPanesFromPathname(pathname) {
+    let raw = String(pathname || '').trim();
+    if (!raw) return [];
+    if (raw.includes('://')) {
+      try { raw = new URL(raw).pathname || ''; } catch { }
+    }
+    const match = raw.match(/^\/c\/([^/?#]+)/);
+    if (!match || !match[1]) return [];
+    return match[1]
+      .split('+')
+      .map((seg) => {
+        try { return decodeURIComponent(seg).trim(); } catch { return seg.trim(); }
+      })
+      .filter(Boolean);
+  }
+
+  function resolveForkRouteTarget(opts = {}) {
     const sourceCascadeId = String(opts.sourceCascadeId || '').trim();
     const newCascadeId = String(opts.newCascadeId || '').trim();
     const newProjectId = String(opts.newProjectId || '').trim();
-    if (!newCascadeId) return { ok: false, error: 'missing_new_cascade_id' };
-    if (!router || typeof router.navigate !== 'function') {
-      return { ok: false, error: 'router_unavailable' };
-    }
-
     const layout = typeof opts.parseLayout === 'function' ? opts.parseLayout() : null;
     const sameId = typeof opts.sameRouteId === 'function'
       ? opts.sameRouteId
       : (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
-    const panes = Array.isArray(layout?.panes) ? layout.panes.filter(Boolean) : [];
-    const inSplit = panes.length > 1 && sourceCascadeId && panes.some(p => sameId(p, sourceCascadeId));
+    const layoutSlots = Array.isArray(layout?.paneSlots)
+      ? layout.paneSlots.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
+    const layoutPanes = Array.isArray(layout?.panes)
+      ? layout.panes.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
+    const pathSlots = extractPanesFromPathname(opts.pathname || layout?.pathname);
+    let panes = layoutSlots;
+    if (panes.length === 0) {
+      if (pathSlots.length > 1 && (!sourceCascadeId || pathSlots.some((p) => sameId(p, sourceCascadeId)))) {
+        panes = pathSlots;
+      } else if (layoutPanes.length > 0) {
+        panes = layoutPanes;
+      } else {
+        panes = pathSlots;
+      }
+    }
+    const inSplit = panes.length > 1 && Boolean(sourceCascadeId) && panes.some(p => sameId(p, sourceCascadeId));
     const targetParam = inSplit
       ? panes.map(p => (sameId(p, sourceCascadeId) ? newCascadeId : p)).join('+')
       : newCascadeId;
+    return { sourceCascadeId, newCascadeId, newProjectId, inSplit, targetParam };
+  }
+
+  function buildForkFallbackUrl(routeTarget, currentSearch = '') {
+    const targetPath = routeTarget.targetParam || routeTarget.newCascadeId;
+    let params;
+    try {
+      params = new URLSearchParams(String(currentSearch || ''));
+    } catch {
+      params = new URLSearchParams();
+    }
+    params.delete('q');
+    if (routeTarget.inSplit) {
+      params.set('focused', routeTarget.newCascadeId);
+    } else {
+      params.delete('focused');
+    }
+    if (routeTarget.newProjectId) {
+      params.set('project', routeTarget.newProjectId);
+    }
+    const qs = params.toString();
+    return qs ? `/c/${targetPath}?${qs}` : `/c/${targetPath}`;
+  }
+
+  async function navigateToForkedConversation(router, opts = {}) {
+    const routeTarget = resolveForkRouteTarget(opts);
+    const { newCascadeId, newProjectId, inSplit, targetParam } = routeTarget;
+    if (!newCascadeId) return { ok: false, error: 'missing_new_cascade_id' };
+    if (!router || typeof router.navigate !== 'function') {
+      return { ok: false, error: 'router_unavailable', inSplit, targetParam };
+    }
 
     try {
       await router.navigate({
@@ -422,7 +489,7 @@
       });
       return { ok: true, inSplit, targetParam };
     } catch (err) {
-      return { ok: false, error: String(err?.message || err || 'navigate_failed') };
+      return { ok: false, error: String(err?.message || err || 'navigate_failed'), inSplit, targetParam };
     }
   }
 
@@ -684,13 +751,15 @@
     async function openExistingFork(record) {
       if (!record || !record.newCascadeId) return { ok: false, error: 'no_record' };
       const router = findHostRouter(record.toolbarEl, doc);
-      const navRes = await navigateToForkedConversation(router, {
+      const navOpts = {
         sourceCascadeId: record.sourceCascadeId,
         newCascadeId: record.newCascadeId,
         newProjectId: record.newProjectId,
         parseLayout,
-        sameRouteId
-      });
+        sameRouteId,
+        pathname: win?.location?.pathname
+      };
+      const navRes = await navigateToForkedConversation(router, navOpts);
       if (navRes.ok) {
         pendingNavRecord = null;
         hideToast();
@@ -700,12 +769,22 @@
       const canUseLocationAssign = locProtocol === 'http:' || locProtocol === 'https:';
       if (canUseLocationAssign && win?.location && typeof win.location.assign === 'function') {
         try {
-          const targetPath = navRes.targetParam || record.newCascadeId;
-          const q = record.newProjectId ? `?project=${encodeURIComponent(record.newProjectId)}` : '';
-          win.location.assign(`/c/${targetPath}${q}`);
+          const fallbackTarget = resolveForkRouteTarget(navOpts);
+          const resolvedInSplit = typeof navRes.inSplit === 'boolean' ? navRes.inSplit : fallbackTarget.inSplit;
+          const resolvedParam = navRes.targetParam || fallbackTarget.targetParam || record.newCascadeId;
+          const targetUrl = buildForkFallbackUrl(
+            {
+              newCascadeId: record.newCascadeId,
+              newProjectId: record.newProjectId,
+              inSplit: resolvedInSplit,
+              targetParam: resolvedParam
+            },
+            win.location.search
+          );
+          win.location.assign(targetUrl);
           pendingNavRecord = null;
           hideToast();
-          return { ok: true, viaLocationAssign: true };
+          return { ok: true, viaLocationAssign: true, inSplit: resolvedInSplit, targetParam: resolvedParam, url: targetUrl };
         } catch { }
       }
       return navRes;
@@ -804,7 +883,8 @@
           newCascadeId,
           newProjectId,
           parseLayout,
-          sameRouteId
+          sameRouteId,
+          pathname: win?.location?.pathname
         });
         if (disposed) return { ok: false, skipped: true, disposed: true };
         resultRecord.navigated = Boolean(navRes.ok);
@@ -1240,8 +1320,25 @@
           if (!inMenu) closeMenu({ restoreFocus: false });
         }
       };
+      const onPointerDown = (ev) => {
+        if (disposed || !menuEl || menuEl.hidden) return;
+        const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+        const target = ev?.target;
+        const inMenu = (path && path.includes(menuEl)) || target === menuEl || Boolean(menuEl.contains?.(target));
+        if (inMenu) return;
+        const onAnchor = Boolean(
+          activeMenuAnchor && (
+            (path && path.includes(activeMenuAnchor))
+            || target === activeMenuAnchor
+            || activeMenuAnchor.contains?.(target)
+          )
+        );
+        if (onAnchor) return;
+        closeMenu({ restoreFocus: false });
+      };
       const onKeyDown = (ev) => {
-        if (disposed) return;
+        if (disposed || !ev) return;
+        if (ev.isComposing || ev.keyCode === 229) return;
         if ((ev.key === 'Escape' || ev.key === 'Tab') && menuEl && !menuEl.hidden) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -1255,6 +1352,12 @@
           const tb = moreBtn.__agTurnToolbar || moreBtn.closest?.('[data-testid="cascade-system-message-toolbar"]');
           openMenuForButton(moreBtn, tb);
         }
+      };
+      const onContextMenu = (ev) => {
+        if (disposed || !menuEl || menuEl.hidden) return;
+        const target = ev?.target;
+        const inMenu = target === menuEl || Boolean(menuEl.contains?.(target));
+        if (!inMenu) closeMenu({ restoreFocus: false });
       };
       const onScrollOrResize = (ev) => {
         if (!menuEl || menuEl.hidden) return;
@@ -1283,14 +1386,18 @@
           }
         }
       };
+      doc.addEventListener('pointerdown', onPointerDown, true);
       doc.addEventListener('click', onClick, true);
+      doc.addEventListener('contextmenu', onContextMenu, true);
       doc.addEventListener('keydown', onKeyDown, true);
       win?.addEventListener?.('resize', onScrollOrResize);
       doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
       doc.addEventListener('visibilitychange', onVisibilityChange);
       disposers.push(() => {
         listenersBound = false;
+        doc.removeEventListener?.('pointerdown', onPointerDown, true);
         doc.removeEventListener?.('click', onClick, true);
+        doc.removeEventListener?.('contextmenu', onContextMenu, true);
         doc.removeEventListener?.('keydown', onKeyDown, true);
         win?.removeEventListener?.('resize', onScrollOrResize);
         doc.removeEventListener?.('scroll', onScrollOrResize, { capture: true });
@@ -1363,6 +1470,8 @@
     extractStepIndex,
     resolveTurnTargetFromToolbar,
     resolveSafeForkStepIndex,
+    resolveForkRouteTarget,
+    buildForkFallbackUrl,
     navigateToForkedConversation,
     describeForkFailure,
     hasNativeTurnForkOrMore,

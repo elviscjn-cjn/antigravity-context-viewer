@@ -44,6 +44,7 @@ const {
 const { restore, tryHotDispose } = require(resolveLibModule('restore'));
 const { resolvePython, syncLiveRuntimeBundle, getStagedLiveRuntime, OFFICIAL_REPO } = require(resolveLibModule('meter-collector'));
 const { compareVersions } = require(resolveLibModule('meter-core'));
+const { renameFileWithTransientRetrySync, unlinkTempWithDeferredRetry } = require(resolveLibModule('meter-storage'));
 const { PROJECT_VERSION } = require(resolveLibModule('modules-config'));
 const { redactProxyUrl } = require(resolveLibModule('meter-proxy'));
 const { analyzeBinary, analyzeBinaryAsync, applyUnlock, restoreUnlock, detectCliBinary, AUTHOR_INFO } = require(resolveLibModule('meter-context-unlock'));
@@ -216,6 +217,30 @@ function getWatchPidPath(stateDir = null) {
 
 function getWatchMetaPath(stateDir = null) {
   return path.join(stateDir || getStateDir(), 'watch-meta.json');
+}
+
+function writePrivateJsonAtomicSync(targetPath, data, options = {}) {
+  const opts = (options && typeof options === 'object') ? options : {};
+  const fsImpl = opts.fs || fs;
+  const resolved = path.resolve(String(targetPath));
+  const dir = path.dirname(resolved);
+  const baseName = path.basename(resolved);
+  const rand = crypto.randomBytes(6).toString('hex');
+  const tmpPath = path.join(dir, `.${baseName}.${process.pid}.${Date.now()}.${rand}.tmp`);
+  const indent = opts.indent !== undefined ? opts.indent : 2;
+  const serialized = (indent === null ? JSON.stringify(data) : JSON.stringify(data, null, indent)) + (opts.trailingNewline === false ? '' : '\n');
+  fsImpl.mkdirSync(dir, { recursive: true });
+  try {
+    fsImpl.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
+    if (typeof fsImpl.chmodSync === 'function') {
+      try { fsImpl.chmodSync(tmpPath, 0o600); } catch {}
+    }
+    renameFileWithTransientRetrySync(fsImpl, tmpPath, resolved, opts);
+    return { ok: true, path: resolved };
+  } catch (err) {
+    unlinkTempWithDeferredRetry(fsImpl, tmpPath);
+    throw err;
+  }
 }
 
 function readWatchMetaInfo(stateDir = null) {
@@ -2062,12 +2087,8 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   }
 
   try {
-    const tmpMain = `${statePath}.tmp-${process.pid}`;
-    fs.writeFileSync(tmpMain, JSON.stringify(newInfo, null, 2));
-    fs.renameSync(tmpMain, statePath);
-  } catch {
-    try { fs.writeFileSync(statePath, JSON.stringify(newInfo, null, 2)); } catch {}
-  }
+    writePrivateJsonAtomicSync(statePath, newInfo, { fs: options._fs });
+  } catch {}
 
   const prevToShutdown = (existingInfo && existingInfo.pid && existingInfo.pid !== newInfo.pid)
     ? existingInfo
@@ -2092,9 +2113,7 @@ async function rollbackPreparedLiveBridge(bridgePrep) {
   } catch {}
   try {
     if (bridgePrep.previousLiveInfo) {
-      const tmpRestore = `${statePath}.rollback-${process.pid}`;
-      fs.writeFileSync(tmpRestore, JSON.stringify(bridgePrep.previousLiveInfo, null, 2));
-      fs.renameSync(tmpRestore, statePath);
+      writePrivateJsonAtomicSync(statePath, bridgePrep.previousLiveInfo);
     } else if (fs.existsSync(statePath)) {
       const cur = JSON.parse(fs.readFileSync(statePath, 'utf8'));
       if (cur && cur.pid === bridgePrep.liveInfo.pid) {
@@ -2371,7 +2390,7 @@ async function runWatchDaemon(options = {}) {
   const persistWatchLockAndMeta = () => {
     const rendererMtimeMs = getRendererMtimeMs();
     if (!isPersistent || !options.customPath) {
-      fs.writeFileSync(pidPath, JSON.stringify({
+      writePrivateJsonAtomicSync(pidPath, {
         pid: process.pid,
         script: expectedScript,
         version: expectedVersion,
@@ -2380,8 +2399,8 @@ async function runWatchDaemon(options = {}) {
         rendererBuildId: activeRendererBuildId,
         mode: isPersistent ? 'persistent' : 'watch',
         targetKey
-      }) + '\n', 'utf8');
-      fs.writeFileSync(metaPath, JSON.stringify({
+      }, { indent: null, fs: options._fs });
+      writePrivateJsonAtomicSync(metaPath, {
         pid: process.pid,
         script: expectedScript,
         version: expectedVersion,
@@ -2394,7 +2413,7 @@ async function runWatchDaemon(options = {}) {
         targetKey,
         startedAt: startedAtIso,
         updatedAt: new Date().toISOString()
-      }, null, 2) + '\n', 'utf8');
+      }, { indent: 2, fs: options._fs });
     }
     if (isPersistent && hostGuard) {
       hostGuard.writeTargetGuardLock(stateDir, targetKey, {
@@ -6209,7 +6228,8 @@ async function main() {
     const langVal = getFlag('--lang');
     if (brandVal || langVal) {
       const { loadModulesConfig, saveModulesConfig, normalizeBrandTitle, normalizeClientLanguage } = require(resolveLibModule('modules-config'));
-      const cfg = loadModulesConfig();
+      const stateOpt = resolvedStateDir ? { stateDir: resolvedStateDir } : {};
+      const cfg = loadModulesConfig(stateOpt);
       if (langVal) {
         const nl = normalizeClientLanguage(langVal, cfg.modules.chinese.enabled);
         cfg.modules.chinese.language = nl;
@@ -6219,7 +6239,7 @@ async function main() {
         cfg.modules.chinese.brandTitle = normalizeBrandTitle(brandVal);
       }
       cfg.modules.chinese.lastUpdated = new Date().toISOString();
-      saveModulesConfig(cfg);
+      saveModulesConfig(cfg, stateOpt);
       console.log(`已更新界面语言/品牌配置: language=${cfg.modules.chinese.language}, brandTitle=${cfg.modules.chinese.brandTitle}（重启客户端后生效）`);
     }
     if (tierVal !== undefined || titleVal !== undefined || ctxVal !== undefined) {
@@ -6296,7 +6316,7 @@ async function main() {
     console.log('已卸载移除 Auto 智能审批护栏。');
   } else if (cmd === 'modules') {
     const { loadModulesConfig, detectAndMigrateLegacyConfigs } = require(resolveLibModule('modules-config'));
-    const cfg = loadModulesConfig();
+    const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
     const asarPath = findAsarPath(customPath);
     let asarUtils = '';
     let asarPreload = '';
@@ -6400,7 +6420,8 @@ async function main() {
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
     const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require(resolveLibModule('modules-config'));
     const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require(resolveLibModule('launcher-config'));
-    const cfg = loadModulesConfig();
+    const stateOpt = resolvedStateDir ? { stateDir: resolvedStateDir } : {};
+    const cfg = loadModulesConfig(stateOpt);
     const enable = cmd === 'proxy:enable';
     const rawFlagUrl = String(getFlag('--proxy-url') || '').trim();
     let resolvedProxyUrl = null;
@@ -6421,17 +6442,18 @@ async function main() {
       cfg.modules.proxy.proxyUrl = resolvedProxyUrl;
       cfg.modules.proxy.enabled = true;
       cfg.modules.proxy.lastUpdated = new Date().toISOString();
-      saveModulesConfig(cfg);
-      clearLaunchProxyStatus();
-      const diskState = inspectDiskModules(customPath || null);
+      saveModulesConfig(cfg, stateOpt);
+      clearLaunchProxyStatus(stateOpt);
+      const diskState = inspectDiskModules(customPath || null, stateOpt);
       let launcherRes = null;
       if (diskState.proxyReady) {
         await install({
           path: customPath,
+          ...stateOpt,
           modules: { proxy: { enabled: true, proxyUrl: resolvedProxyUrl } }
         });
       } else {
-        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg, ...stateOpt });
         launcherRes = configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
       console.log(`免 TUN 代理已开启 (${safeProxyUrl})，重启 Antigravity 后生效。`);
@@ -6447,8 +6469,8 @@ async function main() {
     } else {
       cfg.modules.proxy.enabled = false;
       cfg.modules.proxy.lastUpdated = new Date().toISOString();
-      saveModulesConfig(cfg);
-      clearLaunchProxyStatus();
+      saveModulesConfig(cfg, stateOpt);
+      clearLaunchProxyStatus(stateOpt);
       stripManagedProxyEnv(process.env, { inPlace: true });
       const launcherRes = configureDesktopLaunchEntries({
         cdpMode: 'preserve',
@@ -6475,7 +6497,8 @@ async function main() {
     const safeNewUrl = redactProxyUrl(newUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
     const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require(resolveLibModule('modules-config'));
     const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require(resolveLibModule('launcher-config'));
-    const cfg = loadModulesConfig();
+    const stateOpt = resolvedStateDir ? { stateDir: resolvedStateDir } : {};
+    const cfg = loadModulesConfig(stateOpt);
     let probe = null;
     if (cfg.modules.proxy.enabled) {
       probe = await testProxyHealth(newUrl, { timeout: 3000, connectOnly: true });
@@ -6486,14 +6509,14 @@ async function main() {
     }
     cfg.modules.proxy.proxyUrl = newUrl;
     cfg.modules.proxy.lastUpdated = new Date().toISOString();
-    saveModulesConfig(cfg);
-    clearLaunchProxyStatus();
+    saveModulesConfig(cfg, stateOpt);
+    clearLaunchProxyStatus(stateOpt);
     if (cfg.modules.proxy.enabled) {
-      const diskState = inspectDiskModules(customPath || null);
+      const diskState = inspectDiskModules(customPath || null, stateOpt);
       if (diskState.proxyReady) {
-        await install({ path: customPath, modules: { proxy: { proxyUrl: newUrl } } });
+        await install({ path: customPath, ...stateOpt, modules: { proxy: { proxyUrl: newUrl } } });
       } else {
-        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg, ...stateOpt });
         configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
     }
@@ -6509,7 +6532,7 @@ async function main() {
     }
   } else if (cmd === 'proxy:test') {
     const { loadModulesConfig, testProxyHealth } = require(resolveLibModule('modules-config'));
-    const cfg = loadModulesConfig();
+    const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
     const urlToTest = parsedArgs.positionals?.[0] || cfg.modules.proxy.proxyUrl;
     const safeUrlToTest = redactProxyUrl(urlToTest) || '(未配置)';
     console.log(`正在分层检测代理地址连通性: ${safeUrlToTest}...`);
@@ -6539,7 +6562,7 @@ async function main() {
     } = require(resolveLibModule('meter-proxy'));
     const { loadModulesConfig } = require(resolveLibModule('modules-config'));
     const posUrl = parsedArgs.positionals?.[0] || null;
-    const cfg = loadModulesConfig();
+    const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
     const proxyUrl = getFlag('--proxy-url') || posUrl || cfg?.modules?.proxy?.proxyUrl || '';
     const bypassFlag = getFlag('--bypass');
     const noProxy = bypassFlag !== undefined ? bypassFlag : cfg?.modules?.proxy?.bypassList;
@@ -6999,6 +7022,7 @@ module.exports = {
   tryAutoRecoverBeforeLaunch,
   getWatchPidPath,
   getWatchMetaPath,
+  writePrivateJsonAtomicSync,
   readWatchMetaInfo,
   readWatchLockInfo,
   readWatchPid,

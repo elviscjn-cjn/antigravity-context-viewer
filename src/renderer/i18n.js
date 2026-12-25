@@ -464,7 +464,11 @@ try {
 const PANEL_I18N = {
   'deck.anatomy': { 'zh-CN': '上下文解剖', 'zh-TW': '上下文剖析', en: 'Context Anatomy' },
   'deck.stream': { 'zh-CN': '请求流谱', 'zh-TW': '請求流', en: 'Turn Stream' },
-  'deck.studio': { 'zh-CN': '完整工作台', 'zh-TW': '完整工作台', en: 'Full Studio' },
+  'deck.studio': { 'zh-CN': '完整面板', 'zh-TW': '完整面板', en: 'Full Panel' },
+  'settings.timelineMagneticSnap.title': { 'zh-CN': '会话时间线边界吸附与因果瀑布连线', 'zh-TW': '工作階段時間線邊界吸附與因果瀑布連線', en: 'Session Timeline boundary snap & waterfall links' },
+  'settings.timelineMagneticSnap.desc': { 'zh-CN': '在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线', 'zh-TW': '在工作階段時間線框選區間時自動吸附步驟與輪次邊界，並在底部因果呼叫樹右側算繪瀑布流連接線', en: 'Snap brush selections to step and turn boundaries in Session Timeline and render waterfall connectors on the right side of the bottom causal call tree' },
+  'settings.secondClickToggleDismiss.title': { 'zh-CN': '二次点击原处收起详情与取消选中', 'zh-TW': '二次點擊原處收起詳情與取消選取', en: 'Second-click same item to deselect & close details' },
+  'settings.secondClickToggleDismiss.desc': { 'zh-CN': '再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板', 'zh-TW': '再次點擊目前已選取的頂欄檢視、輪次、圖表節點或清單項目時，直接取消選取並關閉右側詳情面板', en: 'Click an already-selected topbar view, turn, chart node, or list item again to deselect it and close the right-side detail panel' },
   'deck.headroom': { 'zh-CN': '压缩前余量', 'zh-TW': '壓縮前餘量', en: 'Headroom' },
   'deck.ballast': { 'zh-CN': '常驻底座', 'zh-TW': '常駐基底', en: 'Base load' },
   'deck.live': { 'zh-CN': '动态对话', 'zh-TW': '動態對話', en: 'Live trajectory' },
@@ -2987,6 +2991,66 @@ const PANEL_I18N = {
     'zh-TW': '已關閉直接請求 Google 介面，並同步關閉下一句預測',
     en: 'Direct Google API access disabled; next-prompt prediction also turned off'
   },
+  'ns.geminiReset.title': {
+    'zh-CN': '显示 Gemini 全员额度重置公告',
+    'zh-TW': '顯示 Gemini 全員額度重設公告',
+    en: 'Show Gemini global quota reset announcement'
+  },
+  'ns.geminiReset.desc': {
+    'zh-CN': '开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）',
+    'zh-TW': '開啟後在帳號與額度頁顯示 Google 最近一次不定期全員重設額度的公告時間、適用範圍與原貼文連結（資料來自 Gemini Resets，預設關閉）',
+    en: 'When enabled, shows the timestamp, scope, and original post link for Google\'s latest ad-hoc global quota reset on the Accounts & Quota page (data from Gemini Resets, off by default)'
+  },
+  'ns.geminiReset.cardTitle': {
+    'zh-CN': '最近一次全员额度重置',
+    'zh-TW': '最近一次全員額度重設',
+    en: 'Latest global quota reset'
+  },
+  'ns.geminiReset.scopeAll': {
+    'zh-CN': '全员',
+    'zh-TW': '全員',
+    en: 'All users'
+  },
+  'ns.geminiReset.daysAgo': {
+    'zh-CN': '{days} 天前',
+    'zh-TW': '{days} 天前',
+    en: '{days} days ago'
+  },
+  'ns.geminiReset.today': {
+    'zh-CN': '今天',
+    'zh-TW': '今天',
+    en: 'Today'
+  },
+  'ns.geminiReset.loading': {
+    'zh-CN': '正在获取最新重置公告...',
+    'zh-TW': '正在取得最新重設公告...',
+    en: 'Loading latest reset announcement...'
+  },
+  'ns.geminiReset.empty': {
+    'zh-CN': '暂无全员额度重置记录',
+    'zh-TW': '暫無全員額度重設記錄',
+    en: 'No global quota reset record yet'
+  },
+  'ns.geminiReset.error': {
+    'zh-CN': '暂时无法获取公告，请稍后重试',
+    'zh-TW': '暫時無法取得公告，請稍後重試',
+    en: 'Unable to load announcement right now. Please try again later.'
+  },
+  'ns.geminiReset.viewPost': {
+    'zh-CN': '查看原帖',
+    'zh-TW': '查看原貼文',
+    en: 'View post'
+  },
+  'ns.geminiReset.refresh': {
+    'zh-CN': '刷新',
+    'zh-TW': '重新整理',
+    en: 'Refresh'
+  },
+  'ns.geminiReset.sourcePrefix': {
+    'zh-CN': '数据来源',
+    'zh-TW': '資料來源',
+    en: 'Source'
+  },
   'accounts.backupLastRecordTag': { 'zh-CN': '{age} · 切换到该账号后更新', 'zh-TW': '{age} · 切換至該帳號後更新', en: '{age} · Updates when switched' },
   'accounts.backupAssumedReset': { 'zh-CN': '≈ 已重置', 'zh-TW': '≈ 已重設', en: '≈ Reset' },
   'accounts.backupRefreshNeedDirect': {
@@ -4205,6 +4269,12 @@ const PANEL_I18N = {
   'typingPredictionFx.predictCustomEndpoint.modelLabel': { 'zh-CN': 'Model ID', 'zh-TW': 'Model ID', en: 'Model ID' },
   'typingPredictionFx.predictCustomEndpoint.apiKeyLabel': { 'zh-CN': 'API Key', 'zh-TW': 'API Key', en: 'API Key' },
   'typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder': { 'zh-CN': '本地 Ollama / LM Studio 可留空', 'zh-TW': '本機 Ollama / LM Studio 可留空', en: 'Optional for local Ollama / LM Studio' },
+  'typingPredictionFx.generation.title': { 'zh-CN': '高级预测参数', 'zh-TW': '進階預測參數', en: 'Advanced prediction settings' },
+  'typingPredictionFx.generation.effort': { 'zh-CN': '推理强度', 'zh-TW': '推理強度', en: 'Reasoning effort' },
+  'typingPredictionFx.generation.default': { 'zh-CN': '模型默认', 'zh-TW': '模型預設值', en: 'Model default' },
+  'typingPredictionFx.generation.next': { 'zh-CN': '下一句预测 Token 上限', 'zh-TW': '下一句預測 Token 上限', en: 'Next message token limit' },
+  'typingPredictionFx.generation.inline': { 'zh-CN': '实时补全 Token 上限', 'zh-TW': '即時補全 Token 上限', en: 'Inline completion token limit' },
+  'typingPredictionFx.generation.truncated': { 'zh-CN': '模型在生成建议前已达到输出上限。请提高对应的 Token 上限或降低推理强度。', 'zh-TW': '模型已達輸出上限，未產生建議。請提高對應的 Token 上限或降低推理強度。', en: 'The model reached the output limit before producing a suggestion. Raise the token limit or lower the reasoning effort.' },
   'typingPredictionFx.predictStrictIsolation.title': { 'zh-CN': '严格隔离主账号', 'zh-TW': '嚴格隔離主帳號', en: 'Strict host account isolation' },
   'typingPredictionFx.predictStrictIsolation.desc': { 'zh-CN': '外部接口超时或失败时直接静默弃权，禁止回退调用 CloudCode 或主账号模型，零风控零主号额度消耗', 'zh-TW': '外部介面逾時或失敗時直接靜默棄權，禁止回退呼叫 CloudCode 或主帳號模型，零風控零主號額度消耗', en: 'Abstain silently if the external endpoint fails or times out without ever falling back to CloudCode or your host account' },
   'typingPredictionFx.triggerMode.title': { 'zh-CN': '光束触发模式', 'zh-TW': '光束觸發模式', en: 'Beam trigger mode' },
@@ -6833,6 +6903,7 @@ const PANEL_I18N = {
   "cfgSync.previewCredsExcluded": { 'zh-CN': "不含凭据", 'zh-TW': "不含憑證", en: "No credentials" },
   "cfgSync.previewItemCount": { 'zh-CN': "{count} 项", 'zh-TW': "{count} 項", en: "{count} items" },
   "cfgSync.previewReparseBtn": { 'zh-CN': "重新解密预览", 'zh-TW': "重新解密預覽", en: "Decrypt & Preview Again" },
+  "cfgSync.previewPassphraseRequired": { 'zh-CN': "此备份已加密，请先在上方输入解密密码并点击「重新解密预览」完成验证后再导入", 'zh-TW': "此備份已加密，請先在上方輸入解密密碼並點擊「重新解密預覽」完成驗證後再匯入", en: "This backup is encrypted. Enter the passphrase above and click Decrypt & Preview Again to verify before importing." },
   "cfgSync.btnConfirmImport": { 'zh-CN': "确认导入并应用", 'zh-TW': "確認匯入並套用", en: "Confirm Import & Apply" },
   "cfgSync.btnCancelImport": { 'zh-CN': "取消", 'zh-TW': "取消", en: "Cancel" },
   "cfgSync.previewing": { 'zh-CN': "正在校验并解析备份文件...", 'zh-TW': "正在校驗並解析備份檔案...", en: "Validating and parsing backup file..." },
@@ -6893,6 +6964,8 @@ const PANEL_I18N = {
   "cfgSync.snapReasonManual": { 'zh-CN': "手动快照", 'zh-TW': "手動快照", en: "Manual snapshot" },
   "cfgSync.snapReasonRestore": { 'zh-CN': "恢复前自动快照", 'zh-TW': "還原前自動快照", en: "Pre-restore snapshot" },
   "cfgSync.section.settings": { 'zh-CN': "通用设置与偏好", 'zh-TW': "一般設定與偏好", en: "General Settings & Preferences" },
+  "cfgSync.section.modulesConfig": { 'zh-CN': "模块开关与代理配置", 'zh-TW': "模組開關與代理設定", en: "Module Toggles & Proxy" },
+  "cfgSync.section.userMetadata": { 'zh-CN': "会话标签与用户元数据", 'zh-TW': "工作階段標籤與使用者中繼資料", en: "Session Tags & User Metadata" },
   "cfgSync.section.externalModels": { 'zh-CN': "外部模型与提供方", 'zh-TW': "外部模型與提供方", en: "External Models & Providers" },
   "cfgSync.section.customThemes": { 'zh-CN': "主题与配色方案", 'zh-TW': "主題與配色方案", en: "Themes & Color Palettes" },
   "cfgSync.section.accounts": { 'zh-CN': "账号配置与凭据", 'zh-TW': "帳號設定與憑證", en: "Account Config & Credentials" },

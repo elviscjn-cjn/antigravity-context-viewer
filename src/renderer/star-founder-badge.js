@@ -1,7 +1,7 @@
 (function (rootScope) {
   'use strict';
 
-  const STAR_BADGE_REPO_URL = 'https://github.com/elviscjn-cjn/antigravity-context-viewer';
+  const STAR_BADGE_REPO_URL = 'https://github.com/elvisc06/antigravity-context-viewer';
   const STAR_BADGE_FOUNDER_LIMIT = 5000;
   const STAR_BADGE_LOCAL_KEY = 'ag_star_founder_badge_v1';
   const GITHUB_USERNAME_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
@@ -1820,19 +1820,9 @@
       </div>`;
   }
 
-  function buildStarBadgeSettingsCardHtml() {
+  function buildStarBadgeUnclaimedInnerHtml() {
     const ghSvg14 = buildGithubOctocatSvgHtml(14);
     return `
-    <div id="ag-ns-star-badge-card" class="ag-star-settings-card" data-star-badge-card="true">
-      <button type="button" id="ag-star-btn-back-prev" class="ag-star-back-btn" data-star-action="backPrev" data-i18n="starBadge.card.backToPrev" hidden>← Back to previous setting</button>
-      <div class="ag-star-inline-head">
-        <div class="ag-ns-row-text">
-          <div id="ag-star-card-title" class="ag-ns-row-title" style="display:inline-flex;align-items:center;gap:6px">${ghSvg14}<span data-i18n="starBadge.card.title">Please Drop a Star · 5K Cyber Nameplate</span></div>
-          <div id="ag-star-card-subtitle" class="ag-ns-row-desc" data-i18n="starBadge.card.subtitle">Used it for a while and found it helpful? Please drop a Star, I really need your Star · First 5,000 receive a unique numbered cyber nameplate and the Founders Gold look as a keepsake</div>
-        </div>
-      </div>
-
-      <div id="ag-star-unclaimed-box" data-dynamic-clearable="true">
         <div id="ag-star-progress-block" hidden>
           <div class="ag-star-inline-meta">
             <span id="ag-star-progress-stars"></span>
@@ -1856,7 +1846,22 @@
           <button type="button" id="ag-star-btn-open-repo" class="ag-star-btn" data-star-action="openRepo">${ghSvg14}<span data-i18n="starBadge.card.openRepo">Drop a Star on GitHub</span></button>
           <button type="button" id="ag-star-btn-verify" class="ag-star-btn is-gold" data-star-action="verify" data-i18n="starBadge.card.verifyClaim">Starred · Mint Permanent Nameplate</button>
         </div>
-        <div id="ag-star-privacy-note" class="ag-ns-row-desc" style="margin-top:6px" data-i18n="starBadge.inline.privacyNote">No OAuth needed, username stays local and uses public read-only API</div>
+        <div id="ag-star-privacy-note" class="ag-ns-row-desc" style="margin-top:6px" data-i18n="starBadge.inline.privacyNote">No OAuth needed, username stays local and uses public read-only API</div>`;
+  }
+
+  function buildStarBadgeSettingsCardHtml() {
+    const ghSvg14 = buildGithubOctocatSvgHtml(14);
+    return `
+    <div id="ag-ns-star-badge-card" class="ag-star-settings-card" data-star-badge-card="true">
+      <button type="button" id="ag-star-btn-back-prev" class="ag-star-back-btn" data-star-action="backPrev" data-i18n="starBadge.card.backToPrev" hidden>← Back to previous setting</button>
+      <div class="ag-star-inline-head">
+        <div class="ag-ns-row-text">
+          <div id="ag-star-card-title" class="ag-ns-row-title" style="display:inline-flex;align-items:center;gap:6px">${ghSvg14}<span data-i18n="starBadge.card.title">Please Drop a Star · 5K Cyber Nameplate</span></div>
+          <div id="ag-star-card-subtitle" class="ag-ns-row-desc" data-i18n="starBadge.card.subtitle">Used it for a while and found it helpful? Please drop a Star, I really need your Star · First 5,000 receive a unique numbered cyber nameplate and the Founders Gold look as a keepsake</div>
+        </div>
+      </div>
+
+      <div id="ag-star-unclaimed-box" data-dynamic-clearable="true">${buildStarBadgeUnclaimedInnerHtml()}
       </div>
 
       <div id="ag-star-claimed-box" hidden>
@@ -1903,26 +1908,22 @@
     return null;
   }
 
-  function initStarBadgeSettings(root, callbacks = {}) {
-    if (!root) return;
-    const card = byId(root, 'ag-ns-star-badge-card');
-    if (!card || card.__agStarBadgeBound) return;
-    card.__agStarBadgeBound = true;
+  function isImeComposingKeyEvent(ev) {
+    return Boolean(ev && (ev.isComposing || ev.keyCode === 229));
+  }
 
-    const lockedBtn = byId(root, 'ag-ns-btn-founder-theme-locked');
-    const rowThemeSw = byId(root, 'ag-ns-sw-founderGoldTheme');
-    const cardThemeSw = byId(root, 'ag-star-card-sw-theme');
-    const backBtn = byId(root, 'ag-star-btn-back-prev');
+  function bindStarBadgeUnclaimedControls(root, callbacks = {}) {
+    if (!root) return;
     const openRepoBtn = byId(root, 'ag-star-btn-open-repo');
-    const claimedRepoBtn = byId(root, 'ag-star-btn-claimed-repo');
     const oneClickBtn = byId(root, 'ag-star-btn-oneclick');
     const verifyBtn = byId(root, 'ag-star-btn-verify');
     const usernameInput = byId(root, 'ag-star-username-input');
 
     const triggerVerify = () => {
-      const uname = sanitizeGithubUsernameInput(usernameInput?.value);
-      if (usernameInput && uname && usernameInput.value !== uname) {
-        usernameInput.value = uname;
+      const currentInput = byId(root, 'ag-star-username-input');
+      const uname = sanitizeGithubUsernameInput(currentInput?.value);
+      if (currentInput && uname && currentInput.value !== uname) {
+        currentInput.value = uname;
       }
       if (typeof callbacks.onVerify === 'function') {
         callbacks.onVerify({ username: uname });
@@ -1936,6 +1937,47 @@
         callbacks.onVerify({ oneClick: true });
       }
     };
+
+    if (openRepoBtn && !openRepoBtn.__agStarControlBound) {
+      openRepoBtn.__agStarControlBound = true;
+      openRepoBtn.addEventListener?.('click', () => callbacks.onOpenRepo?.());
+    }
+    if (oneClickBtn && !oneClickBtn.__agStarControlBound) {
+      oneClickBtn.__agStarControlBound = true;
+      oneClickBtn.addEventListener?.('click', triggerOneClick);
+    }
+    if (verifyBtn && !verifyBtn.__agStarControlBound) {
+      verifyBtn.__agStarControlBound = true;
+      verifyBtn.addEventListener?.('click', triggerVerify);
+    }
+    if (usernameInput && !usernameInput.__agStarControlBound) {
+      usernameInput.__agStarControlBound = true;
+      usernameInput.addEventListener?.('keydown', (e) => {
+        if (isImeComposingKeyEvent(e)) return;
+        if (e && e.key === 'Enter') {
+          e.preventDefault?.();
+          triggerVerify();
+        }
+      });
+    }
+  }
+
+  function initStarBadgeSettings(root, callbacks = {}) {
+    if (!root) return;
+    const card = byId(root, 'ag-ns-star-badge-card');
+    if (!card) return;
+    card.__agStarBadgeCallbacks = callbacks;
+    if (card.__agStarBadgeBound) {
+      bindStarBadgeUnclaimedControls(root, callbacks);
+      return;
+    }
+    card.__agStarBadgeBound = true;
+
+    const lockedBtn = byId(root, 'ag-ns-btn-founder-theme-locked');
+    const rowThemeSw = byId(root, 'ag-ns-sw-founderGoldTheme');
+    const cardThemeSw = byId(root, 'ag-star-card-sw-theme');
+    const backBtn = byId(root, 'ag-star-btn-back-prev');
+    const claimedRepoBtn = byId(root, 'ag-star-btn-claimed-repo');
 
     const triggerThemeToggle = () => {
       if (typeof callbacks.onToggleTheme === 'function') {
@@ -1955,16 +1997,8 @@
         callbacks.onBackToPrevious();
       }
     });
-    openRepoBtn?.addEventListener?.('click', () => callbacks.onOpenRepo?.());
     claimedRepoBtn?.addEventListener?.('click', () => callbacks.onOpenRepo?.());
-    oneClickBtn?.addEventListener?.('click', triggerOneClick);
-    verifyBtn?.addEventListener?.('click', triggerVerify);
-    usernameInput?.addEventListener?.('keydown', (e) => {
-      if (e && e.key === 'Enter') {
-        e.preventDefault?.();
-        triggerVerify();
-      }
-    });
+    bindStarBadgeUnclaimedControls(root, callbacks);
   }
 
   function renderStarBadgeSettings(root, rawBadge, opts = {}) {
@@ -2007,12 +2041,42 @@
       backBtn.textContent = tr(tFn, 'starBadge.card.backToPrev');
     }
 
+    const card = byId(root, 'ag-ns-star-badge-card');
     const unclaimedBox = byId(root, 'ag-star-unclaimed-box');
     const claimedBox = byId(root, 'ag-star-claimed-box');
     if (unclaimedBox) {
       unclaimedBox.hidden = badge.claimed;
       if (badge.claimed && unclaimedBox.getAttribute?.('data-dynamic-clearable') === 'true') {
-        unclaimedBox.innerHTML = '';
+        const currentNodes = unclaimedBox.childNodes && unclaimedBox.childNodes.length
+          ? Array.from(unclaimedBox.childNodes)
+          : (unclaimedBox.children && unclaimedBox.children.length ? Array.from(unclaimedBox.children) : []);
+        if (currentNodes.length > 0) {
+          unclaimedBox.__agStarCachedNodes = currentNodes;
+        }
+        if (typeof unclaimedBox.removeChild === 'function' && unclaimedBox.firstChild) {
+          while (unclaimedBox.firstChild) {
+            unclaimedBox.removeChild(unclaimedBox.firstChild);
+          }
+        } else {
+          unclaimedBox.innerHTML = '';
+        }
+      } else if (!badge.claimed) {
+        const hasChildren = Boolean(
+          (unclaimedBox.children && unclaimedBox.children.length > 0)
+          || (unclaimedBox.childNodes && unclaimedBox.childNodes.length > 0)
+        );
+        if (!hasChildren) {
+          if (Array.isArray(unclaimedBox.__agStarCachedNodes) && unclaimedBox.__agStarCachedNodes.length > 0) {
+            for (const cachedNode of unclaimedBox.__agStarCachedNodes) {
+              unclaimedBox.appendChild?.(cachedNode);
+            }
+          } else {
+            unclaimedBox.innerHTML = buildStarBadgeUnclaimedInnerHtml();
+          }
+          if (card && card.__agStarBadgeCallbacks) {
+            bindStarBadgeUnclaimedControls(root, card.__agStarBadgeCallbacks);
+          }
+        }
       }
     }
     if (claimedBox) claimedBox.hidden = !badge.claimed;
@@ -2052,9 +2116,19 @@
       const usernameInput = byId(root, 'ag-star-username-input');
       if (usernameInput) {
         usernameInput.setAttribute('aria-label', tr(tFn, 'starBadge.card.usernameLabel'));
+        usernameInput.placeholder = tr(tFn, 'starBadge.card.usernamePlaceholder');
         if (root.activeElement !== usernameInput && badge.username && !usernameInput.value) {
           usernameInput.value = badge.username;
         }
+      }
+      const openRepoBtn = byId(root, 'ag-star-btn-open-repo');
+      const openRepoSpan = openRepoBtn?.querySelector?.('[data-i18n="starBadge.card.openRepo"]');
+      if (openRepoSpan) {
+        openRepoSpan.textContent = tr(tFn, 'starBadge.card.openRepo');
+      }
+      const privacyNote = byId(root, 'ag-star-privacy-note');
+      if (privacyNote) {
+        privacyNote.textContent = tr(tFn, 'starBadge.inline.privacyNote');
       }
       const verifyBtn = byId(root, 'ag-star-btn-verify');
       if (verifyBtn) {
@@ -2209,6 +2283,7 @@
 
     function onInlineKeyDown(e) {
       if (!inlineOpen || disposed) return;
+      if (isImeComposingKeyEvent(e)) return;
       const k = e?.key || e?.code || '';
       if (k === 'Escape' || k === 'Esc') {
         e?.preventDefault?.();
@@ -2228,8 +2303,14 @@
         pillEl.id = 'ag-star-corner-pill';
         pillEl.className = 'ag-star-corner-pill';
         pillEl.setAttribute('data-testid', 'ag-star-corner-pill');
-        const ghBtn = resolveGithubBtn();
-        if (ghBtn && ghBtn.parentElement === actions) {
+      }
+
+      if (pillEl.parentElement !== actions || (pillEl.isConnected === false && actions.isConnected !== false)) {
+        const quickPortalEl = actions.querySelector?.('#acv-quick-portal-topbar') || null;
+        const ghBtn = actions.querySelector?.('#btn-github-repo') || resolveGithubBtn();
+        if (quickPortalEl && quickPortalEl.parentElement === actions && quickPortalEl !== pillEl) {
+          actions.insertBefore(pillEl, quickPortalEl);
+        } else if (ghBtn && ghBtn.parentElement === actions && ghBtn !== pillEl) {
           actions.insertBefore(pillEl, ghBtn);
         } else {
           actions.appendChild(pillEl);
@@ -2244,8 +2325,11 @@
         inlineBarEl.setAttribute('role', 'region');
         inlineBarEl.hidden = true;
         inlineBarEl.addEventListener('keydown', onInlineKeyDown);
+      }
+
+      if (inlineBarEl.parentElement !== panelEl || (inlineBarEl.isConnected === false && panelEl.isConnected !== false)) {
         const headerBar = panelEl.querySelector?.('.panel-header-bar');
-        if (headerBar && headerBar.nextSibling) {
+        if (headerBar && headerBar.parentElement === panelEl && headerBar.nextSibling && headerBar.nextSibling !== inlineBarEl) {
           panelEl.insertBefore(inlineBarEl, headerBar.nextSibling);
         } else {
           panelEl.appendChild(inlineBarEl);
@@ -2558,6 +2642,7 @@
         verifyBtn.addEventListener('click', submitInlineVerify);
         input.addEventListener('keydown', (e) => {
           if (!e) return;
+          if (isImeComposingKeyEvent(e)) return;
           if (e.key === 'Enter') {
             e.preventDefault?.();
             submitInlineVerify();

@@ -13,6 +13,26 @@
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
   const INSTANCE_MAP = new WeakMap();
+  let nextToolbarInstanceSeq = 0;
+
+  function allocateToolbarInstanceSuffix(explicitSuffix) {
+    if (typeof explicitSuffix === 'string' && explicitSuffix.trim()) {
+      return explicitSuffix.trim();
+    }
+    nextToolbarInstanceSeq += 1;
+    return `i${nextToolbarInstanceSeq}`;
+  }
+
+  function resolveOutsideCloseEventType(win) {
+    if (win) {
+      if (typeof win.PointerEvent === 'function' || 'onpointerdown' in win) return 'pointerdown';
+      if ('PointerEvent' in win && win.PointerEvent == null) return 'mousedown';
+      if (typeof win.MouseEvent === 'function' || 'onmousedown' in win) return 'mousedown';
+    }
+    if (typeof PointerEvent === 'function') return 'pointerdown';
+    if (typeof MouseEvent === 'function') return 'mousedown';
+    return 'pointerdown';
+  }
 
   const MTB_I18N = Object.freeze({
     'zh-CN': Object.freeze({
@@ -1316,11 +1336,16 @@
     return node;
   }
 
-  function buildMorphToolbarDom(doc, copy) {
+  function buildMorphToolbarDom(doc, copy, instanceSuffix) {
+    const svgScope = allocateToolbarInstanceSuffix(instanceSuffix);
+    const hgCapGradId = `ag-v2-mtb-hg-cap-${svgScope}`;
+    const hgSandGradId = `ag-v2-mtb-hg-sand-${svgScope}`;
+    const acctMaskId = `ag-v2-mtb-acct-mask-${svgScope}`;
     const rootEl = doc.createElement('div');
     rootEl.id = 'ag-v2-mtb-root';
     rootEl.className = 'ag-v2-mtb-root';
     rootEl.setAttribute('data-ag-mtb-toolbar', 'true');
+    rootEl.setAttribute('data-ag-mtb-instance', svgScope);
     rootEl.setAttribute('data-layout', 'submenu');
     rootEl.setAttribute('data-label-size', 'sm');
     rootEl.setAttribute('data-speed-multiplier', '1');
@@ -1478,12 +1503,12 @@
       'aria-hidden': 'true'
     }, [
       svgEl(doc, 'defs', {}, [
-        svgEl(doc, 'linearGradient', { id: 'ag-v2-mtb-hg-cap', x1: '0%', y1: '0%', x2: '100%', y2: '0%' }, [
+        svgEl(doc, 'linearGradient', { id: hgCapGradId, x1: '0%', y1: '0%', x2: '100%', y2: '0%' }, [
           svgEl(doc, 'stop', { offset: '0%', 'stop-color': '#9ca3af' }),
           svgEl(doc, 'stop', { offset: '48%', 'stop-color': '#e5e7eb' }),
           svgEl(doc, 'stop', { offset: '100%', 'stop-color': '#7c8596' })
         ]),
-        svgEl(doc, 'linearGradient', { id: 'ag-v2-mtb-hg-sand', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, [
+        svgEl(doc, 'linearGradient', { id: hgSandGradId, x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, [
           svgEl(doc, 'stop', { offset: '0%', 'stop-color': '#fde68a' }),
           svgEl(doc, 'stop', { offset: '55%', 'stop-color': '#f59e0b' }),
           svgEl(doc, 'stop', { offset: '100%', 'stop-color': '#d97706' })
@@ -1496,12 +1521,12 @@
       svgEl(doc, 'path', {
         class: 'ag-v2-mtb-hg-sand-top',
         d: 'M8.65 6.85H15.35C15.1 8.55 13.85 9.95 12 10.85C10.15 9.95 8.9 8.55 8.65 6.85Z',
-        fill: 'url(#ag-v2-mtb-hg-sand)'
+        fill: `url(#${hgSandGradId})`
       }),
       svgEl(doc, 'path', {
         class: 'ag-v2-mtb-hg-sand-bot',
         d: 'M8.55 18.25C9.15 16.55 10.5 15.55 12 14.85C13.5 15.55 14.85 16.55 15.45 18.25Z',
-        fill: 'url(#ag-v2-mtb-hg-sand)'
+        fill: `url(#${hgSandGradId})`
       }),
       svgEl(doc, 'line', {
         class: 'ag-v2-mtb-hg-stream',
@@ -1511,8 +1536,8 @@
         d: 'M8.8 6.4C8.9 7.8 9.6 8.9 10.6 9.6',
         fill: 'none', stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 0.85, 'stroke-linecap': 'round'
       }),
-      svgEl(doc, 'rect', { x: 6, y: 3.1, width: 12, height: 2, rx: 1, fill: 'url(#ag-v2-mtb-hg-cap)' }),
-      svgEl(doc, 'rect', { x: 6, y: 18.9, width: 12, height: 2, rx: 1, fill: 'url(#ag-v2-mtb-hg-cap)' })
+      svgEl(doc, 'rect', { x: 6, y: 3.1, width: 12, height: 2, rx: 1, fill: `url(#${hgCapGradId})` }),
+      svgEl(doc, 'rect', { x: 6, y: 18.9, width: 12, height: 2, rx: 1, fill: `url(#${hgCapGradId})` })
     ]));
     const ttftMicroWrap = doc.createElement('span');
     ttftMicroWrap.className = 'ag-v2-mtb-micro-wrap';
@@ -1623,12 +1648,12 @@
       'aria-hidden': 'true'
     }, [
       svgEl(doc, 'defs', {}, [
-        svgEl(doc, 'mask', { id: 'ag-v2-mtb-acct-mask' }, [
+        svgEl(doc, 'mask', { id: acctMaskId }, [
           svgEl(doc, 'rect', { x: 0, y: 0, width: 24, height: 24, fill: '#ffffff' }),
           svgEl(doc, 'circle', { cx: 8.6, cy: 8.7, r: 6.55, fill: '#000000' })
         ])
       ]),
-      svgEl(doc, 'g', { mask: 'url(#ag-v2-mtb-acct-mask)', opacity: 0.46 }, [
+      svgEl(doc, 'g', { mask: `url(#${acctMaskId})`, opacity: 0.46 }, [
         svgEl(doc, 'circle', { cx: 15.4, cy: 8.7, r: 5.35, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.35 }),
         svgEl(doc, 'circle', { cx: 15.4, cy: 7.35, r: 1.75, fill: 'currentColor' }),
         svgEl(doc, 'path', {
@@ -2430,14 +2455,13 @@
           }, 80);
         } catch { }
       };
+      const outsideEventType = resolveOutsideCloseEventType(ownerWin);
       syncPageHidden();
       ownerDoc.addEventListener('visibilitychange', syncPageHidden);
       ownerWin?.addEventListener?.('resize', syncPageHidden);
       ownerWin?.addEventListener?.('focus', syncPageHidden);
       ownerWin?.addEventListener?.('blur', onBlurSyncHidden);
-      ownerDoc.addEventListener('pointerdown', handleOutsidePointerDown, true);
-      ownerDoc.addEventListener('mousedown', handleOutsidePointerDown, true);
-      ownerDoc.addEventListener('click', handleOutsidePointerDown, true);
+      ownerDoc.addEventListener(outsideEventType, handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
         if (blurSyncTimer) {
@@ -2448,9 +2472,7 @@
         ownerWin?.removeEventListener?.('resize', syncPageHidden);
         ownerWin?.removeEventListener?.('focus', syncPageHidden);
         ownerWin?.removeEventListener?.('blur', onBlurSyncHidden);
-        ownerDoc.removeEventListener('pointerdown', handleOutsidePointerDown, true);
-        ownerDoc.removeEventListener('mousedown', handleOutsidePointerDown, true);
-        ownerDoc.removeEventListener('click', handleOutsidePointerDown, true);
+        ownerDoc.removeEventListener(outsideEventType, handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('keydown', handleKeyDown);
       });
     } else if (ownerWin && typeof ownerWin.addEventListener === 'function') {
@@ -3254,12 +3276,22 @@
       const retractHandleLabel = currentRetracted ? copy.retractHandleExpandAria : copy.retractHandleCollapseAria;
       if (lastAppliedCopyLang !== lang) {
         lastAppliedCopyLang = lang;
+        const syncAriaOnly = (id, text) => {
+          const el = getCachedEl(morphSt, rootEl, id);
+          if (!el) return;
+          setAttrIfChanged(el, 'aria-label', text);
+        };
         const syncStaticBtnCopy = (id, text) => {
           const btn = getCachedEl(morphSt, rootEl, id);
           if (!btn) return;
           setAttrIfChanged(btn, 'aria-label', text);
           setAttrIfChanged(btn, 'title', text);
         };
+        syncAriaOnly('ag-v2-mtb-shell', copy.toolbarAria);
+        syncAriaOnly('ag-v2-mtb-close-ttft', copy.closeSubmenuAria);
+        syncAriaOnly('ag-v2-mtb-close-stats', copy.closeStatsSubmenuAria);
+        syncAriaOnly('ag-v2-mtb-tool-ttft', copy.ttftAria);
+        syncAriaOnly('ag-v2-mtb-tool-tok-speed', copy.speedAria);
         syncStaticBtnCopy('ag-v2-mtb-tool-stats-bars', copy.statsBarsAria);
         syncStaticBtnCopy('ag-v2-mtb-tool-stats-trend', copy.statsTrendAria);
         syncStaticBtnCopy('ag-v2-mtb-tool-stats-donut', copy.statsDonutAria);

@@ -812,6 +812,100 @@
     tip.hidden = true;
   }
 
+  function bindThrottledCanvasHover(cv, handler) {
+    if (!cv || typeof handler !== 'function') return null;
+    if (cv._agpHoverCtrl) {
+      cv._agpHoverCtrl.setHandler(handler);
+      cv._agpHoverCtrl.invalidateRect();
+      return cv._agpHoverCtrl;
+    }
+    const ownerWin = (cv.ownerDocument && cv.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
+    let currentHandler = handler;
+    let rafId = null;
+    let pendingClientX = 0;
+    let pendingClientY = 0;
+    let cachedRect = null;
+    let cachedAt = 0;
+
+    const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const readRect = () => {
+      const ts = nowMs();
+      if (!cachedRect || (ts - cachedAt) > 250) {
+        cachedRect = cv.getBoundingClientRect();
+        cachedAt = ts;
+      }
+      return cachedRect;
+    };
+    const cancelPending = () => {
+      if (rafId === null) return;
+      const id = rafId;
+      rafId = null;
+      const caf = (ownerWin && typeof ownerWin.cancelAnimationFrame === 'function')
+        ? ownerWin.cancelAnimationFrame.bind(ownerWin)
+        : (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+      if (caf) {
+        try { caf(id); } catch { }
+      }
+    };
+    const flush = () => {
+      rafId = null;
+      const r = readRect();
+      if (!r) return;
+      currentHandler(pendingClientX - r.left, pendingClientY - r.top, r);
+    };
+    const onMove = (ev) => {
+      pendingClientX = ev.clientX;
+      pendingClientY = ev.clientY;
+      if (rafId !== null) return;
+      const raf = (ownerWin && typeof ownerWin.requestAnimationFrame === 'function')
+        ? ownerWin.requestAnimationFrame.bind(ownerWin)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (raf) {
+        rafId = raf(flush);
+      } else {
+        flush();
+      }
+    };
+    const onEnter = () => {
+      cachedRect = null;
+      cachedAt = 0;
+    };
+    const onLeave = () => {
+      cancelPending();
+      cachedRect = null;
+      cachedAt = 0;
+    };
+    const onCommitPoint = (ev) => {
+      if (!ev || typeof ev.clientX !== 'number' || typeof ev.clientY !== 'number') return;
+      pendingClientX = ev.clientX;
+      pendingClientY = ev.clientY;
+      cancelPending();
+      flush();
+    };
+
+    cv.addEventListener('mousemove', onMove);
+    cv.addEventListener('mouseenter', onEnter);
+    cv.addEventListener('mouseleave', onLeave);
+    cv.addEventListener('mousedown', onCommitPoint);
+
+    const ctrl = {
+      setHandler(fn) { currentHandler = fn; },
+      invalidateRect() { cachedRect = null; cachedAt = 0; },
+      dispose() {
+        cancelPending();
+        cachedRect = null;
+        cachedAt = 0;
+        cv.removeEventListener('mousemove', onMove);
+        cv.removeEventListener('mouseenter', onEnter);
+        cv.removeEventListener('mouseleave', onLeave);
+        cv.removeEventListener('mousedown', onCommitPoint);
+        if (cv._agpHoverCtrl === ctrl) cv._agpHoverCtrl = null;
+      }
+    };
+    cv._agpHoverCtrl = ctrl;
+    return ctrl;
+  }
+
   const C07_CATS = [
     { key: 'system', res: true },
     { key: 'tools', res: true },
@@ -1347,57 +1441,52 @@
       cv._hitShift = null;
       cv._hitMemCell = null;
       cv._wizDrillNext = null;
-      if (!cv._agp07MmBound) {
-        cv._agp07MmBound = true;
-        cv.addEventListener('mousemove', (ev) => {
-          const b = cv._brush;
-          if (!b) return;
-          const r = cv.getBoundingClientRect();
-          const mx = ev.clientX - r.left, my = ev.clientY - r.top;
-          const c = clamp(Math.floor(((mx - b.x0) / Math.max(1, b.pw)) * b.cols), 0, b.cols - 1);
-          const rr = clamp(Math.floor(((my - b.y0) / Math.max(1, b.ph)) * b.rows), 0, b.rows - 1);
-          const idx = clamp(rr * b.cols + c, 0, b.nCells - 1);
-          const k1 = idx * b.unit, k2 = Math.min(b.limitK, (idx + 1) * b.unit);
-          let catKey = null;
-          let drillNext = null;
-          const curDepth = state.tmPath.length;
-          if (state.viz === 'treemap' && state.mg && state.mg.kind === 'treemap') {
-            const px = mx * (state.mg.W / Math.max(1, r.width));
-            const py = my * (state.mg.H / Math.max(1, r.height));
-            const hitB = state.mg.rects.find(bx => px >= bx.x && px <= bx.x + bx.w && py >= bx.y && py <= bx.y + bx.h);
-            if (hitB) {
-              catKey = hitB.cat || null;
-              if (curDepth === 0) {
-                drillNext = [hitB.group === 'dyn' ? 'dyn' : 'res'];
-              } else if (curDepth === 1) {
-                const grpKey = state.tmPath[0].key;
-                const targetCat = hitB.cat || (state.D.items.find(it => (it.res ? 'res' : 'dyn') === grpKey && it.val > 0)?.key) || 'system';
-                drillNext = [grpKey, targetCat];
-                catKey = targetCat;
-              } else if (curDepth === 2) {
-                const grpKey = state.tmPath[0].key, ck = state.tmPath[1].key;
-                const firstUid = hitB.uid || (state.D.catEntries[ck] && state.D.catEntries[ck][0] && state.D.catEntries[ck][0].uid) || 'entry_0';
-                drillNext = [grpKey, ck, firstUid];
-                catKey = ck;
-              }
+      bindThrottledCanvasHover(cv, (mx, my, r) => {
+        const b = cv._brush;
+        if (!b) return;
+        const c = clamp(Math.floor(((mx - b.x0) / Math.max(1, b.pw)) * b.cols), 0, b.cols - 1);
+        const rr = clamp(Math.floor(((my - b.y0) / Math.max(1, b.ph)) * b.rows), 0, b.rows - 1);
+        const idx = clamp(rr * b.cols + c, 0, b.nCells - 1);
+        const k1 = idx * b.unit, k2 = Math.min(b.limitK, (idx + 1) * b.unit);
+        let catKey = null;
+        let drillNext = null;
+        const curDepth = state.tmPath.length;
+        if (state.viz === 'treemap' && state.mg && state.mg.kind === 'treemap') {
+          const px = mx * (state.mg.W / Math.max(1, r.width));
+          const py = my * (state.mg.H / Math.max(1, r.height));
+          const hitB = state.mg.rects.find(bx => px >= bx.x && px <= bx.x + bx.w && py >= bx.y && py <= bx.y + bx.h);
+          if (hitB) {
+            catKey = hitB.cat || null;
+            if (curDepth === 0) {
+              drillNext = [hitB.group === 'dyn' ? 'dyn' : 'res'];
+            } else if (curDepth === 1) {
+              const grpKey = state.tmPath[0].key;
+              const targetCat = hitB.cat || (state.D.items.find(it => (it.res ? 'res' : 'dyn') === grpKey && it.val > 0)?.key) || 'system';
+              drillNext = [grpKey, targetCat];
+              catKey = targetCat;
+            } else if (curDepth === 2) {
+              const grpKey = state.tmPath[0].key, ck = state.tmPath[1].key;
+              const firstUid = hitB.uid || (state.D.catEntries[ck] && state.D.catEntries[ck][0] && state.D.catEntries[ck][0].uid) || 'entry_0';
+              drillNext = [grpKey, ck, firstUid];
+              catKey = ck;
             }
           }
-          if (!catKey) {
-            let accK = 0;
-            for (const it of state.D.items) {
-              const lenK = it.val / 1000;
-              if (k1 >= accK && k1 < accK + lenK) { catKey = it.key; break; }
-              accK += lenK;
-            }
-            if (!catKey && state.D.items.length) catKey = state.D.items[0].key;
+        }
+        if (!catKey) {
+          let accK = 0;
+          for (const it of state.D.items) {
+            const lenK = it.val / 1000;
+            if (k1 >= accK && k1 < accK + lenK) { catKey = it.key; break; }
+            accK += lenK;
           }
-          cv._hit = catKey ? `cat:${catKey}` : null;
-          cv._hitShift = `mrange:${k1}-${k2}`;
-          cv._hitMemCell = { idx, catKey: catKey || 'system', k1, k2 };
-          cv._wizDrillNext = drillNext;
-          cv.style.cursor = cv._hit ? 'pointer' : 'grab';
-        });
-      }
+          if (!catKey && state.D.items.length) catKey = state.D.items[0].key;
+        }
+        cv._hit = catKey ? `cat:${catKey}` : null;
+        cv._hitShift = `mrange:${k1}-${k2}`;
+        cv._hitMemCell = { idx, catKey: catKey || 'system', k1, k2 };
+        cv._wizDrillNext = drillNext;
+        cv.style.cursor = cv._hit ? 'pointer' : 'grab';
+      });
     }
 
     function hitFor(f, o) {
@@ -1645,7 +1734,7 @@
       const rows = sortList(list, 'c', (it, col) => ({ ord: it.ord, nm: it.nm, tok: it.v, pct: it.p, attr: it.res ? 0 : 1 }[col] ?? it.ord));
       let body = rows.map(it => {
         const sel = f && f.k === 'cat' && f.v === it.key;
-        return `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-cat-row="${it.key}">
+        return `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-cat-row="${it.key}" aria-selected="${sel ? 'true' : 'false'}">
           <td class="l c-n"><i class="cdot" style="--c:${c07Cvar(it.key)}"></i>${esc(it.nm)}</td>
           <td class="c-v">${ap()}${kTok(it.v)}</td>
           <td>${it.p.toFixed(1)}%</td>
@@ -1678,8 +1767,8 @@
         const srcTxt = opTrim && lbTrim && opTrim !== lbTrim
           ? `<span class="op">${esc(opTrim)}</span> <span class="mu">${esc(lbTrim)}</span>`
           : `<span class="op">${esc(opTrim || lbTrim)}</span>`;
-        if (nar) body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}"><td class="l c-n">S${g.stepIndex}</td><td class="l">${srcTxt}</td><td class="c-v">${tk}</td></tr>`;
-        else body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}"><td class="l c-n">S${g.stepIndex}</td><td class="l">R${g.reqNum}</td><td class="l" title="${esc(g.opName + ' ' + g.label)}">${srcTxt}</td><td class="l"><i class="cdot" style="--c:${c07Cvar(g.category)}"></i>${esc(tx(`c07.catShort.${g.category}`, g.category))}</td><td class="c-v">${tk}</td></tr>`;
+        if (nar) body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}" aria-selected="${sel ? 'true' : 'false'}"><td class="l c-n">S${g.stepIndex}</td><td class="l">${srcTxt}</td><td class="c-v">${tk}</td></tr>`;
+        else body += `<tr class="r${sel ? ' sel' : ''}" tabindex="0" data-gstep="${g.stepIndex}" aria-selected="${sel ? 'true' : 'false'}"><td class="l c-n">S${g.stepIndex}</td><td class="l">R${g.reqNum}</td><td class="l" title="${esc(g.opName + ' ' + g.label)}">${srcTxt}</td><td class="l"><i class="cdot" style="--c:${c07Cvar(g.category)}"></i>${esc(tx(`c07.catShort.${g.category}`, g.category))}</td><td class="c-v">${tk}</td></tr>`;
       });
       return `<table class="fsp-tbl" data-fsp-tbl="src_g">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
     }
@@ -1707,8 +1796,8 @@
         const stp = x.stepIndex === 0 ? '开场' : 'S' + x.stepIndex;
         const scCls = ['user', 'workspace', 'mcp', 'event'].includes(x.scope) ? `s-${x.scope}` : 's-user';
         const nmCell = `<td class="l nm" title="${esc(x.name)}">${x.itemId ? C07_ICO.file : `<i class="cdot" style="--c:${c07Cvar(x.category)}"></i>`}${esc(x.name)}</td>`;
-        if (nar) body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td class="c-v">${tk}</td></tr>`;
-        else body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td>${stp}</td><td class="c-v">${tk}</td></tr>`;
+        if (nar) body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}" aria-expanded="${open ? 'true' : 'false'}" aria-selected="${open ? 'true' : 'false'}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td class="c-v">${tk}</td></tr>`;
+        else body += `<tr class="r fsp-inj-clickable${open ? ' open sel' : ''}" tabindex="0" data-iidx="${x.idx}" data-inj="${esc(keyId)}" aria-expanded="${open ? 'true' : 'false'}" aria-selected="${open ? 'true' : 'false'}"><td class="l"><span class="fsp-inj-scope ${scCls}">${esc(x.scope)}</span></td>${nmCell}<td>${stp}</td><td class="c-v">${tk}</td></tr>`;
         if (open) body += `<tr class="pv-row"><td colspan="${nar ? 3 : 4}">${pvBoxHTML(x)}</td></tr>`;
       });
       return `<table class="fsp-tbl" data-fsp-tbl="src_i">${cols}<thead>${hd}</thead><tbody>${body}</tbody></table>`;
@@ -2326,13 +2415,38 @@
       render();
     }
 
+    const hasTextSel07 = () => {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) { return false; }
+    };
+
     const onClick = e => {
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-wz-up],[data-fsp-wz-lv],[data-fsp-rf]')) return;
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('canvas[data-fsp-v="memmap"]')) return;
+      if (e.target && e.target.closest && e.target.closest('.pv') && !e.target.closest('[data-a="close-pv"], [data-a="copy-pv"]')) return;
       const vBtn = e.target.closest('button[data-viz]');
       if (vBtn) { state.viz = vBtn.dataset.viz; render(); return; }
       const tBtn = e.target.closest('button[data-tab]');
       if (tBtn) { state.tab = tBtn.dataset.tab; render(); return; }
+      const actBtn = e.target.closest('[data-a]');
+      if (actBtn) {
+        const act = actBtn.dataset.a;
+        if (act === 'clr') { state.f = null; state.tmPath = []; state.selRow = null; render(); return; }
+        if (act === 'close-pv') { state.pv = null; render(); return; }
+        if (act === 'copy-pv') {
+          const id = actBtn.dataset.id;
+          const x = state.D.inj.find(it => (it.itemId || it.name) === id);
+          if (x && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.previewText || x.name).catch(() => {});
+          actBtn.textContent = tx('c07.copied', '已复制');
+          setTimeout(() => { if (actBtn.isConnected) actBtn.textContent = tx('c07.copy', '复制'); }, 900);
+          return;
+        }
+        if (act === 'rf') { state.rot += 360; render(); if (options.onRefresh) options.onRefresh(); return; }
+        if (act === 'fs' && options.onMaximize) { options.onMaximize(); return; }
+      }
+      if (hasTextSel07()) return;
       const catBtn = e.target.closest('button[data-cat], button[data-bar-cat], button[data-rad-cat], tr[data-cat-row]');
       if (catBtn) { toggleCat(catBtn.dataset.cat || catBtn.dataset.barCat || catBtn.dataset.radCat || catBtn.dataset.catRow); return; }
       const depthBtn = e.target.closest('button[data-tm-depth]');
@@ -2354,21 +2468,11 @@
         else state.sort[tbl] = { col, dir: col === 'nm' || col === 'src' || col === 'name' ? 1 : -1 };
         render(); return;
       }
-      const actBtn = e.target.closest('[data-a]');
-      if (actBtn) {
-        const act = actBtn.dataset.a;
-        if (act === 'clr') { state.f = null; state.tmPath = []; render(); return; }
-        if (act === 'close-pv') { state.pv = null; render(); return; }
-        if (act === 'copy-pv') {
-          const id = actBtn.dataset.id;
-          const x = state.D.inj.find(it => (it.itemId || it.name) === id);
-          if (x && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.previewText || x.name).catch(() => {});
-          actBtn.textContent = tx('c07.copied', '已复制');
-          setTimeout(() => { if (actBtn.isConnected) actBtn.textContent = tx('c07.copy', '复制'); }, 900);
-          return;
-        }
-        if (act === 'rf') { state.rot += 360; render(); if (options.onRefresh) options.onRefresh(); return; }
-        if (act === 'fs' && options.onMaximize) { options.onMaximize(); return; }
+      const gRow = e.target.closest('tr[data-gstep]');
+      if (gRow) {
+        const stepId = Number(gRow.dataset.gstep);
+        state.selRow = (state.selRow && state.selRow.t === 'g' && state.selRow.id === stepId) ? null : { t: 'g', id: stepId };
+        render(); return;
       }
       const injRow = e.target.closest('tr[data-inj]');
       if (injRow) {
@@ -2404,8 +2508,20 @@
                 state.tmPath = state.tmPath.concat([{ level: 'agg', catKey: b.cat, label: b.name, members: b.members }]);
                 render(); return;
               }
+              if (b.drillType === 'leaf') {
+                if (state.tmPath.length > 0 && state.tmPath[state.tmPath.length - 1].level === 'item') {
+                  state.tmPath = state.tmPath.slice(0, -1);
+                  if (!state.tmPath.length) state.f = null;
+                  render(); return;
+                }
+              }
               if (b.drillType === 'item') {
-                state.tmPath = state.tmPath.concat([{ level: 'item', uid: b.uid }]);
+                const last = state.tmPath[state.tmPath.length - 1];
+                if (last && last.level === 'item' && last.uid === b.uid) {
+                  state.tmPath = state.tmPath.slice(0, -1);
+                } else {
+                  state.tmPath = state.tmPath.concat([{ level: 'item', uid: b.uid }]);
+                }
                 render(); return;
               }
             }
@@ -2423,6 +2539,42 @@
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.pv pre')) return;
+      if (e.key === 'Escape') {
+        if (state.pv != null) state.pv = null;
+        else if (state.selRow != null) state.selRow = null;
+        else if (state.tmPath.length > 0) {
+          state.tmPath = state.tmPath.slice(0, -1);
+          if (!state.tmPath.length) state.f = null;
+        } else if (state.f != null) state.f = null;
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const row = e.target.closest && e.target.closest('tr[data-cat-row], tr[data-gstep], tr[data-inj]');
+      if (row) {
+        e.preventDefault();
+        e.stopPropagation();
+        row.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="memmap"]');
+      if (cv && state.viz === 'treemap' && state.tmPath.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.tmPath = state.tmPath.slice(0, -1);
+        if (!state.tmPath.length) state.f = null;
+        render();
+      }
+    };
+
     const onContextMenu = e => {
       if (state.viz === 'treemap' && state.tmPath.length > 0 && e.target.closest('.v-treemap')) {
         e.preventDefault();
@@ -2433,6 +2585,7 @@
     };
 
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     el.addEventListener('contextmenu', onContextMenu);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
     if (ro) ro.observe(el);
@@ -2468,8 +2621,16 @@
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
       drillTo(path) { state.tmPath = Array.isArray(path) ? path : []; render(); },
       resize() { render(); },
-      getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
-      destroy() { el.removeEventListener('click', onClick); el.removeEventListener('contextmenu', onContextMenu); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, selRow: state.selRow, pv: state.pv, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
+      destroy() {
+        const cv = el.querySelector('canvas[data-fsp-v="memmap"]');
+        if (cv && cv._agpHoverCtrl) cv._agpHoverCtrl.dispose();
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('keydown', onKeyDown);
+        el.removeEventListener('contextmenu', onContextMenu);
+        if (ro) ro.disconnect();
+        hidePcTip(el);
+      }
     };
   }
 
@@ -2491,10 +2652,49 @@
     if (b.endsWith('.md')) return 'var(--ext-md)';
     return 'var(--t3)';
   }
+  function c09NormalizePath(raw) {
+    let s = String(raw || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/');
+    if (s.startsWith('./') && s.length > 2) s = s.slice(2);
+    return s;
+  }
   function c09DirOf(p) {
-    const s = String(p || '').replace(/\\/g, '/');
+    const s = c09NormalizePath(p);
     const i = s.lastIndexOf('/');
     return i >= 0 ? s.slice(0, i + 1) : './';
+  }
+  function c09DisambiguateFiles(files) {
+    const byBase = new Map();
+    files.forEach((f) => {
+      const list = byBase.get(f.basename) || [];
+      list.push(f);
+      byBase.set(f.basename, list);
+    });
+    byBase.forEach((group, base) => {
+      if (group.length <= 1) {
+        group[0].displayName = base;
+        group[0].hasDupName = false;
+        return;
+      }
+      const segLists = group.map((f) => c09NormalizePath(f.path).split('/').filter(Boolean));
+      const maxLen = Math.max(1, ...segLists.map((s) => s.length));
+      const labels = new Array(group.length).fill('');
+      for (let depth = 2; depth <= maxLen; depth += 1) {
+        const count = new Map();
+        const cand = segLists.map((segs, idx) => {
+          if (segs.length <= 1) return `./${group[idx].basename}`;
+          return segs.slice(-Math.min(depth, segs.length)).join('/');
+        });
+        cand.forEach((c) => count.set(c, (count.get(c) || 0) + 1));
+        for (let idx = 0; idx < group.length; idx += 1) {
+          if (!labels[idx] && count.get(cand[idx]) === 1) labels[idx] = cand[idx];
+        }
+        if (labels.every(Boolean)) break;
+      }
+      for (let idx = 0; idx < group.length; idx += 1) {
+        group[idx].displayName = labels[idx] || group[idx].path;
+        group[idx].hasDupName = true;
+      }
+    });
   }
   function c09FileWeight(f) {
     const raw = Math.max(14, (f.addedLines || 0) * 1.15 + (f.removedLines || 0) * 1.15 + (f.writeCount || 0) * 32 + (f.readCount || 0) * 16 + (f.searchCount || 0) * 12);
@@ -2507,7 +2707,7 @@
     let minStep = Infinity, maxStep = 1, totW = 0, totR = 0, totS = 0;
 
     const files = rawFiles.map((f, idx) => {
-      const p = String(f.path || f.filePath || f.basename || `file-${idx + 1}`).replace(/\\/g, '/');
+      const p = c09NormalizePath(f.path || f.filePath || f.basename || `file-${idx + 1}`);
       const basename = f.basename || p.split('/').pop() || p;
       const writeCount = Math.max(0, Number(f.writeCount ?? (f.primaryKind === 'write' ? 1 : 0)) || 0);
       const readCount = Math.max(0, Number(f.readCount ?? (f.primaryKind === 'read' ? 1 : 0)) || 0);
@@ -2528,7 +2728,10 @@
       totW += writeCount; totR += readCount; totS += searchCount;
       return {
         path: p,
+        fileKey: p,
         basename,
+        displayName: basename,
+        hasDupName: false,
         writeCount,
         readCount,
         searchCount,
@@ -2542,21 +2745,40 @@
         preview: f.preview || null
       };
     });
+    c09DisambiguateFiles(files);
+
+    const filesByPath = new Map(files.map((f) => [f.path, f]));
+    const uniqueByBase = new Map();
+    const baseCounts = new Map();
+    files.forEach((f) => {
+      baseCounts.set(f.basename, (baseCounts.get(f.basename) || 0) + 1);
+      uniqueByBase.set(f.basename, f);
+    });
 
     const rawLogs = Array.isArray(raw.readSearchLogs) ? raw.readSearchLogs : [];
     const readSearchLogs = rawLogs.map((x, idx) => {
-      const p = String(x.path || x.target || '').replace(/\\/g, '/');
-      const bn = x.basename || p.split('/').pop() || p;
+      const rawPath = c09NormalizePath(x.path || x.filePath || x.target || '');
+      const bn = x.basename || (rawPath ? rawPath.split('/').pop() : '') || rawPath;
+      let resolvedPath = rawPath || bn;
+      if (!filesByPath.has(resolvedPath) && bn && baseCounts.get(bn) === 1) {
+        resolvedPath = uniqueByBase.get(bn).path;
+      }
+      const matchedFile = filesByPath.get(resolvedPath) || null;
       const stp = Number(x.stepIndex) || (idx + 1);
       if (stp < minStep) minStep = stp;
       if (stp > maxStep) maxStep = stp;
+      const rawTarget = String(x.target || bn);
+      const displayTarget = matchedFile && matchedFile.hasDupName && rawTarget === matchedFile.basename
+        ? matchedFile.displayName
+        : rawTarget;
       return {
         stepIndex: stp,
         reqNum: Number(x.reqNum) || Math.max(1, Math.ceil(stp / 3)),
         kind: x.kind === 'search' ? 'search' : 'read',
-        target: x.target || bn,
+        target: displayTarget,
         basename: bn,
-        path: p || bn,
+        path: resolvedPath,
+        fileKey: resolvedPath,
         rangeOrDetail: String(x.rangeOrDetail || x.shortRange || 'L1–L120'),
         shortRange: String(x.shortRange || x.rangeOrDetail || 'L1–L120'),
         tokens: Math.max(0, Number(x.tokens) || 0)
@@ -2565,7 +2787,7 @@
 
     if (!Number.isFinite(minStep)) minStep = 1;
     if (maxStep < minStep) maxStep = minStep + 1;
-    return { files, readSearchLogs, minStep, maxStep, totals: { w: totW, r: totR, s: totS } };
+    return { files, filesByPath, readSearchLogs, minStep, maxStep, totals: { w: totW, r: totR, s: totS } };
   }
 
   function c09GroupByDir(files) {
@@ -2574,11 +2796,12 @@
       const dir = c09DirOf(f.path);
       let g = map.get(dir);
       if (!g) {
-        g = { dir, displayDir: dir === './' ? './ 根目录' : dir, shortDir: dir === './' ? '根目录' : dir.replace(/\/$/, ''), files: [], fileNames: [], totalAdd: 0, totalDel: 0, totalW: 0, totalOps: 0, untested: 0, failed: 0, weight: 0 };
+        g = { dir, displayDir: dir === './' ? './ 根目录' : dir, shortDir: dir === './' ? '根目录' : dir.replace(/\/$/, ''), files: [], fileKeys: [], fileNames: [], totalAdd: 0, totalDel: 0, totalW: 0, totalOps: 0, untested: 0, failed: 0, weight: 0 };
         map.set(dir, g);
       }
       g.files.push(f);
-      g.fileNames.push(f.basename);
+      g.fileKeys.push(f.path);
+      g.fileNames.push(f.path);
       g.totalAdd += f.addedLines;
       g.totalDel += f.removedLines;
       g.totalW += f.writeCount;
@@ -2635,6 +2858,25 @@
       if (state.selFile) return new Set([state.selFile]);
       return null;
     }
+    function findFileByKey(key) {
+      if (!key) return null;
+      const norm = c09NormalizePath(key);
+      if (state.D.filesByPath && state.D.filesByPath.has(norm)) return state.D.filesByPath.get(norm);
+      const exact = state.D.files.find(x => x.path === norm || x.path === key);
+      if (exact) return exact;
+      const byBase = state.D.files.filter(x => x.basename === key);
+      return byBase.length === 1 ? byBase[0] : null;
+    }
+    function matchesFileSet(fs, f) {
+      if (!fs) return true;
+      return fs.has(f.path);
+    }
+    function matchesLogFileSet(fs, x) {
+      if (!fs) return true;
+      if (x.fileKey && fs.has(x.fileKey)) return true;
+      if (x.path && fs.has(x.path)) return true;
+      return false;
+    }
     function testSummary() {
       let untested = 0, failed = 0;
       state.D.files.forEach(f => {
@@ -2646,25 +2888,25 @@
     function filteredFiles() {
       const fs = activeFileSet();
       const list = state.D.files.filter(f => {
-        if (fs && !fs.has(f.basename)) return false;
+        if (fs && !matchesFileSet(fs, f)) return false;
         if (state.onlyAlert && f.testStatus !== 'untested' && f.testStatus !== 'tested_fail') return false;
         return true;
       });
       const { col, dir } = state.sortC, mul = dir === 'asc' ? 1 : -1;
       list.sort((a, b) => {
         let d = 0;
-        if (col === 'name') d = a.basename.localeCompare(b.basename);
+        if (col === 'name') d = a.basename.localeCompare(b.basename) || a.path.localeCompare(b.path);
         else if (col === 'add') d = a.addedLines - b.addedLines;
         else if (col === 'del') d = a.removedLines - b.removedLines;
         else if (col === 'status') d = STATUS_RANK[a.testStatus] - STATUS_RANK[b.testStatus];
         else d = (a.writeCount * 3 + a.totalCount) - (b.writeCount * 3 + b.totalCount);
-        return d * mul || a.basename.localeCompare(b.basename);
+        return d * mul || a.basename.localeCompare(b.basename) || a.path.localeCompare(b.path);
       });
       return list;
     }
     function filteredLogs() {
       const fs = activeFileSet();
-      const list = state.D.readSearchLogs.filter(x => !fs || fs.has(x.basename) || fs.has(x.target));
+      const list = state.D.readSearchLogs.filter(x => matchesLogFileSet(fs, x));
       const { col, dir } = state.sortR, mul = dir === 'asc' ? 1 : -1;
       list.sort((a, b) => {
         let d = 0;
@@ -2713,7 +2955,7 @@
         const alBadge = (g.untested ? `<span class="ft-dir-al wa">${g.untested} 未测</span>` : '') + (g.failed ? `<span class="ft-dir-al bad">${g.failed} 失败</span>` : '');
         const diffStat = (g.totalAdd || g.totalDel) ? `<span class="c-add">+${g.totalAdd}</span><span class="c-del">-${g.totalDel}</span>` : '';
         const rowsHtml = g.files.map(f => {
-          const isSel = fs ? fs.has(f.basename) : false;
+          const isSel = fs ? fs.has(f.path) : false;
           const isDim = (fs && !isSel) || (state.onlyAlert && f.testStatus !== 'untested' && f.testStatus !== 'tested_fail');
           const cls = `ft-row${f.testStatus === 'untested' ? ' is-warn' : ''}${f.testStatus === 'tested_fail' ? ' is-bad' : ''}${isSel ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}`;
           const churn = f.addedLines + f.removedLines;
@@ -2728,14 +2970,15 @@
           const opsHtml = showOps ? `<span class="ft-ops">${f.writeCount ? `<span class="cw">写${f.writeCount}</span>` : ''}${f.readCount ? `<span class="cr">读${f.readCount}</span>` : ''}${!f.writeCount && !f.readCount && f.searchCount ? `<span class="cs">搜${f.searchCount}</span>` : ''}</span>` : '';
           const stCls = STATUS_CLS[f.testStatus] || 'ro';
           const stTxt = f.testStatus === 'untested' ? '未测' : (f.testStatus === 'tested_fail' ? '失败' : '');
-          return `<button type="button" class="${cls}" data-tree-file="${esc(f.basename)}" aria-pressed="${isSel}" title="${esc(f.path)}">
+          return `<button type="button" class="${cls}" data-tree-file="${esc(f.path)}" aria-pressed="${isSel}" title="${esc(f.path)}">
             <i class="ft-ext" style="--ext:${c09ExtVar(f.basename)}"></i>
             <span class="ft-fn">${esc(f.basename)}</span>
             <span class="ft-st ${stCls}"><i></i>${stTxt}</span>
             ${opsHtml}${diffNum}${barHtml}${showSpark ? sparkHTML(f) : ''}
           </button>`;
         }).join('');
-        return `<section class="ft-grp${folded ? ' is-fold' : ''}" data-dir="${esc(g.dir)}"><div class="ft-dir"><button type="button" class="ft-fold" data-tree-fold="${esc(g.dir)}">${C09_ICO.chev}</button><button type="button" class="ft-dir-btn" data-tree-dir="${esc(g.dir)}">${C09_ICO.folder}<span class="ft-dir-name">${esc(g.displayDir)}</span></button>${alBadge}<span class="ft-dir-stat">${g.files.length}文件${diffStat ? ` · ${diffStat}` : ''}</span></div><div class="ft-list">${rowsHtml}</div></section>`;
+        const isDirSel = Boolean(state.fset && state.fset.size === g.fileKeys.length && g.fileKeys.every(fk => state.fset.has(fk)));
+        return `<section class="ft-grp${folded ? ' is-fold' : ''}" data-dir="${esc(g.dir)}"><div class="ft-dir"><button type="button" class="ft-fold" data-tree-fold="${esc(g.dir)}" aria-expanded="${!folded}">${C09_ICO.chev}</button><button type="button" class="ft-dir-btn" data-tree-dir="${esc(g.dir)}" aria-pressed="${isDirSel ? 'true' : 'false'}">${C09_ICO.folder}<span class="ft-dir-name">${esc(g.displayDir)}</span></button>${alBadge}<span class="ft-dir-stat">${g.files.length}文件${diffStat ? ` · ${diffStat}` : ''}</span></div><div class="ft-list">${rowsHtml}</div></section>`;
       };
 
       if (twoCol) {
@@ -2761,12 +3004,12 @@
         if (dim === 'removed') return f.removedLines;
         return state.barSort === 'churn' ? (f.addedLines + f.removedLines + f.writeCount * 4) : (f.writeCount * 1.45 + f.readCount + f.searchCount * 0.85);
       };
-      const list = files.slice().sort((a, b) => valOf(b) - valOf(a) || a.basename.localeCompare(b.basename));
+      const list = files.slice().sort((a, b) => valOf(b) - valOf(a) || a.basename.localeCompare(b.basename) || a.path.localeCompare(b.path));
       const maxVal = Math.max(0.01, ...list.map(valOf));
       const showCnt = t === 'M' || t === 'XL' || t === 'FS', showAl = t === 'XL' || t === 'FS';
 
       const rows = list.map(f => {
-        const isSel = fs ? fs.has(f.basename) : false;
+        const isSel = fs ? fs.has(f.path) : false;
         const isDim = (fs && !isSel) || (state.onlyAlert && f.testStatus !== 'untested' && f.testStatus !== 'tested_fail');
         const stCls = STATUS_CLS[f.testStatus] || 'ro';
         const v = valOf(f);
@@ -2783,7 +3026,7 @@
         const dir = c09DirOf(f.path);
         const diffHtml = (f.addedLines || f.removedLines) ? `<span class="fb-diff"><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></span>` : '<span class="fb-diff c-mu">只读</span>';
         const cntParts = []; if (f.writeCount) cntParts.push(`写${f.writeCount}`); if (f.readCount) cntParts.push(`读${f.readCount}`); if (f.searchCount && cntParts.length < 2) cntParts.push(`搜${f.searchCount}`);
-        return `<div class="fb-row${f.testStatus === 'untested' ? ' is-warn' : ''}${f.testStatus === 'tested_fail' ? ' is-bad' : ''}${isSel ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}" data-bar-file="${esc(f.basename)}" tabindex="0" role="button">
+        return `<div class="fb-row${f.testStatus === 'untested' ? ' is-warn' : ''}${f.testStatus === 'tested_fail' ? ' is-bad' : ''}${isSel ? ' is-sel' : ''}${isDim ? ' is-dim' : ''}" data-bar-file="${esc(f.path)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" title="${esc(f.path)}">
           <div class="fb-name-col"><i class="fb-dot ${stCls}"></i><span class="fb-path">${dir !== './' ? `<span class="fb-dir">${esc(dir)}</span>` : ''}<span class="fb-fn">${esc(f.basename)}</span></span></div>
           <div class="fb-track">${segHtml}</div>
           <div class="fb-nums">${diffHtml}${showCnt ? `<span class="fb-cnt">${cntParts.join(' · ') || '—'}</span>` : ''}${showAl ? `<span class="fb-al ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus).slice(0, 2))}</span>` : ''}</div>
@@ -2826,14 +3069,14 @@
           const f = st.f;
           const isW = f.writeCount > 0, isR = !isW && f.readCount > 0;
           const rgb = isW ? (dark ? '95,141,232' : '75,123,224') : (isR ? (dark ? '62,158,143' : '44,141,126') : (dark ? '212,155,56' : '184,129,30'));
-          const dim = fs && !fs.has(f.basename);
+          const dim = fs && !fs.has(f.path);
           ctx.save(); ctx.globalAlpha = dim ? 0.28 : 1;
           rrect(ctx, st.x, st.y, st.w, st.h, st.w >= 14 && st.h >= 14 ? 4 : 2);
           ctx.fillStyle = `rgba(${rgb},${dark ? 0.20 : 0.14})`; ctx.fill();
-          ctx.strokeStyle = fs && fs.has(f.basename) ? g('--ink') : `rgba(${rgb},0.42)`; ctx.lineWidth = 1; ctx.stroke();
+          ctx.strokeStyle = fs && fs.has(f.path) ? g('--ink') : `rgba(${rgb},0.42)`; ctx.lineWidth = 1; ctx.stroke();
           if (st.w >= 46 && st.h >= 18) {
             ctx.font = `450 9.5px ${SANS_FF}`; ctx.fillStyle = g('--t1'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-            ctx.fillText(fitCanvasText(ctx, f.basename, st.w - 8), st.x + 4, st.y + 3.5);
+            ctx.fillText(fitCanvasText(ctx, f.displayName, st.w - 8), st.x + 4, st.y + 3.5);
             if (st.w >= 54 && st.h >= 30) {
               ctx.font = `400 9px ${SANS_FF}`; ctx.fillStyle = g('--t2');
               const sub = (f.addedLines || f.removedLines) ? `+${f.addedLines} -${f.removedLines}` : `读${f.readCount}`;
@@ -2841,10 +3084,11 @@
             }
           }
           ctx.restore();
-          tiles.push({ ...st, basename: f.basename, file: f });
+          tiles.push({ ...st, path: f.path, fileKey: f.path, basename: f.basename, displayName: f.displayName, file: f });
         });
       });
       state.tmGeo = { W, H, tiles };
+      cv._geo = state.tmGeo;
     }
 
     function drawMatrixCanvas(cv, t) {
@@ -2911,19 +3155,22 @@
         byRow.forEach((cnt, bi) => {
           const cy = Math.round(top0 + bi * rh + offY);
           const col = cnt.w > 0 ? g('--c-write') : (cnt.r > 0 ? g('--c-read') : g('--c-search'));
-          const dim = fs && !fs.has(f.basename);
+          const dim = fs && !fs.has(f.path);
           ctx.save(); ctx.globalAlpha = dim ? 0.22 : clamp(0.45 + (cnt.w + cnt.r + cnt.s) * 0.18, 0.45, 1);
           ctx.fillStyle = col; rrect(ctx, cx, cy, drawCellW, drawCellH, 2); ctx.fill();
           if (cnt.w > 0 && cnt.r > 0 && drawCellH >= 5) { ctx.fillStyle = g('--c-read'); ctx.fillRect(cx + 1, cy + drawCellH - 1.5, Math.max(1, drawCellW - 2), 1.5); }
           ctx.restore();
-          cells.push({ fi, bi, x: cx, y: cy, w: drawCellW, h: drawCellH, basename: f.basename, fn: f.basename });
+          const hostFn = (options.hostManaged && !f.hasDupName) ? f.basename : f.path;
+          cells.push({ fi, bi, x: cx, y: cy, w: drawCellW, h: drawCellH, path: f.path, fileKey: f.path, basename: f.basename, displayName: f.displayName, fn: hostFn });
         });
         if ((t === 'FS' || t === 'XL') && slotW >= 40) {
           ctx.font = `400 9.5px ${SANS_FF}`; ctx.fillStyle = g('--t3'); ctx.textAlign = 'center';
-          ctx.fillText(fitCanvasText(ctx, f.basename.replace(/\.(js|ts|css|json|md|html)$/, ''), slotW - 4), Math.round(LW + fi * slotW + slotW / 2), H - 7);
+          const axisLabel = f.displayName.replace(/\.(js|ts|css|json|md|html)$/, '');
+          ctx.fillText(fitCanvasText(ctx, axisLabel, slotW - 4), Math.round(LW + fi * slotW + slotW / 2), H - 7);
         }
       });
       state.fmGeo = { W, H, cells };
+      cv._geo = state.fmGeo;
       cv._fileViewMode = state.viz === 'matrix' ? 'fmatrix' : state.viz;
       cv._brush = {
         kind: 'fmat',
@@ -2935,41 +3182,38 @@
         y0: top0,
         pw: plotW,
         activeCells: cells,
-        fileNames: visFiles.map(f => f.basename)
+        fileKeys: visFiles.map(f => f.path),
+        fileNames: visFiles.map(f => (options.hostManaged && !f.hasDupName) ? f.basename : f.path)
       };
       cv._hit = null;
       cv._hitFmatCell = null;
-      if (!cv._agp09MmBound) {
-        cv._agp09MmBound = true;
-        cv.addEventListener('mousemove', (ev) => {
-          const b = cv._brush;
-          if (!b || !Array.isArray(b.activeCells)) return;
-          const r = cv.getBoundingClientRect();
-          const mx = ev.clientX - r.left, my = ev.clientY - r.top;
-          const hit = b.activeCells.find(c => mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
-          if (hit) {
-            cv._hit = `file:${hit.fn}`;
-            cv._hitFmatCell = { file: hit.fn, bi: hit.bi };
-            cv.style.cursor = 'pointer';
-          } else {
-            cv._hit = null;
-            cv._hitFmatCell = null;
-            cv.style.cursor = (mx >= b.x0 && mx <= b.x0 + b.pw && my >= b.y0 && my <= b.y0 + b.ph) ? 'grab' : 'default';
-          }
-        });
-      }
+      bindThrottledCanvasHover(cv, (mx, my) => {
+        const b = cv._brush;
+        if (!b || !Array.isArray(b.activeCells)) return;
+        const hit = b.activeCells.find(c => mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
+        if (hit) {
+          const fk = hit.fn || hit.fileKey;
+          cv._hit = `file:${fk}`;
+          cv._hitFmatCell = { file: fk, fileKey: hit.fileKey, basename: hit.basename, bi: hit.bi };
+          cv.style.cursor = 'pointer';
+        } else {
+          cv._hit = null;
+          cv._hitFmatCell = null;
+          cv.style.cursor = (mx >= b.x0 && mx <= b.x0 + b.pw && my >= b.y0 && my <= b.y0 + b.ph) ? 'grab' : 'default';
+        }
+      });
     }
 
     function mountCodePreview() {
       const slot = el.querySelector('[data-testid="fsp-codeview-lines"]');
       if (!slot || !state.selFile) return;
-      const f = state.D.files.find(x => x.basename === state.selFile);
+      const f = findFileByKey(state.selFile);
       if (!f) return;
       const rawLines = (f.preview && Array.isArray(f.preview.lines)) ? f.preview.lines : [
         `// ${f.path}`,
         `// 变更统计: +${f.addedLines} / -${f.removedLines} · 写${f.writeCount} 读${f.readCount} 搜${f.searchCount}`,
         `export function inspectFileRadarEntry() {`,
-        `  return { file: ${JSON.stringify(f.basename)}, status: ${JSON.stringify(f.testStatus)} };`,
+        `  return { path: ${JSON.stringify(f.path)}, file: ${JSON.stringify(f.basename)}, status: ${JSON.stringify(f.testStatus)} };`,
         `}`
       ];
       const startLn = (f.preview && f.preview.startLine) || 1;
@@ -3003,7 +3247,12 @@
       }
 
       const fs = activeFileSet();
-      const chip = fs ? `<button type="button" class="lk" data-a="clr"><i></i><b>${esc(fs.size > 1 ? `fset · ${fs.size}` : Array.from(fs)[0])}</b><em>×</em></button>` : '';
+      const singleSelKey = fs && fs.size === 1 ? Array.from(fs)[0] : null;
+      const singleSelFile = singleSelKey ? findFileByKey(singleSelKey) : null;
+      const chipLabel = fs
+        ? (fs.size > 1 ? `fset · ${fs.size}` : (singleSelFile ? singleSelFile.displayName : singleSelKey))
+        : '';
+      const chip = fs ? `<button type="button" class="lk" data-a="clr" title="${esc(singleSelFile ? singleSelFile.path : chipLabel)}"><i></i><b>${esc(chipLabel)}</b><em>×</em></button>` : '';
       const sumCls = ts.total === 0 ? 'idle' : (ts.failed > 0 ? 'bad' : (ts.untested > 0 ? 'wa' : 'ok'));
       const sumTxt = ts.failed > 0
         ? tx('c09.failedSummary', `${ts.untested} 未测 · ${ts.failed} 失败 · ${ts.total} 文件`, { u: ts.untested, f: ts.failed, n: ts.total })
@@ -3013,7 +3262,7 @@
       const narrowSw = (t === 'C' || t === 'S')
         ? `<div class="vw"><div class="vw-ind"></div><button type="button" data-vw="change" aria-pressed="${state.tab === 'change'}">变更</button><button type="button" data-vw="read" aria-pressed="${state.tab === 'read'}">读取</button></div>`
         : '';
-      const pvBtn = state.selFile ? `<button type="button" class="ib" data-a="pv" title="代码预览">${C09_ICO.code}</button>` : '';
+      const pvBtn = state.selFile ? `<button type="button" class="ib" data-a="pv" aria-expanded="${state.pvOpen ? 'true' : 'false'}" title="代码预览">${C09_ICO.code}</button>` : '';
       const hdHtml = `<div class="hd"><span class="st"><i class="dot ${dotCls}"></i>${esc(tx('c09.title', '文件雷达'))}</span>${chip}<span class="sp-f"></span><button type="button" class="tsum ${sumCls}" data-a="alert" aria-pressed="${state.onlyAlert}">${esc(sumTxt)}</button>${narrowSw}${pvBtn}<button type="button" class="ib" data-a="rf" aria-label="刷新">${C09_ICO.refresh}</button><button type="button" class="ib" data-a="fs" aria-label="最大化">${C09_ICO.fs}</button></div>`;
 
       const groups = c09GroupByDir(state.D.files);
@@ -3049,24 +3298,27 @@
       else if (state.viz === 'bars') mainViz = `<div class="fm-w" style="height:${mh}px"><canvas data-fsp-v="fmatrix" hidden></canvas>${barsHTML(t)}</div>`;
       else mainViz = `<div class="fm-w" style="height:${mh}px"><canvas data-fsp-v="fmatrix" data-proto-viz="${state.viz}" tabindex="0"></canvas></div>`;
 
-      const pvHtml = showPv ? `<div class="pv-bar" data-testid="fsp-file-codeview"><div class="pv-hd"><span class="pv-path">${esc(state.selFile)}</span><span class="sp-f"></span><button type="button" class="pv-act" data-a="pv-close">收起</button></div><div class="fsp-cv-lines" dir="ltr" data-testid="fsp-codeview-lines"></div></div>` : '';
+      const selEntry = showPv ? findFileByKey(state.selFile) : null;
+      const pvPathLabel = selEntry ? selEntry.path : state.selFile;
+      const pvHtml = showPv ? `<div class="pv-bar" data-testid="fsp-file-codeview"><div class="pv-hd"><span class="pv-path" title="${esc(pvPathLabel)}">${esc(pvPathLabel)}</span><span class="sp-f"></span><button type="button" class="pv-act" data-a="pv-close">收起</button></div><div class="fsp-cv-lines" dir="ltr" data-testid="fsp-codeview-lines"></div></div>` : '';
 
       const fRows = filteredFiles();
       const lRows = filteredLogs();
       const rich = !(t === 'C' || t === 'S');
       const sm = (cur, col) => cur.col === col ? (cur.dir === 'asc' ? ' ↑' : ' ↓') : '';
       const tblC = `<div class="pane fsp-pane"><div class="phdr"><b>${esc(tx('c09.tbl.changed', '文件活动与测试闭环'))}</b><span>${fRows.length} 文件</span></div><div class="tb"><table class="fsp-tbl" data-tbl="file_c">${rich ? '<colgroup><col style="width:66px"><col><col style="width:48px"><col style="width:48px"><col style="width:68px"></colgroup>' : '<colgroup><col style="width:46px"><col><col style="width:72px"></colgroup>'}<thead><tr>${rich ? `<th class="l sort${state.sortC.col === 'ops' ? ' on' : ''}" data-sort="c:ops">操作${sm(state.sortC, 'ops')}</th><th class="l sort${state.sortC.col === 'name' ? ' on' : ''}" data-sort="c:name">文件名${sm(state.sortC, 'name')}</th><th class="sort${state.sortC.col === 'add' ? ' on' : ''}" data-sort="c:add">+新增${sm(state.sortC, 'add')}</th><th class="sort${state.sortC.col === 'del' ? ' on' : ''}" data-sort="c:del">-删除${sm(state.sortC, 'del')}</th><th class="sort${state.sortC.col === 'status' ? ' on' : ''}" data-sort="c:status">测试状态${sm(state.sortC, 'status')}</th>` : '<th class="l">操作</th><th class="l">文件名</th><th>变更</th>'}</tr></thead><tbody>${fRows.length ? fRows.map(f => {
-        const isSel = fs && fs.has(f.basename);
+        const isSel = Boolean(fs && fs.has(f.path));
         const stCls = STATUS_CLS[f.testStatus] || 'ro';
         const mix = `<span class="op-mix">${f.writeCount ? `<i class="cw">W${f.writeCount}</i>` : ''}${f.readCount ? `<i class="cr">R${f.readCount}</i>` : ''}${f.searchCount ? `<i class="cs">S${f.searchCount}</i>` : ''}</span>`;
-        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(f.basename)}" tabindex="0">${rich
-          ? `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.basename)}</td><td>${f.addedLines ? `<span class="c-add">+${f.addedLines}</span>` : '<span class="c-mu">—</span>'}</td><td>${f.removedLines ? `<span class="c-del">-${f.removedLines}</span>` : '<span class="c-mu">—</span>'}</td><td><span class="tst ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus))}</span></td>`
-          : `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.basename)}</td><td><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></td>`}</tr>`;
+        return `<tr class="r${f.testStatus === 'untested' ? ' fsp-warnrow' : ''}${f.testStatus === 'tested_fail' ? ' fsp-warnrow fsp-badrow' : ''}${isSel ? ' sel' : ''}" data-file="${esc(f.path)}" tabindex="0" aria-selected="${isSel ? 'true' : 'false'}" title="${esc(f.path)}">${rich
+          ? `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.displayName)}</td><td>${f.addedLines ? `<span class="c-add">+${f.addedLines}</span>` : '<span class="c-mu">—</span>'}</td><td>${f.removedLines ? `<span class="c-del">-${f.removedLines}</span>` : '<span class="c-mu">—</span>'}</td><td><span class="tst ${stCls}">${esc(tx(`c09.status.${f.testStatus}`, f.testStatus))}</span></td>`
+          : `<td class="l">${mix}</td><td class="l fsp-li">${esc(f.displayName)}</td><td><span class="c-add">+${f.addedLines}</span> <span class="c-del">-${f.removedLines}</span></td>`}</tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="${rich ? 5 : 3}">${esc(tx('c09.empty', '本会话暂无触达本地文件'))}</td></tr>`}</tbody></table></div></div>`;
 
       const tblR = `<div class="pane fsp-pane"><div class="phdr"><b>${esc(tx('c09.tbl.reads', '读取与检索行级流水'))}</b><span>${lRows.length} 条</span></div><div class="tb"><table class="fsp-tbl" data-tbl="file_r">${rich ? '<colgroup><col style="width:46px"><col style="width:40px"><col style="width:44px"><col><col style="width:128px"></colgroup>' : '<colgroup><col style="width:40px"><col><col style="width:82px"></colgroup>'}<thead><tr>${rich ? `<th class="l sort${state.sortR.col === 'step' ? ' on' : ''}" data-sort="r:step">步骤${sm(state.sortR, 'step')}</th><th class="l sort${state.sortR.col === 'req' ? ' on' : ''}" data-sort="r:req">请求${sm(state.sortR, 'req')}</th><th class="l sort${state.sortR.col === 'kind' ? ' on' : ''}" data-sort="r:kind">类型${sm(state.sortR, 'kind')}</th><th class="l sort${state.sortR.col === 'target' ? ' on' : ''}" data-sort="r:target">目标${sm(state.sortR, 'target')}</th><th class="sort${state.sortR.col === 'tok' ? ' on' : ''}" data-sort="r:tok">范围 · Token${sm(state.sortR, 'tok')}</th>` : '<th class="l">类型</th><th class="l">目标</th><th>范围</th>'}</tr></thead><tbody>${lRows.length ? lRows.map(x => {
         const tagCol = x.kind === 'search' ? '--c-search' : '--c-read';
-        return `<tr class="r" data-logfile="${esc(x.basename)}" tabindex="0">${rich
+        const isLogSel = matchesLogFileSet(fs, x);
+        return `<tr class="r${isLogSel ? ' sel' : ''}" data-logfile="${esc(x.fileKey)}" tabindex="0" aria-selected="${isLogSel ? 'true' : 'false'}" title="${esc(x.path)}">${rich
           ? `<td class="l">S${x.stepIndex}</td><td class="l c-mu">R${x.reqNum}</td><td class="l"><span class="op-tag" style="--c:var(${tagCol})">${x.kind === 'search' ? '检索' : '读取'}</span></td><td class="l fsp-li">${esc(x.target)}</td><td>${esc(x.shortRange)} · ${kTok(x.tokens)}</td>`
           : `<td class="l"><span class="op-tag" style="--c:var(${tagCol})">${x.kind === 'search' ? '搜' : '读'}</span></td><td class="l fsp-li">${esc(x.target)}</td><td>${esc(x.shortRange)}</td>`}</tr>`;
       }).join('') : `<tr class="fsp-emp"><td colspan="${rich ? 5 : 3}">暂无读取或检索流水</td></tr>`}</tbody></table></div></div>`;
@@ -3085,13 +3337,13 @@
           if (state.viz === 'treemap') {
             drawTreemapCanvas(cv);
             cv._fileViewMode = 'treemap';
-            cv._brush = { kind: 'fmat', cols: Math.max(1, state.D.files.length), rows: 5, slotW: 20, ph: cv.clientHeight || 100, x0: 6, y0: 6, pw: Math.max(40, (cv.clientWidth || 400) - 12), activeCells: [], fileNames: state.D.files.map(f => f.basename) };
+            cv._brush = { kind: 'fmat', cols: Math.max(1, state.D.files.length), rows: 5, slotW: 20, ph: cv.clientHeight || 100, x0: 6, y0: 6, pw: Math.max(40, (cv.clientWidth || 400) - 12), activeCells: [], fileKeys: state.D.files.map(f => f.path), fileNames: state.D.files.map(f => f.path) };
           } else if (state.viz === 'matrix') {
             drawMatrixCanvas(cv, t);
           }
         } else {
           cv._fileViewMode = state.viz === 'matrix' ? 'fmatrix' : state.viz;
-          cv._brush = { kind: 'fmat', cols: Math.max(1, state.D.files.length), rows: 5, slotW: 20, ph: 100, x0: 6, y0: 6, pw: Math.max(40, w - 40), activeCells: [], fileNames: state.D.files.map(f => f.basename) };
+          cv._brush = { kind: 'fmat', cols: Math.max(1, state.D.files.length), rows: 5, slotW: 20, ph: 100, x0: 6, y0: 6, pw: Math.max(40, w - 40), activeCells: [], fileKeys: state.D.files.map(f => f.path), fileNames: state.D.files.map(f => f.path) };
         }
       }
       if (showPv) mountCodePreview();
@@ -3104,7 +3356,11 @@
       const vBtn = e.target.closest('button[data-vsw]');
       if (vBtn) { state.viz = vBtn.dataset.vsw; render(); return; }
       const dBtn = e.target.closest('button[data-fdim]');
-      if (dBtn) { state.barDim = dBtn.dataset.fdim; render(); return; }
+      if (dBtn) {
+        const nextDim = dBtn.dataset.fdim;
+        state.barDim = (nextDim !== 'all' && state.barDim === nextDim) ? 'all' : nextDim;
+        render(); return;
+      }
       const bsBtn = e.target.closest('button[data-barsort]');
       if (bsBtn) { state.barSort = bsBtn.dataset.barsort; render(); return; }
       const vwBtn = e.target.closest('button[data-vw]');
@@ -3118,15 +3374,26 @@
       const dirBtn = e.target.closest('button[data-tree-dir]');
       if (dirBtn) {
         const g = c09GroupByDir(state.D.files).find(x => x.dir === dirBtn.dataset.treeDir);
-        if (g) { state.fset = new Set(g.fileNames); state.selFile = g.fileNames[0] || null; render(); }
+        if (g) {
+          const sameDir = state.fset && state.fset.size === g.fileKeys.length && g.fileKeys.every(fk => state.fset.has(fk));
+          if (sameDir) {
+            state.fset = null;
+            state.selFile = null;
+            state.pvOpen = false;
+          } else {
+            state.fset = new Set(g.fileKeys);
+            state.selFile = g.fileKeys[0] || null;
+          }
+          render();
+        }
         return;
       }
       const fileHit = e.target.closest('[data-tree-file], [data-bar-file], tr[data-file], tr[data-logfile]');
       if (fileHit) {
-        const fn = fileHit.dataset.treeFile || fileHit.dataset.barFile || fileHit.dataset.file || fileHit.dataset.logfile;
+        const fk = fileHit.dataset.treeFile || fileHit.dataset.barFile || fileHit.dataset.file || fileHit.dataset.logfile;
         state.fset = null;
-        if (state.selFile === fn) { state.selFile = null; state.pvOpen = false; }
-        else { state.selFile = fn; state.pvOpen = true; }
+        if (state.selFile === fk) { state.selFile = null; state.pvOpen = false; }
+        else { state.selFile = fk; state.pvOpen = true; }
         render(); return;
       }
       const sortTh = e.target.closest('th[data-sort]');
@@ -3162,11 +3429,48 @@
         const py = (e.clientY - r.top) * ((geo.H || 1) / Math.max(1, r.height));
         const list = geo.tiles || geo.cells || [];
         const hit = list.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
-        if (hit) { state.fset = null; state.selFile = hit.basename; state.pvOpen = true; render(); }
+        if (hit) {
+          const hitKey = hit.fileKey || hit.path || hit.basename;
+          state.fset = null;
+          if (state.selFile === hitKey && state.pvOpen) {
+            state.selFile = null;
+            state.pvOpen = false;
+          } else {
+            state.selFile = hitKey;
+            state.pvOpen = true;
+          }
+          render();
+        }
+      }
+    };
+
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.pv-bar .fsp-cv-lines')) return;
+      if (e.key === 'Escape') {
+        if (state.pvOpen) state.pvOpen = false;
+        else if (state.selFile || state.fset) { state.selFile = null; state.fset = null; }
+        else if (state.onlyAlert) state.onlyAlert = false;
+        else if (state.barDim !== 'all') state.barDim = 'all';
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const item = e.target.closest && e.target.closest('[data-bar-file], tr[data-file], tr[data-logfile]');
+      if (item) {
+        e.preventDefault();
+        e.stopPropagation();
+        item.click();
       }
     };
 
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
     if (ro) ro.observe(el);
     render();
@@ -3202,8 +3506,15 @@
       setView(v) { const nv = normView09(v); if (nv) { state.viz = nv; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
       resize() { render(); },
-      getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, pvOpen: state.pvOpen, fset: state.fset ? Array.from(state.fset) : null, theme: state.theme }; },
+      destroy() {
+        const cv = el.querySelector('canvas[data-fsp-v="fmatrix"]');
+        if (cv && cv._agpHoverCtrl) cv._agpHoverCtrl.dispose();
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('keydown', onKeyDown);
+        if (ro) ro.disconnect();
+        hidePcTip(el);
+      }
     };
   }
 
@@ -3589,19 +3900,15 @@
       cv._cmdBarsYMax = lastCapSec;
       cv._brush = isMini ? null : { kind: 'ticks', w: W, sp: Math.max(4, lastSp), cmds: lastVisCmds };
       cv._hit = null;
-      if (!cv._agp10MmBound) {
-        cv._agp10MmBound = true;
-        cv.addEventListener('mousemove', (ev) => {
-          const G = state.geo;
-          if (!G || !G.bars) return;
-          const r = cv.getBoundingClientRect();
-          const px = (ev.clientX - r.left) * (G.W / Math.max(1, r.width));
-          const py = (ev.clientY - r.top) * (G.H / Math.max(1, r.height));
-          const hit = G.bars.find(b => px >= b.x - 1 && px <= b.x + b.w + 1 && py >= b.topY - 2 && py <= b.botY + 2);
-          cv._hit = (hit && hit.cmd && hit.cmd.stepIndex != null) ? `step:${hit.cmd.stepIndex}` : null;
-          cv.style.cursor = cv._hit ? 'pointer' : 'grab';
-        });
-      }
+      bindThrottledCanvasHover(cv, (mx, my, r) => {
+        const G = state.geo;
+        if (!G || !G.bars) return;
+        const px = mx * (G.W / Math.max(1, r.width));
+        const py = my * (G.H / Math.max(1, r.height));
+        const hit = G.bars.find(b => px >= b.x - 1 && px <= b.x + b.w + 1 && py >= b.topY - 2 && py <= b.botY + 2);
+        cv._hit = (hit && hit.cmd && hit.cmd.stepIndex != null) ? `step:${hit.cmd.stepIndex}` : null;
+        cv.style.cursor = cv._hit ? 'pointer' : 'grab';
+      });
     }
 
     function render() {
@@ -3655,7 +3962,7 @@
       const tblRecent = `<table class="fsp-tbl" data-tbl="cmd_l"><thead><tr>${isNarrow ? '<th class="l" style="width:56px">状态</th><th class="l">命令</th><th style="width:48px">耗时</th>' : '<th class="l" style="width:42px">步骤</th><th class="l" style="width:36px">请求</th><th class="l" style="width:74px">退出状态</th><th class="l">命令串</th><th style="width:54px">耗时</th>'}</tr></thead><tbody>${matched.length ? matched.slice(0, t === 'FS' ? 60 : 24).map(c => {
         const badge = `<span class="st-b ${c.status}"><i></i>${esc(statusLbl(c, isNarrow))}</span>`;
         const durCls = c.isSlow ? 'wa-tx' : (c.status === 'running' ? 'live-tx' : 'c-num');
-        return `<tr class="r${c.status === 'failed' ? ' fsp-warnrow' : ''}${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="cmd" data-id="${esc(c.id)}" tabindex="0">${isNarrow
+        return `<tr class="r${c.status === 'failed' ? ' fsp-warnrow' : ''}${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="cmd" data-id="${esc(c.id)}" tabindex="0" aria-selected="${state.selectedCmdId === c.id ? 'true' : 'false'}">${isNarrow
           ? `<td class="l">${badge}</td><td class="l c-cmd">${esc(c.command)}</td><td class="${durCls}">${fmtDur(c.durationSec)}</td>`
           : `<td class="l c-num">S${c.stepIndex}</td><td class="l">R${c.reqNum}</td><td class="l">${badge}</td><td class="l c-cmd" title="${esc(c.command)}">${esc(c.command)}</td><td class="${durCls}">${fmtDur(c.durationSec)}</td>`}</tr>`;
       }).join('') : `<tr class="none"><td colspan="${isNarrow ? 3 : 5}">${esc(tx('c10.empty', '当前会话尚未执行任何终端命令'))}</td></tr>`}</tbody></table>`;
@@ -3664,13 +3971,13 @@
       const tblProg = `<table class="fsp-tbl" data-tbl="cmd_p"><thead><tr>${isNarrow ? '<th class="l">程序</th><th style="width:42px">次数</th><th style="width:42px">失败</th>' : '<th class="l">程序</th><th style="width:38px">次数</th><th style="width:38px">失败</th><th style="width:56px">总耗时</th><th style="width:50px">最长</th><th style="width:52px">成功率</th>'}</tr></thead><tbody>${progs.length ? progs.map(g => {
         const rateTxt = g.successRatePct === null ? '—' : `${g.successRatePct}%`;
         const rateCls = g.successRatePct === null ? 'mu-tx' : (g.successRatePct === 100 ? 'ok-tx' : (g.successRatePct < 80 ? 'bad-tx' : 'wa-tx'));
-        return `<tr class="r${g.failCount ? ' fsp-warnrow' : ''}${state.filter.prog === g.program ? ' sel' : ''}" data-act="prog" data-prog="${esc(g.program)}" tabindex="0">${isNarrow
+        return `<tr class="r${g.failCount ? ' fsp-warnrow' : ''}${state.filter.prog === g.program ? ' sel' : ''}" data-act="prog" data-prog="${esc(g.program)}" tabindex="0" aria-selected="${state.filter.prog === g.program ? 'true' : 'false'}">${isNarrow
           ? `<td class="l c-prg">${esc(g.program)}</td><td class="c-num">${g.count}</td><td class="${g.failCount ? 'bad-tx' : 'mu-tx'}">${g.failCount}</td>`
           : `<td class="l c-prg">${esc(g.program)}</td><td class="c-num">${g.count}</td><td class="${g.failCount ? 'bad-tx' : 'mu-tx'}">${g.failCount}</td><td>${g.hasDur ? fmtDur(g.totalDurationSec) : '—'}</td><td>${g.hasDur ? fmtDur(g.maxDurationSec) : '—'}</td><td class="${rateCls}">${rateTxt}</td>`}</tr>`;
       }).join('') : `<tr class="none"><td colspan="${isNarrow ? 3 : 6}">暂无程序统计</td></tr>`}</tbody></table>`;
 
       const fails = matched.filter(c => c.status === 'failed');
-      const tblFail = `<table class="fsp-tbl" data-tbl="cmd_fail"><thead><tr><th class="l" style="width:44px">步骤</th><th class="l">失败命令与退出码</th><th style="width:52px">耗时</th></tr></thead><tbody>${fails.length ? fails.map(c => `<tr class="r fsp-warnrow${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="fail-step" data-id="${esc(c.id)}" data-step="${c.stepIndex}" tabindex="0"><td class="l bad-tx">S${c.stepIndex}</td><td class="l c-cmd"><span class="bad-tx">${c.exitCode !== null ? `[exit ${c.exitCode}] ` : '[失败] '}</span>${esc(c.command)}</td><td class="c-num">${fmtDur(c.durationSec)}</td></tr>`).join('') : `<tr class="none"><td colspan="3">${esc(tx('c10.noFail', '当前范围无失败命令'))}</td></tr>`}</tbody></table>`;
+      const tblFail = `<table class="fsp-tbl" data-tbl="cmd_fail"><thead><tr><th class="l" style="width:44px">步骤</th><th class="l">失败命令与退出码</th><th style="width:52px">耗时</th></tr></thead><tbody>${fails.length ? fails.map(c => `<tr class="r fsp-warnrow${state.selectedCmdId === c.id ? ' sel' : ''}" data-act="fail-step" data-id="${esc(c.id)}" data-step="${c.stepIndex}" tabindex="0" aria-selected="${state.selectedCmdId === c.id ? 'true' : 'false'}"><td class="l bad-tx">S${c.stepIndex}</td><td class="l c-cmd"><span class="bad-tx">${c.exitCode !== null ? `[exit ${c.exitCode}] ` : '[失败] '}</span>${esc(c.command)}</td><td class="c-num">${fmtDur(c.durationSec)}</td></tr>`).join('') : `<tr class="none"><td colspan="3">${esc(tx('c10.noFail', '当前范围无失败命令'))}</td></tr>`}</tbody></table>`;
 
       const selCmd = state.selectedCmdId ? all.find(c => c.id === state.selectedCmdId) : null;
       const pvHtml = selCmd ? `<div class="cmd-pv"><div class="cmd-pv-h"><span class="st-b ${selCmd.status}"><i></i>${esc(statusLbl(selCmd, false))}</span><b>S${selCmd.stepIndex} · R${selCmd.reqNum}</b><span>耗时 ${fmtDur(selCmd.durationSec)}</span><span class="sp-f"></span><button type="button" class="pv-btn" data-act="close-pv">×</button></div><pre class="cmd-code">${esc(selCmd.command)}</pre><pre class="cmd-out">${esc(selCmd.outputPreview || '（暂无输出摘要）')}</pre></div>` : '';
@@ -3697,8 +4004,16 @@
       alignScrollTablesToWholeRows(el);
     }
 
+    const hasTextSel10 = () => {
+      try {
+        const s = typeof window !== 'undefined' && typeof window.getSelection === 'function' ? window.getSelection() : null;
+        return Boolean(s && !s.isCollapsed && String(s).trim().length > 0);
+      } catch (_) { return false; }
+    };
+
     const onClick = e => {
       if (options.hostManaged && e.target && e.target.closest && e.target.closest('[data-fsp-vsw],[data-fsp-dim]')) return;
+      if (e.target && e.target.closest && e.target.closest('.cmd-pv') && !e.target.closest('[data-act="close-pv"]')) return;
       const vzBtn = e.target.closest('button[data-vz]');
       if (vzBtn) { state.viz = vzBtn.dataset.vz; if (state.viz !== 'bars') state.metricDim = null; render(); return; }
       const vwBtn = e.target.closest('button[data-vw]');
@@ -3710,6 +4025,7 @@
         else { state.viz = 'bars'; state.metricDim = state.metricDim === d ? null : d; }
         render(); return;
       }
+      if (hasTextSel10()) return;
       const actEl = e.target.closest('[data-act]');
       if (actEl) {
         const a = actEl.dataset.act;
@@ -3717,7 +4033,18 @@
         if (a === 'toggle-failed') { state.filter.flagFailed = !state.filter.flagFailed; render(); return; }
         if (a === 'cmd') { const id = actEl.dataset.id; state.selectedCmdId = state.selectedCmdId === id ? null : id; render(); return; }
         if (a === 'prog') { const p = actEl.dataset.prog; state.filter.prog = state.filter.prog === p ? null : p; render(); return; }
-        if (a === 'fail-step') { state.selectedCmdId = actEl.dataset.id; const stp = Number(actEl.dataset.step); state.filter.step = state.filter.step === stp ? null : stp; render(); return; }
+        if (a === 'fail-step') {
+          const id = actEl.dataset.id;
+          const stp = Number(actEl.dataset.step);
+          if (state.selectedCmdId === id) {
+            state.selectedCmdId = null;
+            state.filter.step = null;
+          } else {
+            state.selectedCmdId = id;
+            state.filter.step = stp;
+          }
+          render(); return;
+        }
         if (a === 'close-pv') { state.selectedCmdId = null; render(); return; }
         if (a === 'rf' && options.onRefresh) { options.onRefresh(); return; }
         if (a === 'fs' && options.onMaximize) { options.onMaximize(); return; }
@@ -3732,7 +4059,45 @@
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.cmd-pv pre')) return;
+      if (e.key === 'Escape') {
+        if (state.selectedCmdId != null) {
+          state.selectedCmdId = null;
+          state.filter.step = null;
+        } else if (state.filter.prog || state.filter.flagFailed || state.filter.step != null) {
+          state.filter = { prog: null, flagFailed: false, step: null };
+        } else if (state.metricDim != null) {
+          state.metricDim = null;
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const row = e.target.closest && e.target.closest('tr[data-act]');
+      if (row) {
+        e.preventDefault();
+        e.stopPropagation();
+        row.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="ticks"]');
+      if (cv && state.geo && state.geo.bars && state.geo.bars.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.selectedCmdId != null) state.selectedCmdId = null;
+        else state.selectedCmdId = state.geo.bars[state.geo.bars.length - 1].cmd.id;
+        render();
+      }
+    };
+
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
     if (ro) ro.observe(el);
     render();
@@ -3770,8 +4135,15 @@
       setMetricDim(d) { state.metricDim = d === 'all' ? null : d; if (state.metricDim) state.viz = 'bars'; render(); },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
       resize() { render(); },
-      getState() { return { viz: state.viz, metricDim: state.metricDim, filter: { ...state.filter }, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); hidePcTip(el); }
+      getState() { return { viz: state.viz, metricDim: state.metricDim, selectedCmdId: state.selectedCmdId, filter: { ...state.filter }, theme: state.theme }; },
+      destroy() {
+        const cv = el.querySelector('canvas[data-fsp-v="ticks"]');
+        if (cv && cv._agpHoverCtrl) cv._agpHoverCtrl.dispose();
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('keydown', onKeyDown);
+        if (ro) ro.disconnect();
+        hidePcTip(el);
+      }
     };
   }
 
@@ -4148,17 +4520,17 @@
           ['dim:cmd', 'shield', '采集管线 IPC', msStr(D.latency), `#${D.refreshSeq}`, D.latency > 16.7 ? 'wa' : 'ok', '宿主 DB 只读连接', '60 fps'],
           ['dim:link', 'cpu', '会话附件校验', `${D.attachments.length - badCnt} / ${D.attachments.length} 可读`, badCnt ? `${badCnt} 异常` : '正常', badCnt ? 'bad' : 'ok', '多媒体与文档 Token', badCnt ? '需重扫' : '已核验']
         ];
-        return `<div class="alt-wrap"><div class="alt-bar"><span class="alt-score"><span class="dot${badCnt ? ' bad' : ''}"></span>健康度 ${badCnt ? 94 : 98}</span><span class="alt-sep"></span><span class="alt-kv"><strong>${D.requests.length} 轮</strong> 请求</span><span class="alt-sep"></span><span class="alt-kv">IPC <strong>${msStr(D.latency)}</strong> · 渲染 <strong>${msStr(D.frameMs)}</strong></span></div><div class="dig-grid" data-testid="fsp-tech-digest-grid">${cards.map(([f, ic, ttl, val, badge, st, sl, sr]) => `<button type="button" class="dig-cell${state.node === f ? ' is-sel' : ''}" data-fsp-f="${f}"><div class="dig-top"><span class="dig-lbl">${c12Svg(ic)}${esc(ttl)}</span><span class="tag fsp-${st}">${esc(badge)}</span></div><div class="dig-val"><strong>${esc(val)}</strong></div><div class="mbar"><i style="width:${st === 'ok' ? 76 : 48}%;background:var(--${st === 'bad' ? 'red' : (st === 'wa' ? 'amber' : 'sea')})"></i></div><div class="dig-sub"><span>${esc(sl)}</span><span>${esc(sr)}</span></div></button>`).join('')}</div></div>`;
+        return `<div class="alt-wrap"><div class="alt-bar"><span class="alt-score"><span class="dot${badCnt ? ' bad' : ''}"></span>健康度 ${badCnt ? 94 : 98}</span><span class="alt-sep"></span><span class="alt-kv"><strong>${D.requests.length} 轮</strong> 请求</span><span class="alt-sep"></span><span class="alt-kv">IPC <strong>${msStr(D.latency)}</strong> · 渲染 <strong>${msStr(D.frameMs)}</strong></span></div><div class="dig-grid" data-testid="fsp-tech-digest-grid">${cards.map(([f, ic, ttl, val, badge, st, sl, sr]) => `<button type="button" class="dig-cell${state.node === f ? ' is-sel' : ''}" data-fsp-f="${f}" aria-expanded="${state.node === f ? 'true' : 'false'}"><div class="dig-top"><span class="dig-lbl">${c12Svg(ic)}${esc(ttl)}</span><span class="tag fsp-${st}">${esc(badge)}</span></div><div class="dig-val"><strong>${esc(val)}</strong></div><div class="mbar"><i style="width:${st === 'ok' ? 76 : 48}%;background:var(--${st === 'bad' ? 'red' : (st === 'wa' ? 'amber' : 'sea')})"></i></div><div class="dig-sub"><span>${esc(sl)}</span><span>${esc(sr)}</span></div></button>`).join('')}</div></div>`;
       }
       if (state.viz === 'hybrid') {
         const kpis = [['上下文', kTok(D.contextUsed), `${usedPct}%`, 'dim:ctx'], ['请求数', `${D.requests.length} R`, `${D.stepsCount} S`, 'req:' + D.requests.length], ['IPC 延迟', msStr(D.latency), '预算 16.7ms', 'node:ipc'], ['渲染帧', msStr(D.frameMs), '60 fps', 'node:renderer'], ['字段覆盖', `${D.fieldCoverage.length} 项`, '3 精确', 'dim:files'], ['附件状态', `${D.attachments.length - badCnt}/${D.attachments.length}`, badCnt ? '1 异常' : '全部可读', 'req:38']];
-        return `<div class="alt-wrap"><div class="hyb-strip">${kpis.map(([k, v, s, to]) => `<button type="button" class="hyb-kpi" data-fsp-f="${to}"><small>${esc(k)}</small><strong>${esc(v)}</strong><em>${esc(s)}</em></button>`).join('')}</div><div class="hyb-cols"><div class="hyb-pane"><div class="item">${c12Svg('alert')}诊断重点<small>${badCnt ? 2 : 1} 项</small></div><div class="diag-list"><button type="button" class="diag-item" data-fsp-f="req:38"><span class="dot ${badCnt ? 'bad' : ''}"></span><div class="diag-item-main"><b>${badCnt ? '存在不可读附件需重扫' : '所有附件均可读取'}</b><small>点击在右侧抽屉核查对应请求与采样</small></div><span class="tag ${badCnt ? 'fsp-bad' : 'fsp-ok'}">${badCnt ? '异常' : '正常'}</span></button></div></div><div class="hyb-pane"><div class="item">${c12Svg('pipe')}采集管线状态<small>#${D.refreshSeq}</small></div><div class="note"><span class="dot"></span>宿主 DB 只读通道连通正常 · Shadow DOM 60 fps</div></div></div></div>`;
+        return `<div class="alt-wrap"><div class="hyb-strip">${kpis.map(([k, v, s, to]) => `<button type="button" class="hyb-kpi${state.node === to ? ' is-sel' : ''}" data-fsp-f="${to}" aria-expanded="${state.node === to ? 'true' : 'false'}"><small>${esc(k)}</small><strong>${esc(v)}</strong><em>${esc(s)}</em></button>`).join('')}</div><div class="hyb-cols"><div class="hyb-pane"><div class="item">${c12Svg('alert')}诊断重点<small>${badCnt ? 2 : 1} 项</small></div><div class="diag-list"><button type="button" class="diag-item${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><span class="dot ${badCnt ? 'bad' : ''}"></span><div class="diag-item-main"><b>${badCnt ? '存在不可读附件需重扫' : '所有附件均可读取'}</b><small>点击在右侧抽屉核查对应请求与采样</small></div><span class="tag ${badCnt ? 'fsp-bad' : 'fsp-ok'}">${badCnt ? '异常' : '正常'}</span></button></div></div><div class="hyb-pane"><div class="item">${c12Svg('pipe')}采集管线状态<small>#${D.refreshSeq}</small></div><div class="note"><span class="dot"></span>宿主 DB 只读通道连通正常 · Shadow DOM 60 fps</div></div></div></div>`;
       }
       if (state.viz === 'pipeline') {
         const nodes = [['renderer', '客户端渲染层', msStr(D.frameMs), '60 fps', 'ok'], ['ipc', '本地 IPC', msStr(D.latency), `#${D.refreshSeq}`, D.latency > 16.7 ? 'wa' : 'ok'], ['ls', 'language_server', '18.2ms', '宿主 DB', 'ok'], ['gateway', 'CloudCode 网关', '85.7%', 'HTTP/2', 'ok'], ['safety', '工具安全审查', '本地直通', '0 阻断', 'ok'], ['mcp', 'MCP 与子代理', '在线', `${D.attachments.length} 附件`, badCnt ? 'wa' : 'ok']];
-        return `<div class="alt-wrap" data-testid="fsp-tech-pipeline"><div class="pip-rail">${nodes.map(([id, nm, val, sub, st]) => `<button type="button" class="pip-node" data-fsp-f="node:${id}"><div class="pip-n-hd"><span class="dot${st === 'wa' ? ' wa' : ''}"></span>${esc(nm)}</div><div class="pip-n-val">${esc(val)}</div><div class="pip-n-sub">${esc(sub)}</div></button>`).join('')}</div></div>`;
+        return `<div class="alt-wrap" data-testid="fsp-tech-pipeline"><div class="pip-rail">${nodes.map(([id, nm, val, sub, st]) => `<button type="button" class="pip-node${state.node === `node:${id}` ? ' is-sel' : ''}" data-fsp-f="node:${id}" aria-expanded="${state.node === `node:${id}` ? 'true' : 'false'}"><div class="pip-n-hd"><span class="dot${st === 'wa' ? ' wa' : ''}"></span>${esc(nm)}</div><div class="pip-n-val">${esc(val)}</div><div class="pip-n-sub">${esc(sub)}</div></button>`).join('')}</div></div>`;
       }
-      return `<div class="alt-wrap" data-testid="fsp-tech-triage"><div class="tri-cols"><div class="tri-col"><div class="tri-hd"><b>空间归因 Top 3</b><small>${kTok(D.contextUsed)}</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="dim:ctx"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">系统提示与规则底座</span><span class="tri-num">34.0%</span></div><div class="mbar"><i style="width:68%;background:var(--amber)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>耗时归因 Top 3</b><small>IPC ${msStr(D.latency)}</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="req:38"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">采集延迟与工具链路</span><span class="tri-num">${msStr(D.latency)}</span></div><div class="mbar"><i style="width:52%;background:var(--sea)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>成本与附件 Top 3</b><small>${D.attachments.length} 项</small></div><div class="tri-list"><button type="button" class="tri-row" data-fsp-f="req:38"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">会话附件核验</span><span class="tri-num">${badCnt ? `${badCnt} 异常` : '全部可读'}</span></div><div class="mbar"><i style="width:40%;background:var(--${badCnt ? 'red' : 'ok'})"></i></div></button></div></div></div></div>`;
+      return `<div class="alt-wrap" data-testid="fsp-tech-triage"><div class="tri-cols"><div class="tri-col"><div class="tri-hd"><b>空间归因 Top 3</b><small>${kTok(D.contextUsed)}</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'dim:ctx' ? ' is-sel' : ''}" data-fsp-f="dim:ctx" aria-expanded="${state.node === 'dim:ctx' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">系统提示与规则底座</span><span class="tri-num">34.0%</span></div><div class="mbar"><i style="width:68%;background:var(--amber)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>耗时归因 Top 3</b><small>IPC ${msStr(D.latency)}</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">采集延迟与工具链路</span><span class="tri-num">${msStr(D.latency)}</span></div><div class="mbar"><i style="width:52%;background:var(--sea)"></i></div></button></div></div><div class="tri-col"><div class="tri-hd"><b>成本与附件 Top 3</b><small>${D.attachments.length} 项</small></div><div class="tri-list"><button type="button" class="tri-row${state.node === 'req:38' ? ' is-sel' : ''}" data-fsp-f="req:38" aria-expanded="${state.node === 'req:38' ? 'true' : 'false'}"><div class="tri-r-top"><span class="tri-rank">01</span><span class="tri-name">会话附件核验</span><span class="tri-num">${badCnt ? `${badCnt} 异常` : '全部可读'}</span></div><div class="mbar"><i style="width:40%;background:var(--${badCnt ? 'red' : 'ok'})"></i></div></button></div></div></div></div>`;
     }
 
     function render() {
@@ -4190,13 +4562,13 @@
         renPeak: hostDg.renStat ? hostDg.renStat.max : 0,
         spikes: hostDg.spikes || []
       } : null);
-      const rangeOpen = state.node === 'trange:selection' || Boolean(hostDg);
+      const rangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
       const rangeBarHtml = rg ? `<div class="range-bar" data-testid="fsp-ipc-brush-diagbar">
         <span class="range-bar-win"><span class="range-bar-dot"></span>${Number(rg.from).toFixed(1)}s ~ ${Number(rg.to).toFixed(1)}s · ${rg.items.length} 点</span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">IPC 均<strong>${msStr(rg.ipcAvg)}</strong></span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">渲染峰<strong>${msStr(rg.renPeak)}</strong></span>
         <span class="range-bar-sep">·</span><span class="range-bar-kv">超 16.7ms 预算<strong class="${rg.spikes.length ? 'fsp-bad' : 'fsp-ok'}">${rg.spikes.length} 次</strong></span>
-        <span class="range-bar-act"><button type="button" class="range-bar-open${rangeOpen ? ' is-active' : ''}" data-a="open-range"${rangeOpen ? ' disabled' : ''}>${esc(rangeOpen ? tx('c12.drawer.openedRange', '明细已展开') : tx('c12.drawer.openRange', '展开抽屉明细 ›'))}</button><button type="button" class="range-bar-clear" data-a="clear-range" data-fsp-act="clearipcbrush">${c12Svg('close')}</button></span>
+        <span class="range-bar-act"><button type="button" class="range-bar-open${rangeOpen ? ' is-active' : ''}" data-a="open-range" aria-expanded="${rangeOpen ? 'true' : 'false'}">${esc(rangeOpen ? tx('c12.drawer.openedRange', '明细已展开') : tx('c12.drawer.openRange', '展开抽屉明细 ›'))}</button><button type="button" class="range-bar-clear" data-a="clear-range" data-fsp-act="clearipcbrush">${c12Svg('close')}</button></span>
       </div>` : '';
 
       const overBudgetTotal = D.samples.filter(s => s.latencyMs > 16.7).length;
@@ -4225,7 +4597,7 @@
 
       const attPaneHtml = `<div class="fsp-pane">
         <div class="item">${c12Svg('att')}${esc(tx('c12.pane.att', '会话附件'))}<small>${readableCnt} / ${D.attachments.length} ${esc(tx('c12.readable', '可读'))}</small></div>
-        <table class="fsp-tbl" data-fsp-table="tech_att"><thead><tr><th>附件</th><th>状态</th><th>Token</th><th>请求</th></tr></thead><tbody>${D.attachments.slice(0, 20).map(a => `<tr class="${a.unreadable ? 'fsp-warnrow' : ''}"${a.reqNum ? ` data-fsp-f="req:${a.reqNum}" tabindex="0"` : ''}><td><span class="bar">${c12Svg(a.icon)}${esc(a.name)}</span></td><td><span class="${a.unreadable ? 'fsp-bad' : 'fsp-ok'}">${esc(a.unreadable ? tx('c12.unreadable', '不可读') : tx('c12.readable', '可读'))}</span></td><td>${a.unreadable ? '—' : fmtInt(a.tokens)}</td><td>${a.reqNum ? `R${a.reqNum}` : '—'}</td></tr>`).join('')}</tbody></table>
+        <table class="fsp-tbl" data-fsp-table="tech_att"><thead><tr><th>附件</th><th>状态</th><th>Token</th><th>请求</th></tr></thead><tbody>${D.attachments.slice(0, 20).map(a => `<tr class="${a.unreadable ? 'fsp-warnrow' : ''}${a.reqNum && state.node === `req:${a.reqNum}` ? ' sel' : ''}"${a.reqNum ? ` data-fsp-f="req:${a.reqNum}" tabindex="0" aria-selected="${state.node === `req:${a.reqNum}` ? 'true' : 'false'}"` : ''}><td><span class="bar">${c12Svg(a.icon)}${esc(a.name)}</span></td><td><span class="${a.unreadable ? 'fsp-bad' : 'fsp-ok'}">${esc(a.unreadable ? tx('c12.unreadable', '不可读') : tx('c12.readable', '可读'))}</span></td><td>${a.unreadable ? '—' : fmtInt(a.tokens)}</td><td>${a.reqNum ? `R${a.reqNum}` : '—'}</td></tr>`).join('')}</tbody></table>
         <div class="note">${badAtt ? `<span class="fsp-bad">${badAtt} 项附件读取异常</span>` : `<span class="ok">附件均可读取</span>`}<span class="sp">${fmtInt(attTotTok)} Token</span></div>
       </div>`;
 
@@ -4234,7 +4606,8 @@
         : `<div class="fsp-pane">${pipePaneInner}</div>${fieldsPaneHtml}${attPaneHtml}`;
 
       const lastReq = D.requests[D.requests.length - 1];
-      const footHtml = `<div class="foot flex"><span class="muted">90s 采集窗口 · ${overBudgetTotal ? `${overBudgetTotal} 次超预算` : '全部达标'}</span><span class="sp"></span><button type="button" data-fsp-f="flag:cache_break">断缓归因 ›</button><button type="button" data-fsp-f="req:${lastReq ? lastReq.n : 38}">请求 R${lastReq ? lastReq.n : 38} ›</button></div>`;
+      const lastReqKey = `req:${lastReq ? lastReq.n : 38}`;
+      const footHtml = `<div class="foot flex"><span class="muted">90s 采集窗口 · ${overBudgetTotal ? `${overBudgetTotal} 次超预算` : '全部达标'}</span><span class="sp"></span><button type="button" data-fsp-f="flag:cache_break" aria-expanded="${state.node === 'flag:cache_break' ? 'true' : 'false'}">断缓归因 ›</button><button type="button" data-fsp-f="${lastReqKey}" aria-expanded="${state.node === lastReqKey ? 'true' : 'false'}">请求 R${lastReq ? lastReq.n : 38} ›</button></div>`;
 
       const classicBody = `<div class="chart">
           <div class="metrics"><b>采集延迟</b><span class="legend flex"><i class="sea"></i>IPC <strong>${msStr(D.latency)}</strong></span><span class="legend flex"><i class="wa"></i>渲染 <strong>${msStr(D.frameMs)}</strong></span>${overBudgetTotal ? `<span class="fsp-bad">${overBudgetTotal} 次超预算</span>` : ''}<span class="muted sp">90s · 预算 16.7ms</span></div>
@@ -4282,11 +4655,64 @@
       return state.range;
     }
 
+    let activePlotCleanup = null;
+
     function bindPlotEvents(cv) {
-      let start = null, rect = null, dragging = false, hit = [], box = null;
+      if (typeof activePlotCleanup === 'function') {
+        try { activePlotCleanup(); } catch (_) {}
+        activePlotCleanup = null;
+      }
+      const ownerWin = (cv.ownerDocument && cv.ownerDocument.defaultView) || (typeof window !== 'undefined' ? window : null);
+      let start = null, rect = null, dragging = false, hit = [], box = null, sawButtonsOnDown = false, blurBound = false;
       const getLocal = e => {
         const r = rect || cv.getBoundingClientRect();
         return { x: (e.clientX - r.left) * cv.width / Math.max(1, r.width), y: (e.clientY - r.top) * cv.height / Math.max(1, r.height) };
+      };
+      const unbindBlur = () => {
+        if (!blurBound) return;
+        blurBound = false;
+        if (ownerWin && typeof ownerWin.removeEventListener === 'function') {
+          try { ownerWin.removeEventListener('blur', onWinBlur); } catch (_) {}
+        }
+      };
+      const repaintIdle = () => {
+        const pg = state.plotGeo;
+        if (!pg || typeof pg.paint !== 'function') return;
+        if (state.range && Array.isArray(state.range.ids)) {
+          const prevHits = pg.points.filter(b => state.range.ids.includes(b.seq * 2 + b.lane));
+          if (prevHits.length) {
+            const pad = 4 * pg.d;
+            const xs = prevHits.map(b => b.x), ys = prevHits.map(b => b.y);
+            pg.paint({ x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 }, prevHits);
+            return;
+          }
+        }
+        pg.paint(null, []);
+      };
+      const finishDrag = (commit) => {
+        if (!start) return;
+        const pid = start.id;
+        const wasDrag = dragging;
+        const pickedHits = hit;
+        start = null;
+        dragging = false;
+        rect = null;
+        hit = [];
+        box = null;
+        sawButtonsOnDown = false;
+        unbindBlur();
+        try { if (typeof cv.hasPointerCapture === 'function' && cv.hasPointerCapture(pid)) cv.releasePointerCapture(pid); } catch (_) {}
+        if (commit && wasDrag) {
+          state.range = pickedHits.length ? buildRangeStats(pickedHits) : null;
+          state.node = state.range ? 'trange:selection' : null;
+          render();
+          if (options.onOpenDrawer && state.node) options.onOpenDrawer(state.node, state.range);
+        } else if (wasDrag) {
+          repaintIdle();
+        }
+      };
+      const onWinBlur = () => {
+        finishDrag(false);
       };
       cv.onpointerdown = e => {
         if (e.button !== 0 || !state.plotGeo) return;
@@ -4294,10 +4720,23 @@
         const pt = getLocal(e), pg = state.plotGeo;
         start = { x: clamp(pt.x, pg.left, pg.right), y: clamp(pt.y, pg.top, pg.bottom), id: e.pointerId, pt };
         dragging = false; hit = []; box = null;
+        sawButtonsOnDown = Boolean(typeof e.buttons === 'number' && (e.buttons & 1));
+        if (!blurBound && ownerWin && typeof ownerWin.addEventListener === 'function') {
+          try { ownerWin.addEventListener('blur', onWinBlur); blurBound = true; } catch (_) {}
+        }
         try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       };
       cv.onpointermove = e => {
         if (!start || !state.plotGeo) return;
+        if (e.pointerId !== undefined && start.id !== undefined && e.pointerId !== start.id) return;
+        const isRealMouseReleased = typeof e.buttons === 'number'
+          && e.buttons === 0
+          && (!e.pointerType || e.pointerType === 'mouse')
+          && (sawButtonsOnDown || e.isTrusted === true);
+        if (isRealMouseReleased) {
+          finishDrag(false);
+          return;
+        }
         const pt = getLocal(e), pg = state.plotGeo;
         if (!dragging && Math.hypot(pt.x - start.pt.x, pt.y - start.pt.y) > 3 * pg.d) dragging = true;
         if (!dragging) return;
@@ -4308,15 +4747,24 @@
       };
       cv.onpointerup = e => {
         if (!start || e.pointerId !== start.id) return;
-        try { if (cv.hasPointerCapture(start.id)) cv.releasePointerCapture(start.id); } catch (_) {}
-        const wasDrag = dragging;
-        start = null; dragging = false;
-        if (wasDrag) {
-          state.range = hit.length ? buildRangeStats(hit) : null;
-          state.node = state.range ? 'trange:selection' : null;
-          render();
-          if (options.onOpenDrawer && state.node) options.onOpenDrawer(state.node, state.range);
-        }
+        finishDrag(true);
+      };
+      cv.onpointercancel = e => {
+        if (!start) return;
+        if (e && e.pointerId !== undefined && start.id !== undefined && e.pointerId !== start.id) return;
+        finishDrag(false);
+      };
+      cv.onlostpointercapture = () => {
+        finishDrag(false);
+      };
+      activePlotCleanup = () => {
+        finishDrag(false);
+        unbindBlur();
+        cv.onpointerdown = null;
+        cv.onpointermove = null;
+        cv.onpointerup = null;
+        cv.onpointercancel = null;
+        cv.onlostpointercapture = null;
       };
     }
 
@@ -4326,8 +4774,17 @@
       if (vBtn) { state.viz = vBtn.dataset.viz; render(); return; }
       const fNode = e.target.closest('[data-fsp-f]');
       if (fNode && fNode.dataset.fspF) {
-        if (state.node && state.node !== fNode.dataset.fspF) state.history.push(state.node);
-        state.node = fNode.dataset.fspF;
+        const inDrawer = Boolean(fNode.closest('#fsp-drawer'));
+        const nextNode = fNode.dataset.fspF;
+        if (!inDrawer && state.node === nextNode) {
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          return;
+        }
+        if (state.node && state.node !== nextNode) state.history.push(state.node);
+        state.node = nextNode;
         render();
         if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
         return;
@@ -4335,25 +4792,87 @@
       const dAct = e.target.closest('[data-dact]');
       if (dAct) {
         const a = dAct.dataset.dact;
-        if (a === 'close') { state.node = null; state.history = []; render(); return; }
+        if (a === 'close') { state.node = null; state.history = []; render(); if (options.onOpenDrawer) options.onOpenDrawer(null, state.range); return; }
         if (a === 'back') { state.node = state.history.pop() || null; render(); return; }
         if (a === 'iso') { state.isolated = !state.isolated; render(); return; }
         if (a === 'back-range') { state.node = 'trange:selection'; render(); return; }
         if (a === 'clear-range') { state.range = null; if (state.node === 'trange:selection') state.node = null; render(); return; }
       }
-      if (e.target.id === 'fsp-drawer-backdrop') { state.node = null; render(); return; }
+      if (e.target.id === 'fsp-drawer-backdrop') { state.node = null; state.history = []; render(); if (options.onOpenDrawer) options.onOpenDrawer(null, state.range); return; }
       const actBtn = e.target.closest('[data-a]');
       if (actBtn) {
         const a = actBtn.dataset.a;
         if (a === 'exp') { state.expanded = !state.expanded; render(); return; }
-        if (a === 'open-range') { state.node = 'trange:selection'; render(); return; }
+        if (a === 'open-range') {
+          const isRangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
+          if (isRangeOpen) {
+            state.node = null;
+            state.history = [];
+            render();
+            if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          } else {
+            state.node = 'trange:selection';
+            render();
+            if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
+          }
+          return;
+        }
         if (a === 'clear-range') { state.range = null; if (state.node === 'trange:selection') state.node = null; render(); return; }
         if (a === 'rf') { state.D.refreshSeq += 1; render(); if (options.onRefresh) options.onRefresh(); return; }
         if (a === 'fs' && options.onMaximize) { options.onMaximize(); return; }
       }
     };
 
+    const onKeyDown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        if (state.node) {
+          e.preventDefault();
+          e.stopPropagation();
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+          return;
+        }
+        if (state.range) {
+          e.preventDefault();
+          e.stopPropagation();
+          state.range = null;
+          render();
+        }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const fRow = e.target.closest && e.target.closest('tr[data-fsp-f]');
+      if (fRow) {
+        e.preventDefault();
+        e.stopPropagation();
+        fRow.click();
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="ipclat"]');
+      if (cv && state.range) {
+        e.preventDefault();
+        e.stopPropagation();
+        const isRangeOpen = state.node === 'trange:selection' || Boolean(options.hostRangeDrawerOpen);
+        if (isRangeOpen) {
+          state.node = null;
+          state.history = [];
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(null, state.range);
+        } else {
+          state.node = 'trange:selection';
+          render();
+          if (options.onOpenDrawer) options.onOpenDrawer(state.node, state.range);
+        }
+      }
+    };
+
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     const ro = (!options.disableResizeObserver && typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => render()) : null;
     if (ro) ro.observe(el);
     render();
@@ -4393,7 +4912,15 @@
       closeDrawer() { state.node = null; render(); },
       resize() { render(); },
       getState() { return { viz: state.viz, node: state.node, range: state.range ? { from: state.range.from, to: state.range.to, count: state.range.items.length, spikes: state.range.spikes.length } : null, theme: state.theme }; },
-      destroy() { el.removeEventListener('click', onClick); if (ro) ro.disconnect(); }
+      destroy() {
+        if (typeof activePlotCleanup === 'function') {
+          try { activePlotCleanup(); } catch (_) {}
+          activePlotCleanup = null;
+        }
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('keydown', onKeyDown);
+        if (ro) ro.disconnect();
+      }
     };
   }
 

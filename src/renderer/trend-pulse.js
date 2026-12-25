@@ -56,9 +56,13 @@ function buildTrendPointsSignature(pts, layoutMeta = {}, flags = {}) {
   const pw = Math.round(sanitizeTrendFinite(layoutMeta?.plotW, 0));
   const ph = Math.round(sanitizeTrendFinite(layoutMeta?.plotH, 0));
   const sw = Number(sanitizeTrendFinite(layoutMeta?.slotW, 0).toFixed(2));
+  const hr = Number.isFinite(Number(layoutMeta?.headroomRatio))
+    ? Math.max(1, Math.min(1.5, Number(layoutMeta.headroomRatio)))
+    : 1;
   const comp = flags?.compressAll ? 1 : 0;
   const lat = flags?.latencyOverlay ? 1 : 0;
-  const parts = [`n:${list.length}|g:${w},${h},${pl},${pr},${pt},${pw},${ph},${sw}|f:${comp},${lat}`];
+  const hrPart = hr === 1 ? '' : `|hr:${hr.toFixed(4)}`;
+  const parts = [`n:${list.length}|g:${w},${h},${pl},${pr},${pt},${pw},${ph},${sw}|f:${comp},${lat}${hrPart}`];
   for (let i = 0; i < list.length; i += 1) {
     const p = list[i] || {};
     const tok = sanitizeTrendNonNeg(p.totalContextTokens ?? p.tokens ?? p.value ?? 0);
@@ -122,10 +126,10 @@ function projectTrendSparklinePoints(pts, layoutMeta = {}) {
 
   const signature = buildTrendPointsSignature(
     list,
-    { width, height, padL, padR, padT, plotW, plotH, slotW: layoutMeta?.slotW },
+    { width, height, padL, padR, padT, plotW, plotH, slotW: layoutMeta?.slotW, headroomRatio },
     {}
   );
-  const cacheKey = headroomRatio === 1 ? signature : `${signature}|hr:${headroomRatio.toFixed(4)}`;
+  const cacheKey = signature;
   if (_trendSparklineProjectionLru.has(cacheKey)) {
     const cached = _trendSparklineProjectionLru.get(cacheKey);
     _trendSparklineProjectionLru.delete(cacheKey);
@@ -312,19 +316,69 @@ function resolveTrendStepQuickSummary(pt, timelineSrc) {
   };
 }
 
+function ensureTrendQuickbarPool(bar) {
+  const existing = bar.__agQuickbarPool;
+  if (
+    existing
+    && existing.emptyEl?.parentNode === bar
+    && Array.isArray(existing.rowEls)
+    && existing.rowEls.length === 3
+    && existing.rowEls.every(item => item.rowEl?.parentNode === bar)
+  ) {
+    return existing;
+  }
+  const ownerDoc = bar.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!ownerDoc) return null;
+  const emptyEl = ownerDoc.createElement('div');
+  emptyEl.className = 'timeline-turn-meta';
+  emptyEl.hidden = true;
+  const rowEls = [];
+  const children = [emptyEl];
+  for (let i = 0; i < 3; i += 1) {
+    const rowEl = ownerDoc.createElement('div');
+    rowEl.className = 'ctx-trend-quick-row';
+    rowEl.hidden = true;
+    const kEl = ownerDoc.createElement('span');
+    kEl.className = 'ctx-trend-quick-k';
+    const vEl = ownerDoc.createElement('span');
+    vEl.className = 'ctx-trend-quick-v';
+    rowEl.appendChild(kEl);
+    rowEl.appendChild(vEl);
+    rowEls.push({ rowEl, kEl, vEl });
+    children.push(rowEl);
+  }
+  if (typeof bar.replaceChildren === 'function') {
+    bar.replaceChildren(...children);
+  } else {
+    while (bar.children && bar.children.length > 0) {
+      if (typeof bar.removeChild === 'function') bar.removeChild(bar.children[bar.children.length - 1]);
+      else { bar.children.length = 0; break; }
+    }
+    for (const node of children) bar.appendChild?.(node);
+  }
+  const pool = { emptyEl, rowEls };
+  bar.__agQuickbarPool = pool;
+  return pool;
+}
+
 function renderTrendStepQuickbar(pt, timelineSrc) {
   const bar = el('ctx-trend-step-quickbar');
   if (!bar) return;
+  const pool = ensureTrendQuickbarPool(bar);
+  if (!pool) return;
   const quick = resolveTrendStepQuickSummary(pt, timelineSrc);
   if (!quick) {
-    const emptySig = '__empty__';
+    const emptyText = t('session.trend.quickEmpty');
+    const emptySig = `__empty__|${emptyText}`;
     if (bar.__agQuickbarSig === emptySig) return;
     bar.__agQuickbarSig = emptySig;
-    bar.replaceChildren();
-    const emptyEl = document.createElement('div');
-    emptyEl.className = 'timeline-turn-meta';
-    emptyEl.textContent = t('session.trend.quickEmpty');
-    bar.appendChild(emptyEl);
+    bar.classList?.toggle?.('is-empty', true);
+    pool.emptyEl.hidden = false;
+    if (pool.emptyEl.textContent !== emptyText) pool.emptyEl.textContent = emptyText;
+    for (let i = 0; i < pool.rowEls.length; i += 1) {
+      pool.rowEls[i].rowEl.hidden = true;
+    }
+    if (bar.getAttribute?.('data-step-index') !== '') bar.setAttribute?.('data-step-index', '');
     return;
   }
 
@@ -340,38 +394,57 @@ function renderTrendStepQuickbar(pt, timelineSrc) {
   if (bar.__agQuickbarSig === nextSig) return;
   bar.__agQuickbarSig = nextSig;
 
-  bar.replaceChildren();
-  for (const r of rows) {
-    const rowEl = document.createElement('div');
-    rowEl.className = 'ctx-trend-quick-row';
-    const kEl = document.createElement('span');
-    kEl.className = 'ctx-trend-quick-k';
-    kEl.textContent = r.keyLabel;
-    const vEl = document.createElement('span');
-    vEl.className = 'ctx-trend-quick-v';
-    vEl.textContent = String(r.val || '—').slice(0, 120);
-    vEl.title = String(r.val || '');
-    rowEl.appendChild(kEl);
-    rowEl.appendChild(vEl);
-    bar.appendChild(rowEl);
+  bar.classList?.toggle?.('is-empty', false);
+  pool.emptyEl.hidden = true;
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    const slot = pool.rowEls[i];
+    if (!slot) break;
+    slot.rowEl.hidden = false;
+    const nextK = String(r.keyLabel || '');
+    const fullVal = String(r.val || '');
+    const shortVal = String(r.val || '—').slice(0, 120);
+    if (slot.kEl.textContent !== nextK) slot.kEl.textContent = nextK;
+    if (slot.vEl.textContent !== shortVal) slot.vEl.textContent = shortVal;
+    if (slot.vEl.title !== fullVal) slot.vEl.title = fullVal;
   }
-  bar.setAttribute('data-step-index', quick.stepIndex != null ? String(quick.stepIndex) : '');
+  const nextStepIdx = quick.stepIndex != null ? String(quick.stepIndex) : '';
+  if (bar.getAttribute?.('data-step-index') !== nextStepIdx) {
+    bar.setAttribute?.('data-step-index', nextStepIdx);
+  }
 }
 
 function handleTrendPointHover(pt, timelineSrc) {
   if (!pt) return;
   const inspectEl = el('ctx-trend-inspect');
   if (inspectEl && typeof formatTrendInspectText === 'function') {
-    inspectEl.textContent = formatTrendInspectText(pt);
+    const nextInspect = formatTrendInspectText(pt);
+    if (inspectEl.textContent !== nextInspect) inspectEl.textContent = nextInspect;
   }
   const pillEl = el('ctx-trend-pill');
   if (pillEl) {
     const pillDelta = pt.deltaTokens != null ? ` · Δ${pt.deltaTokens > 0 ? '+' : ''}${short(pt.deltaTokens)}` : '';
     const durSuffix = pt.durationSec != null && Number(pt.durationSec) > 0 ? ` · ${Number(pt.durationSec).toFixed(1)}s` : '';
-    pillEl.hidden = false;
-    pillEl.textContent = `${pt.label || `#${(pt.index || 0) + 1}`} · ${short(pt.totalContextTokens || 0)}${pillDelta}${durSuffix}`;
+    const nextPill = `${pt.label || `#${(pt.index || 0) + 1}`} · ${short(pt.totalContextTokens || 0)}${pillDelta}${durSuffix}`;
+    if (pillEl.hidden) pillEl.hidden = false;
+    if (pillEl.textContent !== nextPill) pillEl.textContent = nextPill;
   }
   renderTrendStepQuickbar(pt, timelineSrc);
+}
+
+function syncTrendTruncNote(series, pts) {
+  const truncEl = el('ctx-trend-trunc-note');
+  if (!truncEl) return;
+  const visibleCount = Array.isArray(pts) ? pts.length : 0;
+  const totalCount = Number(series?.totalPoints);
+  if (state.trendCompressAll && Number.isFinite(totalCount) && totalCount > visibleCount) {
+    truncEl.hidden = false;
+    const nextText = `${t('session.trend.compressAll')} · ${visibleCount} / ${totalCount}`;
+    if (truncEl.textContent !== nextText) truncEl.textContent = nextText;
+  } else {
+    truncEl.hidden = true;
+    if (truncEl.textContent) truncEl.textContent = '';
+  }
 }
 
 function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
@@ -387,6 +460,8 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
     latencyBtn.classList?.toggle?.('active', isLat);
     latencyBtn.setAttribute?.('aria-pressed', isLat ? 'true' : 'false');
   }
+
+  syncTrendTruncNote(series, pts);
 
   const displayPt = layoutMeta?.displayPt || (Array.isArray(pts) && pts.length ? pts[pts.length - 1] : null);
   renderTrendStepQuickbar(displayPt, timelineSrc);
@@ -502,14 +577,6 @@ function renderTrendPulseExtras(series, pts, svg, timelineSrc, layoutMeta) {
     evDot.addEventListener?.('click', () => {
       revealTrendTargetWidget('context-events', { flash: true });
     });
-  }
-
-  if (state.trendCompressAll && series?.totalPoints > pts.length) {
-    const truncEl = el('ctx-trend-trunc-note');
-    if (truncEl) {
-      truncEl.hidden = false;
-      truncEl.textContent = `${t('session.trend.compressAll')} · ${pts.length} / ${series.totalPoints}`;
-    }
   }
 }
 

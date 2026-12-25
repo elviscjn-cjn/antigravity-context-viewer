@@ -887,6 +887,13 @@ test('CLI dashboard fetches distinct today and month usage periods and flags usa
         })
       };
     }
+    if (String(url) === '/api/usage') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, totals: { totalTokens: 3250000, cacheReadTokens: 600000 } })
+      };
+    }
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
 
@@ -897,7 +904,8 @@ test('CLI dashboard fetches distinct today and month usage periods and flags usa
   assert.ok(requestedUrls.some((u) => u.includes('/api/usage?period=today')));
   assert.ok(requestedUrls.some((u) => u.includes('/api/usage?period=month')));
   assert.equal(sb.elements.get('kpi-today-tokens').innerText, '15.5K');
-  assert.match(sb.elements.get('kpi-month-tokens').innerText, /1\.25M/);
+  assert.ok(requestedUrls.includes('/api/usage'));
+  assert.equal(sb.elements.get('kpi-month-tokens').innerText, 'This Month: 1.25M · All time: 3.25M');
   assert.equal(sb.elements.get('kpi-usage-error').hidden, true);
   assert.equal(sb.elements.get('kpi-card-usage').getAttribute('data-usage-error'), 'false');
 
