@@ -1618,7 +1618,7 @@
         snapBackCurrentMode();
       };
       const handleKeyDown = (e, sourceStopKey = null) => {
-        if (s.disposed) return;
+        if (s.disposed || !e || e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape' && s.dragging) {
           e.preventDefault?.();
           setPressedStop(null);
@@ -1670,6 +1670,7 @@
       for (const stopKey of ORDER) {
         const hintBtn = stopHintNodes[stopKey];
         addDomListener(hintBtn, 'keydown', (e) => {
+          if (!e || e.isComposing || e.keyCode === 229) return;
           e.stopPropagation?.();
           handleKeyDown(e, stopKey);
         });
