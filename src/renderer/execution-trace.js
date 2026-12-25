@@ -1338,7 +1338,25 @@ function omTraceEnsureStyles(containerEl) {
       width: 100%;
       cursor: pointer;
     }
+    .om-tl-main-canvas:hover,
+    .om-tl-wf-canvas:hover {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--om-accent) 35%, transparent);
+    }
+    .om-tl-main-canvas:active,
+    .om-tl-wf-canvas:active,
+    .om-tl-main-canvas:focus-visible,
+    .om-tl-wf-canvas:focus-visible {
+      outline: 1.5px solid var(--om-accent);
+      outline-offset: -2px;
+    }
     .om-tl-wf-row {
+      width: 100%;
+      box-sizing: border-box;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: start;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1365,6 +1383,9 @@ function omTraceEnsureStyles(containerEl) {
       box-shadow: inset 2px 0 0 var(--om-accent);
     }
     .om-tl-wf-row.is-dim { opacity: 0.38; }
+    .om-tl-wf-row:active {
+      background: color-mix(in srgb, var(--om-accent) 26%, transparent);
+    }
     .om-tl-wf-row-left {
       display: flex;
       align-items: center;
@@ -1688,7 +1709,7 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-tl-d-kpi-k { font-size: 9.5px; color: var(--om-muted); }
     .om-tl-d-kpi-v { font-size: 11.5px; font-weight: 500; color: var(--om-text); margin-top: 1px; }
-    .om-tl-diff-add { display: block; color: #34D399; background: rgba(52, 211, 153, 0.12); padding: 0 3px; }
+    .om-tl-diff-add { display: block; color: #49B49B; background: rgba(73, 180, 155, 0.12); padding: 0 3px; }
     .om-tl-diff-del { display: block; color: #F87171; background: rgba(248, 113, 113, 0.12); padding: 0 3px; }
     .om-trace-empty {
       padding: 32px 18px;
@@ -2185,7 +2206,7 @@ function omTraceClassifyFusionEvent(item) {
       track: 2,
       filterGroup: 'file',
       cat: isEdit ? 'file_edit' : (isWrite ? 'file_write' : 'file_read'),
-      colorDark: isEdit ? '#60A5FA' : (isWrite ? '#9B82E0' : '#34D399'),
+      colorDark: isEdit ? '#60A5FA' : (isWrite ? '#9B82E0' : '#49B49B'),
       colorLight: isEdit ? '#2563EB' : (isWrite ? '#7A5AC8' : '#059669')
     };
   }
@@ -3324,6 +3345,8 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     zoomReadout.textContent = zTxt;
     btnZoomSel.disabled = !(st.sel2D && st.sel2D.ids.size > 0);
     btnZoomBack.disabled = st.zoomStack.length === 0;
+    btnZoomSel.title = btnZoomSel.disabled ? copy.rangeHint : copy.tlZoomToSel;
+    btnZoomBack.title = btnZoomBack.disabled ? copy.tlPanoramic : copy.tlZoomBack;
     const cw = readCachedTlWrapWidth(false);
     const ticks = omTraceComputeTicks(st.viewStartMs, st.viewEndMs, cw);
     const stepTxt = ticks.stepMs >= 1000 ? `${ticks.stepMs / 1000}s` : `${ticks.stepMs}ms`;
@@ -3586,7 +3609,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     }
 
     const turnClipBoxes = [];
-    const turnAccents = ['#60A5FA', '#9B82E0', '#D56C9E', '#34D399', '#D99126', '#22B8CF'];
+    const turnAccents = ['#60A5FA', '#9B82E0', '#D56C9E', '#49B49B', '#D99126', '#22B8CF'];
     const turns = st.fusion?.turns || [];
     for (let i = 0; i < turns.length; i += 1) {
       const t = turns[i];
@@ -5070,7 +5093,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const segs = [
       { k: copy.tlFilterThinking, ms: catMs.thinking, c: '#D56C9E' },
       { k: copy.tlFilterWait, ms: catMs.wait, c: '#E59543' },
-      { k: copy.tlFilterFile, ms: catMs.file, c: '#34D399' },
+      { k: copy.tlFilterFile, ms: catMs.file, c: '#49B49B' },
       { k: copy.tlFilterShell, ms: catMs.shell, c: '#D99126' },
       { k: copy.tlFilterSubagent, ms: catMs.subagent, c: '#8A9947' },
       { k: copy.tlFilterCompact, ms: catMs.compaction, c: '#9B82E0' }
@@ -5395,12 +5418,14 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const frag = doc.createDocumentFragment();
     for (let i = 0; i < st.wfRows.length; i += 1) {
       const r = st.wfRows[i];
-      const rowEl = doc.createElement('div');
+      const rowEl = doc.createElement('button');
+      rowEl.type = 'button';
       rowEl.style.height = `${WF_ROW_H}px`;
       if (r.kind === 'turn') {
         rowEl.className = 'om-tl-wf-row is-turn';
         rowEl.setAttribute('data-om-tl-wf-turn', String(r.turn));
-        const left = doc.createElement('div');
+        rowEl.setAttribute('aria-expanded', String(!r.closed));
+        const left = doc.createElement('span');
         left.className = 'om-tl-wf-row-left';
         const caret = doc.createElement('span');
         caret.className = `om-tl-caret${r.closed ? ' is-closed' : ''}`;
@@ -5427,7 +5452,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         rowEl.setAttribute('data-om-tl-wf-ev', ev.id);
         rowEl.setAttribute('data-om-tl-wf-idx', String(i));
         rowEl.style.paddingLeft = `${r.depth === 2 ? 22 : 12}px`;
-        const left = doc.createElement('div');
+        const left = doc.createElement('span');
         left.className = 'om-tl-wf-row-left';
         const dot = doc.createElement('span');
         dot.className = 'om-tl-dot';

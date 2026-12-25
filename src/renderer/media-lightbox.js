@@ -5732,16 +5732,18 @@
             continue;
           }
           if (rec.addedNodes && rec.addedNodes.length) {
+            const inComposer = Boolean(target.closest?.(syncPreindexScope));
             for (let j = 0; j < rec.addedNodes.length; j++) {
               const added = rec.addedNodes[j];
               if (!added || added.nodeType !== 1 || isPluginOwnPanelNode(added)) continue;
 
-              if (added.tagName === 'IMG') {
-                if (added.closest?.(syncPreindexScope)) {
-                  indexAttachmentThumbImg(added);
-                }
-              } else if (added.matches?.(syncPreindexScope) || added.closest?.(syncPreindexScope)) {
-                indexAttachmentThumbsInSubtree(added);
+              const isAttachmentRoot = added.getAttribute?.('data-queued-msg-id') != null
+                || added.classList?.contains?.('surface-composer')
+                || added.classList?.contains?.('composer-attachment')
+                || (added.getAttribute?.('data-testid') && added.matches?.(syncPreindexScope));
+              if (inComposer || isAttachmentRoot) {
+                if (added.tagName === 'IMG') indexAttachmentThumbImg(added);
+                else indexAttachmentThumbsInSubtree(added);
               }
               if (pendingAddedNodes.size >= MAX_PENDING_MUTATION_NODES) {
                 const oldest = pendingAddedNodes.values().next().value;

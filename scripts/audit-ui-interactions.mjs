@@ -55,6 +55,7 @@ function buildAuditFixtureHtml(opts = {}) {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const api = window.contextMeterAPI || {};
     const now = Date.now();
+    api.getGeminiResetStatus = async () => ({ ok: true, latestReset: null });
     const mockAccountsState = {
       activeAccountEmail: 'active@example.com',
       accounts: [
@@ -395,7 +396,7 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
       const activeCssOk = cssInfo.activeSelectors.some(s => selectorMatchesBase(el, s, ':active')) || isInputLike || isDisabled;
       const focusCssOk = cssInfo.focusSelectors.some(s => selectorMatchesBase(el, s, ':focus-visible') || selectorMatchesBase(el, s, ':focus')) || isDisabled;
       const hoverCssOk = cssInfo.hoverSelectors.some(s => selectorMatchesBase(el, s, ':hover')) || isInputLike || isDisabled;
-      const hoverStyleOk = (cursor === 'pointer' || cursor.includes('resize') || cursor === 'grab' || isInputLike || isDisabled) && hoverCssOk;
+      const hoverStyleOk = (cursor === 'pointer' || (tag === 'canvas' && cursor === 'crosshair') || cursor.includes('resize') || cursor === 'grab' || isInputLike || isDisabled) && hoverCssOk;
       const disabledHintOk = !isDisabled || Boolean(el.title || el.getAttribute('data-disabled-hint') || el.getAttribute('aria-describedby'));
 
       results.push({
