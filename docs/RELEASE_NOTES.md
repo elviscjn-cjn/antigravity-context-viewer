@@ -1,50 +1,54 @@
-# v1.1.56
+# v1.1.57
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.56_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.56_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.56.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.57_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.57_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.57_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.57.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Antigravity 2.43.1 Helium 自动起跑徽章闭环与多池起跑防饿死**. 在核心自动起跑配额池枚举中纳入 `shared_gemini_helium` 以支持配额看板展示 Helium 自动起跑徽章, 在多池评估循环遇到首池超时时回退复用快照并完整透传 `clientModelConfigs` 以避免后续池误入冷却, 同时在按账号查询状态时保留对应账号的 `lastAttempt` 记录.
-- **上下文解锁外部配置自愈与存储回收站崩溃残留防护**. 在二进制已匹配目标状态的幂等解锁分支中同步执行外部 CLI 配置校验与修复并保留 128k 变体上限; 在存储回收站还原时拦截未完成提交的 `staging` 残留事务并为压缩块解压补齐 `maxOutputLength` 上限.
-- **项目记忆尾部自定义 Markdown 无损保留与编辑输入法保护**. 允许项目记忆文件尾部存在用户自定义 Markdown 段落并在增删改查后原样保留, 编辑笔记时同步重算内容哈希并校验敏感凭据, 同时为记忆弹窗补齐输入法组合态 `Escape` 防误退守卫.
-- **右键中枢、动态背景与调色盘 2.43.1 双栏及 120Hz 流式减负**. 将右键菜单预览观察器与调色盘观察器升级为多栏集合缓存, 修复工作区文件树开启单击新标签时普通文件的打开联动与 `openPath` 失败系统回退; 支持动态背景跟随 `2.43.1` 活跃焦点或思考分栏并在长会话中跳过消息列表内部样式计算; 修复社区流 `401` 匿名降级身份残留与图片上传默认分支透传, 继续优化整体流畅性与稳定性.
+- **修复 --disk-only 改盘安装模式下配置备份与跨设备同步报 LIVE_BRIDGE_UNAVAILABLE (#557)**. 在 `modular-installer` Preload 桥接与 `meter-main` 主进程中补齐 `context-meter:config-backup-sync` 全链路 IPC 处理器, 并让 `config-backup-sync-ui` 在无独立 HTTP `live-host` 服务的 `--disk-only` 改盘注入模式下直接走 Electron IPC 完成配置导出、加密预览、导入、快照回滚与跨设备同步, 同时在 IPC 保存设置或切换模块后联动触发自动同步通知, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
+- 感谢 @VeiZhang 反馈并协助定位 Issue #557.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1156-en">
+<details id="v1157-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.56_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.56_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.56.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.57_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.57_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.57_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.57.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Antigravity 2.43.1 Helium Auto-Start Badges & Multi-Pool Anti-Starvation**. Included `shared_gemini_helium` in `QUOTA_AUTOSTART_POOLS` so Quota Board rows render Helium auto-start badges, preserved `clientModelConfigs` and unexpired snapshots across subsequent pools when an earlier pool times out, and filtered `audit` history per account scope to retain `lastAttempt`.
-- **Idempotent Context-Unlock Config Healing & Vault Staging Guards**. Synced external CLI context configs during idempotent unlock returns while preserving 128k host `origLimit` values, and blocked unfinalized `staging` transactions in `restoreReclaimedStorage` with bounded `gunzipAsync` `maxOutputLength` caps.
-- **Lossless Project-Memory Trailing Markdown & IME Escape Protection**. Preserved user-authored trailing Markdown sections across Project Memory reads and mutations without triggering false conflict locks, recomputed note IDs with credential checks on edits, and added IME `229` `Escape` guards in memory dialogs.
-- **2.43.1 Split-Pane & 120Hz Relief Across Context Menus, Dynamic Background & Color Picker**. Upgraded multi-pane conversation caches in `context-menu-hub` and `colors` with `blur` drag release, wired single-click aux-tab opening for regular workspace files with OS fallback on `openPath` errors, tracked focused/thinking `2.43.1` split panes in `dynamic-bg` while skipping message-list `getComputedStyle` walks, and cleared stale auth fields on HTTP 401 community fallbacks with explicit `defaultBranch` image uploads and continued performance and stability optimizations.
+- **Electron IPC Bridge for Config Backup & Cross-Device Sync in `--disk-only` Mode (#557)**. Wired `context-meter:config-backup-sync` across `modular-installer` Preload bindings, `meter-main` IPC handlers, and `config-backup-sync-ui` transport resolution so backup export, encrypted bundle preview, import, snapshot rollback, and folder/Gist/WebDAV sync work natively in `--disk-only` ASAR installations without requiring an HTTP `live-host` bridge, while triggering auto-sync notifications on IPC setting updates and delivering continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @VeiZhang for reporting Issue #557.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.57 - 2026-12-25
+
+### 简体中文
+- 为 `--disk-only` 改盘注入模式补齐「配置备份与跨设备同步」全部 8 条路由的 Electron Preload 与主进程 IPC 桥接, 消除导出、导入、快照与同步操作报 `LIVE_BRIDGE_UNAVAILABLE` 的问题 (#557), 并继续优化.
+
+### English
+- Bridged all 8 Config Backup & Cross-Device Sync routes over Electron Preload and main-process IPC so export, import, snapshots, and cross-device sync work natively in `--disk-only` ASAR mode without `LIVE_BRIDGE_UNAVAILABLE` errors (#557), with continued optimizations.
 
 ## v1.1.56 - 2026-12-25
 
