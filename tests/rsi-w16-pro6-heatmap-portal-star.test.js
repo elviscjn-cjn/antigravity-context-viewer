@@ -686,7 +686,7 @@ test('R16-12: quick-issue-pr-portal guards async await continuations after dispo
   modal1.querySelector('[data-testid="acv-submit-token-save"]').checked = true;
   const issuePromise = ctrlIssue.submitIssue();
   ctrlIssue.dispose();
-  submitIssueDef.resolve({ ok: true, issueNumber: 901, issueUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/901' });
+  submitIssueDef.resolve({ ok: true, issueNumber: 901, issueUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/901' });
   const issueRes = await issuePromise;
   assert.equal(issueRes.ok, true);
 
@@ -703,7 +703,7 @@ test('R16-12: quick-issue-pr-portal guards async await continuations after dispo
   modal2.querySelector('[data-testid="acv-submit-token-save"]').checked = true;
   const prPromise = ctrlPr.submitPr();
   ctrlPr.dispose();
-  submitPrDef.resolve({ ok: true, prNumber: 902, prUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/902' });
+  submitPrDef.resolve({ ok: true, prNumber: 902, prUrl: 'https://github.com/elvisc06/antigravity-context-viewer/pull/902' });
   const prRes = await prPromise;
   assert.equal(prRes.ok, true);
 

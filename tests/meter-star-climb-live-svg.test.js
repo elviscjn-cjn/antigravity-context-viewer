@@ -134,14 +134,20 @@ test('star-climb-live-svg: GitHub API 失败时从现有 SVG 兜底读取真实 
   }
 });
 
-test('star-climb-live-svg: 仓库双色 SVG 资产已移除 3,200+ 静态旧值', () => {
+test('star-climb-live-svg: 仓库双色 SVG 资产已移除 3,200+ 静态旧值且实时星标自洽', async () => {
+  const { extractStarsFromSvg, formatNumber } = await import('../scripts/generate-star-climb-svg.mjs');
   for (const filePath of [DARK_ASSET_PATH, LIGHT_ASSET_PATH]) {
     assert.ok(fs.existsSync(filePath), `Expected SVG asset to exist: ${filePath}`);
     const content = fs.readFileSync(filePath, 'utf8');
     assert.ok(!content.includes('3,200+'), `${path.basename(filePath)} must not contain 3,200+`);
-    assert.ok(content.includes('3,586'), `${path.basename(filePath)} should reflect current 3,586 stars`);
-    assert.ok(content.includes('71.7%'), `${path.basename(filePath)} should reflect 71.7% progress`);
-    assert.ok(content.includes('1,414'), `${path.basename(filePath)} should reflect 1,414 stars left`);
+    assert.ok(!content.includes('elviscjn-cjn'), `${path.basename(filePath)} must not contain legacy ID elviscjn-cjn`);
+    const stars = extractStarsFromSvg(content);
+    assert.ok(Number.isInteger(stars) && stars >= 3586, `${path.basename(filePath)} should have valid stars >= 3586 (got ${stars})`);
+    const expectedPct = `${(Math.round(Math.min(100, (stars / 5000) * 100) * 10) / 10).toFixed(1)}%`;
+    const expectedLeft = formatNumber(Math.max(0, 5000 - stars));
+    assert.ok(content.includes(formatNumber(stars)), `${path.basename(filePath)} should reflect ${formatNumber(stars)} stars`);
+    assert.ok(content.includes(expectedPct), `${path.basename(filePath)} should reflect ${expectedPct} progress`);
+    assert.ok(content.includes(expectedLeft), `${path.basename(filePath)} should reflect ${expectedLeft} stars left`);
   }
 });
 

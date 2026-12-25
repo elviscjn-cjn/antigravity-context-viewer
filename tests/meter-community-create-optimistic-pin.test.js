@@ -328,7 +328,7 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
   assert.equal(ghIssueRes.thread.number, 611);
 
   const ghPrRes = await submitCommunityPr(
-    { head: 'elviscjn-cjn:feat/gh-cli-pr', base: 'main', title: 'feat: gh cli write-through pr', body: 'Created via gh CLI.' },
+    { head: 'elvisc06:feat/gh-cli-pr', base: 'main', title: 'feat: gh cli write-through pr', body: 'Created via gh CLI.' },
     { ...ghOpts, nowMs: 1_007_000 }
   );
   assert.equal(ghPrRes.ok, true);
@@ -336,7 +336,7 @@ test('场景 3：后端写穿内存/磁盘快照 + 60s since 回退窗口（REST
   assert.equal(ghPrRes.author, COMMUNITY_REPO_OWNER);
   assert.equal(ghPrRes.thread.kind, 'pr');
   assert.equal(ghPrRes.thread.number, 612);
-  assert.equal(ghPrRes.thread.headLabel, 'elviscjn-cjn:feat/gh-cli-pr');
+  assert.equal(ghPrRes.thread.headLabel, 'elvisc06:feat/gh-cli-pr');
 
   const feedAfterGh = await fetchCommunityLoungeFeed({ mode: 'index', force: true }, { ...baseOpts, nowMs: 1_008_000 });
   assert.ok(feedAfterGh.threads.some((item) => item.number === 611), 'gh-cli 创建的 Issue 必须写穿快照立即可见');
@@ -413,10 +413,10 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
           number: 161, kind: 'issue', state: 'open', rawState: 'open', isPinned: true,
           title: 'Pinned General Hub #161',
           body: 'Welcome to #161.',
-          author: 'elviscjn-cjn', authorAssociation: 'OWNER', labels: [],
+          author: 'elvisc06', authorAssociation: 'OWNER', labels: [],
           commentsCount: 1, reactions: { '+1': 3 }, reactionsCount: 3,
           createdMs: nowMs - 86400_000, updatedMs: nowMs - 30_000,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
         },
         {
           number: 495, kind: 'issue', state: 'open', rawState: 'open', isPinned: false,
@@ -425,7 +425,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
           author: 'alice', authorAssociation: 'NONE', labels: [],
           commentsCount: 0, reactions: { '+1': 0 }, reactionsCount: 0,
           createdMs: nowMs - 7200_000, updatedMs: nowMs - 60_000,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/495'
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/495'
         },
         {
           number: 496, kind: 'pr', state: 'closed', rawState: 'closed', merged: true, isPinned: false,
@@ -434,7 +434,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
           author: 'leon', authorAssociation: 'CONTRIBUTOR', labels: [],
           commentsCount: 0, reactions: { '+1': 2 }, reactionsCount: 2,
           createdMs: nowMs - 3600_000, updatedMs: nowMs - 120_000,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/496',
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/pull/496',
           headLabel: 'leon:fix/495', baseRef: 'main'
         }
       ];
@@ -443,8 +443,8 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
       const createdRecords = new Map();
       const commentsByNum = new Map([[161, [{
         id: 'gh-16101', commentId: 16101, threadNumber: 161, floor: 1,
-        author: 'elviscjn-cjn', createdMs: nowMs - 30_000, body: 'Hello #161',
-        htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-16101',
+        author: 'elvisc06', createdMs: nowMs - 30_000, body: 'Hello #161',
+        htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-16101',
         reactions: { '+1': 0 }, reactionsCount: 0
       }]]]);
       const transportCalls = [];
@@ -462,7 +462,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
                 mode: 'index',
                 syncedAt: Date.now(),
                 authReady: true,
-                authLogin: 'elviscjn-cjn',
+                authLogin: 'elvisc06',
                 openIssuesCount: 2,
                 openPrsCount: 0,
                 threads: staleRemoteThreads.map((x) => ({ ...x })),
@@ -479,7 +479,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
                 number: num,
                 syncedAt: Date.now(),
                 authReady: true,
-                authLogin: 'elviscjn-cjn',
+                authLogin: 'elvisc06',
                 totalComments: cmts.length,
                 thread: { ...th, commentsCount: cmts.length },
                 comments: cmts.slice()
@@ -501,14 +501,14 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               rawState: 'open',
               title: finalTitle,
               body: finalBody,
-              author: 'elviscjn-cjn',
+              author: 'elvisc06',
               authorAssociation: 'OWNER',
               labels: [],
               commentsCount: 0,
               reactionsCount: 0,
               createdMs: now,
               updatedMs: now,
-              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/' + num,
+              htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/' + num,
               isPinned: false
             };
             createdRecords.set(num, thread);
@@ -521,7 +521,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               issueUrl: thread.htmlUrl,
               title: finalTitle,
               finalTitle,
-              author: 'elviscjn-cjn',
+              author: 'elvisc06',
               body: finalBody,
               thread
             };
@@ -540,7 +540,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               merged: false,
               title: body.title,
               body: finalBody,
-              author: 'elviscjn-cjn',
+              author: 'elvisc06',
               authorAssociation: 'OWNER',
               labels: [],
               commentsCount: 0,
@@ -549,7 +549,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               updatedMs: now,
               headLabel: body.head,
               baseRef: body.base || 'main',
-              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/' + num,
+              htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/pull/' + num,
               isPinned: false
             };
             createdRecords.set(num, thread);
@@ -562,7 +562,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               prUrl: thread.htmlUrl,
               title: body.title,
               finalTitle: body.title,
-              author: 'elviscjn-cjn',
+              author: 'elvisc06',
               body: finalBody,
               thread
             };
@@ -577,11 +577,11 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
               commentId: cid,
               threadNumber: num,
               floor: list.length + 1,
-              author: 'elviscjn-cjn',
+              author: 'elvisc06',
               authorAssociation: 'OWNER',
               createdMs: Date.now(),
               body: body.body,
-              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/' + num + '#issuecomment-' + cid,
+              htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/' + num + '#issuecomment-' + cid,
               reactions: { '+1': 0 },
               reactionsCount: 0
             };
@@ -682,7 +682,7 @@ test('场景 1 & 2（真 Chromium E2E）：创建 Issue（极速直创 + 完整�
       const headInput = page.querySelector('[data-field="pr-head"]');
       const prTitleInput = page.querySelector('[data-field="pr-title"]');
       const prBodyInput = page.querySelector('[data-field="pr-body"]');
-      headInput.value = 'elviscjn-cjn:fix/community-pin';
+      headInput.value = 'elvisc06:fix/community-pin';
       headInput.dispatchEvent(new Event('input', { bubbles: true }));
       prTitleInput.value = 'fix(community): keep created PR pinned in dialog';
       prTitleInput.dispatchEvent(new Event('input', { bubbles: true }));

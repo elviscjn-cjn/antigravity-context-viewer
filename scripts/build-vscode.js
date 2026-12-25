@@ -113,7 +113,7 @@ function buildContentTypesXml() {
 
 function buildVsixManifestXml(extPkg, nlsDefault = {}) {
   const id = escapeXml(extPkg.name || 'antigravity-context-viewer');
-  const publisher = escapeXml(extPkg.publisher || 'elviscjn-cjn');
+  const publisher = escapeXml(extPkg.publisher || 'elvisc06');
   const version = escapeXml(extPkg.version || '');
   const rawDisplayName = extPkg.displayName === '%ext.displayName%'
     ? (nlsDefault['ext.displayName'] || 'Antigravity Context Viewer')

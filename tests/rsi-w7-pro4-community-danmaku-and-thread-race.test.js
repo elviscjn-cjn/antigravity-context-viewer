@@ -366,7 +366,7 @@ function makeSampleThreads(count = 20) {
       isPinned: true,
       title: 'Community General Hall #161',
       body: 'Pinned hub thread.',
-      author: 'elviscjn-cjn',
+      author: 'elvisc06',
       authorAssociation: 'OWNER',
       labels: [],
       commentsCount: 1,
@@ -374,7 +374,7 @@ function makeSampleThreads(count = 20) {
       reactionsCount: 2,
       createdMs: baseMs - 86400_000,
       updatedMs: baseMs - 60_000,
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     },
     {
       number: 463,
@@ -392,7 +392,7 @@ function makeSampleThreads(count = 20) {
       reactionsCount: 1,
       createdMs: baseMs - 7200_000,
       updatedMs: baseMs - 30_000,
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463'
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/463'
     },
     {
       number: 471,
@@ -410,7 +410,7 @@ function makeSampleThreads(count = 20) {
       reactionsCount: 0,
       createdMs: baseMs - 3600_000,
       updatedMs: baseMs - 15_000,
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471'
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/471'
     }
   ];
 
@@ -432,7 +432,7 @@ function makeSampleThreads(count = 20) {
       reactionsCount: 0,
       createdMs: baseMs - i * 120_000,
       updatedMs: baseMs - i * 60_000,
-      htmlUrl: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${num}`
+      htmlUrl: `https://github.com/elvisc06/antigravity-context-viewer/issues/${num}`
     });
   }
   return threads;
@@ -455,7 +455,7 @@ test('R7-06A：按帖隔离 threadLoadSeqByNum，后台刷 #161 与筛选搜索�
           mode: 'index',
           syncedAt: Date.now(),
           authReady: true,
-          authLogin: 'elviscjn-cjn',
+          authLogin: 'elvisc06',
           threads,
           recentComments: []
         };
@@ -511,7 +511,7 @@ test('R7-06A：按帖隔离 threadLoadSeqByNum，后台刷 #161 与筛选搜索�
       commentId: 161001,
       threadNumber: 161,
       floor: 1,
-      author: 'elviscjn-cjn',
+      author: 'elvisc06',
       createdMs: Date.now(),
       body: 'Background 161 reply'
     }],
@@ -623,7 +623,7 @@ test('R7-06B：threadMutationEpochByNum 保护在途旧 loadThread 返回时不�
           mode: 'index',
           syncedAt: Date.now(),
           authReady: true,
-          authLogin: 'elviscjn-cjn',
+          authLogin: 'elvisc06',
           threads,
           recentComments: []
         };
@@ -658,7 +658,7 @@ test('R7-06B：threadMutationEpochByNum 保护在途旧 loadThread 返回时不�
           commentId: 463102,
           threadNumber: payload.number,
           floor: 2,
-          author: 'elviscjn-cjn',
+          author: 'elvisc06',
           authorAssociation: 'OWNER',
           createdMs: baseMs,
           body: payload.body,
@@ -751,7 +751,7 @@ test('R7-06C：replayPendingActionAfterAuth 完整透传 fromDanmaku 并于发�
           mode: 'index',
           syncedAt: Date.now(),
           authReady: isAuthed,
-          authLogin: isAuthed ? 'elviscjn-cjn' : '',
+          authLogin: isAuthed ? 'elvisc06' : '',
           threads,
           recentComments: []
         };
@@ -779,7 +779,7 @@ test('R7-06C：replayPendingActionAfterAuth 完整透传 fromDanmaku 并于发�
           commentId: 999001,
           threadNumber: payload.number,
           floor: 1,
-          author: 'elviscjn-cjn',
+          author: 'elvisc06',
           createdMs: Date.now(),
           body: payload.body
         }
@@ -787,7 +787,7 @@ test('R7-06C：replayPendingActionAfterAuth 完整透传 fromDanmaku 并于发�
     },
     startGithubAuth: async () => {
       isAuthed = true;
-      return { ok: true, status: 'authorized', login: 'elviscjn-cjn' };
+      return { ok: true, status: 'authorized', login: 'elvisc06' };
     }
   });
 
@@ -857,7 +857,7 @@ test('R7-07A & R7-07B：injectLiveDanmakuBubble 双点对称插入 + 单轨上�
           mode: 'index',
           syncedAt: Date.now(),
           authReady: true,
-          authLogin: 'elviscjn-cjn',
+          authLogin: 'elvisc06',
           threads,
           recentComments
         };
@@ -941,7 +941,7 @@ test('R7-07A & R7-07B：injectLiveDanmakuBubble 双点对称插入 + 单轨上�
       commentId: 990001,
       threadNumber: 161,
       floor: 29,
-      author: 'elviscjn-cjn',
+      author: 'elvisc06',
       createdMs: Date.now(),
       body: 'Paired live shot #1'
     }
@@ -965,7 +965,7 @@ test('R7-07A & R7-07B：injectLiveDanmakuBubble 双点对称插入 + 单轨上�
       commentId: 990002,
       threadNumber: 161,
       floor: 30,
-      author: 'elviscjn-cjn',
+      author: 'elvisc06',
       createdMs: Date.now(),
       body: 'Paired floating shot #2'
     }

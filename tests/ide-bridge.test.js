@@ -1028,7 +1028,7 @@ test('ide-bridge v1.0.16 同步路由: 会话导出/文件定位/外链打开/�
   assert.equal(openCtxMissing.ok, false);
   assert.equal(openCtxMissing.errorCode, 'unknown_item_id');
 
-  const extOk = await bridge.dispatch('/open-external', { url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer' });
+  const extOk = await bridge.dispatch('/open-external', { url: 'https://github.com/elvisc06/antigravity-context-viewer' });
   assert.equal(extOk.ok, true);
   assert.equal(extOk.opened, true);
   assert.equal(openedUrls.length, 1);

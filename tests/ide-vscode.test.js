@@ -715,10 +715,10 @@ test('buildVsix 与发布共存: 版本号同步、脱离仓库独立解压可�
   assert.equal(parsed.embed, 'ide-panel');
 
   const fakeAssets = [
-    { name: `antigravity-context-viewer_${rootPkg.version}.vsix`, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}.vsix` },
-    { name: `antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip`, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip` },
-    { name: `antigravity-context-viewer_${rootPkg.version}_plugin.zip`, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}_plugin.zip` },
-    { name: 'checksums.txt', browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${rootPkg.version}/checksums.txt` }
+    { name: `antigravity-context-viewer_${rootPkg.version}.vsix`, browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}.vsix` },
+    { name: `antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip`, browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip` },
+    { name: `antigravity-context-viewer_${rootPkg.version}_plugin.zip`, browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${rootPkg.version}/antigravity-context-viewer_${rootPkg.version}_plugin.zip` },
+    { name: 'checksums.txt', browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${rootPkg.version}/checksums.txt` }
   ];
   const pickedWin = core.findReleaseAsset(fakeAssets, 'win32', 'x64');
   assert.equal(pickedWin.packageAsset?.name, `antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip`);

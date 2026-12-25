@@ -30,14 +30,14 @@ function createMockGithubHubServer(seedOptions = {}) {
     issue463Comments.push({
       id: 463000 + i,
       user: {
-        login: i === issue463CommentCount ? 'elviscjn-cjn' : `thread_dev_${i}`,
+        login: i === issue463CommentCount ? 'elvisc06' : `thread_dev_${i}`,
         avatar_url: `https://avatars.githubusercontent.com/u/${4630 + i}?v=4`
       },
       author_association: i === issue463CommentCount ? 'OWNER' : 'CONTRIBUTOR',
       created_at: new Date(baseTs + i * 60_000).toISOString(),
       body: `Thread #463 real comment floor #${i}`,
-      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463#issuecomment-${463000 + i}`,
-      issue_url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/463',
+      html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/463#issuecomment-${463000 + i}`,
+      issue_url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/463',
       reactions: i === issue463CommentCount
         ? { '+1': 3, heart: 2, hooray: 1, rocket: 4, eyes: 2, laugh: 1, total_count: 13 }
         : { '+1': i % 3, heart: i % 2, hooray: 0, rocket: 0, eyes: 0, laugh: 0, total_count: (i % 3) + (i % 2) }
@@ -51,18 +51,18 @@ function createMockGithubHubServer(seedOptions = {}) {
       author_association: 'COLLABORATOR',
       created_at: new Date(baseTs + 10 * 60_000).toISOString(),
       body: 'Checked diff on PR #473, looks clean.',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-473001',
-      issue_url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/473',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473#issuecomment-473001',
+      issue_url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/473',
       reactions: { '+1': 2, rocket: 1 }
     },
     {
       id: 473002,
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/7002?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/7002?v=4' },
       author_association: 'OWNER',
       created_at: new Date(baseTs + 20 * 60_000).toISOString(),
       body: 'Merged into main, thanks!',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-473002',
-      issue_url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/473',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473#issuecomment-473002',
+      issue_url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/473',
       reactions: { total_count: 4 }
     }
   ];
@@ -74,8 +74,8 @@ function createMockGithubHubServer(seedOptions = {}) {
       author_association: 'NONE',
       created_at: new Date(baseTs + 5 * 60_000).toISOString(),
       body: 'Hello from pinned lobby #161!',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-161001',
-      issue_url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/161',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-161001',
+      issue_url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/161',
       reactions: { '+1': 1, total_count: 1 }
     }
   ];
@@ -92,14 +92,14 @@ function createMockGithubHubServer(seedOptions = {}) {
       state: 'open',
       title: 'Community Guestbook & General Hub',
       body: 'Welcome to the pinned lobby.\nLine two of #161 body.',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'community', color: '0e8a16' }],
       comments: issue161Comments.length,
       reactions: { '+1': 10, heart: 5, rocket: 3, total_count: 18 },
       created_at: new Date(baseTs - 86400_000).toISOString(),
       updated_at: new Date(baseTs + 5 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     }],
     [463, {
       number: 463,
@@ -113,7 +113,7 @@ function createMockGithubHubServer(seedOptions = {}) {
       reactions: { '+1': 4, heart: 2, hooray: 1, rocket: 3, eyes: 1, laugh: 2, total_count: 13 },
       created_at: new Date(baseTs - 3600_000).toISOString(),
       updated_at: new Date(baseTs + 200 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/463'
     }],
     [471, {
       number: 471,
@@ -127,7 +127,7 @@ function createMockGithubHubServer(seedOptions = {}) {
       reactions: { '+1': 2, total_count: 2 },
       created_at: new Date(baseTs - 7200_000).toISOString(),
       updated_at: new Date(baseTs + 90 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/471'
     }],
     [454, {
       number: 454,
@@ -141,8 +141,8 @@ function createMockGithubHubServer(seedOptions = {}) {
       reactions: { '+1': 1, total_count: 1 },
       created_at: new Date(baseTs - 5400_000).toISOString(),
       updated_at: new Date(baseTs + 180 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454',
-      pull_request: { url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/pulls/454' }
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/454',
+      pull_request: { url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/pulls/454' }
     }],
     [475, {
       number: 475,
@@ -157,23 +157,23 @@ function createMockGithubHubServer(seedOptions = {}) {
       reactions: { total_count: 0 },
       created_at: new Date(baseTs - 1800_000).toISOString(),
       updated_at: new Date(baseTs + 150 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/475',
-      pull_request: { url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/pulls/475' }
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/475',
+      pull_request: { url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/pulls/475' }
     }],
     [473, {
       number: 473,
       state: 'closed',
       title: 'feat(hub): add full two-way GitHub hub backend',
       body: 'Adds mode:index, mode:thread and per-thread commenting.',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'backend', color: '1d76db' }],
       comments: pr473Comments.length,
       reactions: { '+1': 6, rocket: 3, total_count: 9 },
       created_at: new Date(baseTs - 2400_000).toISOString(),
       updated_at: new Date(baseTs + 190 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473',
-      pull_request: { url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/pulls/473' }
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473',
+      pull_request: { url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/pulls/473' }
     }]
   ]);
 
@@ -210,7 +210,7 @@ function createMockGithubHubServer(seedOptions = {}) {
       draft: false,
       merged: true,
       merged_at: new Date(baseTs + 185 * 60_000).toISOString(),
-      head: { label: 'elviscjn-cjn:feat/gh-hub-backend', ref: 'feat/gh-hub-backend' },
+      head: { label: 'elvisc06:feat/gh-hub-backend', ref: 'feat/gh-hub-backend' },
       base: { ref: 'main' },
       additions: 318,
       deletions: 44,
@@ -269,7 +269,7 @@ function createMockGithubHubServer(seedOptions = {}) {
       author_association: 'CONTRIBUTOR',
       created_at: new Date(baseTs + 181 * 60_000).toISOString(),
       body: 'Pushed tooltip screenshot on PR #454.',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454#issuecomment-454001',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/454#issuecomment-454001',
       reactions: { '+1': 1, total_count: 1 }
     },
     issue161Comments[0]
@@ -701,7 +701,7 @@ test('1. mode:index 基础全量归一化（open/closed/draft/merged、补拉置
   assert.equal(t473.draft, false);
   assert.equal(t473.merged, true);
   assert.ok(t473.mergedAt, 'merged PR 应携带 mergedAt');
-  assert.equal(t473.headLabel, 'elviscjn-cjn:feat/gh-hub-backend');
+  assert.equal(t473.headLabel, 'elvisc06:feat/gh-hub-backend');
   assert.equal(t473.baseRef, 'main');
 
   assert.equal(res1.recentComments.length, 4);
@@ -876,7 +876,7 @@ test('3. mode:thread 100% 全量跨页拉取 >150 楼评论（一楼不漏）+ �
   assert.equal(issueThread.comments[174].floor, 175);
   assert.equal(issueThread.comments[174].commentId, 463175, '末楼必须为最新 #L175');
   assert.equal(issueThread.comments[174].threadNumber, 463);
-  assert.equal(issueThread.comments[174].author, 'elviscjn-cjn');
+  assert.equal(issueThread.comments[174].author, 'elvisc06');
   assert.equal(issueThread.comments[174].authorAssociation, 'OWNER');
   assert.deepEqual(issueThread.comments[174].reactions, {
     plusOne: 3,
@@ -917,7 +917,7 @@ test('3. mode:thread 100% 全量跨页拉取 >150 楼评论（一楼不漏）+ �
   assert.equal(prThread.thread.deletions, 44);
   assert.equal(prThread.thread.changedFiles, 5);
   assert.equal(prThread.thread.changed_files, 5);
-  assert.equal(prThread.thread.headLabel, 'elviscjn-cjn:feat/gh-hub-backend');
+  assert.equal(prThread.thread.headLabel, 'elvisc06:feat/gh-hub-backend');
   assert.equal(prThread.thread.baseRef, 'main');
   assert.equal(prThread.thread.mergeableState, 'clean');
   assert.equal(prThread.thread.mergeable_state, 'clean');

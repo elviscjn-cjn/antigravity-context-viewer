@@ -21,12 +21,12 @@
   "patternAllowlist": [
     {
       "id": "official-repo-url",
-      "regex": "https?://github\\.com/elviscjn-cjn/antigravity-context-viewer(?:/[^\\s)'\"<>]*)?",
+      "regex": "https?://github\\.com/(?:elvisc06|elviscjn-cjn)/antigravity-context-viewer(?:/[^\\s)'\"<>]*)?",
       "reason": "Official public GitHub repository URL for this project."
     },
     {
       "id": "official-github-handle",
-      "regex": "(?:github\\.com/|@)elviscjn-cjn\\b",
+      "regex": "(?:github\\.com/|@)(?:elvisc06|elviscjn-cjn)\\b",
       "reason": "Project maintainer public GitHub handle used in attribution and release links."
     },
     {

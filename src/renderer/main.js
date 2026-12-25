@@ -48487,7 +48487,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function openGithubRepo(pathSuffix = '') {
-    const url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer' + pathSuffix;
+    const url = 'https://github.com/elvisc06/antigravity-context-viewer' + pathSuffix;
     if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternal === 'function') {
       window.contextMeterAPI.openExternal(url);
     } else if (hasLiveHttpBridge()) {

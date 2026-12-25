@@ -1538,7 +1538,7 @@ test('online update and GitHub entry points: openExternal whitelist enforcement 
         latestVersion: '0.8.1',
         tagName: 'v0.8.1',
         releaseNotes: '新特性说明',
-        htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.1'
+        htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.1'
       };
     },
     applyUpdate: opts => { appliedUpdateOpts = opts; return { ok: true, version: '0.8.1' }; }
@@ -1546,7 +1546,7 @@ test('online update and GitHub entry points: openExternal whitelist enforcement 
   const api = h.sandbox.__AGContextMeter;
 
   h.elements.get('btn-github-repo').click();
-  assert.equal(openedUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer');
+  assert.equal(openedUrl, 'https://github.com/elvisc06/antigravity-context-viewer');
 
   h.elements.get('btn-check-update').click();
   await h.flush();
@@ -1557,7 +1557,7 @@ test('online update and GitHub entry points: openExternal whitelist enforcement 
   assert.match(h.elements.get('up-pop-ver').textContent, /v0\.8\.1/);
 
   h.elements.get('btn-view-release-page').click();
-  assert.equal(openedUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.1');
+  assert.equal(openedUrl, 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.1');
 
   h.elements.get('btn-apply-update').click();
   await h.flush();
@@ -4527,7 +4527,7 @@ test('Issue #22: applyAppUpdate 在严格模式下不因未声明 currentVer 报
         latestVersion: curVer,
         tagName: `v${curVer}`,
         releaseNotes: 'Fix update flow',
-        htmlUrl: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${curVer}`
+        htmlUrl: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${curVer}`
       }),
       applyUpdate: async () => ({
         ok: true,
@@ -6450,7 +6450,7 @@ test('弹窗顶栏布局回迁: 简繁EN语言切换、GitHub入口与检查更�
         version: '0.8.9-beta.1',
         tagName: 'v0.8.9-beta.1',
         releaseNotes: '新特性说明',
-        htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.9-beta.1'
+        htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.9-beta.1'
       };
     }
   };

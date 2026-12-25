@@ -276,5 +276,13 @@
       "url": "https://github.com/2730184513"
     }
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elvisc06/antigravity-context-viewer.git"
+  },
+  "homepage": "https://github.com/elvisc06/antigravity-context-viewer#readme",
+  "bugs": {
+    "url": "https://github.com/elvisc06/antigravity-context-viewer/issues"
+  },
   "license": "MIT"
 }

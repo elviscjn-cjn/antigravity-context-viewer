@@ -161,11 +161,11 @@ async function runIsolatedVerification() {
       assets: [
         {
           name: testZipName,
-          browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.3/${testZipName}`
+          browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.3/${testZipName}`
         },
         {
           name: 'checksums.txt',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.3/checksums.txt'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.3/checksums.txt'
         }
       ]
     }

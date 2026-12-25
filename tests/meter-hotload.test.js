@@ -936,8 +936,8 @@ test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干
             published_at: '2026-11-16T10:00:00Z',
             body: 'hotload candidate',
             assets: [
-              { name: 'checksums.txt', browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.8/checksums.txt' },
-              { name: targetAssetName, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.8/${targetAssetName}` }
+              { name: 'checksums.txt', browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.8/checksums.txt' },
+              { name: targetAssetName, browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.8/${targetAssetName}` }
             ]
           }]);
         }
@@ -1101,7 +1101,7 @@ test('热加载 7：PROJECT_VERSION 精确跟随本插件 package.json 但不误
           currentVersion: '0.8.8',
           latestVersion: '0.8.9',
           releaseNotes: 'note',
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.9'
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.9'
         }),
         applyUpdate: async () => ({
           ok: true,

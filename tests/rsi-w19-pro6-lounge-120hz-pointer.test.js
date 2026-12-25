@@ -703,7 +703,7 @@ test('R19-12: floating drag, floating resize, and composer resizeGrip use single
       reactions: {},
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     }
   ];
 
@@ -1026,7 +1026,7 @@ test('Chromium E2E: 120Hz streaming observer zero-storm, pointer blur/cancel rec
             reactions: {},
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+            htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
           }],
           recentComments: [],
           openIssuesCount: 1,

@@ -138,7 +138,7 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
           title: 'Community General Lounge',
           body: 'General lounge opening post.',
           markdownBody: 'General lounge opening post.',
-          author: 'elviscjn-cjn',
+          author: 'elvisc06',
           authorAssociation: 'OWNER',
           labels: [],
           commentsCount: 1,
@@ -146,7 +146,7 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
           reactions: { '+1': 4 },
           createdAt: new Date(Date.now() - 86400_000).toISOString(),
           updatedAt: new Date(Date.now() - 60_000).toISOString(),
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
         }
       ];
 

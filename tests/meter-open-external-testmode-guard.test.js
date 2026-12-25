@@ -332,7 +332,7 @@ test('生产环境兼容性验证: 注入受控 fake _spawnExternal 并在无测
       pid: process.pid
     });
 
-    const targetUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer';
+    const targetUrl = 'https://github.com/elvisc06/antigravity-context-viewer';
     const fakeCalls = [];
     const fakeSpawn = (cmd, args, opts) => {
       const record = { cmd, args, opts, unrefCalled: false, errorListenerAttached: false };

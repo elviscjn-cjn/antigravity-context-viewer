@@ -266,7 +266,7 @@ test('2. 已 Star 新账号领取成功、编号锁定、<=5000 创始金徽章�
   const recentStarIso = new Date(nowMs - 2 * 3600 * 1000).toISOString();
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 3201 }));
       return;
@@ -274,7 +274,7 @@ test('2. 已 Star 新账号领取成功、编号锁定、<=5000 创始金徽章�
     if (req.url.startsWith('/users/elvis-founder/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentStarIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentStarIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -351,7 +351,7 @@ test('3. 历史早期 starred_at 老用户按幂次曲线估算编号且永久�
   let liveStars = 3500;
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: liveStars }));
       return;
@@ -359,7 +359,7 @@ test('3. 历史早期 starred_at 老用户按幂次曲线估算编号且永久�
     if (req.url.startsWith('/users/early-og/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: oldStarIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: oldStarIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -406,7 +406,7 @@ test('4. 超过 5,000 Star 后新领取用户分档为 early 普通早期成员�
   const recentStarIso = new Date(nowMs - 30 * 60 * 1000).toISOString();
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 5120 }));
       return;
@@ -414,7 +414,7 @@ test('4. 超过 5,000 Star 后新领取用户分档为 early 普通早期成员�
     if (req.url.startsWith('/users/late-early-user/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentStarIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentStarIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -448,7 +448,7 @@ test('5. 重启后（重新加载 collector 与 renderer）徽章编号与专属
   const recentStarIso = new Date(nowMs - 10 * 60 * 1000).toISOString();
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 3456 }));
       return;
@@ -456,7 +456,7 @@ test('5. 重启后（重新加载 collector 与 renderer）徽章编号与专属
     if (req.url.startsWith('/users/persist-hero/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentStarIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentStarIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -508,7 +508,7 @@ test('6. 6 小时缓存命中零请求；离线断网与 403 限流静默降级�
   let serverMode = 'ok';
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       repoHits += 1;
       if (serverMode === 'rate_limit') {
         res.writeHead(403, {
@@ -883,7 +883,7 @@ test('10. 一机单次永久绑定锁死：禁止改绑其他账号且 savePlugi
   const recentIso = new Date(nowMs - 5 * 60 * 1000).toISOString();
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 11 }));
       return;
@@ -891,7 +891,7 @@ test('10. 一机单次永久绑定锁死：禁止改绑其他账号且 savePlugi
     if (req.url.startsWith('/users/first-owner/starred') || req.url.startsWith('/users/second-attacker/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -964,7 +964,7 @@ test('11. 机器指纹封条 cyber-nameplate-seal.json 防跨机拷贝传播校�
   const recentIso = new Date(nowMs - 5 * 60 * 1000).toISOString();
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 11 }));
       return;
@@ -972,7 +972,7 @@ test('11. 机器指纹封条 cyber-nameplate-seal.json 防跨机拷贝传播校�
     if (req.url.startsWith('/users/alice-dev/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -1052,7 +1052,7 @@ test('11. 机器指纹封条 cyber-nameplate-seal.json 防跨机拷贝传播校�
   }
 });
 
-test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作者环境可正常校验', async () => {
+test('12. 非作者机器严禁冒填仓库作者保留账号 elvisc06，作者环境可正常校验', async () => {
   const tmpStranger = createTempSettingsPath();
   const tmpAuthor = createTempSettingsPath();
   const nowMs = Date.parse('2026-12-22T03:20:00Z');
@@ -1061,15 +1061,15 @@ test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作
 
   const srv = await createMockGithubServer((req, res) => {
     githubApiHits += 1;
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 11 }));
       return;
     }
-    if (req.url.toLowerCase().startsWith('/users/elviscjn-cjn/starred')) {
+    if (req.url.toLowerCase().startsWith('/users/elvisc06/starred')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([
-        { starred_at: recentIso, repo: { full_name: 'elviscjn-cjn/antigravity-context-viewer' } }
+        { starred_at: recentIso, repo: { full_name: 'elvisc06/antigravity-context-viewer' } }
       ]));
       return;
     }
@@ -1079,7 +1079,7 @@ test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作
 
   try {
     const blocked1 = await collector.verifyStarBadgeAsync(
-      { username: 'elviscjn-cjn' },
+      { username: 'elvisc06' },
       {
         settingsPath: tmpStranger.settingsPath,
         apiBaseUrl: srv.baseUrl,
@@ -1106,7 +1106,7 @@ test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作
     assert.equal(githubApiHits, 0, '非作者机器冒填作者号应在发起远端请求前直接拦截');
 
     const allowedAuthor = await collector.verifyStarBadgeAsync(
-      { username: 'elviscjn-cjn' },
+      { username: 'elvisc06' },
       {
         settingsPath: tmpAuthor.settingsPath,
         apiBaseUrl: srv.baseUrl,
@@ -1116,7 +1116,7 @@ test('12. 非作者机器严禁冒填仓库作者保留账号 elviscjn-cjn，作
     );
     assert.equal(allowedAuthor.ok, true);
     assert.equal(allowedAuthor.badgeNumber, 11);
-    assert.equal(allowedAuthor.starBadge.username, 'elviscjn-cjn');
+    assert.equal(allowedAuthor.starBadge.username, 'elvisc06');
   } finally {
     await srv.close();
     tmpStranger.cleanup();
@@ -1133,14 +1133,14 @@ test('13. 探测本机已登录 gh CLI 并支持插件内一键真点 Star 铸�
     if (args[0] === 'api' && args[1] === 'user') {
       return { ok: true, stdout: 'cyber-pilot\n', stderr: '', code: 0 };
     }
-    if (args[0] === 'api' && args[1] === '-X' && args[2] === 'PUT' && args[3] === '/user/starred/elviscjn-cjn/antigravity-context-viewer') {
+    if (args[0] === 'api' && args[1] === '-X' && args[2] === 'PUT' && args[3] === '/user/starred/elvisc06/antigravity-context-viewer') {
       return { ok: true, stdout: '', stderr: '', code: 0 };
     }
     return { ok: false, stdout: '', stderr: 'unexpected command', code: 1 };
   };
 
   const srv = await createMockGithubServer((req, res) => {
-    if (req.url === '/repos/elviscjn-cjn/antigravity-context-viewer') {
+    if (req.url === '/repos/elvisc06/antigravity-context-viewer') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ stargazers_count: 11 }));
       return;
@@ -1201,7 +1201,7 @@ test('13. 探测本机已登录 gh CLI 并支持插件内一键真点 Star 铸�
     assert.equal(minted.tier, 'founder');
     assert.equal(minted.starBadge.username, 'cyber-pilot');
     assert.equal(minted.starBadge.founderThemeActive, true);
-    assert.ok(ghCalls.includes('api -X PUT /user/starred/elviscjn-cjn/antigravity-context-viewer'));
+    assert.ok(ghCalls.includes('api -X PUT /user/starred/elvisc06/antigravity-context-viewer'));
 
     const vm = starBadgeUi.buildStarBadgeViewModel(minted.starBadge, {
       t: (k, p) => {

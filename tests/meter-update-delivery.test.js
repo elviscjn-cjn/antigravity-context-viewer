@@ -229,15 +229,15 @@ test('交付验证 2: 隔离环境模拟更新检查 (checkUpdateAsync)', async 
       name: 'v0.9.0 实验性上下文加长正式集成',
       body: '# v0.9.0\n<details open>\n<summary><b>简体中文</b></summary>\n\n1. 引入上下文加长功能\n2. 零外部依赖\n3. 支持恢复官方原版\n</details>\n<details><summary>English</summary>English notes</details>',
       published_at: '2026-11-12T00:00:00Z',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.0',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.0',
       assets: [
         {
           name: 'antigravity-context-viewer_0.9.0_windows_amd64.zip',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/antigravity-context-viewer_0.9.0_windows_amd64.zip'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/antigravity-context-viewer_0.9.0_windows_amd64.zip'
         },
         {
           name: 'checksums.txt',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt'
         }
       ]
     }
@@ -284,15 +284,15 @@ test('交付验证 3: 隔离环境更新下载、校验与解压安装完整演�
       tag_name: 'v0.9.0',
       name: 'v0.9.0',
       published_at: '2026-11-12T00:00:00Z',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.0',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.0',
       assets: [
         {
           name: zipName,
-          browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/${zipName}`
+          browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/${zipName}`
         },
         {
           name: 'checksums.txt',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt'
         }
       ]
     }
@@ -358,15 +358,15 @@ test('交付验证 4: 版本升级识别矩阵（0.8.0 识别 0.8.1 为新版本
       name: 'v0.8.1 修复版本',
       body: '1. 修复原生 helper 缺失\n2. 异步非阻塞状态判定',
       published_at: '2026-11-12T12:00:00Z',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.1',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.1',
       assets: [
         {
           name: 'antigravity-context-viewer_0.8.1_windows_amd64.zip',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.1/antigravity-context-viewer_0.8.1_windows_amd64.zip'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.1/antigravity-context-viewer_0.8.1_windows_amd64.zip'
         },
         {
           name: 'checksums.txt',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.1/checksums.txt'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.1/checksums.txt'
         }
       ]
     },
@@ -375,11 +375,11 @@ test('交付验证 4: 版本升级识别矩阵（0.8.0 识别 0.8.1 为新版本
       name: 'v0.8.0 历史版本',
       body: '历史初始版本',
       published_at: '2026-11-10T12:00:00Z',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.0',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.0',
       assets: [
         {
           name: 'antigravity-context-viewer_0.8.0_windows_amd64.zip',
-          browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.8.0/antigravity-context-viewer_0.8.0_windows_amd64.zip'
+          browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.8.0/antigravity-context-viewer_0.8.0_windows_amd64.zip'
         }
       ]
     }
@@ -483,7 +483,7 @@ test('Issue #22: API 403/429 限流时自动回退官方 releases.atom + expande
   <entry>
     <id>tag:github.com,2008:Repository/1/v0.9.2</id>
     <updated>2026-11-15T12:00:00Z</updated>
-    <link rel="alternate" type="text/html" href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.2"/>
+    <link rel="alternate" type="text/html" href="https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.2"/>
     <title>v0.9.2</title>
     <content type="html">&lt;p&gt;支持官方 Web 回退通道&lt;/p&gt;</content>
   </entry>
@@ -491,11 +491,11 @@ test('Issue #22: API 403/429 限流时自动回退官方 releases.atom + expande
 
     const expandedHtml = `
       <ul>
-        <li><a href="https://evil.example.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/${zipName}">Evil Mirror</a></li>
-        <li><a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/../evil/${zipName}">Traversal</a></li>
-        <li><a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.1/${zipName}">Wrong Tag</a></li>
-        <li><a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/${zipName}">Valid Zip</a></li>
-        <li><a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt">Valid Checksum</a></li>
+        <li><a href="https://evil.example.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/${zipName}">Evil Mirror</a></li>
+        <li><a href="/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/../evil/${zipName}">Traversal</a></li>
+        <li><a href="/elvisc06/antigravity-context-viewer/releases/download/v0.9.1/${zipName}">Wrong Tag</a></li>
+        <li><a href="/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/${zipName}">Valid Zip</a></li>
+        <li><a href="/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt">Valid Checksum</a></li>
       </ul>`;
 
     const requestedUrls = [];
@@ -508,11 +508,11 @@ test('Issue #22: API 403/429 限流时自动回退官方 releases.atom + expande
       }
       if (url === OFFICIAL_RELEASES_ATOM) return atomXml;
       if (url === `${OFFICIAL_RELEASES_WEB_BASE}/expanded_assets/v0.9.2`) return expandedHtml;
-      if (url === `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt` && opts.streamTo) {
+      if (url === `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt` && opts.streamTo) {
         opts.streamTo.end(Buffer.from(checksumTxt, 'utf8'));
         return;
       }
-      if (url === `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/${zipName}` && opts.streamTo) {
+      if (url === `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/${zipName}` && opts.streamTo) {
         opts.streamTo.end(zipBuf);
         return;
       }
@@ -579,12 +579,12 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
       if (url === OFFICIAL_RELEASES_ATOM) throw new Error('atom temporarily down');
       if (url === OFFICIAL_RELEASES_LATEST) {
         return {
-          data: '<html><head><link rel="canonical" href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.5"></head></html>',
-          finalUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.5'
+          data: '<html><head><link rel="canonical" href="https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.5"></head></html>',
+          finalUrl: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.5'
         };
       }
       if (url === `${OFFICIAL_RELEASES_WEB_BASE}/expanded_assets/v0.9.5`) {
-        return '<a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt">cs</a>';
+        return '<a href="/elvisc06/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt">cs</a>';
       }
       throw new Error(`Unexpected: ${url}`);
     }
@@ -610,7 +610,7 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
     _requestGithubUrl: async (url) => {
       if (url === OFFICIAL_RELEASES_API) return JSON.stringify({ message: 'API rate limit exceeded' });
       if (url === OFFICIAL_RELEASES_ATOM) throw new Error('502');
-      if (url === OFFICIAL_RELEASES_LATEST) return { data: '', finalUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.5' };
+      if (url === OFFICIAL_RELEASES_LATEST) return { data: '', finalUrl: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.5' };
       if (url.includes('expanded_assets')) return '<div>broken structure with no valid links</div>';
       throw new Error('unexpected');
     }
@@ -619,11 +619,11 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
   assert.match(badAssetsApply.error, /结构异常|手动下载/);
   assert.match(badAssetsApply.htmlUrl, /\/releases\/tag\/v0\.9\.5$/);
 
-  assert.equal(isAllowedDownloadRedirectUrl('/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.5', OFFICIAL_RELEASES_LATEST), true);
+  assert.equal(isAllowedDownloadRedirectUrl('/elvisc06/antigravity-context-viewer/releases/tag/v0.9.5', OFFICIAL_RELEASES_LATEST), true);
   assert.equal(isAllowedDownloadRedirectUrl('https://evil.com/x.zip', OFFICIAL_RELEASES_LATEST), false);
-  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), true);
-  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/../v0.8.0/checksums.txt', 'checksums.txt', 'v0.9.5'), false);
-  assert.equal(isOfficialAssetDownloadUrl('https://user:pass@github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), false);
+  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), true);
+  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.5/../v0.8.0/checksums.txt', 'checksums.txt', 'v0.9.5'), false);
+  assert.equal(isOfficialAssetDownloadUrl('https://user:pass@github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.5/checksums.txt', 'checksums.txt', 'v0.9.5'), false);
   assert.equal(parseExpandedAssetsHtml('<a href="/other-owner/repo/releases/download/v0.9.5/checksums.txt">x</a>', 'v0.9.5').length, 0);
 
   const badShaRes = await applyUpdateAsync({
@@ -636,10 +636,10 @@ test('Issue #22: 429 限流且 atom 失败时兜底 releases/latest，同时拦�
       if (url === OFFICIAL_RELEASES_API) {
         return JSON.stringify([{
           tag_name: 'v0.9.2',
-          html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.2',
+          html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.2',
           assets: [
-            { name: zipName, browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/${zipName}` },
-            { name: 'checksums.txt', browser_download_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt' }
+            { name: zipName, browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/${zipName}` },
+            { name: 'checksums.txt', browser_download_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.2/checksums.txt' }
           ]
         }]);
       }
@@ -678,11 +678,11 @@ test('Issue #22: requestGithubUrl 相对重定向跟随、Authorization 不泄�
         res.resume = () => { };
         if (opts.hostname === 'github.com' && opts.path === new URL(OFFICIAL_RELEASES_LATEST).pathname) {
           res.statusCode = 302;
-          res.headers = { location: '/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.6' };
+          res.headers = { location: '/elvisc06/antigravity-context-viewer/releases/tag/v0.9.6' };
           process.nextTick(() => cb(res));
           return;
         }
-        if (opts.hostname === 'github.com' && opts.path === '/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.6') {
+        if (opts.hostname === 'github.com' && opts.path === '/elvisc06/antigravity-context-viewer/releases/tag/v0.9.6') {
           res.statusCode = 200;
           res.headers = {};
           process.nextTick(() => {
@@ -709,7 +709,7 @@ test('Issue #22: requestGithubUrl 相对重定向跟随、Authorization 不泄�
 
     const webRes = await requestGithubUrl(OFFICIAL_RELEASES_LATEST, { resolveWithMeta: true });
     assert.equal(webRes.data, '<html>ok-tag-page</html>');
-    assert.equal(webRes.finalUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.6');
+    assert.equal(webRes.finalUrl, 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.6');
     assert.equal(seenRequests[0].headers.Authorization, undefined, '非 API 域禁止携带 GitHub Token');
     assert.equal(seenRequests[1].headers.Authorization, undefined, '重定向目标禁止携带 GitHub Token');
 
@@ -735,7 +735,7 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
         draft: false,
         prerelease: true,
         published_at: '2026-11-20T01:00:00Z',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.9-beta.2',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.9-beta.2',
         body: 'Beta 2',
         assets: []
       },
@@ -744,7 +744,7 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
         draft: false,
         prerelease: true,
         published_at: '2026-11-19T01:00:00Z',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.9-beta.1',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.9-beta.1',
         body: 'Beta 1',
         assets: []
       }
@@ -786,7 +786,7 @@ test('交付验证 8: 预发布与正式版通道隔离、beta 升级正式版�
           draft: false,
           prerelease: false,
           published_at: '2026-11-25T01:00:00Z',
-          html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.9',
+          html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.9',
           body: 'Stable 0.8.9',
           assets: []
         }
@@ -941,7 +941,7 @@ test('applyUpdateAsync 支持指定 prerelease 版本（如 0.9.0-beta.1）透�
           draft: false,
           prerelease: true,
           published_at: '2026-11-22T14:00:00Z',
-          html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.9.0-beta.1',
+          html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.9.0-beta.1',
           assets: []
         }
       ]);

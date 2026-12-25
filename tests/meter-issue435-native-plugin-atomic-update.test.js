@@ -37,7 +37,7 @@ function normalizeRel(baseDir, targetPath) {
 }
 
 function buildOfficialReleaseFetcher({ version, pluginZip, checksumTxt, downloadedUrls = [] }) {
-  const baseUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${version}`;
+  const baseUrl = `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${version}`;
   const checksumUrl = `${baseUrl}/checksums.txt`;
   const pluginZipUrl = `${baseUrl}/${pluginZip.name}`;
   const pluginZipBuf = fs.readFileSync(pluginZip.path);
@@ -48,7 +48,7 @@ function buildOfficialReleaseFetcher({ version, pluginZip, checksumTxt, download
       prerelease: false,
       draft: false,
       published_at: '2026-12-21T00:00:00Z',
-      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${version}`,
+      html_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${version}`,
       body: `Release v${version} notes`,
       assets: [
         { name: 'checksums.txt', browser_download_url: checksumUrl },
@@ -571,7 +571,7 @@ test('场景 4: extractRendererBundleVersion 兼容真实产物、极简桩不�
         name: `v${pkg.version}`,
         draft: false,
         prerelease: false,
-        html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${pkg.version}`,
+        html_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${pkg.version}`,
         assets: []
       }])
     });
@@ -668,7 +668,7 @@ test('场景 5: live-host /native-migration-status 与 /check-update 透传原�
         name: `v${pkg.version}`,
         draft: false,
         prerelease: false,
-        html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${pkg.version}`,
+        html_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${pkg.version}`,
         assets: []
       }])
     });

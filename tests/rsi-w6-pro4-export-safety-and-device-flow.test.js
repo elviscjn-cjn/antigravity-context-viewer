@@ -479,7 +479,7 @@ test('R6-07 5: pollGithubBrowserAuth 单会话在途互斥复用锁阻止并发�
 test('R6-07 6: requestGithubJsonAsync 与 requestGithubJsonSingleHopAsync 统一截止时间扣减、signal 中断与 tunnelSocket.destroy 兜底', async (t) => {
   const hopBudgets = [];
   const redirectRes = await submitMod.requestGithubJsonAsync({
-    url: 'https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues',
+    url: 'https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues',
     method: 'GET',
     timeoutMs: 160
   }, {

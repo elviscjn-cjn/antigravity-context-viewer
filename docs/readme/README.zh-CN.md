@@ -8,9 +8,9 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer"><img src="https://img.shields.io/badge/Star%20%E6%94%AF%E6%8C%81%E9%A1%B9%E7%9B%AE-%E2%98%85-d4a537?style=flat-square&amp;logo=github" alt="Star 支持项目" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elvisc06/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer"><img src="https://img.shields.io/badge/Star%20%E6%94%AF%E6%8C%81%E9%A1%B9%E7%9B%AE-%E2%98%85-d4a537?style=flat-square&amp;logo=github" alt="Star 支持项目" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elvisc06/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
   <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
@@ -32,9 +32,9 @@
 <p align="center"><b>最新版本 v1.1.68 (2026-12-25)</b> · 修复 Antigravity 2.43.1 展开后的思考摘要正文兄弟折叠结构未翻译与超长思考段落键值映射问题并严格隔离同级正式回复 (#563)、修复 `/compact` 压缩完成后发送新消息进入 `PreInvocation` 时上一轮末尾压缩旋转提示滞留不消失的问题、继续优化思考态毛玻璃合成层回收与高频打字零同步回流 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
-<p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
+<p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/hero.webp" width="1040" alt="Antigravity 真实桌面客户端三栏界面与十二卡工作台" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/hero.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/hero.webp" width="1040" alt="Antigravity 真实桌面客户端三栏界面与十二卡工作台" /></a></p>
 
 <a id="tour"></a>
 
@@ -46,37 +46,37 @@
 
 精简概览与顶栏常驻遥测胶囊实时呈现 5 分钟缓存倒计时、TTFT 首字延迟、流式速度与距 97% 压缩线的余量. 打开十二卡可定制工作台可自由拖拽排序与调整列宽, 在上下文解剖中通过 WizTree 存储格子下钻直读技能、规则、MCP 与文件原文. 在请求流谱中点选单步或框选区间, 在协同面板以 Astro 编队查看多代理分工并本地生成交接提示词.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-context.webp" width="960" alt="十二卡可定制工作台与上下文解剖 WizTree 下钻" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-context.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-context.webp" width="960" alt="十二卡可定制工作台与上下文解剖 WizTree 下钻" /></a></p>
 
 ### 02　判断本周额度能否撑到重置
 
 对照共享池的 5H 和 7D 双窗口, 结合本地消耗估算剩余 Token 与耗尽时间. 从左侧栏账号卡片直接展开多账号悬浮快切浮窗, 查看 Pro 与 Ultra 方案快照及自动切号规则. 在模型横向比较中按多档日期窗口对比多模型首字延迟与流式生成速度.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-usage-quota.webp" width="960" alt="多账号快捷切号、5H 与 7D 额度预测和多模型速度对比" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-usage-quota.webp" width="960" alt="多账号快捷切号、5H 与 7D 额度预测和多模型速度对比" /></a></p>
 
 ### 03　从一天的用量定位到会话
 
 顶部五格指标条与四大周期汇总卡并列呈现累计、今日、本月与年度体量. 在跨会话汇总中合并桌面端与 CLI 本地账本, 按日期范围、项目、工具、技能或命令筛选会话. 在分析子页中核查按模型成本分布、API 参考价值、请求级明细台账、缓存记录与多币种订阅核算.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-analytics-cost.webp" width="960" alt="个人用量主页跨会话汇总、按模型成本分布与请求明细台账" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-analytics-cost.webp" width="960" alt="个人用量主页跨会话汇总、按模型成本分布与请求明细台账" /></a></p>
 
 ### 04　五大周期多维读透 Token 活动
 
 覆盖每天 52 周自适应分位热力图、近 19 周热力加柱图与近四月日历, 每周趋势与七日拆解, 每月脉冲波形、周际山脊与月相刻盘三视图, 今年 12 个月年度总览以及累计总量全周期曲线. 热力图底部直接标出五档真实 Token 区间数值, 五档色阶支持逐格独立自定义.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-monthly-charts.webp" width="960" alt="52 周自适应分位热力图五档区间图例与月度多维脉冲波形" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-monthly-charts.webp" width="960" alt="52 周自适应分位热力图五档区间图例与月度多维脉冲波形" /></a></p>
 
 ### 05　在对话中继续工作
 
 输入框支持四色极光流光、Tab 实时打字幽灵预测与对话草稿可选恢复. 回复内内置 4 档响应式本地媒体画廊与缩放灯箱, 支持长代码块自动折叠、右键定位本地文件与任意轮次分支. 左侧栏提供 45° 快捷置顶图钉与九态实时状态胶囊, 支持精选轮次导出 Markdown、PDF 或 HTML, 并可用独立 cli-ui 看板并排查看多命令行会话.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-interactions.webp" width="960" alt="输入框四色流光、幽灵预测、代码块折叠与响应式本地媒体画廊" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-interactions.webp" width="960" alt="输入框四色流光、幽灵预测、代码块折叠与响应式本地媒体画廊" /></a></p>
 
 ### 06　按工作区配置面板与外部模型
 
 原生集成独立 Context Viewer 设置分类页, 分别保存精简和完整模式预设. 内置外部模型 API 直连配置中心（支持 11 大官方品牌矢量图标自动挂载与子代理路由）、模型独立上下文预算、压缩后自动记忆回注、WSL2 原生插件跨端自动桥接、两阶段原子在线更新自愈、24K 流光黑金主题与 5K 纪念赛博铭牌及 21 种面板语言. 桌面端专属能力及适用条件见下方说明.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp" width="960" alt="原生集成设置页、11 品牌外部模型直连中心、独立预算与 24K 流光黑金" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/feature-settings.webp" width="960" alt="原生集成设置页、11 品牌外部模型直连中心、独立预算与 24K 流光黑金" /></a></p>
 
 ### 07　无需切出客户端：内置全仓库 Issue 话题频道与 PR 实时广场
 
@@ -93,7 +93,7 @@
 <details>
 <summary><b>展开高清界面总览</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/overview-grid.webp" width="100%" alt="Antigravity Context Viewer 全部真机功能界面总览" /></a>
+<a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/overview-grid.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/zh-CN/overview-grid.webp" width="100%" alt="Antigravity Context Viewer 全部真机功能界面总览" /></a>
 
 </details>
 
@@ -169,7 +169,7 @@ node cli.js status
 <details open>
 <summary><b>01　原生插件 · 保持 app.asar 原样</b></summary>
 
-- **手动解压安装**：前往 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载 `antigravity-context-viewer_<版本号>_plugin.zip`，将其中的 `context-viewer` 文件夹解压到 `~/.gemini/config/plugins/`，随后在 Antigravity 客户端左侧 `Customizations / Plugins` 中启用即可.
+- **手动解压安装**：前往 [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases) 下载 `antigravity-context-viewer_<版本号>_plugin.zip`，将其中的 `context-viewer` 文件夹解压到 `~/.gemini/config/plugins/`，随后在 Antigravity 客户端左侧 `Customizations / Plugins` 中启用即可.
 - **命令行一键安装与卸载**：在源码仓库或解压目录运行：
 
 ```bash
@@ -232,7 +232,7 @@ node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-如果旧版插件目录里的 `cli.js` 不认识 `update` 或 `install-plugin`，请从 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载最新版本解压后运行. 插件更新与 Antigravity 客户端更新相互独立. macOS 签名若已受损，请先换回官方客户端再启用原生插件或 `watch`.
+如果旧版插件目录里的 `cli.js` 不认识 `update` 或 `install-plugin`，请从 [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases) 下载最新版本解压后运行. 插件更新与 Antigravity 客户端更新相互独立. macOS 签名若已受损，请先换回官方客户端再启用原生插件或 `watch`.
 
 </details>
 
@@ -241,7 +241,7 @@ node cli.js enhance-restore
 
 已在 **Visual Studio Code** 上完成实测，支持 21 种界面语言与多窗口工作区严格隔离.
 
-- **从 Release 安装**：在 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载 `antigravity-context-viewer_<版本号>.vsix`，执行 `code --install-extension antigravity-context-viewer_<版本号>.vsix`，或在 VS Code 扩展面板右上角菜单选择「从 VSIX 安装」.
+- **从 Release 安装**：在 [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases) 下载 `antigravity-context-viewer_<版本号>.vsix`，执行 `code --install-extension antigravity-context-viewer_<版本号>.vsix`，或在 VS Code 扩展面板右上角菜单选择「从 VSIX 安装」.
 - **从源码构建**：运行 `npm run build:renderer && node scripts/build-vscode.js`，生成的 `.vsix` 位于 `dist/vscode/`.
 - **功能边界**：支持在 VS Code 状态栏、左侧活动栏视图与独立编辑器标签页查看当前工作区的 Antigravity 会话上下文、Token 历史与模型额度，支持会话导出与按文件编号在编辑器打开本机记忆、技能与 MCP 文档. 仅适用于 Antigravity 桌面客户端的功能（修改 `app.asar`、客户端汉化、后台自动切号、免 TUN 代理、内核增强与上下文长度解锁）在 VS Code 扩展中不显示也不执行.
 
@@ -308,16 +308,16 @@ antigravity-context-viewer/
 ## 冲向 5,000 ★ 山顶 · 真诚求一颗你的 Star
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
-      <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="西西弗斯推发光星辰巨石登顶 5,000 Star 山峰 — 点击前往 GitHub 点亮 Star" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
+      <img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="西西弗斯推发光星辰巨石登顶 5,000 Star 山峰 — 点击前往 GitHub 点亮 Star" />
     </picture>
   </a>
   <br />
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
-    <img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers">
+    <img src="https://img.shields.io/github/stars/elvisc06/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
   </a>
 </p>
 
@@ -326,7 +326,7 @@ antigravity-context-viewer/
 </p>
 
 <p align="center">
-  日常迭代与新想法欢迎关注 <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a>, 也可以直接在 Antigravity 客户端左侧栏打开内置 <b>社区讨论</b> 广场（或直达 <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161">#161 综合讨论厅</a>）交流 AI 使用心得与提出新需求.<br />
+  日常迭代与新想法欢迎关注 <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a>, 也可以直接在 Antigravity 客户端左侧栏打开内置 <b>社区讨论</b> 广场（或直达 <a href="https://github.com/elvisc06/antigravity-context-viewer/issues/161">#161 综合讨论厅</a>）交流 AI 使用心得与提出新需求.<br />
   <sub><i>感谢每一位点亮 Star 的支持者, 你可在插件面板角落查看你的支持者纪念编号.</i></sub>
 </p>
 
@@ -379,4 +379,4 @@ antigravity-context-viewer/
 
 ## 作者
 
-[ELVISCHEN](https://github.com/elviscjn-cjn) · [X @nan_elvis](https://x.com/nan_elvis).
+[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis).

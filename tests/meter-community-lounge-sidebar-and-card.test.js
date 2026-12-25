@@ -57,7 +57,7 @@ function buildI18nBundleScript() {
 
 function createMockGithubHubServer() {
   const now = Date.now();
-  const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
+  const repoPath = '/repos/elvisc06/antigravity-context-viewer';
 
   const issues = [
     {
@@ -65,14 +65,14 @@ function createMockGithubHubServer() {
       state: 'open',
       title: 'Community General Lounge & Feedback Hub',
       body: 'Welcome to the pinned general discussion hall for Antigravity Context Viewer.\nFeel free to share observations or open a dedicated Issue topic directly in the plugin.',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'discussion', color: '5f8de8' }],
       comments: 2,
       reactions: { total_count: 14 },
       created_at: new Date(now - 20 * 86400_000).toISOString(),
       updated_at: new Date(now - 90 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     },
     {
       number: 463,
@@ -86,7 +86,7 @@ function createMockGithubHubServer() {
       reactions: { total_count: 9 },
       created_at: new Date(now - 3 * 86400_000).toISOString(),
       updated_at: new Date(now - 12 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/463'
     },
     {
       number: 471,
@@ -100,7 +100,7 @@ function createMockGithubHubServer() {
       reactions: { total_count: 5 },
       created_at: new Date(now - 4 * 86400_000).toISOString(),
       updated_at: new Date(now - 45 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/471'
     },
     {
       number: 454,
@@ -114,7 +114,7 @@ function createMockGithubHubServer() {
       reactions: { total_count: 6 },
       created_at: new Date(now - 2 * 86400_000).toISOString(),
       updated_at: new Date(now - 18 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/454',
       pull_request: { url: `http://mock${repoPath}/pulls/454` }
     },
     {
@@ -130,7 +130,7 @@ function createMockGithubHubServer() {
       reactions: { total_count: 2 },
       created_at: new Date(now - 1 * 86400_000).toISOString(),
       updated_at: new Date(now - 25 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/478',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/478',
       pull_request: { url: `http://mock${repoPath}/pulls/478` }
     },
     {
@@ -138,14 +138,14 @@ function createMockGithubHubServer() {
       state: 'closed',
       title: 'perf(floating-card): 500Hz GPU translate3d drag compositor',
       body: 'Switches floating card drag to rAF + translate3d with zero layout reflow.',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'performance', color: '9d86e8' }],
       comments: 2,
       reactions: { total_count: 11 },
       created_at: new Date(now - 2 * 86400_000).toISOString(),
       updated_at: new Date(now - 6 * 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473',
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473',
       pull_request: { url: `http://mock${repoPath}/pulls/473`, merged_at: new Date(now - 6 * 60_000).toISOString() }
     }
   ];
@@ -181,7 +181,7 @@ function createMockGithubHubServer() {
       draft: false,
       merged: true,
       merged_at: new Date(now - 6 * 60_000).toISOString(),
-      head: { label: 'elviscjn-cjn:perf/gpu-drag', ref: 'perf/gpu-drag' },
+      head: { label: 'elvisc06:perf/gpu-drag', ref: 'perf/gpu-drag' },
       base: { ref: 'main' },
       additions: 84,
       deletions: 12,
@@ -198,11 +198,11 @@ function createMockGithubHubServer() {
       {
         id: 910001,
         threadNumber: 161,
-        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
         author_association: 'OWNER',
         created_at: new Date(now - 120 * 60_000).toISOString(),
         body: 'Welcome! Open any new Issue to start a dedicated channel directly inside Antigravity.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-910001',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-910001',
         issue_url: `https://api.github.com${repoPath}/issues/161`,
         reactions: { total_count: 8 }
       },
@@ -213,7 +213,7 @@ function createMockGithubHubServer() {
         author_association: 'NONE',
         created_at: new Date(now - 35 * 60_000).toISOString(),
         body: 'General lounge #161 ping verified in real time.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-910002',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-910002',
         issue_url: `https://api.github.com${repoPath}/issues/161`,
         reactions: { total_count: 3 }
       }
@@ -226,18 +226,18 @@ function createMockGithubHubServer() {
         author_association: 'NONE',
         created_at: new Date(now - 24 * 60_000).toISOString(),
         body: 'Reproduced #463 on 240Hz display, anchor lock would help a lot.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463#issuecomment-910011',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/463#issuecomment-910011',
         issue_url: `https://api.github.com${repoPath}/issues/463`,
         reactions: { total_count: 4 }
       },
       {
         id: 910012,
         threadNumber: 463,
-        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
         author_association: 'OWNER',
         created_at: new Date(now - 10 * 60_000).toISOString(),
         body: 'Tracking #463 for the next wave.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/463#issuecomment-910012',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/463#issuecomment-910012',
         issue_url: `https://api.github.com${repoPath}/issues/463`,
         reactions: { total_count: 6 }
       }
@@ -250,7 +250,7 @@ function createMockGithubHubServer() {
         author_association: 'CONTRIBUTOR',
         created_at: new Date(now - 45 * 60_000).toISOString(),
         body: 'Confirmed instant light/dark transition in latest build.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/471#issuecomment-910021',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/471#issuecomment-910021',
         issue_url: `https://api.github.com${repoPath}/issues/471`,
         reactions: { total_count: 2 }
       }
@@ -259,11 +259,11 @@ function createMockGithubHubServer() {
       {
         id: 910031,
         threadNumber: 454,
-        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
         author_association: 'OWNER',
         created_at: new Date(now - 18 * 60_000).toISOString(),
         body: 'Nice breakdown in PR #454, let us verify compact mode alignment.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/454#issuecomment-910031',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/454#issuecomment-910031',
         issue_url: `https://api.github.com${repoPath}/issues/454`,
         reactions: { total_count: 3 }
       }
@@ -276,18 +276,18 @@ function createMockGithubHubServer() {
         author_association: 'CONTRIBUTOR',
         created_at: new Date(now - 8 * 60_000).toISOString(),
         body: 'Zero reflow verified on 500Hz monitor in PR #473!',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910041',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473#issuecomment-910041',
         issue_url: `https://api.github.com${repoPath}/issues/473`,
         reactions: { total_count: 5 }
       },
       {
         id: 910042,
         threadNumber: 473,
-        user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+        user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
         author_association: 'OWNER',
         created_at: new Date(now - 5 * 60_000).toISOString(),
         body: 'Merged PR #473 to main.',
-        html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910042',
+        html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473#issuecomment-910042',
         issue_url: `https://api.github.com${repoPath}/issues/473`,
         reactions: { total_count: 7 }
       }
@@ -405,7 +405,7 @@ function createMockGithubHubServer() {
           author_association: 'CONTRIBUTOR',
           created_at: new Date().toISOString(),
           body: String(bodyObj.body || ''),
-          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}#issuecomment-${cid}`,
+          html_url: `https://github.com/elvisc06/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}#issuecomment-${cid}`,
           issue_url: `https://api.github.com${repoPath}/issues/${num}`,
           reactions: { total_count: 0 }
         };
@@ -442,7 +442,7 @@ function createMockGithubHubServer() {
           reactions: { total_count: 0 },
           created_at: nowIso,
           updated_at: nowIso,
-          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${num}`
+          html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/${num}`
         };
         issues.unshift(created);
         commentsByThread.set(num, []);
@@ -476,7 +476,7 @@ function createMockGithubHubServer() {
           reactions: { total_count: 0 },
           created_at: nowIso,
           updated_at: nowIso,
-          html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/${num}`,
+          html_url: `https://github.com/elvisc06/antigravity-context-viewer/pull/${num}`,
           pull_request: { url: `http://mock${repoPath}/pulls/${num}` }
         };
         const prMeta = {
@@ -573,9 +573,9 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
       number: 473,
       state: 'closed',
       title: 'perf: gpu drag',
-      user: { login: 'elviscjn-cjn' },
+      user: { login: 'elvisc06' },
       pull_request: { merged_at: '2026-12-20T00:00:00Z' },
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473'
     },
     { head: { label: 'elvis:perf' }, base: { ref: 'main' }, additions: 84, deletions: 12, changed_files: 3, merged: true }
   );
@@ -590,7 +590,7 @@ test('1. 静态与全链路契约：0 处 100% 绿标、0 假种子、0 原生 <
     id: 910041,
     user: { login: 'reviewer' },
     body: 'LGTM!',
-    html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/473#issuecomment-910041'
+    html_url: 'https://github.com/elvisc06/antigravity-context-viewer/pull/473#issuecomment-910041'
   });
   assert.equal(commentNorm.threadNumber, 473);
 });
@@ -731,7 +731,7 @@ test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意�
   <script>
     (async () => {
       const MOCK_API_BASE = ${JSON.stringify(mockApiBase)};
-      const REPO = '/repos/elviscjn-cjn/antigravity-context-viewer';
+      const REPO = '/repos/elvisc06/antigravity-context-viewer';
       const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
       const waitFrames = async (n = 2) => {
         for (let i = 0; i < n; i += 1) {
@@ -891,7 +891,7 @@ test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意�
             return {
               ok: true,
               mode: 'index',
-              repo: 'elviscjn-cjn/antigravity-context-viewer',
+              repo: 'elvisc06/antigravity-context-viewer',
               syncedAt: Date.now(),
               fromCache: false,
               authReady: !simulateAuthRequired,
@@ -1048,7 +1048,7 @@ test('3. 真实 Chromium E2E：全仓库 Issues+PRs 同步渲染、切换任意�
       // 切换到 PR #473，验证 PR 分支胶囊与 diff 统计 (+84 -12 · 3 files)
       page.querySelector('[data-thread-number="473"]').click();
       await waitUntil(() => page.querySelector('[data-active-thread-number="473"]') && page.textContent.includes('+84') && page.textContent.includes('-12') && page.textContent.includes('3 files'));
-      assert(page.textContent.includes('elviscjn-cjn:perf/gpu-drag -> main'), 'PR #473 必须展示分支胶囊');
+      assert(page.textContent.includes('elvisc06:perf/gpu-drag -> main'), 'PR #473 必须展示分支胶囊');
       assert(page.textContent.includes('Zero reflow verified on 500Hz monitor'), 'PR #473 必须展示楼层评论');
 
       // 5. 在 PR #454 下直接双向回帖 + 在 Issue #463 下直接双向回帖
@@ -1236,7 +1236,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
 
   const TINY_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
   const now = Date.now();
-  const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
+  const repoPath = '/repos/elvisc06/antigravity-context-viewer';
 
   const bulkIssues = [
     {
@@ -1244,14 +1244,14 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
       state: 'open',
       title: 'Community General Lounge #161',
       body: 'Pinned hall with image:\n![banner](https://github.com/user-attachments/assets/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee)',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'discussion', color: '5f8de8' }],
       comments: 24,
       reactions: { '+1': 5, heart: 3, total_count: 8 },
       created_at: new Date(now - 30 * 86400_000).toISOString(),
       updated_at: new Date(now - 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     }
   ];
   for (let n = 1; n <= 134; n += 1) {
@@ -1269,7 +1269,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
       reactions: { '+1': 1, total_count: 1 },
       created_at: new Date(now - (n + 1) * 3600_000).toISOString(),
       updated_at: new Date(now - n * 60_000).toISOString(),
-      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}`,
+      html_url: `https://github.com/elvisc06/antigravity-context-viewer/${isPr ? 'pull' : 'issues'}/${num}`,
       ...(isPr ? { pull_request: { url: `http://mock${repoPath}/pulls/${num}` } } : {})
     });
   }
@@ -1332,7 +1332,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
     apiBaseUrl: mockApiBase,
     createLoungeIssue: async (payload) => {
       capturedMinimalIssuePayload = payload;
-      return { ok: true, number: 601, url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/601', title: payload.title, author: 'elvis' };
+      return { ok: true, number: 601, url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/601', title: payload.title, author: 'elvis' };
     }
   });
   const bulkSync = await nodeCtrl.syncHubIndex({ force: true });
@@ -1410,10 +1410,10 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
           number: 161, kind: 'issue', state: 'open', rawState: 'open', isPinned: true,
           title: 'General Lounge #161',
           body: 'Pinned hall',
-          author: 'elviscjn-cjn', authorAssociation: 'OWNER', labels: [],
+          author: 'elvisc06', authorAssociation: 'OWNER', labels: [],
           commentsCount: 24, reactions: { '+1': 4, heart: 2 }, reactionsCount: 6,
           createdMs: nowMs - 86400_000, updatedMs: nowMs - 10_000,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
         }
       ];
       for (let i = 1; i <= 134; i += 1) {
@@ -1426,7 +1426,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
           body: 'Body for #' + num, author: 'user_' + i, authorAssociation: 'NONE', labels: [],
           commentsCount: 1, reactions: { '+1': 1 }, reactionsCount: 1,
           createdMs: nowMs - (i + 2) * 3600_000, updatedMs: nowMs - i * 60_000,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/' + (isPr ? 'pull' : 'issues') + '/' + num
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/' + (isPr ? 'pull' : 'issues') + '/' + num
         });
       }
 
@@ -1434,7 +1434,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
       for (let k = 1; k <= 24; k += 1) {
         const richBody = k === 24
           ? [
-              'GFM showcase with **bold** and @elviscjn-cjn and #499',
+              'GFM showcase with **bold** and @elvisc06 and #499',
               '',
               '![demo gif](' + MOCK_BASE + '/assets/demo.gif)',
               '',
@@ -1464,7 +1464,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
           authorAssociation: 'NONE',
           createdMs: nowMs - (30 - k) * 60_000,
           body: richBody,
-          htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-' + (920000 + k),
+          htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-' + (920000 + k),
           reactions: { '+1': k === 24 ? 2 : 0, rocket: k === 24 ? 1 : 0 },
           reactionsCount: k === 24 ? 3 : 0
         });
@@ -1508,7 +1508,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
             const c = {
               id: 'gh-' + cid, commentId: cid, threadNumber: Number(body.number || 161),
               author: 'elvis', createdMs: Date.now(), body: body.body,
-              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-' + cid,
+              htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-' + cid,
               reactions: { '+1': 0 }, reactionsCount: 0
             };
             if (Number(body.number || 161) === 161) comments161.push({ ...c, floor: comments161.length + 1 });
@@ -1521,7 +1521,7 @@ test('4. 旗舰 8 项全量验收（多页 >120 条全量同步 + 仅标题开 I
               title: body.title, body: body.body || '', author: 'elvis', authorAssociation: 'OWNER',
               labels: [], commentsCount: 0, reactions: { '+1': 0 }, reactionsCount: 0,
               createdMs: Date.now(), updatedMs: Date.now(),
-              htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/' + num
+              htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/' + num
             };
             threads.splice(1, 0, item);
             return { ok: true, number: num, url: item.htmlUrl, title: item.title, author: 'elvis' };

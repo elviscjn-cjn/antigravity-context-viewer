@@ -794,7 +794,7 @@ test('community-lounge：requestSeq 乱序丢弃、发帖/弹幕/建话题重入
   const issue2Res = await issueP2;
   assert.equal(issue2Res.reason, 'busy', '建话题并发重入必须立即拦截');
   assert.equal(issueCalls, 1);
-  issueDef.resolve({ ok: true, number: 999, title: 'New Topic Lock Test', url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/999' });
+  issueDef.resolve({ ok: true, number: 999, title: 'New Topic Lock Test', url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/999' });
   await issueP1;
 
   env.doc.hidden = true;

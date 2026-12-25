@@ -473,8 +473,9 @@ test('R26-09-1: display URLs align to elvisc06/antigravity-context-viewer while 
   assert.ok(loungeSrc.includes("author: 'elvisc06',"));
 });
 
-test('R26-09-2: meter-community-submit preserves legacy mock API path while recognizing both elvisc06 and elviscjn-cjn as OWNER and in extractCreatedUrl', async () => {
-  assert.equal(communitySubmit.COMMUNITY_REPO_OWNER, 'elviscjn-cjn');
+test('R26-09-2: meter-community-submit targets canonical elvisc06 while recognizing both elvisc06 and elviscjn-cjn as OWNER and in extractCreatedUrl', async () => {
+  assert.equal(communitySubmit.COMMUNITY_REPO_OWNER, 'elvisc06');
+  assert.equal(communitySubmit.COMMUNITY_LEGACY_REPO_OWNER, 'elviscjn-cjn');
   assert.equal(communitySubmit.isKnownCommunityRepoOwner('elvisc06'), true);
   assert.equal(communitySubmit.isKnownCommunityRepoOwner('ELVISC06'), true);
   assert.equal(communitySubmit.isKnownCommunityRepoOwner('elviscjn-cjn'), true);
@@ -502,7 +503,7 @@ test('R26-09-2: meter-community-submit preserves legacy mock API path while reco
   let responseAuthor = 'elvisc06';
   const srv = await startLocalServer((req, res) => {
     seenPaths.push(req.url);
-    if (req.method === 'POST' && req.url === '/repos/elviscjn-cjn/antigravity-context-viewer/issues') {
+    if (req.method === 'POST' && req.url === '/repos/elvisc06/antigravity-context-viewer/issues') {
       res.writeHead(201, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         number: 901,
@@ -512,7 +513,7 @@ test('R26-09-2: meter-community-submit preserves legacy mock API path while reco
       }));
       return;
     }
-    if (req.method === 'POST' && req.url === '/repos/elviscjn-cjn/antigravity-context-viewer/pulls') {
+    if (req.method === 'POST' && req.url === '/repos/elvisc06/antigravity-context-viewer/pulls') {
       res.writeHead(201, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         number: 902,
@@ -560,8 +561,8 @@ test('R26-09-2: meter-community-submit preserves legacy mock API path while reco
     assert.equal(apiIssueNormal.ok, true);
     assert.equal(apiIssueNormal.thread.authorAssociation, 'NONE');
 
-    assert.ok(seenPaths.includes('/repos/elviscjn-cjn/antigravity-context-viewer/issues'));
-    assert.ok(seenPaths.includes('/repos/elviscjn-cjn/antigravity-context-viewer/pulls'));
+    assert.ok(seenPaths.includes('/repos/elvisc06/antigravity-context-viewer/issues'));
+    assert.ok(seenPaths.includes('/repos/elvisc06/antigravity-context-viewer/pulls'));
 
     const ghIssueOwner = await communitySubmit.submitCommunityIssue(
       { title: 'Dual owner gh issue test', body: 'Verifying gh-cli elvisc06 owner badge' },

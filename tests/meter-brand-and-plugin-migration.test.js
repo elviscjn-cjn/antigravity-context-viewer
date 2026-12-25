@@ -133,11 +133,30 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
     }
 
     const checksumTxt = `${pluginZip.sha256}  ${pluginZip.name}\n${legacyZip.sha256}  ${legacyZip.name}\n`;
-    const checksumUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/checksums.txt`;
-    const legacyZipUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/${legacyZip.name}`;
-    const pluginZipUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/${pluginZip.name}`;
+    const legacyChecksumUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/checksums.txt`;
+    const legacyCompatZipUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/${legacyZip.name}`;
+    const legacyPluginZipUrl = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${ver}/${pluginZip.name}`;
+    const checksumUrl = `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${ver}/checksums.txt`;
+    const legacyZipUrl = `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${ver}/${legacyZip.name}`;
+    const pluginZipUrl = `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${ver}/${pluginZip.name}`;
     const legacyZipBuf = fs.readFileSync(legacyZip.path);
     const pluginZipBuf = fs.readFileSync(pluginZip.path);
+
+    const legacyReleaseListPayload = [
+      {
+        tag_name: `v${ver}`,
+        name: `v${ver}`,
+        prerelease: false,
+        draft: false,
+        published_at: '2026-12-08T00:00:00Z',
+        html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${ver}`,
+        assets: [
+          { name: 'checksums.txt', browser_download_url: legacyChecksumUrl },
+          { name: pluginZip.name, browser_download_url: legacyPluginZipUrl },
+          { name: legacyZip.name, browser_download_url: legacyCompatZipUrl }
+        ]
+      }
+    ];
 
     const releaseListPayload = [
       {
@@ -146,7 +165,7 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
         prerelease: false,
         draft: false,
         published_at: '2026-12-08T00:00:00Z',
-        html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${ver}`,
+        html_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${ver}`,
         assets: [
           { name: 'checksums.txt', browser_download_url: checksumUrl },
           { name: pluginZip.name, browser_download_url: pluginZipUrl },
@@ -159,19 +178,19 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
     const mockV1013Fetcher = async (url, opts = {}) => {
       v1013DownloadedUrls.push(url);
       if (String(url).includes('/releases')) {
-        if (url === checksumUrl && opts.streamTo) {
+        if (url === legacyChecksumUrl && opts.streamTo) {
           opts.streamTo.end(Buffer.from(checksumTxt, 'utf8'));
           return;
         }
-        if (url === legacyZipUrl && opts.streamTo) {
+        if (url === legacyCompatZipUrl && opts.streamTo) {
           opts.streamTo.end(legacyZipBuf);
           return;
         }
-        if (url === pluginZipUrl && opts.streamTo) {
+        if (url === legacyPluginZipUrl && opts.streamTo) {
           opts.streamTo.end(pluginZipBuf);
           return;
         }
-        return JSON.stringify(releaseListPayload);
+        return JSON.stringify(legacyReleaseListPayload);
       }
       throw new Error(`Unexpected URL in v1.0.13 update test: ${url}`);
     };
@@ -194,7 +213,7 @@ test('双插件包校验 + v1.0.13 真实更新代码兼容实测: _plugin.zip �
 
     assert.equal(updateRes.ok, true, `v1.0.13 真实更新程序应使用兼容包更新成功: ${JSON.stringify(updateRes)}`);
     assert.equal(updateRes.nativePluginUpdated, true);
-    assert.ok(v1013DownloadedUrls.includes(legacyZipUrl), 'v1.0.13 更新程序必须下载 _native-plugin.zip 兼容包');
+    assert.ok(v1013DownloadedUrls.includes(legacyCompatZipUrl), 'v1.0.13 更新程序必须下载 _native-plugin.zip 兼容包');
     const updatedManifest = JSON.parse(fs.readFileSync(path.join(targetLegacyInstallDir, 'plugin.json'), 'utf8'));
     assert.equal(updatedManifest.version, ver);
     assert.equal(updatedManifest.name, 'context-meter', '1.0.13 兼容包更新后留在旧目录时 plugin.json 的 name 应保持 context-meter');
@@ -404,9 +423,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const collector = require(${JSON.stringify(path.join(installedDir, 'meter-collector.js'))});
 const targetVer = ${JSON.stringify(targetVersion)};
-const checksumUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/checksums.txt';
-const pluginUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_plugin.zip';
-const legacyUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_native-plugin.zip';
+const checksumUrl = 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v' + targetVer + '/checksums.txt';
+const pluginUrl = 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_plugin.zip';
+const legacyUrl = 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_native-plugin.zip';
 const checksumTxt = ${JSON.stringify(checksumTxt)};
 const pluginBuf = ${pluginZipPath ? `fs.readFileSync(${JSON.stringify(pluginZipPath)})` : 'null'};
 const legacyBuf = ${legacyZipPath ? `fs.readFileSync(${JSON.stringify(legacyZipPath)})` : 'null'};
@@ -424,7 +443,7 @@ const fetcher = async (url, opts = {}) => {
       prerelease: false,
       draft: false,
       published_at: '2026-12-09T00:00:00Z',
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v' + targetVer,
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v' + targetVer,
       assets: releaseAssets
     }]);
   }
@@ -461,7 +480,7 @@ const fetcher = async (url, opts = {}) => {
     const plugin1015 = packMod.packagePluginBundle('1.0.15', { distDir: dist1015 });
     const legacy1015 = packMod.packageNativePluginBundle('1.0.15', { distDir: dist1015 });
     const checksum1015 = `${plugin1015.sha256}  ${plugin1015.name}\n${legacy1015.sha256}  ${legacy1015.name}\n`;
-    const base1015Url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.0.15';
+    const base1015Url = 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v1.0.15';
     const assets1015Both = [
       { name: 'checksums.txt', browser_download_url: `${base1015Url}/checksums.txt` },
       { name: plugin1015.name, browser_download_url: `${base1015Url}/${plugin1015.name}` },
@@ -548,7 +567,7 @@ const fetcher = async (url, opts = {}) => {
     const dist1016 = path.join(tmpBase, 'dist-1016');
     const legacy1016 = packMod.packageNativePluginBundle('1.0.16', { distDir: dist1016 });
     const checksum1016 = `${legacy1016.sha256}  ${legacy1016.name}\n`;
-    const base1016Url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.0.16';
+    const base1016Url = 'https://github.com/elvisc06/antigravity-context-viewer/releases/download/v1.0.16';
     const outViewerFallback = runSubprocessInPlaceUpdate({
       installedDir: viewerInstalledDir,
       homeDir: homeViewer,

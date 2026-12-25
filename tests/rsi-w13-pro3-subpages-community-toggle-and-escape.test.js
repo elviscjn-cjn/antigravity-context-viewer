@@ -578,13 +578,13 @@ test('社区讨论页：二次点击话题卡片/弹幕气泡收起详情显示�
       rawState: 'open',
       title: 'General Discussion Hall',
       body: 'Pinned topic body',
-      author: 'elviscjn-cjn',
+      author: 'elvisc06',
       authorAssociation: 'OWNER',
       commentsCount: 1,
       reactionsCount: 3,
       createdMs: now - 100000,
       updatedMs: now - 5000,
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161',
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161',
       isPinned: true
     },
     {
@@ -599,7 +599,7 @@ test('社区讨论页：二次点击话题卡片/弹幕气泡收起详情显示�
       reactionsCount: 1,
       createdMs: now - 50000,
       updatedMs: now - 2000,
-      htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/463'
+      htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/pull/463'
     }
   ];
 

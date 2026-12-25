@@ -52,7 +52,7 @@ function makeFakeIssue(num, extra = {}) {
     title: extra.title || `Issue #${num}`,
     body: extra.body || 'body',
     state: extra.state || 'open',
-    html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${num}`,
+    html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/${num}`,
     comments: extra.comments ?? 0,
     created_at: extra.created_at || '2026-04-01T00:00:00Z',
     updated_at: extra.updated_at || '2026-04-01T00:00:00Z',
@@ -65,8 +65,8 @@ function makeFakeComment(id, issueNum, bodyText = 'hello') {
   return {
     id,
     body: bodyText,
-    html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${issueNum}#issuecomment-${id}`,
-    issue_url: `https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/${issueNum}`,
+    html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/${issueNum}#issuecomment-${id}`,
+    issue_url: `https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/${issueNum}`,
     created_at: '2026-04-01T01:00:00Z',
     updated_at: '2026-04-01T01:00:00Z',
     user: { login: 'commenter' }

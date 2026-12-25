@@ -261,13 +261,13 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
         return;
       }
 
-      if (req.method === 'POST' && req.url === '/repos/elviscjn-cjn/antigravity-context-viewer/issues') {
+      if (req.method === 'POST' && req.url === '/repos/elvisc06/antigravity-context-viewer/issues') {
         assert.equal(req.headers.authorization, `Bearer ${mockOAuthToken}`);
         const parsed = JSON.parse(rawBody);
         res.writeHead(201, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           number: 777,
-          html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/777',
+          html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/777',
           title: parsed.title
         }));
         return;
@@ -344,7 +344,7 @@ test('1. 纯 Node GitHub OAuth Device Flow 完整闭环：申请验证码 -> aut
     assert.equal(issueRes.channel, 'github-api');
     assert.equal(issueRes.authSource, 'oauth-browser');
     assert.equal(issueRes.issueNumber, 777);
-    assert.equal(issueRes.issueUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/777');
+    assert.equal(issueRes.issueUrl, 'https://github.com/elvisc06/antigravity-context-viewer/issues/777');
 
     const discRes = collector.disconnectGithubBrowserAuth({}, { stateDir });
     assert.equal(discRes.ok, true);
@@ -491,7 +491,7 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
         channel: 'github-api',
         authSource: 'oauth-browser',
         issueNumber: 909,
-        issueUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/909'
+        issueUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/909'
       };
     },
     copyText: (txt) => { copiedTexts.push(txt); return true; },
@@ -533,7 +533,7 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   await new Promise((r) => setTimeout(r, 15));
   const webUrl = new URL(openedUrls[openedUrls.length - 1]);
   assert.equal(webUrl.hostname, 'github.com');
-  assert.equal(webUrl.pathname, '/elviscjn-cjn/antigravity-context-viewer/issues/new');
+  assert.equal(webUrl.pathname, '/elvisc06/antigravity-context-viewer/issues/new');
   assert.ok(webUrl.searchParams.get('title').includes('支持一键浏览器免密验证 GitHub'));
   assert.ok(webUrl.searchParams.get('body').includes('体验非常顺滑'));
 

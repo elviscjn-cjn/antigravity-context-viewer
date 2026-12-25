@@ -300,7 +300,7 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
   const rOpenWithWin = await openLocalFileSafe(docFile, { mode: 'open_with', platform: 'win32' });
   assertBlockedObj(rOpenWithWin, 'openLocalFileSafe(open_with win32)');
 
-  const rOpenBrowserUrl = await openLocalFileSafe('https://github.com/elviscjn-cjn/antigravity-context-viewer', {
+  const rOpenBrowserUrl = await openLocalFileSafe('https://github.com/elvisc06/antigravity-context-viewer', {
     mode: 'browser_html',
     platform: 'win32'
   });
@@ -337,23 +337,23 @@ test('3. meter-file-reveal revealLocalFileInManager 与 openLocalFileSafe：测�
   assert.equal(okOpenScript.status, 'opened_as_text');
   assert.equal(mockCalls[2].cmd, 'notepad.exe');
 
-  const okOpenUrlMac = await openLocalFileSafe('https://github.com/elviscjn-cjn/antigravity-context-viewer', {
+  const okOpenUrlMac = await openLocalFileSafe('https://github.com/elvisc06/antigravity-context-viewer', {
     mode: 'browser_html',
     platform: 'darwin',
     spawn: fakeSpawn
   });
   assert.equal(okOpenUrlMac.ok, true);
   assert.equal(mockCalls[3].cmd, 'open');
-  assert.deepEqual(mockCalls[3].args, ['https://github.com/elviscjn-cjn/antigravity-context-viewer']);
+  assert.deepEqual(mockCalls[3].args, ['https://github.com/elvisc06/antigravity-context-viewer']);
 
-  const okOpenUrlLinux = await openLocalFileSafe('https://github.com/elviscjn-cjn/antigravity-context-viewer', {
+  const okOpenUrlLinux = await openLocalFileSafe('https://github.com/elvisc06/antigravity-context-viewer', {
     mode: 'browser_html',
     platform: 'linux',
     spawn: fakeSpawn
   });
   assert.equal(okOpenUrlLinux.ok, true);
   assert.equal(mockCalls[4].cmd, 'xdg-open');
-  assert.deepEqual(mockCalls[4].args, ['https://github.com/elviscjn-cjn/antigravity-context-viewer']);
+  assert.deepEqual(mockCalls[4].args, ['https://github.com/elvisc06/antigravity-context-viewer']);
 
   const prodCalls = [];
   const prodSpawn = makeAsyncSpawnMock(prodCalls);
@@ -416,7 +416,7 @@ test('meter-cli-ui / meter-cli-launcher / ide-bridge / live-host / meter-main: H
     spawn: makeAsyncSpawnMock(uiMockCalls)
   }), true);
   assert.equal(uiMockCalls.length, 1);
-  assert.equal(uiMockCalls[0].cmd, 'cmd.exe');
+  assert.equal(uiMockCalls[0].cmd, 'rundll32.exe');
 
   const { launchCliSession } = require('../lib/meter-cli-launcher');
   const macBlocked = await launchCliSession({

@@ -437,8 +437,8 @@ test('Issue #530 3: fetchOfficialReleasesWithFallback、resolveAssetsForWebRelea
     }
     if (url.includes('/expanded_assets/v2.0.0')) {
       return [
-        `<a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v2.0.0/checksums.txt">checksums.txt</a>`,
-        `<a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v2.0.0/antigravity-context-viewer_2.0.0_win32_x64.zip">antigravity-context-viewer_2.0.0_win32_x64.zip</a>`
+        `<a href="/elvisc06/antigravity-context-viewer/releases/download/v2.0.0/checksums.txt">checksums.txt</a>`,
+        `<a href="/elvisc06/antigravity-context-viewer/releases/download/v2.0.0/antigravity-context-viewer_2.0.0_win32_x64.zip">antigravity-context-viewer_2.0.0_win32_x64.zip</a>`
       ].join('\n');
     }
     throw new Error(`unexpected url: ${url}`);
@@ -511,11 +511,11 @@ test('Issue #530 3: fetchOfficialReleasesWithFallback、resolveAssetsForWebRelea
         assets: [
           {
             name: 'checksums.txt',
-            browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v2.2.0/checksums.txt`
+            browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v2.2.0/checksums.txt`
           },
           {
             name: pkgName,
-            browser_download_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v2.2.0/${pkgName}`
+            browser_download_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v2.2.0/${pkgName}`
           }
         ]
       }]);
@@ -575,7 +575,7 @@ test('Issue #530 3: fetchOfficialReleasesWithFallback、resolveAssetsForWebRelea
     async (url, opts) => {
       assert.equal(opts.updateProxyMode, 'direct');
       assert.equal(opts.useProxy, false);
-      return `<a href="/elviscjn-cjn/antigravity-context-viewer/releases/download/v2.0.0/checksums.txt">checksums.txt</a>`;
+      return `<a href="/elvisc06/antigravity-context-viewer/releases/download/v2.0.0/checksums.txt">checksums.txt</a>`;
     },
     8000,
     { updateProxyMode: 'direct', useProxy: false }

@@ -306,7 +306,7 @@ test('Issue #267 断言 4: applyUpdateAsync 原生插件更新优先委托新版
   const zipSha = crypto.createHash('sha256').update(zipBuf).digest('hex');
   const checksumText = `${zipSha}  ${zipName}\n`;
 
-  const downloadBase = `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v${futureVersion}`;
+  const downloadBase = `https://github.com/elvisc06/antigravity-context-viewer/releases/download/v${futureVersion}`;
   const mockRelease = {
     tag_name: `v${futureVersion}`,
     name: `v${futureVersion}`,
@@ -314,7 +314,7 @@ test('Issue #267 断言 4: applyUpdateAsync 原生插件更新优先委托新版
     prerelease: false,
     draft: false,
     published_at: '2026-12-14T00:00:00Z',
-    html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v${futureVersion}`,
+    html_url: `https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v${futureVersion}`,
     assets: [
       { name: zipName, browser_download_url: `${downloadBase}/${zipName}` },
       { name: 'checksums.txt', browser_download_url: `${downloadBase}/checksums.txt` }

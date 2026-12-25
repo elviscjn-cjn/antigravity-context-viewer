@@ -12,7 +12,7 @@
 
 你完全不需要懂插件源码就能帮这个项目变得更好.
 
-- **遇到 Bug 或体验别扭**: 只要附带你的客户端版本、插件版本、截图或复现步骤在 [Issues](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues) 或 [#161 综合留言板](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161) 告诉我们, 每一条真实反馈都会被认真阅读和跟进.
+- **遇到 Bug 或体验别扭**: 只要附带你的客户端版本、插件版本、截图或复现步骤在 [Issues](https://github.com/elvisc06/antigravity-context-viewer/issues) 或 [#161 综合留言板](https://github.com/elvisc06/antigravity-context-viewer/issues/161) 告诉我们, 每一条真实反馈都会被认真阅读和跟进.
 - **功能脑洞与交互建议**: 觉得哪张图表不够直观、哪个工作流还能更顺手, 直接开 Issue 聊你的真实使用场景即可.
 - **请勿刷空洞占坑评论**: 请不要在 Issue 下仅回复一句无实质内容的 `Working on a fix for this now` 却没有根因分析或代码进展, 把协作空间留给真正认真排查的朋友.
 
@@ -75,7 +75,7 @@ Welcome to **Antigravity Context Viewer**. Whether you are reporting a bug, sugg
 
 ### 1. Issues & Ideas Are Always Welcome (No Coding Required)
 
-- **Bug Reports & UX Rough Edges**: Open an [Issue](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues) or leave a note on the [#161 Community Board](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161) with your client version, plugin version, screenshots, or steps to reproduce.
+- **Bug Reports & UX Rough Edges**: Open an [Issue](https://github.com/elvisc06/antigravity-context-viewer/issues) or leave a note on the [#161 Community Board](https://github.com/elvisc06/antigravity-context-viewer/issues/161) with your client version, plugin version, screenshots, or steps to reproduce.
 - **Feature Proposals**: Share your real workflow pain points before jumping straight into large architectural changes.
 - **No Empty Claim Comments**: Please avoid posting placeholder comments like `Working on a fix for this now` without actual root-cause findings or code progress.
 

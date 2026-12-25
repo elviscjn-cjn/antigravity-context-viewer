@@ -56,7 +56,7 @@ function buildI18nBundleScript() {
 
 function createLongThreadMockServer() {
   const now = Date.now();
-  const repoPath = '/repos/elviscjn-cjn/antigravity-context-viewer';
+  const repoPath = '/repos/elvisc06/antigravity-context-viewer';
   const comments = [];
   for (let i = 1; i <= 48; i += 1) {
     comments.push({
@@ -66,7 +66,7 @@ function createLongThreadMockServer() {
       author_association: i === 1 ? 'OWNER' : 'NONE',
       created_at: new Date(now - (60 - i) * 60_000).toISOString(),
       body: `Floor #${i} detailed discussion message to create a tall scrollable thread container.\nLine 2 of floor #${i} with extra vertical spacing for smooth jump-to-bottom testing.\nLine 3 of floor #${i} verifying zero reflow visibility threshold.`,
-      html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161#issuecomment-${950000 + i}`,
+      html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/161#issuecomment-${950000 + i}`,
       issue_url: `https://api.github.com${repoPath}/issues/161`,
       reactions: { total_count: i % 5 }
     });
@@ -77,14 +77,14 @@ function createLongThreadMockServer() {
       state: 'open',
       title: 'Community General Lounge & Feedback Hub',
       body: 'Pinned general discussion hall for testing jump-to-bottom and collapsible topic pane.',
-      user: { login: 'elviscjn-cjn', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
+      user: { login: 'elvisc06', avatar_url: 'https://avatars.githubusercontent.com/u/1001?v=4' },
       author_association: 'OWNER',
       labels: [{ name: 'discussion', color: '5f8de8' }],
       comments: comments.length,
       reactions: { total_count: 16 },
       created_at: new Date(now - 10 * 86400_000).toISOString(),
       updated_at: new Date(now - 60_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
     },
     {
       number: 512,
@@ -98,7 +98,7 @@ function createLongThreadMockServer() {
       reactions: { total_count: 4 },
       created_at: new Date(now - 2 * 86400_000).toISOString(),
       updated_at: new Date(now - 120_000).toISOString(),
-      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/512'
+      html_url: 'https://github.com/elvisc06/antigravity-context-viewer/issues/512'
     }
   ];
 
@@ -189,7 +189,7 @@ test('1. 静态契约：纯线条 SVG、零 Emoji、物理按压 scale、21 国�
     assert.ok(i18nSrc.includes(`"${k}"`), `i18n.js 缺少键 ${k}`);
   }
   const localeFiles = fs.readdirSync(LOCALES_DIR).filter((f) => f.endsWith('.json')).sort();
-  assert.equal(localeFiles.length, 18, '应存在 18 个扩展语言 JSON 文件（加基础 3 语共 21 语）');
+  assert.equal(localeFiles.length, 29, '应存在 29 个扩展语言 JSON 文件（加基础 3 语共 32 语）');
   for (const lf of localeFiles) {
     const json = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, lf), 'utf8'));
     for (const k of requiredKeys) {

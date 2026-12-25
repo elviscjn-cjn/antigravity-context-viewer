@@ -308,6 +308,7 @@ const TEST_FILES = [
   'tests/meter-w35-req3-nav-collapse-right-clip.test.js',
   'tests/meter-w35-req2-32langs-and-client-autofollow.test.js',
   'tests/meter-w35-req1-batch-ctrl-hint-on-mode.test.js',
+  'tests/meter-canonical-repo-elvisc06-gate.test.js',
   'tests/meter-compacting-indicator-stale-clear.test.js',
   'tests/meter-issue563-2431-sibling-thought-and-typing-yield.test.js',
   'tests/rsi-r37-typing-predictor-keystroke-perf.test.js',

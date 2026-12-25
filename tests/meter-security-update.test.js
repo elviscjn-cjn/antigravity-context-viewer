@@ -544,11 +544,11 @@ test('更新安全 4.4：受控重定向白名单校验', () => {
   assert.equal(isAllowedDownloadRedirectUrl('https://malicious-site.com/payload.zip'), false, '拦截未授权第三方域名');
   assert.equal(isAllowedDownloadRedirectUrl('https://objects.githubusercontent.com/github-production-release-asset-2e65be/12345'), true);
   assert.equal(isAllowedDownloadRedirectUrl('https://github-production-release-asset-2e65be.s3.amazonaws.com/12345'), true);
-  assert.equal(isAllowedDownloadRedirectUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases'), true);
+  assert.equal(isAllowedDownloadRedirectUrl('https://github.com/elvisc06/antigravity-context-viewer/releases'), true);
 
-  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt', 'checksums.txt'), true);
+  assert.equal(isOfficialAssetDownloadUrl('https://github.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt', 'checksums.txt'), true);
   assert.equal(isOfficialAssetDownloadUrl('https://github.com/attacker/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt', 'checksums.txt'), false);
-  assert.equal(isOfficialAssetDownloadUrl('https://evil.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt', 'checksums.txt'), false);
+  assert.equal(isOfficialAssetDownloadUrl('https://evil.com/elvisc06/antigravity-context-viewer/releases/download/v0.9.0/checksums.txt', 'checksums.txt'), false);
 });
 
 test('更新安全 4.5：checksums.txt 缺失哈希记录或哈希不匹配时拒绝执行安装入口，清理临时文件', async () => {
@@ -873,6 +873,8 @@ function setupRendererHarness() {
       getAttribute(k) { return attrs.get(k) ?? null; },
       removeAttribute(k) { attrs.delete(k); },
       remove() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
       appendChild(x) { this.children.push(x); },
       replaceChildren() { this.children = []; },
       click() { listeners.get(el)?.get('click')?.(); }
@@ -1513,23 +1515,38 @@ test('专项复核 7：改写目标后发生后续异常时的真实快照回滚
     const beforeSha = sha256(fs.readFileSync(targetAsar));
 
     const origWriteFile = fs.writeFileSync;
+    const origOpenSync = fs.openSync;
+    const isInstallManifestWritePath = (p) => (
+      typeof p === 'string' && (
+        p.endsWith('installation.json') ||
+        path.basename(p).startsWith('installation.json.') ||
+        path.basename(p).startsWith('.installation.json.')
+      )
+    );
     fs.writeFileSync = (p, data, opt) => {
-      if (typeof p === 'string' && p.endsWith('installation.json')) {
+      if (isInstallManifestWritePath(p)) {
         throw new Error('Simulated disk full or permission error while saving installation.json');
       }
       return origWriteFile(p, data, opt);
+    };
+    fs.openSync = (p, flags, mode) => {
+      if (isInstallManifestWritePath(p) && String(flags || '').includes('w')) {
+        throw new Error('Simulated disk full or permission error while saving installation.json');
+      }
+      return origOpenSync(p, flags, mode);
     };
 
     try {
       await assert.rejects(
         async () => { await install({ path: targetAsar }); },
-        /Simulated disk full or permission error while saving installation.json/
+        /Simulated disk full or permission error while saving installation\.json/
       );
 
       const afterSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterSha, beforeSha, '写清单失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
       fs.writeFileSync = origWriteFile;
+      fs.openSync = origOpenSync;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
@@ -1749,23 +1766,38 @@ test('专项复核 12：restore 原位卸载替换成功后写清单失败时的
     const beforeRestoreSha = sha256(fs.readFileSync(targetAsar));
 
     const origWriteFile = fs.writeFileSync;
+    const origOpenSync = fs.openSync;
+    const isRestoreManifestWritePath = (p) => (
+      typeof p === 'string' && (
+        p.endsWith('installation.json') ||
+        path.basename(p).startsWith('installation.json.') ||
+        path.basename(p).startsWith('.installation.json.')
+      )
+    );
     fs.writeFileSync = (p, data, opt) => {
-      if (typeof p === 'string' && p.endsWith('installation.json')) {
+      if (isRestoreManifestWritePath(p)) {
         throw new Error('Simulated disk full while updating installation.json during restore');
       }
       return origWriteFile(p, data, opt);
+    };
+    fs.openSync = (p, flags, mode) => {
+      if (isRestoreManifestWritePath(p) && String(flags || '').includes('w')) {
+        throw new Error('Simulated disk full while updating installation.json during restore');
+      }
+      return origOpenSync(p, flags, mode);
     };
 
     try {
       await assert.rejects(
         async () => { await restore({ path: targetAsar }); },
-        /Simulated disk full while updating installation.json during restore/
+        /Simulated disk full while updating installation\.json during restore/
       );
 
       const afterRestoreSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterRestoreSha, beforeRestoreSha, '卸载写清单失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
       fs.writeFileSync = origWriteFile;
+      fs.openSync = origOpenSync;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;

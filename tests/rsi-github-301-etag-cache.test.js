@@ -848,7 +848,7 @@ test('6. 前端三态提示、倒计时格式化、指数退避、缓存零清�
   });
   assert.equal(rlDelay, 101500, '限流应等待至 resetEpochSec + 1.5s 缓冲而非 15s 狂刷');
 
-  assert.equal(CommunityLounge.SAFE_URL_RE.test('https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'), true);
+  assert.equal(CommunityLounge.SAFE_URL_RE.test('https://github.com/elvisc06/antigravity-context-viewer/issues/161'), true);
   assert.equal(CommunityLounge.SAFE_URL_RE.test('https://github.com/elvisc06/antigravity-context-viewer/issues/161'), true);
 
   {

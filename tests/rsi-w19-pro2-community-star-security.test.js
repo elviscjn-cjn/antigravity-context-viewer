@@ -33,7 +33,7 @@ function makeFakeIssue(num, overrides = {}) {
     body: overrides.body || `Body for #${num}`,
     state: overrides.state || 'open',
     comments: overrides.comments ?? 0,
-    html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${num}`,
+    html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/${num}`,
     created_at: overrides.created_at || '2026-12-20T00:00:00Z',
     updated_at: overrides.updated_at || '2026-12-21T00:00:00Z',
     user: { login: overrides.author || 'tester', avatar_url: '' },
@@ -46,8 +46,8 @@ function makeFakeComment(id, issueNum, bodyText) {
   return {
     id,
     body: bodyText,
-    html_url: `https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/${issueNum}#issuecomment-${id}`,
-    issue_url: `https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer/issues/${issueNum}`,
+    html_url: `https://github.com/elvisc06/antigravity-context-viewer/issues/${issueNum}#issuecomment-${id}`,
+    issue_url: `https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues/${issueNum}`,
     created_at: '2026-12-21T02:00:00Z',
     updated_at: '2026-12-21T02:00:00Z',
     user: { login: 'commenter', avatar_url: '' },
@@ -596,7 +596,7 @@ test('R19-04 (2): 新旧仓库名双兼容、Win32 gh.exe 优先解析与 writeM
     fetchImpl: async (url) => {
       fallbackSeen.push(url);
       if (url.endsWith('/repos/elviscjn-cjn/antigravity-context-viewer')) {
-        return { status: 200, headers: {}, data: { stargazers_count: 3999, full_name: 'elviscjn-cjn/antigravity-context-viewer' } };
+        return { status: 200, headers: {}, data: { stargazers_count: 3999, full_name: 'elvisc06/antigravity-context-viewer' } };
       }
       return { status: 404, headers: {}, data: { message: 'Not Found' } };
     }

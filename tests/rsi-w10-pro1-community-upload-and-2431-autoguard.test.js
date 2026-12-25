@@ -843,7 +843,7 @@ test('任务 A-3: 前端回帖框/话题框/PR框/紧凑框支持粘贴、拖放
     title: 'Community General Lounge',
     body: 'Opening body',
     markdownBody: 'Opening body',
-    author: 'elviscjn-cjn',
+    author: 'elvisc06',
     authorAssociation: 'OWNER',
     labels: [],
     commentsCount: 0,
@@ -851,7 +851,7 @@ test('任务 A-3: 前端回帖框/话题框/PR框/紧凑框支持粘贴、拖放
     reactions: {},
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    htmlUrl: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161'
+    htmlUrl: 'https://github.com/elvisc06/antigravity-context-viewer/issues/161'
   };
 
   sandbox.__AGContextMeterHostTransport = {

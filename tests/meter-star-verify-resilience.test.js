@@ -125,7 +125,7 @@ test('oneClick mode succeeds via elvisc06 fallback when legacy PUT hits 307 rena
         calls.push(cmd);
         if (cmd === '--version') return { ok: true, code: 0, stdout: 'gh version 2.60.0', stderr: '' };
         if (cmd === 'api user --jq .login') return { ok: true, code: 0, stdout: 'yfy2333\n', stderr: '' };
-        if (cmd === 'api -X PUT /user/starred/elviscjn-cjn/antigravity-context-viewer') {
+        if (cmd === 'api -X PUT /user/starred/elvisc06/antigravity-context-viewer') {
           return { ok: false, code: 1, stdout: '', stderr: 'HTTP 307Moved' };
         }
         if (cmd === 'api user/starred/elvisc06/antigravity-context-viewer') {

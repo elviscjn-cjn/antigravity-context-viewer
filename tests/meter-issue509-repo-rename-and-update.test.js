@@ -86,8 +86,9 @@ test('Issue #509: community feed and star badge follow HTTP 301 redirects to /re
 
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
-    if (u.pathname.startsWith('/repos/elviscjn-cjn/antigravity-context-viewer')) {
-      const rest = u.pathname.slice('/repos/elviscjn-cjn/antigravity-context-viewer'.length);
+    if (u.pathname.startsWith('/repos/elvisc06/antigravity-context-viewer') || u.pathname.startsWith('/repos/elviscjn-cjn/antigravity-context-viewer')) {
+      const matchedPrefix = u.pathname.startsWith('/repos/elvisc06/antigravity-context-viewer') ? '/repos/elvisc06/antigravity-context-viewer' : '/repos/elviscjn-cjn/antigravity-context-viewer';
+      const rest = u.pathname.slice(matchedPrefix.length);
       res.writeHead(301, {
         Location: `http://127.0.0.1:${server.address().port}/repositories/1079825753${rest}${u.search}`
       });

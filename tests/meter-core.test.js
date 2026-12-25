@@ -1379,15 +1379,15 @@ test('semver & update filtering: supports 0.x and 1.x+ semver, integer ordering,
 });
 
 test('isValidExternalUrl: strictly allows only official repository paths and subpaths', () => {
-  assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer'), true);
-  assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/'), true);
-  assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases'), true);
-  assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/issues'), true);
-  assert.equal(isValidExternalUrl('https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v0.8.0'), true);
+  assert.equal(isValidExternalUrl('https://github.com/elvisc06/antigravity-context-viewer'), true);
+  assert.equal(isValidExternalUrl('https://github.com/elvisc06/antigravity-context-viewer/'), true);
+  assert.equal(isValidExternalUrl('https://github.com/elvisc06/antigravity-context-viewer/releases'), true);
+  assert.equal(isValidExternalUrl('https://github.com/elvisc06/antigravity-context-viewer/issues'), true);
+  assert.equal(isValidExternalUrl('https://github.com/elvisc06/antigravity-context-viewer/releases/tag/v0.8.0'), true);
 
   assert.equal(isValidExternalUrl('https://github.com/other-user/antigravity-context-viewer'), false);
-  assert.equal(isValidExternalUrl('https://malicious.com/github.com/elviscjn-cjn/antigravity-context-viewer'), false);
-  assert.equal(isValidExternalUrl('http://github.com/elviscjn-cjn/antigravity-context-viewer'), false);
+  assert.equal(isValidExternalUrl('https://malicious.com/github.com/elvisc06/antigravity-context-viewer'), false);
+  assert.equal(isValidExternalUrl('http://github.com/elvisc06/antigravity-context-viewer'), false);
   assert.equal(isValidExternalUrl('javascript:alert(1)'), false);
   assert.equal(isValidExternalUrl(''), false);
   assert.equal(isValidExternalUrl(null), false);

@@ -2,9 +2,17 @@
   "name": "antigravity-context-viewer",
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
-  "publisher": "elviscjn-cjn",
+  "publisher": "elvisc06",
   "version": "1.1.68",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elvisc06/antigravity-context-viewer.git"
+  },
+  "homepage": "https://github.com/elvisc06/antigravity-context-viewer#readme",
+  "bugs": {
+    "url": "https://github.com/elvisc06/antigravity-context-viewer/issues"
+  },
   "icon": "media/logo.png",
   "engines": {
     "vscode": "^1.90.0"

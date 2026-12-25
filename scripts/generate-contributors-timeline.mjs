@@ -42,7 +42,7 @@ const DEFAULT_AVATAR_CACHE =
 const DEFAULT_GIT_SCAN_REPO = process.env.ACV_GIT_SCAN_REPO || REPO_ROOT;
 const DEFAULT_OUTPUT_DIR = process.env.ACV_TIMELINE_OUTPUT_DIR || path.join(REPO_ROOT, 'docs', 'assets');
 const DEFAULT_REPO_ASSETS_DIR = path.join(REPO_ROOT, 'docs', 'assets');
-const REPO_SLUG = 'elviscjn-cjn/antigravity-context-viewer';
+const REPO_SLUG = 'elvisc06/antigravity-context-viewer';
 
 export const SEGMENT_WIDTH = 920;
 export const SEGMENT_HEIGHT = 500;
@@ -137,6 +137,7 @@ const GIT_AUTHOR_ALIAS_TO_LOGIN = new Map([
 const MAINTAINER_OR_BOT_IDENTITIES = new Set([
   'elviscjn-cjn',
   'elvisc06',
+  'elvisc06@users.noreply.github.com',
   'elvis',
   'elviscjn-cjn@users.noreply.github.com',
   'antigravity context viewer',

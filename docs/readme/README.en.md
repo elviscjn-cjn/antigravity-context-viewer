@@ -8,9 +8,9 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer"><img src="https://img.shields.io/badge/Star%20this%20repo-%E2%98%85-d4a537?style=flat-square&amp;logo=github" alt="Star this repo" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elvisc06/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer"><img src="https://img.shields.io/badge/Star%20this%20repo-%E2%98%85-d4a537?style=flat-square&amp;logo=github" alt="Star this repo" /></a>
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elvisc06/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
   <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
@@ -32,9 +32,9 @@
 <p align="center"><b>Latest v1.1.68 (2026-12-25)</b> · Translates expanded thinking summaries on Antigravity 2.43.1 sibling collapsible DOM structures with long-paragraph key preservation and strict formal-response isolation (#563), clears the turn-footer compacting indicator immediately when compaction finishes or a new turn begins (`PreInvocation` / new user prompt) without waiting for streaming tokens, and delivers continued thinking-state GPU, compositor, and keystroke latency optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
-<p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
+<p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="Live Antigravity desktop three-pane interface with 12-card Full Studio" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/hero.webp" width="1040" alt="Live Antigravity desktop three-pane interface with 12-card Full Studio" /></a></p>
 
 <a id="tour"></a>
 
@@ -46,42 +46,42 @@ All screenshots are 1:1 live captures from the desktop client using fictional ac
 
 Check the five-minute cache timer, titlebar live telemetry capsule (context %, TTFT, streaming t/s, 5H/7D rings), and headroom below the 97% mark. Rearrange and resize cards freely in the 12-card Full Studio, drill down into skills, rules, MCP schemas, and source files via the WizTree Context Inspector treemap, inspect request steps or ranges in Request Ledger, track multi-agent work in the Astro squad view, and copy a local handoff prompt for your next chat.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="12-card customizable Full Studio with WizTree Context Inspector and Astro squad" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-context.webp" width="960" alt="12-card customizable Full Studio with WizTree Context Inspector and Astro squad" /></a></p>
 
 ### 02　Check your pace before the next reset
 
 Compare 5H and 7D shared pools with local burn-rate estimates for remaining tokens and depletion timing. Open the multi-account Quick Switch popover straight from the sidebar card, review Pro and Ultra snapshots alongside auto-switch rules, and compare N-v-N model TTFT and streaming throughput across selectable date windows.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="Multi-account quick switch, 5H and 7D quota pace forecast, and N-v-N model speed comparison" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-usage-quota.webp" width="960" alt="Multi-account quick switch, 5H and 7D quota pace forecast, and N-v-N model speed comparison" /></a></p>
 
 ### 03　Go from a busy day to a single session
 
 Compare All Time, Today, This Month, and This Year totals under the five-metric strip. Merge desktop and CLI local ledgers in cross-session summaries, filter by date range, project, tool, skill, or command, and inspect per-model cost breakdowns, API reference value, live request-level audit rows, cache records, and multi-currency subscription tracking.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="Usage profile summary, per-model cost distribution, and live request ledger" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-analytics-cost.webp" width="960" alt="Usage profile summary, per-model cost distribution, and live request ledger" /></a></p>
 
 ### 04　Read token activity across all five periods
 
 Explore Daily (52-week adaptive quantile heatmap, 19W Heatmap + Bars, 4-Month Calendar), Weekly trends with 7-day drilldowns, Monthly three-way charts (pulse waveform, weekly ridgeline, circular dial), This Year 12-month overview, and Cumulative growth curves. The heatmap displays exact token ranges across all five intensity levels and lets you customize each color slot independently.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="52-week adaptive quantile heatmap with five-tier token ranges and monthly pulse chart" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-monthly-charts.webp" width="960" alt="52-week adaptive quantile heatmap with five-tier token ranges and monthly pulse chart" /></a></p>
 
 ### 05　Work directly from a reply
 
 Wrap your composer in four-color aurora glow with inline Tab ghost predictions and optional draft recovery. Browse local images inline through the four-tier responsive media gallery and zoom lightbox, fold long code blocks, locate files from replies, and branch any completed turn. Pin priority chats with 45-degree sidebar quick-pin buttons, track nine-state session status pills, export selected turns to Markdown/PDF/HTML, and monitor parallel CLI sessions in cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="Aurora composer glow, Tab ghost predictions, folded code blocks, and responsive local media gallery" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-interactions.webp" width="960" alt="Aurora composer glow, Tab ghost predictions, folded code blocks, and responsive local media gallery" /></a></p>
 
 ### 06　Set up your workspace and external models
 
 Configure everything inside the native Context Viewer settings section with separate presets for Compact and Full modes. Manage the external model API hub (auto-mounting 11 official provider brand icons with subagent routing), per-model context budgets, post-compaction memory rehydration, automatic WSL2 remote host bridging, two-phase atomic online self-healing updates, the 24K Founders Gold look with 5K Cyber Nameplate, and 21 panel languages. See the platform notes below for desktop requirements.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="Native settings integration, 11-brand external model API hub, per-model budgets, and 24K Founders Gold" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/feature-settings.webp" width="960" alt="Native settings integration, 11-brand external model API hub, per-model budgets, and 24K Founders Gold" /></a></p>
 
 <details>
 <summary><b>Open the full interface gallery</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="Live Antigravity Context Viewer interface overview" /></a>
+<a href="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/promo-assets/v1.0.97-live/en/overview-grid.webp" width="100%" alt="Live Antigravity Context Viewer interface overview" /></a>
 
 </details>
 
@@ -156,7 +156,7 @@ Choose one route. Start with the native plugin for desktop usage tracking.
 <details open>
 <summary><b>01　Native plugin · Leave app.asar unchanged</b></summary>
 
-- **Manual Install**: Download `antigravity-context-viewer_<version>_plugin.zip` from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extract the `context-viewer` folder into `~/.gemini/config/plugins/`, and enable it under **Customizations / Plugins** in Antigravity.
+- **Manual Install**: Download `antigravity-context-viewer_<version>_plugin.zip` from [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases), extract the `context-viewer` folder into `~/.gemini/config/plugins/`, and enable it under **Customizations / Plugins** in Antigravity.
 - **One-Command CLI Install / Uninstall**: Run in the repository root or extracted folder:
 
 ```bash
@@ -219,7 +219,7 @@ node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-If an older `cli.js` does not recognize `update` or `install-plugin`, download the latest release from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extract it, and run from the new directory. Plugin updates are independent of Antigravity updates. If a macOS signature was previously modified, reinstall the official app first.
+If an older `cli.js` does not recognize `update` or `install-plugin`, download the latest release from [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases), extract it, and run from the new directory. Plugin updates are independent of Antigravity updates. If a macOS signature was previously modified, reinstall the official app first.
 
 </details>
 
@@ -228,7 +228,7 @@ If an older `cli.js` does not recognize `update` or `install-plugin`, download t
 
 Verified on **Visual Studio Code** with 21 UI languages and strict per-workspace session isolation.
 
-- **Install from Release**: Download `antigravity-context-viewer_<version>.vsix` from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) and run `code --install-extension antigravity-context-viewer_<version>.vsix`, or pick **Install from VSIX...** in the Extensions view.
+- **Install from Release**: Download `antigravity-context-viewer_<version>.vsix` from [GitHub Releases](https://github.com/elvisc06/antigravity-context-viewer/releases) and run `code --install-extension antigravity-context-viewer_<version>.vsix`, or pick **Install from VSIX...** in the Extensions view.
 - **Build from Source**: Run `npm run build:renderer && node scripts/build-vscode.js`; output is placed in `dist/vscode/`.
 - **Feature Boundaries**: Provides a status bar indicator, Activity Bar sidebar, and full editor-tab dashboard for context, token history, quotas, session export, and direct opening of local memory/skill/MCP files. Desktop-only features (`app.asar` patching, desktop localization, auto account switching, TUN-free proxy, kernel enhance, context unlock) are excluded.
 
@@ -295,16 +295,16 @@ antigravity-context-viewer/
 ## Push to the 5,000 ★ Summit
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
-      <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-light.svg" />
+      <img src="https://raw.githubusercontent.com/elvisc06/antigravity-context-viewer/live-assets/star-climb-5000-dark.svg" width="960" alt="Help Push Antigravity Context Viewer Over the 5,000 Star Summit — click to star on GitHub" />
     </picture>
   </a>
   <br />
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers">
-    <img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
+  <a href="https://github.com/elvisc06/antigravity-context-viewer/stargazers">
+    <img src="https://img.shields.io/github/stars/elvisc06/antigravity-context-viewer?style=flat-square&amp;logo=github&amp;label=Live%20Stars&amp;color=f59e0b" alt="Live GitHub Stars" />
   </a>
 </p>
 
@@ -313,7 +313,7 @@ antigravity-context-viewer/
 </p>
 
 <p align="center">
-  Follow daily progress on <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a> or drop by the built-in <b>Community Hub</b> inside Antigravity (<a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161">#161 Lounge</a>) to share tips, UI polish ideas, and feature wishes.<br />
+  Follow daily progress on <a href="https://x.com/nan_elvis"><b>X @nan_elvis</b></a> or drop by the built-in <b>Community Hub</b> inside Antigravity (<a href="https://github.com/elvisc06/antigravity-context-viewer/issues/161">#161 Lounge</a>) to share tips, UI polish ideas, and feature wishes.<br />
   <sub><i>Thank you to everyone who has lit up a Star — you can view your personal supporter commemorative number in the corner of the plugin panel.</i></sub>
 </p>
 
@@ -366,4 +366,4 @@ Want to contribute? Read [`CONTRIBUTING.md`](../../CONTRIBUTING.md) before openi
 
 ## Author
 
-[ELVISCHEN](https://github.com/elviscjn-cjn) · [X @nan_elvis](https://x.com/nan_elvis).
+[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis).
