@@ -810,6 +810,22 @@ test('4. Integration: Sidebar Status Filter yield + "Recent N" chip + Batch Mana
   assert.equal(hostWrap.getAttribute('data-ag-sb-host-wrap'), null);
 });
 
+async function waitForSidebarScripts(send) {
+  const deadline = Date.now() + 8000;
+  do {
+    const ready = await send('Runtime.evaluate', {
+      expression: "document.readyState === 'complete' && !!window.AGStatusPill?.STATUS_STORAGE_KEY"
+        + " && typeof window.AGSidebarStatus?.createSidebarStatusController === 'function'"
+        + " && typeof window.AGSidebarRecent?.createSidebarRecentController === 'function'"
+        + " && typeof window.AGSessionBatchManager?.createSessionBatchController === 'function'",
+      returnByValue: true
+    });
+    if (ready.result?.value === true) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.fail('Timed out waiting for the sidebar fixture and its controller scripts');
+}
+
 function findBrowser() {
   const candidates = [
     process.env.AG_CM_TEST_BROWSER,
@@ -961,7 +977,7 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
       ws.send(JSON.stringify({ id, method, params }));
     });
     await send('Runtime.enable');
-    await new Promise((r) => setTimeout(r, 250));
+    await waitForSidebarScripts(send);
 
     const evalRes = await send('Runtime.evaluate', {
       awaitPromise: true,
@@ -2268,7 +2284,7 @@ test('10. Real Chromium E2E: native Pinned header button group (kebab + customiz
     });
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 760, deviceScaleFactor: 1, mobile: false });
-    await new Promise((r) => setTimeout(r, 200));
+    await waitForSidebarScripts(send);
 
     const evalAtViewport = async () => {
       const res = await send('Runtime.evaluate', {
