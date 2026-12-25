@@ -1682,23 +1682,43 @@
       }
     }
 
-    function extractConversationIdFromPathname(pathname) {
+    function parseSplitSlotsFromPathname(pathname) {
       const p = String(pathname || '').trim();
-      if (!p) return { explicitBlank: false, conversationId: '' };
+      if (!p) return { explicitBlank: false, slots: [], isSplit: false };
       if (/^\/(?:c\/_new|new)(?:\/|$|\?|#)/i.test(p)) {
-        return { explicitBlank: true, conversationId: '' };
+        return { explicitBlank: true, slots: ['_new'], isSplit: false };
       }
-      const match = p.match(/\/(?:c|conversations?)\/([^/?#+]+)/i);
-      if (!match) return { explicitBlank: false, conversationId: '' };
-      const decoded = safeDecodeRouteSegment(match[1]);
-      if (!decoded || decoded === '_new') {
-        return { explicitBlank: decoded === '_new', conversationId: '' };
+      const match = p.match(/\/(?:c|conversations?)\/([^/?#]+)/i);
+      if (!match || !match[1]) return { explicitBlank: false, slots: [], isSplit: false };
+      const rawSeg = safeDecodeRouteSegment(match[1]);
+      if (!rawSeg) return { explicitBlank: false, slots: [], isSplit: false };
+      const parts = rawSeg.includes('+')
+        ? rawSeg.split('+').map((s) => safeDecodeRouteSegment(s)).filter(Boolean)
+        : [rawSeg];
+      if (parts.length === 0) return { explicitBlank: false, slots: [], isSplit: false };
+      const isSplit = parts.length >= 2;
+      if (!isSplit && parts[0] === '_new') {
+        return { explicitBlank: true, slots: ['_new'], isSplit: false };
       }
-      return { explicitBlank: false, conversationId: decoded };
+      return { explicitBlank: false, slots: parts, isSplit };
     }
 
     function extractConversationRouteState(targetWin) {
       const routerLoc = getLiveRouterLocation(targetWin);
+      const pathSources = [
+        routerLoc?.pathname,
+        targetWin?.location?.pathname,
+        typeof targetWin?.location?.hash === 'string' ? targetWin.location.hash.replace(/^#/, '') : ''
+      ];
+      let parsedPath = { explicitBlank: false, slots: [], isSplit: false };
+      for (const p of pathSources) {
+        const res = parseSplitSlotsFromPathname(p);
+        if (res.explicitBlank || res.slots.length > 0) {
+          parsedPath = res;
+          break;
+        }
+      }
+
       const searchSources = [
         routerLoc?.search,
         routerLoc?.searchStr,
@@ -1706,28 +1726,84 @@
         targetWin?.location?.search,
         extractQuerySegment(targetWin?.location?.hash)
       ];
+      let focusedRaw = '';
       for (const src of searchSources) {
-        const focusedRaw = extractFocusedParamFromSearch(src);
-        if (!focusedRaw) continue;
-        const decoded = safeDecodeRouteSegment(focusedRaw);
-        if (!decoded) continue;
-        if (decoded === '_new') {
-          return { explicitBlank: true, conversationId: '' };
+        const raw = extractFocusedParamFromSearch(src);
+        if (!raw) continue;
+        const decoded = safeDecodeRouteSegment(raw);
+        if (decoded) {
+          focusedRaw = decoded;
+          break;
         }
-        return { explicitBlank: false, conversationId: decoded };
       }
 
-      const pathSources = [
-        routerLoc?.pathname,
-        targetWin?.location?.pathname,
-        typeof targetWin?.location?.hash === 'string' ? targetWin.location.hash.replace(/^#/, '') : ''
-      ];
-      for (const p of pathSources) {
-        const parsed = extractConversationIdFromPathname(p);
-        if (parsed.explicitBlank || parsed.conversationId) return parsed;
+      const slots = parsedPath.slots;
+      const isSplit = parsedPath.isSplit;
+      if (focusedRaw) {
+        const targetSlotIndex = slots.indexOf(focusedRaw);
+        if (focusedRaw === '_new') {
+          return {
+            explicitBlank: true,
+            conversationId: '',
+            focusedId: '_new',
+            hasExplicitFocus: true,
+            slots,
+            isSplit,
+            targetSlotIndex
+          };
+        }
+        return {
+          explicitBlank: false,
+          conversationId: focusedRaw,
+          focusedId: focusedRaw,
+          hasExplicitFocus: true,
+          slots,
+          isSplit,
+          targetSlotIndex
+        };
       }
 
-      return { explicitBlank: false, conversationId: '' };
+      const firstRealSlot = slots.find((s) => s && s !== '_new') || '';
+      const targetSlotIndex = firstRealSlot ? slots.indexOf(firstRealSlot) : (slots.length > 0 ? 0 : -1);
+      return {
+        explicitBlank: parsedPath.explicitBlank || (slots.length > 0 && !firstRealSlot),
+        conversationId: firstRealSlot,
+        focusedId: '',
+        hasExplicitFocus: false,
+        slots,
+        isSplit,
+        targetSlotIndex
+      };
+    }
+
+    function readElementConversationId(el, validSlots = null) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      for (const attr of ['data-cascade-id', 'data-conversation-id', 'data-session-id']) {
+        const val = String(el.getAttribute(attr) || '').trim();
+        if (val) return val;
+      }
+      const paneId = String(el.getAttribute('data-pane-id') || '').trim();
+      if (paneId) {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paneId)) {
+          return paneId;
+        }
+        if (Array.isArray(validSlots) && validSlots.includes(paneId)) {
+          return paneId;
+        }
+      }
+      return '';
+    }
+
+    function readPaneSessionId(pane, validSlots = null) {
+      if (!pane) return '';
+      const direct = readElementConversationId(pane, validSlots);
+      if (direct) return direct;
+      if (typeof pane.querySelector === 'function') {
+        const tagged = pane.querySelector('[data-cascade-id], [data-conversation-id], [data-session-id]');
+        const nested = readElementConversationId(tagged, validSlots);
+        if (nested) return nested;
+      }
+      return '';
     }
 
     function resolveActiveConversationIdNow() {
@@ -1739,17 +1815,25 @@
         } catch { }
       }
       const routeState = extractConversationRouteState(win);
+      if (routeState.hasExplicitFocus) {
+        if (routeState.explicitBlank) return '';
+        if (routeState.conversationId) return routeState.conversationId;
+      }
+      if (routeState.isSplit && doc && typeof doc.querySelector === 'function') {
+        const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"], [data-testid="conversation-view"][data-focused="true"]');
+        if (focusedPane) {
+          const paneCid = readPaneSessionId(focusedPane, routeState.slots);
+          if (paneCid === '_new') return '';
+          if (paneCid) return paneCid;
+        }
+      }
       if (routeState.explicitBlank) return '';
       if (routeState.conversationId) return routeState.conversationId;
       if (activeConversationId && activeConversationId !== '_new') return activeConversationId;
       if (doc && typeof doc.querySelector === 'function') {
-        const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"]');
+        const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"], [data-testid="conversation-view"][data-focused="true"]');
         if (focusedPane) {
-          const paneCid = String(
-            focusedPane.getAttribute?.('data-cascade-id')
-            || focusedPane.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id')
-            || ''
-          ).trim();
+          const paneCid = readPaneSessionId(focusedPane, routeState.slots);
           if (paneCid === '_new') return '';
           if (paneCid) return paneCid;
         }
@@ -1960,7 +2044,155 @@
       }
     }
 
-    function findTopbarHeaderHost() {
+    function isPluginOwnedHeaderCandidate(el) {
+      if (!el) return true;
+      if (el.isConnected === false || el.hidden === true) return true;
+      if (el.style && el.style.display === 'none') return true;
+      if (el.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+      if (typeof el.closest === 'function' && el.closest('#ag-context-meter, #ag-storage-cleanup-modal, #ag-topbar-storage-popover, #ag-cmdk-nav-root, #ag-community-lounge-page, #ag-context-insights-page, [data-ag-ws-owned="true"]')) {
+        return true;
+      }
+      return false;
+    }
+
+    function nodeContainsSafe(parent, child) {
+      if (!parent || !child) return false;
+      if (parent === child) return true;
+      if (typeof parent.contains === 'function') {
+        try { return parent.contains(child); } catch { }
+      }
+      let cur = child.parentElement || child.parentNode || null;
+      while (cur) {
+        if (cur === parent) return true;
+        cur = cur.parentElement || cur.parentNode || null;
+      }
+      return false;
+    }
+
+    function findHeaderInsideScope(scope) {
+      if (!scope || typeof scope.querySelector !== 'function') return null;
+      const direct = scope.querySelector('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header');
+      if (direct && !isPluginOwnedHeaderCandidate(direct)) return direct;
+      const toolbar = scope.querySelector('[data-testid="pane-titlebar-toolbar"]');
+      if (toolbar && !isPluginOwnedHeaderCandidate(toolbar)) {
+        const host = toolbar.parentElement || toolbar;
+        if (host && !isPluginOwnedHeaderCandidate(host)) return host;
+      }
+      const crumb = scope.querySelector('[data-testid="breadcrumb-segment"]');
+      if (crumb && typeof crumb.closest === 'function') {
+        const host = crumb.closest('header, div.flex');
+        if (host && !isPluginOwnedHeaderCandidate(host)) return host;
+      }
+      return null;
+    }
+
+    function isNodeOrAncestorFocused(node, pane) {
+      const checkEl = (el) => Boolean(
+        el
+        && typeof el.getAttribute === 'function'
+        && el.getAttribute('data-focused') === 'true'
+      );
+      if (checkEl(node) || checkEl(pane)) return true;
+      if (node && typeof node.closest === 'function') {
+        const focusedHost = node.closest('[data-focused="true"]');
+        if (focusedHost && !isPluginOwnedHeaderCandidate(focusedHost)) return true;
+      }
+      return false;
+    }
+
+    function resolveCandidateSessionId(header, pane, validSlots) {
+      const fromHeader = readElementConversationId(header, validSlots);
+      if (fromHeader) return fromHeader;
+      if (header && typeof header.closest === 'function') {
+        const anc = header.closest('[data-cascade-id], [data-conversation-id], [data-session-id], [data-pane-id]');
+        const fromAnc = readElementConversationId(anc, validSlots);
+        if (fromAnc) return fromAnc;
+      }
+      if (pane) {
+        const fromPane = readPaneSessionId(pane, validSlots);
+        if (fromPane) return fromPane;
+      }
+      return '';
+    }
+
+    function collectTopbarHeaderCandidates(validSlots) {
+      if (!doc) return [];
+      const results = [];
+      const addCandidate = (header, pane = null) => {
+        if (!header || isPluginOwnedHeaderCandidate(header)) return;
+        for (const existing of results) {
+          if (existing.header === header) {
+            if (!existing.pane && pane) existing.pane = pane;
+            return;
+          }
+          if (nodeContainsSafe(existing.header, header) || nodeContainsSafe(header, existing.header)) {
+            return;
+          }
+        }
+        const resolvedPane = pane || (typeof header.closest === 'function'
+          ? header.closest('[data-pane-id], [data-testid="conversation-view"]')
+          : null);
+        const toolbar = header.getAttribute?.('data-testid') === 'pane-titlebar-toolbar'
+          ? header
+          : (typeof header.querySelector === 'function' ? header.querySelector('[data-testid="pane-titlebar-toolbar"]') : null);
+        const sessionId = resolveCandidateSessionId(header, resolvedPane, validSlots);
+        const focused = isNodeOrAncestorFocused(header, resolvedPane);
+        const activeEl = doc.activeElement || null;
+        const containsActiveElement = Boolean(
+          activeEl
+          && activeEl !== doc.body
+          && activeEl !== doc.documentElement
+          && ((resolvedPane && nodeContainsSafe(resolvedPane, activeEl)) || nodeContainsSafe(header, activeEl))
+        );
+        results.push({
+          header,
+          pane: resolvedPane,
+          toolbar,
+          sessionId,
+          focused,
+          containsActiveElement,
+          domIndex: results.length
+        });
+      };
+
+      if (typeof doc.querySelectorAll === 'function') {
+        const rawPanes = Array.from(doc.querySelectorAll('[data-pane-id], [data-testid="conversation-view"]') || [])
+          .filter((el) => el && !isPluginOwnedHeaderCandidate(el));
+        const topPanes = rawPanes.filter((pane) => !rawPanes.some((other) => other !== pane && nodeContainsSafe(other, pane)));
+        for (const pane of topPanes) {
+          const paneHeader = findHeaderInsideScope(pane);
+          if (paneHeader) addCandidate(paneHeader, pane);
+        }
+
+        const directHeaders = Array.from(doc.querySelectorAll('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header') || []);
+        for (const h of directHeaders) {
+          addCandidate(h, null);
+        }
+
+        const toolbars = Array.from(doc.querySelectorAll('[data-testid="pane-titlebar-toolbar"]') || []);
+        for (const tb of toolbars) {
+          if (!tb || isPluginOwnedHeaderCandidate(tb)) continue;
+          addCandidate(tb.parentElement || tb, null);
+        }
+
+        const crumbs = Array.from(doc.querySelectorAll('[data-testid="breadcrumb-segment"]') || []);
+        for (const crumb of crumbs) {
+          if (!crumb || typeof crumb.closest !== 'function') continue;
+          const host = crumb.closest('header, div.flex');
+          if (host) addCandidate(host, null);
+        }
+      } else {
+        const fallback = doc.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header')
+          || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]')?.parentElement
+          || doc.querySelector?.('[data-testid="breadcrumb-segment"]')?.closest?.('header, div.flex')
+          || null;
+        if (fallback) addCandidate(fallback, null);
+      }
+
+      return results;
+    }
+
+    function findTopbarHeaderHost(targetSessionId = '', routeStateOverride = null) {
       if (!doc) return null;
       if (typeof options.getHeaderElement === 'function') {
         try {
@@ -1968,10 +2200,53 @@
           if (custom && custom.isConnected !== false) return custom;
         } catch { }
       }
-      return doc.querySelector?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header')
-        || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]')?.parentElement
-        || doc.querySelector?.('[data-testid="breadcrumb-segment"]')?.closest?.('header, div.flex')
-        || null;
+      const routeState = routeStateOverride || extractConversationRouteState(win);
+      const candidates = collectTopbarHeaderCandidates(routeState.slots);
+      if (candidates.length === 0) return null;
+      if (candidates.length === 1) return candidates[0].header;
+
+      const wantedId = String(targetSessionId || routeState.focusedId || routeState.conversationId || '').trim();
+      const targetSlotIndex = Number.isInteger(routeState.targetSlotIndex)
+        ? routeState.targetSlotIndex
+        : (wantedId && Array.isArray(routeState.slots) ? routeState.slots.indexOf(wantedId) : -1);
+
+      if (wantedId && wantedId !== '_new') {
+        const exactFocused = candidates.find((c) => c.sessionId === wantedId && c.focused);
+        if (exactFocused) return exactFocused.header;
+
+        const exactMatches = candidates.filter((c) => c.sessionId === wantedId);
+        if (exactMatches.length === 1) return exactMatches[0].header;
+        if (exactMatches.length > 1) {
+          if (targetSlotIndex >= 0) {
+            const slotExact = exactMatches.find((c) => c.domIndex === targetSlotIndex);
+            if (slotExact) return slotExact.header;
+          }
+          return exactMatches[0].header;
+        }
+      }
+
+      const focusedCandidate = candidates.find((c) => c.focused);
+      if (focusedCandidate) return focusedCandidate.header;
+
+      if (targetSlotIndex >= 0 && targetSlotIndex < candidates.length) {
+        return candidates[targetSlotIndex].header;
+      }
+
+      const activeElemCandidate = candidates.find((c) => c.containsActiveElement);
+      if (activeElemCandidate) return activeElemCandidate.header;
+
+      if (wantedId && storageSnapshot.sessionById[wantedId]?.title) {
+        const wantedTitle = String(storageSnapshot.sessionById[wantedId].title).trim();
+        if (wantedTitle) {
+          const titleMatch = candidates.find((c) => {
+            const txt = String(c.header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid*="title" i], .conv-title, h1, h2')?.textContent || '').trim();
+            return txt === wantedTitle;
+          });
+          if (titleMatch) return titleMatch.header;
+        }
+      }
+
+      return candidates[0].header;
     }
 
     function buildPopoverContent(popoverEl, sessStats, copy) {
@@ -2239,9 +2514,9 @@
         removeTopbarPill();
         return null;
       }
-      const header = findTopbarHeaderHost();
       const routeState = extractConversationRouteState(win);
       const cid = resolveActiveConversationIdNow();
+      const header = findTopbarHeaderHost(cid, routeState);
       let sessStats = cid ? storageSnapshot.sessionById[cid] : null;
       if (!sessStats && !routeState.explicitBlank && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
         const hdrTitle = String(header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid*="title" i], .conv-title, h1, h2')?.textContent || '').trim();
@@ -2261,8 +2536,16 @@
       const sizeText = formatFullBytes(totalBytes);
       const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
       const effectiveCid = cid || sessStats.conversationId || '';
+      const paneToolbar = header.getAttribute?.('data-testid') === 'pane-titlebar-toolbar'
+        ? header
+        : (typeof header.querySelector === 'function' ? header.querySelector('[data-testid="pane-titlebar-toolbar"]') : null);
+      const alreadyInTargetHost = Boolean(
+        topbarWrap
+        && topbarWrap.isConnected !== false
+        && (paneToolbar ? topbarWrap.parentElement === paneToolbar : (topbarWrap.parentElement === header || nodeContainsSafe(header, topbarWrap)))
+      );
       const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}`;
-      if (topbarWrap && topbarWrap.isConnected !== false && (topbarWrap.parentElement === header || header.contains?.(topbarWrap)) && topbarPopover && topbarPopover.isConnected !== false && topbarWrap._lastPillSig === pillSig) {
+      if (alreadyInTargetHost && topbarPopover && topbarPopover.isConnected !== false && topbarWrap._lastPillSig === pillSig) {
         if (topbarPopover.getAttribute('data-open') === 'true') positionTopbarPopover();
         return topbarWrap;
       }
@@ -2313,9 +2596,13 @@
         (doc.body || header).appendChild(topbarPopover);
       }
 
-      if (topbarWrap.parentElement !== header && !header.contains?.(topbarWrap)) {
-        const paneToolbar = header.querySelector?.('[data-testid="pane-titlebar-toolbar"]')
-          || doc.querySelector?.('[data-testid="pane-titlebar-toolbar"]');
+      const needsMountMigration = paneToolbar
+        ? topbarWrap.parentElement !== paneToolbar
+        : (topbarWrap.parentElement !== header && !nodeContainsSafe(header, topbarWrap));
+      if (needsMountMigration) {
+        if (topbarPopover && topbarPopover.getAttribute?.('data-open') === 'true') {
+          closeTopbarPopover({ restoreFocus: false });
+        }
         const titleEl = header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid="conversation-title"], .conv-title, h1, h2');
         const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
         const winControls = header.querySelector?.('[data-testid="custom-window-controls"]');
@@ -2639,6 +2926,9 @@
         if (modalRefs) {
           renderSessionListAndFooter(modalRefs.listContainer, modalRefs.selectedInfoEl, modalRefs.reclaimBtn);
         }
+      });
+      searchInput.addEventListener('blur', () => {
+        searchComposing = false;
       });
       searchInput.addEventListener('input', () => {
         modalState.searchQuery = String(searchInput.value || '');
@@ -3195,9 +3485,12 @@
 
       if (!keydownHandler && typeof doc.addEventListener === 'function') {
         keydownHandler = (ev) => {
-          if (!ev || ev.isComposing) return;
+          if (!ev || ev.isComposing === true || ev.keyCode === 229 || ev.which === 229) return;
           if (!modalRoot || modalRoot.isConnected === false) return;
           if (ev.key === 'Escape') {
+            if (searchComposing && modalRefs?.searchInput && (ev.target === modalRefs.searchInput || doc.activeElement === modalRefs.searchInput)) {
+              return;
+            }
             ev.preventDefault?.();
             ev.stopPropagation?.();
             if (!modalState.busy) closeCleanupCenter();
@@ -3302,7 +3595,10 @@
 
     function cancelPendingMutationSync() {
       if (mutationSyncTimer !== null) {
-        clearTimeout(mutationSyncTimer);
+        try {
+          if (win && typeof win.clearTimeout === 'function') win.clearTimeout(mutationSyncTimer);
+          else clearTimeout(mutationSyncTimer);
+        } catch { }
         mutationSyncTimer = null;
       }
       if (mutationSyncRaf !== null) {
@@ -3350,7 +3646,8 @@
         return;
       }
       if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
-      mutationSyncTimer = setTimeout(() => {
+      const setT = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+      mutationSyncTimer = setT(() => {
         mutationSyncTimer = null;
         if (!started || disposed) return;
         const raf = (win && typeof win.requestAnimationFrame === 'function')
@@ -3430,7 +3727,7 @@
         }
         if (!popoverKeydownHandler && typeof doc.addEventListener === 'function') {
           popoverKeydownHandler = (ev) => {
-            if (disposed || !ev || ev.key !== 'Escape' || ev.isComposing) return;
+            if (disposed || !ev || ev.key !== 'Escape' || ev.isComposing === true || ev.keyCode === 229 || ev.which === 229) return;
             if (modalRoot && modalRoot.isConnected !== false) return;
             if (topbarPopover && topbarPopover.getAttribute('data-open') === 'true') {
               ev.preventDefault?.();
@@ -3509,6 +3806,12 @@
             const m = mutations[i];
             const t = m?.target;
             if (!t || isPluginOwnedMutationNode(t)) continue;
+            if (m?.type === 'attributes') {
+              if (showTopbarPill && (m.attributeName === 'data-focused' || m.attributeName === 'data-active' || m.attributeName === 'data-cascade-id')) {
+                needTopbar = true;
+              }
+              continue;
+            }
             if (isChatMessageAreaMutationTarget(t)) continue;
             const zone = isSidebarOrHeaderNode(t);
             if (zone === 'sidebar') {
@@ -3533,7 +3836,12 @@
           }
         });
         try {
-          observer.observe(doc.body, { childList: true, subtree: true });
+          observer.observe(doc.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-focused', 'data-active', 'data-cascade-id']
+          });
         } catch { }
       }
     }
