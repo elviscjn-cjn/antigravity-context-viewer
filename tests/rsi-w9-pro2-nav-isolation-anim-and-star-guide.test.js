@@ -486,7 +486,8 @@ test('1B: 宿主浮动输入框在 Context Viewer 原生标签页、上下文汇
     getPluginHost: () => pluginHost
   });
   tabCtrl.sync(sidePanel, pluginHost, { forceActive: true, lang: 'zh-CN' });
-  assert.equal(env.doc.documentElement.getAttribute('data-ag-cm-aux-tab-active'), 'true');
+  assert.equal(env.doc.documentElement.getAttribute('data-ag-cm-aux-tab-active'), null,
+    'An active sheet must not hide the floating composer in other panes');
   assert.equal(sheet.getAttribute('data-ag-cm-aux-tab-active'), 'true');
 
   tabCtrl.deactivate('host-tab-click');
@@ -494,7 +495,8 @@ test('1B: 宿主浮动输入框在 Context Viewer 原生标签页、上下文汇
   assert.equal(sheet.getAttribute('data-ag-cm-aux-tab-active'), null);
 
   tabCtrl.activate('tab-click');
-  assert.equal(env.doc.documentElement.getAttribute('data-ag-cm-aux-tab-active'), 'true');
+  assert.equal(env.doc.documentElement.getAttribute('data-ag-cm-aux-tab-active'), null,
+    'An active sheet must not hide the floating composer in other panes');
   assert.equal(sheet.getAttribute('data-ag-cm-aux-tab-active'), 'true');
 
   tabCtrl.unmount();
