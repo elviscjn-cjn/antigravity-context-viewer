@@ -4526,11 +4526,34 @@
     }
 
     const onVisibilityChange = () => {
-      if (isBothDisabled() || sessions.size === 0) return;
+      if (disposed || isBothDisabled() || sessions.size === 0) return;
       const paused = isHostPaused();
       for (const sess of sessions.values()) {
         if (paused) sess.forceStopWhenHidden();
         else sess.refresh(false);
+      }
+    };
+
+    const onWindowBlur = () => {
+      if (disposed || isBothDisabled() || sessions.size === 0) return;
+      if (isHostPaused()) {
+        for (const sess of sessions.values()) {
+          sess.forceStopWhenHidden();
+        }
+      }
+    };
+
+    const onWindowFocus = () => {
+      if (disposed || isBothDisabled() || sessions.size === 0) return;
+      if (isHostPaused()) {
+        for (const sess of sessions.values()) {
+          sess.forceStopWhenHidden();
+        }
+        return;
+      }
+      bumpFrameReadEpoch(win);
+      for (const sess of sessions.values()) {
+        sess.refresh(false);
       }
     };
 
@@ -4566,6 +4589,8 @@
         styleTag = ensureRuntimeStyleTag(doc);
       }
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+      win?.addEventListener?.('focus', onWindowFocus);
+      win?.addEventListener?.('blur', onWindowBlur);
       win?.addEventListener?.('resize', onWindowResize, { passive: true });
       if (win && typeof win.matchMedia === 'function') {
         try {
@@ -4711,6 +4736,8 @@
       disposed = true;
       started = false;
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
+      try { win?.removeEventListener?.('blur', onWindowBlur); } catch { }
       try { win?.removeEventListener?.('resize', onWindowResize); } catch { }
       if (motionMql) {
         try {
@@ -5180,7 +5207,22 @@
       if (checkDisconnectedAndDispose(true)) return;
       syncVisibility();
     };
+    const onWindowWakeOrResize = () => {
+      if (checkDisconnectedAndDispose(true)) return;
+      bumpFrameReadEpoch(win);
+      invalidateCachedRect(editorBoxEl);
+      invalidateCachedRect(stageEl);
+      invalidateCachedRect(typedEl);
+      syncVisibility();
+    };
+    const onWindowBlur = () => {
+      if (checkDisconnectedAndDispose(true)) return;
+      syncVisibility();
+    };
     doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+    win?.addEventListener?.('focus', onWindowWakeOrResize);
+    win?.addEventListener?.('blur', onWindowBlur);
+    win?.addEventListener?.('resize', onWindowWakeOrResize, { passive: true });
 
     const IO = opts.IntersectionObserver || (typeof win?.IntersectionObserver === 'function' ? win.IntersectionObserver : null);
     if (IO) {
@@ -5241,6 +5283,9 @@
       particles = [];
       sweepAnim = null;
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      win?.removeEventListener?.('focus', onWindowWakeOrResize);
+      win?.removeEventListener?.('blur', onWindowBlur);
+      win?.removeEventListener?.('resize', onWindowWakeOrResize);
       for (const [btn, fn] of boundThemeListeners) {
         try { btn.removeEventListener?.('click', fn); } catch { }
       }

@@ -19,24 +19,29 @@
     Object.freeze(['ag-profile-home-page', 'profile-home']),
     Object.freeze(['ag-community-lounge-page', 'community-lounge']),
     Object.freeze(['ag-cm-host-settings-page', 'fullpage-overlay']),
-    Object.freeze(['ag-cm-host-accounts-page', 'fullpage-overlay'])
+    Object.freeze(['ag-cm-host-accounts-page', 'fullpage-overlay']),
+    Object.freeze(['ag-cm-host-models-page', 'fullpage-overlay']),
+    Object.freeze(['ag-cm-host-compact-progress-page', 'fullpage-overlay']),
+    Object.freeze(['ag-cm-host-composer-glow-page', 'fullpage-overlay']),
+    Object.freeze(['ag-cm-host-usage-billing-page', 'fullpage-overlay']),
+    Object.freeze(['ag-om-session-views-stage', 'fullpage-overlay']),
+    Object.freeze(['ag-dual-mode-showcase-overlay', 'fullpage-overlay'])
   ]);
   const FULLPAGE_ATTR_SELECTOR = [
     '[data-ag-community-page="true"]',
+    '[data-ag-community-fullpage="true"]',
     '[data-om-fullpage-active="true"]',
     '[data-om-context-insights="true"]',
-    '[data-om-profile-home="true"]'
+    '[data-om-profile-home="true"]',
+    '[data-om-session-views-stage="true"]'
   ].join(',');
   const FULLPAGE_FALLBACK_SELECTOR = [
-    '#ag-context-insights-page',
-    '#ag-profile-home-page',
-    '#ag-community-lounge-page',
-    '#ag-cm-host-settings-page',
-    '#ag-cm-host-accounts-page',
+    ...FULLPAGE_ID_ENTRIES.map(([id]) => `#${id}`),
     FULLPAGE_ATTR_SELECTOR
   ].join(',');
   const MODAL_NO_CLASS_SELECTOR = [
     '[aria-modal="true"]',
+    '[data-ag-media-lightbox]',
     '[data-testid="settings-sidebar"]',
     '[data-testid*="attachment-preview" i]',
     '[data-testid*="image-preview" i]',
@@ -236,7 +241,11 @@
     if (id === 'ag-profile-home-page' || node.getAttribute?.('data-om-profile-home') === 'true') {
       return 'profile-home';
     }
-    if (id === 'ag-community-lounge-page' || node.getAttribute?.('data-ag-community-page') === 'true') {
+    if (
+      id === 'ag-community-lounge-page'
+      || node.getAttribute?.('data-ag-community-page') === 'true'
+      || node.getAttribute?.('data-ag-community-fullpage') === 'true'
+    ) {
       return 'community-lounge';
     }
     return 'fullpage-overlay';
@@ -251,9 +260,28 @@
     return true;
   }
 
+  function isMediaLightboxNodeActive(node) {
+    if (!node || node.hidden || node.isConnected === false) return false;
+    if (node.getAttribute?.('aria-hidden') === 'true') return false;
+    if (node.style?.display === 'none' || node.style?.visibility === 'hidden') return false;
+    const hasLightboxMarker = node.getAttribute?.('data-ag-media-lightbox') !== null
+      || String(node.getAttribute?.('data-testid') || '') === 'ag-media-lightbox';
+    if (!hasLightboxMarker) return false;
+    if (node.shadowRoot && typeof node.shadowRoot.querySelector === 'function') {
+      const openDialog = node.shadowRoot.querySelector('dialog[open]');
+      if (openDialog && !openDialog.hidden && openDialog.style?.display !== 'none') return true;
+      if (node.shadowRoot.querySelector('dialog') && !openDialog) return false;
+    }
+    return isDomNodeRenderable(node);
+  }
+
   function classifyHostModalNode(node) {
-    if (!isDomNodeRenderable(node)) return null;
     if (!isHostModalCandidateNode(node)) return null;
+    const hasLightboxAttr = node.getAttribute?.('data-ag-media-lightbox') !== null;
+    if (hasLightboxAttr) {
+      return isMediaLightboxNodeActive(node) ? 'attachment-preview' : null;
+    }
+    if (!isDomNodeRenderable(node)) return null;
     const cls = String(node.className || '');
     const tid = String(node.getAttribute?.('data-testid') || '');
     if (/settings/i.test(`${cls} ${tid}`)) return 'host-settings';
@@ -608,6 +636,8 @@
     let thinkingCalmActive = false;
     let savedInlineGlassStyle = null;
     let thinkingAttrObserver = null;
+    let thinkingObserverObserving = false;
+    let idleWindowBlurBound = false;
     let timerLeafEl = null;
     let lastTimerText = '';
     let metrics = {
@@ -1132,8 +1162,57 @@
       return false;
     }
 
+    function ensureThinkingObserverActive() {
+      if (disposed || !orbEl || isDocHiddenOrMinimized()) return;
+      if (!thinkingAttrObserver) {
+        const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+        if (typeof MoCtor === 'function' && doc?.documentElement) {
+          try {
+            thinkingAttrObserver = new MoCtor(() => {
+              if (!disposed) syncThinkingSurfaceFromDoc();
+            });
+          } catch {
+            thinkingAttrObserver = null;
+          }
+        }
+      }
+      if (thinkingAttrObserver && !thinkingObserverObserving && doc?.documentElement) {
+        try {
+          thinkingAttrObserver.observe(doc.documentElement, {
+            attributes: true,
+            attributeFilter: [THINKING_ACTIVE_ATTR]
+          });
+          thinkingObserverObserving = true;
+        } catch {
+          thinkingObserverObserving = false;
+        }
+      }
+    }
+
+    function suspendThinkingObserver() {
+      if (thinkingAttrObserver && thinkingObserverObserving) {
+        try { thinkingAttrObserver.disconnect?.(); } catch { }
+        thinkingObserverObserving = false;
+      }
+    }
+
+    function suspendForHiddenOrMinimized() {
+      if (resizeRafId != null) {
+        pendingResizeWhileHidden = true;
+      }
+      if (thinkingObserverObserving) {
+        pendingThinkingSyncWhileHidden = true;
+      }
+      suspendThinkingObserver();
+      cancelActiveDrag('hidden');
+      cancelPendingDragRaf();
+      cancelPendingResizeRaf();
+      clearSnapAnimation();
+    }
+
     function flushPendingWakeWork() {
       if (disposed || isDocHiddenOrMinimized()) return;
+      ensureThinkingObserverActive();
       if (pendingThinkingSyncWhileHidden) {
         const explicitTarget = pendingThinkingTarget;
         pendingThinkingSyncWhileHidden = false;
@@ -1152,6 +1231,7 @@
 
     function schedulePendingWakeFlush() {
       if (disposed || isDocHiddenOrMinimized()) return;
+      ensureThinkingObserverActive();
       if (!pendingResizeWhileHidden && !pendingThinkingSyncWhileHidden) return;
       const runFlush = () => {
         wakeRafId = null;
@@ -1169,20 +1249,23 @@
     function onVisibilityChange() {
       if (disposed) return;
       if (isDocHiddenOrMinimized()) {
-        cancelActiveDrag('hidden');
-        cancelPendingResizeRaf();
-        clearSnapAnimation();
+        suspendForHiddenOrMinimized();
         return;
       }
       flushPendingWakeWork();
     }
 
+    function onWindowMinimizeBlur() {
+      if (disposed) return;
+      if (isDocHiddenOrMinimized()) {
+        suspendForHiddenOrMinimized();
+      }
+    }
+
     function onWindowFocus() {
       if (disposed) return;
       if (isDocHiddenOrMinimized()) {
-        cancelActiveDrag('hidden');
-        cancelPendingResizeRaf();
-        clearSnapAnimation();
+        suspendForHiddenOrMinimized();
         return;
       }
       schedulePendingWakeFlush();
@@ -1191,9 +1274,11 @@
     function onWindowResize() {
       if (disposed || !orbEl) return;
       if (isDocHiddenOrMinimized()) {
+        suspendForHiddenOrMinimized();
         pendingResizeWhileHidden = true;
         return;
       }
+      ensureThinkingObserverActive();
       if (hiddenByModal) {
         if (pendingThinkingSyncWhileHidden) schedulePendingWakeFlush();
         return;
@@ -1360,20 +1445,12 @@
       orbEl.addEventListener('click', onOrbClick);
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       win?.addEventListener?.('focus', onWindowFocus);
+      win?.addEventListener?.('blur', onWindowMinimizeBlur);
+      idleWindowBlurBound = true;
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
-      const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      if (typeof MoCtor === 'function' && doc?.documentElement) {
-        try {
-          thinkingAttrObserver = new MoCtor(() => {
-            if (!disposed) syncThinkingSurfaceFromDoc();
-          });
-          thinkingAttrObserver.observe(doc.documentElement, {
-            attributes: true,
-            attributeFilter: [THINKING_ACTIVE_ATTR]
-          });
-        } catch {
-          thinkingAttrObserver = null;
-        }
+      ensureThinkingObserverActive();
+      if (isDocHiddenOrMinimized()) {
+        pendingThinkingSyncWhileHidden = true;
       }
       syncThinkingSurfaceFromDoc();
       syncVisibilityAndPosition({ forceRecompute: true });
@@ -1389,7 +1466,7 @@
       pendingThinkingTarget = null;
       clearSnapAnimation();
       applyThinkingCalmSurface(false, { force: true });
-      try { thinkingAttrObserver?.disconnect?.(); } catch { }
+      suspendThinkingObserver();
       thinkingAttrObserver = null;
       timerLeafEl = null;
       lastTimerText = '';
@@ -1400,6 +1477,10 @@
       }
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
       win?.removeEventListener?.('focus', onWindowFocus);
+      if (idleWindowBlurBound) {
+        win?.removeEventListener?.('blur', onWindowMinimizeBlur);
+        idleWindowBlurBound = false;
+      }
       if (listenResize) win?.removeEventListener?.('resize', onWindowResize);
       orbEl = null;
     }
@@ -1440,6 +1521,7 @@
         hiddenReason,
         isDragging: Boolean(drag?.moved),
         thinkingCalmActive,
+        thinkingObserverActive: thinkingObserverObserving,
         userAnchor: serializeUserAnchor(userAnchor),
         snapEdge: userAnchor.snapEdge,
         yRatio: userAnchor.yRatio,
@@ -1454,6 +1536,7 @@
   }
 
   const exported = {
+    FULLPAGE_ID_ENTRIES,
     ORB_SIZE_PX,
     DEFAULT_EDGE_MARGIN_PX,
     DEFAULT_TOP_MARGIN_PX,
