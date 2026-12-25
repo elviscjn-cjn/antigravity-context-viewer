@@ -3,6 +3,34 @@
 
   var DISABLED_ATTR = 'data-ag-plugin-disabled';
   var DISABLED_STYLE_ID = 'ag-plugin-disabled-kill-switch';
+  var ENABLED_ROOT_ATTR_FILTER = [
+    'data-ag-plugin-enabled',
+    'data-ag-plugin-suspended',
+    'data-ag-plugin-gate-sig',
+    DISABLED_ATTR
+  ];
+  var ENABLED_ROOT_ATTR_SET = {
+    'data-ag-plugin-enabled': true,
+    'data-ag-plugin-suspended': true,
+    'data-ag-plugin-gate-sig': true,
+    'data-ag-plugin-disabled': true
+  };
+  var ENABLED_ROOT_OBSERVER_CONFIG = {
+    attributes: true,
+    attributeFilter: ENABLED_ROOT_ATTR_FILTER,
+    childList: false,
+    subtree: false
+  };
+  var SUSPENDED_SUBTREE_OBSERVER_CONFIG = {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: [DISABLED_ATTR]
+  };
+  var CHAT_STREAM_TESTIDS = {
+    'conversation-view': true,
+    'autoscroll-viewport': true
+  };
 
   var DISABLED_KILL_SWITCH_SELECTORS = [
     '#ag-context-meter',
@@ -152,13 +180,22 @@
     var domObserver = null;
     var observedRoot = null;
     var observedConfig = null;
+    var explicitObserverConfig = null;
+    var activeObserverMode = null;
     var observerSuspendedForHidden = false;
+    var cachedChatStreamContainers = [];
 
     var pendingHiddenSync = false;
     var pendingHiddenPoll = false;
     var pendingDisabledGuard = false;
+    var pendingEnabledRootRepair = false;
     var resumeFrameId = null;
     var resumeFrameKind = null;
+
+    var cachedOrderedEntries = null;
+    var cachedSyncSignature = null;
+    var registryDirty = true;
+    var signatureDirty = true;
 
     var lastSyncSignature = '';
     var lastSyncedTarget = null;
@@ -318,8 +355,8 @@
         return { active: true, disposedModules: [] };
       }
       var disposedNow = [];
-      var entries = getOrderedEntries().reverse();
-      for (var i = 0; i < entries.length; i++) {
+      var entries = getOrderedEntriesRef();
+      for (var i = entries.length - 1; i >= 0; i--) {
         var entry = entries[i];
         if (entry.mounted === true && typeof entry.dispose === 'function') {
           try {
@@ -328,6 +365,9 @@
           } catch { }
           entry.mounted = false;
         }
+      }
+      if (disposedNow.length > 0) {
+        invalidateSignatureCache();
       }
       return { active: true, disposedModules: disposedNow };
     }
@@ -402,22 +442,48 @@
       pollingSuspendedForHidden = false;
     }
 
-    function getOrderedEntries() {
+    function invalidateRegistryCache() {
+      registryDirty = true;
+      signatureDirty = true;
+      cachedOrderedEntries = null;
+      cachedSyncSignature = null;
+    }
+
+    function invalidateSignatureCache() {
+      signatureDirty = true;
+      cachedSyncSignature = null;
+    }
+
+    function getOrderedEntriesRef() {
+      if (!registryDirty && cachedOrderedEntries !== null) {
+        return cachedOrderedEntries;
+      }
       var list = Array.from(registry.values());
       list.sort(function (a, b) {
         if (a.order !== b.order) return a.order - b.order;
         return a.seq - b.seq;
       });
+      cachedOrderedEntries = list;
+      registryDirty = false;
       return list;
     }
 
+    function getOrderedEntries() {
+      return getOrderedEntriesRef().slice();
+    }
+
     function getSyncSignature() {
-      var entries = getOrderedEntries();
+      if (!signatureDirty && cachedSyncSignature !== null) {
+        return cachedSyncSignature;
+      }
+      var entries = getOrderedEntriesRef();
       var parts = new Array(entries.length);
       for (var i = 0; i < entries.length; i++) {
         parts[i] = entries[i].id + ':' + (entries[i].mounted ? '1' : '0');
       }
-      return (enabled ? '1' : '0') + '|' + (suspended ? '1' : '0') + '|' + parts.join(',');
+      cachedSyncSignature = (enabled ? '1' : '0') + '|' + (suspended ? '1' : '0') + '|' + parts.join(',');
+      signatureDirty = false;
+      return cachedSyncSignature;
     }
 
     function setAttributeIfChanged(el, attrName, nextVal) {
@@ -524,14 +590,21 @@
 
       if (observerSuspendedForHidden && domObserver && observedRoot) {
         try {
-          domObserver.observe(observedRoot, observedConfig || { childList: true, subtree: true });
+          var nextConfig = getEffectiveObserverConfig();
+          observedConfig = nextConfig;
+          domObserver.observe(observedRoot, nextConfig);
+          activeObserverMode = getTargetObserverMode();
           observerSuspendedForHidden = false;
         } catch { }
       }
 
       var shouldEnforceDisabled = pendingDisabledGuard;
+      var shouldRepairEnabledRoot = pendingEnabledRootRepair;
       pendingDisabledGuard = false;
-      if (pendingHiddenSync) {
+      pendingEnabledRootRepair = false;
+      if (shouldRepairEnabledRoot && !suspended) {
+        syncDomState({ force: true });
+      } else if (pendingHiddenSync) {
         syncDomState();
       }
       if (suspended && (shouldEnforceDisabled || needsDisabledGuardRecovery())) {
@@ -651,13 +724,149 @@
       return false;
     }
 
-    function isAllPluginHighFreqRecords(records) {
-      if (!Array.isArray(records) || records.length === 0) return false;
+    function getTargetObserverMode() {
+      if (explicitObserverConfig) return 'custom';
+      return suspended ? 'suspended' : 'enabled';
+    }
+
+    function getEffectiveObserverConfig() {
+      if (explicitObserverConfig) return explicitObserverConfig;
+      return suspended ? SUSPENDED_SUBTREE_OBSERVER_CONFIG : ENABLED_ROOT_OBSERVER_CONFIG;
+    }
+
+    function reconfigureObserverForCurrentMode() {
+      if (destroyed || !domObserver || !observedRoot || observerSuspendedForHidden || explicitObserverConfig) {
+        return false;
+      }
+      var targetMode = getTargetObserverMode();
+      if (activeObserverMode === targetMode) return false;
+      var nextConfig = getEffectiveObserverConfig();
+      observedConfig = nextConfig;
+      try {
+        domObserver.disconnect();
+        domObserver.observe(observedRoot, nextConfig);
+        activeObserverMode = targetMode;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function rememberChatStreamContainer(el) {
+      if (!el) return;
+      for (var i = cachedChatStreamContainers.length - 1; i >= 0; i--) {
+        var existing = cachedChatStreamContainers[i];
+        if (!existing || existing.isConnected === false) {
+          cachedChatStreamContainers.splice(i, 1);
+        } else if (existing === el) {
+          return;
+        }
+      }
+      if (cachedChatStreamContainers.length >= 8) {
+        cachedChatStreamContainers.shift();
+      }
+      cachedChatStreamContainers.push(el);
+    }
+
+    function isNodeInsideChatStream(node) {
+      if (!node) return false;
+      var targetEl = (node.nodeType === 1 || typeof node.getAttribute === 'function')
+        ? node
+        : (node.parentElement || node.parentNode || null);
+      if (!targetEl) return false;
+      for (var i = cachedChatStreamContainers.length - 1; i >= 0; i--) {
+        var container = cachedChatStreamContainers[i];
+        if (!container || container.isConnected === false) {
+          cachedChatStreamContainers.splice(i, 1);
+          continue;
+        }
+        if (container === targetEl) return true;
+        if (typeof container.contains === 'function') {
+          try {
+            if (container.contains(targetEl)) return true;
+          } catch { }
+        }
+      }
+      var cur = targetEl;
+      var guard = 0;
+      while (cur && guard < 16) {
+        if (typeof cur.getAttribute === 'function') {
+          try {
+            var testId = cur.getAttribute('data-testid');
+            if (testId && CHAT_STREAM_TESTIDS[testId] === true) {
+              rememberChatStreamContainer(cur);
+              return true;
+            }
+          } catch { }
+        }
+        cur = cur.parentElement || cur.parentNode || null;
+        guard += 1;
+      }
+      return false;
+    }
+
+    function getEnabledRootCheckTarget() {
+      if (lastSyncedTarget && lastSyncedTarget.isConnected !== false) {
+        return lastSyncedTarget;
+      }
+      var activeDoc = getActiveDocument();
+      return activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
+    }
+
+    function isEnabledRootAttributesIntact() {
+      if (killSwitchActive) return false;
+      if (!syncDomAttributes) return true;
+      var target = getEnabledRootCheckTarget();
+      if (!target || typeof target.getAttribute !== 'function') return true;
+      try {
+        if (target.getAttribute(DISABLED_ATTR) !== null) return false;
+        if (lastSyncedTarget === null) return true;
+        if (target.getAttribute('data-ag-plugin-enabled') !== (enabled ? 'true' : 'false')) return false;
+        if (target.getAttribute('data-ag-plugin-suspended') !== (suspended ? 'true' : 'false')) return false;
+        if (target.getAttribute('data-ag-plugin-gate-sig') !== getSyncSignature()) return false;
+      } catch {
+        return false;
+      }
+      return true;
+    }
+
+    function isIgnorableEnabledMutationRecords(records) {
+      if (!Array.isArray(records) || records.length === 0) {
+        return isEnabledRootAttributesIntact() && (!hasExplicitSyncTarget || lastSyncedTarget !== null);
+      }
+      var activeDoc = getActiveDocument();
+      var htmlEl = activeDoc && activeDoc.documentElement ? activeDoc.documentElement : null;
+      var syncTarget = lastSyncedTarget || htmlEl;
+      var rootIntactChecked = false;
+      var rootIntactValue = true;
+
+      function checkRootIntact() {
+        if (!rootIntactChecked) {
+          rootIntactValue = isEnabledRootAttributesIntact();
+          rootIntactChecked = true;
+        }
+        return rootIntactValue;
+      }
+
       for (var i = 0; i < records.length; i++) {
         var rec = records[i];
         if (!rec) continue;
-        if (isHighFreqPluginNode(rec.target)) continue;
+        if (rec.type === 'characterData') continue;
+        if (rec.type === 'attributes') {
+          var isRootTarget = (rec.target === htmlEl) || (syncTarget && rec.target === syncTarget);
+          if (!isRootTarget) continue;
+          if (rec.attributeName && ENABLED_ROOT_ATTR_SET[rec.attributeName] !== true) continue;
+          if (!checkRootIntact()) return false;
+          continue;
+        }
         if (rec.type === 'childList') {
+          if (isNodeInsideChatStream(rec.target)) continue;
+          if (isHighFreqPluginNode(rec.target)) continue;
+          if (checkRootIntact()) {
+            if (!hasExplicitSyncTarget || (lastSyncedTarget && lastSyncedTarget.isConnected !== false)) {
+              continue;
+            }
+          }
           var added = rec.addedNodes || [];
           var removed = rec.removedNodes || [];
           var total = added.length + removed.length;
@@ -673,7 +882,10 @@
             }
             if (allOwn) continue;
           }
+          return false;
         }
+        if (isHighFreqPluginNode(rec.target)) continue;
+        if (checkRootIntact()) continue;
         return false;
       }
       return true;
@@ -688,9 +900,8 @@
       if (!rootNode) return false;
       stopObserving();
       observedRoot = rootNode;
-      observedConfig = (observerOpts && typeof observerOpts === 'object')
-        ? observerOpts
-        : { childList: true, subtree: true };
+      explicitObserverConfig = (observerOpts && typeof observerOpts === 'object') ? observerOpts : null;
+      observedConfig = getEffectiveObserverConfig();
       domObserver = new MutationObserverCtor(function (records) {
         if (destroyed) return;
         if (suspended) {
@@ -707,7 +918,8 @@
           scheduleResumeFlush();
           return;
         }
-        if (isAllPluginHighFreqRecords(records)) return;
+        if (isIgnorableEnabledMutationRecords(records)) return;
+        pendingEnabledRootRepair = !isEnabledRootAttributesIntact();
         if (isPageHiddenFn()) {
           pendingHiddenSync = true;
           skippedHiddenSyncs += 1;
@@ -725,6 +937,7 @@
       }
       try {
         domObserver.observe(observedRoot, observedConfig);
+        activeObserverMode = getTargetObserverMode();
         observerSuspendedForHidden = false;
         return true;
       } catch {
@@ -740,7 +953,10 @@
       }
       observedRoot = null;
       observedConfig = null;
+      explicitObserverConfig = null;
+      activeObserverMode = null;
       observerSuspendedForHidden = false;
+      cachedChatStreamContainers.length = 0;
     }
 
     function register(id, hooks) {
@@ -774,6 +990,7 @@
         } catch { }
         entry.mounted = false;
       }
+      invalidateRegistryCache();
       syncDomState();
       return function unregisterModule() {
         if (registry.get(key) === entry) {
@@ -787,6 +1004,7 @@
       if (!key) return false;
       var removed = registry.delete(key);
       if (removed) {
+        invalidateRegistryCache();
         syncDomState();
       }
       return removed;
@@ -800,14 +1018,15 @@
       }
       enabled = false;
       suspended = true;
+      pendingEnabledRootRepair = false;
       lastReason = String(reason || 'plugin_disabled');
       lastTransitionAt = Date.now();
       transitionCount += 1;
 
       syncDisabledKillSwitch();
       var disposedModules = [];
-      var entries = getOrderedEntries().reverse();
-      for (var i = 0; i < entries.length; i++) {
+      var entries = getOrderedEntriesRef();
+      for (var i = entries.length - 1; i >= 0; i--) {
         var entry = entries[i];
         if (entry.mounted !== false && typeof entry.dispose === 'function') {
           try {
@@ -817,6 +1036,8 @@
         }
         entry.mounted = false;
       }
+      invalidateSignatureCache();
+      reconfigureObserverForCurrentMode();
       syncDomState();
       if (typeof opts.onSuspend === 'function') {
         try { opts.onSuspend({ reason: lastReason, disposedModules: disposedModules }); } catch { }
@@ -840,7 +1061,7 @@
       syncDisabledKillSwitch();
       var mountedModules = [];
       var failedModules = [];
-      var entries = getOrderedEntries();
+      var entries = getOrderedEntriesRef();
       for (var i = 0; i < entries.length; i++) {
         var entry = entries[i];
         if (entry.mounted !== true) {
@@ -858,6 +1079,8 @@
           }
         }
       }
+      invalidateSignatureCache();
+      reconfigureObserverForCurrentMode();
       syncDomState();
       if (typeof opts.onResume === 'function') {
         try { opts.onResume({ reason: lastReason, mountedModules: mountedModules, failedModules: failedModules }); } catch { }
@@ -995,13 +1218,14 @@
       pendingHiddenSync = false;
       pendingHiddenPoll = false;
       pendingDisabledGuard = false;
+      pendingEnabledRootRepair = false;
       clearPollTimerOnly();
       stopObserving();
       cancelResumeFrame();
       detachVisibilityListener();
       if (!suspended) {
-        var entries = getOrderedEntries().reverse();
-        for (var i = 0; i < entries.length; i++) {
+        var entries = getOrderedEntriesRef();
+        for (var i = entries.length - 1; i >= 0; i--) {
           if (entries[i].mounted !== false && typeof entries[i].dispose === 'function') {
             try { entries[i].dispose('gate_destroyed'); } catch { }
           }
@@ -1011,6 +1235,7 @@
       lastSyncedTarget = null;
       lastSyncSignature = '';
       registry.clear();
+      invalidateRegistryCache();
       syncDisabledKillSwitch();
     }
 
@@ -1043,7 +1268,7 @@
       isSuspended: function () { return suspended; },
       isDestroyed: function () { return destroyed; },
       listModules: function () {
-        return getOrderedEntries().map(function (e) {
+        return getOrderedEntriesRef().map(function (e) {
           return { id: e.id, order: e.order, mounted: e.mounted };
         });
       },
@@ -1070,10 +1295,11 @@
           domSyncSkippedCount: domSyncSkippedCount,
           lastSyncSignature: lastSyncSignature,
           observing: Boolean(domObserver && !observerSuspendedForHidden),
+          observerMode: activeObserverMode,
           visibilityListenerBound: Boolean(visibilityListener),
           isPageHidden: Boolean(isPageHiddenFn()),
           moduleCount: registry.size,
-          modules: getOrderedEntries().map(function (e) { return e.id; })
+          modules: getOrderedEntriesRef().map(function (e) { return e.id; })
         };
       }
     };
