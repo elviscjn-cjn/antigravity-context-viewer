@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.50 (2026-12-25)</b> · 修复升级后历史手动设定的会话待办状态不显示以及在精简模式下手动设置会话状态无效果的问题 (#553) 并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.51 (2026-12-25)</b> · 锚定单槽位外部模型切换推理档位时的恒定路由 slug、补齐 IDE 桥接自动查额门禁与 IPv6 <code>[::1]</code> 回环支持、为社区多图粘贴上传接入串行队列与 409 重试、按账号与 Antigravity 2.43.1 双栏隔离下一句预测并消除 120Hz 流式观察器与辅助功能树开销、保护双栏 <code>_new</code> 槽位及带点导出文件名并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

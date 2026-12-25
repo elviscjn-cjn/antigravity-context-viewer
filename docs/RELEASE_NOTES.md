@@ -1,46 +1,64 @@
-# v1.1.50
+# v1.1.51
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.50_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.50_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.50_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.50.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.51_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.51_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.51_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.51.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复会话手动设置状态在升级后与精简模式下不显示的问题 (#553)**. 当检测到本地或状态目录中已存有历史手动设定的会话状态记录且用户未曾显式关闭状态开关时自动恢复侧栏状态图标与顶栏状态标签显示; 通过侧栏右键菜单、批量管理或会话入口手动设定非空会话状态时当帧联动开启状态展示, 同时解除精简模式对顶栏会话状态标签的预设拦截并继续优化.
+- **单槽位外部模型恒定路由 slug 与 IDE 桥接安全风控闭环**. 为单槽位外部模型锚定初始 `baseEffort` 以保证内联切换推理强度前后模型 `slug` 恒定不变, 并在切至 `none` 档位后保留内联强度切换条; 为 IDE 状态栏后台轮询接入 `enforceAutoQuotaGate` 自动查额门禁, 同时补齐 `[::1]` IPv6 本地回环校验与 `stateDir` 全链路透传.
+- **社区多图并发上传串行防冲突、安装器摘要原子闭环与 IPv6 NO_PROXY 支持**. 为社区回帖多图并发粘贴上传引入同仓库串行队列与 HTTP 409 退避重试并对齐身份展示与提交凭据优先级; 闭环原生插件安装器 `plugin.json` 摘要校验时序与延迟恢复文件原子写入; 支持 `host-guard` 语言配置候选回退、128 位 IPv6 CIDR `NO_PROXY` 匹配与明文 HTTP 代理隧道套接字回收.
+- **下一句预测跨账号及 Antigravity 2.43.1 双栏隔离**. 为前后端下一句输入预测缓存键拼入活跃账号指纹并在 OAuth Token 刷新落盘前重读合并最新账号库; 兼容 `2.43.1` 的 `CORTEX_STEP_TYPE_*` 步骤与原生 Gemini 外部协议, 并将运行态停止按钮检测收敛至当前输入框所属分栏容器.
+- **120Hz 流式观察器与 macOS 辅助功能树减负及 2.43.1 双栏侧栏/分支保护**. 在常态启用模式下跳过对话流内部 120Hz 流式子节点变更对 `plugin-gate` 的注册表重算, 并将悬浮球拖拽全局监听改为仅按住拖拽期间按需挂载; 移除会话状态标签按钮常驻 `aria-live` 属性以降低 macOS 辅助功能树序列化开销; 在会话分支跳转、会话导出与侧边栏导航中保留 `2.43.1` 双栏 `_new` 槽位并保护含点版本号导出文件名, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @Yokin-21 反馈 Issue #553.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1150-en">
+<details id="v1151-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.50_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.50_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.50_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.50.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.51_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.51_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.51_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.51.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Session Status Visibility Recovery Across Upgrades & Compact Mode (#553)**. Automatically restored sidebar status icons and topbar session status pills when previously saved manual session statuses exist without an explicit disable preference, auto-activated status rendering on the same frame whenever a user manually assigns a non-empty status from sidebar context menus or batch actions, and unblocked topbar session status pills in Compact mode with continued performance and stability optimizations.
+- **Stable Single-Slot Model Slugs & IDE Bridge Quota/IPv6 Guards**. Anchored initial `baseEffort` on single-slot custom models so inline reasoning-effort switches keep model `slug` identifiers stable while preserving inline effort pills when switched to `none`, and enforced `enforceAutoQuotaGate`, `[::1]` loopback Origin validation, and `stateDir` propagation in `ide-bridge`.
+- **Serialized Multi-Image Community Uploads, Atomic Installer Digests & IPv6 NO_PROXY**. Added per-repository upload serialization with HTTP 409 backoff retries and unified credential precedence in `meter-community-submit`, ensured atomic deferred-restore writes and `plugin.json` marker digest alignment in `native-plugin-installer`, and added candidate language fallbacks, 128-bit IPv6 CIDR `NO_PROXY` matching, and HTTP tunnel socket cleanup.
+- **Per-Account & Antigravity 2.43.1 Split-Pane Next-Prompt Isolation**. Keyed frontend and backend Next Prompt caches by active account identity with atomic OAuth store merges after token refreshes, parsed `2.43.1` `CORTEX_STEP_TYPE_*` steps and native Gemini requests, and scoped active-generation detection to the focused split pane.
+- **120Hz Observer & macOS AXTree Relief Plus 2.43.1 Split-Pane Navigation Protection**. Bypassed 120Hz streaming chat subtree churn in `plugin-gate` when unsuspended, registered floating-orb drag window listeners strictly on demand, removed persistent `aria-live` attributes from `status-pill` buttons, preserved `_new` split-pane slots across turn branching and sidebar navigation, and protected dotted version stems in session export filenames with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @Yokin-21 for reporting Issue #553.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.51 - 2026-12-25
+
+### 简体中文
+- 锚定单槽位外部模型 `baseEffort` 以保持切换推理档位时 `slug` 恒定, 为 IDE 桥接补齐自动查额门禁、`[::1]` 回环与 `stateDir` 透传.
+- 为社区多图并发上传增加串行队列与 409 重试, 闭环原生插件安装器摘要时序并补齐 128 位 IPv6 CIDR `NO_PROXY` 与 HTTP 隧道回收.
+- 为下一句预测接入跨账号缓存隔离与 OAuth 刷新原子合并, 兼容 Antigravity 2.43.1 `CORTEX_STEP_TYPE_*` 步骤并按分栏隔离运行态检测.
+- 消除 120Hz 流式吐字期 `plugin-gate` 子树重算与 `status-pill` 常驻 `aria-live` 开销, 保护 `2.43.1` 双栏 `_new` 槽位与含点导出文件名并继续优化.
+
+### English
+- Preserved stable single-slot custom model slugs across inline effort changes and added auto-quota gates, `[::1]` loopbacks, and `stateDir` propagation in `ide-bridge`.
+- Serialized concurrent multi-image community uploads with 409 retries, aligned native plugin marker digests, and added IPv6 CIDR `NO_PROXY` matching with HTTP tunnel cleanup.
+- Isolated Next Prompt caches per account with atomic OAuth store merges, `2.43.1` `CORTEX_STEP_TYPE_*` parsing, and per-pane generation scoping.
+- Eliminated 120Hz streaming subtree churn in `plugin-gate` and `aria-live` AXTree overhead in `status-pill`, preserved `2.43.1` `_new` split-pane slots and dotted export filenames, and delivered continued optimizations.
 
 ## v1.1.50 - 2026-12-25
 
