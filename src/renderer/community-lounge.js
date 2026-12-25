@@ -53,8 +53,8 @@
   const COMPOSER_MAX_HEIGHT = 540;
   const COMPOSER_EXPANDED_HEIGHT = 240;
   const SAFE_HTTPS_LINK_RE = /^https:\/\/[^\s<>"'`]+$/i;
-  const SAFE_MEDIA_URL_RE = /^(?:https:\/\/[^\s<>"'`]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^\s<>"'`]+)$/i;
-  const BARE_MEDIA_URL_RE = /^(?:https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+(?:[/?#][^\s<>"'`]*)?|https:\/\/(?:user-images|private-user-images|camo)\.githubusercontent\.com\/[^\s<>"'`]+|(?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|svg)(?:[?#][^\s<>"'`]*)?)$/i;
+  const SAFE_MEDIA_URL_RE = /^(?:https:\/\/[^\s<>"'`]+|http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\/[^\s<>"'`]+)$/i;
+  const BARE_MEDIA_URL_RE = /^(?:https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+(?:[/?#][^\s<>"'`]*)?|https:\/\/(?:user-images|private-user-images|camo)\.githubusercontent\.com\/[^\s<>"'`]+|(?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\/)[^\s<>"'`]+\.(?:png|jpe?g|gif|webp|svg)(?:[?#][^\s<>"'`]*)?)$/i;
 
   const REACTION_DEFS = Object.freeze([
     { id: '+1', icon: 'thumbUp', labelKey: 'reactPlusOne' },
@@ -1732,7 +1732,7 @@
     const appendInlineNodes = (parent, text) => {
       const str = String(text || '');
       if (!str) return;
-      const tokenRe = /(<img\b[^>]+>)|(!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(`([^`]+)`)|(\[([^\]]+)\]\((https:\/\/[^)\s]+)\))|((?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)[^\s<>"'`)\]]+)|(\*\*([^*]+)\*\*|__([^_]+)__)|(~~([^~]+)~~)|(\*([^*\n]+)\*)|((?:^|[\s([（])#(\d{1,6})\b)|((?:^|[\s([（])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\b)/g;
+      const tokenRe = /(<img\b[^>]+>)|(!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(`([^`]+)`)|(\[([^\]]+)\]\((https:\/\/[^)\s]+)\))|((?:https:\/\/|http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\/)[^\s<>"'`)\]]+)|(\*\*([^*]+)\*\*|__([^_]+)__)|(~~([^~]+)~~)|(\*([^*\n]+)\*)|((?:^|[\s([（])#(\d{1,6})\b)|((?:^|[\s([（])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\b)/g;
       let lastIdx = 0;
       let m;
       while ((m = tokenRe.exec(str)) !== null) {
@@ -6729,6 +6729,13 @@
       }
     }
 
+    function stopAutoSyncLoop() {
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+    }
+
     function isCommunityDocHidden() {
       try {
         if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
@@ -6758,7 +6765,7 @@
         updateSyncIndicatorOnly();
         if (remSec <= 0) {
           stopRateLimitCountdownLoop();
-          if (doc?.visibilityState !== 'hidden') {
+          if (!isCommunityDocHidden()) {
             void syncHubIndex({ force: true, silent: true });
           }
         }
@@ -6771,18 +6778,28 @@
     function ensureAutoSyncLoop(reschedule = false) {
       const active = viewState.fullPageOpen || viewState.floatingOpen;
       if (!active || disposed) {
-        if (autoSyncTimer) {
-          clearTimeout(autoSyncTimer);
-          autoSyncTimer = null;
-        }
+        stopAutoSyncLoop();
         stopRateLimitCountdownLoop();
         return;
       }
-      if (autoSyncTimer && !reschedule) return;
-      if (autoSyncTimer) {
-        clearTimeout(autoSyncTimer);
-        autoSyncTimer = null;
+      if (isCommunityDocHidden()) {
+        stopAutoSyncLoop();
+        stopRateLimitCountdownLoop();
+        if (reschedule && storeState.retryAttempt > 0) {
+          const nowMs = Date.now();
+          const delayMs = computeAutoSyncBackoffDelayMs({
+            errorCategory: storeState.errorCategory === 'auth_expired' && !storeState.cachedFallback ? null : storeState.errorCategory,
+            rateLimit: storeState.rateLimit,
+            retryAttempt: storeState.retryAttempt,
+            nowMs,
+            randomFn: deps.random
+          });
+          storeState.nextRetryAtMs = nowMs + delayMs;
+        }
+        return;
       }
+      if (autoSyncTimer && !reschedule) return;
+      stopAutoSyncLoop();
       const nowMs = Date.now();
       const delayMs = computeAutoSyncBackoffDelayMs({
         errorCategory: storeState.errorCategory === 'auth_expired' && !storeState.cachedFallback ? null : storeState.errorCategory,
@@ -6796,8 +6813,8 @@
         autoSyncTimer = null;
         if (disposed) return;
         if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
-        if (doc?.visibilityState === 'hidden') {
-          ensureAutoSyncLoop(true);
+        if (isCommunityDocHidden()) {
+          stopAutoSyncLoop();
           return;
         }
         void syncHubIndex({ force: false, silent: true });
@@ -13377,10 +13394,12 @@
         else surf.removeAttribute('data-cl-page-hidden');
       }
       if (hiddenNow) {
+        stopAutoSyncLoop();
         stopRateLimitCountdownLoop();
         cancelProgressiveThreadRender();
         cancelPendingTickerRafs();
       } else {
+        ensureAutoSyncLoop();
         ensureRateLimitCountdownLoop();
       }
       syncAllTickerTracksPlayState();
@@ -13688,14 +13707,26 @@
         blurHiddenTimer = null;
         if (!disposed) syncCommunityHiddenAttr();
       }, 80);
+      if (blurHiddenTimer && typeof blurHiddenTimer.unref === 'function') {
+        blurHiddenTimer.unref();
+      }
     };
 
     const onWindowFocusOrVisible = () => {
       if (disposed) return;
+      if (blurHiddenTimer) {
+        clearTimeout(blurHiddenTimer);
+        blurHiddenTimer = null;
+      }
       if (syncCommunityHiddenAttr()) return;
       if (!viewState.fullPageOpen && !viewState.floatingOpen) return;
       const nowMs = Date.now();
-      if (storeState.errorCategory === 'rate_limited' && getRateLimitRemainingSec(nowMs) > 0) return;
+      if (storeState.errorCategory === 'rate_limited') {
+        if (getRateLimitRemainingSec(nowMs) > 0) return;
+        if (nowMs - storeState.syncedAt < FOCUS_SYNC_COOLDOWN_MS) return;
+        void syncHubIndex({ force: true, silent: true });
+        return;
+      }
       if (storeState.nextRetryAtMs > nowMs && storeState.retryAttempt > 0) return;
       if (nowMs - storeState.syncedAt < FOCUS_SYNC_COOLDOWN_MS) return;
       void syncHubIndex({ force: false, silent: true });
@@ -14111,10 +14142,7 @@
       activePointerSessionCleanups.clear();
       disposeSegs();
       disposePersistentSegs();
-      if (autoSyncTimer) {
-        clearTimeout(autoSyncTimer);
-        autoSyncTimer = null;
-      }
+      stopAutoSyncLoop();
       if (blurHiddenTimer) {
         clearTimeout(blurHiddenTimer);
         blurHiddenTimer = null;
@@ -14273,6 +14301,10 @@
     TICKER_SPEED_OPTIONS,
     AUTO_SYNC_BACKOFF_STEPS_MS,
     SAFE_URL_RE,
+    SAFE_MEDIA_URL_RE,
+    BARE_MEDIA_URL_RE,
+    isSafeMediaUrl,
+    isBareMediaUrl,
     formatCountdownMmSs,
     formatCachedAtClock,
     formatComposerPlaceholder,
