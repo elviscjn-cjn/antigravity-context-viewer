@@ -735,19 +735,19 @@
   function matchEffortFromString(str) {
     const s = String(str || '').trim().toLowerCase();
     if (!s) return null;
-    if (/(?:^|[\s\-_/(（:·])(?:xhigh|x-high|x_high|extra[\s_-]?high|max|超高|超高档|极高)(?:$|[\s\-_/)）:·])/.test(s) || /(?:超高|极高)/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:xhigh|x-high|x_high|extra[\s_-]?high|max|超高|超高档|极高)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s) || /(?:超高|极高)/.test(s)) {
       return 'xhigh';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:high|高|高档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:high|高|高档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'high';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:medium|med|mid|中|中档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:medium|med|mid|中|中档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'medium';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:low|minimal|min|低|低档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:low|minimal|min|低|低档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'low';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:default|standard|normal|默认|默认档|标准)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:default|standard|normal|默认|默认档|标准)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'default';
     }
     return null;
@@ -839,11 +839,11 @@
       let out = String(s || '');
       out = out.replace(/[（(]\s*([^()（）]+?)\s*[）)]/g, (_, inner) => (matchEffortFromString(inner) ? ' ' : ' '));
       out = out
-        .replace(/(?:^|[\s\-_/])tiered(?:[\s\-_/]+(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default))?(?=$|[\s\-_/])/gi, ' ')
-        .replace(/(?:^|[\s\-_/])(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default)(?=$|[\s\-_/])/gi, ' ')
-        .replace(/(?:^|[\s\-_/])(?:超高档|超高|极高|高档|中档|低档|默认档|默认)(?=$|[\s\-_/])/g, ' ')
-        .replace(/(?:[\s\-_/])(?:高|中|低)$/g, '')
-        .replace(/[-_/\s]+$/g, '')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])tiered(?:[\s\-_/]+(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default))?(?=$|[\s\-_/,;\uff0c\uff1b])/gi, ' ')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default)(?=$|[\s\-_/,;\uff0c\uff1b])/gi, ' ')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])(?:超高档|超高|极高|高档|中档|低档|默认档|默认)(?=$|[\s\-_/,;\uff0c\uff1b])/g, ' ')
+        .replace(/(?:[\s\-_/,;\uff0c\uff1b])(?:高|中|低)$/g, '')
+        .replace(/[-_/\s,;\uff0c\uff1b]+$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
       return out;
@@ -1548,6 +1548,14 @@
       const avgStps = b.streamingTpsCount > 0 ? b.streamingTpsSum / b.streamingTpsCount : null;
       const avgOut = b.count > 0 ? Math.round(b.outputTokens / b.count) : 0;
       const avgIn = b.count > 0 ? Math.round(b.inputTokens / b.count) : 0;
+      const avgCacheRead = b.count > 0
+        ? (Math.round(b.cacheReadTokens / b.count) || (b.cacheReadTokens > 0 ? b.cacheReadTokens / b.count : 0))
+        : 0;
+      const avgCacheCreate = b.count > 0
+        ? (Math.round(b.cacheCreationTokens / b.count) || (b.cacheCreationTokens > 0 ? b.cacheCreationTokens / b.count : 0))
+        : 0;
+      const hasPrompt = (b.inputTokens + b.cacheReadTokens + b.cacheCreationTokens) > 0;
+      const hasThinking = b.thinkingTokens > 0;
       const tsParsed = b.date ? Date.parse(`${b.date}T12:00:00Z`) : 0;
       bucket.samples.push({
         id: b.id,
@@ -1565,6 +1573,10 @@
         tps: avgTps,
         streamingTps: avgStps,
         inputTokens: avgIn,
+        cacheReadTokens: avgCacheRead,
+        cacheCreationTokens: avgCacheCreate,
+        hasPrompt,
+        hasThinking,
         outputTokens: avgOut,
         thinkingTokens: b.count > 0 ? Math.round(b.thinkingTokens / b.count) : 0,
         responseTokens: b.count > 0 ? Math.round(b.responseTokens / b.count) : 0,
@@ -2132,16 +2144,20 @@
   const detail = model => (model.samples || []).filter(s => !s.isAggregatedBucket);
 
   function computeEconomics(samples) {
-    const paid = samples.filter(s => priced(s) && s.outputTokens > 0);
-    const reason = samples.filter(s => s.hasThinking && s.responseTokens > 0);
-    const prompt = samples.filter(s => s.hasPrompt && s.cacheReadTokens + s.inputTokens > 0);
-    const delay = hit => median(prompt.filter(s => (s.cacheReadTokens > 0) === hit && s.ttftSec != null).map(pickTtft));
+    const list = Array.isArray(samples) ? samples : [];
+    const weightOf = s => (Number(s?.bucketWeight) > 0 ? Number(s.bucketWeight) : 1);
+    const paid = list.filter(s => priced(s) && s.outputTokens > 0);
+    const reason = list.filter(s => s.hasThinking && s.responseTokens > 0);
+    const prompt = list.filter(s => s.hasPrompt && (Number(s.cacheReadTokens) || 0) + (Number(s.inputTokens) || 0) > 0);
+    const detailPrompt = prompt.filter(s => !s.isAggregatedBucket);
+    const delayPool = detailPrompt.length ? detailPrompt : prompt;
+    const delay = hit => median(delayPool.filter(s => ((Number(s.cacheReadTokens) || 0) > 0) === hit && s.ttftSec != null).map(pickTtft));
     const hit = delay(true), miss = delay(false);
     return {
       pricedN: paid.length,
       cost: ratio(1e6 * sum(paid, s => s.costUSD), sum(paid, s => s.outputTokens)),
-      thinking: ratio(100 * sum(reason, s => s.thinkingTokens), sum(reason, s => s.responseTokens)),
-      cache: ratio(100 * sum(prompt, s => s.cacheReadTokens), sum(prompt, s => s.inputTokens + s.cacheReadTokens)),
+      thinking: ratio(100 * sum(reason, s => s.thinkingTokens * weightOf(s)), sum(reason, s => s.responseTokens * weightOf(s))),
+      cache: ratio(100 * sum(prompt, s => (Number(s.cacheReadTokens) || 0) * weightOf(s)), sum(prompt, s => ((Number(s.inputTokens) || 0) + (Number(s.cacheReadTokens) || 0)) * weightOf(s))),
       hit, miss, saved: hit != null && miss > 0 ? 100 * (1 - hit / miss) : null
     };
   }
@@ -5425,6 +5441,7 @@
       if (!trackEl || !hStart || !hEnd) return;
 
 
+      const DATE_DRAG_REBUILD_THROTTLE_MS = 80;
       const begin = (mode, ev) => {
         if (dateDragging || (ev.button != null && ev.button !== 0)) return;
         const days = getDateAxisDays(), last = days.length - 1;
@@ -5435,13 +5452,28 @@
         const frac = x => clamp((x - rect.left) / width);
         const orig = visualRange || dateIndices(days).map(i => i / last);
         const initial = currentDates();
-        let raf = null, moved = false;
+        const readoutEl = dateBarEl.querySelector('[data-spd-date-readout]');
+        const startInputEl = dateBarEl.querySelector('[data-spd-date-input="start"]');
+        const endInputEl = dateBarEl.querySelector('[data-spd-date-input="end"]');
+        const setTimer = typeof win?.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
+        const clearTimer = typeof win?.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
+        let raf = null, throttleTimer = null, moved = false;
+        let lastFlushTs = Date.now();
+        let lastReadoutKey = '';
         let pair = orig;
         dateDragging = true;
         rootEl.classList.add('is-dragging');
         try { trackEl.setPointerCapture?.(ev.pointerId); } catch {}
+        function clearThrottleTimer() {
+          if (throttleTimer != null) {
+            clearTimer(throttleTimer);
+            throttleTimer = null;
+          }
+        }
         function flush(preview) {
           raf = null;
+          clearThrottleTimer();
+          lastFlushTs = Date.now();
           const [customStart,customEnd] = pair.map(n => days[Math.round(n * last)]);
           if (state.filters.dateRange !== 'custom' || customStart !== state.filters.customStart || customEnd !== state.filters.customEnd) {
             Object.assign(state.filters, { dateRange:'custom', customStart, customEnd });
@@ -5451,10 +5483,26 @@
             if (preview) onDatePreview?.(currentDates());
           }
         }
-        function move(e) {
-          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+        function scheduleThrottledPreview() {
+          const [customStart, customEnd] = pair.map(n => days[Math.round(n * last)]);
+          if (state.filters.dateRange === 'custom' && customStart === state.filters.customStart && customEnd === state.filters.customEnd) {
+            return;
+          }
+          const remaining = DATE_DRAG_REBUILD_THROTTLE_MS - (Date.now() - lastFlushTs);
+          if (remaining <= 0) {
+            clearThrottleTimer();
+            if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+          } else if (throttleTimer == null) {
+            throttleTimer = setTimer(() => {
+              throttleTimer = null;
+              if (!dateDragging) return;
+              if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+            }, remaining);
+          }
+        }
+        function applyPointerVisual(e) {
           const dx = e.clientX - ev.clientX;
-          if (!moved && Math.abs(dx) < (mode === 'range' ? 4 : 1)) return;
+          if (!moved && Math.abs(dx) < (mode === 'range' ? 4 : 1)) return false;
           moved = true;
           let [a,b] = orig;
           if (mode === 'range') {
@@ -5467,13 +5515,26 @@
           pair = [a,b];
           applyDateTrackTransforms(a,b,width);
           const [s,t] = pair.map(n => days[Math.round(n*last)]);
-          dateBarEl.querySelector('[data-spd-date-readout]').textContent = `${s} → ${t}`;
-          dateBarEl.querySelector('[data-spd-date-input="start"]').value = s;
-          dateBarEl.querySelector('[data-spd-date-input="end"]').value = t;
-          if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+          const key = `${s}|${t}`;
+          if (key !== lastReadoutKey) {
+            lastReadoutKey = key;
+            if (readoutEl) readoutEl.textContent = `${s} → ${t}`;
+            if (startInputEl) startInputEl.value = s;
+            if (endInputEl) endInputEl.value = t;
+          }
+          return true;
+        }
+        function move(e) {
+          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+          if (!applyPointerVisual(e)) return;
+          scheduleThrottledPreview();
         }
         function cleanup() {
-          if (raf != null) win.cancelAnimationFrame(raf);
+          if (raf != null) {
+            win.cancelAnimationFrame(raf);
+            raf = null;
+          }
+          clearThrottleTimer();
           try { trackEl.releasePointerCapture?.(ev.pointerId); } catch {}
           win.removeEventListener('pointermove',move,true);
           win.removeEventListener('pointerup',up,true);
@@ -5494,7 +5555,7 @@
             onDatePreview?.(initial);
             return;
           }
-          if (Number.isFinite(e.clientX)) move(e);
+          if (Number.isFinite(e.clientX)) applyPointerVisual(e);
           cleanup();
           if (!moved) {
             if (mode !== 'range') return;
@@ -5767,7 +5828,7 @@
       return getSelected().map(m => {
         const samples = detail(m);
         const st = getStats(m);
-        const econ = computeEconomics(samples);
+        const econ = computeEconomics(m.samples || samples);
         const efficiency = median(samples.filter(s=>s.streamingTps>0 && s.ttftSec!=null)
           .map(s=>500/(s.ttftSec+500/s.streamingTps)));
         return { m, samples, st, econ, efficiency, cost:econ.cost, count:sum(m.samples,s=>s.bucketWeight || 1),
