@@ -794,34 +794,10 @@
   }
   let rightPaneNativePopoverBridgeCtrl = null;
   let lastComputedRightPaneSessionDetail = null;
-  let sessionStatusMapCache = (() => {
-    try {
-      const boot = getBootSettingsSnapshot();
-      if (boot?.sessionStatusMapPersisted && boot.sessionStatusMap && typeof boot.sessionStatusMap === 'object' && !Array.isArray(boot.sessionStatusMap)) {
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(STATUS_PILL_STORAGE_KEY, JSON.stringify(boot.sessionStatusMap));
-          }
-        } catch { }
-        return { ...boot.sessionStatusMap };
-      }
-    } catch { }
-    return null;
-  })();
-  let sessionStatusMapUserMutated = false;
-  let sessionStatusPersistTimer = null;
-  let autoSessionStatusUserMutated = false;
-  let sidebarStatusFilterUserMutated = false;
-  let persistedSidebarStatusFilter = (() => {
-    try {
-      const boot = getBootSettingsSnapshot();
-      if (Array.isArray(boot?.sidebarStatusFilter)) return boot.sidebarStatusFilter.slice();
-      if (Array.isArray(boot?.uiPreferences?.sidebarStatusFilter)) return boot.uiPreferences.sidebarStatusFilter.slice();
-    } catch { }
-    return [];
-  })();
-
   const AUTO_DERIVED_SESSION_STATUSES = new Set(['in_progress']);
+  const SESSION_STATUS_VALID_VALUES = new Set([
+    'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
+  ]);
   const SESSION_STATUS_VALID_AUTO_REASONS = new Set([
     'running',
     'awaiting_user_action',
@@ -831,10 +807,25 @@
     'user_canceled',
     'paused_resume'
   ]);
+  const SESSION_STATUS_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+  const SESSION_STATUS_FORBIDDEN_KEYS = new Set([
+    '__proto__',
+    'constructor',
+    'prototype',
+    'default',
+    ...Object.getOwnPropertyNames(Object.prototype).map((k) => String(k).toLowerCase())
+  ]);
   const MANUAL_HARD_LOCK_STATUSES = new Set(['shipped']);
   const AUTO_STATUS_POST_RUN_REVISE_WINDOW_MS = 3000;
   const AUTO_REVIEW_READ_SETTLE_MS = 1500;
+  const AUTO_STATUS_STARTUP_HYDRATION_GRACE_MS = 3500;
+  const SESSION_STATUS_PATCH_RETRY_DELAYS_MS = [1000, 3000, 8000, 20000, 60000];
+  const STATUS_PILL_TOMBSTONE_STORAGE_KEY = 'ag_session_status_tombstones_v1';
+  const SESSION_STATUS_TOMBSTONE_TTL_MS = 60 * 1000;
   const UUID_STATUS_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const rendererBootAtMs = Date.now();
+  let autoStatusHydrationAnchorMs = rendererBootAtMs;
+  let startupAutoStatusReconcileTimer = null;
 
   function normalizeAutoStatusReason(rawReason, source) {
     if (source !== 'auto' || typeof rawReason !== 'string') return '';
@@ -843,9 +834,20 @@
   }
 
   function normalizeSessionStatusId(rawId) {
-    const sid = String(rawId || '').trim();
+    if (typeof rawId !== 'string' && typeof rawId !== 'number') return '';
+    const rawStr = String(rawId);
+    if (SESSION_STATUS_CONTROL_CHAR_RE.test(rawStr)) return '';
+    const sid = rawStr.trim();
     if (!sid || sid.length > 160) return '';
-    return UUID_STATUS_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+    const lower = sid.toLowerCase();
+    if (
+      SESSION_STATUS_FORBIDDEN_KEYS.has(lower)
+      || (sid in Object.prototype)
+      || (lower in Object.prototype)
+    ) {
+      return '';
+    }
+    return UUID_STATUS_KEY_RE.test(sid) ? lower : sid;
   }
 
   function isLegacyAutoInProgressRecord(rec) {
@@ -886,8 +888,9 @@
       const sid = normalizeSessionStatusId(rawKey);
       if (!sid || !v) continue;
       const rawStatus = typeof v === 'string' ? v.trim() : (typeof v === 'object' ? String(v.status || '').trim() : '');
-      if (!rawStatus) continue;
-      const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
+      if (!rawStatus || !SESSION_STATUS_VALID_VALUES.has(rawStatus)) continue;
+      const rawTs = (typeof v === 'object') ? Number(v.updatedAt) : NaN;
+      const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? Math.round(rawTs) : 0;
       const rawSource = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
       const source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : '';
       const reason = normalizeAutoStatusReason(typeof v === 'object' ? v.reason : '', source);
@@ -911,13 +914,747 @@
     return Object.fromEntries(entries);
   }
 
+  function isSessionStatusMapEqualLocal(mapA, mapB) {
+    const a = (mapA && typeof mapA === 'object') ? mapA : {};
+    const b = (mapB && typeof mapB === 'object') ? mapB : {};
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    for (let i = 0; i < keysA.length; i += 1) {
+      const k = keysA[i];
+      if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+      const va = a[k];
+      const vb = b[k];
+      if (!va || !vb) return false;
+      if (
+        va.status !== vb.status
+        || Number(va.updatedAt || 0) !== Number(vb.updatedAt || 0)
+        || String(va.source || '') !== String(vb.source || '')
+        || String(va.reason || '') !== String(vb.reason || '')
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function mergeSessionStatusMapsLocal(baseMap, overlayMap) {
+    const cleanBase = normalizeSessionStatusMapEntries(baseMap);
+    const cleanOverlay = normalizeSessionStatusMapEntries(overlayMap);
+    const merged = new Map(Object.entries(cleanBase));
+    for (const [sid, rec] of Object.entries(cleanOverlay)) {
+      const prev = merged.get(sid);
+      const prevTs = prev ? Number(prev.updatedAt || 0) : -1;
+      const nextTs = Number(rec.updatedAt || 0);
+      if (
+        !prev
+        || nextTs > prevTs
+        || (nextTs === prevTs && !(prev.source === 'manual' && rec.source !== 'manual'))
+      ) {
+        merged.set(sid, rec);
+      }
+    }
+    const entries = Array.from(merged.entries());
+    if (entries.length > STATUS_PILL_MAX_ENTRIES) {
+      entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
+      return Object.fromEntries(entries.slice(entries.length - STATUS_PILL_MAX_ENTRIES));
+    }
+    return Object.fromEntries(entries);
+  }
+
+  function readSessionStatusTombstones(nowMs = Date.now()) {
+    const out = Object.create(null);
+    try {
+      if (typeof localStorage === 'undefined') return out;
+      const raw = localStorage.getItem(STATUS_PILL_TOMBSTONE_STORAGE_KEY);
+      if (!raw) return out;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+      const entries = [];
+      for (const [rawKey, rawTs] of Object.entries(parsed)) {
+        const sid = normalizeSessionStatusId(rawKey);
+        const ts = Number(rawTs);
+        if (!sid || !Number.isFinite(ts) || ts <= 0) continue;
+        if ((nowMs - ts) > SESSION_STATUS_TOMBSTONE_TTL_MS || ts > (nowMs + 5000)) continue;
+        entries.push([sid, Math.round(ts)]);
+      }
+      if (entries.length > STATUS_PILL_MAX_ENTRIES) {
+        entries.sort((a, b) => a[1] - b[1]);
+        entries.splice(0, entries.length - STATUS_PILL_MAX_ENTRIES);
+      }
+      for (let i = 0; i < entries.length; i += 1) {
+        const sid = entries[i][0];
+        const ts = entries[i][1];
+        if (!Object.prototype.hasOwnProperty.call(out, sid) || ts > out[sid]) {
+          out[sid] = ts;
+        }
+      }
+    } catch { }
+    return out;
+  }
+
+  function writeSessionStatusTombstones(tombstones) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const keys = Object.keys(tombstones || {});
+      if (keys.length === 0) {
+        if (localStorage.getItem(STATUS_PILL_TOMBSTONE_STORAGE_KEY) !== null) {
+          localStorage.removeItem(STATUS_PILL_TOMBSTONE_STORAGE_KEY);
+        }
+        return;
+      }
+      const list = keys.map((k) => [k, tombstones[k]]);
+      if (list.length > STATUS_PILL_MAX_ENTRIES) {
+        list.sort((a, b) => a[1] - b[1]);
+        list.splice(0, list.length - STATUS_PILL_MAX_ENTRIES);
+      }
+      const plain = {};
+      for (let i = 0; i < list.length; i += 1) {
+        plain[list[i][0]] = list[i][1];
+      }
+      localStorage.setItem(STATUS_PILL_TOMBSTONE_STORAGE_KEY, JSON.stringify(plain));
+    } catch { }
+  }
+
+  function recordSessionStatusTombstones(removalsMap, nowMs = Date.now()) {
+    if (!removalsMap || typeof removalsMap !== 'object') return;
+    const entries = Object.entries(removalsMap);
+    if (entries.length === 0) return;
+    const current = readSessionStatusTombstones(nowMs);
+    let mutated = false;
+    for (let i = 0; i < entries.length; i += 1) {
+      const sid = normalizeSessionStatusId(entries[i][0]);
+      if (!sid) continue;
+      const nTs = Number(entries[i][1]);
+      const ts = Number.isFinite(nTs) && nTs > 0 ? Math.round(nTs) : Math.round(nowMs);
+      if (!Object.prototype.hasOwnProperty.call(current, sid) || ts > current[sid]) {
+        current[sid] = ts;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      writeSessionStatusTombstones(current);
+    }
+  }
+
+  function clearSessionStatusTombstonesForUpserts(upsertsMap, nowMs = Date.now()) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (localStorage.getItem(STATUS_PILL_TOMBSTONE_STORAGE_KEY) === null) return;
+      if (!upsertsMap || typeof upsertsMap !== 'object') return;
+      const entries = Object.entries(upsertsMap);
+      if (entries.length === 0) return;
+      const current = readSessionStatusTombstones(nowMs);
+      let mutated = false;
+      for (let i = 0; i < entries.length; i += 1) {
+        const sid = normalizeSessionStatusId(entries[i][0]);
+        if (!sid || !Object.prototype.hasOwnProperty.call(current, sid)) continue;
+        const rec = entries[i][1];
+        const upTs = (rec && typeof rec === 'object') ? Number(rec.updatedAt || 0) : Number(rec || 0);
+        if (!Number.isFinite(upTs) || upTs <= 0 || upTs >= current[sid]) {
+          delete current[sid];
+          mutated = true;
+        }
+      }
+      if (mutated) {
+        writeSessionStatusTombstones(current);
+      }
+    } catch { }
+  }
+
+  function pruneMapBySessionStatusTombstones(mapObj, tombstones) {
+    const clean = normalizeSessionStatusMapEntries(mapObj);
+    if (!tombstones || typeof tombstones !== 'object') return clean;
+    const tombKeys = Object.keys(tombstones);
+    if (tombKeys.length === 0) return clean;
+    for (let i = 0; i < tombKeys.length; i += 1) {
+      const sid = tombKeys[i];
+      if (!Object.prototype.hasOwnProperty.call(clean, sid)) continue;
+      const delTs = Number(tombstones[sid] || 0);
+      const entryTs = Number(clean[sid]?.updatedAt || 0);
+      if (delTs > 0 && delTs >= entryTs) {
+        delete clean[sid];
+      }
+    }
+    return clean;
+  }
+
+  let sessionStatusMapCache = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      if (boot?.sessionStatusMapPersisted && boot.sessionStatusMap && typeof boot.sessionStatusMap === 'object' && !Array.isArray(boot.sessionStatusMap)) {
+        const tombstones = readSessionStatusTombstones();
+        const cleanBoot = pruneMapBySessionStatusTombstones(boot.sessionStatusMap, tombstones);
+        let existingLocal = null;
+        let hadValidLocal = false;
+        try {
+          if (typeof localStorage !== 'undefined') {
+            const rawLocal = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
+            if (rawLocal) {
+              const parsedLocal = JSON.parse(rawLocal);
+              if (parsedLocal && typeof parsedLocal === 'object' && !Array.isArray(parsedLocal)) {
+                existingLocal = normalizeSessionStatusMapEntries(parsedLocal);
+                hadValidLocal = true;
+              }
+            }
+          }
+        } catch { }
+        const prunedLocal = hadValidLocal
+          ? pruneMapBySessionStatusTombstones(existingLocal, tombstones)
+          : null;
+        const merged = hadValidLocal
+          ? mergeSessionStatusMapsLocal(cleanBoot, prunedLocal)
+          : cleanBoot;
+        try {
+          if (typeof localStorage !== 'undefined' && (!hadValidLocal || !isSessionStatusMapEqualLocal(existingLocal, merged))) {
+            localStorage.setItem(STATUS_PILL_STORAGE_KEY, JSON.stringify(merged));
+          }
+        } catch { }
+        return { ...merged };
+      }
+    } catch { }
+    return null;
+  })();
+  let sessionStatusMapUserMutated = false;
+  let sessionStatusPersistTimer = null;
+  let pendingSessionStatusPatch = {
+    upsert: Object.create(null),
+    remove: Object.create(null),
+    autoOnly: true
+  };
+  let sessionStatusPatchFlushInFlight = false;
+  let sessionStatusPatchFlushPromise = null;
+  let sessionStatusPatchInFlightSnapshot = null;
+  const sessionStatusPatchSecondaryInFlightSnapshots = new Set();
+  let sessionStatusPatchFailureCount = 0;
+  let sessionStatusPatchPendingVisibleRetry = false;
+  let sessionStatusPatchMutationSeq = 0;
+  let autoSessionStatusUserMutated = false;
+  let sidebarStatusFilterUserMutated = false;
+  let persistedSidebarStatusFilter = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      if (Array.isArray(boot?.sidebarStatusFilter)) return boot.sidebarStatusFilter.slice();
+      if (Array.isArray(boot?.uiPreferences?.sidebarStatusFilter)) return boot.uiPreferences.sidebarStatusFilter.slice();
+    } catch { }
+    return [];
+  })();
+
+  function hasPendingSessionStatusPatch() {
+    return Object.keys(pendingSessionStatusPatch.upsert).length > 0
+      || Object.keys(pendingSessionStatusPatch.remove).length > 0;
+  }
+
+  function hasUnconfirmedSessionStatusPatches() {
+    return Boolean(sessionStatusPatchInFlightSnapshot)
+      || sessionStatusPatchSecondaryInFlightSnapshots.size > 0
+      || hasPendingSessionStatusPatch();
+  }
+
+  function trimSessionStatusPatchUpsertBucket(upsertObj, maxEntries = STATUS_PILL_MAX_ENTRIES) {
+    if (!upsertObj || typeof upsertObj !== 'object') return;
+    const keys = Object.keys(upsertObj);
+    const excess = keys.length - maxEntries;
+    if (excess <= 0) return;
+    if (excess === 1) {
+      let oldestKey = keys[0];
+      let oldestTs = Number(upsertObj[oldestKey]?.updatedAt || 0);
+      let oldestManual = upsertObj[oldestKey]?.source === 'manual' ? 1 : 0;
+      for (let i = 1; i < keys.length; i += 1) {
+        const k = keys[i];
+        const rec = upsertObj[k];
+        const ts = Number(rec?.updatedAt || 0);
+        const isManual = rec?.source === 'manual' ? 1 : 0;
+        if (ts < oldestTs || (ts === oldestTs && isManual < oldestManual)) {
+          oldestKey = k;
+          oldestTs = ts;
+          oldestManual = isManual;
+        }
+      }
+      delete upsertObj[oldestKey];
+      return;
+    }
+    const entries = keys.map((k) => [k, upsertObj[k]]);
+    entries.sort((a, b) => {
+      const tsDiff = Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0);
+      if (tsDiff !== 0) return tsDiff;
+      const aManual = a[1]?.source === 'manual' ? 1 : 0;
+      const bManual = b[1]?.source === 'manual' ? 1 : 0;
+      return aManual - bManual;
+    });
+    for (let i = 0; i < excess; i += 1) {
+      delete upsertObj[entries[i][0]];
+    }
+  }
+
+  function trimSessionStatusPatchRemoveBucket(removeObj, maxEntries = STATUS_PILL_MAX_ENTRIES) {
+    if (!removeObj || typeof removeObj !== 'object') return;
+    const keys = Object.keys(removeObj);
+    const excess = keys.length - maxEntries;
+    if (excess <= 0) return;
+    if (excess === 1) {
+      let oldestKey = keys[0];
+      let oldestTs = Number(removeObj[oldestKey] || 0);
+      for (let i = 1; i < keys.length; i += 1) {
+        const k = keys[i];
+        const ts = Number(removeObj[k] || 0);
+        if (ts < oldestTs) {
+          oldestKey = k;
+          oldestTs = ts;
+        }
+      }
+      delete removeObj[oldestKey];
+      return;
+    }
+    const entries = keys.map((k) => [k, Number(removeObj[k] || 0)]);
+    entries.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i < excess; i += 1) {
+      delete removeObj[entries[i][0]];
+    }
+  }
+
+  function trimPendingSessionStatusPatch(patchState = pendingSessionStatusPatch) {
+    if (!patchState || typeof patchState !== 'object') return;
+    trimSessionStatusPatchUpsertBucket(patchState.upsert, STATUS_PILL_MAX_ENTRIES);
+    trimSessionStatusPatchRemoveBucket(patchState.remove, STATUS_PILL_MAX_ENTRIES);
+  }
+
+  function queueSessionStatusPatchUpsert(rawId, record, opts = {}) {
+    const sid = normalizeSessionStatusId(rawId);
+    if (!sid || !record || typeof record !== 'object' || !record.status) return;
+    delete pendingSessionStatusPatch.remove[sid];
+    const cleanRec = normalizeSessionStatusMapEntries({ [sid]: record })[sid];
+    if (!cleanRec) return;
+    pendingSessionStatusPatch.upsert[sid] = cleanRec;
+    trimSessionStatusPatchUpsertBucket(pendingSessionStatusPatch.upsert);
+    sessionStatusPatchMutationSeq += 1;
+    if (opts?.autoWrite !== true) {
+      pendingSessionStatusPatch.autoOnly = false;
+      sessionStatusPatchFailureCount = 0;
+      sessionStatusPatchPendingVisibleRetry = false;
+    }
+  }
+
+  function queueSessionStatusPatchRemove(rawId, deletedAtMs = Date.now(), opts = {}) {
+    const sid = normalizeSessionStatusId(rawId);
+    if (!sid) return;
+    delete pendingSessionStatusPatch.upsert[sid];
+    const ts = Number.isFinite(Number(deletedAtMs)) && Number(deletedAtMs) > 0
+      ? Math.round(Number(deletedAtMs))
+      : Date.now();
+    const prevTs = Number(pendingSessionStatusPatch.remove[sid] || 0);
+    pendingSessionStatusPatch.remove[sid] = Math.max(prevTs, ts);
+    trimSessionStatusPatchRemoveBucket(pendingSessionStatusPatch.remove);
+    sessionStatusPatchMutationSeq += 1;
+    if (opts?.autoWrite !== true) {
+      pendingSessionStatusPatch.autoOnly = false;
+      sessionStatusPatchFailureCount = 0;
+      sessionStatusPatchPendingVisibleRetry = false;
+    }
+  }
+
+  function requeueSessionStatusPatch(snapshot, wasAutoOnly) {
+    if (!snapshot || typeof snapshot !== 'object') return;
+    if (!wasAutoOnly) {
+      pendingSessionStatusPatch.autoOnly = false;
+    }
+    const rmEntries = Object.create(null);
+    const addRemove = (rawSid, rawTs) => {
+      const sid = normalizeSessionStatusId(rawSid);
+      if (!sid) return;
+      const nTs = Number(rawTs);
+      const cleanTs = Number.isFinite(nTs) && nTs > 0 ? Math.round(nTs) : 0;
+      if (!Object.prototype.hasOwnProperty.call(rmEntries, sid) || cleanTs > rmEntries[sid]) {
+        rmEntries[sid] = cleanTs;
+      }
+    };
+    const rmTs = snapshot.removeTimestamps && typeof snapshot.removeTimestamps === 'object'
+      ? snapshot.removeTimestamps
+      : null;
+    if (rmTs) {
+      for (const [rawSid, ts] of Object.entries(rmTs)) addRemove(rawSid, ts);
+    }
+    if (Array.isArray(snapshot.remove)) {
+      for (let i = 0; i < snapshot.remove.length; i += 1) {
+        const item = snapshot.remove[i];
+        if (item && typeof item === 'object') {
+          addRemove(item.id || item.sessionId || item.sid, item.deletedAt || item.updatedAt || item.ts);
+        } else {
+          addRemove(item, 0);
+        }
+      }
+    } else if (snapshot.remove && typeof snapshot.remove === 'object') {
+      for (const [rawSid, rawVal] of Object.entries(snapshot.remove)) {
+        if (rawVal === false || rawVal === null || rawVal === undefined) continue;
+        addRemove(rawSid, typeof rawVal === 'number' || typeof rawVal === 'string' ? rawVal : 0);
+      }
+    }
+    for (const [sid, nextTs] of Object.entries(rmEntries)) {
+      if (Object.prototype.hasOwnProperty.call(pendingSessionStatusPatch.upsert, sid)) {
+        const upTs = Number(pendingSessionStatusPatch.upsert[sid]?.updatedAt || 0);
+        if (nextTs > upTs) {
+          delete pendingSessionStatusPatch.upsert[sid];
+          pendingSessionStatusPatch.remove[sid] = nextTs;
+        }
+        continue;
+      }
+      const curTs = Number(pendingSessionStatusPatch.remove[sid] || 0);
+      if (!Object.prototype.hasOwnProperty.call(pendingSessionStatusPatch.remove, sid) || nextTs > curTs) {
+        pendingSessionStatusPatch.remove[sid] = nextTs;
+      }
+    }
+    const up = snapshot.upsert && typeof snapshot.upsert === 'object' ? snapshot.upsert : {};
+    for (const [rawSid, rec] of Object.entries(up)) {
+      const sid = normalizeSessionStatusId(rawSid);
+      if (!sid || !rec) continue;
+      const recTs = Number(rec?.updatedAt || 0);
+      if (Object.prototype.hasOwnProperty.call(pendingSessionStatusPatch.remove, sid)) {
+        const rmAt = Number(pendingSessionStatusPatch.remove[sid] || 0);
+        if (rmAt >= recTs) continue;
+        delete pendingSessionStatusPatch.remove[sid];
+      }
+      const cur = pendingSessionStatusPatch.upsert[sid];
+      const curTs = cur ? Number(cur.updatedAt || 0) : -1;
+      if (
+        !cur
+        || recTs > curTs
+        || (recTs === curTs && rec.source === 'manual' && cur.source !== 'manual')
+      ) {
+        pendingSessionStatusPatch.upsert[sid] = rec;
+      }
+    }
+    trimPendingSessionStatusPatch(pendingSessionStatusPatch);
+  }
+
+  function mergeSessionStatusPatchSnapshots(olderState, newerState) {
+    const mergedUpsert = Object.create(null);
+    const mergedRemove = Object.create(null);
+    const applyOne = (st) => {
+      if (!st || typeof st !== 'object') return;
+      const rmMap = st.remove && typeof st.remove === 'object' ? st.remove : {};
+      for (const [rawSid, rawTs] of Object.entries(rmMap)) {
+        const sid = normalizeSessionStatusId(rawSid);
+        if (!sid) continue;
+        const ts = Number(rawTs || 0);
+        if (Object.prototype.hasOwnProperty.call(mergedUpsert, sid)) {
+          const upTs = Number(mergedUpsert[sid]?.updatedAt || 0);
+          if (ts > upTs) {
+            delete mergedUpsert[sid];
+            mergedRemove[sid] = ts;
+          }
+        } else {
+          const curRm = Number(mergedRemove[sid] || 0);
+          if (!Object.prototype.hasOwnProperty.call(mergedRemove, sid) || ts > curRm) {
+            mergedRemove[sid] = ts;
+          }
+        }
+      }
+      const upMap = st.upsert && typeof st.upsert === 'object' ? st.upsert : {};
+      for (const [rawSid, rec] of Object.entries(upMap)) {
+        const sid = normalizeSessionStatusId(rawSid);
+        if (!sid || !rec) continue;
+        const recTs = Number(rec.updatedAt || 0);
+        if (Object.prototype.hasOwnProperty.call(mergedRemove, sid)) {
+          if (mergedRemove[sid] >= recTs) continue;
+          delete mergedRemove[sid];
+        }
+        const cur = mergedUpsert[sid];
+        const curTs = cur ? Number(cur.updatedAt || 0) : -1;
+        if (
+          !cur
+          || recTs > curTs
+          || (recTs === curTs && rec.source === 'manual' && cur.source !== 'manual')
+        ) {
+          mergedUpsert[sid] = rec;
+        }
+      }
+    };
+    applyOne(olderState);
+    applyOne(newerState);
+    trimSessionStatusPatchUpsertBucket(mergedUpsert);
+    trimSessionStatusPatchRemoveBucket(mergedRemove);
+    const upsertPlain = { ...mergedUpsert };
+    const removeTsPlain = { ...mergedRemove };
+    const removeIds = Object.keys(removeTsPlain);
+    return {
+      upsert: upsertPlain,
+      ...(removeIds.length > 0 ? { remove: removeIds, removeTimestamps: removeTsPlain } : {})
+    };
+  }
+
+  function applyPendingSessionStatusPatchToMap(baseMap, patchState = pendingSessionStatusPatch) {
+    const merged = normalizeSessionStatusMapEntries(baseMap);
+    if (!patchState || typeof patchState !== 'object') return merged;
+    const removeMap = patchState.remove && typeof patchState.remove === 'object' ? patchState.remove : {};
+    for (const [rawSid, rawTs] of Object.entries(removeMap)) {
+      const sid = normalizeSessionStatusId(rawSid);
+      if (!sid || !Object.prototype.hasOwnProperty.call(merged, sid)) continue;
+      const rmTs = Number(rawTs || 0);
+      const diskTs = Number(merged[sid]?.updatedAt || 0);
+      if (rmTs > 0 && diskTs > rmTs) continue;
+      delete merged[sid];
+    }
+    const upsertMap = patchState.upsert && typeof patchState.upsert === 'object' ? patchState.upsert : {};
+    for (const [rawSid, rec] of Object.entries(upsertMap)) {
+      const sid = normalizeSessionStatusId(rawSid);
+      if (!sid || !rec) continue;
+      const diskRec = merged[sid];
+      const diskTs = diskRec ? Number(diskRec.updatedAt || 0) : -1;
+      const nextTs = Number(rec.updatedAt || 0);
+      if (
+        !diskRec
+        || nextTs > diskTs
+        || (nextTs === diskTs && rec.source === 'manual' && diskRec.source !== 'manual')
+      ) {
+        merged[sid] = rec;
+      }
+    }
+    return normalizeSessionStatusMapEntries(merged);
+  }
+
+  function applyLocalUnconfirmedSessionStatusPatches(baseMap) {
+    let next = normalizeSessionStatusMapEntries(baseMap);
+    if (sessionStatusPatchInFlightSnapshot) {
+      next = applyPendingSessionStatusPatchToMap(next, sessionStatusPatchInFlightSnapshot);
+    }
+    if (sessionStatusPatchSecondaryInFlightSnapshots.size > 0) {
+      for (const secSnap of sessionStatusPatchSecondaryInFlightSnapshots) {
+        if (secSnap) {
+          next = applyPendingSessionStatusPatchToMap(next, secSnap);
+        }
+      }
+    }
+    if (hasPendingSessionStatusPatch()) {
+      next = applyPendingSessionStatusPatchToMap(next, pendingSessionStatusPatch);
+    }
+    return next;
+  }
+
+  function scheduleSessionStatusPatchRetryAfterFailure() {
+    if (state.disposed || !hasPendingSessionStatusPatch()) return false;
+    if (pendingSessionStatusPatch.autoOnly && !hasAuthoritativeHostRestore && hasSettingsBackendBridge()) {
+      return false;
+    }
+    if (sessionStatusPatchFailureCount > SESSION_STATUS_PATCH_RETRY_DELAYS_MS.length) {
+      sessionStatusPatchPendingVisibleRetry = true;
+      return false;
+    }
+    if (typeof document !== 'undefined' && document.hidden === true) {
+      sessionStatusPatchPendingVisibleRetry = true;
+      return false;
+    }
+    if (sessionStatusPersistTimer) return true;
+    const idx = Math.max(0, Math.min(SESSION_STATUS_PATCH_RETRY_DELAYS_MS.length - 1, sessionStatusPatchFailureCount - 1));
+    const delayMs = SESSION_STATUS_PATCH_RETRY_DELAYS_MS[idx];
+    sessionStatusPersistTimer = setTimeout(() => {
+      sessionStatusPersistTimer = null;
+      if (state.disposed) return;
+      if (typeof document !== 'undefined' && document.hidden === true) {
+        sessionStatusPatchPendingVisibleRetry = true;
+        return;
+      }
+      try {
+        void flushPendingSessionStatusPatchNow({ fromRetryTimer: true });
+      } catch { }
+    }, delayMs);
+    return true;
+  }
+
+  function flushPendingSessionStatusPatchNow(opts = {}) {
+    if (sessionStatusPersistTimer) {
+      try { clearTimeout(sessionStatusPersistTimer); } catch { }
+      sessionStatusPersistTimer = null;
+    }
+    const isSyncUnload = opts?.syncUnload === true;
+    const isLiveHttpOnlyUnload = Boolean(
+      isSyncUnload
+      && typeof saveSettingsPayloadBridge === 'function'
+      && typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()
+      && !(typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function')
+    );
+    const sendInFlightKeepaliveRescue = () => {
+      if (
+        !isLiveHttpOnlyUnload
+        || !sessionStatusPatchInFlightSnapshot
+        || sessionStatusPatchInFlightSnapshot.sentKeepalive === true
+      ) {
+        return;
+      }
+      sessionStatusPatchInFlightSnapshot.sentKeepalive = true;
+      const rmIds = Object.keys(sessionStatusPatchInFlightSnapshot.remove || {});
+      const rescueSnap = {
+        upsert: { ...sessionStatusPatchInFlightSnapshot.upsert },
+        ...(rmIds.length > 0 ? { remove: rmIds, removeTimestamps: { ...sessionStatusPatchInFlightSnapshot.remove } } : {})
+      };
+      const rescueOpts = {
+        ...(sessionStatusPatchInFlightSnapshot.autoOnly ? { autoWrite: true } : {}),
+        silent: true,
+        keepalive: true
+      };
+      try {
+        void Promise.resolve(saveSettingsPayloadBridge({ sessionStatusPatch: rescueSnap }, rescueOpts)).catch(() => { });
+      } catch { }
+    };
+    if (sessionStatusPatchFlushPromise) {
+      if (isSyncUnload && !hasPendingSessionStatusPatch()) {
+        sendInFlightKeepaliveRescue();
+        return sessionStatusPatchFlushPromise;
+      }
+      if (!(isSyncUnload && hasPendingSessionStatusPatch())) {
+        return sessionStatusPatchFlushPromise;
+      }
+    }
+    if (!hasPendingSessionStatusPatch()) {
+      return Promise.resolve({ ok: true, skipped: true, reason: 'empty_patch' });
+    }
+    const wasAutoOnly = Boolean(pendingSessionStatusPatch.autoOnly);
+    if (wasAutoOnly && !hasAuthoritativeHostRestore && hasSettingsBackendBridge()) {
+      if (isSyncUnload && sessionStatusPatchInFlightSnapshot && !sessionStatusPatchInFlightSnapshot.autoOnly) {
+        sendInFlightKeepaliveRescue();
+      }
+      return Promise.resolve({ ok: false, skipped: true, reason: 'startup_restore_pending' });
+    }
+    if (typeof saveSettingsPayloadBridge !== 'function') {
+      return Promise.resolve({ ok: false, skipped: true, reason: 'no_bridge' });
+    }
+    const upsertCopy = { ...pendingSessionStatusPatch.upsert };
+    const removeTsCopy = { ...pendingSessionStatusPatch.remove };
+    const removeIds = Object.keys(removeTsCopy);
+    let snapshot = {
+      upsert: upsertCopy,
+      ...(removeIds.length > 0 ? { remove: removeIds, removeTimestamps: removeTsCopy } : {})
+    };
+    const isPrimaryFlight = !sessionStatusPatchFlushPromise;
+    let effectiveAutoOnly = wasAutoOnly;
+    if (
+      !isPrimaryFlight
+      && isLiveHttpOnlyUnload
+      && sessionStatusPatchInFlightSnapshot
+      && sessionStatusPatchInFlightSnapshot.sentKeepalive !== true
+    ) {
+      sessionStatusPatchInFlightSnapshot.sentKeepalive = true;
+      snapshot = mergeSessionStatusPatchSnapshots(sessionStatusPatchInFlightSnapshot, {
+        upsert: upsertCopy,
+        remove: removeTsCopy
+      });
+      if (!sessionStatusPatchInFlightSnapshot.autoOnly) {
+        effectiveAutoOnly = false;
+      }
+    }
+    const inFlightState = {
+      upsert: (snapshot.upsert && typeof snapshot.upsert === 'object') ? { ...snapshot.upsert } : upsertCopy,
+      remove: (snapshot.removeTimestamps && typeof snapshot.removeTimestamps === 'object') ? { ...snapshot.removeTimestamps } : removeTsCopy,
+      autoOnly: effectiveAutoOnly,
+      sentKeepalive: isSyncUnload
+    };
+    pendingSessionStatusPatch = {
+      upsert: Object.create(null),
+      remove: Object.create(null),
+      autoOnly: true
+    };
+    const saveOpts = {
+      ...(effectiveAutoOnly ? { autoWrite: true } : {}),
+      ...(effectiveAutoOnly || opts?.fromRetryTimer === true || isSyncUnload ? { silent: true } : {}),
+      ...(isSyncUnload ? { keepalive: true } : {})
+    };
+    if (isPrimaryFlight) {
+      sessionStatusPatchFlushInFlight = true;
+      sessionStatusPatchInFlightSnapshot = inFlightState;
+    } else {
+      sessionStatusPatchSecondaryInFlightSnapshots.add(inFlightState);
+    }
+    let savePromise;
+    try {
+      savePromise = Promise.resolve(saveSettingsPayloadBridge({ sessionStatusPatch: snapshot }, saveOpts));
+    } catch (syncErr) {
+      savePromise = Promise.reject(syncErr);
+    }
+    let writeSucceeded = false;
+    let writeFailed = false;
+    const trackedPromise = savePromise
+      .then((res) => {
+        if (res && res.ok === true) {
+          writeSucceeded = true;
+          sessionStatusPatchFailureCount = 0;
+          sessionStatusPatchPendingVisibleRetry = false;
+        } else {
+          requeueSessionStatusPatch(snapshot, effectiveAutoOnly);
+          if (res?.reason !== 'startup_restore_pending' && res?.reason !== 'no_bridge') {
+            writeFailed = true;
+            sessionStatusPatchFailureCount += 1;
+          }
+        }
+        return res;
+      })
+      .catch((err) => {
+        requeueSessionStatusPatch(snapshot, effectiveAutoOnly);
+        writeFailed = true;
+        sessionStatusPatchFailureCount += 1;
+        return { ok: false, error: err?.message || 'patch_flush_failed' };
+      })
+      .finally(() => {
+        if (sessionStatusPatchFlushPromise === trackedPromise) {
+          sessionStatusPatchFlushPromise = null;
+          sessionStatusPatchFlushInFlight = false;
+        }
+        if (sessionStatusPatchInFlightSnapshot === inFlightState) {
+          sessionStatusPatchInFlightSnapshot = null;
+        } else {
+          sessionStatusPatchSecondaryInFlightSnapshots.delete(inFlightState);
+        }
+        if (
+          !state.disposed
+          && hasPendingSessionStatusPatch()
+          && (!pendingSessionStatusPatch.autoOnly || hasAuthoritativeHostRestore || !hasSettingsBackendBridge())
+          && !sessionStatusPersistTimer
+        ) {
+          if (writeFailed) {
+            scheduleSessionStatusPatchRetryAfterFailure();
+          } else if (writeSucceeded) {
+            if (typeof document !== 'undefined' && document.hidden === true) {
+              void flushPendingSessionStatusPatchNow();
+            } else {
+              schedulePersistSessionStatusPatch();
+            }
+          }
+        }
+      });
+    if (isPrimaryFlight) {
+      sessionStatusPatchFlushPromise = trackedPromise;
+    }
+    return trackedPromise;
+  }
+
+  function schedulePersistSessionStatusPatch() {
+    if (!hasPendingSessionStatusPatch()) return;
+    if (sessionStatusPatchFlushPromise) return;
+    if (sessionStatusPatchFailureCount > 0) {
+      scheduleSessionStatusPatchRetryAfterFailure();
+      return;
+    }
+    if (sessionStatusPersistTimer) {
+      try { clearTimeout(sessionStatusPersistTimer); } catch { }
+      sessionStatusPersistTimer = null;
+    }
+    sessionStatusPersistTimer = setTimeout(() => {
+      sessionStatusPersistTimer = null;
+      try {
+        void flushPendingSessionStatusPatchNow();
+      } catch { }
+    }, 160);
+  }
+
   function schedulePersistSessionStatusMap(cleanMap, opts = {}) {
+    if (hasPendingSessionStatusPatch()) {
+      schedulePersistSessionStatusPatch();
+      return;
+    }
     if (!cleanMap || typeof cleanMap !== 'object') return;
     if (sessionStatusPersistTimer) {
       try { clearTimeout(sessionStatusPersistTimer); } catch { }
       sessionStatusPersistTimer = null;
     }
-    const saveOpts = opts?.autoWrite === true ? { autoWrite: true } : {};
+    const saveOpts = opts?.autoWrite === true ? { autoWrite: true, silent: true } : {};
     sessionStatusPersistTimer = setTimeout(() => {
       sessionStatusPersistTimer = null;
       try {
@@ -931,25 +1668,33 @@
   let cachedSessionStatusRawJson = null;
   let cachedSessionStatusParsedMap = null;
   function readSessionStatusMap() {
+    let baseMap = null;
     try {
       if (typeof localStorage !== 'undefined') {
         const raw = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
         if (raw) {
           if (raw === cachedSessionStatusRawJson && cachedSessionStatusParsedMap) {
-            return { ...cachedSessionStatusParsedMap };
-          }
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const clean = normalizeSessionStatusMapEntries(parsed);
-            cachedSessionStatusRawJson = raw;
-            cachedSessionStatusParsedMap = clean;
-            sessionStatusMapCache = clean;
-            return { ...clean };
+            baseMap = cachedSessionStatusParsedMap;
+          } else {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              const clean = normalizeSessionStatusMapEntries(parsed);
+              cachedSessionStatusRawJson = raw;
+              cachedSessionStatusParsedMap = clean;
+              baseMap = clean;
+            }
           }
         }
       }
     } catch { }
-    return (sessionStatusMapCache && typeof sessionStatusMapCache === 'object') ? { ...sessionStatusMapCache } : {};
+    if (!baseMap) {
+      baseMap = (sessionStatusMapCache && typeof sessionStatusMapCache === 'object') ? sessionStatusMapCache : {};
+    }
+    const resolved = hasUnconfirmedSessionStatusPatches()
+      ? applyLocalUnconfirmedSessionStatusPatches(baseMap)
+      : { ...baseMap };
+    sessionStatusMapCache = resolved;
+    return { ...resolved };
   }
   function writeSessionStatusMap(mapObj, opts = {}) {
     try {
@@ -958,10 +1703,31 @@
       sessionStatusMapCache = cleanMap;
       if (opts.fromSettingsLoad !== true && opts.autoWrite !== true) sessionStatusMapUserMutated = true;
       if (typeof localStorage !== 'undefined') {
-        const serialized = JSON.stringify(cleanMap);
-        cachedSessionStatusRawJson = serialized;
-        cachedSessionStatusParsedMap = cleanMap;
-        localStorage.setItem(STATUS_PILL_STORAGE_KEY, serialized);
+        let shouldWriteStorage = true;
+        if (opts.fromSettingsLoad === true) {
+          try {
+            const rawExisting = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
+            if (rawExisting) {
+              const parsedExisting = rawExisting === cachedSessionStatusRawJson && cachedSessionStatusParsedMap
+                ? cachedSessionStatusParsedMap
+                : JSON.parse(rawExisting);
+              if (parsedExisting && typeof parsedExisting === 'object' && !Array.isArray(parsedExisting)) {
+                const cleanExisting = normalizeSessionStatusMapEntries(parsedExisting);
+                if (isSessionStatusMapEqualLocal(cleanExisting, cleanMap)) {
+                  cachedSessionStatusRawJson = rawExisting;
+                  cachedSessionStatusParsedMap = cleanExisting;
+                  shouldWriteStorage = false;
+                }
+              }
+            }
+          } catch { }
+        }
+        if (shouldWriteStorage) {
+          const serialized = JSON.stringify(cleanMap);
+          cachedSessionStatusRawJson = serialized;
+          cachedSessionStatusParsedMap = cleanMap;
+          localStorage.setItem(STATUS_PILL_STORAGE_KEY, serialized);
+        }
       }
       if (opts.persist !== false) {
         schedulePersistSessionStatusMap(cleanMap, { autoWrite: opts.autoWrite === true });
@@ -972,7 +1738,10 @@
     const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return null;
     const map = readSessionStatusMap();
-    const rec = map[sid] || map[String(sessionId || '').trim()];
+    const trimmedRaw = String(sessionId || '').trim();
+    const rec = Object.prototype.hasOwnProperty.call(map, sid)
+      ? map[sid]
+      : (trimmedRaw && Object.prototype.hasOwnProperty.call(map, trimmedRaw) ? map[trimmedRaw] : null);
     if (!rec) return null;
     const raw = (rec && typeof rec === 'object') ? rec.status : (typeof rec === 'string' ? rec : '');
     if (!raw || raw === 'none') return null;
@@ -1845,6 +2614,8 @@
     }
 
     const hostLive = opts.hostLive || readHostLiveTrajectoryState();
+    const hostStoreHydrated = Boolean(hostLive.hasHostStore && hostLive.knownIds.size > 0);
+    const inStartupGrace = Boolean(!opts.force && (opts.fromStartupRestore === true || isInAutoStatusStartupGrace(now)));
     const inRouteSettle = Boolean(lastRouteSwitchAtMs > 0 && (now - lastRouteSwitchAtMs) < ROUTE_SWITCH_DOM_SETTLE_MS);
     const settleTarget = normalizeSessionStatusId(lastRouteSwitchTargetId || '');
     const isTransitionProtected = Boolean(inRouteSettle && (isActiveRoute || (settleTarget && sid === settleTarget)));
@@ -1948,6 +2719,17 @@
 
     if (isActiveRoute) {
       if (domAligned) {
+        if (
+          inStartupGrace
+          && (!hostStoreHydrated || !hostLive.knownIds.has(sid))
+          && !domRunningNow
+          && !domNeedsReviewNow
+          && !domPausedResumeNow
+          && opts.record
+          && opts.record.status === 'in_progress'
+        ) {
+          return undecided;
+        }
         return {
           decided: true,
           running: domRunningNow,
@@ -2004,6 +2786,9 @@
     }
 
     const rec = opts.record || null;
+    if (inStartupGrace && (!hostStoreHydrated || !hostLive.knownIds.has(sid))) {
+      return undecided;
+    }
     const ageMs = rec ? (now - Number(rec.updatedAt || 0)) : 0;
     if (opts.force || (rec && rec.status !== 'in_progress') || ageMs >= 2500) {
       return {
@@ -2022,7 +2807,23 @@
     return undecided;
   }
 
-  function resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now) {
+  function isInAutoStatusStartupGrace(nowMs = Date.now()) {
+    const elapsed = Number(nowMs) - autoStatusHydrationAnchorMs;
+    return elapsed >= 0 && elapsed < AUTO_STATUS_STARTUP_HYDRATION_GRACE_MS;
+  }
+
+  function scheduleStartupAutoStatusReconcile(nowMs = Date.now()) {
+    if (state.disposed || startupAutoStatusReconcileTimer) return;
+    const elapsed = Math.max(0, Number(nowMs) - autoStatusHydrationAnchorMs);
+    const delayMs = Math.max(100, AUTO_STATUS_STARTUP_HYDRATION_GRACE_MS - elapsed + 50);
+    startupAutoStatusReconcileTimer = setTimeout(() => {
+      startupAutoStatusReconcileTimer = null;
+      if (state.disposed || !autoSessionStatusEnabled) return;
+      try { reconcileAutoSessionStatuses({ bypassThrottle: true }); } catch { }
+    }, delayMs);
+  }
+
+  function resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now, opts = {}) {
     if (!autoSessionStatusEnabled) {
       return { action: 'noop', status: existing?.status || null, reason: existing?.reason || '' };
     }
@@ -2192,6 +2993,9 @@
           rt.lastAutoReason = 'error_blocked';
           return { action: 'set', status: 'blocked', reason: 'error_blocked' };
         }
+        if (opts?.inStartupGrace === true) {
+          return { action: 'noop', status: existing.status, reason: existing.reason || '' };
+        }
         rt.lastAutoStatus = 'completed';
         rt.lastAutoReason = 'completed';
         return { action: 'set', status: 'completed', reason: 'completed' };
@@ -2240,10 +3044,12 @@
       return { changed: false, removedIds: [], addedIds: [], updatedIds: [] };
     }
     const now = Date.now();
-    if (!opts.force && now - lastAutoStatusReconcileAtMs < 1000) {
+    if (!opts.force && !opts.fromStartupRestore && !opts.bypassThrottle && now - lastAutoStatusReconcileAtMs < 1000) {
       return { changed: false, removedIds: [], addedIds: [], updatedIds: [] };
     }
     lastAutoStatusReconcileAtMs = now;
+    const inStartupGrace = Boolean(!opts.force && (opts.fromStartupRestore === true || isInAutoStatusStartupGrace(now)));
+    let deferredByStartupGrace = false;
 
     const map = readSessionStatusMap();
     const hostLive = readHostLiveTrajectoryState();
@@ -2264,6 +3070,8 @@
     const removedIds = [];
     const addedIds = [];
     const updatedIds = [];
+    const patchRemovals = [];
+    const patchUpserts = [];
     let changed = false;
 
     const candidateIds = new Set();
@@ -2309,22 +3117,34 @@
         : null;
 
       const rt = getOrCreateAutoStatusRuntime(sid);
-      const verdict = evaluateSessionRunningTruth(sid, { hostLive, nowMs: now, force: Boolean(opts.force), record: existing });
-      const transition = resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now);
+      const verdict = evaluateSessionRunningTruth(sid, {
+        hostLive,
+        nowMs: now,
+        force: Boolean(opts.force),
+        fromStartupRestore: opts.fromStartupRestore === true,
+        record: existing
+      });
+      if (inStartupGrace && (!verdict || !verdict.decided || (existing && existing.source === 'auto' && (existing.reason === 'awaiting_user_action' || existing.reason === 'paused_resume')))) {
+        deferredByStartupGrace = true;
+      }
+      const transition = resolveAutoSessionStatusTransition(sid, existing, verdict, rt, now, { inStartupGrace });
 
       if (transition.action === 'clear') {
         for (const k of Object.keys(nextMap)) {
           if (normalizeSessionStatusId(k) === sid) delete nextMap[k];
         }
         removedIds.push(sid);
+        patchRemovals.push(sid);
         changed = true;
       } else if (transition.action === 'set' && transition.status) {
         for (const k of Object.keys(nextMap)) {
           if (normalizeSessionStatusId(k) === sid) delete nextMap[k];
         }
-        nextMap[sid] = transition.reason
+        const nextEntry = transition.reason
           ? { status: transition.status, updatedAt: now, source: 'auto', reason: transition.reason }
           : { status: transition.status, updatedAt: now, source: 'auto' };
+        nextMap[sid] = nextEntry;
+        patchUpserts.push([sid, nextEntry]);
         if (!existing) addedIds.push(sid);
         else updatedIds.push(sid);
         changed = true;
@@ -2332,7 +3152,20 @@
     }
 
     if (changed) {
-      writeSessionStatusMap(nextMap, { autoWrite: true });
+      const tombRemovals = Object.create(null);
+      const tombUpserts = Object.create(null);
+      for (let i = 0; i < patchRemovals.length; i += 1) {
+        tombRemovals[patchRemovals[i]] = now;
+        queueSessionStatusPatchRemove(patchRemovals[i], now, { autoWrite: true });
+      }
+      for (let i = 0; i < patchUpserts.length; i += 1) {
+        tombUpserts[patchUpserts[i][0]] = patchUpserts[i][1];
+        queueSessionStatusPatchUpsert(patchUpserts[i][0], patchUpserts[i][1], { autoWrite: true });
+      }
+      if (patchRemovals.length > 0) recordSessionStatusTombstones(tombRemovals, now);
+      if (patchUpserts.length > 0) clearSessionStatusTombstonesForUpserts(tombUpserts, now);
+      writeSessionStatusMap(nextMap, { autoWrite: true, persist: false });
+      schedulePersistSessionStatusPatch();
       notifySessionStatusChanged('', null);
       const activeTouched = Boolean(
         activeRoute
@@ -2351,6 +3184,9 @@
         } catch { }
       }
     }
+    if (inStartupGrace && (deferredByStartupGrace || opts.fromStartupRestore === true)) {
+      scheduleStartupAutoStatusReconcile(now);
+    }
     return { changed, removedIds, addedIds, updatedIds };
   }
 
@@ -2362,8 +3198,19 @@
     const existingEntry = readExplicitSessionStatusEntryForId(sid);
     const rt = getOrCreateAutoStatusRuntime(sid);
     const now = Date.now();
+    const inStartupGrace = Boolean(!explicitSignal && isInAutoStatusStartupGrace(now));
     const verdict = evaluateSessionRunningTruth(sid, { explicitSignal, nowMs: now, record: existingEntry });
-    const transition = resolveAutoSessionStatusTransition(sid, existingEntry, verdict, rt, now);
+    const transition = resolveAutoSessionStatusTransition(sid, existingEntry, verdict, rt, now, { inStartupGrace });
+    if (
+      inStartupGrace
+      && (
+        !verdict
+        || !verdict.decided
+        || (existingEntry && existingEntry.source === 'auto' && (existingEntry.reason === 'awaiting_user_action' || existingEntry.reason === 'paused_resume'))
+      )
+    ) {
+      scheduleStartupAutoStatusReconcile(now);
+    }
 
     if (transition.action === 'set' && transition.status) {
       writeSessionStatusForId(sid, transition.status, { source: 'auto', reason: transition.reason });
@@ -2529,10 +3376,18 @@
         delete map[key];
       }
     }
-    map[sid] = reason
-      ? { status: clean, updatedAt: Date.now(), source, reason }
-      : { status: clean, updatedAt: Date.now(), source };
-    writeSessionStatusMap(map, { autoWrite: source === 'auto' });
+    const nowMs = Date.now();
+    const nextEntry = reason
+      ? { status: clean, updatedAt: nowMs, source, reason }
+      : { status: clean, updatedAt: nowMs, source };
+    map[sid] = nextEntry;
+    const isAutoWrite = source === 'auto';
+    clearSessionStatusTombstonesForUpserts({ [sid]: nextEntry }, nowMs);
+    writeSessionStatusMap(map, { autoWrite: isAutoWrite, persist: false });
+    if (opts.persist !== false) {
+      queueSessionStatusPatchUpsert(sid, nextEntry, { autoWrite: isAutoWrite });
+      schedulePersistSessionStatusPatch();
+    }
     if (source === 'manual' && clean && clean !== 'none' && opts.fromSettingsLoad !== true) {
       ensureSessionStatusUiEnabledOnManualSet();
     }
@@ -2551,7 +3406,14 @@
       }
     }
     if (removed) {
-      writeSessionStatusMap(map, { autoWrite: opts?.autoWrite === true });
+      const deletedAtMs = Date.now();
+      const isAutoWrite = opts?.autoWrite === true;
+      recordSessionStatusTombstones({ [sid]: deletedAtMs }, deletedAtMs);
+      writeSessionStatusMap(map, { autoWrite: isAutoWrite, persist: false });
+      if (opts.persist !== false) {
+        queueSessionStatusPatchRemove(sid, deletedAtMs, { autoWrite: isAutoWrite });
+        schedulePersistSessionStatusPatch();
+      }
     }
     notifySessionStatusChanged(sid, null);
     return true;
@@ -2651,7 +3513,35 @@
     }
 
     if (mutated || updates.length > 0) {
-      writeSessionStatusMap(map, { persist: opts.persist !== false });
+      const shouldPersistBatch = opts.persist !== false;
+      const batchTombRemovals = Object.create(null);
+      const batchTombUpserts = Object.create(null);
+      let hasBatchTombRemovals = false;
+      let hasBatchTombUpserts = false;
+      for (let i = 0; i < updates.length; i += 1) {
+        const upd = updates[i];
+        if (upd.status && map[upd.sessionId]) {
+          batchTombUpserts[upd.sessionId] = map[upd.sessionId];
+          hasBatchTombUpserts = true;
+        } else {
+          batchTombRemovals[upd.sessionId] = nowMs;
+          hasBatchTombRemovals = true;
+        }
+      }
+      if (hasBatchTombRemovals) recordSessionStatusTombstones(batchTombRemovals, nowMs);
+      if (hasBatchTombUpserts) clearSessionStatusTombstonesForUpserts(batchTombUpserts, nowMs);
+      writeSessionStatusMap(map, { persist: false });
+      if (shouldPersistBatch) {
+        for (let i = 0; i < updates.length; i += 1) {
+          const upd = updates[i];
+          if (upd.status && map[upd.sessionId]) {
+            queueSessionStatusPatchUpsert(upd.sessionId, map[upd.sessionId], { autoWrite: false });
+          } else {
+            queueSessionStatusPatchRemove(upd.sessionId, nowMs, { autoWrite: false });
+          }
+        }
+        schedulePersistSessionStatusPatch();
+      }
     }
     if (!isUndo && hasManualNonEmptyWrite) {
       ensureSessionStatusUiEnabledOnManualSet();
@@ -5891,6 +6781,26 @@
     return `http://127.0.0.1:${live.port}${normalizedPath}`;
   }
 
+  function getUtf8ByteLength(str) {
+    const s = String(str || '');
+    try {
+      if (typeof TextEncoder === 'function') {
+        return new TextEncoder().encode(s).byteLength;
+      }
+    } catch { }
+    let bytes = 0;
+    for (let i = 0; i < s.length; i += 1) {
+      const code = s.charCodeAt(i);
+      if (code < 0x80) bytes += 1;
+      else if (code < 0x800) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+        bytes += 4;
+        i += 1;
+      } else bytes += 3;
+    }
+    return bytes;
+  }
+
   async function postLiveHttpEndpoint(routePath, body = {}, opts = {}) {
     if (typeof hasHostTransport === 'function' && hasHostTransport()) {
       return await invokeHostTransport(routePath, body, opts);
@@ -5901,12 +6811,14 @@
       throw new Error('LIVE_BRIDGE_UNAVAILABLE');
     }
     const headers = { 'Content-Type': 'application/json', 'X-AG-Context-Token': live.token };
+    const bodyStr = JSON.stringify(body || {});
     const fetchOpts = {
       method: 'POST',
       headers,
-      body: JSON.stringify(body || {})
+      body: bodyStr
     };
     if (opts.signal) fetchOpts.signal = opts.signal;
+    if (opts.keepalive === true && getUtf8ByteLength(bodyStr) <= 60 * 1024) fetchOpts.keepalive = true;
     const r = await fetch(url, fetchOpts);
     if (!r.ok) {
       const errBody = typeof r.json === 'function' ? await r.json().catch(() => null) : null;
@@ -38996,6 +39908,8 @@
 
   async function saveSettingsPayloadBridge(payload = {}, opts = {}) {
     const isAutoWrite = Boolean(opts?.autoWrite || opts?.source === 'auto_migration' || opts?.source === 'auto_sync');
+    const isSilent = opts?.silent === true;
+    const finalizeSaveResult = (res) => (isSilent ? res : reportSettingsSave(res));
     if (isAutoWrite && !hasAuthoritativeHostRestore && hasSettingsBackendBridge()) {
       return { ok: false, skipped: true, reason: 'startup_restore_pending' };
     }
@@ -39003,17 +39917,19 @@
       ? () => window.contextMeterAPI.saveSettings(payload)
       : null;
     if (!ipcFn && !hasLiveHttpBridge()) {
-      return reportSettingsSave({ ok: false, error: t('msg.noHostBridge') });
+      return finalizeSaveResult({ ok: false, error: t('msg.noHostBridge') });
     }
+    const liveFetchOpts = opts?.keepalive === true ? { keepalive: true } : {};
     try {
       const out = await callBackendWithPriority({
         ipcCall: ipcFn,
         liveRoute: '/save-settings',
-        liveBody: payload
+        liveBody: payload,
+        liveFetchOpts
       });
-      return reportSettingsSave(out.result || { ok: false, error: t('msg.noHostBridge') });
+      return finalizeSaveResult(out.result || { ok: false, error: t('msg.noHostBridge') });
     } catch (e) {
-      return reportSettingsSave({ ok: false, error: e?.message || t('msg.noHostBridge') });
+      return finalizeSaveResult({ ok: false, error: e?.message || t('msg.noHostBridge') });
     }
   }
 
@@ -47300,6 +48216,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     let usedBootSnapshotFallback = false;
     const pendingAuthoritativeMigrations = [];
     let shouldRefreshUnlockAfterRestore = false;
+    let shouldReconcileAutoStatusAfterRestore = false;
     const isRestoreStaleOrDisposed = () => state.disposed || thisSeq < restoreRequestSeq || userActionSeq > startActionSeq;
     const abortIfStaleAfterAwait = () => {
       if (state.disposed) return { ok: false, authoritative: false, disposed: true };
@@ -47989,7 +48906,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             : null;
           let needsDiskStatusMigration = false;
           if (settingsRes.sessionStatusMapPersisted && diskStatusMap) {
-            writeSessionStatusMap(diskStatusMap, { persist: false, fromSettingsLoad: true });
+            // Merge non-authoritative boot fallbacks and fresh cross-window localStorage updates, respecting cross-window tombstones and local unconfirmed patches
+            let mergedStatusMap;
+            const nowMs = Date.now();
+            const tombstones = readSessionStatusTombstones(nowMs);
+            if (!authoritativeHostRes) {
+              mergedStatusMap = mergeSessionStatusMapsLocal(
+                pruneMapBySessionStatusTombstones(diskStatusMap, tombstones),
+                pruneMapBySessionStatusTombstones(readSessionStatusMap(), tombstones)
+              );
+            } else {
+              const freshWindowMs = 10000;
+              const localSnap = readSessionStatusMap();
+              const baseWithFreshLocal = { ...pruneMapBySessionStatusTombstones(diskStatusMap, tombstones) };
+              for (const [sid, localRec] of Object.entries(localSnap)) {
+                if (!localRec || !Number.isFinite(Number(localRec.updatedAt))) continue;
+                const localTs = Number(localRec.updatedAt);
+                if (localTs <= 0 || (nowMs - localTs) > freshWindowMs || localTs > (nowMs + 5000)) continue;
+                if (Object.prototype.hasOwnProperty.call(tombstones, sid) && Number(tombstones[sid] || 0) >= localTs) {
+                  continue;
+                }
+                const diskRec = baseWithFreshLocal[sid];
+                const diskTs = diskRec ? Number(diskRec.updatedAt || 0) : -1;
+                if (!diskRec || localTs > diskTs || (localTs === diskTs && localRec.source === 'manual' && diskRec.source !== 'manual')) {
+                  baseWithFreshLocal[sid] = localRec;
+                }
+              }
+              mergedStatusMap = hasUnconfirmedSessionStatusPatches()
+                ? applyLocalUnconfirmedSessionStatusPatches(baseWithFreshLocal)
+                : baseWithFreshLocal;
+            }
+            writeSessionStatusMap(mergedStatusMap, { persist: false, fromSettingsLoad: true });
           } else {
             const localStatusMap = readSessionStatusMap();
             if (localStatusMap && Object.keys(localStatusMap).length > 0) {
@@ -47998,7 +48945,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             }
           }
           if (autoSessionStatusEnabled) {
-            try { reconcileAutoSessionStatuses({ force: true }); } catch { }
+            shouldReconcileAutoStatusAfterRestore = true;
           }
           if (needsDiskStatusMigration) {
             diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(readSessionStatusMap());
@@ -48361,33 +49308,55 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       );
       if (settingsRes?.ok) {
         if (committedAuthoritative) {
+          const wasAuthoritativeBefore = hasAuthoritativeHostRestore;
           hasAuthoritativeHostRestore = true;
           hasCompletedStartupRestore = true;
+          if (!wasAuthoritativeBefore) {
+            autoStatusHydrationAnchorMs = Math.max(autoStatusHydrationAnchorMs, Date.now());
+            if (startupAutoStatusReconcileTimer) {
+              try { clearTimeout(startupAutoStatusReconcileTimer); } catch { }
+              startupAutoStatusReconcileTimer = null;
+            }
+          }
           startupRestoreRetryCount = 0;
           startupRestorePendingVisibleRetry = false;
           clearStartupSettingsRestoreRetryTimer();
+          if (shouldReconcileAutoStatusAfterRestore && autoSessionStatusEnabled) {
+            try { reconcileAutoSessionStatuses({ fromStartupRestore: true }); } catch { }
+          }
           if (pendingAuthoritativeMigrations.length > 0) {
             const migrationsToFlush = pendingAuthoritativeMigrations.slice();
             void (async () => {
               for (const migrationPayload of migrationsToFlush) {
                 if (state.disposed) break;
-                await saveSettingsPayloadBridge(migrationPayload, { autoWrite: true, source: 'auto_migration' });
+                await saveSettingsPayloadBridge(migrationPayload, { autoWrite: true, source: 'auto_migration', silent: true });
+              }
+              if (!state.disposed && hasPendingSessionStatusPatch()) {
+                await flushPendingSessionStatusPatchNow();
               }
             })();
+          } else if (hasPendingSessionStatusPatch()) {
+            void flushPendingSessionStatusPatchNow();
           }
           if (shouldRefreshUnlockAfterRestore) {
             void refreshUnlockStatus();
           }
         } else if (!hasBridge && usedBootSnapshotFallback && !state.disposed) {
           hasCompletedStartupRestore = true;
+          if (shouldReconcileAutoStatusAfterRestore && autoSessionStatusEnabled) {
+            try { reconcileAutoSessionStatuses({ fromStartupRestore: true }); } catch { }
+          }
           if (shouldRefreshUnlockAfterRestore) {
             void refreshUnlockStatus();
           }
         }
         try { syncHostSettingsUi?.(); } catch { }
       }
-      if (!authoritativeHostRes && (liveFetchFailed || hasBridge)) {
-        scheduleStartupSettingsRestoreRetry(opts?.retryReason || 'fetch_failed');
+      if (!committedAuthoritative && !hasAuthoritativeHostRestore && !state.disposed && (liveFetchFailed || hasBridge)) {
+        const retryReason = (userActionSeq > startActionSeq)
+          ? 'user_action_superseded'
+          : (opts?.retryReason || 'fetch_failed');
+        scheduleStartupSettingsRestoreRetry(retryReason);
       }
       return {
         ok: Boolean(settingsRes?.ok),
@@ -81558,6 +82527,21 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     saveSettingsForTest: (payload, opts) => saveSettingsPayloadBridge(payload, opts),
     writeSessionStatusForTest: (sid, status, opts) => writeSessionStatusForId(sid, status, opts),
     readSessionStatusMapForTest: () => readSessionStatusMap(),
+    hasPendingSessionStatusPatchForTest: () => hasPendingSessionStatusPatch(),
+    flushPendingSessionStatusPatchForTest: (opts) => flushPendingSessionStatusPatchNow(opts),
+    getSessionStatusPatchStateForTest: () => ({
+      inFlight: Boolean(sessionStatusPatchFlushInFlight || sessionStatusPatchSecondaryInFlightSnapshots.size > 0),
+      hasInFlightPromise: Boolean(sessionStatusPatchFlushPromise),
+      secondaryInFlightCount: sessionStatusPatchSecondaryInFlightSnapshots.size,
+      hasPending: hasPendingSessionStatusPatch(),
+      pendingUpsertCount: Object.keys(pendingSessionStatusPatch.upsert).length,
+      pendingRemoveCount: Object.keys(pendingSessionStatusPatch.remove).length,
+      pendingAutoOnly: Boolean(pendingSessionStatusPatch.autoOnly),
+      failureCount: sessionStatusPatchFailureCount,
+      retryTimerScheduled: Boolean(sessionStatusPersistTimer),
+      pendingVisibleRetry: Boolean(sessionStatusPatchPendingVisibleRetry),
+      startupReconcileScheduled: Boolean(startupAutoStatusReconcileTimer)
+    }),
     bumpUserActionSeqForTest: () => { userActionSeq += 1; return userActionSeq; },
     setAuxGlobalSidePanelPinForTest: (pin) => { auxGlobalSidePanelPin = pin; return auxGlobalSidePanelPin; },
     triggerCrossSessionPinSyncForTest: (paneEl, desired = 'open') => scheduleCrossSessionSidePanelPinSync(paneEl || null, desired),
@@ -83289,13 +84273,76 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
   };
   const onDocVisibilitySettingsRestore = () => {
-    if (state.disposed || document?.hidden || hasAuthoritativeHostRestore || !startupRestorePendingVisibleRetry) return;
-    startupRestorePendingVisibleRetry = false;
-    if (!startupRestorePromise) {
+    if (state.disposed) return;
+    if (document?.hidden) {
+      if (sessionStatusPatchFailureCount > 0) {
+        if (sessionStatusPersistTimer) {
+          try { clearTimeout(sessionStatusPersistTimer); } catch { }
+          sessionStatusPersistTimer = null;
+        }
+        if (hasPendingSessionStatusPatch()) {
+          sessionStatusPatchPendingVisibleRetry = true;
+        }
+        return;
+      }
+      if (sessionStatusPersistTimer || hasPendingSessionStatusPatch()) {
+        void flushPendingSessionStatusPatchNow();
+      }
+      return;
+    }
+    if (
+      sessionStatusPatchPendingVisibleRetry
+      && hasPendingSessionStatusPatch()
+      && !sessionStatusPatchFlushPromise
+      && !sessionStatusPersistTimer
+      && (!pendingSessionStatusPatch.autoOnly || hasAuthoritativeHostRestore || !hasSettingsBackendBridge())
+    ) {
+      sessionStatusPatchPendingVisibleRetry = false;
+      if (sessionStatusPatchFailureCount > SESSION_STATUS_PATCH_RETRY_DELAYS_MS.length) {
+        sessionStatusPatchFailureCount = SESSION_STATUS_PATCH_RETRY_DELAYS_MS.length;
+      }
+      void flushPendingSessionStatusPatchNow({ fromRetryTimer: true });
+    }
+    if (hasAuthoritativeHostRestore) return;
+    if (startupRestorePendingVisibleRetry) {
+      startupRestorePendingVisibleRetry = false;
+      if (!startupRestorePromise) {
+        void launchStartupSettingsRestore({
+          preserveSessionView: hasCompletedStartupRestore || userActionSeq > 0,
+          retryReason: 'visibility_visible'
+        });
+      }
+    } else if (
+      !startupRestorePromise
+      && !startupRestoreRetryTimer
+      && startupRestoreRetryCount >= STARTUP_SETTINGS_RESTORE_RETRY_DELAYS_MS.length
+      && hasSettingsBackendBridge()
+    ) {
+      startupRestoreRetryCount = Math.max(0, STARTUP_SETTINGS_RESTORE_RETRY_DELAYS_MS.length - 1);
       void launchStartupSettingsRestore({
         preserveSessionView: hasCompletedStartupRestore || userActionSeq > 0,
-        retryReason: 'visibility_visible'
+        retryReason: 'visibility_recovery'
       });
+    }
+  };
+  const onSessionStatusStorageSync = (ev) => {
+    if (state.disposed) return;
+    if (ev && ev.key && ev.key !== STATUS_PILL_STORAGE_KEY) return;
+    cachedSessionStatusRawJson = null;
+    cachedSessionStatusParsedMap = null;
+    const nextMap = readSessionStatusMap();
+    sessionStatusMapCache = nextMap;
+    try {
+      lastStatusPillSyncSig = '';
+      syncSessionStatusPill({ force: true, skipAutoStatus: true });
+    } catch { }
+    try { sidebarStatusCtrl?.refresh?.(); } catch { }
+    try { sidebarRecentCtrl?.refresh?.(); } catch { }
+  };
+  const onSessionStatusPageUnloadFlush = () => {
+    if (state.disposed) return;
+    if (sessionStatusPersistTimer || hasPendingSessionStatusPatch() || sessionStatusPatchInFlightSnapshot) {
+      void flushPendingSessionStatusPatchNow({ syncUnload: true });
     }
   };
   try {
@@ -83304,11 +84351,28 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       activeDisposers.add(() => window?.removeEventListener?.('resize', onComposerResize));
       window.addEventListener('ag-context-meter:transport-ready', onHostTransportReady);
       activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
+      window.addEventListener('storage', onSessionStatusStorageSync);
+      activeDisposers.add(() => window?.removeEventListener?.('storage', onSessionStatusStorageSync));
+      window.addEventListener('pagehide', onSessionStatusPageUnloadFlush);
+      activeDisposers.add(() => window?.removeEventListener?.('pagehide', onSessionStatusPageUnloadFlush));
+      window.addEventListener('beforeunload', onSessionStatusPageUnloadFlush);
+      activeDisposers.add(() => window?.removeEventListener?.('beforeunload', onSessionStatusPageUnloadFlush));
     }
     if (typeof document?.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onDocVisibilitySettingsRestore);
       activeDisposers.add(() => document?.removeEventListener?.('visibilitychange', onDocVisibilitySettingsRestore));
     }
+    activeDisposers.add(() => {
+      sessionStatusPatchSecondaryInFlightSnapshots.clear();
+      if (sessionStatusPersistTimer) {
+        try { clearTimeout(sessionStatusPersistTimer); } catch { }
+        sessionStatusPersistTimer = null;
+      }
+      if (startupAutoStatusReconcileTimer) {
+        try { clearTimeout(startupAutoStatusReconcileTimer); } catch { }
+        startupAutoStatusReconcileTimer = null;
+      }
+    });
     if (typeof MutationObserver === 'function' && document?.documentElement) {
       try {
         const docRootEl = document.documentElement;

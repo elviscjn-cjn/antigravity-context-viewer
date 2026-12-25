@@ -88,6 +88,7 @@ const TEST_FILES = [
   'tests/meter-theme-switch-browser.test.js',
   'tests/meter-toolbar-context-pct.test.js',
   'tests/meter-status-pill.test.js',
+  'tests/meter-auto-status-persistence.test.js',
   'tests/meter-requests-table.test.js',
   'tests/meter-incremental-read.test.js',
   'tests/meter-supp3-supp4.test.js',

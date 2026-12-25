@@ -257,6 +257,7 @@ const HOST_TRANSPORT_NON_COALESCABLE_SETTINGS_KEYS = new Set([
   'customInstallPath',
   'webhookNotification',
   'sessionStatusMap',
+  'sessionStatusPatch',
   'starBadge',
   'saveSeq',
   'settingsPath',
@@ -314,6 +315,7 @@ function isPlainCoalescableSettingsPatch(payload) {
         Object.prototype.hasOwnProperty.call(ui, 'quotaAutoStart')
         || Object.prototype.hasOwnProperty.call(ui, 'webhookNotification')
         || Object.prototype.hasOwnProperty.call(ui, 'sessionStatusMap')
+        || Object.prototype.hasOwnProperty.call(ui, 'sessionStatusPatch')
         || Object.prototype.hasOwnProperty.call(ui, 'starBadge')
       ) {
         return false;
