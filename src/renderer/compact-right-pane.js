@@ -7140,22 +7140,38 @@
   }
 
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const REMOUNT_TYPING_WINDOW_DEFAULT_MS = 240;
 
   function isWindowMinimizedOffscreen(winObj) {
     if (!winObj) return false;
     try {
-      const sx = winObj.screenX;
-      if (sx !== undefined && sx !== null && sx !== '') {
-        const n = Number(sx);
-        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
-      }
-      const sy = winObj.screenY;
-      if (sy !== undefined && sy !== null && sy !== '') {
-        const n = Number(sy);
-        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      const coords = [winObj.screenX, winObj.screenY, winObj.screenLeft, winObj.screenTop];
+      for (let i = 0; i < coords.length; i += 1) {
+        const val = coords[i];
+        if (val !== undefined && val !== null && val !== '') {
+          const n = Number(val);
+          if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+        }
       }
     } catch { }
     return false;
+  }
+
+  function isTypingWindowActive(windowMs = REMOUNT_TYPING_WINDOW_DEFAULT_MS) {
+    const rawTs = typeof globalThis !== 'undefined' ? globalThis.__AG_METER_LAST_TYPING_AT__ : 0;
+    const lastTypingAt = Number(rawTs || 0);
+    if (!(lastTypingAt > 0) || !Number.isFinite(lastTypingAt)) return false;
+    const thresholdMs = Number(windowMs) > 0 ? Number(windowMs) : REMOUNT_TYPING_WINDOW_DEFAULT_MS;
+    const nowEpoch = Date.now();
+    if (nowEpoch < 1e11 || lastTypingAt >= 1e11) {
+      const epochDelta = nowEpoch - lastTypingAt;
+      return epochDelta >= 0 && epochDelta < thresholdMs;
+    }
+    const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : nowEpoch;
+    const perfDelta = nowPerf - lastTypingAt;
+    return perfDelta >= 0 && perfDelta < thresholdMs;
   }
 
   function isDocHidden(docRef, winRef = null) {
@@ -7238,8 +7254,31 @@
     let lastQuotaAccountKey = '';
     const lastQuotaWindowCycles = new Map();
     const lastValidQuotaModelByAccount = new Map();
+    const REMOUNT_WATCH_BASE_DELAY_MS = Number(opts.remountWatchBaseDelayMs) > 0
+      ? Number(opts.remountWatchBaseDelayMs)
+      : 180;
+    const REMOUNT_WATCH_MAX_DELAY_MS = Number(opts.remountWatchMaxDelayMs) > 0
+      ? Number(opts.remountWatchMaxDelayMs)
+      : 2880;
+    const REMOUNT_WATCH_MAX_ATTEMPTS = Number.isInteger(Number(opts.remountWatchMaxAttempts)) && Number(opts.remountWatchMaxAttempts) > 0
+      ? Number(opts.remountWatchMaxAttempts)
+      : 12;
+    const REMOUNT_TYPING_DEFER_MS = Number(opts.remountTypingDeferMs) > 0
+      ? Number(opts.remountTypingDeferMs)
+      : REMOUNT_TYPING_WINDOW_DEFAULT_MS;
+    const REMOUNT_RESIZE_WAKE_COOLDOWN_MS = Number(opts.remountResizeWakeCooldownMs) >= 0
+      ? Number(opts.remountResizeWakeCooldownMs)
+      : 250;
+    const REMOUNT_BURST_STEP_DELAYS_MS = Array.isArray(opts.remountBurstDelaysMs) && opts.remountBurstDelaysMs.length > 0
+      ? opts.remountBurstDelaysMs.map((d) => Math.max(0, Number(d) || 0))
+      : [0, 35, 75, 130, 240, 420];
     let remountWatchTimer = null;
+    let remountWatchSeq = 0;
+    let remountWatchAttempts = 0;
+    let remountWatchTypingSkips = 0;
+    let remountWatchSleeping = false;
     let remountWatchDeferred = false;
+    let remountWakeObserver = null;
     let pendingHiddenSync = false;
     let pendingData = null;
     let explicitHidden = opts.initiallyHidden === true;
@@ -7253,8 +7292,13 @@
     let autoOpenCooldownUntil = 0;
     let isAutoClickingOverviewToggle = false;
     let adjustingTailOrder = false;
-    const remountBurstTimers = new Set();
-    let remountBurstRaf = null;
+    let remountBurstTimer = null;
+    let remountBurstSeq = 0;
+    let remountBurstTypingSkips = 0;
+    let lastResizeWakeAt = 0;
+    let remountProbeCount = 0;
+    let remountTypingDeferCount = 0;
+    let remountBurstStepCount = 0;
     let seenTopbarHostEl = null;
     let cooldownTickTimer = null;
     let cacheWarmthTickTimer = null;
@@ -7482,12 +7526,95 @@
       }
     }
 
+    function isCompactRootHealthy() {
+      return Boolean(
+        rootEl
+        && rootEl.isConnected
+        && mountedScrollEl
+        && mountedScrollEl.isConnected
+        && rootEl.parentElement === mountedScrollEl
+        && rootEl.childElementCount > 0
+      );
+    }
+
+    function disconnectRemountWakeObserver() {
+      if (remountWakeObserver) {
+        try { remountWakeObserver.disconnect(); } catch { }
+        remountWakeObserver = null;
+      }
+    }
+
+    function isPotentialOverviewWakeNode(node) {
+      if (!node || node.nodeType !== 1 || isCompactPluginOwnedNode(node)) return false;
+      if (node.getAttribute?.('data-testid') === 'overview-panel') return true;
+      if (node.hasAttribute?.('data-side-panel-open') || node.hasAttribute?.('data-aux-pane-open')) return true;
+      if (node.childElementCount > 0 && typeof node.querySelector === 'function') {
+        try {
+          if (node.querySelector('[data-testid="overview-panel"]')) return true;
+        } catch { }
+      }
+      return false;
+    }
+
+    function hasOverviewWakeMutation(records) {
+      if (!Array.isArray(records) || records.length === 0) return true;
+      for (let i = 0; i < records.length; i += 1) {
+        const rec = records[i];
+        if (!rec) continue;
+        const tgt = rec.target;
+        if (tgt && tgt.nodeType === 1 && tgt.closest?.('[data-testid="conversation-view"]')) continue;
+        if (rec.type === 'attributes') {
+          if (!tgt || tgt.nodeType !== 1 || isCompactPluginOwnedNode(tgt)) continue;
+          if (
+            tgt.getAttribute?.('data-testid') === 'overview-panel'
+            || tgt.hasAttribute?.('data-side-panel-open')
+            || tgt.hasAttribute?.('data-aux-pane-open')
+            || tgt.querySelector?.('[data-testid="overview-panel"]')
+          ) {
+            return true;
+          }
+          continue;
+        }
+        if (rec.type === 'childList') {
+          const added = rec.addedNodes || [];
+          for (let j = 0; j < added.length; j += 1) {
+            if (isPotentialOverviewWakeNode(added[j])) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function attachRemountWakeObserver() {
+      if (remountWakeObserver || disposed || !activeDesired || explicitHidden || isHiddenNow()) return;
+      const targetBody = doc?.body || doc?.documentElement || null;
+      const MOCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!targetBody || typeof MOCtor !== 'function') return;
+      try {
+        remountWakeObserver = new MOCtor((records) => {
+          if (disposed || !activeDesired || explicitHidden || isHiddenNow()) return;
+          if (!remountWatchSleeping) return;
+          if (!hasOverviewWakeMutation(records)) return;
+          wakeRemountWatch();
+        });
+        remountWakeObserver.observe(targetBody, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['hidden', 'aria-hidden', 'data-side-panel-open', 'data-aux-pane-open', 'data-state']
+        });
+      } catch {
+        remountWakeObserver = null;
+      }
+    }
+
     function onDocVisibilityChange() {
       if (disposed || !activeDesired) {
         pendingHiddenSync = false;
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
         clearCooldownTickTimer();
+        clearRemountBurstTimer();
         stopRemountWatch();
         return;
       }
@@ -7501,21 +7628,12 @@
           scrollObsRaf = null;
           pendingHiddenSync = true;
         }
-        if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
-          try { cancelAnimationFrame(remountBurstRaf); } catch { }
-          remountBurstRaf = null;
+        if (remountBurstTimer) {
+          clearRemountBurstTimer();
           remountWatchDeferred = true;
           pendingHiddenSync = true;
         }
-        if (remountBurstTimers.size > 0) {
-          for (const tid of Array.from(remountBurstTimers)) {
-            try { clearTimeout(tid); } catch { }
-          }
-          remountBurstTimers.clear();
-          remountWatchDeferred = true;
-          pendingHiddenSync = true;
-        }
-        if (remountWatchTimer || !rootEl || !rootEl.isConnected) {
+        if (remountWatchTimer || remountWatchSleeping || !rootEl || !rootEl.isConnected) {
           remountWatchDeferred = true;
           stopRemountWatch();
         }
@@ -7527,11 +7645,14 @@
         pendingData = null;
         pendingHiddenSync = false;
         remountWatchDeferred = false;
+        remountWatchSleeping = false;
+        remountWatchAttempts = 0;
+        remountWatchTypingSkips = 0;
         render(nextPending.ctxModel, nextPending.qModel, nextPending.renderOpts);
       } else if (remountWatchDeferred || !rootEl || !rootEl.isConnected) {
         remountWatchDeferred = false;
         pendingHiddenSync = false;
-        tryInstantRemount();
+        wakeRemountWatch();
       } else if (pendingHiddenSync) {
         pendingHiddenSync = false;
         if (typeof requestAnimationFrame === 'function') {
@@ -7548,35 +7669,109 @@
       syncCooldownTickTimer(lastQuotaModel);
     }
 
+    function clearRemountWatchTimerOnly() {
+      remountWatchSeq += 1;
+      if (remountWatchTimer) {
+        try { clearTimeout(remountWatchTimer); } catch { }
+        remountWatchTimer = null;
+      }
+    }
+
+    function clearRemountBurstTimer() {
+      remountBurstSeq += 1;
+      if (remountBurstTimer) {
+        try { clearTimeout(remountBurstTimer); } catch { }
+        remountBurstTimer = null;
+      }
+    }
+
     function clearRemountTimers() {
       clearCooldownTickTimer();
       clearCacheWarmthTickTimer();
       clearKernelXrayTickTimer();
       remountWatchDeferred = false;
-      if (remountWatchTimer) {
-        try { clearInterval(remountWatchTimer); } catch { }
-        remountWatchTimer = null;
-      }
-      for (const tid of Array.from(remountBurstTimers)) {
-        try { clearTimeout(tid); } catch { }
-      }
-      remountBurstTimers.clear();
-      if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
-        try { cancelAnimationFrame(remountBurstRaf); } catch { }
-      }
-      remountBurstRaf = null;
+      stopRemountWatch();
+      clearRemountBurstTimer();
+      remountBurstTypingSkips = 0;
     }
 
     function stopRemountWatch() {
-      if (remountWatchTimer) {
-        try { clearInterval(remountWatchTimer); } catch { }
-        remountWatchTimer = null;
-      }
+      clearRemountWatchTimerOnly();
+      disconnectRemountWakeObserver();
+      remountWatchAttempts = 0;
+      remountWatchTypingSkips = 0;
+      remountWatchSleeping = false;
+      lastResizeWakeAt = 0;
     }
 
-    function tryInstantRemount() {
-      if (disposed || !activeDesired || !lastContextModel) return false;
+    function enterRemountWatchSleep() {
+      clearRemountWatchTimerOnly();
+      remountWatchSleeping = true;
+      attachRemountWakeObserver();
+    }
+
+    function getRemountWatchDelayMs(attemptIdx) {
+      const step = Math.max(0, Math.min(Number(attemptIdx) || 0, 6));
+      return Math.min(REMOUNT_WATCH_MAX_DELAY_MS, Math.round(REMOUNT_WATCH_BASE_DELAY_MS * Math.pow(2, step)));
+    }
+
+    function scheduleNextRemountWatchProbe(delayMs) {
+      if (disposed || !activeDesired || explicitHidden || remountWatchTimer || remountBurstTimer) return;
       if (isHiddenNow()) {
+        remountWatchDeferred = true;
+        return;
+      }
+      const watchSeq = ++remountWatchSeq;
+      remountWatchTimer = setTimeout(() => {
+        if (watchSeq !== remountWatchSeq) return;
+        remountWatchTimer = null;
+        if (disposed || !activeDesired || explicitHidden) {
+          stopRemountWatch();
+          return;
+        }
+        if (isHiddenNow()) {
+          remountWatchDeferred = true;
+          stopRemountWatch();
+          return;
+        }
+        if (isCompactRootHealthy()) {
+          stopRemountWatch();
+          return;
+        }
+        if (isTypingWindowActive(REMOUNT_TYPING_DEFER_MS)) {
+          remountTypingDeferCount += 1;
+          remountWatchTypingSkips += 1;
+          if (remountWatchTypingSkips > REMOUNT_WATCH_MAX_ATTEMPTS) {
+            enterRemountWatchSleep();
+            return;
+          }
+          const deferDelay = Math.max(getRemountWatchDelayMs(remountWatchAttempts), REMOUNT_TYPING_DEFER_MS);
+          scheduleNextRemountWatchProbe(deferDelay);
+          return;
+        }
+        remountWatchTypingSkips = 0;
+        remountWatchAttempts += 1;
+        remountProbeCount += 1;
+        const mountedNow = tryInstantRemount({ fromWatch: true, skipWatchStart: true });
+        if (mountedNow || disposed || !activeDesired || explicitHidden || remountBurstTimer || isCompactRootHealthy()) {
+          return;
+        }
+        if (isHiddenNow()) {
+          remountWatchDeferred = true;
+          stopRemountWatch();
+          return;
+        }
+        if (remountWatchAttempts >= REMOUNT_WATCH_MAX_ATTEMPTS) {
+          enterRemountWatchSleep();
+          return;
+        }
+        scheduleNextRemountWatchProbe(getRemountWatchDelayMs(remountWatchAttempts));
+      }, delayMs);
+    }
+
+    function tryInstantRemount(remountOpts = {}) {
+      if (disposed || !activeDesired || !lastContextModel) return false;
+      if (explicitHidden || isHiddenNow()) {
         remountWatchDeferred = true;
         stopRemountWatch();
         return false;
@@ -7584,7 +7779,9 @@
       const target = findOverviewMountTarget(doc);
       if (!target || !target.scrollContainer) {
         maybeAutoOpenOverviewPanel();
-        startRemountWatch();
+        if (!remountOpts.skipWatchStart && !remountBurstTimer) {
+          startRemountWatch();
+        }
         return false;
       }
       const alreadyGood = Boolean(
@@ -7596,77 +7793,138 @@
       if (alreadyGood) {
         ensureTailOrder();
         stopRemountWatch();
+        clearRemountBurstTimer();
         remountWatchDeferred = false;
         return true;
       }
-      const res = render(lastContextModel, lastQuotaModel, { force: !rootEl || rootEl.childElementCount === 0 });
+      const res = render(lastContextModel, lastQuotaModel, {
+        force: !rootEl || rootEl.childElementCount === 0,
+        skipWatchStart: Boolean(remountOpts.skipWatchStart)
+      });
       if (res?.mounted) {
         stopRemountWatch();
+        clearRemountBurstTimer();
         remountWatchDeferred = false;
         return true;
       }
-      startRemountWatch();
+      if (!remountOpts.skipWatchStart && !remountBurstTimer) {
+        startRemountWatch();
+      }
       return false;
     }
 
     function startRemountWatch() {
-      if (disposed || !activeDesired || remountWatchTimer) return;
+      if (disposed || !activeDesired || explicitHidden || remountWatchTimer || remountBurstTimer) return;
       if (isHiddenNow()) {
         remountWatchDeferred = true;
         return;
       }
+      if (remountWatchSleeping || remountWatchAttempts >= REMOUNT_WATCH_MAX_ATTEMPTS) {
+        remountWatchSleeping = true;
+        attachRemountWakeObserver();
+        return;
+      }
       remountWatchDeferred = false;
-      remountWatchTimer = setInterval(() => {
-        if (disposed || !activeDesired) {
-          stopRemountWatch();
-          return;
-        }
-        if (isHiddenNow()) {
-          remountWatchDeferred = true;
-          stopRemountWatch();
-          return;
-        }
-        if (rootEl && rootEl.isConnected && mountedScrollEl && mountedScrollEl.isConnected) {
-          stopRemountWatch();
-          return;
-        }
-        tryInstantRemount();
-      }, 180);
+      disconnectRemountWakeObserver();
+      scheduleNextRemountWatchProbe(getRemountWatchDelayMs(remountWatchAttempts));
     }
 
-    function clearRemountBurstTimers() {
-      if (remountBurstTimers.size > 0) {
-        for (const tid of Array.from(remountBurstTimers)) {
-          try { clearTimeout(tid); } catch { }
+    function wakeRemountWatch() {
+      if (disposed || !activeDesired || explicitHidden || isHiddenNow()) return false;
+      if (isCompactRootHealthy()) {
+        ensureTailOrder();
+        stopRemountWatch();
+        return true;
+      }
+      disconnectRemountWakeObserver();
+      remountWatchSleeping = false;
+      remountWatchAttempts = 0;
+      remountWatchTypingSkips = 0;
+      remountWatchDeferred = false;
+      if (isTypingWindowActive(REMOUNT_TYPING_DEFER_MS)) {
+        remountTypingDeferCount += 1;
+        if (!remountWatchTimer && !remountBurstTimer) {
+          scheduleNextRemountWatchProbe(REMOUNT_TYPING_DEFER_MS);
         }
-        remountBurstTimers.clear();
+        return false;
+      }
+      return tryInstantRemount();
+    }
+
+    function onWinResize() {
+      if (disposed || !activeDesired || explicitHidden || isHiddenNow()) return;
+      if (isCompactRootHealthy()) return;
+      const nowMs = Date.now();
+      if (lastResizeWakeAt > 0 && (nowMs - lastResizeWakeAt) >= 0 && (nowMs - lastResizeWakeAt) < REMOUNT_RESIZE_WAKE_COOLDOWN_MS) {
+        return;
+      }
+      if (remountWatchSleeping || (!remountWatchTimer && !remountBurstTimer)) {
+        lastResizeWakeAt = nowMs;
+        wakeRemountWatch();
       }
     }
 
     function scheduleFastRemountBurst() {
       if (disposed || !activeDesired) return;
-      if (isHiddenNow()) {
+      if (explicitHidden || isHiddenNow()) {
         remountWatchDeferred = true;
         pendingHiddenSync = true;
+        clearRemountBurstTimer();
+        stopRemountWatch();
         return;
       }
-      clearRemountBurstTimers();
-      if (typeof requestAnimationFrame === 'function') {
-        if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
-          try { cancelAnimationFrame(remountBurstRaf); } catch { }
+      clearRemountBurstTimer();
+      stopRemountWatch();
+      remountBurstTypingSkips = 0;
+      const burstSeq = remountBurstSeq;
+      const scheduleStep = (stepIndex, overrideDelayMs = null) => {
+        if (disposed || !activeDesired || explicitHidden || burstSeq !== remountBurstSeq) return;
+        if (stepIndex >= REMOUNT_BURST_STEP_DELAYS_MS.length) {
+          remountBurstTimer = null;
+          if (!isCompactRootHealthy()) {
+            startRemountWatch();
+          }
+          return;
         }
-        remountBurstRaf = requestAnimationFrame(() => {
-          remountBurstRaf = null;
-          tryInstantRemount();
-        });
-      }
-      for (const delay of [0, 35, 110, 240, 480, 900]) {
-        const tid = setTimeout(() => {
-          remountBurstTimers.delete(tid);
-          tryInstantRemount();
-        }, delay);
-        remountBurstTimers.add(tid);
-      }
+        const delayMs = overrideDelayMs !== null ? overrideDelayMs : REMOUNT_BURST_STEP_DELAYS_MS[stepIndex];
+        remountBurstTimer = setTimeout(() => {
+          if (burstSeq !== remountBurstSeq) return;
+          remountBurstTimer = null;
+          if (disposed || !activeDesired || explicitHidden) {
+            clearRemountBurstTimer();
+            return;
+          }
+          if (isHiddenNow()) {
+            remountWatchDeferred = true;
+            pendingHiddenSync = true;
+            clearRemountBurstTimer();
+            stopRemountWatch();
+            return;
+          }
+          if (isTypingWindowActive(REMOUNT_TYPING_DEFER_MS)) {
+            remountTypingDeferCount += 1;
+            remountBurstTypingSkips += 1;
+            if (remountBurstTypingSkips <= REMOUNT_WATCH_MAX_ATTEMPTS) {
+              scheduleStep(stepIndex, REMOUNT_TYPING_DEFER_MS);
+            } else {
+              startRemountWatch();
+            }
+            return;
+          }
+          remountBurstTypingSkips = 0;
+          remountBurstStepCount += 1;
+          const mountedNow = tryInstantRemount({ skipWatchStart: true });
+          if (burstSeq !== remountBurstSeq) return;
+          if (mountedNow && isCompactRootHealthy()) {
+            clearRemountBurstTimer();
+            stopRemountWatch();
+            remountWatchDeferred = false;
+            return;
+          }
+          scheduleStep(stepIndex + 1);
+        }, delayMs);
+      };
+      scheduleStep(0);
     }
 
     function ensureGlobalListeners() {
@@ -7677,6 +7935,7 @@
       addTrackedListener(doc, 'visibilitychange', onDocVisibilityChange, false);
       if (win && typeof win.addEventListener === 'function') {
         addTrackedListener(win, 'focus', onDocVisibilityChange, false);
+        addTrackedListener(win, 'resize', onWinResize, { passive: true });
       }
     }
 
@@ -7718,6 +7977,7 @@
         try { observer.disconnect(); } catch { }
         observer = null;
       }
+      disconnectRemountWakeObserver();
     }
 
     function removeDuplicateInstances(keepNode = null) {
@@ -8266,7 +8526,9 @@
           if (!mountOpts.skipAutoOpenOverview) {
             maybeAutoOpenOverviewPanel();
           }
-          startRemountWatch();
+          if (!mountOpts.skipWatchStart && !remountBurstTimer) {
+            startRemountWatch();
+          }
         }
         return { mounted: false, reason: 'overview_not_found' };
       }
@@ -8324,6 +8586,7 @@
       }
 
       stopRemountWatch();
+      clearRemountBurstTimer();
       const existingTopbarEl = doc?.getElementById?.(COMPACT_TOPBAR_HOST_ID)
         || doc?.querySelector?.('[data-ag-compact-topbar="true"]')
         || null;
@@ -8634,6 +8897,9 @@
         clearCooldownTickTimer();
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
+        if (pageHiddenNow) remountWatchDeferred = true;
+        clearRemountBurstTimer();
+        stopRemountWatch();
         return {
           mounted: Boolean(rootEl && rootEl.isConnected),
           rendered: false,
@@ -8642,7 +8908,10 @@
         };
       }
 
-      const mountRes = ensureRootMounted({ skipAutoOpenOverview: Boolean(renderOpts.skipAutoOpenOverview) });
+      const mountRes = ensureRootMounted({
+        skipAutoOpenOverview: Boolean(renderOpts.skipAutoOpenOverview),
+        skipWatchStart: Boolean(renderOpts.skipWatchStart)
+      });
       if (!mountRes.mounted || !rootEl) {
         pendingData = {
           ctxModel,
@@ -10280,6 +10549,8 @@
         clearCooldownTickTimer();
         clearCacheWarmthTickTimer();
         clearKernelXrayTickTimer();
+        clearRemountBurstTimer();
+        stopRemountWatch();
         return { visible: false, rendered: false };
       }
       const res = resumeVisible(resumeOpts);
@@ -10292,8 +10563,16 @@
         overviewConnected: Boolean(mountedOverviewEl && mountedOverviewEl.isConnected),
         scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
         observerActive: Boolean(observer),
+        remountWakeObserverActive: Boolean(remountWakeObserver),
         trackedListenerCount: activeListeners.size,
-        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer || kernelXrayTickTimer),
+        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimer || cooldownTickTimer || cacheWarmthTickTimer || kernelXrayTickTimer),
+        remountWatchActive: Boolean(remountWatchTimer),
+        remountWatchSleeping,
+        remountWatchAttempts,
+        remountBurstActive: Boolean(remountBurstTimer),
+        remountProbeCount,
+        remountTypingDeferCount,
+        remountBurstStepCount,
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
         themeInPlaceCount,
         lastAppliedTheme,
@@ -10326,9 +10605,9 @@
       getState,
       getListenerStats() {
         return {
-          observerCount: observer ? 1 : 0,
+          observerCount: (observer ? 1 : 0) + (remountWakeObserver ? 1 : 0),
           listenerCount: activeListeners.size,
-          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0) + (cooldownTickTimer ? 1 : 0) + (cacheWarmthTickTimer ? 1 : 0) + (kernelXrayTickTimer ? 1 : 0) + (scrollObsRaf !== null ? 1 : 0) + (scrollObsFallbackTimer ? 1 : 0),
+          timerCount: (remountWatchTimer ? 1 : 0) + (remountBurstTimer ? 1 : 0) + (cooldownTickTimer ? 1 : 0) + (cacheWarmthTickTimer ? 1 : 0) + (kernelXrayTickTimer ? 1 : 0) + (scrollObsRaf !== null ? 1 : 0) + (scrollObsFallbackTimer ? 1 : 0),
           mounted: Boolean(rootEl && rootEl.isConnected)
         };
       }
